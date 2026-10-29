@@ -54,7 +54,7 @@ V >= 0
 V decreases each iteration
 ```
 
-Phalcom static prover can initially target partial correctness unless termination checking is explicitly required.
+Telos static prover can initially target partial correctness unless termination checking is explicitly required.
 
 ## Break/continue
 
@@ -156,7 +156,7 @@ A loop over collection contents may need quantified invariants:
 ∀j < i. processed(xs[j])
 ```
 
-These are substantially harder. Early Phalcom prover stages should prefer length/index safety and summary contracts unless quantified reasoning is explicitly in scope.
+These are substantially harder. Early Telos prover stages should prefer length/index safety and summary contracts unless quantified reasoning is explicitly in scope.
 
 ### `break`
 
@@ -191,7 +191,7 @@ More general well-founded orders may be needed for tuples/recursive structures. 
 
 ### Review example
 
-```phalcom
+```telos
 sumTo(n) {
   let i = 0
   let s = 0

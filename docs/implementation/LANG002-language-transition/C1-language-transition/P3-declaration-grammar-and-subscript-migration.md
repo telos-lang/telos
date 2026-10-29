@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # LANG002.C1.P3 — declaration grammar and subscript migration
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Depends on:** Task 1
 > **Must finish before:** Tasks 3–6
 > **Primary objective:** Perform the deliberate source-breaking declaration grammar switch atomically and migrate every selector-bearing declaration to the new external-label/local-name form.
@@ -25,17 +25,17 @@ deferred_reason: null
 
 Do not attempt to support both the old and new meaning of a bare parameter declaration.
 
-Old Phalcom:
+Old Telos:
 
-```phalcom
+```telos
 foo(value)
 ```
 
 means one **positional** parameter.
 
-New Phalcom:
+New Telos:
 
-```phalcom
+```telos
 foo(value)
 ```
 
@@ -54,7 +54,7 @@ label          labeled slot with the same external and local name
 
 Examples:
 
-```phalcom
+```telos
 at(_ index)
 
 move(_ point, to destination, duration seconds)
@@ -75,7 +75,7 @@ format(*)
 
 Call-site label syntax does **not** change:
 
-```phalcom
+```telos
 move(point, to: destination, duration: seconds)
 ```
 
@@ -88,32 +88,32 @@ The colon is removed only from selector-bearing **declarations** so `:` remains 
 Primary parser/AST/compiler files:
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/method/mod.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/method/mod.rs
 ```
 
 Repository source migration targets:
 
 ```text
-phalcom-core/core/core.ph
-examples/**/*.ph
-phalcom-core/tests/**/*.ph
-phalcom-ast/tests/**/*.ph
-tests/**/*.ph                         # if present
-benchmarks/**/*.ph                    # if present
-docs/**/*.md                          # executable/checked Phalcom examples
+telos-core/core/core.telos
+examples/**/*.telos
+telos-core/tests/**/*.telos
+telos-ast/tests/**/*.telos
+tests/**/*.telos                         # if present
+benchmarks/**/*.telos                    # if present
+docs/**/*.md                          # executable/checked Telos examples
 ```
 
 Generated/derived fixtures may also contain syntax. Discover them:
 
 ```bash
-rg -n --glob '*.ph' '\b[A-Za-z_][A-Za-z0-9_]*\([^)]*\)' .
-rg -n --glob '*.ph' '[A-Za-z_][A-Za-z0-9_]*:' .
-rg -n --glob '*.md' '```phalcom' docs
+rg -n --glob '*.telos' '\b[A-Za-z_][A-Za-z0-9_]*\([^)]*\)' .
+rg -n --glob '*.telos' '[A-Za-z_][A-Za-z0-9_]*:' .
+rg -n --glob '*.md' '```telos' docs
 ```
 
 Do not apply a blind regex replacement to all parenthesized text. The migration must distinguish declarations from calls, block parameters, symbols, and examples.
@@ -169,7 +169,7 @@ selector-parameter
 
 ### 4.1 Positional
 
-```phalcom
+```telos
 foo(_ value)
 ```
 
@@ -186,7 +186,7 @@ ParameterDef {
 
 ### 4.2 Labeled, renamed local
 
-```phalcom
+```telos
 move(to destination)
 ```
 
@@ -203,7 +203,7 @@ ParameterDef {
 
 ### 4.3 Labeled shorthand
 
-```phalcom
+```telos
 from(record)
 ```
 
@@ -222,7 +222,7 @@ ParameterDef {
 
 Preserve:
 
-```phalcom
+```telos
 format(_ template, *values)
 ```
 
@@ -234,7 +234,7 @@ Preserve the existing selector invariant: positional parameters must precede lab
 
 Reject:
 
-```phalcom
+```telos
 foo(label, _ value)
 ```
 
@@ -246,7 +246,7 @@ with the existing positional-after-label diagnostic if one exists, otherwise add
 
 Old declaration label syntax:
 
-```phalcom
+```telos
 foo(label:)
 foo(label: local)
 ```
@@ -264,7 +264,7 @@ write `label local`, or `label` when the external and local names are identical
 
 Do not silently reinterpret:
 
-```phalcom
+```telos
 foo(value: Thing)
 ```
 
@@ -272,7 +272,7 @@ as old label syntax. The point of this migration is to free this grammatical sha
 
 Call-site argument labels remain:
 
-```phalcom
+```telos
 foo(label: value)
 ```
 
@@ -284,7 +284,7 @@ Do not change `parse_arg_list` label behavior.
 
 The final setter declaration is:
 
-```phalcom
+```telos
 name=(put value) {
   ...
 }
@@ -306,7 +306,7 @@ Parser requirements:
 
 Reject:
 
-```phalcom
+```telos
 name=(value)
 name=(set value)
 name=(put:)
@@ -327,7 +327,7 @@ from Task 1.
 
 Surface assignment remains:
 
-```phalcom
+```telos
 obj.name = value
 ```
 
@@ -339,7 +339,7 @@ No call-site syntax change is required.
 
 Final forms:
 
-```phalcom
+```telos
 [_ index] {
   ...
 }
@@ -360,7 +360,7 @@ The bracket parser must use the selector-parameter grammar, not call-argument gr
 
 Examples:
 
-```phalcom
+```telos
 [_ index, from start, to end]
 ```
 
@@ -378,7 +378,7 @@ if such an API exists.
 
 Final form:
 
-```phalcom
+```telos
 [_ index, default fallback]=(put value) {
   ...
 }
@@ -411,7 +411,7 @@ Selector identity:
 
 Surface call:
 
-```phalcom
+```telos
 obj[index, default: fallback] = value
 ```
 
@@ -437,7 +437,7 @@ assigned value
 
 ## 9. Update duplicate selector detection
 
-In `phalcom-core/src/compiler/lib/class_decl.rs`, current duplicate-member scanning computes selectors from member parameter labels.
+In `telos-core/src/compiler/lib/class_decl.rs`, current duplicate-member scanning computes selectors from member parameter labels.
 
 Update subscript handling:
 
@@ -498,7 +498,7 @@ Migrate all selector-bearing declarations.
 
 Before:
 
-```phalcom
+```telos
 indexOf(value) {
   ...
 }
@@ -506,7 +506,7 @@ indexOf(value) {
 
 After:
 
-```phalcom
+```telos
 indexOf(_ value) {
   ...
 }
@@ -514,13 +514,13 @@ indexOf(_ value) {
 
 Before:
 
-```phalcom
+```telos
 slice(start, end)
 ```
 
 After:
 
-```phalcom
+```telos
 slice(_ start, _ end)
 ```
 
@@ -530,19 +530,19 @@ If selector identity historically had two positionals, the migrated declaration 
 
 Before:
 
-```phalcom
+```telos
 from(record:)
 ```
 
 or:
 
-```phalcom
+```telos
 from(record: record)
 ```
 
 After:
 
-```phalcom
+```telos
 from(record)
 ```
 
@@ -552,13 +552,13 @@ Only perform this conversion where the old `record:` was a declaration label.
 
 Before:
 
-```phalcom
+```telos
 lookup(default: fallback)
 ```
 
 After:
 
-```phalcom
+```telos
 lookup(default fallback)
 ```
 
@@ -566,13 +566,13 @@ lookup(default fallback)
 
 Before:
 
-```phalcom
+```telos
 foo(value, default: fallback)
 ```
 
 After:
 
-```phalcom
+```telos
 foo(_ value, default fallback)
 ```
 
@@ -580,14 +580,14 @@ foo(_ value, default fallback)
 
 Before:
 
-```phalcom
+```telos
 @constructor
 new(value)
 ```
 
 After:
 
-```phalcom
+```telos
 @constructor
 new(_ value)
 ```
@@ -600,13 +600,13 @@ For operator methods, positional operands remain explicit positional declaration
 
 Before, if applicable:
 
-```phalcom
+```telos
 +(other)
 ```
 
 After:
 
-```phalcom
+```telos
 +(_ other)
 ```
 
@@ -616,13 +616,13 @@ Do not change operator call syntax.
 
 Before:
 
-```phalcom
+```telos
 format(fmt, *args)
 ```
 
 After:
 
-```phalcom
+```telos
 format(_ fmt, *args)
 ```
 
@@ -634,7 +634,7 @@ Preserve existing fixed/minimum arity semantics.
 
 Examples like:
 
-```phalcom
+```telos
 { value => ... }
 ```
 
@@ -642,7 +642,7 @@ are lexical block bindings, not selector signatures.
 
 Do not rewrite them to:
 
-```phalcom
+```telos
 { _ value => ... }
 ```
 
@@ -656,7 +656,7 @@ Similarly, destructuring bindings, `for` variables, `let`, `const`, exception ha
 
 Normal subscript reads already use:
 
-```phalcom
+```telos
 obj[index]
 obj[index, default: fallback]
 ```
@@ -665,7 +665,7 @@ Keep them.
 
 Normal writes already use:
 
-```phalcom
+```telos
 obj[index] = value
 ```
 
@@ -689,13 +689,13 @@ must be updated to:
 
 Likewise old source declaration shapes such as:
 
-```phalcom
+```telos
 [index, put:]
 ```
 
 must become:
 
-```phalcom
+```telos
 [_ index]=(put value)
 ```
 
@@ -708,7 +708,7 @@ Audit source/tests for selector literals referencing old setter/subscript identi
 Search:
 
 ```bash
-rg -n '#[^"\s]*put|\\[.*put.*\\]|=\\(_\\)' phalcom-core phalcom-ast docs examples tools
+rg -n '#[^"\s]*put|\\[.*put.*\\]|=\\(_\\)' telos-core telos-ast docs examples tools
 ```
 
 Update selector literals:
@@ -733,7 +733,7 @@ Use whatever selector-symbol grammar the lexer currently supports. If bracket se
 
 Add explicit tests for:
 
-```phalcom
+```telos
 class C {
   a(_ x) {}
   b(label) {}
@@ -752,7 +752,7 @@ Verify exact AST labels/local names.
 
 Add failures for:
 
-```phalcom
+```telos
 class C {
   bad(label:) {}
   bad2(label: local) {}
@@ -782,7 +782,7 @@ value=(put)
 
 Define both:
 
-```phalcom
+```telos
 [_ index]
 [_ index]=(put value)
 ```
@@ -807,11 +807,11 @@ After migration:
 
 ```bash
 # Find likely old declaration labels. Review every hit manually because calls still use label:
-rg -n --glob '*.ph' '[A-Za-z_][A-Za-z0-9_]*:\s*[A-Za-z_][A-Za-z0-9_]*'
+rg -n --glob '*.telos' '[A-Za-z_][A-Za-z0-9_]*:\s*[A-Za-z_][A-Za-z0-9_]*'
 
 # Find method declarations likely missing explicit positional marker.
 # This is heuristic: review results, do not automatically rewrite calls.
-rg -n --glob '*.ph' '^\s*[A-Za-z_+*/%<>=!~-][A-Za-z0-9_+*/%<>=!~-]*\([^)]*\)\s*(\{|=>)'
+rg -n --glob '*.telos' '^\s*[A-Za-z_+*/%<>=!~-][A-Za-z0-9_+*/%<>=!~-]*\([^)]*\)\s*(\{|=>)'
 
 # Find old subscript put-slot declarations/selector assertions.
 rg -n --glob '*.{ph,rs,md,json}' '\[[^]]*put[^]]*\]'
@@ -835,7 +835,7 @@ The expected result is not necessarily zero for every broad heuristic, but every
 - [ ] Ordinary setters declare `=(put local)`.
 - [ ] Subscript setters declare `[...] = (put local)` without embedding `put` in bracket parameters.
 - [ ] Getter/setter selector identity round-trips correctly.
-- [ ] Every canonical `.ph` source declaration in the repository has been migrated.
+- [ ] Every canonical `.telos` source declaration in the repository has been migrated.
 - [ ] No compatibility mode guesses whether `foo(x)` is old-positional or new-labeled.
 - [ ] `cargo test --workspace` is green.
 
@@ -850,7 +850,7 @@ Suggested commit sequence within the branch:
 ```text
 feat(parser): adopt external-label local-name declaration grammar
 feat(parser): add canonical property and subscript setter declarations
-refactor(core): migrate phalcom declarations to explicit positional slots
+refactor(core): migrate telos declarations to explicit positional slots
 test(selectors): migrate setter and subscript selector identities
 ```
 

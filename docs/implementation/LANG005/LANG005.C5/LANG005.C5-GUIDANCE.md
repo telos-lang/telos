@@ -10,7 +10,7 @@ requires:
   - LANG005.C5.P1-associated-type-declarations-and-binding-foundations-plan.md
 planning_baseline_revision: e3e3813720c200e277a9414857536f3e2e026054
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Implementer Guidance — LANG005.C5 Associated Types, Projection, and Property-Requirement Integration
@@ -84,7 +84,7 @@ P3 adds no generic conformance-bound surface or assumption semantics:
 
 `T |= Trait`, `T |= A + B`, `Trait<Item = A>`, and generic `T::Item = A`
 constraints remain C6 work. The existing `T: Trait` spelling is not adopted
-as Phalcom conformance syntax.
+as Telos conformance syntax.
 
 Current production iteration remains the cursor-based `Iterable`/`for`
 implementation described by `../../../__unstructured__/spec/current/iteration.md`. P3 may certify
@@ -360,7 +360,7 @@ This is no longer an open design question.
 
 A trait declaration:
 
-```phalcom
+```telos
 trait Counter {
   private mut count: Int
 
@@ -372,7 +372,7 @@ trait Counter {
 
 means a behavioral property contract equivalent to requirements:
 
-```phalcom
+```telos
 private count -> Int
 private count=(_: Int) -> ()
 ```
@@ -434,19 +434,19 @@ Do not implement the latter.
 
 ## 8.1 Accepted syntax
 
-```phalcom
+```telos
 count via _count
 ```
 
 Getter-only delegation.
 
-```phalcom
+```telos
 count=(_) via _count
 ```
 
 Setter-only delegation.
 
-```phalcom
+```telos
 mut count via _count
 ```
 
@@ -460,14 +460,14 @@ P1 accepts only a directly named field owned by the exact target declaration.
 
 Valid conceptual target:
 
-```phalcom
+```telos
 mut _count: Int
 mut count via _count
 ```
 
 Out of scope:
 
-```phalcom
+```telos
 count via state.count
 count via items[index]
 count via object.property
@@ -501,14 +501,14 @@ Setter-only or `mut` delegation requires writable/mutable field semantics.
 
 Given:
 
-```phalcom
+```telos
 mut _count: Int
 mut count via _count
 ```
 
 semantic/compiler behavior must converge with ordinary accessors equivalent to:
 
-```phalcom
+```telos
 count -> Int {
   _count
 }
@@ -524,7 +524,7 @@ count=(_ value: Int) -> () {
 
 Both are accepted:
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
   mut count via _count
@@ -533,7 +533,7 @@ class Counter {
 
 and:
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
 }
@@ -551,7 +551,7 @@ Generated members do not have special precedence.
 
 This is a conflict:
 
-```phalcom
+```telos
 mut count via _count
 count=(_ value: Int) { ... }
 ```
@@ -560,14 +560,14 @@ because the setter exists twice.
 
 For custom setter behavior:
 
-```phalcom
+```telos
 count via _count
 count=(_ value: Int) { ... }
 ```
 
 For custom getter behavior:
 
-```phalcom
+```telos
 count=(_) via _count
 count -> Int { ... }
 ```
@@ -602,7 +602,7 @@ All corresponding external-label/type shapes are callable-signature compatible r
 
 For bodyless property requirements, use concise/discarded forms naturally:
 
-```phalcom
+```telos
 count=(_: Int) -> ()
 ```
 
@@ -616,7 +616,7 @@ Associated declarations are trait-owned semantic requirements.
 
 Example:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 }
@@ -716,7 +716,7 @@ Changing associated declaration shape must participate in the trait-surface fing
 
 A source conformance:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -767,7 +767,7 @@ The same source conformance may yield different exact associated binding values.
 
 Example:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -880,7 +880,7 @@ The exact representation may use existing type-store nodes rather than this stru
 
 Initial contextual surface:
 
-```phalcom
+```telos
 Self::Item
 ```
 
@@ -966,13 +966,13 @@ Do not silently choose Rust syntax or invent another spelling.
 
 The following patterns require generic trait-proof machinery and therefore belong to C6:
 
-```phalcom
+```telos
 foo<T: Iterable>(...)
 ```
 
 and conditional conformance such as:
 
-```phalcom
+```telos
 impl<T: Hashable> Hashable for List<T> { ... }
 ```
 
@@ -999,19 +999,19 @@ The trait specification may reserve associated type constraints conceptually, bu
 
 P1 supports the foundational declaration:
 
-```phalcom
+```telos
 type Item
 ```
 
 and binding:
 
-```phalcom
+```telos
 type Item = T
 ```
 
 Do not invent trait-bound associated constraints such as:
 
-```phalcom
+```telos
 type Item: Printable
 ```
 
@@ -1057,7 +1057,7 @@ C5 adds several semantic products that must obey existing incremental ownership 
 
 Changing:
 
-```phalcom
+```telos
 trait T {
   type Item
 }
@@ -1069,13 +1069,13 @@ by adding/removing/renaming/reordering identity-bearing associated declarations 
 
 Changing:
 
-```phalcom
+```telos
 type Item = T
 ```
 
 to:
 
-```phalcom
+```telos
 type Item = Box<T>
 ```
 
@@ -1199,7 +1199,7 @@ If correct implementation appears to require runtime semantic solving, STOP AND 
 
 The ratified C5 examples use explicit `mut`:
 
-```phalcom
+```telos
 mut _count: Int
 mut count: Int
 mut count via _count
@@ -1369,10 +1369,10 @@ Do not run workspace test/clippy after every task.
 At named gates, run:
 
 ```text
-phalcom-ast focused syntax tests
-phalcom-semantic associated/traits/impl/incremental focused modules
-phalcom-core focused language verticals for via/C4 convergence
-phalcom-lsp/editor focused tests where changed
+telos-ast focused syntax tests
+telos-semantic associated/traits/impl/incremental focused modules
+telos-core focused language verticals for via/C4 convergence
+telos-lsp/editor focused tests where changed
 cargo check for affected crates
 ```
 

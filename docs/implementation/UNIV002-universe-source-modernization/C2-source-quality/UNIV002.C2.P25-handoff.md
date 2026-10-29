@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P25 source commit: `c09e9706458611f52ab82a90e847cc7b91daa342`.
 - P25 added one comment above `IntegerMath.isqrt` in
-  `packages/universe/src/math/integer.ph`.
+  `packages/universe/src/math/integer.telos`.
 - Inventory: 174 MOD1 source paths, 20 changed hashes reconciled through P25.
 - P25 lifecycle closeout docs are being committed separately from its source
   commit; inspect live status before staging.
@@ -36,7 +36,7 @@ verification: FOCUSED_TESTED
 ## Next bounded action
 
 P26 is a one-line Category A documentation slice above `IntegerMath.gcd` in
-`packages/universe/src/math/integer.ph`:
+`packages/universe/src/math/integer.telos`:
 
 ```telos
 /// Returns the nonnegative greatest common divisor; `gcd(0, 0)` is zero.
@@ -53,6 +53,6 @@ verification. The patch-grade plan is `UNIV002.C2.P26-gcd-documentation.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P26-gcd-documentation.md`
 - `docs/specs/numeric-math.md`
-- `packages/universe/src/math/integer.ph`
+- `packages/universe/src/math/integer.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

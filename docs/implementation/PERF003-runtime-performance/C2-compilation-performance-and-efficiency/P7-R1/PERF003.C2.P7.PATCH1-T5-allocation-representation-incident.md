@@ -6,7 +6,7 @@
 - Checkpoint: PERF003.C2
 - Plan: PERF003.C2.P7.PATCH1
 - Task/Gate: T5 — generic call specialization evidence; preparation for T8 exact owner allocation
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `perf/universe-characterization`
 - Starting revision: `5b4518073b46d7305ffa27e69e928a30ec7630e7`
 - Current revision: `5b4518073b46d7305ffa27e69e928a30ec7630e7` (implementation remains uncommitted at packet creation)
@@ -43,7 +43,7 @@ The shared native types needed for complete Exact/Derived reconstruction own ord
 Relevant focused importer command:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib typed_call_specialization_arguments_survive_relocation -- --test-threads=1
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib typed_call_specialization_arguments_survive_relocation -- --test-threads=1
 ```
 
 Observed: 1 passed for Forwarded and CompilerDerived relocation, including a wrong-node-kind rejection. Exact and Derived remain rejected by design pending this decision.
@@ -65,7 +65,7 @@ Relevant native fields:
 - `impls.rs::ConformanceEvidence`: `requirement_views`, `requirements`, `associated_types`, and optional `trait_header_conformance_proofs` are `BTreeMap`-backed.
 - `impls.rs::ConformanceAssociatedTypePlan::bindings` is a `BTreeMap`.
 - `derived_conformance.rs::DerivedConformanceRule`: `requirement_views` and `requirements` are `BTreeMap`-backed.
-- `phalcom-type-meta::allocation::AllocationBudget` exposes `BudgetedSortedMap`, but these native field types do not accept it.
+- `telos-type-meta::allocation::AllocationBudget` exposes `BudgetedSortedMap`, but these native field types do not accept it.
 - `SemanticWorldV2::validate_with_allocation_budget` and semantic import retain their fail-closed allocation guards.
 
 ## 8. Scoped implementation diff
@@ -78,7 +78,7 @@ Relevant native fields:
 
 ## 9. Evidence
 
-- `cargo check -p phalcom-semantic` completed successfully; it reported dead-code warnings because the callable-analysis importer is not yet connected to owner reconstruction.
+- `cargo check -p telos-semantic` completed successfully; it reported dead-code warnings because the callable-analysis importer is not yet connected to owner reconstruction.
 - Semantic exporter discriminator: 1 passed.
 - Semantic importer relocation discriminator: 1 passed.
 - Compiler-artifact conformance-kind/cycle validator discriminator: 1 passed.

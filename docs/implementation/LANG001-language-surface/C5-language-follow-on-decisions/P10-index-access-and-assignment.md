@@ -18,12 +18,12 @@ deferred_reason: null
 Scope: **LANDED** (2026-07-14). Not a performance tier — a syntax unit.
 Independent of [U-IC](../U-IC/plan.md) (Tier 3, dispatch cost); rode on it,
 was not blocked by it (see Perf below). Touched
-`phalcom-ast/src/{ast.rs,parser.rs}`, `phalcom-core/src/compiler/lib/{expr.rs,class_decl.rs}`,
-`phalcom-core/src/method/mod.rs`, `phalcom-core/core/core.ph`,
-`phalcom-lsp/src/{completion,hover,index,selectors,semantic_tokens}.rs`
+`telos-ast/src/{ast.rs,parser.rs}`, `telos-core/src/compiler/lib/{expr.rs,class_decl.rs}`,
+`telos-core/src/method/mod.rs`, `telos-core/core/core.telos`,
+`telos-lsp/src/{completion,hover,index,selectors,semantic_tokens}.rs`
 (exhaustive-match fixups for the new `ClassMember::Index`/`SignatureKind::Subscript`
 variants), plus the two ADRs and goldens below. Landed in a worktree
-([[phalcom-concurrent-session-hazards]]), then merged to main.
+([[telos-concurrent-session-hazards]]), then merged to main.
 
 **Correction (superseding the Design section's own "Method-definition
 selector" pick below — see that section's addendum for the full story):**
@@ -46,7 +46,7 @@ correction — only the *method-definition-side* selector spelling changed.
 Closes a real, already-documented gap: `benchmarks/wren-suite/README.md`'s
 porting notes record `list[i]` → `.at(i)` and `map[k] = v` → `.at(k, put: v)`
 as manual workarounds for every ported Wren benchmark, and
-`benchmarks/math/vectors.ph`/`stats.ph` fail today (`Error at 39:19` /
+`benchmarks/math/vectors.telos`/`stats.telos` fail today (`Error at 39:19` /
 `Error at 61:14`, "Expected one of ';', newline") because their own header
 comments assumed a `[]` operator that was never built.
 
@@ -61,7 +61,7 @@ dispatches correctly today). This still adds **zero** new primitives and
 ([TDR-0017](../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md)
 unaffected) — but it **does** add one new selector name (`"[]"`,
 `parse_method_name`-recognized) and, as a direct consequence, `List`/`Map`/
-`Tuple` need an explicit `[](...)` method defined in `core.ph` (thin
+`Tuple` need an explicit `[](...)` method defined in `core.telos` (thin
 delegation to the existing `at(_)`/`at(_,put:)` they already implement).
 That is the real cost of this direction versus the original pure-sugar
 design: indexability is no longer "free" for any future `at`-implementer —
@@ -74,7 +74,7 @@ buys more than it costs.
 - [collection-protocol.md](../../../__unstructured__/spec/current/core/collection-protocol.md) §2–3 —
   `at(_)` is a **total** operation (`Option`-shaped: raw value or `None`,
   never a raise) per law 1; `at(_,put:)` is `List`'s ordered/mutable
-  refinement. `[](...)`/`[](...,put:)` are new `core.ph` methods that
+  refinement. `[](...)`/`[](...,put:)` are new `core.telos` methods that
   delegate to these — the underlying contract (total read, raising OOB
   write) is unchanged and still governs.
 - [TDR-0011](../../../decisions/accepted/0011-selector-signature-encoding-and-dispatch.md) —
@@ -84,7 +84,7 @@ buys more than it costs.
   `at(_,_)`, `at(_,put:)` are today. No change to ADR-0012 itself, just
   another name populating it.
 - **Confirmed on HEAD, grounding the selector-naming decision:**
-  `parse_method_name` (`phalcom-ast/src/parser.rs:1015`) already recognizes
+  `parse_method_name` (`telos-ast/src/parser.rs:1015`) already recognizes
   a fixed set of operator tokens (`+`, `-`, `==`, `<`, `and`, `is`, …) as
   literal, user-definable method names — `class Op { ==(other) {...} }`
   dispatches correctly today. Params are parsed *separately*, in the
@@ -106,7 +106,7 @@ buys more than it costs.
 
 ## Preconditions (verify on HEAD)
 
-Confirmed empirically this session (`./target/release/phalcom`, ad-hoc
+Confirmed empirically this session (`./target/release/telos`, ad-hoc
 scripts — not yet in the corpus):
 - `xs.at(1)` → raw value (`Number`, not `Some(Number)` — today's `List#at`
   returns the element directly or the bare `None` singleton on
@@ -187,9 +187,9 @@ etc. (arity matches however many index args the call site passes). Write
 form: `[](_, put: value)` — mirrors `at(_,put:)`'s existing
 positional-index/`put:`-value shape exactly, appended not reordered.
 
-**Consequence — `core.ph` now needs explicit `[]` methods.** Because `[]`
+**Consequence — `core.telos` now needs explicit `[]` methods.** Because `[]`
 is its own selector rather than a silent rewrite to `at`, `List`, `Map`,
-and `Tuple` must each define `[](...)` in `core.ph`, delegating to the
+and `Tuple` must each define `[](...)` in `core.telos`, delegating to the
 `at(_)`/`at(_,put:)` they already implement:
 ```
 [](i) { return self.at(i) }              // List, Map, Tuple (read)
@@ -198,7 +198,7 @@ and `Tuple` must each define `[](...)` in `core.ph`, delegating to the
 This is the direct cost of choosing a dedicated selector over pure sugar —
 indexability is no longer automatic for every `at`-implementer, a
 collection author opts in the same way they'd opt in to `==`. Traded for:
-consistency with Phalcom's own precedent (operators are ordinary
+consistency with Telos's own precedent (operators are ordinary
 dispatchable methods, not metamethods — see Design-space reconciliation
 below) and headroom for a collection to make `[]` diverge from `at` later
 (e.g. auto-vivifying `Map#[]=` while `at(_,put:)` stays strict) without
@@ -219,7 +219,7 @@ zero-arg list included (`Token::RParen` short-circuit → mirror with
 same parsing function the paren case already uses.
 
 ```rust
-// phalcom-ast/src/ast.rs
+// telos-ast/src/ast.rs
 Expr::Index(Box<IndexExpr>)       // expr[args...]           — read form
 Expr::SetIndex(Box<SetIndexExpr>) // expr[args...] = value    — write form
 // IndexExpr { object: Expr, args: Vec<Argument>, range }
@@ -271,7 +271,7 @@ precedent exactly:
 
 **Revised finding (dedicated-selector direction changes this from the
 original pure-sugar draft):** `xs[i]` now costs **two** generic `Invoke`s,
-not one — the outer `[](_)` send, whose `core.ph` body is `return
+not one — the outer `[](_)` send, whose `core.telos` body is `return
 self.at(i)`, which is itself a second `Invoke`. Under the original
 "desugar straight to `at(_)`" design this unit's `[]` was dispatch-neutral
 by construction; under the now-adopted dedicated-selector design it is not
@@ -288,7 +288,7 @@ the old "flat timing expected" claim, which no longer holds.
   indirection makes any `[]`-heavy hot loop *slightly worse* until U-IC's
   inline cache lands (both sends are equally cacheable, so U-IC absorbs
   the doubled call count once populated — see below).
-  `phalcom-perf --bench-only` after landing should show a **small,
+  `telos-perf --bench-only` after landing should show a **small,
   expected increase** (not "flat") on any benchmark that exercises `[]` in
   a hot loop — record the delta rather than asserting no-change.
 - **Not this unit's job to close:** whether the `[](_)`/`[](_,put:)`
@@ -316,7 +316,7 @@ follow-on to it. Reasons:
   that sequence is exactly the "ship the optimization speculatively, skip
   the harness" alternative ADR-0051 rejects.
 - A sacred-selector fast path needs a deopt-type-guard because `[]`/`at`
-  are *ordinary, overridable* `.ph` methods (any user class implementing
+  are *ordinary, overridable* `.telos` methods (any user class implementing
   the collection protocol can override either) — this is the
   **speculative inlining ⊗ late binding** hazard. `ifTrue`/`whileTrue` are
   safe to inline because they're privileged `Bool`/`Block` primitives with
@@ -345,21 +345,21 @@ follow-on to it. Reasons:
   draft:** Lua's `t[i]`/`t[i]=v` **is** its `rawget`/`rawset`/`__index`/
   `__newindex` metamethod protocol — one accessor family, `[]` pure sugar
   over it, no parallel `[]`-specific method; the original draft picked
-  this route on the reasoning "Phalcom already locked `at(_)`/`at(_,put:)`
+  this route on the reasoning "Telos already locked `at(_)`/`at(_,put:)`
   before `[]` existed, so reuse it like Lua reuses `rawget`." **That
-  reasoning under-weighted a stronger, Phalcom-specific precedent:**
+  reasoning under-weighted a stronger, Telos-specific precedent:**
   `class Op { ==(other) { return true } }` already dispatches correctly on
-  HEAD — Phalcom, unlike Lua, already treats every operator (`==`, `+`,
+  HEAD — Telos, unlike Lua, already treats every operator (`==`, `+`,
   `<`, …) as an **ordinary, directly dispatchable method**, not a
   metamethod behind a separate protocol layer. Python/Ruby/Swift's route —
   `[]` as its **own** dedicated protocol member (`__getitem__`/`[]`/
   `subscript`), distinct from any named accessor — is the one consistent
-  with how Phalcom already treats every other operator. **Recommendation
+  with how Telos already treats every other operator. **Recommendation
   (adopted, supersedes the original "reuse `at`" call): `[]` is a
   dedicated selector, following the `==`/`+`/`<` precedent, not the Lua
   metamethod-reuse route.** The "fragments the collection protocol into
   two ways to be indexable" concern the original draft raised is real but
-  bounded: `core.ph`'s `[](...)` wrappers are a thin, one-time delegation
+  bounded: `core.telos`'s `[](...)` wrappers are a thin, one-time delegation
   to `at`, not a parallel semantics — see Method-definition selector above
   for the concrete cost/benefit.
 - **Hazard-catalog scan (mandatory, answered explicitly even though clean):**
@@ -386,42 +386,42 @@ follow-on to it. Reasons:
     joining the operator-name set — forecloses ever again treating `[]` as
     pure sugar with zero independent identity (reversing this would be a
     breaking, separately-ADR'd change). Does **not** foreclose U-CORE-5's
-    future Option-wrapped `at(_)` — the `core.ph` `[](...)` wrapper bodies
+    future Option-wrapped `at(_)` — the `core.telos` `[](...)` wrapper bodies
     are one-line delegations (`return self.at(i)`), so they inherit
     whatever `at(_)` returns automatically, no rework needed when that
     lands.
 
 ## Write-set — as landed (corrected from the pre-implementation draft above)
 
-- `phalcom-ast/src/ast.rs` — `ClassMember::Index(IndexMethodDef)` (new,
+- `telos-ast/src/ast.rs` — `ClassMember::Index(IndexMethodDef)` (new,
   definition side — no separate name field, brackets hold the whole
   identity), `Expr::Index`/`Expr::SetIndex` reshaped from single-`index`
   to arg-list `args: Vec<Argument>`.
-- `phalcom-ast/src/parser.rs` — new `Parser::parse_index_member` (dispatched
+- `telos-ast/src/parser.rs` — new `Parser::parse_index_member` (dispatched
   from `parse_class_member` on a leading `Token::LBracket`, **not** routed
   through `parse_method_name` — a bracket method has no name token at all,
   unlike `==`/other operator selectors), `parse_param_list`/`parse_arg_list`
   extended to also short-circuit/delimit on `Token::RBracket`, `parse_call`'s
   postfix `[` (arg-list via `parse_arg_list`, call-site side), `parse_assignment`'s
   `Expr::Index => Expr::SetIndex` arm.
-- `phalcom-core/src/method/mod.rs` — **not in the original write-set, added
+- `telos-core/src/method/mod.rs` — **not in the original write-set, added
   during implementation.** Pre-existing, unwired `SignatureKind::SubscriptGet(u8)`/
   `SubscriptSet(u8)` (spelled `[_]`/`[_]=(_)`, matching neither this plan's
   draft nor ADR-0060) collapsed into one `SignatureKind::Subscript(u8)`
   carrying full labels, `encode_selector`/`decode_selector` rewritten to
   ADR-0060's actual spelling (`[_]`, `[_,put]`, `[]`, `[put]`).
-- `phalcom-core/src/compiler/lib/expr.rs` — `Expr::Index`/`Expr::SetIndex`
+- `telos-core/src/compiler/lib/expr.rs` — `Expr::Index`/`Expr::SetIndex`
   compile to a direct `Subscript`-selector send (no `at`/`at(_,put:)`
   lowering), arity/labels taken straight from the arg list.
-- `phalcom-core/src/compiler/lib/class_decl.rs` — `ClassMember::Index` codegen
+- `telos-core/src/compiler/lib/class_decl.rs` — `ClassMember::Index` codegen
   arm (same shape as an ordinary `Method`, `SignatureKind::Subscript` selector).
-- `phalcom-core/core/core.ph` — `[i] {}`/`[i, put:] {}` on `List` and `Map`,
+- `telos-core/core/core.telos` — `[i] {}`/`[i, put:] {}` on `List` and `Map`,
   `[i] {}` (read-only) on `Tuple`, each a one-line delegation to `at(_)`/`at(_,put:)`.
 - `docs/decisions/accepted/0060-index-operator-as-real-selector.md` — the ADR (already
   existed, Accepted; amended in this pass to record what landed).
 - `../../../__unstructured__/spec/current/lexical-structure.md` — new section for `[]` call-site syntax
   and the bracket-method definition form.
-- `phalcom-core/bin/gen-core-table/main.rs`, `phalcom-lsp/src/{completion,hover,
+- `telos-core/bin/gen-core-table/main.rs`, `telos-lsp/src/{completion,hover,
   index,selectors,semantic_tokens}.rs` — exhaustive-match fixups for the two new
   variants (`ClassMember::Index`, `SignatureKind::Subscript`); LSP selector
   hover/completion for bracket methods.
@@ -440,12 +440,12 @@ follow-on to it. Reasons:
    newline-boundary fixture from Preconditions.
 3. Assignment-form parsing (`Expr::SetIndex` → `[](_,put:)` send) — prove
    golden-clean, including the OOB-write-raises fixture.
-4. `core.ph`: add `[](...)` wrapper methods to `List`/`Map`/`Tuple`,
+4. `core.telos`: add `[](...)` wrapper methods to `List`/`Map`/`Tuple`,
    delegating to `at`/`at(_,put:)` — without this step, none of the
    previously-broken math fixtures or any other `[]` use site actually
    dispatches to anything.
 5. Fix the 5 previously-broken benchmark math fixtures that assumed `[]`
-   (`vectors.ph`, `stats.ph`, and any others discovered) — delete their
+   (`vectors.telos`, `stats.telos`, and any others discovered) — delete their
    `.at(i)`-workaround-free header comments' caveat once real.
 6. New ADR + spec section. Commit per green step
    ([[commit-frequently]]).
@@ -473,7 +473,7 @@ follow-on to it. Reasons:
   without it, a regression that started consuming `[` across a line break
   would pass every existing test silently.
 - `cargo build && cargo test && cargo clippy --workspace` green; `cargo doc`
-  clean. Re-run `phalcom-perf --bench-only` after landing — expect a
+  clean. Re-run `telos-perf --bench-only` after landing — expect a
   **small, measured increase** on any benchmark exercising `[]` in a hot
   loop (see Perf: the dedicated-selector direction costs one extra
   `Invoke` per `[]`/`[]=` versus calling `.at`/`.at(_,put:)` directly — do
@@ -481,7 +481,7 @@ follow-on to it. Reasons:
 
 ## Gaps found on second-pass review (addendum)
 
-Re-scanned against the hazard catalog + Phalcom's own precedent (not just
+Re-scanned against the hazard catalog + Telos's own precedent (not just
 generic-language precedent) after the initial draft. Five items the first
 pass under-specified:
 
@@ -495,7 +495,7 @@ pass under-specified:
   (`[](_)`/`[](_,put:)`), not a rewrite to `at`. See Design →
   "Method-definition selector" and Design-space reconciliation above for
   the adopted design and its cost (every collection needs an explicit
-  `[](...)` in `core.ph`, delegating to `at`, rather than getting `[]` for
+  `[](...)` in `core.telos`, delegating to `at`, rather than getting `[]` for
   free by implementing `at`).
 - **Multi-arg/slice syntax inside `[...]` — resolved (superseding the first
   draft's "exactly one expression" restriction, user direction this
@@ -508,7 +508,7 @@ pass under-specified:
   (wren-suite/README.md), unrelated to this unit. `xs[]` (empty arg list,
   `parse_arg_list` already short-circuits on an immediately-closing
   delimiter) sends `[]()` — zero-arity, undefined on every collection this
-  unit's `core.ph` step defines (only `[](_)`/`[](_,put:)` land), so it
+  unit's `core.telos` step defines (only `[](_)`/`[](_,put:)` land), so it
   cleanly `doesNotUnderstand`; add as a NEGATIVE fixture rather than
   leaving it an unstated assumption. This is *why* arg-list (not
   single-expr) is the better design: it makes `[]` extensible to future
@@ -531,7 +531,7 @@ pass under-specified:
   `[` introduces.
 - **Cross-collection support matrix, incomplete.** Confirmed `Tuple#at(_)`
   works today (`(1,2,3).at(1)` → `2`) — under the dedicated-selector
-  direction this means `Tuple` needs its own `[](_)` wrapper in `core.ph`
+  direction this means `Tuple` needs its own `[](_)` wrapper in `core.telos`
   (build-order step 4) to make `tup[1]` work; it is **not** free the way
   it would have been under pure sugar. `Tuple` has no `at(_,put:)`
   (immutable, collection-protocol.md law 4) and gets no `[](_,put:)`
@@ -545,7 +545,7 @@ pass under-specified:
   `[]`. Precondition for the implementer: enumerate every current
   `Iterable` subclass and record which do/don't implement `at(_)`/
   `at(_,put:)` today, since that census now directly determines which
-  classes' `core.ph` entries need a new `[](...)` wrapper — this doc's
+  classes' `core.telos` entries need a new `[](...)` wrapper — this doc's
   Tuple/Range findings are a sample, not a full census.
 
 ## Decisions to flag (DEC-INDEX)
@@ -554,12 +554,12 @@ pass under-specified:
   adopted this session (supersedes the original "reuse `at`"
   recommendation).** `[]` is a dedicated selector — `[](_)`/`[](_,put:)` —
   following the `==`/`+`/`<` operator-method precedent, not a silent
-  rewrite to `at`. `core.ph` gets explicit `[](...)` wrapper methods on
+  rewrite to `at`. `core.telos` gets explicit `[](...)` wrapper methods on
   `List`/`Map`/`Tuple` delegating to `at`/`at(_,put:)` (build-order step
   4). This buys a maintainer the ability to make a future `[]` diverge
   semantically from `at` (e.g. a `Map` wanting `[]` to auto-insert on
   write like Ruby's `Hash#[]=` while `at(_,put:)` stays strict) **without**
-  a new ADR — `[]` is already its own selector, so changing its `core.ph`
+  a new ADR — `[]` is already its own selector, so changing its `core.telos`
   body is an ordinary library change, not a protocol-level one. Costs:
   every collection needs an explicit opt-in `[](...)` definition (no
   longer automatic for any `at`-implementer), and every `[]`/`[]=` call
@@ -582,10 +582,10 @@ pass under-specified:
 - **DEC-INDEX-D — should `at`/`at(_,put:)` eventually be removed, collapsing
   onto `[]` as the sole accessor. DEFERRED to v0.3 (user direction this
   session).** Raised and considered: `at` is not just a public accessor —
-  `core.ph` itself calls `self.at(i)` internally (`iteratorValue`, `==`,
+  `core.telos` itself calls `self.at(i)` internally (`iteratorValue`, `==`,
   `hash`), and ADR-0020 names `at` as the protocol-layer accessor sitting
   directly above the native-array floor. Removing it is a breaking
-  protocol change (rewrite every internal `core.ph` call site + the
+  protocol change (rewrite every internal `core.telos` call site + the
   existing corpus/benchmarks that call `.at(i)` directly today), not a
   syntax-unit-scoped edit, and it would undo the reason DEC-INDEX-A adopted
   a *dedicated* `[]` selector in the first place — a maintainer needs both
@@ -596,7 +596,7 @@ pass under-specified:
 
 ## What must this not preclude (P4)
 
-- **U-CORE-5's Option-wrapped `at(_)`.** The `core.ph` `[](...)` wrapper
+- **U-CORE-5's Option-wrapped `at(_)`.** The `core.telos` `[](...)` wrapper
   bodies are one-line delegations (`return self.at(i)`), so zero rework is
   needed when `at(_)` starts returning explicit `Some(x)` instead of a raw
   value — `[]` inherits it automatically through the delegation. Do not
@@ -618,8 +618,8 @@ pass under-specified:
   open either way: `[]` delegates to `at` today, but nothing about
   `Expr::Index`/`Expr::SetIndex` or the compiler's `method:"[]"` desugar
   hard-codes `at`'s existence into the call-site machinery — if a future
-  v0.3 decision collapses onto `[]` alone, only `core.ph`'s wrapper bodies
-  and the internal `core.ph` call sites (`iteratorValue`/`==`/`hash`) need
+  v0.3 decision collapses onto `[]` alone, only `core.telos`'s wrapper bodies
+  and the internal `core.telos` call sites (`iteratorValue`/`==`/`hash`) need
   to change, not the parser or compiler this unit lands.
 
 ## Return shape — as landed (2026-07-14)
@@ -627,35 +627,35 @@ pass under-specified:
 `Parser::parse_index_member` landed (dispatched from `parse_class_member` on
 a leading `[`, not through `parse_method_name` — confirmed
 `class OnlyIndex { [i] { return i * 2 } }` parses and `obj[3]` dispatches to
-it, `tests/lang/indexing/independence.ph`) · `Expr::Index`/`Expr::SetIndex`
+it, `tests/lang/indexing/independence.telos`) · `Expr::Index`/`Expr::SetIndex`
 reshaped to arg-list `args: Vec<Argument>`, compiling directly to
 `SignatureKind::Subscript` sends (`[_]`, `[_,put]`, `[]`, `[put]`) — **no**
-`at`/`at(_,put:)` lowering, per ADR-0060 · `phalcom-core/src/method/mod.rs`'s
+`at`/`at(_,put:)` lowering, per ADR-0060 · `telos-core/src/method/mod.rs`'s
 pre-existing unwired `SubscriptGet`/`SubscriptSet` (wrong, third spelling)
 collapsed into one `Subscript(u8)` matching ADR-0060 exactly, with 5 unit
-tests covering all four bracket shapes · `core.ph` wrapper methods landed:
+tests covering all four bracket shapes · `core.telos` wrapper methods landed:
 `List`/`Map` get `[i] {}`/`[i, put:] {}`, `Tuple` gets `[i] {}` only
 (immutable, so `tup[i] = v` correctly `doesNotUnderstand`) · `indexing`/
 `indexing_negative` golden lanes both green (were the two red lanes blocking
 U-ITERABLE's gate-clean status), including the `range_dnu`/`empty_arg_dnu`/
 `non_indexable_dnu` negative fixtures updated to the landed selector spelling
-(`'[_]'`, `'[]'`) · `benchmarks/math/stats.ph` comment reference corrected
+(`'[_]'`, `'[]'`) · `benchmarks/math/stats.telos` comment reference corrected
 from the retired ADR-0055 to ADR-0060 · ADR-0060 amended in this pass to
 record what landed (was previously "none of this is implemented yet") ·
 `../../../__unstructured__/spec/current/lexical-structure.md` gained a `[]` call-site + bracket-method
 section · floor delta: **+0** confirmed, no `primitive/*.rs`/`Value`/opcode
-changes · `cargo build && cargo test -p phalcom-core --test lang && cargo
+changes · `cargo build && cargo test -p telos-core --test lang && cargo
 clippy --workspace` green (clippy/doc warning counts unchanged vs. main
 baseline — no new warnings), `cargo doc` clean, `./scripts/verify.sh` reports
 "all lanes green" (zero golden diff) · reviewed inline by the orchestrating
-session (no separate `phalcom-reviewer` subagent dispatch for this pass, per
+session (no separate `telos-reviewer` subagent dispatch for this pass, per
 user direction) rather than the standalone implementer/reviewer handoff —
 first implementer attempt crashed mid-response after finding and escalating
 a genuine 3-way selector-spelling conflict (this plan's own draft vs.
 ADR-0060 vs. the unwired `method/mod.rs` infra); user ratified ADR-0060 as
 authoritative before the (resumed, then re-verified-by-orchestrator)
 implementation completed · **not done in this pass:** the perf-delta
-re-measurement `phalcom-perf --bench-only` this doc's Perf section calls for
-— `phalcom-perf` wasn't run before committing; record the measured
+re-measurement `telos-perf --bench-only` this doc's Perf section calls for
+— `telos-perf` wasn't run before committing; record the measured
 `[]`-vs-`.at` overhead as a follow-up if/when that harness is invoked, don't
 assume "unchanged" · write-set confirmed against the corrected list above.

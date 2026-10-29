@@ -16,10 +16,10 @@ deferred_reason: null
 # DIAG001.C1.P1 — result error surface
 
 _Self-contained implementation plan for **one** implementer. **Reviewer ON** (touches the two spine
-surfaces `compiler/lib.rs` + `phalcom-ast/src/parser.rs`, the frozen-floor `primitive/block.rs`, and
-`core.ph`) — hand the diff to `phalcom-reviewer`; never self-approve. **Worktree isolation** (mutates
-`block.rs` / a small `vm.rs` helper / `core.ph` / `compiler/lib.rs` while U-ITER, U-FIBER, and the
-U-CORE / `phalcom-ast` clusters are live). Green gate: `./scripts/verify.sh` exits 0 +
+surfaces `compiler/lib.rs` + `telos-ast/src/parser.rs`, the frozen-floor `primitive/block.rs`, and
+`core.telos`) — hand the diff to `telos-reviewer`; never self-approve. **Worktree isolation** (mutates
+`block.rs` / a small `vm.rs` helper / `core.telos` / `compiler/lib.rs` while U-ITER, U-FIBER, and the
+U-CORE / `telos-ast` clusters are live). Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean. Grounded in **[TDR-0007](../../../decisions/accepted/0007-layered-exceptions-and-result.md)**
 (error **model** — terminating, one unwind, handling as a `Block` protocol),
 **[TDR-0027](../../../decisions/accepted/0027-error-handling-surface-syntax.md)** (surface **syntax** —
@@ -55,9 +55,9 @@ drafts it; claim the next free number at dispatch._
 - **U6 landed** — `Option`/`Some`/`None` exist (abstract `Option` + `Some(_value)` + `None` singleton;
   `Some(_)` construction + `match(some:,none:)` are native, `option`). `Result` **mirrors** this shape;
   `result.ok()` returns an `Option`, `option.okOr(_)` returns a `Result` — both must round-trip.
-- **U7 landed** — `.ph` `construct` + `_`-prefixed instance fields + fixed slot layout (ADR-0011),
-  `561f7e2`. **Decisive for the floor split:** because user-facing `construct`/fields now work in `.ph`,
-  `Result`/`Ok`/`Err` are **pure `.ph`** (unlike `Some`, which predated U7 and had to be native — see
+- **U7 landed** — `.telos` `construct` + `_`-prefixed instance fields + fixed slot layout (ADR-0011),
+  `561f7e2`. **Decisive for the floor split:** because user-facing `construct`/fields now work in `.telos`,
+  `Result`/`Ok`/`Err` are **pure `.telos`** (unlike `Some`, which predated U7 and had to be native — see
   `nil.rs:7` "bootstrapped in Rust so U6 does not depend on U7's user-facing `construct`"). **Confirm U7
   is committed on HEAD before relying on `construct`.**
 - **U10 landed** — `Bytecode::ReturnNonLocal` + eager frame-token unwind + `DeadFrameError` (`vm.rs:1154`).
@@ -68,36 +68,36 @@ drafts it; claim the next free number at dispatch._
   **`Err(RuntimeError::Raise)` via Rust `?` with frames left intact** (`run_until` never truncates on
   error — that is how the top-level renders a source-mapped trace). `ensure` must fire on **both**; `on`
   catches only the `Err(Raise)`.
-- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.ph"`,
+- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.telos"`,
   `graphify affected "compiler/lib.rs"`, `graphify affected "primitive/block.rs"`, and **check concurrent
-  `phalcom-ast` / `core.ph` / `vm.rs` editors** (§3.1).
+  `telos-ast` / `core.telos` / `vm.rs` editors** (§3.1).
 
 ---
 
 ## 1. Mission (one sentence)
-Land Phalcom's error-handling **surface** and value channel on top of U-CORE-6's `Raise` payload — the
+Land Telos's error-handling **surface** and value channel on top of U-CORE-6's `Raise` payload — the
 `throw` prefix and the `try`/`on`/`catch`/`ensure` statement (ADR-0031, 1:1 sugar over `Block` sends), the
 two **native** `Block` handler primitives `on(_)(_)`/`ensure(_)` that intercept a `RuntimeError::Raise` at
 a block boundary and restore VM frame/stack state (the **+2 floor amendment**, the only new primitives),
-and the **pure-`.ph`** `Result`/`Ok`/`Err` mirror of `Option` with the `attempt`/`unwrap`/`okOr`/`ok`
-bridges — with `attempt()` itself derived in `.ph` over `on`, so the net floor delta is exactly **+2**.
+and the **pure-`.telos`** `Result`/`Ok`/`Err` mirror of `Option` with the `attempt`/`unwrap`/`okOr`/`ok`
+bridges — with `attempt()` itself derived in `.telos` over `on`, so the net floor delta is exactly **+2**.
 
 ## 2. Design (realise ADR-0008 model + ADR-0031 surface; do not re-litigate either)
 
-### 2.1 The native-vs-`.ph` split & the frozen floor (the headline finding — flag, do not silently add)
+### 2.1 The native-vs-`.telos` split & the frozen floor (the headline finding — flag, do not silently add)
 
-| Concern | Native (Rust) | `.ph` / compiler | Floor Δ |
+| Concern | Native (Rust) | `.telos` / compiler | Floor Δ |
 |---|---|---|---|
 | `throw expr` → `expr.raise()`; `throw <non-Error literal>` compile error | — | compiler lowering + compile check (§2.2) | **0** |
 | `try`/`on`/`catch`/`ensure` statement | — | parser + compiler nested-desugar (§2.4) | **0** |
 | `Block#on(_)(_)` — catch a `Raise` matching a class, run handler, else re-propagate | ✅ `block_on` (§2.3) | — | **+1** |
 | `Block#ensure(_)` — run cleanup on *any* exit (normal / `Raise` / non-local `return` / future `abort`) | ✅ `block_ensure` (§2.3) | — | **+1** |
-| `Block#attempt()` — throw→value bridge → `Result` | — | `.ph` over `on` (§2.5) | **0** |
-| `Result` / `Ok` / `Err` + `isOk`/`isErr`/`map`/`mapErr`/`andThen`/`unwrap`/`unwrapOr`/`unwrapErr`/`ok`/`okOr` | — | **pure `.ph`** (U7 `construct`+fields; §2.5) | **0** |
-| `option.okOr(_)` → `Result` (reopen `Option`) | — | `.ph` on `Option`/`Some`/`None` | **0** |
+| `Block#attempt()` — throw→value bridge → `Result` | — | `.telos` over `on` (§2.5) | **0** |
+| `Result` / `Ok` / `Err` + `isOk`/`isErr`/`map`/`mapErr`/`andThen`/`unwrap`/`unwrapOr`/`unwrapErr`/`ok`/`okOr` | — | **pure `.telos`** (U7 `construct`+fields; §2.5) | **0** |
+| `option.okOr(_)` → `Result` (reopen `Option`) | — | `.telos` on `Option`/`Some`/`None` | **0** |
 
 **Net floor delta: +2 bindings** (`Block#on(_)(_)`, `Block#ensure(_)`). Both fail the ADR-0019 §1
-derivability test — a `.ph` body has **no way** to observe a `throw` (a Rust-level `Err`) or a non-local
+derivability test — a `.telos` body has **no way** to observe a `throw` (a Rust-level `Err`) or a non-local
 `return` (an invisible in-place unwind); the whole point of these primitives is to convert those into a
 value/handler dispatch. So they are an **ADR-0019 amendment**. **This is NOT pre-cleared** — the omnibus
 [TDR-0021](../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md) named hash + kernel
@@ -137,7 +137,7 @@ installed on both). **The receiver is always a `Block`** (each desugar layer re-
      home). `ensure`: **must still fire** — run cleanup, then return `Ok(v)` so the unwind resumes. This is
      the one subtle rule (ADR-0008 §4.1: "`ensure` fires on *any* unwind through it").
    - **`Err(PhError::Runtime(RuntimeError::Raise { error, .. }))`** — a `throw`. `on(T, handler)`: test
-     `error isA T` by **walking `error`'s class→superclass chain in Rust** (mirror core.ph `isA`; `T` must
+     `error isA T` by **walking `error`'s class→superclass chain in Rust** (mirror core.telos `isA`; `T` must
      be a `Class` else type-error). **Match** → restore VM state to the snapshot (§ restore rule), then
      `block_call(vm, handler, &[error])` and return its result. **No match** → return the `Err` **unchanged**
      (frames untouched — so the next `on` in the nested chain, or the top-level trace renderer, sees the full
@@ -169,7 +169,7 @@ block. Because `on`/`ensure` are **eager** (they run their receiver block immedi
 clause must **wrap the accumulated expression in a fresh block literal**. The compiler (which has all
 clauses at once) emits, inside-out:
 
-```phalcom
+```telos
 { { { { P }.on(A) { a => HA } }.on(B) { b => HB } }.on(Error) { e => HC } }.ensure { C }
 ```
 
@@ -187,12 +187,12 @@ clauses at once) emits, inside-out:
   in message position). Implement with the lexer emitting ordinary identifiers and the **parser** treating
   `on`/`catch`/`ensure` as keywords solely while parsing a `try` tail (ADR-0031 §4).
 
-### 2.5 `Result`/`Ok`/`Err` + bridges — pure `.ph` (result.md §1–§3; ADR-0007 machinery)
-Mirror `Option`/`Some`/`None` exactly, but in `.ph` (U7 gives `construct`+fields; no native construction
-needed — this is the floor win over `Some`). Abstract `Result` holds the combinators over a `.ph`
+### 2.5 `Result`/`Ok`/`Err` + bridges — pure `.telos` (result.md §1–§3; ADR-0007 machinery)
+Mirror `Option`/`Some`/`None` exactly, but in `.telos` (U7 gives `construct`+fields; no native construction
+needed — this is the floor win over `Some`). Abstract `Result` holds the combinators over a `.telos`
 `match(ok:, err:)`; `Ok`/`Err` each define `match` + hold one field:
 
-```phalcom
+```telos
 class Result {
   isOk    => self.match(ok: { v => true },  err: { e => false })
   isErr   => self.match(ok: { v => false }, err: { e => true })
@@ -215,19 +215,19 @@ class Err { construct(e) { _error = e }  match(ok: o, err: e) => e.call(_error) 
   `raise` (already on `Error`). If `_error`/`_value` is a **non-`Error`** reason (a user built `Err(42)`),
   `raise` misses → dNU → `MessageNotUnderstood` — consistent with the only-`Error`-throwable rule; note in
   a fixture, do not special-case.
-- **`Ok(v)` / `Err(e)` construction surface.** `Ok`/`Err` are `.ph` classes; `Ok(v)` is a call-form
+- **`Ok(v)` / `Err(e)` construction surface.** `Ok`/`Err` are `.telos` classes; `Ok(v)` is a call-form
   construction send. **Confirm on HEAD how `Some(x)` construction desugars** (compiler lowers `Some(x)` to
   the `Some.new(_)` send / `WrapSome`) and reuse the *same* path for `Ok`/`Err` so `Ok(v)` reads naturally.
   If the `Name(args)` construction sugar is `Some`-specific, either (a) generalise it to any class with a
   matching `construct`, or (b) accept `Ok.new(v)` and add the `Ok(v)`/`Err(v)` sugar as a follow-on. See
   DEC-ERR-B.
-- **`Block#attempt()` is `.ph` over `on`** — the throw→value bridge (error-handling.md §5), no new floor:
-  ```phalcom
+- **`Block#attempt()` is `.telos` over `on`** — the throw→value bridge (error-handling.md §5), no new floor:
+  ```telos
   attempt => { Ok(self.call()) }.on(Error) { e => Err(e) }
   ```
   Success: the inner block returns `Ok(v)`; a `throw` inside `self.call()` is caught by `on(Error)` and
-  becomes `Err(e)`. Install on `Block`/`Function` as a `.ph` reopen, or express as a plain method — confirm
-  `Block` is reopenable in `core.ph` (it is a native kernel class; the `.ph` `attempt` body must not read a
+  becomes `Err(e)`. Install on `Block`/`Function` as a `.telos` reopen, or express as a plain method — confirm
+  `Block` is reopenable in `core.telos` (it is a native kernel class; the `.telos` `attempt` body must not read a
   native field, only send `call`/`on`, so no read-before-write hazard).
 
 ### Rubric — hazards & preclusion (mandatory)
@@ -252,7 +252,7 @@ class Err { construct(e) { _error = e }  match(ok: o, err: e) => e.call(_error) 
   host. **Do not hardcode the main stack.** This is the load-bearing preclusion check.
 - **`Result` shape ⊗ `Option` (forward-compat §2).** `Result`/`Ok`/`Err` mirror `Option`/`Some`/`None`
   (abstract root + two subclasses, one field each) and must **not** couple to `Option`'s *native* `match`
-  — `Result` gets its **own** `.ph` `match`. `result.ok()`↔`option.okOr(_)` must round-trip.
+  — `Result` gets its **own** `.telos` `match`. `result.ok()`↔`option.okOr(_)` must round-trip.
 - **Representation/dispatch impact:** none. No new `Value` arm (`Ok`/`Err` are ordinary `InstanceObject`s;
   `Raise` already exists), no selector-encoding change, no new opcode. The only VM touch is an optional
   `pub(crate)` restore helper (plumbing).
@@ -263,21 +263,21 @@ class Err { construct(e) { _error = e }  match(ok: o, err: e) => e.call(_error) 
 ## 3. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-ast/src/token.rs` | `throw` + `try` keyword tokens; `on`/`catch`/`ensure` contextual (identifier tokens, parser-recognised) | surface |
-| `phalcom-ast/src/lexer.rs` | emit `throw`/`try` keywords; leave `on`/`catch`/`ensure` as identifiers | surface |
-| `phalcom-ast/src/ast.rs` | `Throw { expr }`, `Try { protected, handlers: Vec<OnClause>, ensure: Option<Block> }` nodes (full rustdoc) | surface |
-| `phalcom-ast/src/parser.rs` **(contended — see §3.1)** | parse `throw expr`; parse the `try` statement + contextual `on`/`catch`/`ensure` tail | surface |
-| `phalcom-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | lower `throw` → `.raise()` + non-`Error`-literal compile error; lower `try` → the §2.4 nested re-wrapping desugar | compiler |
-| `phalcom-core/src/primitive/block.rs` **(FROZEN FLOOR — reviewer ON)** | `block_on` (`on(_)(_)`) + `block_ensure` (`ensure(_)`) native primitives (§2.3) | floor |
-| `phalcom-core/src/vm.rs` **(SPINE)** | *optional* `pub(crate) fn unwind_to(stack_len, frames_len)` restore helper (plumbing, no unwind-semantics change) | floor |
-| `phalcom-core/src/universe.rs` | register `on`/`ensure` on `block_cls`+`function_cls`; **floor census bump (+2)** | floor |
-| `phalcom-core/core/core.ph` **(never two editors — serialize)** | `class Result`/`Ok`/`Err` (pure `.ph`); `Option`/`Some`/`None` reopen for `okOr(_)`; `Block#attempt` `.ph` | protocol |
+| `telos-ast/src/token.rs` | `throw` + `try` keyword tokens; `on`/`catch`/`ensure` contextual (identifier tokens, parser-recognised) | surface |
+| `telos-ast/src/lexer.rs` | emit `throw`/`try` keywords; leave `on`/`catch`/`ensure` as identifiers | surface |
+| `telos-ast/src/ast.rs` | `Throw { expr }`, `Try { protected, handlers: Vec<OnClause>, ensure: Option<Block> }` nodes (full rustdoc) | surface |
+| `telos-ast/src/parser.rs` **(contended — see §3.1)** | parse `throw expr`; parse the `try` statement + contextual `on`/`catch`/`ensure` tail | surface |
+| `telos-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | lower `throw` → `.raise()` + non-`Error`-literal compile error; lower `try` → the §2.4 nested re-wrapping desugar | compiler |
+| `telos-core/src/primitive/block.rs` **(FROZEN FLOOR — reviewer ON)** | `block_on` (`on(_)(_)`) + `block_ensure` (`ensure(_)`) native primitives (§2.3) | floor |
+| `telos-core/src/vm.rs` **(SPINE)** | *optional* `pub(crate) fn unwind_to(stack_len, frames_len)` restore helper (plumbing, no unwind-semantics change) | floor |
+| `telos-core/src/universe.rs` | register `on`/`ensure` on `block_cls`+`function_cls`; **floor census bump (+2)** | floor |
+| `telos-core/core/core.telos` **(never two editors — serialize)** | `class Result`/`Ok`/`Err` (pure `.telos`); `Option`/`Some`/`None` reopen for `okOr(_)`; `Block#attempt` `.telos` | protocol |
 | `docs/decisions/00NN-amend-floor-admit-block-handlers.md` (**new**, claim number at dispatch) | ADR-0019 amendment landing-record for `Block#on`/`ensure` (+2) | ADR |
 | `../../../__unstructured__/spec/current/core/floor-census.md` | +2 census rows, in lockstep with the ADR (same change) | ADR |
-| `../../../../phalcom-core/src/primitive/option.rs` (**adopted debt**) | repoint the broken rustdoc intra-doc link at `nil.rs:~64` → private `wrap_some` (was orphaned) | docs |
+| `../../../../telos-core/src/primitive/option.rs` (**adopted debt**) | repoint the broken rustdoc intra-doc link at `nil.rs:~64` → private `wrap_some` (was orphaned) | docs |
 | `../../../__unstructured__/spec/current/core/README.md` (**adopted debt**) | re-baseline the stale "Baseline & drift policy" floor table to the post-U-CORE ceiling (was orphaned; ex-DEFERRED) | docs |
-| `phalcom-core/tests/lang/errors/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives (§6) | all |
-| `phalcom-core/tests/invariants.rs` | the catch-restore + isA-match invariants (§6) | all |
+| `telos-core/tests/lang/errors/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives (§6) | all |
+| `telos-core/tests/invariants.rs` | the catch-restore + isA-match invariants (§6) | all |
 
 **Adopted debt (incidental docs fixes folded into this unit — both were orphaned; DEFERRED.md is now empty).**
 - `primitive/nil.rs:~64` — a `cargo doc` intra-doc link points at the **private** `wrap_some`, emitting a
@@ -296,13 +296,13 @@ once wrapped, but wrapping them is out of scope). No `retry`, no `?` propagation
 non-goals). No `Future`/`async` (separate track). No third `Result` arm.
 
 ### 3.1 Write-set collision risk (flag, don't resolve)
-- **`phalcom-ast/src/parser.rs`** — contended by the live U14/U15/U16/U-COLL cluster and U-ITER (all
-  `phalcom-ast` editors). **Serialize** — U-ERR takes its own slot; cannot share a parallel wave with any
-  `phalcom-ast` unit.
-- **`phalcom-core/core/core.ph` — never two editors.** U-ITER (`List#iterate`), U-FIBER (`class Fiber`),
-  and the U-CORE / U-STD tracks all edit `core.ph`. U-ERR's `Result`/`Ok`/`Err` + `Option` reopen + `Block#attempt`
+- **`telos-ast/src/parser.rs`** — contended by the live U14/U15/U16/U-COLL cluster and U-ITER (all
+  `telos-ast` editors). **Serialize** — U-ERR takes its own slot; cannot share a parallel wave with any
+  `telos-ast` unit.
+- **`telos-core/core/core.telos` — never two editors.** U-ITER (`List#iterate`), U-FIBER (`class Fiber`),
+  and the U-CORE / U-STD tracks all edit `core.telos`. U-ERR's `Result`/`Ok`/`Err` + `Option` reopen + `Block#attempt`
   must **serialize** against every one of them. The parser + compiler + `block.rs` slices are free of this
-  and can land first behind the `core.ph` slice.
+  and can land first behind the `core.telos` slice.
 - **`compiler/lib.rs`, `vm.rs`, `primitive/block.rs`** — spine / frozen-floor files; confirm no concurrent
   unit (U-ITER holds `compiler/lib.rs`; U-FIBER holds `vm.rs`) holds them before dispatch. **Worktree
   isolation** is mandated for exactly this reason. U-ERR's `vm.rs` touch is a *tiny additive helper*; if
@@ -312,7 +312,7 @@ non-goals). No `Future`/`async` (separate track). No third `Result` arm.
 ## 4. Build order (small, independently-green diffs)
 1. **`throw`** — token + AST + parser + compiler lowering to `.raise()` + the non-`Error`-literal compile
    error. Green: `throw MyError.new("x")` renders/unwinds; `throw "oops"` is a compile error. *(Depends only
-   on U-CORE-6's `raise`; touches `phalcom-ast` + `compiler/lib.rs`, not `core.ph`.)*
+   on U-CORE-6's `raise`; touches `telos-ast` + `compiler/lib.rs`, not `core.telos`.)*
 2. **The handling primitives** — `block_on` + `block_ensure` (native, §2.3) + the optional `vm.rs`
    `unwind_to` helper + `universe.rs` registration + the **ADR-0019 amendment + census bump**. Green via
    **direct sends** — `{ throw E.new("x") }.on(Error) { e => e.message }` and `{ ... }.ensure { ... }` — no
@@ -320,14 +320,14 @@ non-goals). No `Future`/`async` (separate track). No third `Result` arm.
    vs `vm.rs`/`block.rs` holders.)*
 3. **The `try` statement** — parser tail (contextual `on`/`catch`/`ensure`) + compiler nested re-wrapping
    desugar (§2.4). Green: `try/on/catch/ensure` goldens equal the hand-written `.on()/.ensure()` chains from
-   step 2. *(Touches `phalcom-ast` + `compiler/lib.rs`.)*
-4. **`Result`/`Ok`/`Err` + bridges** — pure `.ph` (§2.5): `class Result`/`Ok`/`Err`, the `Option` reopen for
+   step 2. *(Touches `telos-ast` + `compiler/lib.rs`.)*
+4. **`Result`/`Ok`/`Err` + bridges** — pure `.telos` (§2.5): `class Result`/`Ok`/`Err`, the `Option` reopen for
    `okOr(_)`, and `Block#attempt` over `on`. Green: `map`/`mapErr`/`andThen`/`unwrap`(re-throw)/`ok`/`okOr`
-   round-trips + `{ ... }.attempt()` → `Ok`/`Err`. *(Serialize vs every `core.ph` editor; depends on step 2's
+   round-trips + `{ ... }.attempt()` → `Ok`/`Err`. *(Serialize vs every `core.telos` editor; depends on step 2's
    `on` for `attempt` and U-CORE-6's `raise` for `unwrap`.)*
 
-Each step is a self-verifiable commit. Steps 1 and (2-native) can proceed in parallel with step 4's `.ph`
-only if their write-sets are confirmed disjoint on HEAD (they are: `phalcom-ast`/`block.rs` vs `core.ph`),
+Each step is a self-verifiable commit. Steps 1 and (2-native) can proceed in parallel with step 4's `.telos`
+only if their write-sets are confirmed disjoint on HEAD (they are: `telos-ast`/`block.rs` vs `core.telos`),
 but step 4's `attempt` needs step 2 landed first.
 
 ## 5. Mandatory rules
@@ -335,7 +335,7 @@ but step 4's `attempt` needs step 2 landed first.
   ADR-0008/0031 + error-handling.md §. `cargo doc --workspace --no-deps` adds no warnings.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; **no `unsafe`** (the restore helper is safe
   `Vec::truncate` + `close_upvalues_from`). Follow `rust-best-practices`.
-- **Reviewer ON** (spine + frozen-floor) — `phalcom-reviewer` gates the diff; the writer never self-approves.
+- **Reviewer ON** (spine + frozen-floor) — `telos-reviewer` gates the diff; the writer never self-approves.
 - **Floor discipline:** the +2 amendment ADR + `floor-census.md` bump land **in the same change** as the two
   primitives (mirror ADR-0028's pattern). Do not add any primitive beyond `on`/`ensure`.
 
@@ -381,8 +381,8 @@ but step 4's `attempt` needs step 2 landed first.
 - **`ensure` on any unwind:** designed for normal / `Raise` / non-local `return` today; a future fiber
   `abort` payload is just another `Err` arm the `ensure` "run cleanup then re-propagate" path already covers
   — additive, no rework.
-- **`Result` mirrors `Option` (forward-compat §2):** pure `.ph`, its own `match`; a future migration of
-  `Option` from native to `.ph` (now that `construct` exists) is symmetric and does not touch `Result`.
+- **`Result` mirrors `Option` (forward-compat §2):** pure `.telos`, its own `match`; a future migration of
+  `Option` from native to `.telos` (now that `construct` exists) is symmetric and does not touch `Result`.
 - **`retry` (error-handling.md §3, deferred):** not precluded — the protected block stays live; `on` holds
   it as the receiver `Value` and never frees it, so a future `retry` re-runs it. Do not consume/mutate the
   block.
@@ -393,15 +393,15 @@ but step 4's `attempt` needs step 2 landed first.
   classes later only *adds* catchable types, and `on(Error)` (catch-all) already catches the `Raise`-carried
   ones today.
 
-## 9. Return contract (report to `phalcom-reviewer`)
+## 9. Return contract (report to `telos-reviewer`)
 The `throw` token/AST/parser/lowering + the non-`Error`-literal compile error · the exact `block_on`/
 `block_ensure` bodies with the **snapshot → (close-upvalues, double-truncate) → dispatch** restore and the
 non-local-return (`Ok` + shrunk frames) vs `Raise` (`Err`) asymmetry handled · confirmation **first-match-wins
 re-propagates non-matches verbatim** and **`ensure` fires on all three exits + cleanup-supersedes** · the
 `try` **nested re-wrapping** desugar (not a flat chain) + contextual-keyword handling that keeps
-`.on()`/`.ensure()`/`Fiber>>try` working · the pure-`.ph` `Result`/`Ok`/`Err` + `okOr` reopen + `attempt`
+`.on()`/`.ensure()`/`Fiber>>try` working · the pure-`.telos` `Result`/`Ok`/`Err` + `okOr` reopen + `attempt`
 over `on` + `unwrap` re-throw · confirmation **net floor delta = +2** and the **new ADR-0019 amendment ADR +
 census bump** landed in lockstep (DEC-ERR-A) · how DEC-ERR-B/C/D resolved · the `errors` corpus label +
 MANIFEST bump + any graduated `pending/` fixtures · the catch-restore + isA invariants · worktree /
-serialization notes vs U-ITER, U-FIBER, and the `phalcom-ast`/`core.ph` clusters · `verify.sh` + `cargo doc`
+serialization notes vs U-ITER, U-FIBER, and the `telos-ast`/`core.telos` clusters · `verify.sh` + `cargo doc`
 tails.

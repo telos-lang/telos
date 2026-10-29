@@ -8,7 +8,7 @@
 
 ## Context
 
-Phalcom is a language implementation with non-obvious design decisions — the
+Telos is a language implementation with non-obvious design decisions — the
 metaclass tower, method-lookup keying, the bootstrap ordering — whose rationale
 lives only in conversations and one long spec (`docs/object-model.md`). New
 contributors (and AI agents starting fresh sessions) re-derive or, worse,

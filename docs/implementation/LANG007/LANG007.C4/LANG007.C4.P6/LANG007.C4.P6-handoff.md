@@ -29,13 +29,13 @@ This handoff records the established interfaces, invariants, and instructions fo
    - No duplicate pattern parsing, pattern binding resolution, or match checking is performed during static evaluation.
 
 2. **Static Structural Iteration Carrier:**
-   - Located in `phalcom-semantic/src/checker/static_iteration.rs`.
+   - Located in `telos-semantic/src/checker/static_iteration.rs`.
    - `StaticIterationLaneResolution` records `mode: StaticIterationMode` and `item_domain: StaticIterationItemDomain`.
    - `Statement::For` branches on `EvaluationPhase::Static`, resolving structural lanes via `resolve_static_iteration_lane`.
    - Structural iterations are guaranteed finite and reject open tails or non-structural carriers with `static.iteration_not_structural` and `static.iteration_open_tail_not_finite`.
 
 3. **Static Pattern Matching Engine:**
-   - Centralized in `phalcom-semantic/src/static_eval/pattern.rs` (`match_pattern_against_value`).
+   - Centralized in `telos-semantic/src/static_eval/pattern.rs` (`match_pattern_against_value`).
    - Supports `Wildcard`, `Binding`, `Char`, `Tuple`, `Variant` (`VariantId` canonical equality), `Or`, `Record`, and `List` (with rest slices).
    - Produces `StaticPatternMatchOutcome::Matched(Vec<(BindingId, StaticValueRef)>)` or `StaticPatternMatchOutcome::Mismatch`.
 

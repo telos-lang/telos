@@ -13,7 +13,7 @@ updated: 2026-10-11
 
 ## Current state
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/complex-math`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/complex-math`
 - Branch: `feat/complex-math`
 - Remote: `origin/feat/complex-math`
 - Starting published revision: `43a4f466`
@@ -67,7 +67,7 @@ declares `Zero`, `One`, `RealEmbeddable`, and `BasisRealizable`, with direct
 Complex/Quaternion realizations. Data components are prevented from witnessing
 class-side getters.
 
-The Rust check for `phalcom-semantic` and `phalcom-core` passed. Changed Rust
+The Rust check for `telos-semantic` and `telos-core` passed. Changed Rust
 files pass `rustfmt --check`, and `git diff --check` is clean. No source-language
 acceptance probes or tests were run, so T3 remains `PARTIAL / UNVERIFIED`.
 
@@ -101,8 +101,8 @@ scratch local, evaluates the coefficient next, then supplies the basis while
 retaining source evaluation order. Real embeddings project through the selected
 `RealEmbeddable.fromReal` class-side requirement.
 
-No Phalcom source-language probes or tests were run. The focused Rust check for
-`phalcom-semantic` and `phalcom-core` passed after these changes. T4 and T5
+No Telos source-language probes or tests were run. The focused Rust check for
+`telos-semantic` and `telos-core` passed after these changes. T4 and T5
 remain `PARTIAL / UNVERIFIED` pending source acceptance, semantic/compiler
 coverage, and incremental parity.
 
@@ -128,7 +128,7 @@ aggregate result was three passes and two failures, not feature acceptance.
 
 ## Stable interfaces to preserve
 
-- `ImaginaryAxis` and `ImaginaryCoefficient` live in `phalcom-ast::token`.
+- `ImaginaryAxis` and `ImaginaryCoefficient` live in `telos-ast::token`.
 - `Expr::Imaginary { coefficient, axis, range }` is the canonical AST shape.
 - `Basis<Axis>` is nominal and axis identity is represented by `I`, `J`, or `K`.
 - `universe.numbers` owns `Complex`, `Quaternion`, basis declarations, and
@@ -154,7 +154,7 @@ the source-owned `Complex<T>` construction inside the generic method reaches
 runtime as `Complex<Dynamic>`. Components remain `(1, 2)`, while exact applied
 data descriptor identity differs from direct `Complex<Int>` construction.
 
-The owning-layer repair is now present in `phalcom-core/src/modules/compile.rs`:
+The owning-layer repair is now present in `telos-core/src/modules/compile.rs`:
 `close_covering_body_bindings` consumes the published semantic
 `EffectiveCallableDefinition.inherent_body_context.covering` relation and adds
 both declaration-owned and impl-owned identities to the executable call-entry
@@ -207,7 +207,7 @@ source methods, name/index matching, or VM-side substitution.
 - `cliteral.md`, `docs/specs/complex-numbers.md`,
   `docs/specs/static-evaluation.md`, and `docs/specs/objects/traits.md` — design
   proposal and existing normative boundaries.
-- `phalcom-core/tests/core/audit_probes/algebraic_literals.rs` — passing slice
+- `telos-core/tests/core/audit_probes/algebraic_literals.rs` — passing slice
   tests and retained red acceptance reproducers.
 
 The original local plan under `docs/superpowers/plans/` is ignored by Git.
@@ -223,9 +223,9 @@ were performed. Run Cargo commands serially and keep their selected-test counts.
 ## Recommended first commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core -p phalcom-lsp --message-format=short
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration imaginary_literal -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core -p telos-lsp --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration imaginary_literal -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::algebraic_literals -- --nocapture
 ```
 
 The last command remains red only for the unfinished typed realization probe;

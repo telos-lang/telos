@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C1 semantic/specification convergence already completed
 follows: LANG007.C1.P1 requirements analysis
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_revision: 5b63ade8073d13d6b528af4774181665c30cbd47
 planning_revision_subject: "fix(core): restore standalone semantic universe"
@@ -82,7 +82,7 @@ This plan belongs to repository checkpoint `LANG007.C1`. It does not invent nest
 
 ## 1. Goal
 
-Implement the LANG007.C1.P1 semantic substrate and compiler-intrinsic structural type operations so Phalcom can soundly represent and reduce `TypePack`, `LabeledTypePack`, parameterized type members, compile-time integer type-member arguments, `Tuple` projections/indexing, and shape-preserving `Map<F>` for Tuple/Record-related domains without introducing runtime type dispatch or a general type-family language.
+Implement the LANG007.C1.P1 semantic substrate and compiler-intrinsic structural type operations so Telos can soundly represent and reduce `TypePack`, `LabeledTypePack`, parameterized type members, compile-time integer type-member arguments, `Tuple` projections/indexing, and shape-preserving `Map<F>` for Tuple/Record-related domains without introducing runtime type dispatch or a general type-family language.
 
 ---
 
@@ -92,7 +92,7 @@ This plan is **one code implementation slice of LANG007.C1**, not release-wide L
 
 The plan is accepted when the live compiler can form, preserve, normalize, serialize, and type-check the following accepted semantics through one coherent type-level architecture:
 
-```phalcom
+```telos
 (Int, String)::Positionals
 (Int, String, name: Symbol)::Labeled
 
@@ -160,7 +160,7 @@ Those are later LANG007 work unless the already-ratified live C1 specifications 
 Prepared against the remote repository state:
 
 ```text
-repository:          aureat/phalcom-lang
+repository:          aureat/telos-lang
 remote branch:       main
 remote revision:     5b63ade8073d13d6b528af4774181665c30cbd47
 revision subject:    fix(core): restore standalone semantic universe
@@ -176,7 +176,7 @@ The following facts were verified at the planning revision.
 
 #### Kinds and canonical type forms
 
-`phalcom-semantic/src/types/kind.rs` currently has:
+`telos-semantic/src/types/kind.rs` currently has:
 
 ```rust
 pub enum KindData {
@@ -189,7 +189,7 @@ pub enum KindData {
 }
 ```
 
-`phalcom-semantic/src/types/id.rs::KindId` currently reserves:
+`telos-semantic/src/types/id.rs::KindId` currently reserves:
 
 ```rust
 KindId::TYPE       == KindId(0)
@@ -309,7 +309,7 @@ Their identity and conformance binding machinery are already established and mus
 
 #### Runtime Tuple/Record
 
-`phalcom-core/core/universe/src/collections/tuple.ph` confirms:
+`telos-core/core/universe/src/collections/tuple.telos` confirms:
 
 - positional lane precedes labeled lane;
 - label order participates in Tuple equality;
@@ -317,7 +317,7 @@ Their identity and conformance binding machinery are already established and mus
 - integer order spans the whole Tuple component sequence;
 - Symbol and Range indexing exist at runtime but are outside initial type-level `At`.
 
-`record.ph` confirms Record key identity is order-independent.
+`record.telos` confirms Record key identity is order-independent.
 
 ### Drift instruction
 
@@ -362,13 +362,13 @@ If the live LANG007 specifications are not present in the checkout even though t
 Read:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
 
-phalcom-ast/tests/parser.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/tests/parser.rs
+telos-ast/tests/trait_syntax.rs
 ```
 
 ### 4.3 Semantic type system
@@ -376,20 +376,20 @@ phalcom-ast/tests/trait_syntax.rs
 Read:
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/row_solver.rs
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/row_solver.rs
+telos-semantic/src/types/relation.rs
 ```
 
 ### 4.4 Semantic publication/inference
@@ -397,17 +397,17 @@ phalcom-semantic/src/types/relation.rs
 Read:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/declaration_signature.rs
 
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ### 4.5 Stable metadata/source products
@@ -415,14 +415,14 @@ phalcom-semantic/src/db/fingerprint.rs
 Read:
 
 ```text
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
 
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/mod.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/mod.rs
 ```
 
 ### 4.6 Universe/core integration
@@ -430,10 +430,10 @@ phalcom-semantic/src/source_index/mod.rs
 Read:
 
 ```text
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/record.ph
-phalcom-core/src/native/source.rs
-phalcom-core/src/modules/compile.rs
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/record.telos
+telos-core/src/native/source.rs
+telos-core/src/modules/compile.rs
 ```
 
 Avoid unrelated compiler/VM exploration unless a planned semantic product is unexpectedly consumed there.
@@ -511,7 +511,7 @@ runtime type-member dispatch
 
 | Concept | Current symbol/path | Owner | Invariant to preserve |
 |---|---|---|---|
-| canonical kind identity | `KindId`, `KindData` | `phalcom-semantic::types` | kind equality is semantic within one store |
+| canonical kind identity | `KindId`, `KindData` | `telos-semantic::types` | kind equality is semantic within one store |
 | proper-type proof | `ProperTypeId` / `TypeStore::proper_type` | type store | only kind `Type` is a proper runtime value type |
 | canonical kinded-form arena | `TypeId` / `TypeStore` | type store | query-local inference vars never enter it |
 | Tuple structure | `TypeData::Tuple`, `TupleTypeElement` | type store | ordered positional + ordered labeled lanes |
@@ -526,11 +526,11 @@ runtime type-member dispatch
 | query-local row inference | `RecordRowSolver`, `RecordRowVarId` | checker/row solver | row metavariables never become stable metadata |
 | combined generic inference | `GenericApplicationSession` | checker | coordinates domains without merging them |
 | trait associated projection | `AssociatedTypeProjection` + projection normalizer | semantic types | declaration/evidence identity, not name identity |
-| stable kind metadata | `KindNode` | `phalcom-type-meta` | no raw store IDs |
-| stable type metadata | `TypeNode` | `phalcom-type-meta` | durable store-independent graph |
+| stable kind metadata | `KindNode` | `telos-type-meta` | no raw store IDs |
+| stable type metadata | `TypeNode` | `telos-type-meta` | durable store-independent graph |
 | source type lowering | `types/annotation.rs` | semantic layer | parser syntax is not semantic authority |
-| runtime Tuple behavior | Universe `tuple.ph` | runtime behavior | no static type inference authority |
-| runtime Record behavior | Universe `record.ph` | runtime behavior | no static type inference authority |
+| runtime Tuple behavior | Universe `tuple.telos` | runtime behavior | no static type inference authority |
+| runtime Record behavior | Universe `record.telos` | runtime behavior | no static type inference authority |
 
 ### 6.2 Architecture already worth reusing
 
@@ -794,7 +794,7 @@ RecordRowData {
 
 This avoids turning `RecordRow` into a fake `TypeId` while still allowing:
 
-```phalcom
+```telos
 R::Map<Option>
 ```
 
@@ -970,7 +970,7 @@ TypeMemberDeclaration {
 
 Required source forms are whatever the accepted live LANG007 spec defines, expected to be equivalent to:
 
-```phalcom
+```telos
 native class Tuple is Collection {
     @intrinsic
     native type Positionals: TypePack
@@ -1004,7 +1004,7 @@ expected Const(Int)
 
 This is how:
 
-```phalcom
+```telos
 Map<Option>
 At<1>
 ```
@@ -1117,7 +1117,7 @@ native callable descriptor for type computation
 
 should be necessary.
 
-Universe source declarations anchor the semantic member surface, but `phalcom-core/src/native/source.rs` must not register them as runtime callable members.
+Universe source declarations anchor the semantic member surface, but `telos-core/src/native/source.rs` must not register them as runtime callable members.
 
 ---
 
@@ -1177,7 +1177,7 @@ This plan does not own:
 | Tuple lane shape | canonical Tuple type | Positionals/Labeled/At/Map | RecordRow |
 | Record key semantics | RecordRow | Record Map | Tuple label sequence |
 | intrinsic type operation | semantic normalizer | type formation | VM/native callable |
-| durable identity | `phalcom-type-meta` stable graph | metadata/reflection tooling | raw `TypeId` |
+| durable identity | `telos-type-meta` stable graph | metadata/reflection tooling | raw `TypeId` |
 | source member anchor | canonical Universe source + semantic source index | navigation/introspection | runtime native descriptor |
 
 ---
@@ -1294,67 +1294,67 @@ Tuple runtime behavior redesign
 
 ### Expected AST/parser source areas
 
-- `phalcom-ast/src/ast.rs` — kinds, neutral type-member syntax, type-member declaration AST.
-- `phalcom-ast/src/parser.rs` — member declarations, type-member projections, type-level subscript, expected-domain-preserving argument syntax.
-- `phalcom-ast/tests/parser.rs` and/or a focused new type-member parser test file — syntax evidence.
+- `telos-ast/src/ast.rs` — kinds, neutral type-member syntax, type-member declaration AST.
+- `telos-ast/src/parser.rs` — member declarations, type-member projections, type-level subscript, expected-domain-preserving argument syntax.
+- `telos-ast/tests/parser.rs` and/or a focused new type-member parser test file — syntax evidence.
 
 ### Expected semantic type source areas
 
-- `phalcom-semantic/src/types/id.rs` — fixed kind IDs and projection ID if store-owned here.
-- `phalcom-semantic/src/types/kind.rs` — new kinds.
-- `phalcom-semantic/src/types/store.rs` — pack forms, projections, checked formation, TupleFromPacks.
-- `phalcom-semantic/src/types/mod.rs` — exports.
-- **new recommended:** `phalcom-semantic/src/types/type_member.rs` — type-member IDs/signatures/domains/intrinsic operation identity.
-- `phalcom-semantic/src/types/projection.rs` — generalized normalization driver.
-- `phalcom-semantic/src/types/annotation.rs` — type-level member resolution/argument elaboration.
-- `phalcom-semantic/src/types/row.rs` — stable row projection tail.
-- `phalcom-semantic/src/types/type_lambda.rs` — new kind/form exhaustive handling.
-- `phalcom-semantic/src/types/instantiation.rs` — substitution/materialization for pack/projection forms.
-- `phalcom-semantic/src/types/environment.rs` — only if new stable bindings require plumbing.
-- `phalcom-semantic/src/types/substitution.rs` — exhaustive substitution support.
-- `phalcom-semantic/src/types/relation.rs` — only enough relation handling to preserve canonical equality/subtyping behavior for new kinded forms; do not invent subtyping between packs.
+- `telos-semantic/src/types/id.rs` — fixed kind IDs and projection ID if store-owned here.
+- `telos-semantic/src/types/kind.rs` — new kinds.
+- `telos-semantic/src/types/store.rs` — pack forms, projections, checked formation, TupleFromPacks.
+- `telos-semantic/src/types/mod.rs` — exports.
+- **new recommended:** `telos-semantic/src/types/type_member.rs` — type-member IDs/signatures/domains/intrinsic operation identity.
+- `telos-semantic/src/types/projection.rs` — generalized normalization driver.
+- `telos-semantic/src/types/annotation.rs` — type-level member resolution/argument elaboration.
+- `telos-semantic/src/types/row.rs` — stable row projection tail.
+- `telos-semantic/src/types/type_lambda.rs` — new kind/form exhaustive handling.
+- `telos-semantic/src/types/instantiation.rs` — substitution/materialization for pack/projection forms.
+- `telos-semantic/src/types/environment.rs` — only if new stable bindings require plumbing.
+- `telos-semantic/src/types/substitution.rs` — exhaustive substitution support.
+- `telos-semantic/src/types/relation.rs` — only enough relation handling to preserve canonical equality/subtyping behavior for new kinded forms; do not invent subtyping between packs.
 
 ### Expected semantic declaration/inference source areas
 
-- `phalcom-semantic/src/checker/inference.rs` — lift/zonk new canonical forms.
-- `phalcom-semantic/src/checker/row_inference.rs` — stable projection tail handling and generic session preservation.
-- `phalcom-semantic/src/session.rs` and declaration-surface construction — publish type-member source anchors.
-- `phalcom-semantic/src/db/fingerprint.rs` — AST/member semantic fingerprinting.
-- `phalcom-semantic/src/source_index/builder.rs` — member declaration/projection targets.
+- `telos-semantic/src/checker/inference.rs` — lift/zonk new canonical forms.
+- `telos-semantic/src/checker/row_inference.rs` — stable projection tail handling and generic session preservation.
+- `telos-semantic/src/session.rs` and declaration-surface construction — publish type-member source anchors.
+- `telos-semantic/src/db/fingerprint.rs` — AST/member semantic fingerprinting.
+- `telos-semantic/src/source_index/builder.rs` — member declaration/projection targets.
 
 ### Expected stable metadata source areas
 
-- `phalcom-type-meta/src/kind.rs`
-- `phalcom-type-meta/src/type_node.rs`
-- `phalcom-type-meta/src/generic.rs` if stable member arguments/IDs live there
-- `phalcom-type-meta/src/validate.rs`
-- `phalcom-semantic/src/metadata/export.rs`
+- `telos-type-meta/src/kind.rs`
+- `telos-type-meta/src/type_node.rs`
+- `telos-type-meta/src/generic.rs` if stable member arguments/IDs live there
+- `telos-type-meta/src/validate.rs`
+- `telos-semantic/src/metadata/export.rs`
 
 ### Expected Universe/core source areas
 
-- `phalcom-core/core/universe/src/collections/tuple.ph`
-- `phalcom-core/core/universe/src/collections/record.ph`
-- `phalcom-core/src/native/source.rs` — ensure type members are not runtime callables; only if exhaustive AST handling requires it.
+- `telos-core/core/universe/src/collections/tuple.telos`
+- `telos-core/core/universe/src/collections/record.telos`
+- `telos-core/src/native/source.rs` — ensure type members are not runtime callables; only if exhaustive AST handling requires it.
 
 ### Expected tests
 
 Primary:
 
 ```text
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/record_row_inference.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/record_row_inference.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 Recommended new focused semantic module if current test organization permits:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
 ```
 
 ### Unexpected-touch rule
@@ -1578,12 +1578,12 @@ T5 — workspace/release
 Use only when relevant to the task:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser <focused-filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser <focused-filter> -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_annotations -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_members -- --nocapture
 ```
 
@@ -1594,26 +1594,26 @@ If `type_members` is not a separate module, use the exact live module containing
 After AST fanout:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
 ```
 
 After semantic representation fanout:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 After metadata schema fanout:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 After Universe/core exhaustive match updates:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 ### Mandatory during STABILIZE
@@ -1621,19 +1621,19 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
 Focused semantic suites:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_annotations -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::record_row_inference -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_application -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::capabilities::traits -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::integration::metadata -- --nocapture
 ```
 
@@ -1650,9 +1650,9 @@ If the repository's pinned toolchain differs, use the live repository convention
 
 ### Only if evidence demands
 
-- full `phalcom-ast` tests;
-- full `phalcom-semantic` test binary;
-- `phalcom-core` focused Universe/native-source tests;
+- full `telos-ast` tests;
+- full `telos-semantic` test binary;
+- `telos-core` focused Universe/native-source tests;
 - incremental type-member tests;
 - LSP adapter tests if a source-index change actually breaks the adapter.
 
@@ -1840,14 +1840,14 @@ typed const-domain member parameter syntax
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     KindSyntax
     GenericParameterSyntax
     TypeAnnotationExpr
     AssociatedTypeDeclaration
     ClassMember
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     GenericBinderContext
     parse_kind_expression
     parse_generic_parameters
@@ -1859,24 +1859,24 @@ phalcom-ast/src/parser.rs
 **Modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 ```
 
 **Potential mechanical callers:**
 
 ```text
-phalcom-ast/src/*
-phalcom-semantic/src/*
-phalcom-core/src/native/source.rs
+telos-ast/src/*
+telos-semantic/src/*
+telos-core/src/native/source.rs
 source visitors that exhaustively match ClassMember / TypeAnnotationExpr / KindSyntax
 ```
 
 **Tests:**
 
 ```text
-phalcom-ast/tests/parser.rs
-or create phalcom-ast/tests/type_members.rs if test organization favors isolation
+telos-ast/tests/parser.rs
+or create telos-ast/tests/type_members.rs if test organization favors isolation
 ```
 
 ### Source of truth
@@ -1955,7 +1955,7 @@ TypeAnnotationExpr::TypeMemberProjection {
 
 Parser behavior:
 
-```phalcom
+```telos
 T::Map<Option>
 T::Positionals
 T::At<1>
@@ -2000,13 +2000,13 @@ enum TypeMemberParameterDomainSyntax {
 
 Parse:
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
 as a kind domain, and:
 
-```phalcom
+```telos
 I: Int
 ```
 
@@ -2020,7 +2020,7 @@ Do not change ordinary `<T: ...>` generic binder parsing to accept arbitrary pro
 
 The following must remain unchanged:
 
-```phalcom
+```telos
 trait Iterator {
     type Item
 }
@@ -2047,7 +2047,7 @@ Parser tests should inspect AST shape, not only “parses successfully.”
 
 Required cases:
 
-```phalcom
+```telos
 type Alias<P: TypePack> = ...
 type Alias<L: LabeledTypePack> = ...
 
@@ -2072,8 +2072,8 @@ Also hostile cases:
 After the AST compiles:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser <new-type-member-filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser <new-type-member-filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
 ```
 
 ### Tests explicitly deferred
@@ -2135,21 +2135,21 @@ with checked construction and stable kind identity.
 **Modify:**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/relation.rs         # exhaustive/canonical handling only
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/relation.rs         # exhaustive/canonical handling only
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
 ```
 
 ### Source of truth
@@ -2259,7 +2259,7 @@ LabeledTypePack -> KindId::LABELED_TYPE_PACK
 
 Ordinary generic binders may therefore use:
 
-```phalcom
+```telos
 <P: TypePack>
 <L: LabeledTypePack>
 ```
@@ -2315,13 +2315,13 @@ Hostile cases:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_model -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_annotations -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Acceptance
@@ -2397,20 +2397,20 @@ Create one semantic authority for compiler-native type members and bind canonica
 **Create recommended:**
 
 ```text
-phalcom-semantic/src/types/type_member.rs
+telos-semantic/src/types/type_member.rs
 ```
 
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
 
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/record.ph
-phalcom-core/src/native/source.rs              # exhaustive handling / explicit ignore only
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/record.telos
+telos-core/src/native/source.rs              # exhaustive handling / explicit ignore only
 ```
 
 Exact publication helper may live beside declaration/surface code if the live repository already has a more appropriate canonical table.
@@ -2477,7 +2477,7 @@ If `@intrinsic` is marker-only today, bind using exact canonical owner + typed s
 
 #### 4. Keep runtime member census clean
 
-`phalcom-core/src/native/source.rs` must either:
+`telos-core/src/native/source.rs` must either:
 
 - explicitly ignore `ClassMember::TypeMember` for runtime native-callable registration; or
 - route it into a separate semantic-source anchor product if such a product already exists.
@@ -2524,7 +2524,7 @@ If no behavior is meaningful until T4:
 A strategic check is allowed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Acceptance
@@ -2576,13 +2576,13 @@ Connect source projections/subscripts to canonical typed projections that can re
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/checker/inference.rs
 ```
 
 ### Source of truth
@@ -2688,7 +2688,7 @@ Wrong kind/type is `Invalid` with a semantic diagnostic.
 
 Parser syntax:
 
-```phalcom
+```telos
 T[I]
 T::At<I>
 ```
@@ -2737,17 +2737,17 @@ Hostile tests:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_members -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::capabilities::traits -- --nocapture
 ```
 
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Acceptance
@@ -2820,24 +2820,24 @@ Working intrinsic reductions and symbolic residuals.
 **Primary:**
 
 ```text
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/row.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/row.rs
 ```
 
 **Secondary if needed:**
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_members.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 ### Source of truth
@@ -3076,14 +3076,14 @@ union does not distribute
 Focused new type-member suite only:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_members -- --nocapture
 ```
 
 If open-row tests are placed with row foundations:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::record_row_inference -- --nocapture
 ```
 
@@ -3164,20 +3164,20 @@ Make the new canonical forms compose with existing generic code without creating
 **Primary:**
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/type_lambda.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/type_lambda.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/record_row_inference.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/record_row_inference.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
 ```
 
 ### Source of truth
@@ -3298,13 +3298,13 @@ Required cases:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_application -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::record_row_inference -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Acceptance
@@ -3359,22 +3359,22 @@ row projection tails
 **Modify:**
 
 ```text
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
 
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/*
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/*
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 optional focused incremental test if the live query graph exposes member products
 ```
 
@@ -3500,12 +3500,12 @@ Hostile case:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::integration::metadata -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::integration::source_index -- --nocapture
 ```
 
@@ -3576,8 +3576,8 @@ End-to-end source-level examples and negative runtime-boundary evidence.
 **Inspect/modify only if needed:**
 
 ```text
-phalcom-core/src/native/source.rs
-phalcom-core/src/modules/compile.rs
+telos-core/src/native/source.rs
+telos-core/src/modules/compile.rs
 Universe source parsing/provider code
 ```
 
@@ -3611,7 +3611,7 @@ runtime NativeMemberAnchor
 
 Use actual source aliases/annotations if supported, for example:
 
-```phalcom
+```telos
 type A = (Int, String)::Map<Option>
 type B = (Int, String)[1]
 type C = #{ name: String }::Map<Option>
@@ -3621,7 +3621,7 @@ Assert canonical semantic forms, not only formatted text.
 
 Also verify:
 
-```phalcom
+```telos
 type Bad = (Int, String)::Map<Int>
 ```
 
@@ -3634,7 +3634,7 @@ There should be no new production symbols suggesting runtime type-member executi
 Recommended searches:
 
 ```sh
-rg -n 'InvokeTypeMember|TypeMemberBytecode|RuntimeTypeMember|MapTypeMember' phalcom-core/src
+rg -n 'InvokeTypeMember|TypeMemberBytecode|RuntimeTypeMember|MapTypeMember' telos-core/src
 ```
 
 Expected: no execution mechanism; any names introduced solely for semantic metadata must be justified.
@@ -3657,7 +3657,7 @@ Cover `CV-08`, `CV-09`, `CV-15`, `CV-19`, `CV-28`.
 Focused core check:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Run only the exact new Universe/source integration test if a core test was required.
@@ -3687,32 +3687,32 @@ Prove the coherent P1 code slice without workspace-wide certification.
 Run:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser <type-member-filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser <type-member-filter> -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_annotations -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::type_members -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::record_row_inference -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_application -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::capabilities::traits -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::integration::metadata -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   semantic::integration::source_index -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 
 cargo +stable fmt --all -- --check
 git diff --check
@@ -4122,7 +4122,7 @@ At the end, inspect production source.
 ## No runtime type-member execution
 
 ```sh
-rg -n 'InvokeTypeMember|TypeMemberBytecode|RuntimeTypeMember' phalcom-core/src
+rg -n 'InvokeTypeMember|TypeMemberBytecode|RuntimeTypeMember' telos-core/src
 ```
 
 Expected:
@@ -4134,7 +4134,7 @@ zero execution-path hits
 ## No pack-as-row shortcut
 
 ```sh
-rg -n 'TypePack.*RecordRow|LabeledTypePack.*RecordRow' phalcom-semantic/src
+rg -n 'TypePack.*RecordRow|LabeledTypePack.*RecordRow' telos-semantic/src
 ```
 
 Review every hit; only explicit distinction/comments/conversion utilities may remain.
@@ -4142,7 +4142,7 @@ Review every hit; only explicit distinction/comments/conversion utilities may re
 ## No query-local ID serialization
 
 ```sh
-rg -n 'InferVarId|RecordRowVarId' phalcom-type-meta/src
+rg -n 'InferVarId|RecordRowVarId' telos-type-meta/src
 ```
 
 Expected:
@@ -4164,7 +4164,7 @@ Every remaining string comparison must be parser/presentation/source-binding log
 Inspect changes in:
 
 ```text
-phalcom-core/src/native/source.rs
+telos-core/src/native/source.rs
 ```
 
 and verify type members never produce `NativeMemberKey` or callable descriptors.

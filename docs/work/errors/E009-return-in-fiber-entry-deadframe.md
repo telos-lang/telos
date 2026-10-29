@@ -1,6 +1,6 @@
 # E009 · Explicit `return` in a fiber entry block always raises `DeadFrameError`
 
-- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/phalcom`, isolated by control)
+- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, isolated by control)
 - **Severity:** **major** — the most natural early-exit form (`if (c) { return x }`) crashes the run on first `.call()`, with a message that never mentions fibers
 - **Subsystem:** fibers × block non-local return (home-frame tokens)
 - **Related:** TDR-0012 (non-local return via frame token), TDR-0027 §6 / `concurrency.md:280-282` (cross-fiber `return` rule — the *general* rule this is a defensible-but-hostile instance of)
@@ -9,7 +9,7 @@
 
 A fiber's entry block keeps the `home_frame_token` of its **creation site**:
 `fiber_resume` copies the block literal's original lexical home into the fresh entry frame
-(`phalcom-core/src/primitive/fiber.rs:301-337`, `frame.home_frame_token = home_frame_token`).
+(`telos-core/src/primitive/fiber.rs:301-337`, `frame.home_frame_token = home_frame_token`).
 That home frame lives on the fiber that *evaluated* `Fiber.new { … }` — a different fiber
 from the one running the entry. `return` compiles to `ReturnNonLocal`, whose generation
 check therefore always fails across the boundary → `DeadFrameError`
@@ -20,7 +20,7 @@ entry's own top level never does. No nesting, no yield, no await required.
 
 ## Repro (observed 2026-07-20)
 
-```phalcom
+```telos
 const f = Fiber.new {
   System.print("body")
   return "done"

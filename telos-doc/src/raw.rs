@@ -1,7 +1,7 @@
 //! Raw documentation blocks and line trivia.
 
-use phalcom_ast::CommentTriviaKind;
-use phalcom_common::range::SourceRange;
+use telos_ast::CommentTriviaKind;
+use telos_common::range::SourceRange;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum DocCommentKind {

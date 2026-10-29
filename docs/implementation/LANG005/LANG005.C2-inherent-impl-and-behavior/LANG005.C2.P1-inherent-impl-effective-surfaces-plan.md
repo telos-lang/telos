@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Introduce first-class inherent `impl` blocks for Phalcom nominal types and replace the “primary declaration owns the whole behavioral surface” assumption with a canonical declared-surface → inherent-contribution → effective-surface pipeline, without creating open classes, storage extensions, conditional method availability, or trait semantics.
+**Goal:** Introduce first-class inherent `impl` blocks for Telos nominal types and replace the “primary declaration owns the whole behavioral surface” assumption with a canonical declared-surface → inherent-contribution → effective-surface pipeline, without creating open classes, storage extensions, conditional method availability, or trait semantics.
 
 **Architecture:** `impl` is a source declaration fragment, not a namespace binding and not a runtime reopen. Each block receives stable semantic provenance (`ImplId`), resolves to one same-module nominal target, publishes behavior-only member signatures as an `InherentImplContribution`, and is merged deterministically with the target’s declared members into the one effective `DeclarationSurface` consumed by lookup, body analysis, compiler lowering, source tooling, and later trait work. Callable identity belongs to the target declaration (`CallableId`); `ImplId` records provenance, generic binders, diagnostics, incrementality, and future reflection. P1 accepts only unconditional/covering inherent impls; receiver-specialized heads and `where`-conditioned applicability are reserved for C2.P3.
 
-**Tech Stack:** Rust 2024 workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic` incremental DB, declaration surfaces, callable analysis, associated lookup, source index; `phalcom-core` direct AST-to-bytecode compiler and runtime class/enum/data behavior objects; `phalcom-lsp`; existing generic signature/type-parameter machinery.
+**Tech Stack:** Rust 2024 workspace; `telos-ast`; `telos-modules`; `telos-semantic` incremental DB, declaration surfaces, callable analysis, associated lookup, source index; `telos-core` direct AST-to-bytecode compiler and runtime class/enum/data behavior objects; `telos-lsp`; existing generic signature/type-parameter machinery.
 
 **Spec / governing decisions:** TDR-0081; LANG005 program decisions; LANG005.C1 completed product/value architecture; current semantic-authority specifications. This plan is the C2.P1 implementation contract. C2.P2 owns variants-only enum syntax and migration of closed enum root/case behavior into `impl`; C2.P3 owns constrained/specialized inherent impl applicability.
 
-**Repository grounding:** Prepared against `aureat/phalcom-lang` `main` at `58f4828dbd9711432edca034afca1fbac72a1640` on 2026-09-13. Re-run the drift protocol before implementation; mechanical names may move, but the semantic boundaries below do not.
+**Repository grounding:** Prepared against `aureat/telos-lang` `main` at `58f4828dbd9711432edca034afca1fbac72a1640` on 2026-09-13. Re-run the drift protocol before implementation; mechanical names may move, but the semantic boundaries below do not.
 
 ## Global Constraints
 
@@ -44,7 +44,7 @@
 
 C2.P1 supports ordinary nominal targets:
 
-```phalcom
+```telos
 class User {
   const _name: String
 }
@@ -60,7 +60,7 @@ impl User {
 
 It supports first-class `data` targets:
 
-```phalcom
+```telos
 data Point<T>(
   x: T,
   y: T,
@@ -75,7 +75,7 @@ impl<T> Point<T> {
 
 It supports enum-root behavior without yet migrating enum-declaration behavior syntax:
 
-```phalcom
+```telos
 enum Status {
   Ready
   Failed(_ reason: String)
@@ -88,7 +88,7 @@ impl Status {
 
 Class-side behavior uses the existing class-side marker:
 
-```phalcom
+```telos
 impl User {
   @class
   fromName(_ name: String) -> User {
@@ -99,7 +99,7 @@ impl User {
 
 C2.P1 also supports a covering generic impl whose target arguments are a bijection over the impl’s own generic binders:
 
-```phalcom
+```telos
 impl<A, B> Pair<A, B> {
   swapped -> Pair<B, A> {
     Pair(second, first)
@@ -109,7 +109,7 @@ impl<A, B> Pair<A, B> {
 
 A permutation remains covering and is legal:
 
-```phalcom
+```telos
 impl<A, B> Pair<B, A> {
   // A and B still range over the entire target declaration.
 }
@@ -121,63 +121,63 @@ The implementation therefore must record the mapping from impl-owned type parame
 
 The following are semantically rejected, not partially implemented:
 
-```phalcom
+```telos
 // Imported/foreign target: open-class semantics are forbidden.
 impl imported.lib.User {
   extra { ... }
 }
 ```
 
-```phalcom
+```telos
 // Specialization: C2.P3.
 impl Point<Int> {
   intOnly { ... }
 }
 ```
 
-```phalcom
+```telos
 // Non-covering diagonal head: C2.P3.
 impl<T> Pair<T, T> {
   diagonalOnly { ... }
 }
 ```
 
-```phalcom
+```telos
 // Conditional applicability: C2.P3.
 impl<T> Point<T> where T <: Number {
   magnitude { ... }
 }
 ```
 
-```phalcom
+```telos
 // Exact enum case behavior: C2.P2.
 impl<T> Option<T>::Some(_) {
   ...
 }
 ```
 
-```phalcom
+```telos
 // Trait conformance: LANG005.C4.
 impl Printable for User {
   ...
 }
 ```
 
-```phalcom
+```telos
 // Storage is never legal in impl.
 impl User {
   const _cache = ...
 }
 ```
 
-```phalcom
+```telos
 // C2.P1 requires executable inherent behavior.
 impl Status {
   isTerminal -> Bool
 }
 ```
 
-```phalcom
+```telos
 // Special constructor lifecycle is not introduced by C2.P1.
 impl User {
   @constructor
@@ -286,7 +286,7 @@ CallableDefinitionProvenance {
 
 Two declarations:
 
-```phalcom
+```telos
 class User {
   name { ... }
 }
@@ -385,7 +385,7 @@ covering substitution:
 
 A method declared:
 
-```phalcom
+```telos
 firstImplValue -> A
 ```
 
@@ -573,7 +573,7 @@ The effective published signature is then canonicalized into declaration paramet
 
 A valid inherited lookup must behave exactly as if the accepted member had been written in the target’s primary declaration.
 
-```phalcom
+```telos
 class Base {}
 impl Base {
   f { 1 }
@@ -591,13 +591,13 @@ No extra “search impl blocks” stage appears in lookup.
 
 Do not compile:
 
-```phalcom
+```telos
 impl User { ... }
 ```
 
 by synthesizing:
 
-```phalcom
+```telos
 class User { ... }
 ```
 
@@ -617,12 +617,12 @@ The compiler should extract a reusable method/getter/setter/index compilation/in
 
 These must have the same member surface and runtime behavior:
 
-```phalcom
+```telos
 class User {}
 impl User { f { 1 } }
 ```
 
-```phalcom
+```telos
 impl User { f { 1 } }
 class User {}
 ```
@@ -799,11 +799,11 @@ git commit -m "docs(lang005): record c2 p1 implementation baseline"
 **Purpose:** Parse inherent impl fragments as first-class source syntax without introducing a namespace binding.
 
 **Files:**
-- Modify: `phalcom-ast/src/token.rs`
-- Modify: `phalcom-ast/src/lexer.rs`
-- Modify: `phalcom-ast/src/ast.rs`
-- Modify: `phalcom-ast/src/parser.rs`
-- Modify: AST parser tests, create/extend `phalcom-ast/tests/impl_syntax.rs`
+- Modify: `telos-ast/src/token.rs`
+- Modify: `telos-ast/src/lexer.rs`
+- Modify: `telos-ast/src/ast.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Modify: AST parser tests, create/extend `telos-ast/tests/impl_syntax.rs`
 - Modify exhaustive AST walkers/fingerprint code as compiler errors identify them.
 
 **Interfaces:**
@@ -834,7 +834,7 @@ Mechanical field types/names must use the repository’s existing generic/type A
 - [ ] Write lexer test proving `impl` is a keyword rather than an identifier.
 - [ ] Write parser test for:
 
-```phalcom
+```telos
 impl User {
   name { "x" }
 }
@@ -850,14 +850,14 @@ impl User {
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-ast --test impl_syntax
-cargo +stable test -p phalcom-ast
+cargo +stable test -p telos-ast --test impl_syntax
+cargo +stable test -p telos-ast
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "feat(ast): add inherent impl syntax and shared behavior members"
 ```
 
@@ -869,9 +869,9 @@ git commit -m "feat(ast): add inherent impl syntax and shared behavior members"
 
 **Files:**
 - Modify: canonical semantic/module identity crate where source-owned semantic IDs live.
-- Modify: `phalcom-modules/src/interface.rs`
-- Modify: `phalcom-semantic/src/semantic_shard.rs`
-- Modify: `phalcom-semantic/src/source_index/*`
+- Modify: `telos-modules/src/interface.rs`
+- Modify: `telos-semantic/src/semantic_shard.rs`
+- Modify: `telos-semantic/src/source_index/*`
 - Modify: semantic/module fingerprint code.
 - Test: modules interface tests; semantic source-structure tests.
 
@@ -904,14 +904,14 @@ impls: BTreeMap<ImplId, ImplSourceInfo>
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-semantic source_index
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-semantic source_index
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-modules phalcom-semantic
+git add telos-modules telos-semantic
 git commit -m "feat(semantic): assign inherent impl provenance identities"
 ```
 
@@ -926,10 +926,10 @@ Checkpoint C0 is COMPLETE only when `impl` parses, has `ImplId`, affects semanti
 **Purpose:** Establish first-class generic binder ownership for impl fragments.
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/parameter.rs`
-- Modify: `phalcom-semantic/src/export.rs` and/or current metadata export owner representation.
-- Modify: `phalcom-semantic/src/metadata/stable_identity.rs`
-- Modify: `phalcom-type-meta/src/generic.rs`
+- Modify: `telos-semantic/src/types/parameter.rs`
+- Modify: `telos-semantic/src/export.rs` and/or current metadata export owner representation.
+- Modify: `telos-semantic/src/metadata/stable_identity.rs`
+- Modify: `telos-type-meta/src/generic.rs`
 - Modify all exhaustive matches over type-parameter owner.
 - Test owner encode/decode/roundtrip/fingerprint tests.
 
@@ -953,14 +953,14 @@ using actual metadata identity forms.
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-type-meta
-cargo +stable test -p phalcom-semantic type_parameter
+cargo +stable test -p telos-type-meta
+cargo +stable test -p telos-semantic type_parameter
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic phalcom-type-meta
+git add telos-semantic telos-type-meta
 git commit -m "feat(types): add impl-owned generic parameter identity"
 ```
 
@@ -971,10 +971,10 @@ git commit -m "feat(types): add impl-owned generic parameter identity"
 **Purpose:** Turn impl target syntax into a canonical same-module nominal target or a diagnostic.
 
 **Files:**
-- Create: `phalcom-semantic/src/impls.rs`
+- Create: `telos-semantic/src/impls.rs`
 - Modify: semantic checker/session module enumeration.
 - Modify: diagnostic codes.
-- Test: create `phalcom-semantic/tests/semantic/impls/targets.rs` and register with existing test harness.
+- Test: create `telos-semantic/tests/semantic/impls/targets.rs` and register with existing test harness.
 
 **Interfaces:**
 - Produces:
@@ -1017,13 +1017,13 @@ pub struct ResolvedInherentImplTarget {
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic impl_target
+cargo +stable test -p telos-semantic impl_target
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): resolve same-module covering inherent impl targets"
 ```
 
@@ -1034,10 +1034,10 @@ git commit -m "feat(semantic): resolve same-module covering inherent impl target
 **Purpose:** Publish behavior-only member signatures with target-owned callable identity.
 
 **Files:**
-- Modify: `phalcom-semantic/src/impls.rs`
-- Refactor: `phalcom-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/impls.rs`
+- Refactor: `telos-semantic/src/checker/declaration_signature.rs`
 - Modify: semantic session/query product plumbing.
-- Test: `phalcom-semantic/tests/semantic/impls/signatures.rs`
+- Test: `telos-semantic/tests/semantic/impls/signatures.rs`
 
 **Interfaces:**
 - Produces the contribution/member products from §1.14.
@@ -1059,13 +1059,13 @@ git commit -m "feat(semantic): resolve same-module covering inherent impl target
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic impl_signature
+cargo +stable test -p telos-semantic impl_signature
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): publish inherent impl member contributions"
 ```
 
@@ -1080,10 +1080,10 @@ Checkpoint C1 is COMPLETE only when every accepted P1 impl has canonical target 
 **Purpose:** Stop treating the primary declaration as the complete behavioral truth.
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify: `phalcom-semantic/src/db/product.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify: `telos-semantic/src/db/product.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
 - Modify enum/data declared-surface producers.
 - Test declaration-surface query tests.
 
@@ -1108,7 +1108,7 @@ and repository-specific product wrappers.
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "refactor(semantic): separate declared and effective member surfaces"
 ```
 
@@ -1119,9 +1119,9 @@ git commit -m "refactor(semantic): separate declared and effective member surfac
 **Purpose:** Let one declaration depend only on the impl fragments that canonically target it.
 
 **Files:**
-- Modify: `phalcom-semantic/src/impls.rs`
+- Modify: `telos-semantic/src/impls.rs`
 - Modify: semantic module/source product.
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
 - Test incremental/query tests.
 
 **Interfaces:**
@@ -1143,7 +1143,7 @@ pub struct InherentImplSet {
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): index inherent impl fragments by target"
 ```
 
@@ -1154,10 +1154,10 @@ git commit -m "feat(semantic): index inherent impl fragments by target"
 **Purpose:** Produce one valid effective surface without silent hash-map overwrite.
 
 **Files:**
-- Create or extend: `phalcom-semantic/src/effective_surface.rs`
+- Create or extend: `telos-semantic/src/effective_surface.rs`
 - Modify: surface query builder.
 - Modify: data/associated semantic accessors needed for selector reservations.
-- Test: `phalcom-semantic/tests/semantic/impls/conflicts.rs`
+- Test: `telos-semantic/tests/semantic/impls/conflicts.rs`
 
 **Interfaces:**
 - Produces:
@@ -1196,13 +1196,13 @@ enum EffectiveMemberOrigin {
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic impl_conflict
+cargo +stable test -p telos-semantic impl_conflict
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): merge inherent impls into checked effective surfaces"
 ```
 
@@ -1233,7 +1233,7 @@ git commit -m "feat(semantic): merge inherent impls into checked effective surfa
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): resolve callable definitions through effective surfaces"
 ```
 
@@ -1248,9 +1248,9 @@ Checkpoint C2 is COMPLETE only when lookup authority is effective-surface based,
 
 **Files:**
 - Modify: semantic callable-body query/context.
-- Modify: `phalcom-semantic/src/impls.rs`
+- Modify: `telos-semantic/src/impls.rs`
 - Refactor declaration body-check helpers.
-- Test: `phalcom-semantic/tests/semantic/impls/bodies.rs`
+- Test: `telos-semantic/tests/semantic/impls/bodies.rs`
 
 **Interfaces:**
 - Consumes: resolved target + covering substitution + canonical callable signature.
@@ -1271,7 +1271,7 @@ Checkpoint C2 is COMPLETE only when lookup authority is effective-surface based,
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): analyze inherent impl bodies as target-owned behavior"
 ```
 
@@ -1282,7 +1282,7 @@ git commit -m "feat(semantic): analyze inherent impl bodies as target-owned beha
 **Purpose:** Make inherent members ordinary members after semantic aggregation.
 
 **Files:**
-- Modify: `phalcom-semantic/src/dispatch.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
 - Modify any associated/member lookup consumers that bypass the declaration-surface query.
 - Test dispatch/inheritance/associated lookup.
 
@@ -1301,7 +1301,7 @@ git commit -m "feat(semantic): analyze inherent impl bodies as target-owned beha
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "feat(semantic): dispatch through effective inherent member surfaces"
 ```
 
@@ -1331,7 +1331,7 @@ git commit -m "feat(semantic): dispatch through effective inherent member surfac
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic phalcom-core/tests
+git add telos-semantic telos-core/tests
 git commit -m "test(lang005): qualify inherent behavior on data and enum roots"
 ```
 
@@ -1346,7 +1346,7 @@ Checkpoint C3 is COMPLETE only when semantic body checking and lookup make impl 
 **Purpose:** Give codegen an explicit semantic authorization list instead of making it resolve impl targets itself.
 
 **Files:**
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
 - Modify semantic→core lowering builder.
 - Test lowering projection.
 
@@ -1378,7 +1378,7 @@ Rejected members should be omitted from executable lowering rather than carried 
 - [ ] Commit:
 
 ```bash
-git add phalcom-core/src/modules/semantic_lowering.rs phalcom-semantic
+git add telos-core/src/modules/semantic_lowering.rs telos-semantic
 git commit -m "feat(lowering): project accepted inherent impl members to codegen"
 ```
 
@@ -1389,8 +1389,8 @@ git commit -m "feat(lowering): project accepted inherent impl members to codegen
 **Purpose:** Reuse current method/getter/setter/index code generation without re-entering class declaration/reopen logic.
 
 **Files:**
-- Refactor: `phalcom-core/src/compiler/lib/class_decl.rs`
-- Create: `phalcom-core/src/compiler/lib/impl_decl.rs`
+- Refactor: `telos-core/src/compiler/lib/class_decl.rs`
+- Create: `telos-core/src/compiler/lib/impl_decl.rs`
 - Modify compiler module registration/tests.
 
 **Interfaces:**
@@ -1417,7 +1417,7 @@ Use actual runtime class/stack conventions rather than inventing a parallel inst
 - [ ] Commit:
 
 ```bash
-git add phalcom-core/src/compiler
+git add telos-core/src/compiler
 git commit -m "refactor(compiler): extract target behavior member installation"
 ```
 
@@ -1455,7 +1455,7 @@ built from AST `ImplId` + semantic lowering.
 - [ ] Commit:
 
 ```bash
-git add phalcom-core/src/compiler
+git add telos-core/src/compiler
 git commit -m "feat(compiler): install inherent impl fragments with target declarations"
 ```
 
@@ -1466,7 +1466,7 @@ git commit -m "feat(compiler): install inherent impl fragments with target decla
 **Purpose:** Verify generated methods land on existing behavior objects with no new runtime representation concept.
 
 **Files:**
-- Test-focused changes in `phalcom-core/tests`.
+- Test-focused changes in `telos-core/tests`.
 - Narrow runtime fixes only if existing behavior installation helper exposes a real incompatibility.
 
 **Interfaces:**
@@ -1484,7 +1484,7 @@ git commit -m "feat(compiler): install inherent impl fragments with target decla
 - [ ] Search:
 
 ```bash
-rg 'ImplObject|impl_id.*Object|runtime_impl' phalcom-core/src
+rg 'ImplObject|impl_id.*Object|runtime_impl' telos-core/src
 ```
 
 and explain intentional test/docs hits; expected production representation hits: zero.
@@ -1492,7 +1492,7 @@ and explain intentional test/docs hits; expected production representation hits:
 - [ ] Commit:
 
 ```bash
-git add phalcom-core/tests
+git add telos-core/tests
 git commit -m "test(lang005): verify runtime inherent impl dispatch without layout mutation"
 ```
 
@@ -1507,9 +1507,9 @@ Checkpoint C4 is COMPLETE only when runtime behavior is installed through canoni
 **Purpose:** Make editor semantics consume canonical IDs without inventing a second impl resolver.
 
 **Files:**
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Modify: `phalcom-semantic/src/source_index/*`
-- Modify: `phalcom-lsp/src/hover.rs`, definition/reference handlers only as required.
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Modify: `telos-semantic/src/source_index/*`
+- Modify: `telos-lsp/src/hover.rs`, definition/reference handlers only as required.
 - Modify semantic tokens keyword list for `impl`.
 - Test semantic index + LSP.
 
@@ -1530,7 +1530,7 @@ Checkpoint C4 is COMPLETE only when runtime behavior is installed through canoni
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic phalcom-lsp
+git add telos-semantic telos-lsp
 git commit -m "feat(lsp): index inherent impl targets and members canonically"
 ```
 
@@ -1559,7 +1559,7 @@ git commit -m "feat(lsp): index inherent impl targets and members canonically"
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic/tests phalcom-semantic/src/db
+git add telos-semantic/tests telos-semantic/src/db
 git commit -m "test(semantic): pin impl incremental invalidation boundaries"
 ```
 
@@ -1612,31 +1612,31 @@ git commit -m "test(semantic): pin impl incremental invalidation boundaries"
 - [ ] Run negative searches:
 
 ```bash
-rg 'Statement::Impl' phalcom-modules/src/interface.rs
+rg 'Statement::Impl' telos-modules/src/interface.rs
 ```
 
 Expected: branch explicitly ignores/non-binds impl, not collects declaration.
 
 ```bash
-rg 'ImplObject|impl_methods|runtime_impl' phalcom-core/src/heap phalcom-core/src/vm
+rg 'ImplObject|impl_methods|runtime_impl' telos-core/src/heap telos-core/src/vm
 ```
 
 Expected production representation hits: zero.
 
 ```bash
-rg 'compile_class.*Impl|ClassDef.*ImplDef|impl.*reopen' phalcom-core/src/compiler
+rg 'compile_class.*Impl|ClassDef.*ImplDef|impl.*reopen' telos-core/src/compiler
 ```
 
 Investigate every hit. There must be no “synthesize class reopen from impl” path.
 
 ```bash
-rg 'callables_by_selector\.insert|callable_signatures\.insert' phalcom-semantic/src
+rg 'callables_by_selector\.insert|callable_signatures\.insert' telos-semantic/src
 ```
 
 Review effective merge paths and prove checked admission precedes final insertion.
 
 ```bash
-rg 'TypeParameterOwner::' phalcom-semantic phalcom-type-meta
+rg 'TypeParameterOwner::' telos-semantic telos-type-meta
 ```
 
 Every exhaustive owner representation must consciously handle `Impl`.
@@ -1646,7 +1646,7 @@ Every exhaustive owner representation must consciously handle `Impl`.
 - [ ] Commit:
 
 ```bash
-git add phalcom-ast phalcom-modules phalcom-semantic phalcom-core phalcom-lsp docs/implementation/LANG005
+git add telos-ast telos-modules telos-semantic telos-core telos-lsp docs/implementation/LANG005
 git commit -m "test(lang005): close inherent impl semantic and runtime matrix"
 ```
 
@@ -1685,11 +1685,11 @@ same-module ownership
 cargo +stable fmt --all -- --check
 cargo +stable check --workspace --all-targets
 
-cargo +stable test -p phalcom-ast
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-semantic
-cargo +stable test -p phalcom-core
-cargo +stable test -p phalcom-lsp
+cargo +stable test -p telos-ast
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-semantic
+cargo +stable test -p telos-core
+cargo +stable test -p telos-lsp
 
 cargo +stable test --workspace --all-targets
 cargo +stable clippy --workspace --all-targets -- -D warnings
@@ -1711,7 +1711,7 @@ LANG005.C2.P2 — variants-only enum declarations and migration of root/default/
 - [ ] Final commit:
 
 ```bash
-git add docs phalcom-ast phalcom-modules phalcom-semantic phalcom-core phalcom-lsp phalcom-type-meta
+git add docs telos-ast telos-modules telos-semantic telos-core telos-lsp telos-type-meta
 git commit -m "feat(lang005): complete first-class inherent impl surfaces"
 ```
 
@@ -1829,7 +1829,7 @@ Never add `ImplId` to `CallableId`.
 
 C2.P2 will rely on P1 to express:
 
-```phalcom
+```telos
 enum Expression {
   Literal(_ value: Int)
   Add(_ left: Expression, _ right: Expression)
@@ -2068,4 +2068,4 @@ LANG005.C2.P1 is COMPLETE only when:
 
 At that point C2.P2 may rely on this invariant:
 
-> **A Phalcom nominal declaration has one canonical effective behavioral surface assembled from its primary declaration and authorized same-owner inherent impl fragments. Callable identity belongs to the nominal target; impl identity records provenance. The resulting behavior is independent of source/import/runtime load order and can be installed into the existing target behavior object without changing representation.**
+> **A Telos nominal declaration has one canonical effective behavioral surface assembled from its primary declaration and authorized same-owner inherent impl fragments. Callable identity belongs to the nominal target; impl identity records provenance. The resulting behavior is independent of source/import/runtime load order and can be installed into the existing target behavior object without changing representation.**

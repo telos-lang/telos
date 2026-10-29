@@ -1,5 +1,5 @@
 ```markdown
-# Phalcom Remaining Corpus Failures — Requirements Analysis
+# Telos Remaining Corpus Failures — Requirements Analysis
 
 ## 1. Executive Summary
 
@@ -30,7 +30,7 @@ The architectural objective should therefore **not** be “make each corpus gree
 
 # 2. Governing Architectural Principles
 
-The fixes should preserve several existing Phalcom invariants.
+The fixes should preserve several existing Telos invariants.
 
 ## 2.1 Trait defaults remain trait-owned
 
@@ -81,7 +81,7 @@ skip / take / map / filter / ...
 
 If ordinary syntax such as:
 
-```phalcom
+```telos
 xs.each(f)
 xs.iterator.take(4)
 bytes.contains(10)
@@ -93,7 +93,7 @@ has statically established conformance evidence, the compiler is responsible for
 
 An expression such as:
 
-```phalcom
+```telos
 Map.new().at(key, put: value)
 ```
 
@@ -139,7 +139,7 @@ A spelling may be intentionally **recognizable but forbidden**.
 
 For example:
 
-```phalcom
+```telos
 _$new()
 ```
 
@@ -156,12 +156,12 @@ The lexer must preserve enough structure for the owning diagnostic layer to expl
 The canonical iteration surface is already present in:
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
 ```
 
 `Iterator` defines defaults including:
 
-```phalcom
+```telos
 iterator { self }
 
 map(_ f)
@@ -181,7 +181,7 @@ zip(_ other)
 
 `Iterable` defines defaults including:
 
-```phalcom
+```telos
 iter
 indexed
 each(_ f)
@@ -201,9 +201,9 @@ nth(_ n)
 
 Concrete conformances also exist.
 
-For example, `list.ph` ends with:
+For example, `list.telos` ends with:
 
-```phalcom
+```telos
 impl<T> CanonicalIterator for ListIterator<T> {
   type Item = T
 }
@@ -243,7 +243,7 @@ The architecture explicitly says trait behavior selected by an applicable confor
 
 Therefore:
 
-```phalcom
+```telos
 list.each(f)
 ```
 
@@ -351,7 +351,7 @@ iterator.map/filter
 
 Therefore direct collection operations such as:
 
-```phalcom
+```telos
 [1, 2, 3].map(...)
 [1, 2, 3].filter(...)
 ```
@@ -362,7 +362,7 @@ The appropriate architecture is a **thin inherent wrapper**, not another impleme
 
 Conceptually:
 
-```phalcom
+```telos
 impl<T> List<T> {
   map<U>(_ f) -> List<U> {
     self.iterator.map(f).toList
@@ -414,7 +414,7 @@ Correctness does not require one.
 
 Therefore the first acceptance test should prove:
 
-```phalcom
+```telos
 const b = Bytes.fromList([1, 2, 3])
 
 b.contains(2)   // true
@@ -431,20 +431,20 @@ through canonical `Iterable` evidence.
 
 The simplest representative is:
 
-```phalcom
+```telos
 const m = Map.new()
 m.at(a.toTuple, put: "ok")
 ```
 
 and especially:
 
-```phalcom
+```telos
 Map.new().at(key, put: value)
 ```
 
 The relevant declaration is:
 
-```phalcom
+```telos
 native class Map<K, V> is Collection {
   @class
   native new() -> Map<K, V>
@@ -505,7 +505,7 @@ The child application is being required to solve before its consumer has supplie
 
 The application:
 
-```phalcom
+```telos
 Map.new().at(k, put: v)
 ```
 
@@ -544,7 +544,7 @@ Expected receiver type is a legitimate source of generic inference evidence.
 
 For:
 
-```phalcom
+```telos
 genericFactory().method(...)
 ```
 
@@ -556,7 +556,7 @@ The solution must generalize beyond `Map.new()`.
 
 It must support equivalent patterns such as:
 
-```phalcom
+```telos
 Set.new().add(x)
 
 Box.new().consume(...)
@@ -574,11 +574,11 @@ Underconstrained inference must still be diagnosed when the complete inference r
 
 For example, if no context exists:
 
-```phalcom
+```telos
 const m = Map.new()
 ```
 
-and Phalcom requires concrete `K` and `V`, the checker may still report underconstraint.
+and Telos requires concrete `K` and `V`, the checker may still report underconstraint.
 
 The correction is **delayed/contextual solving**, not suppression of legitimate underconstraint.
 
@@ -625,7 +625,7 @@ Importantly, several are negative corpora. They should then proceed far enough t
 
 The remaining iteration failure is specifically:
 
-```phalcom
+```telos
 for x in [] {
     ...
 }
@@ -710,7 +710,7 @@ Body use may add constraints.
 
 Example:
 
-```phalcom
+```telos
 for x in [] {
     const y: Int = x
 }
@@ -738,7 +738,7 @@ known List structure with unresolved element argument
 
 Do not compile:
 
-```phalcom
+```telos
 for x in [] { ... }
 ```
 
@@ -760,7 +760,7 @@ The empty case should work because `[]` is still a `List<α>`, not because the c
 
 Fixture:
 
-```phalcom
+```telos
 class Foo {
   _$new() { 1 }
 }
@@ -874,7 +874,7 @@ The namespace rule applies to the namespace, not one constructor spelling.
 
 The source currently contains:
 
-```phalcom
+```telos
 class Backoff {
     ...
 
@@ -886,7 +886,7 @@ class Backoff {
 }
 ```
 
-The file `concurrency/fiber.ph` does not declare an explicit `Duration` import.
+The file `concurrency/fiber.telos` does not declare an explicit `Duration` import.
 
 Compiler bare-name resolution currently falls through approximately as:
 
@@ -906,13 +906,13 @@ else if method has self {
 
 Therefore, when `Duration` is not present as a linked/materialized global at that point:
 
-```phalcom
+```telos
 Duration.milliseconds(...)
 ```
 
 can become conceptually:
 
-```phalcom
+```telos
 self.Duration.milliseconds(...)
 ```
 
@@ -942,7 +942,7 @@ and is not an ordinary public prelude binding.
 
 The clean dependency is therefore explicit:
 
-```phalcom
+```telos
 from universe.time.duration import Duration
 ```
 
@@ -995,9 +995,9 @@ Expected ownership is known.
 
 Both selectors are canonical internal `Object` primitives.
 
-`object.ph` declares:
+`object.telos` declares:
 
-```phalcom
+```telos
 internal native invariantEnter() -> Dynamic
 internal native invariantExit() -> Dynamic
 
@@ -1081,7 +1081,7 @@ detached/native callable reconstruction
 
 The `runtime_attribute_store_frozen` fixture is particularly useful because it reaches the selector through:
 
-```phalcom
+```telos
 Engine.perform(
     #"attachAttribute(_)",
     ***(Author.new("Bob"),)
@@ -1142,7 +1142,7 @@ That would turn missing metadata into ambient authority and could incorrectly au
 
 The source implementation of `all(where:)` itself is straightforward:
 
-```phalcom
+```telos
 all(where f) {
   let it = self.iterator
   let step = it.next
@@ -1219,7 +1219,7 @@ Default → requirement and default → default calls must preserve the current 
 
 `Iterable.all` must receive the same selected `iterator` witness that a direct call:
 
-```phalcom
+```telos
 xs.iterator
 ```
 
@@ -1269,9 +1269,9 @@ slot 0 = hidden packed Resource handle
 slot 1+ = source subclass fields
 ```
 
-`bytes.ph` then defines:
+`bytes.telos` then defines:
 
-```phalcom
+```telos
 native class Resource is Object {
   internal native attach(_ kind: String) -> Unit
   internal native rawClose() -> Dynamic
@@ -1282,7 +1282,7 @@ native class Resource is Object {
 
 and:
 
-```phalcom
+```telos
 class BufferedWriter is Resource {
   @constructor
   new(_ inner) {
@@ -1379,7 +1379,7 @@ The handle is immediately destroyed.
 
 Later:
 
-```phalcom
+```telos
 self.ensureOpen
 ```
 
@@ -1492,7 +1492,7 @@ The hidden-slot model is coherent; the current compiler layout representation is
 
 # 14. Consequence for `streams_negative`
 
-`unflushed_close.ph` is currently preempted by the same corrupted Resource state.
+`unflushed_close.telos` is currently preempted by the same corrupted Resource state.
 
 Once the hidden slot is preserved, the fixture should reach its actual contract:
 
@@ -1644,7 +1644,7 @@ It must assert the intended diagnostic/error category.
 Owner:
 
 ```text
-phalcom-semantic generic inference session
+telos-semantic generic inference session
 ```
 
 Forbidden duplicate:
@@ -1802,7 +1802,7 @@ The hidden Resource state is an implementation invariant and should remain non-s
 
 The following must execute through canonical trait selection:
 
-```phalcom
+```telos
 [1, 2].each(...)
 (1, 2).each(...)
 Bytes.fromList([1, 2]).contains(2)
@@ -1813,7 +1813,7 @@ Bytes.fromList([1, 2]).contains(2)
 
 A user-defined iterator implementing only:
 
-```phalcom
+```telos
 type Item
 next
 ```
@@ -1826,14 +1826,14 @@ No concrete-method duplication may be necessary.
 
 Direct:
 
-```phalcom
+```telos
 list.map(...)
 list.filter(...)
 ```
 
 must produce eager `List` values while:
 
-```phalcom
+```telos
 list.iterator.map(...)
 list.iterator.filter(...)
 ```
@@ -1844,7 +1844,7 @@ remain lazy iterators.
 
 These must infer:
 
-```phalcom
+```telos
 Map.new().at("a", put: 1)
 Set.new().add(1)
 ```
@@ -1855,7 +1855,7 @@ while truly context-free underconstrained factories still receive a precise diag
 
 This must compile through the exact same canonical `for` machinery:
 
-```phalcom
+```telos
 for x in [] {
     System.print(x)
 }
@@ -1867,7 +1867,7 @@ with zero body executions.
 
 This:
 
-```phalcom
+```telos
 class Foo {
     _$new() { 1 }
 }
@@ -1926,7 +1926,7 @@ No fourth element may be observed.
 
 After constructing:
 
-```phalcom
+```telos
 BufferedWriter.new(inner)
 ```
 
@@ -1992,7 +1992,7 @@ No baseline closure should silently convert these into passes.
 
 The current corpus is revealing a common pattern:
 
-> **Phalcom increasingly has the right semantic objects, but several execution boundaries still collapse them into older, less expressive runtime representations.**
+> **Telos increasingly has the right semantic objects, but several execution boundaries still collapse them into older, less expressive runtime representations.**
 
 Examples:
 

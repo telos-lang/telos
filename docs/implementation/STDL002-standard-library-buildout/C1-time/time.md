@@ -2,17 +2,17 @@
 
 ## 1. Executive design
 
-The Phalcom `time` library should be a substantial, source-owned Universe package implementing the complete foundational temporal model of the language. It should cover monotonic time, absolute wall time, civil Gregorian calendar values, fixed offsets, IANA time zones, zoned date-times, parsing, formatting, testing clocks, and the bridge between temporal values and concurrency.
+The Telos `time` library should be a substantial, source-owned Universe package implementing the complete foundational temporal model of the language. It should cover monotonic time, absolute wall time, civil Gregorian calendar values, fixed offsets, IANA time zones, zoned date-times, parsing, formatting, testing clocks, and the bridge between temporal values and concurrency.
 
 The fundamental architectural principle is:
 
-> Rust provides irreducible host observations and a practical native IANA timezone backend. Phalcom defines the temporal object model, arithmetic, policies, parsing, formatting, equality, calendar semantics, and public API.
+> Rust provides irreducible host observations and a practical native IANA timezone backend. Telos defines the temporal object model, arithmetic, policies, parsing, formatting, equality, calendar semantics, and public API.
 
 The public model should not be organized around `System`. Temporal operations belong to the temporal abstractions themselves or to canonical values exported by the `time` package.
 
 The intended style is therefore:
 
-```phalcom
+```telos
 from time import clock
 
 const started = clock.now
@@ -24,25 +24,25 @@ System.print(started.elapsed)
 
 rather than:
 
-```phalcom
+```telos
 System.clock.now
 ```
 
 For wall time:
 
-```phalcom
+```telos
 const createdAt = Timestamp.now
 ```
 
 rather than:
 
-```phalcom
+```telos
 System.now
 ```
 
 For civil and timezone-aware work:
 
-```phalcom
+```telos
 from time import Date, Month, TimeZone, ZonedDateTime
 
 const birthday = Date(
@@ -57,7 +57,7 @@ const tokyo = localNow.withTimeZone(
 )
 ```
 
-The existing repository already has a real `time` Universe package and currently places `Clock`, `Instant`, and `Duration` in `time/clock.ph`; the package then re-exports them.  The Universe root currently promotes all three into its global export surface.  C1 should deliberately evolve that initial implementation into the architecture below.
+The existing repository already has a real `time` Universe package and currently places `Clock`, `Instant`, and `Duration` in `time/clock.telos`; the package then re-exports them.  The Universe root currently promotes all three into its global export surface.  C1 should deliberately evolve that initial implementation into the architecture below.
 
 ---
 
@@ -124,46 +124,46 @@ The public package remains simply `time`. Its implementation should be divided i
 A good target layout is:
 
 ```text
-phalcom-core/core/universe/src/time/
+telos-core/core/universe/src/time/
 │
-├── package.ph
+├── .telos
 │
-├── duration.ph
+├── duration.telos
 │
-├── clock.ph
+├── clock.telos
 │
-├── timestamp.ph
+├── timestamp.telos
 │
-├── current.ph
+├── current.telos
 │
 ├── calendar/
-│   ├── package.ph
-│   ├── month.ph
-│   ├── period.ph
-│   ├── date.ph
-│   ├── time.ph
-│   ├── datetime.ph
-│   └── partial.ph
+│   ├── .telos
+│   ├── month.telos
+│   ├── period.telos
+│   ├── date.telos
+│   ├── time.telos
+│   ├── datetime.telos
+│   └── partial.telos
 │
 ├── zone/
-│   ├── package.ph
-│   ├── offset.ph
-│   ├── backend.ph
-│   ├── timezone.ph
-│   ├── resolution.ph
-│   └── zoned.ph
+│   ├── .telos
+│   ├── offset.telos
+│   ├── backend.telos
+│   ├── timezone.telos
+│   ├── resolution.telos
+│   └── zoned.telos
 │
 ├── text/
-│   ├── package.ph
-│   ├── iso8601.ph
-│   └── parsing.ph
+│   ├── .telos
+│   ├── iso8601.telos
+│   └── parsing.telos
 │
 └── testing/
-    ├── package.ph
-    └── clocks.ph
+    ├── .telos
+    └── clocks.telos
 ```
 
-The submodules are implementation boundaries rather than separate conceptual libraries. The root `time/package.ph` should expose the complete supported public model.
+The submodules are implementation boundaries rather than separate conceptual libraries. The root `time/.telos` should expose the complete supported public model.
 
 The dependency direction should remain acyclic:
 
@@ -192,7 +192,7 @@ Clock/Instant    Timestamp/WallClock
 
 The apparent calendar/timezone cycle is avoided by putting timezone-dependent convenience behavior such as `Date.today`, `DateTime.resolve`, and `Timestamp.in` into higher-level modules using ordinary inherent implementations.
 
-That is useful in its own right: C1 will exercise Phalcom's inherent-implementation machinery on real library types rather than only synthetic language tests.
+That is useful in its own right: C1 will exercise Telos's inherent-implementation machinery on real library types rather than only synthetic language tests.
 
 ---
 
@@ -236,7 +236,7 @@ The backend implementation used for IANA zones is not exported.
 
 The test clock types should live under:
 
-```phalcom
+```telos
 from time.testing import ManualClock, ManualWallClock
 ```
 
@@ -259,7 +259,7 @@ These two values are useful well outside code that thinks of itself as "date/tim
 
 `Duration` is consumed by concurrency, networking, retries, timeouts, caching, rate limiting, process APIs, and future scheduling facilities:
 
-```phalcom
+```telos
 System.sleep(Duration.milliseconds(250))
 
 future.timeout(Duration.seconds(5))
@@ -267,7 +267,7 @@ future.timeout(Duration.seconds(5))
 
 `Timestamp` is a natural general-purpose data-model type:
 
-```phalcom
+```telos
 data LogEntry(
   timestamp: Timestamp,
   message: String
@@ -281,7 +281,7 @@ data User(
 
 The canonical monotonic clock is deliberately **not** a prelude binding. A program that measures elapsed time explicitly opts into `time`:
 
-```phalcom
+```telos
 from time import clock
 ```
 
@@ -297,7 +297,7 @@ The root Universe still exposes the `time` package itself.
 
 `Duration` should migrate from the current ordinary class representation to the new immutable transparent `data` model:
 
-```phalcom
+```telos
 data Duration(
   nanoseconds: Int
 ) {
@@ -311,7 +311,7 @@ The current implementation already defines duration equality entirely by nanosec
 
 Negative durations are valid mathematical values:
 
-```phalcom
+```telos
 const difference = earlier.since(later)
 ```
 
@@ -319,7 +319,7 @@ APIs for which negative time is operationally meaningless—such as sleep—reje
 
 ## 6.2 Interface
 
-```phalcom
+```telos
 data Duration(
   nanoseconds: Int
 ) {
@@ -364,13 +364,13 @@ because those spellings are too easy to confuse with calendar units.
 
 Exact twenty-four-hour time remains unambiguous:
 
-```phalcom
+```telos
 Duration.hours(24)
 ```
 
 Calendar days use:
 
-```phalcom
+```telos
 Period.days(1)
 ```
 
@@ -380,7 +380,7 @@ Factories taking temporal units should initially accept `Int`.
 
 Do not silently decide how:
 
-```phalcom
+```telos
 Duration.seconds(1.5)
 ```
 
@@ -394,7 +394,7 @@ Fractional construction can be added later with an explicit rounding model.
 
 Timing an action should return a normal transparent product:
 
-```phalcom
+```telos
 data Measurement<T>(
   value: T,
   duration: Duration
@@ -403,7 +403,7 @@ data Measurement<T>(
 
 Usage:
 
-```phalcom
+```telos
 from time import clock
 
 const measurement = clock.measure {
@@ -427,7 +427,7 @@ There is no reason for this to be an opaque class.
 
 `Clock` should become a genuinely abstract source class:
 
-```phalcom
+```telos
 @abstract
 class Clock {
   @abstract
@@ -474,7 +474,7 @@ This should be treated as an early C1 language prerequisite, not circumvented wi
 
 The host implementation is an ordinary exported class:
 
-```phalcom
+```telos
 class SystemClock is Clock {
   @class
   instance -> SystemClock {
@@ -498,7 +498,7 @@ The exact parser placement of `primitive` should follow the language work curren
 
 The constructor used to establish the singleton may remain private so that:
 
-```phalcom
+```telos
 SystemClock.instance
 ```
 
@@ -508,14 +508,14 @@ is the canonical host-domain object.
 
 The module exports:
 
-```phalcom
+```telos
 const clock: Clock =
   SystemClock.instance
 ```
 
 Consumers normally use:
 
-```phalcom
+```telos
 from time import clock
 
 const start = clock.now
@@ -523,7 +523,7 @@ const start = clock.now
 
 rather than:
 
-```phalcom
+```telos
 SystemClock.instance.now
 ```
 
@@ -531,13 +531,13 @@ The latter remains perfectly intelligible and supported; it is simply not the ex
 
 The `clock` binding does not need lazy initialization. Creating one `SystemClock` object performs no time read and owns no expensive external resource. Eager package initialization therefore has negligible cost and establishes one stable domain identity for the process/VM lifetime.
 
-If Phalcom later gains lazy exported values, using it here is an optimization rather than part of the semantic contract.
+If Telos later gains lazy exported values, using it here is an optimization rather than part of the semantic contract.
 
 ## 8.4 `Instant`
 
 `Instant` remains an opaque class because its raw clock-relative tick representation should not become part of the ordinary data model.
 
-```phalcom
+```telos
 class Instant {
   clock -> Clock
 
@@ -569,7 +569,7 @@ Cross-domain equality is false.
 
 Cross-domain subtraction or ordering is an error:
 
-```phalcom
+```telos
 const a = clockA.now
 const b = clockB.now
 
@@ -584,13 +584,13 @@ a.since(b)
 
 This remains intentionally invalid as an API concept:
 
-```phalcom
+```telos
 Instant.now
 ```
 
 An instant always belongs to a clock, so the appropriate expression is:
 
-```phalcom
+```telos
 clock.now
 ```
 
@@ -643,7 +643,7 @@ This keeps the host clock, timezone database, timestamp arithmetic, and common R
 
 ## 9.2 Representation
 
-```phalcom
+```telos
 data Timestamp(
   unixNanoseconds: Int
 )
@@ -663,7 +663,7 @@ Correct conversion of negative timestamps therefore requires Euclidean/floor div
 
 ## 9.3 Interface
 
-```phalcom
+```telos
 data Timestamp(
   unixNanoseconds: Int
 ) {
@@ -695,7 +695,7 @@ Timestamp arithmetic accepts `Duration`, never `Period`.
 
 This is valid:
 
-```phalcom
+```telos
 const expiry =
   Timestamp.now.plus(
     Duration.minutes(30)
@@ -704,7 +704,7 @@ const expiry =
 
 This is intentionally not:
 
-```phalcom
+```telos
 Timestamp.now.plus(
   Period.months(1)
 )
@@ -720,7 +720,7 @@ A month is not an absolute amount of elapsed time.
 
 Absolute time acquisition should have the same testability discipline as monotonic time:
 
-```phalcom
+```telos
 @abstract
 class WallClock {
   @abstract
@@ -730,7 +730,7 @@ class WallClock {
 
 ## 10.2 `SystemWallClock`
 
-```phalcom
+```telos
 class SystemWallClock is WallClock {
   @class
   instance -> SystemWallClock {
@@ -748,26 +748,26 @@ class SystemWallClock is WallClock {
 }
 ```
 
-The primitive is irreducible because Phalcom source cannot derive the host's current wall clock from existing language values.
+The primitive is irreducible because Telos source cannot derive the host's current wall clock from existing language values.
 
 ## 10.3 Exported `wallClock`
 
 The package may export:
 
-```phalcom
+```telos
 const wallClock: WallClock =
   SystemWallClock.instance
 ```
 
 `Timestamp.now` is simply the convenient public surface over this canonical capability:
 
-```phalcom
+```telos
 Timestamp.now
 ```
 
 Production code needing dependency injection can instead receive `WallClock`.
 
-```phalcom
+```telos
 class AuditLog {
   @constructor
   new(clock: WallClock) {
@@ -785,7 +785,7 @@ class AuditLog {
 
 Composition:
 
-```phalcom
+```telos
 from time import wallClock
 
 const log =
@@ -798,7 +798,7 @@ const log =
 
 The civil layer should use the proleptic Gregorian calendar.
 
-It must be implemented in ordinary Phalcom rather than by calling a Rust date library.
+It must be implemented in ordinary Telos rather than by calling a Rust date library.
 
 The core algorithms should be constant-time epoch-day conversions:
 
@@ -811,13 +811,13 @@ civilFromDays(epochDay)
 
 Correct handling of years before the epoch must use floor/Euclidean division.
 
-This code becomes an excellent stress test of Phalcom's negative integer arithmetic.
+This code becomes an excellent stress test of Telos's negative integer arithmetic.
 
 ---
 
 # 12. `Month`
 
-```phalcom
+```telos
 enum Month {
   January
   February
@@ -836,7 +836,7 @@ enum Month {
 
 Useful behavior:
 
-```phalcom
+```telos
 Month::January.number
 // 1
 
@@ -846,7 +846,7 @@ Month::February.days(inYear: 2028)
 
 Interface:
 
-```phalcom
+```telos
 number -> Int
 
 days(
@@ -874,7 +874,7 @@ Sunday    = 7
 
 Surface:
 
-```phalcom
+```telos
 enum Weekday {
   Monday
   Tuesday
@@ -888,7 +888,7 @@ enum Weekday {
 
 with:
 
-```phalcom
+```telos
 number -> Int
 ```
 
@@ -900,7 +900,7 @@ Calendar computation derives `Weekday`; it is never redundantly stored in `Date`
 
 ## 14.1 Representation
 
-```phalcom
+```telos
 data Date(
   year: Int,
   month: Month,
@@ -918,7 +918,7 @@ Transparent data must not imply invalid semantic products are accepted.
 
 These must fail:
 
-```phalcom
+```telos
 Date(
   year: 2026,
   month: Month::February,
@@ -936,7 +936,7 @@ C1 must therefore certify that the current `data` construction model can express
 
 ## 14.3 Interface
 
-```phalcom
+```telos
 data Date(
   year: Int,
   month: Month,
@@ -965,7 +965,7 @@ data Date(
 
 Higher-level timezone-aware modules add:
 
-```phalcom
+```telos
 Date.today
 
 Date.today(
@@ -1004,7 +1004,7 @@ Examples:
 
 `Time` represents only a civil time-of-day.
 
-```phalcom
+```telos
 data Time(
   hour: Int,
   minute: Int,
@@ -1024,7 +1024,7 @@ nanosecond  0...999_999_999
 
 Interface:
 
-```phalcom
+```telos
 @class midnight -> Time
 @class noon -> Time
 
@@ -1036,7 +1036,7 @@ toString -> String
 
 Convenient construction should permit omitted lower components:
 
-```phalcom
+```telos
 Time(
   hour: 9,
   minute: 30,
@@ -1047,7 +1047,7 @@ Time(
 
 There should be no:
 
-```phalcom
+```telos
 Time.now
 ```
 
@@ -1055,7 +1055,7 @@ because a bare `Time` does not encode which timezone supplied that local clock r
 
 The explicit spelling is:
 
-```phalcom
+```telos
 ZonedDateTime.now.time
 ```
 
@@ -1065,7 +1065,7 @@ ZonedDateTime.now.time
 
 `DateTime` is a timezone-free civil coordinate.
 
-```phalcom
+```telos
 data DateTime(
   date: Date,
   time: Time
@@ -1074,7 +1074,7 @@ data DateTime(
 
 It should expose useful projections:
 
-```phalcom
+```telos
 year
 month
 day
@@ -1088,7 +1088,7 @@ nanosecond
 
 Core interface:
 
-```phalcom
+```telos
 advance(
   _ period: Period,
   overflow: DateOverflow = DateOverflow::Constrain
@@ -1104,7 +1104,7 @@ It deliberately does **not** support exact `Duration` arithmetic.
 
 This is intentionally absent:
 
-```phalcom
+```telos
 dateTime.plus(Duration.hours(5))
 ```
 
@@ -1112,7 +1112,7 @@ Without a timezone, there is no physical timeline on which that operation has an
 
 The timezone layer adds:
 
-```phalcom
+```telos
 dateTime.resolve(zone)
 
 dateTime.in(
@@ -1123,13 +1123,13 @@ dateTime.in(
 
 There should likewise be no:
 
-```phalcom
+```telos
 DateTime.now
 ```
 
 The explicit projection is:
 
-```phalcom
+```telos
 ZonedDateTime.now.dateTime
 ```
 
@@ -1141,7 +1141,7 @@ ZonedDateTime.now.dateTime
 
 Its canonical representation is:
 
-```phalcom
+```telos
 data Period(
   months: Int,
   days: Int
@@ -1154,7 +1154,7 @@ Weeks normalize into days.
 
 Therefore:
 
-```phalcom
+```telos
 Period.years(1)
 ==
 Period.months(12)
@@ -1162,7 +1162,7 @@ Period.months(12)
 
 and:
 
-```phalcom
+```telos
 Period.weeks(1)
 ==
 Period.days(7)
@@ -1170,7 +1170,7 @@ Period.days(7)
 
 Interface:
 
-```phalcom
+```telos
 data Period(
   months: Int,
   days: Int
@@ -1210,7 +1210,7 @@ without choosing a particular calendar anchor.
 
 Applying:
 
-```phalcom
+```telos
 date.advance(period)
 ```
 
@@ -1224,7 +1224,7 @@ uses a fixed order:
 
 For example:
 
-```phalcom
+```telos
 const date =
   Date(
     year: 2025,
@@ -1241,7 +1241,7 @@ date.advance(
 
 With:
 
-```phalcom
+```telos
 overflow: DateOverflow::Reject
 ```
 
@@ -1253,7 +1253,7 @@ This order must be normative.
 
 # 20. `DateOverflow`
 
-```phalcom
+```telos
 enum DateOverflow {
   Constrain
   Reject
@@ -1272,7 +1272,7 @@ This policy appears only where month arithmetic can create invalid civil coordin
 
 Some applications model a month without inventing a fake day.
 
-```phalcom
+```telos
 data YearMonth(
   year: Int,
   month: Month
@@ -1298,7 +1298,7 @@ Do not accept an arbitrary `Period` here because a day component cannot be meani
 
 Useful for birthdays, anniversaries, recurring dates, and partial data:
 
-```phalcom
+```telos
 data MonthDay(
   month: Month,
   day: Int
@@ -1320,7 +1320,7 @@ February 29 remains representable because it is valid in some years; `inYear` ma
 
 A fixed offset is not a timezone.
 
-```phalcom
+```telos
 data UtcOffset(
   seconds: Int
 )
@@ -1332,7 +1332,7 @@ Do not store independent hour/minute/second fields.
 
 Interface:
 
-```phalcom
+```telos
 @class utc -> UtcOffset
 
 @class seconds(_ value: Int) -> UtcOffset
@@ -1364,12 +1364,12 @@ Z
 
 Named IANA zones require a real rule database. This is the largest legitimate native portion of C1.
 
-The implementation should use a Rust timezone backend—preferably Jiff behind a narrow Phalcom-owned adapter—but Jiff is never part of the public API.
+The implementation should use a Rust timezone backend—preferably Jiff behind a narrow Telos-owned adapter—but Jiff is never part of the public API.
 
 Conceptually:
 
 ```text
-Phalcom TimeZone
+Telos TimeZone
       │
       ▼
 TimeZoneDatabase
@@ -1385,7 +1385,7 @@ The database object should be initialized lazily on first named-zone use.
 
 Unlike `clock`, timezone initialization may involve filesystem discovery, database parsing, caches, and considerably more allocation, so laziness materially matters here.
 
-The database snapshot should remain stable for the VM/process lifetime. Restarting Phalcom may observe a newer system timezone database, but existing `TimeZone` objects should never silently change rules while a program is running.
+The database snapshot should remain stable for the VM/process lifetime. Restarting Telos may observe a newer system timezone database, but existing `TimeZone` objects should never silently change rules while a program is running.
 
 Production lookup policy:
 
@@ -1405,19 +1405,19 @@ C1 should actively exercise the new distinction.
 
 ## 25.1 `primitive`
 
-A `primitive` is an operation that cannot be derived from existing Phalcom-language information.
+A `primitive` is an operation that cannot be derived from existing Telos-language information.
 
 The C1 primitive floor should remain very small:
 
 | Operation | Why primitive |
 |---|---|
-| host monotonic nanosecond read | no Phalcom value can derive the OS monotonic clock |
-| host wall-clock nanosecond read | no Phalcom value can derive current wall time |
+| host monotonic nanosecond read | no Telos value can derive the OS monotonic clock |
+| host wall-clock nanosecond read | no Telos value can derive current wall time |
 | host timezone identity/configuration discovery | platform environment state must be queried |
 
 Conceptually:
 
-```phalcom
+```telos
 class SystemClock is Clock {
   @private
   primitive monotonicNanoseconds -> Int
@@ -1426,7 +1426,7 @@ class SystemClock is Clock {
 
 and:
 
-```phalcom
+```telos
 class SystemWallClock is WallClock {
   @private
   primitive unixNanoseconds -> Int
@@ -1437,13 +1437,13 @@ class SystemWallClock is WallClock {
 
 Timezone rule execution is different.
 
-Parsing TZif files, finding transitions, resolving local civil times, and mapping timestamps through IANA rules **could** theoretically be implemented in Phalcom. We choose a Rust/Jiff implementation because it is a mature, platform-sensitive database subsystem.
+Parsing TZif files, finding transitions, resolving local civil times, and mapping timestamps through IANA rules **could** theoretically be implemented in Telos. We choose a Rust/Jiff implementation because it is a mature, platform-sensitive database subsystem.
 
 That makes it `native`, not part of the irreducible primitive floor.
 
 Conceptually:
 
-```phalcom
+```telos
 class TimeZoneDatabase {
   native open(_ identifier: String) -> Int
 
@@ -1481,7 +1481,7 @@ primitive = irreducible host fact
 native = Rust implementation of semantics that remain conceptually
          part of the library and could be replaced later
 
-Phalcom = everything else
+Telos = everything else
 ```
 
 ---
@@ -1494,7 +1494,7 @@ It should not be `data`, because its complete behavioral state includes database
 
 Surface:
 
-```phalcom
+```telos
 class TimeZone {
   @class utc -> TimeZone
 
@@ -1534,7 +1534,7 @@ class TimeZone {
 
 Higher-level zoned modules add:
 
-```phalcom
+```telos
 zone.at(timestamp)
 
 zone.resolve(dateTime)
@@ -1548,7 +1548,7 @@ zone.resolve(dateTime)
 
 Usage:
 
-```phalcom
+```telos
 from time import TimeZone
 
 const zone = TimeZone.system
@@ -1564,7 +1564,7 @@ If the platform cannot identify the configured timezone reliably, the operation 
 
 These are different:
 
-```phalcom
+```telos
 TimeZone.fixed(
   UtcOffset.hours(3)
 )
@@ -1572,7 +1572,7 @@ TimeZone.fixed(
 
 and:
 
-```phalcom
+```telos
 TimeZone.named(
   "Europe/Istanbul"
 )
@@ -1590,7 +1590,7 @@ The fixed zone always remains `+03:00`.
 
 Timezone transitions are useful for advanced scheduling, debugging, and inspection.
 
-```phalcom
+```telos
 data ZoneTransition(
   timestamp: Timestamp,
   offsetBefore: UtcOffset,
@@ -1634,7 +1634,7 @@ nonexistent
 
 The API should expose that reality instead of hiding it behind an arbitrary default.
 
-```phalcom
+```telos
 enum LocalTimeResolution {
   Unique(
     value: ZonedDateTime
@@ -1663,7 +1663,7 @@ Those semantics must be precisely tested around real DST transitions.
 
 Usage:
 
-```phalcom
+```telos
 const requested =
   DateTime(
     date: date,
@@ -1702,7 +1702,7 @@ This is an excellent real-world test of payload enums and pattern matching.
 
 For callers that want policy rather than inspection:
 
-```phalcom
+```telos
 enum LocalTimeDisambiguation {
   Reject
   Earlier
@@ -1729,7 +1729,7 @@ This matches the practical meaning of "compatible": preserve the conventional ea
 
 A zoned date-time should have exactly two canonical fields:
 
-```phalcom
+```telos
 data ZonedDateTime(
   timestamp: Timestamp,
   timeZone: TimeZone
@@ -1754,7 +1754,7 @@ because inconsistent combinations would become structurally representable.
 
 ## 32.2 Interface
 
-```phalcom
+```telos
 data ZonedDateTime(
   timestamp: Timestamp,
   timeZone: TimeZone
@@ -1824,7 +1824,7 @@ This distinction is one of the most important APIs in the library.
 
 Moves on the absolute timeline:
 
-```phalcom
+```telos
 meeting.shift(
   Duration.hours(24)
 )
@@ -1842,7 +1842,7 @@ The resulting local wall clock may change across DST.
 
 Moves in civil calendar space:
 
-```phalcom
+```telos
 meeting.advance(
   Period.days(1)
 )
@@ -1854,7 +1854,7 @@ means:
 
 A daily meeting should therefore normally use:
 
-```phalcom
+```telos
 nextMeeting =
   meeting.advance(
     Period.days(1)
@@ -1863,7 +1863,7 @@ nextMeeting =
 
 not:
 
-```phalcom
+```telos
 meeting.shift(
   Duration.hours(24)
 )
@@ -1885,13 +1885,13 @@ same TimeZone
 
 Therefore:
 
-```phalcom
+```telos
 istanbul == newYork
 ```
 
 can be false even when:
 
-```phalcom
+```telos
 istanbul.sameInstant(newYork)
 ```
 
@@ -1899,7 +1899,7 @@ is true.
 
 Example:
 
-```phalcom
+```telos
 const instant = Timestamp.now
 
 const istanbul =
@@ -1921,7 +1921,7 @@ istanbul == newYork
 
 Ordinary total comparison should not be exposed on `ZonedDateTime` if equality remains structural. Use the explicit:
 
-```phalcom
+```telos
 compareInstant
 ```
 
@@ -1933,25 +1933,25 @@ when absolute-time ordering is intended.
 
 Once the zone layer is loaded, the following should be available as ordinary inherent behavior:
 
-```phalcom
+```telos
 Timestamp.in(
   _ zone: TimeZone
 ) -> ZonedDateTime
 ```
 
-```phalcom
+```telos
 TimeZone.at(
   _ timestamp: Timestamp
 ) -> ZonedDateTime
 ```
 
-```phalcom
+```telos
 DateTime.resolve(
   _ zone: TimeZone
 ) -> LocalTimeResolution
 ```
 
-```phalcom
+```telos
 DateTime.in(
   _ zone: TimeZone,
   disambiguation:
@@ -1999,7 +1999,7 @@ because those expressions erase context that is semantically required to define 
 
 Conceptually:
 
-```phalcom
+```telos
 Date.today
 ```
 
@@ -2017,7 +2017,7 @@ date
 
 Explicit zone:
 
-```phalcom
+```telos
 Date.today(
   in: TimeZone.named("Asia/Tokyo")
 )
@@ -2058,9 +2058,9 @@ P1D
 
 belongs to `Period`.
 
-Parsing should be implemented in Phalcom rather than delegated wholesale to Jiff or another Rust library.
+Parsing should be implemented in Telos rather than delegated wholesale to Jiff or another Rust library.
 
-That ensures the accepted grammar is Phalcom's stable contract rather than whatever an external dependency happens to accept.
+That ensures the accepted grammar is Telos's stable contract rather than whatever an external dependency happens to accept.
 
 ---
 
@@ -2157,11 +2157,11 @@ Value::TimeZone
 
 or equivalent specialized tags merely because these are standard-library types.
 
-The current monotonic implementation already deliberately uses ordinary Phalcom objects rather than new VM value variants.
+The current monotonic implementation already deliberately uses ordinary Telos objects rather than new VM value variants.
 
 That philosophy should continue.
 
-C1 is meant partly to test normal Phalcom execution:
+C1 is meant partly to test normal Telos execution:
 
 ```text
 ordinary data allocation
@@ -2198,7 +2198,7 @@ The VM should not ask whether a receiver is a "standard-library temporal value" 
 
 ---
 
-# 43. Calendar algorithms stay in Phalcom
+# 43. Calendar algorithms stay in Telos
 
 The following should be source-level implementations:
 
@@ -2220,7 +2220,7 @@ ISO parsing
 ISO formatting
 ```
 
-If one of these reveals a compiler, semantic-analysis, integer, `data`, enum, or runtime defect, fix Phalcom rather than immediately moving the operation to Rust.
+If one of these reveals a compiler, semantic-analysis, integer, `data`, enum, or runtime defect, fix Telos rather than immediately moving the operation to Rust.
 
 ---
 
@@ -2230,7 +2230,7 @@ A dedicated `time.testing` package should provide deterministic clocks.
 
 ## `ManualClock`
 
-```phalcom
+```telos
 class ManualClock is Clock {
   @constructor
   new(
@@ -2253,7 +2253,7 @@ class ManualClock is Clock {
 
 Usage:
 
-```phalcom
+```telos
 from time.testing import ManualClock
 
 const clock =
@@ -2273,7 +2273,7 @@ Because `Instant.elapsed` consults the clock that produced it, deterministic tes
 
 ## `ManualWallClock`
 
-```phalcom
+```telos
 class ManualWallClock is WallClock {
   @constructor
   new(
@@ -2302,7 +2302,7 @@ This enables deterministic audit timestamps, token expiry tests, cache tests, an
 
 ## 45.1 Measuring elapsed work
 
-```phalcom
+```telos
 from time import clock
 
 const start = clock.now
@@ -2316,7 +2316,7 @@ System.print(
 
 Or:
 
-```phalcom
+```telos
 const measured =
   clock.measure {
     compileProject()
@@ -2329,7 +2329,7 @@ System.print(
 
 ## 45.2 Exact expiry
 
-```phalcom
+```telos
 const issuedAt =
   Timestamp.now
 
@@ -2343,7 +2343,7 @@ No timezone is involved.
 
 ## 45.3 Calendar due date
 
-```phalcom
+```telos
 from time import Date, Period
 
 const due =
@@ -2356,7 +2356,7 @@ This is intentionally different from thirty exact 24-hour intervals.
 
 ## 45.4 Civil date construction
 
-```phalcom
+```telos
 from time import Date, Month
 
 const release =
@@ -2369,7 +2369,7 @@ const release =
 
 ## 45.5 Today's date
 
-```phalcom
+```telos
 from time import Date
 
 const today =
@@ -2378,7 +2378,7 @@ const today =
 
 ## 45.6 Today's date somewhere else
 
-```phalcom
+```telos
 from time import Date, TimeZone
 
 const todayInTokyo =
@@ -2390,7 +2390,7 @@ const todayInTokyo =
 
 ## 45.7 Same event in two zones
 
-```phalcom
+```telos
 from time import TimeZone
 
 const event =
@@ -2412,7 +2412,7 @@ istanbul.sameInstant(newYork)
 
 ## 45.8 Daily 09:00 recurrence
 
-```phalcom
+```telos
 const next =
   meeting.advance(
     Period.days(1)
@@ -2423,7 +2423,7 @@ This preserves civil scheduling semantics across a DST transition.
 
 ## 45.9 Exact 24-hour delay
 
-```phalcom
+```telos
 const next =
   meeting.shift(
     Duration.hours(24)
@@ -2434,7 +2434,7 @@ This preserves elapsed time instead.
 
 ## 45.10 Explicit ambiguity handling
 
-```phalcom
+```telos
 match requested.resolve(zone) {
   LocalTimeResolution::Unique(value) {
     submit(value)
@@ -2460,7 +2460,7 @@ match requested.resolve(zone) {
 
 # 46. Error policy
 
-C1 should reuse the canonical Phalcom error taxonomy where possible rather than invent a large temporal hierarchy.
+C1 should reuse the canonical Telos error taxonomy where possible rather than invent a large temporal hierarchy.
 
 The library must nevertheless distinguish the following semantic failure classes in diagnostics:
 
@@ -2553,7 +2553,7 @@ Timestamp + TimeZone
 
 If profiling later shows repeated calls such as:
 
-```phalcom
+```telos
 value.year
 value.month
 value.day
@@ -2596,7 +2596,7 @@ preserve Future.timeout(Duration)
 certify ManualClock inheritance
 ```
 
-Existing P1 already uses ordinary Phalcom classes and one tiny host floor rather than specialized runtime values.  The modernization should preserve that architecture while adopting the newly ratified language surface.
+Existing P1 already uses ordinary Telos classes and one tiny host floor rather than specialized runtime values.  The modernization should preserve that architecture while adopting the newly ratified language surface.
 
 ## STDL002.C1.P2 — absolute wall time
 
@@ -2639,7 +2639,7 @@ negative-year/pre-epoch property testing
 validated data construction
 ```
 
-This slice should remain pure Phalcom.
+This slice should remain pure Telos.
 
 ## STDL002.C1.P4 — timezone infrastructure
 
@@ -2712,7 +2712,7 @@ P6 closes C1.
 
 # 51. Language-feature certification role
 
-C1 should explicitly function as a production acceptance test of Phalcom's current language.
+C1 should explicitly function as a production acceptance test of Telos's current language.
 
 Each slice should certify language functionality as well as temporal functionality.
 
@@ -2747,7 +2747,7 @@ Each slice should certify language functionality as well as temporal functionali
 
 The governing policy should be:
 
-> If implementing ordinary temporal semantics exposes a Phalcom compiler, semantic, runtime, reflection, module, `data`, enum, generic, or arithmetic defect, fix the language rather than hiding the defect by moving the operation into Rust.
+> If implementing ordinary temporal semantics exposes a Telos compiler, semantic, runtime, reflection, module, `data`, enum, generic, or arithmetic defect, fix the language rather than hiding the defect by moving the operation into Rust.
 
 ---
 
@@ -2759,7 +2759,7 @@ At minimum, an ordinary application fixture must consume the complete public API
 
 For example:
 
-```phalcom
+```telos
 from time import \
   Date,
   DateTime,
@@ -2870,11 +2870,11 @@ Date arithmetic
     one Date value
 
 fixed-offset ZonedDateTime projection
-    pure Phalcom arithmetic
+    pure Telos arithmetic
 
 named-zone projection
     one native timezone lookup
-    ordinary Phalcom result values
+    ordinary Telos result values
 ```
 
 No hash maps, locks, or tzdb work should occur merely because `time` was imported, except the small ordinary objects such as the canonical clock values.
@@ -2955,7 +2955,7 @@ The final public surface should feel like an object-oriented temporal library ra
 
 The common expressions are:
 
-```phalcom
+```telos
 Duration.seconds(5)
 
 Timestamp.now
@@ -2969,7 +2969,7 @@ ZonedDateTime.now
 
 and:
 
-```phalcom
+```telos
 from time import clock
 
 clock.now
@@ -2994,7 +2994,7 @@ System.timeZone
 
 The intended root API is approximately:
 
-```phalcom
+```telos
 // Exact amounts
 
 data Duration(
@@ -3197,7 +3197,7 @@ data ZonedDateTime(
 
 The package then layers convenience behavior over those canonical abstractions:
 
-```phalcom
+```telos
 Timestamp.in(zone)
 
 DateTime.resolve(zone)

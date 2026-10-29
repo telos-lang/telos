@@ -2,14 +2,14 @@
 
 Status: **PLANNED** (dispatch-ready). Prerequisite unit surfaced by the U16 blocker
 adjudication (see [STATE.md](../../STATE.md) U16 section). Fire on the serial spine tail
-**after U16-Open is accepted** — contends `phalcom-ast`, single-writer.
+**after U16-Open is accepted** — contends `telos-ast`, single-writer.
 
 ## Role
 Lex `#`-prefixed symbol literals so the language has first-class **name symbols** and
 **selector symbols**. Unblocks:
 - **U16-Pinned** (`obj::#sel` pinned method references — the deferred half of U16).
 - The `#IDENT` map-symbol-key hole ([DEFERRED.md](../../DEFERRED.md) — `m.at(#a)`), graduating
-  `tests/lang/collections/pending/literal_map_symbol_keys.ph`.
+  `tests/lang/collections/pending/literal_map_symbol_keys.telos`.
 - Future `perform` / reflection selector symbols.
 
 ## Spec anchor — [selectors.md §2](../../../spec/current/selectors.md) (AUTHORITATIVE, fully specified)
@@ -57,17 +57,17 @@ positionals `#move(to,_)`).
 [DEFERRED.md](../../DEFERRED.md) `value.rs` `value_eq` (~L253): no `(Value::Symbol, Value::Symbol)`
 arm → two independently-interned-but-identical symbols never compare `==`. Without the fix,
 `m.at(#a)` re-compares an independently-interned key and returns `None` — so the fixture this unit
-graduates (`literal_map_symbol_keys.ph`) still fails on retrieval **even after `#a` lexes**.
+graduates (`literal_map_symbol_keys.telos`) still fails on retrieval **even after `#a` lexes**.
 **Fold the 1-line fix `(Value::Symbol(a), Value::Symbol(b)) => a == b` INTO this unit** (value.rs is
 then in the write-set for exactly that arm) and note it in the commit. Do not graduate the fixture on
 lexing alone.
 
 ## Write-set (owns lexer+token; STOP-and-report if outside)
-- `phalcom-ast/src/{lexer.rs, token.rs}` — **OWNS** (the reason this is its own unit)
-- `phalcom-ast/src/{ast.rs (symbol-literal node), parser.rs (token → node)}`
-- `phalcom-core/src/compiler/lib.rs` (emit Symbol constant + canonicalize/intern)
-- `phalcom-core/src/value.rs` — **the Symbol#== arm ONLY** (coupled fix above)
-- `phalcom-core/tests/` (goldens + graduate the pending fixture)
+- `telos-ast/src/{lexer.rs, token.rs}` — **OWNS** (the reason this is its own unit)
+- `telos-ast/src/{ast.rs (symbol-literal node), parser.rs (token → node)}`
+- `telos-core/src/compiler/lib.rs` (emit Symbol constant + canonicalize/intern)
+- `telos-core/src/value.rs` — **the Symbol#== arm ONLY** (coupled fix above)
+- `telos-core/tests/` (goldens + graduate the pending fixture)
 - `../../../__unstructured__/spec/current/selectors.md` §2 (mark IMPLEMENTED); `docs/forge/DEFERRED.md` (strike the two
   resolved entries: `#IDENT` lexer hole + Symbol#==)
 - **Floor: expect +0** (pure lex/parse/compile + existing `Value::Symbol` + a 1-line eq arm; no new
@@ -78,13 +78,13 @@ lexing alone.
   round-trips; a selector symbol interns to the same identity as the method it names.
 - **Negative lane** (`check_negative`): `#move(to,_)` interior-positional → validation error;
   `# move` adjacency case.
-- **Graduate** `tests/lang/collections/pending/literal_map_symbol_keys.ph` (`m.at(#a)`) — depends on
+- **Graduate** `tests/lang/collections/pending/literal_map_symbol_keys.telos` (`m.at(#a)`) — depends on
   BOTH the `#a` token and the Symbol#== fix (both in this unit).
-- WORKTREE-VERIFY the whole batch before commit ([[phalcom-golden-test-lanes]]).
+- WORKTREE-VERIFY the whole batch before commit ([[telos-golden-test-lanes]]).
 
 ## Reviewer
 ON — spine-adjacent (lexer + selector-identity + a `value_eq` correctness arm). Independent
-phalcom-reviewer pass; writer ≠ approver.
+telos-reviewer pass; writer ≠ approver.
 
 ## Return shape (implementer)
 commit SHA(s) · token regex + operator branch · shebang carve-out handling · canonicalization reuse

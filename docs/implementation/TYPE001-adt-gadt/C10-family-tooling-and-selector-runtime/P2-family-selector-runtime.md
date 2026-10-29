@@ -19,9 +19,9 @@ deferred_reason: null
 
 **Goal:** Replace the current Open/Pinned `Family` model with the ratified exact/open selector-spec semantics; introduce a shared structural `Selector`/`SelectorPattern` foundation, immutable `MethodFamily` snapshots and `BoundMethodFamily`, preserve ordinary dynamic dispatch and rest fallback, make `Behavior >> selectorSpec` ordinary polymorphic reflection, and support arbitrary Method transplantation without unsafe field-slot aliasing.
 
-**Architecture:** Exact selector identity stays interned and fast in the VM. Structural selector semantics move into `phalcom-common`, where `phalcom-ast`, `phalcom-core`, and `phalcom-lsp` can share one definition without coupling the LSP to the VM. `Family` is always receiver-bound and never stores a `Method`; `MethodFamily` stores a captured selector-to-Method routing snapshot plus the captured ordered rest-candidate chain; `BoundMethodFamily` adds a receiver and never performs receiver-side lookup. Normal sends continue through the existing VM dispatch workhorses. Transplanted bytecode methods use a guarded foreign-receiver execution mode only when nominal holder compatibility is absent, keeping the ordinary dispatch path free of new hierarchy checks.
+**Architecture:** Exact selector identity stays interned and fast in the VM. Structural selector semantics move into `telos-common`, where `telos-ast`, `telos-core`, and `telos-lsp` can share one definition without coupling the LSP to the VM. `Family` is always receiver-bound and never stores a `Method`; `MethodFamily` stores a captured selector-to-Method routing snapshot plus the captured ordered rest-candidate chain; `BoundMethodFamily` adds a receiver and never performs receiver-side lookup. Normal sends continue through the existing VM dispatch workhorses. Transplanted bytecode methods use a guarded foreign-receiver execution mode only when nominal holder compatibility is absent, keeping the ordinary dispatch path free of new hierarchy checks.
 
-**Tech Stack:** Rust 2024 workspace; hand-written Phalcom lexer/parser; `phalcom-common`; `phalcom-ast`; `phalcom-core`; handle/arena heap; bytecode VM; `IndexMap`; existing shape-aware `ArgumentView`/`CallOutcome` forwarding ABI; language acceptance corpus under `phalcom-core/tests/lang`.
+**Tech Stack:** Rust 2024 workspace; hand-written Telos lexer/parser; `telos-common`; `telos-ast`; `telos-core`; handle/arena heap; bytecode VM; `IndexMap`; existing shape-aware `ArgumentView`/`CallOutcome` forwarding ABI; language acceptance corpus under `telos-core/tests/lang`.
 
 **Pinned repository checkpoint:** `b5477b74dfa6f79a4b4487896a1d63699d98685e` (`main` when this plan was authored). All code links below are pinned to that commit. If implementation begins from a later commit, resolve conflicts by symbol/function identity first, not by line number.
 
@@ -31,18 +31,18 @@ deferred_reason: null
 
 ### 1.1 Repository observations this plan is based on
 
-- `phalcom-common` currently exports only `range`; it is explicitly described as compiler-stage-agnostic shared infrastructure. See [`phalcom-common/src/lib.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-common/src/lib.rs#L1-L27).
-- The AST currently represents `::` as `MethodRefExpr { kind: MethodRefKind }`, where `MethodRefKind` is `Open { name } | Pinned { name, labels }`, and `#name` is represented as a `SymbolLiteralKind::Name` meaning a base-name family rather than an exact getter. See [`phalcom-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/ast.rs#L650-L1050), especially `MethodRefExpr`, `MethodRefKind`, `SymbolExpr`, and `SymbolLiteralKind`.
-- The lexer atomically scans `#name` / `#name(...)` in `scan_symbol`, `scan_symbol_name`, and `scan_selector_labels`; `scan_selector_labels` currently accepts only `_` and identifier labels. See [`phalcom-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/lexer.rs#L650-L1050).
-- The parser's `parse_call` currently interprets `Token::SelectorSymbol` after `::` as Pinned, rejects a `Token::NameSymbol` after `::`, and otherwise parses an identifier as Open. See [`phalcom-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L2450-L2780). `parse_primary` lowers the current symbol tokens to `Expr::Symbol`; see [`parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L3000-L3340).
-- The compiler's `Expr::MethodRef` arm interns either a bare name or encoded selector and emits one `Bytecode::MakeFamily`; the VM later guesses Open/Pinned from whether the string contains `(`. See [`phalcom-core/src/compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L500-L720).
-- `Bytecode::MakeFamily(u16)` is currently documented to perform a reference-time empty-family check. See [`phalcom-core/src/bytecode.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/bytecode.rs#L320-L520).
-- The VM `MakeFamily` arm performs the string heuristic, method/base-name lookup, access check, dNU override check, and then allocates `FamilyObject { recv, selector, open }`. See [`phalcom-core/src/vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/dispatch.rs#L1250-L1540).
-- The heap currently has `Object::Family(FamilyObject)` and `Object::BoundMethod(BoundMethodObject)`; `FamilyObject` is exactly `{ recv: Value, selector: Symbol, open: bool }`. See [`phalcom-core/src/heap/object.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/heap/object.rs#L1-L280).
-- The existing shape-aware callable path is the correct implementation substrate. `activate_function` routes `BoundMethod` and `Family`; `activate_bound_method` activates a captured Method; `activate_family` derives/uses a selector and calls `dispatch_shape_at_as`. See [`phalcom-core/src/vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L300-L700).
+- `telos-common` currently exports only `range`; it is explicitly described as compiler-stage-agnostic shared infrastructure. See [`telos-common/src/lib.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-common/src/lib.rs#L1-L27).
+- The AST currently represents `::` as `MethodRefExpr { kind: MethodRefKind }`, where `MethodRefKind` is `Open { name } | Pinned { name, labels }`, and `#name` is represented as a `SymbolLiteralKind::Name` meaning a base-name family rather than an exact getter. See [`telos-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/ast.rs#L650-L1050), especially `MethodRefExpr`, `MethodRefKind`, `SymbolExpr`, and `SymbolLiteralKind`.
+- The lexer atomically scans `#name` / `#name(...)` in `scan_symbol`, `scan_symbol_name`, and `scan_selector_labels`; `scan_selector_labels` currently accepts only `_` and identifier labels. See [`telos-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/lexer.rs#L650-L1050).
+- The parser's `parse_call` currently interprets `Token::SelectorSymbol` after `::` as Pinned, rejects a `Token::NameSymbol` after `::`, and otherwise parses an identifier as Open. See [`telos-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L2450-L2780). `parse_primary` lowers the current symbol tokens to `Expr::Symbol`; see [`parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L3000-L3340).
+- The compiler's `Expr::MethodRef` arm interns either a bare name or encoded selector and emits one `Bytecode::MakeFamily`; the VM later guesses Open/Pinned from whether the string contains `(`. See [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L500-L720).
+- `Bytecode::MakeFamily(u16)` is currently documented to perform a reference-time empty-family check. See [`telos-core/src/bytecode.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/bytecode.rs#L320-L520).
+- The VM `MakeFamily` arm performs the string heuristic, method/base-name lookup, access check, dNU override check, and then allocates `FamilyObject { recv, selector, open }`. See [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/dispatch.rs#L1250-L1540).
+- The heap currently has `Object::Family(FamilyObject)` and `Object::BoundMethod(BoundMethodObject)`; `FamilyObject` is exactly `{ recv: Value, selector: Symbol, open: bool }`. See [`telos-core/src/heap/object.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/heap/object.rs#L1-L280).
+- The existing shape-aware callable path is the correct implementation substrate. `activate_function` routes `BoundMethod` and `Family`; `activate_bound_method` activates a captured Method; `activate_family` derives/uses a selector and calls `dispatch_shape_at_as`. See [`telos-core/src/vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L300-L700).
 - The VM already separates exact lookup/rest fallback/dNU in `dispatch_shape_at_as`, and rest method installation is separately represented by `RestLayout`/`RestMode`. Preserve this resolver order.
-- `Behavior` already exists natively. `behavior_name` and `behavior_methods` live in [`phalcom-core/src/primitive/class.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/class.rs#L1-L180), and they are installed on `behavior_class` in [`phalcom-core/src/universe/primitives.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/universe/primitives.rs#L1-L180). `Int` separately owns `>>(_)`, so `Behavior#>>(_)` can coexist through ordinary dispatch.
-- `Method#invokeOn` and `Method#bind` currently reject receivers using `VM::method_receiver_compatible`; see [`phalcom-core/src/primitive/method.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/method.rs) and the beginning of [`vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L1-L120).
+- `Behavior` already exists natively. `behavior_name` and `behavior_methods` live in [`telos-core/src/primitive/class.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/class.rs#L1-L180), and they are installed on `behavior_class` in [`telos-core/src/universe/primitives.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/universe/primitives.rs#L1-L180). `Int` separately owns `>>(_)`, so `Behavior#>>(_)` can coexist through ordinary dispatch.
+- `Method#invokeOn` and `Method#bind` currently reject receivers using `VM::method_receiver_compatible`; see [`telos-core/src/primitive/method.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/method.rs) and the beginning of [`vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L1-L120).
 - Bytecode field access is physical-slot based. The compiler emits `GetField(slot)` / `SetField(slot)` in [`compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L930-L1170). Arbitrary Method transplantation is therefore unsound if the holder check is simply removed.
 - `>>` already parses as `BinaryOp::ShiftRight` and compiles as the ordinary selector `>>(_)`; no new extraction AST operator is required. The mapping is in [`compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L1080-L1360).
 
@@ -69,7 +69,7 @@ deferred_reason: null
 
 ### 2.1 Shared exact selector representation
 
-Create `phalcom-common/src/selector.rs` with an owned, runtime-independent model:
+Create `telos-common/src/selector.rs` with an owned, runtime-independent model:
 
 ```rust
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -223,7 +223,7 @@ pub struct BoundMethodFamilyObject {
 
 ### Wave A — shared syntax/semantics seam; serialize these edits
 
-Tasks 1–3 edit `phalcom-common` and `phalcom-ast`. Keep these on one branch or one sequential integration lane. The LSP companion plan may begin after Task 3 is merged.
+Tasks 1–3 edit `telos-common` and `telos-ast`. Keep these on one branch or one sequential integration lane. The LSP companion plan may begin after Task 3 is merged.
 
 ### Wave B — runtime object and Family changes
 
@@ -255,18 +255,18 @@ For each task:
 
 | Area | Files | Primary responsibility |
 |---|---|---|
-| Shared selector semantics | `phalcom-common/src/lib.rs`, new `phalcom-common/src/selector.rs`, new tests | exact selector/pattern structure and matching |
-| Lexer/tokens | `phalcom-ast/src/token.rs`, `lexer.rs`, lexer snapshots | component-token selector syntax |
-| AST/parser | `phalcom-ast/src/ast.rs`, `parser.rs`, `tests/parser.rs` | range-rich SelectorSpec syntax and `::` ownership |
-| Runtime exact selector adapter | `phalcom-core/src/method/mod.rs` | `Signature`/rest metadata + thin common selector adapter |
-| Compiler/bytecode | `phalcom-core/src/compiler/lib/expr.rs`, `bytecode.rs`, `chunk.rs` if disassembly/fusion matches variants | explicit Family spec lowering |
-| Heap/GC/value | `phalcom-core/src/heap/object.rs`, `heap/mod.rs`, `heap/accessors.rs`, `heap/trace.rs`, `value/mod.rs` | new object variants and tracing |
-| Dynamic/captured call routing | `phalcom-core/src/vm/send.rs`, `vm/dispatch.rs` | Family and BoundMethodFamily activation |
-| Reflection | `phalcom-core/src/primitive/class.rs`, new `primitive/family.rs`, new `primitive/method_family.rs`, `primitive/method.rs`, `primitive/mod.rs`, `universe/primitives.rs` | `Behavior#>>`, object protocols |
-| Transplant safety | `phalcom-core/src/frame.rs`, `vm/send.rs`, `vm/dispatch.rs`, `primitive/method.rs`, field bytecode handling | guarded foreign receiver execution |
+| Shared selector semantics | `telos-common/src/lib.rs`, new `telos-common/src/selector.rs`, new tests | exact selector/pattern structure and matching |
+| Lexer/tokens | `telos-ast/src/token.rs`, `lexer.rs`, lexer snapshots | component-token selector syntax |
+| AST/parser | `telos-ast/src/ast.rs`, `parser.rs`, `tests/parser.rs` | range-rich SelectorSpec syntax and `::` ownership |
+| Runtime exact selector adapter | `telos-core/src/method/mod.rs` | `Signature`/rest metadata + thin common selector adapter |
+| Compiler/bytecode | `telos-core/src/compiler/lib/expr.rs`, `bytecode.rs`, `chunk.rs` if disassembly/fusion matches variants | explicit Family spec lowering |
+| Heap/GC/value | `telos-core/src/heap/object.rs`, `heap/mod.rs`, `heap/accessors.rs`, `heap/trace.rs`, `value/mod.rs` | new object variants and tracing |
+| Dynamic/captured call routing | `telos-core/src/vm/send.rs`, `vm/dispatch.rs` | Family and BoundMethodFamily activation |
+| Reflection | `telos-core/src/primitive/class.rs`, new `primitive/family.rs`, new `primitive/method_family.rs`, `primitive/method.rs`, `primitive/mod.rs`, `universe/primitives.rs` | `Behavior#>>`, object protocols |
+| Transplant safety | `telos-core/src/frame.rs`, `vm/send.rs`, `vm/dispatch.rs`, `primitive/method.rs`, field bytecode handling | guarded foreign receiver execution |
 | Core classes/invariants | `universe/core_classes.rs`, `tests/invariants.rs`, native surface generator/table if required | class identity and floor registration |
-| Language tests | `phalcom-core/tests/lang.rs`, `tests/lang/functions/**`, `tests/lang/reflection/**`, negative fixtures | end-to-end semantics |
-| Performance | `phalcom-core/benches/vm_bench.rs`, `benchmarks/**`, `docs/forge/perf-log/**` as project convention requires | allocation/send regression proof |
+| Language tests | `telos-core/tests/lang.rs`, `tests/lang/functions/**`, `tests/lang/reflection/**`, negative fixtures | end-to-end semantics |
+| Performance | `telos-core/benches/vm_bench.rs`, `benchmarks/**`, `docs/forge/perf-log/**` as project convention requires | allocation/send regression proof |
 | Documentation migration | `../../../__unstructured__/spec/current/selectors.md`, `../../../__unstructured__/spec/callables/{family,method,bound-method,reflection,dispatch}.md`, ADR/status references | normative semantic update |
 
 ---
@@ -290,9 +290,9 @@ git rev-parse HEAD
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-CARGO_TARGET_DIR=target cargo test -p phalcom-common
-CARGO_TARGET_DIR=target cargo test -p phalcom-ast
-CARGO_TARGET_DIR=target cargo test -p phalcom-core
+CARGO_TARGET_DIR=target cargo test -p telos-common
+CARGO_TARGET_DIR=target cargo test -p telos-ast
+CARGO_TARGET_DIR=target cargo test -p telos-core
 ```
 
 - [ ] Capture baseline VM benchmark rows used later for Family/callable overhead. Use the repository's existing perf harness; do not compare debug builds.
@@ -301,7 +301,7 @@ CARGO_TARGET_DIR=target cargo test -p phalcom-core
 
 ```bash
 rg -n 'MethodRefKind|NameSymbol|SelectorSymbol|MakeFamily|\.open\b|responds_to_base_name|base_names|finalize_class_base_names|method_receiver_compatible' \
-  phalcom-common phalcom-ast phalcom-core phalcom-lsp docs
+  telos-common telos-ast telos-core telos-lsp docs
 ```
 
 - [ ] Commit no source change. Save the baseline output in the implementation PR description or project perf log.
@@ -313,10 +313,10 @@ rg -n 'MethodRefKind|NameSymbol|SelectorSymbol|MakeFamily|\.open\b|responds_to_b
 - [ ] Complete this task and its focused validation: **Introduce the authoritative shared Selector / SelectorPattern model**
 
 **Files:**
-- Create `phalcom-common/src/selector.rs`
-- Modify `phalcom-common/src/lib.rs`
-- Create `phalcom-common/tests/selector.rs` or colocated `#[cfg(test)]` tests in `selector.rs`
-- Modify `phalcom-core/src/method/mod.rs` only after common tests pass
+- Create `telos-common/src/selector.rs`
+- Modify `telos-common/src/lib.rs`
+- Create `telos-common/tests/selector.rs` or colocated `#[cfg(test)]` tests in `selector.rs`
+- Modify `telos-core/src/method/mod.rs` only after common tests pass
 
 ## Step 1.1 — Write failing structural tests
 
@@ -349,35 +349,35 @@ fn method_gap_pattern_matches_prefix_and_suffix_without_allocation() {
 Run:
 
 ```bash
-cargo test -p phalcom-common selector
+cargo test -p telos-common selector
 # Expected: RED before implementation, GREEN after.
 ```
 
 ## Step 1.2 — Implement common selector semantics
 
 - [ ] Add the structures from §2.1/§2.2.
-- [ ] Move the canonical comma-form and label escaping algorithm from `phalcom-core/src/method/mod.rs` into common.
+- [ ] Move the canonical comma-form and label escaping algorithm from `telos-core/src/method/mod.rs` into common.
 - [ ] Keep a total decoding API for runtime reflection/dNU and a strict construction API for source/compiler validation.
 - [ ] Implement `SelectorPattern::matches` as index-based prefix/suffix comparison. No `Vec` allocation inside `matches`.
 - [ ] Derive `Eq`, `Hash`, `Ord`, `PartialOrd` because the LSP's `ValueShape` and deterministic maps need these traits.
 
-## Step 1.3 — Turn `phalcom-core::method` into a runtime adapter
+## Step 1.3 — Turn `telos-core::method` into a runtime adapter
 
 - [ ] Keep `SignatureKind`, `Signature`, `RestLayout`, and `RestMode` in core.
-- [ ] Replace local encoding/escaping implementation with calls/reexports to `phalcom_common::selector`.
+- [ ] Replace local encoding/escaping implementation with calls/reexports to `telos_common::selector`.
 - [ ] Preserve existing public helper names temporarily if that avoids a repo-wide flag day, but add tests proving the wrapper and common implementation are identical.
 
 Validation:
 
 ```bash
-cargo test -p phalcom-common
-cargo test -p phalcom-core method::tests
+cargo test -p telos-common
+cargo test -p telos-core method::tests
 ```
 
 Commit:
 
 ```bash
-git add phalcom-common phalcom-core/src/method/mod.rs
+git add telos-common telos-core/src/method/mod.rs
 git commit -m "refactor(selectors): centralize structural selector semantics"
 ```
 
@@ -388,10 +388,10 @@ git commit -m "refactor(selectors): centralize structural selector semantics"
 - [ ] Complete this task and its focused validation: **Replace atomic hash-symbol token semantics with range-preserving selector-spec tokens**
 
 **Files:**
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
-- `phalcom-ast/tests/lexer.rs`
-- affected `phalcom-ast/tests/snapshots/*symbol*`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
+- `telos-ast/tests/lexer.rs`
+- affected `telos-ast/tests/snapshots/*symbol*`
 
 **Reasoning:** Keeping the entire selector literal in one `Token::SelectorSymbol` prevents first-class source ranges for labels and `...`. The LSP needs component spans for rename, semantic tokens, and diagnostics. Do not deepen the atomic token payload; move selector structure to the parser.
 
@@ -429,13 +429,13 @@ Add explicit snapshots for:
 Run:
 
 ```bash
-cargo test -p phalcom-ast lexer
+cargo test -p telos-ast lexer
 ```
 
 Commit:
 
 ```bash
-git add phalcom-ast/src/token.rs phalcom-ast/src/lexer.rs phalcom-ast/tests
+git add telos-ast/src/token.rs telos-ast/src/lexer.rs telos-ast/tests
 git commit -m "refactor(ast): tokenize selector specs by components"
 ```
 
@@ -446,10 +446,10 @@ git commit -m "refactor(ast): tokenize selector specs by components"
 - [ ] Complete this task and its focused validation: **Add range-rich SelectorSpec AST and make `::` own its selector syntax**
 
 **Files:**
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/src/error.rs` if dedicated diagnostics are added
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/src/error.rs` if dedicated diagnostics are added
+- `telos-ast/tests/parser.rs`
 - parser snapshots
 
 ## Step 3.1 — Replace Open/Pinned AST
@@ -466,7 +466,7 @@ pub struct MethodRefExpr {
 ```
 
 - [ ] Replace `SymbolExpr` / `SymbolLiteralKind::{Name,Selector}` with `SelectorSpecExpr` plus a source-oriented `SelectorSpecSyntax` that records component spans.
-- [ ] Keep syntax AST independent of runtime `Symbol`; normalize to `phalcom_common::selector::{Selector,SelectorPattern}` through a method such as `SelectorSpecSyntax::normalize()`.
+- [ ] Keep syntax AST independent of runtime `Symbol`; normalize to `telos_common::selector::{Selector,SelectorPattern}` through a method such as `SelectorSpecSyntax::normalize()`.
 - [ ] Preserve exact ranges for base name/operator, every explicit slot/label, ellipsis, accessor `=`, and whole spec.
 
 ## Step 3.2 — Implement parser entry points
@@ -502,14 +502,14 @@ Add negative tests for:
 Run:
 
 ```bash
-cargo test -p phalcom-ast parser
-cargo test -p phalcom-ast
+cargo test -p telos-ast parser
+cargo test -p telos-ast
 ```
 
 Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "feat(ast): parse exact and patterned selector specs"
 ```
 
@@ -522,10 +522,10 @@ git commit -m "feat(ast): parse exact and patterned selector specs"
 - [ ] Complete this task and its focused validation: **Lower exact selectors, selector patterns, and explicit Family spec kind**
 
 **Files:**
-- `phalcom-core/src/compiler/lib/expr.rs`
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/heap/mod.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/heap/mod.rs`
 - compiler tests where bytecode is asserted
 
 ## Step 4.1 — Keep one opcode index, add an explicit discriminator
@@ -591,14 +591,14 @@ self.emit(Bytecode::MakeFamily { spec: spec_idx, kind }, method_ref.range);
 Run focused compiler/unit tests, then:
 
 ```bash
-cargo test -p phalcom-core compiler
-cargo test -p phalcom-core --test lang functions
+cargo test -p telos-core compiler
+cargo test -p telos-core --test lang functions
 ```
 
 Commit:
 
 ```bash
-git add phalcom-core/src/compiler phalcom-core/src/bytecode.rs phalcom-core/src/heap
+git add telos-core/src/compiler telos-core/src/bytecode.rs telos-core/src/heap
 git commit -m "feat(core): lower explicit exact and patterned Family specs"
 ```
 
@@ -609,9 +609,9 @@ git commit -m "feat(core): lower explicit exact and patterned Family specs"
 - [ ] Complete this task and its focused validation: **Make Family construction pure capture of receiver + selector spec**
 
 **Files:**
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/heap/class.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/heap/class.rs`
 - tests for bytecode/runtime construction
 
 ## Step 5.1 — Generalize FamilyObject
@@ -640,7 +640,7 @@ Family construction cannot fail because the receiver currently lacks a matching 
 Run:
 
 ```bash
-rg -n 'base_names|responds_to_base_name|finalize_class_base_names|FinalizeClass' phalcom-core docs
+rg -n 'base_names|responds_to_base_name|finalize_class_base_names|FinalizeClass' telos-core docs
 ```
 
 - [ ] If `base_names` is only supporting the old Family empty check, remove it and `FinalizeClass` end-to-end, including bytecode/histogram/docs/tests.
@@ -650,7 +650,7 @@ rg -n 'base_names|responds_to_base_name|finalize_class_base_names|FinalizeClass'
 
 Create language fixtures proving:
 
-```phalcom
+```telos
 const f = object::futureMethod(_)
 // construction succeeds before implementation exists
 ```
@@ -670,10 +670,10 @@ git commit -am "fix(family): make references pure future-send values"
 - [ ] Complete this task and its focused validation: **Implement exact/open Family invocation over the existing dispatcher**
 
 **Files:**
-- `phalcom-core/src/vm/send.rs`
-- new `phalcom-core/src/primitive/family.rs`
-- `phalcom-core/src/primitive/mod.rs`
-- `phalcom-core/src/universe/primitives.rs`
+- `telos-core/src/vm/send.rs`
+- new `telos-core/src/primitive/family.rs`
+- `telos-core/src/primitive/mod.rs`
+- `telos-core/src/universe/primitives.rs`
 - runtime errors
 - language tests
 
@@ -733,7 +733,7 @@ The dispatcher must remain responsible for exact lookup → rest fallback → dN
 
 Create thin primitives:
 
-```phalcom
+```telos
 Family#receiver
 Family#selector      // exact -> Selector/Symbol; pattern -> absence or explicit protocol decision
 Family#pattern       // pattern -> SelectorPattern; exact -> absence
@@ -762,8 +762,8 @@ Add positive/negative language fixtures for:
 Focused gate:
 
 ```bash
-cargo test -p phalcom-core --test lang functions
-cargo test -p phalcom-core --test lang reflection
+cargo test -p telos-core --test lang functions
+cargo test -p telos-core --test lang reflection
 ```
 
 Commit:
@@ -779,13 +779,13 @@ git commit -am "feat(family): route exact and patterned future sends"
 - [ ] Complete this task and its focused validation: **Add exact effective Method extraction and immutable MethodFamily capture**
 
 **Files:**
-- `phalcom-core/src/primitive/class.rs`
-- new `phalcom-core/src/primitive/method_family.rs`
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/heap/accessors.rs`
-- `phalcom-core/src/heap/trace.rs`
-- `phalcom-core/src/universe/primitives.rs`
-- `phalcom-core/src/vm/send.rs`
+- `telos-core/src/primitive/class.rs`
+- new `telos-core/src/primitive/method_family.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/heap/accessors.rs`
+- `telos-core/src/heap/trace.rs`
+- `telos-core/src/universe/primitives.rs`
+- `telos-core/src/vm/send.rs`
 - tests
 
 ## Step 7.1 — Add shared live effective-family enumeration
@@ -873,14 +873,14 @@ git commit -am "feat(reflection): capture immutable MethodFamily snapshots"
 - [ ] Complete this task and its focused validation: **Add BoundMethodFamily and captured dispatch routing**
 
 **Files:**
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/heap/trace.rs`
-- `phalcom-core/src/value/mod.rs`
-- `phalcom-core/src/primitive/method_family.rs`
-- `phalcom-core/src/vm/send.rs`
-- `phalcom-core/src/universe/core_classes.rs` if new surface classes require registration
-- `phalcom-core/src/universe/primitives.rs`
-- `phalcom-core/tests/invariants.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/heap/trace.rs`
+- `telos-core/src/value/mod.rs`
+- `telos-core/src/primitive/method_family.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/universe/core_classes.rs` if new surface classes require registration
+- `telos-core/src/universe/primitives.rs`
+- `telos-core/tests/invariants.rs`
 - language tests
 
 ## Step 8.1 — Heap and Function hierarchy
@@ -943,11 +943,11 @@ git commit -am "feat(function): add captured BoundMethodFamily routing"
 - [ ] Complete this task and its focused validation: **Permit arbitrary Method receivers with guarded representation access**
 
 **Files:**
-- `phalcom-core/src/primitive/method.rs`
-- `phalcom-core/src/vm/send.rs`
-- `phalcom-core/src/frame.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/error.rs`
+- `telos-core/src/primitive/method.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/frame.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/error.rs`
 - tests for field access and transplantation
 
 **Non-negotiable soundness rule:** Do not implement transplantation by simply deleting `method_receiver_compatible`. Physical `GetField(slot)` / `SetField(slot)` can otherwise read/write unrelated slots on a foreign object.
@@ -1052,14 +1052,14 @@ git commit -am "feat(method): guard representation access for transplanted recei
 - [ ] Complete this task and its focused validation: **Complete reflection protocols, GC, value identity, and invariants**
 
 **Files:**
-- `phalcom-core/src/primitive/family.rs`
-- `phalcom-core/src/primitive/method_family.rs`
-- `phalcom-core/src/primitive/method.rs`
-- `phalcom-core/src/heap/{object,trace,accessors}.rs`
-- `phalcom-core/src/value/mod.rs`
-- `phalcom-core/src/universe/core_classes.rs`
-- `phalcom-core/src/universe/primitives.rs`
-- `phalcom-core/tests/invariants.rs`
+- `telos-core/src/primitive/family.rs`
+- `telos-core/src/primitive/method_family.rs`
+- `telos-core/src/primitive/method.rs`
+- `telos-core/src/heap/{object,trace,accessors}.rs`
+- `telos-core/src/value/mod.rs`
+- `telos-core/src/universe/core_classes.rs`
+- `telos-core/src/universe/primitives.rs`
+- `telos-core/tests/invariants.rs`
 
 - [ ] Define construction policy: SelectorPattern, MethodFamily, BoundMethodFamily cannot be directly allocated from generic `new` unless specifically ratified.
 - [ ] Define `toString`/debug representation without recursively enumerating arbitrary Methods.
@@ -1072,9 +1072,9 @@ git commit -am "feat(method): guard representation access for transplanted recei
 Run:
 
 ```bash
-cargo test -p phalcom-core --test invariants
-cargo test -p phalcom-core --test lang functions
-cargo test -p phalcom-core --test lang reflection
+cargo test -p telos-core --test invariants
+cargo test -p telos-core --test lang functions
+cargo test -p telos-core --test lang reflection
 ```
 
 Commit:
@@ -1090,8 +1090,8 @@ git commit -am "feat(core): finish Family and MethodFamily object protocols"
 - [ ] Complete this task and its focused validation: **Add semantics-preserving compiler specializations**
 
 **Files:**
-- `phalcom-core/src/compiler/lib/expr.rs`
-- optional new `phalcom-core/src/compiler/family.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- optional new `telos-core/src/compiler/family.rs`
 - optimizer/fusion code only if required
 - compiler tests
 - benchmarks
@@ -1102,7 +1102,7 @@ Do this **after** Tasks 1–10 pass without specialization.
 
 Recognize only provably non-escaping syntax such as an immediately invoked MethodRef:
 
-```phalcom
+```telos
 obj::foo(_)(x)
 ```
 
@@ -1114,7 +1114,7 @@ Lower to the same ordinary `Invoke`/pack path as `obj.foo(x)`. Do not cache/capt
 
 For:
 
-```phalcom
+```telos
 System::print...(value)
 ```
 
@@ -1192,19 +1192,19 @@ git commit -am "docs(callables): specify selector patterns and captured families
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test -p phalcom-common
-cargo test -p phalcom-ast
-cargo test -p phalcom-core --test lang functions
-cargo test -p phalcom-core --test lang reflection
-cargo test -p phalcom-core --test invariants
+cargo test -p telos-common
+cargo test -p telos-ast
+cargo test -p telos-core --test lang functions
+cargo test -p telos-core --test lang reflection
+cargo test -p telos-core --test invariants
 ```
 
 ## 13.2 Broad gates
 
 ```bash
-CARGO_TARGET_DIR=target cargo test -p phalcom-ast
-CARGO_TARGET_DIR=target cargo test -p phalcom-native-surface
-CARGO_TARGET_DIR=target cargo test -p phalcom-core
+CARGO_TARGET_DIR=target cargo test -p telos-ast
+CARGO_TARGET_DIR=target cargo test -p telos-native-surface
+CARGO_TARGET_DIR=target cargo test -p telos-core
 CARGO_TARGET_DIR=target cargo test --workspace
 ```
 
@@ -1212,7 +1212,7 @@ CARGO_TARGET_DIR=target cargo test --workspace
 
 ```bash
 rg -n 'MethodRefKind::Open|MethodRefKind::Pinned|open:\s*bool|contains\('\''\('\''\).*Family|empty family|::#' \
-  phalcom-ast phalcom-core docs/spec
+  telos-ast telos-core docs/spec
 ```
 
 Expected: no live implementation path relies on the old Open/Pinned distinction or punctuation inference. Documentation may mention retired syntax only in migration/history sections.
@@ -1252,7 +1252,7 @@ Expected: no live implementation path relies on the old Open/Pinned distinction 
 
 Run a small script/REPL scenario that prints identity-observable results for:
 
-```phalcom
+```telos
 const live = obj::foo(...)
 const snap = C >> #foo(...)
 const bound = snap.bind(obj)
@@ -1274,18 +1274,18 @@ Separate read-only verification ran against feature handoff `9a18f068`.
 Passing:
 
 - `cargo fmt --all -- --check`.
-- `cargo test -p phalcom-common`: 37 tests/doctests.
-- `cargo test -p phalcom-ast`: 134 tests.
-- Family-focused `phalcom-core` tests: functions (2), reflection (1), invariants (45).
-- `cargo test -p phalcom-native-surface`: 1 test.
-- `cargo test -p phalcom-core`: all 68 unit tests, 173 integration tests, and 45 invariant tests pass; the language harness passes 52/55 non-ignored cases.
-- `cargo test --workspace --exclude phalcom-core`: all AST/common/LSP unit tests pass; LSP integration passes 41/43 non-ignored cases.
+- `cargo test -p telos-common`: 37 tests/doctests.
+- `cargo test -p telos-ast`: 134 tests.
+- Family-focused `telos-core` tests: functions (2), reflection (1), invariants (45).
+- `cargo test -p telos-native-surface`: 1 test.
+- `cargo test -p telos-core`: all 68 unit tests, 173 integration tests, and 45 invariant tests pass; the language harness passes 52/55 non-ignored cases.
+- `cargo test --workspace --exclude telos-core`: all AST/common/LSP unit tests pass; LSP integration passes 41/43 non-ignored cases.
 
 Baseline/unrelated:
 
-- Three legacy `phalcom-core` language fixtures fail identically at parent `cfe3db30`: old reference-time empty-Family expectations, old DNU-backed `::typo` call shape, and obsolete hash-adjacency negative syntax.
-- Two existing `phalcom-lsp` integration fixtures fail on current-syntax semantic-token expectations.
-- Strict workspace clippy remains red on pre-existing LSP lint debt and `phalcom-core/src/compiler/inliner.rs:138`; family-introduced clippy findings were fixed and no longer remain.
+- Three legacy `telos-core` language fixtures fail identically at parent `cfe3db30`: old reference-time empty-Family expectations, old DNU-backed `::typo` call shape, and obsolete hash-adjacency negative syntax.
+- Two existing `telos-lsp` integration fixtures fail on current-syntax semantic-token expectations.
+- Strict workspace clippy remains red on pre-existing LSP lint debt and `telos-core/src/compiler/inliner.rs:138`; family-introduced clippy findings were fixed and no longer remain.
 - The retirement search still reports compatibility/history references and stale legacy fixture text; obsolete examples are non-blocking and require separate migration cleanup.
 
 Unverified:

@@ -30,7 +30,7 @@ Each major document preserves invariant, producer/consumer evidence, failure sce
 - Wrong-arity host invocation of shipping `number_add` panicked at `args[0]`.
 - An empty internal executable chunk panicked at instruction fetch.
 - Full-Universe REPL reproduction: an old instance's super getter changed from 1 to 2 after class-name rebinding.
-- `cargo test -p phalcom-core --lib chunk::tests`: **10 passed**, 0 failed, 93 filtered out. Includes basic fusion, branch-target protection, span access and two cache-invalidation tests.
+- `cargo test -p telos-core --lib chunk::tests`: **10 passed**, 0 failed, 93 filtered out. Includes basic fusion, branch-target protection, span access and two cache-invalidation tests.
 
 Logs and exact diagnostic code are under [evidence](evidence/README.md). Probes intentionally record current failures; successful probe exit is not a claim that the bugs are fixed. Existing depth, arity, GC, Option and representation tests were inspected, but were not all run. No performance timings, all-opcode proof, complete boundary matrix, Miri run or workspace test result is claimed.
 

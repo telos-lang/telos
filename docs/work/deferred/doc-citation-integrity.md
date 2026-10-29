@@ -19,8 +19,8 @@ cases:
 |---|---|---|
 | `dispatch.rs:870-885` (`VM::variadic_selector_cache`) | `:477-483` | ~390 lines |
 | `vm/mod.rs:101,136,172,194` (the four class maps) | `:173,238,274,296` | ~70–100 |
-| `core.ph:309` (`Iterable` root) | `:646` | ~340 |
-| `core.ph:1205-1281` (lazy views) | `:1366-1443` | ~160 |
+| `core.telos:309` (`Iterable` root) | `:646` | ~340 |
+| `core.telos:1205-1281` (lazy views) | `:1366-1443` | ~160 |
 | `vm/dispatch.rs:398-427` (`invoke_at`) | `:433`, probe `:445` | ~35 |
 | `vm/mod.rs:116` (`world_version`) | `:203` | ~87 |
 

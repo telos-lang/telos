@@ -15,7 +15,7 @@ verification: FOCUSED_TESTED
 
 Replaced the comment above `FloatReduction.sum` with:
 
-```phalcom
+```telos
 /// Computes a compensated sum of finite Float values; empty input returns zero.
 /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
 ```
@@ -28,10 +28,10 @@ signature, owner, API, or behavior changed.
 
 - Source commit: `9ecf607c` (`docs(universe): clarify float sum contract`).
 - Exact diff: one old comment replaced by the planned two-line comment in
-  `packages/universe/src/math/reduction.ph`.
+  `packages/universe/src/math/reduction.telos`.
 - Scoped `git diff --check` passed. No tests were run.
 - Inventory reconciliation is updated through the committed source revision;
-  it retains 174 MOD1 `.ph` paths and 21 changed file hashes.
+  it retains 174 MOD1 `.telos` paths and 21 changed file hashes.
 - No semantic, runtime, native, or production-cutover claim is made.
 
 ## Limits and preserved work

@@ -1,4 +1,4 @@
-# Hypothesis for Phalcom
+# Hypothesis for Telos
 
 This package is being rebuilt around a small, statically typed property-testing
 kernel. The active implementation is under `src/`; executable consumer tests
@@ -50,13 +50,13 @@ the generic-conformance blocker is documented in
 
 ## Runtime fixtures
 
-Build Phalcom once, then run the active runtime fixtures from the repository
+Build Telos once, then run the active runtime fixtures from the repository
 root:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core --bin phalcom
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos
 python3 packages/hypothesis/scripts/run_runtime_tests.py \
-  --phalcom target/debug/phalcom
+  --telos target/debug/telos
 ```
 
 Fixtures marked `BLOCKED` are reported without execution by default. Pass

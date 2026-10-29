@@ -10,16 +10,16 @@ passed, but source-language package/API behavior remains unverified.
 
 - Optional project: `packages/numerics/project.toml` and root source, exposing
   sibling modules under `src/{special,statistics,probability}`.
-- Universe base math: `phalcom-core/core/universe/src/math/{package,reduction}.ph`.
-- Float source/native API: `phalcom-core/core/universe/src/scalar/number.ph` and
-  `phalcom-core/src/primitive/math.rs`.
-- Complex Float helper consumers: `phalcom-core/core/universe/src/numbers/float_complex.ph`.
+- Universe base math: `telos-core/core/universe/src/math/{package,reduction}.telos`.
+- Float source/native API: `telos-core/core/universe/src/scalar/number.telos` and
+  `telos-core/src/primitive/math.rs`.
+- Complex Float helper consumers: `telos-core/core/universe/src/numbers/float_complex.telos`.
 - Probability module and special-function consumers:
   `packages/numerics/src/probability/`.
 - Statistics module:
   `packages/numerics/src/statistics/`.
 - Migrated special-function test clients:
-  `phalcom-core/tests/core/audit_probes/math.rs`.
+  `telos-core/tests/core/audit_probes/math.rs`.
 
 ## Next focused work
 

@@ -339,7 +339,7 @@ Contents
 
 Detailed views may use tables/trees.
 
-Errors/warnings use `phalcom-diagnostics`.
+Errors/warnings use `telos-diagnostics`.
 
 ---
 

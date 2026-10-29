@@ -75,28 +75,28 @@ This is not a separate architectural package. It is repaired by the same ordered
 ## 1.3 Primary implementation owner
 
 ```text
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
 ```
 
 Likely supporting owner if reducer logic belongs with the outcome type:
 
 ```text
-phalcom-semantic/src/types/outcome.rs
+telos-semantic/src/types/outcome.rs
 ```
 
 Focused tests are expected primarily under:
 
 ```text
-phalcom-semantic/tests/audit_probes/subtyping_bounds.rs
-phalcom-semantic/tests/semantic/advanced/relation_matrix.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/pack_types.rs
+telos-semantic/tests/audit_probes/subtyping_bounds.rs
+telos-semantic/tests/semantic/advanced/relation_matrix.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/pack_types.rs
 ```
 
 A new focused file such as:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/relation_algebra.rs
+telos-semantic/tests/semantic/foundations/relation_algebra.rs
 ```
 
 is acceptable if it keeps the proof matrix clearer than extending heterogeneous existing files.
@@ -669,17 +669,17 @@ docs/specs/generic-constraints.md
 Inspect at minimum:
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/binding.rs
-phalcom-semantic/src/checker/field_lifecycle.rs
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/coverage/usefulness.rs
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/binding.rs
+telos-semantic/src/checker/field_lifecycle.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/coverage/usefulness.rs
+telos-semantic/src/static_eval/machine.rs
 ```
 
 ### Deliverable

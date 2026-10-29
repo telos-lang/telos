@@ -1,16 +1,16 @@
 # MODL001.C2 — Module runtime and repl repair spec
 ## Implementation Specification — Semantic Repair Track
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Baseline commit:** `f0e51699060d31722c68b282a2d2e9a5b3260dfe` (`feat(modules): materialize universe v1 builtins`)
 **Status:** implementation-ready target specification
-**Companion:** `phalcom-modularity-reflection-package-interface-implementation-spec.md`
+**Companion:** `telos-modularity-reflection-package-interface-implementation-spec.md`
 
 ---
 
 # 0. Purpose
 
-This specification repairs the semantic and runtime foundations of Phalcom's module system before the new reflective/package-facing API is layered on top.
+This specification repairs the semantic and runtime foundations of Telos's module system before the new reflective/package-facing API is layered on top.
 
 It is intentionally not a narrow patch for the observed REPL failures. The visible failures:
 
@@ -38,7 +38,7 @@ are symptoms of several architectural divergences:
 4. builtin source and builtin interface declarations have two partially duplicated authorities;
 5. the REPL bypasses `ProjectUniverse`, resolver, linker, and normal materialization;
 6. import declarations are parsed into a preamble that the legacy REPL compilation path does not consume;
-7. builtin source kinds are manually duplicated, and several `std` entries are classified as `Module` despite being backed by `package.ph`;
+7. builtin source kinds are manually duplicated, and several `std` entries are classified as `Module` despite being backed by `.telos`;
 8. current dependency resolution reconstructs imported registry packages as development projects;
 9. internal identity vocabulary (`ProjectIdentity`) now carries concepts that are no longer semantically Projects;
 10. tests validate individual layers but insufficiently validate the full user-visible contract.
@@ -69,52 +69,52 @@ If not, inspect only the files in §1.2 and map moved symbols before proceeding.
 
 Read these files once, in this order:
 
-1. `phalcom-modules/src/source.rs`
+1. `telos-modules/src/source.rs`
    - `EntryOwnership`
    - `ModuleKind`
-   - root `package.ph` classification
+   - root `.telos` classification
    - filesystem canonical-name logic
-2. `phalcom-modules/src/project.rs`
+2. `telos-modules/src/project.rs`
    - `ResolvedProject`
    - project graph loading
    - import root construction
    - synthetic root construction
-3. `phalcom-modules/src/identity.rs`
+3. `telos-modules/src/identity.rs`
    - `BuiltinPackage`
    - `ProjectIdentity`
    - `ModuleId`
    - `ModuleComponent`
-4. `phalcom-modules/src/builtin.rs`
+4. `telos-modules/src/builtin.rs`
    - `UNIVERSE_NODES`
    - `STD_NODES`
    - `load_interface`
    - `source_text`
-5. `phalcom-core/src/modules/compile.rs`
+5. `telos-core/src/modules/compile.rs`
    - `EntrySelection`
    - project/package/module/inline branches
    - builtin discovery
    - standalone import behavior
-6. `phalcom-core/src/modules/materialize.rs`
+6. `telos-core/src/modules/materialize.rs`
    - Phase 1 allocation
    - Phase 2 intrinsic/ownership injection
    - Phase 4 linked reads
    - Phase 5 export materialization
-7. `phalcom-core/src/modules/registry.rs`
+7. `telos-core/src/modules/registry.rs`
    - canonical module record/state lifecycle
-8. `phalcom-core/src/heap/module.rs`
+8. `telos-core/src/heap/module.rs`
    - `ModuleObject`
    - `RuntimeExportRef`
    - current `owning_package`/`owning_project`
-9. `phalcom-core/src/vm/bootstrap.rs`
+9. `telos-core/src/vm/bootstrap.rs`
    - `VM::new`
    - legacy `create_builtin_package("universe")`
    - core bootstrap compatibility
-10. `phalcom-repl/src/repl.rs`
+10. `telos-repl/src/repl.rs`
     - `ReplSession::start`
     - `eval`
     - `reload`
-11. `phalcom-core/tests/modules_runtime.rs`
-12. `phalcom-repl/tests/repl_phase_b.rs` and any existing REPL tests
+11. `telos-core/tests/modules_runtime.rs`
+12. `telos-repl/tests/repl_phase_b.rs` and any existing REPL tests
 13. `../../../__unstructured__/spec/next/modules-next.md` only after the runtime changes are understood.
 
 Do not read broad compiler/universe files yet. Use symbol-targeted reads only when a phase below names them.
@@ -138,31 +138,31 @@ All line ranges below are pinned to baseline commit `f0e516...`. Use the **symbo
 
 | File | Baseline range | Symbol/issue |
 |---|---:|---|
-| `phalcom-modules/src/source.rs` | ~L11-L35 | `EntryOwnership`, `ModuleKind::{Module,Package,ProjectRoot}` |
-| `phalcom-modules/src/source.rs` | ~L94-L140 | root `package.ph` returns `ProjectRoot` when `persistent_project` |
-| `phalcom-modules/src/source.rs` | ~L250-L300 | logical snake_case ↔ physical kebab-case mapping |
-| `phalcom-modules/src/project.rs` | ~L10-L35 | `ResolvedProject`, `persistent_project` |
-| `phalcom-modules/src/project.rs` | ~L135-L225 | project graph resolution and builtin/self/dependency import roots |
-| `phalcom-modules/src/project.rs` | ~L225-L285 | `load_synthetic_root` |
-| `phalcom-modules/src/identity.rs` | ~L8-L125 | builtin/resolved/synthetic project identities |
-| `phalcom-modules/src/identity.rs` | ~L125-L205 | `ModuleComponent`, kebab/snake conversion |
-| `phalcom-modules/src/identity.rs` | ~L230-L285 | `ModuleId`, temporary `ModuleId::core()` |
-| `phalcom-modules/src/builtin.rs` | ~L14-L155 | `UNIVERSE_NODES` |
-| `phalcom-modules/src/builtin.rs` | ~L155-L235 | `STD_NODES`; wrong `json/fs/path` `Module` classifications |
-| `phalcom-modules/src/builtin.rs` | ~L250-L335 | manually constructed builtin interfaces |
-| `phalcom-modules/src/builtin.rs` | ~L335-L500 | embedded source mapping; `std/json/package.ph`, etc. |
-| `phalcom-core/src/modules/materialize.rs` | ~L14-L40 | Phase 1 module allocation |
-| `phalcom-core/src/modules/materialize.rs` | ~L41-L205 | Phase 2 `__module__`/`__package__`/`__project__`; root package == project |
-| `phalcom-core/src/modules/materialize.rs` | ~L250-L315 | Phase 5 export table |
-| `phalcom-core/src/heap/module.rs` | ~L20-L95 | `RuntimeExportRef`, `ModuleObject`, ownership fields, `HashMap` exports |
-| `phalcom-core/src/universe/core_classes.rs` | anchor `let package_class` | `Package : Module`, `Project : Package` |
-| `phalcom-core/src/vm/bootstrap.rs` | ~L60-L95 | synthetic bootstrap `universe`, native class globals, core global |
-| `phalcom-core/src/modules/compile.rs` | ~L14-L105 | entry selection and compile errors |
-| `phalcom-core/src/modules/compile.rs` | ~L105-L245 | project/package/module/inline dispatch |
-| `phalcom-core/src/modules/compile.rs` | anchor `compile_standalone_module` | standalone builtin import support |
-| `phalcom-repl/src/repl.rs` | ~L52-L75 | `ReplSession`, legacy `start()` |
-| `phalcom-repl/src/repl.rs` | ~L76-L130 | `eval()` compiles whole source via `compile_closure_as` |
-| `phalcom-repl/src/repl.rs` | ~L132-L165 | `reload()` reconstructs the same legacy module |
+| `telos-modules/src/source.rs` | ~L11-L35 | `EntryOwnership`, `ModuleKind::{Module,Package,ProjectRoot}` |
+| `telos-modules/src/source.rs` | ~L94-L140 | root `.telos` returns `ProjectRoot` when `persistent_project` |
+| `telos-modules/src/source.rs` | ~L250-L300 | logical snake_case ↔ physical kebab-case mapping |
+| `telos-modules/src/project.rs` | ~L10-L35 | `ResolvedProject`, `persistent_project` |
+| `telos-modules/src/project.rs` | ~L135-L225 | project graph resolution and builtin/self/dependency import roots |
+| `telos-modules/src/project.rs` | ~L225-L285 | `load_synthetic_root` |
+| `telos-modules/src/identity.rs` | ~L8-L125 | builtin/resolved/synthetic project identities |
+| `telos-modules/src/identity.rs` | ~L125-L205 | `ModuleComponent`, kebab/snake conversion |
+| `telos-modules/src/identity.rs` | ~L230-L285 | `ModuleId`, temporary `ModuleId::core()` |
+| `telos-modules/src/builtin.rs` | ~L14-L155 | `UNIVERSE_NODES` |
+| `telos-modules/src/builtin.rs` | ~L155-L235 | `STD_NODES`; wrong `json/fs/path` `Module` classifications |
+| `telos-modules/src/builtin.rs` | ~L250-L335 | manually constructed builtin interfaces |
+| `telos-modules/src/builtin.rs` | ~L335-L500 | embedded source mapping; `std/json/.telos`, etc. |
+| `telos-core/src/modules/materialize.rs` | ~L14-L40 | Phase 1 module allocation |
+| `telos-core/src/modules/materialize.rs` | ~L41-L205 | Phase 2 `__module__`/`__package__`/`__project__`; root package == project |
+| `telos-core/src/modules/materialize.rs` | ~L250-L315 | Phase 5 export table |
+| `telos-core/src/heap/module.rs` | ~L20-L95 | `RuntimeExportRef`, `ModuleObject`, ownership fields, `HashMap` exports |
+| `telos-core/src/universe/core_classes.rs` | anchor `let package_class` | `Package : Module`, `Project : Package` |
+| `telos-core/src/vm/bootstrap.rs` | ~L60-L95 | synthetic bootstrap `universe`, native class globals, core global |
+| `telos-core/src/modules/compile.rs` | ~L14-L105 | entry selection and compile errors |
+| `telos-core/src/modules/compile.rs` | ~L105-L245 | project/package/module/inline dispatch |
+| `telos-core/src/modules/compile.rs` | anchor `compile_standalone_module` | standalone builtin import support |
+| `telos-repl/src/repl.rs` | ~L52-L75 | `ReplSession`, legacy `start()` |
+| `telos-repl/src/repl.rs` | ~L76-L130 | `eval()` compiles whole source via `compile_closure_as` |
+| `telos-repl/src/repl.rs` | ~L132-L165 | `reload()` reconstructs the same legacy module |
 | `../../../__unstructured__/spec/next/modules-next.md` | L1-L50 | contradictory `Module < Package < Project` headline vs project-owns-package prose |
 
 ---
@@ -205,26 +205,26 @@ A Package has the same runtime namespace semantics whether it is:
 
 Project development state must not alter `Package.class`, import semantics, export semantics, package/member semantics, or canonical module identity.
 
-## 3.4 `package.ph`
+## 3.4 `.telos`
 
-A `package.ph` source unit materializes as exactly one `Package` object.
+A `.telos` source unit materializes as exactly one `Package` object.
 
 Never:
 
 ```text
-package.ph -> Module + wrapper Package
+.telos -> Module + wrapper Package
 ```
 
 Never:
 
 ```text
-root package.ph -> Project
+root .telos -> Project
 ```
 
 Always:
 
 ```text
-package.ph -> Package
+.telos -> Package
 ```
 
 ## 3.5 Project lifecycle
@@ -277,12 +277,12 @@ The repair must start from user-visible tests.
 Create:
 
 ```text
-phalcom-core/tests/modules_semantic_contract.rs
-phalcom-repl/tests/modules_semantic_contract.rs
-phalcom-modules/tests/package_semantic_contract.rs
+telos-core/tests/modules_semantic_contract.rs
+telos-repl/tests/modules_semantic_contract.rs
+telos-modules/tests/package_semantic_contract.rs
 ```
 
-Because `phalcom-core/Cargo.toml` currently has `autotests = false`, explicitly register the new core test target or add it to the existing `tests/integration.rs` harness according to repository convention.
+Because `telos-core/Cargo.toml` currently has `autotests = false`, explicitly register the new core test target or add it to the existing `tests/integration.rs` harness according to repository convention.
 
 ### Core contract tests
 
@@ -315,7 +315,7 @@ fn builtin_module_identity_is_canonical_across_import_and_member_access() { ... 
 
 The harness must exercise the equivalent of:
 
-```phalcom
+```telos
 universe.class == Package
 universe.Object == Object
 
@@ -360,7 +360,7 @@ Do not retain a compatibility assertion for `ProjectRoot`.
 
 ## 5.1 Current problem
 
-At `phalcom-modules/src/source.rs` around L20-L35:
+At `telos-modules/src/source.rs` around L20-L35:
 
 ```rust
 pub enum ModuleKind {
@@ -406,7 +406,7 @@ pub const fn is_package(self) -> bool {
 
 or remove the helper and use `kind == ModuleKind::Package`.
 
-Every `package.ph`, including a persistent project root, resolves as `Package`.
+Every `.telos`, including a persistent project root, resolves as `Package`.
 
 ### `source.rs`
 
@@ -450,8 +450,8 @@ Do not put ownership back into `ModuleKind`.
 After this phase:
 
 ```text
-package.ph metadata -> Package metadata
-module.ph metadata  -> Module metadata
+.telos metadata -> Package metadata
+module.telos metadata  -> Module metadata
 ```
 
 Project metadata must originate from project/manifest context, not from root-package source kind.
@@ -464,7 +464,7 @@ Targeted command:
 
 ```bash
 rg -n "ProjectRoot|is_package_like|persistent_project" \
-  phalcom-modules phalcom-core phalcom-repl docs
+  telos-modules telos-core telos-repl docs
 ```
 
 Review each hit. Do not mechanical-replace `persistent_project`; it still has value as a property of resolution context until that field is refactored.
@@ -483,7 +483,7 @@ Tests/documentation may mention the removed spelling only in migration commentar
 
 ## 6.1 Current state
 
-In `phalcom-core/src/universe/core_classes.rs`, anchor:
+In `telos-core/src/universe/core_classes.rs`, anchor:
 
 ```rust
 let package_class = make_core_class(heap, "Package", module_class, metaclass_class);
@@ -516,7 +516,7 @@ Find every dispatch/classification branch using `ModuleKind`.
 Targeted read:
 
 ```bash
-rg -n "ModuleKind::|project_class|package_class|module_class" phalcom-core/src
+rg -n "ModuleKind::|project_class|package_class|module_class" telos-core/src
 ```
 
 Any logic equivalent to:
@@ -542,7 +542,7 @@ Do not temporarily keep `Project < Package` "until reflection lands." That would
 
 ### Acceptance gate
 
-```phalcom
+```telos
 project.rootPackage.class == Package
 project.class == Project
 project is Module   // false
@@ -557,7 +557,7 @@ The exact type-test syntax can use the repository's available mechanisms.
 
 ## 7.1 Current state
 
-`phalcom-modules/src/identity.rs` models module ownership as:
+`telos-modules/src/identity.rs` models module ownership as:
 
 ```rust
 pub enum ProjectIdentity {
@@ -595,7 +595,7 @@ pub struct ModuleId {
 }
 ```
 
-Where practical, type-alias the old names temporarily inside `phalcom-modules` while migrating call sites.
+Where practical, type-alias the old names temporarily inside `telos-modules` while migrating call sites.
 
 Suggested mappings:
 
@@ -646,7 +646,7 @@ The internal core module may retain a synthetic/private identity until the core/
 
 ## 8.1 Concrete bug
 
-`phalcom-modules/src/builtin.rs` `STD_NODES` marks at least:
+`telos-modules/src/builtin.rs` `STD_NODES` marks at least:
 
 ```text
 std.json
@@ -659,9 +659,9 @@ as `ModuleKind::Module`.
 Yet `source_text()` maps them to:
 
 ```text
-phalcom-core/core/std/src/json/package.ph
-phalcom-core/core/std/src/fs/package.ph
-phalcom-core/core/std/src/path/package.ph
+telos-core/core/std/src/json/.telos
+telos-core/core/std/src/fs/.telos
+telos-core/core/std/src/path/.telos
 ```
 
 Under the explicit package rule, these are Packages.
@@ -671,8 +671,8 @@ Under the explicit package rule, these are Packages.
 All builtin node kinds must agree with their source-unit shape:
 
 ```text
-.../package.ph -> Package
-.../<name>.ph  -> Module
+.../.telos -> Package
+.../<name>.telos  -> Module
 ```
 
 At minimum fix all `STD_NODES`, not only `json`.
@@ -730,7 +730,7 @@ This prevents "source says package, metadata says module" regressions.
 
 `source_text()` separately contains the actual source declarations:
 
-```phalcom
+```telos
 @!documentation(...)
 expose .child
 ...
@@ -782,7 +782,7 @@ These may come from native metadata:
 Create:
 
 ```text
-phalcom-modules/src/builtin_interface.rs
+telos-modules/src/builtin_interface.rs
 ```
 
 Suggested API:
@@ -852,8 +852,8 @@ one ModuleId
 This includes:
 
 ```text
-phalcom://universe/
-phalcom://std/
+telos://universe/
+telos://std/
 all builtin descendants
 ```
 
@@ -889,12 +889,12 @@ The builtin interface can correctly say:
 Object is an exported declaration
 ```
 
-but source `package.ph` does not define the kernel class value.
+but source `.telos` does not define the kernel class value.
 
 Add an explicit native-binding installer, for example:
 
 ```text
-phalcom-core/src/modules/builtin_materialize.rs
+telos-core/src/modules/builtin_materialize.rs
 ```
 
 with:
@@ -945,13 +945,13 @@ std      = reserved builtin import root, explicit import required
 
 ## 11.1 Authority
 
-`phalcom_native_meta::UNIVERSE_BINDINGS[*].prelude` remains the authority unless a later spec deliberately moves it.
+`telos_native_meta::UNIVERSE_BINDINGS[*].prelude` remains the authority unless a later spec deliberately moves it.
 
 ## 11.2 Identity invariant
 
 For every prelude class/binding:
 
-```phalcom
+```telos
 Object === universe.Object
 List === universe.List
 ```
@@ -1054,7 +1054,7 @@ This causes reserved-dunder and field/member interactions to become accidental.
 
 ## 13.2 Target intrinsics
 
-```phalcom
+```telos
 __module__  -> Module
 __package__ -> Option<Package>
 __root__    -> Option<Package>
@@ -1091,7 +1091,7 @@ Targeted search only after runtime fields are ready:
 
 ```bash
 rg -n "GetGlobal|compile_variable|resolve.*global|DunderPolicy|__module__" \
-  phalcom-core/src/compiler phalcom-core/src
+  telos-core/src/compiler telos-core/src
 ```
 
 Recognize reads of the four intrinsic spellings before ordinary global resolution.
@@ -1111,7 +1111,7 @@ Create one reusable execution-context layer.
 Recommended:
 
 ```text
-phalcom-core/src/modules/context.rs
+telos-core/src/modules/context.rs
 ```
 
 with an API conceptually similar to:
@@ -1169,7 +1169,7 @@ This is a major feature track, not incidental cleanup.
 
 ## 15.1 Current failure
 
-`phalcom-repl/src/repl.rs` `ReplSession::start` does:
+`telos-repl/src/repl.rs` `ReplSession::start` does:
 
 ```rust
 let mut vm = VM::new();
@@ -1202,7 +1202,7 @@ pub struct ReplSession {
 New:
 
 ```text
-phalcom-repl/src/semantic.rs
+telos-repl/src/semantic.rs
 ```
 
 or, preferably, core-owned reusable context types with a thin REPL wrapper.
@@ -1222,7 +1222,7 @@ pub struct ReplSemanticContext {
 
 ### Project-backed REPL
 
-`phalcom repl` under an owning project:
+`telos repl` under an owning project:
 
 1. discover nearest `project.toml`;
 2. load the same project resolution graph as normal execution;
@@ -1317,24 +1317,24 @@ standalone REPL:
 
 Do not infer package context from arbitrary cwd subdirectories.
 
-A future explicit `phalcom repl path/to/module.ph` may establish a narrower package context, but is not required here.
+A future explicit `telos repl path/to/module.telos` may establish a narrower package context, but is not required here.
 
 ## 15.8 Stable REPL Module identity
 
-The REPL module is not `main.ph`, not the root Package, and not a new identity per cell.
+The REPL module is not `main.telos`, not the root Package, and not a new identity per cell.
 
 Give one identity per session.
 
 Suggested URI model:
 
 ```text
-phalcom://repl/<session-id>
+telos://repl/<session-id>
 ```
 
 or project-qualified equivalent:
 
 ```text
-phalcom://repl/<session-id>?root=app
+telos://repl/<session-id>?root=app
 ```
 
 The exact URI spelling can be finalized in the companion spec. The invariant is stable identity across cells and distinct identity across independent sessions.
@@ -1362,7 +1362,7 @@ Do not preserve old imported-binding objects across the fresh VM; rebuild them d
 
 The following must fail, not silently produce `Unit`:
 
-```phalcom
+```telos
 import nonexistent
 import std.nonexistent
 from universe import NotAnExport
@@ -1433,7 +1433,7 @@ published package = Project stripped
 Create:
 
 ```text
-phalcom-modules/src/artifact.rs
+telos-modules/src/artifact.rs
 ```
 
 Suggested:
@@ -1495,7 +1495,7 @@ This must be settled.
 Preserve the deliberate canonical convention already implemented:
 
 ```text
-logical module component: snake_case Phalcom identifier
+logical module component: snake_case Telos identifier
 physical source spelling: kebab-case
 ```
 
@@ -1503,10 +1503,10 @@ Examples:
 
 ```text
 logical: http_client
-physical: http-client.ph
+physical: http-client.telos
 
 logical: data_tools
-physical: data-tools/package.ph
+physical: data-tools/.telos
 ```
 
 Then update `modules-next.md` to explicitly specify this convention instead of saying no translation occurs.
@@ -1628,7 +1628,7 @@ Every row that applies must be exercised in at least core runtime tests and REPL
 | `universe.Object` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `import std` | ✓ | ✓ | ✓ | ✓ | ✓ | n/a |
 | `import std.json` | ✓ | ✓ | ✓ | ✓ | ✓ | n/a |
-| root `package.ph` is Package | ✓ | ✓ | n/a | ✓ | n/a | ✓ |
+| root `.telos` is Package | ✓ | ✓ | n/a | ✓ | n/a | ✓ |
 | relative import | ✓ | ✓ | ✗ | ✓ root-context | ✗ | ✓ internal |
 | import persists across REPL cells | n/a | n/a | n/a | ✓ | ✓ | n/a |
 | canonical module registry identity | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -1684,9 +1684,9 @@ The track is complete only when all are true:
 
 - [ ] production code contains no `ModuleKind::ProjectRoot`;
 - [ ] `Project` no longer subclasses `Package`;
-- [ ] root project `package.ph` materializes as `Package`;
+- [ ] root project `.telos` materializes as `Package`;
 - [ ] builtin roots materialize as `Package`;
-- [ ] `std.json`, `std.fs`, `std.path`, and every other `package.ph` builtin are classified as `Package`;
+- [ ] `std.json`, `std.fs`, `std.path`, and every other `.telos` builtin are classified as `Package`;
 - [ ] builtin source metadata is not dropped by a manual interface shortcut;
 - [ ] canonical `universe` is the same object used by resolver/import/runtime member access;
 - [ ] `universe.Object` reads through the runtime export table;
@@ -1709,29 +1709,29 @@ Use these only when the named phase is active:
 
 ```bash
 # ProjectRoot removal
-rg -n "ProjectRoot|is_package_like" phalcom-modules phalcom-core phalcom-repl
+rg -n "ProjectRoot|is_package_like" telos-modules telos-core telos-repl
 
 # Project-as-package runtime coupling
-rg -n "project_class|owning_project|__project__" phalcom-core
+rg -n "project_class|owning_project|__project__" telos-core
 
 # builtin duplication
 rg -n "create_builtin_package|UNIVERSE_BINDINGS|BuiltinProjectSourceProvider" \
-  phalcom-core phalcom-modules
+  telos-core telos-modules
 
 # REPL bypass
 rg -n "compile_closure_as|create_module\\(\"main\"|ReplSession" \
-  phalcom-repl phalcom-core
+  telos-repl telos-core
 
 # import preamble
 rg -n "preamble\\.dependencies|ImportSurface|LinkedReadSpec|GetLinked" \
-  phalcom-ast phalcom-modules phalcom-core
+  telos-ast telos-modules telos-core
 
 # core compatibility
 rg -n "ModuleId::core|CORE_MODULE_NAME|\"core\" \\| \"universe\" \\| \"std\"" \
-  phalcom-modules phalcom-core
+  telos-modules telos-core
 
 # package artifact provider
-rg -n "DependencyProvider|ResolvedDependencySource|resolve_package" phalcom-modules
+rg -n "DependencyProvider|ResolvedDependencySource|resolve_package" telos-modules
 ```
 
 ---
@@ -1741,7 +1741,7 @@ rg -n "DependencyProvider|ResolvedDependencySource|resolve_package" phalcom-modu
 1. **Project is not a namespace.**
 2. **Project does not survive publication.**
 3. **Package is the runtime namespace/artifact root.**
-4. **Every `package.ph` creates a Package.**
+4. **Every `.telos` creates a Package.**
 5. **Builtin roots are Packages.**
 6. **`universe` is implicitly bound; `std` is explicitly imported.**
 7. **Prelude values are canonical universe values, not duplicates.**

@@ -42,8 +42,8 @@ def main() -> None:
         raise SystemExit(f"baseline mismatch: expected {args.baseline_head}, found {actual_head}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     fixture = "docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/fixtures/tiny.py"
-    telos_fixture = "docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/fixtures/tiny.ph"
-    binary = "target/debug/phalcom"
+    telos_fixture = "docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/fixtures/tiny.telos"
+    binary = "target/debug/telos"
     with args.output.open("w") as stream:
         stream.write(f"# BASELINE_HEAD={args.baseline_head}\n")
         stream.write("# BRANCH=perf/universe-characterization\n")

@@ -2,10 +2,10 @@
 # BRANCH=perf/universe-characterization
 
 running 1 test
-[TIMING] classes/class_arity_overload_construction.ph - io: 32.333µs, parse: 111.583µs, discovery+link: 718.75µs, semantic_session_init: 212.952875ms, semantic_update: 1.498466125s, user_projection: 21.937791ms, canonical_universe_product: 0ns, kernel+native: 0ns, universe_vm_compile: 0ns, universe_initializers: 0ns, user_execution: 0ns
+[TIMING] classes/class_arity_overload_construction.telos - io: 32.333µs, parse: 111.583µs, discovery+link: 718.75µs, semantic_session_init: 212.952875ms, semantic_update: 1.498466125s, user_projection: 21.937791ms, canonical_universe_product: 0ns, kernel+native: 0ns, universe_vm_compile: 0ns, universe_initializers: 0ns, user_execution: 0ns
 
-thread 'corpus::classes' (29576369) panicked at phalcom-core/tests/language_corpus/../support/mod.rs:364:5:
-classes/class_arity_overload_construction.ph failed: program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain
+thread 'corpus::classes' (29576369) panicked at telos-core/tests/language_corpus/../support/mod.rs:364:5:
+classes/class_arity_overload_construction.telos failed: program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 test corpus::classes ... FAILED
 

@@ -14,7 +14,7 @@
 - [match-compile](#match-compile) — pattern match → decision tree + exhaustiveness
 
 ## lua-upvalues
-Lua-style open→closed upvalue closing. *Phalcom uses this → overlay.*
+Lua-style open→closed upvalue closing. *Telos uses this → overlay.*
 **Seen in:** Lua, Wren, Crafting Interpreters clox
 1. Each running frame owns an intrusive list of **open upvalues**, sorted by the stack slot they point at.
 2. Capture: to close over slot `s`, walk the open list; if an upvalue already points at `s`, reuse it (sharing), else insert a new open upvalue holding `&stack[s]`.
@@ -41,7 +41,7 @@ Speed message dispatch by caching lookup at the call site.
 5. Invalidation: any class reshape or method (re)definition bumps a **version/epoch** (global or per-class). Guards also check the epoch, or a reshape actively clears sites keyed on that class. Without this, monkey-patch dispatches stale.
 
 ## sacred-inline
-Speculatively inline control-flow selectors (`ifTrue:`, `whileTrue:`, `and:`, `to:do:`). *Phalcom uses this → overlay.*
+Speculatively inline control-flow selectors (`ifTrue:`, `whileTrue:`, `and:`, `to:do:`). *Telos uses this → overlay.*
 **Seen in:** Smalltalk-80, Pharo, Self, Squeak
 1. Compiler recognizes the sacred selector syntactically **and** the arg is a literal block; emit native branch/loop bytecode inlining the block body — no send, no block allocation.
 2. This assumes nobody overrode the selector on the receiver's class. Record that assumption: a global **override-epoch** or per-selector "not-overridden" assumption flag.
@@ -50,7 +50,7 @@ Speculatively inline control-flow selectors (`ifTrue:`, `whileTrue:`, `and:`, `t
 5. **Deopt**: guard failure discards the inlined path and re-executes as a real message send (materialize the block, dispatch normally). Correct-but-slow fallback preserves overridability.
 
 ## non-local-return
-`^expr` returning from the home method even when run inside an escaped block. *Phalcom uses this → overlay.*
+`^expr` returning from the home method even when run inside an escaped block. *Telos uses this → overlay.*
 **Seen in:** Smalltalk-80, Pharo, Ruby (block `return`), Newspeak
 1. Every method activation gets a unique **frame token** (monotonic id or the frame pointer itself), stored in the frame.
 2. When a block literal is created, it captures its **home token** = the token of the enclosing method activation (alongside its upvalues).

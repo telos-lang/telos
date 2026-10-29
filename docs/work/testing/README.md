@@ -1,13 +1,13 @@
-# Phalcom Runtime Testing Specification
+# Telos Runtime Testing Specification
 
 **Status:** Draft 0.1 — design baseline. No lane below is built yet except where
 the Coverage Ledger says otherwise.
 
-This directory specifies how Phalcom's **runtime subsystems** are tested: the
+This directory specifies how Telos's **runtime subsystems** are tested: the
 garbage collector, fibers, futures, the scheduler, and the boundary guards that
 hold them apart. It is a companion to, not a replacement for, the language
-acceptance corpus (`phalcom-core/tests/lang/`, see
-[MANIFEST.md](../../phalcom-core/tests/lang/MANIFEST.md)).
+acceptance corpus (`telos-core/tests/lang/`, see
+[MANIFEST.md](../../telos-core/tests/lang/MANIFEST.md)).
 
 ## Why this document exists
 
@@ -32,15 +32,15 @@ defines the oracles that make them loud.
 1. **No oracle, no lane.** A test lane must state what it compares against —
    pinned output, an invariant, a metamorphic relation, or a model. A lane with
    no stated oracle is a smoke test; say so and price it accordingly.
-2. **Reuse the corpus before writing fixtures.** Phalcom already has ~700
-   verified `.ph` programs. A lane that re-runs them under a different runtime
+2. **Reuse the corpus before writing fixtures.** Telos already has ~700
+   verified `.telos` programs. A lane that re-runs them under a different runtime
    configuration buys coverage at near-zero authoring cost. Prefer that to hand
    authoring, always.
 3. **Enumerate, do not intuit.** Where the state space is finite and known
    (future state machine, re-entrant native frames), generate the cases from the
    space. Hand-picked coverage of a state machine is always holey — see
    [13-future-conformance.md](13-future-conformance.md) for the precedent.
-4. **Determinism is an asset; spend it.** Phalcom is cooperative and
+4. **Determinism is an asset; spend it.** Telos is cooperative and
    single-threaded (TDR-0027). There are no races to chase and no flaky
    interleavings. Every failure here is reproducible from the program text
    alone. This is what makes stress and fuzz lanes cheap.
@@ -58,7 +58,7 @@ defines the oracles that make them loud.
 | [02-coverage-ledger.md](02-coverage-ledger.md) | Census of what the tree tests **today**, grounded in file counts, and the named gaps each lane closes |
 | [10-gc-stress.md](10-gc-stress.md) | **Lane A** — collect at every safepoint, re-run the whole corpus, assert byte-identical output |
 | [11-steady-state.md](11-steady-state.md) | **Lane B** — leak detection by live-count convergence over repeated workloads |
-| [12-reentrancy-census.md](12-reentrancy-census.md) | **Lane C** — one fixture per native frame that can re-enter `.ph`, enumerated from `src/primitive/` |
+| [12-reentrancy-census.md](12-reentrancy-census.md) | **Lane C** — one fixture per native frame that can re-enter `.telos`, enumerated from `src/primitive/` |
 | [13-future-conformance.md](13-future-conformance.md) | **Lane D** — the `Future` state-machine cross-product, generated |
 | [14-schedule-trace.md](14-schedule-trace.md) | **Lane E** — assert the schedule itself, not its side effects |
 | [15-invariant-fuzz.md](15-invariant-fuzz.md) | **Lane F** — generated concurrency programs with an invariant-only oracle |
@@ -79,7 +79,7 @@ cost is in the lane's own doc.
 
 **Explicitly out of scope**, with reasons:
 
-- **ThreadSanitizer / race detection** — Phalcom is single-threaded by
+- **ThreadSanitizer / race detection** — Telos is single-threaded by
   construction (TDR-0027). There is no race to detect. Revisit only if
   preemption or real threads are ever admitted.
 - **Miri beyond a token lane** — TDR-0008 puts the object graph behind a handle
@@ -136,14 +136,14 @@ scripts/test.sh full                      # workspace gate plus build
 scripts/bench.sh vm --skip-bench          # release VM smoke and Skynet gate
 scripts/bench.sh vm                       # also run Criterion micro-benches
 scripts/bench.sh criterion [filter]
-scripts/bench.sh perf [phalcom-perf args...]
+scripts/bench.sh perf [telos-perf args...]
 scripts/bench.sh wren [benchmark names...]
 scripts/bench.sh math [--strict] [files...]
-scripts/bench.sh one path/to/program.ph
+scripts/bench.sh one path/to/program.telos
 ```
 
 `scripts/bench.sh perf` builds both release binaries before running
-`phalcom-perf`. Corpus `PENDING` cases remain non-gating unless `--pending` is
+`telos-perf`. Corpus `PENDING` cases remain non-gating unless `--pending` is
 passed. A benchmark program that exits non-zero is a hard failure: without a
 successful process run, its timing is not a usable measurement. The Wren lane
 also requires an available `WREN_TEST` binary unless `ALLOW_NO_WREN=1` is

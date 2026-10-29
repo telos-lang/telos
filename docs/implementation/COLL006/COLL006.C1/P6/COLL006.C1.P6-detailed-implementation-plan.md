@@ -11,7 +11,7 @@ depends_on:
   - COLL006.C1.P5
 follows: COLL006.C1.P5
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 recorded_against_revision: dea2cd1d83b148e71b2ce0dd442e53636b3e8917
 ---
@@ -45,7 +45,7 @@ the mutable hash-family portion of requirements 15–20. P7–P9 remain separate
 ## 3. Repository grounding
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 revision at plan start: dea2cd1d83b148e71b2ce0dd442e53636b3e8917
 predecessor: COLL006.C1.P5 COMPLETE / IMPLEMENTED / BASELINE_BLOCKED
@@ -54,7 +54,7 @@ predecessor: COLL006.C1.P5 COMPLETE / IMPLEMENTED / BASELINE_BLOCKED
 Verified at plan start:
 
 - `MapObject` is an insertion-ordered `Vec<(Value, Value, i64)>` plus hash
-  buckets and a re-entry depth counter in `phalcom-core/src/heap/map.rs`.
+  buckets and a re-entry depth counter in `telos-core/src/heap/map.rs`.
 - `Object::Map` and `Object::Set` have distinct heap accessors but reuse
   `MapObject` storage.
 - `primitive/map.rs::locate_key` and `primitive/set.rs::locate` duplicate
@@ -62,7 +62,7 @@ Verified at plan start:
 - `primitive/mod.rs::is_mutable_collection_key` is the central key-admission
   classifier and already includes P5 Array/Slice/Buffer work.
 - Public Map/Set implementations live in
-  `phalcom-core/core/universe/src/collections/{map,set}.ph`.
+  `telos-core/core/universe/src/collections/{map,set}.telos`.
 - `docs/specs/README.md` is the current specification authority index; it has
   no Map/Set or new ordered-hash collection specification. The accepted TDR
   records and C1 architecture documents supply the extant implementation
@@ -87,7 +87,7 @@ architectural drift is an escalation condition.
 - `docs/implementation/COLL006/COLL006.C1/COLL006.C1.P5-handoff.md`.
 - `docs/decisions/accepted/0028-collections-representation-and-literals.md`.
 - `docs/decisions/accepted/0033-amend-floor-admit-collection-container-primitives.md`.
-- `phalcom-core/tests/README.md` and the exact Map/Set tests/fixtures named below.
+- `telos-core/tests/README.md` and the exact Map/Set tests/fixtures named below.
 - Live source paths listed in §§6 and 11.
 
 ## 5. Authority and semantic boundary
@@ -135,13 +135,13 @@ accepted inventory.
 
 | Concept | Live owner | P6 invariant |
 |---|---|---|
-| Ordered key/value slots and collision buckets | `phalcom-core/src/heap/map.rs::MapObject` | Keep slots and cached-hash buckets coherent |
-| Map key lookup and mutation | `phalcom-core/src/primitive/map.rs` | No semantic change; no Heap borrow across callbacks |
-| Set key lookup and mutation | `phalcom-core/src/primitive/set.rs` | Share the same key engine; preserve Set order/equality |
-| Heap object variants/accessors | `phalcom-core/src/heap/{object,accessors}.rs` | Distinct object kinds may share backing, not semantics |
-| Mutable-key rejection | `phalcom-core/src/primitive/mod.rs` | Extend the central classifier only after each new type's mutability/key law is fixed |
-| Existing public Map/Set APIs | `phalcom-core/core/universe/src/collections/{map,set}.ph` | Preserve selectors, return behavior, encounter order, and equality |
-| Core runtime regression tests | `phalcom-core/tests/core/collections/contract.rs`, `language/mod.rs`, language fixtures | Keep in the existing responsibility tree; add focused coverage with each settled type |
+| Ordered key/value slots and collision buckets | `telos-core/src/heap/map.rs::MapObject` | Keep slots and cached-hash buckets coherent |
+| Map key lookup and mutation | `telos-core/src/primitive/map.rs` | No semantic change; no Heap borrow across callbacks |
+| Set key lookup and mutation | `telos-core/src/primitive/set.rs` | Share the same key engine; preserve Set order/equality |
+| Heap object variants/accessors | `telos-core/src/heap/{object,accessors}.rs` | Distinct object kinds may share backing, not semantics |
+| Mutable-key rejection | `telos-core/src/primitive/mod.rs` | Extend the central classifier only after each new type's mutability/key law is fixed |
+| Existing public Map/Set APIs | `telos-core/core/universe/src/collections/{map,set}.telos` | Preserve selectors, return behavior, encounter order, and equality |
+| Core runtime regression tests | `telos-core/tests/core/collections/contract.rs`, `language/mod.rs`, language fixtures | Keep in the existing responsibility tree; add focused coverage with each settled type |
 
 ## 7. Architecture
 
@@ -217,19 +217,19 @@ INV-10 — New collection heap storage is fully traced and no public key is
 
 ### Initial engine extraction
 
-- `phalcom-core/src/primitive/` — add the shared ordered-hash key engine;
+- `telos-core/src/primitive/` — add the shared ordered-hash key engine;
   route Map and Set locate paths through it.
-- `phalcom-core/src/primitive/map.rs` and `set.rs` — remove duplicated lookup
+- `telos-core/src/primitive/map.rs` and `set.rs` — remove duplicated lookup
   semantics without changing collection-specific mutations.
-- `phalcom-core/tests/core/collections/contract.rs` and existing
+- `telos-core/tests/core/collections/contract.rs` and existing
   `language/collections` fixture coverage — baseline and regression evidence.
 - C1 checkpoint, P6 plan, and eventually P6 walkthrough/handoff.
 
 ### Later type slices, after API ruling
 
-- `phalcom-core/src/heap/`, `phalcom-core/src/primitive/`, native registration
+- `telos-core/src/heap/`, `telos-core/src/primitive/`, native registration
   and Object tracing/accessors.
-- `phalcom-core/core/universe/src/collections/`, native census, and focused
+- `telos-core/core/universe/src/collections/`, native census, and focused
   runtime tests.
 
 Any need to modify VM GC policy, stable IDs, callback liveness, or semantic
@@ -314,7 +314,7 @@ and defines the census disposition; implementation may proceed within it.
   deletion at zero, hash collision, callback failures/re-entry, and GC.
 
 **G3: PASS.** Every public mutation preserves `total == sum(counts)` and no zero
-or negative entries exist. Verified by `cargo test -p phalcom-core --test core collections::mutable_bag` (3 tests passed).
+or negative entries exist. Verified by `cargo test -p telos-core --test core collections::mutable_bag` (3 tests passed).
 
 ### T4 — IndexedDict
 
@@ -325,14 +325,14 @@ or negative entries exist. Verified by `cargo test -p phalcom-core --test core c
   and order-sensitive equality.
 
 **G4: PASS.** Key and positional views agree after each tested mutation.
-Verified by `cargo test -p phalcom-core --test core collections::indexed_dict` (5 tests passed).
+Verified by `cargo test -p telos-core --test core collections::indexed_dict` (5 tests passed).
 
 #### T4 incident ruling amendment and closure — 2026-10-11
 
 The architect's ruling preserves `insert(entry, at:) -> Result<Unit, Error>`
 with `IndexError` for invalid positions and `DuplicateKeyError` for duplicate
 keys. P6 must not add a native workaround, P6-local subtype conversion, or
-`Result`-specific inference rule. The blocker belongs to `phalcom-semantic`:
+`Result`-specific inference rule. The blocker belongs to `telos-semantic`:
 the immutable canonical Universe baseline omitted source-authored superclass
 edges, and D1/D2 discriminators showed generic variant expected-result evidence
 must be available before payload analysis.
@@ -356,7 +356,7 @@ index coherence after collisions and mutations. G4 is passed.
   equality, callback re-entry, and GC.
 
 **G5: PASS.** No duplicates or index/order divergence; order participates in `==`.
-Verified by `cargo test -p phalcom-core --test core collections::ordered_set` (5 tests passed).
+Verified by `cargo test -p telos-core --test core collections::ordered_set` (5 tests passed).
 The `orderedCollision = false` failure was diagnosed as a test oracle defect: `OrderedSet.at`
 returns `Option<T>` per spec, and unwrapping via `.unwrapOr(...)` confirms element equality.
 
@@ -367,7 +367,7 @@ returns `Option<T>` per spec, and unwrapping via `.unwrapOr(...)` confirms eleme
 - Do not classify by names in one consumer or add duplicate guards.
 
 **G6: PASS.** Classifier tests cover all affected Map/Set/new collection key entry
-points and preserve Vector key safety. Verified by `cargo test -p phalcom-core --test core collections::contract::tests::p6_mutable_key_admission_matrix`
+points and preserve Vector key safety. Verified by `cargo test -p telos-core --test core collections::contract::tests::p6_mutable_key_admission_matrix`
 (50-rejection matrix across List, Array, Buffer, Slice, Map, Set, MutableBag,
 IndexedDict, OrderedSet, Bytes into all 5 keyed families; verified Vector and scalar acceptance).
 The `mutableKeyPolicy = false` failure was diagnosed as a test oracle defect expecting
@@ -394,8 +394,8 @@ cleaned and builds can be slow.
 T0/T1 candidates (confirm exact tests and filters first):
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus map_set_custom_hash_eq_no_mutation
+RUSTFLAGS='' cargo test -p telos-core --test core core_collections
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus map_set_custom_hash_eq_no_mutation
 ```
 
 For each new collection, add its named core test module and focused fixture

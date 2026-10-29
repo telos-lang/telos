@@ -2,7 +2,7 @@
 
 ## 1. HIR is justified by shared semantic normalization
 
-A high-level semantic IR (HIR) is useful when source syntax contains several forms with the same downstream meaning, or when several consumers repeatedly reconstruct hidden semantic information. It is not valuable merely because “compilers have IRs.” Phalcom should introduce/extend HIR only where it eliminates duplicated semantic interpretation.
+A high-level semantic IR (HIR) is useful when source syntax contains several forms with the same downstream meaning, or when several consumers repeatedly reconstruct hidden semantic information. It is not valuable merely because “compilers have IRs.” Telos should introduce/extend HIR only where it eliminates duplicated semantic interpretation.
 
 A useful equation is:
 
@@ -33,7 +33,7 @@ Do not lower away distinctions that are semantically observable. In particular, 
 
 ## 3. A possible shape
 
-This is a **RECOMMENDATION**, not current Phalcom API:
+This is a **RECOMMENDATION**, not current Telos API:
 
 ```rust
 enum HirExpr {
@@ -85,11 +85,11 @@ The HIR itself need not execute in production. This equation states the semantic
 
 Suppose a send has receiver and arguments that invoke user code:
 
-```phalcom
+```telos
 makeReceiver().send(first(), label: second())
 ```
 
-Lowering must preserve Phalcom's normative order. A safe normalized sequence often makes order explicit:
+Lowering must preserve Telos's normative order. A safe normalized sequence often makes order explicit:
 
 ```text
 t0 = Eval makeReceiver()
@@ -117,7 +117,7 @@ Do not lower `super.foo()` into “cast `self` to superclass and send.” That c
 
 Lowering should resolve captures and control targets without assuming block execution. Example:
 
-```phalcom
+```telos
 method() {
   let x = 1
   let b = || { return x }
@@ -128,7 +128,7 @@ method() {
 The HIR needs enough information to say:
 
 - `b` construction captures binding `x`;
-- its `return` targets the home callable if Phalcom semantics make it non-local;
+- its `return` targets the home callable if Telos semantics make it non-local;
 - passing `b` to `consume` does not itself prove that the return occurs;
 - later effect analysis can reason about `consume` invoking the block parameter.
 

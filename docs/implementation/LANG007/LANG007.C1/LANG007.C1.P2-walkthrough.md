@@ -7,7 +7,7 @@ kind: implementation-walkthrough
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 start_revision: 33ee08f28988e8483259a0870f1bd247c0022547
 final_revision: 33ee08f28988e8483259a0870f1bd247c0022547
@@ -18,7 +18,7 @@ prepared: 2026-09-22
 
 ## 1. Executive summary
 
-`LANG007.C1.P2` converged Phalcom's decision registry, normative language specifications, compiler attribute handling, and source-like presentation on the accepted `intrinsic` keyword model. The obsolete source attribute `@intrinsic` was retired as a builtin attribute and removed from live source generation, while `intrinsic` was ratified as the canonical fourth declaration modifier and implementation kind (`ImplementationKind::Intrinsic`). All normative specifications were aligned with the completed P1 type-level domain and structural product calculus without accidental promotion of deferred generic or GAT features.
+`LANG007.C1.P2` converged Telos's decision registry, normative language specifications, compiler attribute handling, and source-like presentation on the accepted `intrinsic` keyword model. The obsolete source attribute `@intrinsic` was retired as a builtin attribute and removed from live source generation, while `intrinsic` was ratified as the canonical fourth declaration modifier and implementation kind (`ImplementationKind::Intrinsic`). All normative specifications were aligned with the completed P1 type-level domain and structural product calculus without accidental promotion of deferred generic or GAT features.
 
 ## 2. Implemented changes
 
@@ -34,16 +34,16 @@ prepared: 2026-09-22
 
 ### 2.2 Production source and presentation cleanup
 
-- `phalcom-ast/src/ast.rs`:
+- `telos-ast/src/ast.rs`:
   - Removed `BuiltinAttr::Intrinsic` variant.
   - Removed `BuiltinAttr::Intrinsic` from `BuiltinAttr::ALL`.
   - Removed name mapping and parsing for `"intrinsic"` as a builtin attribute.
-- `phalcom-core/src/compiler/attributes.rs`:
+- `telos-core/src/compiler/attributes.rs`:
   - Removed `BuiltinAttr::Intrinsic` expander registration from `AttributeRegistry`.
   - Removed `BuiltinAttr::Intrinsic` from class target handling.
-- `phalcom-semantic/src/core_surface/presentation.rs`:
+- `telos-semantic/src/core_surface/presentation.rs`:
   - Removed obsolete `@intrinsic(...)` attribute emission from `render_virtual_source`.
-  - Rendered source implementation modifiers directly from `ImplementationKind` (`Phalcom` -> `""`, `Native` -> `"native "`, `Foreign` -> `"foreign "`, `Intrinsic` -> `"intrinsic "`).
+  - Rendered source implementation modifiers directly from `ImplementationKind` (`Telos` -> `""`, `Native` -> `"native "`, `Foreign` -> `"foreign "`, `Intrinsic` -> `"intrinsic "`).
   - Disambiguated internal `NativeIntrinsicId` in markdown presentation (`intrinsic-id:BoolNot`).
 
 ### 2.3 Normative specification convergence
@@ -75,19 +75,19 @@ None. All steps and verification gates executed in accordance with the patch-gra
 
 ### 5.1 Executed tests
 
-1. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration intrinsic`
+1. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration intrinsic`
    - `parser::intrinsic_attribute_is_not_builtin`: `ok`
    - `parser::parses_intrinsic_declarations`: `ok`
    - `parser::parses_intrinsic_fields_and_methods`: `ok`
-2. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance`
+2. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance`
    - `test_native_enum_merge_preserves_declarations`: `ok`
    - `test_presentation_ir_and_virtual_source`: `ok`
    - `test_native_surface_conformance`: `ok`
-3. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_members`
+3. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_members`
    - 6 tests: `ok`
-4. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast` (`PASS`)
-5. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic` (`PASS`)
-6. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core` (`PASS`)
+4. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast` (`PASS`)
+5. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic` (`PASS`)
+6. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core` (`PASS`)
 7. `git diff --check` (`PASS`)
 
 ### 5.2 Authority and deletion searches

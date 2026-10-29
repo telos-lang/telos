@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Completed the planned Category A source-quality edit in
-`packages/universe/src/functional/validation.ph`. Added concise documentation
+`packages/universe/src/functional/validation.telos`. Added concise documentation
 for four public operations and expanded the compact conditional in
 `Validation.ensure`. Signatures, types, matches, branch order, and observable
 behavior remain unchanged.

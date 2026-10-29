@@ -17,7 +17,7 @@ deferred_reason: null
 ## Frontend, shared positional-expansion architecture, and list `*` support
 
 **Scope:** implementation work / execution sequence
-**Repository baseline:** `aureat/phalcom-lang` at `9ca245f86a62e0b3064d88027f7992c27330f36d`
+**Repository baseline:** `aureat/telos-lang` at `9ca245f86a62e0b3064d88027f7992c27330f36d`
 **Depends on:** F.1/F.2 outgoing-pack infrastructure, E.1 cursor protocol, E.3 boundedness, D.2 direct List literal construction
 **Companion:** Part II — labeled expansion, Record/Map construction, diagnostics, traceback, and completion gates
 
@@ -29,7 +29,7 @@ Close the remaining collection-literal spread gap without regressing the already
 
 This part implements:
 
-```phalcom
+```telos
 [a, *source, b]
 ```
 
@@ -66,7 +66,7 @@ A List contains an ordered sequence of values and has no labeled lane.
 
 Therefore:
 
-```phalcom
+```telos
 [*source]
 ```
 
@@ -74,7 +74,7 @@ is legal.
 
 These are syntax errors:
 
-```phalcom
+```telos
 [**source]
 [***source]
 ```
@@ -99,20 +99,20 @@ This is a required semantic invariant.
 
 For:
 
-```phalcom
+```telos
 const t = (1, 2, name: 3)
 [*t]
 ```
 
 the result is equivalent to:
 
-```phalcom
+```telos
 [1, 2]
 ```
 
 not:
 
-```phalcom
+```telos
 [1, 2, 3]
 ```
 
@@ -145,7 +145,7 @@ Do not replace this with a new Tuple-specific builder.
 
 ### 3.2 List AST has a reserved expansion shape
 
-`phalcom-ast/src/ast.rs` already has:
+`telos-ast/src/ast.rs` already has:
 
 ```rust
 pub enum ListLiteralElement {
@@ -535,32 +535,32 @@ or the existing compiler wrapper.
 
 Reject:
 
-```phalcom
+```telos
 [*(0..)]
 ```
 
 Reject through immutable fact propagation:
 
-```phalcom
+```telos
 const xs = (0..)
 [*xs]
 ```
 
 Allow:
 
-```phalcom
+```telos
 [*(0..10)]
 ```
 
 Allow:
 
-```phalcom
+```telos
 [*(0..).iter.take(10)]
 ```
 
 Allow when static boundedness is Unknown:
 
-```phalcom
+```telos
 [*someIterable]
 ```
 
@@ -587,7 +587,7 @@ Reusing the current F.2 `expansion` wording is acceptable and keeps behavior con
 
 For:
 
-```phalcom
+```telos
 [first(), *source(), later()]
 ```
 
@@ -643,7 +643,7 @@ A spread-containing List literal must **not** inherit the `u16` static count lim
 
 For example:
 
-```phalcom
+```telos
 [*largeIterable]
 ```
 
@@ -697,7 +697,7 @@ A later optimization may incorporate known finite spread cardinalities.
 
 If new bytecodes are added, update every synchronized surface required by the repository:
 
-- `phalcom-core/src/bytecode.rs`
+- `telos-core/src/bytecode.rs`
   - enum variants;
   - `BYTECODE_NAMES`;
   - `Bytecode::VARIANTS`;
@@ -760,7 +760,7 @@ The positional refactor must not alter Tuple semantics.
 
 Required regression cases:
 
-```phalcom
+```telos
 (*(1, 2),)
 ```
 
@@ -768,7 +768,7 @@ or equivalent syntax must continue to expand Tuple positionals.
 
 A mixed Tuple:
 
-```phalcom
+```telos
 const t = (1, 2, name: 3)
 ```
 
@@ -843,7 +843,7 @@ Test:
 
 ### 20.5 Invalid source
 
-```phalcom
+```telos
 [*42]
 ```
 
@@ -912,24 +912,24 @@ Assert successful construction.
 Expected primary files:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/heap/list.rs         # only if capacity/helper API changes
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/heap/list.rs         # only if capacity/helper API changes
 
-phalcom-lsp/src/index.rs              # audit/update if needed
+telos-lsp/src/index.rs              # audit/update if needed
 
-phalcom-core/tests/...                # new literal-spread completion suite
+telos-core/tests/...                # new literal-spread completion suite
 ```
 
 Potential secondary files depending on bytecode tooling:
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/bin/phalcom/...
+telos-core/src/chunk.rs
+telos-core/bin/telos/...
 opcode/disassembly test files
 ```
 

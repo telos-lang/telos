@@ -6,7 +6,7 @@
 
 **Architecture:** Add a read-only recursive test walker over canonical `TypeStore` products and generic constraints. Test publication separately from source-body inverse covering.
 
-**Tech Stack:** Rust nightly, `phalcom-semantic` semantic integration tests.
+**Tech Stack:** Rust nightly, `telos-semantic` semantic integration tests.
 
 **Issue brief:** `../issue-audits/LANG007.C4.P4.R1-AUD-T2-public-signature-coordinate-purity.md`
 
@@ -15,7 +15,7 @@
 ### Task 1: Implement the recursive ownership walker
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/impls/signatures.rs`
+- Modify: `telos-semantic/tests/semantic/impls/signatures.rs`
 
 - [ ] Return an offending type path and `TypeParameterId` for the current `ImplId`.
 - [ ] Recurse through parameters, result, applied origins/arguments, projections, unions, exact cases, tuples, records/rows/tails, packs, callables, and pack forms.
@@ -26,7 +26,7 @@
 ### Task 2: Add the covering publication matrix
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/impls/signatures.rs`
+- Modify: `telos-semantic/tests/semantic/impls/signatures.rs`
 
 - [ ] Construct a covering impl with distinct declaration and impl binders and a permutation target.
 - [ ] Exercise every currently supported nested carrier form available through live signature APIs.
@@ -41,7 +41,7 @@
 - [ ] Run signature and body groups and classify unsupported carriers instead of inventing syntax.
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::signatures
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::bodies
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::signatures
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::bodies
 ```

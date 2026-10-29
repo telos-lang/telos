@@ -1,14 +1,14 @@
-# Requirements Analysis: Phalcom’s Static-Typing Mission and Pyrefly Transfer
+# Requirements Analysis: Telos’s Static-Typing Mission and Pyrefly Transfer
 
 **Status:** Working analysis, implementation-input only<br>
 **Date:** 2026-08-22<br>
 **Repository baseline inspected:** `078a5e0a` (`docs: complete Pyrefly transfer dossiers`)<br>
-**Scope:** Phalcom semantic typing, module compilation, CLI, LSP integration, flow/dispatch, and foundations required before static proving.<br>
+**Scope:** Telos semantic typing, module compilation, CLI, LSP integration, flow/dispatch, and foundations required before static proving.<br>
 **Deliverables:** [Specification 01](01-type-kernel-and-type-language.md), [Specification 02](02-project-semantic-database-and-tooling.md), and [Specification 03](03-flow-dispatch-and-proof-foundations.md).
 
 ## 1. Decision context and evidence discipline
 
-Phalcom has crossed the important threshold from a type-design document to an executable local checker. The implementation has a canonicalizing `TypeStore`, a three-state evidence model, basic annotation lowering, subtype and assignability relations, local declaration and expression checking, semantic diagnostics, a compiler entry point, and an LSP diagnostic conversion adapter. That is useful foundation. It is not yet a project semantic system, a complete source type language, or a shared compiler/editor type snapshot.
+Telos has crossed the important threshold from a type-design document to an executable local checker. The implementation has a canonicalizing `TypeStore`, a three-state evidence model, basic annotation lowering, subtype and assignability relations, local declaration and expression checking, semantic diagnostics, a compiler entry point, and an LSP diagnostic conversion adapter. That is useful foundation. It is not yet a project semantic system, a complete source type language, or a shared compiler/editor type snapshot.
 
 This analysis distinguishes four kinds of evidence so that a future implementation does not accidentally promote a draft into a current language promise.
 
@@ -19,39 +19,39 @@ This analysis distinguishes four kinds of evidence so that a future implementati
 | **Proposed design** | Useful direction which needs a language-design decision before it becomes a compatibility commitment. | Strict CLI modes, protocols, static proving surface, full bidirectional checking. |
 | **Forward ontology** | The user-provided, currently untracked `docs/spec/typing/ontology.md`; treated as target architecture, not evidence of shipped behavior. | Stratified value/type/kind universe, HKT direction, future `Constraint` kind. |
 
-The Pyrefly material is a repository-grounded architectural transfer study, pinned to Pyrefly commit `43467e64e36550f232a18e89f24fda79b1020b6`. It is evidence for staging, identities, snapshots, query evaluation, invalidation, bounded solving, and measurement. It is **not** authority for importing Python gradual-typing semantics into Phalcom. The transfer’s central constraint is accurate: take architecture and operating discipline; preserve Phalcom message-send semantics, dynamic boundaries, classes/metaclasses, and eventual higher-kinded type theory. See [Pyrefly transfer README](../pyrefly-transfer/README.md) and [transfer architecture](../pyrefly-transfer/11-phalcom-transfer-architecture-and-type-philosophy.md).
+The Pyrefly material is a repository-grounded architectural transfer study, pinned to Pyrefly commit `43467e64e36550f232a18e89f24fda79b1020b6`. It is evidence for staging, identities, snapshots, query evaluation, invalidation, bounded solving, and measurement. It is **not** authority for importing Python gradual-typing semantics into Telos. The transfer’s central constraint is accurate: take architecture and operating discipline; preserve Telos message-send semantics, dynamic boundaries, classes/metaclasses, and eventual higher-kinded type theory. See [Pyrefly transfer README](../pyrefly-transfer/README.md) and [transfer architecture](../pyrefly-transfer/11-telos-transfer-architecture-and-type-philosophy.md).
 
 ## 2. Observed baseline
 
 ### 2.1 Type kernel and checker
 
-`phalcom-semantic` represents `Never`, `Unit`, nominal, applied, union, tuple, record, callable, parameter, and inference types in an interned store ([`TypeData`](../../../../phalcom-semantic/src/types/store.rs#L35-L56)). Its union constructor flattens, deduplicates, removes `Never`, and collapses empty/singleton cases ([`TypeStore::union`](../../../../phalcom-semantic/src/types/store.rs#L209-L249)). `TypeKnowledge` deliberately distinguishes `Known`, `Unknown`, and `Dynamic`, together with provenance and a conservative “sound to reject” predicate ([`evidence.rs`](../../../../phalcom-semantic/src/types/evidence.rs)). This is a good policy seam: absence of evidence must not silently become a proof of type safety or a hard error.
+`telos-semantic` represents `Never`, `Unit`, nominal, applied, union, tuple, record, callable, parameter, and inference types in an interned store ([`TypeData`](../../../../telos-semantic/src/types/store.rs#L35-L56)). Its union constructor flattens, deduplicates, removes `Never`, and collapses empty/singleton cases ([`TypeStore::union`](../../../../telos-semantic/src/types/store.rs#L209-L249)). `TypeKnowledge` deliberately distinguishes `Known`, `Unknown`, and `Dynamic`, together with provenance and a conservative “sound to reject” predicate ([`evidence.rs`](../../../../telos-semantic/src/types/evidence.rs)). This is a good policy seam: absence of evidence must not silently become a proof of type safety or a hard error.
 
-The current relation engine handles nominal parent links, unions, tuples, records, callables, and applied types ([`relation.rs`](../../../../phalcom-semantic/src/types/relation.rs)). Its representation capacity exceeds source support: annotation lowering accepts references, builtins, `Never`, `Unit`, `Dynamic`, and unions, while application, tuple, and callable annotation forms are explicitly deferred ([`annotation.rs`](../../../../phalcom-semantic/src/types/annotation.rs#L103-L121)). The AST already has those annotation forms ([`TypeAnnotation`](../../../../phalcom-ast/src/ast.rs#L404-L446)); the parser currently only accepts a qualified reference at that position ([`parse_type_annotation`](../../../../phalcom-ast/src/parser.rs#L1395-L1419)).
+The current relation engine handles nominal parent links, unions, tuples, records, callables, and applied types ([`relation.rs`](../../../../telos-semantic/src/types/relation.rs)). Its representation capacity exceeds source support: annotation lowering accepts references, builtins, `Never`, `Unit`, `Dynamic`, and unions, while application, tuple, and callable annotation forms are explicitly deferred ([`annotation.rs`](../../../../telos-semantic/src/types/annotation.rs#L103-L121)). The AST already has those annotation forms ([`TypeAnnotation`](../../../../telos-ast/src/ast.rs#L404-L446)); the parser currently only accepts a qualified reference at that position ([`parse_type_annotation`](../../../../telos-ast/src/parser.rs#L1395-L1419)).
 
-The checker pre-registers top-level class surfaces then checks a single parsed program ([`Checker::check_program`](../../../../phalcom-semantic/src/checker/mod.rs)). Local environments are keyed by spelling and lexical scopes; each context instantiates a local surface dispatch resolver and a hardcoded standard native surface ([`CheckerContext`](../../../../phalcom-semantic/src/checker/context.rs)). Expression synthesis covers a meaningful Phase-2 subset, but its `TypedExpression` constraints do not form a general production solve phase ([`expression.rs`](../../../../phalcom-semantic/src/checker/expression.rs)). `LocalConstraintSolver` is intentionally narrow: a one-pass binding map with no occurs check, worklist, substitution environment, or solver status ([`constraint.rs`](../../../../phalcom-semantic/src/types/constraint.rs)).
+The checker pre-registers top-level class surfaces then checks a single parsed program ([`Checker::check_program`](../../../../telos-semantic/src/checker/mod.rs)). Local environments are keyed by spelling and lexical scopes; each context instantiates a local surface dispatch resolver and a hardcoded standard native surface ([`CheckerContext`](../../../../telos-semantic/src/checker/context.rs)). Expression synthesis covers a meaningful Phase-2 subset, but its `TypedExpression` constraints do not form a general production solve phase ([`expression.rs`](../../../../telos-semantic/src/checker/expression.rs)). `LocalConstraintSolver` is intentionally narrow: a one-pass binding map with no occurs check, worklist, substitution environment, or solver status ([`constraint.rs`](../../../../telos-semantic/src/types/constraint.rs)).
 
 ### 2.2 Module, compiler, CLI, and LSP boundary
 
-The compiler has a strong structural seam: module discovery and linking produce interfaces and distinct semantic/runtime graphs. Its project/package paths discover and link modules but do not typecheck their bodies; inline source and standalone-module paths call `run_semantic_typecheck` ([`compile.rs`](../../../../phalcom-core/src/modules/compile.rs#L125-L450), [`run_semantic_typecheck`](../../../../phalcom-core/src/modules/compile.rs#L513-L552)). The check command likewise parses one path or inline source and invokes that entry point, despite help text still calling it syntax checking ([`cli.rs`](../../../../phalcom-core/bin/phalcom/cli.rs#L107-L152), [`cmd_check`](../../../../phalcom-core/bin/phalcom/cli.rs#L315-L354)). It assigns the checked program `ModuleId::core()`, so a diagnostic has no authentic project/module identity.
+The compiler has a strong structural seam: module discovery and linking produce interfaces and distinct semantic/runtime graphs. Its project/package paths discover and link modules but do not typecheck their bodies; inline source and standalone-module paths call `run_semantic_typecheck` ([`compile.rs`](../../../../telos-core/src/modules/compile.rs#L125-L450), [`run_semantic_typecheck`](../../../../telos-core/src/modules/compile.rs#L513-L552)). The check command likewise parses one path or inline source and invokes that entry point, despite help text still calling it syntax checking ([`cli.rs`](../../../../telos-core/bin/telos/cli.rs#L107-L152), [`cmd_check`](../../../../telos-core/bin/telos/cli.rs#L315-L354)). It assigns the checked program `ModuleId::core()`, so a diagnostic has no authentic project/module identity.
 
-`phalcom-modules` currently exports untyped declaration/import/export metadata rather than typed declaration headers ([`interface.rs`](../../../../phalcom-modules/src/interface.rs)). The graph model already distinguishes dependency purposes including interface, type, superclass, protocol, constraint, callback, and ADT edges ([`graph.rs`](../../../../phalcom-modules/src/graph.rs)); this is exactly the right place to add type-header and body-check scheduling without collapsing semantic and runtime cycle policy.
+`telos-modules` currently exports untyped declaration/import/export metadata rather than typed declaration headers ([`interface.rs`](../../../../telos-modules/src/interface.rs)). The graph model already distinguishes dependency purposes including interface, type, superclass, protocol, constraint, callback, and ADT edges ([`graph.rs`](../../../../telos-modules/src/graph.rs)); this is exactly the right place to add type-header and body-check scheduling without collapsing semantic and runtime cycle policy.
 
-LSP already converts a semantic diagnostic to protocol diagnostics with source `phalcom-typecheck` ([`diagnostics.rs`](../../../../phalcom-lsp/src/diagnostics.rs#L35-L74)), but publication currently sends only parser diagnostics ([`backend.rs`](../../../../phalcom-lsp/src/backend.rs#L298-L315)). Its existing `ValueShape` engine is explicitly a runtime/editor analysis, not a language type ([`facts.rs`](../../../../phalcom-lsp/src/semantic/facts.rs)); it has useful worklist, cancellation, and bounded-convergence mechanics, but it must remain an advisory sibling until the formal checker publishes type facts.
+LSP already converts a semantic diagnostic to protocol diagnostics with source `telos-typecheck` ([`diagnostics.rs`](../../../../telos-lsp/src/diagnostics.rs#L35-L74)), but publication currently sends only parser diagnostics ([`backend.rs`](../../../../telos-lsp/src/backend.rs#L298-L315)). Its existing `ValueShape` engine is explicitly a runtime/editor analysis, not a language type ([`facts.rs`](../../../../telos-lsp/src/semantic/facts.rs)); it has useful worklist, cancellation, and bounded-convergence mechanics, but it must remain an advisory sibling until the formal checker publishes type facts.
 
 ### 2.3 Contracts and proving
 
-`@requires` and `@ensures` have runtime weaving specifications and compiler paths, not static verification. In fact, their current documentation identifies a result-name implementation discrepancy and incomplete metadata plumbing ([requires](../../../__unstructured__/spec/current/decorators/requires.md), [ensures](../../../__unstructured__/spec/current/decorators/ensures.md)). `phalcom-semantic` presently has no proof IR, verification-condition generator, solver boundary, or proof-result domain despite aspirational crate wording. Any static-proving roadmap must begin by making typed control-flow, effects, call summaries, contracts, and dynamic/native boundaries explicit; it must not claim that runtime guards are proof evidence.
+`@requires` and `@ensures` have runtime weaving specifications and compiler paths, not static verification. In fact, their current documentation identifies a result-name implementation discrepancy and incomplete metadata plumbing ([requires](../../../__unstructured__/spec/current/decorators/requires.md), [ensures](../../../__unstructured__/spec/current/decorators/ensures.md)). `telos-semantic` presently has no proof IR, verification-condition generator, solver boundary, or proof-result domain despite aspirational crate wording. Any static-proving roadmap must begin by making typed control-flow, effects, call summaries, contracts, and dynamic/native boundaries explicit; it must not claim that runtime guards are proof evidence.
 
 ### 2.4 Verification observed during this analysis
 
 The following commands passed against the baseline above:
 
 ```text
-cargo test -p phalcom-semantic --tests
+cargo test -p telos-semantic --tests
 # 5 unit tests + 5 checker tests + 8 Phase-2 expression tests passed
 
-cargo check -p phalcom-core -p phalcom-lsp
+cargo check -p telos-core -p telos-lsp
 ```
 
 This is focused health evidence only. It does not establish sound generic subtyping, project/import-graph checking, incremental invalidation, LSP static diagnostics, editor cancellation correctness, inherited dispatch, type-directed constructor semantics, or static proving.
@@ -109,23 +109,23 @@ The pipeline must preserve two separations:
 - Canonical type storage with equality/normalization budget policy separated from user-facing type display.
 - Worklist/SCC solver strategy, status-rich outcomes, observability, benchmark fixtures, and deterministic regression tests.
 
-### Adapt to Phalcom
+### Adapt to Telos
 
-- Module-oriented scheduling must sit on `phalcom-modules` interfaces and semantic graphs, preserving its separate runtime-graph policy.
-- Query identities must include Phalcom module/declaration/callable/member side and selector context, rather than Python module/attribute assumptions.
+- Module-oriented scheduling must sit on `telos-modules` interfaces and semantic graphs, preserving its separate runtime-graph policy.
+- Query identities must include Telos module/declaration/callable/member side and selector context, rather than Python module/attribute assumptions.
 - One worker plus immutable snapshots is the immediate safe concurrency model. Parallel evaluation comes only after dependency and publication invariants are measured.
 - LSP can reuse existing cancellation and worklist lessons, while type facts flow from the compiler-owned type snapshot.
 
 ### Do not transfer
 
 - Python’s `Any`, `Unknown`, import fallback, class/object, descriptor, overload, and structural-protocol semantics.
-- Type-directed changes to Phalcom runtime selector identity or dynamic dispatch. A formal type surface constrains static acceptance; it does not rewrite the value model.
+- Type-directed changes to Telos runtime selector identity or dynamic dispatch. A formal type surface constrains static acceptance; it does not rewrite the value model.
 - Raw-pointer/unsafe answer-slot optimizations, global locks around the whole solver, or unbounded fixed-point loops.
-- Pyrefly performance numbers as targets without a Phalcom workload and baseline measurement.
+- Pyrefly performance numbers as targets without a Telos workload and baseline measurement.
 
 ## 6. Dependency order and decision gates
 
-The three specifications are deliberately ordered. Specification 01 establishes what a type means and how a relation can be trusted. Specification 02 establishes where type facts live, how module headers become available before bodies, and how every product observes coherent revisions. Specification 03 then uses those prerequisites to type real Phalcom expressions, dispatch, generic applications, flow, and eventually contracts.
+The three specifications are deliberately ordered. Specification 01 establishes what a type means and how a relation can be trusted. Specification 02 establishes where type facts live, how module headers become available before bodies, and how every product observes coherent revisions. Specification 03 then uses those prerequisites to type real Telos expressions, dispatch, generic applications, flow, and eventually contracts.
 
 Before implementation begins, record decisions for these gates in the typing design series or an ADR:
 

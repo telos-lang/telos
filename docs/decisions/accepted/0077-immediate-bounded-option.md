@@ -11,8 +11,8 @@
   ADR-0050 (a non-Obj Value may carry one traceable ObjRef through Some)
 - Related: `docs/spec/current/values-and-absence.md`;
   `docs/spec/current/object-model.md`;
-  `phalcom-core/src/value/mod.rs`;
-  `../../phalcom-core/src/primitive/option.rs`
+  `telos-core/src/value/mod.rs`;
+  `../../telos-core/src/primitive/option.rs`
 
 ## Context
 
@@ -34,7 +34,7 @@ while leaving NaN-boxing and final bit layout open.
    distinct, including `None`, `Some(None)`, and deeper forms. An eighth wrapper
    raises `Option nesting limit exceeded (7)` with `flatMap(_)` guidance. No fallback
    heap boxing is allowed.
-4. Class lookup, reflection, ordinary `.ph` dispatch, equality, rendering, and
+4. Class lookup, reflection, ordinary `.telos` dispatch, equality, rendering, and
    `Option.match` remain surface operations. Immediate receivers use
    `CallContext::Immediate`.
 5. `Value::Nil` remains private uninitialized storage and cannot be wrapped. The

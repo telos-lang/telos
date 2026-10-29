@@ -28,7 +28,7 @@ RFC 2119 meanings. Every rule carries a stable identifier (for example
 | B | Ownership-scoped root registration | DONE `48435bb71` |
 | C | Ownership-scoped semantic world export (`export_semantic_world*_scoped`) | DONE `c6ff478c4`; only exercised with the Universe scope (see 04) |
 | D | Ownership-scoped query image export (`export_query_image_v4_scoped`) | DONE `605bc94d9`; same caveat |
-| 0 | Restore `phalcom-semantic` lib-test compilation; run A–D unit tests | NOT STARTED |
+| 0 | Restore `telos-semantic` lib-test compilation; run A–D unit tests | NOT STARTED |
 | E | `ModuleWorldV5`: external module references | SPECIFIED (03) |
 | F1 | Context-threaded stable identity in export + publishing identity | SPECIFIED (04), **newly found blocker** |
 | F2 | Package compiler image capture | SPECIFIED (05) |

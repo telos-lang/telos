@@ -1,9 +1,9 @@
-# Phalcom VM Bootstrap Tiering and Shared Canonical Universe Compilation
+# Telos VM Bootstrap Tiering and Shared Canonical Universe Compilation
 ## Repository-Grounded, Checkpoint-Driven, Patch-Grade Implementation Plan
 
 **Status:** Proposed implementation program  
-**Companion specification:** `phalcom-vm-bootstrap-tiering-technical-spec.md`  
-**Repository:** `aureat/phalcom-lang`  
+**Companion specification:** `telos-vm-bootstrap-tiering-technical-spec.md`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Prepared against remote HEAD:** `9f04681201e4e15388b4a32d09a2a502486e9367` (`feat: extend semantic type-system closure`)  
 **Parent revision:** `a37664e17e5e9f31378b7d497e51ad349d5ba905`  
@@ -30,7 +30,7 @@ This program is intentionally narrower than the future persisted project-artifac
 
 ## 1.2 Current incident
 
-Current `VM::new()` performs source/native verification and invokes a source-complete whole-Universe semantic analysis through `VM::universe_lowerings`. `phalcom_semantic::analyze_workspace` creates a fresh `SemanticWorkspaceSession`, so this work repeats for every VM.
+Current `VM::new()` performs source/native verification and invokes a source-complete whole-Universe semantic analysis through `VM::universe_lowerings`. `telos_semantic::analyze_workspace` creates a fresh `SemanticWorkspaceSession`, so this work repeats for every VM.
 
 Observed repository evidence records roughly 55–71 seconds of debug bootstrap cost in focused core tests. A recent generic-inference bug also manifested through unrelated VM construction because `VM::new()` happens to run the semantic compiler over the canonical Universe.
 
@@ -87,26 +87,26 @@ No `Heap`, `ObjRef`, `ClassId`, runtime closure, populated `Chunk`, mutable inli
 
 | Claim | Repository evidence |
 |---|---|
-| `VM::new()` delegates to `new_with_native_install_mode` and the latter owns full kernel/native/source bootstrap | `phalcom-core/src/vm/bootstrap.rs` — `VM::new`, `VM::new_with_native_install_mode` |
-| Full bootstrap builds `NativeSourceIndex`, verifies contracts, materializes Universe, installs natives, runs source modules, then resolves semantic roots | `phalcom-core/src/vm/bootstrap.rs` |
-| `VM::run_universe_modules` derives lowerings before compiling/executing every selected source unit | `phalcom-core/src/vm/bootstrap.rs` — `run_universe_modules` |
-| `VM::universe_lowerings` resolves/links the canonical Universe and calls one source-complete `analyze_workspace` | `phalcom-core/src/vm/bootstrap.rs` — `universe_lowerings` |
-| `analyze_workspace` creates a new `SemanticWorkspaceSession` every invocation | `phalcom-semantic/src/workspace.rs` — `analyze_workspace` |
-| Semantic session owns `SemanticDb`, `TypeStore`, base declarations/hierarchy/etc. | `phalcom-semantic/src/session.rs` — `SemanticWorkspaceSession` |
-| Parsed builtin units and unlinked builtin interfaces are already process-cached | `phalcom-modules/src/builtin_interface.rs` — `BUILTIN_PARSED_CACHE`, `BUILTIN_INTERFACE_CACHE` |
-| `NativeSourceIndex` is VM-free and retains canonical `Arc<ParsedModuleUnit>` units | `phalcom-core/src/native/source.rs` — `NativeSourceIndex` |
-| Existing compiler model already has VM-independent `CompiledModule`/`CompiledProgram` | `phalcom-core/src/modules/compile.rs` |
-| `ModuleLoweringSemantics` is compact immutable backend-facing semantics based on canonical IDs/source sites | `phalcom-core/src/modules/semantic_lowering.rs` |
-| Canonical Universe materialization creates VM-local module `ObjRef`s and native globals | `phalcom-core/src/modules/builtin_materialize.rs` |
-| General materialization is already separated from execution | `phalcom-core/src/modules/materialize.rs` |
-| Current `run_compiled` already skips initialized/failed modules before compiling missing closures | `phalcom-core/src/interpret.rs` — `run_compiled` |
-| `semantic_roots` currently uses Nil/default placeholders during bootstrap | `phalcom-core/src/vm/bootstrap.rs`, `phalcom-core/src/vm/mod.rs` |
-| `semantic_roots` is consumed by numeric primitives, dispatch, and GC | `phalcom-core/src/primitive/{int,number}.rs`, `phalcom-core/src/vm/{dispatch,gc}.rs` |
-| Core integration tests share one `core` test binary | `phalcom-core/tests/core/mod.rs`, `phalcom-core/tests/README.md` |
-| Existing domain-neutral VM test helper seam exists | `phalcom-core/tests/support/vm.rs` |
-| Canonical Result identity helper exists | `phalcom-semantic/src/core_surface/identity.rs` — `universe_declaration` |
-| Existing runtime test checks canonical Result reuses primordial runtime root | `phalcom-core/tests/native_adt_runtime.rs` — `canonical_result_reuses_primordial_runtime_root` |
-| Exact full-runtime regressions include range slicing, curated prelude, and Either runtime | `phalcom-core/tests/core/collections/contract.rs`, `modules/universe.rs`, `either/runtime.rs` |
+| `VM::new()` delegates to `new_with_native_install_mode` and the latter owns full kernel/native/source bootstrap | `telos-core/src/vm/bootstrap.rs` — `VM::new`, `VM::new_with_native_install_mode` |
+| Full bootstrap builds `NativeSourceIndex`, verifies contracts, materializes Universe, installs natives, runs source modules, then resolves semantic roots | `telos-core/src/vm/bootstrap.rs` |
+| `VM::run_universe_modules` derives lowerings before compiling/executing every selected source unit | `telos-core/src/vm/bootstrap.rs` — `run_universe_modules` |
+| `VM::universe_lowerings` resolves/links the canonical Universe and calls one source-complete `analyze_workspace` | `telos-core/src/vm/bootstrap.rs` — `universe_lowerings` |
+| `analyze_workspace` creates a new `SemanticWorkspaceSession` every invocation | `telos-semantic/src/workspace.rs` — `analyze_workspace` |
+| Semantic session owns `SemanticDb`, `TypeStore`, base declarations/hierarchy/etc. | `telos-semantic/src/session.rs` — `SemanticWorkspaceSession` |
+| Parsed builtin units and unlinked builtin interfaces are already process-cached | `telos-modules/src/builtin_interface.rs` — `BUILTIN_PARSED_CACHE`, `BUILTIN_INTERFACE_CACHE` |
+| `NativeSourceIndex` is VM-free and retains canonical `Arc<ParsedModuleUnit>` units | `telos-core/src/native/source.rs` — `NativeSourceIndex` |
+| Existing compiler model already has VM-independent `CompiledModule`/`CompiledProgram` | `telos-core/src/modules/compile.rs` |
+| `ModuleLoweringSemantics` is compact immutable backend-facing semantics based on canonical IDs/source sites | `telos-core/src/modules/semantic_lowering.rs` |
+| Canonical Universe materialization creates VM-local module `ObjRef`s and native globals | `telos-core/src/modules/builtin_materialize.rs` |
+| General materialization is already separated from execution | `telos-core/src/modules/materialize.rs` |
+| Current `run_compiled` already skips initialized/failed modules before compiling missing closures | `telos-core/src/interpret.rs` — `run_compiled` |
+| `semantic_roots` currently uses Nil/default placeholders during bootstrap | `telos-core/src/vm/bootstrap.rs`, `telos-core/src/vm/mod.rs` |
+| `semantic_roots` is consumed by numeric primitives, dispatch, and GC | `telos-core/src/primitive/{int,number}.rs`, `telos-core/src/vm/{dispatch,gc}.rs` |
+| Core integration tests share one `core` test binary | `telos-core/tests/core/mod.rs`, `telos-core/tests/README.md` |
+| Existing domain-neutral VM test helper seam exists | `telos-core/tests/support/vm.rs` |
+| Canonical Result identity helper exists | `telos-semantic/src/core_surface/identity.rs` — `universe_declaration` |
+| Existing runtime test checks canonical Result reuses primordial runtime root | `telos-core/tests/native_adt_runtime.rs` — `canonical_result_reuses_primordial_runtime_root` |
+| Exact full-runtime regressions include range slicing, curated prelude, and Either runtime | `telos-core/tests/core/collections/contract.rs`, `modules/universe.rs`, `either/runtime.rs` |
 
 ---
 
@@ -208,7 +208,7 @@ Forbidden competing authority:
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
 | C0 | 1–2 | Baseline and exact ownership map are recorded without re-running known expensive broad suites | repository state, structural searches, one compile/no-run gate if needed | runtime timing, broad core/workspace |
-| C1 | 3–5 | Canonical Universe compiler derivation is a single immutable modules-owned process product | singleton/product test, canonical Result lowering identity test, `cargo check -p phalcom-core` | VM behavior, broad core |
+| C1 | 3–5 | Canonical Universe compiler derivation is a single immutable modules-owned process product | singleton/product test, canonical Result lowering identity test, `cargo check -p telos-core` | VM behavior, broad core |
 | C2 | 6–9 | Kernel/native/full VM stages are explicit and lower tiers cannot masquerade as full | stage-boundary tests, semantic-root hostile tests, focused native/kernel tests | full canonical runtime integration |
 | C3 | 10–12 | Full `VM::new()` consumes the shared compiler product; VM bootstrap no longer owns linking/semantic analysis | range/prelude/Result/Either focused regressions, negative searches | test-suite migration, broad workspace |
 | C4 | 13–15 | Tests use the minimum VM tier without changing the semantic meaning of full-runtime tests | migrated low-level test groups + retained full-runtime controls | workspace delivery gate |
@@ -242,19 +242,19 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/vm/bootstrap.rs`
-- `phalcom-core/src/vm/mod.rs`
-- `phalcom-core/src/native/source.rs`
-- `phalcom-modules/src/builtin_interface.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/tests/support/vm.rs`
+- `telos-core/src/vm/bootstrap.rs`
+- `telos-core/src/vm/mod.rs`
+- `telos-core/src/native/source.rs`
+- `telos-modules/src/builtin_interface.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/tests/support/vm.rs`
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/modules/materialize.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/src/session.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/modules/materialize.rs`
 
 Out of scope for this checkpoint:
 - source changes;
@@ -289,18 +289,18 @@ Required evidence:
 
 2. ```bash
    rg -n "fn new_with_native_install_mode|fn run_universe_modules|fn universe_lowerings|NativeSourceIndex::build|verify_native_contracts" \
-     phalcom-core/src/vm/bootstrap.rs
+     telos-core/src/vm/bootstrap.rs
    ```
    Proves the expensive compiler path still belongs to VM bootstrap before migration.
 
 3. ```bash
    rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" \
-     phalcom-modules/src/builtin_interface.rs
+     telos-modules/src/builtin_interface.rs
    ```
    Proves existing parsed/interface cache ownership.
 
 Do not run yet:
-- `cargo test -p phalcom-core --test core`
+- `cargo test -p telos-core --test core`
 - workspace tests
 - the known ~55–71 second baseline merely for ritual repetition
 
@@ -500,20 +500,20 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/modules/mod.rs`
-- new `phalcom-core/src/modules/canonical_universe.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/native/source.rs`
-- `phalcom-core/src/native/verify.rs`
-- `phalcom-core/src/vm/bootstrap.rs` — source of code to move; do not change constructor behavior yet
+- `telos-core/src/modules/mod.rs`
+- new `telos-core/src/modules/canonical_universe.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/native/source.rs`
+- `telos-core/src/native/verify.rs`
+- `telos-core/src/vm/bootstrap.rs` — source of code to move; do not change constructor behavior yet
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-modules/src/builtin_interface.rs`
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-modules/src/linker.rs`
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/src/core_surface/identity.rs`
+- `telos-modules/src/builtin_interface.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-modules/src/linker.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/src/core_surface/identity.rs`
 
 Out of scope for this checkpoint:
 - new VM constructors;
@@ -546,24 +546,24 @@ Hostile cases:
 Required evidence:
 
 1. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      canonical_universe_program_is_process_singleton -- --nocapture
    ```
    Proves repeated access returns one immutable process product.
 
 2. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      canonical_universe_program_preserves_result_identity -- --nocapture
    ```
    Proves the compiler product owns the exact canonical `Result` declaration/variants, not a name-based approximation.
 
 3. ```bash
-   cargo +nightly-2026-07-10 check -p phalcom-core --all-targets
+   cargo +nightly-2026-07-10 check -p telos-core --all-targets
    ```
    Proves module/API fanout compiles.
 
 4. ```bash
-   rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" phalcom-core/src
+   rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" telos-core/src
    ```
    Expected: zero newly introduced core-owned duplicates.
 
@@ -604,9 +604,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `phalcom-core/src/modules/canonical_universe.rs` — product + builder/accessor
-- `phalcom-core/src/modules/mod.rs` — module/export surface
-- `phalcom-core/src/modules/compile.rs` — existing `CompiledProgram` reuse/extraction if necessary
+- new `telos-core/src/modules/canonical_universe.rs` — product + builder/accessor
+- `telos-core/src/modules/mod.rs` — module/export surface
+- `telos-core/src/modules/compile.rs` — existing `CompiledProgram` reuse/extraction if necessary
 
 Inspect before editing:
 - `CompiledProgram`
@@ -662,9 +662,9 @@ borrow same product
 
 Edit operations:
 
-1. OPEN `phalcom-core/src/modules/mod.rs`.
+1. OPEN `telos-core/src/modules/mod.rs`.
 2. ADD `pub mod canonical_universe;` or repository-consistent visibility.
-3. CREATE `phalcom-core/src/modules/canonical_universe.rs`.
+3. CREATE `telos-core/src/modules/canonical_universe.rs`.
 4. DEFINE a wrapper around existing `CompiledProgram` plus current source/index/order products.
 5. DEFINE a thread-safe one-time result cell.
 6. DEFINE a fallible accessor returning a shared reference.
@@ -710,7 +710,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo +nightly-2026-07-10 check -p phalcom-core
+cargo +nightly-2026-07-10 check -p telos-core
 ```
 Reason: catches `Send + Sync`, visibility, and error-type fanout before moving semantic derivation.
 
@@ -728,13 +728,13 @@ Make C1's product actually own the expensive process-invariant compiler work.
 
 Risk:
 - Semantic: HIGH
-- Implementation fanout: cross-subsystem within `phalcom-core`
+- Implementation fanout: cross-subsystem within `telos-core`
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs` — existing `universe_lowerings` body to migrate
-- `phalcom-core/src/modules/canonical_universe.rs` — new owner
-- `phalcom-core/src/modules/compile.rs` — reuse `AnalyzedProgram`/`CompiledProgram`
-- `phalcom-core/src/native/verify.rs` — consume only, do not redesign
+- `telos-core/src/vm/bootstrap.rs` — existing `universe_lowerings` body to migrate
+- `telos-core/src/modules/canonical_universe.rs` — new owner
+- `telos-core/src/modules/compile.rs` — reuse `AnalyzedProgram`/`CompiledProgram`
+- `telos-core/src/native/verify.rs` — consume only, do not redesign
 
 Inspect before editing:
 - exact current `VM::universe_lowerings`
@@ -825,8 +825,8 @@ fn build_canonical_universe_program()
         .map(|unit| (unit.id.clone(), unit.clone()))
         .collect();
 
-    let analysis = phalcom_semantic::analyze_workspace(
-        phalcom_semantic::SemanticWorkspaceInput {
+    let analysis = telos_semantic::analyze_workspace(
+        telos_semantic::SemanticWorkspaceInput {
             linked: Arc::new(linked),
             sources: sources.clone(),
             generation: 0,
@@ -876,11 +876,11 @@ Risk:
 - Implementation fanout: local test
 
 Owned files and symbols:
-- preferably `phalcom-core/src/modules/canonical_universe.rs` test module
+- preferably `telos-core/src/modules/canonical_universe.rs` test module
 - or existing compiler semantic-boundary integration test if repository style clearly prefers it
 
 Inspect before editing:
-- `phalcom_semantic::core_surface::universe_declaration`
+- `telos_semantic::core_surface::universe_declaration`
 - `UniverseKey::Result`
 - `ModuleLoweringSemantics::enums`
 
@@ -914,8 +914,8 @@ Edit operations:
 5. COMPUTE:
    ```rust
    let expected =
-       phalcom_semantic::core_surface::universe_declaration(
-           phalcom_native_meta::UniverseKey::Result
+       telos_semantic::core_surface::universe_declaration(
+           telos_native_meta::UniverseKey::Result
        );
    ```
 6. LOCATE the canonical Result module by `UniverseKey::Result.source_path()`, not by scanning user-visible short names globally.
@@ -949,17 +949,17 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/vm/bootstrap.rs`
-- `phalcom-core/src/vm/mod.rs`
-- `phalcom-core/src/universe/mod.rs`
-- `phalcom-core/src/primitive/int.rs`
-- `phalcom-core/src/primitive/number.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/vm/gc.rs`
+- `telos-core/src/vm/bootstrap.rs`
+- `telos-core/src/vm/mod.rs`
+- `telos-core/src/universe/mod.rs`
+- `telos-core/src/primitive/int.rs`
+- `telos-core/src/primitive/number.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/gc.rs`
 
 Secondary:
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/native/install.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/native/install.rs`
 - exact additional `semantic_roots` search hits
 
 Out of scope:
@@ -990,17 +990,17 @@ Required evidence:
 
 1. focused new bootstrap stage tests;
 2. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      system_print_runtime_returns_unit system_gc_runtime_returns_unit -- --nocapture
    ```
    If Cargo filtering cannot select both in one command, run the containing `native_surface_contracts` filter once.
 3. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      verify_invariants_holds_after_bootstrap -- --nocapture
    ```
    Proves full constructor remains valid.
 4. ```bash
-   rg -n "semantic_roots\.(unsupported|ellipsis|ordering_class)" phalcom-core/src
+   rg -n "semantic_roots\.(unsupported|ellipsis|ordering_class)" telos-core/src
    ```
    Expected: only deliberately migrated guarded/accessor sites; no unchecked use that assumes full bootstrap.
 
@@ -1040,9 +1040,9 @@ Risk:
 - Implementation fanout: local VM constructor
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs` — constructor prefix
-- `phalcom-core/src/vm/mod.rs` — docs if necessary
-- `phalcom-core/src/universe/mod.rs` — comments naming `VM::new`
+- `telos-core/src/vm/bootstrap.rs` — constructor prefix
+- `telos-core/src/vm/mod.rs` — docs if necessary
+- `telos-core/src/universe/mod.rs` — comments naming `VM::new`
 
 Inspect before editing:
 - full field initialization in `new_with_native_install_mode`
@@ -1103,7 +1103,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo +nightly-2026-07-10 check -p phalcom-core
+cargo +nightly-2026-07-10 check -p telos-core
 ```
 Reason: large struct/exhaustive-destructure fanout.
 
@@ -1120,7 +1120,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs`
+- `telos-core/src/vm/bootstrap.rs`
 - existing `initialize_canonical_universe`
 - current primitive installation calls
 
@@ -1150,7 +1150,7 @@ Changes:
 - compose from kernel;
 - materialize canonical modules/native bindings;
 - install native runtime;
-- stop before source `.ph` execution.
+- stop before source `.telos` execution.
 
 Must not:
 - call `canonical_universe_program`;
@@ -1190,17 +1190,17 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/vm/mod.rs` — `semantic_roots`
-- `phalcom-core/src/vm/bootstrap.rs` — initialization/late binding
-- `phalcom-core/src/primitive/int.rs`
-- `phalcom-core/src/primitive/number.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/vm/gc.rs`
+- `telos-core/src/vm/mod.rs` — `semantic_roots`
+- `telos-core/src/vm/bootstrap.rs` — initialization/late binding
+- `telos-core/src/primitive/int.rs`
+- `telos-core/src/primitive/number.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/gc.rs`
 
 Inspect before editing:
 - every `semantic_roots` use:
   ```bash
-  rg -n "semantic_roots" phalcom-core/src
+  rg -n "semantic_roots" telos-core/src
   ```
 - existing `RuntimeError` internal/bootstrap variants
 
@@ -1293,7 +1293,7 @@ Risk:
 - Implementation fanout: local but central
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs` — `new`, `new_with_native_install_mode`
+- `telos-core/src/vm/bootstrap.rs` — `new`, `new_with_native_install_mode`
 
 Inspect before editing:
 - exact post-source steps:
@@ -1358,16 +1358,16 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/vm/bootstrap.rs`
-- `phalcom-core/src/modules/canonical_universe.rs`
-- `phalcom-core/src/native/source.rs`
-- `phalcom-core/tests/core/modules/universe.rs`
-- `phalcom-core/tests/native_adt_runtime.rs`
-- `phalcom-core/tests/core/collections/contract.rs`
-- `phalcom-core/tests/core/either/runtime.rs`
+- `telos-core/src/vm/bootstrap.rs`
+- `telos-core/src/modules/canonical_universe.rs`
+- `telos-core/src/native/source.rs`
+- `telos-core/tests/core/modules/universe.rs`
+- `telos-core/tests/native_adt_runtime.rs`
+- `telos-core/tests/core/collections/contract.rs`
+- `telos-core/tests/core/either/runtime.rs`
 
 Secondary:
-- `phalcom-core/src/modules/compile.rs`
+- `telos-core/src/modules/compile.rs`
 - compiler binding helpers if shared `CompiledProgram.linked` needs adaptation
 
 Out of scope:
@@ -1398,26 +1398,26 @@ Required evidence:
 
 1. ```bash
    RUSTFLAGS='' RUSTC_WRAPPER='' \
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      range_literals_drive_collection_slices -- --nocapture
    ```
    Proves canonical range/variant lowering reaches runtime correctly.
 
 2. ```bash
    RUSTFLAGS='' RUSTC_WRAPPER='' \
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      curated_prelude_exposes_public_names_and_hides_internal_classes -- --nocapture
    ```
    Proves full source bootstrap/prelude state remains intact.
 
 3. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      canonical_result_reuses_primordial_runtime_root -- --nocapture
    ```
    Proves canonical Result declaration/runtime root identity.
 
 4. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      either::runtime::either_runtime_surface_produces_expected_values -- --nocapture
    ```
    Proves higher-order/generic runtime still operates through full bootstrap.
@@ -1425,7 +1425,7 @@ Required evidence:
 5. Negative migration gate:
    ```bash
    rg -n "analyze_workspace|ModuleLinker|universe_lowerings|verify_native_contracts" \
-     phalcom-core/src/vm/bootstrap.rs
+     telos-core/src/vm/bootstrap.rs
    ```
    Expected:
    - no `analyze_workspace`;
@@ -1468,8 +1468,8 @@ Risk:
 - Implementation fanout: local core runtime/compiler boundary
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs` — `run_universe_modules`
-- `phalcom-core/src/modules/canonical_universe.rs`
+- `telos-core/src/vm/bootstrap.rs` — `run_universe_modules`
+- `telos-core/src/modules/canonical_universe.rs`
 
 Inspect before editing:
 - `CompiledProgram.modules`
@@ -1562,7 +1562,7 @@ Risk:
 - Implementation fanout: local deletion with import cleanup
 
 Owned files and symbols:
-- `phalcom-core/src/vm/bootstrap.rs` — `universe_lowerings`, per-VM source-index/verification setup
+- `telos-core/src/vm/bootstrap.rs` — `universe_lowerings`, per-VM source-index/verification setup
 
 Inspect before editing:
 - current constructor after Task 9
@@ -1614,7 +1614,7 @@ Risk:
 - Implementation fanout: local test
 
 Owned files and symbols:
-- choose `phalcom-core/tests/core/modules/universe.rs` or a narrow bootstrap-specific test module
+- choose `telos-core/tests/core/modules/universe.rs` or a narrow bootstrap-specific test module
 
 Inspect before editing:
 - existing module/global helper methods
@@ -1675,14 +1675,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/tests/support/vm.rs`
-- `phalcom-core/tests/README.md`
-- `phalcom-core/src/product.rs`
-- `phalcom-core/src/chunk.rs`
-- `phalcom-core/tests/core/native/contracts.rs`
+- `telos-core/tests/support/vm.rs`
+- `telos-core/tests/README.md`
+- `telos-core/src/product.rs`
+- `telos-core/src/chunk.rs`
+- `telos-core/tests/core/native/contracts.rs`
 
 Secondary — inspect only when classifying:
-- `phalcom-core/tests/core/object_model/invariants.rs`
+- `telos-core/tests/core/object_model/invariants.rs`
 - other `VM::new()` hits from audit
 
 Out of scope:
@@ -1708,33 +1708,33 @@ Hostile cases:
 Required evidence:
 
 1. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      empty_products_normalize_to_unit_without_heap_allocation -- --nocapture
    ```
    Proves the known low-level reproducer no longer needs full Universe.
 
 2. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core \
+   cargo +nightly-2026-07-10 test -p telos-core \
      ic_add_method_invalidates_impl -- --nocapture
    ```
    Proves a low-level cache/object-model test can use the minimal appropriate tier.
 
 3. ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      native_surface_contracts -- --nocapture
    ```
    Proves direct native-floor tests use the native tier correctly.
 
 4. Full control:
    ```bash
-   cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+   cargo +nightly-2026-07-10 test -p telos-core --test core \
      either::runtime::either_runtime_surface_produces_expected_values -- --nocapture
    ```
    Proves source-runtime helpers still request full semantics.
 
 5. Audit:
    ```bash
-   rg -n "VM::new\(" phalcom-core/src phalcom-core/tests phalcom-fuzz
+   rg -n "VM::new\(" telos-core/src telos-core/tests telos-fuzz
    ```
    Every remaining hit is classified in state as:
    - intentionally full;
@@ -1775,8 +1775,8 @@ Risk:
 - Implementation fanout: local
 
 Owned files and symbols:
-- `phalcom-core/tests/support/vm.rs`
-- `phalcom-core/tests/README.md`
+- `telos-core/tests/support/vm.rs`
+- `telos-core/tests/README.md`
 
 Inspect before editing:
 - `run_inline`
@@ -1838,9 +1838,9 @@ Risk:
 - Implementation fanout: multi-file tests
 
 Owned files and symbols:
-- `phalcom-core/src/product.rs` — `empty_products_normalize_to_unit_without_heap_allocation`
-- `phalcom-core/src/chunk.rs` — inline/global cache unit tests such as `ic_add_method_invalidates_impl`
-- `phalcom-core/tests/core/native/contracts.rs` — direct System native runtime tests
+- `telos-core/src/product.rs` — `empty_products_normalize_to_unit_without_heap_allocation`
+- `telos-core/src/chunk.rs` — inline/global cache unit tests such as `ic_add_method_invalidates_impl`
+- `telos-core/tests/core/native/contracts.rs` — direct System native runtime tests
 - additional audit hits only after inspection
 
 Inspect before editing for each test:
@@ -1906,7 +1906,7 @@ Risk:
 - Implementation fanout: test documentation/audit
 
 Owned files and symbols:
-- `phalcom-core/tests/README.md`
+- `telos-core/tests/README.md`
 - state file
 - optional clarifying comments only where ambiguity is genuine
 
@@ -1978,7 +1978,7 @@ Hostile cases:
 
 Required evidence:
 - focused elapsed comparison;
-- broad `phalcom-core` core target;
+- broad `telos-core` core target;
 - final workspace format/check/test/clippy;
 - final negative searches.
 
@@ -2024,7 +2024,7 @@ Measurements:
 1. Fresh process full VM:
    ```bash
    /usr/bin/time -p env RUSTFLAGS='' RUSTC_WRAPPER='' \
-     cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+     cargo +nightly-2026-07-10 test -p telos-core --test core \
      curated_prelude_exposes_public_names_and_hides_internal_classes \
      -- --nocapture
    ```
@@ -2032,7 +2032,7 @@ Measurements:
 2. Multi-test/full-module evidence:
    ```bash
    /usr/bin/time -p env RUSTFLAGS='' RUSTC_WRAPPER='' \
-     cargo +nightly-2026-07-10 test -p phalcom-core --test core \
+     cargo +nightly-2026-07-10 test -p telos-core --test core \
      either:: -- --nocapture
    ```
 
@@ -2081,7 +2081,7 @@ Proves:
 - Rust API/caller migration is complete across workspace targets.
 
 ```bash
-cargo +nightly-2026-07-10 test -p phalcom-core --test core
+cargo +nightly-2026-07-10 test -p telos-core --test core
 ```
 
 Proves:
@@ -2119,7 +2119,7 @@ Run after C3 and again at final delivery.
 
 ```bash
 rg -n "analyze_workspace|ModuleLinker|universe_lowerings|verify_native_contracts" \
-  phalcom-core/src/vm/bootstrap.rs
+  telos-core/src/vm/bootstrap.rs
 ```
 
 Expected:
@@ -2129,7 +2129,7 @@ Expected:
 
 ```bash
 rg -n "semantic_roots.*Value::nil|ordering_class:\s*ClassId::default" \
-  phalcom-core/src
+  telos-core/src
 ```
 
 Expected:
@@ -2138,19 +2138,19 @@ Expected:
 ## 11.3 No second builtin parsed/interface cache
 
 ```bash
-rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" phalcom-core/src
+rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" telos-core/src
 ```
 
 Expected:
 - zero hits.
 
-The intended authoritative occurrences remain only in `phalcom-modules/src/builtin_interface.rs`.
+The intended authoritative occurrences remain only in `telos-modules/src/builtin_interface.rs`.
 
 ## 11.4 No shared mutable VM
 
 ```bash
 rg -n "OnceLock<.*VM|Lazy<.*VM|Mutex<.*VM|RwLock<.*VM" \
-  phalcom-core phalcom-test-support
+  telos-core telos-test-support
 ```
 
 Expected:
@@ -2165,7 +2165,7 @@ Example bounded searches:
 
 ```bash
 rg -n 'owner\.name\s*==\s*"Result"|name\s*==\s*"Result"' \
-  phalcom-core/src/vm phalcom-core/src/compiler
+  telos-core/src/vm telos-core/src/compiler
 ```
 
 Expected:
@@ -2356,7 +2356,7 @@ Changed:
 Evidence:
     singleton test — PASS
     canonical Result product identity — PASS
-    cargo check -p phalcom-core --all-targets — PASS
+    cargo check -p telos-core --all-targets — PASS
 
 Hostile:
     no name-based Result identity — PASS
@@ -2494,7 +2494,7 @@ The implementation program is complete only when:
 - [ ] `VM::new()` is still the full shipping constructor;
 - [ ] `VM::new_kernel()` and `VM::new_native()` have explicit tested contracts;
 - [ ] canonical Universe semantic/linking/lowering derivation is process-shared;
-- [ ] `phalcom-core/src/vm/bootstrap.rs` contains no direct whole-Universe semantic analysis/linking implementation;
+- [ ] `telos-core/src/vm/bootstrap.rs` contains no direct whole-Universe semantic analysis/linking implementation;
 - [ ] source/native conformance verification is not repeated per VM;
 - [ ] no process-global mutable VM/heap exists;
 - [ ] no fake Nil/default semantic roots remain;
@@ -2554,19 +2554,19 @@ Completed hardening work:
   construction-time coverage validation for root-reachable/eager-bootstrap
   source, compiled, and linked modules;
 - canonical semantic acceptance uses the checked-in exact 146-record error
-  baseline at `phalcom-core/core/universe/semantic-diagnostics-baseline.txt`;
+  baseline at `telos-core/core/universe/semantic-diagnostics-baseline.txt`;
 - canonical linked reads remain symbolic in the shared product and are
   materialized per VM before each source module compiles; `CompileBindings` comes
   from the same linked module used by formal analysis;
 - process-global compiler work is counter-verified as one build/link/analyze/
   projection, while AST compilation and initializer execution remain per VM;
-- absent example tests for non-existent `examples/core_new.ph`,
-  `examples/person2.ph`, `examples/person.ph`, and `examples/calculator.ph` were
+- absent example tests for non-existent `examples/core_new.telos`,
+  `examples/person2.telos`, `examples/person.telos`, and `examples/calculator.telos` were
   removed; checked-in golden fixtures pass.
 
 Evidence completed:
 
-- formatting, `phalcom-core` checks, and workspace all-target compilation;
+- formatting, `telos-core` checks, and workspace all-target compilation;
 - canonical semantic/product/bootstrap/link-read focused tests;
 - module compilation/runtime/Universe, native surface, Either, and monad gates;
 - scoped diff checks and `graphify update .`.
@@ -2578,5 +2578,5 @@ callable-surface object-model failure. The broad language runner also exposed pr
 `adt_lower_10`, boolean-prelude, and bytes-negative fixture failures and was
 stopped after classification because its 151 fixture processes exceeded the
 useful verification window. Workspace clippy is blocked by six existing
-`phalcom-semantic` lint errors. No production repair was added for these
+`telos-semantic` lint errors. No production repair was added for these
 unrelated baseline failures.

@@ -1,6 +1,6 @@
 # `universe.math` — Aggregate Implementation Audit, Corrective Architecture, and Package Design
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Audited branch:** `stdlib-random-math`
 **Audited head:** `9742d085580a98fee8822e1c66026d179ddd772e`
 **Base:** `main@615f5887f262f8adcb666f4cb4cb431e1a828e11`
@@ -28,26 +28,26 @@ The source-authored exact integer algorithms (`gcd`, `lcm`, `isqrt`) are also fu
 
 The implementation is nevertheless **not ready to merge**. The blocking issue is not mathematical computation itself; it is the general runtime handling of exported `const` values. The math package exposed an existing mismatch between Telos's semantic model—where `const` has no runtime global slot—and the module runtime/export machinery, which had assumed exported values were slot-backed. The branch begins a general repair, but the repair is unfinished and currently fails a focused runtime regression.
 
-The package structure also needs correction. `FloatMathKernel` should not live directly in `math/package.ph`. The correct organization is a **facade package plus hidden sibling implementation modules**. Telos relative-import semantics already permit the package to import hidden children without exposing those child paths publicly, so there is no need to abuse `expose` for internal package organization.
+The package structure also needs correction. `FloatMathKernel` should not live directly in `math/.telos`. The correct organization is a **facade package plus hidden sibling implementation modules**. Telos relative-import semantics already permit the package to import hidden children without exposing those child paths publicly, so there is no need to abuse `expose` for internal package organization.
 
 The resulting architecture should be:
 
 ```text
 universe.math
 │
-├── package.ph              public facade only
+├── .telos              public facade only
 │   ├── public Float constants
 │   ├── exact Family captures
 │   └── public exports
 │
-├── float_kernel.ph         hidden child module
+├── float_kernel.telos         hidden child module
 │   └── source-owned native FloatMathKernel
 │
-└── integer.ph              hidden child module
+└── integer.telos              hidden child module
     └── source-authored IntegerMath
 ```
 
-No `expose .float_kernel` and no `expose .integer` should appear in `math/package.ph`.
+No `expose .float_kernel` and no `expose .integer` should appear in `math/.telos`.
 
 The user has explicitly accepted the current consequence that a captured `Family` can reveal its stored receiver and therefore make the kernel class value reachable through the Family's receiver getter. This report treats that as **accepted technical debt**, not as a blocker and not as justification to distort callable-reference semantics.
 
@@ -84,23 +84,23 @@ eaf95877  docs: record stdlib math random lifecycle handoff
 The math implementation adds or modifies, among other files:
 
 ```text
-phalcom-core/core/universe/src/math/package.ph
-phalcom-core/core/universe/src/math/integer.ph
-phalcom-core/src/primitive/math.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/modules/linkage.rs
-phalcom-core/src/modules/context.rs
-phalcom-core/src/heap/module.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/primitive/reflection.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
-phalcom-modules/src/builtin.rs
-phalcom-core/tests/fixtures/language/math/math_foundation.ph
+telos-core/core/universe/src/math/.telos
+telos-core/core/universe/src/math/integer.telos
+telos-core/src/primitive/math.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/modules/linkage.rs
+telos-core/src/modules/context.rs
+telos-core/src/heap/module.rs
+telos-core/src/heap/trace.rs
+telos-core/src/vm/bootstrap.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/primitive/reflection.rs
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
+telos-modules/src/builtin.rs
+telos-core/tests/fixtures/language/math/math_foundation.telos
 ```
 
 The branch's own handoff records the slice as `IN_PROGRESS / PARTIAL / UNVERIFIED`. That status is accurate.
@@ -114,7 +114,7 @@ The branch's own handoff records the slice as `IN_PROGRESS / PARTIAL / UNVERIFIE
 | MATH-AUD-01 | **BLOCKER** | Module-qualified exported `const` getter still attempts to call the materialized Float | Must fix before math can pass its own facade fixture |
 | MATH-AUD-02 | **HIGH** | `RuntimeExportRef::StaticConstant(Value)` discards canonical static-constant provenance too early | Preserve canonical static identity through runtime materialization/re-export |
 | MATH-AUD-03 | **HIGH** | Static constants can be independently materialized for exports and linked reads | Prefer one canonical VM materialization or prove duplication is semantically harmless while retaining identity |
-| MATH-AUD-04 | **HIGH** | Package structure puts `FloatMathKernel` in `package.ph`; current `expose .integer` leaks implementation topology | Move implementations to hidden sibling modules; use relative imports; remove `expose` |
+| MATH-AUD-04 | **HIGH** | Package structure puts `FloatMathKernel` in `.telos`; current `expose .integer` leaks implementation topology | Move implementations to hidden sibling modules; use relative imports; remove `expose` |
 | MATH-AUD-05 | **ACCEPTED DEBT** | Family receiver introspection can reveal `FloatMathKernel` | Explicitly accepted by user; do not modify Family semantics in this slice |
 | MATH-AUD-06 | **HIGH** | Original universal `≤1 ULP` accuracy guidance is stronger than the approved Rust `f64` backend guarantees for most transcendental methods | Replace with backend-accurate precision contract; `sqrt` is exceptional and correctly rounded |
 | MATH-AUD-07 | **HIGH** | Current tests cover only a tiny subset of 23 Float kernels and do not establish family identity, type rejection, IEEE edges, or BigInt laws | Build a full math acceptance matrix |
@@ -194,7 +194,7 @@ The package should not add `sqrt(Number) -> Float` or `sqrt(Int) -> Float` for c
 
 ## 7. The native boundary is appropriately narrow
 
-`phalcom-core/src/primitive/math.rs` maps source-owned native declarations onto Rust `f64` methods. That is architecturally preferable to creating VM opcodes or new numeric heap forms.
+`telos-core/src/primitive/math.rs` maps source-owned native declarations onto Rust `f64` methods. That is architecturally preferable to creating VM opcodes or new numeric heap forms.
 
 The package requires no:
 
@@ -485,7 +485,7 @@ The branch has started adding trace edges. That needs a focused proof test befor
 
 ## 15. Current organization is unnecessarily coupled
 
-Current `math/package.ph` contains:
+Current `math/.telos` contains:
 
 - package documentation;
 - `FloatMathKernel` class source declaration;
@@ -547,7 +547,7 @@ This is exactly the distinction `expose` was designed to encode.
 
 ## 17. Final package structure
 
-### `phalcom-core/core/universe/src/math/package.ph`
+### `telos-core/core/universe/src/math/.telos`
 
 Responsibilities only:
 
@@ -559,7 +559,7 @@ Responsibilities only:
 
 It should contain **no native kernel class implementation** and no substantial integer algorithm body.
 
-### `phalcom-core/core/universe/src/math/float_kernel.ph`
+### `telos-core/core/universe/src/math/float_kernel.telos`
 
 Responsibilities:
 
@@ -574,7 +574,7 @@ export FloatMathKernel
 
 The export is needed so the parent package can selectively import it. The child path itself remains unexposed.
 
-### `phalcom-core/core/universe/src/math/integer.ph`
+### `telos-core/core/universe/src/math/integer.telos`
 
 Responsibilities:
 
@@ -592,7 +592,7 @@ Again, the child module can export the implementation owner to its parent withou
 
 ### Builtin topology
 
-`phalcom-modules/src/builtin.rs` still needs physical/canonical nodes:
+`telos-modules/src/builtin.rs` still needs physical/canonical nodes:
 
 ```text
 math
@@ -602,7 +602,7 @@ math.integer
 
 and `UniverseSourceProvider::source_text` mappings for both children.
 
-But `math/package.ph` must not publish `expose` edges for them.
+But `math/.telos` must not publish `expose` edges for them.
 
 ---
 
@@ -797,7 +797,7 @@ Canonical binary64 bit requirements:
 | `ln10` | `0x40026bb1bbb55516` |
 | `sqrt2` | `0x3ff6a09e667f3bcd` |
 
-Keep these declarations in `math/package.ph` so their canonical static identities are directly:
+Keep these declarations in `math/.telos` so their canonical static identities are directly:
 
 ```text
 universe.math::pi
@@ -1068,7 +1068,7 @@ The current Rust stable `f64` backend does not provide a sufficiently broad stab
 
 # Part VIII — Proposed facade source
 
-## 34. Target `math/package.ph`
+## 34. Target `math/.telos`
 
 The exact syntax must be verified against the current parser/interface builder, but the intended architecture is:
 
@@ -1155,7 +1155,7 @@ If package-level source methods are not valid/current for `degrees`/`radians`, u
 
 # Part IX — Native kernel design
 
-## 35. Target `float_kernel.ph`
+## 35. Target `float_kernel.telos`
 
 ```telos
 /// Binary64 mathematical backend for the public universe.math facade.
@@ -1203,9 +1203,9 @@ The child export is an internal package dependency mechanism because the child p
 
 ## 36. Rust native implementation
 
-Keep `phalcom-core/src/primitive/math.rs` as the native implementation module.
+Keep `telos-core/src/primitive/math.rs` as the native implementation module.
 
-The current repeated primitive functions are acceptable because `phalcom-native-surface-gen` scans concrete `syn::Item::Fn` declarations and does not expand `macro_rules!` invocations carrying the primitive attribute.
+The current repeated primitive functions are acceptable because `telos-native-surface-gen` scans concrete `syn::Item::Fn` declarations and does not expand `macro_rules!` invocations carrying the primitive attribute.
 
 A local helper for argument extraction/unary application is appropriate; generated primitive declarations themselves must remain explicit unless the generator architecture is separately upgraded.
 
@@ -1551,7 +1551,7 @@ Do not swallow `#numericLimit` and do not silently truncate.
 
 ## 49. Current generated file contains unrelated synchronization
 
-Regenerating `phalcom-native-surface/src/generated.rs` on this branch increased the declaration count from `354` to `382`.
+Regenerating `telos-native-surface/src/generated.rs` on this branch increased the declaration count from `354` to `382`.
 
 Math contributes 23 native declarations, while the remaining delta includes already-authored `Record` primitives that existed on `main` but were missing from the generated artifact.
 
@@ -1602,7 +1602,7 @@ MATH-INV-03  Public captures select explicit selector shapes, not whole overload
 MATH-INV-04  No public Math class is introduced.
 MATH-INV-05  FloatMathKernel is source-owned in hidden universe.math.float_kernel.
 MATH-INV-06  IntegerMath is source-owned in hidden universe.math.integer.
-MATH-INV-07  Hidden implementation children are not exposed by math/package.ph.
+MATH-INV-07  Hidden implementation children are not exposed by math/.telos.
 MATH-INV-08  Family.receiver kernel reachability is accepted technical debt in this slice.
 ```
 
@@ -1646,7 +1646,7 @@ MATH-INV-25  Fallible materialization paths return structured errors rather than
 
 1. `FloatMathKernel` has moved to a hidden child source module and canonical native ownership has moved with it.
 2. `IntegerMath` is hidden behind a relative package import; `.integer` is no longer exposed publicly.
-3. `package.ph` is a facade: constants, exact captures, small public helpers, exports—no kernel class implementation.
+3. `.telos` is a facade: constants, exact captures, small public helpers, exports—no kernel class implementation.
 4. The general exported-static-constant runtime model is corrected rather than worked around with `let`.
 5. Selected, qualified, aliased, and re-exported constants retain canonical static identity and return correctly.
 6. Heap-backed exported constants survive forced GC.

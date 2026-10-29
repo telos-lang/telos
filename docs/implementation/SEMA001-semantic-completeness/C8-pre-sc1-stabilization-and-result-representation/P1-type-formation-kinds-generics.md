@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make every ratified Phalcom source type form lower through one explicit, canonical, publication-safe semantic path, including kinds, generic declarations, type lambdas, `Self`, generic superclasses, transparent aliases, and value-space type forms.
+**Goal:** Make every ratified Telos source type form lower through one explicit, canonical, publication-safe semantic path, including kinds, generic declarations, type lambdas, `Self`, generic superclasses, transparent aliases, and value-space type forms.
 
 **Architecture:** Keep `TypeStore` as the canonical low-level type/kind interner. Add an explicit type-formation outcome layer above it; make lexical type-level bindings kind/domain-aware; use the existing scoped type-lambda arena for source lambdas and generic aliases; generalize declaration-shell publication so aliases participate in the same DB dependency graph without pretending to be nominal classes; make every source consumer use published canonical signatures rather than reconstructing type semantics ad hoc.
 
-**Tech Stack:** Rust; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic`; existing `SemanticDb`, `TypeStore`, `TypeLambdaArena`, declaration/signature tables, semantic test fixtures.
+**Tech Stack:** Rust; `telos-ast`; `telos-modules`; `telos-semantic`; existing `SemanticDb`, `TypeStore`, `TypeLambdaArena`, declaration/signature tables, semantic test fixtures.
 
 **Spec:** `SC-1-type-formation-kinds-generics-technical-spec.md`
 
-**Repository baseline:** `aureat/phalcom-lang@01e19adb86186d67212b558ba76f54f79e2b5d9f`
+**Repository baseline:** `aureat/telos-lang@01e19adb86186d67212b558ba76f54f79e2b5d9f`
 
 ---
 
@@ -39,20 +39,20 @@
 
 **Files:**
 
-- Read: `phalcom-semantic/src/types/annotation.rs`
-- Read: `phalcom-semantic/src/types/store.rs`
-- Read: `phalcom-semantic/src/types/parameter.rs`
-- Read: `phalcom-semantic/src/types/type_lambda.rs`
-- Read: `phalcom-semantic/src/declarations.rs`
-- Read: `phalcom-semantic/src/session.rs`
-- Read: `phalcom-semantic/src/checker/declaration_signature.rs`
-- Read: `phalcom-semantic/src/checker/declaration.rs`
-- Read: `phalcom-semantic/src/checker/expression.rs`
-- Read: `phalcom-semantic/src/db/{key,product,query,fingerprint}.rs`
-- Read: `phalcom-semantic/src/snapshot.rs`
-- Read: `phalcom-modules/src/{interface,declaration,graph}.rs`
-- Read: `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-- Read: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Read: `telos-semantic/src/types/annotation.rs`
+- Read: `telos-semantic/src/types/store.rs`
+- Read: `telos-semantic/src/types/parameter.rs`
+- Read: `telos-semantic/src/types/type_lambda.rs`
+- Read: `telos-semantic/src/declarations.rs`
+- Read: `telos-semantic/src/session.rs`
+- Read: `telos-semantic/src/checker/declaration_signature.rs`
+- Read: `telos-semantic/src/checker/declaration.rs`
+- Read: `telos-semantic/src/checker/expression.rs`
+- Read: `telos-semantic/src/db/{key,product,query,fingerprint}.rs`
+- Read: `telos-semantic/src/snapshot.rs`
+- Read: `telos-modules/src/{interface,declaration,graph}.rs`
+- Read: `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+- Read: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 ## Step 0.1 — Create an isolated branch/worktree
 
@@ -81,25 +81,25 @@ git rev-parse HEAD
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic foundations::type_annotations
+cargo test -p telos-semantic --test semantic foundations::type_annotations
 ```
 
 If the test binary/module path differs, use:
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
+cargo test -p telos-semantic type_annotations
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic workspace
+cargo test -p telos-semantic workspace
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-modules interface
+cargo test -p telos-modules interface
 ```
 
 - [ ] Record failures that already exist before SC-1.
@@ -110,9 +110,9 @@ cargo test -p phalcom-modules interface
 
 # Task 1 — Introduce an explicit type-formation outcome algebra
 
-**Primary file:** `phalcom-semantic/src/types/annotation.rs`  
-**Supporting files:** `phalcom-semantic/src/types/outcome.rs`, `phalcom-semantic/src/diagnostic.rs`  
-**Tests:** `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+**Primary file:** `telos-semantic/src/types/annotation.rs`  
+**Supporting files:** `telos-semantic/src/types/outcome.rs`, `telos-semantic/src/diagnostic.rs`  
+**Tests:** `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 
 Current code anchor:
 
@@ -301,7 +301,7 @@ Use a more domain-specific existing `UnknownReason` if one already exists by imp
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 - [ ] Fix every exhaustive `TypeFormResolution` match.
@@ -313,7 +313,7 @@ cargo check -p phalcom-semantic
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
+cargo test -p telos-semantic type_annotations
 ```
 
 **Expected result:** New outcome tests pass; old valid annotation tests still pass.
@@ -322,8 +322,8 @@ cargo test -p phalcom-semantic type_annotations
 
 # Task 2 — Make kind lowering explicit and non-recovering
 
-**File:** `phalcom-semantic/src/types/annotation.rs`  
-**Tests:** `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+**File:** `telos-semantic/src/types/annotation.rs`  
+**Tests:** `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 
 Current defect:
 
@@ -375,7 +375,7 @@ If cancellation/budget control is introduced as a context in Task 3, add the con
 Search:
 
 ```bash
-rg "resolve_kind_syntax" phalcom-semantic
+rg "resolve_kind_syntax" telos-semantic
 ```
 
 - [ ] Update `resolve_generic_signature`.
@@ -388,8 +388,8 @@ No caller may unwrap an invalid kind to `Type`.
 ## Step 2.5 — Run tests
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic type_annotations
+cargo check -p telos-semantic
 ```
 
 ---
@@ -398,10 +398,10 @@ cargo check -p phalcom-semantic
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify as needed: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/declaration_signature.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify as needed: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
 - Tests: `type_annotations.rs`
 
 The current trait method:
@@ -527,7 +527,7 @@ Assert:
 After all production call sites use `resolve_type_level_binding`:
 
 ```bash
-rg "resolve_type_parameter" phalcom-semantic
+rg "resolve_type_parameter" telos-semantic
 ```
 
 - [ ] Delete the compatibility method if no non-test user remains.
@@ -539,10 +539,10 @@ rg "resolve_type_parameter" phalcom-semantic
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Reuse: `phalcom-semantic/src/types/type_lambda.rs`
-- Possibly create: `phalcom-semantic/src/types/scoped_lowering.rs`
-- Tests: `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Reuse: `telos-semantic/src/types/type_lambda.rs`
+- Possibly create: `telos-semantic/src/types/scoped_lowering.rs`
+- Tests: `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 
 Prefer creating `types/scoped_lowering.rs` if `annotation.rs` becomes harder to navigate after Task 3.
 
@@ -688,13 +688,13 @@ Replace it with:
 ## Step 4.8 — Run focused tests
 
 ```bash
-cargo test -p phalcom-semantic type_lambda
+cargo test -p telos-semantic type_lambda
 ```
 
 Then:
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
+cargo test -p telos-semantic type_annotations
 ```
 
 ---
@@ -703,9 +703,9 @@ cargo test -p phalcom-semantic type_annotations
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/src/types/parameter.rs` if helper validation belongs there
-- Modify: `phalcom-semantic/src/diagnostic.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/src/types/parameter.rs` if helper validation belongs there
+- Modify: `telos-semantic/src/diagnostic.rs`
 - Tests: `type_annotations.rs`
 
 ## Step 5.1 — Change `resolve_generic_signature` return type
@@ -829,7 +829,7 @@ Call this before DB/snapshot publication in Task 6.
 Search:
 
 ```bash
-rg "resolve_generic_signature" phalcom-semantic
+rg "resolve_generic_signature" telos-semantic
 ```
 
 Update:
@@ -845,8 +845,8 @@ Each caller must handle non-ready results explicitly and attach diagnostics/bloc
 ## Step 5.8 — Run tests
 
 ```bash
-cargo test -p phalcom-semantic generic_signature
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic generic_signature
+cargo check -p telos-semantic
 ```
 
 ---
@@ -855,11 +855,11 @@ cargo check -p phalcom-semantic
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/declarations.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Tests: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/declarations.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Tests: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 Current `session.rs` already:
 
@@ -881,7 +881,7 @@ kind derived from GenericSignature parameter kinds
 
 for:
 
-```phalcom
+```telos
 class Box<T> {}
 class Transformer<F: Type -> Type, T> {}
 ```
@@ -951,8 +951,8 @@ Use stable structural export/fingerprint logic, not raw `TypeId` integer values 
 ## Step 6.6 — Run workspace tests
 
 ```bash
-cargo test -p phalcom-semantic workspace
-cargo test -p phalcom-semantic fingerprints
+cargo test -p telos-semantic workspace
+cargo test -p telos-semantic fingerprints
 ```
 
 ---
@@ -961,12 +961,12 @@ cargo test -p phalcom-semantic fingerprints
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/declaration_signature.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Tests: add `phalcom-semantic/tests/semantic/foundations/self_types.rs` or extend existing receiver/inheritance tests.
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Tests: add `telos-semantic/tests/semantic/foundations/self_types.rs` or extend existing receiver/inheritance tests.
 
 Current `resolve_type_form` obtains only `resolver.current_declaration()` and hardcodes:
 
@@ -1066,7 +1066,7 @@ Inspect the `SelfTypeTerm` and assert owner + side exactly.
 After all `Self` lowering uses `TypeFormationSite`:
 
 ```bash
-rg "current_declaration" phalcom-semantic
+rg "current_declaration" telos-semantic
 ```
 
 If the trait method has no other semantic purpose:
@@ -1083,9 +1083,9 @@ This deletion makes it impossible to reintroduce the owner/side ambiguity accide
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/checker/declaration_signature.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` if a shared helper belongs there
+- Modify: `telos-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/checker/context.rs` if a shared helper belongs there
 - Tests: new/extended callable signature tests
 
 Current `semantic_signature_for_syntax` builds declaration generic parameter bindings before dispatch-side specialization. Current `check_class_bodies` likewise constructs one resolver for the entire generic class.
@@ -1176,8 +1176,8 @@ Add a regression test.
 ## Step 8.6 — Run tests
 
 ```bash
-cargo test -p phalcom-semantic declaration_signature
-cargo test -p phalcom-semantic generic
+cargo test -p telos-semantic declaration_signature
+cargo test -p telos-semantic generic
 ```
 
 ---
@@ -1186,8 +1186,8 @@ cargo test -p phalcom-semantic generic
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/declarations.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/declarations.rs`
 - Modify relation/substitution code only if a verified bug is found
 - Tests: `workspace.rs`, receiver/inheritance tests
 
@@ -1253,18 +1253,18 @@ This is the largest SC-1 task.
 
 **Files:**
 
-- Modify: `phalcom-modules/src/interface.rs`
+- Modify: `telos-modules/src/interface.rs`
 - Modify: module/interface tests
-- Modify: `phalcom-semantic/src/declarations.rs`
-- Create: `phalcom-semantic/src/type_alias.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify: `phalcom-semantic/src/db/product.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/declarations.rs`
+- Create: `telos-semantic/src/type_alias.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify: `telos-semantic/src/db/product.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
 - Modify: source-index/navigation projection if required to expose alias declaration identity
 - Tests: module interface, type annotations, workspace, incremental fingerprints
 
@@ -1310,7 +1310,7 @@ Statement::TypeAlias(alias) => DeclarationBlueprint {
 }
 ```
 
-`phalcom-modules/src/declaration.rs::DeclarationKind::Alias` already exists; use it.
+`telos-modules/src/declaration.rs::DeclarationKind::Alias` already exists; use it.
 
 ## Step 10.3 — Create `type_alias.rs`
 
@@ -1526,7 +1526,7 @@ Never fabricate a nominal type.
 
 For:
 
-```phalcom
+```telos
 type UserId = Int
 ```
 
@@ -1540,7 +1540,7 @@ type UserId = Int
 
 For:
 
-```phalcom
+```telos
 type Pair<T> = (T, T)
 ```
 
@@ -1641,10 +1641,10 @@ Add tests covering:
 ## Step 10.18 — Run tests
 
 ```bash
-cargo test -p phalcom-modules interface
-cargo test -p phalcom-semantic type_alias
-cargo test -p phalcom-semantic fingerprints
-cargo test -p phalcom-semantic workspace
+cargo test -p telos-modules interface
+cargo test -p telos-semantic type_alias
+cargo test -p telos-semantic fingerprints
+cargo test -p telos-semantic workspace
 ```
 
 ---
@@ -1653,9 +1653,9 @@ cargo test -p phalcom-semantic workspace
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` if a helper is needed
-- Reuse: `phalcom-semantic/src/types/denotation.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/context.rs` if a helper is needed
+- Reuse: `telos-semantic/src/types/denotation.rs`
 - Tests: add/extend denotation tests
 
 Current code anchor:
@@ -1675,7 +1675,7 @@ This is wrong for constructor-kinded forms because `resolve_type_annotation` req
 
 Add tests for:
 
-```phalcom
+```telos
 const a = Int
 const b = List
 const c = Map<String>
@@ -1760,15 +1760,15 @@ A linked type declaration missing its semantic shell is an analyzer/publication 
 ## Step 11.6 — Run denotation tests
 
 ```bash
-cargo test -p phalcom-semantic denotation
-cargo test -p phalcom-semantic type_form
+cargo test -p telos-semantic denotation
+cargo test -p telos-semantic type_form
 ```
 
 ---
 
 # Task 12 — Stop silently erasing open record tails
 
-**File:** `phalcom-semantic/src/types/annotation.rs`  
+**File:** `telos-semantic/src/types/annotation.rs`  
 **Tests:** `type_annotations.rs`
 
 Current code:
@@ -1785,7 +1785,7 @@ TypeAnnotationExpr::Record {
 
 Construct:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
@@ -1793,7 +1793,7 @@ with `R: RecordRow`.
 
 Assert the result is **not** the same as closed:
 
-```phalcom
+```telos
 #{ name: String }
 ```
 
@@ -1838,8 +1838,8 @@ The no-tail path continues canonical closed-row construction.
 ## Step 12.5 — Run tests
 
 ```bash
-cargo test -p phalcom-semantic structural_record
-cargo test -p phalcom-semantic type_annotations
+cargo test -p telos-semantic structural_record
+cargo test -p telos-semantic type_annotations
 ```
 
 ---
@@ -1848,9 +1848,9 @@ cargo test -p phalcom-semantic type_annotations
 
 **Files:**
 
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/context.rs`
 - any declaration/signature resolver that manufactures nominal forms
 
 ## Step 13.1 — Search for declaration-form fabrication
@@ -1858,9 +1858,9 @@ cargo test -p phalcom-semantic type_annotations
 Run:
 
 ```bash
-rg "nominal_type\(" phalcom-semantic/src
-rg "class_object_type\(" phalcom-semantic/src
-rg "unwrap_or_else.*nominal" phalcom-semantic/src
+rg "nominal_type\(" telos-semantic/src
+rg "class_object_type\(" telos-semantic/src
+rg "unwrap_or_else.*nominal" telos-semantic/src
 ```
 
 Classify every occurrence:
@@ -1903,7 +1903,7 @@ For `Expr::Var` resolving a type name and for `Expr::SelfVar`/`SuperVar` class-s
 Run:
 
 ```bash
-rg "UnannotatedDeclaration" phalcom-semantic/src/types phalcom-semantic/src/checker
+rg "UnannotatedDeclaration" telos-semantic/src/types telos-semantic/src/checker
 ```
 
 For each use, ask:
@@ -1924,10 +1924,10 @@ Tests must prove that removing a required semantic declaration product cannot ac
 
 **Files:**
 
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/checker/analysis.rs` if semantic dependency enum needs alias coverage
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/checker/analysis.rs` if semantic dependency enum needs alias coverage
+- `telos-semantic/src/session.rs`
 - tests under `semantic/incremental/`
 
 ## Step 14.1 — Make alias/declaration dependencies explicit
@@ -1993,7 +1993,7 @@ Never compare raw `TypeId` numbers across stores.
 **Files:**
 
 - extend `type_annotations.rs`;
-- optionally create `phalcom-semantic/tests/semantic/foundations/type_lambdas.rs`;
+- optionally create `telos-semantic/tests/semantic/foundations/type_lambdas.rs`;
 - optionally create `generic_declarations.rs`.
 
 Add the following exact semantic law tests.
@@ -2033,7 +2033,7 @@ not:
 
 Test:
 
-```phalcom
+```telos
 <F: Type -> Type, T> =>> F<T>
 ```
 
@@ -2055,7 +2055,7 @@ kind exactly `Type -> Type`.
 
 `R: RecordRow` cannot appear as:
 
-```phalcom
+```telos
 const x: R = ...
 ```
 
@@ -2073,18 +2073,18 @@ Assert no canonical/public type node contains query-local inference IDs.
 
 **Files to inspect:**
 
-- `phalcom-semantic/src/export.rs`
-- `phalcom-type-meta/src/declaration.rs`
+- `telos-semantic/src/export.rs`
+- `telos-type-meta/src/declaration.rs`
 - current metadata exporter modules
 
 `export.rs::CompiledTypeRef` currently rejects `TypeData::Lambda`, `SelfType`, `ClassObject`, and `Family`.
 
-Do **not** turn this transitional recursive adapter into the final metadata architecture if the repository is already migrating to `phalcom-type-meta`.
+Do **not** turn this transitional recursive adapter into the final metadata architecture if the repository is already migrating to `telos-type-meta`.
 
 ## Step 16.1 — Identify the active durable metadata path
 
 - [ ] Find all production callers of `export_type_form`.
-- [ ] Find production constructors of `phalcom_type_meta::TypeAliasRecord`.
+- [ ] Find production constructors of `telos_type_meta::TypeAliasRecord`.
 - [ ] Determine which path is authoritative for compiled metadata at current HEAD.
 
 ## Step 16.2 — Make SC-1 semantic facts transportable through the active path
@@ -2116,9 +2116,9 @@ Before exporting a signature/alias:
 
 **Files:**
 
-- `phalcom-semantic/src/checker/declaration.rs`
-- `phalcom-semantic/src/checker/declaration_signature.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/session.rs`
 - search all checker code
 
 ## Step 17.1 — Search for annotation re-lowering after signature publication
@@ -2126,9 +2126,9 @@ Before exporting a signature/alias:
 Run:
 
 ```bash
-rg "return_annotation" phalcom-semantic/src/checker
-rg "resolve_type_annotation" phalcom-semantic/src/checker
-rg "resolve_generic_signature" phalcom-semantic/src/checker
+rg "return_annotation" telos-semantic/src/checker
+rg "resolve_type_annotation" telos-semantic/src/checker
+rg "resolve_generic_signature" telos-semantic/src/checker
 ```
 
 Classify each call:
@@ -2172,8 +2172,8 @@ cargo fmt --all -- --check
 ## Step 18.2 — Focused package tests
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic
+cargo test -p telos-modules
+cargo test -p telos-semantic
 ```
 
 ## Step 18.3 — Workspace check
@@ -2205,12 +2205,12 @@ Use the project's actual CI invocation if it differs.
 Run and inspect:
 
 ```bash
-rg "KindSyntax::Invalid" phalcom-semantic/src/types/annotation.rs
-rg "tail: _" phalcom-semantic/src/types/annotation.rs
-rg "ScopedTypeData::Free\(body" phalcom-semantic/src/types
-rg "unwrap_or_else.*nominal" phalcom-semantic/src
-rg "resolve_type_parameter" phalcom-semantic/src
-rg "UnannotatedDeclaration" phalcom-semantic/src/types
+rg "KindSyntax::Invalid" telos-semantic/src/types/annotation.rs
+rg "tail: _" telos-semantic/src/types/annotation.rs
+rg "ScopedTypeData::Free\(body" telos-semantic/src/types
+rg "unwrap_or_else.*nominal" telos-semantic/src
+rg "resolve_type_parameter" telos-semantic/src
+rg "UnannotatedDeclaration" telos-semantic/src/types
 ```
 
 Expected:
@@ -2227,7 +2227,7 @@ Expected:
 Search:
 
 ```bash
-rg "Statement::TypeAlias" phalcom-modules phalcom-semantic
+rg "Statement::TypeAlias" telos-modules telos-semantic
 ```
 
 Expected:
@@ -2384,8 +2384,8 @@ SC-1 is not complete until every checkbox below is true.
 
 - [ ] `cargo fmt --check` passes.
 - [ ] `cargo check --workspace` passes.
-- [ ] `cargo test -p phalcom-modules` passes.
-- [ ] `cargo test -p phalcom-semantic` passes.
+- [ ] `cargo test -p telos-modules` passes.
+- [ ] `cargo test -p telos-semantic` passes.
 - [ ] affected broader workspace tests pass.
 - [ ] search-based deletion gates pass.
 - [ ] no placeholder/TODO implementation remains for any SC-1 acceptance item.

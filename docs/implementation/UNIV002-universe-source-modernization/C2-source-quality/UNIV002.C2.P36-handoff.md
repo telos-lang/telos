@@ -16,7 +16,7 @@ It changed only the `FloatReduction.log1mexp` summary comment to state the
 accepted domain and special cases from `docs/specs/numeric-math.md` §3.
 
 The exact diff, scoped whitespace check, and committed-tree inventory
-reconciliation passed. The source tree retains 174 MOD1 `.ph` paths and 21
+reconciliation passed. The source tree retains 174 MOD1 `.telos` paths and 21
 changed hashes. Tests were not run; shadow linking remains unverified and
 runtime parity remains blocked. Continue with one bounded Category A
 candidate that avoids held identity, iteration, reflection, concurrency, and

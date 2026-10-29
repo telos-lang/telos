@@ -25,5 +25,5 @@ returned `Result::Ok(None)`, then reported `inner.isClosed == false` and
 
 Run `inner = BytesReader.new(...); wrapper = BufferedReader.new(inner);
 wrapper.close; inner.isClosed`, expecting `true`. The canonical repair belongs
-in the `.ph` wrapper lifecycle, with idempotent ordering preserved; do not
+in the `.telos` wrapper lifecycle, with idempotent ordering preserved; do not
 alter ResourceTable ownership to hide the missing inner close.

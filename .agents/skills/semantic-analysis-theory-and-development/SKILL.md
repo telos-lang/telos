@@ -1,12 +1,12 @@
 ---
 name: semantic-analysis-theory-and-development
-description: Use when designing, implementing, reviewing, debugging, or evolving Phalcom semantic analysis: semantic identities, binding and scopes, source surfaces, semantic lowering/HIR, CFG and dataflow, abstract interpretation, runtime-shape facts, dispatch approximation, interprocedural summaries, modules, incrementality, snapshots, provenance, recovery, and the shared semantic query layer consumed by the compiler, LSP, checker, lints, refactoring, optimizer, and future prover.
-compatibility: Phalcom Rust compiler/runtime/LSP architecture; inspect the current repository before making implementation-specific claims.
+description: Use when designing, implementing, reviewing, debugging, or evolving Telos semantic analysis: semantic identities, binding and scopes, source surfaces, semantic lowering/HIR, CFG and dataflow, abstract interpretation, runtime-shape facts, dispatch approximation, interprocedural summaries, modules, incrementality, snapshots, provenance, recovery, and the shared semantic query layer consumed by the compiler, LSP, checker, lints, refactoring, optimizer, and future prover.
+compatibility: Telos Rust compiler/runtime/LSP architecture; inspect the current repository before making implementation-specific claims.
 ---
 
 # Semantic Analysis Theory and Development
 
-Semantic analysis is the layer that turns syntax into durable program meaning without pretending that static knowledge is the runtime itself. In Phalcom, this skill owns the architecture and algorithms for identities, resolution, normalized semantic representations, flow facts, summaries, dependency tracking, snapshots, and protocol-neutral queries. Its central obligation is to preserve **one coherent semantic truth with multiple abstractions for multiple consumers**.
+Semantic analysis is the layer that turns syntax into durable program meaning without pretending that static knowledge is the runtime itself. In Telos, this skill owns the architecture and algorithms for identities, resolution, normalized semantic representations, flow facts, summaries, dependency tracking, snapshots, and protocol-neutral queries. Its central obligation is to preserve **one coherent semantic truth with multiple abstractions for multiple consumers**.
 
 ## When to use this skill
 
@@ -15,7 +15,7 @@ Load this skill before work that changes or depends on any of the following:
 - declaration identity, lexical binding, scopes, shadowing, definition/use relations, or semantic occurrences;
 - source-surface extraction, semantic lowering, HIR, program points, CFGs, control-flow joins, or dataflow;
 - `ValueShape`-like runtime-shape inference, constant/refinement facts, field/parameter evidence, callable summaries, or effect summaries;
-- static approximation of Phalcom message dispatch, inheritance, class/metaclass side, visibility, `super`, method families, reflection-sensitive lookup, or dynamic sends;
+- static approximation of Telos message dispatch, inheritance, class/metaclass side, visibility, `super`, method families, reflection-sensitive lookup, or dynamic sends;
 - module/import graphs, cross-file identity, initialization-aware analysis, dependency edges, or package/project analysis;
 - incremental invalidation, generation-coherent snapshots, cancellation, memoized semantic queries, or editor latency;
 - checker, typed-runner, prover, optimizer, linter, refactoring, documentation, or LSP features that need semantic facts;
@@ -26,10 +26,10 @@ Load this skill before work that changes or depends on any of the following:
 
 This skill is deliberately not a catch-all compiler textbook.
 
-- `programming-language-semantics` owns formal definitions of Phalcom's dynamic language meaning. This skill must model those rules; it must not invent replacements for them.
+- `programming-language-semantics` owns formal definitions of Telos's dynamic language meaning. This skill must model those rules; it must not invent replacements for them.
 - `parser-development` owns grammar, precedence, parser machinery, and recovery algorithms. This skill owns the semantic contract over parsed/recovered structures and the source-identity consequences of recovery.
-- `type-theory` owns general mathematical type machinery. `phalcom-typed-language` owns normative Phalcom typing semantics. `type-checker-development` owns checker-specific constraint solving and diagnostics. This skill owns shared bindings/CFG/facts/provenance and explicit bridges into those domains.
-- `static-analysis-and-abstract-interpretation` may provide deeper general theory. This skill applies lattices, transfer functions, widening, summaries, and soundness specifically to Phalcom's semantic engine.
+- `type-theory` owns general mathematical type machinery. `telos-typed-language` owns normative Telos typing semantics. `type-checker-development` owns checker-specific constraint solving and diagnostics. This skill owns shared bindings/CFG/facts/provenance and explicit bridges into those domains.
+- `static-analysis-and-abstract-interpretation` may provide deeper general theory. This skill applies lattices, transfer functions, widening, summaries, and soundness specifically to Telos's semantic engine.
 - `static-prover-development` owns verification-condition generation, solver encodings, heap logics, and proof policy. This skill owns the semantic/effect/refinement facts that a prover is allowed to trust.
 - `lsp-development` owns LSP protocol behavior and UX. This skill owns the semantic query substrate; handlers should adapt queries rather than implement independent inference.
 - `rust-compiler-engineering` owns broad Rust implementation practice. This skill focuses on semantic IDs, arenas, immutable generations, dependency storage, cancellation, and query/invalidation structures.
@@ -44,10 +44,10 @@ When a task crosses a boundary, load the neighboring skill instead of copying it
 Never collapse these categories:
 
 ```text
-dynamic Phalcom semantics
+dynamic Telos semantics
     != runtime object/value representation
     != semantic-analysis approximation
-    != Phalcom language type
+    != Telos language type
     != proof fact
     != optimization fact
 ```
@@ -63,13 +63,13 @@ Before editing architecture or writing a specification, classify claims as:
 - **PROPOSED** — concrete design under consideration;
 - **EXPERIMENTAL** — implemented or specified without compatibility commitment;
 - **FUTURE / PLANNED** — desired direction without current semantics;
-- **RECOMMENDATION** — advice from the agent, not Phalcom doctrine.
+- **RECOMMENDATION** — advice from the agent, not Telos doctrine.
 
 Do not upgrade a draft architecture analysis into normative semantics. Re-inspect source before asserting CURRENT behavior.
 
 ### Current repository anchor
 
-At the repository state inspected for this skill (main around commit `61dae3400ba810d8f709725974e3c51838762905`, 2026-08-15), **CURRENT** `phalcom-lsp/src/semantic/` contains a VM-free semantic database with module-qualified `ModuleId`, `ClassId`, `CallableId`, `FieldId`; lexical `BindingId`/scope machinery; source surfaces and occurrences; `ValueShape` and `InferredValue`; structured statement flow; callable summaries; module/dependency graphs; contribution-indexed parameter evidence; a mutable worker engine; and immutable published snapshots. `ValueShape` is explicitly documented as advisory runtime value knowledge, deliberately not a language type. The engine uses generations, candidate-state publication, cancellation checks, dependency frontiers, and copy-on-write `Arc` state. Treat these as strong existing infrastructure, not as a finished formal type system or proof engine.
+At the repository state inspected for this skill (main around commit `61dae3400ba810d8f709725974e3c51838762905`, 2026-08-15), **CURRENT** `telos-lsp/src/semantic/` contains a VM-free semantic database with module-qualified `ModuleId`, `ClassId`, `CallableId`, `FieldId`; lexical `BindingId`/scope machinery; source surfaces and occurrences; `ValueShape` and `InferredValue`; structured statement flow; callable summaries; module/dependency graphs; contribution-indexed parameter evidence; a mutable worker engine; and immutable published snapshots. `ValueShape` is explicitly documented as advisory runtime value knowledge, deliberately not a language type. The engine uses generations, candidate-state publication, cancellation checks, dependency frontiers, and copy-on-write `Arc` state. Treat these as strong existing infrastructure, not as a finished formal type system or proof engine.
 
 The draft `../../../docs/__unstructured__/spec/typing/optional-typing-architecture-analysis.md` explicitly labels itself a draft architecture analysis rather than an implementation commitment. It also documents that the current compiler remains dynamic-first and that future formal typing should be a separate domain sharing semantic infrastructure. Preserve that status distinction.
 
@@ -156,7 +156,7 @@ A stale result that looks plausible is incorrect. Publication must never mix fac
 ## Non-negotiable invariants
 
 - Bind before infer whenever name identity affects fact ownership.
-- Selector identity is defined by Phalcom semantics, not by types guessed by analysis.
+- Selector identity is defined by Telos semantics, not by types guessed by analysis.
 - `super` changes lookup start/dispatch semantics; it does not mean “receiver has superclass type.”
 - Runtime class membership, language subtyping, assignability, and analysis receiver candidates are different relations.
 - `Unknown`, `Dynamic`, bottom/unreachable, ambiguity, blocked analysis, inconsistency, and budget exhaustion must remain distinguishable when the distinction affects downstream behavior.
@@ -199,7 +199,7 @@ Load references selectively. The first group is the intellectual engine; the sec
 | How do CFG, lattices, transfer functions, fixed points, abrupt control and loops work? | [control-flow-and-semantic-ir.md](references/control-flow-and-semantic-ir.md) |
 | How should abstract domains, flow facts, calls, summaries, recursion and SCCs work? | [flow-and-interprocedural-semantics.md](references/flow-and-interprocedural-semantics.md) |
 | How are uncertainty, confidence, provenance and explanatory evidence represented? | [facts-provenance-and-uncertainty.md](references/facts-provenance-and-uncertainty.md) |
-| How should semantic analysis approximate Phalcom dispatch without changing it? | [dynamic-dispatch-and-member-resolution.md](references/dynamic-dispatch-and-member-resolution.md) |
+| How should semantic analysis approximate Telos dispatch without changing it? | [dynamic-dispatch-and-member-resolution.md](references/dynamic-dispatch-and-member-resolution.md) |
 | How do modules/imports/packages/cycles and initialization interact with semantics? | [modules-packages-and-project-semantics.md](references/modules-packages-and-project-semantics.md) |
 | How do generations, dependency frontiers, cancellation, snapshots and caches stay coherent? | [incrementality-snapshots-and-queries.md](references/incrementality-snapshots-and-queries.md) |
 | How should analysis survive malformed/incomplete editor source? | [recovery-and-incomplete-programs.md](references/recovery-and-incomplete-programs.md) |
@@ -209,9 +209,9 @@ Load references selectively. The first group is the intellectual engine; the sec
 | How should compiler and runtime behavior constrain static facts? | [compiler-runtime-conformance.md](references/compiler-runtime-conformance.md) |
 | How should LSP/lints/refactoring consume the shared model? | [lsp-lints-and-refactoring-consumers.md](references/lsp-lints-and-refactoring-consumers.md) |
 | Which Rust representations are safe and efficient for this architecture? | [rust-implementation-patterns.md](references/rust-implementation-patterns.md) |
-| How should Phalcom migrate from current LSP semantics to shared infrastructure? | [architecture-migration-strategy.md](references/architecture-migration-strategy.md) |
+| How should Telos migrate from current LSP semantics to shared infrastructure? | [architecture-migration-strategy.md](references/architecture-migration-strategy.md) |
 | How should correctness, fuzzing, incrementality and performance be tested? | [testing-performance-and-observability.md](references/testing-performance-and-observability.md) |
-| What can Phalcom learn from rust-analyzer, Roslyn, TypeScript, Julia, etc.? | [comparative-semantic-architectures.md](references/comparative-semantic-architectures.md) |
+| What can Telos learn from rust-analyzer, Roslyn, TypeScript, Julia, etc.? | [comparative-semantic-architectures.md](references/comparative-semantic-architectures.md) |
 | How do we pressure-test an agent or a design review? | [review-and-validation-scenarios.md](references/review-and-validation-scenarios.md) |
 
 ## Verification expectations
@@ -219,7 +219,7 @@ Load references selectively. The first group is the intellectual engine; the sec
 Before claiming a semantic change complete, verify at least four dimensions:
 
 1. **Local semantic correctness:** the changed resolver/domain/transfer/query behaves on positive and negative cases.
-2. **Cross-layer correspondence:** the fact agrees with Phalcom runtime/compiler semantics where it claims to model them.
+2. **Cross-layer correspondence:** the fact agrees with Telos runtime/compiler semantics where it claims to model them.
 3. **Incremental equivalence:** applying edits incrementally reaches the same published facts as a clean full rebuild for the same final source.
 4. **Consumer coherence:** LSP/checker/lint/refactoring consumers observe the same semantic identities/facts and do not reconstruct competing truth.
 

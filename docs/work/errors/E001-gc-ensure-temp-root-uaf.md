@@ -1,47 +1,47 @@
 # E001 · `block_ensure` frees the protected block's pending result if the cleanup collects
 
 - **Status:** **FIXED** at `cdd2117` (*"fix(vm): commit temp_roots GC escape-hatch"*) — verified
-  2026-07-19: `VM::push_temp_root` (`phalcom-core/src/vm/gc.rs:148`) exists, `collect_roots`
+  2026-07-19: `VM::push_temp_root` (`telos-core/src/vm/gc.rs:148`) exists, `collect_roots`
   enumerates `temp_roots`, and `block_ensure` roots both the value and the `Raise` error before the
-  cleanup call (`phalcom-core/src/primitive/block.rs:318-319`). Repros A and C and the control now
+  cleanup call (`telos-core/src/primitive/block.rs:318-319`). Repros A and C and the control now
   run clean, as does the error-carrying path §Defect flagged as ungated. The mechanism is
   depth-and-truncate, not push/pop, so a caller need not count its own pushes; no leak or over-pop
   was constructible under nesting. **The §Defect text below is preserved as written on 2026-07-19
   and its "there is no `temp_roots`" claim is false at HEAD** — read it as the record of the bug,
   not of the tree.
-- *Originally:* OPEN — confirmed 2026-07-19 (reproduced under `target/debug/phalcom`, isolated by control)
+- *Originally:* OPEN — confirmed 2026-07-19 (reproduced under `target/debug/telos`, isolated by control)
 - **Severity:** blocker — hard crash of a valid program (`dangling ObjRef` panic, defined, not UB)
 - **Subsystem:** garbage collector / native-window rooting
 - **Related:** [E002](E002-fiber-floor-upvalue-crash.md) (same family — value held live across a boundary the root scan misses)
 
 ## Defect
 
-`block_ensure` (`phalcom-core/src/primitive/block.rs:303-322`) runs the protected
+`block_ensure` (`telos-core/src/primitive/block.rs:303-322`) runs the protected
 block, keeps its result **only in a Rust `outcome` local** — `run_until_inner`
 *pops* the drained activation's result off the VM stack before returning it to
-native code (`phalcom-core/src/vm/dispatch.rs:495`) — then runs the cleanup block
+native code (`telos-core/src/vm/dispatch.rs:495`) — then runs the cleanup block
 re-entrantly.
 
-`collect_roots` (`phalcom-core/src/vm/gc.rs:32-110`) enumerates stack / frames /
+`collect_roots` (`telos-core/src/vm/gc.rs:32-110`) enumerates stack / frames /
 fibers / universe only. **There is no `temp_roots`** — `push_temp_root` has zero
 occurrences in the tree, though [TDR-0047](../../decisions/accepted/0047-non-moving-mark-sweep-collector.md)
 mandates one for exactly this window ("a primitive that holds a freshly allocated
 handle across a call that re-enters the interpreter … protects it with
 `vm.push_temp_root(h)`"). A collection during cleanup sweeps the pending result;
-`block_ensure` returns a stale `ObjRef` → panic at `phalcom-core/src/heap/mod.rs:188`.
+`block_ensure` returns a stale `ObjRef` → panic at `telos-core/src/heap/mod.rs:188`.
 Slotmap generational keys (Invariant M6) make it a defined panic, not aliasing UB.
 
 ## Reproduction
 
-Panics under `target/debug/phalcom`:
+Panics under `target/debug/telos`:
 
-```phalcom
+```telos
 // A — explicit collect
 let r = { "fresh" + "string" }.ensure { System.gc }
 System.print(r)          // -> panic: dangling ObjRef ObjRef(NNNNv1)  @ heap/mod.rs:188
 ```
 
-```phalcom
+```telos
 // C — NO System.gc: an allocating cleanup trips the automatic safepoint.
 //     Proves the bug is reachable in ordinary code, not just via System.gc.
 class Trash {}
@@ -54,7 +54,7 @@ System.print(r)          // -> panic: dangling ObjRef
 
 **Control** (isolates the collection as the trigger):
 
-```phalcom
+```telos
 let r = { "fresh" + "string" }.ensure { 0 }
 System.print(r)          // -> "freshstring"  (clean)
 ```
@@ -77,7 +77,7 @@ other chaining primitives (`.on(_)`, `whileTrue`) may share it.
 ## Doc debt (fix in the same change, per the ADR/STATUS two-way-sync rule)
 
 - `docs/forge/units/U-GC/IMPL-SPEC-steps-3-5.md:137-139` — "do not build `VM::temp_roots`" (refuted by this entry).
-- `phalcom-core/src/vm/gc.rs:119-121` — claims automatic safepoint triggering is off until step 4. **False at HEAD** — repro C fires it; `tests/gc.rs:238` `automatic_safepoint_fires` already passes. Half of step 4 shipped; the doc says neither did.
+- `telos-core/src/vm/gc.rs:119-121` — claims automatic safepoint triggering is off until step 4. **False at HEAD** — repro C fires it; `tests/gc.rs:238` `automatic_safepoint_fires` already passes. Half of step 4 shipped; the doc says neither did.
 - `../../__unstructured__/spec/current/memory-management.md` §2.1 line 70 — lists a `VM::temp_roots` root that does not exist.
 
 ## Fix direction (as recorded before the fix landed — superseded, kept for the record)

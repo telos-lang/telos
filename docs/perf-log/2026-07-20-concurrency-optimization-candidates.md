@@ -17,7 +17,7 @@ alley.
 ## Candidates, ranked by expected mechanism strength
 
 ### 1. Future `_state` is compared as strings on every hot operation
-`core.ph`: `_state` holds `"pending"`/`"fulfilled"`/`"rejected"`; `isReady`,
+`core.telos`: `_state` holds `"pending"`/`"fulfilled"`/`"rejected"`; `isReady`,
 `settleValue`, `settleError`, `value`, `await`, `then`, `map`, `catch` all do
 string `==` against a literal — content comparison, twice per settle, once per
 await-check, and the literal may be freshly built per evaluation. Symbols
@@ -40,7 +40,7 @@ fix — if completion machinery reworks `drain`, fold this in rather than
 optimizing the current shape twice.
 
 ### 3. `Future.async` allocates two fibers per task
-Driver + action fiber (`core.ph:1642-1655`). The E007 repair (completion
+Driver + action fiber (`core.telos:1642-1655`). The E007 repair (completion
 machinery) most likely deletes the driver entirely — completion notification
 replaces the babysitting fiber. Halves fiber shells per async task as a *side
 effect* of the correctness fix. Sequence: fix E007 first, then measure; do not
@@ -48,7 +48,7 @@ tune the current driver.
 
 ### 4. Root-await pump pays an Option heap fetch per drain step
 `await`'s root branch does `System.nextScheduled` → `Some(fiber)` allocation +
-`isNone` dispatch + `unwrapOr` per queue pop (`core.ph:1621-1628`), where the
+`isNone` dispatch + `unwrapOr` per queue pop (`core.telos:1621-1628`), where the
 native root-drive pump (`dispatch.rs:296-299`) pops the queue raw. This is the
 TDR-0038 deferral (Option niche-encoding) showing up on a concurrency path;
 also fixable locally by a native "pump until settled or quiescent" primitive —

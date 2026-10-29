@@ -4,7 +4,7 @@
 **Program:** `PERF003`  
 **Checkpoint:** `PERF003.C2`  
 **Normalized plan:** `PERF003.C2.P5`  
-**Repository:** `aureat/phalcom-lang` (`phalcom`)  
+**Repository:** `aureat/telos-lang` (`telos`)  
 **Branch:** `perf/universe-characterization`  
 **Prepared against committed branch head:** `e74a92132bab6a7b7682a047c05dc01ab4db8b28`  
 **Prepared:** 2026-10-13  
@@ -450,7 +450,7 @@ P5 may add indexes/views required to make canonical/local ownership possible.
 P5 must not expand into an unbounded rewrite of:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 or every backend aggregate scan.
@@ -463,22 +463,22 @@ P6 owns the measured user-only backend complexity closure.
 
 | Responsibility | Primary source owner |
 |---|---|
-| Semantic product request | `phalcom-semantic/src/request.rs` |
-| Canonical semantic image | `phalcom-semantic/src/canonical_image.rs` |
-| Ordinary semantic overlay session | `phalcom-semantic/src/session.rs` |
-| Immutable published semantic snapshot | `phalcom-semantic/src/snapshot.rs` |
-| Canonical query read-through | `phalcom-semantic/src/db/mod.rs` |
-| Query-key/product definitions | `phalcom-semantic/src/db/*` |
-| Declaration aggregate | `phalcom-semantic/src/declarations.rs` |
-| Callable/field aggregate | `phalcom-semantic/src/signature.rs` |
-| Hierarchy aggregate | `phalcom-semantic/src/types/relation.rs` (`MapTypeHierarchy`) |
+| Semantic product request | `telos-semantic/src/request.rs` |
+| Canonical semantic image | `telos-semantic/src/canonical_image.rs` |
+| Ordinary semantic overlay session | `telos-semantic/src/session.rs` |
+| Immutable published semantic snapshot | `telos-semantic/src/snapshot.rs` |
+| Canonical query read-through | `telos-semantic/src/db/mod.rs` |
+| Query-key/product definitions | `telos-semantic/src/db/*` |
+| Declaration aggregate | `telos-semantic/src/declarations.rs` |
+| Callable/field aggregate | `telos-semantic/src/signature.rs` |
+| Hierarchy aggregate | `telos-semantic/src/types/relation.rs` (`MapTypeHierarchy`) |
 | Dispatch aggregate | semantic dispatch/surface resolver owner used by `SemanticSnapshot::dispatch` |
-| Data / enum / trait / associated aggregates | corresponding `phalcom-semantic/src/*` owners |
-| Canonical module products | `phalcom-modules/src/canonical_products.rs` |
-| External canonical module session | `phalcom-modules/src/session.rs` / linker boundary |
-| Runtime compiler entry/options | `phalcom-core/src/modules/compile.rs` |
-| Retained compiler session | `phalcom-core/src/modules/compile_session.rs` |
-| Canonical VM-independent compiler product | `phalcom-core/src/modules/canonical_universe.rs` |
+| Data / enum / trait / associated aggregates | corresponding `telos-semantic/src/*` owners |
+| Canonical module products | `telos-modules/src/canonical_products.rs` |
+| External canonical module session | `telos-modules/src/session.rs` / linker boundary |
+| Runtime compiler entry/options | `telos-core/src/modules/compile.rs` |
+| Retained compiler session | `telos-core/src/modules/compile_session.rs` |
+| Canonical VM-independent compiler product | `telos-core/src/modules/canonical_universe.rs` |
 | Canonical RuntimePublic metadata authority | P4-owned core metadata path |
 | Performance counters/phases | `telos-observability` |
 | Lifecycle | `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/*` |
@@ -492,7 +492,7 @@ P6 owns the measured user-only backend complexity closure.
 Current canonical construction in:
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
 build(...)
 ```
 
@@ -764,7 +764,7 @@ Remove `Default == Full` as the canonical image specification.
 ## Primary file
 
 ```text
-phalcom-semantic/src/request.rs
+telos-semantic/src/request.rs
 ```
 
 ## Required API
@@ -938,7 +938,7 @@ Make canonical construction use the reviewed contract.
 ## Modify
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
 ```
 
 Current:
@@ -1207,11 +1207,11 @@ MapTypeHierarchy
 Primary files:
 
 ```text
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
 ```
 
 ### Slice 2 — dispatch/surface families
@@ -1431,7 +1431,7 @@ Turn P2's correct but embedded freeze-policy match into a reusable persistence c
 ## Current authority
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
 CanonicalSemanticQueryImage::freeze
 ```
 
@@ -1508,7 +1508,7 @@ compatibility/conflict validation
 Do not create a dependency from:
 
 ```text
-phalcom-semantic → phalcom-core
+telos-semantic → telos-core
 ```
 
 merely to place runtime metadata inside `CanonicalUniverseFormalImage`.
@@ -2130,26 +2130,26 @@ Exact selectors must be adjusted to final test names, but P5 should maintain a f
 
 ```sh
 # Core semantic request/canonical-image checks
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib canonical_image
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib request
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_image
+RUSTFLAGS='' cargo test -p telos-semantic --lib request
 
 # Parent aggregate unit tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib declarations::tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib signature::tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib types::relation
+RUSTFLAGS='' cargo test -p telos-semantic --lib declarations::tests
+RUSTFLAGS='' cargo test -p telos-semantic --lib signature::tests
+RUSTFLAGS='' cargo test -p telos-semantic --lib types::relation
 
 # Incremental/session behavior
-RUSTFLAGS='' cargo test -p phalcom-semantic --test incremental
+RUSTFLAGS='' cargo test -p telos-semantic --test incremental
 
 # Core compiler integration
-RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability
-RUSTFLAGS='' cargo test -p phalcom-core --lib modules::canonical_universe
-RUSTFLAGS='' cargo test -p phalcom-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication
+RUSTFLAGS='' cargo check -p telos-core --features perf-observability
+RUSTFLAGS='' cargo test -p telos-core --lib modules::canonical_universe
+RUSTFLAGS='' cargo test -p telos-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication
 
 # P4-dependent compiler/reflection gates once unblocked
-RUSTFLAGS='' cargo test -p phalcom-core --test core compiler::product_optimization
-RUSTFLAGS='' cargo test -p phalcom-core --test core reflection::
+RUSTFLAGS='' cargo test -p telos-core --test core compiler::product_optimization
+RUSTFLAGS='' cargo test -p telos-core --test core reflection::
 ```
 
 Do not treat a command as required evidence merely because it appears here; final lifecycle records must capture the exact command that actually ran.
@@ -2374,72 +2374,72 @@ e74a92132bab6a7b7682a047c05dc01ab4db8b28
 Primary references:
 
 ```text
-phalcom-semantic/src/request.rs
+telos-semantic/src/request.rs
   SemanticProductRequest
   PresentationLevel
   AdvisoryLevel
 
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
   CanonicalUniverseFormalImage
   CanonicalSemanticQueryImage
   canonical_universe_formal_image
   build
   validate_publication
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
   SemanticWorkspaceSession
   from_image
   from_foundation_for_image
   update
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
   SemanticSnapshot
   ModuleQueryProducts
 
-phalcom-semantic/src/db/mod.rs
+telos-semantic/src/db/mod.rs
   SemanticDb::with_canonical_image
   canonical read-through
 
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/declarations.rs
   DeclarationTypeTable
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
   CallableSignatureTable
   FieldSignatureTable
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
   MapTypeHierarchy
 
-phalcom-modules/src/canonical_products.rs
+telos-modules/src/canonical_products.rs
   CanonicalModuleProducts
 
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
   ProgramCompilationOptions
   ProgramCompiler
   compile_analyzed_with_options
   project_analyzed_inner
 
-phalcom-core/src/modules/compile_session.rs
+telos-core/src/modules/compile_session.rs
   ProgramCompilationSession
   compile_fixture_with_options
 
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/canonical_universe.rs
   CanonicalUniverseProgram
   canonical_universe_program
   build_canonical_universe_program
 
-phalcom-semantic/src/metadata/reachability.rs
+telos-semantic/src/metadata/reachability.rs
   MetadataRootSet
   MetadataRetentionRequest
   MetadataReachabilityClosure
   compute_reachability_closure
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
   MetadataExporter::build_bundle
   P4 pending production cutover
 
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/inspect.rs
   P4 pending cross-pool runtime authority
 ```
 

@@ -40,8 +40,8 @@ First commands:
 
 ```sh
 git status --short
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus random -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::traits -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus random -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core language::traits -- --nocapture
 ```
 
 Four existing semantic trait tests are baseline failures, confirmed with this

@@ -74,7 +74,7 @@ execution. The canonical mutable regression and one incremental edit do not
 certify those broader requirements. Required `let` variant destructuring and
 Universe de-qualification remain out of scope.
 
-Preserve concurrent edits. In particular, `packages/universe/src/object/object.ph`
+Preserve concurrent edits. In particular, `packages/universe/src/object/object.telos`
 changed externally during this task and is not task-owned. The user authorized
 restoring task-owned edits after an external revert; this does not authorize
 reverting other work. Stage only this work unit if delivery is requested.

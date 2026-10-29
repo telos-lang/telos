@@ -10,7 +10,7 @@ verification: FOCUSED_TESTED
 ## Summary
 
 The `telos inspect` observability interface is fully implemented and verified across all 28 subcommands:
-- Terminal presentation primitives in `phalcom-diagnostics` (`Table`, `TreeView`, `FieldList`, `MeterBar`, visual roles, formatting helpers).
+- Terminal presentation primitives in `telos-diagnostics` (`Table`, `TreeView`, `FieldList`, `MeterBar`, visual roles, formatting helpers).
 - Demand-driven lazy section decoder `ArtifactLoader` in `telos-cli/src/inspect/loader.rs` supporting forward-compatible multi-schema `ModuleWorld` loading.
 - Command engines implemented across 12 inspection modules (`container`, `compatibility`, `module`, `symbol`, `semantic`, `query`, `metadata`, `presentation`, `source_maps`, `executable`, `diff`, `check`).
 - Stable JSON envelope `telos.artifact-inspection/v1` implemented.

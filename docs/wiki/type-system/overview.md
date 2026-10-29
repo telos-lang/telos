@@ -1,7 +1,7 @@
 # Type system
 
-> Sources: `phalcom-type-syntax`, `phalcom-type-meta`, TYPE001–TYPE004, SEMA001
-> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-phalcom-type-meta.md)
+> Sources: `telos-type-syntax`, `telos-type-meta`, TYPE001–TYPE004, SEMA001
+> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-telos-type-meta.md)
 > Updated: 2026-09-08
 
 The type-system domain defines symbolic type notation, callable and generic contracts, ADT/GADT families, record rows, and transportable semantic metadata. It neighbors [language](../language/overview.md) for syntax, [semantic](../semantic/overview.md) for authoritative inference, [native](../native/overview.md) for host contracts, and [runtime](../runtime/overview.md) for representation.

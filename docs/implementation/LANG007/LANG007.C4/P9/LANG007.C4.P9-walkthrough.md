@@ -49,7 +49,7 @@ Key accomplishments:
 - Bound public reflection strictly to `UnorderedProduct` / `UnorderedShape` while preserving `RecordFields` and `*TypePack` kinded domains.
 
 ### T3 & T4: Universe Source & Semantic Member Convergence
-- Verified `record.ph`, `pack.ph`, `tuple.ph`, and `reflection/structural.ph`.
+- Verified `record.telos`, `pack.telos`, `tuple.telos`, and `reflection/structural.telos`.
 - Replaced obsolete row reflection presentation with canonical `UnorderedShape` operations (`Lookup`, `View`, `Tail`).
 
 ### T5: Source-Defined Structural & Reflection Helpers
@@ -58,8 +58,8 @@ Key accomplishments:
 - Proved reflection decomposition via `UnorderedShapeView::Field` and `UnorderedShapeView::Empty`.
 
 ### T6 & T7: LSP, Editor, and Tooling Surface
-- Verified generic kind completion and contextual modifier highlighting in `phalcom-lsp`.
-- Confirmed TextMate grammar compatibility in `tools/vsphalcom`.
+- Verified generic kind completion and contextual modifier highlighting in `telos-lsp`.
+- Confirmed TextMate grammar compatibility in `tools/vstelos`.
 
 ### T8: Documentation & ADR Synchronization
 - Reconciled normative language specifications with shipped compiler, runtime, and metadata contracts.
@@ -72,7 +72,7 @@ Key accomplishments:
 
 ## Verification Evidence
 
-- `phalcom-type-meta` schema and unit tests: **28/28 PASS**
+- `telos-type-meta` schema and unit tests: **28/28 PASS**
 - `semantic::integration::static_value_metadata`: **10/10 PASS**
 - `semantic::incremental::static_artifacts`: **1/1 PASS**
 - `semantic::foundations::static_constants`: **31/31 PASS**
@@ -80,6 +80,6 @@ Key accomplishments:
 - `semantic::integration::static_recursive_evaluation`: **25/25 PASS**
 - `semantic::foundations::static_residuals`: **14/14 PASS**
 - `semantic::incremental::pack_types`: **6/6 PASS**
-- `phalcom-lsp::integration::generic_kind_completion_uses_source_kind_names_not_runtime_values`: **PASS**
-- `RUSTFLAGS='' cargo check -p phalcom-core --tests`: **CLEAN PASS**
-- `RUSTFLAGS='' cargo check -p phalcom-semantic --tests`: **CLEAN PASS**
+- `telos-lsp::integration::generic_kind_completion_uses_source_kind_names_not_runtime_values`: **PASS**
+- `RUSTFLAGS='' cargo check -p telos-core --tests`: **CLEAN PASS**
+- `RUSTFLAGS='' cargo check -p telos-semantic --tests`: **CLEAN PASS**

@@ -18,11 +18,11 @@ Flattening these dimensions into one enum such as `Unknown | Class(String)` is c
 
 ## 2. Separate knowledge domains
 
-Phalcom must preserve explicit bridges among:
+Telos must preserve explicit bridges among:
 
 ```text
 RuntimeShapeFact     approximation of runtime value categories
-TypeFact             judgment in the Phalcom language type system
+TypeFact             judgment in the Telos language type system
 EffectFact           possible/required effects
 ProofFact            proposition established under proof assumptions
 OptimizationFact     property strong enough for a guarded/unguarded transform
@@ -102,11 +102,11 @@ Suppose future typing says parameter `name: String` and a call supplies a numeri
 
 ```text
 expected String
-  because parameter `name` is declared String at Greeter.ph:4
+  because parameter `name` is declared String at Greeter.telos:4
 found Number
-  because argument is `x` at main.ph:12
-  and x receives foo() at main.ph:8
-  whose reachable return at util.ph:21 is Number
+  because argument is `x` at main.telos:12
+  and x receives foo() at main.telos:8
+  whose reachable return at util.telos:21 is Number
 ```
 
 The semantic engine should provide binding/callable/source identities and flow provenance. The type checker owns the judgment `Number` not assignable to `String`; it should not need to reverse-engineer the causal flow.
@@ -132,7 +132,7 @@ so a diagnostic/debug tool can explain lost precision.
 
 ## 9. Contradiction versus uncertainty
 
-If future type constraints require both `T <: String` and `Number <: T` in a nominal hierarchy where this is impossible, the result is inconsistent, not unknown. Likewise two unique declarations for a name may create ambiguity/error rather than “could be either” if Phalcom forbids duplicates.
+If future type constraints require both `T <: String` and `Number <: T` in a nominal hierarchy where this is impossible, the result is inconsistent, not unknown. Likewise two unique declarations for a name may create ambiguity/error rather than “could be either” if Telos forbids duplicates.
 
 Uncertainty means insufficient information; inconsistency means available information violates a rule. Checkers need this distinction to avoid silently accepting broken programs.
 

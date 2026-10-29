@@ -17,18 +17,18 @@
 
 U-REPL specifies, at `impl/02-session-and-cells.md:51-52`, that `CellOutcome::Failed` means
 *"Compile or runtime failure; the diagnostic has already been printed."* The doc comment on the
-variant in `phalcom-repl/src/repl.rs:16` repeats it.
+variant in `telos-repl/src/repl.rs:16` repeats it.
 
 It is false on two of the three paths, and degraded on the third. Verified 2026-07-20 at
 `c346200`:
 
 | Path | Site | Actual behaviour |
 |---|---|---|
-| Parse | `phalcom-repl/src/repl.rs:87` | `Err(_) => return CellOutcome::Failed` — diagnostic discarded |
-| Compile | `phalcom-core/src/vm/dispatch.rs:156` | `pub fn compiler_error(&mut self, err: PhError) {}` — **empty body**, doc-labelled *"Placeholder for compiler-error reporting (currently a no-op)"* |
-| Runtime | `phalcom-core/src/vm/api.rs:191-193` | prints, but with an **empty traceback** |
+| Parse | `telos-repl/src/repl.rs:87` | `Err(_) => return CellOutcome::Failed` — diagnostic discarded |
+| Compile | `telos-core/src/vm/dispatch.rs:156` | `pub fn compiler_error(&mut self, err: PhError) {}` — **empty body**, doc-labelled *"Placeholder for compiler-error reporting (currently a no-op)"* |
+| Runtime | `telos-core/src/vm/api.rs:191-193` | prints, but with an **empty traceback** |
 
-The caller compounds it: `phalcom-repl/src/main.rs:203` is
+The caller compounds it: `telos-repl/src/main.rs:203` is
 `CellOutcome::Unit | CellOutcome::Failed => {}`. Nothing downstream prints either. A syntax
 error in the REPL produces a blank prompt.
 
@@ -67,7 +67,7 @@ that constitute the traceback still exist. Reporting does not move to the REPL, 
 `unwind_cell` does not move after it.
 
 This is the single change that makes REPL tracebacks non-empty, and it belongs in
-`phalcom-core` because that is where the frames are.
+`telos-core` because that is where the frames are.
 
 ### 3. `eval` prints what it owns; the loop prints nothing
 
@@ -104,8 +104,8 @@ not a panic guard.
 - `value_echo_survives_raising_tostring` stops being vacuous. As written it passes because
   `to_debug` emits the class name whether or not any guard exists — it would pass with the guard
   deleted. It must be rewritten to assert the override was *attempted*.
-- §2 and §1's `compiler_error` touch `phalcom-core` (`vm/api.rs`, `vm/dispatch.rs`); the rest is
-  confined to `phalcom-repl`. Sequence accordingly when other work holds those core files.
+- §2 and §1's `compiler_error` touch `telos-core` (`vm/api.rs`, `vm/dispatch.rs`); the rest is
+  confined to `telos-repl`. Sequence accordingly when other work holds those core files.
 
 **The cost, named plainly:** §3 puts I/O in a library type. `ReplSession` writes to stdout/stderr
 and cannot be embedded silently — an LSP or a test harness that wants to evaluate without

@@ -33,9 +33,9 @@ verification: FOCUSED_TESTED
 
 ## Verification suite
 
-- `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact` (58 passed).
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib artifact::` (43 passed).
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact::` (11 passed).
+- `RUSTFLAGS='' cargo test -p telos-compiler-artifact` (58 passed).
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib artifact::` (43 passed).
+- `RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact::` (11 passed).
 
 ## Next actions
 

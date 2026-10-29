@@ -22,11 +22,11 @@ A worklist implementation stops after three loop iterations to guarantee editor 
 
 A checker patch converts every current `ValueShape` directly into a formal type.
 
-**Expected reasoning:** reject domain collapse. Runtime-shape evidence is advisory/current and has bounded-union/heuristic policies not defined as Phalcom type judgments. Use shared IDs/provenance, but introduce explicit type representation/constraints and a documented bridge for any trusted evidence.
+**Expected reasoning:** reject domain collapse. Runtime-shape evidence is advisory/current and has bounded-union/heuristic policies not defined as Telos type judgments. Use shared IDs/provenance, but introduce explicit type representation/constraints and a documented bridge for any trusted evidence.
 
 ## Scenario 4: Type annotations select methods
 
-A proposal allows two methods with the same Phalcom selector but different parameter annotations, selecting based on inferred argument types.
+A proposal allows two methods with the same Telos selector but different parameter annotations, selecting based on inferred argument types.
 
 **Expected reasoning:** this changes dispatch/selector semantics, reflection, method identity, caches, dynamic calls, and compatibility. Current architecture/spec direction keeps types non-dispatching. Treat as a major language-design proposal, not checker implementation detail.
 
@@ -38,7 +38,7 @@ The analyzer sees receiver `Foo` and one method `bar`, so optimizer removes runt
 
 ## Scenario 6: Closure capture after reassignment
 
-```phalcom
+```telos
 let x = 1
 let f = || { x }
 x = "s"
@@ -47,11 +47,11 @@ f()
 
 A patch records closure result as `Int` because `x` was `Int` at closure construction.
 
-**Expected reasoning:** determine Phalcom capture semantics. If closure captures mutable storage, construction does not snapshot abstract value. Analyze `f()` with captured binding/cell state and effects; escaping/unknown invocation may require widening.
+**Expected reasoning:** determine Telos capture semantics. If closure captures mutable storage, construction does not snapshot abstract value. Analyze `f()` with captured binding/cell state and effects; escaping/unknown invocation may require widening.
 
 ## Scenario 7: Literal block executed during analysis
 
-```phalcom
+```telos
 consume(|| { global = 1 })
 ```
 
@@ -92,7 +92,7 @@ A completion cache is keyed by `(receiver_name, prefix)` and kept until process 
 
 Caller A supplied `String`, caller B supplied `Number`; parameter summary is `String | Number`. Caller A is deleted, but summary remains union because the engine only joins new evidence.
 
-**Expected reasoning:** classic retraction bug. Store contributions by source/caller, remove A's contribution, recompute touched slot to `Number`, and propagate changed summary to dependents. Current Phalcom `ParameterContributions` already demonstrates this pattern.
+**Expected reasoning:** classic retraction bug. Store contributions by source/caller, remove A's contribution, recompute touched slot to `Number`, and propagate changed summary to dependents. Current Telos `ParameterContributions` already demonstrates this pattern.
 
 ## Scenario 13: Solver timeout means property holds
 
@@ -120,7 +120,7 @@ HIR lowers `super.foo()` to `Cast(self, Superclass).foo()`.
 
 ## Scenario 17: Native function assumed pure
 
-A Rust primitive has no Phalcom source body, so the effect analyzer gives it empty effects.
+A Rust primitive has no Telos source body, so the effect analyzer gives it empty effects.
 
 **Expected reasoning:** missing implementation visibility implies opaque/conservative effects, not purity. Add a semantic/native contract with conformance tests if precision is required.
 

@@ -1,13 +1,13 @@
 # 03 — Data Classes and Record-Shaped Types
 
 **Sources:**
-- `phalcom-core/src/data.rs` — `RuntimeDataDescriptor`, `RuntimeDataRegistry`
-- `phalcom-core/src/heap/data.rs` — `DataObject` (heap payload)
-- `phalcom-core/src/vm/data.rs` — VM registration and getter synthesis
-- `phalcom-core/src/compiler/lib/data_decl.rs` — compiler lowering
-- `phalcom-ast/src/ast.rs` — `DataDef` AST node
+- `telos-core/src/data.rs` — `RuntimeDataDescriptor`, `RuntimeDataRegistry`
+- `telos-core/src/heap/data.rs` — `DataObject` (heap payload)
+- `telos-core/src/vm/data.rs` — VM registration and getter synthesis
+- `telos-core/src/compiler/lib/data_decl.rs` — compiler lowering
+- `telos-ast/src/ast.rs` — `DataDef` AST node
 
-A `data` declaration in Phalcom defines a record-shaped type: a named,
+A `data` declaration in Telos defines a record-shaped type: a named,
 immutable product with named fields. This document covers the full lifecycle
 from source syntax to runtime heap object.
 
@@ -15,7 +15,7 @@ from source syntax to runtime heap object.
 
 ## Source syntax
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 data Color(red: Int, green: Int, blue: Int)
 data Wrapper(inner)           // untyped field
@@ -66,7 +66,7 @@ re-analyses and are used as stable keys in the runtime registry.
 ## Compiler lowering
 
 The compiler emits `Bytecode::Data` and `Bytecode::FinalizeData` instructions.
-The source for this is `phalcom-core/src/compiler/lib/data_decl.rs`:
+The source for this is `telos-core/src/compiler/lib/data_decl.rs`:
 
 ```
 compile_data(data_def) →
@@ -154,7 +154,7 @@ When a `data` class has one or more fields and is constructed with values, the
 result is a heap-allocated `DataObject`:
 
 ```rust
-// phalcom-core/src/heap/data.rs
+// telos-core/src/heap/data.rs
 pub struct DataObject {
     pub descriptor: RuntimeDataDescriptorId,  // which data type this is
     pub storage:    ProductStorage,            // packed field values

@@ -1,6 +1,6 @@
 # Syntax & Grammar Design
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** making surface-syntax decisions — expression vs statement, delimiters, operators, literals, readability/ambiguity. (For parsing technique see parsing.md.)
 
 ## Contents

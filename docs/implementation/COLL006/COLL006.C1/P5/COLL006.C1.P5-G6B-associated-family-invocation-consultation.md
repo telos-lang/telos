@@ -6,7 +6,7 @@
 - Checkpoint: `COLL006.C1`
 - Plan: `COLL006.C1.P5`
 - Task/Gate: T7 / G6.B, complete parse-package certification
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Worktree: `.worktrees/telos-collections-upgrade`
 - Branch: `feat/telos-collection-upgrade`
 - Starting revision: `80a889f0` (clean P6 T1 state)
@@ -50,11 +50,11 @@ snapshot type or alternate associated-type model.
 
 After correcting the audited String/Substring adapter and optional-byte
 consumer mismatches, the full command
-`RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package`
+`RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package`
 selects four Rust tests: three pass and one fails. The declared parse project
 compiles, both independent ListSource snapshot/owner tests pass, and 11 of 12
 runtime fixtures pass. The remaining fixture is
-`packages/parse/tests/runtime/src/core/source-test.ph`.
+`packages/parse/tests/runtime/src/core/source-test.telos`.
 
 The failure occurs in the token-backed Cursor `current`/`advance` region after
 constructing `ListSource<Token>` and mutating the caller List. The runtime
@@ -72,7 +72,7 @@ trigger within that region as unconfirmed.
 ## 6. Minimal reproduction
 
 The minimal failing region is the token-backed Cursor use in
-`source-test.ph` after the `ListSource<Token>` snapshot and caller mutations:
+`source-test.telos` after the `ListSource<Token>` snapshot and caller mutations:
 
 ```telos
 let tokenCursor = Cursor.new(tokenSource)
@@ -89,14 +89,14 @@ without producing additional diagnostics.
 ## 7. Relevant code path
 
 ```text
-phalcom-core/tests/core/modules/parse_package.rs
+telos-core/tests/core/modules/parse_package.rs
   -> runtime fixture runner
-  -> packages/parse/tests/runtime/src/core/source-test.ph
+  -> packages/parse/tests/runtime/src/core/source-test.telos
   -> Cursor<S>::current / Cursor<S>::advance.current
        result projection: Option<<S as Source>::Token>
   -> S = ListSource<Token>; Source::Token = Token
   -> compiler associated-invocation lowering fallback
-       phalcom-core/src/compiler/lib/associated.rs
+       telos-core/src/compiler/lib/associated.rs
        Err(CompilerError::AssociatedInvokeNotLoweredYet(...))
 ```
 
@@ -128,8 +128,8 @@ returns the Map for absent and present keys, and present removal changes size.
 
 | Evidence | Result |
 |---|---|
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections` | 13 passed; corrected Map test included |
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package` | 3 passed / 1 failed; project compile passes; 11/12 runtime fixtures pass |
+| `RUSTFLAGS='' cargo test -p telos-core --test core core_collections` | 13 passed; corrected Map test included |
+| `RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package` | 3 passed / 1 failed; project compile passes; 11/12 runtime fixtures pass |
 | Independent `parse_list_source_snapshot` focused tests | 2 passed in the preceding P5 closeout; retained G6.A evidence |
 
 No broad workspace tests, Clippy, or release certification were run. Those

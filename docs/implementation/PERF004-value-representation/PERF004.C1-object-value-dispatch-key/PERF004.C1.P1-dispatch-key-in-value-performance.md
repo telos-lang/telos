@@ -1,8 +1,8 @@
-# Phalcom `DispatchKey`-in-`Value` Performance Audit
+# Telos `DispatchKey`-in-`Value` Performance Audit
 
 ## Executive conclusion
 
-The optimization is architecturally sound, fits the direction already anticipated by the repository, and attacks a real measured residual cost in Phalcom's current dispatch path.
+The optimization is architecturally sound, fits the direction already anticipated by the repository, and attacks a real measured residual cost in Telos's current dispatch path.
 
 It should be implemented, but with a narrower and more precise purpose than “put the class ID in `Value`.”
 
@@ -45,7 +45,7 @@ compare InlineCache.dispatch_key
 cached method
 ```
 
-Phalcom's monomorphic inline cache already eliminated the expensive hierarchy lookup from the common cache-hit path. The remaining problem is that the VM still computes `receiver.class(self)` before it can determine whether that cache hits. The current implementation explicitly does this before probing the call-site cache. 
+Telos's monomorphic inline cache already eliminated the expensive hierarchy lookup from the common cache-hit path. The remaining problem is that the VM still computes `receiver.class(self)` before it can determine whether that cache hits. The current implementation explicitly does this before probing the call-site cache. 
 
 That means `DispatchKey` is not speculative architecture looking for a use. It removes work that is demonstrably still on every ordinary warm message send.
 
@@ -154,7 +154,7 @@ For ordinary heap objects, `Value::class()` first resolves the `ObjRef` through 
 
 This is not intrinsically bad for reflection:
 
-```phalcom
+```telos
 value.class
 ```
 
@@ -176,7 +176,7 @@ Today both operations use `ClassId`, forcing the cache guard through the more ex
 
 # 3. The existing inline cache makes `DispatchKey` especially useful
 
-Phalcom already has a real monomorphic inline cache.
+Telos already has a real monomorphic inline cache.
 
 Its current structure is conceptually:
 
@@ -217,7 +217,7 @@ hierarchy lookup = 0
 method hash lookup = 0
 ```
 
-Phalcom still performs:
+Telos still performs:
 
 ```text
 receiver.class(self)
@@ -446,7 +446,7 @@ heap data object        ├── same data behavior class ── same key
                        ┘
 ```
 
-This follows Phalcom's existing VM specification, which requires dispatch and reflection to use runtime behavior identity independently of physical storage representation. 
+This follows Telos's existing VM specification, which requires dispatch and reflection to use runtime behavior identity independently of physical storage representation. 
 
 ---
 
@@ -454,7 +454,7 @@ This follows Phalcom's existing VM specification, which requires dispatch and re
 
 Suppose:
 
-```phalcom
+```telos
 class User {
     name { ... }
 }
@@ -637,7 +637,7 @@ Correctness is more important than squeezing reuse into a namespace that already
 
 Every `User` instance:
 
-```phalcom
+```telos
 User.new(...)
 User.new(...)
 User.new(...)
@@ -695,7 +695,7 @@ effective dispatch key
 
 For:
 
-```phalcom
+```telos
 Some(user)
 ```
 
@@ -874,7 +874,7 @@ The few well-known key constants are a reasonable VM ABI detail.
 
 # 13. `Bool` demonstrates why keys must follow runtime classes
 
-Phalcom's object model distinguishes:
+Telos's object model distinguishes:
 
 ```text
 true.class  == True
@@ -929,7 +929,7 @@ may actually be less ambiguous than simply `dispatch_key`.
 
 Because consider:
 
-```phalcom
+```telos
 User
 ```
 
@@ -1037,7 +1037,7 @@ Trying to eliminate that duplication would destroy most of the value of the opti
 
 A critical prerequisite is that an ordinary object's runtime class must not mutate underneath copied `Value`s.
 
-Phalcom already has this property at the language level.
+Telos already has this property at the language level.
 
 The runtime implementation of setting an object's class rejects the operation with `InvalidSetClass`. 
 
@@ -1559,7 +1559,7 @@ This division is coherent as long as key assignment is canonical.
 
 # 30. Packed product storage is an important hidden interaction
 
-Phalcom's product representation stores components in different physical forms.
+Telos's product representation stores components in different physical forms.
 
 For a generic `Value` lane it persists both words:
 
@@ -1920,7 +1920,7 @@ but none are necessary to realize the initial benefit.
 
 # 38. Interaction with superinstructions
 
-Phalcom already fuses:
+Telos already fuses:
 
 ```text
 GetLocal + Invoke
@@ -2195,7 +2195,7 @@ The current repository already concludes that this is blocked by another represe
 
 So reserving the existing 24 metadata bits indefinitely for a hypothetical immediate 8-byte conversion is not especially compelling.
 
-If Phalcom eventually compresses `ObjRef` or changes heap addressing enough to make an 8-byte `Value` possible, the entire value representation will already require redesign.
+If Telos eventually compresses `ObjRef` or changes heap addressing enough to make an 8-byte `Value` possible, the entire value representation will already require redesign.
 
 At that point the location of `DispatchKey` will naturally be revisited.
 
@@ -2236,7 +2236,7 @@ Value:
 
 For:
 
-```phalcom
+```telos
 Some(Ok(user))
 ```
 
@@ -2560,19 +2560,19 @@ This will expose missing construction sites rapidly.
 
 | Area | File / subsystem | Change |
 |---|---|---|
-| Key type | `phalcom-core/src/value/` or dedicated runtime identity module | Add `DispatchKey` newtype, bounds, constants |
-| `Value` bits | `phalcom-core/src/value/repr.rs` | Allocate upper 24 bits, accessors, constructor integration |
-| Option/wrappers | `phalcom-core/src/value/option.rs` and future wrapper layer | Preserve base key while push/pop; effective-key override |
-| Class rows | `phalcom-core/src/heap/class.rs` | Add stable instance-behavior `DispatchKey` |
-| Key allocation | `phalcom-core/src/heap/mod.rs` | Allocate unique non-reused keys with class rows |
-| Universe | `phalcom-core/src/universe/core_classes.rs` | Assign well-known core keys |
-| Class construction | `phalcom-core/src/vm/api.rs` | Ensure dynamic class/metaclass rows get keys |
+| Key type | `telos-core/src/value/` or dedicated runtime identity module | Add `DispatchKey` newtype, bounds, constants |
+| `Value` bits | `telos-core/src/value/repr.rs` | Allocate upper 24 bits, accessors, constructor integration |
+| Option/wrappers | `telos-core/src/value/option.rs` and future wrapper layer | Preserve base key while push/pop; effective-key override |
+| Class rows | `telos-core/src/heap/class.rs` | Add stable instance-behavior `DispatchKey` |
+| Key allocation | `telos-core/src/heap/mod.rs` | Allocate unique non-reused keys with class rows |
+| Universe | `telos-core/src/universe/core_classes.rs` | Assign well-known core keys |
+| Class construction | `telos-core/src/vm/api.rs` | Ensure dynamic class/metaclass rows get keys |
 | Object values | VM allocation/factory paths | Replace raw unkeyed `Value::obj` publication |
-| ADTs | `phalcom-core/src/adt.rs`, `vm/adt.rs` | Cache behavior key in descriptors and Values |
-| Data | `phalcom-core/src/data.rs`, `vm/data.rs` | Same |
-| Products | `phalcom-core/src/product/storage.rs` | Ensure scalar constructors reconstruct canonical keys |
-| Dispatch IC | `phalcom-core/src/chunk.rs` | `class` → `dispatch_key` |
-| Invoke | `phalcom-core/src/vm/dispatch.rs` | Probe key before `Value::class` |
+| ADTs | `telos-core/src/adt.rs`, `vm/adt.rs` | Cache behavior key in descriptors and Values |
+| Data | `telos-core/src/data.rs`, `vm/data.rs` | Same |
+| Products | `telos-core/src/product/storage.rs` | Ensure scalar constructors reconstruct canonical keys |
+| Dispatch IC | `telos-core/src/chunk.rs` | `class` → `dispatch_key` |
+| Invoke | `telos-core/src/vm/dispatch.rs` | Probe key before `Value::class` |
 | Raw representation | product/trace/debug code | Permit and preserve key bits |
 | Equality | `value/repr.rs`, `value/mod.rs` | Confirm `==`, `Hash`, `===` contracts |
 | VM spec | `docs/specs/vm/values-and-objects.md` | Replace “reserved=zero” with normative key field |
@@ -2952,7 +2952,7 @@ I would add focused dispatch benchmarks before comparing the whole corpus.
 
 ### Monomorphic user object
 
-```phalcom
+```telos
 class Counter {
     value { 1 }
 }
@@ -2972,7 +2972,7 @@ This is the optimization's best-case intended target.
 
 Repeated send to:
 
-```phalcom
+```telos
 SomeClass.someClassMethod
 ```
 
@@ -2984,7 +2984,7 @@ This catches class-object/metaclass key handling.
 
 Repeated:
 
-```phalcom
+```telos
 x + 1
 ```
 
@@ -3411,7 +3411,7 @@ world_version answers:
 
 Those are three separate questions.
 
-Phalcom should represent them separately.
+Telos should represent them separately.
 
 ---
 
@@ -3441,7 +3441,7 @@ IC hit
 
 That is a cleaner abstraction boundary.
 
-It means Phalcom can later change:
+It means Telos can later change:
 
 ```text
 InstanceObject layout

@@ -1,7 +1,7 @@
 # F-001: `archon check packages/universe` fails
 
 **Status:** decision made (Option A chosen by the user); implementation not started.
-**Owner area:** Universe root identity (`phalcom-modules`, `phalcom-semantic`, `archon`, `phalcom-core`).
+**Owner area:** Universe root identity (`telos-modules`, `telos-semantic`, `archon`, `telos-core`).
 **Index:** [README](../README.md).
 
 ## Symptom
@@ -36,25 +36,25 @@ The current committed tree was not re-run on this command after the F-005 fix. E
 
 1. `archon/src/cli.rs` `act` runs `Builder::run` on the root request.
 2. `archon/src/build.rs` `ProjectGraph::visit` loads the root manifest. `manifest_authority_for` returns `ManifestAuthority::CompilerBuiltin` for `packages/universe/Archon.toml`, so the manifest is trusted. The package is still a source root in the plan.
-3. The plan is realized by `phalcom-core/src/toolchain/execute.rs` `check_package` (around line 288), then `check_package_from_resolved_graph` (`phalcom-core/src/modules/package_executable.rs` around line 217). The root becomes `ProjectIdentity::Resolved(2548718125)` (`phalcom-modules/src/project.rs` `load_root`, `persistent_project: true`).
+3. The plan is realized by `telos-core/src/toolchain/execute.rs` `check_package` (around line 288), then `check_package_from_resolved_graph` (`telos-core/src/modules/package_executable.rs` around line 217). The root becomes `ProjectIdentity::Resolved(2548718125)` (`telos-modules/src/project.rs` `load_root`, `persistent_project: true`).
 4. The root's modules therefore carry `Resolved(...)` identities. Universe-only rules compare the full `ModuleId`:
-   - `intrinsic_binding_for_source` (`phalcom-semantic/src/declarations.rs` around line 881) matches `ModuleId::universe(collections.pack)`. It never matches a `Resolved` module, so `Pack` is ordinary and `***:` is rejected.
+   - `intrinsic_binding_for_source` (`telos-semantic/src/declarations.rs` around line 881) matches `ModuleId::universe(collections.pack)`. It never matches a `Resolved` module, so `Pack` is ordinary and `***:` is rejected.
    - Native bindings (`UNIVERSE_BINDINGS`) and access rules (`MemberInaccessible`) use the same comparison.
-5. `***:` on an ordinary type raises `AnnotationUnsupported` (`phalcom-semantic/src/types/annotation.rs` around line 1628). In stage 1 that diagnostic was dropped by the static-body lowering path, which surfaced as the internal error. F-005 fixed that path.
+5. `***:` on an ordinary type raises `AnnotationUnsupported` (`telos-semantic/src/types/annotation.rs` around line 1628). In stage 1 that diagnostic was dropped by the static-body lowering path, which surfaced as the internal error. F-005 fixed that path.
 
 ## Known facts
 
-- The canonical Universe build works. It goes through `canonical_universe_program` (`phalcom-core/src/modules/canonical_universe.rs`) and `build_universe_artifact` (`phalcom-core/src/modules/universe_artifact_store.rs`). `artifacts/universe.telosc` is produced by it. That build uses the Universe identity, so the identity-keyed rules match.
-- `UNIVERSE_LIVE_ROOT_ENV` (`phalcom-modules/src/builtin.rs`) changes where Universe sources are read in live mode. It does not change identity. A live-mode identity override was searched for and not found.
-- The canonical build tolerates ordinary semantic diagnostics. In `phalcom-core/src/modules/canonical_universe.rs`, only two conditions fail it:
+- The canonical Universe build works. It goes through `canonical_universe_program` (`telos-core/src/modules/canonical_universe.rs`) and `build_universe_artifact` (`telos-core/src/modules/universe_artifact_store.rs`). `artifacts/universe.telosc` is produced by it. That build uses the Universe identity, so the identity-keyed rules match.
+- `UNIVERSE_LIVE_ROOT_ENV` (`telos-modules/src/builtin.rs`) changes where Universe sources are read in live mode. It does not change identity. A live-mode identity override was searched for and not found.
+- The canonical build tolerates ordinary semantic diagnostics. In `telos-core/src/modules/canonical_universe.rs`, only two conditions fail it:
   - a `NativeSignatureMismatch` diagnostic (lines around 323–329);
   - a match without a proven coverage proof (`ensure_executable_match_coverage`, line around 330).
   The comment around lines 534–539 says the canonical bootstrap "deliberately retains a narrow diagnostics baseline". So "canonical build succeeds" does not mean "zero diagnostics". The number of diagnostics the canonical snapshot carries is not yet measured.
-- The package pipeline needs a `Resolved` entry. `freeze_full_package` (`phalcom-core/src/modules/package_executable.rs` around line 241) rejects a non-resolved entry with "package executable entry is not a resolved package project". Changing identity inside `phalcom-modules` therefore breaks the package path, so the root has to be routed at the archon boundary.
+- The package pipeline needs a `Resolved` entry. `freeze_full_package` (`telos-core/src/modules/package_executable.rs` around line 241) rejects a non-resolved entry with "package executable entry is not a resolved package project". Changing identity inside `telos-modules` therefore breaks the package path, so the root has to be routed at the archon boundary.
 
 ## Measurement caveat
 
-The census below comes from the path-only experiment. That experiment matched `Pack` by path alone, so any user package with a `collections/pack.ph` module would have been treated as intrinsic. It was reverted. The census therefore shows what the root check reports when `Pack` is intrinsic, not what the committed tree reports. The committed tree has not been re-measured.
+The census below comes from the path-only experiment. That experiment matched `Pack` by path alone, so any user package with a `collections/pack.telos` module would have been treated as intrinsic. It was reverted. The census therefore shows what the root check reports when `Pack` is intrinsic, not what the committed tree reports. The committed tree has not been re-measured.
 
 ## Census (path-only experiment, 150 errors)
 
@@ -123,12 +123,12 @@ Reading: the bulk is native and access rules (`ImplBodylessMemberUnsupported`, `
 
 ## Options
 
-- **A (chosen).** Make the trusted Universe root compile under canonical identity. The user chose this option. The planned route is at the archon boundary (see *Plan*), because identity changes inside `phalcom-modules` break the package path.
+- **A (chosen).** Make the trusted Universe root compile under canonical identity. The user chose this option. The planned route is at the archon boundary (see *Plan*), because identity changes inside `telos-modules` break the package path.
 - **B (not chosen).** Stop treating `archon check packages/universe` as a gate. Keep the canonical build (`telos universe ensure` / `build_universe_artifact`) as the Universe gate. Make the root check fail with a clear message instead of an internal error.
 
 ## Plan for Option A
 
-1. **Census the canonical side.** Count the error diagnostics in `canonical_universe_formal_image()` (`phalcom-semantic/src/canonical_image.rs` around line 1683), `snapshot().all_diagnostics()` filtered to `Error`. Do this in a small test, not a debug print. Record the count, codes, and modules in this file.
+1. **Census the canonical side.** Count the error diagnostics in `canonical_universe_formal_image()` (`telos-semantic/src/canonical_image.rs` around line 1683), `snapshot().all_diagnostics()` filtered to `Error`. Do this in a small test, not a debug print. Record the count, codes, and modules in this file.
 2. **Decide the gate.** Options:
    - the root check passes when the canonical build succeeds and reports zero errors;
    - the root check passes when the canonical build succeeds, and reports the canonical diagnostics as warnings;

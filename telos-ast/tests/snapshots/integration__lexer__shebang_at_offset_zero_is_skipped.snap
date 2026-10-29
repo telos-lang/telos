@@ -1,0 +1,17 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"#!/usr/bin/env telos\\nlet x = 1\")"
+---
+[
+    Newline,
+    Let,
+    Identifier(
+        "x",
+    ),
+    Equal,
+    Int {
+        digits: "1",
+        radix: 10,
+    },
+    Eof,
+]

@@ -12,7 +12,7 @@ proof cache
 diagnostics/model reconstruction
 ```
 
-Keep solver backend isolated from Phalcom AST.
+Keep solver backend isolated from Telos AST.
 
 ## Semantic IDs
 

@@ -1,7 +1,7 @@
 # LANG007.C4.P2 — Static Value Model, Static Definitions, Evaluator Foundation, and Closed `const`
 ## Detailed Implementation Requirements Analysis
 
-**Project:** Telos / `aureat/phalcom-lang`<br>
+**Project:** Telos / `aureat/telos-lang`<br>
 **Checkpoint:** `LANG007.C4` — Structural Static Upgrade<br>
 **Plan:** `LANG007.C4.P2`<br>
 **Repository baseline audited for P2:** `main @ c2a938c7c195b1098891ecf0cd6940e89e32ee17`<br>
@@ -148,11 +148,11 @@ Therefore this document treats the live `c2a938...` source as implementation tru
 At minimum:
 
 ```text
-phalcom-ast/src/
+telos-ast/src/
     ast.rs
     parser.rs
 
-phalcom-semantic/src/
+telos-semantic/src/
     semantic_shard.rs
     snapshot.rs
     type_alias.rs
@@ -183,11 +183,11 @@ phalcom-semantic/src/
         fingerprint.rs
     metadata/export.rs
 
-phalcom-modules/src/
+telos-modules/src/
     interface.rs
     linker.rs
 
-phalcom-core/src/
+telos-core/src/
     modules/
         semantic_lowering.rs
         compile.rs
@@ -201,9 +201,9 @@ phalcom-core/src/
     value/*
     vm/dispatch.rs
 
-phalcom-core/tests/core/compiler/static_const.rs
+telos-core/tests/core/compiler/static_const.rs
 
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
 ```
 
 Relevant current numeric/value specifications and implementation were also checked because StaticValue equality/hash and numeric representation are P2 correctness requirements.
@@ -254,7 +254,7 @@ P2 should attach semantic value/body/result products to the static-constant iden
 
 ## 3.3 Top-level binding identity
 
-`phalcom-modules::linker::SymbolId` is the semantic identity of one module-owned binding:
+`telos-modules::linker::SymbolId` is the semantic identity of one module-owned binding:
 
 ```rust
 SymbolId {
@@ -323,7 +323,7 @@ GetLocalChecked / GetUpvalueChecked / GetGlobalChecked
 
 Static evaluator local slots are separate semantic storage.
 
-Do not reuse `ValueTag::UninitializedBinding` inside `phalcom-semantic`.
+Do not reuse `ValueTag::UninitializedBinding` inside `telos-semantic`.
 
 ## 3.6 Constructor/field products
 
@@ -1264,10 +1264,10 @@ Exact splitting into sub-arenas is mechanically flexible.
 
 ## 15.3 No runtime dependencies
 
-`phalcom-semantic` StaticValue must not contain:
+`telos-semantic` StaticValue must not contain:
 
 ```text
-phalcom_core::Value
+telos_core::Value
 ObjRef
 VM ClassId
 VM Symbol(u32)
@@ -1396,11 +1396,11 @@ at the compiler/runtime boundary.
 
 ## 17.1 Dependency impact
 
-`phalcom-semantic` currently does not depend on `num-bigint`.
+`telos-semantic` currently does not depend on `num-bigint`.
 
 P2 may need to add an exact-integer dependency or move/share a canonical numeric semantic type into an appropriate lower crate.
 
-Do not import `phalcom-core` merely to reuse runtime LargeInt.
+Do not import `telos-core` merely to reuse runtime LargeInt.
 
 ---
 
@@ -1896,7 +1896,7 @@ Use an explicit machine from P2 onward.
 Recommended modules:
 
 ```text
-phalcom-semantic/src/static_eval/
+telos-semantic/src/static_eval/
     mod.rs
     value.rs
     domain.rs
@@ -2662,7 +2662,7 @@ shared pure numeric semantic kernel
     └─ static evaluator wrapper
 ```
 
-provided the shared layer can remain below `phalcom-core` and does not introduce a semantic→core dependency.
+provided the shared layer can remain below `telos-core` and does not introduce a semantic→core dependency.
 
 If extracting the entire numeric kernel is too large for P2, P2 must at minimum copy the **spec semantics**, add edge parity tests, and record the duplication for later consolidation.
 
@@ -3785,14 +3785,14 @@ Likely primary P2 source changes.
 ## AST/parser
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     TypeAliasDef / new TypeDefinitionDef
     StaticDefinitionBody
     shared StaticDomainSyntax
     static generic parameter syntax if generalized
     possibly generalized static application expression syntax
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     canonical type declaration grammar
     generic-before-result-domain order
     = expression vs lexical block
@@ -3805,7 +3805,7 @@ phalcom-ast/src/parser.rs
 New likely module:
 
 ```text
-phalcom-semantic/src/static_eval/
+telos-semantic/src/static_eval/
     mod.rs
     value.rs
     domain.rs
@@ -3822,28 +3822,28 @@ phalcom-semantic/src/static_eval/
 ## Existing semantic integration
 
 ```text
-phalcom-semantic/src/lib.rs
+telos-semantic/src/lib.rs
 
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/semantic_shard.rs
     static definition/constant source maps + input fingerprints
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
     StaticValueStore / static product accessors
 
-phalcom-semantic/src/type_alias.rs
+telos-semantic/src/type_alias.rs
     compatibility projection from StaticDefinition
 
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/declarations.rs
     declaration shell / static-definition relation
 
-phalcom-semantic/src/types/
+telos-semantic/src/types/
     denotation.rs
     annotation.rs
     parameter.rs
     type_member.rs (shared domain or adapter)
     outcome.rs        (static value budget dimension if adopted)
 
-phalcom-semantic/src/checker/
+telos-semantic/src/checker/
     context.rs
     analysis.rs / new static analysis product
     expression.rs
@@ -3852,7 +3852,7 @@ phalcom-semantic/src/checker/
     typed_expr.rs
     associated.rs as needed
 
-phalcom-semantic/src/db/
+telos-semantic/src/db/
     key.rs
     product.rs
     query.rs
@@ -3863,32 +3863,32 @@ phalcom-semantic/src/db/
 ## Modules
 
 ```text
-phalcom-modules/src/interface.rs
+telos-modules/src/interface.rs
     likely no conceptual new category; may expose declared static contract metadata if needed
 
-phalcom-modules/src/linker.rs
+telos-modules/src/linker.rs
     consume SymbolId identity; no runtime-slot semantics
 ```
 
 ## Core lowering
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     static constant lowering/materialization specs
 
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     transport semantic products
 
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs
     replace P1 unmaterialized barrier with semantic descriptor consumption
 ```
 
 If P2-M2:
 
 ```text
-phalcom-core constant/chunk/materialization helpers
+telos-core constant/chunk/materialization helpers
 value/runtime creation only at compiler/runtime materialization boundary
 ```
 
@@ -3897,8 +3897,8 @@ value/runtime creation only at compiler/runtime materialization boundary
 Minimum:
 
 ```text
-phalcom-semantic/src/source_index/*
-phalcom-lsp hover/navigation only where new body/parameters otherwise become invisible
+telos-semantic/src/source_index/*
+telos-lsp hover/navigation only where new body/parameters otherwise become invisible
 ```
 
 P9 owns full tooling polish.
@@ -3935,7 +3935,7 @@ source index semantic identity
 Do not reuse as semantic execution:
 
 ```text
-phalcom-core VM
+telos-core VM
 Bytecode evaluator
 runtime primitive function pointers
 Compiler constant folding
@@ -4470,7 +4470,7 @@ Architectural differences require consultation; mechanical drift may be adapted.
 Do not:
 
 1. use the VM as compile-time evaluator;
-2. reuse `phalcom_core::Value` as StaticValue;
+2. reuse `telos_core::Value` as StaticValue;
 3. store VM `Symbol(u32)` in StaticValue;
 4. make every static value a TypeData;
 5. reinterpret `N: Int` as a KindId named Int;
@@ -4628,7 +4628,7 @@ P2 should not be marked implemented merely because `const 40 + 2` evaluates.
 
 ## Static values
 
-- [ ] no `phalcom-core` dependency;
+- [ ] no `telos-core` dependency;
 - [ ] exact/unbounded Int;
 - [ ] correct Float edge semantics;
 - [ ] String content semantics;
@@ -4698,7 +4698,7 @@ P2 should not be marked implemented merely because `const 40 + 2` evaluates.
 
 C4.P2 is complete only when:
 
-1. `const` is actually evaluated in `phalcom-semantic`, not merely blocked from runtime lowering;
+1. `const` is actually evaluated in `telos-semantic`, not merely blocked from runtime lowering;
 2. top-level static constants have canonical semantic identity and query products;
 3. constant value contents participate in dependency fingerprints;
 4. StaticValue is independent of runtime `Value`, ObjRef, VM symbols, and runtime allocation identity;

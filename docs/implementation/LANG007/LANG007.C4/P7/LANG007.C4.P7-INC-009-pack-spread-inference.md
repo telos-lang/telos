@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C4`
 - Plan: `LANG007.C4.P7`
 - Task/Gate: `T10 / G10` (Pack map/filter/fold source acceptance)
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `main`
 - Starting revision: `cb8a068c`
 - Current revision: `cb8a068c` plus uncommitted P7 work
@@ -46,7 +46,7 @@ checks without diagnostics, yet its outer expression is `Blocked(UnknownType
 
 ## 6. Minimal reproduction
 
-During a focused `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic
+During a focused `RUSTFLAGS='' cargo test -p telos-semantic --test semantic
 source_pack_spread_uses_checked_constructor_lanes -- --nocapture` probe, a
 workspace with:
 

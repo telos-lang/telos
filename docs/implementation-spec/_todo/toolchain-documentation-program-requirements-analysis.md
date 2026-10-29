@@ -1,7 +1,7 @@
 # Telos / Archon Toolchain Documentation Program — Full Requirements Analysis
 
 **Status:** planning analysis  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against:** `main` at `a563731a709c23dcf44e5f7a54221da5a7eff28c`  
 **Target documentation roots:**
 
@@ -23,7 +23,7 @@ A central architectural rule should govern the whole program:
 The plan also needs two subsystems that should no longer remain incidental:
 
 1. **Artifact introspection and rich extraction.** `telos inspect` currently parses the container and reports only header and section-directory information. The CLI already reserves `modules`, `semantic`, `queries`, and `metadata`, but those topics are explicitly unavailable. This should become a first-class typed introspection subsystem able to extract bounded, validated, structured information from `.telosc` artifacts without granting runtime or compiler authority.
-2. **Unified pretty diagnostics and tool output.** The repository now has a shared `phalcom-diagnostics` crate with semantic rendering roles, glyphs, source snippets, `ReportSection`, and `RenderConfig`, plus an accepted decision that the renderer remains in-house. Toolchain, registry, artifact, cache, build, and inspection failures should be expressed as structured diagnostic data and rendered through this substrate in the same visual design direction as the runtime traceback and current compiler diagnostics. They should not develop a separate `println!`-based visual language.
+2. **Unified pretty diagnostics and tool output.** The repository now has a shared `telos-diagnostics` crate with semantic rendering roles, glyphs, source snippets, `ReportSection`, and `RenderConfig`, plus an accepted decision that the renderer remains in-house. Toolchain, registry, artifact, cache, build, and inspection failures should be expressed as structured diagnostic data and rendered through this substrate in the same visual design direction as the runtime traceback and current compiler diagnostics. They should not develop a separate `println!`-based visual language.
 
 The final documentation program should therefore cover the entire local developer ecosystem first, while deliberately leaving remote GitHub release downloads and remote package registries as later transports over the same local authorities and transactions.
 
@@ -127,7 +127,7 @@ The new specification should require:
 
 ## 1.4 Existing diagnostic substrate
 
-The repository has a standalone `phalcom-diagnostics` crate exporting:
+The repository has a standalone `telos-diagnostics` crate exporting:
 
 ```rust
 Severity
@@ -158,7 +158,7 @@ The current renderer already supports:
 - explanation/guidance/context/trace sections;
 - traceback-specific rendering in the same visual family.
 
-Therefore all new Archon/Telos toolchain diagnostics should build on `phalcom-diagnostics`. A second visual/reporting substrate would violate current architectural direction.
+Therefore all new Archon/Telos toolchain diagnostics should build on `telos-diagnostics`. A second visual/reporting substrate would violate current architectural direction.
 
 ---
 
@@ -1479,7 +1479,7 @@ Do not make this a first milestone requirement, but design report types so compa
 
 > **Errors and reports are structured data first. Human terminal output and JSON are renderings of the same semantic event.**
 
-## 8.2 Reuse `phalcom-diagnostics`
+## 8.2 Reuse `telos-diagnostics`
 
 Do not create a separate Archon renderer.
 
@@ -2434,7 +2434,7 @@ Recommended slices:
 - `ArchonHostPaths`;
 - path overrides;
 - `archon paths`;
-- structured CLI diagnostic adapter around `phalcom-diagnostics`;
+- structured CLI diagnostic adapter around `telos-diagnostics`;
 - shared color/plain config.
 
 ## Slice C — Local immutable toolchain store
@@ -2564,7 +2564,7 @@ This avoids ambiguity with toolchain release engineering.
 
 No runtime initialization or semantic publication is required to inspect artifact facts.
 
-## Decision: toolchain diagnostics use `phalcom-diagnostics`
+## Decision: toolchain diagnostics use `telos-diagnostics`
 
 No second renderer.
 
@@ -2693,12 +2693,12 @@ render_json
 ## Artifact container
 
 ```text
-phalcom-compiler-artifact/src/container.rs
-phalcom-compiler-artifact/src/header.rs
-phalcom-compiler-artifact/src/module_world*.rs
-phalcom-compiler-artifact/src/query.rs
-phalcom-compiler-artifact/src/metadata.rs
-phalcom-compiler-artifact/src/executable/
+telos-compiler-artifact/src/container.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/module_world*.rs
+telos-compiler-artifact/src/query.rs
+telos-compiler-artifact/src/metadata.rs
+telos-compiler-artifact/src/executable/
 ```
 
 Important anchors:
@@ -2717,19 +2717,19 @@ ValidationLimits
 ## Compiler artifact loading
 
 ```text
-phalcom-core/src/modules/telosc_staging.rs
-phalcom-core/src/modules/telosc_compiler_wire.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-core/src/modules/package_artifact.rs
-phalcom-core/src/modules/package_image.rs
+telos-core/src/modules/telosc_staging.rs
+telos-core/src/modules/telosc_compiler_wire.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-core/src/modules/package_artifact.rs
+telos-core/src/modules/package_image.rs
 ```
 
 ## Incremental compiler
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/
+telos-semantic/src/canonical_image.rs
 ```
 
 Important anchors:
@@ -2744,12 +2744,12 @@ CanonicalSemanticQueryImage
 ## Diagnostics
 
 ```text
-phalcom-diagnostics/src/lib.rs
-phalcom-diagnostics/src/report.rs
-phalcom-diagnostics/src/snippet.rs
-phalcom-diagnostics/src/style.rs
+telos-diagnostics/src/lib.rs
+telos-diagnostics/src/report.rs
+telos-diagnostics/src/snippet.rs
+telos-diagnostics/src/style.rs
 
-phalcom-core/src/diagnostics/traceback.rs
+telos-core/src/diagnostics/traceback.rs
 ```
 
 Important anchors:

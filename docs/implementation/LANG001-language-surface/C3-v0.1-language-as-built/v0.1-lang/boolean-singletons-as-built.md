@@ -1,6 +1,6 @@
 # U11 — Bool tower: abstract `Bool` + `True`/`False` singletons (as-built)
 
-- **Status:** ✅ Landed — `23cafe2` (Rust wiring) → `96b440c` (`core.ph` skeletons + fixtures) → `c0e1066` (docs: STATE + object-model §3/§4 reconciliation + the implementation spec). In-tree on `main`, no worktree.
+- **Status:** ✅ Landed — `23cafe2` (Rust wiring) → `96b440c` (`core.telos` skeletons + fixtures) → `c0e1066` (docs: STATE + object-model §3/§4 reconciliation + the implementation spec). In-tree on `main`, no worktree.
 - **Realizes:** [TDR-0004](../../../../decisions/accepted/0004-boolean-as-abstract-bool-with-true-false.md) (Bool as abstract with True/False); spec [object-model §3](../../../spec/current/object-model.md) (value representation), [§4](../../../spec/current/object-model.md) (core class catalog), [§5](../../../spec/current/object-model.md) (metaclass tower). Governed by the U11 implementation spec (`U11-implementation-spec.md`, superseding `U11-plan.md`; folded into this spec, see git history). Consumes U5's sacred-selector inliner ([TDR-0016](../../../../decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md)) and U-CORE-2's `ifTrue`/`ifFalse` `Some`-lift.
 - **Reviewer gate:** **OFF** per STATE.md policy — self-verified (proved `true.class == True` **and** `ifTrue`→`Some` / `and`/`or` short-circuit through the split).
 
@@ -20,7 +20,7 @@ new `Value` variant** (`Value::Bool(b)` unchanged).
 - Value rendering is unchanged: `System.print(true)` → `true`, so every existing golden stays
   byte-identical.
 
-```phalcom
+```telos
 System.print(true.class == True)        // → true
 System.print(True.superclass == Bool)   // → true
 System.print(true.not)                  // → false  (inherited from Bool)
@@ -43,12 +43,12 @@ System.print(true.ifTrue { 42 }.isSome) // → true   (U-CORE-2 Some-lift surviv
   parent); two `pub true_class` / `pub false_class` fields on the `CoreClasses` struct + the
   returned literal.
 - **`vm.rs::install_core`** — `add_class!(true_class)` / `add_class!(false_class)` bind the
-  `"True"`/`"False"` globals and insert them into `self.classes` (so the `core.ph` reopens
+  `"True"`/`"False"` globals and insert them into `self.classes` (so the `core.telos` reopens
   resolve the bootstrapped rows rather than forging shadows).
 - **`primitive/mod.rs`** — `ClassName::True = "True"` / `ClassName::False = "False"` consts
   (capitalized class names, distinct from `ObjectName::True/False` = the value spellings
   `"true"`/`"false"`).
-- **`core.ph`** — empty `class True {}` / `class False {}` reopens for surface-visibility
+- **`core.telos`** — empty `class True {}` / `class False {}` reopens for surface-visibility
   parity; harmless no-ops (their globals name the class objects, so `DefineGlobal` re-emits
   the same binding — unlike `None`, whose global names a singleton *value*). No method bodies.
 - **Untouched (spec-confirmed):** `boolean.rs`, `primitive/boolean.rs` (sacred primitives +
@@ -85,11 +85,11 @@ System.print(true.ifTrue { 42 }.isSome) // → true   (U-CORE-2 Some-lift surviv
 - **Doc-only reconciliation:** object-model.md §3/§4 updated to make `True`/`False`
   surface-visible and `Bool` abstract (`c0e1066`) — resolving the pre-existing drift vs ADR-0004.
 - **Scheduling constraint (BD-U11-SCHED):** U11's Rust write-set (`universe.rs::create_core_classes`,
-  `CoreClasses`, `core.ph` Bool area) collides with U-CORE-1/4/6; it must not be co-scheduled in
+  `CoreClasses`, `core.telos` Bool area) collides with U-CORE-1/4/6; it must not be co-scheduled in
   the same parallel wave. Landed first as recommended.
 
 ## Sources
 - Forge: `U11-implementation-spec.md`, `U11-plan.md` (folded into this spec; see git history), [STATE.md](../../archive/phase2/u0-state.md) "U11 — LANDED".
 - Commits `23cafe2`, `96b440c`, `c0e1066`.
-- Code: `phalcom-core/src/{value,universe,vm}.rs`, `phalcom-core/src/primitive/mod.rs`,
-  `core/core.ph`; docs `../../../../__unstructured__/spec/object-model.md` §3/§4.
+- Code: `telos-core/src/{value,universe,vm}.rs`, `telos-core/src/primitive/mod.rs`,
+  `core/core.telos`; docs `../../../../__unstructured__/spec/object-model.md` §3/§4.

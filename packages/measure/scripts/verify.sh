@@ -1,20 +1,20 @@
 #!/usr/bin/env sh
 set -eu
 
-PHALCOM_BIN="${PHALCOM_BIN:-phalcom}"
+TELOS_BIN="${TELOS_BIN:-telos}"
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
-"$PHALCOM_BIN" "$ROOT"
-"$PHALCOM_BIN" "$ROOT/tests/runtime"
-"$PHALCOM_BIN" "$ROOT/tests/projects/custom-units"
-"$PHALCOM_BIN" "$ROOT/tests/projects/custom-units-consumer"
+"$TELOS_BIN" "$ROOT"
+"$TELOS_BIN" "$ROOT/tests/runtime"
+"$TELOS_BIN" "$ROOT/tests/projects/custom-units"
+"$TELOS_BIN" "$ROOT/tests/projects/custom-units-consumer"
 
-for file in "$ROOT"/tests/compile/pass/*.ph; do
-  "$PHALCOM_BIN" "$file"
+for file in "$ROOT"/tests/compile/pass/*.telos; do
+  "$TELOS_BIN" "$file"
 done
 
-for file in "$ROOT"/tests/compile/fail/*.ph; do
-  if "$PHALCOM_BIN" "$file" >/dev/null 2>&1; then
+for file in "$ROOT"/tests/compile/fail/*.telos; do
+  if "$TELOS_BIN" "$file" >/dev/null 2>&1; then
     echo "expected compile failure but program succeeded: $file" >&2
     exit 1
   fi

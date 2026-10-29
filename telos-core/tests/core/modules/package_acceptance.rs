@@ -1,0 +1,486 @@
+//! Real package execution and runtime known-answer proofs across artifact boundaries.
+
+use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
+use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_MODULE_WORLD};
+use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+use telos_compiler_artifact::executable::module::PortableLinkedReadV1;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::module_world::{SemanticEdgeKindV1, SemanticNodeV1, SpanV1};
+use telos_compiler_artifact::module_world_v5::{ExternalModuleIndex, ModuleRefV1, ModuleWorldV5, SemanticEdgeV2, SemanticNodeV2, SemanticRowV2};
+use telos_compiler_artifact::section::SectionKind;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, load_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
+use telos_core::modules::compile::{AnalyzedProgram, EntrySelection, ProgramAnalyzer, ProgramCompiler};
+use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+use telos_core::vm::{BufferedOutput, VM};
+use telos_type_meta::allocation::AllocationBudget;
+use telos_type_meta::identity::StableProjectRef;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const RUNNER: &str = "modules_package_acceptance::fresh_process_package_acceptance_runner";
+fn sha1_entry(scratch: &Path) -> EntrySelection {
+    EntrySelection::Project(scratch.join("sha1-vectors"))
+}
+
+fn package_conformance_project(scratch: &Path, package: &str) -> PathBuf {
+    let repo_package = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../packages/{package}"));
+    let project = scratch.join(format!("{package}-conformance"));
+    let dependency = project.join(package);
+    copy_source(&repo_package, &dependency);
+    copy_source(&repo_package.join("tests/src"), &project.join("src"));
+    copy_source(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit"), &project.join("testkit"));
+
+    let namespace = format!("{package}_tests");
+    let manifest = format!(
+        "[package]\nname = \"{package}-conformance\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}-conformance\"\nentry = \"{namespace}.main\"\n\n[dependencies]\n{package} = {{ path = \"{package}\" }}\ntestkit = {{ path = \"testkit\" }}\n"
+    );
+    std::fs::write(project.join("Archon.toml"), manifest).unwrap();
+    project
+}
+
+fn universe_path(scratch: &Path) -> PathBuf {
+    let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| scratch.join("universe.telosc"));
+    if !path.is_file() {
+        let program = canonical_universe_program().expect("current canonical Universe program");
+        let built = build_full_universe_telosc(program, &ValidationLimits::default()).expect("build current full Universe artifact");
+        write_full_universe_telosc(&path, &built).expect("save full Universe artifact for fresh processes");
+    }
+    let loaded = load_universe_telosc(&path, &ValidationLimits::default()).expect("validate full Universe artifact");
+    assert!(loaded.has_portable_executable());
+    path
+}
+
+fn child(universe: &Path, scratch: &Path, mode: &str) -> Output {
+    Command::new(std::env::current_exe().unwrap())
+        .args([RUNNER, "--exact", "--nocapture", "--test-threads=1"])
+        .env("TELOS_TEST_PACKAGE_ACCEPTANCE_UNIVERSE", universe)
+        .env("TELOS_TEST_PACKAGE_ACCEPTANCE_ROOT", scratch)
+        .env("TELOS_TEST_PACKAGE_ACCEPTANCE_MODE", mode)
+        .env("TELOS_DENY_SOURCE_BOOTSTRAP", "1")
+        .output()
+        .expect("run isolated artifact acceptance process")
+}
+
+fn successful_child(universe: &Path, scratch: &Path, mode: &str) -> Output {
+    let output = child(universe, scratch, mode);
+    assert!(
+        output.status.success(),
+        "{mode}: stdout={}\nstderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+fn assert_package_conformance_runs_on_source_and_artifact_vms(package: &str) {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = package_conformance_project(scratch.path(), package);
+    let expected = source_output(EntrySelection::Project(project.clone()));
+    let universe = universe_path(scratch.path());
+    let mode = format!("{package}-conformance");
+    let output = successful_child(&universe, scratch.path(), &mode);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let begin = format!("BEGIN_{mode}\n");
+    let end = format!("END_{mode}\n");
+    let actual = stdout.split_once(&begin).unwrap().1.split_once(&end).unwrap().0;
+    assert_eq!(
+        actual.as_bytes(),
+        expected,
+        "{package} conformance output differs between source and artifact Universe VMs"
+    );
+}
+
+fn copy_source(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let destination = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_source(&entry.path(), &destination);
+        } else {
+            std::fs::copy(entry.path(), destination).unwrap();
+        }
+    }
+}
+
+fn slotmap_copy(scratch: &Path) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/slotmap");
+    let target = scratch.join("slotmap");
+    copy_source(&source.join("src"), &target.join("src"));
+    std::fs::copy(source.join("Archon.toml"), target.join("Archon.toml")).unwrap();
+    target
+}
+
+fn source_output(entry: EntrySelection) -> Vec<u8> {
+    let analyzed = ProgramAnalyzer::analyze_entry_selection(entry).expect("source-backed analysis");
+    analyzed_output(&analyzed)
+}
+
+fn analyzed_output(analyzed: &AnalyzedProgram) -> Vec<u8> {
+    let compiled = ProgramCompiler::compile_analyzed(analyzed).expect("source-backed compilation");
+    let sink = BufferedOutput::new();
+    let output = sink.handle();
+    VM::new_with_output(Box::new(sink)).run_compiled(&compiled).expect("source-backed execution");
+    output.bytes()
+}
+
+fn assert_data_root_order_is_insertion_independent(analyzed: &AnalyzedProgram) {
+    use telos_core::modules::semantic_lowering::data_construction_type_roots;
+    use telos_semantic::checker::CallableAnalysisTable;
+    use std::sync::Arc;
+    let mut rows = analyzed.semantic.callable_analyses.iter().collect::<Vec<_>>();
+    rows.sort_by_key(|(callable, _)| *callable);
+    let snapshot = |reversed| {
+        let mut table = CallableAnalysisTable::new();
+        let mut ordered = rows.clone();
+        if reversed {
+            ordered.reverse();
+        }
+        for (callable, analysis) in ordered {
+            table.insert_source(callable.clone(), analysis.clone()).unwrap();
+        }
+        analyzed.semantic.as_ref().clone().with_callable_analyses(Arc::new(table))
+    };
+    let forward = snapshot(false);
+    let reverse = snapshot(true);
+    let mut multiple_roots = false;
+    for module in analyzed.linked.modules.keys() {
+        let roots = data_construction_type_roots(module, &forward).unwrap();
+        multiple_roots |= roots.len() > 1;
+        assert_eq!(
+            roots,
+            data_construction_type_roots(module, &reverse).unwrap(),
+            "data root ordinal order in {module}"
+        );
+    }
+    assert!(multiple_roots, "fixture must discriminate data-construction ordinal swaps");
+}
+
+#[test]
+fn slotmap_full_package_executes_after_source_removal_and_rejects_hostile_dependencies() {
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = universe_path(scratch.path());
+    let package = slotmap_copy(scratch.path());
+    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(package.clone())).unwrap();
+    assert_data_root_order_is_insertion_independent(&analyzed);
+    let expected = analyzed_output(&analyzed);
+    assert!(String::from_utf8_lossy(&expected).contains("Socrates key is stale"));
+    successful_child(&universe, scratch.path(), "build");
+    std::fs::remove_dir_all(package.join("src")).unwrap();
+    assert_eq!(std::fs::read(package.join("src/main.telos")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    successful_child(&universe, scratch.path(), "source-unavailable");
+    let output = successful_child(&universe, scratch.path(), "run");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let actual = stdout
+        .split_once("BEGIN_SLOTMAP_ARTIFACT\n")
+        .unwrap()
+        .1
+        .split_once("END_SLOTMAP_ARTIFACT\n")
+        .unwrap()
+        .0;
+    assert_eq!(actual.as_bytes(), expected);
+}
+
+#[test]
+fn slotmap_full_package_bytes_are_stable_across_processes_and_checkout_paths() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let universe = universe_path(first.path());
+    slotmap_copy(first.path());
+    slotmap_copy(second.path());
+    successful_child(&universe, first.path(), "build");
+    successful_child(&universe, second.path(), "build");
+    let first_bytes = std::fs::read(first.path().join("slotmap.telosc")).unwrap();
+    let second_bytes = std::fs::read(second.path().join("slotmap.telosc")).unwrap();
+    if first_bytes != second_bytes {
+        let limits = ValidationLimits::default();
+        let a = TeloscContainerView::parse(&first_bytes, &limits).unwrap();
+        let b = TeloscContainerView::parse(&second_bytes, &limits).unwrap();
+        eprintln!("first header: {:?}\nsecond header: {:?}", a.header(), b.header());
+        panic!(
+            "fresh-process package artifact bytes differ ({} vs {}); retained {} and {}",
+            first_bytes.len(),
+            second_bytes.len(),
+            first.keep().display(),
+            second.keep().display()
+        );
+    }
+}
+
+#[test]
+fn sha1_known_answer_vectors_execute_on_source_and_artifact_vms() {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scratch.path().join("sha1-vectors");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(
+        project.join("Archon.toml"),
+        "[package]\nname = \"sha1_vectors\"\nnamespace = \"sha1_vectors\"\nversion = \"0.0.0\"\n[lib]\n[[bin]]\nname = \"sha1_vectors\"\nentry = \"sha1_vectors.main\"\n",
+    )
+    .unwrap();
+    std::fs::write(project.join("src/.telos"), "expose .main\n").unwrap();
+    std::fs::write(project.join("src/main.telos"), include_str!("../../../../packages/uuid/tests/src/sha1-test.telos")).unwrap();
+    assert_eq!(source_output(sha1_entry(scratch.path())), b"PASS uuid-sha1\n");
+    let universe = universe_path(scratch.path());
+    let output = successful_child(&universe, scratch.path(), "sha1");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("PASS uuid-sha1\n"));
+}
+
+#[test]
+fn uuid_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("uuid");
+}
+
+#[test]
+fn snowflake_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("snowflake");
+}
+
+#[test]
+fn nanoid_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("nanoid");
+}
+
+fn replace_section(bytes: &[u8], kind: SectionKind, payload: Vec<u8>) -> Vec<u8> {
+    let view = TeloscContainerView::parse(bytes, &ValidationLimits::default()).unwrap();
+    let mut header = view.header().clone();
+    header.artifact_digest = ArtifactDigest::ZERO;
+    if kind == SectionKind::ModuleWorld {
+        header.interface_digest = ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &payload);
+    }
+    let mut builder = TeloscContainerBuilder::new(header);
+    for entry in view.directory() {
+        let section = if entry.kind == kind {
+            payload.clone()
+        } else {
+            view.require_section(entry.kind).unwrap().to_vec()
+        };
+        builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+    }
+    builder.build().unwrap()
+}
+
+#[test]
+fn fresh_process_package_acceptance_runner() {
+    let Some(universe) = std::env::var_os("TELOS_TEST_PACKAGE_ACCEPTANCE_UNIVERSE") else {
+        return;
+    };
+    assert_eq!(std::env::var("TELOS_DENY_SOURCE_BOOTSTRAP").as_deref(), Ok("1"));
+    let count = telos_semantic::canonical_image::canonical_universe_formal_image_build_count;
+    assert_eq!(count(), 0);
+    let limits = ValidationLimits::default();
+    let universe = load_universe_telosc(Path::new(&universe), &limits).expect("load artifact Universe");
+    let scratch = PathBuf::from(std::env::var_os("TELOS_TEST_PACKAGE_ACCEPTANCE_ROOT").unwrap());
+    let artifact = scratch.join("slotmap.telosc");
+    let mode = std::env::var("TELOS_TEST_PACKAGE_ACCEPTANCE_MODE").unwrap();
+    match mode.as_str() {
+        "build" => {
+            let built = build_full_package_telosc(scratch.join("slotmap"), &universe, &[], &limits).expect("build real SlotMap full package artifact");
+            let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("validate built package artifact");
+            assert!(loaded.is_executable());
+            assert_eq!(loaded.modules().len(), 4);
+            std::fs::write(artifact, built.bytes).unwrap();
+        }
+        "source-unavailable" => {
+            assert!(!scratch.join("slotmap/src").exists());
+            assert!(
+                build_full_package_telosc(scratch.join("slotmap"), &universe, &[], &limits).is_err(),
+                "source-backed package build must fail after source removal"
+            );
+        }
+        "run" => {
+            assert!(!scratch.join("slotmap/src").exists());
+            let bytes = std::fs::read(artifact).unwrap();
+            let reject = |candidate: &[u8], dependencies: &[Vec<u8>], reason: &str| {
+                let error = load_package_telosc_from_bytes(candidate, &universe, dependencies, &limits)
+                    .err()
+                    .expect("hostile package must be rejected");
+                assert!(error.to_string().contains(reason), "expected {reason}: {error}");
+                assert!(
+                    load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).is_ok(),
+                    "valid retry after rejection"
+                );
+            };
+            reject(&bytes, std::slice::from_ref(&bytes), "one artifact twice");
+            let mut corrupted = bytes.clone();
+            *corrupted.last_mut().unwrap() ^= 1;
+            reject(&corrupted, &[], "digest");
+            let view = TeloscContainerView::parse(&bytes, &limits).unwrap();
+            let mut world = ModuleWorldV5::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+            // Add a referenced unknown upstream module without invalidating
+            // existing semantic runtime-requirement dependencies.
+            let mut external = world.external_modules.last().expect("SlotMap uses Universe modules").clone();
+            let mut path = external.path.to_vec();
+            path.push("missing_for_artifact_test".into());
+            external.path = path.into_boxed_slice();
+            let index = ExternalModuleIndex(u32::try_from(world.external_modules.len()).unwrap());
+            world.external_modules.push(external);
+            let edge = SemanticEdgeV2 {
+                target: SemanticNodeV2::Module {
+                    module: ModuleRefV1::External { module: index },
+                },
+                kind: SemanticEdgeKindV1::TypeReference,
+                span: SpanV1 { start: 0, end: 0 },
+            };
+            if let Some(row) = world.semantic_rows.first_mut() {
+                row.edges.push(edge);
+            } else {
+                world.semantic_rows.push(SemanticRowV2 {
+                    node: SemanticNodeV1::Module { module: world.entry },
+                    edges: vec![edge],
+                });
+            }
+            world.refresh_portable_topology_fingerprint().unwrap();
+            reject(
+                &replace_section(&bytes, SectionKind::ModuleWorld, world.encode().unwrap()),
+                &[],
+                "absent from admitted prefix",
+            );
+            let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+            let mut executable = ExecutableImageV1::decode(
+                view.require_section(SectionKind::Executable).unwrap(),
+                &limits,
+                &ExecutableImageLimitsV1::default(),
+                &mut budget,
+            )
+            .unwrap();
+            let read = executable
+                .modules
+                .iter_mut()
+                .flat_map(|module| module.linked_reads.iter_mut())
+                .find(|read| match read {
+                    PortableLinkedReadV1::Module { module }
+                    | PortableLinkedReadV1::Binding { module, .. }
+                    | PortableLinkedReadV1::StaticConstant { module, .. } => {
+                        matches!(&module.project, StableProjectRef::Builtin { .. })
+                    }
+                })
+                .expect("SlotMap executable has upstream Universe linked reads");
+            let (PortableLinkedReadV1::Module { module } | PortableLinkedReadV1::Binding { module, .. } | PortableLinkedReadV1::StaticConstant { module, .. }) =
+                read;
+            module.path = vec!["missing_for_artifact_test".into()].into_boxed_slice();
+            reject(
+                &replace_section(&bytes, SectionKind::Executable, executable.encode().unwrap()),
+                &[],
+                "absent from the prefix image",
+            );
+            let loaded = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).unwrap();
+            let mut vm = universe.new_vm().expect("source-free Universe VM");
+            println!("BEGIN_SLOTMAP_ARTIFACT");
+            loaded.install_into(&mut vm).expect("initialize SlotMap from package bytecode");
+            println!("END_SLOTMAP_ARTIFACT");
+        }
+        "sha1" => {
+            let compiled = universe
+                .compile_user_entry(sha1_entry(&scratch))
+                .expect("compile SHA-1 known answers over artifact authority");
+            universe
+                .new_vm()
+                .expect("artifact Universe VM")
+                .run_compiled(&compiled)
+                .expect("artifact-backed SHA-1 known answers");
+        }
+        "uuid-conformance" | "snowflake-conformance" | "nanoid-conformance" => {
+            let project = scratch.join(&mode);
+            let entry = EntrySelection::Project(project);
+            let compiled = universe
+                .compile_user_entry(entry)
+                .expect("compile package conformance against artifact Universe");
+            println!("BEGIN_{mode}");
+            universe
+                .new_vm()
+                .expect("artifact Universe VM")
+                .run_compiled(&compiled)
+                .expect("execute package conformance against artifact Universe");
+            println!("END_{mode}");
+        }
+        "parse-build" => {
+            let built = build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).expect("build real Parse full package artifact");
+            let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("validate built Parse package artifact");
+            assert!(loaded.is_executable());
+            std::fs::write(scratch.join("parse.telosc"), built.bytes).unwrap();
+        }
+        "parse-source-unavailable" => {
+            assert!(!scratch.join("parse/src").exists());
+            assert!(
+                build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).is_err(),
+                "source-backed Parse package build must fail after source removal"
+            );
+        }
+        "parse-run" => {
+            assert!(!scratch.join("parse/src").exists());
+            let bytes = std::fs::read(scratch.join("parse.telosc")).unwrap();
+            let loaded = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).expect("admit Parse package artifact");
+            let mut vm = universe.new_vm().expect("source-free Universe VM");
+            println!("BEGIN_PARSE_ARTIFACT");
+            loaded.install_into(&mut vm).expect("initialize Parse from package bytecode");
+            println!("END_PARSE_ARTIFACT");
+        }
+        mode => panic!("unknown package acceptance mode {mode}"),
+    }
+    assert_eq!(count(), 0, "artifact child must never build canonical source authority");
+}
+
+fn parse_copy(scratch: &Path) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse");
+    let target = scratch.join("parse");
+    copy_source(&source.join("src"), &target.join("src"));
+    std::fs::copy(source.join("Archon.toml"), target.join("Archon.toml")).unwrap();
+    target
+}
+
+#[test]
+fn parse_full_package_executes_after_source_removal() {
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = universe_path(scratch.path());
+    let package = parse_copy(scratch.path());
+    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(package.clone())).expect("source-backed Parse analysis");
+    let expected = analyzed_output(&analyzed);
+    successful_child(&universe, scratch.path(), "parse-build");
+    std::fs::remove_dir_all(package.join("src")).unwrap();
+    assert_eq!(std::fs::read(package.join("src/main.telos")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    successful_child(&universe, scratch.path(), "parse-source-unavailable");
+    let output = successful_child(&universe, scratch.path(), "parse-run");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let actual = stdout
+        .split_once("BEGIN_PARSE_ARTIFACT\n")
+        .unwrap()
+        .1
+        .split_once("END_PARSE_ARTIFACT\n")
+        .unwrap()
+        .0;
+    assert_eq!(actual.as_bytes(), expected);
+}
+
+/// Loaded Universe authority exposes an exact open-world conformance dependency
+/// without publishing it as a reusable query root.
+#[test]
+fn loaded_universe_artifact_reconstructs_conformance_dispatch_dependency_without_root() {
+    use telos_semantic::canonical_image::canonical_universe_formal_image;
+    use telos_semantic::db::{QueryKey, SemanticDb};
+    use telos_semantic::identity::WorkspaceId;
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = universe_path(scratch.path());
+    let loaded = load_universe_telosc(&universe, &ValidationLimits::default()).expect("load Universe artifact");
+    let image = &loaded.formal_image;
+    let source = canonical_universe_formal_image().expect("source Universe authority");
+    let impl_ids: Vec<_> = source.snapshot().conformance_witness_plans.iter().map(|(impl_id, _)| impl_id.clone()).collect();
+    assert!(!impl_ids.is_empty(), "Universe carries source conformance witnesses");
+    let db = SemanticDb::with_canonical_image(WorkspaceId::from_raw(7), std::sync::Arc::clone(image));
+    for impl_id in impl_ids {
+        let key = QueryKey::ConformanceDispatch(impl_id);
+        let fingerprint = image.dependency_fingerprint(&key).expect("loaded conformance dependency fingerprint");
+        assert_eq!(
+            source.dependency_fingerprint(&key),
+            Some(fingerprint),
+            "reconstructed dependency must equal source authority"
+        );
+        assert!(
+            !image.query_image().entries().any(|(candidate, _)| candidate == &key),
+            "open-world conformance dispatch must not be published as a reusable root"
+        );
+        assert_eq!(db.dependency_fingerprint(&key), Some(fingerprint));
+    }
+}

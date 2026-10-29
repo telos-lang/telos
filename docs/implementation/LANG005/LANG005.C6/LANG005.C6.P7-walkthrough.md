@@ -28,11 +28,11 @@ verification: FOCUSED_TESTED
 The following focused gates passed serially:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' PHALCOM_INFERENCE_TRACE=1 cargo test -p phalcom-core --test core audit_probes::math::generic_iterable_specializes_typed_and_literal_inputs -- --nocapture
-RUSTFLAGS='' PHALCOM_CALL_TRACE=1 cargo test -p phalcom-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
-RUSTFLAGS='' PHALCOM_INFERENCE_TRACE=1 PHALCOM_CALL_TRACE=1 cargo test -p phalcom-core --test core audit_probes::math::generic_iterable_specializes_typed_and_literal_inputs -- --nocapture
-RUSTFLAGS='' PHALCOM_INFERENCE_TRACE=1 PHALCOM_CALL_TRACE=1 cargo test -p phalcom-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' TELOS_INFERENCE_TRACE=1 cargo test -p telos-core --test core audit_probes::math::generic_iterable_specializes_typed_and_literal_inputs -- --nocapture
+RUSTFLAGS='' TELOS_CALL_TRACE=1 cargo test -p telos-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
+RUSTFLAGS='' TELOS_INFERENCE_TRACE=1 TELOS_CALL_TRACE=1 cargo test -p telos-core --test core audit_probes::math::generic_iterable_specializes_typed_and_literal_inputs -- --nocapture
+RUSTFLAGS='' TELOS_INFERENCE_TRACE=1 TELOS_CALL_TRACE=1 cargo test -p telos-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
 ```
 
 Issue A passed for typed, iterator, literal, and literal-iterator inputs. Issue

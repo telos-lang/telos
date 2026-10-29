@@ -17,7 +17,7 @@ deferred_reason: null
 
 ## Why
 
-Three files in `phalcom-core/src` dominate the crate by line count and are the
+Three files in `telos-core/src` dominate the crate by line count and are the
 files most likely to be touched by more than one concurrent session/worktree
 at once (forge units routinely add a compiler pass, an opcode, or a primitive
 registration). Splitting them into smaller, concern-scoped modules:
@@ -27,7 +27,7 @@ registration). Splitting them into smaller, concern-scoped modules:
 - keeps each file's job legible without reading 700-1600 lines to find the
   seam.
 
-Everything else in `phalcom-core/src` is already small (most files under 200
+Everything else in `telos-core/src` is already small (most files under 200
 lines, following one-concern-per-file) — this plan only touches the three
 outliers. No behavior changes; this is a pure module reorganization
 (`impl` blocks moved, no logic edited).
@@ -64,7 +64,7 @@ Turn `vm.rs` into `vm/mod.rs` (struct + field docs only) plus:
 | New file | Contents | Why this seam |
 |---|---|---|
 | `vm/mod.rs` | `pub struct ClassLayout`, `pub struct VM` (fields + doc comments only), `mod` declarations | The shared type — every other file needs it in scope; keep it minimal and stable so the other files don't churn it. |
-| `vm/bootstrap.rs` | `impl VM { fn new, fn run_core_module, fn install_core }` | Kernel bring-up: allocates the heap, wires the metaclass tower, stamps fixed-slot layouts (`Some`/`Message`/`Error`/`MessageNotUnderstood`), compiles `core.ph`. Runs once, at startup, and is edited only when the kernel bootstrap sequence itself changes — rarely touched alongside opcode/dispatch work. |
+| `vm/bootstrap.rs` | `impl VM { fn new, fn run_core_module, fn install_core }` | Kernel bring-up: allocates the heap, wires the metaclass tower, stamps fixed-slot layouts (`Some`/`Message`/`Error`/`MessageNotUnderstood`), compiles `core.telos`. Runs once, at startup, and is edited only when the kernel bootstrap sequence itself changes — rarely touched alongside opcode/dispatch work. |
 | `vm/api.rs` | `impl VM { get_or_intern, resolve_symbol, alloc_string_value, create_single_class, create_class, create_module, register_path, register_source, get_module, get_module_from_str, define_global }` | The runtime API surface other modules (compiler, primitives) call into. Grows independently as new host-callable helpers are added; distinct concern from the dispatch loop itself. |
 | `vm/send.rs` | `impl VM { call_method, new_message, forward_does_not_understand, send_dynamic, invoke_method_object }` | Message-send machinery: method resolution → call, `doesNotUnderstand` forwarding, reflective `send_dynamic`/`invokeOn`. One coherent concern (method-lookup.md §2), separate from raw bytecode dispatch even though `run_until` calls into it. |
 | `vm/dispatch.rs` | `impl VM { run, run_until, apply_jump_offset, current_frame_token, capture_upvalue, close_upvalues_from, surface_absence, none_value, new_call_frame, pop, runtime_error, compiler_error }` + the full opcode `match` | The hot loop. Kept as one file even though it's long — it's the single most tightly-coupled piece (every opcode handler shares the same frame/stack/heap state machine) and splitting it further would just scatter one algorithm across files for no decoupling benefit. This is the "don't force it" file. |
@@ -91,7 +91,7 @@ is inherent to the algorithm rather than accumulated unrelated concerns.
 | `compiler/error.rs` | `pub enum CompilerError` (all variants + docs) | Zero coupling to the rest of the compiler beyond the type itself; already reads as a standalone diagnostic catalog. |
 | `compiler/state.rs` | `struct Local`, `pub(crate) struct FunctionState` (+ `impl FunctionState::new`) | The per-function compilation state records. Used everywhere but are pure data + one constructor — no reason to keep them inline with `Compiler`'s logic. |
 | `compiler/scope.rs` | `impl<'vm> Compiler<'vm> { emit, add_constant, emit_self, begin_scope, end_scope, add_local, resolve_local, resolve_local_in, resolve_upvalue, resolve_upvalue_in, add_upvalue, emit_operator_send, compile_super_send }` | The local/upvalue/scope resolution machinery — tightly coupled to `FunctionState`'s internals and to each other (resolve_upvalue_in recurses through resolve_local_in), so it stays as one unit, just pulled out of the 1644-line file. This is the "don't force it, but do carve it out" middle ground. |
-| `compiler/class_decl.rs` | `impl<'vm> Compiler<'vm> { }`'s `Statement::Class` handling, extracted into `fn compile_class(&mut self, class_def: ClassDef, range) -> Result<(), CompilerError>`; plus `fn collect_assigned_fields`, `fn collect_assigned_fields_stmt` | The single largest chunk (~400 lines): class layout computation (superclass field-count resolution, own instance/static field collection passes) and member compilation (method/getter/setter/construct). This is also the piece most likely to be touched again soon (U-INH follow-ons, further class-system work per the `phalcom-two-track-roadmap` memory) — isolating it means that work has its own file. |
+| `compiler/class_decl.rs` | `impl<'vm> Compiler<'vm> { }`'s `Statement::Class` handling, extracted into `fn compile_class(&mut self, class_def: ClassDef, range) -> Result<(), CompilerError>`; plus `fn collect_assigned_fields`, `fn collect_assigned_fields_stmt` | The single largest chunk (~400 lines): class layout computation (superclass field-count resolution, own instance/static field collection passes) and member compilation (method/getter/setter/construct). This is also the piece most likely to be touched again soon (U-INH follow-ons, further class-system work per the `telos-two-track-roadmap` memory) — isolating it means that work has its own file. |
 | `compiler/expr.rs` | `impl<'vm> Compiler<'vm> { compile_expr, compile_expr_want }` (the full `Expr` match) + `fn branch_condition_of, fn is_option_literal, fn wrap_expr_as_lazy_block, fn binary_op_selector_name` | Expression lowering — a second large, coherent concern distinct from class-declaration and scope handling. The `Expr::MethodCall`/`GetProperty` super-send interception and the sacred-inliner dispatch live here since they're expression-shape decisions. |
 | `compiler/lib.rs` (remainder) | `pub(crate) struct Compiler<'vm>` (fields), `impl<'vm> Compiler<'vm> { new, compile, compile_block, compile_statement_with_pop_control }`, `mod` declarations, `#[cfg(test)] mod tests` | The struct itself, top-level `compile()`/`compile_block()` orchestration, and the statement dispatcher that delegates `Statement::Class` to `class_decl::compile_class`. Kept minimal so it doesn't itself become a collision point. |
 
@@ -116,8 +116,8 @@ For each target file:
    `VM`/`Compiler`/`Universe` structs as each file is split out, since
    moving a method across a module boundary can turn a private-field access
    into a compile error that needs `pub(crate)` added.
-4. After each single-seam move: `cargo build -p phalcom-core` and
-   `cargo test -p phalcom-core` before moving to the next seam — land the
+4. After each single-seam move: `cargo build -p telos-core` and
+   `cargo test -p telos-core` before moving to the next seam — land the
    split as several small green commits, not one big-bang rewrite (existing
    project convention: commit per green checkpoint).
 5. `cargo doc --workspace --no-deps` clean at the end — every item split out

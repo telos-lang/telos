@@ -11,7 +11,7 @@ verification: UNVERIFIED
 
 **Current authority update (2026-10-25):** The original staged-source premise
 below is superseded. `packages/universe/src/` is the canonical builtin source,
-and the legacy `phalcom-core/core/universe/` package is being retired under
+and the legacy `telos-core/core/universe/` package is being retired under
 `UNIV002.C6`. Earlier plans and walkthroughs remain historical evidence for
 their revisions; their instructions to preserve the legacy tree no longer
 apply.
@@ -42,8 +42,8 @@ runtime complete. MOD9 is the final quality audit after those increments.
 ## Boundaries
 
 - Canonical source and package metadata live in `packages/universe/**`.
-- `phalcom-core/core/universe/**` is retired by C6; preserve the separate
-  runtime implementation in `phalcom-core/src/universe/**`.
+- `telos-core/core/universe/**` is retired by C6; preserve the separate
+  runtime implementation in `telos-core/src/universe/**`.
 - Do not alter builtin ownership, bootstrap, native metadata, or runtime
   representation as an incidental source-modernization change.
 - Preserve public API signatures unless a separately reviewed contract change

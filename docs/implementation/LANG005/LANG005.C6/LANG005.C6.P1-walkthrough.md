@@ -9,7 +9,7 @@ status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # LANG005.C6.P1 — Implementation Walkthrough
@@ -61,9 +61,9 @@ The following focused gates completed successfully:
 - core generic-conformance: 4 passed, including the cross-module bounded
   generic call;
 - core direct-conformance reflection regression: 1 passed;
-- `phalcom-type-meta` tests: 5 passed;
+- `telos-type-meta` tests: 5 passed;
 - associated-type LSP navigation/hover regression: 1 passed;
-- full `phalcom-lsp` package tests: passed.
+- full `telos-lsp` package tests: passed.
 
 The broad semantic recomputation target remains `BASELINE_BLOCKED`: 12 tests
 passed and one inherited Universe cold/incremental presentation-parity test

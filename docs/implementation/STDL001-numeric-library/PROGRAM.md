@@ -21,5 +21,5 @@ probability (`C8`) checkpoints can now proceed.
 The `STDL001.C9` math-boundary implementation is present: optional special
 functions, statistics, and probability live under the `numerics` project as
 `numerics.special`, `numerics.statistics`, and `numerics.probability`, and the
-foundational Float/reduction APIs have been consolidated. Phalcom source
+foundational Float/reduction APIs have been consolidated. Telos source
 acceptance remains open; see [`C9`](C9-math-foundation/CHECKPOINT.md).

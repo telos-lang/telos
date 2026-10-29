@@ -11,7 +11,7 @@ status: FINAL
 completion: COMPLETE
 verification: REPOSITORY_INSPECTED_REMOTE_PART3_LOCAL_EXECUTION_UNAVAILABLE
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_branch: main
 repository_revision: 06e37b6830cd9114d03f2a794d0b9a973f8cdc82
 repository_revision_subject: "feat(lang005): complete P4 iterator iterable law staging"
@@ -42,7 +42,7 @@ scope_gates:
 Part III is not a documentation sweep after the “real” iterator work. It owns three architectural closures that are required for P5 to have a single production model:
 
 1. **Positional expansion must stop using runtime cursor-method discovery.** The current generic `*` path is still compiled as `iterate(None) -> iteratorValue(cursor) -> iterate(cursor)` and is admitted by `VM::has_iteration_protocol`, which checks for the two selector names at runtime. This is the last confirmed VM-level structural cursor proof path and therefore blocks deletion of `iterate` / `iteratorValue`.
-2. **The legacy `Iterable` class is a real runtime identity, not only a source shim.** `CoreClasses`, `UniverseKey`, bootstrap sealing, primitive/invariant inventories, and six kernel collection superclass relations still encode `Iterable` as a native class. Deleting `collections/iterable.ph` without removing that identity would leave a ghost runtime hierarchy contradicting the trait model.
+2. **The legacy `Iterable` class is a real runtime identity, not only a source shim.** `CoreClasses`, `UniverseKey`, bootstrap sealing, primitive/invariant inventories, and six kernel collection superclass relations still encode `Iterable` as a native class. Deleting `collections/iterable.telos` without removing that identity would leave a ghost runtime hierarchy contradicting the trait model.
 3. **Current-facing tooling and documentation still explain iteration through inheritance and cursor selectors.** The AST `for` comment, LSP hover text, guides, current specs, collection-spread documentation, and some REPL documentation still expose the retired mechanics. These surfaces must be cut over with the runtime/public-name transition.
 
 The principal unresolved implementation risk is positional expansion of operands whose **argument shape is dynamic** and/or whose **type evidence is non-proven**. Dynamic call shape and iteration eligibility are separate concerns. P5 may keep dynamic rest-pack shape construction, but it may not use that as justification for runtime trait proof or structural `iterator`/`next` probing. If the final language contract requires genuinely dynamically typed arbitrary iterable expansion and the existing runtime cannot execute that contract from precomputed evidence, Part III must STOP/CONSULT rather than invent a second iteration authority.
@@ -62,7 +62,7 @@ Part III must be executed under the following authority order.
 1. `LANG005.C6.P5-plan-00-shared-header.md`
 2. `LANG005.C6.P5-requirements-analysis.md`
 3. `docs/specs/iterator.md`
-4. P4 canonical `Iterator` / `Iterable` trait law in `phalcom-core/core/universe/src/collections/iterator_laws.ph`
+4. P4 canonical `Iterator` / `Iterable` trait law in `telos-core/core/universe/src/collections/iterator_laws.telos`
 5. ratified current callable/argument specifications, especially `docs/specs/callables/arguments.md`
 6. actual live repository behavior at the implementation revision
 
@@ -157,7 +157,7 @@ source language
     |
     |  Iterable / Iterator conformance evidence
     v
-phalcom-semantic
+telos-semantic
     |
     |  proven implicit iteration products
     |  associated Item / Iterator normalization
@@ -228,7 +228,7 @@ The current generic positional expansion architecture is centralized enough to m
 
 ## 6.1 Compiler owner
 
-`phalcom-core/src/compiler/lib/expr.rs::compile_positional_expansion` currently:
+`telos-core/src/compiler/lib/expr.rs::compile_positional_expansion` currently:
 
 1. checks boundedness;
 2. evaluates the source once and stores it in a scratch local;
@@ -248,7 +248,7 @@ That shared ownership is desirable and should remain shared after migration.
 
 ## 6.2 VM owner
 
-`phalcom-core/src/vm/dispatch.rs` currently gives `PackTryExpandTuplePositionals` and `ListTryExpandTuplePositionals` two logically separate responsibilities:
+`telos-core/src/vm/dispatch.rs` currently gives `PackTryExpandTuplePositionals` and `ListTryExpandTuplePositionals` two logically separate responsibilities:
 
 1. perform the direct Unit/Tuple positional-lane fast path;
 2. if not Unit/Tuple, call `VM::has_iteration_protocol` to decide whether generic cursor fallback is permitted.
@@ -266,7 +266,7 @@ This is not ordinary runtime execution of already-proven behavior. It is **runti
 
 ## 6.3 Semantic owner
 
-`phalcom-semantic/src/checker/call.rs` currently represents `PackItem::Expand` as an `ApplicationArgument::Expansion` and correctly marks the final call shape as dynamic (`DynamicRestPack`) because expansion changes positional count at runtime.
+`telos-semantic/src/checker/call.rs` currently represents `PackItem::Expand` as an `ApplicationArgument::Expansion` and correctly marks the final call shape as dynamic (`DynamicRestPack`) because expansion changes positional count at runtime.
 
 However, no live semantic product was found that separately proves:
 
@@ -520,12 +520,12 @@ No “it probably is only an example” exception: repository examples are execu
 The live repository currently contains:
 
 ```text
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref-range.telos
 ```
 
 with:
 
-```phalcom
+```telos
 class RefRange is Iterable
 ```
 
@@ -590,26 +590,26 @@ Only the first four categories may survive G6.
 At the inspected baseline, `Iterable` exists in all of the following runtime-authoritative places:
 
 ```text
-phalcom-core/src/universe/core_classes.rs
+telos-core/src/universe/core_classes.rs
     CoreClasses.iterable_class
     make_core_class("Iterable", Object)
     List/Map/Set/Tuple/Range/Bytes initially wired through it
     UniverseKey::Iterable resolution
 
-phalcom-native-meta/src/universe.rs
+telos-native-meta/src/universe.rs
     UniverseKey::Iterable
     UNIVERSE_CLASS_RELATIONS: Iterable -> Object
     List/Map/Set/Tuple/Range/Bytes -> Iterable
     source_path/name mappings
 
-phalcom-core/src/vm/bootstrap.rs
+telos-core/src/vm/bootstrap.rs
     add_class!(iterable_class) / sealed-class registration
 
-phalcom-core/src/universe/invariants.rs
+telos-core/src/universe/invariants.rs
     core class inventory row for Iterable
     native relation verification
 
-phalcom-core/src/universe/primitives.rs
+telos-core/src/universe/primitives.rs
     core-class/native inventory participation
 ```
 
@@ -650,7 +650,7 @@ Do not manually special-case metaclass parents for this migration.
 
 `P3R-RT-06` — Remove `CoreClasses.iterable_class` and every resolver/inventory use after no consumer remains.
 
-`P3R-RT-07` — Remove `UniverseKey::Iterable` from `phalcom-native-meta` after the legacy native class is no longer canonical.
+`P3R-RT-07` — Remove `UniverseKey::Iterable` from `telos-native-meta` after the legacy native class is no longer canonical.
 
 `P3R-RT-08` — Rewrite six native superclass relations away from `UniverseKey::Iterable`.
 
@@ -668,7 +668,7 @@ Do not manually special-case metaclass parents for this migration.
 
 # 19. T14 legacy source module/class retirement
 
-At baseline, `phalcom-core/core/universe/src/collections/iterable.ph` contains the old:
+At baseline, `telos-core/core/universe/src/collections/iterable.telos` contains the old:
 
 - `@native class Iterable<T>`;
 - cursor defaults;
@@ -680,7 +680,7 @@ At baseline, `phalcom-core/core/universe/src/collections/iterable.ph` contains t
 
 Part II is expected to move canonical behavior elsewhere while deliberately retaining this file as migration runway.
 
-`P3R-RT-14` — T14 may delete or empty-retire `collections/iterable.ph` only after T12/T13 prove no live consumer remains.
+`P3R-RT-14` — T14 may delete or empty-retire `collections/iterable.telos` only after T12/T13 prove no live consumer remains.
 
 Preferred end state is deletion of the obsolete module rather than an empty compatibility shell.
 
@@ -698,8 +698,8 @@ If Part II intentionally reused a class name (for example `FilterIterator`) for 
 
 At baseline:
 
-```phalcom
-// collections/package.ph
+```telos
+// collections/.telos
 expose .iterable
 expose .iterator_laws
 ...
@@ -715,9 +715,9 @@ and the builtin module graph contains both children.
 
 Do not move/rename traits simply so the filename looks prettier.
 
-`P3R-NAME-04` — Once `collections.iterable` has no migration consumer, stop exposing it from `collections/package.ph`.
+`P3R-NAME-04` — Once `collections.iterable` has no migration consumer, stop exposing it from `collections/.telos`.
 
-`P3R-NAME-05` — Remove the obsolete `collections.iterable` node/source mapping from `phalcom-modules/src/builtin.rs` if the module is deleted.
+`P3R-NAME-05` — Remove the obsolete `collections.iterable` node/source mapping from `telos-modules/src/builtin.rs` if the module is deleted.
 
 `P3R-NAME-06` — Update the `collections` package child list accordingly.
 
@@ -756,7 +756,7 @@ List
 
 No fake superclass edge may be retained for tooling convenience.
 
-`P3R-TOOL-03` — LSP member completion/hover/definition must continue to use `phalcom-semantic` editor projections and the canonical trait resolver. Do not add a second LSP trait solver.
+`P3R-TOOL-03` — LSP member completion/hover/definition must continue to use `telos-semantic` editor projections and the canonical trait resolver. Do not add a second LSP trait solver.
 
 The C4 implementation already established trait-aware editor member projection; Part III should leverage that architecture.
 
@@ -798,7 +798,7 @@ If yes, removing the superclass will reveal a functional gap, because trait defa
 
 # 23. Generated/static tooling tables
 
-A repository note indicates `tools/vsphalcom/src/generated/core-table.json` is stale and separate regeneration work has existed historically.
+A repository note indicates `tools/vstelos/src/generated/core-table.json` is stale and separate regeneration work has existed historically.
 
 `P3R-TOOL-10` — Do not expand Part III into a wholesale generated core-table regeneration unless live current tooling/tests prove the table is an authoritative consumer of the removed Iterable class.
 
@@ -820,10 +820,10 @@ This prevents runtime-class retirement from becoming an unrelated tooling modern
 Confirmed current-facing stale surfaces include, at the inspected baseline:
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     For statement comment names iterate/iteratorValue
 
-phalcom-lsp/src/hover.rs
+telos-lsp/src/hover.rs
     hard-coded `for` hover teaches cursor protocol
 
 docs/spec/current/iteration.md
@@ -847,7 +847,7 @@ docs/wiki/collections/traversal.md
 docs/spec/iterator.md
     competing older iterator document requiring classification
 
-phalcom-core/tests/core/language/corpus.rs
+telos-core/tests/core/language/corpus.rs
     iteration/disassembly comments name old selectors
 
 examples/sheetcalc docs/comments
@@ -1012,34 +1012,34 @@ This is a requirements-analysis impact map, not blanket permission to edit every
 ## 30.1 T12 likely owners
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs and/or shared implicit-iteration helper from Part I
-phalcom-semantic/src/checker/analysis.rs if a new published index is needed
-phalcom-semantic/src/db/fingerprint.rs if publication fingerprinting needs explicit inclusion
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs and/or shared implicit-iteration helper from Part I
+telos-semantic/src/checker/analysis.rs if a new published index is needed
+telos-semantic/src/db/fingerprint.rs if publication fingerprinting needs explicit inclusion
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs if derived-evidence projection needs the same recipe path as Part I
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/scope.rs or shared trait-invocation emitter if needed
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/error.rs only if NonIterableStarOperand becomes dead/changes owner
-phalcom-core/src/bytecode.rs only if the fast-lane opcode is renamed/recontracted
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs if derived-evidence projection needs the same recipe path as Part I
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/scope.rs or shared trait-invocation emitter if needed
+telos-core/src/vm/dispatch.rs
+telos-core/src/error.rs only if NonIterableStarOperand becomes dead/changes owner
+telos-core/src/bytecode.rs only if the fast-lane opcode is renamed/recontracted
 ```
 
 Tests likely include semantic call/expansion tests plus:
 
 ```text
-phalcom-core/tests/core/collections/outgoing_packs.rs
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
-phalcom-core/tests/fixtures/language/collections/*
-phalcom-core/tests/fixtures/language/collections/negative/*
+telos-core/tests/core/collections/outgoing_packs.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/fixtures/language/collections/*
+telos-core/tests/fixtures/language/collections/negative/*
 compiler disassembly/lowering tests as appropriate
 ```
 
 ## 30.2 T13 likely owners
 
 ```text
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref-range.telos
 examples/sheetcalc tests / fixtures that cover ranges
 live example/application files found by final census
 source comments in those files
@@ -1048,15 +1048,15 @@ source comments in those files
 ## 30.3 T14 likely owners
 
 ```text
-phalcom-core/core/universe/src/collections/iterable.ph       # delete/retire
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-modules/src/builtin.rs
+telos-core/core/universe/src/collections/iterable.telos       # delete/retire
+telos-core/core/universe/src/collections/.telos
+telos-modules/src/builtin.rs
 
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/vm/bootstrap.rs
-phalcom-native-meta/src/universe.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/invariants.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/vm/bootstrap.rs
+telos-native-meta/src/universe.rs
 
 any live reflection/prelude/native-surface maps discovered by exact census
 ```
@@ -1064,10 +1064,10 @@ any live reflection/prelude/native-surface maps discovered by exact census
 ## 30.4 T15 likely owners
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-lsp/src/hover.rs
+telos-ast/src/ast.rs
+telos-lsp/src/hover.rs
 semantic/LSP tests for final public trait identity and effective members
-phalcom-repl docs/tests/code only if runtime-class removal exposes real behavior changes
+telos-repl docs/tests/code only if runtime-class removal exposes real behavior changes
 
 docs/spec/current/iteration.md
 docs/spec/current/control-flow.md
@@ -1078,7 +1078,7 @@ docs/wiki/collections/traversal.md
 docs/spec/iterator.md                                  # classify old/competing status
 current navigation/index files that link the wrong authority
 
-phalcom-core/tests/core/language/corpus.rs              # stale explanatory comments
+telos-core/tests/core/language/corpus.rs              # stale explanatory comments
 examples/sheetcalc current docs
 
 LANG005.C6-CHECKPOINT.md

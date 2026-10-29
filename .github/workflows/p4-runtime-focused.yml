@@ -19,6 +19,6 @@ jobs:
           components: rustc-codegen-cranelift-preview
       - uses: Swatinem/rust-cache@v2
       - name: Build core tests
-        run: cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-core --test core --no-run
+        run: cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-core --test core --no-run
       - name: Run P4 runtime tests
-        run: cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-core --test core p4_ -- --nocapture
+        run: cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-core --test core p4_ -- --nocapture

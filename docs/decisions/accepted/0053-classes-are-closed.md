@@ -33,13 +33,13 @@ That reasoning measured the wrong cost. Reopening is cheap in *dispatch*; it is 
 
 ### Verified mechanics (2026-07-19, release build at HEAD)
 
-**Two seams.** A compile-time one ([`class_decl.rs:277`](../../../phalcom-core/src/compiler/lib/class_decl.rs))
+**Two seams.** A compile-time one ([`class_decl.rs:277`](../../../telos-core/src/compiler/lib/class_decl.rs))
 rejects added fields and superclass changes, reusing the existing layout otherwise. A runtime
-one ([`dispatch.rs:768`](../../../phalcom-core/src/vm/dispatch.rs), `Bytecode::Class`) pushes the
+one ([`dispatch.rs:768`](../../../telos-core/src/vm/dispatch.rs), `Bytecode::Class`) pushes the
 existing `ClassId` on any `classes` name hit.
 
 **Override is last-writer-wins with no chain.** `add_method` is an `IndexMap::insert`
-([`heap/class.rs:150`](../../../phalcom-core/src/heap/class.rs)). The displaced method — including
+([`heap/class.rs:150`](../../../telos-core/src/heap/class.rs)). The displaced method — including
 a Rust native primitive — becomes unreachable. There is no `super`-to-previous and no restore.
 A duplicate body therefore does not *replace* a class, it *partially overwrites* it: whichever
 methods did not overlap survive.
@@ -51,7 +51,7 @@ program. Existing instances are affected — same `ClassId`, nothing migrates.
 **It is arbitrary runtime mutation, not declaration-order layering.** Class declarations nest
 inside method bodies and execute on call:
 
-```phalcom
+```telos
 class Patcher {
   static patch {
     class List { size => 12345 }
@@ -64,14 +64,14 @@ System.print([1,2].size)    // 12345
 ```
 
 **The namespace is the actual defect.** `define_global`
-([`vm/api.rs:128`](../../../phalcom-core/src/vm/api.rs)) writes into the *module's own* globals —
+([`vm/api.rs:128`](../../../telos-core/src/vm/api.rs)) writes into the *module's own* globals —
 bindings are module-scoped. But `classes`, `field_layouts`, `class_parents`, and
 `sealed_classes` are `HashMap<Symbol, _>` on the VM
-([`vm/mod.rs:101`](../../../phalcom-core/src/vm/mod.rs)) — keyed by name, VM-wide. Bindings are
+([`vm/mod.rs:101`](../../../telos-core/src/vm/mod.rs)) — keyed by name, VM-wide. Bindings are
 scoped; class identity is not. So two modules that each declare their own `Point`, mutually
 unaware, silently collapse into one class:
 
-```phalcom
+```telos
 import "modp" as P    // class Point { who => "from modp" }
 import "modq" as Q    // class Point { who => "from modq" }
 P.Point.new().who     // "from modq"
@@ -84,17 +84,17 @@ happened to use the name.
 
 ### The bootstrap constraint is already separated
 
-Reopening is widely believed to *be* the bootstrap mechanism — that 22 of core.ph's class
+Reopening is widely believed to *be* the bootstrap mechanism — that 22 of core.telos's class
 declarations reopen classes Rust installed via `add_class!`. That is false as stated, and the
 distinction is what makes this decision cheap.
 
-- core.ph declares **every class exactly once**. `rg -o "^class (\w+)" core.ph | sort | uniq -d`
+- core.telos declares **every class exactly once**. `rg -o "^class (\w+)" core.telos | sort | uniq -d`
   is empty.
-- `add_class!` ([`bootstrap.rs:180`](../../../phalcom-core/src/vm/bootstrap.rs)) writes only
+- `add_class!` ([`bootstrap.rs:180`](../../../telos-core/src/vm/bootstrap.rs)) writes only
   `define_global` + `classes.insert`. It **never** writes `field_layouts`.
 - `field_layouts.insert` has exactly one call site repo-wide
-  ([`class_decl.rs:424`](../../../phalcom-core/src/compiler/lib/class_decl.rs)), reached only when
-  a `.ph` class body compiles.
+  ([`class_decl.rs:424`](../../../telos-core/src/compiler/lib/class_decl.rs)), reached only when
+  a `.telos` class body compiles.
 
 So the compiler already discriminates:
 
@@ -103,7 +103,7 @@ So the compiler already discriminates:
 | kernel **stub completion** | `classes` hit + `field_layouts` miss | `class_decl.rs:332` |
 | true **reopen** | `field_layouts` hit | `class_decl.rs:308` |
 
-core.ph rides the first branch and never the second. The kernel does not need reopening; it
+core.telos rides the first branch and never the second. The kernel does not need reopening; it
 needs stub completion, which is a distinct mechanism that already exists.
 
 ## Decision
@@ -128,7 +128,7 @@ definition.**
    List" is a trap, and reserving makes the closed kernel a stateable rule rather than an
    emergent consequence of two other mechanisms.
 
-4. **Stub completion is gated on the core module.** core.ph keeps layering `.ph` protocol onto
+4. **Stub completion is gated on the core module.** core.telos keeps layering `.telos` protocol onto
    Rust-installed kernel classes; nothing else can. No new syntax: the compiler already
    computes the discriminating predicate and only needs the module check. The compiler emits a
    **distinct opcode** for stub completion, and the runtime name-lookup fallback in
@@ -138,7 +138,7 @@ definition.**
 5. **Class declarations are module top-level only.** Nested declarations are rejected at the
    parser, so the grammar states the invariant and the error is positional. Implementer note:
    `@variant` synthesizes sibling `Statement::Class` nodes
-   ([`attributes.rs:1407`](../../../phalcom-core/src/compiler/attributes.rs)) compiled recursively
+   ([`attributes.rs:1407`](../../../telos-core/src/compiler/attributes.rs)) compiled recursively
    from inside `compile_class` — the ban must not trip on those.
 
 6. **REPL cells shadow; they do not reopen.** Redefining a class in a later cell binds a new
@@ -176,11 +176,11 @@ definition.**
    both spans.
 
    Today this reaches exactly one shape. There is a single import form,
-   `import "path" as Name` ([`parser.rs:511`](../../../phalcom-ast/src/parser.rs) hard-requires
+   `import "path" as Name` ([`parser.rs:511`](../../../telos-ast/src/parser.rs) hard-requires
    `as`; ADR-0045 replaced ADR-0027's qualified/selective/aliased trio with whole-module
    binding alone), so **alias collision** is the reachable case and it is silent today:
 
-   ```phalcom
+   ```telos
    import "modp" as P
    import "modq" as P
    P.Point.new().who    // "from modq" — second binding wins, no error
@@ -212,7 +212,7 @@ definition.**
   `class None` rebinds its global from the singleton to the class object, breaking `x == None`.
   It **dissolves as a user-reachable bug** — ruling 3 means nobody outside core can write
   `class None` at all. It **survives as a bootstrap task**: bootstrap inserts the `None` class
-  row into `self.classes` (`vm/bootstrap.rs:262-265`) expressly so core.ph *can* complete that
+  row into `self.classes` (`vm/bootstrap.rs:262-265`) expressly so core.telos *can* complete that
   stub, and ruling 4 now sanctions exactly that. So unit B lands the guard — skip
   `DefineGlobal` when the current binding is not that same class object — because it is already
   editing that lowering path. Pull #17 out of U-BINDINGS and rewrite the entry rather than
@@ -222,7 +222,7 @@ definition.**
   both sides read the same clobbered binding. The comparison must use a *genuinely produced*
   `None`:
 
-  ```phalcom
+  ```telos
   Some.new(5).filter { x => false } == None    // true before, false after
   ```
 
@@ -232,12 +232,12 @@ definition.**
 
 - **Giving `None` a body, and `DEFERRED` #35's sealing unification, are explicitly out of
   scope.** Unit B fixes the blocker and stops. The body would drag ADR-0044's bootstrap
-  ordering (`Nil`→`None` surfacing runs during bootstrap, before `.ph` decorators) into a unit
+  ordering (`Nil`→`None` surfacing runs during bootstrap, before `.telos` decorators) into a unit
   that otherwise does not touch it, and #35 flags that as an open unknown rather than
   known-safe. Ruled 2026-07-19; the full thread is
   [`docs/deferred/class-sealing-followups.md`](../deferred/class-sealing-followups.md) item 3.
   One thing unit A must answer in passing: re-keying `sealed_classes` on `(module, name)` bears
-  directly on #35's ownership unknown — whether bootstrap's module handle and core.ph's are the
+  directly on #35's ownership unknown — whether bootstrap's module handle and core.telos's are the
   same is currently unverified.
 
 - **ADR-0018's guard machinery is retained, not retired.** `world_version` bumping and the
@@ -245,18 +245,18 @@ definition.**
   specifically. Bootstrap still installs methods, and the deferred reflection layer (7) will
   too. What ADR-0018 loses is only its role as ADR-0026's justification.
 
-- **What this actually unlocks is a post-bootstrap freeze**, not guard deletion. Once core.ph
+- **What this actually unlocks is a post-bootstrap freeze**, not guard deletion. Once core.telos
   has loaded, no method can be installed on a kernel class from any source, so kernel class
-  shape is statically known. That is the property perf item H17's core.ph cursor probe was
+  shape is statically known. That is the property perf item H17's core.telos cursor probe was
   gated on. **Unmeasured** — scope the freeze, measure H17 after, promise nothing before.
 
-- **Migration cost is two tests.** A census of every `.ph` in the tree found six files with
+- **Migration cost is two tests.** A census of every `.telos` in the tree found six files with
   same-file duplicate class declarations, all tests. Four are `class_reopen_*` tests of the
   feature and die with it (two are negative-lane tests whose assertions the broader
   already-defined error subsumes). Two — `ic_add_method_invalidates` and
   `ic_override_after_caching` — use reopening as a *vehicle* to test inline-cache invalidation,
   a mechanism that must survive; they need rewriting against the new method-install path. Zero
-  production code, zero examples, zero core.ph.
+  production code, zero examples, zero core.telos.
 
 - **The REPL is where this costs something.** Iterative "patch a method and retry" was ADR-0026's
   strongest argument. Cell shadowing (6) preserves the workflow; it does not preserve patching a
@@ -275,11 +275,11 @@ definition.**
 
 - **An explicit `extend Foo { ... }` form.** Self-documenting, and it would make the three
   meanings of `class` into two named ones. Rejected: it is new grammar serving exactly one
-  privileged caller (core.ph), and it keeps a monkey-patch primitive in the language under a
+  privileged caller (core.telos), and it keeps a monkey-patch primitive in the language under a
   clearer name — which is the outcome this decision exists to avoid.
 
 - **Move the 22 kernel protocols into Rust.** Removes the stub-completion case entirely.
-  Rejected: it deletes the core library's authored-in-Phalcom property, which is a design goal,
+  Rejected: it deletes the core library's authored-in-Telos property, which is a design goal,
   to solve a problem that decision (4) solves with a module check.
 
 - **ADR-0026's own rejection of "fully sealed (Wren)"** was: *"Axis 1 is free here, so there is

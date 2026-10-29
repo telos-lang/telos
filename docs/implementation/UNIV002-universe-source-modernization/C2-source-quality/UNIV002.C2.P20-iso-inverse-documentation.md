@@ -39,13 +39,13 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 5c7f8a1e2675cb486f860f3d22877ef782c06b55
 predecessor: UNIV002.C2.P19
 ```
 
-`packages/universe/src/functional/optics.ph` has SHA-256
+`packages/universe/src/functional/optics.telos` has SHA-256
 `67aed3cff74133bd826bbcebe7e1a2711f8e62963e9ab7f5f03a7a0ddcba70bc` at plan
 start. `Iso.inverse` constructs `Iso<T, S>` with `self.backward` as `forward`
 and `self.forward` as `backward`. There is no comment on this method. The type
@@ -58,7 +58,7 @@ contract or ownership drift as a stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P19 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/optics.ph`.
+- `packages/universe/src/functional/optics.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -72,19 +72,19 @@ obligations.
 
 P1–P19 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P19 source commit `5c7f8a1e2675cb486f860f3d22877ef782c06b55`:
-174 `.ph` paths, no additions or removals, and seventeen changed hashes
+174 `.telos` paths, no additions or removals, and seventeen changed hashes
 against MOD1. The shadow package remains non-production; source review does
 not establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Isomorphism callback pair | `Iso<S,T>`, `functional/optics.ph` | Shadow Functional source | Forward maps `S` to `T`; backward maps `T` to `S`. |
+| Isomorphism callback pair | `Iso<S,T>`, `functional/optics.telos` | Shadow Functional source | Forward maps `S` to `T`; backward maps `T` to `S`. |
 | Inverse construction | `Iso.inverse`, same module | Shadow Functional source | Returned fields exchange the existing forward and backward callbacks. |
 
 ## 7. Architecture
 
 Place one comment immediately above `inverse` in
-`packages/universe/src/functional/optics.ph`. Suggested wording:
+`packages/universe/src/functional/optics.telos`. Suggested wording:
 
 ```telos
 /// Exchanges the forward and backward callbacks.
@@ -134,7 +134,7 @@ reflection imports, adjacent optics, or type-level round-trip statement.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/optics.ph` — exactly one method comment.
+- `packages/universe/src/functional/optics.telos` — exactly one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — add its current hash
   to the changed-file overlay and refresh the source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P20 evidence.
@@ -187,7 +187,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P20.
+live `.telos` path set and hashes with MOD1 before closing P20.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -206,7 +206,7 @@ Confirm only the planned comment changed and run scoped `git diff --check`.
 
 ## G2 — Inventory reconciliation
 
-Add/update the `functional/optics.ph` hash in the changed-file overlay and
+Add/update the `functional/optics.telos` hash in the changed-file overlay and
 refresh the source revision for the 174 existing paths. Preserve unchanged
 baseline hashes and independently compare the path set and hashes. Do not
 reinterpret textual inventory heuristics as a new audit.

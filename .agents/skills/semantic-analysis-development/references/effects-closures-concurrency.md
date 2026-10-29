@@ -43,7 +43,7 @@ Origin:
 
 - explicit `throw`;
 - calls whose summaries may throw;
-- native operations that can fail by exceptions if Phalcom uses them.
+- native operations that can fail by exceptions if Telos uses them.
 
 Must account for catches/handlers when introduced.
 
@@ -63,7 +63,7 @@ Origin:
 
 - explicit yield/scheduler operations;
 - calls known to yield;
-- I/O primitives whose Phalcom fiber runtime transparently parks/yields.
+- I/O primitives whose Telos fiber runtime transparently parks/yields.
 
 This effect can invalidate assumptions about uninterrupted mutation or reentrancy.
 
@@ -101,7 +101,7 @@ A callable that stores a callback has different semantics from one that invokes 
 
 ### Performs I/O
 
-Useful for effect-aware tooling/proving, but only if Phalcom chooses to expose this semantic
+Useful for effect-aware tooling/proving, but only if Telos chooses to expose this semantic
 category. Do not infer purity policy prematurely.
 
 ## Closure construction versus invocation
@@ -124,7 +124,7 @@ Invocation may:
 
 ## Non-local returns
 
-A block's non-local return targets its lexical home callable according to Phalcom block
+A block's non-local return targets its lexical home callable according to Telos block
 semantics. If the block can escape beyond the home frame, runtime must trap invalid return;
 semantic analysis should not model it as ordinary local return.
 
@@ -171,10 +171,10 @@ semantics are settled.
 
 Rust FFI/native packages may:
 
-- call back into Phalcom;
+- call back into Telos;
 - yield/block;
 - mutate VM state;
-- retain Phalcom objects/closures;
+- retain Telos objects/closures;
 - throw/return errors;
 - require GC roots.
 

@@ -4,8 +4,8 @@
 //! render owners through these functions, so a name never differs between the
 //! single-document formats and the site.
 
-use phalcom_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1};
-use phalcom_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableStaticDomainDeclarationRef};
+use telos_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1};
+use telos_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableStaticDomainDeclarationRef};
 
 /// The kind of entity a documentation record describes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

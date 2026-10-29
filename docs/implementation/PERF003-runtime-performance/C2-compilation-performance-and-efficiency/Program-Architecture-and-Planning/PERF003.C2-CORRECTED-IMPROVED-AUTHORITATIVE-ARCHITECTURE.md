@@ -5,7 +5,7 @@
 
 ## 0. Purpose of this handoff
 
-This document consolidates the performance investigation into Telos/Phalcom one-shot compilation and turns the findings into an implementation program.
+This document consolidates the performance investigation into Telos/Telos one-shot compilation and turns the findings into an implementation program.
 
 The primary observed problem is a **large, approximately source-size-independent compilation floor of roughly 45 seconds for tiny fixtures** in the historically measured cold `run_inline` path. The investigation has progressively localized this cost away from parsing, VM execution, TypeStore copying, and runtime bytecode lowering and toward a series of architectural lifetime failures:
 
@@ -160,52 +160,52 @@ Start a fresh repository pass by locating the current equivalents of these files
 ## Core compilation
 
 ```text
-phalcom-core/tests/support/vm.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/compile_session.rs
-phalcom-core/src/modules/canonical_universe.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/tests/support/vm.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/compile_session.rs
+telos-core/src/modules/canonical_universe.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ## Semantic session and immutable publication
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/canonical_baseline.rs
-phalcom-semantic/src/workspace.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/canonical_baseline.rs
+telos-semantic/src/workspace.rs
 ```
 
 ## Query architecture
 
 ```text
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/state.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/dependency.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/state.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/dependency.rs
 ```
 
 ## Major semantic aggregates
 
 ```text
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/associated.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/associated.rs
 ```
 
 ## Presentation/advisory layers
 
 ```text
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/advisory/
+telos-semantic/src/source_index/
+telos-semantic/src/presentation.rs
+telos-semantic/src/advisory/
 ```
 
 ## Build profile
@@ -1213,7 +1213,7 @@ This avoids bootstrap recursion.
 
 # 24. Complete Universe analysis already exists
 
-`phalcom-core/src/modules/canonical_universe.rs` already performs essentially:
+`telos-core/src/modules/canonical_universe.rs` already performs essentially:
 
 ```text
 load all Universe sources
@@ -1234,7 +1234,7 @@ Move/reuse that existing complete semantic publication at the correct ownership 
 
 # 25. `CanonicalUniverseFormalImage`
 
-The image should live in `phalcom-semantic`, not `phalcom-core`.
+The image should live in `telos-semantic`, not `telos-core`.
 
 Conceptually:
 
@@ -2341,7 +2341,7 @@ per fixture
 Create:
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
 ```
 
 Implement:
@@ -3033,7 +3033,7 @@ rather than scaling with canonical Universe size.
 
 The first meaningful milestone should be:
 
-> **A complete canonical semantic image can be built once using the ordinary semantic pipeline, `phalcom-core` consumes that image for canonical Universe compilation, and a fresh workspace can read canonical query products without republishing them.**
+> **A complete canonical semantic image can be built once using the ordinary semantic pipeline, `telos-core` consumes that image for canonical Universe compilation, and a fresh workspace can read canonical query products without republishing them.**
 
 Do not yet remove the 40 source modules until this milestone passes differential semantic tests.
 

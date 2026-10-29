@@ -38,16 +38,16 @@ declarations to module top level.
 
 All verified 2026-07-19 against `main`. **U-CLASSNS must be landed and green first.**
 
-1. **The kernel does not need reopening.** core.ph declares every class exactly once
-   (`rg -o "^class (\w+)" core.ph | sort | uniq -d` → empty). `add_class!`
+1. **The kernel does not need reopening.** core.telos declares every class exactly once
+   (`rg -o "^class (\w+)" core.telos | sort | uniq -d` → empty). `add_class!`
    (`vm/bootstrap.rs:180`) writes only `define_global` + `classes.insert`, **never**
    `field_layouts`. `field_layouts.insert` has one call site repo-wide
-   (`compiler/lib/class_decl.rs:424`), reached only when a `.ph` class body compiles.
+   (`compiler/lib/class_decl.rs:424`), reached only when a `.telos` class body compiles.
 
    So the compiler already discriminates: **stub completion** = `classes` hit +
    `field_layouts` miss (`class_decl.rs:332`); **true reopen** = `field_layouts` hit
-   (`class_decl.rs:308`). core.ph rides the first and never the second. This unit does **not**
-   restructure core.ph.
+   (`class_decl.rs:308`). core.telos rides the first and never the second. This unit does **not**
+   restructure core.telos.
 
 2. **Two seams to close.** Compile-time `class_decl.rs:277-292` (today rejects added fields and
    superclass change, reuses the layout otherwise) and runtime `dispatch.rs:768` (`classes` name
@@ -56,7 +56,7 @@ All verified 2026-07-19 against `main`. **U-CLASSNS must be landed and green fir
 3. **Reopening is arbitrary runtime mutation**, not declaration-order layering. Class
    declarations nest inside method bodies and execute on call — live-confirmed:
 
-   ```phalcom
+   ```telos
    class Patcher { static patch { class List { size => 12345 } return "patched" } }
    System.print([1,2].size)    // 2
    System.print(Patcher.patch)
@@ -75,7 +75,7 @@ All verified 2026-07-19 against `main`. **U-CLASSNS must be landed and green fir
    handler (`compiler/lib/mod.rs:342`). The parser imposes nothing.
 
 7. **`None`'s global is the singleton, not the class** (`vm/bootstrap.rs:210-212`). The `None`
-   class row is in `classes` (:262-265) expressly so core.ph *could* complete that stub. No such
+   class row is in `classes` (:262-265) expressly so core.telos *could* complete that stub. No such
    body exists — U-LIST dropped it.
 
 ---
@@ -122,7 +122,7 @@ A non-core module declaring `List`, `Object`, `Number`, … is a compile error.
 **Where the set comes from.** *Not* `add_class!` — that is a `macro_rules!` declared inside
 `install_core` (`vm/bootstrap.rs:180`) and is invisible to the compiler. *Not* a hand-copied
 list either; a second list drifts. Derive it from **U-CLASSNS's own output**: once `classes` is
-`(module, name)`-keyed, the reserved set is exactly the core-module keys present when core.ph
+`(module, name)`-keyed, the reserved set is exactly the core-module keys present when core.telos
 finishes running. One source, no duplication, and it stays correct automatically if a kernel
 class is added or removed.
 
@@ -138,7 +138,7 @@ List" is a trap. Reserving makes the closed kernel a stateable rule.
 
 ### 3.3 Stub completion is gated on the core module (ruling 4)
 
-core.ph keeps layering `.ph` protocol onto Rust-installed kernel classes; nothing else can. No
+core.telos keeps layering `.telos` protocol onto Rust-installed kernel classes; nothing else can. No
 new syntax — the compiler already computes the discriminating predicate (precondition 1) and
 needs only the module check.
 
@@ -189,17 +189,17 @@ This unit is already editing that lowering path, so the marginal cost is near ze
 ⚠️ **It is easy to mis-test.** `class None { … }` then `x == None` reports `true` either way —
 both sides read the same clobbered binding. Use a *genuinely produced* `None`:
 
-```phalcom
+```telos
 Some.new(5).filter { x => false } == None    // true before, false after
 ```
 
 `isNone` keeps answering correctly throughout; only the *binding* moves. #17's own line numbers
 predate U-REOPEN-FIX (`e85f31a`) and should not be trusted. (Repro from U-BINDINGS §12C.)
 
-**Ruled 2026-07-19 — stop there.** Do **not** add a `class None` body to core.ph and do **not**
+**Ruled 2026-07-19 — stop there.** Do **not** add a `class None` body to core.telos and do **not**
 attempt `DEFERRED` #35's sealing unification. Both are
 [`class-sealing-followups.md`](../../../deferred/class-sealing-followups.md) item 3; the body
-drags ADR-0044's bootstrap ordering (`Nil`→`None` surfacing runs during bootstrap, before `.ph`
+drags ADR-0044's bootstrap ordering (`Nil`→`None` surfacing runs during bootstrap, before `.telos`
 decorators) into a unit that otherwise does not touch it.
 
 ### 3.6 Class names register in `global_bindings` (PDR-0002, ruling 1)
@@ -230,7 +230,7 @@ in the same pass — it currently states class declarations "never interact with
 |---|---|
 | `@variant` sibling classes trip the top-level ban | Precondition 6 + §3.4. Test `@variant` expansion explicitly, first. |
 | A hand-copied reserved-name list drifts from `add_class!` | Derive it from the macro's own set. |
-| Deleting `dispatch.rs:768` breaks bootstrap | core.ph rides the *compile-time* branch (precondition 1); the runtime fallback is only reached by same-unit reopens. Bootstrap green is the gate for this step. |
+| Deleting `dispatch.rs:768` breaks bootstrap | core.telos rides the *compile-time* branch (precondition 1); the runtime fallback is only reached by same-unit reopens. Bootstrap green is the gate for this step. |
 | ADR-0018 guard machinery looks newly dead | It is **not**. `world_version` bumping (`dispatch.rs:927,930`) and sacred-pristine flags (`universe/mod.rs:191-194`) are artifacts of *any* method install — bootstrap still installs, and ruling 7's reflection layer will. Do not remove them. |
 | Perf claims about H17 | Out of scope, unmeasured. See `class-sealing-followups.md` item 2. |
 | Scope creep into the `None` body / #35 | §3.5. Guard only. |
@@ -241,16 +241,16 @@ in the same pass — it currently states class declarations "never interact with
 
 | Path | Why |
 |---|---|
-| `phalcom-ast/src/parser.rs` | top-level-only class declarations (§3.4) |
-| `phalcom-core/src/compiler/lib/class_decl.rs` | redefinition error + both spans, duplicate-member check, reserved names, core-gated stub completion, distinct opcode emit, `DefineGlobal` guard |
-| `phalcom-core/src/compiler/lib/mod.rs` | `Statement::Class` dispatch (:342) if the ban needs a compiler-side assist |
-| `phalcom-core/src/bytecode.rs` | the new stub-completion opcode |
-| `phalcom-core/src/vm/dispatch.rs` | new opcode arm; **delete** the `Bytecode::Class` name-lookup fallback (:768-788) |
-| `phalcom-core/src/vm/bootstrap.rs` | reserved-name set derivation (read-only if the macro can expose it) |
-| `phalcom-core/tests/lang/classes/` | delete 4 `class_reopen_*` fixtures |
-| `phalcom-core/tests/lang/ic/` | rewrite 2 IC fixtures (§7) |
+| `telos-ast/src/parser.rs` | top-level-only class declarations (§3.4) |
+| `telos-core/src/compiler/lib/class_decl.rs` | redefinition error + both spans, duplicate-member check, reserved names, core-gated stub completion, distinct opcode emit, `DefineGlobal` guard |
+| `telos-core/src/compiler/lib/mod.rs` | `Statement::Class` dispatch (:342) if the ban needs a compiler-side assist |
+| `telos-core/src/bytecode.rs` | the new stub-completion opcode |
+| `telos-core/src/vm/dispatch.rs` | new opcode arm; **delete** the `Bytecode::Class` name-lookup fallback (:768-788) |
+| `telos-core/src/vm/bootstrap.rs` | reserved-name set derivation (read-only if the macro can expose it) |
+| `telos-core/tests/lang/classes/` | delete 4 `class_reopen_*` fixtures |
+| `telos-core/tests/lang/ic/` | rewrite 2 IC fixtures (§7) |
 
-**Not** in the write-set: `core.ph`. No conflict with U-BINDINGS in either order.
+**Not** in the write-set: `core.telos`. No conflict with U-BINDINGS in either order.
 
 ---
 
@@ -280,18 +280,18 @@ Same as U-CLASSNS §6 — full rustdoc, `cargo doc` clean, `./scripts/verify.sh`
 
 ## 7. Test strategy (the green gate must assert)
 
-**Migration is two tests, not a corpus sweep.** A census of every `.ph` in the tree found six
+**Migration is two tests, not a corpus sweep.** A census of every `.telos` in the tree found six
 files with same-file duplicate class declarations — all tests, zero production code, zero
-examples, zero core.ph:
+examples, zero core.telos:
 
 | Fixture | Fate |
 |---|---|
-| `classes/class_reopen_appends_methods.ph` | delete — asserts the removed feature |
-| `classes/class_reopen_field_bearing_appends_methods.ph` | delete |
-| `classes/negative/class_reopen_add_field_rejected.ph` | delete — subsumed by the broader already-defined error |
-| `classes/negative/class_reopen_superclass_conflict_rejected.ph` | delete — same |
-| `ic/ic_add_method_invalidates.ph` | **rewrite** — uses reopening as a *vehicle* to test IC invalidation, a mechanism that must survive |
-| `ic/ic_override_after_caching.ph` | **rewrite** — same |
+| `classes/class_reopen_appends_methods.telos` | delete — asserts the removed feature |
+| `classes/class_reopen_field_bearing_appends_methods.telos` | delete |
+| `classes/negative/class_reopen_add_field_rejected.telos` | delete — subsumed by the broader already-defined error |
+| `classes/negative/class_reopen_superclass_conflict_rejected.telos` | delete — same |
+| `ic/ic_add_method_invalidates.telos` | **rewrite** — uses reopening as a *vehicle* to test IC invalidation, a mechanism that must survive |
+| `ic/ic_override_after_caching.telos` | **rewrite** — same |
 
 **The two IC fixtures become Rust-level tests** (ruled 2026-07-19). They need a vehicle for
 installing a method post-cache-fill, and once reopening is gone the only user-reachable
@@ -305,8 +305,8 @@ period), and dropping the coverage (IC invalidation is exactly the silent-wrong-
 bug that survives for months unnoticed).
 
 This is arguably the more honest home anyway — the invariant under test is VM-internal, and the
-`.ph` fixture only ever used reopening because it was the sole user-reachable installer.
-`phalcom-core/tests/invariants.rs` is the existing home for VM-level assertions of this kind.
+`.telos` fixture only ever used reopening because it was the sole user-reachable installer.
+`telos-core/tests/invariants.rs` is the existing home for VM-level assertions of this kind.
 **Say in the return contract what coverage the Rust tests assert, so the swap is auditable.**
 
 New negative-lane fixtures: duplicate class in one module; duplicate method in one body;
@@ -352,7 +352,7 @@ Explicitly ruled **out**: the `None` body, `DEFERRED` #35 sealing unification, `
 - **ADR-0026 Axis 2** — reparenting stays sealed. Nothing here reopens that question.
 - **U-BINDINGS L-5** — a **live coupling, flagged by U-BINDINGS §12C** (committed `20c26e0`).
   L-5 rejects same-scope redeclaration at the `DefineGlobal` site, and *until this unit lands*
-  a reopen must **not** be treated as a redeclaration — core.ph completes kernel stubs through
+  a reopen must **not** be treated as a redeclaration — core.telos completes kernel stubs through
   that path and bootstrap fails immediately otherwise. Their exemption keys on the same precise
   predicate this plan uses (`field_layouts` miss = stub completion at `class_decl.rs:332`, hit =
   true reopen at `:308`), independently derived. **Once this unit lands, that exemption becomes
@@ -361,9 +361,9 @@ Explicitly ruled **out**: the `None` body, `DEFERRED` #35 sealing unification, `
 
 ---
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 
-Per-step SHAs with `git show --stat`; confirmation that core.ph is untouched; the explicit
+Per-step SHAs with `git show --stat`; confirmation that core.telos is untouched; the explicit
 decision made about the two IC fixtures and why coverage is not reduced; proof that `@variant`
 expansion survives the top-level ban; `./scripts/verify.sh` + `cargo doc` clean at each SHA
 verified **in a throwaway worktree**; explicit confirmation that `world_version` /

@@ -30,7 +30,7 @@ executor_profile: GPT-5.6 Luna High / Extra High
 PATCH0 repairs one specific semantic correctness defect:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
     callable_body_product_fingerprint
 ```
 
@@ -68,7 +68,7 @@ Planning rechecked the remote branch directly.
 
 ```text
 repository:
-aureat/phalcom-lang
+aureat/telos-lang
 
 branch:
 perf/universe-characterization
@@ -322,7 +322,7 @@ These definitions, not the artifact DTO, determine PATCH0 semantic coverage.
 The repository already has the correct integration test home:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 It already defines:
@@ -363,7 +363,7 @@ semantic callable_analysis filter:
 and:
 
 ```text
-phalcom-compiler-artifact callable-analysis test:
+telos-compiler-artifact callable-analysis test:
 9 selected
 4 passed
 5 failed
@@ -497,16 +497,16 @@ current P7 plan/checkpoint/walkthrough/handoff
 
 current PATCH1 plan/checkpoint/handoff
 
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/types/family.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/types/family.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/trait_dispatch.rs
 
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 
-phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
+telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
 ```
 
 Also read the audit finding set:
@@ -1293,7 +1293,7 @@ Do not touch this relationship.
 Use:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 Reuse:
@@ -1688,7 +1688,7 @@ Prefer repository-native identities.
 Typical fixture imports may include:
 
 ```rust
-use phalcom_semantic::checker::associated::{
+use telos_semantic::checker::associated::{
     AssociatedResolution,
     AssociatedResolutionKind,
     BehavioralFamilySpec,
@@ -1701,7 +1701,7 @@ use phalcom_semantic::checker::associated::{
     SpecializedAssociatedMember,
 };
 
-use phalcom_semantic::types::family::{
+use telos_semantic::types::family::{
     FamilyMemberTypeKind,
     FamilyOperationShape,
 };
@@ -1741,7 +1741,7 @@ Use the live toolchain/repository conventions.
 Recommended first command:
 
 ```bash
-cargo test -p phalcom-semantic \
+cargo test -p telos-semantic \
   --test semantic \
   callable_body_product \
   -- --nocapture
@@ -1785,7 +1785,7 @@ The selected count may increase only if PATCH0 test naming causes that exact fil
 Run:
 
 ```bash
-cargo test -p phalcom-compiler-artifact \
+cargo test -p telos-compiler-artifact \
   --test semantic_world_callable_analysis_test
 ```
 
@@ -1818,7 +1818,7 @@ Do not rewrite artifact tests to preserve a count artificially.
 If needed after helper extraction:
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Do not run workspace-wide test/check as PATCH0 certification unless a narrow compile failure gives evidence that it is necessary.
@@ -1941,7 +1941,7 @@ No production changes yet.
 ## Modify
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Add:
@@ -2090,8 +2090,8 @@ Search:
 ```bash
 rg -n \
   "AssociatedResolutionKind|CallableReferenceResolutionKind|FamilyApplicationSelection|FamilyApplicationKind" \
-  phalcom-semantic/src/db/fingerprint.rs \
-  phalcom-semantic/src/checker/associated.rs
+  telos-semantic/src/db/fingerprint.rs \
+  telos-semantic/src/checker/associated.rs
 ```
 
 Acceptance:
@@ -2730,7 +2730,7 @@ The important property is that semantic families are discoverable and auditable.
 A healthy PATCH0 diff should look approximately like:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
     + binding_write line
     - old DataExpansionField special-case block
     + exhaustive associated helpers
@@ -2739,7 +2739,7 @@ phalcom-semantic/src/db/fingerprint.rs
     + family application helpers
     ~ small trait dispatch helper extraction
 
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
     + direct fixture imports
     + 8–12 narrow discriminating tests/helpers
 

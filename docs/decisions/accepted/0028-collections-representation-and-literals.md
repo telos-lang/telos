@@ -52,12 +52,12 @@ Each collection is a **native heap arm** over the arena
 | `Tuple` | `Object::Tuple` | fixed-length immutable `Value` slice | immutable |
 | `Range` | `Object::Range` | three fields (`start`, `end`, `inclusive`); no element storage (lazy) | immutable |
 
-The `.ph`-over-`List` alternative is **rejected** — O(n) lookup defeats `Map`/`Set`,
-and hashing in `.ph` is awkward. Each native arm brings a **small, scoped
+The `.telos`-over-`List` alternative is **rejected** — O(n) lookup defeats `Map`/`Set`,
+and hashing in `.telos` is awkward. Each native arm brings a **small, scoped
 [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) amendment** for its raw
 primitives (raw hash-table get/put/has/iterate for `Map`/`Set`; slice access for
 `Tuple`; bound fields for `Range`), justified per-unit exactly as `List`'s five raw
-primitives were. **Combinators (`map`/`filter`/`reduce`/…) stay `.ph`.**
+primitives were. **Combinators (`map`/`filter`/`reduce`/…) stay `.telos`.**
 
 ### 2. Shared protocol + laws are binding
 
@@ -139,8 +139,8 @@ Until the sigils activate, a `Range` is built through its class-side constructor
 
 ## Alternatives considered
 
-- **`.ph`-over-`List` representation.** Rejected — O(n) `Map`/`Set` lookup and
-  awkward `.ph` hashing; the native-arm/`.ph`-protocol split (ADR-0020) is the
+- **`.telos`-over-`List` representation.** Rejected — O(n) `Map`/`Set` lookup and
+  awkward `.telos` hashing; the native-arm/`.telos`-protocol split (ADR-0020) is the
   established pattern.
 - **Ship set + range literals now.** Rejected for scope: `#{…}` and `..`/`...` add
   lexer/parser surface and (for `..`) an operator-precedence decision the first

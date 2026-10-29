@@ -23,7 +23,7 @@ Use:
 - canonical numeric-key and hash-input modeling;
 - higher-precision real arithmetic for Float power accuracy.
 
-External languages may be differential oracles only where Phalcom intentionally shares semantics:
+External languages may be differential oracles only where Telos intentionally shares semantics:
 
 - Python is suitable for infinite-two's-complement bitwise behavior and many floor-division cases.
 - Host Rust operations are not authoritative where Rust truncates remainder, limits integer width, or delegates `pow` to platform libraries.
@@ -82,7 +82,7 @@ values around rendering exponent thresholds -6 and 20
 
 ### REP-1 — Class identity
 
-```phalcom
+```telos
 1.class == Int
 1.0.class == Float
 (2 ** 200).class == Int
@@ -120,7 +120,7 @@ Load a module containing many oversized Int constants under GC stress. Every con
 
 - `Object#hash` + per-immediate value hashes (`Number`/`String`/`Bool`/`Symbol`) —
   **landed U-CORE-1** ([TDR-0021](../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md)).
-- `==` on keys — floor/`.ph`. Hash-consistency law (`a == b ⇒ a.hash == b.hash`,
+- `==` on keys — floor/`.telos`. Hash-consistency law (`a == b ⇒ a.hash == b.hash`,
   R-INV-1.3) holds, so hash lookup is correct.
 - `Option` for total lookup — landed (U-CORE-2/U-STD).
 
@@ -168,12 +168,12 @@ identity hash.
 
 | Option | Mechanism | Recommendation |
 |---|---|---|
-| **Native heap arm** (`Object::Map`/`Object::Set` over a Rust `HashMap`/`HashSet` keyed by the value's `hash`+`==`) | mirrors `List`'s `ListObject` (TDR-0018) | **Recommended** — O(1) ops, matches the "native container, `.ph` protocol" pattern; needs a small floor for `get_`/`put_`/`has_`/iteration |
-| **`.ph` over `List`** of buckets | pure `.ph`, zero floor | rejected — O(n) lookup defeats the point; hashing in `.ph` is awkward |
+| **Native heap arm** (`Object::Map`/`Object::Set` over a Rust `HashMap`/`HashSet` keyed by the value's `hash`+`==`) | mirrors `List`'s `ListObject` (TDR-0018) | **Recommended** — O(1) ops, matches the "native container, `.telos` protocol" pattern; needs a small floor for `get_`/`put_`/`has_`/iteration |
+| **`.telos` over `List`** of buckets | pure `.telos`, zero floor | rejected — O(n) lookup defeats the point; hashing in `.telos` is awkward |
 
 The native arm implies a small **TDR-0017 amendment** (the raw hash-table
 primitives) — scoped and justified when the unit lands, analogous to `List`'s five
-raw primitives. Combinators (`map`/`filter`/…) stay `.ph`.
+raw primitives. Combinators (`map`/`filter`/…) stay `.telos`.
 
 ## 5. Non-goals
 
@@ -206,7 +206,7 @@ for each; plus: hash-collision correctness, key-overwrite, `remove` idempotence,
 > the amendment to [TDR-0017](../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md),
 > and the amended admission posture for container bulk operations (§3.1), are carried by
 > TDR-0064. The 137 baseline is the tree's, not a record's: the source of record is
-> `floor_census_matches_installed_bindings` (`phalcom-core/tests/invariants.rs:605`; last
+> `floor_census_matches_installed_bindings` (`telos-core/tests/invariants.rs:605`; last
 > delta `Fiber#isRoot`, 136 → 137, 2026-07-19). Never quote a floor number from a document.
 > Selector spellings follow
 > [TDR-0011](../../../decisions/accepted/0011-selector-signature-encoding-and-dispatch.md) and
@@ -221,15 +221,15 @@ for each; plus: hash-collision correctness, key-overwrite, `remove` idempotence,
 
 A fixed-length, mutable buffer of octets — the TDR-0018 kernel pattern: storage is a native
 heap arm (`Object::Bytes`, backed by `Box<[u8]>`; TDR-0064 ruling 1), the protocol above the
-floor primitives is authored in `.ph`. Length is fixed at construction and contents are
+floor primitives is authored in `.telos`. Length is fixed at construction and contents are
 mutable — `Tuple`'s backing shape with `List`'s mutability corner. Fixed length is a security
 property, not a convenience: it is what makes `zeroize` (§7) complete.
 
 `Bytes` sits **under `Iterable`**, wired natively in the bootstrap exactly as
 `List`/`Map`/`Set`/`Tuple`/`Range` are (`universe/core_classes.rs:105-125` is the pattern —
-no `.ph` `extends`, no field layout). It supplies `size => self.size_` and
-`iteratorValue(cursor) => self.at_(cursor)` (`Tuple`'s exact shape, `core.ph:1011`) and
-inherits `Iterable#iterate` (`core.ph:645-651`) and the whole combinator suite unchanged.
+no `.telos` `extends`, no field layout). It supplies `size => self.size_` and
+`iteratorValue(cursor) => self.at_(cursor)` (`Tuple`'s exact shape, `core.telos:1011`) and
+inherits `Iterable#iterate` (`core.telos:645-651`) and the whole combinator suite unchanged.
 The cursor is a `Number` index in `0..size`, so TDR-0042's "a cursor is never `None`"
 constraint holds vacuously.
 
@@ -242,7 +242,7 @@ consequences).
 
 **An element is a `Number` that is an integer in 0–255.** There is no `Byte` value type
 (TDR-0064 ruling 2). At ruling time TDR-0022 is verified unbuilt — no `Int` heap arm,
-`class Number {}` flat at `core.ph:82` — so `Number` is IEEE f64, and every integer in 0–255
+`class Number {}` flat at `core.telos:82` — so `Number` is IEEE f64, and every integer in 0–255
 is **exactly** representable; reads and writes lose nothing. The contract is worded
 representation-independently, so TDR-0022 landing later changes nothing at this surface.
 
@@ -271,21 +271,21 @@ a bad *write* is a native type error, not a `None`.
 | `utf8Lossy_` | instance | `String` | total lossy decode (invalid sequences → U+FFFD, Rust `from_utf8_lossy`); admitted by TDR-0066 ruling 4 for `Path#toString`, censused with that record |
 | `equalsConstantTime_(_)` | instance | `Bool` | §8; the one selector whose *timing* is part of its contract |
 
-Natives never build a `Result` — `Result`/`Ok`/`Err` are pure `.ph`; the `.ph` layer lifts
+Natives never build a `Result` — `Result`/`Ok`/`Err` are pure `.telos`; the `.telos` layer lifts
 where it wants to.
 
-### 3.1 The native/`.ph` boundary — where each operation lives, and why
+### 3.1 The native/`.telos` boundary — where each operation lives, and why
 
 TDR-0064 ruling 3 amends the admission posture **for kernel container arms** beyond
 TDR-0017's inexpressibility-only rule, with a bright line:
 
 - **A bulk operation with no user code inside its loop is native.** The arm exists to
-  eliminate per-element representation and dispatch cost; a `.ph` per-byte loop over
+  eliminate per-element representation and dispatch cost; a `.telos` per-byte loop over
   `at_`/`set_` reintroduces exactly the cost the arm was admitted to remove (two sends per
   byte, each a method-table probe — no inline cache exists). `fill_`, `slice_`,
   `copyInto_`, `fromString_`, `utf8_` are memset/memmove/validate over contiguous memory;
-  making them `.ph` buys no expressiveness and costs O(n) dispatch.
-- **A selector that runs a user block per element stays `.ph`, unconditionally.** This is a
+  making them `.telos` buys no expressiveness and costs O(n) dispatch.
+- **A selector that runs a user block per element stays `.telos`, unconditionally.** This is a
 
 --- docs/implementation/STDL001-numeric-library/PROGRAM.md ---
 ---
@@ -321,7 +321,7 @@ verification: UNVERIFIED
 
 ## What this folder is
 
-The reasoning for *why* Phalcom needs a standard library, what a modern one contains, and
+The reasoning for *why* Telos needs a standard library, what a modern one contains, and
 what depends on what, lives in the exploration draft
 [`stdlib-catalog.md`](../../spec/design/drafts/stdlib-catalog.md) (Tier 0–6,
 open questions S-1…S-13). **That document is the argument. This folder is the program:**

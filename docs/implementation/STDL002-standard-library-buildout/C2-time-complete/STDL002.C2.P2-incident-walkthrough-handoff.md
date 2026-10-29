@@ -8,7 +8,7 @@ status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
 prepared: 2026-09-21
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 execution_branch: main
 execution_head: e58510996fdceafba98fc407ab6fe20634623a84
 ---
@@ -40,7 +40,7 @@ the canonical semantic bootstrap does not publish all source-owned inherent
 implementations for Universe `data` declarations into the reusable dispatch
 surface. As a result, calls such as:
 
-```phalcom
+```telos
 Duration.seconds(1.5)
 DateTime.parse("2024-01-05T03:04:05")
 ```
@@ -71,7 +71,7 @@ data-owned inherent members.
 Focused semantic regression added in:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-semantic/tests/semantic/capabilities/time.rs
 ```
 
 The regression expects one `ArgumentMismatch` for `Duration.seconds(1.5)`.
@@ -85,14 +85,14 @@ observed: 0 ArgumentMismatch
 The exact language-corpus discriminator was:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::time_negative -- --nocapture
 ```
 
 Observed result:
 
 ```text
 FAIL
-time/negative/duration_fractional.ph unexpectedly succeeded
+time/negative/duration_fractional.telos unexpectedly succeeded
 ```
 
 The same command also confirmed that the existing DateTime invalid-separator
@@ -113,7 +113,7 @@ source class receiver
 ```
 
 The dispatch path is present and class-side aware. The canonical bootstrap in
-`phalcom-semantic/src/session.rs` does the following in separate phases:
+`telos-semantic/src/session.rs` does the following in separate phases:
 
 1. registers native surfaces;
 2. builds data declaration products;
@@ -128,7 +128,7 @@ modules. Consequently, data-owned source implementations such as
 reliably present in the baseline dispatch surface consumed by later analysis.
 
 The first corrective attempt added a baseline merge in
-`phalcom-semantic/src/session.rs` and a semantic regression, but the regression
+`telos-semantic/src/session.rs` and a semantic regression, but the regression
 still observed zero diagnostics. This means the merge attempt is incomplete or
 ordered against the wrong canonical product. Do not treat it as a fix.
 
@@ -188,9 +188,9 @@ ledger or C2 closure requirements.
 
 ### 2.3 Backend and ownership facts
 
-- Jiff backend types remain behind `phalcom-core/src/timezone.rs` and native
+- Jiff backend types remain behind `telos-core/src/timezone.rs` and native
   providers.
-- The adapter owns backend database/cache state; Phalcom heap objects carry a
+- The adapter owns backend database/cache state; Telos heap objects carry a
   logical handle rather than a guest-visible backend type.
 - UTC and fixed zones use non-database fast paths.
 - Named database construction is lazy and uses bundled data.
@@ -216,16 +216,16 @@ Still open:
 - complete parse/format round-trip evidence.
 
 The parser blocker is semantic, not a justification for moving parsing into
-Jiff. Public grammar and policy remain Phalcom-owned.
+Jiff. Public grammar and policy remain Telos-owned.
 
 ### 2.5 Verification actually run
 
 PASS:
 
 ```text
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test language-corpus corpus::time -- --nocapture
-cargo test -p phalcom-core timezone --lib -- --nocapture
+cargo check -p telos-core
+cargo test -p telos-core --test language-corpus corpus::time -- --nocapture
+cargo test -p telos-core timezone --lib -- --nocapture
 git diff --check
 ```
 
@@ -236,14 +236,14 @@ sequence. The positive time corpus passed its current cases.
 PASS:
 
 ```text
-cargo test -p phalcom-semantic --test semantic canonical_data_class_side_methods_publish_argument_signatures -- --nocapture
+cargo test -p telos-semantic --test semantic canonical_data_class_side_methods_publish_argument_signatures -- --nocapture
 ```
 
 The regression proves `Duration.seconds(_)` is available through canonical
 class-side dispatch with its `Int` parameter contract and callable signature.
 
 ```text
-cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --nocapture
+cargo test -p telos-core --test language-corpus corpus::time_negative -- --nocapture
 ```
 
 The `duration_fractional` fixture now reaches the expected
@@ -252,14 +252,14 @@ The `duration_fractional` fixture now reaches the expected
 FAIL / INCOMPLETE:
 
 ```text
-cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --nocapture
+cargo test -p telos-core --test language-corpus corpus::time_negative -- --nocapture
 ```
 
 The aggregate negative lane passes after correcting the non-prelude
 `SystemClock` fixture imports and stale diagnostic expectations.
 
 ```text
-cargo test -p phalcom-semantic --test semantic capabilities::time::canonical_data_class_side_methods_publish_argument_signatures -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities::time::canonical_data_class_side_methods_publish_argument_signatures -- --nocapture
 ```
 
 Warnings include an unused adapter generation accessor; this is nonblocking,
@@ -316,7 +316,7 @@ as a completion gate.
   compiler recognition of temporal class names.
 - Do not make `@primitive` operative; it remains metadata on appropriate Native
   declarations.
-- Do not expose Jiff types in the Phalcom API or reflection products.
+- Do not expose Jiff types in the Telos API or reflection products.
 - Do not replace the canonical `wallClock` with a second host-now primitive.
 - Do not use ambient host tzdata as the sole deterministic test oracle.
 - Do not weaken the P2 invariant that `ZonedDateTime` state is exactly

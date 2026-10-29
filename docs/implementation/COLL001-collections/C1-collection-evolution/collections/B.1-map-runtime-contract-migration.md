@@ -11,7 +11,7 @@ The end state is:
 ```text
 mutable Map
 arbitrary valid hashable keys
-Phalcom hash + == key identity
+Telos hash + == key identity
 first-insertion encounter order
 updates retain position
 remove deletes position
@@ -31,16 +31,16 @@ Do not touch Map literal construction in this phase except where tests need temp
 
 HEAD already contains the correct high-level native representation and key semantics:
 
-- `phalcom-core/src/heap/map.rs` defines `MapObject` as a dense insertion-ordered entry vector plus `HashMap<i64, Vec<usize>>` bucket index.
-- each entry caches the Phalcom hash bucket used at insertion;
-- `phalcom-core/src/primitive/map.rs::locate` computes key identity by re-entering the VM to send Phalcom `hash` and `==`;
+- `telos-core/src/heap/map.rs` defines `MapObject` as a dense insertion-ordered entry vector plus `HashMap<i64, Vec<usize>>` bucket index.
+- each entry caches the Telos hash bucket used at insertion;
+- `telos-core/src/primitive/map.rs::locate` computes key identity by re-entering the VM to send Telos `hash` and `==`;
 - a reentrant-depth lock prevents a key's own `hash` / `==` callback from structurally mutating the collection mid-lookup;
 - `Map` is already a distinct `Object::Map` native arm and core class;
 - `size_`, `get_`, `put_`, `has_`, `remove_`, `keyAt_`, `valueAt_`, and class-side allocation are already admitted floor bindings.
 
 Keep those architectural wins. B.1 is a semantic correction, not a new container implementation.
 
-Do not replace Phalcom key hashing with Rust `Hash for Value`. Heap objects may define value equality/hash different from ObjRef identity; Tuple and Record keys rely on that.
+Do not replace Telos key hashing with Rust `Hash for Value`. Heap objects may define value equality/hash different from ObjRef identity; Tuple and Record keys rely on that.
 
 ## 3. Stable encounter order — fix `swap_remove`
 
@@ -71,7 +71,7 @@ Recommended algorithm in `MapObject::remove_at(slot)`:
 6. for each shifted entry, read its cached bucket from the now-current entry and replace that bucket candidate's old slot `new_slot + 1` with `new_slot`;
 7. return the removed `(key, value)`.
 
-No re-hashing or Phalcom callback is needed during reindexing because every entry already caches its bucket.
+No re-hashing or Telos callback is needed during reindexing because every entry already caches its bucket.
 
 Complexity of removal becomes O(n) in the number of shifted entries. That is acceptable for the initial deterministic default Map. Do not introduce a second order vector, stable IDs, tombstones, compaction epochs, or linked-list fields until profiling demonstrates a need.
 
@@ -102,7 +102,7 @@ miss -> None singleton
 
 That makes these two states observationally identical:
 
-```phalcom
+```telos
 map[key] = None
 map missing key
 ```
@@ -116,7 +116,7 @@ get(missing)      -> None
 
 ### 4.2 Reuse the existing Option substrate
 
-`../../../../phalcom-core/src/primitive/option.rs` already exposes the internal `wrap_some(vm, value)` helper used by `Some.new` and `WrapSome`. Reuse it. Do not add a new Map-specific Some allocator.
+`../../../../telos-core/src/primitive/option.rs` already exposes the internal `wrap_some(vm, value)` helper used by `Some.new` and `WrapSome`. Reuse it. Do not add a new Map-specific Some allocator.
 
 Change the existing `get_` raw binding's semantics to:
 
@@ -163,7 +163,7 @@ existing key -> Some(previous_value)
 Required ordering:
 
 1. reject an inadmissible mutable key before mutation;
-2. locate using Phalcom `hash` + `==`;
+2. locate using Telos `hash` + `==`;
 3. on an existing key, copy the previous value, overwrite only that entry's value, preserve slot and stored key-object policy exactly as HEAD currently does, return `Some(previous)`;
 4. on a new key, append at end, return `None`.
 
@@ -186,13 +186,13 @@ Their semantic role remains unchanged. `keyAt_` and `valueAt_` are raw encounter
 
 Do not make them negative-index-aware; Spec C owns sequence index normalization and Map keys are not indices.
 
-## 6. Public Map API in `phalcom-core/core/core.ph`
+## 6. Public Map API in `telos-core/core/core.telos`
 
 Rewrite the Map facade against the corrected raw boundary.
 
 ### 6.1 Safe lookup
 
-```phalcom
+```telos
 get(key) => self.get_(key)
 ```
 
@@ -209,9 +209,9 @@ present -> stored value
 absent  -> raise KeyError
 ```
 
-Implement `KeyError` as an ordinary `.ph` subclass of `Error` unless HEAD has gained an equivalent class by dispatch time:
+Implement `KeyError` as an ordinary `.telos` subclass of `Error` unless HEAD has gained an equivalent class by dispatch time:
 
-```phalcom
+```telos
 class KeyError is Error {}
 ```
 
@@ -221,7 +221,7 @@ Implement the bracket method through `get` / `Option.match`, not by calling `has
 
 Conceptually:
 
-```phalcom
+```telos
 [k] {
   return self.get(k).match(
     some: { value => value },
@@ -236,7 +236,7 @@ Adapt to current block/call spelling on HEAD.
 
 Canonical surface:
 
-```phalcom
+```telos
 map.insert(value, for: key)
 // Option<previous>
 ```
@@ -265,7 +265,7 @@ A keyword token without the label colon retains its normal grammar meaning. The 
 
 At minimum test:
 
-```phalcom
+```telos
 map.insert(1, for: #a)
 ```
 
@@ -277,13 +277,13 @@ Selector identity remains the existing base-name + arity + ordered-label sequenc
 
 The Map setter selector remains:
 
-```phalcom
+```telos
 [k, put:] { ... }
 ```
 
 It must store through the same `put_` operation, so assignment and explicit `insert` share key identity/order semantics.
 
-Spec C owns the general language rule that `obj[index] = rhs` evaluates to the original RHS regardless of setter return. Do not modify `phalcom-core/src/compiler/lib/expr.rs` in B.1 solely for Map.
+Spec C owns the general language rule that `obj[index] = rhs` evaluates to the original RHS regardless of setter return. Do not modify `telos-core/src/compiler/lib/expr.rs` in B.1 solely for Map.
 
 Until Spec C lands, preserve repository compatibility where practical, but do not design a second Map mutation result contract around the temporary compiler behavior. Tests in B.1 should validate that storage occurred; the cross-language assignment-expression-value invariant is a Spec C gate.
 
@@ -291,7 +291,7 @@ Until Spec C lands, preserve repository compatibility where practical, but do no
 
 Canonical:
 
-```phalcom
+```telos
 map.remove(key)
 // Option<V>
 ```
@@ -302,12 +302,12 @@ Return `remove_` directly. Remove the old chainable/idempotent-self return seman
 
 Canonical:
 
-```phalcom
+```telos
 map.clear
 // Unit
 ```
 
-No new raw primitive is needed. Implement in `.ph` over the existing floor, for example by repeatedly removing the key at encounter slot zero until size is zero, then returning `()`.
+No new raw primitive is needed. Implement in `.telos` over the existing floor, for example by repeatedly removing the key at encounter slot zero until size is zero, then returning `()`.
 
 Because removal is now stable, repeatedly deleting slot zero naturally walks original encounter order. The result is canonical Unit from Spec A.
 
@@ -328,7 +328,7 @@ for each key in left encounter order:
 
 Do not compare `keyAt_(i)` against `other.keyAt_(i)`; equal Maps may have different encounter histories.
 
-Update the `.ph` implementation to use safe/strict lookup correctly after `at` is retired or changed. Avoid observing a missing key as a false `None` value.
+Update the `.telos` implementation to use safe/strict lookup correctly after `at` is retired or changed. Avoid observing a missing key as a false `None` value.
 
 ### 7.2 Map as key
 
@@ -340,7 +340,7 @@ Do not generalize this phase into a new public `Hashable` capability or type sys
 
 ## 8. Retire the obsolete sequence-style Map contract
 
-`phalcom-core/tests/collections_contract.rs` currently builds Map with numeric keys `0..n` and then treats `Map#at(i)` as sequence element access. That contract conflicts with the new design.
+`telos-core/tests/collections_contract.rs` currently builds Map with numeric keys `0..n` and then treats `Map#at(i)` as sequence element access. That contract conflicts with the new design.
 
 Modify the harness so Map no longer instantiates the generic finite-sequence laws. Do not weaken List/Tuple/Set tests simply to keep Map in the same abstraction.
 
@@ -394,7 +394,7 @@ Also specifically test middle removal from four entries to catch any return of `
 
 ### 10.2 Safe lookup and stored `None`
 
-```phalcom
+```telos
 const m = Map.new()
 m[#present] = None
 
@@ -452,15 +452,15 @@ Parser/compiler/runtime test for a `for:` label at both declaration and call sit
 Re-read HEAD; likely write set:
 
 ```text
-phalcom-core/src/heap/map.rs
-phalcom-core/src/primitive/map.rs
-phalcom-core/src/primitive/mod.rs        # only if shared helper visibility/imports change
-phalcom-core/core/core.ph
-phalcom-ast/src/parser.rs                # `for:` / keyword label support
-phalcom-core/tests/collections_contract.rs
-phalcom-core/tests/... Map-specific Rust tests
-phalcom-core/tests/lang/collections/... goldens/negatives
-phalcom-ast/tests/... parser snapshots/tests for keyword labels
+telos-core/src/heap/map.rs
+telos-core/src/primitive/map.rs
+telos-core/src/primitive/mod.rs        # only if shared helper visibility/imports change
+telos-core/core/core.telos
+telos-ast/src/parser.rs                # `for:` / keyword label support
+telos-core/tests/collections_contract.rs
+telos-core/tests/... Map-specific Rust tests
+telos-core/tests/lang/collections/... goldens/negatives
+telos-ast/tests/... parser snapshots/tests for keyword labels
 relevant docs/status files required by repository process
 ```
 

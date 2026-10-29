@@ -14,18 +14,18 @@
 
 This patch implements the complete read-only observability interface for `.telosc` artifacts across all 28 subcommands defined in the specification.
 
-### Component 1: `phalcom-diagnostics` Formatting Substrate
-- `phalcom-diagnostics/src/style.rs`:
+### Component 1: `telos-diagnostics` Formatting Substrate
+- `telos-diagnostics/src/style.rs`:
   - Added ANSI color `Green` (SGR 32).
   - Added visual roles: `Valid`, `Changed`, `Unchecked`, `Invalid`, `Identity`, `Secondary`, `PrimaryName`, `Heading`.
   - Added unicode and ascii glyph markers: `valid_marker`, `changed_marker`, `added_marker`, `removed_marker`, `unchecked_marker`, `incompatible_marker`, `partial_marker`, `check_marker`, box-drawing and tree-drawing characters, and meter bar characters.
-- `phalcom-diagnostics/src/primitives.rs`:
+- `telos-diagnostics/src/primitives.rs`:
   - Implemented `Table`, `TableColumn`, `TableCell`, `Alignment` with auto-column width calculation.
   - Implemented `TreeView` and `TreeNode` for nested hierarchy rendering.
   - Implemented `FieldList` for key-value pair listings with alignment and boxed sections.
   - Implemented `MeterBar` for percentage bar visualization.
   - Implemented helper functions: `format_bytes`, `format_digest` (with width-aware truncation and full-digest toggle), and `truncate_width`.
-- `phalcom-diagnostics/tests/primitives.rs`:
+- `telos-diagnostics/tests/primitives.rs`:
   - Added 7 unit tests covering all formatting primitives; all pass.
 
 ### Component 2: `telos-cli` Grammar and Architecture
@@ -68,7 +68,7 @@ This patch implements the complete read-only observability interface for `.telos
 
 ### 2.1 Primitives Unit Tests
 ```sh
-cargo test -p phalcom-diagnostics --test primitives
+cargo test -p telos-diagnostics --test primitives
 ```
 Result: 7 passed, 0 failed.
 

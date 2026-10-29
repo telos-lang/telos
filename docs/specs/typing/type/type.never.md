@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.never`
+# Telos Type Algebra Registry — `type.never`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.never`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the semantic laws of `Never`, Phalcom's bottom proper type.
+This file defines the semantic laws of `Never`, Telos's bottom proper type.
 
 `Never` denotes the empty type: it has no inhabitants and is a subtype of every proper type. These properties are semantic, not merely normalization conventions. Union, intersection, control-flow, function-return, and pattern-space consequences may depend on these laws, but their operator-specific rules belong to their respective registry families.
 
@@ -23,7 +23,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0150)
 @name(type.never.kind)
 NeverKind {

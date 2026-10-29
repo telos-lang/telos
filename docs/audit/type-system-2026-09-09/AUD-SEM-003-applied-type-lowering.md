@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-core/src/compiler/lib/expr.rs:1441–1449` (`Expr::TypeForm` arm); `phalcom-semantic/src/checker/context.rs:1951–1985` (distinct dispatch and applied specialization receiver).
+`telos-core/src/compiler/lib/expr.rs:1441–1449` (`Expr::TypeForm` arm); `telos-semantic/src/checker/context.rs:1951–1985` (distinct dispatch and applied specialization receiver).
 
 ## Observed behavior
 
@@ -22,7 +22,7 @@ Type-form lowering handles only Reference; every other annotation form emits Byt
 
 ## Minimal reproducer
 
-[applied-constructor.ph](applied-constructor.ph)
+[applied-constructor.telos](applied-constructor.telos)
 
 ## Impact
 

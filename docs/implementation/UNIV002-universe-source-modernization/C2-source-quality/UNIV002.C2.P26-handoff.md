@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+- Worktree: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 - Branch: feat/telos-collections
 - P26 source commit: 3529334b9f7d10c172159b14acd224bf1abfd409.
 - Source: one comment above IntegerMath.gcd in
-  packages/universe/src/math/integer.ph.
+  packages/universe/src/math/integer.telos.
 - Inventory: 174 MOD1 source paths and 20 changed hashes reconciled through
   P26; the integer source hash is recorded in INVENTORY.md.
 
@@ -35,7 +35,7 @@ verification: FOCUSED_TESTED
 ## Next bounded action
 
 P27 is one Category A comment above IntegerMath.lcm in
-packages/universe/src/math/integer.ph:
+packages/universe/src/math/integer.telos:
 
 “Returns the nonnegative least common multiple; zero if either input is zero.”
 
@@ -51,6 +51,6 @@ UNIV002.C2.P27-lcm-documentation.md.
 - docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md
 - docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P27-lcm-documentation.md
 - docs/specs/numeric-math.md
-- packages/universe/src/math/integer.ph
+- packages/universe/src/math/integer.telos
 - packages/universe/docs/modernization/INVENTORY.md
 - packages/universe/docs/modernization/VALIDATION-LEDGER.md

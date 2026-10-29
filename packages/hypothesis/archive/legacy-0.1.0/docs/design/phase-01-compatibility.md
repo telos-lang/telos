@@ -1,8 +1,8 @@
 # Phase 01 Compatibility Boundary
 
-> **Release note:** This document records the Phase 01 transition boundary. Phase 12 removed `src/_internal/legacy_adapter.ph`, `src/_internal/phase01_surface.ph`, the historical monolith, and the migration generator. The 0.1.0 façade now delegates directly to authoritative modules; supported broad-v1 names are direct aliases only.
+> **Release note:** This document records the Phase 01 transition boundary. Phase 12 removed `src/_internal/legacy_adapter.telos`, `src/_internal/phase01_surface.telos`, the historical monolith, and the migration generator. The 0.1.0 façade now delegates directly to authoritative modules; supported broad-v1 names are direct aliases only.
 
-`src/_internal/legacy_adapter.ph` is a temporary implementation boundary, not the target architecture. It exists to keep the inherited broad-v1 behavior available while the package is decomposed phase by phase.
+`src/_internal/legacy_adapter.telos` is a temporary implementation boundary, not the target architecture. It exists to keep the inherited broad-v1 behavior available while the package is decomposed phase by phase.
 
 The adapter has been mechanically and manually migrated to current syntax:
 

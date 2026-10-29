@@ -1,7 +1,7 @@
 # ADT and GADT families
 
 > Sources: `docs/spec/adts.md`, TYPE001, SEMA008–SEMA009
-> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-phalcom-type-meta.md)
+> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-telos-type-meta.md)
 > Updated: 2026-09-08
 
 ADT/GADT families give constructor identity a type-level role. A family owns its constructor set and indexed relationships; matching can refine the scrutinee only when the constructor relation is established by the semantic authority.

@@ -20,7 +20,7 @@ Deliverable: `docs/implementation/ARTF002-incremental-artifacts/S0-census.md`.
    `image_span` / `telos-observability`. Idle machine only (`uptime` check
    first).
 2. Cost of the edit-test loop today: Rust rebuild after a one-line Universe
-   edit (`cargo build -p phalcom-core --tests` timing) versus Universe
+   edit (`cargo build -p telos-core --tests` timing) versus Universe
    regeneration.
 3. Cost of reconstructing the Universe query image and semantic world from
    `artifacts/universe.telosc` (`QueryReconstructionCensus`).
@@ -40,10 +40,10 @@ reopen conditions evaluated.
 Depends on: S0 item 2 (to confirm value; implementation can start in
 parallel).
 
-- `phalcom-modules/build.rs` live mode; `UniverseSourceProvider` `Live`
+- `telos-modules/build.rs` live mode; `UniverseSourceProvider` `Live`
   source; run-time discovery.
 - `universe_source_digest` (rename with alias).
-- `.cargo/config.toml`: `PHALCOM_UNIVERSE_SOURCE = "live"`; CI scripts export
+- `.cargo/config.toml`: `TELOS_UNIVERSE_SOURCE = "live"`; CI scripts export
   `embedded`.
 - Version string reports mode; toolchain publication check refuses `live`.
 
@@ -54,7 +54,7 @@ Gate: LS-01…LS-04; full `scripts/test.sh workspace` green in both modes.
 Depends on: S0 item 7.
 
 - `telos-producer-fingerprint` crate; closure test (PF-01…PF-04).
-- `phalcom-core/src/incremental/{state,manifest}.rs`: layout, `SCHEMA`,
+- `telos-core/src/incremental/{state,manifest}.rs`: layout, `SCHEMA`,
   lock, staging cleanup, generation publish, current pointer, projection,
   GC (N = 2), `SourceStatIndex`.
 - Engine skeleton with dispositions `Unchanged` and `Cold` only (everything
@@ -69,7 +69,7 @@ Depends on: S2.
 
 - `regenerate_universe_artifact` delegates to the engine (D10); lock moves to
   `packages/universe/.telos/lock`; consumer freshness adds the producer check.
-- `telos universe ensure|build --fresh|--explain`; `phalcom artifact universe`
+- `telos universe ensure|build --fresh|--explain`; `telos artifact universe`
   becomes an alias.
 - `scripts/test.sh` / `scripts/verify.sh` preflight `ensure`.
 - First-generation adoption (D9).

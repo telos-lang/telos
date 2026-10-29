@@ -20,7 +20,7 @@ active_plan: null
 
 ## 1. Objective and Ownership Boundary
 
-`LANG005.C3` establishes **first-class Phalcom trait declarations and their abstract semantic contract surfaces**.
+`LANG005.C3` establishes **first-class Telos trait declarations and their abstract semantic contract surfaces**.
 
 The checkpoint introduces the language category:
 
@@ -110,7 +110,7 @@ That is no longer true.
 The current planning baseline is:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 94aed5d6
 commit: lang005: wire product reification and exact-case lifecycle
@@ -158,7 +158,7 @@ only then may trait production source work begin
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 3d4d1a855337738eb86a056721e8c52f1cf3c18b
 ```
@@ -179,10 +179,10 @@ A descendant revision is mechanically acceptable when architecture is unchanged.
 
 The final planning audit revalidated:
 
-1. `phalcom-ast::BehaviorMember` remains the canonical shared behavior-only AST category.
-2. `phalcom-ast::Statement` has no first-class `Trait` declaration yet.
+1. `telos-ast::BehaviorMember` remains the canonical shared behavior-only AST category.
+2. `telos-ast::Statement` has no first-class `Trait` declaration yet.
 3. `IndexMethodDef.body` is still executable `Vec<Statement>`-style state rather than shared `MemberBody`.
-4. `phalcom-modules::DeclarationKind` still contains `Protocol`, not `Trait`.
+4. `telos-modules::DeclarationKind` still contains `Protocol`, not `Trait`.
 5. `DeclarationId` remains the canonical declaration identity.
 6. `CallableId { owner, selector, side }` remains the canonical behavioral source/callable identity.
 7. `TypeParameterOwner::{Declaration, Callable, Impl}` already covers required generic ownership.
@@ -226,15 +226,15 @@ The following T1 changes are now present in the live tree:
 Focused evidence:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core                         PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib product::tests    PASS (6)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib typing::environment::tests PASS (2)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::compiler_lowering::family_application_lowering_projects_static_and_dynamic_records PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::data_record_construction_and_access PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_application::solved_generic_call_publishes_canonical_call_specialization PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib compiler::lib::product_opt::tests PASS (16)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib product::tests PASS (6)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib typing::environment::tests PASS (2)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core                         PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib product::tests    PASS (6)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib typing::environment::tests PASS (2)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::compiler_lowering::family_application_lowering_projects_static_and_dynamic_records PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::data_record_construction_and_access PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_application::solved_generic_call_publishes_canonical_call_specialization PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib compiler::lib::product_opt::tests PASS (16)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib product::tests PASS (6)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib typing::environment::tests PASS (2)
 ```
 
 The T1 generic-entry requirement is now closed by the semantic callsite
@@ -248,9 +248,9 @@ Exact-case conditional inherent members are now published under `InherentImplTar
 Focused evidence:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::impls::targets::test_exact_enum_case_target_success PASS
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::impls::queries::incremental_case_only_member_leaves_root_surface_unchanged PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::impls::targets::test_exact_enum_case_target_success PASS
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::impls::queries::incremental_case_only_member_leaves_root_surface_unchanged PASS
 ```
 
 ### 3.6 Implementation incident — T1 generic call-entry producer
@@ -259,7 +259,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic sem
 Program: LANG005
 Checkpoint: LANG005.C3
 Plan/task: LANG005.C3.P1.T1 / G1 precondition
-Repository: aureat/phalcom-lang
+Repository: aureat/telos-lang
 Branch: main
 Starting revision: 94aed5d6
 Current revision: 4738c16a
@@ -611,7 +611,7 @@ Source order must not control abstract member availability.
 
 A default call such as:
 
-```phalcom
+```telos
 self.compare(other)
 ```
 
@@ -725,8 +725,8 @@ Rules:
 ### Direct C3 shape references
 
 ```text
-docs/implementation/LANG005/support/comparable.ph
-docs/implementation/LANG005/support/sized.ph
+docs/implementation/LANG005/support/comparable.telos
+docs/implementation/LANG005/support/sized.telos
 ```
 
 They demonstrate:
@@ -742,10 +742,10 @@ default calls through self
 ### Forward-compatibility references only
 
 ```text
-iterable.ph
-indexable.ph
-core_trait_impls.ph
-metatype_conformance_example.ph
+iterable.telos
+indexable.telos
+core_trait_impls.telos
+metatype_conformance_example.telos
 ```
 
 They include later work:
@@ -775,7 +775,7 @@ docs/spec/typing/README.md
 docs/spec/typing/STATUS.md
 docs/spec/typing/01-protocol-foundation.md
 docs/spec/typing/Class-Declaration Attributes — Abstract, Protocol, Mixin.md
-docs/spec/typing/phalcom-type-protocol-record-callable-unit-spec.md
+docs/spec/typing/telos-type-protocol-record-callable-unit-spec.md
 ```
 
 Search active specification material for language-feature claims about:
@@ -873,13 +873,13 @@ These are accepted architecture constraints. They are not claims that source imp
 
 | Concept | Live owner / repository-equivalent symbol | C3 rule |
 |---|---|---|
-| declaration identity | `phalcom_modules::DeclarationId` | reuse |
-| declaration kind | `phalcom_modules::DeclarationKind` | migrate `Protocol` seam to `Trait` |
-| behavior syntax | `phalcom_ast::BehaviorMember` | reuse |
-| callable identity | `phalcom_semantic::CallableId` | reuse |
-| callable owner | `phalcom_semantic::CallableOwnerId` | trait member owner is declaration |
-| impl provenance | `phalcom_semantic::ImplId` | preserve |
-| inherent impl target | `phalcom_semantic::impls::InherentImplTarget` | full target must remain canonical |
+| declaration identity | `telos_modules::DeclarationId` | reuse |
+| declaration kind | `telos_modules::DeclarationKind` | migrate `Protocol` seam to `Trait` |
+| behavior syntax | `telos_ast::BehaviorMember` | reuse |
+| callable identity | `telos_semantic::CallableId` | reuse |
+| callable owner | `telos_semantic::CallableOwnerId` | trait member owner is declaration |
+| impl provenance | `telos_semantic::ImplId` | preserve |
+| inherent impl target | `telos_semantic::impls::InherentImplTarget` | full target must remain canonical |
 | conditional member product | `ConditionalInherentMemberSet` or repository-equivalent | publish by full target |
 | inherent applicability | `ImplApplicabilityResult` + specialization/evidence products | preserve; proof-state hardening deferred to pre-C4 |
 | ordinary effective behavior | `DeclarationSurface` / dispatch resolver | do not merge TraitSurface |
@@ -943,11 +943,11 @@ product discovery, optimizer traversal, and compiler lowering all distinguish
 
 Focused T3 evidence:
 
-- `phalcom-ast` subscript parser lane — 5 passed, 0 failed, including the
+- `telos-ast` subscript parser lane — 5 passed, 0 failed, including the
   bodyless class-subscript rejection regression.
-- `phalcom-core` subscript declaration dispatch — 1 passed, 0 failed.
-- `phalcom-core` bound subscript family execution — 1 passed, 0 failed.
-- `cargo check` for `phalcom-ast`, `phalcom-semantic`, and `phalcom-core` —
+- `telos-core` subscript declaration dispatch — 1 passed, 0 failed.
+- `telos-core` bound subscript family execution — 1 passed, 0 failed.
+- `cargo check` for `telos-ast`, `telos-semantic`, and `telos-core` —
   passed.
 
 ### T4 completed state — canonical trait syntax and header
@@ -971,10 +971,10 @@ do not enter `DeclarationTypeTable` and receive no nominal/class-object type.
 
 Focused T4 evidence:
 
-- `phalcom-ast` trait syntax lane — 3 passed, 0 failed.
-- `phalcom-modules` trait interface lane — 3 passed, 0 failed.
-- `phalcom-modules` trait declaration-shell lane — 1 passed, 0 failed.
-- `phalcom-semantic` generic trait header lane — 1 passed, 0 failed.
+- `telos-ast` trait syntax lane — 3 passed, 0 failed.
+- `telos-modules` trait interface lane — 3 passed, 0 failed.
+- `telos-modules` trait declaration-shell lane — 1 passed, 0 failed.
+- `telos-semantic` generic trait header lane — 1 passed, 0 failed.
 - workspace crate checks — passed.
 
 ### T5 completed state — TraitRef and requirement/source identity
@@ -992,9 +992,9 @@ default presence therefore cannot change either identity.
 
 Focused T5 evidence:
 
-- `phalcom-semantic` trait capability identity lane — 5 passed, 0 failed.
+- `telos-semantic` trait capability identity lane — 5 passed, 0 failed.
 - exact test registration verified with `cargo test -- --list`.
-- `phalcom-semantic` crate check — passed.
+- `telos-semantic` crate check — passed.
 - `git diff --check` — passed.
 
 ### T6 completed state — complete trait surface and signature publication
@@ -1010,8 +1010,8 @@ first member and emit the canonical trait-member conflict diagnostic.
 
 Focused T6 evidence:
 
-- `phalcom-semantic` trait capability lane — 8 passed, 0 failed.
-- `phalcom-semantic` crate check — passed.
+- `telos-semantic` trait capability lane — 8 passed, 0 failed.
+- `telos-semantic` crate check — passed.
 - `git diff --check` — passed.
 
 ### T7 completed state — explicit owner-generic body input
@@ -1047,7 +1047,7 @@ dispatch dependencies. Traits remain outside nominal declaration metadata.
 Focused T8 evidence:
 
 - consolidated semantic trait/default lane — 12 passed, 0 failed.
-- `phalcom-semantic` crate check — passed.
+- `telos-semantic` crate check — passed.
 - `git diff --check` — passed.
 
 ### T9 completed state — durable trait products and source projection
@@ -1068,7 +1068,7 @@ Focused T9 evidence:
 - semantic trait capability/dependency lane — 13 passed, 0 failed.
 - incremental trait product/query lane — 3 passed, 0 failed.
 - canonical trait source-index target/workspace-symbol test — 1 passed, 0 failed.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic` — passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic` — passed.
 - scoped `git diff --check` — passed.
 
 Full semantic, LSP, workspace, and release gates remain deferred by plan.
@@ -1316,7 +1316,7 @@ reason: coarse invalidation may be improved later without redesigning C3
 ### DEF-006 — C2 exact-case runtime failures
 
 ```text
-scope: phalcom-core/tests/core language::inherent_impl
+scope: telos-core/tests/core language::inherent_impl
 state: closed by LANG005.C2.P4
 observed: 2 of 15 focused tests failed before the exact-case precedence and
           lowering-classification repairs

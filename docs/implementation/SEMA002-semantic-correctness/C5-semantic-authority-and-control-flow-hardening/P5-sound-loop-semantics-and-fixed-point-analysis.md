@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make every Phalcom loop form use one sound cyclic-flow model in which normal body completion and `continue` feed the next loop header, `break` and condition failure feed the post-loop exit, `return`/`throw` escape the loop entirely, and recursive flow facts reach a bounded semantic fixed point or conservatively become `Unknown(RecursiveFixpoint)`.
+**Goal:** Make every Telos loop form use one sound cyclic-flow model in which normal body completion and `continue` feed the next loop header, `break` and condition failure feed the post-loop exit, `return`/`throw` escape the loop entirely, and recursive flow facts reach a bounded semantic fixed point or conservatively become `Unknown(RecursiveFixpoint)`.
 
 **Architecture:** Build the loop engine on top of Parts 1–4 rather than adding another control-flow system. `checker/control.rs` remains the owner of executable regions and condition splitting; a new focused `checker/loop_analysis.rs` owns cyclic topology and convergence; `checker/flow/state.rs` owns semantic fixed-point projections and widening; `CheckingContext` supplies isolated speculative flow probes so convergence iterations cannot duplicate diagnostics, explanation nodes, expression products, or callable exits. The existing `FlowGraph` remains a published structural product and topology oracle, not the checker execution engine.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `phalcom-ast`, canonical `TypeStore`, `TypeKnowledge` / evidence authority, path-sensitive `FlowState`, existing `FlowGraph`, semantic test `Fixture`, incremental `SemanticWorkspaceSession`, Cargo test/check/fmt.
+**Tech Stack:** Rust, `telos-semantic`, `telos-ast`, canonical `TypeStore`, `TypeKnowledge` / evidence authority, path-sensitive `FlowState`, existing `FlowGraph`, semantic test `Fixture`, incremental `SemanticWorkspaceSession`, Cargo test/check/fmt.
 
 **Spec:** This is Part 05 of the six-part semantic hardening series. It implements the loop/control-flow closure implied by `docs/impl/semantic/semantic-correctness/part-4/2026-08-27-semantic-capability-gap-closure-implementation-plan.md` and depends on the completed contracts/interfaces from Parts 01–04: evidence authority and callable certification, field lifecycle validity, canonical executable regions/abrupt exits, and trusted predicate/condition splitting.
 
@@ -14,7 +14,7 @@
 
 - Repository implementation source of truth for this plan: `main` at `24fc9fd98f3c3c534c4d52b613962a39b9374185` before Parts 01–04 are applied.
 - Rebase this plan onto the actual post-Part-04 HEAD before implementation; do not force old line numbers or duplicate abstractions that Parts 01–04 have already introduced.
-- `phalcom-semantic` remains the sole owner of static semantics. Do not move loop typing, flow proof, or fixed-point logic into `phalcom-lsp`.
+- `telos-semantic` remains the sole owner of static semantics. Do not move loop typing, flow proof, or fixed-point logic into `telos-lsp`.
 - Preserve the formal/advisory boundary. Advisory shapes never seed, strengthen, or terminate formal loop fixed points.
 - Soundness precedes precision. A loop that cannot stabilize within the bounded solver must publish conservative unknown formal knowledge, never a guessed concrete type.
 - The checker remains AST/executable-region driven in this part. Do not convert the existing `FlowGraph` into an execution IR.
@@ -39,28 +39,28 @@ This plan was rebuilt from source, not from the failed prior artifact.
 
 At the grounding commit, the checker already contains several useful pieces, but they are not orchestrated into a sound loop analysis:
 
-1. `phalcom-semantic/src/checker/flow/state.rs`
+1. `telos-semantic/src/checker/flow/state.rs`
    - `FlowState::join_with_hierarchy(...)` ignores unreachable predecessor states and conservatively joins current binding/field knowledge.
    - `FlowState::widen_loop_state_with_hierarchy(...)` already exists and preserves binding contracts while joining changing facts.
    - `FlowState` derives `Eq`/`PartialEq`, but its equality includes `BindingState.version`, `FieldState.version`, fact explanation IDs, and `TypeKnowledge` provenance. Those fields make raw equality unsuitable for convergence.
    - `UnknownReason::RecursiveFixpoint` already exists in `types/evidence.rs`; there is no need to invent a second loop-unknown category.
 
-2. `phalcom-semantic/src/checker/context.rs`
+2. `telos-semantic/src/checker/context.rs`
    - `LoopFlowFrame` currently stores `continues: Vec<FlowState>` and `breaks: Vec<FlowState>`.
    - `record_continue()` and `record_break()` snapshot current flow.
    - `CheckerControl` can be cloned while sharing the same budget and cancellation token.
    - resolver/hierarchy wrappers record semantic dependencies.
 
-3. `phalcom-semantic/src/checker/statement.rs`
+3. `telos-semantic/src/checker/statement.rs`
    - current `for` analysis executes the body once and then joins `[preheader, body_flow, continues..., breaks...]` as peers.
    - this is topologically wrong: normal completion/continue belong at the next header; preheader/condition failure/break belong at exit.
 
-4. `phalcom-semantic/src/checker/expression.rs`
+4. `telos-semantic/src/checker/expression.rs`
    - current `Expr::WhileLet` evaluates the scrutinee once, executes the body once, and returns `Unit`.
    - current sacred `whileTrue` structured path executes the body once and joins preheader/body/continue/break as peers.
    - the current `whileTrue` path recognizes a literal block receiver, but constructing/analyzing that block as a closure does not execute the condition block on each iteration.
 
-5. `phalcom-semantic/src/checker/flow/graph.rs`
+5. `telos-semantic/src/checker/flow/graph.rs`
    - the published CFG already models the intended topology more accurately:
      - body tail → `BackEdge`
      - `continue` → header
@@ -69,7 +69,7 @@ At the grounding commit, the checker already contains several useful pieces, but
    - therefore the CFG is valuable as an independent structural oracle for tests.
    - it must not become a second execution engine in this part.
 
-6. `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
+6. `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
    - already tests same-type loop writes, zero-iteration/body joins, break/continue, closure creation, and a composed loop case.
    - those tests are necessary but insufficient because some expected final types can accidentally pass under the wrong topology.
 
@@ -126,7 +126,7 @@ These are acceptance laws, not implementation suggestions.
 
 Unless the checker has an established proof that the loop must enter, ordinary post-loop flow includes a path in which the body executes zero times.
 
-```phalcom
+```telos
 let x = 1
 while condition {
     x = "later"
@@ -523,20 +523,20 @@ directly in the post-loop join.
 
 | File | Responsibility in Part 05 |
 | --- | --- |
-| `phalcom-semantic/src/checker/mod.rs` | register/export `loop_analysis` internally |
-| `phalcom-semantic/src/checker/loop_analysis.rs` | **create** bounded fixed-point engine and topology types |
-| `phalcom-semantic/src/checker/control.rs` | expose reusable condition split from Part 04; keep executable-region semantics |
-| `phalcom-semantic/src/checker/context.rs` | isolated probe child context; raw resolver/hierarchy accessors; loop-frame helpers |
-| `phalcom-semantic/src/checker/flow/state.rs` | semantic convergence keys; exhaustion weakening; fixed-point unit tests |
-| `phalcom-semantic/src/checker/expression.rs` | replace one-pass `whileTrue` / `while let` adapters with canonical loop engine |
-| `phalcom-semantic/src/checker/statement.rs` | replace one-pass `for` adapter with canonical loop engine |
-| `phalcom-semantic/src/checker/flow/graph.rs` | no execution changes; only parity fixes if tests expose structural mismatch |
-| `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs` | main real-source loop law suite |
-| `phalcom-semantic/tests/semantic/foundations/flow_graph.rs` | structural topology parity |
-| `phalcom-semantic/tests/semantic/capabilities/fields.rs` | field-through-loop composition |
-| `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs` | predicate/branch/loop composition where appropriate |
-| `phalcom-semantic/tests/semantic/incremental/fingerprints.rs` | clean/incremental deterministic semantic fingerprints |
-| `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs` | TypeStore stability/idempotent probe interning |
+| `telos-semantic/src/checker/mod.rs` | register/export `loop_analysis` internally |
+| `telos-semantic/src/checker/loop_analysis.rs` | **create** bounded fixed-point engine and topology types |
+| `telos-semantic/src/checker/control.rs` | expose reusable condition split from Part 04; keep executable-region semantics |
+| `telos-semantic/src/checker/context.rs` | isolated probe child context; raw resolver/hierarchy accessors; loop-frame helpers |
+| `telos-semantic/src/checker/flow/state.rs` | semantic convergence keys; exhaustion weakening; fixed-point unit tests |
+| `telos-semantic/src/checker/expression.rs` | replace one-pass `whileTrue` / `while let` adapters with canonical loop engine |
+| `telos-semantic/src/checker/statement.rs` | replace one-pass `for` adapter with canonical loop engine |
+| `telos-semantic/src/checker/flow/graph.rs` | no execution changes; only parity fixes if tests expose structural mismatch |
+| `telos-semantic/tests/semantic/capabilities/flow_loops.rs` | main real-source loop law suite |
+| `telos-semantic/tests/semantic/foundations/flow_graph.rs` | structural topology parity |
+| `telos-semantic/tests/semantic/capabilities/fields.rs` | field-through-loop composition |
+| `telos-semantic/tests/semantic/capabilities/flow_branches.rs` | predicate/branch/loop composition where appropriate |
+| `telos-semantic/tests/semantic/incremental/fingerprints.rs` | clean/incremental deterministic semantic fingerprints |
+| `telos-semantic/tests/semantic/incremental/type_store_revisions.rs` | TypeStore stability/idempotent probe interning |
 
 ---
 
@@ -545,8 +545,8 @@ directly in the post-loop join.
 ## Task 0 — Rebase Gate and Soundness RED Matrix
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/mod.rs` only if a new focused test module is added
+- Modify: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/mod.rs` only if a new focused test module is added
 - Read/verify: post-Part-04 `checker/control.rs`, `checker/context.rs`, `checker/analysis.rs`, `checker/flow/transfer.rs`
 
 **Interfaces:**
@@ -560,7 +560,7 @@ Run:
 ```bash
 git rev-parse HEAD
 git status --short
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
 ```
 
 Record the actual post-Part-04 SHA at the top of the implementation work log. Do not edit this plan's historical grounding SHA.
@@ -570,7 +570,7 @@ Record the actual post-Part-04 SHA at the top of the implementation work log. Do
 Run:
 
 ```bash
-rg -n "analyze_executable_region|ConditionFlowSplit|ConditionTruth|record_continue_and_terminate|NormalReturnFact" phalcom-semantic/src/checker
+rg -n "analyze_executable_region|ConditionFlowSplit|ConditionTruth|record_continue_and_terminate|NormalReturnFact" telos-semantic/src/checker
 ```
 
 Expected: the post-Part-04 equivalents exist. If names differ, mechanically update the names used by this plan before implementation; do not create compatibility aliases solely for this plan.
@@ -666,7 +666,7 @@ Initially mark the helper invocation behind the missing test hook so compilation
 - [ ] **Step 8: Run the RED set**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
 ```
 
 Expected: new topology/fixed-point tests fail for current one-pass/join-all behavior.
@@ -674,8 +674,8 @@ Expected: new topology/fixed-point tests fail for current one-pass/join-all beha
 - [ ] **Step 9: Commit tests only**
 
 ```bash
-git add phalcom-semantic/tests/semantic/capabilities/flow_loops.rs \
-        phalcom-semantic/tests/semantic/support/fixture.rs
+git add telos-semantic/tests/semantic/capabilities/flow_loops.rs \
+        telos-semantic/tests/semantic/support/fixture.rs
 git commit -m "test(semantic): pin sound loop topology laws"
 ```
 
@@ -684,7 +684,7 @@ git commit -m "test(semantic): pin sound loop topology laws"
 ## Task 1 — Semantic Fixed-Point Projection
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/state.rs`
+- Modify: `telos-semantic/src/checker/flow/state.rs`
 - Test: inline unit tests in `checker/flow/state.rs`
 
 **Interfaces:**
@@ -765,8 +765,8 @@ Compare the previous and next fixed-point keys dimension-by-dimension rather tha
 - [ ] **Step 8: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic checker::flow::state -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic checker::flow::state -- --nocapture
+cargo check -p telos-semantic
 ```
 
 Expected: PASS.
@@ -774,7 +774,7 @@ Expected: PASS.
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/flow/state.rs
+git add telos-semantic/src/checker/flow/state.rs
 git commit -m "feat(semantic): add loop fixed-point state projection"
 ```
 
@@ -783,9 +783,9 @@ git commit -m "feat(semantic): add loop fixed-point state projection"
 ## Task 2 — Isolated Flow Probe Context
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/flow_probe.rs` **create**
-- Modify: `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Test: `telos-semantic/tests/semantic/foundations/flow_probe.rs` **create**
+- Modify: `telos-semantic/tests/semantic/foundations/mod.rs`
 
 **Interfaces:**
 - Consumes: `CheckingContext`, `CheckerControl`, `DispatchAccess`, tracking wrappers.
@@ -867,16 +867,16 @@ Probe a nested/local declaration path that forces `DispatchAccess::Borrowed` to 
 - [ ] **Step 7: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::flow_probe -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic semantic::foundations::flow_probe -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/tests/semantic/foundations/flow_probe.rs \
-        phalcom-semantic/tests/semantic/foundations/mod.rs
+git add telos-semantic/src/checker/context.rs \
+        telos-semantic/tests/semantic/foundations/flow_probe.rs \
+        telos-semantic/tests/semantic/foundations/mod.rs
 git commit -m "feat(semantic): isolate speculative flow probes"
 ```
 
@@ -885,9 +885,9 @@ git commit -m "feat(semantic): isolate speculative flow probes"
 ## Task 3 — Reusable Condition Split
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/control.rs`
-- Modify: branch callers in `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Modify: `telos-semantic/src/checker/control.rs`
+- Modify: branch callers in `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
 
 **Interfaces:**
 - Consumes: Part-04 `ConditionTruth`, trusted predicates, `PredicateTransfer`.
@@ -920,16 +920,16 @@ Remove duplicated condition/refinement logic from `analyze_branch_pair`.
 - [ ] **Step 6: Run branch suite**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::flow_branches -- --nocapture
-cargo test -p phalcom-semantic semantic::foundations::flow_graph -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_branches -- --nocapture
+cargo test -p telos-semantic semantic::foundations::flow_graph -- --nocapture
 ```
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/control.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+git add telos-semantic/src/checker/control.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "refactor(semantic): share canonical condition flow split"
 ```
 
@@ -938,11 +938,11 @@ git commit -m "refactor(semantic): share canonical condition flow split"
 ## Task 4 — Bounded Loop Fixed-Point Engine
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/loop_analysis.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/flow/state.rs`
+- Create: `telos-semantic/src/checker/loop_analysis.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/flow/state.rs`
 - Test: inline unit tests in `loop_analysis.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
 
 **Interfaces:**
 - Consumes:
@@ -998,17 +998,17 @@ If a probe reaches cancelled, budget-exceeded, or poisoned/internal-failure stat
 - [ ] **Step 8: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic checker::loop_analysis -- --nocapture
-cargo test -p phalcom-semantic checker::flow::state -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic checker::loop_analysis -- --nocapture
+cargo test -p telos-semantic checker::flow::state -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/loop_analysis.rs \
-        phalcom-semantic/src/checker/mod.rs \
-        phalcom-semantic/src/checker/flow/state.rs
+git add telos-semantic/src/checker/loop_analysis.rs \
+        telos-semantic/src/checker/mod.rs \
+        telos-semantic/src/checker/flow/state.rs
 git commit -m "feat(semantic): add bounded loop fixed-point engine"
 ```
 
@@ -1017,9 +1017,9 @@ git commit -m "feat(semantic): add bounded loop fixed-point engine"
 ## Task 5 — Sacred `whileTrue` Through the Canonical Loop Engine
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/flow_graph.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Test: `telos-semantic/tests/semantic/foundations/flow_graph.rs`
 
 **Interfaces:**
 - Consumes: Part-03 executable regions, Task-03 condition split concepts, Task-04 fixed point.
@@ -1029,7 +1029,7 @@ git commit -m "feat(semantic): add bounded loop fixed-point engine"
 
 Use:
 
-```phalcom
+```telos
 let checks = 0
 while (checks < limit) {
     checks = checks + 1
@@ -1042,7 +1042,7 @@ The exact parser-produced `whileTrue` shape should be used through source parsin
 
 - [ ] **Step 2: Add RED constant-false test**
 
-```phalcom
+```telos
 let x = 1
 while false {
     x = "unreachable"
@@ -1078,16 +1078,16 @@ The condition executable region must be checked against canonical Bool expectati
 - [ ] **Step 7: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
-cargo test -p phalcom-semantic semantic::foundations::flow_graph -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::foundations::flow_graph -- --nocapture
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_loops.rs \
-        phalcom-semantic/tests/semantic/foundations/flow_graph.rs
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/flow_loops.rs \
+        telos-semantic/tests/semantic/foundations/flow_graph.rs
 git commit -m "fix(semantic): make while loops use cyclic flow"
 ```
 
@@ -1096,9 +1096,9 @@ git commit -m "fix(semantic): make while loops use cyclic flow"
 ## Task 6 — `while let` Through the Canonical Loop Engine
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/patterns.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/patterns.rs`
 
 **Interfaces:**
 - Consumes: Task-04 fixed point; Part-03 executable regions; existing pattern binding/decomposition.
@@ -1141,16 +1141,16 @@ Repeat the same operation in the parent at the solved header so diagnostics/expl
 Run:
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::patterns -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::patterns -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_loops.rs \
-        phalcom-semantic/tests/semantic/capabilities/patterns.rs
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/flow_loops.rs \
+        telos-semantic/tests/semantic/capabilities/patterns.rs
 git commit -m "fix(semantic): make while-let analysis iterative"
 ```
 
@@ -1159,9 +1159,9 @@ git commit -m "fix(semantic): make while-let analysis iterative"
 ## Task 7 — `for` Through the Canonical Loop Engine
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/iteration.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/iteration.rs`
 
 **Interfaces:**
 - Consumes: existing iterable protocol resolution and Task-04 solver.
@@ -1175,7 +1175,7 @@ Do not count internal probe expression IDs because probes are intentionally unpu
 
 - [ ] **Step 2: Add RED zero-iteration test**
 
-```phalcom
+```telos
 let x = 1
 for item in values {
     x = "body"
@@ -1220,16 +1220,16 @@ Post-loop = zero/exhaustion path + breaks. The zero/exhaustion path begins from 
 - [ ] **Step 8: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::iteration -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::iteration -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
 ```
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/statement.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_loops.rs \
-        phalcom-semantic/tests/semantic/capabilities/iteration.rs
+git add telos-semantic/src/checker/statement.rs \
+        telos-semantic/tests/semantic/capabilities/flow_loops.rs \
+        telos-semantic/tests/semantic/capabilities/iteration.rs
 git commit -m "fix(semantic): route for loops through fixed-point flow"
 ```
 
@@ -1238,9 +1238,9 @@ git commit -m "fix(semantic): route for loops through fixed-point flow"
 ## Task 8 — Nested Loops, Predicates, Fields, and Abrupt Exits
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
 - Modify implementation only where these composed tests expose a violation
 
 **Interfaces:**
@@ -1251,7 +1251,7 @@ git commit -m "fix(semantic): route for loops through fixed-point flow"
 
 Source:
 
-```phalcom
+```telos
 while outer {
     while inner {
         x = "inner-break"
@@ -1297,18 +1297,18 @@ If every entered body path returns or throws and the condition can be false, onl
 - [ ] **Step 7: Run composition suites**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::flow_branches -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::fields -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_branches -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::fields -- --nocapture
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/tests/semantic/capabilities/flow_loops.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs \
-        phalcom-semantic/src/checker
+git add telos-semantic/tests/semantic/capabilities/flow_loops.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs \
+        telos-semantic/src/checker
 git commit -m "test(semantic): close composed cyclic flow laws"
 ```
 
@@ -1317,8 +1317,8 @@ git commit -m "test(semantic): close composed cyclic flow laws"
 ## Task 9 — CFG Topology Parity Without CFG Execution
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/foundations/flow_graph.rs`
-- Modify: `phalcom-semantic/src/checker/flow/graph.rs` only if a structural mismatch is exposed
+- Modify: `telos-semantic/tests/semantic/foundations/flow_graph.rs`
+- Modify: `telos-semantic/src/checker/flow/graph.rs` only if a structural mismatch is exposed
 
 **Interfaces:**
 - Consumes: published `CallableAnalysis.flow_graph`.
@@ -1352,14 +1352,14 @@ If a mismatch exists, patch `flow/graph.rs` to match the now-canonical checker t
 - [ ] **Step 5: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::flow_graph -- --nocapture
+cargo test -p telos-semantic semantic::foundations::flow_graph -- --nocapture
 ```
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/flow/graph.rs \
-        phalcom-semantic/tests/semantic/foundations/flow_graph.rs
+git add telos-semantic/src/checker/flow/graph.rs \
+        telos-semantic/tests/semantic/foundations/flow_graph.rs
 git commit -m "test(semantic): enforce loop cfg topology parity"
 ```
 
@@ -1368,10 +1368,10 @@ git commit -m "test(semantic): enforce loop cfg topology parity"
 ## Task 10 — Probe Determinism, TypeStore Stability, and Incremental Equivalence
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/incremental/fingerprints.rs`
-- Modify: `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs`
-- Modify: `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs` only if final semantic loop products are missing from fingerprints
+- Modify: `telos-semantic/tests/semantic/incremental/fingerprints.rs`
+- Modify: `telos-semantic/tests/semantic/incremental/type_store_revisions.rs`
+- Modify: `telos-semantic/tests/semantic/incremental/callable_dependencies.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs` only if final semantic loop products are missing from fingerprints
 
 **Interfaces:**
 - Consumes: final loop analysis.
@@ -1413,16 +1413,16 @@ Do **not** fingerprint raw iteration count unless it is intentionally a user/que
 - [ ] **Step 6: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::incremental::fingerprints -- --nocapture
-cargo test -p phalcom-semantic semantic::incremental::type_store_revisions -- --nocapture
-cargo test -p phalcom-semantic semantic::incremental::callable_dependencies -- --nocapture
+cargo test -p telos-semantic semantic::incremental::fingerprints -- --nocapture
+cargo test -p telos-semantic semantic::incremental::type_store_revisions -- --nocapture
+cargo test -p telos-semantic semantic::incremental::callable_dependencies -- --nocapture
 ```
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add phalcom-semantic/tests/semantic/incremental \
-        phalcom-semantic/src/db/fingerprint.rs
+git add telos-semantic/tests/semantic/incremental \
+        telos-semantic/src/db/fingerprint.rs
 git commit -m "test(semantic): prove loop analysis deterministic incrementally"
 ```
 
@@ -1431,8 +1431,8 @@ git commit -m "test(semantic): prove loop analysis deterministic incrementally"
 ## Task 11 — Part 05 Closure Gate
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md`
-- Modify: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` if the current ledger records these law-level additions
+- Modify: `telos-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md`
+- Modify: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` if the current ledger records these law-level additions
 - No production changes unless a gate exposes a defect
 
 **Interfaces:**
@@ -1448,24 +1448,24 @@ cargo fmt --all -- --check
 - [ ] **Step 2: Run semantic compile**
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 3: Run focused semantic suites**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::flow_loops -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::flow_branches -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::fields -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::patterns -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::iteration -- --nocapture
-cargo test -p phalcom-semantic semantic::foundations::flow_graph -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_loops -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::flow_branches -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::fields -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::patterns -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::iteration -- --nocapture
+cargo test -p telos-semantic semantic::foundations::flow_graph -- --nocapture
 ```
 
 - [ ] **Step 4: Run the whole semantic crate**
 
 ```bash
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 - [ ] **Step 5: Run LSP boundary regression**
@@ -1473,8 +1473,8 @@ cargo test -p phalcom-semantic
 Even though Part 05 does not implement LSP semantics:
 
 ```bash
-cargo check -p phalcom-lsp --lib
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo check -p telos-lsp --lib
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 Expected: no second semantic world appears.
@@ -1496,7 +1496,7 @@ Do not mark a capability complete based solely on CFG shape.
 - [ ] **Step 7: Run the authority grep**
 
 ```bash
-rg -n "loop_states|push_loop_frame|pop_loop_frame|record_continue|record_break|widen_loop_state" phalcom-semantic/src/checker
+rg -n "loop_states|push_loop_frame|pop_loop_frame|record_continue|record_break|widen_loop_state" telos-semantic/src/checker
 ```
 
 Expected after closure:
@@ -1508,7 +1508,7 @@ Expected after closure:
 - [ ] **Step 8: Commit closure**
 
 ```bash
-git add phalcom-semantic/tests/semantic
+git add telos-semantic/tests/semantic
 git commit -m "docs(semantic): record sound loop closure"
 ```
 
@@ -1551,7 +1551,7 @@ and must not be relabeled as recursive uncertainty.
 
 Diagnostics inside a loop body must be published once from the final semantic pass. Example:
 
-```phalcom
+```telos
 while flag {
     let x: Int = "bad"
 }
@@ -1612,7 +1612,7 @@ Part 05 is complete only when all are true:
 12. field validity/initialization and binding authority remain sound through cycles.
 13. CFG structural topology agrees with checker destinations.
 14. clean and incremental results are semantically equivalent.
-15. the entire `phalcom-semantic` suite passes.
+15. the entire `telos-semantic` suite passes.
 
 ---
 

@@ -11,8 +11,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow = { workspace = true }
 clap = { version = "4.5.41", features = ["derive"] }
-phalcom-compiler-artifact = { path = "../../phalcom-compiler-artifact" }
-phalcom-core = { path = "../../phalcom-core" }
-phalcom-toolchain-info = { path = "../../phalcom-toolchain-info" }
+telos-compiler-artifact = { path = "../../telos-compiler-artifact" }
+telos-core = { path = "../../telos-core" }
+telos-toolchain-info = { path = "../../telos-toolchain-info" }
 semver = "1"
 tempfile = "3"

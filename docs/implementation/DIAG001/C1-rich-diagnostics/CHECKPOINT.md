@@ -31,7 +31,7 @@ This checkpoint owns diagnostic transport, presentation, and frontend emission f
 - Compiler diagnostic presentation is a pure function over typed `CompilerError` evidence and an optional source view; terminal output remains with the REPL or command frontend.
 - Compiler source evidence is derived exhaustively from `CompilerError`, including both spans for duplicate labels and declarations.
 - Package and incremental compilation retain typed causes through publication; human-readable strings are prepared only at the frontend presentation boundary.
-- Each family presenter builds text and structured JSON from typed evidence through `phalcom-diagnostics`.
+- Each family presenter builds text and structured JSON from typed evidence through `telos-diagnostics`.
 - The UUID `_high` regression is classified from the existing typed field-context compiler error and its source span. Rendering does not re-run semantic analysis or infer meaning from the formatted message.
 - The composed package artifact semantic base remains owned for the lifetime of `PackageCompilerImage`; staged import evidence and accessors required by the adjacent artifact-import contract remain explicit and narrowly annotated where they are intentionally not consumed in this plan.
 - The public `print_parse`, `print_compile`, and `print_line_information` APIs are deprecated and remain available for embedding compatibility. They have no compiler or toolchain call sites. New code uses pure presenters and emits at the owning frontend.
@@ -40,28 +40,28 @@ This checkpoint owns diagnostic transport, presentation, and frontend emission f
 
 | Concept | Current owner/path | Checkpoint constraint |
 |---|---|---|
-| Shared rendering primitives | `phalcom-diagnostics` | Keep `Styler`, `RenderConfig`, glyphs, snippets, and report blocks canonical. |
-| Semantic evidence | `phalcom-semantic` | Present existing facts; do not recompute semantic reasoning in terminal consumers. |
-| Runtime traceback | `phalcom-core/src/diagnostics/traceback.rs` | Preserve runtime-specific layout and avoid mandatory stderr side effects in reusable presentation. |
-| Package and toolchain errors | `phalcom-core/src/modules`, `incremental`, and `toolchain` | Keep typed root errors until frontend presentation. |
+| Shared rendering primitives | `telos-diagnostics` | Keep `Styler`, `RenderConfig`, glyphs, snippets, and report blocks canonical. |
+| Semantic evidence | `telos-semantic` | Present existing facts; do not recompute semantic reasoning in terminal consumers. |
+| Runtime traceback | `telos-core/src/diagnostics/traceback.rs` | Preserve runtime-specific layout and avoid mandatory stderr side effects in reusable presentation. |
+| Package and toolchain errors | `telos-core/src/modules`, `incremental`, and `toolchain` | Keep typed root errors until frontend presentation. |
 | Terminal ownership | `telos-cli`, `archon`, REPL | Emit one logical diagnostic at the frontend boundary. |
-| Family presenters | `phalcom-core/src/diagnostics/` | Keep compiler, semantic, syntax, module, and toolchain evidence in typed presenters that emit text and JSON from shared presentation facts. |
-| Package compilation transport | `phalcom-core/src/modules/canonical_artifact.rs`, `incremental/engine.rs`, and `toolchain/execute.rs` | Preserve typed compiler cause, source, and module through artifact and incremental boundaries. |
+| Family presenters | `telos-core/src/diagnostics/` | Keep compiler, semantic, syntax, module, and toolchain evidence in typed presenters that emit text and JSON from shared presentation facts. |
+| Package compilation transport | `telos-core/src/modules/canonical_artifact.rs`, `incremental/engine.rs`, and `toolchain/execute.rs` | Preserve typed compiler cause, source, and module through artifact and incremental boundaries. |
 
 ## Verification ledger
 
 | Gate | Scope | Evidence | Result |
 |---|---|---|---|
 | Start and integration | New worktree based on local `main`, merged back after it advanced | Started at `4c04be9d559e58646d353dfdcdba6fce32b8bd77`; incorporated main's `985d567fd3cff76cd2ef2b5df0c26353e52b62c0` commit and merged as `7eafcb17f81bf73df8f4f6f1a9a3a49464339ee0` | Clean merge; no conflicts |
-| Shared renderer baseline | `phalcom-diagnostics` unit tests | `cargo test -p phalcom-diagnostics --lib` | PASS; all 18 renderer/style tests passed |
-| Semantic presentation | Semantic presentation tests | `cargo test -p phalcom-semantic --test semantic diagnostic_presentation` | PASS; all 9 selected tests passed |
-| Compiler, syntax, and module presenters | Core library diagnostic tests | `cargo test -p phalcom-core --lib diagnostics::` | PASS; all 11 selected tests passed, including field source-range/JSON and multi-span coverage |
-| Package transport | Core integration regression | `cargo test -p phalcom-core --test diagnostic-transport` | PASS; typed semantic snapshot survived package executable construction |
-| Incremental transport | Core incremental regression | `cargo test -p phalcom-core --test incremental incremental_builder_preserves_typed_compilation_errors` | PASS; one selected test |
+| Shared renderer baseline | `telos-diagnostics` unit tests | `cargo test -p telos-diagnostics --lib` | PASS; all 18 renderer/style tests passed |
+| Semantic presentation | Semantic presentation tests | `cargo test -p telos-semantic --test semantic diagnostic_presentation` | PASS; all 9 selected tests passed |
+| Compiler, syntax, and module presenters | Core library diagnostic tests | `cargo test -p telos-core --lib diagnostics::` | PASS; all 11 selected tests passed, including field source-range/JSON and multi-span coverage |
+| Package transport | Core integration regression | `cargo test -p telos-core --test diagnostic-transport` | PASS; typed semantic snapshot survived package executable construction |
+| Incremental transport | Core incremental regression | `cargo test -p telos-core --test incremental incremental_builder_preserves_typed_compilation_errors` | PASS; one selected test |
 | Frontend presentation | Telos and Archon diagnostic integration tests | `cargo test -p telos-cli --test diagnostics`; `cargo test -p archon --test diagnostics` | PASS; 5 Telos tests and 3 Archon tests, including rich UUID source diagnostics and one-report behavior |
 | Post-merge diagnostics | Re-ran focused renderer, semantic presentation, compiler presenters, package/incremental transport, Telos, and Archon tests on `main` with four build jobs and four test threads | Same focused commands recorded above | PASS; all selected tests passed |
-| LSP presentation | `cargo test -p phalcom-lsp --test professional_semantic_presentation -- --test-threads=4` | Dedicated semantic presentation regressions | PASS; 2 tests passed |
-| LSP JSON-RPC static diagnostic | `cargo test -p phalcom-lsp --test integration test_static_mismatch_publishes_typecheck_diagnostics -- --test-threads=4` | Timed out after 30 seconds; snapshot generation 1 published, but the expected type-mismatch diagnostic list remained empty | UNCLEAR; recorded below as C1-F1 |
+| LSP presentation | `cargo test -p telos-lsp --test professional_semantic_presentation -- --test-threads=4` | Dedicated semantic presentation regressions | PASS; 2 tests passed |
+| LSP JSON-RPC static diagnostic | `cargo test -p telos-lsp --test integration test_static_mismatch_publishes_typecheck_diagnostics -- --test-threads=4` | Timed out after 30 seconds; snapshot generation 1 published, but the expected type-mismatch diagnostic list remained empty | UNCLEAR; recorded below as C1-F1 |
 | Workspace format | Full workspace rustfmt check | `cargo fmt --all -- --check` | PASS |
 | Workspace Clippy | Full workspace, all targets, warnings denied | `CARGO_BUILD_JOBS=4 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` | PASS |
 
@@ -77,7 +77,7 @@ This checkpoint owns diagnostic transport, presentation, and frontend emission f
 | Observed | `test_static_mismatch_publishes_typecheck_diagnostics` timed out after a completed semantic snapshot; `publishDiagnostics` remained empty. |
 | Classification | Unclear but nonblocking. The touched LSP code removes unread `CachedSource` fields and applies formatting/type-alias cleanup. Dedicated LSP semantic-presentation tests pass. A clean-predecessor comparison was not run under the user's bounded post-merge test instruction. |
 | Why it does not block this checkpoint | Core, Telos, and Archon rich diagnostic transport/presentation tests pass. No causal link was found in the scoped LSP diff. The JSON-RPC publication criterion remains unverified. |
-| Reproduction | `cargo test -p phalcom-lsp --test integration test_static_mismatch_publishes_typecheck_diagnostics -- --test-threads=4` |
+| Reproduction | `cargo test -p telos-lsp --test integration test_static_mismatch_publishes_typecheck_diagnostics -- --test-threads=4` |
 | When to revisit | If LSP publication behavior enters a follow-up scope, compare this test on clean pre-merge revision `985d567fd3cff76cd2ef2b5df0c26353e52b62c0` before changing the diagnostic adapter. |
 
 ## Consultations and amendments

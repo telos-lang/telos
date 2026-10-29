@@ -155,12 +155,12 @@ its inventory and useful tests were retained during branch integration.
 Recommended first verification commands after branch synchronization:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib conformance_index_partition_tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib canonical_image
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::canonical_image
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::traits
-RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --lib conformance_index_partition_tests
+RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_image
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::canonical_image
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::traits
+RUSTFLAGS='' cargo check -p telos-core --features perf-observability
 ```
 
 ## Derived-rule image parent and bounded-read refinement (`e3f1add8`, `2819af8f`)
@@ -193,12 +193,12 @@ canonical metadata authority is still gated per the recorded incident.
 Minimum required verification before attempting the witness-plan migration:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib conformance_index_partition_tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib canonical_parent_tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::canonical_image
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::derived_conformance
-RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --lib conformance_index_partition_tests
+RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_parent_tests
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::canonical_image
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::derived_conformance
+RUSTFLAGS='' cargo check -p telos-core --features perf-observability
 ```
 
 ## Reconciled branch verification
@@ -225,7 +225,7 @@ of the trait evidence slot lowering incident:
 
 1. **P5.T10 Canonical Compiler Image View Boundary:**
    - Implemented `CanonicalCompatibilityIdentity` and `CanonicalCompilerImageView` in
-     `phalcom-core::modules::canonical_universe`.
+     `telos-core::modules::canonical_universe`.
    - Directly wired the semantic `CanonicalUniverseFormalImage` into `CanonicalUniverseProgram`.
    - Composes the immutable formal image, authoritative `RuntimePublic` metadata bundle,
      and compatibility identity (`semantic_world`, `semantic_model_version`,
@@ -243,16 +243,16 @@ of the trait evidence slot lowering incident:
 
 | Gate | Target / Test Filter | Result | Time |
 |---|---|---|---|
-| Image View Composition | `cargo test -p phalcom-core --lib modules::canonical_universe::tests::canonical_compiler_image_view_` | **PASS** (1 selected) | 42.90 s |
-| Cardinality Guards | `cargo test -p phalcom-semantic --test semantic from_image_zero_canonical_entries_copied_cardinality_guard --features perf-observability` | **PASS** (1 selected) | 40.72 s |
-| Canonical Program Tests | `cargo test -p phalcom-core --lib modules::canonical_universe::tests` | **PASS** (7 selected) | 41.67 s |
-| Canonical Formal Image Library | `cargo test -p phalcom-semantic --lib canonical_image` | **PASS** (15 selected) | 40.76 s |
-| Canonical Image Integration | `cargo test -p phalcom-semantic --test semantic integration::canonical_image` | **PASS** (5 selected) | 131.79 s |
-| Parent Map Integrity | `cargo test -p phalcom-semantic --lib parent_map` | **PASS** (2 selected) | 0.00 s |
-| Module Compilation Suite | `cargo test -p phalcom-core --lib modules::compile::tests` | **PASS** (3 selected) | 42.41 s |
-| Runtime Reflection Display | `cargo test -p phalcom-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail` | **PASS** (1 selected) | 0.01 s |
-| Complete Typing Suite | `cargo test -p phalcom-core --lib typing::` | **PASS** (13 selected) | 0.01 s |
-| Type Meta Schema Compat | `cargo test -p phalcom-type-meta --test schema_compat` | **PASS** (23 selected) | 0.00 s |
-| Core Observability Build | `cargo check -p phalcom-core --features perf-observability` | **PASS** (clean) | 10.53 s |
-| Semantic Observability Build | `cargo check -p phalcom-semantic --features perf-observability` | **PASS** (clean) | 3.80 s |
+| Image View Composition | `cargo test -p telos-core --lib modules::canonical_universe::tests::canonical_compiler_image_view_` | **PASS** (1 selected) | 42.90 s |
+| Cardinality Guards | `cargo test -p telos-semantic --test semantic from_image_zero_canonical_entries_copied_cardinality_guard --features perf-observability` | **PASS** (1 selected) | 40.72 s |
+| Canonical Program Tests | `cargo test -p telos-core --lib modules::canonical_universe::tests` | **PASS** (7 selected) | 41.67 s |
+| Canonical Formal Image Library | `cargo test -p telos-semantic --lib canonical_image` | **PASS** (15 selected) | 40.76 s |
+| Canonical Image Integration | `cargo test -p telos-semantic --test semantic integration::canonical_image` | **PASS** (5 selected) | 131.79 s |
+| Parent Map Integrity | `cargo test -p telos-semantic --lib parent_map` | **PASS** (2 selected) | 0.00 s |
+| Module Compilation Suite | `cargo test -p telos-core --lib modules::compile::tests` | **PASS** (3 selected) | 42.41 s |
+| Runtime Reflection Display | `cargo test -p telos-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail` | **PASS** (1 selected) | 0.01 s |
+| Complete Typing Suite | `cargo test -p telos-core --lib typing::` | **PASS** (13 selected) | 0.01 s |
+| Type Meta Schema Compat | `cargo test -p telos-type-meta --test schema_compat` | **PASS** (23 selected) | 0.00 s |
+| Core Observability Build | `cargo check -p telos-core --features perf-observability` | **PASS** (clean) | 10.53 s |
+| Semantic Observability Build | `cargo check -p telos-semantic --features perf-observability` | **PASS** (clean) | 3.80 s |
 | Scoped Diff Hygiene | `git diff --check` | **PASS** (clean) | 0.00 s |

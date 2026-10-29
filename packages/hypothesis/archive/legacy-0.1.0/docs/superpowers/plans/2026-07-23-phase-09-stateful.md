@@ -6,7 +6,7 @@
 
 **Architecture:** Immutable descriptors (`Bundle`, rule arguments, rule definitions, result references, actions, scenarios, and metadata) are separated from per-evaluation mutable workers. `_StatefulScenarioStrategy` executes a fresh machine incrementally while consuming `DrawData`, places every normal action in a discardable semantic span, and returns the immutable scenario; failures carry the partial scenario while preserving the underlying source-aware `FailureOrigin`. `Stateful.check` delegates to the existing search engine and database key/codec infrastructure.
 
-**Tech Stack:** Typed Phalcom source, passive reflected attributes, Python static/source verifiers, ZIP/SHA-256 checkpoint tooling.
+**Tech Stack:** Typed Telos source, passive reflected attributes, Python static/source verifiers, ZIP/SHA-256 checkpoint tooling.
 
 ## Global Constraints
 
@@ -17,7 +17,7 @@
 - Teardown runs exactly once after execution begins on every outcome.
 - Normal actions own discardable spans containing selection, argument, bundle-reference, and local choices.
 - Invalid dependency replays are engine overruns/cache misses, never counterexamples.
-- Runtime behavior is reported as unobserved when no `phalcom` executable is available.
+- Runtime behavior is reported as unobserved when no `telos` executable is available.
 
 ---
 
@@ -25,7 +25,7 @@
 
 **Files:**
 - Create: `scripts/verify_phase09.py`
-- Create: `tests/stateful/*.ph`
+- Create: `tests/stateful/*.telos`
 
 **Interfaces:**
 - Consumes: the handoff’s fourteen required stateful behaviors.
@@ -38,12 +38,12 @@
 ### Task 2: Passive attributes, bundles, and immutable model
 
 **Files:**
-- Modify: `src/stateful/attributes.ph`
-- Modify: `src/stateful/bundle.ph`
-- Modify: `src/stateful/argument.ph`
-- Modify: `src/stateful/action.ph`
-- Modify: `src/stateful/rule.ph`
-- Modify: `src/stateful/scenario.ph`
+- Modify: `src/stateful/attributes.telos`
+- Modify: `src/stateful/bundle.telos`
+- Modify: `src/stateful/argument.telos`
+- Modify: `src/stateful/action.telos`
+- Modify: `src/stateful/rule.telos`
+- Modify: `src/stateful/scenario.telos`
 
 **Interfaces:**
 - Consumes: `Strategy`, reflected `Method`/`Parameter`, immutable data/variant decorators.
@@ -58,9 +58,9 @@
 ### Task 3: Discovery, incremental execution, and teardown
 
 **Files:**
-- Modify: `src/stateful/machine.ph`
-- Modify: `src/stateful/runner.ph`
-- Modify: `src/core/errors.ph`
+- Modify: `src/stateful/machine.telos`
+- Modify: `src/stateful/runner.telos`
+- Modify: `src/core/errors.telos`
 
 **Interfaces:**
 - Consumes: `DrawData.withSpan`, reflected metadata, `SearchEngine`, `PropertySpec`, `DatabaseKey`, `ExampleCodec`, reporters.
@@ -76,14 +76,14 @@
 ### Task 4: Reporting, persistence, and compatibility migration
 
 **Files:**
-- Modify: `src/reporting/console.ph`
-- Modify: `src/reporting/json.ph`
-- Modify: `src/reporting/reproduction.ph`
-- Modify: `src/hypothesis.ph`
-- Modify: `src/_internal/legacy_adapter.ph`
-- Modify: `src/_internal/phase01_surface.ph`
+- Modify: `src/reporting/console.telos`
+- Modify: `src/reporting/json.telos`
+- Modify: `src/reporting/reproduction.telos`
+- Modify: `src/hypothesis.telos`
+- Modify: `src/_internal/legacy_adapter.telos`
+- Modify: `src/_internal/phase01_surface.telos`
 - Modify minimally: inherited verifiers that hard-code obsolete stateful ownership.
-- Modify: `examples/stateful_database.ph`
+- Modify: `examples/stateful_database.telos`
 
 **Interfaces:**
 - Consumes: stateful error/scenario protocol and existing report events/reproduction tokens.
@@ -92,27 +92,27 @@
 - [x] Render stateful scenario lines before the underlying failure and render secondary teardown failures as context.
 - [x] Include scenario text in JSON failure records without creating a second event/reporting system.
 - [x] Move facade exports to `src/stateful`, retaining only `RuleBasedStateMachine` and `Invariant` aliases.
-- [x] Remove all legacy stateful classes and behavior from `_internal/legacy_adapter.ph`.
+- [x] Remove all legacy stateful classes and behavior from `_internal/legacy_adapter.telos`.
 - [x] Replace Phase 01 `Bundle`, `When`, and `Teardown` placeholders with compatibility aliases.
 - [x] Run Phase 01–09 verifiers.
 
 ### Task 5: Checkpoint completion
 
 **Files:**
-- Modify: `phalcom.toml`
+- Modify: `telos.toml`
 - Modify: `README.md`
 - Modify: `docs/stateful.md`
 - Modify: `CHANGELOG.md`
 - Modify: `CHECKPOINT.md`
 - Modify: `TEST-RESULTS.md`
 - Regenerate: `SHA256SUMS`
-- Create: `phalcom-hypothesis-phase-09-stateful.zip`
+- Create: `telos-hypothesis-phase-09-stateful.zip`
 
 **Interfaces:**
 - Produces: a complete independently verifiable Phase 09 project archive.
 
 - [x] Run Python byte-compilation and Phase 01–09 verifiers in the working tree.
-- [x] Detect and run the Phalcom test gate only when a `phalcom` executable exists; otherwise record runtime behavior as unobserved.
+- [x] Detect and run the Telos test gate only when a `telos` executable exists; otherwise record runtime behavior as unobserved.
 - [x] Regenerate `SHA256SUMS` over every project file except itself.
 - [x] Create the full archive, extract it cleanly, verify checksums, and rerun Phase 01–09 verifiers from the extraction.
 - [x] Record exact counts, archive file count, archive SHA-256, and Phase 10 as the next phase.

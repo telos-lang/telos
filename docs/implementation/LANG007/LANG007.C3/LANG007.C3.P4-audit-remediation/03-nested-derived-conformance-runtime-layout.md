@@ -36,7 +36,7 @@ Commits:
 Focused command:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::conditional_conformance::cv50_slot_isolation_multiple_evidence_values -- --exact --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core language::conditional_conformance::cv50_slot_isolation_multiple_evidence_values -- --exact --nocapture
 ```
 
 Result: 1 test selected, 1 passed, 681 filtered. The supervisor independently

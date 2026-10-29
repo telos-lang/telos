@@ -8,7 +8,7 @@ kind: requirements-analysis
 status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 repository_revision_audited: b9f72cfe8ee5338485b716702cd9560776fce3f7
 analysis_date: 2026-10-05
@@ -86,7 +86,7 @@ The central architectural requirement is therefore:
 
 P4 must preserve the mature C3 row calculus rather than replacing it. The row solver, optionality rules, width typing, captured row tails, query budgets, substitution machinery, and record relation engine remain the authority. Their key coordinate changes from `Box<str>` to canonical `FieldKey`, and anonymous tails acquire an explicit **key domain** in addition to their existing value constraint.
 
-The runtime likewise should not invent a second semantic key model. `phalcom-core` already depends on semantic products and can consume the pure semantic `FieldKey` representation for Record shapes and lowering. Runtime values are converted to/from that content representation at the VM boundary; VM `Symbol` IDs, heap `ObjRef`s, string object identity, and `LargeInt` object identity must never become structural Record key identity.
+The runtime likewise should not invent a second semantic key model. `telos-core` already depends on semantic products and can consume the pure semantic `FieldKey` representation for Record shapes and lowering. Runtime values are converted to/from that content representation at the VM boundary; VM `Symbol` IDs, heap `ObjRef`s, string object identity, and `LargeInt` object identity must never become structural Record key identity.
 
 P4 is allowed to proceed while P3 remains partially implemented. The checkpoint DAG intentionally permits P3 and P4 in parallel after P2. Current `main` already contains substantial pushed P3 work, including `PackProductShape`, first-class runtime Pack objects, Pack lowering, and Pack/static-value additions. P4 must preserve that work, but the unresolved P3 root-vs-slice equality issue is not a semantic prerequisite for generalized Record rows. P5 remains blocked until **both** P3 and P4 are stable.
 
@@ -136,7 +136,7 @@ This document is a requirements and architecture analysis. It is **not** the pat
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 head:       b9f72cfe8ee5338485b716702cd9560776fce3f7
 date:       2026-10-05
@@ -195,16 +195,16 @@ Consequences:
 Current P3 work has materially changed shared files that P4 will touch:
 
 ```text
-phalcom-core/src/product/shape.rs
-phalcom-core/src/product/mod.rs
-phalcom-core/src/product/view.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-type-meta/*
+telos-core/src/product/shape.rs
+telos-core/src/product/mod.rs
+telos-core/src/product/view.rs
+telos-core/src/heap/object.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-type-meta/*
 ```
 
 P3 has established or partially established:
@@ -369,7 +369,7 @@ P4 must not remove the optimized/internal `RecordFields` kind merely for naming 
 
 ## 3.1 AST: Record type keys are still identifiers
 
-Live `phalcom-ast/src/ast.rs`:
+Live `telos-ast/src/ast.rs`:
 
 ```rust
 pub struct RecordTypeField {
@@ -466,7 +466,7 @@ P4 requires a key-domain dimension.
 
 ## 3.4 Canonical rows are string-keyed
 
-Live `phalcom-semantic/src/types/row.rs`:
+Live `telos-semantic/src/types/row.rs`:
 
 ```rust
 pub struct RecordRowField<T = TypeId> {
@@ -521,7 +521,7 @@ It is therefore insufficient for the ratified `UnorderedTail` model.
 
 ## 3.6 Row solver is string-keyed end-to-end
 
-`phalcom-semantic/src/types/row_solver.rs` currently has:
+`telos-semantic/src/types/row_solver.rs` currently has:
 
 ```rust
 RecordRowLacks {
@@ -716,7 +716,7 @@ Canonical order must not retroactively become “the source order of a Record.�
 
 ## 3.14 Record source equality is currently quadratic
 
-Universe `record.ph` compares each own field against a nested scan of the other Record.
+Universe `record.telos` compares each own field against a nested scan of the other Record.
 
 This is currently tolerable for small Symbol-only records but conflicts with P4's large-shape performance requirements.
 
@@ -732,7 +732,7 @@ without making presentation order semantic.
 
 ## 3.15 Stable metadata is string-keyed
 
-Current `phalcom-type-meta` nodes contain:
+Current `telos-type-meta` nodes contain:
 
 ```rust
 RecordFieldRef {
@@ -819,7 +819,7 @@ This is one of the most important P4/P3 interoperability requirements.
 Recommended canonical owner:
 
 ```text
-phalcom-semantic/src/field_key.rs
+telos-semantic/src/field_key.rs
 ```
 
 Conceptual API:
@@ -1712,12 +1712,12 @@ No P4 change should alter Pack label equality, ordering, or fingerprint semantic
 
 ## 11.1 Prefer semantic FieldKey reuse
 
-Because `FieldKey` is a pure content-owned semantic scalar and `phalcom-core` already consumes `phalcom-semantic`, the cleanest authority is:
+Because `FieldKey` is a pure content-owned semantic scalar and `telos-core` already consumes `telos-semantic`, the cleanest authority is:
 
 ```text
-phalcom-semantic::FieldKey
+telos-semantic::FieldKey
         ↓ lossless use/projection
-phalcom-core RecordProductShape
+telos-core RecordProductShape
 ```
 
 This avoids a second `RuntimeFieldKey` comparator/hash definition.
@@ -2607,7 +2607,7 @@ P4-INV-40
 
 | Fact | Canonical owner | Consumers | Forbidden duplicate |
 |---|---|---|---|
-| concrete FieldKey identity | `phalcom-semantic` FieldKey scalar | row/static/runtime/metadata | VM-specific key enum with different semantics |
+| concrete FieldKey identity | `telos-semantic` FieldKey scalar | row/static/runtime/metadata | VM-specific key enum with different semantics |
 | FieldKey order | FieldKey canonical comparator | row sort/runtime sort/reflection/fingerprints | per-layer order tables |
 | exact integer key | shared semantic exact-int scalar | static values/FieldKey/runtime projection | second BigInt normalization |
 | row field set/presence | `RecordRowData` | relation/inference/pattern/reflection | reflection-only row map |
@@ -2631,10 +2631,10 @@ P4-INV-40
 Expected:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/**
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/error.rs
+telos-ast/tests/**
 ```
 
 Reasons:
@@ -2650,27 +2650,27 @@ Reasons:
 Expected:
 
 ```text
-phalcom-semantic/src/field_key.rs                  # likely new
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/row_solver.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/rigid.rs                # verify live use
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/call.rs               # tail/RecordFields audit
-phalcom-semantic/src/checker/associated.rs         # tail audit
-phalcom-semantic/src/checker/gadt_proof.rs         # row-field audit
-phalcom-semantic/src/impls.rs                      # tail audit
+telos-semantic/src/field_key.rs                  # likely new
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/row_solver.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/rigid.rs                # verify live use
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/call.rs               # tail/RecordFields audit
+telos-semantic/src/checker/associated.rs         # tail audit
+telos-semantic/src/checker/gadt_proof.rs         # row-field audit
+telos-semantic/src/impls.rs                      # tail audit
 ```
 
 ## 23.3 Static values/evaluator
@@ -2678,9 +2678,9 @@ phalcom-semantic/src/impls.rs                      # tail audit
 Expected:
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/db/fingerprint.rs             # if static/row products include key content
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/**
+telos-semantic/src/db/fingerprint.rs             # if static/row products include key content
 ```
 
 P3 Pack branches in `static_value/store.rs` are preservation constraints.
@@ -2690,9 +2690,9 @@ P3 Pack branches in `static_value/store.rs` are preservation constraints.
 Expected:
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/coverage/**
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/coverage/**
 ```
 
 Only Record key coordinates; variant/data labels remain their existing Symbol/name identities.
@@ -2702,15 +2702,15 @@ Only Record key coordinates; variant/data labels remain their existing Symbol/na
 Expected staging surface:
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/header.rs                    # only if a versioned staging change is adopted
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/header.rs                    # only if a versioned staging change is adopted
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/export.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/export.rs
+telos-semantic/tests/semantic/integration/metadata.rs
 ```
 
 ## 23.6 Core runtime/compiler
@@ -2718,23 +2718,23 @@ phalcom-semantic/tests/semantic/integration/metadata.rs
 Expected:
 
 ```text
-phalcom-core/src/product/shape.rs
-phalcom-core/src/product/mod.rs
-phalcom-core/src/product/view.rs
-phalcom-core/src/heap/record.rs
-phalcom-core/src/heap/record_literal_builder.rs
-phalcom-core/src/heap/object.rs                    # likely no new arm, exhaustive audits
-phalcom-core/src/heap/trace.rs                     # builder audit
-phalcom-core/src/bytecode.rs                       # GuardFieldKey if added
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/record.rs
-phalcom-core/src/typing/overlay.rs
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/inspect.rs
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/src/product/shape.rs
+telos-core/src/product/mod.rs
+telos-core/src/product/view.rs
+telos-core/src/heap/record.rs
+telos-core/src/heap/record_literal_builder.rs
+telos-core/src/heap/object.rs                    # likely no new arm, exhaustive audits
+telos-core/src/heap/trace.rs                     # builder audit
+telos-core/src/bytecode.rs                       # GuardFieldKey if added
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/record.rs
+telos-core/src/typing/overlay.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/inspect.rs
+telos-core/core/universe/src/collections/record.telos
 ```
 
 ## 23.7 P3 shared files requiring extra care
@@ -3487,42 +3487,42 @@ docs/specs/vm/values-and-objects.md
 Then re-audit:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-semantic/src/field_key.rs                 # if created
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/row_solver.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/field_key.rs                 # if created
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/row_solver.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/match_semantics.rs
 
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/header.rs
 
-phalcom-core/src/product/shape.rs
-phalcom-core/src/product/mod.rs
-phalcom-core/src/product/view.rs
-phalcom-core/src/heap/record_literal_builder.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/record.rs
-phalcom-core/src/typing/overlay.rs
-phalcom-core/src/typing/environment.rs
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/src/product/shape.rs
+telos-core/src/product/mod.rs
+telos-core/src/product/view.rs
+telos-core/src/heap/record_literal_builder.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/record.rs
+telos-core/src/typing/overlay.rs
+telos-core/src/typing/environment.rs
+telos-core/core/universe/src/collections/record.telos
 ```
 
 The executable plan should freeze the chosen representation only after confirming no post-`b9f72cfe` P3 continuation has materially changed these shared seams.

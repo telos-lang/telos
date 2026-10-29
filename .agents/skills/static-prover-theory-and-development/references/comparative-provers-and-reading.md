@@ -33,7 +33,7 @@ Shows how SMT refinements can integrate with types when logic is carefully restr
 
 ### Rust verification projects (Prusti, Creusot, Kani, Verus)
 
-Study MIR/borrow-aware verification and the value of lowering before proof. Do not inherit Rust ownership assumptions into Phalcom.
+Study MIR/borrow-aware verification and the value of lowering before proof. Do not inherit Rust ownership assumptions into Telos.
 
 ### Java tools (OpenJML, KeY)
 
@@ -66,13 +66,13 @@ Use precedent by problem, not prestige.
 
 | System/family | Study for | Assumptions to inspect before borrowing |
 |---|---|---|
-| Dafny/Boogie | contract lowering, IVL, VCs, framing, SMT diagnostics | more static/closed semantics than Phalcom; explicit verification-oriented language |
+| Dafny/Boogie | contract lowering, IVL, VCs, framing, SMT diagnostics | more static/closed semantics than Telos; explicit verification-oriented language |
 | Why3/WhyML | proof task transformations, multi-prover architecture | ML-like typed semantics; different dynamic/reflection surface |
 | SPARK | industrial contracts, flow/proof layering, explicit unknowns | restrictive Ada subset and strong static discipline |
-| Frama-C | memory models, WP + abstract interpretation cooperation | C pointer/UB model unlike Phalcom object semantics |
+| Frama-C | memory models, WP + abstract interpretation cooperation | C pointer/UB model unlike Telos object semantics |
 | OpenJML/KeY | OO heap, Java exceptions/dynamic dispatch, contracts | Java's class-loading/reflection and static typing differ |
-| Liquid Haskell | SMT-backed refinements and decidable fragments | refinement typing is not automatically Phalcom's intended type system |
-| Prusti/Creusot/Verus | Rust/MIR lowering, contracts, ownership-enabled framing | Rust ownership is not a Phalcom language invariant |
+| Liquid Haskell | SMT-backed refinements and decidable fragments | refinement typing is not automatically Telos's intended type system |
+| Prusti/Creusot/Verus | Rust/MIR lowering, contracts, ownership-enabled framing | Rust ownership is not a Telos language invariant |
 | Kani/model checking tools | bounded/exhaustive state exploration, counterexamples | bounded/model-checking guarantees differ from modular deductive proof |
 | Rosette/symbolic systems | symbolic execution and solver-aided language design | often rely on restricted host-language semantics |
 
@@ -89,6 +89,6 @@ For any external system, record:
 7. solver theories and unknown policy;
 8. incremental/IDE architecture if any;
 9. diagnostic model reconstruction;
-10. which assumptions do not transfer to Phalcom.
+10. which assumptions do not transfer to Telos.
 
-The goal is a Phalcom prover, not a renamed Boogie/Dafny architecture.
+The goal is a Telos prover, not a renamed Boogie/Dafny architecture.

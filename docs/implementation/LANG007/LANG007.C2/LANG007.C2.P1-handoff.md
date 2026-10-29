@@ -43,9 +43,9 @@ P1 is `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`. The working tree contains P1 so
 ## Verification And First Commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
 ```
 
 Read the P1 walkthrough, the C2 checkpoint record, the accepted requirements analysis, and the ratified argument-pack/callable specifications before P2 edits. Do not re-explore or redesign the P1 ownership model.

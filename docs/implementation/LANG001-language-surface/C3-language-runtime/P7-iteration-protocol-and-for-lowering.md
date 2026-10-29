@@ -17,7 +17,7 @@ deferred_reason: null
 
 _Self-contained implementation plan for **one** implementer. Post-U5 (inliner) / post-U-LIST /
 post-U6 (Option) surface+compiler unit. **Reviewer ON** (touches a spine file, `compiler/lib.rs`) —
-hand the diff to `phalcom-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
+hand the diff to `telos-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean. Grounded in **[TDR-0029](../../../decisions/accepted/0029-iteration-protocol-cursor.md)**
 and normative **[iteration.md](../../../spec/current/iteration.md) §1–§6**. New governing ADR: none —
 ADR-0035 is ratified; this unit realises it._
@@ -30,7 +30,7 @@ ADR-0035 is ratified; this unit realises it._
 ---
 
 ## 1. Mission (one sentence)
-Realise Phalcom's **one** iteration contract — the two-selector cursor protocol `iterate(_)` /
+Realise Telos's **one** iteration contract — the two-selector cursor protocol `iterate(_)` /
 `iteratorValue(_)` ([iteration.md §1](../../../spec/current/iteration.md)) on the reference iterable `List`,
 the **`for (x in coll)`** surface that lowers to an inlined cursor `while` (§2), and **`break`/`continue`**
 as jump-based loop control (§3) — with **zero new floor primitives** and the `for` lowering shaped so a
@@ -45,23 +45,23 @@ as jump-based loop control (§3) — with **zero new floor primitives** and the 
   candidate new opcode (flag, don't invent silently).
 - **U6 landed** — `Option` with `isSome` / `unwrap` (the cursor "more?" signal; §2 desugar uses both).
   `isSome` is inliner-eligible per iteration.md §4.
-- **U-LIST landed** — `List` has native `size` / `at(_)` in `core.ph`; these are what `List#iterate` /
-  `iteratorValue` are written *over*. **The `each(_)` already in `core.ph` stays as-is** (DEC-ITER-A).
+- **U-LIST landed** — `List` has native `size` / `at(_)` in `core.telos`; these are what `List#iterate` /
+  `iteratorValue` are written *over*. **The `each(_)` already in `core.telos` stays as-is** (DEC-ITER-A).
 - **U-FE landed** — hand-written lexer + recursive-descent parser; `for`/`break`/`continue` are **new
   keyword tokens** and `in` a **new contextual keyword** (none exist yet — confirm in `token.rs`).
 - **Fiber unit is NOT a precondition** — iteration.md §6: "the cursor protocol needs **no** `Fiber`."
   This unit ships and verifies independently. The *generator-suspension* proof is a **PENDING** cross-unit
   test that graduates when the Fiber unit lands (§7, §9).
-- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.ph"` and
-  `graphify affected "compiler/lib.rs"` **and check concurrent `phalcom-ast`/`core.ph` editors** (§4.1).
+- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.telos"` and
+  `graphify affected "compiler/lib.rs"` **and check concurrent `telos-ast`/`core.telos` editors** (§4.1).
 
 ## 3. Design (realise iteration.md — the semantics are fully specified; do not re-litigate)
 
-### 3.1 The cursor protocol on `List` — pure `.ph`, zero primitives (iteration.md §1)
-Reopen `class List` in `core.ph` and add the two selectors; the cursor **is an integer index** (no
+### 3.1 The cursor protocol on `List` — pure `.telos`, zero primitives (iteration.md §1)
+Reopen `class List` in `core.telos` and add the two selectors; the cursor **is an integer index** (no
 iterator object allocated), and `Option` carries the "more?" signal so there is no surface `nil`
 (Invariant 4):
-```phalcom
+```telos
 iterate(cursor) {
   let next = cursor.map { c => c + 1 }.unwrapOr(0)   // None → start at 0; Some(i) → i+1
   return (next < self.size).ifTrue { Some(next) }.ifNone { None }
@@ -73,7 +73,7 @@ Exact `Option`/`ifTrue`/`ifNone` spellings must match the landed U6/U-CORE-2 sur
 
 ### 3.2 `for (x in coll) { body }` → inlined cursor `while` (iteration.md §2) — **NOT** `.each`
 Compile to the authoritative desugar (§2), evaluating `coll` **once** into a temp:
-```phalcom
+```telos
 var _c = coll.iterate(None)
 while (_c.isSome) { let x = coll.iteratorValue(_c.unwrap); body; _c = coll.iterate(_c) }
 ```
@@ -91,8 +91,8 @@ condition, body, `break` → loop-exit label, `continue` → the **cursor-step**
 a **loop-context stack** in the compiler (each `for`/`while` pushes its exit + step labels; `break`/
 `continue` resolve to the innermost) — a `break`/`continue` outside any loop is a **compile error**.
 
-### 3.4 Native-vs-`.ph` split & the frozen floor
-- Protocol (`iterate`/`iteratorValue`): **pure `.ph`** over `size`/`at`. **0 primitives.**
+### 3.4 Native-vs-`.telos` split & the frozen floor
+- Protocol (`iterate`/`iteratorValue`): **pure `.telos`** over `size`/`at`. **0 primitives.**
 - `for` / `break` / `continue`: **parser + compiler lowering** to existing jump opcodes. **0 primitives,
   0 new bytecode** (unless §2 finds no forward-`Jump` — the one flagged candidate).
 - **Net floor delta: 0.** No ADR-0019 amendment.
@@ -120,36 +120,36 @@ a **loop-context stack** in the compiler (each `for`/`while` pushes its exit + s
 ## 4. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-ast/src/token.rs` | `for` / `break` / `continue` keyword tokens; `in` contextual (DEC-ITER-B) | surface |
-| `phalcom-ast/src/lexer.rs` | emit the new keywords | surface |
-| `phalcom-ast/src/ast.rs` | `For { binding, iter, body }`, `Break`, `Continue` nodes (full rustdoc) | surface |
-| `phalcom-ast/src/parser.rs` | parse `for (x in e) { … }`, `break`, `continue` | surface |
-| `phalcom-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | lower `for` → §2 cursor while; `break`/`continue` → §3 jump loop; **loop-context label stack** | compiler |
-| `phalcom-core/core/core.ph` | `List#iterate(_)` / `iteratorValue(_)` reopen | protocol |
-| `phalcom-core/tests/lang/iteration/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + disasm + PENDING | all |
+| `telos-ast/src/token.rs` | `for` / `break` / `continue` keyword tokens; `in` contextual (DEC-ITER-B) | surface |
+| `telos-ast/src/lexer.rs` | emit the new keywords | surface |
+| `telos-ast/src/ast.rs` | `For { binding, iter, body }`, `Break`, `Continue` nodes (full rustdoc) | surface |
+| `telos-ast/src/parser.rs` | parse `for (x in e) { … }`, `break`, `continue` | surface |
+| `telos-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | lower `for` → §2 cursor while; `break`/`continue` → §3 jump loop; **loop-context label stack** | compiler |
+| `telos-core/core/core.telos` | `List#iterate(_)` / `iteratorValue(_)` reopen | protocol |
+| `telos-core/tests/lang/iteration/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + disasm + PENDING | all |
 
 **Deliberately NOT in scope:** `vm.rs`, `bytecode.rs` (reuse `Jump`/`JumpIfFalse`/`Loop` — unless §2's
 forward-jump gap forces exactly one addition), `primitive/*`, `universe.rs`, `value.rs`, `heap.rs`. Also
 **not** the `each`/`map`/`filter`/`reduce` combinators (DEC-ITER-A → U-STD follow-on).
 
 ### 4.1 Write-set collision risk (flag, don't resolve)
-- **`phalcom-ast/src/parser.rs`** is contended by the live U14/U15/U16/U-COLL cluster (all `phalcom-ast`
+- **`telos-ast/src/parser.rs`** is contended by the live U14/U15/U16/U-COLL cluster (all `telos-ast`
   editors). **Serialize** — U-ITER takes its own slot; cannot share a parallel wave.
-- **`phalcom-core/core/core.ph` — never two editors.** The U-CORE track actively edits `core.ph`
+- **`telos-core/core/core.telos` — never two editors.** The U-CORE track actively edits `core.telos`
   (`Map`/`Set`, live in git status). U-ITER's `List` reopen must be **serialized against every U-CORE
-  `core.ph` unit**. The compiler + `phalcom-ast` slices are free of this and can land first.
+  `core.telos` unit**. The compiler + `telos-ast` slices are free of this and can land first.
 - **`compiler/lib.rs`** — spine file; check no concurrent unit holds it before dispatch.
 
 ## 5. Build order (small, independently-green diffs)
 1. **Surface** — tokens + AST + parser for `for`/`break`/`continue`; parse-only/AST goldens. Green.
-   *(collides only in `phalcom-ast`.)*
-2. **Protocol** — `List#iterate`/`iteratorValue` in `core.ph`; a hand-written `while` golden driving them
-   proves the contract before `for` exists. Green. *(serialize vs U-CORE `core.ph`.)*
+   *(collides only in `telos-ast`.)*
+2. **Protocol** — `List#iterate`/`iteratorValue` in `core.telos`; a hand-written `while` golden driving them
+   proves the contract before `for` exists. Green. *(serialize vs U-CORE `core.telos`.)*
 3. **`for` (no break/continue)** — §2 inlined cursor-while lowering + the **disasm golden** (no
    `block_call`) + `List` and **Countdown** runtime goldens. Green.
 4. **`break`/`continue`** — §3 dedicated jump loop + loop-context stack + goldens (break exits, continue
    re-runs `iterate`, nested innermost, out-of-loop = compile error). Green.
-5. **PENDING generator** — `tests/lang/iteration/pending/for_generator_suspends.ph` (`Fiber.new { for (x
+5. **PENDING generator** — `tests/lang/iteration/pending/for_generator_suspends.telos` (`Fiber.new { for (x
    in [1,2,3]) { Fiber.yield(x) } }`), `.expected` pinned to the intended yields; `#[ignore]` until the
    Fiber unit lands. Also pin the **negative** `each_generator_raises` once Fiber lands (documents §6).
 
@@ -159,7 +159,7 @@ Each step is a self-verifiable commit.
 - **Docs:** `///` on every new AST node/field and parser/compiler fn, citing ADR-0035 / iteration.md §.
   `cargo doc --workspace --no-deps` adds no warnings.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; no `unsafe`. Follow `rust-best-practices`.
-- **Reviewer ON** (spine file) — `phalcom-reviewer` gates the diff; the writer never self-approves.
+- **Reviewer ON** (spine file) — `telos-reviewer` gates the diff; the writer never self-approves.
 
 ## 7. Test strategy (the green gate must assert) — new `iteration` label
 - **Protocol (PASS):** direct `xs.iterate(None)` → `Some(0)`; `xs.iterate(Some(0))` → `Some(1)`; past-end
@@ -169,7 +169,7 @@ Each step is a self-verifiable commit.
 - **`for` disasm (PASS — the §6 preclusion guard):** the `for` chunk contains `Jump`/`Loop` +
   `iterate`/`iteratorValue`/`isSome` sends and **no `call(_:)`/`block_call`**.
 - **User iterable / Countdown (PASS — §4 non-inlined proof):** the iteration.md §1 `Countdown` type drives
-  `for` purely through its two `.ph` selectors.
+  `for` purely through its two `.telos` selectors.
 - **break/continue (PASS):** `continue` skips to the next `iterate`; `break` exits; nested loops bind to
   the **innermost**; `for`+`break` and `while`+`break` both.
 - **NEGATIVE:** `break`/`continue` outside any loop → compile error with a clear span.
@@ -179,7 +179,7 @@ Each step is a self-verifiable commit.
 ## 8. Decisions flagged (flag, don't pick)
 | ID | Decision | Options | Architect recommendation |
 |---|---|---|---|
-| **DEC-ITER-A** ✅ **RESOLVED (user, 2026-07-12): (A) — U-STD follow-on.** | **Migrate the combinators now?** `each`/`map`/`filter`/`reduce` currently sit on `size`/`at`; ADR-0035 §5 wants them as `.ph` defaults over `iterate`/`iteratorValue`. | **(A)** leave them as-is; U-ITER ships protocol + `for` only; a **U-STD follow-on** rewrites the combinators onto the protocol. **(B)** rewrite them here. | **(A)** — U-ITER's `core.ph` edit is limited to `List#iterate`/`iteratorValue`; the combinator migration is a separate small U-STD follow-on (add a `DEFERRED.md` pointer). Both mechanisms are correct in parallel meanwhile; keeps the write-set small vs the live U-CORE editors. |
+| **DEC-ITER-A** ✅ **RESOLVED (user, 2026-07-12): (A) — U-STD follow-on.** | **Migrate the combinators now?** `each`/`map`/`filter`/`reduce` currently sit on `size`/`at`; ADR-0035 §5 wants them as `.telos` defaults over `iterate`/`iteratorValue`. | **(A)** leave them as-is; U-ITER ships protocol + `for` only; a **U-STD follow-on** rewrites the combinators onto the protocol. **(B)** rewrite them here. | **(A)** — U-ITER's `core.telos` edit is limited to `List#iterate`/`iteratorValue`; the combinator migration is a separate small U-STD follow-on (add a `DEFERRED.md` pointer). Both mechanisms are correct in parallel meanwhile; keeps the write-set small vs the live U-CORE editors. |
 | **DEC-ITER-B** | **`in` keyword form.** | **(A)** contextual (special only inside `for (… in …)`); **(B)** reserved word. | **(A)** — avoids breaking any existing identifier `in`; the `for` arm is the only site that needs it. |
 | **DEC-ITER-C** | **Forward-jump opcode.** If `bytecode.rs` has no unconditional forward `Jump` (only `JumpIfFalse`/`Loop`), `break` needs one. | **(A)** add a single `Jump` opcode; **(B)** synthesise via `JumpIfFalse` on a constant `true`. | **(A)** if genuinely absent — one honest opcode beats a synthetic-condition hack. Verify on HEAD first (§2); likely already present from U5. |
 
@@ -195,8 +195,8 @@ Each step is a self-verifiable commit.
 - **A `for`-`else` / labelled-break future:** not precluded — the loop-context stack (§3.3) is the natural
   extension point; U-ITER ships the unlabelled forms only.
 
-## 10. Return contract (report to `phalcom-reviewer`)
-The tokens/AST/parser arms added · the `List#iterate`/`iteratorValue` `.ph` shape (verified `Option`
+## 10. Return contract (report to `telos-reviewer`)
+The tokens/AST/parser arms added · the `List#iterate`/`iteratorValue` `.telos` shape (verified `Option`
 spelling on HEAD) · the `for` §2 desugar + confirmation `coll` is evaluated once · the **disasm golden
 proving no `block_call` in a `for` body** (the §6 guard) · the §3 break/continue jump-loop + loop-context
 stack + out-of-loop compile error · the Countdown user-iterable pass · how DEC-ITER-A/B/C resolved (and if

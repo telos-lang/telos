@@ -5,10 +5,10 @@ on:
     branches:
       - feat/artifact-universe-consolidation
     paths:
-      - "phalcom-semantic/**"
-      - "phalcom-compiler-artifact/**"
-      - "phalcom-modules/**"
-      - "phalcom-core/**"
+      - "telos-semantic/**"
+      - "telos-compiler-artifact/**"
+      - "telos-modules/**"
+      - "telos-core/**"
       - "packages/universe/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -43,47 +43,47 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          check -p phalcom-semantic --lib
+          check -p telos-semantic --lib
       - name: Check semantic integration target
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          check -p phalcom-semantic --test semantic
+          check -p telos-semantic --test semantic
       - name: Flow provenance fixpoint regression
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --lib
+          test -p telos-semantic --lib
           types::evidence::tests::flow_join_provenance_is_idempotent_across_repeated_fixpoint_joins
           -- --exact
       - name: Semantic artifact gates
         run: |
-          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-semantic --lib artifact::compatibility_tests
-          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-semantic --lib artifact::query::query_owner_catalog_regressions -- --nocapture
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib artifact::compatibility_tests
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib artifact::query::query_owner_catalog_regressions -- --nocapture
       - name: Compiler artifact round trips
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-compiler-artifact --test round_trip_test
+          test -p telos-compiler-artifact --test round_trip_test
       - name: Imported-image local-overlay regression
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --test semantic
+          test -p telos-semantic --test semantic
           ordinary_image_session
           -- --nocapture
       - name: Image-backed rollback and fail-closed unit gates
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --lib
+          test -p telos-semantic --lib
           session::publication_tests::image_backed
           -- --nocapture
       - name: Canonical query root policy and closure gates
         run: |
-          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-semantic --lib artifact::query_policy::tests -- --nocapture
-          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-semantic --lib artifact::export::query_export_required_root_tests -- --nocapture
-          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p phalcom-semantic --lib canonical_image::tests::required_query_profile_roots_are_canonical_immutable_leaves -- --exact --nocapture
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib artifact::query_policy::tests -- --nocapture
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib artifact::export::query_export_required_root_tests -- --nocapture
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib canonical_image::tests::required_query_profile_roots_are_canonical_immutable_leaves -- --exact --nocapture
 
 
   universe-cli-smoke:
@@ -97,15 +97,15 @@ jobs:
           toolchain: nightly-2026-07-10
           components: rustc-codegen-cranelift-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Build phalcom CLI
+      - name: Build telos CLI
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          build -p phalcom-core --bin phalcom
+          build -p telos-core --bin telos
       - name: Run migrated Universe under hard memory and wall-clock bounds
         shell: bash
         run: |
-          cat > /tmp/phalcom-universe-smoke.ph <<'EOF'
+          cat > /tmp/telos-universe-smoke.telos <<'EOF'
           let r = Some(3).map(|x| x + 1)
           print(r)
           EOF
@@ -115,12 +115,12 @@ jobs:
           ulimit -v 4194304
           set +e
           /usr/bin/time -v /usr/bin/timeout --kill-after=5s 300s \
-            target/debug/phalcom /tmp/phalcom-universe-smoke.ph \
-            > /tmp/phalcom-universe-smoke.stdout \
-            2> /tmp/phalcom-universe-smoke.stderr
+            target/debug/telos /tmp/telos-universe-smoke.telos \
+            > /tmp/telos-universe-smoke.stdout \
+            2> /tmp/telos-universe-smoke.stderr
           status=$?
           set -e
 
-          cat /tmp/phalcom-universe-smoke.stderr
+          cat /tmp/telos-universe-smoke.stderr
           test "$status" -eq 70
-          grep -F "undefined variable 'print'" /tmp/phalcom-universe-smoke.stderr
+          grep -F "undefined variable 'print'" /tmp/telos-universe-smoke.stderr

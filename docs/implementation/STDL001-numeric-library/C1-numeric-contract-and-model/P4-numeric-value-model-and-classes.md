@@ -22,12 +22,12 @@ Replace the flat numeric representation with `Value::Int(i64)`, `Value::Float(f6
 
 ## Write set
 
-- `phalcom-core/src/value/{mod.rs,render.rs}`: Value arms, display/type/class/equality hooks.
-- `phalcom-core/src/heap/object.rs` and heap tracing: `LargeInt` storage and mark path.
-- `phalcom-core/src/universe/{mod.rs,core_classes.rs,primitives.rs}` and VM bootstrap: class rows,
+- `telos-core/src/value/{mod.rs,render.rs}`: Value arms, display/type/class/equality hooks.
+- `telos-core/src/heap/object.rs` and heap tracing: `LargeInt` storage and mark path.
+- `telos-core/src/universe/{mod.rs,core_classes.rs,primitives.rs}` and VM bootstrap: class rows,
   core handles, allocator metadata/check.
-- `phalcom-core/core/core.ph`: class declarations and derivable Int protocol only.
-- all compiler-reported exhaustive `Value` matches; `phalcom-core/tests/invariants.rs` class rows.
+- `telos-core/core/core.telos`: class declarations and derivable Int protocol only.
+- all compiler-reported exhaustive `Value` matches; `telos-core/tests/invariants.rs` class rows.
 
 ## Steps
 

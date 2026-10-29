@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.unit`
+# Telos Type Algebra Registry — `type.unit`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.unit`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines `Unit` as Phalcom's canonical one-inhabitant proper type.
+This file defines `Unit` as Telos's canonical one-inhabitant proper type.
 
 The sole inhabitant is `()`. `Unit` is therefore neither bottom nor top. It is a finite singleton type and forms the canonical bridge between ordinary proper types and exact/singleton-value typing.
 
@@ -19,7 +19,7 @@ The sole inhabitant is `()`. `Unit` is therefore neither bottom nor top. It is a
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0300)
 @name(type.unit.kind)
 UnitKind {

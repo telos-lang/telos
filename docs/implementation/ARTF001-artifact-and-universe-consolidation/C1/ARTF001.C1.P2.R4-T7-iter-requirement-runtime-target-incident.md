@@ -5,7 +5,7 @@
 - Program: `ARTF001`
 - Checkpoint: `ARTF001.C1`
 - Plan/gate: `ARTF001.C1.P2.R4`, T7 iterator runtime
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Worktree: `.worktrees/artifact`
 - Branch: `feat/artifact-universe-consolidation`
 - Base revision: `4f0861428`
@@ -48,14 +48,14 @@ projection.
 ```sh
 RUST_MIN_STACK=16777216 RUSTFLAGS='' RUSTC_WRAPPER='' \
   cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
-  run -p phalcom-core --bin phalcom -- \
-  phalcom-core/tests/fixtures/language/iterator/iterator_skip_take_takewhile.ph
+  run -p telos-core --bin telos -- \
+  telos-core/tests/fixtures/language/iterator/iterator_skip_take_takewhile.telos
 ```
 
 Observed error:
 
 ```text
-iterator_laws.ph:44 in iter
+iterator_laws.telos:44 in iter
 no active conformance target for requirement Iterable.iterator
 ```
 
@@ -74,9 +74,9 @@ lowered trait invocation
 
 Key locations:
 
-- `phalcom-core/src/modules/semantic_lowering.rs` projects
+- `telos-core/src/modules/semantic_lowering.rs` projects
   `TraitDispatchSite::Evidenced`.
-- `phalcom-core/src/vm/dispatch.rs` materializes the trait environment and
+- `telos-core/src/vm/dispatch.rs` materializes the trait environment and
   invokes abstract requirements.
 
 ## 8. Scoped implementation diff
@@ -105,7 +105,7 @@ No runtime conformance-slot behavior has been changed for this incident.
   plus a generic-evidence prefix of 41, producing slot 55. The active frame
   inherits environment 1 and requests slot 55, outside its 41-slot vector.
 - Temporary trace code has been removed. The local trace was captured at
-  `/tmp/phalcom-iter-target-trace.log`.
+  `/tmp/telos-iter-target-trace.log`.
 
 ## 10. Implementer's causal hypothesis
 

@@ -17,11 +17,11 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Finish Phalcom's immutable structural Record type domain so open row syntax is preserved, row-polymorphic callables infer and correlate record remainders, structural subtyping is sound and useful, row solver state remains query-local, and canonical rows can be published through snapshots and metadata without leaking solver variables.
+**Goal:** Finish Telos's immutable structural Record type domain so open row syntax is preserved, row-polymorphic callables infer and correlate record remainders, structural subtyping is sound and useful, row solver state remains query-local, and canonical rows can be published through snapshots and metadata without leaking solver variables.
 
 **Architecture:** Keep the existing canonical `RecordRowData -> RecordRowId -> TypeData::Record` representation. Strengthen its construction invariants, replace the prototype row unifier with a normalized query-local row solver, add a row-specific inference domain coordinated with (not merged into) ordinary generic inference, and route all callable application through the existing canonical `apply_resolved_callable` funnel. Records remain immutable structural products with width + covariant-depth subtyping; Maps remain mutable dynamic-key collections and do not acquire row semantics.
 
-**Tech Stack:** Rust; `phalcom-semantic`; `phalcom-ast`; `phalcom-type-meta`; existing semantic query budgets/cancellation; existing explanation/diagnostic infrastructure; current integration-test harness under `phalcom-semantic/tests/semantic`.
+**Tech Stack:** Rust; `telos-semantic`; `telos-ast`; `telos-type-meta`; existing semantic query budgets/cancellation; existing explanation/diagnostic infrastructure; current integration-test harness under `telos-semantic/tests/semantic`.
 
 **Spec basis:**
 - `docs/impl/semantic/semantic-completeness/part-5/05-advanced-kinds-constraints-effects-and-proofs-REVISED.md`
@@ -30,7 +30,7 @@ deferred_reason: null
 - `docs/impl/semantic/semantic-completeness/sc-2/SC-2-generic-callable-application-receiver-specialization-technical-spec.md`
 - `docs/impl/semantic/semantic-completeness/sc-2/SC-2-generic-callable-application-receiver-specialization-implementation-plan.md`
 
-**Repository baseline:** `aureat/phalcom-lang` `main` at commit `abb2b5d80654e2525d68f4ea8ff9d32b810330b3`.
+**Repository baseline:** `aureat/telos-lang` `main` at commit `abb2b5d80654e2525d68f4ea8ff9d32b810330b3`.
 
 ---
 
@@ -65,7 +65,7 @@ The baseline includes a WIP SC-1 implementation, so several findings from the ea
 
 | Area | Current symbol/path | Current state | SC-3 consequence |
 |---|---|---|---|
-| canonical rows | `phalcom-semantic/src/types/row.rs` | `RecordRowData`, `RecordRowTail::{Closed, Parameter}` already exist | preserve representation |
+| canonical rows | `telos-semantic/src/types/row.rs` | `RecordRowData`, `RecordRowTail::{Closed, Parameter}` already exist | preserve representation |
 | row access policy | `types/row.rs::RecordAccess` | read/write capability model still present | delete for immutable Records |
 | row store | `types/store.rs::{intern_record_row, record_row, find_record_row, record, record_type}` | open-capable arena exists; validation is permissive | add checked formation boundary |
 | row binder safety | `types/store.rs::parameter_form` | explicitly rejects `RecordRow` parameter forms | preserve law |
@@ -88,7 +88,7 @@ The baseline includes a WIP SC-1 implementation, so several findings from the ea
 | Record projection | `checker/composition.rs::project_record_fields` | only succeeds for closed rows | split known-field vs complete projection |
 | Record expansion | AST/parser/checker | `RecordLiteralEntry::Expansion` already live | preserve open Record tails |
 | patterns | `checker/pattern.rs::resolve_record_pattern` | already distinguishes known/open/closed fields correctly | primarily lock in with source tests |
-| metadata schema | `phalcom-type-meta/src/type_node.rs` | `TypeNode::OpenRecord` exists | reuse |
+| metadata schema | `telos-type-meta/src/type_node.rs` | `TypeNode::OpenRecord` exists | reuse |
 | metadata export | `semantic/src/metadata/export.rs::export_type_form` | all Records export as closed; `record_rows: false` | branch on tail and enable |
 | tests | `tests/semantic/advanced/record_rows.rs` | prototype tests; subtraction pre-interns empty remainder | rewrite/expand |
 
@@ -144,46 +144,46 @@ The row solver owns label/tail algebra. The ordinary inference solver owns type 
 
 ## Create
 
-- `phalcom-semantic/src/types/instantiation.rs`
-- `phalcom-semantic/src/checker/row_inference.rs`
-- `phalcom-semantic/tests/semantic/foundations/record_row_materialization.rs`
-- `phalcom-semantic/tests/semantic/foundations/record_row_inference.rs`
-- `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs`
-- `phalcom-semantic/tests/semantic/incremental/record_rows.rs`
+- `telos-semantic/src/types/instantiation.rs`
+- `telos-semantic/src/checker/row_inference.rs`
+- `telos-semantic/tests/semantic/foundations/record_row_materialization.rs`
+- `telos-semantic/tests/semantic/foundations/record_row_inference.rs`
+- `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs`
+- `telos-semantic/tests/semantic/incremental/record_rows.rs`
 
 ## Modify
 
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/src/types/row.rs`
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-semantic/src/types/environment.rs`
-- `phalcom-semantic/src/types/substitution.rs`
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/src/types/relation.rs`
-- `phalcom-semantic/src/types/row_solver.rs`
-- `phalcom-semantic/src/types/type_lambda.rs`
-- `phalcom-semantic/src/checker/mod.rs`
-- `phalcom-semantic/src/checker/inference.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/composition.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/pattern.rs`
-- `phalcom-semantic/src/diagnostic.rs`
-- `phalcom-semantic/src/metadata/export.rs`
-- `phalcom-semantic/tests/semantic/advanced/record_rows.rs`
-- `phalcom-semantic/tests/semantic/advanced/integration_matrix.rs`
-- `phalcom-semantic/tests/semantic/foundations/mod.rs`
-- `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-- `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
-- `phalcom-semantic/tests/semantic/integration/mod.rs`
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`
-- `phalcom-semantic/tests/semantic/incremental/mod.rs`
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/src/types/row.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-semantic/src/types/environment.rs`
+- `telos-semantic/src/types/substitution.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/src/types/relation.rs`
+- `telos-semantic/src/types/row_solver.rs`
+- `telos-semantic/src/types/type_lambda.rs`
+- `telos-semantic/src/checker/mod.rs`
+- `telos-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/composition.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/pattern.rs`
+- `telos-semantic/src/diagnostic.rs`
+- `telos-semantic/src/metadata/export.rs`
+- `telos-semantic/tests/semantic/advanced/record_rows.rs`
+- `telos-semantic/tests/semantic/advanced/integration_matrix.rs`
+- `telos-semantic/tests/semantic/foundations/mod.rs`
+- `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+- `telos-semantic/tests/semantic/foundations/expression_composition.rs`
+- `telos-semantic/tests/semantic/integration/mod.rs`
+- `telos-semantic/tests/semantic/integration/metadata.rs`
+- `telos-semantic/tests/semantic/incremental/mod.rs`
 
 ## Do not modify for SC-3 semantics unless a failing conformance test proves necessity
 
-- `phalcom-core` runtime Record representation
-- `phalcom-ast` Record type grammar
-- `phalcom-ast` Record literal expansion grammar
+- `telos-core` runtime Record representation
+- `telos-ast` Record type grammar
+- `telos-ast` Record literal expansion grammar
 - Map type semantics to encode key sets
 - class/enum generic application representation to carry row-valued arguments
 - generic getter grammar
@@ -282,15 +282,15 @@ checker/call.rs
 #### Exact files
 
 - Inspect and pin:
-  - `phalcom-semantic/src/types/annotation.rs`
-  - `phalcom-semantic/src/types/parameter.rs`
-  - `phalcom-semantic/src/types/store.rs`
-  - `phalcom-semantic/src/checker/declaration_signature.rs`
-  - `phalcom-semantic/src/checker/call.rs`
-  - `phalcom-semantic/src/checker/inference.rs`
+  - `telos-semantic/src/types/annotation.rs`
+  - `telos-semantic/src/types/parameter.rs`
+  - `telos-semantic/src/types/store.rs`
+  - `telos-semantic/src/checker/declaration_signature.rs`
+  - `telos-semantic/src/checker/call.rs`
+  - `telos-semantic/src/checker/inference.rs`
 - Tests:
-  - `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-  - `phalcom-semantic/tests/semantic/advanced/record_rows.rs`
+  - `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+  - `telos-semantic/tests/semantic/advanced/record_rows.rs`
 
 #### Exact symbols
 
@@ -341,11 +341,11 @@ fn record_row_parameter_resolves_to_row_domain_binding() {
     ));
 
     assert_eq!(
-        phalcom_semantic::types::annotation::type_level_binding_for_parameter(
+        telos_semantic::types::annotation::type_level_binding_for_parameter(
             &mut store,
             parameter,
         ),
-        phalcom_semantic::types::annotation::TypeLevelBinding::RecordRow(parameter),
+        telos_semantic::types::annotation::TypeLevelBinding::RecordRow(parameter),
     );
     assert!(!store.contains_parameter_type(parameter));
 }
@@ -396,17 +396,17 @@ git rev-parse HEAD
 git status --short
 
 rg -n 'pub enum TypeLevelBinding|pub enum TypeFormationOutcome|pub struct TypeFormationSite' \
-  phalcom-semantic/src/types/annotation.rs
+  telos-semantic/src/types/annotation.rs
 rg -n 'UnsupportedOpenRecordTail|tail:\s*_' \
-  phalcom-semantic/src/types/annotation.rs
+  telos-semantic/src/types/annotation.rs
 rg -n 'type_level_binding_for_parameter' \
-  phalcom-semantic/src/types/annotation.rs \
-  phalcom-semantic/src/checker/declaration_signature.rs
+  telos-semantic/src/types/annotation.rs \
+  telos-semantic/src/checker/declaration_signature.rs
 rg -n 'fn apply_generic_callable_inner|fn apply_resolved_callable' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 
-cargo test -p phalcom-semantic type_annotations
-cargo test -p phalcom-semantic record_row_parameter_resolves_to_row_domain_binding
+cargo test -p telos-semantic type_annotations
+cargo test -p telos-semantic record_row_parameter_resolves_to_row_domain_binding
 ```
 
 #### Completion checklist
@@ -448,10 +448,10 @@ Current closed construction sorts and `assert_ne!`s duplicates. Direct `intern_r
 
 #### Exact files
 
-- `phalcom-semantic/src/types/row.rs`
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/tests/semantic/advanced/record_rows.rs`
+- `telos-semantic/src/types/row.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/tests/semantic/advanced/record_rows.rs`
 
 #### Exact symbols
 
@@ -618,9 +618,9 @@ Removing `RecordAccess` intentionally produces unresolved-type/import errors in 
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_rows
-cargo test -p phalcom-semantic checked_row_rejects_non_row_tail_parameter
-rg -n 'RecordAccess' phalcom-semantic/src/types/row.rs
+cargo test -p telos-semantic record_rows
+cargo test -p telos-semantic checked_row_rejects_non_row_tail_parameter
+rg -n 'RecordAccess' telos-semantic/src/types/row.rs
 ```
 
 #### Completion checklist
@@ -659,8 +659,8 @@ A `GenericInstantiation` coordinates both. Materialization is fallible because r
 
 #### Exact files
 
-- Create `phalcom-semantic/src/types/instantiation.rs`
-- Create `phalcom-semantic/tests/semantic/foundations/record_row_materialization.rs`
+- Create `telos-semantic/src/types/instantiation.rs`
+- Create `telos-semantic/tests/semantic/foundations/record_row_materialization.rs`
 - Modify `types/mod.rs`, `types/environment.rs`, `types/substitution.rs`, `tests/semantic/foundations/mod.rs`
 
 #### Exact symbols
@@ -766,10 +766,10 @@ Separate maps give stronger API separation than a single untyped map. Recursive 
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_row_materialization
-cargo test -p phalcom-semantic substitution
-rg -n '\.bindings' phalcom-semantic/src
-rg -n 'unwrap_or\(ty\)' phalcom-semantic/src/types/environment.rs phalcom-semantic/src/types/instantiation.rs
+cargo test -p telos-semantic record_row_materialization
+cargo test -p telos-semantic substitution
+rg -n '\.bindings' telos-semantic/src
+rg -n 'unwrap_or\(ty\)' telos-semantic/src/types/environment.rs telos-semantic/src/types/instantiation.rs
 ```
 
 #### Completion checklist
@@ -806,7 +806,7 @@ Do not intern speculative remainders. Canonicalize only after successful solving
 
 #### Exact files
 
-- Replace/harden `phalcom-semantic/src/types/row_solver.rs`
+- Replace/harden `telos-semantic/src/types/row_solver.rs`
 - Modify `types/mod.rs`
 - Rewrite/expand `tests/semantic/advanced/record_rows.rs`
 
@@ -945,10 +945,10 @@ Normalized structs simplify field partitioning and borrow checking. Solver explo
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_rows
-cargo test -p phalcom-semantic remainder_solution_does_not_depend_on_store_history
-rg -n 'find_record_row' phalcom-semantic/src/types/row_solver.rs
-rg -n 'step_limit|RowBudgetReport' phalcom-semantic/src/types/row_solver.rs
+cargo test -p telos-semantic record_rows
+cargo test -p telos-semantic remainder_solution_does_not_depend_on_store_history
+rg -n 'find_record_row' telos-semantic/src/types/row_solver.rs
+rg -n 'step_limit|RowBudgetReport' telos-semantic/src/types/row_solver.rs
 ```
 
 #### Completion checklist
@@ -971,7 +971,7 @@ rg -n 'step_limit|RowBudgetReport' phalcom-semantic/src/types/row_solver.rs
 
 #### Why
 
-The new baseline has already solved the dangerous `RecordRow -> TypeData::Parameter` problem: `resolve_generic_signature` publishes `TypeLevelBinding::RecordRow` safely. What remains is specifically SC-3-owned. Direct Record annotation lowering still ignores `tail`, while the generic grammar currently permits `RecordRow` binders at nominal declaration, alias, and type-lambda sites even though Phalcom has no multi-domain applied-type argument representation with which to instantiate those binders. SC-3 should enable callable row-tail polymorphism without claiming those broader applications work.
+The new baseline has already solved the dangerous `RecordRow -> TypeData::Parameter` problem: `resolve_generic_signature` publishes `TypeLevelBinding::RecordRow` safely. What remains is specifically SC-3-owned. Direct Record annotation lowering still ignores `tail`, while the generic grammar currently permits `RecordRow` binders at nominal declaration, alias, and type-lambda sites even though Telos has no multi-domain applied-type argument representation with which to instantiate those binders. SC-3 should enable callable row-tail polymorphism without claiming those broader applications work.
 
 #### Architectural background
 
@@ -1030,14 +1030,14 @@ lower_scoped_type_lambda
 #### Exact files
 
 - Modify:
-  - `phalcom-semantic/src/types/annotation.rs`
-  - `phalcom-semantic/src/types/row.rs` imports/use only as needed
-  - `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-  - `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs` after Task 7 creates it
+  - `telos-semantic/src/types/annotation.rs`
+  - `telos-semantic/src/types/row.rs` imports/use only as needed
+  - `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+  - `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs` after Task 7 creates it
 - Inspect only:
-  - `phalcom-semantic/src/checker/declaration_signature.rs`
-  - `phalcom-semantic/src/session.rs` nominal/alias generic publication
-  - `phalcom-semantic/src/types/store.rs::parameter_form`
+  - `telos-semantic/src/checker/declaration_signature.rs`
+  - `telos-semantic/src/session.rs` nominal/alias generic publication
+  - `telos-semantic/src/types/store.rs::parameter_form`
 
 #### Exact symbols
 
@@ -1187,16 +1187,16 @@ The important Rust distinction is now already encoded: `TypeLevelBinding` carrie
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
-cargo test -p phalcom-semantic kinds
-cargo test -p phalcom-semantic generics_core
+cargo test -p telos-semantic type_annotations
+cargo test -p telos-semantic kinds
+cargo test -p telos-semantic generics_core
 
 rg -n 'TypeAnnotationExpr::Record\s*\{[^}]*tail:\s*_' \
-  phalcom-semantic/src/types/annotation.rs
-rg -n 'UnsupportedOpenRecordTail' phalcom-semantic/src/types/annotation.rs
+  telos-semantic/src/types/annotation.rs
+rg -n 'UnsupportedOpenRecordTail' telos-semantic/src/types/annotation.rs
 rg -n 'type_level_binding_for_parameter|resolve_type_level_binding' \
-  phalcom-semantic/src/types/annotation.rs \
-  phalcom-semantic/src/checker/declaration_signature.rs
+  telos-semantic/src/types/annotation.rs \
+  telos-semantic/src/checker/declaration_signature.rs
 ```
 
 #### Completion checklist
@@ -1219,7 +1219,7 @@ rg -n 'type_level_binding_for_parameter|resolve_type_level_binding' \
 
 #### Why
 
-The current relation helper carries `RecordAccess` and contains read/write branches inherited from an older mutable-structural-record design. Phalcom Records are immutable products. Keeping mutation capability in their subtype relation adds dead complexity and risks future callers selecting irrelevant or unsound branches.
+The current relation helper carries `RecordAccess` and contains read/write branches inherited from an older mutable-structural-record design. Telos Records are immutable products. Keeping mutation capability in their subtype relation adds dead complexity and risks future callers selecting irrelevant or unsound branches.
 
 #### Architectural background
 
@@ -1251,11 +1251,11 @@ The read-only branch first blocks when open tails differ, even when all target k
 
 #### Exact files
 
-- `phalcom-semantic/src/types/relation.rs`
-- `phalcom-semantic/src/types/outcome.rs` if richer row failures are introduced
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/tests/semantic/advanced/record_rows.rs`
-- `phalcom-semantic/tests/semantic/advanced/integration_matrix.rs`
+- `telos-semantic/src/types/relation.rs`
+- `telos-semantic/src/types/outcome.rs` if richer row failures are introduced
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/tests/semantic/advanced/record_rows.rs`
+- `telos-semantic/tests/semantic/advanced/integration_matrix.rs`
 
 #### Exact symbols
 
@@ -1401,11 +1401,11 @@ Width subtyping is sound for immutable products because a consumer of the narrow
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_subtyping
-cargo test -p phalcom-semantic integration_matrix
-cargo test -p phalcom-semantic nested_structural_relation_preserves_terminal_outcomes
-rg -n 'RecordAccess' phalcom-semantic/src phalcom-semantic/tests
-rg -n 'check_record_row_subtype' phalcom-semantic/src/types/relation.rs
+cargo test -p telos-semantic record_subtyping
+cargo test -p telos-semantic integration_matrix
+cargo test -p telos-semantic nested_structural_relation_preserves_terminal_outcomes
+rg -n 'RecordAccess' telos-semantic/src telos-semantic/tests
+rg -n 'check_record_row_subtype' telos-semantic/src/types/relation.rs
 ```
 
 #### Completion checklist
@@ -1444,11 +1444,11 @@ Current `InferenceTerm` has `Canonical`, `Var`, `Applied`, `ExactCase`, `Union`,
 
 #### Exact files
 
-- Create `phalcom-semantic/src/checker/row_inference.rs`
-- Create `phalcom-semantic/tests/semantic/foundations/record_row_inference.rs`
-- Modify `phalcom-semantic/src/checker/mod.rs`
-- Modify `phalcom-semantic/src/checker/inference.rs`
-- Modify `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Create `telos-semantic/src/checker/row_inference.rs`
+- Create `telos-semantic/tests/semantic/foundations/record_row_inference.rs`
+- Modify `telos-semantic/src/checker/mod.rs`
+- Modify `telos-semantic/src/checker/inference.rs`
+- Modify `telos-semantic/tests/semantic/foundations/mod.rs`
 
 #### Exact symbols
 
@@ -1597,10 +1597,10 @@ Distinct ID newtypes are a compile-time barrier against cross-domain substitutio
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_row_inference
-cargo test -p phalcom-semantic inference
-cargo test -p phalcom-semantic generic_inference_proof_integrity
-rg -n 'fresh_variable\(.*RECORD_ROW|KindId::RECORD_ROW.*fresh_variable' phalcom-semantic/src/checker
+cargo test -p telos-semantic record_row_inference
+cargo test -p telos-semantic inference
+cargo test -p telos-semantic generic_inference_proof_integrity
+rg -n 'fresh_variable\(.*RECORD_ROW|KindId::RECORD_ROW.*fresh_variable' telos-semantic/src/checker
 ```
 
 #### Completion checklist
@@ -1624,7 +1624,7 @@ This task delivers the user-visible feature: infer a Record remainder from argum
 
 For:
 
-```phalcom
+```telos
 f<T, R: RecordRow>(_ x: #{ item: T, | R }) -> #{ item: T, | R }
 ```
 
@@ -1652,13 +1652,13 @@ Current `apply_generic_callable_inner` already owns:
 
 #### Exact files
 
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/inference.rs`
-- `phalcom-semantic/src/checker/row_inference.rs`
-- `phalcom-semantic/src/types/instantiation.rs`
-- `phalcom-semantic/src/diagnostic.rs`
-- `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs`
-- `phalcom-semantic/tests/semantic/integration/mod.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/row_inference.rs`
+- `telos-semantic/src/types/instantiation.rs`
+- `telos-semantic/src/diagnostic.rs`
+- `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs`
+- `telos-semantic/tests/semantic/integration/mod.rs`
 
 #### Exact symbols
 
@@ -1769,11 +1769,11 @@ One coordinator can own two solvers while retaining domain separation. Clone can
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_row_polymorphism
-cargo test -p phalcom-semantic bidirectional_calls
-cargo test -p phalcom-semantic generic_inference_proof_integrity
-cargo test -p phalcom-semantic canonical_call_application
-rg -n 'apply_row|row_generic_callable' phalcom-semantic/src/checker
+cargo test -p telos-semantic record_row_polymorphism
+cargo test -p telos-semantic bidirectional_calls
+cargo test -p telos-semantic generic_inference_proof_integrity
+cargo test -p telos-semantic canonical_call_application
+rg -n 'apply_row|row_generic_callable' telos-semantic/src/checker
 ```
 
 #### Completion checklist
@@ -1814,10 +1814,10 @@ Expected type guides children. It does not replace the actual literal's synthesi
 
 #### Exact files
 
-- `phalcom-semantic/src/checker/composition.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
-- `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs`
+- `telos-semantic/src/checker/composition.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/tests/semantic/foundations/expression_composition.rs`
+- `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs`
 
 #### Exact symbols
 
@@ -1916,11 +1916,11 @@ Field lookup is sound on an open row because the prefix is guaranteed. Complete 
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic expression_composition
-cargo test -p phalcom-semantic record_row_polymorphism
-cargo test -p phalcom-semantic expression_analysis
-rg -n 'project_record_fields' phalcom-semantic/src
-rg -n 'fn synthesize_record_literal.*_expected' phalcom-semantic/src/checker/expression.rs
+cargo test -p telos-semantic expression_composition
+cargo test -p telos-semantic record_row_polymorphism
+cargo test -p telos-semantic expression_analysis
+rg -n 'project_record_fields' telos-semantic/src
+rg -n 'fn synthesize_record_literal.*_expected' telos-semantic/src/checker/expression.rs
 ```
 
 #### Completion checklist
@@ -1981,11 +1981,11 @@ It then uses `conservative_pattern_type` for the non-proven case. This already m
 #### Exact files
 
 - Add/modify tests:
-  - `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs`
-  - `phalcom-semantic/tests/semantic/advanced/integration_matrix.rs` if its pattern matrix is the better established home
+  - `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs`
+  - `telos-semantic/tests/semantic/advanced/integration_matrix.rs` if its pattern matrix is the better established home
 - Modify production code only if shared-helper refactoring is justified by Task 8:
-  - `phalcom-semantic/src/checker/pattern.rs`
-  - `phalcom-semantic/src/checker/composition.rs`
+  - `telos-semantic/src/checker/pattern.rs`
+  - `telos-semantic/src/checker/composition.rs`
 
 #### Exact symbols
 
@@ -2067,10 +2067,10 @@ This task deliberately demonstrates an important planning principle: repository-
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic record_row_polymorphism
-cargo test -p phalcom-semantic pattern
-cargo test -p phalcom-semantic match_pattern
-cargo test -p phalcom-semantic adts
+cargo test -p telos-semantic record_row_polymorphism
+cargo test -p telos-semantic pattern
+cargo test -p telos-semantic match_pattern
+cargo test -p telos-semantic adts
 ```
 
 #### Completion checklist
@@ -2140,7 +2140,7 @@ TypeLambdaArena
   -> ScopedTypeData::Record(fields)
   -> no semantic open-tail node
 
-phalcom-type-meta
+telos-type-meta
   -> ScopedRecordTailRef::{Bound, FreeParameter}
   -> ScopedTypeNode::OpenRecord already defined
 ```
@@ -2148,15 +2148,15 @@ phalcom-type-meta
 #### Exact files
 
 - Modify:
-  - `phalcom-semantic/src/types/type_lambda.rs`
-  - `phalcom-semantic/src/types/annotation.rs`
-  - `phalcom-semantic/src/metadata/export.rs`
-  - `phalcom-semantic/src/types/mod.rs` if re-exports are needed
-  - `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-  - `phalcom-semantic/tests/semantic/integration/metadata.rs`
+  - `telos-semantic/src/types/type_lambda.rs`
+  - `telos-semantic/src/types/annotation.rs`
+  - `telos-semantic/src/metadata/export.rs`
+  - `telos-semantic/src/types/mod.rs` if re-exports are needed
+  - `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+  - `telos-semantic/tests/semantic/integration/metadata.rs`
 - Inspect, preserve schema:
-  - `phalcom-type-meta/src/scoped_type.rs`
-  - `phalcom-type-meta/src/type_node.rs`
+  - `telos-type-meta/src/scoped_type.rs`
+  - `telos-type-meta/src/type_node.rs`
 
 #### Exact symbols
 
@@ -2310,15 +2310,15 @@ The baseline now already demonstrates why this representation should be domain-s
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic type_annotations
-cargo test -p phalcom-semantic metadata
-cargo test -p phalcom-type-meta
+cargo test -p telos-semantic type_annotations
+cargo test -p telos-semantic metadata
+cargo test -p telos-type-meta
 
-rg -n 'UnsupportedOpenRecordTail' phalcom-semantic/src/types/annotation.rs
+rg -n 'UnsupportedOpenRecordTail' telos-semantic/src/types/annotation.rs
 rg -n 'ScopedTypeData::' \
-  phalcom-semantic/src/types/type_lambda.rs \
-  phalcom-semantic/src/types/annotation.rs \
-  phalcom-semantic/src/metadata/export.rs
+  telos-semantic/src/types/type_lambda.rs \
+  telos-semantic/src/types/annotation.rs \
+  telos-semantic/src/metadata/export.rs
 ```
 
 #### Completion checklist
@@ -2344,7 +2344,7 @@ The current implementation can collapse row problems into generic `TypeMismatch`
 
 #### Architectural background
 
-The solver should return structured facts, not user-facing prose. `phalcom-semantic` remains the semantic/diagnostic authority:
+The solver should return structured facts, not user-facing prose. `telos-semantic` remains the semantic/diagnostic authority:
 
 ```text
 row/type formation or solver outcome
@@ -2381,15 +2381,15 @@ row_solver.rs
 #### Exact files
 
 - Modify:
-  - `phalcom-semantic/src/diagnostic.rs`
-  - `phalcom-semantic/src/checker/call.rs`
-  - `phalcom-semantic/src/checker/row_inference.rs`
-  - `phalcom-semantic/src/explain.rs` if a row-specific derivation step is required
+  - `telos-semantic/src/diagnostic.rs`
+  - `telos-semantic/src/checker/call.rs`
+  - `telos-semantic/src/checker/row_inference.rs`
+  - `telos-semantic/src/explain.rs` if a row-specific derivation step is required
   - any exhaustive presenter over `ExplanationStep`
-  - `phalcom-semantic/tests/semantic/foundations/diagnostics.rs`
-  - `phalcom-semantic/tests/semantic/foundations/diagnostic_presentation.rs`
-  - `phalcom-semantic/tests/semantic/foundations/explanations.rs`
-  - `phalcom-semantic/tests/semantic/integration/record_row_polymorphism.rs`
+  - `telos-semantic/tests/semantic/foundations/diagnostics.rs`
+  - `telos-semantic/tests/semantic/foundations/diagnostic_presentation.rs`
+  - `telos-semantic/tests/semantic/foundations/explanations.rs`
+  - `telos-semantic/tests/semantic/integration/record_row_polymorphism.rs`
 
 #### Exact symbols
 
@@ -2513,14 +2513,14 @@ Stable diagnostics should identify language-level entities such as the source ro
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic diagnostics
-cargo test -p phalcom-semantic diagnostic_presentation
-cargo test -p phalcom-semantic explanations
-cargo test -p phalcom-semantic record_row_polymorphism
+cargo test -p telos-semantic diagnostics
+cargo test -p telos-semantic diagnostic_presentation
+cargo test -p telos-semantic explanations
+cargo test -p telos-semantic record_row_polymorphism
 
 rg -n 'RecordRowVarId' \
-  phalcom-semantic/src/diagnostic.rs \
-  phalcom-semantic/src/explain.rs
+  telos-semantic/src/diagnostic.rs \
+  telos-semantic/src/explain.rs
 ```
 
 #### Completion checklist
@@ -2577,7 +2577,7 @@ build_bundle
   -> MetadataFeatures { record_rows: false, ... }
 ```
 
-`phalcom-type-meta/src/type_node.rs` already defines:
+`telos-type-meta/src/type_node.rs` already defines:
 
 ```text
 OpenRecordTypeRef
@@ -2589,13 +2589,13 @@ and `scoped_type.rs` already defines its scoped counterpart.
 #### Exact files
 
 - Modify:
-  - `phalcom-semantic/src/metadata/export.rs`
-  - `phalcom-semantic/tests/semantic/integration/metadata.rs`
+  - `telos-semantic/src/metadata/export.rs`
+  - `telos-semantic/tests/semantic/integration/metadata.rs`
 - Inspect, normally no schema modification:
-  - `phalcom-type-meta/src/type_node.rs`
-  - `phalcom-type-meta/src/scoped_type.rs`
-  - `phalcom-type-meta/src/generic.rs`
-- Modify `phalcom-type-meta` only if a reusable stable-parameter fingerprint helper is required; do not change `OpenRecord` wire shape.
+  - `telos-type-meta/src/type_node.rs`
+  - `telos-type-meta/src/scoped_type.rs`
+  - `telos-type-meta/src/generic.rs`
+- Modify `telos-type-meta` only if a reusable stable-parameter fingerprint helper is required; do not change `OpenRecord` wire shape.
 
 #### Exact symbols
 
@@ -2661,10 +2661,10 @@ Add explicit imports rather than relying on broad glob imports:
 ```rust
 use crate::types::id::KindId;
 use crate::types::row::RecordRowTail;
-use phalcom_type_meta::type_node::OpenRecordTypeRef;
+use telos_type_meta::type_node::OpenRecordTypeRef;
 ```
 
-Adjust the exact `phalcom_type_meta` module path to the current import style in `export.rs`.
+Adjust the exact `telos_type_meta` module path to the current import style in `export.rs`.
 
 #### What not to change
 
@@ -2708,12 +2708,12 @@ Canonical arena indexes are implementation-local and can vary with allocation or
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic metadata
-cargo test -p phalcom-type-meta
+cargo test -p telos-semantic metadata
+cargo test -p telos-type-meta
 
-rg -n 'record_rows:\s*false' phalcom-semantic/src/metadata/export.rs
-rg -n 'TypeData::Record' phalcom-semantic/src/metadata/export.rs
-rg -n 'OpenRecord' phalcom-semantic/src/metadata/export.rs phalcom-type-meta/src
+rg -n 'record_rows:\s*false' telos-semantic/src/metadata/export.rs
+rg -n 'TypeData::Record' telos-semantic/src/metadata/export.rs
+rg -n 'OpenRecord' telos-semantic/src/metadata/export.rs telos-type-meta/src
 ```
 
 #### Completion checklist
@@ -2783,14 +2783,14 @@ SC-3 should extend these products/tests, not add a separate row cache.
 #### Exact files
 
 - Create:
-  - `phalcom-semantic/tests/semantic/incremental/record_rows.rs`
+  - `telos-semantic/tests/semantic/incremental/record_rows.rs`
 - Modify:
-  - `phalcom-semantic/tests/semantic/incremental/mod.rs`
-  - `phalcom-semantic/src/db/fingerprint.rs` only if tests prove row tail/field semantics are omitted
-  - `phalcom-semantic/src/db/query.rs` only if dependency capture is missing
-  - `phalcom-semantic/src/session.rs` only if canonical row-bearing products fail to publish/reuse
-  - `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs` only for shared fixture reuse
-  - `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs` for retained-row arena semantics if appropriate
+  - `telos-semantic/tests/semantic/incremental/mod.rs`
+  - `telos-semantic/src/db/fingerprint.rs` only if tests prove row tail/field semantics are omitted
+  - `telos-semantic/src/db/query.rs` only if dependency capture is missing
+  - `telos-semantic/src/session.rs` only if canonical row-bearing products fail to publish/reuse
+  - `telos-semantic/tests/semantic/incremental/callable_dependencies.rs` only for shared fixture reuse
+  - `telos-semantic/tests/semantic/incremental/type_store_revisions.rs` for retained-row arena semantics if appropriate
 
 #### Exact symbols
 
@@ -2893,14 +2893,14 @@ Retained snapshots rely on old immutable semantic arena entries retaining their 
 #### Verification commands
 
 ```bash
-cargo test -p phalcom-semantic incremental
-cargo test -p phalcom-semantic product_stability
-cargo test -p phalcom-semantic type_store_revisions
-cargo test -p phalcom-semantic callable_dependencies
+cargo test -p telos-semantic incremental
+cargo test -p telos-semantic product_stability
+cargo test -p telos-semantic type_store_revisions
+cargo test -p telos-semantic callable_dependencies
 
 rg -n 'RecordRowVarId' \
-  phalcom-semantic/src/db \
-  phalcom-semantic/src/session.rs
+  telos-semantic/src/db \
+  telos-semantic/src/session.rs
 ```
 
 #### Completion checklist
@@ -2993,19 +2993,19 @@ Deletion/search ledger:
 Deletion ledger:
 
 ```bash
-rg -n 'RecordAccess' phalcom-semantic phalcom-type-meta
-rg -n 'tail:\s*_' phalcom-semantic/src/types/annotation.rs
-rg -n 'find_record_row' phalcom-semantic/src/types/row_solver.rs
-rg -n 'RecordRowSolver::new\([0-9]' phalcom-semantic
-rg -n 'record_rows:\s*false' phalcom-semantic/src/metadata
+rg -n 'RecordAccess' telos-semantic telos-type-meta
+rg -n 'tail:\s*_' telos-semantic/src/types/annotation.rs
+rg -n 'find_record_row' telos-semantic/src/types/row_solver.rs
+rg -n 'RecordRowSolver::new\([0-9]' telos-semantic
+rg -n 'record_rows:\s*false' telos-semantic/src/metadata
 rg -n 'RecordRowVarId' \
-  phalcom-semantic/src/db \
-  phalcom-semantic/src/metadata \
-  phalcom-type-meta
+  telos-semantic/src/db \
+  telos-semantic/src/metadata \
+  telos-type-meta
 rg -n 'apply_row|row_generic_callable|row_callable_application' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 rg -n 'KindId::RECORD_ROW.*fresh_variable|fresh_variable.*KindId::RECORD_ROW' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected deletion-ledger result:
@@ -3087,7 +3087,7 @@ Warnings introduced by SC-3 are failures when running the repository's `-D warni
 
 #### Rust explanations
 
-Whole-workspace verification catches cross-crate enum exhaustiveness, metadata schema projections, and feature interactions that focused `phalcom-semantic` tests cannot. Search-based architecture gates are appropriate here because stale branches such as `RecordAccess::ReadWrite` can remain dead yet compile, undermining the declared model.
+Whole-workspace verification catches cross-crate enum exhaustiveness, metadata schema projections, and feature interactions that focused `telos-semantic` tests cannot. Search-based architecture gates are appropriate here because stale branches such as `RecordAccess::ReadWrite` can remain dead yet compile, undermining the declared model.
 
 #### Verification commands
 
@@ -3098,9 +3098,9 @@ cargo fmt --all -- --check
 
 cargo check --workspace
 
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-type-meta
+cargo test -p telos-semantic
 cargo test --workspace
 
 cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -3124,8 +3124,8 @@ Acceptance criterion: ordinary closed Record subtyping/literal synthesis must st
 - [ ] `cargo fmt --all -- --check` passes.
 - [ ] `cargo check --workspace` passes.
 - [ ] Focused semantic test binary passes.
-- [ ] `phalcom-type-meta` tests pass.
-- [ ] `phalcom-semantic` crate tests pass.
+- [ ] `telos-type-meta` tests pass.
+- [ ] `telos-semantic` crate tests pass.
 - [ ] Full workspace tests pass.
 - [ ] Clippy passes under repository policy.
 - [ ] `RecordAccess` is gone.
@@ -3366,7 +3366,7 @@ Execution baseline for this implementation:
 The execution checkout is `main` with unrelated pre-existing dirty files. Those files
 are outside SC-3 ownership and will remain untouched.
 
-This plan was written against `aureat/phalcom-lang` `main` at:
+This plan was written against `aureat/telos-lang` `main` at:
 
 ```text
 abb2b5d80654e2525d68f4ea8ff9d32b810330b3
@@ -3375,13 +3375,13 @@ abb2b5d80654e2525d68f4ea8ff9d32b810330b3
 The repository was inspected for these live symbols before the plan was generated:
 
 ```text
-phalcom-semantic/src/types/row.rs
+telos-semantic/src/types/row.rs
   RecordRowField
   RecordRowTail
   RecordRowData
   RecordAccess
 
-phalcom-semantic/src/types/row_solver.rs
+telos-semantic/src/types/row_solver.rs
   RecordRowVarId
   RecordRowTerm
   RecordRowLacks
@@ -3389,22 +3389,22 @@ phalcom-semantic/src/types/row_solver.rs
   RecordRowSolveResult
   RecordRowSolver
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
   parameter_form
   intern_record_row
   find_record_row
   record
   record_type
 
-phalcom-semantic/src/types/environment.rs
+telos-semantic/src/types/environment.rs
   TypeEnvironment
   TypeView::materialize
   materialize_view
 
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/substitution.rs
   TypeSubstitution::apply
 
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/annotation.rs
   TypeLevelBinding
   type_level_binding_for_parameter
   TypeFormationOutcome
@@ -3419,40 +3419,40 @@ phalcom-semantic/src/types/annotation.rs
   resolve_generic_signature
   direct TypeAnnotationExpr::Record { tail: _ }
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
   check_record_row_subtype
   TypeData::Record relation arm
 
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
   InferenceTerm
   InferenceSession
   instantiate_generic_signature
 
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
   apply_generic_callable_inner
   apply_resolved_callable
 
-phalcom-semantic/src/checker/composition.rs
+telos-semantic/src/checker/composition.rs
   project_record_fields
 
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
   synthesize_record_literal
   RecordLiteralEntry::Expansion path
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
   resolve_record_pattern
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
   export_type_form
   TypeData::Record arm
   TypeNode::OpenRecord fingerprint arm
   MetadataFeatures.record_rows
 
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
   OpenRecordTypeRef
   TypeNode::OpenRecord
 
-phalcom-type-meta/src/scoped_type.rs
+telos-type-meta/src/scoped_type.rs
   ScopedRecordTailRef
   ScopedOpenRecordTypeRef
   ScopedTypeNode::OpenRecord

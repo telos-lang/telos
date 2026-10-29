@@ -2,7 +2,7 @@
 
 ## Role
 
-Turn `phalcom-repl` from a text-processing shell into a REPL backed by the running
+Turn `telos-repl` from a text-processing shell into a REPL backed by the running
 VM: persistent bindings across cells, correct diagnostics, multi-line input, and
 completion/highlighting driven by live runtime state rather than regexes.
 
@@ -24,7 +24,7 @@ this work.
 - ADR-0012 — selector signature encoding (comma-form)
 - ADR-0014 — `let`/`var` bindings (immutability rule; D4 scopes, does not weaken it)
 - ADR-0030 §6, D7 — fiber state ownership
-- ADR-0056 §2 — `phalcom-lsp` stays VM-free (this unit does not violate it; see D8)
+- ADR-0056 §2 — `telos-lsp` stays VM-free (this unit does not violate it; see D8)
 - ADR-0060 — `[]` as a real, directly-sent selector
 
 **No new ADRs** (D5). Rationale lives in module-level `//!` docs and in named
@@ -37,7 +37,7 @@ Each verified against the tree at `301044e`, empirically where noted.
 
 1. **Top-level bindings are already globals, not stack locals.**
    `compile_pattern_bind_top_of_stack(..., as_global: true)` emits `DefineGlobal`
-   — `phalcom-core/src/compiler/lib/patterns.rs:44`, stated at
+   — `telos-core/src/compiler/lib/patterns.rs:44`, stated at
    `compiler/lib/mod.rs:46`. Persistence across cells needs no new mechanism.
 
 2. **`ModuleObject` already holds the table.** `globals: Vec<Value>`,
@@ -76,11 +76,11 @@ Each verified against the tree at `301044e`, empirically where noted.
 9. **reedline 0.41 exposes `Validator` / `ValidationResult`** — the continuation
    hook, invoked per submission, not per keystroke.
 
-10. **`ReplSession::eval` is a stub** (`phalcom-repl/src/repl.rs:34`) — increments a
+10. **`ReplSession::eval` is a stub** (`telos-repl/src/repl.rs:34`) — increments a
     counter, returns it. The REPL evaluates nothing today.
 
 11. **`encode_selector` already emits comma-form** (`method/mod.rs:102`), the same
-    ADR-0012 spelling `phalcom-lsp`'s `comma_form` builds independently. A
+    ADR-0012 spelling `telos-lsp`'s `comma_form` builds independently. A
     **total, non-panicking** inverse exists (the `doesNotUnderstand` path uses it).
     No format translation is needed — only drift control.
 
@@ -91,10 +91,10 @@ Each verified against the tree at `301044e`, empirically where noted.
     `B.class.methods → [#new(_)]`.
 
 13. **Variadics work end-to-end.** `static sum(*nums)` called as `sum(1,2,3)`
-    yields `[1, 2, 3]`. Zero variadic definitions exist in `core.ph`.
+    yields `[1, 2, 3]`. Zero variadic definitions exist in `core.telos`.
 
 **Explicitly out of scope, tracked separately:** `core-table.json` is ~40% stale
-(30→52 classes, 214→305 entries) and `examples/simple.ph` no longer compiles
+(30→52 classes, 214→305 entries) and `examples/simple.telos` no longer compiles
 (`@construct` rejected). Both spun off. This unit must not depend on either.
 
 ## Design
@@ -227,7 +227,7 @@ Plus:
 - **`...` continuation prompt** so the state is visible.
 
 Rejected: delimiter counting (blind to `let x = 1 +`); Python's `codeop`
-compile-and-retry (exists only because CPython exposes no clean signal — Phalcom
+compile-and-retry (exists only because CPython exposes no clean signal — Telos
 will have one).
 
 ### D8 — Live oracle from the start
@@ -247,7 +247,7 @@ Merge rule: **live wins for names that exist at runtime; static covers the curre
 not-yet-executed line.** They disagree only when a name was rebound since the static
 view was built — there live is simply correct.
 
-`phalcom-repl` depends on both `phalcom-lsp` and `phalcom-core`. The arrow never
+`telos-repl` depends on both `telos-lsp` and `telos-core`. The arrow never
 reverses, so ADR-0056 §2's VM-free constraint on the LSP is untouched.
 
 ### D9 — Selector representation
@@ -294,14 +294,14 @@ Stages 1–2 land value even if the unit stalls.
 
 ## Write-set (STOP-and-report if outside)
 
-- `phalcom-core/src/chunk.rs`, `heap/module.rs`, `interpret.rs`, `vm/dispatch.rs`
-- `phalcom-core/src/compiler/lib/{mod,expr,patterns}.rs`
-- `phalcom-ast/src/{parser,error}.rs` (D7 parser half only)
-- `phalcom-repl/**`
+- `telos-core/src/chunk.rs`, `heap/module.rs`, `interpret.rs`, `vm/dispatch.rs`
+- `telos-core/src/compiler/lib/{mod,expr,patterns}.rs`
+- `telos-ast/src/{parser,error}.rs` (D7 parser half only)
+- `telos-repl/**`
 - `docs/forge/units/U-REPL/**`
 
-**Not in the write-set:** `tools/vsphalcom/src/generated/core-table.json`,
-`examples/**`, `phalcom-lsp/**` (consumed as a library; not modified).
+**Not in the write-set:** `tools/vstelos/src/generated/core-table.json`,
+`examples/**`, `telos-lsp/**` (consumed as a library; not modified).
 
 ## Tests / verification
 
@@ -315,7 +315,7 @@ Carrying weight that would otherwise sit in an ADR (D5):
   1's source, not cell 3's.
 - **open-upvalue hygiene** — a cell that errors with a live captured local, followed
   by a cell that pushes new values, does not alias. Regression for D10.
-- **continuation classification** — promote `phalcom-ast/tests/probe_continuation.rs`
+- **continuation classification** — promote `telos-ast/tests/probe_continuation.rs`
   (currently a `println` probe, untracked scratch) into assertions over the table in
   D7: complete / incomplete / error per input.
 - **selector conformance** — walk every core class's **live** method dict and assert
@@ -338,7 +338,7 @@ Carrying weight that would otherwise sit in an ADR (D5):
   tab-stop engine is its own unit — it needs a placeholder state machine and a rule
   for Tab, which §S4 has already bound to ghost text. **Do not re-decide.**
 - **DEC-REPL-C — dead editor stack. CLOSED** by [`surface.md`](surface.md) §S8:
-  delete `phalcom-repl/src/rustyline/` and drop the `rustyline` dependency as the
+  delete `telos-repl/src/rustyline/` and drop the `rustyline` dependency as the
   **first** implementation step, before §S4/§S5 rewrite the hinter, highlighter, and
   completer — so those rewrites have one target instead of two. **Do not re-decide.**
 

@@ -16,7 +16,7 @@ It changed only the `FloatReduction.logAddExp` summary comment to state the
 existing NaN and infinity behavior from `docs/specs/numeric-math.md` §3.
 
 The exact diff, scoped whitespace check, and committed-tree inventory
-reconciliation passed. The source tree retains 174 MOD1 `.ph` paths and 21
+reconciliation passed. The source tree retains 174 MOD1 `.telos` paths and 21
 changed hashes. Tests were not run; shadow linking remains unverified and
 runtime parity remains blocked. Continue with a source-only Category A
 candidate that avoids held identity, iteration, reflection, concurrency, and

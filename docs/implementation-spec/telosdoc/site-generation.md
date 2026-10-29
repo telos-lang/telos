@@ -87,15 +87,15 @@ telos-doc-site
 ```
 
 ```text
-phalcom-compiler-artifact  (PresentationSectionV1, portable owners)
-phalcom-type-meta          (Stable*Ref identities)
+telos-compiler-artifact  (PresentationSectionV1, portable owners)
+telos-type-meta          (Stable*Ref identities)
         ↓
 telos-doc-site             (pure: records -> SiteFiles)
         ↓
 telos-cli                  (telos doc --format site: read, call, write)
 ```
 
-`telos-doc-site` must not depend on `phalcom-core`, `phalcom-semantic`, or
+`telos-doc-site` must not depend on `telos-core`, `telos-semantic`, or
 `telos-cli`. The labelling helpers that `telos-cli/src/doc.rs` owns today
 (`module_label`, `declaration_label`, `owner_label`, `reference_label`) move to
 `telos-doc-site` and `telos-cli` imports them, so there is one label
@@ -505,9 +505,9 @@ The CLI is `telos doc --format site --with-artifact NAME@VERSION=FILE[#DIGEST]`
 
 ## 15. Example highlighting
 
-Example sources and fenced blocks whose first info word is `telos`, `phalcom`
-or `ph` (examples with an empty language are treated as `phalcom`, the CLI
-default) are tokenised with the `phalcom-ast` lexer and emitted as escaped text
+Example sources and fenced blocks whose first info word is `telos`, `telos`
+or `ph` (examples with an empty language are treated as `telos`, the CLI
+default) are tokenised with the `telos-ast` lexer and emitted as escaped text
 with `<span class="tok-kw|tok-str|tok-num|tok-com">` token-class spans only.
 Every source byte appears once, so the output with tags removed equals the
 escaped source. A snippet the lexer rejects, and every other language, is shown

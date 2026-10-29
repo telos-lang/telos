@@ -27,7 +27,7 @@ Good targets:
 
 ## Fixture tests
 
-Use readable `.ph` fixtures for whole semantic behavior. Include source markers/ranges where
+Use readable `.telos` fixtures for whole semantic behavior. Include source markers/ranges where
 possible so targeted query tests are stable.
 
 ## Golden/snapshot tests

@@ -34,7 +34,7 @@ This is driven by `<:`, not universal quantification.
 
 ### Ad-hoc polymorphism
 
-Different implementations selected by some dispatch/overload rule. Ordinary Phalcom message dispatch is receiver/selector based. Type metadata must not silently introduce type-directed overload selection.
+Different implementations selected by some dispatch/overload rule. Ordinary Telos message dispatch is receiver/selector based. Type metadata must not silently introduce type-directed overload selection.
 
 Keep these mechanisms distinct.
 
@@ -69,7 +69,7 @@ In inference, `U` may initially be a fresh metavariable `?α`, later solved.
 
 Source names are presentation. Semantic identity belongs to the declaration.
 
-Conceptual Phalcom identity:
+Conceptual Telos identity:
 
 ```text
 TypeParamId {
@@ -101,7 +101,7 @@ FV(F<A,B>) = FV(A) ∪ FV(B)
 FV(∀α. T) = FV(T) - {α}
 ```
 
-For a bare generic declaration object such as `Box`, Phalcom's current proposed type-expression design treats declaration-owned parameters as metadata, not free occurrences in the bare origin. Therefore:
+For a bare generic declaration object such as `Box`, Telos's current proposed type-expression design treats declaration-owned parameters as metadata, not free occurrences in the bare origin. Therefore:
 
 ```text
 Box.typeParameters = [Box.T]
@@ -233,7 +233,7 @@ Separate five dimensions:
 
 They need not move together.
 
-Phalcom's typing design direction explicitly keeps type metadata from implicitly changing ordinary dispatch/layout/allocation. If applied-type canonicalization is ratified, it concerns semantic descriptor identity, not automatic creation of runtime subclasses.
+Telos's typing design direction explicitly keeps type metadata from implicitly changing ordinary dispatch/layout/allocation. If applied-type canonicalization is ratified, it concerns semantic descriptor identity, not automatic creation of runtime subclasses.
 
 ## 10. Applied member views
 
@@ -302,7 +302,7 @@ U <: Comparable<U>
 
 The relation solver needs cycle-aware obligation handling. Guardedness/coherence rules determine which recursive constraints are legal.
 
-A current Phalcom typing document intentionally defers same-signature recursive restrictions such as this until the later constraint/inference design. The skill teaches the machinery without claiming current support.
+A current Telos typing document intentionally defers same-signature recursive restrictions such as this until the later constraint/inference design. The skill teaches the machinery without claiming current support.
 
 ## 13. Finite exact constraint sets
 
@@ -421,13 +421,13 @@ A pure:
 
 has very limited possible total implementations.
 
-If Phalcom reifies type descriptors and generic code can inspect `T`, code may branch on type identity. Then parametricity weakens. This is not automatically bad, but it changes what the theory guarantees.
+If Telos reifies type descriptors and generic code can inspect `T`, code may branch on type identity. Then parametricity weakens. This is not automatically bad, but it changes what the theory guarantees.
 
 When using parametric reasoning for optimization/proof, include reification/reflection in assumptions.
 
 ## 19. Generalization and mutable state
 
-If future Phalcom supports implicit local polymorphism, classic ML's value restriction is relevant. A mutable reference generalized too freely can be used at several types unsafely.
+If future Telos supports implicit local polymorphism, classic ML's value restriction is relevant. A mutable reference generalized too freely can be used at several types unsafely.
 
 Sketch:
 
@@ -437,7 +437,7 @@ use r as Int list
 use r as String list
 ```
 
-Phalcom's object mutability makes this a real hazard. Declaration-site generics avoid this specific implicit-generalization issue because quantification is explicit.
+Telos's object mutability makes this a real hazard. Declaration-site generics avoid this specific implicit-generalization issue because quantification is explicit.
 
 ## 20. Recursive substitutions
 

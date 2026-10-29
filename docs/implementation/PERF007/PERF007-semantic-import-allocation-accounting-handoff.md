@@ -1,7 +1,7 @@
 # PERF007 Semantic Import Allocation Accounting Handoff
 
 **Branch:** `perf/universe-characterization`  
-**Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`  
+**Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`  
 **Predecessor Walkthrough:** `docs/implementation/PERF007/PERF007-semantic-import-allocation-accounting-walkthrough.md`  
 **State:** `IMPLEMENTED` + `FOCUSED_TESTED`
 
@@ -15,7 +15,7 @@
      - Ledger: 264,140,594 bytes
      - Delta: 0 bytes
    - Exact $N$ and $N-1$ bounds are validated.
-   - All 44 unit tests in `phalcom-semantic --lib artifact::` pass cleanly.
+   - All 44 unit tests in `telos-semantic --lib artifact::` pass cleanly.
 
 2. **Clean Zero-Allocation Patterns Established:**
    - `StaticInt::cmp` does not allocate when comparing large integers.

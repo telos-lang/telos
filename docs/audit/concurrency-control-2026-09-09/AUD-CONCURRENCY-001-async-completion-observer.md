@@ -11,11 +11,11 @@
 
 ## Contract and implementation
 
-**Reproducer:** [03-async.ph](evidence/probes/03-async.ph), [stdout](evidence/probes/03-async.stdout), [trace](evidence/probes/03-async.stderr). The first part extends the supplied reproducer to three awaits; the second fails after a later wake.
+**Reproducer:** [03-async.telos](evidence/probes/03-async.telos), [stdout](evidence/probes/03-async.stdout), [trace](evidence/probes/03-async.stderr). The first part extends the supplied reproducer to three awaits; the second fails after a later wake.
 
 Minimal executable form:
 
-```phalcom
+```telos
 const input = Future.new()
 const output = Future.async || { input.await; 42 }
 System.runScheduled()
@@ -29,7 +29,7 @@ System.print(output.value)   // actual Some(None); required Some(42)
 
 **Expected:** pending through every nonterminal suspension; settle with actual terminal success or failure.
 
-**Path/root cause:** [async lines 258–271](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L258) -> action.try -> await's bare yield -> driver's error-only test -> settleValue. “No captured failure” is incorrectly treated as “completed successfully.” `resumer` is the only terminal route, and scheduler wake replaces it.
+**Path/root cause:** [async lines 258–271](../../../telos-core/core/universe/src/concurrency/fiber.telos#L258) -> action.try -> await's bare yield -> driver's error-only test -> settleValue. “No captured failure” is incorrectly treated as “completed successfully.” `resumer` is the only terminal route, and scheduler wake replaces it.
 
 **Scope:** local bad discriminator plus architectural completion-observation gap; not fixed by a single conditional. See deep dive.
 

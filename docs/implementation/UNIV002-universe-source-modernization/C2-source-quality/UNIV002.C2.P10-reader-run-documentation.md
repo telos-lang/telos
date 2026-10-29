@@ -36,12 +36,12 @@ Reader behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 38228fa2b6cc2c81292d0b0be9383f17df2ab240
 ```
 
-`packages/universe/src/functional/reader.ph` is clean at plan start with
+`packages/universe/src/functional/reader.telos` is clean at plan start with
 SHA-256
 `97935636589462d000a515149a069c6213708d4c90acc952d3bbcc71c6d2cd10`.
 `Reader<R, T>` stores `_read: (R) -> T`; `run(environment)` calls that
@@ -59,7 +59,7 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P9-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/reader.ph`.
+- `packages/universe/src/functional/reader.telos`.
 
 ## 5. Normative authority
 
@@ -81,7 +81,7 @@ source review does not establish linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `run(_ environment: R) -> T` in
-`packages/universe/src/functional/reader.ph`. `Reader.run` remains the source
+`packages/universe/src/functional/reader.telos`. `Reader.run` remains the source
 wrapper and `self.read.call(environment)` remains the implementation. No
 module path, source/native mapping, representation, signature, or behavior
 change is authorized.
@@ -122,7 +122,7 @@ change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/reader.ph` — one method comment.
+- `packages/universe/src/functional/reader.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P10 evidence.
@@ -147,7 +147,7 @@ change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `run` still delegates to `self.read.call(environment)` | Live `reader.ph` | Stop and revise plan before editing |
+| `run` still delegates to `self.read.call(environment)` | Live `reader.telos` | Stop and revise plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers

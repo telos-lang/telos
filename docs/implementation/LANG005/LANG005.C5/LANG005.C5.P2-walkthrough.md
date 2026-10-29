@@ -9,7 +9,7 @@ completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 plan: LANG005.C5.P2
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 starting_revision: 3a2dcbd49fa7548337b52e9562cab4f8582741e4
 ---
 
@@ -50,13 +50,13 @@ runtime projection solving, or broader projection syntax.
 
 ## 4. Important implementation areas
 
-- `phalcom-ast`: projection syntax node, parser classification, and range tests.
-- `phalcom-semantic/src/types`: projection carrier, structural plumbing, and
+- `telos-ast`: projection syntax node, parser classification, and range tests.
+- `telos-semantic/src/types`: projection carrier, structural plumbing, and
   `projection::normalize_type`.
-- `phalcom-semantic/src/traits.rs`, `impls.rs`, and `session.rs`: contextual
+- `telos-semantic/src/traits.rs`, `impls.rs`, and `session.rs`: contextual
   formation, source/exact normalization, evidence publication, dependencies,
   and occurrence identity.
-- `phalcom-semantic/src/source_index`: canonical projection occurrence
+- `telos-semantic/src/source_index`: canonical projection occurrence
   attachment through existing source-index machinery.
 - semantic capability, query, incremental, and editor integration tests.
 - `docs/specs/objects/traits.md`, C5 checkpoint/guidance, and these P2 records.
@@ -107,10 +107,10 @@ recorded in the C5 consultation ledger.
 
 ## 9. Verification actually executed
 
-- affected-crate check for `phalcom-ast`, `phalcom-semantic`, `phalcom-core`,
-  and `phalcom-lsp`: PASS;
-- `phalcom-ast --test trait_syntax`: 8/8 PASS;
-- `phalcom-ast --test integration impl_syntax`: 16/16 PASS;
+- affected-crate check for `telos-ast`, `telos-semantic`, `telos-core`,
+  and `telos-lsp`: PASS;
+- `telos-ast --test trait_syntax`: 8/8 PASS;
+- `telos-ast --test integration impl_syntax`: 16/16 PASS;
 - semantic `impls::queries`: 55/55 PASS;
 - semantic `incremental::associated_types`: 5/5 PASS;
 - semantic `integration::editor`: 11/11 PASS;

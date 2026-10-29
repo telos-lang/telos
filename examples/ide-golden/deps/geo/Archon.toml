@@ -1,5 +1,5 @@
 [package]
-name = "phalcom-ide-golden-geo"
+name = "telos-ide-golden-geo"
 namespace = "geo"
 version = "0.1.0"
 

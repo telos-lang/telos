@@ -5,7 +5,7 @@ program: LANG007
 checkpoint: LANG007.C2
 kind: implementer-guidance
 status: ACTIVE_PLANNING_GUIDANCE
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 requirements_baseline_revision: 1a1e5ab022c84ad979a28994a5a135121baaaeaa
 requirements_baseline_subject: "feat(lang007): continue C2 universe implementation"
@@ -217,7 +217,7 @@ The following live structures matter to C2.
 
 ### Existing lane tokens
 
-`phalcom-ast/src/token.rs` already contains distinct tokens for:
+`telos-ast/src/token.rs` already contains distinct tokens for:
 
 ```rust
 Asterisk
@@ -230,7 +230,7 @@ Do not add another lexical representation for C2 pack operators. Add lexer tests
 
 ### Existing lane mode
 
-`phalcom-ast/src/ast.rs` already contains:
+`telos-ast/src/ast.rs` already contains:
 
 ```rust
 pub enum ExpansionMode {
@@ -285,7 +285,7 @@ TypeAnnotationExpr::Application {
 
 This cannot preserve whether an argument was:
 
-```phalcom
+```telos
 T
 *P
 **L
@@ -453,10 +453,10 @@ P1 should not attempt the entire parser/application surface merely to demonstrat
 If no exact existing product kind has appeared since the baseline audit, extend:
 
 ```text
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/store.rs
-phalcom-type-meta/src/kind.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/store.rs
+telos-type-meta/src/kind.rs
 metadata exporter/validator
 ```
 
@@ -897,7 +897,7 @@ This automatically preserves C1's concrete collapse and Unit canonicalization.
 
 The accepted static forms:
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -917,7 +917,7 @@ If one site is intentionally deferred, add an explicit diagnostic and record it 
 
 Minimum source-level matrix:
 
-```phalcom
+```telos
 class V<*Ts> {}
 class V<**Ls> {}
 class V<***P> {}
@@ -1045,13 +1045,13 @@ These examples should guide both implementation and tests.
 
 ## 9.1 Positional variadic binder
 
-```phalcom
+```telos
 class V<Head, *Tail> {}
 ```
 
 Source:
 
-```phalcom
+```telos
 V<Int, String, Bool>
 ```
 
@@ -1070,7 +1070,7 @@ Applied(V, [Int, TypePack[String, Bool]])
 
 ## 9.2 Empty positional capture
 
-```phalcom
+```telos
 V<Int>
 ```
 
@@ -1091,7 +1091,7 @@ P : TypePack
 
 Source concept:
 
-```phalcom
+```telos
 V<Int, *P, String>
 ```
 
@@ -1107,7 +1107,7 @@ No `Vec<TypeId>` length for `P` is required.
 
 ## 9.4 Labeled binder
 
-```phalcom
+```telos
 class L<**Fields> {}
 ```
 
@@ -1119,7 +1119,7 @@ Names : LabeledTypePack
 
 and source:
 
-```phalcom
+```telos
 L<**Names>
 ```
 
@@ -1133,13 +1133,13 @@ A second symbolic labeled contribution forms `LabeledTypePackConcat`, preserving
 
 ## 9.5 Complete binder
 
-```phalcom
+```telos
 class F<***Args> {}
 ```
 
 with complete source `Q = ⟨P,L⟩`:
 
-```phalcom
+```telos
 F<***Q>
 ```
 
@@ -1158,7 +1158,7 @@ P : TypePack
 L : LabeledTypePack
 ```
 
-```phalcom
+```telos
 (Int, *P, **L)
 ```
 
@@ -1177,7 +1177,7 @@ When `P` and `L` later become concrete, C1 canonicalization yields the ordinary 
 
 For Tuple type `T`:
 
-```phalcom
+```telos
 (***T,)
 ```
 
@@ -1292,7 +1292,7 @@ After source lowering, a generic declaration still has one canonical semantic pa
 
 Conceptually:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 ```
 
@@ -1381,7 +1381,7 @@ LabeledTypePackConcat normalization failed
 
 Prefer source syntax in type display when possible:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -1401,7 +1401,7 @@ The prefix operator and the binder name are related but not identical source spa
 
 For:
 
-```phalcom
+```telos
 class C<***Args> {}
 ```
 
@@ -1536,12 +1536,12 @@ Use tests as architecture probes, not only coverage.
 Run after each coherent semantic patch:
 
 ```text
-phalcom-semantic type-store/kind tests
+telos-semantic type-store/kind tests
 pack formation/canonicalization tests
 generic signature/parameter tests
 substitution/materialization tests
 metadata node tests
-phalcom-ast parser tests for modified productions
+telos-ast parser tests for modified productions
 ```
 
 ## 18.2 Tier 2 — focused semantic integration tests
@@ -1563,12 +1563,12 @@ Use exact current test module names from the live tree; do not cargo-run guessed
 Typical bounded checks:
 
 ```sh
-cargo check -p phalcom-ast
-cargo check -p phalcom-type-meta
-cargo check -p phalcom-semantic
+cargo check -p telos-ast
+cargo check -p telos-type-meta
+cargo check -p telos-semantic
 ```
 
-Add `phalcom-core` only when a C2 change actually touches or compiles through its semantic metadata/runtime typing consumers.
+Add `telos-core` only when a C2 change actually touches or compiles through its semantic metadata/runtime typing consumers.
 
 ## 18.4 Tier 4 — broader regression suites
 

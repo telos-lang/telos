@@ -2,19 +2,19 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Goal:** Produce the release-complete Hypothesis for Phalcom package with no historical implementation artifacts, a single authoritative façade, complete migration/public-API documentation, and independently repeatable release verification.
+**Goal:** Produce the release-complete Hypothesis for Telos package with no historical implementation artifacts, a single authoritative façade, complete migration/public-API documentation, and independently repeatable release verification.
 
 **Architecture:** Phase 12 changes no search semantics. It removes the temporary monolith/adapters, retains compatibility names only as direct aliases to authoritative modules, publishes a definitive public API inventory, and adds a release verifier that composes all prior static gates. The final ZIP is a full clean snapshot whose checksum manifest and verifier results match a fresh extraction.
 
-**Tech Stack:** Typed Phalcom source, Python 3 static/source verifiers, ZIP and SHA-256 release tooling.
+**Tech Stack:** Typed Telos source, Python 3 static/source verifiers, ZIP and SHA-256 release tooling.
 
 ## Global Constraints
 
 - Preserve the single `DrawData` → immutable `Example` → replay/shrink search kernel.
-- Remove `legacy/`, `src/_internal/legacy_adapter.ph`, `src/_internal/phase01_surface.ph`, and the obsolete migration generator from the release archive.
+- Remove `legacy/`, `src/_internal/legacy_adapter.telos`, `src/_internal/phase01_surface.telos`, and the obsolete migration generator from the release archive.
 - Preserve broad-v1 compatibility names only as direct root aliases to authoritative modules.
-- Do not claim Phalcom runtime results when no `phalcom` executable is installed.
-- Final version is `0.1.0`; final archive is `phalcom-hypothesis-complete.zip`.
+- Do not claim Telos runtime results when no `telos` executable is installed.
+- Final version is `0.1.0`; final archive is `telos-hypothesis-complete.zip`.
 
 ---
 
@@ -23,10 +23,10 @@
 **Files:**
 - Create: `scripts/verify_phase12.py`
 - Create: `scripts/verify_release.py`
-- Create: `tests/integration/release_facade.ph`
-- Create: `tests/integration/release_compatibility.ph`
-- Create: `tests/integration/release_examples.ph`
-- Create: `tests/integration/release_persistence.ph`
+- Create: `tests/integration/release_facade.telos`
+- Create: `tests/integration/release_compatibility.telos`
+- Create: `tests/integration/release_examples.telos`
+- Create: `tests/integration/release_persistence.telos`
 
 **Interfaces:**
 - Consumes: Phase 01–11 source and verifier contracts.
@@ -40,11 +40,11 @@
 
 **Files:**
 - Delete: `legacy/`
-- Delete: `src/_internal/legacy_adapter.ph`
-- Delete: `src/_internal/phase01_surface.ph`
+- Delete: `src/_internal/legacy_adapter.telos`
+- Delete: `src/_internal/phase01_surface.telos`
 - Delete: `scripts/migrate_phase01.py`
-- Move: `tests/legacy/hypothesis_broad_v1_acceptance.ph` → `tests/integration/broad_v1_migration.ph`
-- Modify: `src/hypothesis.ph`
+- Move: `tests/legacy/hypothesis_broad_v1_acceptance.telos` → `tests/integration/broad_v1_migration.telos`
+- Modify: `src/hypothesis.telos`
 - Modify: inherited verifiers that explicitly require removed files
 
 **Interfaces:**
@@ -64,15 +64,15 @@
 - Create: `docs/design/phase-12-release.md`
 - Modify: `README.md`
 - Modify: `CHANGELOG.md`
-- Modify: `phalcom.toml`
-- Modify: `tests/integration/package_loads.ph`
+- Modify: `telos.toml`
+- Modify: `tests/integration/package_loads.telos`
 
 **Interfaces:**
 - Consumes: every root façade alias.
 - Produces: exact public-name inventory and import fixture, final package metadata, and migration instructions.
 
 - [x] Document every stable and compatibility export.
-- [x] Make `package_loads.ph` import every documented export exactly once.
+- [x] Make `package_loads.telos` import every documented export exactly once.
 - [x] Set manifest version to `0.1.0` and finalize release metadata.
 - [x] Add migration guidance from monolith/prototype names to authoritative v1 names.
 - [x] Run Phase 12 and release verifiers.
@@ -83,14 +83,14 @@
 - Modify: `CHECKPOINT.md`
 - Modify: `TEST-RESULTS.md`
 - Modify: `SHA256SUMS`
-- Create: `/mnt/data/phalcom-hypothesis-complete.zip`
+- Create: `/mnt/data/telos-hypothesis-complete.zip`
 
 **Interfaces:**
 - Consumes: clean release tree and all verification scripts.
 - Produces: final full archive and exact static/runtime-boundary evidence.
 
 - [x] Run Python compilation, Phase 01–12 verifiers, mutation verification, and the release verifier twice.
-- [x] Run `phalcom test --all` and every example only if a real executable is available; otherwise record the limitation precisely.
+- [x] Run `telos test --all` and every example only if a real executable is available; otherwise record the limitation precisely.
 - [x] Regenerate `SHA256SUMS` for every project file except itself.
 - [x] Build the final ZIP, extract it separately, verify checksums, and rerun all gates.
 - [x] Record archive file count and SHA-256.

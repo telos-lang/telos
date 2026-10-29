@@ -50,13 +50,13 @@ aggregate_G6: PASS
 Standalone CLI fixture command:
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.ph
+RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.telos
 ```
 
 Focused Rust selector (2 actual tests):
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core parse_list_source_snapshot -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core parse_list_source_snapshot -- --nocapture
 ```
 
 Both pass. The native test constructs a real ListSource, inspects Slice/Array
@@ -103,7 +103,7 @@ Use the declared package gate only when a later change affects parse package
 behavior:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
 Do not re-open P5's static constructor path as an assumed generic lowering

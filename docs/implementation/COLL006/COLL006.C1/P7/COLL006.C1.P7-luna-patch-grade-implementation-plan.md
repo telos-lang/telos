@@ -11,7 +11,7 @@ depends_on:
   - COLL006.C1.P6
 follows: COLL006.C1.P6
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 prepared_against_remote_revision: ffa2ab96578acf2f176aa2ddbd31e655590c7d29
 prepared_against_checkpoint_snapshot: 2026-10-11 user-supplied COLL006.C1-CHECKPOINT.md
@@ -75,7 +75,7 @@ P7 is therefore a **foundation + feature** plan: it establishes a private persis
 ### 3.1 Prepared-against state
 
 ```text
-repository:             aureat/phalcom-lang
+repository:             aureat/telos-lang
 branch:                 feat/telos-collection-upgrade
 remote branch revision: ffa2ab96578acf2f176aa2ddbd31e655590c7d29
 remote commit message:  fix(COLL006): close P5 audit follow-up
@@ -89,7 +89,7 @@ The uploaded checkpoint is the newer execution authority. It records P6 T2 publi
 
 The following facts were verified against `feat/telos-collection-upgrade` at `ffa2ab96578acf2f176aa2ddbd31e655590c7d29` and against the supplied checkpoint/handoff records:
 
-1. `phalcom-core/src/primitive/ordered_hash.rs` is the committed shared Map/Set key engine. It centralizes Telos `hash`, candidate `==`, numeric SameValueZero, and per-send re-entry bracketing.
+1. `telos-core/src/primitive/ordered_hash.rs` is the committed shared Map/Set key engine. It centralizes Telos `hash`, candidate `==`, numeric SameValueZero, and per-send re-entry bracketing.
 2. `ordered_hash::KeyedCollectionKind` currently contains `Map` and `Set` only on the remote branch; P6 is expected to extend/reuse this authority for its new mutable families.
 3. `primitive/mod.rs::send_hash` re-enters the VM and requires an immediate `Int`; `send_eq` re-enters the VM and requires `Bool`.
 4. `primitive/mod.rs::is_mutable_collection_key` is the central built-in key-admission classifier; the committed remote version includes List/Array/Buffer/Slice/Map/Set/Bytes. P6 must add its mutable collection families before P7 relies on final policy.
@@ -101,12 +101,12 @@ The following facts were verified against `feat/telos-collection-upgrade` at `ff
 10. P5 measured `Value`/`Object` at 16/48 bytes in its final worktree. P7 must record the live P7-start sizes and must not increase `Object` slot size as a side effect of persistent nodes/public wrappers.
 11. Existing large `Object` payloads are boxed to protect arena slot size. New Bag/Bijection/node arms should follow that established pattern when needed.
 12. The existing `Collection` nominal root and canonical `Iterator`/`Iterable` traits are already present in Universe source. P7 reuses them; no parallel protocol hierarchy is allowed.
-13. Universe/native identity is explicit across `phalcom-native-meta`, semantic `CoreDeclarationIds`, `core_classes`, builtin source registration, native primitive installation, `Value::get_class`, rendering, reflection/native-surface generation, and tests.
-14. Current collection source modules live under `phalcom-core/core/universe/src/collections/` and are exposed by `collections/package.ph`; builtin source is enumerated in `phalcom-modules/src/builtin.rs`.
+13. Universe/native identity is explicit across `telos-native-meta`, semantic `CoreDeclarationIds`, `core_classes`, builtin source registration, native primitive installation, `Value::get_class`, rendering, reflection/native-surface generation, and tests.
+14. Current collection source modules live under `telos-core/core/universe/src/collections/` and are exposed by `collections/.telos`; builtin source is enumerated in `telos-modules/src/builtin.rs`.
 15. `BijectionConflictError` is currently only proposed in C1 implementation records; no source class exists on the remote branch.
 16. `docs/specs/README.md` makes `docs/specs/` normative over implementation records and TDR history. The remote branch does not yet contain the checkpoint-referenced `docs/specs/collection-families.md`; T0 must verify the newer worktree version before P7 uses it.
 17. `docs/decisions/README.md` makes TDRs historical decision evidence rather than the normative language spec. New floor authority must still be reflected in the owning spec.
-18. `phalcom-repl/src/snapshot.rs` has an explicit core-class list containing only a subset of classes; P7 should touch it only if live reflection/repl tests establish that Bag/Bijection belong there. Do not expand it merely because a new class exists.
+18. `telos-repl/src/snapshot.rs` has an explicit core-class list containing only a subset of classes; P7 should touch it only if live reflection/repl tests establish that Bag/Bijection belong there. Do not expand it merely because a new class exists.
 19. `vm/dispatch.rs` contains special Map expansion paths. Bag/Bijection do not participate in `**`/record expansion by default; do not add special dispatch paths without explicit semantic authority.
 20. No implemented `PersistentHashNode`, Bag runtime, or Bijection runtime exists in the inspected committed repository.
 
@@ -170,42 +170,42 @@ docs/decisions/accepted/0092-ordered-mutable-hash-collection-native-floor.md  # 
 ### Runtime/hash/GC owners
 
 ```text
-phalcom-core/src/primitive/ordered_hash.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/map.rs
-phalcom-core/src/primitive/set.rs
-phalcom-core/src/primitive/number.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/primitive/ordered_hash.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/map.rs
+telos-core/src/primitive/set.rs
+telos-core/src/primitive/number.rs
+telos-core/src/value/mod.rs
+telos-core/src/vm/gc.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
 ```
 
 ### Universe/native surface
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-native-surface/src/generated.rs
-phalcom-native-surface-gen/src/main.rs
-phalcom-modules/src/builtin.rs
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/errors/argument.ph
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-native-surface/src/generated.rs
+telos-native-surface-gen/src/main.rs
+telos-modules/src/builtin.rs
+telos-core/core/universe/src/collections/.telos
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/errors/argument.telos
 ```
 
 ### Test conventions
 
 ```text
-phalcom-core/tests/README.md
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/collections/contract.rs
-phalcom-core/tests/core/memory/gc.rs
-phalcom-core/tests/core/object_model/invariants.rs
+telos-core/tests/README.md
+telos-core/tests/core/mod.rs
+telos-core/tests/core/collections/contract.rs
+telos-core/tests/core/memory/gc.rs
+telos-core/tests/core/object_model/invariants.rs
 ```
 
 ---
@@ -297,13 +297,13 @@ This plan supplies a concrete recommendation at T4, but those source-visible cho
 | GC roots | `VM::collect_roots` | VM | Public receiver/intermediate callback-live handles must remain rooted |
 | Native temp roots | `VM::{push_temp_root,temp_root_depth,truncate_temp_roots}` | VM | Use across re-entrant calls when Rust locals otherwise own the only edge |
 | Object tracing | `heap/trace.rs::trace_object` | heap/GC | New public objects and private nodes enumerate exact outgoing edges |
-| Universe identity | `phalcom-native-meta/src/universe.rs` | native metadata | Bag/Bijection receive canonical identities; private nodes do not |
+| Universe identity | `telos-native-meta/src/universe.rs` | native metadata | Bag/Bijection receive canonical identities; private nodes do not |
 | Runtime class table | `universe/core_classes.rs` | VM bootstrap | Bag/Bijection derive from `Collection` |
-| Source module provider | `phalcom-modules/src/builtin.rs` | modules | Add modules only after files exist |
-| Collection package | `core/universe/src/collections/package.ph` | Universe source | Expose Bag/Bijection |
-| Iterable protocol | `collections/iterator_laws.ph` | Universe source | Reuse existing `Iterator`/`Iterable` |
-| Error vocabulary | `errors/argument.ph` | Universe source | Add Bijection conflict error only if approved |
-| Native descriptor generator | `phalcom-native-surface-gen` | native-surface infra | Exact approved bindings must regenerate cleanly |
+| Source module provider | `telos-modules/src/builtin.rs` | modules | Add modules only after files exist |
+| Collection package | `core/universe/src/collections/.telos` | Universe source | Expose Bag/Bijection |
+| Iterable protocol | `collections/iterator_laws.telos` | Universe source | Reuse existing `Iterator`/`Iterable` |
+| Error vocabulary | `errors/argument.telos` | Universe source | Add Bijection conflict error only if approved |
+| Native descriptor generator | `telos-native-surface-gen` | native-surface infra | Exact approved bindings must regenerate cleanly |
 | Legacy floor audit | `tests/core/object_model/invariants.rs` | core tests | Add P7 owner/selectors; do not claim partial count is global census |
 
 ### 6.2 P6 handoff dependency
@@ -978,42 +978,42 @@ Do not:
 
 | Path | Expected P7 reason |
 |---|---|
-| `phalcom-core/src/heap/persistent_hash.rs` | new private immutable trie node/storage helpers |
-| `phalcom-core/src/heap/bag.rs` | new Bag public-root object |
-| `phalcom-core/src/heap/bijection.rs` | new Bijection dual-root object |
-| `phalcom-core/src/heap/object.rs` | new public/private object variants |
-| `phalcom-core/src/heap/mod.rs` | module exports/allocation/test kind handling |
-| `phalcom-core/src/heap/accessors.rs` | typed public/node accessors |
-| `phalcom-core/src/heap/trace.rs` | exact Bag/Bijection/node GC edges |
-| `phalcom-core/src/primitive/persistent_hash.rs` | callback-safe lookup/update planning and commit |
-| `phalcom-core/src/primitive/bag.rs` | approved Bag primitive mechanisms |
-| `phalcom-core/src/primitive/bijection.rs` | approved Bijection primitive mechanisms |
-| `phalcom-core/src/primitive/mod.rs` | modules, shared key relation extraction/admission helpers if needed |
-| `phalcom-core/src/primitive/ordered_hash.rs` | narrow refactor only if P7 needs reusable key relation below mutable storage |
-| `phalcom-core/src/value/mod.rs` | class mapping/private-node exhaustive handling; possibly numeric-law owner only after consultation |
-| `phalcom-core/src/value/render.rs` | Bag/Bijection debug rendering/private-node exhaustive handling |
-| `phalcom-native-meta/src/universe.rs` | Bag/Bijection canonical identities/type forms |
-| `phalcom-semantic/src/core_surface/identity.rs` | canonical declaration IDs where current pattern requires |
-| `phalcom-core/src/universe/core_classes.rs` | Bag/Bijection runtime class rows |
-| `phalcom-core/src/universe/primitives.rs` | approved P7 registrations/validator coverage |
-| `phalcom-core/core/universe/src/collections/bag.ph` | public Bag source API/Iterable/equality/hash/algebra |
-| `phalcom-core/core/universe/src/collections/bijection.ph` | public Bijection API/Iterable/equality/hash/inverse wrappers |
-| `phalcom-core/core/universe/src/collections/package.ph` | expose Bag/Bijection |
-| `phalcom-core/core/universe/src/errors/argument.ph` | approved Bijection conflict error |
-| `phalcom-modules/src/builtin.rs` | builtin module source registration |
-| `phalcom-native-surface/src/generated.rs` | regenerated artifact, not hand-edited |
+| `telos-core/src/heap/persistent_hash.rs` | new private immutable trie node/storage helpers |
+| `telos-core/src/heap/bag.rs` | new Bag public-root object |
+| `telos-core/src/heap/bijection.rs` | new Bijection dual-root object |
+| `telos-core/src/heap/object.rs` | new public/private object variants |
+| `telos-core/src/heap/mod.rs` | module exports/allocation/test kind handling |
+| `telos-core/src/heap/accessors.rs` | typed public/node accessors |
+| `telos-core/src/heap/trace.rs` | exact Bag/Bijection/node GC edges |
+| `telos-core/src/primitive/persistent_hash.rs` | callback-safe lookup/update planning and commit |
+| `telos-core/src/primitive/bag.rs` | approved Bag primitive mechanisms |
+| `telos-core/src/primitive/bijection.rs` | approved Bijection primitive mechanisms |
+| `telos-core/src/primitive/mod.rs` | modules, shared key relation extraction/admission helpers if needed |
+| `telos-core/src/primitive/ordered_hash.rs` | narrow refactor only if P7 needs reusable key relation below mutable storage |
+| `telos-core/src/value/mod.rs` | class mapping/private-node exhaustive handling; possibly numeric-law owner only after consultation |
+| `telos-core/src/value/render.rs` | Bag/Bijection debug rendering/private-node exhaustive handling |
+| `telos-native-meta/src/universe.rs` | Bag/Bijection canonical identities/type forms |
+| `telos-semantic/src/core_surface/identity.rs` | canonical declaration IDs where current pattern requires |
+| `telos-core/src/universe/core_classes.rs` | Bag/Bijection runtime class rows |
+| `telos-core/src/universe/primitives.rs` | approved P7 registrations/validator coverage |
+| `telos-core/core/universe/src/collections/bag.telos` | public Bag source API/Iterable/equality/hash/algebra |
+| `telos-core/core/universe/src/collections/bijection.telos` | public Bijection API/Iterable/equality/hash/inverse wrappers |
+| `telos-core/core/universe/src/collections/.telos` | expose Bag/Bijection |
+| `telos-core/core/universe/src/errors/argument.telos` | approved Bijection conflict error |
+| `telos-modules/src/builtin.rs` | builtin module source registration |
+| `telos-native-surface/src/generated.rs` | regenerated artifact, not hand-edited |
 
 ### 11.2 Expected tests
 
 | Path | Purpose |
 |---|---|
-| `phalcom-core/src/heap/persistent_hash.rs` unit tests | branch/collision/path-copy structural invariants |
-| `phalcom-core/tests/core/collections/persistent_hash.rs` | VM callback/collision/root-sharing behavior |
-| `phalcom-core/tests/core/collections/bag.rs` | Bag source/runtime/exact arithmetic/algebra |
-| `phalcom-core/tests/core/collections/bijection.rs` | Bijection source/runtime/conflict/inverse invariants |
-| `phalcom-core/tests/core/collections/persistent_gc.rs` | forced GC sharing/reclamation/rooting |
-| `phalcom-core/tests/core/collections/contract.rs` | only shared Map/Set/P6 regression additions when necessary |
-| `phalcom-core/tests/core/object_model/invariants.rs` | approved floor/runtime owner census |
+| `telos-core/src/heap/persistent_hash.rs` unit tests | branch/collision/path-copy structural invariants |
+| `telos-core/tests/core/collections/persistent_hash.rs` | VM callback/collision/root-sharing behavior |
+| `telos-core/tests/core/collections/bag.rs` | Bag source/runtime/exact arithmetic/algebra |
+| `telos-core/tests/core/collections/bijection.rs` | Bijection source/runtime/conflict/inverse invariants |
+| `telos-core/tests/core/collections/persistent_gc.rs` | forced GC sharing/reclamation/rooting |
+| `telos-core/tests/core/collections/contract.rs` | only shared Map/Set/P6 regression additions when necessary |
+| `telos-core/tests/core/object_model/invariants.rs` | approved floor/runtime owner census |
 | native-meta tests | generic type forms/identity |
 
 Mechanical test filenames may be consolidated if existing conventions prefer fewer modules.
@@ -1084,7 +1084,7 @@ The implementer may adapt:
 | `Heap::alloc` still never collects synchronously | `heap/mod.rs`, `vm/gc.rs` | STOP; build-phase rooting model changes |
 | `Object` start size is stable | focused representation test | use measured baseline; STOP if P7 necessarily grows it |
 | generic Bag/Bijection metadata follows Map/Set patterns | native meta/core classes | adapt mechanically |
-| internal native return typing can hide raw Dynamic behind typed source wrapper | existing collection `.ph` patterns | consult only if a new typing mechanism is required |
+| internal native return typing can hide raw Dynamic behind typed source wrapper | existing collection `.telos` patterns | consult only if a new typing mechanism is required |
 | `Array<Dynamic>` key snapshots are practical | Array allocation/native helper APIs | if not, consult before cursor/ordinal workaround |
 | source modular hash arithmetic remains immediate Int | Vector hash/source arithmetic | use same bounded modulus pattern |
 | SameValueZero/hash law holds for numeric keys | T1 regression | STOP/CONSULT before changing Number semantics |
@@ -1288,22 +1288,22 @@ T5 — workspace/release verification
 Representative commands; confirm exact filters with `-- --list` first:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib persistent_hash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core persistent_hash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bag
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bijection
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_gc
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib persistent_hash
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core persistent_hash
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bag
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bijection
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_gc
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 Use actual discovered test names, not fictional filters, in execution records.
 
 ### 16.6 Only if evidence demands
 
-- `cargo test -p phalcom-native-meta <bag/bijection filter>` if canonical metadata tests are not exercised by core identity tests.
+- `cargo test -p telos-native-meta <bag/bijection filter>` if canonical metadata tests are not exercised by core identity tests.
 - focused semantic reflection tests if generic identity/reification fails.
-- `cargo check -p phalcom-core --all-targets` for cross-module compile failures.
+- `cargo check -p telos-core --all-targets` for cross-module compile failures.
 - one `cargo check --workspace --all-targets` at closeout if new Universe/native metadata touches downstream crates.
 
 ### 16.7 Explicitly deferred / DO NOT RUN during BUILD
@@ -1418,14 +1418,14 @@ git diff --check
 Discover the focused core collection tests before running them:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections -- --list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections
 ```
 
 Run the live native-surface check once to establish the baseline count:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 Record P7-start `size_of::<Value>()` and `size_of::<Object>()` through an existing or narrowly added test helper if P6 does not already expose the measurement.
@@ -1500,10 +1500,10 @@ Ensure P7 will not duplicate or silently inherit a broken key relation, especial
 **Read:**
 
 ```text
-phalcom-core/src/primitive/ordered_hash.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/number.rs
-phalcom-core/src/value/mod.rs
+telos-core/src/primitive/ordered_hash.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/number.rs
+telos-core/src/value/mod.rs
 final P6 primitive modules
 ```
 
@@ -1561,8 +1561,8 @@ The test should compare actual Telos `hash` results and actual key behavior, not
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <numeric-key-law-test> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <numeric-key-law-test> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections
 ```
 
 ### Tests explicitly deferred
@@ -1616,18 +1616,18 @@ Establish the node lifetime/accounting model before implementing persistent look
 **Create (preferred):**
 
 ```text
-phalcom-core/src/heap/persistent_hash.rs
+telos-core/src/heap/persistent_hash.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs          # exhaustive private-node handling only
-phalcom-core/src/value/render.rs       # exhaustive private-node handling only
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs          # exhaustive private-node handling only
+telos-core/src/value/render.rs       # exhaustive private-node handling only
 ```
 
 **Tests:** heap module unit tests + focused GC integration test registration.
@@ -1675,8 +1675,8 @@ At this task, GC tests may construct nodes directly from Rust test scaffolding b
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib heap::persistent_hash::tests
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <persistent-node-gc-test> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib heap::persistent_hash::tests
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <persistent-node-gc-test> -- --nocapture
 ```
 
 ### Tests explicitly deferred
@@ -1738,13 +1738,13 @@ Build and prove the reusable persistent hash engine before either public collect
 **Create (preferred):**
 
 ```text
-phalcom-core/src/primitive/persistent_hash.rs
+telos-core/src/primitive/persistent_hash.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/primitive/mod.rs
+telos-core/src/primitive/mod.rs
 heap/persistent_hash.rs
 focused tests
 ```
@@ -1812,19 +1812,19 @@ Collision keys should be real Telos objects whose `hash` intentionally collides 
 During BUILD:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib persistent_hash
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib persistent_hash
 ```
 
 At G3:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core persistent_hash -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core persistent_hash -- --nocapture
 ```
 
 If GC-stress fixtures exist for the new path:
 
 ```sh
-PHALCOM_GC_STRESS=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <persistent-hash-reentry-gc-test> -- --nocapture
+TELOS_GC_STRESS=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <persistent-hash-reentry-gc-test> -- --nocapture
 ```
 
 ### Tests explicitly deferred
@@ -2055,7 +2055,7 @@ Implement the approved immutable multiset with exact counts, structural sharing,
 - canonical Bag Universe class/type identity.
 - `BagObject` heap root.
 - approved native mechanisms.
-- typed `.ph` public API.
+- typed `.telos` public API.
 - source iterator/algebra/equality/hash.
 - focused exact-count/model/GC tests.
 
@@ -2064,10 +2064,10 @@ Implement the approved immutable multiset with exact counts, structural sharing,
 **Create (preferred):**
 
 ```text
-phalcom-core/src/heap/bag.rs
-phalcom-core/src/primitive/bag.rs
-phalcom-core/core/universe/src/collections/bag.ph
-phalcom-core/tests/core/collections/bag.rs
+telos-core/src/heap/bag.rs
+telos-core/src/primitive/bag.rs
+telos-core/core/universe/src/collections/bag.telos
+telos-core/tests/core/collections/bag.rs
 ```
 
 **Modify as required:**
@@ -2079,12 +2079,12 @@ heap/accessors.rs
 heap/trace.rs
 value/mod.rs
 value/render.rs
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
 universe/core_classes.rs
 universe/primitives.rs
-collections/package.ph
-phalcom-modules/src/builtin.rs
+collections/.telos
+telos-modules/src/builtin.rs
 primitive/mod.rs
 native-surface generated artifact via generator
 ```
@@ -2128,13 +2128,13 @@ Reference model should use a simple test-only logical map from canonical test ke
 BUILD:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <single-bag-discriminator> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <single-bag-discriminator> -- --nocapture
 ```
 
 G5:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bag -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bag -- --nocapture
 ```
 
 Use the actual registered filter name.
@@ -2200,10 +2200,10 @@ Implement strict persistent one-to-one mapping using two roots over the same per
 **Create (preferred):**
 
 ```text
-phalcom-core/src/heap/bijection.rs
-phalcom-core/src/primitive/bijection.rs
-phalcom-core/core/universe/src/collections/bijection.ph
-phalcom-core/tests/core/collections/bijection.rs
+telos-core/src/heap/bijection.rs
+telos-core/src/primitive/bijection.rs
+telos-core/core/universe/src/collections/bijection.telos
+telos-core/tests/core/collections/bijection.rs
 ```
 
 **Modify:** shared identity/bootstrap/registration/source package/error files established in T5.
@@ -2269,13 +2269,13 @@ verify original version after every failed operation
 BUILD:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <single-bijection-discriminator> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <single-bijection-discriminator> -- --nocapture
 ```
 
 G6:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bijection -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bijection -- --nocapture
 ```
 
 ### Tests explicitly deferred
@@ -2373,13 +2373,13 @@ CV-47 through CV-50 and final public-path CV-17..21.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bag
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bijection
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core persistent_hash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_gc
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core floor_census_matches_installed_bindings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bag
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bijection
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core persistent_hash
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_gc
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core floor_census_matches_installed_bindings
 ```
 
 Use discovered filter names if different.
@@ -3137,27 +3137,27 @@ docs/specs/README.md
 docs/decisions/README.md
 docs/workflow/implementation-record-lifecycle-convention.md
 docs/implementation/COLL006/COLL006.C1/COLL006.C1.P6-detailed-implementation-plan.md
-phalcom-core/src/primitive/ordered_hash.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/number.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-modules/src/builtin.rs
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/errors/argument.ph
-phalcom-core/tests/README.md
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/memory/gc.rs
-phalcom-core/tests/core/object_model/invariants.rs
+telos-core/src/primitive/ordered_hash.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/number.rs
+telos-core/src/value/mod.rs
+telos-core/src/vm/gc.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-modules/src/builtin.rs
+telos-core/core/universe/src/collections/.telos
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/errors/argument.telos
+telos-core/tests/README.md
+telos-core/tests/core/mod.rs
+telos-core/tests/core/memory/gc.rs
+telos-core/tests/core/object_model/invariants.rs
 ```
 
 User-supplied execution records used as newer state authority:

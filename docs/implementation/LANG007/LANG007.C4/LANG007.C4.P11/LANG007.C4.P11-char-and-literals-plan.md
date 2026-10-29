@@ -110,8 +110,8 @@ parser text combinators; those belong to P12.
 Run only after implementation reaches a coherent boundary, and confirm filters
 select tests:
 
-1. Lexer/parser character-literal tests in `phalcom-ast`.
-2. Semantic literal identity and static-value tests in `phalcom-semantic`.
+1. Lexer/parser character-literal tests in `telos-ast`.
+2. Semantic literal identity and static-value tests in `telos-semantic`.
 3. Core language corpus tests for scalar construction, class identity,
    classifications, equality, hashing, and String round-trip.
 4. Directly affected crate checks if a focused test cannot compile the changed

@@ -6,7 +6,7 @@
 - Checkpoint: `ARTF001.C1`
 - Plan: `ARTF001.C1.P2.R4`
 - Task/Gate: `R4.T5.5` local source overlay; regression also exercises the `T5.3` initial session contract
-- Repository/worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`
+- Repository/worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`
 - Branch: `feat/artifact-universe-consolidation`
 - Starting revision: `dbec7ec05cee04bf7b5d61941c5bb12e4a7068cd`
 - Current HEAD at capture: `dbec7ec05cee04bf7b5d61941c5bb12e4a7068cd` (working tree changes are uncommitted)
@@ -32,13 +32,13 @@ The assertion does not report the `QueryKey` or distinguish which `query_declara
 ## 6. Minimal reproduction
 
 ```sh
-RUST_BACKTRACE=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic ordinary_image_session_keeps_universe_external_across_replacement -- --nocapture
+RUST_BACKTRACE=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic ordinary_image_session_keeps_universe_external_across_replacement -- --nocapture
 ```
 
 Observed result:
 
 ```text
-thread panic at phalcom-semantic/src/db/mod.rs:454:
+thread panic at telos-semantic/src/db/mod.rs:454:
 cannot mutate an immutable canonical query
 
 SemanticDb::set_state
@@ -75,7 +75,7 @@ SemanticWorkspaceSession::update_candidate_with_budget_and_cancel_and_delta
 
 ## 9. Evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --test semantic --message-format=short` completed successfully after fixture migration.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --test semantic --message-format=short` completed successfully after fixture migration.
 - The core failpoint test `loaded_artifact_prepublication_failures_are_retryable` passed all four boundaries: 1 passed, 0 failed.
 - The session regression fails during its first local update at the `SemanticDb::set_state` canonical immutability assertion.
 - `SemanticDb::validate_reuse` returns false when the canonical input fingerprint does not match; canonical dependency lookup is also a separate possible failure path.

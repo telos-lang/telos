@@ -76,10 +76,10 @@ carried by versioned schema/ABI fields.
 
 ## D5 — Live Universe source mode for development
 
-**Decision.** Build-time `PHALCOM_UNIVERSE_SOURCE = live | embedded`.
+**Decision.** Build-time `TELOS_UNIVERSE_SOURCE = live | embedded`.
 `.cargo/config.toml` sets `live` for local builds; CI and toolchain
 publication set `embedded` (environment overrides Cargo `[env]` unless
-`force`). In `live` mode `phalcom-modules/build.rs` bakes only the
+`force`). In `live` mode `telos-modules/build.rs` bakes only the
 package-relative root, and `UniverseSourceProvider` discovers modules and reads
 text at run time.
 
@@ -138,7 +138,7 @@ check for free.
 
 ## D10 — Universe is a package build, not a special path
 
-**Decision.** `regenerate_universe_artifact` and `phalcom artifact universe`
+**Decision.** `regenerate_universe_artifact` and `telos artifact universe`
 become thin callers of the engine with a Universe source provider and an
 output projection. INC-I1.
 

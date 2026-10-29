@@ -9,7 +9,7 @@ status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision: af2d0aec4e9a7fe2a4b6d02cc9a6b573f6ab62d8
 ---
 
@@ -61,43 +61,43 @@ All stabilization gates have been executed and certified:
 
 1. **Gate 1 (P1 Substrate Integrity Gate)**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_conformance
    ```
    **15 passed, 0 failed**.
 
 2. **Gate 2 (Generic Associated Constraints Suite)**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_associated_constraints
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_associated_constraints
    ```
    **10 passed, 0 failed**.
 
 3. **Gate 3 (Core Conformance Execution Gate)**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-core --test core language::generic_conformance -- --skip exact_enum_case
+   RUSTFLAGS='' cargo test -p telos-core --test core language::generic_conformance -- --skip exact_enum_case
    ```
    **7 passed, 0 failed** (2 ignored tests for later T5 owner/receiver evidence composition).
 
 4. **Gate 4 (AST Suite)**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-ast
+   RUSTFLAGS='' cargo test -p telos-ast
    ```
    **261 passed, 0 failed**.
 
 5. **Gate 5 (Crate Check)**:
    ```sh
-   RUSTFLAGS='' cargo check -p phalcom-semantic -p phalcom-core -p phalcom-type-meta
+   RUSTFLAGS='' cargo check -p telos-semantic -p telos-core -p telos-type-meta
    ```
    **Clean build (0 errors)**.
 
 6. **LSP Suite**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-lsp
+   RUSTFLAGS='' cargo test -p telos-lsp
    ```
    **86+ passed, 0 failed**.
 
 7. **Incremental Fingerprints Suite**:
    ```sh
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::fingerprints
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::fingerprints
    ```
    **33 passed, 0 failed**.
 

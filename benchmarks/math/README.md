@@ -1,6 +1,6 @@
 # Math benchmark corpus
 
-A set of **self-verifying** Phalcom programs that stress the language with real
+A set of **self-verifying** Telos programs that stress the language with real
 mathematics. They are deliberately **not** wired into `cargo test` — they are a
 staging corpus, meant to be promoted into the golden suite as implementation
 phases land. Each program checks **mathematical identities** (e.g. `sin²+cos²=1`,
@@ -15,7 +15,7 @@ is a failure and names the broken identity in the adjacent comment.
 The workspace tree must build first. Run one file directly:
 
 ```sh
-cargo run -p phalcom-core --bin phalcom -- benchmarks/math/<file>.ph
+cargo run -p telos-core --bin telos -- benchmarks/math/<file>.telos
 ```
 
 Or run the whole corpus with the bundled harness, which builds the CLI once and
@@ -24,7 +24,7 @@ asserts that every output line is `true`:
 ```sh
 benchmarks/math/run.sh            # all files; Tier-2 files report PENDING, not FAIL
 benchmarks/math/run.sh --strict   # also require Tier-2 files to pass
-benchmarks/math/run.sh vectors.ph # only the named file(s)
+benchmarks/math/run.sh vectors.telos # only the named file(s)
 ```
 
 A file PASSES iff it exits 0 and prints nothing but `true`. Tier-2 files (needing
@@ -40,16 +40,16 @@ don't fail the run until `--strict`.
 
 | File | Tier | Requires | What it tests |
 |---|---|---|---|
-| `numeric_core.ph` | 1 | U5 | Newton `sqrt`, Euclid `gcd`/`lcm`, factorial (rec vs iter), fast exponentiation, trial-division primality |
-| `transcendental.ph` | 1 | U5 | Taylor `exp`/`sin`/`cos`/`atan`; Machin's π; Pythagorean & exponential-addition identities |
-| `integration.ph` | 1 | U5 | Composite Simpson's rule generic over a **block-valued** integrand; π via `∫4/(1+x²)`; exactness on cubics; linearity |
-| `number_theory.ph` | 1 | U5 | Fast modular exponentiation, Fermat's little theorem, perfect/abundant numbers, Collatz step counts, π(30) |
-| `continued_fractions.ph` | 1 | U5 | Fixed-point iteration of continued fractions for φ and √2, checked against their defining identities |
-| `rationals.ph` | 1.5 | U5 (object model) | Exact `Rational` class: operator methods `+ - * / ==`, gcd reduction, telescoping sums — exact `==` is legitimate here |
-| `monte_carlo.ph` | 1 | U5 | In-language MINSTD PRNG; π by darts & by 3D ball, `e` by expected-crossing, LLN (mean→½, var→1/12), MC integration of a block-valued `f` |
-| `random_walk.ph` | 1 | U5 | Random walks off the same PRNG: unbiasedness `E[S_n]→0`, 1D/2D diffusion `E[S_n²]→n`, fair-coin rate |
-| `stats.ph` | 2 | U6 `var` + collections + stdlib | mean/variance/stddev/median over a list; two variance formulas cross-checked; shift-invariance |
-| `vectors.ph` | 2 | U6 `var` + collections + stdlib | dot/norm/cosine; `dot(a,a)=‖a‖²`, Cauchy–Schwarz, orthogonality + Pythagoras |
+| `numeric_core.telos` | 1 | U5 | Newton `sqrt`, Euclid `gcd`/`lcm`, factorial (rec vs iter), fast exponentiation, trial-division primality |
+| `transcendental.telos` | 1 | U5 | Taylor `exp`/`sin`/`cos`/`atan`; Machin's π; Pythagorean & exponential-addition identities |
+| `integration.telos` | 1 | U5 | Composite Simpson's rule generic over a **block-valued** integrand; π via `∫4/(1+x²)`; exactness on cubics; linearity |
+| `number_theory.telos` | 1 | U5 | Fast modular exponentiation, Fermat's little theorem, perfect/abundant numbers, Collatz step counts, π(30) |
+| `continued_fractions.telos` | 1 | U5 | Fixed-point iteration of continued fractions for φ and √2, checked against their defining identities |
+| `rationals.telos` | 1.5 | U5 (object model) | Exact `Rational` class: operator methods `+ - * / ==`, gcd reduction, telescoping sums — exact `==` is legitimate here |
+| `monte_carlo.telos` | 1 | U5 | In-language MINSTD PRNG; π by darts & by 3D ball, `e` by expected-crossing, LLN (mean→½, var→1/12), MC integration of a block-valued `f` |
+| `random_walk.telos` | 1 | U5 | Random walks off the same PRNG: unbiasedness `E[S_n]→0`, 1D/2D diffusion `E[S_n²]→n`, fair-coin rate |
+| `stats.telos` | 2 | U6 `var` + collections + stdlib | mean/variance/stddev/median over a list; two variance formulas cross-checked; shift-invariance |
+| `vectors.telos` | 2 | U6 `var` + collections + stdlib | dot/norm/cosine; `dot(a,a)=‖a‖²`, Cauchy–Schwarz, orthogonality + Pythagoras |
 
 ### Tiers
 
@@ -70,7 +70,7 @@ don't fail the run until `--strict`.
 ## Promotion checklist (per file, when its tier lands)
 
 1. Run it; confirm the output column is all `true`.
-2. Move it under `phalcom-core/tests/lang/math/` with the standard header
+2. Move it under `telos-core/tests/lang/math/` with the standard header
    (`// area:`, `// spec:`, `// status: PASS`).
 3. Capture a golden snapshot of stdout so regressions are caught.
 4. Delete the corresponding row above (or mark it **LANDED**).

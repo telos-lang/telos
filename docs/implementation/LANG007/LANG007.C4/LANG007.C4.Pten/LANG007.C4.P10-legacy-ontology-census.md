@@ -13,20 +13,20 @@ not a blanket replacement list.
 
 | Symbol / term | Path | Usage | Category | Current semantic meaning | P9 action |
 |---|---|---|---|---|---|
-| `TypePack` | `docs/specs/type-level-domains.md`; `phalcom-core/core/universe/src/collections/tuple.ph`; `phalcom-semantic/src/types/` | Kinded positional sequence of proper type forms, including generic capture and type-level operations | A | Canonical C3 kinded domain, distinct from first-class proper Pack types | keep |
+| `TypePack` | `docs/specs/type-level-domains.md`; `telos-core/core/universe/src/collections/tuple.telos`; `telos-semantic/src/types/` | Kinded positional sequence of proper type forms, including generic capture and type-level operations | A | Canonical C3 kinded domain, distinct from first-class proper Pack types | keep |
 | `LabeledTypePack` | Same paths as `TypePack` | Kinded ordered `(Symbol, Type)` lane and generic capture | A | Canonical C3 kinded domain; not unordered Record reflection | keep |
-| `CompleteTypePack` | Same paths as `TypePack`; `phalcom-core/core/universe/src/collections/pack.ph` | Kinded complete two-lane sequence and Tuple/Pack generic anchor | A | Canonical C3 kinded domain, distinct from `CompletePack<T>` | keep |
-| `PositionalPack<T>`, `LabeledPack<T>`, `CompletePack<T>` | `phalcom-core/core/universe/src/collections/pack.ph`; `docs/specs/type-level-domains.md` | Proper Pack specializations and element-typed rest/view results | A | Current public first-class Pack aliases; they do not replace the `*TypePack` kinded domains | keep |
-| `RecordFields` | `phalcom-core/core/universe/src/collections/record.ph`; `phalcom-semantic/src/types/type_member.rs`; `docs/specs/type-level-domains.md` | Exported context-specific kinded binder domain for `Record<**Fs>`; also names the result domain of the legacy `Record::Fields` member | A | Valid Record-context kinded domain. It is not the public unordered-reflection ontology; ordered Tuple/Pack binders use their own domains | keep the binder domain; migrate reflection uses separately |
-| `RecordRow` / `RecordRowId` | `phalcom-semantic/src/types/row.rs`, `types/id.rs`, `types/row_solver.rs`, and metadata export | Canonical row representation, solver state, stable internal identity, and metadata form | F | Internal unordered-row mechanism; it does not define the source-facing reflection model | keep internally |
-| `Tuple::Entries` / `TupleEntries` | `phalcom-core/core/universe/src/collections/tuple.ph`; `phalcom-semantic/src/types/type_member.rs` | Public Tuple associated type backed by a compiler intrinsic operation | A | Current ordered Tuple reflection returning the complete kinded entry pack | keep |
-| `PositionalPackView<T>` / `LabeledPackView<T>` | `phalcom-core/core/universe/src/collections/pack.ph` | Public one-step Pack lane views with rest Pack values | A | Current Pack view API with Symbol labels and root-backed rest slices | keep |
-| `PositionalTypePackView` / `LabeledTypePackView` | `phalcom-core/core/universe/src/collections/pack.ph` | Dynamic-valued aliases of the typed Pack view families | B | Compatibility/discovery facades; not aliases for kinded TypePack domains | investigate usage before any retirement |
-| `StaticPackData` backing and `Object::PackSlice` | `phalcom-semantic/src/static_value/store.rs`; `phalcom-core/src/heap/pack.rs` | Store/runtime descriptors and root-backed slice representation | F | Internal O(1) views; repeated slicing composes offsets onto the original backing | keep internally |
-| `Record::Fields` / `RecordFields::Map` | `phalcom-core/core/universe/src/collections/record.ph`; `phalcom-semantic/src/types/type_member.rs` | Existing public Record reflection/member facade over row terms | C | Legacy reflection surface. It must not become the final public unordered shape vocabulary | migrate presentation and retire the facade when P4/P9 replacement APIs are available |
-| `generic_kind_completion_uses_source_kind_names_not_runtime_values` | `phalcom-lsp/tests/semantic_completion.rs` | Regression test for source kind names, runtime namespace separation, and hiding internal `RecordRow` | E | Intentional tooling regression coverage; `RecordFields` is offered as a source kind, not as a runtime value | keep; revise only if P9 changes the public binder surface |
+| `CompleteTypePack` | Same paths as `TypePack`; `telos-core/core/universe/src/collections/pack.telos` | Kinded complete two-lane sequence and Tuple/Pack generic anchor | A | Canonical C3 kinded domain, distinct from `CompletePack<T>` | keep |
+| `PositionalPack<T>`, `LabeledPack<T>`, `CompletePack<T>` | `telos-core/core/universe/src/collections/pack.telos`; `docs/specs/type-level-domains.md` | Proper Pack specializations and element-typed rest/view results | A | Current public first-class Pack aliases; they do not replace the `*TypePack` kinded domains | keep |
+| `RecordFields` | `telos-core/core/universe/src/collections/record.telos`; `telos-semantic/src/types/type_member.rs`; `docs/specs/type-level-domains.md` | Exported context-specific kinded binder domain for `Record<**Fs>`; also names the result domain of the legacy `Record::Fields` member | A | Valid Record-context kinded domain. It is not the public unordered-reflection ontology; ordered Tuple/Pack binders use their own domains | keep the binder domain; migrate reflection uses separately |
+| `RecordRow` / `RecordRowId` | `telos-semantic/src/types/row.rs`, `types/id.rs`, `types/row_solver.rs`, and metadata export | Canonical row representation, solver state, stable internal identity, and metadata form | F | Internal unordered-row mechanism; it does not define the source-facing reflection model | keep internally |
+| `Tuple::Entries` / `TupleEntries` | `telos-core/core/universe/src/collections/tuple.telos`; `telos-semantic/src/types/type_member.rs` | Public Tuple associated type backed by a compiler intrinsic operation | A | Current ordered Tuple reflection returning the complete kinded entry pack | keep |
+| `PositionalPackView<T>` / `LabeledPackView<T>` | `telos-core/core/universe/src/collections/pack.telos` | Public one-step Pack lane views with rest Pack values | A | Current Pack view API with Symbol labels and root-backed rest slices | keep |
+| `PositionalTypePackView` / `LabeledTypePackView` | `telos-core/core/universe/src/collections/pack.telos` | Dynamic-valued aliases of the typed Pack view families | B | Compatibility/discovery facades; not aliases for kinded TypePack domains | investigate usage before any retirement |
+| `StaticPackData` backing and `Object::PackSlice` | `telos-semantic/src/static_value/store.rs`; `telos-core/src/heap/pack.rs` | Store/runtime descriptors and root-backed slice representation | F | Internal O(1) views; repeated slicing composes offsets onto the original backing | keep internally |
+| `Record::Fields` / `RecordFields::Map` | `telos-core/core/universe/src/collections/record.telos`; `telos-semantic/src/types/type_member.rs` | Existing public Record reflection/member facade over row terms | C | Legacy reflection surface. It must not become the final public unordered shape vocabulary | migrate presentation and retire the facade when P4/P9 replacement APIs are available |
+| `generic_kind_completion_uses_source_kind_names_not_runtime_values` | `telos-lsp/tests/semantic_completion.rs` | Regression test for source kind names, runtime namespace separation, and hiding internal `RecordRow` | E | Intentional tooling regression coverage; `RecordFields` is offered as a source kind, not as a runtime value | keep; revise only if P9 changes the public binder surface |
 | `UnorderedShape`, `FieldKey`, `FieldInfo`, `UnorderedTail` | `docs/specs/structural-products.md`; active P4 contract | Public unordered shape, key, field, and open-tail vocabulary | A | Target ontology for unordered reflection; P10 does not implement the P4-dependent shape | keep and complete through P4/P9 |
-| `let`, `let mut`, `const` | `phalcom-lsp/src/hover.rs`; `phalcom-repl/src/highlighter.rs`; P1 walkthrough/handoff | Keyword hover, contextual modifier highlighting, and shipped binding semantics | A | `let` is immutable runtime binding; `let mut` is mutable runtime binding; `const` is static phase | keep |
+| `let`, `let mut`, `const` | `telos-lsp/src/hover.rs`; `telos-repl/src/highlighter.rs`; P1 walkthrough/handoff | Keyword hover, contextual modifier highlighting, and shipped binding semantics | A | `let` is immutable runtime binding; `let mut` is mutable runtime binding; `const` is static phase | keep |
 | Rejected old binding claims, such as “use `let` for mutation” | P1 implementation plan’s explicit stale-semantics search/prohibition section | Negative search examples and migration guardrails, not current language claims | G | Historical text that explicitly labels these claims as obsolete | keep as migration evidence; do not present as current guidance |
 
 ## T7 — Specification and implementation-record reconciliation
@@ -63,14 +63,14 @@ No obsolete P1–P3 LSP/REPL presentation entry requiring category D was found.
 
 Focused evidence acquired:
 
-- `phalcom-lsp` integration: generic kind completion, canonical binding hover,
+- `telos-lsp` integration: generic kind completion, canonical binding hover,
   and contextual `mut` semantic-token tests passed.
-- `phalcom-repl` `repl_session_intelligence`: contextual `mut` highlighting
+- `telos-repl` `repl_session_intelligence`: contextual `mut` highlighting
   test passed.
-- `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json`: JSON parse passed.
-- `phalcom-semantic` Pack storage test: repeated 512-step alternating lane
+- `tools/vstelos/syntaxes/telos.tmLanguage.json`: JSON parse passed.
+- `telos-semantic` Pack storage test: repeated 512-step alternating lane
   slicing retains the same backing and composed lane offsets.
-- `phalcom-semantic` static evaluator resource test: increasing sequence,
+- `telos-semantic` static evaluator resource test: increasing sequence,
   selected nested-if, nested static-application, early-return, budget, and
   in-evaluation cancellation discriminators passed.
 

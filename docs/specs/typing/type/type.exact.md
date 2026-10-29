@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.exact`
+# Telos Type Algebra Registry — `type.exact`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.exact`  
@@ -23,7 +23,7 @@ Exact types provide the basis for literal types, finite closed domains, Boolean 
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0350)
 @name(type.exact.admissible)
 ExactTypeRequiresStaticValue<v> {

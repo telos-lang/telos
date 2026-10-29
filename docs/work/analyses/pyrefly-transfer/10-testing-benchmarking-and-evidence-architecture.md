@@ -18,10 +18,10 @@ The goal is not to copy Pyrefly's test count or test syntax. The goal is to make
 | diagnostics and expectation tests | pyrefly/lib/state/errors.rs, error/collector.rs, error/expectation.rs |
 | command-level and fixture tests | test/*.md, test/errors.md, test/baseline.md, test/suppress.md, test/sarif |
 | LSP tests | lsp/src/test |
-| Phalcom LSP integration | phalcom-lsp/tests/integration.rs and staged test modules |
-| Phalcom module graph and resolver | phalcom-modules/tests |
-| Phalcom semantic checker | phalcom-semantic/tests |
-| Phalcom performance counters | phalcom-lsp/src/perf.rs, phalcom-lsp/tests/performance.rs |
+| Telos LSP integration | telos-lsp/tests/integration.rs and staged test modules |
+| Telos module graph and resolver | telos-modules/tests |
+| Telos semantic checker | telos-semantic/tests |
+| Telos performance counters | telos-lsp/src/perf.rs, telos-lsp/tests/performance.rs |
 
 Source mirror: [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://github.com/facebook/pyrefly/tree/43467e64e36550f232a18e89f24fda79b1020b6).
 
@@ -35,9 +35,9 @@ Pyrefly evidence is layered:
 - LSP tests prove protocol behavior;
 - benchmarks and memory reports prove performance claims.
 
-Phalcom should adopt the same separation. A focused checker test cannot prove snapshot publication. An LSP test cannot prove type equality. A benchmark cannot prove semantic correctness.
+Telos should adopt the same separation. A focused checker test cannot prove snapshot publication. An LSP test cannot prove type equality. A benchmark cannot prove semantic correctness.
 
-**PROPOSED / PHALCOM:** define a release gate with passing, baseline/unrelated, deferred, and unverified scope. Each new semantic product must have a property test or law, an incremental fixture, a stale/cancellation test where relevant, and a benchmark counter if it is intended to improve performance.
+**PROPOSED / TELOS:** define a release gate with passing, baseline/unrelated, deferred, and unverified scope. Each new semantic product must have a property test or law, an incremental fixture, a stale/cancellation test where relevant, and a benchmark counter if it is intended to improve performance.
 
 ## 4. Pyrefly execution path
 
@@ -61,22 +61,22 @@ This order matters. Integration tests should expose a broken contract, not be th
 
 The pinned source includes direct tests for calculation cells and answer slots, many unit tests in the answer solver, state and error modules, import-tracker tests, markdown command fixtures, SARIF fixtures, and LSP tests. The solver tests include recursive and deterministic behavior close to implementation seams.
 
-### Phalcom current evidence
+### Telos current evidence
 
 Relevant current surfaces include:
 
-- phalcom-semantic/tests/checker.rs;
-- phalcom-semantic/tests/phase2_expression_engine.rs;
-- phalcom-modules/tests/graph.rs;
-- phalcom-modules/tests/linker.rs;
-- phalcom-modules/tests/interface_extraction.rs;
-- phalcom-modules/tests/integration.rs;
-- phalcom-modules/tests/repair_regressions.rs;
-- phalcom-lsp/tests/analysis_status.rs;
-- phalcom-lsp/tests/performance.rs;
-- phalcom-lsp/tests/semantic_consistency.rs;
-- phalcom-lsp/tests/workspace_semantics.rs;
-- phalcom-lsp/tests/stage1_diagnostics.rs.
+- telos-semantic/tests/checker.rs;
+- telos-semantic/tests/phase2_expression_engine.rs;
+- telos-modules/tests/graph.rs;
+- telos-modules/tests/linker.rs;
+- telos-modules/tests/interface_extraction.rs;
+- telos-modules/tests/integration.rs;
+- telos-modules/tests/repair_regressions.rs;
+- telos-lsp/tests/analysis_status.rs;
+- telos-lsp/tests/performance.rs;
+- telos-lsp/tests/semantic_consistency.rs;
+- telos-lsp/tests/workspace_semantics.rs;
+- telos-lsp/tests/stage1_diagnostics.rs.
 
 The LSP integration crate uses a single integration target because its Cargo configuration disables automatic integration-test discovery. Filter the integration target rather than treating each included Rust module as an independent Cargo test target.
 
@@ -168,7 +168,7 @@ Use a test-only scheduler or barriers to force:
 - one query waiting on another query;
 - recursive query within one worker.
 
-The first Phalcom implementation can remain mostly single-threaded while still testing these interleavings at the worker/publication boundary.
+The first Telos implementation can remain mostly single-threaded while still testing these interleavings at the worker/publication boundary.
 
 ## 9. Memory and allocation
 
@@ -237,16 +237,16 @@ Property-based cases should generate small graphs with:
 
 Then compare incremental recomputation with clean recomputation.
 
-## 12. Phalcom mapping
+## 12. Telos mapping
 
-| Pyrefly evidence pattern | Phalcom test layer |
+| Pyrefly evidence pattern | Telos test layer |
 | --- | --- |
 | calculation cell tests | future query-cell unit tests |
-| solver/SCC tests | phalcom-semantic solver tests |
+| solver/SCC tests | telos-semantic solver tests |
 | ModuleDeps and epoch tests | module graph and invalidation tests |
 | error collector tests | diagnostic normalization tests |
-| markdown command fixtures | Phalcom CLI/spec fixtures |
-| LSP tests | phalcom-lsp integration and manual protocol checks |
+| markdown command fixtures | Telos CLI/spec fixtures |
+| LSP tests | telos-lsp integration and manual protocol checks |
 | speed/memory comparisons | performance.rs and external benchmark harness |
 | deterministic BTreeMap/SCC behavior | repeated-run property tests |
 
@@ -254,7 +254,7 @@ Then compare incremental recomputation with clean recomputation.
 
 Do not copy:
 
-- Pyrefly fixture syntax as a Phalcom language contract;
+- Pyrefly fixture syntax as a Telos language contract;
 - exact expected message text when only diagnostic code is stable;
 - benchmark numbers across different languages and workloads;
 - a passing unit-test count as an architecture acceptance gate;
@@ -262,7 +262,7 @@ Do not copy:
 - snapshots that omit source revision and module identity;
 - property tests that compare only rendered strings.
 
-## 14. Proposed Phalcom data structures
+## 14. Proposed Telos data structures
 
 ~~~text
 FixtureWorkspace {
@@ -348,7 +348,7 @@ Generated dependency graphs, edit scripts, expression fragments, cycle shapes, m
 
 ### Manual
 
-Rebuild server, configure phalcom.lsp.serverPath, restart language server, inspect output/status panel, open a multi-file fixture, edit provider and consumer, verify stale results do not remain.
+Rebuild server, configure telos.lsp.serverPath, restart language server, inspect output/status panel, open a multi-file fixture, edit provider and consumer, verify stale results do not remain.
 
 ## 18. Benchmarks and metrics
 
@@ -370,7 +370,7 @@ For every optimization, require one semantic equivalence test and one counter sh
 
 - Which fixtures are stable enough for a long-lived acceptance suite?
 - Should expected outputs use serialized semantic facts, diagnostic codes, or both?
-- Which benchmark workloads represent real Phalcom projects?
+- Which benchmark workloads represent real Telos projects?
 - Can deterministic scheduling tests run reliably on CI hosts?
 - Is a property-test crate already approved for the workspace?
 - Which fuzz target should own parser, VM, module, or semantic generated input?
@@ -381,7 +381,7 @@ These are **OPEN / UNVERIFIED** until the project selects a harness and baseline
 ## 20. Final transfer checklist
 
 - [x] Pyrefly unit, fixture, LSP, and benchmark evidence surfaces identified.
-- [x] Phalcom current test crates and integration-target constraint recorded.
+- [x] Telos current test crates and integration-target constraint recorded.
 - [x] Clean-versus-incremental comparison made a first-class gate.
 - [x] Determinism, cycle, stale, cancellation, and memory cases specified.
 - [x] Benchmark matrix and required counters specified.

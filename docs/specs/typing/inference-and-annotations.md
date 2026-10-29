@@ -410,7 +410,7 @@ Contextual-variant ambiguity/missing-owner diagnostics should use the contextual
 
 ```text
 error[STYP-001]: parameter `value` requires a type annotation
-  --> example.ph:2:15
+  --> example.telos:2:15
    |
  2 |   process(_ value) -> Int {
    |             ^^^^^ named callable parameter has no type contract
@@ -423,7 +423,7 @@ error[STYP-001]: parameter `value` requires a type annotation
 
 ```text
 error[STYP-002]: named callable `double` requires a result annotation
-  --> example.ph:1:1
+  --> example.telos:1:1
    |
  1 | double(_ n: Int) {
    | ^^^^^^ missing declaration result contract
@@ -436,7 +436,7 @@ error[STYP-002]: named callable `double` requires a result annotation
 
 ```text
 error[STYP-006]: cannot determine the element type of `values`
-  --> example.ph:1:14
+  --> example.telos:1:14
    |
  1 | let values = []
    |              ^^ no element or expected-type evidence
@@ -450,7 +450,7 @@ error[STYP-006]: cannot determine the element type of `values`
 
 ```text
 error[STYP-010]: callable result is incompatible with its declared type
-  --> example.ph:3:5
+  --> example.telos:3:5
    |
    = declared result: String
    = inferred normal result: Int
@@ -525,13 +525,13 @@ Tests SHOULD be divided into declaration signature checking, statement/expressio
 
 This document declares language behavior; it does not prescribe Rust type layouts or specific pass organization. A conforming implementation SHOULD reuse the existing semantic architecture rather than create a second type checker:
 
-- `phalcom-ast/src/ast.rs`: retains optional parsed annotation syntax and source ranges; syntax optionality is not semantic permission to omit a required contract.
-- `phalcom-semantic/src/checker/declaration_signature.rs`: currently builds missing parameter/return/field facts as unknown; enforce mandatory signature/field contracts and valid compiler-derived exceptions here or at the authoritative declaration-validation boundary.
-- `phalcom-semantic/src/checker/statement.rs`: contextual initializer checking, inference-hole closure, persistent contracts, and definite initialization.
-- `phalcom-semantic/src/checker/expression.rs`: bidirectional expression checks, generic application, contextual variants, and flow-sensitive typing.
-- `phalcom-semantic/src/checker/inference.rs`: constraint satisfaction, underconstrained/conflicting/ambiguous/blocking outcomes; no fabricated defaults.
-- `phalcom-semantic/src/types/evidence.rs`: preserve known/unknown/dynamic and causal status distinctions.
-- `phalcom-semantic/src/signature.rs`: declaration-owned result, body verification, and durable published signature semantics; ordinary named-callable body-derived results are not substitutes for required annotations.
+- `telos-ast/src/ast.rs`: retains optional parsed annotation syntax and source ranges; syntax optionality is not semantic permission to omit a required contract.
+- `telos-semantic/src/checker/declaration_signature.rs`: currently builds missing parameter/return/field facts as unknown; enforce mandatory signature/field contracts and valid compiler-derived exceptions here or at the authoritative declaration-validation boundary.
+- `telos-semantic/src/checker/statement.rs`: contextual initializer checking, inference-hole closure, persistent contracts, and definite initialization.
+- `telos-semantic/src/checker/expression.rs`: bidirectional expression checks, generic application, contextual variants, and flow-sensitive typing.
+- `telos-semantic/src/checker/inference.rs`: constraint satisfaction, underconstrained/conflicting/ambiguous/blocking outcomes; no fabricated defaults.
+- `telos-semantic/src/types/evidence.rs`: preserve known/unknown/dynamic and causal status distinctions.
+- `telos-semantic/src/signature.rs`: declaration-owned result, body verification, and durable published signature semantics; ordinary named-callable body-derived results are not substitutes for required annotations.
 - Semantic snapshot, artifact/interface export, compiler and lowering: accept only certified contracts when the product is declared executable or externally valid.
 
 Relevant current source implementation facts, at the time of this draft, include `DeclaredTypeFact::unknown(missing)` for omitted fixed-parameter annotations, explicit `UnknownReason::UnannotatedDeclaration` for missing field/return facts, separate `declared_return` and `inferred_return` in `CallableSemanticSignature`, and `TypeKnowledge::{Known,Unknown,Dynamic}`. These structures are compatible with the proposed policy, but source acceptance and public signature publication need to be aligned with it. The historical fact that an analyzer can represent an unknown is not permission to certify unknown executable types.

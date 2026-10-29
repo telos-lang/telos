@@ -4,20 +4,20 @@
 
 **Status:** Proposed implementation specification
 **Date:** 2026-08-15
-**Target repository:** `aureat/phalcom-lang`
+**Target repository:** `aureat/telos-lang`
 **Scope:** Full native primitive attribute metadata system, descriptor-driven primitive registration, VM-free native semantic surface generation, and a minimal built-in `Package`/`universe` namespace that is compatible with the future modules/packages/projects design.
-**Explicitly deferred:** Phaldoc syntax and parsing, full projects/modules/packages implementation, runtime realization of the future Phalcom type system, general user-defined native extensions.
+**Explicitly deferred:** Phaldoc syntax and parsing, full projects/modules/packages implementation, runtime realization of the future Telos type system, general user-defined native extensions.
 
 ---
 
 # 1. Executive Summary
 
-This change establishes one authoritative declaration site for every Rust-implemented Phalcom primitive and one canonical runtime namespace for every named built-in Phalcom class.
+This change establishes one authoritative declaration site for every Rust-implemented Telos primitive and one canonical runtime namespace for every named built-in Telos class.
 
 A native primitive will be declared directly on its Rust function:
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
 
@@ -71,7 +71,7 @@ Type information is semantic metadata, not selector encoding.
 
 The same implementation introduces a real kernel `Package` class as a specialized `Module`, backed initially by the existing `ModuleObject` representation. A canonical built-in `universe` package object is allocated during bootstrap and populated with every named built-in class:
 
-```phalcom
+```telos
 universe.String
 universe.Object
 universe.Method
@@ -81,7 +81,7 @@ universe.Package
 
 `universe.String` is the exact same class object as the existing `String` binding. `BoundMethodFamily` may be absent from the user prelude while remaining available as `universe.BoundMethodFamily`.
 
-This vertical slice intentionally avoids implementing filesystem package resolution, imports, projects, `package.ph`, dependency graphs, or package initialization. The object model and identity rules are chosen so those features can adopt the existing `Package` object later instead of replacing it.
+This vertical slice intentionally avoids implementing filesystem package resolution, imports, projects, `.telos`, dependency graphs, or package initialization. The object model and identity rules are chosen so those features can adopt the existing `Package` object later instead of replacing it.
 
 ---
 
@@ -89,7 +89,7 @@ This vertical slice intentionally avoids implementing filesystem package resolut
 
 The terms **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** are used normatively for this implementation.
 
-This document specifies implementation architecture rather than final user-facing Phalcom language syntax. Where future typing/module syntax is referenced, the implementation MUST preserve an extension seam rather than treating the current subset as a final grammar.
+This document specifies implementation architecture rather than final user-facing Telos language syntax. Where future typing/module syntax is referenced, the implementation MUST preserve an extension seam rather than treating the current subset as a final grammar.
 
 ---
 
@@ -101,19 +101,19 @@ The relevant current components are:
 
 | Current area | Repository anchor | Current role | Change required |
 |---|---|---|---|
-| Primitive Rust functions | `phalcom-core/src/primitive/*.rs` | Native implementations | Add `#[phalcom::primitive(...)]` annotations |
-| Primitive registration macros | `phalcom-core/src/primitive/mod.rs` | `primitive!`, `primitive_static!`, `primitive_shape!`, rest/internal variants | Replace with descriptor-driven installer after migration |
-| Primitive installation table | `phalcom-core/src/universe/primitives.rs` | Manually binds Rust functions to classes/selectors | Collapse to registry installation |
-| VM-free native surface | `phalcom-native-surface/src/lib.rs` | Handwritten `NATIVE_MEMBERS`/return metadata for LSP | Generate from descriptors |
-| Core class creation | `phalcom-core/src/universe/core_classes.rs` | Builds `CoreClasses` and metaclass tower | Add `Package`; add universe-key resolution |
-| VM bootstrap | `phalcom-core/src/vm/bootstrap.rs` | Creates core module, installs primitives, runs `core.ph` | Create/populate/freeze `universe`; install descriptors |
-| Module heap representation | `phalcom-core/src/heap/module.rs` | `ModuleObject` globals namespace | Make surface class configurable; add built-in/frozen namespace flags |
-| Module behavior | `phalcom-core/src/primitive/module.rs` | Module creation guard and namespace member lookup through dNU | Reuse for `Package` inheritance |
-| Module creation API | `phalcom-core/src/vm/api.rs` | `VM::create_module` | Pass `Module` surface class; add built-in package creator |
-| Value class mapping | `phalcom-core/src/value/mod.rs` | Hardcodes `Object::Module` -> `Module` | Read the module object's stored surface class |
+| Primitive Rust functions | `telos-core/src/primitive/*.rs` | Native implementations | Add `#[telos::primitive(...)]` annotations |
+| Primitive registration macros | `telos-core/src/primitive/mod.rs` | `primitive!`, `primitive_static!`, `primitive_shape!`, rest/internal variants | Replace with descriptor-driven installer after migration |
+| Primitive installation table | `telos-core/src/universe/primitives.rs` | Manually binds Rust functions to classes/selectors | Collapse to registry installation |
+| VM-free native surface | `telos-native-surface/src/lib.rs` | Handwritten `NATIVE_MEMBERS`/return metadata for LSP | Generate from descriptors |
+| Core class creation | `telos-core/src/universe/core_classes.rs` | Builds `CoreClasses` and metaclass tower | Add `Package`; add universe-key resolution |
+| VM bootstrap | `telos-core/src/vm/bootstrap.rs` | Creates core module, installs primitives, runs `core.telos` | Create/populate/freeze `universe`; install descriptors |
+| Module heap representation | `telos-core/src/heap/module.rs` | `ModuleObject` globals namespace | Make surface class configurable; add built-in/frozen namespace flags |
+| Module behavior | `telos-core/src/primitive/module.rs` | Module creation guard and namespace member lookup through dNU | Reuse for `Package` inheritance |
+| Module creation API | `telos-core/src/vm/api.rs` | `VM::create_module` | Pass `Module` surface class; add built-in package creator |
+| Value class mapping | `telos-core/src/value/mod.rs` | Hardcodes `Object::Module` -> `Module` | Read the module object's stored surface class |
 | Global/core fallback | dispatch/global cache implementation | User modules currently fall back to core globals | Gate fallback through explicit prelude-name metadata |
 
-The present system contains three parallel declarations for many native methods: the function/documentation in `primitive/*.rs`, the registration statement in `universe/primitives.rs`, and a corresponding entry in `phalcom-native-surface`. The existing runtime then validates the runtime registration against the VM-free surface. The new design removes the need for this parallel maintenance by making the annotated Rust function authoritative.
+The present system contains three parallel declarations for many native methods: the function/documentation in `primitive/*.rs`, the registration statement in `universe/primitives.rs`, and a corresponding entry in `telos-native-surface`. The existing runtime then validates the runtime registration against the VM-free surface. The new design removes the need for this parallel maintenance by making the annotated Rust function authoritative.
 
 ---
 
@@ -121,7 +121,7 @@ The present system contains three parallel declarations for many native methods:
 
 The implementation MUST achieve all of the following in the initial landing:
 
-1. A complete `#[phalcom::primitive(...)]` attribute surface capable of carrying all machine-readable metadata agreed before Phaldoc.
+1. A complete `#[telos::primitive(...)]` attribute surface capable of carrying all machine-readable metadata agreed before Phaldoc.
 2. Structural parsing and validation of `params`, `returns`, and `types`.
 3. Applied return types such as `Option<Method>` represented without allocating runtime type objects.
 4. Compile-time checking of the ordinary vs shape primitive Rust ABI.
@@ -144,9 +144,9 @@ The implementation MUST achieve all of the following in the initial landing:
 This implementation MUST NOT attempt to implement:
 
 - `project.toml`, projects, dependency universes, source roots, or project entrypoints;
-- `package.ph`, filesystem package discovery, package/module import syntax, re-exports, or relative imports;
+- `.telos`, filesystem package discovery, package/module import syntax, re-exports, or relative imports;
 - a general runtime package loader;
-- full Phalcom typing/checking semantics;
+- full Telos typing/checking semantics;
 - runtime construction or canonicalization of `AppliedType` objects such as `Option<Method>`;
 - automatic runtime validation of every typed primitive call in production;
 - user-defined Rust extension primitives outside the core runtime;
@@ -175,7 +175,7 @@ Renaming:
 object_eq -> object_equality_primitive
 ```
 
-must have no Phalcom-visible effect if the attribute is unchanged.
+must have no Telos-visible effect if the attribute is unchanged.
 
 ## 6.2 Types are metadata, not dispatch
 
@@ -218,7 +218,7 @@ The `universe` namespace MUST be frozen after its canonical bindings are install
 The canonical attribute grammar for this implementation is:
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     OWNER,
     "SELECTOR",
 
@@ -272,7 +272,7 @@ For the migration window, `params`, `returns`, and `types` MAY be temporarily op
 
 ## 8.1 Tuple-shaped argument model
 
-`params` models the Phalcom argument tuple: an ordered positional lane followed by a labeled lane.
+`params` models the Telos argument tuple: an ordered positional lane followed by a labeled lane.
 
 ```rust
 params = [Object, Object, foo: SomeType]
@@ -298,7 +298,7 @@ The selector parser and parameter parser MUST be cross-validated.
 Example:
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Widget,
     "replace(_,with)",
     params = [Widget, with: Widget],
@@ -382,7 +382,7 @@ Option<Method>
 
 resolve against the universe catalog, not against the prelude.
 
-Therefore a type may be referenced in primitive metadata even if ordinary Phalcom source would need qualification or a future import.
+Therefore a type may be referenced in primitive metadata even if ordinary Telos source would need qualification or a future import.
 
 ## 9.3 Applied types
 
@@ -423,7 +423,7 @@ The parser SHOULD live in a small VM-free syntax crate so the proc macro and fut
 Recommended crate:
 
 ```text
-phalcom-type-syntax
+telos-type-syntax
 ```
 
 ---
@@ -498,7 +498,7 @@ Internal VM failures, invariant panics, and Rust implementation errors are not p
 
 # 12. Coarse Semantic Effects
 
-This metadata is intentionally **not** a final Phalcom effect system.
+This metadata is intentionally **not** a final Telos effect system.
 
 Supported values:
 
@@ -704,9 +704,9 @@ ordinary
 privileged
 ```
 
-This is audit metadata, not Rust `unsafe` and not Phalcom visibility.
+This is audit metadata, not Rust `unsafe` and not Telos visibility.
 
-`privileged` SHOULD be used for primitives that can perform capabilities ordinary Phalcom code cannot, for example:
+`privileged` SHOULD be used for primitives that can perform capabilities ordinary Telos code cannot, for example:
 
 - mutate class/method tables directly;
 - access hidden VM state;
@@ -722,7 +722,7 @@ CI SHOULD be able to emit a privileged-native census from descriptors.
 
 This implementation MUST NOT specify or fake Phaldoc.
 
-Rust `///` comments remain implementation documentation and MUST continue to work as Rustdoc. They MUST NOT automatically become the Phalcom user-facing API documentation contract.
+Rust `///` comments remain implementation documentation and MUST continue to work as Rustdoc. They MUST NOT automatically become the Telos user-facing API documentation contract.
 
 The descriptor SHOULD reserve an optional documentation field at the Rust type level only if doing so does not freeze syntax:
 
@@ -730,7 +730,7 @@ The descriptor SHOULD reserve an optional documentation field at the Rust type l
 pub docs: Option<NativeDocRef>
 ```
 
-but the proc macro MUST NOT accept a `phaldoc` field or `#[phalcom::phaldoc]` helper until the Phaldoc specification exists.
+but the proc macro MUST NOT accept a `phaldoc` field or `#[telos::phaldoc]` helper until the Phaldoc specification exists.
 
 The later Phaldoc design should be able to attach parsed documentation metadata to the existing `PrimitiveDescriptor` without changing primitive identity, type contracts, or installation.
 
@@ -741,25 +741,25 @@ The later Phaldoc design should be able to attach parsed documentation metadata 
 The recommended workspace additions are:
 
 ```text
-phalcom-type-syntax/
+telos-type-syntax/
     src/lib.rs
     src/type_expr.rs
     src/callable.rs
 
-phalcom-native-meta/
+telos-native-meta/
     src/lib.rs
     src/universe.rs
     src/types.rs
     src/primitive.rs
     src/manifest.rs
 
-phalcom-native-macros/
+telos-native-macros/
     src/lib.rs
     src/primitive.rs
     src/parse.rs
     src/validate.rs
 
-phalcom-core/
+telos-core/
     src/native/mod.rs
     src/native/descriptor.rs
     src/native/registry.rs
@@ -771,24 +771,24 @@ phalcom-core/
 Dependency direction:
 
 ```text
-phalcom-type-syntax
+telos-type-syntax
         ^
         |
-phalcom-native-meta
+telos-native-meta
         ^
        / \
       /   \
 macros   native-surface/generated
   ^
   |
-phalcom-core
+telos-core
 ```
 
-The VM-free crates MUST NOT depend on `phalcom-core`.
+The VM-free crates MUST NOT depend on `telos-core`.
 
-The proc macro crate MAY depend on `syn`, `quote`, `proc-macro2`, `phalcom-type-syntax`, and `phalcom-native-meta`.
+The proc macro crate MAY depend on `syn`, `quote`, `proc-macro2`, `telos-type-syntax`, and `telos-native-meta`.
 
-`phalcom-core` may use a distributed static registry implementation such as `linkme`. The specific crate can be substituted, but the semantics in this specification are fixed: immutable descriptors, no static initializer side effects, and no language-visible ordering dependency.
+`telos-core` may use a distributed static registry implementation such as `linkme`. The specific crate can be substituted, but the semantics in this specification are fixed: immutable descriptors, no static initializer side effects, and no language-visible ordering dependency.
 
 ---
 
@@ -1007,7 +1007,7 @@ No separate `CallContext::Package` is required. The context expresses namespace 
 
 `Package` inherits `Module#doesNotUnderstand(_:)`. Therefore:
 
-```phalcom
+```telos
 universe.String
 ```
 
@@ -1075,7 +1075,7 @@ The package object is registered in `VM::modules`, which is already part of the 
 
 # 23. Prelude Projection Without Implementing the Future Module System
 
-Universe membership and prelude visibility must be separate now, but the current runtime's core-global fallback must remain compatible with `core.ph`.
+Universe membership and prelude visibility must be separate now, but the current runtime's core-global fallback must remain compatible with `core.telos`.
 
 The least invasive implementation is to keep all bootstrap implementation bindings in the core module while gating **user-module fallback** through a symbol whitelist.
 
@@ -1106,7 +1106,7 @@ This design is intentionally transitional. The future module/package implementat
 
 Acceptance invariant:
 
-```phalcom
+```telos
 String === universe.String
 ```
 
@@ -1123,7 +1123,7 @@ universe.BoundMethodFamily // resolves to canonical class
 
 ## 24.1 VM-free surface descriptor
 
-Recommended structure in `phalcom-native-meta`:
+Recommended structure in `telos-native-meta`:
 
 ```rust
 #[derive(Clone, Copy, Debug)]
@@ -1151,7 +1151,7 @@ pub struct PrimitiveSurfaceSpec {
 
 ## 24.2 Runtime descriptor
 
-In `phalcom-core`:
+In `telos-core`:
 
 ```rust
 #[derive(Clone, Copy)]
@@ -1221,7 +1221,7 @@ Parse `returns = ...` using the same symbolic type AST.
 
 ## Step 4 — Parse complete callable type
 
-Parse the `types` string with `phalcom-type-syntax` and require a callable type.
+Parse the `types` string with `telos-type-syntax` and require a callable type.
 
 ## Step 5 — Cross-check selector and `params`
 
@@ -1287,14 +1287,14 @@ Each macro contributes:
 
 ```rust
 #[linkme::distributed_slice(crate::native::registry::PRIMITIVES)]
-static __PHALCOM_PRIMITIVE_OBJECT_METHOD_FOR: PrimitiveDescriptor = ...;
+static __TELOS_PRIMITIVE_OBJECT_METHOD_FOR: PrimitiveDescriptor = ...;
 ```
 
 Requirements:
 
 - registry enumeration order is explicitly unspecified;
 - installer MUST sort descriptors by semantic key before validation/installation;
-- source/link order MUST NOT affect Phalcom semantics;
+- source/link order MUST NOT affect Telos semantics;
 - no constructor/static-initializer function may mutate the VM;
 - descriptors are immutable data only.
 
@@ -1458,13 +1458,13 @@ only after no call sites remain.
 
 ## Phase M6 — Remove runtime-vs-native-surface drift validation
 
-The current comparison exists because there are two declarations. Once `phalcom-native-surface` is generated from descriptors, replace that validator with descriptor self-validation and generated-file freshness checks.
+The current comparison exists because there are two declarations. Once `telos-native-surface` is generated from descriptors, replace that validator with descriptor self-validation and generated-file freshness checks.
 
 ---
 
 # 30. Generated VM-Free Native Surface
 
-`phalcom-native-surface` SHOULD remain VM-free because the LSP should not need to link the runtime.
+`telos-native-surface` SHOULD remain VM-free because the LSP should not need to link the runtime.
 
 Its handwritten native-member table SHOULD become generated output.
 
@@ -1475,7 +1475,7 @@ annotated Rust functions
         -> linked PrimitiveDescriptor registry
         -> explicit generator binary/tool
         -> generated VM-free Rust metadata
-        -> phalcom-native-surface
+        -> telos-native-surface
         -> LSP/checker/doc tooling
 ```
 
@@ -1560,7 +1560,7 @@ O. Snapshot post-core optimization guard state.
 P. Verify universe/class/primitive invariants.
 ```
 
-The implementation MUST preserve any existing ordering dependency requiring primitives to be installed before `core.ph` executes.
+The implementation MUST preserve any existing ordering dependency requiring primitives to be installed before `core.telos` executes.
 
 Runtime type-expression realization is **not** inserted into this sequence yet. Symbolic metadata is sufficient.
 
@@ -1573,14 +1573,14 @@ Runtime type-expression realization is **not** inserted into this sequence yet. 
 Add:
 
 ```text
-phalcom-type-syntax
-phalcom-native-meta
-phalcom-native-macros
+telos-type-syntax
+telos-native-meta
+telos-native-macros
 ```
 
-and registry dependency for `phalcom-core`.
+and registry dependency for `telos-core`.
 
-## `phalcom-native-meta/src/universe.rs`
+## `telos-native-meta/src/universe.rs`
 
 Implement:
 
@@ -1591,7 +1591,7 @@ UniverseBindingSpec
 NATIVE_SURFACE_SCHEMA_VERSION
 ```
 
-## `phalcom-native-meta/src/types.rs`
+## `telos-native-meta/src/types.rs`
 
 Implement:
 
@@ -1604,7 +1604,7 @@ TypeParameterSpec
 CallableTypeSpec
 ```
 
-## `phalcom-native-meta/src/primitive.rs`
+## `telos-native-meta/src/primitive.rs`
 
 Implement semantic enums/records:
 
@@ -1623,38 +1623,38 @@ PrimitiveSurfaceSpec
 NativeSourceSpec VM-free subset as appropriate
 ```
 
-## `phalcom-type-syntax`
+## `telos-type-syntax`
 
 Implement parser/normalizer tests for the agreed subset.
 
 If existing selector parsing cannot be reused by proc macros, factor canonical selector syntax into a VM-free common module instead of duplicating it.
 
-## `phalcom-native-macros`
+## `telos-native-macros`
 
 Implement the `primitive` proc macro and compile-fail diagnostics.
 
 Do not implement Phaldoc.
 
-## `phalcom-core/src/native/descriptor.rs`
+## `telos-core/src/native/descriptor.rs`
 
 Implement runtime ABI aliases, `PrimitiveEntry`, and `PrimitiveDescriptor`.
 
-## `phalcom-core/src/native/registry.rs`
+## `telos-core/src/native/registry.rs`
 
 Define distributed slice and full-registry validation.
 
-## `phalcom-core/src/native/install.rs`
+## `telos-core/src/native/install.rs`
 
 Implement deterministic installation and runtime signature/rest construction.
 
-## `phalcom-core/src/universe/core_classes.rs`
+## `telos-core/src/universe/core_classes.rs`
 
 - add `package_class`;
 - create `Package < Module`;
 - include it in handle iteration/invariant plumbing;
 - expose `CoreClasses::resolve(UniverseKey)`.
 
-## `phalcom-core/src/heap/module.rs`
+## `telos-core/src/heap/module.rs`
 
 - add `class: ClassId`;
 - add `builtin: bool`;
@@ -1662,24 +1662,24 @@ Implement deterministic installation and runtime signature/rest construction.
 - update constructor;
 - enforce freeze in mutation paths.
 
-## `phalcom-core/src/value/mod.rs`
+## `telos-core/src/value/mod.rs`
 
 Resolve `Object::Module(module)` through `module.class`.
 
-## `phalcom-core/src/vm/api.rs`
+## `telos-core/src/vm/api.rs`
 
 - update ordinary module creation to pass `module_class`;
 - add private built-in package creation;
 - optionally add bootstrap-only namespace-definition helper.
 
-## `phalcom-core/src/vm/bootstrap.rs`
+## `telos-core/src/vm/bootstrap.rs`
 
 - allocate/populate/freeze `universe`;
 - bind `universe` into core;
 - build prelude-name whitelist;
 - switch primitive installation to descriptors as migration progresses.
 
-## `phalcom-core/src/vm/mod.rs`
+## `telos-core/src/vm/mod.rs`
 
 Add `prelude_names: HashSet<Symbol>` and update all exhaustive VM destructures (notably GC root classification) to classify it as symbol-only/non-root state.
 
@@ -1687,15 +1687,15 @@ Add `prelude_names: HashSet<Symbol>` and update all exhaustive VM destructures (
 
 Gate core fallback through `prelude_names` for non-core modules. Preserve cache invalidation semantics.
 
-## `phalcom-core/src/primitive/*.rs`
+## `telos-core/src/primitive/*.rs`
 
 Annotate every native primitive.
 
-## `phalcom-core/src/universe/primitives.rs`
+## `telos-core/src/universe/primitives.rs`
 
 Delete manual imports and registrations incrementally; end state contains only registry installation/validation glue or disappears into `native/install.rs`.
 
-## `phalcom-native-surface`
+## `telos-native-surface`
 
 Replace handwritten member list with checked-in generated data.
 
@@ -1728,7 +1728,7 @@ The proc macro and registry validator MUST emit actionable diagnostics.
 | Duplicate intrinsic mapping | Intrinsic ID and conflicting primitive keys |
 | Frozen universe mutation | Namespace name and attempted binding |
 
-Diagnostics should identify the Phalcom semantic name first and Rust implementation location second.
+Diagnostics should identify the Telos semantic name first and Rust implementation location second.
 
 Example:
 
@@ -1810,7 +1810,7 @@ against expected pre-migration behavior.
 
 Required:
 
-```phalcom
+```telos
 assert(universe.class === Package)
 assert(universe.String === String)
 assert(universe.Object === Object)
@@ -1858,7 +1858,7 @@ The change is considered minimally complete only when all of the following are t
 
 ## Attribute and metadata
 
-- [ ] `#[phalcom::primitive]` accepts the full field surface in Section 7.
+- [ ] `#[telos::primitive]` accepts the full field surface in Section 7.
 - [ ] `params`, `returns`, and `types` parse and cross-check.
 - [ ] `Option<Method>` is represented as an applied symbolic type.
 - [ ] labeled parameter tuples are supported.
@@ -1893,7 +1893,7 @@ The change is considered minimally complete only when all of the following are t
 
 - [ ] VM-free native surface is generated from descriptors.
 - [ ] generated output carries schema version and full structural metadata.
-- [ ] LSP can consume the generated surface without linking `phalcom-core`.
+- [ ] LSP can consume the generated surface without linking `telos-core`.
 - [ ] checked-in generated output has a CI freshness check.
 
 ## Deferred boundary
@@ -1910,8 +1910,8 @@ The change is considered minimally complete only when all of the following are t
 
 Deliverables:
 
-- `phalcom-type-syntax`;
-- `phalcom-native-meta`;
+- `telos-type-syntax`;
+- `telos-native-meta`;
 - `UniverseKey`;
 - primitive semantic data structures;
 - parser/unit tests.
@@ -1922,8 +1922,8 @@ Exit condition: symbolic metadata can represent every target attribute example w
 
 Deliverables:
 
-- `phalcom-native-macros`;
-- `#[phalcom::primitive]`;
+- `telos-native-macros`;
+- `#[telos::primitive]`;
 - distributed registry;
 - compile-pass/fail tests;
 - representative annotations without broad migration.
@@ -1968,7 +1968,7 @@ Exit condition: no primitive installation metadata exists outside annotations/de
 Deliverables:
 
 - generator;
-- generated `phalcom-native-surface`;
+- generated `telos-native-surface`;
 - LSP integration parity;
 - CI `--check`.
 
@@ -2052,7 +2052,7 @@ The initial implementation should intentionally leave these additive seams:
 ## 40.1 Simple getter
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "name",
     params = [],
@@ -2070,7 +2070,7 @@ pub fn object_name(...) -> PhResult<Value> {
 ## 40.2 Equality
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "==(_)",
     params = [Object],
@@ -2088,7 +2088,7 @@ pub fn object_eq(...) -> PhResult<Value> {
 ## 40.3 Optional result
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
     params = [Symbol],
@@ -2106,7 +2106,7 @@ pub fn object_method_for(...) -> PhResult<Value> {
 ## 40.4 Labeled tuple-shaped parameters
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Example,
     "combine(_,_,foo)",
     params = [Object, Object, foo: SomeType],
@@ -2126,7 +2126,7 @@ pub fn example_combine(...) -> PhResult<Value> {
 ## 40.5 Class-side constructor
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Number,
     "new(_)",
     params = [Object],
@@ -2145,7 +2145,7 @@ pub fn number_class_new(...) -> PhResult<Value> {
 ## 40.6 Internal primitive
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "_$invariantEnter()",
     params = [],
@@ -2163,7 +2163,7 @@ pub fn object_invariant_enter(...) -> PhResult<Value> {
 ## 40.7 Shape/rest primitive
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "perform(_,***)",
     params = [Symbol],
@@ -2183,12 +2183,12 @@ pub fn object_perform_shape(
 }
 ```
 
-The exact textual callable representation of rest lanes (`...` above) MUST be finalized by `phalcom-type-syntax` tests before migration. The descriptor's structural rest lane is authoritative.
+The exact textual callable representation of rest lanes (`...` above) MUST be finalized by `telos-type-syntax` tests before migration. The descriptor's structural rest lane is authoritative.
 
 ## 40.8 Compiler intrinsic target
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Bool,
     "and(_)",
     params = [Object],
@@ -2234,9 +2234,9 @@ NativeMember {
     intrinsic: None,
     trust: NativeTrust::Ordinary,
     source: NativeSourceSpec {
-        module_path: "phalcom_core::primitive::object",
+        module_path: "telos_core::primitive::object",
         rust_name: "object_method_for",
-        file: "phalcom-core/src/primitive/object.rs",
+        file: "telos-core/src/primitive/object.rs",
         line: 0,
     },
 }
@@ -2248,7 +2248,7 @@ Line number is populated by macro expansion in real output.
 
 # 42. Definition of Done
 
-The implementation is done when a runtime developer can open any native primitive function and determine its complete machine-readable Phalcom interface without searching a second registration file; the VM can bootstrap every primitive from those declarations; the LSP can consume generated metadata without linking the VM; and every canonical built-in class has a stable identity under the built-in `universe` package.
+The implementation is done when a runtime developer can open any native primitive function and determine its complete machine-readable Telos interface without searching a second registration file; the VM can bootstrap every primitive from those declarations; the LSP can consume generated metadata without linking the VM; and every canonical built-in class has a stable identity under the built-in `universe` package.
 
 The key architectural invariants at completion are:
 

@@ -15,7 +15,7 @@ prepared: 2026-10-11
 
 ## Repository and Worktree
 
-- Worktree: `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/phalcom`
+- Worktree: `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/telos`
 - Branch: `codex/lang007-c4-p10`
 - Base: `6e5287af46e7bde7a13fb2cecd37a10f42d6ee80`
 - `LANG007.C4.P4` remains the checkpoint's primary active plan.

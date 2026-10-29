@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P4.R1`
 - Task/Gate: `T3 / CV-04` — inferred trait-default contract consumption by override/conformance
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `e3d2f55c677b5cc6ed43c35eafb05d6e40a58e3b`
 - Evidence revision: `e3d2f55c677b5cc6ed43c35eafb05d6e40a58e3b` (T3 changes were uncommitted when the discriminator ran)
@@ -48,7 +48,7 @@ would need recomputation.
 Exact command and selector:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic conformance_witness_uses_canonical_inferred_trait_default_contract -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic conformance_witness_uses_canonical_inferred_trait_default_contract -- --nocapture
 ```
 
 Observed assertion:
@@ -82,13 +82,13 @@ ProgramAnalyzer session
 
 Relevant locations:
 
-- `phalcom-semantic/src/session.rs::publish_conformance_witness_plans` is first
+- `telos-semantic/src/session.rs::publish_conformance_witness_plans` is first
   called around line 5696, before the trait-default body-analysis loop.
-- `phalcom-semantic/src/session.rs::publish_conformance_witness_plans` builds
+- `telos-semantic/src/session.rs::publish_conformance_witness_plans` builds
   requirement views from the `TraitSurface` around line 10175.
-- `phalcom-semantic/src/impls.rs::build_conformance_witness_plan` also builds
+- `telos-semantic/src/impls.rs::build_conformance_witness_plan` also builds
   requirement views from the trait surface around line 1855.
-- `phalcom-semantic/src/session.rs::refresh_inferred_callable_results` runs
+- `telos-semantic/src/session.rs::refresh_inferred_callable_results` runs
   later, around line 6488, and publishes the inferred result to the canonical
   callable-signature table.
 - No post-refresh conformance-plan publication was found in this bounded trace.
@@ -97,10 +97,10 @@ Relevant locations:
 
 At incident capture, the uncommitted T3 worktree diff was limited to:
 
-- `phalcom-semantic/src/checker/context.rs`: Assumed trait-default dispatch
+- `telos-semantic/src/checker/context.rs`: Assumed trait-default dispatch
   transiently reads the canonical callable signature after refresh and records
   its existing `CallableSignature` dependency.
-- `phalcom-semantic/tests/semantic/capabilities/traits.rs`: focused inferred
+- `telos-semantic/tests/semantic/capabilities/traits.rs`: focused inferred
   Self/generic/associated call-site test, Assumed-dispatch test, and this
   conformance-plan discriminator.
 
@@ -243,12 +243,12 @@ Focused commands used the pinned toolchain with `RUSTFLAGS=''`
 `RUSTC_WRAPPER=''`:
 
 ```text
-cargo test -p phalcom-semantic --test semantic inferred_trait_result_replaces_conformance_plans_and_rechecks_clients -- --nocapture
-cargo test -p phalcom-semantic --test semantic conformance_witness_uses_canonical_inferred_trait_default_contract -- --nocapture
-cargo test -p phalcom-semantic --test semantic trait_default_inferred_return_is_canonical_and_independent_of_caller_expectation -- --nocapture
-cargo test -p phalcom-semantic --test semantic trait_default_inferred_self_generic_and_associated_results_specialize_at_calls -- --nocapture
-cargo test -p phalcom-semantic --test semantic detects_method_return_mismatch -- --nocapture
-cargo test -p phalcom-semantic --test semantic edited_module_repair_removes_its_diagnostic -- --nocapture
+cargo test -p telos-semantic --test semantic inferred_trait_result_replaces_conformance_plans_and_rechecks_clients -- --nocapture
+cargo test -p telos-semantic --test semantic conformance_witness_uses_canonical_inferred_trait_default_contract -- --nocapture
+cargo test -p telos-semantic --test semantic trait_default_inferred_return_is_canonical_and_independent_of_caller_expectation -- --nocapture
+cargo test -p telos-semantic --test semantic trait_default_inferred_self_generic_and_associated_results_specialize_at_calls -- --nocapture
+cargo test -p telos-semantic --test semantic detects_method_return_mismatch -- --nocapture
+cargo test -p telos-semantic --test semantic edited_module_repair_removes_its_diagnostic -- --nocapture
 ```
 
 **Next scope:** T4/CV-05–CV-07 — broader callable interface fingerprints,

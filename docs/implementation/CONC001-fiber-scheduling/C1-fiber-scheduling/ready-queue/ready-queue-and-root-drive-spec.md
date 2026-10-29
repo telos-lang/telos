@@ -26,13 +26,13 @@ scheduler-fiber-as-main model scheduler-unit.md originally sketched.
 
 | File | Change |
 |---|---|
-| `../../../../../phalcom-core/src/vm/mod.rs` | new `VM` field: `pub(crate) ready_queue: VecDeque<ObjRef>` |
-| `../../../../../phalcom-core/src/vm/bootstrap.rs` | init `ready_queue: VecDeque::new()` in `VM::new` |
-| `../../../../../phalcom-core/src/vm/dispatch.rs` | `VM::run` drains `ready_queue` after `run_until(0)` returns `Ok` (root-drive, §4 below) |
-| `../../../../../phalcom-core/src/primitive/system.rs` | `system_schedule`, `system_next_scheduled` |
-| `../../../../../phalcom-core/src/universe/primitives.rs` | register both class-side on `system_cls`, next to `print`/`new` (L225–227) |
-| `../../../../../phalcom-core/core/core.ph` | `System.runScheduled` — thin `.ph` drain loop over `nextScheduled` |
-| `../../../../../phalcom-core/tests/lang/concurrency` + `MANIFEST.md` | goldens |
+| `../../../../../telos-core/src/vm/mod.rs` | new `VM` field: `pub(crate) ready_queue: VecDeque<ObjRef>` |
+| `../../../../../telos-core/src/vm/bootstrap.rs` | init `ready_queue: VecDeque::new()` in `VM::new` |
+| `../../../../../telos-core/src/vm/dispatch.rs` | `VM::run` drains `ready_queue` after `run_until(0)` returns `Ok` (root-drive, §4 below) |
+| `../../../../../telos-core/src/primitive/system.rs` | `system_schedule`, `system_next_scheduled` |
+| `../../../../../telos-core/src/universe/primitives.rs` | register both class-side on `system_cls`, next to `print`/`new` (L225–227) |
+| `../../../../../telos-core/core/core.telos` | `System.runScheduled` — thin `.telos` drain loop over `nextScheduled` |
+| `../../../../../telos-core/tests/lang/concurrency` + `MANIFEST.md` | goldens |
 | `../../../../spec/current/system.md` | flip `schedule(_)` status note; document the additional `nextScheduled` seam as a floor amendment |
 | `../../../../spec/current/concurrency.md` | flip Slice B "needs the native ready-queue" note once this lands |
 
@@ -46,8 +46,8 @@ Slice B itself (U-FUTURE's job, this unit is its precondition).
 /// FIFO of scheduled-but-not-yet-run fibers ([`System::schedule`]).
 ///
 /// Populated by `System.schedule(_)`; drained by the root-drive pump
-/// ([`VM::run`]) and by any `.ph`-level pump loop (`System.runScheduled`,
-/// `core.ph`) via [`System::nextScheduled`]. A fiber in this queue has
+/// ([`VM::run`]) and by any `.telos`-level pump loop (`System.runScheduled`,
+/// `core.telos`) via [`System::nextScheduled`]. A fiber in this queue has
 /// never been resumed (`FiberObject::started == false`) — draining it
 /// resumes it as a fresh entry call, exactly like `Fiber#call`'s
 /// first-resume path (`primitive/fiber.rs` `fiber_resume`).
@@ -91,8 +91,8 @@ pub fn system_schedule(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResu
 
 ```rust
 /// Signature: `System::nextScheduled` — pops and returns the next queued
-/// fiber as `Option<Fiber>` (`None` once the queue is empty). The `.ph`-
-/// visible drain seam every pump loop (native root-drive, `.ph`
+/// fiber as `Option<Fiber>` (`None` once the queue is empty). The `.telos`-
+/// visible drain seam every pump loop (native root-drive, `.telos`
 /// `System.runScheduled`, and eventually `Future`'s Slice B await-pump)
 /// bottoms out in.
 pub fn system_next_scheduled(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
@@ -152,9 +152,9 @@ about *why* a fiber later becomes ready again.
 primitive; reuse the landed one via its existing `pub fn` signature
 (`primitive/fiber.rs` L158–160).
 
-## 6. `System.runScheduled` (`.ph`, `core.ph`)
+## 6. `System.runScheduled` (`.telos`, `core.telos`)
 
-```phalcom
+```telos
 class System {
   static runScheduled() {
     while (let Some(f) = System.nextScheduled) {
@@ -164,12 +164,12 @@ class System {
 }
 ```
 
-The `.ph`-callable counterpart to §5's native belt-and-suspenders drain —
+The `.telos`-callable counterpart to §5's native belt-and-suspenders drain —
 used by any library code (chiefly `Future`'s eventual Slice B await-pump)
 that needs to force progress *mid-program*, not just at root-exit. Kept in
-`core.ph` rather than native: pure orchestration over two already-native
+`core.telos` rather than native: pure orchestration over two already-native
 primitives, no VM state touched directly — same precedent as `Future`'s own
-`.ph` state machine (U-FUTURE Slice A).
+`.telos` state machine (U-FUTURE Slice A).
 
 ## 7. Verification
 

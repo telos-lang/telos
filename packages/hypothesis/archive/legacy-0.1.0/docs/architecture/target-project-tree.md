@@ -15,4 +15,4 @@ property API  find/search  stateful API  databases/reporters
 
 The kernel owns primitive decisions and search semantics. Property discovery, stateful programs, databases, and reporters depend on it but do not redefine it.
 
-Public imports come from `src/hypothesis.ph`. Internal implementation names are module-private or `_`-prefixed.
+Public imports come from `src/hypothesis.telos`. Internal implementation names are module-private or `_`-prefixed.

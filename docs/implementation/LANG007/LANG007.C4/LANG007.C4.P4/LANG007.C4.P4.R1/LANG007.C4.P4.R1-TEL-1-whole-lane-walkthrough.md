@@ -17,7 +17,7 @@ pointwise relations; unavailable lane evidence is never converted to `Unit`;
 invalid declaration recovery remains explicit; and callable compatibility
 consumers specialize and compare `ParameterContract`.
 
-Fresh focused evidence: `cargo check -p phalcom-semantic` passed,
+Fresh focused evidence: `cargo check -p telos-semantic` passed,
 `capabilities::rest_contracts` passed 20 tests, and `adts::requirements` passed
 3 tests. The broader audit obligations remain open, so this walkthrough does
 not promote R1/P4 to final completion.
@@ -27,11 +27,11 @@ not promote R1/P4 to final completion.
 Implemented whole-lane rest parameter annotations (`*args: *P`, `**args: **P`, `***args: ***P`) and canonical parameter contracts in Telos per `packs-correction.md`. This enables exact generic rest-call inference for `GoalQuery.of` while preserving `*args: T` as an element contract and eliminating TypePack/Pack conflation.
 
 ### Core Architecture & Implementation Points:
-1. **AST Layer (`phalcom-ast`):**
+1. **AST Layer (`telos-ast`):**
    - Introduced `ParameterAnnotationSyntax` (`Type` vs `RestLane(TypePackExpansionSyntax)`) on `ParameterDef`.
    - Updated contextual parsing in `parser.rs` after `:` in parameter lists to parse `*P`, `**P`, `***P` into `ParameterAnnotationSyntax::RestLane`. General type annotation positions continue to reject bare lane expansions.
    - Preserved `type_annotation()` and `rest_lane_annotation()` accessor helpers on `ParameterDef`.
-2. **Semantic Signatures (`phalcom-semantic`):**
+2. **Semantic Signatures (`telos-semantic`):**
    - Introduced canonical `ParameterContract` (`Fixed` vs `Rest { mode, contract: Unconstrained | Element | Lane }`) and `RestValueContract`.
    - Synchronized `CallableParameterSemantic` and `CallableParameter` with authoritative contracts.
    - Canonical `derive_body_type(&mut TypeStore)` derives Pack types (`Pack<*: T>`, `PackFromPacks(P, [])`) for local method-body bindings.
@@ -62,13 +62,13 @@ Implemented whole-lane rest parameter annotations (`*args: *P`, `**args: **P`, `
 
 ### Targeted Suite Verification:
 - **Parser Test Suite:**
-  `RUSTFLAGS='' cargo test -p phalcom-ast --test integration rest_lane_annotations` -> **PASS** (1 passed, 0 failed).
+  `RUSTFLAGS='' cargo test -p telos-ast --test integration rest_lane_annotations` -> **PASS** (1 passed, 0 failed).
 - **Primary Acceptance Test:**
-  `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic generic_pack_query_infers_empty_and_heterogeneous_goal_lanes` -> **PASS** (1 passed, 0 failed).
+  `RUSTFLAGS='' cargo test -p telos-semantic --test semantic generic_pack_query_infers_empty_and_heterogeneous_goal_lanes` -> **PASS** (1 passed, 0 failed).
   - Verified `empty` infers `TypePack[]` established by generic inference.
   - Verified `mixed` infers `TypePack[Int, String]` established by generic inference.
 - **Rest Contracts Regression Suite:**
-  `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::rest_contracts` -> **PASS** (17 passed, 0 failed).
+  `RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::rest_contracts` -> **PASS** (17 passed, 0 failed).
   - All 15 mandatory anti-regressions and acceptance tests passing:
     1. `rest_plain_annotation_remains_element_contract`
     2. `rest_typepack_name_is_not_implicitly_expanded`
@@ -88,9 +88,9 @@ Implemented whole-lane rest parameter annotations (`*args: *P`, `**args: **P`, `
     16. `rest_concrete_lane_rejects_arity_mismatch`
     17. `override_checking_rejects_element_vs_lane_mismatch`
 - **Solver Unit Tests:**
-  `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes` -> **PASS**.
+  `RUSTFLAGS='' cargo test -p telos-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes` -> **PASS**.
 - **Foundations Annotations Test:**
-  `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement` -> **PASS**.
+  `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement` -> **PASS**.
 - **Pre-existing Failures Classified D:**
   `Future` and `unsaturated_generic_constructors` tests remain classified as baseline D defects outside this task.
 
@@ -98,7 +98,7 @@ Implemented whole-lane rest parameter annotations (`*args: *P`, `**args: **P`, `
 
 ## 3. Preserved Invariants
 
-1. Ongoing work in `packages/parse/` and `phalcom-core/tests/core/mod.rs` untouched.
+1. Ongoing work in `packages/parse/` and `telos-core/tests/core/mod.rs` untouched.
 2. Evaluated all arguments in strict source order.
 3. No global expansion in type positions.
 4. Single authority parameter contracts preserved across semantic, dispatch, and specialization boundaries.

@@ -121,7 +121,7 @@ The callable-specific export/import coverage guards may be removed at the end of
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: perf/universe-characterization
 live branch head verified during planning:
     21a54705c33dae95ee9c77d86789b4911635e6b0
@@ -267,9 +267,9 @@ PERF003.C2.P7 Consolidated Patch Program — Part I:
 
 Luna-Oriented Patch-Grade Implementation Plan Schema
 
-Phalcom Implementation Record & Work-Lifecycle Convention
+Telos Implementation Record & Work-Lifecycle Convention
 
-Phalcom Principal Architect, Specifier & Implementation Planner Doctrine
+Telos Principal Architect, Specifier & Implementation Planner Doctrine
 ```
 
 ## 4.3 Source paths
@@ -277,31 +277,31 @@ Phalcom Principal Architect, Specifier & Implementation Planner Doctrine
 Read before coding:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/explain/arena.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/explain/arena.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/presentation.rs
 
-phalcom-semantic/src/artifact/manifest.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/operational.rs
+telos-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/roots.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/operational.rs
 
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
 
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-compiler-artifact/src/limits.rs
-phalcom-compiler-artifact/src/error.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-compiler-artifact/src/limits.rs
+telos-compiler-artifact/src/error.rs
 
-phalcom-type-meta/src/allocation.rs
+telos-type-meta/src/allocation.rs
 # plus the exact live file owning BudgetedSortedMap / charged sorted builders
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
 ```
 
 ## 4.4 Tests/conventions
@@ -309,15 +309,15 @@ phalcom-core/src/modules/compile.rs
 Read the current test layout and existing focused tests:
 
 ```text
-phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
+telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
 
-phalcom-semantic/src/artifact/roots.rs          # local root tests
-phalcom-semantic/src/artifact/export.rs         # local export tests if present
-phalcom-semantic/src/artifact/import.rs         # local import/allocation tests
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/explanation_derivation.rs
+telos-semantic/src/artifact/roots.rs          # local root tests
+telos-semantic/src/artifact/export.rs         # local export tests if present
+telos-semantic/src/artifact/import.rs         # local import/allocation tests
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/explanation_derivation.rs
 
-phalcom-core/tests/core/modules/canonical_artifact.rs
+telos-core/tests/core/modules/canonical_artifact.rs
 # plus the exact semantic-lowering focused tests discovered from the live tree
 ```
 
@@ -1087,50 +1087,50 @@ Do not opportunistically migrate unrelated BTreeMap-based semantic owners merely
 
 ### Primary
 
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - callable/index storage abstractions;
   - explicit read APIs;
   - imported frozen construction seams.
 
-- `phalcom-semantic/src/explain/arena.rs`
+- `telos-semantic/src/explain/arena.rs`
   - frozen imported explanation backing.
 
-- `phalcom-semantic/src/artifact/export.rs`
+- `telos-semantic/src/artifact/export.rs`
   - complete owner projection;
   - one ordinal map;
   - exact attachment export;
   - canonical ordering.
 
-- `phalcom-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/import.rs`
   - complete transactional callable materializer;
   - exact closure validation;
   - formal projection contribution;
   - fingerprint recomputation.
 
-- `phalcom-semantic/src/artifact/roots.rs`
+- `telos-semantic/src/artifact/roots.rs`
   - final schema reconciliation only;
   - preserve/extend live `21a547` root closure as necessary.
 
-- `phalcom-compiler-artifact/src/semantic/world.rs`
+- `telos-compiler-artifact/src/semantic/world.rs`
   - owner-centric wire rows;
   - bounds;
   - structural validation.
 
 ### Secondary / likely
 
-- `phalcom-semantic/src/checker/associated.rs`
-- `phalcom-semantic/src/match_semantics/...`
-- `phalcom-semantic/src/trait_dispatch.rs`
-- `phalcom-semantic/src/generic_evidence.rs`
-- `phalcom-semantic/src/presentation.rs`
-- `phalcom-semantic/src/source_index/mod.rs`
-- `phalcom-semantic/src/db/fingerprint.rs` — verify-only unless PATCH0 mechanical adaptation is needed
-- `phalcom-core/src/modules/semantic_lowering.rs`
+- `telos-semantic/src/checker/associated.rs`
+- `telos-semantic/src/match_semantics/...`
+- `telos-semantic/src/trait_dispatch.rs`
+- `telos-semantic/src/generic_evidence.rs`
+- `telos-semantic/src/presentation.rs`
+- `telos-semantic/src/source_index/mod.rs`
+- `telos-semantic/src/db/fingerprint.rs` — verify-only unless PATCH0 mechanical adaptation is needed
+- `telos-core/src/modules/semantic_lowering.rs`
 - live allocation helper module owning `BudgetedSortedMap`
 
 ## 11.2 Expected tests
 
-- `phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs`
+- `telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs`
 - callable root tests in `artifact/roots.rs`
 - callable import/export allocation tests near `artifact/import.rs`
 - source attachment regression tests
@@ -1563,7 +1563,7 @@ PATCH1 certification is **focused**, not workspace/release certification. Full P
 ```text
 T0 — exact reproducer/new regression
 T1 — directly affected callable artifact tests
-T2 — phalcom-semantic owning subsystem focused suite
+T2 — telos-semantic owning subsystem focused suite
 T3 — semantic→core lowering integration
 T4 — affected crate/package verification if evidence demands
 T5 — workspace/release verification (deferred)
@@ -1595,9 +1595,9 @@ Defined in §19.
 
 ## 16.6 Only if evidence demands
 
-- full `phalcom-semantic` library tests;
-- full `phalcom-core` canonical artifact target;
-- full `phalcom-compiler-artifact` test set.
+- full `telos-semantic` library tests;
+- full `telos-core` canonical artifact target;
+- full `telos-compiler-artifact` test set.
 
 Run these only if focused changes plausibly affect broad behavior or a required focused gate cannot classify a failure.
 
@@ -1718,7 +1718,7 @@ Verify current focused baselines using exact test discovery. Suitable known exam
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact \
+cargo test -p telos-compiler-artifact \
   --test semantic_world_callable_analysis_test -- --test-threads=1
 ```
 
@@ -1807,13 +1807,13 @@ T0 census complete.
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/explain/arena.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/explain/arena.rs
+telos-semantic/src/checker/associated.rs
 match/pattern index owners discovered in T0
 iteration/sequence index owners discovered in T0
 FlowStateSummary-related types in checker/analysis.rs
-phalcom-semantic/src/checker/flow/graph.rs  # precedent; avoid needless edits
+telos-semantic/src/checker/flow/graph.rs  # precedent; avoid needless edits
 allocation helper module owning BudgetedSortedMap
 ```
 
@@ -1980,8 +1980,8 @@ T1 read APIs stable.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/artifact/export.rs
-phalcom-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/artifact/export.rs
+telos-compiler-artifact/src/semantic/world.rs
 callable artifact tests
 ```
 
@@ -2084,11 +2084,11 @@ T1/T2 stable; PATCH0 contract/fingerprint prerequisite verified.
 ## Files and symbols
 
 ```text
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-compiler-artifact/src/limits.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-compiler-artifact/src/limits.rs
+telos-semantic/src/artifact/roots.rs
+telos-semantic/src/artifact/export.rs
+telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
 ```
 
 ## Required implementation shape
@@ -2227,13 +2227,13 @@ T3 wire row support exists.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 ## Required implementation shape
@@ -2352,13 +2352,13 @@ Bindings can be referenced by stable owner-local ordinals.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/roots.rs
+telos-compiler-artifact/src/semantic/world.rs
 ```
 
 ## Required implementation shape
@@ -2687,13 +2687,13 @@ Expression/binding local refs stable.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/explain/arena.rs
-phalcom-semantic/src/explain/node.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/explain/arena.rs
+telos-semantic/src/explain/node.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-compiler-artifact/src/semantic/world.rs
 ```
 
 ## Required implementation shape
@@ -2798,10 +2798,10 @@ T1–T7 complete.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/db/fingerprint.rs
 allocation helper code as needed
 ```
 
@@ -2935,9 +2935,9 @@ T8 complete.
 ## Files and symbols
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 relevant focused core tests
-phalcom-semantic artifact parity test harness
+telos-semantic artifact parity test harness
 ```
 
 ## Required implementation shape
@@ -3037,8 +3037,8 @@ All mandatory PATCH1 gates pass.
 ## Files and symbols
 
 ```text
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
 checkpoint + P7 records
 ```
 
@@ -3136,7 +3136,7 @@ Run:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact \
+cargo test -p telos-compiler-artifact \
   --test semantic_world_callable_analysis_test -- --test-threads=1
 ```
 

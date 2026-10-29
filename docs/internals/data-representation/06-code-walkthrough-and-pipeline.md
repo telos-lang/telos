@@ -1,6 +1,6 @@
 # 06 — Code Walkthrough and Pipeline
 
-This document traces three concrete examples end-to-end through the Phalcom
+This document traces three concrete examples end-to-end through the Telos
 compilation and execution pipeline — one `data` class, one `enum` variant, and
 one `tuple`. The goal is to show exactly which code is called at each stage and
 what state changes result.
@@ -11,29 +11,29 @@ what state changes result.
 
 ```
 ┌─────────────────┐
-│ Source (.ph)    │  Human-written Phalcom code
+│ Source (.telos)    │  Human-written Telos code
 └────────┬────────┘
-         │ phalcom-ast  (lexer + parser)
+         │ telos-ast  (lexer + parser)
          ▼
 ┌─────────────────┐
 │ AST             │  DataDef, EnumDef, TupleExpr, …
 └────────┬────────┘
-         │ phalcom-semantic  (name resolution, type inference)
+         │ telos-semantic  (name resolution, type inference)
          ▼
 ┌─────────────────┐
 │ Semantic DB     │  DeclarationId, VariantId, ProductLayoutSpec
 └────────┬────────┘
-         │ phalcom-core / compiler  (bytecode emission)
+         │ telos-core / compiler  (bytecode emission)
          ▼
 ┌─────────────────┐
 │ Chunk           │  Bytecode + embedded lowering specs
 └────────┬────────┘
-         │ phalcom-core / vm  (execution)
+         │ telos-core / vm  (execution)
          ▼
 ┌─────────────────┐
 │ VM State        │  Registry entries, Heap objects
 └─────────────────┘
-         │ phalcom-core / gc  (tracing collector)
+         │ telos-core / gc  (tracing collector)
          ▼
 ┌─────────────────┐
 │ GC Trace        │  Live reference graph, object reclamation
@@ -296,12 +296,12 @@ the StringObject).
 
 | Stage | Tool | Data produced | Key files |
 |---|---|---|---|
-| Parse | phalcom-ast | `DataDef`, `EnumDef`, `TupleExpr` | `phalcom-ast/src/ast.rs` |
-| Semantic | phalcom-semantic | `DeclarationId`, `VariantId`, `ProductLayoutSpec` | `phalcom-semantic/src/` |
-| Compile | phalcom-core compiler | `Bytecode::Data`, `Bytecode::FinalizeData`, `Bytecode::Tuple`, etc. | `phalcom-core/src/compiler/` |
-| Register | phalcom-core vm | `RuntimeDataDescriptor`, `RuntimeVariantDescriptor`, behavior classes | `phalcom-core/src/vm/data.rs`, `phalcom-core/src/vm/adt.rs` |
-| Construct | phalcom-core vm | `DataObject`, `AdtCaseObject`, `TupleObject` on the heap | `phalcom-core/src/heap/` |
-| GC | phalcom-core gc | Live reference graph | `phalcom-core/src/heap/trace.rs` |
+| Parse | telos-ast | `DataDef`, `EnumDef`, `TupleExpr` | `telos-ast/src/ast.rs` |
+| Semantic | telos-semantic | `DeclarationId`, `VariantId`, `ProductLayoutSpec` | `telos-semantic/src/` |
+| Compile | telos-core compiler | `Bytecode::Data`, `Bytecode::FinalizeData`, `Bytecode::Tuple`, etc. | `telos-core/src/compiler/` |
+| Register | telos-core vm | `RuntimeDataDescriptor`, `RuntimeVariantDescriptor`, behavior classes | `telos-core/src/vm/data.rs`, `telos-core/src/vm/adt.rs` |
+| Construct | telos-core vm | `DataObject`, `AdtCaseObject`, `TupleObject` on the heap | `telos-core/src/heap/` |
+| GC | telos-core gc | Live reference graph | `telos-core/src/heap/trace.rs` |
 
 ---
 

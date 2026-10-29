@@ -9,13 +9,13 @@ title: "Parallel Structural Classification, Static-Control, and Convergence Foun
 status: IN_PROGRESS
 completion: PARTIAL
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 419ec6e66ce90cba6003b7627eb4c99fa2345a7a
 prepared: 2026-10-05
 started_against_revision: 419ec6e66ce90cba6003b7627eb4c99fa2345a7a
 worktree_branch: codex/lang007-c4-p10
-worktree_path: /Users/altunhasanli/.codex/worktrees/lang007-c4-p10/phalcom
+worktree_path: /Users/altunhasanli/.codex/worktrees/lang007-c4-p10/telos
 started: 2026-10-05
 depends_on:
   - LANG007.C4.P2
@@ -164,7 +164,7 @@ P10 is successful when these foundations are implemented and focused-tested **wi
 ## 3.1 Planning revision
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   419ec6e66ce90cba6003b7627eb4c99fa2345a7a
 date:       2026-10-05
@@ -269,7 +269,7 @@ DataProductMaterializedComponent
 
 This is the canonical nominal product declaration/specialization authority.
 
-Do not infer product structure from runtime `phalcom-core::ProductShape`.
+Do not infer product structure from runtime `telos-core::ProductShape`.
 
 ## 3.5 Current Sum/Variant authority
 
@@ -286,7 +286,7 @@ VariantShape
 EnumSemanticTable
 ```
 
-`phalcom-semantic/src/reflection.rs` already contains protocol-neutral:
+`telos-semantic/src/reflection.rs` already contains protocol-neutral:
 
 ```rust
 EnumReflection
@@ -301,7 +301,7 @@ P10 must extend/converge this authority rather than create parallel `C4Variant*`
 
 ## 3.6 Current static evaluator
 
-`phalcom-semantic/src/static_eval/machine.rs` already uses:
+`telos-semantic/src/static_eval/machine.rs` already uses:
 
 ```text
 explicit Work stack
@@ -431,38 +431,38 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4-luna-patch-gr
 Re-audit at minimum:
 
 ```text
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/algebraic_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/reflection.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/algebraic_semantics.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/reflection.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/substitution.rs
 
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/control.rs
-phalcom-semantic/src/checker/flow/**
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/static_value/**
+telos-semantic/src/static_definition.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/control.rs
+telos-semantic/src/checker/flow/**
+telos-semantic/src/static_eval/**
+telos-semantic/src/static_value/**
 
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/jumps.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/jumps.rs
 
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
 
-phalcom-repl/src/highlighter.rs
-phalcom-repl/src/completer.rs
+telos-repl/src/highlighter.rs
+telos-repl/src/completer.rs
 
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
-phalcom-semantic/tests/semantic/**
+telos-core/tests/core/collections/outgoing_packs_completion.rs
+telos-semantic/tests/semantic/**
 ```
 
 Before touching `Expr`, run an exhaustive consumer census rather than relying only on this list.
@@ -651,9 +651,9 @@ runtime ProductShape
 Introduce one pure semantic classification facade, mechanically expected near:
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
 or
-phalcom-semantic/src/structural_classification.rs
+telos-semantic/src/structural_classification.rs
 ```
 
 Conceptually:
@@ -1186,16 +1186,16 @@ Do not expand P10 into:
 Expected:
 
 ```text
-phalcom-semantic/src/structural.rs                    # likely new
-or phalcom-semantic/src/structural_classification.rs # likely new
+telos-semantic/src/structural.rs                    # likely new
+or telos-semantic/src/structural_classification.rs # likely new
 
-phalcom-semantic/src/reflection.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/reflection.rs
+telos-semantic/src/lib.rs
 
-phalcom-semantic/src/data_semantics.rs                # only bounded adapter/helper work
-phalcom-semantic/src/enum_semantics.rs                # only bounded reflection helper work
-phalcom-semantic/src/types/store.rs                   # inspect; avoid broad representation edits
-phalcom-semantic/src/types/substitution.rs            # only if specialization helper requires it
+telos-semantic/src/data_semantics.rs                # only bounded adapter/helper work
+telos-semantic/src/enum_semantics.rs                # only bounded reflection helper work
+telos-semantic/src/types/store.rs                   # inspect; avoid broad representation edits
+telos-semantic/src/types/substitution.rs            # only if specialization helper requires it
 ```
 
 Prefer new lower-level structural module over embedding classification into conformance/reflection code.
@@ -1205,34 +1205,34 @@ Prefer new lower-level structural module over embedding classification into conf
 Expected:
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/mod.rs
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/mod.rs
+telos-semantic/src/static_eval/error.rs
 
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/checker/statement.rs             # ideally consume, not redesign
-phalcom-semantic/src/checker/control.rs
-phalcom-semantic/src/static_definition.rs             # only if checked-body control facts require additive data
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/checker/statement.rs             # ideally consume, not redesign
+telos-semantic/src/checker/control.rs
+telos-semantic/src/static_definition.rs             # only if checked-body control facts require additive data
 ```
 
 ## 11.3 Explicit while frontend/compiler — after synchronization barrier only
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast tests
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast tests
 
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/advisory/** where exhaustive Expr matching requires it
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/source_index/**
+telos-semantic/src/advisory/** where exhaustive Expr matching requires it
 
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/inliner.rs                  # reuse/refactor helper only
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/inliner.rs                  # reuse/refactor helper only
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
 
-phalcom-lsp/src/semantic_tokens.rs                    # AST exhaustive traversal only where needed
+telos-lsp/src/semantic_tokens.rs                    # AST exhaustive traversal only where needed
 ```
 
 Run an exhaustive `Expr`-consumer census at T6. Do not assume this list is complete.
@@ -1248,16 +1248,16 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P1/**
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P2/**
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/**
 
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/tests/**
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/tests/**
 
-phalcom-repl/src/highlighter.rs
-phalcom-repl/src/completer.rs
-phalcom-repl/tests/**
+telos-repl/src/highlighter.rs
+telos-repl/src/completer.rs
+telos-repl/tests/**
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 ```
 
 Do not modify a file merely because the census found a legacy string.
@@ -1267,9 +1267,9 @@ Do not modify a file merely because the census found a legacy string.
 Prefer existing test harnesses:
 
 ```text
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
-phalcom-core/tests/core/**pack**
-phalcom-semantic/tests/semantic/**static**
+telos-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/**pack**
+telos-semantic/tests/semantic/**static**
 ```
 
 Create a new narrow resource test module only when existing organization cannot express the discriminator cleanly.
@@ -1327,8 +1327,8 @@ Pack/non-while portion of T9 resource harnesses
 Avoid editing:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 Record-specific checker/parser files P4 is actively changing
 ```
 
@@ -1672,9 +1672,9 @@ A pure classification facade with no P4/unordered implementation dependency.
 Expected:
 
 ```text
-phalcom-semantic/src/structural.rs                 # create
-phalcom-semantic/src/lib.rs
-tests under phalcom-semantic/tests/semantic/foundations or adts
+telos-semantic/src/structural.rs                 # create
+telos-semantic/src/lib.rs
+tests under telos-semantic/tests/semantic/foundations or adts
 ```
 
 ### Required shape
@@ -2207,7 +2207,7 @@ Before editing:
 
 ```sh
 rg -n "Expr::WhileLet|Expr::If|MethodCallExpr|whileTrue" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-lsp phalcom-repl
+  telos-ast telos-semantic telos-core telos-lsp telos-repl
 ```
 
 Build the exact exhaustive-consumer list.
@@ -2535,8 +2535,8 @@ Do not mark internal representation obsolete merely because the public source vo
 Run focused:
 
 ```text
-phalcom-lsp directly relevant tests
-phalcom-repl directly relevant tests
+telos-lsp directly relevant tests
+telos-repl directly relevant tests
 grammar JSON parse/validation
 ```
 
@@ -2729,10 +2729,10 @@ Use exact live module names established by T0/T1, conceptually:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic structural_classification -- --nocapture
+cargo test -p telos-semantic --test semantic structural_classification -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic adts::reflection -- --nocapture
+cargo test -p telos-semantic --test semantic adts::reflection -- --nocapture
 ```
 
 If tests live in existing modules, prefer exact selectors instead of creating umbrella tests.
@@ -2834,7 +2834,7 @@ At minimum re-run the established P3 fixed-call resource discriminator:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 static_calls_and_static_tuple_emit_no_pack_machinery -- --nocapture
 ```
 
@@ -2845,11 +2845,11 @@ Run affected-crate check after source stabilizes, expected set:
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
 cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp \
-  -p phalcom-repl
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp \
+  -p telos-repl
 ```
 
 Only include crates actually touched if the live workspace makes the full set wasteful.
@@ -3232,7 +3232,7 @@ T4/T6 ────────────► T9 evaluator resource harnesses �
 
 T1–T5, T7, T8, and part of T9 are deliberately executable while P4 continues.
 
-T6 is deliberately serialized after the P4 frontend synchronization barrier because both plans otherwise need `phalcom-ast/src/{ast,parser}.rs`.
+T6 is deliberately serialized after the P4 frontend synchronization barrier because both plans otherwise need `telos-ast/src/{ast,parser}.rs`.
 
 ---
 

@@ -37,8 +37,8 @@ was redesigned, and no consultation escalation was triggered.
 
 - Pre-change exhaustiveness baseline: 29 passed, 5 existing ignored.
 - Semantic crate check: passed before the final projection correction.
-- Final `cargo test -p phalcom-semantic --lib refinement_tests`: 6 passed.
-- Final `cargo test -p phalcom-semantic --test semantic adts::matching`:
+- Final `cargo test -p telos-semantic --lib refinement_tests`: 6 passed.
+- Final `cargo test -p telos-semantic --test semantic adts::matching`:
   153 passed, 16 existing ignored.
 - Source regressions assert equality-chain direction/order parity, symbolic
   parameter cycles, exact variant candidates, payload types, and concrete

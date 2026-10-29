@@ -6,7 +6,7 @@
 --- docs/spec/current/traceback/index.md ---
 # Traceback & diagnostic rendering
 
-Specification for how Phalcom reports a failure to a human: runtime tracebacks, compile and
+Specification for how Telos reports a failure to a human: runtime tracebacks, compile and
 syntax diagnostics, execution tracing, and disassembly.
 
 - [`u22-seq-spec.md`](implementation-spec.md) — the dispatch-ready implementation spec
@@ -73,7 +73,7 @@ Carried from the U-TRACE design session. Do not re-litigate.
 Two of these carry non-obvious rationale worth restating:
 
 **Capture at raise, resolve at render.** `.attempt()` and `on(_)` handlers already exist
-(`core.ph:1427`). Walk-time-only capture loses the origin of every *caught* error, because the
+(`core.telos:1427`). Walk-time-only capture loses the origin of every *caught* error, because the
 frames are gone by the time anyone asks. Capturing compact — ids and offsets, no strings, no
 source resolution — is cheap enough to leave always-on, and it removes the
 `module_source.unwrap()` panic by construction: there is no source to unwrap at capture time.
@@ -82,7 +82,7 @@ source resolution — is cheap enough to leave always-on, and it removes the
 exactly why the API is free to model 1:many now and expensive to retrofit later. V8 and the JVM
 both retrofitted inline-frame expansion and both found it invasive. Precedent that the concern is
 real here: superinstruction fusion already had to solve span-fidelity-under-transformation
-([dispatch.rs:538-543](../../../phalcom-core/src/vm/dispatch.rs)).
+([dispatch.rs:538-543](../../../telos-core/src/vm/dispatch.rs)).
 
 ---
 
@@ -101,7 +101,7 @@ miette; and the genuinely hard part (multi-label spans) is bounded at two labels
   `miette::` across the repo. `CLAUDE.md` names "thiserror + miette" as the convention;
   that half of the convention is aspirational.
 - The incumbent is `color_print::ceprintln` with inline markup
-  ([diagnostics.rs:2](../../../phalcom-core/src/diagnostics.rs)), driving hand-rolled
+  ([diagnostics.rs:2](../../../telos-core/src/diagnostics.rs)), driving hand-rolled
   `print_line_information`.
 
 The catalog's `╭─ │ · ╰──` look is miette's house style. Two paths:
@@ -127,7 +127,7 @@ the hard ones in v1.
 
 - Does U-TRACE get its own ADR, or ride an existing one? If new: flip `docs/decisions/README.md` the
   same pass.
-- Which paths leave `ModuleObject::source` as `None` (REPL? `-i` inline? core.ph bootstrap?) —
+- Which paths leave `ModuleObject::source` as `None` (REPL? `-i` inline? core.telos bootstrap?) —
   determines where source echo degrades to bare `file:line`.
 - Does the cross-fiber spawn-site link collide with U-FIBER's floor-capture ownership (DEC-FIB-A)?
 - `spans` is 16 bytes/instruction, one per instruction. Record as named debt with a migration
@@ -178,7 +178,7 @@ look like one program.
 | `severity.error` | `error:`, `×` marker | red | bold |
 | `severity.warn` | `warning:` | yellow | bold |
 | `severity.help` | `help:`, `note:` prefixes | cyan | bold |
-| `location` | `shop.ph:3:48`, frame `file:line` | blue | — |
+| `location` | `shop.telos:3:48`, frame `file:line` | blue | — |
 | `identifier` | frame names, selectors, class names | default | bold |
 | `rail` | box drawing, gutters, `│ ╭ ╰ ·` | dim default | — |
 | `line-number` | the ` 3 │` gutter number | dim default | — |
@@ -236,17 +236,17 @@ Catalog §1, annotated with roles:
 
 ```
 Traceback (most recent call last):          ← severity.error (bold red), header only
-  shop.ph:7   in <main>                     ← location (blue) + identifier (bold)
+  shop.telos:7   in <main>                     ← location (blue) + identifier (bold)
       cart.total                            ← source (default)
-  shop.ph:2   in Cart.total
+  shop.telos:2   in Cart.total
       total { self.sum(_items) }
-  shop.ph:3   in Cart.sum(_)
+  shop.telos:3   in Cart.sum(_)
       sum(items) { items.fold(initial: 0, using: { acc, it => acc + it.price }) }
   [2 core frames elided — pass --trace-core to expand]    ← elision (dim italic)
-  shop.ph:3   in <block in Cart.sum(_)>
+  shop.telos:3   in <block in Cart.sum(_)>
 
   × 1 does not understand 'price'           ← × is severity.error; 'price' is identifier
-   ╭─[shop.ph:3:48]                         ← rail (dim) + location (blue)
+   ╭─[shop.telos:3:48]                         ← rail (dim) + location (blue)
  3 │   sum(items) { items.fold(initial: 0, using: { acc, it => acc + it.price }) }
    ·                                                ─────┬────   ← span.primary (bold red)
    ·                                                     ╰── Number has no method 'price'
@@ -282,9 +282,9 @@ fields — never byte-exact layout. See README §"Testability without freezing t
 
 ## 1. Runtime traceback — the base case
 
-Source `shop.ph`:
+Source `shop.telos`:
 
-```phalcom
+```telos
 1  class Cart {
 2    total { self.sum(_items) }
 3    sum(items) { items.fold(initial: 0, using: { acc, it => acc + it.negatd }) }
@@ -298,17 +298,17 @@ Rendering:
 
 ```
 Traceback (most recent call last):
-  shop.ph:7   in <main>
+  shop.telos:7   in <main>
       cart.total
-  shop.ph:2   in Cart.total
+  shop.telos:2   in Cart.total
       total { self.sum(_items) }
-  shop.ph:3   in Cart.sum(_)
+  shop.telos:3   in Cart.sum(_)
       sum(items) { items.fold(initial: 0, using: { acc, it => acc + it.negatd }) }
   [2 core frames elided — pass --trace-core to expand]
-  shop.ph:3   in <block in Cart.sum(_)>
+  shop.telos:3   in <block in Cart.sum(_)>
 
   × 1 does not understand 'negatd'
-   ╭─[shop.ph:3:48]
+   ╭─[shop.telos:3:48]
  3 │   sum(items) { items.fold(initial: 0, using: { acc, it => acc + it.negatd }) }
    ·                                                ─────┬────
    ·                                                     ╰── Number has no method 'negatd'
@@ -327,7 +327,7 @@ Rules this encodes:
   methods and the trace must distinguish them), `<block in Cart.sum(_)>` for a block, naming its
   enclosing method.
 - **Core frames elide by default** with a count and the flag that expands them. A reader
-  debugging `shop.ph` does not want `List.fold`'s internals. Ruby and Rust both do this; Python
+  debugging `shop.telos` does not want `List.fold`'s internals. Ruby and Rust both do this; Python
   does not and its tracebacks are worse for it.
 - **Only the innermost frame gets the caret block.** A forty-frame caret render is unreadable.
   Everything above is the cheap two-line form.
@@ -338,9 +338,9 @@ Rules this encodes:
 
 ## 2. Runtime traceback — across a fiber boundary
 
-Source `job.ph`:
+Source `job.telos`:
 
-```phalcom
+```telos
 1  let worker = Fiber.new {
 2    let rows = load()
 3    rows.first.parse()
@@ -352,17 +352,17 @@ Rendering:
 
 ```
 Traceback (most recent call last):
-  job.ph:5   in <main>
+  job.telos:5   in <main>
       worker.call()
 
-  ⤷ raised inside fiber #3, spawned at job.ph:1
+  ⤷ raised inside fiber #3, spawned at job.telos:1
 
 Traceback (most recent call last):
-  job.ph:3   in <block in <main>>
+  job.telos:3   in <block in <main>>
       rows.first.parse()
 
   × None does not understand 'parse'
-   ╭─[job.ph:3:14]
+   ╭─[job.telos:3:14]
  3 │   rows.first.parse()
    ·              ──┬──
    ·                ╰── receiver is None — `first` on an empty List
@@ -394,9 +394,9 @@ provenance classes A/B/C).
 
 Today `disasm` prints only the top-level chunk; nested closures sit in `constants` as
 `Value::Obj` and render as `{:?}` handles, so every method and block body is invisible
-([disasm.rs:11](../../../phalcom-core/bin/phalcom/disasm.rs)).
+([disasm.rs:11](../../../telos-core/bin/telos/disasm.rs)).
 
-Target, same `shop.ph`:
+Target, same `shop.telos`:
 
 
 --- docs/implementation/DIAG001-result-error-surface/PROGRAM.md ---

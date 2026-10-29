@@ -283,7 +283,7 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
                     Tag::CodeBlock(kind) => {
                         out.push_str("<pre><code");
                         if let CodeBlockKind::Fenced(info) = &kind
-                            && info.split_whitespace().next().is_some_and(crate::highlight::is_phalcom_language)
+                            && info.split_whitespace().next().is_some_and(crate::highlight::is_telos_language)
                         {
                             code_source = Some(String::new());
                         }

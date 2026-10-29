@@ -3,7 +3,7 @@
 ## 1. Identity
 
 - Program/checkpoint/plan/task: `LANG007.C4.P11.T4`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/lang007-c4-p4-r1-stdlib`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/lang007-c4-p4-r1-stdlib`
 - Branch: `codex/lang007-c4-p4-r1-stdlib`
 - Plan starting revision: `615f5887`
 - Incident capture revision: `615f5887` plus uncommitted implementation changes
@@ -54,20 +54,20 @@ in `parse_pattern_atom`. No runtime test was run.
 ## 7. Relevant code path
 
 ```text
-phalcom-ast::Parser::parse_pattern_atom
-  -> phalcom_ast::ast::Pattern
-  -> phalcom-semantic::checker::pattern::resolve_pattern
+telos-ast::Parser::parse_pattern_atom
+  -> telos_ast::ast::Pattern
+  -> telos-semantic::checker::pattern::resolve_pattern
   -> coverage_pattern_for_resolution
   -> CoverageEngine usefulness/exhaustiveness
   -> semantic MatchResolution
-  -> phalcom-core executable pattern lowering
+  -> telos-core executable pattern lowering
 ```
 
-Relevant files: `phalcom-ast/src/parser.rs`, `phalcom-ast/src/ast.rs`,
-`phalcom-semantic/src/match_semantics.rs`,
-`phalcom-semantic/src/checker/pattern.rs`,
-`phalcom-semantic/src/checker/coverage/{pattern,domain,usefulness}.rs`, and
-`phalcom-core/src/modules/semantic_lowering.rs`.
+Relevant files: `telos-ast/src/parser.rs`, `telos-ast/src/ast.rs`,
+`telos-semantic/src/match_semantics.rs`,
+`telos-semantic/src/checker/pattern.rs`,
+`telos-semantic/src/checker/coverage/{pattern,domain,usefulness}.rs`, and
+`telos-core/src/modules/semantic_lowering.rs`.
 
 ## 8. Scoped implementation diff
 

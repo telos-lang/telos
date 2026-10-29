@@ -7,26 +7,26 @@
 
 ## Defect
 
-`System.schedule(_)` (`phalcom-core/src/primitive/system.rs:56-63`) enqueues an
+`System.schedule(_)` (`telos-core/src/primitive/system.rs:56-63`) enqueues an
 already-constructed `Fiber` with no dedup and no status check. After the first drain runs
 the fiber to `Done`, the second drain pops the same `ObjRef` and calls `fiber_try`, whose
-pre-flight guard (`phalcom-core/src/primitive/fiber.rs:283-291`) returns
+pre-flight guard (`telos-core/src/primitive/fiber.rs:283-291`) returns
 `RuntimeError::NotAllowed("cannot resume a finished fiber")` **before** any entry code
 runs. That `Err` never reaches the try-mode capture (which only captures failures of the
 callee's own execution) — at the native root-drive pump it hits the `?` at
-`phalcom-core/src/vm/dispatch.rs:298` and terminates `VM::run`; in the `.ph` pump
-(`System.runScheduled`, `core.ph:1478-1485`) the bare `next.try()` raises uncaught into
+`telos-core/src/vm/dispatch.rs:298` and terminates `VM::run`; in the `.telos` pump
+(`System.runScheduled`, `core.telos:1478-1485`) the bare `next.try()` raises uncaught into
 the caller.
 
 Both pumps promise the opposite: "capture-not-propagate, so one scheduled task's uncaught
-raise cannot abort another" (`core.ph:1467-1469`,
-`tests/lang/concurrency/concurrency_sched_raising_fiber_does_not_abort_host.ph`). The
+raise cannot abort another" (`core.telos:1467-1469`,
+`tests/lang/concurrency/concurrency_sched_raising_fiber_does_not_abort_host.telos`). The
 promise holds for entry-body raises and breaks for resume refusals — two different error
 channels sharing one `PhResult`.
 
 ## Repro (observed 2026-07-20)
 
-```phalcom
+```telos
 const f = Fiber.new { System.print("ran") }
 System.schedule(f)
 System.schedule(f)
@@ -60,9 +60,9 @@ queued admission as well as active, blocked, parked, and terminal fibers. The
 queue is FIFO and scheduler-only dequeue/resume preserves the reservation, so a
 public `Fiber#try` cannot steal queued work.
 
-The permanent regression `concurrency_sched_duplicate_admission_isolated.ph`
+The permanent regression `concurrency_sched_duplicate_admission_isolated.telos`
 proves that duplicate admission is rejected without poisoning a healthy sibling.
 The C5 raw-authority regression also proves `System.nextScheduled` is no longer
 a public selector. Focused evidence:
-`cargo test -p phalcom-core --test language-corpus concurrency` passed both the
+`cargo test -p telos-core --test language-corpus concurrency` passed both the
 positive and negative concurrency lanes at C5.

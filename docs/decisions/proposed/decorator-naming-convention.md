@@ -18,7 +18,7 @@
 
 The tree already follows a rule nobody ratified: all twelve registered
 builtin decorators are lowercase (`@requires` … `@ignore`), and the one
-`Attribute` subclass in `core.ph` is Capitalized (`@On`). The library drafts
+`Attribute` subclass in `core.telos` is Capitalized (`@On`). The library drafts
 predate the rule and spell future Install/Runtime decorators lowercase
 (`@memoize`, `@traced`); the web draft collides its lowercase `@get`/`@delete`
 HTTP verbs with the builtin `@get` accessor derive (COLL-2) and puts `@on`
@@ -39,7 +39,7 @@ tiers, and different failure modes.
    class chain-walk (per [TDR — Attribute-class resolution is suffix-first: `@Name` resolves `NameAttribute`, then `Name`](./attribute-suffix-resolution.md)'s
    suffix-first rule once ratified).
 3. **`@On` is the sanctioned exception** — both a registry row and a
-   `core.ph` class; it is the bridge between the two worlds and stays
+   `core.telos` class; it is the bridge between the two worlds and stays
    Capitalized because it *is* a class.
 4. **Layout-tier builtins stay lowercase** even though they ship "library"
    behavior: `@lazy`, `@synchronized`, `@observable`, `@computed` are
@@ -64,7 +64,7 @@ tiers, and different failure modes.
 - Case carries meaning a reader can act on: lowercase = "the compiler is
   doing something here" (derive/weave/drop/layout), Capitalized = "an object
   is instantiated, retained, maybe hooked." That is the C#/.NET attribute
-  intuition mapped onto Phalcom's two-path mechanism.
+  intuition mapped onto Telos's two-path mechanism.
 - COLL-2 and COLL-4 dissolve (different paths / renamed); COLL-3 is
   *created* by this convention and resolved by PDR-0022 — the two records
   ratify together or the behavioral family's spelling stays undecidable.

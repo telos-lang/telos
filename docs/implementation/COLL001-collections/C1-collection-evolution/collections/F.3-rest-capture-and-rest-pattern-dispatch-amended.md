@@ -59,7 +59,7 @@ Current method-parameter syntax does **not** use a trailing colon to mark a labe
 
 Use forms such as:
 
-```phalcom
+```telos
 foo(*rest, x)
 foo(timeout, **rest)
 method(a, b, *rest, timeout, mode, **extra)
@@ -95,7 +95,7 @@ Block/closure rest parameters are deliberately out of scope for F.3.
 
 The current block syntax is based on parameter bars, for example:
 
-```phalcom
+```telos
 |x| { ... }
 ```
 
@@ -422,7 +422,7 @@ Required rules:
 
 Examples of valid conceptual declarations:
 
-```phalcom
+```telos
 sum(*numbers)
 method(a, *rest)
 method(timeout, **rest)
@@ -457,7 +457,7 @@ K = fixed ordered label prefix
 
 For a conceptual declaration:
 
-```phalcom
+```telos
 method(a, b, *rest, timeout, mode, **extra)
 ```
 
@@ -605,7 +605,7 @@ capture == Unit
 
 Examples:
 
-```phalcom
+```telos
 method(*args)        // method() -> args == ()
 method(**labels)     // no residual labels -> labels == ()
 method(***remaining) // no residual values/labels -> remaining == ()
@@ -619,7 +619,7 @@ Do not allocate an empty Tuple, List, Record, or Map.
 
 Conceptually:
 
-```phalcom
+```telos
 method(a, *rest)
 method(1, 2, 3)
 ```
@@ -645,7 +645,7 @@ not the bare value.
 
 Conceptually:
 
-```phalcom
+```telos
 method(timeout, **rest)
 ```
 
@@ -1436,7 +1436,7 @@ Exact file paths must follow repository HEAD. The expected components are:
 Likely area:
 
 ```text
-phalcom-core/src/method/
+telos-core/src/method/
 ```
 
 Modify:
@@ -1468,8 +1468,8 @@ Update:
 Likely areas:
 
 ```text
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/scope.rs
 ```
 
 Implement:
@@ -1486,7 +1486,7 @@ Implement:
 Likely area:
 
 ```text
-phalcom-core/src/vm/mod.rs
+telos-core/src/vm/mod.rs
 ```
 
 Implement/factor:
@@ -1506,7 +1506,7 @@ Implement/factor:
 Likely area:
 
 ```text
-phalcom-core/src/error.rs
+telos-core/src/error.rs
 ```
 
 Add structured F.3 declaration/install diagnostics.
@@ -1965,7 +1965,7 @@ Under repository GC stress facilities if available:
 
 Benchmark representative successful exact sends before/after F.3:
 
-```phalcom
+```telos
 obj.foo()
 obj.foo(a)
 obj.foo(a, b)
@@ -1990,16 +1990,16 @@ Use repository-current commands, approximately:
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-core
-cargo test -p phalcom-ast
-cargo test -p phalcom-core -- rest
-cargo test -p phalcom-core -- f3
+cargo test -p telos-core
+cargo test -p telos-ast
+cargo test -p telos-core -- rest
+cargo test -p telos-core -- f3
 ```
 
 If the repository uses an integration fixture:
 
 ```bash
-cargo test -p phalcom-core --test f3_rest_capture
+cargo test -p telos-core --test f3_rest_capture
 ```
 
 or the current equivalent.

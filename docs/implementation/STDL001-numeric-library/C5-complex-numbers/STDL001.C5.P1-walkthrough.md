@@ -16,14 +16,14 @@ decisions, then authorized commit/push after focused completion.
 
 ## Architecture and files
 
-- `numbers/capabilities.ph` declares independent closed operations and Int/Float
-  conformances. `numbers/complex.ph` owns the data family and behavior, including
+- `numbers/capabilities.telos` declares independent closed operations and Int/Float
+  conformances. `numbers/complex.telos` owns the data family and behavior, including
   exact IntegerPower witnesses for Int and Float applications.
-- `numbers/float_complex.ph` supplies scalar-pair normalization, scaled division,
+- `numbers/float_complex.telos` supplies scalar-pair normalization, scaled division,
   sign handling and polar construction without importing the Complex owner.
-- `math/complex/kernel.ph` implements sqrt, exp, log, log1p, trigonometric and
+- `math/complex/kernel.telos` implements sqrt, exp, log, log1p, trigonometric and
   hyperbolic functions, inverse functions and principal complex powers.
-  `package.ph` exports captured Families. Universe source/provider registration
+  `.telos` exports captured Families. Universe source/provider registration
   follows the existing optional-child architecture.
 - Compiler operators consume canonical conditional/trait proof products and
   preserve bilateral reflected decline. Rigid assumed-trait Self is specialized
@@ -62,9 +62,9 @@ binary64 inputs at 100–700 decimal digits.
 Final acceptance commands executed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test builtin_provider
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test builtin_provider
 ```
 
 Results: 12 Complex tests, one adjacent Float matrix and four provider tests
@@ -76,8 +76,8 @@ third-party capabilities, exact Int arithmetic, powers, Family capture and GC.
 Owning regressions executed during the final powers slice:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::numeric_values::integer_exactness_is_independent_of_heap_representation_without_float_coercion -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::numeric_values::integer_exactness_is_independent_of_heap_representation_without_float_coercion -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it -- --exact --nocapture
 ```
 
 Both passed and both were observed failing with the relevant correction absent.

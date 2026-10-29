@@ -21,7 +21,7 @@ Scope: **PLANNED** (dispatch-ready). Tier 0 of the performance strategy
 unsatisfiable without it. Write-set is test/bench/doc infrastructure only; it
 touches no runtime hot path, so it can land in parallel with unrelated units
 (no `vm.rs`/`heap.rs` write — but confirm no collision on `benchmarks/`,
-[[phalcom-concurrent-session-hazards]]).
+[[telos-concurrent-session-hazards]]).
 
 ## Role
 Turn the oral "~29× slower than Wren on Skynet" into a **reproducible, attributed,
@@ -33,7 +33,7 @@ against. Nothing here changes runtime behavior; it makes the runtime *measurable
 No surface semantics change, so no ADR is amended.
 
 ## Preconditions (verify on HEAD before building)
-- Confirm no `skynet.ph`, no criterion harness, no `benches/`, and no committed
+- Confirm no `skynet.telos`, no criterion harness, no `benches/`, and no committed
   baseline exist (they did not at authoring; a concurrent session may have added
   one — reconcile, don't duplicate).
 - Confirm `benchmarks/math/run.sh` is the only existing runner and is deliberately
@@ -44,7 +44,7 @@ No surface semantics change, so no ADR is amended.
   figure only" rather than inventing a number.
 
 ## Design
-- **Reproduce the gap in-repo.** Add `benchmarks/vm/skynet.ph` (the recursive
+- **Reproduce the gap in-repo.** Add `benchmarks/vm/skynet.telos` (the recursive
   1M-fiber program) plus two isolating micro-programs: an allocation-bound loop
   and a dispatch-bound loop (same send count, no fiber spawn) — so the profile can
   separate allocation cost from dispatch cost per §2's cost model.
@@ -55,22 +55,22 @@ No surface semantics change, so no ADR is amended.
   by-mechanism cost table. This is the deliverable that **ratifies or re-ranks**
   the Part II / §2 suspect ordering (tracing span, args `Vec`, dispatch lookup,
   unbounded heap). The ranking is a hypothesis until this table exists.
-- **Commit `BASELINE.md`** (under `benchmarks/vm/` or `docs/forge/`): Phalcom vs
+- **Commit `BASELINE.md`** (under `benchmarks/vm/` or `docs/forge/`): Telos vs
   Wren vs CPython wall-clock and peak RSS for Skynet, the criterion numbers, and
   the attribution table. Whole-process lifetime, not steady state (§2).
 - **A one-command runner** (`benchmarks/vm/run.sh` or a cargo alias) that
   reproduces every number, so "re-measure after each tier" (P1) is one command.
 
 ## Write-set (STOP-and-report if outside)
-- `benchmarks/vm/` — new: `skynet.ph`, micro-programs, `run.sh`, `BASELINE.md`.
-- `benches/` (or a `[[bench]]` target in `phalcom-core/Cargo.toml`) — criterion
+- `benchmarks/vm/` — new: `skynet.telos`, micro-programs, `run.sh`, `BASELINE.md`.
+- `benches/` (or a `[[bench]]` target in `telos-core/Cargo.toml`) — criterion
   benches. If adding criterion needs a `[dev-dependencies]` edit, that is in-scope;
   a change to any `src/*.rs` runtime file is **not** — STOP-and-report.
 - **No `src/` runtime edit. No golden change.** Floor: **+0**.
 
 ## Build order
-1. `skynet.ph` + micro-programs; confirm they run and reproduce a visible gap.
-2. `run.sh` one-command runner; record raw Phalcom/Wren/CPython numbers.
+1. `skynet.telos` + micro-programs; confirm they run and reproduce a visible gap.
+2. `run.sh` one-command runner; record raw Telos/Wren/CPython numbers.
 3. Criterion benches (send / arith / fiber).
 4. Attribution profile → cost table.
 5. `BASELINE.md` committing all of it. Commit per green step.
@@ -92,7 +92,7 @@ No surface semantics change, so no ADR is amended.
   build for an apples-to-apples number, or record upstream figures with a
   provenance note? Recommend local build where feasible; annotate provenance
   either way (no oral numbers — the very problem this unit closes).
-- **DEC-BENCH-C — where `skynet.ph` lives.** `benchmarks/vm/` (new) vs
+- **DEC-BENCH-C — where `skynet.telos` lives.** `benchmarks/vm/` (new) vs
   `benchmarks/` root. Recommend `benchmarks/vm/` to separate perf programs from the
   math-identity correctness corpus.
 
@@ -104,7 +104,7 @@ No surface semantics change, so no ADR is amended.
   comparable across the roadmap; no baseline that bakes in a specific build config.
 
 ## Return shape (implementer)
-commit SHA(s) · the reproduced Skynet gap (Phalcom/Wren/CPython, wall-clock + RSS)
+commit SHA(s) · the reproduced Skynet gap (Telos/Wren/CPython, wall-clock + RSS)
 · the attribution cost table and whether it **ratifies or re-ranks** the §2 suspect
 order · criterion numbers (send/arith/fiber) · confirmation of zero `src/` runtime
 edit and zero golden change · verify + `cargo doc` tails · write-set confirm.

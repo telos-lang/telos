@@ -22,7 +22,7 @@ fixture. Inline fixture execution across the 14 tests totaled **3.31s**.
 
 The separately timed complexity test passed and took **469.54s to execute**
 its 4,850-byte fixture. That fixture constructs maps up to 32,768 entries in
-Phalcom source. The randomized model test is the other compile outlier: its
+Telos source. The randomized model test is the other compile outlier: its
 generated 92,609-byte fixture took 82.80s to compile and 2.50s to execute.
 
 The observed costs point to two separate contributors: repeated semantic
@@ -40,7 +40,7 @@ than a complete profile.
 - **Cargo profile:** test profile, unoptimized/debug. No `--release` run was
   performed.
 - **Environment:** `RUSTFLAGS=''`, `RUSTC_WRAPPER=''`, feature
-  `test-timings`, and `PHALCOM_TEST_TIMINGS=1`.
+  `test-timings`, and `TELOS_TEST_TIMINGS=1`.
 - **Scheduling:** one test thread, so the cold first VM and warm later VMs are
   easy to distinguish. This intentionally differs from the earlier recorded
   15-test run, which used three test threads.
@@ -48,8 +48,8 @@ than a complete profile.
 The completed command was:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' PHALCOM_TEST_TIMINGS=1 \
-  cargo test -p phalcom-core --features test-timings --test core core_range_map \
+RUSTFLAGS='' RUSTC_WRAPPER='' TELOS_TEST_TIMINGS=1 \
+  cargo test -p telos-core --features test-timings --test core core_range_map \
   -- --nocapture --test-threads=1 --skip complexity
 ```
 
@@ -57,7 +57,7 @@ The test binary's `--list` output confirmed **14 selected tests**. The
 complexity test was excluded from this completed run by name; its source test
 was not removed or edited.
 
-The timer was added to `phalcom-core/tests/support/vm.rs::run_inline`, behind
+The timer was added to `telos-core/tests/support/vm.rs::run_inline`, behind
 the `test-timings` feature. It measures wall time for `VM::new()`, the existing
 bootstrap subphases, `ProgramCompiler::compile_entry_selection`, and
 `vm.run_compiled`. The `vm_unaccounted` value is the `VM::new()` wall time minus
@@ -151,18 +151,18 @@ distinct fixture. For each call the helper:
 compilation. The inline analyzer parses the fixture, constructs a synthetic
 project universe, loads the selected source-authored Universe conformance
 modules, links their interfaces, and calls
-`phalcom_semantic::analyze_workspace`. That path is repeated for every fixture
+`telos_semantic::analyze_workspace`. That path is repeated for every fixture
 because the helper invokes the one-shot compile API separately; it does not
 share a `ProgramCompilationSession` between tests.
 
 The code references are:
 
-- `phalcom-core/tests/support/vm.rs` — timings and `run_inline`.
-- `phalcom-core/src/modules/compile.rs` — `ProgramCompiler::compile_entry_selection`
+- `telos-core/tests/support/vm.rs` — timings and `run_inline`.
+- `telos-core/src/modules/compile.rs` — `ProgramCompiler::compile_entry_selection`
   and inline analysis/linking.
-- `phalcom-core/tests/core/collections/range_map.rs` — the 1,050-operation
+- `telos-core/tests/core/collections/range_map.rs` — the 1,050-operation
   randomized fixture and 32,768-entry complexity fixture.
-- `phalcom-core/src/vm/bootstrap.rs` — existing per-VM bootstrap timers.
+- `telos-core/src/vm/bootstrap.rs` — existing per-VM bootstrap timers.
 
 During the first measured fixture's compile, a one-second macOS `sample` showed
 active frames in `analyze_workspace`, `SemanticWorkspaceSession::update`, and

@@ -2,19 +2,19 @@
 
 **Status:** Proposed for implementation  
 **Decision:** Option B — canonical contract consolidation  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Branch:** `main`  
 **Grounded HEAD:** `9b30ec324d4361128f285154fe236e25746df750`  
 **Grounded date:** 2026-08-28  
-**Scope:** `phalcom-semantic` declaration contracts, callable parameters/returns, source attachment, formal body entry, advisory propagation, field observations, editor presentation, and the `phalcom-lsp` inlay-hint consumer.
+**Scope:** `telos-semantic` declaration contracts, callable parameters/returns, source attachment, formal body entry, advisory propagation, field observations, editor presentation, and the `telos-lsp` inlay-hint consumer.
 
 ---
 
 ## 1. Executive Decision
 
-Phalcom will adopt one canonical declaration-contract model inside `phalcom-semantic`.
+Telos will adopt one canonical declaration-contract model inside `telos-semantic`.
 
-A source or native declaration is lowered once into a canonical contract product. Formal body analysis consumes that product. Advisory analysis may consume formal products one-way as non-authoritative baselines and combine them with runtime-shape observations. Source indexes attach canonical declaration and analysis identities to exact source sites. Editor queries compose those products. `phalcom-lsp` renders the query result and does not reconstruct declaration semantics from the AST.
+A source or native declaration is lowered once into a canonical contract product. Formal body analysis consumes that product. Advisory analysis may consume formal products one-way as non-authoritative baselines and combine them with runtime-shape observations. Source indexes attach canonical declaration and analysis identities to exact source sites. Editor queries compose those products. `telos-lsp` renders the query result and does not reconstruct declaration semantics from the AST.
 
 The normative dataflow is:
 
@@ -45,7 +45,7 @@ immutable SemanticSnapshot
 protocol-neutral editor queries
         │
         ▼
-phalcom-lsp protocol rendering
+telos-lsp protocol rendering
 ```
 
 The reverse directions are forbidden:
@@ -79,9 +79,9 @@ This produces observable failures:
 5. advisory parameter entry can remain `Unknown` even when formal analysis has a valid source contract.
 6. `_field = parameter` cannot reliably infer the unannotated field's advisory shape from `parameter: String`.
 7. annotated callable parameters can still receive inlay hints because they participate in both the generic binding pass and callable-parameter pass.
-8. `phalcom-lsp` owns `ExplicitAnnotationIndex`, which is source-semantic metadata that belongs in `phalcom-semantic`.
+8. `telos-lsp` owns `ExplicitAnnotationIndex`, which is source-semantic metadata that belongs in `telos-semantic`.
 
-The problem is not that Phalcom has formal, advisory, source, and presentation products. Those products answer different questions and should remain distinct. The defect is that ownership and derivation between them are incomplete.
+The problem is not that Telos has formal, advisory, source, and presentation products. Those products answer different questions and should remain distinct. The defect is that ownership and derivation between them are incomplete.
 
 ---
 
@@ -91,7 +91,7 @@ The implementation at the grounded HEAD establishes the following constraints.
 
 ### 3.1 Canonical semantic signatures are complete-only
 
-`phalcom-semantic/src/signature.rs` currently defines:
+`telos-semantic/src/signature.rs` currently defines:
 
 ```rust
 pub struct CallableParameterSemantic {
@@ -111,11 +111,11 @@ pub struct CallableSemanticSignature {
 }
 ```
 
-`phalcom-semantic/src/db/query.rs::semantic_signature_from_surface` returns `None` when `dispatch::CallableSignature::has_complete_types()` is false. The canonical query therefore cannot publish a partially known callable.
+`telos-semantic/src/db/query.rs::semantic_signature_from_surface` returns `None` when `dispatch::CallableSignature::has_complete_types()` is false. The canonical query therefore cannot publish a partially known callable.
 
 ### 3.2 Binding contract origin mixes unrelated axes
 
-`phalcom-semantic/src/checker/binding.rs` currently defines:
+`telos-semantic/src/checker/binding.rs` currently defines:
 
 ```rust
 pub enum BindingContractOrigin {
@@ -131,7 +131,7 @@ pub enum BindingContractOrigin {
 
 ### 3.3 Body analysis loses source provenance and range
 
-`phalcom-semantic/src/checker/body.rs` obtains `dispatch::CallableSignature`, then performs:
+`telos-semantic/src/checker/body.rs` obtains `dispatch::CallableSignature`, then performs:
 
 ```rust
 for param in &sig.parameters {
@@ -155,7 +155,7 @@ Thus a source annotation can resolve correctly in declaration analysis but becom
 
 ### 3.4 Source metadata is too lossy
 
-`phalcom-semantic/src/source_index/scope.rs` currently stores:
+`telos-semantic/src/source_index/scope.rs` currently stores:
 
 ```rust
 pub struct CallableSourceInfo {
@@ -188,15 +188,15 @@ There is also no annotation range on ordinary source bindings.
 
 ### 3.6 Advisory parameter entry is observation-first
 
-`phalcom-semantic/src/session.rs` builds `seed_bindings` for callable parameters from `parameter_facts` (joined caller contributions). If no observation exists it seeds `AdvisoryFact::unknown()` for that parameter binding.
+`telos-semantic/src/session.rs` builds `seed_bindings` for callable parameters from `parameter_facts` (joined caller contributions). If no observation exists it seeds `AdvisoryFact::unknown()` for that parameter binding.
 
 The crate already provides `advisory_fact_from_formal` and `AdvisoryOrigin::FormalFact`, so the missing behavior is wiring rather than a new semantic authority.
 
 ### 3.7 Field write propagation already exists
 
-`phalcom-semantic/src/advisory/analyzer.rs` evaluates assignment RHS facts and notifies `field_observer` for implicit field assignments. `advisory/flow.rs` accumulates them into `field_writes`. Therefore:
+`telos-semantic/src/advisory/analyzer.rs` evaluates assignment RHS facts and notifies `field_observer` for implicit field assignments. `advisory/flow.rs` accumulates them into `field_writes`. Therefore:
 
-```phalcom
+```telos
 setName(name: String) {
     _name = name
 }
@@ -206,7 +206,7 @@ does not require special-case "parameter-to-field" inference. Once `name` has a 
 
 ### 3.8 LSP annotation suppression is still reconstructed
 
-`phalcom-lsp/src/inlay_hints.rs` defines `ExplicitAnnotationIndex`, walks the AST, and separately records binding, parameter, field, and return annotations.
+`telos-lsp/src/inlay_hints.rs` defines `ExplicitAnnotationIndex`, walks the AST, and separately records binding, parameter, field, and return annotations.
 
 The canonical hint path then traverses generic source bindings and callable parameters independently. Method/setter/index parameters are both lexical bindings and callable parameters, so this creates overlapping presentation ownership.
 
@@ -224,7 +224,7 @@ Source/native declarations lower to a canonical contract product. Dispatch surfa
 
 A valid callable declaration has a canonical semantic signature even when individual slots are unknown, dynamic, unresolved, or not yet inferred.
 
-```phalcom
+```telos
 process(value: String) {
     unknownThing()
 }
@@ -252,7 +252,7 @@ No enum may require choosing between those two facts.
 
 For:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -282,7 +282,7 @@ If a parameter has a known formal contract and no narrower valid observation, ad
 
 For:
 
-```phalcom
+```telos
 consume(value: Animal) {}
 consume(Dog.new())
 ```
@@ -311,7 +311,7 @@ Each declaration has exactly one owner for an ordinary type hint:
 
 ### G12 — LSP is a protocol renderer
 
-`phalcom-lsp` must not parse source annotations to decide semantic hint ownership or explicitness.
+`telos-lsp` must not parse source annotations to decide semantic hint ownership or explicitness.
 
 ---
 
@@ -322,14 +322,14 @@ This work does NOT:
 - redesign generic inference;
 - redesign the type-relation/prover engine;
 - promote advisory field observations into formal field contracts;
-- change Phalcom source syntax;
+- change Telos source syntax;
 - add closure parameter annotation syntax;
 - redesign effect or termination analysis;
 - redesign constructor identity;
 - change the formal rule that source annotations are assumptions when the checker lacks independent evidence;
 - merge formal and advisory lattices;
 - make advisory disagreement a second hard diagnostic;
-- complete every remaining `phalcom-lsp` retirement task unrelated to these declaration/presentation paths.
+- complete every remaining `telos-lsp` retirement task unrelated to these declaration/presentation paths.
 
 ---
 
@@ -378,7 +378,7 @@ What semantic role the lexical binding serves. This is not the same as contract 
 
 ### 7.1 Add `CallableParameterId`
 
-Add to `phalcom-semantic/src/identity.rs`:
+Add to `telos-semantic/src/identity.rs`:
 
 ```rust
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -411,7 +411,7 @@ Names are presentation metadata, not parameter identity.
 
 ## 8. Canonical Contract Model
 
-Create `phalcom-semantic/src/contract.rs`.
+Create `telos-semantic/src/contract.rs`.
 
 ### 8.1 `ContractType`
 
@@ -515,7 +515,7 @@ The conversion preserves why the fact is assumed/established rather than flatten
 
 ## 9. Canonical Signature Changes
 
-Modify `phalcom-semantic/src/signature.rs`.
+Modify `telos-semantic/src/signature.rs`.
 
 ### 9.1 Parameter identity and contract
 
@@ -744,7 +744,7 @@ The semantic rule is unchanged:
 
 For a source-annotated parameter:
 
-```phalcom
+```telos
 foo(value: String) {}
 ```
 
@@ -816,7 +816,7 @@ to `SourceBindingInfo`.
 
 For a destructuring declaration with one annotation:
 
-```phalcom
+```telos
 let (x, y): (Int, String) = pair
 ```
 
@@ -1032,7 +1032,7 @@ A snapshot must never contain a new canonical contract table paired with a stale
 
 ## 18. Editor Type-Hint Query
 
-Extend `phalcom-semantic/src/editor.rs` with protocol-neutral type-hint products.
+Extend `telos-semantic/src/editor.rs` with protocol-neutral type-hint products.
 
 ### 18.1 Types
 
@@ -1092,13 +1092,13 @@ It does not accept a `Program` solely for annotation suppression.
 
 ### 18.4 Formal/advisory precedence is presentation policy
 
-The editor query returns both channels. `phalcom-lsp` may continue to prefer renderable formal facts over advisory facts and respect `HintPolicy::Stable`/`All`.
+The editor query returns both channels. `telos-lsp` may continue to prefer renderable formal facts over advisory facts and respect `HintPolicy::Stable`/`All`.
 
 ---
 
 ## 19. LSP Cutover
 
-`phalcom-lsp/src/inlay_hints.rs` canonical request handling becomes:
+`telos-lsp/src/inlay_hints.rs` canonical request handling becomes:
 
 ```text
 RequestContext
@@ -1128,7 +1128,7 @@ The following are acceptance requirements.
 
 ### S1 — Unannotated parameter with caller evidence
 
-```phalcom
+```telos
 class A {
     use(x) { x }
 }
@@ -1146,7 +1146,7 @@ parameter type hint may show String
 
 ### S2 — Annotated parameter, no callers
 
-```phalcom
+```telos
 class A {
     use(x: String) { x }
 }
@@ -1163,7 +1163,7 @@ no ordinary parameter inlay
 
 ### S3 — Annotated supertype, narrower caller observation
 
-```phalcom
+```telos
 class Animal {}
 class Dog is Animal {}
 
@@ -1189,7 +1189,7 @@ no parameter inlay because annotation is explicit
 
 ### S4 — Incompatible caller
 
-```phalcom
+```telos
 class Consumer {
     use(value: String) {}
 }
@@ -1208,7 +1208,7 @@ effective parameter seed does not become String | Int
 
 ### S5 — Annotated parameter flows to unannotated field
 
-```phalcom
+```telos
 class User {
     _name
 
@@ -1230,7 +1230,7 @@ field may show inferred String hint
 
 ### S6 — Partial callable
 
-```phalcom
+```telos
 class A {
     run(value: String) {
         unknownThing()
@@ -1250,7 +1250,7 @@ editor recognizes annotation
 
 ### S7 — Annotated local with more-specific initializer
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1265,7 +1265,7 @@ no ordinary binding inlay
 
 ### S8 — Unannotated destructuring
 
-```phalcom
+```telos
 let pair = (1, "x")
 let (x, y) = pair
 ```
@@ -1279,7 +1279,7 @@ parameter-owner changes do not suppress destructuring hints
 
 ### S9 — Annotated destructuring
 
-```phalcom
+```telos
 let (x, y): (Int, String) = pair
 ```
 
@@ -1352,7 +1352,7 @@ The contract model should improve explanation fidelity without redesigning the e
 
 A mismatch such as:
 
-```phalcom
+```telos
 foo(value: String) {}
 foo(1)
 ```
@@ -1409,7 +1409,7 @@ Add focused tests for:
 Extend/create tests under:
 
 ```text
-phalcom-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/integration/
 ```
 
 for:
@@ -1424,7 +1424,7 @@ for:
 
 ### 24.3 LSP tests
 
-Update `phalcom-lsp/tests/stage6_inlay_hints.rs` and professional presentation tests to assert:
+Update `telos-lsp/tests/stage6_inlay_hints.rs` and professional presentation tests to assert:
 
 - annotated bindings/parameters/fields/returns do not receive ordinary type hints;
 - unannotated parameters receive one hint, not two;
@@ -1462,7 +1462,7 @@ The implementation is complete only when all are true:
 9. annotated parameter → unannotated field propagation produces advisory field type.
 10. explicit annotations suppress ordinary type hints without erasing semantic facts.
 11. each declaration has one type-hint presentation owner.
-12. `phalcom-lsp` no longer reconstructs annotation suppression from AST for the canonical path.
+12. `telos-lsp` no longer reconstructs annotation suppression from AST for the canonical path.
 13. incremental dependency tests show parameter annotation edits invalidate only the necessary semantic closure.
 14. all targeted semantic and LSP suites pass.
 15. no temporary reverse-authority adapter remains.

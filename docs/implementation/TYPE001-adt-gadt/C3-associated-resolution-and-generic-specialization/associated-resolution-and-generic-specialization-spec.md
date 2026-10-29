@@ -3,7 +3,7 @@
 
 **Status:** Technical specification / requirements analysis  
 **Series:** ADT/GADT + Associated Lookup, Part 3 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified planning branch:** `feat/adts`  
 **Verified planning baseline:** `2c8b5840fc5a864968cb2a832540fbcba868d9f8`  
 **Baseline commit:** `docs: reorganize language specifications`  
@@ -15,11 +15,11 @@
 
 Part 1 made `enum`, `@variant`, and the associated-lookup grammar explicit in the AST. Part 2 specifies the declaration universe that Part 3 consumes: enum roots, variants, exact-case types, GADT case environments, variant constructor signatures, associated family identities, associated family publication, visibility, and closed-enum requirements.
 
-Part 3 establishes what associated expressions mean to `phalcom-semantic`.
+Part 3 establishes what associated expressions mean to `telos-semantic`.
 
 After Part 3, the compiler must be able to analyze and type expressions such as:
 
-```phalcom
+```telos
 Option<Int>::None
 Option<Int>::None()
 Option<Int>::None::()
@@ -35,7 +35,7 @@ Expr<Int>::Int(42)
 
 and reject expressions such as:
 
-```phalcom
+```telos
 value::Some                 # ordinary runtime value is not an associated owner
 Expr<String>::Int(42)       # GADT result conflicts with explicit owner specialization
 Option::Missing::*          # no such associated family
@@ -121,7 +121,7 @@ The following decisions are normative.
 
 `>>` is intentionally not redesigned here.
 
-A future live provider/rebindable capability abstraction is also deferred. Phalcom currently does not support monkey-patching methods by adding/removing/replacing them during ordinary execution, and Part 3 must not introduce such a feature indirectly.
+A future live provider/rebindable capability abstraction is also deferred. Telos currently does not support monkey-patching methods by adding/removing/replacing them during ordinary execution, and Part 3 must not introduce such a feature indirectly.
 
 ## 3.2 `::` has static semantics
 
@@ -137,7 +137,7 @@ Class-side behavior remains behavior. If behavior is inherited, an associated re
 
 Example:
 
-```phalcom
+```telos
 class Base {
     @class
     build() { ... }
@@ -157,7 +157,7 @@ class Derived is Base {
 
 The effective static family for:
 
-```phalcom
+```telos
 Derived::build::*
 ```
 
@@ -181,7 +181,7 @@ Direct associated declarations, including enum variants, do not inherit.
 
 For a variant family:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -199,7 +199,7 @@ all three exact members belong to one `None` family:
 
 ## 3.5 Getter and zero-argument method are never conflated
 
-```phalcom
+```telos
 Owner::name       # exact getter #name
 Owner::name::     # explicit alias for exact getter #name
 Owner::name::()   # exact zero-argument method #name()
@@ -210,13 +210,13 @@ A family invocation with `()` never selects a getter merely because the getter t
 
 ## 3.6 Singleton and constructor variants are distinct
 
-```phalcom
+```telos
 @variant None
 ```
 
 is a canonical singleton value represented by selector `#None`.
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -230,7 +230,7 @@ Variant constructors must not be smuggled into `CallableId` merely to reuse meth
 
 ## 3.8 Exact known associated calls should bypass family reification
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -299,7 +299,7 @@ The landed AST still contains comments near the new associated nodes referring t
 
 ## 5.1 Existing call analysis is the canonical application engine
 
-`phalcom-semantic/src/checker/call.rs` already owns:
+`telos-semantic/src/checker/call.rs` already owns:
 
 - `ApplicationArgument`;
 - `static_call_shape`;
@@ -448,7 +448,7 @@ If the Part 2 WIP implementation materially diverges from these shapes, reconcil
 
 Part 3 is complete when all of the following are true.
 
-1. `AssociatedLookupExpr` and `AssociatedInvokeExpr` are formally analyzed by `phalcom-semantic`.
+1. `AssociatedLookupExpr` and `AssociatedInvokeExpr` are formally analyzed by `telos-semantic`.
 2. `::` resolves only declaration-backed type-form owners.
 3. Bare and partially applied generic type forms are valid associated owners.
 4. Ordinary runtime values do not gain associated lookup from their runtime class.
@@ -537,7 +537,7 @@ Part 1 represents explicit generic type-form expressions such as `Option<Int>` a
 
 For:
 
-```phalcom
+```telos
 Option::Some
 ```
 
@@ -592,7 +592,7 @@ The exact Rust shape is flexible.
 
 For:
 
-```phalcom
+```telos
 Result<Int>::Ok
 ```
 
@@ -610,14 +610,14 @@ Do not invent fresh anonymous declaration identities for specializations.
 
 An ordinary runtime value is not an associated owner:
 
-```phalcom
+```telos
 const x = Option::Some(1)
 x::Some                 # invalid
 ```
 
 A generic type parameter is not declaration-backed merely because its kind is known:
 
-```phalcom
+```telos
 method<T: Type>(...) {
     T::make              # unsupported in Part 3 unless a future associated constraint proves a declaration family
 }
@@ -696,7 +696,7 @@ A first-class associated family is not merely an overloaded function.
 
 Example:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant None()
@@ -734,7 +734,7 @@ The value type describes what member operations the family supports.
 
 Two unrelated families may have structurally compatible types while retaining different denotations.
 
-This follows the existing Phalcom distinction between type knowledge and semantic denotation.
+This follows the existing Telos distinction between type knowledge and semantic denotation.
 
 ## 12.3 Canonical family type
 
@@ -847,7 +847,7 @@ No source annotation syntax for family types is required in Part 3.
 
 ## 13.1 Named getter lookup
 
-```phalcom
+```telos
 Owner::name
 Owner::name::
 ```
@@ -862,7 +862,7 @@ Absence of `#name` is an exact-member error. It does not mean “return the whol
 
 ## 13.2 Exact method lookup
 
-```phalcom
+```telos
 Owner::name::()
 Owner::name::(_)
 Owner::name::(_, reason)
@@ -880,7 +880,7 @@ No extra dynamic family-search layer is introduced.
 
 For a variant member whose Part 2 shape is singleton:
 
-```phalcom
+```telos
 Option<Int>::None
 ```
 
@@ -894,7 +894,7 @@ There is no `VariantConstructorId` for this member.
 
 For behavioral getter:
 
-```phalcom
+```telos
 Math::pi
 ```
 
@@ -902,7 +902,7 @@ associated lookup reifies the exact getter callable/member. It does **not** exec
 
 After exact reification:
 
-```phalcom
+```telos
 (Math::pi)()
 ```
 
@@ -910,7 +910,7 @@ is ordinary invocation of the already-selected getter callable.
 
 This differs from family invocation:
 
-```phalcom
+```telos
 Math::pi::*()
 ```
 
@@ -918,7 +918,7 @@ which asks the family for Method selector `#pi()`. If no `#pi()` member exists, 
 
 ## 13.6 Exact variant constructor lookup
 
-```phalcom
+```telos
 Option<Int>::Some::(_)
 ```
 
@@ -932,7 +932,7 @@ It must not fabricate a class-side method `CallableId`.
 
 ## 14.1 Syntax
 
-```phalcom
+```telos
 Owner::name::*
 ```
 
@@ -976,7 +976,7 @@ Attempting `family()` should produce a family call-shape diagnostic, not claim t
 
 For:
 
-```phalcom
+```telos
 Response::Error("failed")
 ```
 
@@ -1015,7 +1015,7 @@ Therefore, for family:
 
 these resolve as:
 
-```phalcom
+```telos
 Option::None        # #None singleton
 Option::None()      # #None() constructor
 Option::None(1)     # #None(_) constructor
@@ -1023,7 +1023,7 @@ Option::None(1)     # #None(_) constructor
 
 and:
 
-```phalcom
+```telos
 Option::None::*()   # #None()
 ```
 
@@ -1067,7 +1067,7 @@ When the family expression is syntactically immediate and owner specialization i
 
 A call on a stored family is not itself an `AssociatedLookupExpr` or `AssociatedInvokeExpr`:
 
-```phalcom
+```telos
 const f = Derived<Int>::build::*
 const x = f(value)
 ```
@@ -1173,7 +1173,7 @@ Part 3 must combine:
 
 Example:
 
-```phalcom
+```telos
 Option<Int>::Some(42)
 ```
 
@@ -1187,7 +1187,7 @@ from the owner.
 
 Example:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -1202,7 +1202,7 @@ from the constructor parameter.
 
 Example:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::None
 ```
 
@@ -1220,7 +1220,7 @@ An unsaturated declaration is not itself “unknown.” Its type constructor and
 
 For:
 
-```phalcom
+```telos
 Result<Int>::Ok
 ```
 
@@ -1236,7 +1236,7 @@ Do not require the owner form to be fully saturated before associated lookup.
 
 For example:
 
-```phalcom
+```telos
 class Base<T> {
     @class make(_ value: T) -> T { value }
 }
@@ -1275,7 +1275,7 @@ is completely known and is a valid associated owner.
 
 Likewise, the declaration template for:
 
-```phalcom
+```telos
 Option::Some::(_)
 ```
 
@@ -1295,7 +1295,7 @@ The associated instantiation layer must preserve residual declaration binders to
 
 These must work independently of the unresolved reification policy:
 
-```phalcom
+```telos
 Option::Some(42)
 Option<Int>::Some::(_)
 Option<Int>::Some::*
@@ -1309,7 +1309,7 @@ Never turn an unresolved declaration parameter into `Dynamic`, `Object`, `Any`, 
 
 Before implementation commits to the behavior of:
 
-```phalcom
+```telos
 const f = Option::Some::*
 const g = Option::Some::(_)
 ```
@@ -1343,7 +1343,7 @@ Cost: the formal value-type/instantiation layer needs a truthful rank-1 scheme r
 
 ## 19.4 Direct invocation remains a separate question
 
-A performed invocation that leaves a result-relevant declaration parameter unsolved, for example conceptually `Result::Ok(1)` where `E` appears only in `Result<Int,E>`, cannot be made precise merely by calling the declaration polymorphic. Unless Phalcom separately ratifies an existential result model, the direct call remains underconstrained when owner + arguments + expected result + GADT facts cannot solve `E`.
+A performed invocation that leaves a result-relevant declaration parameter unsolved, for example conceptually `Result::Ok(1)` where `E` appears only in `Result<Int,E>`, cannot be made precise merely by calling the declaration polymorphic. Unless Telos separately ratifies an existential result model, the direct call remains underconstrained when owner + arguments + expected result + GADT facts cannot solve `E`.
 
 Do not confuse this concrete-result problem with G1's stored-declaration polymorphism.
 
@@ -1359,7 +1359,7 @@ Once G1 is recorded, the implementation spec/plan may select the corresponding r
 
 Consider:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
 }
@@ -1369,7 +1369,7 @@ Part 2 publishes the result template and case environment proving the case inhab
 
 Part 3 must enforce:
 
-```phalcom
+```telos
 Expr::Int(42)          # valid, result exact case of Expr<Int>
 Expr<Int>::Int(42)     # valid
 Expr<String>::Int(42)  # invalid
@@ -1379,7 +1379,7 @@ The invalid case is not merely a payload argument mismatch. The explicit associa
 
 The same compatibility check applies when reifying the constructor:
 
-```phalcom
+```telos
 Expr<String>::Int::(_)
 ```
 
@@ -1527,7 +1527,7 @@ A first-class associated value needs more provenance than the nominal declaratio
 
 This matters immediately for inheritance, generics, and capability capture. For example:
 
-```phalcom
+```telos
 const f = Derived<Int>::build::*
 f(...)
 ```
@@ -1635,7 +1635,7 @@ Part 3 associated construction/acquisition consumes the **construction** axis.
 
 For a singleton variant:
 
-```phalcom
+```telos
 Enum::Secret
 ```
 
@@ -1864,7 +1864,7 @@ Those representation choices must not alter Part 3 semantic identity.
 
 ## 33.1 Singleton versus zero-argument constructor
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant None()
@@ -1898,7 +1898,7 @@ Option<Int>::None::()
 
 ## 33.2 Bare generic constructor invocation
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
 }
@@ -1920,7 +1920,7 @@ No `Dynamic` defaulting.
 
 ## 33.3 Expected-result inference for singleton
 
-```phalcom
+```telos
 const x: Option<Int> = Option::None
 ```
 
@@ -1935,7 +1935,7 @@ publish ExactCase(#None, Option<Int>)
 
 ## 33.4 Partially applied owner
 
-```phalcom
+```telos
 enum Result<T, E> {
     @variant Ok(_ value: T)
 }
@@ -1953,7 +1953,7 @@ For an owner such as `Result<Int>` the resolver keeps `E` residual and requires 
 
 ## 33.5 GADT conflict
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
 }
@@ -1966,7 +1966,7 @@ const bad = Expr<String>::Int(1)
 
 ## 33.6 Effective inherited behavioral family
 
-```phalcom
+```telos
 class Base {
     @class build() -> Base { ... }
     @class build(_ value: Int) -> Base { ... }
@@ -1992,7 +1992,7 @@ No `Class` instance behavior is appended to this lookup.
 
 ## 33.7 Exact getter versus family call
 
-```phalcom
+```telos
 class Math {
     @class
     get pi -> Float { ... }
@@ -2007,7 +2007,7 @@ The first exact lookup resolves `#pi` as a behavioral getter callable. The famil
 
 ## 33.8 Family as higher-order value
 
-```phalcom
+```telos
 const make = Option<Int>::Some::*
 const a = make(1)
 ```
@@ -2029,7 +2029,7 @@ No runtime associated search is performed.
 
 ## 33.9 Dynamic pack
 
-```phalcom
+```telos
 const f = Response::Error::*
 f(*args)
 ```
@@ -2226,7 +2226,7 @@ Rejected as an *implicit* side effect. Part 3 preserves residual declaration bin
 
 Part 3 is accepted only when all of these statements are true in code and tests.
 
-1. `phalcom-semantic` analyzes every Part 1 associated AST form.
+1. `telos-semantic` analyzes every Part 1 associated AST form.
 2. `::` target discovery never falls back to ordinary message dispatch.
 3. declaration-backed unsaturated/partial type forms can own associated lookup.
 4. runtime values without `TypeForm` denotation cannot use associated lookup merely from runtime class type.
@@ -2299,4 +2299,4 @@ STATIC EFFECTIVE FAMILY
                                        PART 4 LOWERING
 ```
 
-This preserves Phalcom's object/message model and functional first-class callable model simultaneously: `.` owns dynamic behavior, `::` owns static associated identity, families are stable structural capabilities, and variants remain exact data constructors rather than fake methods.
+This preserves Telos's object/message model and functional first-class callable model simultaneously: `.` owns dynamic behavior, `::` owns static associated identity, families are stable structural capabilities, and variants remain exact data constructors rather than fake methods.

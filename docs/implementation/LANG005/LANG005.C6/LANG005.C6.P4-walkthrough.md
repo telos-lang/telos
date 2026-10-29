@@ -35,7 +35,7 @@ staging, followed by T9 focused stabilization and records.
 | `incremental::derived_conformance` | 8 passed |
 | `language::derived_conformance` | 11 passed |
 | `language::conditional_conformance` | 10 passed |
-| affected-crate `cargo check` (`phalcom-modules`, `phalcom-semantic`, `phalcom-core`) | passed |
+| affected-crate `cargo check` (`telos-modules`, `telos-semantic`, `telos-core`) | passed |
 | language-corpus `iteration_negative` and `iteration_disasm` | passed |
 
 The positive `language-corpus::iteration` lane is `BASELINE_BLOCKED`: it fails

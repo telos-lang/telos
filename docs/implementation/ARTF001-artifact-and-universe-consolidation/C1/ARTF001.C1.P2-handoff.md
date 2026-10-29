@@ -20,7 +20,7 @@ prepared: 2026-10-19
 
 P2 is **`IN_PROGRESS / PARTIAL / FOCUSED_TESTED`**. The P2 audit at `ea136a0b` is correct: the existing code establishes a substantial portable artifact substrate, but it does not yet satisfy P2's live semantic/query import or whole-load accounting contract. Do not start P3 or describe P2 as complete.
 
-The current checkout is branch `feat/artifact-universe-consolidation`, based at Git `HEAD` `ea136a0b5320c0a1c7ac78de5dc798b9d58e3b95`, with P2 closure work in the index and working tree. It includes `phalcom-type-meta` allocation changes and the derive crate, as well as artifact and semantic follow-up edits.
+The current checkout is branch `feat/artifact-universe-consolidation`, based at Git `HEAD` `ea136a0b5320c0a1c7ac78de5dc798b9d58e3b95`, with P2 closure work in the index and working tree. It includes `telos-type-meta` allocation changes and the derive crate, as well as artifact and semantic follow-up edits.
 
 ## Architecture decision to preserve
 
@@ -33,7 +33,7 @@ The P2.R1 architecture review found a second issue: module rows identify paths b
 - P2.T12 source-based regressions passed: CLI smoke, SlotMap runtime package, and the focused Parse package test.
 - Added `query_fingerprint_abi` to the canonical compatibility identity check.
 - Routed metadata decoding through the shared allocation budget and retained typed allocation errors.
-- Removed a duplicate `From<MetadataValidationError>` implementation and a stale check for a header field that does not exist in current main; `phalcom-type-meta` now checks and tests successfully.
+- Removed a duplicate `From<MetadataValidationError>` implementation and a stale check for a header field that does not exist in current main; `telos-type-meta` now checks and tests successfully.
 - Query roots are required to be sorted and unique without allocating a validation-side set.
 - Import staging consumes the payload and charges the retained module-world `Arc`; it still moves semantic/query DTOs without reconstructing them into live stores or session state.
 - Query image V2 adds typed product-row references and input/product fingerprints. The portable query-kind set now accounts for all 46 current `QueryKind` values through an exhaustive mapping and explicit dispositions.
@@ -42,13 +42,13 @@ The P2.R1 architecture review found a second issue: module rows identify paths b
 
 The following completed checks apply to the current implementation tree:
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta`: PASS, 30 tests.
-- `cargo test -p phalcom-compiler-artifact`: PASS, 86 tests after the query image V2 changes.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact`: PASS, 3 tests.
-- `cargo test -p phalcom-semantic --lib artifact::query_policy`: PASS, 2 tests.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke`: PASS, 3 tests.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime`: PASS (`slotmap-basic`, `dense-slotmap-basic`).
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package::parse_project_compiles_from_declared_entry`: PASS, one test selected.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta`: PASS, 30 tests.
+- `cargo test -p telos-compiler-artifact`: PASS, 86 tests after the query image V2 changes.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact`: PASS, 3 tests.
+- `cargo test -p telos-semantic --lib artifact::query_policy`: PASS, 2 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke`: PASS, 3 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime`: PASS (`slotmap-basic`, `dense-slotmap-basic`).
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package::parse_project_compiles_from_declared_entry`: PASS, one test selected.
 
 After the documentation and API-comment corrections, `cargo fmt --all -- --check`, `git diff --check`, and `git diff --cached --check` all passed.
 

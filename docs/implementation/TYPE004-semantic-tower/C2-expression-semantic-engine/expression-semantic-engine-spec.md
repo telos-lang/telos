@@ -20,7 +20,7 @@ Phase 2 transforms this foundation into a usable semantic inference
 engine.
 
 The goal is not to add a large number of typing features. The goal is to
-make the type system understand existing Phalcom semantics:
+make the type system understand existing Telos semantics:
 
 -   objects;
 -   selectors;
@@ -33,8 +33,8 @@ make the type system understand existing Phalcom semantics:
 
 The central principle:
 
-> The type system must model Phalcom, not create a separate statically
-> typed language on top of Phalcom.
+> The type system must model Telos, not create a separate statically
+> typed language on top of Telos.
 
 ------------------------------------------------------------------------
 
@@ -42,14 +42,14 @@ The central principle:
 
 The current architecture contains:
 
-    phalcom-ast
+    telos-ast
           |
           v
-    phalcom-semantic
+    telos-semantic
           |
-          +--> phalcom-core
+          +--> telos-core
           |
-          +--> phalcom-lsp
+          +--> telos-lsp
 
 The semantic crate owns:
 
@@ -641,6 +641,6 @@ Phase 2 must preserve the following semantic hierarchy:
        |
     Types
 
-Types describe Phalcom semantics.
+Types describe Telos semantics.
 
 They do not replace them.

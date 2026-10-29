@@ -18,7 +18,7 @@ verification: FOCUSED_TESTED
 
 ## Production changes
 
-`phalcom-semantic/src/db/fingerprint.rs` now includes `ExpressionAnalysis.binding_write`
+`telos-semantic/src/db/fingerprint.rs` now includes `ExpressionAnalysis.binding_write`
 and routes associated resolutions, callable references, and family applications
 through private field-wise hash helpers. The associated helper hashes common
 owner/form/family fields and every selected variant payload. Specialized
@@ -61,7 +61,7 @@ identity. The match is exhaustive and has no wildcard arm.
 ## Tests and verification
 
 Added 12 discriminators in
-`phalcom-semantic/tests/semantic/incremental/fingerprints.rs`: binding write;
+`telos-semantic/tests/semantic/incremental/fingerprints.rs`: binding write;
 static family target and kind; dynamic family candidate; associated variant,
 payload, and family owner; bound family type, selector, and member type; nested
 associated payload; and shared top-level/nested associated-helper sensitivity.
@@ -76,11 +76,11 @@ target and harness; both temporary files/Cargo edits were removed after the run.
 
 | Command | Result |
 |---|---|
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test callable-fingerprint-temporary callable_body_product -- --nocapture` (temporary harness) | 23 selected, 23 passed |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_analysis -- --test-threads=1` | 19 selected, 19 passed |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic callable_body_product -- --nocapture` | Did not compile: inherited `local_len()` error above |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1` | 9 selected, 4 passed, 5 inherited failures below |
-| `rustfmt --edition 2024 --check phalcom-semantic/src/db/fingerprint.rs phalcom-semantic/tests/semantic/incremental/fingerprints.rs` | Passed |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test callable-fingerprint-temporary callable_body_product -- --nocapture` (temporary harness) | 23 selected, 23 passed |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_analysis -- --test-threads=1` | 19 selected, 19 passed |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic callable_body_product -- --nocapture` | Did not compile: inherited `local_len()` error above |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1` | 9 selected, 4 passed, 5 inherited failures below |
+| `rustfmt --edition 2024 --check telos-semantic/src/db/fingerprint.rs telos-semantic/tests/semantic/incremental/fingerprints.rs` | Passed |
 | `git diff --check` | Passed |
 
 The pre-existing artifact failures retained their exact identities:

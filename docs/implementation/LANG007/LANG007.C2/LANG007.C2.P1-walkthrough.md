@@ -27,10 +27,10 @@ P1 implemented the canonical C2 type-level substrate without enabling source gen
 
 ## Important Changes
 
-- Semantic ownership: `phalcom-semantic/src/types/{id,kind,store,parameter,substitution,instantiation,projection}.rs`.
+- Semantic ownership: `telos-semantic/src/types/{id,kind,store,parameter,substitution,instantiation,projection}.rs`.
 - Recursive consumers: semantic visitors, generic materialization, inference support, conformance traversal, fingerprints, compiler export, and metadata export.
-- Stable format: `phalcom-type-meta/src/{header,kind,type_node,generic,validate}.rs`.
-- Metadata inspection only: `phalcom-core/src/typing/inspect.rs`.
+- Stable format: `telos-type-meta/src/{header,kind,type_node,generic,validate}.rs`.
+- Metadata inspection only: `telos-core/src/typing/inspect.rs`.
 
 ## Verification
 
@@ -41,7 +41,7 @@ P1 implemented the canonical C2 type-level substrate without enabling source gen
 | CV-08-CV-14, CV-26 | concat identity, flattening, order, duplicates, symbolic residual, 128-segment flat shape | PASS in `foundations::type_model` |
 | CV-15-CV-17 | checked substitution and materialization invalidity/reduction | PASS in `foundations::{type_model,substitution}` |
 | CV-18 | complete-pack ordinary `InferVarId` allocation | PASS in `foundations::generic_application` |
-| CV-19-CV-22, CV-24 | stable nodes, schema floor, malformed metadata, ordered non-row lane persistence | PASS in `integration::metadata` and `phalcom-type-meta` tests |
+| CV-19-CV-22, CV-24 | stable nodes, schema floor, malformed metadata, ordered non-row lane persistence | PASS in `integration::metadata` and `telos-type-meta` tests |
 | CV-20-CV-21 | stable mode and mode-sensitive metadata interface fingerprint; v1/v2 compatibility | PASS in `integration::metadata` and `schema_compat` |
 | CV-23 | C1 structural/type-member closure | PASS: `integration::type_member_closure` (9 tests) |
 | CV-25, CV-27 | static runtime and retired-keyword audit | PASS: no new pack runtime authority and no `@intrinsic` resurrection |
@@ -55,10 +55,10 @@ foundations::substitution                4 passed
 foundations::generic_application        10 passed
 integration::metadata                   16 passed
 integration::type_member_closure         9 passed
-phalcom-type-meta                         6 passed
-cargo check -p phalcom-type-meta         PASS
-cargo check -p phalcom-semantic          PASS
-cargo check -p phalcom-core              PASS
+telos-type-meta                         6 passed
+cargo check -p telos-type-meta         PASS
+cargo check -p telos-semantic          PASS
+cargo check -p telos-core              PASS
 cargo fmt --all -- --check               PASS
 ```
 

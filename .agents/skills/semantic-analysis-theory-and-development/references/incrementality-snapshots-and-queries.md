@@ -8,7 +8,7 @@ The goal is not “avoid recomputing files.” The goal is:
 
 This requires explicit dependency ownership and coherent generations.
 
-## 2. Current Phalcom anchor
+## 2. Current Telos anchor
 
 **CURRENT:** `SemanticEngine` is a mutable single-writer worker; state contains `Arc`-shared files, classes, summaries, field/parameter facts, callable dependency/dependent maps, and module graph. Updates construct a candidate engine state, check cancellation, record reuse, and only replace live state if the candidate remains current. `SemanticDb` publishes an `Arc<SemanticSnapshot>` behind an `RwLock`. Body-only deltas can drive a callable-level frontier; broader source changes expand through module dependents. Parameter contributions can be replaced/retracted by source.
 

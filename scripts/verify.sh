@@ -9,7 +9,7 @@
 #   scripts/verify.sh            # fast gate: test + clippy
 #   scripts/verify.sh --full     # full gate: build + test + clippy
 #   scripts/verify.sh --fuzz     # also run short parser/lexer fuzz smoke passes
-#   scripts/verify.sh --miri     # also run Miri on phalcom-ast
+#   scripts/verify.sh --miri     # also run Miri on telos-ast
 #
 # Flags may be combined. Fuzz and Miri require a nightly toolchain and their
 # respective components/tools. Any failed lane makes the script exit non-zero.
@@ -32,7 +32,7 @@ Usage: scripts/verify.sh [--full] [--fuzz] [--miri]
 
   --full  Also verify the ordinary non-test workspace build.
   --fuzz  Run 60-second parser and lexer fuzz smoke passes.
-  --miri  Run Miri tests for phalcom-ast.
+  --miri  Run Miri tests for telos-ast.
 USAGE
       exit 0
       ;;
@@ -45,11 +45,11 @@ done
 
 step() { printf '\n==> %s\n' "$*"; }
 
-step "cargo run -p phalcom-native-surface-gen -- --root . --check"
-cargo run -p phalcom-native-surface-gen -- --root . --check
+step "cargo run -p telos-native-surface-gen -- --root . --check"
+cargo run -p telos-native-surface-gen -- --root . --check
 
 step "canonical native sentinel drift check"
-if rg -n "MemberAstRef::INVALID|native.*usize::MAX|usize::MAX.*native" phalcom-lsp/src phalcom-native-surface/src; then
+if rg -n "MemberAstRef::INVALID|native.*usize::MAX|usize::MAX.*native" telos-lsp/src telos-native-surface/src; then
   printf 'canonical native sentinel remains in source\n' >&2
   exit 1
 fi
@@ -88,20 +88,20 @@ if (( run_fuzz )); then
   cargo +nightly fuzz run parser \
     --fuzz-dir fuzz \
     -- \
-    -dict=fuzz/phalcom.dict \
+    -dict=fuzz/telos.dict \
     -max_total_time=60
 
   step "cargo +nightly fuzz run lexer (60s smoke)"
   cargo +nightly fuzz run lexer \
     --fuzz-dir fuzz \
     -- \
-    -dict=fuzz/phalcom.dict \
+    -dict=fuzz/telos.dict \
     -max_total_time=60
 fi
 
 if (( run_miri )); then
-  step "cargo +nightly miri test -p phalcom-ast"
-  cargo +nightly miri test -p phalcom-ast
+  step "cargo +nightly miri test -p telos-ast"
+  cargo +nightly miri test -p telos-ast
 fi
 
 step "verify: all requested lanes green"

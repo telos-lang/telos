@@ -6,7 +6,7 @@ be measured in slice S0. Citations name greppable symbols, not line numbers.
 
 ## Universe artifact path
 
-- [V] `phalcom-core/src/modules/universe_artifact_store.rs` is the disk
+- [V] `telos-core/src/modules/universe_artifact_store.rs` is the disk
   authority. `configured_universe_artifact()` resolves once per process into
   `CONFIGURED_UNIVERSE_ARTIFACT: OnceLock<…>`.
 - [V] Freshness (`load_fresh`): artifact must validate, carry a portable
@@ -14,18 +14,18 @@ be measured in slice S0. Citations name greppable symbols, not line numbers.
   `embedded_universe_source_digest()` (all Universe modules, module-id order,
   length-prefixed id + text under `DOMAIN_SOURCE`).
 - [V] Stale handling (`resolve_configured_universe_artifact`): strict mode
-  (`PHALCOM_UNIVERSE_ARTIFACT_STRICT`) panics; otherwise lock
+  (`TELOS_UNIVERSE_ARTIFACT_STRICT`) panics; otherwise lock
   `<artifact>.telosc.lock` with `File::lock`, re-check, then
   `regenerate_universe_artifact` → `canonical_universe_program()` →
   `build_full_universe_telosc` → `write_full_universe_telosc`. No previous
   state is consulted. This is audit finding INC-01, confirmed.
 - [V] Compiler changes that do not touch Universe source are invisible to
   freshness; `committed_universe_artifact_is_current`
-  (`phalcom-core/tests/core/modules/universe_artifact_store.rs`) rebuilds and
+  (`telos-core/tests/core/modules/universe_artifact_store.rs`) rebuilds and
   byte-compares as the backstop. Consequence beyond the audit: during local
   development, test processes silently run against a Universe compiled by an
   older compiler until that test runs.
-- [V] `.cargo/config.toml` sets `PHALCOM_UNIVERSE_ARTIFACT` to
+- [V] `.cargo/config.toml` sets `TELOS_UNIVERSE_ARTIFACT` to
   `artifacts/universe.telosc`. The committed file is **27.5 MB**; every
   regeneration is a new 27.5 MB git blob.
 - [V] `scripts/verify.sh` runs artifact-backed `cargo nextest`, then a
@@ -34,10 +34,10 @@ be measured in slice S0. Citations name greppable symbols, not line numbers.
 
 ## Universe source embedding
 
-- [V] `phalcom-modules/build.rs` walks `packages/universe/src` and emits
+- [V] `telos-modules/build.rs` walks `packages/universe/src` and emits
   `include_str!` per file. `UniverseSourceProvider::new()` serves that text.
   Every Universe edit therefore re-runs the build script and recompiles
-  `phalcom-modules` and every crate depending on it (semantic, core, CLIs,
+  `telos-modules` and every crate depending on it (semantic, core, CLIs,
   all test binaries) before any test runs. **This Rust rebuild, not Universe
   compilation, is plausibly the dominant cost of the edit-test loop** [O].
 - [V] `UniverseSourceProvider::with_test_source_override` exists (test seam,
@@ -72,7 +72,7 @@ recorded in `docs/perf-log/SCOREBOARD.md` [O].
 
 ## Semantic incrementality
 
-[V] `phalcom-semantic/src/db/mod.rs` `SemanticDb`: revisions
+[V] `telos-semantic/src/db/mod.rs` `SemanticDb`: revisions
 (`begin_revision`), `query_states`, `products`, `last_known_good`,
 `DependencyIndex`, `validate_reuse(key, input_fingerprint)`,
 `validate_ready(key)` (checks every recorded `DependencyEdge` observed
@@ -103,7 +103,7 @@ hazard for `Unsupported` ones.
 
 ## The artifact already stores a dependency graph
 
-[V] `phalcom-semantic/src/artifact/query.rs`: the query image
+[V] `telos-semantic/src/artifact/query.rs`: the query image
 (`QueryImageV4`) carries `supported_roots[*].dependency_indices` and
 `dependency_evidence`; validation rejects cycles and out-of-policy evidence;
 reconstruction relocates each root into a live `QueryKey` with

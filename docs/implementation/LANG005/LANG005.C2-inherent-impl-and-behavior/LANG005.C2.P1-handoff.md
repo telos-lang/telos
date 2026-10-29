@@ -77,7 +77,7 @@ admit specialized/conditional impls, which belong to C2.P3.
 Recommended first checks:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::algebraic_data
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::algebraic_data
 ```

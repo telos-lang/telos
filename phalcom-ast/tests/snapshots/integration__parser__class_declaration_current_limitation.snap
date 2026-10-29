@@ -1,5 +1,0 @@
----
-source: phalcom-ast/tests/parser.rs
-expression: "parse(\"class Point {}\")"
----
-Err: SyntaxError { kind: UnrecognizedEof { expected: ["newline"] }, range: 14..14 }

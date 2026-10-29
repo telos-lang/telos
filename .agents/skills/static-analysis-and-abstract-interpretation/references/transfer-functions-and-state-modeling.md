@@ -1,6 +1,6 @@
 # Transfer Functions and State Modeling
 
-Transfer functions are where language semantics become analysis semantics. A mathematically sound lattice is useless if assignment, calls, blocks, mutation, abrupt completion, evaluation order, or dynamic boundaries are modeled incorrectly. This reference shows how to design state and transfer functions for Phalcom without confusing implementation convenience with semantic behavior.
+Transfer functions are where language semantics become analysis semantics. A mathematically sound lattice is useless if assignment, calls, blocks, mutation, abrupt completion, evaluation order, or dynamic boundaries are modeled incorrectly. This reference shows how to design state and transfer functions for Telos without confusing implementation convenience with semantic behavior.
 
 ## 1. Transfer is an abstraction of execution
 
@@ -30,7 +30,7 @@ TransferResult(A) = {
 }
 ```
 
-Do not add every category to every analyzer. Add the categories whose omission could change the property being analyzed. The current Phalcom LSP `StatementFlow` carries normal state, returns, breaks, continues, throws, and tail value; block effects separately carry non-local returns and captured writes. That is a source-oriented implementation of the same principle.
+Do not add every category to every analyzer. Add the categories whose omission could change the property being analyzed. The current Telos LSP `StatementFlow` carries normal state, returns, breaks, continues, throws, and tail value; block effects separately carry non-local returns and captured writes. That is a source-oriented implementation of the same principle.
 
 ## 2. Separate semantic state components
 
@@ -65,7 +65,7 @@ whether it participates in semantic equality
 
 ## 3. Evaluation order is part of transfer semantics
 
-For an expression with subexpressions `e1`, `e2`, do not infer both from the same pre-state if concrete Phalcom evaluates `e1` first and `e1` can mutate state or invoke user code.
+For an expression with subexpressions `e1`, `e2`, do not infer both from the same pre-state if concrete Telos evaluates `e1` first and `e1` can mutate state or invoke user code.
 
 Concrete-style sequencing:
 
@@ -151,7 +151,7 @@ b# = String
 
 If shape information is insufficient, component facts widen to the appropriate unknown/top—not to unreachable.
 
-For correctness-oriented destructuring, separately model the possibility that runtime shape does not satisfy the pattern, according to actual Phalcom runtime semantics.
+For correctness-oriented destructuring, separately model the possibility that runtime shape does not satisfy the pattern, according to actual Telos runtime semantics.
 
 ## 6. Field and heap updates
 
@@ -326,11 +326,11 @@ BlockSummary = {
 
 When a trusted callee summary says it invokes block parameter `i`, compose the block summary then. Invocation timing/cardinality can affect precision and must-properties.
 
-CURRENT Phalcom LSP already distinguishes block effects and records `invokes_parameters` in callable summaries. This is a foundation to generalize, not a complete effect system.
+CURRENT Telos LSP already distinguishes block effects and records `invokes_parameters` in callable summaries. This is a foundation to generalize, not a complete effect system.
 
 ## 13. Non-local return
 
-A block can potentially return to its home callable rather than its immediate invocation frame, depending on ratified Phalcom semantics. An analyzer must distinguish:
+A block can potentially return to its home callable rather than its immediate invocation frame, depending on ratified Telos semantics. An analyzer must distinguish:
 
 ```text
 local block result
@@ -384,7 +384,7 @@ ParameterSlot(target, name)
     <- ContributionSource(caller/top-level) -> InferredValue
 ```
 
-Then changing one caller can remove only that caller's old evidence and rejoin the remaining sources. CURRENT Phalcom LSP already uses this design.
+Then changing one caller can remove only that caller's old evidence and rejoin the remaining sources. CURRENT Telos LSP already uses this design.
 
 This is superior to monotonically appending observations forever, which cannot retract stale evidence after edits.
 
@@ -435,7 +435,7 @@ Do not treat cooperative concurrency as “no concurrency.” Cooperative schedu
 
 ## 19. Native and FFI transfers
 
-Native code has no analyzable Phalcom body unless a semantic summary exists. A trusted native summary should specify relevant dimensions:
+Native code has no analyzable Telos body unless a semantic summary exists. A trusted native summary should specify relevant dimensions:
 
 ```text
 parameter/return shape or type
@@ -492,7 +492,7 @@ project_outer(entry_scope_state, block_exit_state)
 
 keeps only storage cells visible/owned by the outer context, applying captured writes where semantically valid.
 
-Phalcom's current structured flow has explicit outer-state projection when joining invoked-block results back into enclosing control flow. Preserve this invariant when adding block parameters, nested closures, or new control selectors.
+Telos's current structured flow has explicit outer-state projection when joining invoked-block results back into enclosing control flow. Preserve this invariant when adding block parameters, nested closures, or new control selectors.
 
 ## 22. Semantic equality of transfer results
 
@@ -515,7 +515,7 @@ bounded provenance samples that do not change semantic meaning
 allocation identity
 ```
 
-CURRENT `callable_summary_changed` in Phalcom explicitly compares semantic products while excluding revision provenance. That prevents unnecessary invalidation.
+CURRENT `callable_summary_changed` in Telos explicitly compares semantic products while excluding revision provenance. That prevents unnecessary invalidation.
 
 For diagnostic caches, provenance differences may still matter to rendering. This means “semantic equality” and “presentation equality” can be distinct relations.
 
@@ -607,4 +607,4 @@ Use side-effecting arguments/receivers so reversing order changes expected facts
 11. Does provenance retain enough causal structure for diagnostics?
 12. Can an edit retract old evidence rather than only accumulating new facts?
 
-If transfer answers are vague, the analyzer is not yet grounded in Phalcom semantics.
+If transfer answers are vague, the analyzer is not yet grounded in Telos semantics.

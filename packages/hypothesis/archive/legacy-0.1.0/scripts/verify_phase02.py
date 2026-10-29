@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observed static verification for Phase 02 when no Phalcom executable exists."""
+"""Observed static verification for Phase 02 when no Telos executable exists."""
 
 from __future__ import annotations
 
@@ -25,16 +25,16 @@ def require(source: str, needle: str, where: str) -> None:
 
 def check_tests_first() -> None:
     expected = {
-        "tests/core/settings.ph",
-        "tests/core/status_match.ph",
-        "tests/core/failure_origin.ph",
-        "tests/core/context_cleanup.ph",
+        "tests/core/settings.telos",
+        "tests/core/status_match.telos",
+        "tests/core/failure_origin.telos",
+        "tests/core/context_cleanup.telos",
     }
     missing = sorted(path for path in expected if not (ROOT / path).is_file())
     if missing:
         fail("missing Phase 02 tests: " + ", ".join(missing))
 
-    settings_test = read("tests/core/settings.ph")
+    settings_test = read("tests/core/settings.telos")
     for value in ("100", "1000", "10000", "50", "20260723"):
         require(settings_test, value, "settings test")
     for update in (
@@ -47,38 +47,38 @@ def check_tests_first() -> None:
     require(settings_test, "standard.maxExamples(0)", "settings contracts")
     require(settings_test, "standard.phases(const [])", "settings contracts")
 
-    require(read("tests/core/status_match.ph"), "item.match(", "status match test")
-    require(read("tests/core/failure_origin.ph"), "first != second", "failure-origin test")
-    require(read("tests/core/context_cleanup.ph"), "}.attempt()", "context cleanup test")
+    require(read("tests/core/status_match.telos"), "item.match(", "status match test")
+    require(read("tests/core/failure_origin.telos"), "first != second", "failure-origin test")
+    require(read("tests/core/context_cleanup.telos"), "}.attempt()", "context cleanup test")
 
 
 def check_core_model() -> None:
-    manifest = read("phalcom.toml")
+    manifest = read("telos.toml")
     version_match = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not version_match or int(version_match.group(1)) < 2):
-        fail("phalcom.toml: expected Phase 02 or later package version")
+        fail("telos.toml: expected Phase 02 or later package version")
 
-    phase = read("src/core/phase.ph")
-    settings = read("src/core/settings.ph")
-    status = read("src/core/status.ph")
-    failure = read("src/core/failure.ph")
-    statistics = read("src/core/statistics.ph")
-    context = read("src/core/context.ph")
-    errors = read("src/core/errors.ph")
+    phase = read("src/core/phase.telos")
+    settings = read("src/core/settings.telos")
+    status = read("src/core/status.telos")
+    failure = read("src/core/failure.telos")
+    statistics = read("src/core/statistics.telos")
+    context = read("src/core/context.telos")
+    errors = read("src/core/errors.telos")
 
     for path, source in {
-        "phase.ph": phase,
-        "settings.ph": settings,
-        "status.ph": status,
-        "failure.ph": failure,
-        "statistics.ph": statistics,
+        "phase.telos": phase,
+        "settings.telos": settings,
+        "status.telos": status,
+        "failure.telos": failure,
+        "statistics.telos": statistics,
     }.items():
         require(source, "@data", path)
         require(source, "@immutable", path)
 
     for path, source, variants in (
-        ("phase.ph", phase, ("Explicit", "Reuse", "Generate", "Target", "Shrink", "Explain")),
-        ("status.ph", status, ("Valid", "Invalid", "Overrun", "Interesting", "Passed", "Falsified", "Inconclusive", "Errored")),
+        ("phase.telos", phase, ("Explicit", "Reuse", "Generate", "Target", "Shrink", "Explain")),
+        ("status.telos", status, ("Valid", "Invalid", "Overrun", "Interesting", "Passed", "Falsified", "Inconclusive", "Errored")),
     ):
         require(source, "@sealed", path)
         for variant in variants:
@@ -89,7 +89,7 @@ def check_core_model() -> None:
         "_maxChoices: Int", "_seed: Option<Int>", "_database: Option<ExampleDatabase>",
         "_phases: List<Phase>", "_statefulSteps: Int", "_deadline: Option<Any>",
     ):
-        require(settings, field, "settings.ph")
+        require(settings, field, "settings.telos")
 
     require(settings, "Settings.new(", "settings standard")
     for literal in ("maxExamples: 100", "maxDiscards: 1000", "maxShrinks: 1000", "maxChoices: 10000", "statefulSteps: 50"):
@@ -97,7 +97,7 @@ def check_core_model() -> None:
     for updater in ("maxExamples(value: Int)", "maxDiscards(value: Int)", "maxShrinks(value: Int)", "maxChoices(value: Int)", "phases(value: List<Phase>)", "statefulSteps(value: Int)"):
         require(settings, updater, "settings updater")
     if settings.count("@requires") < 6:
-        fail("settings.ph: expected contracts on all bounded updates")
+        fail("settings.telos: expected contracts on all bounded updates")
 
     for field in ("_errorType: Class", "_module: Symbol", "_selector: Symbol", "_line: Int", "_column: Int", "_label: Option<Symbol>"):
         require(failure, field, "failure origin")
@@ -119,7 +119,7 @@ def check_core_model() -> None:
         "FailureOrigin", "Failure", "Statistics",
         "StrategyResolutionError", "PropertyDiscoveryError", "ReporterFailure",
     }
-    for path in sorted((ROOT / "src/core").glob("*.ph")):
+    for path in sorted((ROOT / "src/core").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         if semantic_string.search(source):
             fail(f"free-form semantic string tag in {path.relative_to(ROOT)}")
@@ -133,7 +133,7 @@ def check_core_model() -> None:
 
 
 def check_facade_and_adapter() -> None:
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     for import_line in (
         'import coreSettings from "core/settings"',
         'import corePhase from "core/phase"',
@@ -151,13 +151,13 @@ def check_facade_and_adapter() -> None:
         "const CheckConfig = coreSettings.Settings",
     ):
         require(facade, alias, "root facade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists() or (ROOT / "src/_internal/phase01_surface.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists() or (ROOT / "src/_internal/phase01_surface.telos").exists():
         fail("final release still contains compatibility implementation modules")
-    engine = read("src/engine/engine.ph")
+    engine = read("src/engine/engine.telos")
     require(engine, "status.overrun", "authoritative overrun classification")
     require(engine, "PropertyResult.errored", "authoritative overrun result")
     require(engine, "PropertyResult.inconclusive", "authoritative invalid-result classification")
-    console = read("src/reporting/console.ph")
+    console = read("src/reporting/console.telos")
     require(console, "INCONCLUSIVE ", "authoritative reporter")
     require(console, "ERROR ", "authoritative reporter")
     require(console, "result.match(", "authoritative reporter")

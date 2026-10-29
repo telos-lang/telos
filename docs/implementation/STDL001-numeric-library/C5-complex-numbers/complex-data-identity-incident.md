@@ -39,7 +39,7 @@ are different.
 
 ## 6. Minimal reproduction
 
-```phalcom
+```telos
 from universe.numbers import Complex
 let z = Complex.new(3, 4)
 let direct = Complex(3, 4)
@@ -47,7 +47,7 @@ let constructed = direct === z
 ```
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex::complex_int_arithmetic_preserves_exact_components_and_generic_identity -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex::complex_int_arithmetic_preserves_exact_components_and_generic_identity -- --exact --nocapture
 ```
 
 Expected: constructed is true. Observed: false.

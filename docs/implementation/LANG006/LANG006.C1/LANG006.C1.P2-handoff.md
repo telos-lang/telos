@@ -18,7 +18,7 @@ format. No commit or push was requested in this turn.
 
 ## Stable interfaces
 
-- `phalcom-semantic/src/access.rs` owns the shared declaration/caller access
+- `telos-semantic/src/access.rs` owns the shared declaration/caller access
   relation and canonical module/package/project provenance.
 - Semantic checker dispatch authorizes the selected target after lookup and
   retains inaccessible-versus-missing distinction.
@@ -29,8 +29,8 @@ format. No commit or push was requested in this turn.
 - `CallableSemanticSignature::native_contract_mismatch_with_store` is the
   canonical source/native contract comparison. Do not add a core-side type
   normalizer.
-- `phalcom-common::modifier::ImplementationKind` is the language category;
-  `phalcom_native_meta::ImplementationProvenance` is execution provenance.
+- `telos-common::modifier::ImplementationKind` is the language category;
+  `telos_native_meta::ImplementationProvenance` is execution provenance.
 - `Foreign` is retained semantically and fails with
   `foreign.binding_unimplemented`; no FFI ABI or loader exists.
 
@@ -74,9 +74,9 @@ carried baselines.
 ## Recommended next commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_declaration_dispatch -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_declaration_dispatch -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 git diff --check
 ```
 

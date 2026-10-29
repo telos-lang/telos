@@ -1,6 +1,6 @@
 # LANG007.C3.P5 — Final Handoff & Checkpoint LANG007.C3 Closure
 
-> **Repository:** `aureat/phalcom-lang`  
+> **Repository:** `aureat/telos-lang`  
 > **Branch:** `main`  
 > **Checkpoint:** `LANG007.C3` (Type Data and Unified Algebraic Static Domains)  
 > **Checkpoint Status:** `COMPLETE` (`IMPLEMENTED` / `FOCUSED_TESTED`)  
@@ -47,14 +47,14 @@ All 28 invariants (**INV-01 through INV-28**) are established and in force:
 
 ## 3. Key Stable Types & APIs
 
-### 3.1 Semantic Type Store (`phalcom-semantic`)
+### 3.1 Semantic Type Store (`telos-semantic`)
 - `StructuralMemberPresence`: `Required` | `Optional`
 - `RecordRowTail`: `Closed` | `Open(TypeParameterId)` | `Anonymous(AnonymousRecordRemainder)` | `Projection(TypeLevelProjection)`
 - `StaticArgument`: `Term(TypeId)` | `RecordRow(RecordRowId)` | `DynamicType`
 - `TypeStore::record_row_checked`: Constructs canonical record rows with presence and remainder.
 - `TypeStore::open_tuple`: Constructs open tuples with positional and labeled remainders.
 
-### 3.2 Metadata Schema v10 (`phalcom-type-meta`)
+### 3.2 Metadata Schema v10 (`telos-type-meta`)
 - `TYPE_METADATA_SCHEMA_VERSION = 10`
 - `StructuralMemberPresenceRef`: `Required` | `Optional`
 - `RecordFieldRef`: includes `presence`
@@ -62,7 +62,7 @@ All 28 invariants (**INV-01 through INV-28**) are established and in force:
 - `OpenTupleTypeRef`: encodes open tuple elements and anonymous remainders
 - `StaticArgumentRef::DynamicType`: encodes dynamic generic slots
 
-### 3.3 VM Dispatch (`phalcom-core`)
+### 3.3 VM Dispatch (`telos-core`)
 - `activate_rest_method_with_environment`: forwards caller type and conformance environments to rest method activation.
 - `call_rest_method_as_with_environments`: preserves lexical environments across rest invocations.
 

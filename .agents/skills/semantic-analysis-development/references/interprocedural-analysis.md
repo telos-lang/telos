@@ -277,7 +277,7 @@ Abrupt paths that throw/non-locally-return do not contribute normal return value
 
 ## Recursion worked example
 
-```phalcom
+```telos
 method even(n) {
     if n == 0 { return true }
     odd(n - 1)
@@ -305,7 +305,7 @@ Then call-site analysis can incorporate block effects only if invocation semanti
 
 Example:
 
-```phalcom
+```telos
 items each: |x| { shared = x }
 ```
 

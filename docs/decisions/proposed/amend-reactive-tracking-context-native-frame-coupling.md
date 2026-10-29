@@ -40,10 +40,10 @@ native re-entrant `run_until` on the Rust stack:
 
 - `fiber_yield` raises `CannotYieldAcrossNativeFrame` when the depth has grown
   past the fiber's recorded `floor_depth`
-  ([`primitive/fiber.rs:82`](../../../phalcom-core/src/primitive/fiber.rs));
+  ([`primitive/fiber.rs:82`](../../../telos-core/src/primitive/fiber.rs));
 - `fiber_call`/`fiber_try` → `fiber_resume` raise the *same surface class* whenever
   `native_reentry_depth != 0`
-  ([`primitive/fiber.rs:96`](../../../phalcom-core/src/primitive/fiber.rs)).
+  ([`primitive/fiber.rs:96`](../../../telos-core/src/primitive/fiber.rs)).
 
 The second is **wider than ADR-0030 §4 requires** — §4's restriction table
 forecloses only *yielding* under a native frame — and the implementation says so
@@ -93,7 +93,7 @@ is **load-bearing rather than incidental**, so it is not optimized away.
 
 ### 3. `cannot_resume_across_native_frame`'s over-restriction gains a second justification
 
-[`primitive/fiber.rs:96`](../../../phalcom-core/src/primitive/fiber.rs)'s wider-than-spec
+[`primitive/fiber.rs:96`](../../../telos-core/src/primitive/fiber.rs)'s wider-than-spec
 resume guard is now load-bearing for two independent reasons: nested-`run_until`
 `base_frames` integrity (its original rationale) **and** §1. Narrowing it to
 ADR-0030 §4's letter requires revisiting this ADR. The rustdoc there should cite
@@ -106,7 +106,7 @@ If ADR-0033 is ever revisited, or if the full Option-B lift
 removes native frames from the block-call path generally, then **in the same unit**
 the tracking context must move from a `VM` field to per-fiber state on
 `FiberObject`, saved/restored at switch alongside `store_live_into`/`load_live_from`
-([`primitive/fiber.rs:29`/`:49`](../../../phalcom-core/src/primitive/fiber.rs)).
+([`primitive/fiber.rs:29`/`:49`](../../../telos-core/src/primitive/fiber.rs)).
 Not a follow-up; a precondition of that lift.
 
 ### 5. A tracked computation cannot suspend — designed, not deficient
@@ -121,7 +121,7 @@ synchronous, and asynchronously-derived state is universally a *separate* primit
 (resource/suspense), never a computed. The reason is the same one as here:
 dependency collection by dynamic extent cannot survive suspension, because "the
 reads that happened during this evaluation" stops being a well-defined set.
-Phalcom gets that restriction enforced by the VM rather than by documentation.
+Telos gets that restriction enforced by the VM rather than by documentation.
 
 ## Consequences
 

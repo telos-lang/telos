@@ -23,7 +23,7 @@ documentation, and verification gates defined by the supplied requirements.
 
 ### Fixed
 
-- Delete only `phalcom-core/core/universe/`; preserve `phalcom-core/src/universe/`.
+- Delete only `telos-core/core/universe/`; preserve `telos-core/src/universe/`.
 - Keep `ProjectIdentity::Universe`; do not create a filesystem identity for the builtin.
 - Keep ordinary `universe` namespace claims rejected.
 - Keep source bootstrap explicit and ordinary startup artifact-backed.
@@ -58,7 +58,7 @@ documentation, and verification gates defined by the supplied requirements.
 
 | Gate | Required evidence |
 |---|---|
-| G1 | `phalcom-core/core/universe/` is absent and all old non-source assets were accounted for. |
+| G1 | `telos-core/core/universe/` is absent and all old non-source assets were accounted for. |
 | G2 | Every source provider node derives from `packages/universe/src/`. |
 | G3 | Filesystem/catalog coverage is exact and normalized path collisions fail the build. |
 | G4 | Active production Rust, build, and CI code has no dependency on the retired path. |

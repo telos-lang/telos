@@ -11,11 +11,11 @@ partial. The state, blockers, and next steps are in
 
 | Area | Location | Change |
 |---|---|---|
-| Built-in Universe authority | `phalcom-modules/src/manifest.rs` | `ManifestAuthority` and `manifest_authority_for`. Only the compiler's own Universe root manifest is `CompilerBuiltin`. Reserved namespaces stay closed for everything else. |
-| Authority use | `archon/src/build.rs`, `phalcom-modules/src/manifest.rs` | Archon and `Manifest::load_file` share one policy. |
-| Semantic API surface | `phalcom-semantic/src/api_surface.rs` | Declarations and members enumerated from the semantic snapshot, independent of doc comments. Real kinds, typed signatures, `Inherits` and `ConformsTo` edges. |
-| Presentation payload | `phalcom-compiler-artifact/src/presentation.rs` | Payload carries API symbols, signatures, and relationships. Still version 1. |
-| Artifact projection | `phalcom-core/src/modules/package_artifact.rs` | Projects the API surface into the presentation section on package build. |
+| Built-in Universe authority | `telos-modules/src/manifest.rs` | `ManifestAuthority` and `manifest_authority_for`. Only the compiler's own Universe root manifest is `CompilerBuiltin`. Reserved namespaces stay closed for everything else. |
+| Authority use | `archon/src/build.rs`, `telos-modules/src/manifest.rs` | Archon and `Manifest::load_file` share one policy. |
+| Semantic API surface | `telos-semantic/src/api_surface.rs` | Declarations and members enumerated from the semantic snapshot, independent of doc comments. Real kinds, typed signatures, `Inherits` and `ConformsTo` edges. |
+| Presentation payload | `telos-compiler-artifact/src/presentation.rs` | Payload carries API symbols, signatures, and relationships. Still version 1. |
+| Artifact projection | `telos-core/src/modules/package_artifact.rs` | Projects the API surface into the presentation section on package build. |
 | Bundle | `telos-doc-site/src/bundle.rs` | Signature tokens with type links, relationship graph, and inverse `subclasses` and `implementedBy` lists. |
 | React schema and routes | `apps/telos-docs/src/schema/api-docs.ts`, both `api.$symbol` routes | Optional-defaulted fields. Subclass and implementer lists render next to superclass and conformances. |
 | Archon doc | `archon/src/cli.rs` | Toolchain Universe included by default. `--no-universe` opts out. A Universe artifact without documentation prints a warning and is skipped. |
@@ -26,12 +26,12 @@ Commands run on the working tree, with results:
 
 | Gate | Command | Result |
 |---|---|---|
-| G1 manifest authority | `cargo test -p phalcom-modules --test manifest_authority` | 7 passed |
-| G2 API surface | `cargo test -p phalcom-semantic --test semantic api_surface` | 1 passed |
-| Semantic documentation | `cargo test -p phalcom-semantic --test semantic documentation` | 5 passed |
-| G3 presentation | `cargo test -p phalcom-compiler-artifact --test presentation_test` | 6 passed |
+| G1 manifest authority | `cargo test -p telos-modules --test manifest_authority` | 7 passed |
+| G2 API surface | `cargo test -p telos-semantic --test semantic api_surface` | 1 passed |
+| Semantic documentation | `cargo test -p telos-semantic --test semantic documentation` | 5 passed |
+| G3 presentation | `cargo test -p telos-compiler-artifact --test presentation_test` | 6 passed |
 | G3 bundle | `cargo test -p telos-doc-site` | 45 + 37 passed, 1 ignored (scale probe), 7 passed; 0 failed |
-| G4 source-free | `cargo test -p phalcom-core --test core package_documentation` | 1 passed (about 124 s) |
+| G4 source-free | `cargo test -p telos-core --test core package_documentation` | 1 passed (about 124 s) |
 | G5 Archon doc | `cargo test -p archon --test vertical doc_` | 5 passed (about 126 s) |
 | Frontend | `npm --prefix apps/telos-docs test` | 6 passed |
 | Frontend types | `npm --prefix apps/telos-docs run typecheck` | No errors |

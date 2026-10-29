@@ -5,7 +5,7 @@ kind: implementation
 status: IN_PROGRESS
 completion: PARTIAL
 verification: BASELINE_BLOCKED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared: 2026-10-12
 prepared_against_revision: b00d75b3ac9f50d37cf9abfddfde00917e099031
@@ -37,8 +37,8 @@ Remediate source-confirmed type-system audit findings under one coherent archite
 
 | Program domain | Required outcome | Primary architectural owner |
 |---|---|---|
-| Semantic publication | Failed queries cannot publish apparently successful snapshots or poison subsequent incremental computation | `phalcom-semantic::session`, `SemanticDb` |
-| Canonical relation algebra | Sound union conjunction/disjunction, ordered Tuple relations, and valid generic proof laws | `phalcom-semantic::types::relation` |
+| Semantic publication | Failed queries cannot publish apparently successful snapshots or poison subsequent incremental computation | `telos-semantic::session`, `SemanticDb` |
+| Canonical relation algebra | Sound union conjunction/disjunction, ordered Tuple relations, and valid generic proof laws | `telos-semantic::types::relation` |
 | Dynamic generics | `StaticArgument::DynamicType` remains a boundary obligation, neither a fabricated static type nor an automatic nominal mismatch | Type relation and checked consumers |
 | Materialization and specialization | Tuple remainders and Record row constraints survive substitution, specialization, and checked materialization | `types::{environment,instantiation,substitution}` |
 | Structural intrinsic projections | Open-shape `Map`, `Element`, and `At` behave according to normative structural semantics | `types::projection`, `types::type_member` |

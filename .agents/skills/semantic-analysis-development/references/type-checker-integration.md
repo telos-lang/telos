@@ -1,4 +1,4 @@
-# Integrating the Future Phalcom Type Checker
+# Integrating the Future Telos Type Checker
 
 ## Preserve existing semantic infrastructure
 

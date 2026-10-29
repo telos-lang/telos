@@ -1,6 +1,6 @@
 # Effects, Closures, and Concurrency Analysis
 
-Value analysis answers “what might this expression produce?” Effect analysis answers “what might evaluating it do?” Phalcom needs both. A call whose return is precisely known may still mutate fields, invoke a supplied block, return non-locally through that block, throw, yield a fiber, block the VM thread, perform IO, cross native code, or mutate reflective state. Treating all of that as a single `impure` bit loses information needed by the checker, optimizer, prover, diagnostics, and concurrency tooling.
+Value analysis answers “what might this expression produce?” Effect analysis answers “what might evaluating it do?” Telos needs both. A call whose return is precisely known may still mutate fields, invoke a supplied block, return non-locally through that block, throw, yield a fiber, block the VM thread, perform IO, cross native code, or mutate reflective state. Treating all of that as a single `impure` bit loses information needed by the checker, optimizer, prover, diagnostics, and concurrency tooling.
 
 This reference defines an abstract-analysis model for effects, closures, higher-order calls, and cooperative concurrency. It does not define normative fiber scheduling or exception semantics; those belong to the corresponding language/runtime skills. Load those specifications before making CURRENT claims.
 
@@ -42,7 +42,7 @@ Effect# =
 
 Keeping components orthogonal avoids a combinatorial enum.
 
-## 2. A practical Phalcom effect summary
+## 2. A practical Telos effect summary
 
 A future internal representation might resemble:
 
@@ -238,7 +238,7 @@ A deferred callback does not justify updating `x` before `use(x)`.
 
 ## 9. Non-local control from blocks
 
-Smalltalk-inspired block semantics may include non-local return. When normative Phalcom semantics allow it, block invocation can terminate a home callable rather than returning normally to the immediate caller.
+Smalltalk-inspired block semantics may include non-local return. When normative Telos semantics allow it, block invocation can terminate a home callable rather than returning normally to the immediate caller.
 
 Model this as an abrupt edge/effect, not a normal return value:
 
@@ -354,11 +354,11 @@ YieldHavoc(state):
     conservatively treat UnknownReachability
 ```
 
-More precise happens-before or actor/isolation reasoning belongs in a future concurrency-specific skill if Phalcom introduces stronger concurrency primitives.
+More precise happens-before or actor/isolation reasoning belongs in a future concurrency-specific skill if Telos introduces stronger concurrency primitives.
 
 ## 15. Cancellation and cleanup
 
-If/when Phalcom fibers support cancellation, static analysis must distinguish:
+If/when Telos fibers support cancellation, static analysis must distinguish:
 
 ```text
 normal completion
@@ -380,7 +380,7 @@ retains callback after return
 invokes callback zero/one/many times
 may invoke from another runtime thread/fiber
 may mutate objects passed by handle
-may re-enter Phalcom
+may re-enter Telos
 ```
 
 Without these facts, escape and effect analysis must assume the more conservative behavior allowed by the FFI contract.
@@ -402,7 +402,7 @@ UnknownDynamicBoundary
 
 A source summary extracted from incomplete editor syntax may be useful for hover but not safe for code motion. A native declaration may be accepted as trusted for checker/prover only under explicit FFI trust policy.
 
-## 18. Current Phalcom mapping
+## 18. Current Telos mapping
 
 At the inspected 2026-08-14 repository baseline, the current semantic engine has:
 

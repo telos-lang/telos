@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized] target(s) in 0.23s
-     Running unittests src/lib.rs (target/debug/build/phalcom-semantic/f1721f7a4b81efd4/out/phalcom_semantic-f1721f7a4b81efd4)
+     Running unittests src/lib.rs (target/debug/build/telos-semantic/f1721f7a4b81efd4/out/telos_semantic-f1721f7a4b81efd4)
 
 running 82 tests
 test checker::causal::tests::contains_reports_bounded_cause_membership ... ok

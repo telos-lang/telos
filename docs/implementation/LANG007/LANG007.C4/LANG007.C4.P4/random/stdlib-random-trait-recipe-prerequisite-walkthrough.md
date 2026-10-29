@@ -26,9 +26,9 @@ preserved; runtime performs no conformance inference.
 
 Production files:
 
-- `phalcom-semantic/src/checker/{call,context}.rs`
-- `phalcom-core/src/modules/{semantic_lowering,materialize}.rs`
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-semantic/src/checker/{call,context}.rs`
+- `telos-core/src/modules/{semantic_lowering,materialize}.rs`
+- `telos-core/src/vm/dispatch.rs`
 
 ## Verification
 

@@ -27,7 +27,7 @@ The active contract is `docs/implementation-spec/artifact-compilation/05-spec-pa
 - Package scope and linked/interface/topology key sets must equal the four SlotMap modules.
 - Retain private base header, composed semantic base, and Universe availability required for the later builder ABI-copy and self-check contracts.
 - Reject package-owned diagnostics and Failed/Blocked analysis states.
-- Required F2 gate: fresh process with `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`, and `canonical_universe_formal_image_build_count()` remains zero before and after capture.
+- Required F2 gate: fresh process with `TELOS_DENY_SOURCE_BOOTSTRAP=1`, and `canonical_universe_formal_image_build_count()` remains zero before and after capture.
 
 The aggregate dependency fingerprint helper recomputes rows across the composed snapshot. Restrict owned aggregation to package scope; external and ownerless dependencies must use the base published catalogue as their sole fingerprint authority.
 

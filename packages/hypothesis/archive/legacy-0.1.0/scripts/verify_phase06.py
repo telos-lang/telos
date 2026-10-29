@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observed Phase 06 static verification for environments without Phalcom."""
+"""Observed Phase 06 static verification for environments without Telos."""
 
 from __future__ import annotations
 
@@ -26,15 +26,15 @@ def reject(source: str, needle: str, context: str) -> None:
 
 def check_tests_first() -> None:
     required = [
-        "tests/property/inferred_given.ph",
-        "tests/property/inference_error.ph",
-        "tests/property/explicit_arity.ph",
-        "tests/property/named_overrides.ph",
-        "tests/property/explicit_case_names.ph",
-        "tests/property/builder_api.ph",
-        "tests/property/assertion_origins.ph",
-        "tests/property/runner_output.ph",
-        "tests/property/settings_metadata.ph",
+        "tests/property/inferred_given.telos",
+        "tests/property/inference_error.telos",
+        "tests/property/explicit_arity.telos",
+        "tests/property/named_overrides.telos",
+        "tests/property/explicit_case_names.telos",
+        "tests/property/builder_api.telos",
+        "tests/property/assertion_origins.telos",
+        "tests/property/runner_output.telos",
+        "tests/property/settings_metadata.telos",
     ]
     for path in required:
         if not (ROOT / path).is_file():
@@ -57,10 +57,10 @@ def check_tests_first() -> None:
 
 
 def check_attributes_and_inference() -> None:
-    attributes = read("src/property/attributes.ph")
-    inference = read("src/property/inference.ph")
-    registry = read("src/strategies/registry.ph")
-    errors = read("src/core/errors.ph")
+    attributes = read("src/property/attributes.telos")
+    inference = read("src/property/inference.telos")
+    registry = read("src/strategies/registry.telos")
+    errors = read("src/core/errors.telos")
 
     for name in ("class Given", "class GivenArgs", "class GivenMode", "class Case", "class WithSettings"):
         require(attributes, name, "property attributes")
@@ -89,9 +89,9 @@ def check_attributes_and_inference() -> None:
 
 
 def check_targets_assertions_and_builder() -> None:
-    target = read("src/property/target.ph")
-    assertion = read("src/property/assertion.ph")
-    builder = read("src/property/builder.ph")
+    target = read("src/property/target.telos")
+    assertion = read("src/property/assertion.telos")
+    builder = read("src/property/builder.telos")
 
     require(target, "class _MethodTarget", "method invocation target")
     require(target, ".invokeOn(_receiver, arguments)", "method invocation target")
@@ -115,9 +115,9 @@ def check_targets_assertions_and_builder() -> None:
 
 
 def check_discovery_and_runner() -> None:
-    discovery = read("src/property/discovery.ph")
-    runner = read("src/property/runner.ph")
-    specification = read("src/engine/specification.ph")
+    discovery = read("src/property/discovery.telos")
+    runner = read("src/property/runner.telos")
+    specification = read("src/engine/specification.telos")
 
     require(discovery, "class PropertyId", "property identity")
     require(discovery, "class PropertyDefinition", "discovered property")
@@ -143,8 +143,8 @@ def check_discovery_and_runner() -> None:
 
 
 def check_facade_and_adapter_migration() -> None:
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
     for module in (
         'import propertyAttributes from "property/attributes"',
         'import propertyAssertion from "property/assertion"',
@@ -163,10 +163,10 @@ def check_facade_and_adapter_migration() -> None:
         "const Check = propertyAttributes.WithSettings",
     ):
         require(facade, alias, "property façade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists() or (ROOT / "src/_internal/phase01_surface.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists() or (ROOT / "src/_internal/phase01_surface.telos").exists():
         raise AssertionError("final release still contains compatibility implementation modules")
-    require(read("src/property/runner.ph"), "class PropertySuiteResult", "authoritative runner result")
-    require(read("src/reporting/console.ph"), "renderSuiteSummary", "authoritative reporting bridge")
+    require(read("src/property/runner.telos"), "class PropertySuiteResult", "authoritative runner result")
+    require(read("src/reporting/console.telos"), "renderSuiteSummary", "authoritative reporting bridge")
     version_match = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not version_match or int(version_match.group(1)) < 6):
         raise AssertionError("manifest version predates Phase 06")
@@ -179,7 +179,7 @@ def check_privacy_imports_and_placeholders() -> None:
         "PropertySuite", "PropertyId", "PropertyDefinition",
         "PropertyDiscovery", "PropertyRun", "PropertySuiteResult", "PropertyRunner",
     }
-    for path in sorted((ROOT / "src/property").glob("*.ph")):
+    for path in sorted((ROOT / "src/property").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 module boundary", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
@@ -189,17 +189,17 @@ def check_privacy_imports_and_placeholders() -> None:
                 )
 
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            target = ROOT / "src" / f"{module}.ph"
+            target = ROOT / "src" / f"{module}.telos"
             if not target.exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:
         raise AssertionError("missing internal imports: " + ", ".join(missing))
 
     pairs = {"(": ")", "[": "]", "{": "}"}
-    paths = list((ROOT / "src/property").glob("*.ph")) + list((ROOT / "tests/property").glob("*.ph"))
+    paths = list((ROOT / "src/property").glob("*.telos")) + list((ROOT / "tests/property").glob("*.telos"))
     for path in sorted(paths):
         source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
         source = re.sub(r'"(?:\\.|[^"\\])*"', '""', source)

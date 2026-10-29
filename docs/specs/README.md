@@ -1,6 +1,6 @@
-# Phalcom Specifications
+# Telos Specifications
 
-`docs/specs/` is the authoritative specification corpus for the current Phalcom language, platform, and implementation model.
+`docs/specs/` is the authoritative specification corpus for the current Telos language, platform, and implementation model.
 
 The documents in this directory define the semantics that implementations,
 tests, tooling, implementation plans, and language documentation are expected
@@ -45,7 +45,8 @@ A conforming implementation may choose different internal representations or alg
 
 ### Platform specification
 
-[`universe.md`](universe.md) defines the canonical Phalcom Universe package and the semantic relationship among builtin source ownership, module identity, native implementation, prelude visibility, reflection, and tooling.
+[`universe.md`](universe.md) defines the canonical Telos Universe package and the semantic relationship among builtin source ownership, module identity, native implementation, prelude visibility, reflection, and tooling.
+[`toolchain/package-layout.md`](toolchain/package-layout.md) owns the package source-root convention, `.telos` source classification, and filesystem-to-namespace mapping.
 The public UTF-8 text API is specified by [`text.md`](text.md). Runtime typing
 descriptors, query contexts, capability boundaries, and query outcomes are
 specified by [`typing/runtime-reflection.md`](typing/runtime-reflection.md).
@@ -63,7 +64,7 @@ Implementation status is tracked separately in PERF003.C2.
 
 ### VM and implementation-internals specifications
 
-[`vm/`](vm/) defines the authoritative implementation contract of the Phalcom VM and runtime.
+[`vm/`](vm/) defines the authoritative implementation contract of the Telos VM and runtime.
 
 These specifications may intentionally prescribe internal invariants that are not observable source-language semantics, including bytecode behavior, execution machinery, runtime value/object representation, and internal product representation.
 
@@ -256,11 +257,11 @@ are representations of semantic decisions, not independent sources of language m
 
 ## 5. Source-language conventions
 
-Examples in language specifications must use current Phalcom syntax and semantic categories.
+Examples in language specifications must use current Telos syntax and semantic categories.
 
 In particular:
 
-- Phalcom has no source-level free-function declaration form;
+- Telos has no source-level free-function declaration form;
 - named user-defined executable behavior is method-based;
 - runtime/value category names such as `Function` do not imply a source-level function declaration category;
 - ordinary method references use `&object.method(...)` forms;
@@ -312,4 +313,4 @@ Authoritative specifications should be:
 - **internally consistent** — examples and terminology must obey the rules they illustrate;
 - **composable** — related specifications should describe one semantic system rather than parallel models.
 
-The goal of `docs/specs/` is not to preserve every design discussion. It is to provide the smallest complete authoritative description of the current Phalcom contract.
+The goal of `docs/specs/` is not to preserve every design discussion. It is to provide the smallest complete authoritative description of the current Telos contract.

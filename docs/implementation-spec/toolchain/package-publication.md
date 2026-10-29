@@ -484,8 +484,8 @@ No registry/index mutation.
 archon/src/cli.rs
 archon/src/build.rs
 archon/src/discovery.rs
-phalcom-modules/src/manifest.rs
-phalcom-core/src/toolchain/*
+telos-modules/src/manifest.rs
+telos-core/src/toolchain/*
 ```
 
 Build verification should reuse Archon's existing `Builder`/resolved-plan path rather than introduce a publication-only compiler path.

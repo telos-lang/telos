@@ -4,7 +4,7 @@ Recorded 2026-10-23 at anchor `62ddc6acd`.
 
 ## Lib-test compile errors
 
-`cargo test -p phalcom-semantic --lib --no-run` failed with 3 errors. They
+`cargo test -p telos-semantic --lib --no-run` failed with 3 errors. They
 **predate** `48435bb71`: the identical 3 errors reproduce at `141e01442`
 (throwaway worktree).
 
@@ -16,7 +16,7 @@ Recorded 2026-10-23 at anchor `62ddc6acd`.
 
 ## Runtime failures (pre-existing, unrelated to slices A–D)
 
-With the 3 fixes applied, `cargo test -p phalcom-semantic --lib` gives
+With the 3 fixes applied, `cargo test -p telos-semantic --lib` gives
 370 passed / 8 failed at the anchor, and 368 passed / 8 failed at `141e01442`
 (+2 tests that did not compile there). The same 8 fail at both revisions:
 
@@ -37,14 +37,14 @@ and no other failure.
 `artifact::projection::tests::*` (2 tests) pass. No slice-C/D export test
 exercises a non-Universe scope yet (see 04).
 
-## `phalcom-compiler-artifact` test target
+## `telos-compiler-artifact` test target
 
 `semantic_world_enum_requirements_test::enum_requirement_rows_round_trip_all_statuses_and_source_order`
 fails with `Allocation(UnaccountedBoundary)` in the decode of enum requirement
 records. It does not touch the module world and is unrelated to this program.
 All other tests of the crate pass.
 
-## `phalcom-modules` test target
+## `telos-modules` test target
 
 `tests/package_authority.rs::artifact_package_authority_is_staged_from_resolver_and_validated_bytes`
 fails with `artifact entry module is absent`: its fixture world has no modules,
@@ -54,17 +54,17 @@ fixture and should repair this test.
 
 ## Missing test target
 
-`phalcom-semantic/Cargo.toml` declares `[[test]] semantic-artifact` with path
+`telos-semantic/Cargo.toml` declares `[[test]] semantic-artifact` with path
 `tests/semantic_artifact_test.rs`, which `592b0aaa4` removed. `cargo test -p
-phalcom-semantic` (without `--lib`) therefore fails at target resolution.
+telos-semantic` (without `--lib`) therefore fails at target resolution.
 Use `--lib` or `--test <name>`.
 
-## `phalcom-core` targets
+## `telos-core` targets
 
-- `cargo test -p phalcom-core --test core -- modules_canonical_artifact` gives
+- `cargo test -p telos-core --test core -- modules_canonical_artifact` gives
   22 passed / 1 failed. The pre-existing failure is
   `foreign_native_catalog_fingerprint_is_rejected_before_section_materialization`,
   whose fixture uses the old schema.
 - `perf_workloads.rs` is auto-discovered as an example but has no `main`, so
-  `cargo test -p phalcom-core` and `cargo build --workspace --all-targets`
+  `cargo test -p telos-core` and `cargo build --workspace --all-targets`
   fail during target compilation. Use `--lib`, `--tests`, or a named target.

@@ -101,7 +101,7 @@ An absent fact is represented by an explicit unavailable or optional result acco
 
 Type-form relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
 
-Reflective membership must use the same value-membership relation as compiled `is` (`phalcom-core` `typing::membership`, [type-tests.md](type-tests.md) §31). Reflection keeps its own capability check but must not re-implement membership.
+Reflective membership must use the same value-membership relation as compiled `is` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §31). Reflection keeps its own capability check but must not re-implement membership.
 
 `matches` is a runtime observation against the supplied value and reified form. `validate` is an explicit, capability-checked operation that may perform bounded validation. Neither operation installs a permanent type token, changes the value's runtime class, or changes later dispatch. `construct` is explicit type-directed construction; it must preserve ordinary construction and access rules.
 

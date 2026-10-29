@@ -60,15 +60,15 @@ consumes the semantic resolved link; it does not synthesize a missing call.
 
 The following are established and must not be redesigned:
 
-- **`BindingKind::LetMut`** in `phalcom-ast/src/ast.rs` — canonical AST surface for mutable runtime bindings
-- **`ValueTag::UninitializedBinding = 11`** in `phalcom-core/src/value/repr.rs` — private VM sentinel
-- **`GetLocalChecked(slot, name_idx)`**, **`GetUpvalueChecked(idx, name_idx)`**, **`GetGlobalChecked(idx)`** opcodes in `phalcom-core/src/bytecode.rs`
-- **`Value::uninitialized_binding()`**, **`Value::is_uninitialized_binding()`**, **`Value::wrap_some()` guard** in `phalcom-core/src/value/mod.rs`
+- **`BindingKind::LetMut`** in `telos-ast/src/ast.rs` — canonical AST surface for mutable runtime bindings
+- **`ValueTag::UninitializedBinding = 11`** in `telos-core/src/value/repr.rs` — private VM sentinel
+- **`GetLocalChecked(slot, name_idx)`**, **`GetUpvalueChecked(idx, name_idx)`**, **`GetGlobalChecked(idx)`** opcodes in `telos-core/src/bytecode.rs`
+- **`Value::uninitialized_binding()`**, **`Value::is_uninitialized_binding()`**, **`Value::wrap_some()` guard** in `telos-core/src/value/mod.rs`
 - **`RuntimeError::UninitializedBinding { name }`** — runtime trap on checked read
-- **`ModuleBindingSemantics::Runtime { mutable: bool }` / `StaticConstant`** in `phalcom-modules/src/interface.rs`
+- **`ModuleBindingSemantics::Runtime { mutable: bool }` / `StaticConstant`** in `telos-modules/src/interface.rs`
 - **`global_static_constants: HashSet<Symbol>`** and **`static_const_scopes: Vec<HashSet<Symbol>>`** on `Compiler` struct
-- **`CompilerError::StaticConstUnmaterialized(String)`** and **`CompilerError::ConstWithoutInitializer(String)`** in `phalcom-core/src/compiler/lib/error.rs`
-- **`TopLevelBindingKind::StaticConstant`** in `phalcom-core/src/modules/linkage.rs`
+- **`CompilerError::StaticConstUnmaterialized(String)`** and **`CompilerError::ConstWithoutInitializer(String)`** in `telos-core/src/compiler/lib/error.rs`
+- **`TopLevelBindingKind::StaticConstant`** in `telos-core/src/modules/linkage.rs`
 - **Explicit fields**: physical layout strictly follows declared fields; implicit assignment inference is deleted
 - **Field lifecycle**: immutable fields are construction-lifecycle-bound, initialized exactly once, and require explicit `super.new(...)` in subclasses
 - **Corpus**: 719 files migrated to `let mut` / explicit field syntax
@@ -80,7 +80,7 @@ The following are established and must not be redesigned:
 ### AST
 
 ```rust
-// phalcom-ast/src/ast.rs
+// telos-ast/src/ast.rs
 pub enum BindingKind { Let, LetMut, Const }
 impl BindingKind {
     pub fn is_mutable(&self) -> bool        // true only for LetMut
@@ -91,7 +91,7 @@ impl BindingKind {
 ### Module semantics
 
 ```rust
-// phalcom-modules/src/interface.rs
+// telos-modules/src/interface.rs
 pub enum ModuleBindingSemantics {
     Runtime { mutable: bool },
     StaticConstant,
@@ -101,7 +101,7 @@ pub enum ModuleBindingSemantics {
 ### Initialization lattice (semantic layer)
 
 ```rust
-// phalcom-semantic/src/checker/flow/mod.rs or state.rs
+// telos-semantic/src/checker/flow/mod.rs or state.rs
 pub enum InitializationState { Uninitialized, MaybeInitialized, DefinitelyInitialized }
 impl InitializationState {
     pub fn join(self, other: Self) -> Self  // lattice join
@@ -117,7 +117,7 @@ pub enum BindingReadSafety {
 ### Runtime value
 
 ```rust
-// phalcom-core/src/value/mod.rs
+// telos-core/src/value/mod.rs
 impl Value {
     pub fn uninitialized_binding() -> Value
     pub fn is_uninitialized_binding(&self) -> bool
@@ -128,7 +128,7 @@ impl Value {
 ### Bytecodes
 
 ```rust
-// phalcom-core/src/bytecode.rs
+// telos-core/src/bytecode.rs
 Bytecode::UninitializedBinding              // push sentinel onto stack
 Bytecode::GetLocalChecked(u8, u16)         // slot, name_idx; traps on sentinel
 Bytecode::GetUpvalueChecked(u8, u16)       // idx, name_idx; traps on sentinel
@@ -138,7 +138,7 @@ Bytecode::GetGlobalChecked(u32)            // idx; traps on sentinel
 ### Compiler const tracking
 
 ```rust
-// phalcom-core/src/compiler/lib/mod.rs  (on Compiler struct)
+// telos-core/src/compiler/lib/mod.rs  (on Compiler struct)
 fn is_static_constant(&self, name: Symbol) -> bool
 // checks both global_static_constants and static_const_scopes
 ```
@@ -194,7 +194,7 @@ The following are **FIXED** and must not be weakened:
 - Semantic fields capability tests: 27 passed.
 - Core `language-corpus fields`: 1 passed.
 - Core `language-corpus classes`: 1 passed (and `classes_negative` passed).
-- Core `language-corpus bindings`: fails on `bindings/destructure_list_no_rest.ph` (`unwrapOr(_)` on integer `1`), classified Category D (baseline/unrelated).
+- Core `language-corpus bindings`: fails on `bindings/destructure_list_no_rest.telos` (`unwrapOr(_)` on integer `1`), classified Category D (baseline/unrelated).
 - G1 is `COMPLETE / BASELINE_BLOCKED`.
 
 ### T10 — Incremental and performance stabilization
@@ -207,12 +207,12 @@ All six affected crates were audited and certified against clean predecessor `8c
 
 | Crate | Result | Details |
 |---|---|---|
-| `phalcom-ast` | PASS | 63 library, 5 migration-tool, 282 integration (1 ignored), 12 trait-syntax tests. |
-| `phalcom-modules` | FAIL (Category D) | `bcat_08_root_alias_does_not_create_synthetic_declaration` lacks `universe.collections.iterator_laws` in test partial interface map; pre-existing builtin-catalog baseline. |
-| `phalcom-semantic` | FAIL (Category D only) | 27 Category B stale fixtures migrated and verified. Full package rerun certified: 1,765 passed, 37 failed, 42 ignored (591.72s). All 37 residual failures tested on predecessor `8c3a98...` and proven Category D baseline. |
-| `phalcom-core` | FAIL (Category D only / partial run) | Library tests: 151 passed, 3 failed. P1 failures `ic_add_method_invalidates`, `ic_override_after_caching` (stale `const` migrated to `let`), and `canonical_range_lower_option_closes_number_at_is_none_call_edge` (migrated `lowerOpt` search string) repaired and pass. 3 library baseline failures classified D. Integration tests: `field_layout` (4 pass, 1 gated), `field_lifecycle` (2 pass), `binding_init` (13 pass), `compiler_installs_and_executes_canonical_constructor_projections` (1 pass). Language corpus: 63 tests; run was taking too long, prematurely interrupted per user instruction (partial: 2 ok, 5 failed, 8 in-progress >60s). Broader core test suite execution deferred per user instruction ("Ignore core tests. We'll deal with it later — write into lifecycle records; language_corpus was taking too long, so it was prematurely interrupted"). |
-| `phalcom-lsp` | PASS | Full package passed after the field completion fixture declared `mut _client: Client`. |
-| `phalcom-repl` | FAIL (Category D) | 28 passed, 1 failed: `repl_mi_06_all_reflection_children_importable` fails with `modifier.illegal_target`; verified identical on predecessor `8c3a98...`. |
+| `telos-ast` | PASS | 63 library, 5 migration-tool, 282 integration (1 ignored), 12 trait-syntax tests. |
+| `telos-modules` | FAIL (Category D) | `bcat_08_root_alias_does_not_create_synthetic_declaration` lacks `universe.collections.iterator_laws` in test partial interface map; pre-existing builtin-catalog baseline. |
+| `telos-semantic` | FAIL (Category D only) | 27 Category B stale fixtures migrated and verified. Full package rerun certified: 1,765 passed, 37 failed, 42 ignored (591.72s). All 37 residual failures tested on predecessor `8c3a98...` and proven Category D baseline. |
+| `telos-core` | FAIL (Category D only / partial run) | Library tests: 151 passed, 3 failed. P1 failures `ic_add_method_invalidates`, `ic_override_after_caching` (stale `const` migrated to `let`), and `canonical_range_lower_option_closes_number_at_is_none_call_edge` (migrated `lowerOpt` search string) repaired and pass. 3 library baseline failures classified D. Integration tests: `field_layout` (4 pass, 1 gated), `field_lifecycle` (2 pass), `binding_init` (13 pass), `compiler_installs_and_executes_canonical_constructor_projections` (1 pass). Language corpus: 63 tests; run was taking too long, prematurely interrupted per user instruction (partial: 2 ok, 5 failed, 8 in-progress >60s). Broader core test suite execution deferred per user instruction ("Ignore core tests. We'll deal with it later — write into lifecycle records; language_corpus was taking too long, so it was prematurely interrupted"). |
+| `telos-lsp` | PASS | Full package passed after the field completion fixture declared `mut _client: Client`. |
+| `telos-repl` | FAIL (Category D) | 28 passed, 1 failed: `repl_mi_06_all_reflection_children_importable` fails with `modifier.illegal_target`; verified identical on predecessor `8c3a98...`. |
 
 The G2 package gate is `COMPLETE / BASELINE_BLOCKED`.
 
@@ -226,9 +226,9 @@ All records (`LANG007.C4.P1-luna-patch-grade-implementation-plan.md`, `LANG007.C
 The following failures are established Category D (baseline/unrelated) and must NOT be repaired under C4.P1 or P2:
 
 1. **`adt_lower_08_imported_field_layout_uses_declared_physical_slot`** — **IGNORED (GATED)**.
-2. **`language-corpus bindings` (`bindings/destructure_list_no_rest.ph`)**: pattern lowering applies `unwrapOr(_)` to integer `1`. Category D baseline.
-3. **`bcat_08_root_alias_does_not_create_synthetic_declaration` (phalcom-modules)**: unit catalog link failure in Universe collections path, test interface graph omits `iterator_laws`. Category D baseline.
-4. **`repl_mi_06_all_reflection_children_importable` (phalcom-repl)**: `modifier.illegal_target` importing reflection child `module`. Proven Category D baseline on predecessor `8c3a98...`.
+2. **`language-corpus bindings` (`bindings/destructure_list_no_rest.telos`)**: pattern lowering applies `unwrapOr(_)` to integer `1`. Category D baseline.
+3. **`bcat_08_root_alias_does_not_create_synthetic_declaration` (telos-modules)**: unit catalog link failure in Universe collections path, test interface graph omits `iterator_laws`. Category D baseline.
+4. **`repl_mi_06_all_reflection_children_importable` (telos-repl)**: `modifier.illegal_target` importing reflection child `module`. Proven Category D baseline on predecessor `8c3a98...`.
 5. **37 semantic package failures**: all 37 residual failures tested on predecessor `8c3a98...` and confirmed pre-existing Category D baselines (e.g. export invalidation and complex type integration fixtures).
 6. **3 core library failures**: `kernel_option_match_override_reroutes_every_combinator`, `captured_setter_rejects_an_ordinary_positional_rhs_lane`, `walk_orders_oldest_first_with_selector_shaped_names`. Category D baselines.
 7. **Core broad test suite and partial language corpus**: `language-corpus` (63 tests) was taking too long, prematurely interrupted per user instruction (partial: 2 ok, 5 failed, 8 in-progress >60s). Comprehensive triage and execution deferred to subsequent checkpoint work per user instruction.
@@ -251,7 +251,7 @@ The `const` declaration identity is:
 - Module interface side: `ModuleBindingSemantics::StaticConstant`
 
 P2 should:
-1. Introduce the `StaticValue` domain model in `phalcom-semantic`.
+1. Introduce the `StaticValue` domain model in `telos-semantic`.
 2. Connect `StaticValue` evaluation to static definitions (`const` items).
 3. Implement deterministic, bounded compile-time static expression evaluation for literals, calls, operators, records, and blocks.
 4. Replace `CompilerError::StaticConstUnmaterialized` by materializing evaluated static results directly into compiler products without re-executing initializers at runtime.

@@ -7,7 +7,7 @@
 --- docs/spec/current/performance.md ---
 # Performance Strategy
 
-> Normative specification of Phalcom's performance discipline: the laws that
+> Normative specification of Telos's performance discipline: the laws that
 > govern optimization work, the tier model and its committed sequence, the
 > success target, and the standing invariants every optimization must preserve.
 > Realises [TDR-0048](../../../decisions/accepted/0048-performance-strategy-measure-first-tiered-optimization.md).
@@ -27,7 +27,7 @@ deferred perf cluster), `docs/forge/units/U-HOTPATH`, `U-GC` (existing units).
 
 ## 1. The laws (normative)
 
-Every optimization to the Phalcom runtime or compiler is subject to these. They
+Every optimization to the Telos runtime or compiler is subject to these. They
 bind implementers and reviewers alike; a unit that violates one is not mergeable.
 
 - **P1 — Measure before you touch.** No optimization lands without (a) a
@@ -37,7 +37,7 @@ bind implementers and reviewers alike; a unit that violates one is not mergeable
   X" are hypotheses to falsify with a profile, never facts to act on directly.
 
 - **P2 — Behavior-invariant, or it is a spec change.** Optimization keeps the
-  golden `.ph` corpus byte-identical and `./scripts/verify.sh` green; the
+  golden `.telos` corpus byte-identical and `./scripts/verify.sh` green; the
   behavior floor stays `+0`. A change that alters *any* observable — output,
   error, evaluation order, dispatch result — is a semantic change and takes its
   own ADR + spec amendment. It is never smuggled in as a performance edit.
@@ -89,7 +89,7 @@ are justified against it, not against intuition.
   *regardless* of dispatch quality. The representation wins — `Box`-fat-variants
   (Tier 4) and NaN-boxing (Tier 6) — raise that ceiling.
 
-- **Whole-process lifetime is the unit of measurement.** Phalcom starts instantly
+- **Whole-process lifetime is the unit of measurement.** Telos starts instantly
   and has a flat peak (pure interpreter, no warmup). Benchmarks compare
   whole-process wall-clock (and peak RSS), not steady state — a fair comparison
   against a warmup-paying JIT'd rival, and the honest measure for CLI/short-script

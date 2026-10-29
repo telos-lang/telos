@@ -2,7 +2,7 @@
 
 `run-profile.sh` builds the instrumented example in release mode and starts a
 fresh operating-system process for each sample. Set
-`PHALCOM_PERF_BASELINE_HEAD` to the exact committed baseline SHA before running
+`TELOS_PERF_BASELINE_HEAD` to the exact committed baseline SHA before running
 it. Reports and per-sample exit codes are written under
 `target/perf/profiles/`; they contain revision and lifecycle metadata but no
 source text.
@@ -10,16 +10,16 @@ source text.
 For example, from the repository root:
 
 ```sh
-PHALCOM_PERF_BASELINE_HEAD=e2ae4a0fd360e4075ce8ad229a3e39e1531fb771 \
+TELOS_PERF_BASELINE_HEAD=e2ae4a0fd360e4075ce8ad229a3e39e1531fb771 \
   benchmarks/perf003/run-profile.sh semantic-baseline detailed 5
 ```
 
 Store an emitted report and inspect or compare it with:
 
 ```sh
-cargo run -p phalcom-core --bin phalcom-perf --features perf-observability -- \
+cargo run -p telos-core --bin telos-perf --features perf-observability -- \
   profile capture target/perf/profiles/<run-directory>/sample-1.json
-cargo run -p phalcom-core --bin phalcom-perf --features perf-observability -- \
+cargo run -p telos-core --bin telos-perf --features perf-observability -- \
   profile show profile:<profile-run-id>
 ```
 

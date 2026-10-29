@@ -201,7 +201,7 @@ structural product.
 
 - TDR-0052's current `let = mutable`, `const = runtime immutable`, mutable-by-default
   field rules are superseded.
-- Static evaluation belongs to `phalcom-semantic`; compiler/runtime lowering consumes
+- Static evaluation belongs to `telos-semantic`; compiler/runtime lowering consumes
   frozen semantic products.
 - The existing pattern/GADT resolver, relation engine, row calculus, query budget, and
   incremental database remain the authorities used by C4.

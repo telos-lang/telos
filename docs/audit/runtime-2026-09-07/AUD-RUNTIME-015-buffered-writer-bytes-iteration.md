@@ -16,8 +16,8 @@ iterator instead, while the active buffered stream implementation still sends
 
 ## Evidence
 
-`cargo test -p phalcom-core --test language-corpus corpus::streams` executes
-`streams_negative` successfully but `streams/buffered_stream.ph` produces only
+`cargo test -p telos-core --test language-corpus corpus::streams` executes
+`streams_negative` successfully but `streams/buffered_stream.telos` produces only
 the first three pending-byte lines and then the scheduled failure above. This
 is distinct from `AUD-RUNTIME-011`: BufferedReader close ownership is repaired,
 but the stream corpus remains blocked by this Bytes protocol mismatch.

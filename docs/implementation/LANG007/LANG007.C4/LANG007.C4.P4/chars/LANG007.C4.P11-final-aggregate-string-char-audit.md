@@ -1,6 +1,6 @@
 # LANG007.C4.P11 — Final Aggregate String/Char Implementation Audit
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Audited Char branch:** `codex/lang007-c4-p4-r1-stdlib`  
 **Baseline:** `615f5887`  
 **Char implementation:** `800e179325a4fa0d97e3cd1efa636d09d6fab393` — `feat(char): add Unicode scalar values and literal patterns`  
@@ -113,7 +113,7 @@ The second audit adds several findings that are accepted into this final report:
    `Char.isWhitespace` / `isControl` delegate to the pinned Rust toolchain. If Unicode 17.0.0 is language-visible policy, a test should assert the toolchain Unicode table version.
 
 5. **Stale source-level audit comments are materially misleading**  
-   `phalcom-core/src/primitive/string.rs` still claims several issues that are no longer true.
+   `telos-core/src/primitive/string.rs` still claims several issues that are no longer true.
 
 6. **Sibling stdlib branch integration is a generated-surface risk**  
    Char and current math work diverge from the same baseline and touch overlapping native surface owners. Authored sources must be reconciled before regenerating derived native artifacts.
@@ -1277,7 +1277,7 @@ Parser source spans must remain byte-addressed.
 
 **Severity:** **MEDIUM maintenance defect**
 
-`phalcom-core/src/primitive/string.rs` still opens with a "BLOCKING ISSUES — IMPLEMENTATION INCOMPLETE / NON-FUNCTIONAL" comment that claims, among other things:
+`telos-core/src/primitive/string.rs` still opens with a "BLOCKING ISSUES — IMPLEMENTATION INCOMPLETE / NON-FUNCTIONAL" comment that claims, among other things:
 
 - `split()` crashes because `List.new` lacks call syntax;
 - trim dispatch is broken;
@@ -1461,7 +1461,7 @@ The correct integration rule is:
 6. accept the freshly generated combined artifact;
 7. run generated-surface consistency tests.
 
-Do not manually merge `phalcom-native-surface/src/generated.rs` as though it were an independent source of truth.
+Do not manually merge `telos-native-surface/src/generated.rs` as though it were an independent source of truth.
 
 ---
 
@@ -1571,9 +1571,9 @@ Add the complete lexer/parser, semantic/static, coverage, compiler, and runtime 
 
 Run:
 
-- focused `phalcom-ast` tests;
-- focused `phalcom-semantic` tests;
-- affected `phalcom-core` tests/corpus;
+- focused `telos-ast` tests;
+- focused `telos-semantic` tests;
+- affected `telos-core` tests/corpus;
 - directly affected crate checks;
 - native-surface consistency/generator checks.
 

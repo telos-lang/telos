@@ -65,7 +65,7 @@ If one of these is absent because P1 is incomplete, stop P2 and complete P1 firs
 
 ## 1. Goal
 
-Migrate Phalcom enums to variants-only declarations and move all closed-enum root/default/exact-case behavior into first-class `impl`, while preserving the existing closed requirement model, exact-case identity, GADT specialization, case-only member availability, source identity, incrementality, and runtime dispatch semantics.
+Migrate Telos enums to variants-only declarations and move all closed-enum root/default/exact-case behavior into first-class `impl`, while preserving the existing closed requirement model, exact-case identity, GADT specialization, case-only member availability, source identity, incrementality, and runtime dispatch semantics.
 
 ---
 
@@ -102,7 +102,7 @@ P2 is accepted when:
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: d8b823e857b4054420cc070cda9d6b030f151391
 prepared: 2026-09-13
@@ -113,7 +113,7 @@ relevant predecessor: LANG005.C2.P1-inherent-impl-effective-surfaces-plan.md
 
 1. `docs/implementation/LANG005/LANG005.C2/` contains the C2.P1 plan but no P2 plan and no live C2 implementation record visible in that directory.
 2. `InherentImplContribution` appears in the C2.P1 plan but not in live source at this revision. P1 is therefore a planned predecessor, not an implemented takeover state at this baseline.
-3. `phalcom-ast/src/ast.rs` currently represents enum bodies as:
+3. `telos-ast/src/ast.rs` currently represents enum bodies as:
 
    ```rust
    enum EnumMember {
@@ -122,8 +122,8 @@ relevant predecessor: LANG005.C2.P1-inherent-impl-effective-surfaces-plan.md
    }
    ```
 
-4. `phalcom-ast/src/parser.rs` currently classifies enum members and calls `parse_enum_behavior_member` for non-variant body entries.
-5. `phalcom-semantic/src/checker/enum_behavior.rs` already owns the canonical enum behavior product:
+4. `telos-ast/src/parser.rs` currently classifies enum members and calls `parse_enum_behavior_member` for non-variant body entries.
+5. `telos-semantic/src/checker/enum_behavior.rs` already owns the canonical enum behavior product:
 
    ```rust
    EnumBehaviorProduct {
@@ -135,16 +135,16 @@ relevant predecessor: LANG005.C2.P1-inherent-impl-effective-surfaces-plan.md
    }
    ```
 
-6. `phalcom-semantic/src/enum_requirements.rs` already owns stable `EnumRequirementId`, `EnumRequirement`, `CaseRequirementResult`, `CaseRequirementStatus`, and GADT-specialized requirement checking through `VariantInfo.case_environment`.
-7. `phalcom-semantic/src/checker/enum_declaration.rs` already separates structural enum semantics from behavior in important ways: it processes variants, constructs `VariantId`, exact-case templates, variant-local generic signatures, payload fields, and `CaseTypeEnvironment`.
-8. `phalcom-semantic/src/session.rs` currently wires `EnumBehaviorProduct` into callable signatures, case requirement checking, and body checking, but it still discovers source behavior through enum/variant AST nesting.
-9. `phalcom-semantic/src/db/query.rs`, `semantic_shard.rs`, `core_surface/source.rs`, and source-index code contain direct `EnumMember::Behavior` scans that must disappear from final P2 architecture.
-10. `phalcom-core/src/compiler/lib/enum_decl.rs` currently compiles enum-root and case-local behavior by walking enum AST. That direct AST authority must be removed for migrated behavior.
-11. `phalcom-core/src/modules/semantic_lowering.rs` currently keeps `EnumLoweringSpec` structural: enum owner, runtime representation, and variants. P1 plans a separate semantic impl-lowering product; P2 should extend that impl target projection rather than turning `EnumLoweringSpec` into a second behavior source of truth.
-12. `phalcom-core/src/vm/adt.rs` already allocates one enum root behavior class plus one hidden behavior class per exact variant, with each case class inheriting from the root class. This is exactly the runtime topology P2 needs: root defaults install once on the root class; case implementations install on the exact case class; ordinary inheritance supplies defaults.
+6. `telos-semantic/src/enum_requirements.rs` already owns stable `EnumRequirementId`, `EnumRequirement`, `CaseRequirementResult`, `CaseRequirementStatus`, and GADT-specialized requirement checking through `VariantInfo.case_environment`.
+7. `telos-semantic/src/checker/enum_declaration.rs` already separates structural enum semantics from behavior in important ways: it processes variants, constructs `VariantId`, exact-case templates, variant-local generic signatures, payload fields, and `CaseTypeEnvironment`.
+8. `telos-semantic/src/session.rs` currently wires `EnumBehaviorProduct` into callable signatures, case requirement checking, and body checking, but it still discovers source behavior through enum/variant AST nesting.
+9. `telos-semantic/src/db/query.rs`, `semantic_shard.rs`, `core_surface/source.rs`, and source-index code contain direct `EnumMember::Behavior` scans that must disappear from final P2 architecture.
+10. `telos-core/src/compiler/lib/enum_decl.rs` currently compiles enum-root and case-local behavior by walking enum AST. That direct AST authority must be removed for migrated behavior.
+11. `telos-core/src/modules/semantic_lowering.rs` currently keeps `EnumLoweringSpec` structural: enum owner, runtime representation, and variants. P1 plans a separate semantic impl-lowering product; P2 should extend that impl target projection rather than turning `EnumLoweringSpec` into a second behavior source of truth.
+12. `telos-core/src/vm/adt.rs` already allocates one enum root behavior class plus one hidden behavior class per exact variant, with each case class inheriting from the root class. This is exactly the runtime topology P2 needs: root defaults install once on the root class; case implementations install on the exact case class; ordinary inheritance supplies defaults.
 13. The current normative `../../../__unstructured__/spec/adts.md` still describes behavior-bearing enum bodies and explicit `@variant` classification. That source-layout rule is stale relative to the ratified LANG005.C2.P2 update and must be reconciled as part of this plan before the implementation is considered complete.
-14. `phalcom-semantic/tests/semantic/adts/declarations.rs` already contains formal closed-requirement, exact-case, and GADT tests that should be migrated/extended rather than replaced by a parallel test harness.
-15. `phalcom-semantic/tests/semantic/README.md` and `phalcom-core/tests/README.md` require formal identities/proofs to be tested in semantic tests and executable behavior in core/runtime tests, with focused commands during migration.
+14. `telos-semantic/tests/semantic/adts/declarations.rs` already contains formal closed-requirement, exact-case, and GADT tests that should be migrated/extended rather than replaced by a parallel test harness.
+15. `telos-semantic/tests/semantic/README.md` and `telos-core/tests/README.md` require formal identities/proofs to be tested in semantic tests and executable behavior in core/runtime tests, with focused commands during migration.
 
 > Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
 
@@ -167,47 +167,47 @@ Read these in order after P1 has landed:
 9. the current LANG005 program/semantic update source used by the project
 10. relevant accepted PDR/ADR records, especially TDR-0081 for LANG005 identity/representation boundaries
 11. TYPE001 ADT/GADT declaration-identity and runtime-lowering specs as historical implementation authority where still consistent with current docs/spec
-12. phalcom-semantic/tests/semantic/README.md
-13. phalcom-core/tests/README.md
+12. telos-semantic/tests/semantic/README.md
+13. telos-core/tests/README.md
 ```
 
 Then inspect the live versions of:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/selector.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/selector.rs
 
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/checker/enum_behavior.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/types/case_environment.rs
-phalcom-semantic/src/types/case_instantiation.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/checker/enum_behavior.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_instantiation.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
 
 P1's landed impl/effective-surface/provenance modules
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/enum_decl.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/enum_decl.rs
 P1's landed impl compiler/lowering module
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/native/source.rs
+telos-core/src/vm/adt.rs
+telos-core/src/native/source.rs
 
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/adts/declarations.rs
 current P1 impl/effective-surface tests
-phalcom-core/tests/core/language/algebraic_data.rs or live repository-equivalent
+telos-core/tests/core/language/algebraic_data.rs or live repository-equivalent
 ```
 
 Avoid broad exploration unless targeted evidence reveals another owner.
@@ -220,7 +220,7 @@ Avoid broad exploration unless targeted evidence reveals another owner.
 
 The ratified LANG005.C2.P2 behavior is:
 
-```phalcom
+```telos
 enum Expression {
   Literal(_ value: Int)
   Add(_ left: Expression, _ right: Expression)
@@ -433,7 +433,7 @@ An exact-case impl is identified by canonical `VariantId`.
 
 Canonical shapes:
 
-```phalcom
+```telos
 impl Option::None {
   ...
 }
@@ -465,7 +465,7 @@ The `_` placeholders describe selector shape; they do **not** introduce lexical 
 
 Associated callable-reference syntax remains separate:
 
-```phalcom
+```telos
 &Option::Some(_)
 ```
 
@@ -497,7 +497,7 @@ A legal generic exact-case impl must:
 
 Illustrative form where the variant has its own `U` binder:
 
-```phalcom
+```telos
 impl<T, U> Boxed<T>::Pack<U>(_) {
   ...
 }
@@ -507,7 +507,7 @@ If the live grammar already spells generic variant targets differently, use that
 
 Concrete/repeated/non-covering heads remain C2.P3 and must still reject:
 
-```phalcom
+```telos
 impl Option<Int>::Some(_) { ... }
 impl<T> Pair<T, T>::Left(_) { ... }
 ```
@@ -744,7 +744,7 @@ The compiler must receive that target as semantic lowering. It must not:
 - scan all impl blocks while compiling an enum;
 - synthesize runtime class reopen operations.
 
-`phalcom-core/src/vm/adt.rs` already owns root/case class topology. Reuse it. P2 should not redesign enum allocation, discriminants, `ProductStorage`, NativeOption, GC, or case class inheritance.
+`telos-core/src/vm/adt.rs` already owns root/case class topology. Reuse it. P2 should not redesign enum allocation, discriminants, `ProductStorage`, NativeOption, GC, or case class inheritance.
 
 ### 7.15 Transitional migration architecture
 
@@ -937,35 +937,35 @@ Do not expand P2 into:
 
 #### Syntax / AST
 
-- `phalcom-ast/src/ast.rs` — make enum structure variants-only; extend/reuse P1 impl target syntax for exact cases.
-- `phalcom-ast/src/parser.rs` — canonical bare variant parsing; exact-case impl target parsing; transitional legacy parse bridge; final removal of enum behavior parsing.
-- `phalcom-ast/src/selector.rs` — preserve exact variant selector construction without `EnumMember::Behavior` branching.
+- `telos-ast/src/ast.rs` — make enum structure variants-only; extend/reuse P1 impl target syntax for exact cases.
+- `telos-ast/src/parser.rs` — canonical bare variant parsing; exact-case impl target parsing; transitional legacy parse bridge; final removal of enum behavior parsing.
+- `telos-ast/src/selector.rs` — preserve exact variant selector construction without `EnumMember::Behavior` branching.
 
 #### Semantic core
 
 - P1 landed impl target/contribution modules — add exact enum-case target support.
-- `phalcom-semantic/src/checker/enum_behavior.rs` — change input from behavior-bearing `EnumDef` to normalized impl contributions + structural enum semantics.
-- `phalcom-semantic/src/enum_requirements.rs` — preserve existing checker; extend only where override/default compatibility/provenance requires it.
-- `phalcom-semantic/src/checker/enum_declaration.rs` — consume variants-only AST.
-- `phalcom-semantic/src/checker/declaration_signature.rs` — ensure shared `BehaviorMember`/impl-origin syntax works for requirement/default/case signatures.
-- `phalcom-semantic/src/session.rs` — publish enum behavior/contracts from impl products, not nested enum syntax.
-- `phalcom-semantic/src/db/product.rs`, `db/query.rs`, `db/fingerprint.rs` — product ownership and incremental dependencies.
-- `phalcom-semantic/src/semantic_shard.rs` — body/source ownership migration.
-- `phalcom-semantic/src/core_surface/source.rs` — remove enum behavior extraction.
-- `phalcom-semantic/src/source_index/builder.rs`, `source_index/occurrence.rs` — source identity through impl provenance.
+- `telos-semantic/src/checker/enum_behavior.rs` — change input from behavior-bearing `EnumDef` to normalized impl contributions + structural enum semantics.
+- `telos-semantic/src/enum_requirements.rs` — preserve existing checker; extend only where override/default compatibility/provenance requires it.
+- `telos-semantic/src/checker/enum_declaration.rs` — consume variants-only AST.
+- `telos-semantic/src/checker/declaration_signature.rs` — ensure shared `BehaviorMember`/impl-origin syntax works for requirement/default/case signatures.
+- `telos-semantic/src/session.rs` — publish enum behavior/contracts from impl products, not nested enum syntax.
+- `telos-semantic/src/db/product.rs`, `db/query.rs`, `db/fingerprint.rs` — product ownership and incremental dependencies.
+- `telos-semantic/src/semantic_shard.rs` — body/source ownership migration.
+- `telos-semantic/src/core_surface/source.rs` — remove enum behavior extraction.
+- `telos-semantic/src/source_index/builder.rs`, `source_index/occurrence.rs` — source identity through impl provenance.
 - exact-case member lookup/dispatch files identified from live P1 tree — preserve root + case layering.
 
 #### Compiler/runtime
 
-- `phalcom-core/src/modules/semantic_lowering.rs` — exact-case impl executable target projection.
+- `telos-core/src/modules/semantic_lowering.rs` — exact-case impl executable target projection.
 - P1 landed impl compiler/lowering file — install exact-case members on semantically resolved case classes.
-- `phalcom-core/src/compiler/lib/enum_decl.rs` — delete behavior compilation from enum AST; enum compilation becomes structural.
-- `phalcom-core/src/native/source.rs` — stop indexing enum-local behavior; consume P1/P2 impl/source identities where required.
-- `phalcom-core/src/vm/adt.rs` — expected to need little or no semantic change; only expose/reuse safe target lookup if P1 compiler installation needs it.
+- `telos-core/src/compiler/lib/enum_decl.rs` — delete behavior compilation from enum AST; enum compilation becomes structural.
+- `telos-core/src/native/source.rs` — stop indexing enum-local behavior; consume P1/P2 impl/source identities where required.
+- `telos-core/src/vm/adt.rs` — expected to need little or no semantic change; only expose/reuse safe target lookup if P1 compiler installation needs it.
 
 #### Tooling
 
-- `phalcom-lsp/` only where P1 source-index abstractions do not already make the migration automatic.
+- `telos-lsp/` only where P1 source-index abstractions do not already make the migration automatic.
 - Do not add LSP-specific semantic reconstruction.
 
 #### Normative docs / implementation state
@@ -977,14 +977,14 @@ Do not expand P2 into:
 
 ### 11.2 Expected tests
 
-- `phalcom-ast/tests/enum_syntax.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/tests/enum_syntax.rs`
+- `telos-ast/tests/parser.rs`
 - current P1 impl parser/AST tests
-- `phalcom-semantic/tests/semantic/adts/declarations.rs`
+- `telos-semantic/tests/semantic/adts/declarations.rs`
 - current P1 effective-surface/impl tests
-- semantic incremental tests under `phalcom-semantic/tests/semantic/incremental/`
+- semantic incremental tests under `telos-semantic/tests/semantic/incremental/`
 - source-index integration tests where live P1 placed impl navigation tests
-- `phalcom-core/tests/core/language/algebraic_data.rs` or repository-equivalent
+- `telos-core/tests/core/language/algebraic_data.rs` or repository-equivalent
 - targeted language-corpus fixtures only if existing shipping enum behavior fixtures live there
 
 ### 11.3 Unexpected-touch rule
@@ -1211,19 +1211,19 @@ Use the commands under Section 19. If a test filter is uncertain after P1 drift,
 At minimum:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test enum_syntax
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data
+RUSTFLAGS='' cargo test -p telos-ast --test enum_syntax
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
 ```
 
 Also run the exact P1 impl/effective-surface focused test group and the exact incremental/source-index filters modified by P2.
 
 ### Only if evidence demands
 
-- full `phalcom-semantic --test semantic`;
-- full `phalcom-core --test core`;
-- full `phalcom-ast` crate tests;
-- `phalcom-lsp` crate tests if generic source-index products changed in a way not covered by focused integration tests;
+- full `telos-semantic --test semantic`;
+- full `telos-core --test core`;
+- full `telos-ast` crate tests;
+- `telos-lsp` crate tests if generic source-index products changed in a way not covered by focused integration tests;
 - language-corpus subsets containing migrated shipping enum fixtures.
 
 ### Explicitly deferred / DO NOT RUN during BUILD
@@ -1374,17 +1374,17 @@ T0 PASS.
 ```text
 docs/spec/adts.md
 P1's normative impl spec chapter, if one exists
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/selector.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/selector.rs
 P1 impl target AST/parser files
 ```
 
 **Tests:**
 
 ```text
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/parser.rs
 P1 impl syntax tests
 ```
 
@@ -1413,7 +1413,7 @@ Cover CV-01, CV-12, CV-13, CV-16, CV-26 in staged form.
 
 Required parser examples:
 
-```phalcom
+```telos
 enum E { A B() C(_ x: Int) D(label x: Int) }
 impl E::A { ... }
 impl E::B() { ... }
@@ -1426,7 +1426,7 @@ Also prove `&E::C(_)` remains a callable-reference expression and is not confuse
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test enum_syntax
+RUSTFLAGS='' cargo test -p telos-ast --test enum_syntax
 ```
 
 Run a narrower parser filter first while iterating if it selects the intended tests.
@@ -1479,15 +1479,15 @@ T1 PASS; P1 target/contribution architecture verified.
 
 ```text
 P1 impl target resolver/product modules
-phalcom-semantic/src/identity.rs only if target enum belongs there
-phalcom-semantic/src/checker/enum_behavior.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/enum_declaration.rs as needed for target lookup helpers
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/types/case_environment.rs
-phalcom-semantic/src/types/case_instantiation.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/identity.rs only if target enum belongs there
+telos-semantic/src/checker/enum_behavior.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/enum_declaration.rs as needed for target lookup helpers
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_instantiation.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
 ```
 
 ### Required implementation shape
@@ -1538,7 +1538,7 @@ impl provenance          -> source ImplId, separately queryable
 Run exact new semantic filters only. Prefer:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations::<new_test_name>
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations::<new_test_name>
 ```
 
 If filter names drift, inspect `-- --list` first.
@@ -1593,22 +1593,22 @@ T2 canonical products exist.
 **Read/Modify:**
 
 ```text
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/session.rs
 P1 callable body/signature query code
 exact-case behavioral lookup/dispatch modules from live tree
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/semantic_shard.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/adts/declarations.rs
+telos-semantic/tests/semantic/adts/declarations.rs
 P1 impl body/surface tests
-phalcom-semantic/tests/semantic/incremental/* relevant modules
+telos-semantic/tests/semantic/incremental/* relevant modules
 ```
 
 ### Required implementation shape
@@ -1703,11 +1703,11 @@ G2 PASS for semantic products/contracts.
 **Read/Modify:**
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 P1 landed impl compiler/lowering files
-phalcom-core/src/compiler/lib/enum_decl.rs
-phalcom-core/src/vm/adt.rs only if a narrow semantic-target lookup API is needed
-phalcom-core/src/chunk.rs only if P1 stores executable semantic pools there
+telos-core/src/compiler/lib/enum_decl.rs
+telos-core/src/vm/adt.rs only if a narrow semantic-target lookup API is needed
+telos-core/src/chunk.rs only if P1 stores executable semantic pools there
 ```
 
 ### Required implementation shape
@@ -1737,7 +1737,7 @@ Cover CV-20, CV-21, CV-22, CV-29, CV-30.
 
 Required runtime program should prove in one small fixture:
 
-```phalcom
+```telos
 root default
 case A inherits default
 case B overrides default
@@ -1754,7 +1754,7 @@ Keep static availability failures in semantic tests; runtime test should exercis
 Exact core regression first, then:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data
+RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
 ```
 
 Do not run full core crate yet.
@@ -1802,14 +1802,14 @@ T3 semantic identities stable; T4 lowering target stable.
 **Read/Modify as needed:**
 
 ```text
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-core/src/native/source.rs
-phalcom-lsp/* only if P1 generic source index does not make this automatic
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-core/src/native/source.rs
+telos-lsp/* only if P1 generic source index does not make this automatic
 ```
 
 ### Required implementation shape
@@ -1838,7 +1838,7 @@ Add focused navigation/incremental tests only where current architecture has an 
 ### Tests to run now
 
 - exact source-index/incremental filters;
-- `cargo check -p phalcom-lsp` only if LSP code was mechanically touched and no smaller compile target exists;
+- `cargo check -p telos-lsp` only if LSP code was mechanically touched and no smaller compile target exists;
 - exact native/Universe bootstrap regression if `native/source.rs` changed materially.
 
 ### Tests explicitly deferred
@@ -1889,15 +1889,15 @@ T2–T5 new path works end-to-end while transitional old syntax still exists.
 **Modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/selector.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/selector.rs
 all production consumers found by targeted search for:
   EnumMember::Behavior
   EnumBehaviorMember
   parse_enum_behavior_member
   variant.body behavior traversal
-shipping .ph enum behavior sources identified by rg
+shipping .telos enum behavior sources identified by rg
 relevant tests/fixtures
 ```
 
@@ -1925,7 +1925,7 @@ Record the evidence in tests and later in the walkthrough.
 - remove enum-root behavior parser;
 - remove nested variant behavior bodies from canonical variant syntax;
 - migrate semantic/compiler/source-index matches to variants-only exhaustive shapes;
-- migrate repository `.ph` sources/tests to root/exact-case impls;
+- migrate repository `.telos` sources/tests to root/exact-case impls;
 - keep `@variant` compatibility only if intentionally deferred to C8; it must parse as a variant attribute and must not reintroduce behavior classification.
 
 #### Step C — final negative gates
@@ -2055,7 +2055,7 @@ On failure: stop P2. This is not a P2 bug.
 Run:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test enum_syntax
+RUSTFLAGS='' cargo test -p telos-ast --test enum_syntax
 ```
 
 Plus the exact P1 impl parser test filter containing exact-case target tests.
@@ -2080,7 +2080,7 @@ Do not broaden after PASS.
 Run the exact new tests first, then:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
 ```
 
 Also run the P1 focused effective-surface test filter if root enum behavior now flows through that surface.
@@ -2108,7 +2108,7 @@ Do not broaden after PASS.
 Run:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data
+RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
 ```
 
 plus exact differential semantic tests added for old/new source forms.
@@ -2135,8 +2135,8 @@ Record PASS before deleting transitional legacy support.
 Run exact affected filters under:
 
 ```text
-phalcom-semantic --test semantic incremental::<live-module>
-phalcom-semantic --test semantic integration::<source-index-live-module>
+telos-semantic --test semantic incremental::<live-module>
+telos-semantic --test semantic integration::<source-index-live-module>
 ```
 
 Use `-- --list` first if names drift.
@@ -2160,9 +2160,9 @@ Do not run full LSP unless a focused integration failure requires it.
 Run serially:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test enum_syntax
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data
+RUSTFLAGS='' cargo test -p telos-ast --test enum_syntax
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
 cargo fmt --all -- --check
 ```
 

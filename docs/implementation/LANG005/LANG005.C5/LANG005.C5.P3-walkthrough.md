@@ -9,7 +9,7 @@ completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 plan: LANG005.C5.P3
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 starting_revision: e3e3813720c200e277a9414857536f3e2e026054
 ---
 
@@ -21,7 +21,7 @@ starting_revision: e3e3813720c200e277a9414857536f3e2e026054
 
 ## 2. Objective and outcome
 
-P3 vertically integrates and certifies associated types across the full Phalcom stack:
+P3 vertically integrates and certifies associated types across the full Telos stack:
 - Real compiler and VM runtime execution of projection-bearing trait defaults and explicit witnesses;
 - Generic source conformances specialized to multiple exact targets at runtime;
 - Exact enum-case associated conformance execution without sibling leakage;
@@ -69,12 +69,12 @@ source index / real LSP / incremental lifecycle
 
 ## 4. Key files and symbols
 
-- `phalcom-semantic/src/session.rs`: built-in declaration surface publication fix.
-- `phalcom-core/tests/core/language/traits_p3_closure.rs`: 10 runtime integration tests covering generic, default, witness, enum case, GC callable, labeled tuple, concrete iterator, cross-module, and dense C5 stress.
-- `phalcom-semantic/tests/semantic/incremental/associated_types.rs`: cross-module mutation and cold-parity suite (6 tests).
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`: Branch A discriminator rejecting raw projections.
-- `phalcom-lsp/src/backend.rs` & `tests/impl_navigation.rs`: canonical associated target hover and definition navigation.
-- `docs/implementation/LANG005/support/iterable.ph` & `core_trait_impls.ph`: updated future iterator support sketches.
+- `telos-semantic/src/session.rs`: built-in declaration surface publication fix.
+- `telos-core/tests/core/language/traits_p3_closure.rs`: 10 runtime integration tests covering generic, default, witness, enum case, GC callable, labeled tuple, concrete iterator, cross-module, and dense C5 stress.
+- `telos-semantic/tests/semantic/incremental/associated_types.rs`: cross-module mutation and cold-parity suite (6 tests).
+- `telos-semantic/tests/semantic/integration/metadata.rs`: Branch A discriminator rejecting raw projections.
+- `telos-lsp/src/backend.rs` & `tests/impl_navigation.rs`: canonical associated target hover and definition navigation.
+- `docs/implementation/LANG005/support/iterable.telos` & `core_trait_impls.telos`: updated future iterator support sketches.
 
 ## 5. Coverage ledger (CV-01 through CV-49)
 
@@ -98,7 +98,7 @@ source index / real LSP / incremental lifecycle
 | CV-16 | Explicit concrete dual conformance | 11,12,16 | PASS | Iterator fixture explicitly conforms to `C5Iterator` and `C5Iterable` without derived magic |
 | CV-17 | Absence of bound syntax | 11 | PASS | Code audit: no `\|=`, `T: Trait`, or constraint parser changes added |
 | CV-18 | Absence of iterator theorem | 12 | PASS | Code audit: no hard-coded `Iterator` => `Iterable` derivation rule added |
-| CV-19 | Cross-module trait identity | 01,21 | PASS | `traits_p3_closure::associated_type_vertical_executes_across_project_modules` (`cell.ph`, `boxes.ph`, `main.ph`) |
+| CV-19 | Cross-module trait identity | 01,21 | PASS | `traits_p3_closure::associated_type_vertical_executes_across_project_modules` (`cell.telos`, `boxes.telos`, `main.telos`) |
 | CV-20 | Cross-module exact normalization | 04,21 | PASS | `associated_type_vertical_executes_across_project_modules` |
 | CV-21 | Cross-module runtime | 05,06,21 | PASS | `associated_type_vertical_executes_across_project_modules` executes multi-module project |
 | CV-22 | Metadata discriminator | 23 | PASS | `metadata::metadata_branch_a_rejects_raw_associated_projection` in `tests/semantic/integration/metadata.rs` |
@@ -121,7 +121,7 @@ source index / real LSP / incremental lifecycle
 | CV-39 | Wrong return witness | 04 | PASS | `capabilities::traits::normalized_associated_projection_rejects_incompatible_witness` |
 | CV-40 | Same-name trait isolation | 01 | PASS | `capabilities::traits::trait_associated_projection_same_spelling_is_trait_owned` |
 | CV-41 | Legacy iteration smoke | 13 | PASS | `corpus::list` 1/1, `iteration_disasm` 1/1, `iteration_negative` 1/1 |
-| CV-42 | Legacy Map behavior smoke | 13 | PASS | `new_capabilities_goldens.ph` Map iteration lines 1-17 execute, Map cursor returns `keyAt` |
+| CV-42 | Legacy Map behavior smoke | 13 | PASS | `new_capabilities_goldens.telos` Map iteration lines 1-17 execute, Map cursor returns `keyAt` |
 | CV-43 | Legacy lazy pipeline smoke | 13 | PASS | Lazy pipeline and cursor tests in `corpus::list` and `iteration_disasm` pass |
 | CV-44 | BL-01 reclassification | 27,28 | PASS | T2/T3/T7 associated runtime verticals execute cleanly; classified as baseline D |
 | CV-45 | BL-04 reclassification | 27,28 | PASS | Defect is isolated to legacy Range/Option.match; classified as baseline D for C5 closure |
@@ -132,17 +132,17 @@ source index / real LSP / incremental lifecycle
 
 ## 6. Verification commands and results
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-type-meta -p phalcom-core -p phalcom-lsp`: **PASS (0 errors)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls::queries`: **PASS (55/55)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::associated_types`: **PASS (6/6)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::traits_p3_closure`: **PASS (16/16)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration impl_navigation::associated_type_navigation_and_hover_use_canonical_trait_owned_target -- --nocapture`: **PASS (1/1)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus list`: **PASS (1/1)**
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits`: **PASS (36/38, 2 inherited baseline D)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-type-meta -p telos-core -p telos-lsp`: **PASS (0 errors)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls::queries`: **PASS (55/55)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::associated_types`: **PASS (6/6)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::traits_p3_closure`: **PASS (16/16)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration impl_navigation::associated_type_navigation_and_hover_use_canonical_trait_owned_target -- --nocapture`: **PASS (1/1)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus list`: **PASS (1/1)**
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits`: **PASS (36/38, 2 inherited baseline D)**
 - `git diff --check`: **PASS (clean)**
 
 ## 7. Residual risks and baseline classifications
 
 - **C5-BL-01 / C5-BL-04**: Generic call-entry recipe instantiation failure when `Range`/`Option.match` is called in `corpus::iteration`. Confirmed unrelated to associated types; deferred to C6 / runtime call-entry maintenance.
 - **C5-BL-07**: Two Universe `Bool` dependency/capability failures in `capabilities::traits`. Unchanged baseline D.
-- **Pre-existing user edit**: Two import cleanups in `phalcom-ast/tests/impl_syntax.rs` preserved intact.
+- **Pre-existing user edit**: Two import cleanups in `telos-ast/tests/impl_syntax.rs` preserved intact.

@@ -7,7 +7,7 @@
 --- docs/spec/current/lexical-structure.md ---
 # Lexical Structure
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 ## 1. Statement termination
 
@@ -22,7 +22,7 @@ machine, not parser lookahead.
 
 ## 2. Comments
 
-```phalcom
+```telos
 // line comment
 /* block comment */
 ```
@@ -40,7 +40,7 @@ names are privileged. Trailing `_` has no privacy or native meaning.
 
 ## 4. Literals
 
-```phalcom
+```telos
 42        1_000_000       3.1415          // numbers (digit separators allowed)
 "hello"   "\(name) is \(age)"            // strings, with interpolation
 true  false                              // booleans
@@ -60,7 +60,7 @@ Set(1, 2, 3)                             // set — a send, not a literal
 Interpolation uses `\(expr)` ([TDR-0020](../../../decisions/accepted/0020-string-interpolation-backslash-paren-sigil.md)).
 The `\(` sequence is what triggers interpolation; a literal `\(` is written `\\(`.
 
-```phalcom
+```telos
 "\(name) is \(age) years old"
 "a literal \\( sequence"
 ```
@@ -104,7 +104,7 @@ for the same position and the grammar stays LR(1).
 --- docs/spec/current/syntax/expressions.md ---
 # Expression Grammar
 
-Part of the [Phalcom Language Specification](../README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](../README.md). Status: Draft 0.1.
 
 ## 1. Precedence & associativity
 
@@ -182,7 +182,7 @@ groups as `2 ** (-2)`, while a prefix on the left binds outside power: `-2 ** 2`
 Dot notation is the primary send syntax; a bare identifier or symbol after
 `.` names the selector.
 
-```phalcom
+```telos
 recv.name                       // name
 recv.add(1, 2)                  // add(_,_)
 recv.move(to: p, duration: 2)   // move(to,duration)
@@ -201,7 +201,7 @@ A keyword is legal directly after `.`, including keywords that collide with
 --- docs/spec/current/blocks.md ---
 # Blocks
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 Blocks are the keystone construct. A block, a lambda, a method body, and a getter
 body all **share one closure representation** — the same closure machinery, spelled
@@ -213,7 +213,7 @@ a `Method` is **not** a `Block` — it carries a selector, holder, and receiver 
 
 ## 1. Forms
 
-```phalcom
+```telos
 n => n * 2                      // unbraced, single parameter, expression body
 { acc, n => acc + n }           // braced, any number of parameters
 { System.print("hi") }          // braced, zero parameters
@@ -238,7 +238,7 @@ no brace-delimited body.
 `n, x => n * 2` is **illegal**. The comma already separates call arguments and
 tuple elements; giving it a third job creates a true ambiguity:
 
-```phalcom
+```telos
 f(n, x => n * 2)   // two args, or one two-param lambda? unresolvable
 ```
 
@@ -250,7 +250,7 @@ no other job.
 A block literal following a call's argument list is passed as the **final
 argument**, filling the last declared parameter.
 
-```phalcom
+```telos
 numbers.map { n => n * 2 }
 numbers.fold(initial: 0, using: { acc, n => acc + n })
 5.times { System.print("hi") }
@@ -266,7 +266,7 @@ Every block captures the identity of the method frame in which it was created.
 `return` inside a block unwinds to **that** frame and returns from the enclosing
 *method*, not from the block.
 
-```phalcom
+```telos
 findNegative(numbers) {
   numbers.each { n =>
     (n < 0).ifTrue { return Some(n) }   // exits findNegative
@@ -292,14 +292,14 @@ There is **no** `break` or `continue` inside a block. Early exit from a block is
 
 ## 7. Blocks are objects
 
-```phalcom
+```telos
 blk.call()      blk.call(1, 2)
 
 --- docs/spec/current/string-interpolation.md ---
-# Phalcom String Literals and Interpolation
+# Telos String Literals and Interpolation
 
 **Status:** Accepted by [TDR-0073](../../../decisions/accepted/0073-string-literals-and-interpolation-completion.md)
-**Target:** Phalcom language specification
+**Target:** Telos language specification
 **Date:** 2026-07-22
 
 ## 1. Scope
@@ -317,7 +317,7 @@ The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** ar
 
 ## 2. Source model
 
-Phalcom source is UTF-8.
+Telos source is UTF-8.
 
 All source ranges used by diagnostics and front-end data structures are half-open UTF-8 byte ranges:
 
@@ -376,7 +376,7 @@ No other escape is valid. An unknown escape such as `\q` is a syntax error. It M
 
 A backslash is processed left-to-right and consumes its escape partner. Therefore:
 
-```phalcom
+```telos
 "\\("
 ```
 
@@ -384,7 +384,7 @@ contains the literal two-character text `\(` and does not open an interpolation.
 
 Likewise:
 
-```phalcom
+```telos
 "\\\(value)"
 ```
 
@@ -395,7 +395,7 @@ contains one literal backslash followed by one interpolation.
 --- docs/spec/current/control-flow.md ---
 # Control Flow
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 ## 1. Sugar
 
@@ -403,7 +403,7 @@ Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
 because they are what a newcomer expects (Invariant 6), and because both spellings
 compile to identical opcodes — nothing is lost.
 
-```phalcom
+```telos
 if (c) { ... } else { ... }          // === c.ifTrue { ... }.ifNone { ... }
 while (c) { ... }                    // === { c }.whileTrue { ... }
 for (x in xs) { ... }                // iteration protocol (see iteration.md)
@@ -417,10 +417,10 @@ full-traversal combinator over the same protocol.
 ## 2. `and` / `or` / `??` short-circuit
 
 A short-circuiting operator **cannot** be an eager send — message arguments
-evaluate before the send. Smalltalk's answer, which Phalcom adopts: the right-hand
+evaluate before the send. Smalltalk's answer, which Telos adopts: the right-hand
 side is a **block**.
 
-```phalcom
+```telos
 a and b     // a.and { b }      -> selector and(_)
 a or  b     // a.or  { b }      -> selector or(_)
 a ?? b      // a.orElse { b }   -> Option

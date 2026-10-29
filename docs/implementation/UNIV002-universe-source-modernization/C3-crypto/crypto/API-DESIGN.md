@@ -14,20 +14,20 @@ Cryptography is separated from general-purpose mathematics (`universe.math`) and
 ```text
 universe
   └── crypto
-        ├── package.ph            (facade: re-exports SecureRandom, EntropyError)
+        ├── .telos            (facade: re-exports SecureRandom, EntropyError)
         └── random
-              └── package.ph      (OS-backed secure byte services)
+              └── .telos      (OS-backed secure byte services)
 ```
 
 Applications and independent libraries access high-level identifier generation through the standalone `nanoid` package:
 
 ```text
 nanoid
-  ├── errors.ph                   (InvalidAlphabetError, InvalidIdLengthError, EntropyError)
-  ├── alphabet.ph                 (Alphabet)
-  ├── generator.ph                (NanoIdGenerator)
-  ├── id.ph                       (NanoId, Id<Tag>)
-  └── package.ph                  (public re-exports)
+  ├── errors.telos                   (InvalidAlphabetError, InvalidIdLengthError, EntropyError)
+  ├── alphabet.telos                 (Alphabet)
+  ├── generator.telos                (NanoIdGenerator)
+  ├── id.telos                       (NanoId, Id<Tag>)
+  └── .telos                  (public re-exports)
 ```
 
 ---

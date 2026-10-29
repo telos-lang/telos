@@ -1,6 +1,6 @@
-# Phalcom concurrency: proposed architecture
+# Telos concurrency: proposed architecture
 
-The best design for Phalcom is not “add `async`/`await` and a Future library.”
+The best design for Telos is not “add `async`/`await` and a Future library.”
 
 It should be a coherent concurrency model built around four distinct concepts:
 
@@ -14,7 +14,7 @@ Cancellation is a fifth concept, deliberately separate from all four.
 My recommended model is:
 
 - stackful, extremely cheap `Fiber`s;
-- ordinary blocking-looking Phalcom code, with no mandatory `async`/`await` coloring;
+- ordinary blocking-looking Telos code, with no mandatory `async`/`await` coloring;
 - structured concurrency by default;
 - no orphaned work;
 - `Future<T>` as a passive, read-only eventual result rather than the unit of execution;
@@ -33,29 +33,29 @@ The closest conceptual synthesis is:
 
 **Trio structured concurrency + Java Loom ergonomics + Go/BEAM scheduling + Ruby fiber-aware blocking + C# cancellation capabilities + Tokio cancellation rigor + Erlang supervision.**
 
-But Phalcom should copy none of them literally.
+But Telos should copy none of them literally.
 
 ---
 
 # I. The three plausible architectures
 
-There are really three families Phalcom could choose.
+There are really three families Telos could choose.
 
-| Model | Example lineage | Advantages | Problems for Phalcom |
+| Model | Example lineage | Advantages | Problems for Telos |
 |---|---|---|---|
 | Stackless async/Futures | Rust, Swift, Python asyncio, JS, C# | Efficient, explicit suspension | async coloring; APIs bifurcate; Futures become control-flow machinery |
 | Cheap stackful fibers | Loom, Go, Ruby fibers | ordinary call stacks; synchronous-looking APIs; natural OOP | runtime machinery is harder |
-| Actor/isolate model | Erlang, Elixir, Dart | excellent isolation and fault tolerance | changes Phalcom's object-sharing semantics substantially |
+| Actor/isolate model | Erlang, Elixir, Dart | excellent isolation and fault tolerance | changes Telos's object-sharing semantics substantially |
 
 I recommend **stackful fibers with structured concurrency**, while making actors/supervisors implementable above them.
 
 Rust demonstrates the cleanest version of the stackless alternative: an async computation is itself a `Future` that gets repeatedly polled and woken, and async code suspends around `.await`. This is excellent for Rust's ownership-oriented zero-cost model, but it means the Future is both an eventual computation and a scheduling protocol.
 
-Phalcom doesn't need that constraint.
+Telos doesn't need that constraint.
 
 Java's virtual threads demonstrate that ordinary blocking code can scale when the execution context is cheap and parking releases the carrier thread.  Ruby similarly allows ordinary operations such as reads, writes, sleeps, mutex acquisition and joins to route through a fiber scheduler.
 
-That architecture fits Phalcom unusually well.
+That architecture fits Telos unusually well.
 
 ---
 
@@ -63,7 +63,7 @@ That architecture fits Phalcom unusually well.
 
 I would make the following principles normative.
 
-## 1. Every Phalcom computation executes in a Fiber
+## 1. Every Telos computation executes in a Fiber
 
 There should not be two worlds:
 
@@ -95,7 +95,7 @@ This immediately removes the fundamental reason for an `async` keyword.
 
 This:
 
-```phalcom
+```telos
 data = socket.read
 ```
 
@@ -124,7 +124,7 @@ Nothing should spontaneously create a Fiber because a method returned a Future.
 
 You get concurrency only through an operation such as:
 
-```phalcom
+```telos
 scope.spawn: || {
     loadUser
 }
@@ -151,7 +151,7 @@ A child cannot cancel its parent merely because the child was cancelled.
 
 A child failure follows the scope's failure policy.
 
-This creates a tree analogous to the ordinary call stack. Java's structured-concurrency work explicitly frames the task hierarchy as the concurrent counterpart of a call stack, which is exactly the mental model Phalcom should adopt.
+This creates a tree analogous to the ordinary call stack. Java's structured-concurrency work explicitly frames the task hierarchy as the concurrent counterpart of a call stack, which is exactly the mental model Telos should adopt.
 
 Kotlin similarly defines parent/child coroutine lifetimes so parents wait for children and cancellation propagates downward.
 
@@ -223,7 +223,7 @@ It is not a coroutine object that arbitrary callers manually `resume`.
 
 That last point matters.
 
-Ruby's Fiber exposes `resume`, `yield`, and `transfer`, which is useful for implementing coroutine machinery.  Phalcom's application-level Fibers should be more constrained:
+Ruby's Fiber exposes `resume`, `yield`, and `transfer`, which is useful for implementing coroutine machinery.  Telos's application-level Fibers should be more constrained:
 
 > Only the scheduler resumes parked Fibers.
 
@@ -298,7 +298,7 @@ where `value` rethrows a producer failure.
 
 # V. Future
 
-Phalcom should be extremely precise about what Future means.
+Telos should be extremely precise about what Future means.
 
 > A `Future<T>` is an immutable observation capability for an eventual `Outcome<T>`.
 
@@ -367,11 +367,11 @@ Spawning a Fiber schedules computation.
 
 Its result happens to be observable through a Future.
 
-That avoids Rust's deliberately lazy Future semantics and JavaScript-style Promise execution semantics becoming part of Phalcom's language model.
+That avoids Rust's deliberately lazy Future semantics and JavaScript-style Promise execution semantics becoming part of Telos's language model.
 
 Python's own asyncio documentation says Future objects are primarily a low-level interoperability mechanism and recommends not exposing them as the main user-facing API.
 
-Phalcom can expose Future because eventual values are useful, but it should not make developers program *in Futures*.
+Telos can expose Future because eventual values are useful, but it should not make developers program *in Futures*.
 
 Normal code should look like normal code.
 
@@ -407,7 +407,7 @@ Application code should rarely construct Promises.
 
 Do not implement:
 
-```phalcom
+```telos
 future.cancel
 ```
 
@@ -453,7 +453,7 @@ This also produces a clean race/select model.
 
 I'd make structured spawning look approximately like this:
 
-```phalcom
+```telos
 Fiber.scoped: |scope| {
     user = scope.spawn: || {
         users.load: id
@@ -485,7 +485,7 @@ A lexical scope therefore owns the lifetime of concurrent work started inside it
 
 Trio nurseries provide essentially this guarantee: the nursery does not close until its tasks have terminated, preventing orphan tasks.
 
-This should be one of Phalcom's strongest concurrency invariants.
+This should be one of Telos's strongest concurrency invariants.
 
 ---
 
@@ -579,7 +579,7 @@ Python has had to take special care here: `asyncio.TaskGroup` itself uses cancel
 
 Swift and Kotlin also use cooperative cancellation: tasks have to reach points where cancellation is observed.
 
-Phalcom can design this more cleanly from the beginning.
+Telos can design this more cleanly from the beginning.
 
 I propose an internal hierarchy like:
 
@@ -596,7 +596,7 @@ Error
 
 Consequences:
 
-```phalcom
+```telos
 catch Error
 ```
 
@@ -683,7 +683,7 @@ are cancellation points.
 
 CPU-bound algorithms that want prompt cancellation use:
 
-```phalcom
+```telos
 Cancellation.check
 ```
 
@@ -721,7 +721,7 @@ and another Fiber gets an opportunity.
 
 BEAM demonstrates the value of making lightweight execution contexts cheap and scheduling them over a fixed set of scheduler threads; current Erlang runtimes generally use multiple scheduler threads corresponding to available cores.
 
-Phalcom should take that idea much further into its OOP runtime.
+Telos should take that idea much further into its OOP runtime.
 
 Important:
 
@@ -754,15 +754,15 @@ A child cannot cancel its parent.
 
 Go's Context design captures the same crucial directionality: children observe parent cancellation, while a recipient of cancellation state doesn't get authority to cancel the parent.
 
-But Phalcom should avoid requiring `context` arguments everywhere.
+But Telos should avoid requiring `context` arguments everywhere.
 
 ---
 
 # XVI. No Context plumbing
 
-Do not make Phalcom APIs look like:
+Do not make Telos APIs look like:
 
-```phalcom
+```telos
 database.query context: context sql: sql
 http.get context: context url: url
 service.run context: context
@@ -772,7 +772,7 @@ The current Fiber already provides the dynamic operation context.
 
 Therefore:
 
-```phalcom
+```telos
 http.get: url
 ```
 
@@ -780,7 +780,7 @@ automatically respects current cancellation and deadline state.
 
 Explicit tokens remain useful for special ownership boundaries.
 
-This gives Phalcom the useful semantics of Go/C# cancellation without infecting every selector signature.
+This gives Telos the useful semantics of Go/C# cancellation without infecting every selector signature.
 
 ---
 
@@ -827,7 +827,7 @@ No separate timeout machinery.
 
 Conceptually:
 
-```phalcom
+```telos
 Cancellation.withTimeout: 2.seconds do: || {
     remote.fetch
 }
@@ -877,7 +877,7 @@ But ordinary cancellation points would immediately cancel that cleanup.
 
 Therefore:
 
-```phalcom
+```telos
 Cancellation.shield: || {
     resource.close
 }
@@ -915,7 +915,7 @@ That is an honest semantic fact.
 
 Java's structured-concurrency documentation makes essentially the same observation: a child blocked in something that does not respond to cancellation can prevent scope closure.
 
-Phalcom should diagnose that rather than pretend it can safely solve it.
+Telos should diagnose that rather than pretend it can safely solve it.
 
 If truly untrusted computation requires forcible termination, use an isolate/process boundary.
 
@@ -927,7 +927,7 @@ There is one objection to removing `async`/`await`:
 
 > How does the programmer know a method may suspend?
 
-Phalcom has a better option.
+Telos has a better option.
 
 Make suspension a reflective/compiler effect.
 
@@ -977,9 +977,9 @@ The checker can prohibit suspension in places marked:
 
 This gets almost all of async/await's semantic visibility without infecting syntax or return types.
 
-Ruby's Fiber scheduler proves transparent suspension is feasible, while also documenting that scheduler hooks introduce nondeterministic context-switch points.  Phalcom should make that potential suspension visible through semantic tooling rather than keywords.
+Ruby's Fiber scheduler proves transparent suspension is feasible, while also documenting that scheduler hooks introduce nondeterministic context-switch points.  Telos should make that potential suspension visible through semantic tooling rather than keywords.
 
-This fits extremely well with Phalcom's eventual type/effect machinery.
+This fits extremely well with Telos's eventual type/effect machinery.
 
 ---
 
@@ -1141,7 +1141,7 @@ Do not create one giant EventLoop god object.
 
 # XXVII. Public scheduling interface versus runtime SPI
 
-Phalcom should have two layers.
+Telos should have two layers.
 
 ## Application-facing Scheduler
 
@@ -1193,7 +1193,7 @@ The VM—not the scheduler plugin—owns:
 
 This is where I'd improve significantly on a Ruby-style scheduler-hook model.
 
-Custom scheduling policy should not be capable of violating Phalcom concurrency semantics.
+Custom scheduling policy should not be capable of violating Telos concurrency semantics.
 
 ---
 
@@ -1269,7 +1269,7 @@ Provide a generalized selection facility.
 
 Something conceptually like:
 
-```phalcom
+```telos
 Wait.first: [
     inbox.receiveCase,
     shutdown.cancelCase,
@@ -1285,7 +1285,7 @@ The important semantic property is:
 
 Tokio exposes exactly how difficult cancellation safety becomes when `select!` drops in-progress Futures; its documentation has to classify individual operations according to whether cancellation loses state or data.
 
-Phalcom can avoid a large portion of that complexity by designing native waiting operations around atomic registration/commit.
+Telos can avoid a large portion of that complexity by designing native waiting operations around atomic registration/commit.
 
 ---
 
@@ -1340,7 +1340,7 @@ This ought to become a core standard-library design requirement:
 
 # XXXI. Networking and I/O
 
-All native Phalcom I/O should be Fiber-aware from the start.
+All native Telos I/O should be Fiber-aware from the start.
 
 Platform implementation can use:
 
@@ -1399,7 +1399,7 @@ Otherwise ten blocking C calls can freeze the entire Fiber runtime.
 
 # XXXIII. Native/FFI annotations
 
-Given Phalcom's future Rust interop ambitions, I would design this now.
+Given Telos's future Rust interop ambitions, I would design this now.
 
 Native operations should fall into explicit classes.
 
@@ -1429,7 +1429,7 @@ Potentially:
 @suspends
 ```
 
-Native implementation participates directly in Phalcom parking/waking.
+Native implementation participates directly in Telos parking/waking.
 
 This eliminates guesswork for both runtime and tooling.
 
@@ -1439,7 +1439,7 @@ This eliminates guesswork for both runtime and tooling.
 
 Semantically the Fiber is stackful.
 
-That does **not** mean Phalcom should allocate a giant native stack for every Fiber.
+That does **not** mean Telos should allocate a giant native stack for every Fiber.
 
 Assuming a VM architecture, I would represent suspended stacks using heap-resident VM frames/stack segments.
 
@@ -1504,13 +1504,13 @@ OS thread identity
 
 is not.
 
-Never make ordinary Phalcom semantics depend upon carrier-thread-local storage.
+Never make ordinary Telos semantics depend upon carrier-thread-local storage.
 
 This matters enormously.
 
 Java's virtual-thread work specifically calls out the interaction between lightweight threads and traditional thread-local practices.
 
-Phalcom can avoid inheriting that legacy.
+Telos can avoid inheriting that legacy.
 
 ---
 
@@ -1547,11 +1547,11 @@ It has dedicated semantics.
 
 Cheap concurrency without a memory model becomes a disaster.
 
-Phalcom should specify from the beginning that Fibers may genuinely execute in parallel.
+Telos should specify from the beginning that Fibers may genuinely execute in parallel.
 
 Do not rely on a Python-style or Ruby-style global interpreter lock as a semantic guarantee.
 
-An implementation could temporarily serialize execution during early development, but valid Phalcom programs must not rely on that.
+An implementation could temporarily serialize execution during early development, but valid Telos programs must not rely on that.
 
 ## Recommended contract
 
@@ -1609,7 +1609,7 @@ Advanced acquire/release/relaxed operations can come later under a deliberately 
 
 # XXXIX. Mutex
 
-A Phalcom Mutex should be:
+A Telos Mutex should be:
 
 - Fiber-aware;
 - non-reentrant by default;
@@ -1746,7 +1746,7 @@ run this server worker for the application's lifetime
 restart it if it crashes
 ```
 
-That is where Phalcom should borrow from Erlang.
+That is where Telos should borrow from Erlang.
 
 Erlang processes are cheap, support links/monitors, and OTP builds supervision hierarchies on top of those lifecycle signals.
 
@@ -1774,7 +1774,7 @@ But Supervisor belongs in the standard concurrency library, not necessarily the 
 
 Do not provide an easy:
 
-```phalcom
+```telos
 Fiber.spawnDetached
 ```
 
@@ -1782,7 +1782,7 @@ This is how goroutine/task leaks are manufactured.
 
 Tokio's `JoinHandle`, for example, detaches its underlying task if the handle is dropped; that task can continue running with its result lost.
 
-Phalcom should deliberately choose the opposite default.
+Telos should deliberately choose the opposite default.
 
 If you want long-lived independent work:
 
@@ -1861,7 +1861,7 @@ This is enormously easier to debug than “event loop stopped and some tasks van
 
 # XLVI. Observability should exploit the Fiber tree
 
-Phalcom's debugger should be able to show:
+Telos's debugger should be able to show:
 
 ```text
 Fiber #1 "main"          RUNNING
@@ -1893,7 +1893,7 @@ last scheduling event
 
 Structured concurrency makes this possible precisely because concurrent work retains its causal hierarchy. Java's structured-concurrency design explicitly cites improved observability as a major benefit of representing task relationships.
 
-Phalcom should take full advantage.
+Telos should take full advantage.
 
 ---
 
@@ -1932,7 +1932,7 @@ That is worth modest runtime overhead, perhaps configurable in optimized product
 
 # XLVIII. Deterministic testing Scheduler
 
-This should be a marquee Phalcom feature.
+This should be a marquee Telos feature.
 
 Provide a special scheduler:
 
@@ -1951,7 +1951,7 @@ with:
 
 Then:
 
-```phalcom
+```telos
 Scheduler.testing run: || {
     testConcurrentOperation
 }
@@ -1992,12 +1992,12 @@ A failure can be exactly reproduced.
 Eventually:
 
 ```text
-phalcom test --schedule-fuzz 1000
+telos test --schedule-fuzz 1000
 ```
 
 could exercise thousands of schedules.
 
-That would make Phalcom concurrency substantially easier to test than mainstream thread-based languages.
+That would make Telos concurrency substantially easier to test than mainstream thread-based languages.
 
 ---
 
@@ -2035,7 +2035,7 @@ The runtime can report this structurally instead of appearing to freeze.
 
 # LI. Data-race tooling
 
-Phalcom's future checker/LSP/type system can become exceptionally useful here.
+Telos's future checker/LSP/type system can become exceptionally useful here.
 
 Eventually it should understand concepts such as:
 
@@ -2049,7 +2049,7 @@ atomic
 
 and reason about captures:
 
-```phalcom
+```telos
 scope.spawn: || {
     mutableObject.foo = 1
 }
@@ -2062,7 +2062,7 @@ mutableObject is captured by concurrently executing Fibers
 without synchronization
 ```
 
-This can begin as heuristic analysis and become much stronger once Phalcom's optional types and effects mature.
+This can begin as heuristic analysis and become much stronger once Telos's optional types and effects mature.
 
 Crucially, the concurrency model should not depend on such annotations for memory safety.
 
@@ -2072,7 +2072,7 @@ They aren't the thing preventing a segfault.
 
 ---
 
-# LII. What Phalcom should learn from each ecosystem
+# LII. What Telos should learn from each ecosystem
 
 Here is the distilled comparison.
 
@@ -2084,11 +2084,11 @@ Here is the distilled comparison.
 | Swift | structured task groups; cooperative cancellation | requiring async coloring if fibers remove the need |
 | Rust | precise wake/park protocol and strong cancellation reasoning | making `Future` itself the computation/runtime protocol |
 | Tokio | excellent cancellation-safety distinctions | drop-driven cancellation/detachment semantics exposed to normal users |
-| Trio | nurseries, cancellation scopes, no orphan tasks | very little—this is probably Phalcom's strongest semantic influence |
+| Trio | nurseries, cancellation scopes, no orphan tasks | very little—this is probably Telos's strongest semantic influence |
 | Python asyncio | TaskGroup lessons and accumulated cancellation experience | Future-centric/event-loop-centric public programming model |
 | Ruby | transparent Fiber-aware blocking; scheduler interception | arbitrary low-level Fiber resume/transfer as normal concurrency |
 | Erlang/BEAM | lightweight scheduling, preemption, supervision, failure hierarchy | mandatory actor isolation for every object interaction |
-| C# | cancellation source/token capability split | passing CancellationToken through every Phalcom API |
+| C# | cancellation source/token capability split | passing CancellationToken through every Telos API |
 
 Go's cancellation model explicitly carries deadlines and downward cancellation; Kotlin and Trio make scope ownership central; Swift cancellation is cooperative; Tokio documents the hazards of destructive Future cancellation; Ruby shows transparent Fiber scheduling; Erlang demonstrates cheap concurrency plus supervision.
 
@@ -2098,7 +2098,7 @@ Go's cancellation model explicitly carries deadlines and downward cancellation; 
 
 Imagine:
 
-```phalcom
+```telos
 handle: request = {
     Cancellation.withTimeout: 2.seconds do: || {
         Fiber.scoped: |scope| {
@@ -2169,7 +2169,7 @@ That is the concurrency story users should be able to explain from memory.
 
 The same system handles CPU work.
 
-```phalcom
+```telos
 Fiber.scoped: |scope| {
     chunks.map: |chunk| {
         scope.spawn: || {
@@ -2183,7 +2183,7 @@ Those Fibers may execute truly in parallel on worker threads.
 
 No special `parallel` Future runtime is required.
 
-For extremely fine-grained data parallelism, Phalcom may eventually add higher-level parallel collection operators, but they should compile down to scheduler primitives rather than introduce another concurrency universe.
+For extremely fine-grained data parallelism, Telos may eventually add higher-level parallel collection operators, but they should compile down to scheduler primitives rather than introduce another concurrency universe.
 
 ---
 
@@ -2212,7 +2212,7 @@ cancellation may only become observable
 at a cancellation point.
 ```
 
-This is what lets Phalcom simultaneously have:
+This is what lets Telos simultaneously have:
 
 - fair CPU scheduling;
 - shared mutable state;
@@ -2227,7 +2227,7 @@ Do not merge those mechanisms.
 
 Another normative example:
 
-```phalcom
+```telos
 Cancellation.withTimeout: 1.second do: || {
     externalFuture.value
 }
@@ -2276,7 +2276,7 @@ Cancelled(reason)
 
 So:
 
-```phalcom
+```telos
 b.join
 ```
 
@@ -2284,11 +2284,11 @@ returns that Outcome.
 
 If:
 
-```phalcom
+```telos
 b.value
 ```
 
-is used, Phalcom can raise an ordinary `CancelledResult`-style error representing failure to obtain B's value.
+is used, Telos can raise an ordinary `CancelledResult`-style error representing failure to obtain B's value.
 
 That is distinct from a `CancellationSignal` delivered because A itself is being cancelled.
 
@@ -2629,7 +2629,7 @@ If those abstractions cannot be implemented cleanly, that's evidence the primiti
 
 # LXIII. The specification-level laws
 
-I would actually write these into the eventual Phalcom concurrency specification as laws.
+I would actually write these into the eventual Telos concurrency specification as laws.
 
 **Ownership law**
 
@@ -2701,7 +2701,7 @@ These laws give everything else a foundation.
 
 # LXIV. Overall recommendation
 
-The center of Phalcom concurrency should not be Future.
+The center of Telos concurrency should not be Future.
 
 And it should not even really be Fiber.
 
@@ -2731,9 +2731,9 @@ The LSP can show it.
 
 The deterministic scheduler can replay it.
 
-That gives Phalcom something much more coherent than merely borrowing another language's concurrency syntax.
+That gives Telos something much more coherent than merely borrowing another language's concurrency syntax.
 
-And the lack of `async`/`await` isn't simply syntactic minimalism. Stackful Fibers let Phalcom recover the ordinary abstraction law that async runtimes historically broke:
+And the lack of `async`/`await` isn't simply syntactic minimalism. Stackful Fibers let Telos recover the ordinary abstraction law that async runtimes historically broke:
 
 ```text
 If method A calls method B,
@@ -2765,4 +2765,4 @@ I would therefore ratify the foundational architecture as:
                       M:N Fiber runtime
 ```
 
-The next design layer I would attack after this is the set of genuinely difficult semantic decisions underneath it: **exact `FiberScope` failure algebra, `Outcome`/exception interaction, the cancellation control-signal hierarchy, `Wait/select` transactional semantics, Channel close semantics, synchronization/memory ordering, and the scheduler/runtime SPI.** Those are where we can turn this architecture into a rigorous Phalcom concurrency specification rather than just a strong architecture sketch.
+The next design layer I would attack after this is the set of genuinely difficult semantic decisions underneath it: **exact `FiberScope` failure algebra, `Outcome`/exception interaction, the cancellation control-signal hierarchy, `Wait/select` transactional semantics, Channel close semantics, synchronization/memory ordering, and the scheduler/runtime SPI.** Those are where we can turn this architecture into a rigorous Telos concurrency specification rather than just a strong architecture sketch.

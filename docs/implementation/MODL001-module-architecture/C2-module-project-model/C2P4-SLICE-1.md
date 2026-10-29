@@ -96,7 +96,7 @@ It must not be removed or relaxed.
 
 There is an important positive finding.
 
-`phalcom-modules::graph` already contains much of the *conceptual vocabulary* P4 needs:
+`telos-modules::graph` already contains much of the *conceptual vocabulary* P4 needs:
 
 ```rust
 enum DependencyPhase {
@@ -309,7 +309,7 @@ This classification cannot be finalized from syntax alone.
 
 The incident correctly calls out generated declaration references. Pasted text
 
-Inspection of `phalcom-core/src/compiler/lib/expr.rs` exposes an especially important risk.
+Inspection of `telos-core/src/compiler/lib/expr.rs` exposes an especially important risk.
 
 `emit_declaration_class_reference` can produce:
 
@@ -466,7 +466,7 @@ An interface-only semantic binding should have **no fake runtime slot**.
 The P4 design must not make:
 
 ```text
-phalcom-modules → phalcom-semantic
+telos-modules → telos-semantic
 ```
 
 because semantic analysis already depends on module products.
@@ -474,7 +474,7 @@ because semantic analysis already depends on module products.
 A workable ownership direction is:
 
 ```text
-phalcom-modules
+telos-modules
     defines:
       ImportBindingKey
       DependencyPhase
@@ -483,11 +483,11 @@ phalcom-modules
       ExecutableLinkedProgram
       finalizer
 
-phalcom-semantic
+telos-semantic
     consumes SemanticLinkedProgram
     produces ImportPhaseEvidence
 
-phalcom-core
+telos-core
     orchestrates:
       semantic_link
       semantic_analysis

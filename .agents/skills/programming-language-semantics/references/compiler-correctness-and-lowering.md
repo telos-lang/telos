@@ -132,7 +132,7 @@ AST
  -> VM execution
 ```
 
-For each pass document invariants and semantic tests. Verified compilers show value of assigning semantics to intermediate languages and proving pass preservation; Phalcom can adopt this discipline incrementally without mechanizing entire compiler.
+For each pass document invariants and semantic tests. Verified compilers show value of assigning semantics to intermediate languages and proving pass preservation; Telos can adopt this discipline incrementally without mechanizing entire compiler.
 
 ## 12. Forward versus backward simulation intuition
 

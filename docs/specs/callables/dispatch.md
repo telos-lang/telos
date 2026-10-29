@@ -14,7 +14,7 @@ Selector identity is defined by [Selectors](selectors.md). Argument shape and ex
 
 An explicit receiver operation:
 
-```phalcom
+```telos
 receiver.move(value, to: destination)
 ```
 
@@ -22,7 +22,7 @@ always dispatches on the value produced by `receiver`.
 
 An unqualified call-like form:
 
-```phalcom
+```telos
 helper(value)
 ```
 
@@ -34,7 +34,7 @@ If no value binding resolves and the surrounding context admits an implicit rece
 
 Thus:
 
-```phalcom
+```telos
 class Example {
   helper() { 10 }
 
@@ -61,7 +61,7 @@ For an explicit receiver operation, the receiver expression is evaluated first. 
 
 For:
 
-```phalcom
+```telos
 receiver().send(first(), second(), debug: flag())
 ```
 
@@ -79,7 +79,7 @@ Labeled-lane organization does not reorder expression evaluation.
 
 For named assignment:
 
-```phalcom
+```telos
 receiver().name = rhs()
 ```
 
@@ -93,7 +93,7 @@ Setter activation
 
 For subscript assignment:
 
-```phalcom
+```telos
 receiver()[row(), column(), debug: mode()] = rhs()
 ```
 
@@ -124,7 +124,7 @@ At each behavior, dispatch asks for the exact selector identity requested by the
 
 For example:
 
-```phalcom
+```telos
 class Parent {
   render(_ value) { ... }
 }
@@ -205,7 +205,7 @@ Forwarding gateways must preserve the original caller authority for the target a
 
 A named read:
 
-```phalcom
+```telos
 object.value
 ```
 
@@ -223,7 +223,7 @@ value()
 
 A named assignment:
 
-```phalcom
+```telos
 object.value = next
 ```
 
@@ -247,7 +247,7 @@ The assigned value of Setter and SubscriptSet operations remains outside structu
 
 Subscript syntax is ordinary selector-based behavior, not a separate built-in collection lookup system.
 
-```phalcom
+```telos
 object[key, default: fallback]
 ```
 
@@ -259,7 +259,7 @@ requests SubscriptGet:
 
 and:
 
-```phalcom
+```telos
 object[key, default: fallback] = replacement
 ```
 
@@ -281,7 +281,7 @@ Assignment syntax does not expose that Method return as the assignment expressio
 
 After successful named or subscript Setter activation:
 
-```phalcom
+```telos
 object.name = value
 object[index] = value
 ```
@@ -300,7 +300,7 @@ A `super` send keeps the current dynamic receiver but changes where lookup begin
 
 Inside a Method defined by `Child`:
 
-```phalcom
+```telos
 super.render(value)
 ```
 
@@ -326,7 +326,7 @@ The lexical anchor belongs to the Method definition. Binding or exact-invoking t
 
 A class is itself a runtime object and may receive ordinary messages.
 
-```phalcom
+```telos
 Fiber.new()
 ```
 
@@ -336,7 +336,7 @@ It is not Java-like static dispatch.
 
 Associated/type-member lookup:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 

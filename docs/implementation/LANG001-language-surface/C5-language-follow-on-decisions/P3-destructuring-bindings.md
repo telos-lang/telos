@@ -15,14 +15,14 @@ deferred_reason: null
 
 # LANG001.C5.P3 — destructuring bindings
 
-_Self-contained plan for **one** `phalcom-implementer` agent. Grounds in open-question **Q7**
+_Self-contained plan for **one** `telos-implementer` agent. Grounds in open-question **Q7**
 ([open-questions.md](../spec/open-questions.md#L64)), **ADR-0014** (`let`/`var` bindings),
 [values-and-absence.md §1](../spec/values-and-absence.md) (Tuple/List value types), and
 [messages-and-selectors.md §4/§5](../spec/messages-and-selectors.md) (rest `*name`, spread).
 This unit is **architect-decidable** (no user ruling needed on the core), but has a **hard
 dependency on the collection-literals unit** being planned concurrently (Tuple/List literals +
 the `(a,b)` / `[…]` grammar) and on a runtime `Tuple` type, which **does not exist today**
-(confirmed: no `Tuple` in `value.rs` `Object` or `phalcom-ast`)._
+(confirmed: no `Tuple` in `value.rs` `Object` or `telos-ast`)._
 
 ---
 
@@ -60,10 +60,10 @@ error, not a pattern failure — there is no `match` yet).
 ## 3. Confirmed write-set (validate with `graphify affected` on HEAD)
 | File | Why |
 |---|---|
-| `phalcom-ast/src/ast.rs` | Add a binding **pattern** node — `Pattern::{ Name, Tuple(Vec<Pattern>), List(Vec<Pattern>, rest: Option<Box<Pattern>>) }` — and let `let`/`var` take a `Pattern`, not just a name. **Contended (`phalcom-ast`)** — serialize with U15/U16/U18. |
-| `phalcom-ast/src/parser.rs` | Parse the LHS pattern (reuse the collection-literals `(…)`/`[…]` grammar in pattern position); reject interior `*` (rest must be last, like U9). |
-| `phalcom-core/src/compiler/lib.rs` | Desugar: eval RHS → temp; for each sub-pattern emit an element read + bind; `*rest` → slice/drop of the tail into a `List`. **Contended** — serialize. |
-| `phalcom-core/tests/lang.rs` (+ fixtures) | Destructuring corpus (§6). |
+| `telos-ast/src/ast.rs` | Add a binding **pattern** node — `Pattern::{ Name, Tuple(Vec<Pattern>), List(Vec<Pattern>, rest: Option<Box<Pattern>>) }` — and let `let`/`var` take a `Pattern`, not just a name. **Contended (`telos-ast`)** — serialize with U15/U16/U18. |
+| `telos-ast/src/parser.rs` | Parse the LHS pattern (reuse the collection-literals `(…)`/`[…]` grammar in pattern position); reject interior `*` (rest must be last, like U9). |
+| `telos-core/src/compiler/lib.rs` | Desugar: eval RHS → temp; for each sub-pattern emit an element read + bind; `*rest` → slice/drop of the tail into a `List`. **Contended** — serialize. |
+| `telos-core/tests/lang.rs` (+ fixtures) | Destructuring corpus (§6). |
 | `docs/decisions/00XX-destructuring-bindings.md` | New ADR (desugaring protocol + irrefutable semantics) — provisional number, grab next-free. |
 | `../../../__unstructured__/spec/open-questions.md` Q7 + a short `destructuring.md` (or a §in a binding spec) | Flip Q7 to RESOLVED; document the desugaring. |
 

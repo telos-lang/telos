@@ -6,7 +6,7 @@
 - **Checkpoint:** MODL001.C2 — module project model
 - **Plan:** MODL001.C2.P4 — phase-aware source dependencies (blocked draft; not started)
 - **Task/gate:** P4 preflight, especially T1/T2 and CV-01/CV-05/CV-07
-- **Repository/worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- **Repository/worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - **Branch:** `feat/telos-collections`
 - **P4 plan's recorded repository basis:** `e5988ad80a04769740462de98c51d58b56bd314` (the plan's repository grounding; not the live branch head).
 - **Inspected commit at incident preparation:** `da436a6c6b02c98f237a810b2e39f8d4fdc4cf58` (`HEAD`).
@@ -43,7 +43,7 @@ The current P4 draft proposes semantic-derived phase classification and a provis
 
 ## 5. Observed behavior
 
-1. The source AST and `phalcom-modules::ImportSurface` represent ordinary module imports, selective imports, and re-exports. They do not carry an import phase.
+1. The source AST and `telos-modules::ImportSurface` represent ordinary module imports, selective imports, and re-exports. They do not carry an import phase.
 2. `ModuleLinker::collect_imports_and_graphs` adds runtime edges for all three source import forms and creates linked reads/import bindings for imported names. `ReferenceKind::InterfaceOnly` and `DependencyPhase::InterfaceOnly` exist, but the live source-link path does not emit them.
 3. Executable compile paths call strict `ModuleLinker::link_all` before semantic analysis. The linker computes the runtime initialization order during `LinkContext::build`, so a cycle is rejected before semantic analysis can prove any edge interface-only.
 4. A tolerant component-link API exists for workspace/editor analysis, but it is not a finalized executable link product and does not provide the missing per-import phase evidence or runtime-read projection.
@@ -56,26 +56,26 @@ There is no supported source-level interface-only import fixture to reproduce. N
 
 Existing tests establish only neighboring behavior:
 
-- `phalcom-modules/tests/graph.rs::reference_graph_preserves_kind_and_phase_separately` constructs an `InterfaceOnly` reference directly; it does not exercise source parsing through semantic analysis and executable linking.
-- `phalcom-modules/tests/graph.rs::runtime_self_and_multi_node_cycles_are_rejected` tests the graph algorithm.
-- `phalcom-core/tests/core/modules/linking.rs::comp_07_cycle_ab_detected_and_rejected` tests strict compile/link rejection of a runtime source cycle.
-- `phalcom-modules/tests/linker.rs::link_01_selective_import_produces_binding` tests a normal selective import and linked read.
+- `telos-modules/tests/graph.rs::reference_graph_preserves_kind_and_phase_separately` constructs an `InterfaceOnly` reference directly; it does not exercise source parsing through semantic analysis and executable linking.
+- `telos-modules/tests/graph.rs::runtime_self_and_multi_node_cycles_are_rejected` tests the graph algorithm.
+- `telos-core/tests/core/modules/linking.rs::comp_07_cycle_ab_detected_and_rejected` tests strict compile/link rejection of a runtime source cycle.
+- `telos-modules/tests/linker.rs::link_01_selective_import_produces_binding` tests a normal selective import and linked read.
 
 The P4 draft's T1 points to module-linker tests for strict runtime-cycle rejection. The strict source compile/link regression is in the core test above; the module graph test is the lower-level graph discriminator. T1 must add an assertion for symbolic resolution before phase finalization and an explicit fail-closed test for executable compile/bootstrap receiving a provisional product; these stage-boundary tests are acceptance evidence, not coverage to defer until the later semantic/runtime tasks.
 
 ## 7. Relevant code path
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
   -> ModuleLinker::link_all
   -> LinkContext::build
   -> RuntimeDependencyGraph::initialization_order (strict cycle rejection)
-  -> phalcom_semantic::try_analyze_workspace
+  -> telos_semantic::try_analyze_workspace
 
-phalcom-modules/src/linker.rs::collect_imports_and_graphs
+telos-modules/src/linker.rs::collect_imports_and_graphs
   -> runtime edge + LinkedReadSpec + ImportBindingId for each import/re-export
-  -> phalcom-core/src/compiler/lib/expr.rs emits Bytecode::GetLinked
-  -> phalcom-core/src/modules/materialize.rs resolves linked-read slots
+  -> telos-core/src/compiler/lib/expr.rs emits Bytecode::GetLinked
+  -> telos-core/src/modules/materialize.rs resolves linked-read slots
 ```
 
 For a phase-aware design, semantic analysis needs canonical imported identities before the final executable graph exists; executable compilation must receive only the finalized runtime projection with a validated DAG. The live API boundary between those products is not defined.
@@ -89,16 +89,16 @@ For a phase-aware design, semantic analysis needs canonical imported identities 
 
 ## 9. Direct evidence
 
-- `phalcom-modules/src/linker.rs:278-286` — `link_all` builds the linked program through `LinkContext::build`.
-- `phalcom-modules/src/linker.rs:580-634` — strict mode returns a runtime-cycle error while computing initialization order.
-- `phalcom-core/src/modules/compile.rs:616-618,724-726` — executable compile paths link before semantic workspace analysis.
-- `phalcom-modules/src/session.rs:2373` — workspace component analysis uses the tolerant interface-link API.
-- `phalcom-modules/src/linker.rs:694-790` — import and re-export paths add runtime edges and linked reads.
-- `phalcom-modules/src/linker.rs:1011-1015` — `InterfaceOnly` maps to that phase only when already present as a reference kind.
-- `phalcom-semantic/src/source_index/occurrence.rs:28-36` — occurrence roles contain no type/value phase distinction.
-- `phalcom-semantic/src/checker/context.rs:2730-2742` — `declaration_is_type_only` inspects canonical declaration kind.
-- `phalcom-core/src/compiler/lib/expr.rs:335-365` — cross-module declaration references can emit `GetLinked`.
-- `phalcom-core/src/modules/materialize.rs:220-260` — linked-read slots are materialized to module, binding, or static-constant runtime reads.
+- `telos-modules/src/linker.rs:278-286` — `link_all` builds the linked program through `LinkContext::build`.
+- `telos-modules/src/linker.rs:580-634` — strict mode returns a runtime-cycle error while computing initialization order.
+- `telos-core/src/modules/compile.rs:616-618,724-726` — executable compile paths link before semantic workspace analysis.
+- `telos-modules/src/session.rs:2373` — workspace component analysis uses the tolerant interface-link API.
+- `telos-modules/src/linker.rs:694-790` — import and re-export paths add runtime edges and linked reads.
+- `telos-modules/src/linker.rs:1011-1015` — `InterfaceOnly` maps to that phase only when already present as a reference kind.
+- `telos-semantic/src/source_index/occurrence.rs:28-36` — occurrence roles contain no type/value phase distinction.
+- `telos-semantic/src/checker/context.rs:2730-2742` — `declaration_is_type_only` inspects canonical declaration kind.
+- `telos-core/src/compiler/lib/expr.rs:335-365` — cross-module declaration references can emit `GetLinked`.
+- `telos-core/src/modules/materialize.rs:220-260` — linked-read slots are materialized to module, binding, or static-constant runtime reads.
 - `docs/implementation/MODL001-module-architecture/C2-module-project-model/P2-module-linking-graphs-and-lsp.md:1732-1740` — P2 names a runtime/interface phase-classification task but does not specify a complete semantic use-evidence product.
 
 ## 10. Causal hypothesis

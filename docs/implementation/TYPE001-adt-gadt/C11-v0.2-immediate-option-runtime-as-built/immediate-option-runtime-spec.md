@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this specification task-by-task, with tests at every representation boundary.
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Repository snapshot inspected:** `main`, 2026-08-11
 **Suggested repository destination:** `docs/superpowers/plans/2026-08-11-immediate-option.md`
 
@@ -54,25 +54,25 @@ The current repository already uses the required object-model precedent for bool
 
 Canonical:
 
-```phalcom
+```telos
 Some(value)
 ```
 
 Conceptual lowering:
 
-```phalcom
+```telos
 Some.call(value)
 ```
 
 Explicit equivalent:
 
-```phalcom
+```telos
 Some.call(value)
 ```
 
 Compatibility form during this migration:
 
-```phalcom
+```telos
 Some.new(value)
 ```
 
@@ -124,14 +124,14 @@ A future type checker may diagnose provably-overdeep `Option<...>` expressions s
 
 `map` may create nesting:
 
-```phalcom
+```telos
 Some(1).map |x| { Some(x + 1) }
 // Some(Some(2))
 ```
 
 `flatMap` deliberately avoids the extra layer:
 
-```phalcom
+```telos
 Some(1).flatMap |x| { Some(x + 1) }
 // Some(2)
 ```
@@ -142,7 +142,7 @@ The VM must not normalize nested `Some`s away.
 
 These remain ordinary object-model operations:
 
-```phalcom
+```telos
 Some(42).class == Some
 None.class != None
 
@@ -173,7 +173,7 @@ For absence:
 None -> Option -> Object
 ```
 
-Immediate receivers continue to execute Phalcom-defined methods through `CallContext::Immediate`.
+Immediate receivers continue to execute Telos-defined methods through `CallContext::Immediate`.
 
 ## 1.6 Equality, identity, and hash
 
@@ -300,7 +300,7 @@ Why this representation is acceptable:
 
 ## 3.1 Representation encapsulation rule
 
-Outside `phalcom-core/src/value/`, do **not** pattern-match `Some1` through `Some7` directly unless the code is a low-level exhaustiveness boundary that genuinely owns representation concerns.
+Outside `telos-core/src/value/`, do **not** pattern-match `Some1` through `Some7` directly unless the code is a low-level exhaustiveness boundary that genuinely owns representation concerns.
 
 Prefer helpers:
 
@@ -333,35 +333,35 @@ All pointers below refer to the inspected `main` snapshot on 2026-08-11. Use sym
 
 | Area | Exact file | Current code pointer | Required change |
 |---|---|---|---|
-| `Value` representation | `phalcom-core/src/value/mod.rs` | `pub enum Value` | Add immediate `None`, `Some1`…`Some7` and payload substrate |
-| GC seam | `phalcom-core/src/value/mod.rs` | `Value::as_obj` | Add Option-aware `gc_obj_ref`; preserve `as_obj` as raw-object query |
-| type diagnostics | `phalcom-core/src/value/mod.rs` | `Value::type_name` | Recognize `None`/`SomeN` |
-| class mapping | `phalcom-core/src/value/mod.rs` | `Value::class` | Map `None -> none_class`, `SomeN -> some_class` |
-| immediate context | `phalcom-core/src/value/mod.rs` | `Value::to_context` | Route Option values through `CallContext::Immediate` |
-| internal equality | `phalcom-core/src/value/mod.rs` | `Value::value_eq` | Add representation-consistent Option cases |
-| `Nil` surfacing | `phalcom-core/src/value/mod.rs` | `sentinel_to_option` | Return immediate `Value::None`; remove singleton parameter |
-| Rust hash | `phalcom-core/src/value/mod.rs` | `impl Hash for Value` | Hash Option variant/depth + payload |
-| rendering | `phalcom-core/src/value/render.rs` | `Value::to_string`, `to_debug`, `Debug`, `Display` | Remove heap Some/None inspection; render immediate nested options |
-| Option primitives | `../../../../phalcom-core/src/primitive/option.rs` | `wrap_some`, `some_new`, `option_match` | Remove `InstanceObject` allocation and slot access |
-| runtime error | `phalcom-core/src/error.rs` | `RuntimeError` | Add bounded-Option nesting error |
-| Option classes | `phalcom-core/src/universe/core_classes.rs` | `create_core_classes` Option block | Stop allocating `none_singleton` |
-| native representation flag | `phalcom-core/src/universe/core_classes.rs` | `native_repr_classes` | Mark Option/Some/None as non-generic-instance classes |
-| core handles | `phalcom-core/src/universe/core_classes.rs` | `CoreClasses` | Remove `none_singleton` field |
-| primitive registration | `phalcom-core/src/universe/primitives.rs` | `install_primitives` Option section | Install `Some class >> call(_)`; retain `new(_)` alias |
-| kernel invariants | `phalcom-core/src/universe/invariants.rs` | `Universe::verify_invariants` | Replace singleton/field-count assertions with immediate-variant invariants |
-| bootstrap | `phalcom-core/src/vm/bootstrap.rs` | `VM::new` | Delete `_value` field-layout stamp; update `None` global assertion |
-| globals | `phalcom-core/src/vm/bootstrap.rs` | `VM::install_core` | Bind `None` global to `Value::None` |
-| absence helpers | `phalcom-core/src/vm/dispatch.rs` | `VM::surface_absence`, `VM::none_value` | Remove `none_singleton`; return immediate `None` |
-| VM wrapping | `phalcom-core/src/vm/dispatch.rs` | `Bytecode::WrapSome` arm | Call fallible immediate wrapper helper |
-| iterator end test | `phalcom-core/src/vm/dispatch.rs` | `Bytecode::JumpIfNone` arm | Test immediate `None`, not singleton identity |
-| root tracing | `phalcom-core/src/vm/gc.rs` | `collect_roots`, `push_temp_root` | Use Option-aware GC handle seam |
-| heap tracing | `phalcom-core/src/heap/trace.rs` | `trace_frame`, `trace_value` | Use Option-aware GC handle seam |
-| bytecode docs | `phalcom-core/src/bytecode.rs` | `Nil`, `JumpIfNone`, `WrapSome` docs | Rewrite heap-singleton/allocation claims |
-| conditional inliner | `phalcom-core/src/compiler/inliner.rs` | `compile_if_true`, `compile_if_false` | No semantic rewrite; update allocation comments |
-| call lowering | `phalcom-core/src/compiler/lib/expr.rs` | `Expr::UnqualifiedCall` | **No special-case change**; this already lowers `Some(x)` to `call(_)` |
-| literal truthiness | `phalcom-core/src/compiler/lib/expr.rs` | `is_option_literal` | Recognize `Some(...)`, `Some.call(...)`, compatibility `Some.new(...)` |
-| core library | `phalcom-core/core/core.ph` | `class Option`, `class Some` | Migrate canonical construction to `Some(...)`; update comments |
-| language harness | `phalcom-core/tests/lang.rs` | `absence`, `absence_negative`, `option`, `values` | Update comments and add fixtures |
+| `Value` representation | `telos-core/src/value/mod.rs` | `pub enum Value` | Add immediate `None`, `Some1`…`Some7` and payload substrate |
+| GC seam | `telos-core/src/value/mod.rs` | `Value::as_obj` | Add Option-aware `gc_obj_ref`; preserve `as_obj` as raw-object query |
+| type diagnostics | `telos-core/src/value/mod.rs` | `Value::type_name` | Recognize `None`/`SomeN` |
+| class mapping | `telos-core/src/value/mod.rs` | `Value::class` | Map `None -> none_class`, `SomeN -> some_class` |
+| immediate context | `telos-core/src/value/mod.rs` | `Value::to_context` | Route Option values through `CallContext::Immediate` |
+| internal equality | `telos-core/src/value/mod.rs` | `Value::value_eq` | Add representation-consistent Option cases |
+| `Nil` surfacing | `telos-core/src/value/mod.rs` | `sentinel_to_option` | Return immediate `Value::None`; remove singleton parameter |
+| Rust hash | `telos-core/src/value/mod.rs` | `impl Hash for Value` | Hash Option variant/depth + payload |
+| rendering | `telos-core/src/value/render.rs` | `Value::to_string`, `to_debug`, `Debug`, `Display` | Remove heap Some/None inspection; render immediate nested options |
+| Option primitives | `../../../../telos-core/src/primitive/option.rs` | `wrap_some`, `some_new`, `option_match` | Remove `InstanceObject` allocation and slot access |
+| runtime error | `telos-core/src/error.rs` | `RuntimeError` | Add bounded-Option nesting error |
+| Option classes | `telos-core/src/universe/core_classes.rs` | `create_core_classes` Option block | Stop allocating `none_singleton` |
+| native representation flag | `telos-core/src/universe/core_classes.rs` | `native_repr_classes` | Mark Option/Some/None as non-generic-instance classes |
+| core handles | `telos-core/src/universe/core_classes.rs` | `CoreClasses` | Remove `none_singleton` field |
+| primitive registration | `telos-core/src/universe/primitives.rs` | `install_primitives` Option section | Install `Some class >> call(_)`; retain `new(_)` alias |
+| kernel invariants | `telos-core/src/universe/invariants.rs` | `Universe::verify_invariants` | Replace singleton/field-count assertions with immediate-variant invariants |
+| bootstrap | `telos-core/src/vm/bootstrap.rs` | `VM::new` | Delete `_value` field-layout stamp; update `None` global assertion |
+| globals | `telos-core/src/vm/bootstrap.rs` | `VM::install_core` | Bind `None` global to `Value::None` |
+| absence helpers | `telos-core/src/vm/dispatch.rs` | `VM::surface_absence`, `VM::none_value` | Remove `none_singleton`; return immediate `None` |
+| VM wrapping | `telos-core/src/vm/dispatch.rs` | `Bytecode::WrapSome` arm | Call fallible immediate wrapper helper |
+| iterator end test | `telos-core/src/vm/dispatch.rs` | `Bytecode::JumpIfNone` arm | Test immediate `None`, not singleton identity |
+| root tracing | `telos-core/src/vm/gc.rs` | `collect_roots`, `push_temp_root` | Use Option-aware GC handle seam |
+| heap tracing | `telos-core/src/heap/trace.rs` | `trace_frame`, `trace_value` | Use Option-aware GC handle seam |
+| bytecode docs | `telos-core/src/bytecode.rs` | `Nil`, `JumpIfNone`, `WrapSome` docs | Rewrite heap-singleton/allocation claims |
+| conditional inliner | `telos-core/src/compiler/inliner.rs` | `compile_if_true`, `compile_if_false` | No semantic rewrite; update allocation comments |
+| call lowering | `telos-core/src/compiler/lib/expr.rs` | `Expr::UnqualifiedCall` | **No special-case change**; this already lowers `Some(x)` to `call(_)` |
+| literal truthiness | `telos-core/src/compiler/lib/expr.rs` | `is_option_literal` | Recognize `Some(...)`, `Some.call(...)`, compatibility `Some.new(...)` |
+| core library | `telos-core/core/core.telos` | `class Option`, `class Some` | Migrate canonical construction to `Some(...)`; update comments |
+| language harness | `telos-core/tests/lang.rs` | `absence`, `absence_negative`, `option`, `values` | Update comments and add fixtures |
 | primary semantics doc | `../../../__unstructured__/spec/current/values-and-absence.md` | §3, especially §3.1 | Rewrite old heap layout |
 | object model | `../../../__unstructured__/spec/current/object-model.md` | value table + primitive catalog | Mark `Some`/`None` immediate, exact `.class` |
 | historical ADR | `docs/decisions/accepted/0007-option-as-abstract-with-some-none.md` | decision banner | Add PDR-0033 amendment notice; do not erase history |
@@ -370,7 +370,7 @@ All pointers below refer to the inspected `main` snapshot on 2026-08-11. Use sym
 | new design record | `docs/decisions/0033-immediate-bounded-option.md` | new PDR | Record this ratified redesign; PDR-0032 is the current highest record and 0033 is free in the inspected tree |
 | PDR tracker | `docs/decisions/STATUS.md` | status table | Add accepted PDR-0033 row; mark shipped only after implementation evidence exists |
 | ADR/PDR mapping | `docs/decisions/README.md` | ADR → PDR mapping | Add ADR-0007 / ADR-0010 / ADR-0050 amendment mapping to PDR-0033 as appropriate |
-| language corpus manifest | `phalcom-core/tests/lang/MANIFEST.md` | absence/Option notes | Rewrite singleton / allocation descriptions |
+| language corpus manifest | `telos-core/tests/lang/MANIFEST.md` | absence/Option notes | Rewrite singleton / allocation descriptions |
 
 ---
 
@@ -381,13 +381,13 @@ All pointers below refer to the inspected `main` snapshot on 2026-08-11. Use sym
 Create:
 
 ```text
-phalcom-core/src/value/option.rs
+telos-core/src/value/option.rs
 ```
 
 Modify:
 
 ```text
-phalcom-core/src/value/mod.rs
+telos-core/src/value/mod.rs
 ```
 
 ## Tests to write before implementation
@@ -460,7 +460,7 @@ User code can never reach this path.
 ## Initial test command
 
 ```bash
-cargo test -p phalcom-core --lib value::option
+cargo test -p telos-core --lib value::option
 ```
 
 Expected before implementation: compile/test failure.
@@ -468,7 +468,7 @@ Expected before implementation: compile/test failure.
 Commit after tests and implementation pass:
 
 ```bash
-git add phalcom-core/src/value/mod.rs phalcom-core/src/value/option.rs phalcom-core/src/error.rs
+git add telos-core/src/value/mod.rs telos-core/src/value/option.rs telos-core/src/error.rs
 git commit -m "runtime: add immediate bounded Option value substrate"
 ```
 
@@ -478,7 +478,7 @@ git commit -m "runtime: add immediate bounded Option value substrate"
 
 ## File
 
-`phalcom-core/src/value/option.rs`
+`telos-core/src/value/option.rs`
 
 Define:
 
@@ -598,7 +598,7 @@ Return `1..7` for `SomeN`, `0` otherwise.
 
 ### 6.6 Error type
 
-In `phalcom-core/src/error.rs`, add:
+In `telos-core/src/error.rs`, add:
 
 ```rust
 #[error("Option nesting limit exceeded ({limit}); use flatMap(_) or model the states explicitly")]
@@ -613,7 +613,7 @@ Do not reuse `DepthExceeded`: that error currently means call/native recursion a
 
 ## File
 
-`phalcom-core/src/value/mod.rs`
+`telos-core/src/value/mod.rs`
 
 At the current `pub enum Value`, add:
 
@@ -771,8 +771,8 @@ Do not derive surface language hash semantics from this Rust implementation.
 ## Verification
 
 ```bash
-cargo test -p phalcom-core --lib value
-cargo check -p phalcom-core
+cargo test -p telos-core --lib value
+cargo check -p telos-core
 ```
 
 The `cargo check` step is intentional: adding variants should trigger exhaustive-match errors. Fix each one according to the classification rules in §18 rather than adding broad wildcards.
@@ -783,7 +783,7 @@ The `cargo check` step is intentional: adding variants should trigger exhaustive
 
 ## File
 
-`../../../../phalcom-core/src/primitive/option.rs`
+`../../../../telos-core/src/primitive/option.rs`
 
 Current implementation:
 
@@ -862,7 +862,7 @@ Add native/unit tests:
 Commit:
 
 ```bash
-git add phalcom-core/src/primitive/nil.rs phalcom-core/src/value
+git add telos-core/src/primitive/nil.rs telos-core/src/value
 git commit -m "runtime: make Option construction and match immediate"
 ```
 
@@ -872,7 +872,7 @@ git commit -m "runtime: make Option construction and match immediate"
 
 ## File
 
-`phalcom-core/src/universe/primitives.rs`
+`telos-core/src/universe/primitives.rs`
 
 Current Option primitive section registers static `Some.new(_)` and instance `Option.match(...)`.
 
@@ -909,7 +909,7 @@ The `call` primitive is installed on `Some`'s metaclass through the existing `pr
 Current pointer:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
 Compiler::compile_expr_want
 Expr::UnqualifiedCall
 ```
@@ -924,13 +924,13 @@ The existing unqualified-call path:
 
 Therefore:
 
-```phalcom
+```telos
 Some(x)
 ```
 
 already compiles conceptually to:
 
-```phalcom
+```telos
 Some.call(x)
 ```
 
@@ -944,7 +944,7 @@ That would duplicate an existing language mechanism and make `Some` unnecessaril
 
 These naturally fail through ordinary method dispatch / arity rules:
 
-```phalcom
+```telos
 Some()
 Some(a, b)
 ```
@@ -957,7 +957,7 @@ Some(a, b)
 
 ## File
 
-`phalcom-core/src/compiler/lib/expr.rs`
+`telos-core/src/compiler/lib/expr.rs`
 
 Current pointer:
 
@@ -1004,13 +1004,13 @@ Use the actual AST ownership/reference shape required by the compiler.
 
 Add compile-error fixtures proving:
 
-```phalcom
+```telos
 if (Some(1)) { ... }
 ```
 
 and:
 
-```phalcom
+```telos
 Some(1) and ...
 ```
 
@@ -1024,7 +1024,7 @@ Do not broaden this helper into flow analysis. Its purpose remains literal-only 
 
 ## File
 
-`phalcom-core/src/universe/core_classes.rs`
+`telos-core/src/universe/core_classes.rs`
 
 ### 11.1 `create_core_classes`
 
@@ -1082,7 +1082,7 @@ The compiler should force this update if `CoreClasses` is exhaustively destructu
 
 ## File
 
-`phalcom-core/src/vm/bootstrap.rs`
+`telos-core/src/vm/bootstrap.rs`
 
 ### 12.1 Remove `Some` field stamping
 
@@ -1139,7 +1139,7 @@ The implementation already reserves/seals all three kernel names. Do not weaken 
 
 ## File
 
-`phalcom-core/src/universe/invariants.rs`
+`telos-core/src/universe/invariants.rs`
 
 Current `verify_invariants` contains two Option-specific heap assumptions:
 
@@ -1171,7 +1171,7 @@ Do not scan the entire heap during every program run merely to prove there are n
 
 ## File
 
-`phalcom-core/src/vm/dispatch.rs`
+`telos-core/src/vm/dispatch.rs`
 
 ### 13.1 `surface_absence`
 
@@ -1263,7 +1263,7 @@ No raw `Value::Nil` may escape.
 
 ## File
 
-`phalcom-core/src/bytecode.rs`
+`telos-core/src/bytecode.rs`
 
 Rewrite rustdocs:
 
@@ -1313,7 +1313,7 @@ add exactly one immediate Some layer; fail at nesting depth 7
 
 ## File
 
-`phalcom-core/src/compiler/inliner.rs`
+`telos-core/src/compiler/inliner.rs`
 
 Pointers:
 
@@ -1336,7 +1336,7 @@ After this patch:
 
 Required semantic regression:
 
-```phalcom
+```telos
 true.ifTrue || { None }
 ```
 
@@ -1358,7 +1358,7 @@ A missed wrapped `ObjRef` becomes a use-after-free after a later safepoint.
 
 ## File
 
-`phalcom-core/src/vm/gc.rs`
+`telos-core/src/vm/gc.rs`
 
 Current root enumeration uses:
 
@@ -1394,7 +1394,7 @@ No Option wrapper is rooted because no wrapper object exists.
 
 ## File
 
-`phalcom-core/src/heap/trace.rs`
+`telos-core/src/heap/trace.rs`
 
 Current module-level invariant says all `Value` children go through `Value::as_obj`.
 
@@ -1462,7 +1462,7 @@ Do not consider the GC work complete if only immediate/int payload tests pass.
 Commit:
 
 ```bash
-git add phalcom-core/src/vm/gc.rs phalcom-core/src/heap/trace.rs
+git add telos-core/src/vm/gc.rs telos-core/src/heap/trace.rs
 git commit -m "gc: trace heap payloads through immediate Option values"
 ```
 
@@ -1472,7 +1472,7 @@ git commit -m "gc: trace heap payloads through immediate Option values"
 
 ## File
 
-`phalcom-core/src/value/render.rs`
+`telos-core/src/value/render.rs`
 
 Current raw rendering recognizes `Some`/`None` by inspecting heap `Object::Instance` class IDs and reads `inst.slots[0]`.
 
@@ -1523,19 +1523,19 @@ Do not accidentally call ordinary message dispatch from `Debug`/`Display`.
 
 ## File
 
-`phalcom-core/core/core.ph`
+`telos-core/core/core.telos`
 
-Current Option methods are pure `.ph` over native `match`; keep that architecture.
+Current Option methods are pure `.telos` over native `match`; keep that architecture.
 
 Change canonical construction:
 
-```phalcom
+```telos
 Some.new(f.call(v))
 ```
 
 to:
 
-```phalcom
+```telos
 Some(f.call(v))
 ```
 
@@ -1557,7 +1557,7 @@ Update Option comments:
 
 Keep:
 
-```phalcom
+```telos
 class Some {}
 ```
 
@@ -1571,7 +1571,7 @@ Run:
 
 ```bash
 rg -n 'Some\.new\(' \
-  phalcom-core \
+  telos-core \
   examples \
   docs/spec \
   docs/learn \
@@ -1591,7 +1591,7 @@ Keep a small number of explicit `Some.new(...)` compatibility tests.
 After adding the new arms:
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 Fix every non-exhaustive `match` intentionally.
@@ -1618,12 +1618,12 @@ Use this classification:
 Known files that necessarily require review:
 
 ```text
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/primitive/nil.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/primitive/nil.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/gc.rs
+telos-core/src/heap/trace.rs
 ```
 
 Also audit compiler errors reported elsewhere, especially diagnostic/value-conversion helpers. Any code treating every non-`Obj` value as handle-free must be checked against `SomeN(ObjRef)`.
@@ -1635,18 +1635,18 @@ Also audit compiler errors reported elsewhere, especially diagnostic/value-conve
 The harness is:
 
 ```text
-phalcom-core/tests/lang.rs
-phalcom-core/tests/lang/<label>/*.ph
-phalcom-core/tests/lang/<label>/*.expected
+telos-core/tests/lang.rs
+telos-core/tests/lang/<label>/*.telos
+telos-core/tests/lang/<label>/*.expected
 ```
 
 Add the following.
 
-## 19.1 `absence/absence_some_call_sugar.ph`
+## 19.1 `absence/absence_some_call_sugar.telos`
 
 Prove canonical and explicit forms:
 
-```phalcom
+```telos
 System.print(Some(42))
 System.print(Some.call(42))
 System.print(Some.new(42))
@@ -1668,7 +1668,7 @@ true
 
 Adjust `System.print` spelling only to the exact existing test style.
 
-## 19.2 `absence/absence_nested_some_distinct.ph`
+## 19.2 `absence/absence_nested_some_distinct.telos`
 
 Exercise:
 
@@ -1686,13 +1686,13 @@ Verify:
 - `.class == Some` for every depth > 0;
 - one `match` peels exactly one level.
 
-## 19.3 `absence/absence_some_depth_seven.ph`
+## 19.3 `absence/absence_some_depth_seven.telos`
 
 Construct seven nested wrappers.
 
 Verify successful render and repeated match/unwrapping.
 
-## 19.4 `absence/negative/absence_some_depth_eight.ph`
+## 19.4 `absence/negative/absence_some_depth_eight.telos`
 
 Construct an eighth wrapper.
 
@@ -1704,11 +1704,11 @@ Option nesting limit exceeded (7)
 
 Also pin `flatMap(_)` guidance if negative fixture style permits full-message matching.
 
-## 19.5 `option/option_flatmap_prevents_nesting.ph`
+## 19.5 `option/option_flatmap_prevents_nesting.telos`
 
 Demonstrate:
 
-```phalcom
+```telos
 const nested = Some(1).map |x| { Some(x + 1) }
 const flat = Some(1).flatMap |x| { Some(x + 1) }
 ```
@@ -1722,11 +1722,11 @@ Some(2)
 
 This is the semantic reason developers rarely approach the nesting limit.
 
-## 19.6 `compile-errors/compile_error_option_truthiness_some_call.ph`
+## 19.6 `compile-errors/compile_error_option_truthiness_some_call.telos`
 
 Use `Some(1)` in a condition and pin the existing `OptionTruthiness` diagnostic.
 
-## 19.7 `values/value_nested_option_tostring.ph`
+## 19.7 `values/value_nested_option_tostring.telos`
 
 Verify raw/display rendering agrees for nested options and payload `toString` dispatch remains correct.
 
@@ -1774,7 +1774,7 @@ unwrapOr
 match
 ```
 
-Prove `CallContext::Immediate` supports the ordinary `.ph` Option methods.
+Prove `CallContext::Immediate` supports the ordinary `.telos` Option methods.
 
 ## 20.4 `Some.call`
 
@@ -1865,7 +1865,7 @@ None    I
 
 Explain that `Option` mirrors the `Bool` tower structurally while its variants carry bounded immediate sum-state.
 
-## `phalcom-core/tests/lang/MANIFEST.md`
+## `telos-core/tests/lang/MANIFEST.md`
 
 Remove statements saying:
 
@@ -1899,8 +1899,8 @@ Required header:
   ADR-0050 (a non-Obj Value may carry one traceable ObjRef through Some)
 - Related: docs/spec/current/values-and-absence.md;
   docs/spec/current/object-model.md;
-  phalcom-core/src/value/mod.rs;
-  phalcom-core/src/primitive/nil.rs
+  telos-core/src/value/mod.rs;
+  telos-core/src/primitive/nil.rs
 ```
 
 The PDR must ratify:
@@ -2000,7 +2000,7 @@ The representation change is motivated by eliminating Option allocation, so perf
 
 Repeatedly execute:
 
-```phalcom
+```telos
 Some(i).unwrapOr(0)
 ```
 
@@ -2010,7 +2010,7 @@ Do not benchmark repeated nesting because it intentionally trips the depth bound
 
 Repeated:
 
-```phalcom
+```telos
 Some(i).map(f).unwrapOr(0)
 ```
 
@@ -2020,7 +2020,7 @@ The successful `map` path must perform zero Option-wrapper heap allocations.
 
 Repeated:
 
-```phalcom
+```telos
 condition.ifTrue || { value }
 ```
 
@@ -2044,7 +2044,7 @@ Some(...) result is never Value::Obj
 
 ## Do not over-optimize combinators yet
 
-Leave `map`, `flatMap`, `filter`, `unwrapOr`, etc. in `.ph` initially.
+Leave `map`, `flatMap`, `filter`, `unwrapOr`, etc. in `.telos` initially.
 
 Representation elimination is the first optimization.
 
@@ -2069,7 +2069,7 @@ Rules:
 3. current normative docs use `Some(...)`;
 4. examples should migrate;
 5. historical documents may retain `Some.new(...)` when describing old behavior;
-6. no deprecation warning is required unless Phalcom already has a general deprecation mechanism;
+6. no deprecation warning is required unless Telos already has a general deprecation mechanism;
 7. removing `new(_)` is a later source-compatibility decision.
 
 This prevents the representation migration from becoming unnecessarily coupled to a mass breaking syntax migration.
@@ -2088,7 +2088,7 @@ Follow this order. It minimizes states where the VM can compile but GC or bootst
 - [ ] Add `Value::None`, `Some1`…`Some7`.
 - [ ] Implement wrapping/peeling/classification helpers.
 - [ ] Update `Value` exhaustive methods.
-- [ ] `cargo check -p phalcom-core`.
+- [ ] `cargo check -p telos-core`.
 
 ## Phase B — primitive behavior
 
@@ -2159,38 +2159,38 @@ Follow this order. It minimizes states where the VM can compile but GC or bootst
 Focused:
 
 ```bash
-cargo test -p phalcom-core --lib value::option
-cargo test -p phalcom-core --test lang absence
-cargo test -p phalcom-core --test lang absence_negative
-cargo test -p phalcom-core --test lang option
-cargo test -p phalcom-core --test lang compile_errors
-cargo test -p phalcom-core --test lang values
+cargo test -p telos-core --lib value::option
+cargo test -p telos-core --test lang absence
+cargo test -p telos-core --test lang absence_negative
+cargo test -p telos-core --test lang option
+cargo test -p telos-core --test lang compile_errors
+cargo test -p telos-core --test lang values
 ```
 
 GC / VM targeted tests:
 
 ```bash
-cargo test -p phalcom-core gc
-cargo test -p phalcom-core option
+cargo test -p telos-core gc
+cargo test -p telos-core option
 ```
 
 Compile exhaustiveness:
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 Full crate:
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 Formatting/lints:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy -p phalcom-core --all-targets -- -D warnings
+cargo clippy -p telos-core --all-targets -- -D warnings
 ```
 
 If the repository's established CI gate runs broader workspace commands, run those too before completion.
@@ -2204,7 +2204,7 @@ Before declaring completion:
 ```bash
 rg -n \
   'none_singleton|shared `None`|shared None|singleton.*None|Some\.new\(|_value.*Some|Some.*field|fresh `Some`|fresh Some|Some.*allocat' \
-  phalcom-core docs examples
+  telos-core docs examples
 ```
 
 Classify every hit:
@@ -2217,7 +2217,7 @@ Classify every hit:
 Also run:
 
 ```bash
-rg -n 'Value::Obj.*none|none_class.*Instance|Some.*InstanceObject' phalcom-core/src
+rg -n 'Value::Obj.*none|none_class.*Instance|Some.*InstanceObject' telos-core/src
 ```
 
 There must be no live Option representation path left.
@@ -2271,7 +2271,7 @@ The unit is complete only when all of the following are true.
 - [ ] `Some(x).class == Some`.
 - [ ] `None.class != None`.
 - [ ] both are `isA(Option)`.
-- [ ] ordinary `.ph` methods execute with `CallContext::Immediate`.
+- [ ] ordinary `.telos` methods execute with `CallContext::Immediate`.
 - [ ] no object materialization path exists.
 
 ## Control flow
@@ -2369,6 +2369,6 @@ The second is:
 
 The third is:
 
-> **Do not special-case `Some(...)` in the parser/compiler. Its elegance comes from using Phalcom's existing callable-object protocol: `Some(x)` is simply `Some.call(x)`.**
+> **Do not special-case `Some(...)` in the parser/compiler. Its elegance comes from using Telos's existing callable-object protocol: `Some(x)` is simply `Some.call(x)`.**
 
 With those constraints, the migration is conceptually straightforward: remove one heap object family, replace it with bounded immediate state, and preserve the existing object model above it.

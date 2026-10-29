@@ -1,7 +1,7 @@
 # Semantic type metadata
 
-> Sources: `phalcom-type-meta`
-> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-phalcom-type-meta.md)
+> Sources: `telos-type-meta`
+> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-telos-type-meta.md)
 > Updated: 2026-09-08
 
 Semantic type metadata is the immutable, store-independent transport model for published type facts. It contains artifact headers, stable identities, kind and type graphs, scoped type-lambda bodies, generic signatures, declarations, callable/field surfaces, module/runtime roots, occurrences, fingerprints, and validation errors.

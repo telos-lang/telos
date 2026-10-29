@@ -28,7 +28,7 @@ axis:
 Requirement   supplied by conformance evidence
 Alias         defined by another type-level expression
 Intrinsic     supplied directly by canonical compiler/semantic normalization
-Native        supplied by the host Phalcom runtime/primitive subsystem
+Native        supplied by the host Telos runtime/primitive subsystem
 ```
 
 An inherent type member is owned by a nominal declaration. An associated type
@@ -42,7 +42,7 @@ target.
 A type-member declaration has a name or presentation form, zero or more
 member-local parameters, and a result domain:
 
-```phalcom
+```telos
 type Element: Type
 ```
 
@@ -65,7 +65,7 @@ The owner forms and placement rules are defined by
 
 The source form on a class is:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -78,7 +78,7 @@ For a runtime `data` declaration, the associated declaration is written in an
 unguarded inherent `impl` in the target's owning module, not in the
 representation body:
 
-```phalcom
+```telos
 data Packet(bytes: ByteArray)
 
 impl Packet {
@@ -164,7 +164,7 @@ Trait-associated members remain trait-owned. If more than one trait context can
 supply the same name, contextual lookup is ambiguous and explicit qualification
 is required, for example:
 
-```phalcom
+```telos
 <T as Trait>::Item
 ```
 
@@ -253,7 +253,7 @@ or unavailable reduction.
 by the compiler/semantic normalizer:
 
 > An intrinsic declaration is implemented by canonical compiler/semantic
-> normalization rather than by a Phalcom source body or host native binding.
+> normalization rather than by a Telos source body or host native binding.
 
 An intrinsic type member does not execute a VM frame, materialize a Tuple or
 Record value, send a runtime message, or enter native-call dispatch.

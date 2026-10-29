@@ -1,7 +1,7 @@
 # 06 — Spec: external-aware loading and composition (slice G)
 
-Crates: `phalcom-modules` (module-world loader), `phalcom-semantic`
-(`StableOwnerCatalog`), `phalcom-core` (`telosc_compiler_wire.rs`).
+Crates: `telos-modules` (module-world loader), `telos-semantic`
+(`StableOwnerCatalog`), `telos-core` (`telosc_compiler_wire.rs`).
 
 ## 1. Module-world loader
 

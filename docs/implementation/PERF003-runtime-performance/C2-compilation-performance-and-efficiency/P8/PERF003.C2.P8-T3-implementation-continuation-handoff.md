@@ -35,7 +35,7 @@ P8 completion handoff.
 
 ## Implemented slice and findings
 
-- `phalcom-compiler-artifact/src/executable/instruction.rs` defines
+- `telos-compiler-artifact/src/executable/instruction.rs` defines
   `PortableOperandValueV1` and a generated `visit_operands` method. It derives
   operand values and domains from the opcode declaration, avoiding a second
   hand-maintained opcode-field match in core. It now also requires every
@@ -43,7 +43,7 @@ P8 completion handoff.
   `control_flow_kind()` accessor derive from that same row. Adding an opcode
   without a control-flow class fails macro expansion instead of defaulting to
   fallthrough.
-- `phalcom-core/src/artifact/validate.rs` adds typed validation errors, a
+- `telos-core/src/artifact/validate.rs` adds typed validation errors, a
   private-field `ValidatedExecutableImage`, and a validation context tied to
   `LoadedUniverseArtifact` and its P7 module/semantic authority. The validation
   entry point checks structural limits, executable ABI versions, the native
@@ -59,7 +59,7 @@ P8 completion handoff.
   on the IP after the current instruction. The declared terminators include
   `Return`, `ReturnNonLocal`, `RaiseUnsupported`,
   `RaiseNonIterableStarOperand`, and `MatchInvariantFailure`.
-- `phalcom-core/src/artifact/mod.rs` registers the validator module.
+- `telos-core/src/artifact/mod.rs` registers the validator module.
 - `validate_executable_image` currently returns `Result<(), _>`; it does not
   construct `ValidatedExecutableImage`. The type therefore is not yet an
   execution authority and must not be accepted by a VM API.
@@ -133,7 +133,7 @@ current compiler check. No validator behavior tests were run in this slice.
 
 ## Verification and open gates
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`: PASS with
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`: PASS with
   warnings for the unintegrated validator and existing semantic imports. This
   is compilation evidence, not a validator behavior proof.
 - `git diff --check`: PASS. A control-flow manifest test was added but not run;
@@ -144,7 +144,7 @@ current compiler check. No validator behavior tests were run in this slice.
   RUN. P8.G6 remains PARTIAL: prior two-process payload determinism passed;
   retry and startup timing remain unrun. P8.G7 is DEFERRED.
 - For this continuation, the only authorized Cargo command is
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`. Do not run
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`. Do not run
   tests, runtime probes, workspace suites, Clippy, benchmarks, or release gates
   without new user authorization.
 
@@ -154,12 +154,12 @@ Start with this handoff and the amended plan's current reconciliation table.
 The checkpoint is authoritative for status and gates. Inspect only exact owners
 needed for the next stack-proof edit:
 
-- `phalcom-core/src/artifact/validate.rs`, especially
+- `telos-core/src/artifact/validate.rs`, especially
   `validate_executable_image`, `validate_instruction_operand`, and
   `validate_prototype_control_flow`;
-- `phalcom-compiler-artifact/src/executable/instruction.rs` for generated flow
+- `telos-compiler-artifact/src/executable/instruction.rs` for generated flow
   and operand metadata;
-- `phalcom-core/src/vm/dispatch.rs` plus the exact frame-entry owner for
+- `telos-core/src/vm/dispatch.rs` plus the exact frame-entry owner for
   edge-sensitive stack effects and the initial stack state. Do not inspect all
   dispatch arms at once; follow the stack-rule slice being implemented.
 

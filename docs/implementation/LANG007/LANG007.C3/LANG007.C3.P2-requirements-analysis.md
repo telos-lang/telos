@@ -9,7 +9,7 @@ status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
 title: "Generalized Static Domains, Heterogeneous Application, and Associated Type Data"
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 60a27f79d69aa3e79c22e3d19df221466c7db920
 prepared: 2026-09-22
@@ -27,7 +27,7 @@ depends_on:
 The pushed post-C2 repository contains a substantial but incomplete implementation of `LANG007.C3.P1` at:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   60a27f79d69aa3e79c22e3d19df221466c7db920
 subject:    feat(semantic): type data foundation
@@ -44,7 +44,7 @@ The audit found correctness-critical P1 gaps that must be closed before P2 gener
 2. **`type data` is still predeclared as an ordinary proper `Type`.** `session.rs` and Universe declaration bootstrap ignore `AlgebraicPhase` and create `KindId::TYPE` / `(...)->Type` forms plus `class_object_type` for every `Statement::Data`, including TypeOnly declarations. This violates the core C3 boundary between static domains and runtime value types.
 3. **The unified algebraic semantic builder records `TypeOnly` but does not implement TypeOnly semantics.** It still constructs ordinary `DataInfo`/`EnumInfo`, proper-Type payload/result facts, runtime exact-case types, and runtime constructor products for both phases.
 4. **The new static-domain/static-term structures are dead scaffolding.** `TypeStore` declares `StaticDomainData`, `AlgebraicStaticConstructorData`, `AlgebraicStaticTerm`, and `StaticArgument`, but there is no static-domain interner, static-constructor interner, or canonical formation path using `TypeData::ConstInt` / `TypeData::StaticData`.
-5. **Metadata currently destroys static-domain identity.** `MetadataExporter::export_kind` maps every `KindData::StaticDomain(_)` to `KindNode::Type`; `phalcom-type-meta` remains schema v4 and has no static-domain/static-term/heterogeneous-argument nodes.
+5. **Metadata currently destroys static-domain identity.** `MetadataExporter::export_kind` maps every `KindData::StaticDomain(_)` to `KindNode::Type`; `telos-type-meta` remains schema v4 and has no static-domain/static-term/heterogeneous-argument nodes.
 6. **Module and incremental declaration infrastructure also loses TypeOnly phase.** `DeclarationKind` still has only `Class`, `Trait`, `Adt`, `Data`, and `Alias`, and `semantic_shard` classifies every `Statement::Data` solely by product/sum shape.
 7. **TypeOnly declarations currently reuse runtime associated-family categories.** Because they are built as `DataInfo`/`EnumInfo`, their cases/constructors can enter `Variant`/`DataConstructor` surfaces intended for runtime entities.
 8. **The current static-constructor identity scaffold is too weak.** `case_name + arity` cannot distinguish `Dog` from `Dog()` and is insufficient for labeled/record selectors.
@@ -220,7 +220,7 @@ The parser has support and tests for runtime tuple/record products, singleton su
 
 The accepted distinction is preserved:
 
-```phalcom
+```telos
 data Example {
     Singleton
     Constructed()
@@ -303,7 +303,7 @@ TypeData::StaticData(AlgebraicStaticTerm)
 
 but multiple pre-existing exhaustive matches were not migrated.
 
-A direct example is `phalcom-semantic/src/types/instantiation.rs::materialize_type_inner`. Its exhaustive match handles the previous variants and terminates with the previous leaf cases:
+A direct example is `telos-semantic/src/types/instantiation.rs::materialize_type_inner`. Its exhaustive match handles the previous variants and terminates with the previous leaf cases:
 
 ```rust
 TypeData::Lambda(_)
@@ -316,7 +316,7 @@ TypeData::Lambda(_)
 
 There is no `ConstInt` arm, no `StaticData` arm, and no wildcard.
 
-`phalcom-semantic/src/metadata/export.rs::MetadataExporter::export_type_form` is another visible exhaustive match over `TypeData` with no `StaticData` arm. Source inspection also found no `ConstInt`/`StaticData` handling in several other core transformation files (`types/substitution.rs`, `checker/inference.rs`, `types/rigid.rs`, `types/variance.rs`, `types/relation.rs`). Some of those have unrelated wildcard branches, so each must be audited rather than assumed compile-failing, but the two explicit exhaustive examples above are sufficient to make build integrity a prerequisite.
+`telos-semantic/src/metadata/export.rs::MetadataExporter::export_type_form` is another visible exhaustive match over `TypeData` with no `StaticData` arm. Source inspection also found no `ConstInt`/`StaticData` handling in several other core transformation files (`types/substitution.rs`, `checker/inference.rs`, `types/rigid.rs`, `types/variance.rs`, `types/relation.rs`). Some of those have unrelated wildcard branches, so each must be audited rather than assumed compile-failing, but the two explicit exhaustive examples above are sufficient to make build integrity a prerequisite.
 
 ### Corrective requirement
 
@@ -340,7 +340,7 @@ The Universe bootstrap helper in `declarations.rs` follows the same model throug
 
 Therefore:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -394,7 +394,7 @@ A derived lookup map `DeclarationId -> StaticDomainId` is acceptable. It is not 
 
 ## 9. P1-AUD-03 — TypeOnly phase is metadata, not semantic behavior
 
-`phalcom-semantic/src/checker/algebraic_declaration.rs::build_algebraic_semantics` constructs ordinary product/sum semantic products for both phases. `def.phase` is attached to the final `AlgebraicDeclarationInfo`, but the construction path still uses concepts such as:
+`telos-semantic/src/checker/algebraic_declaration.rs::build_algebraic_semantics` constructs ordinary product/sum semantic products for both phases. `def.phase` is attached to the final `AlgebraicDeclarationInfo`, but the construction path still uses concepts such as:
 
 ```text
 DataInfo
@@ -510,7 +510,7 @@ with a comment that static domains are effectively proper-type-kinded in metadat
 
 That is architecturally incompatible with C3. If `Shape` and `Type` serialize as the same domain classifier, metadata cannot validate generic arguments, recover imported inference-variable domains, or produce stable interface fingerprints for distinct static signatures.
 
-`phalcom-type-meta/src/header.rs` still reports schema v4; `KindNode` has no static-domain form; `TypeNode::Applied` still contains `Box<[TypeNodeId]>`; `ScopedTypeNode::Applied` still contains `Box<[ScopedTypeNodeId]>`.
+`telos-type-meta/src/header.rs` still reports schema v4; `KindNode` has no static-domain form; `TypeNode::Applied` still contains `Box<[TypeNodeId]>`; `ScopedTypeNode::Applied` still contains `Box<[ScopedTypeNodeId]>`.
 
 ### Corrective requirement
 
@@ -547,7 +547,7 @@ metadata(static domain D) != metadata(Type)
 
 ## 12. P1-AUD-06 — module declaration shells lose algebraic phase
 
-`phalcom-modules::DeclarationKind` currently contains:
+`telos-modules::DeclarationKind` currently contains:
 
 ```rust
 Class
@@ -557,7 +557,7 @@ Data
 Alias
 ```
 
-while `phalcom-semantic/src/semantic_shard.rs` classifies every `Statement::Data` solely by shape:
+while `telos-semantic/src/semantic_shard.rs` classifies every `Statement::Data` solely by shape:
 
 ```text
 sum     -> DeclarationKind::Adt
@@ -607,7 +607,7 @@ Because TypeOnly declarations currently flow through ordinary `EnumInfo`/`DataIn
 
 A valid static term such as:
 
-```phalcom
+```telos
 Shape::Vector(3)
 ```
 
@@ -630,7 +630,7 @@ arity
 
 That cannot preserve accepted selector identity. These are distinct algebraic cases:
 
-```phalcom
+```telos
 data Animal {
     Dog
     Dog()
@@ -754,7 +754,7 @@ incremental/source identity
 
 The canonical P2 gate remains:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -848,7 +848,7 @@ grouping
 
 It cannot represent:
 
-```phalcom
+```telos
 N: Int
 S: Shape
 ```
@@ -954,7 +954,7 @@ This lets ordinary binder/application/inference logic treat `Int` and user type-
 
 P2 requirements list:
 
-```phalcom
+```telos
 E: TupleEntries
 ```
 
@@ -1136,7 +1136,7 @@ pub enum GenericArgumentSyntax {
 
 This cannot represent:
 
-```phalcom
+```telos
 Integer<32, Endian::Big>
 Tensor<Float, Shape::Vector(3)>
 ```
@@ -1182,13 +1182,13 @@ Generic signatures already provide expected binder classifiers. Static argument 
 
 For:
 
-```phalcom
+```telos
 data Integer<Bits: Int, Order: Endian>()
 ```
 
 checking:
 
-```phalcom
+```telos
 Integer<32, Endian::Big>
 ```
 
@@ -1400,7 +1400,7 @@ and solved non-row variables use canonical `TypeId` solutions. This is the corre
 
 For:
 
-```phalcom
+```telos
 S: Shape
 ```
 
@@ -1531,13 +1531,13 @@ Materialization must use canonical TypeStore formation APIs. Query-local `InferV
 
 Current type aliases contain a `TypeAnnotation` body and parse essentially:
 
-```phalcom
+```telos
 type Name = TypeForm
 ```
 
 P2 requires:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
@@ -1627,7 +1627,7 @@ Compatibility wrappers may remain internally while consumers migrate.
 
 Current syntax separates `Kind(KindSyntax)` from `ConstType(TypeAnnotation)`. P2 must allow user domains such as:
 
-```phalcom
+```telos
 type Initial: State
 type Transform<S: Shape>: Shape
 ```
@@ -1644,7 +1644,7 @@ using the same static-domain resolution machinery as ordinary generic binders. D
 
 Thus this accepted source cannot yet be represented:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -1700,7 +1700,7 @@ or an equivalent stable owner/member identity.
 
 For:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -1834,7 +1834,7 @@ AssociatedOwnerResolution {
 
 cannot represent an owner such as:
 
-```phalcom
+```telos
 class C<T: Type, N: Int, S: Shape> { ... }
 ```
 
@@ -1955,7 +1955,7 @@ Missing static-domain information must be an incompatibility/validation issue, n
 
 Provider:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -1964,7 +1964,7 @@ type data Shape {
 
 Consumer:
 
-```phalcom
+```telos
 import geometry { Shape }
 
 data Tensor<S: Shape>()
@@ -2234,7 +2234,7 @@ all TypeData canonical transforms handle ConstInt/StaticData
 
 Positive:
 
-```phalcom
+```telos
 data Tensor<T: Type, S: Shape>()
 data Integer<Bits: Int, Order: Endian>()
 
@@ -2302,7 +2302,7 @@ associated owner substitution re-specializes canonically
 
 Required:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
@@ -2320,7 +2320,7 @@ ConstInt member uses canonical Int static term
 
 Required class example:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -2341,7 +2341,7 @@ Parser::Initial
 
 Generic owner example:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -2392,10 +2392,10 @@ and that TypeOnly inhabitants cannot materialize as ordinary runtime bindings.
 Expected:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/**
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/error.rs
+telos-ast/tests/**
 ```
 
 Owns:
@@ -2412,19 +2412,19 @@ associated type-data declaration syntax
 Expected:
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/variance.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/variance.rs
 ```
 
 Not every file should be generalized indiscriminately; proper-Type-only consumers should stay narrow.
@@ -2434,14 +2434,14 @@ Not every file should be generalized indiscriminately; proper-Type-only consumer
 Expected:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/composition.rs
-phalcom-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/composition.rs
+telos-semantic/src/checker/row_inference.rs
 ```
 
 ## 93. Declaration and associated authority
@@ -2449,13 +2449,13 @@ phalcom-semantic/src/checker/row_inference.rs
 Expected:
 
 ```text
-phalcom-semantic/src/algebraic_semantics.rs
-phalcom-semantic/src/checker/algebraic_declaration.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/associated.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/db/**
+telos-semantic/src/algebraic_semantics.rs
+telos-semantic/src/checker/algebraic_declaration.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/associated.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/db/**
 ```
 
 ## 94. Module/import/incremental
@@ -2463,11 +2463,11 @@ phalcom-semantic/src/db/**
 Expected:
 
 ```text
-phalcom-modules/src/declaration.rs
-phalcom-modules/src/interface.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/**
+telos-modules/src/declaration.rs
+telos-modules/src/interface.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/**
 ```
 
 ## 95. Metadata
@@ -2475,15 +2475,15 @@ phalcom-semantic/src/source_index/**
 Expected:
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/tests/schema_compat.rs
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/tests/schema_compat.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 ## 96. Compiler/runtime
@@ -2552,7 +2552,7 @@ P3 owns Universe/corpus/tooling closure.
 
 P2 is not accepted until the canonical program has complete source-to-persistence semantics:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -2718,7 +2718,7 @@ Once the corrective predecessor is complete, P2 should be implemented around one
 
 > **Every supported compile-time argument has one canonical static-domain classifier and one canonical semantic term representation; generic application, substitution, inference, aliases, type members, associated lookup, metadata, imports, and incremental analysis all consume that same representation.**
 
-That produces the intended Phalcom model:
+That produces the intended Telos model:
 
 ```text
 T: Type

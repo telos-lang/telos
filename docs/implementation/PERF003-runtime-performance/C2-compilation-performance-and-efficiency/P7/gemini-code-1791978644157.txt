@@ -1,6 +1,6 @@
-diff --git a/phalcom-semantic/src/types/artifact.rs b/phalcom-semantic/src/types/artifact.rs
---- a/phalcom-semantic/src/types/artifact.rs
-+++ b/phalcom-semantic/src/types/artifact.rs
+diff --git a/telos-semantic/src/types/artifact.rs b/telos-semantic/src/types/artifact.rs
+--- a/telos-semantic/src/types/artifact.rs
++++ b/telos-semantic/src/types/artifact.rs
 @@ -830,7 +830,158 @@
      for value in store.types.iter() {
          if let TypeData::Lambda(lambda) = value {
@@ -160,9 +160,9 @@ diff --git a/phalcom-semantic/src/types/artifact.rs b/phalcom-semantic/src/types
 +        Ok(())
 +    }
 +}
-diff --git a/phalcom-semantic/src/static_value/store.rs b/phalcom-semantic/src/static_value/store.rs
---- a/phalcom-semantic/src/static_value/store.rs
-+++ b/phalcom-semantic/src/static_value/store.rs
+diff --git a/telos-semantic/src/static_value/store.rs b/telos-semantic/src/static_value/store.rs
+--- a/telos-semantic/src/static_value/store.rs
++++ b/telos-semantic/src/static_value/store.rs
 @@ -791,8 +791,95 @@
  impl Hasher for StableFnv64 {
      fn finish(&self) -> u64 {
@@ -260,9 +260,9 @@ diff --git a/phalcom-semantic/src/static_value/store.rs b/phalcom-semantic/src/s
 +        Ok(self.intern(StaticValueData::Pack(pack_id)))
 +    }
 +}
-diff --git a/phalcom-semantic/src/snapshot.rs b/phalcom-semantic/src/snapshot.rs
---- a/phalcom-semantic/src/snapshot.rs
-+++ b/phalcom-semantic/src/snapshot.rs
+diff --git a/telos-semantic/src/snapshot.rs b/telos-semantic/src/snapshot.rs
+--- a/telos-semantic/src/snapshot.rs
++++ b/telos-semantic/src/snapshot.rs
 @@ -665,4 +665,26 @@
      pub fn diagnostics_for(&self, module: &ModuleId) -> Option<&[SemanticDiagnostic]> {
          self.diagnostics.get(module).map(|d| d.as_ref())
@@ -290,9 +290,9 @@ diff --git a/phalcom-semantic/src/snapshot.rs b/phalcom-semantic/src/snapshot.rs
 +            && self.conformance_index.iter().next().is_some()
 +    }
  }
-diff --git a/phalcom-semantic/src/canonical_image.rs b/phalcom-semantic/src/canonical_image.rs
---- a/phalcom-semantic/src/canonical_image.rs
-+++ b/phalcom-semantic/src/canonical_image.rs
+diff --git a/telos-semantic/src/canonical_image.rs b/telos-semantic/src/canonical_image.rs
+--- a/telos-semantic/src/canonical_image.rs
++++ b/telos-semantic/src/canonical_image.rs
 @@ -502,14 +502,136 @@
      pub fn capabilities(&self) -> CanonicalImageCapabilities {
          CanonicalImageCapabilities {
@@ -431,9 +431,9 @@ diff --git a/phalcom-semantic/src/canonical_image.rs b/phalcom-semantic/src/cano
 +        })
 +    }
  }
-diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/compile.rs
---- a/phalcom-core/src/modules/compile.rs
-+++ b/phalcom-core/src/modules/compile.rs
+diff --git a/telos-core/src/modules/compile.rs b/telos-core/src/modules/compile.rs
+--- a/telos-core/src/modules/compile.rs
++++ b/telos-core/src/modules/compile.rs
 @@ -727,12 +727,347 @@
      /// Compiles an entry selection by analyzing it first and compiling the analyzed result.
      pub fn compile_entry_selection(entry: EntrySelection) -> Result<CompiledProgram, ProgramCompileError> {
@@ -450,7 +450,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +    /// Compiles an entry selection against an explicit loaded `CanonicalUniverseFormalImage` without source acquisition (`P7.T12`).
 +    pub fn compile_entry_selection_with_image(
 +        entry: EntrySelection,
-+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
++        image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
 +    ) -> Result<CompiledProgram, ProgramCompileError> {
 +        Self::compile_entry_selection_with_options_and_image(entry, image, &ProgramCompilationOptions::default())
 +    }
@@ -458,7 +458,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +    /// Compiles an entry selection with explicit options and a loaded `CanonicalUniverseFormalImage` (`P7.T12`).
 +    pub fn compile_entry_selection_with_options_and_image(
 +        entry: EntrySelection,
-+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
++        image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
 +        options: &ProgramCompilationOptions,
 +    ) -> Result<CompiledProgram, ProgramCompileError> {
 +        crate::perf_span_result!(
@@ -477,7 +477,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +    /// Never invokes source-backed `OnceLock` Universe initialization.
 +    pub fn analyze_entry_selection_with_image(
 +        entry: EntrySelection,
-+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
++        image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
 +    ) -> Result<AnalyzedProgram, ProgramCompileError> {
 +        crate::perf_span_result!(
 +            telos_observability::PerfPhase::SourceDiscovery,
@@ -514,11 +514,11 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                    let canonical_pkg = pkg_dir
 +                        .canonicalize()
 +                        .map_err(|e| ProgramCompileError::Io(format!("{}: {e}", pkg_dir.display())))?;
-+                    let pkg_file = canonical_pkg.join("package.ph");
++                    let pkg_file = canonical_pkg.join(".telos");
 +                    if !pkg_file.is_file() {
 +                        return Err(ProgramCompileError::Project(ProjectError::MissingRootPackage(canonical_pkg)));
 +                    }
-+                    let main_file = canonical_pkg.join("main.ph");
++                    let main_file = canonical_pkg.join("main.telos");
 +                    if !main_file.is_file() {
 +                        return Err(ProgramCompileError::PackageNotExecutable(canonical_pkg.display().to_string()));
 +                    }
@@ -572,29 +572,29 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                    }
 +                }
 +                EntrySelection::Inline(source_text) => {
-+                    let parsed = phalcom_ast::parse(&source_text, 0);
++                    let parsed = telos_ast::parse(&source_text, 0);
 +                    if let Some(error) = parsed.errors.first() {
 +                        return Err(ProgramCompileError::Parse(error.clone()));
 +                    }
 +                    if !parsed.program.preamble.dependencies.is_empty() {
 +                        let dep = &parsed.program.preamble.dependencies[0];
 +                        let import_name = match dep {
-+                            phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Module(m)) => m.path.to_string(),
-+                            phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Selective(s)) => s.path.to_string(),
-+                            phalcom_ast::ast::DependencyDecl::ReExport(r) => r.path.to_string(),
-+                            phalcom_ast::ast::DependencyDecl::Expose(e) => e.child.name.clone(),
++                            telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Module(m)) => m.path.to_string(),
++                            telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Selective(s)) => s.path.to_string(),
++                            telos_ast::ast::DependencyDecl::ReExport(r) => r.path.to_string(),
++                            telos_ast::ast::DependencyDecl::Expose(e) => e.child.name.clone(),
 +                        };
 +                        return Err(ProgramCompileError::ReplImportRequiresProjectContext {
 +                            import_name: import_name.into(),
 +                        });
 +                    }
-+                    let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
++                    let mut ids = telos_modules::SyntheticProjectIdAllocator;
 +                    let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
 +                    let universe = Arc::new(ProjectUniverse::new());
 +                    let interface = InterfaceBuilder::build(entry_id.clone(), ModuleKind::Module, &parsed.program)?;
 +                    let mut interfaces = BTreeMap::new();
 +                    interfaces.insert(entry_id.clone(), interface);
-+                    let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
++                    let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
 +                        entry_id.clone(),
 +                        ModuleKind::Module,
 +                        None,
@@ -609,7 +609,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                            .with_external_modules(image.modules().clone())
 +                            .link_all(entry_id.clone(), &resolved)?,
 +                    );
-+                    let semantic_input = phalcom_semantic::SemanticWorkspaceInput::from_interfaces(
++                    let semantic_input = telos_semantic::SemanticWorkspaceInput::from_interfaces(
 +                        linked.clone(),
 +                        sources.clone(),
 +                        interfaces
@@ -618,16 +618,16 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                            .collect(),
 +                        0,
 +                    )
-+                    .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
-+                    let mut semantic_session = phalcom_semantic::SemanticWorkspaceSession::from_image(image)
-+                        .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
++                    .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
++                    let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(image)
++                        .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
 +                    let analysis = semantic_session
 +                        .update_with_budget_and_cancel(
 +                            semantic_input,
-+                            phalcom_semantic::db::QueryBudget::default(),
-+                            &phalcom_semantic::db::CancellationToken::new(),
++                            telos_semantic::db::QueryBudget::default(),
++                            &telos_semantic::db::CancellationToken::new(),
 +                        )
-+                        .map_err(phalcom_semantic::SemanticUpdateFailure::from)?
++                        .map_err(telos_semantic::SemanticUpdateFailure::from)?
 +                        .snapshot;
 +                    Ok(AnalyzedProgram {
 +                        project_universe: universe,
@@ -645,7 +645,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +
 +    fn analyze_standalone_module_with_image(
 +        file_path: PathBuf,
-+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
++        image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
 +    ) -> Result<AnalyzedProgram, ProgramCompileError> {
 +        let canonical = file_path
 +            .canonicalize()
@@ -655,17 +655,17 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +        }
 +        let source_text: Arc<str> =
 +            Arc::from(std::fs::read_to_string(&canonical).map_err(|e| ProgramCompileError::Io(format!("{}: {e}", canonical.display())))?);
-+        let parsed = phalcom_ast::parse(&source_text, 0);
++        let parsed = telos_ast::parse(&source_text, 0);
 +        if let Some(error) = parsed.errors.first() {
 +            return Err(ProgramCompileError::Parse(error.clone()));
 +        }
-+        let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
++        let mut ids = telos_modules::SyntheticProjectIdAllocator;
 +        let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
 +        let universe = Arc::new(ProjectUniverse::new());
 +        let interface = InterfaceBuilder::build(entry_id.clone(), ModuleKind::Module, &parsed.program)?;
 +        let interfaces = BTreeMap::from([(entry_id.clone(), interface)]);
 +        let mut sources = BTreeMap::new();
-+        let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
++        let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
 +            entry_id.clone(),
 +            ModuleKind::Module,
 +            Some(SourceLocation {
@@ -678,16 +678,16 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +        sources.insert(entry_id.clone(), parsed_unit);
 +        for dependency in &parsed.program.preamble.dependencies {
 +            let path = match dependency {
-+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Module(decl)) => &decl.path,
-+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Selective(decl)) => &decl.path,
-+                phalcom_ast::ast::DependencyDecl::ReExport(decl) => &decl.path,
-+                phalcom_ast::ast::DependencyDecl::Expose(decl) => {
++                telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Module(decl)) => &decl.path,
++                telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Selective(decl)) => &decl.path,
++                telos_ast::ast::DependencyDecl::ReExport(decl) => &decl.path,
++                telos_ast::ast::DependencyDecl::Expose(decl) => {
 +                    return Err(ProgramCompileError::StandaloneImportRequiresPackageContext {
 +                        import_name: decl.child.name.clone().into(),
 +                    });
 +                }
 +            };
-+            if !matches!(&path.root, phalcom_ast::ast::ImportRoot::Absolute(root) if root.name == "universe") {
++            if !matches!(&path.root, telos_ast::ast::ImportRoot::Absolute(root) if root.name == "universe") {
 +                return Err(ProgramCompileError::StandaloneImportRequiresPackageContext {
 +                    import_name: path.to_string().into(),
 +                });
@@ -702,7 +702,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                .with_external_modules(image.modules().clone())
 +                .link_all(entry_id.clone(), &discovered.resolved)?,
 +        );
-+        let semantic_input = phalcom_semantic::SemanticWorkspaceInput::from_interfaces(
++        let semantic_input = telos_semantic::SemanticWorkspaceInput::from_interfaces(
 +            linked.clone(),
 +            discovered.sources.clone(),
 +            discovered
@@ -712,16 +712,16 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                .collect(),
 +            0,
 +        )
-+        .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
-+        let mut semantic_session = phalcom_semantic::SemanticWorkspaceSession::from_image(image)
-+            .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
++        .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
++        let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(image)
++            .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
 +        let analysis = semantic_session
 +            .update_with_budget_and_cancel(
 +                semantic_input,
-+                phalcom_semantic::db::QueryBudget::default(),
-+                &phalcom_semantic::db::CancellationToken::new(),
++                telos_semantic::db::QueryBudget::default(),
++                &telos_semantic::db::CancellationToken::new(),
 +            )
-+            .map_err(phalcom_semantic::SemanticUpdateFailure::from)?
++            .map_err(telos_semantic::SemanticUpdateFailure::from)?
 +            .snapshot;
 +        Ok(AnalyzedProgram {
 +            project_universe: universe,
@@ -737,7 +737,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +        universe: Arc<ProjectUniverse>,
 +        source_provider: FilesystemSourceProvider,
 +        entry: ModuleId,
-+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
++        image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
 +    ) -> Result<AnalyzedProgram, ProgramCompileError> {
 +        let mut resolver = ModuleResolver::new(&universe, &source_provider);
 +        let interfaces = BTreeMap::new();
@@ -751,7 +751,7 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +        let discovered = discover_reachable_dependencies(&mut resolver, &universe, interfaces, sources, resolved, pending, None)?;
 +        let linker = ModuleLinker::new(universe.clone(), discovered.interfaces.clone()).with_external_modules(image.modules().clone());
 +        let linked = Arc::new(linker.link_all(entry.clone(), &discovered.resolved)?);
-+        let semantic_input = phalcom_semantic::SemanticWorkspaceInput::from_interfaces(
++        let semantic_input = telos_semantic::SemanticWorkspaceInput::from_interfaces(
 +            linked.clone(),
 +            discovered.sources.clone(),
 +            discovered
@@ -761,16 +761,16 @@ diff --git a/phalcom-core/src/modules/compile.rs b/phalcom-core/src/modules/comp
 +                .collect(),
 +            0,
 +        )
-+        .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
-+        let mut semantic_session = phalcom_semantic::SemanticWorkspaceSession::from_image(image)
-+            .with_product_request(phalcom_semantic::SemanticProductRequest::runtime_minimal());
++        .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
++        let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(image)
++            .with_product_request(telos_semantic::SemanticProductRequest::runtime_minimal());
 +        let analysis = semantic_session
 +            .update_with_budget_and_cancel(
 +                semantic_input,
-+                phalcom_semantic::db::QueryBudget::default(),
-+                &phalcom_semantic::db::CancellationToken::new(),
++                telos_semantic::db::QueryBudget::default(),
++                &telos_semantic::db::CancellationToken::new(),
 +            )
-+            .map_err(phalcom_semantic::SemanticUpdateFailure::from)?
++            .map_err(telos_semantic::SemanticUpdateFailure::from)?
 +            .snapshot;
 +        Ok(AnalyzedProgram {
 +            project_universe: universe,

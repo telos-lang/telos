@@ -1,6 +1,6 @@
-# Phalcom Type System & Semantic Analysis Correctness Audit
+# Telos Type System & Semantic Analysis Correctness Audit
 
-Perform a deep, adversarial audit of Phalcom’s type system and semantic-analysis implementation.
+Perform a deep, adversarial audit of Telos’s type system and semantic-analysis implementation.
 
 The objective is not merely to review code quality or verify that existing tests pass. Treat the implementation as potentially incorrect until its semantic invariants have been independently reconstructed and validated.
 
@@ -23,7 +23,7 @@ The audit must be implementation-driven. Do not assume that existing specificati
 
 # 1. Establish the Actual Type-System Model
 
-Before judging individual implementation details, reconstruct the type system that Phalcom actually implements.
+Before judging individual implementation details, reconstruct the type system that Telos actually implements.
 
 Determine and document:
 
@@ -121,7 +121,7 @@ and the reverse.
 
 Investigate whether equivalent applications such as:
 
-```phalcom
+```telos
 List<Int>
 List<Int>
 ```
@@ -183,7 +183,7 @@ Test whether generic variables originating in different declarations can acciden
 
 Test nested examples such as:
 
-```phalcom
+```telos
 class Outer<T> {
   map<T>(_ value: T) { ... }
 }
@@ -197,7 +197,7 @@ Investigate whether substitution is capture-safe.
 
 # 4. Audit Applied Generic Types and Runtime Reification
 
-Phalcom permits some type information to survive into runtime semantics.
+Telos permits some type information to survive into runtime semantics.
 
 Audit the exact boundary between:
 
@@ -210,7 +210,7 @@ runtime object representation
 
 Investigate examples such as:
 
-```phalcom
+```telos
 List<Int>.new()
 List<String>.new()
 List.new()
@@ -333,7 +333,7 @@ Audit all semantics involving `Self`.
 
 Examples include:
 
-```phalcom
+```telos
 class Builder {
   configure(...) -> Self { self }
 }
@@ -375,7 +375,7 @@ Investigate semantic distinctions between language syntax and semantic types.
 
 For example, ensure the implementation does not incorrectly distinguish:
 
-```phalcom
+```telos
 ()
 ```
 
@@ -423,7 +423,7 @@ Audit:
 
 For a type like:
 
-```phalcom
+```telos
 enum Expression<F, A> {
   Literal(A)
   Map<B>(Expression<F, B>, F)
@@ -442,7 +442,7 @@ Investigate whether variant constructors are typed as proper functions returning
 
 Look for errors where:
 
-```phalcom
+```telos
 Option<Int>::Some(42)
 ```
 
@@ -521,13 +521,13 @@ Audit:
 
 Check whether:
 
-```phalcom
+```telos
 { x: Int, y: String }
 ```
 
 is assignable to:
 
-```phalcom
+```telos
 { x: Int, ...R }
 ```
 
@@ -567,7 +567,7 @@ Include:
 - unbound methods;
 - method families.
 
-Phalcom's selector model makes this particularly important.
+Telos's selector model makes this particularly important.
 
 Verify that selector identity and type identity are not accidentally conflated.
 
@@ -642,7 +642,7 @@ Test permutations.
 
 Example:
 
-```phalcom
+```telos
 foo(a: 1, b: "x")
 foo(b: "x", a: 1)
 ```
@@ -701,7 +701,7 @@ The solver must terminate and report the intended result.
 
 # 16. Audit Flow-Sensitive Typing
 
-If Phalcom performs refinement based on control flow, audit:
+If Telos performs refinement based on control flow, audit:
 
 - branches;
 - pattern matches;
@@ -725,7 +725,7 @@ mutate x elsewhere
 continue relying on x : A
 ```
 
-Look for equivalent Phalcom cases.
+Look for equivalent Telos cases.
 
 ---
 
@@ -768,7 +768,7 @@ Search for single-level substitution implementations that fail across multiple i
 
 # 18. Audit Class-Side Typing and Metaclasses
 
-Phalcom has Smalltalk-inspired class-side semantics.
+Telos has Smalltalk-inspired class-side semantics.
 
 Audit the relationship among:
 
@@ -1201,7 +1201,7 @@ For every substantive finding, report:
 
 **Root cause:** explain the implementation-level mechanism producing the problem.
 
-**Minimal reproducer:** preferably a Phalcom program.
+**Minimal reproducer:** preferably a Telos program.
 
 **Impact:** explain what semantic guarantees are violated.
 
@@ -1321,7 +1321,7 @@ Anything preventing that deserves investigation.
 
 The final result should leave the repository with a clear understanding of:
 
-1. what Phalcom's type system actually guarantees today;
+1. what Telos's type system actually guarantees today;
 2. which guarantees are currently violated;
 3. which cases remain unproven;
 4. exactly which fixes and regression tests are needed to make the semantic layer trustworthy.

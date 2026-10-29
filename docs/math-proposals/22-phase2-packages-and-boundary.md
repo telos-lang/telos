@@ -31,13 +31,13 @@ One optional `numerics` project with public module facades is sufficient:
 
 ```text
 numerics/project.toml                          one optional package manifest
-numerics/src/package.ph                        exposes special/statistics/probability
-numerics/src/special/package.ph                special-function facade
-numerics/src/statistics/package.ph             descriptive Families and summaries
-numerics/src/statistics/{descriptive,moments,covariance}.ph
-numerics/src/probability/package.ph            capabilities, descriptors, normalization, sampling
-numerics/src/probability/{bernoulli,continuous,discrete,gamma-beta}.ph
-numerics/src/probability/{bayes,monte_carlo}/package.ph
+numerics/src/.telos                        exposes special/statistics/probability
+numerics/src/special/.telos                special-function facade
+numerics/src/statistics/.telos             descriptive Families and summaries
+numerics/src/statistics/{descriptive,moments,covariance}.telos
+numerics/src/probability/.telos            capabilities, descriptors, normalization, sampling
+numerics/src/probability/{bernoulli,continuous,discrete,gamma-beta}.telos
+numerics/src/probability/{bayes,monte_carlo}/.telos
 ```
 
 The live topology uses one project manifest with these public submodules. The live branch currently places
@@ -121,7 +121,7 @@ catch-all error channel.
 |---|---|---|---|
 | G1 stdlib | Live branch has Generator/Xoshiro256PlusPlus and Distribution; probability has source samplers, but `sampleMany` lacks a preflight allocation bound | Preserve existing RNG identities; decide a shared List allocation limit, validate it before drawing, and review inverse-CDF Binomial/Poisson drafts | Source acceptance and sampler policy/review remain open |
 | G2 stdlib | Live branch has `numerics.special` gamma/beta, incomplete/tail, and inverse kernels; acceptance accuracy still belongs to their checkpoint | Reuse the canonical special-function surface and validate distribution-specific tails | Remaining distribution contracts depend on source acceptance |
-| G3 stdlib | `universe.math.sum`/`mean` and a first `statistics` source implementation now exist; Phalcom source acceptance remains open | Complete focused generic and numerical acceptance for stable reductions and moment owners | Source acceptance remains required |
+| G3 stdlib | `universe.math.sum`/`mean` and a first `statistics` source implementation now exist; Telos source acceptance remains open | Complete focused generic and numerical acceptance for stable reductions and moment owners | Source acceptance remains required |
 | G4 stdlib | Live `IntegerMath` already provides factorial/choose/falling/rising factorial and logarithmic helpers | Reuse existing exact and log kernels; retain distribution-specific accuracy work | Existing helper slice; source acceptance governs claims |
 | G5 stdlib | No public collection sort terminal; statistics now uses a private heap sort on a copied List | Keep sorting private until a general collection API is justified | No compiler blocker |
 | G6 typing | Probability reuses `universe.random::Distribution::Output` in generic sampling and uses associated types in evaluation capabilities | Exercise canonical evidence/projection through exported Families; keep one sampling trait identity | Verification prerequisite; source acceptance remains open |

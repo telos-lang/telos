@@ -288,7 +288,7 @@ Then it runs the normal semantic analyzer:
 
 ```rust
 let semantic =
-    phalcom_semantic::analyze_workspace(
+    telos_semantic::analyze_workspace(
         SemanticWorkspaceInput::new(
             linked.clone(),
             sources.clone(),
@@ -446,7 +446,7 @@ There are effectively **two canonical semantic constructions** today.
 
 ### Lightweight semantic baseline
 
-Owned by `phalcom-semantic`:
+Owned by `telos-semantic`:
 
 ```text
 CanonicalUniverseSemanticBaseline
@@ -462,7 +462,7 @@ It constructs selected formal products without doing the complete ordinary seman
 
 ### Full canonical compiler analysis
 
-Owned indirectly by `phalcom-core`:
+Owned indirectly by `telos-core`:
 
 ```text
 canonical_universe_program()
@@ -498,7 +498,7 @@ static CANONICAL_LINKED_UNIVERSE:
     OnceLock<Arc<LinkedProgram>>
 ```
 
-But `build_canonical_universe_program()` in `phalcom-core` independently:
+But `build_canonical_universe_program()` in `telos-core` independently:
 
 ```rust
 let mut interfaces = BTreeMap::new();
@@ -1188,7 +1188,7 @@ A safe implementation should **not** attempt all layers simultaneously.
 
 1. **Retain the already-produced full canonical formal result.** As an observational/prototype step, stop throwing away the canonical semantic snapshot after `canonical_universe_program()` projection and establish exact product census/parity.
 
-2. **Extract a workspace-independent `CanonicalUniverseFormalImage`.** Move ownership into `phalcom-semantic`, where semantic types belong, and make core's canonical program builder consume it rather than independently owning the full semantic analysis.
+2. **Extract a workspace-independent `CanonicalUniverseFormalImage`.** Move ownership into `telos-semantic`, where semantic types belong, and make core's canonical program builder consume it rather than independently owning the full semantic analysis.
 
 3. **Fork sessions from the final canonical store prefix and formal products.** Remove the need for the 40-source support closure, initially leaving full workspace/editor publication enabled to isolate semantic correctness.
 

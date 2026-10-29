@@ -21,9 +21,9 @@ deferred_reason: null
 
 **Goal:** Consume Part 05.1's formal pattern/match semantic products without reinterpreting source syntax, project them into compact executable pattern specifications, lower `match` and all existing pattern-consuming control/binding contexts through one staged-binding compiler engine, execute exact ADT case tests through Part-04 `IsVariant` / `GetVariantPayload`, preserve the current immediate core `Option` representation through a typed runtime compatibility bridge, and retire legacy source-string/class-based ADT matching.
 
-**Architecture:** `phalcom-semantic` remains the sole authority for variant/family resolution, contextual shorthand, GADT reachability, binding joins, usefulness, and exhaustiveness. `phalcom-core/src/modules/semantic_lowering.rs` converts semantic identities to backend execution facts such as exact `VariantId` targets and physical payload slots. The AST compiler consumes only those frozen facts, uses one recursive staged pattern emitter, and emits ordinary jumps plus the Part-04 case bytecodes. The VM does not interpret patterns and does not solve GADT constraints.
+**Architecture:** `telos-semantic` remains the sole authority for variant/family resolution, contextual shorthand, GADT reachability, binding joins, usefulness, and exhaustiveness. `telos-core/src/modules/semantic_lowering.rs` converts semantic identities to backend execution facts such as exact `VariantId` targets and physical payload slots. The AST compiler consumes only those frozen facts, uses one recursive staged pattern emitter, and emits ordinary jumps plus the Part-04 case bytecodes. The VM does not interpret patterns and does not solve GADT constraints.
 
-**Planning repository:** `aureat/phalcom-lang`  
+**Planning repository:** `aureat/telos-lang`  
 **Connected branch while planning:** `feat/adts`  
 **Connected HEAD while planning:** `c184fb85212d8555f49821a01d81864b3a161cfa`  
 **Part 05.1 status while planning:** local implementation in progress and uncommitted; implementation preflight must re-ground against the committed/local 5.1 result before editing  
@@ -35,7 +35,7 @@ deferred_reason: null
 
 Do not begin implementation without internalizing these rules:
 
-- [ ] `phalcom-semantic` is the only source-level pattern semantic authority.
+- [ ] `telos-semantic` is the only source-level pattern semantic authority.
 - [ ] Part 05.2 must not resolve a variant from a source string.
 - [ ] Part 05.2 must not expand a selector/family pattern from source syntax.
 - [ ] Part 05.2 must not solve GADT equalities.
@@ -62,17 +62,17 @@ The following map is grounded in the connected Part-04 tree. Reconcile concrete 
 Likely Part-05.1 files after implementation:
 
 ```text
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/match_semantics.rs
     MatchResolution / MatchArmResolution / PatternResolution
     resolved candidate and field projection products
 
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
     CallableAnalysis.match_resolutions
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
     reusable formal pattern analyzer
 
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
     if-let / while-let semantic integration seam
 ```
 
@@ -83,7 +83,7 @@ Part 05.2 may modify semantic files only to finish reuse of the already-defined 
 Modify:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Responsibilities:
@@ -102,29 +102,29 @@ project non-match pattern consumers where required
 Modify:
 
 ```text
-phalcom-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/mod.rs
     register new compiler module(s), predeclaration traversal updates
 
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
     Expr::Match dispatch
     migrate compile_if_let / compile_while_let callers to executable specs
 
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/patterns.rs
     replace legacy ADT source interpretation with shared executable pattern emitter
     staged binding frame
     required/refutable failure modes
 
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
     missing/invalid semantic lowering contract errors
 
-phalcom-core/src/compiler/inliner.rs
+telos-core/src/compiler/inliner.rs
     reuse compile_inline_block_body; normally no semantic changes required
 ```
 
 Recommended new file:
 
 ```text
-phalcom-core/src/compiler/lib/match_expr.rs
+telos-core/src/compiler/lib/match_expr.rs
     match expression orchestration and branch/result control flow
 ```
 
@@ -135,16 +135,16 @@ If the actual compiler module structure after 5.1 makes another location clearly
 Potentially modify:
 
 ```text
-phalcom-core/src/bytecode.rs
+telos-core/src/bytecode.rs
     add MatchInvariantFailure only if no existing internal invariant opcode fits
 
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
     execute MatchInvariantFailure
 
-phalcom-core/src/vm/adt.rs
+telos-core/src/vm/adt.rs
     core immediate Option compatibility in runtime_variant_of/case payload seam
 
-phalcom-core/src/chunk.rs
+telos-core/src/chunk.rs
     executable semantic pool only if match lowering needs additional exact target helpers
 ```
 
@@ -155,11 +155,11 @@ Do not add a runtime pattern interpreter.
 Inspect / possibly modify:
 
 ```text
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-core/src/vm/bootstrap.rs or the actual ADT/bootstrap registration seam
-phalcom-core/src/value/option.rs (prefer no representation changes)
+telos-semantic/src/core_surface/identity.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/checker/pattern.rs
+telos-core/src/vm/bootstrap.rs or the actual ADT/bootstrap registration seam
+telos-core/src/value/option.rs (prefer no representation changes)
 ```
 
 Use only if 5.1 does not already provide canonical core Option `VariantId`s.
@@ -169,20 +169,20 @@ Use only if 5.1 does not already provide canonical core Option `VariantId`s.
 Create/extend descriptive tests such as:
 
 ```text
-phalcom-core/tests/match_lowering.rs
-phalcom-core/tests/match_runtime.rs
-phalcom-core/tests/match_family_runtime.rs
-phalcom-core/tests/match_gadt_runtime.rs
-phalcom-core/tests/pattern_context_runtime.rs
-phalcom-core/tests/option_match_compat.rs
+telos-core/tests/match_lowering.rs
+telos-core/tests/match_runtime.rs
+telos-core/tests/match_family_runtime.rs
+telos-core/tests/match_gadt_runtime.rs
+telos-core/tests/pattern_context_runtime.rs
+telos-core/tests/option_match_compat.rs
 ```
 
 Extend existing:
 
 ```text
-phalcom-core/tests/adt_case_primitives.rs
-phalcom-core/tests/adt_end_to_end.rs
-phalcom-core/tests/associated_lowering.rs (only shared projection regression if useful)
+telos-core/tests/adt_case_primitives.rs
+telos-core/tests/adt_end_to_end.rs
+telos-core/tests/associated_lowering.rs (only shared projection regression if useful)
 ```
 
 Do not use implementation-phase names like `part5_2.rs` for language behavior tests.
@@ -215,8 +215,8 @@ Do not reset, stash, or discard developer work.
 Run:
 
 ```bash
-rg -n 'MatchResolution|MatchArmResolution|PatternResolution|ResolvedVariantCandidate|ResolvedFieldPattern|match_resolutions' phalcom-semantic phalcom-ast
-rg -n 'Pattern::Wildcard|Pattern::Or|Expr::Match|struct MatchExpr|struct MatchArm' phalcom-ast
+rg -n 'MatchResolution|MatchArmResolution|PatternResolution|ResolvedVariantCandidate|ResolvedFieldPattern|match_resolutions' telos-semantic telos-ast
+rg -n 'Pattern::Wildcard|Pattern::Or|Expr::Match|struct MatchExpr|struct MatchArm' telos-ast
 ```
 
 Write a short implementation name map:
@@ -229,7 +229,7 @@ spec concept -> actual Rust symbol / file
 
 For one composite semantic match fixture equivalent to:
 
-```phalcom
+```telos
 match value {
     Some(Ok(x) | Cached(x)) => x
     Some(Error(_, reason: message)) => recover(message)
@@ -282,9 +282,9 @@ Record the corresponding compiler route. It must compile inline through the exis
 Use the actual 5.1 plan commands. At minimum run:
 
 ```bash
-cargo check -p phalcom-ast -p phalcom-semantic
-cargo test -p phalcom-ast -- --nocapture
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo check -p telos-ast -p telos-semantic
+cargo test -p telos-ast -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 Record actual failures. If 5.1 itself is not green, do not misclassify its failures as 5.2 regressions.
@@ -294,8 +294,8 @@ Record actual failures. If 5.1 itself is not green, do not misclassify its failu
 # Task 1 — Define the Backend Match / Executable Pattern IR
 
 **Files:**
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Test: create `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Test: create `telos-core/tests/match_lowering.rs`
 
 **Consumes:** actual 5.1 `MatchResolution` / `PatternResolution`.
 
@@ -368,7 +368,7 @@ Add a deterministic match map keyed by `LoweringSite`.
 - [ ] **Step 1.6: Run focused tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_lowering executable_pattern_projection -- --nocapture
+cargo test -p telos-core --test match_lowering executable_pattern_projection -- --nocapture
 ```
 
 Adapt exact filter spelling to the created tests.
@@ -378,8 +378,8 @@ Expected: PASS.
 - [ ] **Step 1.7: Run Part-04 lowering regressions.**
 
 ```bash
-cargo test -p phalcom-core --test associated_lowering -- --nocapture
-cargo test -p phalcom-core --test adt_end_to_end -- --nocapture
+cargo test -p telos-core --test associated_lowering -- --nocapture
+cargo test -p telos-core --test adt_end_to_end -- --nocapture
 ```
 
 Expected: existing behavior remains passing.
@@ -397,8 +397,8 @@ feat: add executable match lowering model
 # Task 2 — Project `MatchResolution` Into Match Lowering Sites
 
 **Files:**
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 2.1: Add failing projection-site test.**
 
@@ -446,7 +446,7 @@ Project arms in source order and candidates in the deterministic order supplied 
 - [ ] **Step 2.6: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_lowering projection -- --nocapture
+cargo test -p telos-core --test match_lowering projection -- --nocapture
 ```
 
 - [ ] **Step 2.7: Commit.**
@@ -460,8 +460,8 @@ feat: project semantic matches for codegen
 # Task 3 — Project `VariantFieldId` to Physical Payload Slots
 
 **Files:**
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 3.1: Write a failing candidate-layout test.**
 
@@ -502,7 +502,7 @@ A field consumed only by `_` or selector `...` and not required for nested tests
 - [ ] **Step 3.6: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_lowering payload_slot -- --nocapture
+cargo test -p telos-core --test match_lowering payload_slot -- --nocapture
 ```
 
 - [ ] **Step 3.7: Commit.**
@@ -516,10 +516,10 @@ feat: project match payload field layouts
 # Task 4 — Add Compiler Lowering Lookup and Contract Errors
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/error.rs`
-- Modify: `phalcom-core/src/compiler/lib/mod.rs`
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/error.rs`
+- Modify: `telos-core/src/compiler/lib/mod.rs`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 4.1: Add a failing missing-lowering test.**
 
@@ -564,8 +564,8 @@ Compiler utilities such as `predeclare_known_globals` / pattern-name collectors 
 - [ ] **Step 4.7: Run compiler check.**
 
 ```bash
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test match_lowering missing -- --nocapture
+cargo check -p telos-core
+cargo test -p telos-core --test match_lowering missing -- --nocapture
 ```
 
 - [ ] **Step 4.8: Commit.**
@@ -579,9 +579,9 @@ feat: attach match semantics to compiler
 # Task 5 — Build the Shared Pattern Execution Frame and Staging API
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Modify: `phalcom-core/src/compiler/lib/mod.rs` if module visibility helpers are needed
-- Test: create `phalcom-core/tests/pattern_context_runtime.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Modify: `telos-core/src/compiler/lib/mod.rs` if module visibility helpers are needed
+- Test: create `telos-core/tests/pattern_context_runtime.rs`
 
 - [ ] **Step 5.1: Write a red test for partial-binding leakage.**
 
@@ -631,7 +631,7 @@ Visible pattern locals may be captured by branch closures. Hidden staging locals
 - [ ] **Step 5.8: Run focused tests.**
 
 ```bash
-cargo test -p phalcom-core --test pattern_context_runtime staging -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime staging -- --nocapture
 ```
 
 - [ ] **Step 5.9: Commit.**
@@ -645,15 +645,15 @@ refactor: stage pattern bindings before commit
 # Task 6 — Emit Exact ADT Candidate Tests Using `IsVariant`
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
-- Test: `phalcom-core/tests/match_runtime.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Test: `telos-core/tests/match_lowering.rs`
+- Test: `telos-core/tests/match_runtime.rs`
 
 - [ ] **Step 6.1: Add red bytecode test for exact singleton/payload variants.**
 
 Source-defined enum example:
 
-```phalcom
+```telos
 enum Shape {
     @variant Empty
     @variant Circle(_ radius: Int)
@@ -693,8 +693,8 @@ Two semantic `VariantId`s with base `State` but selector `#State` and `#State()`
 - [ ] **Step 6.6: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_lowering is_variant -- --nocapture
-cargo test -p phalcom-core --test match_runtime exact_variant -- --nocapture
+cargo test -p telos-core --test match_lowering is_variant -- --nocapture
+cargo test -p telos-core --test match_runtime exact_variant -- --nocapture
 ```
 
 - [ ] **Step 6.7: Commit.**
@@ -708,9 +708,9 @@ feat: lower exact ADT pattern tests
 # Task 7 — Emit Payload Projection, Wildcard, Binding, and Nested Patterns
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
-- Test: `phalcom-core/tests/match_runtime.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Test: `telos-core/tests/match_lowering.rs`
+- Test: `telos-core/tests/match_runtime.rs`
 
 - [ ] **Step 7.1: Add failing payload-binding test.**
 
@@ -745,7 +745,7 @@ store hidden child value and recurse for refutable nested pattern
 
 Use source-defined equivalents of:
 
-```phalcom
+```telos
 Maybe::Some(Result::Ok(x))
 ```
 
@@ -755,7 +755,7 @@ Verify two exact `IsVariant` levels and correct payload extraction.
 
 Pattern:
 
-```phalcom
+```telos
 Result::Error(_, reason: message)
 ```
 
@@ -768,8 +768,8 @@ For a variant pattern whose only children are `_`, assert no `GetVariantPayload`
 - [ ] **Step 7.8: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_runtime nested -- --nocapture
-cargo test -p phalcom-core --test match_lowering payload -- --nocapture
+cargo test -p telos-core --test match_runtime nested -- --nocapture
+cargo test -p telos-core --test match_lowering payload -- --nocapture
 ```
 
 - [ ] **Step 7.9: Commit.**
@@ -783,15 +783,15 @@ feat: lower nested ADT payload patterns
 # Task 8 — Emit Selector/Family Candidate Sets and Or-Patterns
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Test: create `phalcom-core/tests/match_family_runtime.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Test: create `telos-core/tests/match_family_runtime.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 8.1: Add red family-pattern tests.**
 
 Use an enum with:
 
-```phalcom
+```telos
 @variant Dog
 @variant Dog()
 @variant Dog(_ name: String)
@@ -800,7 +800,7 @@ Use an enum with:
 
 Verify semantic projection/compiler execution for:
 
-```phalcom
+```telos
 Animal::Dog*
 Animal::Dog(...)
 Animal::Dog(name, ..., named: age)
@@ -830,7 +830,7 @@ Failure of alternative N jumps to alternative N+1 after cleaning alternative-loc
 
 Use:
 
-```phalcom
+```telos
 Some(Ok(x)) | Some(Cached(x))
 ```
 
@@ -849,8 +849,8 @@ Bytecode/semantic-pool test must show no `SelectorPatternObject` or `AssociatedF
 - [ ] **Step 8.9: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_family_runtime -- --nocapture
-cargo test -p phalcom-core --test match_lowering or_pattern -- --nocapture
+cargo test -p telos-core --test match_family_runtime -- --nocapture
+cargo test -p telos-core --test match_lowering or_pattern -- --nocapture
 ```
 
 - [ ] **Step 8.10: Commit.**
@@ -864,12 +864,12 @@ feat: lower family and or patterns
 # Task 9 — Lower the `match` Expression and Inline Arm Bodies
 
 **Files:**
-- Create recommended: `phalcom-core/src/compiler/lib/match_expr.rs`
-- Modify: `phalcom-core/src/compiler/lib/mod.rs`
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
-- Reuse: `phalcom-core/src/compiler/inliner.rs::compile_inline_block_body`
-- Test: `phalcom-core/tests/match_runtime.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Create recommended: `telos-core/src/compiler/lib/match_expr.rs`
+- Modify: `telos-core/src/compiler/lib/mod.rs`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
+- Reuse: `telos-core/src/compiler/inliner.rs::compile_inline_block_body`
+- Test: `telos-core/tests/match_runtime.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 9.1: Add failing basic match execution test.**
 
@@ -965,8 +965,8 @@ A `return` inside a braced arm must return from the enclosing callable, demonstr
 - [ ] **Step 9.13: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_runtime basic -- --nocapture
-cargo test -p phalcom-core --test match_runtime braced -- --nocapture
+cargo test -p telos-core --test match_runtime basic -- --nocapture
+cargo test -p telos-core --test match_runtime braced -- --nocapture
 ```
 
 - [ ] **Step 9.14: Commit.**
@@ -980,11 +980,11 @@ feat: lower match expressions to bytecode
 # Task 10 — Add the Internal Exhaustive-Match Fallthrough Trap
 
 **Files:**
-- Modify: `phalcom-core/src/bytecode.rs`
-- Modify: `phalcom-core/src/vm/dispatch.rs`
+- Modify: `telos-core/src/bytecode.rs`
+- Modify: `telos-core/src/vm/dispatch.rs`
 - Modify any disassembler/index tests required by the repository
-- Modify: `phalcom-core/src/compiler/lib/match_expr.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/match_expr.rs`
+- Test: `telos-core/tests/match_lowering.rs`
 
 - [ ] **Step 10.1: Determine whether a generic internal trap opcode already exists after 5.1.**
 
@@ -1032,8 +1032,8 @@ Search/error tests should confirm no public runtime `MatchError` variant was int
 - [ ] **Step 10.7: Run tests.**
 
 ```bash
-cargo test -p phalcom-core bytecode -- --nocapture
-cargo test -p phalcom-core --test match_lowering invariant -- --nocapture
+cargo test -p telos-core bytecode -- --nocapture
+cargo test -p telos-core --test match_lowering invariant -- --nocapture
 ```
 
 - [ ] **Step 10.8: Commit.**
@@ -1048,10 +1048,10 @@ feat: trap exhaustive match invariant failures
 
 **Files:**
 - Modify semantic files only if 5.1 has not yet published refutable pattern resolutions for `if let`
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Test: `phalcom-core/tests/pattern_context_runtime.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Test: `telos-core/tests/pattern_context_runtime.rs`
 
 - [ ] **Step 11.1: Inspect 5.1 semantic support.**
 
@@ -1091,7 +1091,7 @@ Shared binding is visible on either successful alternative.
 - [ ] **Step 11.7: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test pattern_context_runtime if_let -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime if_let -- --nocapture
 ```
 
 - [ ] **Step 11.8: Commit.**
@@ -1106,10 +1106,10 @@ refactor: route if-let through semantic patterns
 
 **Files:**
 - Modify semantic publication if needed, reusing 5.1 analyzer
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Test: `phalcom-core/tests/pattern_context_runtime.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Test: `telos-core/tests/pattern_context_runtime.rs`
 
 - [ ] **Step 12.1: Add failing nested while-let test.**
 
@@ -1142,7 +1142,7 @@ A partially matched final value must not commit pattern bindings.
 - [ ] **Step 12.8: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test pattern_context_runtime while_let -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime while_let -- --nocapture
 ```
 
 - [ ] **Step 12.9: Commit.**
@@ -1157,18 +1157,18 @@ refactor: route while-let through semantic patterns
 
 **Files:**
 - Modify semantic pattern-resolution publication if needed, reusing formal analyzer
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
-- Modify: `phalcom-core/src/compiler/lib/loops.rs` or actual `for` lowering seam
-- Modify: `phalcom-core/src/compiler/lib/mod.rs` binding lowering seam as needed
-- Test: `phalcom-core/tests/pattern_context_runtime.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
+- Modify: `telos-core/src/compiler/lib/loops.rs` or actual `for` lowering seam
+- Modify: `telos-core/src/compiler/lib/mod.rs` binding lowering seam as needed
+- Test: `telos-core/tests/pattern_context_runtime.rs`
 
 - [ ] **Step 13.1: Inventory all current `Pattern` execution consumers.**
 
 Run:
 
 ```bash
-rg -n 'assign_pattern|emit_pattern_match_tests|commit_pattern_bindings|declare_pattern_locals|Pattern::Variant|Pattern::Tuple|Pattern::List' phalcom-core/src/compiler
+rg -n 'assign_pattern|emit_pattern_match_tests|commit_pattern_bindings|declare_pattern_locals|Pattern::Variant|Pattern::Tuple|Pattern::List' telos-core/src/compiler
 ```
 
 Record every runtime pattern path.
@@ -1204,8 +1204,8 @@ Cover tuple/list destructuring plus at least one source-defined ADT variant requ
 - [ ] **Step 13.7: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test pattern_context_runtime required -- --nocapture
-cargo test -p phalcom-core --test pattern_context_runtime for_pattern -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime required -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime for_pattern -- --nocapture
 ```
 
 - [ ] **Step 13.8: Commit.**
@@ -1219,10 +1219,10 @@ refactor: unify executable pattern consumers
 # Task 14 — Retire Legacy General-ADT String / `.class` Pattern Semantics
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs`
+- Modify: `telos-core/src/compiler/lib/patterns.rs`
 - Modify any helpers now unused in `expr.rs` / `mod.rs`
-- Test: `phalcom-core/tests/match_lowering.rs`
-- Test: `phalcom-core/tests/pattern_context_runtime.rs`
+- Test: `telos-core/tests/match_lowering.rs`
+- Test: `telos-core/tests/pattern_context_runtime.rs`
 
 - [ ] **Step 14.1: Add architectural negative tests first.**
 
@@ -1253,7 +1253,7 @@ Do not accidentally remove tuple/list positional indexing.
 Run:
 
 ```bash
-rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor|isSome|isNone' phalcom-core/src/compiler
+rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor|isSome|isNone' telos-core/src/compiler
 ```
 
 Any remaining `isSome`/`isNone` use must be unrelated to formal ADT pattern identity and documented (for example other Option operations). No general pattern branch may remain.
@@ -1261,8 +1261,8 @@ Any remaining `isSome`/`isNone` use must be unrelated to formal ADT pattern iden
 - [ ] **Step 14.6: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_lowering no_legacy -- --nocapture
-cargo test -p phalcom-core --test pattern_context_runtime -- --nocapture
+cargo test -p telos-core --test match_lowering no_legacy -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime -- --nocapture
 ```
 
 - [ ] **Step 14.7: Commit.**
@@ -1277,12 +1277,12 @@ refactor: retire legacy ADT pattern identity
 
 **Files:**
 - Inspect/modify actual 5.1 semantic core-Option identity seam
-- Likely modify: `phalcom-semantic/src/core_surface/identity.rs`
-- Likely modify: `phalcom-semantic/src/checker/pattern.rs` only if canonical core Option cases are not already resolved
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Likely modify: `telos-semantic/src/core_surface/identity.rs`
+- Likely modify: `telos-semantic/src/checker/pattern.rs` only if canonical core Option cases are not already resolved
+- Modify: `telos-core/src/vm/adt.rs`
 - Modify runtime/bootstrap registration seam discovered during preflight
-- Prefer no physical representation changes in `phalcom-core/src/value/option.rs`
-- Test: create `phalcom-core/tests/option_match_compat.rs`
+- Prefer no physical representation changes in `telos-core/src/value/option.rs`
+- Test: create `telos-core/tests/option_match_compat.rs`
 
 **Purpose:** Preserve current core immediate Option representation while making `IsVariant` / `GetVariantPayload` the same execution path used by general ADTs.
 
@@ -1374,7 +1374,7 @@ A user enum whose variants are named `Some` / `None` must use its own semantic r
 Run existing Option tests discovered by:
 
 ```bash
-cargo test -p phalcom-core option -- --nocapture
+cargo test -p telos-core option -- --nocapture
 ```
 
 If the repository has dedicated Option integration targets, run them explicitly too.
@@ -1382,7 +1382,7 @@ If the repository has dedicated Option integration targets, run them explicitly 
 - [ ] **Step 15.10: Run new tests.**
 
 ```bash
-cargo test -p phalcom-core --test option_match_compat -- --nocapture
+cargo test -p telos-core --test option_match_compat -- --nocapture
 ```
 
 - [ ] **Step 15.11: Commit.**
@@ -1396,14 +1396,14 @@ feat: bridge immediate Option to ADT case tests
 # Task 16 — GADT / Generic Runtime Conformance and Proof-Erasure Verification
 
 **Files:**
-- Create: `phalcom-core/tests/match_gadt_runtime.rs`
-- Extend: `phalcom-core/tests/adt_end_to_end.rs` only if shared runtime helper coverage is useful
+- Create: `telos-core/tests/match_gadt_runtime.rs`
+- Extend: `telos-core/tests/adt_end_to_end.rs` only if shared runtime helper coverage is useful
 
 - [ ] **Step 16.1: Add vertical generic GADT evaluator.**
 
 Use:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1431,8 +1431,8 @@ Where semantically permitted, the same case declaration identity should map to t
 - [ ] **Step 16.6: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_gadt_runtime -- --nocapture
-cargo test -p phalcom-core --test adt_end_to_end -- --nocapture
+cargo test -p telos-core --test match_gadt_runtime -- --nocapture
+cargo test -p telos-core --test adt_end_to_end -- --nocapture
 ```
 
 - [ ] **Step 16.7: Commit.**
@@ -1498,11 +1498,11 @@ Add a short code comment/doc reference near the linear candidate emitter indicat
 - [ ] **Step 17.7: Run targeted composite tests.**
 
 ```bash
-cargo test -p phalcom-core --test match_runtime -- --nocapture
-cargo test -p phalcom-core --test match_family_runtime -- --nocapture
-cargo test -p phalcom-core --test match_gadt_runtime -- --nocapture
-cargo test -p phalcom-core --test pattern_context_runtime -- --nocapture
-cargo test -p phalcom-core --test option_match_compat -- --nocapture
+cargo test -p telos-core --test match_runtime -- --nocapture
+cargo test -p telos-core --test match_family_runtime -- --nocapture
+cargo test -p telos-core --test match_gadt_runtime -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime -- --nocapture
+cargo test -p telos-core --test option_match_compat -- --nocapture
 ```
 
 - [ ] **Step 17.8: Commit.**
@@ -1545,10 +1545,10 @@ Required for a clean completion claim: exit 0.
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-ast -p phalcom-semantic
-cargo test -p phalcom-ast -- --nocapture
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-semantic --lib -- --nocapture
+cargo check -p telos-ast -p telos-semantic
+cargo test -p telos-ast -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --lib -- --nocapture
 ```
 
 Record exact result counts/failures.
@@ -1558,7 +1558,7 @@ Record exact result counts/failures.
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 Required for a clean completion claim: exit 0.
@@ -1568,27 +1568,27 @@ Required for a clean completion claim: exit 0.
 - [ ] Run at minimum:
 
 ```bash
-cargo test -p phalcom-core --test adt_case_primitives -- --nocapture
-cargo test -p phalcom-core --test adt_runtime -- --nocapture
-cargo test -p phalcom-core --test adt_end_to_end -- --nocapture
-cargo test -p phalcom-core --test associated_lowering -- --nocapture
-cargo test -p phalcom-core --test associated_family_runtime -- --nocapture
-cargo test -p phalcom-core --test associated_family_gc -- --nocapture
+cargo test -p telos-core --test adt_case_primitives -- --nocapture
+cargo test -p telos-core --test adt_runtime -- --nocapture
+cargo test -p telos-core --test adt_end_to_end -- --nocapture
+cargo test -p telos-core --test associated_lowering -- --nocapture
+cargo test -p telos-core --test associated_family_runtime -- --nocapture
+cargo test -p telos-core --test associated_family_gc -- --nocapture
 ```
 
-If test filenames changed, enumerate `phalcom-core/tests` and run structural equivalents.
+If test filenames changed, enumerate `telos-core/tests` and run structural equivalents.
 
 ## 18.6 Part-05.2 focused suite
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-core --test match_lowering -- --nocapture
-cargo test -p phalcom-core --test match_runtime -- --nocapture
-cargo test -p phalcom-core --test match_family_runtime -- --nocapture
-cargo test -p phalcom-core --test match_gadt_runtime -- --nocapture
-cargo test -p phalcom-core --test pattern_context_runtime -- --nocapture
-cargo test -p phalcom-core --test option_match_compat -- --nocapture
+cargo test -p telos-core --test match_lowering -- --nocapture
+cargo test -p telos-core --test match_runtime -- --nocapture
+cargo test -p telos-core --test match_family_runtime -- --nocapture
+cargo test -p telos-core --test match_gadt_runtime -- --nocapture
+cargo test -p telos-core --test pattern_context_runtime -- --nocapture
+cargo test -p telos-core --test option_match_compat -- --nocapture
 ```
 
 All implemented/required fixtures must pass for a clean completion claim.
@@ -1598,8 +1598,8 @@ All implemented/required fixtures must pass for a clean completion claim.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-core --lib -- --nocapture
-cargo test -p phalcom-core --tests -- --nocapture
+cargo test -p telos-core --lib -- --nocapture
+cargo test -p telos-core --tests -- --nocapture
 ```
 
 If the integration suite is very large, still run it before final completion. Do not infer success from focused targets.
@@ -1609,7 +1609,7 @@ If the integration suite is very large, still run it before final completion. Do
 - [ ] Run:
 
 ```bash
-rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' phalcom-core/src/compiler
+rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' telos-core/src/compiler
 ```
 
 Expected for formal general ADT pattern paths: no matches.
@@ -1617,7 +1617,7 @@ Expected for formal general ADT pattern paths: no matches.
 - [ ] Inspect remaining pattern-related Option sends:
 
 ```bash
-rg -n 'isSome|isNone' phalcom-core/src/compiler
+rg -n 'isSome|isNone' telos-core/src/compiler
 ```
 
 Any remaining occurrence must be unrelated to semantic ADT pattern identity and explained in the final report.
@@ -1625,7 +1625,7 @@ Any remaining occurrence must be unrelated to semantic ADT pattern identity and 
 - [ ] Search for illicit semantic work in core:
 
 ```bash
-rg -n 'SelectorPattern::matches|derive_case_environment|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult' phalcom-core/src/compiler
+rg -n 'SelectorPattern::matches|derive_case_environment|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult' telos-core/src/compiler
 ```
 
 Expected: compiler should not own source-level selector/GADT/exhaustiveness reasoning. References to an enum type name in imports/debug types are acceptable only if they do not perform the reasoning.
@@ -1723,4 +1723,4 @@ The following are explicitly deferred from Part 05.2 correctness work:
 - **Payload extraction reuse** — retain one extracted field when multiple downstream tests consume it.
 - **Candidate-set compression** — lower large family patterns more compactly when the backend has a suitable exact-case set primitive.
 
-These are backend transformations over already-frozen semantic products. They must never introduce source-level variant/family resolution, GADT solving, or exhaustiveness reasoning into `phalcom-core`.
+These are backend transformations over already-frozen semantic products. They must never introduce source-level variant/family resolution, GADT solving, or exhaustiveness reasoning into `telos-core`.

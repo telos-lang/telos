@@ -145,31 +145,31 @@ slotmap/
 ├── Archon.toml
 ├── README.md
 ├── src/
-│   ├── package.ph
-│   ├── main.ph
-│   ├── slot-map.ph
-│   └── dense-slot-map.ph
+│   ├── .telos
+│   ├── main.telos
+│   ├── slot-map.telos
+│   └── dense-slot-map.telos
 ├── examples/
-│   ├── self-key.ph
-│   └── typed-domains.ph
+│   ├── self-key.telos
+│   └── typed-domains.telos
 └── tests/
     └── runtime/
         └── src/
-            ├── package.ph
-            ├── support.ph
-            ├── basic-test.ph
-            ├── dense-test.ph
-            └── main.ph
+            ├── .telos
+            ├── support.telos
+            ├── basic-test.telos
+            ├── dense-test.telos
+            └── main.telos
 ```
 
 ## Verification status
 
-The package is written against the current Phalcom/Telos repository conventions
-observed on `main`: `Archon.toml`, `.ph` modules, `src/package.ph`, bare data
+The package is written against the current Telos/Telos repository conventions
+observed on `main`: `Archon.toml`, `.telos` modules, `src/.telos`, bare data
 cases, `@constructor call`, `List` indexed mutation, and canonical `Iterable` /
 `Iterator` conformances.
 
 The execution environment used to produce this archive does not contain a local
-Phalcom compiler checkout/binary, so the archive has not been compiler-executed
+Telos compiler checkout/binary, so the archive has not been compiler-executed
 here. The runtime tests are included specifically to make integration validation
 direct and mechanical when placed in the repository.

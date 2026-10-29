@@ -14,7 +14,7 @@
   [TDR — The network surface: TCP is poller-backed and `Future`-shaped, DNS rides the pool, endpoints are address-plus-port](./network-surface-tcp-dns-endpoints.md) (its Q-N5 timeout/Happy-Eyeballs
   deferral is blocked on this),
   [TDR-0026](../accepted/0026-fibers-and-futures-cooperative-concurrency.md)
-  (`Future` is pure `.ph`; the C-FUT-3 settle-once contract this leans on),
+  (`Future` is pure `.telos`; the C-FUT-3 settle-once contract this leans on),
   [`impl/reactor.md`](../../implementation/CONC002-concurrency-control-and-failure-observability/C3-reactor-and-external-completion/CONC002.C3.P1-reactor-core-workers-timers-and-executor-liveness.md) (the registry, tokens, and pump this
   plugs into).
 
@@ -31,13 +31,13 @@ remedy without cancel).
 
 Two facts in the tree shape the whole design:
 
-1. **`Future` is pure `.ph` and settle-once is already a silent no-op.** `settleValue`/
-   `settleError` on a settled receiver return `self` unchanged — C-FUT-3, `core.ph`
+1. **`Future` is pure `.telos` and settle-once is already a silent no-op.** `settleValue`/
+   `settleError` on a settled receiver return `self` unchanged — C-FUT-3, `core.telos`
    (`class Future`, the settle-once comment above `settleValue`). Not a raise. So a
    producer that settles a future the consumer has meanwhile cancelled hits an
    *already-shipped* no-op path; cancellation needs **no amendment** to the settlement
    contract.
-2. **`await` on a rejected future raises the settled error** (`core.ph`, `await`'s
+2. **`await` on a rejected future raises the settled error** (`core.telos`, `await`'s
    `_state == "rejected"` arm). So a cancelled future's waiters observe cancellation as
    a catchable raise of the settled error — the existing rejection channel, no new one.
 
@@ -78,9 +78,9 @@ error. Errors carry `kind: #cancelled` — a dedicated `CancelledError < Error` 
 until the traceback plan's T3/T6 kind carrier lands (the U-RESOURCE §2.4 mechanism);
 the symbol joins the §8.1 normative table with that plan's lane.
 
-### 3. `cancel` is ordinary `.ph`; the one native is deregistration
+### 3. `cancel` is ordinary `.telos`; the one native is deregistration
 
-`cancel` runs in `.ph` and settles via the existing `settleError` — the
+`cancel` runs in `.telos` and settles via the existing `settleError` — the
 natives-never-settle architecture ([`impl/reactor.md`](../../implementation/CONC002-concurrency-control-and-failure-observability/C3-reactor-and-external-completion/CONC002.C3.P1-reactor-core-workers-timers-and-executor-liveness.md) §1)
 is untouched, because `cancel` is not a native. The single new floor primitive is
 
@@ -98,12 +98,12 @@ Returns whether a live registration existed — futures with no registration (pl
 A producer that settles after cancel hits the settle-once no-op that shipped with
 U-FUTURE Slice B. This closes the race that fill-time staleness checking alone cannot:
 a completion that entered the pending buffer *before* cancel bumped the generation is
-past the drain's staleness check, but its `.ph` settlement lands on a settled future
+past the drain's staleness check, but its `.telos` settlement lands on a settled future
 and drops. **Both defenses are mandatory** — the drain-side drop (law 7) keeps stale
 completions from minting values needlessly; the settle-side no-op catches the
 in-flight window. Neither alone is sound.
 
-Corollary for `.ph`-produced futures: cancelling a `Future.async` result does not stop
+Corollary for `.telos`-produced futures: cancelling a `Future.async` result does not stop
 the driver fiber — the work runs to completion and its settlement drops. Renunciation,
 uniformly, for IO and non-IO futures alike. Cooperative early exit is what
 `isCancelled` is for.
@@ -150,7 +150,7 @@ chaining, Kotlin structured concurrency) and is **deferred with a name**
 ## Alternatives rejected
 
 - **Drop/scope-based implicit cancellation** (Rust's model). Needs destructors or
-  scope hooks; Phalcom has no finalizers by PDR-0005 §1 and withdrew `using` (§6).
+  scope hooks; Telos has no finalizers by PDR-0005 §1 and withdrew `using` (§6).
   No substrate, and reversing PDR-0005 for this would trade a leak report for a
   finalizer hazard ADR-0050 banked against.
 - **A separate token object** (`AbortController`/`CancellationToken`). Buys many-op

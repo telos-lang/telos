@@ -10,10 +10,10 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P13 source commit: `44beb521c830c836a70f827ca7288c7345b3e2ba`.
-- Source changed: `packages/universe/src/functional/state.ph`, two comment
+- Source changed: `packages/universe/src/functional/state.telos`, two comment
   lines above `State.run`.
 - Inventory reconciliation is current through P13: 174 paths, no additions or
   removals, and sixteen changed hashes against MOD1.
@@ -37,7 +37,7 @@ verification: FOCUSED_TESTED
   the architect's guidance in a dedicated spec-backed plan; no such edits have
   been made.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
   constructor, identity, cache, GC, reflection, and host-conversion audit.
 - Preserve concurrent MODL001 P4 work in its checkpoint, plan, handoff, and

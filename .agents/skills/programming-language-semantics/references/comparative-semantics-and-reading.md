@@ -1,12 +1,12 @@
 # Comparative Semantics and Reading
 
-Use other languages as semantic case studies, not templates. Ask: **what problem forced this language to make a semantic distinction explicit, and do Phalcom's assumptions match?**
+Use other languages as semantic case studies, not templates. Ask: **what problem forced this language to make a semantic distinction explicit, and do Telos's assumptions match?**
 
 ## 1. Smalltalk and Self
 
 Study for message send, metaclasses, blocks, method dictionaries, late binding, dNU-style fallback, and inline-cache reasoning.
 
-Phalcom differs in selector syntax, closed source classes, Option/no-surface-nil direction, attributes, modules, and future typing.
+Telos differs in selector syntax, closed source classes, Option/no-surface-nil direction, attributes, modules, and future typing.
 
 ## 2. ECMAScript specification
 
@@ -18,35 +18,35 @@ Lesson is not to copy JavaScript behavior. Lesson is to invent explicit semantic
 
 Study dynamic class/metaclass behavior, modules/import caching, exceptions, reflection, descriptor-like indirection, and native-extension trust boundaries.
 
-Python attribute lookup is not Phalcom selector dispatch; compare problems, not syntax.
+Python attribute lookup is not Telos selector dispatch; compare problems, not syntax.
 
 ## 4. Ruby
 
-Study blocks/control distinctions, `method_missing`, dynamic metaprogramming, and reflective method mutation. Phalcom's closed source classes mean Ruby's open-class assumptions cannot be imported wholesale.
+Study blocks/control distinctions, `method_missing`, dynamic metaprogramming, and reflective method mutation. Telos's closed source classes mean Ruby's open-class assumptions cannot be imported wholesale.
 
 ## 5. Rust
 
 Study semantic separation between surface language and compiler IR, unsafe/native trust boundaries, explicit drop/panic effects, and analysis-friendly intermediate representations.
 
-Do not leak Rust ownership/lifetime semantics into Phalcom user semantics merely because FFI implementation uses Rust.
+Do not leak Rust ownership/lifetime semantics into Telos user semantics merely because FFI implementation uses Rust.
 
 ## 6. OCaml / Haskell
 
-Study formal cores, ADTs, pattern semantics, modules, typed calculi, and effect/control extensions. Their functional assumptions differ sharply from mutable reflective Phalcom objects.
+Study formal cores, ADTs, pattern semantics, modules, typed calculi, and effect/control extensions. Their functional assumptions differ sharply from mutable reflective Telos objects.
 
 ## 7. Erlang / BEAM
 
-Study scheduling, process/failure isolation, mailboxes, and supervision. Contrast isolated processes with Phalcom fibers potentially sharing one mutable object heap.
+Study scheduling, process/failure isolation, mailboxes, and supervision. Contrast isolated processes with Telos fibers potentially sharing one mutable object heap.
 
 ## 8. Go
 
-Study goroutine/channel and memory-model specification style. Do not infer Phalcom fibers are parallel simply because APIs look concurrent.
+Study goroutine/channel and memory-model specification style. Do not infer Telos fibers are parallel simply because APIs look concurrent.
 
 ## 9. CompCert
 
 Study compiler-correctness precedent: source/intermediate/target languages are assigned formal semantics and compilation passes are connected by semantic-preservation simulations. Current CompCert documentation describes compiler correctness in terms of source/target semantic preservation and composes simulations across passes.
 
-Phalcom can adopt pass invariants and semantic refinement discipline without immediately pursuing a full mechanized verified compiler.
+Telos can adopt pass invariants and semantic refinement discipline without immediately pursuing a full mechanized verified compiler.
 
 ## 10. PFPL / PLFA / Software Foundations-style developments
 
@@ -63,7 +63,7 @@ For every precedent answer:
 5. How is dynamic dispatch defined?
 6. What reflection invalidates static assumptions?
 7. What concurrency/memory model exists?
-8. Which assumptions differ in Phalcom?
+8. Which assumptions differ in Telos?
 
 ## 12. Primary-source reading anchors
 
@@ -76,4 +76,4 @@ Prefer primary specifications/formal developments when making semantic decisions
 
 ## 13. Cargo-cult warning
 
-A beautiful mechanism is wrong if it solves a problem Phalcom does not have or violates ratified invariants. Import the reasoning pattern, then re-derive Phalcom rule.
+A beautiful mechanism is wrong if it solves a problem Telos does not have or violates ratified invariants. Import the reasoning pattern, then re-derive Telos rule.

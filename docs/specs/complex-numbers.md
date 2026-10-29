@@ -6,7 +6,7 @@
 Each value has two immutable components, `real: T` and `imag: T`, and denotes
 the rectangular value `real + imag*i`. Construction is explicit:
 
-```phalcom
+```telos
 Complex(real, imag)
 Complex.new(real, imag)
 ```
@@ -18,7 +18,7 @@ not provide `compare`, `<`, `<=`, `>`, or `>=` by default.
 The component type remains part of the applied result type. `Complex<Int>` and
 `Complex<Float>` are distinct exact applied types.
 
-```phalcom
+```telos
 from universe.numbers import Complex
 import universe.math.complex as complex
 
@@ -54,7 +54,7 @@ conjugate(a + bi) = a - bi
 normSquared(a + bi) = a*a + b*b
 ```
 
-If no selected capability supports a send, ordinary Phalcom missing-message or
+If no selected capability supports a send, ordinary Telos missing-message or
 unsupported-operation dispatch applies. The absence of a capability does not
 create a dynamic arithmetic fallback.
 
@@ -205,6 +205,6 @@ equality and exact sameness remain distinct relations.
 The source-authored Float kernels adapt scaled algorithms and special-value
 cases from CPython 3.13.9 `Modules/cmathmodule.c`, commit
 `8183fa5e3f78ca6ab862de7fb8b14f3d929421e0`. The adaptation and license are
-recorded in `phalcom-core/core/universe/src/math/complex/README.md` and
+recorded in `telos-core/core/universe/src/math/complex/README.md` and
 `CPYTHON-LICENSE.txt`. Independent finite and high-precision references are
-maintained in `phalcom-core/tests/reference/math_complex_reference.rs`.
+maintained in `telos-core/tests/reference/math_complex_reference.rs`.

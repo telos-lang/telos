@@ -1,0 +1,29 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"#+ #- #* #/ #% #== #!= #< #<= #> #>=\")"
+---
+[
+    Hash,
+    Plus,
+    Hash,
+    Minus,
+    Hash,
+    Asterisk,
+    Hash,
+    Slash,
+    Hash,
+    Percent,
+    Hash,
+    EqualEqual,
+    Hash,
+    BangEqual,
+    Hash,
+    Less,
+    Hash,
+    LessEqual,
+    Hash,
+    Greater,
+    Hash,
+    GreaterEqual,
+    Eof,
+]

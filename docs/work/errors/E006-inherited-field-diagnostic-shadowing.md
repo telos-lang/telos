@@ -1,6 +1,6 @@
 # E006 · Reading an inherited field reports "Read-before-write", and following the message's advice silently creates a second slot
 
-- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/phalcom`, both halves)
+- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, both halves)
 - **Severity:** major — diagnostics defect whose implied remedy introduces silent field shadowing. The *runtime* behaviour is spec-correct at every step; the defect is the path a user is steered down.
 - **Subsystem:** compiler diagnostics × field layout × inheritance
 - **Related:** narrative in [`docs/learn/vm/supersend.md`](../learn/vm/supersend.md). Not the same family as E001/E002/E004 — nothing is dropped or leaked here; the bug is that a correct rule is reported by the wrong error.
@@ -15,7 +15,7 @@ Two spec rules, both deliberate and both stated:
 
 A subclass reading a field declared by its parent violates the first rule. But there is **no
 field-privacy diagnostic in `CompilerError` at all**. The only error that can fire is a
-flow-analysis one (`phalcom-core/src/compiler/lib/error.rs:100-102`):
+flow-analysis one (`telos-core/src/compiler/lib/error.rs:100-102`):
 
 ```rust
 /// A field read whose name is in no assignment set in the class (TDR-0010).
@@ -24,9 +24,9 @@ ReadBeforeWrite(String),
 ```
 
 The analysis is per-class by design: `Expr::Field` codegen
-(`phalcom-core/src/compiler/lib/expr.rs:254-278`) fetches `field_layouts` for `self.current_class`
+(`telos-core/src/compiler/lib/expr.rs:254-278`) fetches `field_layouts` for `self.current_class`
 only — the class being compiled — and raises `ReadBeforeWrite` if the name is absent. `ClassLayout`'s
-doc comment (`phalcom-core/src/vm/mod.rs:52-57`) states the intent: fields are non-inherited, "no
+doc comment (`telos-core/src/vm/mod.rs:52-57`) states the intent: fields are non-inherited, "no
 superclass merge."
 
 So a privacy violation is reported as a missing assignment. The message's implied remedy — assign the
@@ -39,9 +39,9 @@ This is adjacent to super-construct, whose purpose (`super.new(x)`, TDR-0035 + i
 
 ## Reproduction
 
-Both under `target/debug/phalcom`.
+Both under `target/debug/telos`.
 
-```phalcom
+```telos
 // A — the misleading diagnostic. `_x` IS assigned, by Base's constructor,
 //     and super.new(x) demonstrably runs it (see control C).
 class Base {
@@ -57,7 +57,7 @@ System.print(Derived.new(9).peek)
 // -> Error: Read-before-write: field '_x' is used before being assigned anywhere in this class.
 ```
 
-```phalcom
+```telos
 // B — following the message's advice. Compiles; silently two slots.
 class Base {
   @constructor
@@ -79,7 +79,7 @@ System.print("Derived sees: " + d.derivedSees.toString)
 **Control** (proves the parent slot really is filled, so "was never assigned" is misleading rather
 than merely terse):
 
-```phalcom
+```telos
 class Base {
   @constructor
   new(x) { _x = x }
@@ -98,10 +98,10 @@ field read is refused, and only with the wrong message.
 
 ## Coverage
 
-- `ReadBeforeWrite` has **zero occurrences anywhere under `phalcom-core/tests/`** — the diagnostic is
+- `ReadBeforeWrite` has **zero occurrences anywhere under `telos-core/tests/`** — the diagnostic is
   untested in any form.
 - The two-slot outcome *is* covered, as a **passing feature test**:
-  `phalcom-core/tests/lang/inheritance/inheritance_super_construct_same_field.ph` asserts that a
+  `telos-core/tests/lang/inheritance/inheritance_super_construct_same_field.telos` asserts that a
   subclass field sharing an inherited field's name gets its own slot ("fields stack, never alias").
   That is correct and desirable when a subclass *deliberately* declares a same-named field. Nothing
   records that the identical mechanism, arrived at by following `ReadBeforeWrite`'s advice, is a

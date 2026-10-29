@@ -19,16 +19,16 @@ deferred_reason: null
 
 **Goal:** Implement compiler-owned static `::` associated resolution, exact member and family values, generic/GADT specialization, family invocation, source identity, and machine-readable resolution products without introducing runtime lowering.
 
-**Architecture:** `phalcom-semantic` consumes the Part 2 enum/associated declaration products, resolves a declaration-backed type-form owner, composes a static effective family, then either reifies an exact value/callable/family or selects an executable member and reuses the existing canonical call checker. A new structural family type is interned in `TypeStore`; captured associated-value denotation separately retains nominal identity, lookup-owner specialization, and access-filtered exact targets, while `AssociatedResolution` records expression-level resolution for Part 4. `phalcom-core` continues to reject associated AST lowering until Part 4.
+**Architecture:** `telos-semantic` consumes the Part 2 enum/associated declaration products, resolves a declaration-backed type-form owner, composes a static effective family, then either reifies an exact value/callable/family or selects an executable member and reuses the existing canonical call checker. A new structural family type is interned in `TypeStore`; captured associated-value denotation separately retains nominal identity, lookup-owner specialization, and access-filtered exact targets, while `AssociatedResolution` records expression-level resolution for Part 4. `telos-core` continues to reject associated AST lowering until Part 4.
 
-**Tech Stack:** Rust, `phalcom-ast`, `phalcom-common`, `phalcom-semantic`, existing `TypeStore`/kind system, `InferenceSession`, semantic DB/snapshot/source-index infrastructure, Cargo test/fmt/clippy.
+**Tech Stack:** Rust, `telos-ast`, `telos-common`, `telos-semantic`, existing `TypeStore`/kind system, `InferenceSession`, semantic DB/snapshot/source-index infrastructure, Cargo test/fmt/clippy.
 
 **Spec:** `docs/implementation/type/TYPE001-adt-gadt/C3-associated-resolution-and-generic-specialization/associated-resolution-and-generic-specialization-spec.md`
 
 ## Global Constraints
 
 - Start from the actual post-Part-2 working tree/commit; the planning repository baseline was `feat/adts` at `2c8b5840fc5a864968cb2a832540fbcba868d9f8`, while Part 2 implementation was uncommitted during planning.
-- `phalcom-semantic` is the sole static semantic authority.
+- `telos-semantic` is the sole static semantic authority.
 - `.` remains ordinary message dispatch; `::` never falls back to ordinary dispatch or `doesNotUnderstand`.
 - `>>` is retained and not redesigned in Part 3.
 - No monkey-patching or live provider/rebindable-capability semantics are introduced.
@@ -50,18 +50,18 @@ deferred_reason: null
 ```text
 docs/impl/adt-gadt-associated-lookup/part-1/*
 docs/impl/adt-gadt-associated-lookup/part-2/*
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/enum_semantics.rs           # expected from Part 2
-phalcom-semantic/src/associated.rs               # expected from Part 2
-phalcom-semantic/src/checker/enum_declaration.rs # expected from Part 2
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/enum_semantics.rs           # expected from Part 2
+telos-semantic/src/associated.rs               # expected from Part 2
+telos-semantic/src/checker/enum_declaration.rs # expected from Part 2
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
 ```
 
 **Produces:** a recorded implementation baseline, a mechanical name map from this plan to the actual Part 2 code, and an explicit resolution of every language-design gate required by executable tasks.
@@ -83,7 +83,7 @@ Preserve all existing uncommitted Part 2 work. Do not reset, stash, or overwrite
 Run:
 
 ```bash
-rg -n 'Statement::Enum|struct EnumDef|struct VariantDecl|AssociatedLookup|AssociatedInvoke|AssociatedNamedMode' phalcom-ast/src
+rg -n 'Statement::Enum|struct EnumDef|struct VariantDecl|AssociatedLookup|AssociatedInvoke|AssociatedNamedMode' telos-ast/src
 ```
 
 Verify:
@@ -101,7 +101,7 @@ owner::name::*    => AssociatedLookup Family mode
 Run:
 
 ```bash
-rg -n 'VariantId|VariantConstructorId|AssociatedFamilyId|AssociatedFamilyInfo|AssociatedSurface|VariantConstructorSignature|CaseTypeEnvironment|ExactCase' phalcom-semantic/src
+rg -n 'VariantId|VariantConstructorId|AssociatedFamilyId|AssociatedFamilyInfo|AssociatedSurface|VariantConstructorSignature|CaseTypeEnvironment|ExactCase' telos-semantic/src
 ```
 
 If the WIP uses structurally equivalent names/paths, write the mapping at the top of a local implementation note and mechanically substitute those names throughout this plan. Do **not** create a second `AssociatedFamilyTable`, enum semantic table, or variant identity system.
@@ -111,7 +111,7 @@ If the WIP uses structurally equivalent names/paths, write the mapping at the to
 Run:
 
 ```bash
-rg -n 'EnumDeclaration|AssociatedSurface|EnumRequirements' phalcom-semantic/src/db phalcom-semantic/src/session.rs phalcom-semantic/src/snapshot.rs
+rg -n 'EnumDeclaration|AssociatedSurface|EnumRequirements' telos-semantic/src/db telos-semantic/src/session.rs telos-semantic/src/snapshot.rs
 ```
 
 Required precondition: enum declaration semantics and associated surfaces are compiler-owned immutable products or snapshot tables.
@@ -148,10 +148,10 @@ Until G1 is recorded, Tasks 1–12 and the non-reification infrastructure of lat
 - [ ] **Step 6: Run focused prerequisite tests using the actual integration-test targets.**
 
 ```bash
-cargo test -p phalcom-ast --test family_selector_syntax
-cargo test -p phalcom-ast --test enum_syntax
-cargo test -p phalcom-semantic --test semantic semantic::foundations::kinds
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generics_core
+cargo test -p telos-ast --test family_selector_syntax
+cargo test -p telos-ast --test enum_syntax
+cargo test -p telos-semantic --test semantic semantic::foundations::kinds
+cargo test -p telos-semantic --test semantic semantic::foundations::generics_core
 ```
 
 Also run every Part 2 test module added by the WIP. Record any pre-existing failure before Part 3 changes.
@@ -162,9 +162,9 @@ Verify the current post-Part-2 tree still preserves full source rest modes in ca
 
 ```bash
 rg -n 'RestMode|rest: bool|UnsupportedRestShape|bind_static_arguments|project_semantic_signature' \
-  phalcom-semantic/src/checker \
-  phalcom-semantic/src/dispatch.rs \
-  phalcom-semantic/src/types
+  telos-semantic/src/checker \
+  telos-semantic/src/dispatch.rs \
+  telos-semantic/src/types
 ```
 
 If Part 2 already repairs canonical rest binding, map Task 14A onto that implementation and keep only its regression tests. Otherwise Task 14A is mandatory before Task 15.
@@ -180,12 +180,12 @@ Do not bundle unfinished Part 2 changes into a Part 3 commit merely to clean the
 Part 3 should converge on these responsibilities.
 
 ```text
-phalcom-semantic/src/types/family.rs
+telos-semantic/src/types/family.rs
     canonical structural family type arena
     operation/member shapes
     family type interning helpers
 
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/checker/associated.rs
     associated owner resolution
     effective static family resolution
     exact member resolution
@@ -194,28 +194,28 @@ phalcom-semantic/src/checker/associated.rs
     GADT owner compatibility
     AssociatedResolution construction
 
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
     generalized InvocationTargetId application adapter
     existing argument/generic inference remains canonical
 
-phalcom-semantic/src/types/denotation.rs
+telos-semantic/src/types/denotation.rs
     captured exact member/family denotations and flow preservation
 
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
     AssociatedResolution attachment and semantic dependencies
 
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
     access to Part 2 enum/associated products
     reusable owner signature specialization
     dependency tracking
 
-phalcom-semantic/src/source_index/*
+telos-semantic/src/source_index/*
     publish exact associated occurrence targets from formal resolution
 
-phalcom-semantic/src/types/{store,relation,substitution,environment}.rs
+telos-semantic/src/types/{store,relation,substitution,environment}.rs
     exhaustive Family type support
 
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/presentation.rs
     deterministic family type display
 ```
 
@@ -227,12 +227,12 @@ Do not put the family type arena into the already-large expression checker unles
 **Files:**
 
 ```text
-Create: phalcom-semantic/src/types/family.rs
-Modify: phalcom-semantic/src/types/mod.rs
-Modify: phalcom-semantic/src/types/id.rs
-Modify: phalcom-semantic/src/types/store.rs
-Test:   phalcom-semantic/tests/semantic/foundations/type_model.rs
-Test:   phalcom-semantic/tests/semantic/foundations/mod.rs
+Create: telos-semantic/src/types/family.rs
+Modify: telos-semantic/src/types/mod.rs
+Modify: telos-semantic/src/types/id.rs
+Modify: telos-semantic/src/types/store.rs
+Test:   telos-semantic/tests/semantic/foundations/type_model.rs
+Test:   telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 **Interfaces:**
@@ -272,7 +272,7 @@ Also test:
 - [ ] **Step 2: Run the new tests and confirm they fail because the family type API is absent.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::type_model -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::foundations::type_model -- --nocapture
 ```
 
 - [ ] **Step 3: Add the compact family type ID and focused arena.**
@@ -310,13 +310,13 @@ Sort by `FamilyOperationShape`; duplicate exact operation shape is an error unle
 - [ ] **Step 6: Run focused tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::type_model
+cargo test -p telos-semantic --test semantic semantic::foundations::type_model
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/types phalcom-semantic/tests/semantic/foundations/type_model.rs
+git add telos-semantic/src/types telos-semantic/tests/semantic/foundations/type_model.rs
 git commit -m "feat(types): add canonical associated family types"
 ```
 
@@ -327,15 +327,15 @@ git commit -m "feat(types): add canonical associated family types"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/types/relation.rs
-Modify: phalcom-semantic/src/types/substitution.rs
-Modify: phalcom-semantic/src/types/environment.rs
-Modify: phalcom-semantic/src/checker/inference.rs
-Modify: phalcom-semantic/src/presentation.rs
+Modify: telos-semantic/src/types/relation.rs
+Modify: telos-semantic/src/types/substitution.rs
+Modify: telos-semantic/src/types/environment.rs
+Modify: telos-semantic/src/checker/inference.rs
+Modify: telos-semantic/src/presentation.rs
 Modify: every exhaustive TypeData match found by search
-Test:   phalcom-semantic/tests/semantic/foundations/substitution.rs
-Test:   phalcom-semantic/tests/semantic/foundations/inference.rs
-Test:   phalcom-semantic/tests/semantic/foundations/type_model.rs
+Test:   telos-semantic/tests/semantic/foundations/substitution.rs
+Test:   telos-semantic/tests/semantic/foundations/inference.rs
+Test:   telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 **Interfaces:**
@@ -346,7 +346,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/type_model.rs
 - [ ] **Step 1: Audit exhaustive matches before editing.**
 
 ```bash
-rg -n 'TypeData::|match .*store\.get|match .*TypeData' phalcom-semantic/src
+rg -n 'TypeData::|match .*store\.get|match .*TypeData' telos-semantic/src
 ```
 
 Keep a temporary checklist in the implementation notes; delete it after all arms compile.
@@ -405,15 +405,15 @@ Associated-expression hover can prepend the nominal family base separately later
 - [ ] **Step 8: Run focused and full type tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::substitution
-cargo test -p phalcom-semantic --test semantic semantic::foundations::inference
-cargo test -p phalcom-semantic --test semantic semantic::foundations::type_model
+cargo test -p telos-semantic --test semantic semantic::foundations::substitution
+cargo test -p telos-semantic --test semantic semantic::foundations::inference
+cargo test -p telos-semantic --test semantic semantic::foundations::type_model
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```bash
-git add phalcom-semantic/src/types phalcom-semantic/src/checker/inference.rs phalcom-semantic/src/presentation.rs phalcom-semantic/tests/semantic/foundations
+git add telos-semantic/src/types telos-semantic/src/checker/inference.rs telos-semantic/src/presentation.rs telos-semantic/tests/semantic/foundations
 git commit -m "feat(types): propagate associated family types"
 ```
 
@@ -424,11 +424,11 @@ git commit -m "feat(types): propagate associated family types"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/identity.rs
-Modify: phalcom-semantic/src/checker/analysis.rs
-Create: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/mod.rs
-Test:   phalcom-semantic/tests/semantic/foundations/identity_diagnostics.rs
+Modify: telos-semantic/src/identity.rs
+Modify: telos-semantic/src/checker/analysis.rs
+Create: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/mod.rs
+Test:   telos-semantic/tests/semantic/foundations/identity_diagnostics.rs
 ```
 
 **Interfaces:**
@@ -510,14 +510,14 @@ pub(crate) fn publish_family_application_resolution(
 - [ ] **Step 6: Run compile-focused tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::identity_diagnostics
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic semantic::foundations::identity_diagnostics
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/identity.rs phalcom-semantic/src/checker
+git add telos-semantic/src/identity.rs telos-semantic/src/checker
 git commit -m "feat(semantic): model associated invocation resolutions"
 ```
 
@@ -528,16 +528,16 @@ git commit -m "feat(semantic): model associated invocation resolutions"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/types/denotation.rs
-Modify: phalcom-semantic/src/associated.rs               # use the actual Part 2 associated semantic module after preflight mapping
-Modify: phalcom-semantic/src/checker/typed_expr.rs
-Modify: phalcom-semantic/src/checker/analysis.rs
-Modify: phalcom-semantic/src/checker/binding.rs
-Modify: phalcom-semantic/src/checker/flow/state.rs
+Modify: telos-semantic/src/types/denotation.rs
+Modify: telos-semantic/src/associated.rs               # use the actual Part 2 associated semantic module after preflight mapping
+Modify: telos-semantic/src/checker/typed_expr.rs
+Modify: telos-semantic/src/checker/analysis.rs
+Modify: telos-semantic/src/checker/binding.rs
+Modify: telos-semantic/src/checker/flow/state.rs
 Modify: every `SemanticDenotation` exhaustive match found by search
-Test:   phalcom-semantic/tests/semantic/foundations/knowledge.rs
-Test:   phalcom-semantic/tests/semantic/foundations/expression_analysis.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Test:   telos-semantic/tests/semantic/foundations/knowledge.rs
+Test:   telos-semantic/tests/semantic/foundations/expression_analysis.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Why this task is stronger than `AssociatedFamilyId` denotation:** an exact/family value can be acquired on `Derived<Int>` while its defining behavior belongs to `Base`; a whole-family capture is also access-filtered at acquisition. Storing only `AssociatedMemberId` / `AssociatedFamilyId` would lose lookup-owner specialization and captured capability membership and would force later calls to re-resolve inheritance/visibility, violating the ratified static/capability model.
@@ -550,7 +550,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 For an inherited generic behavioral member:
 
-```phalcom
+```telos
 const make = Derived<Int>::make::(_)
 const x = make([1])
 ```
@@ -623,10 +623,10 @@ Helpers should canonicalize captured family-member order by `FamilyOperationShap
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::knowledge
-cargo test -p phalcom-semantic --test semantic semantic::foundations::expression_analysis
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/associated.rs phalcom-semantic/src/types/denotation.rs phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::knowledge
+cargo test -p telos-semantic --test semantic semantic::foundations::expression_analysis
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/associated.rs telos-semantic/src/types/denotation.rs telos-semantic/src/checker telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): preserve captured associated value denotations"
 ```
 
@@ -637,12 +637,12 @@ git commit -m "feat(semantic): preserve captured associated value denotations"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/context.rs
-Modify: phalcom-semantic/src/checker/analysis.rs
-Modify: phalcom-semantic/src/session.rs
-Modify: phalcom-semantic/src/snapshot.rs
-Modify: phalcom-semantic/src/db/query.rs
-Test:   phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+Modify: telos-semantic/src/checker/context.rs
+Modify: telos-semantic/src/checker/analysis.rs
+Modify: telos-semantic/src/session.rs
+Modify: telos-semantic/src/snapshot.rs
+Modify: telos-semantic/src/db/query.rs
+Test:   telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 **Interfaces:**
@@ -682,9 +682,9 @@ A callable consuming `Option::Some` must record the enum/associated dependencies
 - [ ] **Step 5: Compile and commit.**
 
 ```bash
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic --test semantic semantic::incremental::fingerprints
-git add phalcom-semantic/src/checker phalcom-semantic/src/session.rs phalcom-semantic/src/snapshot.rs phalcom-semantic/src/db
+cargo check -p telos-semantic
+cargo test -p telos-semantic --test semantic semantic::incremental::fingerprints
+git add telos-semantic/src/checker telos-semantic/src/session.rs telos-semantic/src/snapshot.rs telos-semantic/src/db
 git commit -m "feat(semantic): expose tracked associated declaration products"
 ```
 
@@ -695,12 +695,12 @@ git commit -m "feat(semantic): expose tracked associated declaration products"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/types/store.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   Create phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
-Modify: phalcom-semantic/tests/semantic/foundations/mod.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/types/store.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   Create telos-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 **Interfaces:**
@@ -712,7 +712,7 @@ Modify: phalcom-semantic/tests/semantic/foundations/mod.rs
 
 Include source cases for:
 
-```phalcom
+```telos
 enum Option<T> { @variant None }
 const a = Option::None
 const b = Option<Int>::None
@@ -720,7 +720,7 @@ const b = Option<Int>::None
 
 plus all owner-category cases required by the spec:
 
-```phalcom
+```telos
 const O = Option
 const viaAlias = O::None              // binding preserves TypeForm denotation
 
@@ -788,9 +788,9 @@ In `analyze_expression_inner`, route `Expr::AssociatedLookup` / `AssociatedInvok
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-cargo check -p phalcom-semantic
-git add phalcom-semantic/src phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+cargo check -p telos-semantic
+git add telos-semantic/src telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): resolve associated type-form owners"
 ```
 
@@ -801,10 +801,10 @@ git commit -m "feat(semantic): resolve associated type-form owners"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/context.rs
-Modify: phalcom-semantic/src/associated.rs          # only when this is the actual Part 2 publication module
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/context.rs
+Modify: telos-semantic/src/associated.rs          # only when this is the actual Part 2 publication module
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -816,7 +816,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 Use:
 
-```phalcom
+```telos
 class Base {
     @class build() -> Int { 0 }
     @class build(_ x: Int) -> Int { x }
@@ -898,8 +898,8 @@ Nearest exact selector wins before sorting; the final stored list is determinist
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker/associated.rs phalcom-semantic/src/checker/context.rs phalcom-semantic/src/associated.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker/associated.rs telos-semantic/src/checker/context.rs telos-semantic/src/associated.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): compose static effective associated families"
 ```
 
@@ -910,12 +910,12 @@ git commit -m "feat(semantic): compose static effective associated families"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/context.rs
-Modify: phalcom-semantic/src/types/substitution.rs
-Modify: phalcom-semantic/src/enum_semantics.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
-Test:   phalcom-semantic/tests/semantic/foundations/generics_core.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/context.rs
+Modify: telos-semantic/src/types/substitution.rs
+Modify: telos-semantic/src/enum_semantics.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
+Test:   telos-semantic/tests/semantic/foundations/generics_core.rs
 ```
 
 **Interfaces:**
@@ -940,7 +940,7 @@ Variant payload constructor -> Callable member, Method operation
 
 At minimum:
 
-```phalcom
+```telos
 class Base<T> {
     @class
     make(_ value: T) -> T { value }
@@ -1007,9 +1007,9 @@ This task creates templates. Task 10 composes owner, GADT, expected-type, and ca
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generics_core
-git add phalcom-semantic/src/checker phalcom-semantic/src/types/substitution.rs phalcom-semantic/src/enum_semantics.rs phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+cargo test -p telos-semantic --test semantic semantic::foundations::generics_core
+git add telos-semantic/src/checker telos-semantic/src/types/substitution.rs telos-semantic/src/enum_semantics.rs telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): specialize associated member templates"
 ```
 
@@ -1020,9 +1020,9 @@ git commit -m "feat(semantic): specialize associated member templates"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/types/family.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/types/family.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1034,7 +1034,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 For:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant None()
@@ -1068,8 +1068,8 @@ Map exact selector to `FamilyOperationShape { kind, slots }`; never include sele
 - [ ] **Step 4: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker/associated.rs phalcom-semantic/src/types/family.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker/associated.rs telos-semantic/src/types/family.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): type associated family views"
 ```
 
@@ -1079,12 +1079,12 @@ git commit -m "feat(semantic): type associated family views"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/inference.rs
-Modify: phalcom-semantic/src/types/substitution.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
-Test:   phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/inference.rs
+Modify: telos-semantic/src/types/substitution.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
+Test:   telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs
 ```
 
 **Interfaces:**
@@ -1096,7 +1096,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/generic_inference_proof_inte
 
 Required cases:
 
-```phalcom
+```telos
 const a = Option::Some(1)
 const b: Option<Int> = Option::None
 const c = Option<Int>::Some(1)
@@ -1159,14 +1159,14 @@ The instantiation layer must expose residual declared binders to Task 13. It mus
 - [ ] **Step 8: Run generic proof-integrity tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generic_inference_proof_integrity
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+cargo test -p telos-semantic --test semantic semantic::foundations::generic_inference_proof_integrity
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```bash
-git add phalcom-semantic/src/checker phalcom-semantic/src/types phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations
+git add telos-semantic/src/checker telos-semantic/src/types telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): infer associated owner specializations"
 ```
 
@@ -1177,10 +1177,10 @@ git commit -m "feat(semantic): infer associated owner specializations"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/types/denotation.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/types/denotation.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1192,7 +1192,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 Cover:
 
-```phalcom
+```telos
 const a: Option<Int> = Option::None
 const b = ConcreteEnum::None
 ```
@@ -1232,13 +1232,13 @@ Singleton acquisition is production of the case value and consumes the Part 2 co
 - [ ] **Step 5: Publish resolution and run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
 ```
 
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add phalcom-semantic/src/checker phalcom-semantic/src/types/denotation.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+git add telos-semantic/src/checker telos-semantic/src/types/denotation.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): resolve exact variant singleton values"
 ```
 
@@ -1249,10 +1249,10 @@ git commit -m "feat(semantic): resolve exact variant singleton values"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/checker/typed_expr.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/checker/typed_expr.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1263,7 +1263,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 Cover every Part 1 exact associated lookup shape, not only named methods:
 
-```phalcom
+```telos
 Option<Int>::Some::(_)
 Option<Int>::None::()
 System::print::(_)
@@ -1287,7 +1287,7 @@ Math::pi                 -> behavioral getter callable, not Float value
 
 Given behavioral `#value` and `#value()`, assert:
 
-```phalcom
+```telos
 Owner::value      # getter target
 Owner::value::()  # zeroarg Method target
 ```
@@ -1315,8 +1315,8 @@ The denotation must include `owner_form`/`lookup_owner`, exact `AssociatedMember
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): reify exact associated callable members"
 ```
 
@@ -1327,10 +1327,10 @@ git commit -m "feat(semantic): reify exact associated callable members"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1381,8 +1381,8 @@ If G1-A was ratified, diagnose an escaping family whose residual binders cannot 
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): reify static associated family values"
 ```
 
@@ -1393,12 +1393,12 @@ git commit -m "feat(semantic): reify static associated family values"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/checker/analysis.rs
-Modify: phalcom-semantic/src/checker/context.rs
-Modify: phalcom-semantic/src/checker/typed_expr.rs
-Modify: phalcom-semantic/src/explain/node.rs
-Test:   phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/checker/analysis.rs
+Modify: telos-semantic/src/checker/context.rs
+Modify: telos-semantic/src/checker/typed_expr.rs
+Modify: telos-semantic/src/explain/node.rs
+Test:   telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 ```
 
 **Interfaces:**
@@ -1460,14 +1460,14 @@ This is a refactor, not a second call path.
 - [ ] **Step 6: Run all canonical call tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::canonical_call_application
-cargo test -p phalcom-semantic --test semantic semantic::foundations::bidirectional_calls
+cargo test -p telos-semantic --test semantic semantic::foundations::canonical_call_application
+cargo test -p telos-semantic --test semantic semantic::foundations::bidirectional_calls
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/checker phalcom-semantic/src/explain/node.rs phalcom-semantic/tests/semantic/foundations
+git add telos-semantic/src/checker telos-semantic/src/explain/node.rs telos-semantic/tests/semantic/foundations
 git commit -m "refactor(semantic): generalize executable call targets"
 ```
 
@@ -1480,16 +1480,16 @@ git commit -m "refactor(semantic): generalize executable call targets"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/dispatch.rs
-Modify: phalcom-semantic/src/signature.rs                 # only to map/preserve the existing canonical rest lane as needed
-Modify: phalcom-semantic/src/checker/declaration_signature.rs
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/types/store.rs               # CallableParameterType projection
-Modify: phalcom-semantic/src/types/relation.rs            # callable structural compatibility if rest representation changes
-Modify: phalcom-semantic/src/types/substitution.rs        # copy/preserve the lane while recursively substituting callable parameter types
-Test:   phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
-Test:   phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
-Test:   phalcom-semantic/tests/semantic/foundations/type_model.rs
+Modify: telos-semantic/src/dispatch.rs
+Modify: telos-semantic/src/signature.rs                 # only to map/preserve the existing canonical rest lane as needed
+Modify: telos-semantic/src/checker/declaration_signature.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/types/store.rs               # CallableParameterType projection
+Modify: telos-semantic/src/types/relation.rs            # callable structural compatibility if rest representation changes
+Modify: telos-semantic/src/types/substitution.rs        # copy/preserve the lane while recursively substituting callable parameter types
+Test:   telos-semantic/tests/semantic/foundations/canonical_call_application.rs
+Test:   telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
+Test:   telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 **Interfaces:**
@@ -1550,15 +1550,15 @@ Assert:
 - [ ] **Step 6: Run the canonical call/type suites.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::canonical_call_application
-cargo test -p phalcom-semantic --test semantic semantic::foundations::bidirectional_calls
-cargo test -p phalcom-semantic --test semantic semantic::foundations::type_model
+cargo test -p telos-semantic --test semantic semantic::foundations::canonical_call_application
+cargo test -p telos-semantic --test semantic semantic::foundations::bidirectional_calls
+cargo test -p telos-semantic --test semantic semantic::foundations::type_model
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/dispatch.rs phalcom-semantic/src/signature.rs phalcom-semantic/src/checker/declaration_signature.rs phalcom-semantic/src/checker/call.rs phalcom-semantic/src/types phalcom-semantic/tests/semantic/foundations
+git add telos-semantic/src/dispatch.rs telos-semantic/src/signature.rs telos-semantic/src/checker/declaration_signature.rs telos-semantic/src/checker/call.rs telos-semantic/src/types telos-semantic/tests/semantic/foundations
 git commit -m "refactor(semantic): preserve callable rest lanes"
 ```
 
@@ -1569,10 +1569,10 @@ git commit -m "refactor(semantic): preserve callable rest lanes"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1644,8 +1644,8 @@ Include available selectors in diagnostic context without flooding the primary m
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): select static associated family members"
 ```
 
@@ -1656,11 +1656,11 @@ git commit -m "feat(semantic): select static associated family members"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/checker/call.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
-Test:   phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/checker/call.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
+Test:   telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
 ```
 
 **Interfaces:**
@@ -1672,7 +1672,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
 
 Required source cases:
 
-```phalcom
+```telos
 Option::Some(1)
 Option<Int>::Some(1)
 Option::None()
@@ -1716,9 +1716,9 @@ Do not set final value denotation to the constructor; the resolution carries inv
 - [ ] **Step 6: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-cargo test -p phalcom-semantic --test semantic semantic::foundations::bidirectional_calls
-git add phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+cargo test -p telos-semantic --test semantic semantic::foundations::bidirectional_calls
+git add telos-semantic/src/checker telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): type direct associated family invocation"
 ```
 
@@ -1729,11 +1729,11 @@ git commit -m "feat(semantic): type direct associated family invocation"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Modify: phalcom-semantic/src/checker/associated.rs
-Test:   phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/checker/expression.rs
+Modify: telos-semantic/src/checker/associated.rs
+Test:   telos-semantic/tests/semantic/foundations/canonical_call_application.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1743,7 +1743,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 - [ ] **Step 1: Write reified family call tests.**
 
-```phalcom
+```telos
 const make = Option<Int>::Some::*
 const x = make(1)
 ```
@@ -1776,7 +1776,7 @@ Add a regression that performs a family call after denotation loss and asserts t
 
 For AST equivalent to:
 
-```phalcom
+```telos
 Option::Some::*(1)
 ```
 
@@ -1785,9 +1785,9 @@ allow arguments/expected result to participate in generic instantiation before r
 - [ ] **Step 7: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::canonical_call_application
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::canonical_call_application
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): invoke first-class associated families"
 ```
 
@@ -1798,9 +1798,9 @@ git commit -m "feat(semantic): invoke first-class associated families"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/checker/expression.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1809,7 +1809,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 - [ ] **Step 1: Write tests.**
 
-```phalcom
+```telos
 const some = Option<Int>::Some::(_)
 const a = some(1)
 
@@ -1823,7 +1823,7 @@ The current callable value path reconstructs a structural `call` signature from 
 
 - [ ] **Step 3: Do not reinterpret a singleton variant value as a zeroarg constructor.**
 
-```phalcom
+```telos
 (Option<Int>::None)()
 ```
 
@@ -1832,8 +1832,8 @@ is ordinary call on the singleton case value. It only succeeds if that case type
 - [ ] **Step 4: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): preserve exact associated callable identity"
 ```
 
@@ -1844,9 +1844,9 @@ git commit -m "feat(semantic): preserve exact associated callable identity"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1856,7 +1856,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 - [ ] **Step 1: Write the canonical GADT tests.**
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
 }
@@ -1881,8 +1881,8 @@ Do not widen to enum root solely because the GADT result is specialized.
 - [ ] **Step 5: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker/associated.rs phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker/associated.rs telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): enforce GADT associated owner compatibility"
 ```
 
@@ -1892,10 +1892,10 @@ git commit -m "feat(semantic): enforce GADT associated owner compatibility"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1907,7 +1907,7 @@ Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
 
 For a family with two callable shapes and:
 
-```phalcom
+```telos
 const f = Response::Error::*
 f(*args)
 ```
@@ -1933,8 +1933,8 @@ For `Owner::family(*args)`, publish `AssociatedResolutionKind::DynamicInvoke`. F
 - [ ] **Step 6: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): freeze dynamic associated family routing"
 ```
 
@@ -1945,10 +1945,10 @@ git commit -m "feat(semantic): freeze dynamic associated family routing"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/context.rs
-Modify: phalcom-semantic/src/diagnostic.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/context.rs
+Modify: telos-semantic/src/diagnostic.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -1981,8 +1981,8 @@ Add one helper for behavioral and one for variant production rather than scatter
 - [ ] **Step 6: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/checker phalcom-semantic/src/diagnostic.rs phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/checker telos-semantic/src/diagnostic.rs telos-semantic/tests/semantic/foundations/associated_resolution.rs
 git commit -m "feat(semantic): enforce associated acquisition visibility"
 ```
 
@@ -1993,11 +1993,11 @@ git commit -m "feat(semantic): enforce associated acquisition visibility"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/explain/node.rs
-Modify: phalcom-semantic/src/checker/associated.rs
-Modify: phalcom-semantic/src/checker/expression.rs
-Test:   phalcom-semantic/tests/semantic/foundations/explanations_graph.rs
-Test:   phalcom-semantic/tests/semantic/foundations/associated_resolution.rs
+Modify: telos-semantic/src/explain/node.rs
+Modify: telos-semantic/src/checker/associated.rs
+Modify: telos-semantic/src/checker/expression.rs
+Test:   telos-semantic/tests/semantic/foundations/explanations_graph.rs
+Test:   telos-semantic/tests/semantic/foundations/associated_resolution.rs
 ```
 
 **Interfaces:**
@@ -2040,9 +2040,9 @@ Do not duplicate argument or generic-inference explanation nodes.
 - [ ] **Step 4: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::explanations_graph
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-git add phalcom-semantic/src/explain phalcom-semantic/src/checker phalcom-semantic/tests/semantic/foundations
+cargo test -p telos-semantic --test semantic semantic::foundations::explanations_graph
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+git add telos-semantic/src/explain telos-semantic/src/checker telos-semantic/tests/semantic/foundations
 git commit -m "feat(semantic): explain associated family resolution"
 ```
 
@@ -2053,12 +2053,12 @@ git commit -m "feat(semantic): explain associated family resolution"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/identity.rs
-Modify: phalcom-semantic/src/source_index/occurrence.rs
-Modify: phalcom-semantic/src/source_index/mod.rs
-Modify: phalcom-semantic/src/source_index/builder.rs     # only for structural site/range support, never semantic resolution
-Modify: phalcom-semantic/src/session.rs                 # only where formal attachments are assembled
-Test:   phalcom-semantic/tests/semantic/integration/source_index.rs
+Modify: telos-semantic/src/identity.rs
+Modify: telos-semantic/src/source_index/occurrence.rs
+Modify: telos-semantic/src/source_index/mod.rs
+Modify: telos-semantic/src/source_index/builder.rs     # only for structural site/range support, never semantic resolution
+Modify: telos-semantic/src/session.rs                 # only where formal attachments are assembled
+Test:   telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 **Interfaces:**
@@ -2135,8 +2135,8 @@ Add a nested/chained expression regression test proving a formal associated targ
 - [ ] **Step 6: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::integration::source_index
-git add phalcom-semantic/src/identity.rs phalcom-semantic/src/source_index phalcom-semantic/src/session.rs phalcom-semantic/tests/semantic/integration/source_index.rs
+cargo test -p telos-semantic --test semantic semantic::integration::source_index
+git add telos-semantic/src/identity.rs telos-semantic/src/source_index telos-semantic/src/session.rs telos-semantic/tests/semantic/integration/source_index.rs
 git commit -m "feat(semantic): index associated family and member targets"
 ```
 
@@ -2147,17 +2147,17 @@ git commit -m "feat(semantic): index associated family and member targets"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/analysis.rs
-Modify: phalcom-semantic/src/db/fingerprint.rs
-Modify: phalcom-semantic/src/db/query.rs
-Modify: phalcom-semantic/src/db/product.rs
-Modify: phalcom-semantic/src/session.rs
-Modify: phalcom-semantic/src/snapshot.rs
-Test:   phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-Test:   phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
-Test:   phalcom-semantic/tests/semantic/incremental/checker_dependencies.rs
-Test:   phalcom-semantic/tests/semantic/incremental/product_stability.rs
-Test:   phalcom-semantic/tests/semantic/incremental/query_ownership.rs
+Modify: telos-semantic/src/checker/analysis.rs
+Modify: telos-semantic/src/db/fingerprint.rs
+Modify: telos-semantic/src/db/query.rs
+Modify: telos-semantic/src/db/product.rs
+Modify: telos-semantic/src/session.rs
+Modify: telos-semantic/src/snapshot.rs
+Test:   telos-semantic/tests/semantic/incremental/fingerprints.rs
+Test:   telos-semantic/tests/semantic/incremental/callable_dependencies.rs
+Test:   telos-semantic/tests/semantic/incremental/checker_dependencies.rs
+Test:   telos-semantic/tests/semantic/incremental/product_stability.rs
+Test:   telos-semantic/tests/semantic/incremental/query_ownership.rs
 ```
 
 **Interfaces:**
@@ -2195,13 +2195,13 @@ Do not hash AST ranges, display strings, hash-map iteration order, runtime point
 - [ ] **Step 5: Run the dependency/reuse suites, then the complete incremental module, and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::incremental::callable_dependencies
-cargo test -p phalcom-semantic --test semantic semantic::incremental::checker_dependencies
-cargo test -p phalcom-semantic --test semantic semantic::incremental::product_stability
-cargo test -p phalcom-semantic --test semantic semantic::incremental::query_ownership
-cargo test -p phalcom-semantic --test semantic semantic::incremental
+cargo test -p telos-semantic --test semantic semantic::incremental::callable_dependencies
+cargo test -p telos-semantic --test semantic semantic::incremental::checker_dependencies
+cargo test -p telos-semantic --test semantic semantic::incremental::product_stability
+cargo test -p telos-semantic --test semantic semantic::incremental::query_ownership
+cargo test -p telos-semantic --test semantic semantic::incremental
 
-git add phalcom-semantic/src/checker/analysis.rs phalcom-semantic/src/db phalcom-semantic/src/session.rs phalcom-semantic/src/snapshot.rs phalcom-semantic/tests/semantic/incremental
+git add telos-semantic/src/checker/analysis.rs telos-semantic/src/db telos-semantic/src/session.rs telos-semantic/src/snapshot.rs telos-semantic/tests/semantic/incremental
 git commit -m "test(semantic): track associated resolution dependencies"
 ```
 
@@ -2212,12 +2212,12 @@ git commit -m "test(semantic): track associated resolution dependencies"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/diagnostic.rs
-Modify: phalcom-semantic/src/diagnostic_presenter.rs      # or actual current presenter module
-Modify: phalcom-semantic/src/presentation.rs
-Test:   phalcom-semantic/tests/semantic/foundations/diagnostics.rs
-Test:   phalcom-semantic/tests/semantic/foundations/diagnostic_presentation.rs
-Test:   phalcom-semantic/tests/semantic/golden/* appropriate fixture
+Modify: telos-semantic/src/diagnostic.rs
+Modify: telos-semantic/src/diagnostic_presenter.rs      # or actual current presenter module
+Modify: telos-semantic/src/presentation.rs
+Test:   telos-semantic/tests/semantic/foundations/diagnostics.rs
+Test:   telos-semantic/tests/semantic/foundations/diagnostic_presentation.rs
+Test:   telos-semantic/tests/semantic/golden/* appropriate fixture
 ```
 
 **Interfaces:**
@@ -2260,11 +2260,11 @@ No terminal-color/LSP logic enters the semantic checker.
 - [ ] **Step 5: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::diagnostics
-cargo test -p phalcom-semantic --test semantic semantic::foundations::diagnostic_presentation
-cargo test -p phalcom-semantic --test semantic semantic::golden
+cargo test -p telos-semantic --test semantic semantic::foundations::diagnostics
+cargo test -p telos-semantic --test semantic semantic::foundations::diagnostic_presentation
+cargo test -p telos-semantic --test semantic semantic::golden
 
-git add phalcom-semantic/src phalcom-semantic/tests/semantic
+git add telos-semantic/src telos-semantic/tests/semantic
 git commit -m "feat(semantic): diagnose associated lookup and invocation"
 ```
 
@@ -2274,12 +2274,12 @@ git commit -m "feat(semantic): diagnose associated lookup and invocation"
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/advisory/analyzer.rs
-Modify: phalcom-semantic/src/advisory/shape.rs
-Modify: phalcom-semantic/src/advisory/mod.rs
-Modify: phalcom-semantic/src/session.rs
-Test:   phalcom-semantic/tests/semantic/foundations/advisory_domain.rs
-Test:   phalcom-semantic/tests/semantic/integration/advisory_analysis.rs
+Modify: telos-semantic/src/advisory/analyzer.rs
+Modify: telos-semantic/src/advisory/shape.rs
+Modify: telos-semantic/src/advisory/mod.rs
+Modify: telos-semantic/src/session.rs
+Test:   telos-semantic/tests/semantic/foundations/advisory_domain.rs
+Test:   telos-semantic/tests/semantic/integration/advisory_analysis.rs
 ```
 
 **Interfaces:**
@@ -2304,10 +2304,10 @@ Legacy captured method-family machinery may remain for `>>`/old reflection behav
 - [ ] **Step 5: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::advisory_domain
-cargo test -p phalcom-semantic --test semantic semantic::integration::advisory::analysis
+cargo test -p telos-semantic --test semantic semantic::foundations::advisory_domain
+cargo test -p telos-semantic --test semantic semantic::integration::advisory::analysis
 
-git add phalcom-semantic/src/advisory phalcom-semantic/src/session.rs phalcom-semantic/tests/semantic
+git add telos-semantic/src/advisory telos-semantic/src/session.rs telos-semantic/tests/semantic
 git commit -m "refactor(advisory): consume formal associated resolutions"
 ```
 
@@ -2318,10 +2318,10 @@ git commit -m "refactor(advisory): consume formal associated resolutions"
 **Files:**
 
 ```text
-Modify: phalcom-ast/src/ast.rs
-Verify: phalcom-core/src/compiler/lib/expr.rs
-Create: phalcom-core/tests/associated_staging.rs
-Test:   phalcom-ast/tests/family_selector_syntax.rs
+Modify: telos-ast/src/ast.rs
+Verify: telos-core/src/compiler/lib/expr.rs
+Create: telos-core/tests/associated_staging.rs
+Test:   telos-ast/tests/family_selector_syntax.rs
 ```
 
 **Interfaces:** documentation/architecture hygiene plus an executable guard proving Part 3 did not cross the Part 4 boundary; no parser grammar change and no runtime lowering.
@@ -2329,12 +2329,12 @@ Test:   phalcom-ast/tests/family_selector_syntax.rs
 - [ ] **Step 1: Locate stale old-method-reference comments.**
 
 ```bash
-rg -n 'method reference|bound forms|MakeFamily|receiver::#' phalcom-ast/src phalcom-core/src/compiler
+rg -n 'method reference|bound forms|MakeFamily|receiver::#' telos-ast/src telos-core/src/compiler
 ```
 
 - [ ] **Step 2: Update comments around `AssociatedLookupExpr` / `AssociatedInvokeExpr`.**
 
-Describe them as static associated syntax produced by Part 1 and resolved by `phalcom-semantic`; remove claims that they are bound method-reference syntax.
+Describe them as static associated syntax produced by Part 1 and resolved by `telos-semantic`; remove claims that they are bound method-reference syntax.
 
 - [ ] **Step 3: Verify the exact current compiler staging guards.**
 
@@ -2353,21 +2353,21 @@ If names changed mechanically, use the equivalent explicit staging errors. Do no
 
 - [ ] **Step 4: Add a dedicated staging regression test.**
 
-In `phalcom-core/tests/associated_staging.rs`, compile one exact lookup and one direct invocation and assert the compiler returns the corresponding not-lowered error. This test must not inspect or expect legacy `Bytecode::MakeFamily`.
+In `telos-core/tests/associated_staging.rs`, compile one exact lookup and one direct invocation and assert the compiler returns the corresponding not-lowered error. This test must not inspect or expect legacy `Bytecode::MakeFamily`.
 
-Keep legacy ignored tests in `phalcom-core/tests/family_selector_runtime.rs` ignored if they still encode pre-Part-1 `::` semantics; do not unignore them as evidence for Part 3.
+Keep legacy ignored tests in `telos-core/tests/family_selector_runtime.rs` ignored if they still encode pre-Part-1 `::` semantics; do not unignore them as evidence for Part 3.
 
 - [ ] **Step 5: Run the staging/parser tests.**
 
 ```bash
-cargo test -p phalcom-ast --test family_selector_syntax
-cargo test -p phalcom-core --test associated_staging
+cargo test -p telos-ast --test family_selector_syntax
+cargo test -p telos-core --test associated_staging
 ```
 
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add phalcom-ast/src/ast.rs phalcom-core/tests/associated_staging.rs
+git add telos-ast/src/ast.rs telos-core/tests/associated_staging.rs
 git commit -m "test(core): preserve associated lowering boundary"
 ```
 
@@ -2378,9 +2378,9 @@ git commit -m "test(core): preserve associated lowering boundary"
 **Files:**
 
 ```text
-Create: phalcom-semantic/tests/semantic/integration/associated_lookup.rs
-Modify: phalcom-semantic/tests/semantic/integration/mod.rs
-Modify: phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
+Create: telos-semantic/tests/semantic/integration/associated_lookup.rs
+Modify: telos-semantic/tests/semantic/integration/mod.rs
+Modify: telos-semantic/tests/semantic/COVERAGE_LEDGER.md
 ```
 
 **Interfaces:** verifies composition across parser → declaration products → body checker → source/explanation products.
@@ -2389,7 +2389,7 @@ Modify: phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
 
 Include:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant None()
@@ -2422,9 +2422,9 @@ Do not mark Part 4 runtime execution or Part 5 `match` as covered.
 - [ ] **Step 7: Run integration tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::integration::associated_lookup
+cargo test -p telos-semantic --test semantic semantic::integration::associated_lookup
 
-git add phalcom-semantic/tests/semantic/integration phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
+git add telos-semantic/tests/semantic/integration telos-semantic/tests/semantic/COVERAGE_LEDGER.md
 git commit -m "test(semantic): cover associated lookup end to end"
 ```
 
@@ -2438,9 +2438,9 @@ git commit -m "test(semantic): cover associated lookup end to end"
 
 ```bash
 rg -n 'resolve_dispatch|DispatchLookup|doesNotUnderstand|dNU|MakeFamily|MethodFamilyResolver|resolve_method_family' \
-  phalcom-semantic/src/checker/associated.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/associated.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/call.rs
 ```
 
 Expected:
@@ -2452,7 +2452,7 @@ Expected:
 - [ ] **Step 2: Search compiler lowering.**
 
 ```bash
-rg -n 'AssociatedLookup|AssociatedInvoke|MakeFamily' phalcom-core/src
+rg -n 'AssociatedLookup|AssociatedInvoke|MakeFamily' telos-core/src
 ```
 
 Verify new associated AST is still not lowered through legacy `MakeFamily`.
@@ -2460,7 +2460,7 @@ Verify new associated AST is still not lowered through legacy `MakeFamily`.
 - [ ] **Step 3: Search for getter/zeroarg conflation.**
 
 ```bash
-rg -n 'SelectorKind::Getter|SelectorKind::Method' phalcom-semantic/src/checker/associated.rs phalcom-semantic/src/types/family.rs
+rg -n 'SelectorKind::Getter|SelectorKind::Method' telos-semantic/src/checker/associated.rs telos-semantic/src/types/family.rs
 ```
 
 Manually verify no `Getter => Method([])` normalization exists for family selection.
@@ -2468,7 +2468,7 @@ Manually verify no `Getter => Method([])` normalization exists for family select
 - [ ] **Step 4: Search for family-as-union shortcuts.**
 
 ```bash
-rg -n 'TypeData::Union|\.union\(' phalcom-semantic/src/checker/associated.rs phalcom-semantic/src/types/family.rs
+rg -n 'TypeData::Union|\.union\(' telos-semantic/src/checker/associated.rs telos-semantic/src/types/family.rs
 ```
 
 A union is allowed only for sound dynamic-call result joins, never to represent a family value itself.
@@ -2476,7 +2476,7 @@ A union is allowed only for sound dynamic-call result joins, never to represent 
 - [ ] **Step 5: Search for generic default erasure.**
 
 ```bash
-rg -n 'Dynamic|Object|Any' phalcom-semantic/src/checker/associated.rs
+rg -n 'Dynamic|Object|Any' telos-semantic/src/checker/associated.rs
 ```
 
 Every hit must correspond to an explicit dynamic boundary or diagnostic, not unresolved generic defaulting.
@@ -2494,49 +2494,49 @@ Run the focused suites after all implementation tasks.
 - [ ] **Parser/AST prerequisites:**
 
 ```bash
-cargo test -p phalcom-ast --test family_selector_syntax
-cargo test -p phalcom-ast --test enum_syntax
+cargo test -p telos-ast --test family_selector_syntax
+cargo test -p telos-ast --test enum_syntax
 ```
 
 - [ ] **Core type machinery:**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::type_model
-cargo test -p phalcom-semantic --test semantic semantic::foundations::substitution
-cargo test -p phalcom-semantic --test semantic semantic::foundations::kinds
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generics_core
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generic_inference_proof_integrity
+cargo test -p telos-semantic --test semantic semantic::foundations::type_model
+cargo test -p telos-semantic --test semantic semantic::foundations::substitution
+cargo test -p telos-semantic --test semantic semantic::foundations::kinds
+cargo test -p telos-semantic --test semantic semantic::foundations::generics_core
+cargo test -p telos-semantic --test semantic semantic::foundations::generic_inference_proof_integrity
 ```
 
 - [ ] **Canonical call machinery:**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::canonical_call_application
-cargo test -p phalcom-semantic --test semantic semantic::foundations::bidirectional_calls
+cargo test -p telos-semantic --test semantic semantic::foundations::canonical_call_application
+cargo test -p telos-semantic --test semantic semantic::foundations::bidirectional_calls
 ```
 
 - [ ] **Associated semantics:**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::associated_resolution
-cargo test -p phalcom-semantic --test semantic semantic::integration::associated_lookup
+cargo test -p telos-semantic --test semantic semantic::foundations::associated_resolution
+cargo test -p telos-semantic --test semantic semantic::integration::associated_lookup
 ```
 
 - [ ] **Source/incremental/advisory:**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::integration::source_index
-cargo test -p phalcom-semantic --test semantic semantic::incremental
-cargo test -p phalcom-semantic --test semantic semantic::foundations::advisory_domain
-cargo test -p phalcom-semantic --test semantic semantic::integration::advisory::analysis
+cargo test -p telos-semantic --test semantic semantic::integration::source_index
+cargo test -p telos-semantic --test semantic semantic::incremental
+cargo test -p telos-semantic --test semantic semantic::foundations::advisory_domain
+cargo test -p telos-semantic --test semantic semantic::integration::advisory::analysis
 ```
 
 - [ ] **Diagnostics/explanations:**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::diagnostics
-cargo test -p phalcom-semantic --test semantic semantic::foundations::diagnostic_presentation
-cargo test -p phalcom-semantic --test semantic semantic::foundations::explanations_graph
+cargo test -p telos-semantic --test semantic semantic::foundations::diagnostics
+cargo test -p telos-semantic --test semantic semantic::foundations::diagnostic_presentation
+cargo test -p telos-semantic --test semantic semantic::foundations::explanations_graph
 ```
 
 Any failure caused by Part 3 must be fixed before continuing. Pre-existing failures recorded in Task 0 may remain only if they are demonstrably unrelated and documented.
@@ -2567,7 +2567,7 @@ cargo check --workspace
 - [ ] **Step 3: Run semantic crate tests.**
 
 ```bash
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 - [ ] **Step 4: Run the full workspace tests.**
@@ -2589,7 +2589,7 @@ If the repository has known baseline Clippy failures, record the exact pre-exist
 - [ ] **Step 6: Verify compiler staging with the dedicated regression target.**
 
 ```bash
-cargo test -p phalcom-core --test associated_staging
+cargo test -p telos-core --test associated_staging
 ```
 
 This is the executable proof that runtime compilation still stops at the explicit Part 4 boundary rather than accidentally executing legacy family behavior.
@@ -2634,7 +2634,7 @@ Before claiming Part 3 complete, manually verify each invariant against code plu
 - [ ] incremental body dependencies include associated products/hierarchy actually consumed.
 - [ ] advisory does not become formal associated authority.
 - [ ] `AssociatedResolution` is sufficient for Part 4 lowering.
-- [ ] `phalcom-core` still does not lower new associated AST.
+- [ ] `telos-core` still does not lower new associated AST.
 
 ---
 

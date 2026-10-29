@@ -8,7 +8,7 @@ half) and underpins the line-breaking, hover, and class-side behaviour in
 
 ## 1. The problem with the current builders
 
-`phalcom-semantic/src/api_surface.rs` has a family of builders —
+`telos-semantic/src/api_surface.rs` has a family of builders —
 `format_callable_signature`, `format_requirement_signature`, `format_declaration_signature`,
 `format_field_signature`, `format_declared_field_signature`, `format_variant_signature`,
 `format_type_parameters`, `format_where_clause`, `format_constraint`, `format_term`,
@@ -21,8 +21,8 @@ builder means choosing again. The remedy is a single presenter that every builde
 
 ### 2.1 Placement and ownership
 
-The presenter is a compiler service in `phalcom-semantic`, in its own module (for example
-`phalcom-semantic/src/presentation/type_presenter.rs`), not a private helper of
+The presenter is a compiler service in `telos-semantic`, in its own module (for example
+`telos-semantic/src/presentation/type_presenter.rs`), not a private helper of
 `api_surface.rs`. The LSP hover path, Telosdoc, and future reflection viewers must obtain
 type spellings from the same implementation (the brief's point about not inventing
 spellings independently). `api_surface.rs` becomes a consumer.
@@ -92,7 +92,7 @@ as                  keyword
 ```
 
 The member name comes from resolving `p.requirement` (an `AssociatedTypeRequirementId`
-whose `index` is canonical, doc comment in `phalcom-semantic/src/traits.rs`) against the
+whose `index` is canonical, doc comment in `telos-semantic/src/traits.rs`) against the
 owning trait's header to its declared name. This lookup is the presenter's, and the
 numeric index never reaches the stream (DS-I6). If a name cannot be resolved — which would
 indicate a corrupt snapshot — the presenter emits `Item#<index>`-style diagnostics
@@ -310,5 +310,5 @@ Provenance (declared / inferred / native) is on the member (`type_provenance`,
 | `format_variant_signature` | `variant_signature` |
 | `is_operator` | stays; moves to member-kind derivation |
 
-Existing unit tests for these live in `phalcom-semantic/tests/semantic/documentation.rs`
+Existing unit tests for these live in `telos-semantic/tests/semantic/documentation.rs`
 [V]; they are rewritten against the element stream rather than preserved by shim.

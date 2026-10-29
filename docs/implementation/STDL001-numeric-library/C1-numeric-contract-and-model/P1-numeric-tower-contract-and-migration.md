@@ -27,8 +27,8 @@ protocols, keys, and numeric diagnostics without weakening their contracts.
 primitive floor on concrete classes. Preserve typed literal information through the AST and
 compiler; propagate emitted instruction ranges into the existing error/traceback path.
 
-**Tech stack:** Rust workspace (`phalcom-ast`, `phalcom-core`), `num-bigint`, hand-written lexer /
-Pratt parser, arena heap and GC, `.ph` core protocol, golden language tests.
+**Tech stack:** Rust workspace (`telos-ast`, `telos-core`), `num-bigint`, hand-written lexer /
+Pratt parser, arena heap and GC, `.telos` core protocol, golden language tests.
 
 ---
 
@@ -68,8 +68,8 @@ Do not trust historical line numbers or census totals. Before U-NUMBERS-01, reco
 
 | Claim | Verification |
 |---|---|
-| Flat numeric arm and its exhaustive consumers still exist | `rg -n 'Value::Number|Number\\(' phalcom-core/src phalcom-core/tests` |
-| `Number` is the only numeric core class and owns its current bindings | inspect `core_classes.rs`, `universe/primitives.rs`, and `core/core.ph` |
+| Flat numeric arm and its exhaustive consumers still exist | `rg -n 'Value::Number|Number\\(' telos-core/src telos-core/tests` |
+| `Number` is the only numeric core class and owns its current bindings | inspect `core_classes.rs`, `universe/primitives.rs`, and `core/core.telos` |
 | Lexer still loses integer/Float distinction | inspect `Token::Number` and `Lexer::scan_number` |
 | Parser/operator and selector sites are synchronized | inspect `token.rs`, `lexer.rs`, `parser.rs`, `ast.rs`, and compiler operator emission |
 | Compiler constants root heap objects across compilation and execution | trace constant-pool ownership before accepting a `LargeInt` literal |
@@ -141,7 +141,7 @@ been removed.
 **Required changes:**
 
 - Carry integer digits plus radix (for oversized values) separately from binary64 Float literals;
-  compiler, not `phalcom-ast`, constructs `BigInt`.
+  compiler, not `telos-ast`, constructs `BigInt`.
 - Make malformed literal recognition atomic: one `numeric.literal` diagnostic and primary span over
   the entire lexeme.
 - Add `~/` at multiplicative precedence, including operator-selector and `super` spelling. Keep
@@ -184,10 +184,10 @@ and hash, `hash -> Int`, and Map/Set key behavior.
 **Required changes:**
 
 - Install ten Float-native protocol bindings and two concrete `**` bindings; keep derivable Int
-  identities/predicates in `core.ph`. Finite Float narrowing converts directly to BigInt then
+  identities/predicates in `core.telos`. Finite Float narrowing converts directly to BigInt then
   normalizes; NaN/infinities fail.
 - Implement the exact cross-representation equality/hash canonicalization, including integral
-  finite floats above `2^53`; update both Phalcom `hash` and Rust-side `Hash for Value`.
+  finite floats above `2^53`; update both Telos `hash` and Rust-side `Hash for Value`.
 - Keep public NaN unordered; introduce only the internal key relation/canonical hash Map and Set
   require. `send_hash` accepts Int only and reports `#invalidHash` for all other values.
 - Implement strict constructors and byte-offset diagnostics, canonical shortest-roundtrip Float
@@ -237,9 +237,9 @@ numeric runtime error without caret; or equal Map/Set numeric keys with unequal 
 
 | Area | Primary files | Purpose |
 |---|---|---|
-| Dependencies/value/heap | root `Cargo.toml`; `phalcom-core/Cargo.toml`; `value/{mod.rs,render.rs}`; `heap/{object.rs,mod.rs,class.rs}`; `vm/gc.rs` | value arms, BigInt ownership, tracing, display/hash/class semantics |
-| Core classes/primitive floor | `universe/{core_classes.rs,mod.rs,primitives.rs,invariants.rs}`; `vm/bootstrap.rs`; `core/core.ph`; `primitive/{mod.rs,int.rs,float.rs,number.rs}` | classes, allocator metadata, split registrations, protocol |
-| Syntax/compiler | `phalcom-ast/src/{token.rs,lexer.rs,ast.rs,parser.rs}`; `phalcom-core/src/compiler/lib/{expr.rs,patterns.rs,scope.rs}` | typed literals, operators, selector spelling, spans, constants |
+| Dependencies/value/heap | root `Cargo.toml`; `telos-core/Cargo.toml`; `value/{mod.rs,render.rs}`; `heap/{object.rs,mod.rs,class.rs}`; `vm/gc.rs` | value arms, BigInt ownership, tracing, display/hash/class semantics |
+| Core classes/primitive floor | `universe/{core_classes.rs,mod.rs,primitives.rs,invariants.rs}`; `vm/bootstrap.rs`; `core/core.telos`; `primitive/{mod.rs,int.rs,float.rs,number.rs}` | classes, allocator metadata, split registrations, protocol |
+| Syntax/compiler | `telos-ast/src/{token.rs,lexer.rs,ast.rs,parser.rs}`; `telos-core/src/compiler/lib/{expr.rs,patterns.rs,scope.rs}` | typed literals, operators, selector spelling, spans, constants |
 | Direct `Value` consumers | `chunk.rs`; `compiler/lib/{expr.rs,mod.rs,patterns.rs}`; `error.rs`; `primitive/{block.rs,boolean.rs,bytes.rs,list.rs,map.rs,mod.rs,number.rs,object.rs,resource.rs,set.rs,string.rs,tuple.rs}`; `universe/mod.rs` | repair every former `Value::Number` match, construction path, and conversion deliberately |
 | Collections/errors | `primitive/{map.rs,set.rs,list.rs}`; `error.rs`; existing diagnostics/VM range path only where required | key contract, transitional indexing, error labels |
 | Tests/docs | focused AST/core tests; `tests/lang.rs`; `tests/lang/{numbers,runtime-errors,compile-errors}`; `tests/{gc.rs,invariants.rs}`; floor/status docs proven stale by landing | behavior, GC, census, diagnostics |
@@ -251,14 +251,14 @@ collection-boundary migration as incidental refactors.
 
 Run only the unit's named lane while iterating. After U6, run these exact gates:
 
-1. `cargo test -p phalcom-ast`
-2. `cargo test -p phalcom-core floor_census_matches_installed_bindings`
-3. `cargo test -p phalcom-core --test lang numbers` (add the `numbers` positive-fixture lane in
-   `tests/lang.rs`); `cargo test -p phalcom-core --test lang compile_errors`; and
-   `cargo test -p phalcom-core --test lang runtime_errors`
-4. `cargo test -p phalcom-core --test gc` for forced-GC LargeInt constants and temporaries; name
+1. `cargo test -p telos-ast`
+2. `cargo test -p telos-core floor_census_matches_installed_bindings`
+3. `cargo test -p telos-core --test lang numbers` (add the `numbers` positive-fixture lane in
+   `tests/lang.rs`); `cargo test -p telos-core --test lang compile_errors`; and
+   `cargo test -p telos-core --test lang runtime_errors`
+4. `cargo test -p telos-core --test gc` for forced-GC LargeInt constants and temporaries; name
    numeric property tests with the `numeric_` prefix and run
-   `cargo test -p phalcom-core numeric_`
+   `cargo test -p telos-core numeric_`
 5. `cargo fmt --check`; `cargo test`; `cargo clippy --workspace`; `./scripts/verify.sh`; and
    `git diff --check`
 

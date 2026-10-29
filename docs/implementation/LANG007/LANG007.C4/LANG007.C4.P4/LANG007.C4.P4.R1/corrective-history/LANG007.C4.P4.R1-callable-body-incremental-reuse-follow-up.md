@@ -47,9 +47,9 @@ recorded semantic dependencies and callable contract were unchanged.
 Passed:
 
 ```text
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::queries -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::bodies -- --nocapture
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::queries -- --nocapture
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::bodies -- --nocapture
 git diff --check
 ```
 

@@ -17,9 +17,9 @@ whole-map import comparison.
 
 Fresh evidence in this checkpoint:
 
-- `cargo test -p phalcom-modules`: PASS.
-- `cargo test -p phalcom-semantic`: PASS (1138 passed, 42 ignored).
-- `cargo test -p phalcom-lsp`: PASS (59 passed, 2 ignored).
+- `cargo test -p telos-modules`: PASS.
+- `cargo test -p telos-semantic`: PASS (1138 passed, 42 ignored).
+- `cargo test -p telos-lsp`: PASS (59 passed, 2 ignored).
 - IA-1 exact-delta, TypeStore revision, old-snapshot, advisory, diagnostic,
   and bounded-reference focused tests: PASS.
 - `cargo fmt --all -- --check`: PASS against the current formatted checkout.

@@ -154,7 +154,7 @@ canonical declaration is resolved
 retained documentation is available
 ```
 
-A source-free consumer MUST NOT need to re-scan the original `.ph` source to reconstruct documentation that was retained in the artifact.
+A source-free consumer MUST NOT need to re-scan the original `.telos` source to reconstruct documentation that was retained in the artifact.
 
 ---
 

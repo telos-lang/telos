@@ -1,7 +1,7 @@
 # T7-AUD-005 — Specialization omits result domain and store ownership validation
 
 ---
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 reviewed_revision: 608c8c6cd3346556f3bbc98f0713a6df6e0a72ac
 date: 2026-10-12
@@ -28,10 +28,10 @@ Direct Parameter and MemberProjection specialization return typed terms without 
 
 ## Live implementation anchors
 
-- [`phalcom-semantic/src/static_eval/specialize.rs:73-96`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L73-L96)
-- [`phalcom-semantic/src/static_eval/specialize.rs:199-243`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L199-L243)
-- [`phalcom-semantic/src/static_eval/machine.rs:1066-1085`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L1066-L1085)
-- [`phalcom-semantic/src/static_eval/residual.rs:236-290`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/residual.rs#L236-L290)
+- [`telos-semantic/src/static_eval/specialize.rs:73-96`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L73-L96)
+- [`telos-semantic/src/static_eval/specialize.rs:199-243`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L199-L243)
+- [`telos-semantic/src/static_eval/machine.rs:1066-1085`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L1066-L1085)
+- [`telos-semantic/src/static_eval/residual.rs:236-290`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/residual.rs#L236-L290)
 
 ## Architectural repair requirements
 

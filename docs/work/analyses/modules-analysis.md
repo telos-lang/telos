@@ -1,4 +1,4 @@
-# Review of Phalcom’s Future Module Specification
+# Review of Telos’s Future Module Specification
 
 I would not implement this specification exactly as written.
 
@@ -20,7 +20,7 @@ My high-level assessment is:
 | Live selective imports | Strong | Clarify | High |
 | Path-level module privacy | **Missing** | **Yes** | **Extreme** |
 | Source-position initialization | **Problematic** | **Yes** | **Extreme** |
-| Ancestor `package.ph` execution | **Problematic** | **Yes** | **Extreme** |
+| Ancestor `.telos` execution | **Problematic** | **Yes** | **Extreme** |
 | Concurrent initialization semantics | **Missing** | **Yes** | **Very high** |
 | Module-object/export namespace collision | **Missing** | **Yes** | **Very high** |
 | `ProjectInstanceId` semantics | Underspecified | **Yes** | **Very high** |
@@ -53,21 +53,21 @@ language import       → logical identity
 
 is excellent. So is making the project namespace independent of the checkout directory. The specification correctly refuses things like:
 
-```phalcom
-import "./foo.ph"
+```telos
+import "./foo.telos"
 import "../foo"
 ```
 
 and instead resolves:
 
-```phalcom
+```telos
 import app.foo
 import .foo
 ```
 
 through a semantic project/package universe.
 
-Do not weaken this later with an escape hatch like Python's mutable import paths. Python's import machinery explicitly searches an import path and permits extensible finders/loaders; `sys.modules` and `sys.path` therefore participate materially in runtime import semantics.  Phalcom's explicit dependency universe is much cleaner for compilation, LSP analysis, reproducibility, sandboxing, package management, and future AOT compilation.
+Do not weaken this later with an escape hatch like Python's mutable import paths. Python's import machinery explicitly searches an import path and permits extensible finders/loaders; `sys.modules` and `sys.path` therefore participate materially in runtime import semantics.  Telos's explicit dependency universe is much cleaner for compilation, LSP analysis, reproducibility, sandboxing, package management, and future AOT compilation.
 
 This is one of the decisions that should be treated as architectural bedrock.
 
@@ -85,7 +85,7 @@ should remain absolute.
 
 Python has accumulated multiple PEPs around the awkward interaction between executable modules, package-relative imports, and module qualified names. PEP 366 was specifically introduced so explicit relative imports could work from executable modules, while later proposals continued discussing qualified-name problems around main modules.
 
-Phalcom's model is much cleaner:
+Telos's model is much cleaner:
 
 ```text
 app.tools.demo
@@ -105,14 +105,14 @@ The filesystem may contain:
 
 ```text
 geometry/
-├── package.ph
-├── point.ph
-└── vector.ph
+├── .telos
+├── point.telos
+└── vector.telos
 ```
 
 without causing:
 
-```phalcom
+```telos
 geometry.point
 geometry.vector
 ```
@@ -121,9 +121,9 @@ to magically become runtime members of the `geometry` package object.
 
 That separation avoids a Python behavior where loading a submodule creates a corresponding binding on its parent package object; Python documents this as an import-system invariant.
 
-Phalcom instead says:
+Telos instead says:
 
-```phalcom
+```telos
 import .point as point
 export point
 ```
@@ -138,7 +138,7 @@ Keep that.
 
 This:
 
-```phalcom
+```telos
 class Point {}
 const origin = Point(0, 0)
 const cache = ...
@@ -150,7 +150,7 @@ is substantially better than convention-based privacy.
 
 Likewise:
 
-```phalcom
+```telos
 from .point import Point
 ```
 
@@ -158,7 +158,7 @@ not implicitly re-exporting `Point` is the right choice.
 
 Rust's `pub use` model is valuable precisely because the public API can be decoupled from the internal module organization. The Rust documentation explicitly recommends re-exports as a way of presenting an API structure different from internal code structure.
 
-Phalcom's `package.ph` façade model has the same valuable property.
+Telos's `.telos` façade model has the same valuable property.
 
 There is, however, one missing half of that story.
 
@@ -172,15 +172,15 @@ Section 49 currently says that binding privacy exists, but module-path privacy d
 
 ```text
 geometry/
-├── package.ph
+├── .telos
 └── internals/
-    ├── package.ph
-    └── cache.ph
+    ├── .telos
+    └── cache.telos
 ```
 
 a consumer may still write:
 
-```phalcom
+```telos
 import geometry.internals.cache
 ```
 
@@ -198,7 +198,7 @@ geometry.internal.matrix_cache
 
 and someone discovers:
 
-```phalcom
+```telos
 from geometry.internal.matrix_cache import FastMatrixCache
 ```
 
@@ -244,8 +244,8 @@ Across project boundaries, a dependency should expose only:
 
 Conceptually:
 
-```phalcom
-// geometry/package.ph
+```telos
+// geometry/.telos
 
 public module .point
 public package .shapes
@@ -255,7 +255,7 @@ The exact syntax is negotiable. The semantics are not.
 
 You could instead use something like:
 
-```phalcom
+```telos
 export module .point
 export package .shapes
 ```
@@ -276,7 +276,7 @@ Same project:
 
 Then:
 
-```phalcom
+```telos
 from geometry import Point
 ```
 
@@ -288,7 +288,7 @@ geometry.internal.cartesian
 
 is itself inaccessible externally.
 
-That gives Phalcom real façade encapsulation.
+That gives Telos real façade encapsulation.
 
 ### New diagnostic
 
@@ -329,7 +329,7 @@ imports initialize at their textual source position
 
 For example:
 
-```phalcom
+```telos
 System.print("before")
 
 import app.geometry.point
@@ -355,7 +355,7 @@ It combines the implementation burdens of a static module system with many of th
 
 Consider:
 
-```phalcom
+```telos
 System.configureLogging()
 
 import app.server
@@ -363,7 +363,7 @@ import app.server
 
 versus:
 
-```phalcom
+```telos
 import app.server
 
 System.configureLogging()
@@ -390,7 +390,7 @@ An IDE cannot freely move an import to the conventional top-of-file import secti
 
 An "unused" import might actually be:
 
-```phalcom
+```telos
 import app.telemetry
 ```
 
@@ -408,7 +408,7 @@ Instead, use the static nature of the model fully.
 
 Conceptually:
 
-```phalcom
+```telos
 from .config import Config
 import .logging as logging
 import json.parser as parser
@@ -454,15 +454,15 @@ independent of whether `A` wrote its `import B` on line 1 or line 200.
 
 Go follows dependency-directed package initialization: imported packages initialize before the importer, and it prohibits import cycles entirely.  ECMAScript modules explicitly separate module loading/linking/environment initialization from execution and have dedicated cyclic-module evaluation machinery.
 
-Phalcom can keep its richer cycle semantics while adopting the same separation.
+Telos can keep its richer cycle semantics while adopting the same separation.
 
 ### What about delayed loading?
 
 Make delayed loading a different operation.
 
-Future Phalcom can have:
+Future Telos can have:
 
-```phalcom
+```telos
 Module.load(...)
 ```
 
@@ -474,7 +474,7 @@ That operation means:
 
 Static:
 
-```phalcom
+```telos
 import .foo
 ```
 
@@ -484,11 +484,11 @@ should mean:
 
 Those are different concepts and should not use the same mechanism.
 
-Interestingly, even Python continues to feel pressure around import-time startup costs; Python 3.15 is introducing explicit lazy-import functionality rather than changing ordinary import semantics retroactively.  Phalcom can leave a clean semantic slot for laziness from the beginning.
+Interestingly, even Python continues to feel pressure around import-time startup costs; Python 3.15 is introducing explicit lazy-import functionality rather than changing ordinary import semantics retroactively.  Telos can leave a clean semantic slot for laziness from the beginning.
 
 ---
 
-# 5. Critical issue: ancestor `package.ph` initialization creates an eager-loading bomb
+# 5. Critical issue: ancestor `.telos` initialization creates an eager-loading bomb
 
 Section 56 says importing:
 
@@ -499,22 +499,22 @@ geometry.shapes.circle
 initializes:
 
 ```text
-geometry/package.ph
-geometry/shapes/package.ph
-geometry/shapes/circle.ph
+geometry/.telos
+geometry/shapes/.telos
+geometry/shapes/circle.telos
 ```
 
 in that order.
 
 This is Python-like. Python likewise executes a package's `__init__.py` when importing a submodule.
 
-But in Phalcom this conflicts badly with `package.ph`'s second purpose: being the package façade.
+But in Telos this conflicts badly with `.telos`'s second purpose: being the package façade.
 
 The specification's own complete example demonstrates the problem.
 
-Root `package.ph` is:
+Root `.telos` is:
 
-```phalcom
+```telos
 from .point import Point, origin
 from .vector import Vector
 from .shapes import Shape, Circle
@@ -524,11 +524,11 @@ export Point, origin, Vector, Shape, Circle
 
 Now a user writes:
 
-```phalcom
+```telos
 import geometry.point
 ```
 
-Under §56, Phalcom first initializes `geometry/package.ph`.
+Under §56, Telos first initializes `geometry/.telos`.
 
 But initializing that package imports:
 
@@ -538,14 +538,14 @@ geometry.vector
 geometry.shapes
 ```
 
-and `geometry.shapes/package.ph` then imports:
+and `geometry.shapes/.telos` then imports:
 
 ```text
 geometry.shapes.base
 geometry.shapes.circle
 ```
 
-and `circle.ph` imports `geometry.point`.
+and `circle.telos` imports `geometry.point`.
 
 So requesting one leaf:
 
@@ -585,7 +585,7 @@ I recommend this instead:
 
 Then:
 
-```phalcom
+```telos
 import geometry.shapes.circle
 ```
 
@@ -603,23 +603,23 @@ initialize geometry.shapes.circle
 It does **not** automatically execute:
 
 ```text
-geometry/package.ph
-geometry/shapes/package.ph
+geometry/.telos
+geometry/shapes/.telos
 ```
 
 merely because they are ancestors.
 
 If code actually imports the package:
 
-```phalcom
+```telos
 import geometry
 ```
 
-then `geometry/package.ph` initializes normally.
+then `geometry/.telos` initializes normally.
 
 If a child explicitly needs something exported by its parent:
 
-```phalcom
+```telos
 from . import Config
 ```
 
@@ -631,7 +631,7 @@ This distinction is powerful:
 package hierarchy
     = resolution structure
 
-package.ph execution
+.telos execution
     = runtime dependency
 ```
 
@@ -657,11 +657,11 @@ eventually initialized value
 
 is substantially cleaner than trying to infer whether a partially initialized module "has" a member.
 
-ECMAScript uses immutable indirect import bindings and explicit module-environment/link/evaluation machinery, which is conceptually close to Phalcom's live cell model.
+ECMAScript uses immutable indirect import bindings and explicit module-environment/link/evaluation machinery, which is conceptually close to Telos's live cell model.
 
 But §60 says:
 
-> Phalcom **may** establish the live import binding without immediately forcing the current runtime value.
+> Telos **may** establish the live import binding without immediately forcing the current runtime value.
 
 "May" cannot remain in final semantics.
 
@@ -683,7 +683,7 @@ If the cell is Uninitialized:
 
 Thus:
 
-```phalcom
+```telos
 from .a import A
 ```
 
@@ -691,7 +691,7 @@ during a cycle is itself harmless.
 
 This is what forces:
 
-```phalcom
+```telos
 const x = A.new()
 ```
 
@@ -699,13 +699,13 @@ and this is where an uninitialized read can fail.
 
 Likewise:
 
-```phalcom
+```telos
 export InternalPoint as Point
 ```
 
 links the same cell; it does not read the cell.
 
-That gives Phalcom extremely crisp cycle semantics.
+That gives Telos extremely crisp cycle semantics.
 
 ---
 
@@ -721,7 +721,7 @@ Failed
 
 but not what happens when multiple fibers/tasks/threads concurrently encounter the same not-yet-initialized module.
 
-That omission cannot survive Phalcom's concurrency model.
+That omission cannot survive Telos's concurrency model.
 
 Suppose:
 
@@ -741,7 +741,7 @@ A naive "mutex per module" design can deadlock.
 
 Python itself continues to have to address module-lock interactions; its development history includes fixes around deadlocks caused by concurrent imports of parents and submodules.
 
-Phalcom should specify this at the semantic level now.
+Telos should specify this at the semantic level now.
 
 ## 8.1 Recommended v1 rule
 
@@ -799,13 +799,13 @@ This becomes particularly important with fibers.
 
 Suppose top-level code calls something which suspends:
 
-```phalcom
+```telos
 const config = Network.fetch(...)
 ```
 
 Can module initialization yield its execution fiber?
 
-I recommend yes, if ordinary Phalcom calls may suspend.
+I recommend yes, if ordinary Telos calls may suspend.
 
 Then "synchronous import" should mean:
 
@@ -828,11 +828,11 @@ The module initialization coordinator therefore needs to be scheduler-aware.
 
 # 10. Critical missing piece: `Module` methods can collide with exported names
 
-This is particularly important for Phalcom because modules are ordinary runtime objects and member access uses the normal message/member-send mechanism.
+This is particularly important for Telos because modules are ordinary runtime objects and member access uses the normal message/member-send mechanism.
 
 The specification says:
 
-```phalcom
+```telos
 import geometry.point as point
 
 point.origin
@@ -855,14 +855,14 @@ class
 
 and the imported module exports:
 
-```phalcom
+```telos
 const name = "geometry"
 export name
 ```
 
 What does:
 
-```phalcom
+```telos
 point.name
 ```
 
@@ -909,26 +909,26 @@ Ordinary module-qualified member access should primarily mean **export lookup**.
 
 Reflection should use an external API, for example conceptually:
 
-```phalcom
+```telos
 Reflection.module(point).identity
 Reflection.module(point).source
 ```
 
 or class-side operations:
 
-```phalcom
+```telos
 Module.identity(of: point)
 ```
 
 rather than consuming instance selectors such as:
 
-```phalcom
+```telos
 point.moduleId
 ```
 
 ECMAScript went so far as to define module namespace objects as a special kind of object whose string-keyed properties correspond exactly to exported bindings, with specialized lookup/set/delete behavior.
 
-Phalcom does not need to copy JS's object model, but it needs an equally explicit answer to this namespace collision problem.
+Telos does not need to copy JS's object model, but it needs an equally explicit answer to this namespace collision problem.
 
 This is a **hard-to-reverse runtime-object-model decision**.
 
@@ -979,7 +979,7 @@ But if the resolver deliberately resolves two independent project instances, the
 
 Cargo provides a useful caution here: when multiple versions of the same crate appear in a dependency graph, otherwise identically named types are different compiler identities, which can create incompatibilities when those types cross library boundaries.
 
-Phalcom needs to make this explicit.
+Telos needs to make this explicit.
 
 ## 11.1 Recommended model
 
@@ -1049,11 +1049,11 @@ This matters for:
 
 # 12. Add a distinction between runtime dependencies and interface dependencies now
 
-This is especially important given Phalcom's future typing plans.
+This is especially important given Telos's future typing plans.
 
 The specification already anticipates:
 
-```phalcom
+```telos
 import .base as base
 
 const shape: base.Shape = ...
@@ -1071,7 +1071,7 @@ That will become problematic.
 
 Suppose:
 
-```phalcom
+```telos
 import .models as models
 
 method(user: models.User) -> models.Profile {
@@ -1079,13 +1079,13 @@ method(user: models.User) -> models.Profile {
 }
 ```
 
-If this import exists purely so the compiler can resolve type declarations, should loading the current module execute all of `models.ph`?
+If this import exists purely so the compiler can resolve type declarations, should loading the current module execute all of `models.telos`?
 
 Probably not.
 
 Python typing has accumulated substantial machinery around forward references and circular imports because runtime import relationships and annotation dependencies are not the same graph; the Python typing specification explicitly discusses cases where direct imports needed only for annotations become impossible because of circular imports.
 
-Phalcom already has the architectural ingredients to do better.
+Telos already has the architectural ingredients to do better.
 
 ## 12.1 Internally distinguish graph-edge kinds
 
@@ -1122,7 +1122,7 @@ my initialization depends on this module's initialized values.
 
 A superclass may eventually be both:
 
-```phalcom
+```telos
 class Circle is base.Shape {}
 ```
 
@@ -1132,11 +1132,11 @@ A pure annotation may be interface-only.
 
 Whether the eventual syntax is:
 
-```phalcom
+```telos
 import type .models as models
 ```
 
-or something more Phalcom-specific can be deferred.
+or something more Telos-specific can be deferred.
 
 The **compiler graph representation cannot**.
 
@@ -1148,7 +1148,7 @@ Another consequence of "all imports are statically known" is platform-dependent 
 
 You currently reject:
 
-```phalcom
+```telos
 if System.windows {
     import .windows
 }
@@ -1167,7 +1167,7 @@ without resolving and compiling both modules for every target?
 
 Rust's module system integrates conditional compilation through `cfg`.  Go similarly has build constraints for target-specific source selection.
 
-You do not need to choose Phalcom syntax now, but the dependency graph should eventually support:
+You do not need to choose Telos syntax now, but the dependency graph should eventually support:
 
 ```text
 ImportEdge {
@@ -1181,7 +1181,7 @@ This will also matter for:
 
 - optional dependencies;
 - feature-selected implementations;
-- native versus pure-Phalcom implementations;
+- native versus pure-Telos implementations;
 - test-only dependencies;
 - development-only tooling;
 - architecture-specific modules.
@@ -1204,10 +1204,10 @@ Given:
 
 ```text
 demo/
-├── package.ph
+├── .telos
 └── tools/
-    ├── package.ph
-    └── inspect.ph
+    ├── .telos
+    └── inspect.telos
 ```
 
 you derive:
@@ -1230,9 +1230,9 @@ Worse, if a parent directory becomes a contiguous package later:
 
 ```text
 workspace/
-├── package.ph
+├── .telos
 └── demo/
-    ├── package.ph
+    ├── .telos
     └── ...
 ```
 
@@ -1272,7 +1272,7 @@ Suppose:
 outer/
 ├── project.toml
 └── src/
-    ├── package.ph
+    ├── .telos
     └── vendor/
         └── inner/
             ├── project.toml
@@ -1373,7 +1373,7 @@ Filesystem-defined logical names expose a cross-platform issue that the specific
 If identifiers permit Unicode, questions include:
 
 ```text
-é.ph
+é.telos
 ```
 
 versus differently normalized Unicode spellings.
@@ -1381,8 +1381,8 @@ versus differently normalized Unicode spellings.
 If identifiers are case-sensitive:
 
 ```text
-Foo.ph
-foo.ph
+Foo.telos
+foo.telos
 ```
 
 may coexist on one filesystem and collide on another.
@@ -1393,7 +1393,7 @@ At minimum define:
 
 ```text
 logical identifier comparison
-    = Phalcom identifier semantics
+    = Telos identifier semantics
 
 filesystem lookup
     = source-provider operation
@@ -1426,13 +1426,13 @@ That is reasonable.
 
 But what happens when a module deliberately shadows a core name?
 
-```phalcom
+```telos
 class System {}
 ```
 
 or:
 
-```phalcom
+```telos
 from .testing import System
 ```
 
@@ -1440,15 +1440,15 @@ Now how do you refer to the actual core `System`?
 
 A language with an implicit prelude benefits from also having an explicit canonical path. Rust, for example, has implicitly available prelude names while still having explicit roots such as `std`.
 
-Phalcom should have something analogous:
+Telos should have something analogous:
 
-```phalcom
+```telos
 core.System
 ```
 
 or:
 
-```phalcom
+```telos
 import core
 core.System
 ```
@@ -1465,21 +1465,21 @@ The specification currently groups a selective import of an unknown binding and 
 
 But the compiler has enough information to distinguish:
 
-```phalcom
-// target.ph
+```telos
+// target.telos
 class InternalParser {}
 ```
 
 from:
 
-```phalcom
-// target.ph
+```telos
+// target.telos
 // no InternalParser at all
 ```
 
 So:
 
-```phalcom
+```telos
 from .target import InternalParser
 ```
 
@@ -1498,7 +1498,7 @@ For the second:
 NonExportedImportError:
   `.target` declares `InternalParser`, but the binding is private.
 
-  Defined at target.ph:17.
+  Defined at target.telos:17.
 ```
 
 Likewise add after path privacy:
@@ -1523,7 +1523,7 @@ Python takes a different approach: if ordinary module loading fails, the failing
 
 That allows a later Python import to retry the failed module, but it also means partially performed external side effects may have happened already.
 
-Phalcom's:
+Telos's:
 
 ```text
 Failed
@@ -1586,7 +1586,7 @@ An unrelated module that merely had its interface discovered should remain `Comp
 
 # 21. Add memory-publication semantics to initialization completion
 
-If Phalcom eventually runs execution in parallel, this becomes part of correctness.
+If Telos eventually runs execution in parallel, this becomes part of correctness.
 
 When:
 
@@ -1610,15 +1610,15 @@ Without something equivalent, "initialize once" is insufficient for a parallel r
 
 This:
 
-```phalcom
-// settings.ph
+```telos
+// settings.telos
 var mode = "development"
 export mode
 ```
 
 with:
 
-```phalcom
+```telos
 from .settings import mode
 ```
 
@@ -1653,11 +1653,11 @@ The VM should simply resist the temptation to optimize `from M import x` into a 
 
 ---
 
-# 23. The mandatory `package.ph` is defensible, but invest in tooling
+# 23. The mandatory `.telos` is defensible, but invest in tooling
 
 Rust's 2018 module-system changes are worth examining here. Rust's own Edition Guide says its module system had been a major source of confusion, and Rust changed path rules and removed the previous `mod.rs` requirement for a common filesystem organization.
 
-That is not an argument that Phalcom must remove `package.ph`. The two mechanisms have different semantics: Phalcom's file is an actual package module and façade.
+That is not an argument that Telos must remove `.telos`. The two mechanisms have different semantics: Telos's file is an actual package module and façade.
 
 I would keep the explicit marker.
 
@@ -1665,11 +1665,11 @@ But acknowledge the DX cost in:
 
 ```text
 a/
-    package.ph
+    .telos
     b/
-        package.ph
+        .telos
         c/
-            package.ph
+            .telos
 ```
 
 Tooling needs to make this essentially free.
@@ -1677,7 +1677,7 @@ Tooling needs to make this essentially free.
 For example:
 
 ```text
-phalcom new package foo.bar.baz
+telos new package foo.bar.baz
 ```
 
 should create the markers.
@@ -1692,7 +1692,7 @@ is not a package
 and offer:
 
 ```text
-Create helpers/package.ph
+Create helpers/.telos
 ```
 
 as a one-click code action.
@@ -1707,7 +1707,7 @@ Despite the previous point, I would retain the absolute rejection of split names
 
 Python namespace packages can aggregate multiple physical "portions" and may dynamically reconsider package search locations as the parent search path changes.
 
-That is useful in Python's packaging environment, but it cuts directly against Phalcom's:
+That is useful in Python's packaging environment, but it cuts directly against Telos's:
 
 ```text
 one ModuleId
@@ -1733,7 +1733,7 @@ That would infect the resolver, compiler cache keys, LSP project model, module-p
 
 Keep:
 
-```phalcom
+```telos
 from geometry import *
 ```
 
@@ -1741,7 +1741,7 @@ illegal.
 
 Keep:
 
-```phalcom
+```telos
 export *
 ```
 
@@ -1761,7 +1761,7 @@ I agree it is safe to defer.
 
 For package façades:
 
-```phalcom
+```telos
 from .point import Point
 from .vector import Vector
 
@@ -1772,7 +1772,7 @@ will become repetitive.
 
 Eventually:
 
-```phalcom
+```telos
 export Point from .point
 export Vector from .vector
 ```
@@ -1783,7 +1783,7 @@ No need to complicate v1 for this.
 
 The same applies to grouped imports:
 
-```phalcom
+```telos
 from geometry import (
     Point,
     Vector,
@@ -1800,16 +1800,16 @@ Pure grammar ergonomics can be added without altering semantic foundations.
 
 Rust's 2018 redesign specifically simplified inconsistencies between `use` paths and other paths. Its documentation describes the earlier consequences as counterintuitive and confusing.
 
-Phalcom is currently doing well here:
+Telos is currently doing well here:
 
-```phalcom
+```telos
 import .base as base
 class Circle is base.Shape {}
 ```
 
 and:
 
-```phalcom
+```telos
 const x: base.Shape = ...
 ```
 
@@ -1845,8 +1845,8 @@ The specification's example is useful enough to trace explicitly.
 
 Given:
 
-```phalcom
-// geometry/package.ph
+```telos
+// geometry/.telos
 
 from .point import Point, origin
 from .vector import Vector
@@ -1857,8 +1857,8 @@ export Point, origin, Vector, Shape, Circle
 
 and:
 
-```phalcom
-// geometry/shapes/package.ph
+```telos
+// geometry/shapes/.telos
 
 from .base import Shape
 from .circle import Circle
@@ -1868,8 +1868,8 @@ export Shape, Circle
 
 and:
 
-```phalcom
-// geometry/shapes/circle.ph
+```telos
+// geometry/shapes/circle.telos
 
 from .base import Shape
 from ..point import Point
@@ -1884,14 +1884,14 @@ under current §56:
 request geometry.point
         │
         ▼
-initialize geometry/package.ph
+initialize geometry/.telos
         │
         ├── request geometry.point
         ├── request geometry.vector
         └── request geometry.shapes
                       │
                       ▼
-             initialize shapes/package.ph
+             initialize shapes/.telos
                       │
                       ├── base
                       └── circle
@@ -1917,7 +1917,7 @@ while:
 request geometry
         │
         ▼
-initialize geometry/package.ph
+initialize geometry/.telos
         │
         ├── geometry.point
         ├── geometry.vector
@@ -1980,7 +1980,7 @@ Conceptually:
 
 `Linked` is useful because it makes explicit the point where:
 
-```phalcom
+```telos
 from .a import A
 ```
 
@@ -2092,20 +2092,20 @@ This decomposition directly reflects the abstractions the specification already 
 
 # 31. Language-history comparison
 
-The useful comparison is not "which language should Phalcom imitate?" but "which mistakes have already demonstrated their cost?"
+The useful comparison is not "which language should Telos imitate?" but "which mistakes have already demonstrated their cost?"
 
-| Language/system | Historical pressure | Lesson for Phalcom |
+| Language/system | Historical pressure | Lesson for Telos |
 |---|---|---|
-| Python | Implicit-relative behavior was replaced with explicit relative imports; executable package modules required special handling around `__main__`.  | Phalcom's explicit relative syntax and stable entry-module identity are correct. |
+| Python | Implicit-relative behavior was replaced with explicit relative imports; executable package modules required special handling around `__main__`.  | Telos's explicit relative syntax and stable entry-module identity are correct. |
 | Python | Import paths, mutable import caches, package initialization, and partial modules make import identity/loading highly dynamic.  | Keep deterministic project universes and avoid ambient path mutation. |
 | Python typing | Annotation dependencies and runtime imports can collide badly, especially with circular references.  | Distinguish interface/type edges from runtime initialization edges. |
 | Rust | Module/path rules were confusing enough that the 2018 edition deliberately simplified them and removed common `mod.rs` requirements.  | Keep one path-resolution model; make explicit package markers tooling-cheap. |
 | Rust | `pub use` deliberately decouples public API topology from implementation topology.  | Keep package façades and explicit re-exports. |
 | Rust/Cargo | Multiple resolved dependency versions produce distinct type identities and can leak compatibility hazards across APIs.  | Define `ProjectInstanceId` and duplicate-instance type identity before package management ships. |
 | Go | Identifier visibility alone proved insufficient for implementation encapsulation, motivating `internal` package boundaries.  | Do not defer module-path privacy. |
-| Go | Imports define package dependencies and package cycles are prohibited.  | Phalcom can support cycles, but must accept that it therefore needs substantially stronger linker/init machinery. |
-| ECMAScript | Imports are linked as indirect bindings; cyclic module records have explicit link/evaluation phases.  | Phalcom's binding cells/interface-before-init design is sound. |
-| ECMAScript | Module namespace objects have specialized semantics rather than behaving like arbitrary ordinary objects.  | Phalcom must explicitly solve export-name vs `Module`-protocol selector collisions. |
+| Go | Imports define package dependencies and package cycles are prohibited.  | Telos can support cycles, but must accept that it therefore needs substantially stronger linker/init machinery. |
+| ECMAScript | Imports are linked as indirect bindings; cyclic module records have explicit link/evaluation phases.  | Telos's binding cells/interface-before-init design is sound. |
+| ECMAScript | Module namespace objects have specialized semantics rather than behaving like arbitrary ordinary objects.  | Telos must explicitly solve export-name vs `Module`-protocol selector collisions. |
 | Node packages | Package `"exports"` was added to encapsulate subpaths and provide stronger API/semver guarantees.  | Public module paths need declaration now, before deep imports become ecosystem contracts. |
 
 ---
@@ -2157,7 +2157,7 @@ Recommended:
 Containing packages are resolved, declared, and registered
 outermost-to-innermost before a nested target module.
 
-A containing package's package.ph executes only when that package
+A containing package's .telos executes only when that package
 is itself a runtime dependency.
 
 Logical containment alone does not imply initialization dependency.
@@ -2196,7 +2196,7 @@ Submodule/subpackage path visibility is explicitly declared.
 Current:
 
 ```text
-Phalcom may establish a live import without reading the value.
+Telos may establish a live import without reading the value.
 ```
 
 Recommended:
@@ -2272,7 +2272,7 @@ Module metadata and loader/runtime administration are accessed through
 the reflection/metaobject API and do not consume ordinary export names.
 ```
 
-That is the cleanest model for Phalcom.
+That is the cleanest model for Telos.
 
 ---
 
@@ -2315,7 +2315,7 @@ Both remove state-machine complexity instead of adding it.
 
 # 34. A cleaner final mental model
 
-I think Phalcom should ultimately be described like this:
+I think Telos should ultimately be described like this:
 
 ```text
 Project graph
@@ -2366,12 +2366,12 @@ With these changes, suppose:
 geometry/
 ├── project.toml
 └── src/
-    ├── package.ph
-    ├── point.ph
-    ├── vector.ph
+    ├── .telos
+    ├── point.telos
+    ├── vector.telos
     └── internal/
-        ├── package.ph
-        └── cache.ph
+        ├── .telos
+        └── cache.telos
 ```
 
 Root package:
@@ -2388,9 +2388,9 @@ public module .point
 public module .vector
 ```
 
-`cache.ph`:
+`cache.telos`:
 
-```phalcom
+```telos
 class Cache {}
 
 export Cache
@@ -2406,19 +2406,19 @@ It does **not** say:
 
 So externally:
 
-```phalcom
+```telos
 from geometry import Point
 ```
 
 works.
 
-```phalcom
+```telos
 import geometry.point
 ```
 
 works.
 
-```phalcom
+```telos
 import geometry.internal.cache
 ```
 
@@ -2430,7 +2430,7 @@ ModulePathNotExportedError
 
 Internally, another module in the same project can still write:
 
-```phalcom
+```telos
 from .internal.cache import Cache
 ```
 
@@ -2442,13 +2442,13 @@ That is a much more complete definition of encapsulation.
 
 I would characterize the attached specification as **architecturally excellent but not yet safe to freeze as the final semantic target**.
 
-The parts most worth preserving are the ones where Phalcom is deliberately more explicit than Python: one canonical module identity, logical imports, no ambient search paths, no implicit relative imports, no automatic child-module package members, no wildcard namespace merging, private-by-default bindings, explicit re-export, package façades, live binding cells, and interface discovery before runtime execution. Those collectively give the compiler and LSP an unusually strong semantic substrate.
+The parts most worth preserving are the ones where Telos is deliberately more explicit than Python: one canonical module identity, logical imports, no ambient search paths, no implicit relative imports, no automatic child-module package members, no wildcard namespace merging, private-by-default bindings, explicit re-export, package façades, live binding cells, and interface discovery before runtime execution. Those collectively give the compiler and LSP an unusually strong semantic substrate.
 
 The decisions I would reopen now are much narrower but much more consequential:
 
 1. **Add module-path privacy now.** This is the single biggest compatibility hazard in the current text.
 2. **Remove source-position scheduling of static import initialization.** Static imports should behave like dependency declarations, not disguised top-level effect statements.
-3. **Do not execute ancestor `package.ph` modules simply because a descendant is imported.** Register/link the package chain; execute package modules only when they are actual runtime dependencies.
+3. **Do not execute ancestor `.telos` modules simply because a descendant is imported.** Register/link the package chain; execute package modules only when they are actual runtime dependencies.
 4. **Specify scheduler-aware concurrent initialization before fibers and modules meet in production.**
 5. **Separate the module export namespace from the `Module` object's reflective/runtime protocol**, or export names will collide with ordinary selectors.
 6. **Make `ResolvedProjectId`/`ProjectInstanceId` genuinely normative and opaque**, including duplicate dependency-instance semantics.
@@ -2457,4 +2457,4 @@ The decisions I would reopen now are much narrower but much more consequential:
 9. **Make standalone identity's weaker stability explicit**, and precisely define nested-project ownership.
 10. **Abstract physical canonicalization behind a `SourceId`/source-provider layer** rather than baking real filesystem paths into the future compiled-module architecture.
 
-With those revisions, I would be comfortable treating the rest of this model as the long-term Phalcom module architecture. More importantly, it would become a remarkably coherent foundation for the other things Phalcom is moving toward: optional correctness-relevant typing, static superclass/type resolution, incremental LSP analysis, compiled caches, package distribution, fibers/concurrency, and eventually native/AOT compilation. The module system would cease being merely a loader and become what it should be in Phalcom: the semantic ownership and identity layer underneath the compiler, runtime, type system, and tooling.
+With those revisions, I would be comfortable treating the rest of this model as the long-term Telos module architecture. More importantly, it would become a remarkably coherent foundation for the other things Telos is moving toward: optional correctness-relevant typing, static superclass/type resolution, incremental LSP analysis, compiled caches, package distribution, fibers/concurrency, and eventually native/AOT compilation. The module system would cease being merely a loader and become what it should be in Telos: the semantic ownership and identity layer underneath the compiler, runtime, type system, and tooling.

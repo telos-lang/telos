@@ -135,7 +135,7 @@ The Zod schema already anticipates richer symbols, signature spans, declaration 
 
 A third finding is:
 
-[`phalcom-compiler-artifact/src/presentation.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-compiler-artifact/src/presentation.rs?utm_source=chatgpt.com)
+[`telos-compiler-artifact/src/presentation.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-compiler-artifact/src/presentation.rs?utm_source=chatgpt.com)
 
 Its retained records are keyed by canonical stable documentation owners and carry authored documentation. That is valuable infrastructure worth preserving, but it is insufficient as the complete API documentation representation.
 
@@ -947,7 +947,7 @@ version = "0.1.0"
 [lib]
 ```
 
-In [`phalcom-modules/src/manifest.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-modules/src/manifest.rs?utm_source=chatgpt.com), the shared manifest validator declares:
+In [`telos-modules/src/manifest.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-modules/src/manifest.rs?utm_source=chatgpt.com), the shared manifest validator declares:
 
 ```
 const RESERVED_NAMESPACES: [&str; 3] =
@@ -1029,7 +1029,7 @@ The important requirements are:
 - The same policy is used by Archon, compiler project loading, and LSP.
 - The privilege must not be inferred from a filename or working directory alone.
 
-The exact authority can be established through an existing trusted built-in project marker or an explicitly validated repository development context. Before introducing a new privileged identity format, audit existing `phalcom-modules` built-in loading and toolchain source identity handling to reuse their authority.
+The exact authority can be established through an existing trusted built-in project marker or an explicitly validated repository development context. Before introducing a new privileged identity format, audit existing `telos-modules` built-in loading and toolchain source identity handling to reuse their authority.
 
 ### 10.5 Built-in development mode vs normal user mode
 
@@ -1471,7 +1471,7 @@ I would not spend an advanced implementation agent's main effort on visual CSS p
 Proposed file organization, retaining existing modules where possible:
 
 ```
-phalcom-semantic/
+telos-semantic/
 └── src/
     ├── documentation/             # Existing authored docs
     └── api_surface/               # New semantic API projection
@@ -1482,7 +1482,7 @@ phalcom-semantic/
         ├── ownership.rs
         └── relationships.rs
 
-phalcom-compiler-artifact/
+telos-compiler-artifact/
 └── src/
     └── presentation/
         ├── mod.rs
@@ -1490,7 +1490,7 @@ phalcom-compiler-artifact/
         ├── v2.rs
         └── validation.rs
 
-phalcom-core/
+telos-core/
 └── src/modules/
     ├── package_documentation.rs
     └── api_documentation.rs       # Composition/projection
@@ -1524,7 +1524,7 @@ apps/telos-docs/
         ├── api-index.ts
         └── symbol-routing.ts
 
-phalcom-modules/
+telos-modules/
 └── src/
     └── manifest.rs               # Trusted built-in authority
 

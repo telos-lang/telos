@@ -6,7 +6,7 @@
 --- docs/spec/current/modules.md ---
 # Modules & Imports
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 **Governing ADRs:**
 [TDR — A module is a file; exports are public by default; imports are qualified, selective, or aliased](../../../decisions/retired/modules-as-files-with-public-by-default-imports.md)
@@ -15,26 +15,26 @@ Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
 (Draft 0.1 narrowing: relative file-path resolution + whole-module binding;
 `Module#doesNotUnderstand(_)` floor amendment)
 
-`import` gives a Phalcom program a way to name, resolve, load, and bind another
+`import` gives a Telos program a way to name, resolve, load, and bind another
 compilation unit as a first-class [`Module`](object-model.md) namespace value —
 open-question [Q8](open-questions.md).
 
 ## 1. A module is a file
 
-Every `.ph` file is a module. Its top level — every `var`/`let`/`class` it
+Every `.telos` file is a module. Its top level — every `var`/`let`/`class` it
 declares — becomes that module's members (TDR-0024 §1). The core library
-(`core.ph`) is the module that happens to be auto-imported into every
+(`core.telos`) is the module that happens to be auto-imported into every
 compilation unit; a user module differs only in that you name it explicitly.
 
 ## 2. Resolution — relative file path (DEC-U15, TDR-0039)
 
-```phalcom
+```telos
 import "./geometry/point" as Point
 ```
 
 The path string is resolved **relative to the importing file's own
 directory** — never the process's current directory, never the program
-entry's directory. A `.ph` extension is appended if the string does not
+entry's directory. A `.telos` extension is appended if the string does not
 already carry one. The resolved path is canonicalized before use, so two
 different spellings of the same file (`"./a"` from one importer, `"../lib/a"`
 from another) resolve to the **same** canonical key and therefore the same
@@ -46,7 +46,7 @@ attempted-path-naming error if no such file exists; it never panics.
 
 ## 3. Binding — whole module (DEC-U15, TDR-0039)
 
-```phalcom
+```telos
 import "path" as Name
 ```
 
@@ -63,7 +63,7 @@ A `Module` is an ordinary heap value (object-model.md §4). Its members are
 reached through **ordinary sends**, exactly like any other object — never a
 compiler-only qualified-name rewrite:
 
-```phalcom
+```telos
 import "./math" as Math
 System.print(Math.pi)          // a zero-arg getter send
 System.print(Math.distance(1, 2))  // forwards to the member's own `call`
@@ -128,9 +128,9 @@ languages.
 
 ## 9. Not yet in scope (DEFERRED)
 
-- **Compiled-bytecode imports.** `import` resolves to and compiles a `.ph`
+- **Compiled-bytecode imports.** `import` resolves to and compiles a `.telos`
   **source** file only. Loading a precompiled bytecode unit needs a bytecode
-  verifier Phalcom does not have yet — loading unverified bytecode is a
+  verifier Telos does not have yet — loading unverified bytecode is a
   security hole. The `VM::import_module` resolve → obtain-a-compiled-chunk →
   instantiate-`Module` seam stays abstract enough for a future verified source
   to slot in behind it.

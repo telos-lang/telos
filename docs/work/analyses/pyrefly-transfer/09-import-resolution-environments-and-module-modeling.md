@@ -4,7 +4,7 @@
 
 This dossier defines the module boundary that semantic analysis consumes. It covers canonical module identity, import tracking, interfaces, re-exports, aliases, missing environments, dependency phases, builtins, and runtime/native edges.
 
-The transfer decision is that Phalcom already has a stronger module foundation than a generic “import graph.” Its resolver, interfaces, reference graph, semantic graph, runtime dependency graph, builtin catalog, and project universe should remain authoritative. Pyrefly supplies useful demand and invalidation ideas, but it must not replace Phalcom's logical module model.
+The transfer decision is that Telos already has a stronger module foundation than a generic “import graph.” Its resolver, interfaces, reference graph, semantic graph, runtime dependency graph, builtin catalog, and project universe should remain authoritative. Pyrefly supplies useful demand and invalidation ideas, but it must not replace Telos's logical module model.
 
 ## 2. Evidence boundary and pinned source
 
@@ -17,11 +17,11 @@ The transfer decision is that Phalcom already has a stronger module foundation t
 | Staged module products | pyrefly/lib/state/steps.rs |
 | Module load and module state | pyrefly/lib/state/module.rs |
 | Pyrefly LSP import/type resolution | pyrefly/lib/state/lsp.rs |
-| Phalcom resolver and interface cache | phalcom-modules/src/resolver.rs |
-| Phalcom interface and export products | phalcom-modules/src/interface.rs |
-| Phalcom source canonicalization | phalcom-modules/src/source.rs |
-| Phalcom import/reference/semantic/runtime graphs | phalcom-modules/src/graph.rs, module_graph.rs |
-| Phalcom module and linker tests | phalcom-modules/tests/integration.rs, linker.rs, graph.rs, repair_regressions.rs |
+| Telos resolver and interface cache | telos-modules/src/resolver.rs |
+| Telos interface and export products | telos-modules/src/interface.rs |
+| Telos source canonicalization | telos-modules/src/source.rs |
+| Telos import/reference/semantic/runtime graphs | telos-modules/src/graph.rs, module_graph.rs |
+| Telos module and linker tests | telos-modules/tests/integration.rs, linker.rs, graph.rs, repair_regressions.rs |
 
 Source mirror: [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://github.com/facebook/pyrefly/tree/43467e64e36550f232a18e89f24fda79b1020b6).
 
@@ -29,7 +29,7 @@ Source mirror: [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://
 
 An import is not one dependency. Pyrefly distinguishes existence, name existence, metadata, wildcard, re-export, class, type-alias, and export-origin dependencies. This lets a change to one module invalidate only consumers whose demanded fact can change.
 
-Phalcom models several dimensions explicitly:
+Telos models several dimensions explicitly:
 
 - canonical logical ModuleId;
 - project universe and source provider;
@@ -39,7 +39,7 @@ Phalcom models several dimensions explicitly:
 - interface versus runtime dependency phase;
 - semantic SCCs distinct from runtime initialization cycles.
 
-**PROPOSED / PHALCOM:** keep these products distinct and add an environment status to every module interface. A missing or partial environment should degrade dependent semantic facts to unresolved/unknown states while retaining the import edge and diagnostic explanation. It must not collapse all missing-dependency behavior into an empty module.
+**PROPOSED / TELOS:** keep these products distinct and add an environment status to every module interface. A missing or partial environment should degrade dependent semantic facts to unresolved/unknown states while retaining the import edge and diagnostic explanation. It must not collapse all missing-dependency behavior into an empty module.
 
 ## 4. Pyrefly execution path
 
@@ -92,7 +92,7 @@ Module state combines:
 
 The distinction between ModuleNotFound, Evicted, and Available matters to callers.
 
-### Phalcom resolver and interfaces
+### Telos resolver and interfaces
 
 ModuleResolver has:
 
@@ -114,7 +114,7 @@ UnlinkedModuleInterface contains:
 
 Linked interfaces resolve export targets to bindings or modules.
 
-### Phalcom graph products
+### Telos graph products
 
 The module graph stores forward edges, reverse importers, and unresolved candidates. Edges preserve binding, import path, edge kind, phase, and source range.
 
@@ -204,7 +204,7 @@ ImportKey {
 
 The key must include the importer for relative imports and package exposure. A path-only cache is incorrect when two projects or roots expose different logical modules.
 
-Negative cache entries must be generation-scoped. Existing regression coverage in phalcom-modules tests verifies that a new provider generation does not retain an old missing-path result.
+Negative cache entries must be generation-scoped. Existing regression coverage in telos-modules tests verifies that a new provider generation does not retain an old missing-path result.
 
 ## 8. Ownership and concurrency
 
@@ -300,11 +300,11 @@ Rules:
 - import outside package exposure is a resolution error, not a missing file;
 - legacy or reserved roots remain explicit policy errors.
 
-Phalcom already tests runtime self and multi-node cycles, semantic SCC retention, manifest cycle diagnostics, exposure, missing paths, and legacy core import rejection. Preserve those distinctions in any new incremental layer.
+Telos already tests runtime self and multi-node cycles, semantic SCC retention, manifest cycle diagnostics, exposure, missing paths, and legacy core import rejection. Preserve those distinctions in any new incremental layer.
 
-## 12. Phalcom mapping
+## 12. Telos mapping
 
-| Pyrefly mechanism | Phalcom mapping |
+| Pyrefly mechanism | Telos mapping |
 | --- | --- |
 | ModuleDeps and ModuleDep | ImportEdge plus named dependency facts |
 | module require/epoch | project/source/interface revisions |
@@ -320,7 +320,7 @@ Phalcom already tests runtime self and multi-node cycles, semantic SCC retention
 
 Do not copy:
 
-- Python-specific import fallback or stub precedence without a Phalcom rule;
+- Python-specific import fallback or stub precedence without a Telos rule;
 - an empty synthetic module for every missing import;
 - Pyrefly's framework-specific dependency flags;
 - one graph for interface, semantic, and runtime dependencies;
@@ -329,7 +329,7 @@ Do not copy:
 - wildcard invalidation hidden inside a generic “module changed” flag;
 - re-export behavior inferred from runtime execution alone.
 
-## 14. Proposed Phalcom data structures
+## 14. Proposed Telos data structures
 
 ~~~text
 ModuleAvailability {
@@ -413,7 +413,7 @@ Required tests:
 
 Current anchors:
 
-- phalcom-modules/tests/integration.rs;
+- telos-modules/tests/integration.rs;
 - linker.rs;
 - interface_extraction.rs;
 - graph.rs;
@@ -446,7 +446,7 @@ Acceptance metrics:
 
 ## 19. Risks and open questions
 
-- Does Phalcom need source/stub/library precedence, or is ProjectUniverse already sufficient?
+- Does Telos need source/stub/library precedence, or is ProjectUniverse already sufficient?
 - Which builtins are module interfaces versus native descriptors?
 - Should partial environments be publishable to LSP before all dependencies resolve?
 - How are reflection exports represented without pretending they are statically closed?
@@ -459,7 +459,7 @@ These remain **OPEN / UNVERIFIED** where current sources do not specify the fina
 ## 20. Final transfer checklist
 
 - [x] Pyrefly demand-sensitive module dependencies identified.
-- [x] Phalcom resolver, interfaces, canonical keys, and graph layers mapped.
+- [x] Telos resolver, interfaces, canonical keys, and graph layers mapped.
 - [x] Missing and partial environments modeled explicitly.
 - [x] Semantic and runtime cycle policies kept separate.
 - [x] Negative cache generation scope recorded.

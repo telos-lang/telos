@@ -19,8 +19,8 @@ The implementation must preserve the governing Telos architecture:
 The existing canonical package shells are:
 
 ```text
-phalcom-core/core/universe/src/math/
-phalcom-core/core/universe/src/random/
+telos-core/core/universe/src/math/
+telos-core/core/universe/src/random/
 ```
 
 and the Universe root already exposes/imports/exports them. Extend those canonical modules rather than introducing alternate namespaces.
@@ -554,32 +554,32 @@ to `math` in v1. Those belong more naturally to ordering/generic utility abstrac
 A likely layout:
 
 ```text
-phalcom-core/core/universe/src/math/
-├── package.ph
-├── float_kernel.ph
-└── integer.ph
+telos-core/core/universe/src/math/
+├── .telos
+├── float_kernel.telos
+└── integer.telos
 ```
 
 Possible responsibilities:
 
 ```text
-package.ph
+.telos
     public constants
     imports hidden sibling declarations
     family captures
     exports
 
-float_kernel.ph
+float_kernel.telos
     native FloatMathKernel declaration and source-authored angle helpers
 
-integer.ph
+integer.telos
     source-authored gcd/lcm/isqrt families
 ```
 
 Native implementation:
 
 ```text
-phalcom-core/src/primitive/math.rs
+telos-core/src/primitive/math.rs
 ```
 
 The exact Rust file/module location should follow existing primitive-registration conventions discovered in the repository.
@@ -587,7 +587,7 @@ The exact Rust file/module location should follow existing primitive-registratio
 Do not create a special architecture just because the package is named `math`.
 
 Both implementation children are registered in the Universe graph but are
-not exposed by `math/package.ph`; only relative imports inside the package may
+not exposed by `math/.telos`; only relative imports inside the package may
 reach them. Exact Family capture remains the public callable representation.
 The current `Family.receiver` reflection can reveal the `FloatMathKernel`
 receiver; this is accepted technical debt for this slice, not an opacity
@@ -595,7 +595,7 @@ guarantee.
 
 ---
 
-# 10. Illustrative `math/package.ph`
+# 10. Illustrative `math/.telos`
 
 Treat syntax details as subject to the exact current package import/export grammar, but preserve this architecture:
 
@@ -1563,20 +1563,20 @@ Do not add those in the first slice unless the base implementation is already st
 Recommended source layout:
 
 ```text
-phalcom-core/core/universe/src/random/
-├── package.ph
-├── generator.ph
-├── xoshiro256pp.ph
-├── distribution.ph
-├── uniform.ph
-├── bernoulli.ph
-└── secure.ph
+telos-core/core/universe/src/random/
+├── .telos
+├── generator.telos
+├── xoshiro256pp.telos
+├── distribution.telos
+├── uniform.telos
+├── bernoulli.telos
+└── secure.telos
 ```
 
 Native implementation:
 
 ```text
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 or the corresponding established primitive-module location.
@@ -1584,25 +1584,25 @@ or the corresponding established primitive-module location.
 Expected ownership:
 
 ```text
-generator.ph
+generator.telos
     Generator trait
     derived operations
 
-xoshiro256pp.ph
+xoshiro256pp.telos
     deterministic source-authored PRNG
     SplitMix64 seed expansion
     64-bit helpers
 
-distribution.ph
+distribution.telos
     Distribution trait
 
-uniform.ph
+uniform.telos
     UniformInt
 
-bernoulli.ph
+bernoulli.telos
     Bernoulli
 
-secure.ph
+secure.telos
     SecureRandom source declaration
     source helper methods where possible
 
@@ -1616,7 +1616,7 @@ These are valuable standard-library dogfooding targets.
 
 ---
 
-# 34. Proposed `random/package.ph`
+# 34. Proposed `random/.telos`
 
 Conceptually:
 

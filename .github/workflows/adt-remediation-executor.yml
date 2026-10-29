@@ -34,9 +34,9 @@ jobs:
           } 2>&1 | tee .adt-debug/environment.txt
 
           set +e
-          cargo +stable test -p phalcom-core --test core adt -- --list 2>&1 | tee .adt-debug/core-adt-list.txt
+          cargo +stable test -p telos-core --test core adt -- --list 2>&1 | tee .adt-debug/core-adt-list.txt
           list_status=${PIPESTATUS[0]}
-          cargo +stable test -p phalcom-core --test core adt 2>&1 | tee .adt-debug/core-adt.txt
+          cargo +stable test -p telos-core --test core adt 2>&1 | tee .adt-debug/core-adt.txt
           status=${PIPESTATUS[0]}
           set -e
 

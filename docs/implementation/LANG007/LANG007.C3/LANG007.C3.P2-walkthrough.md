@@ -45,7 +45,7 @@ The regression set is in `foundations::type_annotations`:
 | Free-capture substitution containing a nested lambda application | `free_capture_specialization_threads_nested_lambda_applications` |
 | Higher-kinded application | `higher_kinded_type_lambda_applies_constructor_and_argument` |
 
-The exact command `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations -- --nocapture` selected 49 tests and passed 49/49. A source search found no whole `TypeLambdaArena` clone under `phalcom-semantic/src/types`.
+The exact command `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_annotations -- --nocapture` selected 49 tests and passed 49/49. A source search found no whole `TypeLambdaArena` clone under `telos-semantic/src/types`.
 
 ## Final focused evidence
 
@@ -67,7 +67,7 @@ The exact command `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic 
 | CV-P2-14, associated declaration/specialization | `adts::associated` (22 passed, 5 fixture-gated ignored), plus associated owner metadata/import tests. |
 | CV-P2-15, unified `::` collision authority | Associated-surface collision introduction/removal and cold-parity cases in `incremental::type_members` pass. |
 | CV-P2-16, trait boundary | The unsupported static-domain trait binder produces the targeted diagnostic and withholds invalid evidence; two trait-suite dependency failures are documented as predecessor baselines in the checkpoint. |
-| CV-P2-17, metadata round trip | `phalcom-type-meta` (14) passes; 24/25 semantic metadata tests pass, with one clean-predecessor failure described below. |
+| CV-P2-17, metadata round trip | `telos-type-meta` (14) passes; 24/25 semantic metadata tests pass, with one clean-predecessor failure described below. |
 | CV-P2-18, incremental/cold parity | `incremental::type_members` (23), `incremental::adts` (13 passed, 3 gated ignored), imported provider edits (14), and source index (22) pass. |
 | CV-P2-19, runtime-negative boundary | Runtime isolation audit finds no static evaluator or runtime static-case invocation; runtime-negative test evidence is recorded in the checkpoint. |
 | CV-P2-20, C1/C2 regression | P1/P2 prerequisite evidence is recorded in the checkpoint; the focused pack/kind/application regression groups pass. |
@@ -78,8 +78,8 @@ Additional final commands passed: `foundations::generics_core` (8),
 `foundations::substitution` (7), `foundations::kinds` (18),
 `adts::associated` (22 passed, 5 gated ignored), `integration::imported_resolution`
 (14), `integration::source_index` (22), `incremental::type_members` (23),
-`incremental::adts` (13 passed, 3 gated ignored), `phalcom-type-meta` schema tests
-(14), and `cargo check -p phalcom-core`.
+`incremental::adts` (13 passed, 3 gated ignored), `telos-type-meta` schema tests
+(14), and `cargo check -p telos-core`.
 
 The repository demonstrates metadata export/validation and canonical workspace/module
 linking with stable provider identity. It does not contain a separate general

@@ -14,8 +14,8 @@ deferred_reason: null
 ---
 # TYPE003.C1.P3 — callable invocation and function runtime
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Scope:** Implementation-ready coding task-set
 **Execution:** Coding task 2 of 3; requires Task Set 2 complete
 **Primary areas:** primitive ABI, argument transport, Function gateway, Closure rest execution, BoundMethod/Method activation, Family routing, native rest, access authority, flat VM activation
@@ -268,7 +268,7 @@ Native rest implementations consume `ArgumentView`; they need not materialize us
 
 Install one canonical Function base-family gateway:
 
-```phalcom
+```telos
 call(***arguments)
 ```
 
@@ -282,13 +282,13 @@ Do not synthesize per-signature Methods on Closure/BoundMethod/Family.
 
 Preserve:
 
-```phalcom
+```telos
 f(a, b)
 ```
 
 as ordinary message syntax equivalent to:
 
-```phalcom
+```telos
 f.call(a, b)
 ```
 
@@ -312,7 +312,7 @@ No user-extensible Function subclass exists.
 
 Given:
 
-```phalcom
+```telos
 const f = |head, *tail| {
     ...
 }
@@ -346,7 +346,7 @@ Do not materialize a complete pack merely because `Function#call` is a `***` gat
 
 These are all legal syntax:
 
-```phalcom
+```telos
 f(*values)
 f(**labels)
 f(***arguments)
@@ -429,7 +429,7 @@ execute primitive with explicit callee Method context
 
 Replace positional-List transport with complete rest:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -453,13 +453,13 @@ A separately named synchronous Rust helper may remain for host code that truly r
 
 Canonical semantic definition:
 
-```phalcom
+```telos
 function.callWith(pack)
 ```
 
 is exactly:
 
-```phalcom
+```telos
 function(***pack)
 ```
 
@@ -479,7 +479,7 @@ Current Family callability through intentional `doesNotUnderstand` misses is ret
 
 For:
 
-```phalcom
+```telos
 const f = obj::name
 f(a, label: b)
 ```

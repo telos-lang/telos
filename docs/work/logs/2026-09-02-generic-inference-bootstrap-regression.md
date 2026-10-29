@@ -39,7 +39,7 @@ The failure had four related but separable parts:
 The minimal reproducer was:
 
 ```text
-phalcom-core/src/product.rs
+telos-core/src/product.rs
 empty_products_normalize_to_unit_without_heap_allocation
 ```
 
@@ -50,7 +50,7 @@ during `VM::new()`.
 The Either runtime test initially reported the same stack overflow:
 
 ```text
-phalcom-core/tests/core/either/runtime.rs
+telos-core/tests/core/either/runtime.rs
 either::runtime::either_runtime_surface_produces_expected_values
 ```
 
@@ -157,7 +157,7 @@ remaining failure was after compilation, between C and D, and surfaced as an
 Pattern class tests in:
 
 ```text
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/patterns.rs
 ```
 
 were emitting ordinary `GetGlobal` references for linked prelude classes.
@@ -180,19 +180,19 @@ rigid caller parameters flexible.
 
 Production changes were limited to:
 
-- `phalcom-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/inference.rs`
   - Added recursive `term_for_expected` contextual-term rewriting.
   - Made deferred `var_terms` insertion idempotent.
   - Added non-progress protection for canonical structural unification and
     supertype projection.
   - Split canonical subtype handling into directional branches.
   - Kept rigid canonical parameters pending instead of instantiating them.
-- `phalcom-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/call.rs`
   - Passed rewritten inference terms into generic callable argument
     expectations.
-- `phalcom-core/src/compiler/lib/patterns.rs`
+- `telos-core/src/compiler/lib/patterns.rs`
   - Routed class references through linked/global reference emission.
-- `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- `telos-semantic/tests/semantic/foundations/inference.rs`
   - Added direct solver regression coverage.
 
 Temporary EITHER phase markers and VM-size diagnostics were removed after
@@ -220,14 +220,14 @@ state publication, and contextual higher-order inference.
 The following evidence was collected from the final fix revision:
 
 ```text
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 Passed semantic unit and integration suites: 58 unit tests, 949 integration
 tests, and 54 ignored tests.
 
 ```text
-RUSTFLAGS='' cargo test -p phalcom-core \
+RUSTFLAGS='' cargo test -p telos-core \
   empty_products_normalize_to_unit_without_heap_allocation \
   -- --nocapture
 ```
@@ -236,7 +236,7 @@ Passed with the existing 32 MiB test stack. No stack-size increase was used as
 the fix.
 
 ```text
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   either::runtime::either_runtime_surface_produces_expected_values \
   -- --nocapture
 ```
@@ -244,7 +244,7 @@ RUSTFLAGS='' cargo test -p phalcom-core --test core \
 Passed.
 
 ```text
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   either:: -- --nocapture
 ```
 

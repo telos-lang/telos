@@ -29,7 +29,7 @@ are bounded count/sum/max summaries, not unbounded event retention.
 
 ## Derived values
 
-`phalcom-perf profile show` calculates ratios only when the report contains the
+`telos-perf profile show` calculates ratios only when the report contains the
 required counters and a nonzero denominator:
 
 - source traversal: statement visits / unique top-level statements;
@@ -44,7 +44,7 @@ Unavailable values carry a reason rather than a fabricated zero.
 
 ## Profile attachment and comparison
 
-`phalcom-perf profile capture` stores a profile-only elapsed-time sample under
+`telos-perf profile capture` stores a profile-only elapsed-time sample under
 `target/perf/profiles/`. A profile may also be attached as
 `internal-profile.json` in a process-sample directory under `target/perf/runs/`;
 attachment checks the report's source revision and dirty state against the

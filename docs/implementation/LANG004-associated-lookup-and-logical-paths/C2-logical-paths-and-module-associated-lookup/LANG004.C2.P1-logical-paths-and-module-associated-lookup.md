@@ -15,9 +15,9 @@ deferred_reason: Awaiting the associated-reference migration in LANG004.C1.
 
 # LANG004.C2.P1 — logical paths and module-associated lookup
 
-## Phalcom Logical `::` Paths and Module/Package Associated Lookup — Patch-Grade Implementation Specification
+## Telos Logical `::` Paths and Module/Package Associated Lookup — Patch-Grade Implementation Specification
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Baseline HEAD:** `288da3f5da322dba60d0be9dfa4b52f5f1505d2f` (`chore(repo): fix formatting drift`, 2026-09-09)  
 **Repository visibility:** GitHub remote state was inspected. Local uncommitted working-tree state was not observable. Before implementation, compare the local checkout to this revision and follow the repository-drift procedure below if primary symbols or ownership boundaries have changed.
@@ -32,7 +32,7 @@ This specification implements two ordered changes.
 
 First, migrate logical source paths used by module declarations from dotted component traversal to `::` component traversal while preserving leading relative-dot anchors:
 
-```phalcom
+```telos
 from app::support::graph::algorithms import (DFS, BFS)
 from .errors::result import Result
 from ..concurrency import Future
@@ -40,7 +40,7 @@ from ..concurrency import Future
 
 Second, make the same associated namespace relationship available as expression syntax outside import/export declarations:
 
-```phalcom
+```telos
 universe::concurrency::fibers::Fiber.new {
     Fiber.yield(42)
 }
@@ -55,26 +55,26 @@ The intended semantic boundary is:
 
 For a runtime module/package descriptor:
 
-```phalcom
+```telos
 const concurrency = universe::concurrency
 
 concurrency.name       // ordinary reflective message/member surface
 concurrency::fibers    // associated namespace lookup
 ```
 
-The implementation must preserve the repository's current module architecture: `phalcom-modules` remains the sole authority that interprets logical paths and canonical module identities; `phalcom-semantic` consumes canonical module products; the LSP schedules work and consumes compiler-owned semantic/module snapshots rather than implementing an independent resolver.
+The implementation must preserve the repository's current module architecture: `telos-modules` remains the sole authority that interprets logical paths and canonical module identities; `telos-semantic` consumes canonical module products; the LSP schedules work and consumes compiler-owned semantic/module snapshots rather than implementing an independent resolver.
 
 ## 0.1 Ratified logical path surface
 
 Absolute logical path:
 
-```phalcom
+```telos
 app::support::graph::algorithms
 ```
 
 Relative logical paths:
 
-```phalcom
+```telos
 .errors::result
 ..concurrency
 ..support::logging
@@ -88,33 +88,33 @@ Path components after the anchor are separated exclusively by `::`.
 
 Whole-module import:
 
-```phalcom
+```telos
 import app::support::graph
 import .errors::result
 ```
 
 Selective import:
 
-```phalcom
+```telos
 from app::support::graph::algorithms import (DFS, BFS)
 from .errors::result import Result
 ```
 
 Direct re-export:
 
-```phalcom
+```telos
 export DFS, BFS from app::support::graph::algorithms
 ```
 
 Local body export remains a local-binding export and has no logical path to migrate:
 
-```phalcom
+```telos
 export DFS
 ```
 
 `expose` remains the existing direct-child package declaration:
 
-```phalcom
+```telos
 expose .concurrency
 ```
 
@@ -124,13 +124,13 @@ The current AST/interface model stores exposed children as one `ModuleComponent`
 
 The following is valid expression syntax after this program:
 
-```phalcom
+```telos
 universe::concurrency::fibers::Fiber
 ```
 
 Every intermediate result is a normal value:
 
-```phalcom
+```telos
 universe
 universe::concurrency
 universe::concurrency::fibers
@@ -152,7 +152,7 @@ The concrete runtime descriptor class already exists: `Package` inherits `Module
 
 Expression-level module traversal stops when the desired runtime object has been obtained. Subsequent class-side calls remain ordinary message sends:
 
-```phalcom
+```telos
 universe::concurrency::fibers::Fiber.new {
     Fiber.yield(42)
 }
@@ -164,13 +164,13 @@ Do not rewrite this as `Fiber::new` or `Fiber::yield`.
 
 A source-known chain may be resolved and lowered directly:
 
-```phalcom
+```telos
 universe::concurrency::fibers::Fiber
 ```
 
 A descriptor stored in a value remains capable of runtime associated lookup:
 
-```phalcom
+```telos
 const concurrency = universe::concurrency
 const fibers = concurrency::fibers
 ```
@@ -214,7 +214,7 @@ The implementation agent must run a small drift check before each checkpoint. Do
 
 Primary file:
 
-- `phalcom-ast/src/ast.rs`
+- `telos-ast/src/ast.rs`
   - `ImportPath`
   - `ImportRoot`
   - `PathSegment`
@@ -245,7 +245,7 @@ The important observation is that punctuation is not the path's semantic identit
 
 Primary file:
 
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/parser.rs`
   - `parse_import_path`
   - whole-module import parsing
   - selective import parsing
@@ -266,7 +266,7 @@ Expression-level `::` parsing is owned by the associated-lookup grammar introduc
 
 Primary file:
 
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/interface.rs`
   - `ImportSurface`
   - `UnlinkedExportTarget`
   - `LinkedExportTarget`
@@ -289,7 +289,7 @@ UnlinkedModuleInterface.exposed_children: BTreeSet<ModuleComponent>
 
 Primary file:
 
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/resolver.rs`
   - `ModuleResolver`
   - `resolve_import`
   - `resolve_import_product`
@@ -318,7 +318,7 @@ ImportResolutionProduct
 
 Primary file:
 
-- `phalcom-modules/src/fingerprint.rs`
+- `telos-modules/src/fingerprint.rs`
   - `hash_import_path`
   - `hash_unlinked_interface`
   - `interface_fingerprint`
@@ -338,7 +338,7 @@ It does **not** hash the literal `.` punctuation between components. Preserve th
 
 Primary file:
 
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
   - `WorkspaceModuleSession`
   - `WorkspaceModuleUpdate`
   - `WorkspaceModuleStats`
@@ -365,10 +365,10 @@ This is the module-side incremental source of truth. Expression-level static mod
 
 Primary files:
 
-- `phalcom-modules/src/topology.rs`
+- `telos-modules/src/topology.rs`
   - `ModuleTopology`
   - `module_children`
-- `phalcom-modules/src/query.rs`
+- `telos-modules/src/query.rs`
   - `ModuleQueryFacade`
   - `module_children`
   - `import_children`
@@ -383,16 +383,16 @@ Topology is the canonical source for known module-child relationships. Importabi
 
 Primary files:
 
-- `phalcom-semantic/src/workspace.rs`
+- `telos-semantic/src/workspace.rs`
   - `SemanticWorkspaceInput`
   - `analyze_workspace`
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
   - `SemanticWorkspaceSession`
   - `SemanticWorkspacePublication`
   - `SemanticUpdateStats`
-- `phalcom-semantic/src/snapshot.rs`
+- `telos-semantic/src/snapshot.rs`
   - immutable published module/semantic products
-- `phalcom-semantic/src/db/query.rs`
+- `telos-semantic/src/db/query.rs`
   - dependency/freshness query evaluation
 
 Production semantic publication consumes exact canonical module products:
@@ -411,16 +411,16 @@ Compatibility-only source-index inputs may still contain path-string fallbacks, 
 
 Primary files:
 
-- `phalcom-semantic/src/identity.rs`
+- `telos-semantic/src/identity.rs`
   - `SemanticTargetId::Module(ModuleId)`
   - `SemanticTargetId::ModuleBinding(SymbolId)`
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
   - import dependency occurrences
   - `path_occurrences`
   - `resolve_import_path`
   - expression visitor
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/editor.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/editor.rs`
 
 The source index already records each import-path prefix against canonical module targets when `ImportResolutionProduct.prefixes` is available. Extend that identity-based approach to expression-level associated module paths. Do not infer editor targets from rendered path text.
 
@@ -428,16 +428,16 @@ The source index already records each import-path prefix against canonical modul
 
 Primary files:
 
-- `phalcom-lsp/src/analysis_service.rs`
+- `telos-lsp/src/analysis_service.rs`
   - `CompilerWorkspaceState`
   - worker scheduling/publication
-- `phalcom-lsp/src/import_completion.rs`
+- `telos-lsp/src/import_completion.rs`
   - `ImportContext`
   - `detect_import_context`
   - `import_completions`
-- request/definition/completion consumers in `phalcom-lsp/src/backend.rs` and related modules
+- request/definition/completion consumers in `telos-lsp/src/backend.rs` and related modules
 
-Current `CompilerWorkspaceState` contains one `phalcom_semantic::SemanticWorkspaceSession`. The LSP is a scheduler/adapter around compiler-owned state. This ownership is non-negotiable for the migration.
+Current `CompilerWorkspaceState` contains one `telos_semantic::SemanticWorkspaceSession`. The LSP is a scheduler/adapter around compiler-owned state. This ownership is non-negotiable for the migration.
 
 `detect_import_context` is currently punctuation-sensitive and splits paths on `.`. It must move to the new syntax, while completion resolution continues to use `snapshot.module_queries()`.
 
@@ -445,7 +445,7 @@ Current `CompilerWorkspaceState` contains one `phalcom_semantic::SemanticWorkspa
 
 Primary file:
 
-- `phalcom-repl/src/completer.rs`
+- `telos-repl/src/completer.rs`
   - import-path context detection
   - `suggest_import_paths`
 
@@ -455,19 +455,19 @@ The REPL must emit/recognize the same canonical source spelling as the parser an
 
 Primary files:
 
-- `phalcom-core/src/heap/module.rs`
+- `telos-core/src/heap/module.rs`
   - `ModuleObject`
   - `RuntimeExportRef`
-- `phalcom-core/src/modules/registry.rs`
+- `telos-core/src/modules/registry.rs`
   - runtime materialized-module identity records
-- `phalcom-core/src/modules/materialize.rs`
+- `telos-core/src/modules/materialize.rs`
   - `LinkedExportTarget` to runtime export materialization
-- `phalcom-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
   - canonical Universe package/module materialization
-- `phalcom-core/src/vm/send.rs`
+- `telos-core/src/vm/send.rs`
   - current module-export *message send* path
-- `phalcom-core/core/universe/src/reflection/module.ph`
-- `phalcom-core/core/universe/src/reflection/package-object.ph`
+- `telos-core/core/universe/src/reflection/module.telos`
+- `telos-core/core/universe/src/reflection/package-object.telos`
 
 `ModuleObject` already contains:
 
@@ -495,9 +495,9 @@ The VM's existing `try_module_export_send` path belongs to ordinary message disp
 
 | Concern | Source of truth | Derived consumers | Forbidden competing authority |
 |---|---|---|---|
-| Authored logical path structure | `phalcom_ast::ast::ImportPath` | interface extraction, resolver, source index | raw source-string splitting in semantic/LSP |
-| Canonical module identity | `phalcom_modules::ModuleId` / `ModulePath` | linker, semantic targets, runtime registry | rendered logical path string |
-| Import resolution | `phalcom_modules::ModuleResolver` + `ImportResolutionProduct` | workspace session, semantic session, source index, LSP | LSP-only resolver |
+| Authored logical path structure | `telos_ast::ast::ImportPath` | interface extraction, resolver, source index | raw source-string splitting in semantic/LSP |
+| Canonical module identity | `telos_modules::ModuleId` / `ModulePath` | linker, semantic targets, runtime registry | rendered logical path string |
+| Import resolution | `telos_modules::ModuleResolver` + `ImportResolutionProduct` | workspace session, semantic session, source index, LSP | LSP-only resolver |
 | Package/module child topology | `ModuleTopology` / `ModuleQueryFacade` | completion, static path resolution support | filesystem probing in editor code |
 | Public module namespace | `LinkedModuleInterface.exports` and package exposure products | semantic associated lookup, runtime materialization | runtime raw globals table alone |
 | Export target identity | `LinkedExportTarget::{Binding, Module}` | semantic target projection, runtime `RuntimeExportRef` | public-name string heuristics |
@@ -514,7 +514,7 @@ The VM's existing `try_module_export_send` path belongs to ordinary message disp
 
 Inside an absolute or relative logical path, ordered components are separated by `::`.
 
-```phalcom
+```telos
 app::support::graph
 .errors::result
 ..support::logging
@@ -526,7 +526,7 @@ No interior `.` remains a logical component separator.
 
 The relative anchor remains a count of leading dots. The path:
 
-```phalcom
+```telos
 ..support::logging
 ```
 
@@ -536,13 +536,13 @@ must preserve the same relative depth and canonical target that old `..support.l
 
 The migration from old source spelling to new source spelling must not create a second `ModuleId`, source identity, linked binding identity, or runtime descriptor for the same structural logical module.
 
-## I-04 — only `phalcom-modules` resolves logical module paths
+## I-04 — only `telos-modules` resolves logical module paths
 
 Parser, semantic analyzer, LSP, REPL, and runtime consumers may carry or query canonical products. They must not independently decide what `app::support::graph` means.
 
 ## I-05 — `expose` stays a direct-child declaration
 
-```phalcom
+```telos
 expose .concurrency
 ```
 
@@ -560,7 +560,7 @@ Completion, definition, references, and diagnostics must observe the same canoni
 
 A module or package obtained by `::` can be stored, passed, reflected upon, and used as a later associated-lookup receiver.
 
-```phalcom
+```telos
 const concurrency = universe::concurrency
 System.print(concurrency.name)
 const fibers = concurrency::fibers
@@ -568,13 +568,13 @@ const fibers = concurrency::fibers
 
 ## I-09 — `.` and `::` remain observably distinct on descriptors
 
-```phalcom
+```telos
 concurrency.name
 ```
 
 uses the ordinary `Module`/`Package` reflective message surface.
 
-```phalcom
+```telos
 concurrency::fibers
 ```
 
@@ -594,7 +594,7 @@ A package may have a child in topology that is not exposed. `package::hiddenChil
 
 A direct statically resolvable expression path such as:
 
-```phalcom
+```telos
 universe::concurrency::fibers::Fiber
 ```
 
@@ -606,7 +606,7 @@ Imports become local-binding conveniences; they are not the only possible source
 
 For:
 
-```phalcom
+```telos
 const descriptor = chooseDescriptor()
 descriptor::Thing
 ```
@@ -633,7 +633,7 @@ Changing `ImportPath::Display` without changing parser/LSP/REPL context detectio
 
 ### Wrong fix B — split strings on `::` in the LSP
 
-`phalcom-lsp/src/import_completion.rs` may identify syntactic segments for completion context, but canonical resolution must remain through `snapshot.module_queries()` / compiler products. Do not add a second root/exposure resolver.
+`telos-lsp/src/import_completion.rs` may identify syntactic segments for completion context, but canonical resolution must remain through `snapshot.module_queries()` / compiler products. Do not add a second root/exposure resolver.
 
 ### Wrong fix C — use `ImportPath::to_string()` as canonical identity
 
@@ -681,8 +681,8 @@ The current module architecture was built around stable import sites, component-
 
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
-| C0 | 1–3 | Logical declaration paths parse/render canonically with `::`; relative anchors and direct-child expose remain intact | AST/parser focused tests, syntax negative cases, `cargo check -p phalcom-ast` | module/linker behavior, LSP, runtime expression paths |
-| C1 | 4–7 | `phalcom-modules` resolves the new spelling to unchanged canonical identities and linked surfaces | resolver/interface/linker/fingerprint tests including hostile exposure/relative cases | cold/incremental semantic parity, editor behavior |
+| C0 | 1–3 | Logical declaration paths parse/render canonically with `::`; relative anchors and direct-child expose remain intact | AST/parser focused tests, syntax negative cases, `cargo check -p telos-ast` | module/linker behavior, LSP, runtime expression paths |
+| C1 | 4–7 | `telos-modules` resolves the new spelling to unchanged canonical identities and linked surfaces | resolver/interface/linker/fingerprint tests including hostile exposure/relative cases | cold/incremental semantic parity, editor behavior |
 | C2 | 8–11 | Persistent module + semantic workspace publications preserve precise identity-keyed incrementality under new path syntax | module-session and semantic incremental tests; cold/incremental canonical-target parity | LSP presentation, expression-level `::` |
 | C3 | 12–15 | LSP, REPL, source indexes, fixtures, current docs emit/understand only the new logical path spelling without independent resolution | LSP completion/source-target tests, REPL tests, negative searches | runtime module/package associated lookup |
 | C4 | 16–20 | Direct expression-level module/package `::` paths resolve canonically, publish dependency products, and produce exact semantic targets where statically known | semantic/module integration tests; dependency/invalidation hostile cases | runtime execution and final editor integration |
@@ -712,10 +712,10 @@ Every downstream module product consumes `ImportPath`. The AST must establish on
 
 Primary:
 
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/src/error.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/src/error.rs`
+- `telos-ast/tests/parser.rs`
 - any dedicated module-syntax AST tests already present
 
 Secondary — inspect only if evidence requires it:
@@ -725,7 +725,7 @@ Secondary — inspect only if evidence requires it:
 
 Out of scope:
 
-- `phalcom-modules` resolution
+- `telos-modules` resolution
 - semantic analysis
 - runtime modules
 - LSP completion
@@ -757,11 +757,11 @@ Out of scope:
 
 ## Required evidence
 
-1. Focused `phalcom-ast` parser tests for absolute and relative paths — prove structural AST equality and ranges.
+1. Focused `telos-ast` parser tests for absolute and relative paths — prove structural AST equality and ranges.
 2. Focused re-export tests — prove path grammar is shared.
 3. Expose tests — prove direct-child behavior remains unchanged.
 4. Negative old/mixed spelling tests — prove one canonical grammar.
-5. `cargo check -p phalcom-ast` — proves AST/parser caller exhaustiveness compiles.
+5. `cargo check -p telos-ast` — proves AST/parser caller exhaustiveness compiles.
 
 ## Do not run yet
 
@@ -795,14 +795,14 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-ast/src/ast.rs` — `ImportPath`, `ImportRoot`, `Display for ImportPath` or equivalent rendering implementation.
+- `telos-ast/src/ast.rs` — `ImportPath`, `ImportRoot`, `Display for ImportPath` or equivalent rendering implementation.
 - tests asserting path `to_string()` / display output.
 
 Inspect before editing:
 
 - every `impl Display`/`to_string` helper for `ImportPath`;
 - call sites that use rendered paths as diagnostics/provenance;
-- `phalcom-modules/src/resolver.rs` prefix rendering, but do not edit it until C1.
+- `telos-modules/src/resolver.rs` prefix rendering, but do not edit it until C1.
 
 Do not inspect unless evidence forces expansion:
 
@@ -819,7 +819,7 @@ Implementation boundary:
 
 Changes:
 
-1. OPEN `phalcom-ast/src/ast.rs`.
+1. OPEN `telos-ast/src/ast.rs`.
 2. FIND `ImportPath` and its display/string rendering.
 3. RETAIN leading relative dots exactly.
 4. CHANGE only component separation after the root/anchor to `::`.
@@ -870,8 +870,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-ast/src/parser.rs` — `parse_import_path`, import parsing, `parse_reexport_decl`.
-- `phalcom-ast/src/error.rs` — migration-specific structured syntax diagnostics if needed.
+- `telos-ast/src/parser.rs` — `parse_import_path`, import parsing, `parse_reexport_decl`.
+- `telos-ast/src/error.rs` — migration-specific structured syntax diagnostics if needed.
 
 Inspect before editing:
 
@@ -932,9 +932,9 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-ast/src/parser.rs` — `parse_expose_decl`.
-- `phalcom-ast/src/ast.rs` — `ExposeDecl` comments only unless repository evidence requires a mechanical update.
-- `phalcom-ast/tests/parser.rs` — expose tests.
+- `telos-ast/src/parser.rs` — `parse_expose_decl`.
+- `telos-ast/src/ast.rs` — `ExposeDecl` comments only unless repository evidence requires a mechanical update.
+- `telos-ast/tests/parser.rs` — expose tests.
 
 Source of truth:
 - `ExposeDecl.child: PathSegment` and module-layer `exposed_children: BTreeSet<ModuleComponent>`.
@@ -984,17 +984,17 @@ C1 proves that new source spelling is merely a surface migration over the existi
 
 Primary:
 
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-modules/src/interface.rs`
-- `phalcom-modules/src/linker.rs`
-- `phalcom-modules/src/fingerprint.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-modules/src/interface.rs`
+- `telos-modules/src/linker.rs`
+- `telos-modules/src/fingerprint.rs`
 - module resolver/interface/linker tests
 
 Secondary:
 
-- `phalcom-modules/src/identity.rs`
-- `phalcom-modules/src/query.rs`
-- `phalcom-modules/src/topology.rs`
+- `telos-modules/src/identity.rs`
+- `telos-modules/src/query.rs`
+- `telos-modules/src/topology.rs`
 
 Out of scope:
 
@@ -1033,8 +1033,8 @@ Out of scope:
 1. Resolver tests for absolute, relative, Universe, invalid-root and exposure behavior.
 2. Interface/linker test for direct re-export and module-valued export identity.
 3. Fingerprint test proving structural path hashing remains canonical.
-4. Negative search for production string splitting on `.` in `phalcom-modules` logical-path resolution.
-5. `cargo test -p phalcom-modules` at checkpoint completion if focused tests pass.
+4. Negative search for production string splitting on `.` in `telos-modules` logical-path resolution.
+5. `cargo test -p telos-modules` at checkpoint completion if focused tests pass.
 
 ## Do not run yet
 
@@ -1069,7 +1069,7 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/resolver.rs`
   - `ModuleResolver`
   - `resolve_import_with_trace`
   - `resolve_import_product*`
@@ -1113,8 +1113,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-modules/src/interface.rs` — `InterfaceBuilder::build`, `ImportSurface`, `UnlinkedExportTarget`.
-- `phalcom-modules/src/linker.rs` — import/re-export linking, `LinkedExportTarget` production.
+- `telos-modules/src/interface.rs` — `InterfaceBuilder::build`, `ImportSurface`, `UnlinkedExportTarget`.
+- `telos-modules/src/linker.rs` — import/re-export linking, `LinkedExportTarget` production.
 
 Inspect before editing:
 
@@ -1151,7 +1151,7 @@ Risk:
 
 Owned file and symbols:
 
-- `phalcom-modules/src/fingerprint.rs`
+- `telos-modules/src/fingerprint.rs`
   - `hash_import_path`
   - interface input/product fingerprint functions
 
@@ -1182,7 +1182,7 @@ Risk:
 
 Edit operations:
 
-1. SEARCH production `phalcom-modules` for examples/manual joins/splits of logical paths using `.`.
+1. SEARCH production `telos-modules` for examples/manual joins/splits of logical paths using `.`.
 2. Classify filesystem extension/path uses separately; do not mechanically replace filesystem dots.
 3. Update only logical-path source rendering/parsing assumptions.
 4. Update resolver/interface/linker test fixtures to `::`.
@@ -1219,20 +1219,20 @@ The repository's pyrefly-inspired architecture depends on persistent exact produ
 
 Primary:
 
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/topology.rs`
-- `phalcom-modules/src/query.rs`
+- `telos-modules/src/session.rs`
+- `telos-modules/src/topology.rs`
+- `telos-modules/src/query.rs`
 - module-session incremental tests
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
 - semantic incremental tests
 
 Secondary:
 
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/source_index/builder.rs`
 
 Out of scope:
 
@@ -1304,7 +1304,7 @@ Risk:
 
 Owned file and symbols:
 
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
   - `WorkspaceModuleSession`
   - import product roots/indexes
   - `WorkspaceModuleUpdate`
@@ -1345,9 +1345,9 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-semantic/src/session.rs` — module update -> semantic input/publication.
-- `phalcom-semantic/src/workspace.rs` — `SemanticWorkspaceInput`.
-- `phalcom-semantic/src/snapshot.rs` — retained canonical module products.
+- `telos-semantic/src/session.rs` — module update -> semantic input/publication.
+- `telos-semantic/src/workspace.rs` — `SemanticWorkspaceInput`.
+- `telos-semantic/src/snapshot.rs` — retained canonical module products.
 
 Source of truth:
 - `WorkspaceModuleUpdate` canonical products.
@@ -1376,7 +1376,7 @@ Risk:
 
 Owned file and symbols:
 
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
   - `OccurrenceBuilder::dependencies`
   - `path_occurrences`
   - `resolve_import_path`
@@ -1408,10 +1408,10 @@ Test design:
 Create/reuse a small package fixture with:
 
 ```text
-app/package.ph
-app/support/package.ph
-app/support/graph.ph
-consumer.ph
+app/.telos
+app/support/.telos
+app/support/graph.telos
+consumer.telos
 ```
 
 Consumer uses absolute and relative `::` imports. Capture at minimum:
@@ -1457,10 +1457,10 @@ The compiler/module pipeline can be correct while editor tooling still emits sta
 
 Primary:
 
-- `phalcom-lsp/src/import_completion.rs`
+- `telos-lsp/src/import_completion.rs`
 - LSP completion/context tests
-- `phalcom-lsp/src/analysis_service.rs` only for integration verification, not path semantics
-- `phalcom-repl/src/completer.rs`
+- `telos-lsp/src/analysis_service.rs` only for integration verification, not path semantics
+- `telos-repl/src/completer.rs`
 - module-related examples/fixtures/current docs
 
 Secondary:
@@ -1500,7 +1500,7 @@ Out of scope:
 
 ## Required evidence
 
-1. `phalcom-lsp` `detect_import_context` focused unit tests for new absolute/relative forms.
+1. `telos-lsp` `detect_import_context` focused unit tests for new absolute/relative forms.
 2. completion test using snapshot/module query facade, including exposure hostile case.
 3. REPL completion focused tests.
 4. source fixture compilation/parsing evidence after bulk migration.
@@ -1537,7 +1537,7 @@ Risk:
 
 Owned file and symbols:
 
-- `phalcom-lsp/src/import_completion.rs`
+- `telos-lsp/src/import_completion.rs`
   - `ImportContext`
   - `detect_import_context`
 
@@ -1572,7 +1572,7 @@ Risk:
 
 Owned file/symbol:
 
-- `phalcom-lsp/src/import_completion.rs` — `import_completions`.
+- `telos-lsp/src/import_completion.rs` — `import_completions`.
 
 Source of truth:
 - `snapshot.module_queries()`.
@@ -1602,7 +1602,7 @@ Risk:
 - Implementation fanout: local
 
 Owned file:
-- `phalcom-repl/src/completer.rs` — import-path context/suggestion helpers.
+- `telos-repl/src/completer.rs` — import-path context/suggestion helpers.
 
 Changes:
 - update logical path separator parsing/rendering to `::`;
@@ -1623,14 +1623,14 @@ Risk:
 
 Search categories:
 
-1. `.ph` sources under `phalcom-core/core`, `examples`, test fixtures.
+1. `.telos` sources under `telos-core/core`, `examples`, test fixtures.
 2. parser/module/semantic/LSP test fixture strings.
 3. current language docs/guide/wiki pages that describe active syntax.
 4. ADR/implementation-history/archive documents — do not blindly rewrite historical evidence; identify intentional retained old syntax.
 
 Required edits:
 
-- absolute logical paths: `a.b.c` -> `a::b::c` only where the text is a Phalcom logical path, never filesystem/member access;
+- absolute logical paths: `a.b.c` -> `a::b::c` only where the text is a Telos logical path, never filesystem/member access;
 - relative paths: `.a.b` -> `.a::b`, `..a.b` -> `..a::b`;
 - direct re-export paths similarly;
 - `expose .child` remains unchanged.
@@ -1672,21 +1672,21 @@ Making `universe::concurrency::fibers::Fiber` parse is insufficient. Static expr
 
 Primary:
 
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/interface.rs` / `linker.rs` only for public namespace queries
-- `phalcom-semantic/src/checker/associated.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/types/denotation.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/identity.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-modules/src/session.rs`
+- `telos-modules/src/interface.rs` / `linker.rs` only for public namespace queries
+- `telos-semantic/src/checker/associated.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/types/denotation.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/identity.rs`
 - semantic/module incremental tests
 
 Secondary:
 
-- `phalcom-modules/src/query.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-modules/src/query.rs`
+- `telos-semantic/src/session.rs`
 - source structure/index builders that enumerate expression nodes
 
 Out of scope:
@@ -1765,8 +1765,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-semantic/src/types/denotation.rs` — `SemanticDenotation`.
-- `phalcom-semantic/src/db/fingerprint.rs` — denotation fingerprinting.
+- `telos-semantic/src/types/denotation.rs` — `SemanticDenotation`.
+- `telos-semantic/src/db/fingerprint.rs` — denotation fingerprinting.
 - expression/name resolution sites that synthesize whole-module bindings or the canonical `universe` root.
 
 Inspect before editing:
@@ -1815,7 +1815,7 @@ Risk:
 
 Owned file and symbols:
 
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/resolver.rs`
   - `resolve_import_with_trace`
   - related internal path traversal helpers
   - `ImportResolutionProduct`
@@ -1866,9 +1866,9 @@ Risk:
 
 Owned files/symbols:
 
-- `phalcom-modules/src/session.rs` — source update, interface/product extraction, graph publication.
+- `telos-modules/src/session.rs` — source update, interface/product extraction, graph publication.
 - potentially a focused new module-layer source-product type/file if current product organization warrants it.
-- `phalcom-ast` expression walking helpers only as a consumer; do not relocate syntax ownership.
+- `telos-ast` expression walking helpers only as a consumer; do not relocate syntax ownership.
 
 Inspect before editing:
 
@@ -1918,10 +1918,10 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-semantic/src/checker/associated.rs`
+- `telos-semantic/src/checker/associated.rs`
   - `resolve_associated_owner`
   - associated lookup resolution entry points
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - `synthesize_associated_lookup`
   - `synthesize_associated_invoke` as applicable for final associated callable values
 
@@ -1972,8 +1972,8 @@ Risk:
 
 Owned files:
 
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/source_index/builder.rs`
 - semantic source-index/incremental tests
 
 Changes:
@@ -2023,19 +2023,19 @@ C4 establishes canonical compile-time identity, but descriptor values must remai
 
 Primary:
 
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- compiler associated-expression lowering files, currently including `phalcom-core/src/compiler/lib/associated.rs`
-- `phalcom-core/src/heap/module.rs`
-- `phalcom-core/src/modules/registry.rs`
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/vm/associated.rs` if it remains the associated runtime owner after companion Spec 1
-- `phalcom-core/src/vm/send.rs` for separation tests, not as the new `::` authority
+- `telos-core/src/modules/semantic_lowering.rs`
+- compiler associated-expression lowering files, currently including `telos-core/src/compiler/lib/associated.rs`
+- `telos-core/src/heap/module.rs`
+- `telos-core/src/modules/registry.rs`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/vm/associated.rs` if it remains the associated runtime owner after companion Spec 1
+- `telos-core/src/vm/send.rs` for separation tests, not as the new `::` authority
 - core module/runtime tests
 
 Secondary:
 
-- `phalcom-core/src/heap/trace.rs`
+- `telos-core/src/heap/trace.rs`
 - reflection cache/primitive files if a new reference must be traced/exposed
 
 Out of scope:
@@ -2111,11 +2111,11 @@ Risk:
 
 Owned files/symbols:
 
-- `phalcom-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
   - `AssociatedLoweringSpec`
   - `project_associated_resolution`
   - `ModuleLoweringSemantics`
-- `phalcom-core/src/compiler/lib/associated.rs` or its post-Spec-1 replacement.
+- `telos-core/src/compiler/lib/associated.rs` or its post-Spec-1 replacement.
 
 Inspect before editing:
 
@@ -2153,9 +2153,9 @@ Risk:
 
 Owned files:
 
-- likely `phalcom-core/src/vm/associated.rs` after companion migration;
-- `phalcom-core/src/heap/module.rs` for namespace accessor helper if ownership fits;
-- `phalcom-core/src/modules/registry.rs` for canonical module descriptor retrieval.
+- likely `telos-core/src/vm/associated.rs` after companion migration;
+- `telos-core/src/heap/module.rs` for namespace accessor helper if ownership fits;
+- `telos-core/src/modules/registry.rs` for canonical module descriptor retrieval.
 
 Inspect before editing:
 
@@ -2199,10 +2199,10 @@ Risk:
 
 Owned files/symbols:
 
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/modules/registry.rs`
-- `phalcom-core/src/heap/module.rs` — `RuntimeExportRef`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/modules/registry.rs`
+- `telos-core/src/heap/module.rs` — `RuntimeExportRef`
 
 Changes:
 
@@ -2263,7 +2263,7 @@ The change is incomplete while old syntax remains in active fixtures or while co
 ## Working set
 
 Primary:
-- current `.ph` source tree
+- current `.telos` source tree
 - active tests/fixtures/examples
 - current language docs and guide
 - compiler/LSP/core integration tests
@@ -2308,7 +2308,7 @@ Risk:
 
 Edit operations:
 
-1. Search `.ph`, Rust fixture strings, test golden files, active docs, examples.
+1. Search `.telos`, Rust fixture strings, test golden files, active docs, examples.
 2. Classify each dot-containing occurrence as:
    - ordinary member/message syntax — leave unchanged;
    - filesystem filename/extension — leave unchanged;
@@ -2346,7 +2346,7 @@ Where the final target is a declaration/binding rather than module, the correspo
 Negative/deletion searches must include:
 
 - old active dotted logical-path examples in current source/test/docs;
-- `split('.')` or manual dotted joining in `phalcom-lsp/src/import_completion.rs` logical-path handling;
+- `split('.')` or manual dotted joining in `telos-lsp/src/import_completion.rs` logical-path handling;
 - new path-resolution helpers in LSP/semantic that duplicate `ModuleResolver` root/exposure policy;
 - any compatibility fallback that accepts old dotted path source syntax in production;
 - any runtime `::` implementation that simply calls `try_module_export_send`.
@@ -2425,7 +2425,7 @@ The implementing agent may adapt mechanics to repository drift. It may not silen
 - logical path components use `::`;
 - relative dots remain anchors;
 - `expose` remains direct-child in this program;
-- `phalcom-modules` owns logical path resolution;
+- `telos-modules` owns logical path resolution;
 - module/package descriptors are first-class runtime values;
 - `.`, `::`, and class-side message sends stay distinct;
 - static expression paths contribute canonical dependencies.
@@ -2580,11 +2580,11 @@ At delivery, require explicit evidence for each item.
 
 ## 19.1 Old logical component separator
 
-Search active Phalcom source/test fixtures/current docs for dotted logical paths. Expected result: zero active canonical-syntax hits. Ordinary member access, filesystem paths, decimal text, and intentionally historical docs are not failures.
+Search active Telos source/test fixtures/current docs for dotted logical paths. Expected result: zero active canonical-syntax hits. Ordinary member access, filesystem paths, decimal text, and intentionally historical docs are not failures.
 
 ## 19.2 Duplicate path resolvers
 
-Search `phalcom-lsp` and `phalcom-semantic` for root/project/exposure resolution logic introduced by this patch. Expected result: no independent implementation duplicating `phalcom-modules::ModuleResolver`/module query products.
+Search `telos-lsp` and `telos-semantic` for root/project/exposure resolution logic introduced by this patch. Expected result: no independent implementation duplicating `telos-modules::ModuleResolver`/module query products.
 
 ## 19.3 Production string-keyed semantic resolution
 
@@ -2648,7 +2648,7 @@ The program is complete only when all of the following are true:
 - [ ] absolute logical path components use `::`;
 - [ ] relative logical paths preserve leading dot depth and use `::` after the anchor;
 - [ ] `expose .child` remains direct-child only;
-- [ ] `phalcom-modules` remains the single canonical path-resolution authority;
+- [ ] `telos-modules` remains the single canonical path-resolution authority;
 - [ ] persistent module products and semantic snapshots retain exact cold/incremental identity parity;
 - [ ] LSP and REPL emit/understand the canonical syntax without independent resolution;
 - [ ] direct expression-level module/package paths contribute canonical dependencies;

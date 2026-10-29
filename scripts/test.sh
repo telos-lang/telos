@@ -21,8 +21,8 @@ Usage: scripts/test.sh <lane> [args...]
 
 Focused lanes:
   ast               AST lexer/parser integration target
-  core              all phalcom-core tests
-  core-integration  phalcom-core integration target (--test core)
+  core              all telos-core tests
+  core-integration  telos-core integration target (--test core)
   lang [label]      language acceptance corpus (--test language-corpus), optionally one label
   invariants        object-model invariant target (--test core invariants)
   lsp               all LSP integration stages
@@ -51,36 +51,36 @@ preflight_universe() {
 
 case "$lane" in
   ast)
-    cargo test -p phalcom-ast --test integration "$@"
+    cargo test -p telos-ast --test integration "$@"
     ;;
   core)
     preflight_universe
-    cargo test -p phalcom-core "$@"
+    cargo test -p telos-core "$@"
     ;;
   core-integration)
     preflight_universe
-    cargo test -p phalcom-core --test core "$@"
+    cargo test -p telos-core --test core "$@"
     ;;
   lang)
     preflight_universe
     label="${1:-}"; [[ -n "$label" ]] && shift
     if [[ -n "$label" ]]; then
-      cargo test -p phalcom-core --test language-corpus "corpus::$label" "$@"
+      cargo test -p telos-core --test language-corpus "corpus::$label" "$@"
     else
-      cargo test -p phalcom-core --test language-corpus "$@"
+      cargo test -p telos-core --test language-corpus "$@"
     fi
     ;;
   invariants)
     preflight_universe
-    cargo test -p phalcom-core --test core invariants "$@"
+    cargo test -p telos-core --test core invariants "$@"
     ;;
   lsp)
     preflight_universe
-    cargo test -p phalcom-lsp "$@"
+    cargo test -p telos-lsp "$@"
     ;;
   repl)
     preflight_universe
-    cargo test -p phalcom-repl --test repl_phase_b "$@"
+    cargo test -p telos-repl --test repl_phase_b "$@"
     ;;
   workspace)
     ./scripts/verify.sh

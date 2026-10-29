@@ -199,8 +199,8 @@ Entry conditions:
 - existing manual `call`/`try`/`yield` behavior is green.
 
 Working set — primary:
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — current API declarations (inspect; do not genericize yet);
-- `phalcom-core/src/primitive/fiber.rs` — `fiber_resume`/`fiber_yield` semantics;
+- `telos-core/core/universe/src/concurrency/fiber.telos` — current API declarations (inspect; do not genericize yet);
+- `telos-core/src/primitive/fiber.rs` — `fiber_resume`/`fiber_yield` semantics;
 - existing concurrency language-corpus source directory/harness;
 - `../../../__unstructured__/spec/current/concurrency.md` — behavioral contract.
 
@@ -218,7 +218,7 @@ Semantic contract:
 - terminal result/failure is orthogonal to all of the above.
 
 Hostile case 1 — entry input differs from resume input:
-```phalcom
+```telos
 const f = Fiber.new(|initial| {
   Assert.equal(initial, 41)
   const response = Fiber.yield("ready")
@@ -231,7 +231,7 @@ Assert.equal(f.call(#continue), true)
 ```
 
 Hostile case 2 — distinct yield sites:
-```phalcom
+```telos
 const f = Fiber.new(|| {
   const first = Fiber.yield(1)
   Assert.equal(first, "one")
@@ -261,7 +261,7 @@ Edit operations:
 
 Evidence:
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --nocapture
 ```
 
 ### Task 5 — Heterogeneous multi-yield protocol fixture
@@ -317,11 +317,11 @@ Entry conditions:
 - current Fiber remains non-generic during investigation.
 
 Primary working set:
-- `phalcom-core/core/universe/src/concurrency/fiber.ph`
-- `phalcom-semantic/tests/semantic/capabilities/generics.rs`
-- `phalcom-semantic/src/types/{store,relation,substitution,instantiation}.rs` only for inspection unless tests reveal an owned defect;
-- `phalcom-ast/src/parser.rs` type-annotation parsing;
-- `phalcom-type-syntax/src/lib.rs` native callable/type metadata parsing;
+- `telos-core/core/universe/src/concurrency/fiber.telos`
+- `telos-semantic/tests/semantic/capabilities/generics.rs`
+- `telos-semantic/src/types/{store,relation,substitution,instantiation}.rs` only for inspection unless tests reveal an owned defect;
+- `telos-ast/src/parser.rs` type-annotation parsing;
+- `telos-type-syntax/src/lib.rs` native callable/type metadata parsing;
 - `../../../__unstructured__/spec/collections/07-callable-domains.md` — ratified callable-domain semantics;
 - native surface generator/macro metadata consumers only if canonical Fiber native signatures require them.
 
@@ -359,8 +359,8 @@ Risk:
 
 Commands:
 ```bash
-rg -n '\bFiber\b' phalcom-core/core/universe/src phalcom-semantic phalcom-native-meta phalcom-native-surface-gen phalcom-native-macros docs/spec/current
-rg -n 'Option<Fiber>|List<Fiber>|-> Fiber|: Fiber|Fiber<' phalcom-core/core/universe/src phalcom-semantic
+rg -n '\bFiber\b' telos-core/core/universe/src telos-semantic telos-native-meta telos-native-surface-gen telos-native-macros docs/spec/current
+rg -n 'Option<Fiber>|List<Fiber>|-> Fiber|: Fiber|Fiber<' telos-core/core/universe/src telos-semantic
 ```
 
 Classify every production source occurrence:
@@ -397,7 +397,7 @@ INVESTIGATE-BEFORE-EDIT sequence:
 5. If any step requires implementing missing pack-kind/type-lambda machinery, stop: that work belongs to the type-system program, not C1.
 
 Prototype tests belong in semantic test code, not production declarations. Example target shape **only if existing grammar supports it**:
-```phalcom
+```telos
 class ProbeFiber<R> {
   @class
   new<P: Tuple>(_ body: (***P,) -> R) -> ProbeFiber<R> { ... }
@@ -428,7 +428,7 @@ Risk:
 
 Questions that must be answered and recorded:
 - What source type can `Fiber.current` truthfully return when current Fiber has unknown terminal `R`?
-- Does Phalcom currently have an existential/wildcard applied-type facility suitable for `exists R. Fiber<R>`?
+- Does Telos currently have an existential/wildcard applied-type facility suitable for `exists R. Fiber<R>`?
 - If not, is an erased bare native class reference a supported internal-only signature distinct from source generic types?
 - How are heterogeneous ready-queue handles represented? (Runtime `ObjRef` is fine; source metadata still needs truthful presentation.)
 - Does reflection expose the applied `Fiber<R>` or only root class identity for native Fiber instances? Applied generics must not imply new runtime classes.
@@ -454,8 +454,8 @@ If the full promotion gate unexpectedly passes with no type-system expansion, re
 
 Required evidence:
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic <fiber_callable_pack_probe_tests> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic <fiber_callable_pack_probe_tests> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
 ```
 
 Checkpoint completion:
@@ -486,17 +486,17 @@ Entry conditions:
 - no native-depth guard removed.
 
 Primary working set — inspect only:
-- `phalcom-core/src/primitive/block.rs` — `block_call`, `block_on`, `block_ensure`, loop fallback;
-- Bool/Option primitives that call arbitrary Phalcom blocks;
-- `phalcom-core/src/vm/send.rs` — `activate_function`, host `send_dynamic`, forwarding gateways;
-- `phalcom-core/src/vm/dispatch.rs` — reverse-ordering validation/user sends;
+- `telos-core/src/primitive/block.rs` — `block_call`, `block_on`, `block_ensure`, loop fallback;
+- Bool/Option primitives that call arbitrary Telos blocks;
+- `telos-core/src/vm/send.rs` — `activate_function`, host `send_dynamic`, forwarding gateways;
+- `telos-core/src/vm/dispatch.rs` — reverse-ordering validation/user sends;
 - Map/Set hash/equality callback paths;
 - rendering/`toString` callback paths;
 - reflective typing/native orchestration paths;
 - current C2-R1 source-of-truth/disposition table.
 
 Semantic contract:
-Every production native path that can run arbitrary Phalcom code has one disposition:
+Every production native path that can run arbitrary Telos code has one disposition:
 1. already VM-visible and suspension-safe;
 2. C2 migration target because it represents language/control flow;
 3. deliberately retained synchronous host algorithm guarded against Fiber switch.
@@ -505,8 +505,8 @@ Every production native path that can run arbitrary Phalcom code has one disposi
 
 Commands:
 ```bash
-rg -n 'block_call\(|send_dynamic\(|invoke_method_object\(|activate_function\(' phalcom-core/src
-rg -n 'native_reentry_depth|floor_depth|CannotYieldAcrossNativeFrame' phalcom-core/src
+rg -n 'block_call\(|send_dynamic\(|invoke_method_object\(|activate_function\(' telos-core/src
+rg -n 'native_reentry_depth|floor_depth|CannotYieldAcrossNativeFrame' telos-core/src
 ```
 
 For each production hit record:
@@ -534,7 +534,7 @@ Must not:
 - add `ControlActivation` or router code;
 - remove `native_reentry_depth` checks;
 - make host algorithms resumable;
-- rewrite collection traversal already safe in Phalcom;
+- rewrite collection traversal already safe in Telos;
 - add an async/native continuation ABI.
 
 Output:
@@ -546,8 +546,8 @@ Use existing negative fixtures for `CannotYieldAcrossNativeFrame` where they sti
 
 Evidence:
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib scheduler_tests -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib scheduler_tests -- --nocapture
 ```
 
 Proves:
@@ -579,7 +579,7 @@ C2 changes high-risk VM control flow. P4 must prevent simultaneous public API/ty
 ### Task 14 — Freeze public Fiber surface
 
 Current C1 surface to preserve through C2.P1-R1:
-```phalcom
+```telos
 @native
 class Fiber is Object {
   @class @native new(_ body: Function) -> Fiber
@@ -651,17 +651,17 @@ public Fiber surface frozen through C2.P1-R1
 
 Focused behavioral/type gates:
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib scheduler_tests -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib scheduler_tests -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 cargo fmt --all -- --check
 ```
 
 Broader C1 delivery gates, only after focused evidence:
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -705,7 +705,7 @@ Suggested commit groups:
 
 1. **Do not implement `Fiber<I,R>`** by treating `I` as both entry and post-yield resume input.
 2. **Do not implement `Fiber<Y,S,R>`** and claim it precisely represents ordered heterogeneous yield sites.
-3. **Do not model arbitrary current Fiber as `Fiber<Dynamic>`** unless Phalcom's generic/gradual relation explicitly establishes that semantics.
+3. **Do not model arbitrary current Fiber as `Fiber<Dynamic>`** unless Telos's generic/gradual relation explicitly establishes that semantics.
 4. **Do not use `(...) -> R` for `Fiber.new`** merely because it mentions only the result type; by callable-domain law it means a callable accepting any pack, which would reject/narrow ordinary exact-domain Functions rather than existentially erase their domain.
 5. **Do not restrict `Fiber.new` to zero-argument bodies** just to infer `R`; manual Fibers currently support first-entry arguments.
 6. **Do not add overloads per arity** as a substitute for the canonical argument-pack model unless the callable/type program explicitly chooses that representation.
@@ -778,7 +778,7 @@ Do not record private scratch reasoning. Record claims, evidence, decisions, anc
 | Checkpoint | Semantic contract | Evidence | Status |
 |---|---|---|---|
 | C0 | obsolete P4 ownership removed | scope/HEAD ledger | PASS |
-| C1 | actual manual Fiber protocol pinned | concurrency hostile fixtures (`concurrency_fiber_protocol_hostile.ph`) | PASS |
+| C1 | actual manual Fiber protocol pinned | concurrency hostile fixtures (`concurrency_fiber_protocol_hostile.telos`) | PASS |
 | C2 | generic target/feasibility decided soundly | semantic/type probes (`generics::unsaturated_generic_constructors_are_cleanly_rejected_in_proper_type_positions`, `generics::generic_callable_return_inference_requires_exact_parameter_domain`) + census | PASS |
 | C3 | exact native-boundary handoff prepared | production re-entry search + guard controls | PASS |
 | C4 | C1 contract frozen and delivered | focused + broad gates, clippy, fmt, negative searches | PASS |

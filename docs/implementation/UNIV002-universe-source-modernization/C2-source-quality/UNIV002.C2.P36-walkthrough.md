@@ -15,7 +15,7 @@ verification: FOCUSED_TESTED
 
 Replaced the summary comment above `FloatReduction.log1mexp` with:
 
-```phalcom
+```telos
 /// Computes log(1 - exp(x)) for x <= 0; x > 0 returns NaN.
 /// NaN propagates, zero returns negative infinity, and negative infinity returns zero.
 ```
@@ -28,11 +28,11 @@ changed.
 
 - Source commit: `0fb428dd36208dad578e53f090f0f68efbebeb0a`.
 - Exact diff: one old comment replaced by the planned two-line comment in
-  `packages/universe/src/math/reduction.ph`.
+  `packages/universe/src/math/reduction.telos`.
 - Scoped `git diff --check` and committed `git show --check` passed. No tests
   were run.
-- The committed source inventory retains 174 MOD1 `.ph` paths and 21 changed
-  file hashes. The updated `math/reduction.ph` hash is
+- The committed source inventory retains 174 MOD1 `.telos` paths and 21 changed
+  file hashes. The updated `math/reduction.telos` hash is
   `445f40fcedb9111c4a4eb052cfddb9940e1cb99b533cbe5b79a917415afb125f`.
 - No semantic, runtime, native, or production-cutover claim is made.
 

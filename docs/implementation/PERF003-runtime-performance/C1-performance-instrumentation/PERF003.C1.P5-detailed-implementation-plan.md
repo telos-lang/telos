@@ -51,7 +51,7 @@ Install a permanent, versioned, low-overhead compiler-performance observability 
 - `ProgramCompilationSession`;
 - VM/native bootstrap;
 - Universe bytecode compilation and initializer execution;
-- persistent benchmarking and comparison through `phalcom-perf`.
+- persistent benchmarking and comparison through `telos-perf`.
 
 The system must answer both:
 
@@ -90,7 +90,7 @@ It establishes a long-lived compiler observability contract:
                                 ▼
                       versioned run report
                                 │
-                         `phalcom-perf`
+                         `telos-perf`
                                 │
                    baseline / A-B comparison
 ```
@@ -129,7 +129,7 @@ Universe is a workload classification, not a separate profiler.
 - instrument generic/conformance search volume where bounded and low-risk;
 - add module/entity attribution;
 - add versioned JSON reporting;
-- integrate compiler profiles into `phalcom-perf`;
+- integrate compiler profiles into `telos-perf`;
 - add deterministic structural tests for instrumentation;
 - benchmark and document instrumentation overhead.
 
@@ -190,7 +190,7 @@ BASELINE_HEAD=e2ae4a0fd360e4075ce8ad229a3e39e1531fb771
 T0_EXECUTION_TREE_HEAD=303222c3b027c34ddacd4749f056e1095aabfa81
 branch=perf/universe-characterization
 toolchain=nightly-2026-07-10
-worktree=/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+worktree=/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 ```
 
 At T0, `main` and `origin/main` matched. The dedicated branch was at the recorded
@@ -214,8 +214,8 @@ Current source facts established at T0:
 
 T0 re-audit confirmed two pre-existing execution blockers on the updated source state:
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test language-corpus corpus::booleans -- --exact` selects one test and fails before VM construction with `legacy metadata cannot represent a Record remainder outside the Symbol key domain`.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 run -p phalcom-core --example perf_universe_characterization --features test-timings -- tiers 2` completes kernel/native controls, then `VM::new()` fails with `intrinsic runtime data ProductKind is not a canonical Tuple/Record/Pack source declaration`.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test language-corpus corpus::booleans -- --exact` selects one test and fails before VM construction with `legacy metadata cannot represent a Record remainder outside the Symbol key domain`.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 run -p telos-core --example perf_universe_characterization --features test-timings -- tiers 2` completes kernel/native controls, then `VM::new()` fails with `intrinsic runtime data ProductKind is not a canonical Tuple/Record/Pack source declaration`.
 
 These baseline failures block full-runtime benchmark acceptance, but do not authorize
 semantics or runtime workarounds. Implementation may proceed on separable observability
@@ -228,7 +228,7 @@ full VM must remain `BASELINE_BLOCKED` until the owning correctness fixes land.
 
 P5 must reuse existing instrumentation rather than create competing authorities.
 
-### 5.1 `phalcom-core/src/instrumentation.rs`
+### 5.1 `telos-core/src/instrumentation.rs`
 
 Existing structural counters:
 
@@ -251,7 +251,7 @@ These remain compatibility/test surfaces during P5.
 
 They may delegate to the new observability model where practical, but P5 must not break current tests merely to replace them.
 
-### 5.2 `phalcom-semantic/src/instrumentation.rs`
+### 5.2 `telos-semantic/src/instrumentation.rs`
 
 Existing structural counters:
 
@@ -285,9 +285,9 @@ QueryMetrics
 
 P5 augments query observability at these existing semantic ownership boundaries.
 
-### 5.5 `phalcom-perf`
+### 5.5 `telos-perf`
 
-`phalcom-core/bin/perf/` remains the persistent benchmark/run comparison authority.
+`telos-core/bin/perf/` remains the persistent benchmark/run comparison authority.
 
 Do not create a parallel standalone performance database.
 
@@ -307,16 +307,16 @@ Recommended dependency direction:
 telos-observability
         ▲
         │
-phalcom-modules
+telos-modules
         ▲
         │
-phalcom-semantic
+telos-semantic
         ▲
         │
-phalcom-core
+telos-core
 ```
 
-The exact dependency graph may differ because `phalcom-modules` may not need observability immediately, but the rule is:
+The exact dependency graph may differ because `telos-modules` may not need observability immediately, but the rule is:
 
 > no observability type may require an upward dependency from a lower compiler layer.
 
@@ -335,9 +335,9 @@ If serialization is only required in consumers, keep serialization support featu
 Avoid dependencies on:
 
 ```text
-phalcom-core
-phalcom-semantic
-phalcom-modules
+telos-core
+telos-semantic
+telos-modules
 ```
 
 unless the dependency graph still remains acyclic and there is a compelling reason.
@@ -1706,9 +1706,9 @@ This requirement is mandatory because the previous performance characterization 
 
 ---
 
-## 40. `phalcom-perf` integration
+## 40. `telos-perf` integration
 
-Extend `phalcom-perf` rather than adding a parallel benchmark harness.
+Extend `telos-perf` rather than adding a parallel benchmark harness.
 
 Required capabilities:
 
@@ -2024,12 +2024,12 @@ Required builds:
 ```bash
 cargo check -p telos-observability --all-targets
 
-cargo check -p phalcom-semantic --all-targets
-cargo check -p phalcom-semantic --all-targets --features perf-observability
+cargo check -p telos-semantic --all-targets
+cargo check -p telos-semantic --all-targets --features perf-observability
 
-cargo check -p phalcom-core --all-targets
-cargo check -p phalcom-core --all-targets --features perf-observability
-cargo check -p phalcom-core --all-targets --features test-timings
+cargo check -p telos-core --all-targets
+cargo check -p telos-core --all-targets --features perf-observability
+cargo check -p telos-core --all-targets --features test-timings
 ```
 
 Use the repository's pinned toolchain and normal `RUSTFLAGS`/wrapper conventions.
@@ -2106,7 +2106,7 @@ canonical Universe source
 compiler projection
 metadata export
 VM bootstrap
-phalcom-perf
+telos-perf
 ```
 
 Record:
@@ -2469,7 +2469,7 @@ run and baseline-blocked. No tests were added or run.
 
 ---
 
-### T12 — `phalcom-perf` report integration
+### T12 — `telos-perf` report integration
 
 Store internal compiler profiles with samples. Support standalone profile-only
 samples as well as sidecars attached to external process-level runs.
@@ -2485,7 +2485,7 @@ derived amplification metrics
 
 **Gate T12:** two stored runs can be compared structurally and temporally.
 
-**T12 result:** `phalcom-perf profile capture`, `attach`, `show`, and `compare`
+**T12 result:** `telos-perf profile capture`, `attach`, `show`, and `compare`
 are implemented behind `perf-observability`. Capture stores a validated
 profile-only elapsed-time sample; attach stores a sidecar beside an external
 process-level sample and rejects source-revision or dirty-state mismatches.
@@ -2498,7 +2498,7 @@ for the pinned baseline compared as structurally compatible: the observed
 single-pair internal elapsed times were 76.9 ms and 54.5 ms. This is CLI-path
 evidence only, not a performance conclusion. `profile show`, `capture`, and
 `compare` were exercised; no test suite was run. Focused default and
-feature-enabled `phalcom-perf` build checks passed. Gate T12 is complete at this
+feature-enabled `telos-perf` build checks passed. Gate T12 is complete at this
 bounded scope.
 
 ---
@@ -2607,15 +2607,15 @@ Updated:
 
 ```text
 workspace Cargo.toml
-phalcom-semantic/Cargo.toml
-phalcom-core/Cargo.toml
+telos-semantic/Cargo.toml
+telos-core/Cargo.toml
 semantic instrumentation/query/session code
 canonical Universe compiler path
 ProgramAnalyzer / ProgramCompilationSession
 ProgramCompiler projection
 metadata exporter
 VM bootstrap
-phalcom-perf
+telos-perf
 ```
 
 ### Lifecycle/docs
@@ -2766,7 +2766,7 @@ P5 is complete only when:
 - VM bootstrap remains independently visible;
 - failed compilations still yield valid partial profiles;
 - reports are machine-readable and versioned;
-- `phalcom-perf` stores and compares profiles;
+- `telos-perf` stores and compares profiles;
 - instrumentation-off behavior remains unchanged;
 - instrumentation overhead is quantified and accepted;
 - no compiler optimization is mixed into the baseline;

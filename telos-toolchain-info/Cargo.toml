@@ -1,0 +1,18 @@
+[package]
+name = "telos-toolchain-info"
+version = "0.1.0"
+edition = "2024"
+description = "Build provenance and immutable local toolchain generation metadata."
+
+[dependencies]
+blake3 = { workspace = true }
+jiff = { workspace = true }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+telos-core = { path = "../telos-core" }
+tempfile = "3"

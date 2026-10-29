@@ -41,19 +41,19 @@ diagnostic cause numbering.
 ## Focused evidence
 
 - Focused fingerprint module filter: 23 selected, 23 passed.
-- Command used: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test callable-fingerprint-temporary callable_body_product -- --nocapture`.
+- Command used: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test callable-fingerprint-temporary callable_body_product -- --nocapture`.
 - This ran the existing `fingerprints.rs` module with its normal `support` module
   using a temporary explicit Cargo test target. The temporary Cargo entry and
   harness were removed after the run.
 - Exact callable-analysis semantic baseline:
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_analysis -- --test-threads=1`
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_analysis -- --test-threads=1`
   — 19 selected, 19 passed.
 - The plan's normal semantic integration target could not compile because
-  `phalcom-semantic/tests/semantic/integration/canonical_image.rs:203` invokes
+  `telos-semantic/tests/semantic/integration/canonical_image.rs:203` invokes
   `local_len()` on the frozen enum-requirement owner wrapper. This inherited
   test compile blocker is outside PATCH0 scope and was not changed.
 - Artifact callable-analysis baseline:
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`
   — 9 selected, 4 passed, 5 inherited failures with unchanged identities.
 - `rustfmt --edition 2024 --check` on the two scoped Rust files and
   `git diff --check` passed.

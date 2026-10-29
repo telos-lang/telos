@@ -3,7 +3,7 @@
 **Audit date:** 2026-10-15  
 **Audited branch:** `perf/universe-characterization`  
 **Remote HEAD audited:** `2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a` — `feat(perf): extend artifact loading foundations`  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Plan:** `PERF003.C2.P7` — persisted semantic compiler image (`universe.telosc`)  
 **Audit slice:** 1 of a multi-turn comprehensive audit  
 **Status after this slice:** **P7 remains IN_PROGRESS / PARTIAL / UNVERIFIED. Closure is not currently reachable without substantial semantic-owner and loader work.**
@@ -87,14 +87,14 @@ ProgramCompiler::compile_entry_selection_with_image
 
 Primary files inspected:
 
-- `phalcom-core/src/modules/canonical_artifact.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/tests/core/modules/canonical_artifact.rs`
-- `phalcom-semantic/src/artifact/export.rs`
-- `phalcom-semantic/src/artifact/import.rs`
-- `phalcom-semantic/src/artifact/manifest.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-compiler-artifact/src/semantic/world.rs`
+- `telos-core/src/modules/canonical_artifact.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/tests/core/modules/canonical_artifact.rs`
+- `telos-semantic/src/artifact/export.rs`
+- `telos-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/manifest.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-compiler-artifact/src/semantic/world.rs`
 - current P7 `CHECKPOINT.md`, handoff and walkthrough at remote HEAD
 
 The supplied planning records were used as the acceptance contract and historical evidence, but every substantive closure conclusion below was checked against the live branch implementation at `2939e9d4`.
@@ -109,7 +109,7 @@ No GitHub combined-status checks or PR-triggered workflow runs are recorded for 
 
 ### Evidence
 
-`phalcom-semantic/src/artifact/export.rs:2186-2238` contains the current coverage gate:
+`telos-semantic/src/artifact/export.rs:2186-2238` contains the current coverage gate:
 
 ```rust
 fn validate_semantic_world_export_coverage(snapshot: &SemanticSnapshot) -> Result<(), ArtifactError> {
@@ -137,7 +137,7 @@ fn validate_semantic_world_export_coverage(snapshot: &SemanticSnapshot) -> Resul
 
 The gate also rejects legitimate witness plans containing fields the current DTO cannot preserve, including requirement views, invalid explicit members, non-`Complete` completeness states, associated-type failures, conditional inherent selections, and applicability evidence.
 
-`build_universe_telosc` invokes `export_semantic_world` after module-world encoding and type/static graph-root closure (`phalcom-core/src/modules/canonical_artifact.rs:128-245`). Therefore every real canonical Universe snapshot with callable analyses stops here.
+`build_universe_telosc` invokes `export_semantic_world` after module-world encoding and type/static graph-root closure (`telos-core/src/modules/canonical_artifact.rs:128-245`). Therefore every real canonical Universe snapshot with callable analyses stops here.
 
 The current P7 walkthrough records exactly this observed result: the canonical integration test reaches the builder and fails at the callable-analysis export coverage guard. That means the failure is not speculative or a dead branch; it is the live end-to-end behavior.
 
@@ -179,7 +179,7 @@ Only remove an individual coverage clause when a source-built/imported parity di
 
 ### Evidence
 
-`phalcom-semantic/src/artifact/import.rs:1798-1819`:
+`telos-semantic/src/artifact/import.rs:1798-1819`:
 
 ```rust
 pub fn validate_and_import_semantic_world_with_allocation_budget(
@@ -199,7 +199,7 @@ fn require_semantic_import_allocation_accounting() -> Result<(), ArtifactError> 
 }
 ```
 
-This is called directly by the core loader at `phalcom-core/src/modules/canonical_artifact.rs:346-349`.
+This is called directly by the core loader at `telos-core/src/modules/canonical_artifact.rs:346-349`.
 
 ### Impact
 
@@ -236,7 +236,7 @@ This is the most important finding of Slice 1. The remaining work is not merely 
 
 ### 3.1 Accepted callable definitions are fabricated from signatures
 
-`phalcom-semantic/src/artifact/import.rs:1858-1885` reconstructs every signature and synthesizes:
+`telos-semantic/src/artifact/import.rs:1858-1885` reconstructs every signature and synthesizes:
 
 ```rust
 EffectiveCallableDefinition {
@@ -258,7 +258,7 @@ Immediately afterward, the importer creates an empty `CallableAnalysisTable`. Th
 
 ### 3.3 Dispatch surface callable knowledge is replaced with `TypeId(0)`
 
-`phalcom-semantic/src/artifact/import.rs:1980-1994` inserts both instance and class callables using:
+`telos-semantic/src/artifact/import.rs:1980-1994` inserts both instance and class callables using:
 
 ```rust
 TypeKnowledge::assumed(TypeId(0), EvidenceOrigin::Flow)
@@ -339,7 +339,7 @@ Tests must compare real source-built and imported owners field-by-field/behavior
 
 ### Evidence
 
-`phalcom-semantic/src/artifact/manifest.rs` declares the callable-analysis fields below as `Wire`:
+`telos-semantic/src/artifact/manifest.rs` declares the callable-analysis fields below as `Wire`:
 
 - expressions;
 - bindings;
@@ -362,7 +362,7 @@ Tests must compare real source-built and imported owners field-by-field/behavior
 - constructor-super initializer;
 - status.
 
-But `phalcom-compiler-artifact/src/semantic/world.rs:298-312` defines the current `CallableAnalysisRecordV1` as only:
+But `telos-compiler-artifact/src/semantic/world.rs:298-312` defines the current `CallableAnalysisRecordV1` as only:
 
 ```rust
 record!(CallableAnalysisRecordV1 {
@@ -404,7 +404,7 @@ The important requirement is that a manifest row cannot be marked operationally 
 
 ### Evidence
 
-`phalcom-semantic/src/snapshot.rs:777-822` checks source-free contents primarily through non-emptiness and broad status conditions. Examples:
+`telos-semantic/src/snapshot.rs:777-822` checks source-free contents primarily through non-emptiness and broad status conditions. Examples:
 
 ```rust
 let has_callable_body_facts = self.callable_analyses.values().any(|analysis| {
@@ -467,7 +467,7 @@ The semantic layer recently added a typed allocation error specifically to avoid
 })?
 ```
 
-This pattern is used around module decode/materialization, semantic decode/import and metadata decode in `phalcom-core/src/modules/canonical_artifact.rs:320-386`.
+This pattern is used around module decode/materialization, semantic decode/import and metadata decode in `telos-core/src/modules/canonical_artifact.rs:320-386`.
 
 There is a separate typed `allocation_error(...)` helper, but it is used only for selected explicit allocation helpers such as publication `Arc`s.
 
@@ -659,7 +659,7 @@ At minimum, pass explicit validation limits rather than hard-coding defaults. Th
 
 ### Positive finding
 
-`phalcom-core/src/modules/compile.rs` already has a useful shape for the requested end state:
+`telos-core/src/modules/compile.rs` already has a useful shape for the requested end state:
 
 ```rust
 pub enum EntrySelection {
@@ -671,7 +671,7 @@ pub enum EntrySelection {
 }
 ```
 
-The image-aware analyzer supports `EntrySelection::Package`, loading `package.ph` / `main.ph`, then using `ModuleResolver::with_external_modules`, an external-module-aware linker, and `SemanticWorkspaceSession::from_image` with a runtime-minimal product request.
+The image-aware analyzer supports `EntrySelection::Package`, loading `.telos` / `main.telos`, then using `ModuleResolver::with_external_modules`, an external-module-aware linker, and `SemanticWorkspaceSession::from_image` with a runtime-minimal product request.
 
 This is the correct architectural direction: local package source remains local, while canonical Universe authority is supplied from the immutable image.
 
@@ -691,7 +691,7 @@ Even after that test is repaired, `print(42)` is too weak for the user's P7 clos
 
 Before P7 closure, add at least these source-denied cases against **loaded** artifact authority:
 
-1. a minimal standalone package with `package.ph` + `main.ph`;
+1. a minimal standalone package with `.telos` + `main.telos`;
 2. a package exercising `parse` in an actually compiled/run code path;
 3. a package exercising `similarity`;
 4. a package exercising `slotmap`;
@@ -986,25 +986,25 @@ workflow runs associated with HEAD: none reported
 
 | Concern | Live reference |
 |---|---|
-| Export hard stop | `phalcom-semantic/src/artifact/export.rs:2186-2238` |
-| `StaticApplication` export rejection | `phalcom-semantic/src/artifact/export.rs:1683-1692` |
-| Budgeted semantic import hard stop | `phalcom-semantic/src/artifact/import.rs:1798-1819` |
-| Callable-analysis import completeness guard | `phalcom-semantic/src/artifact/import.rs:630-636`, `1833-1835` |
-| Fabricated callable definitions | `phalcom-semantic/src/artifact/import.rs:1858-1885` |
-| Trait defaults/placeholders | `phalcom-semantic/src/artifact/import.rs:1890-1970` |
-| Dispatch `TypeId(0)` placeholder | `phalcom-semantic/src/artifact/import.rs:1980-1994` |
-| Lossy witness reconstruction | `phalcom-semantic/src/artifact/import.rs:2026-2160` |
-| Empty/default required owners in reconstructed snapshot | `phalcom-semantic/src/artifact/import.rs:2215-2282` |
-| Detached debug-string owner indexes | `phalcom-semantic/src/artifact/import.rs:2284-2308` |
-| Callable analysis wire record | `phalcom-compiler-artifact/src/semantic/world.rs:298-312` |
-| Conditional dispatch validator hard failure | `phalcom-compiler-artifact/src/semantic/world.rs:1212-1221` |
-| Field manifests | `phalcom-semantic/src/artifact/manifest.rs` |
-| Completeness predicate | `phalcom-semantic/src/snapshot.rs:777-822` |
-| Writer/build path | `phalcom-core/src/modules/canonical_artifact.rs:128-245` |
-| Loader path | `phalcom-core/src/modules/canonical_artifact.rs:314-410` |
-| Atomic writer self-validation | `phalcom-core/src/modules/canonical_artifact.rs:251-263` |
-| Image-aware package/compiler entry | `phalcom-core/src/modules/compile.rs:2304-2635` |
-| End-to-end artifact tests | `phalcom-core/tests/core/modules/canonical_artifact.rs` |
+| Export hard stop | `telos-semantic/src/artifact/export.rs:2186-2238` |
+| `StaticApplication` export rejection | `telos-semantic/src/artifact/export.rs:1683-1692` |
+| Budgeted semantic import hard stop | `telos-semantic/src/artifact/import.rs:1798-1819` |
+| Callable-analysis import completeness guard | `telos-semantic/src/artifact/import.rs:630-636`, `1833-1835` |
+| Fabricated callable definitions | `telos-semantic/src/artifact/import.rs:1858-1885` |
+| Trait defaults/placeholders | `telos-semantic/src/artifact/import.rs:1890-1970` |
+| Dispatch `TypeId(0)` placeholder | `telos-semantic/src/artifact/import.rs:1980-1994` |
+| Lossy witness reconstruction | `telos-semantic/src/artifact/import.rs:2026-2160` |
+| Empty/default required owners in reconstructed snapshot | `telos-semantic/src/artifact/import.rs:2215-2282` |
+| Detached debug-string owner indexes | `telos-semantic/src/artifact/import.rs:2284-2308` |
+| Callable analysis wire record | `telos-compiler-artifact/src/semantic/world.rs:298-312` |
+| Conditional dispatch validator hard failure | `telos-compiler-artifact/src/semantic/world.rs:1212-1221` |
+| Field manifests | `telos-semantic/src/artifact/manifest.rs` |
+| Completeness predicate | `telos-semantic/src/snapshot.rs:777-822` |
+| Writer/build path | `telos-core/src/modules/canonical_artifact.rs:128-245` |
+| Loader path | `telos-core/src/modules/canonical_artifact.rs:314-410` |
+| Atomic writer self-validation | `telos-core/src/modules/canonical_artifact.rs:251-263` |
+| Image-aware package/compiler entry | `telos-core/src/modules/compile.rs:2304-2635` |
+| End-to-end artifact tests | `telos-core/tests/core/modules/canonical_artifact.rs` |
 
 ---
 

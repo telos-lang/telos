@@ -1518,7 +1518,7 @@ Example:
 
 ```text
 error[type-test.invalid-target-kind]: type test requires a proper Type
-  --> example.ph:4:12
+  --> example.telos:4:12
    |
  4 | value is List
    |          ^^^^ has kind Type -> Type
@@ -1535,7 +1535,7 @@ This is an error.
 
 ```text
 error[type-test.unresolved-subject-type]: tested expression has no completed static type
-  --> example.ph:8:5
+  --> example.telos:8:5
    |
  8 | candidate() is Dog
    | ^^^^^^^^^^^ cannot be certified for execution
@@ -1559,7 +1559,7 @@ This is an error.
 
 ```text
 error[type-test.missing-type-witness]: runtime membership requires a witness for `T`
-  --> example.ph:3:14
+  --> example.telos:3:14
    |
  3 |     value is T
    |              ^ runtime evidence for `T` is not available here
@@ -1575,7 +1575,7 @@ This is an error when the result is runtime-dependent.
 
 ```text
 error[type-test.erased-specialization]: runtime value does not preserve enough type evidence
-  --> example.ph:6:12
+  --> example.telos:6:12
    |
  6 | value is List<Int>
    |          ^^^^^^^^^ requested specialization
@@ -1608,7 +1608,7 @@ Used when the RHS does not denote a valid exact-case proper type, has unresolved
 
 ```text
 warning[type-test.always-true]: type test is always true
-  --> example.ph:5:8
+  --> example.telos:5:8
    |
  5 | dog is Animal
    |        ^^^^^^
@@ -1625,7 +1625,7 @@ This is normally a warning or lint, not an error.
 
 ```text
 warning[type-test.always-false]: type test can never succeed
-  --> example.ph:5:10
+  --> example.telos:5:10
    |
  5 | value is String
    |          ^^^^^^
@@ -1662,7 +1662,7 @@ A blocked, cancelled, budget-exceeded, or internally failed required proof MUST 
 
 ```text
 error[type-test.legacy-is-bang]: `is!` is not a semantic type-test operator
-  --> example.ph:4:7
+  --> example.telos:4:7
    |
  4 | value is! Dog
    |       ^^^

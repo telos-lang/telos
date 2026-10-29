@@ -1,6 +1,6 @@
 # Semantic Specification Patterns
 
-Reusable shapes for writing Phalcom semantic specifications that implementation agents can act on.
+Reusable shapes for writing Telos semantic specifications that implementation agents can act on.
 
 ## 1. Semantic feature card
 

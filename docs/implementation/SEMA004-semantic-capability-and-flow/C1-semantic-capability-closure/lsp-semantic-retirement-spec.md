@@ -1,24 +1,24 @@
 # SEMA004.C1 — Lsp semantic retirement spec
 
 **Status:** Proposed architectural closure gate before semantic-correctness Part 4 implementation  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Grounded branch:** `main`  
 **Grounded HEAD:** `24919cd26019c6b5ffa72b069fa4692255ab0108`  
 **Grounded date:** 2026-08-27  
-**Supersedes as implementation guidance:** the transitional dual-world assumptions that remain in Part 3 documentation and in `phalcom-lsp/src/semantic/`  
+**Supersedes as implementation guidance:** the transitional dual-world assumptions that remain in Part 3 documentation and in `telos-lsp/src/semantic/`  
 **Primary goal:** complete Parts 1–3 by removing the remaining duplicate semantic world from the LSP before further semantic work is added.
 
 ---
 
 ## 1. Executive decision
 
-Phalcom must have one implementation of language semantics.
+Telos must have one implementation of language semantics.
 
 The architectural invariant is:
 
-> `phalcom-semantic` is the only owner of Phalcom semantic identity, semantic inference, formal checking, advisory value knowledge, dispatch, hierarchy, scope meaning, module meaning, source semantic identity, semantic invalidation, semantic presentation products, and immutable semantic snapshots.
+> `telos-semantic` is the only owner of Telos semantic identity, semantic inference, formal checking, advisory value knowledge, dispatch, hierarchy, scope meaning, module meaning, source semantic identity, semantic invalidation, semantic presentation products, and immutable semantic snapshots.
 
-`phalcom-lsp` remains responsible for editor protocol concerns:
+`telos-lsp` remains responsible for editor protocol concerns:
 
 - `tower-lsp` request/notification handling;
 - current open buffers;
@@ -89,12 +89,12 @@ The handoff was written against `e1c8764bb85f4e9d9dcab89e2da06da3a03881b9`. Curr
 
 The relevant architecture has not yet been retired. In several places, Part 3 has improved canonical consumption while preserving the old ownership shell.
 
-### 3.1 `phalcom-lsp/src/semantic/` remains a complete semantic subsystem
+### 3.1 `telos-lsp/src/semantic/` remains a complete semantic subsystem
 
 At current HEAD, the directory still contains the old implementation, including the following modules:
 
 ```text
-phalcom-lsp/src/semantic/
+telos-lsp/src/semantic/
 ├── analyzer.rs
 ├── callable.rs
 ├── core_source.rs
@@ -118,7 +118,7 @@ phalcom-lsp/src/semantic/
 The exact deletion set must be re-enumerated immediately before implementation, but current HEAD still exposes the package through:
 
 ```rust
-// phalcom-lsp/src/lib.rs
+// telos-lsp/src/lib.rs
 pub mod semantic;
 ```
 
@@ -147,10 +147,10 @@ This is not presentation-only compatibility code.
 
 ### 3.2 The LSP semantic snapshot still wraps the compiler snapshot
 
-`phalcom-lsp/src/semantic/snapshot.rs` currently owns an LSP `SemanticSnapshot` containing legacy files/classes/summaries/facts/module mappings and:
+`telos-lsp/src/semantic/snapshot.rs` currently owns an LSP `SemanticSnapshot` containing legacy files/classes/summaries/facts/module mappings and:
 
 ```rust
-compiler_snapshot: Option<Arc<phalcom_semantic::SemanticSnapshot>>
+compiler_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>
 ```
 
 It also retains:
@@ -167,7 +167,7 @@ The target must invert this completely: there is no outer semantic wrapper.
 
 ### 3.3 `SemanticDb` is still an LSP-owned semantic database
 
-`phalcom-lsp/src/semantic/mod.rs` defines the current protocol-owned `SemanticDb` with two publication pointers:
+`telos-lsp/src/semantic/mod.rs` defines the current protocol-owned `SemanticDb` with two publication pointers:
 
 ```rust
 pub struct SemanticDb {
@@ -185,7 +185,7 @@ A publication cell is allowed. A semantic database is not.
 
 ### 3.4 `AnalysisService` still runs two semantic systems
 
-Current `phalcom-lsp/src/analysis_service.rs` imports:
+Current `telos-lsp/src/analysis_service.rs` imports:
 
 ```rust
 use crate::semantic::{
@@ -209,7 +209,7 @@ let mut compiler_workspace_state = CompilerWorkspaceState::default();
 where `CompilerWorkspaceState` contains a persistent canonical:
 
 ```rust
-phalcom_semantic::SemanticWorkspaceSession
+telos_semantic::SemanticWorkspaceSession
 ```
 
 Ordinary edit processing still performs, conceptually:
@@ -259,7 +259,7 @@ The target should use canonical source mutations directly.
 
 ### 3.6 `WorkspaceModuleSession` already owns the correct lifecycle
 
-Current `phalcom-modules/src/session.rs` already owns:
+Current `telos-modules/src/session.rs` already owns:
 
 ```rust
 ProjectUniverse
@@ -296,7 +296,7 @@ One canonical gap remains: a **transactional heterogeneous mutation batch** is n
 
 ### 3.7 `RequestContext` still pins two worlds
 
-Current `phalcom-lsp/src/request_context.rs` contains:
+Current `telos-lsp/src/request_context.rs` contains:
 
 ```rust
 semantic: Arc<crate::semantic::SemanticSnapshot>,
@@ -315,8 +315,8 @@ The target is:
 pub struct RequestContext {
     pub uri: Url,
     pub document: DocumentSnapshot,
-    pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
-    pub module: Option<phalcom_modules::ModuleId>,
+    pub semantic: Arc<telos_semantic::SemanticSnapshot>,
+    pub module: Option<telos_modules::ModuleId>,
     pub source_match: SourceMatch,
 }
 ```
@@ -325,7 +325,7 @@ A semantic request context should never contain two snapshots.
 
 ### 3.8 `FileRevision` is still a duplicate revision vocabulary
 
-`phalcom-lsp/src/documents.rs` imports:
+`telos-lsp/src/documents.rs` imports:
 
 ```rust
 crate::semantic::FileRevision
@@ -345,14 +345,14 @@ AnalysisService
 Canonical source lifecycle already has:
 
 ```rust
-phalcom_modules::SourceRevision
+telos_modules::SourceRevision
 ```
 
 The cutover should replace `FileRevision` with `SourceRevision`. This is part of deleting the old semantic identity/revision world, not a cosmetic rename.
 
 ### 3.9 Completion is canonical in important paths, but receiver semantics are duplicated in LSP
 
-`phalcom-lsp/src/completion.rs` still has both:
+`telos-lsp/src/completion.rs` still has both:
 
 ```rust
 SemanticResolvedReceiver
@@ -374,7 +374,7 @@ However, `backend.rs::compiler_receiver_for_range` manually performs semantic re
 
 This is canonical data, but the algorithm is still semantic logic owned by LSP.
 
-It belongs in `phalcom-semantic`.
+It belongs in `telos-semantic`.
 
 ### 3.10 Hover is canonical-first but still converts back to legacy presentation surfaces
 
@@ -391,7 +391,7 @@ The correct repair is to publish those facts canonically, not to preserve a lega
 
 ### 3.11 Signature help still has parallel legacy and compiler renderers
 
-`phalcom-lsp/src/signature_help.rs` currently contains both:
+`telos-lsp/src/signature_help.rs` currently contains both:
 
 ```rust
 render_signature_help(
@@ -402,9 +402,9 @@ render_signature_help(
 )
 
 render_compiler_signature_help(
-    signature: &phalcom_semantic::CallableSemanticSignature,
-    store: &phalcom_semantic::TypeStore,
-    advisory: Option<&phalcom_semantic::AdvisoryCallableSummary>,
+    signature: &telos_semantic::CallableSemanticSignature,
+    store: &telos_semantic::TypeStore,
+    advisory: Option<&telos_semantic::AdvisoryCallableSummary>,
     ...
 )
 ```
@@ -413,7 +413,7 @@ Once exact-source requests are canonical and stale requests are syntax-only, the
 
 ### 3.12 Inlay hints remain heavily coupled to `FileSemanticSnapshot`
 
-`phalcom-lsp/src/inlay_hints.rs` still imports:
+`telos-lsp/src/inlay_hints.rs` still imports:
 
 ```text
 CompilerSemanticSnapshot
@@ -431,7 +431,7 @@ The current compiler cutover is partial. This is one of the largest feature migr
 
 ### 3.13 Semantic tokens are canonical-refined but still type-coupled to the old database
 
-`phalcom-lsp/src/semantic_tokens.rs` currently imports:
+`telos-lsp/src/semantic_tokens.rs` currently imports:
 
 ```rust
 crate::semantic::{SemanticDb, SemanticOccurrenceKind}
@@ -441,7 +441,7 @@ The lexical tokenization itself correctly belongs in LSP. Compiler-owned occurre
 
 ### 3.14 `WorkspaceIndex` is explicitly transitional
 
-`phalcom-lsp/src/index.rs` now documents itself as a text-only compatibility index. That is progress, but it still owns:
+`telos-lsp/src/index.rs` now documents itself as a text-only compatibility index. That is progress, but it still owns:
 
 - selector definitions;
 - selector references;
@@ -458,7 +458,7 @@ Workspace discovery may stay. Workspace semantic indexing must be canonical.
 
 ### 3.15 Core source handling mixes transport and semantics
 
-`phalcom-lsp/src/semantic/core_source.rs` currently does both:
+`telos-lsp/src/semantic/core_source.rs` currently does both:
 
 1. protocol/source selection:
    - configured core path;
@@ -475,14 +475,14 @@ Workspace discovery may stay. Workspace semantic indexing must be canonical.
 
 Only the first category is an LSP concern.
 
-Canonical `phalcom-semantic::core_surface` already contains merged source/native core presentation machinery. The second category must be deleted from LSP.
+Canonical `telos-semantic::core_surface` already contains merged source/native core presentation machinery. The second category must be deleted from LSP.
 
-### 3.16 The direct `phalcom-native-surface` dependency is now architectural debt
+### 3.16 The direct `telos-native-surface` dependency is now architectural debt
 
-`phalcom-lsp/Cargo.toml` still depends directly on:
+`telos-lsp/Cargo.toml` still depends directly on:
 
 ```toml
-phalcom-native-surface = { path = "../phalcom-native-surface" }
+telos-native-surface = { path = "../telos-native-surface" }
 ```
 
 Current LSP code uses it in the legacy core/surface and hover paths.
@@ -490,16 +490,16 @@ Current LSP code uses it in the legacy core/surface and hover paths.
 The target dependency is:
 
 ```text
-phalcom-lsp
-├── phalcom-ast
-├── phalcom-common
-├── phalcom-modules
-├── phalcom-semantic
+telos-lsp
+├── telos-ast
+├── telos-common
+├── telos-modules
+├── telos-semantic
 ├── tower-lsp
 └── protocol/runtime utility crates
 ```
 
-`phalcom-native-surface` should be reached through canonical semantic products, not consumed directly by the LSP.
+`telos-native-surface` should be reached through canonical semantic products, not consumed directly by the LSP.
 
 ---
 
@@ -509,16 +509,16 @@ The following invariants are normative.
 
 ### 4.1 One semantic owner
 
-Only `phalcom-semantic` may define language-semantic state or reasoning.
+Only `telos-semantic` may define language-semantic state or reasoning.
 
-`phalcom-modules` remains the canonical owner of project/module/source identity and linking infrastructure used by semantic analysis.
+`telos-modules` remains the canonical owner of project/module/source identity and linking infrastructure used by semantic analysis.
 
 ### 4.2 One workspace semantic session
 
 A running LSP backend has exactly one persistent:
 
 ```rust
-phalcom_semantic::SemanticWorkspaceSession
+telos_semantic::SemanticWorkspaceSession
 ```
 
 owned by the analysis worker.
@@ -536,7 +536,7 @@ No legacy semantic generation is computed before or after it.
 Every semantic answer within one request comes from one:
 
 ```rust
-Arc<phalcom_semantic::SemanticSnapshot>
+Arc<telos_semantic::SemanticSnapshot>
 ```
 
 The snapshot ID cannot change while the request executes.
@@ -600,12 +600,12 @@ They may not rebuild:
 
 ### 4.8 No protocol dependency in semantic crates
 
-`phalcom-semantic` and `phalcom-modules` must not depend on:
+`telos-semantic` and `telos-modules` must not depend on:
 
 ```text
 tower-lsp
 lsp-types
-phalcom-lsp
+telos-lsp
 ```
 
 ### 4.9 Core semantic meaning is canonical
@@ -620,7 +620,7 @@ LSP may select, expose, or render source documents, but not construct core meani
 
 This cutover does not:
 
-- redesign the Phalcom type system;
+- redesign the Telos type system;
 - add Part 4 generic inference;
 - add new abrupt-exit semantics;
 - add new field lifecycle semantics;
@@ -630,7 +630,7 @@ This cutover does not:
 - replace current LSP full-text synchronization;
 - require request handlers to block on fresh semantic analysis;
 - make stale results semantically speculative;
-- merge all editor presentation into `phalcom-semantic`.
+- merge all editor presentation into `telos-semantic`.
 
 The purpose is ownership cleanup and deletion.
 
@@ -639,17 +639,17 @@ The purpose is ownership cleanup and deletion.
 ## 6. Target dependency graph
 
 ```text
-             phalcom-ast
+             telos-ast
                  ▲
                  │ parsed/recovered Program
                  │
-         phalcom-modules
+         telos-modules
        project/module/source identity
        overlays/linking/import resolution
                  ▲
                  │ WorkspaceModuleUpdate
                  │
-        phalcom-semantic
+        telos-semantic
        SemanticWorkspaceSession
        SemanticDb/query products
        canonical identity
@@ -662,7 +662,7 @@ The purpose is ownership cleanup and deletion.
                  ▲
                  │ read-only Arc
                  │
-           phalcom-lsp
+           telos-lsp
        scheduling / documents
        syntax recovery
        UTF-16 conversion
@@ -673,9 +673,9 @@ The purpose is ownership cleanup and deletion.
 Forbidden dependency arrows:
 
 ```text
-phalcom-semantic ─X→ phalcom-lsp
-phalcom-semantic ─X→ tower-lsp
-phalcom-modules  ─X→ phalcom-lsp
+telos-semantic ─X→ telos-lsp
+telos-semantic ─X→ tower-lsp
+telos-modules  ─X→ telos-lsp
 ```
 
 ---
@@ -687,13 +687,13 @@ phalcom-modules  ─X→ phalcom-lsp
 Create a small protocol-owned publication primitive, for example:
 
 ```rust
-// phalcom-lsp/src/publication.rs
+// telos-lsp/src/publication.rs
 
 use std::sync::{Arc, RwLock};
 
 #[derive(Default)]
 pub(crate) struct SemanticPublication {
-    current: RwLock<Option<Arc<phalcom_semantic::SemanticSnapshot>>>,
+    current: RwLock<Option<Arc<telos_semantic::SemanticSnapshot>>>,
 }
 
 impl SemanticPublication {
@@ -703,7 +703,7 @@ impl SemanticPublication {
 
     pub(crate) fn snapshot(
         &self,
-    ) -> Option<Arc<phalcom_semantic::SemanticSnapshot>> {
+    ) -> Option<Arc<telos_semantic::SemanticSnapshot>> {
         self.current
             .read()
             .expect("semantic publication lock poisoned")
@@ -712,7 +712,7 @@ impl SemanticPublication {
 
     pub(crate) fn publish(
         &self,
-        snapshot: Arc<phalcom_semantic::SemanticSnapshot>,
+        snapshot: Arc<telos_semantic::SemanticSnapshot>,
     ) {
         *self
             .current
@@ -732,7 +732,7 @@ The analysis worker should converge on:
 
 ```rust
 struct AnalysisWorkerState {
-    semantic: phalcom_semantic::SemanticWorkspaceSession,
+    semantic: telos_semantic::SemanticWorkspaceSession,
 }
 ```
 
@@ -810,7 +810,7 @@ RemoveSource
 
 with one link rebuild and atomic rollback.
 
-Add a canonical batch input in `phalcom-modules`, conceptually:
+Add a canonical batch input in `telos-modules`, conceptually:
 
 ```rust
 pub enum WorkspaceSourceBatchMutation {
@@ -979,7 +979,7 @@ Do not make `backend.rs` coordinate the compiler’s individual maps.
 Create:
 
 ```text
-phalcom-semantic/src/editor.rs
+telos-semantic/src/editor.rs
 ```
 
 This is a protocol-neutral read-only facade over one immutable `SemanticSnapshot`.
@@ -1070,7 +1070,7 @@ The facade must:
 
 ### 8.5 Gap E — move receiver resolution out of `backend.rs`
 
-The current algorithm in `compiler_receiver_for_range` is the primary semantic algorithm that still lives outside `phalcom-semantic`.
+The current algorithm in `compiler_receiver_for_range` is the primary semantic algorithm that still lives outside `telos-semantic`.
 
 Move it into `EditorSemanticQuery::resolve_receiver_at`.
 
@@ -1098,11 +1098,11 @@ The result must be deterministic and snapshot-local.
 
 ### 8.6 Gap F — canonical language-value presentation helper
 
-`signature_help.rs` currently contains an LSP-local recursive renderer for canonical `phalcom_semantic::ValueShape`.
+`signature_help.rs` currently contains an LSP-local recursive renderer for canonical `telos_semantic::ValueShape`.
 
 That is not protocol-specific. It is a language semantic presentation.
 
-Add to `phalcom-semantic/src/presentation.rs`, conceptually:
+Add to `telos-semantic/src/presentation.rs`, conceptually:
 
 ```rust
 pub struct ValueShapePresenter;
@@ -1163,8 +1163,8 @@ Replace the current dual-snapshot structure with:
 pub struct RequestContext {
     pub uri: Url,
     pub document: DocumentSnapshot,
-    pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
-    pub module: Option<phalcom_modules::ModuleId>,
+    pub semantic: Arc<telos_semantic::SemanticSnapshot>,
+    pub module: Option<telos_modules::ModuleId>,
     pub source_match: SourceMatch,
 }
 ```
@@ -1234,7 +1234,7 @@ Never create a fake LSP semantic snapshot.
 Replace LSP-owned `FileRevision` with canonical:
 
 ```rust
-phalcom_modules::SourceRevision
+telos_modules::SourceRevision
 ```
 
 Affected protocol state includes:
@@ -1329,7 +1329,7 @@ let analysis = AnalysisService::new_with_cache(
 Convert `PendingWork` to canonical batch mutations:
 
 ```rust
-Vec<phalcom_modules::WorkspaceSourceBatchMutation>
+Vec<telos_modules::WorkspaceSourceBatchMutation>
 ```
 
 Examples:
@@ -1383,7 +1383,7 @@ Delete LSP semantic-diff synthesis.
 Map directly from:
 
 ```rust
-phalcom_semantic::SemanticPublicationEffects
+telos_semantic::SemanticPublicationEffects
 ```
 
 to editor refresh decisions.
@@ -1470,7 +1470,7 @@ Once:
 delete:
 
 ```text
-phalcom-lsp/src/index.rs
+telos-lsp/src/index.rs
 ```
 
 and remove `dashmap` if no other code uses it.
@@ -1706,13 +1706,13 @@ Delete `SemanticDb` and legacy occurrence-kind imports.
 Delete semantic construction from:
 
 ```text
-phalcom-lsp/src/semantic/core_source.rs
+telos-lsp/src/semantic/core_source.rs
 ```
 
 If source selection is still needed, create a protocol-focused module, for example:
 
 ```text
-phalcom-lsp/src/core_documents.rs
+telos-lsp/src/core_documents.rs
 ```
 
 Allowed responsibilities:
@@ -1741,9 +1741,9 @@ resolving dispatch
 Use:
 
 ```text
-phalcom-semantic::core_surface
-phalcom-semantic::ClassPresentation
-phalcom-semantic::MethodPresentation
+telos-semantic::core_surface
+telos-semantic::ClassPresentation
+telos-semantic::MethodPresentation
 canonical snapshot module/source provenance
 ```
 
@@ -1763,7 +1763,7 @@ The implementation phase should add a regression test locking the intended behav
 
 ## 15. Performance instrumentation cleanup
 
-`phalcom-lsp/src/perf.rs` currently includes counters for the legacy semantic implementation:
+`telos-lsp/src/perf.rs` currently includes counters for the legacy semantic implementation:
 
 ```text
 flow_passes
@@ -1813,7 +1813,7 @@ scan_results_discarded_for_open_document
 Read from:
 
 ```rust
-phalcom_semantic::SemanticUpdateStats
+telos_semantic::SemanticUpdateStats
 ```
 
 and log/report them without duplicating counter ownership.
@@ -1841,7 +1841,7 @@ semantic import identity
 semantic source identity
 ```
 
-must be migrated to `phalcom-semantic/tests` or `phalcom-modules/tests`.
+must be migrated to `telos-semantic/tests` or `telos-modules/tests`.
 
 ### 16.2 LSP tests should cover boundaries
 
@@ -1867,7 +1867,7 @@ refresh notification routing
 Current test `worker_reuses_compiler_snapshot_store_across_edits` constructs:
 
 ```rust
-phalcom_lsp::semantic::SemanticDb
+telos_lsp::semantic::SemanticDb
 ```
 
 just to read the embedded compiler snapshot.
@@ -1913,15 +1913,15 @@ Temporary incompleteness is the correct result.
 Add a dedicated test target, for example:
 
 ```text
-phalcom-lsp/tests/semantic_boundary.rs
+telos-lsp/tests/semantic_boundary.rs
 ```
 
-Because `phalcom-lsp` uses `autotests = false`, add it explicitly to `Cargo.toml`.
+Because `telos-lsp` uses `autotests = false`, add it explicitly to `Cargo.toml`.
 
 The test should verify:
 
-1. `phalcom-lsp/src/semantic` does not exist.
-2. `phalcom-lsp/src/index.rs` does not exist after WorkspaceIndex retirement.
+1. `telos-lsp/src/semantic` does not exist.
+2. `telos-lsp/src/index.rs` does not exist after WorkspaceIndex retirement.
 3. no LSP source file declares:
    - `SemanticDb`;
    - `SemanticEngine`;
@@ -1933,8 +1933,8 @@ The test should verify:
    - `InferredValue`;
    - an LSP-local `ValueShape`;
    - a semantic `DispatchResolver`.
-4. `phalcom-lsp/Cargo.toml` has no direct `phalcom-native-surface` dependency.
-5. `phalcom-semantic/Cargo.toml` contains no `tower-lsp`, `lsp-types`, or `phalcom-lsp`.
+4. `telos-lsp/Cargo.toml` has no direct `telos-native-surface` dependency.
+5. `telos-semantic/Cargo.toml` contains no `tower-lsp`, `lsp-types`, or `telos-lsp`.
 6. request-path source files contain no filesystem source read/canonicalization in semantic handlers.
 7. no semantic fallback branch imports or invokes legacy inference/surface builders.
 
@@ -1972,25 +1972,25 @@ URI conversion is protocol adaptation, not semantic resolution.
 
 | Concept | Owner after cutover | LSP role |
 |---|---|---|
-| Project identity | `phalcom-modules` | none |
-| Module identity | `phalcom-modules` | carry canonical ID |
-| Source identity | `phalcom-modules` | URI/path adaptation |
-| Source revision | `phalcom-modules::SourceRevision` | generate/track editor revisions |
-| Parser AST | `phalcom-ast` | cache current live parse |
-| TypeStore | `phalcom-semantic` | read only |
-| Declaration ID | `phalcom-semantic` | carry/read only |
-| Callable ID | `phalcom-semantic` | carry/read only |
-| Field ID | `phalcom-semantic` | carry/read only |
-| Binding/source-site ID | `phalcom-semantic` | carry/read only |
-| Scope semantics | `phalcom-semantic` | query only |
-| Dispatch | `phalcom-semantic` | query only |
-| Hierarchy | `phalcom-semantic` | query only |
-| Formal proof/type facts | `phalcom-semantic` | present only |
-| Advisory value facts | `phalcom-semantic` | present only |
-| Module semantic graph | `phalcom-semantic` / modules infrastructure | query only |
-| Semantic invalidation | `phalcom-semantic` | schedule update only |
-| Occurrence identity | `phalcom-semantic` | convert to LSP ranges |
-| Semantic diagnostics | `phalcom-semantic` | convert to LSP diagnostics |
+| Project identity | `telos-modules` | none |
+| Module identity | `telos-modules` | carry canonical ID |
+| Source identity | `telos-modules` | URI/path adaptation |
+| Source revision | `telos-modules::SourceRevision` | generate/track editor revisions |
+| Parser AST | `telos-ast` | cache current live parse |
+| TypeStore | `telos-semantic` | read only |
+| Declaration ID | `telos-semantic` | carry/read only |
+| Callable ID | `telos-semantic` | carry/read only |
+| Field ID | `telos-semantic` | carry/read only |
+| Binding/source-site ID | `telos-semantic` | carry/read only |
+| Scope semantics | `telos-semantic` | query only |
+| Dispatch | `telos-semantic` | query only |
+| Hierarchy | `telos-semantic` | query only |
+| Formal proof/type facts | `telos-semantic` | present only |
+| Advisory value facts | `telos-semantic` | present only |
+| Module semantic graph | `telos-semantic` / modules infrastructure | query only |
+| Semantic invalidation | `telos-semantic` | schedule update only |
+| Occurrence identity | `telos-semantic` | convert to LSP ranges |
+| Semantic diagnostics | `telos-semantic` | convert to LSP diagnostics |
 | Phaldoc raw-text harvest | LSP presentation layer | yes |
 | Keyword hover | LSP | yes |
 | Syntax recovery | LSP + parser | yes |
@@ -1999,7 +1999,7 @@ URI conversion is protocol adaptation, not semantic resolution.
 | Stale-source policy | LSP | yes |
 | Worker cancellation/latest-wins | LSP | yes |
 | Workspace filesystem scan | LSP | yes |
-| Native/core semantic merge | `phalcom-semantic` | consume presentation |
+| Native/core semantic merge | `telos-semantic` | consume presentation |
 | Virtual core URI | LSP | yes |
 
 ---
@@ -2053,7 +2053,7 @@ Each feature loses its legacy fallback in the same commit that canonical parity 
 21. delete `WorkspaceIndex`;
 22. split core document transport from semantic core construction;
 23. remove direct native-surface use/dependency;
-24. delete `phalcom-lsp/src/semantic/`;
+24. delete `telos-lsp/src/semantic/`;
 25. remove `pub mod semantic`;
 26. clean imports/docs/perf counters/tests.
 
@@ -2081,7 +2081,7 @@ Forbidden temporary bridges:
 - aliasing old semantic IDs to canonical IDs while retaining old algorithms;
 - retaining `SemanticEngine` after the worker uses the canonical session;
 - retaining old fallback inference for stale requests;
-- moving old semantic files into `phalcom-semantic`;
+- moving old semantic files into `telos-semantic`;
 - wrapping the canonical snapshot in another semantic snapshot.
 
 Every temporary adapter must have a deletion task in the same implementation plan.
@@ -2094,7 +2094,7 @@ This cutover intentionally changes some transient IDE behavior.
 
 Example:
 
-```phalcom
+```telos
 foo.|
 ```
 
@@ -2167,7 +2167,7 @@ The last known good semantic snapshot is the fallback publication for infrastruc
 Update:
 
 ```text
-phalcom-lsp/src/lib.rs
+telos-lsp/src/lib.rs
 docs/impl/semantic/semantic-correctness/part-3/*
 .agent skill/reference documents that describe current semantic ownership
 ADR-0056 commentary if it claims LSP owns a live semantic database
@@ -2195,20 +2195,20 @@ The retirement is complete only when all of the following are true.
 ### Physical structure
 
 ```text
-phalcom-lsp/src/semantic/ does not exist.
-phalcom-lsp/src/index.rs does not exist.
-phalcom-lsp/src/lib.rs does not export semantic.
-phalcom-lsp has no direct phalcom-native-surface dependency.
+telos-lsp/src/semantic/ does not exist.
+telos-lsp/src/index.rs does not exist.
+telos-lsp/src/lib.rs does not export semantic.
+telos-lsp has no direct telos-native-surface dependency.
 ```
 
 ### Runtime architecture
 
 ```text
 AnalysisService owns/drives one SemanticWorkspaceSession.
-No SemanticEngine exists in phalcom-lsp.
+No SemanticEngine exists in telos-lsp.
 An accepted edit batch executes one module-link/semantic update architecture.
 Canonical SemanticSnapshot is published directly.
-RequestContext contains one Arc<phalcom_semantic::SemanticSnapshot>.
+RequestContext contains one Arc<telos_semantic::SemanticSnapshot>.
 ```
 
 ### Identity
@@ -2251,7 +2251,7 @@ Stale/unmapped requests degrade to syntax-only behavior.
 ### Core
 
 ```text
-Core semantic/native merge is outside phalcom-lsp.
+Core semantic/native merge is outside telos-lsp.
 Virtual/source document behavior remains protocol-owned.
 ```
 
@@ -2270,14 +2270,14 @@ full workspace checks/tests pass
 A reviewer can answer each question with exactly one owner:
 
 ```text
-Who owns project/module identity?       phalcom-modules
-Who owns formal semantics?              phalcom-semantic
-Who owns advisory semantics?            phalcom-semantic
-Who owns dispatch/hierarchy?            phalcom-semantic
-Who owns semantic source identity?      phalcom-semantic
-Who owns semantic invalidation?         phalcom-semantic
-Who schedules analysis?                 phalcom-lsp
-Who renders LSP objects?                phalcom-lsp
+Who owns project/module identity?       telos-modules
+Who owns formal semantics?              telos-semantic
+Who owns advisory semantics?            telos-semantic
+Who owns dispatch/hierarchy?            telos-semantic
+Who owns semantic source identity?      telos-semantic
+Who owns semantic invalidation?         telos-semantic
+Who schedules analysis?                 telos-lsp
+Who renders LSP objects?                telos-lsp
 What snapshot does a request read?      one canonical SemanticSnapshot
 ```
 

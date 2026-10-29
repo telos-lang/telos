@@ -5,7 +5,7 @@ default layout reserves 41 bits for milliseconds since the Twitter epoch
 (`1288834974657`), 10 bits for the node ID and 12 bits for the sequence.
 Snowflakes are compact, sortable IDs; they are **not** random or secret tokens.
 
-```phalcom
+```telos
 from snowflake import SnowflakeNode, SnowflakeId, SnowflakeLayout
 
 let node = SnowflakeNode.new(1) // node IDs must be unique across generators

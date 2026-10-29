@@ -47,23 +47,23 @@ plan, not a reopened P1 implementation plan.
 
 ## Important files
 
-- `phalcom-semantic/src/types/type_member.rs` - canonical member selectors,
+- `telos-semantic/src/types/type_member.rs` - canonical member selectors,
   domains, arguments, and intrinsic operation registry.
-- `phalcom-semantic/src/types/projection.rs` - symbolic projection and
+- `telos-semantic/src/types/projection.rs` - symbolic projection and
   intrinsic structural normalization.
-- `phalcom-semantic/src/types/annotation.rs` - source projection formation and
+- `telos-semantic/src/types/annotation.rs` - source projection formation and
   intrinsic argument validation.
-- `phalcom-semantic/src/types/store.rs` - canonical pack, tuple-from-pack, and
+- `telos-semantic/src/types/store.rs` - canonical pack, tuple-from-pack, and
   projection storage.
-- `phalcom-semantic/src/checker/{gadt_proof,inference,row_inference}.rs` -
+- `telos-semantic/src/checker/{gadt_proof,inference,row_inference}.rs` -
   substitution and inference preservation.
-- `phalcom-semantic/src/metadata/export.rs` and
-  `phalcom-type-meta/src/{kind,type_node,validate}.rs` - stable metadata.
-- `phalcom-semantic/tests/semantic/foundations/type_members.rs` and
+- `telos-semantic/src/metadata/export.rs` and
+  `telos-type-meta/src/{kind,type_node,validate}.rs` - stable metadata.
+- `telos-semantic/tests/semantic/foundations/type_members.rs` and
   `type_model.rs` - focused semantic regressions.
-- `phalcom-ast/tests/parser.rs` - kind, projection, and intrinsic declaration
+- `telos-ast/tests/parser.rs` - kind, projection, and intrinsic declaration
   parser coverage.
-- `phalcom-core/core/universe/src/collections/{tuple,record}.ph` - canonical
+- `telos-core/core/universe/src/collections/{tuple,record}.telos` - canonical
   source anchors.
 
 ## Durable interfaces and invariants
@@ -93,17 +93,17 @@ The following focused evidence passed:
 
 | Scope | Result |
 | --- | --- |
-| `phalcom-ast` intrinsic parser tests | 2 passed |
-| `phalcom-ast` type-pack-kind parser test | 1 passed |
-| `phalcom-ast` type-member projection parser test | 1 passed |
-| `phalcom-semantic` `foundations::type_members` | 6 passed |
+| `telos-ast` intrinsic parser tests | 2 passed |
+| `telos-ast` type-pack-kind parser test | 1 passed |
+| `telos-ast` type-member projection parser test | 1 passed |
+| `telos-semantic` `foundations::type_members` | 6 passed |
 | Type-pack/labeled-pack formation and tuple-from-packs canonicalization | 2 passed |
 | `foundations::type_annotations` | 40 passed |
 | `foundations::record_row_inference` | 3 passed |
 | `foundations::generic_application` | 9 passed |
 | `integration::metadata` | 14 passed |
 | intrinsic presentation regression | 1 passed |
-| affected crate checks (`phalcom-ast`, `phalcom-type-meta`, `phalcom-semantic`, `phalcom-core`) | passed |
+| affected crate checks (`telos-ast`, `telos-type-meta`, `telos-semantic`, `telos-core`) | passed |
 | `cargo fmt --all -- --check` and `git diff --check` | passed |
 
 The focused trait suite ran 38 tests: 36 passed and 2 reproduced baseline
@@ -128,9 +128,9 @@ and are not P1 implementation blockers:
 Reproduction:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   capabilities::traits::trait_default_replays_external_nominal_callable_dependencies -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities -- --nocapture
 ```
 

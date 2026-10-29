@@ -1,4 +1,4 @@
-# TDR-0018 — Kernel `List` is a native-array-backed Phalcom protocol on the critical path
+# TDR-0018 — Kernel `List` is a native-array-backed Telos protocol on the critical path
 
 - Legacy record: `ADR-0020`
 - Ratified: 2026-07-11
@@ -24,13 +24,13 @@ yet no unit builds one and it is unscheduled (DEC-A):
   `List` for its token stream, AST children, and constant pool.
 
 DEC-A also records a scheduling collision: `List` and the U-STD standard-library
-unit want to edit `core.ph` in the same wave, and `core.ph` must never be
+unit want to edit `core.telos` in the same wave, and `core.telos` must never be
 co-scheduled between two editors.
 
 The design tension is **how** `List` stores its elements, and it lands squarely on
 the **primitive/library boundary ⊗ bootstrap-order** and **absence bootstrap
 cycle** hazards. A `List` implemented as a chain of `Some`/`None` cells (a
-cons-list in Phalcom) is expressible entirely above the floor — but it couples
+cons-list in Telos) is expressible entirely above the floor — but it couples
 every collection to `Option`, puts a `Some` allocation on the element hot path,
 and makes the collection library depend on absence semantics. A `List` backed by a
 native growable array sits partly at the floor but keeps `Option` off the hot path
@@ -38,7 +38,7 @@ and matches how Smalltalk implements `OrderedCollection`.
 
 ## Decision
 
-`List` is a **native-array-backed Phalcom protocol**, and it is placed **on the
+`List` is a **native-array-backed Telos protocol**, and it is placed **on the
 critical path immediately above the VM-blessed floor** (ADR-0019), before dNU,
 variadics, iteration, and any self-hosted compiler.
 
@@ -48,8 +48,8 @@ native method set: allocate, length, indexed get, indexed set, push, and a
 raw-capacity grow. No `Rc`/`RefCell`; the array is a heap handle like any other
 object, so it is GC-ready and has no borrow-panic surface.
 
-**Protocol (above the floor, `.ph`):** `do`, `collect`, `inject`, `at`, `add`,
-`isEmpty`, `size`, and the rest of the sequence surface are authored in `core.ph`
+**Protocol (above the floor, `.telos`):** `do`, `collect`, `inject`, `at`, `add`,
+`isEmpty`, `size`, and the rest of the sequence surface are authored in `core.telos`
 as ordinary dispatched methods over the native storage primitives. This is the
 "hybrid: native primitives, self-defined control" row of the kernel matrix — the
 `OrderedCollection` shape.
@@ -58,7 +58,7 @@ as ordinary dispatched methods over the native storage primitives. This is the
 
 ```
 … Bool, Option, Number, Symbol, String   (VM-blessed floor)
-List            ← native array primitive built here; .ph protocol loaded next
+List            ← native array primitive built here; .telos protocol loaded next
 Map, Set        ← need List + Object identity/hash
 Iteration       ← needs List
 Message.args    ← needs List (dNU)
@@ -67,7 +67,7 @@ rest-params *xs ← needs List
 
 **Scheduling (resolves the DEC-A collision):** `List` lands as its **own unit**,
 ahead of U-STD. U-STD then grows the rest of the library additively on top. The two
-never edit `core.ph` concurrently — `List` first, U-STD after.
+never edit `core.telos` concurrently — `List` first, U-STD after.
 
 ## Consequences
 
@@ -86,13 +86,13 @@ never edit `core.ph` concurrently — `List` first, U-STD after.
   cannot be written until `List` (and `Map`) exist, so scheduling `List` early is also
   the first concrete step toward self-hosting, should that be pursued.
 - Placing `List` immediately above the floor keeps `verify_invariants()` meaningful:
-  the array primitive is built during `install_primitives`, and the `.ph` protocol is
+  the array primitive is built during `install_primitives`, and the `.telos` protocol is
   the first thing loaded after the floor, so a missing edge fails at a well-defined
   point rather than deep in user code.
 
 ## Alternatives considered
 
-- **`Some`/`None` cons-list, entirely in `.ph`.** Needs no new native primitive and is
+- **`Some`/`None` cons-list, entirely in `.telos`.** Needs no new native primitive and is
   maximally dogfooded. Rejected: it puts a `Some` allocation on every element, couples
   all collections to `Option`, drags absence semantics onto the collection hot path,
   and is slow — the wrong default for the one data structure dNU, variadics, and the
@@ -100,11 +100,11 @@ never edit `core.ph` concurrently — `List` first, U-STD after.
 - **Fully native `List` (storage *and* protocol in Rust).** Fastest, but freezes the
   sequence API against introspection/redefinition and shrinks the dogfooded surface —
   a direct violation of the ADR-0019 floor, which puts the *protocol* above the line.
-  Rejected: keep storage native, protocol in `.ph`.
+  Rejected: keep storage native, protocol in `.telos`.
 - **Defer `List`, ship dNU/variadics without it.** Rejected as impossible: both
   features are *defined* in terms of `List` (Message args; rest collection). There is
   no partial version that omits the dependency.
 - **Fold `List` into U-STD (no separate unit).** Rejected: it recreates the DEC-A
-  collision (two editors on `core.ph`) and buries a critical-path dependency inside a
+  collision (two editors on `core.telos`) and buries a critical-path dependency inside a
   broad library unit, making it easy to slip. `List` is load-bearing enough to own its
   own unit.

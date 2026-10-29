@@ -32,7 +32,7 @@ iteration, and phase-preserving interaction with intervals and numeric ranges.
 
 The selected surface is:
 
-```phalcom
+```telos
 match requested.relate(existing) {
     IntervalRelation::Intersects(shared, requestedOnly, existingOnly) => ...
     IntervalRelation::TouchesAfter(boundary, gap) => ...
@@ -109,15 +109,15 @@ decision; record implemented interfaces only after the relevant task gate.
 
 | Concept | Current owner | C5 use |
 | --- | --- | --- |
-| Source patterns | `phalcom-ast/src/ast.rs`, `Pattern` | Existing variant, nested, wildcard, and or-pattern grammar |
-| Formal matching | `phalcom-semantic/src/match_semantics.rs` | Match result, payload bindings, coverage, branch case knowledge |
-| Resolution and coverage | `phalcom-semantic/src/checker/pattern.rs`, `checker/coverage/` | Ordinary closed-sum analysis; no interval-special coverage |
-| Executable projection | `phalcom-core/src/modules/semantic_lowering.rs` | `ExecutablePattern`, `MatchLoweringSpec` |
-| Runtime match lowering | `phalcom-core/src/compiler/lib/match_expr.rs`, `patterns.rs` | Ordinary source-installed data values |
-| Range observations | `phalcom-core/core/universe/src/collections/range.ph` | `rawLower`, `rawUpper`, `rawUpperInclusive` |
-| Civil date order | `phalcom-core/core/universe/src/time/calendar/date.ph` | `compare`, `daysSince`, `advance` |
-| Absolute time order | `phalcom-core/core/universe/src/time/timestamp.ph` | `compare`, `unixNanoseconds`, `since` |
-| Builtin source delivery | `phalcom-modules/src/builtin.rs` | New opt-in `universe.intervals` source paths |
+| Source patterns | `telos-ast/src/ast.rs`, `Pattern` | Existing variant, nested, wildcard, and or-pattern grammar |
+| Formal matching | `telos-semantic/src/match_semantics.rs` | Match result, payload bindings, coverage, branch case knowledge |
+| Resolution and coverage | `telos-semantic/src/checker/pattern.rs`, `checker/coverage/` | Ordinary closed-sum analysis; no interval-special coverage |
+| Executable projection | `telos-core/src/modules/semantic_lowering.rs` | `ExecutablePattern`, `MatchLoweringSpec` |
+| Runtime match lowering | `telos-core/src/compiler/lib/match_expr.rs`, `patterns.rs` | Ordinary source-installed data values |
+| Range observations | `telos-core/core/universe/src/collections/range.telos` | `rawLower`, `rawUpper`, `rawUpperInclusive` |
+| Civil date order | `telos-core/core/universe/src/time/calendar/date.telos` | `compare`, `daysSince`, `advance` |
+| Absolute time order | `telos-core/core/universe/src/time/timestamp.telos` | `compare`, `unixNanoseconds`, `since` |
+| Builtin source delivery | `telos-modules/src/builtin.rs` | New opt-in `universe.intervals` source paths |
 
 ## Verification ledger
 

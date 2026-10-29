@@ -12,7 +12,7 @@
 lsp-workers = { max-threads = 2 }
 
 [[profile.default.overrides]]
-filter = "package(phalcom-lsp)"
+filter = "package(telos-lsp)"
 test-group = "lsp-workers"
 
 [profile.default]

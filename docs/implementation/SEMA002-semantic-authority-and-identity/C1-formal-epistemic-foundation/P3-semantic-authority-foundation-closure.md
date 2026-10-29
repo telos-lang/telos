@@ -18,12 +18,12 @@ deferred_reason: null
 
 **Goal:** Implement Part 1's formal semantic epistemic foundation without allowing declarations, assumptions, invalidity, expected context, flow, generic inference, or advisory evidence to impersonate one another.
 
-**Architecture:** Keep formal `TypeKnowledge` inside `phalcom-semantic`; separate status/origin from provenance; make `FlowState` the sole owner of current binding facts; preserve explicit relation/status/causal outcomes. Part 2/3 LSP and advisory takeover remains out of scope.
+**Architecture:** Keep formal `TypeKnowledge` inside `telos-semantic`; separate status/origin from provenance; make `FlowState` the sole owner of current binding facts; preserve explicit relation/status/causal outcomes. Part 2/3 LSP and advisory takeover remains out of scope.
 
 **Spec authority:**
 
-- Primary WIP: `docs/impl/semantic/phalcom_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
-- Normative override: `docs/impl/semantic/phalcom_semantic_correctness_part1_corrections_and_amendments.md`
+- Primary WIP: `docs/impl/semantic/telos_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
+- Normative override: `docs/impl/semantic/telos_semantic_correctness_part1_corrections_and_amendments.md`
 - Baseline observed: `a3f932e01118053265378e678b0dbaef2b9ceab8` (repository has moved beyond WIP baseline; live source wins for file shape)
 
 ## Status key
@@ -42,7 +42,7 @@ deferred_reason: null
 
 ## Task 1 — Freeze semantic regressions before representation changes
 
-**Files:** focused semantic integration tests; add/extend `phalcom-semantic/tests/` without copying old `EvidenceAuthority` assertions as normative truth.
+**Files:** focused semantic integration tests; add/extend `telos-semantic/tests/` without copying old `EvidenceAuthority` assertions as normative truth.
 
 - [x] Add behavior fixtures for compatible/refuted annotations, genuine no-evidence assumptions, invalid-but-analyzable results, flow joins, expected context, calls, bindings, and fingerprints.
 - [x] Add correction tests for real generic conflict payloads, kind mismatch, assumed/established generic support, fixed-return independence, terminal solver outcomes, `SuppressionCause`, and cause-number-insensitive fingerprints.
@@ -50,19 +50,19 @@ deferred_reason: null
 
 ## Task 2 — Split formal evidence origin from epistemic status
 
-**Files:** `phalcom-semantic/src/types/evidence.rs`, `types/mod.rs`, `lib.rs`, all formal construction sites, explanation compatibility.
+**Files:** `telos-semantic/src/types/evidence.rs`, `types/mod.rs`, `lib.rs`, all formal construction sites, explanation compatibility.
 
 - [x] Replace `EvidenceAuthority` with `EvidenceStatus::{Established, Assumed}` and `EvidenceOrigin`.
 - [x] Keep `Known`, `Unknown`, and `Dynamic` distinct; no formal advisory status in the new API.
 - [x] Add controlled `established`, `assumed`, accessors, and `map_type` preserving status/origin/provenance/range.
 - [x] Remove unrestricted mixed-authority construction and migrate every production caller deliberately; classify old `Declared` uses as contract, assumption, or established declaration semantics.
 - [x] Keep new formal constructors out of advisory/LSP evidence paths.
-- [x] Verify `rg 'EvidenceAuthority' phalcom-semantic/src` has no production hits.
+- [x] Verify `rg 'EvidenceAuthority' telos-semantic/src` has no production hits.
 - [x] Add knowledge-to-contract relation API and remove authority-gated refutation from the formal relation path.
 
 ## Task 3 — Introduce binding contracts and one current-state owner
 
-**Create:** `phalcom-semantic/src/checker/binding.rs` and causal helper if needed.
+**Create:** `telos-semantic/src/checker/binding.rs` and causal helper if needed.
 
 **Modify:** `checker/analysis.rs`, `checker/context.rs`, `checker/mod.rs`, `checker/flow/state.rs`.
 
@@ -162,7 +162,7 @@ deferred_reason: null
 ## Task 12 — Final epistemic audit and Part 1 release gate
 
 - [x] Run all WIP §30 and correction §13 searches; manually classify every surviving hit. Authority/fake-expected/bind-local/range-cause searches are empty; `.declared`, `UncheckedExpression`, `Unit`/`Never`, and internal `TypeId::DUMMY` hits are classified.
-- [x] Run focused semantic tests and `phalcom-lsp` compatibility tests; focused semantic suites and all LSP unit/integration/module-navigation/doc tests pass.
+- [x] Run focused semantic tests and `telos-lsp` compatibility tests; focused semantic suites and all LSP unit/integration/module-navigation/doc tests pass.
 - [x] Run targeted rustfmt/diff checks and scoped clippy; changed files format cleanly, while repository-wide formatting reports only pre-existing `occurrence.rs`/`scope.rs` differences and strict clippy reports pre-existing semantic/active Part 2 lint findings outside this Part 1 slice.
 - [x] Verify Part 1 completion gate items 1–31 plus correction additions 32–42 through focused behavior/correction tests, solver evidence, fingerprint/incrementality tests, LSP compatibility, and the completed audit searches.
 - [x] Record remaining `CURRENT`, `PARTIAL`, `UNVERIFIED`, `DEFERRED`, and unrelated baseline scope here before handoff.
@@ -173,9 +173,9 @@ deferred_reason: null
 - `CURRENT`: formal implementation separates `EvidenceStatus` and `EvidenceOrigin`; binding current facts have one `FlowState` owner; causal annotation aggregation, generic terminal outcomes, and binding-contract explanation nodes are implemented and focused-verified.
 - `IMPLEMENTED THIS RUN`: Completed formal evidence migration; explicit binding seeds/source helpers with first-identity redeclaration; BindingKind mutability, missing-initializer and immutable-write transfer; expression-owner diagnostic causes without range scanning; conservative flow denotation/cause joins with hierarchy reconciliation; origin-carrying expected context; real generic constraint/call/argument expression identities; unsupported dynamic pack fail-closed behavior; and composite/generic sentinel removal at audited producers. Prior foundations remain: `NoTypeEvidence` eligibility, knowledge-to-contract relation with real operands, fail-closed epistemic joins/widening, causal invalidity/suppression algebra with monotonic causes, structured generic solver failures/kind checks, per-variable generic support, fixed-return independence, and contract/status/causal fingerprinting.
 - `PARTIAL BASELINE`: the aggregate `semantic_capabilities` target remains 20/44 passing with 24 known failures from removed `var`/bare-brace syntax and broader flow/structural completeness outside this focused Part 1 slice; all eight generic correction tests pass.
-- `BASELINE`: repository-wide `cargo fmt --all -- --check` still reports only pre-existing `phalcom-lsp` `occurrence.rs`/`scope.rs` differences; strict semantic clippy reports existing architecture and active Part 2 advisory lint findings. Targeted changed-file rustfmt and `git diff --check` pass.
-- `VERIFIED`: focused formal semantic suites pass: 4 binding-contract, 4 knowledge-invariant, 17 authority-composition, 9 flow-graph, 10 inference-session, 1 causal-suppression, 25 fingerprint, 7 product-stability, and 9 callable-invalidation tests; generic capability corrections pass 8/8; `cargo check -p phalcom-semantic` passes.
-- `VERIFIED`: `RUST_MIN_STACK=8388608 cargo test -p phalcom-lsp` passes 245 unit tests, 52 integration tests, 3 module-navigation tests, and doc-tests.
+- `BASELINE`: repository-wide `cargo fmt --all -- --check` still reports only pre-existing `telos-lsp` `occurrence.rs`/`scope.rs` differences; strict semantic clippy reports existing architecture and active Part 2 advisory lint findings. Targeted changed-file rustfmt and `git diff --check` pass.
+- `VERIFIED`: focused formal semantic suites pass: 4 binding-contract, 4 knowledge-invariant, 17 authority-composition, 9 flow-graph, 10 inference-session, 1 causal-suppression, 25 fingerprint, 7 product-stability, and 9 callable-invalidation tests; generic capability corrections pass 8/8; `cargo check -p telos-semantic` passes.
+- `VERIFIED`: `RUST_MIN_STACK=8388608 cargo test -p telos-lsp` passes 245 unit tests, 52 integration tests, 3 module-navigation tests, and doc-tests.
 - `DEFERRED`: Part 2/3 takeover and later completeness listed above.
 - `VERIFIED THIS SLICE`: method-generic parameter forms now scope callable parameter/return annotations before surface publication; value constraints solve source-level generic calls; expected-result contradictions preserve argument-derived facts; assumed/established support and independent fixed returns remain distinct; expected context cannot fabricate missing generic evidence.
 - `CLASSIFIED AUDIT`: zero hits for `EvidenceAuthority`, unrestricted `TypeKnowledge::known`, `ExpectedType::from_knowledge`, `bind_local`, checker `LocalEnv`, expression-range cause allocation, and user-facing `TypeId::DUMMY`; `.declared` is the analysis-index publication compatibility mirror; `UncheckedExpression` producers are fail-closed; surviving `Unit`/`Never` uses are language semantics, type-theoretic rules, or internal store bootstrap; callable return reads are contract reads or exact `promote_exact_return` promotion.

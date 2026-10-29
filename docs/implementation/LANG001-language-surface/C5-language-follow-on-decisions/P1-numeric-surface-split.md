@@ -15,7 +15,7 @@ deferred_reason: Awaiting the numeric-semantics decision DEC-U12 before dispatch
 
 # LANG001.C5.P1 — numeric surface split
 
-_Self-contained implementation plan for **one** `phalcom-implementer` agent. Grounds in
+_Self-contained implementation plan for **one** `telos-implementer` agent. Grounds in
 open-question **Q2** ([open-questions.md](../spec/open-questions.md#L40)), **ADR-0005**
 (single flat `f64` `Number`, which this unit *amends/supersedes*), **ADR-0010** (tagged
 `Value` enum), and [object-model.md §4 "Numeric note"](../spec/object-model.md) + [values-and-absence.md §1](../spec/values-and-absence.md). U-STD deliberately wrote `Number`
@@ -29,7 +29,7 @@ against an abstract numeric protocol so this split "isn't foreclosed" (PHASE2-IN
 ---
 
 ## 0. Mission (one sentence)
-Decide whether Phalcom keeps the single flat `Number` (`f64`, ADR-0005) or introduces a
+Decide whether Telos keeps the single flat `Number` (`f64`, ADR-0005) or introduces a
 **surface** `Integer`/`Float` split under an abstract `Number`, and — if the split is ruled in —
 realize it as an immediate `Value::Int(i64)` arm plus an abstract `Number` → concrete
 `Integer`/`Float` class tower, with defined coercion, without breaking any existing arithmetic
@@ -38,7 +38,7 @@ selector or the metaclass tower.
 ## 1. Hard guardrails
 - **Runs on the landed U1–U11 + U-STD substrate.** `Value` is the ADR-0010 tagged enum
   (`Nil, Bool, Number(f64), Symbol, Obj`); arithmetic primitives live in
-  `phalcom-core/src/primitive/number.rs`; the `Number` class is `f64`-backed in `core.ph`.
+  `telos-core/src/primitive/number.rs`; the `Number` class is `f64`-backed in `core.telos`.
 - **Do not touch the metaclass tower wiring.** object-model.md §5 already states "the tower rules
   in §5 already accommodate" an `Integer`/`Float` split — you add classes *under* `Number`,
   you do **not** re-parent kernel classes. `verify_invariants()` must stay green unchanged.
@@ -53,23 +53,23 @@ selector or the metaclass tower.
 - Confirm the numeric literal path: does the lexer/`Token` preserve enough of a numeric
   literal's text for the **compiler** to classify `42` (Integer) vs `42.0`/`4e3` (Float)
   *without* a lexer change? Run `graphify explain "Number literal"` and inspect
-  `phalcom-ast/src/lexer.rs` + the compiler's numeric-constant emission. If the token already
+  `telos-ast/src/lexer.rs` + the compiler's numeric-constant emission. If the token already
   carries the raw slice or a float/int discriminant, U12 stays **compiler-side** and does **not**
-  enter the `phalcom-ast` contention chain; if not, a minimal lexer tag is required (adds
-  `phalcom-ast` to the write-set — reschedule accordingly).
+  enter the `telos-ast` contention chain; if not, a minimal lexer tag is required (adds
+  `telos-ast` to the write-set — reschedule accordingly).
 - Confirm `primitive/number.rs` arithmetic currently keys on `Value::Number(f64)` only.
 
 ## 3. Confirmed write-set (validate with `graphify affected "Value"` / `"numeric"` on HEAD)
 | File | Why |
 |---|---|
-| `phalcom-core/src/value.rs` | Add `Value::Int(i64)` arm (if split ruled in); extend `type_name`, `class()`, `value_eq`, `Hash`, `Display`. **Contended with U16/U17** — serialize. |
-| `phalcom-core/src/primitive/number.rs` | Split arithmetic/comparison primitives; the single coercion helper; `Integer`/`Float` protocol methods. |
-| `phalcom-core/src/primitive/mod.rs` | Register `Integer`/`Float` primitive tables. |
-| `phalcom-core/src/universe.rs` | `CoreClasses`: add `integer_class` / `float_class` (keep `number_class` as the abstract parent). |
-| `phalcom-core/src/compiler/lib.rs` | Classify numeric literals → emit `Int` vs `Float` constant. **Contended** — serialize. |
-| `phalcom-core/core/core.ph` | Abstract `class Number`; `class Integer < Number`; `class Float < Number` skeletons + protocol. **Contended (additive)** — never co-schedule another `core.ph` editor. |
-| `phalcom-ast/src/lexer.rs` / `token.rs` | **Only if** the numeric token cannot distinguish int/float (see §2). Prefer to avoid. |
-| `phalcom-core/tests/lang.rs` (+ fixtures) | Arithmetic + coercion corpus (§7). |
+| `telos-core/src/value.rs` | Add `Value::Int(i64)` arm (if split ruled in); extend `type_name`, `class()`, `value_eq`, `Hash`, `Display`. **Contended with U16/U17** — serialize. |
+| `telos-core/src/primitive/number.rs` | Split arithmetic/comparison primitives; the single coercion helper; `Integer`/`Float` protocol methods. |
+| `telos-core/src/primitive/mod.rs` | Register `Integer`/`Float` primitive tables. |
+| `telos-core/src/universe.rs` | `CoreClasses`: add `integer_class` / `float_class` (keep `number_class` as the abstract parent). |
+| `telos-core/src/compiler/lib.rs` | Classify numeric literals → emit `Int` vs `Float` constant. **Contended** — serialize. |
+| `telos-core/core/core.telos` | Abstract `class Number`; `class Integer < Number`; `class Float < Number` skeletons + protocol. **Contended (additive)** — never co-schedule another `core.telos` editor. |
+| `telos-ast/src/lexer.rs` / `token.rs` | **Only if** the numeric token cannot distinguish int/float (see §2). Prefer to avoid. |
+| `telos-core/tests/lang.rs` (+ fixtures) | Arithmetic + coercion corpus (§7). |
 | `docs/decisions/00XX-numeric-surface-split.md` | New ADR amending ADR-0005 (number TBD — see cluster summary; grab next-free at authoring). |
 | `docs/spec/object-model.md §4`, `values-and-absence.md §1`, `open-questions.md` Q2 | Flip Q2 to RESOLVED; update the numeric note. |
 

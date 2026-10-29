@@ -1,4 +1,4 @@
-# Working on Phalcom
+# Working on Telos
 
 This guidance applies throughout the repository. Follow more specific directory
 guidance when present, and follow the user's explicit task scope and instructions.
@@ -37,16 +37,16 @@ workflow document by default.
 
 | Location                             | Responsibility |
 |--------------------------------------| --- |
-| `phalcom-ast/`                       | Lexer, parser, and syntax tree |
-| `phalcom-semantic/`                  | Canonical static semantics, types, inference, semantic database, snapshots, and editor products |
-| `phalcom-modules/`                   | Project and module resolution infrastructure |
-| `phalcom-core/`                      | Compiler, bytecode, VM, heap, native primitives, and Universe bootstrap |
-| `phalcom-repl/`                      | Command-line and REPL entry points |
-| `phalcom-lsp/`                       | Language server |
-| `tools/vsphalcom/`                   | VS Code extension and extension-host tests |
-| `phalcom-diagnostics/`               | Shared diagnostic infrastructure |
-| `phalcom-type-*`, `phalcom-native-*` | Type syntax/metadata and native declaration/surface infrastructure |
-| `phalcom-test-support/`              | Shared testing support |
+| `telos-ast/`                       | Lexer, parser, and syntax tree |
+| `telos-semantic/`                  | Canonical static semantics, types, inference, semantic database, snapshots, and editor products |
+| `telos-modules/`                   | Project and module resolution infrastructure |
+| `telos-core/`                      | Compiler, bytecode, VM, heap, native primitives, and Universe bootstrap |
+| `telos-repl/`                      | Command-line and REPL entry points |
+| `telos-lsp/`                       | Language server |
+| `tools/vstelos/`                   | VS Code extension and extension-host tests |
+| `telos-diagnostics/`               | Shared diagnostic infrastructure |
+| `telos-type-*`, `telos-native-*` | Type syntax/metadata and native declaration/surface infrastructure |
+| `telos-test-support/`              | Shared testing support |
 | `docs/specs/`                        | Normative language specification; begin with its README |
 | `docs/implementation/`               | Implementation programs, checkpoints, plans, execution records, walkthroughs, and handoffs |
 | `docs/workflow/`                     | Agent workflow, planning, execution, escalation, and implementation-record conventions |
@@ -295,8 +295,8 @@ Broaden only when:
 
 ## Test placement
 
-- Consult `phalcom-semantic/tests/semantic/README.md` and
-  `phalcom-core/tests/README.md` for subsystem test placement and
+- Consult `telos-semantic/tests/semantic/README.md` and
+  `telos-core/tests/README.md` for subsystem test placement and
   responsibility.
 - Semantic integration tests share `tests/semantic.rs`; use the existing module
   tree. For exact test selection, inspect the full name with `-- --list` when
@@ -311,7 +311,7 @@ Broaden only when:
 - Add regression coverage for behavior changes.
 - Do not add tests that merely mirror implementation details.
 - Do not run compilation/test machinery for prose-only edits.
-- For extension changes, use the scripts in `tools/vsphalcom/package.json` and
+- For extension changes, use the scripts in `tools/vstelos/package.json` and
   the extension CI lane; extension-host tests require a working language
   server.
 
@@ -575,11 +575,11 @@ compiler flags while retaining the pinned toolchain.
 Focused examples:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::db
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus booleans
-RUSTFLAGS='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::db
+RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus booleans
+RUSTFLAGS='' cargo test -p telos-core --test cli-smoke
 ```
 
 When a task explicitly calls for workspace or release certification, the

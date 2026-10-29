@@ -7,8 +7,8 @@ Use other type systems as experiments with explicit assumptions, not as feature 
 ```text
 What problem did it solve?
 What assumptions made its solution work?
-Which assumptions does Phalcom share?
-Which does Phalcom reject?
+Which assumptions does Telos share?
+Which does Telos reject?
 What semantic/implementation costs came with it?
 What exactly would we borrow?
 ```
@@ -25,9 +25,9 @@ Study for:
 - method lookup and inline caches;
 - open-world mutation.
 
-Phalcom lesson: typing must describe receiver/selector dispatch rather than silently replace it with static overload resolution. Any optimization based on type information must remain valid under actual dynamic lookup/reflection rules.
+Telos lesson: typing must describe receiver/selector dispatch rather than silently replace it with static overload resolution. Any optimization based on type information must remain valid under actual dynamic lookup/reflection rules.
 
-Do not import: absence of static typing as a requirement. Phalcom can add checker contracts over same dynamic semantics.
+Do not import: absence of static typing as a requirement. Telos can add checker contracts over same dynamic semantics.
 
 ## 2. Python + mypy/Pyright — optional typing over dynamic semantics
 
@@ -47,7 +47,7 @@ Lessons:
 - checker disagreement becomes ecosystem cost when semantics underspecified;
 - runtime reflection of annotations needs source/normalized distinction.
 
-Phalcom should define its relations centrally rather than allow each tool to invent them.
+Telos should define its relations centrally rather than allow each tool to invent them.
 
 ## 3. TypeScript — unions, intersections, control-flow narrowing, deliberate unsoundness
 
@@ -68,7 +68,7 @@ Lessons:
 - aggressive union/intersection features create solver/performance cliffs;
 - `any` and `unknown` demonstrate why permissive dynamic escape and safe unknown/top-like concepts must differ.
 
-Do not assume TypeScript's deliberate unsoundness fits Phalcom's correctness-participating checker goals.
+Do not assume TypeScript's deliberate unsoundness fits Telos's correctness-participating checker goals.
 
 ## 4. Kotlin — local inference, null elimination, smart casts, sealed hierarchies
 
@@ -80,13 +80,13 @@ Study:
 - sealed class exhaustiveness;
 - explicit nullability.
 
-Phalcom lessons:
+Telos lessons:
 
 - flow narrowing must account for mutation/alias stability;
 - closed hierarchies can make exhaustiveness provable;
 - local inference reduces annotation burden.
 
-Do not import nullable types automatically; Phalcom's current direction uses `Option` as explicit absence semantics.
+Do not import nullable types automatically; Telos's current direction uses `Option` as explicit absence semantics.
 
 ## 5. Swift — rich generics and solver complexity
 
@@ -120,14 +120,14 @@ Study:
 - diagnostic obligation chains;
 - explicit `unsafe` trust boundaries.
 
-Phalcom lessons:
+Telos lessons:
 
 - represent binders/IDs semantically;
 - separate declarative relation from obligation-solving algorithm;
 - canonical query inputs matter for caching;
 - a shared semantic IR can serve several analyses.
 
-Do not import Rust ownership/lifetimes/trait coherence unless Phalcom explicitly designs corresponding semantics.
+Do not import Rust ownership/lifetimes/trait coherence unless Telos explicitly designs corresponding semantics.
 
 ## 7. rust-analyzer — IDE semantic database
 
@@ -139,7 +139,7 @@ Study:
 - incomplete-source tolerance;
 - IDE features as semantic queries.
 
-Phalcom lesson: LSP should query shared type/semantic engine, not own separate inference.
+Telos lesson: LSP should query shared type/semantic engine, not own separate inference.
 
 ## 8. OCaml / Standard ML — principal inference under controlled assumptions
 
@@ -158,7 +158,7 @@ Lessons:
 - mutation makes unrestricted generalization unsafe;
 - ADT exhaustiveness can be algorithmic and precise.
 
-Do not claim HM principal inference transfers to Phalcom's nominal/structural/gradual subtype system.
+Do not claim HM principal inference transfers to Telos's nominal/structural/gradual subtype system.
 
 ## 9. Haskell / GHC — advanced type theory and complexity cliffs
 
@@ -172,14 +172,14 @@ Study:
 - Core;
 - role/representation distinctions.
 
-Phalcom lessons:
+Telos lessons:
 
 - GADT patterns require branch equality constraints;
 - higher-rank inference generally needs annotations;
 - type-level computation can threaten termination/coherence;
 - semantic/representation roles must be distinguished.
 
-Borrow only when concrete Phalcom use cases justify complexity.
+Borrow only when concrete Telos use cases justify complexity.
 
 ## 10. Scala 3 — unions/intersections and advanced subtyping
 
@@ -203,13 +203,13 @@ Study:
 - `dynamic` operations;
 - class/object/type descriptor distinctions.
 
-Phalcom lessons:
+Telos lessons:
 
 - reification does not require source-level type-directed ordinary dispatch;
 - runtime generic metadata has ABI/storage costs;
 - dynamic operations can be localized rather than turning every type into top.
 
-Do not assume CLR-style specialization/layout fits Phalcom VM.
+Do not assume CLR-style specialization/layout fits Telos VM.
 
 ## 12. Julia — dynamic multiple dispatch and inference for optimization
 
@@ -221,7 +221,7 @@ Study:
 - inference used for optimization;
 - union splitting.
 
-Phalcom lesson: type-directed dispatch is a coherent language design when it is **explicitly the runtime semantics**. That is different from silently adding typed overload selection to a Smalltalk-style selector system.
+Telos lesson: type-directed dispatch is a coherent language design when it is **explicitly the runtime semantics**. That is different from silently adding typed overload selection to a Smalltalk-style selector system.
 
 Julia also demonstrates that optimizer inference may use approximations different from correctness typing.
 
@@ -234,7 +234,7 @@ Study:
 - binding/type info queries;
 - diagnostics/refactoring sharing semantic facts.
 
-Phalcom lesson: semantic identities and immutable snapshot-like results scale across IDE consumers.
+Telos lesson: semantic identities and immutable snapshot-like results scale across IDE consumers.
 
 ## 14. Theory reading map
 
@@ -260,11 +260,11 @@ Gradual typing:
 
 - Siek and Taha foundational gradual typing.
 - Wadler and Findler on blame/casts.
-- gradual guarantee literature when Phalcom chooses a precise theorem.
+- gradual guarantee literature when Telos chooses a precise theorem.
 
 Set-theoretic types:
 
-- Castagna and collaborators for semantic subtyping/unions/intersections if Phalcom moves toward a richer set-theoretic algebra.
+- Castagna and collaborators for semantic subtyping/unions/intersections if Telos moves toward a richer set-theoretic algebra.
 
 Patterns:
 
@@ -277,7 +277,7 @@ Parametricity/existentials:
 
 Use primary papers/texts for formal claims. Use compiler implementations for engineering tradeoffs.
 
-## 15. Comparison template for a Phalcom design document
+## 15. Comparison template for a Telos design document
 
 When citing precedent, write:
 
@@ -291,10 +291,10 @@ Precedent:
 Assumptions/cost:
   Rich overload/generic system; known compile-time complexity and diagnostic challenges.
 
-Phalcom overlap:
+Telos overlap:
   Contextual generic inference may be useful.
 
-Phalcom difference:
+Telos difference:
   Ordinary dispatch must remain selector/receiver based; no typed overload selection.
 
 Borrow:
@@ -317,8 +317,8 @@ This format prevents cargo-culting.
 
 ## 17. Competency questions
 
-1. Why is HM inference precedent limited for Phalcom?
+1. Why is HM inference precedent limited for Telos?
 2. What does TypeScript teach about `any` versus `unknown`?
 3. Why is Julia relevant specifically as a contrast for explicit type-directed dispatch?
-4. What can Phalcom borrow from rustc without adopting Rust ownership?
+4. What can Telos borrow from rustc without adopting Rust ownership?
 5. Which language is a useful precedent for smart-cast stability under mutation?

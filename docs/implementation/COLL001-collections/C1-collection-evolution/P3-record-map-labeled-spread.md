@@ -1,8 +1,8 @@
-# Phalcom Collection Literal Spread Completion — Part II
+# Telos Collection Literal Spread Completion — Part II
 ## Shared Labeled Expansion, Record `**`, Map `**`, Diagnostics, Traceback, and Completion Gates
 
 **Status:** implementation specification / execution plan
-**Repository baseline:** `aureat/phalcom-lang` at `9ca245f86a62e0b3064d88027f7992c27330f36d`
+**Repository baseline:** `aureat/telos-lang` at `9ca245f86a62e0b3064d88027f7992c27330f36d`
 **Depends on:** Part I frontend/shared positional work where applicable, A.2/A.3 product finalizers, B.3 atomic Map construction, F.2 outgoing pack assembly, GC tracing infrastructure
 **Companion:** Part I — frontend/shared positional expansion/List `*`
 
@@ -12,7 +12,7 @@
 
 Finish collection-literal spread support by implementing the labeled expansion lane for:
 
-```phalcom
+```telos
 #{ field: value, **source }
 { key: value, **source }
 ```
@@ -281,7 +281,7 @@ Do not flatten Record fields into a generic PackItem; Record syntax and semantic
 
 Existing behavior remains:
 
-```phalcom
+```telos
 #{ name: expr }
 #{ [computedLabel]: expr }
 ```
@@ -292,7 +292,7 @@ Produce `RecordLiteralEntry::Field`.
 
 Recognize:
 
-```phalcom
+```telos
 #{ **source }
 ```
 
@@ -311,7 +311,7 @@ The range spans from `**` through the source expression.
 
 Reject at parse time:
 
-```phalcom
+```telos
 #{ *source }
 #{ ***source }
 ```
@@ -349,7 +349,7 @@ Map already recognizes `**`.
 
 Make sure invalid operators are diagnosed intentionally:
 
-```phalcom
+```telos
 { *source }
 { ***source }
 ```
@@ -521,10 +521,10 @@ Do not rely on:
 Adding the builder requires updates to:
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs   # or equivalent typed accessor module
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs   # or equivalent typed accessor module
+telos-core/src/heap/trace.rs
 ```
 
 plus any debug-kind/test surfaces.
@@ -614,7 +614,7 @@ This behavior is deliberate and must be tested.
 
 Example:
 
-```phalcom
+```telos
 #{
     **(a: 1,),
     a: second(),
@@ -645,7 +645,7 @@ Map already has the proper hidden destination object and unique insertion operat
 
 For:
 
-```phalcom
+```telos
 {
     a: first(),
     **source,
@@ -1005,7 +1005,7 @@ No new count limit is needed.
 
 Record finalization must continue canonical zero-product normalization:
 
-```phalcom
+```telos
 #{ **() }
 ```
 
@@ -1019,7 +1019,7 @@ Do not allocate a heap `RecordObject` with zero fields.
 
 An empty Map literal, including:
 
-```phalcom
+```telos
 { **() }
 ```
 
@@ -1041,7 +1041,7 @@ Changing `RecordLiteralExpr.fields` to `entries` requires a repository-wide exha
 Confirmed consumer:
 
 ```text
-phalcom-lsp/src/index.rs
+telos-lsp/src/index.rs
 ```
 
 currently walks `record.fields`.
@@ -1199,7 +1199,7 @@ Test:
 
 ### Empty normalization
 
-```phalcom
+```telos
 #{ **() }
 ```
 
@@ -1246,7 +1246,7 @@ Test collision:
 - duplicate within one spread source;
 - spread vs spread;
 - spread before explicit;
-- logically equal distinct key objects using Phalcom `hash`/`==`.
+- logically equal distinct key objects using Telos `hash`/`==`.
 
 ### Failure timing
 
@@ -1287,7 +1287,7 @@ Keep existing Map re-entrant structural mutation protections intact.
 A runtime duplicate Record field must render as a normal duplicate-field/product error, never:
 
 ```text
-internal error (this is a Phalcom bug...)
+internal error (this is a Telos bug...)
 ```
 
 Run the equivalent Tuple dynamic duplicate path as a regression.
@@ -1335,34 +1335,34 @@ Assert:
 Expected primary files:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs
 
-phalcom-core/src/error.rs
-phalcom-core/src/product.rs
+telos-core/src/error.rs
+telos-core/src/product.rs
 
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
 
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/heap/record_literal_builder.rs   # recommended new module
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/heap/record_literal_builder.rs   # recommended new module
 
-phalcom-core/src/primitive/map.rs                 # reuse; minimal/no semantic change expected
+telos-core/src/primitive/map.rs                 # reuse; minimal/no semantic change expected
 
-phalcom-lsp/src/index.rs
+telos-lsp/src/index.rs
 ```
 
 Potential secondary files:
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/src/diagnostics/...
+telos-core/src/chunk.rs
+telos-core/src/diagnostics/...
 docs/spec/current/memory-management.md
 bytecode/disassembly tooling
 test fixture builders

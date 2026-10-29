@@ -22,22 +22,22 @@ PATCH4 closes the end-to-end artifact vertical loader and compiler lifecycle for
 
 ## Production changes
 
-- `phalcom-semantic/src/artifact/import.rs`:
+- `telos-semantic/src/artifact/import.rs`:
   - Reordered witness plan reconstruction ahead of callable analysis records so `source_plan_fingerprints` receives reconstructed session fingerprints.
   - Removed erroneous check that compared newly computed session-local `plan.fingerprint` against wire `witness.fingerprint` containing source-session `TypeId`/`TypeParameterId` arena offsets.
   - Adjusted selector prefix handling during stable selector import.
-- `phalcom-semantic/src/canonical_image.rs`:
+- `telos-semantic/src/canonical_image.rs`:
   - Materialized `ModuleQueryProducts` from `modules` for artifact-loaded formal images.
   - Promoted snapshot status to `Complete` when all required source-free artifact contents are present.
-- `phalcom-semantic/src/snapshot.rs`:
+- `telos-semantic/src/snapshot.rs`:
   - Implemented `ModuleQueryProducts::from_external_modules` to build unlinked/linked interfaces, resolved imports, and reverse imports from external module world authority without source files.
   - Aligned `has_source_free_artifact_contents` with canonical Universe content facts.
-- `phalcom-compiler-artifact/src/metadata.rs`:
+- `telos-compiler-artifact/src/metadata.rs`:
   - Charged `encoded_bundle.len()` against section allocation budget in `decode_bundle_with_allocation_budget`.
-- `phalcom-compiler-artifact/src/semantic/world.rs`:
+- `telos-compiler-artifact/src/semantic/world.rs`:
   - Budgeted scratch allocations for diagnostic causes during validation.
   - Enabled constructor-semantics return checks in diagnostic explanation validation.
-- `phalcom-core/tests/core/modules/canonical_artifact.rs`:
+- `telos-core/tests/core/modules/canonical_artifact.rs`:
   - Expanded `build_and_load_universe_telosc_compiles_source_free_inline_user_entry` with package compilation.
   - Added `fresh_process_target_runner` and `fresh_process_source_denied_artifact_compilation`.
 
@@ -45,9 +45,9 @@ PATCH4 closes the end-to-end artifact vertical loader and compiler lifecycle for
 
 | Suite / Test | Result |
 |---|---|
-| `cargo test -p phalcom-compiler-artifact` | 58 passed; 0 failed |
-| `cargo test -p phalcom-semantic --lib artifact::` | 43 passed; 0 failed |
-| `cargo test -p phalcom-core --test core modules_canonical_artifact::` | 11 passed; 0 failed |
+| `cargo test -p telos-compiler-artifact` | 58 passed; 0 failed |
+| `cargo test -p telos-semantic --lib artifact::` | 43 passed; 0 failed |
+| `cargo test -p telos-core --test core modules_canonical_artifact::` | 11 passed; 0 failed |
 
 Passed tests in `modules_canonical_artifact`:
 - `fresh_process_target_runner`

@@ -1,7 +1,7 @@
 # T7-AUD-002 — Static formal bindings not reconciled with TypeParameterId bindings
 
 ---
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 reviewed_revision: 608c8c6cd3346556f3bbc98f0713a6df6e0a72ac
 date: 2026-10-12
@@ -28,9 +28,9 @@ Exact kinded formal bindings and canonical type parameter bindings represent the
 
 ## Live implementation anchors
 
-- [`phalcom-semantic/src/static_eval/application.rs:367-494`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L367-L494)
-- [`phalcom-semantic/src/static_eval/machine.rs:1214-1260`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L1214-L1260)
-- [`phalcom-semantic/src/static_eval/specialize.rs:162-197`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L162-L197)
+- [`telos-semantic/src/static_eval/application.rs:367-494`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L367-L494)
+- [`telos-semantic/src/static_eval/machine.rs:1214-1260`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L1214-L1260)
+- [`telos-semantic/src/static_eval/specialize.rs:162-197`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L162-L197)
 
 ## Architectural repair requirements
 

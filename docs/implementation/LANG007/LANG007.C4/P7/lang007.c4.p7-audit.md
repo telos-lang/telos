@@ -1,6 +1,6 @@
 # LANG007.C4.P7 — Implementation Status Audit and Full-Correctness Requirements
 
-**Repository:** [`aureat/phalcom-lang`](https://github.com/aureat/phalcom-lang)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang)  
 **Audited branch:** `main`  
 **Latest observed repository revision:** `dbcdcd13ec054b84a358ca5d05c6414f75307d0d`  
 **Audit date:** October 13, 2026  
@@ -565,7 +565,7 @@ match residual_data {
 }
 ```
 
-**Source:** `phalcom-semantic/src/static_eval/specialize.rs:62–75`
+**Source:** `telos-semantic/src/static_eval/specialize.rs:62–75`
 
 The consequence is unambiguous: if a residual of one of the other families reaches this dispatcher, it is rejected.
 
@@ -605,7 +605,7 @@ StaticPatternMatchOutcome::Symbolic => {
 }
 ```
 
-**Source:** `phalcom-semantic/src/static_eval/machine.rs:2298–2301`
+**Source:** `telos-semantic/src/static_eval/machine.rs:2298–2301`
 
 This is not sufficient to establish a normalized `Match` residual containing the unresolved scrutinee, canonical pattern resolution, ordered arms, and proof environments.
 
@@ -648,7 +648,7 @@ StaticEvalOutcome::Symbolic(residual_ref) => {
 }
 ```
 
-**Source:** `phalcom-semantic/src/db/fingerprint.rs:3087–3091`
+**Source:** `telos-semantic/src/db/fingerprint.rs:3087–3091`
 
 This hashes the residual's store and allocation identifiers rather than a normalized semantic fingerprint.
 
@@ -713,7 +713,7 @@ budget
     .map_err(StaticResidualStoreError::from)?;
 ```
 
-**Source:** `phalcom-semantic/src/static_eval/residual.rs:255–270`
+**Source:** `telos-semantic/src/static_eval/residual.rs:255–270`
 
 This is a positive finding: a dedicated residual-node budget exists.
 
@@ -1221,25 +1221,25 @@ It is to prove that the existing implementation and post-T7 corrections satisfy 
 Recommended commands include:
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-semantic --tests
+RUSTFLAGS='' cargo check -p telos-semantic --tests
 
 RUSTFLAGS='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   foundations::static_residuals
 
 RUSTFLAGS='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   integration::static_recursive_evaluation
 
 RUSTFLAGS='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   static_definition_bodies
 
 RUSTFLAGS='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   static_constants
 ```

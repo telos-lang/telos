@@ -1,6 +1,6 @@
 # Errors, Failure & Cleanup
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** deciding the error model, unwind vs resume, exception↔Result bridging, cleanup/RAII, panic/FFI boundaries, error payloads, or failing constructors.
 
 ## Contents

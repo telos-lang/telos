@@ -54,7 +54,7 @@ and semantic roots, bounded analysis frontiers, latest-wins cancellation,
 compiler-effect-driven diagnostics, coherent editor products, and release
 evidence for incremental LSP behavior.
 
-`phalcom-modules` and `phalcom-semantic` remain the authorities for module and
-formal semantic meaning. `phalcom-lsp` owns scheduling, document coherence, and
+`telos-modules` and `telos-semantic` remain the authorities for module and
+formal semantic meaning. `telos-lsp` owns scheduling, document coherence, and
 protocol adaptation only. Existing editor architecture, module architecture,
 and source-location programs remain separate ownership areas.

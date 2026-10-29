@@ -10,12 +10,12 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Base source revision: `44db9e547521ec712fb2f147a8dbd01e2cb0b34f`
 - P6 source/lifecycle delivery revision: `b3a4883e89126d41a3856e1af75e2cc69ee14e10`.
 - P6 source change: one documentation comment in
-  `packages/universe/src/time/zone_transition.ph`.
+  `packages/universe/src/time/zone_transition.telos`.
 - The inventory reconciliation has been refreshed through the P6 source
   revision above; later docs-only record commits do not change the source hash.
 
@@ -38,9 +38,9 @@ verification: FOCUSED_TESTED
   and requested a normative Universe spec amendment. Keep those edits out of
   C2 and wait for the architect's guidance in a dedicated spec-backed plan.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - Preserve concurrent MODL001 P4 edits in
-  `phalcom-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`,
+  `telos-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`,
   `tests/semantic/integration/resolver.rs`, the associated plan/checkpoint,
   and its untracked handoff. Do not stage or commit them as UNIV002.
 - The Boolean corpus attempt from P5 failed before fixture execution during

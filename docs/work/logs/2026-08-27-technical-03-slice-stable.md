@@ -47,15 +47,15 @@ scope.
 ## Full matrix
 
 - `cargo check --workspace --all-targets`: passed; existing unrelated
-  `phalcom-core` dead-code warning remains for `simple_some_value`.
-- `cargo test -p phalcom-semantic --test semantic --quiet`: 453 passed, 17
+  `telos-core` dead-code warning remains for `simple_some_value`.
+- `cargo test -p telos-semantic --test semantic --quiet`: 453 passed, 17
   ignored, 1 known pre-existing failure:
   `imported_binding_use_resolves_to_exported_declaration_not_local_import_site`.
 - `cargo test --workspace --all-targets`: reaches same known semantic failure;
   observed AST, core, runtime, LSP, modules, REPL, and other completed groups
   passed before the semantic binary failure.
 - `cargo fmt --all -- --check`: fails only on pre-existing formatting drift in
-  `phalcom-modules/src/linker.rs` and `phalcom-modules/src/session.rs`.
+  `telos-modules/src/linker.rs` and `telos-modules/src/session.rs`.
 - `cargo clippy --workspace --all-targets -- -D warnings`: blocked by 259
   existing `clippy::deref_addrof` errors in generated native-surface code.
   Semantic-only lint is also blocked by existing repository lint debt; no new

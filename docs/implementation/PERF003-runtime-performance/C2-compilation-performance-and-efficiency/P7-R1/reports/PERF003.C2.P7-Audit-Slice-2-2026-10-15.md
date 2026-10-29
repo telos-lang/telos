@@ -2,7 +2,7 @@
 
 **Subtitle:** Canonical semantic-authority fidelity, callable owner graphs, source/formal attachments, static checked bodies, trait and witness reconstruction, and compiler-consumer readiness  
 **Audit date:** 2026-10-15  
-**Repository:** [`aureat/phalcom-lang`](https://github.com/aureat/phalcom-lang)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang)  
 **Branch:** `perf/universe-characterization`  
 **Immutable audited revision:** [`2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a`](https://github.com/aureat/phalcom-lang/commit/2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a)  
 **Relationship to preceding audit:** [Slice 1 report](PERF003.C2.P7-Audit-Slice-1-2026-10-15.md), covering the overall artifact pipeline and its hard stops.  
@@ -40,7 +40,7 @@ The current P7 semantic persistence implementation is **not merely an almost-com
 
 | ID | Severity | Evidence | Finding | Contract / owning location |
 |---|---|---|---|---|
-| **S2-01** | **BLOCKER** | CONFIRMED / control flow | Positive semantic-world `decode()` test paths unconditionally error due budget guard. | `phalcom-compiler-artifact::semantic::world`; R1/R7; test truthfulness |
+| **S2-01** | **BLOCKER** | CONFIRMED / control flow | Positive semantic-world `decode()` test paths unconditionally error due budget guard. | `telos-compiler-artifact::semantic::world`; R1/R7; test truthfulness |
 | **S2-02** | **BLOCKER** | CONFIRMED / source | `CallableAnalysis` field manifest advertises missing wire families; partial DTO and no full import. | T7.B/R3; `analysis.rs`, `world.rs`, `export.rs`, `import.rs` |
 | **S2-03** | **BLOCKER** | CONFIRMED / source | Imported callable/formal/source attachments are absent, incompatible with compiler lowering's required reads. | T7.B/T8/T12; `semantic_lowering.rs`, `source_index`, `import.rs` |
 | **S2-04** | **BLOCKER** | CONFIRMED / source | Checked operational templates are detached; static definitions/constants/cases/module bindings are not reconstructed, and source checked bodies are not reliably exported as operational templates. | T7.B/T8; `operational.rs`, `export.rs`, `import.rs` |
@@ -303,7 +303,7 @@ The following is an **implementation ordering recommendation**, not a claim that
 ### Phase 0 — truth and exact revision checks
 
 - Read live `AGENTS.md`, checkpoint, the current detailed P7 plan and the attached execution/amendment state. Pin the *actual checked-out worktree* and distinguish committed from uncommitted work. Do not reset or wipe ongoing implementer edits.
-- Re-run **only** `phalcom-compiler-artifact --test semantic_world_callable_analysis_test` and `--test semantic_world_enum_requirements_test` on the actual head; record whether the source-predicted unconditional decode error manifests. Do not cite historic passes against the current tree.
+- Re-run **only** `telos-compiler-artifact --test semantic_world_callable_analysis_test` and `--test semantic_world_enum_requirements_test` on the actual head; record whether the source-predicted unconditional decode error manifests. Do not cite historic passes against the current tree.
 - Build a field-to-source, wire, root, validation, materializer, owner insertion, fingerprint and compiler-reader manifest. Keep the `Wire` label as **required disposition**, not a completed status.
 
 ### Phase 1 — coherent full callable-analysis owner graph

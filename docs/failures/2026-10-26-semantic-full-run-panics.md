@@ -5,7 +5,7 @@ Appendix to [2026-10-26-semantic-full-run.md](2026-10-26-semantic-full-run.md). 
 Command that produced the output:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization
+cargo test -p telos-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization
 ```
 
 Log: `sem_skip_test.log` (scratchpad). Each block is copied from that log without edits. Blocks are sorted by group. Baseline status is the partial result from [the baseline record](2026-10-26-semantic-baseline-partial.md).
@@ -90,7 +90,7 @@ published numbers module-body analysis
 
 ```text
 assertion failed: matches!(x.causal_invalidity,
-    phalcom_semantic::checker::CausalInvalidity::One(_))
+    telos_semantic::checker::CausalInvalidity::One(_))
 ```
 
 ### `capabilities::structural::contextual_product_components_propagate_to_nested_literals`
@@ -217,7 +217,7 @@ fixture should retain binding attachment incident
 
 ```text
 assertion failed: matches!(y_site.causal_invalidity,
-    phalcom_semantic::checker::CausalInvalidity::One(_))
+    telos_semantic::checker::CausalInvalidity::One(_))
 ```
 
 ### `adts::data_declarations::class_cannot_inherit_from_data_incremental`
@@ -748,9 +748,9 @@ assertion `left != right` failed: Map constructor changes must invalidate the de
 assertion failed: !analysis.semantic_dependencies.iter().any(|dependency|
             {
                 matches!(dependency,
-                    phalcom_semantic::checker::analysis::SemanticDependency::DeclarationShell(declaration)
+                    telos_semantic::checker::analysis::SemanticDependency::DeclarationShell(declaration)
                     if declaration.module.project ==
-                    phalcom_modules::ProjectIdentity::Universe)
+                    telos_modules::ProjectIdentity::Universe)
             })
 ```
 

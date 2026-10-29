@@ -4,7 +4,7 @@ Status: substantial source implementation, not yet accepted. The generic
 `Iterable` helper signatures and single-pass normalization are present, alongside
 the mass/density/tail/quantile capabilities, V1 scalar-law source, explicit RNG
 sampling helpers, concrete support metadata, likelihood operations, bounded
-conjugate updates, and a separate Monte Carlo facade. No Phalcom source compile
+conjugate updates, and a separate Monte Carlo facade. No Telos source compile
 or runtime acceptance has been performed for this slice. The earlier note about a
 `MATH-GENERIC-ITERABLE-INCIDENT.md` is stale; no such incident record exists in
 this checkout.

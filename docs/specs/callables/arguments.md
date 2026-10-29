@@ -4,7 +4,7 @@
 > **Semantic ownership:** argument shape, argument evaluation and contribution, positional and labeled lanes, `*` / `**` / `***` expansion, complete argument products, parameter shape, rest capture, shape acceptance, and structural argument binding.  
 > **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [Callable Values and Function](callable-values.md), [Families](families.md).
 
-An invocation in Phalcom does not supply an unstructured list of values. It supplies an **argument shape**: an ordered positional lane together with an ordered labeled lane.
+An invocation in Telos does not supply an unstructured list of values. It supplies an **argument shape**: an ordered positional lane together with an ordered labeled lane.
 
 A callable declaration, in turn, has a **parameter shape** describing which argument shapes it accepts and how accepted values bind to its parameters.
 
@@ -40,7 +40,7 @@ The labels and labeled values are aligned one-to-one and retain their order.
 
 For:
 
-```phalcom
+```telos
 target(10, 20, to: point, duration: timeout)
 ```
 
@@ -70,7 +70,7 @@ because positional count and ordered labels contribute to selector identity as d
 
 An ordinary unlabeled argument contributes one value to the positional lane:
 
-```phalcom
+```telos
 target(first, second)
 ```
 
@@ -91,7 +91,7 @@ Positional order is significant.
 
 A labeled argument contributes one label and one value to the labeled lane:
 
-```phalcom
+```telos
 target(to: destination, duration: timeout)
 ```
 
@@ -110,7 +110,7 @@ Label order is significant.
 
 These calls therefore have different shapes:
 
-```phalcom
+```telos
 target(to: destination, duration: timeout)
 target(duration: timeout, to: destination)
 ```
@@ -127,7 +127,7 @@ Lane organization does not change this evaluation order.
 
 For:
 
-```phalcom
+```telos
 target(first(), to: destination(), duration: timeout())
 ```
 
@@ -167,7 +167,7 @@ ordinary positional argument
 
 Thus a shape such as:
 
-```phalcom
+```telos
 target(first, *more, ***forwarded, debug: enabled, **options)
 ```
 
@@ -175,7 +175,7 @@ is structurally valid with respect to source phases.
 
 A form conceptually like:
 
-```phalcom
+```telos
 target(debug: enabled, later)
 ```
 
@@ -183,7 +183,7 @@ is invalid because an ordinary positional argument follows the beginning of the 
 
 Likewise:
 
-```phalcom
+```telos
 target(debug: enabled, *more)
 target(debug: enabled, ***more)
 ```
@@ -196,7 +196,7 @@ are invalid source ordering.
 
 Therefore:
 
-```phalcom
+```telos
 target(***prefix, trailing)
 ```
 
@@ -289,13 +289,13 @@ This applies regardless of how the label was contributed.
 
 The following is invalid:
 
-```phalcom
+```telos
 target(debug: true, debug: false)
 ```
 
 So is a dynamically conflicting expansion:
 
-```phalcom
+```telos
 target(debug: true, **options)
 ```
 
@@ -382,7 +382,7 @@ Parameter shape is distinct from:
 
 For an ordinary fixed Method:
 
-```phalcom
+```telos
 move(_ delta, to destination)
 ```
 
@@ -409,7 +409,7 @@ The local names `delta` and `destination` are not selector components.
 
 An explicitly positional Method parameter uses `_` as its external call-site position:
 
-```phalcom
+```telos
 method(_ value)
 ```
 
@@ -419,19 +419,19 @@ The local binding is `value`.
 
 A labeled Method parameter exposes a call-site label and has a local binding:
 
-```phalcom
+```telos
 method(to destination)
 ```
 
 The call site uses:
 
-```phalcom
+```telos
 receiver.method(to: value)
 ```
 
 and the body refers to:
 
-```phalcom
+```telos
 destination
 ```
 
@@ -648,7 +648,7 @@ The following rules apply to ordinary named Method rest parameters:
 
 Examples of valid rest structures include:
 
-```phalcom
+```telos
 sum(*numbers)
 
 configure(**options)
@@ -660,7 +660,7 @@ route(_ first, *middle, to destination, **options)
 
 Examples of invalid structures include conceptually:
 
-```phalcom
+```telos
 method(**labels, _ later)
 method(***all, later)
 method(*first, *second)
@@ -695,7 +695,7 @@ Closure parameter syntax is intentionally narrower.
 
 A Closure currently supports:
 
-```phalcom
+```telos
 || { ... }
 |value| { ... }
 |first, second| { ... }
@@ -764,7 +764,7 @@ Setter and SubscriptSet operations carry the dedicated assigned-value position d
 
 For:
 
-```phalcom
+```telos
 object.name = rhs
 ```
 
@@ -786,7 +786,7 @@ assigned value:
 
 For:
 
-```phalcom
+```telos
 object[key, debug: mode] = rhs
 ```
 
@@ -823,7 +823,7 @@ The semantic requirement is always the same: positional and labeled lanes remain
 
 For a Function:
 
-```phalcom
+```telos
 function.callWith(arguments)
 ```
 
@@ -831,7 +831,7 @@ forwards the complete product represented by `arguments`.
 
 Its Function-level equivalence to:
 
-```phalcom
+```telos
 function(***arguments)
 ```
 
@@ -843,7 +843,7 @@ is specified in [Callable Values and Function](callable-values.md).
 
 An exact Method API may accept complete forwarding in a form such as:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -855,7 +855,7 @@ The Method specification owns receiver compatibility, access, and exact invocati
 
 A reflective send may similarly perform:
 
-```phalcom
+```telos
 receiver.perform(selector, ***arguments)
 ```
 
@@ -891,19 +891,19 @@ An invocation is invalid when its source argument syntax or resulting shape viol
 
 Examples include:
 
-```phalcom
+```telos
 target(label: value, positional)
 ```
 
 because positional source syntax follows the labeled phase;
 
-```phalcom
+```telos
 target(label: value, *more)
 ```
 
 because positional expansion follows the labeled phase;
 
-```phalcom
+```telos
 target(label: value, ***more)
 ```
 
@@ -911,7 +911,7 @@ because complete expansion follows the labeled phase;
 
 and:
 
-```phalcom
+```telos
 target(debug: true, debug: false)
 ```
 

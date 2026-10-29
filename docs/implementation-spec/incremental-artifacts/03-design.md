@@ -19,13 +19,13 @@ where the equivalence lane aims its fixtures.
 telos-producer-fingerprint (new crate, build.rs only)
     └── PRODUCER: ProducerFingerprints { frontend, semantic, lowering, container, shared }
 
-phalcom-modules
+telos-modules
     └── UniverseSourceProvider: embedded | live(root)          (S1)
 
-phalcom-semantic
+telos-semantic
     └── SemanticWorkspaceSession::resume(PriorGeneration)       (S4)
 
-phalcom-core/src/incremental/ (new)
+telos-core/src/incremental/ (new)
     ├── state.rs        PackageStateDir, GenerationStore, SourceStatIndex, lock   (S2)
     ├── manifest.rs     GenerationManifest (versioned, deterministic encoding)    (S2)
     ├── engine.rs       IncrementalBuilder::build(&BuildRequest) -> BuildReport    (S2–S5)
@@ -41,7 +41,7 @@ archon
 
 `universe_artifact_store.rs` keeps its public surface
 (`configured_universe_artifact`, `embedded_universe_source_digest`, strict
-mode, `PHALCOM_DENY_SOURCE_BOOTSTRAP` handling) and delegates regeneration to
+mode, `TELOS_DENY_SOURCE_BOOTSTRAP` handling) and delegates regeneration to
 `incremental::universe`.
 
 ## Build request and report
@@ -88,11 +88,11 @@ Initial assignment (refined after S0 census):
 
 | Family | Members |
 |---|---|
-| `frontend` | `phalcom-ast`, `phalcom-type-syntax`, `phalcom-modules` (not `packages/universe/src`) |
-| `semantic` | `phalcom-semantic`, `phalcom-type-meta`, `phalcom-type-meta-derive`, `phalcom-native-decl`, `phalcom-native-meta` |
-| `lowering` | `phalcom-core/src` (all of it initially, including VM: the emitter runs in an isolated VM), `phalcom-native-surface`, `phalcom-native-macros` |
-| `container` | `phalcom-compiler-artifact` |
-| `shared` | `phalcom-common`, `phalcom-diagnostics`, everything else |
+| `frontend` | `telos-ast`, `telos-type-syntax`, `telos-modules` (not `packages/universe/src`) |
+| `semantic` | `telos-semantic`, `telos-type-meta`, `telos-type-meta-derive`, `telos-native-decl`, `telos-native-meta` |
+| `lowering` | `telos-core/src` (all of it initially, including VM: the emitter runs in an isolated VM), `telos-native-surface`, `telos-native-macros` |
+| `container` | `telos-compiler-artifact` |
+| `shared` | `telos-common`, `telos-diagnostics`, everything else |
 
 The closure check is a test that runs `cargo metadata` and fails when a
 workspace crate in the closure is unclassified. Cost of the build script:
@@ -105,7 +105,7 @@ already forces their recompilation.
 leftover `staging/*` while holding `lock`.
 
 `GenerationManifest` encoding: a small versioned binary record using the
-existing `phalcom-compiler-artifact` deterministic primitives (length-prefixed,
+existing `telos-compiler-artifact` deterministic primitives (length-prefixed,
 sorted maps). Not JSON: it is read on every consumer start.
 
 `SourceStatIndex`: sorted `(rel_path, size, mtime_ns, inode, digest)`; racy
@@ -118,16 +118,16 @@ re-projected when its digest disagrees with the current generation.
 
 The Universe package lock moves from `artifacts/universe.telosc.lock` to
 `packages/universe/.telos/lock`. Consumers find the state directory through
-`PHALCOM_UNIVERSE_STATE` (set in `.cargo/config.toml`), read
+`TELOS_UNIVERSE_STATE` (set in `.cargo/config.toml`), read
 `current/<profile>` and its manifest (two small reads), and compare producer
 fingerprints against `telos_producer_fingerprint::PRODUCER`.
 
 ## Live Universe source (S1)
 
-`phalcom-modules/build.rs`:
+`telos-modules/build.rs`:
 
 - `embedded` (default when unset): unchanged behavior.
-- `live`: emits `cargo:rerun-if-env-changed=PHALCOM_UNIVERSE_SOURCE`, reruns
+- `live`: emits `cargo:rerun-if-env-changed=TELOS_UNIVERSE_SOURCE`, reruns
   only on `packages/universe/Archon.toml` and `build.rs`; generates a constant
   holding the Universe source root relative to `CARGO_MANIFEST_DIR`, resolved
   to absolute at build time.

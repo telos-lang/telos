@@ -5,7 +5,7 @@
 - Consolidation review: [DATE CONFLICT] explicit ratification date differs from the source `Date` field; chronology uses ratification.
 
 - Status: Accepted (code-confirmed 2026-07-14 — `Error.new().raise()` and
-  `_message` wiring present throughout `core.ph`, per the U-CORE-6 comment)
+  `_message` wiring present throughout `core.telos`, per the U-CORE-6 comment)
 - Date: 2026-07-12
 - Related: [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) (frozen
   floor, amended here); [TDR-0021](./0021-amend-floor-admit-hash-and-kernel-reflection.md)
@@ -21,7 +21,7 @@
   === expr.raise()` targets this unit's mechanism); ADR-0012 (message-send
   dispatch / `doesNotUnderstand(_:)`, method-lookup.md §2 — the miss path this
   unit re-wires); `../../forge/units/U-CORE-6/ucore6.md` §2, §3, §6
-  (drafted amendment text, concrete bodies, and the native/`.ph` split);
+  (drafted amendment text, concrete bodies, and the native/`.telos` split);
   `docs/spec/current/core/floor-census.md` §1.1, §2.15 (re-baselined in the same
   implementation change as this ADR)
 
@@ -44,15 +44,15 @@ minimal reification of the surface error hierarchy (object-model.md §4
 specification (`../../forge/units/U-CORE-6/ucore6.md` §2), exactly **two**
 capabilities in this unit's scope fail the ADR-0019 §1 derivability test:
 
-| Capability | Why not `.ph` |
+| Capability | Why not `.telos` |
 |---|---|
-| `Error#message` | Reads a Rust-stamped fixed slot (`_message`, slot 0) never assigned in any `.ph` body — a `.ph` getter over an unassigned field trips the compiler's read-before-write check (`compiler/lib.rs`), the same shape `Message`'s accessors already solve natively (floor-census §2.14). |
-| `Error#raise` | Initiates the VM's unified unwind (a new `RuntimeError::Raise` payload) — control-flow below the `.ph` boundary, not expressible as an ordinary send. |
+| `Error#message` | Reads a Rust-stamped fixed slot (`_message`, slot 0) never assigned in any `.telos` body — a `.telos` getter over an unassigned field trips the compiler's read-before-write check (`compiler/lib.rs`), the same shape `Message`'s accessors already solve natively (floor-census §2.14). |
+| `Error#raise` | Initiates the VM's unified unwind (a new `RuntimeError::Raise` payload) — control-flow below the `.telos` boundary, not expressible as an ordinary send. |
 
 Both were already the deliberate architect call in the as-built spec (its §6
-D2): a `.ph` `message { return _message }` getter is rejected by the same
-read-before-write check that rules out a naive `.ph` `Message` accessor; a
-`.ph` `raise` cannot itself produce a Rust-level unwind payload. This trades a
+D2): a `.telos` `message { return _message }` getter is rejected by the same
+read-before-write check that rules out a naive `.telos` `Message` accessor; a
+`.telos` `raise` cannot itself produce a Rust-level unwind payload. This trades a
 strict-minimal floor (a hypothetical +1, `raise` alone, with `message` derived
 some other way) for the robustness of mirroring the already-proven `Message`
 pattern — both are ADR-0019 amendments regardless.
@@ -76,7 +76,7 @@ add **two** new floor bindings, both on the new kernel `Error` class:
 1. **`Error#message`** — a getter reading the receiver's `_message` slot
    (slot 0), surfaced through the standard absence boundary (`None` if
    unset). Native slot accessor (`error_message`), mirroring
-   `Message`'s native accessors (floor-census §2.14) rather than a `.ph`
+   `Message`'s native accessors (floor-census §2.14) rather than a `.telos`
    getter, for the read-before-write reason above.
 2. **`Error#raise`** (`raise()`, zero-arity) — initiates the unified unwind's
    `Raise` payload (`RuntimeError::Raise { error, rendered }`, the sibling of
@@ -145,10 +145,10 @@ this document alone.
   document.** Rejected, for the same reason ADR-0028/ADR-0036 rejected it: a
   per-unit landing record keeps the floor list in ADR-0019 an accurate,
   citable statement of what is *actually* native today.
-- **A `.ph` `message` getter over `_message`, keeping only `raise` native
+- **A `.telos` `message` getter over `_message`, keeping only `raise` native
   (+1 instead of +2).** Rejected (as-built §6 D2): trips the compiler's
   read-before-write check, since the reopened `Error`/`MessageNotUnderstood`
-  bodies never *assign* `_message` in `.ph` — only the Rust miss-path writes
+  bodies never *assign* `_message` in `.telos` — only the Rust miss-path writes
   it. Mirrors why `Message`'s four accessors are already native.
 - **A bespoke `PhError::Raise(Value)` variant at the top level, instead of
   `RuntimeError::Raise` nested inside `PhError::Runtime`.** Rejected for this

@@ -4,8 +4,8 @@
 //! so a record's page and anchor cannot change when unrelated records do.
 
 use crate::path::escape_component;
-use phalcom_compiler_artifact::presentation::PortableDocumentationOwnerV1;
-use phalcom_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableStaticDomainDeclarationRef};
+use telos_compiler_artifact::presentation::PortableDocumentationOwnerV1;
+use telos_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableStaticDomainDeclarationRef};
 
 /// Identity of a generated module or declaration page.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -230,7 +230,7 @@ pub fn place(owner: &PortableDocumentationOwnerV1) -> Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use phalcom_type_meta::identity::{StableCallableRef, StableFieldRef, StableImplRef, StableProjectRef, StableVariantRef};
+    use telos_type_meta::identity::{StableCallableRef, StableFieldRef, StableImplRef, StableProjectRef, StableVariantRef};
 
     fn module(parts: &[&str]) -> StableModuleRef {
         StableModuleRef {

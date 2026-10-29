@@ -15,14 +15,14 @@ next_plan: LANG005.C6.P6
 next_checkpoint: null
 planning_baseline_revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Checkpoint Record — LANG005.C6 Generic Conformance Evidence, Associated Constraint Closure, and Production Iteration Migration
 
 ## 1. Objective and ownership boundary
 
-`LANG005.C6` extends the trait/conformance architecture established by `LANG005.C3`–`C5` from **exact, concrete source conformances** into a complete **generic proof-bearing constraint and evidence system**. It then uses that system to express and execute the generic relationships required by Phalcom's stateful `Iterator` / `Iterable` model and, only after those relationships are semantically authoritative, migrates production iteration away from the legacy cursor protocol.
+`LANG005.C6` extends the trait/conformance architecture established by `LANG005.C3`–`C5` from **exact, concrete source conformances** into a complete **generic proof-bearing constraint and evidence system**. It then uses that system to express and execute the generic relationships required by Telos's stateful `Iterator` / `Iterable` model and, only after those relationships are semantically authoritative, migrates production iteration away from the legacy cursor protocol.
 
 The checkpoint's core semantic sentence is:
 
@@ -145,7 +145,7 @@ P1 focused gates have run. The broad recomputation target retains one unrelated 
 C6.P1 planning was grounded against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 prepared:   2026-09-16
@@ -278,7 +278,7 @@ semantic proof != runtime execution
 
 C5 proved the following concrete/exact reference model for future C6 migration:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -454,7 +454,7 @@ List-only fallback or numerics-specific semantic path is authorized. See
   recipe before Family dispatch.
 - **Change and evidence**: the gateway now carries the original argument shape
   and call recipe into live Family activation. `RUSTFLAGS='' cargo check -p
-  phalcom-core` passes. The positive `stats.mean(values.iterator)` execution
+  telos-core` passes. The positive `stats.mean(values.iterator)` execution
   reaches the Family method and computes the expected value.
 - **Open failure**: the same focused test's negative control changes the
   recipe's dispatch side but runtime still succeeds. Canonical identity
@@ -474,7 +474,7 @@ These are accepted checkpoint architecture even before implementation.
 
 ### 6.0 Method-based language model (no free functions)
 
-Phalcom has **no source-level free functions**. All generic executable behavior is method-based (instance methods or class-side methods). Generic callable constraints belong to methods and compose with `ReceiverSpecialization` and owner-level generic contracts.
+Telos has **no source-level free functions**. All generic executable behavior is method-based (instance methods or class-side methods). Generic callable constraints belong to methods and compose with `ReceiverSpecialization` and owner-level generic contracts.
 
 ### 6.1 Canonical generic-contract authority
 
@@ -508,7 +508,7 @@ The subject is a general type-level term, not only a bare generic parameter.
 
 Canonical direct conformance syntax is:
 
-```phalcom
+```telos
 where T |= Printable
 where T |= Printable + Hashable
 where T |= Converts<A, B>
@@ -516,9 +516,9 @@ where T |= Converts<A, B>
 
 `+` is same-subject conjunction sugar only.
 
-Phalcom does not adopt Rust-style:
+Telos does not adopt Rust-style:
 
-```phalcom
+```telos
 <T: Printable>
 ```
 
@@ -550,13 +550,13 @@ Behavioral member send uses `.`.
 
 Standalone equality uses:
 
-```phalcom
+```telos
 T::Item == A
 ```
 
 Single `=` is reserved for associated specialization inside a trait application:
 
-```phalcom
+```telos
 T |= Iterator<Item = A>
 ```
 
@@ -564,7 +564,7 @@ T |= Iterator<Item = A>
 
 A lexical assumption such as:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
@@ -817,7 +817,7 @@ P2 owns stable generic associated projection/equality representation.
 
 P2 is expected to own:
 
-```phalcom
+```telos
 T::Item
 <T as Iterator>::Item
 T |= Iterator<Item = A>
@@ -834,7 +834,7 @@ Associated specialization/equality may feed inference and may therefore require 
 
 P3 is expected to own:
 
-```phalcom
+```telos
 impl<T> Printable for List<T>
     where T |= Printable
 ```
@@ -858,7 +858,7 @@ P3 must extend the P1 proof API rather than replace it.
 
 Example:
 
-```phalcom
+```telos
 impl<T> Trait for Box<T> where T |= A
 impl<T> Trait for Box<T> where T |= B
 ```
@@ -1000,7 +1000,7 @@ Do not report them as implementation failures before their owning plans.
 ### 2026-09-16 — LANG005.C6.P1 Mandatory Clarifications and Execution Amendments
 
 - **Plan/Task**: `LANG005.C6.P1` (T1–T8)
-- **Trigger**: Authoritative clarification on Phalcom language model (no top-level free functions; all callables are methods on classes/traits) and integration with receiver specialization.
+- **Trigger**: Authoritative clarification on Telos language model (no top-level free functions; all callables are methods on classes/traits) and integration with receiver specialization.
 - **Decision**: All generic callable examples and tests must use legal method declarations (`class` / `trait` methods). Generic evidence environment composes owner and callable generic constraints and integrates with `ReceiverSpecialization`. Status vocabulary normalized across checkpoint records.
 - **Affected Invariant/Scope**: Clarification across all P1 tasks and test fixtures; no free-function forms added.
 - **Follow-up**: Ground all tests and evidence transport in method/receiver dispatch.
@@ -1333,7 +1333,7 @@ Exact-variant work and broader P2 projection implementation are outside this run
 - **Status**: `COMPLETE` / `IMPLEMENTED` / `FOCUSED_TESTED`
 - **Accomplishments**:
   - T1: Attached canonical `GenericSignature` to `impl` blocks and `ConformanceContribution`, populated lexical assumed generic evidence in `impl` bodies, enforced no-overlap coherence with conditional constraints.
-  - T2: Implemented recursive `prove_conformance_with_context` in `phalcom-semantic/src/generic_evidence.rs`, with goal-stack cycle tracking (`ProofMemoState::Visiting`), proof memoization (`memo`), budget/cancellation checks, and nested obligation derivation.
+  - T2: Implemented recursive `prove_conformance_with_context` in `telos-semantic/src/generic_evidence.rs`, with goal-stack cycle tracking (`ProofMemoState::Visiting`), proof memoization (`memo`), budget/cancellation checks, and nested obligation derivation.
   - T3: Built `DerivedConformanceEvidence`, wired dispatch candidate selection to capture nested proofs, and preserved distinct terminal states.
   - T4: Maintained strict coherence preventing overlapping conditional heads, symmetric overlap detection, and declaration-order independence.
   - T5: Integrated `normalize_term_in_context` into recursive proof for `Equivalent` and `Subtype` constraints.
@@ -1349,7 +1349,7 @@ Exact-variant work and broader P2 projection implementation are outside this run
   - `owner_generic_evidence_executes_after_receiver_specialization`: PASS
   - `owner_and_method_local_evidence_execute_together`: PASS
   - `exact_enum_case_conformance_executes`: PASS
-  - Unignored all three in `phalcom-core/tests/core/language/generic_conformance.rs` (10/10 passing).
+  - Unignored all three in `telos-core/tests/core/language/generic_conformance.rs` (10/10 passing).
 - **Callable-Reference Conformance Environment**: Confirmed Outcome A (existing `BoundMethodObject` captures and activates `conformance_environment` directly with zero persistent evidence side table).
 - **Memoization & Runtime Environment Reuse**: Confirmed existing P3 test coverage (`cv33_memoization_reuses_completed_proof`, `cv51_environment_reuse_repeated_invocations`, `cv73_runtime_rooting_nested_evidence_survives_gc`). Derived-rule memoization and environment reuse discriminators identified for P4 T4/T6.
 - **Continuation Records**: Reconciled live interface names (`ProofMemoState::Visiting`, `ConformanceProofContext.memo`, `DerivedConformanceEvidence`).
@@ -1365,7 +1365,7 @@ Exact-variant work and broader P2 projection implementation are outside this run
 ### C6.P4 T8 / G6 Canonical Universe law staging — 2026-09-17
 
 - **Transition decision**: U-B. The canonical `Iterator`/`Iterable` traits and guarded `Iterator => Iterable` rule are installed in `universe.collections.iterator_laws`; the legacy runtime `Iterable` class and cursor consumers remain unchanged for P5. The module is registered in the canonical Universe source provider and exports both traits.
-- **Focused verification**: `language::derived_conformance` 11/11, including `universe_iterator_trait_loads`, `universe_iterable_trait_contract_loads`, `universe_iterator_derives_iterable`, and `universe_iterator_derived_item_projection_is_int`; `language::conditional_conformance` 10/10; affected-crate `cargo check` for `phalcom-modules`, `phalcom-semantic`, and `phalcom-core` passed. Legacy `language-corpus` `iteration_negative` and `iteration_disasm` passed.
+- **Focused verification**: `language::derived_conformance` 11/11, including `universe_iterator_trait_loads`, `universe_iterable_trait_contract_loads`, `universe_iterator_derives_iterable`, and `universe_iterator_derived_item_projection_is_int`; `language::conditional_conformance` 10/10; affected-crate `cargo check` for `telos-modules`, `telos-semantic`, and `telos-core` passed. Legacy `language-corpus` `iteration_negative` and `iteration_disasm` passed.
 - **Baseline classification**: `language-corpus::iteration` remains a pre-existing baseline failure at clean `HEAD` (`b4207def`) with `Option.unwrapOr` reporting `generic call-entry type recipe could not be instantiated`; it is not attributed to P4.
 - **Gate G6 Result**: PASSED for the canonical law and named passing legacy lanes; positive iteration certification remains `BASELINE_BLOCKED`.
 
@@ -1399,7 +1399,7 @@ Exact-variant work and broader P2 projection implementation are outside this run
     - Confirmed public `Iterator`/`Iterable` identities denote canonical traits.
   - **T15 (Tooling & Documentation Stabilization)**:
     - Updated LSP hover documentation for `for`, `continue`, and `while` keywords.
-    - Updated language specs and `.agents/skills/language-design/phalcom/overlay.md` to reflect canonical stateful trait iteration.
+    - Updated language specs and `.agents/skills/language-design/telos/overlay.md` to reflect canonical stateful trait iteration.
     - Verified pre-G5 and final production source census has 0 legacy cursor consumers.
   - **Gate G5 & G6 Results**:
     - `capabilities::iteration`: 6/6 PASS
@@ -1407,7 +1407,7 @@ Exact-variant work and broader P2 projection implementation are outside this run
     - `language::iteration`: 13/13 PASS
     - `language::derived_conformance`: 11/11 PASS
     - `core_outgoing_packs` & completion: 28/28 PASS
-    - `phalcom-lsp`: 84/84 PASS
-    - Affected crate checks (`phalcom-semantic`, `phalcom-core`, `phalcom-modules`, `phalcom-native-meta`): PASS
+    - `telos-lsp`: 84/84 PASS
+    - Affected crate checks (`telos-semantic`, `telos-core`, `telos-modules`, `telos-native-meta`): PASS
     - `git diff --check`: PASS
 - **Next action**: Proceed to `LANG005.C6.P6` (Final C6 Closure and Certification).

@@ -34,13 +34,13 @@ the `Zero.zero` slot for `T.zero` inside a generic conformance method.
 ## 5. Observed behavior / minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --lib canonical_universe_program_is_process_singleton
+RUSTFLAGS='' cargo test -p telos-core --lib canonical_universe_program_is_process_singleton
 ```
 
 One selected test fails after ~41–48 s during lowering in
 `universe:numbers.complex`: missing class-side `Zero.zero` (a reflection
 integration run instead reported `One.one`). The earlier `FixedFields`
-metadata failure is not reached. `RUSTFLAGS='' cargo test -p phalcom-semantic
+metadata failure is not reached. `RUSTFLAGS='' cargo test -p telos-semantic
 --lib canonical_compiler_image_retains_executable_numeric_trait_requirements`
 passes one selected test: both exact class-side requirements are present in
 the canonical formal snapshot's trait surfaces.

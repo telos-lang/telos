@@ -17,7 +17,7 @@
 
 Part 3 introduces the formal static semantics of associated lookup and invocation:
 
-```phalcom
+```telos
 Owner::member
 Owner::member::(_)
 Owner::member::*
@@ -30,7 +30,7 @@ One unresolved question — G1 — concerns what happens when an associated decl
 
 For example:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant Some(_ value: T)
@@ -47,7 +47,7 @@ This document resolves G1 for Part 3 and constrains the architecture so the stro
 
 The central decision is:
 
-> **Part 3 implements concrete/contextually specialized reification. A reified associated value may escape only after every residual generic binder that would otherwise appear free in its value type has been solved. This includes owner-declared parameters and member-local generic parameters when Phalcom has no already-existing first-class polymorphic representation for them. The implementation must nevertheless preserve the original generic schema and binder metadata so a later universal-type layer can expose the same declaration as a first-class polymorphic value.**
+> **Part 3 implements concrete/contextually specialized reification. A reified associated value may escape only after every residual generic binder that would otherwise appear free in its value type has been solved. This includes owner-declared parameters and member-local generic parameters when Telos has no already-existing first-class polymorphic representation for them. The implementation must nevertheless preserve the original generic schema and binder metadata so a later universal-type layer can expose the same declaration as a first-class polymorphic value.**
 
 Part 3.5 does **not** implement `forall`, rank-N polymorphism, Hindley–Milner generalization, or source family-type annotations.
 
@@ -57,7 +57,7 @@ Part 3.5 does **not** implement `forall`, rank-N polymorphism, Hindley–Milner 
 
 ## 2.1 Explicit specialization is valid
 
-```phalcom
+```telos
 const some = Option<Int>::Some::(_)
 ```
 
@@ -78,7 +78,7 @@ reified callable:
 
 Likewise:
 
-```phalcom
+```telos
 const family = Option<Int>::Some::*
 ```
 
@@ -88,7 +88,7 @@ produces a concrete family value whose exact members contain no escaping declara
 
 The user does not always need to spell the owner arguments.
 
-```phalcom
+```telos
 const some: (Int) -> Option<Int> = Option::Some::(_)
 ```
 
@@ -96,7 +96,7 @@ The expected callable type may constrain `T = Int` before expression finalizatio
 
 A higher-order call may do the same:
 
-```phalcom
+```telos
 transform(values, with: Option::Some::(_))
 ```
 
@@ -108,7 +108,7 @@ The same rule applies to family values when an expected family type is available
 
 In Part 3:
 
-```phalcom
+```telos
 const some = Option::Some::(_)
 ```
 
@@ -116,7 +116,7 @@ is underconstrained if no contextual evidence determines `T`.
 
 Likewise:
 
-```phalcom
+```telos
 const family = Option::Some::*
 const none = Option::None
 ```
@@ -155,7 +155,7 @@ The declaration schema is formally known. The lack of a Part 3 universal-value r
 
 This model is rejected:
 
-```phalcom
+```telos
 const some = Option::Some::(_)
 
 some(1)       # chooses T = Int
@@ -174,7 +174,7 @@ Future Option B will solve the problem differently: every use will instantiate a
 
 This distinction must remain explicit in the implementation.
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -201,13 +201,13 @@ publish
 
 Therefore:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
 may be valid while:
 
-```phalcom
+```telos
 const some = Option::Some::(_)
 ```
 
@@ -227,19 +227,19 @@ Option B is not part of Part 3 implementation, but its eventual semantics are de
 
 The preferred future syntax is:
 
-```phalcom
+```telos
 forall<T> (T) -> T
 ```
 
 and:
 
-```phalcom
+```telos
 forall<T, E> (T, E) -> Result<Box<T>, E>
 ```
 
 Explicit kinds may be permitted where necessary:
 
-```phalcom
+```telos
 forall<F: Type -> Type, T: Type> (F<T>) -> F<T>
 ```
 
@@ -247,9 +247,9 @@ Ordinary `T` may default to kind `Type` when unambiguous.
 
 `forall` describes a **polymorphic value type**, not a type lambda.
 
-Phalcom type lambdas remain distinct:
+Telos type lambdas remain distinct:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -269,7 +269,7 @@ forall<T> F<T>
 
 A future revision could allow:
 
-```phalcom
+```telos
 const some:
     forall<T> (T) -> Option<T>
     = Option::Some::(_)
@@ -277,7 +277,7 @@ const some:
 
 More precisely, with exact case types available:
 
-```phalcom
+```telos
 const some:
     forall<T> (T) -> Case<Option<T>::Some(_)>
     = Option::Some::(_)
@@ -285,7 +285,7 @@ const some:
 
 Each use would instantiate a fresh `T`:
 
-```phalcom
+```telos
 const a = some(1)
 const b = some("text")
 ```
@@ -308,7 +308,7 @@ No type state is shared between the calls.
 
 A generic singleton variant is an important test of the model:
 
-```phalcom
+```telos
 const none:
     forall<T> Case<Option<T>::None>
     = Option::None
@@ -401,7 +401,7 @@ These concepts must never collapse into one anonymous `TypeId` category.
 
 Example:
 
-```phalcom
+```telos
 class Converter<T> {
     @class
     convert<U>(_ value: U) -> Pair<T, U>
@@ -420,7 +420,7 @@ callable binder:
 
 Part 3 may specialize `T` from:
 
-```phalcom
+```telos
 Converter<Int>::convert::(_)
 ```
 
@@ -535,7 +535,7 @@ Part 3 does not implement this grammar. Part 3.5 records the preferred design di
 
 The preferred shape is:
 
-```phalcom
+```telos
 Family<#{
     convert(_): (String) -> Bytes
     convert(_,or): (String, Error) -> Bytes
@@ -550,7 +550,7 @@ The right side is the formal type of the exact member selected by that key.
 
 Deferred Option B can compose naturally:
 
-```phalcom
+```telos
 Family<#{
     convert(_): forall<T> (T) -> Box<T>
     convert(_,or): forall<T, E> (T, E) -> Result<Box<T>, E>
@@ -559,11 +559,11 @@ Family<#{
 
 This means the exact operations have independently quantified member schemes.
 
-## 9.2 Why this syntax fits Phalcom
+## 9.2 Why this syntax fits Telos
 
 It reuses existing visual conventions:
 
-```phalcom
+```telos
 #{ ... }
 ```
 
@@ -579,7 +579,7 @@ Part 3 internally requires exact case types. A future source syntax should expos
 
 The recommended candidate syntax is:
 
-```phalcom
+```telos
 Case<Option<Int>::Some(_)>
 ```
 
@@ -587,7 +587,7 @@ The payload is an enum owner type form plus an exact variant selector.
 
 Examples:
 
-```phalcom
+```telos
 Case<Option<Int>::None>
 Case<Option<Int>::None()>
 Case<Option<Int>::Some(_)>
@@ -599,13 +599,13 @@ The syntax intentionally reuses the exact associated selector grammar.
 
 ## 10.1 Enum root versus exact case
 
-```phalcom
+```telos
 Option<Int>
 ```
 
 means the enum/root type.
 
-```phalcom
+```telos
 Case<Option<Int>::Some(_)>
 ```
 
@@ -623,7 +623,7 @@ but the reverse does not hold.
 
 Given:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -632,14 +632,14 @@ enum Expr<T> {
 
 source representation could be:
 
-```phalcom
+```telos
 Case<Expr<Int>::Int(_)>
 Case<Expr<Bool>::Bool(_)>
 ```
 
 The following must be rejected as an inconsistent type form:
 
-```phalcom
+```telos
 Case<Expr<String>::Int(_)>
 ```
 
@@ -655,7 +655,7 @@ The candidate syntax must be able to describe every family member kind.
 
 ## 11.1 Getter versus zero-argument method
 
-```phalcom
+```telos
 Family<#{
     value: () -> Int
     value(): () -> String
@@ -673,7 +673,7 @@ The right side may use callable representation for behavioral getter references,
 
 ## 11.2 Setter
 
-```phalcom
+```telos
 Family<#{
     value=(put): (Int) -> Unit
 }>
@@ -681,7 +681,7 @@ Family<#{
 
 ## 11.3 Subscript get and set
 
-```phalcom
+```telos
 Family<#{
     [_]: (Key) -> Value
     [_]=(put): (Key, Value) -> Value
@@ -692,7 +692,7 @@ The exact setter return type follows the language's canonical setter semantics; 
 
 ## 11.4 Operators
 
-```phalcom
+```telos
 Family<#{
     +(_): (Number) -> Number
     -(_): (Number) -> Number
@@ -705,7 +705,7 @@ Operators reuse exact selector syntax rather than adding a family-only encoding.
 
 Given:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
     @variant None()
@@ -715,7 +715,7 @@ enum Option<T> {
 
 for a concrete owner:
 
-```phalcom
+```telos
 Family<#{
     None: Case<Option<Int>::None>
     None(): () -> Case<Option<Int>::None()>
@@ -735,7 +735,7 @@ The type syntax therefore preserves the semantic distinction between singleton a
 
 The candidate syntax writes a selector base:
 
-```phalcom
+```telos
 Family<#{
     convert(_): ...
     convert(_,or): ...
@@ -768,7 +768,7 @@ Under this model, all entries in one `Family<#{...}>` must share one family base
 
 Then:
 
-```phalcom
+```telos
 Family<#{
     convert(_): (String) -> Bytes
 }>
@@ -776,7 +776,7 @@ Family<#{
 
 and:
 
-```phalcom
+```telos
 Family<#{
     build(_): (String) -> Bytes
 }>
@@ -784,13 +784,13 @@ Family<#{
 
 can be structurally equivalent because a captured family is invoked as a value:
 
-```phalcom
+```telos
 f("text")
 ```
 
 not as:
 
-```phalcom
+```telos
 f.convert("text")
 ```
 
@@ -828,7 +828,7 @@ The proposed syntax can express two different scopes.
 
 Family-wide:
 
-```phalcom
+```telos
 forall<T> Family<#{
     encode(_): (T) -> Bytes
     decode(_): (Bytes) -> T
@@ -839,7 +839,7 @@ One universal `T` scopes over the entire family value instantiation.
 
 Member-local:
 
-```phalcom
+```telos
 Family<#{
     encode(_): forall<T> (T) -> Bytes
     decode(_): forall<T> (Bytes) -> T
@@ -850,7 +850,7 @@ Each exact member owns an independent universal scheme.
 
 Mixed scope is also meaningful:
 
-```phalcom
+```telos
 forall<E> Family<#{
     ok(_): forall<T> (T) -> Result<T, E>
     error(_): (E) -> Result<Never, E>
@@ -995,7 +995,7 @@ The Part 3 implementation should eventually demonstrate the following semantics.
 
 ## 17.1 Explicit generic owner reification
 
-```phalcom
+```telos
 const some = Option<Int>::Some::(_)
 ```
 
@@ -1003,7 +1003,7 @@ Expected: concrete callable; no residual owner generic.
 
 ## 17.2 Contextually specialized reification
 
-```phalcom
+```telos
 const some: (Int) -> Option<Int> = Option::Some::(_)
 ```
 
@@ -1011,7 +1011,7 @@ Expected: `T = Int` solved before publication.
 
 ## 17.3 Bare escaping generic reification
 
-```phalcom
+```telos
 const some = Option::Some::(_)
 ```
 
@@ -1019,7 +1019,7 @@ Expected: underconstrained diagnostic, not Dynamic.
 
 ## 17.4 Bare generic family reification
 
-```phalcom
+```telos
 const some = Option::Some::*
 ```
 
@@ -1027,7 +1027,7 @@ Expected: underconstrained when no contextual family type specializes `T`.
 
 ## 17.5 Generic singleton case
 
-```phalcom
+```telos
 const none = Option::None
 ```
 
@@ -1035,7 +1035,7 @@ Expected: underconstrained if `T` remains unsolved.
 
 ## 17.6 Direct generic constructor invocation
 
-```phalcom
+```telos
 const value = Option::Some(42)
 ```
 
@@ -1065,31 +1065,31 @@ These forms are **design candidates**, not Part 3 grammar.
 
 ## 18.1 Universal value type
 
-```phalcom
+```telos
 forall<T> (T) -> T
 ```
 
-```phalcom
+```telos
 forall<T, E> (T, E) -> Result<Box<T>, E>
 ```
 
 ## 18.2 Exact case type
 
-```phalcom
+```telos
 Case<Option<Int>::Some(_)>
 ```
 
-```phalcom
+```telos
 Case<Option<Int>::None>
 ```
 
-```phalcom
+```telos
 Case<Expr<Int>::Int(_)>
 ```
 
 ## 18.3 Concrete family type
 
-```phalcom
+```telos
 Family<#{
     convert(_): (String) -> Bytes
     convert(_,or): (String, Error) -> Bytes
@@ -1098,7 +1098,7 @@ Family<#{
 
 ## 18.4 Future polymorphic family members
 
-```phalcom
+```telos
 Family<#{
     convert(_): forall<T> (T) -> Box<T>
     convert(_,or): forall<T, E> (T, E) -> Result<Box<T>, E>
@@ -1107,7 +1107,7 @@ Family<#{
 
 ## 18.5 Mixed variant family
 
-```phalcom
+```telos
 Family<#{
     None: Case<Option<Int>::None>
     None(): () -> Case<Option<Int>::None()>
@@ -1173,7 +1173,7 @@ Source spelling for family types is not required by Part 3.
 
 # 21. Final Requirement
 
-Part 3 should be implemented as though Phalcom does **not yet have universal first-class values**, while its semantic architecture should be built as though Phalcom **will eventually have them**.
+Part 3 should be implemented as though Telos does **not yet have universal first-class values**, while its semantic architecture should be built as though Telos **will eventually have them**.
 
 That means concrete reification today must be a specialization of a richer declaration schema, not the only representation the compiler knows how to express.
 

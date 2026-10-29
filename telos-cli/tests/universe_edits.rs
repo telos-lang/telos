@@ -10,20 +10,20 @@
 //! `cargo test -p telos-cli --test universe_edits -- --ignored --nocapture`. It
 //! requires a `telos` binary built with live Universe source (the workspace
 //! default), because the edited tree is injected through
-//! `PHALCOM_UNIVERSE_LIVE_ROOT`.
+//! `TELOS_UNIVERSE_LIVE_ROOT`.
 
-use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::digest::ArtifactDigest;
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::section::SectionKind;
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::section::SectionKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Environment variable that redirects the live Universe source root.
-const LIVE_ROOT_ENV: &str = "PHALCOM_UNIVERSE_LIVE_ROOT";
+const LIVE_ROOT_ENV: &str = "TELOS_UNIVERSE_LIVE_ROOT";
 
-const REDUCTION: &str = "math/reduction.ph";
-const MATH_PACKAGE: &str = "math/package.ph";
+const REDUCTION: &str = "math/reduction.telos";
+const MATH_PACKAGE: &str = "math/.telos";
 const SUM_MESSAGE: &str = "Float sum is outside the finite binary64 range";
 const SUM_MESSAGE_EDITED: &str = "Float sum is outside the finite binary64 range.";
 const LOG_ADD_EXP_ANCHOR: &str = "  /// Computes stable log-add-exp";
@@ -95,7 +95,7 @@ fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
         .arg("--output")
         .arg(&output)
         .env(LIVE_ROOT_ENV, root)
-        .env_remove("PHALCOM_UNIVERSE_ARTIFACT");
+        .env_remove("TELOS_UNIVERSE_ARTIFACT");
     if fresh {
         command.arg("--fresh");
     }
@@ -181,7 +181,7 @@ fn step(root: &Path, work: &Path, label: &str) -> Built {
 fn universe_edit_matrix_matches_cold_builds() {
     let version = Command::new(env!("CARGO_BIN_EXE_telos")).arg("--version").output().expect("run telos");
     if !String::from_utf8_lossy(&version.stdout).contains("universe: live") {
-        eprintln!("skipped: telos was not built with PHALCOM_UNIVERSE_SOURCE=live");
+        eprintln!("skipped: telos was not built with TELOS_UNIVERSE_SOURCE=live");
         return;
     }
     let scratch = tempfile::tempdir().expect("scratch");
@@ -212,7 +212,7 @@ fn universe_edit_matrix_matches_cold_builds() {
     );
 
     // Module addition.
-    std::fs::write(root.join("math/extra.ph"), FIXTURE_MODULE).expect("write fixture module");
+    std::fs::write(root.join("math/extra.telos"), FIXTURE_MODULE).expect("write fixture module");
     edit(&root, MATH_PACKAGE, |text| {
         replace_once(text, EXPOSE_ANCHOR, &format!("{EXPOSE_ANCHOR}expose .extra\n"))
     });
@@ -220,13 +220,13 @@ fn universe_edit_matrix_matches_cold_builds() {
     assert!(added.disposition().starts_with("universe: Incremental"), "{}", added.disposition());
 
     // Module rename.
-    std::fs::rename(root.join("math/extra.ph"), root.join("math/extra_errors.ph")).expect("rename fixture module");
+    std::fs::rename(root.join("math/extra.telos"), root.join("math/extra_errors.telos")).expect("rename fixture module");
     edit(&root, MATH_PACKAGE, |text| replace_once(text, "expose .extra\n", "expose .extra_errors\n"));
     let renamed = step(&root, work, "rename");
     assert!(renamed.disposition().starts_with("universe: Incremental"), "{}", renamed.disposition());
 
     // Module deletion retires the module's products.
-    std::fs::remove_file(root.join("math/extra_errors.ph")).expect("delete fixture module");
+    std::fs::remove_file(root.join("math/extra_errors.telos")).expect("delete fixture module");
     edit(&root, MATH_PACKAGE, |text| replace_once(text, "expose .extra_errors\n", ""));
     let deleted = step(&root, work, "delete");
     assert!(deleted.disposition().starts_with("universe: Incremental"), "{}", deleted.disposition());

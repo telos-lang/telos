@@ -18,9 +18,9 @@ deferred_reason: null
 
 **Scope:** Normative amendment to the WIP Part 1 implementation work.
 
-**Baseline reviewed:** `aureat/phalcom-lang` at `23e6ca126e96b11504a275fa3e777e18fe4d9ef5`.
+**Baseline reviewed:** `aureat/telos-lang` at `23e6ca126e96b11504a275fa3e777e18fe4d9ef5`.
 
-**Companion spec:** `phalcom_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md` (saved WIP copy).
+**Companion spec:** `telos_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md` (saved WIP copy).
 
 **Goal:** Record the final correctness corrections discovered during verification without modifying the saved WIP document.
 
@@ -46,7 +46,7 @@ The WIP Part 1 specification correctly establishes the primary semantic model:
 
 The verification pass found one remaining high-risk area: the current generic solver still destroys evidence at precisely the point where Part 1 is intended to preserve it.
 
-At the repository baseline, `phalcom-semantic/src/checker/inference.rs` does all of the following:
+At the repository baseline, `telos-semantic/src/checker/inference.rs` does all of the following:
 
 1. `bind()`, `unify_terms()`, and `subtype_terms()` communicate failure using `bool`;
 2. when a constraint fails, `solve()` fabricates an `InferenceConflict` with `InferVarId::from_index(0)`;
@@ -226,7 +226,7 @@ A solver can determine a `TypeId` without establishing that type with checker-in
 
 Consider:
 
-```phalcom
+```telos
 class Box<T> {
   @class id(value: T) -> T { value }
 }
@@ -249,7 +249,7 @@ result origin     = GenericInference (with assumed support)
 
 By contrast:
 
-```phalcom
+```telos
 let x = Box.id(42)
 ```
 
@@ -358,7 +358,7 @@ The result's epistemic status is determined by the support of those return-influ
 
 Example:
 
-```phalcom
+```telos
 @map<T>(value: T) -> CellNum
 ```
 
@@ -374,7 +374,7 @@ The call may still carry causal invalidity or an invalid status for a bad argume
 
 For:
 
-```phalcom
+```telos
 identity<T>(value: T) -> T
 ```
 
@@ -406,7 +406,7 @@ empty<T>() -> List<T>
 expected: List<Int>
 ```
 
-If Phalcom's bidirectional rule permits expected-result inference, the checker may select `T = Int`, then derive `List<Int>` from the now-concrete callable contract. That result may be established because the expectation selected an instantiation; it did not assert a runtime fact about an already-existing value.
+If Telos's bidirectional rule permits expected-result inference, the checker may select `T = Int`, then derive `List<Int>` from the now-concrete callable contract. That result may be established because the expectation selected an instantiation; it did not assert a runtime fact about an already-existing value.
 
 However, the expected type must **not**:
 
@@ -451,7 +451,7 @@ No support map is published into `TypeStore` or snapshots as canonical type iden
 
 The WIP correctly states that a bad argument does not necessarily erase an independently known return type:
 
-```phalcom
+```telos
 CellNum.fromInt("bad")
 ```
 
@@ -890,7 +890,7 @@ No generic `ConflictingBounds(Never, Never)` fallback is permitted.
 
 Use a callable parameter contract as the only evidence for `T`:
 
-```phalcom
+```telos
 identity<T>(value: T) -> T
 
 run(value: Int) {
@@ -909,7 +909,7 @@ result origin   = GenericInference
 
 ## 10.4 Established literal yields established generic return
 
-```phalcom
+```telos
 let result = identity(42)
 ```
 
@@ -1030,11 +1030,11 @@ Replace the conceptual content of WIP Task 9 with the following stronger task.
 **Files:**
 
 ```text
-Modify: phalcom-semantic/src/checker/inference.rs
-Modify: phalcom-semantic/src/checker/call.rs
-Modify: phalcom-semantic/src/checker/expected.rs as needed for expected-result constraint metadata
-Test:   phalcom-semantic/tests/spec04_5_inference_session.rs
-Test:   phalcom-semantic/tests/inference_soundness.rs
+Modify: telos-semantic/src/checker/inference.rs
+Modify: telos-semantic/src/checker/call.rs
+Modify: telos-semantic/src/checker/expected.rs as needed for expected-result constraint metadata
+Test:   telos-semantic/tests/spec04_5_inference_session.rs
+Test:   telos-semantic/tests/inference_soundness.rs
 Test:   source-level generic semantic integration tests
 ```
 
@@ -1092,12 +1092,12 @@ Part 1 must not advance to Part 2 until all original WIP gates plus these amendm
 Add these searches to the WIP final audit:
 
 ```bash
-rg 'InferVarId::from_index\(0\)' phalcom-semantic/src/checker
-rg 'ConflictingBounds.*never|store\.never\(\).*store\.never\(' phalcom-semantic/src/checker
-rg 'InferenceOutcome::Conflicting.*SyntaxError|UnknownReason::SyntaxError' phalcom-semantic/src/checker/call.rs phalcom-semantic/src/checker/inference.rs
-rg 'fn (bind|unify_terms|subtype_terms).*-> bool' phalcom-semantic/src/checker/inference.rs
-rg 'EvidenceStatus::Established|TypeKnowledge::established' phalcom-semantic/src/checker/call.rs phalcom-semantic/src/checker/inference.rs
-rg 'Suppressed\(' phalcom-semantic/src/checker
+rg 'InferVarId::from_index\(0\)' telos-semantic/src/checker
+rg 'ConflictingBounds.*never|store\.never\(\).*store\.never\(' telos-semantic/src/checker
+rg 'InferenceOutcome::Conflicting.*SyntaxError|UnknownReason::SyntaxError' telos-semantic/src/checker/call.rs telos-semantic/src/checker/inference.rs
+rg 'fn (bind|unify_terms|subtype_terms).*-> bool' telos-semantic/src/checker/inference.rs
+rg 'EvidenceStatus::Established|TypeKnowledge::established' telos-semantic/src/checker/call.rs telos-semantic/src/checker/inference.rs
+rg 'Suppressed\(' telos-semantic/src/checker
 ```
 
 Manual review requirements:

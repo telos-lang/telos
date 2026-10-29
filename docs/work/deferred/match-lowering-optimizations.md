@@ -14,7 +14,7 @@ Backlog optimizations:
 
 - **Shared-prefix factoring**
   - Avoid repeating prefixes such as:
-    ```phalcom
+    ```telos
     Some(Ok(x))
     Some(Error(e))
     ```

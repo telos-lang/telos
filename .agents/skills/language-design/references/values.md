@@ -1,6 +1,6 @@
 # Values, Absence & Equality
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** deciding value representation, null/absence, truthiness, the numeric model, mutability, interning, or equality/hashing.
 
 ## Contents
@@ -88,7 +88,7 @@
 | Interned symbols distinct from strings | Smalltalk, Ruby, Lisp, Scheme | O(1) identity compare; method keys; two string-vs-symbol worlds |
 | Symbols == interned strings | JS `Symbol` (unique, not string), Erlang atoms | Cheap dispatch keys; atom table can leak if dynamically created |
 | No symbols; hash strings | Python (str keys), Lua | One type, simpler; every dispatch/key does string hash+compare |
-| Selector symbols encode arity/kind | Smalltalk, Phalcom-style | `foo` and `foo(_)` coexist as distinct keys; selector-building rules |
+| Selector symbols encode arity/kind | Smalltalk, Telos-style | `foo` and `foo(_)` coexist as distinct keys; selector-building rules |
 
 **Syntax.** Ruby `:foo` · Lisp/Scheme `'foo`/`(quote foo)` · Smalltalk `#foo`/`#at:put:` · Erlang `ok` (atom) · JS `Symbol("x")`.
 **Impl.** Intern table maps name→unique id; identity compare is pointer/id equality; selector ids key method dispatch (see recipes.md#inline-cache).

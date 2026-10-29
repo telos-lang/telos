@@ -9,7 +9,7 @@ recorded there in full. This file is only the "where I was standing" note.
 
 | Commit | What |
 |---|---|
-| `8ba87ec` | Benchmarks verify their **answers**, not just wall-clock; `compare-wren.py`; `fiber_churn.ph`; wren-suite table re-measured |
+| `8ba87ec` | Benchmarks verify their **answers**, not just wall-clock; `compare-wren.py`; `fiber_churn.telos`; wren-suite table re-measured |
 | `9207fac` | perf-log: corrected Change 2 verdict, fresh profiles, re-ranked levers, F10–F13 |
 | `0274f10` | **Inliner fix (F13)**: bootstrap 0.18s → 0.005s; nest depth 26: 70.9s → 0.022s; `--test lang` 122s → 2.8s |
 | `4f2eed8` | **Yield-adaptive GC (F11)**: skynet −11.7% user / −8% RSS; fiber_churn −7.4% / −15% RSS. `cargo test --workspace` now **fully green** (was red on main since ≥`bd3f492`) |
@@ -20,7 +20,7 @@ recorded there in full. This file is only the "where I was standing" note.
 > before the section it corrects.**
 >
 > The probe named below as "the one probe I did not get to run" **was run** at
-> `2997d0b`. Result: core-fallback shadowing is reachable in **0 of 672 `.ph`
+> `2997d0b`. Result: core-fallback shadowing is reachable in **0 of 672 `.telos`
 > files**. All 4 core-name collisions in the tree (`class Bool` ×2, `class Option`,
 > `class ArgumentError`) are **reopenings** — `before == after` is `true`, same
 > object — not shadowings.
@@ -44,7 +44,7 @@ recorded there in full. This file is only the "where I was standing" note.
 > Measured (matched A/B, `2c775ac` → `39d9042`): **bare_send −17.9%**, arith_send
 > −14.4%, **fiber_spawn −20.1%**, variadic_send −8.3%, skynet −7.7% `user`
 > (**2.9× Wren — under 3× for the first time**), fiber_churn −21.4%, `for` −3.6%.
-> RSS unchanged. Locked by `tests/lang/ic/ic_global_cache_shadow_invalidates.ph`.
+> RSS unchanged. Locked by `tests/lang/ic/ic_global_cache_shadow_invalidates.telos`.
 > Full record: [`perf-log/SCOREBOARD.md`](perf-log/SCOREBOARD.md).
 
 ## (superseded) INTERRUPTED HERE — the shadowing ruling
@@ -56,7 +56,7 @@ recorded there in full. This file is only the "where I was standing" note.
 
 1. **Late shadowing IS observable today.** `class C { static get { return List } }`
    → `C.get` returns core `List`; after `var List = 42`, the *same callsite*
-   returns `42`. Scratch: `shadow1.ph`.
+   returns `42`. Scratch: `shadow1.telos`.
 2. **My F12 prototype gets this wrong** — it prints `List` / `List`. The
    per-callsite `(module, slot)` cache is **not** correct as written. It is a
    measurement of the ceiling (−15% bare_send), **not a landable patch**. Do not
@@ -107,7 +107,7 @@ candidate designs below.
 - **`fiber-pool` flag: keep, keep OFF, do not use.** It is measured **negative**
   (+72–86% RSS, linear ~450 B/fiber; +37% user at 1M fibers) — see F10. Reviving
   needs a *new mechanism*, not a re-run.
-- **Change 2 (selector memo) stays** — it is a **−28% win** on `variadic_send.ph`.
+- **Change 2 (selector memo) stays** — it is a **−28% win** on `variadic_send.telos`.
   My earlier "wash" verdict was a harness hole (no benchmark reached the probe);
   corrected in `9207fac`.
 - Worktrees: 3 stale ones removed; `.claude/worktrees/agent-af9723bf346e6a782`
@@ -134,9 +134,9 @@ candidate designs below.
 
 ## Scratch (throwaway, not in repo)
 
-`/private/tmp/claude-501/-Users-altunhasanli-dev-phalcom-phalcom/8add6f4e-7530-490e-83a1-4f6d6ec28480/scratchpad/`
+`/private/tmp/claude-501/-Users-altunhasanli-dev-telos-telos/8add6f4e-7530-490e-83a1-4f6d6ec28480/scratchpad/`
 — binaries `ph-{base,c4,main,inline,final,glob,gcadapt,nocache,cache2,str}`,
-worktrees `wt-{c4,head,str,gc,glob}`, `shadow1.ph`/`shadow2.ph`, `bare5m.ph`,
-`arith5m.ph`. **`wt-glob` holds the F12 prototype diff** (`chunk.rs` `gcaches` +
+worktrees `wt-{c4,head,str,gc,glob}`, `shadow1.telos`/`shadow2.telos`, `bare5m.telos`,
+`arith5m.telos`. **`wt-glob` holds the F12 prototype diff** (`chunk.rs` `gcaches` +
 `dispatch.rs` Get/SetGlobal) — the only copy; it is measurement-grade, and
 incorrect per (2) above. Worktrees are removable with `git worktree remove -f`.

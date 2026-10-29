@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Completed the MOD1 documentation baseline for the shadow Universe. The
-inventory covers every `.ph` source under `packages/universe/src/`, records
+inventory covers every `.telos` source under `packages/universe/src/`, records
 per-file hashes and scan indicators, and states where textual classification
 cannot establish typed or semantic eligibility. The language-feature matrix
 separates parser, semantic/interface, and executable evidence.
@@ -40,7 +40,7 @@ separates parser, semantic/interface, and executable evidence.
 ## Architecture and invariants established
 
 - `packages/universe/src/**` remains a shadow source target; production
-  authority stays in `phalcom-core/core/universe/**`.
+  authority stays in `telos-core/core/universe/**`.
 - Modernization candidates are not approved edits until call-site types and
   behavior constraints are checked.
 - Parser/interface evidence does not establish semantic linking or runtime
@@ -67,5 +67,5 @@ whether the live repository provides a focused shadow validator that can
 resolve those exact generic Option/Result matches. If it does not, amend P2 to
 a source-only slice whose correctness can be established without guessing,
 and retain explicit semantic/runtime blockers. Do not touch the active P4
-semantic-linking edits in `phalcom-semantic/src/session.rs` or
+semantic-linking edits in `telos-semantic/src/session.rs` or
 `workspace.rs`.

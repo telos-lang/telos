@@ -29,7 +29,7 @@ This was the first remaining issue from the prior audit, and it has **not been i
 
 Current:
 
-`phalcom-semantic/src/checker/expression.rs`
+`telos-semantic/src/checker/expression.rs`
 
 still contains:
 
@@ -154,7 +154,7 @@ The second previous issue is also still present.
 
 Current:
 
-`phalcom-semantic/src/checker/coverage/domain.rs`
+`telos-semantic/src/checker/coverage/domain.rs`
 
 still declares:
 
@@ -328,7 +328,7 @@ without creating two independent semantic contracts.
 
 The new helper in:
 
-`phalcom-semantic/src/types/substitution.rs`
+`telos-semantic/src/types/substitution.rs`
 
 is a good abstraction:
 
@@ -758,7 +758,7 @@ That is architecturally solid.
 
 `24c25d5c` makes a significant incremental-semantic change in:
 
-`phalcom-semantic/src/db/fingerprint.rs`
+`telos-semantic/src/db/fingerprint.rs`
 
 The callable-body direct input fingerprint now deliberately does **not** hash the broad:
 
@@ -1091,7 +1091,7 @@ Again, this is a coverage gap rather than a reason to revert the implementation.
 The C4.1 lifecycle records report successful focused commands including:
 
 ```text
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 impls::bodies
 impls::signatures
 foundations::record_rows_field_keys

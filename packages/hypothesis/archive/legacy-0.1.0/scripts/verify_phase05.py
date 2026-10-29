@@ -29,16 +29,16 @@ def reject(source: str, needle: str, where: str) -> None:
 
 def check_tests_first() -> None:
     required = [
-        "tests/engine/integer_minimum.ph",
-        "tests/engine/middle_span_deletion.ph",
-        "tests/engine/recursive_subtree_deletion.ph",
-        "tests/engine/complexity_ordering.ph",
-        "tests/engine/failure_origin_preservation.ph",
-        "tests/engine/flaky_verification.ph",
-        "tests/engine/phase_ordering.ph",
-        "tests/engine/invalid_overrun_candidates.ph",
-        "tests/engine/find_minimal.ph",
-        "tests/engine/deterministic_minimal_replay.ph",
+        "tests/engine/integer_minimum.telos",
+        "tests/engine/middle_span_deletion.telos",
+        "tests/engine/recursive_subtree_deletion.telos",
+        "tests/engine/complexity_ordering.telos",
+        "tests/engine/failure_origin_preservation.telos",
+        "tests/engine/flaky_verification.telos",
+        "tests/engine/phase_ordering.telos",
+        "tests/engine/invalid_overrun_candidates.telos",
+        "tests/engine/find_minimal.telos",
+        "tests/engine/deterministic_minimal_replay.telos",
     ]
     for path in required:
         source = read(path)
@@ -59,11 +59,11 @@ def check_tests_first() -> None:
 
 
 def check_engine_model() -> None:
-    specification = read("src/engine/specification.ph")
-    evaluator = read("src/engine/evaluator.ph")
-    search = read("src/engine/search.ph")
-    errors = read("src/core/errors.ph")
-    failure = read("src/core/failure.ph")
+    specification = read("src/engine/specification.telos")
+    evaluator = read("src/engine/evaluator.telos")
+    search = read("src/engine/search.telos")
+    errors = read("src/core/errors.telos")
+    failure = read("src/core/failure.telos")
 
     require(specification, "class PropertySpec<T...>", "property specification")
     require(specification, "@data", "property specification")
@@ -89,13 +89,13 @@ def check_engine_model() -> None:
 
 
 def check_structural_shrinker() -> None:
-    complexity = read("src/engine/complexity.ph")
-    shrink_pass = read("src/engine/shrink_pass.ph")
-    shrinker = read("src/engine/shrinker.ph")
-    example = read("src/choices/example.ph")
-    composite = read("src/strategies/composite.ph")
-    ordering = read("src/_internal/ordering.ph")
-    fingerprints = read("src/_internal/fingerprints.ph")
+    complexity = read("src/engine/complexity.telos")
+    shrink_pass = read("src/engine/shrink_pass.telos")
+    shrinker = read("src/engine/shrinker.telos")
+    example = read("src/choices/example.telos")
+    composite = read("src/strategies/composite.telos")
+    ordering = read("src/_internal/ordering.telos")
+    fingerprints = read("src/_internal/fingerprints.telos")
 
     require(complexity, "class ExampleComplexity", "complexity model")
     require(complexity, "lessThan(other: ExampleComplexity) -> Bool", "strict complexity order")
@@ -137,9 +137,9 @@ def check_structural_shrinker() -> None:
 
 
 def check_engine_phases_and_find() -> None:
-    engine = read("src/engine/engine.ph")
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    engine = read("src/engine/engine.telos")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
 
     require(engine, "class SearchEngine", "search engine")
     for phase in (
@@ -169,23 +169,23 @@ def check_engine_phases_and_find() -> None:
 
 
 def check_adapter_delegation() -> None:
-    stateful = read("src/stateful/runner.ph")
-    builder = read("src/property/builder.ph")
-    runner = read("src/property/runner.ph")
-    facade = read("src/hypothesis.ph")
+    stateful = read("src/stateful/runner.telos")
+    builder = read("src/property/builder.telos")
+    runner = read("src/property/runner.telos")
+    facade = read("src/hypothesis.telos")
     require(stateful, "engineSpec.PropertySpec.check", "authoritative stateful property delegation")
     require(stateful, "engineSearch.SearchEngine.new().check", "authoritative stateful check delegation")
     require(builder, "engineSearch.SearchEngine.new().find", "property find delegation")
     require(runner, "engineSearch.SearchEngine.new().check", "reflective runner check delegation")
     require(facade, "const Stateful = statefulRunner.Stateful", "root stateful delegation")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists():
         raise AssertionError("final release still contains the legacy adapter")
 
 
 def check_privacy_imports_and_placeholders() -> None:
     public = {"PropertySpec", "SearchEngine", "ShrinkPass", "Shrinker", "ExampleComplexity"}
     forbidden_models = {"Settings", "Phase", "PropertyResult", "Failure", "Choice", "Example", "DrawData", "Strategy", "Gen"}
-    for path in sorted((ROOT / "src/engine").glob("*.ph")):
+    for path in sorted((ROOT / "src/engine").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 module boundary", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
@@ -197,17 +197,17 @@ def check_privacy_imports_and_placeholders() -> None:
                 )
 
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            target = ROOT / "src" / f"{module}.ph"
+            target = ROOT / "src" / f"{module}.telos"
             if not target.exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:
         raise AssertionError("missing internal imports: " + ", ".join(missing))
 
     pairs = {"(": ")", "[": "]", "{": "}"}
-    for path in sorted(list((ROOT / "src/engine").glob("*.ph")) + list((ROOT / "tests/engine").glob("*.ph"))):
+    for path in sorted(list((ROOT / "src/engine").glob("*.telos")) + list((ROOT / "tests/engine").glob("*.telos"))):
         source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
         source = re.sub(r'"(?:\\.|[^"\\])*"', '""', source)
         stack: list[str] = []

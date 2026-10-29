@@ -25,15 +25,15 @@ already carries 652 hand-verified ones.
 ## 2. Mechanism
 
 Collection is already latched-and-serviced, which is what makes this cheap.
-[`Heap::alloc`](../../phalcom-core/src/heap/mod.rs) sets `gc_pending` when
+[`Heap::alloc`](../../telos-core/src/heap/mod.rs) sets `gc_pending` when
 `objects.len()` crosses `next_gc` — it **latches only, never collects**
 (Invariant L). The dispatch loop's back-edge calls
-[`service_gc_safepoint`](../../phalcom-core/src/vm/gc.rs), which collects if the
+[`service_gc_safepoint`](../../telos-core/src/vm/gc.rs), which collects if the
 flag is set.
 
 Stress mode augments that same safepoint predicate with a cadence counter.
-`PHALCOM_GC_STRESS=1` makes every legal dispatch safepoint collect;
-`PHALCOM_GC_STRESS=N` makes every Nth safepoint collect. The ordinary
+`TELOS_GC_STRESS=1` makes every legal dispatch safepoint collect;
+`TELOS_GC_STRESS=N` makes every Nth safepoint collect. The ordinary
 live-object threshold and its growth policy remain untouched.
 
 Critically, **the latch/service split is preserved**. Stress mode does not
@@ -53,27 +53,27 @@ Environment variable, read once at `Heap::new`:
 | `N` (>1) | Collect every Nth safepoint. A middle gear for bisecting a stress failure that is too slow at `1`. |
 
 Environment rather than a CLI flag because the corpus harness spawns the real
-`phalcom` binary as a subprocess and asserts on its stdout; an env var threads
+`telos` binary as a subprocess and asserts on its stdout; an env var threads
 through `Command::env` without perturbing argv, which the NEGATIVE cases pin.
 
 ## 3. Test construction
 
 No new fixtures. The existing corpus runner is parameterized:
 
-`tests/support/mod.rs` launches the `phalcom` binary without clearing its
-environment, so Rust's `Command` inherits `PHALCOM_GC_STRESS` automatically.
+`tests/support/mod.rs` launches the `telos` binary without clearing its
+environment, so Rust's `Command` inherits `TELOS_GC_STRESS` automatically.
 No parallel corpus runner or argv change is required.
 
 The lane is then a CI invocation, not a code path:
 
 ```sh
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test lang
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test golden
+TELOS_GC_STRESS=1 cargo test -p telos-core --test lang
+TELOS_GC_STRESS=1 cargo test -p telos-core --test golden
 ```
 
 Assertions are unchanged — the same `.expected` comparison, the same
 no-panic check. A stress failure surfaces as an ordinary corpus failure naming
-the exact `.ph` file, which is already a minimal reproducer.
+the exact `.telos` file, which is already a minimal reproducer.
 
 ### Targeted additions
 
@@ -83,7 +83,7 @@ would hide. These go in `tests/lang/concurrency/` and run in **both** modes.
 
 | Fixture | Shape | Root it probes |
 |---|---|---|
-| `gcstress_scheduled_fiber_sole_root` | schedule a fiber, drop every `.ph` reference to it, allocate churn, then drain | `ready_queue` — a fiber reachable *only* from the scheduler |
+| `gcstress_scheduled_fiber_sole_root` | schedule a fiber, drop every `.telos` reference to it, allocate churn, then drain | `ready_queue` — a fiber reachable *only* from the scheduler |
 | `gcstress_suspended_fiber_upvalues` | fiber captures an enclosing local, suspends, churn, resume and read the capture | `open_upvalues` + a suspended fiber's stored frames |
 | `gcstress_future_waiter_chain` | long `then`/`map` chain, drop intermediates, churn, settle | waiter lists held by unsettled futures |
 | `gcstress_dnu_reentrant_alloc` | `doesNotUnderstand` forward that allocates, under churn | native locals held across the `send_dynamic` re-entry |
@@ -103,7 +103,7 @@ dedicated jobs for exactly that reason.
 Mitigations, in order of preference:
 
 1. **Not in the default green gate.** Nightly CI job plus an on-demand trigger.
-2. **`PHALCOM_GC_STRESS=N` for bisection.** A failure at `1` that takes minutes
+2. **`TELOS_GC_STRESS=N` for bisection.** A failure at `1` that takes minutes
    to reproduce often reproduces at `N=100` in seconds.
 3. **Shard by label.** The corpus is already label-partitioned; a matrix job
    over labels parallelizes without any new test infrastructure.

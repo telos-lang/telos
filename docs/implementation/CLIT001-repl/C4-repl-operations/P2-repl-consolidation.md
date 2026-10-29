@@ -48,14 +48,14 @@ For each of these, **write it, break the implementation, watch it go red, restor
 ## 2. Merge order
 
 **If Phase A landed on `main` as planned** ([§00](../C1-repl-foundation/P2-repl-branch-integration.md)), the branch
-contains only `phalcom-repl/**` and the merge is mechanical:
+contains only `telos-repl/**` and the merge is mechanical:
 
 ```sh
 git checkout main          # in a worktree, never in the shared working directory
 git merge --no-ff u-repl
 ```
 
-No conflicts are expected. If one appears in `phalcom-core`, the phase split was
+No conflicts are expected. If one appears in `telos-core`, the phase split was
 violated — investigate rather than resolve.
 
 **If Phase A stayed on the branch** (the degraded path), resolve in this order and
@@ -67,7 +67,7 @@ re-verify after each:
 | `compiler/lib/expr.rs` | CLASSNS `field_layouts` at `:258`/`:316`, U-REPL const check at `:303` | **Not mechanical.** Interleaved region. Resolve by hand, then re-run all five §03 tests — a merge can compile and check the wrong set. |
 | `vm/dispatch.rs` | CLASSNS re-keys `:768,786`; CLASSCLOSE deletes `:768-788`; U-REPL adds `unwind_cell` in `vm/api.rs` | U-REPL's change is in a **different file**. If it drifted into `dispatch.rs`, move it. |
 | `vm/api.rs` | CLASSNS's `create_class` module param at `:76-77`; U-REPL's `unwind_cell` | Keep both; different regions. |
-| `phalcom-ast/src/parser.rs` | CLASSCLOSE's nested-class rejection `:1557-1559`; U-REPL's optional shared `classify` | Keep both. If `classify` was not extracted ([§04 §6](../C2-repl-session-execution/P3-repl-continuation.md)), no conflict. |
+| `telos-ast/src/parser.rs` | CLASSCLOSE's nested-class rejection `:1557-1559`; U-REPL's optional shared `classify` | Keep both. If `classify` was not extracted ([§04 §6](../C2-repl-session-execution/P3-repl-continuation.md)), no conflict. |
 
 ## 3. The premise collision — resolved by construction
 
@@ -95,7 +95,7 @@ git worktree remove /tmp/verify-urepl
 ```
 
 Also spot-check that **each commit** on the branch compiles — `git show --stat` per
-commit, and build any that touched `phalcom-core`. A branch whose tip is green can still
+commit, and build any that touched `telos-core`. A branch whose tip is green can still
 contain a commit that never compiled, which makes future bisects useless.
 
 ## 5. What this unit must not preclude (P4)
@@ -121,7 +121,7 @@ Carried forward from P1-repl-architecture.md. Check each at consolidation:
 Update, in the same pass — not deferred:
 
 - `docs/forge/UNITS-TRACKER.md` — U-REPL row and checkbox.
-- `CLAUDE.md`'s `phalcom-repl/src` description, if the module set changed (it will have:
+- `CLAUDE.md`'s `telos-repl/src` description, if the module set changed (it will have:
   `snapshot.rs` and `oracle.rs` are new, and `common.rs` may be gone).
 - This directory's [README](../C2-repl-session-execution/repl-execution-spec.md) status table — mark the remaining stages landed
   with their commits, so the next reader sees the same shape the first three stages have.

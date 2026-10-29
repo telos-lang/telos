@@ -165,24 +165,24 @@ STDL002.C2-GUIDANCE.md
 STDL002.C2.P1-plan-00-shared-header.md
 STDL002.C2.P1-01-body.md
 
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/time/clock.ph
-phalcom-core/core/universe/src/package.ph
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/time/clock.telos
+telos-core/core/universe/src/.telos
+telos-core/core/universe/src/concurrency/fiber.telos
 
-phalcom-core/src/primitive/system.rs
-phalcom-core/src/universe/primitives.rs
+telos-core/src/primitive/system.rs
+telos-core/src/universe/primitives.rs
 
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
 
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/fixtures/language/time_negative/**
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/native/contracts.rs
-phalcom-core/tests/core/reflection/type_metadata.rs
-phalcom-core/tests/core/modules/runtime.rs
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/fixtures/language/time_negative/**
+telos-core/tests/core/mod.rs
+telos-core/tests/core/native/contracts.rs
+telos-core/tests/core/reflection/type_metadata.rs
+telos-core/tests/core/modules/runtime.rs
 ```
 
 Additionally locate the live execution-HEAD equivalents for:
@@ -249,9 +249,9 @@ None. T0 establishes baseline evidence only.
 First confirm that the focused filters still select tests, then establish a narrow predecessor baseline:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 If an execution-HEAD test target was renamed, adapt the mechanical target only after locating the replacement; record the exact command used.
@@ -259,8 +259,8 @@ If an execution-HEAD test target was renamed, adapt the mechanical target only a
 ### Tests explicitly deferred
 
 ```text
-full phalcom-semantic
-full phalcom-core
+full telos-semantic
+full telos-core
 all language corpus
 workspace tests
 clippy
@@ -370,15 +370,15 @@ T1 must never produce a `time`-specific abstractness checker, `Date`-specific co
 Use the exact execution-HEAD files recorded by T0. At the planning baseline, likely areas include:
 
 ```text
-phalcom-ast/src/**                         # MemberBody / declaration syntax, if still relevant
-phalcom-semantic/src/**                    # class completeness / visibility / data construction
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
-phalcom-core/src/native/source.rs           # only if execution HEAD still routes declaration bodies here
+telos-ast/src/**                         # MemberBody / declaration syntax, if still relevant
+telos-semantic/src/**                    # class completeness / visibility / data construction
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
+telos-core/src/native/source.rs           # only if execution HEAD still routes declaration bodies here
 
-phalcom-semantic/tests/semantic/capabilities/**
-phalcom-core/tests/core/compiler/declaration_dispatch.rs
-phalcom-core/tests/core/language/data*.rs or live equivalent
+telos-semantic/tests/semantic/capabilities/**
+telos-core/tests/core/compiler/declaration_dispatch.rs
+telos-core/tests/core/language/data*.rs or live equivalent
 ```
 
 Relevant symbols include the live equivalents of:
@@ -489,15 +489,15 @@ value transparency/equality remains canonical
 Only the branches actually changed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic abstract_member_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_declaration_dispatch::abstract_member_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic abstract_member_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_declaration_dispatch::abstract_member_
 ```
 
 and/or:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic validated_data_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core validated_data_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic validated_data_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core validated_data_
 ```
 
 If execution HEAD already contains equivalent established tests under different names, run those exact live filters instead and record them. Do not add duplicate tests merely to preserve these planning-time prefixes.
@@ -571,16 +571,16 @@ no fractional-unit semantics
 Preferred target decomposition:
 
 ```text
-CREATE  phalcom-core/core/universe/src/time/duration.ph
-MODIFY  phalcom-core/core/universe/src/time/clock.ph
-MODIFY  phalcom-core/core/universe/src/time/package.ph       # only enough to keep canonical publication coherent
-MODIFY  phalcom-core/core/universe/src/package.ph            # only if the current direct Duration import path must move
-MODIFY  phalcom-semantic/tests/semantic/capabilities/time.rs
-MODIFY/ADD phalcom-core/tests/fixtures/language/time/**
-MODIFY/ADD phalcom-core/tests/fixtures/language/time_negative/**
+CREATE  telos-core/core/universe/src/time/duration.telos
+MODIFY  telos-core/core/universe/src/time/clock.telos
+MODIFY  telos-core/core/universe/src/time/.telos       # only enough to keep canonical publication coherent
+MODIFY  telos-core/core/universe/src/.telos            # only if the current direct Duration import path must move
+MODIFY  telos-semantic/tests/semantic/capabilities/time.rs
+MODIFY/ADD telos-core/tests/fixtures/language/time/**
+MODIFY/ADD telos-core/tests/fixtures/language/time_negative/**
 ```
 
-If execution-HEAD package conventions make retaining `Duration` in `clock.ph` temporarily materially simpler without creating mixed ownership, that is mechanically allowed, but final T7 topology must not leave clock/calendar/absolute semantics accidentally co-owned in one file.
+If execution-HEAD package conventions make retaining `Duration` in `clock.telos` temporarily materially simpler without creating mixed ownership, that is mechanically allowed, but final T7 topology must not leave clock/calendar/absolute semantics accidentally co-owned in one file.
 
 ### Required implementation shape
 
@@ -624,7 +624,7 @@ Rules:
 - no `days`/`weeks` factories;
 - no Float canonical state or implicit fractional rounding;
 - use canonical data equality/hash rather than preserving manual opaque-class identity machinery;
-- behavior belongs in ordinary Phalcom source/inherent implementation;
+- behavior belongs in ordinary Telos source/inherent implementation;
 - `Measurement<T>` has exactly `value: T` and `duration: Duration` semantic state and no custom representation.
 
 Do not yet redesign `Clock` beyond the minimal imports/references needed to consume the migrated `Duration`.
@@ -662,9 +662,9 @@ Semantic tests should assert `Duration` and `Measurement<T>` are source-owned ca
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 If the old clock vertical is intentionally temporarily broken by an atomic source split that T3 immediately completes, do **not** run unrelated integration just to confirm the known intermediate break. Keep T2 source/test changes coherent enough that the Duration-specific tests themselves are discriminating.
@@ -751,28 +751,28 @@ no legacy time-owned hidden-selector access seam
 Expected primary source:
 
 ```text
-phalcom-core/core/universe/src/time/clock.ph
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/time/clock.telos
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Current primitive migration inputs:
 
 ```text
-phalcom-core/src/primitive/system.rs
-phalcom-core/src/universe/primitives.rs
+telos-core/src/primitive/system.rs
+telos-core/src/universe/primitives.rs
 ```
 
-Target primitive/linkage files are mechanically flexible and must use the canonical execution-HEAD source-declared primitive infrastructure. A new time-specific Rust module such as `phalcom-core/src/primitive/time.rs` is acceptable if that matches current organization; a second linkage system is not.
+Target primitive/linkage files are mechanically flexible and must use the canonical execution-HEAD source-declared primitive infrastructure. A new time-specific Rust module such as `telos-core/src/primitive/time.rs` is acceptable if that matches current organization; a second linkage system is not.
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/fixtures/language/time_negative/**
-phalcom-core/tests/core/native/contracts.rs
-phalcom-core/tests/core/modules/runtime.rs          # singleton import identity if useful at this stage
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/fixtures/language/time_negative/**
+telos-core/tests/core/native/contracts.rs
+telos-core/tests/core/modules/runtime.rs          # singleton import identity if useful at this stage
 ```
 
 ### Required implementation shape
@@ -896,10 +896,10 @@ primitive provenance/owner is SystemClock
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_monotonic_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_monotonic_
 ```
 
 If the primitive contract test is added under a different existing naming convention, use the exact live test path/filter recorded in T0 and ensure it selects nonzero tests.
@@ -969,8 +969,8 @@ exact signed Unix/POSIX nanosecond arithmetic
 Preferred source:
 
 ```text
-CREATE phalcom-core/core/universe/src/time/timestamp.ph
-MODIFY phalcom-core/core/universe/src/time/package.ph
+CREATE telos-core/core/universe/src/time/timestamp.telos
+MODIFY telos-core/core/universe/src/time/.telos
 ```
 
 Primitive/linkage:
@@ -983,10 +983,10 @@ current system primitive files only as migration inputs if wall logic is initial
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/fixtures/language/time_negative/**
-phalcom-core/tests/core/native/contracts.rs
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/fixtures/language/time_negative/**
+telos-core/tests/core/native/contracts.rs
 ```
 
 ### Required implementation shape
@@ -999,7 +999,7 @@ Canonical state:
 unixNanoseconds: Int
 ```
 
-Implement in Phalcom source:
+Implement in Telos source:
 
 ```text
 epoch
@@ -1091,10 +1091,10 @@ Do not write flaky tests that assert wall-clock passage by sleeping for arbitrar
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_wall_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_wall_
 ```
 
 ### Tests explicitly deferred
@@ -1165,14 +1165,14 @@ constant-time civil <-> epoch-day conversion helpers
 Preferred decomposition:
 
 ```text
-CREATE phalcom-core/core/universe/src/time/calendar/package.ph
-CREATE phalcom-core/core/universe/src/time/calendar/month.ph
-CREATE phalcom-core/core/universe/src/time/calendar/period.ph
-CREATE phalcom-core/core/universe/src/time/calendar/date.ph      # helper authority may begin here
-MODIFY phalcom-core/core/universe/src/time/package.ph            # expose/import wiring as needed
+CREATE telos-core/core/universe/src/time/calendar/.telos
+CREATE telos-core/core/universe/src/time/calendar/month.telos
+CREATE telos-core/core/universe/src/time/calendar/period.telos
+CREATE telos-core/core/universe/src/time/calendar/date.telos      # helper authority may begin here
+MODIFY telos-core/core/universe/src/time/.telos            # expose/import wiring as needed
 
-MODIFY/ADD phalcom-core/tests/fixtures/language/time/**
-MODIFY/ADD phalcom-core/tests/fixtures/language/time_negative/**
+MODIFY/ADD telos-core/tests/fixtures/language/time/**
+MODIFY/ADD telos-core/tests/fixtures/language/time_negative/**
 ```
 
 The exact helper module may differ, but there must be one source-level authority for:
@@ -1273,8 +1273,8 @@ If direct helper testing would require exporting implementation details, do not 
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 Run semantic time tests only if public declaration/type shapes changed in a way the semantic capability suite already observes.
@@ -1346,20 +1346,20 @@ validated construction for invalid-state exclusion
 Preferred decomposition:
 
 ```text
-phalcom-core/core/universe/src/time/calendar/date.ph
-CREATE phalcom-core/core/universe/src/time/calendar/time.ph
-CREATE phalcom-core/core/universe/src/time/calendar/datetime.ph
-CREATE phalcom-core/core/universe/src/time/calendar/partial.ph
-CREATE phalcom-core/core/universe/src/time/offset.ph
-MODIFY phalcom-core/core/universe/src/time/calendar/package.ph
-MODIFY phalcom-core/core/universe/src/time/package.ph
+telos-core/core/universe/src/time/calendar/date.telos
+CREATE telos-core/core/universe/src/time/calendar/time.telos
+CREATE telos-core/core/universe/src/time/calendar/datetime.telos
+CREATE telos-core/core/universe/src/time/calendar/partial.telos
+CREATE telos-core/core/universe/src/time/offset.telos
+MODIFY telos-core/core/universe/src/time/calendar/.telos
+MODIFY telos-core/core/universe/src/time/.telos
 
-MODIFY phalcom-semantic/tests/semantic/capabilities/time.rs
-MODIFY/ADD phalcom-core/tests/fixtures/language/time/**
-MODIFY/ADD phalcom-core/tests/fixtures/language/time_negative/**
+MODIFY telos-semantic/tests/semantic/capabilities/time.rs
+MODIFY/ADD telos-core/tests/fixtures/language/time/**
+MODIFY/ADD telos-core/tests/fixtures/language/time_negative/**
 ```
 
-If execution-HEAD topology prefers `time/zone/offset.ph` to prepare P2 dependency direction, that is mechanically acceptable so long as the module contains only fixed-offset semantics and introduces no named-zone behavior.
+If execution-HEAD topology prefers `time/zone/offset.telos` to prepare P2 dependency direction, that is mechanically acceptable so long as the module contains only fixed-offset semantics and introduces no named-zone behavior.
 
 ### Required implementation shape
 
@@ -1530,9 +1530,9 @@ Use deterministic loops for property-style civil round trips rather than adding 
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 ### Tests explicitly deferred
@@ -1627,15 +1627,15 @@ and a representative ordinary-package fixture exercising the public surface thro
 ### Files and symbols
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/package.ph
-phalcom-core/core/universe/src/time/**/package.ph
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/.telos
+telos-core/core/universe/src/time/**/.telos
+telos-semantic/tests/semantic/capabilities/time.rs
 
-phalcom-core/tests/core/modules/runtime.rs
-phalcom-core/tests/fixtures/modules_v1/** or execution-HEAD ordinary-package fixture root
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/fixtures/language/time_negative/**
+telos-core/tests/core/modules/runtime.rs
+telos-core/tests/fixtures/modules_v1/** or execution-HEAD ordinary-package fixture root
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/fixtures/language/time_negative/**
 ```
 
 ### Required implementation shape
@@ -1688,7 +1688,7 @@ Create a representative project/package under the existing modules-v1 or success
 
 Its source must use canonical grouped import form equivalent to:
 
-```phalcom
+```telos
 from time import (
   Date,
   DateTime,
@@ -1758,10 +1758,10 @@ Add explicit negative-resolution/access fixtures for non-prelude and non-visible
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_runtime::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_runtime::time_p1_
 ```
 
 ### Tests explicitly deferred
@@ -1831,27 +1831,27 @@ no stale time specification work
 Concurrency:
 
 ```text
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/concurrency/fiber.telos
 execution-HEAD reactor/timer conversion source reached by System.sleep/Future.timeout
 ```
 
 Reflection/provenance/tests:
 
 ```text
-phalcom-core/tests/core/reflection/type_metadata.rs
-phalcom-core/tests/core/native/contracts.rs
-phalcom-core/tests/core/observability/disassembly.rs
-phalcom-core/tests/core/modules/runtime.rs
-phalcom-core/tests/fixtures/language/time/**
+telos-core/tests/core/reflection/type_metadata.rs
+telos-core/tests/core/native/contracts.rs
+telos-core/tests/core/observability/disassembly.rs
+telos-core/tests/core/modules/runtime.rs
+telos-core/tests/fixtures/language/time/**
 ```
 
 Runtime/compiler inspection areas:
 
 ```text
-phalcom-core/src/value.rs or execution-HEAD Value representation
-phalcom-core/src/opcode.rs / bytecode definitions or execution-HEAD equivalents
-phalcom-core/src/compiler/**
-phalcom-core/src/vm/**
+telos-core/src/value.rs or execution-HEAD Value representation
+telos-core/src/opcode.rs / bytecode definitions or execution-HEAD equivalents
+telos-core/src/compiler/**
+telos-core/src/vm/**
 ```
 
 State records:
@@ -1991,17 +1991,17 @@ Language fixtures should cover sleep/timeout with migrated Duration if existing 
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_runtime::time_p1_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core type_metadata_invariants::time_p1_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_runtime::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core type_metadata_invariants::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_p1_
 ```
 
 If a focused disassembly test is added:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core observability_disassembly::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core observability_disassembly::time_p1_
 ```
 
 Run the exact existing concurrency-focused filter located in T0 for `System.sleep` / `Future.timeout` if those behaviors are not already exercised by the time corpus. Record the exact command rather than inventing a new broad suite.
@@ -2067,9 +2067,9 @@ Run only the owning tests corresponding to mechanisms T1 actually changed. If T1
 Typical changed-path filters:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic abstract_member_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic validated_data_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_declaration_dispatch::abstract_member_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic abstract_member_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic validated_data_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_declaration_dispatch::abstract_member_
 ```
 
 ### Pass condition
@@ -2106,10 +2106,10 @@ P1-CV-40/41 where needed for Instant/primitive access
 ### Commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_monotonic_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_monotonic_
 ```
 
 Also run any exact ordinary-module singleton identity test already added in T3 if it is not selected by those commands.
@@ -2149,10 +2149,10 @@ P1-CV-14 through P1-CV-19
 ### Commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_wall_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_wall_
 ```
 
 ### Required manual/static evidence
@@ -2191,9 +2191,9 @@ P1-CV-20 through P1-CV-34
 ### Commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 If property/round-trip cases are housed in a more specific existing core integration module, run its exact focused filter as recorded by T0/T6; do not broaden to all core tests just to run the calendar loop.
@@ -2241,18 +2241,18 @@ plus regression confirmation for P1-CV-01 through P1-CV-34
 ### Required focused commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_runtime::time_p1_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core type_metadata_invariants::time_p1_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_runtime::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core type_metadata_invariants::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_p1_
 ```
 
 If present:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core observability_disassembly::time_p1_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core observability_disassembly::time_p1_
 ```
 
 Also run the exact focused concurrency filter discovered in T0 if sleep/timeout coverage is not already selected by the time corpus.
@@ -2268,13 +2268,13 @@ Broaden beyond these commands only when one of the following is true:
 When warranted, choose the smallest next ladder rung, for example:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
 ```
 
 or:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 ```
 
 Do not automatically run both, and do not run `cargo test --workspace` merely because P1 reached G5.
@@ -2440,7 +2440,7 @@ Core Gregorian conversion and Date/Period operations must be bounded constant-ti
 
 ### Reactor boundary
 
-Existing reactor/timer code may continue using efficient host `Instant`/`Duration`-like deadline types internally. P1 must not impose public Phalcom `Instant` allocation/storage on each reactor deadline merely to unify names.
+Existing reactor/timer code may continue using efficient host `Instant`/`Duration`-like deadline types internally. P1 must not impose public Telos `Instant` allocation/storage on each reactor deadline merely to unify names.
 
 ### Runtime representation
 
@@ -2463,9 +2463,9 @@ Value/opcode/compiler diff showing no temporal specialization
 Useful targeted searches should be adapted to execution-HEAD paths, for example:
 
 ```sh
-rg -n 'System\.clock|System\.now|System\.wallClock|System\.timeZone' phalcom-core/core/universe/src
-rg -n 'TimeZone|ZonedDateTime|tzdb|TZif|jiff' Cargo.toml phalcom-core Cargo.lock
-rg -n 'Value::(Duration|Timestamp|Date|Instant|UtcOffset)|MAKE_DATE|ADD_TIMESTAMP|ADVANCE_PERIOD|READ_CLOCK' phalcom-core
+rg -n 'System\.clock|System\.now|System\.wallClock|System\.timeZone' telos-core/core/universe/src
+rg -n 'TimeZone|ZonedDateTime|tzdb|TZif|jiff' Cargo.toml telos-core Cargo.lock
+rg -n 'Value::(Duration|Timestamp|Date|Instant|UtcOffset)|MAKE_DATE|ADD_TIMESTAMP|ADVANCE_PERIOD|READ_CLOCK' telos-core
 ```
 
 Interpret matches carefully; historical comments/tests may not be production special cases. Use scoped diff/ownership evidence rather than raw match count.

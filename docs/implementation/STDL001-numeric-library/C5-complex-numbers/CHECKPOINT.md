@@ -59,7 +59,7 @@ The user explicitly confirmed this correction in D3.
 Before feature edits:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
 ```
 
 PASS: one selected test, zero failures. This establishes existing Float Family
@@ -67,8 +67,8 @@ transport and IEEE behavior on the worktree's pinned toolchain.
 
 ## D4 focused evidence
 
-- `cargo test -p phalcom-core --test core language::inherent_impl::conditional_operator`: two tests passed, covering trait-only component slots, unary/getter conditional dispatch, operand order, and Unsupported reflected fallback.
-- `cargo test -p phalcom-semantic --test semantic conditional_component_operators_publish_rigid_trait_requirement_evidence`: one test passed after failing exact rigid-subject/result equality before correction.
+- `cargo test -p telos-core --test core language::inherent_impl::conditional_operator`: two tests passed, covering trait-only component slots, unary/getter conditional dispatch, operand order, and Unsupported reflected fallback.
+- `cargo test -p telos-semantic --test semantic conditional_component_operators_publish_rigid_trait_requirement_evidence`: one test passed after failing exact rigid-subject/result equality before correction.
 - Complex component equality/hash/signed-zero and third-party arithmetic tests passed.
 - D5 subsequently resolved the factory/direct exact identity blocker and the
   conditional recipe relocation defect; Int arithmetic now passes exact assertions.
@@ -97,7 +97,7 @@ These results establish D4's focused correction, not completed Complex acceptanc
 - Six `reflection::spec03` tests pass as adjacent type-equivalence consumers.
 - Scoped Rust formatting and `git diff --check` pass.
 
-Commands use `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core`, the
+Commands use `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core`, the
 `--lib typing::identity::tests` or named `--test core` filters, and `-- --nocapture`.
 
 ## Deferred fixture failures: resolved follow-up
@@ -129,7 +129,7 @@ All four exact selectors passed after correction. The handoff's acceptance gate
 also passed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e -- --nocapture --test-threads=1
 # PASS: 32 selected tests, zero failures
 ```
 
@@ -148,7 +148,7 @@ T1's construction, capabilities, exact arithmetic, and unavailability gate is cl
 
 ## G1 Float arithmetic interface
 
-`numbers/float_complex.ph` supplies source scalar-pair division with separately
+`numbers/float_complex.telos` supplies source scalar-pair division with separately
 scaled products, signed-zero sign helpers, and polar construction. Float-only
 Complex members supply division, abs/arg, and classifications; Int supplies explicit
 toFloat conversion. Three `complex_float_` tests pass, including prior equality,
@@ -192,11 +192,11 @@ and the complete final Complex group pass.
 Final commands and results:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex -- --nocapture --test-threads=1
 # PASS: 12 selected tests, zero failures
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::math::every_float_family_matches_backend_across_ieee_and_accuracy_tiers -- --exact
 # PASS: 1 selected test, zero failures
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test builtin_provider
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test builtin_provider
 # PASS: 4 selected tests, zero failures
 ```
 

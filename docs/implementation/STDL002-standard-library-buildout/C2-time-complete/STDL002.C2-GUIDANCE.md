@@ -9,7 +9,7 @@ requires:
   - STDL002.C2-CHECKPOINT.md
 prepared: 2026-09-17
 updated: 2026-09-18
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_baseline_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 latest_planning_baseline_observed: 206e0ab91129e189782c4028de5a40379bcc033c
 ---
@@ -44,13 +44,13 @@ C2.P2
 
 The checkpoint's core architectural sentence is:
 
-> The `time` package is ordinary Phalcom source first: transparent immutable temporal values use `data`, identity/resource capabilities use classes, Rust/provider code enters only through explicit Native boundaries, genuinely irreducible host observations may be classified with non-operative `@primitive` metadata, visibility is lexical and identity-based, and Universe status never justifies spelling-based access, implicit privilege, temporal VM special cases, or a `System` date/time façade.
+> The `time` package is ordinary Telos source first: transparent immutable temporal values use `data`, identity/resource capabilities use classes, Rust/provider code enters only through explicit Native boundaries, genuinely irreducible host observations may be classified with non-operative `@primitive` metadata, visibility is lexical and identity-based, and Universe status never justifies spelling-based access, implicit privilege, temporal VM special cases, or a `System` date/time façade.
 
 Every C2 patch must preserve that sentence.
 
 Two amendments are already binding:
 
-1. LANG006 defines implementation kind as `Phalcom`, `Native`, or `Foreign`; `@primitive` / `@intrinsic` are independent non-operative metadata. Older C2/P1 language describing a primitive implementation kind is superseded.
+1. LANG006 defines implementation kind as `Telos`, `Native`, or `Foreign`; `@primitive` / `@intrinsic` are independent non-operative metadata. Older C2/P1 language describing a primitive implementation kind is superseded.
 2. Existing `time.md` material is stale and excluded. Authoritative time specification work is `USER-DEFERRED` and is not a C2 completion requirement unless explicitly re-enabled.
 
 This file is guidance, not a competing status log. Lifecycle truth belongs in `STDL002.C2-CHECKPOINT.md`. Exact tasks, files, tests, and gates belong in the authored P1/P2 patch-grade plans.
@@ -116,7 +116,7 @@ visibility/access control
 classes/inheritance/abstract declarations
 data declarations/construction/invariants
 enums/payload enums/pattern matching
-ImplementationKind::Phalcom / Native / Foreign
+ImplementationKind::Telos / Native / Foreign
 @intrinsic and @primitive metadata
 native/foreign reflection and metadata provenance
 generic data
@@ -132,9 +132,9 @@ LANG006 is the current authority for implementation kind and metadata semantics.
 Inspect the live equivalents of:
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/time/clock.ph
-phalcom-core/core/universe/src/package.ph
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/time/clock.telos
+telos-core/core/universe/src/.telos
 
 System.clock / current monotonic native bridge
 System.sleep(Duration)
@@ -260,7 +260,7 @@ module
 package
 internal
 
-ImplementationKind::Phalcom
+ImplementationKind::Telos
 ImplementationKind::Native
 ImplementationKind::Foreign
 
@@ -346,11 +346,11 @@ Keep these axes separate.
 LANG006 normalizes declaration implementation kind to:
 
 ```text
-Phalcom
-    body is implemented in ordinary Phalcom source
+Telos
+    body is implemented in ordinary Telos source
 
 Native
-    body is supplied by Phalcom's native implementation provider
+    body is supplied by Telos's native implementation provider
     (typically Rust in the current implementation)
 
 Foreign
@@ -400,26 +400,26 @@ without @primitive merely because the implementation is Rust-backed
 
 `@intrinsic` should not appear in time merely to encourage optimization. Use it only if a separately ratified intrinsic fact exists.
 
-# 7. Phalcom/Native/primitive-metadata decision test
+# 7. Telos/Native/primitive-metadata decision test
 
 Before assigning implementation kind or primitive metadata, ask two separate questions.
 
 First:
 
 ```text
-Can this behavior be correctly derived in ordinary Phalcom from values and
+Can this behavior be correctly derived in ordinary Telos from values and
 language facilities already available to the program?
 ```
 
-- If yes, `ImplementationKind::Phalcom` is the default.
+- If yes, `ImplementationKind::Telos` is the default.
 - If yes but the operation intentionally delegates a substantial implementation to Rust/provider code or external rule data for engineering reasons, `ImplementationKind::Native` may be appropriate.
-- If it is an external interoperability boundary rather than a Phalcom-owned provider implementation, use `ImplementationKind::Foreign` according to LANG006. C2 does not expect this for ordinary time behavior.
+- If it is an external interoperability boundary rather than a Telos-owned provider implementation, use `ImplementationKind::Foreign` according to LANG006. C2 does not expect this for ordinary time behavior.
 
 Second, independently:
 
 ```text
 Does the operation expose an irreducible host/runtime fact unavailable from
-existing Phalcom values?
+existing Telos values?
 ```
 
 If yes, the Native declaration may be marked `@primitive`.
@@ -432,14 +432,14 @@ Expected C2 classification:
 | observe wall host clock | Native | `@primitive` |
 | discover host configured timezone | Native | `@primitive` |
 | open/query IANA/TZif rule database | Native | none required |
-| Gregorian arithmetic | Phalcom | none |
-| Duration/Timestamp arithmetic | Phalcom | none |
-| fixed-offset conversion | Phalcom | none |
-| local ambiguity policy | Phalcom | none |
-| ZonedDateTime equality/shift/advance | Phalcom | none |
-| ISO parsing/formatting | Phalcom | none |
+| Gregorian arithmetic | Telos | none |
+| Duration/Timestamp arithmetic | Telos | none |
+| fixed-offset conversion | Telos | none |
+| local ambiguity policy | Telos | none |
+| ZonedDateTime equality/shift/advance | Telos | none |
+| ISO parsing/formatting | Telos | none |
 
-Performance does not convert Phalcom behavior into primitive-floor behavior.
+Performance does not convert Telos behavior into primitive-floor behavior.
 
 Do not use `@primitive` to imply Native linkage; do not use Native linkage to imply `@primitive`.
 
@@ -531,7 +531,7 @@ Immutability alone does not imply `data`.
 
 Target:
 
-```phalcom
+```telos
 @abstract
 class Clock {
   @abstract
@@ -613,7 +613,7 @@ The time package is an explicit library namespace.
 
 Typical explicit usage:
 
-```phalcom
+```telos
 from time import (
   Date,
   DateTime,
@@ -635,14 +635,14 @@ Timestamp
 
 Therefore ordinary code may write:
 
-```phalcom
+```telos
 Duration.seconds(5)
 Timestamp.now
 ```
 
 without importing `time`, while:
 
-```phalcom
+```telos
 Date.today
 clock.now
 TimeZone.system
@@ -921,9 +921,9 @@ Gap.after
     requested local DateTime interpreted with the post-transition offset
 ```
 
-The backend supplies factual rule results. Phalcom source owns public enum construction and disambiguation policy.
+The backend supplies factual rule results. Telos source owns public enum construction and disambiguation policy.
 
-A Native timezone operation must return enough factual information for Phalcom to preserve unique/overlap/gap distinctions. Do not bury `Earlier` / `Later` / `Compatible` policy inside Rust.
+A Native timezone operation must return enough factual information for Telos to preserve unique/overlap/gap distinctions. Do not bury `Earlier` / `Later` / `Compatible` policy inside Rust.
 
 Policy table:
 
@@ -955,7 +955,7 @@ If the backend cannot expose these facts cleanly without applying its own public
 
 # 17. Timezone backend/lifetime and TimeZone identity guidance
 
-Prefer a mature Rust backend such as Jiff behind a Phalcom-owned Native adapter, subject to P2's fresh dependency/API verification at execution time.
+Prefer a mature Rust backend such as Jiff behind a Telos-owned Native adapter, subject to P2's fresh dependency/API verification at execution time.
 
 Public API must not expose backend/Jiff types.
 
@@ -1006,7 +1006,7 @@ Named `TimeZone` equality must not use raw backend pointer equality. Alias/canon
 
 `TimeZone.system` performs host discovery on invocation. Previously returned zones remain stable if host configuration later changes. Discovery failure is explicit and must not silently substitute UTC.
 
-Backend ranges never narrow P1's `Timestamp` or civil semantics. Named-zone operations outside the backend's supported conversion range fail explicitly; UTC/fixed operations should continue through Phalcom arithmetic wherever P1 values remain valid.
+Backend ranges never narrow P1's `Timestamp` or civil semantics. Named-zone operations outside the backend's supported conversion range fail explicitly; UTC/fixed operations should continue through Telos arithmetic wherever P1 values remain valid.
 
 Second-resolution historical offsets must survive backend conversion and `UtcOffset` representation where data and P1 bounds permit them.
 
@@ -1043,7 +1043,7 @@ Period formatting/parsing must round-trip every valid months+days value,
 including mixed-sign fields if P1 permits them
 ```
 
-Parsing stays Phalcom-owned where expressible. The Native timezone backend may validate timezone facts but does not own the public accepted grammar or canonical formatter.
+Parsing stays Telos-owned where expressible. The Native timezone backend may validate timezone facts but does not own the public accepted grammar or canonical formatter.
 
 C2 does not add locale/CLDR presentation, natural-language parsing, or a general `strftime`-style formatting language.
 
@@ -1335,7 +1335,7 @@ Stop immediately if any of these appears:
 2. protected construction cannot express the Clock/Instant capability;
 3. package/module/internal visibility is being inferred from path/string rather than canonical identity;
 4. `@primitive` or `@intrinsic` must become operative to complete a task;
-5. live LANG006 `Phalcom` / `Native` / `Foreign` semantics conflict with this checkpoint;
+5. live LANG006 `Telos` / `Native` / `Foreign` semantics conflict with this checkpoint;
 6. a legacy spelling-based, primitive-registry, or special-attribute compatibility shim starts becoming permanent architecture;
 7. abstract-member obligations require a competing class-completeness model;
 8. `data` validation would require abandoning transparency or introducing a parallel constructor model;
@@ -1370,7 +1370,7 @@ C2 plan/task/gate
 relevant INV-* identifiers
 desired semantic behavior
 live language/repository fact that conflicts
-minimal Phalcom reproducer
+minimal Telos reproducer
 relevant declarations and ownership
 scoped diff
 tests run and exact output
@@ -1464,7 +1464,7 @@ At takeover, verify:
 ```text
 current grouped import/export syntax
 current visibility syntax/semantics
-current Phalcom/Native/Foreign registration
+current Telos/Native/Foreign registration
 current @intrinsic/@primitive metadata handling
 current abstract-member status
 current data constructor/validation model
@@ -1562,7 +1562,7 @@ DateTime != ZonedDateTime
 ZonedDateTime canonical state = Timestamp + TimeZone
 timezone backend/rule operations are Native, not primitive-floor metadata by default
 host observations are Native + @primitive metadata
-ImplementationKind is Phalcom / Native / Foreign
+ImplementationKind is Telos / Native / Foreign
 @intrinsic/@primitive metadata is non-operative
 visibility is identity-based and lexical
 no special implementation-selector naming in final C2 time source
@@ -1570,7 +1570,7 @@ no broad temporal trait hierarchy
 no temporal VM specialization by default
 stable timezone database snapshot/lifetime is required
 backend finite ranges do not narrow P1 temporal semantics
-canonical parser/formatter semantics are Phalcom-owned
+canonical parser/formatter semantics are Telos-owned
 existing stale time.md files are excluded
 specification work is USER-DEFERRED
 ```

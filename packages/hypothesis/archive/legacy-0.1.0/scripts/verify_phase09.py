@@ -34,32 +34,32 @@ def require_order(source: str, markers: tuple[str, ...], context: str) -> None:
 
 def check_tests() -> None:
     names = {
-        "broken_counter.ph", "when_applicability.ph", "initializer_order.ph",
-        "bundle_publish.ph", "reference_resolution.ph", "consumed_bundle.ph",
-        "invariant_policy.ph", "teardown_guarantees.ph",
-        "middle_action_deletion.ph", "invalid_dependency_shrink.ph",
-        "reproduction_names.ph", "persistence_replay.ph", "failure_origin.ph", "discovery_validation.ph",
-        "compatibility_aliases.ph",
+        "broken_counter.telos", "when_applicability.telos", "initializer_order.telos",
+        "bundle_publish.telos", "reference_resolution.telos", "consumed_bundle.telos",
+        "invariant_policy.telos", "teardown_guarantees.telos",
+        "middle_action_deletion.telos", "invalid_dependency_shrink.telos",
+        "reproduction_names.telos", "persistence_replay.telos", "failure_origin.telos", "discovery_validation.telos",
+        "compatibility_aliases.telos",
     }
     missing = sorted(name for name in names if not (ROOT / "tests/stateful" / name).is_file())
     if missing:
         raise AssertionError("missing Phase 09 fixtures: " + ", ".join(missing))
-    require(read("tests/stateful/broken_counter.ph"), "normalActionCount", "counter fixture")
-    require(read("tests/stateful/when_applicability.ph"), "discardedExamples", "applicability fixture")
-    require(read("tests/stateful/middle_action_deletion.ph"), "#irrelevant", "middle deletion fixture")
-    require(read("tests/stateful/reproduction_names.ph"), "key1 = state.createKey", "reproduction fixture")
-    require(read("tests/stateful/persistence_replay.ph"), "replayedExamples", "persistence fixture")
-    discovery = read("tests/stateful/discovery_validation.ph")
+    require(read("tests/stateful/broken_counter.telos"), "normalActionCount", "counter fixture")
+    require(read("tests/stateful/when_applicability.telos"), "discardedExamples", "applicability fixture")
+    require(read("tests/stateful/middle_action_deletion.telos"), "#irrelevant", "middle deletion fixture")
+    require(read("tests/stateful/reproduction_names.telos"), "key1 = state.createKey", "reproduction fixture")
+    require(read("tests/stateful/persistence_replay.telos"), "replayedExamples", "persistence fixture")
+    discovery = read("tests/stateful/discovery_validation.telos")
     for marker in ("MissingPredicateMachine", "PredicateArityMachine", "PredicateTypeMachine", "InvalidTargetMachine"):
         require(discovery, marker, "discovery validation fixture")
-    teardown = read("tests/stateful/teardown_guarantees.ph")
+    teardown = read("tests/stateful/teardown_guarantees.telos")
     for marker in ("PassingTeardownMachine", "FailingTeardownMachine", "RejectingTeardownMachine", "ReplayInvalidationTeardownMachine", "InternalErrorTeardownMachine"):
         require(teardown, marker, "teardown fixture")
 
 
 def check_attributes_and_bundles() -> None:
-    attributes = read("src/stateful/attributes.ph")
-    bundle = read("src/stateful/bundle.ph")
+    attributes = read("src/stateful/attributes.telos")
+    bundle = read("src/stateful/bundle.telos")
     for marker in (
         "class Rule extends Attribute", "class Initialize extends Attribute",
         "class StateInvariant extends Attribute", "class When extends Attribute",
@@ -74,10 +74,10 @@ def check_attributes_and_bundles() -> None:
 
 
 def check_descriptive_model() -> None:
-    argument = read("src/stateful/argument.ph")
-    action = read("src/stateful/action.ph")
-    rule = read("src/stateful/rule.ph")
-    scenario = read("src/stateful/scenario.ph")
+    argument = read("src/stateful/argument.telos")
+    action = read("src/stateful/action.telos")
+    rule = read("src/stateful/rule.telos")
+    scenario = read("src/stateful/scenario.telos")
     for marker in ("@sealed", "class RuleArgument", "@variant Draw", "@variant Select", "@variant Consume"):
         require(argument, marker, "rule argument model")
     for marker in ("class ResultReference", "class LiteralArgument", "class ReferenceArgument"):
@@ -94,9 +94,9 @@ def check_descriptive_model() -> None:
 
 
 def check_discovery_and_execution() -> None:
-    machine = read("src/stateful/machine.ph")
-    runner = read("src/stateful/runner.ph")
-    errors = read("src/core/errors.ph")
+    machine = read("src/stateful/machine.telos")
+    runner = read("src/stateful/runner.telos")
+    errors = read("src/core/errors.telos")
     for marker in (
         "class StateMachine", "class _StatefulDiscovery", "stableSelectors",
         "state machine has no @Rule methods", "duplicate or contradictory",
@@ -136,10 +136,10 @@ def check_discovery_and_execution() -> None:
 
 
 def check_failure_reporting_and_reproduction() -> None:
-    runner = read("src/stateful/runner.ph")
-    console = read("src/reporting/console.ph")
-    json = read("src/reporting/json.ph")
-    reproduction = read("src/reporting/reproduction.ph")
+    runner = read("src/stateful/runner.telos")
+    console = read("src/reporting/console.telos")
+    json = read("src/reporting/json.telos")
+    reproduction = read("src/reporting/reproduction.telos")
     for marker in ("class _StatefulFailure", "failureOrigin", "statefulScenario", "primaryError"):
         require(runner, marker, "stateful failure wrapper")
     for marker in ("Falsifying stateful scenario:", "statefulScenario.executable", "Secondary teardown failure"):
@@ -149,8 +149,8 @@ def check_failure_reporting_and_reproduction() -> None:
 
 
 def check_persistence_and_fingerprint() -> None:
-    runner = read("src/stateful/runner.ph")
-    rule = read("src/stateful/rule.ph")
+    runner = read("src/stateful/runner.telos")
+    rule = read("src/stateful/rule.telos")
     for marker in (
         "strategyFingerprint: metadata.fingerprint", "database.fetch", "database.save",
         "database.delete", "stale", "stateful-v1",
@@ -162,8 +162,8 @@ def check_persistence_and_fingerprint() -> None:
 
 
 def check_facade_and_migration() -> None:
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
     for module in (
         'import statefulAttributes from "stateful/attributes"',
         'import statefulBundle from "stateful/bundle"',
@@ -184,14 +184,14 @@ def check_facade_and_migration() -> None:
         "const Invariant = statefulAttributes.StateInvariant",
     ):
         require(facade, alias, "stateful façade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists() or (ROOT / "src/_internal/phase01_surface.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists() or (ROOT / "src/_internal/phase01_surface.telos").exists():
         raise AssertionError("final release still contains compatibility implementation modules")
     version = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not version or int(version.group(1)) < 9):
         raise AssertionError("manifest version: expected Phase 09 or later")
 
 def check_example_docs_privacy_imports() -> None:
-    example = read("examples/stateful_database.ph")
+    example = read("examples/stateful_database.telos")
     docs = read("docs/stateful.md")
     for marker in ("Bundle<Bytes>", "@Rule", "@When", "@StateInvariant", "@Teardown", "Stateful.check"):
         require(example, marker, "stateful database example")
@@ -202,17 +202,17 @@ def check_example_docs_privacy_imports() -> None:
         "StateAction", "StateScenario", "RuleDefinition", "StateMachineMetadata",
         "StateMachine", "Stateful",
     }
-    for path in sorted((ROOT / "src/stateful").glob("*.ph")):
+    for path in sorted((ROOT / "src/stateful").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 module boundary", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
             if class_name not in public and not class_name.startswith("_"):
                 raise AssertionError(f"internal stateful class is not private-prefixed: {class_name}")
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            if not (ROOT / "src" / f"{module}.ph").exists():
+            if not (ROOT / "src" / f"{module}.telos").exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:
         raise AssertionError("missing internal imports: " + ", ".join(missing))

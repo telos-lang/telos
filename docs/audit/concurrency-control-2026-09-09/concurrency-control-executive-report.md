@@ -25,10 +25,10 @@ No runtime implementation was changed. This report and its probes are audit arti
 
 Source anchors:
 
-- [FiberObject fields and lifecycle](../../../phalcom-core/src/heap/fiber.rs)
-- [store/load live state](../../../phalcom-core/src/primitive/fiber.rs#L30), [resume](../../../phalcom-core/src/primitive/fiber.rs#L387), [yield](../../../phalcom-core/src/primitive/fiber.rs#L485)
-- [terminal capture and scheduler root drive](../../../phalcom-core/src/vm/dispatch.rs#L660), [delivery](../../../phalcom-core/src/vm/dispatch.rs#L938)
-- [queue operations](../../../phalcom-core/src/primitive/system.rs#L51), [Future and manual pump](../../../phalcom-core/core/universe/src/concurrency/fiber.ph)
+- [FiberObject fields and lifecycle](../../../telos-core/src/heap/fiber.rs)
+- [store/load live state](../../../telos-core/src/primitive/fiber.rs#L30), [resume](../../../telos-core/src/primitive/fiber.rs#L387), [yield](../../../telos-core/src/primitive/fiber.rs#L485)
+- [terminal capture and scheduler root drive](../../../telos-core/src/vm/dispatch.rs#L660), [delivery](../../../telos-core/src/vm/dispatch.rs#L938)
+- [queue operations](../../../telos-core/src/primitive/system.rs#L51), [Future and manual pump](../../../telos-core/core/universe/src/concurrency/fiber.telos)
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ Here `P` is the current caller, `F` the target, and `R = F.resumer`. Store/load 
 
 ### Validation before mutation
 
-The normal type, state, native-depth, and first-entry arity refusals happen before the caller's buffers move. Probe 12 verifies a bad first resume leaves the target usable with the correct argument. `push_frame()?` occurs after parking, but the first-entry branch has just emptied VM frames; its only refusal is the positive call-depth ceiling, so that path does not expose a reachable ordinary depth failure here ([push_frame](../../../phalcom-core/src/vm/api.rs#L242)). No additional corruption-on-validation defect was demonstrated.
+The normal type, state, native-depth, and first-entry arity refusals happen before the caller's buffers move. Probe 12 verifies a bad first resume leaves the target usable with the correct argument. `push_frame()?` occurs after parking, but the first-entry branch has just emptied VM frames; its only refusal is the positive call-depth ceiling, so that path does not expose a reachable ordinary depth failure here ([push_frame](../../../telos-core/src/vm/api.rs#L242)). No additional corruption-on-validation defect was demonstrated.
 
 ### What `resumer` means
 
@@ -86,7 +86,7 @@ The `result` field is written on terminal success/failure; `yield` delivers dire
 - An ordinarily parked Future waiter resumes after settlement, rereads the Future's value, continues, and completes (probe 04). Settlement itself does not run its Fiber immediately.
 - Future settlement is at most once: readiness is changed before draining; later settlement calls are no-ops. Existing settle-once success and rejection fixtures pass. This invariant unfortunately preserves the *wrong first settlement* from async/continuation suspension.
 - Uncaught explicit Error identity survives Call cascades and Try delivery. Probe 02 checks the exact original object in three failed Fibers and the returned value. Intermediate bytecode does not execute. The first Try boundary survives and continues.
-- Floor failure closes live-origin and parked-ancestor upvalues before their stack storage is discarded. The focused corpus includes both floor-close regression fixtures; probe 02 additionally reads an escaped ancestor capture as `77` after cascading failure. Normal bytecode return closes upvalues before stack truncation ([dispatch](../../../phalcom-core/src/vm/dispatch.rs#L2077)). These are focused evidence, not a proof of every GC/capture interaction.
+- Floor failure closes live-origin and parked-ancestor upvalues before their stack storage is discarded. The focused corpus includes both floor-close regression fixtures; probe 02 additionally reads an escaped ancestor capture as `77` after cascading failure. Normal bytecode return closes upvalues before stack truncation ([dispatch](../../../telos-core/src/vm/dispatch.rs#L2077)). These are focused evidence, not a proof of every GC/capture interaction.
 - Native switch guards refuse before changing Fiber ownership. The guarded-await case captures CannotYieldAcrossNativeFrame, terminates cleanly under Try, and its dead waiter is skipped on later settlement (probe 07).
 
 ### Failure cascade, precisely
@@ -122,7 +122,7 @@ Each finding follows the previous runtime audit format: classification, contract
 2. **`abort` strength.** It behaves as catchable Raise within the current Fiber, not an irrevocable abort. Root abort is disallowed. Decide whether the name/docs intend the actual behavior; do not invent cancellation semantics.
 3. **Scheduled generator outcomes.** Pump results are intentionally unused for ordinary fire-and-forget tasks, but that convention loses user-visible generator values once await hands its Fiber to the scheduler. The current surface offers no separate “park without returning a generator element” mechanism. This is a demonstrated composition gap, not evidence that uncolored suspension is impossible.
 4. **Root terminal status and result retention.** Normal root exhaustion leaves Running; root-drive can replace the host-returned value with a queued task outcome. Root lifetime across host entry points is not specified here. Non-root result is terminal-only despite last-yield comments.
-5. **Native-boundary documentation.** [current concurrency chapter](../../__unstructured__/spec/current/concurrency.md) still says ordinary each/map/reduce create native callback frames and contains contradictory pending-continuation status prose. Current [block gateway](../../../phalcom-core/src/primitive/block.rs#L138) uses `activate_function`; [Iterable.each](../../../phalcom-core/core/universe/src/collections/iterable.ph#L10) uses ordinary calls. Probe 07 confirms both `for` and List.each yield successfully, and List.each can await pending Futures. Actual `block_on`/`block_ensure` still call re-entrant `block_call` ([368](../../../phalcom-core/src/primitive/block.rs#L368), [448](../../../phalcom-core/src/primitive/block.rs#L448), [467](../../../phalcom-core/src/primitive/block.rs#L467)). Await or resume under those frames fails. A caught failed await has already registered a waiter; if the Fiber survives to another wait, the stale registration has D3's ownership problem. Dead-only filtering covers only terminal survivors.
+5. **Native-boundary documentation.** [current concurrency chapter](../../__unstructured__/spec/current/concurrency.md) still says ordinary each/map/reduce create native callback frames and contains contradictory pending-continuation status prose. Current [block gateway](../../../telos-core/src/primitive/block.rs#L138) uses `activate_function`; [Iterable.each](../../../telos-core/core/universe/src/collections/iterable.telos#L10) uses ordinary calls. Probe 07 confirms both `for` and List.each yield successfully, and List.each can await pending Futures. Actual `block_on`/`block_ensure` still call re-entrant `block_call` ([368](../../../telos-core/src/primitive/block.rs#L368), [448](../../../telos-core/src/primitive/block.rs#L448), [467](../../../telos-core/src/primitive/block.rs#L467)). Await or resume under those frames fails. A caught failed await has already registered a waiter; if the Fiber survives to another wait, the stale registration has D3's ownership problem. Dead-only filtering covers only terminal survivors.
 
 This audit uses the live implementation as requested; the specification README establishes documentary authority but does not make outdated implementation descriptions into test evidence.
 
@@ -146,7 +146,7 @@ This is a deterministic single-threaded ownership loss, not a timing race or nat
 
 ### Would `if fib.isDone` fix it?
 
-No. [09-guard-only.ph](evidence/probes/09-guard-only.ph) implements that proposed guard in an otherwise equivalent driver without changing production code. Its output is:
+No. [09-guard-only.telos](evidence/probes/09-guard-only.telos) implements that proposed guard in an otherwise equivalent driver without changing production code. Its output is:
 
 ```text
 false       # outer pending after first suspension
@@ -171,7 +171,7 @@ The guard fixes premature settlement but creates permanent non-settlement. There
 
 ### Generator with await
 
-[Probe 04](evidence/probes/04-waiter-generator.ph) implements yield(1), await pending Future, yield(x), terminal return:
+[Probe 04](evidence/probes/04-waiter-generator.telos) implements yield(1), await pending Future, yield(x), terminal return:
 
 - Consumer's first call receives 1.
 - Its second call receives None from await's internal yield, with `isDone=false`; this is indistinguishable from an intentional yield(None) through the available lifecycle surface.
@@ -236,10 +236,10 @@ None of these findings requires TaskGroups, cancellation, an I/O reactor, thread
 
 ## Evidence and Reproduction
 
-- Built current binary with `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core --bin phalcom` using the pinned nightly. Build passed. An initial attempt named the CLI under phalcom-repl and was corrected; it did not build that target.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus concurrency -- --nocapture` passed: **2 selected aggregate tests**, 63 filtered out. Both positive and negative concurrency groups ran. [Captured log](evidence/concurrency-corpus.log). Do not interpret this as only two individual language fixtures or as workspace certification.
+- Built current binary with `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos` using the pinned nightly. Build passed. An initial attempt named the CLI under telos-repl and was corrected; it did not build that target.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus concurrency -- --nocapture` passed: **2 selected aggregate tests**, 63 filtered out. Both positive and negative concurrency groups ran. [Captured log](evidence/concurrency-corpus.log). Do not interpret this as only two individual language fixtures or as workspace certification.
 - Standalone source probes retain `.stdout`, `.stderr`, and `.exit` alongside the source. Nonzero stale-queue exits are **confirmed reproductions**, not successful semantic behavior. Probes 03/04/09 include Fiber traces; timestamps are UTC on the preceding calendar date.
-- Probe 10 uses an inspection primitive only in its standalone VM; production source is unchanged. Compile it with `rustup run nightly-2026-07-10 rustc --edition=2024 ... -L dependency=target/debug/deps --extern phalcom_core=<matching freshly built rlib> -o <temporary executable>`. Run that executable. Using the shell's unrelated default rustc initially produced a compiler-version mismatch; the explicit pinned compiler passed.
+- Probe 10 uses an inspection primitive only in its standalone VM; production source is unchanged. Compile it with `rustup run nightly-2026-07-10 rustc --edition=2024 ... -L dependency=target/debug/deps --extern telos_core=<matching freshly built rlib> -o <temporary executable>`. Run that executable. Using the shell's unrelated default rustc initially produced a compiler-version mismatch; the explicit pinned compiler passed.
 - [run-probes.py](evidence/run-probes.py) reruns the source probes with per-process timeouts and prints/optionally checks saved evidence. It does not rebuild the runtime or overwrite snapshots.
-- At audit start, unrelated changes were `../../__unstructured__/spec/reflection/Untitled.md` and `examples/type-related.ph`; neither was edited. Concurrent work later also appeared in the docs workspace settings, a separate type-system audit, and semantic audit tests; it was left untouched. No commits, pushes, implementation patches, or delegated work were performed.
+- At audit start, unrelated changes were `../../__unstructured__/spec/reflection/Untitled.md` and `examples/type-related.telos`; neither was edited. Concurrent work later also appeared in the docs workspace settings, a separate type-system audit, and semantic audit tests; it was left untouched. No commits, pushes, implementation patches, or delegated work were performed.
 - This is a focused runtime audit. Workspace build/test/lint/release gates and a general exception/GC audit were not run.

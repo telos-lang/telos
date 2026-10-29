@@ -1,7 +1,7 @@
 # Telosdoc Current Tree Baseline
 
 **Status:** Current-tree implementation baseline  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Branch:** `main`  
 **Revision:** `ada585065dbb560620b2b0d75ccdca951203d45a`  
 **Inspected:** 2026-10-25
@@ -17,7 +17,7 @@ The normative language contract lives under `docs/specs/telosdoc/`.
 Current file:
 
 ```text
-phalcom-ast/src/lexer.rs
+telos-ast/src/lexer.rs
 ```
 
 The lexer:
@@ -68,7 +68,7 @@ Telosdoc must add compiler-owned trivia observation without adding documentation
 Current file:
 
 ```text
-phalcom-semantic/src/request.rs
+telos-semantic/src/request.rs
 ```
 
 Current API:
@@ -109,8 +109,8 @@ A new `Documentation` presentation level is optional future refinement, not requ
 Current files:
 
 ```text
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/site.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/site.rs
 ```
 
 `SourceScopeIndex` currently retains canonical source metadata including:
@@ -176,7 +176,7 @@ Telosdoc must not re-identify declarations by name.
 Current file:
 
 ```text
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
 ```
 
 `SemanticSnapshot` already contains:
@@ -208,7 +208,7 @@ Imported artifact documentation may have no source file and no source index, so 
 Current file:
 
 ```text
-phalcom-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/manifest.rs
 ```
 
 `ArtifactAuthorityDisposition` already includes:
@@ -242,7 +242,7 @@ It MUST NOT be classified as `Wire`, `DerivedOnLoad`, or semantic query authorit
 Current file:
 
 ```text
-phalcom-semantic/src/db/key.rs
+telos-semantic/src/db/key.rs
 ```
 
 `QueryKind` is a closed, exhaustively mirrored semantic query family used by:
@@ -276,7 +276,7 @@ Documentation should be accessed directly from the immutable snapshot/index.
 Current file:
 
 ```text
-phalcom-compiler-artifact/src/section.rs
+telos-compiler-artifact/src/section.rs
 ```
 
 Current known section tags:
@@ -306,7 +306,7 @@ No new top-level artifact section is required.
 Current file:
 
 ```text
-phalcom-compiler-artifact/src/limits.rs
+telos-compiler-artifact/src/limits.rs
 ```
 
 `ValidationLimits` already contains general limits for:
@@ -347,7 +347,7 @@ All decoding must charge the existing `AllocationBudget`.
 Current file:
 
 ```text
-phalcom-core/src/modules/telosc_compiler_wire.rs
+telos-core/src/modules/telosc_compiler_wire.rs
 ```
 
 `StagedTeloscCompilerWire` currently eagerly contains:
@@ -404,7 +404,7 @@ This may be held beside semantic composition or supplied to snapshot constructio
 Current package artifact construction lives primarily in:
 
 ```text
-phalcom-core/src/modules/package_artifact.rs
+telos-core/src/modules/package_artifact.rs
 ```
 
 Semantic projection already uses stable publishing identity machinery, including `StableIdentityContext`.

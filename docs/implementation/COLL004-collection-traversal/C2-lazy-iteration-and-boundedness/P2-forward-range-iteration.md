@@ -20,7 +20,7 @@ Scope: implementation work. Requires C.2's Range AST/runtime representation and 
 
 Activate these Range values as ordinary forward integer iterables:
 
-```phalcom
+```telos
 0..10
 0..=10
 0..
@@ -60,7 +60,7 @@ upperInclusive: Bool
 
 with compact private-sentinel representation allowed internally.
 
-Core `.ph` can inspect:
+Core `.telos` can inspect:
 
 ```text
 lower_          -> Option<Value>
@@ -81,7 +81,7 @@ E.2 must not revive it.
 
 The boundedness specification uses:
 
-```phalcom
+```telos
 0..
 ```
 
@@ -89,7 +89,7 @@ as the canonical provably unbounded source.
 
 That source must not be merely a syntactic bound descriptor that cannot participate in iteration; otherwise:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -109,7 +109,7 @@ Do not reinterpret a Range as:
 
 Do not implement:
 
-```phalcom
+```telos
 range.by(step)
 ```
 
@@ -156,7 +156,7 @@ If the lower bound is absent, this E subset cannot choose a starting value.
 
 Lowerless forms:
 
-```phalcom
+```telos
 ..b
 ..=b
 ..
@@ -227,7 +227,7 @@ This preserves the future design space.
 
 For:
 
-```phalcom
+```telos
 a..b
 ```
 
@@ -253,7 +253,7 @@ No value equal to `b` is yielded.
 
 For:
 
-```phalcom
+```telos
 a..=b
 ```
 
@@ -277,7 +277,7 @@ Examples:
 
 For:
 
-```phalcom
+```telos
 a..
 ```
 
@@ -328,13 +328,13 @@ Validation may be factored so the lower/upper checks are not needlessly duplicat
 return cursor
 ```
 
-The implementation may use Bool methods/control flow consistent with current core.ph style.
+The implementation may use Bool methods/control flow consistent with current core.telos style.
 
 ## 13. Interaction with `.iter`
 
 E.1's generic:
 
-```phalcom
+```telos
 Iterable#iter => SourceIterator.new(self)
 ```
 
@@ -353,7 +353,7 @@ Do not allocate a special native `RangeIterator`.
 
 Pipeline example:
 
-```phalcom
+```telos
 const firstTen =
     (0..).iter
         .map { x => x * 2 }
@@ -375,13 +375,13 @@ The explicit iterator boundary remains meaningful for Range.
 
 Given D.1's generic eager `Iterable#map`:
 
-```phalcom
+```telos
 (0..10).map { x => x * 2 }
 ```
 
 is eager and returns a concrete result.
 
-```phalcom
+```telos
 (0..10).iter.map { x => x * 2 }
 ```
 
@@ -389,7 +389,7 @@ is lazy.
 
 For:
 
-```phalcom
+```telos
 (0..).map { x => x * 2 }
 ```
 
@@ -403,7 +403,7 @@ A `for` loop is control flow, not automatically a successful full-source materia
 
 This is valid:
 
-```phalcom
+```telos
 for (x in 0..) {
     if (x == 10) {
         break
@@ -419,7 +419,7 @@ A loop without a terminating `break` may run forever. That is normal program beh
 
 Do not add a fake `size` for:
 
-```phalcom
+```telos
 0..
 ```
 
@@ -465,7 +465,7 @@ This avoids making the static analysis lattice part of user-visible object ident
 
 These all still construct successfully after C:
 
-```phalcom
+```telos
 ..5
 ..=5
 ..
@@ -501,9 +501,9 @@ E.3 may conservatively classify any future/unrecognized progression-like express
 
 ### 20.1 Finite half-open
 
-- `range_iter_half_open_empty.ph`
-- `range_iter_half_open_single.ph`
-- `range_iter_half_open_many.ph`
+- `range_iter_half_open_empty.telos`
+- `range_iter_half_open_single.telos`
+- `range_iter_half_open_many.telos`
 
 Pin:
 
@@ -515,8 +515,8 @@ Pin:
 
 ### 20.2 Finite inclusive
 
-- `range_iter_inclusive_single.ph`
-- `range_iter_inclusive_many.ph`
+- `range_iter_inclusive_single.telos`
+- `range_iter_inclusive_many.telos`
 
 Pin:
 
@@ -527,15 +527,15 @@ Pin:
 
 ### 20.3 Pipeline from unbounded Range
 
-- `range_unbounded_take_prefix.ph`
-- `range_unbounded_map_take_prefix.ph`
-- `range_unbounded_filter_take_prefix.ph`
+- `range_unbounded_take_prefix.telos`
+- `range_unbounded_map_take_prefix.telos`
+- `range_unbounded_filter_take_prefix.telos`
 
 All must terminate only because `take` introduces an explicit finite limit.
 
 ### 20.4 `for` + break
 
-- `range_unbounded_for_break.ph`
+- `range_unbounded_for_break.telos`
 
 Prove an unbounded Range can be used with explicit user short-circuit control flow.
 
@@ -543,11 +543,11 @@ Prove an unbounded Range can be used with explicit user short-circuit control fl
 
 Negative runtime fixtures:
 
-- `range_iter_upper_only_unsupported.ph`
-- `range_iter_fully_lowerless_unsupported.ph`
-- `range_iter_reversed_unsupported.ph`
-- `range_iter_non_integer_lower_unsupported.ph`
-- `range_iter_non_integer_upper_unsupported.ph`
+- `range_iter_upper_only_unsupported.telos`
+- `range_iter_fully_lowerless_unsupported.telos`
+- `range_iter_reversed_unsupported.telos`
+- `range_iter_non_integer_lower_unsupported.telos`
+- `range_iter_non_integer_upper_unsupported.telos`
 
 Assert a catchable language failure, not a Rust panic.
 

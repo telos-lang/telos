@@ -121,7 +121,7 @@ Alternating same-session A/B vs `d9370e2`, best-of-7, both binaries built **befo
 timing, stdout byte-compared on every run, sign read across pairs. Counts from a
 separate `--features opcode-histogram` build; **no timing was ever read from a counting
 build**. Binaries were copied out to a scratch directory and timed explicitly, since
-`--features opcode-histogram` overwrites `target/release/phalcom`.
+`--features opcode-histogram` overwrites `target/release/telos`.
 
 `cargo test --workspace` was green (26 targets) with the cut applied, including two new
 `chunk.rs` unit tests (the fusion, and the branch-target guard refusing a `GetField`
@@ -144,10 +144,10 @@ Applies to `d9370e2`. Correct and green as it stands — it is reverted for bein
 **slower**, not for being wrong.
 
 ```diff
-diff --git a/phalcom-core/src/bytecode.rs b/phalcom-core/src/bytecode.rs
+diff --git a/telos-core/src/bytecode.rs b/telos-core/src/bytecode.rs
 index d4ee7fa..3e228b6 100644
---- a/phalcom-core/src/bytecode.rs
-+++ b/phalcom-core/src/bytecode.rs
+--- a/telos-core/src/bytecode.rs
++++ b/telos-core/src/bytecode.rs
 @@ -41,6 +41,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
      "FinalizeClass",
      "InvokeLocal",
@@ -195,10 +195,10 @@ index d4ee7fa..3e228b6 100644
          }
      }
 
-diff --git a/phalcom-core/src/chunk.rs b/phalcom-core/src/chunk.rs
+diff --git a/telos-core/src/chunk.rs b/telos-core/src/chunk.rs
 index 0dc2a50..4de4415 100644
---- a/phalcom-core/src/chunk.rs
-+++ b/phalcom-core/src/chunk.rs
+--- a/telos-core/src/chunk.rs
++++ b/telos-core/src/chunk.rs
 @@ -87,42 +87,47 @@ impl Chunk {
          (self.constants.len() - 1) as u16
      }
@@ -295,10 +295,10 @@ index 0dc2a50..4de4415 100644
      #[test]
      fn refuses_to_fuse_a_pair_whose_invoke_is_a_jump_target() {
          // `Jump(1)` at 0 lands on index 2 — the `Invoke`. Fusing would rewrite the
-diff --git a/phalcom-core/src/vm/dispatch.rs b/phalcom-core/src/vm/dispatch.rs
+diff --git a/telos-core/src/vm/dispatch.rs b/telos-core/src/vm/dispatch.rs
 index 2eec3fc..e59487a 100644
---- a/phalcom-core/src/vm/dispatch.rs
-+++ b/phalcom-core/src/vm/dispatch.rs
+--- a/telos-core/src/vm/dispatch.rs
++++ b/telos-core/src/vm/dispatch.rs
 @@ -378,6 +378,61 @@ impl VM {
          Value::Obj(self.heap.alloc(Object::Instance(inst)))
      }
@@ -400,8 +400,8 @@ index 2eec3fc..e59487a 100644
 
 ## Write-set (reverted)
 
-- `phalcom-core/src/bytecode.rs` — `GetSelfField` variant, `BYTECODE_NAMES`, `index()`, `VARIANTS` 37 → 38.
-- `phalcom-core/src/chunk.rs` — third pair shape in `fuse_superinstructions`, 2 unit tests.
-- `phalcom-core/src/vm/dispatch.rs` — `GetSelfField` arm, `field_at`/`get_self_field` helpers.
+- `telos-core/src/bytecode.rs` — `GetSelfField` variant, `BYTECODE_NAMES`, `index()`, `VARIANTS` 37 → 38.
+- `telos-core/src/chunk.rs` — third pair shape in `fuse_superinstructions`, 2 unit tests.
+- `telos-core/src/vm/dispatch.rs` — `GetSelfField` arm, `field_at`/`get_self_field` helpers.
 
 Nothing landed. Floor: +0. No `unsafe`.

@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # CLIT001.C3.P2 — repl completion and highlighting
 
-**Phase B — branch-only.** `phalcom-repl/**` only. The largest stage, and the one the
+**Phase B — branch-only.** `telos-repl/**` only. The largest stage, and the one the
 user actually sees.
 
 Depends on [§05](P1-repl-oracle-and-selectors.md): every layer here reads the snapshot.
@@ -23,8 +23,8 @@ Depends on [§05](P1-repl-oracle-and-selectors.md): every layer here reads the s
 
 | layer | source | when | degrades to |
 |---|---|---|---|
-| **L1 lexical** | `phalcom_ast::lexer` token stream | every keystroke, synchronous | — (always available) |
-| **L2 syntactic** | `phalcom-lsp` `semantic_tokens` AST pass | debounced (§S6) | L1 |
+| **L1 lexical** | `telos_ast::lexer` token stream | every keystroke, synchronous | — (always available) |
+| **L2 syntactic** | `telos-lsp` `semantic_tokens` AST pass | debounced (§S6) | L1 |
 | **L3 live** | §S1 snapshot | debounced (§S6) | L2 |
 
 **Every layer only ever *refines* the one below.** A layer that cannot answer leaves the
@@ -33,7 +33,7 @@ invariant that keeps a half-typed line from flickering.
 
 ### 1.1 L1 replaces the regex battery outright
 
-Delete from `phalcom-repl/src/highlighter.rs`:
+Delete from `telos-repl/src/highlighter.rs`:
 
 ```
 :15  RE_STRING          :16  RE_LINE_COMMENT    :17  RE_BLOCK_COMMENT
@@ -46,12 +46,12 @@ every false keyword match inside a string literal. The lexer already knows exact
 those boundaries are; the regexes were approximating a tokenizer that exists.
 
 Once the battery is gone, check whether `regex` and `once_cell` are still used anywhere
-in `phalcom-repl`. If not, drop them from `Cargo.toml` — §S8 already removed
+in `telos-repl`. If not, drop them from `Cargo.toml` — §S8 already removed
 `rustyline`, `fancy-regex`, and `anyhow` on the same principle.
 
 ### 1.2 L2 is reused, not reimplemented
 
-`phalcom-lsp/src/semantic_tokens.rs` — `tokens_for(text, line_index)` at `:340`, legend
+`telos-lsp/src/semantic_tokens.rs` — `tokens_for(text, line_index)` at `:340`, legend
 at `:139`. 672 lines: a flat pass plus AST-assisted declaration-name refinement. Its
 parser recovers from syntax errors, so it still produces tokens for a half-typed line.
 Call it. Do not port it.
@@ -73,7 +73,7 @@ superclass in chain order, alphabetical within each tier. `List`'s `add` precede
 Depth comes free from [§05 §1.1](P1-repl-oracle-and-selectors.md).
 
 **Kind filtering reuses the LSP's existing `ReceiverKind` split**
-(`phalcom-lsp/src/completion.rs:44`; entry point `completions()` at `:376`). An instance
+(`telos-lsp/src/completion.rs:44`; entry point `completions()` at `:376`). An instance
 receiver is offered instance-side members only; a class receiver gets `static` /
 `construct` only. That distinction already exists and **must not be rebuilt**.
 
@@ -86,7 +86,7 @@ that does not exist. Revisit once the REPL has history worth mining.
 
 ### 2.1 Delete `guess_type_from_name`
 
-`phalcom-repl/src/completer.rs:219`, called at `:197` with the comment
+`telos-repl/src/completer.rs:219`, called at `:197` with the comment
 `// heuristic; see below`. It infers `List` from a trailing `s`. The snapshot knows the
 real class. Delete both the function and its call site.
 
@@ -119,7 +119,7 @@ Accepting a completion inserts `name(` with the cursor between the parens. **Ari
 selectors insert the bare name**, no parens, no cursor move — §D9's structured selectors
 carry arity, so this is a read, not a guess.
 
-`phalcom-lsp` emits LSP snippet-format items (`at(${1:index})`). Inserting that text
+`telos-lsp` emits LSP snippet-format items (`at(${1:index})`). Inserting that text
 verbatim is the one unacceptable option — it puts literal `${1:...}` in the buffer. So
 **strip the placeholders**.
 
@@ -176,11 +176,11 @@ check the rest by hand and say so.
 
 | Path | Change |
 |---|---|
-| `phalcom-repl/src/highlighter.rs` | rewritten — three layers; regex battery deleted |
-| `phalcom-repl/src/completer.rs` | rewritten — snapshot-backed; `guess_type_from_name` deleted |
-| `phalcom-repl/src/main.rs` | debounce wiring; Tab binding |
-| `phalcom-repl/src/common.rs` | `KEYWORDS` — see below |
-| `phalcom-repl/Cargo.toml` | drop `regex` / `once_cell` if now unused |
+| `telos-repl/src/highlighter.rs` | rewritten — three layers; regex battery deleted |
+| `telos-repl/src/completer.rs` | rewritten — snapshot-backed; `guess_type_from_name` deleted |
+| `telos-repl/src/main.rs` | debounce wiring; Tab binding |
+| `telos-repl/src/common.rs` | `KEYWORDS` — see below |
+| `telos-repl/Cargo.toml` | drop `regex` / `once_cell` if now unused |
 
 `common.rs`'s `KEYWORDS` table exists to seed the highlighter's keyword regex. Once L1
 reads the lexer's token stream, the table has **one** remaining consumer (completion) and
@@ -194,7 +194,7 @@ it is dead. It was already a drift risk: `const` was missing from it until `ebc0
 Workspace green. Then a real session, because nothing above proves the thing works:
 
 ```
-cargo run -p phalcom-repl
+cargo run -p telos-repl
 ```
 
 - type `let xs = [1, 2, 3]`, then `xs.` — own members before inherited, no `Initializer`

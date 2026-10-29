@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C2.P4
 supersedes: "LANG005.C3.P1 pre-final-C2 plan prepared at 986568da050d1bbfa7f1d769c9e1f4d58eb81cf3"
 prepared: 2026-09-14
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: 3d4d1a855337738eb86a056721e8c52f1cf3c18b
 requirements: LANG005.C3.P1-requirements-analysis.md
 ---
@@ -143,7 +143,7 @@ It does **not** mean:
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 3d4d1a855337738eb86a056721e8c52f1cf3c18b
 commit: lang005: complete C2 specialized impl applicability
@@ -154,19 +154,19 @@ relevant predecessor: LANG005.C2.P3
 
 1. `LANG005.C2` is recorded complete and C2.P3's central specialized inherent-impl architecture is landed.
 2. `ConditionalDispatchSelection` and the semantic→lowering→runtime conditional selection boundary are real and must be preserved.
-3. `phalcom-semantic/src/session.rs` currently publishes conditional members only under `InherentImplTarget::Declaration(...)`; exact-case conditional consumers exist without a corresponding canonical publisher.
-4. `phalcom-semantic/src/dispatch.rs::remove_surface` removes only the declaration-target conditional key, so exact-case conditional lifecycle would become stale as soon as exact-case publication is added.
-5. `phalcom-core/src/modules/semantic_lowering.rs::AnonymousProductConstructionLoweringSpec` still contains `kind` + `layout` only; it does not carry `RuntimeTypeRecipe`.
-6. `phalcom-core/src/typing/environment.rs` already defines `RuntimeTypeRecipe`, `RuntimeTypeEnvironmentId`, the registry, and `instantiate_type_recipe`; existing frame/block machinery already stores and propagates a runtime type environment.
-7. `phalcom-core/src/product/mod.rs` dynamic Record construction still uses `RecordProductShape::from_ordered_labels`, making presentation order equal logical order.
-8. `phalcom-modules/src/declaration.rs::DeclarationKind` still contains `Protocol` rather than `Trait`.
-9. `phalcom-ast/src/ast.rs::Statement` has no `Trait` variant.
-10. `phalcom_ast::BehaviorMember` remains the shared behavior-only AST category.
+3. `telos-semantic/src/session.rs` currently publishes conditional members only under `InherentImplTarget::Declaration(...)`; exact-case conditional consumers exist without a corresponding canonical publisher.
+4. `telos-semantic/src/dispatch.rs::remove_surface` removes only the declaration-target conditional key, so exact-case conditional lifecycle would become stale as soon as exact-case publication is added.
+5. `telos-core/src/modules/semantic_lowering.rs::AnonymousProductConstructionLoweringSpec` still contains `kind` + `layout` only; it does not carry `RuntimeTypeRecipe`.
+6. `telos-core/src/typing/environment.rs` already defines `RuntimeTypeRecipe`, `RuntimeTypeEnvironmentId`, the registry, and `instantiate_type_recipe`; existing frame/block machinery already stores and propagates a runtime type environment.
+7. `telos-core/src/product/mod.rs` dynamic Record construction still uses `RecordProductShape::from_ordered_labels`, making presentation order equal logical order.
+8. `telos-modules/src/declaration.rs::DeclarationKind` still contains `Protocol` rather than `Trait`.
+9. `telos-ast/src/ast.rs::Statement` has no `Trait` variant.
+10. `telos_ast::BehaviorMember` remains the shared behavior-only AST category.
 11. `IndexMethodDef.body` remains a bodyful statement vector while methods/getters/setters use `MemberBody`.
 12. `CallableId`, `CallableOwnerId::Declaration`, `TypeParameterOwner::{Declaration,Callable,Impl}`, `SelfTypeTerm`, `GenericSignature`, and `SemanticTargetId::{Declaration,Callable}` remain stable takeover seams.
 13. `TypeLevelBinding` remains lexical binder infrastructure (`TypeForm` / `RecordRow`), not named declaration identity.
 14. `DeclarationTypeTable` remains nominal/class-object type infrastructure and must not become trait generic storage.
-15. `phalcom-semantic/src/checker/body.rs` still obtains declaration-owner generic parameters through `DeclarationTypeTable`, so trait defaults require a narrow owner-generic input generalization.
+15. `telos-semantic/src/checker/body.rs` still obtains declaration-owner generic parameters through `DeclarationTypeTable`, so trait defaults require a narrow owner-generic input generalization.
 16. `CallableApplicationTarget` already carries optional `CallableId`, optional `InvocationTargetId`, and `CallTargetAuthority`, which is the correct seam for abstract semantic calls.
 17. `SourceDeclarationKind` currently lacks a trait category; source navigation already has canonical declaration/callable targets.
 18. Protocol-era active documents still assert `@protocol class`, signature-only protocols, structural conformance, and/or first-class Protocol descriptors.
@@ -222,8 +222,8 @@ Before trait-spec migration, read the active specification authority/index docum
 For testing conventions, read:
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 ```
 
 Avoid broad repository exploration when the plan names the owners. Expand only when a task's verify-first assumption fails or an unexpected dependency is evidenced.
@@ -309,14 +309,14 @@ Protocol-era typing documents are conflicting historical authority to be migrate
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| declaration identity | `phalcom_modules::DeclarationId` | module/declaration shell | trait remains in canonical named declaration identity universe |
-| declaration category | `phalcom-modules/src/declaration.rs::DeclarationKind` | module layer | category metadata distinguishes Trait without a second ID universe |
-| statement declarations | `phalcom-ast/src/ast.rs::Statement` | AST | C3 adds a true `Trait` statement, not an attribute on Class |
-| behavior member syntax | `phalcom_ast::BehaviorMember` | AST | one shared method/getter/setter/index syntax category |
+| declaration identity | `telos_modules::DeclarationId` | module/declaration shell | trait remains in canonical named declaration identity universe |
+| declaration category | `telos-modules/src/declaration.rs::DeclarationKind` | module layer | category metadata distinguishes Trait without a second ID universe |
+| statement declarations | `telos-ast/src/ast.rs::Statement` | AST | C3 adds a true `Trait` statement, not an attribute on Class |
+| behavior member syntax | `telos_ast::BehaviorMember` | AST | one shared method/getter/setter/index syntax category |
 | member body representation | `MemberBody`; `IndexMethodDef.body` still exceptional | AST | T3 normalizes index body shape once for all consumers |
-| callable identity | `phalcom_semantic::CallableId` | semantic identity | behavior identity remains owner + selector + side |
+| callable identity | `telos_semantic::CallableId` | semantic identity | behavior identity remains owner + selector + side |
 | callable declaration owner | `CallableOwnerId::Declaration` | semantic identity | trait source/default member needs no owner variant |
-| impl provenance | `phalcom_semantic::ImplId` | C2 semantic impl domain | contribution identity remains distinct from behavior identity |
+| impl provenance | `telos_semantic::ImplId` | C2 semantic impl domain | contribution identity remains distinct from behavior identity |
 | conditional target | `InherentImplTarget::{Declaration, ExactEnumCase}` | C2 semantics | full target identity indexes conditional behavior |
 | conditional member set | `ConditionalInherentMemberSet` | C2 semantics | immutable semantic applicability product; exact-case publisher must be repaired |
 | conditional selection | `ConditionalDispatchSelection` | C2 checker | semantics chooses specialized behavior; runtime does not solve domains |
@@ -767,65 +767,65 @@ The exact set may mechanically drift, but the following areas are expected.
 
 ### 11.1 Audit remediation — C1
 
-- `phalcom-core/src/modules/semantic_lowering.rs` — add canonical runtime type recipe to anonymous-product lowering projection.
-- `phalcom-core/src/typing/environment.rs` — consume existing recipe/environment API; extend only as mechanically required.
-- `phalcom-core/src/frame.rs` — verify/populate runtime type environment on generic call entry if the missing producer is here.
-- `phalcom-core/src/heap/block.rs` — preserve lexical type environment on escaped blocks; normally verification/mechanical adjustment only.
-- `phalcom-core/src/vm/send.rs` / `phalcom-core/src/vm/dispatch.rs` — propagate runtime type environments through callable/block activation and instantiate recipe at static product materialization as appropriate.
-- `phalcom-core/src/product/mod.rs` — descriptor materialization with exact runtime type; dynamic Record canonicalization.
-- `phalcom-core/src/product/shape.rs` — shared logical Record canonicalization helper if needed.
-- `phalcom-core/src/compiler/lib/expr.rs` and static product construction paths — carry lowering recipe rather than re-infer.
-- `phalcom-core/src/compiler/lib/product_opt.rs` plus tests — preserve recipe during virtual-product rematerialization.
+- `telos-core/src/modules/semantic_lowering.rs` — add canonical runtime type recipe to anonymous-product lowering projection.
+- `telos-core/src/typing/environment.rs` — consume existing recipe/environment API; extend only as mechanically required.
+- `telos-core/src/frame.rs` — verify/populate runtime type environment on generic call entry if the missing producer is here.
+- `telos-core/src/heap/block.rs` — preserve lexical type environment on escaped blocks; normally verification/mechanical adjustment only.
+- `telos-core/src/vm/send.rs` / `telos-core/src/vm/dispatch.rs` — propagate runtime type environments through callable/block activation and instantiate recipe at static product materialization as appropriate.
+- `telos-core/src/product/mod.rs` — descriptor materialization with exact runtime type; dynamic Record canonicalization.
+- `telos-core/src/product/shape.rs` — shared logical Record canonicalization helper if needed.
+- `telos-core/src/compiler/lib/expr.rs` and static product construction paths — carry lowering recipe rather than re-infer.
+- `telos-core/src/compiler/lib/product_opt.rs` plus tests — preserve recipe during virtual-product rematerialization.
 - focused product/runtime/compiler tests.
 
 ### 11.2 Audit remediation — C2
 
-- `phalcom-semantic/src/impls.rs` — assemble conditional products by full target or expose the canonical target-grouped product builder.
-- `phalcom-semantic/src/session.rs` — publish all target-indexed conditional sets.
-- `phalcom-semantic/src/dispatch.rs` — owner-complete target replacement/removal.
+- `telos-semantic/src/impls.rs` — assemble conditional products by full target or expose the canonical target-grouped product builder.
+- `telos-semantic/src/session.rs` — publish all target-indexed conditional sets.
+- `telos-semantic/src/dispatch.rs` — owner-complete target replacement/removal.
 - existing checker/associated/tooling consumers — preferably verification-only; no duplicated exact-case logic.
-- `phalcom-semantic/tests/semantic/impls/` — specialized exact-case semantic/incremental regressions.
+- `telos-semantic/tests/semantic/impls/` — specialized exact-case semantic/incremental regressions.
 - core runtime/lowering tests only where required to prove direct/bound/fallback coherence.
 
 ### 11.3 Trait AST/module surface
 
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
 - AST parser/range tests, including new `trait_syntax` integration target if repository convention permits.
-- `phalcom-modules/src/declaration.rs`
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/declaration.rs`
+- `telos-modules/src/interface.rs`
 
 ### 11.4 Trait semantics
 
-- `phalcom-semantic/src/identity.rs` or a trait-specific semantic module for `TraitRequirementId` export.
-- create `phalcom-semantic/src/traits.rs` or repository-equivalent module owning trait header/ref/surface products.
-- `phalcom-semantic/src/lib.rs` exports.
-- `phalcom-semantic/src/checker/declaration_signature.rs`
-- `phalcom-semantic/src/checker/body.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-semantic/src/db/` query/fingerprint/dependency code as required.
-- `phalcom-semantic/src/source_index/` builder/scope/symbol/occurrence code.
-- `phalcom-semantic/tests/semantic/capabilities/traits.rs` or repository-equivalent new trait capability module.
-- `phalcom-semantic/tests/semantic/incremental/` focused trait invalidation cases.
+- `telos-semantic/src/identity.rs` or a trait-specific semantic module for `TraitRequirementId` export.
+- create `telos-semantic/src/traits.rs` or repository-equivalent module owning trait header/ref/surface products.
+- `telos-semantic/src/lib.rs` exports.
+- `telos-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-semantic/src/db/` query/fingerprint/dependency code as required.
+- `telos-semantic/src/source_index/` builder/scope/symbol/occurrence code.
+- `telos-semantic/tests/semantic/capabilities/traits.rs` or repository-equivalent new trait capability module.
+- `telos-semantic/tests/semantic/incremental/` focused trait invalidation cases.
 
 ### 11.5 Compiler/runtime boundary
 
-- `phalcom-core/src/compiler/` top-level statement dispatch and AST exhaustive matches.
-- `phalcom-core/src/modules/semantic_lowering.rs` only if a trait no-op declaration projection is needed.
-- `phalcom-core/src/compiler/lib/product_opt.rs` / AST walkers only for new `Statement::Trait` exhaustiveness.
-- `phalcom-core/tests/core/language/traits.rs` or repository-equivalent focused source-language test module.
+- `telos-core/src/compiler/` top-level statement dispatch and AST exhaustive matches.
+- `telos-core/src/modules/semantic_lowering.rs` only if a trait no-op declaration projection is needed.
+- `telos-core/src/compiler/lib/product_opt.rs` / AST walkers only for new `Statement::Trait` exhaustiveness.
+- `telos-core/tests/core/language/traits.rs` or repository-equivalent focused source-language test module.
 
 ### 11.6 LSP/tooling
 
-- `phalcom-semantic/src/source_index/scope.rs::SourceDeclarationKind`
+- `telos-semantic/src/source_index/scope.rs::SourceDeclarationKind`
 - semantic source-index symbol mapping.
-- `phalcom-lsp/` only if normal semantic source-index projection does not already cover workspace symbols/tokens; no LSP-local trait semantic implementation.
+- `telos-lsp/` only if normal semantic source-index projection does not already cover workspace symbols/tokens; no LSP-local trait semantic implementation.
 
 ### 11.7 Specification/state
 
@@ -836,9 +836,9 @@ The exact set may mechanically drift, but the following areas are expected.
 - `../../../__unstructured__/spec/typing/STATUS.md`
 - `../../../__unstructured__/spec/typing/01-protocol-foundation.md`
 - `docs/spec/typing/Class-Declaration Attributes — Abstract, Protocol, Mixin.md`
-- `../../../__unstructured__/spec/typing/phalcom-type-protocol-record-callable-unit-spec.md`
+- `../../../__unstructured__/spec/typing/telos-type-protocol-record-callable-unit-spec.md`
 - `../../../__unstructured__/spec/typing/03-type-parameters-and-generic-signatures.md`
-- `../../../__unstructured__/spec/next/phalcom-meta-dispatch-and-type-extension-spec.md` if still active/conflicting under spec governance.
+- `../../../__unstructured__/spec/next/telos-meta-dispatch-and-type-extension-spec.md` if still active/conflicting under spec governance.
 
 ### Unexpected-touch rule
 
@@ -903,7 +903,7 @@ Mechanical flexibility is not permission to create duplicate semantic owners.
 | C1-F02 is still open | `product/mod.rs::finish_record` / shape helpers | if already canonicalized, verify cross-route identity test and skip edit |
 | C2-F01/F02 remain open | `session.rs`, `dispatch.rs`, exact-case product producer | if already fixed equivalently, verify lifecycle tests; if publisher ownership moved, map mechanically or consult if semantic ownership changed |
 | `DeclarationKind::Protocol` has no stable ABI/serialization contract | repository search + generated metadata/cache code | if stable external compatibility exists, STOP AND CONSULT |
-| `BehaviorMember` remains reusable | `phalcom-ast/src/ast.rs` and parser helpers | if trait behavior needs parallel member AST, STOP AND CONSULT |
+| `BehaviorMember` remains reusable | `telos-ast/src/ast.rs` and parser helpers | if trait behavior needs parallel member AST, STOP AND CONSULT |
 | `IndexMethodDef.body` still lacks `MemberBody` | AST | if predecessor already normalized safely, omit T3 normalization and verify existing tests |
 | trait owner generics still unavailable to body analysis except via `DeclarationTypeTable` | `checker/body.rs`, call sites | if a canonical explicit owner-generic seam already exists, reuse it |
 | canonical signature builder still accepts an explicit resolver | `checker/declaration_signature.rs` | adapt exact helper; if trait-specific signature solving seems required, consult |
@@ -1125,10 +1125,10 @@ At minimum, by checkpoint end:
 ```text
 focused C1 product/reification regressions
 focused C2 semantic impl/exact-case regressions
-phalcom-ast trait/index syntax target
-phalcom-modules trait declaration tests
-phalcom-semantic trait capability tests
-phalcom-semantic trait incremental tests
+telos-ast trait/index syntax target
+telos-modules trait declaration tests
+telos-semantic trait capability tests
+telos-semantic trait incremental tests
 focused core trait non-runtime-class tests
 focused existing enum/conditional separation regressions
 format check classification
@@ -1136,8 +1136,8 @@ format check classification
 
 ### 16.6 Only if evidence demands
 
-- broad `cargo test -p phalcom-semantic --test semantic`;
-- broad `cargo test -p phalcom-core --test core`;
+- broad `cargo test -p telos-semantic --test semantic`;
+- broad `cargo test -p telos-core --test core`;
 - full crate builds beyond affected crates;
 - LSP-specific test suite if LSP code itself changes rather than normal semantic projection;
 - workspace build/test/clippy/Nextest.
@@ -1217,11 +1217,11 @@ Replace the stale pre-final-C2 C3 lifecycle state with truthful current takeover
 - `AGENTS.md`
 - workflow docs named in §4
 - C1/C2 checkpoint/walkthrough/handoff
-- `phalcom-core/src/modules/semantic_lowering.rs::AnonymousProductConstructionLoweringSpec`
-- `phalcom-core/src/product/mod.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/impls.rs`
+- `telos-core/src/modules/semantic_lowering.rs::AnonymousProductConstructionLoweringSpec`
+- `telos-core/src/product/mod.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/impls.rs`
 
 **Modify:**
 - `docs/implementation/LANG005/LANG005.C3/LANG005.C3-CHECKPOINT.md`
@@ -1349,16 +1349,16 @@ Complete the C1 anonymous-product exact runtime type path and canonicalize dynam
 ### Files and symbols
 
 **Read:**
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/typing/environment.rs`
-- `phalcom-core/src/frame.rs`
-- `phalcom-core/src/heap/block.rs`
-- `phalcom-core/src/vm/send.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/product/mod.rs`
-- `phalcom-core/src/product/shape.rs`
-- `phalcom-core/src/compiler/lib/expr.rs`
-- `phalcom-core/src/compiler/lib/product_opt.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/typing/environment.rs`
+- `telos-core/src/frame.rs`
+- `telos-core/src/heap/block.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/product/mod.rs`
+- `telos-core/src/product/shape.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/product_opt.rs`
 - C1.P3 handoff/walkthrough and current product tests.
 
 **Modify:** repository-equivalent subset of the above required by the actual call/materialization path.
@@ -1469,8 +1469,8 @@ static_and_dynamic_record_construction_share_logical_identity
 First discover exact current filters:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core -- --list | rg 'product|record|generic|runtime_type'
-RUSTFLAGS='' cargo test -p phalcom-core --lib -- --list | rg 'product_opt|typing::environment|product'
+RUSTFLAGS='' cargo test -p telos-core --test core -- --list | rg 'product|record|generic|runtime_type'
+RUSTFLAGS='' cargo test -p telos-core --lib -- --list | rg 'product_opt|typing::environment|product'
 ```
 
 Run exact new regressions first. Then, if they pass, run the smallest owning focused product/runtime-type and product-optimizer filters selected by the listing.
@@ -1480,7 +1480,7 @@ Do **not** run the full workspace.
 ### Tests explicitly deferred
 
 - unrelated optimizer suite;
-- full `phalcom-core` integration binary;
+- full `telos-core` integration binary;
 - workspace build/test/clippy/Nextest;
 - C1-F03+ cleanup tests.
 
@@ -1539,15 +1539,15 @@ Close the missing semantic producer/lifecycle for conditional exact-enum-case be
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-semantic/src/impls.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/dispatch.rs`
+- `telos-semantic/src/impls.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/dispatch.rs`
 - exact-case receiver-effective checker/associated lookup consumers as verification points
 - semantic shard/query ownership code only if lifecycle ownership is recorded there
-- `phalcom-semantic/tests/semantic/impls/` relevant applicability/exact-case/incremental modules
+- `telos-semantic/tests/semantic/impls/` relevant applicability/exact-case/incremental modules
 
 **Verify, avoid semantic duplication:**
-- `phalcom-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
 - conditional compiler/runtime tests
 - LSP/source-index conditional lookup path.
 
@@ -1625,7 +1625,7 @@ cold/incremental equality
 Discover exact filters:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'impls|exact_case|conditional'
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list | rg 'impls|exact_case|conditional'
 ```
 
 Run exact new semantic regressions first, then the owning `impls` filters that include conditional/exact-case behavior.
@@ -1693,16 +1693,16 @@ Normalize the one behavior-member AST form that cannot represent bodyless requir
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-ast/src/ast.rs::IndexMethodDef`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-semantic/src/checker/declaration_signature.rs::CallableSyntaxRef` / `has_body`
-- `phalcom-semantic/src/session.rs` callable-body extraction
-- `phalcom-semantic/src/semantic_shard.rs`
+- `telos-ast/src/ast.rs::IndexMethodDef`
+- `telos-ast/src/parser.rs`
+- `telos-semantic/src/checker/declaration_signature.rs::CallableSyntaxRef` / `has_body`
+- `telos-semantic/src/session.rs` callable-body extraction
+- `telos-semantic/src/semantic_shard.rs`
 - semantic DB/fingerprint code that hashes index bodies
-- `phalcom-semantic/src/source_index/` index-member visitors
-- `phalcom-core/src/compiler/` class/impl index compilation
-- `phalcom-core/src/modules/semantic_lowering.rs` exhaustive matches if any
-- `phalcom-core/src/compiler/lib/product_opt.rs` / AST walks if any
+- `telos-semantic/src/source_index/` index-member visitors
+- `telos-core/src/compiler/` class/impl index compilation
+- `telos-core/src/modules/semantic_lowering.rs` exhaustive matches if any
+- `telos-core/src/compiler/lib/product_opt.rs` / AST walks if any
 - native/generated/attribute index member constructors found by search
 - affected tests.
 
@@ -1754,8 +1754,8 @@ Run the exact parser/AST tests for index members and the smallest existing class
 Examples after verifying names:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast -- --list | rg 'index|subscript'
-RUSTFLAGS='' cargo test -p phalcom-core --test core -- --list | rg 'index|subscript'
+RUSTFLAGS='' cargo test -p telos-ast -- --list | rg 'index|subscript'
+RUSTFLAGS='' cargo test -p telos-core --test core -- --list | rg 'index|subscript'
 ```
 
 ### Tests explicitly deferred
@@ -1814,16 +1814,16 @@ Introduce `trait` as a first-class named declaration and publish its generic hea
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-modules/src/declaration.rs`
-- `phalcom-modules/src/interface.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-semantic/src/session.rs` or new trait semantic owner
-- create `phalcom-semantic/src/traits.rs` or repository-equivalent owner
-- `phalcom-semantic/src/lib.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-modules/src/declaration.rs`
+- `telos-modules/src/interface.rs`
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-semantic/src/session.rs` or new trait semantic owner
+- create `telos-semantic/src/traits.rs` or repository-equivalent owner
+- `telos-semantic/src/lib.rs`
 - source declaration extraction exhaustive matches.
 
 ### Required implementation shape
@@ -1905,8 +1905,8 @@ Add semantic header test proving generic parameter owner and absence from nomina
 After verifying new test target name:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test trait_syntax
-RUSTFLAGS='' cargo test -p phalcom-modules trait
+RUSTFLAGS='' cargo test -p telos-ast --test trait_syntax
+RUSTFLAGS='' cargo test -p telos-modules trait
 ```
 
 Then run exact semantic header test filter only.
@@ -1966,7 +1966,7 @@ Create canonical generic trait contract references and stable requirement/source
 **Read/Modify:**
 - trait semantic module created in T4
 - canonical declaration/type-like resolution helpers
-- `phalcom-semantic/src/identity.rs` if `TraitRequirementId` belongs there, or re-export from trait module
+- `telos-semantic/src/identity.rs` if `TraitRequirementId` belongs there, or re-export from trait module
 - `checker/declaration_signature.rs` callable identity helpers as required
 - semantic tests.
 
@@ -2101,7 +2101,7 @@ Build the complete abstract contract product for a trait before analyzing any de
 
 **Read/Modify:**
 - trait semantic module
-- `phalcom-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/checker/declaration_signature.rs`
 - semantic session/query wiring
 - diagnostics modules as conventional
 - tests under semantic trait capabilities.
@@ -2212,7 +2212,7 @@ Remove the nominal-only assumption that a declaration-owned callable's owner gen
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/body.rs`
 - body-analysis call sites in session/checker
 - generic class/enum/data body tests
 - trait default test scaffolding.
@@ -2310,10 +2310,10 @@ Check trait defaults exactly once against the completed trait contract, using ca
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/body.rs` integration
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/body.rs` integration
 - trait semantic lookup/query module
 - semantic trait tests.
 
@@ -2445,14 +2445,14 @@ Make trait semantics durable across revisions and editor/source consumers withou
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-semantic/src/db/` relevant query/product/fingerprint modules
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/scope.rs`
-- `phalcom-semantic/src/source_index/symbol.rs`
+- `telos-semantic/src/db/` relevant query/product/fingerprint modules
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/scope.rs`
+- `telos-semantic/src/source_index/symbol.rs`
 - occurrence/reference modules as required
-- `phalcom-lsp/` only if normal source-index presentation requires a small mapping change
+- `telos-lsp/` only if normal source-index presentation requires a small mapping change
 - semantic incremental/integration tests.
 
 ### Required implementation shape
@@ -2504,10 +2504,10 @@ At minimum inspect product identity/fingerprint counters or snapshot object iden
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'trait|incremental|source_index'
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list | rg 'trait|incremental|source_index'
 ```
 
-Run exact trait incremental filters and exact source-index integration filters. Run LSP tests only if `phalcom-lsp` source itself changed.
+Run exact trait incremental filters and exact source-index integration filters. Run LSP tests only if `telos-lsp` source itself changed.
 
 ### Tests explicitly deferred
 
@@ -2560,11 +2560,11 @@ Allow trait-containing modules to compile/load while proving that C3 introduces 
 ### Files and symbols
 
 **Read/Modify:**
-- `phalcom-core/src/compiler/` top-level statement dispatch
+- `telos-core/src/compiler/` top-level statement dispatch
 - compiler AST/exhaustive visitors
-- `phalcom-core/src/modules/semantic_lowering.rs` only if a stable no-op projection is needed
+- `telos-core/src/modules/semantic_lowering.rs` only if a stable no-op projection is needed
 - product optimizer/other AST visitors for new statement exhaustiveness
-- `phalcom-core/tests/core/language/traits.rs` or repository-equivalent focused module.
+- `telos-core/tests/core/language/traits.rs` or repository-equivalent focused module.
 
 ### Required implementation shape
 
@@ -2674,9 +2674,9 @@ docs/spec/typing/README.md
 docs/spec/typing/STATUS.md
 docs/spec/typing/01-protocol-foundation.md
 docs/spec/typing/Class-Declaration Attributes — Abstract, Protocol, Mixin.md
-docs/spec/typing/phalcom-type-protocol-record-callable-unit-spec.md
+docs/spec/typing/telos-type-protocol-record-callable-unit-spec.md
 docs/spec/typing/03-type-parameters-and-generic-signatures.md
-docs/spec/next/phalcom-meta-dispatch-and-type-extension-spec.md
+docs/spec/next/telos-meta-dispatch-and-type-extension-spec.md
 ```
 
 Also search active spec material for language-feature claims containing:
@@ -2854,12 +2854,12 @@ Run, after confirming exact filter names with `-- --list`:
 
 ```sh
 # C1 exact product/reification + Record identity
-RUSTFLAGS='' cargo test -p phalcom-core --test core -- --list | rg 'product|record|runtime_type|generic'
-RUSTFLAGS='' cargo test -p phalcom-core --lib -- --list | rg 'product_opt|typing::environment|product'
+RUSTFLAGS='' cargo test -p telos-core --test core -- --list | rg 'product|record|runtime_type|generic'
+RUSTFLAGS='' cargo test -p telos-core --lib -- --list | rg 'product_opt|typing::environment|product'
 # then exact AR-01..AR-05 filters
 
 # C2 exact-case conditional lifecycle
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'impls|exact_case|conditional'
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list | rg 'impls|exact_case|conditional'
 # then exact AR-06..AR-09 filters
 ```
 
@@ -2891,9 +2891,9 @@ Do not proceed to T3 until G1 passes.
 Run exact targets after verifying registration:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast --test trait_syntax
-RUSTFLAGS='' cargo test -p phalcom-modules trait
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'traits|trait'
+RUSTFLAGS='' cargo test -p telos-ast --test trait_syntax
+RUSTFLAGS='' cargo test -p telos-modules trait
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list | rg 'traits|trait'
 # then exact TR-01..TR-07 filters
 ```
 
@@ -2967,10 +2967,10 @@ no witness/conformance exists
 Run:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'trait|incremental|source_index'
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list | rg 'trait|incremental|source_index'
 # exact IN-01..IN-05 and LS-01..LS-02 filters
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core -- --list | rg 'trait|enum|conditional'
+RUSTFLAGS='' cargo test -p telos-core --test core -- --list | rg 'trait|enum|conditional'
 # exact CP-01..CP-04 filters
 ```
 

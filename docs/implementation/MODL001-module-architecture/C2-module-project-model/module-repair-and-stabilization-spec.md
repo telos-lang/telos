@@ -2,11 +2,11 @@
 
 Remaining correctness repairs, runtime lifecycle hardening, diagnostics, tooling convergence, and regression closure
 
-Status: implementation-ready design specification · Baseline: phalcom-lang @ 5c64793299ab7f29dd7ec4d6a4e76c33dfa14167 · 2026-08-16
+Status: implementation-ready design specification · Baseline: telos-lang @ 5c64793299ab7f29dd7ec4d6a4e76c33dfa14167 · 2026-08-16
 
 ## 1. Purpose and status
 
-This specification is the implementation contract for the remaining Phalcom modules repair pass after the first stabilization commit. It consolidates all unresolved findings from the module architecture reviews, the live-source audit, and the subsequent architectural decisions. It is deliberately narrower than the new universe/standard-library architecture: this document repairs the module system so that the architectural migration can land on a sound substrate.
+This specification is the implementation contract for the remaining Telos modules repair pass after the first stabilization commit. It consolidates all unresolved findings from the module architecture reviews, the live-source audit, and the subsequent architectural decisions. It is deliberately narrower than the new universe/standard-library architecture: this document repairs the module system so that the architectural migration can land on a sound substrate.
 
 Normative rule: if this document conflicts with the earlier repair plan, this document supersedes it. The separate “Universe, Standard Library, Reflection, and Project-as-Package” specification controls the new builtin-project and runtime-reflection model; this document references that model where required for identity and ownership correctness.
 
@@ -20,7 +20,7 @@ Normative rule: if this document conflicts with the earlier repair plan, this do
 | Runtime | Topological initialization and register_new exist; materialization/recompilation still mutates existing modules | Program ownership + immutable materialization for already materialized/terminal modules |
 | Dispatch | Rest-family routing improved; zero-argument getter/method distinction remains incorrect | Selector kind is authoritative; preserve complete selector shape |
 | Errors | ProgramCompileError preserved at interpreter boundary; parse/interface errors still string-erased on some paths | Typed errors retained end-to-end |
-| LSP | DocumentModuleMap bidirectional mapping improved | All module identity/resolution delegated to phalcom-modules |
+| LSP | DocumentModuleMap bidirectional mapping improved | All module identity/resolution delegated to telos-modules |
 | Static declarations | Linked/static-reference vocabulary exists; declaration blueprints are not yet an authoritative producer-consumer path | Materialize canonical declaration shells and preserve qualified declaration identity end-to-end |
 | Builtin roots | Reserved `core` is recognized at resolver boundary but not guaranteed through closed-program discovery/linking | Builtin Projects are first-class provider-backed graph participants; transitional `core` is full-pipeline or rejected early |
 | Naming/layout | Logical and physical module/package spellings are not yet a single enforced convention | Logical components are canonical `snake_case`; physical source path components are canonical `kebab-case` with reversible mapping |
@@ -82,10 +82,10 @@ The module subsystem is considered stabilized only when every P0/P1 item below h
 | I-RUN-3 | Initialization executes only in validated topological order and never recursively initializes a dependency. |
 | I-DSP-1 | Selector kind, positional count, labels, and rest-family shape participate in dispatch; arity alone is never sufficient. |
 | I-ERR-1 | Structured compiler/module errors are not converted to strings before the user-facing formatting boundary. |
-| I-LSP-1 | LSP document identity is a view over phalcom-modules identity, not a parallel path-derived model. |
+| I-LSP-1 | LSP document identity is a view over telos-modules identity, not a parallel path-derived model. |
 | I-CACHE-1 | Resolver caches are generation-scoped or explicitly invalidated; stale source/interface entries cannot silently survive a generation change. |
 | I-BLT-1 | Builtin Project roots are complete graph participants backed by a builtin provider; resolver-only recognition is never considered successful integration. |
-| I-PKG-1 | `package.ph` establishes Package identity. `main.ph` may select a default executable entry but never creates Package identity by itself. |
+| I-PKG-1 | `.telos` establishes Package identity. `main.telos` may select a default executable entry but never creates Package identity by itself. |
 | I-DECL-1 | Every cross-module static declaration reference is resolved to one canonical linked declaration identity and retains that identity through compilation/materialization. |
 | I-DECL-2 | Qualified static references never degrade to leaf-name/current-module global lookup. |
 | I-DECL-3 | Declaration shells required by another declaration are materialized before dependent semantic realization requires their runtime identity. |
@@ -153,13 +153,13 @@ pub enum EntryOwnership {
 
 The compiler entry classifier produces EntryOwnership once. Every subsequent resolver/source-provider decision derives from it. No branch may create a pseudo-project solely to reuse project resolution logic.
 
-For a directly selected `.ph` file, ownership discovery is ordered and authoritative:
+For a directly selected `.telos` file, ownership discovery is ordered and authoritative:
 
 1. Discover an owning persistent Project. If found, classify `ProjectOwned`.
-2. Otherwise discover the nearest valid standalone Package hierarchy according to `package.ph` boundaries and classify `StandalonePackageOwned`.
+2. Otherwise discover the nearest valid standalone Package hierarchy according to `.telos` boundaries and classify `StandalonePackageOwned`.
 3. Otherwise classify `StandaloneModule`.
 
-A directory is a Package entry only when it has a valid `package.ph`. The presence of `main.ph` alone is never sufficient to create Package identity. `main.ph` is only a default-execution convention for an already identified Package/Project.
+A directory is a Package entry only when it has a valid `.telos`. The presence of `main.telos` alone is never sufficient to create Package identity. `main.telos` is only a default-execution convention for an already identified Package/Project.
 
 ### 5.2 Ownership semantics
 
@@ -213,7 +213,7 @@ Insertion is transactional: neither direction may be updated if the other direct
 
 ### 6.3 Required tests
 
-- A package.ph symlink that resolves outside the source root is rejected.
+- A .telos symlink that resolves outside the source root is rejected.
 
 - Two logical paths reaching the same canonical file through symlinks are rejected.
 
@@ -227,17 +227,17 @@ Logical module/package paths and physical source locations deliberately use diff
 
 - Persistent project namespaces are explicit logical identifiers and must be canonical `snake_case`, for example `namespace = "geometry_toolkit"`.
 - Logical child package/module components, dependency aliases, and other logical import-root aliases are canonical `snake_case`: `package_a.module_b`.
-- Physical package directories and module file stems are canonical `kebab-case`: `package-a/module-b.ph`.
+- Physical package directories and module file stems are canonical `kebab-case`: `package-a/module-b.telos`.
 - The resolver maps a physical component to its logical component by canonical `-` → `_` separator conversion after validating the physical spelling; the inverse mapping for source discovery is `_` → `-`.
 - Physical `_` in a module/package component and logical `-` in a module/package component are invalid rather than alternate spellings. This preserves a one-to-one mapping.
 - The project root directory name is not semantic authority. A directory named `geometry-toolkit` may conventionally accompany `namespace = "geometry_toolkit"`, but only the explicit manifest namespace establishes the Project import root.
-- Reserved structural filenames such as `package.ph`, `project.toml`, and any explicitly standardized entry filename are not ordinary path components and are not transformed.
+- Reserved structural filenames such as `.telos`, `project.toml`, and any explicitly standardized entry filename are not ordinary path components and are not transformed.
 
 Example:
 
 ```text
 physical:
-    ~/path/to/geometry-toolkit/package-a/module-b.ph
+    ~/path/to/geometry-toolkit/package-a/module-b.telos
 
 project.toml:
     namespace = "geometry_toolkit"
@@ -426,11 +426,11 @@ Context-free EntrySelection::ModuleId must not pretend to compile a module witho
 
 - Directory with project.toml → Project entry.
 
-- Directory with `package.ph` and no project manifest → Package entry.
+- Directory with `.telos` and no project manifest → Package entry.
 
-- Directory containing `main.ph` but no `package.ph` is **not** a Package; `main.ph` is only a default executable entry convention after Package/Project identity is established.
+- Directory containing `main.telos` but no `.telos` is **not** a Package; `main.telos` is only a default executable entry convention after Package/Project identity is established.
 
-- Regular `.ph` file → Module entry with ownership discovery.
+- Regular `.telos` file → Module entry with ownership discovery.
 
 - Inline -e/text → Inline entry.
 
@@ -464,7 +464,7 @@ ResolvedProject.name must receive display_name, never namespace. The companion a
 
 The canonical unit-level attribute syntax is contiguous:
 
-```phalcom
+```telos
 @!documentation("...")
 @!some_metadata(...)
 ```
@@ -483,8 +483,8 @@ Semantics:
 
 - `@!attribute(...)` targets the **current source-unit runtime/static object**.
 - In an ordinary module source it targets that `Module`.
-- In standalone/nested `package.ph` it targets that `Package`.
-- In a Project root `package.ph` it targets the `Project` object itself; because `Project : Package : Module`, no duplicate facet object is created.
+- In standalone/nested `.telos` it targets that `Package`.
+- In a Project root `.telos` it targets the `Project` object itself; because `Project : Package : Module`, no duplicate facet object is created.
 - Metadata is inert by default. An unknown metadata attribute is retained as data and acquires no compiler/runtime behavior merely because of its spelling.
 - Standardized semantic attributes must be registered/defined explicitly with allowed unit kinds and semantics. Remove hard-coded string checks such as “package-only because the name equals X” unless X is a formally specified attribute.
 - If a standardized attribute is valid for `Package`, applicability to `Project` follows the declared unit-kind hierarchy where intended; attachment still occurs once to the Project object.
@@ -495,11 +495,11 @@ Parser/compiler diagnostics must distinguish malformed `@!` syntax, an unknown-b
 
 ### 14.1 Canonical static declaration identity
 
-The interim linked program must contain semantically complete declaration plans for every declaration whose identity is needed across module boundaries. This is required even before Phalcom has a fully VM-independent executable artifact.
+The interim linked program must contain semantically complete declaration plans for every declaration whose identity is needed across module boundaries. This is required even before Telos has a fully VM-independent executable artifact.
 
 A qualified static reference such as:
 
-```phalcom
+```telos
 import .base
 
 class Child is base.Shape {
@@ -584,7 +584,7 @@ No type described as VM-independent may contain ObjRef. If an ObjRef is required
 
 ### 15.1 Single authority
 
-- Replace local/path-derived LSP ModuleId with phalcom_modules::ModuleId.
+- Replace local/path-derived LSP ModuleId with telos_modules::ModuleId.
 
 - DocumentModuleMap remains a URI/document cache, not an identity authority.
 
@@ -620,18 +620,18 @@ Exact field placement is implementation-defined. The invariant is that once this
 Builtin sources use stable virtual document URIs derived from logical `ModuleId`, not filesystem display paths:
 
 ```text
-phalcom://universe/
-phalcom://universe/reflection/selector
-phalcom://std/json
+telos://universe/
+telos://universe/reflection/selector
+telos://std/json
 ```
 
 Rules:
 
 - URI host identifies the builtin Project (`universe`, `std`).
-- URI path uses logical `snake_case` module/package components, never physical `kebab-case` spelling and never a `.ph` suffix.
+- URI path uses logical `snake_case` module/package components, never physical `kebab-case` spelling and never a `.telos` suffix.
 - URI generation is deterministic from builtin `ModuleId` and is independent of where the toolchain is installed.
 - Builtin virtual documents are read-only from the editor/LSP perspective.
-- If embedded builtin source has a backing toolchain file, that physical path is provenance/source-map metadata; it does not replace the canonical `phalcom://` document URI.
+- If embedded builtin source has a backing toolchain file, that physical path is provenance/source-map metadata; it does not replace the canonical `telos://` document URI.
 - `Url::from_file_path` must never be used on synthetic/builtin display strings.
 
 ### 15.3 Migration sequence
@@ -682,13 +682,13 @@ Prefer immutable resolver snapshots for a single compile/check operation. If a l
 | OWN-02 | Standalone package child can import within package |
 | OWN-03 | Project-owned entry sees project dependencies |
 | OWN-04 | Standalone contexts see universe/std but not project deps |
-| PKG-01 | Directory with `main.ph` but no `package.ph` is not classified as Package |
-| PKG-02 | Directory with `package.ph` has Package identity independently of whether `main.ph` exists |
+| PKG-01 | Directory with `main.telos` but no `.telos` is not classified as Package |
+| PKG-02 | Directory with `.telos` has Package identity independently of whether `main.telos` exists |
 | SRC-01 | Symlinked root package escaping source root rejected |
 | SRC-02 | Two logical aliases to same canonical source rejected |
 | SRC-03 | Root package valid confinement succeeds |
 | NAME-01 | Explicit `namespace = "geometry_toolkit"` and dependency/import-root aliases validate as logical snake_case; kebab/mixed-case logical names are rejected |
-| NAME-02 | `package-a/module-b.ph` maps to logical `package_a.module_b`; physical snake_case/mixed-case component is rejected |
+| NAME-02 | `package-a/module-b.telos` maps to logical `package_a.module_b`; physical snake_case/mixed-case component is rejected |
 | NAME-03 | Logical/physical mapping round-trips without aliases; project root directory spelling never overrides manifest namespace |
 | NS-01 | Duplicate class declaration rejected |
 | NS-02 | Duplicate let/pattern declaration rejected |
@@ -730,8 +730,8 @@ Prefer immutable resolver snapshots for a single compile/check operation. If a l
 | LSP-02 | Own-project absolute namespace import has compiler/LSP parity |
 | LSP-03 | Dependency-alias absolute import has compiler/LSP parity |
 | LSP-04 | Exposure/private rejection agrees between compiler and LSP |
-| LSP-05 | Builtin universe module maps to canonical `phalcom://universe/...` URI and identical semantic identity |
-| LSP-06 | Builtin std module maps to canonical `phalcom://std/...` URI and identical semantic identity |
+| LSP-05 | Builtin universe module maps to canonical `telos://universe/...` URI and identical semantic identity |
+| LSP-06 | Builtin std module maps to canonical `telos://std/...` URI and identical semantic identity |
 | META-01 | `@!documentation(...)` parses as declarative unit-header metadata; whitespace/newline/comment separation after `@!` is rejected |
 | META-02 | Project-root `@!` metadata attaches once to the Project object; standalone package/module attach to their current unit object |
 | META-03 | Unknown valid `@!` metadata remains inert; no magic string-name semantics |
@@ -751,54 +751,54 @@ Tests should share small purpose-built fixtures rather than reconstructing seman
 ```text
 fixtures/modules/
   standalone-sibling-rejection/
-    app.ph
-    helper.ph
+    app.telos
+    helper.telos
 
   standalone-package/
-    package.ph
-    main.ph
+    .telos
+    main.telos
     tools/
-      package.ph
-      run.ph
+      .telos
+      run.telos
 
   main-without-package/
-    main.ph
+    main.telos
 
   naming/
     project.toml                 # namespace = "geometry_toolkit"
     src/
-      package.ph
+      .telos
       package-a/
-        package.ph
-        module-b.ph
+        .telos
+        module-b.telos
 
   qualified-superclass/
     project.toml
     src/
-      package.ph
-      base.ph
-      child.ph
-      other-base.ph              # same leaf class name where useful
+      .telos
+      base.telos
+      child.telos
+      other-base.telos              # same leaf class name where useful
 
   semantic-scc/
     project.toml
     src/
-      package.ph
-      a.ph
-      b.ph
+      .telos
+      a.telos
+      b.telos
 
   builtin-full-pipeline/
     project.toml
     src/
-      package.ph
-      main.ph                    # imports universe and observes a builtin export
+      .telos
+      main.telos                    # imports universe and observes a builtin export
 
   metadata-dunder/
     project.toml
     src/
-      package.ph
-      metadata.ph
-      dunder-policy.ph
+      .telos
+      metadata.telos
+      dunder-policy.telos
 ```
 
 Integration layers:
@@ -854,7 +854,7 @@ For semantic SCC fixtures, use at least one **legal mutual semantic reference** 
 
 - Legal semantic declaration SCCs are realized by predeclaring/materializing shells, while runtime initialization cycles and inheritance cycles remain rejected.
 
-- `package.ph` establishes Package identity; `main.ph` alone never does.
+- `.telos` establishes Package identity; `main.telos` alone never does.
 
 - Logical module/package/namespace components and physical source components obey the canonical snake_case ↔ kebab-case mapping without aliases.
 
@@ -862,7 +862,7 @@ For semantic SCC fixtures, use at least one **legal mutual semantic reference** 
 
 - Dunder restrictions are compiler-owned: unknown/reserved dunders are rejected, while only specifically standardized protocol hooks may be user-declared/overridden in authorized roles.
 
-- Builtin LSP documents use stable `phalcom://universe/...` / `phalcom://std/...` URIs.
+- Builtin LSP documents use stable `telos://universe/...` / `telos://std/...` URIs.
 
 - The compatibility core identity is either removed or reduced to a temporary full-pipeline alias for builtin Universe pending completion of the companion migration.
 
@@ -870,12 +870,12 @@ For semantic SCC fixtures, use at least one **legal mutual semantic reference** 
 
 | Area | Likely paths |
 | --- | --- |
-| Identity/project universe | phalcom-modules/src/identity.rs; project.rs; manifest.rs |
-| Sources/ownership | phalcom-modules/src/source.rs; compile entry classification in phalcom-core/src/modules/compile.rs |
-| Interface/linking | phalcom-modules/src/interface.rs; linker graph types; static-reference/SymbolId resolution; semantic graph/SCC realization |
-| Errors/resolver | phalcom-modules/src/error.rs; resolver.rs; phalcom-core/src/error.rs |
-| Runtime | phalcom-core/src/modules/{registry,materialize,initialize,compile,artifact}.rs; class/declaration blueprint production and shell materialization |
-| Dispatch | phalcom-core/src/vm/send.rs and selector/signature helpers |
-| CLI | phalcom-core/bin/phalcom/cli.rs |
-| LSP | phalcom-lsp/src/semantic/* plus shared resolver integration, resolved-document ingestion, `phalcom://` builtin document mapping |
-| Tests | phalcom-modules/tests/*; phalcom-core/tests/*; filesystem naming/package fixtures; semantic-SCC/cross-module-class fixtures; CLI process tests; LSP integration/virtual-document tests |
+| Identity/project universe | telos-modules/src/identity.rs; project.rs; manifest.rs |
+| Sources/ownership | telos-modules/src/source.rs; compile entry classification in telos-core/src/modules/compile.rs |
+| Interface/linking | telos-modules/src/interface.rs; linker graph types; static-reference/SymbolId resolution; semantic graph/SCC realization |
+| Errors/resolver | telos-modules/src/error.rs; resolver.rs; telos-core/src/error.rs |
+| Runtime | telos-core/src/modules/{registry,materialize,initialize,compile,artifact}.rs; class/declaration blueprint production and shell materialization |
+| Dispatch | telos-core/src/vm/send.rs and selector/signature helpers |
+| CLI | telos-core/bin/telos/cli.rs |
+| LSP | telos-lsp/src/semantic/* plus shared resolver integration, resolved-document ingestion, `telos://` builtin document mapping |
+| Tests | telos-modules/tests/*; telos-core/tests/*; filesystem naming/package fixtures; semantic-SCC/cross-module-class fixtures; CLI process tests; LSP integration/virtual-document tests |

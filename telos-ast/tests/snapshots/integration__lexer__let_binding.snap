@@ -1,0 +1,16 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"let x = 42\")"
+---
+[
+    Let,
+    Identifier(
+        "x",
+    ),
+    Equal,
+    Int {
+        digits: "42",
+        radix: 10,
+    },
+    Eof,
+]

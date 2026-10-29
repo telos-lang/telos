@@ -1,6 +1,6 @@
 # Part 06 — Semantic Authority Audit
 
-Audit date: 2026-08-29. Scope: production Rust under `phalcom-semantic/src`.
+Audit date: 2026-08-29. Scope: production Rust under `telos-semantic/src`.
 
 ## Decision
 

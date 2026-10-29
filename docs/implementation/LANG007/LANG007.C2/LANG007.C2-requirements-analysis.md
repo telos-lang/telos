@@ -92,7 +92,7 @@ For a complete pack with positional lane `P` and labeled lane `L`:
 
 The corresponding source forms remain:
 
-```phalcom
+```telos
 *pack
 **pack
 ***pack
@@ -125,7 +125,7 @@ Tuple(P, L)
 
 For C2:
 
-```phalcom
+```telos
 *Ts
 ```
 
@@ -137,7 +137,7 @@ Ts : TypePack
 
 and:
 
-```phalcom
+```telos
 **Ls
 ```
 
@@ -149,7 +149,7 @@ Ls : LabeledTypePack
 
 But:
 
-```phalcom
+```telos
 ***P
 ```
 
@@ -182,7 +182,7 @@ P : Type
 
 with an informal “it should be a Tuple” note would be insufficient. A constructor such as:
 
-```phalcom
+```telos
 class C<***P> {}
 ```
 
@@ -264,7 +264,7 @@ C2 should extend generic binder syntax with the already-ratified pack operators.
 
 Conceptually:
 
-```phalcom
+```telos
 class Positional<*Ts> {}
 class Labeled<**Ls> {}
 class Complete<***P> {}
@@ -285,13 +285,13 @@ with semantic bindings:
 
 An ordinary existing parameter:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
 remains different from:
 
-```phalcom
+```telos
 *P
 ```
 
@@ -351,7 +351,7 @@ This mode is semantically observable.
 
 For example:
 
-```phalcom
+```telos
 class A<P: TypePack> {}
 class B<*P> {}
 ```
@@ -379,7 +379,7 @@ C2 should preserve the same lane logic already established for pack capture rath
 
 The useful forms are conceptually:
 
-```phalcom
+```telos
 class A<T, *Ts> {}
 class B<T, **Ls> {}
 class C<T, *Ts, **Ls> {}
@@ -426,13 +426,13 @@ Pack binders naturally permit zero elements.
 
 For:
 
-```phalcom
+```telos
 class V<*Ts> {}
 ```
 
 the following specialization must be representable:
 
-```phalcom
+```telos
 V<>
 ```
 
@@ -444,7 +444,7 @@ Ts = []
 
 Likewise:
 
-```phalcom
+```telos
 class V<**Ls> {}
 ```
 
@@ -456,7 +456,7 @@ Ls = []
 
 and:
 
-```phalcom
+```telos
 class V<***P> {}
 ```
 
@@ -464,13 +464,13 @@ may bind the empty complete pack.
 
 This creates an important distinction:
 
-```phalcom
+```telos
 V
 ```
 
 is the unsaturated generic constructor.
 
-```phalcom
+```telos
 V<>
 ```
 
@@ -492,7 +492,7 @@ a proper specialized type
 
 The parser therefore needs to admit an explicit empty generic argument list, while semantic validation continues rejecting it for ordinary fixed-arity generic declarations such as:
 
-```phalcom
+```telos
 List<>
 ```
 
@@ -590,7 +590,7 @@ After source pack assembly, application must bind the resulting lanes against th
 
 For:
 
-```phalcom
+```telos
 class C<T, *Ts, **Ls> {}
 ```
 
@@ -611,7 +611,7 @@ Ls = L
 
 For:
 
-```phalcom
+```telos
 class C<T, ***P> {}
 ```
 
@@ -640,13 +640,13 @@ This is important for reusing C1 machinery.
 
 Source may contain many generic items:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
 but if the declaration is:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 ```
 
@@ -715,7 +715,7 @@ Q : TypePack
 
 and a source expansion assembling:
 
-```phalcom
+```telos
 <Int, *P, String, *Q>
 ```
 
@@ -966,7 +966,7 @@ C2 should make source tuple-type formation able to consume symbolic packs.
 
 Examples conceptually include:
 
-```phalcom
+```telos
 (*P,)
 ```
 
@@ -978,7 +978,7 @@ P : TypePack
 
 and:
 
-```phalcom
+```telos
 (**L,)
 ```
 
@@ -990,7 +990,7 @@ L : LabeledTypePack
 
 and:
 
-```phalcom
+```telos
 (***Q,)
 ```
 
@@ -1042,7 +1042,7 @@ Therefore C2 must permit pack expansion of those symbolic results.
 
 For example:
 
-```phalcom
+```telos
 (*(P::Map<Option>),)
 ```
 
@@ -1074,7 +1074,7 @@ provided their type-level domain is proven.
 
 The pack specifications already ratify:
 
-```phalcom
+```telos
 (*P,) -> R
 (**P,) -> R
 (***P,) -> R
@@ -1383,13 +1383,13 @@ because changing one into another is an API change.
 
 A public declaration changed from:
 
-```phalcom
+```telos
 class C<P: TypePack>
 ```
 
 to:
 
-```phalcom
+```telos
 class C<*P>
 ```
 
@@ -1397,13 +1397,13 @@ must produce a different interface fingerprint.
 
 Likewise:
 
-```phalcom
+```telos
 class C<*P>
 ```
 
 to:
 
-```phalcom
+```telos
 class C<***P>
 ```
 
@@ -1463,7 +1463,7 @@ Each pack binder has one canonical generic-parameter identity.
 
 For:
 
-```phalcom
+```telos
 class C<*Ts>
 ```
 
@@ -1479,7 +1479,7 @@ The `*` token is a binder/pack operator; it is not a separate variable identity.
 
 Likewise expansions such as:
 
-```phalcom
+```telos
 *Ts
 ```
 
@@ -1500,7 +1500,7 @@ C2 need not deliver all rich LSP presentation, but it must preserve enough sourc
 
 Internally:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -1658,7 +1658,7 @@ same runtime representation
 
 The ratified argument-pack specification includes runtime capture forms such as:
 
-```phalcom
+```telos
 method(*args)
 method(**labels)
 method(***arguments)
@@ -1942,7 +1942,7 @@ That mirrors the successful C1 pattern without making C2 artificially monolithic
 
 A complete C2 should be able to express and prove behavior equivalent to:
 
-```phalcom
+```telos
 class Positional<*Ts> {}
 class Labeled<**Ls> {}
 class Complete<***P> {}
@@ -1950,7 +1950,7 @@ class Complete<***P> {}
 
 Zero and positional capture:
 
-```phalcom
+```telos
 Positional<>
 Positional<Int>
 Positional<Int, String>
@@ -1966,7 +1966,7 @@ Ts = [Int, String]
 
 Split capture:
 
-```phalcom
+```telos
 class Split<T, *Ts, **Ls> {}
 ```
 
@@ -1980,7 +1980,7 @@ Ls = complete labeled pack
 
 Complete capture:
 
-```phalcom
+```telos
 class Forward<T, ***P> {}
 ```
 
@@ -2005,7 +2005,7 @@ target<***Q>
 
 Structural Tuple formation:
 
-```phalcom
+```telos
 (*P,)
 (**L,)
 (***Q,)
@@ -2023,7 +2023,7 @@ Composition:
 
 and callable-domain forms:
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -2158,7 +2158,7 @@ All fixed-arity generic programs retain their pre-C2 semantics.
 
 # 43. Overall implementation requirement
 
-The checkpoint should be considered complete when Phalcom can take code that conceptually says:
+The checkpoint should be considered complete when Telos can take code that conceptually says:
 
 ```text
 “I accept an unknown positional sequence of types.”

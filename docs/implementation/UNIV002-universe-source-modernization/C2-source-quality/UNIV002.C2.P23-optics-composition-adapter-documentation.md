@@ -41,13 +41,13 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 60b2e1463db0d4fd29981f0ec178b46d426edf7a
 predecessor: UNIV002.C2.P22
 ```
 
-`packages/universe/src/functional/optics.ph` has SHA-256
+`packages/universe/src/functional/optics.telos` has SHA-256
 `acdf2870f9f759d7804124af688e8c3e4cbe7f9e6702816d166d6b245527fb87` at plan
 start. `Iso.asLens` supplies `self.forward` as the Lens getter and calls
 `self.restore` in its setter callback. `Optional.compose` reads through
@@ -63,7 +63,7 @@ contract or ownership drift as a stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P22 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/optics.ph`.
+- `packages/universe/src/functional/optics.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -75,13 +75,13 @@ bodies. Do not claim callback laws, callback effects, or round-trip behavior.
 
 P1–P22 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P22 source commit `60b2e1463db0d4fd29981f0ec178b46d426edf7a`:
-174 `.ph` paths, no additions or removals, and eighteen changed hashes against
+174 `.telos` paths, no additions or removals, and eighteen changed hashes against
 MOD1. The shadow package remains non-production; source review does not
 establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Iso adapter | `Iso.asLens`, `functional/optics.ph` | Shadow Functional source | Lens getter uses `forward`; setter callback uses `restore`. |
+| Iso adapter | `Iso.asLens`, `functional/optics.telos` | Shadow Functional source | Lens getter uses `forward`; setter callback uses `restore`. |
 | Optional composition | `Optional.compose`, same module | Shadow Functional source | Reads `self` then `other`; for a present outer focus, update callback routes through `other.set`. |
 | Prism composition | `Prism.compose`, same module | Shadow Functional source | Preview order is `self` then `other`; review order is `other` then `self`. |
 | Prism adapter | `Prism.asOptional`, same module | Shadow Functional source | Optional reads use `select`; replacement callback calls `review`. |
@@ -148,7 +148,7 @@ edit executable expressions, signatures, imports, or adjacent methods.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/optics.ph` — exactly six comment lines.
+- `packages/universe/src/functional/optics.telos` — exactly six comment lines.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh the existing
   optics hash and source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P23 evidence.
@@ -201,7 +201,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P23.
+live `.telos` path set and hashes with MOD1 before closing P23.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -222,7 +222,7 @@ Confirm only the six planned comment lines changed and run scoped
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/optics.ph` hash and source-revision overlay for the 174
+Refresh the `functional/optics.telos` hash and source-revision overlay for the 174
 existing paths. Preserve unchanged baseline hashes and independently compare
 the path set and hashes. Do not reinterpret textual inventory heuristics as a
 new audit.
@@ -244,14 +244,14 @@ verification, deferred limitations, and the next safe bounded action.
 ### Completion evidence
 
 - The six planned comment lines were added above the four named methods in
-  `packages/universe/src/functional/optics.ph`; no declarations, signatures,
+  `packages/universe/src/functional/optics.telos`; no declarations, signatures,
   executable expressions, imports, module ownership, or generic identities
   changed.
 - Exact source diff review and scoped `git diff --check` passed. No tests were
   run, as directed by the comments-only plan.
 - Independent comparison confirmed the live source path set matches all 174
   MOD1 paths. Eighteen current source hashes differ from MOD1, and the overlay
-  records each current value. `functional/optics.ph` is
+  records each current value. `functional/optics.telos` is
   `87f0d722fc63e8bb4646ef38cc575e2e7be396feb8d86a03cdb3bbaec1d8291c` at source
   commit `a5f159ffb7534848a0922ebb0a0d5f2bbea358d6`.
 - Semantic linking remains unverified and shadow runtime parity remains

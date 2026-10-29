@@ -1,7 +1,7 @@
 # Current API
 
 This inventory describes the active source under `src/`. The package currently
-exports modules from `src/package.ph`; it does not provide the historical
+exports modules from `src/.telos`; it does not provide the historical
 monolithic `hypothesis` root facade.
 
 ## Choices

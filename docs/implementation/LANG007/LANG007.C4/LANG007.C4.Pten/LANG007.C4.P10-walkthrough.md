@@ -31,8 +31,8 @@ in the `codex/lang007-c4-p10` branch and worktree.
 
 ## Starting State and Identity
 
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
-- Worktree: `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
+- Worktree: `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/telos`
 - Branch: `codex/lang007-c4-p10`
 - Base: `6e5287af46e7bde7a13fb2cecd37a10f42d6ee80`
 - P4 remains the primary active plan of checkpoint `LANG007.C4`. P10 is a completed
@@ -64,23 +64,23 @@ in the `codex/lang007-c4-p10` branch and worktree.
 All P10 gates G1 through G10 pass:
 
 - **G1 (AST / Parser identity):**
-  `cargo test -p phalcom-ast while -- --nocapture` — 2 passed.
+  `cargo test -p telos-ast while -- --nocapture` — 2 passed.
 - **G2 (Static control / evaluator):**
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture` — 6 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture` — 6 passed.
   Includes finite and zero-iteration while loops, break/continue/return, budget, cancellation, and rejection of static `whileTrue`.
 - **G3 (Structural foundation regression):**
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::structural_classification -- --nocapture` — 2 passed.
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic adts::structural_reflection -- --nocapture` — 2 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::structural_classification -- --nocapture` — 2 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic adts::structural_reflection -- --nocapture` — 2 passed.
 - **G4 (Runtime while / control compatibility):**
-  `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus control_flow_while_break_continue -- --nocapture` — 1 passed.
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic test_flow_graph_for_explicit_while_keeps_condition_and_backedge -- --nocapture` — 1 passed.
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic plain_while_uses_lexical_body_scope_without_fake_selector_occurrence -- --nocapture` — 1 passed.
-  `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic continue_state_feeds_header_not_direct_post_loop_exit -- --nocapture` — 1 passed.
+  `RUSTFLAGS='' cargo test -p telos-core --test language-corpus control_flow_while_break_continue -- --nocapture` — 1 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic test_flow_graph_for_explicit_while_keeps_condition_and_backedge -- --nocapture` — 1 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic plain_while_uses_lexical_body_scope_without_fake_selector_occurrence -- --nocapture` — 1 passed.
+  `RUSTFLAGS='' cargo test -p telos-semantic --test semantic continue_state_feeds_header_not_direct_post_loop_exit -- --nocapture` — 1 passed.
 - **G5 (P3 fixed-call Pack discriminator):**
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_calls_and_static_tuple_emit_no_pack_machinery -- --nocapture` — 1 passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_calls_and_static_tuple_emit_no_pack_machinery -- --nocapture` — 1 passed.
 - **G6 (Affected crates compile):**
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core -p phalcom-lsp --message-format=short` — passed.
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --no-run -p phalcom-semantic --test semantic --message-format=short` — passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core -p telos-lsp --message-format=short` — passed.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --no-run -p telos-semantic --test semantic --message-format=short` — passed.
 - **Diff hygiene:**
   `git diff --check` — passed.
 

@@ -24,7 +24,7 @@ Current-head checks passed after reconciliation: 35 library tests, four
 image-session/zero-copy tests and 13 round trips, plus both semantic compile
 checks. Push and observe the focused workflow. Next build a real SlotMap executable
 package over a current full Universe artifact; remove copied package source;
-load and run in a fresh process under `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`.
+load and run in a fresh process under `TELOS_DENY_SOURCE_BOOTSTRAP=1`.
 Compare output with source execution. Prove fresh-process/path determinism and
 hostile rejection with valid retry. Execute existing SHA-1 vectors on both VM
 routes. Broader gates and a final acceptance receipt remain separate work.

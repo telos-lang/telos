@@ -18,7 +18,7 @@ start a separate run for a later baseline.
 
 `benchmarks/perf003/run-profile.sh <workload> <level> [samples]` builds the
 feature-enabled example in release mode and starts a distinct OS process for
-each sample. It requires `PHALCOM_PERF_BASELINE_HEAD`, records the committed
+each sample. It requires `TELOS_PERF_BASELINE_HEAD`, records the committed
 HEAD, branch, dirty state, and active Rust toolchain, and writes JSON reports
 and exit codes under `target/perf/profiles/`. Profile output omits source text.
 
@@ -46,12 +46,12 @@ suite.
 
 ## Stored profiles
 
-Capture a process-level `phalcom-perf` sample, then attach the report with
-`phalcom-perf profile capture <profile.json>` stores a profile-only wall-time
-sample. `phalcom-perf profile attach <sample-run-id> --report <profile.json>`
+Capture a process-level `telos-perf` sample, then attach the report with
+`telos-perf profile capture <profile.json>` stores a profile-only wall-time
+sample. `telos-perf profile attach <sample-run-id> --report <profile.json>`
 stores a sidecar beside an external process-level run and checks revision and
-dirty-state identity. `phalcom-perf profile show` renders bounded top-N
-summaries; `phalcom-perf profile compare` reports compatibility, elapsed time,
+dirty-state identity. `telos-perf profile show` renders bounded top-N
+summaries; `telos-perf profile compare` reports compatibility, elapsed time,
 phase, counter, and query deltas plus derived metrics. Two separately captured
 B2 samples were successfully shown and compared; this was one pair, not a
 performance conclusion.
@@ -60,7 +60,7 @@ performance conclusion.
 
 The runner scripts passed syntax validation, the workload manifest parsed,
 and the observability library, feature-disabled and feature-enabled profile
-examples, and default/feature-enabled `phalcom-perf` targets passed `cargo
+examples, and default/feature-enabled `telos-perf` targets passed `cargo
 check`. Rust formatting and whitespace checks passed. The T12 stored-profile
 capture/show/compare workflow was exercised with two B2 reports. A five-mode
 B2 diagnostic matrix completed with five

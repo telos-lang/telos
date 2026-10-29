@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C3
 follows: LANG007.C3.P5
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-10-04
 prepared_against_revision: 8c3a98aab41ed8631e9f8746a6b29984cf77581d
 title: "Binding, Mutability, Field Lifecycle, and Corpus Cutover"
@@ -232,7 +232,7 @@ structural reflection.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 8c3a98aab41ed8631e9f8746a6b29984cf77581d
 relevant predecessor: LANG007.C3.P5 / closed LANG007.C3
@@ -273,9 +273,9 @@ Verified repository facts at planning time:
     semantic binding immutability.
 22. current LSP hover text explicitly describes `let` as mutable and
     initializer-less `let` as reading `None`.
-23. the `.ph` corpus is large enough that textual replacement is unsafe.
+23. the `.telos` corpus is large enough that textual replacement is unsafe.
 24. code search at the audited revision found essentially no canonical
-    `let mut`/`mut _field` usage in the `.ph` corpus.
+    `let mut`/`mut _field` usage in the `.telos` corpus.
 25. the repository contains a normative Luna plan schema and C3 Luna plans that
     should be followed.
 
@@ -308,8 +308,8 @@ Also read the live source files named under each task before editing them.
 Read current tests/guides for the directly affected subsystems only:
 
 ```text
-phalcom-core/tests/README.md
-phalcom-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
+telos-core/tests/README.md
+telos-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
 ```
 
 Read the current accepted binding/absence/class-field specifications as
@@ -373,8 +373,8 @@ When code implements old semantics, P1 intentionally changes it.
 
 | Concept | Current symbol/path | Owner | P1 treatment |
 |---|---|---|---|
-| Binding syntax | `phalcom-ast/src/ast.rs::BindingKind` | AST | extend to `LetMut`; normalize semantics |
-| Binding parser | `phalcom-ast/src/parser.rs` | parser | parse contextual `let mut` |
+| Binding syntax | `telos-ast/src/ast.rs::BindingKind` | AST | extend to `LetMut`; normalize semantics |
+| Binding parser | `telos-ast/src/parser.rs` | parser | parse contextual `let mut` |
 | Contextual `mut` | parser contextual-word helpers / `starts_mut_member` | parser | reuse; do not reserve globally |
 | Binding flow | `checker/flow/state.rs::BindingState` | semantic | add initialization axis |
 | Binding mutation | `FlowState::write` / `CheckingContext::write_existing` | semantic | mark initialized on valid write |
@@ -386,7 +386,7 @@ When code implements old semantics, P1 intentionally changes it.
 | Constructor exits | `finalize_instance_field_lifecycle` | semantic | strengthen to obligation |
 | Field signature | `signature.rs::FieldSemanticSignature` | semantic | reuse `mutable` |
 | Field fingerprint | `db/fingerprint.rs` | semantic | already hashes mutability |
-| Module surface | `phalcom-modules/src/interface.rs::DeclarationSurface` | modules | replace `is_const` ambiguity |
+| Module surface | `telos-modules/src/interface.rs::DeclarationSurface` | modules | replace `is_const` ambiguity |
 | Source binding kind | `source_index/scope.rs::SourceBindingKind` | semantic source index | add LetMut categories |
 | Local compiler mutability | `compiler/lib/scope.rs::Local::is_mutable` | compiler | consume normalized meaning |
 | Global compiler mutability | compiler global binding map | compiler | consume normalized meaning |
@@ -394,11 +394,11 @@ When code implements old semantics, P1 intentionally changes it.
 | Local read | `Bytecode::GetLocal` | VM | unchecked safe path |
 | Upvalue read | `Bytecode::GetUpvalue` | VM | checked when proof absent |
 | Global read | `Bytecode::GetGlobal` | VM | checked when proof absent |
-| Internal value tags | `phalcom-core/src/value/repr.rs::ValueTag` | runtime | likely binding-specific sentinel |
+| Internal value tags | `telos-core/src/value/repr.rs::ValueTag` | runtime | likely binding-specific sentinel |
 | Class layout | `compiler/lib/class_decl.rs` | compiler | explicit declarations only |
-| LSP wording | `phalcom-lsp/src/hover.rs` | tooling | update |
-| Semantic tokens | `phalcom-lsp/src/semantic_tokens.rs` | tooling | contextual `mut` |
-| VS Code fallback grammar | `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json` | tooling | update |
+| LSP wording | `telos-lsp/src/hover.rs` | tooling | update |
+| Semantic tokens | `telos-lsp/src/semantic_tokens.rs` | tooling | contextual `mut` |
+| VS Code fallback grammar | `tools/vstelos/syntaxes/telos.tmLanguage.json` | tooling | update |
 
 ---
 
@@ -742,64 +742,64 @@ Do not add:
 ## 11.1 Expected source areas
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-modules/src/interface.rs
-phalcom-modules/src/fingerprint.rs   (if interface fingerprint lives here)
+telos-modules/src/interface.rs
+telos-modules/src/fingerprint.rs   (if interface fingerprint lives here)
 
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/binding.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/field_lifecycle.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/signature.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/binding.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/field_lifecycle.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/signature.rs
 
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/bytecode.rs
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
 
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/semantic_tokens.rs
 
-phalcom-repl/src/highlighter.rs
-phalcom-repl/src/completer.rs   (only if keyword/contextual completion exists)
+telos-repl/src/highlighter.rs
+telos-repl/src/completer.rs   (only if keyword/contextual completion exists)
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 ```
 
 ## 11.2 Expected tests
 
 ```text
-phalcom-ast/tests/parser.rs
+telos-ast/tests/parser.rs
 
-phalcom-semantic/tests/semantic/capabilities/bindings.rs
-phalcom-semantic/tests/semantic/capabilities/fields.rs
+telos-semantic/tests/semantic/capabilities/bindings.rs
+telos-semantic/tests/semantic/capabilities/fields.rs
 flow-state unit tests near checker/flow/state.rs
 
-phalcom-core unit tests for Value/bytecode/dispatch
-phalcom-core language-corpus fixtures for bindings and fields
+telos-core unit tests for Value/bytecode/dispatch
+telos-core language-corpus fixtures for bindings and fields
 
-phalcom-lsp tests for hover / semantic tokens / compiler parity
-phalcom-repl focused highlighter/parser-completeness tests
+telos-lsp tests for hover / semantic tokens / compiler parity
+telos-repl focused highlighter/parser-completeness tests
 ```
 
 Create focused new test files if existing files would become unreasonably mixed.
@@ -895,7 +895,7 @@ Before relying on these assumptions, inspect the live repository.
 | `Bytecode::Nil` still pushes surface `None` | bytecode + dispatch | adapt to current implementation |
 | local read fusion still includes `InvokeLocal` | bytecode optimizer/dispatch | audit live fusions |
 | compiler still infers fields from assignment | `class_decl.rs` | if already removed, skip deletion but keep explicit-field tests |
-| module interface still uses `is_const` | `phalcom-modules/interface.rs` | replace live equivalent |
+| module interface still uses `is_const` | `telos-modules/interface.rs` | replace live equivalent |
 | constructor analysis still publishes normal exits | field lifecycle/body analysis | if not, consultation before inventing new lifecycle |
 | early-construction ordinary method calls remain possible | constructor lowering/dispatch | if statically prohibited already, verify and use proof instead of redundant runtime guard |
 | no class-init lifecycle exists | source/semantic/compiler | if one exists, use canonical lifecycle rather than declaration-default-only rule |
@@ -1039,12 +1039,12 @@ Do **not** run workspace tests after every task.
 After coherent semantic/runtime gates:
 
 ```text
-phalcom-ast test crate
-phalcom-semantic focused affected capability modules
-phalcom-modules crate tests
-phalcom-core affected language/runtime tests
-phalcom-lsp focused tests
-phalcom-repl focused tests
+telos-ast test crate
+telos-semantic focused affected capability modules
+telos-modules crate tests
+telos-core affected language/runtime tests
+telos-lsp focused tests
+telos-repl focused tests
 ```
 
 ## 16.3 CERTIFY MODE
@@ -1052,12 +1052,12 @@ phalcom-repl focused tests
 Only after migration and all focused P1 gates are green:
 
 ```text
-cargo test -p phalcom-ast
-cargo test -p phalcom-modules
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
-cargo test -p phalcom-repl
+cargo test -p telos-ast
+cargo test -p telos-modules
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
+cargo test -p telos-repl
 ```
 
 Run workspace-wide verification only if C4 checkpoint policy or repository
@@ -1189,8 +1189,8 @@ detect migration mistakes.
 AGENTS.md
 docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-handoff.md
-phalcom-core/tests/README.md
-phalcom-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
+telos-core/tests/README.md
+telos-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
 ```
 
 **Create if absent:**
@@ -1219,19 +1219,19 @@ T8 super validation or default lowering until this product is published.
 **Write-set:**
 
 ```text
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/tests/semantic/capabilities/fields.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-core/src/modules/compile.rs::compile_analyzed
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/tests/core/language/compiler/lowering_scenarios.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/tests/semantic/capabilities/fields.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-core/src/modules/compile.rs::compile_analyzed
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/tests/core/language/compiler/lowering_scenarios.rs
 ```
 
 Extend the canonical callable/snapshot product where it can represent this
@@ -1480,19 +1480,19 @@ T0 complete.
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/tests/parser.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 Touch `token.rs` / `lexer.rs` only if compilation mechanically requires it.
@@ -1621,10 +1621,10 @@ Names may follow local conventions.
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-ast --test parser let_mut -- --nocapture
-cargo test -p phalcom-ast --test parser initializer -- --nocapture
-cargo test -p phalcom-ast --test parser field -- --nocapture
-cargo check -p phalcom-ast
+cargo test -p telos-ast --test parser let_mut -- --nocapture
+cargo test -p telos-ast --test parser initializer -- --nocapture
+cargo test -p telos-ast --test parser field -- --nocapture
+cargo check -p telos-ast
 ```
 
 If enum exhaustiveness breaks downstream crates, use `cargo check` on direct
@@ -1733,18 +1733,18 @@ Preserve side and old slot order.
 
 ## Files
 
-Potentially every current `.ph` source/fixture/doc-example that is compiled or
+Potentially every current `.telos` source/fixture/doc-example that is compiled or
 treated as canonical source.
 
 Likely major roots:
 
 ```text
-phalcom-core/core/
+telos-core/core/
 examples/
-phalcom-core/tests/
-phalcom-semantic/tests/fixtures or inline source strings
-phalcom-lsp/tests/fixtures
-phalcom-repl tests/fixtures
+telos-core/tests/
+telos-semantic/tests/fixtures or inline source strings
+telos-lsp/tests/fixtures
+telos-repl tests/fixtures
 docs current code examples where canonical
 ```
 
@@ -1759,7 +1759,7 @@ Use an AST-aware or syntax-aware transformation.
 
 Acceptable implementation vehicles:
 
-- small temporary Rust migration tool using `phalcom-ast`;
+- small temporary Rust migration tool using `telos-ast`;
 - a retained repository migration utility if repository convention supports it;
 - structured script that uses parser ranges and applies non-overlapping edits
   from end-to-start.
@@ -1852,7 +1852,7 @@ identifier named mut where legal
 During migration:
 
 ```sh
-cargo check -p phalcom-ast
+cargo check -p telos-ast
 ```
 
 plus the migration tool's own exact test.
@@ -1863,7 +1863,7 @@ Do **not** run the full language corpus while the semantic flip is incomplete.
 
 ## Acceptance
 
-- active `.ph` corpus uses new runtime binding spellings;
+- active `.telos` corpus uses new runtime binding spellings;
 - active fields use new mutability spellings;
 - legacy inferred fields are explicitly declared;
 - layout parity passes;
@@ -1916,18 +1916,18 @@ on old runtime spelling.
 **Modify likely:**
 
 ```text
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/builder.rs
 
-phalcom-modules/src/interface.rs
-phalcom-modules/src/fingerprint.rs or actual interface fingerprint owner
+telos-modules/src/interface.rs
+telos-modules/src/fingerprint.rs or actual interface fingerprint owner
 
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/attributes.rs
 ```
 
 ## Required implementation shape
@@ -2056,9 +2056,9 @@ field_declaration_not_mislabeled_const
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic bindings -- --nocapture
-cargo test -p phalcom-modules -- --nocapture
-cargo check -p phalcom-core
+cargo test -p telos-semantic --test semantic bindings -- --nocapture
+cargo test -p telos-modules -- --nocapture
+cargo check -p telos-core
 ```
 
 If test filtering differs in live harness, run the smallest equivalent.
@@ -2122,14 +2122,14 @@ T3 mutability semantics are canonical.
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/binding.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/binding.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## Required implementation shape
@@ -2308,8 +2308,8 @@ changing_only_initialization_safety_changes_callable_product_fingerprint
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic binding_init -- --nocapture
-cargo test -p phalcom-semantic --test semantic bindings -- --nocapture
+cargo test -p telos-semantic binding_init -- --nocapture
+cargo test -p telos-semantic --test semantic bindings -- --nocapture
 ```
 
 Use exact live filters.
@@ -2365,18 +2365,18 @@ T4 publishes read safety.
 **Read/modify likely:**
 
 ```text
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/nil.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/error.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/heap/module.rs
-phalcom-core/src/heap/upvalue.rs
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/nil.rs
+telos-core/src/bytecode.rs
+telos-core/src/error.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/heap/module.rs
+telos-core/src/heap/upvalue.rs
 ```
 
 Audit optimizer/fusion code that transforms:
@@ -2575,11 +2575,11 @@ checked_getlocal_is_not_fused_into_unchecked_invoke_local
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-core uninitialized_binding -- --nocapture
-cargo test -p phalcom-core checked_local -- --nocapture
-cargo test -p phalcom-core checked_upvalue -- --nocapture
-cargo test -p phalcom-core checked_global -- --nocapture
-cargo test -p phalcom-core invoke_local -- --nocapture
+cargo test -p telos-core uninitialized_binding -- --nocapture
+cargo test -p telos-core checked_local -- --nocapture
+cargo test -p telos-core checked_upvalue -- --nocapture
+cargo test -p telos-core checked_global -- --nocapture
+cargo test -p telos-core invoke_local -- --nocapture
 ```
 
 Then one semantic-to-runtime fixture for Maybe.
@@ -2633,13 +2633,13 @@ Complete the runtime/static declaration split without implementing P2.
 Likely:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/source_index/*
-phalcom-modules/src/interface.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/attributes.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/source_index/*
+telos-modules/src/interface.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/attributes.rs
 ```
 
 ## Required implementation shape
@@ -2760,13 +2760,13 @@ Make explicit field declarations the sole stored-field authority.
 Likely:
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-ast/src/parser.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/diagnostic.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/expr.rs
 ```
 
 ## Required implementation shape
@@ -2847,8 +2847,8 @@ legacy_const_field_spelling_rejected_or_migration_diagnostic
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-core field_layout -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-core field_layout -- --nocapture
 ```
 
 Run layout parity harness again after inference deletion.
@@ -2908,24 +2908,24 @@ immutable-field invariant.
 Likely:
 
 ```text
-phalcom-semantic/src/checker/field_lifecycle.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/checker/field_lifecycle.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/semantic_shard.rs
 
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/bytecode.rs              (if checked field read opcode added)
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/bytecode.rs              (if checked field read opcode added)
+telos-core/src/vm/dispatch.rs
 ```
 
 ## T8-spec — Publish the accepted field/construction contract first
@@ -3093,7 +3093,7 @@ true on every successful normal construction path:
 Raw allocation may temporarily produce an instance whose immutable slots hold
 the private sentinel. It is not successfully constructed; checked immutable
 reads trap until its canonical initializer establishes the field. The raw
-sentinel must never surface as `None`, a Phalcom value, or an untyped value.
+sentinel must never surface as `None`, a Telos value, or an untyped value.
 
 ### 27.3 Constructor exit obligation
 
@@ -3255,9 +3255,9 @@ immutable class-side without initializer rejected when no class-init lifecycle
 ## Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-core immutable_field -- --nocapture
-cargo test -p phalcom-core constructor -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-core immutable_field -- --nocapture
+cargo test -p telos-core constructor -- --nocapture
 ```
 
 Run the exact early-self regression separately.
@@ -3334,16 +3334,16 @@ Core semantics green.
 Likely:
 
 ```text
-phalcom-semantic/src/diagnostic.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-semantic/src/diagnostic.rs
+telos-core/src/compiler/lib/error.rs
 
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/semantic_tokens.rs
 
-phalcom-repl/src/highlighter.rs
-phalcom-repl/src/completer.rs
+telos-repl/src/highlighter.rs
+telos-repl/src/completer.rs
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 
 current binding/class/value specs and C4 implementation records
 ```
@@ -3731,12 +3731,12 @@ Prove P1 integration across the directly affected crates.
 Use repository-specific flags from current guidance, approximately:
 
 ```sh
-cargo test -p phalcom-ast
-cargo test -p phalcom-modules
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
-cargo test -p phalcom-repl
+cargo test -p telos-ast
+cargo test -p telos-modules
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
+cargo test -p telos-repl
 ```
 
 If a crate has established narrower feature flags/environment requirements,
@@ -3855,7 +3855,7 @@ Search:
 
 ```sh
 rg -n 'BindingKind::(Let|Const)|kind == BindingKind|matches!\([^)]*BindingKind' \
-  phalcom-ast phalcom-modules phalcom-semantic phalcom-core phalcom-lsp phalcom-repl
+  telos-ast telos-modules telos-semantic telos-core telos-lsp telos-repl
 ```
 
 Classify each occurrence:
@@ -3882,7 +3882,7 @@ Search:
 
 ```sh
 rg -n 'let.*mutable|mutable.*let|const.*immutable|uninitialized.*None|reads.*None' \
-  phalcom-* docs tools examples
+  telos-* docs tools examples
 ```
 
 Classify current versus historical docs.
@@ -3893,7 +3893,7 @@ Search:
 
 ```sh
 rg -n 'collect_assigned_fields|assigned_fields|implicit field|const_fields' \
-  phalcom-core phalcom-semantic
+  telos-core telos-semantic
 ```
 
 No assignment-derived layout remains after T7.
@@ -3903,7 +3903,7 @@ No assignment-derived layout remains after T7.
 Search:
 
 ```sh
-rg -n 'GetLocal|InvokeLocal|GetUpvalue|GetGlobal' phalcom-core/src
+rg -n 'GetLocal|InvokeLocal|GetUpvalue|GetGlobal' telos-core/src
 ```
 
 Every transformation must preserve checked/unchecked semantics.

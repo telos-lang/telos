@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The `modules` crate (`phalcom-modules/src/lib.rs`) is the project and module-graph layer in Phalcom. It doesn't implement the VM or parser; instead, it models how projects are discovered, modules are named, imports resolve, and interfaces and dependencies are tracked.
+The `modules` crate (`telos-modules/src/lib.rs`) is the project and module-graph layer in Telos. It doesn't implement the VM or parser; instead, it models how projects are discovered, modules are named, imports resolve, and interfaces and dependencies are tracked.
 
 ## Main responsibilities
 
@@ -16,21 +16,21 @@ The `modules` crate (`phalcom-modules/src/lib.rs`) is the project and module-gra
 - **Linking** — bind module symbols, assign global binding IDs, track module-level layouts
 - **Dependency graphs** — maintain reference, semantic, and runtime dependency graphs
 
-The crate root re-exports the major types (see [lib.rs](../../../phalcom-modules/src/lib.rs)), making it the central coordination layer for module semantics.
+The crate root re-exports the major types (see [lib.rs](../../../telos-modules/src/lib.rs)), making it the central coordination layer for module semantics.
 
 ## Core submodules
 
 | Module | Responsibility | Key Types |
 |--------|-----------------|----------|
-| [identity.rs](../../../phalcom-modules/src/identity.rs) | Semantic identity for projects, modules, source units | `ResolvedProjectId`, `ModuleId`, `ModulePath`, `ModuleComponent` |
-| [project.rs](../../../phalcom-modules/src/project.rs) | Project resolution and universe | `ResolvedProject`, `ProjectUniverse` |
-| [manifest.rs](../../../phalcom-modules/src/manifest.rs) | Manifest parsing and validation | `ProjectManifest`, `ValidatedProjectManifest`, `DependencySpec` |
-| [source.rs](../../../phalcom-modules/src/source.rs) | Source provider abstraction | `SourceProvider`, `SourceUnit`, `ModuleKind` |
-| [resolver.rs](../../../phalcom-modules/src/resolver.rs) | Import resolution and validation | `ModuleResolver`, `ImportResolutionTrace` |
-| [interface.rs](../../../phalcom-modules/src/interface.rs) | Interface extraction and linking targets | `UnlinkedModuleInterface`, `InterfaceBuilder` |
-| [linker.rs](../../../phalcom-modules/src/linker.rs) | Symbol binding and module linking | `ModuleLinker`, `LinkedModule`, `SymbolId`, `GlobalBindingId` |
-| [graph.rs](../../../phalcom-modules/src/graph.rs) | Dependency graph structures | `ReferenceGraph`, `SemanticGraph`, `RuntimeDependencyGraph` |
-| [session.rs](../../../phalcom-modules/src/session.rs) | Workspace sessions and incremental updates | `WorkspaceModuleSession`, `WorkspaceSourceMutation` |
+| [identity.rs](../../../telos-modules/src/identity.rs) | Semantic identity for projects, modules, source units | `ResolvedProjectId`, `ModuleId`, `ModulePath`, `ModuleComponent` |
+| [project.rs](../../../telos-modules/src/project.rs) | Project resolution and universe | `ResolvedProject`, `ProjectUniverse` |
+| [manifest.rs](../../../telos-modules/src/manifest.rs) | Manifest parsing and validation | `ProjectManifest`, `ValidatedProjectManifest`, `DependencySpec` |
+| [source.rs](../../../telos-modules/src/source.rs) | Source provider abstraction | `SourceProvider`, `SourceUnit`, `ModuleKind` |
+| [resolver.rs](../../../telos-modules/src/resolver.rs) | Import resolution and validation | `ModuleResolver`, `ImportResolutionTrace` |
+| [interface.rs](../../../telos-modules/src/interface.rs) | Interface extraction and linking targets | `UnlinkedModuleInterface`, `InterfaceBuilder` |
+| [linker.rs](../../../telos-modules/src/linker.rs) | Symbol binding and module linking | `ModuleLinker`, `LinkedModule`, `SymbolId`, `GlobalBindingId` |
+| [graph.rs](../../../telos-modules/src/graph.rs) | Dependency graph structures | `ReferenceGraph`, `SemanticGraph`, `RuntimeDependencyGraph` |
+| [session.rs](../../../telos-modules/src/session.rs) | Workspace sessions and incremental updates | `WorkspaceModuleSession`, `WorkspaceSourceMutation` |
 
 ## Design philosophy
 
@@ -46,4 +46,4 @@ The crate root re-exports the major types (see [lib.rs](../../../phalcom-modules
 
 ## Mental model
 
-Think of the crate as the **namespace and dependency backbone** for Phalcom: it knows which project owns a module, which import roots are legal, how a module path maps to a file or package surface, and which dependencies must be tracked for interface checks versus runtime initialization.
+Think of the crate as the **namespace and dependency backbone** for Telos: it knows which project owns a module, which import roots are legal, how a module path maps to a file or package surface, and which dependencies must be tracked for interface checks versus runtime initialization.

@@ -7,8 +7,8 @@ diagnostics or source spans.
 
 ## Write set
 
-- `phalcom-ast/src/{token.rs,lexer.rs,ast.rs,parser.rs}`: typed literal tokens, `**`, AST binary op.
-- `phalcom-core/src/compiler/lib/{expr.rs,patterns.rs}` plus span-bearing bytecode emission.
+- `telos-ast/src/{token.rs,lexer.rs,ast.rs,parser.rs}`: typed literal tokens, `**`, AST binary op.
+- `telos-core/src/compiler/lib/{expr.rs,patterns.rs}` plus span-bearing bytecode emission.
 - lexer/parser/compiler tests and negative fixtures.
 
 ## Steps

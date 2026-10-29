@@ -10,7 +10,7 @@ use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey};
 use crate::route::Router;
 use crate::{CompilerDiagnostic, PackageLabel, SiteDiagnostic};
-use phalcom_compiler_artifact::presentation::{
+use telos_compiler_artifact::presentation::{
     DocumentationCoverageV1, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocReferenceV1,
 };
 use std::collections::BTreeMap;
@@ -368,7 +368,7 @@ fn render_examples(w: &mut HtmlWriter, entry: &Entry<'_>) {
             Some(class) => w.open("pre", &[]).open("code", &[("class", class)]),
             None => w.open("pre", &[]).open("code", &[]),
         };
-        let lexed = if example.language.is_empty() || crate::highlight::is_phalcom_language(&example.language) {
+        let lexed = if example.language.is_empty() || crate::highlight::is_telos_language(&example.language) {
             crate::highlight::highlight(&example.source)
         } else {
             None

@@ -1,7 +1,7 @@
 # Current Tree Baseline — Toolchain Program
 
 **Status:** Audited baseline  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Remote branch:** `main`  
 **Revision inspected:** `a563731a709c23dcf44e5f7a54221da5a7eff28c`  
 **Date:** 2026-10-25
@@ -148,7 +148,7 @@ Some test/harness output uses direct `println!`.
 
 This is a vertical-slice implementation, not the target diagnostic architecture.
 
-The repository already has `phalcom-diagnostics`; future Archon surfaces should convert typed domain errors into that shared diagnostic representation.
+The repository already has `telos-diagnostics`; future Archon surfaces should convert typed domain errors into that shared diagnostic representation.
 
 ---
 
@@ -178,7 +178,7 @@ The registry implementation should replace the unavailable branch with actual Ar
 
 ## Existing manifest dependency model
 
-`phalcom-modules/src/manifest.rs` already has:
+`telos-modules/src/manifest.rs` already has:
 
 ```rust
 pub enum DependencySpec {
@@ -215,7 +215,7 @@ Default output remains under a project target directory.
 
 ## Current registry representation in core
 
-`phalcom-core` already represents registry origin.
+`telos-core` already represents registry origin.
 
 `PackageOrigin::Registry` carries:
 
@@ -237,7 +237,7 @@ This is important: core plan validation already expects real immutable registry 
 
 ## Current `ResolvedBuildPlan`
 
-`phalcom-core/src/toolchain/plan.rs` already models:
+`telos-core/src/toolchain/plan.rs` already models:
 
 ```text
 ResolvedToolchainAuthority
@@ -451,7 +451,7 @@ This means rich inspection should decode existing typed wire authority rather th
 The repository already has:
 
 ```text
-phalcom-diagnostics
+telos-diagnostics
 ```
 
 with:

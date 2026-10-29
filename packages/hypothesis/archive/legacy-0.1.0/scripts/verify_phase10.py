@@ -25,30 +25,30 @@ def reject(source: str, marker: str, context: str) -> None:
 
 def check_tests() -> None:
     required = {
-        "tests/strategies/derived_data.ph",
-        "tests/strategies/sealed_variants.ph",
-        "tests/strategies/recursive_variants.ph",
-        "tests/strategies/derived_generic_fields.ph",
-        "tests/strategies/resolution_path.ph",
-        "tests/strategies/constrained_constructor.ph",
-        "tests/strategies/annotated_strategy.ph",
-        "tests/strategies/custom_registration_precedence.ph",
-        "tests/property/inferred_domain_models.ph",
+        "tests/strategies/derived_data.telos",
+        "tests/strategies/sealed_variants.telos",
+        "tests/strategies/recursive_variants.telos",
+        "tests/strategies/derived_generic_fields.telos",
+        "tests/strategies/resolution_path.telos",
+        "tests/strategies/constrained_constructor.telos",
+        "tests/strategies/annotated_strategy.telos",
+        "tests/strategies/custom_registration_precedence.telos",
+        "tests/property/inferred_domain_models.telos",
     }
     missing = sorted(path for path in required if not (ROOT / path).is_file())
     if missing:
         raise AssertionError("missing Phase 10 fixtures: " + ", ".join(missing))
-    require(read("tests/strategies/derived_data.ph"), "@arbitrary", "data fixture")
-    require(read("tests/strategies/sealed_variants.ph"), "sealed(Token", "sealed fixture")
-    require(read("tests/strategies/recursive_variants.ph"), "generationSize: 0", "recursive fixture")
-    require(read("tests/strategies/resolution_path.ph"), "resolution path", "path fixture")
-    require(read("tests/strategies/constrained_constructor.ph"), "custom strategy", "contract fixture")
-    require(read("tests/strategies/annotated_strategy.ph"), "@strategy(UserId)", "provider fixture")
-    require(read("tests/property/inferred_domain_models.ph"), "@Given", "inference fixture")
+    require(read("tests/strategies/derived_data.telos"), "@arbitrary", "data fixture")
+    require(read("tests/strategies/sealed_variants.telos"), "sealed(Token", "sealed fixture")
+    require(read("tests/strategies/recursive_variants.telos"), "generationSize: 0", "recursive fixture")
+    require(read("tests/strategies/resolution_path.telos"), "resolution path", "path fixture")
+    require(read("tests/strategies/constrained_constructor.telos"), "custom strategy", "contract fixture")
+    require(read("tests/strategies/annotated_strategy.telos"), "@strategy(UserId)", "provider fixture")
+    require(read("tests/property/inferred_domain_models.telos"), "@Given", "inference fixture")
 
 
 def check_attributes() -> None:
-    source = read("src/strategies/attributes.ph")
+    source = read("src/strategies/attributes.telos")
     for marker in (
         "class arbitrary extends Attribute",
         "class strategy extends Attribute",
@@ -61,7 +61,7 @@ def check_attributes() -> None:
 
 
 def check_constructor_derivation() -> None:
-    source = read("src/strategies/derivation.ph")
+    source = read("src/strategies/derivation.telos")
     for marker in (
         "class _ConstructorStrategy",
         "class _DerivedStrategy",
@@ -80,7 +80,7 @@ def check_constructor_derivation() -> None:
 
 
 def check_registry_precedence_and_paths() -> None:
-    source = read("src/strategies/registry.ph")
+    source = read("src/strategies/registry.telos")
     for marker in (
         "register(type: Any, strategy: Strategy<Any>)",
         "register(type: Any, use: Strategy<Any>)",
@@ -102,7 +102,7 @@ def check_registry_precedence_and_paths() -> None:
 
 
 def check_sealed_recursion() -> None:
-    source = read("src/strategies/derivation.ph")
+    source = read("src/strategies/derivation.telos")
     for marker in (
         "stableVariants",
         "terminalVariants",
@@ -118,12 +118,12 @@ def check_sealed_recursion() -> None:
 
 
 def check_facade_docs_examples() -> None:
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     docs = read("docs/inference.md")
     design = read("docs/design/phase-10-derivation.md")
-    derived = read("examples/derived_data.ph")
-    recursive = read("examples/recursive_expression.ph")
-    manifest = read("phalcom.toml")
+    derived = read("examples/derived_data.telos")
+    recursive = read("examples/recursive_expression.telos")
+    manifest = read("telos.toml")
     for marker in (
         'import strategyAttributes from "strategies/attributes"',
         "const arbitrary = strategyAttributes.arbitrary",
@@ -144,22 +144,22 @@ def check_facade_docs_examples() -> None:
 
 def check_privacy_imports_placeholders() -> None:
     public = {"arbitrary", "strategy", "StrategyRegistry", "StrategyBase", "Draw"}
-    for path in sorted((ROOT / "src/strategies").glob("*.ph")):
+    for path in sorted((ROOT / "src/strategies").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
             if class_name not in public and not class_name.startswith("_") and class_name not in {"Gen"}:
                 raise AssertionError(f"internal strategy class is not private-prefixed: {class_name}")
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            if not (ROOT / "src" / f"{module}.ph").exists():
+            if not (ROOT / "src" / f"{module}.telos").exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:
         raise AssertionError("missing internal imports: " + ", ".join(missing))
     reject(read("docs/inference.md"), "Automatic data-class and sealed-variant derivation remains deferred", "deferred derivation text")
-    reject(read("examples/derived_data.ph"), "Reserved for the Phase 10", "derived example placeholder")
-    reject(read("examples/recursive_expression.ph"), "Reserved for the Phase 10", "recursive example placeholder")
+    reject(read("examples/derived_data.telos"), "Reserved for the Phase 10", "derived example placeholder")
+    reject(read("examples/recursive_expression.telos"), "Reserved for the Phase 10", "recursive example placeholder")
 
 
 def main() -> int:

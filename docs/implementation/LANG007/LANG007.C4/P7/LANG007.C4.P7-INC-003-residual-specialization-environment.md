@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: LANG007.C4.P7
 - Task/Gate: T7 / G7
-- Repository: /Users/altunhasanli/dev/phalcom/phalcom
+- Repository: /Users/altunhasanli/dev/telos/telos
 - Branch: main
 - Starting revision: 3f8cd71358b5c5155ac0a92c7ab232e5a86c4fb6
 - Working-tree base revision: 3f8cd71358b5c5155ac0a92c7ab232e5a86c4fb6
@@ -74,11 +74,11 @@ active application / branch proof environment
 
 Relevant live definitions include:
 
-- `phalcom-semantic/src/static_eval/residual.rs` — residual payloads and
+- `telos-semantic/src/static_eval/residual.rs` — residual payloads and
   interning API;
-- `phalcom-semantic/src/static_eval/application.rs` — current normalized
+- `telos-semantic/src/static_eval/application.rs` — current normalized
   environment key;
-- `phalcom-semantic/src/static_eval/machine.rs` — residual creation and
+- `telos-semantic/src/static_eval/machine.rs` — residual creation and
   application completion;
 - `docs/implementation/LANG007/LANG007.C4/P7/LANG007.C4.P7-luna-patch-grade-implementation-plan.md`
   §§6.3, 18.1, and T7.
@@ -107,21 +107,21 @@ first amendment.
 Follow-up review evidence against the partial implementation:
 
 - `effective_specialization_environment` at
-  `phalcom-semantic/src/static_eval/machine.rs:949-1012` currently merges every
+  `telos-semantic/src/static_eval/machine.rs:949-1012` currently merges every
   active frame strictly, so recursive re-entry with a changed value for the
   same formal is rejected.
 - `active_generic_evidence` at
-  `phalcom-semantic/src/static_eval/machine.rs:2956-2991` consumes canonical
+  `telos-semantic/src/static_eval/machine.rs:2956-2991` consumes canonical
   parameter bindings and equality/subtype facts; it ignores local bindings,
   local equalities, and `HasMember`.
 - `resolve_type_term_bounded` at
-  `phalcom-semantic/src/static_eval/machine.rs:2993-3025` consumes canonical
+  `telos-semantic/src/static_eval/machine.rs:2993-3025` consumes canonical
   parameter bindings and equalities; it ignores checker-local structures.
 - `StaticSpecializationEnvironmentKey::new` at
-  `phalcom-semantic/src/static_eval/application.rs:116-126` constructs a key
+  `telos-semantic/src/static_eval/application.rs:116-126` constructs a key
   without normalization. No repository call site was found.
 - `StaticResidualStore::content_fingerprint` at
-  `phalcom-semantic/src/static_eval/residual.rs:389-395` claims allocation
+  `telos-semantic/src/static_eval/residual.rs:389-395` claims allocation
   order independence but hashes `TypeId` and `StaticValueRef` directly; its
   supported contract must be explicitly store-lineage-local.
 - The plan requires cold exact/open-specialized semantic parity, idempotence,
@@ -220,7 +220,7 @@ remains excluded.
 
 The active plan records the follow-up amendment in T7 and clarifies §21.3's
 fingerprint boundary. Source work remains paused at the consultation gate.
-`RUSTFLAGS='' cargo check -p phalcom-semantic --tests` now passes after
+`RUSTFLAGS='' cargo check -p telos-semantic --tests` now passes after
 mechanical import, iterator, and enum-pattern updates. No tests were executed.
 T7/G7 remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
 
@@ -302,6 +302,6 @@ positions and branch-proof precedence. After later specialization, closed
 branch refinements are checked through the existing type proof authority;
 contradictory or unproven refinements are discarded.
 
-`RUSTFLAGS='' cargo check -p phalcom-semantic` passed for the corrective diff.
+`RUSTFLAGS='' cargo check -p telos-semantic` passed for the corrective diff.
 No behavioral tests were run for these review corrections; the earlier G7
 evidence predates them, so these paths remain behaviorally unverified.

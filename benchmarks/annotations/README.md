@@ -1,9 +1,9 @@
 # Annotation showcase (design-only, **not** a runnable benchmark)
 
-This directory exists to show the **full Phalcom annotation surface** in one
+This directory exists to show the **full Telos annotation surface** in one
 place, documented with [Phaldoc](../../docs/spec/experimental/doc-comments-phaldoc.md).
 It is deliberately **not** under [`benchmarks/math/`](../math/), because
-[`run.sh`](../math/run.sh) globs every `*.ph` in that directory and would try to
+[`run.sh`](../math/run.sh) globs every `*.telos` in that directory and would try to
 execute these files — which cannot lex today.
 
 ## Why it doesn't run
@@ -14,12 +14,12 @@ Two independent things are unbuilt on the current tree:
    `Token::At` in the lexer and the desugar pass
    ([annotations-core.md](../../docs/spec/experimental/annotations-core.md)) — all
    still *Proposed*. A `@requires(x > 0)` line lexes as `/` `@` … garbage today.
-2. **The Phaldoc doc generator** (`phalcom doc`) does not exist yet. The `///` /
+2. **The Phaldoc doc generator** (`telos doc`) does not exist yet. The `///` /
    `//!` comments *are* inert (they are `//`-prefixed trivia — see
-   [`lexer.rs:88`](../../phalcom-ast/src/lexer.rs)), but nothing harvests them.
+   [`lexer.rs:88`](../../telos-ast/src/lexer.rs)), but nothing harvests them.
 
-So [`showcase.ph`](showcase.ph) is a **visual specimen**: it is what idiomatic,
-fully-annotated Phalcom is intended to look like once both land. Do not add it to
+So [`showcase.telos`](showcase.telos) is a **visual specimen**: it is what idiomatic,
+fully-annotated Telos is intended to look like once both land. Do not add it to
 CI or `run.sh` until the `@` lexer is in.
 
 ## The one rule it demonstrates
@@ -33,7 +33,7 @@ Phaldoc §8.1 — **prose and attributes never restate each other**:
 `deposit`'s `///` never says "amount must be positive" — that fact lives only in
 `@requires(amount > 0)`, and the doc tool harvests it (Eiffel's contract view).
 
-## What `phalcom doc` would render for `deposit(_)`
+## What `telos doc` would render for `deposit(_)`
 
 Harvesting the two layers per Phaldoc §8.2 produces:
 
@@ -64,4 +64,4 @@ shown regardless because contract metadata is retained in every mode
 
 | File | Shows |
 |---|---|
-| [`showcase.ph`](showcase.ph) | `@requires`/`@ensures`/`@invariant` (DbC), `@construct` + `@get`/`@set` (layout), `data` case declarations (ADTs + exhaustive `match`), `@observable`/`@computed` (reactive) — each wrapped in Phaldoc `///`/`//!` |
+| [`showcase.telos`](showcase.telos) | `@requires`/`@ensures`/`@invariant` (DbC), `@construct` + `@get`/`@set` (layout), `data` case declarations (ADTs + exhaustive `match`), `@observable`/`@computed` (reactive) — each wrapped in Phaldoc `///`/`//!` |

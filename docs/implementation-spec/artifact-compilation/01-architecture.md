@@ -23,9 +23,9 @@ covers compiler-only package artifacts.
 | Concern | Today | Anchor (greppable) |
 |---|---|---|
 | Artifact container | Four required sections: module world, semantic world, query image, metadata; executable optional | `TeloscContainerBuilder`, `SectionKind` |
-| Module world wire | V2 rows + V3 witnesses + V4 bootstrap contract. Every module reference is a dense `ArtifactModuleId` | `ModuleWorldV2`, `ModuleWorldV3`, `ModuleWorldV4` in `phalcom-compiler-artifact/src/module_world.rs` |
+| Module world wire | V2 rows + V3 witnesses + V4 bootstrap contract. Every module reference is a dense `ArtifactModuleId` | `ModuleWorldV2`, `ModuleWorldV3`, `ModuleWorldV4` in `telos-compiler-artifact/src/module_world.rs` |
 | Module world projection | Universe only. Rejects `ProjectIdentity::Resolved`, hard-codes `Builtin{universe,0.1.0}` | `project_module_world`, `project_executable_module_world_with_ids` |
-| Closed-world guard | `portable_id` fails on any module outside the artifact | `portable_id` in `phalcom-modules/src/compiler_artifact.rs` |
+| Closed-world guard | `portable_id` fails on any module outside the artifact | `portable_id` in `telos-modules/src/compiler_artifact.rs` |
 | Semantic world wire | Uses stable refs (`StableModuleRef`, `StableDeclarationRef`, …), not dense indices | `SemanticWorldV4` |
 | Query image wire | Uses stable refs; dependencies on non-owned queries become fingerprint evidence | `QueryImageV4`, `export_query_image_v4_scoped` |
 | Ownership scoping | Slices A–D: scope, roots, semantic export, query export | `ArtifactProjectionScope`, `register_semantic_world_roots_scoped`, `export_semantic_world_v4_scoped`, `export_query_image_v4_scoped` |
@@ -110,11 +110,11 @@ when its tests are green.
 
 | Crate | New responsibility |
 |---|---|
-| `phalcom-compiler-artifact` | `ModuleWorldV5` wire types, encode/decode, local validation, portable fingerprint, V4→V5 lift; container accepts schema 5. |
-| `phalcom-modules` | Package module-world projection (`project_package_module_world_v5`); V5 loader against an `ExternalModuleAuthority`; foreign-owner guards retained. |
-| `phalcom-type-meta` / `phalcom-semantic` (metadata) | Publishing-identity override in `StableIdentityContext`. |
-| `phalcom-semantic` (artifact) | Identity context threaded through export; `StableOwnerCatalog` checks external module existence. |
-| `phalcom-core` | Package compiler image capture, `build_package_telosc`, composition passes earlier-generation authority to each package load, SlotMap proof tests. |
+| `telos-compiler-artifact` | `ModuleWorldV5` wire types, encode/decode, local validation, portable fingerprint, V4→V5 lift; container accepts schema 5. |
+| `telos-modules` | Package module-world projection (`project_package_module_world_v5`); V5 loader against an `ExternalModuleAuthority`; foreign-owner guards retained. |
+| `telos-type-meta` / `telos-semantic` (metadata) | Publishing-identity override in `StableIdentityContext`. |
+| `telos-semantic` (artifact) | Identity context threaded through export; `StableOwnerCatalog` checks external module existence. |
+| `telos-core` | Package compiler image capture, `build_package_telosc`, composition passes earlier-generation authority to each package load, SlotMap proof tests. |
 
 ## 6. Non-goals
 

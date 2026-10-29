@@ -1,6 +1,6 @@
 # Objects, Classes, Metaclasses, and Message Dispatch
 
-This is the central dynamic-semantic chapter for Phalcom. The object model and selector model define ordinary computation; typing and tooling must describe this behavior rather than inventing another dispatch system.
+This is the central dynamic-semantic chapter for Telos. The object model and selector model define ordinary computation; typing and tooling must describe this behavior rather than inventing another dispatch system.
 
 ## 1. Core object relations
 
@@ -19,7 +19,7 @@ Instance-side and class-side dispatch therefore use the same lookup concept on d
 
 ## 2. Selector identity
 
-A selector is not merely base text `foo`. It encodes the message call shape according to Phalcom selector rules: arity, positional slots, labels, accessor/index kind, and other ratified structure.
+A selector is not merely base text `foo`. It encodes the message call shape according to Telos selector rules: arity, positional slots, labels, accessor/index kind, and other ratified structure.
 
 Critical rule:
 
@@ -27,7 +27,7 @@ Critical rule:
 type annotations ∉ selector identity
 ```
 
-Two methods cannot become distinct ordinary dispatch targets merely because parameter type metadata differs unless Phalcom explicitly introduces another dispatch mechanism.
+Two methods cannot become distinct ordinary dispatch targets merely because parameter type metadata differs unless Telos explicitly introduces another dispatch mechanism.
 
 ## 3. Dispatch inputs
 
@@ -49,7 +49,7 @@ Caching may add versions/epochs, but those are implementation details.
 
 For:
 
-```phalcom
+```telos
 obj.move(dx, to: destination)
 ```
 
@@ -123,7 +123,7 @@ receiver = classObject(C)
 lookupStart = classOf(receiver) = metaclassOf(C)
 ```
 
-The metaclass hierarchy parallels class inheritance according to Phalcom object-model rules. This keeps constructors and class methods inside ordinary object semantics.
+The metaclass hierarchy parallels class inheritance according to Telos object-model rules. This keeps constructors and class methods inside ordinary object semantics.
 
 ## 9. Constructors
 
@@ -143,7 +143,7 @@ Do not infer these from current VM sequence.
 
 These may have different selector encodings while sharing ordinary send semantics. For setter-like source:
 
-```phalcom
+```telos
 obj.name = value
 ```
 
@@ -199,7 +199,7 @@ Enumeration is not authority. Reifying a private method must not automatically g
 
 ## 14. Closed source classes versus reflective mutation
 
-Phalcom source classes are closed under current design, but reflective APIs may still mutate method tables. Distinguish:
+Telos source classes are closed under current design, but reflective APIs may still mutate method tables. Distinguish:
 
 - source-level reopening;
 - reflective install/replace;
@@ -228,7 +228,7 @@ Inlining a send is sound only under sufficient guards.
 
 For:
 
-```phalcom
+```telos
 x + y
 ```
 
@@ -238,7 +238,7 @@ Boolean-control inlining must preserve lazy block invocation and errors.
 
 ## 17. Families and method families
 
-Preserve Phalcom's distinction:
+Preserve Telos's distinction:
 
 ```text
 Family
@@ -286,7 +286,7 @@ Private/protected/internal access should be defined by lexical/source authority 
 
 Assume:
 
-```phalcom
+```telos
 class A {
   f() { return "A:" + self.g() }
   g() { return "A.g" }

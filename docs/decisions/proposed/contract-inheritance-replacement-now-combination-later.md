@@ -35,7 +35,7 @@ one class, and classes are closed (PDR-0001) — there is no re-weaving a
 parent's compiled method per subclass, and no post-hoc weave into an
 already-defined class. Eiffel's `require else`/`ensure then` combination is
 a *runtime* discipline: it needs the parent's predicates available as values
-at check time. Phalcom's predicates currently exist only as woven bytecode —
+at check time. Telos's predicates currently exist only as woven bytecode —
 DEF-11 (metadata emission) is precisely the missing reification.
 
 ## Decision
@@ -60,7 +60,7 @@ DEF-11 (metadata emission) is precisely the missing reification.
    conjunction (`ensure then`), computed per selector at class-definition
    time (chains are frozen — PDR-0001 — so the combined predicate list is
    stable and cacheable; no per-send chain walk). That is Eiffel's rule
-   arriving on Phalcom's own terms: definition-time composition, runtime
+   arriving on Telos's own terms: definition-time composition, runtime
    evaluation, zero cost for uncontracted hierarchies.
 4. **Trigger, not schedule.** Ruling 3 is design direction, not a scheduled
    unit; it activates when DEF-11 lands, as its own record with the

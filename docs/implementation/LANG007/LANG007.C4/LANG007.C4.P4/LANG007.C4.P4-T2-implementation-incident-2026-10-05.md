@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C4`
 - Plan: `LANG007.C4.P4`
 - Task/Gate: T2, canonical row/store/tail migration
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: not recorded when this interrupted, already-dirty T2 continuation began
 - Current revision: `419ec6e6` (working tree contains uncommitted implementation changes)
@@ -36,7 +36,7 @@ corrections were local representation mismatches.
 T2 migrates canonical and scoped rows to `FieldKey` and typed anonymous tails.
 The existing metadata schema remains name-only during this task: the exporter
 may project Symbol keys and exact Symbol tail domains, but must reject other
-keys/domains. Lossless tagged metadata is assigned to T8; `phalcom-type-meta`
+keys/domains. Lossless tagged metadata is assigned to T8; `telos-type-meta`
 must not be changed as a T2 compile workaround. T2 may complete with supported
 literal keys and tested fail-closed handling for unsupported computed keys;
 T7.0 owns the later type/pattern checker-product bridge and CV-10B.
@@ -46,7 +46,7 @@ T7.0 owns the later type/pattern checker-product bridge and CV-10B.
 The T2 migration exposed compile errors at generic row-equation and legacy
 metadata boundaries. After the exporter was changed to preserve the legacy
 Symbol-only contract and the row fallback was kept on canonical `TypeId` terms,
-`cargo check -p phalcom-semantic` completed successfully with warnings and no
+`cargo check -p telos-semantic` completed successfully with warnings and no
 errors. The follow-up check after removing an unused scoped export helper and
 unreachable substitution match arms also completed successfully. No tests were
 run during this continuation, and the current working tree remains dirty.
@@ -56,7 +56,7 @@ run during this continuation, and the current working tree remains dirty.
 Command:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --message-format=short
 ```
 
 Observed: the latest run after cleanup ended with
@@ -79,7 +79,7 @@ type-form Record annotation
   -> MetadataExporter legacy compatibility projection
 ```
 
-Relevant files are `phalcom-semantic/src/types/annotation.rs`,
+Relevant files are `telos-semantic/src/types/annotation.rs`,
 `types/row.rs`, `types/row_solver.rs`, `checker/row_inference.rs`,
 `checker/inference.rs`, and `metadata/export.rs`.
 
@@ -89,7 +89,7 @@ Relevant files are `phalcom-semantic/src/types/annotation.rs`,
   key/value types through TypeStore, scoped types, substitution, inference, and
   downstream consumers.
 - `metadata/export.rs` adds explicit errors for non-Symbol keys and non-Symbol
-  remainder domains; it leaves `phalcom-type-meta` unchanged.
+  remainder domains; it leaves `telos-type-meta` unchanged.
 - The fallback row solver continues to receive canonical `TypeId` rows. Those
   tails are lifted to inference terms only when compared against inference
   records.
@@ -101,7 +101,7 @@ Relevant files are `phalcom-semantic/src/types/annotation.rs`,
   successful semantic crate check after the final warning cleanup.
 - The successful check reported 25 warnings and no compiler errors.
 - No tests were run during this continuation.
-- `phalcom-type-meta` has no working-tree changes.
+- `telos-type-meta` has no working-tree changes.
 
 ## 10. Implementer's causal hypothesis
 

@@ -1,6 +1,6 @@
 # Whole-Lane Rest Inference — Post-Implementation Audit
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Audited revision:** `22cf74739a59fe178c0e3c1bb75c258a14327535`
 **Commit:** `feat(semantic): support whole-lane rest inference`
 **Baseline parent:** `fb24f981ae6ab5614c131ee4636f2e2830252ae0`
@@ -38,7 +38,7 @@ The implementation should be repaired in place rather than reverted.
 
 ## 1.1 Contextual syntax design is correct
 
-`phalcom-ast/src/ast.rs:1985-2053` introduces:
+`telos-ast/src/ast.rs:1985-2053` introduces:
 
 ```rust
 pub enum ParameterAnnotationSyntax {
@@ -49,7 +49,7 @@ pub enum ParameterAnnotationSyntax {
 
 This is the right representation. It avoids contaminating general `TypeAnnotationExpr` with an expansion construct that is not itself a proper type.
 
-`phalcom-ast/src/parser.rs:6430-6445` parses `*P`, `**P`, and `***P` only through the parameter-annotation grammar:
+`telos-ast/src/parser.rs:6430-6445` parses `*P`, `**P`, and `***P` only through the parameter-annotation grammar:
 
 ```rust
 fn parse_parameter_annotation(
@@ -93,7 +93,7 @@ args : Pack<*P>
     body-local proper Pack value
 ```
 
-`ParameterContract` is introduced in `phalcom-semantic/src/signature.rs`:
+`ParameterContract` is introduced in `telos-semantic/src/signature.rs`:
 
 ```rust
 pub enum ParameterContract {
@@ -1242,7 +1242,7 @@ There is a concrete documentation inconsistency.
 
 The TEL-1 walkthrough says:
 
-> `packages/parse/` and `phalcom-core/tests/core/mod.rs` untouched.
+> `packages/parse/` and `telos-core/tests/core/mod.rs` untouched.
 
 The handoff repeats that they were “preserved without modifications.”
 
@@ -1250,17 +1250,17 @@ But commit `22cf7473` modifies **38 files**, including:
 
 ```text
 packages/parse/README.md
-packages/parse/src/core/rule.ph
-packages/parse/src/main.ph
-packages/parse/src/run.ph
-packages/parse/tests/runtime/src/clients/dsl-test.ph
-packages/parse/tests/runtime/src/clients/toml-test.ph
-packages/parse/tests/runtime/src/core/recursion-test.ph
-packages/parse/tests/runtime/src/core/sequence-test.ph
-packages/parse/tests/runtime/src/expr/operators-test.ph
-packages/parse/tests/runtime/src/support/test.ph
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/modules/parse_package.rs
+packages/parse/src/core/rule.telos
+packages/parse/src/main.telos
+packages/parse/src/run.telos
+packages/parse/tests/runtime/src/clients/dsl-test.telos
+packages/parse/tests/runtime/src/clients/toml-test.telos
+packages/parse/tests/runtime/src/core/recursion-test.telos
+packages/parse/tests/runtime/src/core/sequence-test.telos
+packages/parse/tests/runtime/src/expr/operators-test.telos
+packages/parse/tests/runtime/src/support/test.telos
+telos-core/tests/core/mod.rs
+telos-core/tests/core/modules/parse_package.rs
 ```
 
 Those changes are in the **same commit** as TEL-1.

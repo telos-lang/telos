@@ -1,7 +1,7 @@
 # Task Set 4 — Value Semantics, Local Return, Loop Values, Reflection Migration, and Callable Cleanup
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Status:** Implementation-ready coding task-set
 **Execution:** Coding task 3 of 3; requires Task Sets 2 and 3 complete
 **Primary areas:** Unit/no-result semantics, final-expression compilation, constructor initializer rules, local return, NLR deletion, loop values, direct `while`, Block-object deletion, reflection moves, public protocol cleanup, exhaustive tests
@@ -75,7 +75,7 @@ Strengthen compiler/VM contract:
 
 Examples:
 
-```phalcom
+```telos
 return
 ```
 
@@ -123,7 +123,7 @@ The semantic rule is independent of physical stack materialization.
 
 Language assignment:
 
-```phalcom
+```telos
 x = expr
 obj.field = expr
 obj.property = expr
@@ -131,7 +131,7 @@ obj.property = expr
 
 evaluates to:
 
-```phalcom
+```telos
 ()
 ```
 
@@ -143,7 +143,7 @@ Internal `SetLocal`/`SetField` stack behavior may remain optimized; compiler exp
 
 ### 4.2 Declarations
 
-```phalcom
+```telos
 let x = expr
 const x = expr
 class X { ... }
@@ -171,7 +171,7 @@ Ordinary Method and Closure bodies return their final executable construct's sem
 
 Examples:
 
-```phalcom
+```telos
 foo {
     42
 }
@@ -179,7 +179,7 @@ foo {
 
 returns `42`.
 
-```phalcom
+```telos
 foo {
     const x = 42
 }
@@ -187,7 +187,7 @@ foo {
 
 returns `()`.
 
-```phalcom
+```telos
 foo {
     x = 42
 }
@@ -256,7 +256,7 @@ Break {
 
 Parser:
 
-```phalcom
+```telos
 break
 break expression
 ```
@@ -315,7 +315,7 @@ condition Closure .whileTrue(body Closure)
 
 Source:
 
-```phalcom
+```telos
 while condition {
     body
 }
@@ -325,7 +325,7 @@ must lower directly to loop bytecode/control-flow in the current executable body
 
 This is required for local:
 
-```phalcom
+```telos
 break value
 continue
 ```
@@ -336,7 +336,7 @@ without recreating non-local control transfer.
 
 If retained as a library combinator:
 
-```phalcom
+```telos
 predicate.whileTrue(body)
 ```
 
@@ -381,7 +381,7 @@ Initializer is an ordinary Method and therefore, purely at runtime, would return
 
 Because source marked with `@constructor` is being used as initialization code for a generated factory, reject:
 
-```phalcom
+```telos
 return expression
 ```
 
@@ -391,13 +391,13 @@ This is a compile-time semantic restriction, not a special return opcode.
 
 Allow:
 
-```phalcom
+```telos
 return
 ```
 
 which means:
 
-```phalcom
+```telos
 return ()
 ```
 
@@ -612,7 +612,7 @@ Add a regression proving a user class may define ordinary `name` without shadowi
 
 Class-name reflection is:
 
-```phalcom
+```telos
 obj.class.name
 ```
 
@@ -692,7 +692,7 @@ Iterator protocols may legitimately use None as an exhaustion sentinel; preserve
 
 Add tests for:
 
-```phalcom
+```telos
 method { 42 }                       // 42
 method { const x = 42 }             // ()
 method { x = 42 }                   // ()
@@ -703,7 +703,7 @@ method { x = 42 }                   // ()
 
 Test bare/local return:
 
-```phalcom
+```telos
 return
 return value
 ```
@@ -829,7 +829,7 @@ At minimum run:
 
 - formatter;
 - Rust unit tests;
-- `phalcom-ast` parser/lexer tests;
+- `telos-ast` parser/lexer tests;
 - compiler tests;
 - VM dispatch tests;
 - F.1/F.2/F.3 argument-pack/rest suites;

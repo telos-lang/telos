@@ -8,7 +8,7 @@ status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
 title: "Type Data and Unified Algebraic Static Domains"
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 62a6082ab463387c812d558e5561508267ecc63c
 prepared: 2026-09-22
@@ -27,7 +27,7 @@ plans:
 
 ## 0. Executive conclusion
 
-`LANG007.C3` should implement one semantic algebra for Phalcom declarations and static domains across three bounded plans:
+`LANG007.C3` should implement one semantic algebra for Telos declarations and static domains across three bounded plans:
 
 ```text
 P1
@@ -94,7 +94,7 @@ C3 must also **reuse the mature runtime sum/ADT/GADT implementation**. Replacing
 
 ## 1. Checkpoint acceptance objective
 
-`LANG007.C3` is accepted when Phalcom has one coherent algebraic declaration and static-domain model satisfying all of the following:
+`LANG007.C3` is accepted when Telos has one coherent algebraic declaration and static-domain model satisfying all of the following:
 
 1. `data` is the sole canonical runtime algebraic declaration keyword for products, closed sums, ADTs, and GADTs.
 2. `enum` has no distinct semantic declaration category.
@@ -194,7 +194,7 @@ C3 inherits and must not redesign:
 This analysis was grounded against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   62a6082ab463387c812d558e5561508267ecc63c
 subject:    feat(lang007): implement whole-pack inference, persistence, and close C2 (LANG007.C2.P3)
@@ -695,7 +695,7 @@ Statement::Data -> another semantic world
 
 P1 may retain compatibility parsing:
 
-```phalcom
+```telos
 enum Option<T> { ... }
 ```
 
@@ -708,7 +708,7 @@ AlgebraicShape::Sum
 
 using exactly the same case identities and products as:
 
-```phalcom
+```telos
 data Option<T> { ... }
 ```
 
@@ -732,7 +732,7 @@ Braced `data`/`type data` bodies must be syntactically classified without semant
 
 Required interpretations:
 
-```phalcom
+```telos
 data Person {
     name: String
     age: Int
@@ -741,7 +741,7 @@ data Person {
 
 → record product.
 
-```phalcom
+```telos
 data State {
     Ready
     Failed(_ reason: Error)
@@ -750,13 +750,13 @@ data State {
 
 → sum.
 
-```phalcom
+```telos
 data Impossible {}
 ```
 
 → empty sum.
 
-```phalcom
+```telos
 data UnitLike()
 ```
 
@@ -764,7 +764,7 @@ data UnitLike()
 
 Mixed root body:
 
-```phalcom
+```telos
 data Invalid {
     value: Int
     None
@@ -781,7 +781,7 @@ Do not choose meaning by first member encountered.
 
 P1 must preserve the semantic distinction:
 
-```phalcom
+```telos
 data Example {
     Singleton
     Constructed()
@@ -802,7 +802,7 @@ They are not interchangeable merely because both carry zero payload fields.
 
 Record-payload cases are new required surface:
 
-```phalcom
+```telos
 data Message {
     Request {
         method: Method
@@ -950,7 +950,7 @@ A different `type data` declaration receives a different `StaticDomainId`, hence
 
 Example:
 
-```phalcom
+```telos
 type data Width(_ value: Int)
 type data Height(_ value: Int)
 ```
@@ -969,7 +969,7 @@ P2 extends `StaticDomainData` to include owner specialization.
 
 For:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -1078,7 +1078,7 @@ This boundary is mandatory.
 
 For:
 
-```phalcom
+```telos
 Shape::Vector(3)
 ```
 
@@ -1197,7 +1197,7 @@ Do not stringify or lower rows into fake TypeIds.
 
 For:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
@@ -1205,7 +1205,7 @@ the domain is TypePack and mode is Single.
 
 For:
 
-```phalcom
+```telos
 *Ts
 ```
 
@@ -1304,7 +1304,7 @@ Every type-data payload component must have a supported static domain.
 
 Valid examples:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -1320,7 +1320,7 @@ A payload requiring an ordinary runtime value with no static-term semantics is i
 
 ### 21.2 Product term
 
-```phalcom
+```telos
 type data Coordinate(
     _ x: Int,
     _ y: Int
@@ -1329,13 +1329,13 @@ type data Coordinate(
 
 forms canonical static terms only in static contexts:
 
-```phalcom
+```telos
 Coordinate(3, 4)
 ```
 
 ### 21.3 Sum term
 
-```phalcom
+```telos
 type data Endian {
     Little
     Big
@@ -1353,7 +1353,7 @@ Endian::Big
 
 A runtime binding:
 
-```phalcom
+```telos
 let x: Endian = Endian::Little
 ```
 
@@ -1369,7 +1369,7 @@ C3 includes type-data GADT syntax/identity where payloads/results remain in the 
 
 Example:
 
-```phalcom
+```telos
 type data StaticExpr<T: Type> {
     Int(_ value: Int) -> StaticExpr<Int>
     Bool(_ value: Bool) -> StaticExpr<Bool>
@@ -1407,7 +1407,7 @@ With dynamic nominal static-domain kinds, P2 can reuse this architecture.
 
 For:
 
-```phalcom
+```telos
 S: Shape
 ```
 
@@ -1569,7 +1569,7 @@ The invariant is one associated base namespace authority.
 
 Required P2 source:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -1591,7 +1591,7 @@ Parser::Initial
 
 For a generic owner:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -1846,7 +1846,7 @@ P3 maps source-visible intrinsic declarations onto existing semantic/runtime aut
 
 Conceptual:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -2221,7 +2221,7 @@ to use the canonical `StaticArgument` model.
 
 Support at least:
 
-```phalcom
+```telos
 Tensor<Float, Shape::Vector(3)>
 Integer<32, Endian::Big>
 ```
@@ -2232,7 +2232,7 @@ plus existing type and pack application.
 
 Resolve:
 
-```phalcom
+```telos
 T: Type
 N: Int
 S: Shape
@@ -2269,7 +2269,7 @@ Preserve C2 checked pack behavior.
 
 Support accepted static-result syntax:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
@@ -2348,7 +2348,7 @@ Do not fake support by storing terms in existing trait argument slots without au
 
 The following must have complete canonical semantics across source, checking, inference, metadata, imports, and incremental analysis:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -2414,7 +2414,7 @@ Expose the completed C3 model through canonical Universe declarations, migrate b
 
 Canonical Universe surface equivalent to:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -2425,7 +2425,7 @@ intrinsic type data RecordRow
 
 Equivalent to:
 
-```phalcom
+```telos
 intrinsic data Unit()
 intrinsic data Tuple<***Es>
 intrinsic data Record<R: RecordRow>
@@ -2435,7 +2435,7 @@ intrinsic data Record<R: RecordRow>
 
 Equivalent to:
 
-```phalcom
+```telos
 impl Tuple<***Es> {
     intrinsic type Entries: TupleEntries
     intrinsic type Positionals: TypePack
@@ -2727,10 +2727,10 @@ INV-C3-40 — C3 must not expand into unrestricted compile-time execution.
 Primary suites:
 
 ```text
-phalcom-ast parser/algebraic syntax
-phalcom-semantic ADT/data declaration suites
+telos-ast parser/algebraic syntax
+telos-semantic ADT/data declaration suites
 exact-case/GADT focused suites
-phalcom-core algebraic-data focused suites
+telos-core algebraic-data focused suites
 metadata focused tests
 ```
 
@@ -2958,16 +2958,16 @@ Stop architecture work and consult if any of the following becomes true:
 Expected:
 
 ```text
-phalcom-ast/src/{ast,parser,lexer,error}.rs
-phalcom-modules interface/declaration extraction
-phalcom-semantic/src/{data_semantics,enum_semantics,identity}.rs
-phalcom-semantic/src/checker/{data_declaration,enum_declaration,...}.rs
-phalcom-semantic/src/{associated,impls,match_semantics,...}.rs
-phalcom-semantic/src/types/{id,kind,store}.rs
-phalcom-semantic/src/db/{product,query,fingerprint}.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta
-phalcom-core/src/compiler/lib/{data_decl,enum_decl,...}.rs
+telos-ast/src/{ast,parser,lexer,error}.rs
+telos-modules interface/declaration extraction
+telos-semantic/src/{data_semantics,enum_semantics,identity}.rs
+telos-semantic/src/checker/{data_declaration,enum_declaration,...}.rs
+telos-semantic/src/{associated,impls,match_semantics,...}.rs
+telos-semantic/src/types/{id,kind,store}.rs
+telos-semantic/src/db/{product,query,fingerprint}.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta
+telos-core/src/compiler/lib/{data_decl,enum_decl,...}.rs
 authoritative specs
 ```
 
@@ -2976,13 +2976,13 @@ authoritative specs
 Expected:
 
 ```text
-phalcom-semantic/src/types/{store,application,annotation,parameter,instantiation,substitution,type_lambda,type_member}.rs
-phalcom-semantic/src/checker/{inference,associated,...}.rs
-phalcom-semantic/src/{associated,type_alias,session,source_index}.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta
-phalcom-modules interface metadata as needed
-phalcom-lsp source/navigation paths
+telos-semantic/src/types/{store,application,annotation,parameter,instantiation,substitution,type_lambda,type_member}.rs
+telos-semantic/src/checker/{inference,associated,...}.rs
+telos-semantic/src/{associated,type_alias,session,source_index}.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta
+telos-modules interface metadata as needed
+telos-lsp source/navigation paths
 ```
 
 ## 67. P3 primary areas
@@ -2993,8 +2993,8 @@ Expected:
 Universe sources/catalog
 core_surface/native/source associations
 compiler semantic lowering
-phalcom-core structural runtime mappings
-phalcom-lsp
+telos-core structural runtime mappings
+telos-lsp
 repository source corpus/examples/tests
 docs/specs
 LANG007 lifecycle docs

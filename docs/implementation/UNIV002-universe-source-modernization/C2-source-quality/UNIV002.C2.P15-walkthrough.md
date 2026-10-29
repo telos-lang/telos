@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Either.mapLeft` in
-`packages/universe/src/functional/either.ph`:
+`packages/universe/src/functional/either.telos`:
 
 ```telos
 /// Transforms a `Left` payload and leaves a `Right` payload unchanged.
@@ -35,7 +35,7 @@ The comment does not describe Left as an error or imply callback guarantees.
   `git diff --check` passed.
 - No tests were run because no executable source changed.
 - Independent reconciliation against the MOD1 commit confirmed the same 174
-  `.ph` paths with sixteen changed hashes. `functional/either.ph` is recorded
+  `.telos` paths with sixteen changed hashes. `functional/either.telos` is recorded
   at SHA-256
   `338c9cc2a4220717c8f70f7b3116cc0eff343c21afbee7f1a81be4400f7ce716` in
   `packages/universe/docs/modernization/INVENTORY.md`.

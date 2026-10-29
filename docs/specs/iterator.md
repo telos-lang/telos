@@ -13,9 +13,9 @@
 > send `iterator`/`next` and does not require Product values or Types to conform to
 > `Iterable`.
 >
-Iteration in Phalcom is trait-based. An **iterable** is a value that can produce a traversal; an **iterator** is one stateful traversal.
+Iteration in Telos is trait-based. An **iterable** is a value that can produce a traversal; an **iterator** is one stateful traversal.
 
-```phalcom
+```telos
 trait Iterable {
   type Item
   type Iterator
@@ -34,7 +34,7 @@ trait Iterator {
 The relationship between these contracts is realized by the ordinary guarded
 generic-conformance mechanism, not by a special compiler or VM branch:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -80,7 +80,7 @@ Getter shape does not imply purity, idempotence, memoization, or absence of stat
 
 `Iterable` describes a reusable source of traversal.
 
-```phalcom
+```telos
 trait Iterable {
   type Item
   type Iterator
@@ -97,7 +97,7 @@ The type bound to `Iterable::Iterator` must satisfy the `Iterator` contract, and
 
 For an iterable that is not itself an iterator, each access to `iterator` produces a fresh traversal:
 
-```phalcom
+```telos
 const a = source.iterator
 const b = source.iterator
 ```
@@ -112,7 +112,7 @@ A value does not become iterable merely by defining members named `iterator` or 
 
 `Iterator` describes one stateful, single-pass traversal.
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 
@@ -150,7 +150,7 @@ None
 None
 ```
 
-Failure while evaluating `next` follows ordinary Phalcom error propagation. Failure is not encoded as `None`.
+Failure while evaluating `next` follows ordinary Telos error propagation. Failure is not encoded as `None`.
 
 The base `Iterator` contract does not specify the iterator's state after a raised error.
 
@@ -168,7 +168,7 @@ For an iterator subject, the corresponding `Iterable` contract is determined by 
 
 Therefore:
 
-```phalcom
+```telos
 const same = iterator.iterator
 ```
 
@@ -176,13 +176,13 @@ refers to the same traversal. It does not restart, clone, copy, or reset it.
 
 If:
 
-```phalcom
+```telos
 iterator.next
 ```
 
 advances the traversal, then a subsequent:
 
-```phalcom
+```telos
 iterator.iterator.next
 ```
 
@@ -205,7 +205,7 @@ lane:
 
 Examples:
 
-```phalcom
+```telos
 for item in items {
   use(item)
 }
@@ -229,7 +229,7 @@ Each lane's source must satisfy `Iterable`.
 
 For:
 
-```phalcom
+```telos
 for value in source {
   body
 }
@@ -241,7 +241,7 @@ The loop then repeatedly reads `next` from that iterator. `Some(item)` binds the
 
 The observable semantics are equivalent to:
 
-```phalcom
+```telos
 let iterator = source.iterator
 
 loop {
@@ -260,19 +260,19 @@ This is a semantic equivalence, not a required compiler transformation.
 
 A `for` lane binds a pattern, not merely an identifier.
 
-```phalcom
+```telos
 for (key, value) in map {
   ...
 }
 ```
 
-uses the same pattern system as other Phalcom binding and matching constructs.
+uses the same pattern system as other Telos binding and matching constructs.
 
 `for` uses that pattern system in **irrefutable binding mode**. A yielded value that does not satisfy the lane pattern raises the ordinary pattern-mismatch failure; it is not silently skipped.
 
 Consequently, a refutable-looking pattern in `for` is not a filtering construct:
 
-```phalcom
+```telos
 for Some(value) in options {
   ...
 }
@@ -284,7 +284,7 @@ does not mean "ignore `None`". A `None` item causes pattern mismatch according t
 
 A lane may bind its zero-based encounter ordinal with `at`:
 
-```phalcom
+```telos
 for item at index in items {
   ...
 }
@@ -303,7 +303,7 @@ The ordinal is:
 
 For example:
 
-```phalcom
+```telos
 for (key, value) at index in map {
   ...
 }
@@ -313,7 +313,7 @@ binds `index` to `0`, `1`, `2`, ... in encounter order while `key` remains the M
 
 The explicit value-level counterpart is:
 
-```phalcom
+```telos
 for (index, item) in items.indexed {
   ...
 }
@@ -325,7 +325,7 @@ for (index, item) in items.indexed {
 
 Two or more comma-separated lanes advance in lockstep:
 
-```phalcom
+```telos
 for x in xs, y in ys {
   body
 }
@@ -354,7 +354,7 @@ N lanes generalize the same rule.
 
 Parallel loop syntax is semantically equivalent to zipped traversal:
 
-```phalcom
+```telos
 for x in xs, y in ys {
   body
 }
@@ -362,7 +362,7 @@ for x in xs, y in ys {
 
 corresponds to:
 
-```phalcom
+```telos
 for (x, y) in (xs, ys).zipped {
   body
 }
@@ -372,7 +372,7 @@ for (x, y) in (xs, ys).zipped {
 
 Nested loops are not parallel lanes:
 
-```phalcom
+```telos
 for x in xs {
   for y in ys {
     ...
@@ -386,7 +386,7 @@ The inner iterable is evaluated and traversed according to the ordinary nested-l
 
 Each lane may bind its own encounter ordinal:
 
-```phalcom
+```telos
 for user at userIndex in users,
     role at roleIndex in roles {
   ...
@@ -413,7 +413,7 @@ Errors raised while evaluating source expressions, obtaining iterators, reading 
 
 They compose naturally with iterators:
 
-```phalcom
+```telos
 let iterator = source.iterator
 
 while let Some(value) = iterator.next {
@@ -427,7 +427,7 @@ Thus the example above advances the iterator until `next` returns `None`.
 
 Likewise:
 
-```phalcom
+```telos
 if let Some(value) = iterator.next {
   use(value)
 }
@@ -458,13 +458,13 @@ owned by [Text and String Model](text.md).
 
 A `Map<K, V>` yields the complete entry as a labeled tuple:
 
-```phalcom
+```telos
 (key: K, value: V)
 ```
 
 Direct Map iteration therefore naturally supports:
 
-```phalcom
+```telos
 for (key, value) in map {
   ...
 }

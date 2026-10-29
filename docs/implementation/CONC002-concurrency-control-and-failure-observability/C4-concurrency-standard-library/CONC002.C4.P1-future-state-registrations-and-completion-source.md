@@ -78,13 +78,13 @@ Requirements:
 
 One internal transition:
 
-```phalcom
+```telos
 _$trySettle(_ outcome: Result<T, Error>) -> Bool
 ```
 
 Public compatibility:
 
-```phalcom
+```telos
 settleValue(_ value: T) -> Future<T>
 settleError(_ error: Error) -> Future<T>
 ```
@@ -93,7 +93,7 @@ delegate to the same transition.
 
 ### Inspection
 
-```phalcom
+```telos
 isReady -> Bool
 value -> Option<T>
 outcome -> Option<Result<T, Error>>
@@ -253,7 +253,7 @@ Do not claim indirect dependency-cycle detection unless separately implemented.
 
 Add:
 
-```phalcom
+```telos
 class CompletionSource<T> {
   future -> Future<T>
   tryResolve(_ value: T) -> Bool
@@ -340,12 +340,12 @@ Runtime:
 ## 13. Verification
 
 ```bash
-cargo test -p phalcom-semantic <future_type_tests>
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --test language-corpus corpus::concurrency
-cargo test -p phalcom-core --lib <future_registration_tests>
-cargo test -p phalcom-core --test core memory_gc
-cargo check -p phalcom-core
+cargo test -p telos-semantic <future_type_tests>
+cargo test -p telos-semantic
+cargo test -p telos-core --test language-corpus corpus::concurrency
+cargo test -p telos-core --lib <future_registration_tests>
+cargo test -p telos-core --test core memory_gc
+cargo check -p telos-core
 cargo fmt --all -- --check
 ```
 

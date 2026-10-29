@@ -44,7 +44,7 @@ The current planning baseline is:
 
 ```text
 repository:
-    aureat/phalcom-lang
+    aureat/telos-lang
 
 branch:
     main
@@ -154,7 +154,7 @@ Do not rediscover architecture already established by the checkpoint, requiremen
 
 ## 4.1 Language semantics
 
-Effective normative specification plus ratified Phalcom decisions own language meaning.
+Effective normative specification plus ratified Telos decisions own language meaning.
 
 Current implementation defects do not override accepted semantics.
 
@@ -1068,7 +1068,7 @@ Associated types are C5.
 
 Do not implement:
 
-```phalcom
+```telos
 type Item
 type Cursor
 type Output
@@ -1286,7 +1286,7 @@ docs/spec/typing/README.md
 docs/spec/typing/STATUS.md
 docs/spec/typing/01-protocol-foundation.md
 docs/spec/typing/Class-Declaration Attributes — Abstract, Protocol, Mixin.md
-docs/spec/typing/phalcom-type-protocol-record-callable-unit-spec.md
+docs/spec/typing/telos-type-protocol-record-callable-unit-spec.md
 ```
 
 Search active specs for claims about:
@@ -1409,12 +1409,12 @@ Check live source before acting:
 
 | Assumption | Verify in | If false |
 |---|---|---|
-| C1 product lowering still lacks recipe attachment | `phalcom-core/src/modules/semantic_lowering.rs`, product compiler/materializer | reuse equivalent fix; consult only if architecture differs |
-| runtime type environments still use the planned registry/id model | `phalcom-core/src/typing/environment.rs`, frame/send/dispatch paths | adapt mechanical names; consult on ownership change |
+| C1 product lowering still lacks recipe attachment | `telos-core/src/modules/semantic_lowering.rs`, product compiler/materializer | reuse equivalent fix; consult only if architecture differs |
+| runtime type environments still use the planned registry/id model | `telos-core/src/typing/environment.rs`, frame/send/dispatch paths | adapt mechanical names; consult on ownership change |
 | dynamic Record still uses presentation order as logical order | product runtime constructor | omit repaired slice if already canonical |
 | exact-case conditional publication is still declaration-keyed | semantic session/dispatch | reuse equivalent fix; consult if semantic owner changed |
 | exact-case removal still lacks owner-complete target cleanup | semantic dispatch/session | reuse equivalent fix; consult if lifecycle model changed |
-| `BehaviorMember` remains shared | `phalcom-ast/src/ast.rs` | consult if removed/replaced architecturally |
+| `BehaviorMember` remains shared | `telos-ast/src/ast.rs` | consult if removed/replaced architecturally |
 | `IndexMethodDef.body` still lacks declaration state | AST/parser/consumers | skip normalization if equivalent shared representation landed |
 | `DeclarationKind::Protocol` remains migration seam | modules declaration metadata | consult on external compatibility contract |
 | `CallableId` remains declaration-owned canonical callable identity | semantic identity | consult if changed |
@@ -2089,4 +2089,4 @@ This does not imply `RELEASE_COMPLETE`.
 
 # 49. Final Agent Rule
 
-> **Start with the predecessor repairs the audit proved are necessary, pass G1, and only then build the trait contract. Reuse Phalcom's existing declaration, callable, generic-owner, `Self`, call-application, and source-target machinery wherever it already expresses the fact. Keep `TraitSurface` separate, defaults abstract and contract-relative, abstract calls non-executable, runtime dispatch trait-unaware, and C4–C7 semantics out of C3.**
+> **Start with the predecessor repairs the audit proved are necessary, pass G1, and only then build the trait contract. Reuse Telos's existing declaration, callable, generic-owner, `Self`, call-application, and source-target machinery wherever it already expresses the fact. Keep `TraitSurface` separate, defaults abstract and contract-relative, abstract calls non-executable, runtime dispatch trait-unaware, and C4–C7 semantics out of C3.**

@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.union`
+# Telos Type Algebra Registry — `type.union`
 
 **Status:** Normative specification  
 **Registry family:** `type.union`  
@@ -8,7 +8,7 @@
 
 This file defines the semantic laws of the type-union operator `|`.
 
-For proper types `A` and `B`, `A | B` denotes their least upper bound in the Phalcom subtype order: every inhabitant of either operand inhabits the union, and the union is a subtype of every proper type that is a supertype of both operands.
+For proper types `A` and `B`, `A | B` denotes their least upper bound in the Telos subtype order: every inhabitant of either operand inhabits the union, and the union is a subtype of every proper type that is a supertype of both operands.
 
 These laws are semantic. They do not prescribe a particular AST shape, storage order, normalization algorithm, or interning strategy.
 
@@ -24,7 +24,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0450)
 @name(type.union.kind)
 UnionKind<A, B> {

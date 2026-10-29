@@ -146,7 +146,7 @@ It MUST NOT enter semantic structural identity or `QUERY_IMAGE`.
 Likely integration point:
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
 ```
 
 When:

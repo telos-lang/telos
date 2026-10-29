@@ -2,8 +2,8 @@
 
 **Status:** COMPLETE (FOCUSED_TESTED)  
 **Branch:** `perf/universe-characterization`  
-**Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`  
-**Discriminator:** `PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc cargo test -p phalcom-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture`
+**Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`  
+**Discriminator:** `TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc cargo test -p telos-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture`
 
 ---
 
@@ -43,7 +43,7 @@ test full_universe_telosc_load_allocation_equality_and_n_minus_one ... ok
    - Fixed with a zero-allocation linear slice lookup over `&'static [NativeSurfaceRecord]` (488 records, executed in nanoseconds without allocations).
 
 3. **TypeStore Export Visitor Slice/Count Accessors:**
-   - In `phalcom-semantic/src/types/artifact.rs`, the export walker directly checked `store.kinds.len()`, `store.types.len()`, etc., which only counted the mutable local overlay and omitted the frozen canonical prefix, causing `InvalidNativeCoordinate` on kind 0 when exporting from an imported store.
+   - In `telos-semantic/src/types/artifact.rs`, the export walker directly checked `store.kinds.len()`, `store.types.len()`, etc., which only counted the mutable local overlay and omitted the frozen canonical prefix, causing `InvalidNativeCoordinate` on kind 0 when exporting from an imported store.
    - Corrected to use canonical count methods (`type_count()`, `kind_count()`, `parameter_count()`, `row_count()`, `family_count()`, `variant_count()`, `static_domain_count()`, `static_constructor_count()`) and canonical lookup accessors (`kind_of()`, `type_parameter()`, `record_row()`, `get_family()`, `variant_identity()`, `static_domain()`, `static_constructor()`).
 
 4. **Zero-Allocation and Budget-Aware Structural Containers:**
@@ -54,11 +54,11 @@ test full_universe_telosc_load_allocation_equality_and_n_minus_one ... ok
 ## 3. Verification Suite Executed
 
 All checks passed cleanly:
-- `cargo check -p phalcom-type-meta --lib` (0 errors)
-- `cargo check -p phalcom-semantic --lib` (0 errors)
-- `cargo check -p phalcom-core --lib` (0 errors)
-- `cargo test -p phalcom-type-meta --test allocation_helpers` (1 passed)
-- `cargo test -p phalcom-semantic --test artifact-allocation` (1 passed)
-- `cargo test -p phalcom-semantic --lib artifact::` (44 passed, 0 failed)
-- `cargo test -p phalcom-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one` (1 passed)
+- `cargo check -p telos-type-meta --lib` (0 errors)
+- `cargo check -p telos-semantic --lib` (0 errors)
+- `cargo check -p telos-core --lib` (0 errors)
+- `cargo test -p telos-type-meta --test allocation_helpers` (1 passed)
+- `cargo test -p telos-semantic --test artifact-allocation` (1 passed)
+- `cargo test -p telos-semantic --lib artifact::` (44 passed, 0 failed)
+- `cargo test -p telos-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one` (1 passed)
 - `git diff --check` (clean diff, 0 trailing whitespace/merge artifacts)

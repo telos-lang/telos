@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one Category A comment immediately above `IntegerMath.lcm`'s `@class`
-annotation in `packages/universe/src/math/integer.ph`. It documents the
+annotation in `packages/universe/src/math/integer.telos`. It documents the
 nonnegative result and zero result when either input is zero. No executable
 source, signature, declaration, import, or owner changed.
 
@@ -22,13 +22,13 @@ source, signature, declaration, import, or owner changed.
 - No tests were run, as required by the comments-only plan.
 - Comparing the committed tree at
   `7040363594907a524ba3b26a95c075891902eafb` with MOD1 confirmed 174 matching
-  `.ph` paths, no additions or removals, and 20 changed hashes. The inventory
+  `.telos` paths, no additions or removals, and 20 changed hashes. The inventory
   overlay matches that committed tree.
 - Source commit: `7040363594907a524ba3b26a95c075891902eafb`.
-- `math/integer.ph` SHA-256:
+- `math/integer.telos` SHA-256:
   `e17e62cc99645bd4e61580a22ee44dd4ef1ae67144116b858d9632fbee5fd933`.
 - The shared worktree has separate uncommitted C3 crypto additions and a
-  `packages/universe/src/package.ph` edit. They were excluded from the
+  `packages/universe/src/.telos` edit. They were excluded from the
   committed-tree reconciliation and were not modified or staged.
 
 ## Decisions and residual work

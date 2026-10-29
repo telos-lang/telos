@@ -3,7 +3,7 @@
 SAMPLE,tier.kernel,0,constructor_total,13871042
 SAMPLE,tier.native,0,constructor_total,76058375
 
-thread 'main' (29577528) panicked at phalcom-core/src/vm/bootstrap.rs:170:127:
+thread 'main' (29577528) panicked at telos-core/src/vm/bootstrap.rs:170:127:
 canonical Universe compiler product failed: canonical Universe source index failed: intrinsic runtime data ProductKind is not a canonical Tuple/Record/Pack source declaration
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
         0.10 real         0.06 user         0.01 sys

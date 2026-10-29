@@ -3,7 +3,7 @@
 **Date:** 2026-08-22
 **Status:** Ratified API architecture and implementation specification
 **Authority:** Normative runtime reflection behavior and semantic-query projection. This document does not redefine the canonical generic/type calculus, metadata representation, or parser grammar.
-**Primary owners:** `phalcom-core` universe/runtime reflection, `phalcom-semantic` read-only semantic query facade, metadata/runtime registry from Spec 02
+**Primary owners:** `telos-core` universe/runtime reflection, `telos-semantic` read-only semantic query facade, metadata/runtime registry from Spec 02
 **Dependencies:** [01 — Implementation Architecture](01-implementation-architecture.md), [01.5 — Canonical Generic Type Semantics and Declaration Model](01.5-canonical-generic-type-semantics-and-declaration-model.md), [02 — Runtime Reification, Semantic Metadata, and Artifact Contract](02-runtime-reification-and-metadata.md)
 **Syntax dependency:** [04 — User-Facing Type Syntax and Lowering](04-user-facing-type-syntax-and-lowering.md) defines how source expressions produce the semantic forms reflected here; Spec 03 does not block parser implementation.
 **Advanced dependency:** revised Spec 05 owns effects, totality, contracts-as-proof-input, proof-result semantics, and advanced kind/row domains; this document reserves projection seams without freezing those payloads early.
@@ -51,7 +51,7 @@ This document answers six questions:
 3. How are generic declarations, type parameters, type lambdas, callable signatures, fields, and source type uses reflected?
 4. Which operations are pure structural observation, bounded semantic relations, source/tooling queries, or live runtime operations?
 5. Which capability and result types make unavailable, invalid, dynamic, blocked, cancelled, budget-exhausted, and internal states explicit?
-6. How can runtime libraries perform type-aware inspection or validation without changing Phalcom's ordinary dispatch, object layout, allocation, or instance identity?
+6. How can runtime libraries perform type-aware inspection or validation without changing Telos's ordinary dispatch, object layout, allocation, or instance identity?
 
 ## 1.2 What this document does not own
 
@@ -78,7 +78,7 @@ The following are explicitly rejected:
 - no public constructor accepting raw metadata IDs, `TypeId`, `KindId`, numeric node IDs, or unchecked descriptor payloads;
 - no reflection API that bypasses existing private/protected authority;
 - no result API that turns `DynamicBoundary`, `Blocked`, `Cancelled`, `BudgetExceeded`, proof-unknown, or metadata unavailability into success;
-- no VM objects inside `phalcom-semantic`;
+- no VM objects inside `telos-semantic`;
 - no routing LSP formal queries through runtime descriptor objects;
 - no requirement that a type be heap-reified merely because the compiler knows it.
 
@@ -90,9 +90,9 @@ This section records the current `main` implementation at repository commit `a43
 
 ## 2.1 `Behavior` reflection is currently minimal
 
-`phalcom-core/core/universe/src/object/behavior.ph:1-7` currently reopens `Behavior` only for attribute reflection:
+`telos-core/core/universe/src/object/behavior.telos:1-7` currently reopens `Behavior` only for attribute reflection:
 
-```phalcom
+```telos
 class Behavior {
   attributes { self._$attributes }
   attributesOfType(_ cls) { self._$attributes.filter |a| { a.is(cls) } }
@@ -103,7 +103,7 @@ Therefore type-form observation on class objects is additive. The implementation
 
 ## 2.2 Method reflection already has an authority-preserving runtime boundary
 
-`phalcom-core/src/primitive/method.rs:1-105` implements reified `Method` behavior including:
+`telos-core/src/primitive/method.rs:1-105` implements reified `Method` behavior including:
 
 - direct construction prohibition;
 - `Method#invokeOn`;
@@ -117,7 +117,7 @@ The runtime `MethodObject` itself contains runtime calling signature, holder, vi
 
 ## 2.3 Runtime member reflection is live-world reflection
 
-`phalcom-core/src/primitive/object.rs:160-280` implements ordinary runtime:
+`telos-core/src/primitive/object.rs:160-280` implements ordinary runtime:
 
 - `perform`;
 - `respondsTo`;
@@ -130,7 +130,7 @@ A static semantic query such as “does declared type `T` have selector `s`?” 
 
 ## 2.4 Static relation APIs are currently not rich enough for public reflection
 
-`phalcom-semantic/src/types/relation.rs:1-170` currently exposes:
+`telos-semantic/src/types/relation.rs:1-170` currently exposes:
 
 - boolean `is_subtype`;
 - coarse `Assignability::{Assignable, Refuted, Uncertain}`;
@@ -140,7 +140,7 @@ Spec 01 is already responsible for replacing these with bounded reasoned outcome
 
 ## 2.5 Member and callable surfaces currently duplicate semantic data
 
-`phalcom-semantic/src/surface.rs:1-80` currently stores several overlapping maps:
+`telos-semantic/src/surface.rs:1-80` currently stores several overlapping maps:
 
 ```rust
 fields: HashMap<String, TypeKnowledge>,
@@ -149,23 +149,23 @@ callables: HashMap<CallableId, TypeKnowledge>,
 callable_signatures: HashMap<Selector, CallableSignature>,
 ```
 
-`phalcom-semantic/src/dispatch.rs:25-67` separately defines a materialized `CallableSignature`, and `resolve_dispatch_on_owner` clones that signature when returning a result.
+`telos-semantic/src/dispatch.rs:25-67` separately defines a materialized `CallableSignature`, and `resolve_dispatch_on_owner` clones that signature when returning a result.
 
 Spec 01.5 requires convergence toward one `CallableId -> CallableSemanticSignature` registry and selector surfaces mapping to IDs, with specialized lookup represented by a small `(CallableId, environment)` view. Reflection must consume that canonical model rather than making the current duplication permanent.
 
 ## 2.6 Current snapshots are immutable values but not yet the final SemanticDb publication model
 
-`phalcom-semantic/src/snapshot.rs:1-35` contains an immutable `SemanticSnapshot` with generation, `Arc<TypeStore>`, sources, declaration surfaces, dispatch resolver, declaration table, hierarchy, diagnostics, and semantic graph.
+`telos-semantic/src/snapshot.rs:1-35` contains an immutable `SemanticSnapshot` with generation, `Arc<TypeStore>`, sources, declaration surfaces, dispatch resolver, declaration table, hierarchy, diagnostics, and semantic graph.
 
 Spec 01 is being implemented to establish the long-lived compiler-owned database, stamped identities, explicit outcomes, cancellation, and publication rules. The reflection facade defined here must sit on top of whatever published-snapshot API Spec 01 delivers. It must not own independent caches, solve relations separately, or retain mutable checker state.
 
 ## 2.7 The universe already has a reflection package
 
-`phalcom-core/core/universe/src/package.ph:1-18` exposes and imports `.reflection` alongside object, scalar, callable, collections, errors, and concurrency.
+`telos-core/core/universe/src/.telos:1-18` exposes and imports `.reflection` alongside object, scalar, callable, collections, errors, and concurrency.
 
-`phalcom-core/core/universe/src/reflection/package.ph:1-22` already owns first-class reflection modules for modules, projects, exports, identities, selectors, messages, and attributes.
+`telos-core/core/universe/src/reflection/.telos:1-22` already owns first-class reflection modules for modules, projects, exports, identities, selectors, messages, and attributes.
 
-`phalcom-modules/src/builtin.rs:1-280` explicitly describes every builtin universe package/module and enumerates the children of `reflection`.
+`telos-modules/src/builtin.rs:1-280` explicitly describes every builtin universe package/module and enumerates the children of `reflection`.
 
 Therefore the typing reflection surface belongs under:
 
@@ -177,13 +177,13 @@ not as a second unrelated top-level universe package.
 
 ## 2.8 Runtime core classes are explicitly wired
 
-`phalcom-core/src/universe/core_classes.rs:1-260` allocates and wires the kernel class/metaclass graph explicitly and then adds ordinary core classes through the existing parallel metaclass rule.
+`telos-core/src/universe/core_classes.rs:1-260` allocates and wires the kernel class/metaclass graph explicitly and then adds ordinary core classes through the existing parallel metaclass rule.
 
 This creates an important implementation constraint: adding dozens of typing descriptor classes to the fixed `CoreClasses` struct would permanently enlarge bootstrap state. Revised Spec 02 already permits `Object::Typing` to carry its runtime class handle directly. Therefore source-defined typing descriptor classes should be preferred; only types genuinely required before universe source materialization may be added to fixed bootstrap structures.
 
 ## 2.9 Existing reflected objects demonstrate that tiny source shells plus native payloads are viable
 
-The current `reflection/selector.ph` is effectively a documentation/source declaration shell, while its native runtime representation and primitives live in Rust. Existing reflection modules use this split repeatedly.
+The current `reflection/selector.telos` is effectively a documentation/source declaration shell, while its native runtime representation and primitives live in Rust. Existing reflection modules use this split repeatedly.
 
 The typing package should follow the same principle: source classes define normal object-model identity and ergonomic pure methods; native primitives only bridge validated compact payloads to the runtime registry or compiler-owned semantic query products.
 
@@ -227,7 +227,7 @@ There is no separate `NominalType(Int)` heap wrapper.
 
 Consequences:
 
-```phalcom
+```telos
 Typing.current.typeOfDeclaration(Int).value === Int
 ```
 
@@ -310,7 +310,7 @@ or any other applied generic type. Applied generic identity is not stored per in
 
 ## 4.1 Class hierarchy
 
-The public runtime vocabulary is ordinary Phalcom object-model vocabulary:
+The public runtime vocabulary is ordinary Telos object-model vocabulary:
 
 ```text
 Object
@@ -412,7 +412,7 @@ pub enum TypingPayload {
 
 The **surface class** distinguishes `AppliedType`, `TypeLambda`, `CallableSignature`, and so forth. The heap does not need a separate fat Rust enum arm for every descriptor class.
 
-Result variants may be ordinary sealed Phalcom data classes/instances when their allocation profile is acceptable. They are not semantic authority objects and do not need to share the metadata-handle payload representation merely for uniformity.
+Result variants may be ordinary sealed Telos data classes/instances when their allocation profile is acceptable. They are not semantic authority objects and do not need to share the metadata-handle payload representation merely for uniformity.
 
 ## 4.3 Fixed bootstrap classes should remain minimal
 
@@ -439,7 +439,7 @@ Class objects already inherit through `Behavior`; synthetic descriptors inherit 
 
 The ratified common vocabulary is:
 
-```phalcom
+```telos
 # Logical role, not necessarily an immediately declared protocol.
 TypeForm {
   kind -> KindDescriptor
@@ -554,7 +554,7 @@ Future atomic kinds such as `RecordRow` may be added by their owning specificati
 
 ## 6.2 Kind surface
 
-```phalcom
+```telos
 class KindDescriptor {
   display -> String
 
@@ -595,7 +595,7 @@ Type constructor application already checks kinds through `TypingContext.apply`.
 
 ## 7.1 AppliedType
 
-```phalcom
+```telos
 class AppliedType is TypeDescriptor {
   origin -> TypeForm
 
@@ -624,7 +624,7 @@ reflect with the same origin and complete argument sequence when they normalize 
 
 ## 7.2 UnionType
 
-```phalcom
+```telos
 class UnionType is TypeDescriptor {
   memberCount -> Int
   memberAt(_ index: Int) -> TypeForm
@@ -636,7 +636,7 @@ Member order follows canonical semantic normalization, never source spelling ord
 
 ## 7.3 TupleType
 
-```phalcom
+```telos
 class TupleType is TypeDescriptor {
   elementCount -> Int
   elementAt(_ index: Int) -> TypeForm
@@ -651,7 +651,7 @@ The complete tuple convenience view may use lightweight element-view objects if 
 
 Initial closed-record reflection:
 
-```phalcom
+```telos
 class RecordType is TypeDescriptor {
   fieldCount -> Int
   fieldNameAt(_ index: Int) -> Symbol
@@ -666,7 +666,7 @@ Record-row tails and row descriptors are deferred to revised Spec 05. Closed-rec
 
 A structural callable **type** is distinct from a declared method's `CallableSignature` descriptor:
 
-```phalcom
+```telos
 class CallableType is TypeDescriptor {
   parameterCount -> Int
   parameterTypeAt(_ index: Int) -> TypeForm
@@ -689,7 +689,7 @@ class CallableType is TypeDescriptor {
 
 Unspecialized signature-level `Self` may be reflected when a user inspects a declared generic signature without providing a receiver specialization:
 
-```phalcom
+```telos
 class SelfType is TypeDescriptor {
   owner -> Object
   side -> Symbol
@@ -707,7 +707,7 @@ A specialized member view should normally expose the specialized result instead 
 
 ## 8.1 TypeParameter
 
-```phalcom
+```telos
 class TypeParameter {
   owner -> Object
   index -> Int
@@ -756,7 +756,7 @@ A later ergonomic `.upperBounds` convenience view may be added without changing 
 
 ## 8.2 GenericSignature
 
-```phalcom
+```telos
 class GenericSignature {
   owner -> Object
 
@@ -782,7 +782,7 @@ The metadata/runtime implementation may encode owner identity differently intern
 
 The initial reflected constraint vocabulary exactly mirrors Spec 01.5:
 
-```phalcom
+```telos
 class GenericConstraint {
   relation -> Symbol      # #subtype | #equivalent
   left -> TypeForm
@@ -793,7 +793,7 @@ class GenericConstraint {
 
 Examples:
 
-```phalcom
+```telos
 where T <: Number
 ```
 
@@ -807,7 +807,7 @@ right    = Number
 
 A lower bound:
 
-```phalcom
+```telos
 where Number <: T
 ```
 
@@ -815,7 +815,7 @@ uses the same relation with operands reversed.
 
 Semantic equality:
 
-```phalcom
+```telos
 where T == U
 ```
 
@@ -829,7 +829,7 @@ The tuple-returning convenience APIs above are not permission to eagerly constru
 
 For a signature with 30 parameters, a call to:
 
-```phalcom
+```telos
 signature.parameterTypeAt(17)
 ```
 
@@ -843,7 +843,7 @@ must not require allocation of 29 unrelated `CallableParameter` or TypeForm obje
 
 A reflected type lambda is a semantic TypeForm, not a `Closure` and not executable program code.
 
-```phalcom
+```telos
 class TypeLambda is TypeDescriptor {
   kind -> KindDescriptor
 
@@ -861,7 +861,7 @@ class TypeLambda is TypeDescriptor {
 
 Example source:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -884,7 +884,7 @@ Runtime descriptors carry source binder names when retained for presentation, bu
 
 The source/operator form:
 
-```phalcom
+```telos
 lambda.<>(Int)
 ```
 
@@ -914,7 +914,7 @@ This section is central to typed dispatch, documentation tooling, metaprogrammin
 
 Class objects remain ordinary declarations/behaviors. The initial public typed-reflection accessors should be context-mediated so profile, authority, and availability remain explicit:
 
-```phalcom
+```telos
 class TypingContext {
   typeOfDeclaration(_ declaration: Object) -> TypingResult
   genericSignatureOf(_ declaration: Object) -> TypingResult
@@ -924,7 +924,7 @@ class TypingContext {
 
 Convenience methods may later be mirrored directly onto `Behavior`:
 
-```phalcom
+```telos
 Int.kind
 List.genericSignature
 ```
@@ -935,7 +935,7 @@ provided those methods delegate to the same registry/query layer and return hone
 
 Example:
 
-```phalcom
+```telos
 class Names<T> is Sequence<Option<T>>
 ```
 
@@ -945,7 +945,7 @@ reflects the declared supertype template `Sequence<Option<T>>`.
 
 A declared callable signature is reflected through:
 
-```phalcom
+```telos
 class CallableSignature {
   owner -> Object
   side -> Symbol                    # #instance | #class
@@ -971,7 +971,7 @@ The descriptor represents one semantic callable identity. A specialized lookup m
 
 ## 10.3 CallableParameter
 
-```phalcom
+```telos
 class CallableParameter {
   index -> Int
   localName -> Symbol
@@ -986,7 +986,7 @@ class CallableParameter {
 
 ## 10.4 FieldSignature
 
-```phalcom
+```telos
 class FieldSignature {
   owner -> Object
   side -> Symbol
@@ -1005,7 +1005,7 @@ When attributes/compiler transforms synthesize a getter, setter, constructor, da
 
 Example:
 
-```phalcom
+```telos
 @get
 const _name: String
 ```
@@ -1020,7 +1020,7 @@ Reflection must not reveal `Unknown` merely because the source member was synthe
 
 ## 10.6 Method object to static signature bridge
 
-```phalcom
+```telos
 class TypingContext {
   signatureOf(_ method: Method) -> TypingResult
 }
@@ -1059,7 +1059,7 @@ A dynamically installed method with no semantic mapping returns an honest unavai
 
 Compiler-internal queries use compact Rust enums or equivalent typed internal results and allocate no VM objects.
 
-Only an explicit runtime reflection boundary projects those results into Phalcom sealed variant instances.
+Only an explicit runtime reflection boundary projects those results into Telos sealed variant instances.
 
 Public result classes must encode mutually exclusive states structurally. They must not be one mutable-looking object with a status symbol plus several optional payloads that can form impossible combinations.
 
@@ -1078,7 +1078,7 @@ TypingResult
 
 Suggested logical source declarations, using the project's sealed-variant mechanism when typed variant payloads are supported:
 
-```phalcom
+```telos
 @sealed
 class TypingResult {}
 
@@ -1096,7 +1096,7 @@ No-payload variants such as `TypingCancelled` should be canonical singleton inst
 
 Convenience predicates may exist:
 
-```phalcom
+```telos
 result.isKnown
 result.isUnavailable
 ```
@@ -1169,7 +1169,7 @@ The earlier Spec 03 prematurely froze a proof object hierarchy/status bag. This 
 
 Spec 03 reserves:
 
-```phalcom
+```telos
 TypingContext.proofsOf(_ declaration)
 ```
 
@@ -1197,7 +1197,7 @@ It is **not** ambient generic state for currently executing methods.
 
 ## 12.2 Acquisition
 
-```phalcom
+```telos
 class Typing {
   @class current -> TypingResult
   @class contextFor(_ module: Module) -> TypingResult
@@ -1210,7 +1210,7 @@ A `RuntimeMinimal` artifact may contain enough semantic roots to execute explici
 
 ## 12.3 Context observation
 
-```phalcom
+```telos
 class TypingContext {
   profile -> Symbol
   capabilities -> Tuple
@@ -1316,7 +1316,7 @@ For example, a `RuntimeMinimal` program may contain a reified executable type-la
 
 ## 14.1 Required constructors
 
-```phalcom
+```telos
 class TypingContext {
   apply(_ origin: TypeForm, arguments: Tuple) -> TypingResult
   unionOf(_ members: Tuple) -> TypingResult
@@ -1405,7 +1405,7 @@ Descriptor classes reject direct construction. Trusted primitives create them on
 
 ## 15.1 Context operations
 
-```phalcom
+```telos
 class TypingContext {
   equivalent(_ left: TypeForm, to right: TypeForm) -> TypeRelationResult
   subtype(_ candidate: TypeForm, of supertype: TypeForm) -> TypeRelationResult
@@ -1415,7 +1415,7 @@ class TypingContext {
 }
 ```
 
-Every operation delegates to compiler-owned/shared semantic relation logic or the validated runtime equivalent generated from the same canonical rules. It does not copy current `relation.rs` into `phalcom-core`.
+Every operation delegates to compiler-owned/shared semantic relation logic or the validated runtime equivalent generated from the same canonical rules. It does not copy current `relation.rs` into `telos-core`.
 
 ## 15.2 Relations remain distinct
 
@@ -1449,7 +1449,7 @@ Cancellation returns `RelationCancelled`.
 
 ## 16.1 API
 
-```phalcom
+```telos
 class TypingContext {
   member(
     on receiver: TypeForm,
@@ -1547,7 +1547,7 @@ The need comes directly from the two-axis model: a source expression such as `In
 
 ## 17.2 API
 
-```phalcom
+```telos
 class TypingContext {
   typeUseAt(_ module: Module, range: SourceRange) -> TypingResult
   typeUsesOf(_ declaration: Object) -> TypingResult
@@ -1582,14 +1582,14 @@ This section defines the safe bridge needed for runtime typed-dispatch libraries
 
 ## 18.1 APIs
 
-```phalcom
+```telos
 class TypingContext {
   matches(_ value: Object, against form: TypeForm) -> TypeRelationResult
   validate(_ value: Object, as form: TypeForm) -> TypeRelationResult
 }
 ```
 
-For surface typing, these selectors accept any Phalcom value even if the example declaration uses `Object` as a placeholder type annotation.
+For surface typing, these selectors accept any Telos value even if the example declaration uses `Object` as a placeholder type annotation.
 
 ## 18.2 `matches`: cheap runtime evidence only
 
@@ -1684,7 +1684,7 @@ The compiler's own static typed-dispatch optimization does **not** use these run
 
 ## 19.1 API
 
-```phalcom
+```telos
 class TypingContext {
   construct(_ form: TypeForm, arguments: Tuple) -> TypingResult
 }
@@ -1802,7 +1802,7 @@ No mutation-in-place is allowed.
 Create or evolve a thin facade in:
 
 ```text
-phalcom-semantic/src/reflection.rs
+telos-semantic/src/reflection.rs
 ```
 
 or an equivalent focused module under the eventual Spec 01 query package.
@@ -1843,7 +1843,7 @@ It does not:
 
 ## 21.3 Runtime adaptation
 
-`phalcom-core` adapts the semantic/metadata result into runtime objects:
+`telos-core` adapts the semantic/metadata result into runtime objects:
 
 ```text
 semantic result / RuntimeSemanticHandle
@@ -1855,7 +1855,7 @@ TypingContext capability + budget check
 lazy descriptor/result projection
 ```
 
-This keeps `phalcom-semantic` VM-independent.
+This keeps `telos-semantic` VM-independent.
 
 ---
 
@@ -1865,11 +1865,11 @@ This keeps `phalcom-semantic` VM-independent.
 
 The compiler consumes canonical semantic IDs and views directly. It must never create runtime `AppliedType`, `CallableSignature`, `TypeParameter`, or result objects merely to continue compilation.
 
-## 22.2 `phalcom check`
+## 22.2 `telos check`
 
 CLI diagnostics consume the same formal snapshot/query outcomes. Runtime reflection metadata is irrelevant to ordinary checking.
 
-A stripped runtime profile therefore cannot make `phalcom check` less semantically capable when source/compiler information is available.
+A stripped runtime profile therefore cannot make `telos check` less semantically capable when source/compiler information is available.
 
 ## 22.3 LSP
 
@@ -1894,25 +1894,25 @@ Runtime typing reflection in the REPL uses the same loaded metadata/context arch
 Use the existing reflection package:
 
 ```text
-phalcom-core/core/universe/src/reflection/typing/
-├── package.ph
-├── kind.ph
-├── type-descriptor.ph
-├── type-parameter.ph
-├── generic-signature.ph
-├── signature.ph
-├── type-use.ph
-├── result.ph
-├── evidence.ph
-└── context.ph
+telos-core/core/universe/src/reflection/typing/
+├── .telos
+├── kind.telos
+├── type-descriptor.telos
+├── type-parameter.telos
+├── generic-signature.telos
+├── signature.telos
+├── type-use.telos
+├── result.telos
+├── evidence.telos
+└── context.telos
 ```
 
-Type-lambda and specialized descriptor classes may live in `type-descriptor.ph` initially or be split when file size warrants it.
+Type-lambda and specialized descriptor classes may live in `type-descriptor.telos` initially or be split when file size warrants it.
 
 Modify:
 
 ```text
-phalcom-core/core/universe/src/reflection/package.ph
+telos-core/core/universe/src/reflection/.telos
 ```
 
 to expose `.typing`.
@@ -1920,7 +1920,7 @@ to expose `.typing`.
 Modify:
 
 ```text
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
 ```
 
 to add the `reflection/typing` package and its child modules to `UNIVERSE_NODES`.
@@ -1930,7 +1930,7 @@ to add the `reflection/typing` package and its child modules to `UNIVERSE_NODES`
 Create focused modules rather than one monolith, for example:
 
 ```text
-phalcom-core/src/primitive/typing/
+telos-core/src/primitive/typing/
 ├── mod.rs
 ├── context.rs
 ├── descriptor.rs
@@ -1955,7 +1955,7 @@ The primitive layer:
 Modify:
 
 ```text
-phalcom-core/src/heap/object.rs
+telos-core/src/heap/object.rs
 ```
 
 with the Spec 02 `Object::Typing(Box<TypingObject>)` arm.
@@ -1963,7 +1963,7 @@ with the Spec 02 `Object::Typing(Box<TypingObject>)` arm.
 Modify:
 
 ```text
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/trace.rs
 ```
 
 with an explicit exhaustive arm. Descriptor payload traces its context handle; a context traces owned strong roots but **not** weak descriptor-cache entries.
@@ -2189,20 +2189,20 @@ These counters are tooling metrics, not semantic behavior.
 
 This section describes the expected target seams. Exact line numbers may shift while Spec 01 is being implemented; named files/symbols are the authoritative resume points.
 
-## 28.1 `phalcom-semantic`
+## 28.1 `telos-semantic`
 
 ### Modify / consume
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/lib.rs
 ```
 
 Most structural changes are owned by Specs 01/01.5 rather than Spec 03. This specification requires their published APIs to be consumable without cloning or VM coupling.
@@ -2210,7 +2210,7 @@ Most structural changes are owned by Specs 01/01.5 rather than Spec 03. This spe
 ### Add
 
 ```text
-phalcom-semantic/src/reflection.rs
+telos-semantic/src/reflection.rs
 ```
 
 or a focused equivalent under the eventual Spec 01 query tree.
@@ -2226,39 +2226,39 @@ It should define read-only projection structs/enums over:
 
 It must not introduce another `TypeStore`, solver, hierarchy, or dispatch table.
 
-## 28.2 `phalcom-core` universe source
+## 28.2 `telos-core` universe source
 
 ### Create
 
 ```text
-phalcom-core/core/universe/src/reflection/typing/package.ph
-phalcom-core/core/universe/src/reflection/typing/kind.ph
-phalcom-core/core/universe/src/reflection/typing/type-descriptor.ph
-phalcom-core/core/universe/src/reflection/typing/type-parameter.ph
-phalcom-core/core/universe/src/reflection/typing/generic-signature.ph
-phalcom-core/core/universe/src/reflection/typing/signature.ph
-phalcom-core/core/universe/src/reflection/typing/type-use.ph
-phalcom-core/core/universe/src/reflection/typing/result.ph
-phalcom-core/core/universe/src/reflection/typing/evidence.ph
-phalcom-core/core/universe/src/reflection/typing/context.ph
+telos-core/core/universe/src/reflection/typing/.telos
+telos-core/core/universe/src/reflection/typing/kind.telos
+telos-core/core/universe/src/reflection/typing/type-descriptor.telos
+telos-core/core/universe/src/reflection/typing/type-parameter.telos
+telos-core/core/universe/src/reflection/typing/generic-signature.telos
+telos-core/core/universe/src/reflection/typing/signature.telos
+telos-core/core/universe/src/reflection/typing/type-use.telos
+telos-core/core/universe/src/reflection/typing/result.telos
+telos-core/core/universe/src/reflection/typing/evidence.telos
+telos-core/core/universe/src/reflection/typing/context.telos
 ```
 
 ### Modify
 
 ```text
-phalcom-core/core/universe/src/reflection/package.ph
+telos-core/core/universe/src/reflection/.telos
 ```
 
 Add `expose .typing` and, if the package convention requires it, matching import/export declarations.
 
 Do not modify `Behavior` with a parallel type hierarchy. If convenience type selectors are added to `Behavior`, they must delegate to the typing registry/context and preserve existing attribute methods.
 
-## 28.3 `phalcom-modules`
+## 28.3 `telos-modules`
 
 Modify:
 
 ```text
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
 ```
 
 Update `UNIVERSE_NODES`:
@@ -2269,16 +2269,16 @@ Update `UNIVERSE_NODES`:
 
 Builtin provider interface/source tests must prove the new nodes are discoverable and deterministic.
 
-## 28.4 `phalcom-core` heap/runtime
+## 28.4 `telos-core` heap/runtime
 
 Modify:
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
 ```
 
 Add the single boxed `TypingObject` family from Spec 02. Ensure `Value::class` resolves via `TypingObject.class`.
@@ -2290,7 +2290,7 @@ The tracer must be exhaustive and must not trace weak descriptor-cache entries.
 Create or add focused modules under:
 
 ```text
-phalcom-core/src/modules/typing_registry.rs
+telos-core/src/modules/typing_registry.rs
 ```
 
 or an equivalent ownership location selected during Spec 02 implementation.
@@ -2302,7 +2302,7 @@ Modify the VM struct to own the registry and method semantic side table. Do not 
 Do **not** add full generic fields to:
 
 ```text
-phalcom-core/src/method/object.rs
+telos-core/src/method/object.rs
 ```
 
 Instead install/remove method semantic mappings when methods are materialized/replaced according to Spec 02 §20.
@@ -2310,7 +2310,7 @@ Instead install/remove method semantic mappings when methods are materialized/re
 Extend:
 
 ```text
-phalcom-core/src/primitive/method.rs
+telos-core/src/primitive/method.rs
 ```
 
 only with small convenience bridges if desirable; the primary rich lookup stays on `TypingContext.signatureOf` so availability/capability remains explicit.
@@ -2320,7 +2320,7 @@ only with small convenience bridges if desirable; the primary rich lookup stays 
 Create:
 
 ```text
-phalcom-core/src/primitive/typing/
+telos-core/src/primitive/typing/
 ```
 
 with focused files for context, descriptors, signatures, relations, results, and runtime validation.
@@ -2355,11 +2355,11 @@ Before implementation:
 **Files:**
 
 ```text
-phalcom-core/core/universe/src/reflection/package.ph
-phalcom-core/core/universe/src/reflection/typing/*
-phalcom-modules/src/builtin.rs
-phalcom-core/src/primitive/typing/result.rs
-phalcom-core/src/primitive/typing/context.rs
+telos-core/core/universe/src/reflection/.telos
+telos-core/core/universe/src/reflection/typing/*
+telos-modules/src/builtin.rs
+telos-core/src/primitive/typing/result.rs
+telos-core/src/primitive/typing/context.rs
 ```
 
 Implement:
@@ -2831,4 +2831,4 @@ forms         results       runtime boundary
 ordinary execution ───────────────────────────────► unchanged
 ```
 
-That is the intended Phalcom model: **deep static semantic information, first-class reflection when requested, and no compulsory runtime tax for information that ordinary execution does not need.**
+That is the intended Telos model: **deep static semantic information, first-class reflection when requested, and no compulsory runtime tax for information that ordinary execution does not need.**

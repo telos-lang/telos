@@ -56,12 +56,12 @@ do not replace checkpoint state.
 
 ## Implemented findings and evidence
 
-1. `phalcom-compiler-artifact/src/executable/` defines executable compatibility,
+1. `telos-compiler-artifact/src/executable/` defines executable compatibility,
    instruction, constant, module, prototype, semantic-pool and image DTOs, plus
    a bounded codec and staging wrapper. The 128-opcode manifest assigns stable
    wire tags and records operand domains, relocations and future validation
    obligations.
-2. `phalcom-core/src/artifact/capture.rs` observes the existing compiler and
+2. `telos-core/src/artifact/capture.rs` observes the existing compiler and
    emitter in a disposable source-built VM. It captures canonical module
    initializers before initializer execution, nested/detached callables,
    constants, semantic pools, classes, native anchors, primordial roles and
@@ -99,9 +99,9 @@ do not replace checkpoint state.
 
 Focused evidence recorded in the checkpoint:
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`: PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test executable_image_codec_test`: PASS, 9 tests.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib artifact::semantic:: -- --nocapture`: PASS, 4 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`: PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test executable_image_codec_test`: PASS, 9 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib artifact::semantic:: -- --nocapture`: PASS, 4 tests.
 - Focused canonical capture integration selector: PASS, one test per fresh
   process; identical payload bytes and digest as above.
 - Focused executable staging-capability rejection: PASS, 1 test.
@@ -212,11 +212,11 @@ fails. Do not repair them unless a P8 acceptance dependency requires it.
   evidence.
 - `../../../../specs/compiler-artifacts/telosc.md`: normative artifact
   schema and staging capability boundary.
-- `phalcom-core/src/artifact/{capture,semantic,canonicalize,project}.rs` and
-  `phalcom-core/src/vm/bootstrap.rs`: capture, semantic projection and live
+- `telos-core/src/artifact/{capture,semantic,canonicalize,project}.rs` and
+  `telos-core/src/vm/bootstrap.rs`: capture, semantic projection and live
   source-backed bootstrap.
-- `phalcom-compiler-artifact/src/executable/` and
-  `phalcom-compiler-artifact/src/container.rs`: DTOs, codec and staging gate.
+- `telos-compiler-artifact/src/executable/` and
+  `telos-compiler-artifact/src/container.rs`: DTOs, codec and staging gate.
 - Existing VM heap/rooting and module registry owners reached by T4/T5; inspect
   those narrowly while planning materialization.
 

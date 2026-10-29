@@ -50,9 +50,9 @@ C6 inherits these canonical products and invariants without rediscovery:
 
 ## 3. Concrete iterator reference model (Ratified for C6)
 
-C5 established the executable concrete reference model in `phalcom-core/tests/core/language/traits_p3_closure.rs`:
+C5 established the executable concrete reference model in `telos-core/tests/core/language/traits_p3_closure.rs`:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -108,7 +108,7 @@ C6 must implement:
 4. Update collection `iterator` getters to create fresh stateful iterators.
 5. Update `Iterator.iterator` to return `self`.
 6. Migrate semantic `for` loop checker to evidence-driven `Item` typing.
-7. Migrate compiler `for` lowering in `phalcom-core/src/compiler/lib/loops.rs` to stateful `iterator` + `next` + `match` pattern semantics.
+7. Migrate compiler `for` lowering in `telos-core/src/compiler/lib/loops.rs` to stateful `iterator` + `next` + `match` pattern semantics.
 8. Migrate `Map` direct iteration from keys to labeled entry tuples `(key: K, value: V)`.
 9. Migrate `Range` to stateful `RangeIterator`.
 10. Migrate lazy adapters (`filter`, `map`, `take`) to stateful iterator composition.
@@ -120,5 +120,5 @@ C6 must implement:
 
 ## 5. Inherited baseline ledger for C6
 
-- **C5-BL-01 / C5-BL-04**: Legacy `Option.match` generic call-entry recipe instantiation error inside `range.ph`/`iterable.ph`. Deferred to C6 / runtime call-entry maintenance.
+- **C5-BL-01 / C5-BL-04**: Legacy `Option.match` generic call-entry recipe instantiation error inside `range.telos`/`iterable.telos`. Deferred to C6 / runtime call-entry maintenance.
 - **C5-BL-07**: Two Universe `Bool` dependency/capability failures in `capabilities::traits`. Baseline D.

@@ -29,34 +29,34 @@ This audit additionally found two deeper closure risks that are **not merely mis
 
 This slice inspected the following live implementation seams at the audited HEAD:
 
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - `ExpressionAnalysis`
   - `BindingState`
   - `CallSpecialization`
   - `CallableBindingOrigin`
   - `CallableAnalysis`
   - `CallableAnalysisTable`
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/context.rs`
   - expression/binding ID allocation
   - `finalize_with_normal_returns`
   - checked-static-application retention
-- `phalcom-semantic/src/checker/associated.rs`
+- `telos-semantic/src/checker/associated.rs`
   - associated/callable-reference/family-application products
-- `phalcom-semantic/src/static_definition.rs`
+- `telos-semantic/src/static_definition.rs`
   - `StaticBodyId`
   - `StaticApplicationId`
   - `CheckedStaticApplication`
   - `CheckedStaticBody`
-- `phalcom-semantic/src/checker/static_body.rs`
-- `phalcom-semantic/src/artifact/roots.rs`
-- `phalcom-semantic/src/artifact/export.rs`
-- `phalcom-semantic/src/artifact/import.rs`
-- `phalcom-semantic/src/artifact/operational.rs`
-- `phalcom-compiler-artifact/src/semantic/world.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/db/query.rs`
+- `telos-semantic/src/checker/static_body.rs`
+- `telos-semantic/src/artifact/roots.rs`
+- `telos-semantic/src/artifact/export.rs`
+- `telos-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/operational.rs`
+- `telos-compiler-artifact/src/semantic/world.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/query.rs`
 - focused callable-analysis artifact/root/import tests
 - current P7 detailed implementation plan and its adopted callable-analysis amendments
 
@@ -95,7 +95,7 @@ No GitHub combined-status checks or pull-request workflow runs are associated wi
 
 ## 4.1 `CallableAnalysis` live field inventory
 
-At `phalcom-semantic/src/checker/analysis.rs`, the live owner is effectively:
+At `telos-semantic/src/checker/analysis.rs`, the live owner is effectively:
 
 ```rust
 pub struct CallableAnalysis {
@@ -134,7 +134,7 @@ The accepted P7 owner-graph amendment classifies nearly all of this as required 
 
 ## 4.2 Current wire shape
 
-At `phalcom-compiler-artifact/src/semantic/world.rs`:
+At `telos-compiler-artifact/src/semantic/world.rs`:
 
 ```rust
 record!(CallableAnalysisRecordV1 {
@@ -335,7 +335,7 @@ Filling absent fields with `Default`, empty maps, `Unknown`, or synthesized reso
 
 This slice found serious gaps in:
 
-`phalcom-semantic/src/db/fingerprint.rs::callable_body_product_fingerprint`.
+`telos-semantic/src/db/fingerprint.rs::callable_body_product_fingerprint`.
 
 This function is especially important for P7 because the accepted plan requires the importer to relocate the complete owner and recompute the callable product fingerprint before rebuilding query products.
 
@@ -813,7 +813,7 @@ If a portable query fingerprint must remain equal, its algorithm must be based o
 
 ### Artifact codec
 
-`phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs` proves selected synthetic behavior including:
+`telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs` proves selected synthetic behavior including:
 
 - status-tag round trip;
 - current binding-origin codec;

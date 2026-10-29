@@ -5,7 +5,7 @@ command, [M] from a ledger or memory, [O] observed but not investigated.
 
 ## Where to work
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/semantic-docsite`, branch
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/semantic-docsite`, branch
   `feat/semantic-docsite`. Work only here. The main checkout has unrelated dirty files; never touch it.
 - Plan: `C1-semantic-docsite/ARTF005.C1.P1-semantic-docsite-implementation.md` (use its task IDs).
   Specs: `docs/implementation-spec/docsite/01..10` (02 wire model, 04 bundle, 05 pages, 06 hierarchy,
@@ -16,8 +16,8 @@ command, [M] from a ledger or memory, [O] observed but not investigated.
 
 | Commit | What |
 |---|---|
-| `66393c713` | `export Object/Class/Metaclass` in `packages/universe/src/object/*.ph`; Universe artifact rebuilt; AT-GRAPH-2 holds on it. Core and language lanes NOT run against the new exports. |
-| `706a605ae` `6ba7cec99` | D2: `phalcom-semantic/src/api_surface/metaclass.rs` derives `X class` Metaclass symbols plus `Inherits` and `InstanceOf` edges. AT-GRAPH-1/3/7 (wire half) pass; AT-GRAPH-1 holds on the Universe (126 edges, 0 missing). |
+| `66393c713` | `export Object/Class/Metaclass` in `packages/universe/src/object/*.telos`; Universe artifact rebuilt; AT-GRAPH-2 holds on it. Core and language lanes NOT run against the new exports. |
+| `706a605ae` `6ba7cec99` | D2: `telos-semantic/src/api_surface/metaclass.rs` derives `X class` Metaclass symbols plus `Inherits` and `InstanceOf` edges. AT-GRAPH-1/3/7 (wire half) pass; AT-GRAPH-1 holds on the Universe (126 edges, 0 missing). |
 | `8802c182d` | Browser pass: removed nested anchors in member rows; bundle `body` drops its leading summary. |
 | `7a1275f3e` `7e3af785c` `cf0800670` `9f289acb9` `21744f7e2` | C5 search, C4 module tree, C3 shape-aware sections and TOC, C2 relationship strip, C1 `SymbolPage` extraction. |
 | `ec3fbc7a6` | B1: schema 2 in TS and Rust (`BUNDLE_SCHEMA`, `SUPPORTED_SCHEMA`, `COLLECTION_SCHEMA` all 2), strict `ref` validation. |
@@ -35,7 +35,7 @@ updated after the early A tasks; recount from the plan rather than trusting it.
 1. `cd` to the worktree. `git log --oneline -3` should show `66393c713` on top; `git status --short` clean.
 2. Verify the last commit before building on it. The new Universe exports are unverified:
    `scripts/test.sh invariants`, `scripts/test.sh lang <one label>`, `scripts/source-bootstrap-tests.sh`.
-   If anything regresses, the exports are the suspect; revert `packages/universe/src/object/*.ph` and
+   If anything regresses, the exports are the suspect; revert `packages/universe/src/object/*.telos` and
    rebuild the artifact (below) rather than patching around it.
 3. claude-mem was signed out (since 2026-10-23), so memory is not saving. If the session-start hook still
    reports that, tell the user to run `/login` at the start of the first reply. Do not restart the worker.
@@ -78,7 +78,7 @@ updated after the early A tasks; recount from the plan rather than trusting it.
 - Coverage still mixes definitions: numerator is the record count, denominator is eligible entities
   (4/6 in goldens). [V]
 - Pre-existing failing test, not ours: `associated_denotation_rejects_member_without_primary_owner_authority`
-  in `phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs`; fails at `c20d620ce` too. [V]
+  in `telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs`; fails at `c20d620ce` too. [V]
 - A8 leftovers: symbol ids in the bundle JSON are still bare dotted ids (spec doc ids are used only for `ref`,
   members and search). `TypeMember`, `Function`, `Constant` symbols are not projected (no declaration source
   or stable target for module consts; `ModuleBinding` is the existing doc owner). Associated-type bounds are
@@ -106,8 +106,8 @@ updated after the early A tasks; recount from the plan rather than trusting it.
 - Frontend: from `apps/telos-docs`: `pnpm typecheck`, `pnpm test` (node test runner, `.ts` only, 41 pass),
   `pnpm build` (prerenders). Real-bundle dev server:
   `TELOS_DOCS_BUNDLE=<abs>/api-docs.json pnpm dev` and `telos doc --format bundle --output DIR artifact artifacts/universe.telosc`.
-- Rust gates used: `cargo test -p phalcom-semantic --test semantic documentation`,
-  `cargo test -p telos-doc-site`, `cargo test -p phalcom-core --test core package_documentation` (2 min),
+- Rust gates used: `cargo test -p telos-semantic --test semantic documentation`,
+  `cargo test -p telos-doc-site`, `cargo test -p telos-core --test core package_documentation` (2 min),
   `cargo test -p telos-cli --test doc_site --test doc_goldens` (2 min each), `cargo check --workspace --all-targets`.
 - Reply style: terse for chatter; code, commits and docs in normal prose. Tag warrant on claims. Per turn keep a
   task list with `update_plan` and finish with `wrap_up`.

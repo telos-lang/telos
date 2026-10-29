@@ -42,17 +42,17 @@ The decision registry, compiler source/presentation layer, and normative languag
 
 ## 4. Stable source and test takeover map
 
-- **AST Token & Modifier:** `phalcom-ast/src/token.rs`, `phalcom-ast/src/parser.rs`, `phalcom-common/src/modifier.rs`.
-- **Type Member Identity & Registry:** `phalcom-semantic/src/types/type_member.rs`.
-- **Projection Normalizer:** `phalcom-semantic/src/types/projection.rs`.
-- **Type Annotations & Validation:** `phalcom-semantic/src/types/annotation.rs`.
-- **Presentation IR:** `phalcom-semantic/src/core_surface/presentation.rs`.
-- **Universe Collections:** `phalcom-core/core/universe/src/collections/{tuple,record}.ph`.
+- **AST Token & Modifier:** `telos-ast/src/token.rs`, `telos-ast/src/parser.rs`, `telos-common/src/modifier.rs`.
+- **Type Member Identity & Registry:** `telos-semantic/src/types/type_member.rs`.
+- **Projection Normalizer:** `telos-semantic/src/types/projection.rs`.
+- **Type Annotations & Validation:** `telos-semantic/src/types/annotation.rs`.
+- **Presentation IR:** `telos-semantic/src/core_surface/presentation.rs`.
+- **Universe Collections:** `telos-core/core/universe/src/collections/{tuple,record}.telos`.
 - **Primary Specifications:** `docs/specs/{source-declarations,type-members,type-level-domains,structural-products,universe}.md`.
 - **Focused Test Targets:**
-  - `cargo test -p phalcom-ast --test integration intrinsic`
-  - `cargo test -p phalcom-semantic --test semantic integration::native_conformance`
-  - `cargo test -p phalcom-semantic --test semantic foundations::type_members`
+  - `cargo test -p telos-ast --test integration intrinsic`
+  - `cargo test -p telos-semantic --test semantic integration::native_conformance`
+  - `cargo test -p telos-semantic --test semantic foundations::type_members`
 
 ## 5. Known residuals
 
@@ -69,9 +69,9 @@ Execute `LANG007.C1.P3`:
 
 ```sh
 git status --short
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_members
 ```
 
 ## 8. Do-not-redesign list

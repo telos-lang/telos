@@ -2,7 +2,7 @@
 
 ## 1. Migrate semantic ownership, not just files
 
-Phalcom already has substantial semantic infrastructure inside `phalcom-lsp`. The wrong migration is “move this directory into a new crate and update imports.” The real goal is to extract protocol-neutral semantic truth while preserving current behavior and allowing LSP, checker, compiler diagnostics, and future prover to consume it without circular dependencies.
+Telos already has substantial semantic infrastructure inside `telos-lsp`. The wrong migration is “move this directory into a new crate and update imports.” The real goal is to extract protocol-neutral semantic truth while preserving current behavior and allowing LSP, checker, compiler diagnostics, and future prover to consume it without circular dependencies.
 
 **CURRENT:** semantic code depends on AST/common types and, in some files, LSP URL types and LSP-adjacent selector/performance modules. A migration should identify which dependencies are semantic necessities and which are host/application conveniences.
 
@@ -31,7 +31,7 @@ LSP converts document URIs/positions to semantic source IDs and query positions,
 
 A low-risk sequence:
 
-1. Freeze behavior with semantic/incremental regression tests around current `phalcom-lsp/src/semantic/`.
+1. Freeze behavior with semantic/incremental regression tests around current `telos-lsp/src/semantic/`.
 2. Extract shared value objects first: IDs, source origins, selector IDs/bridges, surfaces, fact containers.
 3. Move pure algorithms: scope construction, occurrence indexing, dispatch approximation, joins, summaries.
 4. Introduce a protocol-neutral source/module abstraction so LSP `Url` is an adapter concern.
@@ -61,7 +61,7 @@ Preserve logical APIs while allowing representation changes. For example, curren
 Desired high-level dependency direction:
 
 ```text
-phalcom-ast/common
+telos-ast/common
       ^
       |
 shared semantic core <--- native/core semantic contracts

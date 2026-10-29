@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/types/relation.rs:306` (nominal subtyping); `phalcom-semantic/src/dispatch.rs:295` (`resolve_dispatch_with_trace`); `phalcom-semantic/src/surface.rs:62` (`add_callable_with_visibility`); `phalcom-semantic/src/checker/context.rs:1961` (signature selection/specialization); `phalcom-core/src/vm/send.rs:450` (receiver method lookup).
+`telos-semantic/src/types/relation.rs:306` (nominal subtyping); `telos-semantic/src/dispatch.rs:295` (`resolve_dispatch_with_trace`); `telos-semantic/src/surface.rs:62` (`add_callable_with_visibility`); `telos-semantic/src/checker/context.rs:1961` (signature selection/specialization); `telos-core/src/vm/send.rs:450` (receiver method lookup).
 
 ## Observed behavior
 
@@ -22,7 +22,7 @@ Nominal subclass acceptance and per-owner selector lookup are independent. Publi
 
 ## Minimal reproducer
 
-[override-return.ph](override-return.ph)
+[override-return.telos](override-return.telos)
 
 ## Impact
 

@@ -171,7 +171,7 @@ Do not make V1 async merely for hypothetical remote support if it complicates lo
 
 Archon graph resolution needs a release catalogue, not `DependencyProvider::resolve_package` that independently chooses one version without graph context.
 
-Current `phalcom-modules::manifest::DependencyProvider` is a useful package acquisition seam for module/project loading, but graph-wide Archon resolution should expose candidate releases explicitly.
+Current `telos-modules::manifest::DependencyProvider` is a useful package acquisition seam for module/project loading, but graph-wide Archon resolution should expose candidate releases explicitly.
 
 Recommended layering:
 
@@ -306,7 +306,7 @@ pub struct RegistrySourceAuthority {
 
 Archon converts this into the source authority expected by the build plan.
 
-`PackageOrigin::Registry` already exists in `phalcom-core` and includes:
+`PackageOrigin::Registry` already exists in `telos-core` and includes:
 
 ```text
 registry
@@ -391,7 +391,7 @@ Wrong source digest cannot authorize same-name/version artifact.
 ## Current-tree anchors
 
 ```text
-phalcom-modules/src/manifest.rs
+telos-modules/src/manifest.rs
     DependencySpec
     DependencyProvider
     ResolvedDependencySource
@@ -400,7 +400,7 @@ archon/src/build.rs
     ProjectGraph
     BuildError::RegistryUnavailable
 
-phalcom-core/src/toolchain/*
+telos-core/src/toolchain/*
     PackageOrigin::Registry
     ResolvedPackageIdentity
     ResolvedBuildPlan

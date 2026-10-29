@@ -10,7 +10,7 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Base revision: `8d168c0ec9ed0dc6024195bbe98c5875aef44841`
 - C2.P1 through C2.P4 changes are in the shared worktree and are not yet
@@ -20,22 +20,22 @@ verification: FOCUSED_TESTED
 
 - C1 established the inventory and a bounded source pilot; parse/unlinked
   interface results do not imply full-graph semantics or runtime parity.
-- C2.P1 updated docs/formatting in `functional/validation.ph`.
-- C2.P2 updated docs/formatting in `functional/either.ph`; one exact parser/
+- C2.P1 updated docs/formatting in `functional/validation.telos`.
+- C2.P2 updated docs/formatting in `functional/either.telos`; one exact parser/
   unlinked-interface test passed.
-- C2.P3 documented byte-offset comparisons in `scalar/string_index.ph` against
+- C2.P3 documented byte-offset comparisons in `scalar/string_index.telos` against
   `docs/specs/text.md` §2.
-- C2.P4 documented `Utf8Error` offsets in `text/errors.ph` against
+- C2.P4 documented `Utf8Error` offsets in `text/errors.telos` against
   `docs/specs/text.md` §6.
 
 ## Inherited architecture and boundaries
 
 - Shadow Universe remains non-production. Do not change providers, bootstrap,
   native registration, compiler, VM, or production source ownership.
-- Preserve concurrent MODL001 P4 edits in the three `phalcom-semantic` files
+- Preserve concurrent MODL001 P4 edits in the three `telos-semantic` files
   and its untracked handoff. Do not stage or commit those files as UNIV002.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work.
+  `concurrency/fiber.telos` outside C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` for the
   separate MOD5 native/runtime contract audit.
 - The user directed that Option/Result/Unit identity follow the shadow layout

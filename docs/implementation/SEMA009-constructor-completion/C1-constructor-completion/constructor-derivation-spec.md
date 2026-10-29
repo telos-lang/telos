@@ -36,9 +36,9 @@ roles.
 > planning).** This section originally claimed `construct` had no parser
 > support. That was true when this draft was written but is stale: `construct`
 > landed in U7, before this draft was promoted. `Token::Construct`
-> (`phalcom-ast/src/lexer.rs`), `ClassMember::Construct(ConstructDef)`
-> (`phalcom-ast/src/ast.rs`), full parser handling, and compiler-side selector
-> encoding (`constructor_aliases`, `has_new_construct`, `phalcom-core/src/compiler/lib.rs`)
+> (`telos-ast/src/lexer.rs`), `ClassMember::Construct(ConstructDef)`
+> (`telos-ast/src/ast.rs`), full parser handling, and compiler-side selector
+> encoding (`constructor_aliases`, `has_new_construct`, `telos-core/src/compiler/lib.rs`)
 > all exist at HEAD. `@construct`'s derive target is a real `ConstructDef`, not
 > a `MethodDef` — the expansion sketch in "The derive" section below, which
 > synthesizes a `MethodDef` with an invented `is_constructor: true` field, is
@@ -60,7 +60,7 @@ Read declared fields → emit one `ConstructDef` member (not a `MethodDef` — s
 the Prerequisite 2 correction above; `ConstructDef` and its parser/compiler
 path already exist at HEAD from U7):
 
-```phalcom
+```telos
 @construct
 class Point { var _x; var _y }
 ```

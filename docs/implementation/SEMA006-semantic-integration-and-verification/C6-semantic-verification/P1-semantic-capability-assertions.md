@@ -14,11 +14,11 @@ deferred_reason: null
 ---
 # SEMA006.C6.P1 — semantic capability assertions
 
-**Project:** Phalcom  
-**Crate:** `phalcom-semantic`  
-**Repository:** `aureat/phalcom-lang`  
+**Project:** Telos  
+**Crate:** `telos-semantic`  
+**Repository:** `aureat/telos-lang`  
 **Repository snapshot:** `main` at `c3b82e4b88469ef9fc79aa65a03e0bed95dc908d`  
-**Primary current files:** `phalcom-semantic/tests/semantic_capabilities.rs`, `phalcom-semantic/tests/semantic_capabilities/*.rs`
+**Primary current files:** `telos-semantic/tests/semantic_capabilities.rs`, `telos-semantic/tests/semantic_capabilities/*.rs`
 
 ## 1. Objective
 
@@ -50,7 +50,7 @@ The plan must inspect compiler-owned products; helpers must never reimplement in
 
 ### `ExpressionAnalysis`
 
-`phalcom-semantic/src/checker/analysis.rs` exposes expression identity/range, `TypeKnowledge`, resolved callable, denotation, `AnalysisStatus`, `CausalInvalidity`, explanation and call-resolution identity.
+`telos-semantic/src/checker/analysis.rs` exposes expression identity/range, `TypeKnowledge`, resolved callable, denotation, `AnalysisStatus`, `CausalInvalidity`, explanation and call-resolution identity.
 
 Use it for every important intermediate expression.
 
@@ -58,7 +58,7 @@ Use it for every important intermediate expression.
 
 The same module exposes `declared`, `contract`, `current`, denotation, `BindingConsistency`, causal invalidity, mutability, version and explanation.
 
-This is the core object for the Phalcom authority law:
+This is the core object for the Telos authority law:
 
 ```text
 declaration = constraint
@@ -71,7 +71,7 @@ The current product contains expression and binding indexes, flow graph, entry f
 
 ### Evidence
 
-`phalcom-semantic/src/types/evidence.rs` exposes:
+`telos-semantic/src/types/evidence.rs` exposes:
 
 ```text
 TypeKnowledge
@@ -700,20 +700,20 @@ Before Plan 4 consolidation:
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic --test semantic_capabilities --no-run
-cargo test -p phalcom-semantic --test semantic_capabilities
-cargo test -p phalcom-semantic
-cargo clippy -p phalcom-semantic --tests -- -D warnings
+cargo test -p telos-semantic --test semantic_capabilities --no-run
+cargo test -p telos-semantic --test semantic_capabilities
+cargo test -p telos-semantic
+cargo clippy -p telos-semantic --tests -- -D warnings
 ```
 
 After Plan 4:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic --no-run
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-semantic --test semantic capabilities::generics
-cargo test -p phalcom-semantic --test semantic capabilities::branches::heterogeneous_branch_results_join_into_union
-cargo clippy -p phalcom-semantic --tests -- -D warnings
+cargo test -p telos-semantic --test semantic --no-run
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-semantic --test semantic capabilities::generics
+cargo test -p telos-semantic --test semantic capabilities::branches::heterogeneous_branch_results_join_into_union
+cargo clippy -p telos-semantic --tests -- -D warnings
 ```
 
 ---

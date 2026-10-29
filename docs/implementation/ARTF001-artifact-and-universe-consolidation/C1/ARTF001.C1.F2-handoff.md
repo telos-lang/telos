@@ -34,7 +34,7 @@ The architect assigned F3. Read `docs/implementation-spec/artifact-compilation/0
 §3–4 and `07-verification.md` H1/H2, then implement the bounded projection and
 builder work.
 
-- Add `project_package_module_world_v5` in `phalcom-modules/src/compiler_artifact.rs` with two-pass deterministic external `StableModuleRef` indexing. The modules crate must not depend on `phalcom-semantic`; use a borrowed stable-module conversion callback supplied by core, where the publishing `StableIdentityContext` is authoritative.
+- Add `project_package_module_world_v5` in `telos-modules/src/compiler_artifact.rs` with two-pass deterministic external `StableModuleRef` indexing. The modules crate must not depend on `telos-semantic`; use a borrowed stable-module conversion callback supplied by core, where the publishing `StableIdentityContext` is authoritative.
 - Require local-only entry, initialization, topology, semantic-row, and witness-importer references to belong to the package scope. Fail on foreign inputs.
 - Keep package bootstrap fields empty. Validate external Universe availability witnesses against the exact proofs retained on `PackageCompilerImage`.
 - Build exactly four sections with package identity `Package{slotmap, 0.1.1}`, module-world schema V5, and no `PORTABLE_EXECUTABLE` capability. Use scoped root, semantic, query, and metadata exporters with the same publishing identity.

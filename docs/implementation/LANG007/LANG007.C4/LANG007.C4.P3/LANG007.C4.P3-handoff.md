@@ -47,20 +47,20 @@ Record unordered keys      -> P4 FieldKey
 ## 3. Established Durable Invariants (Do Not Redesign)
 
 ### 3.1 Pack Type & Intrinsic Aliases
-- `TypeData::Pack` in `phalcom-semantic/src/types/store.rs`:
+- `TypeData::Pack` in `telos-semantic/src/types/store.rs`:
   - Contains positional element types and Symbol-labeled element types.
   - Supports `Closed`, `Typed(TypeId)`, and `Unconstrained` remainder states per lane.
-- Intrinsic aliases in `core/universe/src/collections/pack.ph`:
+- Intrinsic aliases in `core/universe/src/collections/pack.telos`:
   - `PositionalPack<T> = Pack<*: T>`
   - `LabeledPack<T> = Pack<**: T>`
   - `CompletePack<T> = Pack<***: T>`
   - C3 kinded domains `TypePack`, `LabeledTypePack`, and `CompleteTypePack` are preserved as kinded domains; do not redefine proper type aliases under those names.
 
 ### 3.2 Static Pack Values & Invalidation
-- `StaticValueData::Pack` in `phalcom-semantic/src/static_value/store.rs`:
+- `StaticValueData::Pack` in `telos-semantic/src/static_value/store.rs`:
   - Stores positional and labeled static value elements.
   - Has structural equality, hashing, and stable fingerprinting.
-- Fingerprint Invalidation (`phalcom-semantic/src/db/fingerprint.rs`):
+- Fingerprint Invalidation (`telos-semantic/src/db/fingerprint.rs`):
   - `StaticParameter.mode` is explicitly hashed into `static_definition_product_fingerprint`. Any change to a static parameter's variadic mode invalidates downstream definitions and applications.
 
 ### 3.3 Runtime Pack Storage & Slicing
@@ -69,7 +69,7 @@ Record unordered keys      -> P4 FieldKey
 - Heap Objects:
   - `Object::PackRoot`: immutable root backing for non-empty Packs.
   - `Object::PackSlice`: immutable sub-slice view pointing directly to the root backing.
-- Rest Slicing Invariant (`phalcom-core/src/primitive/pack.rs`):
+- Rest Slicing Invariant (`telos-core/src/primitive/pack.rs`):
   - `pack_raw_positional_rest_slice` slices the positional lane and preserves `labeled_len`.
   - `pack_raw_labeled_rest_slice` slices the labeled lane and preserves `positional_len`.
   - Slicing one lane MUST NOT drop or zero out elements of the opposing lane.
@@ -95,32 +95,32 @@ All verification gates G1–G4 passed:
 
 - **G1 (Semantic/Static vertical)**:
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast pack_type_remainder -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta pack -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::pack_types -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_pack -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_definitions -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::pack_types -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast pack_type_remainder -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta pack -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::pack_types -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_pack -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_definitions -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::pack_types -- --nocapture
   ```
 - **G2 (Runtime/Rest/Spread vertical)**:
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_pack -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_pack_gc -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs_completion::p3_ -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_pack -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_pack_gc -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs_completion::p3_ -- --nocapture
   ```
 - **G3 (Fixed-call / Resource invariant)**:
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_calls_and_static_tuple_emit_no_pack_machinery -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_calls_and_static_tuple_emit_no_pack_machinery -- --nocapture
   ```
 - **G4 (Focused compatibility/stabilization)**:
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-type-meta -p phalcom-semantic -p phalcom-core
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic type_alias -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic adts -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_structural -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::algebraic_data -- --nocapture
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core execution_static_const -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-type-meta -p telos-semantic -p telos-core
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic type_alias -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic adts -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_structural -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::algebraic_data -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core execution_static_const -- --nocapture
   ```
 
 ---

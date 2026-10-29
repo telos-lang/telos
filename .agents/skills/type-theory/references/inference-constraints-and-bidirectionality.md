@@ -4,7 +4,7 @@
 
 Use this reference when an agent is asked to "infer the type". That phrase is dangerously underspecified.
 
-At least three distinct Phalcom activities can be called inference:
+At least three distinct Telos activities can be called inference:
 
 1. advisory runtime/value-shape inference for semantic tooling;
 2. correctness-oriented static type synthesis/checking;
@@ -232,7 +232,7 @@ Typical checking-friendly forms:
 - empty collection literals;
 - ambiguous sum/variant constructors;
 - polymorphic values requiring instantiation;
-- expressions with contextual numeric/literal adaptation if Phalcom chooses it.
+- expressions with contextual numeric/literal adaptation if Telos chooses it.
 
 ### Subsumption bridge
 
@@ -304,7 +304,7 @@ Dog <: ?α
 6. substitute into result `Pair<?α,?α>`;
 7. canonicalize final type.
 
-The "right" inferred answer is not determined by type theory alone. It depends on Phalcom's declared inference policy.
+The "right" inferred answer is not determined by type theory alone. It depends on Telos's declared inference policy.
 
 ## 10. Expected result constraints
 
@@ -356,7 +356,7 @@ Nested variance composes. A solver should call the same variance/polarity machin
 
 ## 12. Finite exact constraints versus upper bounds
 
-Phalcom's current generic design distinguishes:
+Telos's current generic design distinguishes:
 
 ```text
 T : Bound          # upper bound
@@ -424,7 +424,7 @@ Hindley-Milner has principal typings under strong assumptions:
 - no unrestricted subtyping/overloading;
 - disciplined generalization.
 
-A Phalcom system with nominal/structural subtyping, unions/intersections, gradual typing, reflection, generic bounds, and contextual checking may not have principal types for all expressions.
+A Telos system with nominal/structural subtyping, unions/intersections, gradual typing, reflection, generic bounds, and contextual checking may not have principal types for all expressions.
 
 Do not promise "the most general type" unless the language defines and the solver proves a principal-solution property for that fragment.
 
@@ -440,7 +440,7 @@ where quantified variables are free in `T` but not `Γ`.
 
 At use sites, instantiate quantified variables with fresh metavariables.
 
-Phalcom's reflective, declaration-owned generic parameters are not automatically HM let-polymorphism. If local implicit generalization is ever proposed, it needs explicit semantics for:
+Telos's reflective, declaration-owned generic parameters are not automatically HM let-polymorphism. If local implicit generalization is ever proposed, it needs explicit semantics for:
 
 - mutable captured state;
 - value restriction or equivalent;

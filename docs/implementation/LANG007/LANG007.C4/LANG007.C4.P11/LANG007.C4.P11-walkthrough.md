@@ -49,7 +49,7 @@ incident progression are recorded in the
 
 - The source changes and generated native-surface artifact are present in
   commit `800e1793` on the pushed branch.
-- Lexer/parser test cases were added under `phalcom-ast`, but they were not run.
+- Lexer/parser test cases were added under `telos-ast`, but they were not run.
 - No semantic or core regression test files were added in this commit.
 - No tests, crate checks, workspace checks, or release gates were run. The
   implementation's behavior and cross-layer compilation remain unverified.

@@ -6,19 +6,19 @@ Yes. There has been a conceptual mismatch in how we have been talking about “m
 
 The right distinction is:
 
-> **Phalcom can have many sources of semantic evidence, but there is one adjudicating authority: the compiler's semantic checker.**
+> **Telos can have many sources of semantic evidence, but there is one adjudicating authority: the compiler's semantic checker.**
 
 A developer annotation is not an alternative truth that stands on equal footing with a compiler proof. It is a developer-authored **claim, constraint, or admissibility declaration** that the compiler consumes as evidence. When the compiler can independently establish a stronger fact, the annotation must be checked against that fact.
 
 So if the compiler can establish:
 
-```phalcom
+```telos
 CellNum.new() : CellNum
 ```
 
 and the programmer writes:
 
-```phalcom
+```telos
 const x: Int = CellNum.new()
 ```
 
@@ -38,13 +38,13 @@ The compiler does **not** become uncertain between `Int` and `CellNum`. There is
 
 However:
 
-```phalcom
+```telos
 const x: Int = somethingWhoseTypeCannotOtherwiseBeDetermined()
 ```
 
 is different. If the initializer is genuinely underconstrained, the annotation can provide contextual information that permits the checker to solve the expression as `Int`. That is ordinary bidirectional typing.
 
-This is very close to the architecture that Phalcom's Spec 04.5 actually describes. The current implementation, however, does not consistently implement it.
+This is very close to the architecture that Telos's Spec 04.5 actually describes. The current implementation, however, does not consistently implement it.
 
 The most important finding is this:
 
@@ -52,7 +52,7 @@ The most important finding is this:
 
 Spec 04.5 explicitly gives:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -84,7 +84,7 @@ That is the core mismatch.
 
 ## 1. First: disentangling all the things currently called “inference”
 
-There are several genuinely different mechanisms in Phalcom today. Some of our previous discussions blurred them together.
+There are several genuinely different mechanisms in Telos today. Some of our previous discussions blurred them together.
 
 | Concept                  | What it actually means                                              | Authority                               |
 | ------------------------ | ------------------------------------------------------------------- | --------------------------------------- |
@@ -105,7 +105,7 @@ That distinction is fundamental.
 
 ### “Formal” is not another kind of inference
 
-`FormalPresentation` in `phalcom-semantic` is just a presentation layer over compiler-owned semantic products. It has states such as:
+`FormalPresentation` in `telos-semantic` is just a presentation layer over compiler-owned semantic products. It has states such as:
 
 ```text
 Known
@@ -135,7 +135,7 @@ It does **not** mean “formal inference” as opposed to some other compiler in
 
 ---
 
-# 2. Phalcom currently has two semantic knowledge systems
+# 2. Telos currently has two semantic knowledge systems
 
 The repository is still carrying two distinct semantic layers.
 
@@ -144,7 +144,7 @@ The repository is still carrying two distinct semantic layers.
 This lives principally in:
 
 ```text
-phalcom-semantic/
+telos-semantic/
 ```
 
 Its core type result is:
@@ -225,7 +225,7 @@ The current LSP snapshot actually contains both worlds:
 
 ```rust
 pub type AdvisorySemanticSnapshot = SemanticSnapshot;
-pub type StaticSemanticSnapshot = phalcom_semantic::SemanticSnapshot;
+pub type StaticSemanticSnapshot = telos_semantic::SemanticSnapshot;
 ```
 
 and the LSP's published snapshot has:
@@ -322,7 +322,7 @@ This is not inherently wrong.
 
 A developer declaration absolutely should be sufficiently authoritative to produce errors like:
 
-```phalcom
+```telos
 let x: Int = "hello"
 ```
 
@@ -413,7 +413,7 @@ A proven/exact `CellNum` versus declared `Int` can already produce a hard mismat
 
 So this:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 ```
 
@@ -433,7 +433,7 @@ And that is where today's implementation takes the wrong branch.
 
 Consider:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -528,7 +528,7 @@ This is precisely the behavior you are objecting to.
 
 Now:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 ```
 
@@ -616,7 +616,7 @@ current
 
 For:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -677,7 +677,7 @@ But those concepts do not mean the same thing.
 
 For an unannotated binding:
 
-```phalcom
+```telos
 let x = 1
 ```
 
@@ -707,7 +707,7 @@ There is an important consequence that makes the fix slightly larger than changi
 
 Imagine we correctly change:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -720,7 +720,7 @@ current  = Int
 
 Now later:
 
-```phalcom
+```telos
 x = 2.0
 ```
 
@@ -777,7 +777,7 @@ That distinction needs to be repaired consistently across declaration, assignmen
 
 The repository now has an explicit integration test for constructor `Self` specialization:
 
-```phalcom
+```telos
 class Base {
   @constructor
   new() {}
@@ -808,13 +808,13 @@ This is exactly the semantics you are describing.
 
 There is no ambiguity about:
 
-```phalcom
+```telos
 Derived.new()
 ```
 
 The type is not something the developer gets to vote on.
 
-It follows from Phalcom's constructor semantics.
+It follows from Telos's constructor semantics.
 
 ---
 
@@ -845,7 +845,7 @@ That is conceptually wrong for the model you just described.
 
 Nobody declared:
 
-```phalcom
+```telos
 new() -> Self
 ```
 
@@ -886,7 +886,7 @@ Think of it instead as:
 
 For:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -959,7 +959,7 @@ Your second point is equally important:
 
 Correct.
 
-Phalcom already has bidirectional machinery for exactly that.
+Telos already has bidirectional machinery for exactly that.
 
 `ExpectedType` has:
 
@@ -973,7 +973,7 @@ and is explicitly described as a contextual expectation propagated downward thro
 
 So:
 
-```phalcom
+```telos
 let xs: List<Int> = []
 ```
 
@@ -981,13 +981,13 @@ could use the declaration to give the empty literal an element type.
 
 Likewise a generic factory:
 
-```phalcom
+```telos
 let xs: List<Int> = List.empty()
 ```
 
 where:
 
-```phalcom
+```telos
 @class
 empty<T>() -> List<T>
 ```
@@ -1051,7 +1051,7 @@ This is actual formal type-variable inference.
 
 Importantly, inference variables are deliberately session-local and do not become canonical `TypeId`s.
 
-A generic call gathers constraints from arguments and from its expected result. If the solver succeeds, the specialized result is published with `EvidenceAuthority::Proven`; if it is underconstrained, Phalcom reports an `Unknown(UnderconstrainedTypeVariable)` state rather than manufacturing a type.
+A generic call gathers constraints from arguments and from its expected result. If the solver succeeds, the specialized result is published with `EvidenceAuthority::Proven`; if it is underconstrained, Telos reports an `Unknown(UnderconstrainedTypeVariable)` state rather than manufacturing a type.
 
 This mechanism is almost exactly the sort of “annotation as evidence where necessary” that you are describing.
 
@@ -1073,7 +1073,7 @@ Question:
 
 Examples:
 
-```phalcom
+```telos
 1
     => Int
 
@@ -1098,7 +1098,7 @@ Question:
 
 Example:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1147,7 +1147,7 @@ These operations interact, but they are not synonyms.
 
 Another potential source of terminology confusion:
 
-`Proven` in `EvidenceAuthority` does **not** mean “Phalcom's future theorem prover proved a theorem.”
+`Proven` in `EvidenceAuthority` does **not** mean “Telos's future theorem prover proved a theorem.”
 
 Currently it means roughly:
 
@@ -1167,11 +1167,11 @@ Longer term, I would probably rename/restructure these concepts to avoid overloa
 
 ---
 
-# 19. The exact reconciliation model I think Phalcom should use
+# 19. The exact reconciliation model I think Telos should use
 
 For an annotated binding:
 
-```phalcom
+```telos
 let x: D = e
 ```
 
@@ -1189,7 +1189,7 @@ Then reconcile.
 
 Example:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1210,7 +1210,7 @@ It does not erase precision.
 
 Example:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 ```
 
@@ -1234,7 +1234,7 @@ The compiler does not mutate its knowledge into `Int`.
 
 Example:
 
-```phalcom
+```telos
 let x: List<Int> = empty()
 ```
 
@@ -1344,7 +1344,7 @@ There are actually three questions:
 
 For:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1387,7 +1387,7 @@ There is a second issue beyond authority reconciliation.
 
 Suppose:
 
-```phalcom
+```telos
 class CellNum {
   @constructor
   new() {
@@ -1439,7 +1439,7 @@ UnknownType(UnannotatedDeclaration)
 
 So today:
 
-```phalcom
+```telos
 CellNum.new()
 ```
 
@@ -1447,7 +1447,7 @@ is formally known.
 
 But:
 
-```phalcom
+```telos
 CellNum.of()
 ```
 
@@ -1565,7 +1565,7 @@ is a useful term.
 
 The developer isn't performing an inference operation when writing:
 
-```phalcom
+```telos
 x: Int
 ```
 
@@ -1692,7 +1692,7 @@ That would introduce new bugs.
 
 For example:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1820,7 +1820,7 @@ That would also be wrong.
 
 For:
 
-```phalcom
+```telos
 fun f(x: Int) { ... }
 ```
 
@@ -1830,7 +1830,7 @@ The compiler is supposed to enforce it.
 
 Likewise:
 
-```phalcom
+```telos
 let x: Number = ...
 ```
 
@@ -1842,7 +1842,7 @@ But normative input can itself be inconsistent.
 
 For example:
 
-```phalcom
+```telos
 let x: Int = "hello"
 ```
 
@@ -1988,7 +1988,7 @@ Once the model is corrected, hover/diagnostics should be capable of showing both
 
 ---
 
-# 32. How I would define Phalcom's semantic authority model from now on
+# 32. How I would define Telos's semantic authority model from now on
 
 I propose we treat the following as the canonical mental model:
 
@@ -2029,7 +2029,7 @@ The checker owns the judgment.
 
 Suppose:
 
-```phalcom
+```telos
 class CellNum {
   @constructor
   new() {
@@ -2122,7 +2122,7 @@ And I agree with it.
 
 Now:
 
-```phalcom
+```telos
 @class
 empty<T>() -> List<T> {
     []
@@ -2170,7 +2170,7 @@ This is the distinction I think we were missing.
 
 # 35. Final assessment
 
-The current Phalcom semantic model is not fundamentally incompatible with your model.
+The current Telos semantic model is not fundamentally incompatible with your model.
 
 In fact, much of the difficult architecture already supports it:
 
@@ -2203,7 +2203,7 @@ And there is a modeling smell:
 
 So I would revise our semantic principle to this:
 
-> **Phalcom's compiler is the final authority on static semantic judgments. It accepts evidence from many sources—including developer declarations—but does not treat all evidence as equivalent. Developer annotations establish constraints and may provide contextual information when inference is underconstrained. When language semantics, exact syntax, trusted metadata, flow analysis, or the type solver establish a fact that contradicts an annotation, the checker diagnoses the annotation/program constraint as inconsistent and preserves the strongest sound semantic knowledge it has.**
+> **Telos's compiler is the final authority on static semantic judgments. It accepts evidence from many sources—including developer declarations—but does not treat all evidence as equivalent. Developer annotations establish constraints and may provide contextual information when inference is underconstrained. When language semantics, exact syntax, trusted metadata, flow analysis, or the type solver establish a fact that contradicts an annotation, the checker diagnoses the annotation/program constraint as inconsistent and preserves the strongest sound semantic knowledge it has.**
 
 And for bindings specifically:
 
@@ -2214,4 +2214,4 @@ current type  = what the compiler currently knows the binding contains
 
 Those two facts should never again be collapsed into a single “type of the binding.”
 
-That should become one of the central laws of Phalcom's semantic analyzer.
+That should become one of the central laws of Telos's semantic analyzer.

@@ -7,7 +7,7 @@ Plan `LANG005.C6.P3` delivered full end-to-end support for conditional conforman
 Key achievements:
 - **T0 / G0 (Pre-flight Audit):** Confirmed prerequisite authority, classified P2R obligations, and confirmed associated requirement bounds (`type Item |= Printable`) remain deferred syntax.
 - **T1 / G1 (Source Contracts & Impl Lexical Evidence):** Attached canonical `GenericSignature` to `impl` blocks and `ConformanceContribution`, populated lexical assumed generic evidence in `impl` bodies, enforced no-overlap coherence with conditional constraints.
-- **T2 / G2 (Recursive Conformance Proof Engine):** Implemented `prove_conformance_with_context` in `phalcom-semantic/src/generic_evidence.rs`, with goal-stack cycle tracking (`PendingCycle`), proof memoization (`proof_cache`), budget/cancellation checks, and nested obligation derivation.
+- **T2 / G2 (Recursive Conformance Proof Engine):** Implemented `prove_conformance_with_context` in `telos-semantic/src/generic_evidence.rs`, with goal-stack cycle tracking (`PendingCycle`), proof memoization (`proof_cache`), budget/cancellation checks, and nested obligation derivation.
 - **T3 / G2 (Derived Evidence Structures & Selection):** Built `DerivedGenericEvidence` and `ExactSourceTemplate`, wired dispatch candidate selection to capture nested proofs, and preserved distinct terminal states (`Proven`, `Refuted`, `Unknown`, `PendingCycle`).
 - **T4 / G1 (Conditional Coherence & Specialization Safety):** Maintained strict coherence preventing overlapping conditional heads, symmetric overlap detection, and declaration-order independence.
 - **T5 / G3 (Relations, Projections, and One-Way Inference Integration):** Integrated `normalize_term_in_context` into recursive proof for `Equivalent` and `Subtype` constraints, ensuring associated projections normalise within conditional proofs without cyclic divergence.
@@ -21,18 +21,18 @@ Key achievements:
 
 | Subsystem | File | Summary of Changes |
 |---|---|---|
-| `phalcom-semantic` | `src/checker/impls.rs` | Attached `GenericSignature` to `impl` blocks; bound where-clause constraints in `impl` scope. |
-| `phalcom-semantic` | `src/impls.rs` | Stored `GenericSignature` on `ConformanceContribution` & `ConformanceWitnessPlan`; fingerprinted canonical where-clauses. |
-| `phalcom-semantic` | `src/traits/conformance.rs` | Integrated where-clause awareness into overlap conflict detection. |
-| `phalcom-semantic` | `src/generic_evidence.rs` | Implemented recursive `prove_conformance_with_context`, `prove_constraint`, `normalize_term_in_context`, `ConformanceProofContext`, cycle detection, and memoization. |
-| `phalcom-semantic` | `src/snapshot.rs`, `src/trait_dispatch.rs`, `src/checker/mod.rs` | Context plumbing for proof caching and witness resolution. |
-| `phalcom-semantic` | `src/types/projection.rs` | Integrated proof engine with projection normalization. |
-| `phalcom-core` | `src/typing/conformance_environment.rs` | Extended `RuntimeConformanceSlot` to store callee type and conformance environments. |
-| `phalcom-core` | `src/typing/environment.rs` | Added `RuntimeConformanceSlotRecipe::DerivedConditional`. |
-| `phalcom-core` | `src/modules/compile.rs` | Lowered derived conformance evidence and impl type bindings into executable metadata recipes. |
-| `phalcom-core` | `src/vm/dispatch.rs` | Materialized nested conformance environments during specialized and trait requirement dispatch. |
-| `phalcom-semantic` | `tests/semantic/capabilities/conditional_conformance.rs` | 42 unit and integration tests covering CV-01..CV-64. |
-| `phalcom-core` | `tests/core/language/conditional_conformance.rs` | 10 runtime tests covering CV-45..CV-52, CV-59, CV-73. |
+| `telos-semantic` | `src/checker/impls.rs` | Attached `GenericSignature` to `impl` blocks; bound where-clause constraints in `impl` scope. |
+| `telos-semantic` | `src/impls.rs` | Stored `GenericSignature` on `ConformanceContribution` & `ConformanceWitnessPlan`; fingerprinted canonical where-clauses. |
+| `telos-semantic` | `src/traits/conformance.rs` | Integrated where-clause awareness into overlap conflict detection. |
+| `telos-semantic` | `src/generic_evidence.rs` | Implemented recursive `prove_conformance_with_context`, `prove_constraint`, `normalize_term_in_context`, `ConformanceProofContext`, cycle detection, and memoization. |
+| `telos-semantic` | `src/snapshot.rs`, `src/trait_dispatch.rs`, `src/checker/mod.rs` | Context plumbing for proof caching and witness resolution. |
+| `telos-semantic` | `src/types/projection.rs` | Integrated proof engine with projection normalization. |
+| `telos-core` | `src/typing/conformance_environment.rs` | Extended `RuntimeConformanceSlot` to store callee type and conformance environments. |
+| `telos-core` | `src/typing/environment.rs` | Added `RuntimeConformanceSlotRecipe::DerivedConditional`. |
+| `telos-core` | `src/modules/compile.rs` | Lowered derived conformance evidence and impl type bindings into executable metadata recipes. |
+| `telos-core` | `src/vm/dispatch.rs` | Materialized nested conformance environments during specialized and trait requirement dispatch. |
+| `telos-semantic` | `tests/semantic/capabilities/conditional_conformance.rs` | 42 unit and integration tests covering CV-01..CV-64. |
+| `telos-core` | `tests/core/language/conditional_conformance.rs` | 10 runtime tests covering CV-45..CV-52, CV-59, CV-73. |
 
 ---
 

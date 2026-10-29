@@ -20,7 +20,7 @@ Scope: **final implementation work — hard prerequisite for F.3-amended**
 Repository baseline audited:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 commit:     8d6b975bc1413c5a856f1ca9261718bd53bd4e6c
 ```
@@ -210,7 +210,7 @@ Do not reintroduce an `Argument` compatibility structure.
 Current:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
 Compiler::compile_positional_pack_expansion
 ```
 
@@ -377,7 +377,7 @@ F.3-amended explicitly limits rest fallback to ordinary Method families.
 
 Therefore:
 
-```phalcom
+```telos
 [*rest] { ... }
 [**rest] { ... }
 [***rest] { ... }
@@ -406,7 +406,7 @@ Never erase the marker.
 
 For an all-static call:
 
-```phalcom
+```telos
 target(x: sideEffect1(), x: sideEffect2())
 ```
 
@@ -489,15 +489,15 @@ git rev-parse HEAD
 
 rg -n \
   "PackTryExpandTuplePositionals|compile_positional_pack_expansion|InvokePack|SuperSendPack|FinishTuplePack" \
-  phalcom-core
+  telos-core
 
 rg -n \
   "rest_mode|RestMode|SignatureKind::Variadic|variadic|name\\(\\*\\)" \
-  phalcom-ast phalcom-core phalcom-lsp
+  telos-ast telos-core telos-lsp
 
 rg -n \
   "PackExpansionNotYetSupported|ComputedLabelNotYetSupported|Argument\\b" \
-  phalcom-core phalcom-lsp
+  telos-core telos-lsp
 ```
 
 Do not begin F.3 in the same change set.
@@ -521,7 +521,7 @@ commit/PR B:
 File:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 Function:
@@ -541,7 +541,7 @@ Only branch A recognizes expansion in subsequent entries.
 
 Consequences include rejection/misparse of legal F.1 forms such as:
 
-```phalcom
+```telos
 (1, *xs)
 (1, ***pack)
 (1, x: 2, **tail)
@@ -611,7 +611,7 @@ emit Positional
 
 The outer `parse_paren_or_tuple` must still distinguish:
 
-```phalcom
+```telos
 ()       // empty Tuple / Unit form
 (x)      // grouping, returns x
 (x,)     // singleton Tuple
@@ -654,7 +654,7 @@ Do not preserve the existing separate "first expansion" Tuple parser.
 
 These must parse:
 
-```phalcom
+```telos
 (*xs,)
 (***pack,)
 (*a, *b, ***c,)
@@ -668,7 +668,7 @@ These must parse:
 
 These must reject:
 
-```phalcom
+```telos
 (label: 1, 2)
 (label: 1, *xs)
 (label: 1, ***pack)
@@ -679,7 +679,7 @@ These must reject:
 
 These must remain legal:
 
-```phalcom
+```telos
 (**a, x: 1, **b)
 (***a, ***b, x: 1, **tail)
 ```
@@ -720,7 +720,7 @@ Do not only add the four originally failing examples.
 File:
 
 ```text
-phalcom-lsp/src/index.rs
+telos-lsp/src/index.rs
 ```
 
 Current helper:
@@ -778,7 +778,7 @@ SetIndex args
 
 Add LSP/index tests demonstrating that a top-level binding reference is found inside at least:
 
-```phalcom
+```telos
 target(*xs)
 target([labelExpr]: value)
 receiver[***indices]
@@ -820,7 +820,7 @@ Simply catching "whatever error the first iterate send produces" is incorrect be
 File:
 
 ```text
-phalcom-core/src/error.rs
+telos-core/src/error.rs
 ```
 
 Add near the other pack errors:
@@ -848,7 +848,7 @@ no panic
 File:
 
 ```text
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Target handler:
@@ -992,7 +992,7 @@ protocol member exists but is inaccessible:
 File:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
 ```
 
 Current:
@@ -1013,7 +1013,7 @@ collects all-static labels without uniqueness validation.
 
 Therefore:
 
-```phalcom
+```telos
 target(x: 1, x: 2)
 ```
 
@@ -1026,7 +1026,7 @@ Dynamic packs are already protected by builder reservation checks.
 File:
 
 ```text
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Add a dedicated variant, conceptually:
@@ -1055,7 +1055,7 @@ for the general static duplicate-label invariant.
 File:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
 ```
 
 Target:
@@ -1151,7 +1151,7 @@ Do not route static calls through `InvokePack` merely for validation.
 
 Compile errors:
 
-```phalcom
+```telos
 target(x: 1, x: 2)
 self.target(x: 1, x: 2)
 callable(x: 1, x: 2)
@@ -1184,7 +1184,7 @@ does not contain InvokePack
 File:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 Function:
@@ -1224,7 +1224,7 @@ Do **not** compare local parameter names for this rule.
 
 Example:
 
-```phalcom
+```telos
 method(x first, x second) { ... }
 ```
 
@@ -1237,7 +1237,7 @@ Different external labels with the same local name remain subject to the ordinar
 Because compiler/attribute passes can synthesize AST members after parsing, add a defensive validation helper in:
 
 ```text
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 before selector construction/member installation.
@@ -1257,7 +1257,7 @@ The normal source path should ordinarily fail earlier in the parser.
 
 Parser/compiler tests:
 
-```phalcom
+```telos
 class C {
   f(x first, x second) {}
 }
@@ -1298,7 +1298,7 @@ The bugs are declaration kinds that reuse `ParameterDef` but ignore `rest_mode`.
 File:
 
 ```text
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 After attribute expansion and before duplicate-selector canonicalization, validate every member.
@@ -1366,7 +1366,7 @@ No rest-bearing parameter list exists.
 File:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 Function:
@@ -1421,7 +1421,7 @@ member compilation
 
 Reject:
 
-```phalcom
+```telos
 class C {
   @constructor
   new(*args) {}
@@ -1451,7 +1451,7 @@ Also create a compiler-unit test with a synthetic `IndexMethodDef` containing re
 File:
 
 ```text
-phalcom-lsp/src/selectors.rs
+telos-lsp/src/selectors.rs
 ```
 
 Current:
@@ -1474,7 +1474,7 @@ ParameterDef.rest_mode
 
 But valid current U9:
 
-```phalcom
+```telos
 sum(*numbers)
 format(_ fmt, *args)
 ```
@@ -1526,7 +1526,7 @@ The LSP may continue best-effort indexing them, but this unit must not invent th
 Replace the comment that still refers to:
 
 ```rust
-phalcom_ast::ast::Argument
+telos_ast::ast::Argument
 ```
 
 with:
@@ -1542,8 +1542,8 @@ or the repository-current terminology.
 F.3 must update:
 
 ```text
-phalcom-core selector formatter
-phalcom-lsp selector formatter
+telos-core selector formatter
+telos-lsp selector formatter
 LSP selector tests
 reflection/disassembly expectations
 ```
@@ -1577,7 +1577,7 @@ until F.3.
 File:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
 ```
 
 Static Tuple lowering currently computes `usize` counts and emits:
@@ -1606,7 +1606,7 @@ This is inconsistent with nearby List lowering, which explicitly checks `u16::MA
 File:
 
 ```text
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Add an appropriate structured diagnostic, e.g.:
@@ -1769,7 +1769,7 @@ Add a prominent status banner pointing to the amended successor, or remove them 
 File:
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
 ```
 
 Update stale `ParameterDef` documentation that still describes:
@@ -1793,7 +1793,7 @@ F.3 will replace U9 binding semantics
 File:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 Update `parse_selector_params` comments that describe the old boolean/U9 grammar as if it were the final language.
@@ -1805,7 +1805,7 @@ Do not relax ordinary method rest ordering until F.3.
 File:
 
 ```text
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Current messages:
@@ -2123,7 +2123,7 @@ dynamic SetIndex RHS survives allocation/dispatch
 
 Representative static calls:
 
-```phalcom
+```telos
 obj.foo()
 obj.foo(a)
 obj.foo(a, b)
@@ -2141,7 +2141,7 @@ no dynamic selector construction on exact static path
 
 Representative static Tuple:
 
-```phalcom
+```telos
 (1, 2, x: 3)
 ```
 
@@ -2173,7 +2173,7 @@ That migration is already effectively done in HEAD.
 Actual starting point:
 
 ```rust
-ParameterDef.rest_mode: phalcom_ast::ast::RestMode
+ParameterDef.rest_mode: telos_ast::ast::RestMode
 ```
 
 F.3 implementation should:
@@ -2193,8 +2193,8 @@ Do not create a redundant second AST enum without a demonstrated architectural n
 F.3 structural selector formatting must update:
 
 ```text
-phalcom-core/src/method/mod.rs
-phalcom-lsp/src/selectors.rs
+telos-core/src/method/mod.rs
+telos-lsp/src/selectors.rs
 related selector tests
 reflection/disassembly expectations
 ```
@@ -2254,9 +2254,9 @@ cargo fmt --check
 ## 17.2 Compile checks
 
 ```bash
-cargo check -p phalcom-ast
-cargo check -p phalcom-core
-cargo check -p phalcom-lsp
+cargo check -p telos-ast
+cargo check -p telos-core
+cargo check -p telos-lsp
 ```
 
 Prefer also:
@@ -2270,9 +2270,9 @@ if the repository workspace is expected to compile as a whole.
 ## 17.3 Tests
 
 ```bash
-cargo test -p phalcom-ast
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-ast
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 Then:
@@ -2286,11 +2286,11 @@ where supported by the repository's normal CI workflow.
 Run focused filters for the new suites, for example:
 
 ```bash
-cargo test -p phalcom-core -- pack
-cargo test -p phalcom-core -- tuple
-cargo test -p phalcom-core -- iterable
-cargo test -p phalcom-core -- subscript
-cargo test -p phalcom-lsp -- selector
+cargo test -p telos-core -- pack
+cargo test -p telos-core -- tuple
+cargo test -p telos-core -- iterable
+cargo test -p telos-core -- subscript
+cargo test -p telos-lsp -- selector
 ```
 
 Use the actual test names created by the implementation.
@@ -2310,15 +2310,15 @@ Do not introduce lint suppressions merely to land this gate unless the suppressi
 Before completion:
 
 ```bash
-rg -n "phalcom_ast::ast::Argument|\\bArgument \\{" phalcom-core phalcom-lsp
+rg -n "telos_ast::ast::Argument|\\bArgument \\{" telos-core telos-lsp
 
 rg -n \
   "pack expansion is not supported until F\\.2|computed pack labels are not supported until F\\.2" \
-  phalcom-core phalcom-lsp
+  telos-core telos-lsp
 
 rg -n \
   "SignatureKind::Variadic|signature\\.variadic|\\.variadic\\b|name\\(\\*\\)" \
-  phalcom-core phalcom-lsp
+  telos-core telos-lsp
 ```
 
 For the U9 search:
@@ -2392,7 +2392,7 @@ F.3-amended may start only when all boxes are true.
 
 ## 18.4 LSP
 
-- [ ] `phalcom-lsp` compiles.
+- [ ] `telos-lsp` compiles.
 - [ ] PackItem variable-occurrence traversal carries `(String, SourceRange)`.
 - [ ] PackItem occurrence tests cover expansion/computed-label positions.
 - [ ] valid U9 positional-rest declarations index as `name(*)`.
@@ -2437,9 +2437,9 @@ F.3-amended may start only when all boxes are true.
 ## 18.7 Repository verification
 
 - [ ] `cargo fmt --check`
-- [ ] `cargo check -p phalcom-ast`
-- [ ] `cargo check -p phalcom-core`
-- [ ] `cargo check -p phalcom-lsp`
+- [ ] `cargo check -p telos-ast`
+- [ ] `cargo check -p telos-core`
+- [ ] `cargo check -p telos-lsp`
 - [ ] package test suites
 - [ ] workspace checks/tests where repository policy expects them
 - [ ] repository-standard clippy/lints
@@ -2496,43 +2496,43 @@ Do not combine step 12 into this implementation unit.
 Primary files:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     parse_paren_or_tuple
     parse_selector_params
     parse_index_member
     parser comments/tests
 
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     stale ParameterDef/rest documentation only
     no new parser-side rest enum
 
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
     pack_labels
     static SetIndex duplicate #put diagnostic
     checked static Tuple counts
     checked Record count
 
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
     DuplicateArgumentLabel compiler error
     ProductCountLimit or equivalent
     stale F.2 defensive diagnostics
 
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
     post-expansion pre-F.3 rest-usage validation
     defensive declaration-label validation
     ensure validation runs before duplicate-selector scan
 
-phalcom-core/src/error.rs
+telos-core/src/error.rs
     NonIterableStarOperand
 
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
     PackTryExpandTuplePositionals protocol preflight
     small private protocol helper if appropriate
 
-phalcom-lsp/src/index.rs
+telos-lsp/src/index.rs
     PackItem occurrence output type
 
-phalcom-lsp/src/selectors.rs
+telos-lsp/src/selectors.rs
     current U9 positional-rest selector compatibility
     stale Argument comment
     tests
@@ -2541,11 +2541,11 @@ phalcom-lsp/src/selectors.rs
 Likely test areas:
 
 ```text
-phalcom-ast parser tests/snapshots
-phalcom-core compiler/unit tests
-phalcom-core integration fixtures
-phalcom-core VM/dispatch tests
-phalcom-lsp selector/index tests
+telos-ast parser tests/snapshots
+telos-core compiler/unit tests
+telos-core integration fixtures
+telos-core VM/dispatch tests
+telos-lsp selector/index tests
 ```
 
 Documentation:
@@ -2680,7 +2680,7 @@ Only after these invariants are demonstrated by the verification gate should F.3
 This pre-F.3 unit is complete only when an implementer can state, with test and command output:
 
 ```text
-1. the workspace compiles, including phalcom-lsp;
+1. the workspace compiles, including telos-lsp;
 2. F.1 Tuple/call pack syntax is parser-consistent;
 3. static and dynamic pack validation obey the same language invariants;
 4. generic positional spread has the required structured non-Iterable boundary;

@@ -37,11 +37,11 @@ does not close the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: e013305787c37873a08bbf24ba57150e60109b41
 predecessor: UNIV002.C2.P33
-source: packages/universe/src/math/reduction.ph
+source: packages/universe/src/math/reduction.telos
 source SHA-256 at plan start: 1115408774517e2a4a6b788f73ee403a001bbc1a734b1ad87a5436f2403532a4
 
 The live `sum` implementation returns zero when its input is empty, raises
@@ -64,7 +64,7 @@ runtime parity remains blocked. The inventory contains 174 MOD1 paths and
 21 changed file hashes through P33.
 
 P34 owns only the comment above `FloatReduction.sum` in
-`packages/universe/src/math/reduction.ph`, the corresponding inventory hash,
+`packages/universe/src/math/reduction.telos`, the corresponding inventory hash,
 and its lifecycle evidence. It does not own the algorithm, numeric spec, C9
 acceptance, runtime integration, or concurrent MODL001 P4, C3 crypto, and
 STDL002 time changes.
@@ -73,7 +73,7 @@ STDL002 time changes.
 
 Replace the existing comment with exactly:
 
-```phalcom
+```telos
 /// Computes a compensated sum of finite Float values; empty input returns zero.
 /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
 ```
@@ -99,9 +99,9 @@ summation, order independence, or behavior beyond the accepted contract.
 - **G1 — Scope and whitespace — PASS:** the committed diff contains only the
   planned comment replacement; scoped `git diff --check` passed.
 - **G2 — Inventory reconciliation — PASS:** the committed-tree comparison
-  retained all 174 MOD1 `.ph` paths and the existing 21 changed-file overlay.
+  retained all 174 MOD1 `.telos` paths and the existing 21 changed-file overlay.
   The inventory is anchored to
-  `9ecf607c4395a7be119c992d99fbf1e1e0004d8f`, with `math/reduction.ph` at
+  `9ecf607c4395a7be119c992d99fbf1e1e0004d8f`, with `math/reduction.telos` at
   SHA-256 `df0ad1c52c4b96e661d325d582feb0baa78c0416db174a8a0bfd4cad63daffc5`.
   Heuristic columns remain baseline-only; no tests were run.
 

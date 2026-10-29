@@ -52,7 +52,7 @@ PDR-0013 Q-1's door open without paying for it now). Its `Waker` is exactly the
 cross-source wake primitive the park seam needs; pool workers call `waker.wake()` after
 pushing a completion, and the VM thread parks in one `poll(timeout)` for both sources.
 
-**Confinement rule:** no `mio` type appears outside `phalcom-core/src/reactor.rs`. The
+**Confinement rule:** no `mio` type appears outside `telos-core/src/reactor.rs`. The
 rest of the tree sees the reactor's own token/registration vocabulary. This is what
 keeps the decision reversible at the cost of one file — the check that stops a
 dependency becoming load-bearing beyond its job.
@@ -82,7 +82,7 @@ for free.
 ### 4. Phase 1's architecture is not renegotiated
 
 The poller adds an event source, not a settlement path. Registration registry (a GC root
-for its futures), plain-data completions, safepoint-only drain, `.ph`-pump-only
+for its futures), plain-data completions, safepoint-only drain, `.telos`-pump-only
 settlement, `System.nextCompletion_` / `System.parkForCompletion_(_)` seams — all
 unchanged. `parkForCompletion_`'s blocking call becomes `poll(min(next timer, cap))`
 instead of `recv_timeout(..)`, and the mpsc is drained non-blockingly after every wake;
@@ -122,8 +122,8 @@ VM thread; no worker ever touches a socket.
   scrutiny, a maturer `Waker`, and the tokio-adjacent audit surface; and §3's rule is
   needed anyway for the try-first fast path, so the ET subtlety is paid regardless.
   If `mio` proves heavier than its job, `polling` slots behind the §1 seam.
-- **tokio.** A runtime, an executor, and a futures model — Phalcom has its own all
-  three (PDR-0003/0004; fibers park on *Phalcom* futures). Importing a second scheduler
+- **tokio.** A runtime, an executor, and a futures model — Telos has its own all
+  three (PDR-0003/0004; fibers park on *Telos* futures). Importing a second scheduler
   to use one syscall wrapper is the tail wagging two dogs.
 - **Sockets on the worker pool (no poller).** PDR-0004 already rejected it: a thread
   per idle connection "scales with connections rather than with activity — the problem

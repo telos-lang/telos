@@ -6,7 +6,7 @@ checkpoint: LANG008.C1
 kind: handoff
 status: SUPERSEDED (plan completed — see LANG008.C1.P1-walkthrough.md and the checkpoint verification state)
 branch: feat/integration-universe
-worktree: /Users/altunhasanli/dev/phalcom/phalcom (main checkout — NOT .worktrees/collections)
+worktree: /Users/altunhasanli/dev/telos/telos (main checkout — NOT .worktrees/collections)
 prepared: 2026-10-14, end of session
 ---
 
@@ -20,16 +20,16 @@ Read `AGENTS.md`, `docs/workflow/implementation-record-lifecycle-convention.md`,
 
 Branch `feat/integration-universe`, main checkout. Uncommitted work in ~19
 files. The tree **does not currently compile** — you are mid-refactor of
-`phalcom-core/src/compiler/lib/patterns.rs`. Everything before the refactor
+`telos-core/src/compiler/lib/patterns.rs`. Everything before the refactor
 compiled (`cargo check --workspace` green) and the semantic-layer changes are
 believed complete and stable.
 
 ## What is done (do not redo)
 
-1. **AST + parser** (`phalcom-ast`): `IfLetExpr`/`WhileLetExpr` gained
+1. **AST + parser** (`telos-ast`): `IfLetExpr`/`WhileLetExpr` gained
    `pub annotation: Option<TypeAnnotation>`; `parse_if`/`parse_while` parse the
    optional `: Type` after the pattern (mirroring `parse_let`). Compiles clean.
-2. **Semantic checker** (`phalcom-semantic/src/checker/expression.rs`): both
+2. **Semantic checker** (`telos-semantic/src/checker/expression.rs`): both
    `Expr::IfLet` and `Expr::WhileLet` now elaborate the optional annotation
    via `ctx.elaborate_type_annotation` and pass
    `ExpectedType::proper_from/inference_from(...)` into scrutinee
@@ -38,7 +38,7 @@ believed complete and stable.
 3. **source_index builder**: `IfLet`/`WhileLet` now use
    `declare_pattern_with_annotation(..., annotation.is_some())`. Occurrence
    visitor needs no change (it already ignored `Statement::Let` annotations).
-4. **compile_while_let** (`phalcom-core/src/compiler/lib/expr.rs`):
+4. **compile_while_let** (`telos-core/src/compiler/lib/expr.rs`):
    - `SetLocal(value_slot)` inside the loop is now followed by `Bytecode::Pop`
      (the original runtime bug).
    - `compile_if_let` and `compile_while_let` both call
@@ -72,7 +72,7 @@ believed complete and stable.
 
 ## Exact remaining work (mechanical, ~30–60 min)
 
-1. `phalcom-core/src/compiler/lib/patterns.rs`:
+1. `telos-core/src/compiler/lib/patterns.rs`:
    - Add `claim_pattern_temp_at_depth(&self, frame, depth, prefix, range)`:
      `slot = frame.temp_slots.get(depth).copied().unwrap_or_else(|| reserve_pack_scratch(prefix, range))`,
      then emit `SetLocal(slot)` + `Pop` (i.e. old `claim_pattern_temp` body).
@@ -106,12 +106,12 @@ believed complete and stable.
      end up with zero callers after the rewrite (check each with grep).
 2. Update the two remaining `setup_pattern_frame` callers to the new 3-arg form
    (pass the executable pattern):
-   - `phalcom-core/src/compiler/lib/loops.rs:235` —
+   - `telos-core/src/compiler/lib/loops.rs:235` —
      `self.setup_pattern_frame(&spec.bindings, &lane_specs/lane spec .pattern, lane.pattern.range())`
      (inside `compile_canonical_for_lanes`; the per-lane spec's
      `.pattern` field — the lane's executable pattern is `lane_specs[number].pattern`,
      available in that loop via the zip with `lane_specs`).
-   - `phalcom-core/src/compiler/lib/match_expr.rs:49` and `:110` —
+   - `telos-core/src/compiler/lib/match_expr.rs:49` and `:110` —
      pass `&arm_spec.pattern`.
    - `loops.rs` also has its own `temporary_base/temporary_count` +
      `release_pack_scratch_from` scheme around its per-lane
@@ -140,26 +140,26 @@ believed complete and stable.
 
 ## Acceptance gates (run in this order)
 
-1. `RUSTFLAGS='' cargo test -p phalcom-core --test core language::golden::fixture_control_flow_if_let_while_let`
+1. `RUSTFLAGS='' cargo test -p telos-core --test core language::golden::fixture_control_flow_if_let_while_let`
    — new focused golden test; expected stdout is in the fixture's `.expected`
    sidecar (includes sections: some/none, tuple/record, counter `while let`,
    nested tuple destructure `while let`, annotated `while let : Option<Int>`).
-   Run the fixture manually with `target/debug/phalcom
-   phalcom-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.ph`
+   Run the fixture manually with `target/debug/telos
+   telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos`
    if it fails — output must match the sidecar exactly.
-2. `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus control_flow`
+2. `RUSTFLAGS='' cargo test -p telos-core --test language-corpus control_flow`
    (scans all 14 control-flow fixtures; budget ~2–4 min; bootstrap is slow in
    debug, ~90 s per fresh canonical Universe compile).
-3. `RUSTFLAGS='' cargo test -p phalcom-core --test cli-smoke`
+3. `RUSTFLAGS='' cargo test -p telos-core --test cli-smoke`
    (exercises `successful_file_run...`; previously failed on
-   `interval.ph` inference conflict and on
+   `interval.telos` inference conflict and on
    `Chain.==`/`Chain.drop` `NoTypeEvidence` — both believed fixed by the
    annotation + `rawAt` changes already in the tree; this is the gate that
    tells you whether any `match` in the canonical Universe is still blocked).
-4. `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::behavior`
+4. `RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::behavior`
    (quick semantic smoke).
 5. If gates 1–4 pass: the checkpoint's remaining item is dogfooding — confirm
-   `folds.ph` `while let` forms execute (they are compiled as part of the
+   `folds.telos` `while let` forms execute (they are compiled as part of the
    canonical Universe in every gate above, so gates passing already exercises
    them) and optionally modernize `packages/universe` twins to match
    `core/universe` (both are already annotated/`while let`-modernized in this
@@ -177,7 +177,7 @@ believed complete and stable.
 - `Array.at` returns union `T | None`; `.unwrap` does NOT exist on that union
   (errors: "union receiver arm `None` does not support selector `unwrap()`",
   and remember zero-arg method syntax is `.unwrap`, no parens). Size-checked
-  accesses should use `.rawAt(i)` — that is what `interval.ph` now does.
+  accesses should use `.rawAt(i)` — that is what `interval.telos` now does.
 - Unqualified `Some(...)`/`None` in patterns fail with "variant `Some` has no
   declaration-backed owner" in this fixture context; qualified
   `Option::Some(...)` is the reliable form here.

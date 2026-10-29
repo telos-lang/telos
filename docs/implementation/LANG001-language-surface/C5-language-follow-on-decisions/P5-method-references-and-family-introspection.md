@@ -15,13 +15,13 @@ deferred_reason: null
 
 # LANG001.C5.P5 — method references and family introspection
 
-_Self-contained plan for **one** `phalcom-implementer` agent. Grounds in open-question **Q14**
+_Self-contained plan for **one** `telos-implementer` agent. Grounds in open-question **Q14**
 ([open-questions.md](../spec/open-questions.md#L102)) and [selectors.md §3 "Method references
 (`::`)"](../spec/selectors.md#3-method-references-) + §3.1 (base-name index), **ADR-0012**
 (selector encoding — `::` reuses `encode_selector`), and U8's landed `Message`/`doesNotUnderstand`/
 `perform`/`send_dynamic` machinery (the candidate-enriched miss path). The `::` token **exists**
-(`phalcom-ast/src/token.rs:149` `Token::ColonColon`) but there is **no `Expr::MethodRef`, no
-`Family` value, and no base-name index** (confirmed: `grep base_name` in `phalcom-core/src` is
+(`telos-ast/src/token.rs:149` `Token::ColonColon`) but there is **no `Expr::MethodRef`, no
+`Family` value, and no base-name index** (confirmed: `grep base_name` in `telos-core/src` is
 empty). So this unit **builds the `::`/`Family` feature itself**, then answers Q14 on top of it._
 
 ---
@@ -65,17 +65,17 @@ is a first-class object, not merely error-message plumbing.
 ## 3. Confirmed write-set (validate with `graphify affected` on HEAD)
 | File | Why |
 |---|---|
-| `phalcom-ast/src/ast.rs` | `Expr::MethodRef { receiver: Option<Box<Expr>>, target: NameOrSelector }` (selectors §6). **Contended (`phalcom-ast`)** — serialize. |
-| `phalcom-ast/src/parser.rs` | Postfix `::` with `#`-lookahead; unbound `Type::name`; Open vs Pinned. |
-| `phalcom-core/src/heap.rs` | `Object::Family { recv: Option<Value>, kind: FamilyKind }` (Open{name} / Pinned{selector}). **Contended (`value.rs`/`heap.rs` group with U12/U17)** — serialize. |
-| `phalcom-core/src/value.rs` | `class()` maps `Object::Family` → `family_class`; `type_name`. **Contended** — serialize. |
-| `phalcom-core/src/class.rs` | Build + store the flattened `base_names: HashMap<Symbol, SmallVec<[Symbol;2]>>` at finalization; the empty-family accessor. **Contended with U13** — serialize. |
-| `phalcom-core/src/universe.rs` | `family_class` in `CoreClasses`. |
-| `phalcom-core/src/vm.rs` | The Family call: Open → build selector → send; Pinned → send; reference-time empty check; enrich the miss with candidates. **Contended** — serialize. |
-| `phalcom-core/src/compiler/lib.rs` | Compile `Expr::MethodRef` → construct a `Family`; emit the constant label-suffix for Open call sites. **Contended** — serialize. |
-| `phalcom-core/src/primitive/*.rs` (new `family.rs`) | `Family` reflective + call protocol (Q14 surface). |
-| `phalcom-core/core/core.ph` | `class Family` skeleton (docs/protocol). **Contended (additive)** — serialize. |
-| `phalcom-core/tests/lang.rs` (+ fixtures) | `::`/Family corpus (§6). |
+| `telos-ast/src/ast.rs` | `Expr::MethodRef { receiver: Option<Box<Expr>>, target: NameOrSelector }` (selectors §6). **Contended (`telos-ast`)** — serialize. |
+| `telos-ast/src/parser.rs` | Postfix `::` with `#`-lookahead; unbound `Type::name`; Open vs Pinned. |
+| `telos-core/src/heap.rs` | `Object::Family { recv: Option<Value>, kind: FamilyKind }` (Open{name} / Pinned{selector}). **Contended (`value.rs`/`heap.rs` group with U12/U17)** — serialize. |
+| `telos-core/src/value.rs` | `class()` maps `Object::Family` → `family_class`; `type_name`. **Contended** — serialize. |
+| `telos-core/src/class.rs` | Build + store the flattened `base_names: HashMap<Symbol, SmallVec<[Symbol;2]>>` at finalization; the empty-family accessor. **Contended with U13** — serialize. |
+| `telos-core/src/universe.rs` | `family_class` in `CoreClasses`. |
+| `telos-core/src/vm.rs` | The Family call: Open → build selector → send; Pinned → send; reference-time empty check; enrich the miss with candidates. **Contended** — serialize. |
+| `telos-core/src/compiler/lib.rs` | Compile `Expr::MethodRef` → construct a `Family`; emit the constant label-suffix for Open call sites. **Contended** — serialize. |
+| `telos-core/src/primitive/*.rs` (new `family.rs`) | `Family` reflective + call protocol (Q14 surface). |
+| `telos-core/core/core.telos` | `class Family` skeleton (docs/protocol). **Contended (additive)** — serialize. |
+| `telos-core/tests/lang.rs` (+ fixtures) | `::`/Family corpus (§6). |
 | `docs/decisions/00XX-method-references-and-family.md` | New ADR realizing selectors §3 + the Q14 surface — provisional number, grab next-free. |
 | `../../../__unstructured__/spec/open-questions.md` Q14, `docs/spec/selectors.md §3` | Flip Q14 to RESOLVED; mark §3 implemented. |
 

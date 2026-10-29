@@ -1,7 +1,7 @@
 # Universe source modernization status — historical staging record
 
 **Current authority update (2026-10-25):** `packages/universe/src/` is the
-canonical builtin source. The old `phalcom-core/core/universe/` source package
+canonical builtin source. The old `telos-core/core/universe/` source package
 is retired. The records below describe earlier source-quality increments and
 remain evidence for those revisions; staged-era production/shadow labels are
 not current authority.
@@ -11,8 +11,8 @@ not current authority.
 - **Program:** MOD1 — Baseline, Guidelines, and Modernization Inventory
 - **Branch:** `feat/telos-collections`
 - **HEAD:** `18aaf8b568a0b45dd450befc35932bb7a1fdd442`
-- **Source files:** 174 `.ph` files under `packages/universe/src`.
-- **Dirty scope at baseline capture:** `phalcom-semantic/src/session.rs` and `phalcom-semantic/src/workspace.rs` only (3 insertions total); preserved untouched. The final status also includes these four task docs and the parent-created P1 plan/checkpoint records as untracked.
+- **Source files:** 174 `.telos` files under `packages/universe/src`.
+- **Dirty scope at baseline capture:** `telos-semantic/src/session.rs` and `telos-semantic/src/workspace.rs` only (3 insertions total); preserved untouched. The final status also includes these four task docs and the parent-created P1 plan/checkpoint records as untracked.
 - **Baseline classification:** Inventory, guidelines, and language-feature matrix reviewed. MOD1 is **COMPLETE / IMPLEMENTED / FOCUSED_TESTED**. The baseline predates the C1.P2 source pilot recorded below.
 - **Parser evidence:** `migration-status.md` records the S4 source validator as `FOCUSED_TESTED` for parsing all then-current shadow sources and building unlinked interfaces. It is prior evidence, not rerun at this HEAD. It does not prove semantic identity, linked semantic correctness, runtime behavior, or production cutover.
 - **P1 checks:** filesystem count, per-source SHA-256 capture, targeted source inspection, independent exact inventory-path/hash comparison (174 paths, no differences), and `git diff --check` for the modernization docs. No tests, parser, compiler, semantic, or runtime commands were run for P1.
@@ -39,71 +39,71 @@ semantic or runtime claim is made.
 semantic or runtime claim is made.
 
 `UNIV002.C2.P20` completed one Category A comment above `Iso.inverse` in
-`functional/optics.ph`. It documents the callback exchange only and preserves
+`functional/optics.telos`. It documents the callback exchange only and preserves
 the existing Product/reflection constraints and callback-law caveat.
 
 `UNIV002.C2.P21` completed comments above `Iso.compose` and `Iso.modify` in
-`functional/optics.ph`. They document the existing forward/reverse callback
+`functional/optics.telos`. They document the existing forward/reverse callback
 order and focus update only; the inventory is current through the source
 commit and no semantic or runtime claim is made.
 
 `UNIV002.C2.P22` completed comments above `Optional.set`, `Optional.modify`,
-and `Prism.modify` in `functional/optics.ph`. They document the callback paths
+and `Prism.modify` in `functional/optics.telos`. They document the callback paths
 and unchanged-source branches without promising callback effects; the
 inventory is current through the source commit and no semantic or runtime
 claim is made.
 
 `UNIV002.C2.P23` completed six comments above `Iso.asLens`,
 `Optional.compose`, `Prism.compose`, and `Prism.asOptional` in
-`functional/optics.ph`. They document callback paths and composition order
+`functional/optics.telos`. They document callback paths and composition order
 visible in the method bodies; the inventory overlay now records the updated
 source hash.
 
 `UNIV002.C2.P24` completed three comments above `FloatReduction.logSumExp` in
-`math/reduction.ph`, grounded in `docs/specs/numeric-math.md`. They describe
+`math/reduction.telos`, grounded in `docs/specs/numeric-math.md`. They describe
 the one-pass stable operation and the normative empty, infinity, and NaN
 cases. The algorithm and C9 verification status are unchanged.
 
 `UNIV002.C2.P25` completed one comment above `IntegerMath.isqrt` in
-`math/integer.ph`, documenting the floor-root result and the live
+`math/integer.telos`, documenting the floor-root result and the live
 negative-input `ArgumentError` path. The integer algorithm and C9 verification
 status are unchanged.
 
 `UNIV002.C2.P26` completed one comment above `IntegerMath.gcd` in
-`math/integer.ph`, documenting the nonnegative result and zero/zero case from
+`math/integer.telos`, documenting the nonnegative result and zero/zero case from
 `docs/specs/numeric-math.md`. The algorithm and C9 verification status are
 unchanged.
 
 `UNIV002.C2.P27` completed one comment above `IntegerMath.lcm` in
-`math/integer.ph`, documenting the nonnegative result and zero-input case from
+`math/integer.telos`, documenting the nonnegative result and zero-input case from
 `docs/specs/numeric-math.md`. The algorithm and C9 verification status are
 unchanged.
 
 `UNIV002.C2.P28` completed one comment above `IntegerMath.factorial` in
-`math/integer.ph`, documenting the exact product and negative-input
+`math/integer.telos`, documenting the exact product and negative-input
 `ArgumentError` contract from `docs/specs/numeric-math.md`. The algorithm and
 C9 verification status are unchanged.
 
 `UNIV002.C2.P29` completed one comment above `IntegerMath.choose` in
-`math/integer.ph`, documenting the exact coefficient, negative-`n`
+`math/integer.telos`, documenting the exact coefficient, negative-`n`
 `ArgumentError`, and zero result for out-of-range `k`, as specified in
 `docs/specs/numeric-math.md`. The algorithm and C9 verification status are
 unchanged.
 
 `UNIV002.C2.P30` completed one comment above `IntegerMath.fallingFactorial`
-in `math/integer.ph`, documenting the exact falling product, negative-input
+in `math/integer.telos`, documenting the exact falling product, negative-input
 `ArgumentError`, and zero result when `k > n`, as specified in
 `docs/specs/numeric-math.md`. The algorithm and C9 verification status are
 unchanged.
 
 `UNIV002.C2.P31` completed one comment above `IntegerMath.risingFactorial` in
-`math/integer.ph`, documenting the exact rising product, negative-input
+`math/integer.telos`, documenting the exact rising product, negative-input
 `ArgumentError`, and one when `k == 0`, as specified in
 `docs/specs/numeric-math.md`. The algorithm and C9 verification status are
 unchanged.
 
 `UNIV002.C2.P32` completed one comment above the native
-`FloatMathKernel.hypot` declaration in `math/float_kernel.ph`, documenting the
+`FloatMathKernel.hypot` declaration in `math/float_kernel.telos`, documenting the
 Float backend's binary64 contract from `docs/specs/numeric-math.md` §2. No
 declaration or runtime behavior changed; C9 verification status is unchanged.
 
@@ -151,9 +151,9 @@ made.
 
 ## Active work and exclusions
 
-- S4 moved the iteration protocols and adapters into `collections/iteration/package.ph`; that cohesive move is recorded implemented/focused-tested, while its finer split is deferred and blocked by module/runtime-cycle concerns. Exclude edits to `collections/iteration/**` and any ownership/split work. The proposed `List`/`Array`/`Vector` slice-call-site review does not move those modules, but must preserve their dependency on the cohesive iteration owner.
-- Shadow semantic-linking/P4 work is active outside this source-quality inventory. `phalcom-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`, and `tests/semantic/integration/resolver.rs` are concurrently modified, with an untracked P4 handoff. Exclude reflection/typing, semantic-link-dependent source/interface changes, and any change requiring a new linker or canonical shadow identity.
-- S5's System/Future separation is explicitly held for an architecture decision. Exclude `concurrency/fiber.ph` and related module-boundary changes.
+- S4 moved the iteration protocols and adapters into `collections/iteration/.telos`; that cohesive move is recorded implemented/focused-tested, while its finer split is deferred and blocked by module/runtime-cycle concerns. Exclude edits to `collections/iteration/**` and any ownership/split work. The proposed `List`/`Array`/`Vector` slice-call-site review does not move those modules, but must preserve their dependency on the cohesive iteration owner.
+- Shadow semantic-linking/P4 work is active outside this source-quality inventory. `telos-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`, and `tests/semantic/integration/resolver.rs` are concurrently modified, with an untracked P4 handoff. Exclude reflection/typing, semantic-link-dependent source/interface changes, and any change requiring a new linker or canonical shadow identity.
+- S5's System/Future separation is explicitly held for an architecture decision. Exclude `concurrency/fiber.telos` and related module-boundary changes.
 - Production source providers, native mappings, prelude construction, bootstrap, VM, and legacy source are out of scope.
 
 ## Pilot state
@@ -172,11 +172,11 @@ because no complete-shadow semantic or execution path exists.
 
 The proposed source-only pilot replaces the callback `.match` calls in:
 
-- `collections/list.ph::List.sliceByRange`
-- `collections/array.ph::Array.slice`
-- `collections/vector.ph::Vector.slice`
+- `collections/list.telos::List.sliceByRange`
+- `collections/array.telos::Array.slice`
+- `collections/vector.telos::Vector.slice`
 
-All three call `range.rawSliceBounds(self.size)`. `Range.rawSliceBounds` currently constructs `Result::Error(SliceError)` on invalid coordinates and `Result::Ok((start, end))` on success (`collections/range.ph`). The three callers retain the same public methods and module ownership; List performs its existing element-copy loop, while Array and Vector call their existing `rawSlice` methods.
+All three call `range.rawSliceBounds(self.size)`. `Range.rawSliceBounds` currently constructs `Result::Error(SliceError)` on invalid coordinates and `Result::Ok((start, end))` on success (`collections/range.telos`). The three callers retain the same public methods and module ownership; List performs its existing element-copy loop, while Array and Vector call their existing `rawSlice` methods.
 
 Acceptance invariants for any later P2 edit:
 
@@ -187,11 +187,11 @@ Acceptance invariants for any later P2 edit:
 - Keep all method signatures and module paths unchanged.
 
 
-P2 completed these three source rewrites after documenting that no focused validator links the complete shadow graph. The exact shadow parser/unlinked-interface check passed; it does not typecheck these bodies or prove exact-site exhaustiveness. Live `phalcom-core/src/modules/semantic_lowering.rs::project_match_resolution` rejects match lowering unless exhaustiveness is proven, so semantic verification remains unavailable and runtime parity remains blocked. The rewrites preserve the existing bounds call, branches, and module ownership.
+P2 completed these three source rewrites after documenting that no focused validator links the complete shadow graph. The exact shadow parser/unlinked-interface check passed; it does not typecheck these bodies or prove exact-site exhaustiveness. Live `telos-core/src/modules/semantic_lowering.rs::project_match_resolution` rejects match lowering unless exhaustiveness is proven, so semantic verification remains unavailable and runtime parity remains blocked. The rewrites preserve the existing bounds call, branches, and module ownership.
 
 ### Candidate B — completed single-iterator `Option` consumption in Chain
 
-`functional/chain.ph::Chain.fromIterable` and `Chain.partition` hold one
+`functional/chain.telos::Chain.fromIterable` and `Chain.partition` hold one
 iterator, then use an `isSome` condition plus a `match` to extract each item.
 Their current structure supports a source-level `while let` candidate while
 preserving one `iterator.next` evaluation per attempt. Required invariants are
@@ -204,12 +204,12 @@ linked semantic or runtime evidence is available for these generic functions.
 
 | Candidate | Live source/runtime contract observation | Disposition |
 |---|---|---|
-| `reflection/package-author.ph::PackageAuthor` | Shadow source declares `email -> String` and `url -> Uri`. Live runtime storage is `Option<String>` and `Option<ObjRef>`; native getters return `Option` values. | `HIGH / DEFER`. Contract mismatch blocks data conversion; resolve source/runtime API authority and optionality first. |
-| `reflection/package-requirement.ph::PackageRequirement` | Shadow source declares `package -> PackageInfo`; live runtime storage is a package-name `String`, and its native getter returns that string. | `HIGH / DEFER`. Contract mismatch blocks data conversion; determine canonical component meaning and public API before conversion. |
+| `reflection/package-author.telos::PackageAuthor` | Shadow source declares `email -> String` and `url -> Uri`. Live runtime storage is `Option<String>` and `Option<ObjRef>`; native getters return `Option` values. | `HIGH / DEFER`. Contract mismatch blocks data conversion; resolve source/runtime API authority and optionality first. |
+| `reflection/package-requirement.telos::PackageRequirement` | Shadow source declares `package -> PackageInfo`; live runtime storage is a package-name `String`, and its native getter returns that string. | `HIGH / DEFER`. Contract mismatch blocks data conversion; determine canonical component meaning and public API before conversion. |
 
-Live evidence: `phalcom-core/src/heap/reflection.rs` (`PackageAuthorObject`, `PackageRequirementObject`), `phalcom-core/src/primitive/reflection.rs` (`package_author_email`, `package_author_url`, `package_requirement_package`), and `phalcom-core/src/modules/reflection_cache.rs` (direct construction). These custom heap objects/cache paths make representation and conversion work native-boundary changes. MOD1 records this blocker only; MOD5 must perform the full constructor, identity, cache, GC, and host-conversion audit.
+Live evidence: `telos-core/src/heap/reflection.rs` (`PackageAuthorObject`, `PackageRequirementObject`), `telos-core/src/primitive/reflection.rs` (`package_author_email`, `package_author_url`, `package_requirement_package`), and `telos-core/src/modules/reflection_cache.rs` (direct construction). These custom heap objects/cache paths make representation and conversion work native-boundary changes. MOD1 records this blocker only; MOD5 must perform the full constructor, identity, cache, GC, and host-conversion audit.
 
-The inventory excludes `collections/iteration/**` edits/ownership changes and active reflection/typing or semantic-link-dependent work. S5 `concurrency/fiber.ph` source-boundary changes remain held for architecture guidance. P2 changed only the five functions listed above; production, compiler, semantic, and runtime sources remain untouched by UNIV002.
+The inventory excludes `collections/iteration/**` edits/ownership changes and active reflection/typing or semantic-link-dependent work. S5 `concurrency/fiber.telos` source-boundary changes remain held for architecture guidance. P2 changed only the five functions listed above; production, compiler, semantic, and runtime sources remain untouched by UNIV002.
 
 ## Required status vocabulary
 
@@ -232,14 +232,14 @@ The 174 source paths match MOD1, with twenty-two changed hashes reconciled
 through source commit `26e70625d5bd131f679096dcbfb8f6365161b7b4`. The committed source
 inventory is exact at that revision; its heuristic columns remain
 baseline-only. The shared worktree also contains uncommitted C3 crypto source
-additions and a `package.ph` edit, which are outside this C2 reconciliation.
+additions and a `.telos` edit, which are outside this C2 reconciliation.
 Select a bounded P39 Category A source-quality candidate from the inventory.
 Continue to avoid held identity/spec work, iteration ownership, reflection,
 S5 concurrency boundaries, production providers, compiler, and VM.
 
 `STDL001.C9.P1` established the Float-based `universe.math` boundary and moved
 optional special functions, statistics, and probability to the `numerics`
-project. Its source/native edits are implemented, but Phalcom source compilation
+project. Its source/native edits are implemented, but Telos source compilation
 and runtime acceptance remain unverified; P24 and P25 do not advance that gate.
 
 Keep the architect-guided Option/Result/Unit identity and normative-spec work

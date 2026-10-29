@@ -5,7 +5,7 @@ v3.13.9 Modules/cmathmodule.c at commit
 8183fa5e3f78ca6ab862de7fb8b14f3d929421e0.
 
 Python Software Foundation License Version 2 applies to the adapted reference
-material. This file retains the required copyright and license notice. Phalcom
+material. This file retains the required copyright and license notice. Telos
 does not copy CPython's exception wrappers or implicit conversions: functions
 return the approved IEEE component results and require explicit Complex<Float>
 inputs.

@@ -1,16 +1,16 @@
 ---
 name: static-analysis-and-abstract-interpretation
-description: Use when designing, reviewing, implementing, debugging, or optimizing Phalcom control/data-flow analyses, abstract domains, fixed-point solvers, flow-sensitive refinement, reachability, callable summaries, effects, heap/alias approximations, semantic lints, checker-support facts, optimizer preconditions, incremental invalidation, or any analysis that must make explicit soundness, precision, termination, provenance, and cost trade-offs.
-compatibility: Designed for Phalcom semantic-engine, checker, typed-runner, static-prover, lint, optimizer, compiler, and LSP work implemented primarily in Rust.
+description: Use when designing, reviewing, implementing, debugging, or optimizing Telos control/data-flow analyses, abstract domains, fixed-point solvers, flow-sensitive refinement, reachability, callable summaries, effects, heap/alias approximations, semantic lints, checker-support facts, optimizer preconditions, incremental invalidation, or any analysis that must make explicit soundness, precision, termination, provenance, and cost trade-offs.
+compatibility: Designed for Telos semantic-engine, checker, typed-runner, static-prover, lint, optimizer, compiler, and LSP work implemented primarily in Rust.
 ---
 
-# Static Analysis and Abstract Interpretation for Phalcom
+# Static Analysis and Abstract Interpretation for Telos
 
 ## Overview
 
-This skill owns the engineering and mathematical discipline for approximating Phalcom program behavior without enumerating every concrete execution. Its purpose is not to turn every semantic question into abstract interpretation. Its purpose is to make analysis work explicit: what concrete behavior is being approximated, what information the analysis retains, which order means “more precise,” how branch and loop information merges, why the solver terminates, what dynamic behavior can invalidate a fact, how facts are incrementally maintained, and which consumers are allowed to trust them.
+This skill owns the engineering and mathematical discipline for approximating Telos program behavior without enumerating every concrete execution. Its purpose is not to turn every semantic question into abstract interpretation. Its purpose is to make analysis work explicit: what concrete behavior is being approximated, what information the analysis retains, which order means “more precise,” how branch and loop information merges, why the solver terminates, what dynamic behavior can invalidate a fact, how facts are incrementally maintained, and which consumers are allowed to trust them.
 
-Phalcom has one dynamic language semantics and many semantic consumers. Static analysis must describe that semantics conservatively or intentionally heuristically; it must not silently create a second language. A runtime class observation, an LSP `ValueShape`, a declared language type, a path predicate, an effect summary, a proof fact, and an optimizer guard are different semantic objects even when bridges exist between them.
+Telos has one dynamic language semantics and many semantic consumers. Static analysis must describe that semantics conservatively or intentionally heuristically; it must not silently create a second language. A runtime class observation, an LSP `ValueShape`, a declared language type, a path predicate, an effect summary, a proof fact, and an optimizer guard are different semantic objects even when bridges exist between them.
 
 The central operating rule is:
 
@@ -51,10 +51,10 @@ Do not reach for this skill merely because a feature has types or syntax. If the
 
 This skill owns abstract semantic approximation and solver mechanics. Boundaries matter:
 
-- `programming-language-semantics` should own Phalcom's concrete dynamic semantics and operational rules. This skill assumes those rules or derives an analysis contract from them; it does not redefine them.
-- `phalcom-semantic-model` should own semantic identities, declaration surfaces, scope/name-resolution facts, selector identity, and shared semantic representation. This skill consumes stable IDs and semantic surfaces.
+- `programming-language-semantics` should own Telos's concrete dynamic semantics and operational rules. This skill assumes those rules or derives an analysis contract from them; it does not redefine them.
+- `telos-semantic-model` should own semantic identities, declaration surfaces, scope/name-resolution facts, selector identity, and shared semantic representation. This skill consumes stable IDs and semantic surfaces.
 - `type-theory` should own general mathematical type relations, kinds, substitution, variance, polymorphism, and subtyping theory. This skill may use a type domain but does not redefine the formal type system.
-- `phalcom-typed-language` should own concrete Phalcom typing semantics: which annotations mean what, how `Dynamic` behaves, assignability, generic semantics, and type reflection.
+- `telos-typed-language` should own concrete Telos typing semantics: which annotations mean what, how `Dynamic` behaves, assignability, generic semantics, and type reflection.
 - `type-checker-development` should own checker architecture, constraint generation/solving, diagnostic policy, and enforcement. It may consume flow refinements and effects from this skill.
 - `static-prover-development` should own Hoare logic, VC generation, symbolic execution, SMT encoding, invariants, and proof trust. Abstract interpretation may provide invariants but is not itself a proof result unless the proof contract says so.
 - `semantic-analysis-development` should own repository integration, APIs, query surfaces, and concrete implementation boundaries. This skill supplies the theory and analysis-engine design constraints.
@@ -79,7 +79,7 @@ RECOMMENDATION analysis you are proposing now
 
 Before changing code, inspect the current repository. Do not rely on the repository snapshot described in these references as permanent truth.
 
-At the inspection baseline used to deepen this skill—`aureat/phalcom-lang` `main`, commit `b5477b74dfa6f79a4b4487896a1d63699d98685e`, 2026-08-14—the LSP semantic engine already contains substantial advisory static-analysis machinery: `ValueShape`, confidence/provenance, structured flow, bounded loop iteration/widening, callable summaries and worklists, contribution-indexed parameter facts, dependency-directed invalidation, cooperative cancellation, and immutable publication snapshots. The optional-typing architecture document inspected on 2026-08-13 explicitly identifies itself as draft architecture analysis and says `ValueShape` is not the formal type system. Treat those facts as a dated orientation point, not a permanent contract. See [Phalcom analysis domains](references/phalcom-analysis-domains.md).
+At the inspection baseline used to deepen this skill—`aureat/telos-lang` `main`, commit `b5477b74dfa6f79a4b4487896a1d63699d98685e`, 2026-08-14—the LSP semantic engine already contains substantial advisory static-analysis machinery: `ValueShape`, confidence/provenance, structured flow, bounded loop iteration/widening, callable summaries and worklists, contribution-indexed parameter facts, dependency-directed invalidation, cooperative cancellation, and immutable publication snapshots. The optional-typing architecture document inspected on 2026-08-13 explicitly identifies itself as draft architecture analysis and says `ValueShape` is not the formal type system. Treat those facts as a dated orientation point, not a permanent contract. See [Telos analysis domains](references/telos-analysis-domains.md).
 
 ## Required analysis contract
 
@@ -167,7 +167,7 @@ Recursive summaries similarly satisfy mutually recursive equations. One pass is 
 
 ### 5. Transfer functions must model abrupt and user-code effects
 
-A transfer function is not merely `State -> State`. Phalcom operations can return, throw, break, continue, non-locally return from blocks, invoke user code, yield, mutate fields, perform dynamic dispatch, or cross native boundaries. Use a result structure that can carry the relevant successor classes/events:
+A transfer function is not merely `State -> State`. Telos operations can return, throw, break, continue, non-locally return from blocks, invoke user code, yield, mutate fields, perform dynamic dispatch, or cross native boundaries. Use a result structure that can carry the relevant successor classes/events:
 
 ```text
 TransferResult {
@@ -425,7 +425,7 @@ Load references by question rather than reading everything indiscriminately:
 - Dependency graphs, invalidation, immutable snapshots, cancellation, demand-driven queries: [incremental-and-demand-driven-analysis.md](references/incremental-and-demand-driven-analysis.md)
 - Soundness contracts, false positives, trust tiers, resource budgets, precision cliffs: [soundness-precision-and-cost.md](references/soundness-precision-and-cost.md)
 - Domain-law tests, flow fixtures, differential/metamorphic/fuzz/incremental testing: [testing-static-analyses.md](references/testing-static-analyses.md)
-- CURRENT Phalcom semantic-engine map and bridges to future type/proof/effect domains: [phalcom-analysis-domains.md](references/phalcom-analysis-domains.md)
+- CURRENT Telos semantic-engine map and bridges to future type/proof/effect domains: [telos-analysis-domains.md](references/telos-analysis-domains.md)
 - Comparative systems and primary literature: [comparative-analysis-and-reading.md](references/comparative-analysis-and-reading.md)
 - Review checklist and pressure-test scenarios: [review-and-validation-scenarios.md](references/review-and-validation-scenarios.md)
 

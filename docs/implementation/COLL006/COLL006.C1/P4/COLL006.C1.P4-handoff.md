@@ -31,7 +31,7 @@ live branch revision as the next P5 starting anchor.
 - Headless and explicit Vector literals fail closed in the context-free
   compiler without semantic lowering. Syntax-explicit `<T>[...]` Array remains
   the supported compatibility path.
-- Current Phalcom specs do not permit selector overloads distinguished by
+- Current Telos specs do not permit selector overloads distinguished by
   parameter/result types. CV-25 is covered by ambiguous trait dispatch; the
   Array phase default does not choose a candidate. Do not add an overload
   system as part of this cutover.
@@ -42,10 +42,10 @@ All required G6 commands passed:
 
 | Command/filter | Result |
 |---|---|
-| `cargo test -p phalcom-semantic --test semantic coll006` | 49 passed |
-| `cargo test -p phalcom-core --test core core_array` | 11 passed |
-| `cargo test -p phalcom-core --test core core_vector` | 8 passed |
-| `cargo test -p phalcom-core --test core static_const` | 23 passed |
+| `cargo test -p telos-semantic --test semantic coll006` | 49 passed |
+| `cargo test -p telos-core --test core core_array` | 11 passed |
+| `cargo test -p telos-core --test core core_vector` | 8 passed |
+| `cargo test -p telos-core --test core static_const` | 23 passed |
 
 The supplementary semantic `static_constants` filter had 21 passes and the
 same three D4 baseline failures: `test_callable_signature_projects_all_parameter_and_return_record_keys`,
@@ -58,10 +58,10 @@ P4.
 
 ## Stable P5 takeover interfaces
 
-- `StaticValueData::Sequence` in `phalcom-semantic/src/static_value/store.rs`
+- `StaticValueData::Sequence` in `telos-semantic/src/static_value/store.rs`
   retains the checked Array/Vector result type and ordered children. Its type,
   semantic equality/hash, and content fingerprint are canonical C4 products.
-- `phalcom-semantic/src/static_eval/machine.rs` consumes checked literal
+- `telos-semantic/src/static_eval/machine.rs` consumes checked literal
   resolutions; an open symbolic Vector identity spread remains symbolic and
   publishes no partial sequence.
 - `MaterializationDescriptor::Sequence` is self-contained. The VM uses

@@ -24,7 +24,7 @@ verification: FOCUSED_TESTED
 - Syntax neutralization is complete: `Expr::BracketLiteral` replaces `Expr::ListLiteral`.
 - Explicit heads `<T>[...]` and `<T, N>[...]` are parsed as `BracketLiteralHeadSyntax`.
 - Inference hole `GenericArgumentSyntax::InferenceHole` is parsed and supported in generic argument position.
-- Annotation elaboration `AnnotationElaboration` exists in `phalcom_semantic::checker::annotation_elaboration`.
+- Annotation elaboration `AnnotationElaboration` exists in `telos_semantic::checker::annotation_elaboration`.
 - Partial binding annotation inference is wired in `Statement::Let` and `static_constant_demand`.
 - `CheckingContext.phase` explicitly tracks `EvaluationPhase::{Runtime, Static}`.
 - Semantic sequence literal resolution `SequenceLiteralResolution` is published in `CallableAnalysis`, `CheckedStaticExpression`, and `CheckedStaticBody`.
@@ -34,14 +34,14 @@ verification: FOCUSED_TESTED
 
 | Concern | Established Interface |
 |---|---|
-| AST bracket literal | `phalcom_ast::ast::Expr::BracketLiteral(Box<BracketLiteralExpr>)` |
-| AST literal head | `phalcom_ast::ast::BracketLiteralHeadSyntax { arguments, range }` |
-| AST inference hole | `phalcom_ast::ast::GenericArgumentSyntax::InferenceHole { range }` |
-| Annotation elaboration | `phalcom_semantic::checker::elaborate_annotation` / `AnnotationElaboration` |
-| Evaluation phase | `phalcom_semantic::checker::EvaluationPhase::{Runtime, Static}` on `CheckingContext.phase` |
-| Sequence resolution product | `phalcom_semantic::checker::SequenceLiteralResolution` / `SequenceLiteralResolutionIndex` |
-| Lowering specification | `phalcom_core::modules::semantic_lowering::SequenceLiteralLoweringSpec` |
-| Compiler error for missing resolution | `phalcom_core::compiler::CompilerError::MissingSequenceLiteralLowering(SourceRange)` |
+| AST bracket literal | `telos_ast::ast::Expr::BracketLiteral(Box<BracketLiteralExpr>)` |
+| AST literal head | `telos_ast::ast::BracketLiteralHeadSyntax { arguments, range }` |
+| AST inference hole | `telos_ast::ast::GenericArgumentSyntax::InferenceHole { range }` |
+| Annotation elaboration | `telos_semantic::checker::elaborate_annotation` / `AnnotationElaboration` |
+| Evaluation phase | `telos_semantic::checker::EvaluationPhase::{Runtime, Static}` on `CheckingContext.phase` |
+| Sequence resolution product | `telos_semantic::checker::SequenceLiteralResolution` / `SequenceLiteralResolutionIndex` |
+| Lowering specification | `telos_core::modules::semantic_lowering::SequenceLiteralLoweringSpec` |
+| Compiler error for missing resolution | `telos_core::compiler::CompilerError::MissingSequenceLiteralLowering(SourceRange)` |
 
 ## 4. Invariants that must not be redesigned
 
@@ -53,9 +53,9 @@ verification: FOCUSED_TESTED
 ## 5. Must-read files for P2 (`Array<T>`)
 
 1. `docs/implementation/COLL006/COLL006.C1/COLL006.C1-CHECKPOINT.md`
-2. `phalcom-semantic/src/checker/expression.rs` (`synthesize_bracket_literal`)
-3. `phalcom-core/src/compiler/lib/expr.rs` (`Expr::BracketLiteral` match)
-4. `phalcom-core/src/modules/semantic_lowering.rs` (`SequenceLiteralLoweringSpec`)
+2. `telos-semantic/src/checker/expression.rs` (`synthesize_bracket_literal`)
+3. `telos-core/src/compiler/lib/expr.rs` (`Expr::BracketLiteral` match)
+4. `telos-core/src/modules/semantic_lowering.rs` (`SequenceLiteralLoweringSpec`)
 
 ## 6. Recommended next actions
 

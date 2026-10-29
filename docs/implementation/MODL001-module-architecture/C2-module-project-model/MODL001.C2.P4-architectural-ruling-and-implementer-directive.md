@@ -7,7 +7,7 @@ kind: architectural-ruling
 status: APPROVED
 decision: PROCEED_AFTER_PLAN_AMENDMENT
 date: 2026-10-13
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collections
 branch_head_reviewed: b679028c8ff634e17828003572bd2a6e1a0d79ad
 incident_baseline: e5988ad80a04769740462de98c51d58b56bd314d
@@ -59,7 +59,7 @@ P3 RUNTIME PREPARATION / INITIALIZATION / EXECUTION
 
 The central ruling is:
 
-> **Semantic analysis owns the proof of whether an imported binding is interface-only or runtime. `phalcom-modules` owns stable import identity and the staged linking/finalization products. `phalcom-core` orchestrates the stages and consumes the finalized executable product. The bytecode compiler may validate finalized runtime requirements but must not invent them.**
+> **Semantic analysis owns the proof of whether an imported binding is interface-only or runtime. `telos-modules` owns stable import identity and the staged linking/finalization products. `telos-core` orchestrates the stages and consumes the finalized executable product. The bytecode compiler may validate finalized runtime requirements but must not invent them.**
 
 The phase lattice remains:
 
@@ -269,9 +269,9 @@ Again, this does **not** require changing P4's historical `depends_on` metadata.
 
 # 4. Phase ownership — fixed decision
 
-## 4.1 `phalcom-modules` owns identity and transport, not semantic proof
+## 4.1 `telos-modules` owns identity and transport, not semantic proof
 
-`phalcom-modules` must own:
+`telos-modules` must own:
 
 - stable source import-site identity;
 - stable selected-binding identity;
@@ -283,13 +283,13 @@ Again, this does **not** require changing P4's historical `depends_on` metadata.
 - runtime DAG validation;
 - runtime read-slot assignment.
 
-It must **not** depend on `phalcom-semantic`.
+It must **not** depend on `telos-semantic`.
 
 Do not introduce a crate cycle.
 
-## 4.2 `phalcom-semantic` owns phase evidence
+## 4.2 `telos-semantic` owns phase evidence
 
-`phalcom-semantic` owns the answer to:
+`telos-semantic` owns the answer to:
 
 > Why is this imported target being consumed, and does this use require runtime representation?
 
@@ -304,9 +304,9 @@ It must publish retained semantic products that identify:
 
 Semantic analysis—not the linker, source occurrence index, or bytecode compiler—is the authority for the phase proof.
 
-## 4.3 `phalcom-core` owns orchestration and executable semantic projection
+## 4.3 `telos-core` owns orchestration and executable semantic projection
 
-`phalcom-core` already orchestrates program discovery, semantic analysis, semantic-to-runtime projection, compilation, and materialization.
+`telos-core` already orchestrates program discovery, semantic analysis, semantic-to-runtime projection, compilation, and materialization.
 
 It must orchestrate the corrected sequence:
 
@@ -354,7 +354,7 @@ from foo import A, B as Bee, C
 
 there is one import statement but three independently classifiable local bindings.
 
-P4 must introduce a stable item-level identity in `phalcom-modules`.
+P4 must introduce a stable item-level identity in `telos-modules`.
 
 Recommended shape:
 
@@ -791,7 +791,7 @@ The source annotation can be `InterfaceOnly` while a separately generated reific
 
 If semantic analysis chooses an executable callable owned by another module, executable closure must contain the required owner even if the source spelling did not create an ordinary imported-value read.
 
-Reduce semantic-only callable identity to a modules/core finalization transport requirement without creating a `phalcom-modules -> phalcom-semantic` dependency.
+Reduce semantic-only callable identity to a modules/core finalization transport requirement without creating a `telos-modules -> telos-semantic` dependency.
 
 ## 10.4 Conformance/witness/runtime trait environment owners
 
@@ -929,7 +929,7 @@ unless another runtime requirement independently needs an executable read of tha
 
 # 14. Compiler late-discovery path must be closed
 
-`phalcom-core/src/compiler/lib/expr.rs::emit_declaration_class_reference` currently contains fallback behavior capable of appending a new runtime linked read for an external/canonical declaration after the linked program has already been created.
+`telos-core/src/compiler/lib/expr.rs::emit_declaration_class_reference` currently contains fallback behavior capable of appending a new runtime linked read for an external/canonical declaration after the linked program has already been created.
 
 That behavior is incompatible with finalized executable linking.
 
@@ -1066,16 +1066,16 @@ initialization order
 
 # 18. Required source-area changes
 
-## 18.1 `phalcom-modules`
+## 18.1 `telos-modules`
 
 Primary areas:
 
 ```text
-phalcom-modules/src/identity.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/graph.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/lib.rs
+telos-modules/src/identity.rs
+telos-modules/src/linker.rs
+telos-modules/src/graph.rs
+telos-modules/src/interface.rs
+telos-modules/src/lib.rs
 ```
 
 Required outcomes:
@@ -1088,24 +1088,24 @@ Required outcomes:
 - deterministic slot assignment after final classification;
 - strict DAG validation only for executable product.
 
-## 18.2 `phalcom-semantic`
+## 18.2 `telos-semantic`
 
 Primary areas:
 
 ```text
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/module_bindings.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/module_product.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/module_bindings.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/module_product.rs
 ```
 
 Required outcomes:
@@ -1117,17 +1117,17 @@ Required outcomes:
 - explicit module coverage;
 - generated semantic/runtime requirement export where semantic authority exists.
 
-## 18.3 `phalcom-core`
+## 18.3 `telos-core`
 
 Primary areas:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/patterns.rs
 ```
 
 Required outcomes:

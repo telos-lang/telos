@@ -1,12 +1,12 @@
 # SC-2 — Generic Callable Application, Receiver Specialization, Constraint Solving, and Executable Typing Closure
 
-**Project:** Phalcom  
+**Project:** Telos  
 **Deliverable:** Technical specification  
 **Date:** 2026-09-01  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Repository baseline inspected:** `main@3a7300082368214c04552f425edf4649ba1597b5` (`test: move Either conformance into core`)
 **Status:** implementation-ready after SC-1 acceptance; repository-grounded against the baseline above  
-**Primary owner:** `phalcom-semantic`  
+**Primary owner:** `telos-semantic`  
 **Depends on:** SC-1 — Type Formation, Kinds, Generic Declarations, and Type-Level Source Semantics  
 **Feeds:** SC-3 rows; SC-6 convergence/incrementality; SC-7 generic getters; SC-8 semantic-completeness certification
 
@@ -14,7 +14,7 @@
 
 ## 0. Executive contract
 
-SC-2 does **not** introduce a new generic type system. Phalcom already has a substantial generic-call inference substrate on current `main`:
+SC-2 does **not** introduce a new generic type system. Telos already has a substantial generic-call inference substrate on current `main`:
 
 - `CallableApplicationTarget`, `CallPremise`, normalized application arguments, static call-shape binding, and the canonical `apply_resolved_callable(...)` funnel;
 - session-local `InferenceSession` / `InferVarId` rather than canonical inference nodes;
@@ -141,7 +141,7 @@ SC-2 does not introduce:
 
 ### 4.1 Canonical application funnel
 
-`phalcom-semantic/src/checker/call.rs` already contains the correct application ownership seam:
+`telos-semantic/src/checker/call.rs` already contains the correct application ownership seam:
 
 ```text
 CallableApplicationTarget
@@ -162,7 +162,7 @@ infer_family_generic_call
 
 ### 4.2 Session-local inference
 
-`phalcom-semantic/src/checker/inference.rs` already makes `InferVarId` a solver-local entity. Fresh inference variables carry their declared `KindId`, and successful materialization interns only canonical solved types.
+`telos-semantic/src/checker/inference.rs` already makes `InferVarId` a solver-local entity. Fresh inference variables carry their declared `KindId`, and successful materialization interns only canonical solved types.
 
 This is now a protected invariant:
 
@@ -174,7 +174,7 @@ SC-2 has no “delete canonical infer nodes” implementation task because that 
 
 ### 4.3 Canonical relations are richer than solver-local relations
 
-`phalcom-semantic/src/types/relation.rs` already implements bounded canonical subtyping for:
+`telos-semantic/src/types/relation.rs` already implements bounded canonical subtyping for:
 
 - nominal inheritance;
 - generic supertype templates;
@@ -191,7 +191,7 @@ The solver-local relation calculus is currently less expressive. SC-2 must make 
 
 ### 4.4 Canonical signature ownership exists
 
-`CallableSemanticSignature` / `CallableSignatureTable` in `phalcom-semantic/src/signature.rs` are the canonical declaration products. `CallableSignature` in dispatch is a checking projection.
+`CallableSemanticSignature` / `CallableSignatureTable` in `telos-semantic/src/signature.rs` are the canonical declaration products. `CallableSignature` in dispatch is a checking projection.
 
 SC-2 must preserve stable `CallableId` identity and treat specialization as a view. It should reduce eager copied specialization where practical, but it need not redesign all signature storage—that broader convergence remains SC-6.
 
@@ -217,7 +217,7 @@ Static specialization never changes:
 
 For a generic method:
 
-```phalcom
+```telos
 map<U>(...)
 ```
 
@@ -227,7 +227,7 @@ map<U>(...)
 
 For:
 
-```phalcom
+```telos
 class Pairer<T> {
     pair<U>(_ value: U) -> (T, U)
 }
@@ -268,7 +268,7 @@ A selected inherited member is specialized against the generic arguments of **it
 
 For:
 
-```phalcom
+```telos
 class Parent<T> {
     value() -> T
 }
@@ -296,7 +296,7 @@ Expected-result context may uniquely determine otherwise-unsolved generic parame
 
 Ratified SC-2 behavior:
 
-```phalcom
+```telos
 make<T>() -> T
 
 const value: Int = make()
@@ -310,7 +310,7 @@ T := Int
 
 Likewise:
 
-```phalcom
+```telos
 empty<T>() -> List<T>
 const xs: List<Int> = empty()
 ```
@@ -321,7 +321,7 @@ However, the annotation is not runtime evidence. A result depending only on cont
 
 Without a selecting context:
 
-```phalcom
+```telos
 const value = make()
 ```
 
@@ -333,7 +333,7 @@ This replaces the current regression policy that diagnoses expected-only `<T>() 
 
 Given:
 
-```phalcom
+```telos
 identity<T>(_ value: T) -> T
 const x: Int = identity("wrong")
 ```
@@ -355,7 +355,7 @@ A `where` constraint participates formally, but a one-sided bound does not by it
 
 Example:
 
-```phalcom
+```telos
 make<T>() -> T
     where T <: Number
 ```
@@ -453,7 +453,7 @@ Stable ordering may affect presentation ordering only.
 
 ## 15. Canonical owner-relative specialization product
 
-Create `phalcom-semantic/src/types/specialization.rs` and centralize generic receiver/owner projection there.
+Create `telos-semantic/src/types/specialization.rs` and centralize generic receiver/owner projection there.
 
 Recommended semantic shape:
 
@@ -571,7 +571,7 @@ For an ordinary method call, each callable-owned generic parameter receives one 
 
 Example:
 
-```phalcom
+```telos
 identity<T>(_ value: T) -> T
 identity(42)
 ```
@@ -589,7 +589,7 @@ Some invocation surfaces operate on a declaration owner whose generic arguments 
 
 Examples:
 
-```phalcom
+```telos
 Result::Ok(1)
 Option::None()
 GenericClass(...)
@@ -836,7 +836,7 @@ Open row-tail variables remain SC-3.
 
 SC-2 must support explicit monomorphic higher-kinded parameters:
 
-```phalcom
+```telos
 <F: Type -> Type, T>
 apply(_ value: F<T>) -> F<T>
 ```
@@ -892,7 +892,7 @@ Final diagnosis is based on the final admissible solution state.
 
 If a return-relevant variable was selected solely by expected context:
 
-```phalcom
+```telos
 make<T>() -> T
 const value: Int = make()
 ```
@@ -932,7 +932,7 @@ Use `Underconstrained` when required variables have an open solution space and n
 
 Example:
 
-```phalcom
+```telos
 make<T>() -> T
 const x = make()
 ```
@@ -996,7 +996,7 @@ A kind/application error is not underconstraint.
 
 For:
 
-```phalcom
+```telos
 class Holder<T> {
     convert<U>(_ value: U) -> U
         where U <: T
@@ -1081,7 +1081,7 @@ Generic inference comes from formal constructor signature relations.
 
 For:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new(_ value: T)
@@ -1116,7 +1116,7 @@ A variant constructor belongs to an enum declaration whose generic signature own
 
 For:
 
-```phalcom
+```telos
 enum Result<T, E> {
     @variant Ok(_ value: T) -> Result<T, E>
 }
@@ -1135,7 +1135,7 @@ With no expected result, `E` remains result-relevant and unsolved. The call is u
 
 With:
 
-```phalcom
+```telos
 const x: Result<Int, Error> = Result::Ok(1)
 ```
 
@@ -1154,7 +1154,7 @@ Nullary constructors are an essential expected-result case.
 
 Conceptually:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::None()
 ```
 
@@ -1223,7 +1223,7 @@ A generic declaration captured as a family candidate does not make arbitrary lex
 
 Ordinary:
 
-```phalcom
+```telos
 const f = someCallableValue
 ```
 
@@ -1284,7 +1284,7 @@ Evidence status is the meet/weakest admissible evidence across arms. Dynamic/blo
 
 For:
 
-```phalcom
+```telos
 transform<T, U>(
     _ value: T,
     _ f: (T) -> U
@@ -1293,7 +1293,7 @@ transform<T, U>(
 
 with:
 
-```phalcom
+```telos
 transform(10, |x| x.name)
 ```
 
@@ -1778,35 +1778,35 @@ Pinned baseline: `01e19adb86186d67212b558ba76f54f79e2b5d9f`.
 Primary current-source evidence:
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/types/denotation.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/types/denotation.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 Primary current tests inspected:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/generics.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/generics.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 Normative/planning basis reconciled:

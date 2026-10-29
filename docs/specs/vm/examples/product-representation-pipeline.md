@@ -2,14 +2,14 @@
 
 **Status:** Explanatory worked examples — non-normative  
 **Specification domain:** `specs/vm/examples/`  
-**Repository evidence baseline:** `aureat/phalcom-lang@1fc1e8449e6dd77fc533455bcb056fe9b00290b9`  
+**Repository evidence baseline:** `aureat/telos-lang@1fc1e8449e6dd77fc533455bcb056fe9b00290b9`  
 **Normative companions:** `../products.md`, `../values-and-objects.md`, `../bytecodes.md`, `../execution-model.md`
 
 ---
 
 ## 1. Purpose
 
-This document is a code-oriented walkthrough of how representative Phalcom products travel from source syntax through semantic analysis, lowering, runtime metadata, physical layout, construction, observation, and garbage collection.
+This document is a code-oriented walkthrough of how representative Telos products travel from source syntax through semantic analysis, lowering, runtime metadata, physical layout, construction, observation, and garbage collection.
 
 It replaces the older `docs/internals/data-representation/06-code-walkthrough-and-pipeline.md`.
 
@@ -37,14 +37,14 @@ The examples cover:
 A product-oriented source construct may pass through these layers:
 
 ```text
-Phalcom source
+Telos source
      |
      v
-phalcom-ast
+telos-ast
      |
      | syntax nodes
      v
-phalcom-semantic
+telos-semantic
      |
      | declaration identities
      | component identities
@@ -59,7 +59,7 @@ semantic lowering metadata
      | data/variant lowering specs
      | runtime type recipes
      v
-phalcom-core compiler
+telos-core compiler
      |
      | bytecode / embedded lowering specs
      | product optimization plan
@@ -131,7 +131,7 @@ For transparent products, `ObjRef` is never the language value identity.
 
 Consider:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 const p = Point.new(x: 10, y: 20)
@@ -342,7 +342,7 @@ The `DataObject` itself remains reachable through the ordinary object graph, but
 
 If another Point is independently materialized:
 
-```phalcom
+```telos
 const q = Point.new(x: 10, y: 20)
 ```
 
@@ -360,7 +360,7 @@ The exact nominal type and recursively exact component values determine product 
 
 Consider:
 
-```phalcom
+```telos
 const t = (1, label: "hello")
 ```
 
@@ -533,7 +533,7 @@ If the string `Value` carries an `ObjRef`, that object is traced.
 
 Consider:
 
-```phalcom
+```telos
 const r1 = { name: "A", age: 24 }
 const r2 = { age: 24, name: "A" }
 ```
@@ -633,7 +633,7 @@ different presentation shape
 
 Despite different presentation order:
 
-```phalcom
+```telos
 r1 === r2
 ```
 
@@ -669,7 +669,7 @@ Canonical physical storage MUST NOT accidentally reorder user-observable present
 
 Consider:
 
-```phalcom
+```telos
 data Result<T, E> {
     Ok(_ value: T)
     Error(_ error: E)
@@ -678,7 +678,7 @@ data Result<T, E> {
 
 and:
 
-```phalcom
+```telos
 const r = Result::Ok(42)
 ```
 
@@ -810,7 +810,7 @@ The exact bytecode sequence belongs to `bytecodes.md`.
 
 Consider:
 
-```phalcom
+```telos
 data Expr<T> {
     IntLit(_ value: Int) -> Expr<Int>
     BoolLit(_ value: Bool) -> Expr<Bool>
@@ -819,7 +819,7 @@ data Expr<T> {
 
 and:
 
-```phalcom
+```telos
 const e = Expr::IntLit(42)
 ```
 
@@ -829,7 +829,7 @@ const e = Expr::IntLit(42)
 
 The declaration:
 
-```phalcom
+```telos
 IntLit(_ value: Int) -> Expr<Int>
 ```
 
@@ -878,7 +878,7 @@ The equality proof is not payload data.
 
 For a match:
 
-```phalcom
+```telos
 match expr {
     IntLit(value) => ...
     BoolLit(value) => ...
@@ -909,7 +909,7 @@ The runtime product representation and the static proof engine cooperate without
 
 Consider:
 
-```phalcom
+```telos
 const a = Option::Some(42)
 const b = Option::None
 ```
@@ -975,7 +975,7 @@ No `AdtSingleton` heap/value representation is needed.
 
 ## 40. Nested Option
 
-```phalcom
+```telos
 Some(Some(42))
 ```
 
@@ -997,7 +997,7 @@ This demonstrates the general principle:
 
 ## 41. Empty Tuple
 
-```phalcom
+```telos
 ()
 ```
 
@@ -1015,7 +1015,7 @@ No `TupleObject` exists.
 
 The empty structural record product:
 
-```phalcom
+```telos
 {}
 ```
 
@@ -1040,7 +1040,7 @@ This prevents dynamic or alternate construction paths from introducing an invali
 
 Consider:
 
-```phalcom
+```telos
 const point = Point.new(x: 10, y: 20)
 const total = point.x + point.y
 ```
@@ -1194,7 +1194,7 @@ Product packing must not obscure that edge.
 
 Consider:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 data Size(width: Int, height: Int)
 ```
@@ -1336,13 +1336,13 @@ Examples of non-materialized/specialized products include:
 Start here:
 
 ```text
-phalcom-core/src/product/mod.rs
-phalcom-core/src/product/layout.rs
-phalcom-core/src/product/storage.rs
-phalcom-core/src/product/registry.rs
-phalcom-core/src/product/shape.rs
-phalcom-core/src/product/anonymous.rs
-phalcom-core/src/product/view.rs
+telos-core/src/product/mod.rs
+telos-core/src/product/layout.rs
+telos-core/src/product/storage.rs
+telos-core/src/product/registry.rs
+telos-core/src/product/shape.rs
+telos-core/src/product/anonymous.rs
+telos-core/src/product/view.rs
 ```
 
 ---
@@ -1350,10 +1350,10 @@ phalcom-core/src/product/view.rs
 ## 63. Materialized product objects
 
 ```text
-phalcom-core/src/heap/tuple.rs
-phalcom-core/src/heap/record.rs
-phalcom-core/src/heap/data.rs
-phalcom-core/src/heap/adt.rs
+telos-core/src/heap/tuple.rs
+telos-core/src/heap/record.rs
+telos-core/src/heap/data.rs
+telos-core/src/heap/adt.rs
 ```
 
 ---
@@ -1361,8 +1361,8 @@ phalcom-core/src/heap/adt.rs
 ## 64. Nominal metadata
 
 ```text
-phalcom-core/src/data.rs
-phalcom-core/src/adt.rs
+telos-core/src/data.rs
+telos-core/src/adt.rs
 ```
 
 ---
@@ -1370,10 +1370,10 @@ phalcom-core/src/adt.rs
 ## 65. VM construction and observation
 
 ```text
-phalcom-core/src/vm/data.rs
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/primitive/tuple.rs
-phalcom-core/src/vm/gc.rs
+telos-core/src/vm/data.rs
+telos-core/src/vm/adt.rs
+telos-core/src/primitive/tuple.rs
+telos-core/src/vm/gc.rs
 ```
 
 ---
@@ -1381,8 +1381,8 @@ phalcom-core/src/vm/gc.rs
 ## 66. Semantic/GADT layer
 
 ```text
-phalcom-semantic/src/
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/
+telos-semantic/src/checker/gadt_proof.rs
 docs/spec/adts.md
 ```
 
@@ -1391,7 +1391,7 @@ docs/spec/adts.md
 ## 67. Optimization layer
 
 ```text
-phalcom-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/lib/product_opt.rs
 ```
 
 ---

@@ -45,16 +45,16 @@ code changed during this baseline.
 - The modules topology and query targets pass 12/12.
 - The semantic artifact allocation target passes 1/1.
 - `cargo test --workspace --no-run` stops at
-  `phalcom-core/examples/perf_workloads.rs:132` with E0601 because the example
+  `telos-core/examples/perf_workloads.rs:132` with E0601 because the example
   has no `main`; this is a pre-existing, unrelated workspace target failure.
-- The source CLI rejects `packages/slotmap/src/main.ph:27` because its loop
+- The source CLI rejects `packages/slotmap/src/main.telos:27` because its loop
   uses `for (entry in propositions)`.
 - The parity harness uses `EntrySelection::Package` for `packages/slotmap`,
-  which has `project.toml` rather than a root `package.ph`. Both modes report
+  which has `project.toml` rather than a root `.telos`. Both modes report
   the same discovery error, and the harness exits successfully without
   compiling the project. This is not parity evidence.
 - The runtime test project resolves its snake-case physical files
-  `basic_test.ph` and `dense_test.ph` as non-canonical; the plan requires
+  `basic_test.telos` and `dense_test.telos` as non-canonical; the plan requires
   verifying the logical import mapping before renaming them.
 - The artifact-mode runtime probe reaches VM bootstrap and reports the known
   `ProductKind` facade failure. Runtime bootstrap remains outside P7 and in P8.

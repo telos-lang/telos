@@ -27,6 +27,6 @@ Compile `tests/projects/custom-units-consumer` and inspect exact generic type
 identity across the dependency boundary.
 
 ## G7 — const materialization
-Run `tests/compile/pass/const-data-runtime-call.ph`. If a transparent const data
+Run `tests/compile/pass/const-data-runtime-call.telos`. If a transparent const data
 value loses its ordinary runtime behavior after materialization, record a
 compiler/runtime incident.

@@ -6,7 +6,7 @@
 
 **Architecture:** Introduce `ParameterAnnotationSyntax` in AST specifically for rest-parameter annotations without global expansion in type positions; replace disparate parameter types with canonical `ParameterContract` (`Fixed` vs `Rest { mode, contract: Unconstrained | Element | Lane }`) and derived `body_type` Pack values; perform single-pass source-order argument checking in `call.rs` for both generic and non-generic calls, relating captured lanes to declared lane contracts via structural equivalence (for generic variables) or pointwise element conformance (for concrete shapes); introduce `ConstraintOrigin::RestLane` to establish sound causality for empty/N-ary lane inference.
 
-**Tech Stack:** Rust (2021 edition), `phalcom-ast` (recursive descent parser), `phalcom-semantic` (type checking, inference engine, semantic database, diagnostics).
+**Tech Stack:** Rust (2021 edition), `telos-ast` (recursive descent parser), `telos-semantic` (type checking, inference engine, semantic database, diagnostics).
 
 ---
 
@@ -14,38 +14,38 @@
 
 | File | Subsystem | Responsibility |
 |---|---|---|
-| `phalcom-ast/src/ast.rs` | AST | Introduce `ParameterAnnotationSyntax` (`Type` vs `RestLane(TypePackExpansionSyntax)`) on `ParameterDef`. |
-| `phalcom-ast/src/parser.rs` | Parser | Parse contextual `*P`, `**P`, `***P` after `:` in parameter lists into `ParameterAnnotationSyntax::RestLane`. |
-| `phalcom-ast/tests/parser.rs` | Tests | Unit tests for positive parsing, element preservation, lane mode preservation, and invalid general expansion rejection inside classes. |
-| `phalcom-semantic/src/signature.rs` | Semantic Signature | Define `ParameterContract` and `RestValueContract`; update `CallableParameterSemantic` to single contract authority with derived `body_type`, preserving `rest` and `declared_type` compatibility. |
-| `phalcom-semantic/src/dispatch.rs` | Dispatch & Call Signatures | Define `CallableParameterContract` and `RestValueContractKnowledge` on `CallableParameter`. |
-| `phalcom-semantic/src/checker/declaration_signature.rs` | Signature Lowering | Lower parameter annotations into `ParameterContract` reusing `store.project_positionals/labeled/complete`; reject `TypePack` on element contracts with `KindExpectedType`. Preserve parameter external labels. Update `project_semantic_signature`. |
-| `phalcom-semantic/src/checker/context.rs` | Local Scope | Bind callable parameters in method bodies using canonical derived `body_type` (proper `Pack` values). |
-| `phalcom-semantic/src/checker/inference.rs` | Solver | Add `ConstraintOrigin::RestLane`; support whole-pack variable equivalence for empty and non-empty lanes without TypePack subtyping. |
-| `phalcom-semantic/src/checker/call.rs` | Call Checker | Single-pass source-order argument analysis, grouping residual arguments into `TypePack([])` or `TypePack([arg1, ...])` and applying `Equivalent` or pointwise conformance across both generic and non-generic call paths. Full `RestMode::Complete` lane assembly and `apply_concrete_lane_conformance` implementation. Preserve data constructor shape handling. |
-| `phalcom-semantic/src/db/fingerprint.rs` | Incremental DB | Hash canonical `ParameterContract` in callable signature fingerprinting so contract edits invalidate dependent call sites. Update parameter annotation range access to `a.range()`. |
-| `phalcom-semantic/src/checker/declaration.rs` | Inheritance & Override | Compare caller-facing `ParameterContract` in override checks (rejecting Element vs Lane mismatches). |
-| `phalcom-semantic/tests/semantic/capabilities/generics.rs` | Acceptance Test | Update `GoalQuery.of(*goals: *Goals)` and verify empty/heterogeneous rest inference. |
-| `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs` | Regression Suite | Implement all 15 mandatory anti-regressions and acceptance matrix from `packs-correction.md`. |
+| `telos-ast/src/ast.rs` | AST | Introduce `ParameterAnnotationSyntax` (`Type` vs `RestLane(TypePackExpansionSyntax)`) on `ParameterDef`. |
+| `telos-ast/src/parser.rs` | Parser | Parse contextual `*P`, `**P`, `***P` after `:` in parameter lists into `ParameterAnnotationSyntax::RestLane`. |
+| `telos-ast/tests/parser.rs` | Tests | Unit tests for positive parsing, element preservation, lane mode preservation, and invalid general expansion rejection inside classes. |
+| `telos-semantic/src/signature.rs` | Semantic Signature | Define `ParameterContract` and `RestValueContract`; update `CallableParameterSemantic` to single contract authority with derived `body_type`, preserving `rest` and `declared_type` compatibility. |
+| `telos-semantic/src/dispatch.rs` | Dispatch & Call Signatures | Define `CallableParameterContract` and `RestValueContractKnowledge` on `CallableParameter`. |
+| `telos-semantic/src/checker/declaration_signature.rs` | Signature Lowering | Lower parameter annotations into `ParameterContract` reusing `store.project_positionals/labeled/complete`; reject `TypePack` on element contracts with `KindExpectedType`. Preserve parameter external labels. Update `project_semantic_signature`. |
+| `telos-semantic/src/checker/context.rs` | Local Scope | Bind callable parameters in method bodies using canonical derived `body_type` (proper `Pack` values). |
+| `telos-semantic/src/checker/inference.rs` | Solver | Add `ConstraintOrigin::RestLane`; support whole-pack variable equivalence for empty and non-empty lanes without TypePack subtyping. |
+| `telos-semantic/src/checker/call.rs` | Call Checker | Single-pass source-order argument analysis, grouping residual arguments into `TypePack([])` or `TypePack([arg1, ...])` and applying `Equivalent` or pointwise conformance across both generic and non-generic call paths. Full `RestMode::Complete` lane assembly and `apply_concrete_lane_conformance` implementation. Preserve data constructor shape handling. |
+| `telos-semantic/src/db/fingerprint.rs` | Incremental DB | Hash canonical `ParameterContract` in callable signature fingerprinting so contract edits invalidate dependent call sites. Update parameter annotation range access to `a.range()`. |
+| `telos-semantic/src/checker/declaration.rs` | Inheritance & Override | Compare caller-facing `ParameterContract` in override checks (rejecting Element vs Lane mismatches). |
+| `telos-semantic/tests/semantic/capabilities/generics.rs` | Acceptance Test | Update `GoalQuery.of(*goals: *Goals)` and verify empty/heterogeneous rest inference. |
+| `telos-semantic/tests/semantic/capabilities/rest_contracts.rs` | Regression Suite | Implement all 15 mandatory anti-regressions and acceptance matrix from `packs-correction.md`. |
 
 ---
 
 ### Task 1: AST Carrier & Parser for Rest Lane Annotations
 
 **Files:**
-- Modify: `phalcom-ast/src/ast.rs`
-- Modify: `phalcom-ast/src/parser.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/checker/algebraic_declaration.rs`
-- Test: `phalcom-ast/tests/parser.rs`
+- Modify: `telos-ast/src/ast.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/checker/algebraic_declaration.rs`
+- Test: `telos-ast/tests/parser.rs`
 
 - [ ] **Step 1: Write the failing parser tests**
 
-Add to `phalcom-ast/tests/parser.rs`:
+Add to `telos-ast/tests/parser.rs`:
 ```rust
 #[test]
 fn rest_lane_annotations_parse_contextually_on_parameters() {
-    use phalcom_ast::ast::{ClassMember, ExpansionMode, ParameterAnnotationSyntax, RestMode, Statement};
+    use telos_ast::ast::{ClassMember, ExpansionMode, ParameterAnnotationSyntax, RestMode, Statement};
 
     let src = "class C {\n    @class f<*P, **K, ***C>(*a: *P, **b: **K, ***c: ***C, *d: Int, *e: P) {}\n}\n";
     let prog = parse_source(src, 0).expect("source should parse");
@@ -115,12 +115,12 @@ fn general_type_positions_do_not_parse_bare_lane_expansions() {
 
 - [ ] **Step 2: Run parser test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-ast --test parser rest_lane_annotations_parse_contextually_on_parameters`
+Run: `RUSTFLAGS='' cargo test -p telos-ast --test parser rest_lane_annotations_parse_contextually_on_parameters`
 Expected: FAIL with compilation error: `ParameterAnnotationSyntax` not found.
 
 - [ ] **Step 3: Implement `ParameterAnnotationSyntax` and contextual parser support**
 
-1. In `phalcom-ast/src/ast.rs`:
+1. In `telos-ast/src/ast.rs`:
 ```rust
 /// Parameter annotation syntax distinguishing ordinary element types from rest lane contracts.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,7 +178,7 @@ impl ParameterDef {
     }
 }
 ```
-2. In `phalcom-ast/src/parser.rs`:
+2. In `telos-ast/src/parser.rs`:
 In `parse_selector_params` around lines 6495, 6540, 6570:
 ```rust
 let annotation = if self.eat(&Token::Colon) {
@@ -202,19 +202,19 @@ let annotation = if self.eat(&Token::Colon) {
 };
 ```
 Wrap parsed `TypeAnnotation` in `ParameterAnnotationSyntax::Type` at other `ParameterDef` construction sites (setters, index methods).
-3. In `phalcom-semantic/src/session.rs` lines 8149, 9721 and `phalcom-semantic/src/checker/algebraic_declaration.rs` lines 525, 816: update direct `parameter.annotation.as_ref()` expecting `&TypeAnnotation` to call `parameter.type_annotation()`.
+3. In `telos-semantic/src/session.rs` lines 8149, 9721 and `telos-semantic/src/checker/algebraic_declaration.rs` lines 525, 816: update direct `parameter.annotation.as_ref()` expecting `&TypeAnnotation` to call `parameter.type_annotation()`.
 
 - [ ] **Step 4: Run parser tests to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-ast --test parser rest_lane_annotations_parse_contextually_on_parameters`
+Run: `RUSTFLAGS='' cargo test -p telos-ast --test parser rest_lane_annotations_parse_contextually_on_parameters`
 Expected: PASS.
-Run: `RUSTFLAGS='' cargo test -p phalcom-ast --test parser general_type_positions_do_not_parse_bare_lane_expansions`
+Run: `RUSTFLAGS='' cargo test -p telos-ast --test parser general_type_positions_do_not_parse_bare_lane_expansions`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-ast/src/ast.rs phalcom-ast/src/parser.rs phalcom-ast/tests/parser.rs phalcom-semantic/src/session.rs phalcom-semantic/src/checker/algebraic_declaration.rs
+git add telos-ast/src/ast.rs telos-ast/src/parser.rs telos-ast/tests/parser.rs telos-semantic/src/session.rs telos-semantic/src/checker/algebraic_declaration.rs
 git commit -m "feat(ast): introduce contextual rest lane parameter annotations"
 ```
 
@@ -223,19 +223,19 @@ git commit -m "feat(ast): introduce contextual rest lane parameter annotations"
 ### Task 2: Canonical Parameter Contract Representation in Semantic Layer
 
 **Files:**
-- Modify: `phalcom-semantic/src/signature.rs`
-- Modify: `phalcom-semantic/src/dispatch.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/pack_types.rs`
+- Modify: `telos-semantic/src/signature.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
+- Test: `telos-semantic/tests/semantic/foundations/pack_types.rs`
 
 - [ ] **Step 1: Write unit test for ParameterContract and body-capture Pack derivation**
 
-Add to `phalcom-semantic/tests/semantic/foundations/pack_types.rs`:
+Add to `telos-semantic/tests/semantic/foundations/pack_types.rs`:
 ```rust
 #[test]
 fn parameter_contract_derives_canonical_body_pack_types() {
-    use phalcom_semantic::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, TypeTerm};
-    use phalcom_semantic::signature::{ParameterContract, RestValueContract};
-    use phalcom_semantic::types::parameter::TypeParameterOwner;
+    use telos_semantic::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, TypeTerm};
+    use telos_semantic::signature::{ParameterContract, RestValueContract};
+    use telos_semantic::types::parameter::TypeParameterOwner;
 
     let mut store = TypeStore::new();
     let int_ty = store.intern(TypeData::Nominal { declaration: DeclarationId::new(ModuleId::universe(), "Int".into()) });
@@ -278,12 +278,12 @@ fn parameter_contract_derives_canonical_body_pack_types() {
 
 - [ ] **Step 2: Run test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic parameter_contract_derives_canonical_body_pack_types`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic parameter_contract_derives_canonical_body_pack_types`
 Expected: FAIL with compilation error: `ParameterContract` not found.
 
 - [ ] **Step 3: Implement `ParameterContract` and `derive_body_type`**
 
-1. In `phalcom-semantic/src/signature.rs`:
+1. In `telos-semantic/src/signature.rs`:
 ```rust
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ParameterContract {
@@ -449,7 +449,7 @@ impl CallableParameterSemantic {
     }
 }
 ```
-2. In `phalcom-semantic/src/dispatch.rs`:
+2. In `telos-semantic/src/dispatch.rs`:
 Define `CallableParameterContract` and `RestValueContractKnowledge` mirroring `ParameterContract` with `TypeKnowledge`.
 Update `CallableParameter`:
 ```rust
@@ -493,13 +493,13 @@ impl CallableParameter {
 
 - [ ] **Step 4: Run test to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic parameter_contract_derives_canonical_body_pack_types`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic parameter_contract_derives_canonical_body_pack_types`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/signature.rs phalcom-semantic/src/dispatch.rs phalcom-semantic/tests/semantic/foundations/pack_types.rs
+git add telos-semantic/src/signature.rs telos-semantic/src/dispatch.rs telos-semantic/tests/semantic/foundations/pack_types.rs
 git commit -m "feat(semantic): define ParameterContract with canonical derived body Pack types"
 ```
 
@@ -508,13 +508,13 @@ git commit -m "feat(semantic): define ParameterContract with canonical derived b
 ### Task 3: Declaration Signature Lowering & Lane Projection
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/declaration_signature.rs`
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+- Modify: `telos-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Test: `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 
 - [ ] **Step 1: Write tests for parameter contract lowering and rejection of bare TypePack in element position**
 
-Add to `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`:
+Add to `telos-semantic/tests/semantic/foundations/type_annotations.rs`:
 ```rust
 #[test]
 fn rest_parameter_lane_projection_and_kind_enforcement() {
@@ -546,12 +546,12 @@ class C {
 
 - [ ] **Step 2: Run test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement parameter contract lowering and `project_semantic_signature`**
 
-In `phalcom-semantic/src/checker/declaration_signature.rs`:
+In `telos-semantic/src/checker/declaration_signature.rs`:
 1. In `parameter_fact`:
 ```rust
 fn parameter_fact(
@@ -717,13 +717,13 @@ pub(crate) fn project_semantic_signature(signature: &CallableSemanticSignature) 
 
 - [ ] **Step 4: Run tests to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_parameter_lane_projection_and_kind_enforcement`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/declaration_signature.rs phalcom-semantic/src/source_index/builder.rs phalcom-semantic/tests/semantic/foundations/type_annotations.rs
+git add telos-semantic/src/checker/declaration_signature.rs telos-semantic/src/source_index/builder.rs telos-semantic/tests/semantic/foundations/type_annotations.rs
 git commit -m "feat(semantic): lower rest lane parameter contracts using canonical lane projection"
 ```
 
@@ -732,17 +732,17 @@ git commit -m "feat(semantic): lower rest lane parameter contracts using canonic
 ### Task 4: Local Parameter Binding in Method Bodies
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`
 
 - [ ] **Step 1: Write test for body-local Pack binding types**
 
-Create `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`:
+Create `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`:
 ```rust
 use crate::support::fixture::Fixture;
-use phalcom_ast::ast::DispatchSide;
-use phalcom_semantic::types::store::TypeData;
+use telos_ast::ast::DispatchSide;
+use telos_semantic::types::store::TypeData;
 
 #[test]
 fn rest_capture_local_is_proper_pack_not_element_type() {
@@ -762,7 +762,7 @@ class C {
     let TypeData::Pack(pack) = f.analysis.snapshot.store.get(ty_xs) else {
         panic!("local_xs must be a Pack, not an Int");
     };
-    assert!(matches!(pack.positional_remainder, phalcom_semantic::types::store::AnonymousTupleRemainder::Typed(_)));
+    assert!(matches!(pack.positional_remainder, telos_semantic::types::store::AnonymousTupleRemainder::Typed(_)));
 
     let callable_lane = f.callable("C", "test_lane", DispatchSide::Class);
     let ty_ys = f.binding(callable_lane, "local_ys").current.ty().expect("inferred local_ys");
@@ -772,7 +772,7 @@ class C {
 
 - [ ] **Step 2: Run test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_capture_local_is_proper_pack_not_element_type`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_capture_local_is_proper_pack_not_element_type`
 Expected: FAIL.
 
 - [ ] **Step 3: Update `bind_canonical_callable_parameter` in `checker/context.rs`**
@@ -798,13 +798,13 @@ pub fn bind_canonical_callable_parameter(
 
 - [ ] **Step 4: Run test to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_capture_local_is_proper_pack_not_element_type`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_capture_local_is_proper_pack_not_element_type`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/context.rs phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs
+git add telos-semantic/src/checker/context.rs telos-semantic/tests/semantic/capabilities/rest_contracts.rs
 git commit -m "feat(checker): bind callable body rest parameters with derived Pack types"
 ```
 
@@ -813,12 +813,12 @@ git commit -m "feat(checker): bind callable body rest parameters with derived Pa
 ### Task 5: Constraint Origin `RestLane` & Solver Whole-Lane Unification
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Test: `telos-semantic/tests/semantic/foundations/inference.rs`
 
 - [ ] **Step 1: Write solver unit test for whole type-pack variable unification using live solver APIs**
 
-Add to `phalcom-semantic/tests/semantic/foundations/inference.rs`:
+Add to `telos-semantic/tests/semantic/foundations/inference.rs`:
 ```rust
 #[test]
 fn whole_type_pack_variable_unifies_with_empty_and_concrete_lanes() {
@@ -826,7 +826,7 @@ fn whole_type_pack_variable_unifies_with_empty_and_concrete_lanes() {
     let int_ty = store.intern(TypeData::Nominal { declaration: DeclarationId::new(ModuleId::universe(), "Int".into()) });
     let str_ty = store.intern(TypeData::Nominal { declaration: DeclarationId::new(ModuleId::universe(), "String".into()) });
     let hier = MapTypeHierarchy::new();
-    let control = phalcom_semantic::checker::inference::InferenceSolveControl::unbounded();
+    let control = telos_semantic::checker::inference::InferenceSolveControl::unbounded();
 
     // 1. Unify with empty lane TypePack([])
     let mut session = InferenceSession::new();
@@ -864,7 +864,7 @@ fn whole_type_pack_variable_unifies_with_empty_and_concrete_lanes() {
 
 - [ ] **Step 2: Run test to verify status**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes`
 Verify that `ConstraintOrigin::RestLane` is added cleanly.
 
 - [ ] **Step 3: Add `ConstraintOrigin::RestLane` in `checker/inference.rs`**
@@ -882,13 +882,13 @@ pub enum ConstraintOrigin {
 
 - [ ] **Step 4: Run test to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic whole_type_pack_variable_unifies_with_empty_and_concrete_lanes`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/inference.rs phalcom-semantic/tests/semantic/foundations/inference.rs
+git add telos-semantic/src/checker/inference.rs telos-semantic/tests/semantic/foundations/inference.rs
 git commit -m "feat(inference): introduce ConstraintOrigin::RestLane and whole-pack unification"
 ```
 
@@ -897,12 +897,12 @@ git commit -m "feat(inference): introduce ConstraintOrigin::RestLane and whole-p
 ### Task 6: Call Checker Whole-Lane Rest Solving
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`
 
 - [ ] **Step 1: Write tests for single-pass evaluation order and lane rest inference**
 
-Add to `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`:
+Add to `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`:
 ```rust
 #[test]
 fn rest_argument_analysis_preserves_source_order() {
@@ -949,7 +949,7 @@ class C {
 
 - [ ] **Step 2: Run test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_concrete_lane_uses_pointwise_value_conformance`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_concrete_lane_uses_pointwise_value_conformance`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement single-pass source-order lane rest solving in `checker/call.rs`**
@@ -1107,17 +1107,17 @@ After source-order argument analysis, invoke `apply_concrete_lane_conformance` a
 
 - [ ] **Step 4: Run tests to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_concrete_lane_uses_pointwise_value_conformance`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_concrete_lane_uses_pointwise_value_conformance`
 Expected: PASS.
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_concrete_lane_rejects_arity_mismatch`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_concrete_lane_rejects_arity_mismatch`
 Expected: PASS.
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_argument_analysis_preserves_source_order`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_argument_analysis_preserves_source_order`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/call.rs phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs
+git add telos-semantic/src/checker/call.rs telos-semantic/tests/semantic/capabilities/rest_contracts.rs
 git commit -m "feat(checker): implement whole-lane rest call solving and source-order argument checking"
 ```
 
@@ -1126,13 +1126,13 @@ git commit -m "feat(checker): implement whole-lane rest call solving and source-
 ### Task 7: Signature Fingerprinting, Incremental Recomputation & Override Compatibility
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`
 
 - [ ] **Step 1: Write tests for fingerprint sensitivity and override checking**
 
-Add to `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`:
+Add to `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`:
 ```rust
 #[test]
 fn rest_contract_change_invalidates_dependent_calls() {
@@ -1178,7 +1178,7 @@ class Animal {}
 
 - [ ] **Step 2: Run test to verify failure**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic override_checking_rejects_element_vs_lane_mismatch`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic override_checking_rejects_element_vs_lane_mismatch`
 Expected: FAIL.
 
 - [ ] **Step 3: Update `fingerprint.rs` and `checker/declaration.rs`**
@@ -1237,15 +1237,15 @@ let contract_compatible = match (&candidate.contract, &inherited.contract) {
 
 - [ ] **Step 4: Run tests to verify PASS**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic override_checking_rejects_element_vs_lane_mismatch`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic override_checking_rejects_element_vs_lane_mismatch`
 Expected: PASS.
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic rest_contract_change_invalidates_dependent_calls`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic rest_contract_change_invalidates_dependent_calls`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/src/db/fingerprint.rs phalcom-semantic/src/checker/declaration.rs phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs
+git add telos-semantic/src/db/fingerprint.rs telos-semantic/src/checker/declaration.rs telos-semantic/tests/semantic/capabilities/rest_contracts.rs
 git commit -m "feat(semantic): fingerprint parameter contracts and enforce override compatibility"
 ```
 
@@ -1254,12 +1254,12 @@ git commit -m "feat(semantic): fingerprint parameter contracts and enforce overr
 ### Task 8: GoalQuery Acceptance & Mandatory Anti-Regressions
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/generics.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/generics.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`
 
 - [ ] **Step 1: Update GoalQuery fixture in `generics.rs`**
 
-In `phalcom-semantic/tests/semantic/capabilities/generics.rs:728`:
+In `telos-semantic/tests/semantic/capabilities/generics.rs:728`:
 Change:
 ```telos
 impl<*Goals> GoalQuery<*Goals> {
@@ -1276,12 +1276,12 @@ Remove `/// RED-CAPABILITY` comment.
 
 - [ ] **Step 2: Run `generic_pack_query_infers_empty_and_heterogeneous_goal_lanes`**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic generic_pack_query_infers_empty_and_heterogeneous_goal_lanes`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic generic_pack_query_infers_empty_and_heterogeneous_goal_lanes`
 Expected: PASS (0 errors, `empty` infers `TypePack[]`, `mixed` infers `TypePack[Int, String]`).
 
 - [ ] **Step 3: Implement all 15 anti-regressions mapped to Sections 5–17 of `packs-correction.md`**
 
-In `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`:
+In `telos-semantic/tests/semantic/capabilities/rest_contracts.rs`:
 1. `rest_plain_annotation_remains_element_contract` (Section 5, REST-02)
 2. `rest_typepack_name_is_not_implicitly_expanded` (Section 3.3, REST-03)
 3. `rest_typepack_element_contract_rejects_non_type_kind` (Section 6.1, REST-03)
@@ -1300,13 +1300,13 @@ In `phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs`:
 
 - [ ] **Step 4: Run the complete rest contracts suite**
 
-Run: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::rest_contracts`
+Run: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::rest_contracts`
 Expected: ALL PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/tests/semantic/capabilities/generics.rs phalcom-semantic/tests/semantic/capabilities/rest_contracts.rs
+git add telos-semantic/tests/semantic/capabilities/generics.rs telos-semantic/tests/semantic/capabilities/rest_contracts.rs
 git commit -m "test(semantic): certify GoalQuery acceptance and complete rest contract anti-regressions"
 ```
 

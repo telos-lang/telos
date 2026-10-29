@@ -1,7 +1,7 @@
 # T7-AUD-001 — Apply child specialization drops captured environment
 
 ---
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 reviewed_revision: 608c8c6cd3346556f3bbc98f0713a6df6e0a72ac
 date: 2026-10-12
@@ -28,7 +28,7 @@ An Apply residual composes captured and supplied specialization environments but
 
 ## Live implementation anchors
 
-- [`phalcom-semantic/src/static_eval/specialize.rs:99-160`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L99-L160)
+- [`telos-semantic/src/static_eval/specialize.rs:99-160`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L99-L160)
 
 ## Architectural repair requirements
 

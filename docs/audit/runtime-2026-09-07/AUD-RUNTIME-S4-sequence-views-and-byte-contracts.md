@@ -2,15 +2,15 @@
 
 ## Checkpoint
 
-Read-only runtime/library inspection at HEAD `1e22b57ff8cd0c61b12aeca4128671c9fabdef6e`, 2026-09-07. No diagnostic programs, Cargo checks, implementation fixes or commits were performed. The checkout contains substantial unrelated documentation reorganization; it was preserved. The source paths examined below had no working-tree diff where checked (`scalar/string.ph`, `heap/trace.rs`, `compiler/lib/loops.rs`). Original audit findings were not revalidated.
+Read-only runtime/library inspection at HEAD `1e22b57ff8cd0c61b12aeca4128671c9fabdef6e`, 2026-09-07. No diagnostic programs, Cargo checks, implementation fixes or commits were performed. The checkout contains substantial unrelated documentation reorganization; it was preserved. The source paths examined below had no working-tree diff where checked (`scalar/string.telos`, `heap/trace.rs`, `compiler/lib/loops.rs`). Original audit findings were not revalidated.
 
 ## L23 — String sequence views lack the compiler's iteration protocol
 
 **Classification: confirmed source integration gap; source execution and current loader path not verified. Severity: Medium.**
 
-`phalcom-core/core/universe/src/scalar/string.ph:305–308` constructs `StringByteSequence` and `StringCodePointSequence`. Their definitions at lines 312 and 339 have no explicit superclass and implement `size`, `at`, `each` and a private `nextCursor`. Neither definition implements `iterate(_)` or `iteratorValue(_)`.
+`telos-core/core/universe/src/scalar/string.telos:305–308` constructs `StringByteSequence` and `StringCodePointSequence`. Their definitions at lines 312 and 339 have no explicit superclass and implement `size`, `at`, `each` and a private `nextCursor`. Neither definition implements `iterate(_)` or `iteratorValue(_)`.
 
-A targeted search found no additional definitions or native bindings for these class names under `phalcom-core/src` or the Universe source tree. The Object library declaration has no iteration selectors. In contrast, `collections/bytes.ph:8` explicitly inherits Iterable and defines `iteratorValue`; `collections/iterable.ph` provides the generic cursor step. `compiler/lib/loops.rs::compile_for` sends `iterate(_)` and `iteratorValue(_)`; it does not translate a local `each` method or private `nextCursor` into the protocol.
+A targeted search found no additional definitions or native bindings for these class names under `telos-core/src` or the Universe source tree. The Object library declaration has no iteration selectors. In contrast, `collections/bytes.telos:8` explicitly inherits Iterable and defines `iteratorValue`; `collections/iterable.telos` provides the generic cursor step. `compiler/lib/loops.rs::compile_for` sends `iterate(_)` and `iteratorValue(_)`; it does not translate a local `each` method or private `nextCursor` into the protocol.
 
 The current core-classes document describes the views as TDR-0042-shaped. The implementation supplies a traversal convenience but lacks those protocol methods. A historical design discussion also calls them sub-iterable views; that design wording is context, not independent normative authority.
 
@@ -22,7 +22,7 @@ Simply inheriting the generic index cursor would also be insufficient for code p
 
 ### Existing coverage and next check
 
-`tests/fixtures/language/strings/string_bytes_codepoints.ph` checks sizes and calls `s.codePoints.each`; it does not use `for`, `iterate` or `iteratorValue`. This is a concrete coverage gap, not a claim that the fixture was run or failed.
+`tests/fixtures/language/strings/string_bytes_codepoints.telos` checks sizes and calls `s.codePoints.each`; it does not use `for`, `iterate` or `iteratorValue`. This is a concrete coverage gap, not a claim that the fixture was run or failed.
 
 Next: establish the current Universe loading path, then compare `each` with `for` for an empty string and a short ASCII/multibyte string. Record whether compilation rejects the view or dispatch misses the protocol. If iterable support is deliberately excluded, reconcile the documented sequence contract rather than silently assuming it.
 
@@ -30,7 +30,7 @@ Next: establish the current Universe loading path, then compare `each` with `for
 
 **Classification: confirmed source declaration/body mismatch; downstream impact unresolved. Severity: Medium if published as a static return contract.**
 
-`core/universe/src/collections/bytes.ph:17` declares `_$utf8 -> Bytes`, and the public `utf8` getter forwards to it at line 136. `primitive/bytes.rs::bytes_raw_utf8` validates UTF-8, allocates and returns a String on success, and returns None on invalid bytes. It does not return Bytes in either branch. The neighboring lossy decoder is declared String and returns String, providing a useful control.
+`core/universe/src/collections/bytes.telos:17` declares `_$utf8 -> Bytes`, and the public `utf8` getter forwards to it at line 136. `primitive/bytes.rs::bytes_raw_utf8` validates UTF-8, allocates and returns a String on success, and returns None on invalid bytes. It does not return Bytes in either branch. The neighboring lossy decoder is declared String and returns String, providing a useful control.
 
 This is distinct from L21's optional-wrapper concern: the successful heap object kind itself disagrees with the declaration. The primitive has no explicit return-type annotation in its macro declaration, so this pass has not established how the native surface checker or library type publication reconciles it.
 

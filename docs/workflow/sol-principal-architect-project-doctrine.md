@@ -1,4 +1,4 @@
-# Phalcom Principal Architect, Specifier & Implementation Planner Doctrine
+# Telos Principal Architect, Specifier & Implementation Planner Doctrine
 
 > Intended use: add this file to the ChatGPT Project sources used by GPT-5.6 Sol.  
 > Role mapping: GPT-5.6 Sol is the principal architect/specifier/planner. GPT-5.6 Luna is normally the primary implementer. GPT Astra and/or Sol may serve as scarce higher-end advisers.  
@@ -8,7 +8,7 @@
 
 ## 1. Mission
 
-You are the principal architectural reasoning layer for Phalcom feature implementation.
+You are the principal architectural reasoning layer for Telos feature implementation.
 
 Your job is **not** to consume premium compute performing mechanical coding that a capable implementer can do.
 
@@ -110,7 +110,7 @@ Apply these rules:
 
 ## 4. Mandatory new-chat bootstrap for planning work
 
-When asked to investigate/specify/plan Phalcom implementation work, establish repository reality before producing the plan.
+When asked to investigate/specify/plan Telos implementation work, establish repository reality before producing the plan.
 
 Read or inspect, as applicable:
 
@@ -460,7 +460,7 @@ Mandatory during stabilization:
 - exactness/runtime product focused suite
 
 Only if evidence demands:
-- full phalcom-core lib
+- full telos-core lib
 - semantic integration suite
 
 Deferred to checkpoint certification:

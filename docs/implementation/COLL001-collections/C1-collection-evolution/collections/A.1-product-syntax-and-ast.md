@@ -4,7 +4,7 @@ Status: implementation specification. This phase is intentionally front-end-heav
 
 ## 1. Mission
 
-Replace the old parser-only Tuple desugaring model with an explicit product syntax representation capable of expressing Phalcom's ratified two-lane Tuple and Symbol-field Record forms. Add the missing lexical forms required by product labels—most importantly `#{...}` and quoted/operator Symbols—without implementing product runtime construction yet. After this phase the parser must retain enough structure to distinguish `()`, positive positional Tuples, labeled Tuples, and Records; the compiler must continue compiling the currently supported positive positional Tuple literals through the old runtime path so the workspace remains green.
+Replace the old parser-only Tuple desugaring model with an explicit product syntax representation capable of expressing Telos's ratified two-lane Tuple and Symbol-field Record forms. Add the missing lexical forms required by product labels—most importantly `#{...}` and quoted/operator Symbols—without implementing product runtime construction yet. After this phase the parser must retain enough structure to distinguish `()`, positive positional Tuples, labeled Tuples, and Records; the compiler must continue compiling the currently supported positive positional Tuple literals through the old runtime path so the workspace remains green.
 
 This phase is not allowed to invent typing, reflection, destructuring, expansion, slicing, or Record update semantics. It is a syntax/AST foundation with a narrow compatibility seam.
 
@@ -18,12 +18,12 @@ Repository planning documents such as `../../../forge/units/U-COLL/literals-tupl
 
 Re-read actual HEAD before implementation. At the repository state inspected for this specification:
 
-- `phalcom-ast/src/token.rs` already contains `NameSymbol(String)` and `SelectorSymbol { name, labels }`, ordinary brace/paren/bracket tokens, `Asterisk`, `Question`, and `DotDotDot`, but has no Record opener token and no quoted-Symbol token.
-- `phalcom-ast/src/lexer.rs` routes every `#` through `scan_symbol()`. `#{` therefore cannot currently form a Record opener, and `#"..."` is not a Symbol literal. The scanner is hand-written and already contains the `#!` shebang carve-out.
-- `phalcom-ast/src/ast.rs` has `Expr::Symbol(Box<SymbolExpr>)` and `SymbolLiteralKind::{Name, Selector}`, but no Tuple/Record literal AST nodes. `Argument.label` remains `Option<String>` and is call-specific; do not reuse it as the product-label representation.
-- `phalcom-ast/src/parser.rs::parse_primary()` dispatches `Token::LParen` to `parse_paren_or_tuple()`. That helper currently detects a top-level comma and immediately rewrites a Tuple into `Tuple.fromList(List.new().add(...))`. It cannot retain labels or distinguish an empty product semantically.
-- `phalcom-core/src/compiler/lib/expr.rs` exhaustively matches `Expr`, so adding new AST variants requires compiler handling in the same phase even if final lowering is deferred.
-- Current positive positional Tuple goldens under `phalcom-core/tests/lang/collections/` must remain green throughout A.1.
+- `telos-ast/src/token.rs` already contains `NameSymbol(String)` and `SelectorSymbol { name, labels }`, ordinary brace/paren/bracket tokens, `Asterisk`, `Question`, and `DotDotDot`, but has no Record opener token and no quoted-Symbol token.
+- `telos-ast/src/lexer.rs` routes every `#` through `scan_symbol()`. `#{` therefore cannot currently form a Record opener, and `#"..."` is not a Symbol literal. The scanner is hand-written and already contains the `#!` shebang carve-out.
+- `telos-ast/src/ast.rs` has `Expr::Symbol(Box<SymbolExpr>)` and `SymbolLiteralKind::{Name, Selector}`, but no Tuple/Record literal AST nodes. `Argument.label` remains `Option<String>` and is call-specific; do not reuse it as the product-label representation.
+- `telos-ast/src/parser.rs::parse_primary()` dispatches `Token::LParen` to `parse_paren_or_tuple()`. That helper currently detects a top-level comma and immediately rewrites a Tuple into `Tuple.fromList(List.new().add(...))`. It cannot retain labels or distinguish an empty product semantically.
+- `telos-core/src/compiler/lib/expr.rs` exhaustively matches `Expr`, so adding new AST variants requires compiler handling in the same phase even if final lowering is deferred.
+- Current positive positional Tuple goldens under `telos-core/tests/lang/collections/` must remain green throughout A.1.
 
 Run `./scripts/verify.sh` before the first edit and record the baseline result. The repository's gate runs `cargo test --workspace` and `cargo clippy --workspace --all-targets`; use `./scripts/verify.sh --full` before declaring the phase complete.
 
@@ -58,7 +58,7 @@ Add a corresponding token such as `Token::QuotedSymbol(String)` rather than misu
 
 Required examples include:
 
-```phalcom
+```telos
 #"label:withAColon"
 #":"
 #"a symbol with spaces"
@@ -68,7 +68,7 @@ Required examples include:
 
 The current Symbol scanner already recognizes a subset of operator Symbols. Extend it only as necessary to cover the product specification's required symbolic identities, including at minimum:
 
-```phalcom
+```telos
 #*
 #**
 #***
@@ -171,7 +171,7 @@ The resulting semantic domain is always Symbol, but A.1 only records syntax; run
 
 A bare label head produces `ProductLabel::Static { syntax: Bare, ... }`. It must cover the currently supported identifier domain and the ratified operator/suffix forms, including examples such as:
 
-```phalcom
+```telos
 name: value
 Type?: value
 *: value
@@ -188,7 +188,7 @@ Do not hard-code a second selector canonicalizer in `parser.rs`. Factor or reuse
 
 An already-tokenized Symbol immediately followed by `:` is a static label:
 
-```phalcom
+```telos
 #name: value
 #":": value
 ```
@@ -205,7 +205,7 @@ Do not use speculative parsing that mutates parser state and then hand-rewinds u
 
 The following must remain distinct:
 
-```phalcom
+```telos
 ([x],)        // one positional List value in a Tuple
 ([x]: value,) // one computed Symbol label, assuming x evaluates to Symbol
 ```
@@ -237,7 +237,7 @@ Add `Token::RecordLBrace` to `parse_primary()` and parse a `RecordLiteralExpr` d
 
 Required forms include:
 
-```phalcom
+```telos
 #{}
 #{ name: "Ada" }
 #{ #"content:type": mime }
@@ -250,7 +250,7 @@ Record parsing must not enter the existing `Token::LBrace` block/Map branch. Con
 
 ## 9. Transitional compiler bridge
 
-Adding new `Expr` variants makes `phalcom-core/src/compiler/lib/expr.rs` non-exhaustive. A.1 must add explicit compiler arms, but final product lowering is deliberately A.3.
+Adding new `Expr` variants makes `telos-core/src/compiler/lib/expr.rs` non-exhaustive. A.1 must add explicit compiler arms, but final product lowering is deliberately A.3.
 
 For `Expr::TupleLiteral` containing one or more positional entries and zero labeled entries, compile through a small compatibility helper that emits the same effective construction as the old parser desugaring: build the temporary List in source order and send `Tuple.fromList(_)`. This exists only to keep current Tuple programs and goldens working while A.2 changes the runtime underneath them.
 
@@ -278,7 +278,7 @@ Use existing `SyntaxError` / `SyntaxErrorKind` machinery and precise `SourceRang
 
 ### 11.1 Lexer tests
 
-Extend the existing `phalcom-ast` lexer snapshot/unit lane with at least:
+Extend the existing `telos-ast` lexer snapshot/unit lane with at least:
 
 ```text
 #{ }
@@ -323,17 +323,17 @@ New labeled/Record execution goldens do not belong here; they begin in A.3.
 Primary files:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/**
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs   # only if a named transitional error is added
-phalcom-core/tests/**                    # compatibility-only tests
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/**
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs   # only if a named transitional error is added
+telos-core/tests/**                    # compatibility-only tests
 ```
 
-Do not touch heap representation, `Value`, `core.ph`, Universe class creation, primitive registration, floor census, Map/Set runtime, or iterator code in A.1.
+Do not touch heap representation, `Value`, `core.telos`, Universe class creation, primitive registration, floor census, Map/Set runtime, or iterator code in A.1.
 
 Exhaustive downstream AST consumers such as LSP visitors may fail to compile when the new `Expr` variants land. Fix only the mechanically required exhaustive matches so they preserve existing behavior; do not design product hover/type/reflection features in this phase.
 

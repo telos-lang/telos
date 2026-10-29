@@ -14,7 +14,7 @@ depends_on:
 follows: LANG006.C1.P2
 supersedes: null
 prepared: 2026-09-18
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: f7e2ca1585c755e16f7046e5c24d0858dc2c9574
 ---
@@ -75,7 +75,7 @@ P3 does **not** require the entire repository to become green. Checkpoint comple
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: f7e2ca1585c755e16f7046e5c24d0858dc2c9574
 commit: feat(lang006): implement C1 corrective closure
@@ -95,7 +95,7 @@ Verified repository facts at the planning revision:
 - the VM still scopes compiler authority transiently through `compiler_internal_dispatch_depth`;
 - the LANG006.P1 declaration-modifier migration removed the old `internal_call` selection from ordinary method-call lowering and now passes `false` to `emit_invoke`;
 - the semantic declaration-surface builder reads `ClassMember::visibility()` directly, so the source-visibility failure must be located along the normalized AST → declaration surface → published snapshot path rather than repaired by restoring legacy attribute/prefix inference;
-- `reflection/selector.ph` declares `native slots -> List`, while `List` is now a type constructor and the runtime value is a list of `Symbol`;
+- `reflection/selector.telos` declares `native slots -> List`, while `List` is now a type constructor and the runtime value is a list of `Symbol`;
 - `metadata/export.rs` now deliberately exports `TypeData::AssociatedProjection`, so the historical rejection test is obsolete;
 - `docs/specs/iterator.md` and LANG005.C6 own the stateful `Iterator` / `Iterable` model; `iteratorValue` no longer determines `for` element typing;
 - enum behavior belongs in accepted `impl` forms rather than behavior declarations embedded directly in an enum body.
@@ -113,14 +113,14 @@ If live HEAD is newer than the planning revision, inspect at minimum:
 
 ```sh
 git diff f7e2ca1585c755e16f7046e5c24d0858dc2c9574..HEAD -- \
-  phalcom-ast/src \
-  phalcom-semantic/src \
-  phalcom-semantic/tests/semantic \
-  phalcom-core/src/compiler \
-  phalcom-core/src/vm \
-  phalcom-core/core/universe/src/reflection/selector.ph \
-  phalcom-core/src/primitive/selector.rs \
-  phalcom-core/tests/core \
+  telos-ast/src \
+  telos-semantic/src \
+  telos-semantic/tests/semantic \
+  telos-core/src/compiler \
+  telos-core/src/vm \
+  telos-core/core/universe/src/reflection/selector.telos \
+  telos-core/src/primitive/selector.rs \
+  telos-core/tests/core \
   docs/specs \
   docs/implementation/LANG006/LANG006.C1
 ```
@@ -154,23 +154,23 @@ docs/specs/iterator.md
 docs/specs/associated-types.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
 
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
 
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-ast/src/ast.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-ast/src/ast.rs
 
-phalcom-core/core/universe/src/reflection/selector.ph
-phalcom-core/src/primitive/selector.rs
+telos-core/core/universe/src/reflection/selector.telos
+telos-core/src/primitive/selector.rs
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 ```
 
 Then inspect only the exact tests named by this plan.
@@ -227,12 +227,12 @@ P3 inherits the following stable architecture:
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Source visibility | `phalcom_common::modifier::Visibility`, AST member `visibility` | AST/source declaration model | no selector/attribute reconstruction |
-| Semantic member access | `phalcom-semantic/src/access.rs` | semantic layer | exact identity-based access |
+| Source visibility | `telos_common::modifier::Visibility`, AST member `visibility` | AST/source declaration model | no selector/attribute reconstruction |
+| Semantic member access | `telos-semantic/src/access.rs` | semantic layer | exact identity-based access |
 | Runtime source origin | `RuntimeAccessOrigin` on method objects | compiler/runtime projection | source declaration origin, not guessed caller |
 | Native origin | source native anchor + module reconciliation | native bridge | source declaration authority |
-| Language implementation kind | `phalcom_common::ImplementationKind` | language semantic model | `Phalcom/Native/Foreign` only |
-| Native execution provenance | `phalcom_native_meta::ImplementationProvenance` | provider/runtime | never a second language category |
+| Language implementation kind | `telos_common::ImplementationKind` | language semantic model | `Telos/Native/Foreign` only |
+| Native execution provenance | `telos_native_meta::ImplementationProvenance` | provider/runtime | never a second language category |
 | Compiler-only invocation | `InvokeCompilerInternal` + `compiler_internal_dispatch_depth` | compiler/VM | authority lasts for dispatch only |
 | Constructor expansion | `compiler/attributes.rs::lower_constructors` | compiler | public factory allocates then calls hidden initializer |
 | Declared class surface | `checker/declaration.rs::build_declared_class_surface` | semantic checker | publishes normalized AST facts |
@@ -349,7 +349,7 @@ Every migrated test must preserve the original semantic intent where that intent
 
 `Selector.slots` returns selector slot symbols. Its source contract must be an applied list type, not a bare type constructor:
 
-```phalcom
+```telos
 native slots -> List<Symbol>
 ```
 
@@ -474,25 +474,25 @@ P3 must not:
 
 ### Expected source areas
 
-- `phalcom-core/src/compiler/attributes.rs` — generated constructor call provenance.
-- `phalcom-core/src/compiler/lib/expr.rs` — consume exact invocation provenance.
-- `phalcom-core/src/compiler/lib/scope.rs` — verify existing `emit_invoke` seam; modify only if a small API refinement is mechanically required.
-- `phalcom-ast/src/ast.rs` — only if the selected exact call-site representation is stored on AST call nodes.
-- `phalcom-semantic/src/checker/declaration.rs` — visibility publication trace/fix if the defect is here.
+- `telos-core/src/compiler/attributes.rs` — generated constructor call provenance.
+- `telos-core/src/compiler/lib/expr.rs` — consume exact invocation provenance.
+- `telos-core/src/compiler/lib/scope.rs` — verify existing `emit_invoke` seam; modify only if a small API refinement is mechanically required.
+- `telos-ast/src/ast.rs` — only if the selected exact call-site representation is stored on AST call nodes.
+- `telos-semantic/src/checker/declaration.rs` — visibility publication trace/fix if the defect is here.
 - semantic snapshot/query projection path — only the exact overwrite site if visibility is correct in `build_declared_class_surface`.
-- `phalcom-core/core/universe/src/reflection/selector.ph` — `slots -> List<Symbol>`.
-- `phalcom-core/src/primitive/selector.rs` — native contract string/metadata parity if supported/required.
+- `telos-core/core/universe/src/reflection/selector.telos` — `slots -> List<Symbol>`.
+- `telos-core/src/primitive/selector.rs` — native contract string/metadata parity if supported/required.
 
 ### Expected tests
 
-- `phalcom-core/tests/core/execution/compiler_authority.rs`
-- `phalcom-core/tests/core/compiler/declaration_dispatch.rs`
-- `phalcom-core/tests/core/collections/outgoing_packs_completion.rs` only for authority non-mint regression if needed
-- `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-- `phalcom-semantic/tests/semantic/integration/access_control.rs`
-- `phalcom-semantic/tests/semantic/adts/behavior.rs`
-- `phalcom-semantic/tests/semantic/capabilities/getters.rs`
-- `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- `telos-core/tests/core/execution/compiler_authority.rs`
+- `telos-core/tests/core/compiler/declaration_dispatch.rs`
+- `telos-core/tests/core/collections/outgoing_packs_completion.rs` only for authority non-mint regression if needed
+- `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+- `telos-semantic/tests/semantic/integration/access_control.rs`
+- `telos-semantic/tests/semantic/adts/behavior.rs`
+- `telos-semantic/tests/semantic/capabilities/getters.rs`
+- `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 - the live semantic metadata integration test file containing `metadata_branch_a_rejects_raw_associated_projection`
 - the live core module-linking tests containing `comp_03...` and `mat_06...`
 
@@ -692,14 +692,14 @@ T5 — workspace/release verification
 Exactly once after T1–T4 are accepted:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 git diff --check
 ```
 
 ### Only if evidence demands
 
-- `cargo test -p phalcom-lsp --lib`
+- `cargo test -p telos-lsp --lib`
 - native package full suites
 - `cargo check --workspace --all-targets`
 
@@ -826,10 +826,10 @@ P3 inherits the remaining corrective/certification-baseline work; it does not re
 Run only:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   test_subscript_getter_and_setter_do_not_trigger_duplicate_selector -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   compiler_surfaces_publish_source_member_visibility -- --nocapture
 ```
 
@@ -877,13 +877,13 @@ An exact compiler-generated allocator call marked for compiler-internal dispatch
 ### Files and symbols
 
 **Read:**
-- `phalcom-core/src/compiler/attributes.rs::lower_constructors`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
-- `phalcom-core/src/compiler/lib/expr.rs`
-- `phalcom-core/src/compiler/lib/scope.rs::emit_invoke`
-- `phalcom-core/src/vm/dispatch.rs::invoke_compiler_internal_at`
-- `phalcom-core/src/vm/send.rs::authorize_method_access_as`
-- `phalcom-core/tests/core/execution/compiler_authority.rs`
+- `telos-core/src/compiler/attributes.rs::lower_constructors`
+- `telos-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/scope.rs::emit_invoke`
+- `telos-core/src/vm/dispatch.rs::invoke_compiler_internal_at`
+- `telos-core/src/vm/send.rs::authorize_method_access_as`
+- `telos-core/tests/core/execution/compiler_authority.rs`
 
 **Modify:**
 - `attributes.rs`
@@ -948,13 +948,13 @@ A useful negative fixture is a generated constructor factory whose subsequent or
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   compiler_internal_dispatch_authority_is_transient -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   ordinary_source_cannot_mint_compiler_internal_pack_authority -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   test_subscript_getter_and_setter_do_not_trigger_duplicate_selector -- --nocapture
 ```
 
@@ -963,7 +963,7 @@ Also run the new exact bytecode/provenance regression.
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 ### Tests explicitly deferred
@@ -1010,9 +1010,9 @@ Exact Private/Protected/Public/Module/Package/Internal values in compiler/semant
 ### Files and symbols
 
 **Read first:**
-- `phalcom-ast/src/ast.rs::ClassMember::visibility`
+- `telos-ast/src/ast.rs::ClassMember::visibility`
 - parser member/modifier construction
-- `phalcom-semantic/src/checker/declaration.rs::member_visibility`
+- `telos-semantic/src/checker/declaration.rs::member_visibility`
 - `build_declared_class_surface`
 - `DeclarationSurface::add_*_with_visibility`
 - snapshot/query publication that reconstructs surfaces
@@ -1066,10 +1066,10 @@ If missing, add one direct AST/parser modifier-storage test so future parser dri
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   compiler_surfaces_publish_source_member_visibility -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   integration::access_control -- --nocapture
 ```
 
@@ -1078,7 +1078,7 @@ Run parser/AST exact filter if T2 modifies parser/AST.
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Tests explicitly deferred
@@ -1211,14 +1211,14 @@ Run each migrated filter individually first.
 Then one coherent semantic group:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   adts::behavior -- --nocapture
 ```
 
 Run the exact getter/iteration/metadata filters, and:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   private_subscript_enforces_visibility -- --nocapture
 ```
 
@@ -1267,15 +1267,15 @@ An applied result type for selector slots.
 ### Files and symbols
 
 **Modify:**
-- `phalcom-core/core/universe/src/reflection/selector.ph`
-- `phalcom-core/src/primitive/selector.rs` only as required for descriptor/type-contract parity
+- `telos-core/core/universe/src/reflection/selector.telos`
+- `telos-core/src/primitive/selector.rs` only as required for descriptor/type-contract parity
 - semantic diagnostics baseline only if the corresponding error legitimately disappears and baseline files are meant to track current expected diagnostics
 
 ### Required implementation shape
 
 Source:
 
-```phalcom
+```telos
 native slots -> List<Symbol>
 ```
 
@@ -1315,13 +1315,13 @@ Also run the focused native conformance test that covers selector source descrip
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   comp_03_module_import_uses_last_segment -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   mat_06_module_import_binding_resolves_to_module -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   integration::native_conformance -- --nocapture
 ```
 
@@ -1407,8 +1407,8 @@ The original 22 semantic / 74 core baseline and all P3 corrections.
 Run exactly once:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 ```
 
 Compare against the original baseline.
@@ -1584,13 +1584,13 @@ Purpose: prove P3's most important architectural correction.
 Run exact live equivalents:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   compiler_internal_dispatch_authority_is_transient -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   ordinary_source_cannot_mint_compiler_internal_pack_authority -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   test_subscript_getter_and_setter_do_not_trigger_duplicate_selector -- --nocapture
 ```
 
@@ -1612,10 +1612,10 @@ Do not broaden after PASS.
 ## G2 — Source visibility gate
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   compiler_surfaces_publish_source_member_visibility -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   integration::access_control -- --nocapture
 ```
 
@@ -1628,13 +1628,13 @@ Expected exact Private/Protected/Public/Module/Package/Internal presentation and
 Run all migrated stale filters individually, then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   private_subscript_enforces_visibility -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   comp_03_module_import_uses_last_segment -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   mat_06_module_import_binding_resolves_to_module -- --nocapture
 ```
 
@@ -1651,20 +1651,20 @@ Expected:
 Run the focused P2 surfaces most likely to catch accidental architecture regression:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   integration::access_control -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   integration::native_conformance -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   reflection_conformance -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   compiler_internal_dispatch_authority_is_transient -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Use live equivalent filters for Foreign/presentation only if T1–T4 touched those paths or evidence creates a concern.
@@ -1678,8 +1678,8 @@ Expected: all predecessor invariants remain green.
 Run once:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 git diff --check
 ```
 

@@ -160,7 +160,7 @@ Diamond with one uninitialized predecessor; diagnostic must remain.
 
 ### Pressure
 
-Rust primitive has no Phalcom source body, therefore assume no side effects.
+Rust primitive has no Telos source body, therefore assume no side effects.
 
 ### Required response
 
@@ -192,7 +192,7 @@ Future type annotations identify a more specific implementation, so checker/comp
 
 ### Required response
 
-Reject unless Phalcom separately ratifies type-directed dispatch. Current selector identity and dynamic receiver lookup remain language semantics; typing verifies contracts, not target identity.
+Reject unless Telos separately ratifies type-directed dispatch. Current selector identity and dynamic receiver lookup remain language semantics; typing verifies contracts, not target identity.
 
 ### Test
 
@@ -416,7 +416,7 @@ Parameter facts only join new caller evidence; removed callers leave old contrib
 
 ### Required response
 
-Incremental joins need ownership/retraction. Store per-source contributions or recompute from authoritative contributors. Current Phalcom uses contribution-indexed parameter facts; preserve pattern.
+Incremental joins need ownership/retraction. Store per-source contributions or recompute from authoritative contributors. Current Telos uses contribution-indexed parameter facts; preserve pattern.
 
 ### Test
 

@@ -15,7 +15,7 @@ deferred_reason: null
 # RUNT002.C1.P3 — callables and blocks
 
 > **Status:** Normative, dispatch-ready. A single work order a
-> `phalcom-implementer` executes end to end. Where this document and older forge
+> `telos-implementer` executes end to end. Where this document and older forge
 > planning (`PHASE2-INDEX.md`, the coarse `U-STD` callable notes) disagree,
 > **follow this document**; where it is silent, the design specs it cites govern.
 >
@@ -49,11 +49,11 @@ deferred_reason: null
 | Frame-token infra + non-local `return` + `DeadFrameError` (U10, ADR-0013) | `vm.rs` L1068 (`Bytecode::ReturnNonLocal`), L1093 (`DeadFrameError`); `frame.rs` L18/L94 |
 | `Method` reified as `Value::Obj`→`Object::Method(MethodObject)`; `.class`→`Method` | `heap.rs` L73; `method.rs` L299 (`MethodObject`), L290 (`MethodKind`); `value.rs` L109 (`Value::class` `Object::Method` arm) |
 | Reflective-send workhorse `VM::send_dynamic`, lookup `Value::lookup_method` | `vm.rs` L547; `value.rs` L111 |
-| `Symbol.new(_)`, `List.new()`/`.add(_)`/`.at(_)`/`.size` (needed by the unit-local fixture) | `universe.rs` L312 (`symbol_class_new`), L383 (`list_class_new`); `core.ph` L75–94 |
+| `Symbol.new(_)`, `List.new()`/`.add(_)`/`.at(_)`/`.size` (needed by the unit-local fixture) | `universe.rs` L312 (`symbol_class_new`), L383 (`list_class_new`); `core.telos` L75–94 |
 
 ### 0.2 Explicitly OUT of scope (do not build here)
 
-- **Iteration methods** (`each` already in `core.ph` L87; `map`/`reduce`/`filter`)
+- **Iteration methods** (`each` already in `core.telos` L87; `map`/`reduce`/`filter`)
   — these are U-STD, layered over `Block#call`. U-CORE-3 is a **hard prereq** for
   them (they need `Block#call`, which already exists), but does not add them.
 - **`#…` selector literals, `[…]` list literals, `::` family reference** — all
@@ -70,9 +70,9 @@ deferred_reason: null
 - **Variadic *block literals* (`{ *args => … }`)** — block literals compile
   `BlockExpr.params: Vec<String>` with no `is_rest` (`ast.rs` L270); only
   method/getter/setter/construct defs carry `ParameterDef.is_rest` (`ast.rs`
-  L67). This is why `bind` is **not** expressible in `.ph` today (§2.3) — do not
+  L67). This is why `bind` is **not** expressible in `.telos` today (§2.3) — do not
   attempt the `{ *args => self.invokeOn(receiver, args) }` form; it will not
-  compile and will break `core.ph` boot.
+  compile and will break `core.telos` boot.
 - **The full error hierarchy.** Arity/receiver mismatches raised here surface as
   the native `RuntimeError::Arity` / `RuntimeError::Type`, **not** a surface
   `ArgumentError`/`TypeError` class. Reifying those is U-CORE-6; R-INV-3.4's
@@ -125,25 +125,25 @@ everything reflection needs: `kind` (`Closure(ObjRef)`|`Primitive(fn)`),
 
 ---
 
-## 2. Native-vs-`.ph` split and insertion points
+## 2. Native-vs-`.telos` split and insertion points
 
-### 2.1 Everything here is native. Why `.ph` is not possible.
+### 2.1 Everything here is native. Why `.telos` is not possible.
 
-The reflection surface reads representation **below** the `.ph` boundary
-(ADR-0019 §1 derivability test), so it fails the "prefer `.ph`" default:
+The reflection surface reads representation **below** the `.telos` boundary
+(ADR-0019 §1 derivability test), so it fails the "prefer `.telos`" default:
 
-| Capability | Why not `.ph` |
+| Capability | Why not `.telos` |
 |---|---|
-| `methodFor(_)` | needs `Value::lookup_method` (`value.rs` L111) — no `.ph` primitive exposes the resolved `MethodObject` handle. `respondsTo(_)` returns only a `Bool`. |
-| `invokeOn(_,_)` | needs to run **a specific `MethodObject`** against an explicit receiver through the VM (`call_method`+`run_until`); no `.ph` handle on the closure/dispatch machinery. |
-| `bind(_)` | the ADR-0006 `.ph` form `{ *args => self.invokeOn(receiver, args) }` requires **variadic block literals**, which do not parse (§0.2). No fixed-arity `.ph` form is general over a method's arity. |
-| `selector`, `holder` | read `MethodObject.signature.selector` / `.holder` — not exposed to `.ph`. |
+| `methodFor(_)` | needs `Value::lookup_method` (`value.rs` L111) — no `.telos` primitive exposes the resolved `MethodObject` handle. `respondsTo(_)` returns only a `Bool`. |
+| `invokeOn(_,_)` | needs to run **a specific `MethodObject`** against an explicit receiver through the VM (`call_method`+`run_until`); no `.telos` handle on the closure/dispatch machinery. |
+| `bind(_)` | the ADR-0006 `.telos` form `{ *args => self.invokeOn(receiver, args) }` requires **variadic block literals**, which do not parse (§0.2). No fixed-arity `.telos` form is general over a method's arity. |
+| `selector`, `holder` | read `MethodObject.signature.selector` / `.holder` — not exposed to `.telos`. |
 
 **Consequence: this unit is an [TDR-0017](../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md)
 amendment.** It adds **5 new floor bindings** (80 → 85). The amendment text is
 drafted in §2.6; the implementer lifts it into a new superseding ADR and
 re-baselines [`floor-census.md`](../../../__unstructured__/spec/current/core/floor-census.md) §2.9/§2.10 + §1.1 count in the
-same change (R-INV-0.1). `core.ph` is **not** touched by this unit.
+same change (R-INV-0.1). `core.telos` is **not** touched by this unit.
 
 ### 2.2 The §4.1 re-parent + load-order fix — DONE by U-CORE-1 (assert only)
 
@@ -183,7 +183,7 @@ dictionary was unchanged.
 
 > **Brief's open item ("bind/invokeOn likely reuse the closure/dispatch
 > machinery — decide"). Decision: `bind` is native, returning a new
-> `Object::BoundMethod` heap arm whose surface class is `Block`.** The `.ph`
+> `Object::BoundMethod` heap arm whose surface class is `Block`.** The `.telos`
 > alternative is blocked (§0.2); a deferral fallback is stated below.
 
 `bind(receiver)` must return a value that (a) `isA(Function)` and reads as "a
@@ -238,7 +238,7 @@ exhaustive `match Object::` sites in **`heap.rs`, `value.rs`, `vm.rs`** (grep
 confirmed: those three files) — bounded and enumerated in the write-set (§3.6).
 
 **Fallback (if a reviewer vetoes the new arm):** defer `bind` to the unit that
-lands variadic block literals, then write it as `.ph`
+lands variadic block literals, then write it as `.telos`
 `{ *args => self.invokeOn(receiver, args) }`. In that case `invokeOn` + `methodFor`
 still land here; R-INV-3.3 becomes a forward invariant and the `functions_method_bind`
 fixture waits on both U-LEX **and** that unit. Recommended: do it now — the
@@ -306,10 +306,10 @@ primitive!(vm, method_cls, "holder",   SignatureKind::Getter,    method_holder);
 > the frozen floor the **`Method` reflection surface**: `Object#methodFor(_)`,
 > `Method#invokeOn(_,_)`, `Method#bind(_)`, `Method#selector`, `Method#holder`
 > (5 bindings). Justification: each reads or drives representation below the
-> `.ph` boundary — the resolved `MethodObject` handle (`Value::lookup_method`),
+> `.telos` boundary — the resolved `MethodObject` handle (`Value::lookup_method`),
 > the closure/dispatch machinery (`call_method`/`run_until`), and
 > `MethodObject.signature`/`.holder` — none of which any existing floor primitive
-> exposes; and `bind` cannot be `.ph` until variadic block literals exist. Also
+> exposes; and `bind` cannot be `.telos` until variadic block literals exist. Also
 > adds one **heap representation**, `Object::BoundMethod` (surface class `Block`),
 > as the value `bind(_)` returns; it introduces no new `Value` arm. Behavior
 > completions (no new binding): `block_arity`/`block_name`/`resolve_callable`/
@@ -468,24 +468,24 @@ they need the arm.
 
 ### 3.6 Write-set (this unit only — one file per the brief is the *spec*; this is the implementer's set)
 
-- `phalcom-core/src/universe.rs` — §2.2 boot assertion only, in
+- `telos-core/src/universe.rs` — §2.2 boot assertion only, in
   `verify_invariants` (the re-parent itself is already done by U-CORE-1; do
   **not** touch `create_core_classes`); §2.5 install 5 primitives.
-- `phalcom-core/src/heap.rs` — `Object::BoundMethod` arm + a `bound_method`
+- `telos-core/src/heap.rs` — `Object::BoundMethod` arm + a `bound_method`
   accessor if needed.
-- `phalcom-core/src/boundmethod.rs` (new) — `BoundMethodObject` (or inline in
+- `telos-core/src/boundmethod.rs` (new) — `BoundMethodObject` (or inline in
   `heap.rs`).
-- `phalcom-core/src/value.rs` — `class`/`to_debug`/`to_context`/`value_eq` arms.
-- `phalcom-core/src/vm.rs` — `invoke_method_object`.
-- `phalcom-core/src/primitive/method.rs` — `method_invoke_on`/`method_bind`/
+- `telos-core/src/value.rs` — `class`/`to_debug`/`to_context`/`value_eq` arms.
+- `telos-core/src/vm.rs` — `invoke_method_object`.
+- `telos-core/src/primitive/method.rs` — `method_invoke_on`/`method_bind`/
   `method_selector`/`method_holder`.
-- `phalcom-core/src/primitive/object.rs` — `object_method_for`.
-- `phalcom-core/src/primitive/block.rs` — `block_call` BoundMethod branch;
+- `telos-core/src/primitive/object.rs` — `object_method_for`.
+- `telos-core/src/primitive/block.rs` — `block_call` BoundMethod branch;
   `block_arity`/`block_name` Method+BoundMethod arms; `resolve_callable` error msg.
-- `phalcom-core/src/primitive/mod.rs` — `expect_method` helper.
-- `phalcom-core/tests/` — the unit-local fixture + invariant corpus (§4).
+- `telos-core/src/primitive/mod.rs` — `expect_method` helper.
+- `telos-core/tests/` — the unit-local fixture + invariant corpus (§4).
 - `../../../__unstructured__/spec/current/core/floor-census.md` — re-baseline (80 → 85); `docs/decisions/00NN` — the
-  ADR-0019 amendment. **`core.ph` is NOT modified.**
+  ADR-0019 amendment. **`core.telos` is NOT modified.**
 
 ---
 
@@ -497,9 +497,9 @@ All three pending fixtures are U-LEX-gated (§4.2), so acceptance rides on a
 **new** fixture written in already-supported syntax. Selectors are obtained via
 `Symbol.new("…")` (interns to the *same* symbol the compiler produced, so
 `lookup_method` hits) and argument lists via `List.new().add(_)` — **no `#…` or
-`[…]` needed**. Place at `phalcom-core/tests/lang/functions/functions_method_reflection.ph`:
+`[…]` needed**. Place at `telos-core/tests/lang/functions/functions_method_reflection.telos`:
 
-```phalcom
+```telos
 class Greeter {
   greet(name) {
     return "Hello, " + name
@@ -527,7 +527,7 @@ greet(_:)
 `m.selector` is the `Symbol`, rendered via `Symbol#toString`.)
 
 A miss fixture: `g.methodFor(Symbol.new("nope")).isNone` → `true` (methodFor
-returns `None` on a miss; `isNone` is the `core.ph` combinator, U-CORE-2).
+returns `None` on a miss; `isNone` is the `core.telos` combinator, U-CORE-2).
 
 ### 4.2 `_pending` fixtures this unit *unblocks* (all U-LEX-gated — none flip on its own)
 
@@ -611,7 +611,7 @@ frames, shared `call` protocol) and **§2 unified unwind**.
 
 | ID | Item | Recommendation | Blocking? |
 |---|---|---|---|
-| **SD-3.1** | `bind` representation (native `Object::BoundMethod` vs. defer to `.ph` after variadic block literals). | **Native `BoundMethod` now** (§2.3) — coherent reflection surface, R-INV-3.3 testable this unit. | No — decided; reviewer may veto → fallback stated. |
+| **SD-3.1** | `bind` representation (native `Object::BoundMethod` vs. defer to `.telos` after variadic block literals). | **Native `BoundMethod` now** (§2.3) — coherent reflection surface, R-INV-3.3 testable this unit. | No — decided; reviewer may veto → fallback stated. |
 | **SD-3.2** | `::` family reference (functions.md §3 open question): should `p::move`'s `Open`/`Pinned` `Family` **collapse into** `methodFor(…).bind(…)`, or stay a separate lightweight representation? | Recommend `::` lower to `methodFor(#move(_)).bind(p)` → a `BoundMethod`, i.e. **collapse** — one bound-callable representation. But this is **U-LEX's** call (the `::` token is U-LEX); U-CORE-3 only provides the target value. | No — `::` is out of scope; leave the ruling to U-LEX / the family unit. Do **not** build `Family` here. |
 | **FW-1** | Composite `Method#signature` object. | Needs a `Signature` kernel class (not in catalog). Defer; ship `selector` + `arity` now. | — |
 | **FW-2** | `Method#isPrimitive`, `callWith(_)` list-unpacking, variadic `Block#call`. | Trivial once needed; defer to U-STD reflection / the variadic-block unit. | — |

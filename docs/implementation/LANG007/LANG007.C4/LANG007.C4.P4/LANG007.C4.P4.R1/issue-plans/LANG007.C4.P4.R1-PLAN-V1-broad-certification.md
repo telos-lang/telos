@@ -6,7 +6,7 @@
 
 **Architecture:** Run narrow gates first, then directly affected compiler/core lanes, then CI-equivalent workspace gates. Record each result and classify baseline failures without repairing unrelated work.
 
-**Tech Stack:** Pinned nightly `nightly-2026-07-10`, Cargo, `phalcom-semantic`, `phalcom-core`, CI lanes in `.github/workflows/ci.yml`.
+**Tech Stack:** Pinned nightly `nightly-2026-07-10`, Cargo, `telos-semantic`, `telos-core`, CI lanes in `.github/workflows/ci.yml`.
 
 **Issue brief:** `../issue-audits/LANG007.C4.P4.R1-AUD-V1-broad-certification.md`
 
@@ -21,12 +21,12 @@
 ### Task 2: Run focused semantic gates
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt_refinement
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::exhaustiveness
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::bodies
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::signatures
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::traits
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::gadt_refinement
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::exhaustiveness
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::bodies
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::signatures
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::traits
 ```
 
 - [ ] Confirm each selector ran at least one test.

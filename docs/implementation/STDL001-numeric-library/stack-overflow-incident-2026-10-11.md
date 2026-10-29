@@ -10,8 +10,8 @@
 - Program: `STDL001` — numeric library; cross-cutting source compilation failure
 - Checkpoints: `STDL001.C6`, `STDL001.C7`, `STDL001.C8`; source acceptance for the `LANG007.C4` algebraic-literals follow-on is also affected
 - Plans: `STDL001.C6.P1`, `STDL001.C7.P1`, `STDL001.C8.P1`; `LANG007.C4.algebraic-literals-follow-on`
-- Task/Gate: focused Phalcom source/package compile-and-run acceptance
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Task/Gate: focused Telos source/package compile-and-run acceptance
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `feat/complex-math`
 - Starting revision: `fdbc2c41`
 - Current revision at observation: `fdbc2c41` (incident reproduced in the uncommitted worktree)
@@ -62,9 +62,9 @@ source = "src"
 entry = "math_acceptance.main"
 ```
 
-Its `src/main.ph` contained only:
+Its `src/main.telos` contained only:
 
-```phalcom
+```telos
 let value = 1
 export value
 ```
@@ -75,8 +75,8 @@ disabled. The same failure persisted; both source changes were restored after
 the run. The command was:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core --bin phalcom
-(ulimit -s 8192; target/debug/phalcom /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/phalcom-math-package-check-vrjvlckf)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos
+(ulimit -s 8192; target/debug/telos /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-math-package-check-vrjvlckf)
 ```
 
 Observed output:
@@ -96,16 +96,16 @@ Expected behavior: the dependency-free project completes successfully.
 The exact failing frame is unknown. The normal candidate path is:
 
 ```text
-phalcom-core/bin/phalcom/main.rs::main
-  -> phalcom-core/bin/phalcom/cli.rs::cmd_run
+telos-core/bin/telos/main.rs::main
+  -> telos-core/bin/telos/cli.rs::cmd_run
   -> project/Universe loading and module compilation
   -> semantic analysis and compiler lowering
   -> VM execution, if compilation completes
 ```
 
 Relevant owning code to instrument after the layer is established includes
-`phalcom-core/src/modules/compile.rs`,
-`phalcom-core/src/modules/semantic_lowering.rs`, the semantic checker, and the
+`telos-core/src/modules/compile.rs`,
+`telos-core/src/modules/semantic_lowering.rs`, the semantic checker, and the
 Universe source loader. This list is a search boundary, not a claim that one of
 these files contains the recursion.
 
@@ -122,7 +122,7 @@ coherent. The package APIs and their behavior remain unverified.
 ## 9. Evidence
 
 - The CLI was freshly built from the current source with
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core --bin phalcom`.
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos`.
 - A statistics-package project first produced source diagnostics. After those
   local issues were corrected, subsequent CLI invocations aborted with the
   stack overflow above.
@@ -311,10 +311,10 @@ consumption unchanged. The complete regression now passes: Float result,
 no diagnostics, and no contextual realization products anywhere in the probe.
 No general iterative expression machine or stack-limit increase was added.
 
-Source owners: `phalcom-semantic/src/checker/expression.rs`,
+Source owners: `telos-semantic/src/checker/expression.rs`,
 `checker/typed_expr.rs`, `checker/analysis.rs`, `checker/algebraic_realization.rs`,
 `advisory/analyzer.rs`, and `db/fingerprint.rs`. Regression owner:
-`phalcom-semantic/tests/semantic/capabilities/algebraic_realization.rs`.
+`telos-semantic/tests/semantic/capabilities/algebraic_realization.rs`.
 
 ### Historical intermediate bootstrap failure
 
@@ -329,7 +329,7 @@ diagnosed. See §17 below for the full diagnosis, fix, and passing evidence.
 Investigation identified two distinct interacting issues:
 
 1. **Semantic dependency pollution on class-side trait dispatch:**
-   In `numbers/complex.ph`, `impl<T> Zero for Complex<T> where T |= Zero` has
+   In `numbers/complex.telos`, `impl<T> Zero for Complex<T> where T |= Zero` has
    `@class zero -> Complex<T> { Complex<T>(T.zero, T.zero) }`. When analyzing
    `T.zero`, `synthesize_get_property` called `specialize_class_side_target`.
    Because `callable.side == DispatchSide::Class`, it called
@@ -343,7 +343,7 @@ Investigation identified two distinct interacting issues:
    `lowering.associated` and produced the symptom at `Function.attempt`.
 
 2. **Omission of impl generic evidence for class-side conformance witnesses:**
-   In `phalcom-core/src/modules/semantic_lowering.rs`, `owner_sig` collection
+   In `telos-core/src/modules/semantic_lowering.rs`, `owner_sig` collection
    was gated on `if callable_id.side == DispatchSide::Instance`. Generic
    class-side conformance witnesses such as `@class one` in
    `impl<T> One for Complex<T> where T |= Zero, T |= One` were left with empty
@@ -352,12 +352,12 @@ Investigation identified two distinct interacting issues:
 
 ### Implemented corrections
 
-1. In `phalcom-semantic/src/checker/expression.rs::specialize_class_side_target`:
+1. In `telos-semantic/src/checker/expression.rs::specialize_class_side_target`:
    return early if `target.authority == CallTargetAuthority::AbstractContract`.
-2. In `phalcom-semantic/src/checker/context.rs::declaration_info` and
+2. In `telos-semantic/src/checker/context.rs::declaration_info` and
    `declaration_generic_signature`: only record `DeclarationShell` dependencies
    when `self.declarations.contains(declaration)`.
-3. In `phalcom-core/src/modules/semantic_lowering.rs`: retrieve the conformance
+3. In `telos-core/src/modules/semantic_lowering.rs`: retrieve the conformance
    plan / derived rule generic signature for any `CallableOwnerId::Conformance`
    callable regardless of dispatch side.
 
@@ -365,9 +365,9 @@ Investigation identified two distinct interacting issues:
 
 All Cargo commands run with `RUSTFLAGS='' RUSTC_WRAPPER=''`, serially:
 
-- `cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core`: PASS.
-- `cargo test -p phalcom-semantic --test semantic semantic::capabilities::algebraic_realization`:
+- `cargo check -p telos-ast -p telos-semantic -p telos-core`: PASS.
+- `cargo test -p telos-semantic --test semantic semantic::capabilities::algebraic_realization`:
   PASS, 5/5 passed.
-- `cargo test -p phalcom-core --test canonical-bootstrap-stack dependency_free_project_compiles_then_bootstraps_and_runs`:
+- `cargo test -p telos-core --test canonical-bootstrap-stack dependency_free_project_compiles_then_bootstraps_and_runs`:
   PASS, 1/1 passed (63.92s). Full Universe compiles and bootstraps cleanly.
 

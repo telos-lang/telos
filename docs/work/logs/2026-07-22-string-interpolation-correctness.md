@@ -1,4 +1,4 @@
-# Phalcom String Interpolation Correctness Implementation
+# Telos String Interpolation Correctness Implementation
 
 - Date: 2026-07-22
 - Specification: `docs/work/pending/string-interpolation-completion.md`
@@ -7,7 +7,7 @@
 
 ## 1. Summary
 
-Brought Phalcom double-quoted string literals and string interpolation into full compliance with the normative specification:
+Brought Telos double-quoted string literals and string interpolation into full compliance with the normative specification:
 - conventional escape sequence decoding (`\"`, `\\`, `\n`, `\t`, `\r`);
 - rejection of physical line breaks (LF, CRLF, lone CR) in ordinary double-quoted strings with `string.raw_newline`;
 - mode-aware interpolation boundary scanning (`\(` through balancing `)` aware of nested strings, line comments, block comments, and parenthesized sub-expressions);
@@ -19,13 +19,13 @@ Brought Phalcom double-quoted string literals and string interpolation into full
 
 ## 2. Key Code Changes
 
-### AST (`phalcom-ast`)
+### AST (`telos-ast`)
 - `token.rs`: Updated `StringSegment::Expr` to store `range: Range<usize>`. Added `LexicalError` variants: `InvalidEscape`, `UnterminatedInterpolation`, `RawNewlineInString`.
 - `error.rs`: Added `SyntaxErrorKind` variants and exposed stable error codes via `SyntaxErrorKind::code(&self)` and `SyntaxError::code(&self)`.
 - `lexer.rs`: Added reusable comment scanning helpers and `scan_interpolation_body` for mode-aware boundary scanning. Updated `scan_string` to decode valid escapes, reject raw newlines, and scan interpolation bodies.
 - `parser.rs`: Updated `lex_error_to_syntax` and `push_lex_error`. Implemented `parse_interp_expr` to enforce exact-one-expression requirement. Lowered interpolation segments left-associatively with `toString` getter calls on outer string range.
 
-### Core (`phalcom-core`)
+### Core (`telos-core`)
 - Added integration tests covering string interpolation evaluation order, exactly-once getter execution, runtime String return validation, exception handling, and custom `toString` overrides.
 
 ### Documentation (`docs/`)
@@ -34,6 +34,6 @@ Brought Phalcom double-quoted string literals and string interpolation into full
 ## 3. Verification
 
 - `cargo fmt --check`: Passed
-- `cargo clippy --workspace --all-targets -- -D warnings`: Verified for `phalcom-ast` and workspace lib targets
+- `cargo clippy --workspace --all-targets -- -D warnings`: Verified for `telos-ast` and workspace lib targets
 - `cargo test --workspace`: Passed (all unit, integration, conformance, diagnostic, and REPL test suites passed)
 - Reproduction command: `cargo run -- -i 'System.print("\(String.new(")"))")'` returned `)` as specified without syntax error.

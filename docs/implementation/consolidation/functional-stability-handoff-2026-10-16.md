@@ -8,7 +8,7 @@ with complex work delegated back to the supervising agent.
 
 ## Mission and boundaries
 
-Work in `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom`,
+Work in `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos`,
 branch `feat/consolidation-universe`. Deliver reliable standalone Telos analysis,
 compilation, finalized linkage, and VM execution. Continue P4 under its approved
 architecture. Implement verified corrections in bounded slices, then commit and
@@ -54,11 +54,11 @@ oracles merely to reduce the failure count.
 Read repository `AGENTS.md` and the relevant lifecycle guidance, then these
 existing records under the repository root:
 
-- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/docs/implementation/MODL001-module-architecture/C2-module-project-model/MODL001.C2.P4-handoff.md`
-- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/docs/implementation/MODL001-module-architecture/C2-module-project-model/CHECKPOINT.md`
-- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/docs/implementation/MODL001-module-architecture/C2-module-project-model/MODL001.C2.P4-phase-aware-source-dependencies.md`
-- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/docs/implementation/consolidation/integration-universe-consolidation.md`
-- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`
+- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/docs/implementation/MODL001-module-architecture/C2-module-project-model/MODL001.C2.P4-handoff.md`
+- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/docs/implementation/MODL001-module-architecture/C2-module-project-model/CHECKPOINT.md`
+- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/docs/implementation/MODL001-module-architecture/C2-module-project-model/MODL001.C2.P4-phase-aware-source-dependencies.md`
+- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/docs/implementation/consolidation/integration-universe-consolidation.md`
+- `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/tests/semantic/COVERAGE_LEDGER.md`
 
 Consume the established invariants and prior evidence. Do not repeat the
 historical bootstrap investigation or rebuild a code index.
@@ -86,17 +86,17 @@ Modified source map, with paths relative to the absolute repository above:
 
 | File | Change |
 | --- | --- |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/compile.rs` | Mode fields, getter, all three analyzer constructors, compiled projection; semantic mode conversion made visible to sibling modules. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/materialize.rs` | `VM::validate_program_compile_mode`; checks before allocation and closure compilation. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/initialize.rs` | Checks both public initialization entry points. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/interpret.rs` | `Interpreter::run_entry` compiles for `self.vm.compile_mode`. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/context.rs` | User-module compilation passes `vm.compile_mode`. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/canonical_universe.rs` | Canonical analyzed product explicitly records Debug. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/modules/compile_session.rs` | `compile_fixture_with_mode`, Debug compatibility wrapper, semantic projection plumbing, retained-transition regression. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/src/session.rs` | `update_module_workspace_with_execution_mode_and_cancel`; existing method retains Debug default. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/tests/support/mod.rs` | Corpus passes fixture flags into the production session API. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/tests/core/modules/linking.rs` | New matching/mismatching mode regression with a two-module project and VM result 42. |
-| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/tests/semantic/integration/phase_evidence.rs` | Existing mode test now checks retained Debug → Release → Unchecked → Debug transitions against cold phase products, generated requirements, and finalized reads. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/compile.rs` | Mode fields, getter, all three analyzer constructors, compiled projection; semantic mode conversion made visible to sibling modules. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/materialize.rs` | `VM::validate_program_compile_mode`; checks before allocation and closure compilation. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/initialize.rs` | Checks both public initialization entry points. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/interpret.rs` | `Interpreter::run_entry` compiles for `self.vm.compile_mode`. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/context.rs` | User-module compilation passes `vm.compile_mode`. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/canonical_universe.rs` | Canonical analyzed product explicitly records Debug. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/modules/compile_session.rs` | `compile_fixture_with_mode`, Debug compatibility wrapper, semantic projection plumbing, retained-transition regression. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/src/session.rs` | `update_module_workspace_with_execution_mode_and_cancel`; existing method retains Debug default. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/tests/support/mod.rs` | Corpus passes fixture flags into the production session API. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/tests/core/modules/linking.rs` | New matching/mismatching mode regression with a two-module project and VM result 42. |
+| `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/tests/semantic/integration/phase_evidence.rs` | Existing mode test now checks retained Debug → Release → Unchecked → Debug transitions against cold phase products, generated requirements, and finalized reads. |
 
 The new core regression is
 `modules_linking::finalized_compile_modes_reject_mismatched_vm_before_mutation_and_execute_matching_guards`.
@@ -114,7 +114,7 @@ Inspect the selected full test name if an exact filter needs adjustment.
 All Cargo commands used the pinned toolchain and this environment prefix:
 
 ```sh
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER=''
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER=''
 ```
 
 Apply that prefix to the commands below. Run Cargo validation serially.
@@ -122,7 +122,7 @@ Apply that prefix to the commands below. Run Cargo validation serially.
 ### Audited baseline inventory
 
 ```sh
-cargo test -p phalcom-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --quiet
+cargo test -p telos-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --quiet
 ```
 
 Result: 2,131 passed, 94 failed, 23 ignored, 1 filtered out, exit 101,
@@ -146,7 +146,7 @@ Log: `/tmp/consolidation-phase-baseline.log`.
 After the mode changes, including retained-mode transitions:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic integration::phase_evidence -- --nocapture
+cargo test -p telos-semantic --test semantic integration::phase_evidence -- --nocapture
 ```
 
 Result: 20 passed, 0 failed, 23.22 seconds, exit 0.
@@ -159,7 +159,7 @@ or post-change full semantic suite was run.
 ## Running validation: inspect before launching another Cargo command
 
 ```sh
-cargo test -p phalcom-core --test core modules_linking::finalized_compile_modes_reject_mismatched_vm_before_mutation_and_execute_matching_guards -- --exact --nocapture
+cargo test -p telos-core --test core modules_linking::finalized_compile_modes_reject_mismatched_vm_before_mutation_and_execute_matching_guards -- --exact --nocapture
 ```
 
 Log: `/tmp/consolidation-core-mode.log`.
@@ -176,11 +176,11 @@ this one is active.
 2. Run the new retained-session library test, confirming a nonzero selection:
 
    ```sh
-   cargo test -p phalcom-core --lib retained_fixture_mode_transitions_preserve_the_selected_execution_policy -- --nocapture
+   cargo test -p telos-core --lib retained_fixture_mode_transitions_preserve_the_selected_execution_policy -- --nocapture
    ```
 
 3. Run directly affected module-linking regressions. The full
-   `cargo test -p phalcom-core --test core modules_linking -- --nocapture`
+   `cargo test -p telos-core --test core modules_linking -- --nocapture`
    includes canonical bootstrap, ordinary collection execution, type/conformance
    fixtures, strict cycle negatives, and finalized-read checks. Classify failures
    against existing evidence; a previous pass is not a current-tree pass.
@@ -202,7 +202,7 @@ The existing test is
 `semantic::capabilities::algebraic_realization::ordinary_float_horner_expression_is_stack_safe_without_realization`.
 Its historical 2 MiB analysis-thread overflow remains unresolved. Do not increase
 that stack or rewrite its polynomial. Relevant source:
-`/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/src/checker/{expression.rs,typed_expr.rs}`.
+`/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/src/checker/{expression.rs,typed_expr.rs}`.
 
 LLDB disassembly of the baseline unoptimized binary measured
 `analyze_expression_with_publication` at 13,568 bytes of stack allocation
@@ -222,12 +222,12 @@ and execute a representative Horner program and assert its numeric result.
 ### Contract-error generated reads
 
 Source inspection found that
-`/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/src/compiler/attributes.rs::build_check_stmt` synthesizes ordinary
+`/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/src/compiler/attributes.rs::build_check_stmt` synthesizes ordinary
 variable reads of `PreconditionError`, `PostconditionError`, and `InvariantError`.
-`/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/src/phase_evidence.rs::push_compiler_generated_read_requirement`
+`/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/src/phase_evidence.rs::push_compiler_generated_read_requirement`
 currently recognizes Error and ZipLengthMismatchError, not those contract classes.
 Their source declarations live in
-`/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-core/core/universe/src/errors/contracts.ph`.
+`/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-core/core/universe/src/errors/contracts.telos`.
 
 This is a source-backed suspected correctness gap, not an executed reproducer.
 The mode fixture's predicate returns true, so it does not prove the failure
@@ -246,7 +246,7 @@ reported `callables_recomputed: 0` and `callable_bodies_recomputed: 1`.
 `case_a_unchanged_caller_changed_callee_signature_recomputes` and case B fail at
 initial expected counts before reaching their later behavioral assertions.
 
-Inspect `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom/phalcom-semantic/src/session.rs` at the `callable_dispositions`
+Inspect `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos/telos-semantic/src/session.rs` at the `callable_dispositions`
 collection, source-index rebuild frontier, and final stats/recomputed-key
 publication. The database already exposes `revision_recomputed_keys()` and
 `revision_revalidated_keys()`. Hypothesis: some formal-body paths fail to update

@@ -1,4 +1,4 @@
-//! Run-scoped performance observability primitives for Phalcom.
+//! Run-scoped performance observability primitives for Telos.
 //!
 //! This crate owns stable report types and collection mechanics only. Semantic,
 //! compiler, and runtime meaning stays with the crates that emit observations.

@@ -1,6 +1,6 @@
 # Modules, Packages, and Project Semantic Analysis
 
-Phalcom's module/package implementation is evolving. Semantic analysis must avoid
+Telos's module/package implementation is evolving. Semantic analysis must avoid
 baking today's source-file assumptions so deeply into identities and resolution that
 future package semantics require a rewrite.
 

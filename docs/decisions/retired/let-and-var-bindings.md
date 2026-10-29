@@ -42,7 +42,7 @@ Two binding forms, resolving Q1:
 
 - Mutability is explicit at the declaration site: `let` communicates "this will not
   change," `var` communicates "this may," matching the JavaScript/Swift intuition
-  most Phalcom users arrive with.
+  most Telos users arrive with.
 - The initializer-less `var x` has one coherent meaning — `None` — with no surface
   `nil` and no separate "uninitialized" state, keeping the no-`nil` invariant intact.
 - The lexer/grammar gains the `var` keyword alongside the existing `let`.

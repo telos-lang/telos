@@ -1,7 +1,7 @@
 # Canonical native surface
 
 > Sources: native surface records and selector identity
-> Raw: [native surface source snapshot](../raw/native-surface/2026-09-07-phalcom-native-surface.md)
+> Raw: [native surface source snapshot](../raw/native-surface/2026-09-07-telos-native-surface.md)
 > Updated: 2026-09-08
 
 The canonical surface is the generated, deterministic catalog of native members available to runtime and tooling consumers. A record carries owner, selector, dispatch side, visibility, type/callable contract, effects, return flow, intrinsic, and implementation metadata.

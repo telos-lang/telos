@@ -10,8 +10,8 @@ The instructions below describe the original repair task.
 
 Continue from Complex implementation commit `a72d1f79`, published on
 `origin/feat/complex-math`. Worktree: `.worktrees/complex-math`.
-Fix the four tests below in `phalcom-core/tests/core/language/data_e2e.rs`.
-Read repository guidance, `phalcom-core/tests/README.md`, and the checkpoint's
+Fix the four tests below in `telos-core/tests/core/language/data_e2e.rs`.
+Read repository guidance, `telos-core/tests/README.md`, and the checkpoint's
 deferred-failure ledger. Keep the passing Complex identity/evidence interfaces.
 Work inline; significant architectural changes require user approval.
 
@@ -37,12 +37,12 @@ unrelated, pre-runtime failures and have not been rerun since that diagnosis.
 Reproduce each before editing and run Cargo serially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::data_record_evaluates_arguments_in_source_order -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::data_source_order_with_exception_proves_evaluation_semantics -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::data_record_evaluates_arguments_in_source_order -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::data_source_order_with_exception_proves_evaluation_semantics -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable -- --exact --nocapture
 # Coherent acceptance gate after the focused corrections:
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e -- --nocapture --test-threads=1
 ```
 
 Confirm actual test selection. Record causes, changes and completed evidence in

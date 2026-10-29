@@ -21,7 +21,7 @@ deferred_reason: null
 
 **Architecture:** Build Spec 05 strictly on the compiler-owned semantic substrate established by Specs 01–04.5. Record rows become a canonical row-backed structural type domain; effects, exits, termination, contracts, and proofs remain independent callable products; verification consumes the 04.5 flow graph and expression/call analysis rather than reinterpreting raw AST; native declarations flow through the canonical 03.5 native-surface pipeline; advanced results are separate `SemanticDb` products with explicit budgets, invalidation, and publication rules.
 
-**Tech Stack:** Rust 2024 workspace, `phalcom-semantic`, `phalcom-native-meta`, `phalcom-native-decl`, `phalcom-native-macros`, `phalcom-native-surface`, `phalcom-type-meta`, `phalcom-core`, `phalcom-lsp`, compiler-owned `SemanticDb`, deterministic `BTreeMap`/stable-ID products, no mandatory external solver dependency in the initial VC implementation.
+**Tech Stack:** Rust 2024 workspace, `telos-semantic`, `telos-native-meta`, `telos-native-decl`, `telos-native-macros`, `telos-native-surface`, `telos-type-meta`, `telos-core`, `telos-lsp`, compiler-owned `SemanticDb`, deterministic `BTreeMap`/stable-ID products, no mandatory external solver dependency in the initial VC implementation.
 
 **Spec:** `docs/work/analyses/typing/05-advanced-kinds-constraints-effects-and-proofs-REVISED.md`
 
@@ -113,19 +113,19 @@ The VC generator must exist and be testable without external solvers. Heavy solv
 
 Current `main` already contains important 04.5 foundations:
 
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - `ExpressionAnalysis`
   - `BindingState`
   - `CallableAnalysis`
-- `phalcom-semantic/src/checker/flow/`
+- `telos-semantic/src/checker/flow/`
   - `graph.rs`
   - `predicate.rs`
   - `state.rs`
   - `transfer.rs`
-- `phalcom-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/inference.rs`
   - solver-local `InferenceSession`
   - `InferVarId != TypeId`
-- shared `phalcom-diagnostics` extraction has already begun/landed.
+- shared `telos-diagnostics` extraction has already begun/landed.
 
 Spec 05 analysis must consume these products. Do not recreate them.
 
@@ -136,9 +136,9 @@ Spec 05 analysis must consume these products. Do not recreate them.
 At minimum:
 
 ```text
-phalcom-ast          BuiltinAttr::Total
+telos-ast          BuiltinAttr::Total
 parser/legality      accept @total only on supported callable declarations
-phalcom-semantic     TerminationRequirement::Total
+telos-semantic     TerminationRequirement::Total
 termination query    requires TerminationKnowledge::Proven
 metadata/reflection  optional projected fact per Specs 02/03
 ```
@@ -175,7 +175,7 @@ This section is implementation context for executors. Re-check every observation
 
 ## 2.1 Kind layer
 
-`phalcom-semantic/src/types/kind.rs` already contains:
+`telos-semantic/src/types/kind.rs` already contains:
 
 ```rust
 pub enum KindData {
@@ -189,7 +189,7 @@ pub enum KindData {
 
 ## 2.2 Type store
 
-`phalcom-semantic/src/types/store.rs` currently stores records directly:
+`telos-semantic/src/types/store.rs` currently stores records directly:
 
 ```rust
 TypeData::Record(Box<[RecordTypeField]>)
@@ -201,17 +201,17 @@ The same store currently allows generic parameters to be materialized as `TypeDa
 
 ## 2.3 04.5 analysis substrate
 
-`phalcom-semantic/src/checker/analysis.rs` currently publishes expression and callable analysis models. `BindingState` already distinguishes persistent declared constraints from current flow knowledge.
+`telos-semantic/src/checker/analysis.rs` currently publishes expression and callable analysis models. `BindingState` already distinguishes persistent declared constraints from current flow knowledge.
 
-`phalcom-semantic/src/checker/flow/graph.rs` contains the formal callable `FlowGraph` with nodes, edges, branch predicates, entries, joins, loop headers, and exits.
+`telos-semantic/src/checker/flow/graph.rs` contains the formal callable `FlowGraph` with nodes, edges, branch predicates, entries, joins, loop headers, and exits.
 
-`phalcom-semantic/src/checker/inference.rs` already introduces solver-local `InferenceSession` and explicitly documents the law that inference variables are never canonical `TypeStore` nodes.
+`telos-semantic/src/checker/inference.rs` already introduces solver-local `InferenceSession` and explicitly documents the law that inference variables are never canonical `TypeStore` nodes.
 
 Spec 05 must treat these as dependencies, not alternatives.
 
 ## 2.4 Native metadata
 
-`phalcom-native-meta/src/primitive.rs` currently defines:
+`telos-native-meta/src/primitive.rs` currently defines:
 
 ```rust
 RaisesSpec
@@ -226,24 +226,24 @@ but does not yet contain `TerminationSpec`.
 The native declaration pipeline includes at least:
 
 ```text
-phalcom-native-decl/src/parse.rs
-phalcom-native-decl/src/normalized.rs
-phalcom-native-decl/src/validate.rs
-phalcom-native-macros/src/lib.rs
-phalcom-native-meta/src/primitive.rs
-phalcom-native-surface/
-phalcom-semantic native-surface import
+telos-native-decl/src/parse.rs
+telos-native-decl/src/normalized.rs
+telos-native-decl/src/validate.rs
+telos-native-macros/src/lib.rs
+telos-native-meta/src/primitive.rs
+telos-native-surface/
+telos-semantic native-surface import
 ```
 
 Termination metadata must traverse all of these layers.
 
 ## 2.5 Source attributes
 
-`phalcom-ast/src/ast.rs` currently recognizes built-in attributes such as `requires`, `ensures`, and `invariant`, but has no `BuiltinAttr::Total` at the reviewed baseline.
+`telos-ast/src/ast.rs` currently recognizes built-in attributes such as `requires`, `ensures`, and `invariant`, but has no `BuiltinAttr::Total` at the reviewed baseline.
 
 ## 2.6 Query graph
 
-`phalcom-semantic/src/db/key.rs` currently contains coarse keys including:
+`telos-semantic/src/db/key.rs` currently contains coarse keys including:
 
 ```rust
 CallableBody(CallableId)
@@ -318,7 +318,7 @@ Do not define `ExitSummary::divergence = ProvenAbsent` before termination has es
 
 The following file structure is the target. Existing modules should be extended where they already own the concept; new files below are proposals unless already present at execution time.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 ```text
 src/types/
@@ -376,24 +376,24 @@ src/metadata/               advanced metadata adaptation where appropriate
 ## Native pipeline
 
 ```text
-phalcom-native-meta/src/primitive.rs
-phalcom-native-decl/src/parse.rs
-phalcom-native-decl/src/normalized.rs
-phalcom-native-decl/src/validate.rs
-phalcom-native-macros/src/lib.rs
-phalcom-native-surface/      generated surface transport/serialization as currently structured
+telos-native-meta/src/primitive.rs
+telos-native-decl/src/parse.rs
+telos-native-decl/src/normalized.rs
+telos-native-decl/src/validate.rs
+telos-native-macros/src/lib.rs
+telos-native-surface/      generated surface transport/serialization as currently structured
 ```
 
 ## Source/runtime/tooling
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs                 if builtin-attribute parsing is centralized there
-phalcom-core/src/compiler/attributes.rs  runtime contract bridge; preserve existing weave
-phalcom-type-meta/                        advanced metadata extension/profile carriage
-phalcom-core/src/primitive/typing.rs      reflection projection only when Spec-03 capability gates allow
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/diagnostics.rs            or current diagnostic adapter path
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs                 if builtin-attribute parsing is centralized there
+telos-core/src/compiler/attributes.rs  runtime contract bridge; preserve existing weave
+telos-type-meta/                        advanced metadata extension/profile carriage
+telos-core/src/primitive/typing.rs      reflection projection only when Spec-03 capability gates allow
+telos-lsp/src/hover.rs
+telos-lsp/src/diagnostics.rs            or current diagnostic adapter path
 ```
 
 ---
@@ -403,12 +403,12 @@ phalcom-lsp/src/diagnostics.rs            or current diagnostic adapter path
 **Goal:** prevent Spec 05 from coding against stale 04.5 assumptions or duplicating infrastructure that already landed.
 
 **Files:**
-- Inspect: `phalcom-semantic/src/checker/analysis.rs`
-- Inspect: `phalcom-semantic/src/checker/call.rs`
-- Inspect: `phalcom-semantic/src/checker/flow/{graph,predicate,state,transfer}.rs`
-- Inspect: `phalcom-semantic/src/checker/inference.rs`
-- Inspect: `phalcom-semantic/src/explain/`
-- Inspect: `phalcom-semantic/src/db/key.rs`
+- Inspect: `telos-semantic/src/checker/analysis.rs`
+- Inspect: `telos-semantic/src/checker/call.rs`
+- Inspect: `telos-semantic/src/checker/flow/{graph,predicate,state,transfer}.rs`
+- Inspect: `telos-semantic/src/checker/inference.rs`
+- Inspect: `telos-semantic/src/explain/`
+- Inspect: `telos-semantic/src/db/key.rs`
 - Test: existing 04.5 semantic tests
 
 **Interfaces consumed by later phases:**
@@ -440,11 +440,11 @@ ExplanationId
 ## Task 1.1 — Introduce row identity and canonical row arena
 
 **Files:**
-- Create: `phalcom-semantic/src/types/row.rs`
-- Modify: `phalcom-semantic/src/types/id.rs`
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Modify: `phalcom-semantic/src/types/store.rs`
-- Test: `phalcom-semantic/tests/record_rows.rs`
+- Create: `telos-semantic/src/types/row.rs`
+- Modify: `telos-semantic/src/types/id.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Modify: `telos-semantic/src/types/store.rs`
+- Test: `telos-semantic/tests/record_rows.rs`
 
 **Produces:**
 
@@ -502,9 +502,9 @@ fn row_tail_requires_record_row_kind_parameter() {
 ## Task 1.2 — Make every record type row-backed
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/store.rs`
+- Modify: `telos-semantic/src/types/store.rs`
 - Modify exhaustive `TypeData::Record` matches found by repository search
-- Test: existing type-store/record tests + `phalcom-semantic/tests/record_rows.rs`
+- Test: existing type-store/record tests + `telos-semantic/tests/record_rows.rs`
 
 Replace:
 
@@ -537,10 +537,10 @@ or equivalent checked API.
 ## Task 1.3 — Separate row parameters from type terms
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/store.rs`
-- Modify: `phalcom-semantic/src/types/parameter.rs`
+- Modify: `telos-semantic/src/types/store.rs`
+- Modify: `telos-semantic/src/types/parameter.rs`
 - Modify: annotation/generic signature lowering paths that materialize parameters
-- Test: `phalcom-semantic/tests/record_rows.rs`
+- Test: `telos-semantic/tests/record_rows.rs`
 
 Current generic parameter materialization must not permit a `RecordRow` parameter to become an ordinary `TypeData::Parameter` and then flow through ordinary `TypeId` APIs as though it were a value type.
 
@@ -563,8 +563,8 @@ pub fn record_row_parameter(&self, id: TypeParameterId) -> Result<RecordRowTail,
 ## Task 1.4 — Implement solver-local row terms
 
 **Files:**
-- Create: `phalcom-semantic/src/types/row_solver.rs`
-- Test: `phalcom-semantic/tests/row_solver.rs`
+- Create: `telos-semantic/src/types/row_solver.rs`
+- Test: `telos-semantic/tests/row_solver.rs`
 
 **Produces:**
 
@@ -613,9 +613,9 @@ Implement:
 ## Task 1.5 — Structural record relations and access capabilities
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/relation.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
 - Add focused helper in `types/row.rs` or `types/row_relation.rs` if relation.rs becomes unwieldy
-- Test: `phalcom-semantic/tests/record_rows.rs`
+- Test: `telos-semantic/tests/record_rows.rs`
 
 Initial policy:
 
@@ -640,9 +640,9 @@ This gives implementation semantics to the spec's access-capability distinction 
 ## Task 1.6 — Source lowering and metadata compatibility
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: metadata exporter under `phalcom-semantic/src/metadata/` or `export.rs` as current ownership dictates
-- Modify: `phalcom-type-meta` only for open-row carriage required by revised Spec 02
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: metadata exporter under `telos-semantic/src/metadata/` or `export.rs` as current ownership dictates
+- Modify: `telos-type-meta` only for open-row carriage required by revised Spec 02
 - Test: annotation lowering + metadata round-trip tests
 
 Rules:
@@ -662,8 +662,8 @@ Rules:
 ## Task 2.1 — Compact effect representation
 
 **Files:**
-- Create: `phalcom-semantic/src/effects/{mod,atom,knowledge}.rs`
-- Test: `phalcom-semantic/tests/effects.rs`
+- Create: `telos-semantic/src/effects/{mod,atom,knowledge}.rs`
+- Test: `telos-semantic/tests/effects.rs`
 
 Use a compact value representation first. With six fixed atoms, an interned heap set is unnecessary.
 
@@ -708,8 +708,8 @@ Do not represent missing metadata as `Known(EMPTY)`.
 ## Task 2.2 — Introduce pre-termination control facts
 
 **Files:**
-- Create: `phalcom-semantic/src/control/{mod,facts}.rs`
-- Test: `phalcom-semantic/tests/control_summary.rs`
+- Create: `telos-semantic/src/control/{mod,facts}.rs`
+- Test: `telos-semantic/tests/control_summary.rs`
 
 Create a lower-level control product that does not require termination to be known:
 
@@ -728,10 +728,10 @@ pub struct ControlFacts {
 ## Task 2.3 — Intraprocedural effect/control extraction from semantic analysis
 
 **Files:**
-- Create: `phalcom-semantic/src/effects/infer.rs`
-- Create: `phalcom-semantic/src/control/infer.rs`
+- Create: `telos-semantic/src/effects/infer.rs`
+- Create: `telos-semantic/src/control/infer.rs`
 - Consume: `checker/analysis.rs`, `checker/flow/*`, call-resolution products
-- Test: `phalcom-semantic/tests/effects.rs`, `control_summary.rs`
+- Test: `telos-semantic/tests/effects.rs`, `control_summary.rs`
 
 Do not walk raw AST to rediscover semantic calls if `ExpressionAnalysis`/`CallResolution` already identifies the call.
 
@@ -754,8 +754,8 @@ Control extraction records:
 ## Task 2.4 — Interprocedural SCC inference
 
 **Files:**
-- Extend: `phalcom-semantic/src/effects/infer.rs`
-- Extend: `phalcom-semantic/src/control/infer.rs`
+- Extend: `telos-semantic/src/effects/infer.rs`
+- Extend: `telos-semantic/src/control/infer.rs`
 - Reuse: `SemanticDb` dependency/scheduler primitives
 - Test: recursive-call fixtures
 
@@ -782,11 +782,11 @@ Raise/control joins similarly preserve opacity rather than inventing an empty se
 ## Task 3.1 — Add `TerminationSpec` end-to-end through native declarations
 
 **Files:**
-- Modify: `phalcom-native-meta/src/primitive.rs`
-- Modify: `phalcom-native-decl/src/parse.rs`
-- Modify: `phalcom-native-decl/src/normalized.rs`
-- Modify: `phalcom-native-decl/src/validate.rs`
-- Modify: `phalcom-native-macros/src/lib.rs`
+- Modify: `telos-native-meta/src/primitive.rs`
+- Modify: `telos-native-decl/src/parse.rs`
+- Modify: `telos-native-decl/src/normalized.rs`
+- Modify: `telos-native-decl/src/validate.rs`
+- Modify: `telos-native-macros/src/lib.rs`
 - Modify generated native-surface transport as required by its current files
 - Modify semantic native import adapter
 - Test: native-declaration parser/normalization/surface tests
@@ -832,7 +832,7 @@ No automatic promotion from `Pure`, `Known([])`, accessor selector shape, `Retur
 ## Task 3.2 — Add `@total` to source attributes
 
 **Files:**
-- Modify: `phalcom-ast/src/ast.rs`
+- Modify: `telos-ast/src/ast.rs`
 - Modify parser/attribute legality path that calls `BuiltinAttr::parse`
 - Modify semantic declaration extraction
 - Test: parser/attribute legality + semantic tests
@@ -896,8 +896,8 @@ This is provenance, not a second termination semantics.
 ## Task 4.1 — Define termination knowledge without collapsing bounded failures
 
 **Files:**
-- Create: `phalcom-semantic/src/termination/{mod,evidence}.rs`
-- Test: `phalcom-semantic/tests/termination.rs`
+- Create: `telos-semantic/src/termination/{mod,evidence}.rs`
+- Test: `telos-semantic/tests/termination.rs`
 
 Target result:
 
@@ -933,9 +933,9 @@ If `MayDiverge` is only a conservative possibility marker in the chosen native m
 ## Task 4.2 — Analyze the existing 04.5 `FlowGraph`; do not create `termination/cfg.rs`
 
 **Files:**
-- Create: `phalcom-semantic/src/termination/analyze.rs`
-- Consume: `phalcom-semantic/src/checker/flow/graph.rs`
-- Test: `phalcom-semantic/tests/termination.rs`
+- Create: `telos-semantic/src/termination/analyze.rs`
+- Consume: `telos-semantic/src/checker/flow/graph.rs`
+- Test: `telos-semantic/tests/termination.rs`
 
 The old plan proposed a second `termination/cfg.rs`. Delete that proposal.
 
@@ -953,8 +953,8 @@ Acyclic reachable control flow with only proven-terminating callees may yield `P
 ## Task 4.3 — Ranking arguments
 
 **Files:**
-- Create: `phalcom-semantic/src/termination/ranking.rs`
-- Test: `phalcom-semantic/tests/termination.rs`
+- Create: `telos-semantic/src/termination/ranking.rs`
+- Test: `telos-semantic/tests/termination.rs`
 
 Initial recognizers are deliberately narrow and sound:
 
@@ -970,8 +970,8 @@ Failure to recognize a measure returns `Blocked(UnsupportedTerminationPattern)`;
 
 **Files:**
 - Extend: termination query/declaration validator
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Test: `phalcom-semantic/tests/termination.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Test: `telos-semantic/tests/termination.rs`
 
 Rules:
 
@@ -988,8 +988,8 @@ A total callable may raise, mutate, perform I/O, or return `Never`; those dimens
 ## Task 4.5 — Finalize exit summaries after termination
 
 **Files:**
-- Create: `phalcom-semantic/src/control/exit.rs`
-- Test: `phalcom-semantic/tests/control_summary.rs`
+- Create: `telos-semantic/src/control/exit.rs`
+- Test: `telos-semantic/tests/control_summary.rs`
 
 Target:
 
@@ -1031,9 +1031,9 @@ blocked/opaque/cancelled/budgeted analysis
 ## Task 5.1 — Stable contract identity
 
 **Files:**
-- Create: `phalcom-semantic/src/contracts/{mod,ir}.rs`
+- Create: `telos-semantic/src/contracts/{mod,ir}.rs`
 - Modify callable/declaration identity helpers as needed
-- Test: `phalcom-semantic/tests/contracts.rs`
+- Test: `telos-semantic/tests/contracts.rs`
 
 Target:
 
@@ -1061,8 +1061,8 @@ IDs are deterministic from semantic owner + source declaration order. They are n
 ## Task 5.2 — Canonical contract expression IR
 
 **Files:**
-- Extend: `phalcom-semantic/src/contracts/ir.rs`
-- Test: `phalcom-semantic/tests/contracts.rs`
+- Extend: `telos-semantic/src/contracts/ir.rs`
+- Test: `telos-semantic/tests/contracts.rs`
 
 Use normalized semantic references rather than raw AST names:
 
@@ -1095,8 +1095,8 @@ Do not initially model arbitrary mutable member reads as ordinary scalar express
 ## Task 5.3 — Lower source contracts without replacing runtime weaving
 
 **Files:**
-- Create: `phalcom-semantic/src/contracts/lower.rs`
-- Modify: `phalcom-core/src/compiler/attributes.rs` only to attach/preserve stable semantic identity metadata where architecture permits
+- Create: `telos-semantic/src/contracts/lower.rs`
+- Modify: `telos-core/src/compiler/attributes.rs` only to attach/preserve stable semantic identity metadata where architecture permits
 - Test: semantic contract lowering + existing runtime contract tests
 
 Preserve current runtime guard behavior and compile-mode matrix.
@@ -1108,9 +1108,9 @@ Do not make the runtime compiler depend on proof success before weaving a guard.
 ## Task 5.4 — Separate contract admissibility from contract identity
 
 **Files:**
-- Create: `phalcom-semantic/src/contracts/admissibility.rs`
+- Create: `telos-semantic/src/contracts/admissibility.rs`
 - Consume: effect, termination, control, call-analysis products
-- Test: `phalcom-semantic/tests/contracts.rs`
+- Test: `telos-semantic/tests/contracts.rs`
 
 Target:
 
@@ -1143,9 +1143,9 @@ A contract that fails admissibility remains a valid runtime contract unless exis
 ## Task 6.1 — Proof procedure IR over semantic flow
 
 **Files:**
-- Create: `phalcom-semantic/src/proof/{mod,procedure}.rs`
+- Create: `telos-semantic/src/proof/{mod,procedure}.rs`
 - Consume: 04.5 `FlowGraph`, expression/call analysis, canonical contracts
-- Test: `phalcom-semantic/tests/proof_procedure.rs`
+- Test: `telos-semantic/tests/proof_procedure.rs`
 
 Do not lower raw AST directly to formulas. Introduce a program-semantic proof procedure:
 
@@ -1182,7 +1182,7 @@ Use versioned locals/SSA-like names or an equivalent deterministic environment s
 ## Task 6.2 — Logic IR
 
 **Files:**
-- Create: `phalcom-semantic/src/proof/logic.rs`
+- Create: `telos-semantic/src/proof/logic.rs`
 - Test: logic normalization unit tests
 
 Initial logic fragment:
@@ -1217,8 +1217,8 @@ Do not add nonlinear arithmetic, general heap arrays, quantifiers, higher-order 
 ## Task 6.3 — Deterministic verification-condition generation
 
 **Files:**
-- Create: `phalcom-semantic/src/proof/vc.rs`
-- Test: `phalcom-semantic/tests/contracts_and_proofs.rs`
+- Create: `telos-semantic/src/proof/vc.rs`
+- Test: `telos-semantic/tests/contracts_and_proofs.rs`
 
 Obligation kinds:
 
@@ -1245,8 +1245,8 @@ Partial correctness rule: exceptional exit and divergence do not satisfy normal-
 ## Task 6.4 — Canonical normalization and VC fingerprinting
 
 **Files:**
-- Create: `phalcom-semantic/src/proof/normalize.rs`
-- Create: `phalcom-semantic/src/proof/fingerprint.rs`
+- Create: `telos-semantic/src/proof/normalize.rs`
+- Create: `telos-semantic/src/proof/fingerprint.rs`
 - Test: deterministic fingerprint tests
 
 Normalization rules must be deterministic and versioned. Examples:
@@ -1278,9 +1278,9 @@ The digest covers normalized obligation + assumptions + proof-relevant dependenc
 This phase is optional for initial architecture completion but useful for end-to-end proving of the supported scalar fragment. It must stay intentionally small.
 
 **Files:**
-- Create: `phalcom-semantic/src/proof/baseline.rs`
-- Create/extend: `phalcom-semantic/src/proof/result.rs`
-- Test: `phalcom-semantic/tests/baseline_proof.rs`
+- Create: `telos-semantic/src/proof/baseline.rs`
+- Create/extend: `telos-semantic/src/proof/result.rs`
+- Test: `telos-semantic/tests/baseline_proof.rs`
 
 Result model:
 
@@ -1324,12 +1324,12 @@ candidate model found
 
 # 13. Phase 8 — Proof Backend, Trust, and Durable Artifact Platform
 
-This phase is deliberately gated. Before implementation, perform a dependency/threat-model review and reconsider a dedicated `phalcom-proof` crate to keep external process/solver SDK/cache dependencies out of the core semantic crate.
+This phase is deliberately gated. Before implementation, perform a dependency/threat-model review and reconsider a dedicated `telos-proof` crate to keep external process/solver SDK/cache dependencies out of the core semantic crate.
 
 ## Task 8.1 — Proof policy and backend protocol
 
 **Files:**
-- Prefer new crate if approved: `phalcom-proof/`
+- Prefer new crate if approved: `telos-proof/`
 - Otherwise isolate under a dedicated module with no default external dependency
 - Modify semantic adapter only through a narrow trait/interface
 
@@ -1404,9 +1404,9 @@ Approximate/stale cache matches never preserve `Proven`.
 ## Task 9.1 — Add separate advanced query keys
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify query storage/scheduler modules under `phalcom-semantic/src/db/`
-- Test: `phalcom-semantic/tests/db_advanced.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify query storage/scheduler modules under `telos-semantic/src/db/`
+- Test: `telos-semantic/tests/db_advanced.rs`
 
 Add conceptually:
 
@@ -1473,7 +1473,7 @@ Where a product itself semantically supports `Opaque`/`Blocked`, distinguish tha
 ## Task 10.1 — Snapshot accessors are projections, not storage authority
 
 **Files:**
-- Modify: `phalcom-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
 - Test: snapshot API tests
 
 Expose read-only queries such as:
@@ -1493,8 +1493,8 @@ Do not make `callable_proofs(CallableId) -> &[ProofResult]` the fundamental API 
 ## Task 10.2 — Advanced metadata carriage
 
 **Files:**
-- Modify: `phalcom-type-meta` according to Spec-02 extension/profile rules
-- Modify: `phalcom-semantic/src/export.rs` and metadata modules
+- Modify: `telos-type-meta` according to Spec-02 extension/profile rules
+- Modify: `telos-semantic/src/export.rs` and metadata modules
 - Test: metadata profile/round-trip tests
 
 Metadata should carry durable advanced facts only when the selected profile/capability requires them.
@@ -1512,7 +1512,7 @@ Do not serialize solver-local row/type variables, active proof-backend process s
 ## Task 10.3 — Runtime reflection projection
 
 **Files:**
-- Modify: `phalcom-core/src/primitive/typing.rs` only according to Spec-03 capability APIs
+- Modify: `telos-core/src/primitive/typing.rs` only according to Spec-03 capability APIs
 - Modify runtime typing registry/metadata adapters where required
 - Test: reflection capability + no-allocation-unless-requested tests
 
@@ -1525,8 +1525,8 @@ No reflected proof result may become runtime dispatch authority.
 ## Task 10.4 — Structured diagnostics
 
 **Files:**
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Reuse: explanation graph / `phalcom-diagnostics`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Reuse: explanation graph / `telos-diagnostics`
 - Test: structural + rendered diagnostic tests
 
 Add stable codes in families:
@@ -1560,7 +1560,7 @@ Diagnostics should cite structured explanation/proof provenance rather than embe
 ## Task 10.5 — LSP presentation must be demand-driven
 
 **Files:**
-- Modify: `phalcom-lsp/src/hover.rs`
+- Modify: `telos-lsp/src/hover.rs`
 - Modify current LSP diagnostic/code-action adapters
 - Test: LSP integration tests
 
@@ -1764,31 +1764,31 @@ Run focused commands after each task/phase rather than waiting for the full work
 Representative sequence; executors must adjust exact test target names to files that actually exist after implementation:
 
 ```bash
-cargo test -p phalcom-semantic --test record_rows
-cargo test -p phalcom-semantic --test row_solver
-cargo test -p phalcom-semantic --test effects
-cargo test -p phalcom-semantic --test control_summary
-cargo test -p phalcom-semantic --test termination
-cargo test -p phalcom-semantic --test contracts
-cargo test -p phalcom-semantic --test proof_procedure
-cargo test -p phalcom-semantic --test contracts_and_proofs
-cargo test -p phalcom-semantic --test db_advanced
+cargo test -p telos-semantic --test record_rows
+cargo test -p telos-semantic --test row_solver
+cargo test -p telos-semantic --test effects
+cargo test -p telos-semantic --test control_summary
+cargo test -p telos-semantic --test termination
+cargo test -p telos-semantic --test contracts
+cargo test -p telos-semantic --test proof_procedure
+cargo test -p telos-semantic --test contracts_and_proofs
+cargo test -p telos-semantic --test db_advanced
 ```
 
 Native pipeline after termination metadata changes:
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-decl
-cargo test -p phalcom-native-macros
-cargo test -p phalcom-native-surface
+cargo test -p telos-native-meta
+cargo test -p telos-native-decl
+cargo test -p telos-native-macros
+cargo test -p telos-native-surface
 ```
 
 Runtime/tooling integration:
 
 ```bash
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 Repository hygiene/final gate:
@@ -1848,7 +1848,7 @@ The following are not accidental omissions and must not be smuggled into this im
 - dependent types or `Type :: Type`;
 - public effect rows/handlers;
 - arbitrary heap separation logic;
-- proof terms as ordinary Phalcom runtime values;
+- proof terms as ordinary Telos runtime values;
 - automatic runtime contract guard elimination based on static proof;
 - implicit native termination inference from function shape;
 - finite-set generic constraints/default generic arguments/associated types unless separately ratified;
@@ -1877,4 +1877,4 @@ The revised Spec-05 implementation is complete when all of the following are tru
 12. compiler, LSP, metadata, and runtime reflection consume those products through shared semantic authority without changing runtime dispatch/object layout;
 13. focused, incremental, adversarial, performance, and workspace verification gates pass or any non-passing baseline is explicitly documented rather than hidden.
 
-At that point Spec 05 has added advanced semantic reasoning to Phalcom without turning typing/proofs into a second runtime and without weakening the language's message-oriented execution semantics.
+At that point Spec 05 has added advanced semantic reasoning to Telos without turning typing/proofs into a second runtime and without weakening the language's message-oriented execution semantics.

@@ -100,7 +100,7 @@ hover/completion/reference latency
 snapshot memory / retained revisions
 ```
 
-**CURRENT:** Phalcom semantic code already carries `PerfCounters` and test-visible rebuild traces. Extend observability at the semantic boundary rather than adding ad hoc timestamps in individual LSP handlers.
+**CURRENT:** Telos semantic code already carries `PerfCounters` and test-visible rebuild traces. Extend observability at the semantic boundary rather than adding ad hoc timestamps in individual LSP handlers.
 
 ## 8. Performance budgets by workload
 

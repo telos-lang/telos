@@ -1,7 +1,7 @@
 # Constructor Advisory Corruption and System Primitive Audit
 
 - Date: 2026-08-26
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Status: Cause identified and solved; spec-conformant follow-up repair remains subject to approval
 
 ## Summary
@@ -14,15 +14,15 @@ The diagnosis was corrected in one important respect: constructor identities mus
 
 ### Constructor semantics and advisory flow
 
-- Formal constructor semantics are correct. Constructors publish class-side `Self` returns with `ConstructorSemantics`; 14 focused constructor tests passed. See [`declaration.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/declaration.rs:61) and [`call.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/call.rs:33).
-- Advisory corruption is real. The seeded constructor instance fact is replaced whenever `flow.normal_return()` is known. Assignments evaluate to their RHS, allowing constructor tail assignments to publish `Int`. See [`session.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/session.rs:1335), [`analyzer.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/advisory/analyzer.rs:146), and [`weight.ph`](/Users/altunhasanli/dev/phalcom/phalcom/examples/ide-golden/deps/units/src/weight.ph:5).
-- Constructor seeding and class-to-instance advisory translation rely on `"new"` heuristics. Named constructors are unsupported by this path. See [`session.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/session.rs:1121) and [`analyzer.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/advisory/analyzer.rs:461).
-- Identity splitting exists, but the current synthetic instance identity is incomplete because it retains the original selector. The architectural completion specification requires separate factory and initializer identities. See [`architectural completion spec`](/Users/altunhasanli/dev/phalcom/phalcom/docs/work/analyses/phalcom_compiler_lsp_incremental_semantics_architectural_completion_spec.md:2234).
+- Formal constructor semantics are correct. Constructors publish class-side `Self` returns with `ConstructorSemantics`; 14 focused constructor tests passed. See [`declaration.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/declaration.rs:61) and [`call.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/call.rs:33).
+- Advisory corruption is real. The seeded constructor instance fact is replaced whenever `flow.normal_return()` is known. Assignments evaluate to their RHS, allowing constructor tail assignments to publish `Int`. See [`session.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/session.rs:1335), [`analyzer.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/advisory/analyzer.rs:146), and [`weight.telos`](/Users/altunhasanli/dev/telos/telos/examples/ide-golden/deps/units/src/weight.telos:5).
+- Constructor seeding and class-to-instance advisory translation rely on `"new"` heuristics. Named constructors are unsupported by this path. See [`session.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/session.rs:1121) and [`analyzer.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/advisory/analyzer.rs:461).
+- Identity splitting exists, but the current synthetic instance identity is incomplete because it retains the original selector. The architectural completion specification requires separate factory and initializer identities. See [`architectural completion spec`](/Users/altunhasanli/dev/telos/telos/docs/work/analyses/telos_compiler_lsp_incremental_semantics_architectural_completion_spec.md:2234).
 
 ### LSP presentation and authority
 
-- Inlay diagnosis is correct: legacy `local_facts` must be available before compiler formal data is consulted. See [`inlay_hints.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-lsp/src/inlay_hints.rs:468).
-- `SelfType` presentation is lost in callable hover/signature paths. See [`snapshot.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-lsp/src/semantic/snapshot.rs:769).
+- Inlay diagnosis is correct: legacy `local_facts` must be available before compiler formal data is consulted. See [`inlay_hints.rs`](/Users/altunhasanli/dev/telos/telos/telos-lsp/src/inlay_hints.rs:468).
+- `SelfType` presentation is lost in callable hover/signature paths. See [`snapshot.rs`](/Users/altunhasanli/dev/telos/telos/telos-lsp/src/semantic/snapshot.rs:769).
 - Existing constructor LSP regression passes. The failure is path-specific: compiler formal paths work, while project/compiler-advisory fallback remains broken.
 
 ## System primitive audit
@@ -47,7 +47,7 @@ The diagnosis was corrected in one important respect: constructor identities mus
 | `_$leakReport` | `List<String>` | metadata `Unknown` |
 | `_$strictResources(_)` | `None` | metadata `Unknown` |
 
-Generator verification currently fails because [`generated.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-native-surface/src/generated.rs:10729) is stale. Active core source also declares `gc` and internal `System` primitives as `Dynamic` in [`fiber.ph`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-core/core/universe/src/concurrency/fiber.ph:3).
+Generator verification currently fails because [`generated.rs`](/Users/altunhasanli/dev/telos/telos/telos-native-surface/src/generated.rs:10729) is stale. Active core source also declares `gc` and internal `System` primitives as `Dynamic` in [`fiber.telos`](/Users/altunhasanli/dev/telos/telos/telos-core/core/universe/src/concurrency/fiber.telos:3).
 
 ## Recommended repair design
 

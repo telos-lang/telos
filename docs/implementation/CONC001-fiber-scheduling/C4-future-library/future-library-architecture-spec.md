@@ -41,7 +41,7 @@ buildable slice** is the scheduler-free `Future.value`/`error`/`isReady`/`value`
 
 ### Explicitly OUT of scope
 
-- Any **new VM mechanism** — `Future` is pure `.ph`/library over `Fiber` + a queue
+- Any **new VM mechanism** — `Future` is pure `.telos`/library over `Fiber` + a queue
   (ADR-0030 §1). No opcode, no `Value` arm, no floor primitive **except** the scheduler
   hooks, which are **U-SCHED's**, not U-FUTURE's.
 - `select`/`race`, cancellation scopes, structured concurrency, fairness — open
@@ -65,37 +65,37 @@ buildable slice** is the scheduler-free `Future.value`/`error`/`isReady`/`value`
 
 | Missing | Add in |
 |---|---|
-| `class Future` — state (`pending`/`fulfilled`/`rejected`), waiters list, optional driving `Fiber` | `core.ph` (mostly `.ph`) |
-| `value(_)`/`error(_)` constructors; `isReady`; `value` (scheduler-free sub-slice) | `core.ph` |
-| `async(_)`/`await`/`then(_)`/`map(_)`/`catch(_)` over the scheduler | `core.ph` + U-SCHED hooks |
-| settlement → enqueue waiters + `then`s | `core.ph` + U-SCHED ready-queue |
+| `class Future` — state (`pending`/`fulfilled`/`rejected`), waiters list, optional driving `Fiber` | `core.telos` (mostly `.telos`) |
+| `value(_)`/`error(_)` constructors; `isReady`; `value` (scheduler-free sub-slice) | `core.telos` |
+| `async(_)`/`await`/`then(_)`/`map(_)`/`catch(_)` over the scheduler | `core.telos` + U-SCHED hooks |
+| settlement → enqueue waiters + `then`s | `core.telos` + U-SCHED ready-queue |
 | `concurrency` corpus goldens (all PENDING until gates green) | `tests/lang/concurrency/` |
 
 **No `vm.rs`/`bytecode.rs`/`value.rs` edit** — the mechanism is `Fiber` + U-SCHED's queue.
 
 ---
 
-## §2. Native/`.ph` split + insertion points (provisional)
+## §2. Native/`.telos` split + insertion points (provisional)
 
-**Decision: `Future` is almost entirely `.ph`.** The only native surface is whatever
+**Decision: `Future` is almost entirely `.telos`.** The only native surface is whatever
 U-SCHED exposes (ready-queue enqueue, timer registration via `System`) — and **that is
 U-SCHED's floor, not U-FUTURE's.** `Future` itself is a library class.
 
-| Concern | Owner | Native / `.ph` |
+| Concern | Owner | Native / `.telos` |
 |---|---|---|
-| `Future` state machine, waiters, constructors, `then`/`map`/`catch`, `isReady`, `value` | **U-FUTURE** | `.ph` (`core.ph`) |
-| `async`/`await` suspension via `Fiber.yield`/`current` | **U-FUTURE** over **[[U-FIBER]]** | `.ph` over `Fiber` primitives |
+| `Future` state machine, waiters, constructors, `then`/`map`/`catch`, `isReady`, `value` | **U-FUTURE** | `.telos` (`core.telos`) |
+| `async`/`await` suspension via `Fiber.yield`/`current` | **U-FUTURE** over **[[U-FIBER]]** | `.telos` over `Fiber` primitives |
 | ready-queue, timer completion, root scheduler fiber, `System.sleep` | **U-SCHED** | native (U-SCHED's floor bump) |
 
-**Insertion points (once unblocked):** a `class Future` block in `core.ph`, serialized
-against every other `core.ph` editor; U-SCHED's `System` hooks are consumed, not defined,
+**Insertion points (once unblocked):** a `class Future` block in `core.telos`, serialized
+against every other `core.telos` editor; U-SCHED's `System` hooks are consumed, not defined,
 here. Re-ground all of this at activation — the substrate does not exist yet.
 
 ---
 
 ## §3. Concrete bodies / pseudocode (design intent — re-verify against the landed `Fiber` surface)
 
-```phalcom
+```telos
 // Future — a state machine over Fiber (ADR-0030 §1, concurrency.md §2). Pure library.
 class Future {
   @constructor

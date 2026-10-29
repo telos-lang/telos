@@ -3,7 +3,7 @@
 **Date:** 2026-08-22
 **Status:** Ratified advanced semantic architecture; implementation is staged behind explicit gates; prover/backend choices remain unratified
 **Authority:** advanced semantic domains above the canonical generic calculus, including record-row solving, effect and exit summaries, termination and `@total`, canonical contract semantics, verification conditions, proof evidence/trust, and advanced kind-polymorphism extension points
-**Primary owners:** `phalcom-semantic`, `phalcom-native-meta`, compiler contract bridge in `phalcom-core`, metadata extensions defined through Spec 02, reflection projections defined through Spec 03, CLI/LSP/REPL consumers
+**Primary owners:** `telos-semantic`, `telos-native-meta`, compiler contract bridge in `telos-core`, metadata extensions defined through Spec 02, reflection projections defined through Spec 03, CLI/LSP/REPL consumers
 **Hard semantic dependencies:** [01 — Compiler-Owned Typing Implementation Architecture](01-implementation-architecture.md), [01.5 — Canonical Generic Type Semantics and Declaration Model](01.5-canonical-generic-type-semantics-and-declaration-model.md)
 **Source-syntax dependency:** [04 — User-Facing Type Syntax and Lowering](04-user-facing-type-syntax-and-lowering.md)
 **Runtime projection dependencies:** [02 — Runtime Reification, Semantic Metadata, and Artifact Contract](02-runtime-reification-and-metadata.md), [03 — User-Facing Typing Reflection API and Capabilities](03-reflection-api-and-capabilities.md)
@@ -17,7 +17,7 @@ This document supersedes the earlier `05-advanced-kinds-constraints-effects-and-
 
 The previous document mixed two different layers:
 
-1. the **base generic type calculus** needed by every typed Phalcom program; and
+1. the **base generic type calculus** needed by every typed Telos program; and
 2. genuinely **advanced semantic analyses** such as effects, termination, rows, contracts, and proofs.
 
 That ownership is now corrected.
@@ -132,9 +132,9 @@ This separation is the single most important correctness invariant in this speci
 
 ## 1. Purpose
 
-Phalcom already has a useful type/kind kernel, native primitive metadata, executable contracts, immutable semantic snapshots, and runtime reflection infrastructure. The next semantic layer must use those systems without turning static reasoning into a second runtime or changing the object model.
+Telos already has a useful type/kind kernel, native primitive metadata, executable contracts, immutable semantic snapshots, and runtime reflection infrastructure. The next semantic layer must use those systems without turning static reasoning into a second runtime or changing the object model.
 
-This specification defines how Phalcom can answer questions such as:
+This specification defines how Telos can answer questions such as:
 
 - Does this callable have externally visible effects?
 - Which exceptional/control exits are possible?
@@ -154,11 +154,11 @@ The guiding philosophy is the same as the rest of the typing architecture:
 
 ## 2. Repository-grounded current state
 
-This revision was checked against `aureat/phalcom-lang` `main` at commit `a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (2026-08-22).
+This revision was checked against `aureat/telos-lang` `main` at commit `a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (2026-08-22).
 
 ### 2.1 Native effects, raises, and return flow already exist as declarations
 
-`phalcom-native-meta/src/primitive.rs` already defines:
+`telos-native-meta/src/primitive.rs` already defines:
 
 ```rust
 pub enum RaisesSpec {
@@ -206,7 +206,7 @@ The revised architecture adapts these existing facts rather than replacing them.
 
 ### 2.2 Runtime contracts are executable guards today
 
-`phalcom-core/src/compiler/attributes.rs` already has an explicit `CompileMode` contract-retention matrix:
+`telos-core/src/compiler/attributes.rs` already has an explicit `CompileMode` contract-retention matrix:
 
 - `Debug`: requires/ensures/invariant guards woven, metadata retained;
 - `Release`: requires woven, ensures/invariants stripped, metadata normally retained;
@@ -220,7 +220,7 @@ The revision therefore preserves the existing runtime behavior while removing an
 
 ### 2.3 Method objects carry runtime contracts, not static proof state
 
-`phalcom-core/src/method/object.rs` stores the runtime method implementation, calling signature, holder/access metadata, contract predicate closures, and attributes.
+`telos-core/src/method/object.rs` stores the runtime method implementation, calling signature, holder/access metadata, contract predicate closures, and attributes.
 
 That is the right boundary.
 
@@ -230,7 +230,7 @@ Those products remain external semantic metadata indexed by stable semantic IDs,
 
 ### 2.4 The current type relation kernel is not the proof engine
 
-`phalcom-semantic/src/types/relation.rs` currently contains nominal/union/tuple/record/callable subtype logic and a coarse assignability result. Spec 01 and Spec 01.5 are already responsible for replacing/hardening those base relations.
+`telos-semantic/src/types/relation.rs` currently contains nominal/union/tuple/record/callable subtype logic and a coarse assignability result. Spec 01 and Spec 01.5 are already responsible for replacing/hardening those base relations.
 
 Spec 05 consumes those relation APIs as trusted semantic queries. It must not create a second subtype checker inside the prover.
 
@@ -266,7 +266,7 @@ This document must not describe them as an already-existing proof system.
 
 Revised Spec 04 reserves and specifies:
 
-```phalcom
+```telos
 #{ name: String, age: Int }
 #{ name: String, | R }
 #{ | R }
@@ -280,7 +280,7 @@ Spec 01.5 deliberately leaves the full row solver here. Therefore this document 
 
 ### 2.7 Ordinary kind polymorphism is intentionally absent
 
-Spec 01.5 gives Phalcom explicit constructor kinds such as:
+Spec 01.5 gives Telos explicit constructor kinds such as:
 
 ```text
 Type
@@ -290,7 +290,7 @@ Type -> Type -> Type
 
 and explicit higher-kinded binders such as:
 
-```phalcom
+```telos
 class Functor<F: Type -> Type>
 ```
 
@@ -482,7 +482,7 @@ Because return typing, effect analysis, termination, and proving have different:
 
 Putting them into one canonical type would make a type lookup depend on proof state and would contaminate type equivalence with analysis configuration.
 
-Phalcom explicitly rejects that architecture.
+Telos explicitly rejects that architecture.
 
 ### 4.2 Knowledge wrappers are separate from semantic values
 
@@ -523,7 +523,7 @@ Kind ::= Type
 
 These are valid kind declarations:
 
-```phalcom
+```telos
 <R: RecordRow>
 <F: Type -> Type>
 ```
@@ -682,7 +682,7 @@ Reject direct and indirect infinite rows:
 R = #{ next: Int, | R }
 ```
 
-unless Phalcom later adopts an explicit recursive-row binder. This specification does not.
+unless Telos later adopts an explicit recursive-row binder. This specification does not.
 
 The row solver therefore performs an occurs check before binding a row variable to a term containing that same representative.
 
@@ -771,15 +771,15 @@ A generic Rust helper is acceptable only behind typed wrappers that make cross-d
 
 ## 6. Kind polymorphism is a gated extension, not base semantics
 
-Higher-kinded Phalcom already works with explicit kinds:
+Higher-kinded Telos already works with explicit kinds:
 
-```phalcom
+```telos
 class Functor<F: Type -> Type>
 ```
 
 and type lambdas:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -1201,7 +1201,7 @@ That is deliberate and follows the ratified meaning “termination proven only.�
 
 `@total` is a declaration requirement:
 
-```phalcom
+```telos
 @total
 method(...) {
   ...
@@ -1359,7 +1359,7 @@ Do not make every contract proof implicitly require termination.
 
 ### 10.1 Preserve existing runtime meaning
 
-Phalcom already has executable:
+Telos already has executable:
 
 ```text
 @requires
@@ -1648,15 +1648,15 @@ ProofResult::Unknown(UnsupportedOperation(...))
 
 not a weakened formula.
 
-### 12.3 Numeric semantics must match Phalcom
+### 12.3 Numeric semantics must match Telos
 
-Proof arithmetic must model Phalcom's actual numeric behavior, including distinctions among integer and floating-point operations.
+Proof arithmetic must model Telos's actual numeric behavior, including distinctions among integer and floating-point operations.
 
 Do not silently model arbitrary-precision integers as machine integers or floats as mathematical reals.
 
 If a backend theory cannot soundly model an operation, block the proof.
 
-Floating-point proof semantics remain gated until an explicit IEEE/Phalcom model is ratified.
+Floating-point proof semantics remain gated until an explicit IEEE/Telos model is ratified.
 
 ### 12.4 Heap/object state
 
@@ -1849,7 +1849,7 @@ This can enable useful early prover integration before a certificate kernel exis
 
 ### 14.4 Default policy is a product decision
 
-This document does not mandate whether ordinary `phalcom verify` initially accepts `TrustedBackend` proofs by default.
+This document does not mandate whether ordinary `telos verify` initially accepts `TrustedBackend` proofs by default.
 
 It mandates only:
 
@@ -2060,7 +2060,7 @@ The following projection is now permitted once implementation exists.
 
 Conceptual selectors:
 
-```phalcom
+```telos
 Typing.current.effectsOf(method)
 Typing.current.exitsOf(method)
 Typing.current.terminationOf(method)
@@ -2346,7 +2346,7 @@ The formal semantic engine is shared with compiler/LSP/REPL.
 
 ### 24.1 Ordinary checking
 
-Ordinary `phalcom check` should always enforce semantic requirements that are part of the source program, including eventually:
+Ordinary `telos check` should always enforce semantic requirements that are part of the source program, including eventually:
 
 - `@total` declarations;
 - statically mandatory contract well-formedness;
@@ -2444,7 +2444,7 @@ Static proof must not depend on whether guard closures were retained in the VM a
 
 ## 28. Runtime mutation and proof applicability
 
-Phalcom permits reflective method operations sufficiently powerful that live runtime behavior can diverge from a compiled semantic snapshot.
+Telos permits reflective method operations sufficiently powerful that live runtime behavior can diverge from a compiled semantic snapshot.
 
 Therefore distinguish:
 
@@ -2495,13 +2495,13 @@ Explicit validated wrappers or boundary-specific witnesses may be added by futur
 
 # Part XIII — Exact implementation map
 
-## 31. `phalcom-semantic`
+## 31. `telos-semantic`
 
 The exact file layout may adapt to Spec 01's in-flight SemanticDb implementation. The ownership boundaries below are normative even if filenames change during that work.
 
 ### 31.1 Existing files to extend
 
-#### `phalcom-semantic/src/types/kind.rs`
+#### `telos-semantic/src/types/kind.rs`
 
 After row enablement:
 
@@ -2509,14 +2509,14 @@ After row enablement:
 - preserve `Type` and arrow-kind semantics from 01.5;
 - do **not** add kind variables/schemes until the kind-polymorphism gate is separately approved.
 
-#### `phalcom-semantic/src/types/store.rs`
+#### `telos-semantic/src/types/store.rs`
 
 - evolve closed structural record storage to refer to canonical row data or an equivalent typed row representation;
 - preserve proper-type validation;
 - do not place solver-local row variables in canonical `TypeData`;
 - keep row-related storage compatible with store epochs/snapshot ownership from Spec 01/01.5.
 
-#### `phalcom-semantic/src/types/annotation.rs`
+#### `telos-semantic/src/types/annotation.rs`
 
 Once Spec 04 S7 is enabled:
 
@@ -2527,13 +2527,13 @@ Once Spec 04 S7 is enabled:
 
 Do not implement effect/termination/proof syntax here.
 
-#### `phalcom-semantic/src/export.rs`
+#### `telos-semantic/src/export.rs`
 
 - export canonical record-row structures when publishable;
 - export advanced summaries only through Spec 02 extension adapters, not by growing `CompiledTypeRef` into a universal semantic dump;
 - reject solver-local row variables.
 
-#### `phalcom-semantic/src/snapshot.rs`
+#### `telos-semantic/src/snapshot.rs`
 
 Spec 01 may substantially change this file. After the SemanticDb substrate stabilizes, published snapshots need query access/indices for advanced facts without forcing eager computation of every fact.
 
@@ -2544,8 +2544,8 @@ Do not simply add giant eager maps for all proofs/effects if query cells can rem
 Recommended:
 
 ```text
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/row_solver.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/row_solver.rs
 ```
 
 Responsibilities:
@@ -2565,10 +2565,10 @@ Responsibilities:
 Recommended:
 
 ```text
-phalcom-semantic/src/effects/mod.rs
-phalcom-semantic/src/effects/atom.rs
-phalcom-semantic/src/effects/summary.rs
-phalcom-semantic/src/effects/infer.rs
+telos-semantic/src/effects/mod.rs
+telos-semantic/src/effects/atom.rs
+telos-semantic/src/effects/summary.rs
+telos-semantic/src/effects/infer.rs
 ```
 
 or a flatter equivalent if the implementation remains small.
@@ -2589,7 +2589,7 @@ Responsibilities:
 Recommended:
 
 ```text
-phalcom-semantic/src/control_summary.rs
+telos-semantic/src/control_summary.rs
 ```
 
 Responsibilities:
@@ -2608,9 +2608,9 @@ Keep this separate from effect atoms.
 Recommended:
 
 ```text
-phalcom-semantic/src/termination/mod.rs
-phalcom-semantic/src/termination/cfg.rs
-phalcom-semantic/src/termination/ranking.rs
+telos-semantic/src/termination/mod.rs
+telos-semantic/src/termination/cfg.rs
+telos-semantic/src/termination/ranking.rs
 ```
 
 Responsibilities:
@@ -2628,9 +2628,9 @@ Responsibilities:
 Recommended:
 
 ```text
-phalcom-semantic/src/contracts/mod.rs
-phalcom-semantic/src/contracts/ir.rs
-phalcom-semantic/src/contracts/lower.rs
+telos-semantic/src/contracts/mod.rs
+telos-semantic/src/contracts/ir.rs
+telos-semantic/src/contracts/lower.rs
 ```
 
 Responsibilities:
@@ -2647,29 +2647,29 @@ This module must not allocate runtime closures.
 
 ### 31.7 New proof modules/crate boundary
 
-Start inside `phalcom-semantic` only if dependencies remain small:
+Start inside `telos-semantic` only if dependencies remain small:
 
 ```text
-phalcom-semantic/src/proof/mod.rs
-phalcom-semantic/src/proof/ir.rs
-phalcom-semantic/src/proof/vc.rs
-phalcom-semantic/src/proof/result.rs
-phalcom-semantic/src/proof/fingerprint.rs
+telos-semantic/src/proof/mod.rs
+telos-semantic/src/proof/ir.rs
+telos-semantic/src/proof/vc.rs
+telos-semantic/src/proof/result.rs
+telos-semantic/src/proof/fingerprint.rs
 ```
 
 Before integrating an external backend/process/certificate system, strongly consider a separate crate with an ADR, e.g.:
 
 ```text
-phalcom-proof
+telos-proof
 ```
 
 Dependency rule:
 
 ```text
-phalcom-semantic
+telos-semantic
    -> backend-neutral obligation structures/interfaces only
 
-phalcom-proof
+telos-proof
    -> backend protocol, process management, certificate checking, persistent evidence
 ```
 
@@ -2677,9 +2677,9 @@ Do not make the core type checker depend on a heavy solver SDK.
 
 ---
 
-## 32. `phalcom-native-meta`
+## 32. `telos-native-meta`
 
-### `phalcom-native-meta/src/primitive.rs`
+### `telos-native-meta/src/primitive.rs`
 
 Preserve the current:
 
@@ -2714,9 +2714,9 @@ If effect granularity grows later, version/extend the native vocabulary explicit
 
 ---
 
-## 33. `phalcom-native-macros`
+## 33. `telos-native-macros`
 
-`phalcom-native-macros/src/lib.rs` already generates the primitive surface metadata consumed above.
+`telos-native-macros/src/lib.rs` already generates the primitive surface metadata consumed above.
 
 When termination metadata lands:
 
@@ -2731,9 +2731,9 @@ Tests must include deliberately contradictory examples.
 
 ---
 
-## 34. `phalcom-core` compiler contract bridge
+## 34. `telos-core` compiler contract bridge
 
-### 34.1 `phalcom-core/src/compiler/attributes.rs`
+### 34.1 `telos-core/src/compiler/attributes.rs`
 
 Preserve the accepted runtime guard weave and compile-mode matrix.
 
@@ -2748,7 +2748,7 @@ Do not delete `is_pure_expr` prematurely if current runtime contract legality de
 
 Instead, give it an explicit transitional role and a deletion/replacement criterion.
 
-### 34.2 `phalcom-core/src/method/object.rs`
+### 34.2 `telos-core/src/method/object.rs`
 
 Do **not** add:
 
@@ -2787,16 +2787,16 @@ The core metadata schema should not be rewritten every time proof logic grows.
 
 ---
 
-## 36. `phalcom-core` runtime reflection
+## 36. `telos-core` runtime reflection
 
 Runtime classes/descriptors for advanced facts land only as demanded by Spec 03.
 
 Likely implementation areas:
 
 ```text
-phalcom-core/src/heap/reflection/...
-phalcom-core/src/primitive/typing/...
-phalcom-core/core/universe/src/reflection/typing/...
+telos-core/src/heap/reflection/...
+telos-core/src/primitive/typing/...
+telos-core/core/universe/src/reflection/typing/...
 ```
 
 Exact layout follows Spec 03 C9 and the repository's universe package conventions.
@@ -2818,7 +2818,7 @@ Rules:
 Likely consumers:
 
 ```text
-phalcom-lsp/src/semantic/...
+telos-lsp/src/semantic/...
 hover/signature/diagnostic presentation modules
 ```
 
@@ -2826,7 +2826,7 @@ The LSP asks formal semantic queries; it does not re-infer effects or proof vali
 
 ### CLI
 
-`phalcom-core/bin/phalcom/cli.rs` or its post-Spec-01 successor should:
+`telos-core/bin/telos/cli.rs` or its post-Spec-01 successor should:
 
 - present shared formal diagnostics;
 - configure verification/trust/budget policy;
@@ -3116,7 +3116,7 @@ Tests first:
 
 This is intentionally **not** on the critical path.
 
-Only start after a concrete Phalcom library/use case demonstrates that explicit constructor kinds and type lambdas are insufficient.
+Only start after a concrete Telos library/use case demonstrates that explicit constructor kinds and type lambdas are insufficient.
 
 If started:
 
@@ -3618,4 +3618,4 @@ Before claiming a public prover exists:
 17. **Cancellation and budgets never become semantic success.**
 18. **Dynamic dispatch, reflection, DNU, opaque native code, unsupported heap reasoning, and unsupported theories block proof explicitly rather than being guessed safe.**
 19. **No advanced fact changes selector identity, dispatch, class/metaclass identity, object layout, or per-instance representation.**
-20. **The proof backend is last-mile infrastructure, not the foundation of Phalcom typing.** The language can implement rows, effects, exits, totality, and canonical contracts before choosing a permanent prover or certificate format.
+20. **The proof backend is last-mile infrastructure, not the foundation of Telos typing.** The language can implement rows, effects, exits, totality, and canonical contracts before choosing a permanent prover or certificate format.

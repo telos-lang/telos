@@ -5,11 +5,11 @@
 
 - Status: Accepted
 - Date: 2026-07-11
-- Related: `docs/object-model.md` §metaclass tower; `phalcom-core/src/universe.rs`, `class.rs`
+- Related: `docs/object-model.md` §metaclass tower; `telos-core/src/universe.rs`, `class.rs`
 
 ## Context
 
-Phalcom has a Smalltalk-80 object model: every object is an instance of a class,
+Telos has a Smalltalk-80 object model: every object is an instance of a class,
 and every class is itself an object — an instance of its **metaclass**. For
 class-side (`static`) methods to inherit correctly along the superclass chain,
 the metaclass hierarchy must run *parallel* to the instance hierarchy.
@@ -60,7 +60,7 @@ This is wired during bootstrap as an explicit ordered step:
 > and `Copy` `ClassId` handles. The allocate-then-wire ordering described above
 > is unchanged in spirit but is now implemented as allocate-then-patch over
 > `ClassId`s (`Universe::create_core_classes`,
-> `phalcom-core/src/universe.rs`) — "instance of itself" is a handle pointing
+> `telos-core/src/universe.rs`) — "instance of itself" is a handle pointing
 > at itself, not an `Rc` cycle. This ADR's decision (the parallel rule) is
 > implemented as of U2; `verify_invariants()` (`Universe::verify_invariants`)
 > is the regression guard referenced above.

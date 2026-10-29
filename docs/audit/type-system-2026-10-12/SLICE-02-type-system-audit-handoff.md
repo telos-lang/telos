@@ -1,7 +1,7 @@
 # Telos Type-System Audit — Slice 02 Handoff
 
 **Date:** 2026-10-12  
-**Repository:** `aureat/phalcom-lang` (`main`)  
+**Repository:** `aureat/telos-lang` (`main`)  
 **Original audit reference:** `5942666901b387519c5cd502bed2611cf97b53c4`  
 **Live GitHub-indexed source revision inspected:** `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`  
 **Read-only:** Yes. Only downloadable audit Markdown files were produced in the assistant working environment. No repository source, tests, snapshots, GitHub commits, or working tree were modified.
@@ -57,7 +57,7 @@ The original `BASELINE.md` attached by the user has **not** been modified. This 
 
 ## 5. Adjacent investigation backlog — next bounded slice
 
-**Priority 1 — standalone semantic API reproduction.** In a real checkout, first check `git status --short`, branch and HEAD. Use a standalone audit-folder Cargo/Rust test harness against already-exported semantic APIs; do not edit `phalcom-semantic` source/tests. Run explicitly with `cargo +nightly-2026-07-10` (or verify effective pinned rustc) to eliminate directory override. Record full command logs and normalize TypeId allocation order. Test INC-002/003/004/005 and update confidence/status with exact observed outcomes. Never infer compilation or runtime results from source inspection.
+**Priority 1 — standalone semantic API reproduction.** In a real checkout, first check `git status --short`, branch and HEAD. Use a standalone audit-folder Cargo/Rust test harness against already-exported semantic APIs; do not edit `telos-semantic` source/tests. Run explicitly with `cargo +nightly-2026-07-10` (or verify effective pinned rustc) to eliminate directory override. Record full command logs and normalize TypeId allocation order. Test INC-002/003/004/005 and update confidence/status with exact observed outcomes. Never infer compilation or runtime results from source inspection.
 
 **Priority 2 — type projection of open Tuple/Pack.** `store.rs:1233–1277` forms `project_positionals` and `project_labeled` by projecting only the fixed elements of `TypeData::Tuple`/`Pack`. Verify whether normative `Positionals`/`Labeled` projections must retain anonymous lane remainders and whether kinded pack terms can represent them. Source currently drops tails in these projection methods; investigate consumer expectations before registering INC-006.
 

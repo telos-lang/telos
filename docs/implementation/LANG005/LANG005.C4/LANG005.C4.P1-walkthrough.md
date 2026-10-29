@@ -67,7 +67,7 @@ evidence.
 | AST impl syntax and inherent regressions | 12 passed |
 | semantic source-index integration | 22 passed |
 | semantic impl/conformance lane | 55 passed |
-| `cargo check -p phalcom-semantic` | passed |
+| `cargo check -p telos-semantic` | passed |
 | `cargo fmt --all -- --check` | passed |
 | `git diff --check` | passed |
 

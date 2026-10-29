@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — Coherence Pass Report
+# Telos Type Algebra Registry — Coherence Pass Report
 
 **Status:** `STRUCTURAL RULES RECONCILED / MECHANICALLY VALIDATED`
 **Scope:** Existing Type Algebra Registry corpus plus foundational repairs, including the current Tuple/Record/Pack cross-specification reconciliation.
@@ -7,7 +7,7 @@
 
 ## 1. Objective
 
-The pass converted the initial law collection into a dependency-ordered semantic registry suitable for implementation references and solver-conformance work. The pass targeted contradictions, over-strong laws, category errors, forward dependencies, and ambiguity in the registry's conceptual notation. It did not attempt to add every still-missing Phalcom type-system family.
+The pass converted the initial law collection into a dependency-ordered semantic registry suitable for implementation references and solver-conformance work. The pass targeted contradictions, over-strong laws, category errors, forward dependencies, and ambiguity in the registry's conceptual notation. It did not attempt to add every still-missing Telos type-system family.
 
 The original report described only registry-internal mechanical checks. Those checks
 did not establish agreement with newer feature-specific normative specifications.
@@ -227,7 +227,7 @@ The original registry pass was mechanically validated only against its
 then-existing internal checks. The current pass reconciles the listed structural
 invariants and verifies them mechanically across their owner, companion, and
 registry views. Neither result alone proves whole-spec semantic coherence, and
-the corpus is still not a complete specification of every Phalcom type-system
+the corpus is still not a complete specification of every Telos type-system
 feature.
 
 High-priority semantic families still requiring dedicated specification include:
@@ -236,7 +236,7 @@ High-priority semantic families still requiring dedicated specification include:
 - metatypes, `.type`, `.class`, class objects, metaclasses, and the two `Self` contexts;
 - type/value packs and pack algebra;
 - generic quantification, rigid variables, generalization/instantiation, and existential constraints;
-- Phalcom method/selector callable semantics and type-directed method polymorphism;
+- Telos method/selector callable semantics and type-directed method polymorphism;
 - explicit error/poison/recovery-state semantics if those states are observable to type solving;
 - GADT result refinement and pattern-driven existential refinement;
 - open/polymorphic rows if adopted.

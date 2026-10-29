@@ -11,7 +11,7 @@
    Compiling anstyle-parse v0.2.7
    Compiling anstyle-query v1.1.3
    Compiling once_cell v1.21.4
-   Compiling phalcom-common v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-common)
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-common)
    Compiling hashbrown v0.15.4
    Compiling num-traits v0.2.19
    Compiling anstream v0.6.19
@@ -24,7 +24,7 @@
    Compiling toml_write v0.1.2
    Compiling num-integer v0.1.46
    Compiling clap_builder v4.5.42
-   Compiling phalcom-native-meta v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-meta)
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-meta)
    Compiling tracing-core v0.1.34
    Compiling zmij v1.0.23
    Compiling regex-syntax v0.6.29
@@ -46,23 +46,23 @@
    Compiling clap v4.5.42
    Compiling regex-automata v0.1.10
    Compiling toml v0.8.23
-   Compiling phalcom-ast v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-ast)
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-ast)
    Compiling overload v0.1.1
    Compiling unicode-width v0.2.1
    Compiling pin-project-lite v0.2.16
    Compiling lazy_static v1.5.0
    Compiling sharded-slab v0.1.7
    Compiling tracing v0.1.41
-   Compiling phalcom-diagnostics v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-diagnostics)
-   Compiling phalcom-modules v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-modules)
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-diagnostics)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-modules)
    Compiling nu-ansi-term v0.46.0
    Compiling regex v1.11.1
    Compiling matchers v0.1.0
-   Compiling phalcom-type-meta v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-type-meta)
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-type-meta)
    Compiling im v15.1.0
    Compiling getrandom v0.3.3
    Compiling tracing-log v0.2.0
-   Compiling phalcom-native-surface v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-surface)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-surface)
    Compiling thread_local v1.1.9
    Compiling jiff-tzdb v0.1.8
    Compiling smallvec v1.15.1
@@ -73,13 +73,13 @@
    Compiling anyhow v1.0.98
    Compiling mio v1.0.4
    Compiling jiff v0.2.37
-   Compiling phalcom-semantic v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-semantic)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-semantic)
    Compiling ryu v1.0.23
    Compiling bitflags v2.9.1
    Compiling errno v0.3.13
    Compiling rustix v1.0.8
    Compiling fastrand v2.4.1
    Compiling tempfile v3.23.0
-   Compiling phalcom-core v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core)
     Finished `test` profile [unoptimized] target(s) in 40.95s
   Executable tests/language_corpus/mod.rs (target/debug/deps/language_corpus-729c87ba84f02663)

@@ -6,11 +6,11 @@
 - **Checkpoint:** LANG007.C4.1 corrective closure
 - **Severity:** Blocker; exhaustiveness soundness boundary
 - **Status:** Confirmed architectural defect at `ee7e8ee7`
-- **Current owner:** `phalcom-semantic` GADT proof and coverage layers
+- **Current owner:** `telos-semantic` GADT proof and coverage layers
 
 ## Issue
 
-`phalcom-semantic/src/checker/coverage/domain.rs:59-126` exposes:
+`telos-semantic/src/checker/coverage/domain.rs:59-126` exposes:
 
 ```rust
 pub(crate) fn open_variant_case(...) -> Option<OpenedVariantCase>

@@ -37,13 +37,13 @@ not be collapsed into one workaround.
 ## 3. Repository grounding
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom
+repository: /Users/altunhasanli/dev/telos/telos
 branch: main
 revision at plan start: 2f3b608864324742c69b32852dfef65e726e896e
 predecessor: ARTF006.C1.P1
 ```
 
-Implementation and Cargo verification use `/tmp/phalcom-stabilization-check`,
+Implementation and Cargo verification use `/tmp/telos-stabilization-check`,
 a disposable checkout at the same revision containing only this plan's source
 changes. The primary checkout contains user-owned parser/typing-example edits;
 do not overwrite or stage those files.
@@ -87,11 +87,11 @@ escalation condition.
 |---|---|---|
 | Detached callable executable identity | `CallableId` and `detached_method_objects` | Source and artifact methods use canonical callable identity. |
 | Detached callable runtime metadata | VM binder and `RuntimeTypingRegistry::lookup_callable_metadata` | Exact callable identity and selector are validated; conflicting method-object bindings fail closed. |
-| Runtime generic type environment | `phalcom-core/src/typing/environment.rs` | Exact `StableTypeParameterRef` lookup; absent bindings erase to Dynamic. |
+| Runtime generic type environment | `telos-core/src/typing/environment.rs` | Exact `StableTypeParameterRef` lookup; absent bindings erase to Dynamic. |
 | Semantic proof projection | semantic evidence + `semantic_lowering.rs` | Caller-slot forwarding accepts only caller-assumed prerequisite proofs. |
-| Native external module world | `phalcom-modules/src/compiler_artifact.rs` | Borrowed V4/V5 views feed one charged native materializer and preserve prefix authority. |
-| Scoped artifact identity owner | `phalcom-semantic/src/artifact/identity.rs` and importer callers | Borrowed scoped owner avoids cloning the owner catalog during import. |
-| Presentation constraints | `phalcom-semantic/src/api_surface.rs` | Stable structural keys, not arena TypeId order, define portable ordering. |
+| Native external module world | `telos-modules/src/compiler_artifact.rs` | Borrowed V4/V5 views feed one charged native materializer and preserve prefix authority. |
+| Scoped artifact identity owner | `telos-semantic/src/artifact/identity.rs` and importer callers | Borrowed scoped owner avoids cloning the owner catalog during import. |
+| Presentation constraints | `telos-semantic/src/api_surface.rs` | Stable structural keys, not arena TypeId order, define portable ordering. |
 | Per-use type-lambda spelling | `api_surface.rs` / `signature_presenter.rs` | Alias binder names come from the owning alias at projection time. |
 
 ## 7. Architecture
@@ -177,10 +177,10 @@ source provenance represented at the compiler-owned boundary.
 
 ### Expected source areas
 
-- `phalcom-core/src/{artifact/materialize.rs,compiler/lib/impl_decl.rs,modules/compile.rs,typing/environment.rs,vm/dispatch.rs}` — exact runtime registration and artifact type environments.
-- `phalcom-modules/src/compiler_artifact.rs` — borrowed module-world materialization.
-- `phalcom-semantic/src/artifact/{identity.rs,import.rs,mod.rs,query.rs}` — borrowed scoped owner and import allocations.
-- `phalcom-semantic/src/{conformance_identity.rs,api_surface.rs,api_surface/signature_presenter.rs}` — fingerprint scratch accounting and deterministic presentation.
+- `telos-core/src/{artifact/materialize.rs,compiler/lib/impl_decl.rs,modules/compile.rs,typing/environment.rs,vm/dispatch.rs}` — exact runtime registration and artifact type environments.
+- `telos-modules/src/compiler_artifact.rs` — borrowed module-world materialization.
+- `telos-semantic/src/artifact/{identity.rs,import.rs,mod.rs,query.rs}` — borrowed scoped owner and import allocations.
+- `telos-semantic/src/{conformance_identity.rs,api_surface.rs,api_surface/signature_presenter.rs}` — fingerprint scratch accounting and deterministic presentation.
 - Focused core, allocation, and semantic tests named by the checkpoint/handoff.
 
 ### Expected tests

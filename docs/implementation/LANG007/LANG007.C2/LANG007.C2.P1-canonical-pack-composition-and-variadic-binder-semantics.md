@@ -7,7 +7,7 @@ kind: implementation-plan
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_baseline_revision: 1a1e5ab022c84ad979a28994a5a135121baaaeaa
 planning_baseline_subject: "feat(lang007): continue C2 universe implementation"
@@ -54,7 +54,7 @@ P1 must leave P2 able to implement source `*` / `**` / `***` generic binders and
 
 # 2. Checkpoint acceptance objective and P1 role
 
-The owning checkpoint `LANG007.C2` is accepted only when Phalcom can statically capture, compose, expand, substitute, persist, and incrementally re-evaluate positional, labeled, and complete type packs using the ratified lane algebra:
+The owning checkpoint `LANG007.C2` is accepted only when Telos can statically capture, compose, expand, substitute, persist, and incrementally re-evaluate positional, labeled, and complete type packs using the ratified lane algebra:
 
 ```text
 *     positional lane
@@ -104,7 +104,7 @@ P1 does **not** need to parse `<*Ts>`, `C<*P>`, `(*P,)`, or `(***P,) -> R`. Thos
 Prepared against remote `main`:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 1a1e5ab022c84ad979a28994a5a135121baaaeaa
 subject: feat(lang007): continue C2 universe implementation
@@ -129,8 +129,8 @@ The planning audit verified the following live facts.
 14. Stable metadata already represents C1 `TypePack`, `LabeledTypePack`, and `TupleFromPacks` through `KindNode` / `TypeNode`, but has no complete-pack/concat/binder-mode forms.
 15. `TypeParameterRecord` currently contains stable id/name/kind/variance/source only.
 16. `TYPE_METADATA_SCHEMA_VERSION` is currently `2`; the format is explicit, versioned JSON metadata.
-17. `CompiledKindRef` in `phalcom-semantic/src/export.rs` exhaustively mirrors base kinds and therefore must be extended mechanically for an exact complete-pack kind.
-18. `phalcom-core/src/typing/inspect.rs` exhaustively formats/inspects stable kind/type nodes; P1 metadata additions will require compatibility handling there, but **not** runtime pack objects or execution.
+17. `CompiledKindRef` in `telos-semantic/src/export.rs` exhaustively mirrors base kinds and therefore must be extended mechanically for an exact complete-pack kind.
+18. `telos-core/src/typing/inspect.rs` exhaustively formats/inspects stable kind/type nodes; P1 metadata additions will require compatibility handling there, but **not** runtime pack objects or execution.
 19. `TypeSubstitution::apply` is currently infallible. Labeled symbolic composition introduces a new case where a previously symbolic term may become invalid after substitution, so P1 needs an explicit checked path rather than `unwrap_or(original)` invalidity hiding.
 20. Existing C1 metadata and type-member tests provide direct regression oracles for pack-domain identity and deterministic fingerprints.
 
@@ -182,7 +182,7 @@ Read in this order and stop once the active architecture is established; do not 
 13. docs/spec/collections-next/argument-packs-and-expansion-spec.md
 14. docs/spec/collections/06-rest-spread-and-pack-operators.md
 15. docs/spec/collections/07-callable-domains.md
-16. phalcom-semantic/tests/semantic/README.md
+16. telos-semantic/tests/semantic/README.md
 17. the exact production files named by the current task
 ```
 
@@ -236,7 +236,7 @@ Forming a Tuple from a complete pack must go through C1's existing `TupleFromPac
 
 These are distinct public generic interfaces:
 
-```phalcom
+```telos
 P: TypePack
 *P
 ```
@@ -282,7 +282,7 @@ intrinsic is a source keyword; @intrinsic remains retired
 
 | Concept | Current path / symbol | Owner | P1 invariant |
 |---|---|---|---|
-| kind identity | `phalcom-semantic/src/types/{id,kind,store}.rs` — `KindId`, `KindData`, `TypeStore` | semantic type store | extend existing base-kind authority; no second kind registry |
+| kind identity | `telos-semantic/src/types/{id,kind,store}.rs` — `KindId`, `KindData`, `TypeStore` | semantic type store | extend existing base-kind authority; no second kind registry |
 | proper-type proof | `ProperTypeId` | semantic type store | complete/concat terms are not proper types merely because they are `TypeId`s |
 | positional pack | `TypeData::TypePack` | semantic type store | preserve ordered concrete pack identity |
 | labeled pack | `TypeData::LabeledTypePack` | semantic type store | preserve ordered labels and uniqueness |
@@ -295,13 +295,13 @@ intrinsic is a source keyword; @intrinsic remains retired
 | generic inference | `InferenceSession`, `GenericApplicationSession` | checker | complete-pack kind uses ordinary `InferVarId`; no `PackVarId` |
 | row inference | `RecordRowSolver`, `RecordRowVarId` | checker | remains distinct; labeled pack never coerces to row |
 | C1 projections | `types/projection.rs`, `TypeLevelProjection` | semantic type subsystem | reuse/factor existing Tuple lane extraction logic; do not duplicate semantics |
-| stable kind metadata | `phalcom-type-meta/src/kind.rs` | metadata schema | add exact complete-pack kind without renumbering old fingerprints |
-| stable type metadata | `phalcom-type-meta/src/type_node.rs` | metadata schema | add complete/concat nodes with explicit tags |
-| stable parameter metadata | `phalcom-type-meta/src/generic.rs` | metadata schema | binder mode becomes durable public interface data |
-| metadata validation | `phalcom-type-meta/src/validate.rs` | metadata schema | enforce schema and new-node shape/kind invariants |
-| metadata export | `phalcom-semantic/src/metadata/export.rs` | semantic publication | export new terms/mode and hash them structurally |
-| compiler seam kind export | `phalcom-semantic/src/export.rs` — `CompiledKindRef` | semantic→compiler seam | exact complete kind represented; pack type terms may remain non-exportable through this legacy seam unless live evidence requires more |
-| runtime typing inspection | `phalcom-core/src/typing/inspect.rs` | metadata consumer | inspect/format stable nodes only; no runtime pack execution |
+| stable kind metadata | `telos-type-meta/src/kind.rs` | metadata schema | add exact complete-pack kind without renumbering old fingerprints |
+| stable type metadata | `telos-type-meta/src/type_node.rs` | metadata schema | add complete/concat nodes with explicit tags |
+| stable parameter metadata | `telos-type-meta/src/generic.rs` | metadata schema | binder mode becomes durable public interface data |
+| metadata validation | `telos-type-meta/src/validate.rs` | metadata schema | enforce schema and new-node shape/kind invariants |
+| metadata export | `telos-semantic/src/metadata/export.rs` | semantic publication | export new terms/mode and hash them structurally |
+| compiler seam kind export | `telos-semantic/src/export.rs` — `CompiledKindRef` | semantic→compiler seam | exact complete kind represented; pack type terms may remain non-exportable through this legacy seam unless live evidence requires more |
+| runtime typing inspection | `telos-core/src/typing/inspect.rs` | metadata consumer | inspect/format stable nodes only; no runtime pack execution |
 
 ---
 
@@ -623,16 +623,16 @@ New `TypeData` variants will force or require updates across recursive semantic 
 Expected production paths include live equivalents of:
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/impls.rs
 ```
 
 Classify each visitor rather than adding catch-all wildcards:
@@ -763,7 +763,7 @@ Extend `CompiledKindRef` with the exact complete-pack kind so kinded generic sig
 
 `CompiledTypeRef` currently rejects C1 pack/TupleFromPacks/internal terms. P1 should keep the new complete/concat terms in that explicit non-exportable class **unless** a current compiler consumer actually requires them. Do not expand the legacy compiled-type representation speculatively.
 
-Update `phalcom-core/src/typing/inspect.rs` only as a metadata consumer:
+Update `telos-core/src/typing/inspect.rs` only as a metadata consumer:
 
 - format/inspect the new stable kind/type nodes;
 - expose binder mode if the existing reflection inspector surfaces parameter metadata;
@@ -841,7 +841,7 @@ release/workspace certification
 | duplicate-label obligation | labeled concat semantic term + checked normalizer | substitution/materialization | “last wins” or silent acceptance |
 | generic binding lifetime | existing `GenericInstantiation` | materialization | PackInstantiation |
 | query-local unknown pack | existing `InferVarId(kind)` | checker | PackVarId |
-| stable representation | `phalcom-type-meta` + metadata exporter | cross-module/runtime typing inspector | raw store IDs / source strings |
+| stable representation | `telos-type-meta` + metadata exporter | cross-module/runtime typing inspector | raw store IDs / source strings |
 | runtime execution | none | none | VM opcode/native pack solver |
 
 ---
@@ -937,49 +937,49 @@ If a seemingly necessary solution starts requiring one of these, treat that as e
 ## 12.1 Expected primary source areas
 
 ```text
-phalcom-semantic/src/types/id.rs
+telos-semantic/src/types/id.rs
     new base KindId constant
 
-phalcom-semantic/src/types/kind.rs
+telos-semantic/src/types/kind.rs
     exact complete-pack KindData
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     new TypeData forms, constructors, canonicalizers, formatting/visitors
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
     GenericParameterMode, TypeParameterData.mode, GenericSignature.parameter_modes
 
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/substitution.rs
     checked C2 re-canonicalization path
 
-phalcom-semantic/src/types/instantiation.rs
+telos-semantic/src/types/instantiation.rs
     fallible complete/concat materialization
 
-phalcom-semantic/src/types/projection.rs
+telos-semantic/src/types/projection.rs
     shared/factored lane extraction if needed to avoid C1 semantic duplication
 
-phalcom-semantic/src/export.rs
+telos-semantic/src/export.rs
     CompiledKindRef complete-pack kind; explicit non-exportable new type terms as appropriate
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
     stable node export, binder mode, structural fingerprints, interface fingerprint integration
 
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
     metadata schema v3
 
-phalcom-type-meta/src/kind.rs
+telos-type-meta/src/kind.rs
     stable complete-pack kind node
 
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
     stable complete/concat type nodes
 
-phalcom-type-meta/src/generic.rs
+telos-type-meta/src/generic.rs
     stable generic binder mode / TypeParameterRecord field
 
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/validate.rs
     schema floors + structural validation
 
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/inspect.rs
     stable metadata inspection/formatting compatibility only
 ```
 
@@ -988,12 +988,12 @@ phalcom-core/src/typing/inspect.rs
 New `TypeData` variants may require updates in live equivalents of:
 
 ```text
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/impls.rs
 ```
 
 These are expected only where exhaustiveness or recursive semantic traversal requires them. Do not refactor these subsystems broadly.
@@ -1003,14 +1003,14 @@ These are expected only where exhaustiveness or recursive semantic traversal req
 Primary additions/updates should land in existing semantic/metadata test trees, likely:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/foundations/substitution.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
-phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs   # only if the live test owner fits mode-versioning best
-phalcom-type-meta unit tests / validation tests as currently organized
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/substitution.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/incremental/type_store_revisions.rs   # only if the live test owner fits mode-versioning best
+telos-type-meta unit tests / validation tests as currently organized
 ```
 
 Do not add parser tests in P1 unless T0 discovers that an existing parser path must mechanically compile against a semantic enum change. Source behavior is not a P1 acceptance surface.
@@ -1098,10 +1098,10 @@ Provided the fixed semantics and ownership remain unchanged.
 | `GenericInstantiation` still uses `TypeId` + row bindings | `types/instantiation.rs` | STOP if a new pack-binding authority already landed |
 | non-row generic inference still uses `InferVarId(kind)` | `checker/{inference,row_inference}.rs` | STOP if a pack solver identity already exists or is required |
 | C1 Tuple lane extraction remains in projection/store code | `types/projection.rs`, `types/store.rs` | factor/reuse current owner; do not duplicate |
-| metadata current version still 2 | `phalcom-type-meta/src/header.rs` | use next version number mechanically; preserve old-schema floor semantics |
+| metadata current version still 2 | `telos-type-meta/src/header.rs` | use next version number mechanically; preserve old-schema floor semantics |
 | metadata is still JSON serde + validator | `encode.rs`, `validate.rs` | adapt compatibility mechanics; consult if schema contract changed materially |
-| `CompiledTypeRef` still rejects C1 pack/internal terms | `phalcom-semantic/src/export.rs` | if already expanded, extend consistently; otherwise do not invent expansion |
-| runtime typing inspector is still metadata-only | `phalcom-core/src/typing/inspect.rs` | STOP if implementation would require runtime execution/state |
+| `CompiledTypeRef` still rejects C1 pack/internal terms | `telos-semantic/src/export.rs` | if already expanded, extend consistently; otherwise do not invent expansion |
+| runtime typing inspector is still metadata-only | `telos-core/src/typing/inspect.rs` | STOP if implementation would require runtime execution/state |
 | no C2 source syntax is currently enabled | AST/parser + semantic annotation lowering | if source already creates P1 terms, checked substitution/materialization must be source-safe before proceeding; STOP if plan staging is invalid |
 
 ---
@@ -1345,9 +1345,9 @@ At G5 run the focused set specified there plus affected-crate checks and hygiene
 ## 17.5 Only if evidence demands
 
 ```text
-phalcom-core focused reflection/typing suite
+telos-core focused reflection/typing suite
 broader semantic integration tests
-full phalcom-semantic test target
+full telos-semantic test target
 additional metadata compatibility tests
 ```
 
@@ -1359,7 +1359,7 @@ Run these only if the changed path or a failure creates a real unresolved concer
 cargo test --workspace
 cargo clippy --workspace
 full language corpus
-all phalcom-core tests
+all telos-core tests
 all VM tests
 all LSP tests
 performance benchmark suites
@@ -1443,11 +1443,11 @@ AGENTS.md
 docs/workflow/{implementation-record-lifecycle-convention,luna-patch-grade-plan-schema,shared-consultation-escalation-protocol}.md
 docs/implementation/LANG007/{PROGRAM,STATUS}.md
 docs/implementation/LANG007/LANG007.C2/*
-phalcom-semantic/src/types/{id,kind,store,parameter,substitution,instantiation,projection}.rs
-phalcom-semantic/src/checker/{inference,row_inference}.rs
-phalcom-semantic/src/{export.rs,metadata/export.rs}
-phalcom-type-meta/src/{header,kind,type_node,generic,validate,encode}.rs
-phalcom-core/src/typing/inspect.rs
+telos-semantic/src/types/{id,kind,store,parameter,substitution,instantiation,projection}.rs
+telos-semantic/src/checker/{inference,row_inference}.rs
+telos-semantic/src/{export.rs,metadata/export.rs}
+telos-type-meta/src/{header,kind,type_node,generic,validate,encode}.rs
+telos-core/src/typing/inspect.rs
 ```
 
 **Modify:** lifecycle records only.
@@ -1467,13 +1467,13 @@ Then targeted searches:
 
 ```sh
 rg -n 'CompleteTypePack|PackVarId|PackId|TypePackConcat|LabeledTypePackConcat|GenericParameterMode' \
-  phalcom-semantic phalcom-type-meta phalcom-core
+  telos-semantic telos-type-meta telos-core
 
 rg -n 'KindData::(TypePack|LabeledTypePack)|KindId::(TYPE_PACK|LABELED_TYPE_PACK)' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n 'TypeData::(TypePack|LabeledTypePack|TupleFromPacks)' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Update checkpoint state at plan start:
@@ -1560,15 +1560,15 @@ Create the exact semantic domain required by `***` and the canonical two-lane te
 **Primary modify:**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/projection.rs          # only if sharing C1 extraction logic requires it
-phalcom-semantic/src/export.rs
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/metadata/export.rs           # kind export/fingerprint only at this task
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/projection.rs          # only if sharing C1 extraction logic requires it
+telos-semantic/src/export.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs           # kind export/fingerprint only at this task
 ```
 
 **Mechanical compile-followups:** only exhaustive `KindData` / stable-kind consumers proven by compiler/search.
@@ -1576,8 +1576,8 @@ phalcom-semantic/src/metadata/export.rs           # kind export/fingerprint only
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-type-meta validation tests as currently organized
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-type-meta validation tests as currently organized
 ```
 
 ### Required implementation shape
@@ -1616,9 +1616,9 @@ Add tests proving:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
 ```
 
 Do not broaden after PASS.
@@ -1657,9 +1657,9 @@ Prove that the complete lane product is a genuine kinded semantic domain, not a 
 ### Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Expected
@@ -1709,19 +1709,19 @@ Represent variadic generic binder shape as a first-class semantic fact separate 
 **Modify:**
 
 ```text
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs       # only to populate Single in current source resolution if needed
-phalcom-semantic/src/types/native.rs           # mechanical signature construction compatibility if needed
-phalcom-semantic/src/declarations.rs           # mechanical signature construction compatibility if needed
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs       # only to populate Single in current source resolution if needed
+telos-semantic/src/types/native.rs           # mechanical signature construction compatibility if needed
+telos-semantic/src/declarations.rs           # mechanical signature construction compatibility if needed
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs  # if this is the existing owner for parameter-version semantics
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/incremental/type_store_revisions.rs  # if this is the existing owner for parameter-version semantics
 ```
 
 ### Required implementation shape
@@ -1782,9 +1782,9 @@ Add tests for:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 If the mode-version test belongs in `incremental::type_store_revisions`, run only that module additionally.
@@ -1821,8 +1821,8 @@ Prove that variadic binder shape is semantic/public identity rather than kind-de
 ### Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
 ```
 
 Run the focused type-store revision module only if T2 placed the mode-version regression there.
@@ -1869,15 +1869,15 @@ Create the symbolic sequence terms that let later source expansion compose unkno
 **Primary modify:**
 
 ```text
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
 ```
 
 **Expected visitor compile-followups:**
 
 ```text
-phalcom-semantic/src/types/{substitution,instantiation,environment,relation,projection}.rs
-phalcom-semantic/src/checker/{gadt_proof,row_inference}.rs
-phalcom-semantic/src/{advisory/formal.rs,impls.rs,export.rs,metadata/export.rs}
+telos-semantic/src/types/{substitution,instantiation,environment,relation,projection}.rs
+telos-semantic/src/checker/{gadt_proof,row_inference}.rs
+telos-semantic/src/{advisory/formal.rs,impls.rs,export.rs,metadata/export.rs}
 ```
 
 At T3, only add semantically correct minimal match handling required to compile; full checked rewrite behavior belongs to T4 and metadata nodes to T5.
@@ -1885,7 +1885,7 @@ At T3, only add semantically correct minimal match handling required to compile;
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 ### Required implementation shape
@@ -1926,8 +1926,8 @@ This is a structural resource test; do not add a benchmark harness.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Tests explicitly deferred
@@ -1964,8 +1964,8 @@ Prove canonical identity, order, duplicate semantics, symbolic residual behavior
 ### Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Expected
@@ -2010,29 +2010,29 @@ Make P1 terms safe under semantic rewriting so symbolic compositions re-canonica
 **Primary modify:**
 
 ```text
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/checker/inference.rs                # only if a focused kind-preservation test needs an explicit case
-phalcom-semantic/src/checker/row_inference.rs            # only for GenericApplicationSession focused proof / traversal
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/checker/inference.rs                # only if a focused kind-preservation test needs an explicit case
+telos-semantic/src/checker/row_inference.rs            # only for GenericApplicationSession focused proof / traversal
 ```
 
 **Recursive visitor followups as required:**
 
 ```text
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/impls.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/substitution.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/substitution.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 ### Required implementation shape
@@ -2070,10 +2070,10 @@ Add tests for:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Tests explicitly deferred
@@ -2109,9 +2109,9 @@ Prove the hardest semantic correctness condition in P1: symbolic labeled overlap
 ### Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Expected
@@ -2160,24 +2160,24 @@ Make every P1 canonical term and binder-mode fact durable, deterministic, schema
 **Modify:**
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/export.rs
-phalcom-core/src/typing/inspect.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/export.rs
+telos-core/src/typing/inspect.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-type-meta tests
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-type-meta tests
 ```
 
 ### Required implementation shape
@@ -2195,7 +2195,7 @@ phalcom-type-meta tests
 9. Allocate new explicit structural fingerprint tags without altering any old tag.
 10. Ensure interface/public fingerprint includes binder mode through the actual stable publication path.
 11. Add deterministic fresh-store fingerprint tests for complete/concat terms.
-12. Extend `phalcom-core/src/typing/inspect.rs` for metadata inspection/formatting only.
+12. Extend `telos-core/src/typing/inspect.rs` for metadata inspection/formatting only.
 13. Keep `CompiledTypeRef` new pack terms explicitly non-exportable unless live code proves a current consumer needs a representation; do extend `CompiledKindRef` for complete kind.
 14. Run static audits for forbidden runtime/source shortcuts.
 
@@ -2228,19 +2228,19 @@ Add tests for:
 Run serially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::type_member_closure -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::type_member_closure -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
 ```
 
 Then affected-crate checks:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Hygiene:
@@ -2254,15 +2254,15 @@ git diff --check
 
 ```sh
 rg -n 'PackVarId|struct PackId|enum PackId|CompletePackArena' \
-  phalcom-semantic phalcom-type-meta phalcom-core
+  telos-semantic telos-type-meta telos-core
 
 rg -n 'TypePack.*RecordRow|LabeledTypePack.*RecordRow|LabeledTypePackConcat.*RecordRow' \
-  phalcom-semantic/src phalcom-type-meta/src
+  telos-semantic/src telos-type-meta/src
 
-rg -n 'InferVarId|RecordRowVarId' phalcom-type-meta/src
+rg -n 'InferVarId|RecordRowVarId' telos-type-meta/src
 
 rg -n '@intrinsic' \
-  phalcom-semantic phalcom-type-meta phalcom-core/core/universe/src
+  telos-semantic telos-type-meta telos-core/core/universe/src
 ```
 
 Interpret audit hits; do not demand literal zero where the term appears in comments/tests explicitly proving the prohibition.
@@ -2316,16 +2316,16 @@ Prove the entire P1 substrate as one coherent implementation and establish hones
 Run serially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::type_member_closure -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generics_core -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::substitution -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_application -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::metadata -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::type_member_closure -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -2344,7 +2344,7 @@ no @intrinsic resurrection
 no VM/native pack execution additions
 ```
 
-For the last item, review the scoped diff in `phalcom-core`: P1 should touch only metadata inspection/formatting if at all.
+For the last item, review the scoped diff in `telos-core`: P1 should touch only metadata inspection/formatting if at all.
 
 ### Expected
 

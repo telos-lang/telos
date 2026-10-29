@@ -25,7 +25,7 @@ iteration, forever. The distinction is the whole test.
 
 ## 2. Why this is not `bounded_churn_real_workload`
 
-[`gc.rs`](../../phalcom-core/tests/gc.rs) already has
+[`gc.rs`](../../telos-core/tests/gc.rs) already has
 `bounded_churn_real_workload`, which asserts a *bound* on one workload. That
 catches catastrophic retention. It does not catch a per-iteration leak of a
 handful of objects, because a small leak stays under any bound generous enough
@@ -38,7 +38,7 @@ number for either.
 ## 3. Mechanism
 
 Build on the `settled_vm()` idiom already in `gc.rs` — it exists because a
-freshly bootstrapped VM is not garbage-free (bootstrap leaves `core.ph`'s
+freshly bootstrapped VM is not garbage-free (bootstrap leaves `core.telos`'s
 top-level closure unreachable), so any exact live count must baseline *after* a
 collection.
 
@@ -128,7 +128,7 @@ Complementary, and worth stating because it is tempting to fold them together:
 - Lane B: **does the collector free everything that is dead?** (completeness)
 
 They fail in opposite directions and share no machinery. Running Lane B *under*
-`PHALCOM_GC_STRESS=1` is redundant — Lane B already forces a collection per
+`TELOS_GC_STRESS=1` is redundant — Lane B already forces a collection per
 iteration, so stress adds runtime without adding an oracle.
 
 ## 7. Preclusion

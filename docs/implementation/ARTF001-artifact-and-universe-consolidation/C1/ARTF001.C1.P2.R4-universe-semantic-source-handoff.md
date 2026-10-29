@@ -56,12 +56,12 @@ No `MatchArmRedundant`, `ImplConformanceIncomplete`, or
 ## Focused commands
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-semantic --test semantic 'semantic::integration::universe_diagnostics::' -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --lib primitive::reflection::module_reflection_tests::standalone_module_package_info_is_none -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-semantic --test semantic 'semantic::integration::universe_diagnostics::' -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --lib primitive::reflection::module_reflection_tests::standalone_module_package_info_is_none -- --exact --nocapture
 ```
 
 The temporary census probe used to collect the final count was removed from
-`phalcom-semantic/tests/semantic/integration/universe_diagnostics.rs`.
+`telos-semantic/tests/semantic/integration/universe_diagnostics.rs`.
 
 The earlier HKT regression combined positive and negative cases and only
 counted one `GenericConstraintUnsatisfied` diagnostic. It did not identify

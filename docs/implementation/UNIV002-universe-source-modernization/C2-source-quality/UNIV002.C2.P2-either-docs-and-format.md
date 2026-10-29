@@ -14,7 +14,7 @@ base_revision: 8d168c0ec9ed0dc6024195bbe98c5875aef44841
 ## Objective
 
 Apply a bounded Category A source-quality edit to the stable shadow module
-`packages/universe/src/functional/either.ph`. Document five public operations
+`packages/universe/src/functional/either.telos`. Document five public operations
 and expand three compact match expressions while preserving their behavior.
 
 ## Fixed scope
@@ -53,14 +53,14 @@ arms, payloads, evaluation order, or callbacks.
 ### T3 — review and validate
 
 Review the exact source diff. Run
-`RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
+`RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
 and `git diff --check`. The parser/interface test does not typecheck method
 bodies, establish linked shadow identities, or execute shadow code. Update the
 C2 checkpoint and create the plan walkthrough and handoff.
 
 ## Acceptance gate G1
 
-- Only the five named methods in `functional/either.ph` change.
+- Only the five named methods in `functional/either.telos` change.
 - Docs match the live behavior and each match retains its exact prior arms.
 - Public interfaces and module ownership are unchanged.
 - The focused shadow parser/unlinked-interface test passes with one selected

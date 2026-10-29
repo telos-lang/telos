@@ -4,7 +4,7 @@
 > Raw: [language specification and program snapshot](../raw/language/2026-09-08-language-sources.md)
 > Updated: 2026-09-08
 
-Phalcom source is UTF-8. String literals use double quotes or triple quotes, and interpolation is introduced by `\\(`. A literal interpolation opener is escaped as `\\\\(`. Each interpolation contains one top-level expression and lowers conceptually to `toString` plus concatenation.
+Telos source is UTF-8. String literals use double quotes or triple quotes, and interpolation is introduced by `\\(`. A literal interpolation opener is escaped as `\\\\(`. Each interpolation contains one top-level expression and lowers conceptually to `toString` plus concatenation.
 
 ## Source ranges
 

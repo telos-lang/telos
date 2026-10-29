@@ -10,12 +10,12 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P14 source commit: `cb6ceb0ebe53cdded4e57effddc4c91665dde403`.
-- Source changed: `packages/universe/src/functional/writer.ph`, one comment
+- Source changed: `packages/universe/src/functional/writer.telos`, one comment
   above `Writer.mapLog`.
-- Inventory reconciliation is current through P14: 174 `.ph` paths, no
+- Inventory reconciliation is current through P14: 174 `.telos` paths, no
   additions/removals, and sixteen changed hashes against MOD1.
 
 ## Completed work and evidence
@@ -35,7 +35,7 @@ verification: FOCUSED_TESTED
   Result, and Unit identity. Keep those identity edits outside C2 pending
   architect guidance in a dedicated spec-backed plan.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
   constructor, identity, cache, GC, reflection, and host-conversion audit.
 - Preserve concurrent MODL001 P4 work in its checkpoint, plan, handoff, and
@@ -46,7 +46,7 @@ verification: FOCUSED_TESTED
 
 ## Next action
 
-Start a separate Category A plan for `functional/either.ph::Either.mapLeft`.
+Start a separate Category A plan for `functional/either.telos::Either.mapLeft`.
 The live method maps the Left payload and carries a Right payload through
 unchanged. A comment can document that contract without touching Option,
 Result, or Unit identity. Continue using the persistent implementer agent;

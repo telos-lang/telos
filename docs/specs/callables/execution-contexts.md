@@ -25,7 +25,7 @@ A Method activation receives `self` from the receiver on which that Method is ac
 
 For ordinary dispatch:
 
-```phalcom
+```telos
 receiver.operation(...)
 ```
 
@@ -37,7 +37,7 @@ self = receiver
 
 For exact Method invocation:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -49,7 +49,7 @@ self = receiver
 
 For a BoundMethod:
 
-```phalcom
+```telos
 bound(...)
 ```
 
@@ -155,19 +155,19 @@ A Closure created outside any Method context has no Method super anchor unless a
 
 `return` is local to the currently executing Method or Closure activation.
 
-```phalcom
+```telos
 return
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 return ()
 ```
 
 and:
 
-```phalcom
+```telos
 return value
 ```
 
@@ -177,7 +177,7 @@ A Closure `return` never implicitly returns from the Method or Closure that crea
 
 For example:
 
-```phalcom
+```telos
 make() {
   const f = || {
     return 10
@@ -192,7 +192,7 @@ the Closure call returns `10`, while `make()` continues and returns `20`.
 
 **Invariant — `EXEC-RETURN-LOCAL`**
 
-> `return` exits only the currently executing Method or Closure activation; Phalcom has no implicit non-local return across callable boundaries.
+> `return` exits only the currently executing Method or Closure activation; Telos has no implicit non-local return across callable boundaries.
 
 This rule keeps escaping Closures valid regardless of whether their creating activation still exists.
 
@@ -233,6 +233,6 @@ Those rules belong to the class/constructor specification rather than redefining
 
 **`EXEC-RETURN-LOCAL`**
 
-> `return` exits only the currently executing Method or Closure activation; Phalcom has no implicit non-local return across callable boundaries.
+> `return` exits only the currently executing Method or Closure activation; Telos has no implicit non-local return across callable boundaries.
 
 The dynamic-receiver/lexical-super distinction remains owned jointly with `DSP-SUPER-RECEIVER`.

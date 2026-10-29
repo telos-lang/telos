@@ -4,7 +4,7 @@ title: "universe.random — Luna Patch-Grade Implementation Plan"
 status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 branch_state_observed:
   base: main
@@ -34,7 +34,7 @@ excludes:
 # `universe.random`
 ## Guided Luna Patch-Grade Implementation Plan
 
-This plan translates the approved `universe.random` requirements analysis into an implementation sequence suitable for a Luna/implementer agent working directly in `aureat/phalcom-lang`.
+This plan translates the approved `universe.random` requirements analysis into an implementation sequence suitable for a Luna/implementer agent working directly in `aureat/telos-lang`.
 
 The plan is deliberately architecture-first. `random` is not to be implemented as a pile of native helpers. The slice should become a strong example of Telos's own design philosophy:
 
@@ -123,11 +123,11 @@ Do not reset, rewrite, or discard unrelated math/static-constant changes.
 `random` will touch files also relevant to the math corrective work:
 
 ```text
-phalcom-modules/src/builtin.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/Cargo.toml
+telos-modules/src/builtin.rs
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
+telos-core/src/primitive/mod.rs
+telos-core/Cargo.toml
 ```
 
 Before editing any shared file, re-read the live file.
@@ -371,25 +371,25 @@ No resource failure is converted into truncated/randomly biased output.
 Create:
 
 ```text
-phalcom-core/core/universe/src/random/
-├── package.ph
-├── generator.ph
-├── xoshiro256pp.ph
-├── distribution.ph
-├── uniform_int.ph
-├── bernoulli.ph
-└── secure.ph
+telos-core/core/universe/src/random/
+├── .telos
+├── generator.telos
+├── xoshiro256pp.telos
+├── distribution.telos
+├── uniform_int.telos
+├── bernoulli.telos
+└── secure.telos
 ```
 
 Native:
 
 ```text
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 ## 2.1 Visibility posture
 
-`package.ph` is the public facade.
+`.telos` is the public facade.
 
 The implementation child modules should be registered in the Universe graph so the parent can import them, but the facade should not expose them as public traversal paths unless later architecture explicitly requests that.
 
@@ -412,7 +412,7 @@ universe.random.generator.Generator
 universe.random.xoshiro256pp.Xoshiro256PlusPlus
 ```
 
-## 2.2 `package.ph`
+## 2.2 `.telos`
 
 Conceptual final shape:
 
@@ -519,9 +519,9 @@ Run:
 git status --short
 git diff --check
 
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' cargo check -p phalcom-modules
-RUSTFLAGS='' cargo check -p phalcom-native-meta
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' cargo check -p telos-modules
+RUSTFLAGS='' cargo check -p telos-native-meta
 ```
 
 Record failures already caused by the in-progress math slice separately.
@@ -565,7 +565,7 @@ If a desired syntax is not accepted, preserve the semantic design and adapt to t
 
 ## R0.3 Freeze reference vectors outside the implementation
 
-Before writing `xoshiro256pp.ph`, prepare authoritative expected values for:
+Before writing `xoshiro256pp.telos`, prepare authoritative expected values for:
 
 ```text
 seed 0
@@ -637,8 +637,8 @@ A small syntax probe suite passes and independent xoshiro vectors are frozen.
 ## Files
 
 ```text
-phalcom-modules/src/builtin.rs
-phalcom-core/core/universe/src/random/package.ph
+telos-modules/src/builtin.rs
+telos-core/core/universe/src/random/.telos
 NEW random child files
 ```
 
@@ -676,12 +676,12 @@ It does **not** imply public exposure.
 Add exact `include_str!` arms for:
 
 ```text
-random/generator.ph
-random/xoshiro256pp.ph
-random/distribution.ph
-random/uniform_int.ph
-random/bernoulli.ph
-random/secure.ph
+random/generator.telos
+random/xoshiro256pp.telos
+random/distribution.telos
+random/uniform_int.telos
+random/bernoulli.telos
+random/secure.telos
 ```
 
 ## R1.3 Add parseable skeletons
@@ -727,7 +727,7 @@ All random child sources are discoverable internally, facade imports resolve, an
 ## File
 
 ```text
-phalcom-core/core/universe/src/random/generator.ph
+telos-core/core/universe/src/random/generator.telos
 ```
 
 ## Purpose
@@ -804,7 +804,7 @@ A custom generator needs to implement only `nextU64`; inherited default methods 
 ## File
 
 ```text
-phalcom-core/core/universe/src/random/xoshiro256pp.ph
+telos-core/core/universe/src/random/xoshiro256pp.telos
 ```
 
 ## R3.1 Representation
@@ -1012,7 +1012,7 @@ Do not optimize yet unless the implementation is pathologically unusable.
 ## File
 
 ```text
-random/generator.ph
+random/generator.telos
 ```
 
 ## R4.1 `nextBool`
@@ -1374,9 +1374,9 @@ Collection helpers are typed, unbiased, source-authored, and deterministic.
 ## Files
 
 ```text
-random/distribution.ph
-random/uniform_int.ph
-random/bernoulli.ph
+random/distribution.telos
+random/uniform_int.telos
+random/bernoulli.telos
 ```
 
 ## R8.1 `Distribution`
@@ -1519,7 +1519,7 @@ Associated result typing works with no `Dynamic` erosion.
 ## File
 
 ```text
-random/secure.ph
+random/secure.telos
 ```
 
 ## R9.1 Error type
@@ -1669,11 +1669,11 @@ The complete public secure API is source-defined before native implementation be
 ## Files
 
 ```text
-phalcom-core/src/primitive/random.rs               NEW
-phalcom-core/src/primitive/mod.rs
-phalcom-core/Cargo.toml
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs            regenerate later
+telos-core/src/primitive/random.rs               NEW
+telos-core/src/primitive/mod.rs
+telos-core/Cargo.toml
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs            regenerate later
 ```
 
 ## R10.1 Direct dependency
@@ -1686,13 +1686,13 @@ getrandom 0.3.3
 
 transitively.
 
-Because `phalcom-core` will call it directly, add a direct dependency:
+Because `telos-core` will call it directly, add a direct dependency:
 
 ```toml
 getrandom = "0.3.3"
 ```
 
-to `phalcom-core/Cargo.toml`.
+to `telos-core/Cargo.toml`.
 
 Do not rely on another crate's transitive dependency.
 
@@ -1744,7 +1744,7 @@ Add:
 pub mod random;
 ```
 
-to `phalcom-core/src/primitive/mod.rs`.
+to `telos-core/src/primitive/mod.rs`.
 
 ## R10.4 Primitive signature
 
@@ -1759,7 +1759,7 @@ effects = [...]
 Conceptual Rust:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     SecureRandom,
     "rawFill(_)",
     params = [Bytes],
@@ -1869,7 +1869,7 @@ Ensure tooling understands the difference between deterministic state transition
 ## R11.1 Deterministic source effects
 
 **User amendment (2026-10-08):** deterministic source mutation-effect
-presentation is deferred until Phalcom has general source effect inference and
+presentation is deferred until Telos has general source effect inference and
 publication. Do not add random-specific effect metadata. The native effect and
 source-identity checks in R11.2–R11.3 remain required and are independently
 covered by the focused native census regression.
@@ -2277,8 +2277,8 @@ shuffle 10_000
 Existing:
 
 ```text
-benchmarks/math/monte_carlo.ph
-benchmarks/math/random_walk.ph
+benchmarks/math/monte_carlo.telos
+benchmarks/math/random_walk.telos
 ```
 
 use source-authored MINSTD.
@@ -2448,8 +2448,8 @@ Recommend explicit separate streams for reproducible concurrent workflows.
 After `SecureRandom.rawFill` and `UniverseKey::SecureRandom` are final:
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root .
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root .
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 Review generated diff.
@@ -2600,29 +2600,29 @@ benchmark notes
 ## New source files
 
 ```text
-phalcom-core/core/universe/src/random/generator.ph
-phalcom-core/core/universe/src/random/xoshiro256pp.ph
-phalcom-core/core/universe/src/random/distribution.ph
-phalcom-core/core/universe/src/random/uniform_int.ph
-phalcom-core/core/universe/src/random/bernoulli.ph
-phalcom-core/core/universe/src/random/secure.ph
+telos-core/core/universe/src/random/generator.telos
+telos-core/core/universe/src/random/xoshiro256pp.telos
+telos-core/core/universe/src/random/distribution.telos
+telos-core/core/universe/src/random/uniform_int.telos
+telos-core/core/universe/src/random/bernoulli.telos
+telos-core/core/universe/src/random/secure.telos
 ```
 
 ## Modify
 
 ```text
-phalcom-core/core/universe/src/random/package.ph
-phalcom-modules/src/builtin.rs
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/Cargo.toml
-phalcom-native-surface/src/generated.rs
+telos-core/core/universe/src/random/.telos
+telos-modules/src/builtin.rs
+telos-native-meta/src/universe.rs
+telos-core/src/primitive/mod.rs
+telos-core/Cargo.toml
+telos-native-surface/src/generated.rs
 ```
 
 ## New native file
 
 ```text
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 ## Tests likely touching/adding
@@ -2630,29 +2630,29 @@ phalcom-core/src/primitive/random.rs
 Use the repository's existing organization, likely under:
 
 ```text
-phalcom-core/tests/core/language/
-phalcom-core/tests/core/modules/
-phalcom-core/tests/fixtures/language/random/
+telos-core/tests/core/language/
+telos-core/tests/core/modules/
+telos-core/tests/fixtures/language/random/
 ```
 
 Potential fixture names:
 
 ```text
-random_foundation.ph
-random_xoshiro_vectors.ph
-random_derived_sampling.ph
-random_bytes.ph
-random_collections.ph
-random_distributions.ph
-random_secure.ph
+random_foundation.telos
+random_xoshiro_vectors.telos
+random_derived_sampling.telos
+random_bytes.telos
+random_collections.telos
+random_distributions.telos
+random_secure.telos
 ```
 
 Compile-fail/type fixtures:
 
 ```text
-random_secure_not_generator.ph
-random_uniform_output_type.ph
-random_choose_preserves_type.ph
+random_secure_not_generator.telos
+random_uniform_output_type.telos
+random_choose_preserves_type.telos
 ```
 
 Exact harness naming should follow existing corpus conventions.
@@ -2663,7 +2663,7 @@ Exact harness naming should follow existing corpus conventions.
 
 The following is architectural pseudocode. Confirm exact current syntax during R0.
 
-## `generator.ph`
+## `generator.telos`
 
 ```telos
 trait Generator {
@@ -2795,7 +2795,7 @@ if values.size <= 1 { return () }
 
 is preferable for clarity and frozen zero-consumption semantics.
 
-## `xoshiro256pp.ph`
+## `xoshiro256pp.telos`
 
 ```telos
 from .generator import Generator
@@ -2901,7 +2901,7 @@ impl Generator for Xoshiro256PlusPlus {
 export Xoshiro256PlusPlus
 ```
 
-## `distribution.ph`
+## `distribution.telos`
 
 ```telos
 from .generator import Generator
@@ -2916,7 +2916,7 @@ trait Distribution {
 export Distribution
 ```
 
-## `uniform_int.ph`
+## `uniform_int.telos`
 
 ```telos
 from .generator import Generator
@@ -2956,7 +2956,7 @@ impl Distribution for UniformInt {
 export UniformInt
 ```
 
-## `bernoulli.ph`
+## `bernoulli.telos`
 
 ```telos
 from .generator import Generator
@@ -3003,7 +3003,7 @@ impl Distribution for Bernoulli {
 export Bernoulli
 ```
 
-## `secure.ph`
+## `secure.telos`
 
 ```telos
 class EntropyError is Error {}
@@ -3253,10 +3253,10 @@ Avoid formatting unrelated dirty files.
 ## Gate B — compilation
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-modules
-RUSTFLAGS='' cargo check -p phalcom-native-meta
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' cargo check -p phalcom-native-surface
+RUSTFLAGS='' cargo check -p telos-modules
+RUSTFLAGS='' cargo check -p telos-native-meta
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' cargo check -p telos-native-surface
 ```
 
 ## Gate C — topology
@@ -3318,7 +3318,7 @@ SecureRandom !|= Generator
 ## Gate J — native surface
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 ## Gate K — language corpus
@@ -3340,7 +3340,7 @@ core language corpus
 ## Gate M — broad core
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core
+RUSTFLAGS='' cargo test -p telos-core
 ```
 
 If not run due cost, record it truthfully as NOT RUN.
@@ -3484,7 +3484,7 @@ public secure-caller regressions pass. Release expression-owner stack repair
 passed optimized syntax startup. Reactor idle-poll repair passed all 16 reactor
 tests. Final core-lib selection: 20 PASS / 1 FAIL / 147 filtered, 28.74 seconds.
 Retained publication repair remains PARTIAL: expanded actual-fixture replacement
-fails at `phalcom-semantic/src/session.rs:6169`, where an accepted inherent
+fails at `telos-semantic/src/session.rs:6169`, where an accepted inherent
 callable lacks a canonical signature. Preserve the failing regression and the
 invariant. The earlier simple four-step retained sequence passed.
 

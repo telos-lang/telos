@@ -2,7 +2,7 @@
 
 use crate::reference::DocReferenceSyntax;
 use crate::syntax::DocMarkdownFragment;
-use phalcom_common::range::SourceRange;
+use telos_common::range::SourceRange;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DocDirectiveSyntax {

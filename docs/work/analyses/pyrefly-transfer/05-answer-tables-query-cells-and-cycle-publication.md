@@ -27,13 +27,13 @@ Primary files:
 - [module.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/state/module.rs) — module read/write publication ordering.
 - [steps.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/state/steps.rs) — ArcSwap stage products and release publication.
 
-Local Phalcom mapping:
+Local Telos mapping:
 
-- phalcom-semantic/src/snapshot.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-semantic/src/types/store.rs
-- phalcom-semantic/src/types/evidence.rs
+- telos-semantic/src/snapshot.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-semantic/src/types/store.rs
+- telos-semantic/src/types/evidence.rs
 
 ## Two answer mechanisms
 
@@ -117,7 +117,7 @@ Pyrefly's policy is:
 - final publication: first writer wins;
 - later writers: discard their result and use the published value.
 
-This trades duplicate work for deadlock avoidance. Phalcom should measure whether the trade is worthwhile before adding cross-thread waits.
+This trades duplicate work for deadlock avoidance. Telos should measure whether the trade is worthwhile before adding cross-thread waits.
 
 ## Atomic status protocol
 
@@ -131,7 +131,7 @@ It is monotonic. The result is initialized before the release-store to Calculate
 
 The implementation uses AtomicU8 because the state has three values. This keeps the cell compact and makes it possible to pack Option niche behavior with an explicit NonZeroU8 field.
 
-Phalcom safe first implementation:
+Telos safe first implementation:
 
 ~~~rust
 enum CellState<T> {
@@ -209,7 +209,7 @@ The index tracks references such as:
 
 These indexes serve downstream queries and reports. They are enabled only when a Require level needs them. This avoids paying the memory cost for every CLI or LSP request.
 
-Phalcom should distinguish:
+Telos should distinguish:
 
 ~~~rust
 struct AnswerTable {
@@ -264,7 +264,7 @@ Pyrefly keeps traces separate from answer values. A trace may describe:
 
 Trace collection can be disabled for ordinary fast paths. When enabled, trace side effects are attached to the calculation/SCC and merged only if the answer commits.
 
-Phalcom should use the same policy:
+Telos should use the same policy:
 
 ~~~rust
 struct QueryTrace {
@@ -280,7 +280,7 @@ Bound traces by depth/count. Do not let explainability become an unbounded memor
 
 Calculation stores an uninitialized result and drops it only if status is Calculated. The status is therefore the initialization marker. AnswerSlot owns one raw Arc strong reference and must release it exactly once on destruction.
 
-These optimizations save allocations and locks, but they are unsafe if ownership contracts are violated. Phalcom must not copy the raw-pointer approach until it has:
+These optimizations save allocations and locks, but they are unsafe if ownership contracts are violated. Telos must not copy the raw-pointer approach until it has:
 
 - safe reference implementation;
 - Miri/sanitizer or equivalent concurrency testing;
@@ -289,7 +289,7 @@ These optimizations save allocations and locks, but they are unsafe if ownership
 - tests for cancellation and abandoned candidates;
 - explicit Send/Sync invariants.
 
-## Safe Phalcom design first
+## Safe Telos design first
 
 Start with a worker-owned query table:
 
@@ -328,7 +328,7 @@ solver policy/budget class
 
 A pointer that is still alive is not necessarily valid. Arc lifetime answers memory safety, not semantic validity.
 
-Phalcom should define:
+Telos should define:
 
 ~~~rust
 struct AnswerValidity {
@@ -406,7 +406,7 @@ The main costs are:
 
 Measure the trade-off instead of assuming lock-free is faster.
 
-## Phalcom implementation sequence
+## Telos implementation sequence
 
 1. Introduce QueryKey, QueryState, and QueryAnswer in a worker-owned table.
 2. Add generation/dependency validity metadata.
@@ -451,4 +451,4 @@ Record:
 
 ## Conclusion
 
-Pyrefly's answer performance is implemented through precise state transitions and ownership rules. The transferable design is not merely “cache answers”; it is a cache with cycle state, generation validity, safe publication, side-effect isolation, retention policy, and measurable contention. That is the level Phalcom needs before any lock-free or unsafe optimization.
+Pyrefly's answer performance is implemented through precise state transitions and ownership rules. The transferable design is not merely “cache answers”; it is a cache with cycle state, generation validity, safe publication, side-effect isolation, retention policy, and measurable contention. That is the level Telos needs before any lock-free or unsafe optimization.

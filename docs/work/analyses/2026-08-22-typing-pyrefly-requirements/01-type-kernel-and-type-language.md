@@ -3,14 +3,14 @@
 **Status:** Draft implementation specification<br>
 **Depends on:** ratification of the semantic-level/kinding direction in [`ontology.md`](../../../spec/typing/ontology.md); the existing core lattice and generic-signature design decisions<br>
 **Enables:** typed module interfaces, generic applications, protocol and member specialization, formal flow checking, and all later proving work<br>
-**Primary owners:** `phalcom-semantic`, `phalcom-ast`, parser diagnostics, core native-type metadata<br>
+**Primary owners:** `telos-semantic`, `telos-ast`, parser diagnostics, core native-type metadata<br>
 **Non-goal:** changing runtime message dispatch, object representation, or reflection semantics in this phase
 
 ## 1. Problem statement
 
-Phalcom’s first checker has a useful storage seam but its current representation is more expressive than its executable invariants. `TypeData` can encode nominal, applied, union, tuple, record, callable, parameter, and inference nodes ([`store.rs`](../../../../phalcom-semantic/src/types/store.rs#L35-L56)); `KindData` can encode `Type` and arrows ([`kind.rs`](../../../../phalcom-semantic/src/types/kind.rs)). Construction nevertheless assigns `Kind::Type` to every nominal or applied type, makes `kind_of` default to `Type`, and performs no constructor-kind or arity validation ([`store.rs`](../../../../phalcom-semantic/src/types/store.rs#L77-L100), [`kind_of`](../../../../phalcom-semantic/src/types/store.rs#L126-L161)). The code can therefore represent a future HKT vision without yet preventing ill-kinded applications.
+Telos’s first checker has a useful storage seam but its current representation is more expressive than its executable invariants. `TypeData` can encode nominal, applied, union, tuple, record, callable, parameter, and inference nodes ([`store.rs`](../../../../telos-semantic/src/types/store.rs#L35-L56)); `KindData` can encode `Type` and arrows ([`kind.rs`](../../../../telos-semantic/src/types/kind.rs)). Construction nevertheless assigns `Kind::Type` to every nominal or applied type, makes `kind_of` default to `Type`, and performs no constructor-kind or arity validation ([`store.rs`](../../../../telos-semantic/src/types/store.rs#L77-L100), [`kind_of`](../../../../telos-semantic/src/types/store.rs#L126-L161)). The code can therefore represent a future HKT vision without yet preventing ill-kinded applications.
 
-The same mismatch appears in relationships. `Applied` types are compared covariantly in every argument ([`relation.rs`](../../../../phalcom-semantic/src/types/relation.rs#L110-L126)). This is unsound for mutable containers: if `List` exposes both write and read operations, deriving `List<Int> <: List<Any>` permits a write of a non-`Int` value through the widened alias. `TypeParameterId(u32)` and `InferVarId(u32)` are session-local integers ([`id.rs`](../../../../phalcom-semantic/src/types/id.rs)); they cannot safely identify a declaration parameter across a project snapshot, and a fresh local solver starts variable numbering at zero. The current constraint solver is appropriately labeled local but lacks occurs checks, substitution normalization, worklists, attribution, cycle handling, or result states ([`constraint.rs`](../../../../phalcom-semantic/src/types/constraint.rs)).
+The same mismatch appears in relationships. `Applied` types are compared covariantly in every argument ([`relation.rs`](../../../../telos-semantic/src/types/relation.rs#L110-L126)). This is unsound for mutable containers: if `List` exposes both write and read operations, deriving `List<Int> <: List<Any>` permits a write of a non-`Int` value through the widened alias. `TypeParameterId(u32)` and `InferVarId(u32)` are session-local integers ([`id.rs`](../../../../telos-semantic/src/types/id.rs)); they cannot safely identify a declaration parameter across a project snapshot, and a fresh local solver starts variable numbering at zero. The current constraint solver is appropriately labeled local but lacks occurs checks, substitution normalization, worklists, attribution, cycle handling, or result states ([`constraint.rs`](../../../../telos-semantic/src/types/constraint.rs)).
 
 Finally, the source type grammar has not caught up with the AST. Application, tuple, and callable annotations exist in the AST but are deferred in lowering and not parsed. A user-visible type language cannot be layered on top of such partial semantics without locking in accidental ambiguity, unsound defaults, or diagnostic churn.
 
@@ -25,7 +25,7 @@ The following inputs guide this work with different authority:
 - `../../../__unstructured__/spec/typing/02-type-expression-foundation.md` and `03-generic-declaration-signatures.md` describe source forms and signature construction. They are forward design, not proof that parser/runtime support exists.
 - The user-provided [`ontology.md`](../../../__unstructured__/spec/typing/ontology.md) is currently untracked. It supplies a coherent target: values, types, and kinds occupy distinct semantic levels; type constructors have arrow kinds; reflection reifies without collapsing those levels; higher-kinded constructors are expected. This implementation must be compatible with that model, but adoption of the document itself requires an explicit decision.
 
-Nothing in this specification requires `Constraint` kinds, type-level computation, type lambdas, or HKT source syntax in the first release. It requires that the representation not paint Phalcom into a `Type :: Type` corner or conflate a type constructor with an ordinary runtime class object.
+Nothing in this specification requires `Constraint` kinds, type-level computation, type lambdas, or HKT source syntax in the first release. It requires that the representation not paint Telos into a `Type :: Type` corner or conflate a type constructor with an ordinary runtime class object.
 
 ## 3. Goals and non-goals
 
@@ -49,7 +49,7 @@ Nothing in this specification requires `Constraint` kinds, type-level computatio
 
 ### 4.1 Semantic levels
 
-Phalcom must retain these different judgments:
+Telos must retain these different judgments:
 
 ```text
 e ⇓ v                         evaluation of expression e to runtime value v
@@ -212,7 +212,7 @@ It resolves names through imports, aliases once implemented, local generic binde
 
 ## 7. Native type surface requirements
 
-Native metadata must converge on the same descriptors, type-expression lowering, and relation engine used by source declarations. The present normalizer preserves a small subset and makes other native forms opaque/unknown ([`native.rs`](../../../../phalcom-semantic/src/types/native.rs)). That is safe as a temporary dynamic boundary but prevents native APIs from being authoritative generic surfaces.
+Native metadata must converge on the same descriptors, type-expression lowering, and relation engine used by source declarations. The present normalizer preserves a small subset and makes other native forms opaque/unknown ([`native.rs`](../../../../telos-semantic/src/types/native.rs)). That is safe as a temporary dynamic boundary but prevents native APIs from being authoritative generic surfaces.
 
 The implementation shall:
 
@@ -268,9 +268,9 @@ Add property tests only after a small, hand-checked oracle corpus exists. A prop
 
 **Take directly:** canonical type storage; separation of canonical descriptors from temporary inference state; explicit equality/normalization limits; stable identity discipline; result-rich query states; regression/performance corpus around pathological types. The transfer specifically calls for deterministic bounded normalization and semantic equality rather than raw allocator identity ([executive report](../pyrefly-transfer/executive-report.md)).
 
-**Adapt:** Pyrefly’s type-store and query ideas must accept Phalcom type constructors/kinds, class-side versus instance-side member surfaces, selector labels, native metadata, and future HKT descriptors. Use a safe Rust arena/table implementation and immutable snapshot ownership rather than copying a foreign runtime or import model.
+**Adapt:** Pyrefly’s type-store and query ideas must accept Telos type constructors/kinds, class-side versus instance-side member surfaces, selector labels, native metadata, and future HKT descriptors. Use a safe Rust arena/table implementation and immutable snapshot ownership rather than copying a foreign runtime or import model.
 
-**Reject:** Python `Any` semantics, Python protocols/overloads/descriptors, semantic behavior based on Python attribute lookup, and any performance shortcut that leaks unbounded inference terms or unsafe shared answer slots into published type facts. A Phalcom `Dynamic` boundary remains an explicit language choice, not a renamed Python `Any`.
+**Reject:** Python `Any` semantics, Python protocols/overloads/descriptors, semantic behavior based on Python attribute lookup, and any performance shortcut that leaks unbounded inference terms or unsafe shared answer slots into published type facts. A Telos `Dynamic` boundary remains an explicit language choice, not a renamed Python `Any`.
 
 ## 11. What this must not preclude
 

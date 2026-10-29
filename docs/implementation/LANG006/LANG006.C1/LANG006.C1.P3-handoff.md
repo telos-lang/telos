@@ -22,7 +22,7 @@ one-time broad runs completed. The broad results are semantic `1,428 passed /
 
 ## Stable P2 interfaces to preserve
 
-- `phalcom-semantic/src/access.rs` owns canonical declaration/caller access
+- `telos-semantic/src/access.rs` owns canonical declaration/caller access
   relations and exact module/package/project provenance.
 - Formal dispatch authorizes the selected callable after lookup and preserves
   inaccessible-versus-missing behavior.
@@ -92,7 +92,7 @@ LANG006 audit, begin with:
 ```sh
 git status --short --branch
 git diff --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   execution_compiler_authority::generated_constructor_marks_only_allocator_as_compiler_internal -- --nocapture
 ```
 

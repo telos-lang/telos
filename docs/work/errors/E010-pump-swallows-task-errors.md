@@ -3,13 +3,13 @@
 - **Status:** FIXED — implemented and focused-tested 2026-09-09
 - **Severity:** **major** — a diagnostics defect, not a wrong value: the terminal error the user sees actively points away from the root cause
 - **Subsystem:** core library (`Future#await` root pump, `System.runScheduled`) × error observability
-- **Related:** [E008](E008-double-schedule-kills-run.md) (the two channels again — here the *captured* channel is the lossy one); capture-not-propagate contract at `core.ph:1467-1469`
+- **Related:** [E008](E008-double-schedule-kills-run.md) (the two channels again — here the *captured* channel is the lossy one); capture-not-propagate contract at `core.telos:1467-1469`
 
 ## Defect
 
 Both pumps dequeue scheduled fibers and resume them through the internal
-`Fiber._$resumeScheduled()` scheduler path (`phalcom-core/core/universe/src/concurrency/fiber.ph`
-`System.runScheduled`; `phalcom-core/src/vm/dispatch.rs` root-drive pump). The
+`Fiber._$resumeScheduled()` scheduler path (`telos-core/core/universe/src/concurrency/fiber.telos`
+`System.runScheduled`; `telos-core/src/vm/dispatch.rs` root-drive pump). The
 scheduler mode isolates one task's failure so it cannot abort sibling work, but
 the captured `Error` is then reachable *nowhere*: no hook, no log, no aggregation.
 A fire-and-forget task that fails was indistinguishable from one that succeeded.
@@ -27,7 +27,7 @@ await: the future is still pending and the scheduler is empty; nothing can settl
 
 ## Repro (observed 2026-07-20)
 
-```phalcom
+```telos
 const fut = Future.new()
 System.schedule { fut.complete(42) }   // typo: the selector is settleValue
 System.print(fut.await)
@@ -56,7 +56,7 @@ runs and the scheduler resume path remains capture-not-propagate:
 
 The permanent regressions are the E010 scheduler, multiple-failure, Future-owned,
 await-window, observer-failure, and GC-retention tests under
-`phalcom-core/tests/fixtures/language/concurrency/` and the VM unit tests.
+`telos-core/tests/fixtures/language/concurrency/` and the VM unit tests.
 
 The root-await regression is intentionally a top-level drive. Running it beneath the
 language `try`/`on` native `block_on` frame still raises

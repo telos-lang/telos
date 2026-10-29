@@ -92,7 +92,7 @@ A save operation:
 
 A corrupt file is renamed to a `.corrupt` sibling when possible. If quarantine fails, the corrupt destination may be replaced by the next successful save. Reads still return an empty list.
 
-The filesystem calls are isolated behind the private `_DatabaseFileSystem` protocol. The default adapter uses Phalcom's filesystem and path standard-library APIs; tests can use a scripted adapter to verify atomic ordering and recovery without process-global filesystem state.
+The filesystem calls are isolated behind the private `_DatabaseFileSystem` protocol. The default adapter uses Telos's filesystem and path standard-library APIs; tests can use a scripted adapter to verify atomic ordering and recovery without process-global filesystem state.
 
 ## Runner integration
 

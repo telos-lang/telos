@@ -20,7 +20,7 @@ Current resolution uses declaration range compared with query offset.
 
 This matters for:
 
-```phalcom
+```telos
 use(x)
 let x = 1
 ```
@@ -29,7 +29,7 @@ and for shadowing during initializers.
 
 ## Initializer ordering
 
-A binding typically is not visible in its own initializer unless Phalcom explicitly permits
+A binding typically is not visible in its own initializer unless Telos explicitly permits
 recursive definitions for that construct.
 
 Correct pattern:
@@ -239,7 +239,7 @@ Consumers must use the identity appropriate to their question.
 
 ## Resolution namespaces
 
-Do not assume Phalcom has one universal namespace merely because source syntax reuses identifier tokens. Model each lookup category explicitly from the language specification:
+Do not assume Telos has one universal namespace merely because source syntax reuses identifier tokens. Model each lookup category explicitly from the language specification:
 
 ```text
 lexical variables/parameters
@@ -344,7 +344,7 @@ unchanged module-qualified identities remain stable where architecture promises 
 
 ## Worked shadowing example
 
-```phalcom
+```telos
 let x = 1
 let block = |y| {
     use(x)       // outer x
@@ -369,7 +369,7 @@ A scope builder that inserts `x_inner` before visiting its initializer gets this
 
 ## Incomplete-source example
 
-```phalcom
+```telos
 let user = fetchUser()
 user.
 ```

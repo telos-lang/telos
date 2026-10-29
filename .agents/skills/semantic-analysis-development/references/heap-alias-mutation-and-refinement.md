@@ -1,12 +1,12 @@
 # Heap, Aliasing, Mutation, and Refinement Stability
 
-This reference owns a problem that local AST inference tends to postpone until it becomes a correctness bug: a Phalcom value may be reachable through aliases, fields, closures, reflective state, or concurrent/fiber-visible state. A refinement is valid only while the proposition it describes remains stable.
+This reference owns a problem that local AST inference tends to postpone until it becomes a correctness bug: a Telos value may be reachable through aliases, fields, closures, reflective state, or concurrent/fiber-visible state. A refinement is valid only while the proposition it describes remains stable.
 
 ## 1. Binding facts and heap facts are different
 
 Consider:
 
-```phalcom
+```telos
 let user = currentUser()
 if user.name != None {
     use(user.name)
@@ -58,7 +58,7 @@ H'[ℓ.f] = H[ℓ.f] ⊔ v
 
 Strong update is justified only if uniqueness is established for the abstract location at that point. A class-wide field summary such as `(ClassId, field)` aggregates many instances and therefore normally requires weak-update/may semantics.
 
-Current Phalcom `FieldFacts` are evidence summaries of field values, not a flow-sensitive per-object heap. Do not accidentally interpret them as proving the current value of `self.field` after arbitrary mutation.
+Current Telos `FieldFacts` are evidence summaries of field values, not a flow-sensitive per-object heap. Do not accidentally interpret them as proving the current value of `self.field` after arbitrary mutation.
 
 ## 4. Kill sets for refinements
 
@@ -128,7 +128,7 @@ This is more useful than one `is_mutable` bit because it connects facts to inval
 
 Example:
 
-```phalcom
+```telos
 let x = value
 let bump = || { x = other }
 if x is String {
@@ -153,7 +153,7 @@ Add precision only when consumers need it; but do not preserve a refinement in t
 
 ## 8. Setter sends and user code
 
-A surface syntax assignment can invoke user code depending on Phalcom semantics. Distinguish:
+A surface syntax assignment can invoke user code depending on Telos semantics. Distinguish:
 
 ```text
 lexical variable assignment
@@ -224,7 +224,7 @@ Static analysis and optimizer reasoning should classify “invokes user code” 
 
 ## 12. Reflection
 
-If Phalcom reflection can mutate class method dictionaries or fields, separate two categories:
+If Telos reflection can mutate class method dictionaries or fields, separate two categories:
 
 ```text
 object-state mutation      -> invalidates heap/property facts
@@ -297,7 +297,7 @@ Collapsing them produces misleading hover/checker results.
 
 Consider:
 
-```phalcom
+```telos
 if self.token != None {
     log(self.token)
     consume(self.token)

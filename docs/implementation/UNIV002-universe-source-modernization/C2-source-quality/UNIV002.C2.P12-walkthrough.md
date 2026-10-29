@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Writer.map` in
-`packages/universe/src/functional/writer.ph`:
+`packages/universe/src/functional/writer.telos`:
 
 ```telos
 /// Applies `f` to the value and preserves this Writer's log.
@@ -37,7 +37,7 @@ callback guarantees.
 - No tests were run because no executable source changed.
 - Independent inventory reconciliation confirmed 174 source paths with no
   additions or removals. Fifteen current source hashes differ from MOD1; the
-  `functional/writer.ph` hash is recorded in `INVENTORY.md`.
+  `functional/writer.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

@@ -49,7 +49,7 @@ Top
 
 has bounded height even if the class universe can grow. When the cap is exceeded, the domain jumps to top.
 
-CURRENT Phalcom LSP `ValueShape` uses this style with `MAX_SHAPE_UNION = 8`, widening oversized unions to `Unknown`. This is an explicit advisory performance policy.
+CURRENT Telos LSP `ValueShape` uses this style with `MAX_SHAPE_UNION = 8`, widening oversized unions to `Unknown`. This is an explicit advisory performance policy.
 
 ### Bitvector domains
 
@@ -114,7 +114,7 @@ then widen on further growth
 
 This allows small finite loops to stabilize precisely.
 
-Phalcom's current structured loop flow follows a related bounded strategy: iterate for a fixed number of flow iterations, stop if state equality stabilizes, otherwise widen loop state at the final iteration. When extending this mechanism, ensure the widening result covers entry/header/back-edge possibilities required by the domain.
+Telos's current structured loop flow follows a related bounded strategy: iterate for a fixed number of flow iterations, stop if state equality stabilizes, otherwise widen loop state at the final iteration. When extending this mechanism, ensure the widening result covers entry/header/back-edge possibilities required by the domain.
 
 ## 5. Widening with thresholds
 
@@ -222,7 +222,7 @@ if budget exceeded:
 
 and record the precision loss.
 
-CURRENT Phalcom callable solver follows this principle for its advisory domain: when its derived work budget is exceeded, affected parameter/return facts widen to `ValueShape::Unknown` before coherent publication. A future correctness analysis must prove its own fallback is conservative in the required direction.
+CURRENT Telos callable solver follows this principle for its advisory domain: when its derived work budget is exceeded, affected parameter/return facts widen to `ValueShape::Unknown` before coherent publication. A future correctness analysis must prove its own fallback is conservative in the required direction.
 
 ## 9. Derived budgets versus magic numbers
 
@@ -243,7 +243,7 @@ abstract-domain height
 context count
 ```
 
-Phalcom's current solver derives a budget from callable count, parameter-slot count, possible dependency edges, and the shape-union bound. That is stronger engineering than an unexplained “100 iterations.”
+Telos's current solver derives a budget from callable count, parameter-slot count, possible dependency edges, and the shape-union bound. That is stronger engineering than an unexplained “100 iterations.”
 
 Still, a derived budget is not a proof unless its formula actually bounds semantic growth. Treat it as an operational safeguard if that proof is not established, and keep the conservative overflow behavior.
 
@@ -276,7 +276,7 @@ Ret(g) = {Int, String}
 
 Compute strongly connected components in the call graph. Acyclic SCCs can be solved in dependency order. Recursive SCCs are iterated together until summaries stabilize/widen.
 
-A dynamic call graph may itself evolve with value/receiver inference, so SCCs can change. Practical alternatives include a global deduplicating worklist with reverse dependencies, as CURRENT Phalcom LSP uses, or periodically recomputed SCCs when recursion/scale justifies it.
+A dynamic call graph may itself evolve with value/receiver inference, so SCCs can change. Practical alternatives include a global deduplicating worklist with reverse dependencies, as CURRENT Telos LSP uses, or periodically recomputed SCCs when recursion/scale justifies it.
 
 Do not claim SCC solving is mandatory if the existing worklist already provides correct convergence. SCCs are a scheduling/organization improvement, not the semantic essence.
 
@@ -389,7 +389,7 @@ callee becomes annotated/resolved -> caller can become String
 
 Incremental invalidation must re-run the dependent even though `Unknown ⊔ String = Unknown` would not refine under a purely ascending solver seeded from old output. New revision solves should seed/recompute according to changed input semantics, not simply accumulate previous abstract output.
 
-CURRENT contribution-indexed parameter facts in Phalcom are an example of enabling precision recovery after edits by retracting old contributions.
+CURRENT contribution-indexed parameter facts in Telos are an example of enabling precision recovery after edits by retracting old contributions.
 
 ## 17. Proof obligations and solver timeout
 
@@ -431,7 +431,7 @@ budget remaining
 
 Do not log full huge maps on every production request. Provide structured counters and opt-in traces.
 
-CURRENT Phalcom LSP already exposes performance counters such as solver rounds, callable steps, parameter slots touched/changed, recomputed callables, and reused published products. Extend counters with domain-specific widening/iteration metrics when new analyses are added.
+CURRENT Telos LSP already exposes performance counters such as solver rounds, callable steps, parameter slots touched/changed, recomputed callables, and reused published products. Extend counters with domain-specific widening/iteration metrics when new analyses are added.
 
 ## 19. Testing widening and termination
 

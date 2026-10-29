@@ -20,7 +20,7 @@ The first selected fixture in each of two corpus lanes failed. Across those two 
 
 ## Repository state and environment
 
-- Repository worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+- Repository worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 - Baseline SHA: `b00d75b3ac9f50d37cf9abfddfde00917e099031`
 - Branch: `perf/universe-characterization`
 - Parent verified the worktree clean at creation; HEAD remained pinned to the same SHA throughout measurement. Investigation artifacts are now uncommitted in this worktree.
@@ -28,7 +28,7 @@ The first selected fixture in each of two corpus lanes failed. Across those two 
 - Rust: `rustc 1.99.0-nightly (af3d95584 2026-07-09)`, Cargo `1.99.0-nightly (59800466c 2026-07-07)`; repository toolchain file requests nightly-2026-07-10.
 - Host: macOS 26.5, Darwin 25.5.0, arm64.
 - Rust profile: `dev` / unoptimized debug. The corpus executable and CLI were built before their timed invocations. Cargo build/link time is reported separately in the command log.
-- Feature: `test-timings` for corpus timing and the characterization example; `PHALCOM_TEST_TIMINGS=1` for corpus timing output.
+- Feature: `test-timings` for corpus timing and the characterization example; `TELOS_TEST_TIMINGS=1` for corpus timing output.
 
 The checked-in PERF003 checkpoint records a separate successful `corpus::classes` timing run at an earlier repository state. That historical result does not establish behavior at this exact pinned SHA. This run must be retained as a distinct baseline until the revision difference is evaluated.
 
@@ -81,7 +81,7 @@ Five fresh Python processes successfully ran `tiny.py`; five fresh `python3 -S` 
 |---|---:|---:|---:|---:|
 | `python3 tiny.py` | 5 | 26.592 ms | 25.164–26.955 ms | 15,269,888 bytes |
 | `python3 -S tiny.py` | 5 | 18.999 ms | 18.547–19.672 ms | 12,681,216 bytes |
-| Telos `phalcom tiny.ph` | 1 failed probe | 35,803.979 ms | n/a | 678,805,504 bytes |
+| Telos `telos tiny.telos` | 1 failed probe | 35,803.979 ms | n/a | 678,805,504 bytes |
 
 The Telos probe exited 65 with the metadata-export error. It never completed compilation or execution; comparing its elapsed time directly to Python would conflate a failed Telos compiler/bootstrap path with a successful Python script. No successful Telos cold-process run was available. D1 stopped after the one long, reproducible blocker probe; D2 and the compile-only / compile-plus-run decomposition are unavailable because full VM construction fails.
 
@@ -117,7 +117,7 @@ The user has identified ongoing, uncommitted type-system corrections in the acti
 - This report: `PERF003-universe-startup-performance-characterization.md`
 - Fixture timing rows: `PERF003-universe-startup-measurements.csv`
 - Process-level samples: `process-startup-measurements.csv`
-- Harness and parsers: `../../../../../phalcom-core/examples/perf_universe_characterization.rs`, `analyze_performance_timings.py`, `measure_process_startup.py`, `analyze_process_startup.py`
+- Harness and parsers: `../../../../../telos-core/examples/perf_universe_characterization.rs`, `analyze_performance_timings.py`, `measure_process_startup.py`, `analyze_process_startup.py`
 - Raw command output: `raw/`
 - Exact reproduction commands and outcomes: `raw/commands-and-results.md`
 - Handoff: `PERF003-universe-startup-characterization-handoff.md`

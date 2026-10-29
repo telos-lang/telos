@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.algebra`
+# Telos Type Algebra Registry — `type.algebra`
 
 **Status:** Normative specification  
 **Registry family:** `type.algebra`  
@@ -24,7 +24,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0550)
 @name(type.algebra.lattice.bounded)
 TypeAlgebraBounded<A> {
@@ -310,7 +310,7 @@ not Never == Any
 not Any == Never
 ```
 
-Closed finite domains may support subtraction or complement-like reasoning in `type.pattern` or a future `type.difference` family without committing the entire Phalcom type universe to first-class complements.
+Closed finite domains may support subtraction or complement-like reasoning in `type.pattern` or a future `type.difference` family without committing the entire Telos type universe to first-class complements.
 
 Also deferred:
 

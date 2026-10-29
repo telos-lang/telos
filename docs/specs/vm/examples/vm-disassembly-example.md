@@ -1,37 +1,37 @@
 # Worked VM Disassembly: Tuple Destructuring Binding
 
-**Status:** Draft 0.1 — worked normative example for the Phalcom VM and bytecode specification  
-**Specification layer:** Phalcom VM and Internals  
+**Status:** Draft 0.1 — worked normative example for the Telos VM and bytecode specification  
+**Specification layer:** Telos VM and Internals  
 **Example source:** `let (a, b) = (5, 6)`  
-**Implementation baseline:** `aureat/phalcom-lang`, repository state audited on 2026-09-14  
+**Implementation baseline:** `aureat/telos-lang`, repository state audited on 2026-09-14  
 **Primary implementation references:**
 
-- `phalcom-core/src/compiler/lib/mod.rs`
-- `phalcom-core/src/compiler/lib/patterns.rs`
-- `phalcom-core/src/compiler/lib/expr.rs`
-- `phalcom-core/src/compiler/lib/jumps.rs`
-- `phalcom-core/src/compiler/lib/scope.rs`
-- `phalcom-core/src/chunk.rs`
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/vm/mod.rs`
-- `phalcom-core/src/primitive/tuple.rs`
-- `phalcom-core/core/universe/src/collections/tuple.ph`
-- `phalcom-core/bin/phalcom/disasm.rs`
+- `telos-core/src/compiler/lib/mod.rs`
+- `telos-core/src/compiler/lib/patterns.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/jumps.rs`
+- `telos-core/src/compiler/lib/scope.rs`
+- `telos-core/src/chunk.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/mod.rs`
+- `telos-core/src/primitive/tuple.rs`
+- `telos-core/core/universe/src/collections/tuple.telos`
+- `telos-core/bin/telos/disasm.rs`
 
 ---
 
 ## 1. Purpose and scope
 
-This document is a complete worked example of how a small Phalcom source program is lowered into executable VM bytecode, transformed by the reference implementation's post-compilation superinstruction fusion pass, printed by the disassembler, and executed by the virtual machine.
+This document is a complete worked example of how a small Telos source program is lowered into executable VM bytecode, transformed by the reference implementation's post-compilation superinstruction fusion pass, printed by the disassembler, and executed by the virtual machine.
 
 The example is intentionally more substantial than a minimal constant or arithmetic expression:
 
-```phalcom
+```telos
 let (a, b) = (5, 6)
 ```
 
-Despite its small surface form, this program exercises a broad cross-section of the Phalcom implementation:
+Despite its small surface form, this program exercises a broad cross-section of the Telos implementation:
 
 - tuple/product literal construction;
 - module-level binding semantics;
@@ -54,7 +54,7 @@ Despite its small surface form, this program exercises a broad cross-section of 
 
 The example therefore serves four purposes.
 
-1. It is a **worked reading guide** for Phalcom disassembly.
+1. It is a **worked reading guide** for Telos disassembly.
 2. It documents the relationship between **source semantics, compiler lowering, and VM execution**.
 3. It demonstrates which parts of printed disassembly are **semantic** and which are **implementation-run artifacts**.
 4. It acts as a useful **regression fixture** for the canonical bytecode specification, especially for `InvokeLocal`, `InvokeConst`, relative branches, scratch locals, and fused-send shadow slots.
@@ -67,7 +67,7 @@ This document is not a substitute for the instruction-by-instruction bytecode sp
 
 The complete source program is:
 
-```phalcom
+```telos
 let (a, b) = (5, 6)
 ```
 
@@ -209,7 +209,7 @@ module globals:
   b
 ```
 
-This distinction is important when reading Phalcom bytecode: callable slot counts describe activation-local storage, not source-level binding counts and not maximum operand-stack depth.
+This distinction is important when reading Telos bytecode: callable slot counts describe activation-local storage, not source-level binding counts and not maximum operand-stack depth.
 
 ### 4.2 `upvalues=0`
 
@@ -399,7 +399,7 @@ The VM implementation pops positional values from the operand stack, reverses th
 
 The critical semantic property is that the tuple literal is constructed directly through a VM tuple-building instruction. It is not compiled as a normal source-level send equivalent to:
 
-```phalcom
+```telos
 Tuple.new(5, 6)
 ```
 
@@ -463,7 +463,7 @@ The destructuring initializer has therefore been evaluated exactly once and can 
 
 For a source expression such as:
 
-```phalcom
+```telos
 let (a, b) = makeTuple()
 ```
 
@@ -535,7 +535,7 @@ InvokeLocal(slot, n, selector)
 
 Thus instruction 0005 means:
 
-```phalcom
+```telos
 local[0].class
 ```
 
@@ -687,7 +687,7 @@ local[0].class is exactly Tuple
 
 This is stronger than:
 
-```phalcom
+```telos
 local[0].isA(Tuple)
 ```
 
@@ -701,7 +701,7 @@ The source binding is therefore guarded by exact tuple kind before arity and pro
 
 ## 13. Relative branch convention
 
-Phalcom branch offsets are instruction-count offsets relative to the instruction pointer after the branch instruction has been fetched and the instruction pointer has advanced.
+Telos branch offsets are instruction-count offsets relative to the instruction pointer after the branch instruction has been fetched and the instruction pointer has advanced.
 
 For a branch instruction at position `ip0` with offset `d`:
 
@@ -805,7 +805,7 @@ constants[5] -> Symbol(raise())
 
 The semantic operation is:
 
-```phalcom
+```telos
 Error.new("pattern expected Tuple").raise()
 ```
 
@@ -893,7 +893,7 @@ This distinction is specification-significant.
 
 The newly constructed `Error` is then the receiver of:
 
-```phalcom
+```telos
 error.raise()
 ```
 
@@ -934,7 +934,7 @@ After a successful class check, execution continues at:
 
 This computes a **mismatch predicate**:
 
-```phalcom
+```telos
 local[0].size != 2
 ```
 
@@ -980,7 +980,7 @@ The receiver is the previously produced size value and the constant is the argum
 
 Thus the send is:
 
-```phalcom
+```telos
 local[0].size != 2
 ```
 
@@ -1053,7 +1053,7 @@ Constant `9` is:
 
 Semantically:
 
-```phalcom
+```telos
 Error.new(
     "destructuring pattern expected a 2-element Tuple"
 ).raise()
@@ -1105,7 +1105,7 @@ The tuple from 0026 is the receiver and integer `0` is the argument.
 
 Semantically:
 
-```phalcom
+```telos
 local[0].at(0)
 ```
 
@@ -1121,13 +1121,13 @@ Invoke at(_)
 
 The public universe definition of `Tuple.at(_)` delegates directly to the internal raw tuple index operation:
 
-```phalcom
+```telos
 at(_ i) { self._$at(i) }
 ```
 
 Therefore:
 
-```phalcom
+```telos
 (5, 6).at(0)
 ```
 
@@ -1184,7 +1184,7 @@ constants[17] = Symbol(b)
 
 Semantically:
 
-```phalcom
+```telos
 local[0].at(1)
 ```
 
@@ -1573,7 +1573,7 @@ value.class same Tuple
 
 and raises:
 
-```phalcom
+```telos
 Error.new("pattern expected Tuple").raise()
 ```
 
@@ -1599,7 +1599,7 @@ means this tuple pattern checks the runtime class object directly.
 
 The example does not use:
 
-```phalcom
+```telos
 value.isA(Tuple)
 ```
 
@@ -1621,20 +1621,20 @@ for these pattern leaves.
 
 Instead it emits ordinary selector dispatch:
 
-```phalcom
+```telos
 tuple.at(0)
 tuple.at(1)
 ```
 
 Similarly, it obtains arity through:
 
-```phalcom
+```telos
 tuple.size
 ```
 
 The VM has a dedicated instruction for tuple construction, but destructuring observation substantially reuses the ordinary object/message model.
 
-This illustrates an important Phalcom architectural principle: compiler-generated behavior frequently uses the same selector semantics as source-written operations instead of bypassing the language object model with special-purpose bytecodes.
+This illustrates an important Telos architectural principle: compiler-generated behavior frequently uses the same selector semantics as source-written operations instead of bypassing the language object model with special-purpose bytecodes.
 
 ---
 
@@ -1729,7 +1729,7 @@ This single declaration shows three distinct layers interacting.
 
 The source language specifies a destructuring binding:
 
-```phalcom
+```telos
 let (a, b) = (5, 6)
 ```
 
@@ -1769,7 +1769,7 @@ The later fusion pass changes dispatch efficiency without changing source-observ
 
 A trivial example such as:
 
-```phalcom
+```telos
 42
 ```
 
@@ -2011,4 +2011,4 @@ This worked example establishes the following implementation facts for the audit
 13. Relative branch offsets are measured from the already-advanced instruction pointer.
 14. The root compilation unit finishes with surface absence, `None`.
 
-These properties together make the example suitable as a canonical explanatory companion to the Phalcom VM bytecode specification.
+These properties together make the example suitable as a canonical explanatory companion to the Telos VM bytecode specification.

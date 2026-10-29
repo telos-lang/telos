@@ -2,15 +2,15 @@
 
 > **Golden-fixture syntax invariant:** All block values use canonical pipe-block syntax: `|x| { ... }` or `|x| value`; zero-parameter blocks use `|| { ... }` or `|| value`. Golden programs must remain valid examples of the current language surface.
 
-**Project:** Phalcom  
-**Crate:** `phalcom-semantic`  
+**Project:** Telos  
+**Crate:** `telos-semantic`  
 **Repository snapshot:** `main` at `c3b82e4b88469ef9fc79aa65a03e0bed95dc908d`
 
 ## 1. Definition
 
 A golden semantic fixture is **not** a textual snapshot of `Debug` output.
 
-It is a substantial Phalcom program plus a stable, named set of semantic observation points. A failure should identify which semantic boundary diverged.
+It is a substantial Telos program plus a stable, named set of semantic observation points. A failure should identify which semantic boundary diverged.
 
 Typical fixture:
 
@@ -97,7 +97,7 @@ The manifest documents intent; executable assertions remain the oracle.
 
 ## GOLDEN-01 — Generic inheritance + variance + nested Self + long call chain
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 
@@ -164,7 +164,7 @@ class Probe {
 
 ## GOLDEN-02 — Flow + patterns + publication + abrupt exits
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 class Dog is Animal { @constructor new() {} }
@@ -217,7 +217,7 @@ class Probe {
 
 ## GOLDEN-03 — Custom iteration + generics + nested calls + loop exits
 
-```phalcom
+```telos
 class Entry<K, V> {
   _key: K
   _value: V
@@ -282,7 +282,7 @@ class Probe {
 
 ## GOLDEN-04 — Families + first-class callable + overloaded routes
 
-```phalcom
+```telos
 class Formatter {
   render(_ value: Int) -> String { "int" }
   render(value: String) -> String { value }
@@ -329,7 +329,7 @@ class Probe {
 
 ## GOLDEN-05 — Type lambda + constraint + variance
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 
@@ -385,8 +385,8 @@ class Probe {
 
 ## GOLDEN-06 — Multi-module identity + inheritance + dispatch
 
-```phalcom
-// FILE app/model.ph
+```telos
+// FILE app/model.telos
 class Entity {
   id() -> Int { 1 }
 }
@@ -399,7 +399,7 @@ class User is Entity {
 type UserId = Int
 export Entity, User, UserId
 
-// FILE app/repository.ph
+// FILE app/repository.telos
 import app.model.User
 
 class UserRepository {
@@ -411,7 +411,7 @@ class UserRepository {
 
 export UserRepository
 
-// FILE app/service.ph
+// FILE app/service.telos
 import app.model.User
 import app.repository.UserRepository
 
@@ -424,7 +424,7 @@ class UserService {
 
 export UserService
 
-// FILE app/controller.ph
+// FILE app/controller.telos
 import app.service.UserService
 
 class Controller {
@@ -452,7 +452,7 @@ export Controller
 
 ## GOLDEN-07 — Unknown/assumption boundary + independent proof
 
-```phalcom
+```telos
 class CellNum {
   @constructor new() {}
   value() -> Int { 1 }
@@ -506,7 +506,7 @@ class Probe {
 
 ## GOLDEN-08 — Variance + flow + deliberate refutation + recovery
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 class Dog is Animal { @constructor new() {} }
@@ -560,7 +560,7 @@ class Probe {
 
 ## GOLDEN-09 — Nested closure + capture + contextual typing + flow
 
-```phalcom
+```telos
 class Apply {
   @class
   apply(_ value: Int, with f: (Int) -> Int) -> Int {
@@ -608,7 +608,7 @@ class Probe {
 
 ## GOLDEN-10 — Mixed nominal/structural pipeline with one local contradiction
 
-```phalcom
+```telos
 class User {
   _name: String
   _score: Int
@@ -743,10 +743,10 @@ Only `tests/semantic.rs` is the Cargo integration target.
 Commands:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic golden::generic_self_chain
-cargo test -p phalcom-semantic --test semantic golden::flow_pattern_publication
-cargo test -p phalcom-semantic --test semantic golden
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic golden::generic_self_chain
+cargo test -p telos-semantic --test semantic golden::flow_pattern_publication
+cargo test -p telos-semantic --test semantic golden
+cargo test -p telos-semantic --test semantic
 ```
 
 # 8. Acceptance criteria

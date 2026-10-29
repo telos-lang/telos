@@ -5,7 +5,7 @@ edition = "2024"
 description = "Producer fingerprints for incremental artifact compilation."
 
 [dependencies]
-phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
 serde = { workspace = true }
 
 [dev-dependencies]
@@ -13,5 +13,5 @@ tempfile = "3"
 serde_json = { workspace = true }
 
 [build-dependencies]
-phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
 serde = { workspace = true }

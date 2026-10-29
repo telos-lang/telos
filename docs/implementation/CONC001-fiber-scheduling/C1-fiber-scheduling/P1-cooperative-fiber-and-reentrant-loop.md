@@ -1,8 +1,8 @@
 # U-FIBER — Work order: cooperative `Fiber` (bare) on the restricted re-entrant loop
 
 _Self-contained implementation plan for **one** implementer. **Reviewer ON** (deep VM change) — hand the
-diff to `phalcom-reviewer`; never self-approve. **Worktree isolation** (mutates `vm.rs`/`heap.rs`/
-`core.ph` while U-ITER and U-CORE units are live). Green gate: `./scripts/verify.sh` exits 0 +
+diff to `telos-reviewer`; never self-approve. **Worktree isolation** (mutates `vm.rs`/`heap.rs`/
+`core.telos` while U-ITER and U-CORE units are live). Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean. Grounded in **[TDR-0026](../../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md)**
 (execution model) + **[concurrency.md §1](../../../spec/current/concurrency.md)** (surface) +
 **[forward-compat.md §7](../../../spec/current/core/forward-compat.md)** (the code-grounded foreclosure audit,
@@ -34,7 +34,7 @@ signal has no consumer to verify against until fibers exist, so it is not a sepa
 ---
 
 ## 1. Mission (one sentence)
-Give Phalcom its sole concurrency primitive — a **cooperative, single-threaded `Fiber`** as an
+Give Telos its sole concurrency primitive — a **cooperative, single-threaded `Fiber`** as an
 `Object::Fiber` arena variant owning its own value+frame stacks, switched by an **O(1) pointer swap**, with
 `Fiber.yield` integrating with the **top-level** `run_until` only and raising a catchable
 **`CannotYieldAcrossNativeFrame`** when a native frame sits between the fiber floor and the yield
@@ -100,14 +100,14 @@ ordinary metaclass methods (D6) and must pass `verify_invariants()` at bootstrap
 ## 3. Confirmed write-set (re-validate with `graphify affected` on HEAD)
 | File | Why | Phase |
 |---|---|---|
-| `phalcom-core/src/heap.rs` | `Object::Fiber(FiberObject)` variant + the struct | 1 |
-| `phalcom-core/src/vm.rs` **(SPINE)** | `current: ObjRef`; read current stack/frames through it; typed `ControlFlow` switch signal in `call_method` Primitive arm + `run_until`; `Yield` handling | 1 (+Phase 0 D5/D7) |
-| `phalcom-core/src/bytecode.rs` + `bin/phalcom/disasm.rs` | `Yield` opcode + disasm arm | 1 |
-| `phalcom-core/src/primitive/fiber.rs` (**new**) | `fiber_new`/`call`/`try`/`yield`/`current`/`abort` | 1 |
-| `phalcom-core/src/universe.rs` | register `Fiber` class + primitives; bootstrap; floor census bump | 1 |
-| `phalcom-core/core/core.ph` | `class Fiber` surface wiring to the primitives (class-side `yield`/`current`) | 1 |
-| `phalcom-core/tests/lang/concurrency/` + `tests/lang/MANIFEST.md` | goldens; graduate `pending/concurrency_fiber_yield_resume`; the restricted-yield guard negative | all |
-| `phalcom-core/tests/invariants.rs` | `next_frame_generation`-global + fiber-local-return invariant tests | 1 |
+| `telos-core/src/heap.rs` | `Object::Fiber(FiberObject)` variant + the struct | 1 |
+| `telos-core/src/vm.rs` **(SPINE)** | `current: ObjRef`; read current stack/frames through it; typed `ControlFlow` switch signal in `call_method` Primitive arm + `run_until`; `Yield` handling | 1 (+Phase 0 D5/D7) |
+| `telos-core/src/bytecode.rs` + `bin/telos/disasm.rs` | `Yield` opcode + disasm arm | 1 |
+| `telos-core/src/primitive/fiber.rs` (**new**) | `fiber_new`/`call`/`try`/`yield`/`current`/`abort` | 1 |
+| `telos-core/src/universe.rs` | register `Fiber` class + primitives; bootstrap; floor census bump | 1 |
+| `telos-core/core/core.telos` | `class Fiber` surface wiring to the primitives (class-side `yield`/`current`) | 1 |
+| `telos-core/tests/lang/concurrency/` + `tests/lang/MANIFEST.md` | goldens; graduate `pending/concurrency_fiber_yield_resume`; the restricted-yield guard negative | all |
+| `telos-core/tests/invariants.rs` | `next_frame_generation`-global + fiber-local-return invariant tests | 1 |
 | `value.rs` | **NO change** (D2 — no `Value::Fiber` arm); listed to make the non-edit explicit | — |
 
 **Deliberately NOT in scope:** any `Future`/`async`/scheduler/`System` code (v0.2 scope decision); the
@@ -116,7 +116,7 @@ ordinary metaclass methods (D6) and must pass `verify_invariants()` at bootstrap
 ### 3.1 Collision risk (flag, don't resolve)
 - **`vm.rs` / `heap.rs`** — spine files; confirm no concurrent unit holds them. **Worktree isolation** is
   mandated for this unit for exactly this reason.
-- **`core.ph` — never two editors.** U-ITER (`List#iterate`) and the U-CORE track both edit `core.ph`.
+- **`core.telos` — never two editors.** U-ITER (`List#iterate`) and the U-CORE track both edit `core.telos`.
   U-FIBER's `class Fiber` reopen must **serialize** against them.
 
 ## 4. Build order (small, independently-green diffs)
@@ -172,14 +172,14 @@ ordinary metaclass methods (D6) and must pass `verify_invariants()` at bootstrap
 - **`ensure`-on-abandoned-fiber + resource limits** (experimental/fiber-ensure-and-limits.md): not
   precluded — a post-v0.2 layer over the same unwind; U-FIBER's fiber-local unwind is its seam.
 
-## 9. Return contract (report to `phalcom-reviewer`)
+## 9. Return contract (report to `telos-reviewer`)
 Phase 0 verdicts per §7.3 row (esp. the D7/U-CORE-6 finding + any fix) · `Object::Fiber` shape + the
 confirmed **no `Value::Fiber` arm** · the `current: ObjRef` refactor + proof the existing suite is green
 after it (step 1) · the typed `ControlFlow` switch replacing the `frames.len()` heuristic + non-local-return
 goldens still green · the `Yield` opcode + counter/resume goldens · the restricted-yield guard negative
 (catchable) · failure-capture proof (host survives) · `next_frame_generation`-global invariant test · the
 floor census bump (no new ADR) · confirmation **zero `unsafe`** · worktree/serialization notes vs U-ITER &
-U-CORE `core.ph` · `verify.sh` + `cargo doc` (+ miri) tails · the U-ITER PENDING fixture that graduates.
+U-CORE `core.telos` · `verify.sh` + `cargo doc` (+ miri) tails · the U-ITER PENDING fixture that graduates.
 
 ## 10. Landed — status + follow-ons (2026-07-13)
 

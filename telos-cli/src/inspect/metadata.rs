@@ -1,8 +1,8 @@
 //! Runtime metadata inspection: `metadata`.
 
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::RenderConfig;
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::RenderConfig;
 use serde::Serialize;
 use std::fmt::Write as _;
 

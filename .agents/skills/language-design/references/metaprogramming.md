@@ -1,9 +1,9 @@
 # Metaprogramming & Reflection
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing macros, reflection, the metaobject protocol, compile-time staging, attributes, or dynamic code generation.
 
-Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt-on — it *falls out* of the object model. Metaclass tower = a MOP; `doesNotUnderstand`/`perform` = message interception; `#sym`/`Family` = reified selectors; `@` = attributes. You get most metaprogramming "for free" via send interception — the bill is paid at the optimizer (see the CROWN JEWEL below).
+Orienting fact for a message-passing runtime (Telos): reflection is not a bolt-on — it *falls out* of the object model. Metaclass tower = a MOP; `doesNotUnderstand`/`perform` = message interception; `#sym`/`Family` = reified selectors; `@` = attributes. You get most metaprogramming "for free" via send interception — the bill is paid at the optimizer (see the CROWN JEWEL below).
 
 ## Contents
 - Macro system kind
@@ -40,7 +40,7 @@ Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt
 
 **Syntax.** Racket `(with-syntax …)` auto-renames · Lisp `` (let ((g (gensym))) `(let ((,g …)) …)) `` · Rust `$x:ident` binders tagged with call-site hygiene · C — none.
 **Impl.** Attach a scope set / hygiene mark to every introduced identifier at expansion; resolution compares marks so macro-introduced `tmp` and user `tmp` resolve to distinct bindings; gensym = runtime-unique symbol as a poor-man's mark.
-**Hazard — unhygienic macro ⊗ name capture. (CROWN JEWEL)** A macro that expands to `let tmp = …` captures — or is captured by — a user identifier of the same name, so the macro silently reads/writes the wrong binding; the entire reason hygiene exists. Unhygienic `swap(a, tmp)` breaks the day a caller has their own `tmp`. Phalcom has no macro layer today, so any future macro/quotation feature inherits this obligation up front. → overlay
+**Hazard — unhygienic macro ⊗ name capture. (CROWN JEWEL)** A macro that expands to `let tmp = …` captures — or is captured by — a user identifier of the same name, so the macro silently reads/writes the wrong binding; the entire reason hygiene exists. Unhygienic `swap(a, tmp)` breaks the day a caller has their own `tmp`. Telos has no macro layer today, so any future macro/quotation feature inherits this obligation up front. → overlay
 **Hazard — hygiene ⊗ intended capture.** `anaphoric` macros (bind `it`) *want* capture; a fully-hygienic system forbids it, forcing an explicit unhygienic escape hatch that reopens the capture risk locally.
 
 ## Compile-time evaluation / staging
@@ -65,7 +65,7 @@ Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt
 | Mirror-based (capability) | Newspeak, Java `MethodHandles`(partly) | Reflection is an object you must hold; decoupled, denyable, secure-able. |
 | Pervasive self-reflection | Smalltalk, Ruby, Python | `class`, `respondsTo:`, method/ivar enumeration everywhere; total openness. |
 
-**Syntax.** Smalltalk `obj class` / `obj respondsTo: #m` / `class selectors` · Ruby `obj.class` / `respond_to?` / `instance_variables` · Python `type(o)` / `getattr` / `dir` · Java `o.getClass().getMethods()` · Phalcom `obj.class` / `respondsTo(#sel)` / `perform(#sel)`.
+**Syntax.** Smalltalk `obj class` / `obj respondsTo: #m` / `class selectors` · Ruby `obj.class` / `respond_to?` / `instance_variables` · Python `type(o)` / `getattr` / `dir` · Java `o.getClass().getMethods()` · Telos `obj.class` / `respondsTo(#sel)` / `perform(#sel)`.
 **Impl.** Pervasive model = the class object *is* the reflective API (method dict + slot map already live there, see [object-model.md](object-model.md)); mirror model routes access through a separate capability object so base objects expose nothing.
 **Hazard — pervasive reflection ⊗ optimization. (CROWN JEWEL)** If any code can enumerate/rewrite methods and slots at runtime, the compiler can never prove a class shape or method set is closed — it defeats sealing, devirtualization, and AOT. This is the same wound as the IC ⊗ mutable-hierarchy hazard: openness the reflective API guarantees is exactly what the inline cache and [performance.md](performance.md) need forbidden. → overlay
 **Hazard — mirror ⊗ ergonomics.** Capability-safe mirrors are secure but verbose; teams route around them, and the "secure by default" reflection ends up unused. See [security.md](security.md).
@@ -74,14 +74,14 @@ Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt
 | Option | Langs | Consequence |
 |---|---|---|
 | Full AMOP (dispatch/alloc/slots customizable) | CLOS (`compute-applicable-methods`, `slot-value-using-class`) | User code redefines the object system itself; ultimate power. |
-| Metaclass tower | Smalltalk, Pharo, Phalcom | Classes are objects with a parallel metaclass; class-side behavior reifies. |
+| Metaclass tower | Smalltalk, Pharo, Telos | Classes are objects with a parallel metaclass; class-side behavior reifies. |
 | Singleton/eigenclass MOP | Ruby (`class << obj`), `define_method` | Per-object metaobject; open but doubles class count. |
 | `type`-as-metaclass | Python (`__new__`, `__init_subclass__`, descriptors) | One reflexive knob (`type`) customizes creation & attribute access. |
 | None (fixed object model) | Java, Go, C++ | Object semantics are the compiler's; not user-reprogrammable. |
 
-**Syntax.** CLOS `(defmethod slot-value-using-class …)` · Smalltalk/Phalcom `Point class` (the metaclass), `#sel`/`Family` reify selectors · Ruby `define_method(:m){…}` · Python `class M(type): def __new__ …`.
-**Impl.** Reify classes/methods/messages as first-class objects; dispatch/allocation become overridable methods *on the metaclass*. Phalcom's tower (`Behavior`→`Class`/`Metaclass`, `(X class).super == (X.super) class`) is a MOP: class-side `construct`/`static` inherit through it.
-**Hazard — MOP power ⊗ runtime invariants. (CROWN JEWEL)** Letting user code override allocation, slot access, or dispatch lets it violate the runtime's *own* invariants — e.g. Phalcom's "`nil` never leaks into `Some`", fixed slot vectors, or the metaclass bootstrap loop. A user `allocate` that skips slot init, or a custom dispatch that resurrects a dead home frame, corrupts guarantees the VM assumes hold. The `verify_invariants()` guard exists precisely because the apex is hand-wired. → overlay
+**Syntax.** CLOS `(defmethod slot-value-using-class …)` · Smalltalk/Telos `Point class` (the metaclass), `#sel`/`Family` reify selectors · Ruby `define_method(:m){…}` · Python `class M(type): def __new__ …`.
+**Impl.** Reify classes/methods/messages as first-class objects; dispatch/allocation become overridable methods *on the metaclass*. Telos's tower (`Behavior`→`Class`/`Metaclass`, `(X class).super == (X.super) class`) is a MOP: class-side `construct`/`static` inherit through it.
+**Hazard — MOP power ⊗ runtime invariants. (CROWN JEWEL)** Letting user code override allocation, slot access, or dispatch lets it violate the runtime's *own* invariants — e.g. Telos's "`nil` never leaks into `Some`", fixed slot vectors, or the metaclass bootstrap loop. A user `allocate` that skips slot init, or a custom dispatch that resurrects a dead home frame, corrupts guarantees the VM assumes hold. The `verify_invariants()` guard exists precisely because the apex is hand-wired. → overlay
 **Hazard — metaclass MOP ⊗ bootstrap.** A reprogrammable metaclass must itself be created *by* the object system it reprograms; the tower has to close its own loop before any MOP hook can run (see [object-model.md](object-model.md), [bootstrapping.md](bootstrapping.md)). → overlay
 
 ## Dynamic modification
@@ -93,10 +93,10 @@ Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt
 | Send interception | Smalltalk `doesNotUnderstand`, Ruby `method_missing`, Python `__getattr__`, JS `Proxy` | Absence becomes a live code path; proxies/DSLs for free, cache never records a miss. |
 | Sealed / no runtime add | Java, Rust, Wren | Method set fixed post-load; fully cacheable, devirtualizable. |
 
-**Syntax.** Ruby `class C; define_method(:m){…}; end` · Python `setattr(C,'m',fn)` · Smalltalk `doesNotUnderstand: aMessage` · Phalcom `perform(#sel, args)` / `doesNotUnderstand(_)` / `SEND_DYNAMIC` · JS `new Proxy(t,{get})`.
+**Syntax.** Ruby `class C; define_method(:m){…}; end` · Python `setattr(C,'m',fn)` · Smalltalk `doesNotUnderstand: aMessage` · Telos `perform(#sel, args)` / `doesNotUnderstand(_)` / `SEND_DYNAMIC` · JS `new Proxy(t,{get})`.
 **Impl.** Reify the failed/dynamic send as a `Message` (selector symbol + args); the hook fires on negative lookup, so the inline cache can't cache absence. See [dispatch.md](dispatch.md#missing-method-hooks) for the dNU/proxy interaction in full.
-**Hazard — reflection/open-classes ⊗ optimization.** Same crown wound as pervasive reflection: `method_missing`/monkey-patch/`eval` mean any call site can go megamorphic and any class version can change under a cached send; ties [performance.md](performance.md) and the IC ⊗ mutable-hierarchy hazard. Phalcom keeps dNU but defers IC population so adding caches later isn't a redesign. → overlay
-**Hazard — eval/dynamic-codegen ⊗ security. (CROWN JEWEL)** Compiling or `eval`-ing a string built from runtime (esp. external) data is a code-injection vector — the metaprogramming analogue of SQL injection. Phalcom has no surface `eval` today; `perform` takes *interned selector symbols only*, not arbitrary source, which is a deliberate narrowing of this attack surface. Any future `eval` must treat its input as untrusted. Ties [security.md](security.md). → overlay
+**Hazard — reflection/open-classes ⊗ optimization.** Same crown wound as pervasive reflection: `method_missing`/monkey-patch/`eval` mean any call site can go megamorphic and any class version can change under a cached send; ties [performance.md](performance.md) and the IC ⊗ mutable-hierarchy hazard. Telos keeps dNU but defers IC population so adding caches later isn't a redesign. → overlay
+**Hazard — eval/dynamic-codegen ⊗ security. (CROWN JEWEL)** Compiling or `eval`-ing a string built from runtime (esp. external) data is a code-injection vector — the metaprogramming analogue of SQL injection. Telos has no surface `eval` today; `perform` takes *interned selector symbols only*, not arbitrary source, which is a deliberate narrowing of this attack surface. Any future `eval` must treat its input as untrusted. Ties [security.md](security.md). → overlay
 **Hazard — monkey-patch ⊗ load-order determinism.** Two libraries reopening the same core class make behavior depend on require order; last patch wins, non-locally, with no diagnostic.
 
 ## Annotations / attributes / decorators
@@ -105,10 +105,10 @@ Orienting fact for a message-passing runtime (Phalcom): reflection is not a bolt
 | Runtime-visible metadata | Java `@Ann`(RUNTIME), C# `[Attr]`, Python `@deco` | Read via reflection at runtime; enables frameworks, costs a reflective scan. |
 | Compile-time / erased | Java `SOURCE`-retention, Rust `#[derive]`/attribute macros | Consumed by the compiler/macro; zero runtime footprint. |
 | Executable decorators | Python `@deco` (wraps), TS decorators | Decorator *is* a function that rewrites the decorated object at def time. |
-| Language-blessed attributes | Rust `#[…]`, Phalcom `@attr` | Fixed set with compiler meaning (`#[repr]`, `@construct`/`@get`/`@set`). |
+| Language-blessed attributes | Rust `#[…]`, Telos `@attr` | Fixed set with compiler meaning (`#[repr]`, `@construct`/`@get`/`@set`). |
 
-**Syntax.** Python `@deco` above `def` · Java `@Retention(RUNTIME) @interface A` · C# `[Obsolete]` · Rust `#[derive(Clone)]` / `#[attr]` · Phalcom `@construct` / `@get` / `@set` (planned relationship to hand-written accessors TBD).
-**Impl.** Attribute parsed as metadata attached to the AST node; either (a) lowered by a macro/derive at [compiler.md](compiler.md) expand time into generated members, or (b) serialized into class metadata for runtime reflection. Phalcom `@` is lexically distinct from `#` (symbols) and `::` (`Family`).
+**Syntax.** Python `@deco` above `def` · Java `@Retention(RUNTIME) @interface A` · C# `[Obsolete]` · Rust `#[derive(Clone)]` / `#[attr]` · Telos `@construct` / `@get` / `@set` (planned relationship to hand-written accessors TBD).
+**Impl.** Attribute parsed as metadata attached to the AST node; either (a) lowered by a macro/derive at [compiler.md](compiler.md) expand time into generated members, or (b) serialized into class metadata for runtime reflection. Telos `@` is lexically distinct from `#` (symbols) and `::` (`Family`).
 **Hazard — attribute processing order ⊗ determinism.** Stacked decorators/derives apply in an order the source doesn't make obvious (Python bottom-up; multiple derives unspecified inter-order); two attributes that both rewrite the same member give order-dependent results. → overlay
 **Hazard — runtime-retained attributes ⊗ cost.** RUNTIME retention forces a reflective metadata scan on the hot path (annotation-driven DI/serialization); the "declarative" feature is a hidden reflective lookup. See [performance.md](performance.md).
 

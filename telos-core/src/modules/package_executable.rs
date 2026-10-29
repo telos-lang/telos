@@ -1,0 +1,815 @@
+//! Executable package artifacts: `slotmap.telosc` over `universe.telosc`.
+//!
+//! A full package artifact is the compiler-only package container
+//! ([`super::package_artifact`]) plus one `EXECUTABLE` section holding the
+//! portable bytecode of exactly the package-owned modules. Its lifecycle is:
+//!
+//! ```text
+//! build:   PackageCompilerImage ─► compiler sections
+//!          package program over Universe + dependency VM ─► ExecutableImageV1 (package scope)
+//! load:    dependency + package containers ─► prefix-admitted composition over Universe
+//!          EXECUTABLE ─► package-scoped executable validation
+//! install: Universe VM ─► package module objects from loaded linkage
+//!          ─► initializers from portable prototypes ─► Universe → dependencies → package
+//! ```
+//!
+//! Stable owners inside the executable resolve through an
+//! [`ArtifactIdentityScope`] bound to the composed project catalog, so Universe
+//! references land on generation-zero objects and package references on the
+//! package generation. No package source is read after `build`.
+
+use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
+use super::compile::{CompiledModule, CompiledProgram};
+use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_and_compiled};
+use super::package_image::PackageCompilerImage;
+use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
+use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
+use crate::artifact::validate::ValidatedExecutableImage;
+use crate::vm::VM;
+use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+use telos_compiler_artifact::executable::staging::StagedExecutableSectionV1;
+use telos_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
+use telos_compiler_artifact::identity::TeloscPackageIdentity;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::section::{SectionFlags, SectionKind};
+use telos_modules::ExternalModuleAuthority as _;
+use telos_modules::{ModuleComponent, ModuleId, ProjectUniverse, ResolvedProjectId, TrustedPackageResolver, ValidatedPackageAuthorityReceipt};
+use telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
+use telos_semantic::metadata::stable_identity::to_stable_module;
+use telos_type_meta::allocation::AllocationBudget;
+use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::Arc;
+
+fn total_budget(limits: &ValidationLimits) -> AllocationBudget {
+    AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX))
+}
+
+/// Builds a full compiler + executable package artifact for `project_root`.
+///
+/// Package source is read here and only here. Universe authority comes from
+/// `universe` and each dependency package from its artifact bytes in
+/// `dependencies`, both for compilation and for the disposable capture VM. A
+/// `Archon.toml` dependency binds to the dependency artifact of the same
+/// package name, never to its source. The package's own captured bytecode is
+/// never executed during the build; dependency initializers run once in the
+/// capture VM so their runtime objects exist.
+pub fn build_full_package_telosc(
+    project_root: impl AsRef<Path>,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    limits: &ValidationLimits,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    build_full_package_telosc_with_options(project_root, universe, dependencies, limits, &PackageBuildOptions::default())
+}
+
+/// Like [`build_full_package_telosc`], with explicit presentation `options`.
+pub fn build_full_package_telosc_with_options(
+    project_root: impl AsRef<Path>,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let project_root = project_root.as_ref();
+    let prefix = admit_package_set(dependencies, universe, limits)?;
+    let image = PackageCompilerImage::capture_from_base(
+        project_root,
+        Arc::clone(&prefix.base),
+        Arc::new(universe.header().clone()),
+        Arc::clone(universe.availability()),
+        limits,
+    )
+    .map_err(TeloscArtifactError::PackageCompilerImage)?;
+    freeze_full_package(image, prefix, universe, limits, options)
+}
+
+/// A package graph resolved before compilation.
+///
+/// Built by the toolchain plan executor from a validated plan: Archon already
+/// chose every package, version, alias, and source-versus-artifact realization.
+/// Building from it never reads a `Archon.toml` or resolves a dependency.
+pub(crate) struct ResolvedPackageGraph {
+    /// Every node of the graph; edge targets index this list.
+    pub(crate) specs: Vec<telos_modules::ResolvedProjectSpec>,
+    /// Position of the package to build in `specs`. Must be source-realized.
+    pub(crate) root: usize,
+    /// Bytes of every artifact node, authenticated by the caller.
+    pub(crate) dependency_artifacts: Vec<Vec<u8>>,
+}
+
+/// Admits the graph's dependency artifacts and captures the root package's
+/// compiler image over them, reading source only for the root.
+fn capture_resolved_graph(
+    graph: &ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
+    let prefix = admit_package_set(&graph.dependency_artifacts, universe, limits)?;
+    let root_spec = graph
+        .specs
+        .get(graph.root)
+        .ok_or(TeloscArtifactError::Capability("resolved package graph has no root node"))?;
+    let telos_modules::ResolvedProjectRealization::Source { source_root, entry, .. } = &root_spec.realization else {
+        return Err(TeloscArtifactError::Capability("resolved package graph root must be realized from source"));
+    };
+    let entry_path = entry
+        .clone()
+        .ok_or(TeloscArtifactError::Capability("resolved package graph root has no entry module"))?;
+    let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
+
+    let mut projects = prefix.base.projects().as_ref().clone();
+    let ids = projects.register_resolved_project_graph(&graph.specs).map_err(TeloscArtifactError::Project)?;
+    let project = ids[graph.root];
+    let image = PackageCompilerImage::capture_from_resolved_root(
+        super::package_image::ResolvedPackageRoot {
+            projects,
+            project,
+            package_name,
+            package_version,
+            entry_path,
+            source_root,
+        },
+        Arc::clone(&prefix.base),
+        Arc::new(universe.header().clone()),
+        Arc::clone(universe.availability()),
+        limits,
+    )
+    .map_err(TeloscArtifactError::PackageCompilerImage)?;
+    Ok((image, prefix))
+}
+
+/// Builds a full package artifact from an already-resolved package graph.
+///
+/// Equivalent to [`build_full_package_telosc`] for the same Universe, source,
+/// and dependency artifacts, except that the project graph comes from `graph`
+/// instead of a `Archon.toml` and dependency resolution.
+pub(crate) fn build_full_package_telosc_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    freeze_full_package(image, prefix, universe, limits, options)
+}
+
+/// Extracts the documentation and documentation diagnostics of a resolved
+/// package graph's root package.
+///
+/// Runs the same capture as a build and retains every documented declaration,
+/// but compiles no executable. The returned section is exactly what an
+/// artifact built with [`DocumentationRetentionV1::All`] would embed.
+pub(crate) fn document_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<super::package_documentation::PackageDocumentation, TeloscArtifactError> {
+    use super::package_documentation::{ArtifactPresentationPolicy, PackageDocDiagnostic, PackageDocumentation, line_column, load_artifact_presentation};
+    use telos_compiler_artifact::presentation::DocumentationRetentionV1;
+
+    let (image, _prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    let built = build_package_telosc_with_options(
+        &image,
+        limits,
+        &PackageBuildOptions {
+            documentation: DocumentationRetentionV1::All,
+        },
+    )?;
+    let section = load_artifact_presentation(&built.bytes, ArtifactPresentationPolicy::Documentation, limits)?
+        .ok_or(TeloscArtifactError::Capability("documentation build produced no presentation section"))?;
+    let mut diagnostics = Vec::new();
+    for (module, module_diagnostics) in image.documentation.diagnostics() {
+        let text = image.sources.get(module).map(|unit| unit.text.as_ref()).unwrap_or("");
+        let path = module.path.components().iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
+        let mut ordered = module_diagnostics.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|diagnostic| diagnostic.range.start);
+        for diagnostic in ordered {
+            let (line, column) = line_column(text, diagnostic.range.start);
+            diagnostics.push(PackageDocDiagnostic {
+                module: path.clone(),
+                code: diagnostic.code.as_str().to_owned(),
+                severity: format!("{:?}", diagnostic.severity).to_lowercase(),
+                message: diagnostic.message.to_string(),
+                line,
+                column,
+            });
+        }
+    }
+    Ok(PackageDocumentation { section, diagnostics })
+}
+
+/// Semantically checks a resolved package graph without building an artifact.
+///
+/// Capture parses, links, and analyzes the root package over the admitted
+/// dependency artifacts and rejects any owned semantic error; nothing is
+/// compiled to bytecode or encoded.
+pub(crate) fn check_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(), TeloscArtifactError> {
+    capture_resolved_graph(&graph, universe, limits).map(|_| ())
+}
+
+/// Compiles and captures the executable half of a package and assembles the
+/// full artifact from the already-built compiler `image`.
+///
+/// Both manifest-driven and resolved-graph builds use the lowering inputs
+/// already projected from the package image's semantic generation.
+fn freeze_full_package(
+    image: PackageCompilerImage,
+    prefix: AdmittedPackageSet,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let (compiler, compiled) = build_package_telosc_with_options_and_compiled(&image, limits, options)?;
+
+    let compiled = &compiled;
+    let project = match &compiled.entry.project {
+        telos_modules::ProjectIdentity::Resolved(project) => *project,
+        _ => return Err(TeloscArtifactError::Capability("package executable entry is not a resolved package project")),
+    };
+    let scope = compiled
+        .modules
+        .keys()
+        .filter(|id| id.project == compiled.entry.project)
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let staged = {
+        let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
+        prefix.install_into(&mut vm).map_err(TeloscArtifactError::ProgramExecution)?;
+        // Publishing scope: package-owned identities export as the exact
+        // published package identity; upstream identities stay as published.
+        let _identity = ArtifactIdentityScope::enter_with_aliases(
+            compiled.project_universe.as_ref(),
+            Some((project, compiler.identity.clone())),
+            vec![image.project],
+        );
+        capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?
+    };
+
+    let executable_limits = ExecutableImageLimitsV1::default();
+    let mut budget = total_budget(limits);
+    let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
+    let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
+    let prefixes = prefix.executable_prefixes(universe, None)?;
+    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &executable_limits)
+        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+
+    let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
+    let mut header = view.header().clone();
+    header.capabilities |= HeaderCapabilities::PORTABLE_EXECUTABLE;
+    header.artifact_digest = ArtifactDigest::ZERO;
+    header.section_count = header
+        .section_count
+        .checked_add(1)
+        .ok_or(TeloscArtifactError::Capability("section count overflow"))?;
+    let mut builder = TeloscContainerBuilder::new(header);
+    for entry in view.directory() {
+        let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
+        builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
+    }
+    builder.add_section(
+        SectionKind::Executable,
+        staged.schema_version(),
+        SectionFlags::REQUIRED,
+        staged.payload().to_vec(),
+    );
+    let bytes = builder.build()?;
+    let parsed = TeloscContainerView::parse(&bytes, limits)?;
+    let mut summary = compiler.summary.clone();
+    summary.capabilities = TeloscCapabilities::full_v1();
+    summary.executable_bytes = staged.payload().len();
+    summary.artifact_digest = *parsed.header().artifact_digest.as_bytes();
+    Ok(BuiltPackageTelosc {
+        bytes,
+        summary,
+        identity: compiler.identity,
+        incremental_graph: compiler.incremental_graph,
+    })
+}
+
+/// Compiles every package module closure in `vm` (Universe plus installed
+/// dependencies) and records the emitted bytecode without running any
+/// package initializer.
+fn capture_package_executable(
+    vm: &mut VM,
+    compiled: &CompiledProgram,
+    scope: BTreeSet<ModuleId>,
+    snapshot: Arc<telos_semantic::snapshot::SemanticSnapshot>,
+) -> Result<StagedExecutableSectionV1, TeloscArtifactError> {
+    vm.materialize_program(compiled).map_err(TeloscArtifactError::ProgramExecution)?;
+    let source = PackageCaptureSource {
+        program: compiled,
+        scope: scope.clone(),
+        snapshot,
+    };
+    let mut capture = ExecutableImageCapture::new(&source);
+    for id in compiled.initialization_order.iter().filter(|id| scope.contains(*id)) {
+        let module = compiled
+            .modules
+            .get(id)
+            .ok_or(TeloscArtifactError::Capability("package module has no source text to compile"))?;
+        let text = module
+            .source_text
+            .as_ref()
+            .ok_or(TeloscArtifactError::Capability("package module has no source text to compile"))?;
+        let source_path = module.source.as_ref().map(|source| source.display_path.clone());
+        let closure = vm.compile_program_module_closure(id, text, compiled).map_err(|error| match error {
+            crate::error::PhError::Compile(error) => TeloscArtifactError::ProgramCompilation(Box::new(ProgramCompilationFailure {
+                error,
+                module: id.clone(),
+                source_text: Arc::clone(text),
+                source_path,
+            })),
+            crate::error::PhError::Parse(error) => TeloscArtifactError::ProgramCompilation(Box::new(ProgramCompilationFailure {
+                error: crate::compiler::lib::CompilerError::Parse(error),
+                module: id.clone(),
+                source_text: Arc::clone(text),
+                source_path,
+            })),
+            error => TeloscArtifactError::ProgramExecution(error),
+        })?;
+        capture.capture_module(vm, &source, id, closure);
+        capture.capture_class_layouts(vm, id);
+    }
+    capture.capture_detached_methods(vm);
+    let image = capture.finish(vm, &source).map_err(TeloscArtifactError::from)?;
+    StagedExecutableSectionV1::from_image(&image).map_err(TeloscArtifactError::Artifact)
+}
+
+/// Atomically writes a full package artifact after re-validating its bytes
+/// over `universe` and the same `dependencies` it was built against.
+pub fn write_full_package_telosc(
+    path: &Path,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    built: &BuiltPackageTelosc,
+) -> Result<(), TeloscArtifactError> {
+    load_package_telosc_from_bytes(&built.bytes, universe, dependencies, &ValidationLimits::default())?;
+    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(&built.bytes)?;
+    temporary.as_file().sync_all()?;
+    temporary.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+/// One package of an admitted package set.
+struct AdmittedPackage {
+    identity: StableProjectRef,
+    project: ResolvedProjectId,
+    metadata: Arc<telos_type_meta::SemanticMetadataBundle>,
+    executable: Option<ValidatedExecutableImage>,
+}
+
+/// Package artifacts composed over one loaded Universe as a single immutable
+/// semantic base. `packages` is in dependency (installation) order.
+struct AdmittedPackageSet {
+    base: Arc<ComposedArtifactSemanticBase>,
+    packages: Vec<AdmittedPackage>,
+}
+
+impl AdmittedPackageSet {
+    /// Universe's executable image followed by every package image except
+    /// `excluded`, the prefix a package executable resolves upstream owners in.
+    fn executable_prefixes<'a>(
+        &'a self,
+        universe: &'a LoadedUniverseArtifact,
+        excluded: Option<ResolvedProjectId>,
+    ) -> Result<Vec<&'a ExecutableImageV1>, TeloscArtifactError> {
+        let root = universe.executable().ok_or(TeloscArtifactError::Capability(
+            "package executable requires a Universe artifact with a portable executable",
+        ))?;
+        Ok(std::iter::once(root.image())
+            .chain(
+                self.packages
+                    .iter()
+                    .filter(|package| Some(package.project) != excluded)
+                    .filter_map(|package| package.executable.as_ref().map(ValidatedExecutableImage::image)),
+            )
+            .collect())
+    }
+
+    /// Installs and initializes every package in dependency order.
+    fn install_into(&self, vm: &mut VM) -> crate::error::PhResult<()> {
+        for package in &self.packages {
+            install_package(&self.base, package, vm)?;
+        }
+        Ok(())
+    }
+}
+
+/// Receipt issuer for artifacts whose bytes this process just authenticated
+/// by digest; each binds exactly one stable identity to one project.
+struct ArtifactDigestResolver {
+    claims: Vec<(StableProjectRef, ArtifactDigest, ResolvedProjectId)>,
+}
+
+impl TrustedPackageResolver for ArtifactDigestResolver {
+    fn package_authority_receipt(&self, stable_project: &StableProjectRef) -> Option<ValidatedPackageAuthorityReceipt> {
+        self.claims
+            .iter()
+            .find(|(identity, ..)| identity == stable_project)
+            .and_then(|(identity, digest, project)| ValidatedPackageAuthorityReceipt::from_trusted_resolver(identity.clone(), *digest, *project))
+    }
+}
+
+/// Admits package artifacts over `universe` without reading package source.
+///
+/// Every artifact receives a project in one catalog extending Universe's and
+/// a digest-bound authority receipt; the compiler sections are then composed
+/// in dependency order, each resolving external owners only against the
+/// generations before it. Each `EXECUTABLE` section is validated against its
+/// exact module scope and against Universe plus the other packages' images.
+fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<AdmittedPackageSet, TeloscArtifactError> {
+    struct Claim {
+        identity: StableProjectRef,
+        project: ResolvedProjectId,
+        scope: BTreeSet<StableModuleRef>,
+    }
+    let mut budget = total_budget(limits);
+    let mut projects: ProjectUniverse = universe.formal_image.modules().projects().as_ref().clone();
+    // Package projects, admitted here or compiled later over this base, are
+    // numbered by package identity so fingerprints match their builds.
+    let decoded_wires = blobs
+        .iter()
+        .map(|bytes| StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging))
+        .collect::<Result<Vec<_>, _>>()?;
+    let order = admission_order(&decoded_wires)?;
+    let publishing_index = order.iter().position(|index| *index + 1 == blobs.len());
+    let blobs = order.iter().map(|index| &blobs[*index]).collect::<Vec<_>>();
+    let mut decoded_wires = decoded_wires.into_iter().map(Some).collect::<Vec<_>>();
+    let mut wires = Vec::with_capacity(blobs.len());
+    let mut claims = Vec::with_capacity(blobs.len());
+    let mut resolver = ArtifactDigestResolver {
+        claims: Vec::with_capacity(blobs.len()),
+    };
+    for index in &order {
+        let wire = decoded_wires[*index]
+            .take()
+            .ok_or(TeloscArtifactError::Capability("package artifact admitted twice"))?;
+        let (package, version) = match wire.package_identity() {
+            TeloscPackageIdentity::Package { package, version } => (package.to_string(), version.to_string()),
+            _ => return Err(TeloscArtifactError::Capability("package artifact must carry a package identity")),
+        };
+        let world = wire.module_world();
+        let root = world
+            .modules
+            .get(world.entry.0 as usize)
+            .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?;
+        let identity = root.identity.project.clone();
+        let scope = world
+            .modules
+            .iter()
+            .map(|module| module.identity.clone())
+            .collect::<BTreeSet<StableModuleRef>>();
+        let digest = wire.artifact_digest();
+        let namespace = ModuleComponent::from_identifier(&package).map_err(|_| TeloscArtifactError::Capability("package name is not a valid namespace"))?;
+        let uri = format!(
+            "telos-artifact://{package}@{version}/{}",
+            digest.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        );
+        let project = projects
+            .register_artifact_package(&package, &version, namespace, &uri)
+            .map_err(TeloscArtifactError::Project)?;
+        if claims.iter().any(|claim: &Claim| claim.project == project || claim.identity == identity) {
+            return Err(TeloscArtifactError::Capability("package artifact set admits one artifact twice"));
+        }
+        resolver.claims.push((identity.clone(), digest, project));
+        claims.push(Claim { identity, project, scope });
+        wires.push(wire);
+    }
+    for (identity, digest, _) in &resolver.claims {
+        projects
+            .register_trusted_package_authority(identity, Some(*digest), &resolver)
+            .map_err(TeloscArtifactError::PackageAuthority)?;
+    }
+
+    // The last blob is the publishing package (the run target, or the
+    // nearest dependency of a build); admission order may have moved it.
+    let publishing = publishing_index
+        .and_then(|index| claims.get(index))
+        .map(|claim| (claim.project, claim.identity.clone()));
+    let _identity = ArtifactIdentityScope::enter(&projects, publishing);
+    let base = StagedTeloscCompilerWire::compose_artifact_semantic_base_over_projects(
+        wires,
+        Arc::clone(&universe.formal_image),
+        &projects,
+        &resolver,
+        limits,
+        &mut budget,
+    )
+    .map_err(TeloscArtifactError::Staging)?;
+
+    let mut decoded = Vec::with_capacity(blobs.len());
+    for bytes in blobs.iter().copied() {
+        let container = TeloscContainerView::parse(bytes, limits)?;
+        let metadata = {
+            use telos_compiler_artifact::metadata::{MetadataPreflightLimits, MetadataSectionV1};
+            let payload = container
+                .require_section(SectionKind::Metadata)
+                .map_err(telos_compiler_artifact::ArtifactError::from)?;
+            let section = MetadataSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?;
+            let preflight = MetadataPreflightLimits {
+                max_metadata_bytes: usize::try_from(limits.max_metadata_bytes).unwrap_or(usize::MAX),
+                max_token_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
+                max_container_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
+                max_nesting_depth: u16::try_from(limits.max_recursion_depth).unwrap_or(u16::MAX),
+            };
+            let digest = *container.header().package_identity.digest().as_bytes();
+            Arc::new(section.decode_bundle_with_allocation_budget(&preflight, &telos_type_meta::ValidationLimits::default(), &digest, &mut budget)?)
+        };
+        let executable = if container.header().capabilities.contains(HeaderCapabilities::PORTABLE_EXECUTABLE) {
+            let payload = container
+                .require_section(SectionKind::Executable)
+                .map_err(telos_compiler_artifact::ArtifactError::from)?;
+            Some(Arc::new(ExecutableImageV1::decode(
+                payload,
+                limits,
+                &ExecutableImageLimitsV1::default(),
+                &mut budget,
+            )?))
+        } else {
+            None
+        };
+        decoded.push((metadata, executable));
+    }
+
+    let root = universe.executable().ok_or(TeloscArtifactError::Capability(
+        "package executable requires a Universe artifact with a portable executable",
+    ))?;
+    let mut packages = Vec::with_capacity(blobs.len());
+    for (index, (claim, (metadata, executable))) in claims.iter().zip(&decoded).enumerate() {
+        let executable = match executable {
+            Some(image) => {
+                let prefixes = std::iter::once(root.image())
+                    .chain(
+                        decoded
+                            .iter()
+                            .enumerate()
+                            .filter(|(other, _)| *other != index)
+                            .filter_map(|(_, (_, image))| image.as_deref()),
+                    )
+                    .collect::<Vec<_>>();
+                Some(
+                    crate::artifact::validate::validate_package_executable_image(
+                        Arc::clone(image),
+                        &claim.scope,
+                        &prefixes,
+                        &ExecutableImageLimitsV1::default(),
+                    )
+                    .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
+                )
+            }
+            None => None,
+        };
+        packages.push(AdmittedPackage {
+            identity: claim.identity.clone(),
+            project: claim.project,
+            metadata: Arc::clone(metadata),
+            executable,
+        });
+    }
+
+    let generation_of = |project: ResolvedProjectId| {
+        base.generations().iter().position(|generation| {
+            generation
+                .modules
+                .interfaces()
+                .keys()
+                .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(project))
+        })
+    };
+    let mut ordered = Vec::with_capacity(packages.len());
+    for package in packages {
+        let generation = generation_of(package.project).ok_or(TeloscArtifactError::Capability("composed base has no package generation"))?;
+        ordered.push((generation, package));
+    }
+    ordered.sort_by_key(|(generation, _)| *generation);
+    Ok(AdmittedPackageSet {
+        base: Arc::new(base),
+        packages: ordered.into_iter().map(|(_, package)| package).collect(),
+    })
+}
+
+/// Orders decoded package wires so every package is admitted after the
+/// packages it references, ties broken by stable project identity.
+///
+/// Project ids come from package identity, not from this order; the order
+/// only makes admission deterministic and independent of `--dep` order.
+fn admission_order(wires: &[StagedTeloscCompilerWire]) -> Result<Vec<usize>, TeloscArtifactError> {
+    let identities = wires
+        .iter()
+        .map(|wire| {
+            let world = wire.module_world();
+            world
+                .modules
+                .get(world.entry.0 as usize)
+                .map(|root| root.identity.project.clone())
+                .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let dependencies = wires
+        .iter()
+        .map(|wire| {
+            let external = &wire.module_world().external_projects;
+            (0..identities.len()).filter(|other| external.contains(&identities[*other])).collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let mut order = Vec::with_capacity(wires.len());
+    let mut admitted = vec![false; wires.len()];
+    while order.len() < wires.len() {
+        let next = (0..wires.len())
+            .filter(|index| !admitted[*index] && dependencies[*index].iter().all(|dependency| admitted[*dependency]))
+            .min_by(|left, right| identities[*left].cmp(&identities[*right]))
+            .ok_or(TeloscArtifactError::Capability("package artifact set has a dependency cycle"))?;
+        admitted[next] = true;
+        order.push(next);
+    }
+    Ok(order)
+}
+
+/// Installs and initializes one admitted package generation in `vm`.
+///
+/// Package module objects are rebuilt from the loaded linked authority;
+/// initializers come only from the portable executable image.
+fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedPackage, vm: &mut VM) -> crate::error::PhResult<()> {
+    let executable = package
+        .executable
+        .as_ref()
+        .ok_or_else(|| crate::error::RuntimeError::Internal("package artifact has no executable section".into()))?;
+    let generation = base
+        .generations()
+        .iter()
+        .find(|generation| {
+            generation
+                .modules
+                .interfaces()
+                .keys()
+                .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
+        })
+        .ok_or_else(|| crate::error::RuntimeError::Internal("composed base has no package generation".into()))?;
+    let linked = generation.modules.linked();
+    let program = CompiledProgram {
+        compile_mode: crate::compiler::attributes::CompileMode::Debug,
+        project_universe: Arc::clone(base.projects()),
+        linked: Arc::new(telos_modules::ExecutableLinkedProgram::from_artifact_generation(linked.as_ref().clone())),
+        modules: linked
+            .modules
+            .iter()
+            .map(|(id, module)| {
+                let lowering = Arc::new(super::semantic_lowering::ModuleLoweringSemantics::new(id.clone()));
+                (id.clone(), super::compile::compile_module(id.clone(), module, None, None, lowering))
+            })
+            .collect::<std::collections::BTreeMap<ModuleId, CompiledModule>>(),
+        entry: linked.entry.clone(),
+        initialization_order: linked.initialization_order.clone(),
+        semantic_metadata: Some(Arc::clone(&package.metadata)),
+    };
+    let _identity = ArtifactIdentityScope::enter(base.projects().as_ref(), Some((package.project, package.identity.clone())));
+    vm.materialize_program(&program)?;
+    crate::artifact::materialize::install_package_executable(vm, executable)
+}
+
+/// One package artifact admitted over a loaded Universe artifact and the
+/// dependency package artifacts it was compiled against.
+pub struct LoadedPackageArtifact {
+    /// Exact stable package identity bound by the artifact digest.
+    pub identity: StableProjectRef,
+    /// Native project allocated for the package in the composed catalog.
+    pub project: ResolvedProjectId,
+    set: AdmittedPackageSet,
+}
+
+/// Reads and admits a package artifact from disk; see [`load_package_telosc_from_bytes`].
+pub fn load_package_telosc(
+    path: &Path,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[std::path::PathBuf],
+    limits: &ValidationLimits,
+) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
+    let dependencies = dependencies.iter().map(std::fs::read).collect::<Result<Vec<_>, _>>()?;
+    load_package_telosc_from_bytes(&std::fs::read(path)?, universe, &dependencies, limits)
+}
+
+/// Admits a package artifact over `universe` and its `dependencies` without
+/// reading package source.
+///
+/// The compiler sections of all artifacts are composed with Universe through
+/// prefix authority; a present `EXECUTABLE` section is validated against the
+/// package's exact module scope and its upstream images.
+pub fn load_package_telosc_from_bytes(
+    bytes: &[u8],
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    limits: &ValidationLimits,
+) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
+    let mut blobs = dependencies.to_vec();
+    blobs.push(bytes.to_vec());
+    let set = admit_package_set(&blobs, universe, limits)?;
+    let target = {
+        let mut budget = total_budget(limits);
+        let wire = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging)?;
+        let world = wire.module_world();
+        world
+            .modules
+            .get(world.entry.0 as usize)
+            .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?
+            .identity
+            .project
+            .clone()
+    };
+    let project = set
+        .packages
+        .iter()
+        .find(|package| package.identity == target)
+        .map(|package| package.project)
+        .ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
+    Ok(LoadedPackageArtifact {
+        identity: target,
+        project,
+        set,
+    })
+}
+
+impl LoadedPackageArtifact {
+    /// Whether the artifact carries installable package bytecode.
+    pub fn is_executable(&self) -> bool {
+        self.target().executable.is_some()
+    }
+
+    fn target(&self) -> &AdmittedPackage {
+        self.set
+            .packages
+            .iter()
+            .find(|package| package.project == self.project)
+            .expect("admitted package set contains its target")
+    }
+
+    /// Installs and initializes the dependency packages and then this
+    /// package in `vm`.
+    ///
+    /// `vm` must come from [`LoadedUniverseArtifact::new_vm`]: Universe is
+    /// already initialized, so every package initializes strictly after its
+    /// dependencies.
+    pub fn install_into(&self, vm: &mut VM) -> crate::error::PhResult<()> {
+        self.set.install_into(vm)
+    }
+
+    /// Resolves the documentation retained in `bytes`, the artifact this
+    /// package was loaded from, to canonical owners.
+    ///
+    /// Reads nothing under [`super::package_documentation::ArtifactPresentationPolicy::Ignore`].
+    /// Never needs package source: the section is self-contained (`TLD-I8`).
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`super::package_documentation::load_artifact_documentation_index`].
+    pub fn documentation(
+        &self,
+        bytes: &[u8],
+        policy: super::package_documentation::ArtifactPresentationPolicy,
+        limits: &ValidationLimits,
+    ) -> Result<Option<telos_semantic::documentation::DocumentationIndex>, TeloscArtifactError> {
+        super::package_documentation::load_artifact_documentation_index(
+            bytes,
+            policy,
+            limits,
+            self.set.base.projects().as_ref(),
+            Some((self.project, self.identity.clone())),
+        )
+    }
+
+    /// Stable identities of the package modules this artifact owns.
+    pub fn modules(&self) -> Vec<StableModuleRef> {
+        let target = self.target();
+        target
+            .executable
+            .as_ref()
+            .map(|executable| executable.image().modules.iter().map(|module| module.identity.clone()).collect())
+            .unwrap_or_else(|| {
+                let _identity = ArtifactIdentityScope::enter(self.set.base.projects().as_ref(), Some((self.project, self.identity.clone())));
+                self.set
+                    .base
+                    .generations()
+                    .iter()
+                    .flat_map(|generation| {
+                        generation
+                            .modules
+                            .interfaces()
+                            .keys()
+                            .filter(|id| id.project == telos_modules::ProjectIdentity::Resolved(self.project))
+                            .map(to_stable_module)
+                            .collect::<Vec<_>>()
+                    })
+                    .collect()
+            })
+    }
+}

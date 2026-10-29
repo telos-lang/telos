@@ -1,6 +1,6 @@
 # Task 3 — Implicit `self`, Field Semantics, and Unqualified Name Resolution
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Depends on:** Tasks 1–2
 > **Must finish before:** Tasks 4–6
 > **Primary objective:** Add implicit receiver capability for ordinary selectors, source fields, implementation fields, and implementation selectors while preserving lexical shadowing and global/module resolution.
@@ -24,7 +24,7 @@ _$foo(...)   implementation method send to self
 
 Examples:
 
-```phalcom
+```telos
 _items
 _items.map(fn)
 _callback()
@@ -35,7 +35,7 @@ _$at(index)
 
 They correspond conceptually to:
 
-```phalcom
+```telos
 self._items
 self._items.map(fn)
 self._callback()
@@ -65,7 +65,7 @@ This order is critical. A local named `map` must shadow a method `map`; a known 
 
 Explicit `self` remains legal and is the disambiguation mechanism:
 
-```phalcom
+```telos
 self.foo
 self.foo(value)
 self.foo = value
@@ -83,29 +83,29 @@ Implicit `self` is convenience, not a replacement.
 Primary:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/state.rs
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/state.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 Potential VM/compiler helpers:
 
 ```text
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/module.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/module.rs
 ```
 
 Use existing module/global resolution helpers where possible. Do not create a second global-name model only for implicit `self`.
 
-Tests likely live in compiler/parser modules and `.ph` integration fixtures. Discover exact locations:
+Tests likely live in compiler/parser modules and `.telos` integration fixtures. Discover exact locations:
 
 ```bash
-rg -n "UndefinedVariable|resolve_local|resolve_upvalue|GetGlobal|SetGlobal|Expr::Var|Expr::Call" phalcom-core/src/compiler
-rg -n "implicit self|self\\." phalcom-core/tests phalcom-ast/tests docs/forge
+rg -n "UndefinedVariable|resolve_local|resolve_upvalue|GetGlobal|SetGlobal|Expr::Var|Expr::Call" telos-core/src/compiler
+rg -n "implicit self|self\\." telos-core/tests telos-ast/tests docs/forge
 ```
 
 ---
@@ -114,7 +114,7 @@ rg -n "implicit self|self\\." phalcom-core/tests phalcom-ast/tests docs/forge
 
 The current parser/compiler behavior can interpret `foo(x)` as loading `foo` and then calling the resulting callable. That is insufficient once `foo(x)` may mean either a local callable or an implicit send to `self`.
 
-Do not resolve this ambiguity in the parser by inspecting currently declared methods. Phalcom is dynamic and methods can be replaced/added reflectively.
+Do not resolve this ambiguity in the parser by inspecting currently declared methods. Telos is dynamic and methods can be replaced/added reflectively.
 
 Add an AST form that preserves the syntactic fact that there was no explicit receiver.
 
@@ -136,7 +136,7 @@ pub enum Expr {
 
 Parser behavior:
 
-```phalcom
+```telos
 foo(x)
 ```
 
@@ -144,7 +144,7 @@ becomes `Expr::UnqualifiedCall`.
 
 Explicit receiver:
 
-```phalcom
+```telos
 obj.foo(x)
 ```
 
@@ -152,7 +152,7 @@ remains `Expr::MethodCall`.
 
 A parenthesized/local expression call such as:
 
-```phalcom
+```telos
 (blockExpr)(x)
 ```
 
@@ -164,7 +164,7 @@ continues through the existing generic callable path if supported.
 
 Implicit `self` must work in:
 
-```phalcom
+```telos
 class C {
   helper(_ x) { ... }
 
@@ -254,7 +254,7 @@ The implicit selector for bare `foo` is getter selector `foo`, not zero-argument
 
 For:
 
-```phalcom
+```telos
 foo(arg1, label: arg2)
 ```
 
@@ -266,7 +266,7 @@ If `foo` resolves to a lexical or known-global value, compile the value and invo
 
 A local callable must win:
 
-```phalcom
+```telos
 let foo = { x => x + 1 }
 foo(3)
 ```
@@ -277,7 +277,7 @@ must not dispatch `self.foo(_)`.
 
 Compile as:
 
-```phalcom
+```telos
 self.foo(arg1, label: arg2)
 ```
 
@@ -295,7 +295,7 @@ Use the current top-level behavior. If current language treats this as undefined
 
 For:
 
-```phalcom
+```telos
 name = value
 ```
 
@@ -321,7 +321,7 @@ Do not allow a `const` local/upvalue/global to fall through into a setter. A lex
 
 Example:
 
-```phalcom
+```telos
 class C {
   name=(put value) { ... }
 
@@ -356,7 +356,7 @@ Token::ImplementationFieldIdentifier(name) => Expr::Field {
 
 After returning that primary expression, existing postfix parsing handles:
 
-```phalcom
+```telos
 _field.map(fn)
 _field.call(x)
 _field(x)
@@ -376,14 +376,14 @@ The language model treats fields as direct storage rather than public selectors.
 
 Allow:
 
-```phalcom
+```telos
 self._field
 self.__field
 ```
 
 Reject:
 
-```phalcom
+```telos
 other._field
 other.__field
 ```
@@ -399,7 +399,7 @@ fields are direct receiver state; only `self._field` is valid
 
 The internal implementation selector syntax is different:
 
-```phalcom
+```telos
 other._$rawAt(index)
 ```
 
@@ -421,7 +421,7 @@ Implicit receiver applies in `@class` methods/getters/setters too.
 
 Example:
 
-```phalcom
+```telos
 class Registry {
   @class
   _items = List.new()
@@ -437,7 +437,7 @@ class Registry {
 
 Ordinary unresolved method:
 
-```phalcom
+```telos
 @class
 run() {
   helper()
@@ -446,7 +446,7 @@ run() {
 
 means:
 
-```phalcom
+```telos
 self.helper()
 ```
 
@@ -462,7 +462,7 @@ Constructors use the same implicit receiver rules.
 
 Example:
 
-```phalcom
+```telos
 @constructor
 new(_ value) {
   _value = value
@@ -480,14 +480,14 @@ Preserve existing constructor restrictions on `const` field writes and initializ
 
 Do **not** make:
 
-```phalcom
+```telos
 [index]
 [index] = value
 ```
 
 mean:
 
-```phalcom
+```telos
 self[index]
 self[index] = value
 ```
@@ -496,7 +496,7 @@ Bracket expressions have other syntactic roles and the ambiguity is unnecessary.
 
 Explicit receiver remains required:
 
-```phalcom
+```telos
 self[index]
 self[index] = value
 ```
@@ -533,7 +533,7 @@ The exact helper type may differ, but resolution order must be one shared invari
 
 ### 15.1 Field postfix regression
 
-```phalcom
+```telos
 class C {
   _items
   _callback
@@ -550,7 +550,7 @@ Verify these parse as field primary + postfix, never underscore methods.
 
 ### 15.2 Implicit getter
 
-```phalcom
+```telos
 class C {
   value => 42
   test() => value
@@ -561,7 +561,7 @@ Equals explicit `self.value`.
 
 ### 15.3 Implicit method
 
-```phalcom
+```telos
 class C {
   inc(_ x) => x + 1
   test() => inc(41)
@@ -572,7 +572,7 @@ Returns `42`.
 
 ### 15.4 Local shadows method
 
-```phalcom
+```telos
 class C {
   run(_ x) => 100
 
@@ -595,7 +595,7 @@ Use `List`, `Map`, or a test-defined top-level binding and verify bare reference
 
 ### 15.7 Implicit setter
 
-```phalcom
+```telos
 class C {
   _value
   value=(put v) { _value = v }
@@ -613,7 +613,7 @@ Verify `const value` reassignment remains a const error even if class has a sett
 
 ### 15.9 Nested block inherits self
 
-```phalcom
+```telos
 class C {
   helper(_ x) => x + 1
   test() {
@@ -628,7 +628,7 @@ Add an `@class` fixture.
 
 ### 15.11 Foreign field rejection
 
-```phalcom
+```telos
 other._field
 other.__field
 ```
@@ -642,8 +642,8 @@ must fail with the intended diagnostic.
 Targeted:
 
 ```bash
-cargo test -p phalcom-ast
-cargo test -p phalcom-core compiler
+cargo test -p telos-ast
+cargo test -p telos-core compiler
 ```
 
 Full:
@@ -657,7 +657,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 Audit for remaining follower-token field heuristics:
 
 ```bash
-rg -n "peek_next.*_|starts_with\\(\"_\"\\)|starts_with\\('_'\\)" phalcom-ast/src/parser.rs phalcom-core/src/compiler
+rg -n "peek_next.*_|starts_with\\(\"_\"\\)|starts_with\\('_'\\)" telos-ast/src/parser.rs telos-core/src/compiler
 ```
 
 Any remaining prefix check must have a reason unrelated to distinguishing field versus method namespace.

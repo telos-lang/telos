@@ -9,7 +9,7 @@ Scope: read-only diagnosis and solution proposal; no implementation is authorize
 - Program: `LANG005`
 - Checkpoint: `LANG005.C6`
 - Plan/task: `LANG005.C6.P7.T4` — exported generic Family recipe transport; current failure is upstream of runtime transport
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `6e5287af46e7bde7a13fb2cecd37a10f42d6ee80` (`docs: clarify numeric and collection specs`)
 - Working tree: dirty before this packet; 12 tracked files modified and two unrelated untracked documents. No existing work was changed for this packet.
@@ -45,7 +45,7 @@ Only then can the runtime path exercise post-selection validation and materializ
 Command:
 
 ```sh
-RUSTFLAGS='' PHALCOM_CALL_TRACE=1 cargo test -p phalcom-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
+RUSTFLAGS='' TELOS_CALL_TRACE=1 cargo test -p telos-core --test core audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection -- --nocapture
 ```
 
 The trace prints `analyses=0` for every linked Universe and project module, including `proj#2:main`, and reports:
@@ -54,7 +54,7 @@ The trace prints `analyses=0` for every linked Universe and project module, incl
 metadata export callables=1421
 ```
 
-The test then panics at `phalcom-core/tests/core/audit_probes/math.rs:1002` with:
+The test then panics at `telos-core/tests/core/audit_probes/math.rs:1002` with:
 
 ```text
 generic recipe for the public mean call
@@ -67,16 +67,16 @@ The test fails while looking up the recipe in the compiled entry module. It has 
 - Before the exporter wiring correction, `MetadataExporter` received no callable signature table and emitted `semantic_metadata.callables = 0`.
 - That wiring was corrected; the semantic callable-signature table now contains 1,421 entries and the supplied run reports the same export count.
 - Despite the populated signature table, `SemanticSnapshot.callable_analyses` is empty on this package path.
-- Fix A and B1 timing/VM plumbing are reported implemented; `cargo check -p phalcom-core` passes for the current work.
+- Fix A and B1 timing/VM plumbing are reported implemented; `cargo check -p telos-core` passes for the current work.
 - B1's positive metadata path remains unresolved. B2 has not been applied because its fail-closed behavior would not establish the missing positive path.
 
 These statements are user-supplied findings, not independently reproduced by this packet.
 
 ## 6. Minimal reproduction and expected result
 
-The existing test is at `phalcom-core/tests/core/audit_probes/math.rs:986`. Its package source imports `numerics.statistics`, builds a `List<Float>` with `1.0` and `3.0`, and evaluates:
+The existing test is at `telos-core/tests/core/audit_probes/math.rs:986`. Its package source imports `numerics.statistics`, builds a `List<Float>` with `1.0` and `3.0`, and evaluates:
 
-```phalcom
+```telos
 let mean = stats.mean(values.iterator)
 ```
 
@@ -100,18 +100,18 @@ ProgramAnalyzer::discover_and_analyze
 
 Useful live locations:
 
-- Package discovery and snapshot creation: `phalcom-core/src/modules/compile.rs`, `ProgramAnalyzer::discover_and_analyze`.
-- Lowering's dependence on snapshot analyses and metadata export wiring: `phalcom-core/src/modules/compile.rs`, `ProgramCompiler`.
-- Analysis construction, filtering, and publication: `phalcom-semantic/src/session.rs`, especially the update path ending in `SemanticSnapshot::new_with_callable_analyses`.
-- Callable signature export: `phalcom-semantic/src/metadata/export.rs`, `MetadataExporter`.
-- Runtime binding/materialization changes already present in the working tree: `phalcom-core/src/modules/materialize.rs` and VM dispatch files.
-- Reproducer and failing assertion: `phalcom-core/tests/core/audit_probes/math.rs:986-1004`.
+- Package discovery and snapshot creation: `telos-core/src/modules/compile.rs`, `ProgramAnalyzer::discover_and_analyze`.
+- Lowering's dependence on snapshot analyses and metadata export wiring: `telos-core/src/modules/compile.rs`, `ProgramCompiler`.
+- Analysis construction, filtering, and publication: `telos-semantic/src/session.rs`, especially the update path ending in `SemanticSnapshot::new_with_callable_analyses`.
+- Callable signature export: `telos-semantic/src/metadata/export.rs`, `MetadataExporter`.
+- Runtime binding/materialization changes already present in the working tree: `telos-core/src/modules/materialize.rs` and VM dispatch files.
+- Reproducer and failing assertion: `telos-core/tests/core/audit_probes/math.rs:986-1004`.
 
 ## 8. Scoped current changes and preservation boundary
 
 The working tree already contains edits in compiler, runtime, metadata, and semantic files. In particular, `compile.rs`, `materialize.rs`, `metadata/export.rs`, and `session.rs` are modified. The user identifies Fix A and B1 as in-progress work; the supplied trace instrumentation is present in the dirty tree. Preserve all current modifications and unrelated untracked documents. Do not reset, clean, broadly format, or stage the checkout.
 
-Do not infer from `cargo check -p phalcom-core` that call recipes or Family applications were successfully published: the supplied failing test directly shows they were absent in this run.
+Do not infer from `cargo check -p telos-core` that call recipes or Family applications were successfully published: the supplied failing test directly shows they were absent in this run.
 
 ## 9. Evidence classification
 
@@ -144,7 +144,7 @@ The debugger should distinguish these possibilities using the live tree and exis
 ## 11. Attempts already made
 
 - **Exporter wiring (Fix A):** passed the semantic callable-signature table to `MetadataExporter`. Prediction: exported callable metadata would no longer be empty. Observed: 1,421 callables are now reported, but call analyses remain zero and the recipe is absent.
-- **B1 timing/VM plumbing:** user reports the plumbing is implemented and `cargo check -p phalcom-core` passes. Prediction: once the semantic recipe reaches lowering, the runtime will apply it after live Family selection. Observed: this does not establish the positive metadata path; the current test stops before runtime.
+- **B1 timing/VM plumbing:** user reports the plumbing is implemented and `cargo check -p telos-core` passes. Prediction: once the semantic recipe reaches lowering, the runtime will apply it after live Family selection. Observed: this does not establish the positive metadata path; the current test stops before runtime.
 - **B2:** deliberately not applied. The positive recipe path is a prerequisite for judging the fail-closed behavior.
 
 ## 12. Why a local runtime correction is insufficient
@@ -170,7 +170,7 @@ Separate observed facts, causal conclusion, and any remaining uncertainty. If th
 
 The debugging agent confirmed the immediate cause and the limit of the available evidence:
 
-- `ProgramAnalyzer::discover_and_analyze` calls `phalcom_semantic::analyze_workspace`.
+- `ProgramAnalyzer::discover_and_analyze` calls `telos_semantic::analyze_workspace`.
 - `analyze_workspace` creates a new `SemanticWorkspaceSession`, calls `session.update(input)`, then returns the snapshot without an error channel.
 - On the first update, `SemanticWorkspaceSession::update_with_delta` catches any `QueryOutcome` error with `unwrap_or_else`. With no last-known-good snapshot, it builds a fallback from the baseline callable-signature table and an empty `callable_analyses` map.
 - Therefore the `1,421` callable metadata records can come from the fallback's baseline signatures. They do not prove the package's semantic body analysis succeeded. The fallback explains the empty call recipes and Family applications.
@@ -180,7 +180,7 @@ The exact `QueryOutcome` that triggers the fallback is discarded by the convenie
 
 ### Smallest next correction and discriminator
 
-For package compilation, call the existing fallible `SemanticWorkspaceSession::update_with_budget_and_cancel` path and map its `QueryOutcome` into the existing `ProgramCompileError::SemanticUpdate`. `phalcom-core/src/modules/compile_session.rs` already follows the same fail-visible policy for persistent compilation. This exposes the real semantic failure without changing semantic ownership or adding a compiler-side reconstruction.
+For package compilation, call the existing fallible `SemanticWorkspaceSession::update_with_budget_and_cancel` path and map its `QueryOutcome` into the existing `ProgramCompileError::SemanticUpdate`. `telos-core/src/modules/compile_session.rs` already follows the same fail-visible policy for persistent compilation. This exposes the real semantic failure without changing semantic ownership or adding a compiler-side reconstruction.
 
 The next discriminator is the exact result of that update: successful current-snapshot publication or the concrete `QueryOutcome`. The `1,421` export count is not that discriminator. After the surfaced cause is addressed, verify the entry `<main>` analysis, the `mean(_)` recipe, the same-range behavioral Family application, successful execution returning `2.0`, and failure of the altered-dispatch negative control. This discriminator was not run as part of this diagnosis.
 

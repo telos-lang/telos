@@ -67,28 +67,28 @@ Normal successful incrementality preserves exact dependency-based reuse.
 
 | Fact | Confirmed owner / location | Consequence |
 |---|---|---|
-| Fresh semantic entry | `phalcom-semantic/src/workspace.rs:117–127`, `analyze_workspace` | Currently constructs a session, calls infallible `update`, returns snapshot only. |
-| Infallible fallback | `phalcom-semantic/src/session.rs:922–960`, `update`/`update_with_delta` | Swallows all `QueryOutcome` failures; returns stale or synthetic `Complete` snapshot. |
+| Fresh semantic entry | `telos-semantic/src/workspace.rs:117–127`, `analyze_workspace` | Currently constructs a session, calls infallible `update`, returns snapshot only. |
+| Infallible fallback | `telos-semantic/src/session.rs:922–960`, `update`/`update_with_delta` | Swallows all `QueryOutcome` failures; returns stale or synthetic `Complete` snapshot. |
 | Strict update | `session.rs:963–~978`, `update_with_budget_and_cancel` | Existing strict public API to preserve/extend. |
 | Strict module update | `session.rs:811–849`, `update_module_workspace_with_cancel` | Restores pending merged delta on `Err`; no success-shaped fallback. |
 | Infallible module update | `session.rs:864–~893`, `update_module_workspace` | Takes pending delta; on failure never restores it. |
 | Module batch convenience | `session.rs:755–809`, `apply_module_mutation[s]`, `_with_deep_modules`, `_with_cancel` | Infallible paths expose semantic failure as module-success result. |
-| Snapshot state | `phalcom-semantic/src/snapshot.rs:134–145`, `:295–356`, `:869–873` | `Complete` is constructor default; `has_errors` only sees source diagnostics. |
-| Query DB | `phalcom-semantic/src/db/mod.rs:34–50`, `:95–101`, `:300–460` | Revision, Ready products, LKG, dependency/index state mutate before workspace commit. |
-| DB state model | `phalcom-semantic/src/db/state.rs` | `Ready/Blocked/Cancelled/BudgetExceeded/Failed` already distinguished. |
+| Snapshot state | `telos-semantic/src/snapshot.rs:134–145`, `:295–356`, `:869–873` | `Complete` is constructor default; `has_errors` only sees source diagnostics. |
+| Query DB | `telos-semantic/src/db/mod.rs:34–50`, `:95–101`, `:300–460` | Revision, Ready products, LKG, dependency/index state mutate before workspace commit. |
+| DB state model | `telos-semantic/src/db/state.rs` | `Ready/Blocked/Cancelled/BudgetExceeded/Failed` already distinguished. |
 | Session pre-commit mutations | `session.rs:984`, `:1055`, `:1109–1129`, `:1255–1283`, `:1482` | Revision, shards, retirement, invalidations, sources/fingerprints, deep roots mutate before final snapshot. |
 | Late commit | `session.rs:8522–8552` | Final snapshot plus several derived roots installed only after many possible failure sites. |
-| Interactive LSP | `phalcom-lsp/src/analysis_service.rs:794–865` | Uses strict/cancellable publication and request-visible epoch check. |
+| Interactive LSP | `telos-lsp/src/analysis_service.rs:794–865` | Uses strict/cancellable publication and request-visible epoch check. |
 | LSP scanner | `analysis_service.rs:1118–1130` | Uses infallible module-batch conveniences; must migrate. |
-| Compiler one-shot | `phalcom-core/src/modules/compile.rs:618,726` | Calls infallible `analyze_workspace`. |
+| Compiler one-shot | `telos-core/src/modules/compile.rs:618,726` | Calls infallible `analyze_workspace`. |
 | Compiler project | `compile.rs:797–805` | Already strict; preserve behavior. |
 | Compiler projection | `compile.rs:827–843` | `has_errors` is not formal publication authority. |
-| Persistent compiler | `phalcom-core/src/modules/compile_session.rs` | Already uses strict module update. |
-| Universe bootstrap | `phalcom-core/src/modules/canonical_universe.rs:188–203` | Uses `analyze_workspace` under panic catcher; requires structured update-error mapping. |
-| Current failure test | `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs`, `cancelled_update_preserves_last_known_good` | Verifies retained snapshot, **not** complete transactional state. |
+| Persistent compiler | `telos-core/src/modules/compile_session.rs` | Already uses strict module update. |
+| Universe bootstrap | `telos-core/src/modules/canonical_universe.rs:188–203` | Uses `analyze_workspace` under panic catcher; requires structured update-error mapping. |
+| Current failure test | `telos-semantic/tests/semantic/incremental/type_store_revisions.rs`, `cancelled_update_preserves_last_known_good` | Verifies retained snapshot, **not** complete transactional state. |
 | Canonical workflow | `docs/workflow/luna-patch-grade-plan-schema.md` and lifecycle convention | Plans must have task/gate evidence, consultation and handoff. |
 
-**Base:** `aureat/phalcom-lang`, `main`, `b00d75b3ac9f50d37cf9abfddfde00917e099031`. The base commit follows the audit slice-6 SHA but modifies LANG007.C4 static-evaluation specialization, not the primary P1 publication paths. Reconfirm immediately before execution.
+**Base:** `aureat/telos-lang`, `main`, `b00d75b3ac9f50d37cf9abfddfde00917e099031`. The base commit follows the audit slice-6 SHA but modifies LANG007.C4 static-evaluation specialization, not the primary P1 publication paths. Reconfirm immediately before execution.
 
 **First commands in local checkout:**
 
@@ -98,7 +98,7 @@ git rev-parse HEAD
 git rev-parse origin/main
 git log -1 --oneline
 cat rust-toolchain.toml
-rg -n 'fn (update_with_delta|update_with_budget_and_cancel_and_delta|update_module_workspace|apply_module_mutations)|pub fn analyze_workspace' phalcom-semantic/src
+rg -n 'fn (update_with_delta|update_with_budget_and_cancel_and_delta|update_module_workspace|apply_module_mutations)|pub fn analyze_workspace' telos-semantic/src
 ```
 
 **Repository-drift rule:** Re-read live names, implementations, and tests. Mechanical offsets may change. If the core session/db mutation model or module/source commit boundary changed materially, **STOP AND CONSULT** instead of applying a stale transaction plan.
@@ -120,13 +120,13 @@ docs/audit/type-system-2026-10-12/incidents/
 INC-011 is from audit Slice 5; if its incident Markdown is not present in the live repository, recover it from the audit handoff or the supplied downloadable record. Do not invent an unavailable repository path; attach/reconcile the existing incident document into the audit location as a documentation action only when authorized.
 
 ```text
-phalcom-semantic/src/{session.rs,workspace.rs,snapshot.rs,semantic_shard.rs}
-phalcom-semantic/src/db/{mod.rs,state.rs,dependency.rs,query.rs,scheduler.rs,metrics.rs}
-phalcom-modules/src/  [targeted WorkspaceModuleSession implementation]
-phalcom-core/src/modules/{compile.rs,compile_session.rs,canonical_universe.rs}
-phalcom-lsp/src/{analysis_service.rs,request_context.rs}
-phalcom-semantic/tests/semantic/incremental/{type_store_revisions.rs,recomputation_metrics.rs,workspace_indexing.rs}
-phalcom-lsp/tests/single_world_cutover.rs
+telos-semantic/src/{session.rs,workspace.rs,snapshot.rs,semantic_shard.rs}
+telos-semantic/src/db/{mod.rs,state.rs,dependency.rs,query.rs,scheduler.rs,metrics.rs}
+telos-modules/src/  [targeted WorkspaceModuleSession implementation]
+telos-core/src/modules/{compile.rs,compile_session.rs,canonical_universe.rs}
+telos-lsp/src/{analysis_service.rs,request_context.rs}
+telos-semantic/tests/semantic/incremental/{type_store_revisions.rs,recomputation_metrics.rs,workspace_indexing.rs}
+telos-lsp/tests/single_world_cutover.rs
 ```
 
 **Normative/provenance hierarchy:** `docs/specs` governs language semantics; `docs/wiki/semantic/workspace-incrementality.md` describes the intended immutable/candidate publication contract; existing code defines the current mechanism but does not override it; incident reports are evidence and acceptance obligations, not new language specifications. Preserve the distinction between successfully published `Partial` workspace analysis and failed infrastructure computation.
@@ -137,7 +137,7 @@ phalcom-lsp/tests/single_world_cutover.rs
 
 | Concept | Canonical owner | Contract to preserve |
 |---|---|---|
-| Accepted source/overlay revision | `WorkspaceModuleSession` (`phalcom-modules`) | Can advance before semantic success; must not roll back simply because semantic work is cancelled. |
+| Accepted source/overlay revision | `WorkspaceModuleSession` (`telos-modules`) | Can advance before semantic success; must not roll back simply because semantic work is cancelled. |
 | Semantic computation and query products | `SemanticWorkspaceSession` + `SemanticDb` | Only coherent committed generation establishes current formal authority. |
 | Immutable published semantics | `Arc<SemanticSnapshot>` | No mutation after publication; generation/source/provenance stable. |
 | Formal query completion | `QueryOutcome<T>` | Distinguish source diagnostics from operational failure. |
@@ -338,30 +338,30 @@ No general subtype/variance/union changes, Dynamic semantics, Tuple/Record mater
 
 | File | Required change |
 |---|---|
-| `phalcom-semantic/src/session.rs` | One strict update coordinator; candidate roots; guarded pending ledger; single semantic commit; failure test seam; typed failure/recovery. |
-| `phalcom-semantic/src/db/mod.rs` | Transaction mutation boundary and rollback/commit for DB roots, products, query revisions, LKG, indexes. |
-| `phalcom-semantic/src/db/dependency.rs` | Accessor or undo/overlay helper for forward/reverse edge mutation, only if DB transaction requires it. |
-| `phalcom-semantic/src/db/state.rs` | Lossless outcome→typed update failure conversion if needed; preserve QueryOutcome variants. |
-| `phalcom-semantic/src/db/scheduler.rs` | Candidate scheduling restore/isolation if needed, after write-set census. |
-| `phalcom-semantic/src/workspace.rs` | Fallible `analyze_workspace`/`analyze_single_module`; no ordinary success-shaped failure. |
-| `phalcom-semantic/src/snapshot.rs` | Only minimal constructor/authority guard changes; do not add failure as normal snapshot status. |
-| `phalcom-semantic/src/lib.rs` | Re-export new result/error/recovery types consistently. |
-| `phalcom-core/src/modules/compile.rs` | Migrate inline + standalone analysis, preserve strict project route, compiler authority checks. |
-| `phalcom-core/src/modules/compile_session.rs` | Adapt lossless error types without downgrading strict semantics. |
-| `phalcom-core/src/modules/canonical_universe.rs` | Structured semantic update failure mapping; preserve existing panic distinction and bootstrap-specific diagnostics rule. |
-| `phalcom-lsp/src/analysis_service.rs` | Scan paths move to strict batch publication; preserve interactive cancellation/epoch checks; classify errors instead of ignoring. |
-| `phalcom-lsp/src/request_context.rs` | Only changes needed to enforce explicit stale/exact provenance. |
-| `phalcom-modules/...` | Read-only contract inspection first; any material change to module/source commit semantics requires consultation. |
+| `telos-semantic/src/session.rs` | One strict update coordinator; candidate roots; guarded pending ledger; single semantic commit; failure test seam; typed failure/recovery. |
+| `telos-semantic/src/db/mod.rs` | Transaction mutation boundary and rollback/commit for DB roots, products, query revisions, LKG, indexes. |
+| `telos-semantic/src/db/dependency.rs` | Accessor or undo/overlay helper for forward/reverse edge mutation, only if DB transaction requires it. |
+| `telos-semantic/src/db/state.rs` | Lossless outcome→typed update failure conversion if needed; preserve QueryOutcome variants. |
+| `telos-semantic/src/db/scheduler.rs` | Candidate scheduling restore/isolation if needed, after write-set census. |
+| `telos-semantic/src/workspace.rs` | Fallible `analyze_workspace`/`analyze_single_module`; no ordinary success-shaped failure. |
+| `telos-semantic/src/snapshot.rs` | Only minimal constructor/authority guard changes; do not add failure as normal snapshot status. |
+| `telos-semantic/src/lib.rs` | Re-export new result/error/recovery types consistently. |
+| `telos-core/src/modules/compile.rs` | Migrate inline + standalone analysis, preserve strict project route, compiler authority checks. |
+| `telos-core/src/modules/compile_session.rs` | Adapt lossless error types without downgrading strict semantics. |
+| `telos-core/src/modules/canonical_universe.rs` | Structured semantic update failure mapping; preserve existing panic distinction and bootstrap-specific diagnostics rule. |
+| `telos-lsp/src/analysis_service.rs` | Scan paths move to strict batch publication; preserve interactive cancellation/epoch checks; classify errors instead of ignoring. |
+| `telos-lsp/src/request_context.rs` | Only changes needed to enforce explicit stale/exact provenance. |
+| `telos-modules/...` | Read-only contract inspection first; any material change to module/source commit semantics requires consultation. |
 
 ### Focused new/updated tests — planned
 
-- `phalcom-semantic/tests/semantic/incremental/publication_transaction.rs` (new; register in owning `mod.rs`/test harness).
-- `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs` (extend existing tests).
-- `phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs` (reuse precision).
-- `phalcom-semantic/tests/semantic/incremental/workspace_indexing.rs` (source index equivalence).
-- `phalcom-semantic/tests/semantic/incremental/db_base.rs` (DB journal/overlay direct regressions).
-- `phalcom-core/tests/core/modules/...` (new focused strict-publication integration tests, registered according to existing harness).
-- `phalcom-lsp/tests/single_world_cutover.rs` and targeted `phalcom-lsp` test module(s).
+- `telos-semantic/tests/semantic/incremental/publication_transaction.rs` (new; register in owning `mod.rs`/test harness).
+- `telos-semantic/tests/semantic/incremental/type_store_revisions.rs` (extend existing tests).
+- `telos-semantic/tests/semantic/incremental/recomputation_metrics.rs` (reuse precision).
+- `telos-semantic/tests/semantic/incremental/workspace_indexing.rs` (source index equivalence).
+- `telos-semantic/tests/semantic/incremental/db_base.rs` (DB journal/overlay direct regressions).
+- `telos-core/tests/core/modules/...` (new focused strict-publication integration tests, registered according to existing harness).
+- `telos-lsp/tests/single_world_cutover.rs` and targeted `telos-lsp` test module(s).
 
 Test-only hooks placed in private `#[cfg(test)]` code cannot automatically be exercised from external integration crates; **decide a supported test-support feature or internal-unit-test placement in T1**, without exposing fault injection as a production public API.
 
@@ -407,7 +407,7 @@ docs/implementation/TYPEAUD001/C1/
 | `WorkspaceModuleSession` accepts source before semantic success | source module implementation, `session.rs:793–805` | Do not alter that boundary unilaterally. |
 | All public callers can migrate | repo-wide `rg` of APIs | Escalate unexpected external contract break; provide adapters without hiding failure. |
 | Existing partial snapshot is intentional | LSP Local-mode and blocked-module handling | Preserve successful partial mode. |
-| Test harness supports failure injection | `phalcom-semantic/tests/semantic.rs`, crate features | Establish isolated test-only hooks; no public production injection. |
+| Test harness supports failure injection | `telos-semantic/tests/semantic.rs`, crate features | Establish isolated test-only hooks; no public production injection. |
 
 ---
 
@@ -541,7 +541,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 **Purpose:** Establish falsifiable INC-007/011 regressions before architectural edits.
 
 **Read:** Semantic test harness, `type_store_revisions.rs`, `db_base.rs`, `workspace_indexing.rs`.\
-**Create:** `phalcom-semantic/tests/semantic/incremental/publication_transaction.rs` (or approved harness-local equivalent), test-only hook(s) in session/DB.\
+**Create:** `telos-semantic/tests/semantic/incremental/publication_transaction.rs` (or approved harness-local equivalent), test-only hook(s) in session/DB.\
 **Modify:** test registry and minimal testing access only.
 
 **Required work:**
@@ -560,7 +560,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 **Purpose:** Make failure visible to every semantic authority caller.
 
 **Read:** `session.rs:~811–980`, `workspace.rs`, `snapshot.rs`, `db/state.rs`, `lib.rs`.\
-**Modify:** `phalcom-semantic/src/{session.rs,workspace.rs,lib.rs}`, narrow `db/state.rs`/`snapshot.rs` if needed.\
+**Modify:** `telos-semantic/src/{session.rs,workspace.rs,lib.rs}`, narrow `db/state.rs`/`snapshot.rs` if needed.\
 **Tests:** Semantic public API tests and failure-injection cases CV-01,02,03,30.
 
 **Implementation:**
@@ -572,7 +572,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 6. Keep old `QueryOutcome<()>` strict callers operational through lossless wrappers while migrating production; do not add a second independent semantic engine.
 7. Record expected temporary compiler/test compile breakages for T7/T8 migration; do not permanently patch callers by `.unwrap_or_else(|_| empty_snapshot())`.
 
-**Tests now:** Narrow `phalcom-semantic` tests.\
+**Tests now:** Narrow `telos-semantic` tests.\
 **Acceptance:** Failure cannot return ordinary `SemanticAnalysis`/`SemanticWorkspaceUpdate`; error classification exact.\
 **STOP:** An external API requires infallible success-shaped analysis and cannot accept typed failure; consult on compatibility contract.
 
@@ -581,7 +581,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 **Purpose:** Protect query revisions, products, LKG, keys, scheduler, and dependencies from unsuccessful workspace attempts.
 
 **Read:** `db/{mod.rs,state.rs,dependency.rs,query.rs,scheduler.rs}`, T1 census.\
-**Modify:** `phalcom-semantic/src/db/{mod.rs,dependency.rs,scheduler.rs,...}` only as needed; minimal transaction coordinator in semantic crate.\
+**Modify:** `telos-semantic/src/db/{mod.rs,dependency.rs,scheduler.rs,...}` only as needed; minimal transaction coordinator in semantic crate.\
 **Tests:** Internal/isolated DB transaction tests in `db_base.rs` or an internal `#[cfg(test)]` module; CV-04,06,08,10,27.
 
 **Implementation shape:**
@@ -638,7 +638,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 
 **Tests now:** One focused module lifecycle chain; no parser or unrelated broad tests.\
 **Acceptance:** Zero lost delta after repeated failures; the next successful snapshot is cold-equivalent to latest accepted sources; CV-12–15/26–28 pass.\
-**STOP:** Representing correct module lifecycle changes requires rewriting `phalcom-modules` publication identity model.
+**STOP:** Representing correct module lifecycle changes requires rewriting `telos-modules` publication identity model.
 
 ### T7 — Integrate the single semantic commit coordinator
 
@@ -666,7 +666,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 
 **Purpose:** Ensure every executable entry requires strict semantic publication.
 
-**Read:** `phalcom-core/src/modules/{compile.rs,compile_session.rs,canonical_universe.rs}`, `workspace.rs` result API.\
+**Read:** `telos-core/src/modules/{compile.rs,compile_session.rs,canonical_universe.rs}`, `workspace.rs` result API.\
 **Modify:** Narrow affected compiler paths and associated integration tests.\
 **Tests:** CV-18,19,30; representative valid compilation parity.
 
@@ -687,7 +687,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 
 **Purpose:** Remove success-shaped semantic fallback from scan paths while preserving latest-wins behavior and interactive responsiveness.
 
-**Read:** `phalcom-lsp/src/analysis_service.rs:~750–903,~1080–1150`, `request_context.rs`, existing LSP tests.\
+**Read:** `telos-lsp/src/analysis_service.rs:~750–903,~1080–1150`, `request_context.rs`, existing LSP tests.\
 **Modify:** LSP scan publication/error handling, only necessary request/diagnostic provenance code.\
 **Tests:** CV-20–23,29 and scan/interactive parity.
 
@@ -700,7 +700,7 @@ Compare **semantic contents under canonical stable identity rules**; do not equa
 6. Test failed scan → interactive edit → successful retry, including stale request range and diagnostic provenance; test semantic commit followed by request-visible epoch supersession separately.
 7. Preserve ability to show prior information under policy while forbidding forged fresh analysis.
 
-**Tests now:** Focused `phalcom-lsp` tests; no complete editor/extension suite during BUILD.\
+**Tests now:** Focused `telos-lsp` tests; no complete editor/extension suite during BUILD.\
 **Acceptance:** G7; CV-20–23/29 pass.\
 **STOP:** Correct recovery requires changing source overlay authority or the public LSP protocol contract outside P1.
 
@@ -754,9 +754,9 @@ Read `rust-toolchain.toml`; record active toolchain and any directory override. 
 Run only relevant compile/check feedback after a coherent code boundary:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' cargo check -p phalcom-lsp
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' cargo check -p telos-lsp
 ```
 
 These are proposed commands; adjust only if the local repository uses an equivalent toolchain invocation. Do not claim commands ran merely because they appear in the plan.
@@ -766,9 +766,9 @@ These are proposed commands; adjust only if the local repository uses an equival
 New semantic test module should use distinctive `semantic_publication_transaction` names; **first inspect the test harness registration**, then:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic -- --list | rg 'semantic_publication_transaction|cancelled_update_preserves_last_known_good'
-cargo test -p phalcom-semantic --test semantic semantic_publication_transaction -- --nocapture
-cargo test -p phalcom-semantic --test semantic cancelled_update_preserves_last_known_good -- --nocapture
+cargo test -p telos-semantic --test semantic -- --list | rg 'semantic_publication_transaction|cancelled_update_preserves_last_known_good'
+cargo test -p telos-semantic --test semantic semantic_publication_transaction -- --nocapture
+cargo test -p telos-semantic --test semantic cancelled_update_preserves_last_known_good -- --nocapture
 ```
 
 `rg` names here are the proposed test naming convention; if actual test module naming differs, modify the filter to the registered names but preserve a **nonzero selection assertion**. A test command selecting 0 tests does **not** count as evidence.
@@ -776,10 +776,10 @@ cargo test -p phalcom-semantic --test semantic cancelled_update_preserves_last_k
 ### STABILIZE mode — exact affected integrations
 
 ```sh
-cargo test -p phalcom-semantic --test semantic recomputation_metrics -- --nocapture
-cargo test -p phalcom-semantic --test semantic workspace_indexing -- --nocapture
-cargo test -p phalcom-core --test core semantic_publication_authority -- --nocapture
-cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture
+cargo test -p telos-semantic --test semantic recomputation_metrics -- --nocapture
+cargo test -p telos-semantic --test semantic workspace_indexing -- --nocapture
+cargo test -p telos-core --test core semantic_publication_authority -- --nocapture
+cargo test -p telos-lsp --test single_world_cutover -- --nocapture
 ```
 
 `semantic_publication_authority` is a **new proposed filter**, not evidence of an existing test. Verify the test harness and selected counts before acceptance. For any new LSP integration test in another binary, use that binary rather than falsely reporting coverage in `single_world_cutover`.
@@ -964,7 +964,7 @@ Use only one `TYPEAUD001.C1-CHECKPOINT.md` for program-wide durable truth. At pl
 
 ### Planning provenance
 
-Prepared from read-only inspection of connected GitHub repository `aureat/phalcom-lang` at `b00d75b3ac9f50d37cf9abfddfde00917e099031`, the previous P1 requirements analysis, the type-system audit incident findings, repository workflow schema, and directly inspected session/DB/compile/LSP source. **No repository code or tests were modified or run as part of plan authoring.** Line numbers are revision-specific and must be reconfirmed against the implementer's checkout.
+Prepared from read-only inspection of connected GitHub repository `aureat/telos-lang` at `b00d75b3ac9f50d37cf9abfddfde00917e099031`, the previous P1 requirements analysis, the type-system audit incident findings, repository workflow schema, and directly inspected session/DB/compile/LSP source. **No repository code or tests were modified or run as part of plan authoring.** Line numbers are revision-specific and must be reconfirmed against the implementer's checkout.
 
 ## 16. Execution status — updated 2026-10-13
 
@@ -1015,17 +1015,17 @@ All Cargo commands below used `RUSTUP_TOOLCHAIN=nightly-2026-07-10`, `RUSTFLAGS=
 
 | Command/filter | Result |
 |---|---|
-| `cargo test -p phalcom-semantic --lib session::publication_tests -- --nocapture` | 13 selected, 13 passed, 171 filtered. Includes rollback at all test failpoints, stale LKG retention, typed failure categories, repeated edits, remove/re-add, empty retry, deep-frontier retry, budget exhaustion retry, and cold projection parity. |
-| `cargo test -p phalcom-semantic --lib db::transaction_tests -- --nocapture` | 2 selected, 2 passed. |
-| `cargo test -p phalcom-semantic --lib persistent_root -- --nocapture` | 3 selected, 3 passed; persistent interner roots retain shared backing and isolate candidate mutation. |
-| `cargo test -p phalcom-semantic --test semantic workspace_indexing -- --nocapture` | 19 selected, 19 passed, 2,141 filtered; includes cold parity, import retargeting, structural sharing, and delta publication cases. |
-| `cargo test -p phalcom-core --lib compiler_error_keeps_semantic_publication_failure_typed -- --nocapture` | 1 selected, 1 passed. |
-| `cargo test -p phalcom-core --lib semantic_failure -- --nocapture` | 1 selected, 1 passed; semantic failure mapping remains distinct from panic. |
-| `cargo test -p phalcom-lsp --lib analysis_service::scan_publication_tests -- --nocapture` | 2 selected, 2 passed; failed scans are not current, superseded commits are stale. |
-| `cargo test -p phalcom-lsp --test scan_publication -- --nocapture` | 1 selected, 1 passed. |
-| `cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture` | 2 selected, 2 passed. |
-| `cargo test -p phalcom-semantic --test semantic --no-run` | Test target compiled. |
-| `cargo test -p phalcom-core -p phalcom-lsp --no-run` | All selected core and LSP test targets compiled. |
+| `cargo test -p telos-semantic --lib session::publication_tests -- --nocapture` | 13 selected, 13 passed, 171 filtered. Includes rollback at all test failpoints, stale LKG retention, typed failure categories, repeated edits, remove/re-add, empty retry, deep-frontier retry, budget exhaustion retry, and cold projection parity. |
+| `cargo test -p telos-semantic --lib db::transaction_tests -- --nocapture` | 2 selected, 2 passed. |
+| `cargo test -p telos-semantic --lib persistent_root -- --nocapture` | 3 selected, 3 passed; persistent interner roots retain shared backing and isolate candidate mutation. |
+| `cargo test -p telos-semantic --test semantic workspace_indexing -- --nocapture` | 19 selected, 19 passed, 2,141 filtered; includes cold parity, import retargeting, structural sharing, and delta publication cases. |
+| `cargo test -p telos-core --lib compiler_error_keeps_semantic_publication_failure_typed -- --nocapture` | 1 selected, 1 passed. |
+| `cargo test -p telos-core --lib semantic_failure -- --nocapture` | 1 selected, 1 passed; semantic failure mapping remains distinct from panic. |
+| `cargo test -p telos-lsp --lib analysis_service::scan_publication_tests -- --nocapture` | 2 selected, 2 passed; failed scans are not current, superseded commits are stale. |
+| `cargo test -p telos-lsp --test scan_publication -- --nocapture` | 1 selected, 1 passed. |
+| `cargo test -p telos-lsp --test single_world_cutover -- --nocapture` | 2 selected, 2 passed. |
+| `cargo test -p telos-semantic --test semantic --no-run` | Test target compiled. |
+| `cargo test -p telos-core -p telos-lsp --no-run` | All selected core and LSP test targets compiled. |
 
 ### Baseline failures and residual verification
 
@@ -1033,9 +1033,9 @@ These failures were reproduced on the exact starting revision `b00d75b3` using a
 
 | Target | Current result | Baseline result |
 |---|---|---|
-| `cargo test -p phalcom-semantic --test semantic recomputation_metrics -- --nocapture` | 8 passed, 5 failed, 2,147 filtered. Failures: `a6_cross_module_alias_relowers_when_provider_shell_changes`, `a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products`, `a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute`, `pa9_large_hierarchy_edit_isolates_unrelated_formal_products`, `unused_public_export_does_not_recompute_unrelated_consumer_body`. | Same five failures and reported values. |
-| `cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions -- --nocapture` | 19 passed, 3 failed. Failures: `publication_effects_distinguish_initial_graph_build_from_body_edit`, `snapshot_metadata_catalog_excludes_stale_static_case_history`, `stable_type_store_id_and_snapshots_across_revisions`. | Same three failures. |
-| `cargo test -p phalcom-core --test canonical-bootstrap-stack dependency_free_project_compiles_then_bootstraps_and_runs -- --nocapture` | Failed: legacy metadata cannot represent an open Record remainder outside the Symbol key domain; the same run reaches stack overflow. | Same failure on `b00d75b3`. |
+| `cargo test -p telos-semantic --test semantic recomputation_metrics -- --nocapture` | 8 passed, 5 failed, 2,147 filtered. Failures: `a6_cross_module_alias_relowers_when_provider_shell_changes`, `a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products`, `a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute`, `pa9_large_hierarchy_edit_isolates_unrelated_formal_products`, `unused_public_export_does_not_recompute_unrelated_consumer_body`. | Same five failures and reported values. |
+| `cargo test -p telos-semantic --test semantic incremental::type_store_revisions -- --nocapture` | 19 passed, 3 failed. Failures: `publication_effects_distinguish_initial_graph_build_from_body_edit`, `snapshot_metadata_catalog_excludes_stale_static_case_history`, `stable_type_store_id_and_snapshots_across_revisions`. | Same three failures. |
+| `cargo test -p telos-core --test canonical-bootstrap-stack dependency_free_project_compiles_then_bootstraps_and_runs -- --nocapture` | Failed: legacy metadata cannot represent an open Record remainder outside the Symbol key domain; the same run reaches stack overflow. | Same failure on `b00d75b3`. |
 
 The existing `INC-001` parser reproducer also remains a known unrelated baseline. Full workspace tests, workspace build/clippy, broad parser snapshots, and release certification were not run. A rustfmt check over every changed Rust file reported formatting diffs throughout the touched files, including surrounding code; no broad formatter pass was applied. The new `session/publication_tests.rs` module was formatted, and the two added core assertions were wrapped locally. `git diff --check` passed after implementation edits.
 

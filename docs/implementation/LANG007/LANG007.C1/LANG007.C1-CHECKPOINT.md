@@ -7,7 +7,7 @@ kind: checkpoint-record
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_baseline_revision: 5b63ade8073d13d6b528af4774181665c30cbd47
 planning_baseline_subject: "fix(core): restore standalone semantic universe"
 prepared: 2026-09-21
@@ -57,9 +57,9 @@ P1, P2, and P3 are complete and focused-tested. `LANG007.C1` is complete and clo
 
 # 1. Bounded acceptance objective
 
-C1 is accepted when Phalcom has one coherent compiler implementation for the first closed structural type-operation vertical:
+C1 is accepted when Telos has one coherent compiler implementation for the first closed structural type-operation vertical:
 
-```phalcom
+```telos
 (Int, String)::Positionals
 (Int, String, name: Symbol)::Labeled
 
@@ -259,7 +259,7 @@ This table describes the **planning baseline** at revision `5b63ade8073d13d6b528
 
 | Concern | Planning-baseline owner / symbol | C1 rule |
 |---|---|---|
-| kind identity | `phalcom-semantic/src/types/{id,kind,store}.rs` — `KindId`, `KindData`, `TypeStore` | extend existing kind authority |
+| kind identity | `telos-semantic/src/types/{id,kind,store}.rs` — `KindId`, `KindData`, `TypeStore` | extend existing kind authority |
 | proper-type proof | `ProperTypeId` | preserve as kind-`Type` proof boundary |
 | canonical kinded forms | `TypeId` / `TypeStore` | use for TypePack/LabeledTypePack forms |
 | structural Tuple | `TypeData::Tuple`, `TupleTypeElement` | preserve ordered positional+labeled identity |
@@ -273,13 +273,13 @@ This table describes the **planning baseline** at revision `5b63ade8073d13d6b528
 | row inference | `RecordRowSolver`, `RecordRowVarId` | no pack solver substitution |
 | combined generic application | `GenericApplicationSession` | reuse coordinator; do not create parallel call solver |
 | associated projection | current associated projection + `types::projection` | generalize without weakening trait semantics |
-| stable kind metadata | `phalcom-type-meta::KindNode` | add stable pack kinds |
-| stable type metadata | `phalcom-type-meta::TypeNode` | add stable pack/projection forms |
-| type source lowering | `phalcom-semantic/src/types/annotation.rs` | semantic expected-domain elaboration |
-| source target identity | `phalcom-semantic/src/source_index/*` | type-member occurrences target canonical semantic member |
-| Tuple runtime behavior | `universe/collections/tuple.ph` | behavior reference, not type solver |
-| Record runtime behavior | `universe/collections/record.ph` | behavior reference, not type solver |
-| runtime native source census | `phalcom-core/src/native/source.rs` | type members must not become runtime callable anchors |
+| stable kind metadata | `telos-type-meta::KindNode` | add stable pack kinds |
+| stable type metadata | `telos-type-meta::TypeNode` | add stable pack/projection forms |
+| type source lowering | `telos-semantic/src/types/annotation.rs` | semantic expected-domain elaboration |
+| source target identity | `telos-semantic/src/source_index/*` | type-member occurrences target canonical semantic member |
+| Tuple runtime behavior | `universe/collections/tuple.telos` | behavior reference, not type solver |
+| Record runtime behavior | `universe/collections/record.telos` | behavior reference, not type solver |
+| runtime native source census | `telos-core/src/native/source.rs` | type members must not become runtime callable anchors |
 
 Mechanical paths may drift. Ownership/identity drift requires consultation.
 
@@ -310,18 +310,18 @@ transcript remains in the P1 walkthrough.
 | Gate / evidence | Scope | Command / target | Result | Proves |
 |---|---|---|---|---|
 | planning repository inspection | remote `main` at P1 planning baseline | source/architecture inspection only | `INFORMATIONAL` | establishes planning assumptions; **not implementation verification** |
-| P1 focused semantic foundations | `phalcom-semantic` semantic integration target | `foundations::type_members` (6), `foundations::type_annotations` (40), `foundations::record_row_inference` (3), `foundations::generic_application` (9) | `PASS` | structural operations, argument validation, type formation, rows, and generic application |
-| P1 metadata and parser focus | `phalcom-semantic` / `phalcom-ast` | `integration::metadata` (14), parser kind/projection/intrinsic tests (1 + 1 + 1) | `PASS` | stable metadata and accepted source forms |
-| P1 affected-crate and hygiene checks | `phalcom-ast`, `phalcom-type-meta`, `phalcom-semantic`, `phalcom-core` | `cargo check`, `cargo fmt --all -- --check`, `git diff --check` | `PASS` | affected crate compilation and patch hygiene |
-| focused trait suite residuals | `phalcom-semantic` semantic integration target | 36 passed, 2 baseline failures reproduced at predecessor `5b63ade8` | `BASELINE_DEFERRED` | unrelated semantic dependency/evidence baseline; see §9 and P1 walkthrough |
-| P2 AST integration focus | `phalcom-ast` integration test target | `parser::intrinsic_attribute_is_not_builtin`, `parser::parses_intrinsic_declarations`, `parser::parses_intrinsic_fields_and_methods` (3 tests) | `PASS` | `intrinsic` keyword parsing preserved; `@intrinsic` retired as builtin attribute |
-| P2 native presentation focus | `phalcom-semantic` integration test target | `integration::native_conformance` (3 tests) | `PASS` | virtual source has no `@intrinsic`; internal `NativeIntrinsicId` structured |
-| P2 type members regression | `phalcom-semantic` foundations test target | `foundations::type_members` (6 tests) | `PASS` | regression proof for all P1 type-member operations |
-| P2 affected-crate compilation | `phalcom-ast`, `phalcom-semantic`, `phalcom-core` | `cargo check` for each crate | `PASS` | all affected crates compile cleanly |
-| P2 specification & audit searches | `docs/specs`, `docs/decisions`, `phalcom-*` | G1, G2, G3, T5 audit queries and `git diff --check` | `PASS` | zero live `@intrinsic` in current authority, singular ownership, no diff warnings |
-| P3 closure integration | `phalcom-semantic` integration target | `integration::type_member_closure` (9 tests) | `PASS` | alias identity, domain separation, trait compatibility, structural composition, zero products, metadata fingerprints, density |
-| P3 incremental cold parity | `phalcom-semantic` incremental target | `incremental::type_members` (2 tests) | `PASS` | cold/incremental final-state parity for Tuple indexing and Map edits without global invalidation |
-| P3 affected-crate & hygiene checks | `phalcom-ast`, `phalcom-type-meta`, `phalcom-semantic`, `phalcom-core` | `cargo check`, `cargo fmt --all -- --check`, `git diff --check` | `PASS` | affected crates check cleanly, formatting clean, zero diff warnings |
+| P1 focused semantic foundations | `telos-semantic` semantic integration target | `foundations::type_members` (6), `foundations::type_annotations` (40), `foundations::record_row_inference` (3), `foundations::generic_application` (9) | `PASS` | structural operations, argument validation, type formation, rows, and generic application |
+| P1 metadata and parser focus | `telos-semantic` / `telos-ast` | `integration::metadata` (14), parser kind/projection/intrinsic tests (1 + 1 + 1) | `PASS` | stable metadata and accepted source forms |
+| P1 affected-crate and hygiene checks | `telos-ast`, `telos-type-meta`, `telos-semantic`, `telos-core` | `cargo check`, `cargo fmt --all -- --check`, `git diff --check` | `PASS` | affected crate compilation and patch hygiene |
+| focused trait suite residuals | `telos-semantic` semantic integration target | 36 passed, 2 baseline failures reproduced at predecessor `5b63ade8` | `BASELINE_DEFERRED` | unrelated semantic dependency/evidence baseline; see §9 and P1 walkthrough |
+| P2 AST integration focus | `telos-ast` integration test target | `parser::intrinsic_attribute_is_not_builtin`, `parser::parses_intrinsic_declarations`, `parser::parses_intrinsic_fields_and_methods` (3 tests) | `PASS` | `intrinsic` keyword parsing preserved; `@intrinsic` retired as builtin attribute |
+| P2 native presentation focus | `telos-semantic` integration test target | `integration::native_conformance` (3 tests) | `PASS` | virtual source has no `@intrinsic`; internal `NativeIntrinsicId` structured |
+| P2 type members regression | `telos-semantic` foundations test target | `foundations::type_members` (6 tests) | `PASS` | regression proof for all P1 type-member operations |
+| P2 affected-crate compilation | `telos-ast`, `telos-semantic`, `telos-core` | `cargo check` for each crate | `PASS` | all affected crates compile cleanly |
+| P2 specification & audit searches | `docs/specs`, `docs/decisions`, `telos-*` | G1, G2, G3, T5 audit queries and `git diff --check` | `PASS` | zero live `@intrinsic` in current authority, singular ownership, no diff warnings |
+| P3 closure integration | `telos-semantic` integration target | `integration::type_member_closure` (9 tests) | `PASS` | alias identity, domain separation, trait compatibility, structural composition, zero products, metadata fingerprints, density |
+| P3 incremental cold parity | `telos-semantic` incremental target | `incremental::type_members` (2 tests) | `PASS` | cold/incremental final-state parity for Tuple indexing and Map edits without global invalidation |
+| P3 affected-crate & hygiene checks | `telos-ast`, `telos-type-meta`, `telos-semantic`, `telos-core` | `cargo check`, `cargo fmt --all -- --check`, `git diff --check` | `PASS` | affected crates check cleanly, formatting clean, zero diff warnings |
 
 Current checkpoint verification:
 
@@ -374,7 +374,7 @@ path and reproduce before the P1 implementation.
   evidence, not type-member formation, projection, or structural normalization;
   the failure reproduces at the clean predecessor.
 - **Reproduction:**
-  `cargo test -p phalcom-semantic --test semantic capabilities::traits::trait_default_replays_external_nominal_callable_dependencies -- --nocapture`
+  `cargo test -p telos-semantic --test semantic capabilities::traits::trait_default_replays_external_nominal_callable_dependencies -- --nocapture`
 - **When to revisit:** the owning semantic dependency/evidence plan.
 
 ### BASELINE-002
@@ -386,7 +386,7 @@ path and reproduce before the P1 implementation.
   filtering, not type-member formation, projection, or structural normalization;
   the failure reproduces at the clean predecessor.
 - **Reproduction:**
-  `cargo test -p phalcom-semantic --test semantic capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities -- --nocapture`
+  `cargo test -p telos-semantic --test semantic capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities -- --nocapture`
 - **When to revisit:** the owning semantic dependency/evidence plan.
 
 Required entry shape:

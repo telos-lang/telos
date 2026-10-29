@@ -26,7 +26,7 @@ The implementation continuation was delivered in commit
 `2c248f93c7047080908453a6d46039eb3a768ccc`.
 The numeric completion's starting revision is `de9b1657`; its delivery anchor
 is the commit titled `test: complete universe math verification`, containing
-this handoff and `phalcom-core/tests/core/audit_probes/math.rs`.
+this handoff and `telos-core/tests/core/audit_probes/math.rs`.
 
 T9's semantic owner is the canonical module-value boundary. Linked exports
 resolve to canonical symbol/binding facts; member-body analysis receives the
@@ -45,7 +45,7 @@ consumer-side type reconstruction.
   changes).
 - `git diff --check` and targeted `rustfmt --check` on changed Rust files:
   PASS.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::math --
+- `RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::math --
   --nocapture`: PASS, 11 selected. This covers all 24 Float native descriptors,
   same-platform host-operation equivalence, six constant bit patterns, IEEE
   domain/signed-zero/subnormal cases, purity/no-allocation probes, gcd/lcm laws,
@@ -54,13 +54,13 @@ consumer-side type reconstruction.
 - Workspace `cargo fmt --all -- --check`: FAIL due to existing formatting
   drift outside this continuation's Rust changes. No broad formatting rewrite
   was applied.
-- `RUSTFLAGS='' cargo test -p phalcom-core`: FAIL, 160 passed / 3 failed in
+- `RUSTFLAGS='' cargo test -p telos-core`: FAIL, 160 passed / 3 failed in
   unrelated Option-match override, setter-shape, and stack-walk tests. They
   were not modified or repaired here.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_ -- --nocapture`:
+- `RUSTFLAGS='' cargo test -p telos-core --test core modules_ -- --nocapture`:
   54 passed / 6 failed in non-math fixtures (`project_hierarchy`, `builtin_client`,
   and Telogue generic inference). All linking/parity/math cases passed.
-- `RUSTFLAGS='' cargo test -p phalcom-core --lib native:: -- --nocapture`:
+- `RUSTFLAGS='' cargo test -p telos-core --lib native:: -- --nocapture`:
   PASS, 11 selected, including installed native signatures and source anchors.
 
 ## Completed numeric work

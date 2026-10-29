@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # RUNT002.C1.P6 — error root and message not understood
 
-> **Status:** Normative work order. Authored for a `phalcom-implementer` to
+> **Status:** Normative work order. Authored for a `telos-implementer` to
 > execute end-to-end. Where a fact was verified against source, the `file:line`
 > is cited; verify line numbers before editing (concurrent forge sessions shift
 > them).
@@ -31,14 +31,14 @@ deferred_reason: null
 > spine, unchanged by this refresh): **U-CORE-1, U-CORE-2, U-CORE-3 are
 > landed**; **U-CORE-4 is in flight right now** — a concurrent session has
 > uncommitted edits to `value.rs`, `universe.rs`, `primitive/{number,object}.rs`,
-> `core.ph`, `interner.rs`, `primitive/symbol.rs`, plus `tests/{invariants,golden,lang}.rs`
+> `core.telos`, `interner.rs`, `primitive/symbol.rs`, plus `tests/{invariants,golden,lang}.rs`
 > and a run of `tests/lang/*` fixtures (adding the `Object#toString`
 > class-receiver fix + `Number#toString`); **U-CORE-5 is pre-grounded** (its
 > spec was refreshed to this same HEAD but it has **not** been implemented yet —
 > its own header states it "runs after U-CORE-4 lands"). **U-CORE-6 is LAST in
 > the U-CORE track** — dispatch only after both U-CORE-4 and U-CORE-5 have
 > actually landed (committed), since both touch files this unit also touches
-> (`universe.rs`, `core.ph`, `tests/invariants.rs`) and this unit's own
+> (`universe.rs`, `core.telos`, `tests/invariants.rs`) and this unit's own
 > `verify_invariants`/floor-census edits must land on their final state, not a
 > moving target.
 >
@@ -67,7 +67,7 @@ deferred_reason: null
 > is also +2 (`error_message`, `error_raise` are wholly new fns, no rehome
 > subtlety) — so **73** on the 71-convention, **72** on the 70-convention;
 > again, confirm live rather than hardcoding either. Any anchor below in
-> `value.rs`/`universe.rs`/`primitive/object.rs`/`core.ph` is tagged **⚠ will
+> `value.rs`/`universe.rs`/`primitive/object.rs`/`core.telos` is tagged **⚠ will
 > shift once U-CORE-4/5 land — re-confirm at dispatch**; anchors in `vm.rs`,
 > `error.rs`, `interpret.rs`, and `compiler/lib.rs` were re-verified live this
 > pass and are stable (those files carry no concurrent edits).
@@ -216,17 +216,17 @@ must stay **byte-identical** (re-confirmed present this pass: `runtime_unknown_m
 
 ---
 
-## §2. The native/`.ph` split + exact insertion points
+## §2. The native/`.telos` split + exact insertion points
 
 **Decision: mirror `Message` exactly — Rust-created rows, Phase-E stamped field
 layout, native construction in the miss path, native accessors.** This is a
-deliberate architect call (see §6 D2): the alternative — a `.ph` `message` getter
+deliberate architect call (see §6 D2): the alternative — a `.telos` `message` getter
 over the field — trips the compiler's **read-before-write** check (`compiler/lib.rs:84`,
 re-verified unchanged this pass; a getter that *reads* `_message` without any in-class *assignment* is rejected), and
-would couple the Rust miss-path to `.ph` field-declaration order. `Message` already
+would couple the Rust miss-path to `.telos` field-declaration order. `Message` already
 solves exactly this problem the native way (floor-census §2.14); `Error`/`MNU` follow it.
 
-| Concern | Native (Rust) | `.ph` |
+| Concern | Native (Rust) | `.telos` |
 |---|---|---|
 | `Error`, `MessageNotUnderstood` **class rows** | ✅ `create_core_classes` (`make_core_class`) | optional empty reopen for surface visibility (see below) |
 | Field layout (`_message`; MNU adds `_reifiedMessage`) | ✅ stamped in `VM::new` Phase E (mirrors `Some`/`Message`) | — |
@@ -310,17 +310,17 @@ solves exactly this problem the native way (floor-census §2.14); `Error`/`MNU` 
    add_class!(message_not_understood_class);
    ```
    This binds the globals **and** inserts them into `self.classes`, which routes any
-   `core.ph` reopen through the **existing-class** path (`compiler/lib.rs:734`,
+   `core.telos` reopen through the **existing-class** path (`compiler/lib.rs:734`,
    re-verified unchanged this pass, `Bytecode::Constant`) rather than `create_class` — so the reopen never re-applies
    a computed `ClassLayout` and never clobbers the Phase-E `field_count` (this is the
    same mechanism that keeps `Some`'s stamped `field_count = 1` alive across its
-   empty `class Some {}` reopen). **Do not** reopen `Error`/`MNU` in `core.ph` with a
+   empty `class Some {}` reopen). **Do not** reopen `Error`/`MNU` in `core.telos` with a
    *body that reads a field* — that re-introduces the read-before-write hazard. An
    empty `class Error {}` / `class MessageNotUnderstood {}` reopen is *optional and
    harmless* (surface-visibility only, like `class Some {}`); the `add_class!` global
    already makes the name resolvable, so **skipping the reopen entirely is preferred**
-   (fewer moving parts; matches how `Message` ships with no `.ph` reopen). **Note:**
-   `core.ph` is in the concurrent U-CORE-4 session's touched-file set (⚠) — re-diff
+   (fewer moving parts; matches how `Message` ships with no `.telos` reopen). **Note:**
+   `core.telos` is in the concurrent U-CORE-4 session's touched-file set (⚠) — re-diff
    before editing, this unit only needs to *not* add a field-reading reopen, it does
    not need to touch whatever U-CORE-4 added elsewhere in the file.
 
@@ -384,7 +384,7 @@ pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value])
 
     // Reify the surface MessageNotUnderstood: slot 0 = message string,
     // slot 1 = the reified Message (`args[0]`, census §2.14). Built directly in
-    // Rust — the Message precedent (VM::new_message), no `.ph` construct.
+    // Rust — the Message precedent (VM::new_message), no `.telos` construct.
     let mnu_class = vm.universe.classes.message_not_understood_class;
     let field_count = vm.heap.class(mnu_class).field_count; // == 2 (Phase E)
     let mut inst = crate::instance::InstanceObject::new(mnu_class, field_count);
@@ -412,7 +412,7 @@ pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value])
 
 /// Signature: `Error::message` — the error's message string (slot 0), surfaced
 /// (`None` if unset). Native slot accessor, mirroring `Message::selector`
-/// (avoids the read-before-write hazard a `.ph` getter over this field trips).
+/// (avoids the read-before-write hazard a `.telos` getter over this field trips).
 pub fn error_message(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let slot0 = match receiver {
         Value::Obj(id) => vm.heap.as_instance(*id).map(|i| i.slots[0]),
@@ -472,13 +472,13 @@ not on these lexer/Result-gated ones.
 ### New unit-local fixtures (the acceptance bar)
 
 1. **`tests/lang/runtime-errors/` — uncaught surface-MNU raise renders (NEGATIVE,
-   plain syntax).** New `.ph` sending an unknown message to a *user* object plus
+   plain syntax).** New `.telos` sending an unknown message to a *user* object plus
    `.expected` = the exact miss string. Proves the reified raise renders identically
    to the old native path (no user-visible regression). Also **keep**
    `runtime_unknown_method` / `runtime_perform_unknown_selector` byte-identical
    (regression guards on the `rendered` format; both re-confirmed present and green
    this pass, no `pending/` prefix).
-   ```phalcom
+   ```telos
    // status: NEGATIVE
    class Widget {}
    System.print(Widget.new().frobnicate())
@@ -487,7 +487,7 @@ not on these lexer/Result-gated ones.
    exact receiver rendering via `Value::to_string`; bless from the built binary).
 
 2. **`tests/invariants.rs` — R-INV-6.2 surface-class assertion (corpus, Rust).**
-   The `.ph`/stdout lane cannot observe the raised object without `catch`; assert it
+   The `.telos`/stdout lane cannot observe the raised object without `catch`; assert it
    at the VM level (models the existing `VM::new()` + `send_dynamic` corpus style —
    `tests/invariants.rs` is currently mid-edit by the concurrent U-CORE-4 session,
    ⚠ re-diff its current line count/imports before adding this test):
@@ -521,7 +521,7 @@ not on these lexer/Result-gated ones.
 | **6.1** | `MessageNotUnderstood < Error < Object`; parallel rule holds for both new rows (extends R-INV-0.2). | **H** (`verify_invariants`) + **C** | Boot: assert `error.superclass == Object`, `mnu.superclass == Error`, and `X.class.superclass == X.superclass.class` for both. Corpus: same via handle identity + a user subclass of `Error`. |
 | **6.2** | A genuine miss (dNU not overridden) raises a **surface** `MessageNotUnderstood` carrying the `Message`, `isA(Error)`, **not** native `RuntimeError`. | **C** | The Rust corpus test above. |
 | **6.3** | Only `Error` subclasses are raisable — `raise` lives on `Error` only. | **C** | Assert an `Error` (or subclass) instance responds to `raise` and `3` / a `String` does not (`respondsTo` via `Symbol.new("raise()")`, no `#…` literal needed). `throw 42` compile-rejection = deferred to the ADR-0031 error-syntax unit. |
-| **6.4** | An overriding `doesNotUnderstand(_)` still intercepts **before** the default raise. | **C** | Guard `tests/lang/dispatch/dispatch_dnu_proxy_forwards.{ph,expected}` (Proxy `doesNotUnderstand` forwards via `perform`, `status: PASS`). **Fixture identity corrected this pass**: the prior grounding cited `dispatch/pending/dispatch_does_not_understand`; the actual, current, already-promoted fixture is `tests/lang/dispatch/dispatch_dnu_proxy_forwards.ph` (confirmed on disk, no `pending/` prefix, `// status: PASS`). [`pending-retirement.md`](../../../__unstructured__/spec/current/core/pending-retirement.md) line 93 still names the old `dispatch/pending/dispatch_does_not_understand` path — that doc has not caught up to the promotion (do not edit it; it is out of this unit's write-set). It is category-A green today; U-CORE-6 must keep it green. |
+| **6.4** | An overriding `doesNotUnderstand(_)` still intercepts **before** the default raise. | **C** | Guard `tests/lang/dispatch/dispatch_dnu_proxy_forwards.{ph,expected}` (Proxy `doesNotUnderstand` forwards via `perform`, `status: PASS`). **Fixture identity corrected this pass**: the prior grounding cited `dispatch/pending/dispatch_does_not_understand`; the actual, current, already-promoted fixture is `tests/lang/dispatch/dispatch_dnu_proxy_forwards.telos` (confirmed on disk, no `pending/` prefix, `// status: PASS`). [`pending-retirement.md`](../../../__unstructured__/spec/current/core/pending-retirement.md) line 93 still names the old `dispatch/pending/dispatch_does_not_understand` path — that doc has not caught up to the promotion (do not edit it; it is out of this unit's write-set). It is category-A green today; U-CORE-6 must keep it green. |
 | **6.5** | Floor census (R-INV-0.1) updated in lockstep for the `message`/`raise` additions. | **C** | Bump the census audit's expected binding count to **+2 on top of whatever U-CORE-4 landed it at** (88 total per the header's floor-math box) and add the two `(Error, selector)` rows; amend [`floor-census.md`](../../../__unstructured__/spec/current/core/floor-census.md) §2 + §1.1 in the same change. Re-read the live count first — do not assume 86 as the pre-U-CORE-6 base without confirming U-CORE-4 has actually landed. |
 
 **Boot vs corpus:** 6.1 → **H + C**; 6.2/6.3/6.4/6.5 → **C**.
@@ -571,16 +571,16 @@ the "must-not-preclude" gate paying off, not a gap.
   `runtime_error`. The **load-bearing** requirement either way: `error` is the raw
   surface `Value` (never let `rendered` become what `on`/fiber reads); `rendered` is
   a display cache only.
-- **D2 — native accessors vs `.ph` getter.** *Recommended:* native `message`/`raise`
-  (Message precedent). Rationale: a `.ph` `message { return _message }` trips the
+- **D2 — native accessors vs `.telos` getter.** *Recommended:* native `message`/`raise`
+  (Message precedent). Rationale: a `.telos` `message { return _message }` trips the
   read-before-write check (`compiler/lib.rs:84`, re-verified unchanged) because the field is only *read*,
-  never *assigned*, in the reopened body; and a `.ph` getter over a Rust-stamped slot
-  couples the miss-path to `.ph` field order. This trades a strict-minimal floor
+  never *assigned*, in the reopened body; and a `.telos` getter over a Rust-stamped slot
+  couples the miss-path to `.telos` field order. This trades a strict-minimal floor
   (+1) for robustness (+2); both are ADR-0019 amendments regardless, and both are
   already named explicitly by ADR-0023's Decision §4 ("`Error#message`... and
   `Error#raise`... **+2 bindings**"), confirming D2 was the ruling this pass, not
-  just a recommendation. *Migration:* once a real `.ph` `Error` construction path
-  exists (user `throw`, later unit), `message` may move to `.ph` over a field the
+  just a recommendation. *Migration:* once a real `.telos` `Error` construction path
+  exists (user `throw`, later unit), `message` may move to `.telos` over a field the
   class also assigns.
 - **D3 — `error_raise` render source.** *Recommended:* send `message` (honors a
   future computed override; re-entrancy is safe pre-unwind). *Alternative:* read
@@ -641,7 +641,7 @@ is playing for U-CORE-4 — that:
 | Invariants R-INV-6.1…6.5 | [invariant-requirements.md](../../../__unstructured__/spec/current/core/invariant-requirements.md) §U-CORE-6 (verbatim-matched this pass, no drift) |
 | Must-not-preclude (errors + fibers) | [forward-compat.md](../../../__unstructured__/spec/current/core/forward-compat.md) §2, §1 |
 | Fixtures `errors_throw_try_catch_finally` / `errors_result_bridge` | [pending-retirement.md](../../../__unstructured__/spec/current/core/pending-retirement.md) §4 |
-| R-INV-6.4 guard fixture — corrected identity | `tests/lang/dispatch/dispatch_dnu_proxy_forwards.ph` (confirmed on disk, `status: PASS`, no `pending/` prefix — supersedes the stale `dispatch/pending/dispatch_does_not_understand` name still in `pending-retirement.md` line 93) |
+| R-INV-6.4 guard fixture — corrected identity | `tests/lang/dispatch/dispatch_dnu_proxy_forwards.telos` (confirmed on disk, `status: PASS`, no `pending/` prefix — supersedes the stale `dispatch/pending/dispatch_does_not_understand` name still in `pending-retirement.md` line 93) |
 | U-CORE-3 → U-CORE-6 error-reification hand-off | [`U-CORE-3/as-built.md`](../U-CORE-3/ucore3.md) §0.2 (lines 62-65), R-INV-3.4 (line 543), §589-591 |
 | open-Q9 resolved by ADR-0008 + ADR-0031 | [open-questions.md](../../../__unstructured__/spec/current/open-questions.md) §9 (`~~struck~~`, → ADR-0008; surface spelling → ADR-0031) |
 | Current miss path (files) | `primitive/object.rs:219` ⚠ (was `:140`); `vm.rs:487,530,690` (was `:467,510,632`); `error.rs:63,82,138-139` (unchanged); `interpret.rs:125` (unchanged) |

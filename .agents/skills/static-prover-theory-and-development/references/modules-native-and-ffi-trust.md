@@ -10,7 +10,7 @@ Module initialization can mutate globals, perform IO or throw. Proofs about glob
 
 ## Native primitives
 
-Rust implementations are opaque to Phalcom source prover unless:
+Rust implementations are opaque to Telos source prover unless:
 
 - modeled with a trusted contract;
 - translated to a proof model;
@@ -25,7 +25,7 @@ Rust functions can:
 - panic;
 - mutate aliased data;
 - block;
-- call back into Phalcom;
+- call back into Telos;
 - retain handles;
 - violate declared assumptions if unsafe code is wrong.
 
@@ -36,7 +36,7 @@ A safe FFI contract needs type, ownership/lifetime, mutation/effect, exception/p
 Possible policy:
 
 ```text
-verified Phalcom source
+verified Telos source
 trusted core/native contract
 runtime-checked external contract
 untrusted dynamic/FFI boundary
@@ -67,7 +67,7 @@ Initialized(summary/state)
 Failed(error)
 ```
 
-Cycles can expose partially initialized state depending on Phalcom's ratified module semantics. A proof about globals after import must use the actual initialization guarantee, not an idealized “imports are declarations only” model.
+Cycles can expose partially initialized state depending on Telos's ratified module semantics. A proof about globals after import must use the actual initialization guarantee, not an idealized “imports are declarations only” model.
 
 ### Native semantic manifest
 
@@ -89,7 +89,7 @@ The Rust function body is not proof-visible unless separately modeled/verified. 
 
 ### Panic and process effects
 
-Rust panic may abort, unwind, or be caught depending on build/runtime integration. The FFI contract must map it to actual Phalcom behavior. Treating panic as an ordinary Phalcom exception without runtime support is unsound.
+Rust panic may abort, unwind, or be caught depending on build/runtime integration. The FFI contract must map it to actual Telos behavior. Treating panic as an ordinary Telos exception without runtime support is unsound.
 
 ### Retained handles
 

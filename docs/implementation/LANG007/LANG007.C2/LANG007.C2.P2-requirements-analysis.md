@@ -119,7 +119,7 @@ source expansion count != canonical Applied argument count
 
 P2 should be considered implemented when the compiler can perform all of these source-level operations:
 
-```phalcom
+```telos
 class A<*Ts> {}
 class B<**Ls> {}
 class C<***P> {}
@@ -129,7 +129,7 @@ class E<T, ***P> {}
 
 and form applications equivalent to:
 
-```phalcom
+```telos
 A<>
 A<Int>
 A<Int, String>
@@ -145,7 +145,7 @@ while canonical semantic application remains binder-aligned.
 
 For:
 
-```phalcom
+```telos
 class D<T, *Ts, **Ls> {}
 ```
 
@@ -181,7 +181,7 @@ not an applied type retaining arbitrary source item count.
 
 P2 must additionally support symbolic structural formation such as:
 
-```phalcom
+```telos
 (*P,)
 (**L,)
 (***Q,)
@@ -190,7 +190,7 @@ P2 must additionally support symbolic structural formation such as:
 
 and static callable-domain unpacking:
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -227,7 +227,7 @@ The grammar changes what is being done with the selected lane; it does not chang
 
 In particular P2 must reject:
 
-```phalcom
+```telos
 class C<...Ts> {}
 C<...P>
 ```
@@ -246,7 +246,7 @@ Pack expansion is contextual syntax.
 
 The AST should not turn:
 
-```phalcom
+```telos
 *P
 ```
 
@@ -254,7 +254,7 @@ into a generic unary operator accepted wherever any type form is legal.
 
 That would wrongly permit standalone forms such as:
 
-```phalcom
+```telos
 let x: *P
 ```
 
@@ -396,7 +396,7 @@ That boolean currently means a rest-like callable parameter and the canonical lo
 
 The source binder:
 
-```phalcom
+```telos
 *Ts
 ```
 
@@ -427,7 +427,7 @@ The mode must not be reconstructed from the kind.
 
 There is no accepted public spelling for the internal complete-pack kind. Consequently syntax such as:
 
-```phalcom
+```telos
 ***P: CompleteTypePack
 ```
 
@@ -439,7 +439,7 @@ The cleanest P2 rule is therefore:
 
 Thus:
 
-```phalcom
+```telos
 *Ts
 **Ls
 ***P
@@ -449,7 +449,7 @@ are complete binder declarations.
 
 Ordinary:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
@@ -465,7 +465,7 @@ Pack binders remain invariant.
 
 Reject:
 
-```phalcom
+```telos
 +*Ts
 -*Ts
 ```
@@ -480,7 +480,7 @@ Pack binders do not create quantified constraint semantics.
 
 Do not reinterpret:
 
-```phalcom
+```telos
 where Ts |= Printable
 ```
 
@@ -516,7 +516,7 @@ Single*
 
 Examples:
 
-```phalcom
+```telos
 C<T, U>
 C<T, *Ts>
 C<T, **Ls>
@@ -526,7 +526,7 @@ C<T, ***P>
 
 Illegal:
 
-```phalcom
+```telos
 C<*A, *B>          // two positional owners
 C<**A, **B>        // two labeled owners
 C<***P, T>         // complete is terminal
@@ -580,15 +580,15 @@ This also means Universe/bootstrap source declaration lowering must use the same
 
 There is an important subtlety.
 
-Existing Phalcom single generic arguments may themselves have non-`Type` kinds:
+Existing Telos single generic arguments may themselves have non-`Type` kinds:
 
-```phalcom
+```telos
 class Holder<P: TypePack> {}
 ```
 
 and:
 
-```phalcom
+```telos
 Holder<P>
 ```
 
@@ -613,7 +613,7 @@ Only the items ultimately captured by `*Ts` are converted/assembled as a P1 `Typ
 
 This preserves the fundamental distinction:
 
-```phalcom
+```telos
 C<P>      // one argument
 C<*P>     // expansion of P's positional lane
 ```
@@ -653,14 +653,14 @@ A symbolic pack must not be split to manufacture one Single argument.
 
 For:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 P: TypePack
 ```
 
 this is unsupported without decomposition:
 
-```phalcom
+```telos
 C<*P>
 ```
 
@@ -668,7 +668,7 @@ because obtaining `T` requires taking the head of unknown `P`.
 
 But:
 
-```phalcom
+```telos
 C<Int, *P>
 ```
 
@@ -747,13 +747,13 @@ That is insufficient for C2.
 
 For:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
 and:
 
-```phalcom
+```telos
 *P
 ```
 
@@ -787,13 +787,13 @@ Current type application supports partial application.
 
 For:
 
-```phalcom
+```telos
 class C<T, U, *Ts> {}
 ```
 
 the intended behavior should remain:
 
-```phalcom
+```telos
 C
     // full constructor
 
@@ -813,7 +813,7 @@ The variadic binder should capture empty only once all required preceding fixed 
 
 This gives the crucial distinction:
 
-```phalcom
+```telos
 class V<*Ts> {}
 
 V
@@ -831,7 +831,7 @@ Explicit `<>` is therefore semantically significant.
 
 The parser already preserves:
 
-```phalcom
+```telos
 V<>
 ```
 
@@ -851,13 +851,13 @@ Instead binder-aware source elaboration should produce canonical pack arguments 
 
 For:
 
-```phalcom
+```telos
 class V<*Ts> {}
 ```
 
 source:
 
-```phalcom
+```telos
 V<>
 ```
 
@@ -869,7 +869,7 @@ canonical args = [TypePack[]]
 
 For:
 
-```phalcom
+```telos
 class V<*Ts, **Ls> {}
 ```
 
@@ -884,7 +884,7 @@ it becomes:
 
 For:
 
-```phalcom
+```telos
 class V<***P> {}
 ```
 
@@ -892,7 +892,7 @@ it becomes one empty complete pack.
 
 In contrast:
 
-```phalcom
+```telos
 List<>
 ```
 
@@ -929,7 +929,7 @@ After the labeled phase begins, a source construct that introduces positional da
 
 Therefore in Tuple-type syntax:
 
-```phalcom
+```telos
 (Int, *P, ***Q, name: String, **L)
 ```
 
@@ -937,7 +937,7 @@ is structurally coherent.
 
 But:
 
-```phalcom
+```telos
 (name: String, *P)
 ```
 
@@ -995,7 +995,7 @@ Expansion must work on any expression whose semantic term supports the lane.
 
 Therefore:
 
-```phalcom
+```telos
 *(P::Map<Option>)
 ```
 
@@ -1037,7 +1037,7 @@ TupleFromPacks
 
 Consider:
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 ```
 
@@ -1073,7 +1073,7 @@ A variadic type alias is normally represented through a type lambda.
 
 If an alias has:
 
-```phalcom
+```telos
 type F<T, *Ts> = ...
 ```
 
@@ -1177,7 +1177,7 @@ rest: bool
 
 This cannot faithfully represent:
 
-```phalcom
+```telos
 (*P,) -> R
 ```
 
@@ -1251,7 +1251,7 @@ This is considerably cleaner than overloading `RestMode`.
 
 P2's responsibility is finite/symbolic **type unpacking**:
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -1338,7 +1338,7 @@ while enum variants may themselves own generic signatures.
 
 If P2 permits:
 
-```phalcom
+```telos
 variant<*Ts>
 ```
 
@@ -1421,7 +1421,7 @@ The same principle applies to Self specialization or other rewriting paths that 
 
 A declaration:
 
-```phalcom
+```telos
 class C<*Ts> {}
 ```
 
@@ -1454,7 +1454,7 @@ exact-case generic expansions
 
 so references inside:
 
-```phalcom
+```telos
 *P
 **L
 ***Q
@@ -1482,7 +1482,7 @@ Applied(
 
 for source:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -1542,7 +1542,7 @@ Existing fixed generic programs must remain unchanged.
 
 In particular:
 
-```phalcom
+```telos
 class Box<T> {}
 Box<Int>
 ```
@@ -1551,7 +1551,7 @@ must follow the current fixed-arity path.
 
 Likewise:
 
-```phalcom
+```telos
 class P<X: TypePack> {}
 P<SomePack>
 ```
@@ -1560,7 +1560,7 @@ continues to pass one TypePack-valued argument.
 
 It must **not** become equivalent to:
 
-```phalcom
+```telos
 class P<*X> {}
 P<*SomePack>
 ```
@@ -1700,7 +1700,7 @@ P2 planning should cover at least the following dimensions.
 
 ### Binder syntax
 
-```phalcom
+```telos
 <*Ts>
 <**Ls>
 <***P>
@@ -1714,7 +1714,7 @@ and all illegal ownership/order cases.
 
 ### Generic application
 
-```phalcom
+```telos
 V<>
 V<Int>
 V<Int, String>
@@ -1728,7 +1728,7 @@ including concrete and symbolic expansion.
 
 ### Single-vs-pack distinction
 
-```phalcom
+```telos
 Holder<P>
 Holder<*P>
 ```
@@ -1737,7 +1737,7 @@ must not converge.
 
 ### Partial application
 
-```phalcom
+```telos
 C
 C<Int>
 C<Int, String>
@@ -1747,7 +1747,7 @@ with a trailing pack binder.
 
 ### Empty specialization
 
-```phalcom
+```telos
 Pack<>
 ```
 
@@ -1763,7 +1763,7 @@ A symbolic pack before an unsatisfied fixed binder must fail rather than infer a
 
 ### Tuple formation
 
-```phalcom
+```telos
 (*P,)
 (**L,)
 (***Q,)
@@ -1776,7 +1776,7 @@ including Unit collapse and duplicate labels.
 
 At least:
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 ```
 
@@ -1786,7 +1786,7 @@ This is essential; it is not an edge case.
 
 ### Callable formation
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R

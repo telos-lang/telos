@@ -30,7 +30,7 @@ This handoff records the established interfaces, invariants, and instructions fo
    - `NonExportableRecordKey` and `NonExportableRecordKeyDomain` errors are retired.
 
 2. **Durable Static Value DAG & Structural Fingerprinting:**
-   - Centralized in `phalcom-type-meta/src/static_value.rs` and `phalcom-semantic/src/metadata/static_value.rs`.
+   - Centralized in `telos-type-meta/src/static_value.rs` and `telos-semantic/src/metadata/static_value.rs`.
    - `StaticValueTableExporter` projects all 15 `StaticValueData` forms into a topologically ordered (child-before-parent), deduplicated DAG.
    - Content fingerprints (`compute_static_value_fingerprint`) are independent of store allocation order or process-local IDs.
 
@@ -46,10 +46,10 @@ This handoff records the established interfaces, invariants, and instructions fo
 
 5. **Structural Runtime Materialization:**
    - `MaterializationDescriptor` supports `Tuple`, `Record`, and `Pack` alongside primitives and sequences.
-   - `phalcom-core::modules::static_constant` materializes word-packed heap objects via `finish_tuple`, `finish_record`, and `finish_pack`.
+   - `telos-core::modules::static_constant` materializes word-packed heap objects via `finish_tuple`, `finish_record`, and `finish_pack`.
 
 ## Downstream Instructions for P9
 
 - **P9 Scope:** `LANG007.C4.P9` owns public ontology migration (retiring legacy aliases where planned), documentation, tooling polish, and checkpoint-wide release certification.
 - **Wire Contract:** P9 consumes schema v13 as the definitive C4 wire format.
-- **Pre-existing Baseline (Category D):** `ProductKind` in `structural.ph` during full Universe bootstrap (`vm/bootstrap.rs:170`) is a known pre-existing Category D baseline defect committed in `73ea73f4` prior to P7/P8.
+- **Pre-existing Baseline (Category D):** `ProductKind` in `structural.telos` during full Universe bootstrap (`vm/bootstrap.rs:170`) is a known pre-existing Category D baseline defect committed in `73ea73f4` prior to P7/P8.

@@ -1,10 +1,10 @@
 # Task 2 — Compiler/Runtime Invariants and Executable Source Migration
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Baseline inspected:** `main` at `32580cc6599ccebd31447d69e2557bfcacdcd95f`
 **Status:** Implementation-ready
-**Primary areas:** compiler/runtime audit plus migration of executable `.ph` source
+**Primary areas:** compiler/runtime audit plus migration of executable `.telos` source
 **Depends on:** Task 1 parser support for `|...|` closures and trailing-closure syntax
 **Must preserve:** existing `Block` / `ClosureObject` runtime machinery, bytecodes, captures, selector encoding, non-local returns, sacred inlining, and callable protocol
 
@@ -12,7 +12,7 @@
 
 ## 1. Objective
 
-Migrate all executable Phalcom source to the new closure syntax while proving that closure semantics remain exactly those of the existing `Expr::Block` pipeline.
+Migrate all executable Telos source to the new closure syntax while proving that closure semantics remain exactly those of the existing `Expr::Block` pipeline.
 
 This task must **not** redesign closure execution.
 
@@ -20,7 +20,7 @@ The expected runtime/compiler semantic code changes are zero or minimal. The pri
 
 1. audit existing compiler/runtime assumptions;
 2. preserve the invariant that new syntax still produces `Expr::Block`;
-3. migrate `core.ph` and all executable fixtures away from legacy anonymous-block syntax;
+3. migrate `core.telos` and all executable fixtures away from legacy anonymous-block syntax;
 4. run runtime, compiler, bootstrap, sacred-inliner, and synthetic-block regressions;
 5. enable Task 1 to remove the old parser syntax safely.
 
@@ -89,7 +89,7 @@ source
   |x, y| { ... }
         │
         ▼
-phalcom-ast
+telos-ast
   Expr::Block(BlockExpr { ... })
         │
         ▼
@@ -119,13 +119,13 @@ This invariant is the central compatibility boundary.
 Audit these areas for assumptions, stale comments, tests, and source snippets:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/primitive/block.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/*
-phalcom-core/src/heap/*
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/primitive/block.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/*
+telos-core/src/heap/*
 ```
 
 Expected semantic implementation changes: **none**.
@@ -156,7 +156,7 @@ Do not introduce:
 
 Expression-body closures such as:
 
-```phalcom
+```telos
 |x| x + 1
 ```
 
@@ -172,7 +172,7 @@ Do not change capture analysis.
 
 Existing local/upvalue resolution must continue to make:
 
-```phalcom
+```telos
 let offset = 10
 const f = |x| {
   x + offset
@@ -199,7 +199,7 @@ A source closure is still a runtime `Block`.
 
 Therefore:
 
-```phalcom
+```telos
 method() {
   values.each |value| {
     if (value.bad) {
@@ -227,7 +227,7 @@ Do not implement transition-1 Task 3's implicit-`self` behavior here.
 
 Explicit `self` in closures continues to use the existing lexical/upvalue model:
 
-```phalcom
+```telos
 const f = || {
   self.value
 }
@@ -239,7 +239,7 @@ Any executable future-spec examples that use the old syntax must be rewritten, b
 
 Example migration:
 
-```phalcom
+```telos
 xs.map { x =>
   helper(x)
 }
@@ -247,7 +247,7 @@ xs.map { x =>
 
 becomes:
 
-```phalcom
+```telos
 xs.map |x| {
   helper(x)
 }
@@ -269,7 +269,7 @@ The new syntax must still hit exactly the same recognizer.
 
 For example:
 
-```phalcom
+```telos
 condition.ifTrue || {
   work()
 }
@@ -279,7 +279,7 @@ must be eligible for the same fast path as the old literal-block call.
 
 Likewise:
 
-```phalcom
+```telos
 predicate
   .ifTrue || { a() }
   ifFalse: || { b() }
@@ -302,22 +302,22 @@ Changing the AST category would silently deopt these constructs; therefore no ne
 Primary source:
 
 ```text
-phalcom-core/core/core.ph
+telos-core/core/core.telos
 ```
 
 Also inspect and migrate:
 
 ```text
-phalcom-core/core/_future.ph
-examples/**/*.ph
-benchmarks/**/*.ph
-phalcom-core/tests/**/*.ph
-other executable .ph fixtures
+telos-core/core/_future.telos
+examples/**/*.telos
+benchmarks/**/*.telos
+telos-core/tests/**/*.telos
+other executable .telos fixtures
 ```
 
-The inspected `core.ph` contains extensive legacy block usage, including forms such as:
+The inspected `core.telos` contains extensive legacy block usage, including forms such as:
 
-```phalcom
+```telos
 condition.ifTrue({ ... }, ifFalse: { ... })
 
 condition.ifTrue { ... }
@@ -335,13 +335,13 @@ Migration is mandatory. Once the old parser syntax is removed, bootstrap source 
 
 Legacy:
 
-```phalcom
+```telos
 x => expr
 ```
 
 New:
 
-```phalcom
+```telos
 |x| expr
 ```
 
@@ -349,13 +349,13 @@ New:
 
 Legacy:
 
-```phalcom
+```telos
 { x => body }
 ```
 
 New:
 
-```phalcom
+```telos
 |x| {
   body
 }
@@ -365,7 +365,7 @@ New:
 
 Legacy:
 
-```phalcom
+```telos
 { acc, x =>
   body
 }
@@ -373,7 +373,7 @@ Legacy:
 
 New:
 
-```phalcom
+```telos
 |acc, x| {
   body
 }
@@ -383,13 +383,13 @@ New:
 
 Legacy:
 
-```phalcom
+```telos
 { body }
 ```
 
 New:
 
-```phalcom
+```telos
 || {
   body
 }
@@ -399,7 +399,7 @@ New:
 
 Legacy:
 
-```phalcom
+```telos
 items.each { item =>
   use(item)
 }
@@ -407,7 +407,7 @@ items.each { item =>
 
 New:
 
-```phalcom
+```telos
 items.each |item| {
   use(item)
 }
@@ -417,24 +417,24 @@ items.each |item| {
 
 Legacy:
 
-```phalcom
+```telos
 condition.ifTrue({ yes() }, ifFalse: { no() })
 ```
 
 Preferred first-pass mechanical migration:
 
-```phalcom
+```telos
 condition.ifTrue(
   || { yes() },
   ifFalse: || { no() }
 )
 ```
 
-This form is recommended for a first broad pass through `core.ph` because it changes only anonymous callable syntax while preserving the surrounding call structure.
+This form is recommended for a first broad pass through `core.telos` because it changes only anonymous callable syntax while preserving the surrounding call structure.
 
 A later readability cleanup may use trailing syntax:
 
-```phalcom
+```telos
 condition
   .ifTrue || {
     yes()
@@ -470,7 +470,7 @@ Use text searches only as a candidate ledger. Classify every occurrence by synta
 
 `=>` remains valid for method/getter expression bodies:
 
-```phalcom
+```telos
 size => _size
 
 isEmpty => size == 0
@@ -478,7 +478,7 @@ isEmpty => size == 0
 
 Only anonymous callable use of `=>` is retired.
 
-This distinction is critical in `core.ph`, which contains many expression-bodied members.
+This distinction is critical in `core.telos`, which contains many expression-bodied members.
 
 ### 11.3 Do not implement B.3b while migrating
 
@@ -496,7 +496,7 @@ Before and after migration, use repository-wide searches as a candidate ledger:
 
 ```sh
 rg -n '=>' \
-  --glob '*.ph' \
+  --glob '*.telos' \
   --glob '*.rs' \
   --glob '*.md'
 
@@ -526,7 +526,7 @@ Even if semantic Rust code does not change, the new source syntax must prove the
 
 ### 13.1 Capture
 
-```phalcom
+```telos
 let x = 10
 const f = |y| {
   x + y
@@ -547,7 +547,7 @@ Use an existing legal mutable-upvalue fixture and migrate only its source syntax
 
 ### 13.3 Nested captures
 
-```phalcom
+```telos
 const outer = |x| {
   |y| {
     x + y
@@ -559,7 +559,7 @@ Invoke the returned closure and verify that `x` remains captured.
 
 ### 13.4 Arity
 
-```phalcom
+```telos
 const f = |x, y| x + y
 ```
 
@@ -567,7 +567,7 @@ Calling with one or three arguments must retain the existing `Function` arity er
 
 ### 13.5 Direct invocation
 
-```phalcom
+```telos
 const f = |x| x + 1
 f(2)
 ```
@@ -586,7 +586,7 @@ Migrate the existing `DeadFrameError`/home-frame fixture and retain its expected
 
 Inside a method:
 
-```phalcom
+```telos
 const f = || {
   self.value
 }
@@ -604,7 +604,7 @@ These regressions are high-value because an accidental new AST category would si
 
 Verify:
 
-```phalcom
+```telos
 true.ifTrue || {
   1
 }
@@ -612,7 +612,7 @@ true.ifTrue || {
 
 and:
 
-```phalcom
+```telos
 false.ifFalse || {
   1
 }
@@ -620,7 +620,7 @@ false.ifFalse || {
 
 and paired:
 
-```phalcom
+```telos
 true
   .ifTrue || {
     1
@@ -688,7 +688,7 @@ Audit this specifically with executable/parser integration tests.
 
 This source:
 
-```phalcom
+```telos
 obj?.foo |x| {
   ...
 }
@@ -708,7 +708,7 @@ Trailing syntax must not create a runtime concept of a "trailing selector".
 
 For:
 
-```phalcom
+```telos
 items.any where: |item| {
   item.valid
 }
@@ -718,7 +718,7 @@ the parser should provide ordinary labeled arguments, and the existing compiler 
 
 Parenthesized and trailing equivalents must produce identical selector semantics:
 
-```phalcom
+```telos
 items.any(where: |item| {
   item.valid
 })
@@ -726,7 +726,7 @@ items.any(where: |item| {
 
 and:
 
-```phalcom
+```telos
 items.any where: |item| {
   item.valid
 }
@@ -734,7 +734,7 @@ items.any where: |item| {
 
 Likewise for:
 
-```phalcom
+```telos
 result.match(
   ok: |v| { ... },
   err: |e| { ... }
@@ -743,7 +743,7 @@ result.match(
 
 versus:
 
-```phalcom
+```telos
 result.match
   ok: |v| { ... },
   err: |e| { ... }
@@ -771,27 +771,27 @@ Run the audit searches and classify:
 
 ### Stage 2 — Parenthesized closure migration
 
-For dense `core.ph` code, first prefer structural-preserving replacements:
+For dense `core.telos` code, first prefer structural-preserving replacements:
 
-```phalcom
+```telos
 foo({ ... })
 ```
 
 to:
 
-```phalcom
+```telos
 foo(|| { ... })
 ```
 
 and:
 
-```phalcom
+```telos
 foo({ x => ... })
 ```
 
 to:
 
-```phalcom
+```telos
 foo(|x| { ... })
 ```
 
@@ -801,7 +801,7 @@ This minimizes simultaneous parser/layout changes.
 
 Where established by the design and clearly readable, rewrite selected method sends to:
 
-```phalcom
+```telos
 items.each |item| {
   ...
 }
@@ -816,7 +816,7 @@ Do not make cosmetic trailing-closure conversion a prerequisite for the mechanic
 Ensure:
 
 ```text
-phalcom-core/core/core.ph
+telos-core/core/core.telos
 ```
 
 parses and boots entirely under the new syntax before Task 1 removes the old parser forms.
@@ -832,22 +832,22 @@ Once all executable sources pass, Task 1 can delete old anonymous arrow/bare-bra
 At minimum:
 
 ```text
-phalcom-core/core/core.ph
-phalcom-core/core/_future.ph
-examples/**/*.ph
-benchmarks/**/*.ph
-phalcom-core/tests/**/*.ph
+telos-core/core/core.telos
+telos-core/core/_future.telos
+examples/**/*.telos
+benchmarks/**/*.telos
+telos-core/tests/**/*.telos
 ```
 
-Also search for other executable `.ph` fixtures outside those directories.
+Also search for other executable `.telos` fixtures outside those directories.
 
-Inspect Rust source and tests for embedded Phalcom snippets, especially under:
+Inspect Rust source and tests for embedded Telos snippets, especially under:
 
 ```text
-phalcom-core/src/compiler/*
-phalcom-core/src/primitive/*
-phalcom-core/src/vm/*
-phalcom-core/src/heap/*
+telos-core/src/compiler/*
+telos-core/src/primitive/*
+telos-core/src/vm/*
+telos-core/src/heap/*
 ```
 
 Only migrate embedded source text and comments where appropriate; do not alter internal synthetic `Expr::Block` construction.
@@ -859,13 +859,13 @@ Only migrate embedded source text and comments where appropriate; do not alter i
 The following files should normally need only test/comment/source-snippet edits, if any:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/primitive/block.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/*
-phalcom-core/src/heap/*
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/primitive/block.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/*
+telos-core/src/heap/*
 ```
 
 Any proposal to add a new bytecode, closure object, callable protocol, or capture algorithm is outside scope and should be rejected.
@@ -877,13 +877,13 @@ Any proposal to add a new bytecode, closure object, callable protocol, or captur
 Run continuously:
 
 ```sh
-cargo test -p phalcom-ast
-cargo test -p phalcom-core
+cargo test -p telos-ast
+cargo test -p telos-core
 ```
 
 The parser suite catches syntax/AST regressions; the core suite catches bootstrap and semantic regressions.
 
-When source migration reaches LSP fixtures, Task 3 owns the dedicated `phalcom-lsp` gate.
+When source migration reaches LSP fixtures, Task 3 owns the dedicated `telos-lsp` gate.
 
 ---
 
@@ -926,16 +926,16 @@ Existing sacred override/deopt tests remain green.
 ### Bootstrap
 
 ```text
-phalcom-core/core/core.ph
+telos-core/core/core.telos
 ```
 
 parses and boots after migration.
 
 ### Executable repository hygiene
 
-No executable `.ph` source depends on:
+No executable `.telos` source depends on:
 
-```phalcom
+```telos
 x => ...
 { x => ... }
 { ... } // when used as an anonymous callable
@@ -945,7 +945,7 @@ x => ...
 
 Legitimate forms such as:
 
-```phalcom
+```telos
 size => _size
 ```
 
@@ -1001,4 +1001,4 @@ Once executable code is migrated and core/runtime regressions pass, Task 3 must:
 - run the full repository verification matrix;
 - perform a final repository-wide legacy-syntax audit.
 
-Do not declare the migration complete solely because `core.ph` boots.
+Do not declare the migration complete solely because `core.telos` boots.

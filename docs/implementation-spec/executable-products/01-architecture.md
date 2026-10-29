@@ -25,19 +25,19 @@ kind of artifact.
 
 | Concern | Today | Anchor (greppable) |
 |---|---|---|
-| Executable wire | One image per artifact: modules, prototypes, constants, semantic pools, classes, native anchors, primordial roles, source maps, detached methods, bootstrap plan | `ExecutableImageV1` in `phalcom-compiler-artifact/src/executable/image.rs` |
+| Executable wire | One image per artifact: modules, prototypes, constants, semantic pools, classes, native anchors, primordial roles, source maps, detached methods, bootstrap plan | `ExecutableImageV1` in `telos-compiler-artifact/src/executable/image.rs` |
 | Schema gate | Decoder accepts exactly schema 1 | `EXECUTABLE_SCHEMA_V1`; the `executable_schema != EXECUTABLE_SCHEMA_V1` check in `ExecutableImageV1` |
 | Operand relocation | Operands index tables inside the image. Three operand domains relocate across tables: constant recipes, linked module reads, semantic-pool entries | `RelocationRequirementV1`, `relocation_requirement_v1` |
 | Cross-module data access | Symbolic, per module: an ordered list of `(module)` / `(module, name)` reads that the VM resolves to slots | `PortableLinkedReadV1`, `materialize_linked_authority_for_module` |
 | Class, module and declaration references | Stable identities, not indices | `ConstantRecipeV1::Class`, `ConstantRecipeV1::Module`, `StableClassRefV1`, `StableDeclarationRef` |
 | Method calls | Selector text plus dynamic dispatch. Super sends are name-baked. No call-target addresses exist in the wire | `MethodSignatureV1`, `SelectorPatternV1`, `OperandDomainV1::SymbolConstant` |
-| Type references from bytecode | Structural digests resolved by scanning every installed typing pool | `PortableTypeRecipeV1::Canonical`, `canonical_type` in `phalcom-core/src/artifact/semantic_materialize.rs` |
+| Type references from bytecode | Structural digests resolved by scanning every installed typing pool | `PortableTypeRecipeV1::Canonical`, `canonical_type` in `telos-core/src/artifact/semantic_materialize.rs` |
 | Capture | Hooked into the canonical source bootstrap; captures each module's initializer closure, class layouts and detached methods as they are compiled | `ExecutableImageCapture`, `capture_module`, `VM::build_canonical_executable_payload` |
 | Validation | Closed world: every module of the Universe linked program must appear, and nothing else may | `validate_executable_image`, `validate_module_coverage`, `validate_bootstrap_dependencies` |
-| Materialization | One fresh VM from one Universe artifact: topology, natives, metadata, linkage, then classes and initializers, then eager modules | `bootstrap_vm` in `phalcom-core/src/artifact/materialize.rs`, `ExecutableMaterializer` |
+| Materialization | One fresh VM from one Universe artifact: topology, natives, metadata, linkage, then classes and initializers, then eager modules | `bootstrap_vm` in `telos-core/src/artifact/materialize.rs`, `ExecutableMaterializer` |
 | User programs today | Compiled from source against the loaded Universe, then materialized and emitted inside the VM | `LoadedUniverseArtifact::compile_user_entry`, `VM::run_compiled`, `compile_program_module_closure` |
 | Package executable sections | Rejected by package staging | `stage_package_semantic_generation*`, ARTC 01 §6 |
-| Capability bits | Unknown bits are silently dropped on decode | `TeloscCapabilities::from_bits_truncate` in `phalcom-compiler-artifact/src/header.rs` |
+| Capability bits | Unknown bits are silently dropped on decode | `TeloscCapabilities::from_bits_truncate` in `telos-compiler-artifact/src/header.rs` |
 
 ## 3. The key observation
 
@@ -115,7 +115,7 @@ What *is* missing is narrower:
 **XL-I1. No source at run time.** Running a product MUST NOT read any
 source file, MUST NOT call the parser, checker or bytecode emitter, and MUST
 NOT build the canonical Universe formal image from source. Tests assert this
-with `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`,
+with `TELOS_DENY_SOURCE_BOOTSTRAP=1`,
 `canonical_universe_formal_image_build_count() == 0`, and a new emission
 counter (`07`).
 
@@ -158,10 +158,10 @@ order.
 
 | Crate | New responsibility |
 |---|---|
-| `phalcom-compiler-artifact` | `ExecutableImageV2` wire with the import table; schema-dispatching decode; structural validation; the product container (`04`). |
-| `phalcom-core` (`artifact/`) | Package capture; linked validation against a dependency prefix; generalized `ExecutableMaterializer`; chain bootstrap; product build and run API. |
-| `phalcom-core` (`modules/`) | `build_package_telosc` gains the executable section; a loaded artifact chain type that the VM bootstraps from. |
-| `phalcom-modules` | Source-free runtime project identities for packages (from ARTC receipts), so materialized package modules get `ProjectIdentity::Resolved` ids without a source directory. |
+| `telos-compiler-artifact` | `ExecutableImageV2` wire with the import table; schema-dispatching decode; structural validation; the product container (`04`). |
+| `telos-core` (`artifact/`) | Package capture; linked validation against a dependency prefix; generalized `ExecutableMaterializer`; chain bootstrap; product build and run API. |
+| `telos-core` (`modules/`) | `build_package_telosc` gains the executable section; a loaded artifact chain type that the VM bootstraps from. |
+| `telos-modules` | Source-free runtime project identities for packages (from ARTC receipts), so materialized package modules get `ProjectIdentity::Resolved` ids without a source directory. |
 | `telos` driver (first appears here, see `06`) | `compile --emit artifact|product`, `run`. |
 
 ## 7. Non-goals

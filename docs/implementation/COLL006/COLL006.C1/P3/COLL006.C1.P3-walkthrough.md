@@ -28,7 +28,7 @@ All commands used `RUSTFLAGS='' RUSTC_WRAPPER=''` where applicable.
 
 | Scope | Result |
 |---|---:|
-| `phalcom-semantic` COLL006 filter | 46 passed |
+| `telos-semantic` COLL006 filter | 46 passed |
 | publication unit tests | 3 passed |
 | generic proof-integrity | 8 passed |
 | record-row inference | 6 passed |

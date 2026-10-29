@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added three Category A comments above `FloatReduction.logSumExp` in
-`packages/universe/src/math/reduction.ph`. The comments state that it computes
+`packages/universe/src/math/reduction.telos`. The comments state that it computes
 stable log-sum-exp in one pass, define the empty/all-negative-infinity result,
 and state the NaN and positive-infinity behavior from the normative spec.
 Executable code, declarations, signatures, imports, and ownership are
@@ -26,7 +26,7 @@ unchanged.
   174 paths, no additions/removals, and 19 changed hashes. The overlay exactly
   matches the live changed-hash map.
 - Source commit: `0e6c058a1dc5f90849f91adf4a16ad3f53eea6ad`.
-- `math/reduction.ph` SHA-256:
+- `math/reduction.telos` SHA-256:
   `cee5648eb971d0546f46ef49e5ec9e7bd6e1c210f8321cd61cc7c395a29310d6`.
 
 ## Decisions and residual work
@@ -36,7 +36,7 @@ unchanged.
   and edge-case contract.
 - P24 made no consultation or plan amendment and makes no semantic or runtime
   claim.
-- `STDL001.C9.P1` Phalcom source compilation and runtime acceptance remain
+- `STDL001.C9.P1` Telos source compilation and runtime acceptance remain
   unverified. This documentation slice does not advance that gate.
 - Shadow semantic linking remains unverified and shadow runtime parity remains
   blocked. The prior Boolean corpus import-resolution failure remains assigned

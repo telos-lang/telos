@@ -46,8 +46,8 @@ source-free VM execution is not implemented or verified.
   It captures module initializers before execution, semantic pools, detached
   methods, class layouts, native anchors, and primordial roles. Prototype and
   constant IDs are renumbered from stable owners and ordered graph edges.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib` — PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test executable_image_codec_test` — PASS, 9 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib` — PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test executable_image_codec_test` — PASS, 9 tests.
 - The focused canonical capture integration test — PASS, 1 test. It captured
   two fresh canonical builds, compared payload bytes, decoded the image, and
   checked module/bootstrap disposition, native anchors, primordial roles, and
@@ -92,7 +92,7 @@ source-free VM execution is not implemented or verified.
   contributions preserved. Tuple/applied ordering is covered by focused unit
   regressions. Type and kind recipe references are rewritten to their
   canonical publication IDs.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib artifact::semantic:: -- --nocapture`
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib artifact::semantic:: -- --nocapture`
   — PASS, 4 tests. This includes the exact metadata-root binding regression
   and three type/kind recipe-ordering regressions.
 - The older
@@ -122,7 +122,7 @@ source-free VM execution is not implemented or verified.
   owner-specific exit validity remain unproved. Runtime bootstrap still obtains
   the canonical Universe program and compiles Universe modules through the
   source-backed path.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib` — PASS with
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib` — PASS with
   warnings on the current control-flow increment. The unintegrated validator
   emits `dead_code` warnings. This establishes compilation only; no validator
   behavior test or runtime gate was run for this continuation.
@@ -165,7 +165,7 @@ path for that template is a block path with a home-frame token. A template also
 used as a method body is rejected. This graph proof does not yet mint
 `ValidatedExecutableImage`.
 
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib` passes with
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib` passes with
 the existing unintegrated-validator and semantic dead-code warnings. No
 validator behavior tests or runtime gates were run. T3 remains
 `PARTIAL / UNVERIFIED`; cross-section coverage and behavior remain open. Do not
@@ -206,7 +206,7 @@ exact accepted CFG/alias boundary should be reviewed before implementation.
 The user-selected block-only activation proof for `ReturnNonLocal` remains
 unchanged. No P9 was created and T4 remains unstarted.
 
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib` passes after
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib` passes after
 these validator changes, with existing semantic and unintegrated-validator
 warnings. No tests, runtime probes, workspace checks, or authority promotion
 were performed. The graph provenance implementation remains open. T3 remains
@@ -238,17 +238,17 @@ and are not replaced by this concise status.
 
 1. **Compiler Product Parity (Task A / R.G5):**
    - Hardened `compare_compiled_programs` with explicit linked-module ID set difference comparison, per-module presence checks, and injectivity collision assertions.
-   - Added and certified 8 negative comparator tests in `phalcom-core/tests/core/modules/parity.rs`.
+   - Added and certified 8 negative comparator tests in `telos-core/tests/core/modules/parity.rs`.
 
 2. **Source-Free Prelude Initialization (Task B / Gate B):**
    - Hardened `PreludeTypeMap::initialize_from_snapshot` using `OnceLock::get_or_init` with divergence panic on incompatible entries.
    - Validated all 7 exceptional entries (`Unit`, `Duration`, `Timestamp`, `DuplicateKeyError`, `Equivalent`, `Subtype`, `Conforms`). Included `is_proof_predicate_declaration` in semantic authority predicate.
    - Bound prelude initialization strictly to compiler execution sites (`compile_user_entry_with_options_and_image` and `from_image`), preserving the zero-allocation unbudgeted invariant during artifact loading.
-   - Added 3 prelude equivalence and robustness tests in `phalcom-semantic/src/canonical_image.rs`.
+   - Added 3 prelude equivalence and robustness tests in `telos-semantic/src/canonical_image.rs`.
 
 3. **Denial & Negative Diagnostic Parity (Task C / Gate C):**
    - Mandatory SlotMap compilation under `fresh_process_target_runner`.
-   - Verified negative control in `fresh_process_source_bootstrap_negative_control_runner` under `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`.
+   - Verified negative control in `fresh_process_source_bootstrap_negative_control_runner` under `TELOS_DENY_SOURCE_BOOTSTRAP=1`.
    - Extended diagnostic parity across 4 distinct error classes:
      - `DiagnosticCode::ConstructorSuperInvalid` (`negative_parity_constructor_resolution_failure`)
      - `DiagnosticCode::MemberInaccessible` (`negative_parity_inaccessible_declaration`)
@@ -283,8 +283,8 @@ recorded P7 allocation-gate evidence. Owner-class iterator helpers preserve
 private storage access, and class-indexer callable publication/replay now uses
 the canonical member identity.
 
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test session-indexer-match -- --nocapture` — PASS, 1 test. It verifies cold callable-body publication, proven match coverage, and replay after editing the indexer body.
-- `RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime` — PASS; sparse and dense modules complete and print `slotmap runtime tests complete`.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test session-indexer-match -- --nocapture` — PASS, 1 test. It verifies cold callable-body publication, proven match coverage, and replay after editing the indexer body.
+- `RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime` — PASS; sparse and dense modules complete and print `slotmap runtime tests complete`.
 - The monolithic semantic target fails with 412 stale fixture/API errors both at clean predecessor `08e2b2f5` and in the current worktree based on `b003600b`. This confirms the target failure predates the runtime repair. No unrelated fixture migration was made.
 
 The runtime follow-up above is followed by the independent certification
@@ -309,21 +309,21 @@ R.T5 is COMPLETE; R.G5 is PASS. P7 remains `IN_PROGRESS / PARTIAL / UNVERIFIED`;
 
 2. **`List<T>.get` Contract Formalization (§2):**
    - Formally proved Case B: `List.get` intentionally returns an inferred anonymous variant union `Some | None`.
-   - Added focused semantic regression test `list_get_returns_inferred_anonymous_variant_union_contract` in `phalcom-semantic/src/canonical_image.rs:2355`.
+   - Added focused semantic regression test `list_get_returns_inferred_anonymous_variant_union_contract` in `telos-semantic/src/canonical_image.rs:2355`.
    - Verified that the SlotMap indexed access rewrite `_slots[key.index]` is a legitimate use-site pattern rather than an API defect workaround.
 
 3. **Normalized Product Parity (§3):**
-   - Created normalized compiler product comparison infrastructure in `phalcom-core/src/modules/parity.rs` checking logical topologies, module identities, entry paths, imports, exports, lowering shapes, and bindings without pointer, Arc, or process-local store ID dependencies.
-   - Tested and verified in `source_backed_and_artifact_backed_compiler_program_parity` in `phalcom-core/tests/core/modules/canonical_artifact.rs:661` for both `packages/slotmap` and `packages/slotmap/tests/runtime`.
+   - Created normalized compiler product comparison infrastructure in `telos-core/src/modules/parity.rs` checking logical topologies, module identities, entry paths, imports, exports, lowering shapes, and bindings without pointer, Arc, or process-local store ID dependencies.
+   - Tested and verified in `source_backed_and_artifact_backed_compiler_program_parity` in `telos-core/tests/core/modules/canonical_artifact.rs:661` for both `packages/slotmap` and `packages/slotmap/tests/runtime`.
 
 4. **Negative Diagnostic Parity (§4):**
-   - Added `source_backed_and_artifact_backed_negative_diagnostic_parity` in `phalcom-core/tests/core/modules/canonical_artifact.rs:735`.
+   - Added `source_backed_and_artifact_backed_negative_diagnostic_parity` in `telos-core/tests/core/modules/canonical_artifact.rs:735`.
    - Verified exact structured rejection parity (`DiagnosticCode::ArgumentMismatch`, identical primary span, message, severity, labels) across both engines when invoking canonical `List.withCapacity("not an int")`.
 
 5. **Source-Free Prelude & Zero Source Bootstrap in Fresh Process (§5):**
    - Discovered that `PreludeTypeMap::canonical_universe()` was previously parsing all 44 Universe source files on cold start.
    - Replaced with `PreludeTypeMap::initialize_from_snapshot(&image.snapshot)`, checking `snapshot.declarations`, `snapshot.type_aliases` (for `Unit`), and `snapshot.trait_headers`.
-   - Added and verified `fresh_process_source_denied_artifact_compilation` in `phalcom-core/tests/core/modules/canonical_artifact.rs:611` under `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`:
+   - Added and verified `fresh_process_source_denied_artifact_compilation` in `telos-core/tests/core/modules/canonical_artifact.rs:611` under `TELOS_DENY_SOURCE_BOOTSTRAP=1`:
      - 0 source bootstrap builds before loading
      - 0 source bootstrap builds after loading
      - 0 source units retained in formal image (`sources().is_empty()`)
@@ -333,16 +333,16 @@ R.T5 is COMPLETE; R.G5 is PASS. P7 remains `IN_PROGRESS / PARTIAL / UNVERIFIED`;
      - 0 source bootstrap builds after all compilations
 
 6. **HierarchyEdge & Canonical Query Authority (§6, §8):**
-   - Added `hierarchy_edge_fingerprint_fallback_and_query_authority_consumption` in `phalcom-semantic/src/canonical_image.rs:2391`.
+   - Added `hierarchy_edge_fingerprint_fallback_and_query_authority_consumption` in `telos-semantic/src/canonical_image.rs:2391`.
    - Verified fingerprint consistency across source and artifact images and consumption through `CanonicalQueryReader`.
 
 7. **Immutable Prefix & Fork Invariants (§7):**
-   - Added `type_store_and_static_value_store_prefix_and_fork_invariants` in `phalcom-semantic/src/canonical_image.rs:2428`.
+   - Added `type_store_and_static_value_store_prefix_and_fork_invariants` in `telos-semantic/src/canonical_image.rs:2428`.
    - Proved forks from canonical prefix P mutate locally without affecting P or each other.
 
 8. **Direct Regressions for Core Fixes (§8, §9):**
-   - Linker external target acceptance tested in `phalcom-modules/tests/linker.rs`.
-   - Match arm return/throw block wrapping tested in `phalcom-ast/tests/match_syntax.rs`.
+   - Linker external target acceptance tested in `telos-modules/tests/linker.rs`.
+   - Match arm return/throw block wrapping tested in `telos-ast/tests/match_syntax.rs`.
 
 9. **Mandatory R.G4 Allocation Regression (§10):**
    - Re-executed `artifact-allocation` test against `/tmp/perf003-patch5r-c7-baseline/universe.telosc`:
@@ -381,7 +381,7 @@ The prior `+23,011` residual outside N-P has been completely resolved across its
    charging the boxed strings (`"universe"` and `"0.1.0"`) to `AllocationBudget`.
    Owner H0 allocator requested: 13, ledger requested: 13, signed delta: 0.
 3. **Owner C (`+22,985` module materialization validation):**
-   In `phalcom-modules/src/compiler_artifact.rs` (`load_module_world_inner`), initializer-order validation
+   In `telos-modules/src/compiler_artifact.rs` (`load_module_world_inner`), initializer-order validation
    previously called `graphs.runtime.dependencies(id)`.
    That method allocated a new `Vec<ModuleId>`, deep-cloned all `ModuleId`s and `ModulePath` components,
    and sorted/deduped on every checked module.
@@ -420,12 +420,12 @@ Failure atomicity, limits, and retryability verified:
 - Clean retry after local stage exhaustion succeeds.
 
 Focused verification results:
-- `cargo test -p phalcom-type-meta --test allocation_helpers` — PASS
-- `cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture --test-threads=1` — PASS
-- `cargo test -p phalcom-core --test core modules_canonical_artifact:: -- --test-threads=1` — PASS (11 tests)
-- `PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc cargo test -p phalcom-core --lib temporary_current_loaded_publication_allocation_census -- --nocapture --test-threads=1` — PASS
-- `PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1` — PASS
-- Baseline failure noted: `phalcom-compiler-artifact/tests/metadata_test.rs` has 2 pre-existing failures from `c7d308b7` (Class D / baseline).
+- `cargo test -p telos-type-meta --test allocation_helpers` — PASS
+- `cargo test -p telos-semantic --test artifact-allocation -- --nocapture --test-threads=1` — PASS
+- `cargo test -p telos-core --test core modules_canonical_artifact:: -- --test-threads=1` — PASS (11 tests)
+- `TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc cargo test -p telos-core --lib temporary_current_loaded_publication_allocation_census -- --nocapture --test-threads=1` — PASS
+- `TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1` — PASS
+- Baseline failure noted: `telos-compiler-artifact/tests/metadata_test.rs` has 2 pre-existing failures from `c7d308b7` (Class D / baseline).
 - `git diff --check` — PASS
 
 Next: R.T5 source-vs-artifact compiler parity.
@@ -498,7 +498,7 @@ outside N-P: module materialization C `+22,985`, container/header A `+13`, and
 query-world identity setup H0 `+13`.
 
 Command:
-`PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib temporary_current_loaded_publication_allocation_census -- --nocapture --test-threads=1`
+`TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-c7-baseline/universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib temporary_current_loaded_publication_allocation_census -- --nocapture --test-threads=1`
 — PASS (1 selected test).
 
 This closes successful-path publication allocation accounting, not R.G3.
@@ -516,7 +516,7 @@ between independent allocator measurements and `AllocationBudget` ledgers:
 - Semantic world import: 264,140,594 ledger bytes == 264,140,594 observed bytes (delta == 0).
 - Exact $N$ equality and exact $N-1$ typed allocation rejection (`ArtifactError::Allocation`) verified with zero child allocation leakage.
 - Root causes resolved: eliminated `StaticInt::cmp` large integer sorting heap allocations; eliminated `NativeSurfaceCatalog::find_selector` heap string allocation; corrected `TypeStore` export visitor to use canonical count and accessor methods across frozen prefixes and local overlays.
-- All 44 unit tests in `phalcom-semantic --lib artifact::` and integration allocation tests pass.
+- All 44 unit tests in `telos-semantic --lib artifact::` and integration allocation tests pass.
 - Temporary debug instrumentation and checkpoints removed.
 
 ## PATCH4 vertical loader closure — 2026-10-17
@@ -529,7 +529,7 @@ Full Universe semantic export fails with a referential integrity validation erro
 `declaration dispatch callable has no canonical semantic signature: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: option.option }, name: "Option" }), selector: Selector { base: Named("match"), kind: Method, slots: [Label("some"), Label("none")] }, side: Instance }`.
 
 Root cause:
-`Option.match(some,none)` in `option.ph:46` is an inherent native method (`native match<R>(some: (T) -> R, none: () -> R) -> R`), but `phalcom-semantic/src/impls.rs:6834` treated it as `is_requirement = true` because `!syntax.has_body()` and `is_enum_root = true`. This caused spurious `EnumRequirementMissing` diagnostics on `Some` and `None` while preventing publication to `callable_signatures` and `callable_definitions`.
+`Option.match(some,none)` in `option.telos:46` is an inherent native method (`native match<R>(some: (T) -> R, none: () -> R) -> R`), but `telos-semantic/src/impls.rs:6834` treated it as `is_requirement = true` because `!syntax.has_body()` and `is_enum_root = true`. This caused spurious `EnumRequirementMissing` diagnostics on `Some` and `None` while preventing publication to `callable_signatures` and `callable_definitions`.
 
 Task 1 of PATCH4 targets this invariant repair.
 
@@ -544,7 +544,7 @@ The artifact validator rejects dangling contextual expression ordinals and
 candidate evidence references. The manifest now classifies both fields as wire
 authority.
 
-Focused evidence: `cargo check -p phalcom-semantic -p phalcom-compiler-artifact`
+Focused evidence: `cargo check -p telos-semantic -p telos-compiler-artifact`
 passed. The callable artifact target compiled and ran: 14 passed; four existing
 tests remain blocked by `Allocation(UnaccountedBoundary)`. The core source-free
 Universe test remains blocked at the broad callable completeness guard. No guard
@@ -590,10 +590,10 @@ products; it is not a complete imported owner.
 
 Verification:
 
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib artifact:: -- --test-threads=1`:
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib artifact:: -- --test-threads=1`:
   37 passed, including both new source/export/fresh-relocation discriminators,
   exact-fit/N-1 ledger checks, malformed-later-row rollback, and root coverage.
-- `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`:
+- `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`:
   12 passed; four inherited decode tests fail with `Allocation(UnaccountedBoundary)`.
   All three new resolution validation tests pass. Missing fields in ten older
   expression fixtures were mechanically updated so this target compiles.
@@ -765,9 +765,9 @@ budgeted vector wrapper.
 
 T0 focused baseline:
 
-- `cargo test -p phalcom-semantic --lib callable_analysis -- --test-threads=1`
+- `cargo test -p telos-semantic --lib callable_analysis -- --test-threads=1`
   selected 19 and passed 19, including the broadened callable root tests.
-- `cargo test -p phalcom-compiler-artifact --test
+- `cargo test -p telos-compiler-artifact --test
   semantic_world_callable_analysis_test -- --test-threads=1` selected 9; 4
   passed and the same 5 inherited failures remain: four
   `Allocation(UnaccountedBoundary)` cases and the conditional-dispatch
@@ -778,7 +778,7 @@ T0 focused baseline:
   references through the shared associated-resolution helper.
 - The normal semantic integration fingerprint filter is blocked before test
   selection by the inherited stale `local_len()` call at
-  `phalcom-semantic/tests/semantic/integration/canonical_image.rs:203`. No
+  `telos-semantic/tests/semantic/integration/canonical_image.rs:203`. No
   PATCH1 code is implicated.
 
 Current `CallableAnalysis` field matrix. “Guarded” means the semantic-world
@@ -835,7 +835,7 @@ production consumer that requires a HashMap-only operation. Production uses are
 through the explicit `get`, `contains_key`, `keys`, `values`, `iter`, and
 `iter_module` methods in `diagnostic.rs`, `snapshot.rs`, `canonical_image.rs`,
 `artifact/{roots,export}.rs`, `session.rs`, and
-`phalcom-core/src/modules/{compile,semantic_lowering,canonical_universe}.rs`.
+`telos-core/src/modules/{compile,semantic_lowering,canonical_universe}.rs`.
 Keep the separate `Index` implementation in view while removing representation
 leakage; compile the listed consumers in T1.
 
@@ -1069,7 +1069,7 @@ binding closure, and source ranges. A nonempty `CallResolutionId` remains a
 precise typed export rejection because the live tree has no accepted portable
 resolution owner; no production constructor currently publishes one.
 
-Focused evidence: `cargo test -p phalcom-semantic --lib callable_ --
+Focused evidence: `cargo test -p telos-semantic --lib callable_ --
 --test-threads=1` passed 40 tests, including exact-fit and one-byte-short
 expression-fact import. The callable artifact integration target selected 12:
 7 passed and the same 5 previously recorded failures remain (four
@@ -1342,15 +1342,15 @@ not change iteration analysis and the three graph-construction tests passed.
   1. `runtime_minimal_skips_advisory_publication` passes with one non-Universe source/formal shard and zero advisory products/recomputation counts.
   2. `product_request_changes_replace_presentation_coverage` passes for `Full -> RuntimeMinimal -> Full` in one retained session.
   3. `incremental::workspace_indexing`: 19 passed.
-  4. `phalcom-modules --test parse_cache`: 2 passed.
-  5. `cargo check -p phalcom-core --features perf-observability`: passed.
+  4. `telos-modules --test parse_cache`: 2 passed.
+  5. `cargo check -p telos-core --features perf-observability`: passed.
 - Detailed compiler-projection profile `compiler-projection-detailed-20261013T023039Z-50783` measured:
   1. source-index recomputation: 1 module, `0.364 ms` (previous comparable sample: 41 modules, `603.428 ms`);
   2. advisory: `0.750 us` (pre-bypass sample: `280.829 ms`);
   3. formal projection: `0.014 ms` (previous comparable sample: `151.359 ms`);
   4. total: `10.571 s`; semantic update: `10.441 s`; unchanged final callable reanalysis remains dominant at 3,896 passes / `3.618 s`.
 
-**Inherited implementation increment — UNVERIFIED (commit `a7b75980`, before P2).** Since execution base `99b84ecc`, the semantic request now distinguishes presentation and advisory products. Runtime-minimal publication filters canonical Universe source-index shards while retaining local source/formal products, and publication effects/counters are narrowed to the requested products. Integration tests cover minimal publication and Full → RuntimeMinimal → Full presentation coverage. That revision declared `phalcom_semantic::canonical_image` and added process-sharing/completeness scaffolding, but lacked `canonical_image.rs`. P2 supplies the module in the current task patch. No test or build result in this record applies to commit `a7b75980`. The old evidence does not certify the new P2 patch.
+**Inherited implementation increment — UNVERIFIED (commit `a7b75980`, before P2).** Since execution base `99b84ecc`, the semantic request now distinguishes presentation and advisory products. Runtime-minimal publication filters canonical Universe source-index shards while retaining local source/formal products, and publication effects/counters are narrowed to the requested products. Integration tests cover minimal publication and Full → RuntimeMinimal → Full presentation coverage. That revision declared `telos_semantic::canonical_image` and added process-sharing/completeness scaffolding, but lacked `canonical_image.rs`. P2 supplies the module in the current task patch. No test or build result in this record applies to commit `a7b75980`. The old evidence does not certify the new P2 patch.
 
 ### P2 task patch (2026-10-13, committed at `bf1a69c6`; lifecycle docs `c931faea`)
 
@@ -1390,7 +1390,7 @@ not change iteration analysis and the three graph-construction tests passed.
 | `P4 retained-session options regression` | Historical ordinary aggregate export failure on non-Symbol Record remainder | D, resolved for exact tiny fixture | After T5 slice, default public → explicit minimal → default public test PASS (1 selected). Required retained heterogeneous Record representation remains a separate PR-B prerequisite. |
 | `P4.T6 / P5.T10 canonical compiler projection` | Historical singleton and reflection test failure during `universe:numbers.complex` lowering: missing executable `Zero.zero` or `One.one` class-side trait slot | Resolved | [Incident packet](PERF003.C2.P5-trait-evidence-slot-incident.md): Root cause was `publish_conformance_witness_plans` in `session.rs` unconditionally skipping Universe conformances during canonical image build. Constrained by `db.canonical_image().is_some()`; `canonical_universe_program_is_process_singleton` PASS (43.19 s) and row display PASS. |
 | `cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata` | Local semantic test workspace rejects canonical Universe sources before metadata export | D for PR-B; P5 fixture compatibility unclear | One bounded classification pass: failure is `canonical Universe sources cannot enter a local workspace; use an explicit provider image` at workspace update. Preserve the fixture; address in the workspace/provider owning work rather than changing expected metadata. |
-| `corpus::blocks` | `blocks_argument_to_method.ph` fails with `[1, 2, 3, 4] does not understand 'fold(initial,using)'` | D | Pre-existing missing library method recorded in PERF003.C1. |
+| `corpus::blocks` | `blocks_argument_to_method.telos` fails with `[1, 2, 3, 4] does not understand 'fold(initial,using)'` | D | Pre-existing missing library method recorded in PERF003.C1. |
 | `semantic::integration::advisory::analysis::formal_projection_preserves_causal_invalidity_and_binding_contracts` | Expected one causal-invalidity marker but current formal projection publishes a different state | D | Reproduces in isolation outside the demand-driven request path; deferred for the owning formal-projection work. |
 | `incremental::type_store_revisions` callable-count assertions | Existing first-publication callable recomputation counts differ from stale expected values | D | Reproduces in isolation after all source/formal/advisory assertions pass; nonblocking for product-request work. |
 
@@ -1478,7 +1478,7 @@ not change iteration analysis and the three graph-construction tests passed.
   equivalent to the v13 semantic export fingerprints; cross-version digest
   comparisons must refuse compatibility until semantic authority re-exports
   the normalized graph. Do not duplicate semantic fingerprint computation in
-  `phalcom-type-meta` merely to migrate legacy bytes. This choice preserves
+  `telos-type-meta` merely to migrate legacy bytes. This choice preserves
   one hashing authority and a fail-closed mixed-version boundary.
 
 - P4 architectural ruling accepted from the user (2026-10-13):
@@ -1517,7 +1517,7 @@ not change iteration analysis and the three graph-construction tests passed.
   Full session/module ownership cutover is still pending; no broad performance or
   semantic parity claim follows from these focused increments.
 
-- L0 (2026-10-13): User approved reserving P2 for the attached formal-image/query-root plan and moving existing Package B publication work to P7. No existing P7 ledger package was found. Historical evidence is preserved. Adopt only D1–D10 of the new P2 plan for this scope; the unified specification remains proposed as a whole. No workspace source-ownership cutover is authorized by this amendment. Starting head `82051480`; latest tested predecessor `99b84ecc`; baseline `cargo check -p phalcom-semantic` fails E0583 for the missing image module.
+- L0 (2026-10-13): User approved reserving P2 for the attached formal-image/query-root plan and moving existing Package B publication work to P7. No existing P7 ledger package was found. Historical evidence is preserved. Adopt only D1–D10 of the new P2 plan for this scope; the unified specification remains proposed as a whole. No workspace source-ownership cutover is authorized by this amendment. Starting head `82051480`; latest tested predecessor `99b84ecc`; baseline `cargo check -p telos-semantic` fails E0583 for the missing image module.
 
 - Consultation based on `COMPILATION-1.md` and `COMPILATION-2.md` confirmed the 5-package architecture.
 - Reaffirmed: no workaround harnesses (e.g. changing `run_inline` alone); optimization must live underneath `ProgramCompiler::compile_entry_selection`.
@@ -1594,9 +1594,9 @@ this continuation; do not stage unrelated work.
 - `declarations::DeclarationTypeTable` parent-aware architecture:
   Verified compilation and type checking with `with_parent`, delegation lookups, parent chain `iter()`, and local-only mutation.
 - `RUSTFLAGS='' cargo check -p telos-observability`: PASS (clean).
-- `RUSTFLAGS='' cargo check -p phalcom-semantic`: PASS (clean, 0 warnings, 0 errors).
-- `RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability`: PASS (17.16 s).
-- `RUSTFLAGS='' cargo check -p phalcom-modules`: PASS (0.17 s).
+- `RUSTFLAGS='' cargo check -p telos-semantic`: PASS (clean, 0 warnings, 0 errors).
+- `RUSTFLAGS='' cargo check -p telos-core --features perf-observability`: PASS (17.16 s).
+- `RUSTFLAGS='' cargo check -p telos-modules`: PASS (0.17 s).
 - `git diff --check`: PASS (clean).
 
 
@@ -1668,8 +1668,8 @@ Final continuation gates:
   source parity/provider isolation and two user-only replacement updates proving
   zero local entries in the migrated canonical tables and shared surface identity.
 - Computed Record-key callable-signature regression: PASS, one selected, 41.15 s.
-- `cargo check -p phalcom-core --features perf-observability`: PASS, 16.30 s.
-- `cargo check -p phalcom-lsp`: PASS, 11.48 s; existing unused import warning.
+- `cargo check -p telos-core --features perf-observability`: PASS, 16.30 s.
+- `cargo check -p telos-lsp`: PASS, 11.48 s; existing unused import warning.
 - `git diff --check`: PASS. Repository formatter applied only to changed regions;
   no whole-workspace formatting or release certification claimed.
 
@@ -1704,7 +1704,7 @@ seven alias capability tests and 18 workspace integration tests passed after
 alias/static migration. Canonical-image library filter passed 13 selected,
 including query classification and existing freeze contracts. After callable
 definition migration, the exact image/replacement regression and an affected
-incremental callable/body edit test passed. `cargo check -p phalcom-core
+incremental callable/body edit test passed. `cargo check -p telos-core
 --features perf-observability` passed after the final code change. Existing
 unused `TypeHierarchy` test import warning remains unrelated. Scoped diff
 whitespace check passed. Full workspace/release, formatting, benchmarks,
@@ -1769,7 +1769,7 @@ P4 metadata integration and `.telosc` verification remain deferred; P5 is
 - Witness-plan map, T7/T8 closure, P4-dependent T10 and T11–T13 remain open.
 
 Integrated-tree verification (after resolving the concurrent conformance
-implementations): `cargo check -p phalcom-semantic` PASS; conformance partition
+implementations): `cargo check -p telos-semantic` PASS; conformance partition
 library filter PASS (two), canonical-image library filter PASS (14, including
 the inventory classification test), derived-rule parent library regression
 PASS (one), canonical-image integration PASS (four, 125.66 s), derived-rule
@@ -1793,11 +1793,11 @@ unrelated unused `TypeHierarchy` import warning.
 - Runtime metadata conversion, identity, display and row static-argument
   projection retain heterogeneous keys and both remainder domains. Canonical
   RuntimePublic installation/reflection acceptance is **not** established.
-- Evidence: `phalcom-type-meta --test schema_compat` PASS (23 selected);
+- Evidence: `telos-type-meta --test schema_compat` PASS (23 selected);
   semantic exact export/alias/fingerprint/scoped-row tests PASS (one each);
-  `phalcom-core --lib typing::identity::tests` PASS (8 selected);
+  `telos-core --lib typing::identity::tests` PASS (8 selected);
   runtime row substitution PASS (one); core observability `cargo check` PASS;
-  `cargo fmt --package phalcom-type-meta -- --check` PASS; scoped diff check
+  `cargo fmt --package telos-type-meta -- --check` PASS; scoped diff check
   PASS. Workspace format check is incomplete on pre-existing canonical-image
   formatting changes outside PR-B.
 - Owning semantic metadata integration filter: 36 PASS / 1 FAIL (37 selected);
@@ -1837,7 +1837,7 @@ unrelated unused `TypeHierarchy` import warning.
   No universe.telosc writer/loader, executable payload, or CLI artifact path
   is implemented by this continuation.
 
-Final compiler-only evidence: cargo check -p phalcom-core -p phalcom-lsp --lib
+Final compiler-only evidence: cargo check -p telos-core -p telos-lsp --lib
 passed in 10.41 seconds with flags cleared. LSP's unchanged backend.rs reports
 an unused TypeHierarchy import. Behavioral verification remains UNVERIFIED.
 
@@ -1858,8 +1858,8 @@ an unused TypeHierarchy import. Behavioral verification remains UNVERIFIED.
   than collapsing versions. Parameter variance overrides are also primary state.
 - Scoped union recipes preserve order/repetition. Global unions normalize native
   member order after relocation; scoped lowering does not perform that normalization.
-- Completed compiler-only check: flags cleared, cargo check -p phalcom-core
-  -p phalcom-lsp --lib passed in 8.31 seconds. Unchanged LSP backend reports its
+- Completed compiler-only check: flags cleared, cargo check -p telos-core
+  -p telos-lsp --lib passed in 8.31 seconds. Unchanged LSP backend reports its
   existing unused TypeHierarchy import. No tests or behavioral verification run.
 - T4/T5 parity, malformed-input behavior, cross-process determinism, and
   source-free acceptance remain unproved. No acceptance gate promoted.
@@ -1870,7 +1870,7 @@ an unused TypeHierarchy import. Behavioral verification remains UNVERIFIED.
   persistence exists yet. Changes remain uncommitted.
 
 Final compiler-only check after codec error classification: flags cleared,
-cargo check -p phalcom-core -p phalcom-lsp --lib passed in 5.30 seconds.
+cargo check -p telos-core -p telos-lsp --lib passed in 5.30 seconds.
 Only the unchanged LSP unused TypeHierarchy import warning remains.
 
 
@@ -1892,16 +1892,16 @@ The three requested review fixes are implemented in the existing worktree:
 
 - Active plan PERF003.C2.P7 remains IN_PROGRESS / PARTIAL / UNVERIFIED.
 - Source state checkpointed at user commit `5196d002`; one uncommitted
-  import-path correction to `phalcom-semantic/src/static_value/artifact.rs`.
+  import-path correction to `telos-semantic/src/static_value/artifact.rs`.
 - Established this continuation:
-  - `semantic::static_value` is exported in `phalcom-compiler-artifact` and
+  - `semantic::static_value` is exported in `telos-compiler-artifact` and
     compiles; its codec is bounded, fail-closed, validates canonical scalar
     encodings, record-key ordering, pack slice bounds, and static DAG acyclicity,
     and returns dependency-first reconstruction order.
   - `semantic::aggregates` is now a versioned structural-contract DTO codec
     (schema 1) with owner-identity and declaration-order validation; it stays a
     DTO crate with no semantic projection.
-  - `phalcom_semantic::static_value::{StaticRelocation, import_static_value_graph}`
+  - `telos_semantic::static_value::{StaticRelocation, import_static_value_graph}`
     reconstructs all static families into a fresh lineage through the ordinary
     validated factories, resolving DataInfo/VariantInfo via loader-supplied
     tables (T7.A-before-T6 staged dependency honored) and preserving shared pack
@@ -1927,9 +1927,9 @@ The three requested review fixes are implemented in the existing worktree:
   behavioral gate is claimed. No commit/push performed by the agent.
 
 Compiler-only validation completed with local flags and wrapper cleared:
-`cargo check -p phalcom-core -p phalcom-lsp --lib`,
-`cargo check -p phalcom-semantic --test semantic -p phalcom-core --test core --lib`,
-and `cargo check -p phalcom-core --tests` all passed. Existing unused TypeHierarchy
+`cargo check -p telos-core -p telos-lsp --lib`,
+`cargo check -p telos-semantic --test semantic -p telos-core --test core --lib`,
+and `cargo check -p telos-core --tests` all passed. Existing unused TypeHierarchy
 imports were reported in the LSP backend and semantic workspace integration tests.
 Regression coverage was added/updated for structural owner materialization,
 nested descriptor contents/labels, residual ownership after evaluator teardown,
@@ -1945,24 +1945,24 @@ existing P7 next action. No commit or push was requested.
 - Active plan PERF003.C2.P7 remains IN_PROGRESS / PARTIAL / UNVERIFIED.
 - Established this continuation (Wave 3: T8, T9, T10):
   - **P7.T8 — Indexed immutable authority & primary reconstruction:**
-    - Wire schema `SemanticWorldV1` and `WitnessPlanV1` defined in `phalcom-compiler-artifact::semantic::world`.
+    - Wire schema `SemanticWorldV1` and `WitnessPlanV1` defined in `telos-compiler-artifact::semantic::world`.
     - `impl Wire for [u8; 32]` added to `module_world.rs`.
     - `compute_witness_layout_fingerprint` in `validate.rs` validates witness plans against member ordering fingerprints.
     - `ReconstructedModuleOwnerIndexes` and `validate_and_import_semantic_world` in `import.rs` reconstruct module and owner indexes in a single $O(N)$ pass.
     - `SemanticSnapshot` augmented with `callable_definitions_by_module` and `is_source_free_artifact_complete`.
     - Direct inherent impl domains and derived conformance `get_rule` lookup preserved via owning tables.
   - **P7.T9 — Reusable query image & dependency evidence separation:**
-    - `phalcom-compiler-artifact::query`: `PortableQueryKindV1` with `from_raw` and `profile_support`, `QueryImageV1` with bounded `encode`, `decode`, and `validate`.
-    - `phalcom-semantic::artifact::query`: `validate_query_image_closure` enforcing source-dependent pruning, acyclicity, and dependency index validation.
+    - `telos-compiler-artifact::query`: `PortableQueryKindV1` with `from_raw` and `profile_support`, `QueryImageV1` with bounded `encode`, `decode`, and `validate`.
+    - `telos-semantic::artifact::query`: `validate_query_image_closure` enforcing source-dependent pruning, acyclicity, and dependency index validation.
     - `CanonicalSemanticQueryImage::from_loaded_artifact_entries` reconstructs immutable query roots without mutable database rows.
     - `CanonicalUniverseFormalImage::from_loaded_artifact` provides the source-free formal image constructor.
     - `export_semantic_world` and `export_query_image` implemented in `artifact::export`.
   - **P7.T10 — RuntimePublic metadata transport:**
-    - `phalcom-compiler-artifact::metadata`: `MetadataSectionV1` bounded encoding/decoding and `validate_and_charge_metadata_preflight` enforcing `RuntimePublic` profile and `ArtifactIdentityScheme::V1Standard`.
-    - `phalcom-core::modules::canonical_artifact`: `finish_loaded_universe_telosc` validating metadata preflight and producing `LoadedUniverseArtifact`.
+    - `telos-compiler-artifact::metadata`: `MetadataSectionV1` bounded encoding/decoding and `validate_and_charge_metadata_preflight` enforcing `RuntimePublic` profile and `ArtifactIdentityScheme::V1Standard`.
+    - `telos-core::modules::canonical_artifact`: `finish_loaded_universe_telosc` validating metadata preflight and producing `LoadedUniverseArtifact`.
 - Compiler-only verification:
-  - `cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core --lib`: PASS clean (0 warnings, 0 errors).
-  - `cargo check -p phalcom-lsp --lib`: PASS with only the pre-existing unchanged unused import warning.
+  - `cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core --lib`: PASS clean (0 warnings, 0 errors).
+  - `cargo check -p telos-lsp --lib`: PASS with only the pre-existing unchanged unused import warning.
   - `git diff --check`: PASS clean.
 - Next action: Proceed to Wave 4 (P7.T11 deterministic artifact assembly and atomic publication, followed by P7.T12 source-free compiler loader and tracer integration).
 
@@ -2019,9 +2019,9 @@ is recorded at the top of the remaining execution plan.
   Native decoder and validator scratch allocations are not charged to that
   shared budget. No conservative allocation formula was implemented or accepted.
 - Reused-adviser consultation: proposed byte/token estimate was disproved by
-  owner-string copies and validation indexes (`phalcom-type-meta/src/validate.rs`,
+  owner-string copies and validation indexes (`telos-type-meta/src/validate.rs`,
   parameter owner formatting). Accepted clarification: next slice belongs in
-  `phalcom-type-meta`, with budgeted direct current-schema decoding and charged
+  `telos-type-meta`, with budgeted direct current-schema decoding and charged
   or borrowed validator indexes. Preserve legacy behavior outside this seam.
   Full-image publication is blocked until this requirement is demonstrated.
 - Verification: final artifact crate run PASS, 20 actual tests (10 metadata,
@@ -2049,11 +2049,11 @@ Active plan PERF003.C2.P7 remains IN_PROGRESS; completion promoted to SUBSTANTIA
 verification is FOCUSED_TESTED.
 
 - **T10 Full Allocation Accounting Completed**:
-  - `phalcom-type-meta::encode::decode_metadata_json_budgeted` implements direct current-schema decoding without `serde_json::Value`.
+  - `telos-type-meta::encode::decode_metadata_json_budgeted` implements direct current-schema decoding without `serde_json::Value`.
   - `inspect_metadata_bundle_allocations` accounts for table, string, container overhead, and validator scratch allocations before construction.
   - `compute_validator_scratch_bytes` and borrowed keys in `param_map` and `static_domain_catalog` eliminate formatted owner strings and clones.
   - Insufficient-budget rejection occurs before table allocation; budget rolls back on failure.
-  - Verified by 15 tests in `phalcom-compiler-artifact` and 28 tests in `phalcom-type-meta`.
+  - Verified by 15 tests in `telos-compiler-artifact` and 28 tests in `telos-type-meta`.
 - **T7.B Primary Authority and Coordinated Relocations**:
   - `TypeExportContext::new_full` and shared projection `types.project_graph(...)` ensure 100% agreement between the emitted type graph and all cross-section references.
   - Full primary families added to `SemanticWorldV1`: `callable_signatures`, `callable_analyses`, `trait_surfaces`, `dispatch_surfaces`, `conformance_heads`.
@@ -2070,10 +2070,10 @@ verification is FOCUSED_TESTED.
   - `ProgramCompiler::compile_entry_selection_with_image` and `ProgramAnalyzer::analyze_entry_selection_with_image` compile user entry points against the loaded image.
   - Tested: inline user compilation (`print(42);`) compiles against loaded Universe image with zero Universe re-parsing.
 - **Verification Actually Completed**:
-  - `cargo test -p phalcom-type-meta`: 28 tests PASS.
-  - `cargo test -p phalcom-compiler-artifact`: 25 tests PASS (10 container, 15 metadata).
-  - `cargo test -p phalcom-core --test core modules_canonical_artifact`: 4 tests PASS.
-  - `cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core -p phalcom-lsp --lib`: PASS clean (only pre-existing inherited LSP warning).
+  - `cargo test -p telos-type-meta`: 28 tests PASS.
+  - `cargo test -p telos-compiler-artifact`: 25 tests PASS (10 container, 15 metadata).
+  - `cargo test -p telos-core --test core modules_canonical_artifact`: 4 tests PASS.
+  - `cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core -p telos-lsp --lib`: PASS clean (only pre-existing inherited LSP warning).
   - `git diff --check`: PASS clean.
 - **Next Action**: Proceed to Wave 5 (P7.T13/T14 deferred gate harnesses, and P7.T15 final certification and P8 handoff).
 
@@ -2101,7 +2101,7 @@ verification is FOCUSED_TESTED.
   does not satisfy semantic parity.
 - Verification in this continuation: focused enum-signature/owner tests,
   native catalog fingerprint tests, container/core loader tests, `cargo check
-  -p phalcom-core`, and `git diff --check` passed. The real source-free artifact
+  -p telos-core`, and `git diff --check` passed. The real source-free artifact
   build was attempted and stopped at the callable-analysis export coverage
   guard; it therefore provides no downstream loader or parity evidence.
 - Next action: complete the callable-analysis owner graph DTO and importer
@@ -2301,7 +2301,7 @@ verification is FOCUSED_TESTED.
   Forwarded and CompilerDerived bindings with relocated keys and charged
   `Arc` ownership; Exact and Derived remain explicitly fail-closed. Focused
   semantic export, semantic import relocation, and compiler-artifact graph
-  validation each passed 1/1; `cargo check -p phalcom-semantic` passed with
+  validation each passed 1/1; `cargo check -p telos-semantic` passed with
   dead-code warnings while callable-owner assembly remains incomplete. Exact
   and Derived reconstruction reaches ordinary `BTreeMap` fields in shared
   conformance products, while the accepted allocation ledger only exposes
@@ -2347,8 +2347,8 @@ verification is FOCUSED_TESTED.
   buffer directly, without constructing a `BTreeMap`. Added tests for map and
   product equality/fingerprint parity, `None` versus `Some(empty)`, frozen
   mutation rejection, malformed ordering rejection, exact-budget success, N−1
-  allocation failure, and failed child-ledger rollback. `cargo check -p phalcom-semantic` and
-  `cargo check -p phalcom-core` passed; focused semantic representation tests
+  allocation failure, and failed child-ledger rollback. `cargo check -p telos-semantic` and
+  `cargo check -p telos-core` passed; focused semantic representation tests
   passed 21/21, the derived-rule fingerprint test passed 1/1, and the focused
   core prerequisite-projection test passed 1/1. This is partial GE-ALLOC
   evidence only: the full transitive allocation census, nested proof/substitution
@@ -2392,7 +2392,7 @@ This census is grounded in the live owner/codec paths in `impls.rs`,
 `artifact/{roots,export,import}.rs`, `compiler-artifact/semantic/world.rs`,
 `db/query.rs`, and `core/modules/semantic_lowering.rs`, and in PATCH2 §2.2.
 The prior known integration compile blocker is the stale `local_len()` call at
-`phalcom-semantic/tests/semantic/integration/canonical_image.rs:203`; the
+`telos-semantic/tests/semantic/integration/canonical_image.rs:203`; the
 callable artifact baseline also records four unaccounted-allocation failures
 and one conditional-dispatch owner-validation failure. No new T0 Cargo test was
 run because no existing test exercises the false definition import or the
@@ -2467,7 +2467,7 @@ declaration shell, and conditional member/domain indexes. Conditional dispatch
 capture validation now requires a matching transported member row. Focused
 evidence:
 
-- `cargo check -p phalcom-semantic --lib` — passed (existing fail-closed-path
+- `cargo check -p telos-semantic --lib` — passed (existing fail-closed-path
   dead-code warnings remain);
 - `behavioral_family_capture_requires_conditional_member_authority` — 1/1;
 - `trait_surface_preserves_complete_member_and_source_ordinal` — 1/1.
@@ -2502,11 +2502,11 @@ evidence still fail closed under PATCH1's unresolved importer gate.
 
 Verification during this continuation:
 
-- `cargo check -p phalcom-semantic --lib` — passed, with existing dead-code
+- `cargo check -p telos-semantic --lib` — passed, with existing dead-code
   warnings for intentionally guarded importer seams;
-- `cargo check -p phalcom-compiler-artifact --all-targets` — passed after the
+- `cargo check -p telos-compiler-artifact --all-targets` — passed after the
   schema-3 fixtures were updated with the new empty derived-rule family;
-- `cargo check -p phalcom-semantic --all-targets` — failed while compiling
+- `cargo check -p telos-semantic --all-targets` — failed while compiling
   inherited PATCH1 semantic integration-test consumers (209 errors from the
   source/frozen representation API migration, including old `BTreeMap` field
   initializers and mutation calls). This broad test-compilation failure is
@@ -2531,9 +2531,9 @@ The static-case owner export guard was removed only after this path was added.
 
 Focused compilation after T5/T6:
 
-- `cargo check -p phalcom-semantic --lib` — passed with the same existing
+- `cargo check -p telos-semantic --lib` — passed with the same existing
   fail-closed-path dead-code warnings;
-- `cargo check -p phalcom-compiler-artifact --all-targets` — passed;
+- `cargo check -p telos-compiler-artifact --all-targets` — passed;
 - no tests were run. T5's source/import differential and T6's malformed-row
 tests remain outstanding. The inherited semantic all-target test-compilation
 failure recorded above remains unchanged.
@@ -2585,12 +2585,12 @@ remain open.
 
 Compilation and static hygiene during this continuation:
 
-- `cargo check -p phalcom-compiler-artifact --all-targets --offline` — passed;
-- `cargo check -p phalcom-semantic --lib --offline` — passed with existing
+- `cargo check -p telos-compiler-artifact --all-targets --offline` — passed;
+- `cargo check -p telos-semantic --lib --offline` — passed with existing
   dead-code warnings for guarded importer seams;
-- `cargo check -p phalcom-core --lib --offline` — passed with those same
+- `cargo check -p telos-core --lib --offline` — passed with those same
   semantic warnings;
-- `cargo check -p phalcom-compiler-artifact --all-targets --offline` — passed
+- `cargo check -p telos-compiler-artifact --all-targets --offline` — passed
   after the T13 validator continuation;
 - targeted `rustfmt --check` for `roots.rs`, `import.rs`, and
   `module_bindings.rs` plus `git diff --check` — passed. A full-file
@@ -2645,7 +2645,7 @@ source-free evaluator regression was added for static constants, value and
 kinded parameters, nested kinded applications, and mutable local slots.
 
 `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check
--p phalcom-semantic --lib --offline` passed on the final source edits, with
+-p telos-semantic --lib --offline` passed on the final source edits, with
 existing dead-code warnings for guarded PATCH1 importer seams. The scoped
 `rustfmt --check` and `git diff --check` also pass. The semantic integration
 `--no-run` attempt is blocked by inherited compile errors across unrelated
@@ -2674,13 +2674,13 @@ does not collapse competing conditional members by runtime callable selector.
 
 Focused evidence:
 
-- `cargo test -p phalcom-semantic --lib
+- `cargo test -p telos-semantic --lib
   callable_signature_and_definition_use_distinct_root_namespaces` — the new
   regression failed with the reproduced duplicate root key before the repair
   and passed 1/1 afterward;
-- `cargo test -p phalcom-semantic --lib 'artifact::roots::tests'
+- `cargo test -p telos-semantic --lib 'artifact::roots::tests'
   -- --test-threads=1` — passed 19/19;
-- `cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core
+- `cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core
   --lib` — passed with the existing six guarded-importer dead-code warnings;
 - `build_and_load_universe_telosc_compiles_source_free_inline_user_entry` first
   reproduced the callable-definition collision, then the conditional-dispatch
@@ -2746,14 +2746,14 @@ All 11 tests in `modules_canonical_artifact` pass. P7 status is promoted to `COM
 Adopted `PERF003.C2.P7.PATCH5` to complete exact cumulative allocation accounting for the loaded compiler artifact (`.telosc`), normalize `packages/slotmap` for source vs artifact compiler parity, and repair the P7 audit harness.
 
 Progress:
-1. Wave 0 (T0 & T1) Complete: Created counting allocator test target `phalcom-core/tests/artifact_allocation.rs` and exact layout helpers in `phalcom-type-meta/src/allocation.rs` (`boxed_slice`, `arc_slice`, `arc_str`, `vector`, `string`, `boxed_str`, `arc`), verified by `phalcom-type-meta/tests/allocation_helpers.rs` (`delta = 0`).
-2. Wave 1 (T2 & T3) Complete: Implemented `ModuleAuthorityMap<K, V>` and `ModuleAuthoritySet<T>` in `phalcom-modules/src/authority.rs`, replacing native maps/sets with frozen budgeted sorted arrays for all loaded module authority while preserving runtime dependency graph topological ordering.
+1. Wave 0 (T0 & T1) Complete: Created counting allocator test target `telos-core/tests/artifact_allocation.rs` and exact layout helpers in `telos-type-meta/src/allocation.rs` (`boxed_slice`, `arc_slice`, `arc_str`, `vector`, `string`, `boxed_str`, `arc`), verified by `telos-type-meta/tests/allocation_helpers.rs` (`delta = 0`).
+2. Wave 1 (T2 & T3) Complete: Implemented `ModuleAuthorityMap<K, V>` and `ModuleAuthoritySet<T>` in `telos-modules/src/authority.rs`, replacing native maps/sets with frozen budgeted sorted arrays for all loaded module authority while preserving runtime dependency graph topological ordering.
 3. Wave 2 (T4 & T5) Complete:
    - Added `Ord, PartialOrd` derives to all semantic type and static value data structures.
-   - Implemented `FrozenTypeLambdaPrefix` in `phalcom-semantic/src/types/type_lambda.rs` and `FrozenTypeStorePrefix` in `phalcom-semantic/src/types/store.rs` along with `TypeStore::from_frozen` and `TypeStore::import_type_graph_with_allocation_budget`.
-   - Implemented `FrozenStaticValuePrefix` in `phalcom-semantic/src/static_value/store.rs` and dense boxed slice relocations in `phalcom-semantic/src/static_value/artifact.rs`.
-   - Verified that `cargo check --lib -p phalcom-type-meta -p phalcom-modules -p phalcom-semantic -p phalcom-core` and `cargo test -p phalcom-semantic --test artifact-allocation` pass with zero errors.
-   - Test suites in `phalcom-modules` (`tests/topology.rs`, `tests/query.rs`) updated to `ModuleAuthorityMap`/`Set` interfaces and pass.
+   - Implemented `FrozenTypeLambdaPrefix` in `telos-semantic/src/types/type_lambda.rs` and `FrozenTypeStorePrefix` in `telos-semantic/src/types/store.rs` along with `TypeStore::from_frozen` and `TypeStore::import_type_graph_with_allocation_budget`.
+   - Implemented `FrozenStaticValuePrefix` in `telos-semantic/src/static_value/store.rs` and dense boxed slice relocations in `telos-semantic/src/static_value/artifact.rs`.
+   - Verified that `cargo check --lib -p telos-type-meta -p telos-modules -p telos-semantic -p telos-core` and `cargo test -p telos-semantic --test artifact-allocation` pass with zero errors.
+   - Test suites in `telos-modules` (`tests/topology.rs`, `tests/query.rs`) updated to `ModuleAuthorityMap`/`Set` interfaces and pass.
 
 Immediate Next Action:
 The original PATCH5 continuation is superseded by PATCH5-R. Its R.T0 baseline
@@ -2782,7 +2782,7 @@ Focused baseline checks passed for the affected libraries, allocation helpers,
 module topology/query tests, semantic allocation test, artifact generation,
 artifact source-free user compilation, and minimal inline compilation through
 both source and artifact paths. `cargo test --workspace --no-run` is blocked by
-the pre-existing `phalcom-core/examples/perf_workloads.rs` missing-`main`
+the pre-existing `telos-core/examples/perf_workloads.rs` missing-`main`
 error. SlotMap parity is not established: the current harness selects
 `EntrySelection::Package` for a `project.toml` root and compares matching
 errors; the CLI path separately reports the invalid `for (entry in ...)`
@@ -2804,8 +2804,8 @@ discriminator remains exact at `765,031` observed and charged bytes.
 
 Focused evidence on the current implementation worktree:
 
-- `RUSTFLAGS='' cargo check -p phalcom-semantic --lib` passed.
-- `PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc RUSTFLAGS='' cargo test -p phalcom-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture` failed the semantic exact-equality assertion with the values above. The test output is `/tmp/perf003-patch5r-import-check9.log`.
+- `RUSTFLAGS='' cargo check -p telos-semantic --lib` passed.
+- `TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc RUSTFLAGS='' cargo test -p telos-core --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture` failed the semantic exact-equality assertion with the values above. The test output is `/tmp/perf003-patch5r-import-check9.log`.
 - `git diff --check` passed after lifecycle edits.
 
 The diagnostic backtrace sampler was removed because its stack-frame heuristic
@@ -2827,8 +2827,8 @@ not contribute to the allocation equality assertion.
 ## PERF003.C2.P7.PATCH5-R preserved follow-up edits — 2026-10-18
 
 After the partial source/evidence commit and lifecycle synchronization push,
-additional uncommitted edits appeared in `phalcom-semantic/src/artifact/import.rs`
-and `phalcom-semantic/src/artifact/operational.rs`. They thread the allocation
+additional uncommitted edits appeared in `telos-semantic/src/artifact/import.rs`
+and `telos-semantic/src/artifact/operational.rs`. They thread the allocation
 budget into static-definition signature/program import and recursively budget
 operational nodes, boxes, vectors, and owned identities. They align with the
 R.T1 audit target but have not been checked or tested. Per the user's direction,
@@ -2858,7 +2858,7 @@ comparison.
 
 Current semantic-import evidence:
 
-- The exact `phalcom-core --test artifact-allocation` discriminator passed on
+- The exact `telos-core --test artifact-allocation` discriminator passed on
   the c7-generated artifact. Type graph import was `765,031 / 765,031`.
   Semantic import was `264,140,626 / 264,140,626`; exact N and typed semantic
   N-1 rejection passed.
@@ -2926,17 +2926,17 @@ Focused evidence on the tested worktree based on `33c99229`:
 
 The tested source tree was committed and pushed as `0706f3b2`.
 
-- `cargo check -p phalcom-type-meta --lib`, `cargo check -p phalcom-semantic --lib`,
-  and `cargo check -p phalcom-core --lib` passed with cleared local compiler flags.
-- `cargo test -p phalcom-semantic --lib canonical_image::tests::` passed 10/10.
-- `cargo test -p phalcom-semantic --test artifact-allocation` passed 1/1,
+- `cargo check -p telos-type-meta --lib`, `cargo check -p telos-semantic --lib`,
+  and `cargo check -p telos-core --lib` passed with cleared local compiler flags.
+- `cargo test -p telos-semantic --lib canonical_image::tests::` passed 10/10.
+- `cargo test -p telos-semantic --test artifact-allocation` passed 1/1,
   covering query-closure allocation and typed exhaustion rollback.
 - The isolated loaded-publication census passed and reports Q0-Q5 exact, QX=0,
   and semantic import exact.
 - The non-strict full-load discriminator completed successfully with ledger
   `366,789,570`, observed `366,813,813`, and delta `+24,243`. Its semantic-import
   subcheck was exact. This is not R.G4 evidence.
-- `cargo test -p phalcom-semantic --test semantic artifact_allocation::` could
+- `cargo test -p telos-semantic --test semantic artifact_allocation::` could
   not compile the monolithic semantic target because of 412 stale fixture/API
   errors across unrelated integration modules. The dedicated `artifact-allocation`
   target and library unit tests above compiled and passed.

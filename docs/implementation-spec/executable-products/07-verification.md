@@ -1,11 +1,11 @@
 # 07 — Verification
 
-Test file for the proofs: `phalcom-core/tests/core/modules/executable_product.rs`
-(new; register it in `phalcom-core/tests/core/mod.rs`). Codec-only tests
-live in `phalcom-compiler-artifact/tests/`.
+Test file for the proofs: `telos-core/tests/core/modules/executable_product.rs`
+(new; register it in `telos-core/tests/core/mod.rs`). Codec-only tests
+live in `telos-compiler-artifact/tests/`.
 
 Every proof that claims "source-free" runs in a fresh child process with
-`PHALCOM_DENY_SOURCE_BOOTSTRAP=1`, using the parent/child pattern of
+`TELOS_DENY_SOURCE_BOOTSTRAP=1`, using the parent/child pattern of
 `artifact_executable_bootstraps_and_runs_slotmap_without_universe_compilation`
 and `fresh_process_artifact_executable_runner`.
 

@@ -6,7 +6,7 @@ checkpoint: LANG005.C3
 kind: requirements-analysis
 status: COMPLETE_FOR_PLANNING
 prepared: 2026-09-14
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 repository_revision: 3d4d1a855337738eb86a056721e8c52f1cf3c18b
 predecessor: LANG005.C2
@@ -17,7 +17,7 @@ plan_target: LANG005.C3.P1
 
 ## First-Class Trait Declarations and Abstract Trait Surfaces
 
-This document is the fresh requirements analysis for `LANG005.C3.P1`. It replaces the pre-final-C2 assumptions that shaped the earlier C3 planning pass. It is intentionally repository-grounded: it consumes the landed C1/C2 architecture at revision `3d4d1a855337738eb86a056721e8c52f1cf3c18b`, the final C1/C2 walkthroughs and handoffs, the revised C1+C2 implementation audit, the current C3 checkpoint and guidance, the existing C3.P1 plan, the live Luna planning schema, canonical Phalcom specification material, and the current source tree.
+This document is the fresh requirements analysis for `LANG005.C3.P1`. It replaces the pre-final-C2 assumptions that shaped the earlier C3 planning pass. It is intentionally repository-grounded: it consumes the landed C1/C2 architecture at revision `3d4d1a855337738eb86a056721e8c52f1cf3c18b`, the final C1/C2 walkthroughs and handoffs, the revised C1+C2 implementation audit, the current C3 checkpoint and guidance, the existing C3.P1 plan, the live Luna planning schema, canonical Telos specification material, and the current source tree.
 
 The requirements analysis is complete before the implementation plan is derived. It determines what C3.P1 actually has to implement now, which predecessor defects must be repaired before trait semantics may depend on them, which audit findings remain explicitly deferred, and which architectural decisions are fixed for the Luna implementer.
 
@@ -72,7 +72,7 @@ If the focused implementation and verification obligations in this requirements 
 The current remote repository state verified during this planning pass is:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   3d4d1a855337738eb86a056721e8c52f1cf3c18b
 commit:     lang005: complete C2 specialized impl applicability
@@ -112,9 +112,9 @@ The following facts were directly revalidated against the final C1/C2 tree:
 
 | Concern | Live fact | Consequence for C3 |
 |---|---|---|
-| declaration kind | `phalcom-modules/src/declaration.rs::DeclarationKind` still includes `Protocol`, not `Trait` | `Protocol -> Trait` remains the expected declaration-category migration seam, subject to final compatibility verification |
-| statement AST | `phalcom-ast/src/ast.rs::Statement` has `Class`, `Enum`, `Data`, etc., but no `Trait` | C3 must add a first-class trait statement/declaration |
-| behavior AST | shared `phalcom_ast::BehaviorMember` remains the canonical behavior-only member category | trait methods/getters/setters/index members must reuse it |
+| declaration kind | `telos-modules/src/declaration.rs::DeclarationKind` still includes `Protocol`, not `Trait` | `Protocol -> Trait` remains the expected declaration-category migration seam, subject to final compatibility verification |
+| statement AST | `telos-ast/src/ast.rs::Statement` has `Class`, `Enum`, `Data`, etc., but no `Trait` | C3 must add a first-class trait statement/declaration |
+| behavior AST | shared `telos_ast::BehaviorMember` remains the canonical behavior-only member category | trait methods/getters/setters/index members must reuse it |
 | index bodies | `IndexMethodDef.body` remains `Vec<Statement>` | shared `MemberBody` normalization remains mandatory before bodyless index requirements are complete |
 | callable identity | `CallableId { owner, selector, side }` remains canonical | trait member/default source identity reuses `CallableOwnerId::Declaration(trait_decl)` |
 | type-parameter ownership | `TypeParameterOwner` supports `Declaration`, `Callable`, `Impl` | trait declaration/member generics require no new owner variant |
@@ -303,12 +303,12 @@ C3 should reuse, not recreate, the semantic infrastructure that final C1/C2 esta
 
 | Concept | Current live owner / symbol | C3 use | Required invariant |
 |---|---|---|---|
-| declaration identity | `phalcom_modules::DeclarationId` / semantic re-export | trait declaration identity | one named declaration identity universe |
-| declaration category | `phalcom-modules/src/declaration.rs::DeclarationKind` | distinguish trait from class/data/enum/alias | category is metadata on canonical declaration shell, not a second ID universe |
-| behavior syntax | `phalcom_ast::BehaviorMember` | trait method/getter/setter/index grammar | one behavior member AST across class/impl/trait contexts |
-| callable identity | `phalcom_semantic::CallableId` | trait source/default callable | behavior identity remains owner + selector + side |
-| callable owner | `phalcom_semantic::CallableOwnerId::Declaration` | trait member owner | no trait-specific callable-owner variant required |
-| impl provenance | `phalcom_semantic::ImplId` | future C4 distinction from trait requirements/witnesses | contribution/domain identity is not callable identity |
+| declaration identity | `telos_modules::DeclarationId` / semantic re-export | trait declaration identity | one named declaration identity universe |
+| declaration category | `telos-modules/src/declaration.rs::DeclarationKind` | distinguish trait from class/data/enum/alias | category is metadata on canonical declaration shell, not a second ID universe |
+| behavior syntax | `telos_ast::BehaviorMember` | trait method/getter/setter/index grammar | one behavior member AST across class/impl/trait contexts |
+| callable identity | `telos_semantic::CallableId` | trait source/default callable | behavior identity remains owner + selector + side |
+| callable owner | `telos_semantic::CallableOwnerId::Declaration` | trait member owner | no trait-specific callable-owner variant required |
+| impl provenance | `telos_semantic::ImplId` | future C4 distinction from trait requirements/witnesses | contribution/domain identity is not callable identity |
 | generic owner | `TypeParameterOwner::{Declaration, Callable, Impl}` | trait and member-local binders | no `TypeParameterOwner::Trait` |
 | generic signature | `GenericSignature` | trait header and member signatures | stable binder identity remains owner+index |
 | lexical type resolver | `TypeResolver` / `TypeLevelBinding` | resolve actual trait generic parameters in signatures/defaults | lexical binder state is not declaration namespace |
@@ -321,7 +321,7 @@ C3 should reuse, not recreate, the semantic infrastructure that final C1/C2 esta
 | enum requirement precedent | `EnumRequirementId` / enum behavior products | identity design precedent only | closed-enum requirement remains distinct from reusable trait requirement |
 | semantic source target | `SemanticTargetId::{Declaration, Callable}` | definition/reference/navigation | no trait-local navigation identity |
 | incremental products | semantic shard / DB query/fingerprint machinery | trait header/surface/body products | cold and incremental results agree; body edits do not poison structural products |
-| module declaration shell/interface | `phalcom-modules` interface/declaration tables | trait named binding/import/export | named trait participates in module namespace without implying runtime class |
+| module declaration shell/interface | `telos-modules` interface/declaration tables | trait named binding/import/export | named trait participates in module namespace without implying runtime class |
 
 ## 5.2 C1 product identity dependency
 
@@ -344,7 +344,7 @@ Therefore C3 must hand C4 a truthful C2 target-indexed behavioral-surface founda
 
 # 6. Trait Semantic Category
 
-A Phalcom trait is a named, reusable **behavioral/conformance contract declaration**.
+A Telos trait is a named, reusable **behavioral/conformance contract declaration**.
 
 It owns:
 
@@ -742,7 +742,7 @@ C3 must not implement a second trait-only argument binder or generic solver.
 
 A call such as:
 
-```phalcom
+```telos
 self.compare(other)
 ```
 
@@ -796,7 +796,7 @@ LANG005 requires bodyless index getter/setter requirements. C3 therefore must no
 
 Trait context must be able to represent:
 
-```phalcom
+```telos
 trait IntIndexable {
   [_ index: Int] -> Int
 }
@@ -814,14 +814,14 @@ using current canonical index signature semantics.
 This is not a parser-only change. The implementer must search and update every production consumer of `IndexMethodDef.body`, including at minimum:
 
 ```text
-phalcom-ast parser / AST helpers
-phalcom-semantic checker/declaration_signature
+telos-ast parser / AST helpers
+telos-semantic checker/declaration_signature
 CallableSyntaxRef::has_body or equivalent
-phalcom-semantic session body extraction
+telos-semantic session body extraction
 semantic_shard structural/body fingerprints
 DB/query fingerprint projection
 source-index builder / occurrence paths
-phalcom-core compiler class/impl index compilation
+telos-core compiler class/impl index compilation
 semantic lowering projections
 product optimizer/exhaustive AST walks
 attribute/native/generated index member construction
@@ -1027,9 +1027,9 @@ docs/spec/typing/README.md
 docs/spec/typing/STATUS.md
 docs/spec/typing/01-protocol-foundation.md
 docs/spec/typing/Class-Declaration Attributes — Abstract, Protocol, Mixin.md
-docs/spec/typing/phalcom-type-protocol-record-callable-unit-spec.md
+docs/spec/typing/telos-type-protocol-record-callable-unit-spec.md
 docs/spec/typing/03-type-parameters-and-generic-signatures.md
-docs/spec/next/phalcom-meta-dispatch-and-type-extension-spec.md
+docs/spec/next/telos-meta-dispatch-and-type-extension-spec.md
 ```
 
 The live tree still contains claims that:

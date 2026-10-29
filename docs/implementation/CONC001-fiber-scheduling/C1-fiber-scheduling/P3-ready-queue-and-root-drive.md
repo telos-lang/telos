@@ -24,7 +24,7 @@ reserved seam), and [TDR-0026](../../../decisions/accepted/0026-fibers-and-futur
 ## 1. Mission (one sentence)
 
 Give `System.schedule(_)` a real native home — a FIFO of not-yet-started
-fibers on the `VM`, a `.ph`-visible drain seam, and a root-drive pump that
+fibers on the `VM`, a `.telos`-visible drain seam, and a root-drive pump that
 runs queued work to completion at program exit and on demand — so
 `Future`'s Slice B (`async`/`await`) has an owned, ratified substrate to
 build on, without inventing a second concurrency primitive or requiring
@@ -38,13 +38,13 @@ build on, without inventing a second concurrency primitive or requiring
   fresh `Fiber` (reusing `fiber_new`'s validation), push, return the
   `Fiber` handle.
 - **`System.nextScheduled`** (native, class getter) — pop-front as
-  `Option<Fiber>`. The one drain primitive every pump (native or `.ph`)
+  `Option<Fiber>`. The one drain primitive every pump (native or `.telos`)
   bottoms out in.
 - **Root-drive** — `VM::run` drains `ready_queue` (via `fiber_try` +
   `run_until(0)` per entry) once, after the top-level program's own
   activation ends. Belt-and-suspenders: catches anything nothing else
   pumped.
-- **`System.runScheduled`** (`.ph`, `core.ph`) — `while (let Some(f) =
+- **`System.runScheduled`** (`.telos`, `core.telos`) — `while (let Some(f) =
   System.nextScheduled) { f.try() }`, the library-level counterpart used
   mid-program (chiefly by `Future`'s eventual await-pump).
 
@@ -73,14 +73,14 @@ build on, without inventing a second concurrency primitive or requiring
 
 | File | Why |
 |---|---|
-| `../../../../../phalcom-core/src/vm/mod.rs` | new `ready_queue: VecDeque<ObjRef>` field |
-| `../../../../../phalcom-core/src/vm/bootstrap.rs` | init the field in `VM::new` |
-| `../../../../../phalcom-core/src/vm/dispatch.rs` | `VM::run` wraps `run_until(0)` with the root-drive (§5 of implementation-spec) |
-| `../../../../../phalcom-core/src/primitive/fiber.rs` | extract `new_fiber_ref` from `fiber_new`'s body (shared by `Fiber.new` and `System.schedule`) |
-| `../../../../../phalcom-core/src/primitive/system.rs` | `system_schedule`, `system_next_scheduled` |
-| `../../../../../phalcom-core/src/universe/primitives.rs` | register both class-side on `system_cls` (L225–227 block); floor-census bump (+2) |
-| `../../../../../phalcom-core/core/core.ph` | `System.runScheduled` |
-| `../../../../../phalcom-core/tests/lang/concurrency` + `tests/lang/MANIFEST.md` | goldens (§6) |
+| `../../../../../telos-core/src/vm/mod.rs` | new `ready_queue: VecDeque<ObjRef>` field |
+| `../../../../../telos-core/src/vm/bootstrap.rs` | init the field in `VM::new` |
+| `../../../../../telos-core/src/vm/dispatch.rs` | `VM::run` wraps `run_until(0)` with the root-drive (§5 of implementation-spec) |
+| `../../../../../telos-core/src/primitive/fiber.rs` | extract `new_fiber_ref` from `fiber_new`'s body (shared by `Fiber.new` and `System.schedule`) |
+| `../../../../../telos-core/src/primitive/system.rs` | `system_schedule`, `system_next_scheduled` |
+| `../../../../../telos-core/src/universe/primitives.rs` | register both class-side on `system_cls` (L225–227 block); floor-census bump (+2) |
+| `../../../../../telos-core/core/core.telos` | `System.runScheduled` |
+| `../../../../../telos-core/tests/lang/concurrency` + `tests/lang/MANIFEST.md` | goldens (§6) |
 | `../../../../spec/current/system.md` | flip `schedule(_)` status; document `nextScheduled`/`runScheduled` as a floor amendment |
 | `../../../../spec/current/concurrency.md` | flip Slice B's "needs the native ready-queue" note to landed, citing this unit |
 
@@ -120,7 +120,7 @@ flag in `DEFERRED.md`, do not silently fold a timer heap into this unit's
    time the program exits even with no explicit drain call. PASS golden:
    a scheduled fiber that raises does not abort the host or the next
    scheduled fiber.
-5. **`System.runScheduled`** (`.ph`, `core.ph`). PASS golden: mid-program
+5. **`System.runScheduled`** (`.telos`, `core.telos`). PASS golden: mid-program
    explicit drain runs everything queued so far, in order.
 6. **Floor-census bump** (+2) in the same commit as step 3.
 
@@ -165,19 +165,19 @@ right owner). One forward-looking note, not a gate:
 | `U-SCHED` proposed, unowned, sequenced after `Fiber` before `Future` async/await | `scheduler-unit.md` Decision + dependency DAG |
 | DEC-FUT-SCHED ruled U-SCHED is the owning unit, not U-FUTURE | `U-FUTURE/plan.md` §9 |
 | Root-drive pump (not scheduler-fiber-as-main) is the committed design | `U-FUTURE/plan.md` §6.3 |
-| `System.schedule(_)`/`sleep(_)` reserved seam; native-only rationale (no `.ph` class-side mutable state) | `system.md` §2/§3 |
+| `System.schedule(_)`/`sleep(_)` reserved seam; native-only rationale (no `.telos` class-side mutable state) | `system.md` §2/§3 |
 | `Future`'s pump `.try()`s ready drivers | `U-FUTURE/plan.md` §6.3 |
 | No second concurrency primitive — `Fiber` + queue only | ADR-0030 §1/§Consequences |
 | Fairness OPEN | `open-questions.md` §15 |
 | `fiber_try`/`FiberResumeMode::Try` capture-not-propagate semantics reused for drain | `primitive/fiber.rs` L156–160, L285–298 (`vm/dispatch.rs` fiber-floor capture) |
 | `VM::run` hook point | `vm/dispatch.rs` L201–203 |
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 
 `ready_queue` field + init · `new_fiber_ref` extraction (goldens
 byte-identical) · `system_schedule`/`system_next_scheduled` added +
 registered · `VM::run` root-drive wired · `System.runScheduled` in
-`core.ph` · floor-census bump (+2, new total) · `system.md`/`concurrency.md`
+`core.telos` · floor-census bump (+2, new total) · `system.md`/`concurrency.md`
 status notes flipped · goldens per §6 all green · confirmation this unit
 added **no** new `Value`/`Object` variant and did not touch
 `fiber_resume`/`fiber_yield`'s own logic · `verify.sh` + `cargo doc` tails.

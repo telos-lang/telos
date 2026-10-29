@@ -18,8 +18,8 @@ fn invalid_package() -> Fixture {
         "[package]\nname = \"diag\"\nnamespace = \"diag\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"diag\"\nentry = \"diag.main\"\n",
     )
     .expect("write package manifest");
-    std::fs::write(source.join("package.ph"), "expose .main\n").expect("write package descriptor");
-    std::fs::write(source.join("main.ph"), "const count: String = 1\n").expect("write invalid source");
+    std::fs::write(source.join(".telos"), "expose .main\n").expect("write package descriptor");
+    std::fs::write(source.join("main.telos"), "const count: String = 1\n").expect("write invalid source");
 
     let toolchain = scratch.path().join("toolchain");
     std::fs::create_dir_all(&toolchain).expect("create toolchain directory");

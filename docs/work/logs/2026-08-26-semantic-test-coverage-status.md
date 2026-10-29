@@ -1,15 +1,15 @@
 # Semantic Test Coverage Status and Golden Fixture Labels
 
 - Date: 2026-08-26
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Status: Implemented and pushed
-- Plan: [02-expand-semantic-completeness-to-150-tests.md](/Users/altunhasanli/dev/phalcom/phalcom/docs/impl/semantic/phalcom-semantic-testing-plans/02-expand-semantic-completeness-to-150-tests.md)
+- Plan: [02-expand-semantic-completeness-to-150-tests.md](/Users/altunhasanli/dev/telos/telos/docs/impl/semantic/telos-semantic-testing-plans/02-expand-semantic-completeness-to-150-tests.md)
 
 ## Outcome
 
 Recorded execution status directly above every Plan 3 golden test in
-`phalcom-semantic/tests/golden.rs`:
+`telos-semantic/tests/golden.rs`:
 
 - `PASS`: seven tests execute successfully now.
 - `FAIL (gated)`: ten semantic tests remain intentionally ignored because
@@ -25,7 +25,7 @@ parse checks remain covered where the parser supports them.
 cargo fmt --all -- --check
 passed
 
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test golden -- --test-threads=1
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test golden -- --test-threads=1
 7 passed, 0 failed, 10 ignored
 ```
 

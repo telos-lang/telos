@@ -14,7 +14,7 @@ Ranked by severity. All `file:line` references verified 2026-07-20 against `main
 
 ## 1. REVIEW OWED — `Block#on` now unwinds before probing, changing core unwind order
 
-`phalcom-core/src/primitive/block.rs:282`
+`telos-core/src/primitive/block.rs:282`
 
 The `isA` probe that decides whether a handler matches is an ordinary dynamic send, so it
 needs a call frame. It used to run *before* `unwind_to(stack_len, frames_len)`, i.e. on top of
@@ -36,12 +36,12 @@ made in service of a different unit. Two consequences worth confirming deliberat
   this is moot (TDR-0061 §2 reports at the raise site, before any unwind); for `cmd_run` the
   report happens after `run_in_module` returns and may now show less.
 
-Covered by `phalcom-core/tests/depth_limits.rs::depth_error_is_an_ordinary_catchable_raise`,
+Covered by `telos-core/tests/depth_limits.rs::depth_error_is_an_ordinary_catchable_raise`,
 which fails without the reorder. No test pins the outer-handler case.
 
 ## 2. Depth is bounded; CPU and allocation are not
 
-`phalcom-core/src/vm/mod.rs:41,62`
+`telos-core/src/vm/mod.rs:41,62`
 
 TDR-0060 bounds recursion on both axes it identified and **explicitly scopes out** the other
 two exhaustion paths. Both remain fully open:
@@ -57,7 +57,7 @@ Wants its own record if ever taken.
 
 ## 3. `MAX_NATIVE_REENTRY` is a proxy, and the resource it proxies varies by thread
 
-`phalcom-core/src/vm/mod.rs:62`
+`telos-core/src/vm/mod.rs:62`
 
 32 was chosen by measurement against a **2 MiB** thread stack (Rust's default for test and
 spawned threads; the main thread gets 8 MiB). 128 aborts there, 64 and 32 survive. An embedder
@@ -71,8 +71,8 @@ becomes load-bearing, or if an embedding host reports an abort.
 
 ## 4. Compile-error diagnostics carry no span
 
-`phalcom-core/src/diagnostics.rs:102` (`print_compile`),
-`phalcom-core/src/vm/dispatch.rs:180` (`compiler_error`)
+`telos-core/src/diagnostics.rs:102` (`print_compile`),
+`telos-core/src/vm/dispatch.rs:180` (`compiler_error`)
 
 `compiler_error` was an empty function body until TDR-0061 §1; it now renders, but message-only.
 Two reasons, both real:
@@ -87,7 +87,7 @@ variants spans; it is a compiler-diagnostics project, not a patch.
 
 ## 5. Two independent run paths must be kept in reporting-sync
 
-`phalcom-core/bin/phalcom/cli.rs:171,178` vs `phalcom-core/src/interpret.rs`
+`telos-core/bin/telos/cli.rs:171,178` vs `telos-core/src/interpret.rs`
 
 `cmd_run` does **not** go through `interpret_source`, which is why it inherited neither
 reporter and file-mode runtime errors carried no traceback despite `print_rt` being fully
@@ -100,7 +100,7 @@ the same bug a third time.
 
 ## 6. `ReplSession` writes to stdout/stderr and cannot be embedded silently
 
-`phalcom-repl/src/repl.rs:106`
+`telos-repl/src/repl.rs:106`
 
 TDR-0061 §3 names this cost explicitly and accepts it: `eval` prints the diagnostics it owns,
 matching the file-run path. The consequence is that an LSP, a test harness, or any embedding
@@ -112,7 +112,7 @@ sink's shape is driven by a real caller rather than guessed.
 
 ## 7. TDR-0059's per-mode obligation has no enforcement
 
-`phalcom-ast/src/parser.rs:175` (`push_lex_error`)
+`telos-ast/src/parser.rs:175` (`push_lex_error`)
 
 TDR-0059 §3 binds every future lexer mode: *"Every lexer mode that can be left open at end of
 input must co-emit `UnrecognizedEof`."* Today that is block comments and strings. A future

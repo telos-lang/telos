@@ -7,11 +7,11 @@ answer.
 
 | Instrument | Lives in | Answers | Cannot answer |
 |---|---|---|---|
-| Criterion micro-benches | `phalcom-core/benches/vm_bench.rs` | per-send / per-spawn ns (§3a) | anything `tracing`-sensitive (003); anything RSS (002) |
+| Criterion micro-benches | `telos-core/benches/vm_bench.rs` | per-send / per-spawn ns (§3a) | anything `tracing`-sensitive (003); anything RSS (002) |
 | Wren suite compare | `benchmarks/vm/compare-wren.py` | ×-vs-Wren, **output-verified** (§1) | RSS, `sys` (**H5**) |
 | Whole-process time+RSS | `/usr/bin/time -l`, `benchmarks/vm/run.sh` | `user`/`sys`/`real`/peak RSS (§2) | attribution |
 | **Bootstrap tripwire** | `benchmarks/vm/run.sh:65-90` | *did `VM::new` blow up* (**H7**) | why |
-| Opcode histogram | `phalcom-core/src/opcode_stats.rs` | instructions retired, per-opcode mix (§3bb) | per-opcode **body** price (**H13**, narrowed) |
+| Opcode histogram | `telos-core/src/opcode_stats.rs` | instructions retired, per-opcode mix (§3bb) | per-opcode **body** price (**H13**, narrowed) |
 | **Opcode pair counts** | same, `PAIRS` | superinstruction candidates (F16 r2) | ~~whether a fusion pays~~ — **it does now**, combined with F19's ~3.3 ns dispatch price: `pairs_removed × 3.3 ns ÷ wall` |
 | **Dispatch-price differential** | ad hoc; recipe in [F19](findings.md#f19--a-dispatch-costs-33-ns-and-that-is-what-a-fusion-buys-h13) | **what one dispatch costs (~3.3 ns)** | an opcode *body*'s cost |
 | **Load-guarded A/B** | `benchmarks/vm/ab-guarded.py` | alternating same-session A/B; **exits 3 rather than time a busy box** (F22) | anything, while another session builds — *by design*, that is the point |
@@ -25,14 +25,14 @@ answer.
 bootstrap regressed **5 ms → 180 ms (35×)** and **passed all three gates the harness
 had** — `run.sh`'s micro-program loop only asked "did it run"; the criterion benches
 amortize bootstrap inside a ~0.9 s program; the wren-suite table was single-run.
-`benchmarks/vm/bootstrap.ph` existed since `8ba87ec` with **nothing asserting on it**.
+`benchmarks/vm/bootstrap.telos` existed since `8ba87ec` with **nothing asserting on it**.
 
-**Shape** (`run.sh:65-90`): times `bootstrap.ph` whole-process, **best-of-3**, fails
+**Shape** (`run.sh:65-90`): times `bootstrap.telos` whole-process, **best-of-3**, fails
 over a ceiling.
 
 ```
 ==> bootstrap tripwire (whole-process ceiling 20 ms)
-PASS     bootstrap.ph  7.7 ms  (ceiling 20 ms)
+PASS     bootstrap.telos  7.7 ms  (ceiling 20 ms)
 ```
 
 | knob | value | why |
@@ -46,13 +46,13 @@ a gate. At the default ceiling the suite passes (7.7 ms); at
 `BOOTSTRAP_CEILING_MS=1` it prints `FAIL` and **`run.sh` exits 1**.
 
 **The failure text points at the compiler, not the VM**, because that is what
-bootstrap prices: `bootstrap.ph` retires ~660 instructions against ~7.7 ms of wall
-(F17), so its ns/instr is ~1000× every other row. It measures `core.ph`'s *compile*.
+bootstrap prices: `bootstrap.telos` retires ~660 instructions against ~7.7 ms of wall
+(F17), so its ns/instr is ~1000× every other row. It measures `core.telos`'s *compile*.
 A future blowup here is a compiler regression — profile the compiler first.
 
 ---
 
-## Opcode histogram + pair counts — `phalcom-core/src/opcode_stats.rs`
+## Opcode histogram + pair counts — `telos-core/src/opcode_stats.rs`
 
 Feature-gated `opcode-histogram`, **off by default**, zero-cost when off (verified: no
 `opcode_stats` symbols in the default release binary).
@@ -104,14 +104,14 @@ is the wrong predicate:
 Both are execution-adjacent and **unfusible**. A naive `(prev, cur)` counter would rank
 exactly those non-candidates at the top — a histogram that looks like an answer.
 
-**Self-check.** `for.ph`: 53.0M pairs over 68.0M instructions ⇒ **15,000,011
+**Self-check.** `for.telos`: 53.0M pairs over 68.0M instructions ⇒ **15,000,011
 control-flow transfers**, which the single-opcode table independently derives (5M
 `Return` ⇒ 5M calls ⇒ 10M transfers, + 2M `Loop` + 2M `Jump` + ~1M taken conditionals
 ≈ 15M). A wrong adjacency predicate would not land on its own derivation. The deficit
 (`sum(pairs) < total − 1`) is **not slack** — it is the transfer count, which is why
 pair shares are reported against `total`, not against `paired`.
 
-`for.ph`'s ranked candidates **at `5516504`** (pre-cut-008; the top two were then fused
+`for.telos`'s ranked candidates **at `5516504`** (pre-cut-008; the top two were then fused
 and no longer appear — see the current table below):
 
 | fusion | count | share of all instructions |

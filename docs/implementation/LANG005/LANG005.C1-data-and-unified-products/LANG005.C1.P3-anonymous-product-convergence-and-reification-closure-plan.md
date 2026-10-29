@@ -6,7 +6,7 @@
 
 **Architecture:** P1 remains the canonical semantic/materialized baseline for `data` and enum payloads; P2 remains the compiler-local virtualization/scalar-replacement framework. P3 extends the shared product substrate to Tuple/Record, makes language-level exactness for Tuple/Record representation-independent, generalizes the P2 virtual-product model to all identity-free products, and introduces the minimum runtime generic-type environment needed to instantiate exact runtime type recipes at materialization/reification boundaries. Semantic type identity, product presentation shape, physical layout, runtime behavior class, and backing allocation remain separate identities throughout.
 
-**Tech Stack:** Rust 2024 workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic`; `phalcom-type-meta`; `phalcom-core` compiler/bytecode/VM/GC; `phalcom-lsp`; P1 `ProductLayout`/`ProductStorage`/data descriptors; P2 `ProductFunctionPlan`/virtual leaf slots; existing runtime typing metadata, overlay, weak reification cache, source semantic index, and incremental semantic products.
+**Tech Stack:** Rust 2024 workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-type-meta`; `telos-core` compiler/bytecode/VM/GC; `telos-lsp`; P1 `ProductLayout`/`ProductStorage`/data descriptors; P2 `ProductFunctionPlan`/virtual leaf slots; existing runtime typing metadata, overlay, weak reification cache, source semantic index, and incremental semantic products.
 
 **Spec:** PDR-0035 (`data` is a nominal transparent immutable value product), the ratified Tuple/Record specifications under `docs/spec/collections-next/` and `docs/spec/typing/`, the user-ratified P3 ruling that Tuple and Record have the same optimization freedom as `data`, and the new structural-product value-semantics decision landed by Task 1 of this plan.
 
@@ -17,7 +17,7 @@
 Prepared against the current remote repository state inspected for this plan:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 remote HEAD: 7b5046e5ab5db195128788cf938d7f10ed3d4792
 HEAD message: test: promote collection and module coverage
@@ -441,7 +441,7 @@ Before representation convergence begins, C1 has one coherent language ruling, s
 **Files:**
 - Create: `docs/decisions/0036-tuple-and-record-are-transparent-structural-value-products.md`
 - Modify: `../../../__unstructured__/spec/collections-next/tuple-record-and-symbols-spec.md`
-- Modify: `../../../__unstructured__/spec/typing/phalcom-tuples-records-sets-maps-spec.md`
+- Modify: `../../../__unstructured__/spec/typing/telos-tuples-records-sets-maps-spec.md`
 - Modify: `docs/implementation/LANG003-language-semantics/C1-language-semantics/language-semantics-spec.md`
 - Modify: P1/P2/P3 implementation-state documentation as appropriate.
 
@@ -479,9 +479,9 @@ Weak references/finalizers/address APIs may not expose a product backing box.
 ### Task 2 — Repair P1 constructor evaluation order and data non-subclassability
 
 **Files:**
-- Modify: final P1 data compiler/lowering module (planned `phalcom-core/src/compiler/lib/data_decl.rs` or landed successor).
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`.
-- Modify: `phalcom-semantic/src/session.rs` hierarchy formation/validation path.
+- Modify: final P1 data compiler/lowering module (planned `telos-core/src/compiler/lib/data_decl.rs` or landed successor).
+- Modify: `telos-core/src/modules/semantic_lowering.rs`.
+- Modify: `telos-semantic/src/session.rs` hierarchy formation/validation path.
 - Modify: declaration-kind/hierarchy diagnostics as required.
 - Test: P1 data semantic/compiler integration suites.
 
@@ -523,9 +523,9 @@ class superclass target = Data
 ### Task 3 — Replace P2 range/name binding identity with canonical `BindingId`
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/product_opt.rs`.
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs` or the final compiler-facing semantic projection carrying source occurrences.
-- Modify only if needed: `phalcom-semantic/src/source_index/{mod.rs,builder.rs,occurrence.rs}`.
+- Modify: `telos-core/src/compiler/lib/product_opt.rs`.
+- Modify: `telos-core/src/modules/semantic_lowering.rs` or the final compiler-facing semantic projection carrying source occurrences.
+- Modify only if needed: `telos-semantic/src/source_index/{mod.rs,builder.rs,occurrence.rs}`.
 - Test: P2 planner unit/integration tests.
 
 **Consumes:** compiler-owned `SourceSemanticIndex`, `BindingId`, `CallableId`, exact source occurrence attachments.
@@ -549,10 +549,10 @@ class superclass target = Data
 ### Task 4 — Close every zero-product allocation bypass
 
 **Files:**
-- Modify: `phalcom-core/src/primitive/typing.rs` (`empty_tuple` current bypass).
-- Audit/modify: `phalcom-core/src/product.rs`.
+- Modify: `telos-core/src/primitive/typing.rs` (`empty_tuple` current bypass).
+- Audit/modify: `telos-core/src/product.rs`.
 - Audit: all `TupleObject::positional(Vec::new())`, direct empty `RecordObject`, and raw heap allocation call sites.
-- Test: `phalcom-core/tests/core/collections/contract.rs` and typing/reflection tests.
+- Test: `telos-core/tests/core/collections/contract.rs` and typing/reflection tests.
 
 **Consumes:** canonical `Value::unit()` and `finish_tuple`/`finish_record` zero normalization.
 
@@ -569,10 +569,10 @@ class superclass target = Data
 **C0 checkpoint evidence:**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic data_
-cargo test -p phalcom-core product
-cargo test -p phalcom-core empty_tuple
-cargo test -p phalcom-core data_
+cargo test -p telos-semantic --test semantic data_
+cargo test -p telos-core product
+cargo test -p telos-core empty_tuple
+cargo test -p telos-core data_
 ```
 
 Also run P2 focused planner tests. Record exact commands/results in the LANG005 C1 state file.
@@ -588,10 +588,10 @@ Every positive Tuple/Record materialization uses P1 `ProductStorage`; labels/pre
 ### Task 5 — Add ProductShape and anonymous-product descriptor registries
 
 **Files:**
-- Create: `phalcom-core/src/product/shape.rs`.
-- Create: `phalcom-core/src/product/anonymous.rs`.
-- Modify: `phalcom-core/src/product.rs` exports.
-- Modify: `phalcom-core/src/vm/mod.rs` registry ownership/init.
+- Create: `telos-core/src/product/shape.rs`.
+- Create: `telos-core/src/product/anonymous.rs`.
+- Modify: `telos-core/src/product.rs` exports.
+- Modify: `telos-core/src/vm/mod.rs` registry ownership/init.
 - Test: product registry unit tests.
 
 **Consumes:** P1 `ProductLayoutId`, `ProductLayoutRegistry`; VM Symbol interner; runtime typing handles.
@@ -613,9 +613,9 @@ Every positive Tuple/Record materialization uses P1 `ProductStorage`; labels/pre
 ### Task 6 — Project static Tuple/Record literals into executable semantic lowering specs
 
 **Files:**
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`.
+- Modify: `telos-core/src/modules/semantic_lowering.rs`.
 - Modify: compiler executable semantic-pool/chunk types used by P1.
-- Read/possibly modify: `phalcom-semantic/src/checker/expression.rs` only to expose already-established expression/type facts, not to add optimizer semantics.
+- Read/possibly modify: `telos-semantic/src/checker/expression.rs` only to expose already-established expression/type facts, not to add optimizer semantics.
 - Test: semantic-lowering projection tests.
 
 **Consumes:** `Expr::TupleLiteral`, `Expr::RecordLiteral`; published expression `TypeKnowledge`; canonical `TypeData::Tuple`/record row; runtime metadata exporter; P1 `ProductLayoutSpec`.
@@ -653,9 +653,9 @@ Record static spec requires:
 ### Task 7 — Migrate TupleObject and RecordObject to ProductStorage
 
 **Files:**
-- Modify: `phalcom-core/src/heap/tuple.rs`.
-- Modify: `phalcom-core/src/heap/record.rs`.
-- Modify: `phalcom-core/src/heap/{object.rs,mod.rs,accessors.rs,trace.rs}`.
+- Modify: `telos-core/src/heap/tuple.rs`.
+- Modify: `telos-core/src/heap/record.rs`.
+- Modify: `telos-core/src/heap/{object.rs,mod.rs,accessors.rs,trace.rs}`.
 - Modify: memory-management representation documentation if repository policy requires.
 - Test: heap/product unit tests.
 
@@ -679,7 +679,7 @@ Record static spec requires:
 ### Task 8 — Converge static and dynamic product finalizers
 
 **Files:**
-- Modify: `phalcom-core/src/product.rs`.
+- Modify: `telos-core/src/product.rs`.
 - Modify: `product/anonymous.rs`.
 - Modify dynamic builders if they currently bypass `finish_tuple`/`finish_record`.
 - Test: product construction tests.
@@ -731,9 +731,9 @@ Keep `finish_tuple`/`finish_record` as dynamic/general construction boundaries u
 ### Task 9 — Add static product-build bytecodes without breaking dynamic pack construction
 
 **Files:**
-- Modify: `phalcom-core/src/bytecode.rs`.
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`.
-- Modify: `phalcom-core/src/vm/dispatch.rs`.
+- Modify: `telos-core/src/bytecode.rs`.
+- Modify: `telos-core/src/compiler/lib/expr.rs`.
+- Modify: `telos-core/src/vm/dispatch.rs`.
 - Modify: disassembly/opcode-stat snapshot tests.
 
 **Consumes:** Task 6 static specs; Task 8 finalizers.
@@ -776,9 +776,9 @@ No runtime consumer depends on the legacy Tuple/Record array layout, and languag
 ### Task 10 — Extend VM-aware language exactness to Tuple and Record
 
 **Files:**
-- Modify: P1 VM-aware exact comparison helper in `phalcom-core/src/value/mod.rs` or its landed module.
-- Modify: `phalcom-core/src/vm/dispatch.rs::Bytecode::Same`.
-- Modify: `phalcom-core/src/primitive/object.rs::object_same`.
+- Modify: P1 VM-aware exact comparison helper in `telos-core/src/value/mod.rs` or its landed module.
+- Modify: `telos-core/src/vm/dispatch.rs::Bytecode::Same`.
+- Modify: `telos-core/src/primitive/object.rs::object_same`.
 - Test: value relation tests.
 
 **Consumes:** P1 data exact relation; ProductShape/descriptor registries.
@@ -815,10 +815,10 @@ Data:
 ### Task 11 — Introduce registry-aware Tuple/Record views and migrate primitives/rendering
 
 **Files:**
-- Create or extend: `phalcom-core/src/product/view.rs`.
-- Modify: `phalcom-core/src/primitive/tuple.rs`.
-- Modify: `phalcom-core/src/primitive/record.rs`.
-- Modify: `phalcom-core/src/value/render.rs`.
+- Create or extend: `telos-core/src/product/view.rs`.
+- Modify: `telos-core/src/primitive/tuple.rs`.
+- Modify: `telos-core/src/primitive/record.rs`.
+- Modify: `telos-core/src/value/render.rs`.
 - Modify: heap accessors only for raw object borrow, not semantic decoding.
 
 **Consumes:** descriptor -> shape/layout -> storage.
@@ -861,9 +861,9 @@ Record:
 ### Task 12 — Migrate packs, expansion, rest capture, and block/function invocation
 
 **Files:**
-- Modify: `phalcom-core/src/vm/dispatch.rs`.
-- Modify: `phalcom-core/src/vm/send.rs`.
-- Modify: `phalcom-core/src/primitive/block.rs`.
+- Modify: `telos-core/src/vm/dispatch.rs`.
+- Modify: `telos-core/src/vm/send.rs`.
+- Modify: `telos-core/src/primitive/block.rs`.
 - Modify: outgoing pack/argument assembly modules.
 - Modify: any `Object::Tuple` direct storage matches found by repository search.
 - Test: COLL005 expansion/pack suites + callables/rest suites.
@@ -886,7 +886,7 @@ Record:
 ### Task 13 — Migrate Tuple/Record patterns and destructuring
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/patterns.rs` only where direct native assumptions exist.
+- Modify: `telos-core/src/compiler/lib/patterns.rs` only where direct native assumptions exist.
 - Modify runtime helper/primitive paths used by pattern lowering.
 - Test: destructuring/pattern language suites, including nested Tuple and Record patterns.
 
@@ -907,7 +907,7 @@ Record:
 ### Task 14 — Prove Record order/equality/hash/reflection/map interoperability
 
 **Files:**
-- Modify only as needed: `phalcom-core/core/universe/src/collections/{tuple.ph,record.ph}`.
+- Modify only as needed: `telos-core/core/universe/src/collections/{tuple.telos,record.telos}`.
 - Modify: reflection adapters that directly construct/read Tuple/Record.
 - Modify: Map/Record conversion/runtime helpers.
 - Test: collection contract, map interop, typing reflection suites.
@@ -918,7 +918,7 @@ Record:
 
 **Required hostile cases:**
 
-```phalcom
+```telos
 const a = #{ name: "A", age: 24 }
 const b = #{ age: 24, name: "A" }
 
@@ -956,7 +956,7 @@ Tuple and Record have the same representation freedom as data in optimized bytec
 ### Task 15 — Generalize the optimizer data model to all transparent products
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/product_opt.rs`.
+- Modify: `telos-core/src/compiler/lib/product_opt.rs`.
 - Modify: `compiler/lib/state.rs` if active virtual-product metadata changes.
 - Test: product optimizer planner tests.
 
@@ -1054,7 +1054,7 @@ Tuple and Record have the same representation freedom as data in optimized bytec
 
 **Examples:**
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 data Envelope(
@@ -1185,13 +1185,13 @@ A transparent product may be unboxed/virtual for most of its lifetime yet still 
 ### Task 21 — Add runtime type recipes and an interned runtime type-environment registry
 
 **Files:**
-- Create: `phalcom-core/src/typing/environment.rs`.
-- Modify: `phalcom-core/src/typing/mod.rs`.
-- Modify: `phalcom-core/src/typing/overlay.rs` and/or reification helpers only for lazy substitution support.
+- Create: `telos-core/src/typing/environment.rs`.
+- Modify: `telos-core/src/typing/mod.rs`.
+- Modify: `telos-core/src/typing/overlay.rs` and/or reification helpers only for lazy substitution support.
 - Modify: P1/P3 lowering semantic spec types from closed `RuntimeTypeRef` to `RuntimeTypeRecipe` where necessary.
 - Test: runtime typing unit tests.
 
-**Consumes:** immutable loaded `phalcom-type-meta` graph; stable type-parameter refs; runtime overlay.
+**Consumes:** immutable loaded `telos-type-meta` graph; stable type-parameter refs; runtime overlay.
 
 **Produces:** compact environment IDs and lazy template instantiation.
 
@@ -1224,9 +1224,9 @@ Do not eagerly clone the whole metadata graph. Memoize within the typing context
 ### Task 22 — Propagate runtime type environments through invocation, frames, blocks, and fibers
 
 **Files:**
-- Modify: `phalcom-core/src/frame.rs::CallFrame`.
-- Modify: `phalcom-core/src/vm/{dispatch.rs,send.rs}` call-frame creation routes.
-- Modify: `phalcom-core/src/heap/block.rs::BlockObject`.
+- Modify: `telos-core/src/frame.rs::CallFrame`.
+- Modify: `telos-core/src/vm/{dispatch.rs,send.rs}` call-frame creation routes.
+- Modify: `telos-core/src/heap/block.rs::BlockObject`.
 - Modify: compiler/chunk semantic side metadata for generic call-site environment recipes.
 - Audit: bound-method/callable invocation, constructor invocation, associated family invocation, reflective invocation.
 - Test: generic call/closure/fiber integration tests.
@@ -1277,7 +1277,7 @@ Keep `CallFrame: Copy`.
 
 **Required cases:**
 
-```phalcom
+```telos
 fn wrap<T>(_ x: T) -> Dynamic {
   Point<T>(x: x, y: x)
 }
@@ -1286,7 +1286,7 @@ wrap(42)
     -> materialized descriptor exact type Point<Int>
 ```
 
-```phalcom
+```telos
 fn pair<T>(_ x: T) -> Dynamic {
   (x, x)
 }
@@ -1295,7 +1295,7 @@ pair(42)
     -> anonymous descriptor exact type (Int, Int) when the semantic type is retained/exportable
 ```
 
-```phalcom
+```telos
 fn record<T>(_ x: T) -> Dynamic {
   #{ value: x }
 }
@@ -1392,9 +1392,9 @@ C1 has one reusable immutable-product representation and optimization architectu
 ### Task 26 — Audit incrementality, artifacts, source index, and LSP invisibility
 
 **Files:**
-- `phalcom-semantic` incremental tests.
-- `phalcom-core/src/modules/{semantic_lowering.rs,artifact.rs,compile.rs}` as landed.
-- `phalcom-lsp` only if source/presentation consumers regress.
+- `telos-semantic` incremental tests.
+- `telos-core/src/modules/{semantic_lowering.rs,artifact.rs,compile.rs}` as landed.
+- `telos-lsp` only if source/presentation consumers regress.
 - LANG005 state file.
 
 **Consumes:** existing semantic source/index/type metadata authority.
@@ -1485,11 +1485,11 @@ Do not require deletion of dynamic product builders, `Value::same_as`, or existi
 
 ```sh
 cargo fmt --all -- --check
-cargo test -p phalcom-ast
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-ast
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-type-meta
+cargo test -p telos-core
+cargo test -p telos-lsp
 cargo clippy --workspace --all-targets -- -D warnings
 ./scripts/verify.sh --full
 ```
@@ -1527,7 +1527,7 @@ This is the highest-risk anonymous-product correctness edge.
 
 For:
 
-```phalcom
+```telos
 const a = #{ name: "A", age: 24 }
 const b = #{ age: 24, name: "A" }
 ```
@@ -1564,7 +1564,7 @@ A runtime key set is not automatically a compiler-semantic exact record type. If
 
 Even though backing identity is gone, ordinary sends remain language behavior. Example:
 
-```phalcom
+```telos
 record.name
 ```
 
@@ -1580,7 +1580,7 @@ Unlike ordinary overridable `==`, P3's language exact relation is defined indepe
 
 For shared generic bytecode:
 
-```phalcom
+```telos
 fn make<T>(_ x: T) -> Dynamic {
   Point<T>(x: x, y: x)
 }

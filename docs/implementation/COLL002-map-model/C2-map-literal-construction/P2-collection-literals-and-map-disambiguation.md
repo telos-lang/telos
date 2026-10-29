@@ -51,7 +51,7 @@ ratifies the **map `{k:v}`** and **tuple `(a,b)`** literals (§3.1/§3.2: bare-i
 > `??`→`orElse`, `?.`→`map`. **No new `Expr` variants, no new bytecode, no new floor primitives.**
 > `[a,b,c]` → `List.new().add(a).add(b).add(c)`; `(a,b)` → a distinct minimal `Tuple` (see DEC-COLL-A);
 > `{k:v}` disambiguation is solved per spec §6 but its runtime target is deferred (see DEC-COLL-B).
-> This keeps the write-set inside `phalcom-ast` (+ optionally `core.ph`) and honours the frozen
+> This keeps the write-set inside `telos-ast` (+ optionally `core.telos`) and honours the frozen
 > primitive floor (ADR-0019): **not one of the 73 floor bindings is added.**
 
 ### 0.3 Decisions resolved (no blocker remains)
@@ -68,11 +68,11 @@ brace disambiguation** so `{k: v}` is recognised as a map and never mis-parsed a
 **zero new primitives** and the map runtime target explicitly deferred to the U-CORE `Map` unit.
 
 ## 2. Preconditions (verify on actual HEAD — do not assume)
-- **U-LIST landed** — `class List` exists in `core.ph` with `new` (native class-side allocate),
-  `add(_)` **returning `self`** (core.ph:133–136, verified — this is what makes `.add(a).add(b)`
+- **U-LIST landed** — `class List` exists in `core.telos` with `new` (native class-side allocate),
+  `add(_)` **returning `self`** (core.telos:133–136, verified — this is what makes `.add(a).add(b)`
   chaining a valid single-expression desugaring), `size`, `at(_)`, `each(_)`, `toString`.
 - **U-STD landed** — `List` additionally has `map`/`filter`/`reduce`/`includes`/`isEmpty`/`at(_:put:)`
-  (pure `.ph`). Not required, but confirms `List.new()` + `add` is the blessed construction idiom.
+  (pure `.telos`). Not required, but confirms `List.new()` + `add` is the blessed construction idiom.
 - **U4 landed** — block literals own `{…}` in expression position; `parse_primary`'s `Token::LBrace`
   arm (parser.rs:1439–1499) already does a param-scan (`{ x, y => … }` vs `{ … }`). **The map slice
   extends this exact arm** — re-read it on HEAD before editing.
@@ -83,12 +83,12 @@ brace disambiguation** so `{k: v}` is recognised as a map and never mis-parsed a
 - **`==` is value equality** — `object_eq` → `Value::value_eq` (primitive/object.rs:62). Relevant only
   to DEC-COLL-B's map-key semantics; not used by list/tuple.
 - Baseline `./scripts/verify.sh` green before the first edit.
-- Re-run `graphify explain "parse_primary"`, `graphify affected "core.ph"` **and check the concurrent
+- Re-run `graphify explain "parse_primary"`, `graphify affected "core.telos"` **and check the concurrent
   U13/U14/U15/U16/U17 landing state** (§4.1) on real HEAD before dispatching any slice.
 
 ## 3. Design (realise; the syntax is fully specified in lexical-structure.md — do not re-litigate it)
 
-### 3.1 List literal `[e1, …, en]` — UNBLOCKED, no fork, no `core.ph`
+### 3.1 List literal `[e1, …, en]` — UNBLOCKED, no fork, no `core.telos`
 Add a `Token::LBracket` arm to `parse_primary` (parser.rs, alongside the `LParen`/`LBrace` arms):
 advance past `[`, parse a comma-separated expression list (reuse the element-scanner from §3.4) until
 `]`, then **desugar to a `List` construction chain**:
@@ -99,7 +99,7 @@ advance past `[`, parse a comma-separated expression list (reuse the element-sca
 Built as nested `Expr::MethodCall` nodes: receiver `Expr::Var{"List"}`, selector `new` (0-arg), then
 fold each element into `MethodCall{ object: acc, method: "add", args: [elem] }`. `add` returns `self`
 (verified), so the chain is one well-typed expression. The synthetic range spans `[ … ]` so
-diagnostics point at the literal. **Zero new primitives, zero `core.ph` edits** — this is the entire
+diagnostics point at the literal. **Zero new primitives, zero `core.telos` edits** — this is the entire
 list slice, and it is green on its own.
 
 ### 3.2 Tuple literal `(e1, …, en)`, n ≥ 2 — recommended slice (DEC-COLL-A)
@@ -110,14 +110,14 @@ parenthesised expr stays grouping — `(x)` is `x`, never a 1-tuple). Unambiguou
 `(a, b) => …` is *not* in the language (unbraced arrows are single-parameter), so `(` never begins a
 parameter list and no cover grammar is needed.
 
-**Lowering target (DEC-COLL-A, recommendation A):** a **distinct minimal pure-`.ph` `Tuple`** authored
-in `core.ph`, backed by a `List` field, so `Tuple` ≠ `List` (the typing surface,
+**Lowering target (DEC-COLL-A, recommendation A):** a **distinct minimal pure-`.telos` `Tuple`** authored
+in `core.telos`, backed by a `List` field, so `Tuple` ≠ `List` (the typing surface,
 `docs/design/experimental/v0.2/typing-stdlib-surface.md`, specifies `(a,b) : Tuple<A,B>` as a fixed-arity
 heterogeneous product — *not* a `List`). To dodge any dependency on variadic `construct`, desugar via a
 **non-variadic factory that takes an already-built `List`**:
 - `(a, b)`   → `Tuple.fromList(List.new().add(a).add(b))`
 
-```phalcom
+```telos
 class Tuple {
   construct(elems) { _elems = elems }          // elems : an already-built List
   static fromList(xs) => Tuple.new(xs)          // the parser's desugar target
@@ -127,8 +127,8 @@ class Tuple {
   toString => /* "(e1, e2)" rendering; mirror List.toString but with parens */
 }
 ```
-This is **pure `.ph`, zero new primitives**, and reuses the list slice's construction chain as its
-argument. See DEC-COLL-A for the rejected alternative (tuple → `List`: zero-`core.ph`, but collapses the
+This is **pure `.telos`, zero new primitives**, and reuses the list slice's construction chain as its
+argument. See DEC-COLL-A for the rejected alternative (tuple → `List`: zero-`core.telos`, but collapses the
 tuple/list distinction and mildly boxes out the typing surface).
 
 ### 3.3 Map literal `{k: v, …}` — brace disambiguation is solved here; the *target* is deferred
@@ -173,18 +173,18 @@ Spec §4/§6 are explicit: **there is no set literal.** `{1, 2, 3}` is ambiguous
 resolvable by lookahead"; `Set(…)` is a plain send and costs nothing. U-COLL ships **no** set syntax.
 Open-Q6's `#{1, 2, 3}` alternative is preserved as a future option, not precluded (§9).
 
-### 3.6 Native-vs-`.ph` split (task step 5) & the frozen-floor rule
-- **List literal:** pure parser desugaring to existing sends. **0 new primitives, 0 `core.ph`.**
-- **Tuple literal:** pure parser desugaring + a **pure-`.ph`** `Tuple` class. **0 new primitives.**
+### 3.6 Native-vs-`.telos` split (task step 5) & the frozen-floor rule
+- **List literal:** pure parser desugaring to existing sends. **0 new primitives, 0 `core.telos`.**
+- **Tuple literal:** pure parser desugaring + a **pure-`.telos`** `Tuple` class. **0 new primitives.**
 - **Map literal:** disambiguation only in U-COLL; runtime deferred. **0 new primitives.**
 - **Net floor delta: 0.** No ADR-0019 amendment required — exactly the "prefer pure lowering to
   existing List/construct calls over new primitives" outcome the frozen-floor non-negotiable demands.
 
 ### Rubric — hazards & preclusion (mandatory)
-- **Parser precedent (soundness of the desugaring layer):** every existing surface-sugar in Phalcom
+- **Parser precedent (soundness of the desugaring layer):** every existing surface-sugar in Telos
   desugars **in the parser to `MethodCall` nodes** (if/while/interp/`??`/`?.`). U-COLL follows that
   layer. Dedicated `Expr::ListLit`/`TupleLit`/`MapLit` variants were **considered and rejected**: they
-  pull `phalcom-core/src/compiler/lib.rs` (a spine file) into the write-set for no semantic gain, and do
+  pull `telos-core/src/compiler/lib.rs` (a spine file) into the write-set for no semantic gain, and do
   not help U14 — destructuring patterns live on the *LHS*, a different parse path, so an expression-side
   AST node buys nothing there.
 - **Brace-disambiguation ⊗ block literals (the U4 interaction):** the map branch must not regress any
@@ -206,24 +206,24 @@ Open-Q6's `#{1, 2, 3}` alternative is preserved as a future option, not preclude
 ## 4. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why it's in scope | Slice |
 |---|---|---|
-| `phalcom-ast/src/parser.rs` | new `Token::LBracket` arm (list); extend `Token::LParen` arm (tuple); extend `Token::LBrace` arm with the §6 map discriminator; add the `parse_comma_exprs` helper. Full rustdoc on new fns. | list + tuple + map |
-| `phalcom-ast/src/error.rs` | only if the map slice adds a precise "map literal pending" diagnostic (DEC-COLL-B=B) — a new `SyntaxErrorKind` variant. Prefer reusing an existing variant. | map (B) |
-| `phalcom-core/core/core.ph` | **tuple slice only** — the pure-`.ph` `class Tuple` reopen. **Omitted entirely if DEC-COLL-A resolves to B (tuple → List).** | tuple (A) |
-| `phalcom-core/tests/lang/collections/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + PENDING (§7). Create the `collections` label per MANIFEST's "adding a case" note. | all |
+| `telos-ast/src/parser.rs` | new `Token::LBracket` arm (list); extend `Token::LParen` arm (tuple); extend `Token::LBrace` arm with the §6 map discriminator; add the `parse_comma_exprs` helper. Full rustdoc on new fns. | list + tuple + map |
+| `telos-ast/src/error.rs` | only if the map slice adds a precise "map literal pending" diagnostic (DEC-COLL-B=B) — a new `SyntaxErrorKind` variant. Prefer reusing an existing variant. | map (B) |
+| `telos-core/core/core.telos` | **tuple slice only** — the pure-`.telos` `class Tuple` reopen. **Omitted entirely if DEC-COLL-A resolves to B (tuple → List).** | tuple (A) |
+| `telos-core/tests/lang/collections/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + PENDING (§7). Create the `collections` label per MANIFEST's "adding a case" note. | all |
 
-**Deliberately NOT in the write-set:** `phalcom-core/src/compiler/*`, `vm.rs`, `bytecode.rs`,
+**Deliberately NOT in the write-set:** `telos-core/src/compiler/*`, `vm.rs`, `bytecode.rs`,
 `primitive/*`, `universe.rs`, `heap.rs`, `value.rs` (zero new primitives / opcodes / VM-blessed classes;
-`Tuple` is an *ordinary* `.ph` class defined after `List` in `core.ph`, unlike `List`/`Option`).
+`Tuple` is an *ordinary* `.telos` class defined after `List` in `core.telos`, unlike `List`/`Option`).
 
 ### 4.1 Write-set collision risk (task step 4 — flagged, not resolved) — SHARPENED by the live cluster
 The concurrent design-questions cluster claimed **U13** (class-hierarchy), **U14** (destructuring = Q7),
 **U15** (modules/imports), **U16** (`::` method references), **U17** (`Option` bootstrap). Their
 write-sets vs U-COLL:
 
-- **`phalcom-ast/src/parser.rs` is now contended by U14, U15, U16, and U-COLL simultaneously** (plus
+- **`telos-ast/src/parser.rs` is now contended by U14, U15, U16, and U-COLL simultaneously** (plus
   U13's *permissive* traits branch `class C with T` — U13's own plan says its conservative branch avoids
-  `phalcom-ast` and "can run in parallel with a `phalcom-ast`/compiler-bound unit"). **These units
-  cannot share a parallel wave** — same file. The orchestrator must **serialize the `phalcom-ast`
+  `telos-ast` and "can run in parallel with a `telos-ast`/compiler-bound unit"). **These units
+  cannot share a parallel wave** — same file. The orchestrator must **serialize the `telos-ast`
   editors** (U14 ‖ U15 ‖ U16 ‖ U-COLL → each its own slot), exactly as the spine already serialized
   U4/U5/U6/U7/U-LEX (PHASE2-INDEX §3). I flag this; I cannot coordinate live.
 - **U14 (destructuring) ⊗ U-COLL is the tightest coupling, not just a file clash.** U14 parses
@@ -232,19 +232,19 @@ write-sets vs U-COLL:
   **Recommendation: land U-COLL first** so U14 reuses `parse_comma_exprs` (and its reserved `*`-slot)
   rather than forking a divergent pattern-scanner — this is the boundary the task said to "note, don't
   absorb." U-COLL owns expression position; U14 owns pattern position; the shared helper is the seam.
-- **`phalcom-core/core/core.ph` — the never-two-editors file.** If U-COLL's tuple slice authors `class
-  Tuple` (DEC-COLL-A=A), it edits `core.ph`, which the **U-CORE track is actively editing** (live churn
+- **`telos-core/core/core.telos` — the never-two-editors file.** If U-COLL's tuple slice authors `class
+  Tuple` (DEC-COLL-A=A), it edits `core.telos`, which the **U-CORE track is actively editing** (live churn
   in git status: `../../../__unstructured__/spec/current/core/*`; U-CORE authors `Map`/`Set` there). Per "never co-schedule two
-  `core.ph` editors," **U-COLL's tuple slice must be serialized against every U-CORE `core.ph` unit.**
-  The **list slice touches no `core.ph`** and is free of this — the reason to keep list as the
+  `core.telos` editors," **U-COLL's tuple slice must be serialized against every U-CORE `core.telos` unit.**
+  The **list slice touches no `core.telos`** and is free of this — the reason to keep list as the
   collision-free MVP.
 - **`tests/lang/` corpus** — append-only shared file; low risk; coordinate the MANIFEST count bump.
 
 ## 5. Build order (small, independently-green diffs)
 1. **`parse_comma_exprs` helper** + **list `[…]` arm** + goldens → verify green. *(A complete shippable
-   MVP: pure parser, no `core.ph`, no fork, collides only in `parser.rs`.)*
-2. **Tuple `(…)` arm** + `class Tuple` reopen in `core.ph` + goldens → verify green. *(Gated on
-   DEC-COLL-A; serialize against U-CORE `core.ph`.)*
+   MVP: pure parser, no `core.telos`, no fork, collides only in `parser.rs`.)*
+2. **Tuple `(…)` arm** + `class Tuple` reopen in `core.telos` + goldens → verify green. *(Gated on
+   DEC-COLL-A; serialize against U-CORE `core.telos`.)*
 3. **Map `{…}` §6 disambiguation** + all-five-rows goldens + (per DEC-COLL-B) either the minimal `Map`
    or the "pending" diagnostic + PENDING goldens → verify green. *(Gated on DEC-COLL-B.)*
 
@@ -278,8 +278,8 @@ Each step is a self-verifiable commit; if any can't go green alone, it is alread
 ## 8. Decisions flagged (the "flag, don't pick" register)
 | ID | Decision | Options | Architect recommendation |
 |---|---|---|---|
-| **DEC-COLL-A** ✅ **RESOLVED** | **Tuple lowering target.** | Superseded by **[TDR-0028](../../../decisions/accepted/0028-collections-representation-and-literals.md) §1**: `Tuple` is a **native heap arm** (`Object::Tuple`, immutable, value-hashable), **not** `.ph`-over-`List`. | `(a,b)` desugars to a **`Tuple` construction send**; the native `Tuple` class is built by the **collection-runtime unit (U-COLLTYPES)**, not here — same defer-the-runtime pattern as the map (DEC-COLL-B). U-COLL ships the literal + disambiguation against a pending/construction target. |
-| **DEC-COLL-B** ✅ **RESOLVED (B)** | **Map runtime target.** | Blocker cleared: `Object#hash`-as-floor is **ratified** ([TDR-0021](../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md), landed U-CORE-1), the equality/mutability model is ruled ([decisions.md](../../../forge/units/U-CORE-0/decision-register.md) Q5), and native-arm `Map` is ratified ([TDR-0028](../../../decisions/accepted/0028-collections-representation-and-literals.md) §1). | **(B)** — U-COLL ships §6 disambiguation + a precise "pending" diagnostic; the **collection-runtime unit (U-COLLTYPES)** wires `{k:v}` → the real native `Map` in one line after it lands. Do **not** build a throwaway `.ph` `Map` or open a competing `Map` in `core.ph`. |
+| **DEC-COLL-A** ✅ **RESOLVED** | **Tuple lowering target.** | Superseded by **[TDR-0028](../../../decisions/accepted/0028-collections-representation-and-literals.md) §1**: `Tuple` is a **native heap arm** (`Object::Tuple`, immutable, value-hashable), **not** `.telos`-over-`List`. | `(a,b)` desugars to a **`Tuple` construction send**; the native `Tuple` class is built by the **collection-runtime unit (U-COLLTYPES)**, not here — same defer-the-runtime pattern as the map (DEC-COLL-B). U-COLL ships the literal + disambiguation against a pending/construction target. |
+| **DEC-COLL-B** ✅ **RESOLVED (B)** | **Map runtime target.** | Blocker cleared: `Object#hash`-as-floor is **ratified** ([TDR-0021](../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md), landed U-CORE-1), the equality/mutability model is ruled ([decisions.md](../../../forge/units/U-CORE-0/decision-register.md) Q5), and native-arm `Map` is ratified ([TDR-0028](../../../decisions/accepted/0028-collections-representation-and-literals.md) §1). | **(B)** — U-COLL ships §6 disambiguation + a precise "pending" diagnostic; the **collection-runtime unit (U-COLLTYPES)** wires `{k:v}` → the real native `Map` in one line after it lands. Do **not** build a throwaway `.telos` `Map` or open a competing `Map` in `core.telos`. |
 
 ## 9. Must-not-preclude check (task step 6)
 - **Q7 destructuring — now the LIVE concurrent U14** (`let (a, b) = point`, `let [first, *rest] = list`):
@@ -304,7 +304,7 @@ Each step is a self-verifiable commit; if any can't go green alone, it is alread
 ## 10. Return contract (self-report; no reviewer)
 Report: the parser arms added/extended + confirmation grouping (`(x)`) and all five §6 brace rows are
 regression-pinned · the list desugaring chain (`List.new().add()…`) and confirmation `add` returns
-`self` on HEAD · how DEC-COLL-A resolved and (if A) the `Tuple` `.ph` shape + that `.class` distinguishes
+`self` on HEAD · how DEC-COLL-A resolved and (if A) the `Tuple` `.telos` shape + that `.class` distinguishes
 it from `List` · how DEC-COLL-B resolved and, if B, the exact "pending" diagnostic + the PENDING golden
 that graduates when the map follow-on lands · confirmation **net floor delta = 0** (no ADR-0019
 amendment) · the `collections` corpus label + MANIFEST count bump · whether U-COLL landed before/after

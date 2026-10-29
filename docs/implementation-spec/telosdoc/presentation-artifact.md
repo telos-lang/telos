@@ -43,7 +43,7 @@ Use the repository's section schema-version integer width consistently.
 Recommended:
 
 ```text
-phalcom-compiler-artifact/src/presentation.rs
+telos-compiler-artifact/src/presentation.rs
 ```
 
 The module owns portable DTOs, encode/decode, and local structural validation.
@@ -236,7 +236,7 @@ pub struct PortableDocumentationExampleV1 {
 }
 ```
 
-Legacy `phalcom` syntax should already be normalized or explicitly tagged before artifact export.
+Legacy `telos` syntax should already be normalized or explicitly tagged before artifact export.
 
 Do not carry compatibility ambiguity into the wire format unnecessarily.
 
@@ -481,4 +481,4 @@ public filtering
 external-project closure
 ```
 
-These belong primarily in `phalcom-compiler-artifact` and focused `phalcom-core` projection tests.
+These belong primarily in `telos-compiler-artifact` and focused `telos-core` projection tests.

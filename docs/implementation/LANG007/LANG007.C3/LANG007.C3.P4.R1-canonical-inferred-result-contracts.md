@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C3.P4
 follows: LANG007.C3.P4
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-09-29
 prepared_against_revision: 9cc5e40de9895c19d4cccbd8382c6e723b426eb9
 title: "Canonical Inferred Result Contracts"
@@ -95,34 +95,34 @@ Priority 3 failures remain separate unless R1 causality is demonstrated.
 
 T1 verifies exact owners before any edit. Starting points:
 
-- `phalcom-semantic/src/session.rs`:
+- `telos-semantic/src/session.rs`:
   `InferredCallableRefreshInputs`, `refresh_inferred_callable_results`,
   `publishable_inferred_return`, `DownstreamCallableBodyState`,
   `declaration_signature_source_fingerprints`. Class method signatures enter
   the table before body analysis near 4430; trait-default bodies enter
   `callable_analyses` near 5693; refresh skips a body near 9913 when
   `get_for_body` finds no table entry.
-- `phalcom-semantic/src/signature.rs`:
+- `telos-semantic/src/signature.rs`:
   `CallableSemanticSignature` and `CallableSignatureTable`.
-- `phalcom-semantic/src/traits.rs`: `build_trait_surface` stores a
+- `telos-semantic/src/traits.rs`: `build_trait_surface` stores a
   `CallableSemanticSignature` in each `TraitSurfaceMember`; `instantiate`
   currently specializes `declared_return` only. This existing surface is a
   projection, not authorization for a second inferred-result authority.
-- `phalcom-semantic/src/db/query.rs` and
-  `phalcom-semantic/src/checker/body.rs`: trait-default body analysis consumes
+- `telos-semantic/src/db/query.rs` and
+  `telos-semantic/src/checker/body.rs`: trait-default body analysis consumes
   a `TraitSurface` signature/dependency; verify how consumers observe the
   canonical result and invalidate it.
-- `phalcom-semantic/src/checker/body.rs` and
+- `telos-semantic/src/checker/body.rs` and
   `checker/declaration_signature.rs`: body analysis and explicit/unannotated
   result setup.
 - `checker/declaration_signature.rs::project_semantic_signature` currently
   projects `declared_return`; trait call resolution passes
   `TraitSurfaceMember.signature` through this projection.
-- `phalcom-semantic/src/checker/inference.rs` and `checker/call.rs`: symbolic
+- `telos-semantic/src/checker/inference.rs` and `checker/call.rs`: symbolic
   results and use-site substitution; verify the actual owner.
-- `phalcom-semantic/src/db/fingerprint.rs`: signature result fingerprint
+- `telos-semantic/src/db/fingerprint.rs`: signature result fingerprint
   (around 492) and trait-surface member signature fingerprint (around 1525).
-- `phalcom-semantic/src/metadata/export.rs`: exporter receives
+- `telos-semantic/src/metadata/export.rs`: exporter receives
   `CallableSignatureTable` and reads inferred results for callable records
   (around 137 and 1953); it does not receive `TraitSurface`.
 - Semantic integration tests and the core collection corpus harness: T1 finds
@@ -344,7 +344,7 @@ whole chain.
 
 Then restore and trace the exact natural source:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -385,7 +385,7 @@ CONSULT.
 After the chain passes, run only the directly blocked selector:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::collections -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::collections -- --nocapture
 ```
 
 Confirm it selects the intended test(s); if its exact live name differs, use

@@ -80,7 +80,7 @@ This last case is already proven by current code generation.
 
 # 2. Current module layer already contains the right lattice—but does not use it correctly
 
-`phalcom-modules/src/graph.rs` already defines:
+`telos-modules/src/graph.rs` already defines:
 
 ```rust
 pub enum DependencyPhase {
@@ -136,7 +136,7 @@ That is a concrete P4 hole rather than merely missing design.
 
 # 3. Current selective imports are unconditionally Runtime
 
-`phalcom-modules/src/linker.rs::collect_imports_and_graphs` currently does this for every selective import item:
+`telos-modules/src/linker.rs::collect_imports_and_graphs` currently does this for every selective import item:
 
 ```rust
 self.graphs.runtime.add(RuntimeDependencyEdge {
@@ -231,7 +231,7 @@ The crucial phrase is **initial phase**. An interface-only source occurrence can
 
 # 5. Ordinary type formation is genuinely interface-only
 
-`phalcom-semantic/src/types/annotation.rs` confirms that ordinary declaration type formation is semantic.
+`telos-semantic/src/types/annotation.rs` confirms that ordinary declaration type formation is semantic.
 
 The relevant paths eventually perform operations equivalent to:
 
@@ -280,7 +280,7 @@ class Child is ExternalBase {
 
 participates in hierarchy/type formation.
 
-But `phalcom-core/src/compiler/lib/class_decl.rs` later emits:
+But `telos-core/src/compiler/lib/class_decl.rs` later emits:
 
 ```rust
 if let Some(sc_ref) = class_def.superclass_ref() {
@@ -329,7 +329,7 @@ This is probably the clearest test case P4 should add first.
 
 # 7. Bare imported type names can be runtime values
 
-`phalcom-semantic/src/checker/expression.rs` has the `Expr::Var` path:
+`telos-semantic/src/checker/expression.rs` has the `Expr::Var` path:
 
 ```rust
 if let Some(fact) = ctx.lookup_local(value) {
@@ -350,7 +350,7 @@ SemanticDenotation::TypeForm(...)
 That fact is later projected by:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     project_type_form_values(...)
 ```
 
@@ -362,7 +362,7 @@ RuntimeTypeFormValueSpec::ClassObject {
 }
 ```
 
-and finally `phalcom-core/src/compiler/lib/expr.rs` emits:
+and finally `telos-core/src/compiler/lib/expr.rs` emits:
 
 ```rust
 self.emit_global_reference(symbol, range)?;
@@ -496,7 +496,7 @@ This is another reason not to classify from syntax alone.
 
 # 11. Contextual realization produces hidden runtime declaration reads
 
-There is a particularly important generated case in `phalcom-core/src/compiler/lib/expr.rs`:
+There is a particularly important generated case in `telos-core/src/compiler/lib/expr.rs`:
 
 ```rust
 fn emit_declaration_class_reference(
@@ -534,7 +534,7 @@ The best recording point is the semantic realization product, when the exact dec
 
 # 12. Runtime type reification is another generated upgrade path
 
-`phalcom-core/src/modules/compile.rs` performs a substantial semantic-to-runtime metadata projection.
+`telos-core/src/modules/compile.rs` performs a substantial semantic-to-runtime metadata projection.
 
 It constructs:
 
@@ -705,7 +705,7 @@ It can be optimized in a later checkpoint once compile-time artifact dependencie
 This audit also found an important compiler-generated runtime path in:
 
 ```text
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 For non-compiler-only attributes, `emit_attribute_attach` synthesizes:
@@ -752,7 +752,7 @@ Compiler-only attributes remain non-runtime by definition.
 
 # 17. Runtime patterns need the same treatment
 
-`phalcom-core/src/compiler/lib/patterns.rs` contains paths that load class/global identities to perform runtime pattern checks.
+`telos-core/src/compiler/lib/patterns.rs` contains paths that load class/global identities to perform runtime pattern checks.
 
 Therefore an imported nominal declaration used by an executable pattern can also require:
 

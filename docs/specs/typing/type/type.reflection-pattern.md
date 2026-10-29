@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.reflection-pattern`
+# Telos Type Algebra Registry — `type.reflection-pattern`
 
 **Status:** Normative specification  
 **Registry families:** `type.reflection`, `type.pattern`  
@@ -24,7 +24,7 @@ Neither reflection nor pattern matching may become an independent second type sy
 
 ## Reflection laws
 
-```phalcom
+```telos
 @id(T1050)
 @name(type.reflection.identity)
 ReflectionIdentity<T> {
@@ -122,7 +122,7 @@ ReflectionIncompleteInformationConservative<A, B> {
 
 ## Pattern-space laws
 
-```phalcom
+```telos
 @id(T1063)
 @name(type.pattern.space.subtype)
 PatternSpaceSubtype<P, T> {

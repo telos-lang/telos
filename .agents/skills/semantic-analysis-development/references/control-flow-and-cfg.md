@@ -2,7 +2,7 @@
 
 ## Current state
 
-Phalcom LSP currently performs structured recursive flow in `semantic/flow.rs` rather than
+Telos LSP currently performs structured recursive flow in `semantic/flow.rs` rather than
 materializing a general CFG. This is valid while one shared walker can correctly model the
 needed analyses.
 
@@ -75,7 +75,7 @@ Future type checker uses same reachable returns but checks them against declared
 
 ## Tail value
 
-If Phalcom functions/methods have tail-expression result semantics, distinguish reachable tail
+If Telos functions/methods have tail-expression result semantics, distinguish reachable tail
 value from explicit returns. Unreachable tail expressions must not influence normative return
 inference.
 
@@ -187,7 +187,7 @@ Do not compute them for every editor request unless a consumer needs them; cache
 SSA is optional. It can simplify dataflow/type refinement but introduces phi nodes and requires
 mapping back to mutable source bindings.
 
-Phalcom can have a useful CFG without SSA. Choose based on analyses, not compiler fashion.
+Telos can have a useful CFG without SSA. Choose based on analyses, not compiler fashion.
 
 ## CFG as a semantic normalization
 
@@ -219,7 +219,7 @@ This is a design sketch, not a mandate for exact types. Preserve source ranges/p
 
 ## Edge kinds matter
 
-As Phalcom gains exceptions, non-local control, patterns, and fibers, a generic successor list can become insufficient. Distinguish edges when analyses need their meaning:
+As Telos gains exceptions, non-local control, patterns, and fibers, a generic successor list can become insufficient. Distinguish edges when analyses need their meaning:
 
 ```text
 Normal
@@ -317,7 +317,7 @@ Nested loops require target identity, not a boolean `did_break` flag. If labeled
 
 ## Return and tail completion
 
-Phalcom callable return summaries must distinguish:
+Telos callable return summaries must distinguish:
 
 ```text
 explicit return exits
@@ -336,7 +336,7 @@ An exceptional edge carries the state after evaluation up to the throw point, no
 
 ## Non-local returns and blocks
 
-Smalltalk-style non-local return from a block is not an ordinary return from the block invocation. It targets the lexical/home activation according to Phalcom's normative semantics. A future semantic IR may represent:
+Smalltalk-style non-local return from a block is not an ordinary return from the block invocation. It targets the lexical/home activation according to Telos's normative semantics. A future semantic IR may represent:
 
 ```text
 NonLocalReturn { home: HomeContextId, value }
@@ -348,7 +348,7 @@ The analysis must account for invalid/non-live home contexts according to runtim
 
 When encountering a block literal:
 
-```phalcom
+```telos
 let f = |x| { mutate(x) }
 ```
 
@@ -372,7 +372,7 @@ A useful differential test is to instrument side effects in source and verify CF
 
 ## SSA is optional, not synonymous with CFG
 
-SSA assigns each value definition once and introduces phi-like merges. It is powerful for optimizer/dataflow work but can complicate source-level mutable binding identity and editor explanations. Phalcom semantic analysis can first use a CFG with mutable binding-state maps. Introduce SSA only if repeated analyses materially benefit.
+SSA assigns each value definition once and introduces phi-like merges. It is powerful for optimizer/dataflow work but can complicate source-level mutable binding identity and editor explanations. Telos semantic analysis can first use a CFG with mutable binding-state maps. Introduce SSA only if repeated analyses materially benefit.
 
 If SSA is added, keep a bridge:
 

@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C4`
 - Plan: `LANG007.C4.P7`
 - Task/Gate: `T10 / G10`
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `main`
 - Starting revision: `cb8a068c`
 - Current revision: `cb8a068c` plus uncommitted P7 work
@@ -45,7 +45,7 @@ parity. Source Pack construction is not yet operational in a static body.
 
 While developing the focused `partially_known_pack_preserves_ordered_lanes_and_specializes`
 test, adding either of these definitions to its workspace fixture and using
-`RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic partially_known_pack_preserves_ordered_lanes_and_specializes -- --nocapture`
+`RUSTFLAGS='' cargo test -p telos-semantic --test semantic partially_known_pack_preserves_ordered_lanes_and_specializes -- --nocapture`
 gave the following results (the failing source fixture was removed from the
 passing test after classification):
 

@@ -36,7 +36,7 @@ Requirements that make the trace usable rather than decorative:
   which shift as the heap changes and would make every trace churn.
 - **No wall-clock, no addresses, no handle values.** Anything non-deterministic
   in the trace defeats the point.
-- **Off by default, zero cost when off.** A `PHALCOM_TRACE=sched,fiber,gc`
+- **Off by default, zero cost when off.** A `TELOS_TRACE=sched,fiber,gc`
   filter, checked once at startup into a bitmask.
 - **`GC collect` lines belong to Lane A, not here** — they are the mechanism by
   which a stress-mode failure can be localized to a safepoint. Include the

@@ -20,8 +20,8 @@ else
   thread_counts=(1 2 4 6)
 fi
 
-cargo_jobs="${PHALCOM_CARGO_JOBS:-1}"
-bench_root="${PHALCOM_BENCH_ROOT:-$PWD/target/bench-rustc-threads-$(date +%Y%m%d-%H%M%S)}"
+cargo_jobs="${TELOS_CARGO_JOBS:-1}"
+bench_root="${TELOS_BENCH_ROOT:-$PWD/target/bench-rustc-threads-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$bench_root"
 
 printf 'Cold build benchmark: rustc threads=%s, Cargo jobs=%s\n' \

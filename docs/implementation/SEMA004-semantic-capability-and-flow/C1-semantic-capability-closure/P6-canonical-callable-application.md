@@ -17,15 +17,15 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace Phalcom's parallel call-like semantic shortcuts with one canonical callable-application engine so methods, callable values, operators, getters, setters, subscripts, constructors, and protocol sends share argument mapping, relation checking, result authority, status, causality, identity, and explanation semantics.
+**Goal:** Replace Telos's parallel call-like semantic shortcuts with one canonical callable-application engine so methods, callable values, operators, getters, setters, subscripts, constructors, and protocol sends share argument mapping, relation checking, result authority, status, causality, identity, and explanation semantics.
 
 **Architecture:** Keep `checker/call.rs` as the sole owner of callable application. Introduce explicit application targets, receiver/callee premises, normalized arguments, static-shape binding, and a single `apply_resolved_callable(...) -> CallCheckResult` funnel. `expression.rs` becomes syntax/target-selection glue; structural field and transitional List/Map indexing paths either construct complete operation contracts or remain direct non-call operations with the same result/status discipline.
 
-**Tech Stack:** Rust 2024, Cargo workspace, `phalcom-semantic`, canonical integration-test binary `tests/semantic.rs`, existing `Fixture` semantic test harness.
+**Tech Stack:** Rust 2024, Cargo workspace, `telos-semantic`, canonical integration-test binary `tests/semantic.rs`, existing `Fixture` semantic test harness.
 
 **Spec:** `docs/impl/semantic/semantic-correctness/technical/02-canonical-callable-application-and-operation-semantics-implementation-spec.md`
 
-**Verified repository baseline:** `aureat/phalcom-lang` `main` at commit `6ced2afd83ee89d2a09f45b8ba3821482abf3752`.
+**Verified repository baseline:** `aureat/telos-lang` `main` at commit `6ced2afd83ee89d2a09f45b8ba3821482abf3752`.
 
 ## Global Constraints
 
@@ -49,7 +49,7 @@ deferred_reason: null
 - Do not broaden language surface while fixing correctness.
 - Do not weaken existing tests to make migrations pass.
 - Each task is RED → minimal implementation → focused verification → commit.
-- Use `cargo test -p phalcom-semantic --test semantic <test-path>` for semantic integration tests.
+- Use `cargo test -p telos-semantic --test semantic <test-path>` for semantic integration tests.
 - Run `cargo fmt --check` at every review gate.
 
 ---
@@ -61,13 +61,13 @@ deferred_reason: null
 ```bash
 rg -n \
   'fn invalidate|debug_assert_coherent|publish_expression_analysis|propagate_required_dependencies' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 - [ ] Verify Part 01 tests:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 ```
 
@@ -79,27 +79,27 @@ Expected: PASS. If the module is absent, land Part 01 first.
 
 | File | Anchor | Current behavior |
 |---|---|---|
-| `phalcom-semantic/src/checker/call.rs` | `CallCheckResult` | Keep rich result carrier |
-| `phalcom-semantic/src/checker/call.rs` | `promote_exact_return` | Restrict behind canonical application |
-| `phalcom-semantic/src/checker/call.rs` | `resolve_call` / `resolve_call_inner` | Refactor into canonical outer application + generic/non-generic sub-engines |
-| `phalcom-semantic/src/checker/context.rs` | `resolve_dispatch` | Currently strips `ResolvedDispatch` identity after side-table publication |
-| `phalcom-semantic/src/checker/context.rs` | `apply_relation_outcome` | Reuse structured relation → status/cause integration |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_method_call` | Closest existing canonical path |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_unqualified_call` | Callable-value authority leak + non-callable invocation bug |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_binary_expr` | Resolves and promotes return without RHS relation |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_unary_expr` | Resolves and promotes return directly |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_get_property` | Getter callable bypasses call engine |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_set_property` | Ad hoc relation + RHS-valued result |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_index_expr` | Direct List/Map result shortcut + callable-return shortcut |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_set_index_expr` | Checks only List value relation + RHS-valued result |
-| `phalcom-semantic/src/checker/statement.rs` | `resolve_iteration_element` | Direct protocol signature projection seam |
-| `phalcom-semantic/src/dispatch.rs` | `ResolvedDispatch` / `ResolvedDispatchResult` | Reuse |
-| `phalcom-semantic/src/diagnostic.rs` | `DiagnosticCode` | Add call-shape and not-callable codes |
-| `phalcom-semantic/tests/semantic/foundations/mod.rs` | module list | Register new suite |
+| `telos-semantic/src/checker/call.rs` | `CallCheckResult` | Keep rich result carrier |
+| `telos-semantic/src/checker/call.rs` | `promote_exact_return` | Restrict behind canonical application |
+| `telos-semantic/src/checker/call.rs` | `resolve_call` / `resolve_call_inner` | Refactor into canonical outer application + generic/non-generic sub-engines |
+| `telos-semantic/src/checker/context.rs` | `resolve_dispatch` | Currently strips `ResolvedDispatch` identity after side-table publication |
+| `telos-semantic/src/checker/context.rs` | `apply_relation_outcome` | Reuse structured relation → status/cause integration |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_method_call` | Closest existing canonical path |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_unqualified_call` | Callable-value authority leak + non-callable invocation bug |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_binary_expr` | Resolves and promotes return without RHS relation |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_unary_expr` | Resolves and promotes return directly |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_get_property` | Getter callable bypasses call engine |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_set_property` | Ad hoc relation + RHS-valued result |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_index_expr` | Direct List/Map result shortcut + callable-return shortcut |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_set_index_expr` | Checks only List value relation + RHS-valued result |
+| `telos-semantic/src/checker/statement.rs` | `resolve_iteration_element` | Direct protocol signature projection seam |
+| `telos-semantic/src/dispatch.rs` | `ResolvedDispatch` / `ResolvedDispatchResult` | Reuse |
+| `telos-semantic/src/diagnostic.rs` | `DiagnosticCode` | Add call-shape and not-callable codes |
+| `telos-semantic/tests/semantic/foundations/mod.rs` | module list | Register new suite |
 
 Parser/runtime syntax verified by repository tests:
 
-```phalcom
+```telos
 class Box {
   _val
   val { _val }
@@ -144,10 +144,10 @@ Task 15  Legacy API deletion, structural audits, full verification
 # 4. Task 1 — Add Canonical Call Domain Models and Diagnostics
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Create: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Create: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/mod.rs`
 
 **Produces:**
 
@@ -165,10 +165,10 @@ ArgumentShapeFailure
 - [ ] Create `canonical_call_application.rs` with imports:
 
 ```rust
-use phalcom_semantic::checker::analysis::AnalysisStatus;
-use phalcom_semantic::diagnostic::DiagnosticCode;
-use phalcom_semantic::identity::DispatchSide;
-use phalcom_semantic::types::evidence::{
+use telos_semantic::checker::analysis::AnalysisStatus;
+use telos_semantic::diagnostic::DiagnosticCode;
+use telos_semantic::identity::DispatchSide;
+use telos_semantic::types::evidence::{
     EvidenceOrigin,
     EvidenceStatus,
     TypeKnowledge,
@@ -202,7 +202,7 @@ fn canonical_call_diagnostic_codes_are_stable() {
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   canonical_call_diagnostic_codes_are_stable
 ```
 
@@ -433,19 +433,19 @@ pub(crate) enum ArgumentShapeFailure {
 
 ```bash
 cargo fmt --all
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   canonical_call_diagnostic_codes_are_stable
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 - [ ] Commit:
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/diagnostic.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs \
-  phalcom-semantic/tests/semantic/foundations/mod.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/diagnostic.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs \
+  telos-semantic/tests/semantic/foundations/mod.rs
 
 git commit -m "refactor(semantic): add canonical call application models"
 ```
@@ -455,7 +455,7 @@ git commit -m "refactor(semantic): add canonical call application models"
 # 5. Task 2 — Implement Static Shape Classification and Argument Binding
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
 
 **Produces:**
 
@@ -655,15 +655,15 @@ pub(crate) fn bind_static_arguments(
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --lib static_shape
-cargo test -p phalcom-semantic --lib static_binding
+cargo test -p telos-semantic --lib static_shape
+cargo test -p telos-semantic --lib static_binding
 cargo fmt --check
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic/src/checker/call.rs
+git add telos-semantic/src/checker/call.rs
 git commit -m "refactor(semantic): add canonical call shape binding"
 ```
 
@@ -672,8 +672,8 @@ git commit -m "refactor(semantic): add canonical call shape binding"
 # 6. Task 3 — Preserve Explicit `ResolvedDispatch` Identity
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Test: `phalcom-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Test: `telos-semantic/src/checker/context.rs`
 
 **Produces:**
 
@@ -732,13 +732,13 @@ It must:
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   dispatch_target_preserves_callable_identity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::incremental::checker_dependencies
 
 cargo fmt --check
@@ -747,7 +747,7 @@ cargo fmt --check
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic/src/checker/context.rs
+git add telos-semantic/src/checker/context.rs
 git commit -m "refactor(semantic): preserve resolved dispatch targets"
 ```
 
@@ -756,9 +756,9 @@ git commit -m "refactor(semantic): preserve resolved dispatch targets"
 # 7. Task 4 — Enforce Fixed-Return Authority and One Result Conversion
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/typed_expr.rs`
-- Conditional: `phalcom-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/typed_expr.rs`
+- Conditional: `telos-semantic/src/types/evidence.rs`
 
 **Produces:**
 
@@ -894,9 +894,9 @@ impl From<crate::checker::call::CallCheckResult>
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   assumed_receiver_caps_exact_fixed_return
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   assumed_callable_value_caps_fixed_return
 cargo fmt --check
 ```
@@ -905,9 +905,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/typed_expr.rs \
-  phalcom-semantic/src/types/evidence.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/typed_expr.rs \
+  telos-semantic/src/types/evidence.rs
 
 git commit -m "fix(semantic): enforce callable result authority"
 ```
@@ -919,8 +919,8 @@ Only stage `evidence.rs` if modified.
 # 8. Task 5 — Build Canonical Non-Generic Application
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 **Produces:**
 
@@ -1129,13 +1129,13 @@ It must:
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::fixed_method_return_survives_argument_mismatch
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --lib
 cargo fmt --check
 ```
 
@@ -1143,8 +1143,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "refactor(semantic): add canonical resolved call application"
 ```
@@ -1155,8 +1155,8 @@ git commit -m "refactor(semantic): add canonical resolved call application"
 # 9. Task 6 — Analyze Unresolved and Dynamic Applications Without Dropping Children
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 **Produces:**
 
@@ -1192,7 +1192,7 @@ class Probe {
     assert!(matches!(
         argument.knowledge,
         TypeKnowledge::Unknown(
-            phalcom_semantic::types::evidence::UnknownReason::UnresolvedName(_)
+            telos_semantic::types::evidence::UnknownReason::UnresolvedName(_)
         )
     ));
 
@@ -1370,7 +1370,7 @@ class Probe {
     assert!(matches!(
         call.knowledge,
         TypeKnowledge::Dynamic(
-            phalcom_semantic::types::evidence::DynamicReason::DynamicRestPack
+            telos_semantic::types::evidence::DynamicReason::DynamicRestPack
         )
     ));
 }
@@ -1379,10 +1379,10 @@ class Probe {
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::dispatch_miss_still_analyzes_argument_expressions
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::spread_call_shape_is_dynamic_not_one_positional_slot
 
 cargo fmt --check
@@ -1392,8 +1392,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): preserve children on unresolved calls"
 ```
@@ -1403,8 +1403,8 @@ git commit -m "fix(semantic): preserve children on unresolved calls"
 # 10. Task 7 — Migrate Ordinary Method and Implicit-Self Calls
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 **Consumes:**
 - `application_arguments`
@@ -1660,16 +1660,16 @@ match ctx.resolve_dispatch_target(
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::assumed_receiver_caps_fixed_method_result
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::explicit_method_call_publishes_exact_callable_identity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
 cargo fmt --check
@@ -1679,8 +1679,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "refactor(semantic): route method calls through canonical application"
 ```
@@ -1690,9 +1690,9 @@ git commit -m "refactor(semantic): route method calls through canonical applicat
 # 11. Task 8 — Fix Callable-Valued Local Application and `NotCallable`
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 - [ ] Add RED regression:
 
@@ -1856,10 +1856,10 @@ class Probe {
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::invoking_known_non_callable_is_invalid_not_a_value_read
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::lexical_unknown_callee_does_not_fall_back_to_self_method
 
 cargo fmt --check
@@ -1869,9 +1869,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): canonicalize callable value invocation"
 ```
@@ -1881,8 +1881,8 @@ git commit -m "fix(semantic): canonicalize callable value invocation"
 # 12. Task 9 — Migrate Binary and Unary Operators
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 - [ ] Add RED binary mismatch regression:
 
@@ -2005,13 +2005,13 @@ class Probe {
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::binary_operator_checks_rhs_parameter_relation
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::unary_operator_respects_receiver_authority
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine::test_binary_and_unary_as_message_sends
 
 cargo fmt --check
@@ -2021,8 +2021,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): route operators through canonical application"
 ```
@@ -2032,10 +2032,10 @@ git commit -m "fix(semantic): route operators through canonical application"
 # 13. Task 10 — Migrate Getter, Setter, and Direct Field Write Semantics
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only if `RelationApplication` gains a status field
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only if `RelationApplication` gains a status field
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 - [ ] Add direct field Unit regression:
 
@@ -2293,13 +2293,13 @@ Delete:
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::direct_field_assignment_expression_is_unit
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::setter_assignment_expression_is_unit_and_keeps_callable
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::setter_assignment_checks_value_and_keeps_unit
 
 cargo fmt --check
@@ -2309,10 +2309,10 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/context.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/context.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): canonicalize getter and property assignment"
 ```
@@ -2325,9 +2325,9 @@ Only stage `context.rs` if `RelationApplication.status` was added.
 # 14. Task 11 — Migrate Subscript Get and Replace Result-Only List/Map Shortcuts
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 - [ ] Add List wrong-index RED regression:
 
@@ -2671,13 +2671,13 @@ class Probe {
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::list_subscript_checks_index_contract
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::map_subscript_checks_key_contract
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::assumed_list_receiver_caps_structural_index_result
 
 cargo fmt --check
@@ -2687,9 +2687,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): canonicalize subscript get application"
 ```
@@ -2699,9 +2699,9 @@ git commit -m "fix(semantic): canonicalize subscript get application"
 # 15. Task 12 — Migrate Subscript Set and Enforce Unit Assignment Result
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 
 - [ ] Add wrong-index RED regression:
 
@@ -2956,10 +2956,10 @@ return assignment_result_from_call(
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::list_subscript_set_checks_index_contract_and_returns_unit
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::list_subscript_set_checks_value_contract_and_returns_unit
 
 cargo fmt --check
@@ -2969,9 +2969,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): canonicalize subscript assignment"
 ```
@@ -2981,9 +2981,9 @@ git commit -m "fix(semantic): canonicalize subscript assignment"
 # 16. Task 13 — Lock Down Constructor, Native, and Generic Outer Authority
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
-- Extend: `phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Extend: `telos-semantic/tests/semantic/foundations/bidirectional_calls.rs`
 
 - [ ] Add constructor origin regression:
 
@@ -3122,7 +3122,7 @@ Do not apply it again to the non-generic result already derived with premise aut
 
 - [ ] Add generic receiver regression to `bidirectional_calls.rs`:
 
-```phalcom
+```telos
 class Box {
   echo<T>(_ value: T) -> T {
     value
@@ -3143,13 +3143,13 @@ Assert the generic result EvidenceStatus is not stronger than Assumed because th
 - [ ] Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::constructor_result_keeps_constructor_semantics_origin
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application::constructor_keeps_instance_result_when_argument_relation_is_invalid
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 
 cargo fmt --check
@@ -3159,9 +3159,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs \
-  phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs \
+  telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
 
 git commit -m "fix(semantic): preserve callable authority across constructors and generics"
 ```
@@ -3171,9 +3171,9 @@ git commit -m "fix(semantic): preserve callable authority across constructors an
 # 17. Task 14 — Remove Parameterized Iteration Signature Projection Bypass
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs`
 - Preserve: `expression_engine::test_for_loop_protocol_custom_iterable`
 
 - [ ] Inspect current protocol calls:
@@ -3181,7 +3181,7 @@ git commit -m "fix(semantic): preserve callable authority across constructors an
 ```bash
 rg -n \
   'resolve_iteration_element|iteratorValue|iterate' \
-  phalcom-semantic/src/checker/statement.rs
+  telos-semantic/src/checker/statement.rs
 ```
 
 Classify each resolved selector as:
@@ -3191,7 +3191,7 @@ Classify each resolved selector as:
 
 - [ ] Keep existing zero-argument custom iterable behavior:
 
-```phalcom
+```telos
 class MyCustomStream {
   iteratorValue -> String {
     "item"
@@ -3220,14 +3220,14 @@ or return a `Blocked` application product if `resolve_iteration_element` is upgr
 - [ ] Verify existing custom iterable:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine::test_for_loop_protocol_custom_iterable
 ```
 
 - [ ] Verify canonical call suite:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 
 cargo fmt --check
@@ -3237,9 +3237,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 
 git commit -m "fix(semantic): canonicalize iteration callable application"
 ```
@@ -3248,14 +3248,14 @@ git commit -m "fix(semantic): canonicalize iteration callable application"
 
 # 18. Task 15 — Delete Legacy Paths and Run Repository-Wide Audit
 
-**Files:** audit all `phalcom-semantic/src/checker` files; modify only scoped files needed to eliminate bypasses.
+**Files:** audit all `telos-semantic/src/checker` files; modify only scoped files needed to eliminate bypasses.
 
 - [ ] Search fixed-return promotion:
 
 ```bash
 rg -n \
   'promote_exact_return|exact_return_origin' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Expected: no production `expression.rs` use.
@@ -3265,7 +3265,7 @@ Expected: no production `expression.rs` use.
 ```bash
 rg -n \
   'sig\.return_type|signature\.return_type' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Allowed:
@@ -3282,7 +3282,7 @@ Forbidden:
 ```bash
 rg -n \
   'PackItem::Expand.*SelectorSlot::Positional|Expand.*slots\.push' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected: no semantic static-selector approximation.
@@ -3292,8 +3292,8 @@ Expected: no semantic static-selector approximation.
 ```bash
 rg -n \
   'arguments\[0\]|arguments\[1\]' \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/call.rs
 ```
 
 Allowed only in structural target construction or unrelated type decomposition.
@@ -3303,7 +3303,7 @@ Allowed only in structural target construction or unrelated type decomposition.
 ```bash
 rg -n \
   'parameters\.first\(\)|AssignmentMismatch|value assigned to List index' \
-  phalcom-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/expression.rs
 ```
 
 Expected:
@@ -3316,8 +3316,8 @@ Expected:
 ```bash
 rg -n \
   'TypeData::Callable|c\.return_type' \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/call.rs
 ```
 
 Reject any `Established(..., Flow)` conversion of callable-value return contracts.
@@ -3327,7 +3327,7 @@ Reject any `Established(..., Flow)` conversion of callable-value return contract
 ```bash
 rg -n \
   'resolve_call\(|match_callable_arguments\(|check_arguments\(' \
-  phalcom-semantic
+  telos-semantic
 ```
 
 Required:
@@ -3340,7 +3340,7 @@ Required:
 ```bash
 rg -n \
   'apply_resolved_callable\(' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Confirm coverage for:
@@ -3361,7 +3361,7 @@ Confirm coverage for:
 ```bash
 rg -n \
   'synthesize_set_property|synthesize_set_index_expr|SetPropertyExpr|SetIndexExpr' \
-  phalcom-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/expression.rs
 ```
 
 Inspect final results. Every source assignment path must project `Unit`.
@@ -3369,27 +3369,27 @@ Inspect final results. Every source assignment path must project `Unit`.
 - [ ] Run focused tests:
 
 ```bash
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --lib
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::causal
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::explanations
 ```
 
@@ -3397,7 +3397,7 @@ cargo test -p phalcom-semantic --test semantic \
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 cargo test --workspace
 ```
 
@@ -3407,16 +3407,16 @@ cargo test --workspace
 git diff --stat
 
 git diff -- \
-  phalcom-semantic/src/checker/call.rs \
-  phalcom-semantic/src/checker/context.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/typed_expr.rs \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/src/diagnostic.rs \
-  phalcom-semantic/src/types/evidence.rs \
-  phalcom-semantic/tests/semantic/foundations/mod.rs \
-  phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs \
-  phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
+  telos-semantic/src/checker/call.rs \
+  telos-semantic/src/checker/context.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/typed_expr.rs \
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/src/diagnostic.rs \
+  telos-semantic/src/types/evidence.rs \
+  telos-semantic/tests/semantic/foundations/mod.rs \
+  telos-semantic/tests/semantic/foundations/canonical_call_application.rs \
+  telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
 ```
 
 Reject unrelated advisory, identity-takeover, transaction, or generic-specialization edits.
@@ -3425,8 +3425,8 @@ Reject unrelated advisory, identity-takeover, transaction, or generic-specializa
 
 ```bash
 git add \
-  phalcom-semantic/src \
-  phalcom-semantic/tests/semantic
+  telos-semantic/src \
+  telos-semantic/tests/semantic
 
 git commit -m "chore(semantic): close canonical call application slice"
 ```
@@ -3569,26 +3569,26 @@ Box<T>.method<U> where U <: T
 Create:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/typed_expr.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/tests/semantic/foundations/mod.rs
-phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
 ```
 
 Conditional:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 only if provenance-preserving evidence weakening needs a crate-private helper.
@@ -3641,7 +3641,7 @@ Do not mark Technical Specification 02 implemented until every item is true.
 - [ ] Expression engine suite remains green.
 - [ ] Semantic correctness regressions remain green.
 - [ ] `cargo fmt --check` passes.
-- [ ] `cargo test -p phalcom-semantic` passes.
+- [ ] `cargo test -p telos-semantic` passes.
 - [ ] Workspace/CI-equivalent verification is executed.
 - [ ] Diff contains no advisory, identity-takeover, transaction, or full generic-proof implementation.
 

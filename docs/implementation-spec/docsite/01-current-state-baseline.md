@@ -11,11 +11,11 @@ sound and must be kept**, and what is a **projection defect to remove**.
 
 | Fact | Evidence |
 |---|---|
-| The compiler owns a symbol/signature/relationship graph and publishes it in `PRESENTATION`. | `PresentationSectionV1` carries `symbols`, `signatures`, `relationships`, `records` in `phalcom-compiler-artifact/src/presentation.rs`. [V] |
-| The projection is built from canonical semantic authority, not from source text. | `build_api_surface` in `phalcom-semantic/src/api_surface.rs` walks `SemanticSnapshot` (`hierarchy`, `conformance_index`, `surfaces`, `data_semantics`, `enum_semantics`, `trait_surfaces`). [V] |
-| Stable cross-package identities already exist and are budget-decodable. | `StableDeclarationRef`, `StableCallableRef`, `StableFieldRef`, `StableDataComponentRef`, `StableVariantRef`, `StableVariantFieldRef`, `StableTypeMemberRef` in `phalcom-type-meta/src/identity.rs`. [V] |
-| Field mutability is already a canonical semantic fact. | `FieldSemanticSignature::mutable` in `phalcom-semantic/src/signature.rs`; `FieldSemanticRecord { mutability: FieldMutabilityRef, … }` in `phalcom-type-meta/src/declaration.rs`. [V] |
-| Declared-type provenance is already tracked. | `DeclaredTypeFact { state, basis: DeclaredTypeBasis }` in `phalcom-semantic/src/declaration_type.rs`, and `PublishedTypeAuthority` mapped in `phalcom-semantic/src/metadata/export.rs`. [V] |
+| The compiler owns a symbol/signature/relationship graph and publishes it in `PRESENTATION`. | `PresentationSectionV1` carries `symbols`, `signatures`, `relationships`, `records` in `telos-compiler-artifact/src/presentation.rs`. [V] |
+| The projection is built from canonical semantic authority, not from source text. | `build_api_surface` in `telos-semantic/src/api_surface.rs` walks `SemanticSnapshot` (`hierarchy`, `conformance_index`, `surfaces`, `data_semantics`, `enum_semantics`, `trait_surfaces`). [V] |
+| Stable cross-package identities already exist and are budget-decodable. | `StableDeclarationRef`, `StableCallableRef`, `StableFieldRef`, `StableDataComponentRef`, `StableVariantRef`, `StableVariantFieldRef`, `StableTypeMemberRef` in `telos-type-meta/src/identity.rs`. [V] |
+| Field mutability is already a canonical semantic fact. | `FieldSemanticSignature::mutable` in `telos-semantic/src/signature.rs`; `FieldSemanticRecord { mutability: FieldMutabilityRef, … }` in `telos-type-meta/src/declaration.rs`. [V] |
+| Declared-type provenance is already tracked. | `DeclaredTypeFact { state, basis: DeclaredTypeBasis }` in `telos-semantic/src/declaration_type.rs`, and `PublishedTypeAuthority` mapped in `telos-semantic/src/metadata/export.rs`. [V] |
 | The bundle projection resolves links through one `LinkIndex` shared with the static site. | `Resolver` in `telos-doc-site/src/bundle.rs`; `LinkIndex` in `links.rs`. [V] |
 | The renderer is schema-validated and routed. | `apiDocBundleSchema`, `parseBundle`, `parseCollection` in `apps/telos-docs/src/schema/api-docs.ts`; TanStack routes under `src/routes/`. [V] |
 | Packages and collections have a route model. | `packages.$package.$version.*` routes and `DocumentationCollection` (`COLLECTION_SCHEMA`). [V] |
@@ -33,7 +33,7 @@ what flows through it.
 | D4 | Data components are published as fields. | `build_api_surface` pushes data components with `kind: PortableApiSymbolKind::Field`, although `PortableDocumentationOwnerV1` already has a `DataComponent` owner. | `component.local_name` loop in `build_api_surface`. [V] |
 | D5 | `@class new(...)` and a `CLASS` badge on class methods. | `format_callable_signature` and `format_requirement_signature` prepend a `Modifier` token `"@class "` when `side == DispatchSide::Class`; the page also renders `member.side` as a badge. | `member-list.tsx` renders `<Badge>{member.side}</Badge>`. [V] |
 | D6 | A type such as `(<I as Iterator>::Item) -> U` is one red span with no links. | Parameter and return types go through `store.format_type(...)` into a single `Type` token with `target: None`. Only `Conforms` constraints link their trait. | `format_callable_signature`, `format_term`, `format_constraint`. [V] |
-| D7 | Associated projection can print `<I as Iterator>::0`. | `TypeStore::format_type` prints `projection.requirement.index` for `TypeData::AssociatedProjection`. The numeric index is deliberately the canonical identity (`AssociatedTypeRequirementId`) but must never reach documentation. | `TypeData::AssociatedProjection` arm in `phalcom-semantic/src/types/store.rs`. [V] |
+| D7 | Associated projection can print `<I as Iterator>::0`. | `TypeStore::format_type` prints `projection.requirement.index` for `TypeData::AssociatedProjection`. The numeric index is deliberately the canonical identity (`AssociatedTypeRequirementId`) but must never reach documentation. | `TypeData::AssociatedProjection` arm in `telos-semantic/src/types/store.rs`. [V] |
 | D8 | All types read as errors. | `--api-type` is `oklch(0.5 0.15 25)` (hue 25, red) and `text-api-type` colours every `type` span. | `src/styles.css`; `spanClass.type` in `api-signature.tsx`. [V] |
 | D9 | Cross-package references silently become plain text. | `format_api_tokens` copies `target` only when it is in the bundle's `resolvable` set, with the comment that anything else is "unlinked text". | `format_api_tokens` in `bundle.rs`. [V] |
 | D10 | Relationship truth is duplicated. | `PortableApiSymbol` carries `superclass` and `conformances` while `relationships` also holds `Inherits`/`ConformsTo` edges, built side by side in `build_api_surface`. | Both are pushed in the same loop. [V] |
@@ -42,7 +42,7 @@ what flows through it.
 | D13 | Sidebar module headings are upper-cased flat dotted names. | `ModuleTree` renders `moduleLabel(module.path)` in `uppercase` as one flat list per module. | `module-tree.tsx`. [V] |
 | D14 | No metaclass in the model. | `PortableApiSymbolKind` has no metaclass kind and `PortableApiRelationshipKind` has no `MetaclassOf`/`InstanceOf`. | enum definitions in `presentation.rs`. [V] |
 | D15 | No hover primitive. | `src/components/ui/` contains badge, button, command, scroll-area, separator, sheet; no hover card or popover. | directory listing. [V] |
-| D16 | Real wiring defect to note: the mapper field has no declared type. | The Universe source is `mut _mapper` with no annotation; the field type shown depends on inference. | `class MappedIterator<I, U>` in `packages/universe/src/collections/iteration/package.ph`. [V] |
+| D16 | Real wiring defect to note: the mapper field has no declared type. | The Universe source is `mut _mapper` with no annotation; the field type shown depends on inference. | `class MappedIterator<I, U>` in `packages/universe/src/collections/iteration/.telos`. [V] |
 
 D16 is not a presentation bug. It is why type provenance (§7 of
 [02](02-semantic-presentation-model.md)) is a requirement: an inferred field type must not
@@ -60,12 +60,12 @@ be presented as if the author wrote it.
    Names live in the member record, so a target carries both identity and anchor.
 3. **The metaclass tower is a runtime invariant, not semantic-snapshot data.** [V] The
    parallel rule `(X class).superclass == (X.superclass) class` is enforced at the single
-   site `VM::create_class` (`phalcom-core/src/vm/api.rs`) and tested by
+   site `VM::create_class` (`telos-core/src/vm/api.rs`) and tested by
    `metaclass_superclass_parallels_instance_superclass`,
    `user_subclass_metaclass_parallels_superclass`, and
    `user_class_metaclass_superclass_parallels_instance_superclass` in
-   `phalcom-core/tests/core/object_model/invariants.rs`; ADR-0035 cites them. A search of
-   `phalcom-semantic/src` finds "metaclass" only in `dispatch.rs`, so `SemanticSnapshot` has
+   `telos-core/tests/core/object_model/invariants.rs`; ADR-0035 cites them. A search of
+   `telos-semantic/src` finds "metaclass" only in `dispatch.rs`, so `SemanticSnapshot` has
    no metaclass entity to project. [V] The runtime test file also asserts that `Behavior`
    is the shared abstract superclass of `Class` and `Metaclass` (`behavior_class_exists_in_tower`).
    The statement `Object class -> Class` is quoted in the originating brief [R] and is not
@@ -92,8 +92,8 @@ be presented as if the author wrote it.
 
 ## 4. Concurrent-work hazard
 
-`phalcom-semantic/src/api_surface.rs`, `telos-doc-site/src/bundle.rs`, and
-`phalcom-core/src/modules/canonical_artifact.rs` are also edited by ARTF004.C1.P3, which is
+`telos-semantic/src/api_surface.rs`, `telos-doc-site/src/bundle.rs`, and
+`telos-core/src/modules/canonical_artifact.rs` are also edited by ARTF004.C1.P3, which is
 IN_PROGRESS. [V] The main checkout carries uncommitted edits in the artifact store files.
 ARTF005 tasks that touch these files rebase onto whatever P3 has landed. The plan states
 this as a dependency, not a hope ([09](09-implementation-plan.md) §7, risk R1).

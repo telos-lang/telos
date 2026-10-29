@@ -46,7 +46,7 @@ as a pile of special cases.
 ## Implementation note (U2, 2026-07-11)
 
 Resolved per open-questions Q11: `Behavior` is implemented as
-`CoreClasses::behavior_class` (`phalcom-core/src/universe.rs`), wired into the
+`CoreClasses::behavior_class` (`telos-core/src/universe.rs`), wired into the
 8-row apex per `object-model.md` §5, with `superclass`/`superclass=` installed
 once on `Behavior` (`Universe::install_primitives`) and inherited by both
 `Class` and `Metaclass`. `verify_invariants()` (`Universe::verify_invariants`)

@@ -15,7 +15,7 @@ latest_completed_plan: LANG006.C2.P1
 next_plan: null
 planning_baseline_revision: c3a53c3e364e588d46bd56ade246976e1996d744
 prepared: 2026-09-19
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Checkpoint Record — LANG006.C2 Validated Data Construction
@@ -32,7 +32,7 @@ specification/test closure.
 The plan deliberately preserves both currently accepted `where` placements.
 The canonical new fixture style is the trailing form:
 
-```phalcom
+```telos
 data Box<T> private(_ value: T) where T <: Object
 data Box<T> private() where T <: Object
 ```
@@ -45,7 +45,7 @@ data Box<T> private() where T <: Object
 
 ## 3. Established inherited invariants
 
-- `phalcom_common::modifier::Visibility` is the sole visibility category.
+- `telos_common::modifier::Visibility` is the sole visibility category.
 - Omitted visibility is `Public`; there is no `public` source keyword.
 - C1 `is_member_accessible` owns identity-based access for owner, module,
   package, and project provenance.
@@ -65,9 +65,9 @@ data Box<T> private() where T <: Object
 
 | Fact | Canonical owner | Consumers | Forbidden duplicate |
 | --- | --- | --- | --- |
-| constructor syntax | `phalcom_ast::ast::DataDef` / `parse_data` | semantic data builder | generic top-level modifier parser |
+| constructor syntax | `telos_ast::ast::DataDef` / `parse_data` | semantic data builder | generic top-level modifier parser |
 | constructor visibility | `DataConstructorSignature.visibility` | direct and associated acquisition | `DataInfo` or runtime copy |
-| access law | `phalcom_semantic::access::is_member_accessible` | checker helper and call application | data-specific visibility match |
+| access law | `telos_semantic::access::is_member_accessible` | checker helper and call application | data-specific visibility match |
 | constructor identity | `DataConstructorId` | semantic/lowering/runtime mapping | visibility-sensitive IDs |
 | value representation | existing data descriptors/objects | compiler/VM/optimizer | per-value visibility metadata |
 

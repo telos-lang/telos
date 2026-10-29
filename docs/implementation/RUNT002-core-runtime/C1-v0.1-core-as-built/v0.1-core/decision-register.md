@@ -22,7 +22,7 @@
 
 | Q / § | Question | Ruling | ADR action | Owner |
 |---|---|---|---|:--:|
-| **Q1** | Is `Object#hash` a floor primitive? | **Yes** — hash needs native access to representation/identity; underivable in `.ph`. | **ADR-0019 amendment — ratified as [TDR-0021](../../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md) (Accepted)** | U-CORE-1 |
+| **Q1** | Is `Object#hash` a floor primitive? | **Yes** — hash needs native access to representation/identity; underivable in `.telos`. | **ADR-0019 amendment — ratified as [TDR-0021](../../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md) (Accepted)** | U-CORE-1 |
 | **Q2** | Error mechanism | **Confirm [TDR-0007](../../../../decisions/accepted/0007-layered-exceptions-and-result.md)** — layered exceptions + `Result`, terminating, one unwind. Do not redesign. | surface spelling: [TDR-0027](../../../../decisions/accepted/0027-error-handling-surface-syntax.md) | U-CORE-6 |
 | **Q4** | Prelude / global model | Kernel names are **the core module's exports, auto-imported** into every unit; user `import` deferred to the module unit. | none (ruling) | (module unit) |
 | **Q5** | Collection mutability + equality | **Mutable by default**; sequence `==` is **structural**; **mutable collections are not hashable**, immutable ones are (Python-precedented). | none (contract in U-CORE-5) | U-CORE-5 |
@@ -34,12 +34,12 @@
 ## Q1 — `Object#hash` is a floor primitive (ADR-0019 amendment)
 
 **Question.** `Map`/`Set` need `key.hash` consistent with `==` (object-model §4).
-Can `hash` be written in `.ph` over the existing floor, or must it be native?
+Can `hash` be written in `.telos` over the existing floor, or must it be native?
 
 **Finding — it must be native.** Every hashable kind needs data the floor does
-**not** currently expose to `.ph`:
+**not** currently expose to `.telos`:
 
-| Kind | What `hash` must read | Exposed to `.ph` today? |
+| Kind | What `hash` must read | Exposed to `.telos` today? |
 |---|---|---|
 | identity object | the `ObjRef`/handle integer | **No** — no primitive returns it |
 | `Number` (`f64`) | an integer digest of the bits/value | **No** — no int type, no bit access |
@@ -47,7 +47,7 @@ Can `hash` be written in `.ph` over the existing floor, or must it be native?
 | `Symbol` | its interned id | **No** — only `toString`/`new` |
 
 So `hash` fails the [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md)
-§1 derivability test: it touches representation/identity below the `.ph`
+§1 derivability test: it touches representation/identity below the `.telos`
 boundary. Per ADR-0019, adding it is an **amendment via a new superseding ADR**,
 not an ordinary commit.
 
@@ -64,7 +64,7 @@ U-CORE-3/4/6 amendments (README.md §"Cross-spec integration notes" note 2). Tex
 
 > *Amends ADR-0019.* Add to the frozen floor: `Object#hash` (identity digest of
 > the handle) and per-immediate `hash` overrides on `Number`/`String`/`Symbol`/`Bool`.
-> Justification: hash reads representation/identity below the `.ph` boundary
+> Justification: hash reads representation/identity below the `.telos` boundary
 > (see the table above); it is the `Map`/`Set` key precondition and cannot be
 > derived. Constraint: `a == b ⇒ a.hash == b.hash` (invariant-requirements R-INV-1.3),
 > and — per forward-compat §4 — `Number#hash` must digest the *mathematical value*
@@ -115,7 +115,7 @@ The [ADR-0008 amendment note](../../../forge/archive/phase2/PHASE2-INDEX.md) ("`
 and is there a user-facing prelude?
 
 **As-built.** `install_core` binds the class globals + the `None` **value** global
-(values-and-absence §3.1); `core.ph` emits a `DefineGlobal` per class body. There
+(values-and-absence §3.1); `core.telos` emits a `DefineGlobal` per class body. There
 is one flat global namespace, populated at boot.
 
 **Ruling.** Model the current global set as **"the core module's exports,
@@ -124,7 +124,7 @@ auto-imported into every compilation unit."** Concretely:
 1. Kernel names live in the **core module** and are visible by default — this *is*
    the prelude; there is no separate, customizable prelude object in core scope.
 2. A U-CORE unit that adds a surface name adds it to the core module (via
-   `install_core` / `core.ph`), **not** to an ad-hoc global table keyed by raw
+   `install_core` / `core.telos`), **not** to an ad-hoc global table keyed by raw
    string — so the `import` system (open-Q8, now decided by
    [TDR — A module is a file; exports are public by default; imports are qualified, selective, or aliased](../../../../decisions/retired/modules-as-files-with-public-by-default-imports.md):
    file-as-module, public-by-default, qualified/selective/aliased) can re-scope
@@ -204,7 +204,7 @@ under an existing confirmed divergence. (Relatedly, DEFERRED F4 — the
 
 | Ruling | Source |
 |---|---|
-| hash reads representation below `.ph` | [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md) §1; [`floor-census.md`](./floor-census.md) §2.5/§2.7 (String/Symbol floor) |
+| hash reads representation below `.telos` | [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md) §1; [`floor-census.md`](./floor-census.md) §2.5/§2.7 (String/Symbol floor) |
 | `hash` on `Object` protocol; `Map`/`Set` use `hash`/`==` | [`object-model.md`](../object-model.md) §4, §8 |
 | Error model | [TDR-0007](../../../../decisions/accepted/0007-layered-exceptions-and-result.md); [`error-handling.md`](../error-handling.md) |
 | dNU/`Message` reification (U8) the raise wires to | [`floor-census.md`](./floor-census.md) §2.14; [`catalog-delta.md`](./catalog-delta.md) §2.7 |

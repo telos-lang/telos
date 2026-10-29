@@ -41,13 +41,13 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: cb385f1ecccacc38e4746e3b47d4ce5a943387e3
 predecessor: UNIV002.C2.P21
 ```
 
-`packages/universe/src/functional/optics.ph` has SHA-256
+`packages/universe/src/functional/optics.telos` has SHA-256
 `e0f95221731b0a0827c109afbba1510f20ce252013ee8d825e757582923e26d8` at plan
 start. `Optional.set` reads the optional focus and passes the source and
 supplied value to its replacement callback for `Some`, returning the original
@@ -63,7 +63,7 @@ locally; treat contract or ownership drift as a stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P21 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/optics.ph`.
+- `packages/universe/src/functional/optics.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -76,13 +76,13 @@ to `Optional` or `Prism`.
 
 P1–P21 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P21 source commit `cb385f1ecccacc38e4746e3b47d4ce5a943387e3`:
-174 `.ph` paths, no additions or removals, and eighteen changed hashes against
+174 `.telos` paths, no additions or removals, and eighteen changed hashes against
 MOD1. The shadow package remains non-production; source review does not
 establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Optional replacement | `Optional.set`, `functional/optics.ph` | Shadow Functional source | Call the replacement callback for a present focus; return the input source for an absent focus. |
+| Optional replacement | `Optional.set`, `functional/optics.telos` | Shadow Functional source | Call the replacement callback for a present focus; return the input source for an absent focus. |
 | Optional modification | `Optional.modify`, same module | Shadow Functional source | Transform a present focus and pass it to the replacement callback; return the input source when absent. |
 | Prism modification | `Prism.modify`, same module | Shadow Functional source | Transform a selected payload and pass it to the review callback; return the input source when unselected. |
 
@@ -149,7 +149,7 @@ callbacks, declarations, signatures, or adjacent methods.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/optics.ph` — exactly three comment lines.
+- `packages/universe/src/functional/optics.telos` — exactly three comment lines.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh the existing
   optics hash and source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P22 evidence.
@@ -203,7 +203,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P22.
+live `.telos` path set and hashes with MOD1 before closing P22.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -228,7 +228,7 @@ Confirm only the three planned comment lines changed and run scoped
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/optics.ph` hash and source-revision overlay for the 174
+Refresh the `functional/optics.telos` hash and source-revision overlay for the 174
 existing paths. Preserve unchanged baseline hashes and independently compare
 the path set and hashes. Do not reinterpret textual inventory heuristics as a
 new audit.

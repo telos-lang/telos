@@ -2519,44 +2519,44 @@ packages/parse/
 ├── Archon.toml
 │
 ├── src/
-│   ├── parse.ph
+│   ├── parse.telos
 │   │
 │   ├── core/
-│   │   ├── source.ph
-│   │   ├── cursor.ph
-│   │   ├── parser.ph
-│   │   ├── result.ph
-│   │   ├── error.ph
-│   │   ├── rule.ph
-│   │   ├── span.ph
-│   │   └── pair.ph
+│   │   ├── source.telos
+│   │   ├── cursor.telos
+│   │   ├── parser.telos
+│   │   ├── result.telos
+│   │   ├── error.telos
+│   │   ├── rule.telos
+│   │   ├── span.telos
+│   │   └── pair.telos
 │   │
 │   ├── primitive/
-│   │   ├── pure.ph
-│   │   ├── fail.ph
-│   │   ├── satisfy.ph
-│   │   ├── select.ph
-│   │   └── end.ph
+│   │   ├── pure.telos
+│   │   ├── fail.telos
+│   │   ├── satisfy.telos
+│   │   ├── select.telos
+│   │   └── end.telos
 │   │
 │   ├── combinator/
-│   │   ├── map.ph
-│   │   ├── flat-map.ph
-│   │   ├── sequence.ph
-│   │   ├── choice.ph
-│   │   ├── optional.ph
-│   │   ├── repeat.ph
-│   │   ├── separated.ph
-│   │   ├── lookahead.ph
-│   │   ├── commitment.ph
-│   │   ├── context.ph
-│   │   ├── span.ph
-│   │   └── operator.ph
+│   │   ├── map.telos
+│   │   ├── flat-map.telos
+│   │   ├── sequence.telos
+│   │   ├── choice.telos
+│   │   ├── optional.telos
+│   │   ├── repeat.telos
+│   │   ├── separated.telos
+│   │   ├── lookahead.telos
+│   │   ├── commitment.telos
+│   │   ├── context.telos
+│   │   ├── span.telos
+│   │   └── operator.telos
 │   │
 │   ├── source/
-│   │   ├── list.ph
-│   │   └── text.ph
+│   │   ├── list.telos
+│   │   └── text.telos
 │   │
-│   └── run.ph
+│   └── run.telos
 │
 ├── tests/
 └── examples/

@@ -1,4 +1,4 @@
-# Phalcom LSP Module Architecture — Plan A Implementation State
+# Telos LSP Module Architecture — Plan A Implementation State
 
 ## Checkpoint Baseline
 - Plan-A entry baseline: `d60e4589352ac5f4167ba295e7e2a5f6c870ef4b`
@@ -10,10 +10,10 @@
   - untracked `docs/impl/lsp/architecture/`
 
 ## Test Baseline at A0 Entry
-- `cargo test -p phalcom-modules`: PASS (85 passed, 0 failed)
-- `cargo test -p phalcom-lsp`: PASS (145 passed, 0 failed, 2 ignored across unit, integration, navigation, boundary, and cutover suites)
-- `cargo test -p phalcom-semantic`: 1089 passed, 1 failed (`semantic::integration::resolver::qualified_type_resolution_preserves_single_member_lookup`), 42 ignored
-- `cargo test -p phalcom-core`: Pre-existing failures preserved (historical recorded 483 passed, 24 failed, 33 ignored); evaluation stopped per user instruction to focus on module architecture plan.
+- `cargo test -p telos-modules`: PASS (85 passed, 0 failed)
+- `cargo test -p telos-lsp`: PASS (145 passed, 0 failed, 2 ignored across unit, integration, navigation, boundary, and cutover suites)
+- `cargo test -p telos-semantic`: 1089 passed, 1 failed (`semantic::integration::resolver::qualified_type_resolution_preserves_single_member_lookup`), 42 ignored
+- `cargo test -p telos-core`: Pre-existing failures preserved (historical recorded 483 passed, 24 failed, 33 ignored); evaluation stopped per user instruction to focus on module architecture plan.
 
 ---
 
@@ -36,11 +36,11 @@ delta/COW cost model.
 3. Invalid transitive dependency publishes partial state: `tests/workspace_session.rs::invalid_transitive_dependency_publishes_partial_state` passes.
 4. Exact reverse edge replacement leaves no stale dependency: `tests/workspace_session.rs::exact_reverse_edge_replacement_leaves_no_stale_dependency` passes.
 5. Tolerant runtime survivor order: `tests/linker.rs::tolerant_runtime_cycle_preserves_independent_survivor_order` passes.
-6. Full module test suite: `RUSTFLAGS='' cargo test -p phalcom-modules` passes with zero failures.
-7. Downstream checks: `cargo test -p phalcom-semantic --test semantic module_query_provenance` passes; `cargo check -p phalcom-lsp` passes with zero errors.
+6. Full module test suite: `RUSTFLAGS='' cargo test -p telos-modules` passes with zero failures.
+7. Downstream checks: `cargo test -p telos-semantic --test semantic module_query_provenance` passes; `cargo check -p telos-lsp` passes with zero errors.
 
 ### Corrective amendment after audit
-1. `phalcom-lsp/src/source_transport.rs` remains a pure URI-to-protocol-source
+1. `telos-lsp/src/source_transport.rs` remains a pure URI-to-protocol-source
    conversion. Canonical source identity is established by the module
    workspace, which retains protocol/display-to-canonical aliases for later
    updates and deletion events.
@@ -78,12 +78,12 @@ COMPLETED
 3. Large-scale synthetic topology scaling test: `tests/query.rs::synthetic_large_scale_topology_query_work_count` passes (1,111 nodes, 1,110 edges, 0 fallback scans, immediate indexed response).
 4. Semantic snapshot integration & generation alignment: `tests/module_query_provenance.rs::semantic_snapshot_publishes_relative_import_alias_path_and_provenance` passes (`queries.is_fully_indexed()`, generation match, 0 fallback scans).
 5. Module test suites:
-   - `RUSTFLAGS='' cargo test -p phalcom-modules --test query` (5 passed, 0 failed)
-   - `RUSTFLAGS='' cargo test -p phalcom-modules --test topology` (6 passed, 0 failed)
-   - `cargo test -p phalcom-modules` (91 passed, 0 failed)
+   - `RUSTFLAGS='' cargo test -p telos-modules --test query` (5 passed, 0 failed)
+   - `RUSTFLAGS='' cargo test -p telos-modules --test topology` (6 passed, 0 failed)
+   - `cargo test -p telos-modules` (91 passed, 0 failed)
 6. Downstream checks:
-   - `RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
-   - `cargo check -p phalcom-lsp` (clean compilation, zero errors)
+   - `RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
+   - `cargo check -p telos-lsp` (clean compilation, zero errors)
 
 ---
 
@@ -107,15 +107,15 @@ COMPLETED
 1. Evidence 1: Module with 20 imports, editing 1 import path resolves exactly 1 import and reuses 19 (`imports_resolved == 1`, `import_resolutions_reused == 19`): `tests/checkpoint_a2.rs::checkpoint_a2_evidence_1_twenty_imports_edit_one_resolves_one_reuses_nineteen` passes.
 2. Evidence 2: Body-only edit across multi-module session produces `imports_resolved == 0` (zero import re-resolutions): `tests/checkpoint_a2.rs::checkpoint_a2_evidence_2_body_only_edit_zero_import_resolutions` passes.
 3. Evidence 3: Export-only edit across multi-module session produces `imports_resolved == 0` for all dependent modules: `tests/checkpoint_a2.rs::checkpoint_a2_evidence_3_export_only_edit_zero_import_resolutions` passes.
-4. Evidence 4: Negative resolution survives unrelated source addition: adding `b.ph` when import was for missing `c.ph` produces `imports_resolved == 0`, negative resolution reused (`negative_resolutions_reused == 1`): `tests/checkpoint_a2.rs::checkpoint_a2_evidence_4_and_5_negative_resolution_survives_unrelated_and_invalidates_on_candidate` passes.
-5. Evidence 5: Negative resolution correctly invalidates when candidate appears: adding `c.ph` re-resolves only the site that was waiting for `c` (`imports_resolved == 1`), diagnostic clears: `tests/checkpoint_a2.rs::checkpoint_a2_evidence_4_and_5_negative_resolution_survives_unrelated_and_invalidates_on_candidate` passes.
+4. Evidence 4: Negative resolution survives unrelated source addition: adding `b.telos` when import was for missing `c.telos` produces `imports_resolved == 0`, negative resolution reused (`negative_resolutions_reused == 1`): `tests/checkpoint_a2.rs::checkpoint_a2_evidence_4_and_5_negative_resolution_survives_unrelated_and_invalidates_on_candidate` passes.
+5. Evidence 5: Negative resolution correctly invalidates when candidate appears: adding `c.telos` re-resolves only the site that was waiting for `c` (`imports_resolved == 1`), diagnostic clears: `tests/checkpoint_a2.rs::checkpoint_a2_evidence_4_and_5_negative_resolution_survives_unrelated_and_invalidates_on_candidate` passes.
 6. Evidence 6: Prefix provenance: compound import retains canonical `ModuleId`s for prefixes and invalidates when an intermediate prefix module is removed: `tests/checkpoint_a2.rs::checkpoint_a2_evidence_6_prefix_provenance_compound_imports` passes.
 7. Module test suites:
-   - `RUSTFLAGS='' cargo test -p phalcom-modules --test checkpoint_a2` (5 passed, 0 failed)
-   - `RUSTFLAGS='' cargo test -p phalcom-modules` (96 passed, 0 failed)
+   - `RUSTFLAGS='' cargo test -p telos-modules --test checkpoint_a2` (5 passed, 0 failed)
+   - `RUSTFLAGS='' cargo test -p telos-modules` (96 passed, 0 failed)
 8. Downstream checks:
-   - `RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
-   - `cargo check -p phalcom-lsp` (clean compilation, zero errors)
+   - `RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
+   - `cargo check -p telos-lsp` (clean compilation, zero errors)
 
 ---
 
@@ -142,11 +142,11 @@ COMPLETED
 5. Evidence 5: Strict vs tolerant linking parity: valid closed components produce identical linked modules and initialization orders under strict and tolerant linking with 0 diagnostics/blocked modules: `tests/checkpoint_a3.rs::checkpoint_a3_evidence_5_strict_and_tolerant_linking_parity` passes.
 6. Evidence 6: Tolerant runtime cycle isolation: cyclic modules are isolated/blocked while surviving unblocked modules retain valid topological initialization order (dependency W initializes before Z): `tests/checkpoint_a3.rs::checkpoint_a3_evidence_6_cycle_survivors_retain_initialization_order` passes.
 7. Module test suites:
-   - `cargo test -p phalcom-modules --test checkpoint_a3` (6 passed, 0 failed)
-   - `cargo test -p phalcom-modules` (102 passed, 0 failed)
+   - `cargo test -p telos-modules --test checkpoint_a3` (6 passed, 0 failed)
+   - `cargo test -p telos-modules` (102 passed, 0 failed)
 8. Downstream checks:
-   - `cargo test -p phalcom-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
-   - `cargo check -p phalcom-lsp` (clean compilation, zero errors)
+   - `cargo test -p telos-semantic --test semantic module_query_provenance` (1 passed, 0 failed)
+   - `cargo check -p telos-lsp` (clean compilation, zero errors)
 
 ---
 
@@ -171,7 +171,7 @@ COMPLETED
 3. `ResolvedImport` input identity retains canonical resolution/topology evidence, while its product identity contains only observable target/prefix mapping or stable failure category.
 4. Callable-signature source-span input hashing includes both range endpoints; product hashing remains source-movement stable.
 5. Focused evidence: incremental (131 passed, 4 ignored), imported-resolution (9 passed), checkpoint A4 (2 passed), and semantic crate (1,095 passed, 42 ignored).
-6. `cargo check -p phalcom-lsp` passes. The historical A4 run had two
+6. `cargo check -p telos-lsp` passes. The historical A4 run had two
    provider-lifecycle publication timeouts; later bisection showed the first
    bad checkpoint was A0, not an inherited baseline. Both are covered by the
    corrective A0 evidence above.
@@ -195,11 +195,11 @@ high-fanout and cold/parity proofs.
   required high-fanout and cold/parity evidence remains open.
 
 ### Verification evidence
-- `phalcom-semantic/tests/checkpoint_a4.rs::test_previously_missing_public_name_appears_invalidates_consumer`
+- `telos-semantic/tests/checkpoint_a4.rs::test_previously_missing_public_name_appears_invalidates_consumer`
   proves absent-to-present invalidation.
 - Incremental product-stability tests prove validated revisions can advance
   without changing computation revisions for reused products.
-- `phalcom-semantic/src/db/fingerprint.rs` and `db/query.rs` no longer use
+- `telos-semantic/src/db/fingerprint.rs` and `db/query.rs` no longer use
   whole-workspace source/link products as ordinary callable-body direct input.
 - A true high-fanout proof at the PA-6 target scale is not yet present; do not
   mark A5 release evidence complete from the focused tests alone.
@@ -314,7 +314,7 @@ open.
 
 ### Task 35 — Synthetic fixtures
 
-- [x] `phalcom-modules/tests/checkpoint_a7.rs` provides deterministic builders
+- [x] `telos-modules/tests/checkpoint_a7.rs` provides deterministic builders
   for linear, star, disconnected, import-heavy, negative-import, re-export,
   hierarchy-fanout, and alias-SCC graphs.
 - [x] The 1,000-module linear fixture is exercised in the ordinary module test
@@ -347,19 +347,19 @@ open.
 
 ### Task 37 — Compiler/LSP parity and regression gate
 
-- [x] `RUSTFLAGS='' cargo test -p phalcom-modules` passes.
-- [x] `RUST_MIN_STACK=8388608 RUSTFLAGS='' cargo test -p phalcom-semantic`
+- [x] `RUSTFLAGS='' cargo test -p telos-modules` passes.
+- [x] `RUST_MIN_STACK=8388608 RUSTFLAGS='' cargo test -p telos-semantic`
   passes: 1,114 passed, 42 ignored.
-- [x] `RUSTFLAGS='' cargo check -p phalcom-lsp` passes.
+- [x] `RUSTFLAGS='' cargo check -p telos-lsp` passes.
 - [~] Full LSP release gate: the current run repeats
   `imported_binding_resolution::imported_binding_definition_crosses_module_boundary_at_declaration_and_use`,
-  where the selective import declaration resolves to `main.ph` instead of
-  `shapes.ph`; this is outside the two semantic fixes and is not being repaired
+  where the selective import declaration resolves to `main.telos` instead of
+  `shapes.telos`; this is outside the two semantic fixes and is not being repaired
   as part of this slice.
 
 ### Task 38 — Workspace comparison and Plan-B handoff
 
-- [ ] Compare exact current `phalcom-core` failure names with the A0 baseline
+- [ ] Compare exact current `telos-core` failure names with the A0 baseline
   set before classifying the workspace comparison. Counts alone do not prove
   “no new failures.” A clean `d60e458` library run passed; its 540-test
   integration lane did not finish within the verification window, so no exact

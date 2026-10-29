@@ -18,7 +18,7 @@ variadic method. Deliberately scoped *not* to include call-site spread (`f(*args
 - A variadic method and a same-name fixed-arity method **coexist** — the fixed selector wins
   when arity matches exactly; otherwise the `(*)` candidate is probed.
 
-```phalcom
+```telos
 class Math {
   sum(*numbers) {
     var total = 0
@@ -32,7 +32,7 @@ Math.new().sum(1, 2, 3)   // rest = List[1,2,3] → 6
 ```
 
 ## Implementation
-- **`phalcom-ast` (`ast.rs`, `parser.rs`)** — `ParameterDef.is_rest`; `parse_param_list`
+- **`telos-ast` (`ast.rs`, `parser.rs`)** — `ParameterDef.is_rest`; `parse_param_list`
   parses an optional leading `*` and rejects a rest param that isn't last or that
   carries/follows a label. Block-literal params are parsed by a separate scanner in
   `parse_primary` and never reach `parse_param_list`, so block variadics still don't parse
@@ -82,4 +82,4 @@ Math.new().sum(1, 2, 3)   // rest = List[1,2,3] → 6
 - [forge/archive/phase2/STATE.md](../../archive/phase2/u0-state.md) "U9 — LANDED"; [forge/archive/phase2/PHASE2-INDEX.md](../../archive/phase2/PHASE2-INDEX.md).
   Per-unit planning record (`U9-plan.md`, `U9-implementation-spec.md`) folded into this spec; see git history.
 - Commit `c9805d0`.
-- Code: `phalcom-ast/src/{ast.rs,parser.rs}`, `phalcom-core/src/{method.rs,compiler/lib.rs,vm.rs}`.
+- Code: `telos-ast/src/{ast.rs,parser.rs}`, `telos-core/src/{method.rs,compiler/lib.rs,vm.rs}`.

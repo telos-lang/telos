@@ -18,14 +18,14 @@ Primary files:
 - [import_tracker.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/state/import_tracker.rs) — import/dependency tracking support.
 - [performance improvements](https://pyrefly.org/blog/2026/02/06/performance-improvements/) — motivation and measured impact of finer-grained type dependencies.
 
-Local Phalcom mapping:
+Local Telos mapping:
 
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/module_graph.rs
-- phalcom-semantic/src/snapshot.rs
-- phalcom-semantic/src/identity.rs
-- phalcom-semantic/src/types/evidence.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/module_graph.rs
+- telos-semantic/src/snapshot.rs
+- telos-semantic/src/identity.rs
+- telos-semantic/src/types/evidence.rs
 
 ## Dependency architecture
 
@@ -78,7 +78,7 @@ Presence of a name in the names map implies dependency on the name's existence. 
 
 This is an asymmetric dependency model. A consumer that only asks whether a name exists should not be invalidated by a type-only change. A consumer that uses the type is invalidated by type change. A consumer that uses metadata is invalidated by metadata change.
 
-Phalcom should make its key space explicit:
+Telos should make its key space explicit:
 
 ~~~rust
 enum DependencyKey {
@@ -169,7 +169,7 @@ lookup type alias
 
 The demand tree can label each lookup separately for debugging, while ModuleDeps merges them into the compact invalidation representation.
 
-Phalcom should retain the demand edge and its compact dependency key:
+Telos should retain the demand edge and its compact dependency key:
 
 ~~~rust
 struct RecordedDependency {
@@ -226,7 +226,7 @@ signature/export edit
   -> matching dependents dirty
 ~~~
 
-The same approach should be used for Phalcom callable summaries. A body edit that preserves a callable's exported signature should not rebuild all consumers. A declaration or contract change must.
+The same approach should be used for Telos callable summaries. A body edit that preserves a callable's exported signature should not rebuild all consumers. A declaration or contract change must.
 
 ## Epochs and clean state
 
@@ -260,7 +260,7 @@ optimistically inspect checked epoch/current step
 
 Wait time is measured. This exposes whether a slow recheck is caused by semantic computation or threads waiting for one module.
 
-Phalcom's worker-owned engine already avoids many request-time races. It should retain the same metric split:
+Telos's worker-owned engine already avoids many request-time races. It should retain the same metric split:
 
 - invalidation-frontier calculation;
 - queue wait;
@@ -301,7 +301,7 @@ changed cycle modules
 
 This is intentionally coarser than normal invalidation. It is a termination and correctness fallback for a dependency graph that cannot stabilize through narrow propagation.
 
-Phalcom should expose the fallback:
+Telos should expose the fallback:
 
 ~~~rust
 enum InvalidationMode {
@@ -327,9 +327,9 @@ The transfer lesson is staged adoption:
 
 Do not jump directly to expression-level persistence. Each finer key increases dependency recording, memory, invalidation complexity, and risk of stale edges.
 
-## Phalcom current bridge
+## Telos current bridge
 
-CURRENT or EXPERIMENTAL Phalcom already has:
+CURRENT or EXPERIMENTAL Telos already has:
 
 - SourceChangeKind for body/import/declaration/file/core changes;
 - deterministic BTreeSet queues;
@@ -352,7 +352,7 @@ current LSP body/import/declaration classification
 
 Do not build a second cache graph inside the formal checker.
 
-## Phalcom dependency products
+## Telos dependency products
 
 Recommended structures:
 
@@ -389,7 +389,7 @@ Keep dependency ownership in the product that made the query. A module export pr
 
 ## Invalidation algorithm
 
-Recommended Phalcom algorithm:
+Recommended Telos algorithm:
 
 ~~~text
 on source revision:
@@ -476,4 +476,4 @@ If a change reduces invalidated modules but changes semantic results, it is a co
 
 ## Conclusion
 
-Pyrefly achieves incremental performance by knowing exactly what a consumer asked for. Module reverse edges find candidates; fine-grained keys decide relevance; epochs coordinate a run; old/new products generate change sets; cycle fallback protects termination. Phalcom should adopt this layered invalidation engine before attempting more granular expression caches.
+Pyrefly achieves incremental performance by knowing exactly what a consumer asked for. Module reverse edges find candidates; fine-grained keys decide relevance; epochs coordinate a run; old/new products generate change sets; cycle fallback protects termination. Telos should adopt this layered invalidation engine before attempting more granular expression caches.

@@ -41,7 +41,7 @@ member-decl   := field-decl | method | getter | setter   (* field-decl: annotati
 An attribute binds to the **next member**, skipping any number of newlines
 between them:
 
-```phalcom
+```telos
 @requires(amount > 0)
 
 deposit(amount) { ... }        // binds — blank lines allowed

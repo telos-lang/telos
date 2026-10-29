@@ -5,7 +5,7 @@
 
 use crate::manifest::Manifest;
 use crate::registry::{RegistryId, SourceDigest};
-use phalcom_modules::identity::ModuleComponent;
+use telos_modules::identity::ModuleComponent;
 use std::path::{Path, PathBuf};
 
 /// Where and how a resolved package node was authorized.
@@ -121,7 +121,7 @@ impl ProjectGraph {
     pub fn load(manifest_path: &Path) -> Result<Self, crate::resolve::ResolveError> {
         let manifest_path = manifest_path.canonicalize().unwrap_or_else(|_| manifest_path.to_path_buf());
         let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
-        let manifest = phalcom_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| crate::resolve::ResolveError::Manifest {
+        let manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| crate::resolve::ResolveError::Manifest {
             path: manifest_path.clone(),
             message: e.to_string(),
         })?;

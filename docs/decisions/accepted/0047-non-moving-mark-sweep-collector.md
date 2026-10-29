@@ -123,7 +123,7 @@ built directly on the existing `SlotMap`, in safe Rust, behind the current
    The stated mechanism ("improving `heap.get` cache density") was also wrong. The
    measured win is **`sys` time**: the `SlotMap` backing array grows at 40 B/slot
    instead of 280 B/slot, so a million objects cost 40 MB of arena growth instead of
-   280 MB, with a memmove of the whole array on every realloc. `for.ph` −43% wall,
+   280 MB, with a memmove of the whole array on every realloc. `for.telos` −43% wall,
    `skynet` −34% wall, `sys` time down 2–4×. Peak RSS is a **wash** — boxing
    relocates bytes from the arena to malloc rather than deleting them; the ADR
    should not be read as promising an RSS win from this clause.

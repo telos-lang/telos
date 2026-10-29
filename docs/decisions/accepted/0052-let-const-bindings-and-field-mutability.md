@@ -25,7 +25,7 @@
 
 ## Context
 
-ADR-0014 gave Phalcom `let` (immutable) and `var` (mutable). Two problems have
+ADR-0014 gave Telos `let` (immutable) and `var` (mutable). Two problems have
 accumulated.
 
 **1. The common case carries the longer, less obvious keyword.** `var` is the mutable
@@ -36,7 +36,7 @@ Corpus: 728 `let` vs 352 `var`. The naming does not pay for itself.
 **2. `let` is not enforced on fields — it is decorative.** ADR-0014 says reassignment
 of a `let` is a compile error. On a *field* that is simply not true. Measured:
 
-```phalcom
+```telos
 class K {
   let _n
   @constructor
@@ -107,7 +107,7 @@ default is the definition, so a later write is the same error as any other.
 > A write to a `const` field from anywhere other than a `@constructor` body is
 > `field.const_write` — a compile error.
 
-Keyed purely on **which member the write appears in**. Phalcom has no flow analysis
+Keyed purely on **which member the write appears in**. Telos has no flow analysis
 (overlay: "enforced as written contract + golden-test snapshot, not static analysis"),
 and this rule deliberately needs none.
 
@@ -169,7 +169,7 @@ understand two grammars. **U-BINDINGS is the first unit.**
 ### What this must not preclude (P4)
 
 - **Definite-assignment analysis.** §3 is deliberately weaker than "a `const` field is
-  always assigned". If Phalcom ever grows flow analysis, §3 can tighten without a
+  always assigned". If Telos ever grows flow analysis, §3 can tighten without a
   surface change — the syntax already expresses the intent.
 - **ADR-0011 read-before-write.** Untouched. That check is about *any* field read with
   no write anywhere in the class; §3 is about *where* a write may appear. They compose.

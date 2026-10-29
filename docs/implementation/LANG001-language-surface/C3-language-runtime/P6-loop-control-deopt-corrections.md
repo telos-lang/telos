@@ -23,10 +23,10 @@ and the `DEFERRED.md` entries this unit closes. All four items are already regis
 `DEFERRED.md`; this plan gives the homeless ones (1/2/3/6) an owning unit._
 
 ## Write-set (serialize with U-ERR — shared `compiler/lib.rs`)
-`phalcom-core/src/compiler/lib.rs`, `phalcom-core/src/compiler/inliner.rs`,
-`phalcom-core/tests/lang/iteration/` (+ graduate the two PENDING fixtures), `tests/lang/MANIFEST.md`.
+`telos-core/src/compiler/lib.rs`, `telos-core/src/compiler/inliner.rs`,
+`telos-core/tests/lang/iteration/` (+ graduate the two PENDING fixtures), `tests/lang/MANIFEST.md`.
 **Collision:** contends `compiler/lib.rs` with **U-ERR** → never co-schedule; one compiler-spine
-writer at a time. Disjoint from U-COLL (`phalcom-ast/parser.rs`) and U-COLLTYPES (`heap.rs`/`core.ph`).
+writer at a time. Disjoint from U-COLL (`telos-ast/parser.rs`) and U-COLLTYPES (`heap.rs`/`core.telos`).
 
 ## Items (each an independently-green slice)
 
@@ -41,7 +41,7 @@ Real fix, pick one:
 - **(a) runtime trap (smaller, recommended):** emit an `Error.raise`/`RuntimeError::Raise` in the
   materialized twin so the rare cross-block case fails **loudly** instead of silently no-op'ing.
   Depends on U-CORE-6 unwind (**landed**). Graduates
-  `iteration/pending/{break,continue}_across_materialized_block.ph` to their intended (now: error) output.
+  `iteration/pending/{break,continue}_across_materialized_block.telos` to their intended (now: error) output.
 - **(b) full non-local break (larger):** thread break/continue targets across `FunctionState`
   frames so the jump escapes the closure to the real loop. Correct per spec but a deeper change.
 Recommend (a) for this unit; leave (b) as a documented future option.
@@ -50,7 +50,7 @@ Recommend (a) for this unit; leave (b) as a documented future option.
 Bare `while` lowers via inliner `compile_while_true`, which pushes **no `LoopContext`**, so
 `break`/`continue` inside a `while` body raises the out-of-loop compile error. Fix: push/pop a
 `LoopContext` around the inliner's jump loop (mirrors `for`'s context), so break/continue bind inside
-`while` too. New PASS goldens `iteration/while_break.ph` / `while_continue.ph`.
+`while` too. New PASS goldens `iteration/while_break.telos` / `while_continue.telos`.
 
 ### 3. Loop-variable capture freshness (semantics, spec §3.3)
 `compile_for` reuses one local rebound each iteration via `SetLocal`, so a closure captured over the
@@ -66,8 +66,8 @@ drop the duplicates. Pure refactor — no behavior change; green gate is the pro
 
 ## Not in this unit
 - **Item 4 combinator migration** (List `each`/`map`/`filter`/`reduce`/`includes` off `size`/`at`
-  onto `iterate`/`iteratorValue`, DEC-ITER-A resolved) → **U-STD** (edits `core.ph`, different spine).
-- **Item 5 generator fixtures** (`for_generator_suspends.ph` C-ITER-8, `each_generator_raises.ph`) →
+  onto `iterate`/`iteratorValue`, DEC-ITER-A resolved) → **U-STD** (edits `core.telos`, different spine).
+- **Item 5 generator fixtures** (`for_generator_suspends.telos` C-ITER-8, `each_generator_raises.telos`) →
   **U-FIBER test follow-on**: these fixtures were never created; author them + verify against landed
   U-FIBER (tests-only, `tests/lang/{iteration,concurrency}/`). Parallel-safe with any src writer.
 

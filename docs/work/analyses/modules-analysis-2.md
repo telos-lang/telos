@@ -13,7 +13,7 @@ The pasted analysis fits this direction extremely well. But it contains several 
 
 ---
 
-# 1. The most useful extraction: make Phalcom explicitly a graph-linking architecture
+# 1. The most useful extraction: make Telos explicitly a graph-linking architecture
 
 The strongest idea in the analysis is the change in mental model:
 
@@ -119,7 +119,7 @@ That principle prevents a huge class of future problems in the LSP, AOT compilat
 
 ---
 
-# 2. The pasted analysis's three-edge distinction is excellent—but current Phalcom actually needs more than three graph layers
+# 2. The pasted analysis's three-edge distinction is excellent—but current Telos actually needs more than three graph layers
 
 The pasted analysis proposes:
 
@@ -144,7 +144,7 @@ I would model at least these relationships:
 | Runtime reference dependency | Module → Module | Yes | Deferred executable code retains a runtime reference |
 | Initialization dependency | Module → Module | **No** | Initializing A requires B to have initialized runtime values |
 
-That gives Phalcom a much cleaner graph model.
+That gives Telos a much cleaner graph model.
 
 ## 2.1 Do not encode these as one `enum EdgeKind`
 
@@ -152,7 +152,7 @@ The same import can participate in several relationships simultaneously.
 
 For example:
 
-```phalcom
+```telos
 import .base as base
 
 class Child is base.Shape {
@@ -262,7 +262,7 @@ This matches the attached specification's explicit distinction between semantic 
 
 This is worth documenting centrally because otherwise developers will keep asking an underspecified question:
 
-> “Does Phalcom allow circular imports?”
+> “Does Telos allow circular imports?”
 
 The correct answer should eventually be:
 
@@ -276,8 +276,8 @@ That is much more precise.
 
 The pasted analysis gives this excellent example:
 
-```phalcom
-// a.ph
+```telos
+// a.telos
 import .b as b
 
 class A {
@@ -289,8 +289,8 @@ class A {
 
 versus:
 
-```phalcom
-// a.ph
+```telos
+// a.telos
 import .b as b
 
 const default = b.makeDefault()
@@ -316,7 +316,7 @@ That is not sufficient.
 
 Consider:
 
-```phalcom
+```telos
 import .b as b
 
 class A {
@@ -342,7 +342,7 @@ is unsound.
 
 Likewise:
 
-```phalcom
+```telos
 const thunk = || {
     b.value
 }
@@ -354,13 +354,13 @@ The block body is lexically deferred but actually executes during initialization
 
 And dynamic dispatch makes complete reachability analysis difficult:
 
-```phalcom
+```telos
 const result = factory.make()
 ```
 
 where `factory.make()` eventually reaches `b`.
 
-## 4.1 Therefore Phalcom needs an initialization-effect model
+## 4.1 Therefore Telos needs an initialization-effect model
 
 I would preserve the graph distinction but not define initialization dependencies as simply:
 
@@ -390,7 +390,7 @@ struct LinkedRead {
 
 The difficult part is calls made during `ModuleInitialization`.
 
-There are several possible strategies, but Phalcom should make an explicit choice before claiming the initialization DAG can always be perfectly derived.
+There are several possible strategies, but Telos should make an explicit choice before claiming the initialization DAG can always be perfectly derived.
 
 ### Conservative v1
 
@@ -406,7 +406,7 @@ rather than pretending there is no dependency.
 
 Later, typing and whole-program semantic information can improve precision.
 
-This fits Phalcom especially well because the future type checker/LSP already wants richer effect/semantic information.
+This fits Telos especially well because the future type checker/LSP already wants richer effect/semantic information.
 
 ### Important architectural conclusion
 
@@ -450,7 +450,7 @@ Once the parser has accepted the first ordinary module item, subsequent static i
 
 For example:
 
-```phalcom
+```telos
 @!documentation("Geometry primitives")
 
 import .point as point
@@ -463,7 +463,7 @@ valid.
 
 But:
 
-```phalcom
+```telos
 const origin = ...
 
 import .point as point
@@ -494,14 +494,14 @@ That improves:
 
 It also makes the semantic rule extremely obvious:
 
-```phalcom
+```telos
 import .a
 import .b
 ```
 
 and:
 
-```phalcom
+```telos
 import .b
 import .a
 ```
@@ -524,14 +524,14 @@ I recommend a normative invariant such as:
 
 That means:
 
-```phalcom
+```telos
 import .database
 import .logging
 ```
 
 and:
 
-```phalcom
+```telos
 import .logging
 import .database
 ```
@@ -611,7 +611,7 @@ This is an excellent piece of future-proofing from the pasted analysis.
 
 ---
 
-# 8. `containment ≠ initialization` should become a named Phalcom invariant
+# 8. `containment ≠ initialization` should become a named Telos invariant
 
 This is probably the second-most important semantic addition from the pasted analysis.
 
@@ -650,10 +650,10 @@ I would add:
 
 # 9. Package surfaces should have a static half and a runtime half
 
-The pasted analysis's conceptual split of `package.ph` is very useful:
+The pasted analysis's conceptual split of `.telos` is very useful:
 
 ```text
-package.ph
+.telos
 ├── statically inspectable package interface
 └── ordinary runtime initializer/body
 ```
@@ -678,15 +678,15 @@ struct ModuleInitPlan {
 
 Then resolving:
 
-```phalcom
+```telos
 import geometry.shapes.circle
 ```
 
 may require the compiler to inspect:
 
 ```text
-geometry/package.ph
-geometry/shapes/package.ph
+geometry/.telos
+geometry/shapes/.telos
 ```
 
 to establish whether `shapes` and `circle` are externally addressable.
@@ -713,7 +713,7 @@ versus:
 Can another Project access binding Matrix through geometry?
 ```
 
-Phalcom should never conflate them.
+Telos should never conflate them.
 
 Conceptually:
 
@@ -737,14 +737,14 @@ geometry
 
 Consumers may legitimately use:
 
-```phalcom
+```telos
 import geometry
 geometry.Matrix
 ```
 
 without acquiring permission to deep-import:
 
-```phalcom
+```telos
 import geometry._internal.matrix_impl
 ```
 
@@ -758,11 +758,11 @@ That is a major ecosystem-compatibility benefit.
 
 The pasted analysis proposes:
 
-```phalcom
-// geometry/package.ph
+```telos
+// geometry/.telos
 expose .shapes
 
-// geometry/shapes/package.ph
+// geometry/shapes/.telos
 expose .circle
 ```
 
@@ -807,7 +807,7 @@ I would preserve this.
 
 ---
 
-# 12. Do not make package exposure depend on executing `package.ph`
+# 12. Do not make package exposure depend on executing `.telos`
 
 This follows directly from the preceding two points and deserves an explicit prohibition.
 
@@ -818,7 +818,7 @@ resolver asks:
 "may I resolve geometry.shapes?"
 
 runtime:
-execute geometry/package.ph
+execute geometry/.telos
 
 package initializer:
 mutates exposure table
@@ -832,7 +832,7 @@ That makes static dependency discovery impossible.
 Instead:
 
 ```text
-parse package.ph
+parse .telos
         ↓
 build PackageInterface
         ↓
@@ -879,7 +879,7 @@ Defining binding
 current value
 ```
 
-This gives Phalcom a stable identity for a binding independently of its current value.
+This gives Telos a stable identity for a binding independently of its current value.
 
 Potential advantages:
 
@@ -1021,7 +1021,7 @@ SourceUnit :=
 
 Thus:
 
-```phalcom
+```telos
 @!documentation("JSON utilities")
 @!stability(#experimental)
 
@@ -1053,13 +1053,13 @@ The pasted analysis's attribute point should also be carried forward.
 
 Unknown metadata remains inert:
 
-```phalcom
+```telos
 @!documentation("...")
 ```
 
-But if Phalcom eventually defines:
+But if Telos eventually defines:
 
-```phalcom
+```telos
 @!some_build_attribute(...)
 ```
 
@@ -1252,7 +1252,7 @@ and a builtin `SourceId`, but no meaningful user-facing filesystem identity.
 This distinction is also why the canonical builtin URI model works:
 
 ```text
-phalcom://universe/reflection/selector
+telos://universe/reflection/selector
 ```
 
 rather than a fake `<core>` path. The current specs explicitly make the LSP consume shared `ModuleId`/`SourceId` identity rather than reconstructing semantic identity from URIs.
@@ -1313,7 +1313,7 @@ Why multiple fingerprints matter:
 
 A change such as:
 
-```phalcom
+```telos
 method body implementation changes
 ```
 
@@ -1441,7 +1441,7 @@ refer to the same semantic declaration if both aliases resolve to `P`.
 
 Conversely two independently resolved project nodes with coincidentally equal metadata are not necessarily the same identity.
 
-This becomes increasingly important once Phalcom has:
+This becomes increasingly important once Telos has:
 
 - nominal types;
 - protocols;
@@ -1494,8 +1494,8 @@ because the latter operates at `SymbolId` granularity.
 
 For example:
 
-```phalcom
-// a.ph
+```telos
+// a.telos
 import .b as b
 
 class A {
@@ -1557,7 +1557,7 @@ class B is A
 
 remains illegal even though both classes can be placed into a semantic SCC for predeclaration.
 
-The current specs are very strong here, and that separation should remain one of Phalcom's central explanatory concepts.
+The current specs are very strong here, and that separation should remain one of Telos's central explanatory concepts.
 
 ---
 
@@ -1576,7 +1576,7 @@ where the VM:
 1. parses the string;
 2. finds files;
 3. determines a project;
-4. reads `package.ph`;
+4. reads `.telos`;
 5. resolves dependencies;
 6. creates identities;
 7. compiles;
@@ -1869,7 +1869,7 @@ The attached repair spec already has authoritative `EntryOwnership`, restricted 
 
 ## LSP authority
 
-The current spec already makes `phalcom-modules` the sole authority and prohibits a second LSP resolver.
+The current spec already makes `telos-modules` the sole authority and prohibits a second LSP resolver.
 
 ## Builtins
 
@@ -1895,13 +1895,13 @@ The correct formulation is closer to:
 
 That preserves the useful insight without introducing a subtle correctness hole.
 
-This deserves attention before implementing the more precise initialization graph; otherwise Phalcom risks trading overly restrictive import cycles for unsound under-approximation of actual initialization dependencies.
+This deserves attention before implementing the more precise initialization graph; otherwise Telos risks trading overly restrictive import cycles for unsound under-approximation of actual initialization dependencies.
 
 ---
 
 # 32. Recommended final architecture
 
-Putting the current specifications and the useful parts of this analysis together, I would describe Phalcom modules like this:
+Putting the current specifications and the useful parts of this analysis together, I would describe Telos modules like this:
 
 ```text
                          PROJECT GRAPH
@@ -1991,7 +1991,7 @@ If the objective is to extract only the highest-value additions rather than expa
 
 7. **Initialization-effect qualification.** Do not infer initialization dependencies solely from lexical top-level/module-body placement.
 
-8. **Retain binding identity/cells independently of cycles.** If Phalcom's import/re-export semantics remain live, use canonical cells for that purpose rather than circular-import escape hatches.
+8. **Retain binding identity/cells independently of cycles.** If Telos's import/re-export semantics remain live, use canonical cells for that purpose rather than circular-import escape hatches.
 
 9. **Reserve conditional dependency representation.** `ResolvedImportEdge.condition: Option<BuildPredicate>` or equivalent, even if syntax comes later.
 
@@ -1999,4 +1999,4 @@ If the objective is to extract only the highest-value additions rather than expa
 
 The first seven are language/module architecture decisions. The last three are implementation architecture decisions that are cheap to prepare for now and costly to retrofit poorly later.
 
-The resulting design is significantly stronger than a conventional “module loader”: Phalcom gets a statically resolved semantic universe with distinct compile-time, declaration, reference, and initialization relationships. That is exactly the substrate its future typing, LSP, `universe` split, package manager, AOT compilation, reflection, and eventually parallel initialization need.
+The resulting design is significantly stronger than a conventional “module loader”: Telos gets a statically resolved semantic universe with distinct compile-time, declaration, reference, and initialization relationships. That is exactly the substrate its future typing, LSP, `universe` split, package manager, AOT compilation, reflection, and eventually parallel initialization need.

@@ -37,11 +37,11 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 0e6c058a1dc5f90849f91adf4a16ad3f53eea6ad
 predecessor: UNIV002.C2.P24
-source: packages/universe/src/math/integer.ph
+source: packages/universe/src/math/integer.telos
 source SHA-256 at plan start: 6571fb9a16b20a35a30a4c9d0af1ab427d7d1b1dfdbd2f751f3b3ba519b9ab90
 ```
 
@@ -56,7 +56,7 @@ mechanical drift; treat semantic or ownership drift as a stop condition.
 - This plan, C2 `CHECKPOINT.md`, and the P24 walkthrough and handoff.
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`.
 - `docs/specs/numeric-math.md`, “Integer algorithms”.
-- `packages/universe/src/math/integer.ph` and its scoped diff.
+- `packages/universe/src/math/integer.telos` and its scoped diff.
 - Live `git status --short`.
 
 ## 5. Normative authority
@@ -69,13 +69,13 @@ complexity, or rounding promise.
 
 ## 6. Takeover state
 
-`STDL001.C9.P1` keeps exact integer algorithms in `universe.math`. Phalcom
+`STDL001.C9.P1` keeps exact integer algorithms in `universe.math`. Telos
 source compilation and runtime behavior remain unverified; P25 does not advance
 those gates.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Exact integer math | `IntegerMath` in `math/integer.ph` | Shadow `universe.math` | Exact Int algorithms retain their current owner. |
+| Exact integer math | `IntegerMath` in `math/integer.telos` | Shadow `universe.math` | Exact Int algorithms retain their current owner. |
 | Integer square root | `IntegerMath.isqrt` | Same module | Floor root for nonnegative input; negative input is invalid. |
 
 ## 7. Architecture
@@ -94,7 +94,7 @@ accepted numeric spec remains the authority for the public result contract.
 ### Owns
 
 - One comment immediately above `IntegerMath.isqrt`'s `@class` annotation.
-- P25 lifecycle evidence and `math/integer.ph` inventory hash refresh.
+- P25 lifecycle evidence and `math/integer.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -126,7 +126,7 @@ accepted numeric spec remains the authority for the public result contract.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/integer.ph` — exactly one comment.
+- `packages/universe/src/math/integer.telos` — exactly one comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash and
   source revision overlay.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P25 evidence.
@@ -177,7 +177,7 @@ Do not run tests. If executable code changes, stop and rescope.
 ## 16. Verification execution budget
 
 Do not run tests for this documentation-only change. Refresh the current hash
-for `math/integer.ph`, then independently compare the complete live `.ph`
+for `math/integer.telos`, then independently compare the complete live `.telos`
 path/hash set with the MOD1 baseline. Preserve baseline heuristic columns.
 
 ## 17. Baseline / unrelated failure policy
@@ -222,13 +222,13 @@ bounded action.
 ### Completion evidence
 
 - Added the specified comment immediately before `@class` for
-  `IntegerMath.isqrt` in `packages/universe/src/math/integer.ph`. No executable
+  `IntegerMath.isqrt` in `packages/universe/src/math/integer.telos`. No executable
   line, declaration, signature, import, or owner changed.
 - Exact source diff review and scoped `git diff --check` passed. No tests were
   run, as directed by the comments-only plan.
 - Independent source reconciliation confirmed the 174-path set and current
   changed-hash overlay against MOD1 through commit
-  `c09e9706458611f52ab82a90e847cc7b91daa342`. `math/integer.ph` SHA-256 is
+  `c09e9706458611f52ab82a90e847cc7b91daa342`. `math/integer.telos` SHA-256 is
   `e0dbcad8876c42812a6f31f9aefe8ff4fe302216842ecf286414f6d030c7031e`.
 - No semantic or runtime claim is made. C9 source/runtime acceptance remains
   unverified.

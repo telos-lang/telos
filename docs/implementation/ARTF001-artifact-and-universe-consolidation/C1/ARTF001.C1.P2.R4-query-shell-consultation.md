@@ -4,7 +4,7 @@
 
 - Program/checkpoint: ARTF001.C1.
 - Plan/task: ARTF001.C1.P2.R4, T2 build/export discriminator; T4 query-product contract.
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`.
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`.
 - Branch: `feat/artifact-universe-consolidation`.
 - Starting/current HEAD: `4c3ec841272631c42524e00ed97fec417e33c36b`.
 - Current corrections are uncommitted. Checkpoint status remains IN_PROGRESS / PARTIAL / FOCUSED_TESTED.
@@ -59,7 +59,7 @@ no nominal/static-domain/intrinsic-owner row:
 | `reflection.structural` | `FixedFields`, `LabeledTail`, `PositionalTail`, `VariantNames`, `Variants` |
 
 The sixteenth is native Nominal `reflection.package_object::Package`, absent from
-all four checked tables. Its source exists in `reflection/package-object.ph` as
+all four checked tables. Its source exists in `reflection/package-object.telos` as
 `native primitive class Package is Module`. Its absence needs a separate
 source-query/final-aggregate consistency ruling; the alias mapping correction
 alone cannot explain or resolve it.
@@ -73,7 +73,7 @@ in `/tmp/artf001-r4-query-census.log`; temporary instrumentation is removed.
 From the artifact worktree:
 
 ```sh
-PHALCOM_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
+TELOS_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
 ```
 
 The failure is at `tests/artifact_allocation.rs:60` during `build_universe_telosc`.

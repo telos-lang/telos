@@ -11,13 +11,13 @@
 
 | plan.md ref | HEAD |
 |---|---|
-| `vm.rs:1182` `run_until_inner` | `phalcom-core/src/vm/dispatch.rs:389` |
-| `vm.rs:1208` `match opcode` | `phalcom-core/src/vm/dispatch.rs:431` |
-| `vm.rs:1566` Invoke chunk chase | `phalcom-core/src/vm/dispatch.rs:830` |
-| `vm.rs:1589-1592` variadic probe | `phalcom-core/src/vm/dispatch.rs:853-856` |
-| `value.rs:95` `Value::class` | `phalcom-core/src/value/mod.rs:121` |
-| `value.rs:146` init-fallback `format!` | `phalcom-core/src/value/mod.rs:172` |
-| `class.rs` | `phalcom-core/src/heap/class.rs` |
+| `vm.rs:1182` `run_until_inner` | `telos-core/src/vm/dispatch.rs:389` |
+| `vm.rs:1208` `match opcode` | `telos-core/src/vm/dispatch.rs:431` |
+| `vm.rs:1566` Invoke chunk chase | `telos-core/src/vm/dispatch.rs:830` |
+| `vm.rs:1589-1592` variadic probe | `telos-core/src/vm/dispatch.rs:853-856` |
+| `value.rs:95` `Value::class` | `telos-core/src/value/mod.rs:121` |
+| `value.rs:146` init-fallback `format!` | `telos-core/src/value/mod.rs:172` |
+| `class.rs` | `telos-core/src/heap/class.rs` |
 
 ## 1. Change 4 (NEW, do this FIRST — biggest win, lowest risk)
 
@@ -30,11 +30,11 @@ evaluated**, including inside loops) does:
 let callable = self.heap.closure(template_id).callable.clone();
 ```
 
-`Callable` (`phalcom-core/src/callable.rs:22-33`) owns a `Chunk`, and `Chunk`
-(`phalcom-core/src/chunk.rs:7-11`) owns `Vec<Bytecode>` + `Vec<Value>` + `Vec<SourceRange>`. So this
+`Callable` (`telos-core/src/callable.rs:22-33`) owns a `Chunk`, and `Chunk`
+(`telos-core/src/chunk.rs:7-11`) owns `Vec<Bytecode>` + `Vec<Value>` + `Vec<SourceRange>`. So this
 is **three heap allocations plus a full bytecode copy per block creation**, in a loop.
 
-**Do:** change `ClosureObject.callable` (`phalcom-core/src/heap/closure.rs:24`) to
+**Do:** change `ClosureObject.callable` (`telos-core/src/heap/closure.rs:24`) to
 `Rc<Callable>`, and make `dispatch.rs:449` `Rc::clone` the template's:
 
 ```rust
@@ -45,7 +45,7 @@ Notes for the implementer:
 - `Rc`, not `Arc`: the VM is single-threaded. If the tree already forbids `Rc` somewhere, STOP and
   report rather than reaching for `Arc`.
 - The compiler builds a `Callable` then allocates the template closure — wrap it in `Rc::new` at that
-  one construction site (`grep -rn 'ClosureObject {' phalcom-core/src`). Fix the compile errors that
+  one construction site (`grep -rn 'ClosureObject {' telos-core/src`). Fix the compile errors that
   fall out; `Rc<Callable>` derefs to `Callable`, so `closure.callable.chunk.code[ip]` still compiles
   unchanged at read sites.
 - **Nothing mutates a `Callable` after construction.** Verify (`grep -rn 'callable\.' | grep -v
@@ -148,12 +148,12 @@ real number.
 
 ## 5. Write-set (STOP-and-report if outside)
 
-- `phalcom-core/src/heap/closure.rs` — `callable: Rc<Callable>` (Change 4).
-- `phalcom-core/src/vm/dispatch.rs` — `:449` `Rc::clone`; `:853-856` alloc removal; `:412-415` hoist.
-- `phalcom-core/src/vm/mod.rs` — the two memo maps + their rustdoc (Change 2).
-- `phalcom-core/src/value/mod.rs` — `:121` arm order; `:171-177` init-fallback alloc removal.
-- `phalcom-core/src/compiler/lib/` — only the `Rc::new` at the template-closure construction site.
-- `phalcom-core/src/heap/trace.rs` — only if the tracer needs an `Rc` deref adjustment.
+- `telos-core/src/heap/closure.rs` — `callable: Rc<Callable>` (Change 4).
+- `telos-core/src/vm/dispatch.rs` — `:449` `Rc::clone`; `:853-856` alloc removal; `:412-415` hoist.
+- `telos-core/src/vm/mod.rs` — the two memo maps + their rustdoc (Change 2).
+- `telos-core/src/value/mod.rs` — `:121` arm order; `:171-177` init-fallback alloc removal.
+- `telos-core/src/compiler/lib/` — only the `Rc::new` at the template-closure construction site.
+- `telos-core/src/heap/trace.rs` — only if the tracer needs an `Rc` deref adjustment.
 - **No new goldens** (behavior-invariant). **Floor: +0.**
 
 ## 6. Build order + gates

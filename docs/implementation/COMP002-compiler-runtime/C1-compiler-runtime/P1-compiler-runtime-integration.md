@@ -19,9 +19,9 @@ Scope: **PLANNED** (dispatch-ready). Tier 5 of the performance strategy
 ([performance.md](../../../spec/current/performance.md) §4 Tier 5,
 [TDR-0048](../../../decisions/accepted/0048-performance-strategy-measure-first-tiered-optimization.md)).
 Single-writer on the compiler front-end (`chunk.rs`, `compiler/lib.rs`, `vm.rs`
-core-load path, and optionally `phalcom-ast`) → **worktree-isolate**; the lexer
-sub-change collides broadly with `phalcom-ast` work — serialize
-([[phalcom-concurrent-session-hazards]]). **Requires U-BENCH** (P1). Independent of
+core-load path, and optionally `telos-ast`) → **worktree-isolate**; the lexer
+sub-change collides broadly with `telos-ast` work — serialize
+([[telos-concurrent-session-hazards]]). **Requires U-BENCH** (P1). Independent of
 the runtime tiers (touches compile/startup, not the send hot path), so it may land
 in any order among them.
 
@@ -38,7 +38,7 @@ amendment. The one thing to guard is that dedup/caching does not change what the
 compiler emits or the diagnostics/spans it attaches.
 
 ## Preconditions (verify on HEAD)
-- Confirm `core.ph` is `include_str!`-embedded and re-lexed/parsed/compiled on
+- Confirm `core.telos` is `include_str!`-embedded and re-lexed/parsed/compiled on
   every `VM::new` (`vm.rs:279,309-313`) — no compiled-module cache.
 - Confirm `add_constant` (`chunk.rs:27`) unconditionally pushes without dedup, and
   that string literals allocate a fresh heap `Str` at compile time
@@ -50,10 +50,10 @@ compiler emits or the diagnostics/spans it attaches.
 
 ## Design (ordered: highest-value / lowest-invasion first)
 ### Change 1 — Compiled-core cache (largest startup win)
-Skip re-lex/parse/compile of `core.ph` on every `VM::new`. Options (DEC-COMPILE-A):
+Skip re-lex/parse/compile of `core.telos` on every `VM::new`. Options (DEC-COMPILE-A):
 in-process memoization (compile once per process, share across `VM::new`), a
 build-time-serialized bytecode blob, or a lazy `OnceCell`. The cache **must
-invalidate when `core.ph` changes** (a build-time content hash), or a stale cache
+invalidate when `core.telos` changes** (a build-time content hash), or a stale cache
 silently runs old core — a correctness trap dressed as a perf win.
 
 ### Change 2 — `add_constant` dedup + compile-time string dedup
@@ -75,17 +75,17 @@ resolution is O(1) not O(n) per lookup. Behavior-invariant: same slot resolved.
   the slice contains no `_` (`lexer.rs:216`).
 - **Invasive, optional (DEC-COMPILE-C):** borrow `&'input str` tokens instead of
   owning a `String` per identifier (`lexer.rs:288`). This threads a lifetime
-  through `Token`/`Lexeme`/the AST — a **large `phalcom-ast` refactor** that
+  through `Token`/`Lexeme`/the AST — a **large `telos-ast` refactor** that
   conflicts with the "non-invasive low-level code" goal. Recommend **deferring**
   this to its own unit unless U-BENCH shows lexing dominating compile time; ship
   only the cheap `scan_number` cut here.
 
 ## Write-set (STOP-and-report if outside)
-- `phalcom-core/src/vm.rs` — the core-load/cache path (Change 1).
-- `phalcom-core/src/chunk.rs` — `add_constant` dedup (Change 2).
-- `phalcom-core/src/compiler/lib.rs` — constant-interning map, compile-time `Str`
+- `telos-core/src/vm.rs` — the core-load/cache path (Change 1).
+- `telos-core/src/chunk.rs` — `add_constant` dedup (Change 2).
+- `telos-core/src/compiler/lib.rs` — constant-interning map, compile-time `Str`
   dedup, hashmap scope resolution (Changes 2–3).
-- `phalcom-ast/src/lexer.rs` — `scan_number` alloc skip (Change 4 cheap part).
+- `telos-ast/src/lexer.rs` — `scan_number` alloc skip (Change 4 cheap part).
   The `&str`-borrow (Change 4 invasive part) touches `token.rs`/`ast.rs`/`parser.rs`
   — **out of this unit's scope unless DEC-COMPILE-C says otherwise; STOP-and-report**.
 - **Floor: +0** (no surface change).
@@ -100,7 +100,7 @@ resolution is O(1) not O(n) per lookup. Behavior-invariant: same slot resolved.
 
 ## Tests / verification
 - **Primary gate = zero golden diff** (I1): the compiled program behaves
-  identically. For Change 1, additionally assert that **editing `core.ph` busts the
+  identically. For Change 1, additionally assert that **editing `core.telos` busts the
   cache** (a test that changes core content and confirms the new behavior is picked
   up — the invalidation guard).
 - For Change 2, assert the constant pool has **no duplicate entries** for a program
@@ -121,7 +121,7 @@ resolution is O(1) not O(n) per lookup. Behavior-invariant: same slot resolved.
   equal numbers/symbols/strings) — confirm `Str` constants dedup by **content**, and
   that dedup never merges two constants the bytecode relies on being distinct slots.
 - **DEC-COMPILE-C — lexer `&str` borrow: now, deferred, or never.** Recommend
-  **deferred to its own unit** (large `phalcom-ast` churn, tension with the
+  **deferred to its own unit** (large `telos-ast` churn, tension with the
   non-invasive goal); ship only the `scan_number` cheap cut here.
 
 ## What must this not preclude (P4)

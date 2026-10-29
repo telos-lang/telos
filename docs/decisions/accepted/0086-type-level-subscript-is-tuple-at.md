@@ -7,7 +7,7 @@
 - Amends: none
 - Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md)
 - Related: [TDR-0049](./0049-index-operator-as-real-selector.md); LANG007; Tuple structural typing
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
@@ -15,7 +15,7 @@ TDR-0049 established that runtime bracket syntax is a real selector surface.
 
 For runtime values:
 
-```phalcom
+```telos
 value[index]
 ```
 
@@ -23,7 +23,7 @@ is not lowered to a runtime `at` method. Core classes opt into bracket behavior 
 
 LANG007 introduces a distinct operation in the type-level member domain:
 
-```phalcom
+```telos
 (Int, String)[1]
 ```
 
@@ -31,7 +31,7 @@ which denotes structural Tuple type indexing.
 
 The language also wants a named type-level presentation:
 
-```phalcom
+```telos
 (Int, String)::At<1>
 ```
 
@@ -51,13 +51,13 @@ The type-level feature must also decide whether labels participate in integer in
 
 For a subject supporting the Tuple structural subscript member:
 
-```phalcom
+```telos
 T[I]
 ```
 
 and:
 
-```phalcom
+```telos
 T::At<I>
 ```
 
@@ -113,7 +113,7 @@ I : Const(Int)
 
 or the equivalent source declaration:
 
-```phalcom
+```telos
 type [I: Int]: Type
 ```
 
@@ -135,7 +135,7 @@ Integer type indexing addresses that complete sequence.
 
 For example:
 
-```phalcom
+```telos
 (Int, String, name: Symbol, enabled: Bool)
 ```
 
@@ -168,7 +168,7 @@ The index is valid iff:
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::At<0>   == Int
 (Int, String)::At<1>   == String
 (Int, String)::At<-1>  == String
@@ -179,7 +179,7 @@ Examples:
 
 The following are static invalid projections:
 
-```phalcom
+```telos
 (Int, String)::At<2>
 (Int, String)::At<-3>
 ```
@@ -198,7 +198,7 @@ and they do not become runtime bounds checks.
 
 A well-formed projection such as:
 
-```phalcom
+```telos
 T::At<I>
 ```
 
@@ -210,7 +210,7 @@ This is `Stuck`, not invalid.
 
 Under the accepted zero-product semantics inherited from TDR-0081:
 
-```phalcom
+```telos
 ()[0]
 ```
 

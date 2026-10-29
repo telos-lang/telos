@@ -15,9 +15,9 @@ table · [TDR-0026](../../../../decisions/accepted/0026-fibers-and-futures-coope
 
 | File | Role |
 |---|---|
-| `../../../../../phalcom-core/src/primitive/fiber.rs` | add `fiber_is_done`, `fiber_error` |
-| `../../../../../phalcom-core/src/universe/primitives.rs` | register both as instance `Getter`s on `fiber_cls`, next to the existing block at L324–333 |
-| `../../../../../phalcom-core/tests/lang/concurrency` + `MANIFEST.md` | goldens |
+| `../../../../../telos-core/src/primitive/fiber.rs` | add `fiber_is_done`, `fiber_error` |
+| `../../../../../telos-core/src/universe/primitives.rs` | register both as instance `Getter`s on `fiber_cls`, next to the existing block at L324–333 |
+| `../../../../../telos-core/tests/lang/concurrency` + `MANIFEST.md` | goldens |
 | `../../../../spec/current/concurrency.md` | flip implementation-status note |
 | `../../../../forge/units/U-FUTURE/plan.md` | companion edit, `err-plan.md` §4 |
 
@@ -90,23 +90,23 @@ comment in `universe/core_classes.rs`; do not hand-guess the prior total.
 
 ## 6. Golden fixture skeletons (`tests/lang/concurrency/`)
 
-```phalcom
-// isDone_false_while_suspended.ph — PASS
+```telos
+// isDone_false_while_suspended.telos — PASS
 let f = Fiber.new { Fiber.yield(1); 2 }
 f.call()
 System.print(f.isDone)   // expect: false
 ```
 
-```phalcom
-// isDone_true_once_done.ph — PASS
+```telos
+// isDone_true_once_done.telos — PASS
 let f = Fiber.new { 42 }
 f.call()
 System.print(f.isDone)   // expect: true
 System.print(f.error)    // expect: None
 ```
 
-```phalcom
-// isDone_and_error_once_failed.ph — PASS
+```telos
+// isDone_and_error_once_failed.telos — PASS
 let f = Fiber.new { Error.new("boom").raise() }
 let e = f.try()
 System.print(f.isDone)          // expect: true
@@ -114,10 +114,10 @@ System.print(f.error == Some(e)) // expect: true — identity, not a copy
 ```
 
 Reuse the setup from the already-landed
-`fiber_call_finished_uncaught.ph`/`fiber_try_finished_uncaught.ph`
+`fiber_call_finished_uncaught.telos`/`fiber_try_finished_uncaught.telos`
 (`tests/lang/concurrency/negative/`) for the `Failed`-path fixture rather
 than inventing new raise machinery. Check for and graduate
-`pending/concurrency_fiber_wren_is_done_and_error.ph` if it exists on HEAD.
+`pending/concurrency_fiber_wren_is_done_and_error.telos` if it exists on HEAD.
 
 ## 7. Verification
 

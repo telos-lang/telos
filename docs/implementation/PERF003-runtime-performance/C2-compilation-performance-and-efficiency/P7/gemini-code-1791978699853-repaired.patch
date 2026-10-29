@@ -1,13 +1,13 @@
-diff --git a/phalcom-compiler-artifact/src/semantic/aggregates.rs b/phalcom-compiler-artifact/src/semantic/aggregates.rs
+diff --git a/telos-compiler-artifact/src/semantic/aggregates.rs b/telos-compiler-artifact/src/semantic/aggregates.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-compiler-artifact/src/semantic/aggregates.rs
++++ b/telos-compiler-artifact/src/semantic/aggregates.rs
 @@ -0,0 +1,82 @@
 +//! Structural primary contract DTOs loaded before static ADTs (`PERF003.C2.P7.T7.A`).
 +
 +use crate::semantic::static_value::ArtifactStaticValueId;
 +use crate::semantic::type_store::{ArtifactTypeId, ArtifactTypeParameterId, ArtifactVariantTypeId};
-+use phalcom_type_meta::identity::{StableDeclarationRef, StableVariantRef};
++use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
 +
 +#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 +pub struct PendingStaticValueRefV1 {
@@ -85,15 +85,15 @@ new file mode 100644
 +    pub data_contracts: Vec<DataInfoV1>,
 +    pub enum_contracts: Vec<EnumInfoV1>,
 +}
-diff --git a/phalcom-compiler-artifact/src/semantic/static_value.rs b/phalcom-compiler-artifact/src/semantic/static_value.rs
+diff --git a/telos-compiler-artifact/src/semantic/static_value.rs b/telos-compiler-artifact/src/semantic/static_value.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-compiler-artifact/src/semantic/static_value.rs
++++ b/telos-compiler-artifact/src/semantic/static_value.rs
 @@ -0,0 +1,109 @@
 +//! Per-arena StaticValue wire DTOs (`PERF003.C2.P7.T6`).
 +
 +use crate::semantic::type_store::{ArtifactTypeId, FieldKeyV1};
-+use phalcom_type_meta::identity::{StableDeclarationRef, StableVariantRef};
++use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
 +
 +#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 +pub struct ArtifactStaticValueId(pub u32);
@@ -199,10 +199,10 @@ new file mode 100644
 +    pub pack_backings: Vec<StaticPackBackingV1>,
 +    pub packs: Vec<StaticPackSliceV1>,
 +}
-diff --git a/phalcom-compiler-artifact/src/query.rs b/phalcom-compiler-artifact/src/query.rs
+diff --git a/telos-compiler-artifact/src/query.rs b/telos-compiler-artifact/src/query.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-compiler-artifact/src/query.rs
++++ b/telos-compiler-artifact/src/query.rs
 @@ -0,0 +1,65 @@
 +//! Portable `QUERY_IMAGE` wire DTOs and exhaustive profile dispositions (`PERF003.C2.P7.T9`).
 +
@@ -269,14 +269,14 @@ new file mode 100644
 +    pub supported_roots: Vec<QueryRootEntryV1>,
 +    pub dependency_evidence: Vec<DependencyEvidenceEntryV1>,
 +}
-diff --git a/phalcom-compiler-artifact/src/metadata.rs b/phalcom-compiler-artifact/src/metadata.rs
+diff --git a/telos-compiler-artifact/src/metadata.rs b/telos-compiler-artifact/src/metadata.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-compiler-artifact/src/metadata.rs
++++ b/telos-compiler-artifact/src/metadata.rs
 @@ -0,0 +1,93 @@
 +//! Bounded `METADATA` section wrapper for `RuntimePublic` `SemanticMetadataBundle` (`PERF003.C2.P7.T10`).
 +
-+use phalcom_type_meta::header::{MetadataIdentityMode, MetadataProfile};
++use telos_type_meta::header::{MetadataIdentityMode, MetadataProfile};
 +
 +#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 +pub struct MetadataPreflightLimits {

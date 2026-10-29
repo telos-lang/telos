@@ -62,7 +62,7 @@ The implementation law is:
 Implement against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   73ea73f4622417510c39850e61664cf8c2c4a900
 commit:     feat(LANG007): implement Product/Sum reflection and compiler-derived structural capabilities (P5)
@@ -144,7 +144,7 @@ P6 must consume these APIs as established authorities.
 ## 3.1 Structural classification
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
 ```
 
 Stable takeover symbols:
@@ -182,7 +182,7 @@ P6 must not rediscover structure from source syntax or runtime layout.
 ## 3.2 Structural evidence
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
 ```
 
 Stable takeover symbols:
@@ -209,8 +209,8 @@ P6 must not fabricate `ImplId`s or introduce a structural-proof side channel.
 ## 3.3 Member projection
 
 ```text
-phalcom-semantic/src/member_projection.rs
-phalcom-semantic/src/structural_reflection.rs
+telos-semantic/src/member_projection.rs
+telos-semantic/src/structural_reflection.rs
 ```
 
 Stable outcome law:
@@ -243,7 +243,7 @@ Stuck  != empty iteration
 ## 3.4 Static values
 
 ```text
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/store.rs
 ```
 
 The existing store is sufficient:
@@ -271,9 +271,9 @@ P6 must not create another static-value arena.
 ## 3.5 Pattern/match authority
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 Stable products:
@@ -311,7 +311,7 @@ StaticGadtEnvironment
 ## 3.6 P10 control machinery
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/machine.rs
 ```
 
 Reuse:
@@ -663,8 +663,8 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P6-*.md
 docs/specs/static-evaluation.md
 docs/specs/generic-constraints.md
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 ```
 
 ## Steps
@@ -755,13 +755,13 @@ Make existing ordinary match semantics directly consumable by the evaluator.
 ## Files
 
 ```text
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 ## Patch
@@ -833,14 +833,14 @@ Stop using runtime `Iterable` semantics as the only checker meaning of `for` in 
 ## Files
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/lib.rs
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/lib.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 ## Patch
@@ -901,7 +901,7 @@ Introduce a helper under checker/static semantics, not runtime lowering.
 Recommended file:
 
 ```text
-phalcom-semantic/src/checker/static_iteration.rs
+telos-semantic/src/checker/static_iteration.rs
 ```
 
 Input:
@@ -1023,10 +1023,10 @@ Implement one evaluator-side matching engine over canonical `PatternResolution` 
 Recommended:
 
 ```text
-phalcom-semantic/src/static_eval/pattern.rs        # new
-phalcom-semantic/src/static_eval/mod.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/pattern.rs        # new
+telos-semantic/src/static_eval/mod.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/error.rs
 ```
 
 Do not add resolver logic here.
@@ -1153,7 +1153,7 @@ Integrate match into `StaticEvaluator` without host-recursive evaluation.
 ## File
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/machine.rs
 ```
 
 ## Work-item states
@@ -1326,9 +1326,9 @@ Implement the first complete static-for runtime: finite Pack traversal.
 ## Files
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_value/store.rs   # read-only helpers only if needed
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_value/store.rs   # read-only helpers only if needed
+telos-semantic/src/static_eval/error.rs
 ```
 
 ## Cursor law
@@ -1604,12 +1604,12 @@ without raw source-name dispatch.
 ## Files likely involved
 
 ```text
-phalcom-semantic/src/static_intrinsic.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/static_intrinsic.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/types/relation.rs
 ```
 
 Exact files depend on the T0 carrier audit.
@@ -2122,7 +2122,7 @@ unrelated static definition
 Add focused cases under:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/incremental/
 ```
 
 Prefer extending existing fingerprint/query suites unless a P6-specific module materially improves organization.
@@ -2203,7 +2203,7 @@ No magic separate maximum loop count.
 Primary:
 
 ```text
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
 ```
 
 Add or split a sibling only if this file becomes unwieldy.
@@ -2241,7 +2241,7 @@ static_proof_unknown_not_false
 Existing matching suites:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/
+telos-semantic/tests/semantic/adts/matching/
 ```
 
 Add assertions only where canonical product behavior changes.
@@ -2253,7 +2253,7 @@ Do not duplicate the entire match suite under static integration.
 Retain:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/structural
+telos-semantic/tests/semantic/capabilities/structural
 ```
 
 P6 adds integration tests proving reuse, not a second P5 test matrix.
@@ -2261,7 +2261,7 @@ P6 adds integration tests proving reuse, not a second P5 test matrix.
 ## 26.4 Incremental
 
 ```text
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 or current closest query-cache suite.
@@ -2271,7 +2271,7 @@ or current closest query-cache suite.
 Only if T14 changes grammar:
 
 ```text
-phalcom-ast/tests/
+telos-ast/tests/
 ```
 
 Use existing parser/pattern suites.
@@ -2289,25 +2289,25 @@ Use exact repository selectors after confirming with `cargo test ... -- --list`.
 Minimum focused gates:
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-semantic
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   integration::static_definition_bodies -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   capabilities::structural -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   foundations::static_domains -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   foundations::type_members -- --nocapture
 ```
 
 Run matching suites using their current selectors:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   adts::matching -- --nocapture
 ```
 
@@ -2316,7 +2316,7 @@ If that module-prefix selector does not match the harness, list tests and run th
 Run incremental focused tests:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   incremental -- --nocapture
 ```
 
@@ -2325,15 +2325,15 @@ Again, prefer exact narrower selectors after listing.
 If T14 changes syntax:
 
 ```bash
-cargo test -p phalcom-ast --tests
+cargo test -p telos-ast --tests
 ```
 
 Affected-crate checks:
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-ast
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-ast
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo check -p telos-core
 ```
 
 Final hygiene:

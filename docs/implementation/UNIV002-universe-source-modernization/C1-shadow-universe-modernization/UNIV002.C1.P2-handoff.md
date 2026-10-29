@@ -10,19 +10,19 @@ verification: FOCUSED_TESTED
 
 > **Historical handoff:** This handoff records the staged-source boundary that
 > applied when P2 completed. Its instruction to keep
-> `phalcom-core/core/universe/` production-authoritative was superseded by the
+> `telos-core/core/universe/` production-authoritative was superseded by the
 > source-authority cutover and the current `UNIV002.C6` retirement work. Use
 > the current plan and `docs/specs/universe.md` for present authority.
 
 ## Repository anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Base revision for this increment: `18aaf8b568a0b45dd450befc35932bb7a1fdd442`
 - The UNIV002 source/docs changes are in the current branch increment. The
   worktree also has unrelated active P4 edits in
-  `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/workspace.rs`, and
-  `phalcom-semantic/tests/semantic/integration/resolver.rs`; preserve them and
+  `telos-semantic/src/session.rs`, `telos-semantic/src/workspace.rs`, and
+  `telos-semantic/tests/semantic/integration/resolver.rs`; preserve them and
   keep them out of future Universe commits.
 
 ## Completed prerequisites
@@ -42,11 +42,11 @@ verification: FOCUSED_TESTED
 ## Stable contracts to inherit
 
 - Work in `packages/universe/src/**` and UNIV002 documentation/ledgers only.
-- Production authority stays under `phalcom-core/core/universe/**`; do not
+- Production authority stays under `telos-core/core/universe/**`; do not
   change providers, bootstrap, native mappings, compiler, or VM.
 - Preserve module ownership. S4 owns the cohesive
-  `collections/iteration/package.ph`; do not split or reassign it.
-- Keep `concurrency/fiber.ph` held for the S5 architecture decision.
+  `collections/iteration/.telos`; do not split or reassign it.
+- Keep `concurrency/fiber.telos` held for the S5 architecture decision.
 - Source modernization is separate from semantic/API/data-representation
   changes. Preserve signatures, variant identity, evaluation timing, order,
   errors, iterator consumption, and closure behavior.

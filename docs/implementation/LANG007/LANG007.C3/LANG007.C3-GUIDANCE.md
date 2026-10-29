@@ -248,7 +248,7 @@ shape
     Product | Sum
 
 implementation provenance
-    Phalcom | Native | Intrinsic | ...
+    Telos | Native | Intrinsic | ...
 
 ownership
     module | associated nominal owner
@@ -258,18 +258,18 @@ Never infer one axis from another.
 
 Examples:
 
-```phalcom
+```telos
 data Point(_ x: Int, _ y: Int)
 ```
 
 ```text
 phase          Runtime
 shape          Product
-implementation Phalcom
+implementation Telos
 ownership      module
 ```
 
-```phalcom
+```telos
 intrinsic type data TypePack
 ```
 
@@ -314,7 +314,7 @@ That flag is presentation/diagnostic state only.
 
 These are different:
 
-```phalcom
+```telos
 data Person {
     name: String
 }
@@ -322,7 +322,7 @@ data Person {
 
 record product.
 
-```phalcom
+```telos
 data State {
     Ready
 }
@@ -340,7 +340,7 @@ Do not use name resolution.
 
 Keep:
 
-```phalcom
+```telos
 data Token()
 ```
 
@@ -348,7 +348,7 @@ zero-component product, one semantic value per exact runtime specialization.
 
 Keep:
 
-```phalcom
+```telos
 data Impossible {}
 ```
 
@@ -362,7 +362,7 @@ Same algebraic distinction for `type data`.
 
 Never collapse:
 
-```phalcom
+```telos
 data X {
     A
     B()
@@ -480,7 +480,7 @@ Derive all adapters from one authoritative declaration product.
 
 Every `type data` introduces one nominal static domain.
 
-```phalcom
+```telos
 type data Width(_ value: Int)
 type data Height(_ value: Int)
 ```
@@ -512,7 +512,7 @@ No runtime method dispatch.
 
 C3 needs at least compile-time `Int` because accepted source includes:
 
-```phalcom
+```telos
 Shape::Vector(3)
 Integer<32, Endian::Big>
 ```
@@ -757,7 +757,7 @@ Compatibility enums/wrappers are acceptable during migration if they translate t
 
 ## 18.1 Required semantics
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -778,7 +778,7 @@ Parser::Initial
 
 ## 18.2 Generic owner
 
-```phalcom
+```telos
 class C<T: Type> {
     type data State {
         Empty
@@ -851,7 +851,7 @@ Shared syntax/lookup helper does not imply shared evidence ownership.
 
 C3 does not add:
 
-```phalcom
+```telos
 trait X {
     type data State
 }

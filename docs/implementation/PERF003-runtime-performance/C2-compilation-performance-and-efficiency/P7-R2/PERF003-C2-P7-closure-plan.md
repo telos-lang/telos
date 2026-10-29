@@ -42,7 +42,7 @@ compiler parity and certify R.G5`). The branch diverges from `main` by ~48 commi
 
 > [!IMPORTANT]
 > **Artifact file path dependency.**
-> Allocation regression tests reference `PHALCOM_UNIVERSE_TELOSC_FOR_TEST`.
+> Allocation regression tests reference `TELOS_UNIVERSE_TELOSC_FOR_TEST`.
 > The previous artifact was at `/tmp/perf003-patch5r-c7-baseline/universe.telosc`.
 > The performance harness (Task F) must regenerate a fresh artifact and use it
 > for all new measurements. The plan accounts for this explicitly.
@@ -103,13 +103,13 @@ perf/universe-characterization (fb49f61c) ────────►
 
 | File | Role | Task |
 |------|------|------|
-| `phalcom-core/src/modules/parity.rs` | Normalized compiler product comparator | A |
-| `phalcom-core/tests/core/modules/canonical_artifact.rs` | Integration gate tests | A–F |
-| `phalcom-core/tests/core/modules/parity.rs` | Comparator regression tests | A |
-| `phalcom-semantic/src/prelude.rs` | `PreludeTypeMap` + `OnceLock` | B |
-| `phalcom-semantic/src/canonical_image.rs` | Formal image, snapshot, prelude init | B, D |
-| `phalcom-core/src/modules/canonical_artifact.rs` | `build_universe_telosc`, `load_universe_telosc` | C, E |
-| `phalcom-core/examples/perf_audit_p7.rs` | Performance harness binary | F |
+| `telos-core/src/modules/parity.rs` | Normalized compiler product comparator | A |
+| `telos-core/tests/core/modules/canonical_artifact.rs` | Integration gate tests | A–F |
+| `telos-core/tests/core/modules/parity.rs` | Comparator regression tests | A |
+| `telos-semantic/src/prelude.rs` | `PreludeTypeMap` + `OnceLock` | B |
+| `telos-semantic/src/canonical_image.rs` | Formal image, snapshot, prelude init | B, D |
+| `telos-core/src/modules/canonical_artifact.rs` | `build_universe_telosc`, `load_universe_telosc` | C, E |
+| `telos-core/examples/perf_audit_p7.rs` | Performance harness binary | F |
 | `benchmarks/perf003/` | Benchmark scripts and fixtures | F |
 | `docs/.../C2-compilation-performance-and-efficiency/CHECKPOINT.md` | Durable checkpoint | All |
 
@@ -121,7 +121,7 @@ perf/universe-characterization (fb49f61c) ────────►
 
 ### Task A — Harden Compiler Product Parity
 
-#### [MODIFY] `phalcom-core/src/modules/parity.rs`
+#### [MODIFY] `telos-core/src/modules/parity.rs`
 
 **A1 — Linked-Module Completeness**
 
@@ -203,7 +203,7 @@ assert_eq!(
 
 **A4 — Negative Comparator Tests**
 
-#### [MODIFY] `phalcom-core/tests/core/modules/parity.rs`
+#### [MODIFY] `telos-core/tests/core/modules/parity.rs`
 
 ```rust
 #[test]
@@ -238,7 +238,7 @@ fn comparator_accepts_equivalent_programs() { /* prove no false positives */ }
 
 ### Task B — Harden Source-Free Prelude Initialization
 
-#### [MODIFY] `phalcom-semantic/src/prelude.rs`
+#### [MODIFY] `telos-semantic/src/prelude.rs`
 
 **B1 — OnceLock Compatibility Check**
 
@@ -295,7 +295,7 @@ for (name, decl) in &exceptional_entries {
 
 **B3 — Regression Coverage**
 
-#### [MODIFY] `phalcom-semantic/src/canonical_image.rs`
+#### [MODIFY] `telos-semantic/src/canonical_image.rs`
 
 ```rust
 #[test]
@@ -326,7 +326,7 @@ incompatible re-initialization, and validates mandatory entries.
 
 ### Task C — Strengthen Source-Denial and Diagnostic Proofs
 
-#### [MODIFY] `phalcom-core/tests/core/modules/canonical_artifact.rs`
+#### [MODIFY] `telos-core/tests/core/modules/canonical_artifact.rs`
 
 **C1 — Source-Bootstrap Denial Hardening**
 
@@ -335,7 +335,7 @@ Existing `fresh_process_source_denied_artifact_compilation` (line ~612). Gaps:
 1. Make SlotMap compilation **mandatory** — `packages/slotmap` absence must fail
    the test, not skip it.
 2. Add **negative control** subprocess: attempt canonical source bootstrap under
-   `PHALCOM_DENY_SOURCE_BOOTSTRAP=1` and assert it fails.
+   `TELOS_DENY_SOURCE_BOOTSTRAP=1` and assert it fails.
 3. Document whether `canonical_universe_program()` and `PreludeTypeMap::canonical_universe()`
    bypass the denial instrumentation.
 
@@ -371,16 +371,16 @@ Strengthen `list_get_returns_inferred_anonymous_variant_union_contract`
 After completing A–C, re-execute the full established test battery:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-type-meta --test allocation_helpers
+RUSTFLAGS='' cargo test -p telos-type-meta --test allocation_helpers
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test artifact-allocation -- \
+RUSTFLAGS='' cargo test -p telos-semantic --test artifact-allocation -- \
   --nocapture --test-threads=1
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact:: \
+RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact:: \
   -- --test-threads=1
 
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-p7-fresh/universe.telosc \
-  RUSTFLAGS='' cargo test -p phalcom-core --test artifact-allocation -- \
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-p7-fresh/universe.telosc \
+  RUSTFLAGS='' cargo test -p telos-core --test artifact-allocation -- \
   --nocapture --test-threads=1
 ```
 
@@ -390,7 +390,7 @@ PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-p7-fresh/universe.telosc \
 
 ### Task E — Operational End-to-End Compiler Validation
 
-#### [MODIFY] `phalcom-core/tests/core/modules/canonical_artifact.rs`
+#### [MODIFY] `telos-core/tests/core/modules/canonical_artifact.rs`
 
 ```rust
 #[test]
@@ -429,7 +429,7 @@ or is explicitly classified against the accepted P7 scope with evidence.
 > Investigation thresholds (not failure thresholds): >15% artifact-load median,
 > >15% peak RSS, >15% warm compile, >5% artifact size change.
 
-#### [MODIFY] `phalcom-core/examples/perf_audit_p7.rs`
+#### [MODIFY] `telos-core/examples/perf_audit_p7.rs`
 
 **R.T6.1 — CSV Escaping**
 
@@ -477,10 +477,10 @@ For each path (source-cold, artifact-cold, artifact-warm):
 
 ```sh
 # Build release harness
-RUSTFLAGS='' cargo build --release -p phalcom-core --example perf_audit_p7
+RUSTFLAGS='' cargo build --release -p telos-core --example perf_audit_p7
 
 # Generate fresh artifact
-PHALCOM_BUILD_UNIVERSE_TELOSC=/tmp/perf003-p7-fresh/universe.telosc \
+TELOS_BUILD_UNIVERSE_TELOSC=/tmp/perf003-p7-fresh/universe.telosc \
   ./target/release/examples/perf_audit_p7 generate
 
 # Cold suite (20 samples)
@@ -535,41 +535,41 @@ git checkout perf/universe-characterization && git status  # must be clean
 cargo fmt --all -- --check
 
 # 2. Compiler workspace
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' cargo check -p telos-semantic
 
 # 3. Artifact serialization
-RUSTFLAGS='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' cargo test -p telos-compiler-artifact
 
 # 4. Semantic tests
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib artifact::
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib canonical_image::
+RUSTFLAGS='' cargo test -p telos-semantic --lib artifact::
+RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_image::
 
 # 5. Allocation helpers
-RUSTFLAGS='' cargo test -p phalcom-type-meta --test allocation_helpers
+RUSTFLAGS='' cargo test -p telos-type-meta --test allocation_helpers
 
 # 6. Semantic artifact allocation
-RUSTFLAGS='' cargo test -p phalcom-semantic --test artifact-allocation -- \
+RUSTFLAGS='' cargo test -p telos-semantic --test artifact-allocation -- \
   --nocapture --test-threads=1
 
 # 7. All canonical artifact integration tests (R.G1–R.G5)
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact:: \
+RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact:: \
   -- --test-threads=1
 
 # 8. Comparator negative tests (Task A)
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parity::
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parity::
 
 # 9. Artifact-allocation with fresh artifact
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-p7-fresh/universe.telosc \
-  RUSTFLAGS='' cargo test -p phalcom-core --test artifact-allocation -- \
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-p7-fresh/universe.telosc \
+  RUSTFLAGS='' cargo test -p telos-core --test artifact-allocation -- \
   --nocapture --test-threads=1
 
 # 10. Linker + match syntax regressions
-RUSTFLAGS='' cargo test -p phalcom-modules --test linker
-RUSTFLAGS='' cargo test -p phalcom-ast --test match_syntax
+RUSTFLAGS='' cargo test -p telos-modules --test linker
+RUSTFLAGS='' cargo test -p telos-ast --test match_syntax
 
 # 11. Broader core (catch cross-cutting regressions)
-RUSTFLAGS='' cargo test -p phalcom-core --test core -- --test-threads=1
+RUSTFLAGS='' cargo test -p telos-core --test core -- --test-threads=1
 ```
 
 **Acceptance Table:**

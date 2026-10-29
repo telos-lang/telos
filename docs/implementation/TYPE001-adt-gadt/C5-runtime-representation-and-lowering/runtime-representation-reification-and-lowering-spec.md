@@ -3,7 +3,7 @@
 
 **Status:** Technical specification / runtime architecture contract  
 **Series:** ADT/GADT + Associated Lookup, Part 4 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified repository branch:** `feat/adts`  
 **Verified repository commit:** `f453a26a0e4e2c97640aeb3ac3cc212d8fb102f0`  
 **Commit subject:** `feat: implement ADT semantic support`  
@@ -185,11 +185,11 @@ frozen dynamic candidate sets
 Option-A reification finalization
 ```
 
-Part 4 must not implement a second version of those algorithms in `phalcom-core`.
+Part 4 must not implement a second version of those algorithms in `telos-core`.
 
 ## 3.5 Current `Value` representation
 
-`phalcom-core/src/value/repr.rs` implements a fixed two-word, 16-byte tagged `Value` with immediate tags for nil/unit/bool/int/float/symbol/object/option state. Heap objects are referenced through non-moving generational handles.
+`telos-core/src/value/repr.rs` implements a fixed two-word, 16-byte tagged `Value` with immediate tags for nil/unit/bool/int/float/symbol/object/option state. Heap objects are referenced through non-moving generational handles.
 
 Consequences:
 
@@ -293,7 +293,7 @@ Representations may share machinery, but no identity may be collapsed simply bec
 
 ## 4.2 Dynamic-language compatibility
 
-Phalcom remains a dynamic language. Static proof enables optimized/direct execution, but lack of proof at a genuinely dynamic boundary does not make runtime execution impossible by definition.
+Telos remains a dynamic language. Static proof enables optimized/direct execution, but lack of proof at a genuinely dynamic boundary does not make runtime execution impossible by definition.
 
 The implementation therefore needs:
 
@@ -405,7 +405,7 @@ VariantId != RuntimeVariantId != CaseDiscriminant
 
 Known direct target:
 
-```phalcom
+```telos
 Option::Some(42)
 System::print("x")
 ```
@@ -448,7 +448,7 @@ No `CaseTypeEnvironment`, type equality proof node, `TypeId`, or inference varia
 
 Once an ADT value exists, ordinary:
 
-```phalcom
+```telos
 value.method(...)
 ```
 
@@ -504,7 +504,7 @@ For one compiled artifact, discriminant mapping must be deterministic from the e
 
 # 9. Runtime Enum and Variant Descriptors
 
-Introduce an internal registry, recommended in `phalcom-core/src/adt.rs`:
+Introduce an internal registry, recommended in `telos-core/src/adt.rs`:
 
 ```rust
 pub struct RuntimeAdtRegistry {
@@ -555,7 +555,7 @@ Every source enum declaration creates one normal runtime class object for ordina
 
 Example:
 
-```phalcom
+```telos
 enum Shape {
     describe -> String { ... }
     @variant Circle(_ radius: Float)
@@ -615,7 +615,7 @@ while static semantic exact-case identity remains independent.
 
 For:
 
-```phalcom
+```telos
 @variant None
 ```
 
@@ -646,7 +646,7 @@ Properties:
 
 For:
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -663,7 +663,7 @@ with an empty payload array.
 
 The two cases are therefore distinguishable even when both carry zero user fields:
 
-```phalcom
+```telos
 Example::None === Example::None     # canonical singleton
 Example::None() === Example::None() # false in the current identity-observable VM
 ```
@@ -676,7 +676,7 @@ A future optimizer may eliminate or coalesce allocation only when it proves iden
 
 For:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -774,7 +774,7 @@ This is a backend policy. It must preserve the same semantic `VariantId`/`ExactC
 
 The bytecode VM already represents all program values through the erased 16-byte `Value`. Therefore:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(10)
 const y: Object = x
 ```
@@ -811,7 +811,7 @@ Case-local methods install on the hidden behavior class associated with `Variant
 
 Ordinary:
 
-```phalcom
+```telos
 shape.area()
 ```
 
@@ -851,7 +851,7 @@ Instead, `ProgramCompiler::compile_analyzed` must project the formal snapshot in
 Create a core-side module such as:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 with:
@@ -967,7 +967,7 @@ Runtime binding of this exact key to a method handle is address linkage, not sem
 
 Source:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -985,7 +985,7 @@ No family object exists on the runtime path.
 
 Source:
 
-```phalcom
+```telos
 System::print("x")
 ```
 
@@ -1022,7 +1022,7 @@ A hit is valid only when `world_version` matches. The cache is non-owning: the l
 
 For:
 
-```phalcom
+```telos
 const p = System::print::(_)
 ```
 
@@ -1041,7 +1041,7 @@ This is safe representation reuse because the semantic target has already been s
 
 For:
 
-```phalcom
+```telos
 const ctor = Option<Int>::Some::(_)
 ```
 
@@ -1139,7 +1139,7 @@ This avoids accidentally specifying `===` identity for family values while keepi
 
 Given:
 
-```phalcom
+```telos
 const f = Option<Int>::Some::*
 const x = f(1)
 ```
@@ -1166,7 +1166,7 @@ It does not query `Option` or associated surfaces.
 
 Given:
 
-```phalcom
+```telos
 f(*args)
 ```
 
@@ -1368,7 +1368,7 @@ The VM is not an access-control resolver for static `::`.
 
 Part 4 adds no editor-owned semantic authority and no new source-resolution algorithm.
 
-- `phalcom-semantic` Part-3 products remain the source of go-to-definition, hover, completion, exact-case presentation, and associated target identity.
+- `telos-semantic` Part-3 products remain the source of go-to-definition, hover, completion, exact-case presentation, and associated target identity.
 - `ModuleLoweringSemantics`, `ExecutableSemanticPool`, `RuntimeEnumId`, `RuntimeVariantId`, and `CaseDiscriminant` are backend/runtime products and must not appear as LSP semantic identities.
 - The source index must continue to attach `VariantId`, `CallableId`, and `AssociatedFamilyId` from formal analysis; it must not inspect runtime descriptors or bytecode to infer a target.
 - Hover for a constructed variant continues to present the semantic exact-case/root type chosen by Part 3, not the hidden runtime behavior class.
@@ -1382,7 +1382,7 @@ Part 6 owns final editor presentation, completion polish, reflection UI, and mig
 
 # 28. Diagnostics and Failure Ownership
 ## 28.1 Semantic user errors
-Missing family/member, inaccessible construction, generic underconstraint, GADT owner conflict, static family call mismatch and similar errors belong to `phalcom-semantic` and must be diagnosed before Part-4 lowering.
+Missing family/member, inaccessible construction, generic underconstraint, GADT owner conflict, static family call mismatch and similar errors belong to `telos-semantic` and must be diagnosed before Part-4 lowering.
 
 ## 28.2 Compiler integration errors
 Add structured compiler errors for impossible handoff failures, e.g.:
@@ -1726,7 +1726,7 @@ Recommended repository checks are listed in the implementation plan.
 
 **Decision:** use hidden final runtime classes solely for ordinary behavior/reflection relationships.
 
-**Rejected:** synthesize source declarations/exact-case nominal classes in `phalcom-semantic`.
+**Rejected:** synthesize source declarations/exact-case nominal classes in `telos-semantic`.
 
 **Rejected:** implement a second tag-aware ordinary method dispatcher.
 
@@ -1742,7 +1742,7 @@ Recommended repository checks are listed in the implementation plan.
 
 **Rejected:** thread the full semantic DB/snapshot into the VM source compiler.
 
-**Rejected:** have `phalcom-core` inspect names/types and re-run associated resolution.
+**Rejected:** have `telos-core` inspect names/types and re-run associated resolution.
 
 ## D04-6 — Exact behavior binding, not ordinary dispatch
 
@@ -1850,4 +1850,4 @@ case_payload_at(value, index)
 physical case descriptor/discriminant
 ```
 
-with exhaustiveness, pattern applicability and GADT proof refinement still wholly owned by `phalcom-semantic`.
+with exhaustiveness, pattern applicability and GADT proof refinement still wholly owned by `telos-semantic`.

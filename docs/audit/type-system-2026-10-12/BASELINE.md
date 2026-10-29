@@ -10,7 +10,7 @@ Rust toolchain: `nightly-2026-07-10` (local `rustc 1.99.0-nightly (1a98b1e13 202
 
 The worktree was already dirty before the audit. Existing user work is present
 in the `LANG007.C4.P7` implementation records and in
-`phalcom-semantic/src/static_eval/{application.rs,error.rs,machine.rs,mod.rs,
+`telos-semantic/src/static_eval/{application.rs,error.rs,machine.rs,mod.rs,
 residual.rs,specialize.rs}` plus the corresponding semantic tests. These files
 are outside the audit's implementation scope and are being preserved.
 
@@ -18,11 +18,11 @@ are outside the audit's implementation scope and are being preserved.
 
 `cargo metadata --format-version 1 --no-deps` reported 16 workspace members:
 
-`phalcom-ast`, `phalcom-common`, `phalcom-type-syntax`, `phalcom-native-meta`,
-`phalcom-native-decl`, `phalcom-native-macros`, `phalcom-native-surface`,
-`phalcom-native-surface-gen`, `phalcom-core`, `phalcom-repl`, `phalcom-lsp`,
-`phalcom-modules`, `phalcom-semantic`, `phalcom-test-support`,
-`phalcom-diagnostics`, and `phalcom-type-meta`.
+`telos-ast`, `telos-common`, `telos-type-syntax`, `telos-native-meta`,
+`telos-native-decl`, `telos-native-macros`, `telos-native-surface`,
+`telos-native-surface-gen`, `telos-core`, `telos-repl`, `telos-lsp`,
+`telos-modules`, `telos-semantic`, `telos-test-support`,
+`telos-diagnostics`, and `telos-type-meta`.
 
 ## Commands and results
 

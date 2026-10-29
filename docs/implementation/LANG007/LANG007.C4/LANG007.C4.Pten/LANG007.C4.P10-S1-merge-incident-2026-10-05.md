@@ -7,7 +7,7 @@
 - Plans: `LANG007.C4.P4` and `LANG007.C4.P10`
 - Trigger: user-directed consolidation of interrupted P4 work with the P10
   worktree into `main`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Main before merge: `18750433`
 - P10 source head: `46d00056`
 - Merge commit: `58a4a5db7e86843a13da38c2607bc78d0ea5cb03`
@@ -37,7 +37,7 @@ ignored local workspace data.
 
 The three-way merge found:
 
-1. `phalcom-semantic/src/checker/context.rs`: P4 changed stable Record-row
+1. `telos-semantic/src/checker/context.rs`: P4 changed stable Record-row
    lacks from names to `FieldKey`; P10 added `expected_kinded_return`. The
    resolved file preserves both independent changes and all constructor/clone
    propagation.
@@ -60,7 +60,7 @@ blocker. T6 was not implemented as part of this merge.
 ## 5. Compile failures and corrections
 
 The first merged check identified four stale consumers in
-`phalcom-core/src/modules/semantic_lowering.rs`. The adapter now compares
+`telos-core/src/modules/semantic_lowering.rs`. The adapter now compares
 canonical `FieldKey` values, traverses the new anonymous-tail key/value types,
 and exits the optimization path if a row key is not a Symbol. This preserves
 the existing lowering contract and does not create a second name conversion.
@@ -75,9 +75,9 @@ integration target compiled successfully.
 
 ## 6. Verification evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core --message-format=short` — passed after the core adapter.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --no-run -p phalcom-semantic --test semantic --message-format=short` — passed after fixture migration.
-- `cargo test -p phalcom-ast record_field_key -- --nocapture` — 6 passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core --message-format=short` — passed after the core adapter.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --no-run -p telos-semantic --test semantic --message-format=short` — passed after fixture migration.
+- `cargo test -p telos-ast record_field_key -- --nocapture` — 6 passed.
 - Semantic focused tests passed: `foundations::field_keys` (7),
   `foundations::record_row_materialization` (3),
   `foundations::record_row_inference` (6), `advanced::record_rows` (12),

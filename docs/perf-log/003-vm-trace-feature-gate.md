@@ -11,7 +11,7 @@ Closes the "Tier 1 — tracing span (~18.3% arith)" candidate that
 `vm_opcode` span + `.enter()` guard, and three `debug!`s dumping stack state. The
 span at `dispatch.rs:403` was the only `span!` in the workspace.
 
-`bin/phalcom/main.rs:15` already pins every subscriber to `LevelFilter::OFF`, so
+`bin/telos/main.rs:15` already pins every subscriber to `LevelFilter::OFF`, so
 **no trace output was ever emitted** — and the loop paid for it anyway. This is the
 point worth carrying forward: a runtime filter suppresses *output*, not the
 *instructions* the compiler must emit at each callsite. No subscriber setting can
@@ -57,7 +57,7 @@ only the span would have recovered half the win.**
 
 ## The cut
 
-A `vm-trace` Cargo feature (`phalcom-core/Cargo.toml`), off by default, gating all
+A `vm-trace` Cargo feature (`telos-core/Cargo.toml`), off by default, gating all
 four callsites plus the now-conditional `use tracing::{debug, span, Level}` import.
 
 ```rust
@@ -72,7 +72,7 @@ let _opcode_span = {
 `tracing` stays a **hard dependency** — the compiler and `vm/api.rs` instrument cold
 paths, where this cost does not arise. `tracing/release_max_level_off` would have
 been a one-line alternative but was rejected: Cargo feature unification would force
-it on every downstream consumer of `phalcom-core` as a library.
+it on every downstream consumer of `telos-core` as a library.
 
 ## Result
 
@@ -81,7 +81,7 @@ it on every downstream consumer of `phalcom-core` as a library.
 | `arith_send` 5M, whole-process, min of 14 | 1.124 s | 0.936 s | **−16.7%** |
 | same, median of 14 | 1.181 s | 0.986 s | −16.5% |
 
-Golden diff: **none** — all three `benchmarks/vm/*.ph` byte-identical before/after.
+Golden diff: **none** — all three `benchmarks/vm/*.telos` byte-identical before/after.
 `cargo test --workspace`: 239 passed, 0 failed. Both feature states build clean.
 
 **Skynet: no win measurable — and `real` is the wrong instrument for it.** A 3-pair

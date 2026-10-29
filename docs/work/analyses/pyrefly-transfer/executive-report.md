@@ -1,8 +1,8 @@
-# Pyrefly transfer: executive report for Phalcom
+# Pyrefly transfer: executive report for Telos
 
 ## Executive decision
 
-Phalcom should adopt Pyrefly's semantic-engine shape as the performance foundation for formal typing:
+Telos should adopt Pyrefly's semantic-engine shape as the performance foundation for formal typing:
 
 1. Stable semantic IDs and dense indexed tables.
 2. A staged module pipeline: load, parse, export/surface, bind/flow, solve.
@@ -13,7 +13,7 @@ Phalcom should adopt Pyrefly's semantic-engine shape as the performance foundati
 7. A bounded constraint/worklist solver with explicit SCC handling and a narrow semantic-order boundary.
 8. LSP and CLI as clients of one semantic snapshot.
 
-Do not copy Pyrefly's Python type semantics wholesale. Do not put type metadata into Phalcom selector identity, method lookup, inline-cache identity, or runtime dispatch. Do not treat every unresolved fact as `Dynamic`, or every solver limit as a valid type result. Transfer the control flow, data ownership, caching, and proof-state distinctions.
+Do not copy Pyrefly's Python type semantics wholesale. Do not put type metadata into Telos selector identity, method lookup, inline-cache identity, or runtime dispatch. Do not treat every unresolved fact as `Dynamic`, or every solver limit as a valid type result. Transfer the control flow, data ownership, caching, and proof-state distinctions.
 
 ## What makes Pyrefly fast
 
@@ -34,11 +34,11 @@ No single item explains performance. Rust removes interpreter overhead and makes
 
 ### Efficiency decomposition
 
-| Layer | Pyrefly mechanism | Performance effect | Phalcom transfer |
+| Layer | Pyrefly mechanism | Performance effect | Telos transfer |
 |---|---|---|---|
 | Identity | `Idx<K>`, `NonZeroU32`, typed indexes | Small keys, dense lookup, fewer string/hash operations | Add typed IDs for modules, declarations, bindings, queries, constraints, and expressions. |
 | Storage | `IndexMap<K, V>` over vectors, `Arc`, `ArcSwap` | O(1) indexed access and cheap immutable sharing | Extend current `TypeStore`, `SemanticSnapshot`, and worker candidate model rather than adding global locks. |
-| Module work | Load → AST → exports → answers → solutions | Reuses completed stages and parallelizes independent work | Make module products explicit in `phalcom-semantic`; keep VM execution out of checking. |
+| Module work | Load → AST → exports → answers → solutions | Reuses completed stages and parallelizes independent work | Make module products explicit in `telos-semantic`; keep VM execution out of checking. |
 | Dependency tracking | Export/name/type/metadata/class/type-alias keys | Avoids rebuilding unaffected reverse dependencies | Replace broad file invalidation with module-plus-declaration/callable frontiers. |
 | Query calculation | `NotCalculated` / `Calculating` / `Calculated`, cycle-aware cells | Avoids duplicate publication and deadlock; supports recursion | Add safe answer cells with generation and cancellation state. |
 | Recursive solving | `Type::Var` placeholders, SCC batches, previous answers | Terminates mutually recursive analysis and warm-starts rechecks | Add explicit recursive variables and fixed-point statuses; never silently widen recursion to `Dynamic`. |
@@ -52,19 +52,19 @@ No single item explains performance. Rust removes interpreter overhead and makes
 
 **OBSERVED / PYREFLY.** The official architecture describes three major semantic stages: exports, bindings/scope/flow, and solving bindings with cross-module dependencies. It explicitly chooses module-level incrementality and parallelism because large strongly connected components are normal in Python projects. Pyrefly's architecture document says it does not model every identifier as an independently recomputed Salsa/Rust Analyzer-style query.
 
-This is important for Phalcom. Maximum granularity is not maximum speed. A useful split is:
+This is important for Telos. Maximum granularity is not maximum speed. A useful split is:
 
 - module-level products for parsing, exports, declarations, and dependency scheduling;
 - declaration/callable-level products for body facts and summaries;
 - expression-level calculations only while a query is active, unless measurements prove persistence worthwhile.
 
-That hybrid matches Phalcom's current `SemanticEngine`, which already builds candidate state, computes affected closures, and publishes immutable maps after cancellation checks.
+That hybrid matches Telos's current `SemanticEngine`, which already builds candidate state, computes affected closures, and publishes immutable maps after cancellation checks.
 
 ### 2. Staged products are explicit cache boundaries
 
 **OBSERVED / PYREFLY.** `Steps` stores load, AST, exports, answers, and solutions independently. Each stage is published through immutable shared storage. The reader protocol uses acquire/release ordering around the current step and checked epoch. This is more than a cache: it defines which intermediate semantic products are valid and which later products depend on them.
 
-**TRANSFER / PHALCOM.** Make the same boundaries visible in Phalcom. A source edit should be classified before analysis:
+**TRANSFER / TELOS.** Make the same boundaries visible in Telos. A source edit should be classified before analysis:
 
 ```text
 body-only edit
@@ -78,26 +78,26 @@ core/native/runtime contract edit
   -> invalidate the relevant project-wide contract frontier
 ```
 
-Current Phalcom already has `SourceChangeKind`, callable dependency frontiers, deterministic queues, generation snapshots, and product reuse accounting. Formal typing should consume this infrastructure instead of inventing a parallel invalidation system in LSP.
+Current Telos already has `SourceChangeKind`, callable dependency frontiers, deterministic queues, generation snapshots, and product reuse accounting. Formal typing should consume this infrastructure instead of inventing a parallel invalidation system in LSP.
 
 ### 3. Calculation cells solve publication and recursion separately from dependency invalidation
 
 **OBSERVED / PYREFLY.** `Calculation<T>` has an atomic status, a write-once result, a condition variable for commit coordination, and thread-local tracking of calculations currently being evaluated. Same-thread recursive entry returns no completed result; mutually recursive calculations can be evaluated by different threads without waiting into a deadlock. `AnswerSlot<T>` uses pending and published pointer states with an acquire fence and first-writer-wins publication.
 
-These are low-level synchronization mechanisms. They do not decide whether a source file is stale. Pyrefly has separate module dependency state for that. Phalcom should retain this separation:
+These are low-level synchronization mechanisms. They do not decide whether a source file is stale. Pyrefly has separate module dependency state for that. Telos should retain this separation:
 
 - invalidation decides whether an answer is eligible for reuse;
 - a query cell decides whether an eligible answer is available or currently being calculated;
 - the solver decides what a recursive or incomplete answer means;
 - the publisher decides when a generation becomes visible.
 
-Do not import unsafe once-publication code into Phalcom as a first step. Start with safe `Arc`/lock-free-read or worker-owned cells, measure, then isolate any unsafe optimization behind tested invariants.
+Do not import unsafe once-publication code into Telos as a first step. Start with safe `Arc`/lock-free-read or worker-owned cells, measure, then isolate any unsafe optimization behind tested invariants.
 
 ### 4. TypeHeap is a seam, not proof that all types are arena interned
 
 **OBSERVED / PYREFLY.** At the pinned commit, `TypeHeap` provides constructors and a heap identity check, but the current implementation still returns boxed type values. The file describes a future arena direction. The type representation is large and solver-oriented; it is not a simple universal `TypeId` arena already completed.
 
-**TRANSFER / PHALCOM.** Phalcom already has a stronger current starting point in `TypeStore`: `TypeId`, hash-consing, a `Vec<TypeData>`, a reverse `HashMap`, and normalized flat unions. The next move is not “replace it with Pyrefly's arena.” The next move is:
+**TRANSFER / TELOS.** Telos already has a stronger current starting point in `TypeStore`: `TypeId`, hash-consing, a `Vec<TypeData>`, a reverse `HashMap`, and normalized flat unions. The next move is not “replace it with Pyrefly's arena.” The next move is:
 
 - define snapshot/session ownership for interned types;
 - keep `TypeId` compact and generation-scoped where necessary;
@@ -117,13 +117,13 @@ Pyrefly does not have one universal canonicalization pass. It has several smalle
 - dependency keys that distinguish name existence, metadata, type, class, alias, and wildcard facts;
 - pointer identity for cheap reuse checks, not semantic equality.
 
-Phalcom should copy this layering. A single “normalize everything” routine would blur semantic boundaries and make dynamic language features harder to represent.
+Telos should copy this layering. A single “normalize everything” routine would blur semantic boundaries and make dynamic language features harder to represent.
 
 ### 6. Constraint solving is bounded semantic work, not a generic hash map substitution
 
 **OBSERVED / PYREFLY.** Pyrefly separates lookup of Python semantic facts from the subset/constraint solver through `TypeOrder`. Its solver stores variables and bounds, supports snapshots and unification, and uses answer lookup rather than embedding module resolution in every type relation. The alternate answer solver detects cycles, records SCC state, uses placeholders, retains previous answers for warm starts, and applies demotion guards.
 
-**CURRENT / PHALCOM.** Phalcom's experimental `LocalConstraintSolver` already has equality, subtype, member constraints, substitutions, and recursive substitution over composites. It is a useful seed, but it is not yet a complete incremental solver: member constraints are delegated, there is no demonstrated occurs check, constraints have limited provenance, and solving is sequential rather than a dependency-aware worklist/SCC process.
+**CURRENT / TELOS.** Telos's experimental `LocalConstraintSolver` already has equality, subtype, member constraints, substitutions, and recursive substitution over composites. It is a useful seed, but it is not yet a complete incremental solver: member constraints are delegated, there is no demonstrated occurs check, constraints have limited provenance, and solving is sequential rather than a dependency-aware worklist/SCC process.
 
 The transfer target is a staged solver with explicit outcomes:
 
@@ -138,11 +138,11 @@ BudgetExceeded
 Cancelled
 ```
 
-`BudgetExceeded` must not masquerade as `Dynamic`, and `BlockedByDynamicBoundary` must not be reported as a proven type. This preserves Phalcom's existing distinction between `Known`, `Unknown`, and `Dynamic` evidence.
+`BudgetExceeded` must not masquerade as `Dynamic`, and `BlockedByDynamicBoundary` must not be reported as a proven type. This preserves Telos's existing distinction between `Known`, `Unknown`, and `Dynamic` evidence.
 
 ## Performance evidence and limits
 
-The Pyrefly project reports very strong benchmark numbers, including roughly 1.85M lines/second in its README and large wins over other Python checkers in its speed-and-memory comparison. The comparison reports no cache between benchmark runs and cites examples such as pandas and scipy. These are vendor-maintained measurements, not Phalcom acceptance criteria. They depend on checker version, repository shape, Python features, hardware, configuration, and maturity.
+The Pyrefly project reports very strong benchmark numbers, including roughly 1.85M lines/second in its README and large wins over other Python checkers in its speed-and-memory comparison. The comparison reports no cache between benchmark runs and cites examples such as pandas and scipy. These are vendor-maintained measurements, not Telos acceptance criteria. They depend on checker version, repository shape, Python features, hardware, configuration, and maturity.
 
 The official diagnostic-performance report describes an improvement from approximately 3.6 seconds to under 200ms in an M4 workload after combining finer-grained type dependency tracking with streamed diagnostics and separated recheck/LSP execution. It also reports typical in-editor rechecks under 10ms for common edits. Treat these as evidence that invalidation and scheduling dominate interactive latency, not as universal guarantees.
 
@@ -156,13 +156,13 @@ Pyrefly also documents where it pays cost:
 - complexity caps trade precision for bounded time and memory;
 - parallel duplicate calculations can be acceptable when avoiding cross-thread deadlock.
 
-Phalcom should publish its own baseline before claiming speed improvements. Required measurements are listed in the implementation breakdown.
+Telos should publish its own baseline before claiming speed improvements. Required measurements are listed in the implementation breakdown.
 
-## Transfer to Phalcom's type philosophy
+## Transfer to Telos's type philosophy
 
 ### Keep semantic layers distinct
 
-Phalcom needs at least these distinct notions:
+Telos needs at least these distinct notions:
 
 | Notion | Meaning | Must not be conflated with |
 |---|---|---|
@@ -190,7 +190,7 @@ The implementation should not use one `is_compatible` predicate for every questi
 - runtime-class compatibility;
 - dispatch availability.
 
-Variance must be explicit. Current experimental Phalcom applied types recurse covariantly; that is acceptable as a seed for simple containers but not a final generic model. Callable parameters are contravariant and results covariant; method/field mutability and protocol rules need their own policy.
+Variance must be explicit. Current experimental Telos applied types recurse covariantly; that is acceptable as a seed for simple containers but not a final generic model. Callable parameters are contravariant and results covariant; method/field mutability and protocol rules need their own policy.
 
 ### Preserve provenance and authority
 
@@ -253,7 +253,7 @@ The type store and relation engine sit below the query layer as reusable semanti
 
 ### Highest return
 
-1. Formalize current Phalcom type identity, evidence, relation names, and selector independence.
+1. Formalize current Telos type identity, evidence, relation names, and selector independence.
 2. Make `TypeStore` canonical, deterministic, snapshot-aware, and measurable.
 3. Move semantic checking onto staged source/module products rather than VM execution.
 4. Add query cells and explicit recursive/budget outcomes.
@@ -276,7 +276,7 @@ These can improve throughput, but only after semantic invariants and cache hit r
 
 | Risk | Failure mode | Countermeasure |
 |---|---|---|
-| Python semantic mismatch | Phalcom adopts rules for Python objects, imports, or protocols that do not fit message sends, families, reflection, or open classes | Transfer mechanisms; specify Phalcom relations independently. |
+| Python semantic mismatch | Telos adopts rules for Python objects, imports, or protocols that do not fit message sends, families, reflection, or open classes | Transfer mechanisms; specify Telos relations independently. |
 | Selector contamination | Type annotations become part of method identity or dispatch | Keep `Selector`, `CallableId`, method tables, and inline caches type-independent. |
 | Unsound widening | Solver limits turn into false certainty | Preserve `Unknown`, `Dynamic`, `BudgetExceeded`, and evidence authority. |
 | Cache poisoning | Stale answers survive source/core/native changes | Generation-tag every product and track semantic revision dependencies. |
@@ -289,4 +289,4 @@ These can improve throughput, but only after semantic invariants and cache hit r
 
 ## Bottom line
 
-Phalcom should become a semantic knowledge engine with a formal type checker, not a slower VM pass with annotations bolted on. Pyrefly's transferable genius is disciplined reuse: represent facts cheaply, compute only demand-relevant work, publish coherent results, retain enough provenance to explain uncertainty, and cap pathological complexity. The implementation breakdown turns that principle into Phalcom-specific phases and acceptance gates.
+Telos should become a semantic knowledge engine with a formal type checker, not a slower VM pass with annotations bolted on. Pyrefly's transferable genius is disciplined reuse: represent facts cheaply, compute only demand-relevant work, publish coherent results, retain enough provenance to explain uncertainty, and cap pathological complexity. The implementation breakdown turns that principle into Telos-specific phases and acceptance gates.

@@ -17,8 +17,8 @@ deferred_reason: null
 ## Runtime module/package objects, export namespaces, graph-driven initialization, execution, CLI integration, failure semantics, migration, and performance verification
 
 **Scope:** implementation work
-**Target:** Phalcom first-version static module/package/project system
-**Repository:** `aureat/phalcom-lang`
+**Target:** Telos first-version static module/package/project system
+**Repository:** `aureat/telos-lang`
 **Repository snapshot inspected:** `ed841918546610752ec0b1d3f7b1ffa6b2056006` (`main`)
 **Depends on:** Part I and Part II
 
@@ -52,7 +52,7 @@ The runtime does **not**:
 - discover dependencies;
 - compile imported modules on demand;
 - tolerate cyclic initialization through partial modules;
-- execute `package.ph` merely because it is an ancestor;
+- execute `.telos` merely because it is an ancestor;
 - attach runtime decorators to modules/packages;
 - run compile-time module/package expanders;
 - create a second `__main__` identity.
@@ -65,7 +65,7 @@ This is the payoff of the static design: the VM receives indexes and handles, no
 
 Repository anchors at the inspected snapshot:
 
-## 2.1 `phalcom-core/src/interpret.rs`
+## 2.1 `telos-core/src/interpret.rs`
 
 Current functions:
 
@@ -90,7 +90,7 @@ Current functions:
 
 The new design deletes steps 1–6 from runtime import behavior.
 
-## 2.2 `phalcom-core/src/universe/mod.rs`
+## 2.2 `telos-core/src/universe/mod.rs`
 
 Current:
 
@@ -104,7 +104,7 @@ Remove this field from `Universe`.
 
 `Universe` should describe the kernel/core object universe, not be the user program's module loader.
 
-## 2.3 `phalcom-core/src/vm/mod.rs`
+## 2.3 `telos-core/src/vm/mod.rs`
 
 Current fields:
 
@@ -118,7 +118,7 @@ are insufficient or obsolete for semantic project module identity.
 
 Replace with a dedicated runtime module registry keyed by semantic `ModuleId`.
 
-## 2.4 `phalcom-core/src/vm/api.rs`
+## 2.4 `telos-core/src/vm/api.rs`
 
 Current anchors:
 
@@ -130,7 +130,7 @@ Current anchors:
 
 Refactor APIs to operate on module handles/semantic ids rather than globally unique name symbols.
 
-## 2.5 `phalcom-core/src/heap/module.rs`
+## 2.5 `telos-core/src/heap/module.rs`
 
 Current `ModuleObject` contains:
 
@@ -144,13 +144,13 @@ Current `ModuleObject` contains:
 
 Keep the useful compact slot representation, but split semantic identity/source/public-export metadata from internal globals.
 
-## 2.6 `phalcom-core/src/primitive/module.rs`
+## 2.6 `telos-core/src/primitive/module.rs`
 
 Current `Module#doesNotUnderstand` treats **every module global** as an externally reachable member.
 
 That conflicts with private-by-default exports and must change.
 
-## 2.7 `phalcom-core/src/primitive/attribute.rs`
+## 2.7 `telos-core/src/primitive/attribute.rs`
 
 Current `Object#__attach`, `__attributes`, `__freezeAttributes` accept `Object::Module`.
 
@@ -164,9 +164,9 @@ Add a kernel `Package` class as a subclass of `Module`.
 
 Modify:
 
-- `phalcom-core/src/universe/core_classes.rs`
-- `phalcom-core/src/universe/primitives.rs`
-- `phalcom-core/src/universe/invariants.rs`
+- `telos-core/src/universe/core_classes.rs`
+- `telos-core/src/universe/primitives.rs`
+- `telos-core/src/universe/invariants.rs`
 - relevant bootstrap/table/invariant tests.
 
 Create after `Module`:
@@ -198,7 +198,7 @@ pub enum ModuleKind {
 
 to `ModuleObject`.
 
-Then change `Value::class` in `phalcom-core/src/value/mod.rs`:
+Then change `Value::class` in `telos-core/src/value/mod.rs`:
 
 ```rust
 Object::Module(module) => match module.kind {
@@ -215,13 +215,13 @@ Because `Package < Module`, module class-side or inherited protocol behavior rem
 
 # 4. Refactor `ModuleObject`
 
-Modify `phalcom-core/src/heap/module.rs`.
+Modify `telos-core/src/heap/module.rs`.
 
 Recommended shape:
 
 ```rust
 pub struct ModuleObject {
-    pub id: phalcom_modules::ModuleId,
+    pub id: telos_modules::ModuleId,
     pub kind: ModuleKind,
 
     // Diagnostic/source data, not identity.
@@ -263,13 +263,13 @@ unless another non-module use specifically needs them. Class/method attributes s
 
 Retire the old process-global numeric `heap::module::ModuleId` alias and `next_module_id`.
 
-Semantic module identity is `phalcom_modules::ModuleId`.
+Semantic module identity is `telos_modules::ModuleId`.
 
 ---
 
 # 5. Runtime binding reference
 
-Implement in `phalcom-core/src/modules/linkage.rs` or `heap/module.rs`:
+Implement in `telos-core/src/modules/linkage.rs` or `heap/module.rs`:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -319,7 +319,7 @@ pub enum RuntimeLinkedRead {
 
 Store in the importing `ModuleObject` as an indexed boxed slice.
 
-`Bytecode::GetLinked(u16)` in `phalcom-core/src/vm/dispatch.rs`:
+`Bytecode::GetLinked(u16)` in `telos-core/src/vm/dispatch.rs`:
 
 ```text
 current closure
@@ -415,7 +415,7 @@ without future kernel `Module` methods stealing those names.
 
 Therefore module/package export dispatch must run **before ordinary instance-side method lookup** for user sends.
 
-Modify the common send path in `phalcom-core/src/vm/dispatch.rs`, near `invoke_dynamic_selector`, by adding:
+Modify the common send path in `telos-core/src/vm/dispatch.rs`, near `invoke_dynamic_selector`, by adding:
 
 ```rust
 fn try_module_export_send(
@@ -441,14 +441,14 @@ Then normal `Module`/`Package` instance methods are fallback behavior only when 
 
 Move administrative/reflection APIs to class-side/external reflection forms, e.g. conceptually:
 
-```phalcom
+```telos
 Module.identityOf(module)
 Module.metadataOf(module)
 ```
 
 rather than `module.identity`, so the kernel does not consume application export names.
 
-After this change, `phalcom-core/src/primitive/module.rs::module_does_not_understand` no longer needs to be the export lookup mechanism. Simplify/remove its special global-table behavior.
+After this change, `telos-core/src/primitive/module.rs::module_does_not_understand` no longer needs to be the export lookup mechanism. Simplify/remove its special global-table behavior.
 
 ---
 
@@ -462,7 +462,7 @@ No `Attribute` instance is constructed.
 No `Object#__attach` is called.
 No module initializer code is generated.
 
-Modify `phalcom-core/src/primitive/attribute.rs`:
+Modify `telos-core/src/primitive/attribute.rs`:
 
 Current accepted receiver kinds:
 
@@ -501,7 +501,7 @@ Metadata conversion to surface values happens on query, not during module initia
 Create:
 
 ```text
-phalcom-core/src/modules/registry.rs
+telos-core/src/modules/registry.rs
 ```
 
 ```rust
@@ -553,7 +553,7 @@ Do not key registry by source path or display-name `Symbol`.
 Create:
 
 ```text
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/materialize.rs
 ```
 
 API:
@@ -648,10 +648,10 @@ Resolution may have parsed/read their static `expose` surfaces. Runtime does not
 Example:
 
 ```text
-geometry/package.ph
+geometry/.telos
     re-exports point/vector/shapes
 
-geometry/point.ph
+geometry/point.telos
     small leaf
 ```
 
@@ -668,7 +668,7 @@ This avoids the original spec's eager façade traversal.
 Create:
 
 ```text
-phalcom-core/src/modules/initialize.rs
+telos-core/src/modules/initialize.rs
 ```
 
 The `CompiledProgram` already contains a topological initialization order.
@@ -862,7 +862,7 @@ For an entry module, that same top-level code is the application entry execution
 
 There is no hidden:
 
-```phalcom
+```telos
 main(args)
 ```
 
@@ -874,7 +874,7 @@ Process arguments remain a standard-runtime concern.
 
 # 21. CLI entry classification
 
-Refactor `phalcom-core/bin/phalcom/cli.rs::cmd_run`.
+Refactor `telos-core/bin/telos/cli.rs::cmd_run`.
 
 Current path:
 
@@ -917,12 +917,12 @@ Directory containing `project.toml`:
 
 ## 21.3 Package directory target
 
-Directory containing `package.ph` but not selected as project:
+Directory containing `.telos` but not selected as project:
 
-- require direct child `main.ph`;
+- require direct child `main.telos`;
 - entry = `<package>.main`.
 
-Do not execute `package.ph` as package-directory entry.
+Do not execute `.telos` as package-directory entry.
 
 ## 21.4 File target
 
@@ -936,9 +936,9 @@ else standalone module
 
 Compute canonical logical identity before compilation.
 
-## 21.5 Explicit `package.ph`
+## 21.5 Explicit `.telos`
 
-Selecting `package.ph` explicitly selects the package module itself as entry. This is distinct from running the package directory.
+Selecting `.telos` explicitly selects the package module itself as entry. This is distinct from running the package directory.
 
 ---
 
@@ -952,7 +952,7 @@ namespace = "app"
 entry = "app.cli"
 ```
 
-`phalcom run` from project (or equivalent current CLI invocation) runs `app.cli`.
+`telos run` from project (or equivalent current CLI invocation) runs `app.cli`.
 
 Validation before runtime:
 
@@ -972,9 +972,9 @@ Given:
 
 ```text
 tools/
-├── package.ph
-├── main.ph
-└── commands.ph
+├── .telos
+├── main.telos
+└── commands.telos
 ```
 
 running package directory selects:
@@ -983,11 +983,11 @@ running package directory selects:
 tools.main
 ```
 
-`tools/package.ph` is **not** automatically initialized merely because it is the containing package.
+`tools/.telos` is **not** automatically initialized merely because it is the containing package.
 
 If `tools.main` needs façade exports, it explicitly imports:
 
-```phalcom
+```telos
 from . import SomeBinding
 ```
 
@@ -1030,7 +1030,7 @@ Preserve this path.
 Display should use logical module name plus source path where appropriate:
 
 ```text
-app.geometry.point (/home/x/project/src/geometry/point.ph)
+app.geometry.point (/home/x/project/src/geometry/point.telos)
 ```
 
 but never use the path as registry identity.
@@ -1147,7 +1147,7 @@ The class hierarchy exists for type/reflection/dispatch semantics, not user allo
 
 Examples:
 
-```phalcom
+```telos
 import geometry as Geometry
 
 Geometry.Point
@@ -1182,7 +1182,7 @@ Two access routes must be semantically equal.
 
 Static known alias:
 
-```phalcom
+```telos
 import .base as base
 base.Shape
 ```
@@ -1191,7 +1191,7 @@ Part II may compile direct `GetLinked` for `Shape`.
 
 Dynamic module value:
 
-```phalcom
+```telos
 const m = chooseModule()
 m.Shape
 ```
@@ -1216,7 +1216,7 @@ If implemented in v1, add class-side primitive(s) rather than instance getter na
 
 Example conceptual surface:
 
-```phalcom
+```telos
 Module.metadataOf(m)
 ```
 
@@ -1309,17 +1309,17 @@ Tree:
 geometry/
 ├── project.toml
 └── src/
-    ├── package.ph
-    ├── point.ph
-    ├── vector.ph
+    ├── .telos
+    ├── point.telos
+    ├── vector.telos
     └── internal/
-        ├── package.ph
-        └── cache.ph
+        ├── .telos
+        └── cache.telos
 ```
 
-Root `package.ph`:
+Root `.telos`:
 
-```phalcom
+```telos
 expose .point
 expose .vector
 
@@ -1327,9 +1327,9 @@ export Point from .point
 export Vector from .vector
 ```
 
-`point.ph`:
+`point.telos`:
 
-```phalcom
+```telos
 class Point {
 }
 
@@ -1338,7 +1338,7 @@ export Point
 
 External:
 
-```phalcom
+```telos
 import geometry
 from geometry import Point
 import geometry.point
@@ -1348,7 +1348,7 @@ works.
 
 External:
 
-```phalcom
+```telos
 import geometry.internal.cache
 ```
 
@@ -1356,15 +1356,15 @@ fails at static path visibility.
 
 Direct leaf import:
 
-```phalcom
+```telos
 import geometry.point
 ```
 
-does **not** execute root `geometry/package.ph`.
+does **not** execute root `geometry/.telos`.
 
 Root façade import:
 
-```phalcom
+```telos
 import geometry
 ```
 
@@ -1374,9 +1374,9 @@ initializes runtime dependencies required by the façade re-exports before the r
 
 # 36. Live selective import example
 
-`settings.ph`:
+`settings.telos`:
 
-```phalcom
+```telos
 let mode = "development"
 export mode
 
@@ -1391,7 +1391,7 @@ export SettingsControl
 
 consumer:
 
-```phalcom
+```telos
 from .settings import mode, SettingsControl
 
 System.print(mode)
@@ -1417,7 +1417,7 @@ No copied snapshot.
 
 Attempt:
 
-```phalcom
+```telos
 mode = "test"
 ```
 
@@ -1427,9 +1427,9 @@ is compile-time illegal because import binding is immutable.
 
 # 37. Runtime initialization cycle example
 
-`a.ph`:
+`a.telos`:
 
-```phalcom
+```telos
 from .b import B
 
 class A {
@@ -1438,9 +1438,9 @@ class A {
 export A
 ```
 
-`b.ph`:
+`b.telos`:
 
-```phalcom
+```telos
 from .a import A
 
 class B {
@@ -1467,7 +1467,7 @@ This distinction must remain visible in compiler diagnostics.
 
 Old:
 
-```phalcom
+```telos
 System.print("before")
 import .point
 System.print("after")
@@ -1477,7 +1477,7 @@ is no longer legal because import is outside the preamble.
 
 Valid:
 
-```phalcom
+```telos
 import .point
 
 System.print("before")
@@ -1496,7 +1496,7 @@ After the change, source imports should not appear as `IMPORT` bytecodes.
 
 For:
 
-```phalcom
+```telos
 from .point import Point
 
 const p = Point.new()
@@ -1521,8 +1521,8 @@ Moving registry ownership from `Universe` to `VM` changes roots.
 
 Update:
 
-- `phalcom-core/src/vm/gc.rs`
-- `phalcom-core/src/heap/trace.rs`
+- `telos-core/src/vm/gc.rs`
+- `telos-core/src/heap/trace.rs`
 - `Universe::each_handle`
 - any root census docs/tests.
 
@@ -1561,7 +1561,7 @@ Do not retain `VM::import_module` solely for the REPL.
 
 # 42. `Interpreter` refactor
 
-`phalcom-core/src/interpret.rs` should stop owning import path resolution.
+`telos-core/src/interpret.rs` should stop owning import path resolution.
 
 Recommended responsibilities after refactor:
 
@@ -1605,7 +1605,7 @@ Recommended:
 ```text
 VM::new()
   → bootstrap core synthetic ModuleId
-  → install kernel classes/primitives/core.ph
+  → install kernel classes/primitives/core.telos
   → user CompiledProgram materialization later
 ```
 
@@ -1637,7 +1637,7 @@ This is why physical source canonicalization remains outside `ModuleId`.
 
 Physical U15 import:
 
-```phalcom
+```telos
 import "./geometry/point" as Point
 ```
 
@@ -1645,7 +1645,7 @@ must fail parsing or a migration diagnostic.
 
 If implementing targeted migration diagnostics, suggest:
 
-```phalcom
+```telos
 import .geometry.point as Point
 ```
 
@@ -1665,7 +1665,7 @@ external deep import of private path
 unknown export
     → name exists but is private / truly missing distinction
 
-package directory without main.ph
+package directory without main.telos
     → PackageNotExecutableError
 ```
 
@@ -1678,7 +1678,7 @@ Current original specification expected running nested modules to initialize pac
 Selecting:
 
 ```text
-src/tools/demo.ph
+src/tools/demo.telos
 ```
 
 resolves `app.tools.demo`.
@@ -1694,8 +1694,8 @@ The fact that `app` and `app.tools` package sources exist is resolution metadata
 Required:
 
 1. running project manifest entry `app.cli` and importing `app.cli` refer to same semantic `ModuleId`;
-2. direct `tools/main.ph` and package-directory execution select same `tools.main`;
-3. explicit `tools/package.ph` selects `tools` package module, not `tools.main`;
+2. direct `tools/main.telos` and package-directory execution select same `tools.main`;
+3. explicit `tools/.telos` selects `tools` package module, not `tools.main`;
 4. moving project checkout preserves logical identities;
 5. renaming standalone package directory changes standalone identity;
 6. consumer dependency alias change does not change dependency `ModuleId`;
@@ -1729,7 +1729,7 @@ No registry key should depend on alias spelling.
 
 Create a module exporting names that collide with core protocol selectors:
 
-```phalcom
+```telos
 const name = "exported-name"
 const hash = 42
 export name, hash
@@ -1737,7 +1737,7 @@ export name, hash
 
 Verify:
 
-```phalcom
+```telos
 m.name
 m.hash
 ```
@@ -1756,7 +1756,7 @@ Compile-time should catch most direct private access, but dynamic module values 
 
 Given:
 
-```phalcom
+```telos
 const hidden = 1
 const visible = 2
 export visible
@@ -1860,7 +1860,7 @@ The new runtime should be materially cheaper than U15 imports.
 Removed from runtime hot path:
 
 - `PathBuf` join;
-- `.ph` extension logic;
+- `.telos` extension logic;
 - filesystem `canonicalize`;
 - `fs::read_to_string`;
 - parser invocation;
@@ -1961,7 +1961,7 @@ for file-header metadata.
 Search:
 
 ```bash
-rg '__attach|freezeAttributes|attributes_frozen' phalcom-core
+rg '__attach|freezeAttributes|attributes_frozen' telos-core
 ```
 
 Module/package targets must not enter existing class/method runtime attachment paths.
@@ -2014,10 +2014,10 @@ V1 serial execution naturally satisfies memory publication; future parallel impl
 
 Files:
 
-- `phalcom-core/src/universe/core_classes.rs`
-- `phalcom-core/src/universe/primitives.rs`
-- `phalcom-core/src/universe/invariants.rs`
-- `phalcom-core/src/value/mod.rs`
+- `telos-core/src/universe/core_classes.rs`
+- `telos-core/src/universe/primitives.rs`
+- `telos-core/src/universe/invariants.rs`
+- `telos-core/src/value/mod.rs`
 - invariant tests.
 
 Red test:
@@ -2031,8 +2031,8 @@ Package.superclass == Module
 
 Files:
 
-- `phalcom-core/src/heap/module.rs`
-- `phalcom-core/src/heap/mod.rs`
+- `telos-core/src/heap/module.rs`
+- `telos-core/src/heap/mod.rs`
 - tracing/accessors as necessary.
 
 Add semantic id/kind/export/linkage/metadata; remove module runtime attribute store.
@@ -2041,11 +2041,11 @@ Add semantic id/kind/export/linkage/metadata; remove module runtime attribute st
 
 Files:
 
-- create `phalcom-core/src/modules/registry.rs`
-- modify `phalcom-core/src/modules/mod.rs`
-- `phalcom-core/src/vm/mod.rs`
-- `phalcom-core/src/universe/mod.rs`
-- `phalcom-core/src/vm/gc.rs`.
+- create `telos-core/src/modules/registry.rs`
+- modify `telos-core/src/modules/mod.rs`
+- `telos-core/src/vm/mod.rs`
+- `telos-core/src/universe/mod.rs`
+- `telos-core/src/vm/gc.rs`.
 
 Move module roots out of Universe.
 
@@ -2053,7 +2053,7 @@ Move module roots out of Universe.
 
 Files:
 
-- create `phalcom-core/src/modules/materialize.rs`
+- create `telos-core/src/modules/materialize.rs`
 - module tests.
 
 Allocate all module objects/layouts/linked refs before execution.
@@ -2062,8 +2062,8 @@ Allocate all module objects/layouts/linked refs before execution.
 
 Files:
 
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/vm/dispatch.rs`
 - compiler/disasm tests.
 
 Complete Part II's opcode migration.
@@ -2072,9 +2072,9 @@ Complete Part II's opcode migration.
 
 Files:
 
-- `phalcom-core/src/primitive/module.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- possibly `phalcom-core/src/vm/send.rs`.
+- `telos-core/src/primitive/module.rs`
+- `telos-core/src/vm/dispatch.rs`
+- possibly `telos-core/src/vm/send.rs`.
 
 Tests for public/private exports and collision priority.
 
@@ -2082,7 +2082,7 @@ Tests for public/private exports and collision priority.
 
 Files:
 
-- `phalcom-core/src/primitive/attribute.rs`
+- `telos-core/src/primitive/attribute.rs`
 - module/class/method attribute tests.
 
 Module target must be rejected by runtime `__attach`.
@@ -2091,7 +2091,7 @@ Module target must be rejected by runtime `__attach`.
 
 Files:
 
-- create `phalcom-core/src/modules/initialize.rs`
+- create `telos-core/src/modules/initialize.rs`
 - `registry.rs`
 - runtime errors.
 
@@ -2101,8 +2101,8 @@ Tests linear/diamond/failure/no partial.
 
 Files:
 
-- `phalcom-core/src/interpret.rs`
-- `phalcom-core/bin/phalcom/cli.rs`
+- `telos-core/src/interpret.rs`
+- `telos-core/bin/telos/cli.rs`
 - binary/integration tests.
 
 Replace single-source “main” creation with `EntrySelection` + `CompiledProgram`.
@@ -2126,7 +2126,7 @@ Tests:
 - project run;
 - package run;
 - file run;
-- explicit package.ph;
+- explicit .telos;
 - standalone package;
 - standalone module;
 - inline source restrictions.
@@ -2143,10 +2143,10 @@ Core:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy -p phalcom-core --all-targets -- -D warnings
-cargo test -p phalcom-core --test integration
-cargo test -p phalcom-core --test lang
-cargo test -p phalcom-core --test invariants
+cargo clippy -p telos-core --all-targets -- -D warnings
+cargo test -p telos-core --test integration
+cargo test -p telos-core --test lang
+cargo test -p telos-core --test invariants
 cargo test --workspace
 ```
 
@@ -2154,7 +2154,7 @@ Targeted source audit:
 
 ```bash
 rg 'Bytecode::Import|resolve_import_path|VM::import_module|module_registry' \
-  phalcom-core phalcom-lsp phalcom-ast phalcom-modules
+  telos-core telos-lsp telos-ast telos-modules
 ```
 
 No live runtime-loader occurrence should remain.
@@ -2162,7 +2162,7 @@ No live runtime-loader occurrence should remain.
 Attribute audit:
 
 ```bash
-rg 'Object::Module.*attach|attributes_frozen|__attach' phalcom-core/src
+rg 'Object::Module.*attach|attributes_frozen|__attach' telos-core/src
 ```
 
 Verify module/package runtime targets are absent.
@@ -2170,7 +2170,7 @@ Verify module/package runtime targets are absent.
 GC stress on module-heavy fixtures:
 
 ```bash
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test integration
+TELOS_GC_STRESS=1 cargo test -p telos-core --test integration
 ```
 
 Use the repository's existing performance harness for before/after whole-process startup measurements.
@@ -2182,7 +2182,7 @@ Use the repository's existing performance harness for before/after whole-process
 Add fixtures under the existing integration test convention, for example:
 
 ```text
-phalcom-core/tests/fixtures/modules_v1/
+telos-core/tests/fixtures/modules_v1/
 ├── project_basic/
 ├── package_facade/
 ├── private_paths/
@@ -2321,4 +2321,4 @@ After all three parts, the module system should read conceptually as:
 
 The runtime is no longer a module **loader** in the Python sense. It is the executor of a statically resolved, linked, cycle-validated program image.
 
-That is the intended first-version Phalcom architecture: explicit source ergonomics, deterministic ownership, private package topology, strong static tooling, live binding identity, and minimal runtime burden.
+That is the intended first-version Telos architecture: explicit source ergonomics, deterministic ownership, private package topology, strong static tooling, live binding identity, and minimal runtime burden.

@@ -10,7 +10,7 @@ Install/Dispatch/Runtime decorator work ratified this session under TDR-0045).
 
 - TDR-0043/0053 ratified (Proposed → Accepted).
 - TDR-0046 (decorator vs proxy granularity split, both kept) — new, Accepted.
-- TDR-0047 (Reactive tracking-context needs a native module, not class-side `.ph`
+- TDR-0047 (Reactive tracking-context needs a native module, not class-side `.telos`
   state) — new, Accepted.
 - TDR-0045 fully ratified (Install/Dispatch/Runtime tier unblocked; both gate
   conditions in Decision §2 satisfied).
@@ -22,12 +22,12 @@ Install/Dispatch/Runtime decorator work ratified this session under TDR-0045).
   (A-6 explicitly deferred to v0.3, not a blocker).
 - `docs/forge/PLAN-DECORATORS.md` — the full unit-dependency plan (commit `df259f3`),
   updated after the M-ATTR-ROOT blocker below (write-set expanded).
-- `phalcom-core/core/core.ph` — added `Tracer`/`OffBehavior`/`Backoff` standalone
-  library classes (commit `385fed9`), golden test `tests/lang/decorators/decorators_stdlib_helper_classes.ph`
-  passing (`cargo test -p phalcom-core --test lang decorators`). These do **not**
+- `telos-core/core/core.telos` — added `Tracer`/`OffBehavior`/`Backoff` standalone
+  library classes (commit `385fed9`), golden test `tests/lang/decorators/decorators_stdlib_helper_classes.telos`
+  passing (`cargo test -p telos-core --test lang decorators`). These do **not**
   depend on M-ATTR-ROOT — pure library code, safe, already done.
-- **NOT built:** `Flags` (`@featureFlag`'s registry) — cannot be pure `.ph`, needs a
-  native module (no `.ph`-reachable class-side/module mutable state exists today,
+- **NOT built:** `Flags` (`@featureFlag`'s registry) — cannot be pure `.telos`, needs a
+  native module (no `.telos`-reachable class-side/module mutable state exists today,
   `concurrency.md:234`, same class of gap as TDR-0047's `Reactive` finding).
   `Backoff.fixed`/`.exponential` raise rather than working — `System.sleep(_)` doesn't
   exist yet (`system.md`: "still open").
@@ -51,7 +51,7 @@ this is real signal, not a guess.
 
 ### Confirmed insertion points
 
-- **Wiring `expand_class_attributes`:** top of `compile_class`, `phalcom-core/src/compiler/lib/class_decl.rs:25`
+- **Wiring `expand_class_attributes`:** top of `compile_class`, `telos-core/src/compiler/lib/class_decl.rs:25`
   (fn starts) — insert BEFORE the field-collection Pass 1 (before line ~31/34).
   Contract weaving must run before field collection so woven checks' field refs get
   collected. Suggested shape: `let class_def = self.expand_and_validate_attributes(class_def)?;`.
@@ -97,7 +97,7 @@ this is real signal, not a guess.
   reject attributes at parse time already (`parser.rs:1086`); field members emit no
   method object (skip); `_x`-getters emit `SetField` not a method object (skip).
 - **List API for goldens:** no `.first` — use `.at(0)`. `filter`/`isA` exist
-  (`core.ph:370`, `core.ph:33`). `methodFor` exists (`primitive/object.rs:198`, Symbol arg).
+  (`core.telos:370`, `core.telos:33`). `methodFor` exists (`primitive/object.rs:198`, Symbol arg).
 - **Heap/value shapes:** class value = `Value::Obj(ObjRef)`, `heap.get(id) = Object::Class`.
   Accessors: `class`/`class_mut`/`method`/`method_mut`/`module`/`module_mut`
   (`heap/accessors.rs:23/35/87/99/111/123`), `get`/`get_mut` (`heap/mod.rs:145/154`).
@@ -115,7 +115,7 @@ this is real signal, not a guess.
   objects, and module objects (confirmed via the TDR-0002 parallel rule) — no need
   for three separate registration sites.
 - **`Behavior` class already exists** in the tower (`core_classes.rs:18`,
-  `behavior_class` field), not yet reopened in `core.ph`. Neither is `Method`. Both
+  `behavior_class` field), not yet reopened in `core.telos`. Neither is `Method`. Both
   need new reopen blocks for `attributes`/`attributesOfType(_)`.
 - **`class_parents` is populated at COMPILE time** (`class_decl.rs:285`) for any class
   with an explicit `extends`; `vm.classes` is RUNTIME-only (empty during compile).
@@ -127,7 +127,7 @@ this is real signal, not a guess.
   `:54`), `ClassObject` (`heap/class.rs:25`, init at `bare()` `:84`), `ModuleObject`
   (`heap/module.rs:37`, init at `new()` `:57`) each need `attributes: Option<Vec<Value>>`
   + `frozen: bool`.
-- **`core.ph` layout for insertion:** `Object` at line 1, `Class` at 36, `Metaclass`
+- **`core.telos` layout for insertion:** `Object` at line 1, `Class` at 36, `Metaclass`
   at 38, `Function` at 286, no existing `Method` class, `System` at 760, tail ends
   ~969 (`Backoff`, just added). Add `class Attribute {}`, `class On is Attribute {}`
   (minimal/passive for now), a `Tier` value class + 5 singleton instances
@@ -164,10 +164,10 @@ this is real signal, not a guess.
    attribute where the name isn't a registered builtin expander AND the class is a
    user `Attribute` subclass → emit `compile_expr(Var{ClassName}.__attach(AttrName.new(args)))`
    + `Pop`; if neither condition holds → `Err(attr.unknown)` (this is what makes
-   `annotation_unknown_error.ph` pass); emit a freeze call after attaches; (d) member
+   `annotation_unknown_error.telos` pass); emit a freeze call after attaches; (d) member
    loop: after each `Bytecode::Method`, emit the member-level attach sequence
    described above, then freeze.
-7. `core.ph`: add `Attribute`/`On`/`Tier`/5 singletons/`Behavior`+`Method` reopens.
+7. `core.telos`: add `Attribute`/`On`/`Tier`/5 singletons/`Behavior`+`Method` reopens.
 8. Goldens: `tests/lang/decorators/` (PASS) — a positional-args `@Author("Ada")`
    retention round-trip (`Engine.attributesOfType(Author).at(0).name` → `"Ada"`,
    `Behavior.attributes`); `tests/lang/compile-errors/` (NEGATIVE) — `attr.missing_hook`
@@ -197,23 +197,23 @@ this is real signal, not a guess.
 
 ## Separately triaged — 4 pre-existing red test groups + 1 new bug (read-only, not fixed)
 
-Baseline `cargo test -p phalcom-core --test lang` fails 6 groups on a clean run,
+Baseline `cargo test -p telos-core --test lang` fails 6 groups on a clean run,
 **before** any M-ATTR-ROOT work starts. Two are the attribute-expansion gap above
 (`compile_errors::annotation_unknown_error`, `runtime_errors::contracts_invariant_fiber_yield`
 — should go green once M-ATTR-ROOT lands). The other four:
 
-1. **`indexing`** — `indexing/independence.ph` fails to parse: `[](i) { return i * 2 }`
+1. **`indexing`** — `indexing/independence.telos` fails to parse: `[](i) { return i * 2 }`
    (subscript-`[]` method-definition syntax). **Already tracked** in `DEFERRED.md`'s
    U-LEX-HASH entry: `#[]` was never lexed, so there's no `[](...)` method-def grammar
    to canonicalize against. Not a regression.
-2. **`indexing_negative`** — `indexing/negative/empty_arg_dnu.ph` fails for the same
+2. **`indexing_negative`** — `indexing/negative/empty_arg_dnu.telos` fails for the same
    root cause: `xs[]` (empty-arg subscript call site) doesn't parse. Same U-LEX-HASH gap.
-3. **`errors`** — `errors/annotation_construct_own_fields.ph`'s own file header says
+3. **`errors`** — `errors/annotation_construct_own_fields.telos`'s own file header says
    `U-ANNOT-LAYOUT step 3`. It's a fixture for the concurrent U-ANNOT-LAYOUT session's
    not-yet-landed `@construct` derive (confirmed independently: that unit has only
    landed steps 1-2 of 7 — `FieldDef` grammar + layout wiring — as of this session).
    Expected-red until that unit progresses; not this thread's problem.
-4. **`concurrency`** — **new, real, independent finding.** `concurrency_sched_fifo_order.ph`
+4. **`concurrency`** — **new, real, independent finding.** `concurrency_sched_fifo_order.telos`
    calls `System.schedule` three times but never `System.runScheduled`, expecting the
    documented "root-drive pump" (`VM::run` auto-draining the ready-queue once the
    top-level program ends, per `concurrency.md`'s "belt-and-suspenders pump"
@@ -221,7 +221,7 @@ Baseline `cargo test -p phalcom-core --test lang` fails 6 groups on a clean run,
    stdout. Either that pump was never actually wired despite being described as
    landed in `concurrency.md`/prior memory, or it regressed. **Nobody has looked into
    this yet** — worth a dedicated investigation, independent of everything else in
-   this document. Entry point: `phalcom-core/tests/lang/concurrency/concurrency_sched_fifo_order.ph`,
+   this document. Entry point: `telos-core/tests/lang/concurrency/concurrency_sched_fifo_order.telos`,
    `../../../__unstructured__/spec/current/concurrency.md` §2 "Implementation" (the root-drive pump
    description), `VM::run` (locate via graphify).
 
@@ -231,8 +231,8 @@ Start M-ATTR-ROOT fresh using the "Ordered implementation plan" above as a start
 point, not gospel — re-verify the "Still unknown" list first. This is a substantial
 unit (new compiler wiring + new codegen path, no prior art for "run this after the
 class opcode" in this codebase) — expect it to take real, focused implementation
-time, not a quick patch. Use `phalcom-implementer` in an isolated worktree, gate on
-`cargo build --workspace` + `cargo test -p phalcom-core --test lang` (confirm
+time, not a quick patch. Use `telos-implementer` in an isolated worktree, gate on
+`cargo build --workspace` + `cargo test -p telos-core --test lang` (confirm
 `compile_errors`/`runtime_errors` go green; the other 4 pre-existing failures are
 independent, don't let them block this unit).
 

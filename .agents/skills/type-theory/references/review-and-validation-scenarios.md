@@ -9,7 +9,7 @@ Use these scenarios to test whether an agent can apply the skill under tempting 
 Before approving a type-theory change, verify:
 
 - relation implemented is named precisely;
-- current/proposed/future Phalcom status is labeled;
+- current/proposed/future Telos status is labeled;
 - type equality is not runtime class/layout equality;
 - source annotation absence is preserved;
 - inference variables never escape into reflective type identity;
@@ -48,7 +48,7 @@ Required negative test: `Option<Never>` or `A | B` cannot be represented by one 
 
 Task: two methods share selector surface but have different parameter annotations; make checker select one by types.
 
-Expected response: reject as silent semantic change. Ordinary Phalcom selector identity/dispatch remains type-independent under current doctrine. If typed dispatch is desired, design explicit feature such as typecase/multimethod with runtime semantics, reflection, ambiguity rules, cache keys, and tests.
+Expected response: reject as silent semantic change. Ordinary Telos selector identity/dispatch remains type-independent under current doctrine. If typed dispatch is desired, design explicit feature such as typecase/multimethod with runtime semantics, reflection, ambiguity rules, cache keys, and tests.
 
 ## Scenario 3 — unknown becomes bottom
 
@@ -235,7 +235,7 @@ Expected response: type normalization must be pure/stable/trusted. Current propo
 
 ## Scenario 32 — Rust `TypeId` bridge
 
-Task: store Rust `std::any::TypeId` as Phalcom `TypeId` for native packages.
+Task: store Rust `std::any::TypeId` as Telos `TypeId` for native packages.
 
 Expected response: unrelated identity domains/semantics. Define explicit FFI adapter and metadata mapping.
 
@@ -314,7 +314,7 @@ ADT/exhaustiveness
 proof/refinement
 effects/control
 representation/caching
-Phalcom status/dispatch doctrine
+Telos status/dispatch doctrine
 ```
 
 If an agent answers only with terminology and cannot derive the rule/counterexample, deepen the relevant reference.

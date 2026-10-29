@@ -1,7 +1,7 @@
 # LANG007.C4 — Full Implementation Requirements Analysis
 
 **Checkpoint:** `LANG007.C4`<br>
-**Repository:** `aureat/phalcom-lang`<br>
+**Repository:** `aureat/telos-lang`<br>
 **Audited branch:** `main`<br>
 **Audited revision:** `8c3a98aab41ed8631e9f8746a6b29984cf77581d`<br>
 **Audit date:** 2026-10-03<br>
@@ -73,8 +73,8 @@ Therefore the handoff is not stale at the commit level. It is still necessary to
 The repository audit covered, at minimum:
 
 ```text
-phalcom-ast/src/{ast.rs,parser.rs,token.rs,lexer.rs}
-phalcom-semantic/src/
+telos-ast/src/{ast.rs,parser.rs,token.rs,lexer.rs}
+telos-semantic/src/
     checker/{statement.rs,expression.rs,iteration.rs,row_inference.rs}
     types/{store.rs,row.rs,type_member.rs,projection.rs,substitution.rs,
            relation.rs,outcome.rs,...}
@@ -83,19 +83,19 @@ phalcom-semantic/src/
     db/{key.rs,query.rs,fingerprint.rs}
     metadata/{export.rs,...}
     source_index/{builder.rs,occurrence.rs}
-phalcom-type-meta/src/{header.rs,bundle.rs,...}
-phalcom-modules/src/{interface.rs,graph.rs,...}
-phalcom-core/src/
+telos-type-meta/src/{header.rs,bundle.rs,...}
+telos-modules/src/{interface.rs,graph.rs,...}
+telos-core/src/
     compiler/{lib/mod.rs,lib/expr.rs,lib/product_opt.rs,attributes.rs,...}
     modules/{linkage.rs,semantic_lowering.rs}
     heap/pack_builder.rs
     product/{mod.rs,shape.rs,layout.rs,storage.rs,view.rs,...}
     vm/dispatch.rs
     bytecode.rs
-phalcom-core/core/universe/src/collections/{tuple.ph,record.ph,...}
-phalcom-lsp/src/{semantic_tokens.rs,hover.rs,completion.rs,...}
-phalcom-repl/src/{common.rs,highlighter.rs,completer.rs,...}
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+telos-core/core/universe/src/collections/{tuple.telos,record.telos,...}
+telos-lsp/src/{semantic_tokens.rs,hover.rs,completion.rs,...}
+telos-repl/src/{common.rs,highlighter.rs,completer.rs,...}
+tools/vstelos/syntaxes/telos.tmLanguage.json
 ```
 
 The audit also checked relevant predecessor checkpoints where current code embodies earlier architectural commitments, especially LANG005 product convergence, trait/conformance proof-state closure, and LANG007 C1–C3 static-domain/type-pack work.
@@ -545,7 +545,7 @@ There is currently no canonical `StaticDefinition` or `ConstantBinding` query pr
 
 ### 4.15 Runtime products are already converged
 
-`phalcom-core::product` already has:
+`telos-core::product` already has:
 
 - interned product shape metadata;
 - physical product layout registry;
@@ -725,7 +725,7 @@ pub enum StaticValue {
 
 Requirements:
 
-- no `phalcom_core::Value` dependency;
+- no `telos_core::Value` dependency;
 - no `ObjRef` or VM class/object identity;
 - deterministic equality and hashing;
 - explicit Float equality/hash rules matching Telos semantic equality;
@@ -858,8 +858,8 @@ Therefore the implementation should be planned as the following **nine** units:
 | Plan | Scope | Primary authority | Depends on | Produces |
 |---|---|---|---|---|
 | **C4.P1** | binding + field semantic cutover and corpus migration | AST/checker/compiler/lifecycle | none | correct `let` / `let mut` / `const` phase surface and immutable-by-default fields |
-| **C4.P2** | static-value model, static definition syntax, closed evaluator foundation, `const` | `phalcom-semantic` | P1 | deterministic semantic evaluator for closed non-iterative/non-recursive static programs |
-| **C4.P3** | first-class Pack and invocation/rest convergence | semantic products + `phalcom-core` product/call substrate | P1, P2 value hooks | runtime/static Pack, views, rest capture, fixed-call preservation |
+| **C4.P2** | static-value model, static definition syntax, closed evaluator foundation, `const` | `telos-semantic` | P1 | deterministic semantic evaluator for closed non-iterative/non-recursive static programs |
+| **C4.P3** | first-class Pack and invocation/rest convergence | semantic products + `telos-core` product/call substrate | P1, P2 value hooks | runtime/static Pack, views, rest capture, fixed-call preservation |
 | **C4.P4** | generalized unordered-product / `FieldKey` calculus | row/type system + runtime Record shape | P2 value hooks | `Symbol|String|Int|Bool` keyed rows, tails, lookup, reflection-ready shapes |
 | **C4.P5** | Product/Sum reflection and compiler-derived capabilities | data/enum semantics + associated surfaces | P3, P4 | `ProductShape`, derived Product/Ordered/Unordered, `Variant`/`Variants`, `Sum` |
 | **C4.P6** | static control, structural matching, iteration, proof predicates | static evaluator + match/GADT + structural decomposition | P2–P5 | static `match`/`for`/`while`, branch proofs, structural patterns, proof operations |
@@ -962,43 +962,43 @@ Recommended decisions for implementation quality:
 Primary:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/error.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/error.rs
 
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/db/fingerprint.rs
 
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/modules/linkage.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/modules/linkage.rs
 
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs / graph consumers as applicable
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs / graph consumers as applicable
 ```
 
 Tooling/corpus touched as part of the same atomic cutover:
 
 ```text
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-repl/src/common.rs
-phalcom-repl/src/highlighter.rs
-phalcom-repl/src/completer.rs
-phalcom-core/bin/gen-core-table/**
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
-fuzz/phalcom.dict
-phalcom-core/core/**/*.ph
-examples/**/*.ph
-tests/fixtures/**/*.ph
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-repl/src/common.rs
+telos-repl/src/highlighter.rs
+telos-repl/src/completer.rs
+telos-core/bin/gen-core-table/**
+tools/vstelos/syntaxes/telos.tmLanguage.json
+fuzz/telos.dict
+telos-core/core/**/*.telos
+examples/**/*.telos
+tests/fixtures/**/*.telos
 ```
 
 ## 9.4 AST and semantic representation
@@ -1042,7 +1042,7 @@ when it really wants “may assign at runtime.” Centralized normalization prev
 
 ## 9.5 Module-interface correction
 
-`phalcom-modules::DeclarationSurface { is_const: bool }` currently uses `const` as a value-namespace immutability flag. Under C4 that bit is insufficient to describe source semantics.
+`telos-modules::DeclarationSurface { is_const: bool }` currently uses `const` as a value-namespace immutability flag. Under C4 that bit is insufficient to describe source semantics.
 
 P1 should determine what downstream module/linker consumers actually require and migrate to an explicit declaration binding class, conceptually:
 
@@ -1271,7 +1271,7 @@ pub enum StaticValueData {
 
 The exact split among `StaticTerm`, `Data`, and `Variant` should reuse C3 static-algebraic identity where it fits. Required properties:
 
-- no dependency on `phalcom-core::Value`;
+- no dependency on `telos-core::Value`;
 - no `ObjRef`;
 - deterministic equality/hash;
 - canonical or canonicalizable final immutable values;
@@ -1383,7 +1383,7 @@ P2 can support only `Value`/`Return` paths if loops are not yet enabled, but the
 Logical modules:
 
 ```text
-phalcom-semantic/src/static_eval/
+telos-semantic/src/static_eval/
     mod.rs
     value.rs
     context.rs
@@ -1504,7 +1504,7 @@ Cancellation should be checked at bounded intervals in long straight-line builde
 
 ## 10.12 Constant materialization descriptor
 
-P2 should define the semantic side of runtime materialization without teaching `phalcom-semantic` about VM objects:
+P2 should define the semantic side of runtime materialization without teaching `telos-semantic` about VM objects:
 
 ```rust
 pub enum ConstantMaterialization {
@@ -1578,7 +1578,7 @@ P2 unit/integration cases:
 
 P2 exits when:
 
-1. `const` values are evaluated in `phalcom-semantic`, not emitted as runtime initializer code;
+1. `const` values are evaluated in `telos-semantic`, not emitted as runtime initializer code;
 2. static values are independent of VM object identity;
 3. expression- and block-bodied static `type` definitions parse and check;
 4. non-Type static result domains work;
@@ -3328,7 +3328,7 @@ reflection values either erased or represented as semantic constants
 runtime materialization descriptors available
 ```
 
-`phalcom-core` must **not** opportunistically invoke the static evaluator because it encounters a `const` reference or a type computation.
+`telos-core` must **not** opportunistically invoke the static evaluator because it encounters a `const` reference or a type computation.
 
 This keeps semantic and codegen invalidation/diagnostics deterministic.
 
@@ -3501,8 +3501,8 @@ Two equally documented public systems where some APIs return old `TypePack`/`Rec
 Audit and migrate:
 
 ```text
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/record.telos
 related type/static-domain modules
 core exports
 future/type.telos or equivalent staged surfaces
@@ -3608,10 +3608,10 @@ Update generator source of truth first, regenerate outputs, then update/manual-t
 Audit at least:
 
 ```text
-phalcom-core/bin/gen-core-table/**
-tools/vsphalcom/src/generated/core-table.json
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
-tools/vsphalcom/manual-test/**
+telos-core/bin/gen-core-table/**
+tools/vstelos/src/generated/core-table.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/vstelos/manual-test/**
 ```
 
 Do not hand-edit generated tables without regenerating.
@@ -3788,8 +3788,8 @@ This matrix is a planning aid, not an exhaustive file list. Implementers should 
 
 | Repository area | P1 | P2 | P3 | P4 | P5 | P6 | P7 | P8 | P9 |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `phalcom-ast/src/token.rs`, `lexer.rs` | ● |  |  | ○ |  | ○ |  |  | ○ |
-| `phalcom-ast/src/ast.rs`, `parser.rs` | ● | ● | ○ | ● | ○ | ● | ○ |  | ○ |
+| `telos-ast/src/token.rs`, `lexer.rs` | ● |  |  | ○ |  | ○ |  |  | ○ |
+| `telos-ast/src/ast.rs`, `parser.rs` | ● | ● | ○ | ● | ○ | ● | ○ |  | ○ |
 | semantic binding/body checker | ● | ● | ○ | ○ | ○ | ● | ● | ○ | ○ |
 | `types/store.rs` / kind/static terms |  | ● | ● | ● | ○ | ○ | ● | ● | ○ |
 | `types/row.rs`, row solver/inference |  |  |  | ● | ○ | ● | ○ | ● | ○ |
@@ -3816,31 +3816,31 @@ Legend: **●** primary plan ownership, **○** integration/touchpoint.
 
 ```bash
 rg -n "BindingKind::(Let|Const)|BindingKind|is_mutable|ConstWithoutInitializer|AssignToImmutable" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-modules phalcom-lsp phalcom-repl
+  telos-ast telos-semantic telos-core telos-modules telos-lsp telos-repl
 
 rg -n "FieldDef|mutable:|const _|implicit.*field|field.*lifecycle" \
-  phalcom-ast phalcom-semantic phalcom-core
+  telos-ast telos-semantic telos-core
 
 rg -n "TypeAliasDef|result_kind|TypeMemberDomain" \
-  phalcom-ast phalcom-semantic phalcom-type-meta
+  telos-ast telos-semantic telos-type-meta
 
 rg -n "TypePack|LabeledTypePack|CompleteTypePack|RecordFields|RecordRow" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-type-meta phalcom-modules phalcom-lsp
+  telos-ast telos-semantic telos-core telos-type-meta telos-modules telos-lsp
 
 rg -n "RecordRowField|RecordTypeField|presentation_labels|logical_labels|HashMap<Symbol" \
-  phalcom-semantic phalcom-core phalcom-type-meta
+  telos-semantic telos-core telos-type-meta
 
 rg -n "ArgumentPackBuilderObject|FinishTuplePack|finish_tuple|NewArgumentPack|InvokePack|PackExpand" \
-  phalcom-core
+  telos-core
 
 rg -n "VariantFamilyId|VariantInfo|EnumInfo|ResolvedVariantCandidate|BranchProofEnvironment|MatchResolution" \
-  phalcom-semantic
+  telos-semantic
 
 rg -n "QueryBudget|CancellationToken|BudgetExceeded|QueryKey|ProductFingerprint" \
-  phalcom-semantic
+  telos-semantic
 
 rg -n "whileTrue|WhileLet|parse_while|Statement::For|ForStatement" \
-  phalcom-ast phalcom-semantic phalcom-core
+  telos-ast telos-semantic telos-core
 ```
 
 ---
@@ -4377,7 +4377,7 @@ LANG007.C4 is complete only when **all** of the following are true.
 
 ## 25.2 Static evaluation
 
-- [ ] evaluator lives in `phalcom-semantic` or equivalent semantic layer, not VM.
+- [ ] evaluator lives in `telos-semantic` or equivalent semantic layer, not VM.
 - [ ] no arbitrary runtime dispatch fallback exists.
 - [ ] static values do not depend on VM object identity.
 - [ ] closed `const` always reduces completely or diagnoses failure.

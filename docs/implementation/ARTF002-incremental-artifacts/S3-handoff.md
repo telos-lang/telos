@@ -8,8 +8,8 @@
 
 1. **Universe Development Loop**:
    - `telos universe ensure --state <dir> --output <file> [--explain]` is functional and used in `scripts/test.sh` and `scripts/verify.sh`.
-   - Default state directory is `packages/universe/.telos` (or configured via `PHALCOM_UNIVERSE_STATE`).
-   - Default output projection is `artifacts/universe.telosc` (or configured via `PHALCOM_UNIVERSE_ARTIFACT`).
+   - Default state directory is `packages/universe/.telos` (or configured via `TELOS_UNIVERSE_STATE`).
+   - Default output projection is `artifacts/universe.telosc` (or configured via `TELOS_UNIVERSE_ARTIFACT`).
    - Engine executes 14-step protocol on `packages/universe/.telos`, content-addressing artifacts in `objects/<ab>/<digest>` and referencing them in `generations/<build-key>/manifest` and `current/<profile>`.
 
 2. **Freshness Authorities & Producer Invalidation**:

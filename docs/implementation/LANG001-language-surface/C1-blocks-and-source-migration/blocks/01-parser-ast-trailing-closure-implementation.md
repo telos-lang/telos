@@ -1,10 +1,10 @@
 # Task 1 — Parser, AST Grammar, and Trailing-Closure Syntax
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Baseline inspected:** `main` at `32580cc6599ccebd31447d69e2557bfcacdcd95f`
 **Status:** Implementation-ready
-**Primary implementation area:** `phalcom-ast/src/parser.rs`
+**Primary implementation area:** `telos-ast/src/parser.rs`
 **Depends on:** transition-1 Tasks 1–2; collection work through the current A–C baseline
 **Must preserve:** existing `Expr::Block`, `BlockExpr`, `MethodCallExpr`, `Argument`, selector encoding, lexer `Token::Pipe`, and all current bitwise-OR semantics
 
@@ -14,7 +14,7 @@
 
 Replace the legacy anonymous-block source forms:
 
-```phalcom
+```telos
 x => x + 1
 
 { x => x + 1 }
@@ -28,7 +28,7 @@ x => x + 1
 
 with a single Rust-style closure literal syntax:
 
-```phalcom
+```telos
 |x| x + 1
 
 |x| { x + 1 }
@@ -44,7 +44,7 @@ with a single Rust-style closure literal syntax:
 
 and add the ratified trailing-closure call surface:
 
-```phalcom
+```telos
 numbers
   .map |value| { value * 2 }
   .filter |value| { value > 3 }
@@ -72,7 +72,7 @@ predicate
 
 Parenthesized closure arguments remain ordinary expressions and may use expression bodies:
 
-```phalcom
+```telos
 numbers.map(|value| value * 2)
 
 result.match(
@@ -135,7 +135,7 @@ source
   |x, y| { ... }
         │
         ▼
-phalcom-ast
+telos-ast
   Expr::Block(BlockExpr {
       params: ["x", "y"],
       body: ...,
@@ -145,7 +145,7 @@ phalcom-ast
 
 and:
 
-```phalcom
+```telos
 users.any where: |user| {
   user.expired
 }
@@ -172,13 +172,13 @@ Expr::MethodCall {
 
 Canonical zero-parameter closures:
 
-```phalcom
+```telos
 || expression
 ```
 
 or:
 
-```phalcom
+```telos
 || {
   statements
 }
@@ -186,7 +186,7 @@ or:
 
 Closures with parameters:
 
-```phalcom
+```telos
 |x| expression
 
 |x, y| expression
@@ -228,13 +228,13 @@ This avoids creating a lexer/operator conflict with the already-overloadable `|`
 
 This implementation supports only the current block-parameter semantic category:
 
-```phalcom
+```telos
 |x, y| ...
 ```
 
 Do not add:
 
-```phalcom
+```telos
 |x: Int| ...
 |label x| ...
 |*xs| ...
@@ -246,7 +246,7 @@ Do not implement type annotations, destructuring, rest parameters, defaults, or 
 
 Prefer no trailing comma initially:
 
-```phalcom
+```telos
 |x, y|    // valid
 |x, y,|   // invalid for now
 ```
@@ -259,7 +259,7 @@ Prefer no trailing comma initially:
 
 For:
 
-```phalcom
+```telos
 |x, y| x + y
 ```
 
@@ -286,7 +286,7 @@ BlockExpr {
 
 For:
 
-```phalcom
+```telos
 |x, y| {
   x + y
 }
@@ -309,7 +309,7 @@ No parser-side or compiler-side implicit-return mechanism is needed. Existing bl
 
 Parser-local newline skipping may be allowed while a closure header is structurally incomplete:
 
-```phalcom
+```telos
 |x,
  y| {
   ...
@@ -318,7 +318,7 @@ Parser-local newline skipping may be allowed while a closure header is structura
 
 and:
 
-```phalcom
+```telos
 |x, y|
 {
   ...
@@ -327,7 +327,7 @@ and:
 
 Canonical formatting remains:
 
-```phalcom
+```telos
 |x, y| {
   ...
 }
@@ -346,7 +346,7 @@ Keep two concepts distinct:
 
 Once `parse_primary()` recognizes `Token::Pipe`, ordinary parenthesized calls should work through the existing `parse_arg_list()` path:
 
-```phalcom
+```telos
 items.map(|x| x + 1)
 
 items.map(indexed: |i, x| {
@@ -369,7 +369,7 @@ This is the highest-risk grammar constraint.
 
 `Token::Pipe` already represents:
 
-```phalcom
+```telos
 a | b
 ```
 
@@ -383,7 +383,7 @@ A naïve postfix loop that treats every `Pipe` after a completed expression as a
 
 For example:
 
-```phalcom
+```telos
 flags | mask | other
 ```
 
@@ -399,7 +399,7 @@ An **unparenthesized trailing closure must have a braced body**.
 
 Valid:
 
-```phalcom
+```telos
 items.map |x| {
   x + 1
 }
@@ -407,7 +407,7 @@ items.map |x| {
 
 Valid:
 
-```phalcom
+```telos
 flag.ifTrue || {
   work()
 }
@@ -415,19 +415,19 @@ flag.ifTrue || {
 
 Not a trailing-closure form:
 
-```phalcom
+```telos
 items.map |x| x + 1
 ```
 
 Users must write either:
 
-```phalcom
+```telos
 items.map(|x| x + 1)
 ```
 
 or:
 
-```phalcom
+```telos
 items.map |x| {
   x + 1
 }
@@ -529,7 +529,7 @@ The recognizer must not be more permissive than the parser.
 Primary file:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 ### 8.1 `starts_expression()`
@@ -568,7 +568,7 @@ Remove that anonymous-closure behavior.
 
 After migration:
 
-```phalcom
+```telos
 x => x + 1
 ```
 
@@ -576,7 +576,7 @@ is invalid as a closure.
 
 However, `Token::FatArrow` must remain in the lexer and parser because method/getter expression bodies still use syntax such as:
 
-```phalcom
+```telos
 size => _size
 ```
 
@@ -591,7 +591,7 @@ The current `Token::LBrace` primary branch performs two jobs:
 
 Keep the currently landed B.3a Map-association classification:
 
-```phalcom
+```telos
 { key: value }
 
 { [computedKey]: value }
@@ -605,7 +605,7 @@ Delete the fallback that turns an arbitrary brace expression into `Expr::Block`.
 
 After this task:
 
-```phalcom
+```telos
 { doSomething() }
 ```
 
@@ -613,7 +613,7 @@ is not a closure.
 
 Use:
 
-```phalcom
+```telos
 || {
   doSomething()
 }
@@ -621,7 +621,7 @@ Use:
 
 Likewise:
 
-```phalcom
+```telos
 { x => x + 1 }
 ```
 
@@ -629,7 +629,7 @@ must no longer create a block.
 
 Use:
 
-```phalcom
+```telos
 |x| {
   x + 1
 }
@@ -639,7 +639,7 @@ Use:
 
 The removal of bare block expressions resolves the parser conflict that currently blocks future:
 
-```phalcom
+```telos
 {}         // empty Map
 {a, b, c}  // Set
 ```
@@ -663,7 +663,7 @@ Parser-known control constructs still use braces and may synthesize `Expr::Block
 
 For example:
 
-```phalcom
+```telos
 if (condition) {
   ...
 }
@@ -703,7 +703,7 @@ Use parser-local state to track whether the current expression still represents 
 
 This matters because some syntax desugars immediately. In particular, `?.` lowers into an `Option#map` call containing a synthesized block. If eligibility is inferred from `Expr::MethodCall`, then:
 
-```phalcom
+```telos
 obj?.foo |x| {
   ...
 }
@@ -781,7 +781,7 @@ Trailing closure syntax in this task is **send syntax**.
 
 First-class function invocation remains:
 
-```phalcom
+```telos
 fn(|x| ...)
 fn.call(|x| ...)
 ```
@@ -796,14 +796,14 @@ Do not create a second definition of an argument label.
 
 This matters because labels may not be equivalent to a naïve `Token::Identifier` check. Existing design examples include labels such as:
 
-```phalcom
+```telos
 true:
 false:
 ```
 
 These forms must describe identical selector identity:
 
-```phalcom
+```telos
 result.match(
   ok: |v| { ... },
   err: |e| { ... }
@@ -812,7 +812,7 @@ result.match(
 
 and:
 
-```phalcom
+```telos
 result.match
   ok: |v| { ... },
   err: |e| { ... }
@@ -836,7 +836,7 @@ Do not encode selectors in the parser.
 
 ### 11.1 One positional trailing closure
 
-```phalcom
+```telos
 items.map |item| {
   item.name
 }
@@ -852,7 +852,7 @@ Labels:
 
 Support:
 
-```phalcom
+```telos
 items.fold(initial) |acc, item| {
   ...
 }
@@ -864,7 +864,7 @@ The trailing block is appended to the existing `MethodCallExpr.args`.
 
 ### 11.3 One labeled trailing closure
 
-```phalcom
+```telos
 items.any where: |item| {
   item.valid
 }
@@ -878,7 +878,7 @@ Labels:
 
 ### 11.4 Multiple labeled closures
 
-```phalcom
+```telos
 result.match
   ok: |value| {
     ...
@@ -890,7 +890,7 @@ result.match
 
 ### 11.5 Positional followed by labeled closure
 
-```phalcom
+```telos
 predicate
   .ifTrue || {
     ...
@@ -916,7 +916,7 @@ Between trailing closure arguments:
 
 Valid:
 
-```phalcom
+```telos
 foo
   first: |x| { ... },
   second: |y| { ... }
@@ -924,7 +924,7 @@ foo
 
 Also valid:
 
-```phalcom
+```telos
 foo
   first: |x| { ... }
   second: |y| { ... }
@@ -932,7 +932,7 @@ foo
 
 Do not accept:
 
-```phalcom
+```telos
 foo first: |x| { ... } second: |y| { ... }
 ```
 
@@ -952,7 +952,7 @@ Otherwise the newline terminates the expression normally.
 
 Canonical examples require:
 
-```phalcom
+```telos
 numbers
   .map |value| {
     ...
@@ -964,7 +964,7 @@ numbers
 
 and:
 
-```phalcom
+```telos
 users
   .removeAll where: |user| {
     ...
@@ -1028,7 +1028,7 @@ Do not preserve the range bug from the legacy trailing-block path.
 
 For:
 
-```phalcom
+```telos
 where: |user| {
   user.expired
 }
@@ -1038,7 +1038,7 @@ the `Argument.range` must begin at `where` and end at the closure's closing `}`.
 
 For an unlabeled trailing closure:
 
-```phalcom
+```telos
 |value| {
   ...
 }
@@ -1060,7 +1060,7 @@ Add migration-oriented diagnostics where they can be recognized cheaply.
 
 For expression-position:
 
-```phalcom
+```telos
 x => x + 1
 ```
 
@@ -1074,7 +1074,7 @@ anonymous `=>` closures were removed; write `|x| expression`
 
 For:
 
-```phalcom
+```telos
 { x => ... }
 ```
 
@@ -1098,7 +1098,7 @@ Phrase this as a statement about the **current** grammar; do not foreclose futur
 
 If recovery can support it without complicating binary parsing, detect:
 
-```phalcom
+```telos
 items.map |x| x + 1
 ```
 
@@ -1121,7 +1121,7 @@ Tests must assert AST shape, not merely successful parsing.
 
 Input:
 
-```phalcom
+```telos
 const f = |x, y| x + y
 ```
 
@@ -1139,7 +1139,7 @@ Statement::Let
 
 Input:
 
-```phalcom
+```telos
 const f = |x, y| {
   x + y
 }
@@ -1155,7 +1155,7 @@ Expr::Block
 
 ### 15.3 Zero-parameter closure
 
-```phalcom
+```telos
 const f = || {
   1
 }
@@ -1165,7 +1165,7 @@ Assert zero parameters.
 
 ### 15.4 Labeled trailing closure
 
-```phalcom
+```telos
 items.any where: |item| {
   item.valid
 }
@@ -1182,7 +1182,7 @@ args[0].expr = Expr::Block
 
 ### 15.5 Multiple labeled closures
 
-```phalcom
+```telos
 result.match
   ok: |v| { v },
   err: |e| { e }
@@ -1196,7 +1196,7 @@ Assert labels in order:
 
 ### 15.6 Positional plus labeled
 
-```phalcom
+```telos
 predicate
   .ifTrue || { 1 }
   ifFalse: || { 2 }
@@ -1217,7 +1217,7 @@ labels = [None, Some("ifFalse")]
 
 These must remain `Expr::Binary(BitOr)` chains:
 
-```phalcom
+```telos
 a | b
 
 a | b | c
@@ -1229,7 +1229,7 @@ The final example must not become a trailing call.
 
 ### 16.2 Structurally complete trailing closure wins
 
-```phalcom
+```telos
 obj.map |value| {
   value
 }
@@ -1243,7 +1243,7 @@ Where ordinary precedence permits it, closure literals remain primary expression
 
 A representative syntax regression is:
 
-```phalcom
+```telos
 something | (|x| x)
 ```
 
@@ -1255,7 +1255,7 @@ Runtime type validity is out of scope; parser correctness is the requirement.
 
 The following must parse as one expression:
 
-```phalcom
+```telos
 numbers
   .map |value| {
     value * 2
@@ -1267,7 +1267,7 @@ numbers
 
 Also:
 
-```phalcom
+```telos
 users
   .removeAll where: |user| {
     user.expired
@@ -1279,7 +1279,7 @@ users
 
 And:
 
-```phalcom
+```telos
 result.match
   ok: |v| {
     v
@@ -1291,7 +1291,7 @@ result.match
 
 Negative boundary:
 
-```phalcom
+```telos
 foo
 |x| {
   x
@@ -1310,7 +1310,7 @@ For each important trailing shape, compare semantic AST shape with its parenthes
 
 ### Positional
 
-```phalcom
+```telos
 items.map |x| {
   x
 }
@@ -1318,7 +1318,7 @@ items.map |x| {
 
 vs:
 
-```phalcom
+```telos
 items.map(|x| {
   x
 })
@@ -1326,7 +1326,7 @@ items.map(|x| {
 
 ### Labeled
 
-```phalcom
+```telos
 items.any where: |x| {
   x
 }
@@ -1334,7 +1334,7 @@ items.any where: |x| {
 
 vs:
 
-```phalcom
+```telos
 items.any(where: |x| {
   x
 })
@@ -1342,7 +1342,7 @@ items.any(where: |x| {
 
 ### Multiple labeled
 
-```phalcom
+```telos
 result.match
   ok: |v| { v },
   err: |e| { e }
@@ -1350,7 +1350,7 @@ result.match
 
 vs:
 
-```phalcom
+```telos
 result.match(
   ok: |v| { v },
   err: |e| { e }
@@ -1375,7 +1375,7 @@ No lexer grammar extension is expected.
 
 Add explicit tests showing:
 
-```phalcom
+```telos
 || {}
 ```
 
@@ -1390,7 +1390,7 @@ RBrace
 
 and:
 
-```phalcom
+```telos
 |x, y|
 ```
 
@@ -1404,7 +1404,7 @@ Do not:
 - reinterpret `||` as logical OR;
 - change overloadable `|` method parsing.
 
-Phalcom's logical OR remains the existing `or` keyword.
+Telos's logical OR remains the existing `or` keyword.
 
 ---
 
@@ -1461,7 +1461,7 @@ The parser work is complete only when all of the following hold.
 
 ### Closure syntax parses
 
-```phalcom
+```telos
 const a = || 1
 const b = |x| x + 1
 const c = |x, y| x + y
@@ -1477,14 +1477,14 @@ const e = |x, y| {
 
 ### Ordinary closure arguments parse
 
-```phalcom
+```telos
 items.map(|x| x + 1)
 items.map(indexed: |i, x| { ... })
 ```
 
 ### Trailing closure parses
 
-```phalcom
+```telos
 items.map |x| {
   x + 1
 }
@@ -1494,7 +1494,7 @@ as `map(_)`.
 
 ### Labeled trailing closure parses
 
-```phalcom
+```telos
 items.any where: |x| {
   predicate(x)
 }
@@ -1504,7 +1504,7 @@ as `any(where:)`.
 
 ### Multiple labeled closures parse as one send
 
-```phalcom
+```telos
 result.match
   ok: |v| {
     ...
@@ -1516,7 +1516,7 @@ result.match
 
 ### Mixed positional/labeled closure preserves selector shape
 
-```phalcom
+```telos
 predicate
   .ifTrue || {
     ...
@@ -1530,7 +1530,7 @@ matches the parenthesized equivalent.
 
 ### Chaining works across newlines
 
-```phalcom
+```telos
 numbers
   .map |x| {
     x
@@ -1544,7 +1544,7 @@ is one expression.
 
 ### Bitwise semantics remain intact
 
-```phalcom
+```telos
 a | b
 a | b | c
 obj.flags | mask | other
@@ -1554,7 +1554,7 @@ remain bitwise expressions.
 
 ### Old anonymous syntax no longer constructs closures
 
-```phalcom
+```telos
 x => x + 1
 { x => x + 1 }
 ```
@@ -1592,7 +1592,7 @@ Do not implement:
 
 ## 23. Handoff to Task 2
 
-Task 2 must migrate executable `.ph` source before the old parser forms are permanently removed from the branch.
+Task 2 must migrate executable `.telos` source before the old parser forms are permanently removed from the branch.
 
 Parser implementation is correct only if it preserves the architectural invariant:
 

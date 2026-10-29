@@ -26,7 +26,7 @@ is green.
 - Keep temporal source declarations canonical; do not add wrappers or duplicate
   data roots.
 - Keep enum cases free of `@variant` annotations in authored enums.
-- Use `raise()` for Phalcom error propagation and the supported inheritance
+- Use `raise()` for Telos error propagation and the supported inheritance
   test syntax (`value is not Type`) where the live parser/evaluator supports it.
 - Do not implement literal `match` patterns in this lane; that is a separate
   language enhancement.
@@ -56,7 +56,7 @@ through the normal project linker and full VM.
 
 ## Deferred issue
 
-`phalcom-modules --test builtin_catalog` still has one unrelated D-class
+`telos-modules --test builtin_catalog` still has one unrelated D-class
 failure for the collections `iterator_laws` import. Do not repair it as part
 of temporal work.
 
@@ -74,7 +74,7 @@ historical-maximum claim = false
 ```
 
 `UtcOffset` is now a transparent validated data value in
-`phalcom-core/core/universe/src/time/offset.ph`, published through the
+`telos-core/core/universe/src/time/offset.telos`, published through the
 canonical `time.offset` module and `universe.time` package. Its factory and
 boundary tests preserve exact signed-second semantics, total negation,
 canonical ordering/equality/hash behavior, and fixed-offset-only meaning.

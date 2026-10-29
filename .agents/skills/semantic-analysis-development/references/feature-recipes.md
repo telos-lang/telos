@@ -137,7 +137,7 @@ Example: `may_yield`.
 
 ## Recipe 11 — Add native/stdlib semantic signature
 
-1. Prefer visible `.ph` declaration/type annotation.
+1. Prefer visible `.telos` declaration/type annotation.
 2. If Rust-only behavior remains, centralize metadata in native/core semantic registry.
 3. Specify return fact/type and effects.
 4. Make unknown fields conservative.

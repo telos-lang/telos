@@ -36,7 +36,7 @@ An exact Method identity should not be silently replaced by a rest-capable Metho
 
 Conceptually:
 
-```phalcom
+```telos
 const method = object.methodFor(#render(_))
 ```
 
@@ -81,7 +81,7 @@ without executing the selected Method.
 
 `understands` does not call `doesNotUnderstand` on a miss.
 
-This gives Phalcom two deliberate capabilities:
+This gives Telos two deliberate capabilities:
 
 ```text
 respondsTo
@@ -95,7 +95,7 @@ understands
 
 Behavior reflection may use:
 
-```phalcom
+```telos
 Behavior >> selectorSpec
 ```
 
@@ -107,7 +107,7 @@ The right-hand selector specification determines the reflective result.
 
 For an exact Selector or canonical exact selector Symbol:
 
-```phalcom
+```telos
 Behavior >> #render(_)
 ```
 
@@ -119,7 +119,7 @@ The operation is reflection, not invocation.
 
 For a SelectorPattern:
 
-```phalcom
+```telos
 Behavior >> pattern
 ```
 
@@ -184,7 +184,7 @@ It does not recapture the source Behavior.
 
 ## `MethodFamily.methodFor`
 
-```phalcom
+```telos
 snapshot.methodFor(selector)
 ```
 
@@ -198,7 +198,7 @@ A snapshot does not permanently grant future callers the authority of the origin
 
 ## `MethodFamily.bind`
 
-```phalcom
+```telos
 const bound = snapshot.bind(receiver)
 ```
 
@@ -244,7 +244,7 @@ Ordinary sends inside the selected Method remain dynamically dispatched on the r
 
 ## Dynamic reflective send with `perform`
 
-```phalcom
+```telos
 receiver.perform(selector, ***arguments)
 ```
 
@@ -256,7 +256,7 @@ The leading selector value controls the operation; the remaining complete argume
 
 It is therefore different from:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -264,7 +264,7 @@ which executes an already selected Method exactly.
 
 It is also different from:
 
-```phalcom
+```telos
 &receiver.selector...
 ```
 
@@ -276,7 +276,7 @@ A terminal `perform` miss is an ordinary message miss and may reach `doesNotUnde
 
 Reflection may be the mechanism by which a Method value is obtained, but:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 method.bind(receiver)
 ```

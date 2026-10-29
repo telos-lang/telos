@@ -52,7 +52,7 @@ computed product label
 
 ### 3.1 Add dedicated build bytecodes
 
-Do not resurrect parser desugaring to ordinary sends and do not construct temporary Lists. Add these compact build instructions to `phalcom-core/src/bytecode.rs`:
+Do not resurrect parser desugaring to ordinary sends and do not construct temporary Lists. Add these compact build instructions to `telos-core/src/bytecode.rs`:
 
 ```rust
 BuildTuple {
@@ -111,7 +111,7 @@ Centralize Symbol lowering. Extend the existing `Expr::Symbol` compiler logic so
 
 Do not duplicate selector encoding in product code. The following labels must resolve to identical Symbol identity when their spellings are semantically equivalent:
 
-```phalcom
+```telos
 name: 1
 #name: 1
 [ #name ]: 1
@@ -147,7 +147,7 @@ Retain:
 
 ```text
 size_    # total component count
-at_(i)   # raw total-order value access used by core.ph/iterator substrate
+at_(i)   # raw total-order value access used by core.telos/iterator substrate
 ```
 
 Add the smallest internal observations needed for labeled semantics and lane projection:
@@ -169,7 +169,7 @@ Because this changes the admitted primitive set, update floor governance in the 
 
 ## 6. Record raw substrate
 
-Record needs a minimal native observation floor because `.ph` cannot see a native `RecordObject`'s fields. Add only operations that are not derivable from existing public state:
+Record needs a minimal native observation floor because `.telos` cannot see a native `RecordObject`'s fields. Add only operations that are not derivable from existing public state:
 
 ```text
 size_       # field count
@@ -177,7 +177,7 @@ labelAt_(i) # encounter-order Symbol at raw nonnegative slot
 valueAt_(i) # encounter-order value at raw nonnegative slot
 ```
 
-A dedicated raw Symbol lookup is unnecessary in this phase: `.ph` can scan the small immutable label array and read the matching slot. This also avoids an ambiguous “value or None” primitive when `None` itself is a legitimate stored field value. If later profiling justifies a native Symbol-to-slot lookup, add it as an optimization without changing semantics.
+A dedicated raw Symbol lookup is unnecessary in this phase: `.telos` can scan the small immutable label array and read the matching slot. This also avoids an ambiguous “value or None” primitive when `None` itself is a legitimate stored field value. If later profiling justifies a native Symbol-to-slot lookup, add it as an optimization without changing semantics.
 
 No mutation primitive, generic constructor primitive, shape-reflection object, merge/update primitive, Map conversion primitive, or expansion primitive belongs here.
 
@@ -187,7 +187,7 @@ Register these on `Record` and add a scoped primitive-floor amendment together w
 
 ## 7. Tuple public surface
 
-Rewrite the current `class Tuple` implementation in `phalcom-core/core/core.ph` against the new raw substrate. Preserve existing working positional behavior where it remains compatible, but remove assumptions that every component is positional.
+Rewrite the current `class Tuple` implementation in `telos-core/core/core.telos` against the new raw substrate. Preserve existing working positional behavior where it remains compatible, but remove assumptions that every component is positional.
 
 ### 7.1 `size`
 
@@ -203,7 +203,7 @@ Do not make ordinary iteration define `*Tuple`; expansion is a separate lane pro
 
 Implement the ratified intended properties:
 
-```phalcom
+```telos
 tuple.positionals
 tuple.labeled
 ```
@@ -215,9 +215,9 @@ Each returns another Tuple semantic value and therefore must route through the s
 - `labeled` returns a pure labeled Tuple when nonempty;
 - both results are immutable.
 
-Implement the projections with the `positionals_` and `labeled_` native getters admitted in §5. Each primitive slices/copies the relevant immutable lane and calls the A.2 `finish_tuple` finalizer, so an empty projection returns Unit automatically. The public properties are thin `.ph` wrappers over those raw getters.
+Implement the projections with the `positionals_` and `labeled_` native getters admitted in §5. Each primitive slices/copies the relevant immutable lane and calls the A.2 `finish_tuple` finalizer, so an empty projection returns Unit automatically. The public properties are thin `.telos` wrappers over those raw getters.
 
-Do not rebuild projections through a mutable List plus the retired `Tuple.fromList`: that loses labeled identity, performs unnecessary staging allocations, and reintroduces obsolete construction architecture. Include both projection getters in the same scoped floor amendment and record that they are underivable because `.ph` has no general dynamic Tuple builder.
+Do not rebuild projections through a mutable List plus the retired `Tuple.fromList`: that loses labeled identity, performs unnecessary staging allocations, and reintroduces obsolete construction architecture. Include both projection getters in the same scoped floor amendment and record that they are underivable because `.telos` has no general dynamic Tuple builder.
 
 ### 7.4 Label lookup foundation
 
@@ -255,7 +255,7 @@ corresponding values equal
 
 A pure positional `(1, 2)` is not equal to a labeled `(x: 1, y: 2)`. Reordering labeled components changes equality. Positive Tuple is never equal to positive Record.
 
-Implement Tuple equality in `core.ph` over the raw observations so nested/user-defined element equality remains ordinary Phalcom `==` dispatch. Do not add a native equality primitive in Spec A. A future optimized fast path may exist only if it preserves the same dynamic element equality semantics; Rust handle equality is not a substitute.
+Implement Tuple equality in `core.telos` over the raw observations so nested/user-defined element equality remains ordinary Telos `==` dispatch. Do not add a native equality primitive in Spec A. A future optimized fast path may exist only if it preserves the same dynamic element equality semantics; Rust handle equality is not a substitute.
 
 Unit equality is already handled at the `Value` layer.
 
@@ -280,7 +280,7 @@ Positive Record is never equal to positive Tuple. `#{}` never reaches Record equ
 
 ### 10.1 General law
 
-For both products, hashing is available iff all contained values are hashable under Phalcom's existing hash protocol. Propagate a contained-value hash failure; do not silently substitute identity hashes for structurally unhashable contents.
+For both products, hashing is available iff all contained values are hashable under Telos's existing hash protocol. Propagate a contained-value hash failure; do not silently substitute identity hashes for structurally unhashable contents.
 
 ### 10.2 Tuple hash
 
@@ -315,7 +315,7 @@ Once build bytecodes and product surfaces are green:
 2. remove parser/plan comments claiming Tuple literals lower to `Tuple.fromList`;
 3. remove the public native `Tuple.fromList` binding if repository search finds no legitimate remaining dependency;
 4. migrate any internal callers to the A.2 product finalizer or an appropriate normal surface conversion;
-5. update stale comments in `heap/tuple.rs`, `primitive/tuple.rs`, `core.ph`, `U-COLL`-adjacent implementation notes where they would actively mislead future implementers. Historical accepted ADR text should not be rewritten; add superseding documentation according to repository policy.
+5. update stale comments in `heap/tuple.rs`, `primitive/tuple.rs`, `core.telos`, `U-COLL`-adjacent implementation notes where they would actively mislead future implementers. Historical accepted ADR text should not be rewritten; add superseding documentation according to repository policy.
 
 The runtime must end A.3 with one construction truth: product literals/builders finalize through the canonical Unit/Tuple/Record boundary, not via mutable List staging.
 
@@ -341,7 +341,7 @@ Do not use old `collections/10-diagnostics.md` rules that forbid explicit labele
 
 Language-level goldens must prove:
 
-```phalcom
+```telos
 () == #{}
 ().class == Unit
 #{}.class == Unit
@@ -353,7 +353,7 @@ Also test that repeated evaluations denote the same immediate value behavior and
 
 Cover:
 
-```phalcom
+```telos
 (1,)
 (1, 2)
 (x: 1,)
@@ -377,7 +377,7 @@ Construct equivalent Records in different field encounter orders and assert:
 
 ### 14.4 Structural hash/equality nesting
 
-Test nested Tuples/Records and user values with overridden `==`/`hash` where supported, proving product operations use Phalcom semantics rather than ObjRef identity. Include Tuple-as-Map-key regression cases already present in `phalcom-core/tests/lang/collections/` and add Record-as-key coverage when every contained value is hashable.
+Test nested Tuples/Records and user values with overridden `==`/`hash` where supported, proving product operations use Telos semantics rather than ObjRef identity. Include Tuple-as-Map-key regression cases already present in `telos-core/tests/lang/collections/` and add Record-as-key coverage when every contained value is hashable.
 
 ### 14.5 Legacy regression
 
@@ -390,18 +390,18 @@ Run the full workspace after primitive-floor changes; floor census/invariant fai
 Primary files:
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/vm/**                         # build-op execution
-phalcom-core/src/product.rs
-phalcom-core/src/primitive/tuple.rs
-phalcom-core/src/primitive/record.rs           # new
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/core/core.ph
-phalcom-core/src/value/render.rs                # only safe/non-normative rendering fixes
-phalcom-core/tests/**
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/vm/**                         # build-op execution
+telos-core/src/product.rs
+telos-core/src/primitive/tuple.rs
+telos-core/src/primitive/record.rs           # new
+telos-core/src/primitive/mod.rs
+telos-core/src/universe/primitives.rs
+telos-core/core/core.telos
+telos-core/src/value/render.rs                # only safe/non-normative rendering fixes
+telos-core/tests/**
 docs/spec/current/core/floor-census.md
 relevant ADR/PDR supersession or floor-amendment document
 ```

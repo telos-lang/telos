@@ -41,7 +41,7 @@ offset            -> containing scope chain
 scope             -> visible bindings
 ```
 
-**CURRENT:** Phalcom's LSP semantic layer already has `ScopeGraph`, `ScopeId`, `BindingId`, `BindingInfo`, `NameResolution`, semantic occurrences, and queries for visible bindings. Preserve this identity-first architecture when generalizing it beyond LSP.
+**CURRENT:** Telos's LSP semantic layer already has `ScopeGraph`, `ScopeId`, `BindingId`, `BindingInfo`, `NameResolution`, semantic occurrences, and queries for visible bindings. Preserve this identity-first architecture when generalizing it beyond LSP.
 
 ## 3. Lexical resolution and shadowing
 
@@ -60,7 +60,7 @@ This simple algorithm is insufficient if imports, class members, implicit receiv
 
 Example:
 
-```phalcom
+```telos
 let x = 1
 {
   let x = "inner"
@@ -73,7 +73,7 @@ The two declarations must have distinct `BindingId`s. The inner `x` occurrence r
 
 ## 4. Declaration order, hoisting, and temporal visibility
 
-Scope membership and visibility are different concepts. A declaration may belong to a scope yet not be usable before its declaration if Phalcom's normative semantics say so. Model visibility explicitly:
+Scope membership and visibility are different concepts. A declaration may belong to a scope yet not be usable before its declaration if Telos's normative semantics say so. Model visibility explicitly:
 
 ```text
 visible(binding b, program point p)
@@ -81,13 +81,13 @@ visible(binding b, program point p)
 
 rather than assuming `b ∈ declarations(scope(p))` implies usability.
 
-This distinction becomes essential for definite assignment, mutually recursive declarations, module initialization, and editor recovery. If Phalcom later allows selected declaration kinds to be mutually visible, encode that per declaration category rather than globally hoisting everything.
+This distinction becomes essential for definite assignment, mutually recursive declarations, module initialization, and editor recovery. If Telos later allows selected declaration kinds to be mutually visible, encode that per declaration category rather than globally hoisting everything.
 
 ## 5. Patterns bind multiple identities
 
 Pattern declarations should lower to a set of binding introductions plus match/destructure semantics. For a hypothetical product pattern:
 
-```phalcom
+```telos
 let (x, y) = point
 ```
 
@@ -112,7 +112,7 @@ Capture analysis should be derived from resolved uses, not spelling. The compile
 
 Example:
 
-```phalcom
+```telos
 let n = 0
 let next = || {
   n = n + 1
@@ -120,11 +120,11 @@ let next = || {
 }
 ```
 
-The closure does not capture a snapshot of the abstract value `0`; it captures the storage semantics defined by Phalcom. If a captured binding is mutable, analyses must account for writes across closure invocations. If the closure escapes or crosses fiber suspension, the lifetime/effect implications become stronger.
+The closure does not capture a snapshot of the abstract value `0`; it captures the storage semantics defined by Telos. If a captured binding is mutable, analyses must account for writes across closure invocations. If the closure escapes or crosses fiber suspension, the lifetime/effect implications become stronger.
 
 ## 7. Blocks and non-local control
 
-Phalcom blocks/closures can interact with non-local control. Name resolution must identify not only captured data bindings but also control ownership when a `return` can target an enclosing callable.
+Telos blocks/closures can interact with non-local control. Name resolution must identify not only captured data bindings but also control ownership when a `return` can target an enclosing callable.
 
 A useful normalized representation distinguishes:
 
@@ -141,7 +141,7 @@ Constructing a block is not executing it. Capture analysis occurs at constructio
 
 Message/member lookup must not be disguised as lexical resolution. For:
 
-```phalcom
+```telos
 receiver.foo(arg)
 ```
 

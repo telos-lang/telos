@@ -192,7 +192,7 @@ If current P1-R1 evidence establishes a ratified use of `System.schedule(yielded
 At preparation time:
 
 - `VM::run` root draining;
-- `.ph` `System.runScheduled`;
+- `.telos` `System.runScheduled`;
 - `Fiber._$resumeScheduled()`;
 - `Fiber._$park()`;
 
@@ -252,13 +252,13 @@ future C5 cancellation/admission generation
 
 A manual call turn begins when Fiber A executes:
 
-```phalcom
+```telos
 B.call(...)
 ```
 
 or:
 
-```phalcom
+```telos
 B.try(...)
 ```
 
@@ -401,11 +401,11 @@ Entry:
 - no active P1 incident.
 
 Primary inspect set:
-- `phalcom-core/src/heap/fiber.rs`;
-- `phalcom-core/src/primitive/fiber.rs`;
-- `phalcom-core/src/vm/{mod,dispatch,control,send}.rs` as they exist post-P1;
-- `phalcom-core/src/primitive/system.rs`;
-- `phalcom-core/core/universe/src/concurrency/fiber.ph`;
+- `telos-core/src/heap/fiber.rs`;
+- `telos-core/src/primitive/fiber.rs`;
+- `telos-core/src/vm/{mod,dispatch,control,send}.rs` as they exist post-P1;
+- `telos-core/src/primitive/system.rs`;
+- `telos-core/core/universe/src/concurrency/fiber.telos`;
 - `../../../__unstructured__/spec/current/concurrency.md`;
 - P1-R1 implementation-state file;
 - concurrency language corpus registrations and fixtures.
@@ -433,7 +433,7 @@ Do not mechanically implement the structural names in this document when P1 alre
 Search:
 
 ```bash
-rg -n 'resumer|resume_mode|Scheduler|BlockedOnChild|Parked|Queued|resumeScheduled|runScheduled|nextScheduled|wake_parked_fiber|switch_to_fiber' phalcom-core/src phalcom-core/core/universe/src/concurrency/fiber.ph
+rg -n 'resumer|resume_mode|Scheduler|BlockedOnChild|Parked|Queued|resumeScheduled|runScheduled|nextScheduled|wake_parked_fiber|switch_to_fiber' telos-core/src telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Build a table:
@@ -459,7 +459,7 @@ Add a dedicated selectable lane or fixture according to the post-P1 harness layo
 
 Required seed behavior:
 
-```phalcom
+```telos
 const gate = Future.new()
 
 const f = Fiber.new(|| {
@@ -636,7 +636,7 @@ Add internal tests for:
 Negative search at C1 end:
 
 ```bash
-rg -n 'FiberResumeMode::Scheduler|resume_mode.*Scheduler' phalcom-core/src
+rg -n 'FiberResumeMode::Scheduler|resume_mode.*Scheduler' telos-core/src
 ```
 
 Expected: zero semantic scheduler-ownership uses. If a legacy name remains only during migration, record and remove it before C2 completes.
@@ -785,7 +785,7 @@ These MUST be separate code paths even if they share buffer-transfer helpers.
 
 ### Task 11 — Replace guest-driven scheduler pumping
 
-At preparation time both root draining and `.ph` `System.runScheduled` depend on `_$nextScheduled` + `_$resumeScheduled()` guest switching.
+At preparation time both root draining and `.telos` `System.runScheduled` depend on `_$nextScheduled` + `_$resumeScheduled()` guest switching.
 
 P2 must replace that execution ownership.
 
@@ -799,7 +799,7 @@ VM executor:
   repeat as required
 ```
 
-Public `System.runScheduled()` remains synchronous from Phalcom's perspective but its continuation is not the coroutine consumer of each scheduled Fiber.
+Public `System.runScheduled()` remains synchronous from Telos's perspective but its continuation is not the coroutine consumer of each scheduled Fiber.
 
 Use P1's VM-owned control continuation mechanism for the caller waiting on a scheduler drain, or another explicit executor-drive continuation. If a new Fiber status is needed for a guest waiting for an executor drain, use a truthful status such as `BlockedOnExecutor`; do not reuse `BlockedOnChild`.
 
@@ -1163,7 +1163,7 @@ A future richer typed coroutine/session protocol is outside CONC002.C2.
 Search canonical source/native/semantic products for:
 
 ```bash
-rg -n '\bFiber\b|Fiber<' phalcom-core/core/universe/src phalcom-semantic phalcom-native-meta phalcom-native-surface-gen phalcom-native-macros docs/spec/current
+rg -n '\bFiber\b|Fiber<' telos-core/core/universe/src telos-semantic telos-native-meta telos-native-surface-gen telos-native-macros docs/spec/current
 ```
 
 Classify:
@@ -1182,7 +1182,7 @@ Do not replace every bare occurrence with `Fiber<Dynamic>`.
 
 Canonical callable-domain design says:
 
-```phalcom
+```telos
 (***P,) -> R
 ```
 
@@ -1206,7 +1206,7 @@ Required semantic probes:
 
 Do NOT substitute:
 
-```phalcom
+```telos
 (...) -> R
 ```
 
@@ -1226,7 +1226,7 @@ A heterogeneous scheduler contains Fibers of many `R`.
 
 `Fiber<Dynamic>` is not automatically a sound existential/wildcard.
 
-Determine which already-existing Phalcom type mechanism can represent:
+Determine which already-existing Telos type mechanism can represent:
 - arbitrary current Fiber;
 - internal heterogeneous Fiber handles;
 - `System.schedule(_)`.
@@ -1256,7 +1256,7 @@ Implement only if ALL are proven:
 
 Expected shape, only if supported:
 
-```phalcom
+```telos
 @native
 class Fiber<R> is Object {
   @class @native new<P: Tuple>(_ body: (***P,) -> R) -> Fiber<R>
@@ -1287,7 +1287,7 @@ Internal `_$terminalValue` may remain for the Future bridge if it avoids extra O
 
 ### Task 26 — Allowed conservative outcome
 
-If any gate above fails because Phalcom lacks a required generic-pack/existential/erasure capability:
+If any gate above fails because Telos lacks a required generic-pack/existential/erasure capability:
 
 - leave public `Fiber` non-generic;
 - keep `call`/`try` Dynamic;
@@ -1304,7 +1304,7 @@ P2's semantic requirement is:
 C5 evidence:
 - focused semantic probes;
 - canonical Universe semantic bootstrap;
-- full `phalcom-semantic` suite if source Fiber declaration changes;
+- full `telos-semantic` suite if source Fiber declaration changes;
 - reflection/native surface contracts if generic Fiber lands.
 
 ---
@@ -1343,11 +1343,11 @@ Update ADR wording only where current accepted behavior has genuinely changed; p
 Run and classify:
 
 ```bash
-rg -n 'FiberResumeMode::Scheduler|resume_mode.*Scheduler' phalcom-core/src
-rg -n 'resumer' phalcom-core/src/heap/fiber.rs phalcom-core/src/primitive/fiber.rs phalcom-core/src/vm
-rg -n '_\$resumeScheduled|nextScheduled|runScheduled' phalcom-core/src phalcom-core/core/universe/src/concurrency/fiber.ph
-rg -n 'park requires scheduler ownership|scheduler resumer' phalcom-core/src docs/spec/current/concurrency.md
-rg -n 'manual.*await.*reject|manual.*pending.*await' phalcom-core docs/spec/current/concurrency.md
+rg -n 'FiberResumeMode::Scheduler|resume_mode.*Scheduler' telos-core/src
+rg -n 'resumer' telos-core/src/heap/fiber.rs telos-core/src/primitive/fiber.rs telos-core/src/vm
+rg -n '_\$resumeScheduled|nextScheduled|runScheduled' telos-core/src telos-core/core/universe/src/concurrency/fiber.telos
+rg -n 'park requires scheduler ownership|scheduler resumer' telos-core/src docs/spec/current/concurrency.md
+rg -n 'manual.*await.*reject|manual.*pending.*await' telos-core docs/spec/current/concurrency.md
 rg -n 'Fiber<I, *R>|Fiber<I,R>' docs/implementation/CONC002*
 ```
 
@@ -1367,32 +1367,32 @@ Run serially with repository-standard cleared flags.
 Focused first:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib <p2_executor_and_consumer_tests> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus <p2_manual_await_lane> -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_gc
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core observability_traceback
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core observability_fiber_trace
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib <p2_executor_and_consumer_tests> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus <p2_manual_await_lane> -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_gc
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core observability_traceback
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core observability_fiber_trace
 ```
 
 If Fiber source typing changes:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic <fiber_generic_probe_tests> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core reflection_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic <fiber_generic_probe_tests> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core reflection_conformance
 ```
 
 Then delivery:
 
 ```bash
 cargo fmt --all -- --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings
 ```

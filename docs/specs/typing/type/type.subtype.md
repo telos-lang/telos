@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.subtype`
+# Telos Type Algebra Registry — `type.subtype`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.subtype`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the foundational semantic laws of Phalcom's proper-type subtype relation `<:`.
+This file defines the foundational semantic laws of Telos's proper-type subtype relation `<:`.
 
 The relation is a partial order over semantic proper types: it is reflexive and transitive, and mutual subtyping collapses to semantic type identity. These laws define the relation itself; they do not yet define which specific types are above or below other types.
 
@@ -24,7 +24,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0100)
 @name(type.subtype.reflexive)
 SubtypeReflexive<A> {
@@ -112,7 +112,7 @@ This connects the identity relation defined in `type.identity` to the subtype or
 
 Mutual subtyping of proper types implies semantic identity.
 
-This law is a major semantic commitment: Phalcom's `==` relation identifies the equivalence classes induced by `<:`. Two proper types that subtype each other are not merely observationally substitutable; they denote the same semantic type.
+This law is a major semantic commitment: Telos's `==` relation identifies the equivalence classes induced by `<:`. Two proper types that subtype each other are not merely observationally substitutable; they denote the same semantic type.
 
 **Kind:** Semantic law  
 **Depends on:** T0001–T0003, T0100–T0102

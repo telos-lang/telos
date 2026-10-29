@@ -124,7 +124,7 @@ Under TDR-0063, callback-free container operations are permissible in native cod
 ## 4. `R-P7-NUMERIC-HASH-LAW` Disposition
 
 ### Finding Summary
-In `phalcom-core/src/primitive/number.rs`, `Number#hash` uses `val.to_bits()` for floats $\ge 2^{53}$ and NaNs, while using `DefaultHasher` for `LargeInt`. Under `same_value_zero`, equal representations (e.g. $2^{53}+2$, $2^{64}$) return true, but their hashes diverge.
+In `telos-core/src/primitive/number.rs`, `Number#hash` uses `val.to_bits()` for floats $\ge 2^{53}$ and NaNs, while using `DefaultHasher` for `LargeInt`. Under `same_value_zero`, equal representations (e.g. $2^{53}+2$, $2^{64}$) return true, but their hashes diverge.
 
 ### Disposition
 Per Plan §18 (T1) and checkpoint guidance, `Number#hash` is an established repository-wide contract that must **not** be modified in P7. Persistent collections use the established `ordered_hash.rs` helpers (`hash_key` and `keys_equal`), which preserves the exact behavior of existing `Map`, `Set`, `IndexedDict`, `OrderedSet`, and `MutableBag`. The strict mathematical identity test is documented and pinned in `tests/core/collections/contract.rs`.

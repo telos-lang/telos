@@ -519,15 +519,15 @@ retry yields Published or AlreadyPresent correctly
 
 ## Current-tree anchors
 
-New backend likely belongs in Archon rather than `phalcom-modules`, because registry storage/policy is package-manager responsibility.
+New backend likely belongs in Archon rather than `telos-modules`, because registry storage/policy is package-manager responsibility.
 
 Integrate with:
 
 ```text
 archon/src/build.rs
 archon/src/cli.rs
-phalcom-modules/src/manifest.rs
-phalcom-core/src/toolchain/validate.rs
+telos-modules/src/manifest.rs
+telos-core/src/toolchain/validate.rs
 ```
 
-`phalcom-modules` may retain generic dependency-provider interfaces but should not learn local registry filesystem layout.
+`telos-modules` may retain generic dependency-provider interfaces but should not learn local registry filesystem layout.

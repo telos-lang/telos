@@ -3,7 +3,7 @@
 use crate::directive::DocDirectiveSyntax;
 use crate::example::DocExampleSyntax;
 use crate::reference::DocReferenceSyntax;
-use phalcom_common::range::SourceRange;
+use telos_common::range::SourceRange;
 
 /// A slice of Markdown prose retaining its source range mapping.
 #[derive(Clone, Debug, Eq, PartialEq)]

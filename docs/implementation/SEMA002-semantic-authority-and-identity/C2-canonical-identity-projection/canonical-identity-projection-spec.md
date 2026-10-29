@@ -5,18 +5,18 @@
 >
 > **Implementation order:** Part 1 — Formal Semantic Epistemic Foundation, together with its corrections/amendments document, is a hard prerequisite. Part 3 must not begin until this Part 2 release gate passes.
 
-**Goal:** Eliminate the architectural condition in which the compiler and LSP maintain different semantic identities, source-occurrence models, runtime-shape inference graphs, and presentation lookup paths. After Part 2, `phalcom-semantic` owns one canonical source-semantic index, one canonical attachment model for formal and advisory facts, and one compiler-owned advisory abstract-interpretation subsystem. `phalcom-lsp` may still own scheduling, URI/protocol adaptation, and the transitional publication wrapper needed for Part 3, but it no longer owns semantic truth.
+**Goal:** Eliminate the architectural condition in which the compiler and LSP maintain different semantic identities, source-occurrence models, runtime-shape inference graphs, and presentation lookup paths. After Part 2, `telos-semantic` owns one canonical source-semantic index, one canonical attachment model for formal and advisory facts, and one compiler-owned advisory abstract-interpretation subsystem. `telos-lsp` may still own scheduling, URI/protocol adaptation, and the transitional publication wrapper needed for Part 3, but it no longer owns semantic truth.
 
-**Architecture:** Formal type knowledge remains exactly the epistemic model established by Part 1. Advisory runtime-shape knowledge becomes a separate compiler-owned abstract domain under `phalcom-semantic::advisory`; it may enrich editor presentation but can never participate as a hard premise in formal subtype checking, formal diagnostics, proof discharge, or optimizer correctness. Source identity is split deliberately into cross-revision semantic identities (`ModuleId`, `DeclarationId`, `CallableId`, `FieldId`) and snapshot-scoped source-site identities for local bindings, expressions, and token occurrences. Immutable `SemanticSnapshot` publishes both formal products and advisory/source-index products, so presentation and LSP queries resolve against one snapshot rather than reconciling two semantic databases.
+**Architecture:** Formal type knowledge remains exactly the epistemic model established by Part 1. Advisory runtime-shape knowledge becomes a separate compiler-owned abstract domain under `telos-semantic::advisory`; it may enrich editor presentation but can never participate as a hard premise in formal subtype checking, formal diagnostics, proof discharge, or optimizer correctness. Source identity is split deliberately into cross-revision semantic identities (`ModuleId`, `DeclarationId`, `CallableId`, `FieldId`) and snapshot-scoped source-site identities for local bindings, expressions, and token occurrences. Immutable `SemanticSnapshot` publishes both formal products and advisory/source-index products, so presentation and LSP queries resolve against one snapshot rather than reconciling two semantic databases.
 
-**Tech stack:** Rust workspace; `phalcom-modules` canonical module/project identity; `phalcom-semantic` formal checker, query DB, `SemanticWorkspaceSession`, immutable snapshots, type store, dispatch surfaces; compiler-owned advisory abstract interpretation; `phalcom-lsp` URI/protocol adapters and asynchronous worker; Cargo unit/integration tests; structural performance counters and fingerprint assertions.
+**Tech stack:** Rust workspace; `telos-modules` canonical module/project identity; `telos-semantic` formal checker, query DB, `SemanticWorkspaceSession`, immutable snapshots, type store, dispatch surfaces; compiler-owned advisory abstract interpretation; `telos-lsp` URI/protocol adapters and asynchronous worker; Cargo unit/integration tests; structural performance counters and fingerprint assertions.
 
 **Normative predecessor specifications:**
 
-- `phalcom_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
-- `phalcom_semantic_correctness_part1_corrections_and_amendments.md`
+- `telos_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
+- `telos_semantic_correctness_part1_corrections_and_amendments.md`
 
-**Repository baseline inspected for this specification:** `aureat/phalcom-lang` `main` at commit `a3f932e01118053265378e678b0dbaef2b9ceab8` (`Fix semantic authority composition and tail let returns`, 2026-08-24). This baseline is newer than the Part 1 archaeology baseline. It already contains `SemanticWorkspaceSession`, immutable formal snapshots, an initial pure `SemanticPresentationIndex`, and a bridge from LSP to compiler formal snapshots. It still contains a complete independent advisory semantic engine in `phalcom-lsp/src/semantic/`.
+**Repository baseline inspected for this specification:** `aureat/telos-lang` `main` at commit `a3f932e01118053265378e678b0dbaef2b9ceab8` (`Fix semantic authority composition and tail let returns`, 2026-08-24). This baseline is newer than the Part 1 archaeology baseline. It already contains `SemanticWorkspaceSession`, immutable formal snapshots, an initial pure `SemanticPresentationIndex`, and a bridge from LSP to compiler formal snapshots. It still contains a complete independent advisory semantic engine in `telos-lsp/src/semantic/`.
 
 ---
 
@@ -31,7 +31,7 @@ Part 2 implements the architectural work previously labeled SC-10 through SC-13:
    Formal facts must be discoverable by source position and semantic target without re-analysis, string matching, or scanning every callable body. Presentation is a projection over machine-readable compiler facts, not a second semantic representation.
 
 3. **SC-12 — Compiler-owned advisory evidence subsystem.**
-   Preserve the useful runtime-shape, collection-shape, method-family, local-flow, field, parameter, and interprocedural advisory capabilities currently implemented in `phalcom-lsp/src/semantic`, but move their ownership into `phalcom-semantic` and rebuild them over canonical compiler identities/products.
+   Preserve the useful runtime-shape, collection-shape, method-family, local-flow, field, parameter, and interprocedural advisory capabilities currently implemented in `telos-lsp/src/semantic`, but move their ownership into `telos-semantic` and rebuild them over canonical compiler identities/products.
 
 4. **SC-13 — Advisory authority takeover and LSP semantic demotion.**
    Remove/demote the duplicate LSP scope graph, occurrence identity, class/member identity, dispatch authority, module dependency graph, advisory invalidation graph, and type/shape inference authority. LSP retains adapters and orchestration only.
@@ -108,7 +108,7 @@ The current repository has several foundations that Part 2 must **reuse rather t
 
 ## 3.1 Canonical declaration-level identities already exist
 
-`phalcom-semantic/src/identity.rs` already defines/re-exports:
+`telos-semantic/src/identity.rs` already defines/re-exports:
 
 ```rust
 ModuleId
@@ -147,7 +147,7 @@ These IDs are appropriate as dense IDs inside checker products. They are **not**
 
 ## 3.3 `SemanticWorkspaceSession` is already compiler-owned
 
-`phalcom-semantic/src/session.rs` now owns:
+`telos-semantic/src/session.rs` now owns:
 
 - `SemanticDb`;
 - one `TypeStore` retained across revisions;
@@ -159,13 +159,13 @@ Part 2 extends this session's build/publication path with source-site and adviso
 
 ## 3.4 `SemanticSnapshot` is already the correct publication boundary
 
-`phalcom-semantic/src/snapshot.rs` already publishes immutable compiler products under one `SnapshotId`, including sources, surfaces, dispatch, signatures, declarations, hierarchy, diagnostics, semantic graph, and `CallableAnalysis` products.
+`telos-semantic/src/snapshot.rs` already publishes immutable compiler products under one `SnapshotId`, including sources, surfaces, dispatch, signatures, declarations, hierarchy, diagnostics, semantic graph, and `CallableAnalysis` products.
 
 Part 2 adds source/advisory indexes here. It does not introduce a parallel compiler `EditorSemanticSnapshot` with its own formal state.
 
 ## 3.5 A pure formal presenter already exists
 
-`phalcom-semantic/src/presentation.rs` already provides `TypePresenter`, `FormalPresentation`, `FormalSiteId`, `FormalTypeSite`, and `SemanticPresentationIndex`. Tests already verify that it can project `CallableAnalysis` without running analysis.
+`telos-semantic/src/presentation.rs` already provides `TypePresenter`, `FormalPresentation`, `FormalSiteId`, `FormalTypeSite`, and `SemanticPresentationIndex`. Tests already verify that it can project `CallableAnalysis` without running analysis.
 
 This is a good seam, but the current index is incomplete and too presentation-oriented:
 
@@ -181,11 +181,11 @@ Part 2 evolves this seam rather than deleting it.
 
 # 4. Current repository state: the duplicate semantic world that must be dismantled
 
-`phalcom-lsp/src/semantic/` is still a second semantic system. This is not merely a presentation cache.
+`telos-lsp/src/semantic/` is still a second semantic system. This is not merely a presentation cache.
 
 ## 4.1 Duplicate identity authority
 
-`phalcom-lsp/src/semantic/ids.rs` currently defines:
+`telos-lsp/src/semantic/ids.rs` currently defines:
 
 ```text
 ModuleId(String URI-like key)
@@ -195,13 +195,13 @@ FieldId(ClassId, name, DispatchSide)
 DispatchSide
 ```
 
-`DocumentModuleMap` stores both canonical `phalcom_modules::ModuleId` and a second `lsp_by_uri`/`uri_by_lsp` key space used by the advisory tables.
+`DocumentModuleMap` stores both canonical `telos_modules::ModuleId` and a second `lsp_by_uri`/`uri_by_lsp` key space used by the advisory tables.
 
 This forces later bridges to compare names and selector strings to rediscover compiler identities.
 
 ## 4.2 Duplicate lexical binding authority
 
-`phalcom-lsp/src/semantic/scope.rs` walks the AST and independently builds:
+`telos-lsp/src/semantic/scope.rs` walks the AST and independently builds:
 
 - `ScopeId`;
 - `BindingId`;
@@ -212,17 +212,17 @@ This forces later bridges to compare names and selector strings to rediscover co
 - destructuring bindings;
 - nearest-scope name resolution.
 
-This overlaps formal checker/source semantics and assigns a different binding identity from `phalcom-semantic::BindingId`.
+This overlaps formal checker/source semantics and assigns a different binding identity from `telos-semantic::BindingId`.
 
 ## 4.3 Duplicate occurrence authority
 
-`phalcom-lsp/src/semantic/occurrence.rs` performs another AST traversal to build editor token occurrences and maps them to the LSP-local identity universe. Some targets are only unresolved spellings, and import module references can be manufactured from path strings rather than canonical linked identities.
+`telos-lsp/src/semantic/occurrence.rs` performs another AST traversal to build editor token occurrences and maps them to the LSP-local identity universe. Some targets are only unresolved spellings, and import module references can be manufactured from path strings rather than canonical linked identities.
 
 The interval-selection implementation is useful and should be ported; its ownership is wrong.
 
 ## 4.4 Duplicate advisory fact and flow authority
 
-`phalcom-lsp/src/semantic/facts.rs`, `analyzer.rs`, `flow.rs`, `callable.rs`, and `infer.rs` implement a substantial abstract interpreter:
+`telos-lsp/src/semantic/facts.rs`, `analyzer.rs`, `flow.rs`, `callable.rs`, and `infer.rs` implement a substantial abstract interpreter:
 
 - runtime `ValueShape` domain;
 - exact/local/interprocedural/heuristic confidence;
@@ -252,7 +252,7 @@ The compiler now already has canonical declaration surfaces, dispatch, semantic 
 
 ## 4.6 Current bridge proves why Part 2 is necessary
 
-`phalcom-lsp/src/semantic/snapshot.rs` currently nests a compiler `StaticSemanticSnapshot` inside an LSP advisory snapshot and then implements bridges such as:
+`telos-lsp/src/semantic/snapshot.rs` currently nests a compiler `StaticSemanticSnapshot` inside an LSP advisory snapshot and then implements bridges such as:
 
 - scan every compiler callable analysis for a module/body range to answer formal binding/expression presentation;
 - compare owner module/name, encoded selector strings, and dispatch side to find a compiler callable signature corresponding to an LSP callable;
@@ -272,18 +272,18 @@ After Part 2:
 
 | Concept | Sole semantic owner |
 | --- | --- |
-| Project/module identity and linking | `phalcom-modules` |
-| Declaration/callable/field identity | `phalcom-semantic` using `phalcom-modules` IDs |
-| Formal type knowledge | `phalcom-semantic` formal checker |
-| Formal diagnostics/proofs | `phalcom-semantic` |
-| Lexical source semantic identity | `phalcom-semantic::source_index` |
-| Exact semantic occurrences | `phalcom-semantic::source_index` |
-| Canonical dispatch/surfaces | `phalcom-semantic` |
-| Advisory runtime-shape facts | `phalcom-semantic::advisory` |
+| Project/module identity and linking | `telos-modules` |
+| Declaration/callable/field identity | `telos-semantic` using `telos-modules` IDs |
+| Formal type knowledge | `telos-semantic` formal checker |
+| Formal diagnostics/proofs | `telos-semantic` |
+| Lexical source semantic identity | `telos-semantic::source_index` |
+| Exact semantic occurrences | `telos-semantic::source_index` |
+| Canonical dispatch/surfaces | `telos-semantic` |
+| Advisory runtime-shape facts | `telos-semantic::advisory` |
 | Advisory propagation/invalidation dependencies | compiler `SemanticDb` / canonical products |
-| Formatting into LSP prose/markup | `phalcom-lsp` presentation adapters |
+| Formatting into LSP prose/markup | `telos-lsp` presentation adapters |
 | URI ↔ canonical module mapping | LSP document boundary using canonical module IDs |
-| Worker/debounce/open-document orchestration | temporarily `phalcom-lsp` until Part 3 |
+| Worker/debounce/open-document orchestration | temporarily `telos-lsp` until Part 3 |
 
 ## 5.2 Formal and advisory are parallel channels, not a confidence ladder
 
@@ -362,7 +362,7 @@ The specification deliberately uses two identity lifetimes.
 Retain existing canonical identities:
 
 ```rust
-pub use phalcom_modules::ModuleId;
+pub use telos_modules::ModuleId;
 
 pub struct DeclarationId { /* existing */ }
 pub struct CallableId {
@@ -381,7 +381,7 @@ They identify language-level entities whose identity is meaningful across snapsh
 
 ## 6.2 Snapshot-scoped source-site identity
 
-Add to `phalcom-semantic/src/identity.rs`:
+Add to `telos-semantic/src/identity.rs`:
 
 ```rust
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -414,7 +414,7 @@ Do **not** put `SnapshotId` into every internal map key. The immutable `Semantic
 
 ## 6.3 Site kinds
 
-Create `phalcom-semantic/src/source_index/site.rs`:
+Create `telos-semantic/src/source_index/site.rs`:
 
 ```rust
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -492,7 +492,7 @@ This is honest, deterministic and safe.
 Create a focused module tree:
 
 ```text
-phalcom-semantic/src/source_index/
+telos-semantic/src/source_index/
     mod.rs
     site.rs
     scope.rs
@@ -570,7 +570,7 @@ Part 2 is not permission to create a heavyweight object graph per token.
 
 # 8. Compiler-owned lexical scope index
 
-The existing LSP `scope.rs` contains useful behavior but wrong ownership. Port the semantics into `phalcom-semantic/src/source_index/scope.rs` using canonical IDs.
+The existing LSP `scope.rs` contains useful behavior but wrong ownership. Port the semantics into `telos-semantic/src/source_index/scope.rs` using canonical IDs.
 
 ## 8.1 Target model
 
@@ -641,7 +641,7 @@ The formal checker's internal lexical environment and the source query scope ind
 
 # 9. Exact compiler-owned occurrence index
 
-Port the good interval-indexing concept from `phalcom-lsp/src/semantic/occurrence.rs` into `phalcom-semantic/src/source_index/occurrence.rs`.
+Port the good interval-indexing concept from `telos-lsp/src/semantic/occurrence.rs` into `telos-semantic/src/source_index/occurrence.rs`.
 
 ## 9.1 Occurrence model
 
@@ -893,7 +893,7 @@ If Part 1 already lands a different equivalent representation, preserve it. Do n
 
 # 12. Snapshot publication changes
 
-Modify `phalcom-semantic/src/snapshot.rs` to publish source and advisory products.
+Modify `telos-semantic/src/snapshot.rs` to publish source and advisory products.
 
 Target fields:
 
@@ -939,7 +939,7 @@ Do not store rendered type strings for every site in the snapshot. `TypeId` + ep
 Create:
 
 ```text
-phalcom-semantic/src/advisory/
+telos-semantic/src/advisory/
     mod.rs
     fact.rs
     shape.rs
@@ -1036,7 +1036,7 @@ Rules:
 
 Do not let a hash-set's iteration order determine a product fingerprint.
 
-Canonicalize advisory record fields by label before equality/join/fingerprinting unless Phalcom's record runtime semantics explicitly make source field order meaningful. Two record literals with the same labels in different source order must not become incompatible advisory shapes merely because the old LSP representation stored a `Vec` in insertion order.
+Canonicalize advisory record fields by label before equality/join/fingerprinting unless Telos's record runtime semantics explicitly make source field order meaningful. Two record literals with the same labels in different source order must not become incompatible advisory shapes merely because the old LSP representation stored a `Vec` in insertion order.
 
 Likewise, captured method-family `exact` tables must be sorted by structural `Selector`, and rest candidates must retain the compiler's documented subclass-to-superclass dispatch order.
 
@@ -1145,7 +1145,7 @@ If a type argument cannot be projected, use `ValueShape::Unknown` for that compo
 
 Example:
 
-```phalcom
+```telos
 let xs: List<Int> = [1, 2, 3]
 ```
 
@@ -1201,7 +1201,7 @@ If syntax/recovery is insufficient, advisory widens to `Unknown` rather than bor
 
 # 17. Advisory expression analysis and dispatch
 
-Port `phalcom-lsp/src/semantic/analyzer.rs` semantics into `phalcom-semantic/src/advisory/analyzer.rs`, but remove independent semantic authority.
+Port `telos-lsp/src/semantic/analyzer.rs` semantics into `telos-semantic/src/advisory/analyzer.rs`, but remove independent semantic authority.
 
 ## 17.1 Canonical dispatch only
 
@@ -1230,7 +1230,7 @@ If the formal `ExpressionAnalysis` already records a resolved `CallableId`, advi
 
 ## 17.3 Method family behavior
 
-Preserve useful method/method-family shapes, but `CapturedMethodFamilyShape` must store canonical `CallableId` and canonical declaration identity. Exact selector matching uses `phalcom_common::selector` representations; rest acceptance is derived from compiler `CallableSemanticSignature`/`RestMode`, never from an LSP member surface.
+Preserve useful method/method-family shapes, but `CapturedMethodFamilyShape` must store canonical `CallableId` and canonical declaration identity. Exact selector matching uses `telos_common::selector` representations; rest acceptance is derived from compiler `CallableSemanticSignature`/`RestMode`, never from an LSP member surface.
 
 ## 17.4 No “formal fallback from advisory dispatch”
 
@@ -1411,7 +1411,7 @@ Expose that distinction internally.
 
 # 22. Reuse the compiler query/invalidation system; do not port the LSP graph
 
-`phalcom-semantic/src/db/key.rs` already defines typed query keys and the DB already owns dependency/reverse dependency state.
+`telos-semantic/src/db/key.rs` already defines typed query keys and the DB already owns dependency/reverse dependency state.
 
 Add query products as necessary. Prefer separating syntax-owned source structure from formal callable attachment:
 
@@ -1467,7 +1467,7 @@ The exact edge set must reflect actual consumption, not “depend on whole works
 Do not migrate as parallel authority:
 
 ```text
-phalcom-lsp semantic ModuleGraph dependent closure
+telos-lsp semantic ModuleGraph dependent closure
 LSP callable_dependencies / callable_dependents
 LSP SourceChangeKind-driven semantic invalidation
 LSP advisory generation as cache identity
@@ -1603,7 +1603,7 @@ The LSP may continue a UI convention such as `≈ List<Int>`, but the compiler a
 
 # 26. LSP identity boundary after Part 2
 
-Refactor `phalcom-lsp/src/semantic/ids.rs` aggressively.
+Refactor `telos-lsp/src/semantic/ids.rs` aggressively.
 
 ## 26.1 `DocumentModuleMap` target
 
@@ -1611,8 +1611,8 @@ The long-term boundary map should be conceptually:
 
 ```rust
 pub struct DocumentModuleMap {
-    by_uri: BTreeMap<Url, phalcom_modules::ModuleId>,
-    by_module: BTreeMap<phalcom_modules::ModuleId, Url>,
+    by_uri: BTreeMap<Url, telos_modules::ModuleId>,
+    by_module: BTreeMap<telos_modules::ModuleId, Url>,
 }
 ```
 
@@ -1632,7 +1632,7 @@ A temporary legacy key adapter may exist during an intermediate task solely to k
 
 ## 26.2 Standalone unsaved documents
 
-Canonical synthetic module/project identities already exist in `phalcom-modules`. Use them for unsaved/standalone buffers. Do not fall back to “URI string is module identity” as semantic truth.
+Canonical synthetic module/project identities already exist in `telos-modules`. Use them for unsaved/standalone buffers. Do not fall back to “URI string is module identity” as semantic truth.
 
 ## 26.3 URI is presentation/source locator
 
@@ -1642,7 +1642,7 @@ URI mapping may change while canonical source/module identity remains stable. Th
 
 # 27. LSP semantic snapshot transition
 
-`phalcom-lsp/src/semantic/snapshot.rs` currently owns a full advisory snapshot plus `static_snapshot`.
+`telos-lsp/src/semantic/snapshot.rs` currently owns a full advisory snapshot plus `static_snapshot`.
 
 By the end of Part 2 it must no longer be a semantic database.
 
@@ -1651,7 +1651,7 @@ A permissible transitional wrapper is:
 ```rust
 pub struct SemanticSnapshot {
     pub generation: SemanticGeneration, // orchestration stamp only
-    pub compiler: Arc<phalcom_semantic::SemanticSnapshot>,
+    pub compiler: Arc<telos_semantic::SemanticSnapshot>,
     pub documents: Arc<DocumentModuleMap>,
 }
 ```
@@ -1691,7 +1691,7 @@ Mark these adapters with a Part 3 deletion note in code comments referencing the
 
 # 28. LSP `SemanticEngine` transition
 
-`phalcom-lsp/src/semantic/engine.rs` currently owns the entire advisory world.
+`telos-lsp/src/semantic/engine.rs` currently owns the entire advisory world.
 
 By the Part 2 release gate, it may remain only as an orchestration compatibility shell if Part 3 still needs it, but it must not own:
 
@@ -1707,7 +1707,7 @@ Preferred transitional shape:
 
 ```rust
 pub struct SemanticEngine {
-    compiler_snapshot: Option<Arc<phalcom_semantic::SemanticSnapshot>>,
+    compiler_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
     counters: PerfCountersHandle,
 }
 ```
@@ -1722,76 +1722,76 @@ or delete it if `AnalysisService` can already publish the compiler snapshot with
 
 Use this as the file-level takeover map.
 
-## 29.1 `phalcom-semantic` — create
+## 29.1 `telos-semantic` — create
 
 ```text
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/site.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/interval.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/site.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/interval.rs
+telos-semantic/src/source_index/builder.rs
 
-phalcom-semantic/src/advisory/mod.rs
-phalcom-semantic/src/advisory/shape.rs
-phalcom-semantic/src/advisory/fact.rs
-phalcom-semantic/src/advisory/provenance.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/advisory/flow.rs
-phalcom-semantic/src/advisory/summary.rs
-phalcom-semantic/src/advisory/solver.rs
-phalcom-semantic/src/advisory/query.rs
+telos-semantic/src/advisory/mod.rs
+telos-semantic/src/advisory/shape.rs
+telos-semantic/src/advisory/fact.rs
+telos-semantic/src/advisory/provenance.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/advisory/flow.rs
+telos-semantic/src/advisory/summary.rs
+telos-semantic/src/advisory/solver.rs
+telos-semantic/src/advisory/query.rs
 ```
 
 Consolidate files if implementations are genuinely small; do not create empty layering files.
 
-## 29.2 `phalcom-semantic` — modify
+## 29.2 `telos-semantic` — modify
 
 ```text
-phalcom-semantic/src/lib.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/scope.rs          # retire/redirect minimal old ScopeTable if superseded
-phalcom-semantic/src/checker/analysis.rs  # publish call resolution table if needed
-phalcom-semantic/src/checker/context.rs   # expose resolution product, not presentation logic
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/metrics.rs     # advisory/source reuse counters if warranted
+telos-semantic/src/lib.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/scope.rs          # retire/redirect minimal old ScopeTable if superseded
+telos-semantic/src/checker/analysis.rs  # publish call resolution table if needed
+telos-semantic/src/checker/context.rs   # expose resolution product, not presentation logic
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/metrics.rs     # advisory/source reuse counters if warranted
 ```
 
-## 29.3 `phalcom-lsp` — migrate/delete semantic authority
+## 29.3 `telos-lsp` — migrate/delete semantic authority
 
 These modules should disappear or become thin compatibility re-exports/adapters by Part 2 completion:
 
 ```text
-phalcom-lsp/src/semantic/facts.rs
-phalcom-lsp/src/semantic/analyzer.rs
-phalcom-lsp/src/semantic/flow.rs
-phalcom-lsp/src/semantic/callable.rs
-phalcom-lsp/src/semantic/infer.rs
-phalcom-lsp/src/semantic/scope.rs
-phalcom-lsp/src/semantic/occurrence.rs
-phalcom-lsp/src/semantic/dispatch.rs
-phalcom-lsp/src/semantic/surface.rs
-phalcom-lsp/src/semantic/module_graph.rs
-phalcom-lsp/src/semantic/invalidation.rs
+telos-lsp/src/semantic/facts.rs
+telos-lsp/src/semantic/analyzer.rs
+telos-lsp/src/semantic/flow.rs
+telos-lsp/src/semantic/callable.rs
+telos-lsp/src/semantic/infer.rs
+telos-lsp/src/semantic/scope.rs
+telos-lsp/src/semantic/occurrence.rs
+telos-lsp/src/semantic/dispatch.rs
+telos-lsp/src/semantic/surface.rs
+telos-lsp/src/semantic/module_graph.rs
+telos-lsp/src/semantic/invalidation.rs
 ```
 
 Do not leave these files containing shadow implementations “for now” after their compiler replacements pass parity tests.
 
-## 29.4 `phalcom-lsp` — keep transitional adapters
+## 29.4 `telos-lsp` — keep transitional adapters
 
 ```text
-phalcom-lsp/src/semantic/mod.rs
-phalcom-lsp/src/semantic/ids.rs
-phalcom-lsp/src/semantic/snapshot.rs
-phalcom-lsp/src/semantic/engine.rs      # only if lifecycle wrapper still requires it
-phalcom-lsp/src/analysis_service.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/semantic/mod.rs
+telos-lsp/src/semantic/ids.rs
+telos-lsp/src/semantic/snapshot.rs
+telos-lsp/src/semantic/engine.rs      # only if lifecycle wrapper still requires it
+telos-lsp/src/analysis_service.rs
+telos-lsp/src/backend.rs
 ```
 
 These may remain because Part 3 owns final lifecycle/handler cutover, but they must no longer own semantic inference/identity.
@@ -1899,7 +1899,7 @@ Requirements:
 - apply a recursion/depth budget to recursive type structure;
 - unsupported forms return `Unknown` conservatively;
 - `Never` is not “unknown shape”; it represents no runtime value and should normally produce no advisory value fact rather than `Unknown` instance;
-- `Unit` maps only according to actual Phalcom runtime/unit semantics, not as a fallback.
+- `Unit` maps only according to actual Telos runtime/unit semantics, not as a fallback.
 
 Add tests for generic applied types and unions.
 
@@ -1913,7 +1913,7 @@ Part 2 must preserve that in site composition.
 
 Example:
 
-```phalcom
+```telos
 let x: Int = CellNum.new(1) // formal mismatch; current fact CellNum retained
 x.foo
 ```
@@ -2020,7 +2020,7 @@ Do not add counters that will never be asserted or operationally useful.
 
 # 36. Required focused tests — compiler source identity/index
 
-Create `phalcom-semantic/tests/source_semantic_index.rs`.
+Create `telos-semantic/tests/source_semantic_index.rs`.
 
 At minimum include these cases.
 
@@ -2053,7 +2053,7 @@ Two same-scope declarations of `x`:
 
 ## 36.5 Canonical import target
 
-Import occurrence target equals the exact `phalcom_modules::ModuleId` from linked module products; no URI/path-string fake module ID.
+Import occurrence target equals the exact `telos_modules::ModuleId` from linked module products; no URI/path-string fake module ID.
 
 ## 36.6 Field identity
 
@@ -2079,7 +2079,7 @@ Generate thousands of occurrences and assert structural instrumentation proves l
 
 # 37. Required focused tests — formal projection
 
-Extend/replace `phalcom-semantic/tests/presentation.rs` with machine-readable index coverage.
+Extend/replace `telos-semantic/tests/presentation.rs` with machine-readable index coverage.
 
 ## 37.1 No reanalysis
 
@@ -2105,7 +2105,7 @@ Lookup by position/site succeeds when cursor is within reference occurrence, not
 
 # 38. Required focused tests — advisory domain
 
-Create `phalcom-semantic/tests/advisory_shapes.rs`.
+Create `telos-semantic/tests/advisory_shapes.rs`.
 
 ## 38.1 Unknown dominates shape join
 
@@ -2139,7 +2139,7 @@ More than four origins produces deterministic capped provenance independent of i
 
 # 39. Required focused tests — advisory analysis and formal separation
 
-Create `phalcom-semantic/tests/advisory_analysis.rs`.
+Create `telos-semantic/tests/advisory_analysis.rs`.
 
 ## 39.1 Literal and collection shape inference
 
@@ -2177,7 +2177,7 @@ Method family shape stores canonical callable IDs and resolves exact/rest select
 
 # 40. Required focused tests — interprocedural advisory incrementality
 
-Create `phalcom-semantic/tests/advisory_incrementality.rs`.
+Create `telos-semantic/tests/advisory_incrementality.rs`.
 
 ## 40.1 Caller contribution replacement
 
@@ -2216,10 +2216,10 @@ Add/update LSP tests without making Part 2 own final protocol behavior.
 Recommended files:
 
 ```text
-phalcom-lsp/tests/semantic_identity_takeover.rs
-phalcom-lsp/tests/advisory_takeover.rs
-phalcom-lsp/tests/composition1.rs
-phalcom-lsp/tests/performance.rs
+telos-lsp/tests/semantic_identity_takeover.rs
+telos-lsp/tests/advisory_takeover.rs
+telos-lsp/tests/composition1.rs
+telos-lsp/tests/performance.rs
 ```
 
 ## 41.1 No duplicate semantic identity types in public query path
@@ -2252,7 +2252,7 @@ Any transitional LSP wrapper must consume one compiler snapshot; it cannot indep
 
 Before Part 2 completion, run searches and manually classify every hit.
 
-Forbidden semantic-authority patterns under `phalcom-lsp/src/semantic`:
+Forbidden semantic-authority patterns under `telos-lsp/src/semantic`:
 
 ```text
 struct ClassId
@@ -2284,9 +2284,9 @@ Do not satisfy the audit by renaming duplicate structures.
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/identity.rs`
-- Create: `phalcom-semantic/src/source_index/site.rs`
-- Create: `phalcom-semantic/tests/source_semantic_index.rs`
+- Modify: `telos-semantic/src/identity.rs`
+- Create: `telos-semantic/src/source_index/site.rs`
+- Create: `telos-semantic/tests/source_semantic_index.rs`
 
 **Produces:** `SourceSiteLocalId`, `SourceSiteId`, `SourceSiteRef`, `SourceSite`, `SourceOwner`, `SemanticTargetId`.
 
@@ -2297,7 +2297,7 @@ Do not satisfy the audit by renaming duplicate structures.
 - [ ] Implement dense snapshot-scoped site identities and guarded external reference.
 - [ ] Add rustdoc stating exact lifetime/stability promises.
 - [ ] Re-run focused tests.
-- [ ] Run `cargo check -p phalcom-semantic`.
+- [ ] Run `cargo check -p telos-semantic`.
 - [ ] Commit as one identity-foundation change.
 
 Review gate: reject any design that encodes source range or URI as target identity.
@@ -2308,10 +2308,10 @@ Review gate: reject any design that encodes source range or URI as target identi
 
 **Files:**
 
-- Create: `phalcom-semantic/src/source_index/scope.rs`
-- Create: `phalcom-semantic/src/source_index/builder.rs`
-- Modify: `phalcom-semantic/src/source_index/mod.rs`
-- Tests: `phalcom-semantic/tests/source_semantic_index.rs`
+- Create: `telos-semantic/src/source_index/scope.rs`
+- Create: `telos-semantic/src/source_index/builder.rs`
+- Modify: `telos-semantic/src/source_index/mod.rs`
+- Tests: `telos-semantic/tests/source_semantic_index.rs`
 
 **Consumes:** parsed `Program`, canonical module/link products, source-site allocator.
 
@@ -2323,8 +2323,8 @@ Review gate: reject any design that encodes source range or URI as target identi
 - [ ] Add same-scope redeclaration test with separate duplicate site + `redeclaration_of`.
 - [ ] Implement scope builder under compiler ownership.
 - [ ] Resolve imports/classes through canonical compiler/module products.
-- [ ] Ensure no LSP ID type is imported into `phalcom-semantic`.
-- [ ] Run focused tests and `cargo check -p phalcom-semantic`.
+- [ ] Ensure no LSP ID type is imported into `telos-semantic`.
+- [ ] Run focused tests and `cargo check -p telos-semantic`.
 
 Do not delete LSP scope code yet; deletion waits for Task 9 after parity.
 
@@ -2334,10 +2334,10 @@ Do not delete LSP scope code yet; deletion waits for Task 9 after parity.
 
 **Files:**
 
-- Create: `phalcom-semantic/src/source_index/occurrence.rs`
-- Create: `phalcom-semantic/src/source_index/interval.rs`
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Tests: `phalcom-semantic/tests/source_semantic_index.rs`
+- Create: `telos-semantic/src/source_index/occurrence.rs`
+- Create: `telos-semantic/src/source_index/interval.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Tests: `telos-semantic/tests/source_semantic_index.rs`
 
 **Produces:** canonical occurrence/target index and O(log n + k) source-position selection.
 
@@ -2359,11 +2359,11 @@ Review gate: no full-workspace references scan remains in compiler query API.
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
 - Modify: checker call-resolution publication files if required
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Tests: `phalcom-semantic/tests/source_semantic_index.rs`
-- Extend: `phalcom-semantic/tests/presentation.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Tests: `telos-semantic/tests/source_semantic_index.rs`
+- Extend: `telos-semantic/tests/presentation.rs`
 
 **Produces:** `(CallableId, BindingId)` and `(CallableId, ExpressionId)` source attachments; canonical resolved call target attachment.
 
@@ -2382,12 +2382,12 @@ Review gate: no full-workspace references scan remains in compiler query API.
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/presentation.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Tests: `phalcom-semantic/tests/presentation.rs`
-- Tests: `phalcom-semantic/tests/source_semantic_index.rs`
+- Modify: `telos-semantic/src/presentation.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Tests: `telos-semantic/tests/presentation.rs`
+- Tests: `telos-semantic/tests/source_semantic_index.rs`
 
 **Produces:** snapshot-owned `SourceSemanticIndex`, `FormalFactRef/View`, position query facade, pure presenter.
 
@@ -2406,8 +2406,8 @@ Review gate: no full-workspace references scan remains in compiler query API.
 
 **Files:**
 
-- Create: `phalcom-semantic/src/advisory/{mod.rs,shape.rs,fact.rs,provenance.rs}`
-- Tests: `phalcom-semantic/tests/advisory_shapes.rs`
+- Create: `telos-semantic/src/advisory/{mod.rs,shape.rs,fact.rs,provenance.rs}`
+- Tests: `telos-semantic/tests/advisory_shapes.rs`
 
 **Produces:** `ValueShape`, `AdvisoryFact`, `AdvisoryConfidence`, `AdvisoryOrigin`, bounded deterministic joins.
 
@@ -2418,7 +2418,7 @@ Review gate: no full-workspace references scan remains in compiler query API.
 - [ ] Rename `InferredValue` and `Confidence` to advisory-explicit names.
 - [ ] Preserve union cap and compact provenance with deterministic ordering.
 - [ ] Add formal/advisory type-level separation tests.
-- [ ] Run `cargo test -p phalcom-semantic --test advisory_shapes`.
+- [ ] Run `cargo test -p telos-semantic --test advisory_shapes`.
 
 No LSP deletion until parity is proven.
 
@@ -2428,10 +2428,10 @@ No LSP deletion until parity is proven.
 
 **Files:**
 
-- Create: `phalcom-semantic/src/advisory/analyzer.rs`
-- Create: `phalcom-semantic/src/advisory/flow.rs`
-- Modify: `phalcom-semantic/src/advisory/mod.rs`
-- Tests: `phalcom-semantic/tests/advisory_analysis.rs`
+- Create: `telos-semantic/src/advisory/analyzer.rs`
+- Create: `telos-semantic/src/advisory/flow.rs`
+- Modify: `telos-semantic/src/advisory/mod.rs`
+- Tests: `telos-semantic/tests/advisory_analysis.rs`
 
 **Consumes:** compiler parsed source, source index, formal analyses, canonical dispatch/surfaces/hierarchy.
 
@@ -2453,14 +2453,14 @@ No LSP deletion until parity is proven.
 
 **Files:**
 
-- Create: `phalcom-semantic/src/advisory/summary.rs`
-- Create: `phalcom-semantic/src/advisory/solver.rs`
-- Create: `phalcom-semantic/src/advisory/query.rs`
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify: `phalcom-semantic/src/db/product.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Tests: `phalcom-semantic/tests/advisory_incrementality.rs`
+- Create: `telos-semantic/src/advisory/summary.rs`
+- Create: `telos-semantic/src/advisory/solver.rs`
+- Create: `telos-semantic/src/advisory/query.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify: `telos-semantic/src/db/product.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Tests: `telos-semantic/tests/advisory_incrementality.rs`
 
 **Produces:** canonical parameter slots/contributions, callable advisory summaries, compiler-DB dependency/reuse.
 
@@ -2481,12 +2481,12 @@ No LSP deletion until parity is proven.
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/presentation.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Tests: `phalcom-semantic/tests/advisory_analysis.rs`
-- Tests: `phalcom-semantic/tests/advisory_incrementality.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/presentation.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Tests: `telos-semantic/tests/advisory_analysis.rs`
+- Tests: `telos-semantic/tests/advisory_incrementality.rs`
 
 **Produces:** coherent single snapshot containing formal + source + advisory channels.
 
@@ -2505,12 +2505,12 @@ No LSP deletion until parity is proven.
 
 **Files:**
 
-- Modify: `phalcom-lsp/src/semantic/ids.rs`
-- Modify: `phalcom-lsp/src/semantic/snapshot.rs`
-- Modify: `phalcom-lsp/src/semantic/mod.rs`
-- Modify: `phalcom-lsp/src/backend.rs` only where needed for canonical handles
-- Tests: `phalcom-lsp/tests/semantic_identity_takeover.rs`
-- Extend: `phalcom-lsp/tests/composition1.rs`
+- Modify: `telos-lsp/src/semantic/ids.rs`
+- Modify: `telos-lsp/src/semantic/snapshot.rs`
+- Modify: `telos-lsp/src/semantic/mod.rs`
+- Modify: `telos-lsp/src/backend.rs` only where needed for canonical handles
+- Tests: `telos-lsp/tests/semantic_identity_takeover.rs`
+- Extend: `telos-lsp/tests/composition1.rs`
 
 **Produces:** URI ↔ canonical module boundary and compiler-snapshot-backed LSP facade.
 
@@ -2532,25 +2532,25 @@ No LSP deletion until parity is proven.
 Delete or reduce to trivial re-export only after parity tests pass:
 
 ```text
-phalcom-lsp/src/semantic/facts.rs
-phalcom-lsp/src/semantic/analyzer.rs
-phalcom-lsp/src/semantic/flow.rs
-phalcom-lsp/src/semantic/callable.rs
-phalcom-lsp/src/semantic/infer.rs
-phalcom-lsp/src/semantic/scope.rs
-phalcom-lsp/src/semantic/occurrence.rs
-phalcom-lsp/src/semantic/dispatch.rs
-phalcom-lsp/src/semantic/surface.rs
-phalcom-lsp/src/semantic/module_graph.rs
-phalcom-lsp/src/semantic/invalidation.rs
+telos-lsp/src/semantic/facts.rs
+telos-lsp/src/semantic/analyzer.rs
+telos-lsp/src/semantic/flow.rs
+telos-lsp/src/semantic/callable.rs
+telos-lsp/src/semantic/infer.rs
+telos-lsp/src/semantic/scope.rs
+telos-lsp/src/semantic/occurrence.rs
+telos-lsp/src/semantic/dispatch.rs
+telos-lsp/src/semantic/surface.rs
+telos-lsp/src/semantic/module_graph.rs
+telos-lsp/src/semantic/invalidation.rs
 ```
 
 Modify:
 
 ```text
-phalcom-lsp/src/semantic/engine.rs
-phalcom-lsp/src/semantic/mod.rs
-phalcom-lsp/src/analysis_service.rs
+telos-lsp/src/semantic/engine.rs
+telos-lsp/src/semantic/mod.rs
+telos-lsp/src/analysis_service.rs
 ```
 
 **Steps:**
@@ -2560,7 +2560,7 @@ phalcom-lsp/src/analysis_service.rs
 - [ ] Delete old implementations rather than leave dormant copies.
 - [ ] Shrink `SemanticEngine` to orchestration compatibility shell or remove it if safe.
 - [ ] Ensure `AnalysisService` still owns debounce/cancellation/workspace scanning only, not semantic facts.
-- [ ] Run full `phalcom-lsp` test suite.
+- [ ] Run full `telos-lsp` test suite.
 
 Part 3 may still remove the remaining wrapper/session plumbing; Part 2 must remove semantic authority.
 
@@ -2580,8 +2580,8 @@ Part 3 may still remove the remaining wrapper/session plumbing; Part 2 must remo
 - [ ] Assert position queries do not run semantic analysis or full scans.
 - [ ] Run forbidden-pattern audit from §42.
 - [ ] Run `cargo check --workspace`.
-- [ ] Run `cargo test -p phalcom-semantic`.
-- [ ] Run `cargo test -p phalcom-lsp`.
+- [ ] Run `cargo test -p telos-semantic`.
+- [ ] Run `cargo test -p telos-lsp`.
 - [ ] Run existing semantic product stability/dependency/incrementality suites.
 - [ ] Manually review that no LSP-owned semantic graph/ID system survives under a renamed type.
 
@@ -2591,9 +2591,9 @@ Part 3 may still remove the remaining wrapper/session plumbing; Part 2 must remo
 
 Do not discard the mature advisory test surface when deleting the old engine.
 
-Classify every existing test under `phalcom-lsp/src/semantic` and `phalcom-lsp/tests` into:
+Classify every existing test under `telos-lsp/src/semantic` and `telos-lsp/tests` into:
 
-1. **Domain test** — move to `phalcom-semantic/tests/advisory_shapes.rs`.
+1. **Domain test** — move to `telos-semantic/tests/advisory_shapes.rs`.
 2. **Flow/solver semantic test** — move to `advisory_analysis.rs` or `advisory_incrementality.rs`.
 3. **Source identity/occurrence test** — move to `source_semantic_index.rs`.
 4. **Protocol presentation test** — keep in LSP, but feed compiler snapshot products.
@@ -2741,7 +2741,7 @@ Part 2 is complete only when **all** of the following are true. The gate groups 
 13. Formal presentation is projected from machine-readable formal products; rendered strings are not semantic truth.
 14. Established vs Assumed remains observable through the projection layer.
 15. Invalid/blocked/dynamic/unknown/cancelled/budget/internal formal states are preserved exactly.
-16. `phalcom-semantic::advisory` owns the runtime `ValueShape` domain.
+16. `telos-semantic::advisory` owns the runtime `ValueShape` domain.
 17. Advisory shape identities are canonical compiler IDs, not LSP URI/name/string IDs.
 18. Advisory confidence is structurally separate from formal `EvidenceStatus`.
 19. Advisory facts cannot be inserted into formal `TypeKnowledge`.
@@ -2771,8 +2771,8 @@ Part 2 is complete only when **all** of the following are true. The gate groups 
 43. Existing formal composition, product-stability, dependency and type-checker tests remain green.
 44. Migrated advisory/source tests retain the substantive semantics of the old mature LSP test suite.
 45. `cargo check --workspace` passes.
-46. `cargo test -p phalcom-semantic` passes.
-47. `cargo test -p phalcom-lsp` passes.
+46. `cargo test -p telos-semantic` passes.
+47. `cargo test -p telos-lsp` passes.
 48. The forbidden-pattern audit in §42 is manually reviewed, not merely executed.
 49. A reviewer can point to exactly one owner for every row in §5.1.
 
@@ -2784,13 +2784,13 @@ Only after all 49 are true may implementation proceed to Part 3.
 Part 3 may assume this architecture:
 
 ```text
-phalcom-modules
+telos-modules
     sole module/project/link identity authority
 
-phalcom-semantic::SemanticWorkspaceSession
+telos-semantic::SemanticWorkspaceSession
     existing compiler session and semantic DB owner
 
-phalcom-semantic::SemanticSnapshot
+telos-semantic::SemanticSnapshot
     one immutable snapshot containing:
         formal products
         source semantic index
@@ -2806,7 +2806,7 @@ advisory channel
     compiler-owned ValueShape abstract interpretation
     never formal authority
 
-phalcom-lsp
+telos-lsp
     scheduling + URI/protocol adapters + transitional read facade only
     no independent semantic IDs, scope graph, occurrence graph,
     dispatch engine, module graph, advisory solver, or formal cache
@@ -2824,20 +2824,20 @@ This Part 2 specification was grounded against repository `main` commit `a3f932e
 
 The design accounts for the following inspected current implementation facts:
 
-- `phalcom-semantic/src/identity.rs` already has canonical declaration/callable/field IDs plus snapshot-local binding/expression IDs.
-- `phalcom-semantic/src/session.rs` already has `SemanticWorkspaceSession`; this spec extends it instead of inventing a replacement.
-- `phalcom-semantic/src/snapshot.rs` already publishes immutable formal products and callable analyses.
-- `phalcom-semantic/src/presentation.rs` already has a pure initial presentation index; this spec evolves it to machine-readable snapshot publication.
-- `phalcom-semantic/src/surface.rs` and `dispatch.rs` already own canonical compiler member surfaces and dispatch.
-- `phalcom-semantic/src/scope.rs` is currently only a minimal `ScopeTable`; it is insufficient for source semantic queries.
-- `phalcom-semantic/src/db/key.rs` already owns typed formal query keys and is the correct place to extend source/advisory query ownership.
-- `phalcom-lsp/src/semantic/ids.rs` still has duplicate URI-backed/module/class/callable/field identities.
-- `phalcom-lsp/src/semantic/scope.rs` still independently builds lexical scope/binding identity.
-- `phalcom-lsp/src/semantic/occurrence.rs` still independently builds exact semantic occurrences.
-- `phalcom-lsp/src/semantic/facts.rs` contains the valuable non-type `ValueShape` abstract domain, confidence, provenance and contribution tables.
-- `phalcom-lsp/src/semantic/engine.rs` still owns a full independent mutable semantic state, module/callable dependency logic and advisory solving.
-- `phalcom-lsp/src/semantic/snapshot.rs` currently reconciles LSP and compiler worlds by scanning formal callable analyses and comparing string selector/name identity.
-- `phalcom-lsp/src/analysis_service.rs` already has mature worker/debounce/cancellation/workspace-scan orchestration; final lifecycle replacement is intentionally deferred to Part 3.
+- `telos-semantic/src/identity.rs` already has canonical declaration/callable/field IDs plus snapshot-local binding/expression IDs.
+- `telos-semantic/src/session.rs` already has `SemanticWorkspaceSession`; this spec extends it instead of inventing a replacement.
+- `telos-semantic/src/snapshot.rs` already publishes immutable formal products and callable analyses.
+- `telos-semantic/src/presentation.rs` already has a pure initial presentation index; this spec evolves it to machine-readable snapshot publication.
+- `telos-semantic/src/surface.rs` and `dispatch.rs` already own canonical compiler member surfaces and dispatch.
+- `telos-semantic/src/scope.rs` is currently only a minimal `ScopeTable`; it is insufficient for source semantic queries.
+- `telos-semantic/src/db/key.rs` already owns typed formal query keys and is the correct place to extend source/advisory query ownership.
+- `telos-lsp/src/semantic/ids.rs` still has duplicate URI-backed/module/class/callable/field identities.
+- `telos-lsp/src/semantic/scope.rs` still independently builds lexical scope/binding identity.
+- `telos-lsp/src/semantic/occurrence.rs` still independently builds exact semantic occurrences.
+- `telos-lsp/src/semantic/facts.rs` contains the valuable non-type `ValueShape` abstract domain, confidence, provenance and contribution tables.
+- `telos-lsp/src/semantic/engine.rs` still owns a full independent mutable semantic state, module/callable dependency logic and advisory solving.
+- `telos-lsp/src/semantic/snapshot.rs` currently reconciles LSP and compiler worlds by scanning formal callable analyses and comparing string selector/name identity.
+- `telos-lsp/src/analysis_service.rs` already has mature worker/debounce/cancellation/workspace-scan orchestration; final lifecycle replacement is intentionally deferred to Part 3.
 
 ## 64.2 Scope verification
 
@@ -2907,12 +2907,12 @@ Do not combine Tasks 1–9 and LSP deletion into one unreviewable migration comm
 After Part 2, the intended dataflow is:
 
 ```text
-                        phalcom-modules
+                        telos-modules
                              │
                  canonical module/link products
                              │
                              ▼
-                  phalcom-semantic session
+                  telos-semantic session
                              │
            ┌─────────────────┼─────────────────┐
            │                 │                 │
@@ -2934,7 +2934,7 @@ After Part 2, the intended dataflow is:
                 pure presentation views
                         │
                         ▼
-                 phalcom-lsp adapters
+                 telos-lsp adapters
                URI / LSP protocol only
 ```
 

@@ -1,10 +1,10 @@
-# Pyrefly transfer: Phalcom implementation breakdown
+# Pyrefly transfer: Telos implementation breakdown
 
 ## Purpose
 
-This document is an implementation-ready decomposition for transferring Pyrefly's performance and semantic-analysis patterns into Phalcom. It describes ownership, data structures, query boundaries, solver behavior, invalidation, tests, and measurement.
+This document is an implementation-ready decomposition for transferring Pyrefly's performance and semantic-analysis patterns into Telos. It describes ownership, data structures, query boundaries, solver behavior, invalidation, tests, and measurement.
 
-It is not a request to copy Pyrefly source code. Pyrefly's repository is MIT-licensed, but any direct code reuse still requires normal license and attribution review. The intended transfer is architecture and implementation logic adapted to Phalcom's message-send semantics, runtime classes, families, reflection, native contracts, modules, and open-world behavior.
+It is not a request to copy Pyrefly source code. Pyrefly's repository is MIT-licensed, but any direct code reuse still requires normal license and attribution review. The intended transfer is architecture and implementation logic adapted to Telos's message-send semantics, runtime classes, families, reflection, native contracts, modules, and open-world behavior.
 
 ## Status key
 
@@ -14,25 +14,25 @@ It is not a request to copy Pyrefly source code. Pyrefly's repository is MIT-lic
 - **DEFERRED** — wait for semantic specification or measurement.
 - **ACCEPTANCE** — required evidence before treating phase as complete.
 
-## Current Phalcom seams
+## Current Telos seams
 
 The transfer should build on these existing areas:
 
 | Current seam | What it provides | Transfer use |
 |---|---|---|
-| `phalcom-semantic/src/identity.rs` | `ModuleId`, `DeclarationId`, `CallableId`, `FieldId`, and binding identity | Stable semantic ownership. Extend with typed query, expression, and constraint IDs. |
-| `phalcom-semantic/src/types/id.rs` | `TypeId`, `KindId`, `TypeParameterId`, `InferVarId` | Compact type and inference identities. Keep inference variables distinct from persistent types. |
-| `phalcom-semantic/src/types/store.rs` | Hash-consed `TypeStore`, `TypeData`, normalized flat unions | Canonical type representation and future allocation seam. |
-| `phalcom-semantic/src/types/relation.rs` | Type hierarchy, assignability tri-state, subtype relation | Semantic-order boundary and conservative relation results. |
-| `phalcom-semantic/src/types/evidence.rs` | `Known`, `Unknown`, `Dynamic`, evidence authority, provenance | Preserve uncertainty and explain widening/blocked analysis. |
-| `phalcom-semantic/src/types/annotation.rs` | `TypeResolver` and simple annotation resolution | Bridge syntax annotations into canonical descriptors. |
-| `phalcom-semantic/src/checker/` | Shared semantic checker and expression/statement checking | Replace one-pass local checking with query-backed facts incrementally. |
-| `phalcom-semantic/src/snapshot.rs` | Generation-tagged immutable semantic products | Publish one coherent generation to CLI and LSP. |
-| `phalcom-lsp/src/semantic/engine.rs` | Worker-owned candidate state, affected closure, immutable snapshot, reuse metrics | Migrate reusable engine mechanics into shared semantic services. |
-| `phalcom-lsp/src/semantic/invalidation.rs` | Body/import/declaration/core change classes and deterministic queues | Drive module, declaration, and callable invalidation. |
-| `phalcom-lsp/src/semantic/infer.rs` | Callable worklist, dependency propagation, bounded feedback cycle | Bridge current advisory summaries into formal callable facts. |
-| `phalcom-semantic/src/dispatch.rs` | Dispatch result categories and surface resolver | Semantic lookup service behind type relations; never key runtime dispatch by static type. |
-| `phalcom-semantic/src/surface.rs` | Declaration fields, callables, signatures | Export/surface stage and member contract facts. |
+| `telos-semantic/src/identity.rs` | `ModuleId`, `DeclarationId`, `CallableId`, `FieldId`, and binding identity | Stable semantic ownership. Extend with typed query, expression, and constraint IDs. |
+| `telos-semantic/src/types/id.rs` | `TypeId`, `KindId`, `TypeParameterId`, `InferVarId` | Compact type and inference identities. Keep inference variables distinct from persistent types. |
+| `telos-semantic/src/types/store.rs` | Hash-consed `TypeStore`, `TypeData`, normalized flat unions | Canonical type representation and future allocation seam. |
+| `telos-semantic/src/types/relation.rs` | Type hierarchy, assignability tri-state, subtype relation | Semantic-order boundary and conservative relation results. |
+| `telos-semantic/src/types/evidence.rs` | `Known`, `Unknown`, `Dynamic`, evidence authority, provenance | Preserve uncertainty and explain widening/blocked analysis. |
+| `telos-semantic/src/types/annotation.rs` | `TypeResolver` and simple annotation resolution | Bridge syntax annotations into canonical descriptors. |
+| `telos-semantic/src/checker/` | Shared semantic checker and expression/statement checking | Replace one-pass local checking with query-backed facts incrementally. |
+| `telos-semantic/src/snapshot.rs` | Generation-tagged immutable semantic products | Publish one coherent generation to CLI and LSP. |
+| `telos-lsp/src/semantic/engine.rs` | Worker-owned candidate state, affected closure, immutable snapshot, reuse metrics | Migrate reusable engine mechanics into shared semantic services. |
+| `telos-lsp/src/semantic/invalidation.rs` | Body/import/declaration/core change classes and deterministic queues | Drive module, declaration, and callable invalidation. |
+| `telos-lsp/src/semantic/infer.rs` | Callable worklist, dependency propagation, bounded feedback cycle | Bridge current advisory summaries into formal callable facts. |
+| `telos-semantic/src/dispatch.rs` | Dispatch result categories and surface resolver | Semantic lookup service behind type relations; never key runtime dispatch by static type. |
+| `telos-semantic/src/surface.rs` | Declaration fields, callables, signatures | Export/surface stage and member contract facts. |
 
 The current experimental type store and constraint solver are valuable seeds. They must be described and tested as experimental until acceptance gates pass.
 
@@ -68,7 +68,7 @@ Rules:
 
 ### Stable indexes
 
-Adopt typed index wrappers for hot tables. Prefer stable semantic identity over source byte offsets for long-lived Phalcom products.
+Adopt typed index wrappers for hot tables. Prefer stable semantic identity over source byte offsets for long-lived Telos products.
 
 ```rust
 struct ModuleIndex(u32);
@@ -184,7 +184,7 @@ Record the narrowest dependency known. A wildcard or reflective dependency can i
 
 ### Work
 
-- [ ] Record current behavior of `phalcom check`, compiler, semantic checker, and LSP semantic engine.
+- [ ] Record current behavior of `telos check`, compiler, semantic checker, and LSP semantic engine.
 - [ ] Mark current `TypeStore`, `TypeConstraint`, `LocalConstraintSolver`, `ValueShape`, and `SemanticSnapshot` as current/experimental where appropriate.
 - [ ] Write a relation matrix for equivalence, subtype, assignability, consistency, conformance, and dispatch.
 - [ ] Record which facts are `Declared`, `Proven`, `ExactSyntax`, `TrustedNative`, and `Advisory`.
@@ -212,12 +212,12 @@ Record the narrowest dependency known. A wildcard or reflective dependency can i
 - [ ] Keep `TextRange`, URI, and source offsets in source metadata; never use them as the only long-lived binding identity.
 - [ ] Add deterministic iteration for diagnostics and tests. Hash map iteration must not control observable ordering.
 
-### Phalcom mapping
+### Telos mapping
 
-- `phalcom-semantic/src/identity.rs` remains the semantic identity boundary.
-- `phalcom-semantic/src/types/id.rs` remains the type identity boundary.
-- `phalcom-semantic/src/types/store.rs` owns type IDs and validates store ownership.
-- `phalcom-lsp/src/semantic/invalidation.rs` uses typed dependency keys instead of raw filenames where possible.
+- `telos-semantic/src/identity.rs` remains the semantic identity boundary.
+- `telos-semantic/src/types/id.rs` remains the type identity boundary.
+- `telos-semantic/src/types/store.rs` owns type IDs and validates store ownership.
+- `telos-lsp/src/semantic/invalidation.rs` uses typed dependency keys instead of raw filenames where possible.
 
 ### Tests
 
@@ -307,7 +307,7 @@ Load source/configuration
 - [ ] Record native/core contracts as versioned semantic inputs.
 - [ ] Publish each completed stage as immutable `Arc` data owned by a generation.
 
-### Phalcom mapping
+### Telos mapping
 
 - `SemanticSnapshot` becomes the public published product.
 - `SemanticEngine` remains worker-owned and becomes the builder/orchestrator.
@@ -404,7 +404,7 @@ trait SemanticOrder {
 }
 ```
 
-The exact methods depend on Phalcom's type specification. The boundary matters: subtype/constraint code should request semantic facts rather than know module graphs, declarations, native registries, or LSP state.
+The exact methods depend on Telos's type specification. The boundary matters: subtype/constraint code should request semantic facts rather than know module graphs, declarations, native registries, or LSP state.
 
 ### Relation caching
 
@@ -423,7 +423,7 @@ Cache positive and negative results separately from uncertainty. A `Refuted` res
 
 ## Phase 6 — Flow, calls, members, and dispatch
 
-**Goal:** connect formal types to Phalcom expressions while preserving runtime semantics.
+**Goal:** connect formal types to Telos expressions while preserving runtime semantics.
 
 ### Work
 
@@ -550,7 +550,7 @@ Collect per run and per incremental edit:
 
 ### Benchmark corpus
 
-Create Phalcom-specific fixtures for:
+Create Telos-specific fixtures for:
 
 - small fully annotated modules;
 - unannotated inference-heavy code;
@@ -579,8 +579,8 @@ Run focused validation only after the documentation/design work is complete and 
 
 ```text
 cargo fmt --all --check
-cargo test -p phalcom-semantic
-cargo test -p phalcom-lsp --lib --no-fail-fast
+cargo test -p telos-semantic
+cargo test -p telos-lsp --lib --no-fail-fast
 cargo test --test integration
 git diff --check
 ```
@@ -649,8 +649,8 @@ Do not stage unrelated current Rust changes or deleted typing documents with the
 | Caching | Multiple current caches/products exist | Layered cache metrics, revision-safe reuse, query cycle state, coherent publication |
 | Parallelism | Some worker-oriented infrastructure exists | Deterministic parallel module work with safe publication and serial equivalence |
 | LSP integration | Semantic engine and snapshots exist | LSP queries one formal semantic service; manual rebuild/restart/output validation passes |
-| Performance | No Phalcom Pyrefly-equivalent baseline yet | Corpus, metrics, regression thresholds, and published before/after measurements |
+| Performance | No Telos Pyrefly-equivalent baseline yet | Corpus, metrics, regression thresholds, and published before/after measurements |
 
 ## Final implementation principle
 
-Build Phalcom's checker as a reusable semantic knowledge system. Make identities cheap, products staged, answers explicit, constraints bounded, dynamic boundaries honest, and snapshots coherent. Optimize only after each boundary exposes metrics and invalidation reasons. This gives Phalcom Pyrefly's practical efficiency without importing Python's type philosophy or compromising Phalcom's runtime semantics.
+Build Telos's checker as a reusable semantic knowledge system. Make identities cheap, products staged, answers explicit, constraints bounded, dynamic boundaries honest, and snapshots coherent. Optimize only after each boundary exposes metrics and invalidation reasons. This gives Telos Pyrefly's practical efficiency without importing Python's type philosophy or compromising Telos's runtime semantics.

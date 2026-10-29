@@ -80,11 +80,11 @@ If a predecessor is incomplete, stop P3 and complete that predecessor first. If 
 
 ## 1. Goal
 
-Extend first-class inherent `impl` from unconditional/covering behavior to receiver-specialized and constrained behavior without turning Phalcom into an overload-by-type language, without flattening conditional members into unconditional declaration surfaces, and without installing receiver-conditional methods unconditionally on shared runtime behavior classes.
+Extend first-class inherent `impl` from unconditional/covering behavior to receiver-specialized and constrained behavior without turning Telos into an overload-by-type language, without flattening conditional members into unconditional declaration surfaces, and without installing receiver-conditional methods unconditionally on shared runtime behavior classes.
 
 Target source forms include:
 
-```phalcom
+```telos
 impl Point<Int> {
   intOnly { ... }
 }
@@ -168,7 +168,7 @@ P3 is accepted when:
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning revision: d8b823e857b4054420cc070cda9d6b030f151391
 prepared: 2026-09-13
@@ -242,8 +242,8 @@ After P1 and P2 have landed, read in this order:
 12. current generic application / receiver specialization specs still marked authoritative
 13. docs/spec/adts.md after P2 migration
 14. relevant PDR/ADR records governing semantic identity and runtime representation
-15. phalcom-semantic/tests/semantic/README.md
-16. phalcom-core/tests/README.md
+15. telos-semantic/tests/semantic/README.md
+16. telos-core/tests/README.md
 ```
 
 Then inspect live repository equivalents of:
@@ -258,34 +258,34 @@ P1/P2 landed impl modules
   impl body checking
   impl source index
 
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/*
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/*
 
 P2 enum products
-phalcom-semantic/src/checker/enum_behavior.rs or landed equivalent
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/types/case_environment.rs
-phalcom-semantic/src/types/case_instantiation.rs
+telos-semantic/src/checker/enum_behavior.rs or landed equivalent
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_instantiation.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 P1/P2 impl lowering/compiler modules
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/adt.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/adt.rs
 
 P1/P2 impl tests
 semantic receiver-specialization tests
@@ -305,7 +305,7 @@ Do not browse unrelated runtime or type-system modules unless a failing invarian
 
 Support specialized concrete heads:
 
-```phalcom
+```telos
 impl Point<Int> {
   intOnly { ... }
 }
@@ -313,7 +313,7 @@ impl Point<Int> {
 
 Support repeated-parameter heads:
 
-```phalcom
+```telos
 impl<T> Pair<T, T> {
   diagonalOnly { ... }
 }
@@ -321,7 +321,7 @@ impl<T> Pair<T, T> {
 
 Support mixed concrete/parameter heads:
 
-```phalcom
+```telos
 impl<T> Pair<T, Int> {
   rightIntOnly { ... }
 }
@@ -329,15 +329,15 @@ impl<T> Pair<T, Int> {
 
 Support nested structural heads when the existing type grammar/type lowering can canonically form them:
 
-```phalcom
+```telos
 impl<T> Wrapper<List<T>> {
   listPayloadOnly { ... }
 }
 ```
 
-Support `where`-conditioned heads using only generic constraint forms already canonical in the Phalcom type system:
+Support `where`-conditioned heads using only generic constraint forms already canonical in the Telos type system:
 
-```phalcom
+```telos
 impl<T> Point<T> where T <: Number {
   magnitude { ... }
 }
@@ -351,7 +351,7 @@ Impl-head matching is structural over canonical semantic type forms.
 
 This means:
 
-```phalcom
+```telos
 impl Point<Number> { ... }
 ```
 
@@ -359,7 +359,7 @@ matches `Point<Number>` exactly. It does **not** automatically match `Point<Int>
 
 The intended subtype-conditioned form is:
 
-```phalcom
+```telos
 impl<T> Point<T> where T <: Number { ... }
 ```
 
@@ -375,7 +375,7 @@ Constraints do not manufacture an otherwise-unbound impl parameter.
 
 Therefore reject semantically underdetermined heads such as:
 
-```phalcom
+```telos
 impl<T, U> Box<T> where U <: Number {
   impossibleToSelect { ... }
 }
@@ -395,7 +395,7 @@ selector identity remains unique
 
 Therefore this is a conflict:
 
-```phalcom
+```telos
 impl<T> Box<T> where T <: Number {
   describe { ... }
 }
@@ -409,7 +409,7 @@ The two source fragments would define the same canonical selector on the same de
 
 Different conditional impl domains may coexist when they contribute different selectors:
 
-```phalcom
+```telos
 impl<T> Box<T> where T <: Number {
   numericOperation { ... }
 }
@@ -717,7 +717,7 @@ If the selected conditional impl belongs to an ancestor declaration, first proje
 
 Example:
 
-```phalcom
+```telos
 class Child<T> : Base<List<T>> { ... }
 
 impl<U> Base<List<U>> {
@@ -767,7 +767,7 @@ Callable-owned method generics remain independent of impl-owned generic paramete
 
 For:
 
-```phalcom
+```telos
 impl<U> Point<U> where U <: Number {
   magnitude { ... }
 }
@@ -775,7 +775,7 @@ impl<U> Point<U> where U <: Number {
 
 then:
 
-```phalcom
+```telos
 fn f<T>(p: Point<T>) {
   p.magnitude       // unavailable unless current context proves T <: Number
 }
@@ -815,7 +815,7 @@ VariantId
 
 P3 may constrain an exact-case impl further:
 
-```phalcom
+```telos
 impl<T> Expr<T>::Literal(_) where T <: Number {
   numericLiteralOnly { ... }
 }
@@ -839,7 +839,7 @@ After P2, declaration-only root impl members are closed-enum requirements. P3 th
 
 Preferred complete rule:
 
-```phalcom
+```telos
 impl<T> Shape<T> where T <: Numeric {
   area -> Float
 }
@@ -1156,29 +1156,29 @@ Primary expected areas after P1/P2 land:
 
 ```text
 P1/P2 impl target/contribution module(s)
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
 ```
 
 P2 enum integration areas only where conditional domains require composition:
 
 ```text
-phalcom-semantic/src/checker/enum_behavior.rs or landed equivalent
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/types/case_environment.rs
+telos-semantic/src/checker/enum_behavior.rs or landed equivalent
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/types/case_environment.rs
 ```
 
 ### 11.2 Compiler/runtime
@@ -1186,11 +1186,11 @@ phalcom-semantic/src/types/case_environment.rs
 Expected:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 P1/P2 impl compiler module(s)
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/bytecode.rs if a new conditional-send primitive is necessary
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/bytecode.rs if a new conditional-send primitive is necessary
+telos-core/src/vm/dispatch.rs
 possibly method/callable binding support for conditional references
 ```
 
@@ -1201,8 +1201,8 @@ Do not touch ADT/product physical representation unless evidence proves the cond
 Expected:
 
 ```text
-phalcom-semantic/src/source_index/*
-phalcom-lsp consumers of member completion/definition if they directly assume DeclarationSurface
+telos-semantic/src/source_index/*
+telos-lsp consumers of member completion/definition if they directly assume DeclarationSurface
 incremental query/fingerprint tests
 ```
 
@@ -1957,7 +1957,7 @@ P1 unconditional behavior unchanged
 Run exact tests CA-27 through CA-30, then:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
 ```
 
 or the landed P2 focused replacement.
@@ -2019,19 +2019,19 @@ Run serially, adapting exact module names to the landed tree:
 
 ```sh
 # P1/P3 inherent impl semantics
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic semantic::impls
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic semantic::impls
 
 # receiver specialization / generic application affected lane
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic semantic::foundations::receiver_specialization
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic semantic::foundations::receiver_specialization
 
 # P2/P3 enum integration
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
 
 # executable behavior
-RUSTFLAGS='' cargo test -p phalcom-core --test core inherent_impl
+RUSTFLAGS='' cargo test -p telos-core --test core inherent_impl
 
 # exact incremental/source-index P3 filters
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::inherent_impl
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::inherent_impl
 
 cargo fmt --all -- --check
 ```

@@ -6,7 +6,7 @@
 **Plan:** `PERF003.C2.P4`  
 **Package:** Package D — Profile/Root-Driven Metadata Reachability Architecture  
 **Assumption:** `PERF003.C2.P1`–`P3` are complete, verified, and closed before this plan starts.  
-**Repository:** `aureat/phalcom-lang` / `phalcom`  
+**Repository:** `aureat/telos-lang` / `telos`  
 **Primary branch context:** `perf/universe-characterization`  
 **Status:** `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`
 
@@ -45,7 +45,7 @@ identity from the producer version or a source-text spelling.
 **Fingerprint clarification:** Retain old structural fingerprints as
 version-tagged legacy provenance when normalizing v12 Record graphs. They
 must not compare equal to v13 semantic-export fingerprints until the semantic
-authority re-exports the normalized graph. `phalcom-type-meta` must not
+authority re-exports the normalized graph. `telos-type-meta` must not
 independently reconstruct the semantic exporter's hashing algorithm.
 
 ---
@@ -124,7 +124,7 @@ The package is complete only when metadata work is structurally bounded by retai
 Current owner:
 
 ```text
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
 ```
 
 Current enum:
@@ -141,7 +141,7 @@ pub enum MetadataProfile {
 Current exporter:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 MetadataExporter
 MetadataExporter::build_bundle
 ```
@@ -171,7 +171,7 @@ It must never serialize the entire TypeStore merely because nodes exist there.
 Current code in:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 MetadataExporter::build_bundle
 ```
 
@@ -213,7 +213,7 @@ MetadataProfile::RuntimePublic
 inside:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
 ProgramCompiler
 ```
 
@@ -252,7 +252,7 @@ P4 must make the profile contract real rather than optimize an incomplete dump.
 Runtime metadata pools already exist:
 
 ```text
-phalcom-core/src/typing/handle.rs
+telos-core/src/typing/handle.rs
 MetadataPoolId
 RuntimeTypeRef
 RuntimeSemanticHandle
@@ -261,7 +261,7 @@ RuntimeSemanticHandle
 and:
 
 ```text
-phalcom-core/src/typing/registry.rs
+telos-core/src/typing/registry.rs
 RuntimeTypingRegistry
 ```
 
@@ -276,7 +276,7 @@ P4 must turn the canonical pool into an explicit external metadata authority.
 Examples exist in:
 
 ```text
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/inspect.rs
 ```
 
 including:
@@ -394,17 +394,17 @@ Owner relationships must be explicit indexes.
 
 | Responsibility | Owner |
 |---|---|
-| Stable metadata schema | `phalcom-type-meta` |
-| `MetadataProfile` | `phalcom-type-meta/src/header.rs` |
-| Semantic metadata graph export | `phalcom-semantic/src/metadata/*` |
-| Metadata reachability | `phalcom-semantic/src/metadata/reachability.rs` |
-| Callable/field owner indexes | `phalcom-semantic/src/signature.rs` |
-| Executable/public root selection | `phalcom-core/src/modules/compile.rs` |
-| Canonical metadata production | `phalcom-core/src/modules/canonical_universe.rs` / canonical `CompiledProgram` |
-| Runtime metadata loading | `phalcom-core/src/typing/loader.rs` |
-| Runtime metadata registry/indexes | `phalcom-core/src/typing/registry.rs` |
-| Runtime reflection lookup | `phalcom-core/src/typing/inspect.rs` |
-| Program metadata installation | `phalcom-core/src/modules/materialize.rs` |
+| Stable metadata schema | `telos-type-meta` |
+| `MetadataProfile` | `telos-type-meta/src/header.rs` |
+| Semantic metadata graph export | `telos-semantic/src/metadata/*` |
+| Metadata reachability | `telos-semantic/src/metadata/reachability.rs` |
+| Callable/field owner indexes | `telos-semantic/src/signature.rs` |
+| Executable/public root selection | `telos-core/src/modules/compile.rs` |
+| Canonical metadata production | `telos-core/src/modules/canonical_universe.rs` / canonical `CompiledProgram` |
+| Runtime metadata loading | `telos-core/src/typing/loader.rs` |
+| Runtime metadata registry/indexes | `telos-core/src/typing/registry.rs` |
+| Runtime reflection lookup | `telos-core/src/typing/inspect.rs` |
+| Program metadata installation | `telos-core/src/modules/materialize.rs` |
 | Performance metrics | `telos-observability` |
 
 ---
@@ -503,15 +503,15 @@ Make metadata profile an explicit compiler input.
 ## Primary files
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/compile_session.rs
-phalcom-core/src/modules/mod.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/compile_session.rs
+telos-core/src/modules/mod.rs
 ```
 
 Potential supporting owner:
 
 ```text
-phalcom-core/src/modules/artifact.rs
+telos-core/src/modules/artifact.rs
 ```
 
 if compilation options already belong there after P3.
@@ -579,13 +579,13 @@ Define which semantic entities enter the metadata closure.
 ## Create
 
 ```text
-phalcom-semantic/src/metadata/reachability.rs
+telos-semantic/src/metadata/reachability.rs
 ```
 
 ## Modify
 
 ```text
-phalcom-semantic/src/metadata/mod.rs
+telos-semantic/src/metadata/mod.rs
 ```
 
 ## Required model
@@ -625,7 +625,7 @@ but the selected roots must remain concretely enumerable.
 
 ## Core root construction
 
-`phalcom-core/src/modules/compile.rs` must construct roots from authoritative compiler facts.
+`telos-core/src/modules/compile.rs` must construct roots from authoritative compiler facts.
 
 ### RuntimeMinimal roots
 
@@ -799,7 +799,7 @@ Eliminate global owner scans.
 ## Modify
 
 ```text
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
 ```
 
 ## CallableSignatureTable
@@ -888,7 +888,7 @@ Stop exporting aggregate semantic tables unconditionally.
 ## Modify
 
 ```text
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 ## API migration
@@ -1008,7 +1008,7 @@ Stop copying canonical Universe declaration/callable/field metadata into ordinar
 Use the canonical compiled program:
 
 ```text
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/canonical_universe.rs
 canonical_universe_program()
 CompiledProgram::semantic_metadata
 ```
@@ -1076,8 +1076,8 @@ Make cross-pool lookup bounded and authoritative.
 ## Modify
 
 ```text
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/loader.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/loader.rs
 ```
 
 ## Add pool-qualified record references
@@ -1144,11 +1144,11 @@ Allow local metadata type nodes to refer by stable identity to canonical declara
 At minimum:
 
 ```text
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/typing/reify.rs
-phalcom-core/src/typing/identity.rs
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/modules/materialize.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/typing/reify.rs
+telos-core/src/typing/identity.rs
+telos-core/src/typing/environment.rs
+telos-core/src/modules/materialize.rs
 ```
 
 ## Required distinction
@@ -1368,9 +1368,9 @@ identity validation only on retained records
 Suggested paths:
 
 ```text
-phalcom-semantic/tests/semantic/metadata_reachability.rs
-phalcom-semantic/tests/semantic/callable_owner_index.rs
-phalcom-semantic/tests/semantic/field_owner_index.rs
+telos-semantic/tests/semantic/metadata_reachability.rs
+telos-semantic/tests/semantic/callable_owner_index.rs
+telos-semantic/tests/semantic/field_owner_index.rs
 ```
 
 ## 18.2 Metadata profile matrix
@@ -1395,8 +1395,8 @@ Consume existing metadata specifications.
 Create focused tests under:
 
 ```text
-phalcom-core/tests/core/compiler/cross_pool_metadata.rs
-phalcom-core/tests/core/reflection/
+telos-core/tests/core/compiler/cross_pool_metadata.rs
+telos-core/tests/core/reflection/
 ```
 
 Required scenarios:
@@ -1517,7 +1517,7 @@ retain correct behavior.
 
 ## 18.6 Metadata validation tests
 
-Ensure `phalcom-type-meta` bundle validation remains correct for each local bundle independently.
+Ensure `telos-type-meta` bundle validation remains correct for each local bundle independently.
 
 Do not make validation dependent on VM state.
 
@@ -1597,8 +1597,8 @@ encoded-size deltas
 Modify:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/compile_session.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/compile_session.rs
 ```
 
 Add explicit metadata profile input.
@@ -1612,7 +1612,7 @@ Build/tests only.
 Create:
 
 ```text
-phalcom-semantic/src/metadata/reachability.rs
+telos-semantic/src/metadata/reachability.rs
 ```
 
 Add:
@@ -1630,7 +1630,7 @@ No exporter cutover yet.
 Modify:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
 ```
 
 Build RuntimeMinimal and RuntimePublic root sets from authoritative compiler products.
@@ -1642,7 +1642,7 @@ Add tests proving root cardinalities.
 Modify:
 
 ```text
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
 ```
 
 Add indexes and invariant tests.
@@ -1654,7 +1654,7 @@ Do not touch exporter yet if practical.
 Modify:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 Replace aggregate loops with closure iteration.
@@ -1670,8 +1670,8 @@ Add observability counters.
 Modify:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/canonical_universe.rs
 ```
 
 Teach local export that canonical stable owners are external authorities.
@@ -1683,8 +1683,8 @@ Assert canonical records are not emitted locally.
 Modify:
 
 ```text
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/loader.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/loader.rs
 ```
 
 Index declaration/callable/field stable identities on pool registration.
@@ -1696,10 +1696,10 @@ Add conflict detection.
 Modify:
 
 ```text
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/typing/reify.rs
-phalcom-core/src/typing/identity.rs
-phalcom-core/src/typing/environment.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/typing/reify.rs
+telos-core/src/typing/identity.rs
+telos-core/src/typing/environment.rs
 ```
 
 Remove same-bundle declaration metadata assumptions.
@@ -1711,8 +1711,8 @@ Use registry stable-identity lookup.
 Modify:
 
 ```text
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/materialize.rs
 ```
 
 or the current compiled-program metadata dependency owner.
@@ -1760,9 +1760,9 @@ Run narrow gates after each patch; run broad gates only after architecture stabi
 ## G0 — build
 
 ```sh
-cargo check -p phalcom-type-meta
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core --features perf-observability
+cargo check -p telos-type-meta
+cargo check -p telos-semantic
+cargo check -p telos-core --features perf-observability
 ```
 
 ## G1 — owner-index invariants
@@ -1857,7 +1857,7 @@ Publish before/after table.
 
 ## SC-P4-01 — Type graph requires true persisted cross-pool child references
 
-If canonical duplication cannot be eliminated without allowing local `TypeNode` child edges to directly reference canonical pool nodes, stop before redesigning `phalcom-type-meta`.
+If canonical duplication cannot be eliminated without allowing local `TypeNode` child edges to directly reference canonical pool nodes, stop before redesigning `telos-type-meta`.
 
 That is a schema architecture decision.
 
@@ -1905,8 +1905,8 @@ Do not:
 5. scan all callables per declaration;
 6. infer publicness from naming conventions;
 7. silently shadow canonical records with local duplicates;
-8. make phalcom-type-meta validation depend on VM registry state;
-9. move compiler/runtime-owned policy into phalcom-type-meta;
+8. make telos-type-meta validation depend on VM registry state;
+9. move compiler/runtime-owned policy into telos-type-meta;
 10. weaken RuntimePublic reflection semantics to meet performance targets;
 11. use test-only bypasses as the production implementation;
 12. absorb P5 backend indexing work into P4.

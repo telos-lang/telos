@@ -1,6 +1,6 @@
 # Implementer Handoff — LANG005.C1.P2 Representation-Aware Product Optimization
 
-You are the implementing agent for **LANG005.C1.P2 — Representation-Aware Product Optimizer, Scalar Replacement, and Allocation Sinking** in the Phalcom repository.
+You are the implementing agent for **LANG005.C1.P2 — Representation-Aware Product Optimizer, Scalar Replacement, and Allocation Sinking** in the Telos repository.
 
 You are implementing an already-decided architecture. You are **not** the language designer and you are **not** being asked to select among competing semantic designs. The language semantics, optimization boundaries, representation model, fallback behavior, and checkpoint decomposition have already been decided.
 
@@ -14,7 +14,7 @@ Your job is to:
 6. record implementation state and evidence;
 7. stop and classify an incident rather than inventing a new semantic rule if the repository contradicts a governing assumption.
 
-Do not opportunistically redesign Phalcom while implementing this work.
+Do not opportunistically redesign Telos while implementing this work.
 
 ---
 
@@ -95,31 +95,31 @@ Do not reset, clean, stash, rewrite, or discard existing work unless explicitly 
 Then inspect the current final implementations of at least:
 
 ```text
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/checker/data_declaration.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/checker/data_declaration.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 
-phalcom-core/src/product/
+telos-core/src/product/
   mod.rs
   layout.rs
   registry.rs
   storage.rs
 
-phalcom-core/src/heap/data.rs
-phalcom-core/src/heap/adt.rs
+telos-core/src/heap/data.rs
+telos-core/src/heap/adt.rs
 
-phalcom-core/src/data.rs
-phalcom-core/src/vm/data.rs
-phalcom-core/src/vm/adt.rs
+telos-core/src/data.rs
+telos-core/src/vm/data.rs
+telos-core/src/vm/adt.rs
 
-phalcom-core/src/compiler/lib/data_decl.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/state.rs
-phalcom-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/data_decl.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/state.rs
+telos-core/src/compiler/lib/scope.rs
 
-phalcom-core/src/bytecode.rs
+telos-core/src/bytecode.rs
 
 docs/internals/data-representation/
 ```
@@ -233,7 +233,7 @@ and describes a compiler-local lexical environment that reconstructs which sourc
 
 **Do not implement that design.**
 
-Phalcom already has canonical semantic binding identity:
+Telos already has canonical semantic binding identity:
 
 ```rust
 pub struct BindingId(pub u32);
@@ -341,7 +341,7 @@ Do not make the compiler read a variable name and re-run lexical resolution.
 
 Inspect the current formal semantic products.
 
-Phalcom already owns semantic attachment structures around:
+Telos already owns semantic attachment structures around:
 
 ```text
 CallableAnalysis
@@ -458,7 +458,7 @@ materialized ProductStorage order
 
 Example:
 
-```phalcom
+```telos
 data Pair(first: Int, second: Int)
 
 Pair(
@@ -498,7 +498,7 @@ It does **not** remove constructor semantics.
 
 Given:
 
-```phalcom
+```telos
 Point(
   x: effectA(),
   y: effectB(),
@@ -516,7 +516,7 @@ with identical suspension behavior
 
 even when only:
 
-```phalcom
+```telos
 p.x
 ```
 
@@ -540,11 +540,11 @@ The optimization removes storage, not effects.
 
 ---
 
-# 11. Unrestricted Phalcom `Int` is not a raw `i64`
+# 11. Unrestricted Telos `Int` is not a raw `i64`
 
 This is a critical P1 lesson.
 
-Phalcom `Int` includes arbitrary-precision heap-backed integers.
+Telos `Int` includes arbitrary-precision heap-backed integers.
 
 Do not infer:
 
@@ -564,7 +564,7 @@ This is deliberate.
 
 A virtual component containing:
 
-```phalcom
+```telos
 9223372036854775808
 ```
 
@@ -588,7 +588,7 @@ Use that.
 
 A virtual Point:
 
-```phalcom
+```telos
 Point(x: 1, y: someObject)
 ```
 
@@ -704,7 +704,7 @@ Treat these separately.
 
 Lives for normal lexical lifetime:
 
-```phalcom
+```telos
 const p = Point(x: a, y: b)
 
 use(p.x)
@@ -719,7 +719,7 @@ Do not release them early.
 
 Example:
 
-```phalcom
+```telos
 Point(x: a(), y: b()).x
 ```
 
@@ -791,7 +791,7 @@ P2 does **not** implement multi-component upvalues.
 
 Any candidate captured by a runtime block:
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 
 const f = {
@@ -803,7 +803,7 @@ falls back.
 
 Even:
 
-```phalcom
+```telos
 const f = {
   p.x
 }
@@ -837,7 +837,7 @@ P2 handles immutable product locals.
 
 If a binding can be reassigned:
 
-```phalcom
+```telos
 var p = Point(...)
 p = Point(...)
 ```
@@ -864,7 +864,7 @@ Do not infer mutability solely from a token spelling if canonical semantic bindi
 
 This remains canonical:
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 const q = p
 q.x
@@ -1045,7 +1045,7 @@ There is a performance trap here.
 
 Consider:
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 
 while condition {
@@ -1085,7 +1085,7 @@ treat that use as potentially repeated and fall back.
 
 A product constructed inside a loop and consumed once in the same iteration may still qualify:
 
-```phalcom
+```telos
 while condition {
   const p = Point(...)
   sink(p)
@@ -1106,7 +1106,7 @@ Record this as a P2 architectural rule and test it.
 
 This case should optimize:
 
-```phalcom
+```telos
 const p = Point(x: a, y: b)
 
 if needWhole {
@@ -1170,7 +1170,7 @@ Do not implement cached lazy materialization.
 
 Example:
 
-```phalcom
+```telos
 const p = Point(...)
 sink1(p)
 sink2(p)
@@ -1197,7 +1197,7 @@ Only after single-level virtualization is green.
 
 Example:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 data Rect(
@@ -1222,7 +1222,7 @@ r + 3 => bottomRight.y
 
 Valid:
 
-```phalcom
+```telos
 r.topLeft.x
 ```
 
@@ -1230,7 +1230,7 @@ should load one leaf.
 
 Valid:
 
-```phalcom
+```telos
 sink(r.topLeft)
 ```
 
@@ -1238,7 +1238,7 @@ may materialize only nested `Point`.
 
 Valid:
 
-```phalcom
+```telos
 sink(r)
 ```
 
@@ -1250,7 +1250,7 @@ recursively materializes the children and then Rect through canonical P1 recipes
 
 This:
 
-```phalcom
+```telos
 const p = Point(...)
 const r = Rect(topLeft: p, ...)
 ```
@@ -1354,7 +1354,7 @@ Therefore an enum case may be virtualized only if the whole case object cannot b
 
 Eligible conceptual example:
 
-```phalcom
+```telos
 const r = Result::Ok(expensive())
 
 match r {
@@ -1740,7 +1740,7 @@ under the label "optimization".
 
 # 44. Sacred inline optimization interaction
 
-Phalcom may compile one source block:
+Telos may compile one source block:
 
 ```text
 as ordinary closure
@@ -1850,7 +1850,7 @@ environment-controlled language semantics
 
 unless explicitly requested later.
 
-Optimizer choice is not part of Phalcom program semantics.
+Optimizer choice is not part of Telos program semantics.
 
 ---
 
@@ -1934,7 +1934,7 @@ Activate in increasing complexity.
 
 ### First
 
-```phalcom
+```telos
 Point(x: a(), y: b()).x
 ```
 
@@ -1942,7 +1942,7 @@ No persistent binding.
 
 ### Then
 
-```phalcom
+```telos
 const p = Point(...)
 p.x
 p.y
@@ -1952,7 +1952,7 @@ Persistent virtual local.
 
 ### Then
 
-```phalcom
+```telos
 const p = Point(...)
 p.x
 sink(p)
@@ -2222,7 +2222,7 @@ Do not evaluate arguments by `component_index`.
 
 For:
 
-```phalcom
+```telos
 p.x
 ```
 
@@ -2304,7 +2304,7 @@ ConstructData(Rect recipe)
 
 Projection:
 
-```phalcom
+```telos
 r.topLeft.x
 ```
 
@@ -2316,7 +2316,7 @@ GetLocal(x leaf)
 
 Projection:
 
-```phalcom
+```telos
 r.topLeft
 ```
 
@@ -2328,7 +2328,7 @@ materializes Point only.
 
 Constructor:
 
-```phalcom
+```telos
 const r = Result::Ok(payload())
 ```
 
@@ -2346,7 +2346,7 @@ NO ConstructVariant
 
 Match:
 
-```phalcom
+```telos
 match r {
   Result::Ok(x) => ...
   Result::Error(e) => ...
@@ -2482,7 +2482,7 @@ Additionally add the post-plan identity gate:
 
 ```bash
 rg 'ProductBindingSite.*name|range.*name' \
-  phalcom-core/src/compiler
+  telos-core/src/compiler
 ```
 
 Investigate any optimizer binding identity still based on name/range.
@@ -2491,7 +2491,7 @@ And:
 
 ```bash
 rg 'lookup.*name|resolve.*name' \
-  phalcom-core/src/compiler/lib/product_opt.rs
+  telos-core/src/compiler/lib/product_opt.rs
 ```
 
 There should be no optimizer-local semantic variable resolver.
@@ -2511,9 +2511,9 @@ cargo +stable fmt --all -- --check
 
 cargo +stable check --workspace --all-targets
 
-cargo +stable test -p phalcom-semantic
-cargo +stable test -p phalcom-core
-cargo +stable test -p phalcom-lsp
+cargo +stable test -p telos-semantic
+cargo +stable test -p telos-core
+cargo +stable test -p telos-lsp
 
 cargo +stable test --workspace --all-targets
 

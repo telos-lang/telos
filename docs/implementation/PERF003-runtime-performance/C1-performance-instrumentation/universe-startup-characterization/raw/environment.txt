@@ -1,9 +1,9 @@
 2026-10-12 22:09:48 +03
-/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 b00d75b3ac9f50d37cf9abfddfde00917e099031
 perf/universe-characterization
 ?? docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/
-?? phalcom-core/examples/
+?? telos-core/examples/
 rustc 1.99.0-nightly (af3d95584 2026-07-09)
 cargo 1.99.0-nightly (59800466c 2026-07-07)
 Python 3.14.6

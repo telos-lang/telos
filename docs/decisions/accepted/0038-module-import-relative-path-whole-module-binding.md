@@ -17,9 +17,9 @@
   [TDR-0033](./0033-amend-floor-admit-collection-container-primitives.md)
 - Related: `docs/spec/current/open-questions.md` Q8; `docs/spec/current/object-model.md` §4
   (`Module` catalog row); `../../forge/units/U15/u15.md`; `docs/forge/STATE.md`
-  (DEC-U15 ruling, 2026-07-12); `phalcom-core/src/module.rs`,
-  `phalcom-core/src/interpret.rs::VM::import_module`,
-  `phalcom-core/src/primitive/module.rs`
+  (DEC-U15 ruling, 2026-07-12); `telos-core/src/module.rs`,
+  `telos-core/src/interpret.rs::VM::import_module`,
+  `telos-core/src/primitive/module.rs`
 
 ## Context
 
@@ -33,7 +33,7 @@ filesystem path in source).
 
 Dispatching the **implementation** unit (U15, `../../forge/units/U15/u15.md`) surfaced
 that ADR-0027's full surface is **BLOCKED-ON-DECISION**: a logical-name resolver needs
-a package/search-path notion Phalcom does not have yet (no `phalcom.toml`, no
+a package/search-path notion Telos does not have yet (no `telos.toml`, no
 installed-package directory), and a three-form grammar (qualified + selective +
 aliased) is the *largest* defensible surface, not the smallest. The plan's architect
 recommendation, put to the user as **DEC-U15**, was the smallest coherent model:
@@ -45,8 +45,8 @@ autonomous-authority ruling (`docs/forge/STATE.md`, "Design forks — RESOLVED",
 Separately, once "how does a message like `math.pi` find `pi` in an imported unit's
 top level" is worked out, the mechanism turns out to fail
 [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) §1's **derivability test**: a
-module's members live in [`ModuleObject`](../../phalcom-core/src/module.rs)'s own
-`globals`/`name_to_slot` table, which is Rust-internal state with no existing `.ph`-
+module's members live in [`ModuleObject`](../../telos-core/src/module.rs)'s own
+`globals`/`name_to_slot` table, which is Rust-internal state with no existing `.telos`-
 reachable accessor (unlike a class's `methods` table, which the ADR-0023 reflection
 surface already exposes). Reaching it from a member-access send therefore needs at
 least one new native primitive — a floor amendment, not an ordinary commit — exactly
@@ -59,7 +59,7 @@ as ADR-0038 found for the error-handling catch protocol.
 1. **Resolution: relative file path (ADR-0027 alternative "Filesystem-path imports",
    now adopted).** `import "./geometry/point"` resolves relative to the **importing
    file's own directory** (not the process's current directory, not the program
-   entry's directory), with a `.ph` extension appended if none is written. The
+   entry's directory), with a `.telos` extension appended if none is written. The
    resolved path is canonicalized (`std::fs::canonicalize`) before any registry probe
    — two spellings of the same file must resolve to the *same* canonical key, or the
    same unit could compile twice under two different `Module` identities (breaking
@@ -85,7 +85,7 @@ as ADR-0038 found for the error-handling catch protocol.
    two-arg selector `distance(_:_:)` — never a compiler-only qualified-name rewrite.
    This is what makes `::`/reflective access (U16) compose with module members for
    free (plan §7).
-5. **Compile-once, memoized by canonical path.** A [`Universe::module_registry`](../../phalcom-core/src/universe.rs)
+5. **Compile-once, memoized by canonical path.** A [`Universe::module_registry`](../../telos-core/src/universe.rs)
    (`HashMap<String, ObjRef>`, canonical path → `Module`) is probed **before**
    compiling; a hit — whether the unit finished loading or is still mid-load —
    returns the *same* `ObjRef`. There is no separate "in-progress" set: the module is
@@ -96,14 +96,14 @@ as ADR-0038 found for the error-handling catch protocol.
    `doesNotUnderstand` miss on the still-partially-populated `Module` — a documented
    hazard, not a hang or a silent duplicate.
 6. **Evaluation: once, at first import, re-entrantly.** `VM::import_module`
-   (`phalcom-core/src/interpret.rs`) mirrors [`VM::send_dynamic`](../../phalcom-core/src/vm.rs)'s
+   (`telos-core/src/interpret.rs`) mirrors [`VM::send_dynamic`](../../telos-core/src/vm.rs)'s
    re-entrant `run_until` pattern — push one fresh frame for the imported unit's top
    level, drain exactly that activation — rather than `VM::run_in_module`'s
    stack-clearing (which assumes it is the *outermost* program entry and would
    destroy the importer's own live frames on a nested import).
 7. **Source-only; no compiled-bytecode loader.** `import` resolves to and compiles a
-   `.ph` **source** file. Loading a precompiled bytecode unit is explicitly **out of
-   scope and DEFERRED** — Phalcom has no bytecode verifier, and loading unverified
+   `.telos` **source** file. Loading a precompiled bytecode unit is explicitly **out of
+   scope and DEFERRED** — Telos has no bytecode verifier, and loading unverified
    bytecode is a security hole (`docs/forge/DEFERRED.md`).
 8. **Kernel visibility unaffected.** `Object`, `Number`, `List`, … remain visible in
    every module without `import` — they are the bootstrap (ADR-0027's already-settled
@@ -115,7 +115,7 @@ as ADR-0038 found for the error-handling catch protocol.
 native primitive** (`floor-census.md` **+1**; landed at **111 → 112**):
 
 - **`Module#doesNotUnderstand(_:)`** — overrides `Object`'s default miss handler
-  (`primitive::module::module_does_not_understand`, `phalcom-core/src/primitive/module.rs`).
+  (`primitive::module::module_does_not_understand`, `telos-core/src/primitive/module.rs`).
   Decodes the reified `Message`'s selector to a bare member name, probes the
   receiver's own `ModuleObject::get`, and either returns the value directly (a
   zero-arg `Getter` selector, `math.pi`) or forwards to it via the matching-arity
@@ -173,10 +173,10 @@ further floor growth. Net floor delta = **+1**.
   member" Draft-0.1 model does not yet distinguish. Reserved (`from` unlexed) for a
   clean follow-up once whole-module binding is exercised.
 - **Split the floor amendment into `Module#get_(_:)`/`Module#has_(_:)` plus a
-  `.ph`-defined `doesNotUnderstand` override (mirroring `List`'s `at_`/`at`
+  `.telos`-defined `doesNotUnderstand` override (mirroring `List`'s `at_`/`at`
   split).** Rejected — two floor primitives instead of one for no behavioral gain;
   `doesNotUnderstand`'s selector-to-member-name decoding
-  (`crate::method::decode_selector`) is not itself expressible in `.ph` (no surface
+  (`crate::method::decode_selector`) is not itself expressible in `.telos` (no surface
   reflection over a raw selector string exists), so splitting would not actually move
   any logic above the floor, only add a second binding.
 - **Compiled-bytecode `import` (loading a `.phc`-style precompiled unit).** Rejected

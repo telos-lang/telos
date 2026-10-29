@@ -6,9 +6,9 @@ This document supersedes its earlier role as a list of missing F.2 work. It does
 
 Primary focused evidence:
 
-- `phalcom-core/tests/outgoing_packs.rs`
-- `phalcom-core/tests/outgoing_packs_completion.rs`
-- `phalcom-core/tests/f2_pack_gc.rs`
+- `telos-core/tests/outgoing_packs.rs`
+- `telos-core/tests/outgoing_packs_completion.rs`
+- `telos-core/tests/f2_pack_gc.rs`
 
 ## Closure status
 
@@ -27,7 +27,7 @@ Primary focused evidence:
 | Fiber suspend/resume during spread | **VERIFIED** | Generic cursor expansion remains bytecode-driven and focused Fiber regression coverage passes. |
 | Static send/Tuple fast-path disassembly | **VERIFIED** | Static calls retain `Invoke` and static Tuple retains `BuildTuple`, with no pack machinery; dynamic source emits the pack lane. |
 | Focused PackBuilder GC tracing | **VERIFIED** | `f2_pack_gc.rs` forces collection through `VM::force_gc()` and proves PackBuilder-held values remain traced. |
-| `PHALCOM_GC_STRESS` every-safepoint lane | **DEFERRED INFRASTRUCTURE** | F.2 has focused forced-GC proof. General every-safepoint stress harness remains separately specified and unbuilt; this record does not claim it exists. |
+| `TELOS_GC_STRESS` every-safepoint lane | **DEFERRED INFRASTRUCTURE** | F.2 has focused forced-GC proof. General every-safepoint stress harness remains separately specified and unbuilt; this record does not claim it exists. |
 
 ## F.3 start gate
 
@@ -47,7 +47,7 @@ F.3 may begin when:
 - [x] compiler-internal authority verified and non-forgeable
 - [x] static bytecode fast path verified
 - [x] PackBuilder GC tracing verified
-- [deferred] every-safepoint `PHALCOM_GC_STRESS` infrastructure
+- [deferred] every-safepoint `TELOS_GC_STRESS` infrastructure
 
 The deferred general stress harness is not a reason to reopen F.2 implementation work. It remains infrastructure work with its own specification and should strengthen future collection coverage without changing this focused F.2 closure evidence.
 

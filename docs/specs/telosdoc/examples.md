@@ -116,17 +116,17 @@ The example remains presentation content.
 
 ---
 
-## 6. Legacy `phalcom` compatibility
+## 6. Legacy `telos` compatibility
 
 Historical documentation may use:
 
 ````text
-```phalcom
+```telos
 ...
 ```
 ````
 
-During migration, a conforming Telosdoc parser MAY accept `phalcom` as a compatibility alias for `telos`.
+During migration, a conforming Telosdoc parser MAY accept `telos` as a compatibility alias for `telos`.
 
 Tools SHOULD prefer canonical `telos` when formatting new documentation.
 

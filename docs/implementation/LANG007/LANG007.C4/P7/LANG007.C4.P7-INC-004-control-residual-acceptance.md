@@ -4,7 +4,7 @@
 
 - Program / checkpoint / plan: LANG007 / LANG007.C4 / LANG007.C4.P7
 - Task / gate: T8–T10 / G8–G10
-- Repository / branch: `aureat/phalcom-lang` / `main`
+- Repository / branch: `aureat/telos-lang` / `main`
 - Starting revision: `dbcdcd13`; observed continuation revision: `cb8a068c` plus scoped working-tree changes.
 
 ## 2. Escalation trigger
@@ -40,8 +40,8 @@ after exact specialization, but does not provide a standalone `Match` term.
 ## 6. Minimal reproduction
 
 ```
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic open_value_condition_defers_to_the_enclosing_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic open_match_scrutinee_defers_without_losing_arm_order
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic open_value_condition_defers_to_the_enclosing_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic open_match_scrutinee_defers_without_losing_arm_order
 ```
 
 Before the scoped continuation, both returned `Invalid(UnsupportedExpression)`

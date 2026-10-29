@@ -38,20 +38,20 @@ The compiler lifecycle cross-reference is in the
 ## Reproduction and observed failures
 
 Evidence was collected on 2026-10-06 at revision `ad1841f2`, using the existing
-`target/debug/phalcom` executable. The package fixtures are compiled and run by
+`target/debug/telos` executable. The package fixtures are compiled and run by
 the runtime harness.
 
 ### A. Generic `Strategy.draw` has no active runtime conformance target
 
 Fixture:
-[`deterministic-property-search-test.ph`](../../../../../../../packages/hypothesis/tests/runtime/src/engine/deterministic-property-search-test.ph),
+[`deterministic-property-search-test.telos`](../../../../../../../packages/hypothesis/tests/runtime/src/engine/deterministic-property-search-test.telos),
 at its `PropertyResult::Errored` assertion.
 
 Command:
 
 ```sh
 python3 packages/hypothesis/scripts/run_runtime_tests.py \
-  --phalcom target/debug/phalcom
+  --telos target/debug/telos
 ```
 
 The full active corpus reported **9 passed, 1 failed, 1 blocked**. The
@@ -79,7 +79,7 @@ TraitRequirementId {
 
 The VM's `invoke_trait_requirement` reads the active frame's conformance
 environment and looks up the selected requirement slot. The lookup fails at
-[`dispatch.rs`](../../../../../../../phalcom-core/src/vm/dispatch.rs#L1553). This proves the
+[`dispatch.rs`](../../../../../../../telos-core/src/vm/dispatch.rs#L1553). This proves the
 required slot is unavailable in the active invocation frame; it does not yet
 identify which compiler or VM transition failed to provide it.
 
@@ -100,28 +100,28 @@ assertions are not reached.
 ### B. Integer replay panics on a conformance-owned callable
 
 Fixture:
-[`integer-replay-test.ph`](../../../../../../../packages/hypothesis/tests/runtime/src/blocked/strategies/integer-replay-test.ph).
+[`integer-replay-test.telos`](../../../../../../../packages/hypothesis/tests/runtime/src/blocked/strategies/integer-replay-test.telos).
 
 Command:
 
 ```sh
 python3 packages/hypothesis/scripts/run_runtime_tests.py \
   --probe-blocked \
-  --phalcom target/debug/phalcom \
-  packages/hypothesis/tests/runtime/src/blocked/strategies/integer-replay-test.ph
+  --telos target/debug/telos \
+  packages/hypothesis/tests/runtime/src/blocked/strategies/integer-replay-test.telos
 ```
 
 The focused probe reported **still blocked**, with this compiler panic:
 
 ```text
-phalcom-semantic/src/identity.rs:303:43:
+telos-semantic/src/identity.rs:303:43:
 conformance callable has no declaration owner:
 ImplId { module: strategies.primitives, local: ImplLocalId(2) }
 ```
 
 `CallableOwnerId::Conformance` is intentionally identified by `ImplId`; it has
 no `DeclarationId`. The declaration-only accessor panics for that owner kind
-at [`identity.rs`](../../../../../../../phalcom-semantic/src/identity.rs#L303). The caller
+at [`identity.rs`](../../../../../../../telos-semantic/src/identity.rs#L303). The caller
 that reached the accessor in this compilation path still needs to be traced.
 
 The blocked marker now matches the observed panic signature. This probe did

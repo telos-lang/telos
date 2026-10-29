@@ -70,9 +70,9 @@ The current checkpoint itself only certifies the newly repaired Tuple path and i
 
 ## 2.1 The specialization-aware Tuple iterator is now correct at the source surface
 
-Current `phalcom-core/core/universe/src/collections/tuple.ph`:
+Current `telos-core/core/universe/src/collections/tuple.telos`:
 
-```phalcom
+```telos
 class TupleIterator<***Es: CompleteTypePack> {
   _source: Tuple<***Es>
   _index: Int
@@ -295,7 +295,7 @@ not currently provable, but do not infer backwards
 
 The implementer removed reverse inference but did **not** implement that distinction.
 
-Current `phalcom-semantic/src/checker/inference.rs` still has only:
+Current `telos-semantic/src/checker/inference.rs` still has only:
 
 ```rust
 pub enum SolveEffect {
@@ -880,7 +880,7 @@ This is a high-priority canonicalization gap.
 
 ---
 
-# 12. The 9 `phalcom-core` failures are not established baselines
+# 12. The 9 `telos-core` failures are not established baselines
 
 This is one of the weakest parts of the implementer's report.
 
@@ -965,7 +965,7 @@ And such forwarding paths exist.
 
 # 14. `dispatch_conditional_family_entry` discards the conformance environment
 
-Current `phalcom-core/src/vm/send.rs`:
+Current `telos-core/src/vm/send.rs`:
 
 ```rust
 fn dispatch_conditional_family_entry(...) -> PhResult<CallOutcome> {
@@ -1286,14 +1286,14 @@ You cannot retroactively classify green law-level tests as “stale fixtures” 
 
 The completion commit changed several iteration fixtures, for example:
 
-```phalcom
+```telos
 let values = [1, 2, 3]
 let first = values.iterator
 ```
 
 to:
 
-```phalcom
+```telos
 const values = [1, 2, 3]
 const first = values.iterator
 ```
@@ -1314,7 +1314,7 @@ does **not** establish that the original mutable-local iteration behavior remain
 
 I would add a separate test proving whatever the intended language law is for:
 
-```phalcom
+```telos
 let values = ...
 let iterator = values.iterator
 ```
@@ -1758,7 +1758,7 @@ This did not get fixed in the completion work.
 
 Current source:
 
-```phalcom
+```telos
 native class Message is Object {
   native selector -> Symbol
   native name -> String
@@ -1772,7 +1772,7 @@ native class Message is Object {
 Current Rust native descriptor:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     Message,
     "args",
     params = [],
@@ -1788,13 +1788,13 @@ The comment above the native method also still says the result is a `List`.
 And neither:
 
 ```rust
-phalcom_type_syntax::TypeExpr
+telos_type_syntax::TypeExpr
 ```
 
 nor:
 
 ```rust
-phalcom_native_meta::TypeExprSpec
+telos_native_meta::TypeExprSpec
 ```
 
 currently has a dedicated `Dynamic` variant.

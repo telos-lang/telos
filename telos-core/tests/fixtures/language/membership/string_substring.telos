@@ -1,0 +1,3 @@
+System.print("ph" in "telos")
+System.print("xyz" in "telos")
+System.print("xyz" not in "telos")

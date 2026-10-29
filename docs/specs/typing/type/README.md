@@ -1,16 +1,16 @@
-# Phalcom Type Algebra Registry
+# Telos Type Algebra Registry
 
 **Status:** Normative registry meta-specification
 
 ## Purpose
 
-This directory is the semantic law registry for Phalcom's type system. Individual files define coherent law families. The registry is intended to serve simultaneously as language specification, solver conformance authority, property-test source, and architecture vocabulary.
+This directory is the semantic law registry for Telos's type system. Individual files define coherent law families. The registry is intended to serve simultaneously as language specification, solver conformance authority, property-test source, and architecture vocabulary.
 
 ## Identifier ordering
 
 Every normative law has a global identifier:
 
-```phalcom
+```telos
 @id(TXXXX)
 @name(type.semantic.path)
 LawName<A, B> {
@@ -36,7 +36,7 @@ Generic law parameters are implicitly universally quantified over values/entitie
 
 ## Kind-domain model
 
-Phalcom uses a unified static classification model:
+Telos uses a unified static classification model:
 
 ```text
 kind(Int) == Type

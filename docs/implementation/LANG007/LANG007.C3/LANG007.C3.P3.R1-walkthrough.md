@@ -7,7 +7,7 @@ kind: implementation-walkthrough
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-09-25
 ---
 

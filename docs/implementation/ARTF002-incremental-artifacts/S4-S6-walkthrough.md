@@ -71,7 +71,7 @@ Established focused passes during this implementation:
 
 | Surface | Selection | Result |
 |---|---|---|
-| Build compatibility | `cargo check -p phalcom-core -p telos-cli -p archon` | Passed after final source changes |
+| Build compatibility | `cargo check -p telos-core -p telos-cli -p archon` | Passed after final source changes |
 | State protocol | core incremental target, `ic_` filter | 10 selected passed, including matching UIC cases |
 | Stage selection/object recovery | `engine_stage_selection_and_corrupt_object_recovery` | 1 passed |
 | Frozen type boundaries | semantic lib `artifact_owner_catalog_regressions::frozen_` | 2 passed |
@@ -108,11 +108,11 @@ consumer tests; the committed Universe artifact was not regenerated.
 ## Universe edit matrix
 
 `telos-cli/tests/universe_edits.rs` (ignored; about 26 minutes) copies the
-Universe tree, injects it through `PHALCOM_UNIVERSE_LIVE_ROOT` (live-source
+Universe tree, injects it through `TELOS_UNIVERSE_LIVE_ROOT` (live-source
 binaries only), and at every step builds the tree incrementally against one
 persistent state and cold (`--fresh`) against another. One run passed: 1 test,
 1582 s, debug binary. Every step's incremental artifact is byte-identical to
-the cold artifact of the same tree: base, body-only edit (`math/reduction.ph`),
+the cold artifact of the same tree: base, body-only edit (`math/reduction.telos`),
 new public method on `FloatReduction`, module add, module rename, module
 delete, then revert of both remaining edits, which reproduced the base bytes.
 All warm steps reported `Incremental`; the delete step retired 6 query roots

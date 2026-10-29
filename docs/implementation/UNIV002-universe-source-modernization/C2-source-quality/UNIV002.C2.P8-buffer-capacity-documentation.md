@@ -36,12 +36,12 @@ checkpoint or change buffer behavior.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 5b19385a3ff349461e11e6db15dd41fa61c11db0
 ```
 
-`packages/universe/src/collections/buffer.ph` is unchanged from the P7 source
+`packages/universe/src/collections/buffer.telos` is unchanged from the P7 source
 inventory. `Buffer` is described as owned bounded mutable storage, its
 constructor accepts capacity, and `capacity` returns `rawCapacity`; `push`
 describes failure when capacity is exhausted. No edit to the active
@@ -57,7 +57,7 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P7-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/collections/buffer.ph`.
+- `packages/universe/src/collections/buffer.telos`.
 
 ## 5. Normative authority
 
@@ -76,7 +76,7 @@ method-body typing, canonical identity, or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above the `capacity` getter in
-`packages/universe/src/collections/buffer.ph`. The existing getter remains the
+`packages/universe/src/collections/buffer.telos`. The existing getter remains the
 sole public projection of `rawCapacity`. No module path, native mapping,
 representation, constructor, runtime behavior, or canonical identity changes
 are authorized.
@@ -116,7 +116,7 @@ are authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/collections/buffer.ph` — one getter comment.
+- `packages/universe/src/collections/buffer.telos` — one getter comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P8 evidence.
@@ -139,7 +139,7 @@ are authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `capacity` still returns `rawCapacity` | Live `buffer.ph` | Stop and revise plan before editing |
+| `capacity` still returns `rawCapacity` | Live `buffer.telos` | Stop and revise plan before editing |
 | The buffer remains bounded and `push` reports exhaustion | Live type and method docs | Stop; do not infer a changed API contract |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
@@ -199,7 +199,7 @@ capacity exhaustion. The getter body, signature, and module path are unchanged.
 Scoped `git diff --check` passed; no tests were run for this comments-only
 change. An independent inventory comparison found 174 paths with no additions
 or removals and 12 source hashes changed from MOD1 (the eleven reconciled
-through P7 plus `collections/buffer.ph`). The P8 source commit is
+through P7 plus `collections/buffer.telos`). The P8 source commit is
 `e24f37945b1dd6349932013cb6ebf89f33cf979c`; the current buffer source SHA-256
 is `afe71fb114a044b19fae506f36c12f98d2887b7169132cdd17e36c7c960ccf92`.
 Shadow semantic status remains `UNVERIFIED`; shadow runtime parity remains

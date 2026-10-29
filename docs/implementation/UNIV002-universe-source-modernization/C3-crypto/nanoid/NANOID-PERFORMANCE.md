@@ -12,10 +12,10 @@
 
 Four benchmark profiles are established under `packages/nanoid/benchmarks/`:
 
-1. **`default.ph`:** Default 21-character URL-safe generator across sustained iterations.
-2. **`custom-alphabet.ph`:** Compares power-of-two (16-char hex) with rejection-sampling (62-char alphanumeric) alphabets to isolate the rejection overhead.
-3. **`batch.ph`:** Evaluates scaling across sizes (12, 64, 128, 1024, 4096 bytes) to verify buffer chunking and system call amortization.
-4. **`throughput.ph`:** Measures sustained generation throughput with reused generator instances.
+1. **`default.telos`:** Default 21-character URL-safe generator across sustained iterations.
+2. **`custom-alphabet.telos`:** Compares power-of-two (16-char hex) with rejection-sampling (62-char alphanumeric) alphabets to isolate the rejection overhead.
+3. **`batch.telos`:** Evaluates scaling across sizes (12, 64, 128, 1024, 4096 bytes) to verify buffer chunking and system call amortization.
+4. **`throughput.telos`:** Measures sustained generation throughput with reused generator instances.
 
 ---
 
@@ -47,15 +47,15 @@ Four benchmark profiles are established under `packages/nanoid/benchmarks/`:
 ## 3. Tier 1 vs. Tier 2 Evaluation (Native Acceleration)
 
 ### 3.1 Tier 1 Advantages
-- Written entirely in high-level Telos without expanding the native primitive boundary or modifying `phalcom-native-meta`.
+- Written entirely in high-level Telos without expanding the native primitive boundary or modifying `telos-native-meta`.
 - Immune to GC rooting edge cases that arise with custom native buffer loops.
 - Trivially portable across any Telos runtime or future backend (e.g. LLVM/native compilation).
 
 ### 3.2 Tier 2 Trade-offs
 - A native `SecureRandom#rawFillUniformAscii(output, alphabet)` would execute the index selection loop in native Rust machine instructions.
 - Eliminates VM bytecode dispatch for `output.set(written, alphabetBytes.at(index))`.
-- However, VM dispatch in the Phalcom VM is optimized with direct method inlining and unboxed immediates; the dominant latency in identifier generation remains host entropy acquisition (`getrandom`).
-- Introducing Tier 2 would require adding new native methods to `SecureRandom` in `phalcom-native-meta` and `phalcom-core`, expanding production native authority before the Universe migration cutover.
+- However, VM dispatch in the Telos VM is optimized with direct method inlining and unboxed immediates; the dominant latency in identifier generation remains host entropy acquisition (`getrandom`).
+- Introducing Tier 2 would require adding new native methods to `SecureRandom` in `telos-native-meta` and `telos-core`, expanding production native authority before the Universe migration cutover.
 
 ### 3.3 Final Recommendation
 **Retain Tier 1 as the primary implementation.** The pure Telos algorithm satisfies all performance and safety requirements with clean architecture and zero native footprint expansion.

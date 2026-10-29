@@ -16,9 +16,9 @@ deferred_reason: null
 # SEMA001.C4.P1 — generic callable application receiver specialization
 ## Execution scope
 
-**Project:** Phalcom  
+**Project:** Telos  
 **Date:** 2026-09-01  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Pinned planning baseline:** `main@3a7300082368214c04552f425edf4649ba1597b5`
 **Related specification:** `SC-2-generic-callable-application-receiver-specialization-technical-spec.md`  
 **Execution prerequisite:** SC-1 acceptance gate complete on the implementation branch; re-pin SHA before coding if `main` has moved  
@@ -28,7 +28,7 @@ deferred_reason: null
 
 # 0. Goal
 
-Complete Phalcom's ordinary generic call semantics by closing the gaps around the already-implemented `InferenceSession` and `apply_resolved_callable` architecture.
+Complete Telos's ordinary generic call semantics by closing the gaps around the already-implemented `InferenceSession` and `apply_resolved_callable` architecture.
 
 The final implementation must support one coherent algorithm for:
 
@@ -52,7 +52,7 @@ without changing runtime selector identity or introducing first-class polymorphi
 
 # 1. Global implementation constraints
 
-1. Keep `phalcom-semantic` as the sole static semantic authority.
+1. Keep `telos-semantic` as the sole static semantic authority.
 2. Keep `apply_resolved_callable(...)` as the canonical executable application funnel.
 3. Do not add a second generic solver for constructors, variants, native callables, or families.
 4. Do not reintroduce `TypeData::Infer`, `TypeStore::infer`, or `LocalConstraintSolver` for ordinary type inference.
@@ -149,18 +149,18 @@ Current source still has all of the following:
 ## 3.1 Create
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/union_calls.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/union_calls.rs
 ```
 
 Optional if implementation size warrants extraction rather than growing `call.rs`:
 
 ```text
-phalcom-semantic/src/checker/call_union.rs
-phalcom-semantic/src/checker/generic_application.rs
+telos-semantic/src/checker/call_union.rs
+telos-semantic/src/checker/generic_application.rs
 ```
 
 Do not create these optional modules merely to satisfy the plan. Create them only if `call.rs` ownership becomes materially clearer.
@@ -168,48 +168,48 @@ Do not create these optional modules merely to satisfy the plan. Create them onl
 ## 3.2 Modify — core production
 
 ```text
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs          # only low-level helpers if required
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/types/denotation.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs          # only low-level helpers if required
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/types/denotation.rs
 
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/analysis.rs            # only if a new call outcome product is retained
-phalcom-semantic/src/checker/body.rs                # only if canonical signature table access is needed
-phalcom-semantic/src/checker/mod.rs                 # module registration if extracted files land
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/analysis.rs            # only if a new call outcome product is retained
+telos-semantic/src/checker/body.rs                # only if canonical signature table access is needed
+telos-semantic/src/checker/mod.rs                 # module registration if extracted files land
 
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs                   # only if view/recovery API is needed
-phalcom-semantic/src/enum_semantics.rs              # only if constructor application view helper belongs here
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/explain.rs
-phalcom-semantic/src/session.rs                     # dependency/input plumbing if canonical signature recovery requires it
-phalcom-semantic/src/db/fingerprint.rs              # only if a published product shape changes
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs                   # only if view/recovery API is needed
+telos-semantic/src/enum_semantics.rs              # only if constructor application view helper belongs here
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/explain.rs
+telos-semantic/src/session.rs                     # dependency/input plumbing if canonical signature recovery requires it
+telos-semantic/src/db/fingerprint.rs              # only if a published product shape changes
 ```
 
 ## 3.3 Modify — focused tests
 
 ```text
-phalcom-semantic/tests/semantic/foundations/mod.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/capabilities/higher_order.rs
-phalcom-semantic/tests/semantic/capabilities/type_lambdas.rs
-phalcom-semantic/tests/semantic/capabilities/constraints.rs
-phalcom-semantic/tests/semantic/capabilities/dispatch.rs
-phalcom-semantic/tests/semantic/capabilities/callable_publication.rs
+telos-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/capabilities/higher_order.rs
+telos-semantic/tests/semantic/capabilities/type_lambdas.rs
+telos-semantic/tests/semantic/capabilities/constraints.rs
+telos-semantic/tests/semantic/capabilities/dispatch.rs
+telos-semantic/tests/semantic/capabilities/callable_publication.rs
 
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/generics.rs
-phalcom-semantic/tests/semantic/adts/associated.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/generics.rs
+telos-semantic/tests/semantic/adts/associated.rs
 
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
-phalcom-semantic/tests/semantic/incremental/checker_dependencies.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/tests/semantic/incremental/checker_dependencies.rs
 ```
 
 Modify only the files whose test category actually owns the scenario; do not scatter duplicate tests.
@@ -296,7 +296,7 @@ If any is missing, file/record it as an SC-1 blocker instead of compensating in 
 Run:
 
 ```bash
-rg -n 'TypeData::Infer|TypeStore::infer|LocalConstraintSolver' phalcom-semantic/src
+rg -n 'TypeData::Infer|TypeStore::infer|LocalConstraintSolver' telos-semantic/src
 ```
 
 Expected:
@@ -312,9 +312,9 @@ Do not count row-solver-local `RecordRowVarId` as a failure.
 Before changing tests:
 
 ```bash
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic --test semantic semantic::capabilities::generics -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::adts::constructors -- --nocapture
+cargo check -p telos-semantic
+cargo test -p telos-semantic --test semantic semantic::capabilities::generics -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::adts::constructors -- --nocapture
 ```
 
 Record actual failures; do not normalize them into the SC-2 expected RED set.
@@ -336,15 +336,15 @@ Make all changed/added semantics executable before implementation.
 Create and register:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/union_calls.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/union_calls.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 ## 1.1 Receiver specialization RED cases
@@ -353,7 +353,7 @@ Add:
 
 ### Direct receiver
 
-```phalcom
+```telos
 class Box<T> {
     value(_ x: T) -> T { x }
 }
@@ -377,7 +377,7 @@ This may already be GREEN. Keep as a characterization guard.
 
 ### Transformed single-hop inheritance
 
-```phalcom
+```telos
 class Parent<T> {
     value() -> T { ... }
 }
@@ -401,7 +401,7 @@ Assert the inherited `Base` method sees the fully materialized owner argument.
 
 ### Class generic + method generic
 
-```phalcom
+```telos
 class Pairer<T> {
     pair<U>(_ value: U) -> (T, U) { ... }
 }
@@ -421,7 +421,7 @@ on receiver `Holder<Animal>` and prove the solver sees `U <: Animal`.
 
 ### Nested `Self`
 
-```phalcom
+```telos
 class Parent {
     wrap() -> Box<Self> { ... }
 }
@@ -440,7 +440,7 @@ Add tests for:
 
 ### Expected-only inference — intentional policy change
 
-```phalcom
+```telos
 class Probe {
     @class
     make<T>() -> T { ... }
@@ -475,13 +475,13 @@ expected_context_selects_but_does_not_establish_result_only_generic
 
 ### No context remains underconstrained
 
-```phalcom
+```telos
 let value = Probe.make()
 ```
 
 ### Constraint-only upper bound does not default
 
-```phalcom
+```telos
 make<T>() -> T where T <: Number
 let value = Probe.make()
 ```
@@ -539,7 +539,7 @@ For every union scenario assert expression-analysis count/identity where practic
 
 Modify `semantic/adts/constructors.rs` with:
 
-```phalcom
+```telos
 Result::Ok(1)
 ```
 
@@ -547,7 +547,7 @@ Expected: result-relevant `E` underconstrained.
 
 Add contextual:
 
-```phalcom
+```telos
 const x: Result<Int, Error> = Result::Ok(1)
 ```
 
@@ -555,7 +555,7 @@ Expected exact result.
 
 Add nullary:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::None()
 ```
 
@@ -569,7 +569,7 @@ Add a source class generic constructor whose constructor value parameter order i
 
 Example shape:
 
-```phalcom
+```telos
 class Pair<A, B> {
     @constructor
     new(_ second: B, _ first: A) { ... }
@@ -603,16 +603,16 @@ Replace direct-only receiver substitution as the definition of inherited generic
 Create:
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/context.rs
 ```
 
 ## Step 2.1 — Add specialization domain
@@ -695,7 +695,7 @@ changed generic superclass template
 ## Focused tests
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization -- --nocapture
 ```
 
@@ -718,16 +718,16 @@ Make every selected callable carry an owner-relative specialization environment 
 Modify:
 
 ```text
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/explain.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/explain.rs
 ```
 
 Potentially:
 
 ```text
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
 ```
 
 ## Step 3.1 — Strengthen `DispatchSignatureSpecialization`
@@ -834,15 +834,15 @@ Make solver-local relations obey canonical type-relation semantics when generic 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/environment.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/environment.rs
 ```
 
 Potentially create internal helper module if the file becomes unwieldy:
 
 ```text
-phalcom-semantic/src/checker/inference_relation.rs
+telos-semantic/src/checker/inference_relation.rs
 ```
 
 ## Step 4.1 — Environment-aware inference lifting
@@ -925,13 +925,13 @@ When a canonical lambda/type-form candidate of the correct arrow kind can be bou
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_application -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::type_lambdas -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::higher_order -- --nocapture
 ```
 
@@ -954,13 +954,13 @@ Implement the most important SC-2 semantic policy change without weakening evide
 Modify:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expected.rs       # only if new origin/basis needed
-phalcom-semantic/src/types/evidence.rs         # only if existing Assumed/origin cannot represent contextual-only selection
-phalcom-semantic/src/explain.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expected.rs       # only if new origin/basis needed
+telos-semantic/src/types/evidence.rs         # only if existing Assumed/origin cannot represent contextual-only selection
+telos-semantic/src/explain.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
 ```
 
 ## Step 5.1 — Add constraint role / selection provenance
@@ -1012,7 +1012,7 @@ Retain the pre-context complete result only for the existing precision-preservat
 
 Add RED->GREEN behavior:
 
-```phalcom
+```telos
 make<T>() -> T
 const x: Int = make()
 ```
@@ -1059,11 +1059,11 @@ Finish result-rich inference terminal semantics.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/explain.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/explain.rs
 ```
 
 ## Step 6.1 — Add `InferenceOutcome::Ambiguous`
@@ -1139,10 +1139,10 @@ Make declaration restrictions formal without turning them into type defaults.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/explain.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/explain.rs
 ```
 
 ## Step 7.1 — Preserve GenericWhere provenance
@@ -1222,17 +1222,17 @@ Eliminate unqualified type-name generic guessing and route construction through 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/dispatch.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/dispatch.rs
 ```
 
 Potentially:
 
 ```text
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/session.rs
 ```
 
 ## Step 8.1 — Characterize source syntax
@@ -1298,14 +1298,14 @@ Turn the existing rich enum semantic products into ordinary application inputs.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/enum_semantics.rs             # helper only if useful
-phalcom-semantic/src/types/case_environment.rs     # helper only if useful
-phalcom-semantic/src/explain.rs
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/generics.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/enum_semantics.rs             # helper only if useful
+telos-semantic/src/types/case_environment.rs     # helper only if useful
+telos-semantic/src/explain.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/generics.rs
 ```
 
 ## Step 9.1 — Build variant application target from semantic products
@@ -1400,12 +1400,12 @@ Avoid losing generic binders when a callable is captured inside a family value.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/types/denotation.rs
-phalcom-semantic/src/checker/context.rs          # only if canonical signature lookup attachment is chosen
-phalcom-semantic/src/checker/body.rs             # only if attachment input needed
-phalcom-semantic/src/session.rs                   # only if attachment input needed
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/types/denotation.rs
+telos-semantic/src/checker/context.rs          # only if canonical signature lookup attachment is chosen
+telos-semantic/src/checker/body.rs             # only if attachment input needed
+telos-semantic/src/session.rs                   # only if attachment input needed
 ```
 
 ## Step 10.1 — Behavioral family path
@@ -1464,16 +1464,16 @@ Satisfy the existing 04.5 law that a statically known union receiver is checked 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/explain.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/explain.rs
 ```
 
 Optional extraction:
 
 ```text
-phalcom-semantic/src/checker/call_union.rs
+telos-semantic/src/checker/call_union.rs
 ```
 
 ## Step 11.1 — Detect canonical union receiver before nominal dispatch owner lookup
@@ -1534,7 +1534,7 @@ Add arm identity and target/failure roots to the call explanation.
 ## Tests
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::union_calls -- --nocapture
 ```
 
@@ -1557,10 +1557,10 @@ Prove the generic application algorithm works beyond simple `T` substitution.
 Tests primarily:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/capabilities/higher_order.rs
-phalcom-semantic/tests/semantic/capabilities/type_lambdas.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/capabilities/higher_order.rs
+telos-semantic/tests/semantic/capabilities/type_lambdas.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
 ```
 
 Production only if tests expose gaps:
@@ -1630,18 +1630,18 @@ Prove SC-2 semantics are stable across incremental updates and implementation pr
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
-phalcom-semantic/tests/semantic/incremental/checker_dependencies.rs
-phalcom-semantic/tests/semantic/capabilities/callable_publication.rs
-phalcom-semantic/tests/semantic/adts/native_core.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/tests/semantic/incremental/checker_dependencies.rs
+telos-semantic/tests/semantic/capabilities/callable_publication.rs
+telos-semantic/tests/semantic/adts/native_core.rs
 ```
 
 Potential production changes:
 
 ```text
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## Step 13.1 — Generic superclass template dependency
@@ -1713,7 +1713,7 @@ Prove no old semantic authority remains and record the completion evidence.
 Run targeted searches, adjusting patterns to actual code after refactors:
 
 ```bash
-rg -n 'arg_tys|apply_type_form\(' phalcom-semantic/src/checker/expression.rs
+rg -n 'arg_tys|apply_type_form\(' telos-semantic/src/checker/expression.rs
 ```
 
 Manually verify no ordinary call path implements:
@@ -1726,7 +1726,7 @@ runtime argument index -> declaration generic parameter index
 
 ```bash
 rg -n 'unwrap_or\(object_ty\)|fallback_result_type' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected:
@@ -1738,7 +1738,7 @@ Expected:
 
 ```bash
 rg -n 'specialize_dispatch_signature|substitution_for_applied_receiver|project_supertype_arguments|specialize_receiver_to_owner' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Expected architecture:
@@ -1752,7 +1752,7 @@ compatibility wrappers only where justified
 
 ```bash
 rg -n 'InferenceSession::new|apply_resolved_callable|apply_generic_callable' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Manually classify every `InferenceSession::new`.
@@ -1763,7 +1763,7 @@ No constructor/variant/family-specific duplicate solver may remain.
 
 ```bash
 rg -n 'GenericInferenceAmbiguous|InferenceOutcome::Ambiguous' \
-  phalcom-semantic/src phalcom-semantic/tests
+  telos-semantic/src telos-semantic/tests
 ```
 
 Confirm finite ambiguity and underconstraint tests are separate.
@@ -1771,7 +1771,7 @@ Confirm finite ambiguity and underconstraint tests are separate.
 ## Step 14.6 — Search canonical inference regression
 
 ```bash
-rg -n 'TypeData::Infer|TypeStore::infer|LocalConstraintSolver' phalcom-semantic/src
+rg -n 'TypeData::Infer|TypeStore::infer|LocalConstraintSolver' telos-semantic/src
 ```
 
 Expected no ordinary type inference use.
@@ -1780,48 +1780,48 @@ Expected no ordinary type inference use.
 
 ```bash
 cargo fmt --all -- --check
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 ## Step 14.8 — Focused suites
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_application -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::union_calls -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::higher_order -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::type_lambdas -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::adts::constructors -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::adts::associated -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::incremental::callable_dependencies -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::incremental::checker_dependencies -- --nocapture
 ```
 
 ## Step 14.9 — Semantic package/full workspace
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-semantic
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
@@ -1914,7 +1914,7 @@ InternalFailure
 
 ## 5.4 Candidate construction policy
 
-Current lower-bound union construction can remain where it represents the canonical least-upper/principal local solution under Phalcom's union semantics.
+Current lower-bound union construction can remain where it represents the canonical least-upper/principal local solution under Telos's union semantics.
 
 Do not generalize this into “union all candidates” for:
 
@@ -2137,13 +2137,13 @@ SC-2 is complete only when every checkbox is true.
 ## Verification
 
 - [ ] `cargo fmt --all -- --check`
-- [x] `cargo check -p phalcom-semantic`
+- [x] `cargo check -p telos-semantic`
 - [x] focused SC-2 foundations GREEN
 - [x] capability generic/HKT suites GREEN
 - [x] ADT constructor/associated suites GREEN
 - [x] incremental suites GREEN
-- [x] `cargo test -p phalcom-semantic --test semantic` GREEN
-- [x] `cargo test -p phalcom-semantic` GREEN
+- [x] `cargo test -p telos-semantic --test semantic` GREEN
+- [x] `cargo test -p telos-semantic` GREEN
 - [x] clippy affected/workspace target GREEN
 - [x] workspace test GREEN or explicitly documented unavailable
 - [x] deletion ledger searches reviewed

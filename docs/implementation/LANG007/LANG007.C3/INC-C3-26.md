@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P4.R1
 - Task/Gate: T6 / G5 — restore the natural iterator chain
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Initial incident revision: `d0f611b317268bb9f113b9cf264c4c9c188b1d77`
 - First post-ruling implementation revision: `c138c4c3b229e817f90695a21277b59141980a05`
@@ -53,7 +53,7 @@ expression, `.take(10)`, is `Unknown(UnannotatedDeclaration)` with
 expression is `Unknown(UnannotatedDeclaration)`, `Ready`, and has no
 trait-dispatch site.
 
-`range.ph` declares both inherent methods on `RangeIterator`: `toList` at
+`range.telos` declares both inherent methods on `RangeIterator`: `toList` at
 lines 271–281 and `take` at line 284. The test's expected
 `Iterable::toList` Derived selection is therefore inconsistent with the
 accepted precedence rule for this receiver. This does not establish that
@@ -65,7 +65,7 @@ the observed chain.
 Exact focused command:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence -- --ignored --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence -- --ignored --nocapture
 ```
 
 The filter selected one ignored test. The unmodified test first fails its
@@ -98,18 +98,18 @@ Relevant anchors:
 - `docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4.R1-canonical-inferred-result-contracts.md`:
   T6 and G5, lines 313–320; CV-09, line 153.
 - `docs/specs/objects/traits.md`: concrete-witness precedence, line 614.
-- `phalcom-core/core/universe/src/collections/range.ph`: inherent methods,
+- `telos-core/core/universe/src/collections/range.telos`: inherent methods,
   lines 271–284; `Range` conformance, lines 291–294.
-- `phalcom-core/tests/core/language/iteration.rs`: ignored discriminator and
+- `telos-core/tests/core/language/iteration.rs`: ignored discriminator and
   its `Iterable::toList`/Derived assertions, lines 27–83.
-- `phalcom-semantic/src/checker/analysis.rs`: `ExpressionAnalysis.knowledge`,
+- `telos-semantic/src/checker/analysis.rs`: `ExpressionAnalysis.knowledge`,
   `trait_dispatch`, and per-expression `status`.
 
 ## 8. Scoped implementation diff
 
 At the initial escalation revision, no T6 source or test change remained; the
 incident, checkpoint, and plan amendment were the T6 worktree changes. After
-the ruling, commit `c138c4c3` added the `TakeIterator` import to `range.ph`, a
+the ruling, commit `c138c4c3` added the `TakeIterator` import to `range.telos`, a
 shared non-generic-call correction for an untyped `Unknown(NoTypeEvidence)`
 formal, and direct/natural-stage selectors. Current post-ruling evidence is in
 §16. Temporary diagnostic probes were removed; no corpus aggregate was run.
@@ -228,12 +228,12 @@ recorded below; G5 remains incomplete.
 Commit `c138c4c3` (`fix(core): infer RangeIterator.take result`) is on `main`
 and `origin/main`. It contains exactly three implementation files:
 
-- `phalcom-core/core/universe/src/collections/range.ph`: import the existing
+- `telos-core/core/universe/src/collections/range.telos`: import the existing
   `TakeIterator` surface used by the inherent `RangeIterator::take` body.
-- `phalcom-semantic/src/checker/call.rs`: do not perform assignability
+- `telos-semantic/src/checker/call.rs`: do not perform assignability
   checking against an untyped `Unknown(NoTypeEvidence)` formal; other unknown
   reasons and all actual argument analysis remain intact.
-- `phalcom-core/tests/core/language/iteration.rs`: direct take body/signature
+- `telos-core/tests/core/language/iteration.rs`: direct take body/signature
   and natural `.iter`/`.take` stage assertions.
 
 The direct `RangeIterator::take` and natural-stage selectors pass 1/1. The

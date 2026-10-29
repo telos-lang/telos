@@ -7,7 +7,7 @@ questions from [`docs/spec/open-questions.md`](../spec/open-questions.md) that h
 Deliberately does **not** edit PHASE2-INDEX.md or [core/HANDOFF.md](../spec/core/HANDOFF.md) —
 two other planning agents (collection literals, concurrency) are working near those files._
 
-Planned by `phalcom-architect`, 2026-07-12. All eight questions are placed; the four that
+Planned by `telos-architect`, 2026-07-12. All eight questions are placed; the four that
 selectors §7 / open-questions flags as load-bearing tradeoffs are surfaced as **open decisions**
 below, not silently chosen.
 
@@ -57,54 +57,54 @@ correctness** — they are independent. The only real cross-links are:
 - **U18 → U16**: synthesized default-arg selectors must register into the method dict before U16
   builds `base_names` (so `obj::move.candidates` lists them). Sequence U18 before U16, *or* ensure
   registration precedes finalization.
-- **U12 / U16 / U17** all touch `value.rs` (+ `core.ph`) → mutually serialize.
+- **U12 / U16 / U17** all touch `value.rs` (+ `core.telos`) → mutually serialize.
 
 So ordering is driven by **write-set collision**, not correctness.
 
 ## 4. Write-set collision matrix (the parallelism constraint)
 | File | Units that touch it |
 |---|---|
-| `phalcom-ast` (parser/ast/lexer) | **U14, U15, U16, U18** (+ U12 only if numeric literals need a lexer tag) — cannot share a wave |
-| `phalcom-core/src/compiler/lib.rs` | U12, U14, U15, U16, U18 — cannot share a wave |
-| `phalcom-core/src/value.rs` + `heap.rs` | U12, U16, U17 — serialize |
-| `phalcom-core/src/vm.rs` | U13, U15, U16 — serialize |
-| `phalcom-core/src/class.rs` (finalization) | U13, U16 — serialize (share the hook) |
-| `phalcom-core/core/core.ph` (additive) | U12, U16, U17 — never co-schedule two `core.ph` editors |
-| `phalcom-core/src/signature.rs` | U18 (and U12 min/max-arity accounting if split) |
+| `telos-ast` (parser/ast/lexer) | **U14, U15, U16, U18** (+ U12 only if numeric literals need a lexer tag) — cannot share a wave |
+| `telos-core/src/compiler/lib.rs` | U12, U14, U15, U16, U18 — cannot share a wave |
+| `telos-core/src/value.rs` + `heap.rs` | U12, U16, U17 — serialize |
+| `telos-core/src/vm.rs` | U13, U15, U16 — serialize |
+| `telos-core/src/class.rs` (finalization) | U13, U16 — serialize (share the hook) |
+| `telos-core/core/core.telos` (additive) | U12, U16, U17 — never co-schedule two `core.telos` editors |
+| `telos-core/src/signature.rs` | U18 (and U12 min/max-arity accounting if split) |
 
 **Most isolated:** **U13** (recommended/sealed form: `class.rs`/`method.rs`/`vm.rs`/`invariants.rs`,
-**no `phalcom-ast`**) and **U17** (recommended/defer form: docs + one invariant test). These two are
+**no `telos-ast`**) and **U17** (recommended/defer form: docs + one invariant test). These two are
 the only genuinely wave-parallel pair.
 
 ## 5. Wave schedule (parallelize by disjoint write-sets)
-Foundational/decision units first; the four `phalcom-ast`+`compiler`-bound units are **inherently
+Foundational/decision units first; the four `telos-ast`+`compiler`-bound units are **inherently
 serial** (same contention PHASE2-INDEX §3 records for the spine). The orchestrator fans out one
 worktree-isolated implementer per unit per wave.
 
 ```
 Wave 1 (parallel, disjoint):     U13 (hierarchy policy) ‖ U17 (Option bootstrap/ADR)
-                                  — neither touches phalcom-ast/compiler in its recommended form
-Wave 2 (alone; value.rs+compiler+core.ph):   U12 (numeric split)
-                                  — serialize before U16 (shared value.rs/core.ph)
-Wave 3 (alone; phalcom-ast+compiler+value.rs+class.rs+vm.rs):   U16 (:: / Family)
+                                  — neither touches telos-ast/compiler in its recommended form
+Wave 2 (alone; value.rs+compiler+core.telos):   U12 (numeric split)
+                                  — serialize before U16 (shared value.rs/core.telos)
+Wave 3 (alone; telos-ast+compiler+value.rs+class.rs+vm.rs):   U16 (:: / Family)
                                   — after U13 (finalization hook) and U12 (value.rs)
-Wave 4 (alone; phalcom-ast+compiler+signature):   U18 (default arguments)
+Wave 4 (alone; telos-ast+compiler+signature):   U18 (default arguments)
                                   — register synthesized selectors before any later base_names rebuild
-Wave 5 (alone; phalcom-ast+compiler):   U14 (destructuring)
+Wave 5 (alone; telos-ast+compiler):   U14 (destructuring)
                                   — additionally gated on the external collection-literals unit
-Wave 6 (alone; phalcom-ast+compiler+module.rs+vm.rs+universe):   U15 (modules/imports)
+Wave 6 (alone; telos-ast+compiler+module.rs+vm.rs+universe):   U15 (modules/imports)
                                   — largest, greenfield; benefits from everything else being stable
 ```
 
-- **Only Wave 1 is parallel** (U13 ‖ U17). Waves 2–6 are single-unit because `phalcom-ast` +
+- **Only Wave 1 is parallel** (U13 ‖ U17). Waves 2–6 are single-unit because `telos-ast` +
   `compiler/lib.rs` are contended by nearly every remaining unit — the honest constraint, matching
   the existing spine's serialization.
 - Within the serial tail, the internal order is flexible except: **U13 before U16** (finalization),
   **U18 before U16** (or at least before base_names rebuild), **U14 after collection-literals**.
   U15 is independent greenfield and is placed last only because it is the biggest.
-- If the orchestrator wants more parallelism, the only lever is to land the `phalcom-ast` changes
+- If the orchestrator wants more parallelism, the only lever is to land the `telos-ast` changes
   for two units in one carefully-reviewed combined slice — **not recommended**; the spine kept
-  these serial for a reason (multi-editor `phalcom-ast` diffs conflict).
+  these serial for a reason (multi-editor `telos-ast` diffs conflict).
 
 ## 6. OPEN DECISIONS — need the user before the named sub-feature can be built
 _Same pattern as PHASE2-INDEX §4. Each unit's docs/ADR/scaffolding can proceed; only the

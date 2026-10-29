@@ -1,4 +1,4 @@
-# Phalcom A1-A3 Product Implementation Fix Instructions
+# Telos A1-A3 Product Implementation Fix Instructions
 
 ## Scope
 
@@ -17,7 +17,7 @@ Each item contains:
 
 ## File
 
-`phalcom-core/src/product.rs`
+`telos-core/src/product.rs`
 
 ## Location
 
@@ -52,7 +52,7 @@ Add tests proving:
 
 ## File
 
-`phalcom-core/src/product.rs`
+`telos-core/src/product.rs`
 
 ## Location
 
@@ -90,7 +90,7 @@ Add nested tuple tests containing labeled fields.
 
 Search results indicate references in:
 
-`phalcom-core/core/core.ph`
+`telos-core/core/core.telos`
 
 and collection tests.
 
@@ -127,7 +127,7 @@ and confirm no compiler/runtime literal path depends on it.
 
 ## File
 
-`phalcom-core/tests/lang/collections/`
+`telos-core/tests/lang/collections/`
 
 ## Issue
 
@@ -153,7 +153,7 @@ Run collection test suite.
 
 ## File
 
-`phalcom-core/tests/lang/collections/`
+`telos-core/tests/lang/collections/`
 
 ## Issue
 
@@ -184,8 +184,8 @@ Run VM tests.
 
 Potential locations:
 
-- `phalcom-core/src/heap/tuple.rs`
-- `phalcom-core/src/heap/record.rs`
+- `telos-core/src/heap/tuple.rs`
+- `telos-core/src/heap/record.rs`
 
 ## Issue
 

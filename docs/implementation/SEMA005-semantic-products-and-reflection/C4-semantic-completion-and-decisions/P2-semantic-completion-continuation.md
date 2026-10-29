@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # SEMA005.C4.P2 — semantic completion continuation
 
-You are taking over an ongoing, deeply repository-grounded compiler/LSP/incremental-semantics architecture project for the programming language **Phalcom**.
+You are taking over an ongoing, deeply repository-grounded compiler/LSP/incremental-semantics architecture project for the programming language **Telos**.
 
 Your task in this fresh session is:
 
@@ -22,7 +22,7 @@ Your task in this fresh session is:
 
 Do **not** begin by drafting the specification.
 
-First perform a fresh repository archaeology and verification pass against the **current `main` branch** of `aureat/phalcom-lang`.
+First perform a fresh repository archaeology and verification pass against the **current `main` branch** of `aureat/telos-lang`.
 
 The repository is the implementation source of truth. The attached prior specifications are architectural context and decision history, but their implementation-state observations may be stale. They are not permission to assume that APIs, file paths, tests, or defects still have the same shape.
 
@@ -35,7 +35,7 @@ The quality bar is extremely high. A shallow conceptual plan, a paraphrase of th
 Produce one final downloadable markdown document:
 
 ```text
-phalcom-step-7-compiler-owned-module-lifecycle-implementation-spec.md
+telos-step-7-compiler-owned-module-lifecycle-implementation-spec.md
 ```
 
 The document must be an implementation specification, not an essay.
@@ -121,7 +121,7 @@ Do **not** read all several-thousand-line files linearly first.
 
 Start with the following exact ranges. Expand only when archaeology shows that a skipped section is necessary.
 
-## 3.1 `phalcom-step-6-db-projected-formal-read-model-implementation-spec.md`
+## 3.1 `telos-step-6-db-projected-formal-read-model-implementation-spec.md`
 
 Read:
 
@@ -197,7 +197,7 @@ Do not assume the implementation followed this design exactly. Verify.
 
 ---
 
-## 3.2 `phalcom-step-5.5-semantic-incrementality-hardening-implementation-spec.md`
+## 3.2 `telos-step-5.5-semantic-incrementality-hardening-implementation-spec.md`
 
 Read:
 
@@ -274,7 +274,7 @@ Purpose:
 
 ---
 
-## 3.3 `phalcom-steps-1-5.5-verification-2026-08-24.md`
+## 3.3 `telos-steps-1-5.5-verification-2026-08-24.md`
 
 Read:
 
@@ -343,7 +343,7 @@ Purpose:
 If attached:
 
 ```text
-phalcom_compiler_lsp_incremental_semantics_architectural_completion_spec.md
+telos_compiler_lsp_incremental_semantics_architectural_completion_spec.md
 ```
 
 Do **not** read it as implementation truth.
@@ -421,13 +421,13 @@ Step 7 must create the compiler-owned APIs and lifecycle that Step 8 can consume
 
 ---
 
-# 5. Phalcom architecture principles that matter here
+# 5. Telos architecture principles that matter here
 
 These principles are non-negotiable unless current repository evidence proves the architecture has deliberately changed.
 
-## 5.1 `phalcom-modules` owns module semantics
+## 5.1 `telos-modules` owns module semantics
 
-`phalcom-modules` is the sole implementation authority for:
+`telos-modules` is the sole implementation authority for:
 
 - project identity;
 - manifest loading/validation;
@@ -444,9 +444,9 @@ These principles are non-negotiable unless current repository evidence proves th
 - exports;
 - module linking.
 
-Do not move these algorithms into `phalcom-semantic`.
+Do not move these algorithms into `telos-semantic`.
 
-`phalcom-semantic` owns lifecycle, revisioning, dependency tracking and publication of module products.
+`telos-semantic` owns lifecycle, revisioning, dependency tracking and publication of module products.
 
 ---
 
@@ -544,26 +544,26 @@ Inspect current `main`, not only attached specs.
 
 At minimum inspect these files completely enough to understand ownership and call flow.
 
-## `phalcom-modules`
+## `telos-modules`
 
 ```text
-phalcom-modules/src/lib.rs
-phalcom-modules/src/identity.rs
-phalcom-modules/src/stabilization.rs
-phalcom-modules/src/project.rs
-phalcom-modules/src/manifest.rs
-phalcom-modules/src/source.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/query.rs
-phalcom-modules/src/error.rs
+telos-modules/src/lib.rs
+telos-modules/src/identity.rs
+telos-modules/src/stabilization.rs
+telos-modules/src/project.rs
+telos-modules/src/manifest.rs
+telos-modules/src/source.rs
+telos-modules/src/resolver.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
+telos-modules/src/query.rs
+telos-modules/src/error.rs
 ```
 
 Inspect related tests, especially:
 
 ```text
-phalcom-modules/tests/
+telos-modules/tests/
 ```
 
 Search for:
@@ -593,22 +593,22 @@ resolve_relative_prefix
 
 ---
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 Inspect:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/workspace_inputs.rs
-phalcom-semantic/src/materialize.rs        # expected after Step 6; verify name
-phalcom-semantic/src/module_product.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/workspace_inputs.rs
+telos-semantic/src/materialize.rs        # expected after Step 6; verify name
+telos-semantic/src/module_product.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Inspect all Step-6 tests and current module/session tests.
@@ -637,7 +637,7 @@ last_published
 
 ---
 
-## `phalcom-lsp`
+## `telos-lsp`
 
 Step 8, not Step 7, owns deletion of the LSP reconstruction path.
 
@@ -646,12 +646,12 @@ But Step 7 APIs must be designed for the real consumer.
 Inspect:
 
 ```text
-phalcom-lsp/src/analysis_service.rs
-phalcom-lsp/src/import_completion.rs
-phalcom-lsp/src/semantic/snapshot.rs
-phalcom-lsp/src/semantic/module_graph.rs
-phalcom-lsp/src/semantic/ids.rs
-phalcom-lsp/src/semantic/occurrence.rs
+telos-lsp/src/analysis_service.rs
+telos-lsp/src/import_completion.rs
+telos-lsp/src/semantic/snapshot.rs
+telos-lsp/src/semantic/module_graph.rs
+telos-lsp/src/semantic/ids.rs
+telos-lsp/src/semantic/occurrence.rs
 ```
 
 Search for:
@@ -673,12 +673,12 @@ The main LSP migration belongs to Step 8.
 
 ---
 
-## `phalcom-core`
+## `telos-core`
 
 Inspect module/compiler consumers only enough to prevent API breakage:
 
 ```text
-phalcom-core/src/modules/
+telos-core/src/modules/
 ```
 
 Especially search for:
@@ -734,7 +734,7 @@ At `23e6ca...`, the repository already had:
 In:
 
 ```text
-phalcom-modules/src/source.rs
+telos-modules/src/source.rs
 ```
 
 there were already:
@@ -763,7 +763,7 @@ This substrate exists, but has correctness issues described later.
 In:
 
 ```text
-phalcom-modules/src/resolver.rs
+telos-modules/src/resolver.rs
 ```
 
 there were already:
@@ -794,7 +794,7 @@ Do not re-spec this as if absent.
 In:
 
 ```text
-phalcom-modules/src/query.rs
+telos-modules/src/query.rs
 ```
 
 there were already:
@@ -832,7 +832,7 @@ Do not move completion policy into Step 7.
 In:
 
 ```text
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
 ```
 
 there was already:
@@ -864,7 +864,7 @@ The problem is lifecycle/authority and how those maps are produced.
 In:
 
 ```text
-phalcom-semantic/src/workspace_inputs.rs
+telos-semantic/src/workspace_inputs.rs
 ```
 
 there were already:
@@ -876,7 +876,7 @@ SourceChange
 WorkspaceSessionError
 ```
 
-They were exported from `phalcom-semantic`.
+They were exported from `telos-semantic`.
 
 At the historical baseline they were largely skeletal/unintegrated.
 
@@ -889,7 +889,7 @@ Do not create duplicate types with new names until you inspect how Step 6/curren
 In:
 
 ```text
-phalcom-modules/src/stabilization.rs
+telos-modules/src/stabilization.rs
 ```
 
 there were already:
@@ -928,7 +928,7 @@ SemanticWorkspaceSession
   |
   |-- last published immutable SemanticSnapshot
   |
-  +--> invokes phalcom-modules algorithms
+  +--> invokes telos-modules algorithms
          InterfaceBuilder
          ModuleResolver
          ModuleLinker
@@ -1133,13 +1133,13 @@ It also duplicates parsing/interface construction.
 Investigate whether current Step-7 design should:
 
 1. provide resolver exposure/package-surface reads from canonical already-produced interfaces;
-2. inject a small module-interface/package-surface provider trait into `phalcom-modules`;
+2. inject a small module-interface/package-surface provider trait into `telos-modules`;
 3. preseed resolver caches from DB products;
 4. or retain the current trace approach only if you can prove equivalence and lifecycle coherence.
 
-Do **not** move exposure rules into `phalcom-semantic`.
+Do **not** move exposure rules into `telos-semantic`.
 
-The algorithm remains owned by `phalcom-modules`.
+The algorithm remains owned by `telos-modules`.
 
 The aim is one semantic value, one dependency identity.
 
@@ -1322,7 +1322,7 @@ Possibilities include:
 - adding an internal path-to-`SourceUnit` helper;
 - extending the canonical identity type if that is truly its intended role.
 
-Do not duplicate source-path interpretation outside `phalcom-modules`.
+Do not duplicate source-path interpretation outside `telos-modules`.
 
 ---
 
@@ -1334,7 +1334,7 @@ The old Step-7 design called for a canonical:
 resolve_source_path(project, path) -> SourceUnit
 ```
 
-in `phalcom-modules`.
+in `telos-modules`.
 
 Before specifying it, inspect the actual forward location implementation:
 
@@ -1344,7 +1344,7 @@ find_directory
 find_final_candidates
 ModuleComponent constructors
 kebab/snake conversion rules
-package.ph handling
+.telos handling
 nested project boundaries
 source-root confinement
 ambiguity behavior
@@ -1355,7 +1355,7 @@ The inverse must use the same canonical rules.
 Do not invent a simplistic:
 
 ```text
-strip .ph
+strip .telos
 split path
 replace '-' with '_'
 ```
@@ -1370,7 +1370,7 @@ logical -> locate -> physical -> reverse resolve -> same ModuleId/kind
 
 for:
 
-- root `package.ph`;
+- root `.telos`;
 - nested package;
 - ordinary module;
 - kebab/snake canonical spelling;
@@ -1419,7 +1419,7 @@ Step 7 must decide what session document/path APIs support:
 
 - persistent project documents;
 - standalone package trees;
-- standalone `.ph` modules;
+- standalone `.telos` modules;
 - inline/synthetic sources;
 - builtin virtual modules.
 
@@ -1681,9 +1681,9 @@ Before writing proposed tests, search existing suites for reusable fixtures.
 At minimum inspect:
 
 ```text
-phalcom-modules/tests/
-phalcom-semantic/tests/
-phalcom-lsp/tests/
+telos-modules/tests/
+telos-semantic/tests/
+telos-lsp/tests/
 ```
 
 Search specifically for tests around:
@@ -1866,7 +1866,7 @@ Step 7 must publish the canonical data those features need.
 
 ## No new module semantics
 
-Do not change Phalcom's accepted module/exposure/import language semantics unless you discover a repository/spec contradiction that must be resolved first.
+Do not change Telos's accepted module/exposure/import language semantics unless you discover a repository/spec contradiction that must be resolved first.
 
 If so, flag it explicitly rather than burying a language-design change inside lifecycle refactoring.
 
@@ -1888,7 +1888,7 @@ Your investigation is incomplete until you can answer all of these with file/sym
 10. What exact forward filename spelling law does `FilesystemSourceProvider::locate` enforce?
 11. How are nested project boundaries enforced?
 12. How does `ModuleResolver` obtain package exposure surfaces?
-13. Can those surfaces come from current DB products without moving resolver semantics out of `phalcom-modules`?
+13. Can those surfaces come from current DB products without moving resolver semantics out of `telos-modules`?
 14. Who currently calls `query_resolved_imports`?
 15. Who currently calls `query_semantic_component`?
 16. Does production `SemanticWorkspaceSession` use them, or does it still receive an external `LinkedProgram`?
@@ -1924,7 +1924,7 @@ why it is insufficient or reusable
 
 Example quality:
 
-> `phalcom-modules/src/resolver.rs::resolve_import_with_trace` already owns external exposure validation and returns `package_interfaces`; Step 7 must not reimplement exposure traversal in `phalcom-semantic`. The open question is how the resolver obtains the package surface so the semantic dependency edge corresponds to the exact product consumed.
+> `telos-modules/src/resolver.rs::resolve_import_with_trace` already owns external exposure validation and returns `package_interfaces`; Step 7 must not reimplement exposure traversal in `telos-semantic`. The open question is how the resolver obtains the package surface so the semantic dependency edge corresponds to the exact product consumed.
 
 Bad quality:
 
@@ -1992,19 +1992,19 @@ commit boundary
 After Step 7, likely expected production checks include variants of:
 
 ```bash
-rg "InterfaceBuilder::build" phalcom-semantic/src/session.rs
+rg "InterfaceBuilder::build" telos-semantic/src/session.rs
 ```
 
 Expected: no snapshot ad-hoc rebuild of DB-owned unlinked interfaces.
 
 ```bash
-rg "linked_mod\\.bindings|linked_reads" phalcom-semantic/src/session.rs
+rg "linked_mod\\.bindings|linked_reads" telos-semantic/src/session.rs
 ```
 
 Expected: no reverse engineering of exact resolved-import map for snapshot publication.
 
 ```bash
-rg "ProjectUniverse::new" phalcom-semantic/src/session.rs
+rg "ProjectUniverse::new" telos-semantic/src/session.rs
 ```
 
 Interpret carefully:
@@ -2013,13 +2013,13 @@ Interpret carefully:
 - ordinary commit/update path must not create one per edit.
 
 ```bash
-rg "clear_cache" phalcom-semantic phalcom-lsp
+rg "clear_cache" telos-semantic telos-lsp
 ```
 
 Expected: cache generation changes only from topology-relevant events.
 
 ```bash
-rg "ModuleResolver::new|ModuleLinker::new" phalcom-lsp/src
+rg "ModuleResolver::new|ModuleLinker::new" telos-lsp/src
 ```
 
 These are primarily a Step-8 deletion gate, so Step 7 may still show matches.
@@ -2029,7 +2029,7 @@ Do not incorrectly require zero LSP matches until Step 8.
 Also audit:
 
 ```bash
-rg "generic_super" phalcom-semantic
+rg "generic_super" telos-semantic
 ```
 
 Expected after Step 6: no fake direct superclass.
@@ -2227,7 +2227,7 @@ resolved import target
 package identity
 ```
 
-from URI strings, binding names or path guessing when `phalcom-modules` already owns canonical identities.
+from URI strings, binding names or path guessing when `telos-modules` already owns canonical identities.
 
 This is foundational for Step 8+ LSP correctness.
 
@@ -2286,7 +2286,7 @@ No Step-8 work smuggled into Step 7.
 Use:
 
 ```markdown
-# Phalcom Incremental Semantics — Step 7: Compiler-Owned Project, Source, and Module Lifecycle
+# Telos Incremental Semantics — Step 7: Compiler-Owned Project, Source, and Module Lifecycle
 ```
 
 Suggested one-sentence goal:

@@ -1,0 +1,43 @@
+---
+source: telos-ast/tests/parser.rs
+expression: "parse(\"let x = 1\\n\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Let(
+            LetBinding {
+                kind: Let,
+                pattern: Name {
+                    name: "x",
+                    range: CopyRange {
+                        start: 4,
+                        end: 5,
+                    },
+                },
+                annotation: None,
+                value: Some(
+                    Int {
+                        digits: "1",
+                        radix: 10,
+                        range: CopyRange {
+                            start: 8,
+                            end: 9,
+                        },
+                    },
+                ),
+                range: CopyRange {
+                    start: 0,
+                    end: 9,
+                },
+            },
+        ),
+    ],
+}

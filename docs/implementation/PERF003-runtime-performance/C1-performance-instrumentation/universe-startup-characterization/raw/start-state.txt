@@ -1,5 +1,5 @@
 Investigation start state (provided by parent orchestration and rechecked before work):
-- Worktree: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+- Worktree: /Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 - Branch: perf/universe-characterization
 - HEAD: b00d75b3ac9f50d37cf9abfddfde00917e099031
 - Initial git status --short: empty (clean)

@@ -4,7 +4,7 @@
   "cases": [
     {
       "id": "vm/bare_send",
-      "path": "benchmarks/vm/bare_send.ph",
+      "path": "benchmarks/vm/bare_send.telos",
       "tags": ["dispatch", "quick"],
       "heavy": false,
       "default_samples": 5,
@@ -16,7 +16,7 @@
     },
     {
       "id": "vm/arith_send",
-      "path": "benchmarks/vm/arith_send.ph",
+      "path": "benchmarks/vm/arith_send.telos",
       "tags": ["dispatch", "quick"],
       "heavy": false,
       "default_samples": 5,
@@ -28,7 +28,7 @@
     },
     {
       "id": "vm/rest_fallback_send",
-      "path": "benchmarks/vm/rest_fallback_send.ph",
+      "path": "benchmarks/vm/rest_fallback_send.telos",
       "tags": ["dispatch"],
       "heavy": false,
       "default_samples": 5,
@@ -40,7 +40,7 @@
     },
     {
       "id": "vm/fiber_spawn",
-      "path": "benchmarks/vm/fiber_spawn.ph",
+      "path": "benchmarks/vm/fiber_spawn.telos",
       "tags": ["fibers"],
       "heavy": false,
       "default_samples": 5,
@@ -52,7 +52,7 @@
     },
     {
       "id": "wren/for",
-      "path": "benchmarks/wren-suite/for.ph",
+      "path": "benchmarks/wren-suite/for.telos",
       "tags": ["list", "memory"],
       "heavy": false,
       "default_samples": 5,
@@ -64,7 +64,7 @@
     },
     {
       "id": "wren/map_numeric",
-      "path": "benchmarks/wren-suite/map_numeric.ph",
+      "path": "benchmarks/wren-suite/map_numeric.telos",
       "tags": ["map", "memory"],
       "heavy": false,
       "default_samples": 5,
@@ -76,7 +76,7 @@
     },
     {
       "id": "wren/fib",
-      "path": "benchmarks/wren-suite/fib.ph",
+      "path": "benchmarks/wren-suite/fib.telos",
       "tags": ["numeric"],
       "heavy": false,
       "default_samples": 5,
@@ -88,7 +88,7 @@
     },
     {
       "id": "concurrency/skynet",
-      "path": "benchmarks/concurrency/skynet.ph",
+      "path": "benchmarks/concurrency/skynet.telos",
       "tags": ["fibers", "heavy"],
       "heavy": true,
       "default_samples": 3,

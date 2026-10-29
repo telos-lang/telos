@@ -19,11 +19,11 @@ interceptor guard bit), **[TDR-0045](../../../decisions/accepted/0045-decorator-
 
 | Piece | State | Evidence |
 |---|---|---|
-| `@` compile-time mechanism: `Attribute` AST node, parser attr-collection loop, `compiler/attributes.rs` (`AttributeExpander`/`AttributeRegistry`/`Target`/`ExpandCtx`/`CompileMode`), `@requires`/`@ensures`/`@invariant` | **LANDED** (U-ANNOT-CONTRACTS) | `phalcom-core/src/compiler/attributes.rs` (`expand_class_attributes`, `RequiresExpander`/`EnsuresExpander`/`InvariantExpander`) |
+| `@` compile-time mechanism: `Attribute` AST node, parser attr-collection loop, `compiler/attributes.rs` (`AttributeExpander`/`AttributeRegistry`/`Target`/`ExpandCtx`/`CompileMode`), `@requires`/`@ensures`/`@invariant` | **LANDED** (U-ANNOT-CONTRACTS) | `telos-core/src/compiler/attributes.rs` (`expand_class_attributes`, `RequiresExpander`/`EnsuresExpander`/`InvariantExpander`) |
 | ADR-0052 receiver-scoped invariant guard: `VM::checking`, `FiberObject::checking`, `__invariant*` primitives, fiber-switch swap | **LANDED** — skip | `heap/fiber.rs` L117/137/158, `vm/mod.rs` L166–175 |
 | `Method#invokeOn(_,_)`, `Method#bind(_)`, `Method#selector`/`holder`, `BoundMethod`, `VM::invoke_method_object` | **LANDED** (U-CORE-3) | `primitive/method.rs` L41/60, `vm/send.rs` L221 |
 | `Fiber` (bare: new/call/try/yield/current/abort) — the substrate `Monitor`/`Backoff.waitBefore` need | **LANDED** (U-FIBER) | `primitive/fiber.rs`, `heap/fiber.rs` |
-| `Map`, `System`, `doesNotUnderstand` miss path | **LANDED** | `core.ph` L455/L760/L247 |
+| `Map`, `System`, `doesNotUnderstand` miss path | **LANDED** | `core.telos` L455/L760/L247 |
 
 **Absent — new surface this plan builds:**
 - `Attribute` root class, `@On` builtin attribute, the `Install`/`Dispatch`/`Runtime`/`Compile`/`Layout`
@@ -42,9 +42,9 @@ interceptor guard bit), **[TDR-0045](../../../decisions/accepted/0045-decorator-
 - `FieldDef` / `ClassMember::Field` / `Target::Field` — **NOT landed** (U-ANNOT-LAYOUT unlanded); gates any
   `Field`-targeted decorator (`@delegate`, `@observable`).
 
-**Standing hazards:** `core.ph` and `universe/primitives.rs` are single-writer chokepoints (per
-`phalcom-concurrent-session-hazards` memory + `docs/forge/STATE.md`). `vm/send.rs` is the dispatch spine.
-Every decorator that is "just a `.ph` class" still contends on `core.ph` — this is the dominant
+**Standing hazards:** `core.telos` and `universe/primitives.rs` are single-writer chokepoints (per
+`telos-concurrent-session-hazards` memory + `docs/forge/STATE.md`). `vm/send.rs` is the dispatch spine.
+Every decorator that is "just a `.telos` class" still contends on `core.telos` — this is the dominant
 serialization constraint in the wave schedule (§4).
 
 ---
@@ -62,24 +62,24 @@ serialization constraint in the wave schedule (§4).
   for the passive-metadata case. Satisfies attribute-classes.md §"Decision"/§"`@On`"/§"Bootstrap"/§"What it
   needs" (A-1–A-5), ADR-0054 §2(b).
 - **Depends on.** U-ANNOT-CONTRACTS registry — **corrected 2026-07-13: NOT landed as usable.**
-  `phalcom-core/src/compiler/attributes.rs`'s `expand_class_attributes`/`AttributeRegistry`/`ExpandCtx`
+  `telos-core/src/compiler/attributes.rs`'s `expand_class_attributes`/`AttributeRegistry`/`ExpandCtx`
   exist (commit `dc01b07`) but have **zero call sites** anywhere in the workspace — `compile_class`
   (`compiler/lib/class_decl.rs`) parses `@Name(...)` into the AST and then silently drops it at lowering.
-  Confirmed by a red baseline: `cargo test -p phalcom-core --test lang` fails 6 groups
+  Confirmed by a red baseline: `cargo test -p telos-core --test lang` fails 6 groups
   (`compile_errors`, `concurrency`, `errors`, `indexing`, `indexing_negative`, `runtime_errors`) even
   before this unit starts; `compile_errors::annotation_unknown_error` and
   `runtime_errors::contracts_invariant_fiber_yield` are directly attribute-expansion-shaped failures
   (`@bogus` never raises `attr.unknown` because expansion never runs). The other four groups need
   separate triage — not assumed related, not yet confirmed unrelated.
-- **Write-set.** `phalcom-core/core/core.ph` (`class Attribute`, `class On`, error/skeleton classes,
-  `attributes`/`attributesOfType` `.ph`-derivable accessors); `phalcom-core/src/heap/class.rs` +
+- **Write-set.** `telos-core/core/core.telos` (`class Attribute`, `class On`, error/skeleton classes,
+  `attributes`/`attributesOfType` `.telos`-derivable accessors); `telos-core/src/heap/class.rs` +
   `.../method/object.rs` + `.../heap/module` struct (the `_attributes` Vec + `attach`); a **new**
-  `phalcom-core/src/primitive/attribute.rs` (native `attach`/`attributes`/frozen-store enforcement, tier
-  singletons); `phalcom-core/src/universe/primitives.rs` + `.../vm/bootstrap.rs` (register `Attribute`/`On`/
-  tier singletons; floor census bump); `phalcom-core/src/compiler/attributes.rs` (recognize `@On`, validate
+  `telos-core/src/primitive/attribute.rs` (native `attach`/`attributes`/frozen-store enforcement, tier
+  singletons); `telos-core/src/universe/primitives.rs` + `.../vm/bootstrap.rs` (register `Attribute`/`On`/
+  tier singletons; floor census bump); `telos-core/src/compiler/attributes.rs` (recognize `@On`, validate
   declared tier vs implemented hook selector, emit the three `attr.*` diagnostics, drive the
   `Name.new(args)`+`attach` desugar for passive attributes); **added to write-set 2026-07-13:**
-  `phalcom-core/src/compiler/lib/class_decl.rs` (and `compiler/lib/mod.rs` if the attach-desugar statements
+  `telos-core/src/compiler/lib/class_decl.rs` (and `compiler/lib/mod.rs` if the attach-desugar statements
   thread through `Statement::Class` lowering rather than living inside `compile_class` itself) — invoke
   `expand_class_attributes` from the class-compilation path, and add the codegen hook to emit the
   post-class-definition `Name.new(args); artifact.attach(_a)` sequence (no such "run this after the class
@@ -116,13 +116,13 @@ serialization constraint in the wave schedule (§4).
   (install a `Method` into a class/metaclass dictionary). Satisfies attribute-classes.md §"The install surface
   is `Behavior`-side" + §"What it needs" (Reflection surface gate D-2), object-model §8.
 - **Depends on.** Existing `Method`/`BoundMethod`/`invoke_method_object` infra (LANDED). Independent of
-  M-ATTR-ROOT logically, but **shares `core.ph` + `universe/primitives.rs`** → sequence after M-ATTR-ROOT.
-- **Write-set.** `phalcom-core/src/primitive/method.rs` (`method_from_block` — replace the current
-  `method_class_new` reject with a block→`MethodObject` reifier); a **new** `phalcom-core/src/primitive/behavior.rs`
+  M-ATTR-ROOT logically, but **shares `core.telos` + `universe/primitives.rs`** → sequence after M-ATTR-ROOT.
+- **Write-set.** `telos-core/src/primitive/method.rs` (`method_from_block` — replace the current
+  `method_class_new` reject with a block→`MethodObject` reifier); a **new** `telos-core/src/primitive/behavior.rs`
   (`behavior_define_method` — writes into `ClassObject.methods`, `Behavior`-only, never an instance);
-  `phalcom-core/src/heap/class.rs` (helper to insert/replace a method by selector, honoring
-  `constructor_aliases`/`has_new_construct` invariants); `phalcom-core/core/core.ph` (`Behavior#defineMethod`,
-  `Method.class#fromBlock` surface); `phalcom-core/src/universe/primitives.rs` (registration; floor bump).
+  `telos-core/src/heap/class.rs` (helper to insert/replace a method by selector, honoring
+  `constructor_aliases`/`has_new_construct` invariants); `telos-core/core/core.telos` (`Behavior#defineMethod`,
+  `Method.class#fromBlock` surface); `telos-core/src/universe/primitives.rs` (registration; floor bump).
 - **Design decision.** `defineMethod` lives on `Behavior` (superclass of `Class`+`Metaclass`) so
   `Point.defineMethod` is instance-side and `Point.class.defineMethod` is class-side — one API, "which
   `Behavior` receives it" chooses the side (attribute-classes.md L315–319). An ordinary instance does **not**
@@ -149,8 +149,8 @@ serialization constraint in the wave schedule (§4).
   and the behavioral wrap are independent (attribute-classes.md §"What the compiler lowers"). Satisfies
   decorators.md Install tier, attribute-classes.md Install rows.
 - **Depends on.** M-ATTR-ROOT (tier/retention), M-METAOBJECT (`fromBlock`/`defineMethod`).
-- **Write-set.** `phalcom-core/src/compiler/attributes.rs` (the Install-tier driver: after a member's method
-  object exists, emit the instantiate→wrap→defineMethod sequence in composition order); `phalcom-core/src/compiler/lib/class_decl.rs`
+- **Write-set.** `telos-core/src/compiler/attributes.rs` (the Install-tier driver: after a member's method
+  object exists, emit the instantiate→wrap→defineMethod sequence in composition order); `telos-core/src/compiler/lib/class_decl.rs`
   (call the Install driver at the class-def site, **after** members are compiled into real `Method` objects —
   ordering is load-bearing, mirrors the U-ANNOT-CONTRACTS weave call-site discipline).
 - **Design decision.** Install fires **once**, at class-def, as ordinary program execution (world is up) — no
@@ -180,11 +180,11 @@ serialization constraint in the wave schedule (§4).
   `ClassLayout`/`field_layouts` from U-ANNOT-LAYOUT's field-layout work** — verify U-ANNOT-LAYOUT landed
   (see §3 external deps) or that `ClassLayout` slot-growth is available; if only inference-based layout exists,
   this unit extends `ClassLayout` to admit reserved (non-source-field) slots.
-- **Write-set.** `phalcom-core/src/vm/mod.rs` (`ClassLayout` reserved-slot count; slot allocation for reserved
-  names); `phalcom-core/src/heap/instance.rs`/`object.rs` (per-receiver slot vector read/write by reserved
-  symbol); a **new** `phalcom-core/src/primitive/layout.rs` (native `reserveSlot`/`slotAt`/`setSlotAt`);
-  `phalcom-core/src/compiler/attributes.rs` (the `finalizeLayout` builtin-hook call at the finalize phase);
-  `phalcom-core/src/universe/primitives.rs` (registration; floor bump).
+- **Write-set.** `telos-core/src/vm/mod.rs` (`ClassLayout` reserved-slot count; slot allocation for reserved
+  names); `telos-core/src/heap/instance.rs`/`object.rs` (per-receiver slot vector read/write by reserved
+  symbol); a **new** `telos-core/src/primitive/layout.rs` (native `reserveSlot`/`slotAt`/`setSlotAt`);
+  `telos-core/src/compiler/attributes.rs` (the `finalizeLayout` builtin-hook call at the finalize phase);
+  `telos-core/src/universe/primitives.rs` (registration; floor bump).
 - **Design decision.** Reserved slots extend the ADR-0011 slot vector — **no new `Value` arm, no side table**
   (ADR-0052: side tables are exactly what Layout-confinement forbids). `slotAt`/`setSlotAt` key on an interned
   reserved `Symbol` resolved to a slot index at finalize, so the runtime access is an index, not a map lookup.
@@ -213,12 +213,12 @@ serialization constraint in the wave schedule (§4).
   deopting the inliner (ADR-0053, verbatim). Satisfies decorators.md Runtime tier, ADR-0053, attribute-classes.md
   `aroundSend(_)` row.
 - **Depends on.** M-ATTR-ROOT, M-METAOBJECT.
-- **Write-set.** `phalcom-core/src/heap/class.rs` (the `has_runtime_interceptor: bool` field);
-  `phalcom-core/src/vm/send.rs` **(SPINE — reviewer ON)** (bit-check in the send funnel; the `aroundSend`
-  chain invocation; `proceed` = the cached direct call); `phalcom-core/src/universe/primitives.rs` +
+- **Write-set.** `telos-core/src/heap/class.rs` (the `has_runtime_interceptor: bool` field);
+  `telos-core/src/vm/send.rs` **(SPINE — reviewer ON)** (bit-check in the send funnel; the `aroundSend`
+  chain invocation; `proceed` = the cached direct call); `telos-core/src/universe/primitives.rs` +
   `.../universe.rs` (sacred pristine-flag flip on Runtime install; `Invocation` primitives); a **new**
-  `phalcom-core/src/primitive/invocation.rs`; `phalcom-core/core/core.ph` (`class Invocation`);
-  `phalcom-core/src/compiler/attributes.rs`/`class_decl.rs` (set the bit + register the interceptor chain at
+  `telos-core/src/primitive/invocation.rs`; `telos-core/core/core.telos` (`class Invocation`);
+  `telos-core/src/compiler/attributes.rs`/`class_decl.rs` (set the bit + register the interceptor chain at
   class-def when a Runtime attr installs).
 - **Design decision (governed by ADR-0053).** The bit is a **one-time, never-invalidated** flag — valid
   precisely because retention is frozen post-def (A-5) and tiers are class-def-time-only; **do not build an
@@ -247,8 +247,8 @@ serialization constraint in the wave schedule (§4).
 - **Goal.** On a lookup **miss**, consult Dispatch-tier attributes' `resolveMissing(aSelector) ⇒ aMethodOrNone`
   and install/invoke the result (reuses the `doesNotUnderstand` slow path). Satisfies decorators.md Dispatch
   tier, attribute-classes.md `resolveMissing(_)` row.
-- **Depends on.** M-ATTR-ROOT, M-METAOBJECT, existing DNU path (`core.ph` L247).
-- **Write-set.** `phalcom-core/src/vm/send.rs` (miss path), `phalcom-core/src/heap/class.rs`.
+- **Depends on.** M-ATTR-ROOT, M-METAOBJECT, existing DNU path (`core.telos` L247).
+- **Write-set.** `telos-core/src/vm/send.rs` (miss path), `telos-core/src/heap/class.rs`.
 - **Design decision.** Slow-path only (decorators.md: "slow-path only") — never touches warm sends. D-4
   `attr.dispatch_collision` guards a Dispatch attr colliding with a hand-written `doesNotUnderstand`.
 - **Risk.** Shares `vm/send.rs` with M-RUNTIME — **sequence after M-RUNTIME** (same spine file), do not
@@ -272,8 +272,8 @@ serialization constraint in the wave schedule (§4).
 - **Depends on.** U-ANNOT-CONTRACTS registry (LANDED) **+ `FieldDef`/`Target::Field` (U-ANNOT-LAYOUT — NOT
   landed, external dep §3)**. Does **not** depend on M-ATTR-ROOT/M-INSTALL/M-RUNTIME — it is a pure
   compiler derive, same class as `@get`/`@set`/`@data`.
-- **Write-set.** `phalcom-core/src/compiler/attributes.rs` (the `"delegate"` generate-phase expander, reusing
-  the shared `attr.accessor_collision`/shadow helper); `phalcom-core/tests/lang/decorators/` goldens.
+- **Write-set.** `telos-core/src/compiler/attributes.rs` (the `"delegate"` generate-phase expander, reusing
+  the shared `attr.accessor_collision`/shadow helper); `telos-core/tests/lang/decorators/` goldens.
 - **Design decision.** `selectors:` entries are **selector literals** (`#rpm`, `#start(_)`) so arity+kind are
   pinned (`#start` getter ≠ `#start(_)` unary, ADR-0012). Generated forwarders are ordinary `Method`s →
   monomorphic, inline-cacheable, reflectable in `Car.methods`. No DNU touch → no `dispatch_collision` hazard.
@@ -286,15 +286,15 @@ serialization constraint in the wave schedule (§4).
   a `@forwardMissing` Dispatch decorator is v0.3 DEFERRED). Keep forwarders plain methods so a future
   `@forwardMissing` can coexist.
 
-### D-MEMOIZE — `@memoize` (Install / user `.ph`)
+### D-MEMOIZE — `@memoize` (Install / user `.telos`)
 
 - **Goal.** `@memoize(max: None)` caches a method result keyed by `(receiver-identity, args)`; unbounded by
   default, opt-in LRU via `max:`. decorators-behavioral.md §"`@memoize`" (B-1 resolved: class-wide Install
   cache, `max:` LRU only).
 - **Depends on.** M-INSTALL. Sub-deps: `Map` (LANDED), **`Pair`** (new — `Pair.of(self,args)` key),
   **`Map#evictOldest`** (new — for `max:` LRU).
-- **Write-set.** `phalcom-core/core/core.ph` (`class Memoize is Attribute`, `class Pair`,
-  `Map#evictOldest`); `phalcom-core/tests/lang/decorators/` goldens. **core.ph chokepoint — serialize.**
+- **Write-set.** `telos-core/core/core.telos` (`class Memoize is Attribute`, `class Pair`,
+  `Map#evictOldest`); `telos-core/tests/lang/decorators/` goldens. **core.telos chokepoint — serialize.**
 - **Design decision.** Key is `(ObjRef identity, args)`, never `args` alone (spec: sharing across instances is
   silently wrong). Cache lives in the attribute instance (per-class, shared) — the per-method state row, so
   **user-authorable Install**, no reserved slot. Default unbounded is the documented retention leak (ADR-0052),
@@ -307,14 +307,14 @@ serialization constraint in the wave schedule (§4).
 - **Forward-looking.** No per-receiver `@memoize` (that is a future Layout builtin gated on weak-key GC, B-1/
   ADR-0052) — keep the cache class-wide.
 
-### D-RETRY — `@retry` + `Backoff` (Install / user `.ph`)
+### D-RETRY — `@retry` + `Backoff` (Install / user `.telos`)
 
 - **Goal.** `@retry(times:, on: Error, backoff: Backoff.none)` re-invokes on matching failure with configurable
   backoff; new `Backoff` core class (`.none`/`.fixed(ms)`/`.exponential(base:,max:)`, `waitBefore(attempt)`).
   decorators-behavioral.md §"`@retry`" (B-2 resolved: `Backoff` is a ratified core class).
 - **Depends on.** M-INSTALL; `Block#on(_)` (U-ERR, LANDED); `Fiber.yield` for the cooperative wait (LANDED).
-- **Write-set.** `phalcom-core/core/core.ph` (`class Retry is Attribute`, `class Backoff` + strategy
-  subtypes); `phalcom-core/tests/lang/decorators/` goldens. **core.ph chokepoint — serialize.**
+- **Write-set.** `telos-core/core/core.telos` (`class Retry is Attribute`, `class Backoff` + strategy
+  subtypes); `telos-core/tests/lang/decorators/` goldens. **core.telos chokepoint — serialize.**
 - **Design decision.** `waitBefore` is a **fiber-yielding** wait (suspends to scheduler, does not busy-block),
   consistent with concurrency.md. `on:` filter defaults to all `Error` (broad — narrow in real code). Retry
   counter is frame-local; config is per-method (attribute instance) ⇒ stateless Install row.
@@ -332,10 +332,10 @@ serialization constraint in the wave schedule (§4).
 - **Goal.** `@lazy` on a getter computes once, caches per-receiver in a reserved slot; initializer-throws ⇒
   retry-next-access (slot stays empty). decorators-behavioral.md §"`@lazy`" (fork resolved: retry-next-access).
 - **Depends on.** M-LAYOUT-SLOTS (`finalizeLayout`/reserved slot).
-- **Write-set.** `phalcom-core/src/compiler/attributes.rs` (the `"lazy"` builtin Layout expander:
+- **Write-set.** `telos-core/src/compiler/attributes.rs` (the `"lazy"` builtin Layout expander:
   `finalizeLayout` reserves `#__lazy`, `wrap` routes the getter through `slotAt`/`setSlotAt`);
-  `phalcom-core/core/core.ph` (the `class Lazy` surface skeleton, builtin-owned);
-  `phalcom-core/tests/lang/decorators/` goldens.
+  `telos-core/core/core.telos` (the `class Lazy` surface skeleton, builtin-owned);
+  `telos-core/tests/lang/decorators/` goldens.
 - **Design decision.** Builtin Layout — a user `@lazy` hits `attr.compile_tier_reserved` (A-3). Per-receiver
   cache in the reserved slot, never a side table (ADR-0052). On initializer throw the slot stays `None` and
   the exception propagates (retry-next-access chosen because caching-the-throw is user-recoverable-from,
@@ -355,9 +355,9 @@ serialization constraint in the wave schedule (§4).
   decorators-behavioral.md §"`@synchronized`".
 - **Depends on.** M-LAYOUT-SLOTS (per-receiver monitor slot) **+ M-INSTALL** (for the class-wide variant);
   `Fiber` yield/queue (LANDED); `Block#ensure(_)` (LANDED, ADR-0008) for release-on-unwind.
-- **Write-set.** `phalcom-core/core/core.ph` (`class Monitor`, `class Synchronized`, `class
-  SynchronizedClassWide`); `phalcom-core/src/compiler/attributes.rs` (the `"synchronized"` Layout expander);
-  `phalcom-core/tests/lang/decorators/` goldens. **core.ph chokepoint — serialize.**
+- **Write-set.** `telos-core/core/core.telos` (`class Monitor`, `class Synchronized`, `class
+  SynchronizedClassWide`); `telos-core/src/compiler/attributes.rs` (the `"synchronized"` Layout expander);
+  `telos-core/tests/lang/decorators/` goldens. **core.telos chokepoint — serialize.**
 - **Design decision.** `Monitor` = fiber-queue + owner cell + depth counter (a **cooperative** primitive, not
   `Mutex`/`Lock` — there is no OS thread to exclude, concurrency.md §1). Reentrant on the **(receiver, owning
   fiber)** pair (depth++), never deadlocks (cooperative scheduler never preempts the owner). Release wired
@@ -380,10 +380,10 @@ serialization constraint in the wave schedule (§4).
   decorators-dispatch-observability.md §"`@traced`" (D-2 resolved: `Tracer` ratified core protocol).
 - **Depends on.** M-RUNTIME (`aroundSend`/`Invocation`/interceptor bit); `System.print` (LANDED);
   **`Clock.now`** (new — for `timing:`); `Block#on(_)`/`andThen` (U-ERR).
-- **Write-set.** `phalcom-core/core/core.ph` (`class Traced is Attribute`, `class Tracer`,
-  `Tracer.stdout`, `class Clock` or `Clock.now` surface); `phalcom-core/src/primitive/*` (a `Clock.now`
-  native if no monotonic clock exists — verify); `phalcom-core/tests/lang/decorators/` goldens.
-  **core.ph chokepoint — serialize.**
+- **Write-set.** `telos-core/core/core.telos` (`class Traced is Attribute`, `class Tracer`,
+  `Tracer.stdout`, `class Clock` or `Clock.now` surface); `telos-core/src/primitive/*` (a `Clock.now`
+  native if no monotonic clock exists — verify); `telos-core/tests/lang/decorators/` goldens.
+  **core.telos chokepoint — serialize.**
 - **Design decision.** Runtime (not Install) so whole-object tracing observes inherited + dynamically
   dispatched sends. **Never swallows** — observes and re-raises (stripping `@traced` must leave results
   identical, `runtime:true` but result-preserving). `sink:` accepts any `Tracer`-protocol object (the
@@ -403,9 +403,9 @@ serialization constraint in the wave schedule (§4).
   `FeatureDisabled` error. decorators-dispatch-observability.md §"`@featureFlag`" (D-3 resolved: `Flags`
   ratified ambient core module).
 - **Depends on.** M-RUNTIME.
-- **Write-set.** `phalcom-core/core/core.ph` (`class FeatureFlag is Attribute`, `module Flags`,
+- **Write-set.** `telos-core/core/core.telos` (`class FeatureFlag is Attribute`, `module Flags`,
   `class OffBehavior` + variants, `class FeatureDisabled is Error`);
-  `phalcom-core/tests/lang/decorators/` goldens. **core.ph chokepoint — serialize.**
+  `telos-core/tests/lang/decorators/` goldens. **core.telos chokepoint — serialize.**
 - **Design decision.** Runtime because the flag flips at runtime and must be **queried per call** (an Install
   wrapper would bake state at boot — wrong). `Flags` is a module singleton (same shape as `System`), queried
   not injected. Default `OffBehavior.raise` (not silent `None` — the silent-wrong this family rejects);
@@ -425,12 +425,12 @@ serialization constraint in the wave schedule (§4).
   dependency-tracking context. reactivity.md (full runtime).
 - **Depends on.** M-LAYOUT-SLOTS (per-receiver `Computed` cache is a reserved slot). **New:**
   `U-REACTIVE-NATIVE` (not yet a separate unit in this plan — see below).
-- **Write-set.** `phalcom-core/core/core.ph` (`Signal`/`Computed`/`Effect`/`Reactive`), likely a
-  `phalcom-core/src/primitive/reactive.rs`, `universe/primitives.rs`. **core.ph chokepoint.**
+- **Write-set.** `telos-core/core/core.telos` (`Signal`/`Computed`/`Effect`/`Reactive`), likely a
+  `telos-core/src/primitive/reactive.rs`, `universe/primitives.rs`. **core.telos chokepoint.**
 - **Status.** **BLOCKED-ON-DECISION #1 — RESOLVED 2026-07-13.** reactivity.md is now **Accepted**;
   R-1 (boolean stale-flag, three-color deferred), R-3 (shallow default), R-4 (sync flush only), R-5
   (manual dispose only) are all ruled and need no new VM surface beyond M-LAYOUT-SLOTS. **R-2 (tracking-context
-  home) resolved to a design call that itself needs new native support**: no `.ph`-reachable class-side/module
+  home) resolved to a design call that itself needs new native support**: no `.telos`-reachable class-side/module
   mutable state exists today (`concurrency.md:234`), so `Reactive.current`/`trackedBy`/`untracked`/
   `schedule`/`batch`/`flush` need a native module — [TDR-0046](../../../decisions/accepted/0046-reactive-tracking-context-needs-a-native-module.md),
   same shape as `System.schedule`'s landed precedent for `Future`. **This unit is now BLOCKED only on a new
@@ -446,8 +446,8 @@ serialization constraint in the wave schedule (§4).
   getter + notifying setter (generate/Compile). decorators-observable.md (one unified `@observable`).
 - **Depends on.** M-LAYOUT-SLOTS + **R-REACTIVITY** (BLOCKED) + `FieldDef`/`Target::Field` (U-ANNOT-LAYOUT,
   external dep §3).
-- **Write-set.** `phalcom-core/src/compiler/attributes.rs` (the `"observable"` Layout+generate expander);
-  `phalcom-core/core/core.ph` (`class Observable` skeleton); goldens.
+- **Write-set.** `telos-core/src/compiler/attributes.rs` (the `"observable"` Layout+generate expander);
+  `telos-core/core/core.telos` (`class Observable` skeleton); goldens.
 - **Design decision.** Layout (builtin) + generate accessors — **not** Install (an Install `@observable` would
   put per-receiver `Signal` state in a class-level attribute instance ⇒ the exact ADR-0052 leak). `@data`'s
   `==` over an `@observable` field must compare **unboxed values** via the generated getter, never `Signal`
@@ -477,11 +477,11 @@ serialization constraint in the wave schedule (§4).
 ## 4. Wave schedule (dependency-satisfied ∧ write-sets pairwise disjoint)
 
 Foundational units are **serialized alone on the critical path** (M-ATTR-ROOT then M-METAOBJECT share
-`core.ph`+`primitives.rs`; both are spine). `core.ph` is a **single-writer chokepoint** — at most one
-`core.ph`-touching unit per wave. `vm/send.rs` is shared by M-RUNTIME/M-DISPATCH (serialize those).
+`core.telos`+`primitives.rs`; both are spine). `core.telos` is a **single-writer chokepoint** — at most one
+`core.telos`-touching unit per wave. `vm/send.rs` is shared by M-RUNTIME/M-DISPATCH (serialize those).
 
-- **Wave 0 (critical path, alone):** **M-ATTR-ROOT**. (heap structs + core.ph + attributes.rs + primitives)
-- **Wave 1 (critical path, alone):** **M-METAOBJECT**. (method.rs + behavior.rs + core.ph + primitives)
+- **Wave 0 (critical path, alone):** **M-ATTR-ROOT**. (heap structs + core.telos + attributes.rs + primitives)
+- **Wave 1 (critical path, alone):** **M-METAOBJECT**. (method.rs + behavior.rs + core.telos + primitives)
 - **Wave 2 (fan-out — disjoint write-sets):**
   - **M-INSTALL** (`compiler/attributes.rs` + `compiler/lib/class_decl.rs`)
   - **M-LAYOUT-SLOTS** (`vm/mod.rs` `ClassLayout` + `heap/instance.rs` + `primitive/layout.rs`)  ⟵ needs
@@ -495,15 +495,15 @@ Foundational units are **serialized alone on the critical path** (M-ATTR-ROOT th
   > the attributes.rs slices cannot be kept disjoint (separate functions), serialize them; the VM/heap slices
   > are disjoint and can proceed in parallel. Keep each tier-driver in its own function in attributes.rs to
   > preserve disjointness.
-- **Wave 3 (decorators — mechanism satisfied; `core.ph` writers SERIALIZED one-per-wave):**
-  - Parallel-safe (disjoint, non-core.ph or single core.ph writer):
-    - **D-LAZY** (`compiler/attributes.rs` "lazy" slice + small core.ph skeleton) — needs M-LAYOUT-SLOTS
+- **Wave 3 (decorators — mechanism satisfied; `core.telos` writers SERIALIZED one-per-wave):**
+  - Parallel-safe (disjoint, non-core.telos or single core.telos writer):
+    - **D-LAZY** (`compiler/attributes.rs` "lazy" slice + small core.telos skeleton) — needs M-LAYOUT-SLOTS
     - **D-DELEGATE** (`compiler/attributes.rs` "delegate" slice) — needs U-ANNOT-LAYOUT
-  - core.ph-heavy decorators — **one per sub-wave** (serialize on core.ph):
+  - core.telos-heavy decorators — **one per sub-wave** (serialize on core.telos):
     - **D-MEMOIZE** → then **D-RETRY** → then **D-SYNC** (all Install/Layout-ready after Wave 2)
     - **D-TRACED** → then **D-FEATUREFLAG** (both need M-RUNTIME)
-  > Practical schedule: interleave one attributes.rs-only decorator (D-LAZY/D-DELEGATE) with one core.ph
-  > decorator per sub-wave to keep two workers busy without a core.ph collision.
+  > Practical schedule: interleave one attributes.rs-only decorator (D-LAZY/D-DELEGATE) with one core.telos
+  > decorator per sub-wave to keep two workers busy without a core.telos collision.
 - **Deferred / blocked (not scheduled):**
   - **M-DISPATCH** — DEFERRED register (no batch consumer; shares `vm/send.rs` with M-RUNTIME → after it).
   - **R-REACTIVITY** — BLOCKED-ON-DECISION #1 (reactivity.md unratified).

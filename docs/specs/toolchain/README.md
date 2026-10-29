@@ -146,6 +146,8 @@ Tests, examples, and benchmarks are development overlays.
 
 The package's canonical compiler artifact is one atomic `.telosc` per completed production package generation, not one public artifact per module/source file.
 
+[`package-layout.md`](package-layout.md) defines how package source roots, `.telos` source files, and physical paths map to namespaces.
+
 ---
 
 ## Registry releases
@@ -292,7 +294,7 @@ Machine-readable inspection is a versioned structured protocol, not serialized R
 
 The toolchain uses one diagnostic design direction.
 
-Compiler, runtime, toolchain, registry, cache, build, publication, verification, and artifact-inspection failures are structured data rendered through the common `phalcom-diagnostics` substrate.
+Compiler, runtime, toolchain, registry, cache, build, publication, verification, and artifact-inspection failures are structured data rendered through the common `telos-diagnostics` substrate.
 
 The current runtime traceback design remains specialized for stacks/fibers, but its semantic styling direction is shared:
 
@@ -503,6 +505,7 @@ Independent files in this directory own focused product semantics:
 
 ```text
 package-model-and-manifest.md
+package-layout.md
 host-storage-and-installation.md
 toolchain-selection-and-channels.md
 toolchain-compatibility.md

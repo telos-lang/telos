@@ -7,7 +7,7 @@ plan: P5
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 recorded_against_revision: 78cfd9202f5dea7dd2713bff71d3e475f20810d6
 recorded_against_tree: f05c4e428cea8eecfb3f367ee407b009ce481be2
@@ -65,7 +65,7 @@ The plan is written for an advanced reasoning implementer. The implementer is ex
 Implement against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 HEAD: 78cfd9202f5dea7dd2713bff71d3e475f20810d6
 tree: f05c4e428cea8eecfb3f367ee407b009ce481be2
@@ -313,7 +313,7 @@ P5 must not implement:
 Relevant live file:
 
 ```text
-phalcom-native-meta/src/universe.rs
+telos-native-meta/src/universe.rs
 ```
 
 Current canonical collection keys include:
@@ -364,7 +364,7 @@ Both are ordinary public `Collection` subclasses.
 Relevant live file:
 
 ```text
-phalcom-semantic/src/core_surface/identity.rs
+telos-semantic/src/core_surface/identity.rs
 ```
 
 Current `CoreDeclarationIds` contains:
@@ -392,7 +392,7 @@ Do not introduce spelling-based semantic recognition.
 Relevant file:
 
 ```text
-phalcom-core/src/universe/core_classes.rs
+telos-core/src/universe/core_classes.rs
 ```
 
 Current bootstrap creates:
@@ -428,10 +428,10 @@ and propagate the fields through `CoreClasses` construction/resolution.
 Relevant files:
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
 ```
 
 Current relevant object arms:
@@ -451,7 +451,7 @@ P5 adds native runtime object arms for Slice and Buffer.
 Relevant file:
 
 ```text
-phalcom-core/src/value/mod.rs
+telos-core/src/value/mod.rs
 ```
 
 Every new native object arm must map to its canonical runtime class.
@@ -463,10 +463,10 @@ Search every exhaustive object-kind/classification match while implementing P5. 
 Relevant files:
 
 ```text
-phalcom-core/src/heap/pack.rs
-phalcom-core/src/product/mod.rs
-phalcom-core/src/primitive/pack.rs
-phalcom-core/tests/core/memory/pack_gc.rs
+telos-core/src/heap/pack.rs
+telos-core/src/product/mod.rs
+telos-core/src/primitive/pack.rs
+telos-core/tests/core/memory/pack_gc.rs
 ```
 
 `Pack` already implements the ownership pattern P5 needs:
@@ -485,7 +485,7 @@ P5 should reuse the **lifetime/root-normalization design**, not Pack's product-s
 Relevant file:
 
 ```text
-phalcom-core/src/primitive/index.rs
+telos-core/src/primitive/index.rs
 ```
 
 Reuse:
@@ -503,7 +503,7 @@ Do not fork negative-index behavior.
 Relevant Universe source:
 
 ```text
-phalcom-core/core/universe/src/collections/range.ph
+telos-core/core/universe/src/collections/range.telos
 ```
 
 The canonical authority for finite sequence slicing is:
@@ -527,7 +527,7 @@ P5 should reuse this path for Slice-producing range operations. Do not reproduce
 Relevant helper:
 
 ```text
-phalcom-core/src/primitive/mod.rs::is_mutable_collection_key
+telos-core/src/primitive/mod.rs::is_mutable_collection_key
 ```
 
 Current branch rejects at least:
@@ -559,10 +559,10 @@ Do not make Slice key legality conditional on whether the backing happens to be 
 Relevant files:
 
 ```text
-packages/parse/src/source/list-source.ph
-packages/parse/src/core/source.ph
-packages/parse/tests/runtime/src/core/source-test.ph
-phalcom-core/tests/core/modules/parse_package.rs
+packages/parse/src/source/list-source.telos
+packages/parse/src/core/source.telos
+packages/parse/tests/runtime/src/core/source-test.telos
+telos-core/tests/core/modules/parse_package.rs
 ```
 
 Current `ListSource<T>`:
@@ -583,7 +583,7 @@ read-only Slice<T> consumer-facing/internal storage
 The parse package gate is currently documented as:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
 ---
@@ -1197,33 +1197,33 @@ This is an expected rather than rigid file list. Verify current symbols before e
 ## 16.1 Native metadata / semantic identity
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
 ```
 
 ## 16.2 Runtime heap
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/heap/slice.rs         NEW
-phalcom-core/src/heap/buffer.rs        NEW
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/heap/slice.rs         NEW
+telos-core/src/heap/buffer.rs        NEW
 ```
 
 ## 16.3 Runtime primitives
 
 ```text
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/slice.rs    NEW
-phalcom-core/src/primitive/buffer.rs   NEW
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/slice.rs    NEW
+telos-core/src/primitive/buffer.rs   NEW
 ```
 
 Potential adjacent helpers:
 
 ```text
-phalcom-core/src/primitive/index.rs
+telos-core/src/primitive/index.rs
 ```
 
 but prefer reuse over modification.
@@ -1231,18 +1231,18 @@ but prefer reuse over modification.
 ## 16.4 Runtime classes/value mapping
 
 ```text
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/value/mod.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/value/mod.rs
 ```
 
 ## 16.5 Universe source
 
 ```text
-phalcom-core/core/universe/src/collections/slice.ph      NEW
-phalcom-core/core/universe/src/collections/buffer.ph     NEW
-phalcom-core/core/universe/src/collections/array.ph
-phalcom-core/core/universe/src/collections/vector.ph
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/core/universe/src/collections/slice.telos      NEW
+telos-core/core/universe/src/collections/buffer.telos     NEW
+telos-core/core/universe/src/collections/array.telos
+telos-core/core/universe/src/collections/vector.telos
+telos-core/core/universe/src/collections/.telos
 ```
 
 Possibly related exports in the Universe root if package exposure requires explicit additions.
@@ -1250,8 +1250,8 @@ Possibly related exports in the Universe root if package exposure requires expli
 ## 16.6 Parser package
 
 ```text
-packages/parse/src/source/list-source.ph
-packages/parse/tests/runtime/src/core/source-test.ph
+packages/parse/src/source/list-source.telos
+packages/parse/tests/runtime/src/core/source-test.telos
 packages/parse/README.md
 ```
 
@@ -1260,10 +1260,10 @@ packages/parse/README.md
 Likely new/extended suites under:
 
 ```text
-phalcom-core/tests/core/collections/
-phalcom-core/tests/core/memory/
-phalcom-core/tests/core/modules/
-phalcom-semantic/tests/semantic/
+telos-core/tests/core/collections/
+telos-core/tests/core/memory/
+telos-core/tests/core/modules/
+telos-semantic/tests/semantic/
 ```
 
 Use current test organization rather than forcing arbitrary new top-level harnesses.
@@ -1396,7 +1396,7 @@ Land canonical language/runtime identities before storage behavior.
 
 ## Implement
 
-### `phalcom-native-meta/src/universe.rs`
+### `telos-native-meta/src/universe.rs`
 
 Add:
 
@@ -1425,7 +1425,7 @@ Buffer<T>
 
 with `T : Type`.
 
-### `phalcom-semantic/src/core_surface/identity.rs`
+### `telos-semantic/src/core_surface/identity.rs`
 
 Add:
 
@@ -1436,7 +1436,7 @@ pub buffer: DeclarationId,
 
 using canonical universe declaration identity.
 
-### `phalcom-core/src/universe/core_classes.rs`
+### `telos-core/src/universe/core_classes.rs`
 
 Add:
 
@@ -1546,7 +1546,7 @@ Buffer::rawPush(value)
 
 Exact selector spelling can follow current native naming conventions.
 
-Native primitives should implement representation safety, not high-level policy that belongs in `.ph`.
+Native primitives should implement representation safety, not high-level policy that belongs in `.telos`.
 
 ## Failure behavior
 
@@ -1748,7 +1748,7 @@ A Slice is a correct native owner-rooted view before public range APIs are layer
 
 Expose typed Telos collection behavior while keeping the native floor minimal.
 
-## `slice.ph`
+## `slice.telos`
 
 Implement:
 
@@ -1767,7 +1767,7 @@ toList if justified
 
 Do not add mutation methods.
 
-## `buffer.ph`
+## `buffer.telos`
 
 Implement:
 
@@ -2011,10 +2011,10 @@ Parse.runAll
 Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
-Do not treat a single `source-test.ph` pass as complete parser convergence.
+Do not treat a single `source-test.telos` pass as complete parser convergence.
 
 ## Step T7.5 — amend P14 lifecycle records
 
@@ -2064,13 +2064,13 @@ G6.A requires executable evidence that:
    or replacement collection types.
 
 The standalone fixture is
-`packages/parse/tests/runtime/src/core/list-source-snapshot-test.ph`. It must not
+`packages/parse/tests/runtime/src/core/list-source-snapshot-test.telos`. It must not
 import TextSource or `parse.text`. Require normal exit and the exact marker
 `PASS core-list-source-snapshot` through both:
 
 ```bash
-RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.ph
-RUSTFLAGS='' cargo test -p phalcom-core --test core parse_list_source_snapshot_fixture_passes -- --nocapture
+RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.telos
+RUSTFLAGS='' cargo test -p telos-core --test core parse_list_source_snapshot_fixture_passes -- --nocapture
 ```
 
 The separately selectable native ownership test
@@ -2087,7 +2087,7 @@ G6.A may pass and T7 may close only when all of this evidence passes.
 The original command remains mandatory:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
 The initial package failures included String/Substring adapter mismatches and
@@ -2100,7 +2100,7 @@ baseline waiver.
 optional-byte adapter mismatches were corrected at their parser/fixture
 consumers. The complete package command now compiles the declared project and
 passes 3 of 4 Rust tests; 11 of 12 runtime fixtures pass. The remaining
-`source-test.ph` token-backed Cursor `current`/`advance` path reaches the
+`source-test.telos` token-backed Cursor `current`/`advance` path reaches the
 compiler's explicit associated-family invocation lowering error. Keep G6.B and
 aggregate G6 `BASELINE_BLOCKED`; do not redesign compiler associated
 resolution/lowering or weaken the fixture under P5. The ownership decision is
@@ -2663,10 +2663,10 @@ P5 must not edit P4 machinery merely for convenience.
 Protected semantic/compiler areas include:
 
 ```text
-phalcom-semantic/src/checker/sequence_literal.rs
-phalcom-semantic/src/static_value/
-phalcom-semantic/src/static_eval/
-phalcom-semantic/src/materialization.rs
+telos-semantic/src/checker/sequence_literal.rs
+telos-semantic/src/static_value/
+telos-semantic/src/static_eval/
+telos-semantic/src/materialization.rs
 sequence-literal compiler lowering
 static-constant Array/Vector materialization
 ```

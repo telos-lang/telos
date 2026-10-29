@@ -1,16 +1,16 @@
 ---
 name: programming-language-semantics
-description: Use when defining, reviewing, formalizing, or implementing Phalcom evaluation order, scope, closures, message sends, classes/metaclasses, exceptions, modules, control flow, reflection, effects, fibers, runtime behavior, static/dynamic correspondence, or language changes whose exact observable meaning must be specified.
-compatibility: Designed for agents working on Phalcom specifications, parser/compiler/VM semantics, checker semantics, runtime contracts, semantic analysis, static proving, and language evolution.
+description: Use when defining, reviewing, formalizing, or implementing Telos evaluation order, scope, closures, message sends, classes/metaclasses, exceptions, modules, control flow, reflection, effects, fibers, runtime behavior, static/dynamic correspondence, or language changes whose exact observable meaning must be specified.
+compatibility: Designed for agents working on Telos specifications, parser/compiler/VM semantics, checker semantics, runtime contracts, semantic analysis, static proving, and language evolution.
 ---
 
-# Programming Language Semantics for Phalcom
+# Programming Language Semantics for Telos
 
-This skill answers one question: **what does a Phalcom program mean?**
+This skill answers one question: **what does a Telos program mean?**
 
 It is not a compiler cookbook and it is not a type-system specification. It supplies the semantic machinery needed to state language behavior precisely enough that the parser, compiler, VM, LSP, checker, prover, optimizer, reflection APIs, and tests can agree on one language.
 
-**REQUIRED BACKGROUND:** Use `language-design` when choosing among language designs. Use `phalcom-semantic-model` for repository semantic identities and facts. Use `type-theory` for type relations. Use `static-analysis-and-abstract-interpretation` when computing safe approximations rather than defining execution.
+**REQUIRED BACKGROUND:** Use `language-design` when choosing among language designs. Use `telos-semantic-model` for repository semantic identities and facts. Use `type-theory` for type relations. Use `static-analysis-and-abstract-interpretation` when computing safe approximations rather than defining execution.
 
 ## Core doctrine
 
@@ -54,7 +54,7 @@ Refinement/simulation:   S ≈ V
 
 Notation is a tool, not a goal. If executable pseudocode states a rule more precisely than incomplete inference notation, use the pseudocode.
 
-## Phalcom semantic invariants
+## Telos semantic invariants
 
 1. **Message send is the semantic computational primitive.** Specialized bytecodes and inlining must refine send semantics, not replace it with a second language.
 2. **Selector identity is independent of type metadata.** Type annotations do not silently become overload keys.
@@ -119,7 +119,7 @@ For any new or changed language feature, answer all of the following before cons
 - [Contracts and axiomatic semantics](references/contracts-and-axiomatic-semantics.md)
 - [Metatheory and proof techniques](references/metatheory-and-proof-techniques.md)
 
-### Phalcom runtime meaning
+### Telos runtime meaning
 
 - [Environments, stores, and binding](references/environments-stores-and-binding.md)
 - [Objects, classes, and message dispatch](references/objects-classes-and-message-dispatch.md)
@@ -134,7 +134,7 @@ For any new or changed language feature, answer all of the following before cons
 - [Static/dynamic correspondence](references/static-dynamic-correspondence.md)
 - [Type safety, progress, and preservation](references/type-safety-progress-and-preservation.md)
 - [Compiler correctness and semantic-preserving lowering](references/compiler-correctness-and-lowering.md)
-- [Formalizing Phalcom](references/formalizing-phalcom.md)
+- [Formalizing Telos](references/formalizing-telos.md)
 - [Semantic specification patterns](references/semantic-specification-patterns.md)
 - [Comparative semantics and reading](references/comparative-semantics-and-reading.md)
 - [Review and validation scenarios](references/review-and-validation-scenarios.md)

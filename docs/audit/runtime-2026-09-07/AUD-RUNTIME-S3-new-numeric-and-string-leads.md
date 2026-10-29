@@ -6,7 +6,7 @@ Checkpoint: 2026-09-07, HEAD `94b9f14361333dfda06cd8abd792f672d12db06a`. This bo
 
 **Status: unresolved execution; concrete source-level defect candidate.**
 
-`primitive/number.rs::floor_div_i64` evaluates `a / b` and `a % b`; `floor_mod_i64` evaluates `a % b`. Their native callers reject zero but do not special-case the minimum signed integer divided by -1. Both immediate integers select `PromotedPair::Int` in `promote_pair`. The host signed operations cannot handle that pair, whereas Phalcom's exact Int quotient should promote and its remainder should be zero. In contrast, `number_negate` explicitly promotes the minimum integer.
+`primitive/number.rs::floor_div_i64` evaluates `a / b` and `a % b`; `floor_mod_i64` evaluates `a % b`. Their native callers reject zero but do not special-case the minimum signed integer divided by -1. Both immediate integers select `PromotedPair::Int` in `promote_pair`. The host signed operations cannot handle that pair, whereas Telos's exact Int quotient should promote and its remainder should be zero. In contrast, `number_negate` explicitly promotes the minimum integer.
 
 Next: verify the public selector path and source construction of that boundary, then distinguish host failure from controlled numeric-limit behavior. No boundary execution or panic reproducer was run. This is arithmetic result representability, distinct from bytecode operand narrowing in issue 001.
 

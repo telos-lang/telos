@@ -340,17 +340,17 @@ Do not freeze a repository-wide migration inventory against a branch known to be
 Immediately before P4 source edits, re-read:
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_constant_demand.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_constant_demand.rs
+telos-semantic/src/db/fingerprint.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/compiler/lib/expr.rs
 ```
 
 If another C4 plan has already generalized structural materialization, P4 must
@@ -1720,7 +1720,7 @@ Do not keep the census only in shell output or agent notes.
 
 # 15.2 Discovery method
 
-Use AST/parser-based discovery for `.ph` source where possible.
+Use AST/parser-based discovery for `.telos` source where possible.
 
 Regex/search may supplement but not replace AST classification.
 
@@ -1754,10 +1754,10 @@ Every first-party bare bracket literal must be classified as one of:
 Inventory at least:
 
 ```text
-phalcom-core/core/universe/**/*.ph
-tests/**/*.ph
-examples/**/*.ph
-packages/**/*.ph
+telos-core/core/universe/**/*.telos
+tests/**/*.telos
+examples/**/*.telos
+packages/**/*.telos
 benchmarks source fixtures
 language corpus
 semantic fixtures
@@ -2027,8 +2027,8 @@ exact focused gate names/results
 Likely:
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_value/mod.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/mod.rs
 focused static-value tests
 ```
 
@@ -2099,7 +2099,7 @@ fingerprint is independent of store-local SequenceId allocation order
 Likely:
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/machine.rs
 checked body accessor(s)
 static evaluator tests
 static constant tests
@@ -2143,7 +2143,7 @@ exercise T3 while global bare default remains List.
 ## Modify
 
 ```text
-phalcom-semantic/src/materialization.rs
+telos-semantic/src/materialization.rs
 materialization tests
 ```
 
@@ -2176,8 +2176,8 @@ descriptor contains no StaticValueRef/VM identity
 Likely:
 
 ```text
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/heap/array.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/heap/array.rs
 heap allocation helper if needed
 core static constant tests
 GC tests
@@ -2441,7 +2441,7 @@ Only after this may P5 be declared the active C1 plan.
 | Array frozen storage | `heap/array.rs` | use/strengthen construction helper |
 | Vector storage | `heap/vector.rs` | reuse |
 | direct const mutation | `checker/expression.rs::synthesize_set_index_expr` + binding provenance | new guard |
-| literal migration | repository `.ph` corpus | census + explicit List migration |
+| literal migration | repository `.telos` corpus | census + explicit List migration |
 | normative decisions | TDR-0025 / TDR-0028 | amend/supersede |
 
 ---

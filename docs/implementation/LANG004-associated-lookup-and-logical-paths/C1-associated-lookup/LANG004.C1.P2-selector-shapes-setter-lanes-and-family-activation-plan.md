@@ -2,7 +2,7 @@
 
 > **Implementation status:** PLAN ONLY — this document does not implement the patch.
 >
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 >
 > **Prepared against remote `main` HEAD:** `347b4d7bf2505176a861feea84828256abe2a129` — `docs(implementation): organize CONC002 and LANG004 plans`
 >
@@ -26,7 +26,7 @@ postfix ...                          = explicit whole-base family capture
 ```
 Representative end state:
 
-```phalcom
+```telos
 object.name
 &object.name                  // exact Getter
 
@@ -76,19 +76,19 @@ The implementation is complete only when selector identity, AST/parser syntax, s
 
 | Concern | Authoritative location | Primary symbols |
 |---|---|---|
-| Structural selector identity | `phalcom-common/src/selector.rs` | `Selector`, `SelectorBase`, `SelectorKind`, `SelectorSlot`, `SelectorPattern`, `SelectorKindPattern` |
-| Source selector syntax/ranges | `phalcom-ast/src/ast.rs` | `SelectorSpecSyntax`, `ExactSelectorSyntax`, `SelectorPatternSyntax`, `CallableReferenceExpr`, `CallableReferenceTarget`, `IndexAccessor`, `SetIndexExpr` |
-| Grammar | `phalcom-ast/src/parser.rs` | `parse_callable_reference_selector`, `parse_index_member`, property-setter branch, associated suffix parsing |
-| Callable IDs/signatures | `phalcom-semantic/src/checker/declaration_signature.rs` | `CallableSyntaxRef`, `callable_id_for_syntax`, `semantic_signature_for_syntax` |
-| Reference/family semantics | `phalcom-semantic/src/checker/expression.rs`, `checker/associated.rs` | `synthesize_callable_reference`, `BehavioralFamilySpec`, `CallableReferenceResolution` |
-| Family semantic shapes | `phalcom-semantic/src/types/family.rs` | `FamilyOperationShape`, `FamilyMemberTypeKind` |
-| Semantic → executable projection | `phalcom-core/src/modules/semantic_lowering.rs` | `CallableReferenceLoweringSpec`, `ExecutableFamilyDescriptor`, `ExecutableFamilyEntry`, `ExecutableFamilyTarget` |
-| Bound Family runtime | `phalcom-core/src/vm/send.rs`, heap family types | `FamilyInvocationKind`, `activate_family_with_kind`, `FamilySpec` |
-| Associated Family runtime | `phalcom-core/src/heap/associated.rs`, `vm/dispatch.rs`, `vm/associated.rs` | `AssociatedFamilyObject`, associated-family bytecodes/target activation |
-| Static/dynamic subscript sends | `phalcom-core/src/compiler/lib/expr.rs`, `vm/dispatch.rs` | `Expr::SetIndex`, `ArgumentPackBuilderObject`, `InvokePack`, `PackSendKind` |
-| Public `Family` API | `phalcom-core/core/universe/src/callable/family.ph`, `phalcom-core/src/primitive/family.rs` | `Family`, `family_get`, `family_set` |
-| Reflection | `phalcom-core/src/primitive/selector.rs`, `method/mod.rs` | `Selector.from`, `Selector::kind`, `decode_selector` |
-| LSP presentation | `phalcom-lsp/src/selectors.rs`, `completion.rs`, hover/token consumers | selector formatting/completion helpers |
+| Structural selector identity | `telos-common/src/selector.rs` | `Selector`, `SelectorBase`, `SelectorKind`, `SelectorSlot`, `SelectorPattern`, `SelectorKindPattern` |
+| Source selector syntax/ranges | `telos-ast/src/ast.rs` | `SelectorSpecSyntax`, `ExactSelectorSyntax`, `SelectorPatternSyntax`, `CallableReferenceExpr`, `CallableReferenceTarget`, `IndexAccessor`, `SetIndexExpr` |
+| Grammar | `telos-ast/src/parser.rs` | `parse_callable_reference_selector`, `parse_index_member`, property-setter branch, associated suffix parsing |
+| Callable IDs/signatures | `telos-semantic/src/checker/declaration_signature.rs` | `CallableSyntaxRef`, `callable_id_for_syntax`, `semantic_signature_for_syntax` |
+| Reference/family semantics | `telos-semantic/src/checker/expression.rs`, `checker/associated.rs` | `synthesize_callable_reference`, `BehavioralFamilySpec`, `CallableReferenceResolution` |
+| Family semantic shapes | `telos-semantic/src/types/family.rs` | `FamilyOperationShape`, `FamilyMemberTypeKind` |
+| Semantic → executable projection | `telos-core/src/modules/semantic_lowering.rs` | `CallableReferenceLoweringSpec`, `ExecutableFamilyDescriptor`, `ExecutableFamilyEntry`, `ExecutableFamilyTarget` |
+| Bound Family runtime | `telos-core/src/vm/send.rs`, heap family types | `FamilyInvocationKind`, `activate_family_with_kind`, `FamilySpec` |
+| Associated Family runtime | `telos-core/src/heap/associated.rs`, `vm/dispatch.rs`, `vm/associated.rs` | `AssociatedFamilyObject`, associated-family bytecodes/target activation |
+| Static/dynamic subscript sends | `telos-core/src/compiler/lib/expr.rs`, `vm/dispatch.rs` | `Expr::SetIndex`, `ArgumentPackBuilderObject`, `InvokePack`, `PackSendKind` |
+| Public `Family` API | `telos-core/core/universe/src/callable/family.telos`, `telos-core/src/primitive/family.rs` | `Family`, `family_get`, `family_set` |
+| Reflection | `telos-core/src/primitive/selector.rs`, `method/mod.rs` | `Selector.from`, `Selector::kind`, `decode_selector` |
+| LSP presentation | `telos-lsp/src/selectors.rs`, `completion.rs`, hover/token consumers | selector formatting/completion helpers |
 | Current normative docs | `../../../__unstructured__/spec/current/selectors.md`, `../../../__unstructured__/spec/callables/family.md`, `../../../__unstructured__/spec/adts.md`, ADR-0060 | selector/family laws |
 
 The shared structural selector is already the correct authority. `Selector::setter(name)` stores **zero ordinary slots**, and `Selector::subscript_set(slots)` stores only bracket/index slots. `SignatureKind::Setter` derives runtime arity 1; `SignatureKind::SubscriptSet(n)` derives `n + 1`. The repository therefore already contains the right semantic distinction: the `put` spelling is a surface/transport leak, not a reason to flatten the assigned value into the selector tuple.
@@ -100,7 +100,7 @@ source declaration/reference/send
     ↓
 AST range-rich selector syntax
     ↓
-phalcom-common Selector / SelectorPattern
+telos-common Selector / SelectorPattern
     ↓
 semantic CallableId / FamilyOperationShape / family resolution
     ↓
@@ -121,7 +121,7 @@ No later layer should re-derive selector semantics from punctuation when structu
 
 ```text
 Source of truth:
-    phalcom_common::selector::{Selector, SelectorPattern}
+    telos_common::selector::{Selector, SelectorPattern}
 
 Derived:
     encoded Symbol
@@ -212,7 +212,7 @@ The final setter RHS is a distinguished value lane outside the bracket tuple. It
 
 For:
 
-```phalcom
+```telos
 receiver()[index1(), index2(), debug: flag()] = rhs()
 ```
 
@@ -284,7 +284,7 @@ The reference target is the rightmost selector component. The receiver prefix is
 
 ### I-11 — Exact getter reference activation remains Family-style
 
-```phalcom
+```telos
 const getter = &object.value
 getter.get()
 getter.value
@@ -301,7 +301,7 @@ family.value = rhs ≡ family.set(rhs)
 
 ### I-13 — Subscript Family APIs
 
-```phalcom
+```telos
 family[key, debug: mode]
 family[key, debug: mode] = rhs
 
@@ -313,7 +313,7 @@ The first argument to explicit subscript APIs is a real Tuple/product preserving
 
 ### I-14 — Singleton variant references
 
-```phalcom
+```telos
 Option::None            // canonical singleton value
 const none = &Option::None
 none.get()              // same canonical singleton
@@ -353,7 +353,7 @@ Creating a bound reference/family does not invoke the member, call `doesNotUnder
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
 | **C0 — Revision and migration baseline** | 1–2 | Local execution state is reconciled with pinned remote HEAD; old mechanisms and current tests are inventoried. | revision/status; migration searches; focused baseline if needed | workspace test/clippy |
-| **C1 — Canonical selector identity** | 3–5 | Shared selector layer owns `=(_)`, accessor kind sets, and unchanged slot ordering. | `phalcom-common` tests; core bridge compile; hostile operator cases | parser/semantic/runtime |
+| **C1 — Canonical selector identity** | 3–5 | Shared selector layer owns `=(_)`, accessor kind sets, and unchanged slot ordering. | `telos-common` tests; core bridge compile; hostile operator cases | parser/semantic/runtime |
 | **C2 — Source grammar and AST** | 6–10 | Parser/AST express all exact/pattern/family shapes and new setter declarations. | AST integration + syntax hostile matrix | semantic behavior |
 | **C3 — Semantic family/reference model** | 11–15 | All source forms resolve to correct structural family operations; setter RHS is dedicated. | semantic family/associated tests | codegen/runtime |
 | **C4 — Setter send ABI and evaluation order** | 16–19 | Static/dynamic SetIndex separate index shape from RHS with no `put`. | focused index/pack/runtime tests | Family subscript API |
@@ -408,8 +408,8 @@ git rev-parse HEAD
 git status --short
 git log -8 --oneline
 
-rg -nF '=(put)' phalcom-common phalcom-ast phalcom-semantic phalcom-core phalcom-lsp docs/spec docs/adr docs/pdr
-rg -n 'CallableReferenceTarget|FamilyInvocationKind|PackSendKind::SubscriptSet|IndexAccessor::Set' phalcom-ast phalcom-semantic phalcom-core phalcom-lsp
+rg -nF '=(put)' telos-common telos-ast telos-semantic telos-core telos-lsp docs/spec docs/adr docs/pdr
+rg -n 'CallableReferenceTarget|FamilyInvocationKind|PackSendKind::SubscriptSet|IndexAccessor::Set' telos-ast telos-semantic telos-core telos-lsp
 ```
 
 If local drift makes baseline attribution necessary, run only the nearest existing P1 slices first.
@@ -419,7 +419,7 @@ If local drift makes baseline attribution necessary, run only the nearest existi
 
 ### Escalate immediately if
 - P1 reference/lowering architecture is absent;
-- selector authority has moved out of `phalcom-common`;
+- selector authority has moved out of `telos-common`;
 - local partial work contradicts §3 semantics.
 
 ### Completion
@@ -476,10 +476,10 @@ Every later layer consumes structural selectors. Parser, semantic, VM, reflectio
 
 ### Entry conditions
 - C0 COMPLETE.
-- `phalcom-common::selector` remains authoritative.
+- `telos-common::selector` remains authoritative.
 
 ### Working set
-**Primary:** `phalcom-common/src/selector.rs`, `phalcom-core/src/method/mod.rs`.
+**Primary:** `telos-common/src/selector.rs`, `telos-core/src/method/mod.rs`.
 
 **Secondary:** exhaustive enum consumers that compilation exposes.
 
@@ -504,8 +504,8 @@ Every later layer consumes structural selectors. Parser, semantic, VM, reflectio
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-common
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-common
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 The first proves structural selector laws; the second is only exhaustive/caller compilation evidence.
@@ -581,7 +581,7 @@ pub enum SelectorKindPattern {
 
 **Risk:** Semantic HIGH; fanout core bridge.
 
-**Owned symbols:** `SignatureKind`, `encode_selector`, `decode_selector` in `phalcom-core/src/method/mod.rs`.
+**Owned symbols:** `SignatureKind`, `encode_selector`, `decode_selector` in `telos-core/src/method/mod.rs`.
 
 **Current hazard:** `decode_selector` fabricates `vec![Some("put")]` for a setter.
 
@@ -611,9 +611,9 @@ C2 makes the complete desired surface representable with precise ranges before s
 - shared selector algebra compiles.
 
 ### Working set
-**Primary:** `phalcom-ast/src/ast.rs`, `phalcom-ast/src/parser.rs`, `phalcom-ast/tests/family_selector_syntax.rs`, parser integration tests.
+**Primary:** `telos-ast/src/ast.rs`, `telos-ast/src/parser.rs`, `telos-ast/tests/family_selector_syntax.rs`, parser integration tests.
 
-**Secondary — compile fanout only:** `phalcom-semantic/src/advisory/analyzer.rs`, `phalcom-semantic/src/source_index/{builder,occurrence}.rs`, compiler/LSP AST walkers.
+**Secondary — compile fanout only:** `telos-semantic/src/advisory/analyzer.rs`, `telos-semantic/src/source_index/{builder,occurrence}.rs`, compiler/LSP AST walkers.
 
 **Out of scope:** semantic family membership, bytecode, runtime activation.
 
@@ -629,7 +629,7 @@ The AST distinguishes exact selector, accessor kind-set, slot pattern, and whole
 ### Hostile cases
 Must reject:
 
-```phalcom
+```telos
 name=(_ x, _ y) { ... }
 name=(label x) { ... }
 [_ i]=(_ x, _ y) { ... }
@@ -640,7 +640,7 @@ name=(label x) { ... }
 
 Must distinguish:
 
-```phalcom
+```telos
 &object.name
 &object.name()
 &object.name...
@@ -652,8 +652,8 @@ Must distinguish:
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 The AST suite proves source classification/ranges. The semantic check proves mechanical exhaustive-callsite migration only.
@@ -682,14 +682,14 @@ Semantic behavioral suites and core runtime tests.
 **Risk:** Semantic MEDIUM; fanout AST/parser + declaration consumers.
 
 **Owned files/symbols:**
-- `phalcom-ast/src/parser.rs` — property setter branch and `parse_index_member`.
-- `phalcom-ast/src/ast.rs` — `SetterDef`, `IndexAccessor`.
+- `telos-ast/src/parser.rs` — property setter branch and `parse_index_member`.
+- `telos-ast/src/ast.rs` — `SetterDef`, `IndexAccessor`.
 
 **Current implementation:** both setter productions require literal identifier `put`; subscript AST stores `IndexAccessor::Set { put: Box<ParameterDef> }`.
 
 **Target declaration forms:**
 
-```phalcom
+```telos
 property=(_ value) { ... }
 [_ index, debug mode]=(_ value) { ... }
 ```
@@ -797,7 +797,7 @@ The same selector algebra applies after `::` where associated lookup permits the
 
 **Target forms:**
 
-```phalcom
+```telos
 &object.+()
 &object.+(_)
 &object.+(...)
@@ -851,11 +851,11 @@ Parser distinctions matter only if they resolve to the intended family operation
 - all reference forms have precise AST classifications.
 
 ### Working set
-**Primary:** `phalcom-semantic/src/checker/expression.rs`, `checker/associated.rs`, `types/family.rs`, `types/denotation.rs`.
+**Primary:** `telos-semantic/src/checker/expression.rs`, `checker/associated.rs`, `types/family.rs`, `types/denotation.rs`.
 
 **Secondary:** semantic snapshot/fingerprint and source-index publication only where changed products require it.
 
-**Tests:** `phalcom-semantic/tests/semantic/families/*`, `associated/*`, generic ADT associated tests.
+**Tests:** `telos-semantic/tests/semantic/families/*`, `associated/*`, generic ADT associated tests.
 
 **Out of scope:** bytecode, runtime Family methods, LSP formatting.
 
@@ -878,10 +878,10 @@ Use one class defining Getter `x`, Setter `x=(_)`, Method `x()`, and Method `x(_
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic 'families::' -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic 'associated::' -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic 'integration::generic_adts' -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic 'families::' -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic 'associated::' -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic 'integration::generic_adts' -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic --no-run
 ```
 
 Use nearest valid module filters if names drift.
@@ -1015,7 +1015,7 @@ This is the highest-risk runtime change. Static and dynamic subscript assignment
 - current indexed-assignment result law recorded as “original RHS”.
 
 ### Working set
-**Primary:** `phalcom-core/src/compiler/lib/expr.rs`, `heap/pack_builder.rs`, `bytecode.rs`, `vm/dispatch.rs`, `method/mod.rs`.
+**Primary:** `telos-core/src/compiler/lib/expr.rs`, `heap/pack_builder.rs`, `bytecode.rs`, `vm/dispatch.rs`, `method/mod.rs`.
 
 **Tests:** current indexed assignment and argument-expansion/dynamic-pack tests.
 
@@ -1168,10 +1168,10 @@ After C5, every captured family can be activated through a surface that reflects
 ### Working set
 
 **Primary:**
-- `phalcom-core/src/vm/send.rs` — `FamilyInvocationKind`, `activate_family_with_kind`.
-- `phalcom-core/src/heap/selector_pattern.rs` — `RuntimeSelectorPattern`, subscript runtime base.
-- `phalcom-core/src/primitive/family.rs` — public native Family gateways.
-- `phalcom-core/core/universe/src/callable/family.ph` — authored Family class surface.
+- `telos-core/src/vm/send.rs` — `FamilyInvocationKind`, `activate_family_with_kind`.
+- `telos-core/src/heap/selector_pattern.rs` — `RuntimeSelectorPattern`, subscript runtime base.
+- `telos-core/src/primitive/family.rs` — public native Family gateways.
+- `telos-core/core/universe/src/callable/family.telos` — authored Family class surface.
 - existing associated-family activation helpers in `vm/dispatch.rs` / `vm/associated.rs`.
 
 **Secondary:** native metadata/generated registration and floor-census code only as required by adding authored primitives.
@@ -1213,9 +1213,9 @@ Exact family specs must reject activation through the wrong selector kind even w
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core execution_family_runtime -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <family_accessor_api_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <family_subscript_api_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core execution_family_runtime -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <family_accessor_api_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <family_subscript_api_filter> -- --nocapture
 ```
 
 Then run the repository's exact native-binding/floor-census invariant tests touched by new Family primitives. Do not guess the final count; derive it from installed/generated metadata.
@@ -1243,7 +1243,7 @@ Full workspace test/clippy.
 
 **Risk:** Semantic HIGH; fanout VM exhaustive matches.
 
-**Owned files/symbols:** `phalcom-core/src/vm/send.rs` — `FamilyInvocationKind`, exact and pattern branches of `activate_family_with_kind`.
+**Owned files/symbols:** `telos-core/src/vm/send.rs` — `FamilyInvocationKind`, exact and pattern branches of `activate_family_with_kind`.
 
 **Inspect before editing:** every constructor/call of `activate_family_with_kind`; `RuntimeSelectorPattern::matches_call`; `SignatureKind` conversion.
 
@@ -1299,11 +1299,11 @@ pub(crate) enum FamilyInvocationKind {
 
 **Risk:** Semantic MEDIUM; fanout core Universe + primitive runtime.
 
-**Owned files:** `phalcom-core/core/universe/src/callable/family.ph`, `phalcom-core/src/primitive/family.rs`.
+**Owned files:** `telos-core/core/universe/src/callable/family.telos`, `telos-core/src/primitive/family.rs`.
 
 **Target authored surface — adapt annotations only to existing conventions:**
 
-```phalcom
+```telos
 @native
 value -> Dynamic
 
@@ -1325,7 +1325,7 @@ value=(_ newValue: Dynamic) -> Dynamic
 
 **Target authored surface:**
 
-```phalcom
+```telos
 @native
 get(_ shape: Tuple) -> Dynamic
 
@@ -1335,7 +1335,7 @@ set(_ shape: Tuple, _ value: Dynamic) -> Dynamic
 
 **Conceptual law:**
 
-```phalcom
+```telos
 get(_ shape: Tuple) { subscript[***shape] }
 set(_ shape: Tuple, _ value) { subscript[***shape] = value }
 ```
@@ -1401,7 +1401,7 @@ Singleton variant references cross semantic associated resolution, immutable low
 - `AssociatedFamily` supports Getter activation via `get()` / `value`.
 
 ### Working set
-**Primary:** `phalcom-semantic/src/checker/expression.rs`, `phalcom-core/src/modules/semantic_lowering.rs`, `compiler/lib/associated.rs`, associated-family VM dispatch, ADT registry singleton path.
+**Primary:** `telos-semantic/src/checker/expression.rs`, `telos-core/src/modules/semantic_lowering.rs`, `compiler/lib/associated.rs`, associated-family VM dispatch, ADT registry singleton path.
 
 **Tests:** semantic associated/family tests; `associated_lowering.rs`; `associated_reification.rs`; `native_adt_runtime.rs`; general enum runtime tests.
 
@@ -1440,10 +1440,10 @@ For a general enum singleton, repeated activation returns the same canonical sin
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic <singleton_reference_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <associated_lowering_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <associated_reification_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test native_adt_runtime
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic <singleton_reference_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <associated_lowering_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <associated_reification_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test native_adt_runtime
 ```
 
 ### Do not run yet
@@ -1505,7 +1505,7 @@ Use the actual `FamilyOperationShape` getter constructor/API available at implem
 
 **Required assertions:**
 
-```phalcom
+```telos
 const none = &Option::None
 const a = none.get()
 const b = none.value
@@ -1518,7 +1518,7 @@ c === Option::None
 
 Also test a user/general enum singleton and preserve:
 
-```phalcom
+```telos
 const some = &Option::Some(_)
 some(42)
 ```
@@ -1540,7 +1540,7 @@ After runtime semantics stabilize, user-facing introspection and editor presenta
 - C6 COMPLETE.
 
 ### Working set
-**Primary:** `phalcom-core/src/primitive/selector.rs`, `phalcom-lsp/src/selectors.rs`, `completion.rs`, `hover.rs`, `semantic_tokens.rs`, semantic source-index reference consumers.
+**Primary:** `telos-core/src/primitive/selector.rs`, `telos-lsp/src/selectors.rs`, `completion.rs`, `hover.rs`, `semantic_tokens.rs`, semantic source-index reference consumers.
 
 **Out of scope:** new unrelated LSP capabilities; changing `Selector` object identity representation.
 
@@ -1563,9 +1563,9 @@ selector base contains `=`; subscript setter has ordinary label `put`; operator 
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <selector_reflection_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration <selector_completion_filter> -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration semantic_tokens_current_syntax::operator_symbols_and_named_family_references_follow_parser_syntax -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <selector_reflection_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration <selector_completion_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration semantic_tokens_current_syntax::operator_symbols_and_named_family_references_follow_parser_syntax -- --nocapture
 ```
 
 Rename/broaden the existing semantic-token test if its old name no longer reflects coverage.
@@ -1663,7 +1663,7 @@ The migration is incomplete if execution works but the current language corpus, 
 - LANG004 C1 checkpoint/plan/state files.
 
 **Fixtures/examples:**
-- `phalcom-ast/tests/family_selector_syntax.rs`
+- `telos-ast/tests/family_selector_syntax.rs`
 - core language corpus family/index/ADT fixtures
 - associated reification/lowering fixtures
 - public examples found by exact migration searches.
@@ -1687,7 +1687,7 @@ Current documentation and executable examples teach the same selector algebra as
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <language_corpus_filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <language_corpus_filter> -- --nocapture
 ```
 
 Then run the negative/deletion searches in Task 34. If the repository has a docs/link checker or generated-census verification script, run its focused target here.
@@ -1801,16 +1801,16 @@ Also amend named setters from `name=(put)` to `name=(_)`.
 ```bash
 # Expected: zero selector-semantic hits in current production/core surface.
 rg -nF '=(put)' \
-  phalcom-common/src phalcom-ast/src phalcom-semantic/src \
-  phalcom-core/src phalcom-core/core phalcom-lsp/src
+  telos-common/src telos-ast/src telos-semantic/src \
+  telos-core/src telos-core/core telos-lsp/src
 
 # Expected: zero old setter-role plumbing hits. Inspect every result; unrelated
 # uses of the English word "put" are allowed.
 rg -n 'put_idx|put_label|IndexAccessor::Set \{ put|setter parameter must start with.*put' \
-  phalcom-common/src phalcom-ast/src phalcom-semantic/src phalcom-core/src phalcom-lsp/src
+  telos-common/src telos-ast/src telos-semantic/src telos-core/src telos-lsp/src
 
 # Expected: zero old LSP suffix authority.
-rg -n 'strip_suffix\("=\(put\)"\)' phalcom-lsp/src phalcom-core/src
+rg -n 'strip_suffix\("=\(put\)"\)' telos-lsp/src telos-core/src
 
 # Expected: zero stale current-spec P1 claims.
 rg -n 'bare named form captures the whole named family|reference syntax does not add.*exact.*getter' \
@@ -1818,7 +1818,7 @@ rg -n 'bare named form captures the whole named family|reference syntax does not
 
 # Inspect any remaining punctuation-authority heuristics.
 rg -n 'ends_with\(.*=\(|strip_suffix\(.*=\(|contains\(.*\.\.\.' \
-  phalcom-core/src phalcom-lsp/src phalcom-semantic/src
+  telos-core/src telos-lsp/src telos-semantic/src
 ```
 
 Historical documents may retain `=(put)` only when clearly dated/as-built/historical and excluded from current authority. List retained categories in the state file; no unexplained occurrence is acceptable.
@@ -1833,7 +1833,7 @@ Tests are scheduled by semantic risk, not by task count. Existing ownership-laye
 
 | Risk | Ownership layer | Minimum evidence |
 |---|---|---|
-| setter encoding becomes unary Method | `phalcom-common` | exact round-trip + kind assertion |
+| setter encoding becomes unary Method | `telos-common` | exact round-trip + kind assertion |
 | setter RHS leaks into selector slots | common + reflection | setter slots empty/index-only |
 | `property=` matches Method | common/semantic | mixed-base family member-kind assertion |
 | `property(...)` matches Getter | semantic | same-base hostile class |
@@ -1857,7 +1857,7 @@ Tests are scheduled by semantic risk, not by task count. Existing ownership-laye
 
 Add one readable fixture under the existing family/index language-corpus organization rather than inventing another harness. Use the repository's actual assertion/output convention; the following is semantic pseudocode where necessary:
 
-```phalcom
+```telos
 class Probe {
   @constructor
   new() { _value = 10 }
@@ -2083,11 +2083,11 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 Run the full affected ownership suites:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-common
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-common
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration
 ```
 
 **Proves:** all affected package-level semantics remain integrated after every migration.
@@ -2098,7 +2098,7 @@ Then:
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets
 ```
 
-**Proves:** workspace compatibility. P1 historically recorded unrelated `phalcom-repl` failures; if they still reproduce unchanged, classify them as baseline evidence rather than attributing them to P2 or claiming the gate green.
+**Proves:** workspace compatibility. P1 historically recorded unrelated `telos-repl` failures; if they still reproduce unchanged, classify them as baseline evidence rather than attributing them to P2 or claiming the gate green.
 
 Finally:
 
@@ -2106,7 +2106,7 @@ Finally:
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-**Proves:** lint delivery readiness. P1 historically recorded unrelated `phalcom-modules` warnings; if they remain, classify and record them as baseline/release blockers or an explicit waiver. Do not silently suppress them in P2 code.
+**Proves:** lint delivery readiness. P1 historically recorded unrelated `telos-modules` warnings; if they remain, classify and record them as baseline/release blockers or an explicit waiver. Do not silently suppress them in P2 code.
 
 If `scripts/verify.sh --full` remains the repository's canonical full verification gate and contains additional generated/census/docs checks, run it once here after inspecting what it covers.
 
@@ -2118,21 +2118,21 @@ Run these after all code/docs migration:
 
 ```bash
 rg -nF '=(put)' \
-  phalcom-common/src phalcom-ast/src phalcom-semantic/src \
-  phalcom-core/src phalcom-core/core phalcom-lsp/src
+  telos-common/src telos-ast/src telos-semantic/src \
+  telos-core/src telos-core/core telos-lsp/src
 ```
 
 Expected: zero selector-semantic hits.
 
 ```bash
 rg -n 'put_idx|put_label|IndexAccessor::Set \{ put|setter parameter must start with.*put' \
-  phalcom-common/src phalcom-ast/src phalcom-semantic/src phalcom-core/src phalcom-lsp/src
+  telos-common/src telos-ast/src telos-semantic/src telos-core/src telos-lsp/src
 ```
 
 Expected: zero old setter-role plumbing hits.
 
 ```bash
-rg -n 'strip_suffix\("=\(put\)"\)' phalcom-lsp/src phalcom-core/src
+rg -n 'strip_suffix\("=\(put\)"\)' telos-lsp/src telos-core/src
 ```
 
 Expected: zero.
@@ -2146,7 +2146,7 @@ Expected: zero current-spec hits.
 
 ```bash
 rg -n 'ends_with\(.*=\(|strip_suffix\(.*=\(|contains\(.*\.\.\.' \
-  phalcom-core/src phalcom-lsp/src phalcom-semantic/src
+  telos-core/src telos-lsp/src telos-semantic/src
 ```
 
 Expected: no unexplained selector-authority heuristics. Some unrelated punctuation checks may remain; inspect and justify each relevant hit.
@@ -2202,7 +2202,7 @@ This plan does **not**:
 - expose arbitrary selector-kind set syntax;
 - accept Lists as subscript-shape tuples;
 - alter indexed-assignment RHS-result semantics;
-- resolve unrelated `phalcom-repl` / `phalcom-modules` baseline failures;
+- resolve unrelated `telos-repl` / `telos-modules` baseline failures;
 - rewrite historical implementation plans as though the old syntax never existed.
 
 ---

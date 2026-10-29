@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/checker/expression.rs:557–567` (restore outer flow after closure construction); `phalcom-semantic/src/checker/call.rs:2158,2696,2767` (call invalidation); `phalcom-semantic/src/checker/flow/state.rs:822` (`invalidate_opaque_calls`).
+`telos-semantic/src/checker/expression.rs:557–567` (restore outer flow after closure construction); `telos-semantic/src/checker/call.rs:2158,2696,2767` (call invalidation); `telos-semantic/src/checker/flow/state.rs:822` (`invalidate_opaque_calls`).
 
 ## Observed behavior
 
@@ -22,7 +22,7 @@ Restoring outer flow when constructing a closure is correct. At invocation, howe
 
 ## Minimal reproducer
 
-[captured-write.ph](captured-write.ph)
+[captured-write.telos](captured-write.telos)
 
 ## Impact
 

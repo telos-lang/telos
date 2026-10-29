@@ -15,7 +15,7 @@ verification: FOCUSED_TESTED
 
 Replaced the summary comment above `FloatReduction.logAddExp` with:
 
-```phalcom
+```telos
 /// Computes stable log-add-exp: NaN propagates; otherwise positive infinity
 /// dominates, and negative infinity is the additive identity.
 ```
@@ -27,11 +27,11 @@ executable source, declaration, signature, owner, API, or behavior changed.
 
 - Source commit: `465ee0ce3bd1663c77976bb95f03e4521ab549ed`.
 - Exact diff: one old comment replaced by the planned two-line comment in
-  `packages/universe/src/math/reduction.ph`.
+  `packages/universe/src/math/reduction.telos`.
 - Scoped `git diff --check` and committed `git show --check` passed. No tests
   were run.
-- The committed source inventory retains 174 MOD1 `.ph` paths and 21 changed
-  file hashes. The updated `math/reduction.ph` hash is
+- The committed source inventory retains 174 MOD1 `.telos` paths and 21 changed
+  file hashes. The updated `math/reduction.telos` hash is
   `83b7ecddb142e4116306b712859b68b3c35dd48aeb22698529c15a07345ec62e`.
 - No semantic, runtime, native, or production-cutover claim is made.
 

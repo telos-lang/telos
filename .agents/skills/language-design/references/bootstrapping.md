@@ -1,6 +1,6 @@
 # Bootstrapping & Self-Hosting
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing how the language (or its kernel/stdlib) is brought up — bootstrap ordering, self-hosting, metacircular kernel, image, VM-blessed primitives.
 
 ## Contents
@@ -19,7 +19,7 @@
 | Stage0 in another lang, then self-host | rustc (OCaml→Rust), Go (C→Go), TS | Dogfoods the language; seed compiler retired but archived. |
 | Metacircular interpreter | Lisp `eval`, PyPy (RPython), Squeak | Language defines itself; needs a host to run the metacircle. |
 | Permanent host implementation | CPython (C), CRuby (C), V8 (C++) | No self-host; portable via one C toolchain; less dogfooding. |
-| Bytecode VM + kernel-in-language | Smalltalk, Phalcom | Tiny native VM; core classes authored in the language. |
+| Bytecode VM + kernel-in-language | Smalltalk, Telos | Tiny native VM; core classes authored in the language. |
 | Bootstrap from a partial subset | Oberon, PL/0, Ur-Scheme | Seed compiles a subset; full language built atop it in-language. |
 
 **Impl.** Stage0 = a throwaway compiler in a mature host lang emitting the first self-hosting binary; metacircle = an interpreter whose primitives the host provides.
@@ -41,19 +41,19 @@
 ## Kernel written in the language itself
 | Option | Langs | Consequence |
 |---|---|---|
-| Full core library in-language | Smalltalk image, Phalcom `core.ph` | Max dogfooding; startup must load/compile kernel before user code. |
+| Full core library in-language | Smalltalk image, Telos `core.telos` | Max dogfooding; startup must load/compile kernel before user code. |
 | Minimal native runtime + language stdlib | Java (rt.jar over JVM), Ruby | Primitives native; most stdlib in the language. |
 | Everything native | CPython C stdlib, Lua C libs | Fast cold start; stdlib can't be reshaped/introspected as objects. |
-| Hybrid: native primitives, self-defined control | Smalltalk `ifTrue:`, Phalcom blocks | Control flow is library-level messages atop VM-blessed `Boolean`/`Block`. |
+| Hybrid: native primitives, self-defined control | Smalltalk `ifTrue:`, Telos blocks | Control flow is library-level messages atop VM-blessed `Boolean`/`Block`. |
 
 **Impl.** VM-blessed set = only what can't be expressed in-language: object allocation, primitive arithmetic, the `Boolean`/`Block`/`nil` roots, `become:`, message-send. Everything else is method source loaded at boot.
 **Hazard — native-vs-library boundary creep.** Each primitive pulled into the VM "for speed" shrinks the dogfooded surface and freezes semantics the language could otherwise redefine; the boundary ratchets one way. → overlay
-**Hazard — kernel method ⊗ primitive it depends on.** A `core.ph` method that sends a message whose only implementor is a not-yet-installed primitive fails at load, not at call; primitive registration must precede kernel source. → overlay
+**Hazard — kernel method ⊗ primitive it depends on.** A `core.telos` method that sends a message whose only implementor is a not-yet-installed primitive fails at load, not at call; primitive registration must precede kernel source. → overlay
 
 ## Object-model / metaclass bootstrap
 | Option | Langs | Consequence |
 |---|---|---|
-| Allocate-then-patch the apex | Smalltalk, Phalcom, Ruby | Root objects created uninitialized, then wired by hand; no ctor runs. |
+| Allocate-then-patch the apex | Smalltalk, Telos, Ruby | Root objects created uninitialized, then wired by hand; no ctor runs. |
 | Reflective `type`-closes-loop | Python (`type` is-a `type`) | `type.__class__ is type`; interpreter special-cases the fixpoint at init. |
 | Ordinary construction, no cyclic apex | Java (`Class` is native, not cyclic) | No hand-wiring; also no uniform metaclass tower. |
 
@@ -65,7 +65,7 @@
 ## Absence / primitive bootstrap cycle
 | Option | Langs | Consequence |
 |---|---|---|
-| VM-bless the singletons | Smalltalk `nil`/`true`/`false`, Phalcom | Interpreter mints them before class loading; classes patched in later. |
+| VM-bless the singletons | Smalltalk `nil`/`true`/`false`, Telos | Interpreter mints them before class loading; classes patched in later. |
 | Immediate/tagged, no allocation | Lua `nil`, tagged `false` | Absence is a bit pattern, not an instance; sidesteps the cycle entirely. |
 | Interned literal, class assigned late | Ruby `nil` (`NilClass`) | Singleton exists early; `NilClass` back-links once `Class` exists. |
 
@@ -77,7 +77,7 @@
 | Option | Langs | Consequence |
 |---|---|---|
 | Serialized live-object image | Smalltalk (`.image`), Pharo | Instant resume of a live world; state drifts from source over time. |
-| Re-parse/compile source each boot | Phalcom `core.ph`, Lua, Ruby | Reproducible from text; pays parse+compile cost every startup. |
+| Re-parse/compile source each boot | Telos `core.telos`, Lua, Ruby | Reproducible from text; pays parse+compile cost every startup. |
 | Compiled startup snapshot | V8 startup snapshot, Node SEA | Fast boot + reproducible-from-source if snapshot is a build artifact. |
 | Precompiled bytecode cache | Python `.pyc`, JVM CDS | Skips parse; cache invalidation keyed on source mtime/hash. |
 
@@ -100,7 +100,7 @@
 ## Bootstrap ordering of the stdlib
 | Option | Langs | Consequence |
 |---|---|---|
-| Explicit dependency DAG, topo-loaded | Smalltalk kernel, Phalcom | Load order fixed; `Object`→`Behavior`→`Class`, `Boolean` before control flow. |
+| Explicit dependency DAG, topo-loaded | Smalltalk kernel, Telos | Load order fixed; `Object`→`Behavior`→`Class`, `Boolean` before control flow. |
 | Two-pass: declare all, then define | many linkers/loaders | Forward refs allowed; bodies resolved after all names exist. |
 | Lazy/on-demand class init | Java `<clinit>`, .NET | Class initialized at first use; init cycles can deadlock or see half-built state. |
 | Flat prelude, author-ordered | Lua, small langs | Simple; one misordered definition = load-time failure. |

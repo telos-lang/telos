@@ -4,15 +4,15 @@
 
 **Goal:** Make interprocedural type proof sound by preventing accidental evidence strengthening, separating dispatch certainty from callable-result authority, certifying source return contracts from body evidence, and preventing invalid recovery facts from becoming canonical callable results.
 
-**Architecture:** Keep Phalcom's existing declaration/evidence split. `DeclaredTypeFact` remains the declaration-owned contract, `TypeKnowledge` remains value knowledge, and `CallableSemanticSignature` remains the canonical callable publication. Add only the missing proof boundary: structured normal-return facts plus a small `ReturnContractValidation` state on the canonical signature. Body analysis computes evidence; the session publishes validated/inferred results; dispatch only projects those results; call analysis may preserve or weaken authority but never strengthen it.
+**Architecture:** Keep Telos's existing declaration/evidence split. `DeclaredTypeFact` remains the declaration-owned contract, `TypeKnowledge` remains value knowledge, and `CallableSemanticSignature` remains the canonical callable publication. Add only the missing proof boundary: structured normal-return facts plus a small `ReturnContractValidation` state on the canonical signature. Body analysis computes evidence; the session publishes validated/inferred results; dispatch only projects those results; call analysis may preserve or weaken authority but never strengthen it.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `DeclaredTypeFact`, `TypeKnowledge`, `EvidenceStatus`, `AnalysisStatus`, `CausalInvalidity`, `CallableSemanticSignature`, `CallableAnalysis`, `SurfaceDispatchResolver`, `SemanticWorkspaceSession`, deterministic semantic fingerprints, semantic integration fixtures.
+**Tech Stack:** Rust, `telos-semantic`, `DeclaredTypeFact`, `TypeKnowledge`, `EvidenceStatus`, `AnalysisStatus`, `CausalInvalidity`, `CallableSemanticSignature`, `CallableAnalysis`, `SurfaceDispatchResolver`, `SemanticWorkspaceSession`, deterministic semantic fingerprints, semantic integration fixtures.
 
 **Spec:** This plan implements Part 1 of the ratified six-part typing-correctness architecture described in the project requirements analysis. It builds on the existing semantic-correctness work under `docs/impl/semantic/semantic-correctness/part-4/`, especially `2026-08-27-semantic-capability-gap-closure-implementation-plan.md`. The implementation source of truth for this plan is repository `main` at the grounding revision below.
 
 ## Repository grounding
 
-This plan was freshly grounded against `aureat/phalcom-lang` `main` at:
+This plan was freshly grounded against `aureat/telos-lang` `main` at:
 
 ```text
 24fc9fd98f3c3c534c4d52b613962a39b9374185
@@ -21,42 +21,42 @@ feat(semantic): add rich type diagnostics tests and polish presentation
 
 Important current anchors at that revision:
 
-- `phalcom-semantic/src/declaration_type.rs`
+- `telos-semantic/src/declaration_type.rs`
   - `DeclaredTypeBasis::SourceAnnotation` projects to `TypeKnowledge::assumed(...)`.
   - native, declaration, and constructor semantics project to established knowledge.
-- `phalcom-semantic/src/signature.rs`
+- `telos-semantic/src/signature.rs`
   - `CallableSemanticSignature` already separates `declared_return` from `inferred_return`.
   - `published_return_knowledge()` currently selects `inferred_return` when available, otherwise the declaration projection.
-- `phalcom-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/checker/declaration_signature.rs`
   - source annotations become `DeclaredTypeBasis::SourceAnnotation`.
   - constructors publish compiler-owned `Self` with `ConstructorSemantics`.
   - setters publish compiler-owned `Unit` with `DeclarationSemantics`.
-- `phalcom-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/call.rs`
   - `CallTargetAuthority::ExactDispatch` currently has established base authority.
   - `derive_fixed_return()` reconstructs a known signature return as established before capping it, which can launder an assumed source return into established knowledge.
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - `BodyExitFacts` currently splits exit flow (`returns`) from `normal_return_values`.
   - `normal_return_summary()` receives only `TypeKnowledge`, so expression status and causal invalidity are lost before publication.
-- `phalcom-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/body.rs`
   - body analysis collects `Vec<TypeKnowledge>` for normal returns.
   - the tail path can push `typed.knowledge` even when the typed expression is invalid/suppressed.
-- `phalcom-semantic/src/checker/statement.rs`
+- `telos-semantic/src/checker/statement.rs`
   - direct `return` returns only `Option<TypeKnowledge>` to body analysis.
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/context.rs`
   - `finalize_with_normal_returns()` creates `BodyExitFacts.returns` from `entry_flow`, not the actual flow at each normal return.
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
   - `refresh_inferred_callable_results()` publishes body summaries only for signatures whose current published result is unknown.
   - this means annotated source contracts are never body-certified as a distinct semantic operation.
-- `phalcom-semantic/src/types/evidence.rs`
+- `telos-semantic/src/types/evidence.rs`
   - evidence joins already preserve the weakest contributing status.
   - several local pieces of code reimplement “minimum evidence status”; this should be canonicalized.
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/fingerprint.rs`
   - callable analyses and exit facts are fingerprinted explicitly and must be updated when their semantic shape changes.
-- `phalcom-semantic/tests/semantic/capabilities/authority.rs`
+- `telos-semantic/tests/semantic/capabilities/authority.rs`
   - already contains useful authority and constructor proof tests.
-- `phalcom-semantic/tests/semantic/capabilities/callable_publication.rs`
+- `telos-semantic/tests/semantic/capabilities/callable_publication.rs`
   - already covers inferred return propagation and recursive non-fabrication.
-- `phalcom-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
+- `telos-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
   - already protects canonical native established returns.
 
 All symbol names in this plan are exact implementation anchors at the grounding revision. Re-resolve line numbers after rebasing; do not mechanically apply stale line offsets.
@@ -360,11 +360,11 @@ Tasks are deliberately sequential. Do not fix `call.rs` first and leave the repo
 ## Task 0: Freeze the baseline and install RED soundness probes
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/callable_publication.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
-- Read: `phalcom-semantic/tests/semantic/support/*`
-- Read: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`
+- Modify: `telos-semantic/tests/semantic/capabilities/authority.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/callable_publication.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
+- Read: `telos-semantic/tests/semantic/support/*`
+- Read: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md`
 
 **Interfaces:**
 - Consumes: existing `Fixture`, `CallableAnalysis`, `ExpressionAnalysis`, `TypeKnowledge`, `EvidenceStatus`, and snapshot helpers.
@@ -420,7 +420,7 @@ Why this case is authoritative: the source annotation says `String`, but the bod
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic exact_dispatch_does_not_upgrade_assumed_source_return -- --nocapture
+cargo test -p telos-semantic --test semantic exact_dispatch_does_not_upgrade_assumed_source_return -- --nocapture
 ```
 
 Expected before the fix: FAIL because the call result is currently promoted to established by exact dispatch.
@@ -538,7 +538,7 @@ Do not weaken or delete those assertions to make later changes pass.
 Suggested commit:
 
 ```sh
-git add phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/tests/semantic/capabilities
 git commit -m "test(semantic): expose callable proof authority gaps"
 ```
 
@@ -547,11 +547,11 @@ git commit -m "test(semantic): expose callable proof authority gaps"
 ## Task 1: Canonicalize evidence-strength composition
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/evidence.rs`
-- Modify: `phalcom-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
 - Modify as discovered by audit: any file containing local `minimum_evidence_status`, manual `Established`/`Assumed` pair logic, or status folding.
 - Test: unit tests in `types/evidence.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/*` where appropriate.
+- Test: `telos-semantic/tests/semantic/foundations/*` where appropriate.
 
 **Interfaces:**
 - Consumes: `EvidenceStatus::{Established, Assumed}`.
@@ -588,7 +588,7 @@ fn evidence_status_meet_is_commutative_and_idempotent() {
 Run:
 
 ```sh
-cargo test -p phalcom-semantic evidence_status_meet --lib -- --nocapture
+cargo test -p telos-semantic evidence_status_meet --lib -- --nocapture
 ```
 
 Expected: compile failure because `meet` is not defined.
@@ -637,7 +637,7 @@ Do not change call-result semantics yet; Task 6 will repair `derive_fixed_return
 Run:
 
 ```sh
-rg "minimum_evidence_status|all\(.*EvidenceStatus::Established|EvidenceStatus::Assumed" phalcom-semantic/src
+rg "minimum_evidence_status|all\(.*EvidenceStatus::Established|EvidenceStatus::Assumed" telos-semantic/src
 ```
 
 For each match, classify it in the work log as one of:
@@ -669,8 +669,8 @@ and the equivalent for required composition. Preserve existing Unknown/Dynamic b
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --lib types::evidence -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --lib types::evidence -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 Expected: existing authority tests stay green; the Task 0 RED call tests may remain red until Tasks 3–6.
@@ -678,7 +678,7 @@ Expected: existing authority tests stay green; the Task 0 RED call tests may rem
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/types/evidence.rs phalcom-semantic/src/checker/call.rs
+git add telos-semantic/src/types/evidence.rs telos-semantic/src/checker/call.rs
 git commit -m "refactor(semantic): centralize evidence authority meet"
 ```
 
@@ -687,12 +687,12 @@ git commit -m "refactor(semantic): centralize evidence authority meet"
 ## Task 2: Replace split return collections with structured normal-return facts
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
 - Modify: tests referencing `exits.returns` or `exits.normal_return_values`
-- Later in this task: `phalcom-semantic/src/db/fingerprint.rs` only enough to restore compilation; semantic hashing is finalized in Task 7.
+- Later in this task: `telos-semantic/src/db/fingerprint.rs` only enough to restore compilation; semantic hashing is finalized in Task 7.
 
 **Interfaces:**
 - Consumes: `TypedExpression`, `AnalysisStatus`, `CausalInvalidity`, `FlowStateSummary`, `TypeKnowledge`.
@@ -900,7 +900,7 @@ Delete the current synthetic behavior that creates `returns: vec![entry_flow.clo
 Run:
 
 ```sh
-rg "exits\.returns|exits\.normal_return_values|normal_return_summary\(" phalcom-semantic
+rg "exits\.returns|exits\.normal_return_values|normal_return_summary\(" telos-semantic
 ```
 
 Migrate every match. Typical conversions:
@@ -929,9 +929,9 @@ Task 7 will review the fingerprint semantics; this step simply keeps the reposit
 - [ ] **Step 11: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --lib checker::analysis -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --lib checker::analysis -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 Expected: existing return behavior is preserved except that invalid return recovery facts are no longer admissible publication inputs.
@@ -939,7 +939,7 @@ Expected: existing return behavior is preserved except that invalid return recov
 - [ ] **Step 12: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker phalcom-semantic/src/db/fingerprint.rs phalcom-semantic/tests
+git add telos-semantic/src/checker telos-semantic/src/db/fingerprint.rs telos-semantic/tests
 git commit -m "refactor(semantic): structure callable normal return facts"
 ```
 
@@ -948,11 +948,11 @@ git commit -m "refactor(semantic): structure callable normal return facts"
 ## Task 3: Add explicit source return-contract validation state
 
 **Files:**
-- Modify: `phalcom-semantic/src/signature.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/declaration_signature.rs`
+- Modify: `telos-semantic/src/signature.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/declaration_signature.rs`
 - Modify: any native/bootstrap construction site of `CallableSemanticSignature`
-- Test: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/authority.rs`
 - Test: unit tests for signature projection if present.
 
 **Interfaces:**
@@ -1030,7 +1030,7 @@ Update:
 - native/base signature builders found by:
 
 ```sh
-rg "CallableSemanticSignature \{" phalcom-semantic/src
+rg "CallableSemanticSignature \{" telos-semantic/src
 ```
 
 Never rely on a default for trusted/native signatures; make the authority source visible at construction.
@@ -1086,8 +1086,8 @@ otherwise none
 - [ ] **Step 9: Run signature and trusted-return tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic callable_publication_trusted -- --nocapture
-cargo test -p phalcom-semantic --test semantic direct_constructor_result_is_proven_and_records_constructor_dependency -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication_trusted -- --nocapture
+cargo test -p telos-semantic --test semantic direct_constructor_result_is_proven_and_records_constructor_dependency -- --nocapture
 ```
 
 Expected: constructors and trusted natives remain established.
@@ -1095,7 +1095,7 @@ Expected: constructors and trusted natives remain established.
 - [ ] **Step 10: Commit.**
 
 ```sh
-git add phalcom-semantic/src/signature.rs phalcom-semantic/src/checker/declaration_signature.rs phalcom-semantic/src/checker/analysis.rs phalcom-semantic/src
+git add telos-semantic/src/signature.rs telos-semantic/src/checker/declaration_signature.rs telos-semantic/src/checker/analysis.rs telos-semantic/src
 git commit -m "feat(semantic): model callable return contract validation"
 ```
 
@@ -1104,12 +1104,12 @@ git commit -m "feat(semantic): model callable return contract validation"
 ## Task 4: Compute source-contract validation from body exits
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` `CallableReturnContract`
-- Test: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/callable_publication.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/context.rs` `CallableReturnContract`
+- Test: `telos-semantic/tests/semantic/capabilities/authority.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/callable_publication.rs`
 
 **Interfaces:**
 - Consumes: `NormalReturnFact`, `CallableAnalysisStatus`, `CallableReturnContract`, bounded relation checker, `EvidenceStatus::meet`.
@@ -1236,8 +1236,8 @@ Do not add this assertion for cancelled/budget/blocked analyses.
 - [ ] **Step 8: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
 ```
 
 At this point analyses should carry correct validation, but call sites may still use stale dispatch/publication until Tasks 5–6.
@@ -1245,7 +1245,7 @@ At this point analyses should carry correct validation, but call sites may still
 - [ ] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/src/checker telos-semantic/tests/semantic/capabilities
 git commit -m "feat(semantic): certify source return contracts from body evidence"
 ```
 
@@ -1254,10 +1254,10 @@ git commit -m "feat(semantic): certify source return contracts from body evidenc
 ## Task 5: Publish validation and inference through one session fixed point
 
 **Files:**
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/signature.rs` if a small publication helper is useful.
-- Test: `phalcom-semantic/tests/semantic/capabilities/callable_publication.rs`
-- Test: `phalcom-semantic/tests/semantic/incremental/*` relevant to callable dependency reuse.
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/signature.rs` if a small publication helper is useful.
+- Test: `telos-semantic/tests/semantic/capabilities/callable_publication.rs`
+- Test: `telos-semantic/tests/semantic/incremental/*` relevant to callable dependency reuse.
 
 **Interfaces:**
 - Consumes: `CallableAnalysis.return_validation`, `NormalReturnFact`, `normal_return_summary()`, `CallableSemanticSignature::published_return_knowledge()`.
@@ -1267,7 +1267,7 @@ git commit -m "feat(semantic): certify source return contracts from body evidenc
 
 Create:
 
-```phalcom
+```telos
 class Source {
   @class
   make() -> Int { 1 }
@@ -1395,8 +1395,8 @@ No call path may write inferred authority back into the signature.
 - [ ] **Step 9: Run publication and incremental tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 Also run the new three-callable chain test alone to inspect failure output if needed.
@@ -1404,7 +1404,7 @@ Also run the new three-callable chain test alone to inspect failure output if ne
 - [ ] **Step 10: Commit.**
 
 ```sh
-git add phalcom-semantic/src/session.rs phalcom-semantic/src/signature.rs phalcom-semantic/tests
+git add telos-semantic/src/session.rs telos-semantic/src/signature.rs telos-semantic/tests
 git commit -m "fix(semantic): publish callable return authority through canonical fixed point"
 ```
 
@@ -1413,9 +1413,9 @@ git commit -m "fix(semantic): publish callable return authority through canonica
 ## Task 6: Remove exact-dispatch return proof laundering
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/authority.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
 - Test: generic-call tests that exercise fixed/generic return derivation.
 
 **Interfaces:**
@@ -1502,7 +1502,7 @@ input Assumed + maximum Established -> Assumed
 Run:
 
 ```sh
-rg "TypeKnowledge::established\(|return_type|GenericInference" phalcom-semantic/src/checker/call.rs phalcom-semantic/src/checker/inference.rs
+rg "TypeKnowledge::established\(|return_type|GenericInference" telos-semantic/src/checker/call.rs telos-semantic/src/checker/inference.rs
 ```
 
 For each call-result constructor, record the authority premises. Generic inference already tracks proof state; preserve that architecture. Do not replace solver-local proof tracking with call-target authority.
@@ -1518,7 +1518,7 @@ meet(callable-value status, signature-return status, receiver/call premise statu
 - [ ] **Step 6: Run the Task 0 exact-dispatch test.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic exact_dispatch_does_not_upgrade_assumed_source_return -- --nocapture
+cargo test -p telos-semantic --test semantic exact_dispatch_does_not_upgrade_assumed_source_return -- --nocapture
 ```
 
 Expected: GREEN with `Assumed<String>`.
@@ -1526,9 +1526,9 @@ Expected: GREEN with `Assumed<String>`.
 - [ ] **Step 7: Run established-contract and trusted-return tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic established_body_certifies_declared_public_return_without_narrowing_api -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication_trusted -- --nocapture
-cargo test -p phalcom-semantic --test semantic direct_constructor_result_is_proven_and_records_constructor_dependency -- --nocapture
+cargo test -p telos-semantic --test semantic established_body_certifies_declared_public_return_without_narrowing_api -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication_trusted -- --nocapture
+cargo test -p telos-semantic --test semantic direct_constructor_result_is_proven_and_records_constructor_dependency -- --nocapture
 ```
 
 Expected: validated source literal returns, constructors, and native returns remain established.
@@ -1536,7 +1536,7 @@ Expected: validated source literal returns, constructors, and native returns rem
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/call.rs phalcom-semantic/src/checker/inference.rs phalcom-semantic/tests
+git add telos-semantic/src/checker/call.rs telos-semantic/src/checker/inference.rs telos-semantic/tests
 git commit -m "fix(semantic): preserve callable return evidence through exact dispatch"
 ```
 
@@ -1545,8 +1545,8 @@ git commit -m "fix(semantic): preserve callable return evidence through exact di
 ## Task 7: Make new proof products deterministic, explainable, and incrementally visible
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Modify if required: `phalcom-semantic/src/explain.rs` or explanation enums/modules.
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Modify if required: `telos-semantic/src/explain.rs` or explanation enums/modules.
 - Modify: tests asserting explanation status/origin.
 - Modify: incremental tests for callable semantic-product stability.
 
@@ -1645,15 +1645,15 @@ Construct a revision where a callee's public type stays `Int` but its authority 
 - [ ] **Step 8: Run fingerprint and incremental suites.**
 
 ```sh
-cargo test -p phalcom-semantic --lib db::fingerprint -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --lib db::fingerprint -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/db phalcom-semantic/src/explain.rs phalcom-semantic/tests
+git add telos-semantic/src/db telos-semantic/src/explain.rs telos-semantic/tests
 git commit -m "test(semantic): fingerprint callable proof authority"
 ```
 
@@ -1662,11 +1662,11 @@ git commit -m "test(semantic): fingerprint callable proof authority"
 ## Task 8: Complete the Part 1 authority regression matrix
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/callable_publication.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
-- Optionally create: `phalcom-semantic/tests/semantic/foundations/evidence_authority.rs` and register it in the existing module tree if the low-level matrix would make `authority.rs` unwieldy.
-- Modify: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` if that ledger tracks these capabilities.
+- Modify: `telos-semantic/tests/semantic/capabilities/authority.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/callable_publication.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/callable_publication_trusted.rs`
+- Optionally create: `telos-semantic/tests/semantic/foundations/evidence_authority.rs` and register it in the existing module tree if the low-level matrix would make `authority.rs` unwieldy.
+- Modify: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` if that ledger tracks these capabilities.
 
 **Interfaces:**
 - Consumes: completed Part 1 APIs.
@@ -1736,7 +1736,7 @@ Where the fixture supports source variants, reorder independent methods/classes 
 - [ ] **Step 7: Run the complete semantic test target.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 No ignored test may be introduced to hide a Part 1 failure.
@@ -1744,7 +1744,7 @@ No ignored test may be introduced to hide a Part 1 failure.
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/tests/semantic
+git add telos-semantic/tests/semantic
 git commit -m "test(semantic): lock callable proof authority invariants"
 ```
 
@@ -1753,8 +1753,8 @@ git commit -m "test(semantic): lock callable proof authority invariants"
 ## Task 9: Full Part 1 closure gate and proof-construction audit
 
 **Files:**
-- Audit: all `phalcom-semantic/src/**/*.rs`
-- Audit: `phalcom-semantic/tests/semantic/**/*`
+- Audit: all `telos-semantic/src/**/*.rs`
+- Audit: `telos-semantic/tests/semantic/**/*`
 - Modify only findings that violate Part 1 laws.
 
 **Interfaces:**
@@ -1766,7 +1766,7 @@ git commit -m "test(semantic): lock callable proof authority invariants"
 Run:
 
 ```sh
-rg -n "TypeKnowledge::established\(" phalcom-semantic/src
+rg -n "TypeKnowledge::established\(" telos-semantic/src
 ```
 
 Classify every match as:
@@ -1793,7 +1793,7 @@ Fix every `SUSPICIOUS` match that is in Part 1's callable/publication surface. R
 Run:
 
 ```sh
-rg -n "RelationOutcome::Proven" phalcom-semantic/src/checker phalcom-semantic/src/session.rs
+rg -n "RelationOutcome::Proven" telos-semantic/src/checker telos-semantic/src/session.rs
 ```
 
 For each Part 1 consumer, verify it proves only relation satisfaction and does not upgrade premise evidence without the explicit source-contract certification rule.
@@ -1803,7 +1803,7 @@ For each Part 1 consumer, verify it proves only relation satisfaction and does n
 Run:
 
 ```sh
-rg "normal_return_values|exits\.returns|minimum_evidence_status" phalcom-semantic
+rg "normal_return_values|exits\.returns|minimum_evidence_status" telos-semantic
 ```
 
 Expected: zero semantic-code matches. Historical docs may contain old names and do not block closure.
@@ -1812,7 +1812,7 @@ Expected: zero semantic-code matches. Historical docs may contain old names and 
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 Fix only warnings introduced or exposed by this work; do not launch unrelated cleanup.
@@ -1820,17 +1820,17 @@ Fix only warnings introduced or exposed by this work; do not launch unrelated cl
 - [ ] **Step 5: Run focused Part 1 suites.**
 
 ```sh
-cargo test -p phalcom-semantic --lib types::evidence -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication_trusted -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --lib types::evidence -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication_trusted -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 - [ ] **Step 6: Run the full crate suite.**
 
 ```sh
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 Expected: GREEN.

@@ -35,9 +35,9 @@ fixtures, and full G5 suites remain unrun.
   return type. Erased/dynamic facts are deliberately non-conflicting, while
   receiver-flow and setter return behavior are handled as explicit contract
   rules rather than string normalization.
-- `phalcom-common::ImplementationKind` is the sole language category. The
+- `telos-common::ImplementationKind` is the sole language category. The
   native-meta execution axis is named `ImplementationProvenance`; reflection
-  and presentation expose only `phalcom`, `native`, or `foreign`.
+  and presentation expose only `telos`, `native`, or `foreign`.
 - Bodyless `Foreign` declarations survive semantic and presentation products and
   fail at `foreign.binding_unimplemented` before runtime without introducing an
   ABI or loader.
@@ -46,7 +46,7 @@ fixtures, and full G5 suites remain unrun.
 
 ## Stable authority and invariants
 
-The semantic access helper in `phalcom-semantic/src/access.rs` is shared by
+The semantic access helper in `telos-semantic/src/access.rs` is shared by
 editor/checker projections. `AccessContext` carries canonical caller package
 identity. Runtime authorization consumes `RuntimeAccessOrigin` projected from
 the declaring module; `is_universe` remains bootstrap provenance, not ordinary
@@ -58,22 +58,22 @@ installed as a native or stub method.
 
 | Area | Evidence | Result |
 | --- | --- | --- |
-| Semantic access | `cargo test -p phalcom-semantic --test semantic integration::access_control` | PASS, 8 tests |
-| Native semantic products | `cargo test -p phalcom-semantic --test semantic integration::native_conformance` | PASS, 3 tests |
+| Semantic access | `cargo test -p telos-semantic --test semantic integration::access_control` | PASS, 8 tests |
+| Native semantic products | `cargo test -p telos-semantic --test semantic integration::native_conformance` | PASS, 3 tests |
 | Native signature owner | `signature::tests::native_contract_rejects_parameter_and_return_type_mismatches` | PASS |
-| Presentation | `cargo test -p phalcom-semantic --test semantic integration::presentation` | PASS, 6 tests |
-| Core native metadata | `cargo test -p phalcom-core --lib native` | PASS, 10 tests |
-| Reflection and Foreign | `cargo test -p phalcom-core --test core reflection_conformance` | PASS, 3 tests; explicit Foreign diagnostic observed |
+| Presentation | `cargo test -p telos-semantic --test semantic integration::presentation` | PASS, 6 tests |
+| Core native metadata | `cargo test -p telos-core --lib native` | PASS, 10 tests |
+| Reflection and Foreign | `cargo test -p telos-core --test core reflection_conformance` | PASS, 3 tests; explicit Foreign diagnostic observed |
 | Universe bootstrap | exact `boot_01_bootstrap_measurement_separates_catalog_closure_and_execution` | PASS |
-| AST migration | `cargo test -p phalcom-ast --lib lang006_` | PASS, 2 tests |
+| AST migration | `cargo test -p telos-ast --lib lang006_` | PASS, 2 tests |
 | Native packages | native-meta, native-surface, and native-decl focused suites | PASS |
-| LSP | `cargo test -p phalcom-lsp hover` | PASS, selected hover/integration coverage |
-| Compile ownership | `cargo check -p phalcom-semantic`; `cargo check -p phalcom-core` | PASS |
+| LSP | `cargo test -p telos-lsp hover` | PASS, selected hover/integration coverage |
+| Compile ownership | `cargo check -p telos-semantic`; `cargo check -p telos-core` | PASS |
 
 `git diff --check` passed after the record edits.
 
-The full affected suites were also run: `phalcom-semantic --test semantic`
-ended with 1,420 passed, 22 failed, and 50 ignored; `phalcom-core --test core`
+The full affected suites were also run: `telos-semantic --test semantic`
+ended with 1,420 passed, 22 failed, and 50 ignored; `telos-core --test core`
 ended with 537 passed, 74 failed, and 28 ignored. The failures are dominated
 by pre-existing ADT, iterator, incremental, conformance, module, and runtime
 behavior. Core constructor failures share the `allocate()` internal-authority

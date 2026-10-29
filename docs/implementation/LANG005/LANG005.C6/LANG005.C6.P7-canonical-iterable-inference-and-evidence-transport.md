@@ -242,7 +242,7 @@ The first runtime discriminator showed the public package call crosses the
 module-export gateway before Family activation. That gateway was validating
 the generic recipe against `Function.call(***)`. The runtime now carries the
 original call shape and recipe through that module-export seam and reaches the
-captured Family member. `RUSTFLAGS='' cargo check -p phalcom-core` passes.
+captured Family member. `RUSTFLAGS='' cargo check -p telos-core` passes.
 
 The focused test
 `audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection`
@@ -275,7 +275,7 @@ native identity floor.
 Focused verification passed:
 
 ```text
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 Issue A generic Iterable reproducer
 Issue B positive/negative Family reproducer
 Issue A + Issue B combined serial run

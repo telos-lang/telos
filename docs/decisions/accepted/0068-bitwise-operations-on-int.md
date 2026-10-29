@@ -18,11 +18,11 @@
 
 4. **Operator tokens land with this record.** Maximal munch prefers `~/`, `<<`, and `>>` over their prefixes. `~` is unary only; `&`, `|`, and `^` are binary only. The precedence ladder is multiplicative → additive → shifts → `&` → `^` → `|` → comparison/equality → `and`/`or`, so `flags & mask == 0` groups as `(flags & mask) == 0`. No compound assignments (`&=`, `|=`, `^=`, `<<=`, `>>=`) land here.
 
-5. **Errors are catchable `ArgumentError`s.** Negative shift counts, non-`Int` binary operands, non-`Int` bit indexes, and `0.trailingZeros` raise. Allocation failure from a pathological left shift becomes a defined Phalcom error, never a process abort; no proactive magic shift ceiling.
+5. **Errors are catchable `ArgumentError`s.** Negative shift counts, non-`Int` binary operands, non-`Int` bit indexes, and `0.trailingZeros` raise. Allocation failure from a pathological left shift becomes a defined Telos error, never a process abort; no proactive magic shift ceiling.
 
 ## Rationale
 
-`Int` is one public exact type with hidden small and large representations. Python, Ruby, Haskell, and Smalltalk use infinite two's complement for this model; a fixed-width operation would invent a width Phalcom does not have. Floored `%` from PDR-0012 is load-bearing: it makes the mathematical digit recursion correct for negative operands. Bitwise joins the floor under ADR-0019's arithmetic-family standing: digit-recursion emulation does not make a kernel arithmetic operation suitable for `.ph`.
+`Int` is one public exact type with hidden small and large representations. Python, Ruby, Haskell, and Smalltalk use infinite two's complement for this model; a fixed-width operation would invent a width Telos does not have. Floored `%` from PDR-0012 is load-bearing: it makes the mathematical digit recursion correct for negative operands. Bitwise joins the floor under ADR-0019's arithmetic-family standing: digit-recursion emulation does not make a kernel arithmetic operation suitable for `.telos`.
 
 Symbolic selectors match existing arithmetic (`+(_)`, `*(_)`) and preserve the one-selector/one-dispatch-key invariant. Named aliases would double public surface and make reflection and overrides ambiguous. The cost is reserving six punctuation spellings before future patterns or block syntax can use them; arithmetic has record-backed demand now, so it wins that reservation.
 

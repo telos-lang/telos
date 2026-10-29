@@ -1,7 +1,7 @@
 # Callable and generic contracts
 
 > Sources: TYPE003, TYPE004, SEMA001, callable specifications
-> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-phalcom-type-meta.md)
+> Raw: [type metadata source snapshot](../raw/type-system/2026-09-07-telos-type-meta.md)
 > Updated: 2026-09-08
 
 Callable contracts connect parameter labels, rest behavior, generic parameters, constraints, return slots, and declaration identity. They are shared by language calls, native declarations, semantic publication, and editor signature products.

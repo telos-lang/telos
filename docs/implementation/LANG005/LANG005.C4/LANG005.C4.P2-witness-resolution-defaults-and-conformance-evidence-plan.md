@@ -13,7 +13,7 @@ depends_on:
   - LANG005.C2 applicability-proof-state closure
 follows: LANG005.C4.P1
 prepared: 2026-09-14
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: a7861a5b148715179ef81e2dfe82986a7d0fc499
 repository_baseline_commit: "lang005: complete explicit conformance coherence"
 planning_mode: live-post-C4.P1
@@ -212,7 +212,7 @@ P2 must stop after the last distinction. P3 owns ordinary availability, ambiguit
 This plan is grounded against the pushed repository baseline:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision: a7861a5b148715179ef81e2dfe82986a7d0fc499
 commit: lang005: complete explicit conformance coherence
 prepared: 2026-09-14
@@ -332,28 +332,28 @@ Read these in order before T1.
 Inspect the live equivalents of:
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/db/
-phalcom-core semantic lowering consumers
+telos-semantic/src/identity.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/source_index/
+telos-semantic/src/db/
+telos-core semantic lowering consumers
 ```
 
 The compiler/runtime files are audit-only during most of P2. Production runtime behavior belongs to P3 unless a mechanical identity match arm is required to keep the workspace compiling.
@@ -363,8 +363,8 @@ The compiler/runtime files are audit-only during most of P2. Production runtime 
 Read as forward-design references:
 
 ```text
-docs/implementation/LANG005/support/core_trait_impls.ph
-docs/implementation/LANG005/support/iterable.ph
+docs/implementation/LANG005/support/core_trait_impls.telos
+docs/implementation/LANG005/support/iterable.telos
 ```
 
 Do not pull C5 associated-type syntax or C6 trait-conditioned conformance into P2 merely because support files contain them.
@@ -407,7 +407,7 @@ CallableOwnerId::Variant(VariantId)
 
 A witness body inside:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String { ... }
 }
@@ -477,7 +477,7 @@ Therefore P2 must close the gap before evidence can be constructed.
 
 Concrete invalid applications such as:
 
-```phalcom
+```telos
 trait NumericTag<T> where T <: Number {
   tag -> String
 }
@@ -497,7 +497,7 @@ C4 supports generic source heads but does not support trait-conditioned/conditio
 
 Therefore:
 
-```phalcom
+```telos
 impl<T> NumericTag<T> for Box<T> {}
 ```
 
@@ -647,7 +647,7 @@ P2 must not pre-fill speculative placeholders for those future features.
 
 Given:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "tag" }
 }
@@ -778,7 +778,7 @@ conformance target declaration
 
 For a conformance-local witness:
 
-```phalcom
+```telos
 impl<T> Trait<X> for Target<T> {
   member<U>(_ value: U) -> ...
 }
@@ -897,7 +897,7 @@ Do not resolve the witness signature as if it were target-declaration-owned.
 
 Given:
 
-```phalcom
+```telos
 trait Comparable<Rhs> {
   compare(_ other: Rhs) -> Ordering
   clone -> Self
@@ -1022,7 +1022,7 @@ index getter != index setter
 instance != class side
 ```
 
-Selector shape remains Phalcom's canonical selector authority.
+Selector shape remains Telos's canonical selector authority.
 
 Types do not create new selector identity; they decide compatibility after selector match.
 
@@ -1056,7 +1056,7 @@ Use the repository's existing callable/type relation authority and proof states.
 
 For requirement-local generics:
 
-```phalcom
+```telos
 trait Mapper<T> {
   map<U>(_ value: U) -> U
 }
@@ -1180,13 +1180,13 @@ P2 must consume C2 proof state; it must not re-solve C2 applicability from synta
 
 For a source generic conformance:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
 and conditional inherent behavior:
 
-```phalcom
+```telos
 impl<T> Value<T> where T <: Number {
   tag -> String { ... }
 }
@@ -1198,7 +1198,7 @@ Since C4 does not yet support trait-conditioned conditional conformance, an unpr
 
 For an exact conformance:
 
-```phalcom
+```telos
 impl Tagged for Value<Int> {}
 ```
 
@@ -1236,7 +1236,7 @@ Do not collapse terminal states into “missing member.”
 
 For:
 
-```phalcom
+```telos
 trait Named {
   name -> String
 }
@@ -1260,7 +1260,7 @@ Do not synthesize a getter `CallableId`.
 
 For:
 
-```phalcom
+```telos
 data Box<T>(value: T)
 
 trait Valued<T> {
@@ -1297,7 +1297,7 @@ An inherited callable may witness a requirement.
 
 For:
 
-```phalcom
+```telos
 class Base {
   print -> String { ... }
 }
@@ -1333,7 +1333,7 @@ P2 must preserve `VariantId` and the exact case type environment from P1/C2.
 
 For:
 
-```phalcom
+```telos
 impl Trait for Result<Int>::Ok(_) {
   ...
 }
@@ -1528,7 +1528,7 @@ This is a hard correctness rule.
 
 For:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
@@ -1737,7 +1737,7 @@ Only `Proven` authorizes later P3 trait-evidenced behavior.
 
 For:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "generic" }
 }
@@ -1765,7 +1765,7 @@ Value<String> evidence:
 
 For:
 
-```phalcom
+```telos
 impl Tagged for Value<Int> {
   tag -> String { "int" }
 }
@@ -1911,7 +1911,7 @@ remove module
 
 After P2:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String {
   ^^^^^^^^
@@ -2049,9 +2049,9 @@ Read P1 walkthrough/handoff.
 Verify focused predecessor tests still pass before production edits:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic impls
-cargo test -p phalcom-semantic --test semantic traits
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic impls
+cargo test -p telos-semantic --test semantic traits
+cargo check -p telos-semantic
 ```
 
 Use exact test filters available in the live repository if suite organization differs.
@@ -2093,7 +2093,7 @@ Before broad production edits, create focused regressions proving P2-A01/A02/A03
 
 ### T1.1 constrained TraitRef rejection
 
-```phalcom
+```telos
 trait NumericTag<T> where T <: Number {
   tag -> String
 }
@@ -2115,7 +2115,7 @@ no future evidence
 
 Create:
 
-```phalcom
+```telos
 trait Tagged { tag -> String }
 class User {}
 
@@ -2202,7 +2202,7 @@ semantic_shard.rs
 source_index/
 presentation/editor
 metadata export
-phalcom-core semantic lowering
+telos-core semantic lowering
 ```
 
 ## Tests
@@ -2774,7 +2774,7 @@ multiple P1 matches
 
 ### Generic source conformance
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "generic" }
 }
@@ -2796,7 +2796,7 @@ Value<String> evidence:
 
 ### Specialized source conformances
 
-```phalcom
+```telos
 impl Tagged for Value<Int> { ... }
 impl Tagged for Value<String> { ... }
 ```
@@ -2897,7 +2897,7 @@ Prove the semantic architecture with dense but still P2-scoped fixtures.
 
 Use the current no-associated-type form:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item
@@ -2937,7 +2937,7 @@ Do not call these methods through target syntax yet.
 
 ## B. Specialized evidence fixture
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -2957,7 +2957,7 @@ Assert source/witness identity separation.
 
 ## C. Generic source evidence fixture
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "generic" }
 }
@@ -3003,9 +3003,9 @@ All adversarial semantic evidence fixtures pass.
 Adapt exact test names to the live repository, but execute at least:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic traits
-cargo test -p phalcom-semantic --test semantic impls
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic traits
+cargo test -p telos-semantic --test semantic impls
+cargo check -p telos-semantic
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -3255,52 +3255,52 @@ P2 is not complete until all of these are demonstrably true.
 Exact paths may drift, but expect focused changes around:
 
 ```text
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
 
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     ConformanceContribution consumers
     witness-plan/evidence products or a new dedicated module
 
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
     reusable requirement/TraitRef specialization helpers where appropriate
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
     conformance-owned signature support
 
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/semantic_shard.rs
     conformance witness fingerprints
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
     source witness-plan publication
     incremental invalidation
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
     witness-plan/evidence roots or canonical query access
 
-phalcom-semantic/src/dispatch.rs
+telos-semantic/src/dispatch.rs
     inherent-only candidate projection if needed
 
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/call.rs
     conformance witness body context and reusable compatibility machinery
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
     only if a reusable bounded compatibility helper is missing
 
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/environment.rs
     only low-level specialization helpers if required
 
-phalcom-semantic/src/source_index/
+telos-semantic/src/source_index/
     conformance witness callables/scopes
 
-phalcom-semantic/src/db/
+telos-semantic/src/db/
     query keys/fingerprints/products
 
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/diagnostic.rs
 
-phalcom-semantic/tests/semantic/
+telos-semantic/tests/semantic/
     traits/
     impls/
     or repository-equivalent focused suites
@@ -3309,7 +3309,7 @@ phalcom-semantic/tests/semantic/
 Potential mechanical compile-only changes:
 
 ```text
-phalcom-core semantic-lowering match arms
+telos-core semantic-lowering match arms
 metadata/stable identity match arms
 presentation/editor match arms
 ```
@@ -3382,7 +3382,7 @@ The current design deliberately separates `Self` from class lexical access. If a
 
 ## SC-03 — trait requirement compatibility needs a new variance/overload model
 
-P2 must reuse Phalcom's ordinary callable substitutability and selector semantics. Do not invent trait-specific overload rules.
+P2 must reuse Telos's ordinary callable substitutability and selector semantics. Do not invent trait-specific overload rules.
 
 ## SC-04 — generic source completeness appears to require per-exact-target witness selection
 
@@ -3424,7 +3424,7 @@ For T1–T12:
 
 ```text
 one/few targeted semantic tests
-cargo check -p phalcom-semantic when identity/query signatures move
+cargo check -p telos-semantic when identity/query signatures move
 ```
 
 Do not run the full workspace after every edit.
@@ -3437,7 +3437,7 @@ At major gates G3, G7, G10, G12:
 focused traits suite
 focused impl/conformance suite
 source-index tests if touched
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 ## COMPLETION
@@ -3445,9 +3445,9 @@ cargo check -p phalcom-semantic
 At G13:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic traits
-cargo test -p phalcom-semantic --test semantic impls
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic traits
+cargo test -p telos-semantic --test semantic impls
+cargo check -p telos-semantic
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -3462,7 +3462,7 @@ Full VM/runtime acceptance belongs to P3.
 
 Use this as the compact conceptual acceptance target:
 
-```phalcom
+```telos
 trait Comparable<Rhs> {
   compare(_ other: Rhs) -> Ordering
 
@@ -3523,7 +3523,7 @@ That is P3's vertical execution acceptance.
 
 A stronger semantic fixture should model:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item

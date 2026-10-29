@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T8 — metadata catalog and validation
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Scope: working-tree implementation; no commit created
 
@@ -68,7 +68,7 @@ canonical products and do not enumerate store history.
 Passed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta -p phalcom-semantic -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta -p telos-semantic -p telos-core --lib
 ```
 
 No tests were added or run. Catalog rejection cases, v1-v7 preservation, cross-module

@@ -36,12 +36,12 @@ This handoff records the established interfaces, invariants, and instructions fo
    - Recursion cycles format with `↻` markers and source frames.
 
 2. **Static Residual Store & Normalized IR:**
-   - Centralized in `phalcom-semantic/src/static_eval/residual.rs`.
+   - Centralized in `telos-semantic/src/static_eval/residual.rs`.
    - `StaticResidualStore` manages interning of `StaticResidualData`: `Parameter`, `Apply`, `Proof`, `MemberProjection`, `If`, `Match`, `Pack`, `Tuple`, `Record`, `Data`, `Variant`.
    - Normalization and hashing are independent of arena allocation order.
 
 3. **Residual Specialization Engine:**
-   - Centralized in `phalcom-semantic/src/static_eval/specialize.rs` (`specialize_residual`).
+   - Centralized in `telos-semantic/src/static_eval/specialize.rs` (`specialize_residual`).
    - Supports parameter substitution, proof goal substitution, and structural deconstruction.
    - Preserves No-New-Facts identity: returns original residual reference if no new facts specialize the node.
 
@@ -62,7 +62,7 @@ This handoff records the established interfaces, invariants, and instructions fo
    - Cooperative cancellation token preempts budget exhaustion.
 
 7. **Symbolic Product Fingerprints & Generalized Record Metadata (T12, INC-005):**
-   - Centralized in `phalcom-semantic/src/db/static_fingerprint.rs`.
+   - Centralized in `telos-semantic/src/db/static_fingerprint.rs`.
    - Hashes canonical declaration, type, value, proof, and environment meanings rather than store-qualified IDs.
    - Uses revision-independent logical project identities (`LogicalProjectIdentity`) for query fingerprints.
    - `StaticConstantProduct` and `StaticDefinitionProduct` retain their owning `StaticResidualStore`.

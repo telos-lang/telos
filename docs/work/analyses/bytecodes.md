@@ -1,8 +1,8 @@
 This is a very interesting bytecode set. The short version:
 
-**Phalcom's current bytecode design is actually quite disciplined. It is not suffering from "too many bytecodes" in the usual sense. It has ~78 opcodes, which is completely reasonable for a dynamic object-oriented VM. The bigger architectural question is whether some of these opcodes are true VM primitives versus compiler lowering artifacts that should instead become peephole/superinstruction optimizations.**
+**Telos's current bytecode design is actually quite disciplined. It is not suffering from "too many bytecodes" in the usual sense. It has ~78 opcodes, which is completely reasonable for a dynamic object-oriented VM. The bigger architectural question is whether some of these opcodes are true VM primitives versus compiler lowering artifacts that should instead become peephole/superinstruction optimizations.**
 
-The overall impression: this looks closer to a Smalltalk/Lua/CPython-style VM than a JVM-style instruction set. That is the correct direction for Phalcom.
+The overall impression: this looks closer to a Smalltalk/Lua/CPython-style VM than a JVM-style instruction set. That is the correct direction for Telos.
 
 I would not immediately reduce the count. I would analyze the *semantic boundaries*.
 
@@ -13,7 +13,7 @@ I would not immediately reduce the count. I would analyze the *semantic boundari
 Your instruction set naturally divides into several layers:
 
 ```
-                    Phalcom Bytecode
+                    Telos Bytecode
 
                          |
         +----------------+----------------+
@@ -101,7 +101,7 @@ Your VM says:
 
 > Everything meaningful happens through message sends.
 
-That matches Phalcom.
+That matches Telos.
 
 You avoided the trap of:
 
@@ -308,7 +308,7 @@ Disadvantages:
 - more allocations
 - harder optimization
 
-For Phalcom, I actually prefer your current approach.
+For Telos, I actually prefer your current approach.
 
 Lists, records, maps, tuples are foundational language constructs.
 
@@ -336,7 +336,7 @@ At first glance, this looks excessive.
 
 But after reading the semantics, I think it is justified.
 
-Phalcom has:
+Telos has:
 
 - positional arguments
 - labeled arguments
@@ -398,11 +398,11 @@ They are language-defining.
 
 # 8. Missing things I would consider
 
-There are several areas where I would expect future Phalcom bytecodes.
+There are several areas where I would expect future Telos bytecodes.
 
 ## A. Tail call
 
-Given Phalcom's FP ambitions:
+Given Telos's FP ambitions:
 
 Potential:
 
@@ -568,9 +568,9 @@ Let's compare:
 | JVM | ~200 |
 | Ruby YARV | ~200 |
 | Smalltalk VMs | variable |
-| Phalcom | 78 |
+| Telos | 78 |
 
-Phalcom is actually on the small side.
+Telos is actually on the small side.
 
 The concern is not:
 
@@ -591,7 +591,7 @@ I would evolve this into a three-tier architecture:
                     |
                     v
 
-        Canonical Phalcom Bytecode
+        Canonical Telos Bytecode
 
      Constant
      Load
@@ -644,4 +644,4 @@ Main improvement:
 - eventually add tail calls
 - possibly add iterator primitives
 
-The bytecode set does not look bloated. It looks like a VM designed for a language with unusually rich semantics. The danger is not size; the danger is allowing compiler implementation details to become permanent parts of the VM contract. That is the one boundary I would watch carefully as Phalcom evolves.
+The bytecode set does not look bloated. It looks like a VM designed for a language with unusually rich semantics. The danger is not size; the danger is allowing compiler implementation details to become permanent parts of the VM contract. That is the one boundary I would watch carefully as Telos evolves.

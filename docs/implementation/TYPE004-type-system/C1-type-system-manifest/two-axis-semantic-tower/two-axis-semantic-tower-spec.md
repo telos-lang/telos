@@ -1,19 +1,19 @@
-# Phalcom Two-Axis Semantic Tower
+# Telos Two-Axis Semantic Tower
 ## Repository-Grounded Implementation Specification
 
 **Status:** implementation specification
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Repository baseline inspected:** `ab9142700e53fb012a5da71a1074bd67ec8f44b4` (`docs: add static typing requirements analysis`)
 **Investigation date:** 2026-08-22
 **Primary normative semantic source:** `docs/spec/typing/ontology.md`
-**Implementation target:** Phalcom semantic/type-analysis infrastructure, compiler/checker integration, project/module analysis, LSP consumption, and stable future-reification boundary
+**Implementation target:** Telos semantic/type-analysis infrastructure, compiler/checker integration, project/module analysis, LSP consumption, and stable future-reification boundary
 **Runtime type/kind reflection:** deliberately **not implemented by this plan**; its semantic contract is fixed here so a later runtime-reflection implementation reuses the semantic engine rather than inventing another type system.
 
 ---
 
 # 1. Executive summary
 
-Phalcom already contains both halves of the intended ontology, but they currently exist as largely independent mechanisms:
+Telos already contains both halves of the intended ontology, but they currently exist as largely independent mechanisms:
 
 ```text
 RUNTIME / OBJECT AXIS                    STATIC / SEMANTIC AXIS
@@ -30,7 +30,7 @@ ClassObject                               TypeId
 metaclass                                KindId
 ```
 
-The runtime half is mature. `phalcom-core` implements the Smalltalk-style class/metaclass tower, `Value::class()` is the runtime classification operation, and class-side dispatch follows the parallel metaclass hierarchy. This plan **must not replace, wrap, flatten, emulate, or duplicate that tower**.
+The runtime half is mature. `telos-core` implements the Smalltalk-style class/metaclass tower, `Value::class()` is the runtime classification operation, and class-side dispatch follows the parallel metaclass hierarchy. This plan **must not replace, wrap, flatten, emulate, or duplicate that tower**.
 
 The semantic half is young but already has the correct seeds: canonical `TypeId`, `KindId`, `KindData::Type`, `KindData::Arrow`, interned `TypeData`, epistemic `TypeKnowledge`, semantic snapshots, declaration identities, semantic dependency graphs, and a first functional checker. The main problem is that the first checker still treats nearly every `TypeId` as if it had kind `Type`, treats a class-name expression as if its ordinary value type were the nominal instance type it denotes, has only instance-side semantic surfaces, and checks one program in isolation.
 
@@ -74,7 +74,7 @@ These decisions are locked for this implementation. An implementation agent must
 
 ## 2.1 One value/object universe, multiple semantic relations
 
-Phalcom keeps one runtime value/object universe while maintaining distinct relations:
+Telos keeps one runtime value/object universe while maintaining distinct relations:
 
 ```text
 e ⇓ v     expression evaluation
@@ -194,7 +194,7 @@ ordinary type knowledge
 optional type/kind denotation
 ```
 
-A type-denoting value is still an ordinary Phalcom value; its denotation is additional semantic information.
+A type-denoting value is still an ordinary Telos value; its denotation is additional semantic information.
 
 ## 2.8 Type application is canonical, kind-checked, and non-overridable
 
@@ -231,7 +231,7 @@ Future runtime reflection must follow this dependency direction:
 source / declarations / inference
               │
               ▼
-       phalcom-semantic
+       telos-semantic
               │
               ├── TypeStore / TypeId
               ├── KindId / KindData
@@ -248,7 +248,7 @@ source / declarations / inference
       future runtime reification
               │
               ▼
- ordinary Phalcom values/objects
+ ordinary Telos values/objects
 ```
 
 Reflection must never parse display strings, rediscover generic arity from runtime method shape, or construct an independent type algebra.
@@ -300,7 +300,7 @@ The older `../../../../__unstructured__/spec/typing/01-protocol-foundation.md`, 
 
 ## 4.2 AST already represents several rich annotation forms
 
-`phalcom-ast/src/ast.rs:405-446` already contains:
+`telos-ast/src/ast.rs:405-446` already contains:
 
 ```rust
 pub enum TypeAnnotationExpr {
@@ -318,11 +318,11 @@ Class members already retain `is_static`/`@class` information; semantic collecti
 
 ## 4.3 Type store has the right structural forms but incorrect kind assumptions
 
-`phalcom-semantic/src/types/store.rs:32+` contains `TypeData::{Never, Unit, Nominal, Applied, Union, Tuple, Record, Callable, Parameter, Infer}`.
+`telos-semantic/src/types/store.rs:32+` contains `TypeData::{Never, Unit, Nominal, Applied, Union, Tuple, Record, Callable, Parameter, Infer}`.
 
-`phalcom-semantic/src/types/store.rs:52+` contains separate kind interning and `type_kinds`.
+`telos-semantic/src/types/store.rs:52+` contains separate kind interning and `type_kinds`.
 
-The critical current shortcuts are in `phalcom-semantic/src/types/store.rs:100-190`:
+The critical current shortcuts are in `telos-semantic/src/types/store.rs:100-190`:
 
 - `kind_of()` silently falls back to `KindId::TYPE`.
 - `nominal()` always stamps `Type`.
@@ -333,7 +333,7 @@ This is the first implementation target.
 
 ## 4.4 Kind representation already supports arrows
 
-`phalcom-semantic/src/types/kind.rs` currently contains:
+`telos-semantic/src/types/kind.rs` currently contains:
 
 ```rust
 pub enum KindData {
@@ -346,7 +346,7 @@ No new fundamental kind AST is required for `Type`, `Type -> Type`, multi-argume
 
 ## 4.5 Evidence already separates Known / Unknown / Dynamic
 
-`phalcom-semantic/src/types/evidence.rs` contains:
+`telos-semantic/src/types/evidence.rs` contains:
 
 ```rust
 pub enum TypeKnowledge {
@@ -360,7 +360,7 @@ This distinction must be preserved. `TypeKnowledge` will continue to answer the 
 
 ## 4.6 Typed expressions currently have no denotation
 
-`phalcom-semantic/src/checker/typed_expr.rs:1-78` currently stores:
+`telos-semantic/src/checker/typed_expr.rs:1-78` currently stores:
 
 ```rust
 pub struct TypedExpression {
@@ -374,7 +374,7 @@ There is no representation for “this value denotes type form `Int`” or “th
 
 ## 4.7 Class-name expressions are currently conflated with instance types
 
-`phalcom-semantic/src/checker/expression.rs`, `Expr::Var`, currently does:
+`telos-semantic/src/checker/expression.rs`, `Expr::Var`, currently does:
 
 ```rust
 if let Some(decl) = ctx.resolver.resolve_type_name(...) {
@@ -389,9 +389,9 @@ Thus source expression `Int` is assigned ordinary type `Int`. Under the two-axis
 
 ## 4.8 Semantic surfaces are currently instance-side-only in practice
 
-`phalcom-semantic/src/surface.rs` has one `fields` map and one `callable_signatures` map. `add_field()` and `add_callable()` create identities using `DispatchSide::Instance` unconditionally.
+`telos-semantic/src/surface.rs` has one `fields` map and one `callable_signatures` map. `add_field()` and `add_callable()` create identities using `DispatchSide::Instance` unconditionally.
 
-`phalcom-semantic/src/identity.rs` already defines:
+`telos-semantic/src/identity.rs` already defines:
 
 ```rust
 pub enum DispatchSide {
@@ -402,29 +402,29 @@ pub enum DispatchSide {
 
 The missing capability is therefore propagation and indexing, not a new object-model concept.
 
-`phalcom-semantic/src/checker/declaration.rs:1-180` currently reads class members but does not route `FieldDef.is_static`, `MethodDef.is_static`, `GetterDef.is_static`, or `SetterDef.is_static` into separate surfaces.
+`telos-semantic/src/checker/declaration.rs:1-180` currently reads class members but does not route `FieldDef.is_static`, `MethodDef.is_static`, `GetterDef.is_static`, or `SetterDef.is_static` into separate surfaces.
 
 ## 4.9 Semantic dispatch currently ignores side and inheritance
 
-`phalcom-semantic/src/dispatch.rs` contains `DispatchTarget { selector, side }`, but the actual `SurfaceDispatchResolver::resolve_dispatch(receiver, selector)` maps `TypeId -> DeclarationId` and checks one surface without a side parameter or superclass walk.
+`telos-semantic/src/dispatch.rs` contains `DispatchTarget { selector, side }`, but the actual `SurfaceDispatchResolver::resolve_dispatch(receiver, selector)` maps `TypeId -> DeclarationId` and checks one surface without a side parameter or superclass walk.
 
-`CheckingContext::resolve_dispatch` in `phalcom-semantic/src/checker/context.rs` has a temporary applied-type rule: if the receiver is `TypeData::Applied`, retry lookup on its origin. No generic substitution occurs.
+`CheckingContext::resolve_dispatch` in `telos-semantic/src/checker/context.rs` has a temporary applied-type rule: if the receiver is `TypeData::Applied`, retry lookup on its origin. No generic substitution occurs.
 
 ## 4.10 Current generic subtyping is implicitly covariant
 
-`phalcom-semantic/src/types/relation.rs`, `TypeData::Applied` branch, currently accepts applied subtyping when origins subtype and every corresponding type argument subtypes.
+`telos-semantic/src/types/relation.rs`, `TypeData::Applied` branch, currently accepts applied subtyping when origins subtype and every corresponding type argument subtypes.
 
 That is an accidental covariance rule. Until declaration-site variance is implemented explicitly, generic arguments must be invariant.
 
 ## 4.11 Source annotation resolution is incomplete despite AST support
 
-`phalcom-semantic/src/types/annotation.rs` currently resolves references and unions, then emits `AnnotationUnsupported` for applications, tuples, and callables.
+`telos-semantic/src/types/annotation.rs` currently resolves references and unions, then emits `AnnotationUnsupported` for applications, tuples, and callables.
 
 The implementation should complete the existing forms instead of extending grammar.
 
 ## 4.12 Native metadata already has structural type specifications
 
-`phalcom-native-meta/src/types.rs` contains:
+`telos-native-meta/src/types.rs` contains:
 
 ```rust
 pub enum TypeExprSpec {
@@ -441,15 +441,15 @@ pub enum TypeExprSpec {
 
 and callable/type-parameter specs.
 
-`phalcom-semantic/src/types/native.rs` currently normalizes only a subset and maps the rest to `UnknownReason::OpaqueNative`.
+`telos-semantic/src/types/native.rs` currently normalizes only a subset and maps the rest to `UnknownReason::OpaqueNative`.
 
 Core generic/type-form metadata should extend this existing machinery, not introduce hardcoded checker-only generic classes.
 
 ## 4.13 Core collection classes do not yet declare source generics
 
-For example, `phalcom-core/core/universe/src/collections/list.ph` begins:
+For example, `telos-core/core/universe/src/collections/list.telos` begins:
 
-```phalcom
+```telos
 class List {
     ...
 }
@@ -459,7 +459,7 @@ There is no generic parameter declaration in current source. This plan therefore
 
 ## 4.14 Project/module graph infrastructure already exists
 
-`phalcom-modules/src/graph.rs` already has:
+`telos-modules/src/graph.rs` already has:
 
 - `ReferenceGraph`
 - `SemanticGraph`
@@ -468,39 +468,39 @@ There is no generic parameter declaration in current source. This plan therefore
 - `SemanticEdgeKind::{ModuleInterface, TypeReference, Superclass, ProtocolReference, ConstraintReference, CallbackSignature, AdtReference}`
 - deterministic SCC computation.
 
-`phalcom-modules/src/declaration.rs` already has `DeclarationShellTable`, which predeclares stable declaration identities and realizes semantic SCCs while separately rejecting inheritance cycles.
+`telos-modules/src/declaration.rs` already has `DeclarationShellTable`, which predeclares stable declaration identities and realizes semantic SCCs while separately rejecting inheritance cycles.
 
 Do not create a checker-private project graph.
 
 ## 4.15 Linker semantic graph is not yet declaration-complete
 
-`phalcom-modules/src/linker.rs:300+` currently populates module-interface semantic edges for imports. Declaration-level type/superclass edges are not yet populated from type annotations/declarations.
+`telos-modules/src/linker.rs:300+` currently populates module-interface semantic edges for imports. Declaration-level type/superclass edges are not yet populated from type annotations/declarations.
 
 The semantic workspace may extend a clone of the linked semantic graph with declaration edges; it must use the existing graph types and SCC algorithm.
 
 ## 4.16 Compiler type checking is currently single-program/local
 
-`phalcom-core/src/modules/compile.rs:~513+`, `run_semantic_typecheck`, creates a fresh `TypeStore`, `MapTypeHierarchy`, and `SimpleTypeResolver`, hardcodes core names, scans the supplied one program, and calls `check_program`.
+`telos-core/src/modules/compile.rs:~513+`, `run_semantic_typecheck`, creates a fresh `TypeStore`, `MapTypeHierarchy`, and `SimpleTypeResolver`, hardcodes core names, scans the supplied one program, and calls `check_program`.
 
-`ProgramCompiler::discover_and_link` (`phalcom-core/src/modules/compile.rs:360-450`) links all reachable modules and constructs `CompiledProgram` without invoking project-wide semantic analysis.
+`ProgramCompiler::discover_and_link` (`telos-core/src/modules/compile.rs:360-450`) links all reachable modules and constructs `CompiledProgram` without invoking project-wide semantic analysis.
 
 ## 4.17 CLI check still invokes the one-program helper
 
-`phalcom-core/bin/phalcom/cli.rs:304+`, `cmd_check`, parses one source and calls:
+`telos-core/bin/telos/cli.rs:304+`, `cmd_check`, parses one source and calls:
 
 ```rust
-run_semantic_typecheck(&phalcom_modules::ModuleId::core(), &program)
+run_semantic_typecheck(&telos_modules::ModuleId::core(), &program)
 ```
 
 Its rustdoc still says syntax-only.
 
 ## 4.18 LSP has the adapter but does not publish static semantic diagnostics
 
-`phalcom-lsp/src/diagnostics.rs:35+` already converts `SemanticDiagnostic` into LSP diagnostics.
+`telos-lsp/src/diagnostics.rs:35+` already converts `SemanticDiagnostic` into LSP diagnostics.
 
-`phalcom-lsp/src/backend.rs:306+`, `publish_diagnostics_for`, publishes syntax diagnostics only.
+`telos-lsp/src/backend.rs:306+`, `publish_diagnostics_for`, publishes syntax diagnostics only.
 
-`phalcom-lsp/src/semantic/facts.rs` explicitly says `ValueShape` is an advisory runtime shape and “deliberately not a language type.” Preserve this separate domain.
+`telos-lsp/src/semantic/facts.rs` explicitly says `ValueShape` is an advisory runtime shape and “deliberately not a language type.” Preserve this separate domain.
 
 ## 4.19 Runtime object model is already the source of truth
 
@@ -512,7 +512,7 @@ Its rustdoc still says syntax-only.
 - metaclass inheritance mirrors class inheritance;
 - the tower closes through `Metaclass` / `Metaclass class`.
 
-`phalcom-core/src/heap/class.rs`, `phalcom-core/src/universe/core_classes.rs`, and `Value::class()` implement this model.
+`telos-core/src/heap/class.rs`, `telos-core/src/universe/core_classes.rs`, and `Value::class()` implement this model.
 
 Current semantic work must preserve it. No runtime type-reflection classes are added in this milestone.
 
@@ -640,7 +640,7 @@ Apply the same notice to copied/example versions if they are still retained as a
 No code test. Require repository search after edits:
 
 ```sh
-rg '@protocol\s+class Type|`Type` is a signature-only `Protocol`' docs/spec/typing examples/phalcom-typing
+rg '@protocol\s+class Type|`Type` is a signature-only `Protocol`' docs/spec/typing examples/telos-typing
 ```
 
 Every remaining match must either be in an explicitly superseded historical document or intentionally discussing the history.
@@ -661,17 +661,17 @@ Make every canonical type form have exactly one explicit kind and make applicati
 
 ## Files to modify
 
-- `phalcom-semantic/src/types/kind.rs`
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-semantic/src/types/id.rs` documentation
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/src/lib.rs`
+- `telos-semantic/src/types/kind.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-semantic/src/types/id.rs` documentation
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/src/lib.rs`
 
 ## New file
 
 Recommended:
 
-- `phalcom-semantic/src/types/application.rs`
+- `telos-semantic/src/types/application.rs`
 
 Keep application/kind-check errors out of `store.rs` if the store would otherwise become too large.
 
@@ -913,7 +913,7 @@ Before interning, validate that every child position which semantically expects 
 
 Do not silently admit an unsaturated constructor such as bare `List` as a tuple element type.
 
-## Tests — new `phalcom-semantic/tests/kinds.rs`
+## Tests — new `telos-semantic/tests/kinds.rs`
 
 Required tests:
 
@@ -951,17 +951,17 @@ Give every class/protocol-capable declaration one canonical type-form identity, 
 
 ## New files
 
-- `phalcom-semantic/src/types/parameter.rs`
-- `phalcom-semantic/src/declarations.rs`
+- `telos-semantic/src/types/parameter.rs`
+- `telos-semantic/src/declarations.rs`
 
 ## Files to modify
 
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/src/lib.rs`
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-native-meta/src/types.rs`
-- `phalcom-native-meta/src/universe.rs`
-- `phalcom-semantic/src/types/native.rs`
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/src/lib.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-native-meta/src/types.rs`
+- `telos-native-meta/src/universe.rs`
+- `telos-semantic/src/types/native.rs`
 
 ## 8.1 Type-parameter identity
 
@@ -1061,7 +1061,7 @@ This is intentional architecture-first support, not a claim that generic source 
 
 Add explicit VM-free/native semantic metadata for core type-form signatures.
 
-Recommended additions in `phalcom-native-meta/src/types.rs`:
+Recommended additions in `telos-native-meta/src/types.rs`:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -1103,7 +1103,7 @@ Option<T>     :: Type -> Type
 
 Only add additional generic core declarations when repository semantics already establish them. Do not infer genericity from class names or collection behavior.
 
-This metadata does **not** change runtime class layout or `list.ph` syntax.
+This metadata does **not** change runtime class layout or `list.telos` syntax.
 
 ## 8.5 Bootstrap declaration forms once per semantic store
 
@@ -1127,7 +1127,7 @@ For every universe class:
 
 Non-listed universe classes receive zero parameters and kind `Type`.
 
-## Tests — new `phalcom-semantic/tests/declaration_types.rs`
+## Tests — new `telos-semantic/tests/declaration_types.rs`
 
 Required:
 
@@ -1160,16 +1160,16 @@ Make the semantic engine able to answer two independent questions for an express
 
 ## New file
 
-- `phalcom-semantic/src/types/denotation.rs`
+- `telos-semantic/src/types/denotation.rs`
 
 ## Files to modify
 
-- `phalcom-semantic/src/checker/typed_expr.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/statement.rs`
-- `phalcom-semantic/src/types/mod.rs`
-- `phalcom-semantic/src/lib.rs`
+- `telos-semantic/src/checker/typed_expr.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/statement.rs`
+- `telos-semantic/src/types/mod.rs`
+- `telos-semantic/src/lib.rs`
 
 ## 9.1 Denotation enum
 
@@ -1250,7 +1250,7 @@ Keep convenience methods for callers that only need `.knowledge` if useful.
 
 For:
 
-```phalcom
+```telos
 const t = Int
 ```
 
@@ -1345,7 +1345,7 @@ This exactly matches runtime reality: the receiver of a class-side send is the c
 
 Current checker approximates `super` as `Object`/current nominal type. Replace that model.
 
-Runtime Phalcom semantics keep `self` as receiver and only change lookup start. Static semantics must do the same.
+Runtime Telos semantics keep `self` as receiver and only change lookup start. Static semantics must do the same.
 
 Add:
 
@@ -1366,7 +1366,7 @@ Message-send synthesis detects this marker and asks dispatch resolution to begin
 
 Do not bind `super` as a normal lexical value; the dispatch marker is ephemeral expression semantics.
 
-## Tests — new `phalcom-semantic/tests/denotation.rs`
+## Tests — new `telos-semantic/tests/denotation.rs`
 
 Required:
 
@@ -1396,11 +1396,11 @@ Make the static semantic model reflect the runtime object model’s two dispatch
 
 ## Files to modify
 
-- `phalcom-semantic/src/surface.rs`
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/checker/declaration.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/types/relation.rs`
+- `telos-semantic/src/surface.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/types/relation.rs`
 
 ## 10.1 Split declaration member surfaces by side
 
@@ -1518,7 +1518,7 @@ No `MetaclassType`, no semantic metaclass graph, and no duplicated class objects
 
 When `ReceiverDispatch::Super { defining_class, side }` is present, begin lookup at `hierarchy.superclass(defining_class)`, preserving the receiver’s actual ordinary type/denotation.
 
-## Tests — new `phalcom-semantic/tests/class_side_dispatch.rs`
+## Tests — new `telos-semantic/tests/class_side_dispatch.rs`
 
 Required:
 
@@ -1535,9 +1535,9 @@ Required:
 
 No changes should be required in:
 
-- `phalcom-core/src/heap/class.rs`
-- `phalcom-core/src/universe/core_classes.rs`
-- `phalcom-core/src/value/mod.rs`
+- `telos-core/src/heap/class.rs`
+- `telos-core/src/universe/core_classes.rs`
+- `telos-core/src/value/mod.rs`
 
 If an implementation attempts to modify runtime metaclass wiring to make static checking work, reject the approach.
 
@@ -1551,10 +1551,10 @@ Use already-parsed annotation syntax to construct canonical, kind-checked type f
 
 ## Files to modify
 
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/src/diagnostic.rs`
-- `phalcom-semantic/src/checker/declaration.rs`
-- `phalcom-semantic/src/checker/statement.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/src/diagnostic.rs`
+- `telos-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/statement.rs`
 
 ## 11.1 Separate “resolve a type form” from “resolve a value annotation”
 
@@ -1675,7 +1675,7 @@ type.annotation.unsupported
 
 Diagnostics must contain the source range of the offending origin/argument where the AST provides it.
 
-## Tests — extend `phalcom-semantic/tests/checker.rs` and add `type_annotations.rs`
+## Tests — extend `telos-semantic/tests/checker.rs` and add `type_annotations.rs`
 
 Required:
 
@@ -1700,14 +1700,14 @@ Make applied types semantically useful without cloning declarations/classes or p
 
 ## New file
 
-- `phalcom-semantic/src/types/substitution.rs`
+- `telos-semantic/src/types/substitution.rs`
 
 ## Files to modify
 
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/types/relation.rs`
-- `phalcom-semantic/src/types/constraint.rs` only to reuse/shared helpers, not to merge generic and inference substitutions.
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/types/relation.rs`
+- `telos-semantic/src/types/constraint.rs` only to reuse/shared helpers, not to merge generic and inference substitutions.
 
 ## 12.1 Keep two substitution domains distinct
 
@@ -1847,7 +1847,7 @@ when `Sub` is a subclass of `Super`.
 
 This models the observable class-object value hierarchy consistently with the runtime parallel metaclass rule without reifying semantic metaclasses.
 
-## Tests — new `phalcom-semantic/tests/substitution.rs`
+## Tests — new `telos-semantic/tests/substitution.rs`
 
 Required:
 
@@ -1873,36 +1873,36 @@ Replace one-file ad-hoc environments with one coherent type/kind/declaration uni
 
 ## Existing infrastructure to reuse
 
-- `phalcom-modules::LinkedProgram`
-- `phalcom-modules::ModuleGraphs`
+- `telos-modules::LinkedProgram`
+- `telos-modules::ModuleGraphs`
 - `SemanticGraph`
 - `DeclarationShellTable`
 - `DeclarationId`
 - `ParsedSourceUnit`
-- `phalcom-semantic::SemanticSnapshot`
+- `telos-semantic::SemanticSnapshot`
 
 ## New file
 
-- `phalcom-semantic/src/workspace.rs`
+- `telos-semantic/src/workspace.rs`
 
 Potential additional file:
 
-- `phalcom-semantic/src/resolver.rs` if project-aware resolution would make `types/annotation.rs` too large.
+- `telos-semantic/src/resolver.rs` if project-aware resolution would make `types/annotation.rs` too large.
 
 ## Files to modify
 
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/checker/mod.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/lib.rs`
-- `phalcom-modules/src/resolver.rs`
-- possibly `phalcom-modules/src/source.rs` for parse-once artifact ownership.
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/checker/mod.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/lib.rs`
+- `telos-modules/src/resolver.rs`
+- possibly `telos-modules/src/source.rs` for parse-once artifact ownership.
 
 ## 13.1 Parse source once
 
 Current project discovery loads/parses interfaces through `ModuleResolver::load_interface`, then `ProgramCompiler::discover_and_link` separately reads source text. A shared static checker would otherwise parse every body again.
 
-Introduce a module-layer parsed source artifact, because `phalcom-modules` may depend on `phalcom-ast` while it must not depend on `phalcom-semantic`.
+Introduce a module-layer parsed source artifact, because `telos-modules` may depend on `telos-ast` while it must not depend on `telos-semantic`.
 
 Recommended:
 
@@ -1921,7 +1921,7 @@ pub struct ParsedModuleUnit {
 
 Builtin providers should expose equivalent parsed units where source is available.
 
-`phalcom-semantic::ParsedSourceUnit` may be constructed from this artifact without reparsing. Do not make `phalcom-modules` depend on `phalcom-semantic`.
+`telos-semantic::ParsedSourceUnit` may be constructed from this artifact without reparsing. Do not make `telos-modules` depend on `telos-semantic`.
 
 ## 13.2 Project-aware resolver
 
@@ -2077,7 +2077,7 @@ Options:
 
 There must be one implementation of annotation resolution, surface registration, and body checking.
 
-## Tests — new `phalcom-semantic/tests/workspace.rs`
+## Tests — new `telos-semantic/tests/workspace.rs`
 
 Required fixtures:
 
@@ -2096,7 +2096,7 @@ Required fixtures:
 
 ## Module tests
 
-Extend `phalcom-modules/tests/declaration_shells.rs` only where graph/shell behavior itself changes. Keep semantic typing tests in `phalcom-semantic`.
+Extend `telos-modules/tests/declaration_shells.rs` only where graph/shell behavior itself changes. Keep semantic typing tests in `telos-semantic`.
 
 ## Acceptance criteria
 
@@ -2117,14 +2117,14 @@ Make all compilation entry paths consume the same semantic analysis, and define 
 
 Recommended:
 
-- `phalcom-semantic/src/export.rs`
+- `telos-semantic/src/export.rs`
 
 ## Files to modify
 
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/src/modules/artifact.rs` only as necessary to reference stable semantic metadata
-- `phalcom-core/bin/phalcom/cli.rs`
-- `phalcom-semantic/src/lib.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/modules/artifact.rs` only as necessary to reference stable semantic metadata
+- `telos-core/bin/telos/cli.rs`
+- `telos-semantic/src/lib.rs`
 
 ## 14.1 Introduce analyzed-program seam
 
@@ -2140,12 +2140,12 @@ pub struct AnalyzedProgram {
 }
 ```
 
-This type may live in `phalcom-semantic` or a thin compiler-side wrapper, but dependency direction must remain:
+This type may live in `telos-semantic` or a thin compiler-side wrapper, but dependency direction must remain:
 
 ```text
-phalcom-modules -> no semantic dependency
-phalcom-semantic -> phalcom-modules
-phalcom-core -> phalcom-semantic + phalcom-modules
+telos-modules -> no semantic dependency
+telos-semantic -> telos-modules
+telos-core -> telos-semantic + telos-modules
 ```
 
 `ProgramCompiler` should obtain/consume an analyzed program before producing `CompiledProgram`.
@@ -2196,7 +2196,7 @@ or a better-named `Semantic` variant if compatibility permits.
 
 CLI/LSP rendering can then map ranges against the correct source text.
 
-## 14.5 `phalcom check`
+## 14.5 `telos check`
 
 Update `cmd_check` rustdoc: it is no longer syntax-only.
 
@@ -2215,7 +2215,7 @@ Preserve current text/JSON diagnostic formatting contracts where possible; add m
 
 Raw `TypeId`/`KindId` cannot cross snapshot/store lifetimes.
 
-Define VM-independent structural forms in `phalcom-semantic/src/export.rs`:
+Define VM-independent structural forms in `telos-semantic/src/export.rs`:
 
 ```rust
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2300,7 +2300,7 @@ in this phase.
 - clean linked project compiles.
 - same diagnostic codes as semantic layer are preserved.
 
-### Export tests — `phalcom-semantic/tests/export.rs`
+### Export tests — `telos-semantic/tests/export.rs`
 
 - `Int` exports as stable nominal declaration.
 - `List<Int>` exports structurally.
@@ -2322,14 +2322,14 @@ in this phase.
 
 ## Goal
 
-Make editor static diagnostics consume `phalcom-semantic` while preserving the existing advisory `ValueShape` engine for runtime-shape/editor intelligence.
+Make editor static diagnostics consume `telos-semantic` while preserving the existing advisory `ValueShape` engine for runtime-shape/editor intelligence.
 
 ## Files to modify
 
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-lsp/src/diagnostics.rs`
-- `phalcom-lsp/src/analysis_service.rs`
-- `phalcom-lsp/src/semantic/engine.rs` / snapshot ownership files as appropriate after current inspection
+- `telos-lsp/src/backend.rs`
+- `telos-lsp/src/diagnostics.rs`
+- `telos-lsp/src/analysis_service.rs`
+- `telos-lsp/src/semantic/engine.rs` / snapshot ownership files as appropriate after current inspection
 - LSP integration tests
 
 ## 15.1 Preserve two semantic domains
@@ -2345,14 +2345,14 @@ It continues to answer advisory runtime-shape questions useful for completion/ho
 Static typing comes from:
 
 ```rust
-Arc<phalcom_semantic::SemanticSnapshot>
+Arc<telos_semantic::SemanticSnapshot>
 ```
 
 Initially these may coexist in the LSP worker. Long-term query unification is allowed, but do not fake unification by converting one domain into the other.
 
 ## 15.2 Worker ownership
 
-The LSP’s mutable analysis worker should own rebuilding static semantic workspace state after source/project changes, then publish an immutable `Arc<phalcom_semantic::SemanticSnapshot>`.
+The LSP’s mutable analysis worker should own rebuilding static semantic workspace state after source/project changes, then publish an immutable `Arc<telos_semantic::SemanticSnapshot>`.
 
 Requests must not hold mutable analysis locks while rendering responses.
 
@@ -2433,7 +2433,7 @@ without re-running the checker.
 
 Required integration cases:
 
-1. type mismatch produces `publishDiagnostics` with `source = "phalcom-typecheck"`.
+1. type mismatch produces `publishDiagnostics` with `source = "telos-typecheck"`.
 2. diagnostic code matches semantic code.
 3. fixing mismatch clears static diagnostic.
 4. syntax and static semantic diagnostics can coexist when parse recovery permits.
@@ -2488,7 +2488,7 @@ Because the implementation claims not to modify runtime object semantics, run th
 scripts/test.sh invariants
 ```
 
-Also run `phalcom-core` tests covering:
+Also run `telos-core` tests covering:
 
 - class/metaclass bootstrap;
 - class-side inherited methods;
@@ -2503,10 +2503,10 @@ Any runtime tower regression blocks merge even if static tests pass.
 Required:
 
 ```sh
-cargo test -p phalcom-semantic --tests
-cargo test -p phalcom-modules
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-semantic --tests
+cargo test -p telos-modules
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 Run AST tests because annotation parsing is an important no-syntax-change contract:
@@ -2605,8 +2605,8 @@ Static-analysis performance requirements:
 
 Record before/after timings for:
 
-- `cargo test -p phalcom-semantic --tests`;
-- a representative multi-module `phalcom check` fixture;
+- `cargo test -p telos-semantic --tests`;
+- a representative multi-module `telos check` fixture;
 - LSP open/change analysis benchmark or existing perf counters.
 
 No fixed performance percentage is mandated in this spec; any material regression requires explanation/profiling before merge.
@@ -2641,15 +2641,15 @@ This section is a concrete edit checklist.
 
 **Modify:** supersession note; remove implication that stale `Type` protocol naming remains current.
 
-## `phalcom-semantic/src/types/id.rs`
+## `telos-semantic/src/types/id.rs`
 
 **Modify docs:** redefine `TypeId`, clarify store/snapshot lifetime for all IDs.
 
-## `phalcom-semantic/src/types/kind.rs`
+## `telos-semantic/src/types/kind.rs`
 
 **Modify:** add canonical arrow helper/error representation as appropriate.
 
-## `phalcom-semantic/src/types/store.rs`
+## `telos-semantic/src/types/store.rs`
 
 **Modify heavily:**
 
@@ -2662,47 +2662,47 @@ This section is a concrete edit checklist.
 - canonical kind APIs;
 - type-parameter storage if kept in store.
 
-## `phalcom-semantic/src/types/application.rs` — **new**
+## `telos-semantic/src/types/application.rs` — **new**
 
 **Add:** checked/canonical type-form application and `TypeApplicationError`.
 
-## `phalcom-semantic/src/types/parameter.rs` — **new**
+## `telos-semantic/src/types/parameter.rs` — **new**
 
 **Add:** `TypeParameterOwner`, `TypeParameterData`, `GenericSignature`.
 
-## `phalcom-semantic/src/types/denotation.rs` — **new**
+## `telos-semantic/src/types/denotation.rs` — **new**
 
 **Add:** `SemanticDenotation`, `ValueSemanticFact`, optional receiver-dispatch helper if not kept under checker.
 
-## `phalcom-semantic/src/types/substitution.rs` — **new**
+## `telos-semantic/src/types/substitution.rs` — **new**
 
 **Add:** generic `TypeParameterId -> TypeId` substitution.
 
-## `phalcom-semantic/src/declarations.rs` — **new**
+## `telos-semantic/src/declarations.rs` — **new**
 
 **Add:** `DeclarationTypeInfo`, `DeclarationTypeTable`, registration/bootstrap helpers.
 
-## `phalcom-semantic/src/types/annotation.rs`
+## `telos-semantic/src/types/annotation.rs`
 
 **Modify:** recursive type-form lowering for Application/Tuple/Callable/Union; require proper Type at value-annotation boundary.
 
-## `phalcom-semantic/src/types/native.rs`
+## `telos-semantic/src/types/native.rs`
 
 **Modify:** normalize native Parameter/Applied/Tuple structures through same canonical store and declaration table; stop treating structurally supported metadata as opaque by default.
 
-## `phalcom-semantic/src/types/relation.rs`
+## `telos-semantic/src/types/relation.rs`
 
 **Modify:** proper-kind precondition; invariant generic arguments; class-object subtype relation; hierarchy direct-parent query.
 
-## `phalcom-semantic/src/types/constraint.rs`
+## `telos-semantic/src/types/constraint.rs`
 
 **Modify minimally:** update renamed TypeStore APIs. Keep inference substitution separate from generic substitution.
 
-## `phalcom-semantic/src/checker/typed_expr.rs`
+## `telos-semantic/src/checker/typed_expr.rs`
 
 **Modify:** denotation and receiver-dispatch metadata; constructors/defaults.
 
-## `phalcom-semantic/src/checker/context.rs`
+## `telos-semantic/src/checker/context.rs`
 
 **Modify:**
 
@@ -2712,7 +2712,7 @@ This section is a concrete edit checklist.
 - dispatch through side-aware resolver;
 - remove naive applied-origin fallback.
 
-## `phalcom-semantic/src/checker/expression.rs`
+## `telos-semantic/src/checker/expression.rs`
 
 **Modify:**
 
@@ -2722,100 +2722,100 @@ This section is a concrete edit checklist.
 - migrate collection inference to registered constructor forms + checked application;
 - use `synthesize_typed_expr` whenever denotation must propagate.
 
-## `phalcom-semantic/src/checker/statement.rs`
+## `telos-semantic/src/checker/statement.rs`
 
 **Modify:** preserve denotation in bindings and return typed expression/fact where needed.
 
-## `phalcom-semantic/src/checker/declaration.rs`
+## `telos-semantic/src/checker/declaration.rs`
 
 **Modify:** split surface collection from body checking; use instance/class side; use project declaration table; set checker side per member.
 
-## `phalcom-semantic/src/checker/mod.rs`
+## `telos-semantic/src/checker/mod.rs`
 
 **Modify:** separate reusable surface/body phases; make one-program helper delegate to workspace machinery.
 
-## `phalcom-semantic/src/surface.rs`
+## `telos-semantic/src/surface.rs`
 
 **Modify:** `MemberSurface` + instance/class sides.
 
-## `phalcom-semantic/src/dispatch.rs`
+## `telos-semantic/src/dispatch.rs`
 
 **Modify:** side-aware `DispatchOwner`; inheritance walk; substituted applied views.
 
-## `phalcom-semantic/src/snapshot.rs`
+## `telos-semantic/src/snapshot.rs`
 
 **Modify:** publish declaration type table, hierarchy, diagnostics, semantic graph with same generation/store.
 
-## `phalcom-semantic/src/source.rs`
+## `telos-semantic/src/source.rs`
 
 **Modify only if necessary:** conversion from parse-once module artifact.
 
-## `phalcom-semantic/src/workspace.rs` — **new**
+## `telos-semantic/src/workspace.rs` — **new**
 
 **Add:** project/module analysis coordinator and immutable publication.
 
-## `phalcom-semantic/src/export.rs` — **new**
+## `telos-semantic/src/export.rs` — **new**
 
 **Add:** stable `CompiledTypeRef`, `CompiledKindRef`, parameter-owner representation, exporter.
 
-## `phalcom-semantic/src/diagnostic.rs`
+## `telos-semantic/src/diagnostic.rs`
 
 **Modify:** kind/application diagnostics.
 
-## `phalcom-semantic/src/types/mod.rs` / `phalcom-semantic/src/lib.rs`
+## `telos-semantic/src/types/mod.rs` / `telos-semantic/src/lib.rs`
 
 **Modify:** exports for new canonical semantic APIs only; avoid exposing implementation-only mutable tables unnecessarily.
 
-## `phalcom-native-meta/src/types.rs`
+## `telos-native-meta/src/types.rs`
 
 **Modify:** kind/type-form declaration specs.
 
-## `phalcom-native-meta/src/universe.rs`
+## `telos-native-meta/src/universe.rs`
 
 **Modify:** canonical core generic signature table. Do not change runtime class catalog semantics.
 
-## `phalcom-modules/src/resolver.rs`
+## `telos-modules/src/resolver.rs`
 
 **Modify:** parse-once module cache/API.
 
-## `phalcom-modules/src/source.rs` or suitable existing ownership file
+## `telos-modules/src/source.rs` or suitable existing ownership file
 
 **Potential new/modify:** `ParsedModuleUnit` if not placed in resolver.
 
-## `phalcom-core/src/modules/compile.rs`
+## `telos-core/src/modules/compile.rs`
 
 **Modify heavily:** consume analyzed workspace on every entry path; remove isolated hardcoded checker environment.
 
-## `phalcom-core/src/modules/artifact.rs`
+## `telos-core/src/modules/artifact.rs`
 
 **Modify only if needed:** attach stable exported semantic metadata; never raw IDs.
 
-## `phalcom-core/bin/phalcom/cli.rs`
+## `telos-core/bin/telos/cli.rs`
 
 **Modify:** `check` invokes shared project-aware analyzer and renders module-owned diagnostics; fix stale rustdoc.
 
-## `phalcom-lsp/src/diagnostics.rs`
+## `telos-lsp/src/diagnostics.rs`
 
 **Modify:** real URI ownership for semantic related info.
 
-## `phalcom-lsp/src/backend.rs`
+## `telos-lsp/src/backend.rs`
 
 **Modify:** merge/publish syntax and canonical static semantic diagnostics.
 
-## `phalcom-lsp/src/analysis_service.rs` and semantic worker files
+## `telos-lsp/src/analysis_service.rs` and semantic worker files
 
-**Modify:** maintain/publish `phalcom_semantic::SemanticSnapshot` alongside advisory runtime-shape snapshot.
+**Modify:** maintain/publish `telos_semantic::SemanticSnapshot` alongside advisory runtime-shape snapshot.
 
 ## Explicitly unchanged in this milestone
 
 Unless an unrelated compile refactor forces imports only, do not change runtime semantics in:
 
 ```text
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs  // behavioral logic
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/class.rs
-phalcom-core/src/universe/core_classes.rs
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs  // behavioral logic
+telos-core/src/heap/object.rs
+telos-core/src/heap/class.rs
+telos-core/src/universe/core_classes.rs
 ```
 
 No type/kind runtime heap variants or core classes yet.
@@ -2827,24 +2827,24 @@ No type/kind runtime heap variants or core classes yet.
 Recommended new semantic integration files:
 
 ```text
-phalcom-semantic/tests/kinds.rs
-phalcom-semantic/tests/declaration_types.rs
-phalcom-semantic/tests/denotation.rs
-phalcom-semantic/tests/type_annotations.rs
-phalcom-semantic/tests/class_side_dispatch.rs
-phalcom-semantic/tests/substitution.rs
-phalcom-semantic/tests/workspace.rs
-phalcom-semantic/tests/export.rs
+telos-semantic/tests/kinds.rs
+telos-semantic/tests/declaration_types.rs
+telos-semantic/tests/denotation.rs
+telos-semantic/tests/type_annotations.rs
+telos-semantic/tests/class_side_dispatch.rs
+telos-semantic/tests/substitution.rs
+telos-semantic/tests/workspace.rs
+telos-semantic/tests/export.rs
 ```
 
 Continue running and extending:
 
 ```text
-phalcom-semantic/tests/checker.rs
-phalcom-semantic/tests/phase2_expression_engine.rs
-phalcom-modules/tests/declaration_shells.rs
-existing phalcom-core object-model/class-side tests
-existing phalcom-lsp semantic + diagnostics tests
+telos-semantic/tests/checker.rs
+telos-semantic/tests/phase2_expression_engine.rs
+telos-modules/tests/declaration_shells.rs
+existing telos-core object-model/class-side tests
+existing telos-lsp semantic + diagnostics tests
 ```
 
 Testing philosophy:
@@ -2864,7 +2864,7 @@ Testing philosophy:
 
 Source:
 
-```phalcom
+```telos
 const n = 1
 const c = Int
 ```
@@ -2892,7 +2892,7 @@ List<T :: Type> :: Type -> Type
 
 Annotation:
 
-```phalcom
+```telos
 const xs: List<Int> = [1, 2, 3]
 ```
 
@@ -2946,7 +2946,7 @@ No `Applied` node is interned as a valid form for that application.
 
 Source fixture:
 
-```phalcom
+```telos
 class Parent {
   @class
   make() { ... }
@@ -2977,7 +2977,7 @@ The semantic checker does not create `Child class` TypeData objects just to perf
 
 Inside `Child` class-side member:
 
-```phalcom
+```telos
 super.make()
 ```
 
@@ -3000,14 +3000,14 @@ Expected:
 
 A project module contains:
 
-```phalcom
+```telos
 const x: String = 1
 ```
 
 Expected:
 
 - compiler/CLI semantic diagnostic code is canonical;
-- LSP publishes same code with source `phalcom-typecheck`;
+- LSP publishes same code with source `telos-typecheck`;
 - correcting initializer clears the diagnostic;
 - no editor-only inference path decides the mismatch independently.
 
@@ -3067,7 +3067,7 @@ It must **not** retain semantic `TypeId`/`KindId` from compiler snapshots.
 
 For:
 
-```phalcom
+```telos
 const xs: List<Int> = [1, 2, 3]
 ```
 
@@ -3093,7 +3093,7 @@ Keep changes reviewable. Recommended sequence:
 Verification:
 
 ```sh
-cargo test -p phalcom-semantic --tests
+cargo test -p telos-semantic --tests
 cargo fmt --check
 ```
 
@@ -3229,7 +3229,7 @@ An implementation is complete only when every item below is true.
 - [ ] project/package/module/inline all run shared analyzer.
 - [ ] isolated production `run_semantic_typecheck` removed/delegated.
 - [ ] diagnostics retain module/source ownership.
-- [ ] `phalcom check` docs match behavior.
+- [ ] `telos check` docs match behavior.
 - [ ] stable CompiledTypeRef/CompiledKindRef boundary exists.
 - [ ] exporter rejects inference variables.
 - [ ] raw semantic IDs are not persisted.
@@ -3272,7 +3272,7 @@ An implementation is complete only when every item below is true.
 After this implementation, the source tree should encode this model directly:
 
 ```text
-                           PHALCOM
+                           TELOS
 
        OBJECT / RUNTIME AXIS                SEMANTIC AXIS
        =====================                =============
@@ -3300,27 +3300,27 @@ annotation List<Int>
 And the code-level ownership must remain:
 
 ```text
-phalcom-ast
+telos-ast
     owns syntax
 
-phalcom-modules
+telos-modules
     owns module/declaration identity, linking, dependency graphs, parse/source ownership
 
-phalcom-semantic
+telos-semantic
     owns canonical type forms, kinds, denotation, type relations,
     declaration typing, substitution, checking, semantic snapshots
 
-phalcom-core
+telos-core
     consumes analyzed semantics for compilation and later consumes stable
     exported metadata for runtime reification
 
-phalcom-lsp
-    consumes immutable phalcom-semantic results for static typing while
+telos-lsp
+    consumes immutable telos-semantic results for static typing while
     retaining separate advisory runtime-shape analysis
 ```
 
 The decisive rule for all future work is:
 
-> **Runtime reflection may expose Phalcom’s semantic tower, but it may not define a second one.**
+> **Runtime reflection may expose Telos’s semantic tower, but it may not define a second one.**
 
-Once this milestone is complete, a future runtime-reflection implementation can add ordinary Phalcom descriptor objects for synthetic type forms and kinds while reusing the exact canonical semantics established here. No fundamental type/kind law should need to be redesigned at that stage.
+Once this milestone is complete, a future runtime-reflection implementation can add ordinary Telos descriptor objects for synthetic type forms and kinds while reusing the exact canonical semantics established here. No fundamental type/kind law should need to be redesigned at that stage.

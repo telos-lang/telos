@@ -6,7 +6,7 @@ the historical source directories.
 
 ## Mission and scope
 
-Finish consolidating Phalcom implementation records under
+Finish consolidating Telos implementation records under
 `docs/implementation/` using the established hierarchy:
 
 ```text

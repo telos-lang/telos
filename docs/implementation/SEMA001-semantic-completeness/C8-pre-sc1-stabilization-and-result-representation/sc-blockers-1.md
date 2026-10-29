@@ -1,6 +1,6 @@
-# Phalcom Codebase Review — Post-Universe Unification / Pre-SC-1 & SC-2 Baseline
+# Telos Codebase Review — Post-Universe Unification / Pre-SC-1 & SC-2 Baseline
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Reviewed HEAD:** `1c78f5d23f11865dc5e3d55e15b6f9b48a927bcc`  
 **Date:** 2026-09-01  
 **Primary review areas:** module/package architecture, Universe unification, legacy-core retirement, import/export resolution, semantic bootstrap, type identity, generics, ADT/GADT groundwork, runtime bootstrap, runtime type reflection, SC-1/SC-2 readiness.
@@ -67,11 +67,11 @@ This review was performed against the current repository rather than the older p
 ```text
 source package
     ↓
-phalcom-modules
+telos-modules
     ↓
 linked symbol identity
     ↓
-phalcom-semantic
+telos-semantic
     ↓
 canonical DeclarationId / TypeId
     ↓
@@ -86,8 +86,8 @@ I also compared the implementation against the accepted Universe-unification req
 
 Those requirements explicitly state that:
 
-- `phalcom-modules` must be the sole module/package authority;
-- `phalcom-semantic` must be the sole semantic identity/type authority;
+- `telos-modules` must be the sole module/package authority;
+- `telos-semantic` must be the sole semantic identity/type authority;
 - actual source provenance must be retained;
 - runtime reflection must agree with semantic ownership. 
 
@@ -233,7 +233,7 @@ cargo-features = ["codegen-backend"]
 [profile.dev]
 codegen-backend = "cranelift"
 
-[profile.dev.package.phalcom-core]
+[profile.dev.package.telos-core]
 codegen-backend = "llvm"
 ```
 
@@ -368,7 +368,7 @@ Those are not the same symbol identity.
 
 Consider an explicit selective import from Universe root:
 
-```phalcom
+```telos
 import universe { Int }
 ```
 
@@ -404,7 +404,7 @@ That is exactly the kind of problem that later manifests as:
 
 The intended architecture says:
 
-> `phalcom-modules` owns module meaning and `phalcom-semantic` owns declaration identity; other layers must not reconstruct it. 
+> `telos-modules` owns module meaning and `telos-semantic` owns declaration identity; other layers must not reconstruct it. 
 
 The root overlay is effectively a new version of the old flattening mechanism, only now at the interface layer instead of via `ModuleId::core()`.
 
@@ -498,7 +498,7 @@ The semantic type resolver does not.
 
 A declaration such as:
 
-```phalcom
+```telos
 Behavior
 Metaclass
 Method
@@ -587,7 +587,7 @@ canonical TypeId
         ↓
 base semantic declarations
 
-Universe .ph source
+Universe .telos source
         ↓
 additional enum/behavior semantic information
 ```
@@ -595,7 +595,7 @@ additional enum/behavior semantic information
 rather than:
 
 ```text
-Universe .ph source/module shells
+Universe .telos source/module shells
         ↓
 canonical semantic declarations
         ↓
@@ -712,21 +712,21 @@ This is fundamentally identity-unsafe.
 
 Consider:
 
-```phalcom
+```telos
 class List {
 }
 ```
 
 or:
 
-```phalcom
+```telos
 class Map {
 }
 ```
 
 or:
 
-```phalcom
+```telos
 class Result {
 }
 ```
@@ -790,7 +790,7 @@ as type identity.
 
 Add at least:
 
-```phalcom
+```telos
 class List {}
 class Map {}
 class Option {}
@@ -802,7 +802,7 @@ and assert all have their actual generic arities rather than the builtins' ariti
 
 Also test a genuinely generic shadow:
 
-```phalcom
+```telos
 class List<T, U, V> {}
 ```
 
@@ -818,7 +818,7 @@ which should report 3, not the Universe List arity of 1.
 
 Current canonical source declares:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U {
     match(
         some: |v| v,
@@ -855,7 +855,7 @@ Consequently the declared result `U` is not valid.
 
 Conceptually:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 const y = x.unwrapOr<String>("none")
 ```
@@ -880,7 +880,7 @@ There are three reasonable designs.
 
 #### A. Same-type fallback
 
-```phalcom
+```telos
 unwrapOr(_ default: T) -> T
 ```
 
@@ -888,7 +888,7 @@ This is the conventional and simplest API.
 
 #### B. Union result
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> T | U
 ```
 
@@ -898,7 +898,7 @@ This preserves the existing generic flexibility.
 
 Eventually:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U
     where T <: U
 ```
@@ -911,7 +911,7 @@ For the canonical core API I would use **A** unless there is a strong reason for
 
 This method also contains:
 
-```phalcom
+```telos
 okOr<E>(_ err) -> Result<T, E>
 ```
 
@@ -919,7 +919,7 @@ with no `: E` annotation on `err`.
 
 That should almost certainly be:
 
-```phalcom
+```telos
 okOr<E>(_ err: E) -> Result<T, E>
 ```
 
@@ -965,7 +965,7 @@ Universe path
     → provider node existence only
 ```
 
-The accepted architecture explicitly says `phalcom-modules` owns package `expose` traversal. 
+The accepted architecture explicitly says `telos-modules` owns package `expose` traversal. 
 
 ### Current practical impact
 
@@ -1052,7 +1052,7 @@ target source provider
 
 They should not fundamentally require `ResolvedProjectId`.
 
-Universe should be unusual only in **where its source comes from**, not in how Phalcom import semantics work.
+Universe should be unusual only in **where its source comes from**, not in how Telos import semantics work.
 
 ---
 
@@ -1442,7 +1442,7 @@ The lambda parameters never enter body resolution.
 
 For:
 
-```phalcom
+```telos
 <T> =>> List<T>
 ```
 
@@ -1770,7 +1770,7 @@ The `UniverseSourceProvider` / node graph knows which modules exist and where th
 - generic arity/kinds;
 - inheritance.
 
-### Catalog C — actual `.ph` source
+### Catalog C — actual `.telos` source
 
 The source itself knows:
 
@@ -1931,7 +1931,7 @@ This would immediately expose F-03.
 
 Add user classes:
 
-```phalcom
+```telos
 class List {}
 class Map {}
 class Option {}
@@ -2035,7 +2035,7 @@ This is essential proof that native metadata is an implementation overlay rather
 
 Exercise:
 
-```phalcom
+```telos
 import some.module { Box }
 
 const value: Box<Int> = ...
@@ -2239,7 +2239,7 @@ Bind runtime class identity to canonical semantic metadata.
 
 At minimum:
 
-```phalcom
+```telos
 Option.unwrapOr
 Option.okOr
 ```
@@ -2426,7 +2426,7 @@ illegal identity reconstruction
 
 # 18. Final Architectural Recommendation
 
-Phalcom is close to an important architectural boundary.
+Telos is close to an important architectural boundary.
 
 Before this migration, the biggest problem was obvious:
 
@@ -2459,12 +2459,12 @@ The next cleanup should collapse that into:
                       SOURCE
                         │
                         ▼
-                phalcom-modules
+                telos-modules
                         │
              canonical module identity
                         │
                         ▼
-                phalcom-semantic
+                telos-semantic
                         │
            canonical declaration/type identity
                         │
@@ -2554,7 +2554,7 @@ That is an expected dependency rather than an alarming deficiency.
 
 # 20. Bottom Line
 
-The current codebase is **much closer to the architecture Phalcom needs** than the pre-Universe-unification implementation.
+The current codebase is **much closer to the architecture Telos needs** than the pre-Universe-unification implementation.
 
 I do not see evidence that the migration was fundamentally misguided or needs to be rolled back. Quite the opposite: explicit Universe identity, source-owner modules, canonical TypeIds, generic kinding, exact ADT cases, and owner-aware runtime bootstrap are the right pieces.
 

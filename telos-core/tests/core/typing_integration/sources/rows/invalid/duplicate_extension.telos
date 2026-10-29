@@ -1,0 +1,7 @@
+class RowDuplicateExtensionProbe {
+    @class
+    collides() {
+        let mut result = RowCalculus.tagged({ name: "Telos", tag: "existing" })
+        result
+    }
+}

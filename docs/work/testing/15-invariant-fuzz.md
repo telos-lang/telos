@@ -44,7 +44,7 @@ Constraints keeping generated programs meaningful rather than merely legal:
   luck involved. This is the property that makes fuzzing a cooperative runtime
   far more tractable than fuzzing a preemptive one.
 - **Allocation churn interleaved** so generated programs cross GC thresholds.
-  Run the lane with `PHALCOM_GC_STRESS` on a fraction of seeds; that composition
+  Run the lane with `TELOS_GC_STRESS` on a fraction of seeds; that composition
   is where the deepest bugs are, since it crosses fiber state with collection
   timing.
 
@@ -60,7 +60,7 @@ No expected output. Every assertion is program-independent:
 | F4 | **Resumer chain is acyclic**, and every suspended fiber's resumer is live. |
 | F5 | **`native_reentry_depth == 0`** at top level ([C-INV-2](12-reentrancy-census.md#2-c-inv-2--balance)). |
 | F6 | **Ready queue contains no `Done`/`Failed` fiber** after a drain. |
-| F7 | **Every error is a defined Phalcom error**, never an unwrapped Rust error or an unhandled `todo!()`. |
+| F7 | **Every error is a defined Telos error**, never an unwrapped Rust error or an unhandled `todo!()`. |
 | F8 | **Termination** within a step budget — no infinite drain loop. Budget exceeded is a finding, not a timeout to raise. |
 
 F1 and F7 together are most of the value at the lowest cost. They need no model

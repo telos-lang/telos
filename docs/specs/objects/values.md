@@ -1,13 +1,13 @@
-# Phalcom Language Specification — Values
+# Telos Language Specification — Values
 
 ## Scope
 
-This specification defines the foundational semantics of **values** in Phalcom.
+This specification defines the foundational semantics of **values** in Telos.
 
 It establishes:
 
 - what a value is;
-- what it means for a Phalcom value to be an object;
+- what it means for a Telos value to be an object;
 - the distinction between surface values and internal runtime sentinels;
 - the distinction between semantic objecthood and heap allocation;
 - semantic state versus physical representation;
@@ -44,17 +44,17 @@ product typing.
 
 > **Foundational rule**
 >
-> Every observable Phalcom runtime value is an object in the language-semantic sense. Objecthood does not imply heap allocation, pointer representation, mutable state, or allocation identity.
+> Every observable Telos runtime value is an object in the language-semantic sense. Objecthood does not imply heap allocation, pointer representation, mutable state, or allocation identity.
 
 ---
 
 ## Values
 
-A **value** is the result of evaluating a Phalcom expression or otherwise producing an observable runtime datum according to the language semantics.
+A **value** is the result of evaluating a Telos expression or otherwise producing an observable runtime datum according to the language semantics.
 
 Examples include:
 
-```phalcom
+```telos
 42
 3.14
 true
@@ -77,7 +77,7 @@ A value may be represented by:
 - a compact specialized representation;
 - a representation synthesized only when observation requires it.
 
-None of those implementation choices changes whether the result is a Phalcom value.
+None of those implementation choices changes whether the result is a Telos value.
 
 > **Value invariant**
 >
@@ -87,7 +87,7 @@ None of those implementation choices changes whether the result is a Phalcom val
 
 ## Objects
 
-Every observable Phalcom value participates in the Phalcom object model.
+Every observable Telos value participates in the Telos object model.
 
 Accordingly, every surface value is an **object**.
 
@@ -102,7 +102,7 @@ value
     an observable runtime datum
 
 object
-    a value participating in Phalcom's object semantics
+    a value participating in Telos's object semantics
 
 heap object
     one possible physical realization of an object
@@ -118,9 +118,9 @@ A runtime implementation may use a separate internal category for heap-backed ob
 
 ## Observable and Internal Values
 
-Phalcom distinguishes **surface values** from runtime-only sentinels and implementation state.
+Telos distinguishes **surface values** from runtime-only sentinels and implementation state.
 
-A surface value is a value that may be produced or observed by conforming Phalcom programs.
+A surface value is a value that may be produced or observed by conforming Telos programs.
 
 An implementation may additionally use private runtime values for purposes such as:
 
@@ -135,14 +135,14 @@ Such runtime-private values are not automatically language values.
 
 ### The private `nil` sentinel
 
-Phalcom has no user-visible `nil`, `null`, or `undefined` value.
+Telos has no user-visible `nil`, `null`, or `undefined` value.
 
 An implementation may use an internal `nil`-like sentinel for uninitialized or private runtime state, but that sentinel:
 
 - has no source literal;
 - is not a valid surface result;
 - cannot be produced by user code;
-- cannot be observed by ordinary Phalcom programs;
+- cannot be observed by ordinary Telos programs;
 - must not escape a runtime boundary as though it were a language value.
 
 Absence at the language level is represented by ordinary language constructs such as `Option`, not by the private sentinel.
@@ -289,7 +289,7 @@ Conversely, identity-bearing values must preserve their semantic identity even i
 
 ## Identity
 
-Phalcom uses several distinct notions of identity.
+Telos uses several distinct notions of identity.
 
 They must not be conflated.
 
@@ -329,7 +329,7 @@ For example:
 
 **Allocation identity** means identity derived from the continued existence of one particular runtime allocation.
 
-Allocation identity is not universal in Phalcom.
+Allocation identity is not universal in Telos.
 
 Some categories are explicitly allocation-identity-free.
 
@@ -365,9 +365,9 @@ A runtime may preserve semantic identity through:
 
 ## Exactness
 
-Phalcom defines a general **exactness relation** written:
+Telos defines a general **exactness relation** written:
 
-```phalcom
+```telos
 a === b
 ```
 
@@ -568,13 +568,13 @@ Their exact rules are given by their respective specifications.
 
 ## Surface Absence
 
-Absence in Phalcom is represented by language values, not by a hidden null-like runtime sentinel.
+Absence in Telos is represented by language values, not by a hidden null-like runtime sentinel.
 
 The private runtime `nil` sentinel is not surface absence.
 
 Language-level absence is represented through the ordinary language type/value system. For example, the standard `Option` enum represents presence and absence using associated variants:
 
-```phalcom
+```telos
 Option::Some(42)
 Option::None
 ```
@@ -607,7 +607,7 @@ It does not create a separate language-semantic hierarchy.
 
 An immediate value:
 
-- is still a Phalcom value;
+- is still a Telos value;
 - is still an object;
 - still participates in runtime behavior classification;
 - may still participate in static typing;
@@ -758,7 +758,7 @@ Every surface value participates in runtime object classification.
 
 The detailed meaning of:
 
-```phalcom
+```telos
 value.class
 ```
 
@@ -916,7 +916,7 @@ Canonicalization is legal only if it preserves all language-visible distinctions
 
 ## Optimization Equivalence
 
-Two implementation strategies are **semantically equivalent** when no conforming Phalcom program can distinguish them using defined observations.
+Two implementation strategies are **semantically equivalent** when no conforming Telos program can distinguish them using defined observations.
 
 Valid transformations may include:
 

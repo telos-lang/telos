@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-21  
 **Classification:** architecture/requirements assessment; *not* an approved implementation plan or certification report  
-**Target:** `aureat/phalcom-lang`, branch `feat/artifact-universe-consolidation`  
+**Target:** `aureat/telos-lang`, branch `feat/artifact-universe-consolidation`  
 **Verified remote HEAD:** [`aad6a88db904de04059ee9027240ab168b136c5c`](https://github.com/aureat/phalcom-lang/commit/aad6a88db904de04059ee9027240ab168b136c5c) (GitHub branch API, 2026-10-21 13:36:58 UTC).  
 **Evidence boundary:** Remote GitHub files inspected read-only and two user-uploaded lifecycle documents; no local branch checkout, execution, test, Git working-tree status inspection, or implementation modification. The implementer's clean worktree claim is reported, not independently verified by remote branch inspection.
 
@@ -12,7 +12,7 @@ Retire `PERF003.C2.P8` and proposed `P9` **as active planning identities**, pres
 
 **Principal blocker:** The portable `MethodRecipeV1` row does not independently bind a canonical callable identity to the `Bytecode::Method` / `VariantMethod` installation that consumes it. The current validator proves numerous local properties, but ordinary method-installation identity still needs an operand-tied, sound, bounded CFG dataflow proof. No executable authority should be minted before that proof and all other validation obligations close. In parallel, the detached-closure owner equality has already been incorporated in the reported and inspected T3 groundwork; retain and adversarially test it.
 
-**Critical scope rule:** P3 is an executable *Universe* cutover while `phalcom-core/core/universe` remains source authority until P5; it is **not** general package incremental compilation, artifact auto-discovery/cache policy, registry distribution, or the `packages/universe` source migration.
+**Critical scope rule:** P3 is an executable *Universe* cutover while `telos-core/core/universe` remains source authority until P5; it is **not** general package incremental compilation, artifact auto-discovery/cache policy, registry distribution, or the `packages/universe` source migration.
 
 ## 2. Current evidence, reconciliation and limitations
 
@@ -24,11 +24,11 @@ The uploaded P8 plan records T1 and T2 `IMPLEMENTED / FOCUSED_TESTED`, T3 `PARTI
 
 ### 2.2 Read-only file findings at the pinned HEAD
 
-- `phalcom-core/src/artifact/validate.rs` (~137 KB): real `ExecutableValidationContext`; structural, module, bootstrap, native, primordial, class, prototype/owner, method-recipe, detached-method, operand, stack, CFG, activation, semantic-pool and canonical-root validators. Functions include `validate_executable_image` (line ~330), `validate_detached_methods` (~968), `validate_method_recipes` (~830), `instruction_stack_transfer` (~1548), `validate_prototype_control_flow` (~2098). The validator entry still yields `Result<(), ExecutableValidationError>`; `ValidatedExecutableImage` is defined but should not be treated as minted authority.
-- `phalcom-core/src/artifact/mod.rs`: `canonicalize`, `capture`, `instruction`, `project`, `semantic`, `validate`; **no `materialize` module** at the inspected revision.
-- `phalcom-core/src/artifact/project.rs`: `project_callable_prototype` exhaustively extracts `Callable` and `Chunk` layouts, carries portable frame/parameter/upvalue/source/semantic data, and excludes runtime source IDs and caches. It explicitly declares projection non-authoritative.
-- `phalcom-compiler-artifact/src/executable/mod.rs`: executable DTO families (`compatibility`, `constant`, `image`, `instruction`, `module`, `prototype`, `semantic`, `staging`) and separately numbered executable schema, bytecode, emitter, VM operand/frame, native ABI revisions (all V1). Keep them separately versioned from the compiler-image semantic ABI.
-- `phalcom-core/src/modules/canonical_artifact.rs`: existing P2/P7 deterministic compiler-image writer/loader (`TeloscContainerBuilder`, loaded semantic authority, budgeted reconstruction, atomic transport). P3 should **extend**, not duplicate, this ownership.
+- `telos-core/src/artifact/validate.rs` (~137 KB): real `ExecutableValidationContext`; structural, module, bootstrap, native, primordial, class, prototype/owner, method-recipe, detached-method, operand, stack, CFG, activation, semantic-pool and canonical-root validators. Functions include `validate_executable_image` (line ~330), `validate_detached_methods` (~968), `validate_method_recipes` (~830), `instruction_stack_transfer` (~1548), `validate_prototype_control_flow` (~2098). The validator entry still yields `Result<(), ExecutableValidationError>`; `ValidatedExecutableImage` is defined but should not be treated as minted authority.
+- `telos-core/src/artifact/mod.rs`: `canonicalize`, `capture`, `instruction`, `project`, `semantic`, `validate`; **no `materialize` module** at the inspected revision.
+- `telos-core/src/artifact/project.rs`: `project_callable_prototype` exhaustively extracts `Callable` and `Chunk` layouts, carries portable frame/parameter/upvalue/source/semantic data, and excludes runtime source IDs and caches. It explicitly declares projection non-authoritative.
+- `telos-compiler-artifact/src/executable/mod.rs`: executable DTO families (`compatibility`, `constant`, `image`, `instruction`, `module`, `prototype`, `semantic`, `staging`) and separately numbered executable schema, bytecode, emitter, VM operand/frame, native ABI revisions (all V1). Keep them separately versioned from the compiler-image semantic ABI.
+- `telos-core/src/modules/canonical_artifact.rs`: existing P2/P7 deterministic compiler-image writer/loader (`TeloscContainerBuilder`, loaded semantic authority, budgeted reconstruction, atomic transport). P3 should **extend**, not duplicate, this ownership.
 
 These are targeted file inspections, **not** a full compiler call-graph, all-file diff, build, benchmark, or complete code audit. File-level tasks below distinguish confirmed paths from proposed additions and paths to inspect.
 
@@ -145,7 +145,7 @@ Extend `canonical_artifact.rs` container assembly with required EXECUTABLE and f
 
 ### P3.4 — Fresh VM relocation and GC rooting
 
-Add `phalcom-core/src/artifact/materialize.rs` and, as useful, narrowly-scoped `relocation.rs` and `roots.rs`. Define per-VM relocation maps keyed by validated recipe/prototype identity; allocate class/metaclass/module/callable/method shells prior to cyclic wiring; map primordial identities onto the VM's kernel, not duplicate shells; materialize semantic descriptor pools and fresh empty caches. Root every intermediate allocation using existing GC temporary-root APIs. Reserve all canonical module identities before side effects; stage unpublished state; ensure failures expose no half-registered modules and fresh independent VMs can retry. Confirm exact materializer constant sharing semantics before finalizing P3.2's object-token rules.
+Add `telos-core/src/artifact/materialize.rs` and, as useful, narrowly-scoped `relocation.rs` and `roots.rs`. Define per-VM relocation maps keyed by validated recipe/prototype identity; allocate class/metaclass/module/callable/method shells prior to cyclic wiring; map primordial identities onto the VM's kernel, not duplicate shells; materialize semantic descriptor pools and fresh empty caches. Root every intermediate allocation using existing GC temporary-root APIs. Reserve all canonical module identities before side effects; stage unpublished state; ensure failures expose no half-registered modules and fresh independent VMs can retry. Confirm exact materializer constant sharing semantics before finalizing P3.2's object-token rules.
 
 ### P3.5 — Source-free native and primordial setup
 
@@ -161,7 +161,7 @@ Create one per-VM canonical prototype registry for every non-eager Universe modu
 
 ### P3.8 — Explicit CLI/API and deterministic full build
 
-Add or complete `phalcom artifact build-universe --output <path>` and `phalcom --universe-artifact <path> <user-program>`. Single artifact load, same immutable image for `ProgramCompiler` and VM, no hidden reload or alternate semantic engine. Explicit failure is typed and has a stable nonzero exit status; legacy no-option CLI continues existing source path. Source canonical compilation profile remains Debug while user-facing compiler options behave as before. Do not introduce automatic discovery, registry, distribution or general incremental package policy.
+Add or complete `telos artifact build-universe --output <path>` and `telos --universe-artifact <path> <user-program>`. Single artifact load, same immutable image for `ProgramCompiler` and VM, no hidden reload or alternate semantic engine. Explicit failure is typed and has a stable nonzero exit status; legacy no-option CLI continues existing source path. Source canonical compilation profile remains Debug while user-facing compiler options behave as before. Do not introduce automatic discovery, registry, distribution or general incremental package policy.
 
 ### P3.9 — Behavioral/security certification and closure
 
@@ -173,19 +173,19 @@ Execute full hostile codec/validator/identity/native/profile matrix, source-vs-a
 
 | Path | Planned operation | Ownership rationale |
 |---|---|---|
-| `phalcom-core/src/artifact/validate.rs` | Major revise/split | Complete VM-free CFG, identity, alias, allocation and installation proofs; authoritative private success token |
-| `phalcom-core/src/artifact/mod.rs` | Revise | Register validator and new materialization/relocation modules |
-| `phalcom-core/src/artifact/{capture,canonicalize,instruction,project,semantic}.rs` | Audit and targeted fixes | Existing emitter capture, stable canonicalization, exact provenance producers, full reachable object census |
-| `phalcom-core/src/artifact/materialize.rs` **(new)** | Implement | Per-VM fresh allocations and relocation, GC roots, failure-atomic staging |
-| `phalcom-core/src/artifact/{relocation,roots}.rs` **(optional new)** | Implement if justified | Encapsulate maps and lifetime/root management rather than generic VM redesign |
-| `phalcom-compiler-artifact/src/executable/{image,instruction,prototype,constant,module,semantic,compatibility,staging}.rs` | Audit/revise sparingly | Bounded DTOs and codecs, exhaustive tags/ABI, reference and shape constraints; version only on material contract change |
-| `phalcom-core/src/modules/canonical_artifact.rs` | Extend | P2-loaded authority and atomic full executable build/load; no parallel reader |
-| `phalcom-core/src/modules/{materialize,builtin_materialize}.rs` | Revise | Native module wiring and later import initialization without source |
-| `phalcom-core/src/vm/bootstrap.rs` | Revise | Kernel/native floor split and typed artifact constructor preserving source order |
-| `phalcom-core/src/native/install.rs` | Revise | Stable native descriptor/anchor binding and contract parity |
-| `phalcom-core/src/interpret.rs` | Revise | Canonical late-import dispatch to persisted prototypes, no source fallback |
-| `phalcom-core/bin/phalcom/{cli,main}.rs` | Revise | Explicit commands and shared loaded-image authority |
-| `phalcom-core/src/{bytecode,callable,chunk}.rs` (actual ownership to verify) | Read first; minimal correction only | Concrete execution/constant/stack semantics are verifier's source of truth |
+| `telos-core/src/artifact/validate.rs` | Major revise/split | Complete VM-free CFG, identity, alias, allocation and installation proofs; authoritative private success token |
+| `telos-core/src/artifact/mod.rs` | Revise | Register validator and new materialization/relocation modules |
+| `telos-core/src/artifact/{capture,canonicalize,instruction,project,semantic}.rs` | Audit and targeted fixes | Existing emitter capture, stable canonicalization, exact provenance producers, full reachable object census |
+| `telos-core/src/artifact/materialize.rs` **(new)** | Implement | Per-VM fresh allocations and relocation, GC roots, failure-atomic staging |
+| `telos-core/src/artifact/{relocation,roots}.rs` **(optional new)** | Implement if justified | Encapsulate maps and lifetime/root management rather than generic VM redesign |
+| `telos-compiler-artifact/src/executable/{image,instruction,prototype,constant,module,semantic,compatibility,staging}.rs` | Audit/revise sparingly | Bounded DTOs and codecs, exhaustive tags/ABI, reference and shape constraints; version only on material contract change |
+| `telos-core/src/modules/canonical_artifact.rs` | Extend | P2-loaded authority and atomic full executable build/load; no parallel reader |
+| `telos-core/src/modules/{materialize,builtin_materialize}.rs` | Revise | Native module wiring and later import initialization without source |
+| `telos-core/src/vm/bootstrap.rs` | Revise | Kernel/native floor split and typed artifact constructor preserving source order |
+| `telos-core/src/native/install.rs` | Revise | Stable native descriptor/anchor binding and contract parity |
+| `telos-core/src/interpret.rs` | Revise | Canonical late-import dispatch to persisted prototypes, no source fallback |
+| `telos-core/bin/telos/{cli,main}.rs` | Revise | Explicit commands and shared loaded-image authority |
+| `telos-core/src/{bytecode,callable,chunk}.rs` (actual ownership to verify) | Read first; minimal correction only | Concrete execution/constant/stack semantics are verifier's source of truth |
 | `docs/specs/compiler-artifacts/telosc.md` | Revise | Canonical executable section layout/compatibility/security semantics |
 | `docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/{CHECKPOINT.md,ARTF001.C1.P3-...md}` | Revise/create | New P3 goal/ledger, closure evidence and historical P8 supersession |
 | Legacy `docs/implementation/PERF003-runtime-performance/.../P8/` | Mark superseded | Preserve implementation chronology; never delete proof evidence |
@@ -198,18 +198,18 @@ File names other than those directly inspected derive from the supplied P8 sourc
 
 | Gate | Exact behavior to prove | Representative command/target (implement if absent) |
 |---|---|---|
-| G0 baseline and P2 entry | Clean pinned branch; P2 full exit evidence, compiler-image query roots, source-denied compilation, exact old import accounting | `git status --short`; P2.R4 published full gate manifest and `cargo test -p phalcom-core --test artifact-allocation` |
-| G1 executable codec | 128 opcode tags, operand widths, canonical ordering, all constant/semantic families, overflow/budget limits, roundtrip, deterministic bytes | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact` |
-| G2 validator | Good real Universe image accepted; mutated selector/side/class/variant/signature/native anchor rejected; poisoned CFG joins, local alias, repeated class allocation/recipe installs, cycles, detached wrong-owner, `ReturnNonLocal` mixed routes rejected | New focused `phalcom-core` artifact validator tests; run filtered tests then all relevant target |
+| G0 baseline and P2 entry | Clean pinned branch; P2 full exit evidence, compiler-image query roots, source-denied compilation, exact old import accounting | `git status --short`; P2.R4 published full gate manifest and `cargo test -p telos-core --test artifact-allocation` |
+| G1 executable codec | 128 opcode tags, operand widths, canonical ordering, all constant/semantic families, overflow/budget limits, roundtrip, deterministic bytes | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact` |
+| G2 validator | Good real Universe image accepted; mutated selector/side/class/variant/signature/native anchor rejected; poisoned CFG joins, local alias, repeated class allocation/recipe installs, cycles, detached wrong-owner, `ReturnNonLocal` mixed routes rejected | New focused `telos-core` artifact validator tests; run filtered tests then all relevant target |
 | G3 authority construction | Only full successful verification builds private validated wrapper; structural P7 mismatch, stale ABI, native mismatch, malformed unused recipes never mint authority | New validator/loader negative integration tests |
 | G4 full image publication | Compiler+executable section saved atomically; bad executable leaves previous artifact intact; compiler-only image remains compiler-loadable but VM-rejected | New full-build/loader integration target |
 | G5 GC/relocation | Rooting survives forced collections; no stale handles; shared recipe identity within VM; two separate VMs share only immutable image | New VM artifact relocation tests with forced-GC hooks |
 | G6 eager runtime parity | Native anchors, primordial class/meta identity, fields/None, closures/upvalues, static/ADT/data, generics/traits/reflection/default dispatch, exceptions and initializer order | New source-vs-artifact VM parity integration suites |
 | G7 source-denied process | Process B physically denies provider/root/embedded canonical source; loads artifact, compiles **novel** user code and executes it; Universe parse/analyze/lower/emit counters all zero | Fresh child-process integration harness |
 | G8 deferred import | Import module omitted from eager order; persisted prototype executed once; dependency ordering/errors preserved, zero source access; missing entry typed failure | New later-import integration target |
-| G9 CLI/API | Explicit build/run roundtrip, same loaded Arc for compiler/VM; missing, stale, corrupt artifact fail without fallback; no-option parity | `cargo test -p phalcom-core --test cli-smoke` plus new artifact CLI integration |
+| G9 CLI/API | Explicit build/run roundtrip, same loaded Arc for compiler/VM; missing, stale, corrupt artifact fail without fallback; no-option parity | `cargo test -p telos-core --test cli-smoke` plus new artifact CLI integration |
 | G10 determinism and lifecycle | Two independent fresh builds produce byte-identical artifact, even under varied paths/allocation history; N/N−1 transactional budget and failpoints; clean retry | Two child process builders, loader allocation target, prepublication failpoint tests |
-| G11 broad regression | Relevant semantic/module/core suites and workspace build compile; baseline-known issues classified, no new failures | `cargo check --workspace --all-targets`, `cargo test -p phalcom-modules`, semantic-artifact suites, selected core parity suites; expand based on budget |
+| G11 broad regression | Relevant semantic/module/core suites and workspace build compile; baseline-known issues classified, no new failures | `cargo check --workspace --all-targets`, `cargo test -p telos-modules`, semantic-artifact suites, selected core parity suites; expand based on budget |
 | G12 performance/observability | Measure build vs read/decode/validate vs relocate vs native init vs eager init vs user compilation/execution; report unmodified source startup comparator; do not claim speedup without samples | Dedicated timed fresh processes with reported environment and repetitions |
 
 ### 7.1 Specific adversarial verifier fixtures
@@ -228,16 +228,16 @@ From one `Arc<LoadedUniverseArtifact>`, construct VM A and VM B; compare canonic
 
 ```sh
 # Fast compilation feedback (not acceptance)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib --bin phalcom
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib --bin telos
 
 git diff --check
 
 # Behavioral gates, mandatory after the P3 plan authorizes them
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 ```
 

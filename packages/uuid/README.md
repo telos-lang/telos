@@ -1,13 +1,13 @@
 # UUID
 
-`uuid` is an independent Phalcom package for RFC 9562 UUID values. Its public
+`uuid` is an independent Telos package for RFC 9562 UUID values. Its public
 value is `data UUID`, represented by two immutable, unsigned-range `Int` words.
 No mutable `Bytes` or formatted `String` is stored in a UUID. The words are
 network-order 64-bit fields; the current VM may box values above the signed
 64-bit range, so this package does not promise an unboxed 16-byte runtime
 representation.
 
-```phalcom
+```telos
 from uuid import UUID, UUIDv7Generator
 
 let id = UUID.v7()                         // time-sortable, not strictly monotonic

@@ -27,7 +27,7 @@ single writer / worker owns mutable candidate state
 readers clone Arc and query immutable structures
 ```
 
-**CURRENT:** Phalcom's semantic engine already uses this pattern with `Arc` state, candidate cloning/copy-on-write, and an `RwLock<Arc<SemanticSnapshot>>` publication point. Preserve the coherence property even if storage changes.
+**CURRENT:** Telos's semantic engine already uses this pattern with `Arc` state, candidate cloning/copy-on-write, and an `RwLock<Arc<SemanticSnapshot>>` publication point. Preserve the coherence property even if storage changes.
 
 ## 3. Avoid raw-reference graphs
 

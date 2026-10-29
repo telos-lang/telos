@@ -1,6 +1,6 @@
 # Operational Semantics
 
-Operational semantics describes programs by the computation steps they perform or by their final outcomes. For Phalcom it is the most practical foundation because message dispatch, mutable state, non-local control, modules, and fibers all have operational character.
+Operational semantics describes programs by the computation steps they perform or by their final outcomes. For Telos it is the most practical foundation because message dispatch, mutable state, non-local control, modules, and fibers all have operational character.
 
 ## 1. Big-step semantics
 
@@ -64,7 +64,7 @@ Do not define send as "call VM dispatch." Expose semantic stages.
 
 For:
 
-```phalcom
+```telos
 receiver.foo(a, label: b)
 ```
 
@@ -122,7 +122,7 @@ invoke(doesNotUnderstand, receiver, [message], σ) ⇓ o; σ'
 ...
 ```
 
-The exact Phalcom dNU contract should be substituted here. The critical point is that miss is an explicit semantic branch, not a Rust `None` accidentally converted into a generic VM error.
+The exact Telos dNU contract should be substituted here. The critical point is that miss is an explicit semantic branch, not a Rust `None` accidentally converted into a generic VM error.
 
 ## 6. Access denial
 

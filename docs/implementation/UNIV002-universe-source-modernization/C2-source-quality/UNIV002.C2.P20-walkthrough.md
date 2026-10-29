@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one comment above `Iso.inverse` in
-`packages/universe/src/functional/optics.ph`:
+`packages/universe/src/functional/optics.telos`:
 
 ```telos
 /// Exchanges the forward and backward callbacks.
@@ -26,9 +26,9 @@ comment does not claim those callbacks obey round-trip laws.
   reflection import, module ownership, and generic identity are unchanged.
 - Exact diff review and scoped `git diff --check` passed. No tests were run
   because no executable source changed.
-- Independent comparison against MOD1 confirmed 174 matching `.ph` paths,
+- Independent comparison against MOD1 confirmed 174 matching `.telos` paths,
   with no additions or removals and eighteen changed hashes. The current
-  `functional/optics.ph` hash is
+  `functional/optics.telos` hash is
   `57f4a4b83a914259e7d4f77beb32fa25792b5f3d211eee7b7e19753db8b7e44e`.
 - Source commit: `a66c51f84f50dc2476a36836cdd057e7849cb492`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime remains

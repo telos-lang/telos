@@ -6,7 +6,7 @@
 
 **Architecture:** `DatabaseKey` derives stable identity from reflected property and strategy metadata. `ExampleCodec` serializes complete semantic examples and optional failure origins into a validated versioned payload. `MemoryDatabase` and `DirectoryDatabase` implement one typed protocol; the directory implementation stores one bounded atomically replaced file per key and treats corruption as a recoverable cache miss.
 
-**Tech Stack:** Phalcom source, Python source/static verifiers, ZIP/SHA-256 checkpoint tooling.
+**Tech Stack:** Telos source, Python source/static verifiers, ZIP/SHA-256 checkpoint tooling.
 
 ## Global Constraints
 
@@ -15,9 +15,9 @@
 - Type annotations remain reflective metadata, not runtime dispatch or enforcement.
 - Database failures, stale examples, corruption, invalid replay, and overrun remain cache/search conditions, never property counterexamples.
 - Persist only semantic examples and source-aware metadata; never serialize `toString` output as the authoritative record.
-- Use current Phalcom syntax and `_`-prefix implementation-only top-level names.
-- Run real Phalcom tests only when a `phalcom` executable is available; otherwise report source/static verification separately.
-- The final artifact is the complete project archive `phalcom-hypothesis-phase-08-database.zip`.
+- Use current Telos syntax and `_`-prefix implementation-only top-level names.
+- Run real Telos tests only when a `telos` executable is available; otherwise report source/static verification separately.
+- The final artifact is the complete project archive `telos-hypothesis-phase-08-database.zip`.
 
 ---
 
@@ -25,22 +25,22 @@
 
 **Files:**
 - Create: `scripts/verify_phase08.py`
-- Create: `tests/database/key_stability.ph`
-- Create: `tests/database/memory_database.ph`
-- Create: `tests/database/codec_roundtrip.ph`
-- Create: `tests/database/corruption_recovery.ph`
-- Create: `tests/database/atomic_replace.ph`
-- Create: `tests/database/retention_limits.ph`
-- Create: `tests/database/process_reuse.ph`
-- Create: `tests/database/stale_replay.ph`
+- Create: `tests/database/key_stability.telos`
+- Create: `tests/database/memory_database.telos`
+- Create: `tests/database/codec_roundtrip.telos`
+- Create: `tests/database/corruption_recovery.telos`
+- Create: `tests/database/atomic_replace.telos`
+- Create: `tests/database/retention_limits.telos`
+- Create: `tests/database/process_reuse.telos`
+- Create: `tests/database/stale_replay.telos`
 
 **Interfaces:**
 - Consumes: Phase 07 project tree and checkpoint protocol.
-- Produces: an eight-check source verifier and executable Phalcom acceptance fixtures covering every Phase 08 requirement.
+- Produces: an eight-check source verifier and executable Telos acceptance fixtures covering every Phase 08 requirement.
 
 - [ ] **Step 1: Write fixtures that name the intended API**
 
-```phalcom
+```telos
 const key = DatabaseKey.create(
   package: #hypothesisTests,
   module: #databaseProperties,
@@ -83,19 +83,19 @@ python3 -m py_compile scripts/verify_phase08.py
 python3 scripts/verify_phase08.py
 ```
 
-Expected: one fixture-existence check may pass; all implementation checks fail because `src/database/*.ph` are placeholders.
+Expected: one fixture-existence check may pass; all implementation checks fail because `src/database/*.telos` are placeholders.
 
 ---
 
 ### Task 2: Typed Key, Protocol, and Memory Database
 
 **Files:**
-- Replace: `src/database/key.ph`
-- Replace: `src/database/database.ph`
-- Replace: `src/database/memory.ph`
-- Modify: `src/_internal/fingerprints.ph`
-- Test: `tests/database/key_stability.ph`
-- Test: `tests/database/memory_database.ph`
+- Replace: `src/database/key.telos`
+- Replace: `src/database/database.telos`
+- Replace: `src/database/memory.telos`
+- Modify: `src/_internal/fingerprints.telos`
+- Test: `tests/database/key_stability.telos`
+- Test: `tests/database/memory_database.telos`
 
 **Interfaces:**
 - Consumes: `PropertyId`, strategy `fingerprint`, `Example`, `FailureOrigin`.
@@ -103,7 +103,7 @@ Expected: one fixture-existence check may pass; all implementation checks fail b
 
 - [ ] **Step 1: Implement immutable key identity**
 
-```phalcom
+```telos
 @data
 @immutable
 class DatabaseKey {
@@ -123,7 +123,7 @@ class DatabaseKey {
 
 - [ ] **Step 2: Implement the protocol and record model**
 
-```phalcom
+```telos
 protocol ExampleDatabase {
   fetch(key: DatabaseKey) -> List<Example>
   save(
@@ -162,9 +162,9 @@ Expected: key/protocol and memory checks pass; codec, directory, runner, and fa�
 ### Task 3: Versioned Semantic Example Codec
 
 **Files:**
-- Replace: `src/database/codec.ph`
-- Modify: `src/database/database.ph`
-- Test: `tests/database/codec_roundtrip.ph`
+- Replace: `src/database/codec.telos`
+- Modify: `src/database/database.telos`
+- Test: `tests/database/codec_roundtrip.telos`
 
 **Interfaces:**
 - Consumes: `DatabaseKey`, `_DatabaseRecord`, all `Choice` variants, `Span`, `Example`, `FailureOrigin`.
@@ -172,10 +172,10 @@ Expected: key/protocol and memory checks pass; codec, directory, runner, and fa�
 
 - [ ] **Step 1: Define the format constants and cursor helpers**
 
-```phalcom
+```telos
 class ExampleCodec {
   @class
-  magic -> String => "PHALCOM-HYPOTHESIS-DB"
+  magic -> String => "TELOS-HYPOTHESIS-DB"
 
   @class
   schemaVersion -> Int => 1
@@ -203,10 +203,10 @@ Expected: codec check passes; directory, runner, and façade checks remain red.
 ### Task 4: Atomic Directory Database
 
 **Files:**
-- Replace: `src/database/directory.ph`
-- Test: `tests/database/corruption_recovery.ph`
-- Test: `tests/database/atomic_replace.ph`
-- Test: `tests/database/retention_limits.ph`
+- Replace: `src/database/directory.telos`
+- Test: `tests/database/corruption_recovery.telos`
+- Test: `tests/database/atomic_replace.telos`
+- Test: `tests/database/retention_limits.telos`
 
 **Interfaces:**
 - Consumes: `ExampleCodec`, `_DatabaseRecord`, `DatabaseKey`.
@@ -214,7 +214,7 @@ Expected: codec check passes; directory, runner, and façade checks remain red.
 
 - [ ] **Step 1: Implement filesystem isolation**
 
-```phalcom
+```telos
 protocol _DatabaseFileSystem {
   read(path: Any) -> Result<Bytes, Error>
   createDirectories(path: Any) -> Result<None, Error>
@@ -248,15 +248,15 @@ Expected: directory check passes; runner and façade checks remain red.
 ### Task 5: Runner Integration and Ownership Migration
 
 **Files:**
-- Modify: `src/property/discovery.ph`
-- Modify: `src/property/runner.ph`
-- Modify: `src/core/settings.ph`
-- Modify: `src/hypothesis.ph`
-- Modify: `src/_internal/legacy_adapter.ph`
-- Modify: `src/_internal/phase01_surface.ph`
-- Modify: `tests/integration/package_loads.ph`
-- Test: `tests/database/process_reuse.ph`
-- Test: `tests/database/stale_replay.ph`
+- Modify: `src/property/discovery.telos`
+- Modify: `src/property/runner.telos`
+- Modify: `src/core/settings.telos`
+- Modify: `src/hypothesis.telos`
+- Modify: `src/_internal/legacy_adapter.telos`
+- Modify: `src/_internal/phase01_surface.telos`
+- Modify: `tests/integration/package_loads.telos`
+- Test: `tests/database/process_reuse.telos`
+- Test: `tests/database/stale_replay.telos`
 
 **Interfaces:**
 - Consumes: `DatabaseKey`, `ExampleDatabase`, `MemoryDatabase`, `DirectoryDatabase`.
@@ -306,9 +306,9 @@ Expected: all green. If an inherited verifier hard-codes obsolete database owner
 - Update: `TEST-RESULTS.md`
 - Replace: `docs/database.md`
 - Update: `docs/extension-api.md`
-- Update: `phalcom.toml`
+- Update: `telos.toml`
 - Update: `SHA256SUMS`
-- Create: `phalcom-hypothesis-phase-08-database.zip`
+- Create: `telos-hypothesis-phase-08-database.zip`
 
 **Interfaces:**
 - Consumes: completed Phase 08 tree and all verifier output.
@@ -316,7 +316,7 @@ Expected: all green. If an inherited verifier hard-codes obsolete database owner
 
 - [ ] **Step 1: Document behavior and limitations**
 
-Document key invalidation, atomic replacement, corruption quarantine, retention limits, last-writer-wins concurrency, and cache-failure semantics. State explicitly whether a `phalcom` executable was available.
+Document key invalidation, atomic replacement, corruption quarantine, retention limits, last-writer-wins concurrency, and cache-failure semantics. State explicitly whether a `telos` executable was available.
 
 - [ ] **Step 2: Set checkpoint metadata**
 
@@ -334,4 +334,4 @@ Run Python compilation, Phase 01–08 verifiers, import checks, placeholder/priv
 
 Create the full ZIP, extract it into a separate directory, run ZIP integrity, checksums, and every verifier against the extracted tree.
 
-Expected final archive: `phalcom-hypothesis-phase-08-database.zip`.
+Expected final archive: `telos-hypothesis-phase-08-database.zip`.

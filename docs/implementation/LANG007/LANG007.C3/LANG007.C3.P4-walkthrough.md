@@ -25,7 +25,7 @@ not part of this documentation update. These checkpoint, incident, and
 walkthrough documentation updates are uncommitted.
 
 The T13 certification result is incomplete: the one authorized full workspace
-test retry lost its command session after reporting the `phalcom-core --lib`
+test retry lost its command session after reporting the `telos-core --lib`
 target (157 run, 155 passed, 2 failed), with no final Cargo exit summary or
 later target results captured. The repeated exact selectors confirm each
 failure individually; their classifications and the remaining G6 command
@@ -62,7 +62,7 @@ Before delivery, the following focused checks were recorded as passing:
   each.
 - Generic Closure-context control and nested match/`if` expected-`Option::None`
   semantic control: 1/1 each.
-- `cargo check -p phalcom-semantic` and `cargo check -p phalcom-core` with
+- `cargo check -p telos-semantic` and `cargo check -p telos-core` with
   `RUSTFLAGS=''`: passed.
 
 The canonical corpus comparison is **not** accepted:
@@ -82,8 +82,8 @@ respectively. Do not treat the enclosing `corpus::errors` selector as a pass.
 The exact pinned commands were:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::option -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::errors -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::option -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::errors -- --exact
 ```
 
 The current-tree trace identified an unapplied higher-kinded `List` refinement
@@ -101,13 +101,13 @@ guard test, and existing pure transfer matrix. No workspace or release suite
 was run. The no-Closure compiler test passed 1/1 with an explicit Closure
 control; the natural `Result.transpose()` execution test passed 1/1; and the
 focused `Bytes.fromList` iteration test passed 1/1. `corpus::option` includes
-`option_filter.ph` and passed 1/1. Together with the previously recorded parser,
+`option_filter.telos` and passed 1/1. Together with the previously recorded parser,
 branch-flow, expected-result, and Closure-isolation controls, these satisfy
 the focused INC-C3-19 acceptance evidence. `corpus::errors` remains a
 baseline-blocked enclosing selector, not a pass.
 
 The separate `corpus::bytes` selector failed 1/1 during semantic compilation
-of `bytes_equality_and_keys.ph` with `type.generic.underconstrained`. That
+of `bytes_equality_and_keys.telos` with `type.generic.underconstrained`. That
 fixture contains no `is`/`is!` predicate; the direct `Bytes.fromList` test
 passes. This is recorded as unclear/nonblocking for INC-C3-19, not as a
 confirmed baseline and not as a reason to alter generic inference.
@@ -208,13 +208,13 @@ certification was run. A workspace-wide `cargo fmt --all -- --check` attempt
 reported formatting differences in numerous unchanged files across other
 crates; a targeted `rustfmt --check` over all eight modified Rust files showed
 only pre-existing formatting suggestions in unchanged sections of
-`phalcom-semantic/tests/semantic/impls/targets.rs`. The newly modified lines
+`telos-semantic/tests/semantic/impls/targets.rs`. The newly modified lines
 were clean, and no broad formatting rewrite was applied.
 
 ## T7.6 — Canonical source/evaluator catalog
 
 Added `canonical_universe_intrinsic_type_members_match_evaluator_catalog` in
-`phalcom-semantic/tests/semantic/incremental/type_members.rs`. It checks the
+`telos-semantic/tests/semantic/incremental/type_members.rs`. It checks the
 actual canonical Universe bootstrap products bidirectionally against
 `IntrinsicTypeOperation::ALL`: unique source member per evaluator, canonical
 owner/selector identity, parameter/result kinds, and no intrinsic source
@@ -354,7 +354,7 @@ Map-to-Map behavior remains unchanged; Record and labeled Tuple sources may
 also contribute labeled entries to Map. Do not narrow the shared runtime
 labeled-lane primitive, fabricate a row, use `Dynamic`, or introduce a second
 row solver. The legacy PASS fixture
-`phalcom-core/tests/fixtures/language/collections/labeled_spread_record_map.ph`
+`telos-core/tests/fixtures/language/collections/labeled_spread_record_map.telos`
 must be split/migrated: preserve positive labeled-Tuple-to-Record and
 Map-to-Map coverage, and add direct Map-to-Record rejection coverage for both
 a binding and literal. T8.5 is now IMPLEMENTED / FOCUSED_TESTED under this
@@ -370,13 +370,13 @@ Focused evidence: semantic `record_spread` selected/passed 3/3; the exact
 passed 1/1. Core `static_labeled_sources_spread_into_record_and_collections`
 passed 1/1 for Record/Tuple-to-Record and Record/Tuple/Map-to-Map runtime
 behavior. The migrated fixture
-`labeled_spread_record_map.ph` was run directly through `./target/debug/phalcom`
+`labeled_spread_record_map.telos` was run directly through `./target/debug/telos`
 and matched its updated expected output. The existing Map expansion test
 passed 1/1, retaining Map-to-Map and duplicate-key behavior. The aggregate
 `collections` lane fails before this fixture when
-`boundedness_take_bounds_unbounded.ph` reaches the inherited
+`boundedness_take_bounds_unbounded.telos` reaches the inherited
 `TakeIterator.toList` runtime error; `collections_literals_negative` fails in
-the unrelated `map_key_eq_mutates_same_map_during_overwrite_rejected.ph`
+the unrelated `map_key_eq_mutates_same_map_during_overwrite_rejected.telos`
 fixture with `type.generic.underconstrained`. These aggregate failures are not
 claimed as T8.5 evidence or classified as baselines.
 
@@ -445,8 +445,8 @@ tests, and lowering source without rerunning selectors:
 | Proof/dependency capture | Same known-receiver selector asserts canonical Iterable owner/selector, `TraitDispatchSite::Evidenced`, guarded rule/source identity, exact subject/ref, nested Exact Iterator proof, and guarded/nested conformance plus trait-surface dependencies. |
 | Exact lowering projection without proof search | `ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence` — 1/1 PASS; compiles the analyzed source and compares the complete Exact semantic selection to the entry module's `TraitInvocationSpec` at the same source range. `semantic_lowering.rs:1338` clones the already selected `Evidenced` product; `:1523` projects Exact iteration evidence. Existing `trait_evidenced_default_and_witness_execute_without_target_installation` also exercises an exact default at runtime. |
 | Derived lowering projection without proof search | Same new selector — 1/1 PASS; compares the complete GuardedRule Derived selection, including nested Exact evidence, to the lowered spec at the `receiver.toList` range. Ordinary lowering clones the selected product at `semantic_lowering.rs:1338`; the Exact/Derived iteration paths at `:1523`/`:1552` likewise project supplied evidence and do not call a resolver. |
-| `cargo check -p phalcom-semantic` | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic` — PASS; one existing `apply_type_form_with_arena` dead-code warning. |
-| `cargo check -p phalcom-core` | `env RUSTFLAGS= RUSTC_WRAPPER= cargo check -p phalcom-core` — PASS; same existing dead-code warning. |
+| `cargo check -p telos-semantic` | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic` — PASS; one existing `apply_type_form_with_arena` dead-code warning. |
+| `cargo check -p telos-core` | `env RUSTFLAGS= RUSTC_WRAPPER= cargo check -p telos-core` — PASS; same existing dead-code warning. |
 
 The §13 focused matrix is satisfied and supervisor-reviewed; stop at the
 architect ruling §15 boundary. G5 collection aggregates remain
@@ -465,7 +465,7 @@ plan P4.R1; it does not change T13's focused matrix or certify G5/G6. Priority
 - The first `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace` attempt
   stopped at the AST integration target with three stale test-oracle failures;
   the focused AST oracle and snapshot corrections are committed. One authorized
-  full retry progressed to `phalcom-core --lib` and reported 157 tests, 155
+  full retry progressed to `telos-core --lib` and reported 157 tests, 155
   passed, 2 failed. The process session was lost before a final Cargo exit
   summary; no later workspace target results or workspace-wide total are
   claimed. Exact serial selectors confirmed the two failures:
@@ -486,11 +486,11 @@ plan P4.R1; it does not change T13's focused matrix or certify G5/G6. Priority
   workspace formatting drift (5,263 output lines). Six identified P4-authored
   Rust hunk blocks received only localized rustfmt-equivalent edits. Targeted
   `rustfmt --edition 2024 --check` over
-  `phalcom-ast/src/parser.rs`, `phalcom-core/src/compiler/lib/patterns.rs`,
-  `phalcom-core/src/compiler/lib/scope.rs`,
-  `phalcom-core/src/modules/compile.rs`,
-  `phalcom-core/src/modules/semantic_lowering.rs`, and
-  `phalcom-core/tests/core/language/data_e2e.rs` then passed. The workspace
+  `telos-ast/src/parser.rs`, `telos-core/src/compiler/lib/patterns.rs`,
+  `telos-core/src/compiler/lib/scope.rs`,
+  `telos-core/src/modules/compile.rs`,
+  `telos-core/src/modules/semantic_lowering.rs`, and
+  `telos-core/tests/core/language/data_e2e.rs` then passed. The workspace
   format gate remains unpassed; no broad formatting was applied.
 - Global `git diff --check` exited 2 only on six trailing-whitespace lines in
   the preserved user edit `docs/__unstructured__/Untitled 1.md`; it was not

@@ -4,7 +4,7 @@
 
 Use this reference when a typing proposal sounds plausible but its inputs, outputs, or safety claim are vague. A type checker is an executable procedure for semantic judgments. Formalization is useful because it forces hidden assumptions—scope, expected type, effects, subtyping, recovery, dynamic boundaries—to become explicit.
 
-The goal is not to prove all of Phalcom sound at once. Phalcom is dynamic-first and includes reflection/native boundaries. The goal is to state **scoped guarantees** precisely enough that implementation and tests can preserve them.
+The goal is not to prove all of Telos sound at once. Telos is dynamic-first and includes reflection/native boundaries. The goal is to state **scoped guarantees** precisely enough that implementation and tests can preserve them.
 
 ## 1. Judgments are typed interfaces to semantic questions
 
@@ -42,7 +42,7 @@ A checker implementation may return diagnostics and recovery values, but the nor
 
 ## 2. What belongs in the context?
 
-A mathematical paper often writes one `Γ`. A production Phalcom implementation should use explicit semantic components rather than a single string map.
+A mathematical paper often writes one `Γ`. A production Telos implementation should use explicit semantic components rather than a single string map.
 
 A conceptual context can be decomposed as:
 
@@ -194,7 +194,7 @@ For a block with parameters `x1...xn` and expected callable type `(A1...An) -> R
 Γ ⊢ |x1,...,xn| { body } ⇐ (A1,...,An) -> R
 ```
 
-Phalcom block semantics may include non-local return, mutation, throw, or yield; those belong in a separate computation/effect component if the type system tracks them. See `effects-control-and-computation-types.md`.
+Telos block semantics may include non-local return, mutation, throw, or yield; those belong in a separate computation/effect component if the type system tracks them. See `effects-control-and-computation-types.md`.
 
 ### Why blocks often check better than synthesize
 
@@ -254,9 +254,9 @@ Independent assumptions may be reordered mathematically. Runtime evaluation orde
 
 ### Contraction
 
-Ordinary Phalcom value bindings are reusable; the type system is not currently linear by default. A future affine/linear capability system would require revisiting this assumption.
+Ordinary Telos value bindings are reusable; the type system is not currently linear by default. A future affine/linear capability system would require revisiting this assumption.
 
-## 8. Preservation and progress, scoped for dynamic Phalcom
+## 8. Preservation and progress, scoped for dynamic Telos
 
 Classic type safety is often decomposed as:
 
@@ -273,7 +273,7 @@ Classic type safety is often decomposed as:
 
 A closed well-typed expression is either a value or can take a semantic step.
 
-Phalcom has dynamic sends, reflection, native boundaries, thrown errors, and future gradual escapes. A global theorem like "well-typed programs never get stuck" may be false or too broad.
+Telos has dynamic sends, reflection, native boundaries, thrown errors, and future gradual escapes. A global theorem like "well-typed programs never get stuck" may be false or too broad.
 
 Instead define a safety envelope, for example:
 
@@ -286,7 +286,7 @@ This theorem is useful because it identifies exactly what must be proven by:
 - cache invalidation;
 - native trust specifications.
 
-The exact Phalcom theorem must follow ratified semantics.
+The exact Telos theorem must follow ratified semantics.
 
 ## 9. Soundness, completeness, precision, usefulness
 
@@ -323,7 +323,7 @@ Similarly, parser recovery can create missing nodes. A missing annotation is a s
 
 Suppose:
 
-```phalcom
+```telos
 choose(flag: Bool, x: Int, y: String) {
   if flag {
     return x
@@ -427,9 +427,9 @@ For every new typing rule, ask:
 ## 16. Competency questions
 
 1. Why is `Γ ⊢ e ⇒ T` different from `Γ ⊢ e ⇐ T` in implementation, not just notation?
-2. Give a Phalcom form that benefits from checking mode because it lacks enough information to synthesize.
+2. Give a Telos form that benefits from checking mode because it lacks enough information to synthesize.
 3. Why does substitution require owner-qualified type-parameter identity?
-4. State a useful scoped safety theorem for sends in checked Phalcom code.
+4. State a useful scoped safety theorem for sends in checked Telos code.
 5. Why is a compiler `ErrorType` not automatically top or bottom?
 6. What does algorithmic completeness mean relative to a declarative subtyping relation?
 7. Which context inputs would make a cached block-checking result stale?

@@ -27,8 +27,8 @@ fn create_synthetic_registry(reg_root: &Path) {
             format!("[package]\nname = \"math\"\nnamespace = \"math\"\nversion = \"{version}\"\n\n[lib]\n"),
         )
         .unwrap();
-        fs::write(rel_dir.join("src/package.ph"), "// math package root\n").unwrap();
-        fs::write(rel_dir.join("src/lib.ph"), "public fn version() -> String { \"math\" }\n").unwrap();
+        fs::write(rel_dir.join("src/.telos"), "// math package root\n").unwrap();
+        fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String { \"math\" }\n").unwrap();
         archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string()
     };
 
@@ -53,8 +53,8 @@ fn append_registry_release(reg_root: &Path, version: &str, _cksum: &str) {
         format!("[package]\nname = \"math\"\nnamespace = \"math\"\nversion = \"{version}\"\n\n[lib]\n"),
     )
     .unwrap();
-    fs::write(rel_dir.join("src/package.ph"), "// math package root\n").unwrap();
-    fs::write(rel_dir.join("src/lib.ph"), "public fn version() -> String { \"math\" }\n").unwrap();
+    fs::write(rel_dir.join("src/.telos"), "// math package root\n").unwrap();
+    fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String { \"math\" }\n").unwrap();
     let actual_dig = archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string();
 
     let index_file = reg_root.join("index/math.json");
@@ -218,6 +218,6 @@ fn fetch_pre_materializes_dependencies_into_local_cache() {
     let mut entries = fs::read_dir(&pkg_cache_dir).unwrap();
     let mat_dir = entries.next().expect("cached digest entry").unwrap().path();
     assert!(mat_dir.join("Archon.toml").is_file());
-    assert!(mat_dir.join("src/package.ph").is_file());
+    assert!(mat_dir.join("src/.telos").is_file());
     assert!(mat_dir.join(".archon-source.json").is_file());
 }

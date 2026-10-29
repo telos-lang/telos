@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.any`
+# Telos Type Algebra Registry — `type.any`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.any`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the semantic laws of `Any`, Phalcom's top proper type.
+This file defines the semantic laws of `Any`, Telos's top proper type.
 
 `Any` is the supertype of every proper type. It must not be confused with unknown solver state, an unresolved inference variable, dynamic typing, or lack of evidence. Those are epistemic or implementation concepts; `Any` is an ordinary semantic type with a precise place in the subtype order.
 
@@ -21,7 +21,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0200)
 @name(type.any.kind)
 AnyKind {

@@ -23,7 +23,7 @@ prepared_against_revision: 683e05640a845f0c19ef53af91027139df38d012
 > **Primary executor:** GPT-5.6 Luna High/Extra High or equivalent implementation agent  
 > **Architectural authority:** this plan plus the accepted C6 specifications and any recorded consultation amendments  
 > **Audit basis:** `LANG005.C6.P5-full-implementation-audit.md`  
-> **Prepared against:** `aureat/phalcom-lang`, branch `main`, revision `683e05640a845f0c19ef53af91027139df38d012`
+> **Prepared against:** `aureat/telos-lang`, branch `main`, revision `683e05640a845f0c19ef53af91027139df38d012`
 
 ---
 
@@ -51,7 +51,7 @@ This plan is corrective work inside the existing `LANG005.C6` checkpoint. It doe
 
 ## 1. Goal
 
-Repair the reopened P5 defects so Phalcom has one semantically authoritative stateful-iteration model across `for`, positional `*` expansion, iterator adapters, collection conveniences, active regression fixtures, current-facing documentation, and P5 completion records.
+Repair the reopened P5 defects so Telos has one semantically authoritative stateful-iteration model across `for`, positional `*` expansion, iterator adapters, collection conveniences, active regression fixtures, current-facing documentation, and P5 completion records.
 
 ---
 
@@ -77,7 +77,7 @@ This plan consumes the currently reserved-but-not-materialized `LANG005.C6.P6` s
 ### 3.1 Prepared revision
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 683e05640a845f0c19ef53af91027139df38d012
 audit revision: b7a73454c742e64973f4729ab577d91a2166238a
@@ -94,7 +94,7 @@ Repository investigation established:
 - the checkpoint still names P5 as the latest completed plan even though the audit requires P5 to be treated as reopened/partial;
 - P5 walkthrough/handoff remain written against `revision: local-head` and contain claims contradicted by live source.
 
-Planning inspection was source-based. No Rust or Phalcom test suite was executed during planning. The implementation agent owns the baseline/focused commands prescribed below.
+Planning inspection was source-based. No Rust or Telos test suite was executed during planning. The implementation agent owns the baseline/focused commands prescribed below.
 
 > Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
 
@@ -106,7 +106,7 @@ The following audit findings were directly reconfirmed at `683e0564...`:
 |---|---|
 | `P5-AUD-001` | `compiler/lib/expr.rs::compile_positional_expansion` still falls back to ordinary `iterator` / `next` getter sends when lowering metadata is missing. |
 | `P5-AUD-002` | `modules/compile.rs` roots runtime trait environments for `analysis.for_iteration_lanes` but has no equivalent positional-expansion root walk. |
-| `P5-AUD-003` | `iterator_laws.ph` still erases `FlatMapIterator`, `FlattenIterator`, `StrictZipIterator`, and `IndexedIterator` items to `Dynamic`; `ChainIterator` has no equal-item constraint. |
+| `P5-AUD-003` | `iterator_laws.telos` still erases `FlatMapIterator`, `FlattenIterator`, `StrictZipIterator`, and `IndexedIterator` items to `Dynamic`; `ChainIterator` has no equal-item constraint. |
 | `P5-AUD-004` | reusable collection classes still lack the required direct eager `map`, `map(indexed:)`, `filter`, `flatMap`, and concrete `isEmpty` surface. |
 | `P5-AUD-005` | semantic iteration publication still requires `Item` normalization to yield `TypeId`, while `Tuple` and `RefRange` publish `Item = Dynamic`. |
 | `P5-AUD-006` | single-lane `for` still retains the original `None` after `Dup` + `JumpIfNone`; scope teardown does not pop it. |
@@ -186,57 +186,57 @@ docs/specs/objects/impl.md
 ### Exact source paths
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/impls.rs
 
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/boundedness.rs
-phalcom-core/src/typing/environment.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/boundedness.rs
+telos-core/src/typing/environment.rs
 
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/list.ph
-phalcom-core/core/universe/src/collections/set.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/range.ph
-phalcom-core/core/universe/src/collections/bytes.ph
-phalcom-core/core/universe/src/scalar/string.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/list.telos
+telos-core/core/universe/src/collections/set.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/range.telos
+telos-core/core/universe/src/collections/bytes.telos
+telos-core/core/universe/src/scalar/string.telos
 
-examples/sheetcalc/src/grid/ref.ph
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref.telos
+examples/sheetcalc/src/grid/ref-range.telos
 ```
 
 ### Exact test/corpus paths
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-semantic/tests/semantic/capabilities/iteration.rs
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/README.md
+telos-semantic/tests/semantic/capabilities/iteration.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 
-phalcom-core/tests/README.md
-phalcom-core/tests/core/language/iteration.rs
-phalcom-core/tests/core/language/derived_conformance.rs
-phalcom-core/tests/core/collections/outgoing_packs.rs
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
-phalcom-core/tests/core/language/corpus.rs
-phalcom-core/tests/fixtures/language/MANIFEST.md
+telos-core/tests/README.md
+telos-core/tests/core/language/iteration.rs
+telos-core/tests/core/language/derived_conformance.rs
+telos-core/tests/core/collections/outgoing_packs.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/MANIFEST.md
 
-phalcom-core/tests/fixtures/language/collections/range_cursor_protocol_direct.ph
-phalcom-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.ph
-phalcom-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.ph
-phalcom-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.ph
+telos-core/tests/fixtures/language/collections/range_cursor_protocol_direct.telos
+telos-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.telos
+telos-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.telos
+telos-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.telos
 ```
 
 Avoid broad exploration unless evidence makes it necessary.
@@ -259,7 +259,7 @@ Canonical implicit iteration is established through `Iterable` conformance and t
 
 Conceptually:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -372,7 +372,7 @@ Preserve the substantial P5 work that is already correct.
 | lowering requirement spec | `ForIterationRequirementSpec` | semantic lowering | no runtime trait proof search |
 | `for` lowering | `compiler/lib/loops.rs` | compiler | selected requirements only |
 | positional Tuple/Unit fast lane | `PackTryExpandTuplePositionals`, `ListTryExpandTuplePositionals` | compiler/VM | product-only, not conformance proof |
-| stateful iterator library | `collections/iterator_laws.ph` | Universe source | ordinary traced objects |
+| stateful iterator library | `collections/iterator_laws.telos` | Universe source | ordinary traced objects |
 | runtime taxonomy | `Object -> Collection -> concrete collections` | native/runtime class graph | `Collection` does not imply `Iterable` |
 | Map canonical item | `(key: K, value: V)` | Map/iterator conformance | direct Map iteration is entry iteration |
 | boundedness | `compiler/boundedness.rs` | compiler heuristic | conservative; not a trait solver |
@@ -652,33 +652,33 @@ Do not:
 
 ### 11.1 Expected semantic source areas
 
-- `phalcom-semantic/src/checker/analysis.rs` — iteration product item knowledge.
-- `phalcom-semantic/src/checker/iteration.rs` — Dynamic Item normalization and fail-closed shared proof.
-- `phalcom-semantic/src/checker/call.rs` — expansion resolution failure publication/diagnostic.
-- `phalcom-semantic/src/checker/expression.rs` — list/tuple spread resolution failure publication.
-- `phalcom-semantic/src/db/fingerprint.rs` — hash `TypeKnowledge` rather than unconditional item `TypeId`.
+- `telos-semantic/src/checker/analysis.rs` — iteration product item knowledge.
+- `telos-semantic/src/checker/iteration.rs` — Dynamic Item normalization and fail-closed shared proof.
+- `telos-semantic/src/checker/call.rs` — expansion resolution failure publication/diagnostic.
+- `telos-semantic/src/checker/expression.rs` — list/tuple spread resolution failure publication.
+- `telos-semantic/src/db/fingerprint.rs` — hash `TypeKnowledge` rather than unconditional item `TypeId`.
 - possibly a small diagnostic helper/error enum path — only if current checker conventions require it.
 
 ### 11.2 Expected compiler/lowering areas
 
-- `phalcom-core/src/modules/semantic_lowering.rs` — remove/replace unused item `TypeId` from executable iteration specs.
-- `phalcom-core/src/modules/compile.rs` — shared runtime trait-root collection for implicit iteration sites.
-- `phalcom-core/src/compiler/lib/expr.rs` — delete dynamic expansion fallback.
-- `phalcom-core/src/compiler/lib/loops.rs` — natural-exhaustion stack cleanup.
-- `phalcom-core/src/compiler/lib/error.rs` — internal missing-metadata error if no suitable existing variant exists.
-- `phalcom-core/src/typing/environment.rs` — **read/instrument only by default**; global erasure semantics are not automatically rewritten.
+- `telos-core/src/modules/semantic_lowering.rs` — remove/replace unused item `TypeId` from executable iteration specs.
+- `telos-core/src/modules/compile.rs` — shared runtime trait-root collection for implicit iteration sites.
+- `telos-core/src/compiler/lib/expr.rs` — delete dynamic expansion fallback.
+- `telos-core/src/compiler/lib/loops.rs` — natural-exhaustion stack cleanup.
+- `telos-core/src/compiler/lib/error.rs` — internal missing-metadata error if no suitable existing variant exists.
+- `telos-core/src/typing/environment.rs` — **read/instrument only by default**; global erasure semantics are not automatically rewritten.
 
 ### 11.3 Expected Universe source
 
-- `collections/iterator_laws.ph` — typed adapter signatures/constraints.
-- `collections/list.ph`
-- `collections/set.ph`
-- `collections/map.ph`
-- `collections/tuple.ph`
-- `collections/range.ph`
-- `collections/bytes.ph`
-- possibly `scalar/string.ph` only for stale comments or typed surfaces affected by shared defaults.
-- `examples/sheetcalc/src/grid/ref-range.ph` — precise Ref item type.
+- `collections/iterator_laws.telos` — typed adapter signatures/constraints.
+- `collections/list.telos`
+- `collections/set.telos`
+- `collections/map.telos`
+- `collections/tuple.telos`
+- `collections/range.telos`
+- `collections/bytes.telos`
+- possibly `scalar/string.telos` only for stale comments or typed surfaces affected by shared defaults.
+- `examples/sheetcalc/src/grid/ref-range.telos` — precise Ref item type.
 
 ### 11.4 Expected tests
 
@@ -903,7 +903,7 @@ Do **not** run during ordinary build steps:
 ```text
 cargo test --workspace
 cargo clippy --workspace
-full phalcom-core integration binary without filter
+full telos-core integration binary without filter
 all language-corpus lanes
 unrelated examples
 unrelated semantic golden suites
@@ -1080,28 +1080,28 @@ Close the architectural half of `P5-AUD-005`: allow a canonically proven Iterabl
 **Read:**
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/types/{evidence,projection}.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/types/{evidence,projection}.rs
+telos-semantic/src/db/fingerprint.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/db/fingerprint.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/iteration.rs
-phalcom-core/tests/core/language/iteration.rs
+telos-semantic/tests/semantic/capabilities/iteration.rs
+telos-core/tests/core/language/iteration.rs
 ```
 
 ### Required implementation shape
@@ -1218,8 +1218,8 @@ Required semantic assertions:
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration tuple -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration tuple -- --nocapture
 ```
 
 If the exact core filter selects zero tests, list `language::iteration` and use the narrow matching name.
@@ -1265,7 +1265,7 @@ Close the RefRange half of `P5-AUD-005` without unnecessarily routing a homogene
 
 ### Consumes
 
-- `examples/sheetcalc/src/grid/ref.ph::Ref`;
+- `examples/sheetcalc/src/grid/ref.telos::Ref`;
 - canonical Iterator/Iterable law.
 
 ### Produces
@@ -1283,14 +1283,14 @@ using the live module-qualified/import spelling.
 **Read:**
 
 ```text
-examples/sheetcalc/src/grid/ref.ph
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref.telos
+examples/sheetcalc/src/grid/ref-range.telos
 ```
 
 **Modify:**
 
 ```text
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref-range.telos
 ```
 
 **Tests:**
@@ -1376,19 +1376,19 @@ Close `P5-AUD-001` and restore one definition of canonical implicit iterability.
 **Read/Modify:**
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs          # only if needed
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/iteration.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs          # only if needed
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/iteration.rs
-phalcom-core/tests/core/collections/outgoing_packs.rs
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-semantic/tests/semantic/capabilities/iteration.rs
+telos-core/tests/core/collections/outgoing_packs.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
 ### Required implementation shape
@@ -1514,16 +1514,16 @@ P6-CV-12
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs positional_spread -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs_completion non_iterable_star_operand -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs positional_spread -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs_completion non_iterable_star_operand -- --nocapture
 ```
 
 Then, at coherent T3 completion:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs_completion
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs_completion
 ```
 
 ### Tests explicitly deferred
@@ -1578,16 +1578,16 @@ Close `P5-AUD-002` and make exact/derived generic expansion execution independen
 **Read/Modify:**
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs    # verification/minor factoring only
-phalcom-core/src/typing/environment.rs           # read/instrument by default
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs    # verification/minor factoring only
+telos-core/src/typing/environment.rs           # read/instrument by default
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/core/collections/outgoing_packs.rs
-phalcom-core/tests/core/language/derived_conformance.rs
+telos-core/tests/core/collections/outgoing_packs.rs
+telos-core/tests/core/language/derived_conformance.rs
 ```
 
 ### Required implementation shape
@@ -1657,8 +1657,8 @@ At least one case must use a selected generic/derived conformance with impl bind
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs generic_spread -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::derived_conformance -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs generic_spread -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::derived_conformance -- --nocapture
 ```
 
 Run the exact newly added expansion environment test by name.
@@ -1709,21 +1709,21 @@ Close `P5-AUD-006` without changing loop semantics.
 **Read:**
 
 ```text
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/scope.rs
 relevant jump/break helpers
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/loops.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/iteration.rs
+telos-core/tests/core/language/iteration.rs
 iteration disassembly helpers if appropriate
 ```
 
@@ -1795,13 +1795,13 @@ Also retain/extend break/continue capture tests.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration <new-stack-test-name> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration <new-stack-test-name> -- --nocapture
 ```
 
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration
 ```
 
 ### Tests explicitly deferred
@@ -1832,13 +1832,13 @@ Prove semantic authority, Dynamic Item publication, fail-closed expansion, evide
 Run:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::derived_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs_completion
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs_completion
 ```
 
 Expected:
@@ -1888,14 +1888,14 @@ Close `P5-AUD-003`: make the source-authored adapter state machines tell the sam
 **Read/Modify:**
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
 ```
 
 **Read for syntax examples:**
 
 ```text
-phalcom-core/core/universe/src/option/option.ph
-phalcom-core/core/universe/src/errors/result.ph
+telos-core/core/universe/src/option/option.telos
+telos-core/core/universe/src/errors/result.telos
 current generic constraint specs/tests
 ```
 
@@ -1911,7 +1911,7 @@ Every generic adapter whose body calls `.next` through a type parameter must hav
 
 Conceptually:
 
-```phalcom
+```telos
 class MappedIterator<I, U>
   where I |= Iterator
 { ... }
@@ -2074,9 +2074,9 @@ Start with exact new semantic test names.
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator_negative
 ```
 
 If the live adapter stateful test module exists under the core binary, run its exact filter as well.
@@ -2134,18 +2134,18 @@ isEmpty
 **Modify expected:**
 
 ```text
-phalcom-core/core/universe/src/collections/list.ph
-phalcom-core/core/universe/src/collections/set.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/range.ph
-phalcom-core/core/universe/src/collections/bytes.ph
+telos-core/core/universe/src/collections/list.telos
+telos-core/core/universe/src/collections/set.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/range.telos
+telos-core/core/universe/src/collections/bytes.telos
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.ph
+telos-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.telos
 additional direct eager filter/flatMap/indexed fixtures or focused core tests
 ```
 
@@ -2155,7 +2155,7 @@ Use thin forwarding only.
 
 Conceptually:
 
-```phalcom
+```telos
 map<U>(_ f: (Item) -> U) {
   self.iterator.map(f).toList
 }
@@ -2177,7 +2177,7 @@ Use exact accepted typing/current method syntax per class.
 
 For sources with exact size semantics:
 
-```phalcom
+```telos
 isEmpty { self.size == 0 }
 ```
 
@@ -2233,9 +2233,9 @@ let pipeline = source.iter.map { calls += 1; ... }
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus collections
 ```
 
 Run bytes/range-specific exact tests only if those files changed in behavior beyond wrappers.
@@ -2287,7 +2287,7 @@ Close `P5-AUD-009` without inventing heterogeneous tuple conformance theory.
 **Read/Modify as needed:**
 
 ```text
-phalcom-core/core/universe/src/collections/tuple.ph
+telos-core/core/universe/src/collections/tuple.telos
 docs/specs/iterator.md
 ```
 
@@ -2309,7 +2309,7 @@ The existing general structure may remain if it already satisfies:
 
 Dynamic calls:
 
-```phalcom
+```telos
 tuple.at(i).iterator
 storedIterator.next
 ```
@@ -2357,7 +2357,7 @@ This test makes the distinction intentional rather than accidental.
 Run the exact Tuple zipped tests plus:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
 ```
 
 only if the relevant fixture lives there.
@@ -2390,12 +2390,12 @@ Prove the repaired iterator type contracts, eager/lazy split, lifecycle, and Tup
 Run:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus collections
 ```
 
 Expected:
@@ -2442,17 +2442,17 @@ Close `P5-AUD-007`: make current acceptance tests test the current architecture 
 **Modify at minimum:**
 
 ```text
-phalcom-core/tests/fixtures/language/collections/range_cursor_protocol_direct.ph
-phalcom-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.ph
-phalcom-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.ph
-phalcom-core/tests/fixtures/language/MANIFEST.md
-phalcom-core/tests/core/language/corpus.rs comments
+telos-core/tests/fixtures/language/collections/range_cursor_protocol_direct.telos
+telos-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.telos
+telos-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.telos
+telos-core/tests/fixtures/language/MANIFEST.md
+telos-core/tests/core/language/corpus.rs comments
 ```
 
 **Retain/strengthen:**
 
 ```text
-phalcom-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.ph
+telos-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.telos
 ```
 
 ### Required implementation shape
@@ -2541,10 +2541,10 @@ P6-CV-31
 Run affected lanes only:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus collections
 ```
 
 Add negative lanes only if T9 edits their fixtures.
@@ -2573,20 +2573,20 @@ Record corpus migration at gate level, not each fixture edit.
 Run the current repository targets:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration_disasm
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration_disasm
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration_negative
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator_negative
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus sequence_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus sequence_negative
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus collections
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus bytes
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus bytes
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
 ```
 
 Expected:
@@ -2633,12 +2633,12 @@ docs/guide/collections.md
 docs/guide/control-flow.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md
 
-phalcom-ast/src/ast.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/dispatch.rs
+telos-ast/src/ast.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
 
-phalcom-core/tests/core/language/corpus.rs
-phalcom-core/tests/fixtures/language/MANIFEST.md
+telos-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/MANIFEST.md
 relevant agent/language overlay files
 ```
 
@@ -2689,15 +2689,15 @@ Do not rename unrelated user-visible APIs just for terminology.
 Run a classified search over at least:
 
 ```text
-phalcom-core/src
-phalcom-core/core/universe/src
-phalcom-semantic/src
-phalcom-native-meta/src
-phalcom-modules/src
-phalcom-ast/src
-phalcom-lsp/src
+telos-core/src
+telos-core/core/universe/src
+telos-semantic/src
+telos-native-meta/src
+telos-modules/src
+telos-ast/src
+telos-lsp/src
 examples
-phalcom-core/tests/fixtures
+telos-core/tests/fixtures
 docs/specs
 docs/spec/current
 docs/guide
@@ -2934,40 +2934,40 @@ Run:
 
 ```sh
 # Semantic authority
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
 
 # Core canonical iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::derived_conformance
 
 # Positional expansion
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_outgoing_packs_completion
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_outgoing_packs_completion
 
 # Current affected corpus
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration_disasm
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iterator_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus sequence_negative
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus collections
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus bytes
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration_disasm
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iterator_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus sequence_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus bytes
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
 
 # Affected crates/tooling
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-native-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-native-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp
 ```
 
-If `phalcom-lsp` package naming has mechanically changed, use the live package name.
+If `telos-lsp` package naming has mechanically changed, use the live package name.
 
 Also run:
 

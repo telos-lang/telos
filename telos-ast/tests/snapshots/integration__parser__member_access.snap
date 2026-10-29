@@ -1,0 +1,45 @@
+---
+source: telos-ast/tests/parser.rs
+expression: "parse(\"x.y\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Expr {
+            expr: GetProperty(
+                GetPropertyExpr {
+                    object: Var {
+                        value: "x",
+                        range: CopyRange {
+                            start: 0,
+                            end: 1,
+                        },
+                    },
+                    property: "y",
+                    property_range: Some(
+                        CopyRange {
+                            start: 2,
+                            end: 3,
+                        },
+                    ),
+                    interpolation_site: None,
+                    range: CopyRange {
+                        start: 0,
+                        end: 3,
+                    },
+                },
+            ),
+            range: CopyRange {
+                start: 0,
+                end: 3,
+            },
+        },
+    ],
+}

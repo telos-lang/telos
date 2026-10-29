@@ -36,7 +36,7 @@ test interpreted that wording as compile-time rejection.
 
 All three examples compile and have zero conditional invocation products:
 
-```phalcom
+```telos
 Complex(true, false) + Complex(false, true)
 Complex(1, 2) / Complex(3, 4)
 Complex(1, 2).compare(Complex(3, 4))
@@ -50,7 +50,7 @@ The diagnostic run compiled these examples; it did not execute them.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex::complex_component_capabilities_reject_unsupported_arithmetic -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex::complex_component_capabilities_reject_unsupported_arithmetic -- --exact --nocapture
 ```
 
 One selected test fails, listing all three accepted examples and zero conditional

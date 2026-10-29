@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C5.P1
 supersedes: null
 prepared: 2026-09-15
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: 3a2dcbd49fa7548337b52e9562cab4f8582741e4
 repository_baseline_commit: "chore: synchronize accumulated workspace changes"
 intended_repository_path: docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-associated-projection-formation-normalization-and-evidence-hardening-plan.md
@@ -21,7 +21,7 @@ next_plan: LANG005.C5.P3
 
 # LANG005.C5.P2 — Associated Projection Formation, Normalization, and Evidence Hardening
 
-> **For agentic workers:** this plan is deliberately written for GPT-5.6 Luna as the primary implementer under the repository's Luna workflow. Follow `AGENTS.md`, `docs/workflow/luna-implementer-prompt.md`, and `docs/workflow/shared-consultation-escalation-protocol.md`. If the Superpowers workflow is available in the execution environment, use `superpowers:subagent-driven-development` or `superpowers:executing-plans` as appropriate, but this Phalcom plan and checkpoint remain the architecture authority.
+> **For agentic workers:** this plan is deliberately written for GPT-5.6 Luna as the primary implementer under the repository's Luna workflow. Follow `AGENTS.md`, `docs/workflow/luna-implementer-prompt.md`, and `docs/workflow/shared-consultation-escalation-protocol.md`. If the Superpowers workflow is available in the execution environment, use `superpowers:subagent-driven-development` or `superpowers:executing-plans` as appropriate, but this Telos plan and checkpoint remain the architecture authority.
 >
 > **Planning verification note:** this plan was prepared by re-auditing the pushed `main` tree at `3a2dcbd49fa7548337b52e9562cab4f8582741e4` and reconciling it with the C5 checkpoint/guidance and P1 walkthrough/handoff. The planning session did **not** rerun Cargo tests. Test results cited as inherited baseline evidence come from the completed P1 records; T0 requires Luna to establish the live execution baseline.
 
@@ -29,7 +29,7 @@ next_plan: LANG005.C5.P3
 
 **Architecture:** associated projections become canonical type-graph nodes carried by `TypeId`, keyed semantically by subject + trait application/context + `AssociatedTypeRequirementId`. Structural type substitution/materialization rewrites the projection's constituent types but never solves the projection. A dedicated semantic normalizer uses three authority modes—abstract trait context, source conformance binding plan, and exact `ConformanceEvidence`—and preserves non-success proof states instead of collapsing them to `Dynamic`. P1's source `ImplId`, associated binding plan, exact associated map, and singular conformance completeness remain the authoritative spine.
 
-**Tech stack:** Rust workspace; `phalcom-ast`; `phalcom-semantic`; semantic DB/snapshot/query infrastructure; `phalcom-lsp`/source-index projection as required; `phalcom-core` only as a compile-time consumer check unless P2 semantic products force a direct lowering adaptation.
+**Tech stack:** Rust workspace; `telos-ast`; `telos-semantic`; semantic DB/snapshot/query infrastructure; `telos-lsp`/source-index projection as required; `telos-core` only as a compile-time consumer check unless P2 semantic products force a direct lowering adaptation.
 
 **Primary specification:** `docs/specs/objects/traits.md`
 
@@ -47,7 +47,7 @@ The implementer may adapt local mechanics to the live repository, but must not r
 - adapt private helper names, local module factoring, imports, and mechanically drifted signatures without consultation;
 - preserve all `INV-*` invariants below;
 - do not infer architecture from a failing test when the accepted specification/checkpoint says otherwise;
-- do not use compiler/runtime/LSP convenience as justification for moving canonical semantic authority out of `phalcom-semantic`;
+- do not use compiler/runtime/LSP convenience as justification for moving canonical semantic authority out of `telos-semantic`;
 - do not broaden P2 into the explicitly deferred visibility/private-authority design lane;
 - do not broaden P2 into C6 generic trait assumptions;
 - follow the verification budget instead of running broad suites reflexively;
@@ -114,7 +114,7 @@ P2 advances but does not close the full C5 checkpoint. P3 remains responsible fo
 ## 3.1 Prepared baseline
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   3a2dcbd49fa7548337b52e9562cab4f8582741e4
 commit:     chore: synchronize accumulated workspace changes
@@ -128,7 +128,7 @@ The pushed `main` revision above was verified during planning. It is one synchro
 
 ### Workflow and state
 
-- root `AGENTS.md` places canonical language/type/name/proof authority in `phalcom-semantic` and requires compiler/runtime/LSP consumers to consume canonical products rather than reconstruct them;
+- root `AGENTS.md` places canonical language/type/name/proof authority in `telos-semantic` and requires compiler/runtime/LSP consumers to consume canonical products rather than reconstruct them;
 - `AGENTS.md` requires narrow BUILD testing, one serious correction for a repeated semantic failure, and immediate consultation for architectural failure;
 - the checkpoint record is the shared durable state authority;
 - the current C5 checkpoint still records the older `e515219...` planning baseline and `active_plan: null`; T0 must re-ground it for P2 without rewriting historical P1 evidence as though it had been collected at the new revision;
@@ -207,7 +207,7 @@ There is no associated projection node.
 
 Because ordinary nested type nodes store child `TypeId`s, a projection represented only as an outer `TypeTerm` cannot naturally represent:
 
-```phalcom
+```telos
 Option<Self::Item>
 (Self::Key, Self::Value)
 { current: Self::Item }
@@ -300,44 +300,44 @@ Then read only the effective object/type/callable specs referenced by that file 
 At minimum, inspect the live versions of:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/metadata/
-phalcom-semantic/src/export.rs
-phalcom-lsp/
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/
+telos-semantic/src/source_index/
+telos-semantic/src/metadata/
+telos-semantic/src/export.rs
+telos-lsp/
 ```
 
 ## 4.5 Test architecture
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
-phalcom-semantic/tests/semantic/incremental/db.rs
-phalcom-semantic/tests/semantic/integration/
-phalcom-ast/tests/trait_syntax.rs
-phalcom-ast/tests/integration/
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/incremental/db.rs
+telos-semantic/tests/semantic/integration/
+telos-ast/tests/trait_syntax.rs
+telos-ast/tests/integration/
+telos-core/tests/README.md
 ```
 
-Do not broadly inspect `phalcom-core` runtime tests unless a P2 task actually changes lowering/runtime code.
+Do not broadly inspect `telos-core` runtime tests unless a P2 task actually changes lowering/runtime code.
 
 ---
 
@@ -623,7 +623,7 @@ projection(
 
 P2 should permit contextual projection in binding RHS types, e.g.:
 
-```phalcom
+```telos
 trait Collection {
   type Element
   type Sequence
@@ -767,8 +767,8 @@ The `Item` token in `Self::Item` maps to `SemanticTargetId::AssociatedType(requi
 
 ## 8.1 Owns
 
-- `phalcom-ast`: lossless syntax/ranges, not trait proof.
-- `phalcom-semantic` trait/conformance layer: requirement identity, source plan, exact evidence, completeness, projection authority.
+- `telos-ast`: lossless syntax/ranges, not trait proof.
+- `telos-semantic` trait/conformance layer: requirement identity, source plan, exact evidence, completeness, projection authority.
 - semantic type layer: canonical projection node, structural traversal, safe relation/presentation behavior.
 - DB/snapshot layer: query cache/dependencies/fingerprints/replacement.
 - source-index/editor semantic layer: occurrence → canonical associated target.
@@ -937,65 +937,65 @@ P2 preserves landed private/conformance-local-`via` behavior and does not absorb
 
 ### Syntax
 
-- `phalcom-ast/src/ast.rs` — associated projection type-annotation node.
-- `phalcom-ast/src/parser.rs` and type-annotation helpers — parse contextual `Self::Item`.
+- `telos-ast/src/ast.rs` — associated projection type-annotation node.
+- `telos-ast/src/parser.rs` and type-annotation helpers — parse contextual `Self::Item`.
 - AST visitors/range/source helpers that exhaustively match `TypeAnnotationExpr`.
 
 ### Canonical type model
 
-- `phalcom-semantic/src/types/store.rs` — projection canonical node, interning, formatting, and kind.
-- `phalcom-semantic/src/types/environment.rs` — structural `Self`/parameter materialization through projection constituents.
-- `phalcom-semantic/src/types/substitution.rs` — structural substitution.
-- `phalcom-semantic/src/types/instantiation.rs` — generic materialization.
-- `phalcom-semantic/src/types/relation.rs` — safe relation treatment.
-- `phalcom-semantic/src/types/outcome.rs` — reuse/extend terminal vocabulary only when necessary.
-- `phalcom-semantic/src/types/annotation.rs` — projection formation context and annotation lowering.
-- `phalcom-semantic/src/types/type_lambda.rs` / scoped-type infrastructure — only if legal projection-bearing scoped forms require explicit support.
+- `telos-semantic/src/types/store.rs` — projection canonical node, interning, formatting, and kind.
+- `telos-semantic/src/types/environment.rs` — structural `Self`/parameter materialization through projection constituents.
+- `telos-semantic/src/types/substitution.rs` — structural substitution.
+- `telos-semantic/src/types/instantiation.rs` — generic materialization.
+- `telos-semantic/src/types/relation.rs` — safe relation treatment.
+- `telos-semantic/src/types/outcome.rs` — reuse/extend terminal vocabulary only when necessary.
+- `telos-semantic/src/types/annotation.rs` — projection formation context and annotation lowering.
+- `telos-semantic/src/types/type_lambda.rs` / scoped-type infrastructure — only if legal projection-bearing scoped forms require explicit support.
 
 ### Trait/conformance
 
-- `phalcom-semantic/src/traits.rs` — two-phase associated shape + behavioral surface, abstract projection formation.
-- `phalcom-semantic/src/impls.rs` — P1 completeness repair, typed associated failures, source/exact projection integration, exact binding evidence.
-- `phalcom-semantic/src/snapshot.rs` — exact projection/evidence query facade or memoized query entry.
-- `phalcom-semantic/src/checker/context.rs` / `checker/body.rs` — attach correct trait/source projection context to body/signature checking.
-- `phalcom-semantic/src/signature.rs` and declaration-signature consumers — projection-bearing declared types where needed.
+- `telos-semantic/src/traits.rs` — two-phase associated shape + behavioral surface, abstract projection formation.
+- `telos-semantic/src/impls.rs` — P1 completeness repair, typed associated failures, source/exact projection integration, exact binding evidence.
+- `telos-semantic/src/snapshot.rs` — exact projection/evidence query facade or memoized query entry.
+- `telos-semantic/src/checker/context.rs` / `checker/body.rs` — attach correct trait/source projection context to body/signature checking.
+- `telos-semantic/src/signature.rs` and declaration-signature consumers — projection-bearing declared types where needed.
 
 ### Incremental/query
 
-- `phalcom-semantic/src/db/` — projection query/fingerprint/dependency integration as required by live architecture.
-- `phalcom-semantic/src/checker/analysis.rs` — new dependency category only if existing trait/conformance dependencies are insufficiently precise.
-- `phalcom-semantic/src/session.rs` / snapshot publication — owner-complete product publication/removal if needed.
+- `telos-semantic/src/db/` — projection query/fingerprint/dependency integration as required by live architecture.
+- `telos-semantic/src/checker/analysis.rs` — new dependency category only if existing trait/conformance dependencies are insufficiently precise.
+- `telos-semantic/src/session.rs` / snapshot publication — owner-complete product publication/removal if needed.
 
 ### Source/tooling
 
-- `phalcom-semantic/src/source_index/` — projection occurrence target.
-- `phalcom-semantic/src/presentation.rs` / diagnostic presentation — symbolic/normalized presentation.
-- `phalcom-lsp/` — only minimal consumer adaptation if semantic source-index products require it.
+- `telos-semantic/src/source_index/` — projection occurrence target.
+- `telos-semantic/src/presentation.rs` / diagnostic presentation — symbolic/normalized presentation.
+- `telos-lsp/` — only minimal consumer adaptation if semantic source-index products require it.
 
 ### Exhaustive type consumers
 
 Verify and adapt only as required:
 
 ```text
-phalcom-semantic/src/export.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/coverage/inhabitation.rs
-phalcom-semantic/src/advisory/formal.rs
+telos-semantic/src/export.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/coverage/inhabitation.rs
+telos-semantic/src/advisory/formal.rs
 ```
 
 Do not turn these files into projection solvers.
 
 ## 11.2 Expected tests
 
-- `phalcom-ast/tests/trait_syntax.rs` — `Self::Item` type syntax.
+- `telos-ast/tests/trait_syntax.rs` — `Self::Item` type syntax.
 - existing AST integration module if parser behavior crosses it.
-- `phalcom-semantic/tests/semantic/capabilities/traits.rs` — formal projection semantics and P1 completeness regression.
-- `phalcom-semantic/tests/semantic/impls/queries.rs` — exact conformance/evidence projection behavior.
-- `phalcom-semantic/tests/semantic/incremental/associated_types.rs` — projection dependency/replacement/cold parity.
-- relevant `phalcom-semantic/tests/semantic/integration/` source-index/presentation files — projection navigation target.
+- `telos-semantic/tests/semantic/capabilities/traits.rs` — formal projection semantics and P1 completeness regression.
+- `telos-semantic/tests/semantic/impls/queries.rs` — exact conformance/evidence projection behavior.
+- `telos-semantic/tests/semantic/incremental/associated_types.rs` — projection dependency/replacement/cold parity.
+- relevant `telos-semantic/tests/semantic/integration/` source-index/presentation files — projection navigation target.
 - focused type-foundation tests only where direct canonical structural laws need them.
 
 ## 11.3 Expected documentation/state
@@ -1238,10 +1238,10 @@ At minimum:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp
 ```
 
 plus the focused AST/semantic/incremental/source-index gates specified below. Run Cargo commands serially.
@@ -1251,14 +1251,14 @@ plus the focused AST/semantic/incremental/source-index gates specified below. Ru
 Use only when touched code or unresolved evidence justifies it:
 
 ```text
-full phalcom-semantic integration binary
-full phalcom-core `core` integration target
+full telos-semantic integration binary
+full telos-core `core` integration target
 specific compiler/runtime regression
 metadata/export owning suite
 full LSP package tests
 ```
 
-A new canonical `TypeData` variant may cause `phalcom-core` compile errors through shared APIs; `cargo check -p phalcom-core` is sufficient unless executable behavior changed.
+A new canonical `TypeData` variant may cause `telos-core` compile errors through shared APIs; `cargo check -p telos-core` is sufficient unless executable behavior changed.
 
 ## 16.6 Explicitly deferred / DO NOT RUN during BUILD
 
@@ -1424,23 +1424,23 @@ First, ensure affected crates compile on the pushed tree:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp
 ```
 
 Then run the focused predecessor selectors serially:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 The last command is intentionally permitted to reproduce the two recorded C5-BL-07 failures. Record actual test names/output; do not call the whole module a PASS if it still contains failures.
@@ -1509,11 +1509,11 @@ Close the confirmed P1 soundness defect before projection consumes exact evidenc
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/snapshot.rs                # only if public exact query propagation changes
-phalcom-semantic/src/diagnostic.rs              # verify exact DiagnosticCode location
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/snapshot.rs                # only if public exact query propagation changes
+telos-semantic/src/diagnostic.rs              # verify exact DiagnosticCode location
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 **Verify before changing:**
@@ -1646,7 +1646,7 @@ Run only the exact new regressions first, for example after naming them:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic \
+  -p telos-semantic --test semantic \
   associated_failure_survives_deferred_conditional_witness
 ```
 
@@ -1654,7 +1654,7 @@ Then the existing associated completeness regression:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic \
+  -p telos-semantic --test semantic \
   associated_type_binding_validation_is_part_of_conformance_completeness
 ```
 
@@ -1723,20 +1723,20 @@ Represent the ratified initial projection syntax distinctly in the AST without y
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs
+telos-ast/tests/trait_syntax.rs
 AST integration tests containing type syntax
 ```
 
 **Modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 exhaustive AST visitors/helpers revealed by compiler
-phalcom-ast/tests/trait_syntax.rs or the nearest type-annotation test module
+telos-ast/tests/trait_syntax.rs or the nearest type-annotation test module
 ```
 
 ### Required implementation shape
@@ -1784,7 +1784,7 @@ Cover CV-04 and CV-05.
 
 Add at least:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Self::Item
@@ -1793,7 +1793,7 @@ trait Iterator {
 
 and a nested parse case:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -1810,7 +1810,7 @@ Run only the exact AST tests added/affected. If they live in `trait_syntax`:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-ast --test trait_syntax \
+  -p telos-ast --test trait_syntax \
   self_associated_type_projection
 ```
 
@@ -1873,26 +1873,26 @@ Introduce the canonical projection type carrier and make all structural type con
 **Primary read/modify:**
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/annotation.rs     # type-level construction hook, no normalization yet
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/annotation.rs     # type-level construction hook, no normalization yet
 ```
 
 **Verify/adapt exhaustive consumers:**
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/export.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/coverage/inhabitation.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/export.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/coverage/inhabitation.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/impls.rs
 ```
 
 Compiler errors after adding the enum variant are an expected discovery mechanism for exhaustive matches, but do not automatically imply every match needs new semantics.
@@ -1972,7 +1972,7 @@ Add direct structural tests for CV-06, CV-10, CV-11 as low-level tests where app
 After the variant and structural visitors compile:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 Then run only the direct type/projection unit or semantic test(s) added for structural identity.
@@ -2044,12 +2044,12 @@ Resolve `Self::Item` inside trait signatures/default contracts to the correct tr
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/declaration_signature.rs   # live equivalent if used by trait behavior
-phalcom-semantic/src/checker/body.rs                    # context attachment only as required
-phalcom-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/declaration_signature.rs   # live equivalent if used by trait behavior
+telos-semantic/src/checker/body.rs                    # context attachment only as required
+telos-semantic/tests/semantic/capabilities/traits.rs
 ```
 
 ### Required implementation shape
@@ -2064,7 +2064,7 @@ Preserve stable ID assignment semantics. If P1 IDs are owner + source-associated
 
 Construct the relevant symbolic `TraitRef` using the trait declaration and its own generic parameter forms. Example:
 
-```phalcom
+```telos
 trait Converter<Target> {
   type Output
   convert -> Self::Output
@@ -2179,13 +2179,13 @@ Make contextual projection usable while a conformance is being analyzed, includi
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/signature.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 A dedicated private `types/projection.rs` or `associated_projection.rs` module may be created here if it clarifies the source/exact normalizer split, but do not duplicate conformance products.
@@ -2238,7 +2238,7 @@ Detect cycle identity through requirement/projection keys, not recursion depth a
 
 Required examples:
 
-```phalcom
+```telos
 impl T for X {
   type A = Self::A
 }
@@ -2246,7 +2246,7 @@ impl T for X {
 
 and:
 
-```phalcom
+```telos
 impl T for X {
   type A = Self::B
   type B = Self::C
@@ -2260,7 +2260,7 @@ The source plan must remain non-proven/incomplete with deterministic diagnostic/
 
 Make the source conformance's own callable signature formation able to consume the source associated plan (or a safely staged read-only view of it) so:
 
-```phalcom
+```telos
 impl<T> Iterator for List<T> {
   type Item = T
   next -> Option<Self::Item> { ... }
@@ -2361,20 +2361,20 @@ Create the one semantic projection normalizer used by exact evidence, signatures
 **Primary read/modify:**
 
 ```text
-phalcom-semantic/src/types/                 # preferred home for pure type-normalization helpers
-phalcom-semantic/src/impls.rs               # exact evidence bridge only
-phalcom-semantic/src/snapshot.rs            # immutable public exact query facade
-phalcom-semantic/src/types/outcome.rs        # reuse/extend state vocabulary
-phalcom-semantic/src/types/relation.rs       # safe boundary behavior
-phalcom-semantic/src/db/
-phalcom-semantic/src/checker/analysis.rs     # dependency category only if needed
+telos-semantic/src/types/                 # preferred home for pure type-normalization helpers
+telos-semantic/src/impls.rs               # exact evidence bridge only
+telos-semantic/src/snapshot.rs            # immutable public exact query facade
+telos-semantic/src/types/outcome.rs        # reuse/extend state vocabulary
+telos-semantic/src/types/relation.rs       # safe boundary behavior
+telos-semantic/src/db/
+telos-semantic/src/checker/analysis.rs     # dependency category only if needed
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
 new focused projection submodule if test organization clearly benefits and semantic README conventions are preserved
 ```
 
@@ -2562,15 +2562,15 @@ Make projection semantically consequential in the places P2 owns: associated exa
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -2646,7 +2646,7 @@ Cover CV-18 if exact evidence cycle propagation differs from source cycle, CV-24
 
 Required semantic scenarios:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -2674,7 +2674,7 @@ At G5 run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 ```
 
 and the focused projection/default/witness filters in `capabilities::traits`.
@@ -2741,17 +2741,17 @@ Make P2 products durable under add/edit/delete/rename and expose projection occu
 **Read/modify as needed:**
 
 ```text
-phalcom-semantic/src/db/
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/diagnostic_presentation.rs
-phalcom-lsp/                            # only consumer paths reached by source-index products
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
-phalcom-semantic/tests/semantic/incremental/db.rs
-phalcom-semantic/tests/semantic/integration/
+telos-semantic/src/db/
+telos-semantic/src/session.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/source_index/
+telos-semantic/src/presentation.rs
+telos-semantic/src/diagnostic_presentation.rs
+telos-lsp/                            # only consumer paths reached by source-index products
+telos-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/incremental/db.rs
+telos-semantic/tests/semantic/integration/
 ```
 
 ### Required implementation shape
@@ -2862,7 +2862,7 @@ Then run the whole focused associated incremental module at G6:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Run the exact source-index integration test(s) by name.
@@ -2922,10 +2922,10 @@ Prove that the complete P2 architecture behaves coherently across syntax, confor
 **Tests/review:**
 
 ```text
-phalcom-ast projection syntax tests
-phalcom-semantic traits/projection exact tests
-phalcom-semantic impls::queries
-phalcom-semantic incremental::associated_types
+telos-ast projection syntax tests
+telos-semantic traits/projection exact tests
+telos-semantic impls::queries
+telos-semantic incremental::associated_types
 relevant source-index integration tests
 changed metadata/export/type tests
 ```
@@ -3139,19 +3139,19 @@ Run serially:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 **Expected:** affected crates compile; P1 query/incremental focused suites are green; the trait module either reproduces the exact recorded C5-BL-07 failures or provides new evidence that must be classified.
@@ -3168,7 +3168,7 @@ Run the exact T1 regressions and the existing associated-completeness regression
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 ```
 
 **Pass means:** `ConformanceResolution::Proven` is unreachable when fixed associated/source invalidity remains, even if every deferred behavioral selection becomes applicable.
@@ -3185,9 +3185,9 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-ast --test trait_syntax
+  -p telos-ast --test trait_syntax
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 Then run the exact canonical projection structural tests added by T3.
@@ -3226,7 +3226,7 @@ Run exact source normalization tests, exact conformance projection queries, cycl
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 ```
 
 **Pass means:** source plans do not depend on final evidence, exact mode uses exact evidence, and terminal states remain distinct.
@@ -3263,7 +3263,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 plus exact source-index/navigation tests added/affected by T8.
@@ -3272,7 +3272,7 @@ Run `incremental::db` only if T8 changes shared DB invalidation primitives rathe
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::db
+  -p telos-semantic --test semantic incremental::db
 ```
 
 **Pass means:** binding/declaration/projection changes invalidate the right products, cold parity holds, and source navigation uses canonical associated identity.
@@ -3287,19 +3287,19 @@ Run serially:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-ast --test trait_syntax
+  -p telos-ast --test trait_syntax
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Then run the exact focused projection/default/witness/source-index filters needed to cover CV-01–CV-35 if they are not already included by the module commands above.
@@ -3308,7 +3308,7 @@ Finally rerun:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 **Interpretation:** all P2 tests must pass. If the only failures are the same verified C5-BL-07 failures with the same unrelated cause, record them as D and permit `FOCUSED_TESTED`. Any new failure is classified before editing.
@@ -3497,7 +3497,7 @@ Use repository metadata truthfully.
 
 # 26. Plan self-review
 
-This plan was reviewed against the Luna patch-grade schema and Phalcom principal-architect doctrine.
+This plan was reviewed against the Luna patch-grade schema and Telos principal-architect doctrine.
 
 ## 26.1 Architecture review
 

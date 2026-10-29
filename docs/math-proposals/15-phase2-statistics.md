@@ -23,7 +23,7 @@ convert arbitrary-size Int, or infer a global promotion. Users can write
 | Running summary | Immutable concrete summary with count Int and optional mean/variance accessors |
 
 The distinct `meanExact(Iterable<Int>) -> Rational` source Family is now present
-in `packages/numerics/src/statistics`; its Phalcom source acceptance remains
+in `packages/numerics/src/statistics`; its Telos source acceptance remains
 open. Exact
 second moments remain later work. Standard deviation generally has no Rational
 result. Decimal/BigFloat-specific packages

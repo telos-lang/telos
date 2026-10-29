@@ -8,7 +8,7 @@ title: "Contextual Sequence Literal and Inference Foundation"
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 audited_revision: 61c8734f752c8ffc252b6d4d4ba378c2bfe2b2b1
 audited_at: 2026-10-08
@@ -76,7 +76,7 @@ The architectural result must be strong enough that:
 This plan was prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   61c8734f752c8ffc252b6d4d4ba378c2bfe2b2b1
 commit:     fix: repair random resource and bootstrap blockers and record continuation
@@ -703,7 +703,7 @@ P1 should make the phase explicit rather than teaching bracket literals to inspe
 Module static constants have a separate demand-driven path in:
 
 ```text
-phalcom-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_constant_demand.rs
 ```
 
 Today it:
@@ -750,17 +750,17 @@ P1 must preserve those runtime mechanics but change the authority that selects t
 Neutralizing `ListLiteral` impacts at least:
 
 ```text
-phalcom-ast/src/bin/c4_migrate.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/boundedness.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-ast/src/bin/c4_migrate.rs
+telos-lsp/src/semantic_tokens.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/boundedness.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
 tests constructing/matching ListLiteral nodes
 ```
 
@@ -1393,7 +1393,7 @@ They do not need collection-family knowledge.
 
 #### Advisory semantic consumers
 
-`phalcom-semantic/src/advisory/analyzer.rs` may currently model bracket values as List shape.
+`telos-semantic/src/advisory/analyzer.rs` may currently model bracket values as List shape.
 
 During P1 compatibility this may remain a List-shaped advisory observation, but it must not become formal authority.
 
@@ -2447,7 +2447,7 @@ after each task.
 
 At T9/G7, run:
 
-- focused `phalcom-ast` parser tests for changed grammar;
+- focused `telos-ast` parser tests for changed grammar;
 - focused semantic foundations/type-annotation/bidirectional-expression groups;
 - focused semantic incremental fingerprint/parity tests added by P1;
 - focused core collection literal/spread compiler/runtime tests;
@@ -2602,45 +2602,45 @@ The implementer cannot self-waive these triggers.
 ## Primary semantic/source write set
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
 
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/inference.rs        # only if reusable helper/lifecycle support is genuinely needed
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_constant_demand.rs   # const-hole integration
-phalcom-semantic/src/static_constant.rs          # if checked static product gains sequence resolutions
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/inference.rs        # only if reusable helper/lifecycle support is genuinely needed
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_constant_demand.rs   # const-hole integration
+telos-semantic/src/static_constant.rs          # if checked static product gains sequence resolutions
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## AST traversal/mechanical consumers
 
 ```text
-phalcom-ast/src/bin/c4_migrate.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/static_eval/machine.rs
+telos-ast/src/bin/c4_migrate.rs
+telos-lsp/src/semantic_tokens.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/static_key.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/static_eval/machine.rs
 ```
 
 ## Core lowering/compiler
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/materialize.rs           # only if new lowering spec requires remapping; likely minimal/none
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/boundedness.rs
-phalcom-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/materialize.rs           # only if new lowering spec requires remapping; likely minimal/none
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/boundedness.rs
+telos-core/src/compiler/lib/product_opt.rs
 ```
 
 ## Tests
@@ -2648,22 +2648,22 @@ phalcom-core/src/compiler/lib/product_opt.rs
 Likely:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 relevant semantic integration/source-index tests
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 relevant compiler declaration/expansion tests
 ```
 
 ## Explicitly not expected in P1
 
 ```text
-phalcom-core/src/heap/*
-phalcom-core/src/primitive/array.rs
-phalcom-core/src/primitive/vector.rs
-phalcom-native-meta Universe Array/Vector identities
-new Array/Vector .ph source classes
+telos-core/src/heap/*
+telos-core/src/primitive/array.rs
+telos-core/src/primitive/vector.rs
+telos-native-meta Universe Array/Vector identities
+new Array/Vector .telos source classes
 new Array/Vector bytecodes
 GC tracing for new collections
 ```

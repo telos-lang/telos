@@ -120,7 +120,7 @@ own entry is correctly checked. And because removal is expressed through
 unwind path — a thrown exception can no longer leave the guard permanently
 inflated.
 
-`checking` is per-fiber. Phalcom's cooperative single-threaded concurrency
+`checking` is per-fiber. Telos's cooperative single-threaded concurrency
 model (concurrency §1) still makes this race-free — no lock is needed — but it
 is now keyed by receiver identity instead of being a bare depth counter.
 
@@ -154,7 +154,7 @@ decorator:
 > **A decorator hook may not close over a collection keyed by the receiver it
 > decorates.** Any decorator needing state that outlives a single call and is
 > specific to one receiver must request a reserved slot via the Layout tier.
-> This is not enforceable by static analysis — Phalcom is dynamically typed
+> This is not enforceable by static analysis — Telos is dynamically typed
 > with no flow analysis, the same floor-not-proof limitation already accepted
 > for the truthiness ban ([TDR-0019](./0019-no-truthiness-enforcement.md),
 > DEC-C) — so it is enforced as a **written contract on the builtin decorator
@@ -196,12 +196,12 @@ the same Layout rule as `@computed`.
   classes that declare `@invariant` — so it does not tax code that doesn't use
   contracts.
 - **Negative / accepted.** Reclassifying `@computed` as Layout-tier means it is
-  no longer user-authorable in Phalcom source the way `@memoize`/
+  no longer user-authorable in Telos source the way `@memoize`/
   `@synchronized`/etc. are (Layout hooks are compiler/builtin-owned per
   `decorators.md`'s existing user/compiler tier line — this ADR does not
   change that line, it puts `@computed` on the correct side of it, where it
   always belonged once it needs per-receiver storage).
-- **Revisit trigger.** If Phalcom later gains weak references or a
+- **Revisit trigger.** If Telos later gains weak references or a
   moving/generational collector with finalizers (beyond ADR-0050's
   non-moving mark-sweep), a receiver-keyed side table with *weak* keys
   becomes safe again, and Install-tier per-receiver caching could be
@@ -234,13 +234,13 @@ removal are unwind-safe (fire on a thrown exception, not just normal return),
 per Fix 1's own stated goal. `Block#ensure(_)` is a **native re-entrant
 call**: the Rust interpreter recurses into `run_until` to run the block body,
 bumping `VM::native_reentry_depth` for the duration
-(`phalcom-core/src/primitive/block.rs`) — the identical mechanism `.each { }`
+(`telos-core/src/primitive/block.rs`) — the identical mechanism `.each { }`
 uses. [TDR-0026](./0026-fibers-and-futures-cooperative-concurrency.md) §4's
 restricted-yield guard forbids `Fiber.yield` whenever
-`native_reentry_depth != 0` (`phalcom-core/src/primitive/fiber.rs`), because a
+`native_reentry_depth != 0` (`telos-core/src/primitive/fiber.rs`), because a
 fiber switch is an O(1) swap of `VM::frames`/`stack`/`open_upvalues`/
 `checking`, not a Rust-stack unwind — it cannot suspend a Rust call frame
-that is mid-recursion inside `run_until`, only a Phalcom call frame. Any
+that is mid-recursion inside `run_until`, only a Telos call frame. Any
 `@invariant`-guarded method whose body contains a `Fiber.yield` therefore
 hits `CannotYieldAcrossNativeFrame` today, exactly as `.each { block-with-
 yield }` already does — the guard weave inherits an existing, general VM
@@ -263,11 +263,11 @@ lift it were both rejected for this ADR's scope:
   close. Trading the fiber-yield restriction for a reopened unwind-safety
   hole is a worse regression than the one it would fix.
 
-Regression pinned as `phalcom-core/tests/lang/runtime-errors/contracts_invariant_fiber_yield.ph`
+Regression pinned as `telos-core/tests/lang/runtime-errors/contracts_invariant_fiber_yield.telos`
 (NEGATIVE lane) — documents current, expected behavior; a future change to
 this decision must update that golden, not silently diverge from it.
 
-**Revisit trigger.** If Phalcom's fiber implementation is ever redesigned to
+**Revisit trigger.** If Telos's fiber implementation is ever redesigned to
 survive a yield underneath a nested native re-entrant Rust call (a stackless
 or CPS-style suspension model, superseding ADR-0030 §4's restricted-yield
 guard wholesale — not a narrow carve-out), `@invariant`'s use of `.ensure{}`

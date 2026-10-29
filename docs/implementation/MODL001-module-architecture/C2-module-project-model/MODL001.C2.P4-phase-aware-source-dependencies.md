@@ -38,7 +38,7 @@ The user selected amendment of P4 rather than a corrective P5. Preserve the
 same checkpoint acceptance objective and make the following implementation
 contract explicit:
 
-1. `phalcom-modules` owns `RuntimeDependencyRequirement`, a transport for a
+1. `telos-modules` owns `RuntimeDependencyRequirement`, a transport for a
    runtime dependency edge plus an optional canonical `LinkedReadSpec` target.
    It contains no semantic-crate types. When present, the target module must
    agree with the dependency edge; graph-only requirements remain representable.
@@ -165,7 +165,7 @@ This is a follow-up implementation plan under `MODL001.C2`, not full checkpoint 
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom
+repository: /Users/altunhasanli/dev/telos/telos
 branch: feat/telos-collections
 revision: e5988ad80a04769740462de98c51d58b56bd314d
 predecessor: COLL006.C1 S4 cohesive shadow iteration relocation
@@ -173,8 +173,8 @@ predecessor: COLL006.C1 S4 cohesive shadow iteration relocation
 
 Verified live facts:
 
-- `phalcom-ast` has only ordinary module imports, selective imports, direct re-exports, and package exposures; no import has a phase modifier.
-- `phalcom-modules::ImportSurface` has only `Module`, `Selective`, and `ReExport`.
+- `telos-ast` has only ordinary module imports, selective imports, direct re-exports, and package exposures; no import has a phase modifier.
+- `telos-modules::ImportSurface` has only `Module`, `Selective`, and `ReExport`.
 - `ModuleLinker::collect_imports_and_graphs` currently emits a runtime edge for every source import/re-export and constructs a symbolic read for every imported binding.
 - `ModuleLinker` validates the runtime DAG before returning the linked program.
 - `ReferenceKind::InterfaceOnly` and `DependencyPhase::InterfaceOnly` exist, but no production source-link path emits an interface-only reference.
@@ -191,7 +191,7 @@ Re-read the named live paths before editing. Adapt mechanical drift locally. Tre
 - `P2-module-linking-graphs-and-lsp.md` and `P3-module-runtime-initialization-and-execution.md`.
 - `docs/specs/README.md`, `docs/specs/universe.md`, `docs/specs/generic-constraints.md`, and the relevant class/trait specifications.
 - `packages/universe/docs/iteration-split-incident.md` and `packages/universe/docs/migration-status.md`.
-- `phalcom-ast/src/ast.rs`, `phalcom-modules/src/interface.rs`, `phalcom-modules/src/linker.rs`, `phalcom-modules/src/graph.rs`.
+- `telos-ast/src/ast.rs`, `telos-modules/src/interface.rs`, `telos-modules/src/linker.rs`, `telos-modules/src/graph.rs`.
 - The semantic session/checker import resolution path, source occurrence products, core linked-read compiler/materializer path, and the focused test READMEs named below.
 
 ## 5. Normative authority
@@ -206,11 +206,11 @@ Re-read the named live paths before editing. Adapt mechanical drift locally. Tre
 
 | Concept | Current owner | Existing interface | Invariant |
 |---|---|---|---|
-| Source import syntax | `phalcom-ast` | `DependencyDecl`, `ImportDecl` | Ordinary source spelling remains unchanged in this plan. |
-| Public export and import identity | `phalcom-modules` | `ImportSurface`, `LinkedModuleInterface`, `SymbolId` | Selected imports resolve to one canonical exported declaration. |
-| Semantic/type references | `phalcom-semantic` | linked declarations, binding catalogs, semantic products | Semantic resolution consumes linker-owned names and identities. |
-| Runtime initialization dependencies | `phalcom-modules` | `RuntimeDependencyGraph` | Every executable program has an acyclic graph before initialization. |
-| Runtime linked reads | `phalcom-core` | `ImportBindingId`, `LinkedReadSpec`, `RuntimeLinkedRead` | Every emitted runtime read resolves to a materialized linked binding. |
+| Source import syntax | `telos-ast` | `DependencyDecl`, `ImportDecl` | Ordinary source spelling remains unchanged in this plan. |
+| Public export and import identity | `telos-modules` | `ImportSurface`, `LinkedModuleInterface`, `SymbolId` | Selected imports resolve to one canonical exported declaration. |
+| Semantic/type references | `telos-semantic` | linked declarations, binding catalogs, semantic products | Semantic resolution consumes linker-owned names and identities. |
+| Runtime initialization dependencies | `telos-modules` | `RuntimeDependencyGraph` | Every executable program has an acyclic graph before initialization. |
+| Runtime linked reads | `telos-core` | `ImportBindingId`, `LinkedReadSpec`, `RuntimeLinkedRead` | Every emitted runtime read resolves to a materialized linked binding. |
 
 `ReferenceKind::InterfaceOnly` is only a graph model hook today. It is not evidence that an import was safely erased from runtime bindings.
 
@@ -297,10 +297,10 @@ If the current API cannot represent provisional symbol links separately from a v
 
 ### Expected source areas
 
-- `phalcom-modules/src/linker.rs`, `graph.rs`, and linked import products — separate canonical symbolic imports from finalized runtime dependencies.
-- `phalcom-semantic/src/session.rs`, checker/import resolution products, and fingerprints — record the strongest semantically proven use phase per imported binding.
-- `phalcom-core/src/modules/compile.rs`, compiler linked-read emission, and materialization — consume only the finalized runtime projection and verify read coverage.
-- `phalcom-modules/tests`, semantic import/integration tests, and core module tests — prove phase and runtime behavior at each owner.
+- `telos-modules/src/linker.rs`, `graph.rs`, and linked import products — separate canonical symbolic imports from finalized runtime dependencies.
+- `telos-semantic/src/session.rs`, checker/import resolution products, and fingerprints — record the strongest semantically proven use phase per imported binding.
+- `telos-core/src/modules/compile.rs`, compiler linked-read emission, and materialization — consume only the finalized runtime projection and verify read coverage.
+- `telos-modules/tests`, semantic import/integration tests, and core module tests — prove phase and runtime behavior at each owner.
 - `docs/implementation/MODL001-module-architecture/C2-module-project-model/CHECKPOINT.md` — durable plan/gate state.
 
 ### Unexpected-touch rule
@@ -379,7 +379,7 @@ Follow repository guidance. A graph mismatch or missing runtime read is semantic
 
 - Run all focused CV-01 through CV-09 tests.
 - Confirm selected test counts are nonzero.
-- Run directly affected `phalcom-modules`, semantic import integration, and core module tests only where their code changed.
+- Run directly affected `telos-modules`, semantic import integration, and core module tests only where their code changed.
 - Preserve any unrelated baseline failure with evidence; do not repair it here.
 
 ### Explicitly deferred
@@ -421,9 +421,9 @@ Give later semantic phase evidence a safe place to land without losing canonical
 #### Files and symbols
 
 **Read:**
-- `phalcom-modules/src/linker.rs`, `interface.rs`, `graph.rs`, `session.rs`.
-- `phalcom-semantic/src/session.rs` and `module_bindings.rs`.
-- `phalcom-core/src/modules/{compile,linkage,materialize}.rs` and `compiler/lib/expr.rs`.
+- `telos-modules/src/linker.rs`, `interface.rs`, `graph.rs`, `session.rs`.
+- `telos-semantic/src/session.rs` and `module_bindings.rs`.
+- `telos-core/src/modules/{compile,linkage,materialize}.rs` and `compiler/lib/expr.rs`.
 
 **Modify:**
 - Only the smallest module-link products and consumers needed to represent symbolic imports separately from runtime reads.
@@ -442,12 +442,12 @@ Give later semantic phase evidence a safe place to land without losing canonical
 
 - Deleting runtime graph validation.
 - Reusing `ImportBindingId` for a type-only target without an explicit runtime read mapping.
-- Making the linker depend on `phalcom-semantic` (crate cycle).
+- Making the linker depend on `telos-semantic` (crate cycle).
 - Introducing a duplicate symbol/import resolver.
 
 #### Tests to run now
 
-Run the smallest `phalcom-modules` linker tests that cover selective import resolution and strict runtime-cycle rejection. Do not broaden after PASS.
+Run the smallest `telos-modules` linker tests that cover selective import resolution and strict runtime-cycle rejection. Do not broaden after PASS.
 
 #### Tests explicitly deferred
 

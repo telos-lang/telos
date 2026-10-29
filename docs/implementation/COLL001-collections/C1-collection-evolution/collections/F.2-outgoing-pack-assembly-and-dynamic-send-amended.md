@@ -3,7 +3,7 @@
 
 Status: **implementation specification — amended and ratified**
 
-This document supersedes the earlier F.2 implementation plan while preserving the language semantics of the attached F.2 specification. The amendments resolve the original open questions and correct implementation details discovered while reviewing the current Phalcom VM/compiler architecture.
+This document supersedes the earlier F.2 implementation plan while preserving the language semantics of the attached F.2 specification. The amendments resolve the original open questions and correct implementation details discovered while reviewing the current Telos VM/compiler architecture.
 
 Requires:
 
@@ -46,7 +46,7 @@ while preserving all of the following:
 - the existing static `Invoke`/`SuperSend` fast paths;
 - zero new public primitive bindings.
 
-The dynamic path is an implementation mechanism, not a new reflective object visible to Phalcom programs.
+The dynamic path is an implementation mechanism, not a new reflective object visible to Telos programs.
 
 ---
 
@@ -303,7 +303,7 @@ no computed label
 
 Examples:
 
-```phalcom
+```telos
 obj.foo()
 obj.foo(a)
 obj.foo(a, b)
@@ -509,7 +509,7 @@ Trace:
 
 Also update the normative memory-management object-edge documentation in the same change.
 
-Because `Object` matching is intentionally exhaustive in several subsystems, compile failures after adding the new variant are expected and should be resolved deliberately. Any defensive `class`/debug/display handling for `PackBuilder` must preserve the invariant that the object is not intentionally exposed as a public Phalcom value.
+Because `Object` matching is intentionally exhaustive in several subsystems, compile failures after adding the new variant are expected and should be resolved deliberately. Any defensive `class`/debug/display handling for `PackBuilder` must preserve the invariant that the object is not intentionally exposed as a public Telos value.
 
 ---
 
@@ -992,7 +992,7 @@ Older `***record` drafts are obsolete.
 
 Legal:
 
-```phalcom
+```telos
 target(***a, later, ***b)
 ```
 
@@ -1008,7 +1008,7 @@ These are intentionally different concepts.
 
 For:
 
-```phalcom
+```telos
 target(***pack, later, ***second)
 ```
 
@@ -1143,7 +1143,7 @@ The boundedness check applies only when the compiler would emit generic iterable
 
 Required behavior:
 
-```phalcom
+```telos
 target(*(0..))                    // compile error: known unbounded
 target(*((0..).iter.take(3)))     // legal
 target(*unknownIterator)          // legal
@@ -1187,7 +1187,7 @@ For every dynamic pack:
 
 For:
 
-```phalcom
+```telos
 target(*sourceA(), later())
 ```
 
@@ -1195,7 +1195,7 @@ all effects required to fully exhaust `sourceA()` occur before `later()` begins.
 
 For:
 
-```phalcom
+```telos
 target([labelExpr()]: valueExpr())
 ```
 
@@ -1211,7 +1211,7 @@ fill
 
 For:
 
-```phalcom
+```telos
 target(existing: sideEffect())
 ```
 
@@ -1502,7 +1502,7 @@ The compiler remains responsible for rejecting unauthorized source references to
 
 Support:
 
-```phalcom
+```telos
 super.foo(*args)
 super.foo(**labels)
 super.foo([computed]: value)
@@ -1538,7 +1538,7 @@ The defining class constant remains statically known.
 
 For:
 
-```phalcom
+```telos
 foo(*args)
 ```
 
@@ -1594,7 +1594,7 @@ Static `MethodCall` remains on existing code.
 
 For:
 
-```phalcom
+```telos
 obj[*indices, label: x]
 ```
 
@@ -2034,10 +2034,10 @@ Do not proceed by copying obsolete function signatures from an older plan.
 Files likely include:
 
 ```text
-phalcom-core/src/heap/pack_builder.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/pack_builder.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/trace.rs
 memory-management documentation
 ```
 
@@ -2361,7 +2361,7 @@ Confirm unchanged disassembly/behavior for representative static calls.
 
 At minimum:
 
-```phalcom
+```telos
 obj.foo()
 obj.foo(a)
 obj.foo(a, b)
@@ -2381,14 +2381,14 @@ Use repository-current commands, approximately:
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-core
-cargo test -p phalcom-ast
-cargo test -p phalcom-core -- pack
+cargo test -p telos-core
+cargo test -p telos-ast
+cargo test -p telos-core -- pack
 ```
 
 Run any repository-standard clippy/lint target used by CI.
 
-Run the pack integration fixture through the normal Phalcom CLI/test harness.
+Run the pack integration fixture through the normal Telos CLI/test harness.
 
 Disassemble representative dynamic and static samples.
 
@@ -2466,7 +2466,7 @@ F.2 closure evidence is recorded in `F.2-supplement-completion-gaps-before-F.3.m
 - [x] dNU and variadic fallback match ordinary send behavior.
 - [x] Scratch locals are cleaned without leaking stack slots.
 - [x] Fiber regression passes.
-- [ ] Every-safepoint `PHALCOM_GC_STRESS` verification: infrastructure is implemented by the completion patch; check this row only after the stress commands pass.
+- [ ] Every-safepoint `TELOS_GC_STRESS` verification: infrastructure is implemented by the completion patch; check this row only after the stress commands pass.
 - [ ] Static send benchmark shows no unexplained regression. Focused static/dynamic disassembly verifies fast-path shape, not benchmark data.
 - [x] Public primitive-floor delta is 0.
 

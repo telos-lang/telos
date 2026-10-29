@@ -45,7 +45,7 @@ across its required workload set.
 
 ## Collection method
 
-The five-mode run used `PHALCOM_PERF_BASELINE_HEAD=e2ae4a0fd360e4075ce8ad229a3e39e1531fb771`
+The five-mode run used `TELOS_PERF_BASELINE_HEAD=e2ae4a0fd360e4075ce8ad229a3e39e1531fb771`
 with `benchmarks/perf003/run-overhead-matrix.sh semantic-baseline 5`, followed
 by a metadata-aligned rerun of the feature-disabled samples using
 `benchmarks/perf003/run-profile.sh semantic-baseline disabled 5`. The

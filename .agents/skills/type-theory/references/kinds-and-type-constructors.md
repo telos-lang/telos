@@ -62,7 +62,7 @@ Int recognized as proper type
 Δ ⊢ F<A> : κ2
 ```
 
-For first-order Phalcom generics where every parameter expects `Type`, kinding may reduce to constructor arity plus proper-type validation. Still, the conceptual model prevents category mistakes.
+For first-order Telos generics where every parameter expects `Type`, kinding may reduce to constructor arity plus proper-type validation. Still, the conceptual model prevents category mistakes.
 
 ## 3. Curried versus n-ary constructor kinds
 
@@ -80,11 +80,11 @@ Map : (Type, Type) => Type
 
 if partial type application is unsupported.
 
-Phalcom's current generic design direction says exact application arity and no partial application in the first version. Therefore implementation need not expose curried partial constructors just because notation uses arrows.
+Telos's current generic design direction says exact application arity and no partial application in the first version. Therefore implementation need not expose curried partial constructors just because notation uses arrows.
 
 ## 4. Bare generic origins
 
-Current proposed Phalcom type-expression design treats a bare generic declaration such as `Box` as the closed declaration/type-constructor object itself, not implicit `Box<T>`.
+Current proposed Telos type-expression design treats a bare generic declaration such as `Box` as the closed declaration/type-constructor object itself, not implicit `Box<T>`.
 
 This yields two views:
 
@@ -146,7 +146,7 @@ Costs:
 - type application of unknown constructors;
 - protocol/associated-type complexity.
 
-Do not add HKT support without concrete Phalcom library abstractions that justify this complexity.
+Do not add HKT support without concrete Telos library abstractions that justify this complexity.
 
 ## 7. Kind polymorphism
 
@@ -178,7 +178,7 @@ Do not introduce associated types accidentally by treating arbitrary type-valued
 
 ## 9. Type constructors versus runtime constructors
 
-Phalcom has runtime/class constructors such as `new`. A **type constructor** is different:
+Telos has runtime/class constructors such as `new`. A **type constructor** is different:
 
 ```text
 Box<T>        # constructs a type expression
@@ -307,7 +307,7 @@ Live editor recovery may keep a partially applied syntax node and report missing
 - Scattering arity checks across parser, checker, VM, and LSP.
 - Allowing partial application accidentally through error recovery.
 - Conflating runtime `new` with type application.
-- Adding HKT machinery before a Phalcom use case exists.
+- Adding HKT machinery before a Telos use case exists.
 
 ## 18. Competency questions
 

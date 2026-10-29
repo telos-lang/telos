@@ -7,7 +7,7 @@
 - Amends: none
 - Depends on: [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md)
 - Related: LANG007; semantic type interning; generic inference; metadata export; incremental compilation
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
@@ -15,7 +15,7 @@ LANG007 introduces new type-level domains and structural operations whose values
 
 Examples include:
 
-```phalcom
+```telos
 P::Map<Option> // P: TypePack
 R::Map<Option> // R: RecordRow
 T::At<I>
@@ -37,7 +37,7 @@ query-local inference variables
 
 LANG007 must preserve this distinction. If symbolic pack transformations or type-member projections are represented only as solver metavariables, then they cannot survive substitution, module boundaries, metadata export, incremental recomputation, or reflection. Conversely, if query-local inference IDs leak into durable semantic state, canonical equality and caching become dependent on one particular inference run.
 
-A second issue is concrete canonicalization. Variadic structural types may be assembled through symbolic pack forms, but once all components become concrete they must not acquire a second identity parallel to Phalcom's existing structural Tuple or Record types.
+A second issue is concrete canonicalization. Variadic structural types may be assembled through symbolic pack forms, but once all components become concrete they must not acquire a second identity parallel to Telos's existing structural Tuple or Record types.
 
 ## Decision
 

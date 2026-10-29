@@ -53,10 +53,10 @@ compatibility relation, then resumes the original T8 trace for the first
 ## Recommended first commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   traverse_body_resolves_symbolic_inherited_capabilities -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification -- --nocapture
 ```
 

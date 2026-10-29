@@ -17,17 +17,17 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add explicit interpreted multiline text blocks delimited by `"""`, with closing-delimiter-defined indentation, normalized physical line endings, ordinary Phalcom escapes, ordinary `\(expr)` interpolation, precise diagnostics, REPL continuation, and correct LSP semantic-token behavior—without introducing a second runtime string type or a parallel interpolation implementation.
+**Goal:** Add explicit interpreted multiline text blocks delimited by `"""`, with closing-delimiter-defined indentation, normalized physical line endings, ordinary Telos escapes, ordinary `\(expr)` interpolation, precise diagnostics, REPL continuation, and correct LSP semantic-token behavior—without introducing a second runtime string type or a parallel interpolation implementation.
 
 **Architecture:** Extend the hand-written lexer with a multiline-string lexical mode that ultimately emits the existing `Token::String` / `Token::StringInterp` shapes. Keep the parser AST lowering and runtime `String` semantics unchanged. Add dedicated lexical/syntax diagnostics for text-block structure, wire unterminated text blocks into the existing parser-driven REPL completeness signal, and make LSP semantic-token encoding line-safe for tokens that span physical lines. Ratify the surface as PDR-0034 and update the canonical lexical/interpolation specifications.
 
-**Tech Stack:** Rust workspace (`phalcom-ast`, `phalcom-core`, `phalcom-repl`, `phalcom-lsp`), hand-written UTF-8 byte lexer, recursive-descent/Pratt parser, `insta` parser/lexer snapshots, end-to-end `.ph` language corpus, Tower LSP semantic tokens.
+**Tech Stack:** Rust workspace (`telos-ast`, `telos-core`, `telos-repl`, `telos-lsp`), hand-written UTF-8 byte lexer, recursive-descent/Pratt parser, `insta` parser/lexer snapshots, end-to-end `.telos` language corpus, Tower LSP semantic tokens.
 
 ---
 
 ## 0. Repository Baseline and Scope Lock
 
-This plan is grounded against current `aureat/phalcom-lang` `main` at:
+This plan is grounded against current `aureat/telos-lang` `main` at:
 
 ```text
 61dae3400ba810d8f709725974e3c51838762905
@@ -39,16 +39,16 @@ Key current files and observed blob SHAs:
 
 | File | Baseline SHA | Why it matters |
 |---|---:|---|
-| `phalcom-ast/src/lexer.rs` | `10a6ce5aead22dba317c0c0fa7066ba56df23434` | String scanning, interpolation scanning, newline handling |
-| `phalcom-ast/src/token.rs` | `8cb54eb53b319ac0b04922407c8823d8783e451c` | `Token`, `StringSegment`, `LexicalError` |
-| `phalcom-ast/src/parser.rs` | `69f51dfb4b6e4228ae7afb70ec3b5d0ee8f041bf` | Lex-error lowering, REPL EOF continuation, interpolation lowering |
-| `phalcom-ast/src/error.rs` | current `main` | Stable syntax diagnostic kinds/codes |
-| `phalcom-ast/tests/lexer.rs` | `08bbd020e895e099033adb7276a7537603f33bb3` | Direct lexer regression tests |
-| `phalcom-ast/tests/parser.rs` | `ea87ee3dc8b79b7811f70ff4c2401940c249d2dc` | Parser/AST snapshots and string parse tests |
-| `phalcom-ast/tests/probe_continuation.rs` | `eb12229ef35a60bc4d63b0493ad535960ab68281` | Parser-driven REPL completeness contract |
-| `phalcom-lsp/src/semantic_tokens.rs` | `7d9fa9fcd7fbaa32bc6020e0a158f79fe2bec73c` | Lexer-driven semantic tokens; currently assumes single-line token ranges |
-| `phalcom-lsp/src/line_index.rs` | `c19013e6da85768bd5a7e162d60f0564e08b60bb` | UTF-8 byte ↔ UTF-16 LSP coordinate conversion |
-| `phalcom-repl/src/highlighter.rs` | `7b9ad255bba21adca5aa78be81790e8836397ff3` | Reuses lexer token boundaries for string coloring |
+| `telos-ast/src/lexer.rs` | `10a6ce5aead22dba317c0c0fa7066ba56df23434` | String scanning, interpolation scanning, newline handling |
+| `telos-ast/src/token.rs` | `8cb54eb53b319ac0b04922407c8823d8783e451c` | `Token`, `StringSegment`, `LexicalError` |
+| `telos-ast/src/parser.rs` | `69f51dfb4b6e4228ae7afb70ec3b5d0ee8f041bf` | Lex-error lowering, REPL EOF continuation, interpolation lowering |
+| `telos-ast/src/error.rs` | current `main` | Stable syntax diagnostic kinds/codes |
+| `telos-ast/tests/lexer.rs` | `08bbd020e895e099033adb7276a7537603f33bb3` | Direct lexer regression tests |
+| `telos-ast/tests/parser.rs` | `ea87ee3dc8b79b7811f70ff4c2401940c249d2dc` | Parser/AST snapshots and string parse tests |
+| `telos-ast/tests/probe_continuation.rs` | `eb12229ef35a60bc4d63b0493ad535960ab68281` | Parser-driven REPL completeness contract |
+| `telos-lsp/src/semantic_tokens.rs` | `7d9fa9fcd7fbaa32bc6020e0a158f79fe2bec73c` | Lexer-driven semantic tokens; currently assumes single-line token ranges |
+| `telos-lsp/src/line_index.rs` | `c19013e6da85768bd5a7e162d60f0564e08b60bb` | UTF-8 byte ↔ UTF-16 LSP coordinate conversion |
+| `telos-repl/src/highlighter.rs` | `7b9ad255bba21adca5aa78be81790e8836397ff3` | Reuses lexer token boundaries for string coloring |
 | `../../../__unstructured__/spec/current/syntax/lexical.md` | current `main` | Canonical lexical grammar; explicitly defers multiline strings |
 | `../../../__unstructured__/spec/current/string-interpolation.md` | current `main` | Accepted interpolation semantics and source-range contract |
 | `docs/decisions/0029-string-literals-and-interpolation-completion.md` | `2ed757b491b7d6573d250d08da0a78d9e1af3624` | Explicitly defers multiline literals |
@@ -60,11 +60,11 @@ Key current files and observed blob SHAs:
 
 Implement **one new surface syntax**, not a new value category:
 
-```phalcom
+```telos
 message = """
     Hello, \(name).
 
-    Welcome to Phalcom.
+    Welcome to Telos.
     """
 ```
 
@@ -122,7 +122,7 @@ Ordinary `"..."` strings remain single-line and retain `string.raw_newline`.
 
 Valid:
 
-```phalcom
+```telos
 """
 text
 """
@@ -130,7 +130,7 @@ text
 
 Also valid:
 
-```phalcom
+```telos
 """
 text
 """
@@ -140,7 +140,7 @@ Spaces/tabs between opening `"""` and its physical newline are ignored.
 
 Invalid:
 
-```phalcom
+```telos
 """text
 """
 ```
@@ -149,7 +149,7 @@ A non-horizontal-whitespace character after the opening delimiter before the fir
 
 Special EOF rule:
 
-```phalcom
+```telos
 """
 ```
 
@@ -167,7 +167,7 @@ The exact bytes before `"""` on that line are the block margin.
 
 Example:
 
-```phalcom
+```telos
 message = """
     first
         second
@@ -219,7 +219,7 @@ No minimum-common-indent fallback. No partial trimming.
 
 Example, invalid:
 
-```phalcom
+```telos
 message = """
     first
   second
@@ -242,7 +242,7 @@ This deliberately prevents source formatting whitespace on blank lines from beco
 
 Example:
 
-```phalcom
+```telos
 message = """
     first
 
@@ -264,7 +264,7 @@ The spaces on the blank line do not survive.
 
 After stripping the exact margin prefix, all additional indentation on nonblank lines is value data.
 
-```phalcom
+```telos
 message = """
     first
         nested
@@ -312,7 +312,7 @@ Do not create a multiline-specific escape table.
 
 `\(` starts interpolation exactly as in ordinary strings.
 
-```phalcom
+```telos
 message = """
     Hello, \(user.name)!
     """
@@ -336,7 +336,7 @@ Only an isolated top-level closing-line candidate terminates the block.
 
 Therefore triple quotes embedded in content are legal when they do not satisfy the closing-line shape:
 
-```phalcom
+```telos
 text = """
     She wrote """hello""" in the note.
     """
@@ -350,7 +350,7 @@ She wrote """hello""" in the note.
 
 Likewise:
 
-```phalcom
+```telos
 text = """
     """not a delimiter
     """
@@ -372,7 +372,7 @@ This preserves statement termination and avoids hiding the post-delimiter newlin
 
 Keep:
 
-```phalcom
+```telos
 #"symbol"
 ```
 
@@ -380,7 +380,7 @@ single-line.
 
 Do not interpret:
 
-```phalcom
+```telos
 #"""
 ...
 """
@@ -415,7 +415,7 @@ pub enum StringSegment {
 
 A multiline block differs only in **source spelling and lexical normalization**. After scanning:
 
-```phalcom
+```telos
 """
     hello
     """
@@ -423,13 +423,13 @@ A multiline block differs only in **source spelling and lexical normalization**.
 
 is semantically indistinguishable from:
 
-```phalcom
+```telos
 "hello"
 ```
 
 Likewise:
 
-```phalcom
+```telos
 """
     hello \(name)
     """
@@ -437,7 +437,7 @@ Likewise:
 
 can feed exactly the same interpolation lowering as:
 
-```phalcom
+```telos
 "hello \(name)"
 ```
 
@@ -463,7 +463,7 @@ This is a major simplification and should be protected by tests. If implementati
 Primary file:
 
 ```text
-phalcom-ast/src/lexer.rs
+telos-ast/src/lexer.rs
 ```
 
 Primary anchors on baseline:
@@ -678,7 +678,7 @@ After `scan_string_like` is introduced, it will also understand nested multiline
 
 Thus this is valid and must not terminate the outer text block at the inner delimiter:
 
-```phalcom
+```telos
 outer = """
     value = \(call("""
         nested
@@ -871,7 +871,7 @@ This invariant is non-negotiable:
 
 Example:
 
-```phalcom
+```telos
 let x = """
         α \(value)
         """
@@ -888,7 +888,7 @@ Add a Unicode + indentation test that asserts exact range slices.
 Primary file:
 
 ```text
-phalcom-ast/src/token.rs
+telos-ast/src/token.rs
 ```
 
 ## 4.1 Do not add token variants
@@ -942,7 +942,7 @@ Range: from first illegal byte after opening delimiter/optional HSPACE through a
 
 Use for:
 
-```phalcom
+```telos
 """same-line content
 ```
 
@@ -963,7 +963,7 @@ Do not overload `RawNewlineInString`; that diagnostic exists specifically becaus
 Primary file:
 
 ```text
-phalcom-ast/src/error.rs
+telos-ast/src/error.rs
 ```
 
 Add `SyntaxErrorKind` variants corresponding 1:1 to the new lexical errors.
@@ -1000,7 +1000,7 @@ and any `Display`/message match in `error.rs`.
 Primary file:
 
 ```text
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
 ```
 
 Baseline anchors are near the top of the file:
@@ -1052,7 +1052,7 @@ let expected_closer = match &err { ... };
 
 This is required by PDR-0006’s existing architecture.
 
-Do not add multiline logic to `phalcom-repl`’s validator. The repository explicitly centralized this decision in parser diagnostics.
+Do not add multiline logic to `telos-repl`’s validator. The repository explicitly centralized this decision in parser diagnostics.
 
 ## 6.3 Parser/AST lowering remains untouched
 
@@ -1076,7 +1076,7 @@ Add tests proving multiline strings travel through the same path.
 Primary file:
 
 ```text
-phalcom-ast/src/lexer.rs
+telos-ast/src/lexer.rs
 ```
 
 The current `scan_interpolation_body` has:
@@ -1091,7 +1091,7 @@ Change it to the centralized string dispatcher.
 
 This enables all of:
 
-```phalcom
+```telos
 "\(call("""
     nested
     """))"
@@ -1099,7 +1099,7 @@ This enables all of:
 
 and:
 
-```phalcom
+```telos
 """
     \(call("ordinary"))
     """
@@ -1123,7 +1123,7 @@ Multiline support should join this mechanism, not duplicate it.
 Primary file:
 
 ```text
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 This is a required production edit.
@@ -1287,7 +1287,7 @@ Assert:
 
 Input with prefix bytes before string:
 
-```phalcom
+```telos
 let s = """
     value \(x + 1)
     """
@@ -1305,7 +1305,7 @@ Assert semantic kinds/ranges:
 
 Add a direct regression for the pre-existing offset bug:
 
-```phalcom
+```telos
 let prefix = 0
 let s = "a \(x) b"
 ```
@@ -1325,8 +1325,8 @@ Assert no emitted semantic token includes `\r` or `\n` in its length.
 Primary files:
 
 ```text
-phalcom-ast/tests/probe_continuation.rs
-phalcom-repl/src/highlighter.rs
+telos-ast/tests/probe_continuation.rs
+telos-repl/src/highlighter.rs
 ```
 
 ## 9.1 Continuation tests
@@ -1372,7 +1372,7 @@ for unterminated multiline strings.
 
 ## 9.2 Highlighter
 
-`phalcom-repl/src/highlighter.rs` already colors:
+`telos-repl/src/highlighter.rs` already colors:
 
 ```rust
 Token::String(_) | Token::StringInterp(_)
@@ -1393,7 +1393,7 @@ If Reedline requires per-line styling, apply the same line-fragment principle as
 Primary file:
 
 ```text
-phalcom-ast/tests/lexer.rs
+telos-ast/tests/lexer.rs
 ```
 
 Add deterministic tests rather than a new test framework.
@@ -1563,7 +1563,7 @@ Assert lexical variant/range for:
 Primary file:
 
 ```text
-phalcom-ast/tests/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 Add tests proving lexical novelty does not produce AST novelty.
@@ -1572,7 +1572,7 @@ Add tests proving lexical novelty does not produce AST novelty.
 
 Parse:
 
-```phalcom
+```telos
 return """
     first
     second
@@ -1591,7 +1591,7 @@ No new AST variant.
 
 Parse:
 
-```phalcom
+```telos
 return """
     hello \(value)
     """
@@ -1609,7 +1609,7 @@ Use direct structural assertions for the critical invariant; snapshot additional
 
 Parse a block whose semantic content is only interpolation:
 
-```phalcom
+```telos
 return """
     \(value)
     """
@@ -1628,32 +1628,32 @@ Use malformed interpolation inside an indented multiline string and verify the p
 Primary harness:
 
 ```text
-phalcom-core/tests/lang.rs
-phalcom-core/tests/lang/MANIFEST.md
-phalcom-core/tests/lang/string/
-phalcom-core/tests/lang/syntax-errors/
+telos-core/tests/lang.rs
+telos-core/tests/lang/MANIFEST.md
+telos-core/tests/lang/string/
+telos-core/tests/lang/syntax-errors/
 ```
 
-The corpus model is `.ph` + sibling `.expected`.
+The corpus model is `.telos` + sibling `.expected`.
 
 ## 12.1 Add positive string cases
 
 Create:
 
 ```text
-phalcom-core/tests/lang/string/string_multiline_basic.ph
-phalcom-core/tests/lang/string/string_multiline_basic.expected
+telos-core/tests/lang/string/string_multiline_basic.telos
+telos-core/tests/lang/string/string_multiline_basic.expected
 
-phalcom-core/tests/lang/string/string_multiline_interpolation.ph
-phalcom-core/tests/lang/string/string_multiline_interpolation.expected
+telos-core/tests/lang/string/string_multiline_interpolation.telos
+telos-core/tests/lang/string/string_multiline_interpolation.expected
 
-phalcom-core/tests/lang/string/string_multiline_quotes.ph
-phalcom-core/tests/lang/string/string_multiline_quotes.expected
+telos-core/tests/lang/string/string_multiline_quotes.telos
+telos-core/tests/lang/string/string_multiline_quotes.expected
 ```
 
-Example `string_multiline_basic.ph`:
+Example `string_multiline_basic.telos`:
 
-```phalcom
+```telos
 System.print("""
     first
         second
@@ -1671,8 +1671,8 @@ third
 
 Example interpolation:
 
-```phalcom
-let name = "Phalcom"
+```telos
+let name = "Telos"
 System.print("""
     hello \(name)
     """)
@@ -1681,7 +1681,7 @@ System.print("""
 Expected:
 
 ```text
-hello Phalcom
+hello Telos
 ```
 
 ## 12.2 Add negative cases
@@ -1689,14 +1689,14 @@ hello Phalcom
 Create under the lane already used for syntax diagnostics:
 
 ```text
-phalcom-core/tests/lang/syntax-errors/string_multiline_bad_opening.ph
-phalcom-core/tests/lang/syntax-errors/string_multiline_bad_opening.expected
+telos-core/tests/lang/syntax-errors/string_multiline_bad_opening.telos
+telos-core/tests/lang/syntax-errors/string_multiline_bad_opening.expected
 
-phalcom-core/tests/lang/syntax-errors/string_multiline_bad_indent.ph
-phalcom-core/tests/lang/syntax-errors/string_multiline_bad_indent.expected
+telos-core/tests/lang/syntax-errors/string_multiline_bad_indent.telos
+telos-core/tests/lang/syntax-errors/string_multiline_bad_indent.expected
 
-phalcom-core/tests/lang/syntax-errors/string_multiline_unterminated.ph
-phalcom-core/tests/lang/syntax-errors/string_multiline_unterminated.expected
+telos-core/tests/lang/syntax-errors/string_multiline_unterminated.telos
+telos-core/tests/lang/syntax-errors/string_multiline_unterminated.expected
 ```
 
 Expected files should pin stable diagnostic code/message substrings according to the harness convention, not fragile full renderer output unless that lane already requires it.
@@ -1706,7 +1706,7 @@ Expected files should pin stable diagnostic code/message substrings according to
 Update:
 
 ```text
-phalcom-core/tests/lang/MANIFEST.md
+telos-core/tests/lang/MANIFEST.md
 ```
 
 with the new PASS/NEGATIVE cases and feature note.
@@ -1893,7 +1893,7 @@ Still, the lexical/spec design must guarantee a future formatter can safely rein
 
 Given:
 
-```phalcom
+```telos
 message = """
     first
     second
@@ -1902,7 +1902,7 @@ message = """
 
 moving it four spaces right:
 
-```phalcom
+```telos
 if condition {
     message = """
         first
@@ -1955,9 +1955,9 @@ git commit -m "docs: ratify multiline string text blocks"
 ## Task 2 — Write failing lexer and diagnostic tests first
 
 **Files**
-- Modify: `phalcom-ast/tests/lexer.rs`
-- Modify: `phalcom-ast/tests/probe_continuation.rs`
-- Modify: `phalcom-ast/tests/parser.rs`
+- Modify: `telos-ast/tests/lexer.rs`
+- Modify: `telos-ast/tests/probe_continuation.rs`
+- Modify: `telos-ast/tests/parser.rs`
 
 **Consumes:** existing lexer/test harness.
 
@@ -1978,7 +1978,7 @@ git commit -m "docs: ratify multiline string text blocks"
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 Expected: new tests fail because `"""` has no text-block semantics yet.
@@ -1988,9 +1988,9 @@ Expected: new tests fail because `"""` has no text-block semantics yet.
 ## Task 3 — Add lexical/syntax error vocabulary
 
 **Files**
-- Modify: `phalcom-ast/src/token.rs`
-- Modify: `phalcom-ast/src/error.rs`
-- Modify: `phalcom-ast/src/parser.rs`
+- Modify: `telos-ast/src/token.rs`
+- Modify: `telos-ast/src/error.rs`
+- Modify: `telos-ast/src/parser.rs`
 
 **Consumes:** Task 2 diagnostic expectations.
 
@@ -2004,13 +2004,13 @@ Expected: new tests fail because `"""` has no text-block semantics yet.
 - [ ] Compile:
 
 ```bash
-cargo check -p phalcom-ast
+cargo check -p telos-ast
 ```
 
 - [ ] Run targeted continuation tests:
 
 ```bash
-cargo test -p phalcom-ast --test probe_continuation
+cargo test -p telos-ast --test probe_continuation
 ```
 
 Expected: compile succeeds; feature tests still fail until scanner lands.
@@ -2018,7 +2018,7 @@ Expected: compile succeeds; feature tests still fail until scanner lands.
 ## Task 4 — Centralize string-mode dispatch
 
 **Files**
-- Modify: `phalcom-ast/src/lexer.rs`
+- Modify: `telos-ast/src/lexer.rs`
 
 **Consumes:** existing `scan_string`, `scan_interpolation_body`.
 
@@ -2032,14 +2032,14 @@ Expected: compile succeeds; feature tests still fail until scanner lands.
 - [ ] Run existing ordinary-string/interpolation tests to prove no regression:
 
 ```bash
-cargo test -p phalcom-ast --test lexer string
-cargo test -p phalcom-ast --test parser interpolated_string_parses
+cargo test -p telos-ast --test lexer string
+cargo test -p telos-ast --test parser interpolated_string_parses
 ```
 
 ## Task 5 — Implement two-phase multiline scanner
 
 **Files**
-- Modify: `phalcom-ast/src/lexer.rs`
+- Modify: `telos-ast/src/lexer.rs`
 
 **Consumes:** Task 3 errors, Task 4 dispatcher.
 
@@ -2063,9 +2063,9 @@ cargo test -p phalcom-ast --test parser interpolated_string_parses
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-ast --test lexer
-cargo test -p phalcom-ast --test probe_continuation
-cargo test -p phalcom-ast --test parser
+cargo test -p telos-ast --test lexer
+cargo test -p telos-ast --test probe_continuation
+cargo test -p telos-ast --test parser
 ```
 
 All new front-end tests should now pass.
@@ -2073,22 +2073,22 @@ All new front-end tests should now pass.
 - [ ] Run full crate:
 
 ```bash
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "feat(ast): add multiline string text blocks"
 ```
 
 ## Task 6 — Add end-to-end language corpus
 
 **Files**
-- Create positive fixtures under `phalcom-core/tests/lang/string/`
-- Create negative fixtures under `phalcom-core/tests/lang/syntax-errors/`
-- Modify: `phalcom-core/tests/lang/MANIFEST.md`
+- Create positive fixtures under `telos-core/tests/lang/string/`
+- Create negative fixtures under `telos-core/tests/lang/syntax-errors/`
+- Modify: `telos-core/tests/lang/MANIFEST.md`
 
 **Consumes:** completed lexer/parser behavior.
 
@@ -2104,27 +2104,27 @@ git commit -m "feat(ast): add multiline string text blocks"
 - [ ] Run relevant lanes:
 
 ```bash
-cargo test -p phalcom-core --test lang string
-cargo test -p phalcom-core --test lang syntax_errors
+cargo test -p telos-core --test lang string
+cargo test -p telos-core --test lang syntax_errors
 ```
 
 - [ ] Run whole language corpus:
 
 ```bash
-cargo test -p phalcom-core --test lang
+cargo test -p telos-core --test lang
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-core/tests
+git add telos-core/tests
 git commit -m "test: cover multiline string semantics"
 ```
 
 ## Task 7 — Fix LSP multiline semantic-token transport and interpolation offsets
 
 **Files**
-- Modify: `phalcom-lsp/src/semantic_tokens.rs`
+- Modify: `telos-lsp/src/semantic_tokens.rs`
 
 **Consumes:** multiline lexer tokens + `LineIndex`.
 
@@ -2143,15 +2143,15 @@ git commit -m "test: cover multiline string semantics"
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-lsp semantic_tokens
-cargo test -p phalcom-lsp line_index
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp semantic_tokens
+cargo test -p telos-lsp line_index
+cargo test -p telos-lsp
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-lsp/src/semantic_tokens.rs
+git add telos-lsp/src/semantic_tokens.rs
 git commit -m "fix(lsp): encode multiline string semantic tokens"
 ```
 
@@ -2184,18 +2184,18 @@ git commit -m "docs: specify multiline string text blocks"
 ## Task 9 — REPL/highlighter validation
 
 **Files**
-- Verify: `phalcom-repl/src/highlighter.rs`
+- Verify: `telos-repl/src/highlighter.rs`
 - Modify only if tests demonstrate necessity.
 
 **Consumes:** lexer and parser signals.
 
 **Produces:** interactive multiline entry with correct continuation/coloring.
 
-- [ ] Run REPL continuation tests from `phalcom-ast`.
-- [ ] Run `phalcom-repl` tests:
+- [ ] Run REPL continuation tests from `telos-ast`.
+- [ ] Run `telos-repl` tests:
 
 ```bash
-cargo test -p phalcom-repl
+cargo test -p telos-repl
 ```
 
 - [ ] Manually exercise, if project workflow includes interactive checks:
@@ -2519,4 +2519,4 @@ The runtime owns exactly what it owns today.
 
 The LSP receives ordinary lexer tokens but must become robust to multiline source ranges.
 
-That boundary keeps Phalcom’s language model small while giving multiline text unusually strong formatting stability and diagnostics.
+That boundary keeps Telos’s language model small while giving multiline text unusually strong formatting stability and diagnostics.

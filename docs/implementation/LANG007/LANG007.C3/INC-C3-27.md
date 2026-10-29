@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P4.R1
 - Task/Gate: T6-A / G5 — canonical result of `RangeIterator::toList`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Evidence revision: `c138c4c3b229e817f90695a21277b59141980a05`
 - Incident and checkpoint updates are prepared for delivery after this evidence revision.
@@ -82,7 +82,7 @@ The temporary direct body probe selected 1 test and passed as a diagnostic
 selector:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration::range_iterator_to_list_publication_probe -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration::range_iterator_to_list_publication_probe -- --exact --nocapture
 ```
 
 The temporary nested-generic discriminator
@@ -112,8 +112,8 @@ precondition on the recorded Universe bootstrap `ImplConformanceIncomplete`
 diagnostics:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration::known_list_iterator_source_receiver_gets_guarded_iterable_to_list_evidence -- --exact
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::traits::ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration::known_list_iterator_source_receiver_gets_guarded_iterable_to_list_evidence -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::traits::ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence -- --exact
 ```
 
 Each selected exactly one test and failed before the focused assertion on the
@@ -135,14 +135,14 @@ List<Dynamic>.new()
 
 Anchors:
 
-- `phalcom-semantic/src/types/annotation.rs`: `resolve_type_form` Dynamic
+- `telos-semantic/src/types/annotation.rs`: `resolve_type_form` Dynamic
   generic-argument early return (line 2767 in evidence revision) and
   `resolve_type_annotation` mapping (line 3995).
-- `phalcom-semantic/src/checker/call.rs`: Dynamic proof handling for dependent
+- `telos-semantic/src/checker/call.rs`: Dynamic proof handling for dependent
   generic results (line 2301 in evidence revision).
-- `phalcom-core/core/universe/src/collections/list.ph`: canonical
+- `telos-core/core/universe/src/collections/list.telos`: canonical
   `List<T>.new() -> List<T>` declaration.
-- `phalcom-core/core/universe/src/collections/range.ph`: the
+- `telos-core/core/universe/src/collections/range.telos`: the
   `RangeIterator::toList` body.
 - `docs/specs/objects/data-objects.md` and
   `docs/specs/objects/enums.md`: Dynamic-boundary/non-erasure rules concern

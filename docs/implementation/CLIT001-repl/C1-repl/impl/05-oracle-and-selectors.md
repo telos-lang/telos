@@ -1,6 +1,6 @@
 # §05 — Stage 4: live oracle and structured selectors (§D8 + §D9)
 
-**Phase B — branch-only.** `phalcom-repl/**` only. `phalcom-lsp` is consumed as a
+**Phase B — branch-only.** `telos-repl/**` only. `telos-lsp` is consumed as a
 library and **never modified**.
 
 This stage builds no user-visible surface. It builds the data [§06](06-surface.md)
@@ -43,7 +43,7 @@ must not walk again.
 
 ## 2. §D8 — two sources, one interface
 
-Static (`phalcom-lsp`) is the floor: the line being typed has not executed, so only a
+Static (`telos-lsp`) is the floor: the line being typed has not executed, so only a
 parser can speak to it. Live (the snapshot) overrides wherever it has an answer.
 
 Live provides what static structurally cannot:
@@ -60,7 +60,7 @@ not-yet-executed line.**
 
 ### 2.1 §S2 — static sees the current line only
 
-`phalcom-lsp` is fed **only the line being typed**, never an accumulated buffer of prior
+`telos-lsp` is fed **only the line being typed**, never an accumulated buffer of prior
 cells.
 
 The reason is TDR-0054 ruling 6. Cells *shadow*: a later `class Foo` binds a new
@@ -95,7 +95,7 @@ survives only as a `SuperSend` marker (`compiler/lib/class_decl.rs:602`). Verifi
 `Initializer` in completion is reading a retired concept.
 
 Variadics work end-to-end (precondition 13: `static sum(*nums)` called as `sum(1,2,3)`
-yields `[1,2,3]`), and **zero variadic definitions exist in `core.ph`** — so the variadic
+yields `[1,2,3]`), and **zero variadic definitions exist in `core.telos`** — so the variadic
 rendering path has no live example to test against in the core library. Write a fixture
 class for it.
 
@@ -123,10 +123,10 @@ test carries no dependency on it, and must not acquire one.
 
 | Path | Change |
 |---|---|
-| `phalcom-repl/src/snapshot.rs` | **new** — `ReplSnapshot`, chain walk, depth tagging |
-| `phalcom-repl/src/oracle.rs` | **new** — the two-source lookup order (§2) |
-| `phalcom-repl/src/repl.rs` | rebuild the snapshot at each cell boundary |
-| `phalcom-repl/src/main.rs` | `mod snapshot; mod oracle;` |
+| `telos-repl/src/snapshot.rs` | **new** — `ReplSnapshot`, chain walk, depth tagging |
+| `telos-repl/src/oracle.rs` | **new** — the two-source lookup order (§2) |
+| `telos-repl/src/repl.rs` | rebuild the snapshot at each cell boundary |
+| `telos-repl/src/main.rs` | `mod snapshot; mod oracle;` |
 
 Two new modules rather than growing `completer.rs`: [§06](06-surface.md) rewrites that
 file wholesale, and data that outlives the rewrite should not live inside it.

@@ -23,7 +23,7 @@ write-set was deliberately deferred to U9 (nothing emits a spread call site yet)
 - **`Object.respondsTo(_:)`** — exact-selector probe; returns `Bool`, never triggers dNU.
 - **`Message`** — reified send with `selector`, `name`, `labels`, `args` accessors.
 
-```phalcom
+```telos
 class Proxy {
   doesNotUnderstand(msg) {
     System.print("intercepted: " + msg.name)
@@ -52,12 +52,12 @@ Proxy.new().greet()          // prints "intercepted: greet"
   `respondsTo(_:)` native methods.
 - **`universe.rs`** — the kernel `Message` class: a four-slot `InstanceObject` built in Rust
   (slots `selector`/`name`/`labels`/`args`), field count stamped in `VM::new` mirroring
-  `Some` — **no `.ph`**, because a `class X {}` reopen never applies a compiler field layout
-  to a bootstrapped row, so a `.ph` `construct` would not work. Accessors are native getters;
+  `Some` — **no `.telos`**, because a `class X {}` reopen never applies a compiler field layout
+  to a bootstrapped row, so a `.telos` `construct` would not work. Accessors are native getters;
   `labels` uses `""` for a positional argument so `labels.size == args.size`.
 - **`error.rs`** — `RuntimeError::MethodNotFound` retired → `MessageNotUnderstood {
   selector, receiver }`.
-- **No `core.ph` edit** — everything is primitives and `add_class!` already registers the
+- **No `core.telos` edit** — everything is primitives and `add_class!` already registers the
   `Message` global (a subset of the plan's write-set).
 
 ## Invariants & tests
@@ -86,4 +86,4 @@ Proxy.new().greet()          // prints "intercepted: greet"
 - [forge/archive/phase2/STATE.md](../../archive/phase2/u0-state.md) "U8 — LANDED"; [forge/archive/phase2/PHASE2-INDEX.md](../../archive/phase2/PHASE2-INDEX.md).
   Per-unit planning record (`U8-plan.md`, `U7-U8-handoff.md`) folded into this spec; see git history.
 - Commits `b99ad22`, `806c9ea`, `83221e8`.
-- Code: `phalcom-core/src/vm.rs`, `method.rs`, `primitive/object.rs`, `universe.rs`, `error.rs`.
+- Code: `telos-core/src/vm.rs`, `method.rs`, `primitive/object.rs`, `universe.rs`, `error.rs`.

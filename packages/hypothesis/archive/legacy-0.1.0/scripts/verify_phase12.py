@@ -47,17 +47,17 @@ def imported_names(source: str) -> set[str]:
 
 
 def check_release_metadata() -> None:
-    manifest = read("phalcom.toml")
+    manifest = read("telos.toml")
     require('version = "0.1.0"' in manifest, "manifest is not the final 0.1.0 release")
     require("phase." not in manifest, "prerelease phase marker remains in manifest")
     for path in (
         "docs/public-api.md",
         "docs/migration-from-monolith.md",
         "docs/design/phase-12-release.md",
-        "tests/integration/release_facade.ph",
-        "tests/integration/release_compatibility.ph",
-        "tests/integration/release_examples.ph",
-        "tests/integration/release_persistence.ph",
+        "tests/integration/release_facade.telos",
+        "tests/integration/release_compatibility.telos",
+        "tests/integration/release_examples.telos",
+        "tests/integration/release_persistence.telos",
         "scripts/verify_release.py",
     ):
         require((ROOT / path).is_file(), f"missing release artifact: {path}")
@@ -66,26 +66,26 @@ def check_release_metadata() -> None:
 def check_legacy_removed() -> None:
     forbidden = (
         "legacy",
-        "src/_internal/legacy_adapter.ph",
-        "src/_internal/phase01_surface.ph",
+        "src/_internal/legacy_adapter.telos",
+        "src/_internal/phase01_surface.telos",
         "scripts/migrate_phase01.py",
         "tests/legacy",
     )
     present = [path for path in forbidden if (ROOT / path).exists()]
     require(not present, "historical implementation artifacts remain: " + ", ".join(present))
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     require("legacy_adapter" not in facade, "root façade still imports the legacy adapter")
     require("phase01_surface" not in facade, "root façade still imports the Phase 01 surface")
-    for path in (ROOT / "src").rglob("*.ph"):
+    for path in (ROOT / "src").rglob("*.telos"):
         source = path.read_text(encoding="utf-8")
         require("_Legacy" not in source, f"legacy implementation name remains in {path.relative_to(ROOT)}")
 
 
 def check_facade_inventory() -> None:
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     actual = aliases(facade)
     require(actual == PUBLIC_EXPORTS, f"façade mismatch; missing={sorted(PUBLIC_EXPORTS-actual)}, extra={sorted(actual-PUBLIC_EXPORTS)}")
-    imported = imported_names(read("tests/integration/package_loads.ph"))
+    imported = imported_names(read("tests/integration/package_loads.telos"))
     require(imported == PUBLIC_EXPORTS, f"package import mismatch; missing={sorted(PUBLIC_EXPORTS-imported)}, extra={sorted(imported-PUBLIC_EXPORTS)}")
     docs = read("docs/public-api.md")
     documented = set(re.findall(r"(?m)^- `([A-Za-z_][A-Za-z0-9_]*)`(?:\s|$)", docs))
@@ -100,17 +100,17 @@ def check_facade_inventory() -> None:
 
 
 def check_release_fixtures() -> None:
-    facade = read("tests/integration/release_facade.ph")
-    compatibility = read("tests/integration/release_compatibility.ph")
-    examples = read("tests/integration/release_examples.ph")
-    persistence = read("tests/integration/release_persistence.ph")
+    facade = read("tests/integration/release_facade.telos")
+    compatibility = read("tests/integration/release_compatibility.telos")
+    examples = read("tests/integration/release_examples.telos")
+    persistence = read("tests/integration/release_persistence.telos")
     require("PASS release facade" in facade, "release façade fixture lacks success sentinel")
     require("CheckConfig.standard" in compatibility and "RuleBasedStateMachine" in compatibility, "compatibility fixture is incomplete")
     for name in ("arithmetic", "codec", "collections", "derived_data", "parser_roundtrip", "recursive_expression", "stateful_database"):
         require(name in examples, f"example inventory omits {name}")
-        require((ROOT / "examples" / f"{name}.ph").is_file(), f"missing executable example: {name}.ph")
+        require((ROOT / "examples" / f"{name}.telos").is_file(), f"missing executable example: {name}.telos")
     require("DirectoryDatabase" in persistence and "20260723" in persistence, "persistence fixture lacks deterministic cross-process contract")
-    require((ROOT / "tests/integration/broad_v1_migration.ph").is_file(), "broad-v1 migration fixture was not preserved")
+    require((ROOT / "tests/integration/broad_v1_migration.telos").is_file(), "broad-v1 migration fixture was not preserved")
 
 
 def check_source_hygiene() -> None:
@@ -126,7 +126,7 @@ def check_source_hygiene() -> None:
     active_roots = (ROOT / "src", ROOT / "examples", ROOT / "tests")
     failures: list[str] = []
     for base in active_roots:
-        for path in sorted(base.rglob("*.ph")):
+        for path in sorted(base.rglob("*.telos")):
             source = path.read_text(encoding="utf-8")
             for label, pattern in forbidden.items():
                 if pattern.search(source):
@@ -153,7 +153,7 @@ def check_docs_and_final_summary() -> None:
     changelog = read("CHANGELOG.md")
     migration = read("docs/migration-from-monolith.md")
     release = read("docs/design/phase-12-release.md")
-    for marker in ("Hypothesis for Phalcom", "phalcom test --all", "0.1.0"):
+    for marker in ("Hypothesis for Telos", "telos test --all", "0.1.0"):
         require(marker in readme, f"README missing {marker!r}")
     require("## 0.1.0" in changelog, "CHANGELOG lacks final release section")
     for marker in ("CheckConfig", "WithSettings", "RuleBasedStateMachine", "StateMachine", "PropertyReporter", "ConsoleReporter"):
@@ -164,10 +164,10 @@ def check_docs_and_final_summary() -> None:
 
 def check_imports() -> None:
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            if not (ROOT / "src" / f"{module}.ph").is_file():
+            if not (ROOT / "src" / f"{module}.telos").is_file():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     require(not missing, "missing internal imports: " + ", ".join(missing))
 

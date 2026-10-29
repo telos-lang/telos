@@ -36,11 +36,11 @@ does not close the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: b2dc59cc07394a85affb6f10159991247cfca8a3
 predecessor: UNIV002.C2.P37
-source: packages/universe/src/math/numerical_errors.ph
+source: packages/universe/src/math/numerical_errors.telos
 source SHA-256 at plan start: 92d91003d6830f6719220cca66a38c2e13f983ee0bbd73400666568342a7d4ab
 
 The existing comment says an iterative numerical algorithm did not converge.
@@ -57,10 +57,10 @@ contract without changing error behavior.
 
 P37 changed only the adjacent `NumericalRangeError` comment. Shadow semantic
 linking remains unverified and runtime parity remains blocked. The inventory
-contains 174 MOD1 `.ph` paths and 22 changed hashes through P37.
+contains 174 MOD1 `.telos` paths and 22 changed hashes through P37.
 
 P38 owns only the `NumericalEvaluationError` comment in
-`packages/universe/src/math/numerical_errors.ph`, its inventory hash update,
+`packages/universe/src/math/numerical_errors.telos`, its inventory hash update,
 and lifecycle evidence. It does not own error construction, runtime behavior,
 the numeric spec, C9 acceptance, or concurrent MODL001 P4, C3 crypto, and
 STDL002 time changes.
@@ -69,7 +69,7 @@ STDL002 time changes.
 
 Replace the existing comment with exactly:
 
-```phalcom
+```telos
 /// Reports failure of a bounded numerical evaluation to converge.
 ```
 
@@ -93,9 +93,9 @@ Preserve the error type, superclass, module, and exports.
 - **G1 — Scope and whitespace — PASS:** the committed source diff contains
   only the planned comment replacement; scoped `git diff --check` passed.
 - **G2 — Inventory reconciliation — PASS:** the committed-tree comparison
-  retained all 174 MOD1 `.ph` paths and the existing 22 changed-file overlay.
+  retained all 174 MOD1 `.telos` paths and the existing 22 changed-file overlay.
   The inventory is anchored to source commit
-  `26e70625d5bd131f679096dcbfb8f6365161b7b4`; `math/numerical_errors.ph` has
+  `26e70625d5bd131f679096dcbfb8f6365161b7b4`; `math/numerical_errors.telos` has
   SHA-256 `cd67b27aaa2b9a18215c663ee68f8caeb60738f1712e0eb35edd3128a99773d2`.
   Heuristic columns remain baseline-only. No tests were run.
 

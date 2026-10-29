@@ -1,4 +1,4 @@
-# Phalcom Language Specification — Class Instance Fields and Construction
+# Telos Language Specification — Class Instance Fields and Construction
 
 ## Scope
 
@@ -14,7 +14,7 @@ to an undeclared name does not add a field.
 A bare field declaration is immutable. A field prefixed by contextual `mut` is
 mutable:
 
-```phalcom
+```telos
 class Point {
   _x: Int
   mut _label: String

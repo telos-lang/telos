@@ -24,11 +24,11 @@ legacy lanes are green.
 - Contract: `Self::Iterator |= Iterator` plus
   `<Self::Iterator as Iterator>::Item == Self::Item`.
 - Derived rule: `impl<I> Iterable for I where I |= Iterator`, in
-  `phalcom-core/core/universe/src/collections/iterator_laws.ph`.
+  `telos-core/core/universe/src/collections/iterator_laws.telos`.
 - Rule index/product: `DerivedConformanceRuleIndex` and
-  `DerivedConformanceRule` in `phalcom-semantic/src/derived_conformance.rs`.
+  `DerivedConformanceRule` in `telos-semantic/src/derived_conformance.rs`.
 - Proof integration: `prove_constraint` / `evaluate_conformance_goal` in
-  `phalcom-semantic/src/generic_evidence.rs`.
+  `telos-semantic/src/generic_evidence.rs`.
 - Runtime shape: existing `RuntimeTypeEnvironment` and
   `RuntimeConformanceEnvironment`; the VM receives finite recipes and does no
   proof search.
@@ -36,7 +36,7 @@ legacy lanes are green.
 ## Transition state
 
 P4 uses U-B staging. `collections.iterator_laws` is registered by the canonical
-Universe source provider and exported by `collections/package.ph`. The legacy
+Universe source provider and exported by `collections/.telos`. The legacy
 `Iterable` runtime class, cursor selectors, collection inheritance, lazy
 adapters, and `for` lowering are deliberately unchanged.
 
@@ -52,10 +52,10 @@ the public-name transition is separately planned and verified.
 - `LANG005.C6-CHECKPOINT.md`
 - `LANG005.C6.P4-walkthrough.md`
 - `docs/specs/iterator.md`
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph`
-- `phalcom-semantic/src/generic_evidence.rs`
-- `phalcom-semantic/src/derived_conformance.rs`
-- `phalcom-semantic/tests/semantic/incremental/derived_conformance.rs`
+- `telos-core/core/universe/src/collections/iterator_laws.telos`
+- `telos-semantic/src/generic_evidence.rs`
+- `telos-semantic/src/derived_conformance.rs`
+- `telos-semantic/tests/semantic/incremental/derived_conformance.rs`
 
 ## Baseline/deferred state
 
@@ -76,7 +76,7 @@ P5 scope.
 ## First recommended P5 commands
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::derived_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus iteration_disasm
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::derived_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus iteration_disasm
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::derived_conformance
 ```

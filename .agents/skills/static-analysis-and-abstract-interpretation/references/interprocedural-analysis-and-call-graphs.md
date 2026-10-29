@@ -1,6 +1,6 @@
 # Interprocedural Analysis and Call Graphs
 
-Interprocedural analysis extends local reasoning across callable boundaries without recursively reinterpreting the entire program at every call. In Phalcom this is difficult because dispatch is receiver- and selector-driven, blocks are first class, selectors/packs may be dynamic, reflection and native code can obscure targets, and the call graph itself may become more precise as value analysis improves. The default architecture should therefore be summary-based, dependency-driven, and explicit about unknown edges.
+Interprocedural analysis extends local reasoning across callable boundaries without recursively reinterpreting the entire program at every call. In Telos this is difficult because dispatch is receiver- and selector-driven, blocks are first class, selectors/packs may be dynamic, reflection and native code can obscure targets, and the call graph itself may become more precise as value analysis improves. The default architecture should therefore be summary-based, dependency-driven, and explicit about unknown edges.
 
 ## 1. Why naive recursive descent fails
 
@@ -30,7 +30,7 @@ Instead, analyze callable bodies into reusable summaries and solve dependencies 
 
 A summary abstracts only behavior relevant outside the callable boundary.
 
-A conceptual Phalcom summary:
+A conceptual Telos summary:
 
 ```text
 CallableSummary {
@@ -60,7 +60,7 @@ CallableSummary {
 
 Do not store every local binding fact in a summary unless a consumer genuinely needs it. Local facts belong to the callable/source analysis product; summary facts are the boundary interface.
 
-CURRENT Phalcom LSP `CallableSummary` contains callable identity, inferred parameter values, return value, direct callable dependencies, `SummaryEffects`, and semantic generation. Its current `SummaryEffects` tracks `dynamic_send` and `invokes_parameters`. Treat this as CURRENT advisory scope, not a complete future effect system.
+CURRENT Telos LSP `CallableSummary` contains callable identity, inferred parameter values, return value, direct callable dependencies, `SummaryEffects`, and semantic generation. Its current `SummaryEffects` tracks `dynamic_send` and `invokes_parameters`. Treat this as CURRENT advisory scope, not a complete future effect system.
 
 ## 3. Parameter facts as contributions
 
@@ -92,7 +92,7 @@ ParameterSlot(f, p)
     -> joined: Int | String
 ```
 
-This contribution-indexed design is CURRENT in Phalcom's semantic engine. `ParameterContributions` keeps forward per-slot contributions, reverse slots-by-source, and cached joins so replacing one source recomputes only touched slots.
+This contribution-indexed design is CURRENT in Telos's semantic engine. `ParameterContributions` keeps forward per-slot contributions, reverse slots-by-source, and cached joins so replacing one source recomputes only touched slots.
 
 This is a major architectural invariant worth preserving as future types/effects are added: derived facts should retain dependency ownership so edits can retract stale evidence.
 
@@ -118,14 +118,14 @@ native edge: native implementation / external boundary
 
 Do not force unknown calls into fake edges to every callable in the workspace unless that is the deliberate conservative abstraction. “All methods” may be sound but catastrophically imprecise; an effect-based dynamic edge is often better.
 
-## 5. Phalcom dispatch and call target construction
+## 5. Telos dispatch and call target construction
 
-Phalcom's ordinary dispatch is selector-based. Types should not silently become selector keys. Interprocedural analysis therefore needs:
+Telos's ordinary dispatch is selector-based. Types should not silently become selector keys. Interprocedural analysis therefore needs:
 
 1. evaluate/infer receiver abstract value;
 2. construct canonical selector from source/call shape;
 3. map each possible receiver to the correct dispatch side/class start;
-4. resolve lookup according to Phalcom inheritance/metaclass/access semantics;
+4. resolve lookup according to Telos inheritance/metaclass/access semantics;
 5. collect possible `CallableId`s;
 6. apply summaries and join;
 7. model missing/dynamic cases separately.
@@ -175,7 +175,7 @@ return summaries
 
 A worklist/fixed-point solver should allow precision to propagate until semantic stability.
 
-CURRENT Phalcom `solve_affected_callables_with_cancel` does this incrementally: it analyzes dirty callables against current summaries/parameters, updates dependency edges, replaces emitted parameter contributions, re-enqueues changed dependents/parameter targets, then performs bounded final source passes so source binding facts and callable facts share a coherent dispatch view.
+CURRENT Telos `solve_affected_callables_with_cancel` does this incrementally: it analyzes dirty callables against current summaries/parameters, updates dependency edges, replaces emitted parameter contributions, re-enqueues changed dependents/parameter targets, then performs bounded final source passes so source binding facts and callable facts share a coherent dispatch view.
 
 That current mechanism is a useful base. A future checker may use separate formal type facts while reusing stable IDs, dependency machinery, callable surfaces, and scheduling concepts.
 
@@ -230,7 +230,7 @@ The exact schedule can differ, but dependency completeness is mandatory.
 
 ### Semantic equality
 
-Compare summary meaning, not generation/provenance allocation. CURRENT Phalcom `callable_summary_changed` compares callable ID, param values, return, dependencies, and effects while excluding generation. Preserve this distinction.
+Compare summary meaning, not generation/provenance allocation. CURRENT Telos `callable_summary_changed` compares callable ID, param values, return, dependencies, and effects while excluding generation. Preserve this distinction.
 
 ## 9. Recursive SCCs
 
@@ -253,7 +253,7 @@ A solver can:
 3. iterate within recursive SCCs to fixed point/widening;
 4. propagate changed summaries to dependent SCCs.
 
-### When SCCs help Phalcom
+### When SCCs help Telos
 
 - large recursive graphs cause repeated global worklist churn;
 - diagnostics need “recursive cycle caused widening” provenance;
@@ -353,7 +353,7 @@ If a block increments captured `x`, one synchronous exactly-once invocation can 
 
 If a block escapes for later execution, applying captured writes immediately is wrong. The closure's effects become latent/escaping and may interact with fibers/concurrency.
 
-CURRENT Phalcom summaries only record invoked parameter positions. This is a good foundation but not enough for advanced effect/escape/proof reasoning.
+CURRENT Telos summaries only record invoked parameter positions. This is a good foundation but not enough for advanced effect/escape/proof reasoning.
 
 ## 13. Blocks passed through blocks
 
@@ -393,7 +393,7 @@ rather than enumerating thousands of methods.
 
 ## 15. `doesNotUnderstand` / missing-message behavior
 
-If Phalcom defines a missing-message hook, an unresolved ordinary selector is not automatically “VM error.” Interprocedural modeling should follow the actual language semantics:
+If Telos defines a missing-message hook, an unresolved ordinary selector is not automatically “VM error.” Interprocedural modeling should follow the actual language semantics:
 
 ```text
 ordinary target exists -> call target
@@ -402,7 +402,7 @@ ordinary target missing -> missing-message protocol/fallback or runtime failure
 
 A checker may diagnose “selector not guaranteed” while runtime still has a fallback. An optimizer cannot assume the call is impossible if fallback is observable.
 
-Do not import Smalltalk/Python/Ruby missing-method semantics unless Phalcom's current spec says so.
+Do not import Smalltalk/Python/Ruby missing-method semantics unless Telos's current spec says so.
 
 ## 16. Reflective invocation
 
@@ -442,7 +442,7 @@ Static offline checking may choose a closed-world profile that prohibits mutatio
 
 ## 18. Native callables
 
-Native primitives need semantic summaries because no Phalcom AST body exists.
+Native primitives need semantic summaries because no Telos AST body exists.
 
 A native summary can seed:
 
@@ -470,11 +470,11 @@ Callables are module-qualified. Import graph changes can affect:
 
 Module dependency invalidation therefore composes with callable dependency invalidation.
 
-CURRENT Phalcom engine classifies source changes, computes module dependent closures for surface/import changes, and uses precise callable frontiers for body-only edits where possible. This layered invalidation is preferable to either full workspace rebuild or dangerously narrow callable-only invalidation when declarations/imports changed.
+CURRENT Telos engine classifies source changes, computes module dependent closures for surface/import changes, and uses precise callable frontiers for body-only edits where possible. This layered invalidation is preferable to either full workspace rebuild or dangerously narrow callable-only invalidation when declarations/imports changed.
 
 ## 20. Final-source stabilization versus summary solve
 
-A subtle current Phalcom pattern deserves explicit understanding. Callable worklist summaries are solver inputs, but final published local/field/parameter/summary products come from coherent source-backed flow analyses. After worklist propagation, source flow can discover more precise arguments using newly resolved return summaries; the current solver allows a bounded feedback cycle and final pass.
+A subtle current Telos pattern deserves explicit understanding. Callable worklist summaries are solver inputs, but final published local/field/parameter/summary products come from coherent source-backed flow analyses. After worklist propagation, source flow can discover more precise arguments using newly resolved return summaries; the current solver allows a bounded feedback cycle and final pass.
 
 This is an example of a coupled analysis where:
 
@@ -503,7 +503,7 @@ DynamicCallEffect {
 }
 ```
 
-Do not eagerly add maximal pessimism if Phalcom capability/access semantics bound what unknown code can do. But every excluded effect needs a semantic reason.
+Do not eagerly add maximal pessimism if Telos capability/access semantics bound what unknown code can do. But every excluded effect needs a semantic reason.
 
 ## 22. Precision recovery after edits
 
@@ -557,7 +557,7 @@ module frontier size
 snapshot product reuse
 ```
 
-CURRENT Phalcom already records several of these counters. Use them before introducing context sensitivity, SCC scheduling, or new cache layers.
+CURRENT Telos already records several of these counters. Use them before introducing context sensitivity, SCC scheduling, or new cache layers.
 
 ## 25. Failure modes
 
@@ -644,7 +644,7 @@ For each edit sequence, compare final incremental summaries/parameter facts agai
 ## 27. Review questions
 
 1. What is the call-node identity?
-2. How are ordinary Phalcom targets resolved without duplicating dispatch semantics?
+2. How are ordinary Telos targets resolved without duplicating dispatch semantics?
 3. How are unknown and bounded target sets represented?
 4. What external behavior belongs in a summary?
 5. How are call-site parameter contributions retracted after edits?

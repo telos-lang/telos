@@ -1,6 +1,6 @@
-# Phalcom IDE Golden Workspace
+# Telos IDE Golden Workspace
 
-This is the canonical clean-baseline integration workspace for Phalcom compiler,
+This is the canonical clean-baseline integration workspace for Telos compiler,
 semantic, LSP, and VS Code tests. Open this directory itself as the VS Code
 workspace so `Archon.toml` is at the workspace root.
 

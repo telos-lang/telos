@@ -31,7 +31,7 @@ UPDATE_GOLDENS=1 cargo test -p telos-cli --test doc_goldens
 ## Test cost
 
 Without a prebuilt Universe, every `telos-cli` test binary builds one (about
-two minutes). `PHALCOM_TEST_FULL_TELOSC_PATH` points tests at an existing
+two minutes). `TELOS_TEST_FULL_TELOSC_PATH` points tests at an existing
 `universe.telosc`; using `artifacts/universe.telosc` from the main checkout
 made the golden test take 14 s. This worked at `d28420746` because the
 artifact was current for this tree; a stale artifact would fail on import, in

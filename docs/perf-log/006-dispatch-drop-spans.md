@@ -101,6 +101,6 @@ extra A/B and buys a number that stays true.
 
 ## Write-set
 
-- `phalcom-core/src/vm/dispatch.rs` — loop head; `Bytecode::Invoke` arm; `Bytecode::SuperSend` arm.
+- `telos-core/src/vm/dispatch.rs` — loop head; `Bytecode::Invoke` arm; `Bytecode::SuperSend` arm.
 
 No other file. No new goldens (behavior-invariant). Floor: +0.

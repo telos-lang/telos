@@ -12,7 +12,7 @@ Stage narrow paths only. Never `git add -A`. Never create or switch branches.
 
 Scope: make A–D verifiable and record the regression baseline.
 
-1. `cargo test -p phalcom-semantic --lib --no-run`. At the anchor this fails
+1. `cargo test -p telos-semantic --lib --no-run`. At the anchor this fails
    with 3 errors in `session/publication_tests.rs`, `static_value/artifact.rs`
    and `types/artifact.rs` (reported by the previous agent; not yet
    reproduced). Reproduce them. Check whether they predate `48435bb71` by
@@ -33,7 +33,7 @@ Commit: `test(semantic): restore lib-test target and record artifact baselines`.
 
 ## Slice E — `ModuleWorldV5`
 
-Spec: `03`. Files: `phalcom-compiler-artifact/src/module_world.rs`,
+Spec: `03`. Files: `telos-compiler-artifact/src/module_world.rs`,
 `container.rs` (schema accept), then the consumers in MW5-M1.
 
 Steps:
@@ -50,8 +50,8 @@ Gate: MW5 tests green; VER-R1 byte-identical; VER-R2 green.
 
 ## Slice F1 — Export identity
 
-Spec: `04`. Files: `phalcom-semantic/src/metadata/stable_identity.rs`,
-`phalcom-semantic/src/artifact/{projection,export,roots,operational}.rs`,
+Spec: `04`. Files: `telos-semantic/src/metadata/stable_identity.rs`,
+`telos-semantic/src/artifact/{projection,export,roots,operational}.rs`,
 `artifact/export/*.rs`, `types/artifact.rs`, `static_value/artifact.rs`.
 
 Steps:
@@ -69,8 +69,8 @@ Gate: EXP-T1…T4 green; VER-R1 byte-identical.
 
 ## Slice F2 — Package compiler image
 
-Spec: `05` §1–2. Files: new `phalcom-core/src/modules/package_image.rs`
-(module rustdoc required), `phalcom-semantic/src/canonical_image.rs`
+Spec: `05` §1–2. Files: new `telos-core/src/modules/package_image.rs`
+(module rustdoc required), `telos-semantic/src/canonical_image.rs`
 (scoped freeze).
 
 Steps:
@@ -81,13 +81,13 @@ Steps:
    scope = linked key set = the 4 slotmap modules; zero Universe bootstrap.
    **Commit.**
 
-Gate: the capture test is green under `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`.
+Gate: the capture test is green under `TELOS_DENY_SOURCE_BOOTSTRAP=1`.
 
 ## Slice F3 — Package module world and builder
 
-Spec: `05` §3–4. Files: `phalcom-modules/src/compiler_artifact.rs`
+Spec: `05` §3–4. Files: `telos-modules/src/compiler_artifact.rs`
 (`project_package_module_world_v5`), new
-`phalcom-core/src/modules/package_artifact.rs` (`build_package_telosc`).
+`telos-core/src/modules/package_artifact.rs` (`build_package_telosc`).
 
 Steps:
 
@@ -100,9 +100,9 @@ Gate: VER-H1, VER-H2 green; VER-R1 byte-identical.
 
 ## Slice G — External-aware loading
 
-Spec: `06`. Files: `phalcom-modules/src/compiler_artifact.rs` (loader,
-staging), `phalcom-semantic/src/artifact/identity.rs` (catalog),
-`phalcom-core/src/modules/telosc_compiler_wire.rs` (composition, decode).
+Spec: `06`. Files: `telos-modules/src/compiler_artifact.rs` (loader,
+staging), `telos-semantic/src/artifact/identity.rs` (catalog),
+`telos-core/src/modules/telosc_compiler_wire.rs` (composition, decode).
 
 Steps:
 
@@ -121,7 +121,7 @@ Gate: VER-H3 green; the builder self-check is green.
 
 ## Slice H — SlotMap proof
 
-Spec: `07` §1. File: `phalcom-core/tests/core/modules/package_artifact.rs`.
+Spec: `07` §1. File: `telos-core/tests/core/modules/package_artifact.rs`.
 
 Gate: VER-H1…H5 green, with negative controls recorded; VER-H6 present as
 `#[ignore]`.

@@ -76,6 +76,6 @@ which domain a caller chooses when wrapping or parsing.
 
 The typed source and conformance fixtures parse, and the package's `Id<Tag>`
 export links to its original declaration in `nanoid.id` under
-`cargo test -p phalcom-modules --test nanoid_package`. The current embedded
+`cargo test -p telos-modules --test nanoid_package`. The current embedded
 Universe does not yet expose the authored `Bytes` API used by this package, so
 the Telos fixtures are not executable through the active runtime.

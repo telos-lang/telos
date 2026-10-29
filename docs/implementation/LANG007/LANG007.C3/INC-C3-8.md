@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T4 — mixed term/row inference in heterogeneous applications
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `1c9985b6d449d8680667a91651ea64b2808c44ca`
 - Current revision: `1c9985b6d449d8680667a91651ea64b2808c44ca` (working tree changes)
@@ -65,8 +65,8 @@ call::apply_generic_callable_in_context
   -> coordinator alternates row shape and ordinary field constraints
 ```
 
-Relevant files: `phalcom-semantic/src/checker/{context.rs,inference.rs,call.rs,row_inference.rs}`
-and `phalcom-semantic/src/types/row_solver.rs`.
+Relevant files: `telos-semantic/src/checker/{context.rs,inference.rs,call.rs,row_inference.rs}`
+and `telos-semantic/src/types/row_solver.rs`.
 
 ## 8. Scoped implementation diff
 
@@ -155,7 +155,7 @@ resolve, inference through shared row labels, row-tail extension with inferred f
 conflicting field values, and unchanged ordinary inference. This implementation detail
 is part of the existing T4/checkpoint decision and does not require a new language ADR.
 
-Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib` passed
+Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib` passed
 after the current T4 edits. No tests were added or run; behavior, nested-frame resolution,
 and cold/incremental parity remain unverified.
 

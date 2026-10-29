@@ -327,7 +327,7 @@ Kernel bootstrap proceeds in this order:
 
 ```text
 install class rows and primitive methods
-→ load core Phalcom protocol
+→ load core Telos protocol
 → verify numeric and metaclass invariants
 → freeze kernel classes and metaclasses
 → load user modules
@@ -348,9 +348,9 @@ Numeric representation-sensitive operations are direct primitives on `Int` and `
 bitAt(_) bitCount bitLength trailingZeros
 ```
 
-No multiplexed public or private raw bitwise selector substitutes for this census. Shared Rust helpers do not create a Phalcom selector surface.
+No multiplexed public or private raw bitwise selector substitutes for this census. Shared Rust helpers do not create a Telos selector surface.
 
-Derived representation-independent protocol may remain authored in Phalcom over the primitive floor.
+Derived representation-independent protocol may remain authored in Telos over the primitive floor.
 
 ## 17. Integer-only boundaries
 
@@ -444,9 +444,9 @@ Future built-in numeric representations are not automatically recognized. They r
 
 ## 21. Parsing and rendering implementation
 
-Finite Float text is first validated by the Phalcom scanner, including digit-policy checks before scratch allocation, and then converted by Rust core `f64::from_str`. Special values are handled directly, with textual NaN canonicalized to `0x7ff8000000000000`.
+Finite Float text is first validated by the Telos scanner, including digit-policy checks before scratch allocation, and then converted by Rust core `f64::from_str`. Special values are handled directly, with textual NaN canonicalized to `0x7ff8000000000000`.
 
-Float rendering uses Ryū for shortest significant digits and a Phalcom-owned notation layer for exponent thresholds and spelling. Int rendering uses exact decimal conversion over the canonical magnitude.
+Float rendering uses Ryū for shortest significant digits and a Telos-owned notation layer for exponent thresholds and spelling. Int rendering uses exact decimal conversion over the canonical magnitude.
 
 Exact built-in rendering in interpolation, diagnostics, and numeric intrinsics may bypass `toString` lookup after kernel freeze. Unknown user values still receive the ordinary `toString` send where the surface semantics require it.
 

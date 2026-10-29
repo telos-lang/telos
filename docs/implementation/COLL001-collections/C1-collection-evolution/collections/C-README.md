@@ -1,6 +1,6 @@
 # Spec C — Indexed Access, Range, and Slicing
 
-This implementation unit realizes Phalcom's ratified strict/safe lookup semantics for finite indexed sequences, fixes subscript-assignment expression semantics, replaces the obsolete Range model with the new bound/inclusion model, and makes Range values usable as copy-slice descriptors for List, Tuple, and Bytes.
+This implementation unit realizes Telos's ratified strict/safe lookup semantics for finite indexed sequences, fixes subscript-assignment expression semantics, replaces the obsolete Range model with the new bound/inclusion model, and makes Range values usable as copy-slice descriptors for List, Tuple, and Bytes.
 
 The semantic authority is the supplied `collections-next` specification set, especially:
 
@@ -12,7 +12,7 @@ Repository-era `U-INDEX`, `U-COLLTYPES`, `tuple-and-range.md`, `collection-proto
 
 Spec C assumes Spec A.3 has landed. C.1 also assumes B.1 has landed so `KeyError` and Map's strict/safe association boundary already exist. B.2/B.3 are not prerequisites.
 
-The repository baseline inspected for this plan is `aureat/phalcom-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementer must re-inspect actual HEAD before editing; file names and line positions below are architectural anchors, not a substitute for that check.
+The repository baseline inspected for this plan is `aureat/telos-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementer must re-inspect actual HEAD before editing; file names and line positions below are architectural anchors, not a substitute for that check.
 
 ## Repository diagnosis
 
@@ -34,13 +34,13 @@ The current runtime behavior is materially obsolete:
 5. `Expr::SetIndex` currently compiles receiver → arguments → RHS → ordinary `Invoke`. The value left by the expression is therefore the setter method's return, while the ratified language rule requires the original RHS object/value.
 6. `Token::DotDot` and `Token::DotDotDot` already exist lexically, but Range syntax is not active in the parser and no `..=` token exists.
 7. `RangeObject` stores exactly `(start, end, inclusive)` and documents the obsolete convention `a..b` inclusive / `a...b` exclusive. The new language uses `a..b` half-open, `a..=b` closed, supports missing endpoints, and reserves `...` for spread/rest.
-8. `Bytes::slice_(start,end)` already supplies a native copy primitive, but it requires pre-normalized nonnegative bounds and rejects rather than clamps. List has no equivalent raw slice primitive; Tuple cannot implement a dynamic labeled-preserving slice purely in `.ph` without a native finalization seam.
+8. `Bytes::slice_(start,end)` already supplies a native copy primitive, but it requires pre-normalized nonnegative bounds and rejects rather than clamps. List has no equivalent raw slice primitive; Tuple cannot implement a dynamic labeled-preserving slice purely in `.telos` without a native finalization seam.
 
 ## Numeric-tower blocker: exact `Int` versus `Float` index admissibility
 
 The ratified collection specification distinguishes:
 
-```phalcom
+```telos
 list[1]    // valid Int index
 list[1.0]  // invalid Float index
 ```
@@ -79,7 +79,7 @@ finite indexed sequences
         +-- Tuple raw at_
         +-- Bytes raw at_/set_
 
-  public core.ph
+  public core.telos
         get(index)                 -> Option
         [index]                    -> value or IndexError
         [index, default: value]    -> value/fallback (eager fallback)
@@ -97,7 +97,7 @@ Range literal
 slice consumers
   Range internal slice-bound normalization
         |
-        +-- List copy slice in .ph
+        +-- List copy slice in .telos
         +-- Tuple native slice_ preserving labels + Unit normalization
         +-- Bytes existing native slice_
         +-- List native replaceSlice_ for in-place splice
@@ -125,7 +125,7 @@ Artifact: `C.2-range-syntax-and-representation.md`.
 
 Interpret Range bounds as clamped slice boundaries; preserve family on read copy slices; preserve Tuple labels and normalize empty Tuple slices to Unit; integrate existing Bytes bulk slicing; add List strict slice assignment and recoverable `replace(range, with:)`; and keep reversed/descending Range semantics and generic replacement-source exhaustion outside C.
 
-Expected primitive-floor delta: **+2 maximum** on the planned architecture: one Tuple raw slice primitive (dynamic product reconstruction is otherwise underivable) and one List raw splice primitive (in-place variable-length replacement is otherwise underivable with the current List floor). List read slicing remains `.ph`; Bytes reuses its existing slice primitive. Recompute against HEAD.
+Expected primitive-floor delta: **+2 maximum** on the planned architecture: one Tuple raw slice primitive (dynamic product reconstruction is otherwise underivable) and one List raw splice primitive (in-place variable-length replacement is otherwise underivable with the current List floor). List read slicing remains `.telos`; Bytes reuses its existing slice primitive. Recompute against HEAD.
 
 Artifact: `C.3-range-slicing-and-list-replacement.md`.
 

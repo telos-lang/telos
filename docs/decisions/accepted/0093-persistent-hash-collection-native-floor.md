@@ -77,12 +77,12 @@ No other P7 native selector is admitted by this amendment.
 
 ### 4. Census impact
 
-- Prior verified baseline: 458 declarations in `phalcom-native-surface/src/generated.rs`.
+- Prior verified baseline: 458 declarations in `telos-native-surface/src/generated.rs`.
 - With these 14 additions, the expected native surface declaration count is **472**.
 
 ## Consequences
 
 - P7 can proceed with implementation of `Bag<T>` and `Bijection<K,V>` without any
   speculative native primitives.
-- Pure Telos source files (`bag.ph` and `bijection.ph`) compose these 14 primitives
+- Pure Telos source files (`bag.telos` and `bijection.telos`) compose these 14 primitives
   into complete, idiomatic collection interfaces.

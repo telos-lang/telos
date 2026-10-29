@@ -1,15 +1,15 @@
 //! Lazy, budgeted decoding of `.telosc` container sections for inspection.
 
-use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::metadata::MetadataSectionV1;
-use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
-use phalcom_compiler_artifact::presentation::PresentationSectionV1;
-use phalcom_compiler_artifact::query::QueryImageV4;
-use phalcom_compiler_artifact::section::SectionKind;
-use phalcom_compiler_artifact::semantic::world::SemanticWorldV4;
-use phalcom_type_meta::allocation::AllocationBudget;
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::metadata::MetadataSectionV1;
+use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::presentation::PresentationSectionV1;
+use telos_compiler_artifact::query::QueryImageV4;
+use telos_compiler_artifact::section::SectionKind;
+use telos_compiler_artifact::semantic::world::SemanticWorldV4;
+use telos_type_meta::allocation::AllocationBudget;
 use std::cell::OnceCell;
 
 /// Demand-driven section loader for a `.telosc` artifact.

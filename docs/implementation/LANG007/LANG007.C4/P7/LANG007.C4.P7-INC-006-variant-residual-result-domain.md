@@ -11,7 +11,7 @@
 ## Evidence and reproducer
 
 ```
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic partially_known_variant_preserves_constructor_and_specializes
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic partially_known_variant_preserves_constructor_and_specializes
 ```
 
 `PartialVariant<N: Int>: Option<Int> { Option::Some(N) }` checks without

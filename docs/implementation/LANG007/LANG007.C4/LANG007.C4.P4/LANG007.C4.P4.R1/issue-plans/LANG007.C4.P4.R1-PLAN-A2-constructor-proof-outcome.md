@@ -6,7 +6,7 @@
 
 **Architecture:** Introduce typed outcomes for local case proof and variant opening. Propagate `Refuted` to constructor omission and `Blocked` to `DomainDecomposition::Blocked`; retain the existing coverage engine's blocked propagation.
 
-**Tech Stack:** Rust nightly, `phalcom-semantic`, ADT/match semantic tests, compiler lowering tests.
+**Tech Stack:** Rust nightly, `telos-semantic`, ADT/match semantic tests, compiler lowering tests.
 
 **Issue brief:** `../issue-audits/LANG007.C4.P4.R1-AUD-A2-constructor-proof-outcome.md`
 
@@ -15,8 +15,8 @@
 ### Task 1: Add failing outcome tests
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/matching/exhaustiveness.rs`
+- Modify: `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
+- Modify: `telos-semantic/tests/semantic/adts/matching/exhaustiveness.rs`
 
 - [x] Assert a concrete incompatible GADT case is explicitly refuted.
 - [x] Assert a supported nested local-rigid case is reachable.
@@ -26,8 +26,8 @@
 ### Task 2: Type local proof outcomes
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/gadt_proof.rs`
-- Inspect: `phalcom-semantic/src/types/outcome.rs`
+- Modify: `telos-semantic/src/checker/gadt_proof.rs`
+- Inspect: `telos-semantic/src/types/outcome.rs`
 
 - [x] Replace `LocalCaseProof = Option<...>` with a result carrying success bindings/equalities, `Refuted`, and `Blocked(BlockReason)`.
 - [x] Change `unify_local_types` and helpers to preserve the distinction.
@@ -38,8 +38,8 @@
 ### Task 3: Type variant opening and decomposition
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/coverage/domain.rs`
-- Modify: `phalcom-semantic/src/checker/coverage/mod.rs`
+- Modify: `telos-semantic/src/checker/coverage/domain.rs`
+- Modify: `telos-semantic/src/checker/coverage/mod.rs`
 
 - [x] Add `VariantOpenOutcome::{Reachable, Refuted, Blocked}`.
 - [x] Map canonical `GadtProofResult::Refuted` to `Refuted`.
@@ -50,8 +50,8 @@
 ### Task 4: Update consumers and verify
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/coverage/usefulness.rs` only if required
+- Modify: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/coverage/usefulness.rs` only if required
 
 - [x] Preserve blocked state in contextual singleton and variant-pattern resolution.
 - [x] Preserve `PatternUsefulness::Impossible` only for genuine refutation.
@@ -59,10 +59,10 @@
 - [x] Review every `open_variant_case` caller before completion.
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt_refinement
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::exhaustiveness
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib checker::coverage
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::gadt_refinement
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::exhaustiveness
+RUSTFLAGS='' cargo test -p telos-semantic --lib checker::coverage
 ```
 
 ## Execution amendment and focused evidence — 2026-10-06

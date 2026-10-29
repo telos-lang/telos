@@ -39,13 +39,13 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 2423d7dbdd845d853dc5696c77e4fa2971924550
 predecessor: UNIV002.C2.P18
 ```
 
-`packages/universe/src/functional/arrow.ph` has SHA-256
+`packages/universe/src/functional/arrow.telos` has SHA-256
 `18f48d8445d28bc4ced75f63c37fc6658de93a02170c07548c061340c5cdd4b7` at plan
 start. `dimap` applies `before` to its input, calls this arrow, then applies
 `after` to its output. `second` applies this arrow to `pair[1]` and passes
@@ -59,7 +59,7 @@ condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P18 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/arrow.ph`.
+- `packages/universe/src/functional/arrow.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -72,19 +72,19 @@ laws, callback count, purity, exception behavior, or eager/lazy timing.
 
 P1–P18 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P18 source commit `2423d7dbdd845d853dc5696c77e4fa2971924550`:
-174 `.ph` paths, no additions or removals, and seventeen changed hashes
+174 `.telos` paths, no additions or removals, and seventeen changed hashes
 against MOD1. The shadow package remains non-production; source review does
 not establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Input/output adaptation | `Arrow.dimap`, `functional/arrow.ph` | Shadow Functional source | `before` runs before this arrow; `after` runs on its output. |
-| Second-component mapping | `Arrow.second`, `functional/arrow.ph` | Shadow Functional source | This arrow transforms the second component while the first is passed through. |
+| Input/output adaptation | `Arrow.dimap`, `functional/arrow.telos` | Shadow Functional source | `before` runs before this arrow; `after` runs on its output. |
+| Second-component mapping | `Arrow.second`, `functional/arrow.telos` | Shadow Functional source | This arrow transforms the second component while the first is passed through. |
 
 ## 7. Architecture
 
 Comments belong immediately above the two methods in
-`packages/universe/src/functional/arrow.ph`. Suggested wording:
+`packages/universe/src/functional/arrow.telos`. Suggested wording:
 
 ```telos
 /// Applies `before`, then this arrow, then `after`.
@@ -135,9 +135,9 @@ No code or method contract changes.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/arrow.ph` — exactly two method comments.
+- `packages/universe/src/functional/arrow.telos` — exactly two method comments.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh existing
-  `functional/arrow.ph` hash and source revision.
+  `functional/arrow.telos` hash and source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P19 evidence.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/`
   — checkpoint, plan metadata, walkthrough, and handoff.
@@ -187,7 +187,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P19.
+live `.telos` path set and hashes with MOD1 before closing P19.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -208,7 +208,7 @@ Confirm only the two planned comments changed and run scoped
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/arrow.ph` hash and source-revision overlay for the 174
+Refresh the `functional/arrow.telos` hash and source-revision overlay for the 174
 existing paths. Preserve unchanged baseline hashes and independently compare
 the path set and hashes. Do not reinterpret textual inventory heuristics as a
 new audit.

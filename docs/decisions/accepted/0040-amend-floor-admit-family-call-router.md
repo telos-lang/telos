@@ -76,10 +76,10 @@ always correct. Two triggers populate it:
   metaclass (static methods live on the metaclass). Reopening re-runs it, idempotently.
 - **`VM::finalize_all_core_base_names`** — a dependency-ordered pass over every kernel row,
   run once in `VM::new` right after `Universe::install_primitives`. Needed because several
-  kernel rows (`Behavior`, `Metaclass`, `Message`, `Fiber`, …) carry **no** `.ph` class body
-  in `core.ph` and would otherwise never reach `Bytecode::FinalizeClass` at all — without
+  kernel rows (`Behavior`, `Metaclass`, `Message`, `Fiber`, …) carry **no** `.telos` class body
+  in `core.telos` and would otherwise never reach `Bytecode::FinalizeClass` at all — without
   this pass, `::` against those receivers would spuriously report "empty family" for
-  legitimate selectors. A later `.ph` reopen still re-finalizes its own row on top; the two
+  legitimate selectors. A later `.telos` reopen still re-finalizes its own row on top; the two
   triggers cannot disagree because the rebuild is always from-scratch.
 
 **Reference-time empty-family check** (`Bytecode::MakeFamily`, new — the `Expr::MethodRef`
@@ -101,10 +101,10 @@ primitive — reference-time and call-time both key off the same mechanism.
 deliberately no `call(...)` binding of its own (the whole point is that every call shape
 misses and lands on the router), and no reflective selector (Q14, deferred). Fails the
 [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) §1 derivability test for the same
-reason `Module#doesNotUnderstand` (ADR-0045) did: a `.ph` body cannot see the raw missed
+reason `Module#doesNotUnderstand` (ADR-0045) did: a `.telos` body cannot see the raw missed
 `Message`'s selector text to decode-and-rebuild it, and `Family`'s own bound `recv`/`name`
-are Rust-side heap fields with no `.ph`-reachable accessor (no reflective surface exists to
-read them from Phalcom in this unit). Floor-carrying classes: **21 → 22**.
+are Rust-side heap fields with no `.telos`-reachable accessor (no reflective surface exists to
+read them from Telos in this unit). Floor-carrying classes: **21 → 22**.
 
 ## Consequences
 
@@ -149,6 +149,6 @@ read them from Phalcom in this unit). Floor-carrying classes: **21 → 22**.
   superclass chain on every single `::` reference, and would not exist yet for the
   candidate-list/reflection consumers a later unit adds.
 - **Skipping the kernel bootstrap `finalize_all_core_base_names` pass, relying only on
-  `core.ph` reopens.** Rejected — several kernel rows have no `.ph` body at all
+  `core.telos` reopens.** Rejected — several kernel rows have no `.telos` body at all
   (`Behavior`, `Metaclass`, `Message`, `Fiber`, `Family` itself), so `::` against them would
   spuriously report every legitimate selector as an empty family.

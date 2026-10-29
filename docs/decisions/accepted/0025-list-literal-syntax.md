@@ -27,16 +27,16 @@
 `object-model.md` §3 lists `[1, 2]` → `List` as surface syntax, but the lexer has no
 `[`/`]` handling and the parser no list-literal production, so `[a, b, c]` does not
 parse. A list can today only be built imperatively —
-`List.new().add(a).add(b)` (`core.ph` `List#add`). This is the last genuinely
+`List.new().add(a).add(b)` (`core.telos` `List#add`). This is the last genuinely
 *un*specified `List` concern (`core-classes.md` §6, DEFERRED #6); everything else in
 the collection family now has a spec.
 
 `[` is currently an **unused** token: element access is the `at(_)` message, not
 subscripting, so there is no existing grammar conflict to resolve. The native `List`
-(`ListObject`, ADR-0020) and its `.ph` protocol already exist — what is missing is
+(`ListObject`, ADR-0020) and its `.telos` protocol already exist — what is missing is
 *only* the surface sugar and its lowering.
 
-The frozen floor (ADR-0019) sets the default: a new capability is `.ph`/desugaring
+The frozen floor (ADR-0019) sets the default: a new capability is `.telos`/desugaring
 unless it fails the derivability test. List construction is fully expressible over
 the existing floor (`List.new` + `push_`/`add`), so the literal must **not** add a
 primitive unless a measured performance need justifies it.

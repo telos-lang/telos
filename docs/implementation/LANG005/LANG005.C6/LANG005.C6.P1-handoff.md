@@ -9,7 +9,7 @@ status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # LANG005.C6.P1 — Handoff to P2
@@ -51,20 +51,20 @@ The referenced adviser task is [LANG005 Advisor](thread://01a0a645-6654-7b20-99d
 
 Key source/test locations:
 
-- `phalcom-semantic/src/generic_evidence.rs`
-- `phalcom-semantic/src/checker/analysis.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/metadata/export.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-type-meta/src/generic.rs`
-- `phalcom-type-meta/src/validate.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/src/typing/inspect.rs`
-- `phalcom-core/src/primitive/typing.rs`
-- `phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs`
-- `phalcom-core/tests/core/language/generic_conformance.rs`
-- `phalcom-core/tests/core/reflection/reflection.rs`
+- `telos-semantic/src/generic_evidence.rs`
+- `telos-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/metadata/export.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-type-meta/src/generic.rs`
+- `telos-type-meta/src/validate.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/typing/inspect.rs`
+- `telos-core/src/primitive/typing.rs`
+- `telos-semantic/tests/semantic/capabilities/generic_conformance.rs`
+- `telos-core/tests/core/language/generic_conformance.rs`
+- `telos-core/tests/core/reflection/reflection.rs`
 
 ## Verification inherited
 

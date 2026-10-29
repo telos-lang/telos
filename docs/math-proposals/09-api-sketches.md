@@ -18,8 +18,8 @@ let angle = math.radians(45.0)
 let root = math.sin(angle)
 ```
 
-This follows `core/universe/src/math/package.ph` and
-`tests/fixtures/language/math/math_elementary.ph`. The functions are public
+This follows `core/universe/src/math/.telos` and
+`tests/fixtures/language/math/math_elementary.telos`. The functions are public
 captured Families backed by Float-only kernel methods.
 
 ## 9.2 Current exact integer math

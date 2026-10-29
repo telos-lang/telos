@@ -4,7 +4,7 @@ title: "Telos Standard Library `universe.random` — Comprehensive Requirements 
 status: PROPOSED
 completion: ANALYZED
 verification: REPOSITORY-GROUNDED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch_observed: stdlib-random-math
 prepared_against_revision: 9742d085580a98fee8822e1c66026d179ddd772e
 prepared: 2026-10-07
@@ -98,7 +98,7 @@ The live `stdlib-random-math` branch currently contains only the package shell:
 at:
 
 ```text
-phalcom-core/core/universe/src/random/package.ph
+telos-core/core/universe/src/random/.telos
 ```
 
 No random implementation exists yet.
@@ -107,7 +107,7 @@ The surrounding runtime/language substrate needed for a good implementation is a
 
 ## 1.1 Exact arbitrary-precision `Int` is available
 
-`phalcom-core/core/universe/src/scalar/number.ph` already exposes:
+`telos-core/core/universe/src/scalar/number.telos` already exposes:
 
 ```telos
 native class Int is Number {
@@ -178,7 +178,7 @@ A new `MutableRandomAccessCollection` protocol is therefore not a prerequisite f
 
 ## 1.5 Traits, associated types, generic methods, and default methods are live
 
-`collections/iterator_laws.ph` demonstrates the exact style expected for `Generator` and `Distribution`:
+`collections/iterator_laws.telos` demonstrates the exact style expected for `Generator` and `Distribution`:
 
 ```telos
 trait Iterator {
@@ -481,20 +481,20 @@ No package-global convenience functions should hide generator selection.
 ## 4.1 Recommended source organization
 
 ```text
-phalcom-core/core/universe/src/random/
-├── package.ph
-├── generator.ph
-├── xoshiro256pp.ph
-├── distribution.ph
-├── uniform_int.ph
-├── bernoulli.ph
-└── secure.ph
+telos-core/core/universe/src/random/
+├── .telos
+├── generator.telos
+├── xoshiro256pp.telos
+├── distribution.telos
+├── uniform_int.telos
+├── bernoulli.telos
+└── secure.telos
 ```
 
 Potential native implementation:
 
 ```text
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 The package should follow the same facade rule established for the corrected `math` package:
@@ -505,7 +505,7 @@ registered physical child
 publicly exposed traversal child
 ```
 
-`package.ph` should import and re-export the intended declarations without exposing internal organization as part of the public module path unless there is a deliberate reason.
+`.telos` should import and re-export the intended declarations without exposing internal organization as part of the public module path unless there is a deliberate reason.
 
 The intended user namespace is:
 
@@ -1486,7 +1486,7 @@ getrandom 0.3.x
 
 is appropriate.
 
-The repository already has `getrandom 0.3.3` transitively, but `phalcom-core` should declare it directly if it calls the crate directly.
+The repository already has `getrandom 0.3.3` transitively, but `telos-core` should declare it directly if it calls the crate directly.
 
 The native primitive should use the crate's supported OS abstraction rather than hand-written platform code.
 
@@ -2311,8 +2311,8 @@ This is a release requirement for a named deterministic generator.
 Existing:
 
 ```text
-benchmarks/math/monte_carlo.ph
-benchmarks/math/random_walk.ph
+benchmarks/math/monte_carlo.telos
+benchmarks/math/random_walk.telos
 ```
 
 currently contain a source MINSTD generator.
@@ -2735,19 +2735,19 @@ Deterministic golden tests are cross-platform.
 
 | Requirement area | Existing repository substrate |
 |---|---|
-| arbitrary-precision word arithmetic | `scalar/number.ph`, `primitive/int.rs`, `primitive/number.rs` |
+| arbitrary-precision word arithmetic | `scalar/number.telos`, `primitive/int.rs`, `primitive/number.rs` |
 | bit width / shifts | `Int.bitLength`, `<<`, `>>`, `&`, `|`, `^` |
 | exact Int resource limits | `VM::numeric_policy`, `RuntimeError::NumericLimit` |
 | Float conversion | `Float.new` |
-| mutable byte buffer | `collections/bytes.ph`, `primitive/bytes.rs` |
-| generic mutable list | `collections/list.ph`, `primitive/list.rs` |
+| mutable byte buffer | `collections/bytes.telos`, `primitive/bytes.rs` |
+| generic mutable list | `collections/list.telos`, `primitive/list.rs` |
 | optional choice result | `Option<T>` |
-| trait associated types/defaults | `collections/iterator_laws.ph` |
-| private validated data | `time/duration.ph`, `time/offset.ph`, calendar types |
-| source-owned native capability pattern | `time/clock.ph`, `primitive/time.rs` |
-| native effect metadata | `phalcom-native-meta::NativeEffect` |
+| trait associated types/defaults | `collections/iterator_laws.telos` |
+| private validated data | `time/duration.telos`, `time/offset.telos`, calendar types |
+| source-owned native capability pattern | `time/clock.telos`, `primitive/time.rs` |
+| native effect metadata | `telos-native-meta::NativeEffect` |
 | argument validation | `ArgumentError` |
-| deterministic simulation examples | `benchmarks/math/monte_carlo.ph`, `random_walk.ph` |
+| deterministic simulation examples | `benchmarks/math/monte_carlo.telos`, `random_walk.telos` |
 | secure host RNG dependency candidate | transitive `getrandom 0.3.3` in `Cargo.lock` |
 
 ---

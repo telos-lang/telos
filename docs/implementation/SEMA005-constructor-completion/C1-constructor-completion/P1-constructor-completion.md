@@ -19,11 +19,11 @@ performance option.
 Not a performance tier — a surface + object-model unit that *removes* machinery.
 Net effect on the primitive floor is **−1 fn, −1 binding** (a duplicate dies).
 
-Touches `phalcom-ast/src/{lexer.rs,token.rs,ast.rs,parser.rs}`,
-`phalcom-core/src/compiler/{attributes.rs,lib/{class_decl.rs,expr.rs}}`,
-`phalcom-core/src/{method/mod.rs,vm/dispatch.rs,value/mod.rs,primitive/{class.rs,object.rs},universe/primitives.rs}`,
-`phalcom-core/core/core.ph`, `phalcom-lsp/src/*` (exhaustive-match fixups),
-`phalcom-core/tests/invariants.rs`, `docs/spec/current/core/floor-census.md`, and
+Touches `telos-ast/src/{lexer.rs,token.rs,ast.rs,parser.rs}`,
+`telos-core/src/compiler/{attributes.rs,lib/{class_decl.rs,expr.rs}}`,
+`telos-core/src/{method/mod.rs,vm/dispatch.rs,value/mod.rs,primitive/{class.rs,object.rs},universe/primitives.rs}`,
+`telos-core/core/core.telos`, `telos-lsp/src/*` (exhaustive-match fixups),
+`telos-core/tests/invariants.rs`, `docs/spec/current/core/floor-census.md`, and
 compatibility fixtures plus a recommended corpus codemod.
 
 ---
@@ -90,7 +90,7 @@ legacy `ConstructDef` implementation until U-CTOR-3 removes it.
 
 | # | Claim | Where | Verify |
 |---|---|---|---|
-| P1 | `construct`/`static` are keywords | `lexer.rs:284-285` | `rg -n '"static" =>' phalcom-ast/src/lexer.rs` |
+| P1 | `construct`/`static` are keywords | `lexer.rs:284-285` | `rg -n '"static" =>' telos-ast/src/lexer.rs` |
 | P2 | `ConstructDef` has no `attributes`/`is_static` | `ast.rs:321` | read the struct |
 | P3 | `parse_attribute` special-cases `Token::Construct` | `parser.rs:1046` | read |
 | P4 | `attach_attributes` errors on constructor | `parser.rs:1113` | read |
@@ -98,9 +98,9 @@ legacy `ConstructDef` implementation until U-CTOR-3 removes it.
 | P6 | `class_new` ≡ `object_class_new`, byte-identical | `primitive/class.rs:107`, `primitive/object.rs:105` | diff the two bodies |
 | P7 | Both registered; `Object class >> new()` shadows `Class >> new()` | `universe/primitives.rs:47,100` | read |
 | P8 | `R-INV-0.1` asserts exact floor selector strings | `tests/invariants.rs:616` | read |
-| P9 | 148 `construct` / 152 `static` decls | corpus | `rg -c '^\s*construct ' --glob '*.ph'` |
-| P10 | 8 non-`new` constructor names, 2 in `core.ph` | corpus | `rg -o --glob '*.ph' '^\s*construct\s+(\w+)' -r '$1' \| sort \| uniq -c` |
-| P11 | `new` is **not** a sacred selector | `compiler/inliner.rs` | `rg -n '"new"' phalcom-core/src/compiler/inliner.rs` → expect no sacred-set hit |
+| P9 | 148 `construct` / 152 `static` decls | corpus | `rg -c '^\s*construct ' --glob '*.telos'` |
+| P10 | 8 non-`new` constructor names, 2 in `core.telos` | corpus | `rg -o --glob '*.telos' '^\s*construct\s+(\w+)' -r '$1' \| sort \| uniq -c` |
+| P11 | `new` is **not** a sacred selector | `compiler/inliner.rs` | `rg -n '"new"' telos-core/src/compiler/inliner.rs` → expect no sacred-set hit |
 | P12 | ADR-0061 not built (leading-`_` rules absent) | `parser.rs:1374` | `rg -n 'fn parse_method_name' -A6` |
 
 **P6/P7 are the load-bearing surprises.** If they do not hold, §U-CTOR-4 is wrong and
@@ -116,7 +116,7 @@ Mechanical, no behavior change. Lands first so 2/3 have an exhaustive `match` to
 extend instead of a stringly `else if` chain.
 
 ```rust
-// phalcom-core/src/compiler/attributes.rs
+// telos-core/src/compiler/attributes.rs
 pub enum BuiltinAttr { Construct, Constructor, Class, Get, Set, Data, Sealed, Variant, Invariant, Requires, Ensures, On }
 pub enum AttrKind { Builtin(BuiltinAttr), User(String) }
 pub struct Attribute { pub kind: AttrKind, pub args: Vec<Expr>, pub range: SourceRange }
@@ -155,7 +155,7 @@ The hint points at `static`, is non-fatal, and does not call the source deprecat
 **`@class` covers fields too** — **ruled** (DEC-CTOR-F). No separate field decorator;
 one decorator is legal on `Method`/`Getter`/`Setter`/`Field`:
 
-```phalcom
+```telos
 @class _total = 0        // class-side field (unkeyworded mutable — ADR-0064)
 @class update(n) { _total = _total + n }
 ```
@@ -163,7 +163,7 @@ one decorator is legal on `Method`/`Getter`/`Setter`/`Field`:
 Both are the same bit at different member kinds: on a method it flips the installation
 target to the metaclass, on a field it flips storage to the class object's
 `static_slots`. `@class` names **placement**, which is what they share — where `@static`
-would have implied Java/C# "one shared slot", and Phalcom shares nothing across a
+would have implied Java/C# "one shared slot", and Telos shares nothing across a
 hierarchy (`Derived.count` reads `None`, not Base's `2`).
 
 **Codemod splits by member kind**, mechanical because `field_init` is a distinct
@@ -225,9 +225,9 @@ primitive!(vm, class_cls, "new_", SignatureKind::Method(0), class_new_);
 Instance-side on `Class` — the `Behavior >> basicNew` position, reachable from every
 class object through the tower.
 
-`core.ph:34` gains the root default:
+`core.telos:34` gains the root default:
 
-```phalcom
+```telos
 class Class {
   new() => self.new_()
 }
@@ -235,7 +235,7 @@ class Class {
 
 > **Bootstrap gate.** This is the *primitive/library boundary ⊗ bootstrap order*
 > hazard. Analysis says safe: every kernel class carries its own `primitive_static!`
-> `new`, so none depends on the root default, and nothing before `core.ph:34`
+> `new`, so none depends on the root default, and nothing before `core.telos:34`
 > bare-allocates. **Verify, do not assume** — green bootstrap + `verify_invariants()`
 > is a hard gate on this sub-unit.
 
@@ -279,12 +279,12 @@ to their source member or the message points at synthesized AST.
 
 ### U-CTOR-5 — desugar to two methods (required semantics)
 
-```phalcom
+```telos
 @constructor
 new(x, y) { _x = x  _y = y }
 ```
 →
-```phalcom
+```telos
 @class
 new(x, y) { let instance = self.new_()  instance.«init new»(x, y)  return instance }
 
@@ -320,26 +320,26 @@ ordinary instance-side super-send.
 
 | File | Sub-unit | Change |
 |---|---|---|
-| `phalcom-ast/src/lexer.rs` | 2, 3 | retain `static`/`construct` only for legacy-form recognition; emit help hints and lower to canonical decorators |
-| `phalcom-ast/src/token.rs` | 2, 3 | retain migration tokens only; remove their role in canonical member representation |
-| `phalcom-ast/src/ast.rs` | 3 | delete `ClassMember::Construct` (`:197`), `ConstructDef` (`:321`); `MethodDef.is_constructor` |
-| `phalcom-ast/src/parser.rs` | 2, 3, 4 | lower legacy `static`/`construct` forms with non-fatal help hints; parse canonical `@construct`/`@constructor` targets; `parse_method_name` reserved-name check |
-| `phalcom-core/src/compiler/attributes.rs` | 1, 2, 3 | `BuiltinAttr`/`AttrKind` (`Construct`, `Constructor`, `Class`); array registry (`:635`); exhaustive match (`:1550`); class-only `derive_construct`, method-only constructor lowering; `Initializer`→`Method` (`:729`) |
-| `phalcom-core/src/compiler/lib/class_decl.rs` | 3, 4, 5 | `Construct` arm → `MethodDef` path (`:615-650`); `duplicate_selector` pre-pass (`:82`+) |
-| `phalcom-core/src/compiler/lib/expr.rs` | 4 | **delete** the arity guard (`:103`) — DEC-CTOR-H |
-| `phalcom-core/src/compiler/lib/error.rs` | 4 | `ConstructStaticCollision` → `DuplicateSelector` / `DuplicateField`; `ReservedName` |
-| `phalcom-core/src/method/mod.rs` | 5 | delete `Initializer` arms of `encode_selector`/`decode_selector` |
-| `phalcom-core/src/vm/dispatch.rs` | 5 | delete super-construct metaclass hop + `Initializer` gate |
-| `phalcom-core/src/primitive/object.rs` | 4 | **delete** `object_class_new` (`:105`) |
-| `phalcom-core/src/primitive/class.rs` | 4 | `class_new` → `class_new_` (`:107`); `native_repr` refusal |
-| `phalcom-core/src/heap/class.rs` | 4 | **new** `ClassObject.native_repr: bool` |
-| `phalcom-core/src/universe/primitives.rs` | 4 | delete `:47`; `:100` → `new_` |
-| `phalcom-core/core/core.ph` | 4 | `class Class { new() => self.new_() }`; codemod 28 sites |
-| `phalcom-lsp/src/*` | 3 | 4 `Construct` refs — exhaustive-match fixups |
-| `phalcom-core/tests/invariants.rs` | 4 | **R-INV-0.1 selector strings + count (−1)** |
+| `telos-ast/src/lexer.rs` | 2, 3 | retain `static`/`construct` only for legacy-form recognition; emit help hints and lower to canonical decorators |
+| `telos-ast/src/token.rs` | 2, 3 | retain migration tokens only; remove their role in canonical member representation |
+| `telos-ast/src/ast.rs` | 3 | delete `ClassMember::Construct` (`:197`), `ConstructDef` (`:321`); `MethodDef.is_constructor` |
+| `telos-ast/src/parser.rs` | 2, 3, 4 | lower legacy `static`/`construct` forms with non-fatal help hints; parse canonical `@construct`/`@constructor` targets; `parse_method_name` reserved-name check |
+| `telos-core/src/compiler/attributes.rs` | 1, 2, 3 | `BuiltinAttr`/`AttrKind` (`Construct`, `Constructor`, `Class`); array registry (`:635`); exhaustive match (`:1550`); class-only `derive_construct`, method-only constructor lowering; `Initializer`→`Method` (`:729`) |
+| `telos-core/src/compiler/lib/class_decl.rs` | 3, 4, 5 | `Construct` arm → `MethodDef` path (`:615-650`); `duplicate_selector` pre-pass (`:82`+) |
+| `telos-core/src/compiler/lib/expr.rs` | 4 | **delete** the arity guard (`:103`) — DEC-CTOR-H |
+| `telos-core/src/compiler/lib/error.rs` | 4 | `ConstructStaticCollision` → `DuplicateSelector` / `DuplicateField`; `ReservedName` |
+| `telos-core/src/method/mod.rs` | 5 | delete `Initializer` arms of `encode_selector`/`decode_selector` |
+| `telos-core/src/vm/dispatch.rs` | 5 | delete super-construct metaclass hop + `Initializer` gate |
+| `telos-core/src/primitive/object.rs` | 4 | **delete** `object_class_new` (`:105`) |
+| `telos-core/src/primitive/class.rs` | 4 | `class_new` → `class_new_` (`:107`); `native_repr` refusal |
+| `telos-core/src/heap/class.rs` | 4 | **new** `ClassObject.native_repr: bool` |
+| `telos-core/src/universe/primitives.rs` | 4 | delete `:47`; `:100` → `new_` |
+| `telos-core/core/core.telos` | 4 | `class Class { new() => self.new_() }`; codemod 28 sites |
+| `telos-lsp/src/*` | 3 | 4 `Construct` refs — exhaustive-match fixups |
+| `telos-core/tests/invariants.rs` | 4 | **R-INV-0.1 selector strings + count (−1)** |
 | `../../../__unstructured__/spec/current/core/floor-census.md` | 4 | amendment row, net −1 fn/binding |
 | `../../../__unstructured__/spec/current/decorators/{README,construct,constructor}.md` and related decorator docs | 3 | align legacy-internal status/evidence with PDR-0028 and the new AST/lowering path |
-| corpus `.ph` ×~150 files | 2, 3 | recommended one-shot codemod; legacy forms remain accepted with help hints |
+| corpus `.telos` ×~150 files | 2, 3 | recommended one-shot codemod; legacy forms remain accepted with help hints |
 
 ---
 
@@ -355,41 +355,41 @@ ordinary instance-side super-send.
 Each step commits green ([[commit-frequently]]). Verify each commit from a **clean
 throwaway worktree at the SHA**, not in-tree ([[clean-checkout-verify-each-commit]]).
 Main has live concurrent sessions — branch, commit narrow paths, never `git add -a`
-([[phalcom-concurrent-session-hazards]]).
+([[telos-concurrent-session-hazards]]).
 
 ---
 
 ## Tests / verification
 
 **Positive lane** (stdout-exact) — `tests/lang/classes/`:
-- `ctor_decorator_basic.ph` — `@constructor new(x, y)`, literal receiver
-- `ctor_dynamic_receiver.ph` — `var C = Point; C.new(1,2)` initializes (the original bug)
-- `ctor_named.ph` — `@constructor at(c, r)` + `Ref.at` via variable and module member
-- `ctor_super_new.ph` — `super.new(x)` through the desugar (U-CTOR-5)
-- `ctor_contracts.ph` — **`@requires` on a constructor** (impossible before U-CTOR-3)
-- `ctor_handwritten_smalltalk.ph` — the `person3.ph` pattern with `new_`, working
-- `ctor_bare_allocator_still_works.ph` — ctor-less class, both receiver shapes
-- `classfield_per_class_storage.ph` — **DEC-CTOR-A2**: `Base.count` → `2`,
+- `ctor_decorator_basic.telos` — `@constructor new(x, y)`, literal receiver
+- `ctor_dynamic_receiver.telos` — `var C = Point; C.new(1,2)` initializes (the original bug)
+- `ctor_named.telos` — `@constructor at(c, r)` + `Ref.at` via variable and module member
+- `ctor_super_new.telos` — `super.new(x)` through the desugar (U-CTOR-5)
+- `ctor_contracts.telos` — **`@requires` on a constructor** (impossible before U-CTOR-3)
+- `ctor_handwritten_smalltalk.telos` — the `person3.telos` pattern with `new_`, working
+- `ctor_bare_allocator_still_works.telos` — ctor-less class, both receiver shapes
+- `classfield_per_class_storage.telos` — **DEC-CTOR-A2**: `Base.count` → `2`,
   `Derived.count` → `None`. Locks per-declaring-class storage, which nothing tests
-  today (`inheritance_static_*.ph` all cover static *methods*)
+  today (`inheritance_static_*.telos` all cover static *methods*)
 
 **Negative lane** — `tests/lang/compile-errors/`:
-- `ctor_duplicate_selector.ph` — `@constructor new(x)` + `@class new(x)`
-- `ctor_duplicate_class_side.ph` — `@class new(x)` twice (**catches nothing today**)
-- `ctor_reserved_new_underscore.ph` — user declares `new_`
-- `ctor_target_errors.ph` — `@constructor` header / `@construct` member reject with target diagnostics
-- `ctor_legacy_keywords.ph` — legacy `construct` / `static` / class-member `class` declarations compile with non-fatal help hints and preserve meaning
-- `ctor_reserved_decorator_names.ph` — `construct` / `constructor` cannot be declared as a user name, selector family, or attribute class
+- `ctor_duplicate_selector.telos` — `@constructor new(x)` + `@class new(x)`
+- `ctor_duplicate_class_side.telos` — `@class new(x)` twice (**catches nothing today**)
+- `ctor_reserved_new_underscore.telos` — user declares `new_`
+- `ctor_target_errors.telos` — `@constructor` header / `@construct` member reject with target diagnostics
+- `ctor_legacy_keywords.telos` — legacy `construct` / `static` / class-member `class` declarations compile with non-fatal help hints and preserve meaning
+- `ctor_reserved_decorator_names.telos` — `construct` / `constructor` cannot be declared as a user name, selector family, or attribute class
 
 **Runtime lane** — `tests/lang/runtime-errors/`:
-- `classfield_inherited_class_unset.ph` — **DEC-CTOR-A2**: `Derived.bump()` on an
+- `classfield_inherited_class_unset.telos` — **DEC-CTOR-A2**: `Derived.bump()` on an
   inherited `@class` method touching an unset subclass `@class` field raises
   `None does not understand '+(_)'`. Ratified as correct, so it is pinned here rather
   than fixed.
 
 **Fixtures must be proven wired**, not assumed: the harness runs one test per *lane*
 iterating the directory, so a new file can be silently skipped. Corrupt each `.expected`,
-confirm the suite reddens, restore ([[phalcom-golden-test-lanes]]).
+confirm the suite reddens, restore ([[telos-golden-test-lanes]]).
 
 **Hard gates:** `cargo test` (26 binaries) · `verify_invariants()` · **R-INV-0.1** ·
 `cargo clippy --workspace` (13 warnings pre-existing, none new) · `cargo doc` clean
@@ -417,7 +417,7 @@ confirm the suite reddens, restore ([[phalcom-golden-test-lanes]]).
 This plan first recommended `@static` on `Field` ("one decorator for both sides"). That
 was **wrong**, and a measurement proved it:
 
-```phalcom
+```telos
 class Base { @class _count = 0
              @class bump() { _count = _count + 1 }
              @class count => _count }
@@ -438,7 +438,7 @@ The lesson is that the split was a workaround for a bad name, not a real distinc
 one word that tells the truth beats two that route around a lie.
 
 **A2** ratifies the consequence rather than patching it: `Derived.bump()` raises
-`None does not understand '+(_)'`. Untested today — `inheritance_static_*.ph` cover
+`None does not understand '+(_)'`. Untested today — `inheritance_static_*.telos` cover
 static *methods* only — and unruled by ADR-0017 (DEC-D settled storage alone). Lock it
 with a fixture; do not add a per-class initializer re-run. **G makes this edge easier
 to hit** — `class.update(n)` in an inherited constructor is a one-word idiom for it.
@@ -453,8 +453,8 @@ one tower level above `self`).
   `class` + IDENT is a declaration, `class` + `.` is the variable. Precedent:
   `parse_property_name` already accepts `.class`/`.try` as selector text.
 - Lowers to exactly what `self.class` lowers to. **No new opcode, no dispatch change.**
-- Fixtures: `class_var_instance_side.ph`, `class_var_metaclass_in_class_method.ph`, and
-  `class_var_inherited_ctor_hits_a2.ph` (pins the crash above as intended).
+- Fixtures: `class_var_instance_side.telos`, `class_var_metaclass_in_class_method.telos`, and
+  `class_var_inherited_ctor_hits_a2.telos` (pins the crash above as intended).
 
 Sugar only — `self.class.update(n)` already works. It earns its place by pairing with
 `@class` as vocabulary. **Lexical binding was rejected**: it would resolve to the
@@ -485,7 +485,7 @@ defining class and silently skip subclass overrides — PHP's `self::`/`static::
   token/node", "`ClassMember` = Method/Getter/Setter only" — both false at HEAD). Left
   alone deliberately; fixing it means rewriting a doc that describes a pre-`construct`
   world throughout.
-- `class_attribute_construct_get_set.ph` is `status: PENDING` while live and passing.
+- `class_attribute_construct_get_set.telos` is `status: PENDING` while live and passing.
 - The generalized "static receiver, selector matches nothing" diagnostic — the arity
   guard is a special case of it and it would catch typos in *any* static call. Out of
   scope.

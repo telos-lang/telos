@@ -103,7 +103,7 @@ A required target member must be *provably present*. The structural specificatio
 
 Current:
 
-`phalcom-semantic/src/types/relation.rs:824–855`
+`telos-semantic/src/types/relation.rs:824–855`
 
 Conceptually:
 
@@ -156,7 +156,7 @@ is checked.
 
 ### Former Labeled Tuple Presence (Removed by Remediation)
 
-Previously, Tuple elements carried presence variability and exhibited a similar defect in `phalcom-semantic/src/types/relation.rs`. Under the P5 Structural Presence Remediation, Tuple presence variability was identified as an unintended feature and completely removed: Tuple fixed members are always required, and Tuple variability is expressed exclusively through positional and labeled remainders. Optionality is strictly a Record field-presence feature. The Record half of this issue remains a subtype-soundness fix (`{ a?: Int } </: { a: Int }`).
+Previously, Tuple elements carried presence variability and exhibited a similar defect in `telos-semantic/src/types/relation.rs`. Under the P5 Structural Presence Remediation, Tuple presence variability was identified as an unintended feature and completely removed: Tuple fixed members are always required, and Tuple variability is expressed exclusively through positional and labeled remainders. Optionality is strictly a Record field-presence feature. The Record half of this issue remains a subtype-soundness fix (`{ a?: Int } </: { a: Int }`).
 
 ### Consequence
 
@@ -221,7 +221,7 @@ But the principal generic inference IR was not correspondingly extended.
 
 ## Tuple inference IR
 
-`phalcom-semantic/src/checker/inference.rs`
+`telos-semantic/src/checker/inference.rs`
 
 `InferenceTupleElement` effectively contains:
 
@@ -271,7 +271,7 @@ and reconstructs a closed Tuple.
 
 ## Record inference IR
 
-`phalcom-semantic/src/checker/row_inference.rs`
+`telos-semantic/src/checker/row_inference.rs`
 
 `InferenceRecordField` similarly contains only:
 
@@ -345,7 +345,7 @@ The inference representation itself is insufficient.
 
 P5 correctly extended `TypeSubstitution`; that path actually preserves Tuple remainders and substitutes typed Record remainders.
 
-For example, `phalcom-semantic/src/types/substitution.rs:136–156` correctly computes:
+For example, `telos-semantic/src/types/substitution.rs:136–156` correctly computes:
 
 ```rust
 let pos_rem = match tuple.positional_remainder {
@@ -363,7 +363,7 @@ However, two other materialization authorities were not updated equivalently.
 
 ## 5.1 `TypeView::materialize_view`
 
-`phalcom-semantic/src/types/environment.rs:215–242`
+`telos-semantic/src/types/environment.rs:215–242`
 
 Tuple:
 
@@ -412,7 +412,7 @@ retains an unspecialized `T` in its typed anonymous remainder.
 
 ## 5.2 `materialize_type`
 
-`phalcom-semantic/src/types/instantiation.rs:70–190`
+`telos-semantic/src/types/instantiation.rs:70–190`
 
 The same Tuple defect exists:
 
@@ -467,7 +467,7 @@ P5 requires structural semantics to survive generic/scoped type forms.
 
 Current scoped representation:
 
-`phalcom-semantic/src/types/type_lambda.rs`
+`telos-semantic/src/types/type_lambda.rs`
 
 contains:
 
@@ -479,7 +479,7 @@ where each element has presence, but the Tuple has **no anonymous remainder stat
 
 ### Tuple source lowering explicitly discards remainders
 
-`phalcom-semantic/src/types/annotation.rs:1419–1522`
+`telos-semantic/src/types/annotation.rs:1419–1522`
 
 On encountering:
 
@@ -571,7 +571,7 @@ If relation depends on that slot, the result must remain a Dynamic boundary rath
 
 Current:
 
-`phalcom-semantic/src/types/relation.rs:320–385`
+`telos-semantic/src/types/relation.rs:320–385`
 
 For same-origin applications:
 
@@ -632,7 +632,7 @@ So the recorded “Dynamic Generic Argument Envelope PASS” proves formation su
 
 **Severity: S1**
 
-`phalcom-semantic/src/traits.rs:834–860`
+`telos-semantic/src/traits.rs:834–860`
 
 For:
 
@@ -697,7 +697,7 @@ This function feeds trait generic contract instantiation, so generic conformance
 
 P5 explicitly rejects optional positional Tuple elements.
 
-Yet `phalcom-semantic/src/types/store.rs` defines:
+Yet `telos-semantic/src/types/store.rs` defines:
 
 ```rust
 pub fn optional_unlabeled(ty: TypeId) -> Self {
@@ -872,9 +872,9 @@ P5 T7 specifically requires typed mapper/predicate/callback contracts and result
 - typed mapper/predicate/callback contracts;
 - result generic `U` inference. :chatgpt-content-reference{index="9"}
 
-Current `iterator_laws.ph:9–26` still says:
+Current `iterator_laws.telos:9–26` still says:
 
-```phalcom
+```telos
 map(_ f) { MappedIterator.new(self, f) }
 filter(_ pred) { FilterIterator.new(self, pred) }
 filterMap(_ f) { FilterMapIterator.new(self, f) }
@@ -887,7 +887,7 @@ inspect(_ f) { InspectIterator.new(self, f) }
 
 The downstream adapter constructors are more precise, for example:
 
-```phalcom
+```telos
 MappedIterator<I, U>.new(
     _ mapper: (<I as Iterator>::Item) -> U
 )
@@ -897,7 +897,7 @@ but that does **not** make the public `Iterator.map` declaration carry the requi
 
 The intended public shape was essentially:
 
-```phalcom
+```telos
 map<U>(
     _ f: (Self::Item) -> U
 ) -> MappedIterator<Self, U>
@@ -927,13 +927,13 @@ So CV-19 has not actually been established.
 
 P5 required terminal precision where semantically expressible.
 
-Current `iterator_laws.ph`:
+Current `iterator_laws.telos`:
 
 ### `partition`
 
 Lines 258 onward:
 
-```phalcom
+```telos
 partition(where predicate) {
   let accepted = List<Dynamic>.new()
   let rejected = List<Dynamic>.new()
@@ -952,7 +952,7 @@ result contract.
 
 ### `toSet`
 
-```phalcom
+```telos
 toSet {
   let result = Set<Dynamic>.new()
   ...
@@ -973,7 +973,7 @@ Current `Set<T>` has no evident type constraint preventing this precision.
 
 Lines 327–337:
 
-```phalcom
+```telos
 toList {
   let result = List<Dynamic>.new()
   ...
@@ -1202,7 +1202,7 @@ It correctly avoids:
 
 ## 18.2 Exact TypeSubstitution
 
-`phalcom-semantic/src/types/substitution.rs` is notably better than the newer parallel materializers.
+`telos-semantic/src/types/substitution.rs` is notably better than the newer parallel materializers.
 
 It:
 

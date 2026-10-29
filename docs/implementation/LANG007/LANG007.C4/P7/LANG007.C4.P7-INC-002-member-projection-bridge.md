@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: LANG007.C4.P7
 - Task/Gate: T6 / G6
-- Repository: /Users/altunhasanli/dev/phalcom/phalcom
+- Repository: /Users/altunhasanli/dev/telos/telos
 - Branch: main
 - Starting revision: 3f8cd713
 - Current revision: 3f8cd713 (uncommitted working tree)
@@ -52,7 +52,7 @@ values.
 
 Focused command:
 
-    RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic static_recursive_evaluation
+    RUSTFLAGS='' cargo test -p telos-semantic --test semantic static_recursive_evaluation
 
 Observed: 7 selected tests pass, including the new typed residual case.
 
@@ -73,10 +73,10 @@ tree.
 
 There is no edge between these paths today. Relevant definitions:
 
-- phalcom-semantic/src/static_definition.rs:138-169
-- phalcom-semantic/src/static_eval/machine.rs:2365-2406
-- phalcom-semantic/src/member_projection.rs:91-114
-- phalcom-semantic/src/structural_reflection.rs:139-203,529-535
+- telos-semantic/src/static_definition.rs:138-169
+- telos-semantic/src/static_eval/machine.rs:2365-2406
+- telos-semantic/src/member_projection.rs:91-114
+- telos-semantic/src/structural_reflection.rs:139-203,529-535
 
 ## 8. Scoped implementation diff
 
@@ -89,16 +89,16 @@ files; no files were staged or committed.
 
 ## 9. Evidence
 
-- rg -n 'project_member\\(' phalcom-semantic/src --glob '*.rs' finds only the
+- rg -n 'project_member\\(' telos-semantic/src --glob '*.rs' finds only the
   method definition in structural_reflection.rs, with no production call site.
 - CheckedStaticBody has no member-projection resolution field.
 - complete_checked_type_form rejects bodies without a kinded result domain.
 - project_product_shape returns ReducedValue for concrete products and
   Stuck(MemberProjection) for abstract/symbolic products; both projections
   carry ValueType(ProductShape).
-- RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic
+- RUSTFLAGS='' cargo test -p telos-semantic --test semantic
   static_recursive_evaluation passed 7/7.
-- RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic
+- RUSTFLAGS='' cargo test -p telos-semantic --test semantic
   static_definition_bodies passed 8/8.
 
 ## 10. Implementer's causal hypothesis

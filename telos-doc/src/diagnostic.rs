@@ -1,6 +1,6 @@
 //! Diagnostic types for Telosdoc syntax and validation.
 
-use phalcom_common::range::SourceRange;
+use telos_common::range::SourceRange;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum DocDiagnosticSeverity {

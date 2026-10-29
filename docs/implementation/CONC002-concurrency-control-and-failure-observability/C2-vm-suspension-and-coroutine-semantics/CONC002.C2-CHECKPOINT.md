@@ -97,18 +97,18 @@ All verification commands executed serially on `main` with cleared compiler flag
 | Gate | Scope | Command / Target | Result | Duration / Details |
 |---|---|---|---|---|
 | **C0** | Baseline & scope | `git status`, direct searches, baseline concurrency tests | **PASS** | Baseline clean; inventory classified; negative re-entry established |
-| **C1** | Control ownership & types | `cargo check -p phalcom-core`, unit tests | **PASS** | `ControlStack`, `ControlActivation`, `ControlDestination`, `Transfer` |
-| **C2** | Unified transfers | `cargo test -p phalcom-core --lib vm::control::tests` | **PASS** | Lifecycle, lookup, and exhaustive root tracing unit tests green |
-| **C3** | Protected/cleanup controls | `cargo test -p phalcom-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_on_suspend.ph`, `concurrency_control_ensure_suspend.ph` |
-| **C4** | Parent call injection | `cargo test -p phalcom-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_call_failure_parent_catch.ph` (error identity preserved) |
-| **C5** | Native fallback migration | `cargo test -p phalcom-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_while_true_suspend.ph`, Bool lazy branches |
-| **C6** | Diagnostics & depth | `cargo test -p phalcom-core --test core execution_depth_limits` | **PASS** | 5 passed (retained native probe `Set.add(Probe.new())` verified) |
-| **C7** | Readiness handoff | `cargo test -p phalcom-core --lib scheduler_tests` | **PASS** | Monotonic park wake generation verified |
+| **C1** | Control ownership & types | `cargo check -p telos-core`, unit tests | **PASS** | `ControlStack`, `ControlActivation`, `ControlDestination`, `Transfer` |
+| **C2** | Unified transfers | `cargo test -p telos-core --lib vm::control::tests` | **PASS** | Lifecycle, lookup, and exhaustive root tracing unit tests green |
+| **C3** | Protected/cleanup controls | `cargo test -p telos-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_on_suspend.telos`, `concurrency_control_ensure_suspend.telos` |
+| **C4** | Parent call injection | `cargo test -p telos-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_call_failure_parent_catch.telos` (error identity preserved) |
+| **C5** | Native fallback migration | `cargo test -p telos-core --test language-corpus corpus::concurrency` | **PASS** | `concurrency_control_while_true_suspend.telos`, Bool lazy branches |
+| **C6** | Diagnostics & depth | `cargo test -p telos-core --test core execution_depth_limits` | **PASS** | 5 passed (retained native probe `Set.add(Probe.new())` verified) |
+| **C7** | Readiness handoff | `cargo test -p telos-core --lib scheduler_tests` | **PASS** | Monotonic park wake generation verified |
 | **C8** | Full suite & clippy | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | 0 warnings |
-| **C8** | Core lib tests | `cargo test -p phalcom-core --lib` | **PASS** | 112 passed, 0 failed |
-| **C8** | Core integration tests | `cargo test -p phalcom-core --test core` | **PASS** | 468 passed, 0 failed, 24 ignored |
-| **C8** | Negative concurrency | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative` | **PASS** | 13/13 tests green |
-| **C8** | Language corpus | `cargo test -p phalcom-core --test language-corpus` | **PASS** | 60 passed, 0 unexpected failures |
+| **C8** | Core lib tests | `cargo test -p telos-core --lib` | **PASS** | 112 passed, 0 failed |
+| **C8** | Core integration tests | `cargo test -p telos-core --test core` | **PASS** | 468 passed, 0 failed, 24 ignored |
+| **C8** | Negative concurrency | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative` | **PASS** | 13/13 tests green |
+| **C8** | Language corpus | `cargo test -p telos-core --test language-corpus` | **PASS** | 60 passed, 0 unexpected failures |
 | **C8** | Code formatting | `cargo fmt --all -- --check` | **PASS** | Clean across workspace |
 
 ---
@@ -117,4 +117,4 @@ All verification commands executed serially on `main` with cleared compiler flag
 
 - **Active Plan**: `CONC002.C2.P2` (*Coroutine consumer / executor separation and Fiber protocol completion*) is implemented and focused-verified.
 - **Handoff Document**: [`CONC002.C2.P2-handoff.md`](CONC002.C2.P2-handoff.md).
-- **Release Gate**: Workspace certification remains blocked by the clean-`HEAD` `phalcom-repl --test repl_imports` reflection-export failure; it is outside C2's changed paths.
+- **Release Gate**: Workspace certification remains blocked by the clean-`HEAD` `telos-repl --test repl_imports` reflection-export failure; it is outside C2's changed paths.

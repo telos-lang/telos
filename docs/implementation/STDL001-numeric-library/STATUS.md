@@ -28,7 +28,7 @@ choices and remaining boundaries are in
 The `STDL001.C9` math-boundary/API implementation is present, with Rust/native
 surface checks complete. Its optional numerical APIs are exposed through
 `numerics.special`, `numerics.statistics`, and `numerics.probability`.
-Phalcom package and numerical behavior acceptance remain unverified; see
+Telos package and numerical behavior acceptance remain unverified; see
 [`STDL001.C9`](C9-math-foundation/CHECKPOINT.md).
 
 With the runtime bootstrap and semantic carrier/frame blockers cleared, all

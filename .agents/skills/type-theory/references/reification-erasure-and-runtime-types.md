@@ -6,7 +6,7 @@ For every type feature, separate four questions:
 
 1. Does the static checker know it?
 2. Is normalized metadata stored in compiled/runtime descriptors?
-3. Can Phalcom reflection observe it?
+3. Can Telos reflection observe it?
 4. Does ordinary runtime execution use it for checking, specialization, or dispatch?
 
 These axes are independent.
@@ -67,7 +67,7 @@ runtime ClassId(instance) = List
 code specialization maybe none
 ```
 
-This separation preserves Phalcom's doctrine that ordinary selector dispatch and allocation are not implicitly changed by type metadata.
+This separation preserves Telos's doctrine that ordinary selector dispatch and allocation are not implicitly changed by type metadata.
 
 ## 4. Canonical descriptor identity
 
@@ -77,7 +77,7 @@ If semantic type applications are canonicalized, repeated construction should ma
 canonical_apply(List,[Int]) -> same TypeId
 ```
 
-Whether reflection returns the same *runtime object identity* is an additional promise. A runtime can expose a canonical descriptor object or several equal wrappers around one semantic type; Phalcom's design can choose.
+Whether reflection returns the same *runtime object identity* is an additional promise. A runtime can expose a canonical descriptor object or several equal wrappers around one semantic type; Telos's design can choose.
 
 Do not infer reflective `===` semantics from internal interning without a normative statement.
 
@@ -128,7 +128,7 @@ Type normalization/canonicalization should not invoke arbitrary user code. Other
 - install methods;
 - create nondeterministic type identity.
 
-Phalcom's proposed typing design favors recognized immutable descriptor kinds for authoritative metadata. This is a sound security/semantic boundary.
+Telos's proposed typing design favors recognized immutable descriptor kinds for authoritative metadata. This is a sound security/semantic boundary.
 
 ## 8. Runtime validation
 
@@ -163,20 +163,20 @@ A runtime "respondsTo" probe is not necessarily same as static protocol contract
 
 ## 10. FFI bridge
 
-Rust's type system/runtime does not map directly to Phalcom `TypeId`.
+Rust's type system/runtime does not map directly to Telos `TypeId`.
 
 Rust generics are commonly monomorphized; trait objects use vtables; `std::any::TypeId` identifies Rust `'static` concrete types under Rust-specific semantics.
 
 Never transmute or equate:
 
 ```text
-Phalcom TypeId == Rust TypeId
+Telos TypeId == Rust TypeId
 ```
 
 A mixed package needs explicit adapter metadata:
 
 ```text
-Phalcom type contract
+Telos type contract
 Rust ABI/concrete type
 conversion/check function
 ownership/lifetime policy
@@ -270,7 +270,7 @@ Hence trusted descriptor construction/validation is part of typing soundness at 
 - Type normalizer invokes arbitrary user methods.
 - Internal interning accidentally exposed as unratified `===` semantics.
 - Source annotation overwritten by normalized/applied view.
-- Rust `TypeId` treated as Phalcom type identity.
+- Rust `TypeId` treated as Telos type identity.
 - Strong unbounded descriptor cache leaks forever.
 
 ## 18. Competency questions

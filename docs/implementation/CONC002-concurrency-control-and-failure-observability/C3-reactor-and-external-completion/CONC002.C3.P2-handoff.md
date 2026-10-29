@@ -14,13 +14,13 @@
 ## 2. P1 Accomplishments Inherited by P2
 
 1. **Generational Token Registry**:
-   - `ReactorToken(slot, generation)` in `phalcom-core/src/reactor/registry.rs` provides generational slot allocation, O(1) lookup, stale completion discard, and active target GC root tracing.
+   - `ReactorToken(slot, generation)` in `telos-core/src/reactor/registry.rs` provides generational slot allocation, O(1) lookup, stale completion discard, and active target GC root tracing.
    - Distinct from Fiber park generations and scheduler admission tokens.
 2. **Thread-Isolated Worker Pool**:
-   - `WorkerPool` in `phalcom-core/src/reactor/worker.rs` executes background jobs transferring only owned `Send + 'static` plain Rust structs (`WorkerJob`, `WorkerCompletion`, `WorkerOutcome`, `WorkerResult`).
-   - Conversion to/from Phalcom `Value`/`ObjRef` occurs exclusively on the main VM thread.
+   - `WorkerPool` in `telos-core/src/reactor/worker.rs` executes background jobs transferring only owned `Send + 'static` plain Rust structs (`WorkerJob`, `WorkerCompletion`, `WorkerOutcome`, `WorkerResult`).
+   - Conversion to/from Telos `Value`/`ObjRef` occurs exclusively on the main VM thread.
 3. **Monotonic Timers & Public Sleep**:
-   - `TimerQueue` in `phalcom-core/src/reactor/timer.rs` manages monotonic deadlines (`std::time::Instant`) with sequence tie-breaking.
+   - `TimerQueue` in `telos-core/src/reactor/timer.rs` manages monotonic deadlines (`std::time::Instant`) with sequence tie-breaking.
    - `System.sleep(Duration) -> Future<Unit>` is active, tested, and integrated with executor idle wait.
 4. **VM-Thread Settlement & Safepoint Ingress**:
    - `VM::drain_and_deliver_reactor_completions` and `VM::settle_future` invoke canonical `Future#settleValue` / `Future#settleError` methods, waking ticketed waiters into `ready_queue` without inline execution.
@@ -37,7 +37,7 @@ P2 completes the reactor for descriptor readiness without introducing a second e
 ### Key Architectural Invariants to Realize in P2:
 1. **Decision Gate (TDR-0080)**:
    - Verify TDR-0080 status before introducing `mio` dependencies or backend-specific code.
-   - If accepted unchanged, use `mio` (`features = ["os-poll", "net"]`) strictly confined to `phalcom-core/src/reactor/`.
+   - If accepted unchanged, use `mio` (`features = ["os-poll", "net"]`) strictly confined to `telos-core/src/reactor/`.
 2. **Unified Wait**:
    - Replace phase-1 channel timeout wait with a unified descriptor/timer polling wait: `poll(timeout = min(next_timer_deadline, executor_cap))`.
 3. **Cross-Source Wake**:
@@ -55,8 +55,8 @@ P2 completes the reactor for descriptor readiness without introducing a second e
 1. **Verify Baseline State**:
    ```sh
    git status --short
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib reactor
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib reactor
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency
    ```
 2. **Check Hard Decision Gate**:
    - Inspect `docs/decisions/0016-poller-backend-and-external-readiness.md` (or relevant PDR).

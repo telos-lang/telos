@@ -1,6 +1,6 @@
 # Core & Standard Library
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing what's primitive vs library, the core/std split, prelude, collections, module/namespace layout, or API stability.
 
 ## Contents
@@ -16,15 +16,15 @@
 | Option | Langs | Consequence |
 |---|---|---|
 | Thin native kernel, rest in-language | Smalltalk image, Lisp, Self | Auditable, hackable, self-hosting; slow hot ops until JIT |
-| Native primitives + in-language core file | Phalcom `core.ph`, Ruby (C + `.rb`) | Small trusted base; core needs native hooks to bootstrap |
+| Native primitives + in-language core file | Telos `core.telos`, Ruby (C + `.rb`) | Small trusted base; core needs native hooks to bootstrap |
 | Fat native runtime, library is thin veneer | CPython (C builtins), V8 | Fast builtins; behavior frozen in C, hard to override/inspect |
 | Everything native, no user-visible core | Go runtime, Lua C core | Predictable perf; no in-language introspection of primitives |
 
-**Must be native (irreducible):** arithmetic on the unboxed number repr, `Object` identity/allocation, `Bool` branch primitive, absence sentinel, block/closure `call`, message-send itself. Everything reachable *from* these can be `.ph`.
-**Syntax.** Phalcom `<primitive: name>` / Ruby `def x; end` backed by a C func / Smalltalk `<primitive: 1>` fallback to Smalltalk body.
+**Must be native (irreducible):** arithmetic on the unboxed number repr, `Object` identity/allocation, `Bool` branch primitive, absence sentinel, block/closure `call`, message-send itself. Everything reachable *from* these can be `.telos`.
+**Syntax.** Telos `<primitive: name>` / Ruby `def x; end` backed by a C func / Smalltalk `<primitive: 1>` fallback to Smalltalk body.
 **Impl.** Primitive = Rust fn in a dispatch table keyed by selector; core class methods either mark a primitive slot or run bytecode.
 
-**Hazard — primitive/library boundary ⊗ bootstrap order (CROWN JEWEL).** A class that *looks* like library (e.g. `List`) is secretly required by the VM before user code runs — `Message.args`, rest/variadic params, and reflective `send` all materialize a `List`. It must be allocated and wired before any feature that consumes it, or bootstrap deadlocks. Order native-allocate → wire supers → load `core.ph`. See object-model.md (bootstrap ordering) + values.md (Option/nil bootstrap cycle). → overlay
+**Hazard — primitive/library boundary ⊗ bootstrap order (CROWN JEWEL).** A class that *looks* like library (e.g. `List`) is secretly required by the VM before user code runs — `Message.args`, rest/variadic params, and reflective `send` all materialize a `List`. It must be allocated and wired before any feature that consumes it, or bootstrap deadlocks. Order native-allocate → wire supers → load `core.telos`. See object-model.md (bootstrap ordering) + values.md (Option/nil bootstrap cycle). → overlay
 
 ## Axis 2 — Core vs std split
 | Option | Langs | Consequence |

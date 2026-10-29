@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Chain.fold` in
-`packages/universe/src/functional/chain.ph`:
+`packages/universe/src/functional/chain.telos`:
 
 ```telos
 /// Folds elements from left to right, using `seed` as the initial accumulator.
@@ -36,7 +36,7 @@ exception, mutation, complexity, or iterator promise.
   `git diff --check` passed.
 - No tests were run because no executable source changed.
 - Independent reconciliation against the MOD1 commit confirmed the same 174
-  `.ph` paths with sixteen changed hashes. `functional/chain.ph` is recorded
+  `.telos` paths with sixteen changed hashes. `functional/chain.telos` is recorded
   at SHA-256
   `dd1a494d7e66a0eba7947ad5392cfd52ed7bf213130b18b985eb3f54ad2da026` in
   `packages/universe/docs/modernization/INVENTORY.md`.

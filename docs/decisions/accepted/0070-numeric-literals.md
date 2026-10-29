@@ -19,12 +19,12 @@
 
 ## Consequences
 
-- Lexer/parser literals retain the `Int`/`Float` distinction required by PDR-0012. Oversized integers carry normalized digits plus radix to the compiler, which constructs `BigInt` without making `phalcom-ast` depend on `num-bigint`.
+- Lexer/parser literals retain the `Int`/`Float` distinction required by PDR-0012. Oversized integers carry normalized digits plus radix to the compiler, which constructs `BigInt` without making `telos-ast` depend on `num-bigint`.
 - IEEE overflow while decoding a syntactically valid decimal float produces `±infinity`; malformed syntax is still a lexical error.
 - Complex literals, imaginary suffixes, NaN/Infinity spellings, hex floats, and user-visible fixed-width integers remain deferred.
 
 ## Alternatives rejected
 
-- **JavaScript `n`.** JavaScript needs it because `bigint` is a separate public type. Phalcom has one public exact `Int`.
-- **Trailing-dot floats.** Python/JavaScript-style `5.` conflicts with Phalcom's central dot-send syntax for negligible readability benefit.
+- **JavaScript `n`.** JavaScript needs it because `bigint` is a separate public type. Telos has one public exact `Int`.
+- **Trailing-dot floats.** Python/JavaScript-style `5.` conflicts with Telos's central dot-send syntax for negligible readability benefit.
 - **Implicit octal.** Explicit `0o` prevents leading-zero ambiguity.

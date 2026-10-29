@@ -1,6 +1,6 @@
 # §07 — Stage 6: command namespace (§S9)
 
-**Phase B — branch-only.** `phalcom-repl/**` only. Smallest stage; one hazard that will
+**Phase B — branch-only.** `telos-repl/**` only. Smallest stage; one hazard that will
 cost a day if missed.
 
 ## 1. The namespace (RULED)
@@ -21,12 +21,12 @@ does not need.
 ## 2. Why `:` is safe — by grammar, not convention
 
 Every `Colon` the parser accepts is **medial**: argument labels and annotations, always
-preceded by an identifier (`phalcom-ast/src/parser.rs:1479`, `:2467`, `:2790`). **No
-Phalcom expression can begin with `:`.** So the command namespace cannot shadow a legal
+preceded by an identifier (`telos-ast/src/parser.rs:1479`, `:2467`, `:2790`). **No
+Telos expression can begin with `:`.** So the command namespace cannot shadow a legal
 input, now or after the namespace grows.
 
 Dispatch commands **before** the validator ([§04](04-continuation.md)) sees the line —
-`:reload` is not Phalcom source and must never be classified as incomplete.
+`:reload` is not Telos source and must never be classified as incomplete.
 
 **Rejected — bare-word commands** (`reload`): they collide with identifiers, so a user
 with a `reload` binding either loses it or shadows the command, and which one wins
@@ -96,8 +96,8 @@ session that declared nothing — it passes against the broken implementation.
 
 | Path | Change |
 |---|---|
-| `phalcom-repl/src/repl.rs` | command dispatch; `:reload`; history replay through the cell path |
-| `phalcom-repl/src/main.rs` | route `:`-prefixed lines before the validator |
+| `telos-repl/src/repl.rs` | command dispatch; `:reload`; history replay through the cell path |
+| `telos-repl/src/main.rs` | route `:`-prefixed lines before the validator |
 
 `:reset` and `:help` are **recognized and reported as unimplemented**, not silently
 treated as source. An unknown `:command` reports "unknown command" and lists the three —

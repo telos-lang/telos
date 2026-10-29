@@ -4,9 +4,9 @@
 
 **Goal:** Implement first-class nominal immutable `data` declarations end-to-end and establish the shared, compact product-layout/storage substrate that `data` and general enum payloads use, while preserving existing enum/GADT behavior and leaving scalar replacement/interprocedural optimization to LANG005.C1.P2.
 
-**Architecture:** `DeclarationId` and the canonical `TypeStore` remain semantic type authority; a new `DataInfo` semantic product owns logical data shape/components/constructor identity; a reusable `product` layout/storage subsystem owns physical materialization; a declaration-level runtime behavior `ClassId` remains compatible with Phalcom's nominal reflection/dispatch model without making instances `InstanceObject`s; exact applied data identity is carried by an interned runtime data descriptor; enums keep their existing `VariantId`/`RuntimeVariantId`/`CaseDiscriminant` authority while replacing `Box<[Value]>` payload storage with the shared product storage.
+**Architecture:** `DeclarationId` and the canonical `TypeStore` remain semantic type authority; a new `DataInfo` semantic product owns logical data shape/components/constructor identity; a reusable `product` layout/storage subsystem owns physical materialization; a declaration-level runtime behavior `ClassId` remains compatible with Telos's nominal reflection/dispatch model without making instances `InstanceObject`s; exact applied data identity is carried by an interned runtime data descriptor; enums keep their existing `VariantId`/`RuntimeVariantId`/`CaseDiscriminant` authority while replacing `Box<[Value]>` payload storage with the shared product storage.
 
-**Tech Stack:** Rust 2024 workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic`; `phalcom-type-meta`; `phalcom-core` compiler/bytecode/VM/GC; `phalcom-lsp`; existing semantic query/fingerprint infrastructure; existing runtime typing metadata/reification registry.
+**Tech Stack:** Rust 2024 workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-type-meta`; `telos-core` compiler/bytecode/VM/GC; `telos-lsp`; existing semantic query/fingerprint infrastructure; existing runtime typing metadata/reification registry.
 
 **Spec / governing decision:** PDR-0035, “`data` is a nominal transparent immutable value product,” accepted 2026-09-12. This plan is LANG005.C1.P1 only.
 
@@ -15,7 +15,7 @@
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch inspected: main
 remote HEAD: 40910f65fed02edc03dbb1ada4a789da98451f1f
 HEAD message: docs(stdl): update STDL002.C1 checkpoint path to C1-time
@@ -120,27 +120,27 @@ VariantId != RuntimeVariantId != CaseDiscriminant
 
 ## Current repository facts that constrain the patch
 
-1. `phalcom-ast/src/ast.rs::Statement` has `Class`, `Enum`, and `TypeAlias` but no `Data`.
-2. `phalcom-ast/src/token.rs` / `lexer.rs` recognize `class` and `enum`, not `data`.
-3. `phalcom-ast/src/parser.rs::at_top_level_item_boundary` explicitly names current declaration keywords.
-4. `phalcom-modules/src/interface.rs::InterfaceBuilder::build` explicitly publishes class/enum/type-alias/let declarations.
-5. `phalcom-modules/src/declaration.rs::DeclarationKind` has `Class`, `Protocol`, `Adt`, `Alias`.
-6. `phalcom-semantic/src/types/store.rs::TypeData` already has the correct `Nominal` / `Applied` forms.
-7. `phalcom-semantic/src/checker/enum_declaration.rs::build_enum_semantics` is the nearest implementation template for generic declaration-local product components and constructor result templates.
-8. `phalcom-semantic/src/enum_semantics.rs` publishes first-class variant fields/constructors rather than disguising them as ordinary class fields.
-9. `phalcom-semantic/src/db/key.rs::QueryKey` has `EnumDeclaration`, and `db/product.rs` / `db/query.rs` carry the matching product/query pattern.
-10. `phalcom-semantic/src/session.rs` explicitly builds/publishes enum semantic tables/products and is an incremental ownership seam.
-11. `phalcom-core/src/product.rs` is already the internal product-construction boundary for anonymous tuples/records.
-12. `phalcom-core/src/heap/instance.rs::InstanceObject` is unsuitable: it carries `ClassId + Box<[Value]>` and Nil-initializes slots.
-13. `phalcom-core/src/heap/adt.rs::AdtCaseObject` currently carries `RuntimeVariantId + Box<[Value]>`.
-14. `phalcom-core/src/heap/object.rs` deliberately boxes large variants to avoid increasing every slotmap arena slot.
-15. `phalcom-core/src/heap/trace.rs::trace_object` is exhaustive and must explicitly classify any new object variant/edge.
-16. `phalcom-core/src/value/repr.rs::Value` is exactly 16 bytes; `AdtSingleton` proves a zero-allocation VM-local descriptor key is viable.
-17. `phalcom-core/src/value/mod.rs::Value::same_as` is representation-bit/handle identity; `Bytecode::Same` currently calls it directly.
-18. `phalcom-core/src/typing/reify.rs::reify_type_form` maps nominal forms to existing `ClassObject`s and synthetic/applied forms to typing descriptors.
-19. `phalcom-core/src/adt.rs` already separates semantic variant ID, runtime variant ID, physical discriminant, and representation strategy.
-20. `phalcom-core/src/modules/semantic_lowering.rs` projects semantic enum products into executable lowering specs; compiler lowering should consume analogous data specs rather than rediscover AST/type facts.
-21. `phalcom-core/src/compiler/attributes.rs::DataExpander` / `derive_data` is an ordinary-class derivation path and must remain isolated from first-class `data`.
+1. `telos-ast/src/ast.rs::Statement` has `Class`, `Enum`, and `TypeAlias` but no `Data`.
+2. `telos-ast/src/token.rs` / `lexer.rs` recognize `class` and `enum`, not `data`.
+3. `telos-ast/src/parser.rs::at_top_level_item_boundary` explicitly names current declaration keywords.
+4. `telos-modules/src/interface.rs::InterfaceBuilder::build` explicitly publishes class/enum/type-alias/let declarations.
+5. `telos-modules/src/declaration.rs::DeclarationKind` has `Class`, `Protocol`, `Adt`, `Alias`.
+6. `telos-semantic/src/types/store.rs::TypeData` already has the correct `Nominal` / `Applied` forms.
+7. `telos-semantic/src/checker/enum_declaration.rs::build_enum_semantics` is the nearest implementation template for generic declaration-local product components and constructor result templates.
+8. `telos-semantic/src/enum_semantics.rs` publishes first-class variant fields/constructors rather than disguising them as ordinary class fields.
+9. `telos-semantic/src/db/key.rs::QueryKey` has `EnumDeclaration`, and `db/product.rs` / `db/query.rs` carry the matching product/query pattern.
+10. `telos-semantic/src/session.rs` explicitly builds/publishes enum semantic tables/products and is an incremental ownership seam.
+11. `telos-core/src/product.rs` is already the internal product-construction boundary for anonymous tuples/records.
+12. `telos-core/src/heap/instance.rs::InstanceObject` is unsuitable: it carries `ClassId + Box<[Value]>` and Nil-initializes slots.
+13. `telos-core/src/heap/adt.rs::AdtCaseObject` currently carries `RuntimeVariantId + Box<[Value]>`.
+14. `telos-core/src/heap/object.rs` deliberately boxes large variants to avoid increasing every slotmap arena slot.
+15. `telos-core/src/heap/trace.rs::trace_object` is exhaustive and must explicitly classify any new object variant/edge.
+16. `telos-core/src/value/repr.rs::Value` is exactly 16 bytes; `AdtSingleton` proves a zero-allocation VM-local descriptor key is viable.
+17. `telos-core/src/value/mod.rs::Value::same_as` is representation-bit/handle identity; `Bytecode::Same` currently calls it directly.
+18. `telos-core/src/typing/reify.rs::reify_type_form` maps nominal forms to existing `ClassObject`s and synthetic/applied forms to typing descriptors.
+19. `telos-core/src/adt.rs` already separates semantic variant ID, runtime variant ID, physical discriminant, and representation strategy.
+20. `telos-core/src/modules/semantic_lowering.rs` projects semantic enum products into executable lowering specs; compiler lowering should consume analogous data specs rather than rediscover AST/type facts.
+21. `telos-core/src/compiler/attributes.rs::DataExpander` / `derive_data` is an ordinary-class derivation path and must remain isolated from first-class `data`.
 
 ## Tempting wrong fixes — explicitly forbidden
 
@@ -207,21 +207,21 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/token.rs` — token enum.
-- `phalcom-ast/src/lexer.rs` — keyword recognition.
-- `phalcom-ast/src/ast.rs` — `Statement`, declaration/component syntax structs, expression variant for record-shaped named construction if required.
-- `phalcom-ast/src/parser.rs` — top-level declaration dispatch, recovery boundary, data grammar.
-- `phalcom-ast/src/error.rs` — only if a data-specific parse diagnostic is needed.
-- `phalcom-ast/tests/data_syntax.rs` — new focused syntax regression file.
-- `phalcom-modules/src/declaration.rs` — `DeclarationKind`.
-- `phalcom-modules/src/interface.rs` — `InterfaceBuilder::build`.
-- `phalcom-semantic/src/semantic_shard.rs` — source declaration-shell projection.
-- `phalcom-lsp/src/semantic_tokens.rs` — raw keyword classification.
+- `telos-ast/src/token.rs` — token enum.
+- `telos-ast/src/lexer.rs` — keyword recognition.
+- `telos-ast/src/ast.rs` — `Statement`, declaration/component syntax structs, expression variant for record-shaped named construction if required.
+- `telos-ast/src/parser.rs` — top-level declaration dispatch, recovery boundary, data grammar.
+- `telos-ast/src/error.rs` — only if a data-specific parse diagnostic is needed.
+- `telos-ast/tests/data_syntax.rs` — new focused syntax regression file.
+- `telos-modules/src/declaration.rs` — `DeclarationKind`.
+- `telos-modules/src/interface.rs` — `InterfaceBuilder::build`.
+- `telos-semantic/src/semantic_shard.rs` — source declaration-shell projection.
+- `telos-lsp/src/semantic_tokens.rs` — raw keyword classification.
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-ast/tests/parser.rs` — shared parser harness.
+- `telos-ast/tests/parser.rs` — shared parser harness.
 - module linker tests that assert class/enum declaration bindings.
-- `phalcom-semantic/src/source_index/*` — declaration occurrence work belongs mainly to C1/C5, not syntax.
+- `telos-semantic/src/source_index/*` — declaration occurrence work belongs mainly to C1/C5, not syntax.
 
 Out of scope for this checkpoint:
 - `DataInfo`.
@@ -255,14 +255,14 @@ Hostile cases:
 - rest/default parameter syntax that is legal for methods must not silently become data component syntax unless explicitly ratified.
 
 Required evidence:
-1. `cargo test -p phalcom-ast --test data_syntax` — proves both declaration shapes, generic/where headers, nullary tuple shape, rejected behavior/member syntax, and the named-record construction parse form.
-2. `cargo test -p phalcom-modules` with new/extended binding tests — proves `DeclarationKind::Data`, canonical declaration identity, duplicate handling, and import/export publication.
-3. `cargo test -p phalcom-lsp semantic_tokens` or the repository's existing semantic-token filter command — proves `data` is tokenized as a keyword; it does **not** prove semantic navigation.
-4. Negative search: `rg 'Statement::Data' phalcom-core/src/compiler phalcom-semantic/src/checker` is expected to find only explicit exhaustiveness stubs/errors introduced for future checkpoints, not a class-expansion implementation.
+1. `cargo test -p telos-ast --test data_syntax` — proves both declaration shapes, generic/where headers, nullary tuple shape, rejected behavior/member syntax, and the named-record construction parse form.
+2. `cargo test -p telos-modules` with new/extended binding tests — proves `DeclarationKind::Data`, canonical declaration identity, duplicate handling, and import/export publication.
+3. `cargo test -p telos-lsp semantic_tokens` or the repository's existing semantic-token filter command — proves `data` is tokenized as a keyword; it does **not** prove semantic navigation.
+4. Negative search: `rg 'Statement::Data' telos-core/src/compiler telos-semantic/src/checker` is expected to find only explicit exhaustiveness stubs/errors introduced for future checkpoints, not a class-expansion implementation.
 
 Do not run yet:
-- `cargo test -p phalcom-semantic` — no data semantic product exists yet.
-- `cargo test -p phalcom-core` — runtime support does not exist yet.
+- `cargo test -p telos-semantic` — no data semantic product exists yet.
+- `cargo test -p telos-core` — runtime support does not exist yet.
 - workspace tests/clippy — deferred to final P1 gate.
 
 Escalate immediately if:
@@ -294,10 +294,10 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/token.rs` — `Token`.
-- `phalcom-ast/src/lexer.rs` — keyword-to-token mapping.
-- `phalcom-ast/src/ast.rs` — `Statement`, new `DataDef`, data shape/component syntax.
-- exhaustive `Statement`/`Token` matches reported by `cargo check -p phalcom-ast`.
+- `telos-ast/src/token.rs` — `Token`.
+- `telos-ast/src/lexer.rs` — keyword-to-token mapping.
+- `telos-ast/src/ast.rs` — `Statement`, new `DataDef`, data shape/component syntax.
+- exhaustive `Statement`/`Token` matches reported by `cargo check -p telos-ast`.
 
 Inspect before editing:
 - `ClassDef`, `EnumDef`, `VariantPayloadSyntax`, `ParameterDef`, `TypeAnnotation`.
@@ -374,9 +374,9 @@ pub struct DataComponentSyntax {
 The exact field names may follow repository conventions, but the information content is required. Do not use `ClassFieldDef`: it carries class storage/mutability semantics that a data component does not own.
 
 Edit operations:
-1. [ ] OPEN `phalcom-ast/src/token.rs`; add `Data` beside declaration keywords with documentation.
-2. [ ] OPEN `phalcom-ast/src/lexer.rs`; map exact keyword `"data"` to `Token::Data`.
-3. [ ] OPEN `phalcom-ast/src/ast.rs`; add `Statement::Data`.
+1. [ ] OPEN `telos-ast/src/token.rs`; add `Data` beside declaration keywords with documentation.
+2. [ ] OPEN `telos-ast/src/lexer.rs`; map exact keyword `"data"` to `Token::Data`.
+3. [ ] OPEN `telos-ast/src/ast.rs`; add `Statement::Data`.
 4. [ ] ADD the dedicated data declaration/shape/component syntax structs near `ClassDef`/`EnumDef`.
 5. [ ] UPDATE `Statement::range` / source-range helpers and every exhaustive AST match surfaced by compilation.
 6. [ ] SEARCH `Token::Class | Token::Enum` style keyword lists and add `Token::Data` only where they mean “declaration keyword”.
@@ -387,7 +387,7 @@ Testing classification:
 - No standalone behavioral test until Task 2 completes parser support; validated by checkpoint C0.
 
 Optional compile checkpoint:
-`cargo check -p phalcom-ast`
+`cargo check -p telos-ast`
 
 Reason: exhaustive enum match errors cheaply enumerate mechanical caller fanout before parser edits continue.
 
@@ -407,9 +407,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/parser.rs` — top-level statement dispatch, `at_top_level_item_boundary`, new `parse_data`.
-- `phalcom-ast/src/error.rs` — only dedicated diagnostics actually required.
-- `phalcom-ast/tests/data_syntax.rs`.
+- `telos-ast/src/parser.rs` — top-level statement dispatch, `at_top_level_item_boundary`, new `parse_data`.
+- `telos-ast/src/error.rs` — only dedicated diagnostics actually required.
+- `telos-ast/tests/data_syntax.rs`.
 
 Inspect before editing:
 - `parse_enum`.
@@ -468,7 +468,7 @@ Edit operations:
 5. [ ] PARSE record components as `identifier : TypeAnnotation`; reject behavior syntax.
 6. [ ] ADD nominal record-construction postfix/primary parsing at the narrowest expression grammar point.
 7. [ ] ADD range/name-range capture matching `ClassDef`/`EnumDef`.
-8. [ ] ADD `phalcom-ast/tests/data_syntax.rs` with:
+8. [ ] ADD `telos-ast/tests/data_syntax.rs` with:
    - `data Pair<A,B>(_ first:A, _ second:B)`;
    - `data Point<T>(x:T,y:T) where ...`;
    - `data Person { name:String age:Int }`;
@@ -504,10 +504,10 @@ Risk:
 - Implementation fanout: cross-crate
 
 Owned files and symbols:
-- `phalcom-modules/src/declaration.rs::DeclarationKind`.
-- `phalcom-modules/src/interface.rs::InterfaceBuilder::build`.
-- `phalcom-semantic/src/semantic_shard.rs::ModuleSemanticStructureShard::from_source`.
-- `phalcom-lsp/src/semantic_tokens.rs` keyword classifier.
+- `telos-modules/src/declaration.rs::DeclarationKind`.
+- `telos-modules/src/interface.rs::InterfaceBuilder::build`.
+- `telos-semantic/src/semantic_shard.rs::ModuleSemanticStructureShard::from_source`.
+- `telos-lsp/src/semantic_tokens.rs` keyword classifier.
 - module declaration/interface tests.
 
 Inspect before editing:
@@ -576,21 +576,21 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/identity.rs`.
-- new `phalcom-semantic/src/data_semantics.rs`.
-- `phalcom-semantic/src/checker/enum_declaration.rs` as pattern, plus new data declaration builder module.
-- `phalcom-semantic/src/checker/context.rs`.
-- `phalcom-semantic/src/checker/expression.rs`.
-- `phalcom-semantic/src/db/key.rs`.
-- `phalcom-semantic/src/db/product.rs`.
-- `phalcom-semantic/src/db/query.rs`.
-- `phalcom-semantic/src/db/fingerprint.rs`.
-- `phalcom-semantic/src/db/mod.rs`.
-- `phalcom-semantic/src/session.rs`.
-- `phalcom-semantic/src/snapshot.rs`.
-- `phalcom-semantic/src/semantic_shard.rs`.
-- `phalcom-semantic/src/source_index/*`.
-- new `phalcom-semantic/tests/semantic/data/*`.
+- `telos-semantic/src/identity.rs`.
+- new `telos-semantic/src/data_semantics.rs`.
+- `telos-semantic/src/checker/enum_declaration.rs` as pattern, plus new data declaration builder module.
+- `telos-semantic/src/checker/context.rs`.
+- `telos-semantic/src/checker/expression.rs`.
+- `telos-semantic/src/db/key.rs`.
+- `telos-semantic/src/db/product.rs`.
+- `telos-semantic/src/db/query.rs`.
+- `telos-semantic/src/db/fingerprint.rs`.
+- `telos-semantic/src/db/mod.rs`.
+- `telos-semantic/src/session.rs`.
+- `telos-semantic/src/snapshot.rs`.
+- `telos-semantic/src/semantic_shard.rs`.
+- `telos-semantic/src/source_index/*`.
+- new `telos-semantic/tests/semantic/data/*`.
 
 Secondary — inspect only if evidence requires it:
 - generic callable inference/application helpers.
@@ -636,9 +636,9 @@ Hostile cases:
 Required evidence:
 1. New semantic tests `data_declaration_publishes_nominal_components`, `data_constructor_specializes_generic_result`, `data_phantom_applications_remain_distinct`, `data_component_projection_specializes_receiver`, `data_component_assignment_is_rejected`.
 2. Cold/incremental test `data_declaration_cold_incremental_equivalence` comparing declaration ID, component IDs/types, and result type forms.
-3. `cargo test -p phalcom-semantic data_` — focused semantic suite.
-4. `cargo check -p phalcom-semantic` — proves exhaustive query/product/caller migration compiles.
-5. Negative search: `rg 'TypeData::Data|FieldId.*DataComponent|DataComponent.*FieldId' phalcom-semantic/src` should have zero production hits.
+3. `cargo test -p telos-semantic data_` — focused semantic suite.
+4. `cargo check -p telos-semantic` — proves exhaustive query/product/caller migration compiles.
+5. Negative search: `rg 'TypeData::Data|FieldId.*DataComponent|DataComponent.*FieldId' telos-semantic/src` should have zero production hits.
 
 Do not run yet:
 - core runtime tests.
@@ -675,9 +675,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/identity.rs`.
-- new `phalcom-semantic/src/data_semantics.rs`.
-- `phalcom-semantic/src/lib.rs` exports.
+- `telos-semantic/src/identity.rs`.
+- new `telos-semantic/src/data_semantics.rs`.
+- `telos-semantic/src/lib.rs` exports.
 
 Inspect before editing:
 - `VariantFieldId`.
@@ -772,7 +772,7 @@ Edit operations:
 5. [ ] ADD table lookup/remove-module methods.
 6. [ ] EXPORT through `lib.rs`.
 7. [ ] UPDATE exhaustive matches.
-8. [ ] `cargo check -p phalcom-semantic`.
+8. [ ] `cargo check -p telos-semantic`.
 
 Testing classification:
 - No standalone behavioral test; validated by C1 semantic products.
@@ -790,9 +790,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `phalcom-semantic/src/checker/data_declaration.rs`.
-- `phalcom-semantic/src/checker/mod.rs`.
-- `phalcom-semantic/src/declaration_type.rs` only if data declaration shells need explicit generic-signature registration.
+- new `telos-semantic/src/checker/data_declaration.rs`.
+- `telos-semantic/src/checker/mod.rs`.
+- `telos-semantic/src/declaration_type.rs` only if data declaration shells need explicit generic-signature registration.
 - existing resolver helpers used by `build_enum_semantics`.
 
 Inspect before editing:
@@ -850,13 +850,13 @@ Risk:
 - Implementation fanout: cross-crate inside semantic subsystem
 
 Owned files and symbols:
-- `phalcom-semantic/src/db/key.rs::QueryKey`.
-- `phalcom-semantic/src/db/product.rs::SemanticProduct`.
-- `phalcom-semantic/src/db/query.rs`.
-- `phalcom-semantic/src/db/fingerprint.rs`.
-- `phalcom-semantic/src/db/mod.rs::query_module`.
-- `phalcom-semantic/src/session.rs`.
-- `phalcom-semantic/src/snapshot.rs`.
+- `telos-semantic/src/db/key.rs::QueryKey`.
+- `telos-semantic/src/db/product.rs::SemanticProduct`.
+- `telos-semantic/src/db/query.rs`.
+- `telos-semantic/src/db/fingerprint.rs`.
+- `telos-semantic/src/db/mod.rs::query_module`.
+- `telos-semantic/src/session.rs`.
+- `telos-semantic/src/snapshot.rs`.
 
 Inspect before editing:
 - `QueryKey::EnumDeclaration`.
@@ -914,7 +914,7 @@ Edit operations:
 6. [ ] ADD session base/working maps and publication.
 7. [ ] ADD snapshot storage/accessors.
 8. [ ] ADD cold/incremental tests changing one component type and an unrelated module.
-9. [ ] RUN `cargo check -p phalcom-semantic`.
+9. [ ] RUN `cargo check -p telos-semantic`.
 
 Testing classification:
 - High-risk incremental evidence at C1, not per plumbing edit.
@@ -929,7 +929,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/expression.rs::synthesize_get_property`.
+- `telos-semantic/src/checker/expression.rs::synthesize_get_property`.
 - setter/property analysis path.
 - unqualified/named-call resolution path.
 - checking context data lookup/dependency capture.
@@ -993,8 +993,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/source_index/builder.rs`.
-- `phalcom-semantic/src/source_index/occurrence.rs`.
+- `telos-semantic/src/source_index/builder.rs`.
+- `telos-semantic/src/source_index/occurrence.rs`.
 - source target presentation/adapters.
 - source-index tests.
 
@@ -1054,17 +1054,17 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/product.rs` plus new `phalcom-core/src/product/layout.rs`, `storage.rs`, `registry.rs` as appropriate.
-- `phalcom-core/src/value/repr.rs`.
-- `phalcom-core/src/value/mod.rs`.
-- `phalcom-core/src/heap/data.rs` — new.
-- `phalcom-core/src/heap/object.rs`.
-- `phalcom-core/src/heap/mod.rs`.
-- `phalcom-core/src/heap/accessors.rs`.
-- `phalcom-core/src/heap/trace.rs`.
-- `phalcom-core/src/vm/mod.rs` or a dedicated `vm/data.rs`.
-- `phalcom-core/src/primitive/object.rs`.
-- runtime tests under `phalcom-core/tests/core/language/data/`.
+- `telos-core/src/product.rs` plus new `telos-core/src/product/layout.rs`, `storage.rs`, `registry.rs` as appropriate.
+- `telos-core/src/value/repr.rs`.
+- `telos-core/src/value/mod.rs`.
+- `telos-core/src/heap/data.rs` — new.
+- `telos-core/src/heap/object.rs`.
+- `telos-core/src/heap/mod.rs`.
+- `telos-core/src/heap/accessors.rs`.
+- `telos-core/src/heap/trace.rs`.
+- `telos-core/src/vm/mod.rs` or a dedicated `vm/data.rs`.
+- `telos-core/src/primitive/object.rs`.
+- runtime tests under `telos-core/tests/core/language/data/`.
 
 Secondary — inspect only if evidence requires it:
 - runtime typing loader/registry for exact type handles.
@@ -1111,7 +1111,7 @@ Required evidence:
 4. `data_packed_value_slot_keeps_gc_child_alive`.
 5. `data_exact_relation_ignores_backing_handle`.
 6. `data_hash_equal_values_equal_hash`.
-7. `cargo test -p phalcom-core product` plus `cargo test -p phalcom-core data_`.
+7. `cargo test -p telos-core product` plus `cargo test -p telos-core data_`.
 
 Do not run yet:
 - ADT suite until C4.
@@ -1150,7 +1150,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/product.rs`.
+- `telos-core/src/product.rs`.
 - new product submodules.
 
 Inspect before editing:
@@ -1250,7 +1250,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `phalcom-core/src/data.rs` or `phalcom-core/src/product/data.rs`.
+- new `telos-core/src/data.rs` or `telos-core/src/product/data.rs`.
 - `VM` fields/initialization/root enumeration.
 - runtime typing registry bridge.
 
@@ -1318,7 +1318,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `phalcom-core/src/heap/data.rs`.
+- new `telos-core/src/heap/data.rs`.
 - `heap/object.rs::Object`.
 - `heap/mod.rs`.
 - `heap/accessors.rs`.
@@ -1374,7 +1374,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/value/repr.rs::ValueTag`.
+- `telos-core/src/value/repr.rs::ValueTag`.
 - `Value` constructors/accessors.
 - `Value::class`.
 - `Value::gc_obj_ref`.
@@ -1424,9 +1424,9 @@ Risk:
 - Implementation fanout: multi-file/runtime hot path
 
 Owned files and symbols:
-- `phalcom-core/src/value/mod.rs::Value::same_as`.
-- `phalcom-core/src/vm/dispatch.rs::Bytecode::Same`.
-- `phalcom-core/src/primitive/object.rs::{object_same, object_eq, object_neq, object_hash}` exact current names.
+- `telos-core/src/value/mod.rs::Value::same_as`.
+- `telos-core/src/vm/dispatch.rs::Bytecode::Same`.
+- `telos-core/src/primitive/object.rs::{object_same, object_eq, object_neq, object_hash}` exact current names.
 - data projection/storage helpers.
 
 Dependencies:
@@ -1497,15 +1497,15 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/modules/semantic_lowering.rs`.
+- `telos-core/src/modules/semantic_lowering.rs`.
 - executable semantics table in chunk/compiler.
-- `phalcom-core/src/bytecode.rs`.
-- new `phalcom-core/src/compiler/lib/data_decl.rs`.
-- `phalcom-core/src/compiler/lib/mod.rs`.
-- `phalcom-core/src/compiler/lib/expr.rs`.
-- `phalcom-core/src/vm/dispatch.rs` and/or `vm/data.rs`.
-- `phalcom-core/src/value/mod.rs`.
-- `phalcom-core/src/typing/*` registration/reification bridge.
+- `telos-core/src/bytecode.rs`.
+- new `telos-core/src/compiler/lib/data_decl.rs`.
+- `telos-core/src/compiler/lib/mod.rs`.
+- `telos-core/src/compiler/lib/expr.rs`.
+- `telos-core/src/vm/dispatch.rs` and/or `vm/data.rs`.
+- `telos-core/src/value/mod.rs`.
+- `telos-core/src/typing/*` registration/reification bridge.
 - runtime data tests.
 
 Secondary — inspect only if evidence requires it:
@@ -1548,8 +1548,8 @@ Required evidence:
 1. end-to-end core tests for tuple-shaped, labeled tuple-shaped, record-shaped, nullary, generic concrete, phantom data.
 2. allocation assertions: nullary zero; positive materialized one product object, no labels.
 3. bytecode/disassembly regression proving data uses dedicated `ConstructData`/`GetDataComponent` (names may adapt) rather than `NewInstance` + field setters.
-4. `cargo test -p phalcom-core data_`.
-5. `cargo test -p phalcom-semantic data_` re-run because compiler lowering consumes those products.
+4. `cargo test -p telos-core data_`.
+5. `cargo test -p telos-semantic data_` re-run because compiler lowering consumes those products.
 
 Do not run yet:
 - full ADT suite until C4.
@@ -1585,7 +1585,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/modules/semantic_lowering.rs`.
+- `telos-core/src/modules/semantic_lowering.rs`.
 - executable semantic table types in compiler chunk.
 - type metadata export bridge for exact construction result.
 
@@ -1662,7 +1662,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/src/bytecode.rs`.
+- `telos-core/src/bytecode.rs`.
 - disassembler.
 - executable semantics indexes.
 
@@ -1858,14 +1858,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/modules/semantic_lowering.rs::{VariantLoweringSpec, VariantFieldLoweringSpec}`.
-- `phalcom-core/src/heap/adt.rs::AdtCaseObject`.
-- `phalcom-core/src/heap/trace.rs`.
-- `phalcom-core/src/adt.rs`.
-- `phalcom-core/src/vm/adt.rs`.
-- `phalcom-core/src/vm/dispatch.rs`.
+- `telos-core/src/modules/semantic_lowering.rs::{VariantLoweringSpec, VariantFieldLoweringSpec}`.
+- `telos-core/src/heap/adt.rs::AdtCaseObject`.
+- `telos-core/src/heap/trace.rs`.
+- `telos-core/src/adt.rs`.
+- `telos-core/src/vm/adt.rs`.
+- `telos-core/src/vm/dispatch.rs`.
 - compiler associated/variant construction lowering.
-- ADT tests in `phalcom-core/tests/core/language/algebraic_data`.
+- ADT tests in `telos-core/tests/core/language/algebraic_data`.
 - semantic ADT tests only where a representation change could reveal an accidental semantic regression.
 
 Secondary:
@@ -1904,11 +1904,11 @@ Hostile cases:
 - `Option::Some`/`None` retains current immediate rules.
 
 Required evidence:
-1. `cargo test -p phalcom-core algebraic_data`.
-2. `cargo test -p phalcom-semantic adts`.
+1. `cargo test -p telos-core algebraic_data`.
+2. `cargo test -p telos-semantic adts`.
 3. new runtime test `general_adt_payload_uses_product_layout_without_changing_case_identity`.
 4. new GC test with packed Value slot.
-5. negative search `rg 'payload: Box<\\[Value\\]>' phalcom-core/src/heap/adt.rs` → zero.
+5. negative search `rg 'payload: Box<\\[Value\\]>' telos-core/src/heap/adt.rs` → zero.
 6. verify `RuntimeAdtRepresentation::NativeOption` still has explicit branch and tests.
 
 Do not run yet:
@@ -2018,7 +2018,7 @@ Must not:
 Edit operations:
 1. [ ] CHANGE `AdtCaseObject.payload: Box<[Value]>` to `storage: ProductStorage`.
 2. [ ] CHANGE `Heap::alloc_adt_case` signature to accept completed ProductStorage (or layout + normalized values if construction is centralized there).
-3. [ ] UPDATE direct struct construction/accessors/callers surfaced by `cargo check -p phalcom-core`.
+3. [ ] UPDATE direct struct construction/accessors/callers surfaced by `cargo check -p telos-core`.
 4. [ ] DO NOT change RuntimeVariantId, behavior class, or enum registry identity.
 5. [ ] ADD a unit test confirming no labels/type arguments are stored on the case object.
 Testing classification:
@@ -2072,8 +2072,8 @@ Risk:
 - Implementation fanout: tests + only fixes supported by evidence
 
 Owned tests:
-- `phalcom-core/tests/core/language/algebraic_data/{execution,behavior,construction_primitives,gc,gc_scenarios,associated_runtime,associated_reification,...}.rs`.
-- `phalcom-semantic/tests/semantic/adts/{declarations,constructors,exact_cases,generics,behavior,matching,...}`.
+- `telos-core/tests/core/language/algebraic_data/{execution,behavior,construction_primitives,gc,gc_scenarios,associated_runtime,associated_reification,...}.rs`.
+- `telos-semantic/tests/semantic/adts/{declarations,constructors,exact_cases,generics,behavior,matching,...}`.
 
 Dependencies:
 - Tasks 19–21.
@@ -2251,7 +2251,7 @@ Risk:
 
 Owned files/symbols:
 - source-index adapters from Task 8.
-- `phalcom-lsp` hover/definition/completion consumers that already read source index.
+- `telos-lsp` hover/definition/completion consumers that already read source index.
 - `compiler/attributes.rs::DataExpander` / `derive_data` only for isolation assertions/comments.
 - docs syntax page where first-class declarations are listed.
 
@@ -2463,11 +2463,11 @@ Proves:
 - test/bench/binary targets see the new AST/query/heap variants.
 
 ```bash
-cargo +stable test -p phalcom-ast
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-semantic
-cargo +stable test -p phalcom-core
-cargo +stable test -p phalcom-lsp
+cargo +stable test -p telos-ast
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-semantic
+cargo +stable test -p telos-core
+cargo +stable test -p telos-lsp
 ```
 
 Proves:
@@ -2495,49 +2495,49 @@ If the repository's current CI uses explicit feature matrices or native-metadata
 Run:
 
 ```bash
-rg 'TypeData::Data' phalcom-semantic phalcom-core
+rg 'TypeData::Data' telos-semantic telos-core
 ```
 
 Expected: zero production hits.
 
 ```bash
 rg 'DataExpander|derive_data' \
-  phalcom-core/src/compiler/lib/data_decl.rs \
-  phalcom-semantic/src/data_semantics.rs \
-  phalcom-semantic/src/checker/data_declaration.rs
+  telos-core/src/compiler/lib/data_decl.rs \
+  telos-semantic/src/data_semantics.rs \
+  telos-semantic/src/checker/data_declaration.rs
 ```
 
 Expected: zero hits. Legacy occurrences in `compiler/attributes.rs` are intentional.
 
 ```bash
 rg 'InstanceObject::new|Bytecode::NewInstance|Bytecode::SetField' \
-  phalcom-core/src/compiler/lib/data_decl.rs \
-  phalcom-core/src/product \
-  phalcom-core/src/heap/data.rs
+  telos-core/src/compiler/lib/data_decl.rs \
+  telos-core/src/product \
+  telos-core/src/heap/data.rs
 ```
 
 Expected: zero hits in the new data path.
 
 ```bash
-rg 'payload: Box<\[Value\]>' phalcom-core/src/heap/adt.rs
+rg 'payload: Box<\[Value\]>' telos-core/src/heap/adt.rs
 ```
 
 Expected: zero after C4.
 
 ```bash
-rg 'labels: Box<\[Symbol\]>' phalcom-core/src/heap/data.rs phalcom-core/src/product
+rg 'labels: Box<\[Symbol\]>' telos-core/src/heap/data.rs telos-core/src/product
 ```
 
 Expected: zero. Tuple/Record legacy representations may still intentionally contain label arrays until C1.P3.
 
 ```bash
-rg 'generic_arguments|type_arguments: Box' phalcom-core/src/heap/data.rs
+rg 'generic_arguments|type_arguments: Box' telos-core/src/heap/data.rs
 ```
 
 Expected: zero per-instance generic argument arrays.
 
 ```bash
-rg 'Statement::Data' phalcom-core/src/compiler/attributes.rs
+rg 'Statement::Data' telos-core/src/compiler/attributes.rs
 ```
 
 Expected: zero first-class-data routing through the legacy attribute expander.

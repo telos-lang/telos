@@ -8,7 +8,7 @@ A **Family** is a first-class callable capability representing a selector specif
 
 Callable references create Families:
 
-```phalcom
+```telos
 const render = &object.render(_)
 const overloads = &object.render(...)
 const accessors = &object.value=
@@ -32,7 +32,7 @@ on which bound receiver or associated callable context?
 
 The selector specification may be exact:
 
-```phalcom
+```telos
 &object.render(_)
 &object.value
 &object[_, debug]=(_)
@@ -40,7 +40,7 @@ The selector specification may be exact:
 
 or patterned:
 
-```phalcom
+```telos
 &object.render(...)
 &object.render...
 &object.value=
@@ -59,7 +59,7 @@ The Family itself does not alter selector identity. Exact selectors and selector
 
 A bound Family is produced from a receiver reference:
 
-```phalcom
+```telos
 const route = &router.route(_)
 ```
 
@@ -69,7 +69,7 @@ The Family retains the receiver and selector specification. It does not normally
 
 For example:
 
-```phalcom
+```telos
 const route = &router.route(_)
 ```
 
@@ -113,7 +113,7 @@ An exact Family retains one exact selector.
 
 For example:
 
-```phalcom
+```telos
 const render = &object.render(_)
 ```
 
@@ -125,7 +125,7 @@ render(_)
 
 When activated as a Method operation with one positional argument:
 
-```phalcom
+```telos
 render(value)
 ```
 
@@ -137,7 +137,7 @@ A call shape incompatible with the exact selector is a Family invocation-shape e
 
 For example:
 
-```phalcom
+```telos
 const render = &object.render(_)
 ```
 
@@ -149,7 +149,7 @@ render(_,debug)
 
 merely because a later caller supplies:
 
-```phalcom
+```telos
 render(value, debug: true)
 ```
 
@@ -161,7 +161,7 @@ Although the selector identity is fixed, the Method implementation is selected w
 
 Therefore:
 
-```phalcom
+```telos
 const render = &object.render(_)
 
 // object.render(_) implementation is replaced
@@ -179,7 +179,7 @@ A pattern Family retains an immutable selector predicate and its target context.
 
 For example:
 
-```phalcom
+```telos
 const render = &object.render(...)
 ```
 
@@ -205,7 +205,7 @@ The target behavior consulted by activation remains live.
 
 Therefore a Family may be created before a matching Method exists:
 
-```phalcom
+```telos
 const route = &object.route(...)
 ```
 
@@ -219,13 +219,13 @@ A Family may represent more than one selector kind.
 
 For example:
 
-```phalcom
+```telos
 const family = &object.value...
 ```
 
 can represent Getter, Setter, and Method selectors of base `value`.
 
-Phalcom does not choose among those kinds by guessing from argument count.
+Telos does not choose among those kinds by guessing from argument count.
 
 Activation syntax selects the intended operation kind.
 
@@ -253,7 +253,7 @@ The Family API therefore provides kind-specific activation surfaces.
 
 Ordinary Family call syntax is Method-kind activation:
 
-```phalcom
+```telos
 family()
 family(value)
 family(value, debug: true)
@@ -263,7 +263,7 @@ For a Family whose selector specification admits Methods, the incoming argument 
 
 Examples:
 
-```phalcom
+```telos
 const exact = &object.render(_)
 exact(value)
 ```
@@ -276,13 +276,13 @@ render(_)
 
 A pattern Family:
 
-```phalcom
+```telos
 const anyRender = &object.render(...)
 ```
 
 may accept:
 
-```phalcom
+```telos
 anyRender()
 anyRender(value)
 anyRender(value, debug: true)
@@ -298,13 +298,13 @@ render(_,debug)
 
 A whole named Family:
 
-```phalcom
+```telos
 const value = &object.value...
 ```
 
 may include Getter and Setter capabilities as well, but:
 
-```phalcom
+```telos
 value()
 ```
 
@@ -326,13 +326,13 @@ if `value()` is absent.
 
 Named Getter capability is activated explicitly:
 
-```phalcom
+```telos
 family.get()
 ```
 
 or through the property-style alias:
 
-```phalcom
+```telos
 family.value
 ```
 
@@ -347,7 +347,7 @@ both request Getter-kind activation.
 
 For:
 
-```phalcom
+```telos
 const getter = &object.name
 ```
 
@@ -359,7 +359,7 @@ name
 
 For an accessor or whole-family capability:
 
-```phalcom
+```telos
 const accessors = &object.name=
 const whole = &object.name...
 ```
@@ -370,13 +370,13 @@ Getter activation is not Method activation.
 
 Thus:
 
-```phalcom
+```telos
 family.get()
 ```
 
 and:
 
-```phalcom
+```telos
 family()
 ```
 
@@ -386,13 +386,13 @@ are distinct operations even though both supply no structural argument values.
 
 Named Setter capability is activated through:
 
-```phalcom
+```telos
 family.set(value)
 ```
 
 or the property-style alias:
 
-```phalcom
+```telos
 family.value = value
 ```
 
@@ -400,7 +400,7 @@ These are equivalent with respect to the target Setter capability.
 
 For:
 
-```phalcom
+```telos
 const setter = &object.name=(_)
 ```
 
@@ -412,7 +412,7 @@ name=(_)
 
 For:
 
-```phalcom
+```telos
 const accessors = &object.name=
 ```
 
@@ -432,7 +432,7 @@ A Setter Family may therefore coexist with a unary Method Family under the same 
 
 The source expression:
 
-```phalcom
+```telos
 family.value = rhs
 ```
 
@@ -442,7 +442,7 @@ After successful Setter activation it evaluates to `Unit` under `DSP-ASSIGNMENT-
 
 The explicit protocol call:
 
-```phalcom
+```telos
 family.set(rhs)
 ```
 
@@ -454,7 +454,7 @@ The language must not infer assignment-result semantics merely from the fact tha
 
 A Family whose selector specification admits SubscriptGet can be activated with direct bracket syntax:
 
-```phalcom
+```telos
 family[index]
 family[index, debug: mode]
 ```
@@ -470,7 +470,7 @@ which must satisfy the Family's retained exact selector or selector pattern.
 
 For example:
 
-```phalcom
+```telos
 const exact = &object[_, debug]
 exact[key, debug: true]
 ```
@@ -485,7 +485,7 @@ on the stored receiver.
 
 A pattern:
 
-```phalcom
+```telos
 const getter = &object[...]
 ```
 
@@ -495,20 +495,20 @@ may route multiple SubscriptGet structural shapes.
 
 A Family whose selector specification admits SubscriptSet can be activated with direct bracket assignment:
 
-```phalcom
+```telos
 family[index] = value
 family[index, debug: mode] = value
 ```
 
 For:
 
-```phalcom
+```telos
 const exact = &object[_, debug]=(_)
 ```
 
 the expression:
 
-```phalcom
+```telos
 exact[key, debug: true] = replacement
 ```
 
@@ -541,7 +541,7 @@ After successful activation, the assignment expression evaluates to `Unit` under
 
 Subscript Families also expose explicit APIs:
 
-```phalcom
+```telos
 family.get(shape)
 family.set(shape, value)
 ```
@@ -550,25 +550,25 @@ where `shape` is a Tuple/product containing the complete structural subscript ar
 
 For example:
 
-```phalcom
+```telos
 family.get((index, debug: mode))
 ```
 
 corresponds to direct SubscriptGet activation:
 
-```phalcom
+```telos
 family[index, debug: mode]
 ```
 
 and:
 
-```phalcom
+```telos
 family.set((index, debug: mode), rhs)
 ```
 
 corresponds in selector routing to:
 
-```phalcom
+```telos
 family[index, debug: mode] = rhs
 ```
 
@@ -576,7 +576,7 @@ The first explicit API argument preserves both positional and labeled Tuple comp
 
 The Setter RHS is outside the Tuple:
 
-```phalcom
+```telos
 family.set(
   (index, debug: mode),
   rhs
@@ -602,13 +602,13 @@ Accessor-pattern references produce Families that admit both getter and setter k
 
 Named:
 
-```phalcom
+```telos
 const access = &object.name=
 ```
 
 supports:
 
-```phalcom
+```telos
 access.get()
 access.value
 
@@ -618,13 +618,13 @@ access.value = newValue
 
 Subscript:
 
-```phalcom
+```telos
 const access = &object[...]=
 ```
 
 supports:
 
-```phalcom
+```telos
 access[index]
 access.get((index,))
 
@@ -638,13 +638,13 @@ Accessor Families do not imply Method capability.
 
 For example:
 
-```phalcom
+```telos
 const access = &object.name=
 ```
 
 does not make:
 
-```phalcom
+```telos
 access()
 ```
 
@@ -654,7 +654,7 @@ a request for `name` Getter. Ordinary `()` remains Method-kind and therefore fai
 
 A whole named Family:
 
-```phalcom
+```telos
 const family = &object.name...
 ```
 
@@ -672,7 +672,7 @@ activation through the corresponding Family surfaces.
 
 For example:
 
-```phalcom
+```telos
 family.get()
 family.set(value)
 
@@ -693,7 +693,7 @@ A Family activation can fail before ordinary receiver dispatch if the activation
 
 Examples:
 
-```phalcom
+```telos
 const exact = &object.render(_)
 exact()                    // shape mismatch
 
@@ -728,7 +728,7 @@ Under `FAM-BOUND-LOOKUP-LIVE`, bound Family activation consults the target recei
 
 For exact Family:
 
-```phalcom
+```telos
 const route = &router.route(_)
 ```
 
@@ -742,7 +742,7 @@ but the Method implementing that selector is selected at activation time.
 
 For pattern Family:
 
-```phalcom
+```telos
 const route = &router.route(...)
 ```
 
@@ -782,7 +782,7 @@ Lexical `super` inside the selected Method retains that Method's lexical holder 
 
 An associated callable reference produces a Family capability whose target context is an associated declaration environment rather than an ordinary bound receiver:
 
-```phalcom
+```telos
 &Option::Some(_)
 &Option::Some...
 &Parser::parse(...)
@@ -802,7 +802,7 @@ They do not reinterpret associated lookup as dot dispatch on the owner object.
 
 For:
 
-```phalcom
+```telos
 const some = &Option::Some(_)
 ```
 
@@ -810,7 +810,7 @@ the Family represents the exact constructor callable shape associated with `Some
 
 Activation:
 
-```phalcom
+```telos
 some(42)
 ```
 
@@ -822,7 +822,7 @@ The Family is not a bound receiver lookup for an instance Method named `Some`.
 
 A whole constructor-family reference:
 
-```phalcom
+```telos
 const some = &Option::Some...
 ```
 
@@ -838,7 +838,7 @@ The implementation may specialize or pre-resolve associated targets when semanti
 
 For a canonical associated singleton:
 
-```phalcom
+```telos
 const none = &Option::None
 ```
 
@@ -846,7 +846,7 @@ the Family is Getter-shaped.
 
 It may be activated through:
 
-```phalcom
+```telos
 none.get()
 none.value
 ```
@@ -855,7 +855,7 @@ to obtain the canonical associated singleton value.
 
 It must not treat:
 
-```phalcom
+```telos
 none()
 ```
 
@@ -863,7 +863,7 @@ as equivalent. Ordinary call syntax remains Method-kind under `FAM-ACTIVATION-KI
 
 This preserves the distinction among:
 
-```phalcom
+```telos
 Option::None           // associated value
 &Option::None          // associated Getter Family
 (&Option::None).get()  // activation yielding the value
@@ -873,19 +873,19 @@ Option::None           // associated value
 
 If an associated declaration provides a nullary constructor:
 
-```phalcom
+```telos
 Variants::Nullary()
 ```
 
 its exact Family is Method-shaped:
 
-```phalcom
+```telos
 &Variants::Nullary()
 ```
 
 or may be included in:
 
-```phalcom
+```telos
 &Variants::Nullary...
 ```
 
@@ -897,7 +897,7 @@ A nullary Method constructor does not become a Getter merely because its structu
 
 An associated Family may carry a generic or applied owner context:
 
-```phalcom
+```telos
 const some = &Option<Int>::Some(_)
 ```
 
@@ -915,11 +915,11 @@ The type-system specification owns inference, specialization, constructor-local 
 
 ## Family is a Function capability
 
-Family participates in Phalcom's first-class callable model.
+Family participates in Telos's first-class callable model.
 
 Method-capable Family activation through:
 
-```phalcom
+```telos
 family(...)
 ```
 
@@ -975,7 +975,7 @@ MethodFamily
 
 A `MethodFamily` may expose reflective operations such as:
 
-```phalcom
+```telos
 snapshot.selectors
 snapshot.size
 snapshot.methodFor(selector)
@@ -986,7 +986,7 @@ The exact reflection API may be specified separately, but its semantic distincti
 
 Constructing:
 
-```phalcom
+```telos
 &object.render(...)
 ```
 
@@ -1032,7 +1032,7 @@ A bound pattern reference need not have a matching Method at construction time.
 
 For example:
 
-```phalcom
+```telos
 const futureRoute = &object.route(...)
 ```
 
@@ -1052,7 +1052,7 @@ A pattern Family's retained selector predicate is immutable, but it is not a lis
 
 For:
 
-```phalcom
+```telos
 const f = &object.render(_, ..., debug)
 ```
 
@@ -1098,7 +1098,7 @@ The requested activation kind or shape is not admitted by the retained selector 
 
 Examples:
 
-```phalcom
+```telos
 const getter = &object.name
 getter()                   // Method activation against Getter capability
 
@@ -1114,7 +1114,7 @@ The Family admits the operation, but live ordinary dispatch on the stored receiv
 
 Example:
 
-```phalcom
+```telos
 const route = &object.route(_)
 
 // no route(_) implementation exists at activation
@@ -1142,13 +1142,13 @@ A Family may have a broad selector predicate, but a single activation has one op
 
 For example:
 
-```phalcom
+```telos
 const family = &object.value...
 ```
 
 Given:
 
-```phalcom
+```telos
 family()
 ```
 
@@ -1168,7 +1168,7 @@ if `value()` is absent.
 
 Given:
 
-```phalcom
+```telos
 family.get()
 ```
 
@@ -1188,7 +1188,7 @@ if the Getter is absent.
 
 Given:
 
-```phalcom
+```telos
 family.set(x)
 ```
 
@@ -1214,7 +1214,7 @@ Once the complete activation shape is known, the Family derives the same candida
 
 For example, an exact or pattern Family activated with:
 
-```phalcom
+```telos
 family(***arguments)
 ```
 
@@ -1230,7 +1230,7 @@ Two Families may retain structurally identical selector specifications while ref
 
 For example:
 
-```phalcom
+```telos
 const left = &leftObject.render(_)
 const right = &rightObject.render(_)
 ```

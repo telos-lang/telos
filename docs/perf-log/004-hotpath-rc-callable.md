@@ -73,7 +73,7 @@ miss → variadic probe). Every benchmark in this repo dispatches through the IC
 the exact probe, so **not one of them executed the cached line even once**. The
 measurement said "no change" because it never ran the code.
 
-`benchmarks/vm/variadic_send.ph` (new — 2M sends to a `sum(*args)` variadic, the
+`benchmarks/vm/variadic_send.telos` (new — 2M sends to a `sum(*args)` variadic, the
 only shape that reaches the probe), clean A/B `1531070` → `debadfa`:
 
 | | user (min of 3) |

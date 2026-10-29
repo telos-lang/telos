@@ -1,7 +1,7 @@
 # Confirmed runtime errors
 
 Reproduced defects in landed `main` code. Each entry here has a **repro that
-fires under `target/debug/phalcom`** — nothing is listed on the strength of an
+fires under `target/debug/telos`** — nothing is listed on the strength of an
 argument. A finding enters only after its repro is observed; it leaves only by
 being fixed or disproved at a cited `file:line`.
 
@@ -67,7 +67,7 @@ Kept so the disproof is not re-litigated.
 A HIGH-confidence audit finding claimed a fiber-switch primitive dispatched
 reflectively (`send_dynamic`/`invoke_method_object` increment
 `native_reentry_depth` *after* the initial `call_method`,
-`phalcom-core/src/vm/send.rs:223-235,272-278`) would switch under a native frame
+`telos-core/src/vm/send.rs:223-235,272-278`) would switch under a native frame
 at depth 0 and corrupt the parked floor, where the spec requires
 `CannotYieldAcrossNativeFrame`.
 
@@ -75,5 +75,5 @@ at depth 0 and corrupt the parked floor, where the spec requires
 `f.perform(Symbol.new("call()"))`, and a direct `f.call()` control all produce
 identical, correct output (`1` / `isDone == false`). The premise was also wrong:
 yielding back through `call()` is legal, not an error — the two-way-channel
-golden (`tests/lang/concurrency/concurrency_fiber_two_way_channel.ph`) depends on
+golden (`tests/lang/concurrency/concurrency_fiber_two_way_channel.telos`) depends on
 it. A plausible, well-argued blocker that a three-line control deleted.

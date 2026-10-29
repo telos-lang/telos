@@ -13,9 +13,9 @@
 
 Implement the source-facing half of C2 on top of the canonical pack substrate completed by C2.P1.
 
-After this plan, Phalcom source must be able to declare, apply, forward, and structurally unpack variadic generic type packs using the already-ratified operators:
+After this plan, Telos source must be able to declare, apply, forward, and structurally unpack variadic generic type packs using the already-ratified operators:
 
-```phalcom
+```telos
 class Positional<*Ts> {}
 class Labeled<**Ls> {}
 class Complete<***P> {}
@@ -25,7 +25,7 @@ class Forward<T, ***P> {}
 
 and source type formation must support pack expansion in generic application, Tuple types, and finite callable domains:
 
-```phalcom
+```telos
 Positional<>
 Positional<Int, String>
 Target<*P, **L>
@@ -133,7 +133,7 @@ A source application may contain an arbitrary number of source entries, but cano
 
 For:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 C<Int, String, Bool>
 ```
@@ -272,15 +272,15 @@ Paths below are based on the audited post-P1 repository. Treat exact helper plac
 Primary:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 Inspect/update if exhaustive syntax handling requires it:
 
 ```text
-phalcom-ast/src/error.rs
+telos-ast/src/error.rs
 other focused AST syntax tests/snapshots
 ```
 
@@ -289,24 +289,24 @@ other focused AST syntax tests/snapshots
 Primary:
 
 ```text
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/substitution.rs
 ```
 
 Likely exhaustive consumers to inspect and update:
 
 ```text
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/rigid.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/traits.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/rigid.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/traits.rs
 ```
 
 Do not mechanically change all of these unless the new canonical/scoped nodes reach them; audit exhaustive matches first.
@@ -316,11 +316,11 @@ Do not mechanically change all of these unless the new canonical/scoped nodes re
 Primary or likely:
 
 ```text
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/impls.rs
 ```
 
 ### 5.4 Source identity / incremental fingerprints
@@ -328,8 +328,8 @@ phalcom-semantic/src/impls.rs
 Primary:
 
 ```text
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Inspect other annotation visitors for new AST entry variants.
@@ -339,11 +339,11 @@ Inspect other annotation visitors for new AST entry variants.
 Primary:
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 Inspect metadata schema/version ownership and bundle validation before bumping version.
@@ -353,8 +353,8 @@ Inspect metadata schema/version ownership and bundle validation before bumping v
 Potentially:
 
 ```text
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 The presence of a metadata reader update does **not** authorize runtime execution semantics.
@@ -364,11 +364,11 @@ The presence of a metadata reader update does **not** authorize runtime executio
 Known high-value targets:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/substitution.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/foundations/inference.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/substitution.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/inference.rs
+telos-semantic/tests/semantic/integration/metadata.rs
 ```
 
 Add a dedicated C2/P2 test module if existing files would become unfocused.
@@ -608,7 +608,7 @@ Centralize legality in semantic signature formation. Parser recovery may diagnos
 
 Support deterministic shapes equivalent to:
 
-```phalcom
+```telos
 C<>
 C<T>
 C<T, U>
@@ -627,7 +627,7 @@ C<T, ***P>
 
 Reject:
 
-```phalcom
+```telos
 C<*A, *B>
 C<**A, **B>
 C<***P, T>
@@ -655,7 +655,7 @@ Do not require or infer a source-visible complete-pack kind name.
 
 Until the language explicitly ratifies redundant pack-binder kind annotations, reject a form equivalent to:
 
-```phalcom
+```telos
 *Ts: TypePack
 **Ls: LabeledTypePack
 ***P: ...
@@ -733,7 +733,7 @@ Concrete expansions may be flattened because their cardinality is known.
 
 Example:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 
 C<Int, *P>     // valid: T = Int, Ts = P
@@ -817,7 +817,7 @@ Do not make variadic signatures all-or-nothing.
 
 For:
 
-```phalcom
+```telos
 class C<T, U, *Ts> {}
 ```
 
@@ -849,7 +849,7 @@ Once all required `Single` binders are satisfied, a trailing pack binder may cap
 
 Preserve the distinction:
 
-```phalcom
+```telos
 class V<*Ts> {}
 
 V       // unsaturated constructor
@@ -936,7 +936,7 @@ When beta reduction replaces all bound segments with canonical concrete terms, i
 
 Update `lower_scoped_type_alias_form` and the ordinary `lower_scoped_type_form` application/Tuple/callable branches so aliases such as these are valid:
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 type Forward<*Ts> = Target<*Ts>
 type MapForward<*Ts> = (*(Ts::Map<Option>),)
@@ -1113,7 +1113,7 @@ Add the scoped equivalent and beta-reduction path.
 
 Example:
 
-```phalcom
+```telos
 type Fn<*Ps> = (*Ps,) -> Bool
 ```
 
@@ -1231,7 +1231,7 @@ Prefer making all sites inherit behavior from the existing `resolve_generic_sign
 
 ### 16.2 Universe/bootstrap declarations
 
-`phalcom-semantic/src/declarations.rs` currently bootstraps source generic parameters using kind information. Update bootstrap parameter/signature construction to preserve source binder mode where source Universe declarations can contain it.
+`telos-semantic/src/declarations.rs` currently bootstraps source generic parameters using kind information. Update bootstrap parameter/signature construction to preserve source binder mode where source Universe declarations can contain it.
 
 Do not create bootstrap-only mode inference.
 
@@ -1310,7 +1310,7 @@ Do not print raw `KindId`/`TypeData` debug variants in user diagnostics when sou
 
 For:
 
-```phalcom
+```telos
 class C<*Ts> {
     // references to Ts
 }
@@ -1365,7 +1365,7 @@ Applied(C, [Int, TypePack[String, Bool]])
 
 for source:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -1387,7 +1387,7 @@ P2 may introduce durable nodes beyond P1. These must be serializable if they can
 
 ### 21.1 Extend canonical metadata for callable residuals
 
-Add the stable equivalent of `CallableFromPacks` to `phalcom-type-meta/src/type_node.rs` if the canonical term is introduced.
+Add the stable equivalent of `CallableFromPacks` to `telos-type-meta/src/type_node.rs` if the canonical term is introduced.
 
 Validation must enforce:
 
@@ -1400,7 +1400,7 @@ node kind        = Type
 
 ### 21.2 Extend scoped metadata
 
-Mirror every new scoped pack node required by exported type lambdas in `phalcom-type-meta/src/scoped_type.rs`.
+Mirror every new scoped pack node required by exported type lambdas in `telos-type-meta/src/scoped_type.rs`.
 
 Do not serialize query-local IDs.
 
@@ -1478,7 +1478,7 @@ Establish a small red test set that proves the exact missing P2 behavior without
    - substitution duplicate-label surfacing.
 3. Add parser/semantic tests initially marked failing or implement incrementally for:
 
-```phalcom
+```telos
 class V<*Ts> {}
 class L<**Ls> {}
 class C<***P> {}
@@ -1486,7 +1486,7 @@ class C<***P> {}
 
 and:
 
-```phalcom
+```telos
 V<>
 V<Int, String>
 (*P,)
@@ -1495,13 +1495,13 @@ V<Int, String>
 
 4. Add one alias probe:
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 ```
 
 5. Add one hostile split probe:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 C<*P>
 ```
@@ -1531,9 +1531,9 @@ Make the parser preserve binder and expansion intent without assigning semantic 
 ### Files
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 ### Steps
@@ -1551,7 +1551,7 @@ phalcom-ast/tests/parser.rs
 
 ### Parser acceptance cases
 
-```phalcom
+```telos
 class A<*Ts> {}
 class B<**Ls> {}
 class C<***P> {}
@@ -1574,7 +1574,7 @@ D<Int, *P, **L>
 
 ### Parser negative/recovery cases
 
-```phalcom
+```telos
 class Bad<****P> {}
 Target<****P>
 (...P,)          // must not become C2 pack syntax
@@ -1598,9 +1598,9 @@ Make `resolve_generic_signature` produce P1 semantic modes/kinds from source bin
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/declarations.rs
 ```
 
 ### Steps
@@ -1667,9 +1667,9 @@ Replace flat source argument → flat kind application at declaration-backed var
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/type_alias.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
 ```
 
 ### Steps
@@ -1707,7 +1707,7 @@ Use canonical `TypeId` in the ordinary path and scoped equivalents in T4.
 
 #### All-pack signature
 
-```phalcom
+```telos
 class V<*Ts> {}
 
 V
@@ -1722,7 +1722,7 @@ V<Int, String>
 
 #### Fixed prefix
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 
 C<Int, *P>
@@ -1731,7 +1731,7 @@ C<Int, *P>
 
 #### Split lanes
 
-```phalcom
+```telos
 class C<T, *Ts, **Ls> {}
 C<Int, String, *P, **L>
 ```
@@ -1748,7 +1748,7 @@ canonical argument shape:
 
 #### Complete remainder
 
-```phalcom
+```telos
 class C<T, ***P> {}
 C<Int, String, ***Q>
 ```
@@ -1764,7 +1764,7 @@ CompleteTypePack(
 
 ### Required hostile case
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 C<*P>
 ```
@@ -1786,8 +1786,8 @@ Make the same P2 source forms work inside generic aliases and type lambdas witho
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 ### Steps
@@ -1807,7 +1807,7 @@ phalcom-semantic/src/types/annotation.rs
 
 ### Required alias tests
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 type Forward<*Ts> = Target<*Ts>
 type ForwardBoth<***P> = Target<***P>
@@ -1837,8 +1837,8 @@ Make Tuple structural type syntax consume pack lanes without introducing another
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_lambda.rs
 ```
 
 ### Steps
@@ -1877,9 +1877,9 @@ Represent `(*P,) -> R`, `(**L,) -> R`, and `(***Q,) -> R` honestly as finite sym
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 ### Steps
@@ -1913,19 +1913,19 @@ Ensure P2 source terms cannot hide pack validation failures during rewriting.
 ### Primary files
 
 ```text
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/environment.rs
 ```
 
 Inspect/update as required:
 
 ```text
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/rigid.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/traits.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/rigid.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/traits.rs
 ```
 
 ### Steps
@@ -1954,9 +1954,9 @@ Make the new syntax stable as source identity and incremental input, and make fa
 ### Primary files
 
 ```text
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/diagnostic.rs   # only if new codes live here
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/diagnostic.rs   # only if new codes live here
 ```
 
 plus existing presentation helpers discovered by search.
@@ -1987,18 +1987,18 @@ Make every public P2 canonical/scoped type exportable and validated without intr
 ### Primary files
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 Potential reader updates:
 
 ```text
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ### Steps
@@ -2017,7 +2017,7 @@ phalcom-core/src/modules/semantic_lowering.rs
 
 A public alias such as:
 
-```phalcom
+```telos
 type Fn<*Ps> = (*Ps,) -> Bool
 ```
 
@@ -2041,7 +2041,7 @@ Prove P2 works as one source feature and does not regress fixed generics or P1 p
 
 ### 10.1 Positive binder cases
 
-```phalcom
+```telos
 class A<*Ts> {}
 class B<**Ls> {}
 class C<***P> {}
@@ -2053,7 +2053,7 @@ class G<T, ***P> {}
 
 ### 10.2 Empty captures
 
-```phalcom
+```telos
 A<>
 B<>
 C<>
@@ -2067,7 +2067,7 @@ Verify constructor-vs-saturated distinction for signatures with fixed prefix + p
 
 ### 10.4 Source expansion
 
-```phalcom
+```telos
 A<*P>
 F<Int, *P, **L>
 G<Int, ***Q>
@@ -2077,7 +2077,7 @@ G<Int, ***Q>
 
 Use pack-producing associated type operations such as `Map` where already supported:
 
-```phalcom
+```telos
 A<*(P::Map<Option>)>
 ```
 
@@ -2085,7 +2085,7 @@ and corresponding Tuple type expansion.
 
 ### 10.6 Tuple forms
 
-```phalcom
+```telos
 (*P,)
 (**L,)
 (***Q,)
@@ -2094,7 +2094,7 @@ and corresponding Tuple type expansion.
 
 ### 10.7 Callable forms
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -2103,7 +2103,7 @@ and corresponding Tuple type expansion.
 
 ### 10.8 Alias/scoped forms
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 type Forward<*Ts> = Target<*Ts>
 type Fn<*Ps> = (*Ps,) -> Bool
@@ -2174,9 +2174,9 @@ source indexing
 Use the live workspace command conventions. At minimum the final P2 gate should include equivalents of:
 
 ```bash
-cargo test -p phalcom-ast
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-semantic
+cargo test -p telos-ast
+cargo test -p telos-type-meta
+cargo test -p telos-semantic
 ```
 
 During implementation, use focused test filters to keep iteration bounded.
@@ -2427,9 +2427,9 @@ C2.P2 is complete only when all of the following are true.
 
 ### Regression
 
-- [ ] `phalcom-ast` relevant suite green.
-- [ ] `phalcom-type-meta` relevant suite green.
-- [ ] `phalcom-semantic` relevant suite green.
+- [ ] `telos-ast` relevant suite green.
+- [ ] `telos-type-meta` relevant suite green.
+- [ ] `telos-semantic` relevant suite green.
 - [ ] fixed generic behavior unchanged.
 - [ ] P1 pack tests unchanged/green.
 - [ ] no VM/bytecode changes were needed for type-level pack semantics.

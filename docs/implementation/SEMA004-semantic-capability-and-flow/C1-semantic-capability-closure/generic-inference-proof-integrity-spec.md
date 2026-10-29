@@ -2,8 +2,8 @@
 ## Generic Inference and Proof Integrity
 
 > **Status:** Technical implementation specification
-> **Intended repository path:** `docs/impl/semantic/semantic-correctness/part-4/phalcom-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
-> **Repository:** `aureat/phalcom-lang`
+> **Intended repository path:** `docs/impl/semantic/semantic-correctness/part-4/telos-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
+> **Repository:** `aureat/telos-lang`
 > **Verified baseline:** `main` at `4599dad282c014669f39e5f42d382e48f89aca9b` (`docs: log Technical 02 slice status`, 2026-08-26)
 > **Program position:** Semantic Correctness Technical Specification 03 of 10
 > **Preceded by:** Technical Specification 02 — Canonical Callable Application and Operation Semantics
@@ -47,7 +47,7 @@ Those are different questions.
 
 A concrete current failure shape is:
 
-```phalcom
+```telos
 class Probe {
   @class
   first<T>(_ first: T, _ second: T) -> T {
@@ -299,7 +299,7 @@ This specification does **not** own:
 - workspace/session transactional correctness;
 - incremental publication correctness.
 
-In particular, `phalcom-semantic/src/types/substitution.rs` remains the canonical substitution implementation for the type forms it currently owns. Technical 03 may consume method-local solved substitutions, but it must not absorb Technical 04's receiver/class specialization work.
+In particular, `telos-semantic/src/types/substitution.rs` remains the canonical substitution implementation for the type forms it currently owns. Technical 03 may consume method-local solved substitutions, but it must not absorb Technical 04's receiver/class specialization work.
 
 The experimental document:
 
@@ -329,7 +329,7 @@ Technical 02's substantive implementation is present in the parent implementatio
 File:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
 ```
 
 Current types include:
@@ -419,7 +419,7 @@ Therefore missing proof premises disappear before publication.
 File:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Inside `apply_generic_callable_inner(...)`, the current shape is effectively:
@@ -489,7 +489,7 @@ Required generic premises must not disappear from status or causality merely bec
 File:
 
 ```text
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expected.rs
 ```
 
 The file explicitly states that expectations are contextual control information, never value evidence.
@@ -588,11 +588,11 @@ Malformed solver state must use this channel rather than pretending to be a sour
 Existing suites include:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/inference.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs
+telos-semantic/tests/semantic/foundations/inference.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs
 ```
 
 They already test:
@@ -716,7 +716,7 @@ unless a more specific recorded Unknown/Dynamic state exists.
 Add in:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
 ```
 
 Conceptual API:
@@ -1075,7 +1075,7 @@ Retain the precise value-supported result.
 
 Example:
 
-```phalcom
+```telos
 let x: Number = identity(42)
 ```
 
@@ -1095,7 +1095,7 @@ Int <: Number
 
 Example:
 
-```phalcom
+```telos
 make<T>() -> T
 
 let x: Int = make()
@@ -1121,7 +1121,7 @@ The result must not become `Established(Int)`.
 
 Example:
 
-```phalcom
+```telos
 id<T>(missing) -> T
 ```
 
@@ -1261,7 +1261,7 @@ Only premises that influence return variables weaken generic return authority.
 
 Example:
 
-```phalcom
+```telos
 fixed<T>(_ value: T) -> Int
 ```
 
@@ -1273,7 +1273,7 @@ Likewise an Unknown `value` blocks proof of the call argument relation but does 
 
 For:
 
-```phalcom
+```telos
 pair<A, B>(_ a: A, _ b: B) -> (A, B)
 ```
 
@@ -1345,7 +1345,7 @@ If value/declaration constraints are already `Conflicting`, expected context is 
 
 For:
 
-```phalcom
+```telos
 foo<T>(_ value: T) -> Int
 ```
 
@@ -1362,7 +1362,7 @@ when exact callable authority independently establishes `Int`.
 
 For:
 
-```phalcom
+```telos
 pair<T, U>(...) -> Result<T, U>
 ```
 
@@ -1374,7 +1374,7 @@ Result<Int, U>
 
 as formal type knowledge.
 
-Phalcom does not currently have a separate public partial-type semantic product.
+Telos does not currently have a separate public partial-type semantic product.
 
 ## 11.14 Argument shape law
 
@@ -1749,7 +1749,7 @@ For every bound generic argument, Known/Unknown/Dynamic state is accounted for.
 
 A test equivalent to:
 
-```phalcom
+```telos
 first<T>(1, unresolved)
 ```
 
@@ -1808,23 +1808,23 @@ Before closure, run repository searches equivalent to:
 ```bash
 rg -n \
   'knowledge\.ty\(\).*add_constraint|if let Some\(.*knowledge\.ty\(\)' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 
 rg -n \
   'positional_idx|position\(\|p\|.*external_label' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 
 rg -n \
   'Subtype.*unify_terms|subtype_terms' \
-  phalcom-semantic/src/checker/inference.rs
+  telos-semantic/src/checker/inference.rs
 
 rg -n \
   'ExpectedResult.*add_constraint_with_support|ExpectedResult.*record_required_premise' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n \
   'terminal_generic_return' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 ```
 
 Every remaining match must be reviewed.
@@ -1869,7 +1869,7 @@ without needing to reopen generic proof integrity.
 
 # 20. Final correctness statement
 
-After Technical Specification 03, Phalcom may claim:
+After Technical Specification 03, Telos may claim:
 
 > A generic result is published as known only when the analyzer both solves the required specialization and has complete admissible evidence for the return proposition. Missing, dynamic, assumed, contextual, conflicting, blocked, cancelled, budget-exhausted, and internally malformed paths remain semantically distinct.
 

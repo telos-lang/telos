@@ -1,6 +1,6 @@
-//! Rich diagnostic reporting for Archon commands using `phalcom-diagnostics`.
+//! Rich diagnostic reporting for Archon commands using `telos-diagnostics`.
 
-use phalcom_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
+use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -255,8 +255,8 @@ mod tests {
             .with_package("hello")
             .with_help("did you mean `geometry`?");
         let config = RenderConfig {
-            color: phalcom_diagnostics::ColorMode::Never,
-            glyphs: phalcom_diagnostics::GlyphSet::Ascii,
+            color: telos_diagnostics::ColorMode::Never,
+            glyphs: telos_diagnostics::GlyphSet::Ascii,
             width: 80,
         };
         let out = diag.render(false, &config);

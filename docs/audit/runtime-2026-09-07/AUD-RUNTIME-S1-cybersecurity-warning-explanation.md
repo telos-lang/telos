@@ -1,6 +1,6 @@
 # AUD-RUNTIME-S1 — Explanation of the cybersecurity warning
 
-I was testing Phalcom's runtime correctness in your local repository, as requested by the attached audit prompt. Some of those tests deliberately exercised invalid inputs and runtime safeguards. That overlaps with vulnerability research, which could explain the cybersecurity question you saw.
+I was testing Telos's runtime correctness in your local repository, as requested by the attached audit prompt. Some of those tests deliberately exercised invalid inputs and runtime safeguards. That overlaps with vulnerability research, which could explain the cybersecurity question you saw.
 
 I cannot see the warning's internal classification or its precise trigger. The explanation below distinguishes the recorded actions from possible reasons for that classification.
 
@@ -46,6 +46,6 @@ This does **not** establish that the findings are exploitable security vulnerabi
 
 ## Scope of the activity
 
-The recorded probes operated on your local Phalcom implementation and generated test data. They did not scan remote systems, access credentials, target another person's service, or attempt data extraction. The purpose was to establish observable failures and preserve enough evidence for reliable fixes.
+The recorded probes operated on your local Telos implementation and generated test data. They did not scan remote systems, access credentials, target another person's service, or attempt data extraction. The purpose was to establish observable failures and preserve enough evidence for reliable fixes.
 
 The warning is therefore plausibly explained by the security-relevant testing techniques. Its exact reason remains unknown to me; I cannot attribute it to a particular command or classifier rule from the available record.

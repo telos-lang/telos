@@ -6,7 +6,7 @@
 //! is atomic.
 
 use crate::registry::{PackageRegistry, RegistryError, RegistryId, ReleaseMetadataV1, SourceDigest};
-use phalcom_modules::manifest::PackageName;
+use telos_modules::manifest::PackageName;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};

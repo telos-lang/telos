@@ -126,7 +126,7 @@ The `Builder` boundary is conceptually correct: it consumes a resolved graph and
 
 The problem is not `Builder`. The problem is that `ProjectGraph` also owns an independent resolver.
 
-### `phalcom-modules/src/manifest_edit.rs`
+### `telos-modules/src/manifest_edit.rs`
 
 The existing:
 
@@ -150,7 +150,7 @@ atomic_write(...)
 
 are the beginnings of the correct transaction layer. They need to become cross-platform and project-state-aware.
 
-### `phalcom-core/src/toolchain/plan.rs`
+### `telos-core/src/toolchain/plan.rs`
 
 The compiler build-plan model is already ahead of the current Archon resolver. It has:
 
@@ -884,7 +884,7 @@ fn package_origin(node: &GraphNode) -> PackageOrigin {
 
 Use this everywhere a dependency identity is created.
 
-This is mandatory because `phalcom-core` already treats registry authority as semantically distinct from mutable path source.
+This is mandatory because `telos-core` already treats registry authority as semantically distinct from mutable path source.
 
 ---
 
@@ -1198,7 +1198,7 @@ The repository already uses:
 fs2::FileExt
 ```
 
-inside `phalcom-core/src/incremental/state.rs`.
+inside `telos-core/src/incremental/state.rs`.
 
 Use the same library/pattern in `archon/src/tx.rs`.
 
@@ -1594,7 +1594,7 @@ Current smoke generation imports:
 from <namespace>.lib import VERSION
 ```
 
-even when `src/lib.ph` was deliberately not generated because user `.ph` files already exist.
+even when `src/lib.telos` was deliberately not generated because user `.telos` files already exist.
 
 Fix policy:
 
@@ -1603,8 +1603,8 @@ Fix policy:
 Generate:
 
 ```text
-src/lib.ph
-tests/smoke.ph
+src/lib.telos
+tests/smoke.telos
 ```
 
 and allow smoke test to inspect scaffold-owned `VERSION`.
@@ -1627,9 +1627,9 @@ Do not infer arbitrary user API.
 
 ## 18.2 `archon init --bin`
 
-If explicit `--bin` is selected and `src/main.ph` is absent:
+If explicit `--bin` is selected and `src/main.telos` is absent:
 
-- create `src/main.ph` unless doing so would overwrite an existing file; or
+- create `src/main.telos` unless doing so would overwrite an existing file; or
 - fail with an explicit entry diagnostic.
 
 Do not create an `Archon.toml` whose declared entry does not exist.
@@ -1643,11 +1643,11 @@ Align implementation with the CLI spec.
 Audit support for:
 
 ```text
-src/main.ph
-main.ph
-src/lib.ph
-lib.ph
-src/<namespace>.ph
+src/main.telos
+main.telos
+src/lib.telos
+lib.telos
+src/<namespace>.telos
 ```
 
 If the chosen project layout only permits `src/`, update the normative CLI spec accordingly rather than silently diverging.
@@ -1662,10 +1662,10 @@ If the chosen project layout only permits `src/`, update the normative CLI spec 
 
 ```text
 Archon.toml
-src/package.ph
+src/.telos
 generated main/lib source
-tests/package.ph
-tests/smoke.ph
+tests/.telos
+tests/smoke.telos
 .gitignore modifications
 ```
 
@@ -2055,7 +2055,7 @@ exclusive staging allocation
 
 ---
 
-## `phalcom-modules/src/manifest_edit.rs`
+## `telos-modules/src/manifest_edit.rs`
 
 No architectural rewrite required.
 
@@ -2738,13 +2738,13 @@ cargo test -p archon registry
 cargo test -p archon tx
 cargo test -p archon scaffold
 cargo test -p archon --test vertical <focused-test-name>
-cargo test -p phalcom-modules manifest_edit
+cargo test -p telos-modules manifest_edit
 ```
 
 Then:
 
 ```bash
-RUSTFLAGS='' cargo clippy -p phalcom-modules -p archon --all-targets --no-deps -- -D warnings
+RUSTFLAGS='' cargo clippy -p telos-modules -p archon --all-targets --no-deps -- -D warnings
 cargo fmt --all -- --check
 ```
 

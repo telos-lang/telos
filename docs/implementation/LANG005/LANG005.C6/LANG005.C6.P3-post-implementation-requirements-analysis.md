@@ -7,7 +7,7 @@ plan: LANG005.C6.P3
 kind: post-implementation-requirements-analysis
 status: ANALYZED
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 audited_revision: 2da270877ee34693357784d9e2077f63da721802
 audited_revision_subject: "feat(lang): implement conditional conformance proof evidence"
 predecessor_revision: fc6325ad6e86a8f4a52c1ce3747c52dce4dab9b0
@@ -282,7 +282,7 @@ The architecture may still be correct, but these tests are weaker than the state
 
 The P2 walkthrough described a supposed `TraitRequirementSyntax { name, type_parameters, constraints }` for declarations such as:
 
-```phalcom
+```telos
 type Item |= Printable
 ```
 
@@ -396,7 +396,7 @@ The following requirements are the effective P3 contract.
 
 Required source form:
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
     where T |= Printable
 {
@@ -430,7 +430,7 @@ The landed architecture stores `generic_signature` on conformance products and u
 
 Inside:
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
     where T |= Printable
 {
@@ -624,7 +624,7 @@ where conditions do not partition coherence
 
 This remains invalid:
 
-```phalcom
+```telos
 impl<T> Trait for Box<T>
     where T |= A
 {}
@@ -1435,7 +1435,7 @@ TraitRequirementSyntax { name, type_parameters, constraints }
 
 for syntax such as:
 
-```phalcom
+```telos
 type Item |= Printable
 ```
 
@@ -1464,7 +1464,7 @@ range
 
 That is the structure used by forms such as:
 
-```phalcom
+```telos
 I |= Iterator<Item = T>
 ```
 

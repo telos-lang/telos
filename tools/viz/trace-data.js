@@ -64,7 +64,7 @@ EXAMPLES.e1 = {
       { t:'The four live buffers are moved out of the VM into the fiber object, leaving the VM empty for an instant.', ok:true },
       { t:'The stack is copied into the fiber object; the VM keeps its own copy too.', ok:false },
     ],
-    because: 'Lua and Wren do the first one — a coroutine is a state object and switching reassigns a pointer. Phalcom does the second: <span class="mono">mem::take</span> on four VM fields. Because it is a <b>move</b>, there is a real instant where the VM holds nothing — beat 2 below. That instant is why every bug in this area is a move that did not finish.',
+    because: 'Lua and Wren do the first one — a coroutine is a state object and switching reassigns a pointer. Telos does the second: <span class="mono">mem::take</span> on four VM fields. Because it is a <b>move</b>, there is a real instant where the VM holds nothing — beat 2 below. That instant is why every bug in this area is a move that did not finish.',
   },
   events: [
     { line:0, ip:0, chunk:'<module>', hostDepth:1,
@@ -75,7 +75,7 @@ EXAMPLES.e1 = {
     { line:0, ip:2, pop:2, push:'<Fiber F1>', fiberNew:{id:1,name:'F1'}, resumer:{id:1,to:0},
       note:'<span class="mono">Fiber.new(_)</span>. <b>F1 appears in the rail with all four compartments empty</b> — it has never run, so it owns nothing yet. <span class="mono">started == false</span>.' },
     { line:0, ip:3, pop:1,
-      note:'<span class="mono">DefineGlobal f</span> — <b>not</b> <span class="mono">SetLocal</span>. Module-level <span class="mono">let</span> compiles to a global; this was checked with <span class="mono">phalcom disasm</span>. Only function and block bodies have slots, which is why the index row below shows just <span class="mono">self</span>.' },
+      note:'<span class="mono">DefineGlobal f</span> — <b>not</b> <span class="mono">SetLocal</span>. Module-level <span class="mono">let</span> compiles to a global; this was checked with <span class="mono">telos disasm</span>. Only function and block bodies have slots, which is why the index row below shows just <span class="mono">self</span>.' },
     { line:7, ip:4, push:'<Fiber F1>', note:'<span class="mono">GetGlobal f</span> — the fiber, as receiver.' },
     { line:7, ip:5, pop:1, note:'<span class="mono">Invoke call</span>. The switch begins — watch the three beats, and watch the cards.' },
 
@@ -231,10 +231,10 @@ EXAMPLES.e2 = {
     { line:6, ip:13, upvalueClose:'c0',
       note:'<span class="mono">CloseUpvalue 1</span> — the frame is ending, so the value is <b>copied into the cell</b> and the reference retracts. From here the cell is self-contained and no longer names any fiber.' },
   ],
-  takeawayGrip: 'A capture names a slot, not an address — because in Phalcom the buffer holding that slot can move, and the reference has to survive the move.',
+  takeawayGrip: 'A capture names a slot, not an address — because in Telos the buffer holding that slot can move, and the reference has to survive the move.',
   takeaway: [
     'An upvalue exists exactly where <span class="mono">stack_offset + slot</span> stops working. Inside <span class="mono">bump</span> the base is different, so the local is unreachable by arithmetic; the compiler flags <span class="mono">is_captured</span> and routes it through a cell instead.',
-    'Cells are heap objects and do not travel on a switch. The tape moves out from under them — which is the whole reason <span class="mono">Upvalue::Open</span> carries <span class="mono">{ fiber, slot }</span>. Lua stores a raw <span class="mono">TValue*</span> and pays for it with a pointer fix-up pass when the stack reallocates. Phalcom pays a branch on read instead.',
+    'Cells are heap objects and do not travel on a switch. The tape moves out from under them — which is the whole reason <span class="mono">Upvalue::Open</span> carries <span class="mono">{ fiber, slot }</span>. Lua stores a raw <span class="mono">TValue*</span> and pays for it with a pointer fix-up pass when the stack reallocates. Telos pays a branch on read instead.',
     'Open means two names for one storage location. Closed means the value was copied into the cell and the slot is free. The transition happens on frame exit — <b>and if a frame is ever discarded without running it, the cell is left pointing into a buffer that no longer exists.</b>',
   ],
   fwd: 'Deeper: <span class="mono">docs/learn/vm/upvalues.md</span> · the failure mode is <span class="mono">docs/learn/concurrency/</span> C3',
@@ -253,13 +253,13 @@ EXAMPLES.e3 = {
       { t:'B, because calling a block re-enters the interpreter on the Rust stack, and a Rust frame cannot be parked.', ok:true },
       { t:'A, because <span class="mono">while (true)</span> never returns control to the scheduler.', ok:false },
     ],
-    because: 'The line is <b>block invocation</b>, not native-vs-Phalcom. <span class="mono">each</span> is written in Phalcom (<span class="mono">core.ph</span>), but it invokes a block, and <span class="mono">Block#call</span> goes through <span class="mono">block_call</span> → <span class="mono">run_until</span>, pushing a <b>Rust</b> frame. <span class="mono">while</span> is lowered by the compiler to <span class="mono">Jump</span>/<span class="mono">Loop</span> inside one chunk — no frame, no re-entry. A fiber can park everything it owns because everything it owns is a heap <span class="mono">Vec</span>. It cannot park a Rust frame. <b>Yield is legal exactly when the fiber owns 100% of its own continuation.</b>',
+    because: 'The line is <b>block invocation</b>, not native-vs-Telos. <span class="mono">each</span> is written in Telos (<span class="mono">core.telos</span>), but it invokes a block, and <span class="mono">Block#call</span> goes through <span class="mono">block_call</span> → <span class="mono">run_until</span>, pushing a <b>Rust</b> frame. <span class="mono">while</span> is lowered by the compiler to <span class="mono">Jump</span>/<span class="mono">Loop</span> inside one chunk — no frame, no re-entry. A fiber can park everything it owns because everything it owns is a heap <span class="mono">Vec</span>. It cannot park a Rust frame. <b>Yield is legal exactly when the fiber owns 100% of its own continuation.</b>',
   },
   takeawayGrip: 'A user-visible language restriction that falls straight out of an optimiser decision: <span class="mono">while</span> is inlined and <span class="mono">each</span> is not.',
   takeaway: [
     '<span class="mono">native_reentry_depth</span> must be <span class="mono">0</span> for a switch to be legal. That is the whole rule, and it is one integer.',
     'This is ADR-0030\'s restricted model — "Option A". The alternative that lifts it is a full trampoline: de-recurse every callback primitive so nothing ever re-enters the interpreter. Lua 5.1 had this exact restriction and lifted it in 5.2 with continuation functions.',
-    'The ADR argues A→B is purely additive and A→C (real stackful coroutines with native stacks) is not. That asymmetry is why Phalcom can still claim a moving GC is droppable later: there are no native fiber stacks for a collector to scan.',
+    'The ADR argues A→B is purely additive and A→C (real stackful coroutines with native stacks) is not. That asymmetry is why Telos can still claim a moving GC is droppable later: there are no native fiber stacks for a collector to scan.',
   ],
   fwd: 'Deeper: <span class="mono">docs/learn/concurrency/restricted-loop.md</span>',
   sub: [
@@ -335,7 +335,7 @@ EXAMPLES.e3 = {
         { line:1, ip:0, push:'<List>', note:'The receiver.' },
         { line:1, ip:1, push:'<blk>', note:'<span class="mono">Closure 0</span> — the block literal passed to <span class="mono">each</span>.' },
         { line:1, ip:0, framePush:{name:'Iterable#each(_)',offset:1,gen:5,kind:'m',locals:['self','fn','_c']},
-          note:'<b><span class="mono">each</span> is written in Phalcom</b>, in <span class="mono">core.ph</span>. This is an ordinary Phalcom frame. The gutter has <b>not</b> moved — so far this is no different from A.' },
+          note:'<b><span class="mono">each</span> is written in Telos</b>, in <span class="mono">core.telos</span>. This is an ordinary Telos frame. The gutter has <b>not</b> moved — so far this is no different from A.' },
         { line:1, ip:0, push:'0', readfrom:3, note:'The bare cursor lands in <span class="mono">_c</span>, slot 3. <span class="mono">iterate</span>/<span class="mono">iteratorValue</span> — zero allocation per step.' },
         { line:1, ip:2, push:'<blk>', readfrom:2, note:'<span class="mono">GetLocal 2</span> → the block. Pushed as the receiver for the call.' },
         { line:1, ip:3, push:'7', note:'The element, as the argument. Still <span class="mono">each</span>’s own scratch space.' },
@@ -388,7 +388,7 @@ EXAMPLES.e4 = {
       { t:'It raises <span class="mono">DeadFrameError</span>: the home frame is gone, and the token’s generation no longer matches what sits at that index.', ok:true },
       { t:'Undefined behaviour — it writes into whatever now occupies that stack slot.', ok:false },
     ],
-    because: 'The third answer is what you get if a block stores a <b>pointer</b> to its home frame, which is why C-family languages forbid the construct outright. Phalcom stamps the block with a <b>FrameToken = (index, generation)</b>. The index is reused constantly — here the escaping block lands at the very same index <span class="mono">make</span> occupied — but <span class="mono">next_frame_generation</span> is <b>pinned and monotonic</b>, so the generation never repeats. The check is one integer comparison, and it turns a dangling-pointer class of bug into a catchable error.',
+    because: 'The third answer is what you get if a block stores a <b>pointer</b> to its home frame, which is why C-family languages forbid the construct outright. Telos stamps the block with a <b>FrameToken = (index, generation)</b>. The index is reused constantly — here the escaping block lands at the very same index <span class="mono">make</span> occupied — but <span class="mono">next_frame_generation</span> is <b>pinned and monotonic</b>, so the generation never repeats. The check is one integer comparison, and it turns a dangling-pointer class of bug into a catchable error.',
   },
   events: [
     { line:6, ip:0, chunk:'<module>', hostDepth:1,
@@ -416,7 +416,7 @@ EXAMPLES.e4 = {
   takeaway: [
     'The moment a block can outlive its defining frame — stored, returned, or sent to another fiber — a <span class="mono">return</span> through the dead home must <b>trap</b>, not corrupt. This has to be designed when blocks gain the ability to escape, not when <span class="mono">return</span> is added.',
     'Indices get reused immediately; here the escaping block took the exact index its own home had. Only the generation distinguishes them, and only because <span class="mono">next_frame_generation</span> is <b>pinned</b> — it never travels on a fiber switch, so a token minted in one fiber cannot collide with one minted in another.',
-    'Smalltalk makes the home context a first-class object that stays alive, which costs an allocation per activation. Phalcom keeps frames as flat <span class="mono">Copy</span> values in a <span class="mono">Vec</span> and pays one integer compare instead. Same safety, different bill.',
+    'Smalltalk makes the home context a first-class object that stays alive, which costs an allocation per activation. Telos keeps frames as flat <span class="mono">Copy</span> values in a <span class="mono">Vec</span> and pays one integer compare instead. Same safety, different bill.',
   ],
   fwd: 'Deeper: <span class="mono">docs/learn/vm/frame-identity.md</span> · ADR-0013',
 };
@@ -438,7 +438,7 @@ EXAMPLES.e5 = {
   },
   takeawayGrip: 'A fiber’s failure is contained by design — the unwind stops at its floor and the error lands in its result slot. Whether it stops is chosen by the resumer.',
   takeaway: [
-    'Phalcom’s unwind is <b>terminating</b>, not resumable (ADR-0008) — it rejects Smalltalk’s <span class="mono">resume:</span>. That choice is not retrofittable: a resumable unwind has to preserve the frames it passes, which changes the entire stack discipline.',
+    'Telos’s unwind is <b>terminating</b>, not resumable (ADR-0008) — it rejects Smalltalk’s <span class="mono">resume:</span>. That choice is not retrofittable: a resumable unwind has to preserve the frames it passes, which changes the entire stack discipline.',
     'The fiber floor is where <i>errors</i> ⊗ <i>concurrency</i> meet. A fiber boundary is already a natural containment edge, so the error model gets one for free — but only because the boundary was there for scheduling reasons first.',
     'Still open (overlay): <b>structured concurrency</b>. ADR-0030 gives a single-fiber <span class="mono">abort</span>, not cascading cancellation of children. Nothing here propagates <i>down</i> the chain, only up.',
   ],

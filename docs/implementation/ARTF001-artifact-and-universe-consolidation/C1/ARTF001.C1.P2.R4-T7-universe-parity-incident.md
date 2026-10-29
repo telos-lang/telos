@@ -6,7 +6,7 @@
 - Checkpoint: `ARTF001.C1`
 - Plan: `ARTF001.C1.P2.R4`
 - Task/Gate: `R4.T7.2` positive compiler parity; related source-image diagnostic behavior
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `feat/artifact-universe-consolidation`
 - Starting revision: `4f65526d4b0cb5026ce02d53434f5b03d0167173`
 - Current revision at packet creation: `4f65526d4b0cb5026ce02d53434f5b03d0167173`
@@ -38,7 +38,7 @@ P2.R4.T7 requires the same real package entry to compile through the ordinary so
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core source_backed_and_artifact_backed_compiler_program_parity -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core source_backed_and_artifact_backed_compiler_program_parity -- --nocapture
 ```
 
 The test builds and loads the current compiler artifact, compiles the real SlotMap package and its runtime-test package through both entry points, and fails the positive comparison with the differences listed above. The command completed with a failing test after approximately 171 seconds.
@@ -61,10 +61,10 @@ compile_entry_selection_with_image
 
 Key files:
 
-- `phalcom-core/tests/core/modules/canonical_artifact.rs`
-- `phalcom-core/src/modules/canonical_artifact.rs`
-- `phalcom-core/src/compile.rs`
-- `phalcom-semantic/src/canonical_image.rs`
+- `telos-core/tests/core/modules/canonical_artifact.rs`
+- `telos-core/src/modules/canonical_artifact.rs`
+- `telos-core/src/compile.rs`
+- `telos-semantic/src/canonical_image.rs`
 
 ## 8. Scoped implementation diff
 
@@ -223,7 +223,7 @@ reviewer rules on comparing the effective table.
   Universe modules and 12 diagnostic codes. The inventory records every
   module, code, range, construct, and message. These diagnostics remain
   unclassified against the spec and predecessor revision.
-- Ignored `Result` values in `phalcom-semantic/src/impls.rs` are a separate
+- Ignored `Result` values in `telos-semantic/src/impls.rs` are a separate
   semantic-correctness audit item, not an established cause of either parity
   failure.
 - Do not change availability, normalize constructor products, or narrow the

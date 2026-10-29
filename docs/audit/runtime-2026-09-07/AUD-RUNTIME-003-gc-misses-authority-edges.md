@@ -19,12 +19,12 @@ The collector enumerates object variants exhaustively, but payload fields are no
 
 ## Evidence
 
-- `phalcom-core/src/heap/closure.rs:38`: `lexical_class: Option<ClassId>` and `foreign_receiver_guard` retain semantic authority.
-- `phalcom-core/src/heap/trace.rs`, `Object::Closure` arm: visits module, upvalues and constants; omits lexical class and foreign layout owner.
-- `phalcom-core/src/method/object.rs:181`: `access_owner` exists separately from `holder`; `Object::Method` tracing visits holder but omits access owner.
-- `phalcom-core/src/frame.rs`: `ForeignReceiverGuard.layout_owner`; `trace_frame` visits closure and context but not this guard.
-- `phalcom-core/src/vm/send.rs`, `current_access_class`, `authorize_method_access_as`, `guard_foreign_layout_access`: consumers of the omitted references.
-- `phalcom-core/src/heap/mod.rs:309`: `Heap::get` panics on dangling handles.
+- `telos-core/src/heap/closure.rs:38`: `lexical_class: Option<ClassId>` and `foreign_receiver_guard` retain semantic authority.
+- `telos-core/src/heap/trace.rs`, `Object::Closure` arm: visits module, upvalues and constants; omits lexical class and foreign layout owner.
+- `telos-core/src/method/object.rs:181`: `access_owner` exists separately from `holder`; `Object::Method` tracing visits holder but omits access owner.
+- `telos-core/src/frame.rs`: `ForeignReceiverGuard.layout_owner`; `trace_frame` visits closure and context but not this guard.
+- `telos-core/src/vm/send.rs`, `current_access_class`, `authorize_method_access_as`, `guard_foreign_layout_access`: consumers of the omitted references.
+- `telos-core/src/heap/mod.rs:309`: `Heap::get` panics on dangling handles.
 - [Probe](evidence/runtime_audit_probe.rs) and [output](evidence/probe-output.txt).
 
 ## Runtime / Compilation Path

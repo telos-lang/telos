@@ -8,7 +8,7 @@ status: PLANNED
 completion: NOT_STARTED
 verification: UNVERIFIED
 prepared: 2026-09-15
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 audited_branch: agent/c4-p3-complex-closure-7
 audited_revision: f9c74963bb9936e734dafdc04c52d4bdae8f1d2f
 audited_commit: "fix(semantic): preserve trait dispatch terminal proof states"
@@ -298,27 +298,27 @@ docs/implementation/LANG005/LANG005.C4/LANG005.C4-GUIDANCE.md
 docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-handoff.md
 docs/implementation/LANG005/LANG005.C4/LANG005.C4.P3-trait-evidenced-dispatch-lowering-and-integration-plan.md
 
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/editor_query.rs
-phalcom-semantic/src/source_index/
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/editor_query.rs
+telos-semantic/src/source_index/
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/
-phalcom-core/src/frame.rs
-phalcom-core/src/vm/
-phalcom-core/src/heap/
-phalcom-core/tests/core/language/traits.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/
+telos-core/src/frame.rs
+telos-core/src/vm/
+telos-core/src/heap/
+telos-core/tests/core/language/traits.rs
 
-phalcom-semantic/tests/semantic/impls/
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/impls/
+telos-semantic/tests/semantic/incremental/
 ```
 
 Also inventory:
@@ -361,7 +361,7 @@ Use or convert the existing T18 probe into a normal focused test without yet app
 
 Expected failing semantic shape:
 
-```phalcom
+```telos
 trait Echo<T> { echo(_ value: T) -> T }
 class Value<T> { @constructor new() {} }
 impl<T> Echo<T> for Value<T> {
@@ -409,7 +409,7 @@ Repair the highest-severity semantic defect: a generic source conformance must s
 
 A source conformance such as:
 
-```phalcom
+```telos
 impl<T> Echo<T> for Value<T> { ... }
 ```
 
@@ -422,14 +422,14 @@ This causes semantic selection to disappear and runtime to fall through to ordin
 Likely:
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/traits.rs                    if exact TraitRef helpers belong there
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/capabilities/traits*.rs or equivalent
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/traits.rs                    if exact TraitRef helpers belong there
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/traits*.rs or equivalent
 ```
 
-Do not begin in `phalcom-core` or VM code.
+Do not begin in `telos-core` or VM code.
 
 ## Required canonical operation
 
@@ -475,7 +475,7 @@ Do **not** change `query_exact` semantics merely to make this path work. `query_
 
 ### GS-01 same generic source, multiple exact targets
 
-```phalcom
+```telos
 trait Echo<T> { echo(_ value: T) -> T }
 class Value<T> {}
 class Marker {}
@@ -533,8 +533,8 @@ Repeat with changed insertion/source order where feasible. Exact product must be
 ## Focused verification
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls::queries
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls::queries
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
 ```
 
 Use actual module filters if names differ.
@@ -564,12 +564,12 @@ Prevent rich trait-dispatch terminal outcomes from being collapsed back into ord
 Likely:
 
 ```text
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/types/outcome.rs             only if a shared projection is missing
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/types/outcome.rs             only if a shared projection is missing
 semantic checker tests
 ```
 
@@ -655,8 +655,8 @@ For all terminal cases, inspect expression/lowering products and assert no execu
 ## Focused verification
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic checker
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic checker
 ```
 
 Use actual filters.
@@ -682,11 +682,11 @@ The workspace session may legitimately retain a best-effort API for interactive 
 Likely:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/lib.rs or public analysis facade
-phalcom-core/src/modules/compile.rs
+telos-semantic/src/session.rs
+telos-semantic/src/lib.rs or public analysis facade
+telos-core/src/modules/compile.rs
 semantic workspace tests
-phalcom-core compiler tests
+telos-core compiler tests
 ```
 
 ## Required architecture
@@ -760,11 +760,11 @@ Turn retained trait-dispatch candidate provenance into a precise C4 diagnostic r
 Likely:
 
 ```text
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/trait_dispatch.rs
 semantic diagnostics tests
 ```
 
@@ -815,7 +815,7 @@ selection origin identity
 
 ## Core negative case
 
-```phalcom
+```telos
 trait Pretty {
   render -> String { "pretty" }
 }
@@ -835,7 +835,7 @@ Expected: dedicated trait ambiguity diagnostic.
 
 ## Companion convergence case
 
-```phalcom
+```telos
 class Item {
   render -> String { "item" }
 }
@@ -925,8 +925,8 @@ Convert the existing failing T18 generic-source probe into a committed executabl
 Likely:
 
 ```text
-phalcom-core/tests/core/language/traits.rs
-phalcom-core/src/modules/semantic_lowering.rs only if a projection bug remains
+telos-core/tests/core/language/traits.rs
+telos-core/src/modules/semantic_lowering.rs only if a projection bug remains
 compiler trait lowering files only if evidence is dropped
 runtime files only if exact evidence already arrives correctly and execution still fails
 ```
@@ -935,7 +935,7 @@ runtime files only if exact evidence already arrives correctly and execution sti
 
 Use a construction form that isolates C4 from unrelated applied-metatype construction issues:
 
-```phalcom
+```telos
 trait Echo<T> {
   echo(_ value: T) -> T
 }
@@ -1014,10 +1014,10 @@ Prove that generic type specialization and trait conformance execution coexist r
 Inspect before changing:
 
 ```text
-phalcom-core/src/frame.rs
-phalcom-core/src/vm/
-phalcom-core/src/compiler/
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/frame.rs
+telos-core/src/vm/
+telos-core/src/compiler/
+telos-core/src/modules/semantic_lowering.rs
 runtime environment registry structures
 ```
 
@@ -1049,7 +1049,7 @@ A good test should make an incorrect environment overwrite observable, not merel
 
 Conceptual shape:
 
-```phalcom
+```telos
 trait Mapper<T> {
   map(_ value: T) -> T
   twice(_ value: T) -> T { self.map(self.map(value)) }
@@ -1106,7 +1106,7 @@ Capture a default that itself invokes an abstract requirement; invoke it later a
 
 ### BRX-03 GC after capture
 
-```phalcom
+```telos
 let f = &value.member(...)
 System.gc
 f(...)
@@ -1150,7 +1150,7 @@ Do not reimplement the old C2 exact-case publisher if it is already landed.
 
 Use a generic or non-generic enum fixture supported by current syntax. Conceptually:
 
-```phalcom
+```telos
 enum Result<T> {
   Ok(T)
   Error(String)
@@ -1207,11 +1207,11 @@ Make trait-evidenced ordinary behavior visible to editor/compiler semantic queri
 Likely:
 
 ```text
-phalcom-semantic/src/editor_query.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/editor_query.rs
+telos-semantic/src/source_index/
+telos-semantic/src/snapshot.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/trait_dispatch.rs
 semantic editor-query tests
 ```
 
@@ -1291,16 +1291,16 @@ Presentation strings are not semantic authority. Keep canonical identities in th
 
 ## Purpose
 
-Wire the compiler-owned editor products through `phalcom-lsp` where required by existing completion/definition/hover architecture.
+Wire the compiler-owned editor products through `telos-lsp` where required by existing completion/definition/hover architecture.
 
 ## Primary files
 
 Only after T10 products exist:
 
 ```text
-phalcom-lsp/src/... completion
-phalcom-lsp/src/... definition/navigation
-phalcom-lsp/src/... hover
+telos-lsp/src/... completion
+telos-lsp/src/... definition/navigation
+telos-lsp/src/... hover
 existing semantic adapter layer
 LSP integration tests
 ```
@@ -1339,7 +1339,7 @@ ambiguous trait member has no arbitrary definition jump
 incremental edit updates definition/completion result
 ```
 
-Keep LSP test count small; semantic behavior belongs in `phalcom-semantic`.
+Keep LSP test count small; semantic behavior belongs in `telos-semantic`.
 
 ---
 
@@ -1354,11 +1354,11 @@ Certify C4 products under add/edit/delete and exact generic specialization.
 Likely:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/tests/semantic/incremental/
 ```
 
 Production edits are required only if tests expose stale products or over-broad invalidation.
@@ -1474,7 +1474,7 @@ Create the strongest realistic C4 vertical without introducing C5 associated typ
 
 Use the generic-parameter equivalent:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item
@@ -1541,7 +1541,7 @@ Target runtime class must not contain the trait defaults or conformance-local `i
 Prefer:
 
 ```text
-phalcom-core/tests/core/language/traits.rs
+telos-core/tests/core/language/traits.rs
 ```
 
 or a dedicated trait vertical fixture module if the file is becoming too large.
@@ -1556,7 +1556,7 @@ Catch receiver/environment/state contamination that pure functions do not expose
 
 ## Fixture
 
-```phalcom
+```telos
 trait Iterator<Item> {
   next -> Option<Item>
 
@@ -1834,14 +1834,14 @@ Run the complete C4 acceptance surface only after all focused gates are green.
 Adapt module filters to actual test paths, but certify at least:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration impl_syntax
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration impl_syntax
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::inherent_impl
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::inherent_impl
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::traits
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace
@@ -2139,33 +2139,33 @@ This is a planning map, not permission to touch every file.
 ## Semantic core
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     canonical source-conformance exact specialization
 
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/trait_dispatch.rs
     consume exact specialized ConformanceHeadMatch
     preserve terminal evidence/candidate provenance
 
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
     ordinary dispatch terminal propagation
     trait ambiguity publication
     semantic dependency recording if missing
 
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
     expression/callable trait products and status/fingerprint representation
 
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
     ambiguity / terminal call behavior
 
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/diagnostic.rs
     dedicated trait ambiguity diagnostic family
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
     strict analysis boundary and incremental invalidation if required
 
-phalcom-semantic/src/editor_query.rs
-phalcom-semantic/src/source_index/*
+telos-semantic/src/editor_query.rs
+telos-semantic/src/source_index/*
     C4 editor/source projection
 ```
 
@@ -2174,11 +2174,11 @@ phalcom-semantic/src/source_index/*
 Only as evidence requires:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/* trait invocation/reference paths
-phalcom-core/src/frame.rs
-phalcom-core/src/vm/*
-phalcom-core/src/heap/* bound reference tracing
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/* trait invocation/reference paths
+telos-core/src/frame.rs
+telos-core/src/vm/*
+telos-core/src/heap/* bound reference tracing
 ```
 
 If T1/T2 requires changing VM files, STOP and re-check semantic ownership first.
@@ -2188,12 +2188,12 @@ If T1/T2 requires changing VM files, STOP and re-check semantic ownership first.
 Likely:
 
 ```text
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/capabilities/traits*.rs
-phalcom-semantic/tests/semantic/incremental/*.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/traits*.rs
+telos-semantic/tests/semantic/incremental/*.rs
 semantic editor-query tests
-phalcom-lsp tests if adapter work changes
-phalcom-core/tests/core/language/traits.rs
+telos-lsp tests if adapter work changes
+telos-core/tests/core/language/traits.rs
 ```
 
 ## Documentation
@@ -2400,6 +2400,6 @@ C4 may be marked complete only when every item below is checked.
 
 # 35. Final Acceptance Statement
 
-`LANG005.C4` is complete when Phalcom can take an explicit source conformance, preserve its exact generic or enum-case identity, prove a complete witness/default mapping, expose that behavior through ordinary semantic member lookup, diagnose genuine ambiguity without arbitrary precedence, transport the already-proven evidence through lowering, execute detached witnesses/defaults and first-class bound references under the correct runtime environments, project the same truth to editor/incremental consumers, and pass realistic `Iterable`, `Iterator`, generic-source, exact-case, ambiguity, GC, and stress programs — **without turning traits into classes, conformance into inherent behavior, or runtime lookup into semantic authority**.
+`LANG005.C4` is complete when Telos can take an explicit source conformance, preserve its exact generic or enum-case identity, prove a complete witness/default mapping, expose that behavior through ordinary semantic member lookup, diagnose genuine ambiguity without arbitrary precedence, transport the already-proven evidence through lowering, execute detached witnesses/defaults and first-class bound references under the correct runtime environments, project the same truth to editor/incremental consumers, and pass realistic `Iterable`, `Iterator`, generic-source, exact-case, ambiguity, GC, and stress programs — **without turning traits into classes, conformance into inherent behavior, or runtime lookup into semantic authority**.
 
 At that point C4 should be frozen as the stable conformance/execution substrate for C5 associated types and C6 trait constraints rather than extended further inside this checkpoint.

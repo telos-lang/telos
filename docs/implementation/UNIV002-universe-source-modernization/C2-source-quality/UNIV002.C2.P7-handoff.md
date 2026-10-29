@@ -10,10 +10,10 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P7 source commit: `58e2a31ec8d6823cb10d68e07def0d53cb62f94f`.
-- Source changed: `packages/universe/src/time/offset.ph`, two documentation
+- Source changed: `packages/universe/src/time/offset.telos`, two documentation
   lines before the `@class` annotation for `UtcOffset.seconds`.
 - Inventory reconciliation is current through the P7 source commit: 174 paths,
   no additions/removals, eleven changed hashes against the MOD1 baseline.
@@ -36,11 +36,11 @@ verification: FOCUSED_TESTED
   architect guidance in a dedicated spec-backed plan; no such edits have been
   made.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
   constructor, identity, cache, GC, reflection, and host-conversion audit.
 - Preserve concurrent MODL001 P4 edits in its checkpoint/plan/handoff and in
-  `phalcom-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`, and
+  `telos-semantic/src/resolver.rs`, `session.rs`, `workspace.rs`, and
   `tests/semantic/integration/resolver.rs`. Do not stage or commit them as
   UNIV002.
 - The P5 production Boolean corpus attempt failed before fixture execution

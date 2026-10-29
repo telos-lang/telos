@@ -17,7 +17,7 @@
 [TDR-0027](./0027-error-handling-surface-syntax.md) ratified `try`/`catch`/`on`/`ensure`
 as **1:1 sugar over the `Block` protocol** `blk.on(ErrorClass){ e => … }` /
 `blk.ensure{ … }` ([TDR-0007](./0007-layered-exceptions-and-result.md)). But those two
-`Block` primitives **do not exist**, and they **cannot be written in `.ph`**: a `.ph`
+`Block` primitives **do not exist**, and they **cannot be written in `.telos`**: a `.telos`
 body cannot observe a Rust-level `Raise` unwind, nor the in-place non-local-return
 frame-shrink it must also honor. They therefore fail the
 [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) §1 derivability test, so
@@ -44,9 +44,9 @@ after intervening floor bumps — U-COLLTYPES etc.):
   exit path — normal fallthrough, `throw`/`Raise`, non-local `return`, or fiber
   `abort` — and propagate the original outcome unchanged.
 
-Everything else in the error surface is **`.ph` or parser sugar over these two**: the
+Everything else in the error surface is **`.telos` or parser sugar over these two**: the
 `try`/`on`/`catch`/`ensure` statement (parser desugaring, ADR-0031), `{ … }.attempt()`
-→ `Result`, and `Result`/`Ok`/`Err` + the `unwrap`/`okOr`/`ok` bridges (pure `.ph` —
+→ `Result`, and `Result`/`Ok`/`Err` + the `unwrap`/`okOr`/`ok` bridges (pure `.telos` —
 U7 `construct`+fields have landed, so they need **zero** floor). Net floor delta = **+2**.
 
 ## Consequences
@@ -65,7 +65,7 @@ U7 `construct`+fields have landed, so they need **zero** floor). Net floor delta
 
 ## Alternatives considered
 
-- **Implement `on`/`ensure` in `.ph`.** Impossible — a `.ph` body cannot see the VM
+- **Implement `on`/`ensure` in `.telos`.** Impossible — a `.telos` body cannot see the VM
   `Raise` payload or the frame-shrink of a non-local return; this is the exact
   derivability failure ADR-0019 §1 draws the line at.
 - **One combined `onEnsure` primitive.** Rejected — `on` (typed, first-match, catches)

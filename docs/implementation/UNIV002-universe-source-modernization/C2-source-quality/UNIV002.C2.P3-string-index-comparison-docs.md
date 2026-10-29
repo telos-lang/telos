@@ -14,7 +14,7 @@ base_revision: 8d168c0ec9ed0dc6024195bbe98c5875aef44841
 ## Objective
 
 Add concise, behavior-accurate docs to the five comparison operations in
-`packages/universe/src/scalar/string_index.ph`.
+`packages/universe/src/scalar/string_index.telos`.
 
 ## Fixed scope
 

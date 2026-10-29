@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-10-25
 
-The `modules` crate models project structure through `Archon.toml` manifests. The schema lives in [manifest.rs](../../../phalcom-modules/src/manifest.rs) and is shared by the module loader, the language server, the `phalcom` and `telos` CLIs and `archon`. The full language-level contract is [package-model-and-manifest.md](../../specs/toolchain/package-model-and-manifest.md); this page describes how the `modules` crate consumes it.
+The `modules` crate models project structure through `Archon.toml` manifests. The schema lives in [manifest.rs](../../../telos-modules/src/manifest.rs) and is shared by the module loader, the language server, the `telos` and `telos` CLIs and `archon`. The full language-level contract is [package-model-and-manifest.md](../../specs/toolchain/package-model-and-manifest.md); this page describes how the `modules` crate consumes it.
 
 The legacy `project.toml` format and its `ProjectManifest` / `ProjectSection` types are gone. A package is declared by exactly one `Archon.toml`.
 
@@ -43,7 +43,7 @@ other_project = { path = "../other" }
 
 ## Names and identity
 
-`PackageName` keeps both the spelling the author wrote and the normalized identity. Equality, hashing and ordering use the identity, so `slot-map`, `slot_map` and `SlotMap` are one package. `Display` shows the spelling; `as_str()` returns the identity, which is what compiler identities, artifact file names and `package_project_id` use. Normalization is `normalize_physical` in [identity.rs](../../../phalcom-modules/src/identity.rs): separators (`-`, space, `_`) become `_`, camel case is split and lowercased, anything else is rejected. See [identity.md](identity.md).
+`PackageName` keeps both the spelling the author wrote and the normalized identity. Equality, hashing and ordering use the identity, so `slot-map`, `slot_map` and `SlotMap` are one package. `Display` shows the spelling; `as_str()` returns the identity, which is what compiler identities, artifact file names and `package_project_id` use. Normalization is `normalize_physical` in [identity.rs](../../../telos-modules/src/identity.rs): separators (`-`, space, `_`) become `_`, camel case is split and lowercased, anything else is rejected. See [identity.md](identity.md).
 
 ## Validation
 

@@ -36,13 +36,13 @@ This bounded docs-only plan advances the source-quality objective in
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 source snapshot: 44db9e547521ec712fb2f147a8dbd01e2cb0b34f
 ```
 
-`packages/universe/src/time/zone_transition.ph` is unchanged from the MOD1
-inventory baseline. The current shadow source tree contains 174 `.ph` files;
+`packages/universe/src/time/zone_transition.telos` is unchanged from the MOD1
+inventory baseline. The current shadow source tree contains 174 `.telos` files;
 the path and hash reconciliation is recorded in
 `packages/universe/docs/modernization/INVENTORY.md`.
 
@@ -53,7 +53,7 @@ the path and hash reconciliation is recorded in
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P5-walkthrough.md`
 - `packages/universe/docs/modernization/GUIDELINES.md`
-- `packages/universe/src/time/zone_transition.ph`
+- `packages/universe/src/time/zone_transition.telos`
 - `docs/implementation/time.md` §29
 - `packages/universe/docs/modernization/INVENTORY.md`
 
@@ -76,7 +76,7 @@ non-production.
 ## 7. Architecture and ownership
 
 The documentation is attached to the existing declaration in
-`packages/universe/src/time/zone_transition.ph`. No module path, component,
+`packages/universe/src/time/zone_transition.telos`. No module path, component,
 constructor, identity, runtime, provider, or bootstrap changes are authorized.
 
 ## 8. Ownership boundaries
@@ -112,7 +112,7 @@ constructor, identity, runtime, provider, or bootstrap changes are authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/time/zone_transition.ph` — one comment.
+- `packages/universe/src/time/zone_transition.telos` — one comment.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — evidence note.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/` —
   checkpoint, walkthrough, and handoff.

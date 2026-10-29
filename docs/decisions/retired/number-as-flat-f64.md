@@ -5,7 +5,7 @@
 
 - Status: Superseded in part by [TDR-0022](../accepted/0022-numeric-surface-split-int-float-and-division.md)
 - Date: 2026-07-11
-- Related: `docs/object-model.md`; `phalcom-core/src/value.rs`, `primitive/number.rs`
+- Related: `docs/object-model.md`; `telos-core/src/value.rs`, `primitive/number.rs`
 
 > **Superseded in part (2026-07-12) by [TDR-0022](../accepted/0022-numeric-surface-split-int-float-and-division.md).**
 > The `f64` representation decided here survives as the representation of the new
@@ -15,7 +15,7 @@
 
 ## Context
 
-Phalcom currently models all numbers with one `Number` class backed by a
+Telos currently models all numbers with one `Number` class backed by a
 `f64` (`Value::Number(f64)`). The alternative is a numeric tower — distinct
 `Integer`/`Float` (and possibly arbitrary-precision) classes — as some languages
 provide.

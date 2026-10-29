@@ -24,10 +24,10 @@
 
 ## Context
 
-Phalcom is a pure bytecode interpreter with no JIT. A 1M-fiber Skynet
+Telos is a pure bytecode interpreter with no JIT. A 1M-fiber Skynet
 microbenchmark reportedly ran ~29× slower than Wren. That figure is **oral**: it
-is recorded in no committed file, and the tree contains no `skynet.ph`, no
-criterion harness, and no committed baseline. "Phalcom is 29× slower" is
+is recorded in no committed file, and the tree contains no `skynet.telos`, no
+criterion harness, and no committed baseline. "Telos is 29× slower" is
 therefore an *unverified hypothesis*, not a measured fact.
 
 At the same time, a three-lens verification pass over the current tree
@@ -53,7 +53,7 @@ are confirmed code facts:
 - **The fiber *switch* is already O(1)** — `mem::take` of three containers
   (`fiber.rs:29-51`), no stack copy. The cost is the per-send tax paid millions
   of times around the switch, not the switch itself.
-- **Startup recompiles the core.** `core.ph` is re-lexed/parsed/compiled on every
+- **Startup recompiles the core.** `core.telos` is re-lexed/parsed/compiled on every
   `VM::new` (`vm.rs:279,309-313`); no compiled-module cache.
 
 The risk this ADR guards against is **optimizing the wrong thing** — pouring
@@ -77,7 +77,7 @@ an ordered sequence; the normative detail (laws, invariants, tier contract) is i
    re-order.
 
 2. **Behavior-invariant is the default gate.** Optimization work keeps the golden
-   `.ph` corpus byte-identical and `verify.sh` green; floor stays `+0`. A change
+   `.telos` corpus byte-identical and `verify.sh` green; floor stays `+0`. A change
    that alters an observable is a *spec change* — it gets its own ADR + spec — not
    a performance sneak. Any speculative fast path (arithmetic, IC hit) must equal
    the generic send on every input and deopt to exact state (the
@@ -136,7 +136,7 @@ an ordered sequence; the normative detail (laws, invariants, tier contract) is i
 - **Sequencing constraint acknowledged.** `U-HOTPATH`, `U-GC`, `U-PRIM-ABI`, and
   `U-IC` all single-write `vm.rs`/`heap.rs`; they cannot share a parallel wave and
   must serialize under worktree isolation
-  ([[phalcom-concurrent-session-hazards]]).
+  ([[telos-concurrent-session-hazards]]).
 - **A defined stopping point.** "Wren parity (~2×)" is the success metric; the
   gate on Tier 6 means the effort stops when measured, not when the roadmap is
   mechanically exhausted.
@@ -146,7 +146,7 @@ an ordered sequence; the normative detail (laws, invariants, tier contract) is i
 - **Add a JIT (baseline or tracing).** Rejected for now. Wren — the parity target
   — is itself a pure interpreter; its speed is IC + NaN-boxing + superinstructions,
   none of which need a JIT. A JIT is a large warmup/deopt machinery whose payoff is
-  steady-state peak, and Phalcom's start-instant profile (CLI, short scripts) is
+  steady-state peak, and Telos's start-instant profile (CLI, short scripts) is
   exactly where a tiering JIT loses. Revisit only after the interpreter is
   IC-and-NaN-box-complete and a measured workload still demands peak beyond it.
 - **Dispatch-first ordering (rewrite lookup before touching allocation).**

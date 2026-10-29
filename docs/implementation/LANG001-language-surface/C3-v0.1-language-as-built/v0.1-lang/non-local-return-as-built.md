@@ -10,7 +10,7 @@ Make `return` inside a block unwind to the **enclosing method activation** (not 
 ## Surface / behavior
 A `return` inside a braced block exits the method that lexically created the block, even across intermediate calls (e.g. an `each` iteration). Calling an escaped block whose home method has already returned is a clean runtime error, not undefined behavior.
 
-```phalcom
+```telos
 class Finder {
   findNegative(nums) {
     nums.each { n => if (n < 0) { return n } }   // returns from findNegative, not from the block
@@ -43,20 +43,20 @@ The handler does **not** return a value out of the match arm — the surrounding
 The Primitive-arm guard (`call_method`) is the second, mandatory half: snapshot `frames_before = self.frames.len()` immediately before calling `native_fn`; if the frame count shrank afterward, a non-local return unwound past this call site — so **skip the stale `truncate(receiver_idx)` and re-push** the returned value (rather than the plan's "skip both": `run_until`'s drain check *pops* the value the handler pushed, so it must be re-established for the resuming outer frame). Each unwound level's push balances its drain-pop exactly — no duplicate, no loss. Verified specifically on the multi-level `each`-calling-`.call()` case; a single-level `{ return x }.call()` never crosses more than one `run_until` boundary and would not have caught this.
 
 ## Invariants & tests
-- `blocks/blocks_non_local_return.ph` — multi-level `each` unwind → `-5` (PASS); crosses a re-entrant `block_call`.
-- `blocks/blocks_non_local_return_bare.ph` — value-less `return` in a block surfaces `<None instance>` (PASS).
-- `runtime-errors/runtime_non_local_return_dead_frame.ph` — escaped block called after its home method returned → `DeadFrameError` (NEGATIVE, substring match).
-- `blocks/blocks_escape.ph` still passes byte-identical — upvalue promotion survives the new unwind path.
+- `blocks/blocks_non_local_return.telos` — multi-level `each` unwind → `-5` (PASS); crosses a re-entrant `block_call`.
+- `blocks/blocks_non_local_return_bare.telos` — value-less `return` in a block surfaces `<None instance>` (PASS).
+- `runtime-errors/runtime_non_local_return_dead_frame.telos` — escaped block called after its home method returned → `DeadFrameError` (NEGATIVE, substring match).
+- `blocks/blocks_escape.telos` still passes byte-identical — upvalue promotion survives the new unwind path.
 - `verify.sh` exit 0; `cargo doc --workspace --no-deps` clean.
 
 ## Deviations & deferrals
 - **`error.rs` uses plain `thiserror`, not miette** — the plan called for a miette diagnostic with spans, but no `RuntimeError` variant carries a span and miette is unused in the tree; `DeadFrameError` matches its neighbors (corrects U10-plan §3 / implementation-spec §0.1).
 - **`disasm.rs` untouched** — it is `Debug`-only, so the new opcode disassembles automatically (corrects U10-plan write-set).
 - **Primitive-arm guard re-pushes the value** rather than skipping the push, correcting U10-implementation-spec §2 pt3 (see above).
-- **Pending fixtures rewritten off real `List`:** `pending/blocks_non_local_return.ph` (used unparseable `[3,-5,8]` list-literal syntax) was rewritten against `List.new()`/`.add(_)` and promoted; `pending/blocks_argument_to_method.ph` stays pending — it needs `List.reduce`, which is U-STD's job, **not** a U10 blocker ([`docs/forge/DEFERRED.md`](../../DEFERRED.md) #25).
+- **Pending fixtures rewritten off real `List`:** `pending/blocks_non_local_return.telos` (used unparseable `[3,-5,8]` list-literal syntax) was rewritten against `List.new()`/`.add(_)` and promoted; `pending/blocks_argument_to_method.telos` stays pending — it needs `List.reduce`, which is U-STD's job, **not** a U10 blocker ([`docs/forge/DEFERRED.md`](../../DEFERRED.md) #25).
 - **No exception machinery.** ADR-0008 notes `throw`/`return`/`abort` unify as one unwind primitive; U10 implements only the `return` slice and does not preclude that reuse. `break`/`continue` are out of scope (loop sugar, U5).
 - **Concurrency-forward:** the unwind operates only on the current fiber's `frames`/`stack`; nothing assumes a single global call stack, so a future per-fiber stack is not foreclosed. See [deferred-work.md](../../../spec/current/deferred-work.md).
 
 ## Sources
 - Forge work orders (`U10-plan.md` and the superseding `U10-implementation-spec.md`) folded into this spec (see git history); landing record: [`../../archive/phase2/u0-state.md`](../../archive/phase2/u0-state.md) "U10 — LANDED".
-- Code: `phalcom-core/src/{bytecode,error,frame,vm}.rs`, `phalcom-core/src/compiler/lib.rs`, `phalcom-core/src/primitive/block.rs`.
+- Code: `telos-core/src/{bytecode,error,frame,vm}.rs`, `telos-core/src/compiler/lib.rs`, `telos-core/src/primitive/block.rs`.

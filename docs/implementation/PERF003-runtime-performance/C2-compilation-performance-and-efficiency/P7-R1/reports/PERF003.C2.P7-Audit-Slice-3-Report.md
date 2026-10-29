@@ -2,7 +2,7 @@
 
 **Audit slice:** 3  
 **Date:** 2026-10-15  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Branch:** `perf/universe-characterization`  
 **Audited remote HEAD:** `2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a` — `feat(perf): extend artifact loading foundations`  
 **Primary scope:** loaded semantic image → immutable canonical workspace parent → compiler-reader/source-denial closure; accepted callable definitions; static owner families; formal projection and P6 indexes; query-image reconstruction; residual source dependencies; standalone-package compilation acceptance.
@@ -20,7 +20,7 @@ That is an important positive result: **P5/P6's parent-image consumption model i
 However, the actual `.telosc` artifact path still cannot construct the immutable parent authority that this overlay model expects. Slice 3 found several independent blockers beyond the callable-analysis owner graph from Slice 2:
 
 1. **Accepted callable definitions are not persisted.** Import currently manufactures one `PrimaryDeclaration` definition from every callable signature, assigning `source_member_index = 0` and `inherent_body_context = None`. This destroys exact inherent-impl/conformance-witness provenance and can mislead lowering/query reconstruction.
-2. **Operational static templates are imported and then orphaned.** The loader decodes them into `ValidatedSemanticParts.operational_templates`, but the reconstructed `SemanticSnapshot.static_definitions` remains empty and `phalcom-core` discards the standalone vector when it creates the formal image.
+2. **Operational static templates are imported and then orphaned.** The loader decodes them into `ValidatedSemanticParts.operational_templates`, but the reconstructed `SemanticSnapshot.static_definitions` remains empty and `telos-core` discards the standalone vector when it creates the formal image.
 3. **Required static owner families remain completely empty** in the reconstructed snapshot: static case catalogs/signatures, static definitions, static constants, and module static bindings.
 4. **Derived-conformance and trait-dispatch authority remain empty** even though user compilation consumes them for generic evidence and call lowering.
 5. **Formal projection remains empty**, while the compiler depends on it for exact body-local binding attachments.
@@ -67,25 +67,25 @@ semantic lowering / metadata roots / compiler
 
 Files inspected include:
 
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/impls.rs`
-- `phalcom-semantic/src/presentation.rs`
-- `phalcom-semantic/src/module_bindings.rs`
-- `phalcom-semantic/src/static_constant.rs`
-- `phalcom-semantic/src/static_definition.rs`
-- `phalcom-semantic/src/artifact/export.rs`
-- `phalcom-semantic/src/artifact/import.rs`
-- `phalcom-semantic/src/artifact/query.rs`
-- `phalcom-semantic/src/artifact/operational.rs`
-- `phalcom-semantic/src/canonical_image.rs`
-- `phalcom-semantic/src/db/mod.rs`
-- `phalcom-core/src/modules/canonical_artifact.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-core/tests/core/modules/canonical_artifact.rs`
-- `phalcom-semantic/tests/semantic/integration/canonical_image.rs`
-- `phalcom-semantic/tests/semantic/artifact_allocation.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/impls.rs`
+- `telos-semantic/src/presentation.rs`
+- `telos-semantic/src/module_bindings.rs`
+- `telos-semantic/src/static_constant.rs`
+- `telos-semantic/src/static_definition.rs`
+- `telos-semantic/src/artifact/export.rs`
+- `telos-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/query.rs`
+- `telos-semantic/src/artifact/operational.rs`
+- `telos-semantic/src/canonical_image.rs`
+- `telos-semantic/src/db/mod.rs`
+- `telos-core/src/modules/canonical_artifact.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/tests/core/modules/canonical_artifact.rs`
+- `telos-semantic/tests/semantic/integration/canonical_image.rs`
+- `telos-semantic/tests/semantic/artifact_allocation.rs`
 
 No GitHub combined-status entries or PR workflow runs are associated with the audited HEAD.
 
@@ -120,7 +120,7 @@ No GitHub combined-status entries or PR workflow runs are associated with the au
 
 # 4. The canonical parent overlay architecture is sound
 
-The most important positive finding is in `phalcom-semantic/src/session.rs`.
+The most important positive finding is in `telos-semantic/src/session.rs`.
 
 `SemanticWorkspaceSession::from_image` does **not** flatten the canonical Universe snapshot into mutable local maps. It attaches immutable parents:
 
@@ -224,7 +224,7 @@ Core lowering uses them to distinguish:
 
 ## 5.2 Current import is fabricated
 
-`phalcom-semantic/src/artifact/import.rs` currently does approximately:
+`telos-semantic/src/artifact/import.rs` currently does approximately:
 
 ```rust
 for rec in &world.callable_signatures {
@@ -386,7 +386,7 @@ Problems:
 - it covers only three owner families;
 - native `BTreeMap`/`Vec` allocation is outside the exact semantic load model;
 - it is returned in `ValidatedSemanticParts`;
-- `phalcom-core::load_universe_telosc_from_bytes` never consumes it;
+- `telos-core::load_universe_telosc_from_bytes` never consumes it;
 - it therefore has zero effect on the loaded compiler image.
 
 P6 reader complexity should be implemented **inside the actual snapshot/table owners**, not as a detached debug index.
@@ -1153,8 +1153,8 @@ EntrySelection::Package(pkg_dir)
 It:
 
 1. canonicalizes the package directory;
-2. requires `package.ph`;
-3. requires executable `main.ph`;
+2. requires `.telos`;
+3. requires executable `main.telos`;
 4. loads a standalone package project;
 5. constructs `entry_id = ...::main`;
 6. invokes `discover_and_analyze_with_image`.
@@ -1213,7 +1213,7 @@ This is a useful final acceptance discriminator.
 
 # 27. Current canonical artifact test is aspirational, not passing evidence
 
-`phalcom-core/tests/core/modules/canonical_artifact.rs` contains an ambitious test:
+`telos-core/tests/core/modules/canonical_artifact.rs` contains an ambitious test:
 
 ```rust
 fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry()
@@ -1292,8 +1292,8 @@ Imports canonical Universe only.
 At least:
 
 ```text
-package.ph
-main.ph
+.telos
+main.telos
 one sibling package/module
 ```
 
@@ -2070,10 +2070,10 @@ Likewise, do not remove export guards one family at a time if the resulting arti
 Files:
 
 ```text
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/impls.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/impls.rs
 ```
 
 Acceptance:

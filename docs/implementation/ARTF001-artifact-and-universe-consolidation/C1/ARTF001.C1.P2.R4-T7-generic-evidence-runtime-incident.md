@@ -6,7 +6,7 @@
 - Checkpoint: `ARTF001.C1`
 - Plan: `ARTF001.C1.P2.R4`
 - Task/Gate: `R4.T7.2` positive compiler parity; canonical Universe compilation
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `feat/artifact-universe-consolidation`
 - Starting revision: `272c8862e` (artifact branch before source-fix integration)
 - Current revision: `4f0861428d82b962a094f588450e9d0577960e68`
@@ -60,7 +60,7 @@ yet identify which provenance branch left the slot empty.
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 \
   --config 'build.rustc-wrapper=""' \
-  test -p phalcom-core --test core \
+  test -p telos-core --test core \
   source_backed_and_artifact_backed_compiler_program_parity -- --nocapture
 ```
 
@@ -73,19 +73,19 @@ after 97.95 seconds, before source/artifact comparison.
 Iterable.indexed
   -> IndexedIterator<Self::Iterator>.new(self.iterator)
   -> semantic call conformance binding
-  -> phalcom-core/src/modules/compile.rs runtime slot recipe construction
+  -> telos-core/src/modules/compile.rs runtime slot recipe construction
   -> missing recipe error
 ```
 
 Relevant source locations:
 
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph:46`
-- `phalcom-core/src/modules/compile.rs:2403-2438` builds caller evidence.
-- `phalcom-core/src/modules/compile.rs:2585-2994` builds callee runtime slots.
+- `telos-core/core/universe/src/collections/iterator_laws.telos:46`
+- `telos-core/src/modules/compile.rs:2403-2438` builds caller evidence.
+- `telos-core/src/modules/compile.rs:2585-2994` builds callee runtime slots.
 - In that mapping, `Forwarded` leaves a slot empty when the caller slot lookup
   misses, while `CompilerDerived` currently has no runtime-recipe branch. The
   final error reports the slot and callee but not the source binding.
-- `phalcom-semantic/src/checker/call.rs` now discharges an associated-projection
+- `telos-semantic/src/checker/call.rs` now discharges an associated-projection
   equality through generic evidence; `checker/inference.rs` defers projection
   equality instead of solving its subject backwards.
 
@@ -209,7 +209,7 @@ test, zero passed, and one failed. No runtime authority was synthesized.
 
 The implementation diff from the pre-integration artifact revision contains
 semantic checker changes in `call.rs`, `context.rs`, `inference.rs`,
-`generic_evidence.rs`, and `impls.rs`, but no `phalcom-core/src/modules/compile.rs`
+`generic_evidence.rs`, and `impls.rs`, but no `telos-core/src/modules/compile.rs`
 change. The source integration is therefore not by itself proven to cause the
 missing binding.
 

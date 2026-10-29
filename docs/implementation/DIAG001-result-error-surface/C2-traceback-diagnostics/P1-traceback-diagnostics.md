@@ -53,8 +53,8 @@ dispatch before dispatching. OPEN, confirmed 2026-07-20
 T3 instruments is the code that must close upvalues before clearing
 (`dispatch.rs:341-370`, `primitive/fiber.rs:55-57`). Landing T3 first would put the traceback
 walk on a path that can hold dangling `ObjRef`s — converting a clean error into a panic at
-`heap/mod.rs:188`. Write-set: `phalcom-core/src/vm/dispatch.rs` (fiber Err arm),
-`phalcom-core/src/primitive/fiber.rs`. Test: E002's recorded repro as a golden negative +
+`heap/mod.rs:188`. Write-set: `telos-core/src/vm/dispatch.rs` (fiber Err arm),
+`telos-core/src/primitive/fiber.rs`. Test: E002's recorded repro as a golden negative +
 escaped-block-after-fiber-failure fixture. E001 is already fixed (`cdd2117`) — no longer a gate.
 
 ### G0 — Map/Set reentrant `hash`/`==` *(separate unit, ranked ABOVE this whole track)*
@@ -81,9 +81,9 @@ corruption).
 - **Delivers:** `vm/walk.rs` (`StackWalk`, `FrameView`, `FrameName`, logical-expansion seam),
   `Chunk::span_at`/`line_at`, all existing `spans[...]` consumers migrated to the accessor,
   `FiberObject::seq` display ids (IS §6).
-- **Write-set:** `phalcom-core/src/vm/walk.rs` (new), `phalcom-core/src/vm/mod.rs` (module
-  decl), `phalcom-core/src/chunk.rs`, `phalcom-core/src/vm/dispatch.rs` (accessor migration
-  only), `phalcom-core/src/heap/fiber.rs`, `phalcom-core/src/primitive/fiber.rs` (seq at spawn).
+- **Write-set:** `telos-core/src/vm/walk.rs` (new), `telos-core/src/vm/mod.rs` (module
+  decl), `telos-core/src/chunk.rs`, `telos-core/src/vm/dispatch.rs` (accessor migration
+  only), `telos-core/src/heap/fiber.rs`, `telos-core/src/primitive/fiber.rs` (seq at spawn).
 - **Deps:** none. Independent of G1/G2.
 - **Tests:** unit tests on `span_at` clamping (ip 0, past-end); a walk test over a 3-deep call
   asserting frame order oldest→first and selector-shaped names; negative-control each.
@@ -93,8 +93,8 @@ corruption).
 - **Delivers:** `diagnostics/style.rs`, `diagnostics/caret.rs`, `RenderConfig`
   (TTY/`NO_COLOR`/`--color`/`--plain`/width), `unicode-width` dep, miette removed from the
   workspace, `CLAUDE.md` convention line corrected.
-- **Write-set:** `phalcom-core/src/diagnostics/` (new submodules; `mod.rs` reshuffle),
-  `phalcom-core/bin/phalcom/cli.rs` (flags), root `Cargo.toml` + `phalcom-core/Cargo.toml`
+- **Write-set:** `telos-core/src/diagnostics/` (new submodules; `mod.rs` reshuffle),
+  `telos-core/bin/telos/cli.rs` (flags), root `Cargo.toml` + `telos-core/Cargo.toml`
   (deps), `CLAUDE.md` (one line).
 - **Deps:** none. Fully parallel with T1 (disjoint write-sets except trivial `Cargo.toml`).
 - **Tests:** IS §11's caret unit battery (tabs, CJK, combining, windowing, two labels, ASCII);
@@ -103,11 +103,11 @@ corruption).
 ### T3 — Capture record + surface error structure  ⛔ G2  *(IS §4; PDR-0010 §1-§4 — ratified; G1 resolved)*
 
 - **Delivers:** boundary capture in `block_on`, per-hop cascade capture, record beside
-  `Raise.rendered`, `Error#kind`/`#cause`/`#displaced` (`.ph` fields + `capture_error_value`
+  `Raise.rendered`, `Error#kind`/`#cause`/`#displaced` (`.telos` fields + `capture_error_value`
   setting `kind`), `frames.clone()` deleted.
-- **Write-set:** `phalcom-core/src/primitive/block.rs`, `phalcom-core/src/vm/dispatch.rs`
-  (cascade loop + `capture_error_value`), `phalcom-core/src/error.rs`,
-  `phalcom-core/core/core.ph` (Error fields/getters), `phalcom-core/src/universe/primitives.rs`
+- **Write-set:** `telos-core/src/primitive/block.rs`, `telos-core/src/vm/dispatch.rs`
+  (cascade loop + `capture_error_value`), `telos-core/src/error.rs`,
+  `telos-core/core/core.telos` (Error fields/getters), `telos-core/src/universe/primitives.rs`
   (only if a getter needs a binding — PDR-0010 says zero floor delta, so expect no change).
 - **Deps:** G1, G2, T1 (record uses walk vocabulary). **Coordination:** the cascade loop is
   U-FIBER-landed code; do not run concurrently with any session touching fiber dispatch.
@@ -122,9 +122,9 @@ corruption).
   core elision + `--trace-core`, budgets + repeat collapse, fiber/cause chain rendering, native
   frame synthesis + `anchor_of` seam (bare form); `runtime_error` rewritten onto the
   walk/renderer; `print_rt`/`print_frame` deleted.
-- **Write-set:** `phalcom-core/src/diagnostics/traceback.rs` (new),
-  `phalcom-core/src/diagnostics/mod.rs` (deletions), `phalcom-core/src/vm/dispatch.rs`
-  (`runtime_error` body, native send context stores), `phalcom-core/bin/phalcom/cli.rs`
+- **Write-set:** `telos-core/src/diagnostics/traceback.rs` (new),
+  `telos-core/src/diagnostics/mod.rs` (deletions), `telos-core/src/vm/dispatch.rs`
+  (`runtime_error` body, native send context stores), `telos-core/bin/telos/cli.rs`
   (`--trace-core`).
 - **Deps:** T1, T2 hard; T3 for chain/caught rendering (an uncaught-only slice of T4 could land
   on T1+T2 alone if G1 stalls — the fallback that keeps the pipeline moving).
@@ -136,10 +136,10 @@ corruption).
 - **Delivers:** `cmd_run` delegates to `interpret_source`; `sysexits` table honored; syntax
   errors one register (caret renderer, run + check); `compiler_error(err, module, source_id)`
   with spans for span-carrying variants; `SOURCE_MAP`/`register_source` deleted.
-- **Write-set:** `phalcom-core/bin/phalcom/cli.rs`, `phalcom-core/src/interpret.rs`,
-  `phalcom-core/src/vm/dispatch.rs` (`compiler_error` signature),
-  `phalcom-core/src/vm/api.rs` (delete `register_source`), `phalcom-core/src/diagnostics/mod.rs`
-  (`print_parse`/`print_compile` restyle), `phalcom-repl/src/repl.rs` (caller signature).
+- **Write-set:** `telos-core/bin/telos/cli.rs`, `telos-core/src/interpret.rs`,
+  `telos-core/src/vm/dispatch.rs` (`compiler_error` signature),
+  `telos-core/src/vm/api.rs` (delete `register_source`), `telos-core/src/diagnostics/mod.rs`
+  (`print_parse`/`print_compile` restyle), `telos-repl/src/repl.rs` (caller signature).
 - **Deps:** T2 (renderer). Parallel with T3/T4 except the shared `dispatch.rs` hunk — sequence
   the `compiler_error` edit after T4's `runtime_error` edit or vice versa (same file, disjoint
   functions; trivial rebase).
@@ -154,10 +154,10 @@ corruption).
   `ZeroDivision` + `number_div` doc); `Internal`-leak sites → typed `#type` errors;
   `diagnostics/suggest.rs` wired to selector miss / undefined var / unknown class; arity-miss
   dedicated hint.
-- **Write-set:** `phalcom-core/src/error.rs`, `phalcom-core/src/vm/dispatch.rs` (undefined-var
-  + NewInstance/field sites), `phalcom-core/src/primitive/object.rs`,
-  `phalcom-core/src/primitive/number.rs` (doc only), `phalcom-core/src/diagnostics/suggest.rs`
-  (new), compiler unknown-class site (`phalcom-core/src/compiler/`).
+- **Write-set:** `telos-core/src/error.rs`, `telos-core/src/vm/dispatch.rs` (undefined-var
+  + NewInstance/field sites), `telos-core/src/primitive/object.rs`,
+  `telos-core/src/primitive/number.rs` (doc only), `telos-core/src/diagnostics/suggest.rs`
+  (new), compiler unknown-class site (`telos-core/src/compiler/`).
 - **Deps:** T2. (`kind` values assigned per IS §8.1; T3 lands the `kind` field itself — T6
   after T3, or T6's `kind` assignments ride T3 if scheduled together.)
 - **Tests:** pure suggest-engine table tests (metric, threshold, tie-suppression,
@@ -169,9 +169,9 @@ corruption).
 - **Delivers:** fiber-switch `debug!` events text+json, `--trace`/`--trace-format`, `main.rs`
   filter unhardcoded + `#![allow(warnings)]` removed + bin rustdoc'd, recursive disasm with
   resolved constants/captures/fusion notes.
-- **Write-set:** `phalcom-core/src/vm/dispatch.rs` (`switch_to_fiber_and_deliver` + spawn/done
-  sites), `phalcom-core/bin/phalcom/main.rs`, `phalcom-core/bin/phalcom/cli.rs`,
-  `phalcom-core/bin/phalcom/disasm.rs`.
+- **Write-set:** `telos-core/src/vm/dispatch.rs` (`switch_to_fiber_and_deliver` + spawn/done
+  sites), `telos-core/bin/telos/main.rs`, `telos-core/bin/telos/cli.rs`,
+  `telos-core/bin/telos/disasm.rs`.
 - **Deps:** T1 (walk labels, `span_at`), T2 (styler roles for the log + disasm). Independent of
   G1/G2 — a good pipeline filler while T3 waits on ratification.
 - **Tests:** JSON trace fixtures on skynet-shaped programs (spawn/switch/yield/done fields);
@@ -183,7 +183,7 @@ corruption).
 - **Delivers:** color-off invariance harness across all catalog examples; canary audit; a
   fixtures README stating the field-assert contract; confirmation every negative fixture was
   negative-controlled.
-- **Write-set:** `phalcom-core/tests/` (goldens + harness only).
+- **Write-set:** `telos-core/tests/` (goldens + harness only).
 - **Deps:** T4, T5, T6, T7 (it audits their output).
 
 ### Sidecar S1 — cheap doc fixes *(scheduled now, one commit)*

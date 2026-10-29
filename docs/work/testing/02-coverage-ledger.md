@@ -6,11 +6,11 @@
 
 ## 1. What exists
 
-### Acceptance corpus — `phalcom-core/tests/lang/`
+### Acceptance corpus — `telos-core/tests/lang/`
 
-652 `.ph` cases across 35 label directories, run through the real `phalcom` CLI
-as a subprocess by [`tests/support/mod.rs`](../../phalcom-core/tests/support/mod.rs).
-Three case kinds per [MANIFEST.md](../../phalcom-core/tests/lang/MANIFEST.md):
+652 `.telos` cases across 35 label directories, run through the real `telos` CLI
+as a subprocess by [`tests/support/mod.rs`](../../telos-core/tests/support/mod.rs).
+Three case kinds per [MANIFEST.md](../../telos-core/tests/lang/MANIFEST.md):
 PASS (exact stdout), NEGATIVE (non-zero exit, `.expected` as stderr substring,
 never a panic), PENDING (`<label>/pending/`, `#[ignore]`, pins intended future
 output).
@@ -23,7 +23,7 @@ Concurrency label — 50 cases:
 | `*future*` | 11 | settle-once, `then`/`map`/`catch` chains, rejected-skips-then, `async`/`await`, `value`/`error`/`isReady` |
 | `*sched*` | 6 | FIFO order, empty queue, drain-including-nested, schedule-is-not-synchronous, root drive at exit, raising fiber does not abort host |
 
-### GC — `phalcom-core/tests/gc.rs`
+### GC — `telos-core/tests/gc.rs`
 
 14 `#[test]`s driving the collector directly: sweep of unreachable objects,
 cycle collection, kernel survival, transitive retention, deep-chain sweep
@@ -33,7 +33,7 @@ without stack overflow, handle stability across collection, `System.gc`
 `suspended_fiber_roots_its_stack`, and `verify_invariants` after an automatic
 collection.
 
-### Invariants — `phalcom-core/tests/invariants.rs` + `Universe::verify_invariants`
+### Invariants — `telos-core/tests/invariants.rs` + `Universe::verify_invariants`
 
 Structural assertions over the class/metaclass tower, the `nil`/`None`
 boundary, the sealed hierarchy, and the core-class census (29 rows, `Fiber`
@@ -47,7 +47,7 @@ tree can see them.
 
 | # | Gap | Why nothing catches it | Closed by |
 |---|---|---|---|
-| G1 | **The 652-case corpus runs with GC effectively never firing.** Programs are small; `INITIAL_GC_THRESHOLD` is not crossed. So the corpus exercises ~zero root-set correctness despite being the largest body of Phalcom programs that exists. | Threshold policy, not test design. Nothing is asserted about collection because nothing collects. | **Lane A** |
+| G1 | **The 652-case corpus runs with GC effectively never firing.** Programs are small; `INITIAL_GC_THRESHOLD` is not crossed. So the corpus exercises ~zero root-set correctness despite being the largest body of Telos programs that exists. | Threshold policy, not test design. Nothing is asserted about collection because nothing collects. | **Lane A** |
 | G2 | **Missed root under a specific safepoint.** `collect_roots` walks frames, stack, `current`, `open_upvalues`, `ready_queue`, modules, classes, `sealed_classes`, `checking`, and `universe.each_handle`. A future addition that forgets a root is invisible until GC lands at exactly the wrong safepoint. | `gc.rs` drives `force_gc()` at points the *test author chose*. It cannot choose the point an unwritten bug needs. | **Lane A** |
 | G3 | **Retention (leak).** An object kept alive forever by a stale reference — a ready-queue residue, a decorator's receiver-keyed side table (the hazard TDR-0043 names and explicitly leaves to "written contract, not static analysis"), a fiber shell whose resumer link outlives it. | No test asserts that memory *returns*. `bounded_churn_real_workload` is the nearest and asserts a bound on one workload, not convergence across repeats. | **Lane B** |
 | G4 | **A native re-entry that fails to raise `native_reentry_depth`.** The yield/resume guard is a single VM counter (§3), not a per-primitive check. Any new primitive that calls `run_until` without incrementing it silently disarms the guard for every fiber under it. | The 9 negative fiber fixtures test the guard *firing*, from the call sites that already increment. Nothing tests the set of increment sites is complete. | **Lane C** |
@@ -63,12 +63,12 @@ Worth stating precisely, because the obvious mental model is wrong and Lane C
 depends on the correct one.
 
 There is **no per-primitive guard**. There is one VM counter,
-`VM::native_reentry_depth` ([`vm/mod.rs:91`](../../phalcom-core/src/vm/mod.rs)),
+`VM::native_reentry_depth` ([`vm/mod.rs:91`](../../telos-core/src/vm/mod.rs)),
 and two checks:
 
-- `fiber_resume` ([`primitive/fiber.rs:248`](../../phalcom-core/src/primitive/fiber.rs))
+- `fiber_resume` ([`primitive/fiber.rs:248`](../../telos-core/src/primitive/fiber.rs))
   raises `CannotYieldAcrossNativeFrame` if the counter is nonzero.
-- `fiber_yield` ([`primitive/fiber.rs:338`](../../phalcom-core/src/primitive/fiber.rs))
+- `fiber_yield` ([`primitive/fiber.rs:338`](../../telos-core/src/primitive/fiber.rs))
   raises if the counter differs from the current fiber's recorded `floor_depth`.
 
 The counter is raised at exactly **four** sites, each wrapping a re-entrant
@@ -76,10 +76,10 @@ The counter is raised at exactly **four** sites, each wrapping a re-entrant
 
 | Site | Path |
 |---|---|
-| [`interpret.rs:269`](../../phalcom-core/src/interpret.rs) | the interpreter's own re-entry |
-| [`primitive/block.rs:158`](../../phalcom-core/src/primitive/block.rs) | `Block#call` — the `.each { }` case |
-| [`vm/send.rs:233`](../../phalcom-core/src/vm/send.rs) | `send_dynamic` — reflective `perform`, and `doesNotUnderstand` forwarding |
-| [`vm/send.rs:276`](../../phalcom-core/src/vm/send.rs) | `invoke_method_object` — `Method#invokeOn`, `Method#bind` |
+| [`interpret.rs:269`](../../telos-core/src/interpret.rs) | the interpreter's own re-entry |
+| [`primitive/block.rs:158`](../../telos-core/src/primitive/block.rs) | `Block#call` — the `.each { }` case |
+| [`vm/send.rs:233`](../../telos-core/src/vm/send.rs) | `send_dynamic` — reflective `perform`, and `doesNotUnderstand` forwarding |
+| [`vm/send.rs:276`](../../telos-core/src/vm/send.rs) | `invoke_method_object` — `Method#invokeOn`, `Method#bind` |
 
 This is a **good** design: it centralizes the guard so `List#map`, `Map` key
 hashing, sort comparators, `toString`, dNU, and decorator interception all
@@ -114,10 +114,10 @@ if a new re-entrant primitive is about to land.
 ## 5. Re-deriving these numbers
 
 ```sh
-find phalcom-core/tests/lang -name '*.ph' | wc -l              # corpus size
-find phalcom-core/tests/lang/concurrency -name '*.ph' | wc -l  # concurrency label
-grep -c '^#\[test\]' phalcom-core/tests/gc.rs                  # GC test count
-grep -rn 'native_reentry_depth += 1' phalcom-core/src          # guard increment sites
+find telos-core/tests/lang -name '*.telos' | wc -l              # corpus size
+find telos-core/tests/lang/concurrency -name '*.telos' | wc -l  # concurrency label
+grep -c '^#\[test\]' telos-core/tests/gc.rs                  # GC test count
+grep -rn 'native_reentry_depth += 1' telos-core/src          # guard increment sites
 ```
 
 The last one is the load-bearing check: **if it returns more than the four sites

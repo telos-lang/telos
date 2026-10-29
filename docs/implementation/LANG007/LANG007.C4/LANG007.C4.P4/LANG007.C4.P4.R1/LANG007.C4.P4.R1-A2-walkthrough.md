@@ -66,7 +66,7 @@ All commands cleared `RUSTFLAGS` and `RUSTC_WRAPPER` and used the pinned toolcha
 | Library `local_outcome_tests` | 4 passed, 0 failed |
 | Library `checker::coverage` | 3 passed, 0 failed |
 | Core `a2_blocked_nested_constructor_match_is_rejected_before_lowering` | 1 passed; compiler error contains MatchAnalysisBlocked |
-| `cargo check -p phalcom-semantic` | Passed; existing deprecation warnings retained |
+| `cargo check -p telos-semantic` | Passed; existing deprecation warnings retained |
 | Scoped diff/whitespace review | Passed |
 
 The two source regressions assert Blocked exhaustiveness, Useful rather than

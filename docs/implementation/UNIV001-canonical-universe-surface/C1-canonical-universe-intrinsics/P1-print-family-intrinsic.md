@@ -16,7 +16,7 @@ deferred_reason: null
 # UNIV001.C1.P1 — print family intrinsic
 ## Execution scope
 
-This design is repository-grounded against the current Phalcom architecture.
+This design is repository-grounded against the current Telos architecture.
 
 The most important finding from the repository analysis is that `print` fits the existing architecture better than it initially appeared:
 
@@ -29,7 +29,7 @@ The most important finding from the repository analysis is that `print` fits the
 
 There is, however, one real architectural prerequisite that this feature exposes:
 
-> Phalcom currently has an explicit **type prelude**, but not an equally principled **value prelude**.
+> Telos currently has an explicit **type prelude**, but not an equally principled **value prelude**.
 
 `PreludeTypeMap` is deliberately type-only and maps prelude type names to canonical source `DeclarationId`s.  At runtime, the VM's current prelude synchronization is likewise explicitly centered on Universe class bindings and even comments that it records only class declarations.
 
@@ -45,15 +45,15 @@ That is the only substantial architectural extension required.
 
 The objective is to make:
 
-```phalcom
+```telos
 print("hello")
 print(42)
 print(value)
 ```
 
-the canonical Phalcom printing surface while satisfying all of the following simultaneously:
+the canonical Telos printing surface while satisfying all of the following simultaneously:
 
-1. `print` is a genuine first-class Phalcom value.
+1. `print` is a genuine first-class Telos value.
 2. Its runtime value is a genuine `Family`.
 3. Its callable behavior is the same behavior obtained through ordinary Family invocation.
 4. Its typing uses ordinary generic callable semantics.
@@ -76,7 +76,7 @@ The architectural rule is:
 
 Today:
 
-```phalcom
+```telos
 System.print("hello")
 ```
 
@@ -127,7 +127,7 @@ The current implementation constructs a display string before output. Even after
 
 A significant correction from the conceptual discussion is important.
 
-In current Phalcom, a `Family` is not an abstract global overload set. It is a bound callable object carrying:
+In current Telos, a `Family` is not an abstract global overload set. It is a bound callable object carrying:
 
 ```rust
 FamilyObject {
@@ -140,13 +140,13 @@ where the spec is either an exact selector or selector pattern.
 
 Therefore the correct conceptual definition of `print` is:
 
-```phalcom
+```telos
 const print = System::#print(_)
 ```
 
 not:
 
-```phalcom
+```telos
 family print {
     ...
 }
@@ -175,14 +175,14 @@ This is excellent because it means the language does not need any new callable s
 
 The following must be legal:
 
-```phalcom
+```telos
 let p = print
 p("hello")
 ```
 
 and:
 
-```phalcom
+```telos
 fn use(_ f) {
     f("hello")
 }
@@ -200,13 +200,13 @@ No "builtin function value" exception may be required.
 
 At runtime:
 
-```phalcom
+```telos
 print
 ```
 
 must evaluate to the same kind of object produced by:
 
-```phalcom
+```telos
 System::#print(_)
 ```
 
@@ -233,7 +233,7 @@ There must be:
 
 The preferred source definition is conceptually:
 
-```phalcom
+```telos
 const print = System::#print(_)
 ```
 
@@ -245,7 +245,7 @@ All implicit prelude reads of `print` should point to that source binding rather
 
 Thus:
 
-```phalcom
+```telos
 let a = print
 let b = print
 ```
@@ -256,7 +256,7 @@ retrieve the same canonical family value.
 
 # 6. Value Prelude Requirement
 
-This is the first prerequisite Phalcom does not currently fully possess.
+This is the first prerequisite Telos does not currently fully possess.
 
 The existing canonical semantic prelude is explicitly a `PreludeTypeMap`.
 
@@ -358,7 +358,7 @@ Local shadowing must work exactly as normal lexical shadowing works.
 
 For example:
 
-```phalcom
+```telos
 fn run(print) {
     print("hello")
 }
@@ -368,7 +368,7 @@ must invoke the parameter.
 
 Likewise:
 
-```phalcom
+```telos
 let print = logger
 print("hello")
 ```
@@ -383,14 +383,14 @@ The compiler must never recover builtin semantics merely from the text `"print"`
 
 The underlying callable should become:
 
-```phalcom
+```telos
 @classmethod-like
 print<T>(_ value: T) -> Unit
 ```
 
-using actual Phalcom syntax:
+using actual Telos syntax:
 
-```phalcom
+```telos
 @class @native
 print<T>(_ value: T) -> Unit
 ```
@@ -405,7 +405,7 @@ The native callable metadata infrastructure already supports generic type parame
 
 This is preferable to:
 
-```phalcom
+```telos
 print(_ value: Object) -> Unit
 ```
 
@@ -430,7 +430,7 @@ That gives lowering an already-solved specialization.
 
 The following should explicitly not be introduced:
 
-```phalcom
+```telos
 print(_ value: Int)
 print(_ value: Float)
 print(_ value: String)
@@ -463,7 +463,7 @@ Static specialization must never create distinct semantic callable identities.
 
 These calls:
 
-```phalcom
+```telos
 print(1)
 print(2.5)
 print("hello")
@@ -493,7 +493,7 @@ call #3
     { T → String }
 ```
 
-This agrees with Phalcom's existing generic-call architecture: specialization is not supposed to mutate selector or callable identity.
+This agrees with Telos's existing generic-call architecture: specialization is not supposed to mutate selector or callable identity.
 
 ---
 
@@ -579,7 +579,7 @@ Intrinsic calls must first undergo ordinary semantics.
 
 For:
 
-```phalcom
+```telos
 print(x)
 ```
 
@@ -639,7 +639,7 @@ This point needs to be stricter than our earlier conceptual discussion.
 
 A nominal static type is not automatically sufficient to bypass user-visible display behavior.
 
-For example, if Phalcom permits a value statically typed as some superclass but dynamically holding a subclass with custom display semantics, direct primitive formatting would be incorrect.
+For example, if Telos permits a value statically typed as some superclass but dynamically holding a subclass with custom display semantics, direct primitive formatting would be incorrect.
 
 Therefore:
 
@@ -669,7 +669,7 @@ The optimization proof must be conservative.
 
 This must work regardless of static knowledge:
 
-```phalcom
+```telos
 let value: Dynamic = something()
 print(value)
 ```
@@ -706,7 +706,7 @@ This is the correct optimization lattice.
 
 For:
 
-```phalcom
+```telos
 let p = print
 p(42)
 ```
@@ -743,7 +743,7 @@ That is explicitly a future optimization, not required by version one.
 
 Direct intrinsic lowering bypasses live family dispatch, so it is only semantically valid if the underlying canonical target cannot be replaced.
 
-Phalcom's accepted closed-class model already provides the relevant foundation: classes are defined once and kernel classes are protected from user mutation/reopening.
+Telos's accepted closed-class model already provides the relevant foundation: classes are defined once and kernel classes are protected from user mutation/reopening.
 
 Therefore direct intrinsic execution of canonical `System.print(_)` is valid provided future reflection remains consistent with the existing rule that kernel behavior cannot be mutated.
 
@@ -765,13 +765,13 @@ return Unit
 
 So:
 
-```phalcom
+```telos
 print(x)
 ```
 
 and:
 
-```phalcom
+```telos
 System.print(x)
 ```
 
@@ -925,7 +925,7 @@ Intrinsic lowering must preserve normal call evaluation semantics.
 
 For:
 
-```phalcom
+```telos
 print(foo())
 ```
 
@@ -933,7 +933,7 @@ print(foo())
 
 Future extensions such as:
 
-```phalcom
+```telos
 print(foo(), end: bar())
 ```
 
@@ -965,7 +965,7 @@ Likewise incorrect call shapes must be diagnosed by ordinary Family/call semanti
 
 Reflection over:
 
-```phalcom
+```telos
 print
 ```
 
@@ -1055,7 +1055,7 @@ System.print(x)   explicit/compatibility surface
 
 # 32. Requirements Conclusion
 
-The feature is feasible with the current Phalcom architecture and does not require a new callable model.
+The feature is feasible with the current Telos architecture and does not require a new callable model.
 
 The implementation decomposes cleanly into four architectural additions:
 
@@ -1070,7 +1070,7 @@ The largest new concept is not "intrinsic print."
 
 It is:
 
-> **Prelude values should have the same canonical, source-owned identity discipline Phalcom already applies to prelude types.**
+> **Prelude values should have the same canonical, source-owned identity discipline Telos already applies to prelude types.**
 
 That is a useful addition beyond printing itself.
 
@@ -1092,7 +1092,7 @@ Feature:
 
 The canonical source surface shall be equivalent to:
 
-```phalcom
+```telos
 @native
 class System is Object {
 
@@ -1110,7 +1110,7 @@ const print = System::#print(_)
 
 User code:
 
-```phalcom
+```telos
 print("hello")
 ```
 
@@ -1125,7 +1125,7 @@ The canonical `print` binding shall live in the same Universe module that owns t
 Currently that is:
 
 ```text
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 The `print` feature must not opportunistically reorganize `System` into another module.
@@ -1138,7 +1138,7 @@ This keeps language design work separate from source-layout cleanup.
 
 The canonical initializer shall be equivalent to:
 
-```phalcom
+```telos
 System::#print(_)
 ```
 
@@ -1270,14 +1270,14 @@ No copied runtime value should become the canonical prelude binding.
 
 Update canonical source:
 
-```phalcom
+```telos
 @class @native print<T>(_ value: T) -> Unit
 ```
 
 Update native metadata:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     System,
     "print(_)",
     params = [T],
@@ -1311,9 +1311,9 @@ pub enum NativeIntrinsicId {
 Every exhaustive mapping in:
 
 ```text
-phalcom-native-macros
-phalcom-native-surface-gen
-phalcom-native-surface validation
+telos-native-macros
+telos-native-surface-gen
+telos-native-surface validation
 ```
 
 must add `Print`.
@@ -1340,7 +1340,7 @@ Ordinary generic application must produce the usual resolved callable and substi
 
 For:
 
-```phalcom
+```telos
 print(42)
 ```
 
@@ -1514,7 +1514,7 @@ Use canonical type/declaration/representation identity.
 
 Inside:
 
-```phalcom
+```telos
 fn show<T>(_ value: T) {
     print(value)
 }
@@ -1538,7 +1538,7 @@ If future specialization can prove the instantiated body has `T = Int`, it may l
 
 For:
 
-```phalcom
+```telos
 fn show(_ value: Dynamic) {
     print(value)
 }
@@ -1632,7 +1632,7 @@ at this point.
 
 For:
 
-```phalcom
+```telos
 print(expr)
 ```
 
@@ -1652,7 +1652,7 @@ The intrinsic opcode:
 
 Thus the observable result matches:
 
-```phalcom
+```telos
 System.print(expr)
 ```
 
@@ -1723,7 +1723,7 @@ LargeInt backing representation
 
 Both must produce exactly the same characters as generic display.
 
-Remember that Phalcom's surface `Int` includes arbitrary-precision integer behavior; a large-integer representation must not become a different printed language value.
+Remember that Telos's surface `Int` includes arbitrary-precision integer behavior; a large-integer representation must not become a different printed language value.
 
 ---
 
@@ -1910,20 +1910,20 @@ All unshadowed prelude reads of `print` in one VM refer to the canonical Univers
 
 The feature is complete only when all of these hold:
 
-```phalcom
+```telos
 print(42)
 ```
 
 works without explicit import.
 
-```phalcom
+```telos
 let p = print
 p(42)
 ```
 
 works.
 
-```phalcom
+```telos
 fn call(_ f) {
     f(42)
 }
@@ -1932,7 +1932,7 @@ call(print)
 
 works.
 
-```phalcom
+```telos
 fn run(print) {
     print(42)
 }
@@ -1942,7 +1942,7 @@ uses the parameter, not builtin print.
 
 Direct canonical:
 
-```phalcom
+```telos
 print(42)
 ```
 
@@ -1950,7 +1950,7 @@ lowers to the print intrinsic.
 
 A dynamic argument:
 
-```phalcom
+```telos
 let x: Dynamic = 42
 print(x)
 ```
@@ -1982,8 +1982,8 @@ The implementation should be staged so semantic correctness lands before the opt
 **Test / inspect:**
 
 ```text
-phalcom-core/src/primitive/system.rs
-phalcom-core/tests/...
+telos-core/src/primitive/system.rs
+telos-core/tests/...
 ```
 
 Add a focused test package if no dedicated System/printing test file exists.
@@ -1992,7 +1992,7 @@ Add a focused test package if no dedicated System/printing test file exists.
 
 Establish golden output for:
 
-```phalcom
+```telos
 System.print(0)
 System.print(-1)
 System.print(42)
@@ -2007,7 +2007,7 @@ System.print([1, 2])
 
 Also test:
 
-```phalcom
+```telos
 let result = System.print("x")
 result == ()
 ```
@@ -2021,7 +2021,7 @@ These tests become the semantic oracle for all later intrinsic paths.
 ### Verification
 
 ```bash
-cargo test -p phalcom-core print
+cargo test -p telos-core print
 ```
 
 Expected:
@@ -2043,19 +2043,19 @@ test(runtime): lock System.print display semantics
 ### Modify
 
 ```text
-phalcom-core/core/universe/src/concurrency/fiber.ph
-phalcom-core/src/primitive/system.rs
+telos-core/core/universe/src/concurrency/fiber.telos
+telos-core/src/primitive/system.rs
 ```
 
 Change source declaration:
 
-```phalcom
+```telos
 @class @native print(_ value: Object) -> Unit
 ```
 
 to:
 
-```phalcom
+```telos
 @class @native print<T>(_ value: T) -> Unit
 ```
 
@@ -2075,7 +2075,7 @@ Do not yet add intrinsic execution.
 
 Add semantic tests proving:
 
-```phalcom
+```telos
 System.print(42)
 ```
 
@@ -2087,7 +2087,7 @@ T = Int
 
 and:
 
-```phalcom
+```telos
 System.print("hello")
 ```
 
@@ -2099,7 +2099,7 @@ T = String
 
 and:
 
-```phalcom
+```telos
 let x: Dynamic = ...
 System.print(x)
 ```
@@ -2121,7 +2121,7 @@ Unit
 Run generator validation:
 
 ```bash
-cargo run -p phalcom-native-surface-gen -- --check
+cargo run -p telos-native-surface-gen -- --check
 ```
 
 or the repository's canonical generator/check invocation.
@@ -2129,7 +2129,7 @@ or the repository's canonical generator/check invocation.
 If generated output is intentionally changed:
 
 ```bash
-cargo run -p phalcom-native-surface-gen -- ...
+cargo run -p telos-native-surface-gen -- ...
 ```
 
 then rerun `--check`.
@@ -2147,17 +2147,17 @@ feat(typing): make System.print generic
 ### Modify
 
 ```text
-phalcom-native-meta/src/primitive.rs
-phalcom-native-macros/src/lib.rs
-phalcom-native-surface-gen/src/main.rs
-phalcom-native-surface/src/lib.rs
-phalcom-core/src/primitive/system.rs
+telos-native-meta/src/primitive.rs
+telos-native-macros/src/lib.rs
+telos-native-surface-gen/src/main.rs
+telos-native-surface/src/lib.rs
+telos-core/src/primitive/system.rs
 ```
 
 Generated:
 
 ```text
-phalcom-native-surface/src/generated.rs
+telos-native-surface/src/generated.rs
 ```
 
 or whichever generated catalog file is produced by the existing generator.
@@ -2218,10 +2218,10 @@ Some(NativeIntrinsicId::Print)
 ### Verification
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-native-macros
-cargo test -p phalcom-native-surface-gen
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-native-macros
+cargo test -p telos-native-surface-gen
 ```
 
 ### Commit
@@ -2237,12 +2237,12 @@ feat(native): register Print intrinsic identity
 ### Modify
 
 ```text
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Add after the canonical `System` definition, at a source location compatible with initialization order:
 
-```phalcom
+```telos
 const print = System::#print(_)
 ```
 
@@ -2257,7 +2257,7 @@ At the source/compiler level prove that the initializer:
 
 At runtime prove:
 
-```phalcom
+```telos
 let p = print
 p("hello")
 ```
@@ -2287,7 +2287,7 @@ feat(universe): define canonical print family value
 ### Modify
 
 ```text
-phalcom-native-meta/src/universe.rs
+telos-native-meta/src/universe.rs
 ```
 
 Add:
@@ -2335,9 +2335,9 @@ feat(universe): add canonical value-prelude policy
 ### Create/modify
 
 ```text
-phalcom-semantic/src/prelude.rs
-phalcom-semantic/src/lib.rs
-phalcom-semantic/tests/semantic/integration/prelude.rs
+telos-semantic/src/prelude.rs
+telos-semantic/src/lib.rs
+telos-semantic/tests/semantic/integration/prelude.rs
 ```
 
 ### Add
@@ -2349,7 +2349,7 @@ PreludeValueMap
 whose values are canonical:
 
 ```rust
-phalcom_modules::SymbolId
+telos_modules::SymbolId
 ```
 
 Do not change the existing `PreludeTypeMap` target model.
@@ -2398,9 +2398,9 @@ feat(semantic): add canonical value prelude
 ### Modify
 
 ```text
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/modules/linkage.rs
+telos-core/src/vm/bootstrap.rs
+telos-core/src/vm/mod.rs
+telos-core/src/modules/linkage.rs
 ```
 
 The existing:
@@ -2441,7 +2441,7 @@ construct Family value on demand
 
 Across two modules:
 
-```phalcom
+```telos
 // module A
 let a = print
 
@@ -2466,10 +2466,10 @@ feat(vm): link Universe value prelude bindings
 Likely focused integration points:
 
 ```text
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/editor.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/source_index/*
+telos-semantic/src/editor.rs
 ```
 
 depending on where outer/module bindings are currently injected.
@@ -2482,7 +2482,7 @@ Seed the canonical value-prelude bindings into the module's outer semantic envir
 
 Then:
 
-```phalcom
+```telos
 print
 ```
 
@@ -2490,7 +2490,7 @@ must resolve through exactly the same occurrence/binding machinery as any import
 
 ### Shadowing tests
 
-```phalcom
+```telos
 fn run(print) {
     print("x")
 }
@@ -2498,7 +2498,7 @@ fn run(print) {
 
 must resolve `print` to the parameter.
 
-```phalcom
+```telos
 let print = custom
 print("x")
 ```
@@ -2527,7 +2527,7 @@ feat(semantic): resolve print through value prelude
 
 In the semantic family test package, add:
 
-```phalcom
+```telos
 print(42)
 ```
 
@@ -2541,7 +2541,7 @@ return = Unit
 
 Add:
 
-```phalcom
+```telos
 let p = print
 p(42)
 ```
@@ -2567,10 +2567,10 @@ test(semantic): prove print ordinary family semantics
 Depending on the exact existing implementation-provenance ownership after SC-4.8:
 
 ```text
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/core_surface/*
-phalcom-core/src/typing/side_table.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/core_surface/*
+telos-core/src/typing/side_table.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 The goal is one canonical query:
@@ -2613,7 +2613,7 @@ feat(semantic): retain callable intrinsic provenance
 ### Modify
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Add:
@@ -2647,7 +2647,7 @@ If `Print`, derive specialization.
 
 Assertions over `ModuleLoweringSemantics`:
 
-```phalcom
+```telos
 print(42)
 ```
 
@@ -2660,7 +2660,7 @@ Static {
 }
 ```
 
-```phalcom
+```telos
 let x: Dynamic = ...
 print(x)
 ```
@@ -2673,7 +2673,7 @@ intrinsic = Print(Generic)
 
 shadowed `print`:
 
-```phalcom
+```telos
 fn run(print) {
     print(42)
 }
@@ -2698,7 +2698,7 @@ feat(lowering): project print intrinsic applications
 ### Modify
 
 ```text
-phalcom-core/src/bytecode.rs
+telos-core/src/bytecode.rs
 ```
 
 Add:
@@ -2733,7 +2733,7 @@ feat(bytecode): add specialized print instruction
 ### Modify
 
 ```text
-phalcom-core/src/compiler/lib/associated.rs
+telos-core/src/compiler/lib/associated.rs
 ```
 
 Current static Family application lowering is the primary target.
@@ -2762,7 +2762,7 @@ Bytecode::Print(mode)
 
 Prove emitted bytecode:
 
-```phalcom
+```telos
 print(42)
 ```
 
@@ -2784,7 +2784,7 @@ where those instructions would only exist for this call.
 
 For:
 
-```phalcom
+```telos
 let p = print
 p(42)
 ```
@@ -2806,14 +2806,14 @@ feat(compiler): lower canonical print calls intrinsically
 ### Modify/create
 
 ```text
-phalcom-core/src/primitive/system.rs
-phalcom-core/src/vm/...
+telos-core/src/primitive/system.rs
+telos-core/src/vm/...
 ```
 
 Prefer a focused file if the helper grows beyond a few lines, for example:
 
 ```text
-phalcom-core/src/vm/output.rs
+telos-core/src/vm/output.rs
 ```
 
 Do not dump specialized formatting logic into `vm/dispatch.rs`.
@@ -2869,7 +2869,7 @@ refactor(runtime): centralize print execution
 VM bytecode dispatch:
 
 ```text
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 or the current opcode execution module.
@@ -2887,7 +2887,7 @@ continue
 
 Execute:
 
-```phalcom
+```telos
 print("hello")
 ```
 
@@ -2993,7 +2993,7 @@ generic display bytes
 
 ### Performance requirement
 
-Do not materialize a heap Phalcom `String` merely to emit the number.
+Do not materialize a heap Telos `String` merely to emit the number.
 
 ### Commit
 
@@ -3034,11 +3034,11 @@ Create a dedicated test family covering all laws.
 Suggested organization:
 
 ```text
-phalcom-semantic/tests/semantic/intrinsics/
+telos-semantic/tests/semantic/intrinsics/
     mod.rs
     print.rs
 
-phalcom-core/tests/intrinsics/
+telos-core/tests/intrinsics/
     print.rs
 ```
 
@@ -3069,7 +3069,7 @@ phalcom-core/tests/intrinsics/
 
 Create an unrelated method/family named `print`:
 
-```phalcom
+```telos
 class Logger {
     print<T>(_ value: T) -> Unit {
         ...
@@ -3094,9 +3094,9 @@ test(intrinsics): verify print semantic equivalence
 Likely:
 
 ```text
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/source_index/*
-phalcom-lsp/... tests
+telos-semantic/src/editor.rs
+telos-semantic/src/source_index/*
+telos-lsp/... tests
 ```
 
 ### Verify
@@ -3107,13 +3107,13 @@ Hover exposes the Family/callable signature.
 
 Go-to-definition reaches:
 
-```phalcom
+```telos
 const print = System::#print(_)
 ```
 
 not Rust.
 
-Underlying `System.print` navigation continues to reach the canonical `.ph` declaration.
+Underlying `System.print` navigation continues to reach the canonical `.telos` declaration.
 
 ### Commit
 
@@ -3165,7 +3165,7 @@ direct intrinsic:
     no Family dispatch
 
 specialized primitive:
-    no intermediate Phalcom String allocation
+    no intermediate Telos String allocation
 ```
 
 ### Commit
@@ -3218,18 +3218,18 @@ docs(spec): define intrinsic print family semantics
 Run targeted packages first:
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-native-macros
-cargo test -p phalcom-native-surface-gen
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-native-macros
+cargo test -p telos-native-surface-gen
 
-cargo test -p phalcom-semantic prelude
-cargo test -p phalcom-semantic print
-cargo test -p phalcom-semantic family
+cargo test -p telos-semantic prelude
+cargo test -p telos-semantic print
+cargo test -p telos-semantic family
 
-cargo test -p phalcom-core print
-cargo test -p phalcom-core family
-cargo test -p phalcom-core lowering
+cargo test -p telos-core print
+cargo test -p telos-core family
+cargo test -p telos-core lowering
 ```
 
 Then full workspace:
@@ -3248,12 +3248,12 @@ cargo clippy --workspace --all-targets --all-features
 Then generated native-surface consistency:
 
 ```bash
-cargo run -p phalcom-native-surface-gen -- --check
+cargo run -p telos-native-surface-gen -- --check
 ```
 
-Finally run representative Phalcom programs:
+Finally run representative Telos programs:
 
-```phalcom
+```telos
 print("hello")
 print(42)
 print(3.14)
@@ -3467,11 +3467,11 @@ That is the property worth protecting.
 
 The resulting principle is reusable well beyond printing:
 
-> **Phalcom intrinsic callables should be ordinary source-defined language objects with canonical callable identities and ordinary fallback implementations. Optimization privileges attach to resolved implementation identity after semantic resolution; they never redefine the object or the call semantics.**
+> **Telos intrinsic callables should be ordinary source-defined language objects with canonical callable identities and ordinary fallback implementations. Optimization privileges attach to resolved implementation identity after semantic resolution; they never redefine the object or the call semantics.**
 
-For `print`, that gives Phalcom the desirable surface:
+For `print`, that gives Telos the desirable surface:
 
-```phalcom
+```telos
 print(value)
 ```
 

@@ -15,4 +15,4 @@ therefore split into four layers.
    and runtime generic reification.
 
 `scripts/verify.sh` runs the executable projects and checks that fail fixtures do
-not compile when a `phalcom` binary is available.
+not compile when a `telos` binary is available.

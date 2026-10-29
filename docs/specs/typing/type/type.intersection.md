@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.intersection`
+# Telos Type Algebra Registry — `type.intersection`
 
 **Status:** Normative specification  
 **Registry family:** `type.intersection`  
@@ -8,7 +8,7 @@
 
 This file defines the semantic laws of the type-intersection operator `&`.
 
-For proper types `A` and `B`, `A & B` denotes their greatest lower bound in the Phalcom subtype order: every inhabitant of the intersection inhabits both operands, and every proper type that is a subtype of both operands is also a subtype of the intersection.
+For proper types `A` and `B`, `A & B` denotes their greatest lower bound in the Telos subtype order: every inhabitant of the intersection inhabits both operands, and every proper type that is a subtype of both operands is also a subtype of the intersection.
 
 These laws define semantic intersection. They do not require eager normalization, distributive expansion, or a particular internal representation.
 
@@ -25,7 +25,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0500)
 @name(type.intersection.kind)
 IntersectionKind<A, B> {

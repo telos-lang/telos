@@ -13,7 +13,7 @@ P3 extends inherent behavior with receiver-specialized and constrained impls whi
 
 ## Supported source forms
 
-```phalcom
+```telos
 data Box<T>(_ value: T)
 impl Box<Int> { intValue() -> Int { self.value } }
 impl<T> Pair<T, T> { same() -> Bool { true } }
@@ -87,15 +87,15 @@ Added/updated regressions:
 Focused commands actually run:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core -p phalcom-lsp
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::impls::queries
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::inherent_impl
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::integration::editor
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::integration::source_index::source_index_publishes_impl_target_and_member_with_canonical_identity
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::incremental::fingerprints::callable_body_product_includes_resolved_callable_identity
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration impl_navigation
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test integration semantic_completion
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core -p telos-lsp
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::impls::queries
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::inherent_impl
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::integration::editor
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::integration::source_index::source_index_publishes_impl_target_and_member_with_canonical_identity
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::incremental::fingerprints::callable_body_product_includes_resolved_callable_identity
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration impl_navigation
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test integration semantic_completion
 ```
 
 `git diff --check` passed. Broad workspace build/test/clippy and release certification were intentionally deferred; they are not required for P3 focused completion. LANG005 remains in progress because C3 trait work is separate.

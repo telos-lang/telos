@@ -4,7 +4,7 @@
 > **Semantic ownership:** selector identity, selector kinds, structural argument shape, exact selectors, selector patterns, and canonical selector notation.  
 > **Related specifications:** [Dispatch](dispatch.md), [References](references.md), [Families](families.md).
 
-A **selector** is Phalcom's structural identity for an operation that can participate in behavioral lookup. A selector identifies *which operation is meant*; it does not identify the receiver that will perform it, the implementation that will run, the values supplied as arguments, or the place where the operation was declared.
+A **selector** is Telos's structural identity for an operation that can participate in behavioral lookup. A selector identifies *which operation is meant*; it does not identify the receiver that will perform it, the implementation that will run, the values supplied as arguments, or the place where the operation was declared.
 
 Selectors are used by ordinary methods, getters and setters, subscript accessors, operators, associated callables, callable references, reflection, and dispatch. The same selector identity is used wherever the same operation shape is meant.
 
@@ -24,7 +24,7 @@ The receiver is not part of a selector. The declaring class or trait is not part
 
 Thus the selector in:
 
-```phalcom
+```telos
 point.move(delta, to: destination)
 ```
 
@@ -36,7 +36,7 @@ move(_,to)
 
 The selector in:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -114,7 +114,7 @@ This structural notion of a selector family is not the runtime `Family` value pr
 
 ## Selector kinds
 
-Phalcom has five exact selector kinds:
+Telos has five exact selector kinds:
 
 ```text
 Getter
@@ -206,7 +206,7 @@ Selector notation records labels, not call-site values or parameter variable nam
 
 For a call such as:
 
-```phalcom
+```telos
 canvas.render(node, debug: true)
 ```
 
@@ -240,7 +240,7 @@ Like Method selectors, the bracket shape records positional and labeled structur
 
 For:
 
-```phalcom
+```telos
 table[key, default: fallback]
 ```
 
@@ -265,7 +265,7 @@ The bracket contents describe the subscript selector shape. The `(_)` after `=` 
 
 For:
 
-```phalcom
+```telos
 table[row, column, debug: true] = value
 ```
 
@@ -573,7 +573,7 @@ Source syntax may contain local parameter names and types that are not part of s
 
 Conceptually:
 
-```phalcom
+```telos
 move(_ delta, to destination) {
     ...
 }
@@ -587,7 +587,7 @@ move(_,to)
 
 Likewise a setter declaration conceptually shaped as:
 
-```phalcom
+```telos
 value=(_ next) {
     ...
 }
@@ -601,7 +601,7 @@ value=(_)
 
 and a subscript setter shaped as:
 
-```phalcom
+```telos
 [_ key, debug enabled]=(_ value) {
     ...
 }
@@ -665,7 +665,7 @@ The gap is written:
 
 and matches zero or more structural slots.
 
-The ellipsis in a selector pattern is a structural wildcard. It is not Phalcom's rest/spread syntax. `*`, `**`, and `***` have separate callable-argument meanings.
+The ellipsis in a selector pattern is a structural wildcard. It is not Telos's rest/spread syntax. `*`, `**`, and `***` have separate callable-argument meanings.
 
 ### Method patterns
 
@@ -1038,7 +1038,7 @@ This escaping belongs to selector textual representation. It does not change the
 
 ## Rest-capable callables and selector patterns
 
-Phalcom's callable syntax also uses:
+Telos's callable syntax also uses:
 
 ```text
 *
@@ -1068,11 +1068,11 @@ Conversely, a rest-capable Method is still part of a named selector family, but 
 
 ## Selector notation and operation syntax
 
-Selector notation describes identity; ordinary Phalcom expressions use operation syntax.
+Selector notation describes identity; ordinary Telos expressions use operation syntax.
 
 For example:
 
-```phalcom
+```telos
 object.move(delta, to: target)
 ```
 
@@ -1082,7 +1082,7 @@ performs a Method operation whose exact selector is:
 move(_,to)
 ```
 
-```phalcom
+```telos
 object.name
 ```
 
@@ -1092,7 +1092,7 @@ performs a Getter operation whose selector is:
 name
 ```
 
-```phalcom
+```telos
 object.name = value
 ```
 
@@ -1102,7 +1102,7 @@ performs a Setter operation whose selector is:
 name=(_)
 ```
 
-```phalcom
+```telos
 object[index, default: fallback]
 ```
 
@@ -1112,7 +1112,7 @@ performs a SubscriptGet operation whose selector is:
 [_,default]
 ```
 
-```phalcom
+```telos
 object[index, default: fallback] = value
 ```
 
@@ -1126,7 +1126,7 @@ This specification stops at selector identity. Receiver evaluation, argument eva
 
 Likewise, syntax such as:
 
-```phalcom
+```telos
 &object.move(_)
 &object.move...
 &object[...]=(_)

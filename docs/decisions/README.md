@@ -1,6 +1,6 @@
 # Telos Decision Records
 
-This is Phalcom's single decision registry. A Telos Decision Record (TDR) records why a language, runtime, tooling, or architecture rule exists. It is historical decision evidence, not normative specification; `docs/specs/` remains the specification authority.
+This is Telos's single decision registry. A Telos Decision Record (TDR) records why a language, runtime, tooling, or architecture rule exists. It is historical decision evidence, not normative specification; `docs/specs/` remains the specification authority.
 
 ## Registry rules
 
@@ -35,7 +35,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0015](./accepted/0015-class-side-stored-static-fields.md) | 2026-07-11 | Class-side stored static fields live on the metaclass instance | ADR-0017 | Accepted |
 | [TDR-0016](./accepted/0016-sacred-selector-inliner-and-override-guard.md) | 2026-07-11 | Sacred-selector inliner with override-epoch deopt guard | ADR-0018 | Accepted |
 | [TDR-0017](./accepted/0017-freeze-vm-blessed-primitive-floor.md) | 2026-07-11 | Freeze the VM-blessed primitive floor | ADR-0019 | Accepted |
-| [TDR-0018](./accepted/0018-kernel-list-native-array-protocol.md) | 2026-07-11 | Kernel `List` is a native-array-backed Phalcom protocol on the critical path | ADR-0020 | Accepted |
+| [TDR-0018](./accepted/0018-kernel-list-native-array-protocol.md) | 2026-07-11 | Kernel `List` is a native-array-backed Telos protocol on the critical path | ADR-0020 | Accepted |
 | [TDR-0019](./accepted/0019-no-truthiness-enforcement.md) | 2026-07-11 | No-truthiness enforcement: typed branch floor + literal-only compile check | ADR-0021 | Accepted |
 | [TDR-0020](./accepted/0020-string-interpolation-backslash-paren-sigil.md) | 2026-07-12 | String interpolation uses the `\(expr)` sigil | ADR-0022 | Accepted |
 | [TDR-0021](./accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md) | 2026-07-12 | Amend the frozen floor — admit `hash`, kernel reflection, `Number#toString`, and `Error#message`/`raise` | ADR-0023 | Accepted |
@@ -63,7 +63,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0043](./accepted/0043-runtime-decorator-interception-reuses-override-epoch-guard.md) | 2026-07-13 | Runtime-tier decorator interception reuses the sacred-selector override-epoch guard | ADR-0053 | Accepted |
 | [TDR-0044](./accepted/0044-two-speed-ratification-annotation-decorator-tiers.md) | 2026-07-13 | Two-speed ratification: Compile/Layout tier now, Install/Dispatch/Runtime gated on ADR-0053 | ADR-0054 | Accepted |
 | [TDR-0045](./accepted/0045-decorator-granularity-vs-proxy-granularity-split.md) | 2026-07-13 | Decorator granularity vs proxy granularity — the method-declaration / whole-object interception split | ADR-0057 | Accepted |
-| [TDR-0046](./accepted/0046-reactive-tracking-context-needs-a-native-module.md) | 2026-07-13 | Reactive tracking-context and effect scheduler need a native module, not class-side `.ph` state | ADR-0058 | Accepted |
+| [TDR-0046](./accepted/0046-reactive-tracking-context-needs-a-native-module.md) | 2026-07-13 | Reactive tracking-context and effect scheduler need a native module, not class-side `.telos` state | ADR-0058 | Accepted |
 | [TDR-0047](./accepted/0047-non-moving-mark-sweep-collector.md) | 2026-07-14† | Reclamation is a non-moving precise mark-sweep collector | ADR-0050 | Accepted |
 | [TDR-0048](./accepted/0048-performance-strategy-measure-first-tiered-optimization.md) | 2026-07-14† | Performance strategy: measure-first, tiered, behavior-invariant | ADR-0051 | Accepted |
 | [TDR-0049](./accepted/0049-index-operator-as-real-selector.md) | 2026-07-14 | `[]` Is a Real, Overridable Selector — No `at` Lowering | ADR-0060 | Accepted |
@@ -119,7 +119,7 @@ Proposed records do not reserve or consume TDR numbers. They become numbered onl
 
 | Record | Proposed | Title | Legacy record | Status |
 | --- | --- | --- | --- | --- |
-| [TDR — Phalcom language intelligence is an in-process `phalcom-lsp` server](./proposed/phalcom-lsp-architecture.md) | 2026-07-13 | Phalcom language intelligence is an in-process `phalcom-lsp` server | ADR-0056 | Proposed |
+| [TDR — Telos language intelligence is an in-process `telos-lsp` server](./proposed/telos-lsp-architecture.md) | 2026-07-13 | Telos language intelligence is an in-process `telos-lsp` server | ADR-0056 | Proposed |
 | [TDR — Amend ADR-0058 + ADR-0033: the reactive tracking context is bound to the native-frame switch guard](./proposed/amend-reactive-tracking-context-native-frame-coupling.md) | 2026-07-14 | Amend ADR-0058 + ADR-0033: the reactive tracking context is bound to the native-frame switch guard | ADR-0059 | Proposed |
 | [TDR — The network surface: TCP is poller-backed and `Future`-shaped, DNS rides the pool, endpoints are address-plus-port](./proposed/network-surface-tcp-dns-endpoints.md) | 2026-07-20 | The network surface: TCP is poller-backed and `Future`-shaped, DNS rides the pool, endpoints are address-plus-port | PDR-0015 | Proposed |
 | [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress unstarted work best-effort, interrupt nothing](./proposed/future-cancel-is-renunciation.md) | 2026-07-20 | `Future#cancel` is renunciation: settle `#cancelled` now, suppress unstarted work best-effort, interrupt nothing | PDR-0017 | Proposed |
@@ -158,7 +158,7 @@ These are triage flags from consolidation, not fresh semantic certification. Unf
 - `TDR-0042` (`ADR-0052`): Legacy tracker marked implementation state unverified; revalidate before treating the decision as current.
 - `TDR-0043` (`ADR-0053`): Legacy tracker marked implementation state unverified; revalidate the runtime interception claim.
 - `TDR-0044` (`ADR-0054`): Legacy tracker marked implementation state unverified; reconcile with the later decorator records.
-- [TDR — Phalcom language intelligence is an in-process `phalcom-lsp` server](./proposed/phalcom-lsp-architecture.md) (`ADR-0056`): Proposed source, but the legacy tracker reports the language-server crate shipped; requires a ratification/status ruling.
+- [TDR — Telos language intelligence is an in-process `telos-lsp` server](./proposed/telos-lsp-architecture.md) (`ADR-0056`): Proposed source, but the legacy tracker reports the language-server crate shipped; requires a ratification/status ruling.
 - `TDR-0045` (`ADR-0057`): Legacy tracker marked implementation state unverified; revalidate against the decorator implementation.
 - `TDR-0046` (`ADR-0058`): Legacy tracker marked implementation state unverified; revalidate against the reactive implementation.
 - `TDR-0049` (`ADR-0060`): Source has no explicit Date field; chronology uses the 2026-07-14 supersession date recorded by retired ADR-0055.

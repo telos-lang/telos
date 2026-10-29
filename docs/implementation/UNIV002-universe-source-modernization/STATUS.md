@@ -8,7 +8,7 @@ verification: UNVERIFIED
 # UNIV002 status
 
 **Current authority update (2026-10-25):** `packages/universe/src/` is the
-canonical builtin source. The `phalcom-core/core/universe/` package is retired
+canonical builtin source. The `telos-core/core/universe/` package is retired
 under C6. The implementation history below records earlier staged-source work;
 statements that call the package tree a shadow or preserve the legacy tree are
 historical and superseded.
@@ -21,9 +21,9 @@ yet accepted by this program.
 The inventory baseline was captured on `feat/telos-collections` at
 `18aaf8b568a0b45dd450befc35932bb7a1fdd442`. C1 is now committed at
 `8d168c0ec9ed0dc6024195bbe98c5875aef44841`. The shared worktree has concurrent
-MODL001 P4 changes in `phalcom-semantic/src/session.rs`,
-`phalcom-semantic/src/workspace.rs`,
-`phalcom-semantic/tests/semantic/integration/resolver.rs`, and its untracked
+MODL001 P4 changes in `telos-semantic/src/session.rs`,
+`telos-semantic/src/workspace.rs`,
+`telos-semantic/tests/semantic/integration/resolver.rs`, and its untracked
 P4 handoff. They remain outside this program's source ownership.
 
 ## Checkpoint ledger

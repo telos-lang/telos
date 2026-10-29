@@ -160,7 +160,7 @@ package initializers keeps the build free of program side effects.
 - **A new emitter that writes portable instructions directly.** A second
   code generator that must match the first forever.
 - **Bootstrapping the capture VM from Universe source.** Defeats source-free
-  builds and the `PHALCOM_DENY_SOURCE_BOOTSTRAP` gate.
+  builds and the `TELOS_DENY_SOURCE_BOOTSTRAP` gate.
 
 ### D-XL-8: Packages carry no natives and no primordial roles
 

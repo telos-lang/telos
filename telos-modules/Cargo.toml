@@ -1,0 +1,25 @@
+[package]
+name = "telos-modules"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+test-support = []
+
+[dependencies]
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
+telos-native-meta = { path = "../telos-native-meta" }
+telos-type-meta = { path = "../telos-type-meta" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+thiserror = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+semver = "1"
+
+[dev-dependencies]
+tempfile = "3.17"
+
+[build-dependencies]
+telos-common = { path = "../telos-common" }
+toml = { workspace = true }

@@ -4,7 +4,7 @@ Stateful testing is a structured client of the same semantic-choice search kerne
 
 ## Public surface
 
-```phalcom
+```telos
 class StateMachine
 class Stateful
 
@@ -41,13 +41,13 @@ Discovery rejects:
 
 A `Bundle<T>` is a typed descriptor, not storage:
 
-```phalcom
+```telos
 const Keys = Bundle<Bytes>.new(#key)
 ```
 
 Each evaluation creates fresh bundle storage. Passing the bundle as a rule argument selects a reference without removing it; `Keys.consume` selects and removes it. `Keys.publish` marks a rule return value for publication:
 
-```phalcom
+```telos
 @Rule(Gen.bytes, Keys.publish)
 createKey(value: Bytes) -> Bytes {
   return value

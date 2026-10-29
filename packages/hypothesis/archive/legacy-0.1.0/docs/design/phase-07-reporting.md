@@ -8,7 +8,7 @@ Phase 07 makes every public observation visible while keeping the search kernel 
 
 `ReportEvent` is a sealed immutable family covering suite and property lifecycle, phase entry, accepted and rejected examples, discovered failures, accepted shrinks, health-check failures, and completion. The engine and runner depend only on this data model and the one-method `Reporter` protocol:
 
-```phalcom
+```telos
 protocol Reporter {
   handle(event: ReportEvent) -> None
 }
@@ -68,10 +68,10 @@ The text form is a stable diagnostic identifier, not yet a process-independent s
 
 ## Compatibility migration
 
-The compatibility adapter no longer owns console reporting or the `PropertyReporter` namespace. The root façade exports the authoritative reporting modules. `PropertyReporter.console` remains as a compatibility factory implemented by `src/reporting/console.ph`.
+The compatibility adapter no longer owns console reporting or the `PropertyReporter` namespace. The root façade exports the authoritative reporting modules. `PropertyReporter.console` remains as a compatibility factory implemented by `src/reporting/console.telos`.
 
 The Phase 01 reporter and JSON placeholders were removed rather than retained beside the real implementations.
 
 ## Verification boundary
 
-Phase 07 adds focused Phalcom fixtures and golden files for ordering, notes, observations, health/flaky classification, JSON schema, reproduction, and targeting removal. In environments without a `phalcom` executable, Python verifiers observe source contracts, ownership, imports, privacy, and golden presence. Runtime behavior remains unobserved until a real toolchain is available.
+Phase 07 adds focused Telos fixtures and golden files for ordering, notes, observations, health/flaky classification, JSON schema, reproduction, and targeting removal. In environments without a `telos` executable, Python verifiers observe source contracts, ownership, imports, privacy, and golden presence. Runtime behavior remains unobserved until a real toolchain is available.

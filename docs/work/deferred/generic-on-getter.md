@@ -1,12 +1,12 @@
 > Status: historical design note. Generic getters are implemented and current;
 > this document records the former parser/signature gap and is no longer a
 > statement of supported behavior. The authoritative rules and current
-> evidence are in [SC-4.8](../../impl/semantic/semantic-completeness/sc-4.8/phalcom-type-system-completion-technical-spec.md)
+> evidence are in [SC-4.8](../../impl/semantic/semantic-completeness/sc-4.8/telos-type-system-completion-technical-spec.md)
 > and the [implementation state](../../impl/semantic/typing-integration/typing-integration-implementation-state.md).
 
 # Parser
 
-There is no deep type-theoretic reason getters must be non-generic. The current prohibition is mainly because Phalcom’s getter model has not defined how getter-local type parameters are instantiated.
+There is no deep type-theoretic reason getters must be non-generic. The current prohibition is mainly because Telos’s getter model has not defined how getter-local type parameters are instantiated.
 
 And in the current implementation, the restriction goes deeper than that parser check. `GetterDef` does not even carry `generic_parameters` or a `where_clause`; it only has the name, return annotation, body, etc.  The semantic signature builder then explicitly gives every getter `generics: None` and resolves its return type using only the enclosing declaration’s type parameters.
 
@@ -29,31 +29,31 @@ The design question is more interesting.
 
 A normal generic method has an obvious instantiation event:
 
-```phalcom
+```telos
 convert<U>(_ value: T) -> U
 ```
 
 and a call:
 
-```phalcom
+```telos
 obj.convert(...)
 ```
 
 provides argument types from which `U` might be inferred. If explicit generic application exists, there is another obvious source:
 
-```phalcom
+```telos
 obj.convert<Int>(...)
 ```
 
 A getter has no value arguments:
 
-```phalcom
+```telos
 value<T> -> T
 ```
 
 and is consumed simply as:
 
-```phalcom
+```telos
 obj.value
 ```
 
@@ -63,7 +63,7 @@ There are several possible answers.
 
 The first is contextual inference:
 
-```phalcom
+```telos
 class Factory {
     empty<T> -> List<T> {
         List()
@@ -86,7 +86,7 @@ That is perfectly legitimate bidirectional typing.
 
 It also enables genuinely useful APIs:
 
-```phalcom
+```telos
 identity<T> -> (T) -> T {
     |value| value
 }
@@ -96,7 +96,7 @@ const f: (Int) -> Int = object.identity
 
 or:
 
-```phalcom
+```telos
 none<T> -> Option<T> {
     None
 }
@@ -108,7 +108,7 @@ Nothing is inherently unsound about these.
 
 The problem appears when there is no contextual information:
 
-```phalcom
+```telos
 const x = factory.empty
 ```
 
@@ -131,11 +131,11 @@ That is a completely reasonable rule.
 
 Another possibility is explicit type application:
 
-```phalcom
+```telos
 factory.empty<Int>
 ```
 
-or whatever generic-member application syntax Phalcom eventually establishes.
+or whatever generic-member application syntax Telos eventually establishes.
 
 Then:
 
@@ -143,13 +143,13 @@ Then:
 factory.empty<Int> : List<Int>
 ```
 
-This is also clean, but Phalcom must explicitly define the syntax and distinguish it from ordinary expressions involving `<` and `>`.
+This is also clean, but Telos must explicitly define the syntax and distinguish it from ordinary expressions involving `<` and `>`.
 
 The third possibility is much more powerful: leave the value polymorphic.
 
 Then:
 
-```phalcom
+```telos
 const x = factory.empty
 ```
 
@@ -165,11 +165,11 @@ So the conservative rule is:
 
 > Generic getters are allowed, but every getter-local type parameter must be inferable from the expected type or explicitly supplied at the access site.
 
-That fits Phalcom quite well.
+That fits Telos quite well.
 
 For example:
 
-```phalcom
+```telos
 class Collections {
 
     empty<T> -> List<T> {
@@ -180,7 +180,7 @@ class Collections {
 
 These should work:
 
-```phalcom
+```telos
 const users: List<User> = collections.empty
 const numbers: List<Int> = collections.empty
 ```
@@ -201,7 +201,7 @@ access #2:
 
 Whereas:
 
-```phalcom
+```telos
 const x = collections.empty
 ```
 
@@ -209,7 +209,7 @@ should produce an inference diagnostic unless explicit type application or first
 
 This becomes particularly valuable with constraints:
 
-```phalcom
+```telos
 zero<T> -> T
     where T: Numeric
 {
@@ -221,7 +221,7 @@ assuming the final bound syntax permits that.
 
 Then:
 
-```phalcom
+```telos
 const i: Int = numbers.zero
 const f: Float = numbers.zero
 ```
@@ -230,7 +230,7 @@ could instantiate the same getter differently.
 
 There is another useful pattern relevant to `Result`/`Option`:
 
-```phalcom
+```telos
 defaultValue<T> -> Result<T, Error>
     where T: Default
 {
@@ -240,11 +240,11 @@ defaultValue<T> -> Result<T, Error>
 
 Again, the expected result type can determine `T`.
 
-So I don't think Phalcom should permanently prohibit generic getters.
+So I don't think Telos should permanently prohibit generic getters.
 
 However, there is an important semantic distinction from methods: generic getter parameters usually cannot be inferred from input parameters because getters have none. Therefore result-directed inference becomes essential rather than optional.
 
-That means supporting this well is coupled to Phalcom's bidirectional inference model.
+That means supporting this well is coupled to Telos's bidirectional inference model.
 
 The implementation should also treat a getter as a callable for generic-signature purposes. The current semantic code already conceptually groups methods/getters/setters/indexers under `CallableSyntaxRef`, but then special-cases getters:
 
@@ -343,7 +343,7 @@ CallableSyntaxRef::Getter(getter) => {
 
 Then:
 
-```phalcom
+```telos
 empty<T> -> List<T>
 ```
 
@@ -370,13 +370,13 @@ That is important. You don't want:
 
 to become different runtime methods. They are applications of the same generic declaration.
 
-There is also a strong symmetry argument for allowing them. Phalcom currently regards methods, getters, setters, and indexers as callable semantic entities.  If generic parameters are fundamentally callable-owned type parameters, artificially saying “methods can own them but getters cannot” needs a semantic reason. The absence of value parameters isn't enough by itself.
+There is also a strong symmetry argument for allowing them. Telos currently regards methods, getters, setters, and indexers as callable semantic entities.  If generic parameters are fundamentally callable-owned type parameters, artificially saying “methods can own them but getters cannot” needs a semantic reason. The absence of value parameters isn't enough by itself.
 
 I would still prohibit them on setters for now unless there's a compelling use case.
 
 A setter:
 
-```phalcom
+```telos
 value<T>=(put value: T)
 ```
 
@@ -384,11 +384,11 @@ would actually have an input from which `T` can be inferred, so it is technicall
 
 Generic subscript accessors are more defensible:
 
-```phalcom
+```telos
 get<T>[_ key: Key] -> T
 ```
 
-depending on Phalcom's indexing design.
+depending on Telos's indexing design.
 
 So I would distinguish “possible” from “worth exposing”:
 
@@ -409,15 +409,15 @@ The rule I would specify is:
 
 That gives a useful and coherent feature without requiring first-class `forall` values.
 
-And it leads to a nice property for Phalcom:
+And it leads to a nice property for Telos:
 
-```phalcom
+```telos
 empty<T> -> List<T>
 ```
 
 can behave naturally in contextual positions:
 
-```phalcom
+```telos
 consumeUsers(collections.empty)
 //                         ^ T inferred as User
 
@@ -427,13 +427,13 @@ const xs: List<Int> = collections.empty
 
 That's exactly the kind of result-directed generic inference a strong semantic analyzer should be able to handle.
 
-So the short answer is: **we currently don't allow them because the AST and semantic signature implementation were designed with getter generics hardcoded out, probably as an early simplification. I don't see a compelling language-design reason to keep that restriction.** For Phalcom's intended type system, generic getters are worth supporting—provided their instantiation and inference rules are made explicit.
+So the short answer is: **we currently don't allow them because the AST and semantic signature implementation were designed with getter generics hardcoded out, probably as an early simplification. I don't see a compelling language-design reason to keep that restriction.** For Telos's intended type system, generic getters are worth supporting—provided their instantiation and inference rules are made explicit.
 
 # Inference
 
 The clean implementation is to make a getter participate in the ordinary generic callable-application pipeline as a zero-argument callable, and pass the contextual expected type into that pipeline.
 
-Right now, Phalcom already has the infrastructure for this. `analyze_expression` receives an `ExpectedType`, `check_typed_expr` checks the resulting expression against it, and generic inference explicitly treats expected-result context as selection information rather than evidence.  The canonical callable application function also already accepts `expected: &ExpectedType`.
+Right now, Telos already has the infrastructure for this. `analyze_expression` receives an `ExpectedType`, `check_typed_expr` checks the resulting expression against it, and generic inference explicitly treats expected-result context as selection information rather than evidence.  The canonical callable application function also already accepts `expected: &ExpectedType`.
 
 The missing pieces are:
 
@@ -472,7 +472,7 @@ const xs: List<Int> = factory.empty
                     result = List<Int>
 ```
 
-The important point is that the annotation `List<Int>` does not become proof that the getter returns `List<Int>`. It only selects `T = Int`. The declaration `<T>() -> List<T>` remains the authority for the result type. That distinction already matches Phalcom's generic-inference architecture: expected context is control/selection information, not value evidence.
+The important point is that the annotation `List<Int>` does not become proof that the getter returns `List<Int>`. It only selects `T = Int`. The declaration `<T>() -> List<T>` remains the authority for the result type. That distinction already matches Telos's generic-inference architecture: expected context is control/selection information, not value evidence.
 
 First, extend `GetterDef`.
 
@@ -541,7 +541,7 @@ parameter list absent      -> Getter
 
 So this:
 
-```phalcom
+```telos
 empty<T> -> List<T> {
     List()
 }
@@ -680,7 +680,7 @@ CallableSyntaxRef::Getter(getter) => {
 
 After that, this getter:
 
-```phalcom
+```telos
 empty<T> -> List<T>
 ```
 
@@ -744,7 +744,7 @@ let recv_typed =
 
 because:
 
-```phalcom
+```telos
 factory.empty
 ```
 
@@ -792,7 +792,7 @@ Fourth, let the generic application engine use the expected result to solve the 
 
 Suppose the declaration is:
 
-```phalcom
+```telos
 empty<T> -> List<T>
 ```
 
@@ -818,7 +818,7 @@ There are no arguments, so there are no argument constraints.
 
 Without context:
 
-```phalcom
+```telos
 const x = factory.empty
 ```
 
@@ -843,7 +843,7 @@ Do not invent a fresh existential user-visible type.
 
 But with:
 
-```phalcom
+```telos
 const x: List<Int> = factory.empty
 ```
 
@@ -875,7 +875,7 @@ and therefore:
 empty<Int> -> List<Int>
 ```
 
-Phalcom's generic-inference specification already explicitly describes this stage:
+Telos's generic-inference specification already explicitly describes this stage:
 
 ```text
 solve value + declared-generic constraints
@@ -934,7 +934,7 @@ Fifth, apply `where` constraints after contextual selection in the same generic 
 
 For:
 
-```phalcom
+```telos
 default<T> -> T
     where T <: Serializable
 {
@@ -944,7 +944,7 @@ default<T> -> T
 
 and:
 
-```phalcom
+```telos
 const x: User = factory.default
 ```
 
@@ -973,14 +973,14 @@ The context must never be allowed to bypass the getter's declared bounds.
 
 A particularly good example is:
 
-```phalcom
+```telos
 zero<T> -> T
     where T <: Number
 ```
 
 Then:
 
-```phalcom
+```telos
 const x: Int = values.zero
 ```
 
@@ -992,7 +992,7 @@ Int <: Number
 
 while:
 
-```phalcom
+```telos
 const x: String = values.zero
 ```
 
@@ -1004,7 +1004,7 @@ This subtlety matters.
 
 For:
 
-```phalcom
+```telos
 empty<T> -> List<T>
 ```
 
@@ -1012,7 +1012,7 @@ there are no value arguments proving `T = Int`.
 
 But that does not mean:
 
-```phalcom
+```telos
 const xs: List<Int> = factory.empty
 ```
 
@@ -1066,23 +1066,23 @@ Seventh, make contextual inference work everywhere `ExpectedType` already flows.
 
 Once property access actually consumes `expected`, all of these can work naturally:
 
-```phalcom
+```telos
 const xs: List<Int> = factory.empty
 ```
 
-```phalcom
+```telos
 consumeUsers(factory.empty)
 ```
 
 if:
 
-```phalcom
+```telos
 consumeUsers(_ users: List<User>)
 ```
 
 and:
 
-```phalcom
+```telos
 users() -> List<User> {
     factory.empty
 }
@@ -1110,7 +1110,7 @@ That is the whole benefit of bidirectional typing.
 
 Finally, I would test at least these cases:
 
-```phalcom
+```telos
 class Factory {
     empty<T> -> List<T> {
         List()
@@ -1120,7 +1120,7 @@ class Factory {
 
 Success from binding context:
 
-```phalcom
+```telos
 const xs: List<Int> = factory.empty
 ```
 
@@ -1133,7 +1133,7 @@ T = Int
 
 Success from argument context:
 
-```phalcom
+```telos
 consume(_ xs: List<String>) {}
 
 consume(factory.empty)
@@ -1147,7 +1147,7 @@ T = String
 
 Success from return context:
 
-```phalcom
+```telos
 make() -> List<User> {
     factory.empty
 }
@@ -1161,7 +1161,7 @@ T = User
 
 No context:
 
-```phalcom
+```telos
 const xs = factory.empty
 ```
 
@@ -1174,7 +1174,7 @@ cannot infer `T`
 
 Bound success:
 
-```phalcom
+```telos
 default<T> -> T
     where T <: Number
 
@@ -1183,7 +1183,7 @@ const x: Int = factory.default
 
 Bound failure:
 
-```phalcom
+```telos
 const x: String = factory.default
 ```
 
@@ -1195,7 +1195,7 @@ String does not satisfy T <: Number
 
 And importantly:
 
-```phalcom
+```telos
 constant<T> -> Int {
     1
 }
@@ -1203,7 +1203,7 @@ constant<T> -> Int {
 const x = factory.constant
 ```
 
-should probably still be underconstrained, even though the result type is known. `T` may affect the implementation, reflection, reification, or constraints despite not occurring in the return type. Unless Phalcom explicitly adopts erasable irrelevant generic parameters, every callable-local generic parameter should be instantiated.
+should probably still be underconstrained, even though the result type is known. `T` may affect the implementation, reflection, reification, or constraints despite not occurring in the return type. Unless Telos explicitly adopts erasable irrelevant generic parameters, every callable-local generic parameter should be instantiated.
 
 So the central implementation change is surprisingly small conceptually:
 
@@ -1232,4 +1232,4 @@ apply_resolved_callable(
 
 Everything else is making `GetterDef` and `CallableSemanticSignature` accurately represent `<T>` and `where`.
 
-That is the design I would use. Generic getter inference then stops being a special feature: it becomes the zero-argument case of Phalcom's existing bidirectional generic callable inference.
+That is the design I would use. Generic getter inference then stops being a special feature: it becomes the zero-argument case of Telos's existing bidirectional generic callable inference.

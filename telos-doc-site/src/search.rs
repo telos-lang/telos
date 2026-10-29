@@ -16,7 +16,7 @@ use crate::page::page_label;
 use crate::path::SitePath;
 use crate::placement::PageKey;
 use crate::route::Router;
-use phalcom_compiler_artifact::presentation::PortableDocumentationRecordV1;
+use telos_compiler_artifact::presentation::PortableDocumentationRecordV1;
 use std::collections::BTreeMap;
 
 /// Schema version of the data in `assets/search-index.js`.

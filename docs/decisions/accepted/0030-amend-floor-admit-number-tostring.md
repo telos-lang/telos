@@ -18,7 +18,7 @@
   (`Object#toString` default — re-homed, not re-bound, by this unit);
   [TDR — Keep a single flat `Number` type backed by `f64`](../retired/number-as-flat-f64.md) (`Number` as a flat `f64`, the
   representation this binding renders); `../../forge/units/U-CORE-4/ucore4.md`
-  §2, §6.1 (drafted amendment text and the native/`.ph` split);
+  §2, §6.1 (drafted amendment text and the native/`.telos` split);
   `docs/spec/current/core/floor-census.md` §1.1, §2.1, §2.4 (re-baselined in the
   same implementation change as this ADR)
 
@@ -40,11 +40,11 @@ third slice: per-type `toString`. Per its as-built specification
 unit's scope fails the ADR-0019 §1 derivability test — rendering an `f64` as
 decimal text:
 
-| Capability | Why not `.ph` |
+| Capability | Why not `.telos` |
 |---|---|
-| `Number#toString` | Reads the receiver's raw `f64` bit representation to render it as text; no `.ph`-visible primitive exposes a number's digits (same derivability failure as `hash`, decisions.md Q1; DEFERRED #19). |
+| `Number#toString` | Reads the receiver's raw `f64` bit representation to render it as text; no `.telos`-visible primitive exposes a number's digits (same derivability failure as `hash`, decisions.md Q1; DEFERRED #19). |
 
-Every other `toString` this unit adds is **derivable** and stays in `core.ph`,
+Every other `toString` this unit adds is **derivable** and stays in `core.telos`,
 not a floor amendment:
 
 - **`String#toString`** (`=> self`) — a string's display *is* itself, no
@@ -106,8 +106,8 @@ lands this surface (R-INV-0.1) — not by this document alone.
   (`Number.toString == "Number"`), not the metaclass's.
 - Unblocks DEFERRED #30 (the string-interpolation desugar's `String.new(_)`
   stand-in, ADR-0022): with a real content `toString` on every value type,
-  `desugar_string_interp` (`phalcom-ast/src/parser.rs`) *can* switch its
-  target to `expr.toString` — a separate, later, `phalcom-ast` follow-up, not
+  `desugar_string_interp` (`telos-ast/src/parser.rs`) *can* switch its
+  target to `expr.toString` — a separate, later, `telos-ast` follow-up, not
   performed by this ADR or this unit.
 - `Value::to_string` (the native print path) is extended to agree with the
   new `None`/`Some`/`List` message renderings (R-INV-4.1); this is a renderer
@@ -125,9 +125,9 @@ lands this surface (R-INV-0.1) — not by this document alone.
   statement of what is *actually* native today.
 - **Give `String`/`Bool`/`Option` native `toString` bindings too, for
   uniformity with `Number`.** Rejected: none of the three fail the ADR-0019
-  §1 derivability test (none reads representation below the `.ph` boundary),
+  §1 derivability test (none reads representation below the `.telos` boundary),
   so a native binding would violate the floor's "default answer is no" rule
-  for no gain — each is a two-to-four-line `core.ph` body over an existing
+  for no gain — each is a two-to-four-line `core.telos` body over an existing
   floor selector.
 - **Give `Number` a concrete-`f64`-only `toString`, hard-coding float
   formatting.** Rejected per forward-compat §4: binding on the abstract

@@ -16,26 +16,26 @@ and reject **only** statically provable unbounded eager exhaustion.
 
 Required examples:
 
-```phalcom
+```telos
 (0..).toList
 // compile error
 ```
 
-```phalcom
+```telos
 (0..).iter
     .map { x => x * 2 }
     .toList
 // compile error
 ```
 
-```phalcom
+```telos
 (0..).iter
     .take(10)
     .toList
 // legal
 ```
 
-```phalcom
+```telos
 someIterator.toList
 // legal when boundedness is Unknown
 ```
@@ -70,13 +70,13 @@ The analysis exists solely to decide whether a known eager-exhaustor expression 
 
 Boundedness alone is insufficient because:
 
-```phalcom
+```telos
 range.map(f)
 ```
 
 and:
 
-```phalcom
+```telos
 range.iter.map(f)
 ```
 
@@ -134,7 +134,7 @@ Do not execute user code at compile time.
 Add a dedicated module rather than scattering string checks through expression code, e.g.:
 
 ```text
-phalcom-core/src/compiler/boundedness.rs
+telos-core/src/compiler/boundedness.rs
 ```
 
 Recommended public-to-compiler helpers:
@@ -214,7 +214,7 @@ boundedness = Bounded
 
 ### 7.2 Lower-only Range
 
-```phalcom
+```telos
 lower..
 ```
 
@@ -233,7 +233,7 @@ This is the primary proof anchor for compile-time rejection.
 
 Until their iteration domain is ratified:
 
-```phalcom
+```telos
 ..upper
 ..=upper
 ..
@@ -326,7 +326,7 @@ Dropping a finite prefix does not change whether upstream exhaustion can occur.
 
 Any successfully constructed:
 
-```phalcom
+```telos
 pipeline.take(n)
 ```
 
@@ -469,7 +469,7 @@ That possibility is legal.
 
 Likewise, do not reject:
 
-```phalcom
+```telos
 for (x in 0..) { ... }
 ```
 
@@ -479,7 +479,7 @@ because the body may `break`, `return`, or fail.
 
 Reject:
 
-```phalcom
+```telos
 (0..).toList
 ```
 
@@ -492,7 +492,7 @@ operation       = exhaustor
 
 Reject:
 
-```phalcom
+```telos
 (0..).iter.toList
 ```
 
@@ -505,19 +505,19 @@ operation       = exhaustor
 
 Allow:
 
-```phalcom
+```telos
 (0..10).toList
 ```
 
 Allow:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
 Allow:
 
-```phalcom
+```telos
 (0..).iter.takeWhile { x => externalCondition(x) }.toList
 ```
 
@@ -527,7 +527,7 @@ because its facts are Unknown, not proven Unbounded.
 
 Reject:
 
-```phalcom
+```telos
 (0..).iter
     .map { x => x * 2 }
     .filter { x => x > 10 }
@@ -546,7 +546,7 @@ Propagation:
 
 Allow:
 
-```phalcom
+```telos
 (0..).iter
     .map { x => x * 2 }
     .take(10)
@@ -568,7 +568,7 @@ toList -> legal
 
 A direct-expression-only checker is useful but too easy to evade accidentally:
 
-```phalcom
+```telos
 const xs = (0..).iter
 xs.toList
 ```
@@ -584,7 +584,7 @@ const initializer facts
 
 Then:
 
-```phalcom
+```telos
 const xs = (0..).iter
 xs.toList
 ```
@@ -633,7 +633,7 @@ This section is optional for the minimal const-only implementation.
 
 ## 17. Dynamic dispatch safety
 
-Phalcom dispatch is selector-based and user-defined methods can share names with collection operations.
+Telos dispatch is selector-based and user-defined methods can share names with collection operations.
 
 Therefore this is unsound:
 
@@ -706,7 +706,7 @@ Boundedness describes successful exhaustion semantics, not guaranteed success.
 
 For example:
 
-```phalcom
+```telos
 (0..).iter
     .take(10)
     .map { x => risky(x) }
@@ -743,7 +743,7 @@ Positional expansion through iteration is an eager exhaustor because selector ar
 
 F must call E.3's analyzer before compiling:
 
-```phalcom
+```telos
 foo(*source)
 ```
 
@@ -761,24 +761,24 @@ compile expansion normally
 
 Required F-era examples:
 
-```phalcom
+```telos
 foo(*(0..))
 // reject
 ```
 
-```phalcom
+```telos
 foo(*((0..).iter.take(3)))
 // legal
 ```
 
-```phalcom
+```telos
 foo(*someIterator)
 // legal if Unknown
 ```
 
 Similarly, collection literal spread such as:
 
-```phalcom
+```telos
 [*(0..)]
 ```
 
@@ -791,10 +791,10 @@ E.3 should add unit tests for the inference helper now, while the source-level e
 Likely touch points after re-inspecting HEAD:
 
 ```text
-phalcom-core/src/compiler/
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib.rs or compiler module registry
-phalcom-core/src/compiler/error.rs (or current CompilerError location)
+telos-core/src/compiler/
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib.rs or compiler module registry
+telos-core/src/compiler/error.rs (or current CompilerError location)
 ```
 
 If AST expressions are consumed by value during compilation, run boundedness inference before moving the receiver/arguments or pass immutable references into the checker.
@@ -830,14 +830,14 @@ unknown expression            -> Unknown
 
 Active negative fixtures:
 
-- `boundedness_unbounded_range_tolist.ph`
-- `boundedness_unbounded_iter_tolist.ph`
-- `boundedness_unbounded_iter_map_tolist.ph`
-- `boundedness_unbounded_iter_filter_tolist.ph`
-- `boundedness_unbounded_iter_skip_tolist.ph`
-- `boundedness_unbounded_direct_map.ph`
-- `boundedness_unbounded_fold.ph`
-- `boundedness_const_binding_propagates.ph`
+- `boundedness_unbounded_range_tolist.telos`
+- `boundedness_unbounded_iter_tolist.telos`
+- `boundedness_unbounded_iter_map_tolist.telos`
+- `boundedness_unbounded_iter_filter_tolist.telos`
+- `boundedness_unbounded_iter_skip_tolist.telos`
+- `boundedness_unbounded_direct_map.telos`
+- `boundedness_unbounded_fold.telos`
+- `boundedness_const_binding_propagates.telos`
 
 Each must fail at compile time before executing any source callback.
 
@@ -845,14 +845,14 @@ Each must fail at compile time before executing any source callback.
 
 Positive fixtures:
 
-- `boundedness_finite_range_tolist.ph`
-- `boundedness_take_bounds_unbounded.ph`
-- `boundedness_take_then_filter_stays_bounded.ph`
-- `boundedness_takewhile_unknown_allowed.ph`
-- `boundedness_unknown_parameter_tolist_allowed.ph`
-- `boundedness_unbounded_any_allowed.ph`
-- `boundedness_unbounded_find_allowed_with_early_hit.ph`
-- `boundedness_unbounded_for_break_allowed.ph`
+- `boundedness_finite_range_tolist.telos`
+- `boundedness_take_bounds_unbounded.telos`
+- `boundedness_take_then_filter_stays_bounded.telos`
+- `boundedness_takewhile_unknown_allowed.telos`
+- `boundedness_unknown_parameter_tolist_allowed.telos`
+- `boundedness_unbounded_any_allowed.telos`
+- `boundedness_unbounded_find_allowed_with_early_hit.telos`
+- `boundedness_unbounded_for_break_allowed.telos`
 
 Do not write a positive test that actually tries to fully exhaust an Unknown source known by the test author to be infinite; legality and termination are separate questions.
 
@@ -860,9 +860,9 @@ Do not write a positive test that actually tries to fully exhaust an Unknown sou
 
 Keep pending/ignored until F parser/compiler work lands:
 
-- `boundedness_spread_unbounded_rejected.ph`
-- `boundedness_spread_take_allowed.ph`
-- `boundedness_list_spread_unbounded_rejected.ph`
+- `boundedness_spread_unbounded_rejected.telos`
+- `boundedness_spread_take_allowed.telos`
+- `boundedness_list_spread_unbounded_rejected.telos`
 
 The unit-level analyzer hook must nevertheless be present and tested in E.
 

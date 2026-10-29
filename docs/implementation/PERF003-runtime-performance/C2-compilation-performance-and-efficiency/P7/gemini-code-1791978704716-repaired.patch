@@ -1,7 +1,7 @@
-diff --git a/phalcom-semantic/src/artifact/mod.rs b/phalcom-semantic/src/artifact/mod.rs
+diff --git a/telos-semantic/src/artifact/mod.rs b/telos-semantic/src/artifact/mod.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/mod.rs
++++ b/telos-semantic/src/artifact/mod.rs
 @@ -0,0 +1,7 @@
 +//! Semantic compiler-image persistence, validation, and fresh-store import (`PERF003.C2.P7`).
 +
@@ -10,10 +10,10 @@ new file mode 100644
 +pub mod manifest;
 +pub mod query;
 +pub mod validate;
-diff --git a/phalcom-semantic/src/artifact/manifest.rs b/phalcom-semantic/src/artifact/manifest.rs
+diff --git a/telos-semantic/src/artifact/manifest.rs b/telos-semantic/src/artifact/manifest.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/manifest.rs
++++ b/telos-semantic/src/artifact/manifest.rs
 @@ -0,0 +1,140 @@
 +//! Exhaustive field-to-wire/derived/omitted coverage manifest (`PERF003.C2.P7.T0/T5`).
 +
@@ -155,10 +155,10 @@ new file mode 100644
 +        ),
 +    }
 +}
-diff --git a/phalcom-semantic/src/static_value/artifact.rs b/phalcom-semantic/src/static_value/artifact.rs
+diff --git a/telos-semantic/src/static_value/artifact.rs b/telos-semantic/src/static_value/artifact.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/static_value/artifact.rs
++++ b/telos-semantic/src/static_value/artifact.rs
 @@ -0,0 +1,126 @@
 +//! Static-value graph export, iterative validation, and fresh-store relocation (`PERF003.C2.P7.T6`).
 +
@@ -166,11 +166,11 @@ new file mode 100644
 +    StaticPackBackingId, StaticStringId, StaticSymbolId, StaticValueId, StaticValueRef,
 +    StaticValueStore, StaticValueStoreId,
 +};
-+use phalcom_compiler_artifact::semantic::static_value::{
++use telos_compiler_artifact::semantic::static_value::{
 +    ArtifactStaticPackBackingId, ArtifactStaticStringId, ArtifactStaticSymbolId,
 +    ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1,
 +};
-+use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
++use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 +use std::collections::BTreeMap;
 +
 +fn invalid(message: impl Into<String>) -> ArtifactError {
@@ -286,20 +286,20 @@ new file mode 100644
 +    }
 +    Ok(())
 +}
-diff --git a/phalcom-semantic/src/artifact/export.rs b/phalcom-semantic/src/artifact/export.rs
+diff --git a/telos-semantic/src/artifact/export.rs b/telos-semantic/src/artifact/export.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/export.rs
++++ b/telos-semantic/src/artifact/export.rs
 @@ -0,0 +1,55 @@
 +//! Semantic primary world DTO and shared export context (`PERF003.C2.P7.T7.B`).
 +
 +use crate::canonical_image::CanonicalProductFamily;
 +use crate::static_value::artifact::StaticExportContext;
 +use crate::types::artifact::TypeExportContext;
-+use phalcom_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
-+use phalcom_compiler_artifact::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1};
-+use phalcom_compiler_artifact::semantic::type_store::{ArtifactTypeId, TypeGraphV1};
-+use phalcom_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableImplRef};
++use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
++use telos_compiler_artifact::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1};
++use telos_compiler_artifact::semantic::type_store::{ArtifactTypeId, TypeGraphV1};
++use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableImplRef};
 +
 +#[derive(Clone, Debug, Eq, PartialEq)]
 +pub enum OperationalOperandV1 {
@@ -346,17 +346,17 @@ new file mode 100644
 +    pub statics: StaticExportContext,
 +    pub blocked_families: Vec<(CanonicalProductFamily, &'static str)>,
 +}
-diff --git a/phalcom-semantic/src/artifact/validate.rs b/phalcom-semantic/src/artifact/validate.rs
+diff --git a/telos-semantic/src/artifact/validate.rs b/telos-semantic/src/artifact/validate.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/validate.rs
++++ b/telos-semantic/src/artifact/validate.rs
 @@ -0,0 +1,55 @@
 +//! Cross-validation of pending static references and witness slot fingerprints (`PERF003.C2.P7.T7.B`).
 +
 +use crate::static_value::artifact::StaticRelocation;
-+use phalcom_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
-+use phalcom_compiler_artifact::{ArtifactError, ValidationError};
-+use phalcom_type_meta::identity::StableCallableRef;
++use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
++use telos_compiler_artifact::{ArtifactError, ValidationError};
++use telos_type_meta::identity::StableCallableRef;
 +
 +fn invalid(message: impl Into<String>) -> ArtifactError {
 +    ValidationError::ReferentialIntegrity(message.into()).into()
@@ -406,10 +406,10 @@ new file mode 100644
 +    }
 +    digest
 +}
-diff --git a/phalcom-semantic/src/artifact/import.rs b/phalcom-semantic/src/artifact/import.rs
+diff --git a/telos-semantic/src/artifact/import.rs b/telos-semantic/src/artifact/import.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/import.rs
++++ b/telos-semantic/src/artifact/import.rs
 @@ -0,0 +1,79 @@
 +//! Ordered semantic world import and single-pass O(N) owner index reconstruction (`PERF003.C2.P7.T7.A/T7.B/T8`).
 +
@@ -417,9 +417,9 @@ new file mode 100644
 +use crate::artifact::validate::{compute_witness_layout_fingerprint, validate_pending_static_references};
 +use crate::static_value::artifact::{validate_static_graph_bounds, StaticRelocation};
 +use crate::static_value::StaticValueStore;
-+use phalcom_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
-+use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
-+use phalcom_type_meta::identity::StableDeclarationRef;
++use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV1;
++use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
++use telos_type_meta::identity::StableDeclarationRef;
 +use std::collections::BTreeMap;
 +
 +fn invalid(message: impl Into<String>) -> ArtifactError {
@@ -490,17 +490,17 @@ new file mode 100644
 +        owner_indexes,
 +    })
 +}
-diff --git a/phalcom-semantic/src/artifact/query.rs b/phalcom-semantic/src/artifact/query.rs
+diff --git a/telos-semantic/src/artifact/query.rs b/telos-semantic/src/artifact/query.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-semantic/src/artifact/query.rs
++++ b/telos-semantic/src/artifact/query.rs
 @@ -0,0 +1,54 @@
 +//! Query image validation and reverse-pruning of source-dependent roots (`PERF003.C2.P7.T9`).
 +
-+use phalcom_compiler_artifact::query::{
++use telos_compiler_artifact::query::{
 +    PortableQueryKeyV1, QueryImageV1, QueryProfileSupport,
 +};
-+use phalcom_compiler_artifact::{ArtifactError, ValidationError};
++use telos_compiler_artifact::{ArtifactError, ValidationError};
 +use std::collections::BTreeSet;
 +
 +fn invalid(message: impl Into<String>) -> ArtifactError {

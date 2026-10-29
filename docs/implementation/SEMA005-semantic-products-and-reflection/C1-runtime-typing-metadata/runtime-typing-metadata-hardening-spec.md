@@ -4,8 +4,8 @@
 **Status:** Repository-grounded amendment and implementation specification
 **Authority:** additive and migratory changes to the **implemented** Spec 02 metadata/runtime-typing substrate; this document does not retroactively rewrite Spec 02
 **Implementation timing:** the active Spec 02 implementation is reported **mid-Step 3**. Do not begin conflicting 02.5 code changes until the Step-3 artifact-carriage checkpoint is merged/stable and this document's A0 reinspection gate is satisfied.
-**Repository snapshot inspected:** `aureat/phalcom-lang@fbfef8dce1fee187c2420ec0649d30292f15d2db` (`main`, 2026-08-22)
-**Primary owners:** `phalcom-type-meta`, `phalcom-semantic`, `phalcom-core/src/typing`, later `phalcom-native-meta` / advanced-analysis producers where explicitly named
+**Repository snapshot inspected:** `aureat/telos-lang@fbfef8dce1fee187c2420ec0649d30292f15d2db` (`main`, 2026-08-22)
+**Primary owners:** `telos-type-meta`, `telos-semantic`, `telos-core/src/typing`, later `telos-native-meta` / advanced-analysis producers where explicitly named
 **Depends on:** implemented Spec 02; Spec 01.5 canonical generic semantics; revised Spec 03 runtime reflection contract; revised Spec 04 syntax/lowering; revised Spec 05 record-row/effect/exit/termination/contract/proof semantics
 **Consumed by:** Spec 03 runtime validation and reflection; Spec 04 row-bearing source forms; Spec 05 advanced semantic products; compiler artifacts; runtime typing registry; future FFI/native boundaries; tooling/debug provenance
 **Non-goal:** a second metadata system, a second type checker, or a broad redesign of the implemented Spec 02 architecture
@@ -57,12 +57,12 @@ If an implementation agent proposes any of those changes while implementing 02.5
 
 This section records the inspected `main` snapshot. The user reports the active implementation worker is in the middle of Spec 02 Step 3; uncommitted or not-yet-pushed work may therefore be ahead of `main`. For that reason every 02.5 implementation workstream begins with a reinspection gate.
 
-## 1.1 `phalcom-type-meta` already exists and is the correct owner
+## 1.1 `telos-type-meta` already exists and is the correct owner
 
 The repository already contains:
 
 ```text
-phalcom-type-meta/src/
+telos-type-meta/src/
   bundle.rs
   declaration.rs
   encode.rs
@@ -103,7 +103,7 @@ The current closed-record representation is already useful and should be preserv
 
 ## 1.2 Generic metadata already reflects 01.5 correctly
 
-`phalcom-type-meta/src/generic.rs` already models:
+`telos-type-meta/src/generic.rs` already models:
 
 - stable declaration/callable parameter ownership;
 - parameter index identity;
@@ -117,7 +117,7 @@ The current closed-record representation is already useful and should be preserv
 
 ## 1.3 The header already anticipated record rows
 
-`phalcom-type-meta/src/header.rs` currently has:
+`telos-type-meta/src/header.rs` currently has:
 
 ```rust
 pub struct MetadataFeatures {
@@ -144,7 +144,7 @@ Proof
 
 ## 1.4 Bundle and occurrence structures exist
 
-`phalcom-type-meta/src/bundle.rs` already contains the shared program-level bundle, module roots, runtime type-form roots, occurrences, and generic extension carriage.
+`telos-type-meta/src/bundle.rs` already contains the shared program-level bundle, module roots, runtime type-form roots, occurrences, and generic extension carriage.
 
 The extension seam is:
 
@@ -175,7 +175,7 @@ pub struct TypeUseRecord {
 
 ## 1.5 Validator is real but v1-only in semantic meaning
 
-`phalcom-type-meta/src/validate.rs` already performs bounded validation of:
+`telos-type-meta/src/validate.rs` already performs bounded validation of:
 
 - schema/model version;
 - kind/type/scoped-node counts;
@@ -205,7 +205,7 @@ It therefore has a clean extension point for record rows.
 
 ## 1.6 Encoding currently deserializes directly into the current Rust schema
 
-`phalcom-type-meta/src/encode.rs` currently does:
+`telos-type-meta/src/encode.rs` currently does:
 
 ```rust
 let bundle: SemanticMetadataBundle = serde_json::from_str(json)?;
@@ -222,7 +222,7 @@ For record rows specifically, v2 keeps `TypeNode::Record(Box<[RecordFieldRef]>)`
 
 ## 1.7 Semantic metadata exporter is substantially implemented
 
-`phalcom-semantic/src/metadata/export.rs` already projects:
+`telos-semantic/src/metadata/export.rs` already projects:
 
 - `KindData`;
 - canonical type forms;
@@ -234,16 +234,16 @@ For record rows specifically, v2 keeps `TypeNode::Record(Box<[RecordFieldRef]>)`
 - runtime roots;
 - structural fingerprints.
 
-`phalcom-semantic/tests/metadata_export.rs` already checks important laws including fresh-store determinism, lambda alpha equivalence, generic signature export, variance, and generic supertype template carriage.
+`telos-semantic/tests/metadata_export.rs` already checks important laws including fresh-store determinism, lambda alpha equivalence, generic signature export, variance, and generic supertype template carriage.
 
 This means 02.5 should add row and compatibility cases to the same exporter/test suite rather than create a second export path.
 
 ## 1.8 Step-3 artifact carriage has begun
 
-`phalcom-core/src/modules/compile.rs` currently includes:
+`telos-core/src/modules/compile.rs` currently includes:
 
 ```rust
-pub semantic_metadata: Option<Arc<phalcom_type_meta::SemanticMetadataBundle>>
+pub semantic_metadata: Option<Arc<telos_type_meta::SemanticMetadataBundle>>
 ```
 
 on `CompiledProgram`, and current code paths populate the bundle.
@@ -254,7 +254,7 @@ The inspected repository also contains runtime typing scaffolding and loading pa
 
 ## 1.9 Runtime typing architecture already follows the correct shape
 
-Current `phalcom-core/src/typing/` contains:
+Current `telos-core/src/typing/` contains:
 
 ```text
 capability.rs
@@ -278,20 +278,20 @@ Important current invariants:
 - `reify_type_form` returns existing runtime class objects for nominal types;
 - synthetic descriptors use `Object::Typing`;
 - weak cache probes use `Heap::try_get`;
-- `phalcom-core/src/heap/typing.rs` uses one boxed `TypingObject` representation.
+- `telos-core/src/heap/typing.rs` uses one boxed `TypingObject` representation.
 
 These are all foundations to preserve.
 
 ## 1.10 Current semantic kinds do not yet contain `RecordRow`
 
-`phalcom-semantic/src/types/kind.rs` currently has only:
+`telos-semantic/src/types/kind.rs` currently has only:
 
 ```rust
 KindData::Type
 KindData::Arrow { ... }
 ```
 
-and `phalcom-semantic/src/types/store.rs` currently represents records as:
+and `telos-semantic/src/types/store.rs` currently represents records as:
 
 ```rust
 TypeData::Record(Box<[RecordTypeField]>)
@@ -323,7 +323,7 @@ That is expected. Revised Spec 05, not Spec 02, owns the actual row semantic cal
 
 02.5 defines runtime substrate invariants and what evidence may exist. Spec 03 owns public selectors and result projection such as:
 
-```phalcom
+```telos
 TypingContext.matches(_ value, against form)
 TypingContext.validate(_ value, as form)
 ```
@@ -334,7 +334,7 @@ TypingContext.validate(_ value, as form)
 
 02.5 does not parse:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
@@ -484,9 +484,9 @@ The current active implementation state is an important constraint.
 While Step 3 artifact carriage is still being implemented, a separate 02.5 worker must **not** concurrently modify the same foundational seams:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/materialize.rs / current materialization owner
+telos-core/src/modules/compile.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/materialize.rs / current materialization owner
 CompiledProgram semantic_metadata carriage
 SemanticMetadataBundle ownership/lifetime wiring
 program-level metadata root plumbing
@@ -541,7 +541,7 @@ The current JSON decoder can remain structurally simple **provided v2 is additiv
 
 ## 6.2 Version constants
 
-Modify `phalcom-type-meta/src/header.rs`.
+Modify `telos-type-meta/src/header.rs`.
 
 Introduce explicit minimum/current constants:
 
@@ -566,7 +566,7 @@ Do not bump `SEMANTIC_MODEL_VERSION` merely because the wire schema gains a repr
 
 ## 6.3 Version-aware validator
 
-Modify `phalcom-type-meta/src/validate.rs`.
+Modify `telos-type-meta/src/validate.rs`.
 
 Replace exact current-version acceptance with:
 
@@ -607,7 +607,7 @@ For schema v2:
 
 ## 6.4 Decoder compatibility
 
-Modify `phalcom-type-meta/src/encode.rs` only as necessary to improve error classification. Because the v1 variant shapes remain unchanged, the current direct deserialization can continue to read v1 after the Rust enums gain additive v2 variants.
+Modify `telos-type-meta/src/encode.rs` only as necessary to improve error classification. Because the v1 variant shapes remain unchanged, the current direct deserialization can continue to read v1 after the Rust enums gain additive v2 variants.
 
 Required behavior:
 
@@ -625,7 +625,7 @@ If a future schema must reshape a required existing field such that direct deser
 After Step 3 completes, generate and check in a stable v1 fixture under a new test-fixture location, for example:
 
 ```text
-phalcom-type-meta/tests/fixtures/schema-v1/
+telos-type-meta/tests/fixtures/schema-v1/
   basic.json
   generic-lambda.json
   closed-record.json
@@ -670,7 +670,7 @@ This has four advantages:
 
 ## 7.2 Global wire shape
 
-Modify `phalcom-type-meta/src/kind.rs`:
+Modify `telos-type-meta/src/kind.rs`:
 
 ```rust
 pub enum KindNode {
@@ -683,7 +683,7 @@ pub enum KindNode {
 }
 ```
 
-Modify `phalcom-type-meta/src/type_node.rs`.
+Modify `telos-type-meta/src/type_node.rs`.
 
 Add:
 
@@ -750,13 +750,13 @@ If a later feature requires durable standalone row terms—for example proof art
 
 A type lambda may eventually bind a row-kinded parameter:
 
-```phalcom
+```telos
 <R: RecordRow> =>> #{ name: String, | R }
 ```
 
 The scoped metadata graph therefore needs an open-record representation that can point either to a lambda-bound row binder or a stable free row parameter.
 
-Modify `phalcom-type-meta/src/scoped_type.rs`.
+Modify `telos-type-meta/src/scoped_type.rs`.
 
 Add:
 
@@ -884,14 +884,14 @@ The metadata adapter must use public/internal semantic accessors, not inspect so
 Expected modifications after the Spec-05 row core exists:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/metadata/mod.rs                # only exports if needed
-phalcom-semantic/src/types/kind.rs                  # owned by Spec 05, consume here
-phalcom-semantic/src/types/record_row.rs            # owned by Spec 05, consume here
-phalcom-semantic/tests/metadata_export.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/mod.rs                # only exports if needed
+telos-semantic/src/types/kind.rs                  # owned by Spec 05, consume here
+telos-semantic/src/types/record_row.rs            # owned by Spec 05, consume here
+telos-semantic/tests/metadata_export.rs
 ```
 
-Do not add row-solver logic under `phalcom-semantic/src/metadata/`.
+Do not add row-solver logic under `telos-semantic/src/metadata/`.
 
 ## 8.3 Export rules
 
@@ -943,7 +943,7 @@ Do not coerce a row into `TypeNodeId` to reuse the v1 constraint enum.
 
 # 9. Record-row validator details
 
-Modify `phalcom-type-meta/src/validate.rs`.
+Modify `telos-type-meta/src/validate.rs`.
 
 ## 9.1 Kind validation
 
@@ -1035,7 +1035,7 @@ does not attach `R` or any row identity to the runtime record value.
 
 ## 10.2 Base metadata loading
 
-`phalcom-core/src/typing/loader.rs` can continue loading the validated bundle as immutable metadata. No special row allocation is needed during load.
+`telos-core/src/typing/loader.rs` can continue loading the validated bundle as immutable metadata. No special row allocation is needed during load.
 
 The loader must reject a required schema-v2 row feature if the runtime build does not advertise support for it.
 
@@ -1057,7 +1057,7 @@ Exact public class/selector details remain Spec 03 authority.
 
 ## 10.5 `inspect.rs`
 
-When row reflection lands, update `phalcom-core/src/typing/inspect.rs` so display of a base open record is deterministic:
+When row reflection lands, update `telos-core/src/typing/inspect.rs` so display of a base open record is deterministic:
 
 ```text
 #{ name: String, age: Int, | R }
@@ -1098,7 +1098,7 @@ This section restores a valuable invariant from the earlier Spec 02 and aligns i
 
 ## 11.1 Validation is an explicit boundary, never ambient runtime policy
 
-The presence of semantic metadata must not make Phalcom gradually start checking every runtime operation.
+The presence of semantic metadata must not make Telos gradually start checking every runtime operation.
 
 The only permitted deep-validation entry points are explicit boundaries such as:
 
@@ -1113,7 +1113,7 @@ A future boundary may be added, but it must be named and observable. “Metadata
 
 ## 11.2 Current capability architecture already supports this distinction
 
-`phalcom-core/src/typing/capability.rs` already defines:
+`telos-core/src/typing/capability.rs` already defines:
 
 ```rust
 TypingCapability::ValidateRuntimeValues
@@ -1134,7 +1134,7 @@ An explicitly privileged context/session may add the capability through the exis
 When Spec 03 C7 is implemented, create or use one central internal module:
 
 ```text
-phalcom-core/src/typing/validation.rs
+telos-core/src/typing/validation.rs
 ```
 
 Suggested internal seam:
@@ -1334,7 +1334,7 @@ pub struct MetadataRetentionPolicy {
 
 This policy is a producer configuration. The artifact header records what was actually retained.
 
-The exact compiler configuration type may live outside `phalcom-type-meta`; the schema crate should not depend on compiler flags.
+The exact compiler configuration type may live outside `telos-type-meta`; the schema crate should not depend on compiler flags.
 
 ## 13.2 Lightweight public summaries
 
@@ -1487,7 +1487,7 @@ The actual diagnostic record remains source-owned by the compiler semantic snaps
 
 # 15. Foreign/native boundary extension contract
 
-02.5 does not design Phalcom's full FFI. It preserves the metadata architecture needed to add one without another core-schema rewrite.
+02.5 does not design Telos's full FFI. It preserves the metadata architecture needed to add one without another core-schema rewrite.
 
 ## 15.1 Information a foreign boundary may need
 
@@ -1521,7 +1521,7 @@ Do not add ABI/ownership fields to every `CallableSemanticRecord` before an FFI 
 
 ## 15.3 Native metadata today
 
-`phalcom-native-meta` already carries typed parameter/result, effects, raises, flow, trust, ABI mode, and source identity for native primitives. That producer remains a privileged source of semantic/native facts.
+`telos-native-meta` already carries typed parameter/result, effects, raises, flow, trust, ABI mode, and source identity for native primitives. That producer remains a privileged source of semantic/native facts.
 
 02.5 requires only that future foreign-boundary metadata lower into or extend the same stable semantic identity system. Do not create an unrelated FFI type graph.
 
@@ -1581,13 +1581,13 @@ Use the following workstreams in order. They are intentionally named **A0–A8**
 **Inspect at the exact implementation commit:**
 
 ```text
-phalcom-type-meta/src/{header,kind,type_node,scoped_type,generic,bundle,validate,encode}.rs
-phalcom-semantic/src/metadata/{mod,export,stable_identity}.rs
-phalcom-semantic/src/types/{kind,store,parameter,type_lambda}.rs
-phalcom-semantic/tests/metadata_export.rs
-phalcom-core/src/modules/{compile,artifact,materialize,registry}.rs or current owners
-phalcom-core/src/typing/{capability,context,handle,loader,registry,overlay,reify,inspect,side_table}.rs
-phalcom-core/src/heap/{typing,object,trace}.rs
+telos-type-meta/src/{header,kind,type_node,scoped_type,generic,bundle,validate,encode}.rs
+telos-semantic/src/metadata/{mod,export,stable_identity}.rs
+telos-semantic/src/types/{kind,store,parameter,type_lambda}.rs
+telos-semantic/tests/metadata_export.rs
+telos-core/src/modules/{compile,artifact,materialize,registry}.rs or current owners
+telos-core/src/typing/{capability,context,handle,loader,registry,overlay,reify,inspect,side_table}.rs
+telos-core/src/heap/{typing,object,trace}.rs
 ```
 
 **Tasks:**
@@ -1613,16 +1613,16 @@ phalcom-core/src/heap/{typing,object,trace}.rs
 **Modify:**
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/encode.rs          # error handling/tests only unless required
+telos-type-meta/src/header.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/encode.rs          # error handling/tests only unless required
 ```
 
 **Add tests:**
 
 ```text
-phalcom-type-meta/tests/schema_compat.rs  # create tests dir if absent
-phalcom-type-meta/tests/fixtures/schema-v1/*.json
+telos-type-meta/tests/schema_compat.rs  # create tests dir if absent
+telos-type-meta/tests/fixtures/schema-v1/*.json
 ```
 
 **Test first:**
@@ -1647,21 +1647,21 @@ phalcom-type-meta/tests/fixtures/schema-v1/*.json
 **Modify:**
 
 ```text
-phalcom-core/src/typing/capability.rs
-phalcom-core/src/typing/mod.rs
+telos-core/src/typing/capability.rs
+telos-core/src/typing/mod.rs
 ```
 
 **Create when the validation engine is actually implemented:**
 
 ```text
-phalcom-core/src/typing/validation.rs
+telos-core/src/typing/validation.rs
 ```
 
 **Do not modify for implicit checking:**
 
 ```text
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/value/* ordinary class dispatch
+telos-core/src/vm/dispatch.rs
+telos-core/src/value/* ordinary class dispatch
 collection mutation primitives
 ordinary field write paths
 heap allocation paths
@@ -1699,12 +1699,12 @@ except for explicit boundary call sites already authorized by another specificat
 **Modify:**
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/fingerprint.rs
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/fingerprint.rs
+telos-type-meta/src/validate.rs
 ```
 
 **Version change:**
@@ -1753,17 +1753,17 @@ for closed records.
 **Modify:**
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/tests/metadata_export.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/tests/metadata_export.rs
 ```
 
 **Potentially modify only if upstream row implementation chooses these owners:**
 
 ```text
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/record_row.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/record_row.rs
 ```
 
 Those semantic files are primarily Spec-05 ownership; 02.5's responsibility is the export adapter and publication assertions.
@@ -1792,16 +1792,16 @@ Those semantic files are primarily Spec-05 ownership; 02.5's responsibility is t
 **Modify as needed:**
 
 ```text
-phalcom-core/src/typing/loader.rs
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/typing/handle.rs
+telos-core/src/typing/loader.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/typing/handle.rs
 ```
 
 **Potential later modification, gated on Spec 03 construction:**
 
 ```text
-phalcom-core/src/typing/overlay.rs
+telos-core/src/typing/overlay.rs
 ```
 
 **Do not add:**
@@ -1832,9 +1832,9 @@ phalcom-core/src/typing/overlay.rs
 **Modify likely producers/configuration:**
 
 ```text
-phalcom-semantic/src/metadata/* advanced export adapters
-phalcom-core/src/modules/compile.rs or compiler metadata-retention configuration owner
-phalcom-type-meta/src/bundle.rs only if helper APIs are needed; core shape should remain stable
+telos-semantic/src/metadata/* advanced export adapters
+telos-core/src/modules/compile.rs or compiler metadata-retention configuration owner
+telos-type-meta/src/bundle.rs only if helper APIs are needed; core shape should remain stable
 ```
 
 **Do not add new `MetadataProfile` variants.**
@@ -1865,8 +1865,8 @@ The decoder may parse an optional section independent of profile, but the produc
 **Create when upstream products exist:**
 
 ```text
-phalcom-type-meta/src/tooling_provenance.rs
-phalcom-semantic/src/metadata/provenance.rs
+telos-type-meta/src/tooling_provenance.rs
+telos-semantic/src/metadata/provenance.rs
 ```
 
 or equivalent modules under an established `extensions/` namespace if created by then.
@@ -1909,38 +1909,38 @@ The following map is based on repository snapshot `fbfef8dce1fee187c2420ec0649d3
 
 | File | Current symbol | 02.5 delta |
 |---|---|---|
-| `phalcom-type-meta/src/header.rs` | `TYPE_METADATA_SCHEMA_VERSION` | add minimum-supported version; later bump current to 2 |
+| `telos-type-meta/src/header.rs` | `TYPE_METADATA_SCHEMA_VERSION` | add minimum-supported version; later bump current to 2 |
 | same | `MetadataFeatures.record_rows` | activate exact producer/validator semantics; no new bit needed |
 | same | `MetadataProfile` | keep four variants; do not add effect/termination profiles |
-| `phalcom-type-meta/src/kind.rs` | `KindNode` | add `RecordRow` in schema v2 |
-| `phalcom-type-meta/src/type_node.rs` | `TypeNode::Record` | preserve unchanged for closed records |
+| `telos-type-meta/src/kind.rs` | `KindNode` | add `RecordRow` in schema v2 |
+| `telos-type-meta/src/type_node.rs` | `TypeNode::Record` | preserve unchanged for closed records |
 | same | `TypeNode` | add `OpenRecord(OpenRecordTypeRef)` |
 | same | `RecordFieldRef` | reuse for open known fields |
-| `phalcom-type-meta/src/scoped_type.rs` | `ScopedTypeNode::Record` | preserve closed case; add `OpenRecord` |
+| `telos-type-meta/src/scoped_type.rs` | `ScopedTypeNode::Record` | preserve closed case; add `OpenRecord` |
 | same | scoped lambda binder model | add typed row-tail bound/free reference |
-| `phalcom-type-meta/src/generic.rs` | `TypeParameterRecord` | no structural change; row binder kind points to `RecordRow` |
+| `telos-type-meta/src/generic.rs` | `TypeParameterRecord` | no structural change; row binder kind points to `RecordRow` |
 | same | `GenericConstraintRef` | no row coercion; keep v2 type constraints unchanged |
-| `phalcom-type-meta/src/bundle.rs` | `MetadataExtensionSection` | use for advanced summaries/proofs/provenance/foreign boundary |
+| `telos-type-meta/src/bundle.rs` | `MetadataExtensionSection` | use for advanced summaries/proofs/provenance/foreign boundary |
 | same | `TypeUseRecord` | keep compact; do not add heavy provenance fields |
-| `phalcom-type-meta/src/validate.rs` | `validate_metadata_bundle` | supported-version range + v1/v2 feature rules + row validation |
-| `phalcom-type-meta/src/encode.rs` | `decode_metadata_json` | continue bounded direct decode while additive compatibility holds |
-| `phalcom-type-meta/src/fingerprint.rs` | fingerprint builder/tags | add distinct tags for `RecordRow`/open record/scoped row tail |
-| `phalcom-semantic/src/metadata/export.rs` | `MetadataExporter` | export row kind/open records from published Spec-05 row semantics |
-| `phalcom-semantic/tests/metadata_export.rs` | current determinism/lambda/generic tests | add row/v1-v2 compatibility cases |
-| `phalcom-semantic/src/types/kind.rs` | `KindData` | Spec-05 owner adds `RecordRow`; 02.5 consumes it |
-| `phalcom-semantic/src/types/store.rs` | `TypeData::Record` | Spec-05 owner may refactor to row-backed representation; 02.5 must adapt exporter, not dictate duplicate semantics |
-| `phalcom-core/src/typing/capability.rs` | `ValidateRuntimeValues` | preserve as explicit capability; no profile auto-grant |
-| `phalcom-core/src/typing/context.rs` | `TypingContextData` | no ambient generic/row evidence; later validation policy only if Spec03 needs it |
-| `phalcom-core/src/typing/validation.rs` | new | central explicit shallow/deep runtime validation engine when C7 begins |
-| `phalcom-core/src/typing/loader.rs` | `load_metadata_bundle` | accept validated supported v1/v2; negotiate row support |
-| `phalcom-core/src/typing/registry.rs` | `RuntimeTypingRegistry` | no architectural redesign |
-| `phalcom-core/src/typing/reify.rs` | `reify_type_form` | preserve lazy/nominal/weak-cache law; open record uses existing synthetic path |
-| `phalcom-core/src/typing/inspect.rs` | `display`, `equivalent` | add open-record display/children only when row reflection lands |
-| `phalcom-core/src/typing/overlay.rs` | `RuntimeOverlayTypeNode` | defer open-record construction until Spec03 constructor work |
-| `phalcom-core/src/typing/side_table.rs` | `MethodSemanticIndex` | reuse as one callable witness source; do not copy signatures to MethodObject |
-| `phalcom-core/src/heap/typing.rs` | `TypingObject`, `TypingPayload` | no redesign |
-| `phalcom-core/src/method/object.rs` | `MethodObject` | no full semantic signature field |
-| `phalcom-native-meta/*` | native semantic producers | future foreign/native extension lowers into same stable metadata system |
+| `telos-type-meta/src/validate.rs` | `validate_metadata_bundle` | supported-version range + v1/v2 feature rules + row validation |
+| `telos-type-meta/src/encode.rs` | `decode_metadata_json` | continue bounded direct decode while additive compatibility holds |
+| `telos-type-meta/src/fingerprint.rs` | fingerprint builder/tags | add distinct tags for `RecordRow`/open record/scoped row tail |
+| `telos-semantic/src/metadata/export.rs` | `MetadataExporter` | export row kind/open records from published Spec-05 row semantics |
+| `telos-semantic/tests/metadata_export.rs` | current determinism/lambda/generic tests | add row/v1-v2 compatibility cases |
+| `telos-semantic/src/types/kind.rs` | `KindData` | Spec-05 owner adds `RecordRow`; 02.5 consumes it |
+| `telos-semantic/src/types/store.rs` | `TypeData::Record` | Spec-05 owner may refactor to row-backed representation; 02.5 must adapt exporter, not dictate duplicate semantics |
+| `telos-core/src/typing/capability.rs` | `ValidateRuntimeValues` | preserve as explicit capability; no profile auto-grant |
+| `telos-core/src/typing/context.rs` | `TypingContextData` | no ambient generic/row evidence; later validation policy only if Spec03 needs it |
+| `telos-core/src/typing/validation.rs` | new | central explicit shallow/deep runtime validation engine when C7 begins |
+| `telos-core/src/typing/loader.rs` | `load_metadata_bundle` | accept validated supported v1/v2; negotiate row support |
+| `telos-core/src/typing/registry.rs` | `RuntimeTypingRegistry` | no architectural redesign |
+| `telos-core/src/typing/reify.rs` | `reify_type_form` | preserve lazy/nominal/weak-cache law; open record uses existing synthetic path |
+| `telos-core/src/typing/inspect.rs` | `display`, `equivalent` | add open-record display/children only when row reflection lands |
+| `telos-core/src/typing/overlay.rs` | `RuntimeOverlayTypeNode` | defer open-record construction until Spec03 constructor work |
+| `telos-core/src/typing/side_table.rs` | `MethodSemanticIndex` | reuse as one callable witness source; do not copy signatures to MethodObject |
+| `telos-core/src/heap/typing.rs` | `TypingObject`, `TypingPayload` | no redesign |
+| `telos-core/src/method/object.rs` | `MethodObject` | no full semantic signature field |
+| `telos-native-meta/*` | native semantic producers | future foreign/native extension lowers into same stable metadata system |
 
 ---
 
@@ -2037,12 +2037,12 @@ PROV-5       no runtime advisory fact is promoted into compiler semantic authori
 The exact commands may evolve with the active implementation, but the minimum intended sequence is:
 
 ```bash
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-semantic --test metadata_export
-cargo test -p phalcom-semantic --test spec01_5_invariants
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --test invariants
-cargo test -p phalcom-core
+cargo test -p telos-type-meta
+cargo test -p telos-semantic --test metadata_export
+cargo test -p telos-semantic --test spec01_5_invariants
+cargo test -p telos-semantic
+cargo test -p telos-core --test invariants
+cargo test -p telos-core
 cargo test --workspace
 cargo fmt --all -- --check
 git diff --check
@@ -2347,7 +2347,7 @@ The implementation agent should also be explicitly told that the active implemen
 Repository snapshot used for this specification:
 
 ```text
-aureat/phalcom-lang
+aureat/telos-lang
 commit fbfef8dce1fee187c2420ec0649d30292f15d2db
 "Align language semantics across parser, compiler, runtime, and LSP"
 ```
@@ -2355,101 +2355,101 @@ commit fbfef8dce1fee187c2420ec0649d30292f15d2db
 Primary inspected implementation anchors:
 
 ```text
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
   TypeNodeId
   RecordFieldRef
   CallableTypeRef
   TypeNode
   TypeNodeEntry
 
-phalcom-type-meta/src/scoped_type.rs
+telos-type-meta/src/scoped_type.rs
   ScopedTypeNode
   TypeLambdaRef
 
-phalcom-type-meta/src/generic.rs
+telos-type-meta/src/generic.rs
   StableTypeParameterRef
   TypeParameterRecord
   GenericSignatureRecord
   GenericConstraintRef
 
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
   TYPE_METADATA_SCHEMA_VERSION
   SEMANTIC_MODEL_VERSION
   MetadataProfile
   MetadataFeatures
 
-phalcom-type-meta/src/bundle.rs
+telos-type-meta/src/bundle.rs
   SemanticMetadataBundle
   MetadataExtensionSection
   RuntimeTypeFormRoot
   TypeUseRecord
 
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/validate.rs
   ValidationLimits
   MetadataValidationError
   validate_metadata_bundle
 
-phalcom-type-meta/src/encode.rs
+telos-type-meta/src/encode.rs
   encode_metadata_json
   decode_metadata_json
 
-phalcom-semantic/src/types/kind.rs
+telos-semantic/src/types/kind.rs
   KindData
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
   TypeData
   TypeStore
   TypeData::Record
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
   TypeParameterData
   TypeTerm
   GenericConstraint
   GenericSignature
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
   MetadataExporter
 
-phalcom-semantic/tests/metadata_export.rs
+telos-semantic/tests/metadata_export.rs
   test_metadata_fresh_store_determinism
   test_metadata_lambda_alpha_equivalence
   test_metadata_generic_signature_and_supertype_template_export
 
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
   CompiledProgram::semantic_metadata
 
-phalcom-core/src/typing/capability.rs
+telos-core/src/typing/capability.rs
   TypingCapability::ValidateRuntimeValues
   TypingCapabilities::for_profile
 
-phalcom-core/src/typing/context.rs
+telos-core/src/typing/context.rs
   TypingContextData
 
-phalcom-core/src/typing/overlay.rs
+telos-core/src/typing/overlay.rs
   RuntimeTypingOverlay
   RuntimeOverlayKindNode
   RuntimeOverlayTypeNode
 
-phalcom-core/src/typing/loader.rs
+telos-core/src/typing/loader.rs
   LoadedSemanticMetadata
   RuntimeNominalBindingTable
   load_metadata_bundle
 
-phalcom-core/src/typing/registry.rs
+telos-core/src/typing/registry.rs
   RuntimeTypingRegistry
 
-phalcom-core/src/typing/reify.rs
+telos-core/src/typing/reify.rs
   reify_type_form
 
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/inspect.rs
   children
   display
   equivalent
 
-phalcom-core/src/typing/side_table.rs
+telos-core/src/typing/side_table.rs
   MethodSemanticIndex
 
-phalcom-core/src/heap/typing.rs
+telos-core/src/heap/typing.rs
   TypingObject
   TypingPayload
 ```
@@ -2477,7 +2477,7 @@ After the relevant gates land, the intended system is:
                               | publish only canonical facts
                               v
                     +-----------------------+
-                    | phalcom-type-meta     |
+                    | telos-type-meta     |
                     |                       |
                     | schema v1:            |
                     | Type / arrows         |

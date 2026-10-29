@@ -7,7 +7,7 @@
 **Completion:** `IMPLEMENTED`  
 **Verification:** `FOCUSED_TESTED`  
 **Date:** 2026-10-14  
-**Working Directory:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`  
+**Working Directory:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`  
 **Branch:** `perf/universe-characterization`  
 
 ---
@@ -47,6 +47,6 @@ All tasks P6.T0 through P6.T13 are complete, implemented, and focused-tested.
 The next plan is `PERF003.C2.P7` (".telosc Container Schema + Persisted Semantic Compiler Image"):
 - **Primary Objective:** Define and implement the `.telosc` binary container format and serialization/deserialization for the canonical compiler image.
 - **Established Authority:**
-  - `CanonicalCompilerImageView` in `phalcom-core::modules::canonical_universe` provides the authoritative view composing `CanonicalUniverseFormalImage`, `RuntimePublic` metadata bundle, and `CanonicalCompatibilityIdentity`.
+  - `CanonicalCompilerImageView` in `telos-core::modules::canonical_universe` provides the authoritative view composing `CanonicalUniverseFormalImage`, `RuntimePublic` metadata bundle, and `CanonicalCompatibilityIdentity`.
   - P5 established `CanonicalPersistenceClass`, `CANONICAL_PERSISTENCE_INVENTORY`, and query persistence classification (`canonical_query_persistence`).
   - P6 established that once the canonical image is loaded, user module compilation operates in $O(\text{local})$ complexity with zero canonical scans.

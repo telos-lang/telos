@@ -5,14 +5,14 @@
 **Confidence:** High for source-level loss of environment binding and typed-tail substitution; downstream source-program impact unverified  
 **Status:** Source-confirmed incomplete materialization; direct API and end-to-end fixtures pending  
 **Audit slice:** 2026-10-12, continuation / canonical record-row specialization  
-**Repository/revision:** `aureat/phalcom-lang`, `main`, source consistent with GitHub index commit `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`.
+**Repository/revision:** `aureat/telos-lang`, `main`, source consistent with GitHub index commit `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`.
 
 ## 1. Ownership, scope, consumers
 
-- `phalcom-semantic/src/types/environment.rs`: `TypeEnvironment::bind_row`, `to_generic_instantiation`, `TypeView::materialize`, and `materialize_view` Record arm; specifically lines 14–72, 95–108, 224–240.
-- `phalcom-semantic/src/types/instantiation.rs`: `materialize_type_inner`, `materialize_row`, `materialize_row_tail`, lines 185–187 and 347–405.
-- `phalcom-semantic/src/types/row.rs`: canonical `RecordRowTail` and `AnonymousRecordRemainder` variants, lines 16–46 and 87–100.
-- Control path: `phalcom-semantic/src/types/substitution.rs::apply_record_row_with_arena`, around lines 207–245, explicitly traverses `AnonymousRecordRemainder::{Unconstrained,Typed}` payloads.
+- `telos-semantic/src/types/environment.rs`: `TypeEnvironment::bind_row`, `to_generic_instantiation`, `TypeView::materialize`, and `materialize_view` Record arm; specifically lines 14–72, 95–108, 224–240.
+- `telos-semantic/src/types/instantiation.rs`: `materialize_type_inner`, `materialize_row`, `materialize_row_tail`, lines 185–187 and 347–405.
+- `telos-semantic/src/types/row.rs`: canonical `RecordRowTail` and `AnonymousRecordRemainder` variants, lines 16–46 and 87–100.
+- Control path: `telos-semantic/src/types/substitution.rs::apply_record_row_with_arena`, around lines 207–245, explicitly traverses `AnonymousRecordRemainder::{Unconstrained,Typed}` payloads.
 - Potential consumers of `TypeView::materialize`: checker member signatures, traits/implementation specialization, callable dispatch, inherited member contexts. Concrete row-tail entrypoint reachability through these consumers remains to be isolated. `TypeView::materialize_checked` is publicly exposed but no production call other than the definition was found in the indexed search; do not assert it is used in compiler production.
 
 ## 2. Contract

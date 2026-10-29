@@ -4,7 +4,7 @@ Status: **landed** · Unit: U-PRIM-ABI (Tier 2) · Spec: [performance.md §4 Tie
 
 ## The cost
 
-`VM::call_method`'s `Primitive` arm (`phalcom-core/src/vm/send.rs`) built the
+`VM::call_method`'s `Primitive` arm (`telos-core/src/vm/send.rs`) built the
 primitive's argument slice with `self.stack[receiver_idx + 1..].to_vec()` — a
 fresh heap `Vec` **per send**. The primitive path pushes no `CallFrame` (only the
 `Closure` arm does), so this `to_vec()` was the *only* per-send heap allocation on
@@ -46,13 +46,13 @@ arithmetic send wall-time.
 
 ## Verification
 
-- **Zero golden diff.** `cargo test -p phalcom-core` — 39/41 lang+invariant tests
+- **Zero golden diff.** `cargo test -p telos-core` — 39/41 lang+invariant tests
   pass; the 2 failures (`indexing`, `indexing_negative`) are pre-existing on clean
   HEAD (a concurrent `[]`-subscript parse WIP) and are a *parse* error a
   `vm/send.rs` edit cannot cause.
-- `cargo build` + `cargo clippy -p phalcom-core` clean on the changed lines (no new
+- `cargo build` + `cargo clippy -p telos-core` clean on the changed lines (no new
   warnings from `send.rs`).
-- Write-set: one runtime file, `phalcom-core/src/vm/send.rs`. No new dependency.
+- Write-set: one runtime file, `telos-core/src/vm/send.rs`. No new dependency.
 
 ## Scope decision
 

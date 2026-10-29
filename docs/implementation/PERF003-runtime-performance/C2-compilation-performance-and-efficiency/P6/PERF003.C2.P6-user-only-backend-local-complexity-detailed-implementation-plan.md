@@ -4,7 +4,7 @@
 **Program:** `PERF003`  
 **Checkpoint:** `PERF003.C2`  
 **Normalized plan:** `PERF003.C2.P6`  
-**Repository:** `aureat/phalcom-lang` (`phalcom`)  
+**Repository:** `aureat/telos-lang` (`telos`)  
 **Target branch:** `perf/universe-characterization`  
 **Prepared:** 2026-10-13  
 **Plan status:** `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`
@@ -112,10 +112,10 @@ O(callables × source occurrences)
 The main source changes belong in:
 
 ```text
-phalcom-semantic
+telos-semantic
     authoritative semantic indexes and exact lookup APIs
 
-phalcom-core
+telos-core
     compiler/backend consumption of those indexed APIs
 
 telos-observability
@@ -241,7 +241,7 @@ The following residual patterns are present in the audited source and must be re
 Owner:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
 ProgramCompiler::project_analyzed_inner
 ```
 
@@ -265,7 +265,7 @@ This makes module selection depend on the size of the entire analysis table.
 Owner:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 build_module_lowering_semantics_with_runtime_types_calls_and_conditional_calls
 ```
 
@@ -363,7 +363,7 @@ O(callables × occurrences)
 Audited helper:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 trait_default_requirement_slots
 ```
 
@@ -384,7 +384,7 @@ and `project_trait_invocation_spec` calls it again.
 Audited helper:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
 inherent_impl_domain_for_callable
 ```
 
@@ -579,26 +579,26 @@ Because P5 is still underway, the implementation must explicitly avoid conflicti
 ## 8.1 Primary semantic files
 
 ```text
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
 
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/enum_semantics.rs
 
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/derived_conformance.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/derived_conformance.rs
 
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/occurrence.rs
 ```
 
 Possible new semantic table/index files only if justified after P5:
 
 ```text
-phalcom-semantic/src/callable_analysis_table.rs
-phalcom-semantic/src/callable_definition_table.rs
+telos-semantic/src/callable_analysis_table.rs
+telos-semantic/src/callable_definition_table.rs
 ```
 
 or a narrowly scoped internal secondary-index helper.
@@ -606,14 +606,14 @@ or a narrowly scoped internal secondary-index helper.
 ## 8.2 Primary core files
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Potential test registration:
 
 ```text
-phalcom-core/tests/core/mod.rs
+telos-core/tests/core/mod.rs
 ```
 
 ## 8.3 Observability
@@ -793,8 +793,8 @@ Make residual scans measurable before replacing them.
 
 ```text
 telos-observability/src/metric.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ## Required counters
@@ -1072,7 +1072,7 @@ pub struct CallableAnalysisTable {
 Possible location:
 
 ```text
-phalcom-semantic/src/callable_analysis_table.rs
+telos-semantic/src/callable_analysis_table.rs
 ```
 
 or a semantically appropriate existing module.
@@ -1128,7 +1128,7 @@ A read-only `Deref` is permissible only as a temporary compatibility aid and sho
 Audit every current mutation in:
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
 ```
 
 including:
@@ -1181,7 +1181,7 @@ pub struct CallableDefinitionTable {
 Likely semantic owner:
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
 ```
 
 Required API:
@@ -1286,7 +1286,7 @@ This task must be implemented directly on top of P5-final parent-aware tables if
 Primary file:
 
 ```text
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/declarations.rs
 ```
 
 Audited current table owns:
@@ -1356,7 +1356,7 @@ intrinsic projection registration where declaration membership changes
 Primary file:
 
 ```text
-phalcom-semantic/src/data_semantics.rs
+telos-semantic/src/data_semantics.rs
 ```
 
 Add:
@@ -1394,7 +1394,7 @@ parent/local composition
 Primary file:
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
 ```
 
 Add:
@@ -1705,7 +1705,7 @@ Replace global trait-slot reconstruction with trait-local semantic data.
 ## Primary file
 
 ```text
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
 ```
 
 ## Current authority
@@ -1867,7 +1867,7 @@ Replace exact-identity global scans with exact semantic indexes.
 Primary file:
 
 ```text
-phalcom-semantic/src/dispatch.rs
+telos-semantic/src/dispatch.rs
 SurfaceDispatchResolver
 ```
 
@@ -2042,8 +2042,8 @@ After the major indexes exist, remove remaining whole-world scans rather than as
 Audit:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 and lowering helpers directly called from them.
@@ -2202,13 +2202,13 @@ Prevent hardware speedups from masking algorithmic regressions.
 Create:
 
 ```text
-phalcom-core/tests/core/compiler/backend_locality.rs
+telos-core/tests/core/compiler/backend_locality.rs
 ```
 
 Register in:
 
 ```text
-phalcom-core/tests/core/mod.rs
+telos-core/tests/core/mod.rs
 ```
 
 Recommended module name:
@@ -2223,13 +2223,13 @@ mod compiler_backend_locality;
 Use focused unit tests in owning semantic modules and, where cross-revision behavior matters, add:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/backend_indexes.rs
+telos-semantic/tests/semantic/incremental/backend_indexes.rs
 ```
 
 Register in:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 ---
@@ -2351,15 +2351,15 @@ Run focused filters in the existing test binaries.
 Examples:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic backend_index
-cargo test -p phalcom-semantic --test semantic traits
-cargo test -p phalcom-semantic --test semantic source_index
-cargo test -p phalcom-semantic --test semantic derived_conformance
+cargo test -p telos-semantic --test semantic backend_index
+cargo test -p telos-semantic --test semantic traits
+cargo test -p telos-semantic --test semantic source_index
+cargo test -p telos-semantic --test semantic derived_conformance
 
-cargo test -p phalcom-core --test core backend_locality
-cargo test -p phalcom-core --test core semantic_boundary
-cargo test -p phalcom-core --test core declaration_dispatch
-cargo test -p phalcom-core --test core product_optimization
+cargo test -p telos-core --test core backend_locality
+cargo test -p telos-core --test core semantic_boundary
+cargo test -p telos-core --test core declaration_dispatch
+cargo test -p telos-core --test core product_optimization
 ```
 
 Use actual test function/module filters after implementation; do not assume a filter that selects zero tests is a pass.
@@ -2377,8 +2377,8 @@ At minimum:
 
 ```sh
 cargo check -p telos-observability
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core --features perf-observability
+cargo check -p telos-semantic
+cargo check -p telos-core --features perf-observability
 ```
 
 Run standard workspace checks required by repository policy before closure.
@@ -3374,18 +3374,18 @@ Use actual repository test filters and verify nonzero selected tests.
 
 ```sh
 cargo check -p telos-observability
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core --features perf-observability
+cargo check -p telos-semantic
+cargo check -p telos-core --features perf-observability
 
-cargo test -p phalcom-semantic --test semantic backend_index
-cargo test -p phalcom-semantic --test semantic source_index
-cargo test -p phalcom-semantic --test semantic traits
-cargo test -p phalcom-semantic --test semantic derived_conformance
+cargo test -p telos-semantic --test semantic backend_index
+cargo test -p telos-semantic --test semantic source_index
+cargo test -p telos-semantic --test semantic traits
+cargo test -p telos-semantic --test semantic derived_conformance
 
-cargo test -p phalcom-core --test core backend_locality
-cargo test -p phalcom-core --test core semantic_boundary
-cargo test -p phalcom-core --test core declaration_dispatch
-cargo test -p phalcom-core --test core product_optimization
+cargo test -p telos-core --test core backend_locality
+cargo test -p telos-core --test core semantic_boundary
+cargo test -p telos-core --test core declaration_dispatch
+cargo test -p telos-core --test core product_optimization
 
 cargo fmt --all -- --check
 ```

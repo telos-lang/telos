@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.kind`
+# Telos Type Algebra Registry — `type.kind`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.kind`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the foundational well-kindedness laws of the Phalcom type system.
+This file defines the foundational well-kindedness laws of the Telos type system.
 
 Kinds determine which type-level entities may appear where, which arguments may be supplied to type constructors, and which semantic relations are well formed. The subtype solver must never be used as a fallback mechanism for deciding an ill-kinded expression.
 
@@ -16,7 +16,7 @@ This specification does not require a separate metakind tower for `Type`. Instea
 
 The conceptual notation used here is:
 
-```phalcom
+```telos
 kind(X)          // the kind of X
 F<A>             // type-level application
 K1 -> K2         // constructor kind
@@ -29,7 +29,7 @@ illFormed(E)     // E must be rejected before semantic solving
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0050)
 @name(type.kind.unique)
 KindUnique<X, K1, K2> {
@@ -192,7 +192,7 @@ K1 -> (K2 -> K3)
 
 Supplying all required arguments to a multi-argument constructor produces the constructor's result kind.
 
-`F<A, B>` is conceptual notation for full application; an implementation may internally represent it as nested application if Phalcom's type-constructor model is curried.
+`F<A, B>` is conceptual notation for full application; an implementation may internally represent it as nested application if Telos's type-constructor model is curried.
 
 **Kind:** Semantic law  
 **Depends on:** T0054, T0056
@@ -201,7 +201,7 @@ Supplying all required arguments to a multi-argument constructor produces the co
 
 A variadic type constructor accepts a pack whose element kinds match the constructor's variadic input kind and produces the declared result kind.
 
-This law is generic variadic-application notation. Concrete Phalcom variadic
+This law is generic variadic-application notation. Concrete Telos variadic
 lanes and their distinct kind domains are defined in
 [`type-level-domains.md`](../../type-level-domains.md): `*Ts` uses
 `TypePack`, `**Ls` uses `LabeledTypePack` (or the context-specific
@@ -224,7 +224,7 @@ This does not require an implementation to evaluate both kinds before every equa
 
 The ordinary `<:` relation is defined over proper types. Both operands must therefore have kind `Type`.
 
-Higher-kinded constructor variance or constructor-level relations, if Phalcom later supports them, must be specified explicitly rather than being smuggled through ordinary proper-type subtyping.
+Higher-kinded constructor variance or constructor-level relations, if Telos later supports them, must be specified explicitly rather than being smuggled through ordinary proper-type subtyping.
 
 **Kind:** Well-formedness invariant  
 **Depends on:** T0050
@@ -239,7 +239,7 @@ This file does not yet define:
 - generic constructor injectivity
 - associated-type projection kinds
 - type-function reduction
-- higher-kinded subtyping, if Phalcom ever introduces it
+- higher-kinded subtyping, if Telos ever introduces it
 
 The current ownership boundary is:
 

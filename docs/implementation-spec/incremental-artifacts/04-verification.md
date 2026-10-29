@@ -9,7 +9,7 @@ counts or key sets from `BuildReport`. No test asserts wall-clock time.
 Small packages, not the Universe, carry most cases:
 
 ```text
-phalcom-core/tests/fixtures/incremental/
+telos-core/tests/fixtures/incremental/
 ├── lib_a/      types, a trait, a class with fields, two callables
 ├── lib_b/      imports lib_a types only
 └── app/        imports lib_b; calls into lib_a through lib_b
@@ -65,7 +65,7 @@ These touch the real Universe and run in a dedicated lane
 | UIC-02 | one body edit in one Universe module | `Incremental`; recomputed keys ⊆ that module's dependents; bytes equal `build --fresh` |
 | UIC-03 | public interface edit | downstream modules' products recomputed; bytes equal cold |
 | UIC-04 | lowering-only producer change | `Relowered`; bytes equal cold |
-| UIC-05 | source-denied load of the result | `PHALCOM_DENY_SOURCE_BOOTSTRAP=1` VM bootstrap succeeds |
+| UIC-05 | source-denied load of the result | `TELOS_DENY_SOURCE_BOOTSTRAP=1` VM bootstrap succeeds |
 | UIC-06 | 16 concurrent consumer processes on a stale artifact, non-strict | exactly one build; all load one generation |
 | UIC-07 | failed update (introduce a type error) | no publication; previous artifact loads |
 | UIC-08 | strict consumer on stale artifact | fails with the `ensure` command in the message |
@@ -74,7 +74,7 @@ These touch the real Universe and run in a dedicated lane
 
 | ID | Case | Expected |
 |---|---|---|
-| LS-01 | edit a Universe `.ph` body, `cargo build -v` | every workspace crate `Fresh` |
+| LS-01 | edit a Universe `.telos` body, `cargo build -v` | every workspace crate `Fresh` |
 | LS-02 | add a Universe module | discovered at run time; artifact refreshed by `ensure` |
 | LS-03 | `embedded` vs `live` binaries, same tree | identical `universe_source_digest`; identical `ensure` bytes |
 | LS-04 | toolchain publication with a `live` binary | refused |
@@ -84,8 +84,8 @@ These touch the real Universe and run in a dedicated lane
 | ID | Case | Expected |
 |---|---|---|
 | PF-01 | closure check | every workspace crate in the producer closure is assigned |
-| PF-02 | edit a test-only file in `phalcom-semantic` | no family changes |
-| PF-03 | edit `phalcom-core/src/compiler/*` | only `lowering` changes |
+| PF-02 | edit a test-only file in `telos-semantic` | no family changes |
+| PF-03 | edit `telos-core/src/compiler/*` | only `lowering` changes |
 | PF-04 | build twice from clean | identical `PRODUCER` constants (determinism, no paths) |
 
 ## Reproducibility and CI
@@ -93,7 +93,7 @@ These touch the real Universe and run in a dedicated lane
 - Reproducibility lane (CI, bounded): `build --fresh` from an empty state into
   a temp path; bytes equal the committed `artifacts/universe.telosc`. Replaces
   `committed_universe_artifact_is_current` in the ordinary lane.
-- Ordinary CI lane: `PHALCOM_UNIVERSE_SOURCE=embedded`, strict.
+- Ordinary CI lane: `TELOS_UNIVERSE_SOURCE=embedded`, strict.
 - Equivalence lane: fixture cases above plus UIC-02/03/04.
 
 ## What these tests do not cover

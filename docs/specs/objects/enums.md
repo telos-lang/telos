@@ -1,11 +1,11 @@
-# Phalcom Language Specification — Runtime Closed Sums and Cases
+# Telos Language Specification — Runtime Closed Sums and Cases
 
 ## Compatibility status
 
 The canonical runtime algebraic declaration form is `data`. A `data`
 declaration may define either a product or a closed sum. A sum-shaped `data`
 declaration owns its cases and exact-case semantics. The spelling `enum` is an
-ordinary identifier and is not a Phalcom declaration keyword. This document
+ordinary identifier and is not a Telos declaration keyword. This document
 owns closed-sum runtime behavior; it does not define a second algebraic declaration
 category. C4 static `Sum` / `Variant` / `Variants` reflection is owned by
 [Structural Sums](../structural-sums.md).
@@ -23,7 +23,7 @@ a distinct declaration category. The filename is retained for stable links.
 
 A `data` declaration with a sum body introduces a **nominal closed sum type**. The declaration defines the complete set of cases that constitute the sum. Each case has its own semantic identity and may carry a payload whose components form that case's product state.
 
-```phalcom
+```telos
 data Expression {
   Literal(_ value: Int)
   Add(_ left: Expression, _ right: Expression)
@@ -34,7 +34,7 @@ data Expression {
 
 A sum-shaped `data` declaration defines **which cases exist**. It does not define behavioral members inside the data body. Behavior is declared separately through implementation declarations.
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 
@@ -74,7 +74,7 @@ The closed-sum root may declare closed-case requirements and defaults through an
 
 A sum-shaped **data declaration** introduces a nominal closed-sum type and its complete set of cases.
 
-```phalcom
+```telos
 data Result<T, E> {
   Ok(_ value: T)
   Error(_ error: E)
@@ -104,7 +104,7 @@ The type introduced by the sum-shaped data declaration is the **closed-sum root 
 
 For:
 
-```phalcom
+```telos
 data Option<T> {
   Some(_ value: T)
   None
@@ -123,7 +123,7 @@ A **variant** is one alternative of an enum's closed sum.
 
 For:
 
-```phalcom
+```telos
 data Result<T, E> {
   Ok(_ value: T)
   Error(_ error: E)
@@ -142,7 +142,7 @@ A variant has stable semantic identity independent of:
 
 Two variants remain distinct even when they carry payloads of identical type and shape.
 
-```phalcom
+```telos
 data Token {
   Identifier(_ text: String)
   Keyword(_ text: String)
@@ -202,7 +202,7 @@ Closed-case behavior completeness is quantified over applicable exact cases. Thi
 The cases declared by a sum-shaped `data` declaration form the complete case
 set of that closed sum.
 
-```phalcom
+```telos
 data Direction {
   North
   South
@@ -222,7 +222,7 @@ The set of variants is therefore available to static reasoning such as exhaustiv
 
 ## Variant order and identity
 
-Source declaration order may be observable where another Phalcom specification explicitly assigns significance to it, such as reflection presentation or derived ordering policy.
+Source declaration order may be observable where another Telos specification explicitly assigns significance to it, such as reflection presentation or derived ordering policy.
 
 Variant semantic identity does not depend on a particular runtime discriminant value.
 
@@ -238,7 +238,7 @@ The source declaration must therefore not be interpreted as defining a stable AB
 
 A variant may carry a payload.
 
-```phalcom
+```telos
 data Expression {
   Literal(_ value: Int)
   Add(_ left: Expression, _ right: Expression)
@@ -295,11 +295,11 @@ Construction and pattern matching operate on logical component identity and argu
 A payload-bearing case is constructed through associated lookup on its
 sum-shaped `data` declaration.
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
-```phalcom
+```telos
 Result::Error(error)
 ```
 
@@ -315,19 +315,19 @@ Construction and callable reference are distinct operations.
 
 Construction:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
 Callable reference:
 
-```phalcom
+```telos
 &Option::Some(_)
 ```
 
 or, for a compatible variadic shape:
 
-```phalcom
+```telos
 &Option::Some(...)
 ```
 
@@ -355,13 +355,13 @@ Reflection may expose both where appropriate.
 
 ## Constructor evaluation order
 
-Argument expressions used to construct a variant follow ordinary Phalcom call-expression evaluation order.
+Argument expressions used to construct a variant follow ordinary Telos call-expression evaluation order.
 
 Physical payload layout must not reorder observable source evaluation.
 
 For example, if labeled arguments permit:
 
-```phalcom
+```telos
 Pairish::Case(
   second: side2(),
   first: side1(),
@@ -376,7 +376,7 @@ then `side2()` executes before `side1()` when that is the source evaluation orde
 
 A variant may carry no payload.
 
-```phalcom
+```telos
 data Option<T> {
   Some(_ value: T)
   None
@@ -404,9 +404,9 @@ The exact spelling and associated-reference behavior of nullary variant construc
 
 # Generic Enums
 
-Enums participate in the ordinary Phalcom generic type system.
+Enums participate in the ordinary Telos generic type system.
 
-```phalcom
+```telos
 data Result<T, E> {
   Ok(_ value: T)
   Error(_ error: E)
@@ -438,7 +438,7 @@ A generic argument cannot be silently replaced by `Dynamic`, erased to the bare 
 
 # Variant-Local Generics
 
-A variant may introduce generic parameters local to that variant where permitted by the Phalcom type system.
+A variant may introduce generic parameters local to that variant where permitted by the Telos type system.
 
 Variant-local generics participate in the exact-case type environment.
 
@@ -462,7 +462,7 @@ The exact declaration syntax and generic constraint grammar follow the general g
 
 # GADT and Result Specialization
 
-Phalcom enums may express variant-specific result specialization where supported by the type system.
+Telos enums may express variant-specific result specialization where supported by the type system.
 
 Such enums require exact-case reasoning that is stronger than ordinary tagged-union checking.
 
@@ -496,7 +496,7 @@ A variant pattern selects a specific variant and may bind payload components.
 
 Conceptually:
 
-```phalcom
+```telos
 match expression {
   Expression::Literal(value) => ...
   Expression::Add(left, right) => ...
@@ -549,7 +549,7 @@ The sum-shaped `data` declaration remains cases-only.
 
 For the root:
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 
@@ -561,7 +561,7 @@ impl Expression {
 
 For an exact case:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   evaluate -> Int {
     value
@@ -569,7 +569,7 @@ impl Expression::Literal(_) {
 }
 ```
 
-```phalcom
+```telos
 impl Expression::Add(_, _) {
   evaluate -> Int {
     left.evaluate + right.evaluate
@@ -589,13 +589,13 @@ An `impl` targeting the enum root is checked with `Self` denoting the enum-root 
 
 An `impl` targeting an exact case is checked with `Self` denoting that exact-case target. The exact case's payload components participate in ordinary implicit-receiver member lookup inside the implementation body. Thus, for:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   evaluate -> Int { value }
 }
 ```
 
-`value` denotes the `Literal` case's payload component on `self`; it is not a new lexical variable introduced by the `impl` header. The same component remains accessible through the ordinary explicit receiver form where that form is permitted by Phalcom member syntax.
+`value` denotes the `Literal` case's payload component on `self`; it is not a new lexical variable introduced by the `impl` header. The same component remains accessible through the ordinary explicit receiver form where that form is permitted by Telos member syntax.
 
 Variant-local generic parameters and GADT refinements that belong to the exact case are in the implementation's case type environment.
 
@@ -611,7 +611,7 @@ Variant-local generic parameters and GADT refinements that belong to the exact c
 
 An inherent implementation targeting the enum root declares behavior on the root type.
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
   precedence -> Int { 100 }
@@ -628,7 +628,7 @@ Exact-case behavior that corresponds to that root member participates in closed-
 
 A root behavior declaration without a body is a **closed enum root requirement**.
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 }
@@ -648,7 +648,7 @@ A root requirement is not a trait requirement and does not create a reusable con
 
 A root behavior declaration with a body is a **root default implementation**.
 
-```phalcom
+```telos
 impl Expression {
   precedence -> Int {
     100
@@ -687,13 +687,13 @@ The exact-case callables may witness the root requirement, but they are not the 
 
 An implementation may target a specific variant shape.
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   ...
 }
 ```
 
-```phalcom
+```telos
 impl Expression::Add(_, _) {
   ...
 }
@@ -713,7 +713,7 @@ The implementation may declare behavior that:
 
 If the enum root declares:
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 }
@@ -721,7 +721,7 @@ impl Expression {
 
 then:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   evaluate -> Int {
     value
@@ -739,7 +739,7 @@ A missing witness makes the enum's behavioral contract incomplete and is a stati
 
 If the root declares a default:
 
-```phalcom
+```telos
 impl Expression {
   precedence -> Int {
     100
@@ -749,7 +749,7 @@ impl Expression {
 
 an exact case may provide its own implementation:
 
-```phalcom
+```telos
 impl Expression::Add(_, _) {
   precedence -> Int {
     10
@@ -765,7 +765,7 @@ Other exact cases continue to use the root default unless they provide their own
 
 An exact-case implementation may declare behavior absent from the enum root.
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   literalValue {
     value
@@ -793,7 +793,7 @@ For every root requirement, each applicable exact case must provide a compatible
 
 Given:
 
-```phalcom
+```telos
 data Expression {
   Literal(_ value: Int)
   Add(_ left: Expression, _ right: Expression)
@@ -806,7 +806,7 @@ impl Expression {
 
 the behavioral definition is incomplete unless both exact cases have valid witnesses:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   evaluate -> Int { value }
 }
@@ -834,7 +834,7 @@ Compatibility is determined according to:
 - GADT result specialization;
 - any other requirements of the general callable type system.
 
-The selector rules remain those of ordinary Phalcom member identity.
+The selector rules remain those of ordinary Telos member identity.
 
 ## Specialize before checking
 
@@ -892,7 +892,7 @@ A case-only member is available only when static typing establishes the required
 
 For example:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   literalValue { value }
 }
@@ -920,7 +920,7 @@ Case-only behavior is not structural duck typing over the closed set of variants
 
 # Member Identity and Selector Rules
 
-Enum behavior uses the ordinary Phalcom selector model.
+Enum behavior uses the ordinary Telos selector model.
 
 Selector identity is determined by callable shape, including the language-defined combination of:
 
@@ -955,7 +955,7 @@ Closed enum contracts and traits solve different problems.
 
 An enum root requirement:
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 }
@@ -1161,7 +1161,7 @@ Runtime classes or payload values must not be used to reverse-engineer static ge
 
 # Reflection
 
-Where Phalcom reflection exposes enum semantics, it must preserve the distinctions defined by this specification.
+Where Telos reflection exposes enum semantics, it must preserve the distinctions defined by this specification.
 
 Reflection must be capable, through the broader reflection model, of distinguishing:
 
@@ -1337,7 +1337,7 @@ Trait conformance is independent of an enum's closed-case behavior contract. A r
 
 # Reserved and Separately Specified Questions
 
-The following matters are intentionally not settled by this document unless another Phalcom specification already defines them.
+The following matters are intentionally not settled by this document unless another Telos specification already defines them.
 
 ## Derived enum behavior
 

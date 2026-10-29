@@ -1,8 +1,8 @@
 # SC-2 — Static Verification and Repository Reconciliation Report
 
-**Project:** Phalcom  
+**Project:** Telos  
 **Date:** 2026-09-02
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified source baseline:** `main@c5916d14`
 **Commit:** `fix(semantic): satisfy SC-2 final lint gate`
 **Artifacts verified:**
@@ -64,40 +64,40 @@ cargo verification: not executed in this session
 The following current files were read from the pinned commit and used as implementation evidence:
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/body.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/body.rs
 
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/types/denotation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/types/denotation.rs
 
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 Current tests re-inspected:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/mod.rs
-phalcom-semantic/tests/semantic/foundations/bidirectional_calls.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/capabilities/mod.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/adts/mod.rs
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/generics.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/bidirectional_calls.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/capabilities/mod.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/adts/mod.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/generics.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 ---
@@ -347,8 +347,8 @@ SC-2 does not implement getter AST/signature changes. It only establishes the ze
 The following proposed create paths were checked against the pinned repository and do not currently exist:
 
 ```text
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
 ```
 
 The proposed test module locations follow the repository's current descriptive test organization (`foundations`, `capabilities`, `adts`, `incremental`) rather than implementation-part naming.
@@ -487,7 +487,7 @@ The deliverables are suitable as SC-2 implementation authority because they:
 All commands used `RUSTFLAGS=''` to neutralize repository-local incompatible flag injection.
 
 ```text
-phalcom-semantic check --tests                              PASS
+telos-semantic check --tests                              PASS
 receiver_specialization                                    6 passed
 generic_application                                        7 passed
 union_calls                                                6 passed
@@ -498,15 +498,15 @@ adts::constructors                                       13 passed
 adts::associated                                   15 passed, 5 GATED
 incremental::callable_dependencies                        12 passed
 incremental::checker_dependencies                         10 passed
-phalcom-semantic unit tests                                59 passed
-phalcom-semantic semantic integration                     969 passed, 48 ignored
+telos-semantic unit tests                                59 passed
+telos-semantic semantic integration                     969 passed, 48 ignored
 strict semantic clippy                                    PASS
 ```
 
 The monad conformance request was run with the libtest spelling `--nocapture`:
 
 ```text
-phalcom-core --test core monads                             35 passed
+telos-core --test core monads                             35 passed
 ```
 
 The user's literal `--no-capture` spelling is rejected by libtest as an unknown option; it does not represent a test failure.

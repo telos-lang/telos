@@ -13,12 +13,12 @@ branch: main
 
 ## Summary
 
-`LANG007.C4.P6` completes the static-phase control flow, structural iteration, pattern matching, and static proof predicates in `phalcom-semantic`. It satisfies the requirements of LANG007.C4 without fabricating synthetic types, without runtime Iterator dispatch in the static evaluator, and without diverging from the canonical semantic authority.
+`LANG007.C4.P6` completes the static-phase control flow, structural iteration, pattern matching, and static proof predicates in `telos-semantic`. It satisfies the requirements of LANG007.C4 without fabricating synthetic types, without runtime Iterator dispatch in the static evaluator, and without diverging from the canonical semantic authority.
 
 The implementation preserves the normative semantic layer separation:
 - **Canonical Match & Pattern Publication (T0, T1):** `CheckedStaticBody` and `CheckedStaticExpression` publish canonical `MatchResolutionIndex` and `PatternSiteResolutionIndex` from the ordinary checker without rediscovery.
 - **Static Structural Iteration Carrier (T2):** `StaticIterationLaneResolution` and `StaticIterationMode` track static `for` loop lanes, separating static structural iteration from runtime `ForIterationLaneResolution` / `Iterable` dispatch.
-- **Static Pattern Matching Engine (T3):** Implemented in `phalcom-semantic/src/static_eval/pattern.rs` via `match_pattern_against_value`, supporting `Wildcard`, `Binding`, `Char`, `Tuple`, `Variant` (with `VariantId` canonical equality), `Or`, `Record`, and `List` (with rest slices).
+- **Static Pattern Matching Engine (T3):** Implemented in `telos-semantic/src/static_eval/pattern.rs` via `match_pattern_against_value`, supporting `Wildcard`, `Binding`, `Char`, `Tuple`, `Variant` (with `VariantId` canonical equality), `Or`, `Record`, and `List` (with rest slices).
 - **Match Evaluator & Branch Proof Transport (T4, T5):** Evaluates `Expr::Match` with worklist items `AfterMatchScrutinee`, `TryMatchArm`, and `FinishMatchArm`. Branch proofs (`BranchProofEnvironment`) are pushed onto the evaluator's `active_branch_proofs` stack during arm execution and popped on exit. Untaken branches are never evaluated.
 - **Finite Structural For Execution (T6, T7, T8):** Unified via `StatementContainer`, supporting `PackValues`, `OrderedProductValues`, `OrderedProductTypes`, `UnorderedProductFields`, and `Sequence`. Implements linear-time cursor advancement, element pattern matching, optional `at i` index binding, and standard loop control flow (`break`, `continue`, `return`).
 - **Proof Predicates (T9, T10, T11, T12):** Published via `ProofPredicateResolutionIndex` and evaluated in `Expr::TypeForm`:
@@ -36,12 +36,12 @@ The implementation preserves the normative semantic layer separation:
 - Preserved fingerprinting and cold/incremental cache properties.
 
 ### T2: Static Structural Iteration Carrier & Checker Resolution
-- Implemented `phalcom-semantic/src/checker/static_iteration.rs` defining `StaticIterationLaneResolution`, `StaticIterationMode`, and `StaticIterationItemDomain`.
-- Updated `Statement::For` in `phalcom-semantic/src/checker/statement.rs` to branch on `EvaluationPhase::Static` and resolve structural lanes via `resolve_static_iteration_lane`.
+- Implemented `telos-semantic/src/checker/static_iteration.rs` defining `StaticIterationLaneResolution`, `StaticIterationMode`, and `StaticIterationItemDomain`.
+- Updated `Statement::For` in `telos-semantic/src/checker/statement.rs` to branch on `EvaluationPhase::Static` and resolve structural lanes via `resolve_static_iteration_lane`.
 - Added diagnostics for `static.iteration_not_structural` and `static.iteration_open_tail_not_finite`.
 
 ### T3: Static Pattern Matcher
-- Created `phalcom-semantic/src/static_eval/pattern.rs` with `match_pattern_against_value`.
+- Created `telos-semantic/src/static_eval/pattern.rs` with `match_pattern_against_value`.
 - Binds values to `BindingId`s and verifies canonical `VariantId`s, tuple arities, record fields, and slice prefixes.
 
 ### T4 & T5: Static Match Evaluation & Branch Proof Transport
@@ -60,7 +60,7 @@ The implementation preserves the normative semantic layer separation:
 - Integrates `ControlBoundary::Loop` so `break`, `continue`, and `return` execute with normative semantics.
 
 ### T9: Proof Predicate Products & Checker Analysis
-- Created `phalcom-semantic/src/checker/proof_predicate.rs` with `ProofPredicateKind` (`Equivalent`, `Subtype`, `Conforms`), `ProofPredicateResolution`, and `ProofPredicateResolutionIndex`.
+- Created `telos-semantic/src/checker/proof_predicate.rs` with `ProofPredicateKind` (`Equivalent`, `Subtype`, `Conforms`), `ProofPredicateResolution`, and `ProofPredicateResolutionIndex`.
 - Published index in `CheckingContext`, `CheckedStaticBody`, `CheckedStaticExpression`, and `EvaluatorBody`.
 - Analyzed `Equivalent<T1, T2>`, `Subtype<T1, T2>`, and `Conforms<T, Trait>` in `analyze_checked_proof_predicate` in `checker/expression.rs`, supporting both nominal types and trait references.
 
@@ -76,9 +76,9 @@ The implementation preserves the normative semantic layer separation:
 ## Verification Evidence
 
 1. **Compilation Check:**
-   - `RUSTFLAGS='' cargo check -p phalcom-semantic` passes with 0 errors and 0 warnings.
+   - `RUSTFLAGS='' cargo check -p telos-semantic` passes with 0 errors and 0 warnings.
 2. **Integration Suite:**
-   - `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture` passes (8/8 tests ok):
+   - `RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture` passes (8/8 tests ok):
      - `imported_static_body_alias_retains_canonical_const_identity`
      - `session_publishes_checked_static_body_with_stable_const_reads`
      - `static_return_control_propagates_to_root_and_stops_at_call_boundaries`
@@ -88,4 +88,4 @@ The implementation preserves the normative semantic layer separation:
      - `provider_const_type_change_invalidates_importing_checked_body`
      - `static_while_uses_loop_control_work_and_rejects_while_true_as_static_control`
 3. **ADT Matching Regression Suite:**
-   - `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching` passes (158 passed; 0 failed; 16 ignored gated).
+   - `RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching` passes (158 passed; 0 failed; 16 ignored gated).

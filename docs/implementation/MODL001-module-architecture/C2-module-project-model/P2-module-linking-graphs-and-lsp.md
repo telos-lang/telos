@@ -17,8 +17,8 @@ deferred_reason: null
 ## Static linking, dependency graphs, semantic cycles, live binding references, compiler integration, and LSP integration
 
 **Scope:** implementation work
-**Target:** Phalcom first-version static module/package/project system
-**Repository:** `aureat/phalcom-lang`
+**Target:** Telos first-version static module/package/project system
+**Repository:** `aureat/telos-lang`
 **Repository snapshot inspected:** `ed841918546610752ec0b1d3f7b1ffa6b2056006` (`main`)
 **Depends on:** Part I — syntax/projects/resolution/interfaces
 **Followed by:** Part III — runtime materialization/initialization/execution
@@ -77,7 +77,7 @@ The runtime in Part III receives no unresolved source import string.
 
 # 2. Ratified cycle model
 
-Phalcom must distinguish two fundamentally different forms of dependency.
+Telos must distinguish two fundamentally different forms of dependency.
 
 ## 2.1 Semantic/interface dependency
 
@@ -109,7 +109,7 @@ A runtime module dependency means:
 
 In v1, ordinary value-level:
 
-```phalcom
+```telos
 import M
 from M import x
 export x from M
@@ -173,7 +173,7 @@ If a linked-read runtime invariant sees an uninitialized target, that indicates 
 
 # 4. Graph model
 
-Extend `phalcom-modules/src/graph.rs` with explicit graph types.
+Extend `telos-modules/src/graph.rs` with explicit graph types.
 
 Do not use one `ImportEdge` structure for everything.
 
@@ -329,7 +329,7 @@ when both edges require eager initialized runtime modules.
 
 # 6. SCC processing
 
-Implement deterministic SCC computation in `phalcom-modules/src/graph.rs`.
+Implement deterministic SCC computation in `telos-modules/src/graph.rs`.
 
 Avoid a new graph dependency unless there is a compelling benchmarked reason; Tarjan's algorithm is small and O(V+E).
 
@@ -392,7 +392,7 @@ The protocol/constraint solver decides coherence/productivity/satisfiability.
 
 Always invalid:
 
-```phalcom
+```telos
 class A is b.B { }
 class B is a.A { }
 ```
@@ -484,12 +484,12 @@ This leaves future room for parallel initialization without changing correct pro
 
 # 10. Symbol identity and interface linking
 
-Add `phalcom-modules/src/linker.rs` in Part II.
+Add `telos-modules/src/linker.rs` in Part II.
 
 Extend crate layout:
 
 ```text
-phalcom-modules/src/
+telos-modules/src/
     linker.rs
     graph.rs
     interface.rs
@@ -555,7 +555,7 @@ one semantic symbol.
 
 The original design's “BindingCell” idea is correct, but the current runtime already provides a cheaper physical representation.
 
-`phalcom-core/src/heap/module.rs::ModuleObject` stores globals in stable append-only slots:
+`telos-core/src/heap/module.rs::ModuleObject` stores globals in stable append-only slots:
 
 ```rust
 globals: Vec<Value>
@@ -665,7 +665,7 @@ There is no assignment opcode/path for `Import`.
 
 Attempting:
 
-```phalcom
+```telos
 from .settings import mode
 mode = "other"
 ```
@@ -720,7 +720,7 @@ The bytecode carries no module path string and performs no filesystem or compila
 
 # 15. Remove compiler-emitted import execution
 
-File: `phalcom-core/src/compiler/lib/mod.rs`
+File: `telos-core/src/compiler/lib/mod.rs`
 
 Delete/replace:
 
@@ -813,18 +813,18 @@ Preserve existing specialized class diagnostics where required, but source truth
 
 # 17. Qualified static references
 
-The current `Compiler::resolve_superclass_key` in `phalcom-core/src/compiler/lib/mod.rs` resolves only:
+The current `Compiler::resolve_superclass_key` in `telos-core/src/compiler/lib/mod.rs` resolves only:
 
 ```text
 current module
 then core
 ```
 
-and the current LSP `build_module_surface` in `phalcom-lsp/src/semantic/surface.rs` assumes superclass `ClassId` is in the same module.
+and the current LSP `build_module_surface` in `telos-lsp/src/semantic/surface.rs` assumes superclass `ClassId` is in the same module.
 
 The target spec explicitly permits:
 
-```phalcom
+```telos
 import .base as base
 
 class Circle is base.Shape {
@@ -833,7 +833,7 @@ class Circle is base.Shape {
 
 Implement a static qualified reference AST.
 
-In `phalcom-ast/src/ast.rs` replace/extend `SuperclassRef` with:
+In `telos-ast/src/ast.rs` replace/extend `SuperclassRef` with:
 
 ```rust
 pub struct StaticSymbolRef {
@@ -990,7 +990,7 @@ No step 15 may discover a new import target. If it does, the interface/link phas
 
 Given:
 
-```phalcom
+```telos
 export Point as P from .point
 ```
 
@@ -1016,24 +1016,24 @@ At runtime, Part III maps both import/export to the same `BindingRef`.
 
 This design removes the eager-loading pathology from the original spec.
 
-Given root `package.ph`:
+Given root `.telos`:
 
-```phalcom
+```telos
 export Point from .point
 export Vector from .vector
 ```
 
 importing:
 
-```phalcom
+```telos
 import geometry.point
 ```
 
-does not even compile/initialize `geometry/package.ph` merely because it is an ancestor, except to the limited extent the resolver reads the static package exposure surface required for external path validation.
+does not even compile/initialize `geometry/.telos` merely because it is an ancestor, except to the limited extent the resolver reads the static package exposure surface required for external path validation.
 
 Importing:
 
-```phalcom
+```telos
 import geometry
 ```
 
@@ -1064,7 +1064,7 @@ Part III materializes a runtime export table containing only those names.
 
 This is how:
 
-```phalcom
+```telos
 module.privateGlobal
 ```
 
@@ -1076,7 +1076,7 @@ becomes inaccessible even though the module object internally owns that global s
 
 For an immutable known module alias:
 
-```phalcom
+```telos
 import .models as models
 
 const x = models.User
@@ -1212,7 +1212,7 @@ runtime SCC rejected before bytecode execution.
 
 Current file:
 
-`phalcom-lsp/src/semantic/module_graph.rs`
+`telos-lsp/src/semantic/module_graph.rs`
 
 currently:
 
@@ -1232,7 +1232,7 @@ pub struct LspModuleGraph {
 }
 ```
 
-Resolution comes from `phalcom-modules::ModuleResolver`.
+Resolution comes from `telos-modules::ModuleResolver`.
 
 When a source file appears/disappears:
 
@@ -1250,7 +1250,7 @@ Do not canonicalize each import independently inside the LSP.
 
 Current file:
 
-`phalcom-lsp/src/semantic/surface.rs`
+`telos-lsp/src/semantic/surface.rs`
 
 Extend `ModuleSurface` beyond classes:
 
@@ -1298,7 +1298,7 @@ pub struct UnresolvedClassSurface {
 
 Then semantic linking resolves:
 
-```phalcom
+```telos
 class Circle is base.Shape
 ```
 
@@ -1394,7 +1394,7 @@ Keep existing implicit core fallback for ordinary bare globals.
 
 Also reserve an explicit resolver root:
 
-```phalcom
+```telos
 import core
 ```
 
@@ -1417,7 +1417,7 @@ Recommended:
 - `Box<str>`/`Arc<str>` for retained names rather than repeated `String` clones;
 - immutable `Arc<LinkedModuleInterface>` in caches;
 - avoid cloning whole ASTs; retain `Arc<Program>` or source-index references;
-- do not put `ObjRef` in `phalcom-modules`.
+- do not put `ObjRef` in `telos-modules`.
 
 At the core boundary, convert semantic names into the existing `Interner::Symbol` once per module compilation.
 
@@ -1428,7 +1428,7 @@ At the core boundary, convert semantic names into the existing `Interner::Symbol
 Create a core-side artifact, preferably in a new subsystem:
 
 ```text
-phalcom-core/src/modules/
+telos-core/src/modules/
 ├── mod.rs
 ├── compile.rs
 ├── artifact.rs
@@ -1468,7 +1468,7 @@ After migration, no import target path belongs in a `Chunk` constant pool.
 Search/verify:
 
 ```bash
-rg 'Bytecode::Import|import_module|resolve_import_path' phalcom-core
+rg 'Bytecode::Import|import_module|resolve_import_path' telos-core
 ```
 
 Expected after Part II/III completion:
@@ -1486,19 +1486,19 @@ This is a measurable simplification of the interpreter dispatch loop.
 
 For:
 
-```phalcom
-// settings.ph
+```telos
+// settings.telos
 let mode = "development"
 export mode
 ```
 
-```phalcom
-// facade/package.ph
+```telos
+// facade/.telos
 export mode from .settings
 ```
 
-```phalcom
-// app.ph
+```telos
+// app.telos
 from facade import mode
 ```
 
@@ -1516,7 +1516,7 @@ app linked read BindingRef
 
 When `settings` writes:
 
-```phalcom
+```telos
 mode = "production"
 ```
 
@@ -1530,7 +1530,7 @@ No module in the chain copies the `Value`.
 
 For:
 
-```phalcom
+```telos
 import .point as point
 export point
 ```
@@ -1555,7 +1555,7 @@ The package does not synthesize a child-module object member merely because the 
 Add a dedicated crate test suite:
 
 ```text
-phalcom-modules/tests/
+telos-modules/tests/
 ├── identity.rs
 ├── resolver.rs
 ├── interface.rs
@@ -1567,13 +1567,13 @@ phalcom-modules/tests/
 Add core tests:
 
 ```text
-phalcom-core/tests/modules_compile.rs
+telos-core/tests/modules_compile.rs
 ```
 
 Add LSP tests:
 
 ```text
-phalcom-lsp/tests/modules.rs
+telos-lsp/tests/modules.rs
 ```
 
 ## 39.1 Graph tests
@@ -1633,7 +1633,7 @@ Runtime-facing tests can land fully in Part III, but Part II should at least ass
 
 # 40. Migration of existing LSP performance machinery
 
-Do not throw away the current reverse/candidate-index architecture in `phalcom-lsp/src/semantic/module_graph.rs`.
+Do not throw away the current reverse/candidate-index architecture in `telos-lsp/src/semantic/module_graph.rs`.
 
 Preserve the useful idea:
 
@@ -1722,8 +1722,8 @@ L14. Compiler and LSP resolve qualified static symbols through the same linked i
 
 Files:
 
-- `phalcom-modules/src/graph.rs`
-- `phalcom-modules/tests/graph.rs`
+- `telos-modules/src/graph.rs`
+- `telos-modules/tests/graph.rs`
 
 Write SCC/DAG tests first.
 
@@ -1731,7 +1731,7 @@ Write SCC/DAG tests first.
 
 Files:
 
-- create `phalcom-modules/src/linker.rs`
+- create `telos-modules/src/linker.rs`
 - extend `interface.rs`
 - tests `linker.rs`
 
@@ -1751,9 +1751,9 @@ Tests must demonstrate a semantic cycle accepted while runtime cycle rejected.
 
 Files:
 
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-modules/src/linker.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-modules/src/linker.rs`
 - AST/parser tests.
 
 Then migrate superclass semantic resolution.
@@ -1762,11 +1762,11 @@ Then migrate superclass semantic resolution.
 
 Files:
 
-- create `phalcom-core/src/modules/mod.rs`
-- create `phalcom-core/src/modules/artifact.rs`
-- create `phalcom-core/src/modules/linkage.rs`
-- create `phalcom-core/src/modules/compile.rs`
-- modify `phalcom-core/src/lib.rs`
+- create `telos-core/src/modules/mod.rs`
+- create `telos-core/src/modules/artifact.rs`
+- create `telos-core/src/modules/linkage.rs`
+- create `telos-core/src/modules/compile.rs`
+- modify `telos-core/src/lib.rs`
 
 Produce `CompiledProgram` without changing runtime yet.
 
@@ -1774,9 +1774,9 @@ Produce `CompiledProgram` without changing runtime yet.
 
 Files:
 
-- `phalcom-core/src/compiler/lib/mod.rs`
-- `phalcom-core/src/compiler/lib/state.rs` if binding resolution belongs there
-- `phalcom-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/lib/mod.rs`
+- `telos-core/src/compiler/lib/state.rs` if binding resolution belongs there
+- `telos-core/src/compiler/lib/error.rs`
 
 Unify top-level binding metadata and seed imports before body compile.
 
@@ -1784,9 +1784,9 @@ Unify top-level binding metadata and seed imports before body compile.
 
 Files:
 
-- `phalcom-core/src/bytecode.rs`
+- `telos-core/src/bytecode.rs`
 - disassembler/opcode tests
-- `phalcom-core/src/vm/dispatch.rs` stub/handler for `GetLinked` completed in Part III.
+- `telos-core/src/vm/dispatch.rs` stub/handler for `GetLinked` completed in Part III.
 
 Delete compiler emission of `Import`.
 
@@ -1794,9 +1794,9 @@ Delete compiler emission of `Import`.
 
 Files:
 
-- `phalcom-core/src/compiler/lib/mod.rs`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
-- `phalcom-lsp/src/semantic/surface.rs`
+- `telos-core/src/compiler/lib/mod.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
+- `telos-lsp/src/semantic/surface.rs`
 - linker.
 
 Remove same-module-only LSP assumption.
@@ -1805,15 +1805,15 @@ Remove same-module-only LSP assumption.
 
 Files:
 
-- `phalcom-lsp/Cargo.toml`
-- `phalcom-lsp/src/semantic/ids.rs`
-- `phalcom-lsp/src/semantic/module_graph.rs`
-- `phalcom-lsp/src/semantic/engine.rs`
-- `phalcom-lsp/src/semantic/snapshot.rs`
-- `phalcom-lsp/src/semantic/mod.rs`
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-lsp/src/completion.rs`
-- `phalcom-lsp/src/inlay_hints.rs`
+- `telos-lsp/Cargo.toml`
+- `telos-lsp/src/semantic/ids.rs`
+- `telos-lsp/src/semantic/module_graph.rs`
+- `telos-lsp/src/semantic/engine.rs`
+- `telos-lsp/src/semantic/snapshot.rs`
+- `telos-lsp/src/semantic/mod.rs`
+- `telos-lsp/src/backend.rs`
+- `telos-lsp/src/completion.rs`
+- `telos-lsp/src/inlay_hints.rs`
 - tests.
 
 Replace every `ModuleId::from_uri` with document->module mapping.
@@ -1826,12 +1826,12 @@ At milestone boundaries:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy -p phalcom-modules --all-targets -- -D warnings
-cargo test -p phalcom-modules
-cargo test -p phalcom-ast
-cargo test -p phalcom-lsp
-cargo test -p phalcom-core --test integration
-cargo test -p phalcom-core --test lang
+cargo clippy -p telos-modules --all-targets -- -D warnings
+cargo test -p telos-modules
+cargo test -p telos-ast
+cargo test -p telos-lsp
+cargo test -p telos-core --test integration
+cargo test -p telos-core --test lang
 cargo test --workspace
 ```
 
@@ -1841,7 +1841,7 @@ Before claiming the removal complete:
 
 ```bash
 rg 'Bytecode::Import|compile_import|resolve_import_path|import_module' \
-  phalcom-core phalcom-lsp phalcom-ast
+  telos-core telos-lsp telos-ast
 ```
 
 Any remaining occurrence must be documentation/migration text or intentionally transitional code called out in the implementation PR.

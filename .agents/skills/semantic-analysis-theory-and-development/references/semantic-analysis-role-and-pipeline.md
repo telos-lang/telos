@@ -4,7 +4,7 @@
 
 Parsing answers “what source structure was written?” Runtime execution answers “what happened for this concrete run?” Semantic analysis sits between them and answers durable questions about program entities and conservative knowledge: which declaration a use denotes, which member a send may target, which control-flow paths can reach a program point, what values may flow through a binding, which facts depend on which modules/callables, and which explanations support those facts.
 
-For Phalcom this layer must be shared. The compiler, LSP, future checker, typed runner, linter, refactoring engine, optimizer, documentation/reflection tooling, and future prover should not each own a subtly different resolver or call graph. They may consume different **domains** over the same identities and control structure.
+For Telos this layer must be shared. The compiler, LSP, future checker, typed runner, linter, refactoring engine, optimizer, documentation/reflection tooling, and future prover should not each own a subtly different resolver or call graph. They may consume different **domains** over the same identities and control structure.
 
 The architecture should therefore separate three questions:
 
@@ -16,9 +16,9 @@ Those layers are related but not interchangeable.
 
 ## 2. Current repository anchor
 
-**CURRENT (inspected main around `61dae340...`, 2026-08-15):** `phalcom-lsp/src/semantic/` already embodies much of this decomposition. `ids.rs` defines module-qualified class/callable/field identities. `scope.rs` and occurrence machinery establish lexical meaning. `surface.rs` extracts source-visible class/member structure. `flow.rs` performs structured flow and emits local, field, parameter, call, return, and summary products. `facts.rs` defines `ValueShape`, `InferredValue`, confidence, provenance, and contribution-indexed parameter evidence. `engine.rs` owns mutable worker state and publishes coherent immutable snapshots.
+**CURRENT (inspected main around `61dae340...`, 2026-08-15):** `telos-lsp/src/semantic/` already embodies much of this decomposition. `ids.rs` defines module-qualified class/callable/field identities. `scope.rs` and occurrence machinery establish lexical meaning. `surface.rs` extracts source-visible class/member structure. `flow.rs` performs structured flow and emits local, field, parameter, call, return, and summary products. `facts.rs` defines `ValueShape`, `InferredValue`, confidence, provenance, and contribution-indexed parameter evidence. `engine.rs` owns mutable worker state and publishes coherent immutable snapshots.
 
-This is a useful present-day semantic substrate, but it remains **CURRENT LSP semantic infrastructure**, not proof that all future consumers should use the exact same concrete representation. In particular, `ValueShape` is explicitly advisory runtime-shape knowledge and is deliberately not the formal Phalcom type language.
+This is a useful present-day semantic substrate, but it remains **CURRENT LSP semantic infrastructure**, not proof that all future consumers should use the exact same concrete representation. In particular, `ValueShape` is explicitly advisory runtime-shape knowledge and is deliberately not the formal Telos type language.
 
 ## 3. A staged semantic pipeline
 
@@ -176,11 +176,11 @@ A declaration is identified by `(file, start, end)`. Editing a comment above it 
 
 Completion inference guesses that `x` is `String`; the checker later reuses this representation and rejects `x + 1`. A heuristic domain has silently become a correctness domain. Keep trust/domain tags explicit.
 
-## 10. Phalcom application example
+## 10. Telos application example
 
 Suppose:
 
-```phalcom
+```telos
 class Greeter {
   greet(name) { "hello " + name }
 }

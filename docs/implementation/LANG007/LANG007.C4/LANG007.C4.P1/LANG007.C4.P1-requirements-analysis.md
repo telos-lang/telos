@@ -1,7 +1,7 @@
 # LANG007.C4.P1 — Binding, Mutability, Field Lifecycle, and Corpus Cutover
 ## Implementation Requirements Analysis
 
-**Project:** Telos / `aureat/phalcom-lang`  
+**Project:** Telos / `aureat/telos-lang`  
 **Checkpoint:** LANG007.C4 — Structural / Static Upgrade  
 **Plan item:** C4.P1  
 **Repository baseline:** `main` @ `8c3a98aab41ed8631e9f8746a6b29984cf77581d`  
@@ -231,13 +231,13 @@ The audited HEAD is:
 Primary implementation paths:
 
 ```text
-phalcom-ast/src/
+telos-ast/src/
     ast.rs
     parser.rs
     token.rs
     lexer.rs
 
-phalcom-semantic/src/
+telos-semantic/src/
     checker/
         analysis.rs
         binding.rs
@@ -264,12 +264,12 @@ phalcom-semantic/src/
     metadata/export.rs
     presentation.rs
 
-phalcom-modules/src/
+telos-modules/src/
     interface.rs
     fingerprint.rs
     linker.rs / linked interface consumers
 
-phalcom-core/src/
+telos-core/src/
     compiler/lib/
         mod.rs
         scope.rs
@@ -292,19 +292,19 @@ phalcom-core/src/
         instance.rs
         upvalue.rs
 
-phalcom-lsp/src/
+telos-lsp/src/
     hover.rs
     semantic_tokens.rs
     completion.rs
     ...
 
-phalcom-repl/src/
+telos-repl/src/
     highlighter.rs
     completer.rs
     ...
 
-tools/vsphalcom/syntaxes/
-    phalcom.tmLanguage.json
+tools/vstelos/syntaxes/
+    telos.tmLanguage.json
 ```
 
 P1 also affects a broad source corpus and tests because the current spelling has the opposite mutability default.
@@ -1583,13 +1583,13 @@ Insert explicit `mut` declarations using an AST/layout-aware migration as descri
 
 GitHub code search at the audited revision reports:
 
-- 338 `.ph` files containing `"let "`;
-- 621 `.ph` files containing `"const "`;
-- 52 `.ph` files containing `"const _"`;
-- 0 `.ph` files containing the exact `"let mut "` sequence;
-- 0 `.ph` files containing the exact `"mut _"` sequence under that search form.
+- 338 `.telos` files containing `"let "`;
+- 621 `.telos` files containing `"const "`;
+- 52 `.telos` files containing `"const _"`;
+- 0 `.telos` files containing the exact `"let mut "` sequence;
+- 0 `.telos` files containing the exact `"mut _"` sequence under that search form.
 
-These are **file-match counts, not declaration counts**. They establish that the cutover is repository-wide and that new canonical spellings are effectively unused in the `.ph` corpus at this baseline.
+These are **file-match counts, not declaration counts**. They establish that the cutover is repository-wide and that new canonical spellings are effectively unused in the `.telos` corpus at this baseline.
 
 ### Requirement
 
@@ -1852,7 +1852,7 @@ Do not allocate an object per uninitialized binding.
 At minimum rerun:
 
 ```text
-phalcom-core VM benchmark suite
+telos-core VM benchmark suite
 compiler/parser benchmark suite if available
 semantic incremental/flow benchmarks
 ```
@@ -1947,7 +1947,7 @@ This ordering minimizes periods where source spelling and semantic meaning disag
 
 # 31. File-by-file change inventory
 
-## `phalcom-ast`
+## `telos-ast`
 
 ### `ast.rs`
 
@@ -1969,7 +1969,7 @@ This ordering minimizes periods where source spelling and semantic meaning disag
 - likely **no `Token::Mut` change**;
 - update keyword comments/tests only if needed.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 ### `checker/analysis.rs`
 
@@ -2033,7 +2033,7 @@ This ordering minimizes periods where source spelling and semantic meaning disag
 - field mutability is already exported;
 - update any binding/module representation only if P1 changes exported interface metadata.
 
-## `phalcom-modules`
+## `telos-modules`
 
 ### `interface.rs`
 
@@ -2046,7 +2046,7 @@ This ordering minimizes periods where source spelling and semantic meaning disag
 - preserve category;
 - reject/gate unsupported static materialization until P2 rather than lying.
 
-## `phalcom-core`
+## `telos-core`
 
 ### `compiler/lib/mod.rs`
 
@@ -2106,19 +2106,19 @@ If using recommended representation:
 
 ## Tooling
 
-### `phalcom-lsp`
+### `telos-lsp`
 
 - hover;
 - contextual semantic tokens;
 - completion/docs.
 
-### `phalcom-repl`
+### `telos-repl`
 
 - highlighter;
 - parser-completeness expectations;
 - completion/help.
 
-### `tools/vsphalcom`
+### `tools/vstelos`
 
 - TextMate fallback grammar.
 

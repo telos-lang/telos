@@ -1,6 +1,6 @@
-# Phalcom Unified Typing Integration — Repository-Grounded Patch-Grade Implementation Plan
+# Telos Unified Typing Integration — Repository-Grounded Patch-Grade Implementation Plan
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Program:** unify the existing `Either` and `monads` conformance packages into one cross-feature typing integration package, then land the first effectful typed-Expression GADT vertical test on top of that shared foundation.  
 **Plan preparation mode:** remote GitHub repository inspection only. The local working tree was not available to this planning session, so local uncommitted changes are **unknown** and must be checked by the implementing agent before any edit.  
 **Prepared against remote branch:** `main`  
@@ -18,18 +18,18 @@
 
 # 1. Implementation Program
 
-The current repository already has two strong but separate conformance packages under the single `phalcom-core` integration test target:
+The current repository already has two strong but separate conformance packages under the single `telos-core` integration test target:
 
 ```text
-phalcom-core/tests/core/either/
-phalcom-core/tests/core/monads/
+telos-core/tests/core/either/
+telos-core/tests/core/monads/
 ```
 
 They overlap substantially:
 
 - both define an `Either<L, R>` source-level ADT;
 - both own near-duplicate Rust fixture infrastructure;
-- both analyze ordinary Phalcom source through `phalcom-semantic`;
+- both analyze ordinary Telos source through `telos-semantic`;
 - both compile source through `ProgramCompiler` and execute it in the VM;
 - the monads suite already consumes `Either` as its concrete HKT/type-lambda specialization;
 - the newly proposed typed Expression GADT is intended to consume the same Monad contracts and the same `Either<String, _>` effect.
@@ -39,14 +39,14 @@ The program therefore creates one reusable integration ecosystem rather than thr
 The target package is:
 
 ```text
-phalcom-core/tests/core/typing_integration/
+telos-core/tests/core/typing_integration/
 ```
 
 Its purpose is:
 
-> Prove that independently implemented Phalcom typing features compose correctly through realistic source programs, while preserving focused sub-suites that make failures attributable.
+> Prove that independently implemented Telos typing features compose correctly through realistic source programs, while preserving focused sub-suites that make failures attributable.
 
-It is **not** intended to become a second implementation of the type system. Production semantic authority remains in `phalcom-semantic`.
+It is **not** intended to become a second implementation of the type system. Production semantic authority remains in `telos-semantic`.
 
 ---
 
@@ -59,7 +59,7 @@ It is **not** intended to become a second implementation of the type system. Pro
 | C2 | 5–8 | One canonical `Either` source and one shared semantic/VM fixture authority serve both sub-suites | hostile rejection probes; complete Either subtree; complete Monad subtree; duplicate-source/support negative searches | unified cross-feature scenario and docs deferred to C3 |
 | C3 | 9–10 | The unified package has one explicit law/documentation contract and one cross-feature semantic scenario using the same canonical `Either` through both direct and Monad paths | new integration semantic test; full `typing_integration::` suite; current-doc path audit | Expression GADT work deferred to C4 |
 | C4 | 11–15 | Typed `Expression<F,T>` composes GADT branch refinement, HKTs, higher-order callables, Monad specialization, type lambdas, and `Either<String,_>` execution | existing ownership-layer GADT proof suite; Expression semantic positives; hostile negatives; Expression VM tests; flagship cross-feature scenario | repository-wide delivery gates deferred to C5 |
-| C5 | 16–18 | Migration is complete, obsolete authorities are absent, all deferred delivery evidence is discharged | deletion searches; `phalcom-core` core target; format/check/workspace test/clippy gates | none |
+| C5 | 16–18 | Migration is complete, obsolete authorities are absent, all deferred delivery evidence is discharged | deletion searches; `telos-core` core target; format/check/workspace test/clippy gates | none |
 
 No checkpoint is complete merely because its edits exist. A checkpoint becomes `COMPLETE` only after the required evidence listed in its section passes.
 
@@ -69,7 +69,7 @@ No checkpoint is complete merely because its edits exist. A checkpoint becomes `
 
 ## 3.1 Test-target ownership
 
-`phalcom-core/Cargo.toml` disables Cargo autotests and explicitly defines:
+`telos-core/Cargo.toml` disables Cargo autotests and explicitly defines:
 
 ```toml
 [[test]]
@@ -77,7 +77,7 @@ name = "core"
 path = "tests/core/mod.rs"
 ```
 
-Therefore `phalcom-core/tests/core/mod.rs` is the registration root for this program. This work does **not** create a new Cargo test target.
+Therefore `telos-core/tests/core/mod.rs` is the registration root for this program. This work does **not** create a new Cargo test target.
 
 Current registration at the inspected revision is:
 
@@ -101,7 +101,7 @@ mod typing_integration;
 The fixture in both packages calls:
 
 ```rust
-phalcom_semantic::analyze_single_module(...)
+telos_semantic::analyze_single_module(...)
 ```
 
 and retains the resulting `SemanticAnalysis` / snapshot. The snapshot and its canonical products are the authority for static assertions:
@@ -121,7 +121,7 @@ The unified helper layer may make those products easier to inspect, but helper s
 
 ## 3.3 Runtime authority
 
-Both packages compile ordinary Phalcom source through:
+Both packages compile ordinary Telos source through:
 
 ```rust
 ProgramCompiler::compile_entry_selection(EntrySelection::Inline(...))
@@ -137,24 +137,24 @@ That path remains the runtime integration authority. Do not replace it with mock
 
 ## 3.4 GADT authority
 
-GADT result specialization and branch proof behavior already belong to `phalcom-semantic`:
+GADT result specialization and branch proof behavior already belong to `telos-semantic`:
 
 ```text
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/gadt_proof.rs
     GadtProofResult
     solve_gadt_branch_proof
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
     consumes GADT proof results during pattern resolution
 
-phalcom-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/exhaustiveness.rs
     consumes the same proof authority for reachable pattern space
 ```
 
 The ownership-layer regression suite already exists at:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs
+telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs
 ```
 
 It covers, among other things:
@@ -186,7 +186,7 @@ The plan uses repository-native Cargo commands and intentionally defers workspac
 
 ## 4.1 Existing `Either` package
 
-`phalcom-core/tests/core/either/mod.rs` owns:
+`telos-core/tests/core/either/mod.rs` owns:
 
 ```text
 higher_order.rs
@@ -202,13 +202,13 @@ support.rs
 and source fixtures including:
 
 ```text
-either.ph
-semantic_probes.ph
-runtime_probes.ph
-invalid/*.ph
+either.telos
+semantic_probes.telos
+runtime_probes.telos
+invalid/*.telos
 ```
 
-The current `either.ph` is the richer of the two `Either` definitions. It contains:
+The current `either.telos` is the richer of the two `Either` definitions. It contains:
 
 ```text
 Left
@@ -241,7 +241,7 @@ The Either tests exercise existing `GEN-*` laws documented in `../../../__unstru
 
 ## 4.2 Existing `monads` package
 
-`phalcom-core/tests/core/monads/mod.rs` owns:
+`telos-core/tests/core/monads/mod.rs` owns:
 
 ```text
 bodies.rs
@@ -261,15 +261,15 @@ type_lambdas.rs
 and:
 
 ```text
-monads.ph
-semantic_probes.ph
-runtime_probes.ph
+monads.telos
+semantic_probes.telos
+runtime_probes.telos
 README.md
 LAWS.md
 monad-testing.md
 ```
 
-The current `monads.ph` begins by declaring a second, reduced `Either<L,R>` with only `fold`, `map`, and `flatMap`, then defines:
+The current `monads.telos` begins by declaring a second, reduced `Either<L,R>` with only `fold`, `map`, and `flatMap`, then defines:
 
 ```text
 Box<T>
@@ -364,23 +364,23 @@ Important collision: both helpers currently define methods named `assert_generic
 The intended final package is:
 
 ```text
-phalcom-core/tests/core/typing_integration/
+telos-core/tests/core/typing_integration/
 ├── mod.rs
 ├── support.rs
 ├── README.md
 ├── LAWS.md
 ├── integration.rs
 ├── sources/
-│   ├── either.ph
-│   ├── monads.ph
-│   ├── either_semantic_probes.ph
-│   ├── either_runtime_probes.ph
-│   ├── monad_semantic_probes.ph
-│   ├── monad_runtime_probes.ph
-│   ├── integration_probes.ph
-│   ├── expression.ph
-│   ├── expression_semantic_probes.ph
-│   └── expression_runtime_probes.ph
+│   ├── either.telos
+│   ├── monads.telos
+│   ├── either_semantic_probes.telos
+│   ├── either_runtime_probes.telos
+│   ├── monad_semantic_probes.telos
+│   ├── monad_runtime_probes.telos
+│   ├── integration_probes.telos
+│   ├── expression.telos
+│   ├── expression_semantic_probes.telos
+│   └── expression_runtime_probes.telos
 ├── either/
 │   ├── mod.rs
 │   ├── higher_order.rs
@@ -427,7 +427,7 @@ The implementation program must preserve or establish all of the following.
 
 ### I-01 — One canonical user-level `Either` definition
 
-Within the live `typing_integration` source universe, exactly one source declaration of `enum Either<L, R>` exists: `sources/either.ph`.
+Within the live `typing_integration` source universe, exactly one source declaration of `enum Either<L, R>` exists: `sources/either.telos`.
 
 ### I-02 — Existing Either semantics are preserved
 
@@ -439,7 +439,7 @@ All current `MON-*` laws retain their identifiers, exact proof-path expectations
 
 ### I-04 — One shared fixture authority
 
-There is one `typing_integration/support.rs`. It exposes semantic products from `phalcom-semantic` and VM execution through `ProgramCompiler`/`VM`. Child-local `support.rs` files are removed after C2.
+There is one `typing_integration/support.rs`. It exposes semantic products from `telos-semantic` and VM execution through `ProgramCompiler`/`VM`. Child-local `support.rs` files are removed after C2.
 
 ### I-05 — Identity/provenance checks must not regress to strings
 
@@ -457,7 +457,7 @@ The existing Either and Monad runtime probe files both currently use names such 
 
 Conflicting or underconstrained generic/HKT/GADT cases must remain `Invalid`, `Blocked`, or formally `Unknown` according to the existing contract. They must not become `Dynamic` to make integration pass.
 
-### I-09 — GADT proof ownership stays in `phalcom-semantic`
+### I-09 — GADT proof ownership stays in `telos-semantic`
 
 The Expression suite consumes real branch proof/refinement products; it does not invent test-local equality substitution or special-case expression branches in the fixture.
 
@@ -471,7 +471,7 @@ For runtime scenarios, the exact source executed by the VM is semantically analy
 
 ### I-12 — Historical documents remain historical
 
-Old completed plans/logs may legitimately mention `phalcom-core/tests/core/either` or `.../monads`. Migration deletion gates are scoped to live test registration/current package documentation. Do not rewrite historical evidence solely to make repository-wide text searches empty.
+Old completed plans/logs may legitimately mention `telos-core/tests/core/either` or `.../monads`. Migration deletion gates are scoped to live test registration/current package documentation. Do not rewrite historical evidence solely to make repository-wide text searches empty.
 
 ---
 
@@ -479,12 +479,12 @@ Old completed plans/logs may legitimately mention `phalcom-core/tests/core/eithe
 
 | Concern | Source of truth | Derived consumers | Forbidden competing authority |
 |---|---|---|---|
-| Canonical test `Either` declaration | `typing_integration/sources/either.ph` | Either tests, Monad source, Expression effect scenarios, VM fixtures | reduced copy inside `monads.ph` |
-| Monad/HKT contracts | `typing_integration/sources/monads.ph` | MON tests, ExpressionMonad, generic algorithms | Expression-local duplicate contracts |
-| Static type identity | `phalcom-semantic` snapshot / `TypeStore` / canonical IDs | shared test helpers | string name equality as semantic authority |
+| Canonical test `Either` declaration | `typing_integration/sources/either.telos` | Either tests, Monad source, Expression effect scenarios, VM fixtures | reduced copy inside `monads.telos` |
+| Monad/HKT contracts | `typing_integration/sources/monads.telos` | MON tests, ExpressionMonad, generic algorithms | Expression-local duplicate contracts |
+| Static type identity | `telos-semantic` snapshot / `TypeStore` / canonical IDs | shared test helpers | string name equality as semantic authority |
 | Generic solution/provenance | callable explanation graph and exact `TypeParameterId` | MON and integration assertions | test-local reconstructed substitution map |
 | GADT branch proof | `GadtProofResult` / match branch proof product | Expression evaluator checking | manually substituting `T` in test harness |
-| Runtime behavior | compiled Phalcom source executed by `VM` | runtime test observations | direct Rust emulation of Either/Monad/Expression semantics |
+| Runtime behavior | compiled Telos source executed by `VM` | runtime test observations | direct Rust emulation of Either/Monad/Expression semantics |
 | GEN law definitions | `../../../__unstructured__/spec/typing-generics.md` | Either test comments / unified law index | duplicate divergent law definitions |
 | MON law definitions | migrated unified `LAWS.md`, preserving existing `MON-*` text/IDs | Monads tests | renumbered/reinvented MON catalog |
 | GEX/INT laws | unified `LAWS.md` after C4 | Expression/integration tests | production semantic code comments as test spec |
@@ -495,20 +495,20 @@ Old completed plans/logs may legitimately mention `phalcom-core/tests/core/eithe
 
 | Architectural conclusion | Repository evidence inspected |
 |---|---|
-| `core` is one explicit integration test target | `phalcom-core/Cargo.toml` — `[[test]] name = "core" path = "tests/core/mod.rs"` |
-| Either and Monads are sibling modules today | `phalcom-core/tests/core/mod.rs` |
-| Either package is a user-defined generic ADT integration suite | `phalcom-core/tests/core/either/mod.rs` |
-| Monads package is HKT/generic-inheritance integration | `phalcom-core/tests/core/monads/mod.rs`, `README.md`, `LAWS.md` |
-| Monads source duplicates a reduced Either | `phalcom-core/tests/core/monads/monads.ph` |
-| Either source is richer and suitable as canonical shared definition | `phalcom-core/tests/core/either/either.ph` |
-| Monads support is the richer fixture implementation | `phalcom-core/tests/core/monads/support.rs` |
-| Either support adds useful shape helpers but has overlapping method names | `phalcom-core/tests/core/either/support.rs` |
+| `core` is one explicit integration test target | `telos-core/Cargo.toml` — `[[test]] name = "core" path = "tests/core/mod.rs"` |
+| Either and Monads are sibling modules today | `telos-core/tests/core/mod.rs` |
+| Either package is a user-defined generic ADT integration suite | `telos-core/tests/core/either/mod.rs` |
+| Monads package is HKT/generic-inheritance integration | `telos-core/tests/core/monads/mod.rs`, `README.md`, `LAWS.md` |
+| Monads source duplicates a reduced Either | `telos-core/tests/core/monads/monads.telos` |
+| Either source is richer and suitable as canonical shared definition | `telos-core/tests/core/either/either.telos` |
+| Monads support is the richer fixture implementation | `telos-core/tests/core/monads/support.rs` |
+| Either support adds useful shape helpers but has overlapping method names | `telos-core/tests/core/either/support.rs` |
 | Existing MON tests require exact semantic identities/provenance | `monads/README.md`, `monads/LAWS.md`, `monads/inference.rs`, `monads/inherited_methods.rs` |
 | Existing negative suites explicitly forbid Dynamic escape | `either/rejection.rs`, `monads/rejection.rs` |
 | GADT syntax/result specialization is ratified | `../../../__unstructured__/spec/adts.md` |
-| Constructor-local generic GADT examples already exist | `examples/ide-golden/phalcom-enum-highlighting-showcase.ph` |
-| GADT proof engine exists as semantic authority | `phalcom-semantic/src/checker/gadt_proof.rs` |
-| Ownership-layer GADT refinement tests already exist | `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs` |
+| Constructor-local generic GADT examples already exist | `examples/ide-golden/telos-enum-highlighting-showcase.telos` |
+| GADT proof engine exists as semantic authority | `telos-semantic/src/checker/gadt_proof.rs` |
+| Ownership-layer GADT refinement tests already exist | `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs` |
 | Historical baseline recorded 27 Either / 35 Monad tests green | current SC-4 implementation-state ledger at inspected revision; must still be rerun by implementer |
 
 ---
@@ -517,7 +517,7 @@ Old completed plans/logs may legitimately mention `phalcom-core/tests/core/eithe
 
 Do **not** take any of these shortcuts.
 
-1. **Do not copy the rich `Either` into `monads.ph`.** The point of the migration is one source authority, not a larger duplicate.
+1. **Do not copy the rich `Either` into `monads.telos`.** The point of the migration is one source authority, not a larger duplicate.
 2. **Do not retain both support modules behind re-export shims indefinitely.** C2 requires one real fixture authority and deletion evidence.
 3. **Do not flatten all probe sources into one source string.** Existing runtime names collide, and focused fixture isolation is valuable diagnostic evidence.
 4. **Do not replace exact IDs/provenance assertions with type display strings.** That would make the unified suite weaker than the existing Monads suite.
@@ -525,7 +525,7 @@ Do **not** take any of these shortcuts.
 6. **Do not delete `ContractEitherMonad<E>`.** It proves inherited contract specialization without executable overrides contaminating callable-selection evidence.
 7. **Do not make Expression carry its own `Monad` definitions.** Its value is precisely that it composes with the existing contracts.
 8. **Do not repair an Expression test by widening an impossible/underconstrained path to `Dynamic`.** Mark the checkpoint `INCIDENT` and diagnose the production semantic boundary.
-9. **Do not patch `phalcom-semantic`, parser, compiler, or VM opportunistically from this test-migration plan.** A newly exposed production defect requires incident classification and a bounded remediation decision before scope expands.
+9. **Do not patch `telos-semantic`, parser, compiler, or VM opportunistically from this test-migration plan.** A newly exposed production defect requires incident classification and a bounded remediation decision before scope expands.
 10. **Do not rewrite completed historical plans/logs simply because they contain old paths.** Only current/live documentation is migration-owned.
 
 ---
@@ -540,17 +540,17 @@ Why this is a checkpoint:
 The migration is supposed to preserve two already-valuable conformance suites. Their exact local baseline must be known before any namespace/source/harness changes, otherwise a pre-existing failure can be misclassified as migration damage.
 
 Entry conditions:
-- a local checkout of `aureat/phalcom-lang` is available;
+- a local checkout of `aureat/telos-lang` is available;
 - the implementer can run the pinned Rust toolchain;
 - no edit for this program has started.
 
 Working set:
 
 Primary:
-- `phalcom-core/tests/core/mod.rs` — test registration root
-- `phalcom-core/tests/core/either/` — existing Either package
-- `phalcom-core/tests/core/monads/` — existing HKT package
-- `phalcom-core/Cargo.toml` — test target definition
+- `telos-core/tests/core/mod.rs` — test registration root
+- `telos-core/tests/core/either/` — existing Either package
+- `telos-core/tests/core/monads/` — existing HKT package
+- `telos-core/Cargo.toml` — test target definition
 
 Secondary — inspect only if evidence requires it:
 - recent Git history for the two test directories
@@ -578,8 +578,8 @@ Hostile cases:
 
 Required evidence:
 1. Git-state commands below — establish branch/HEAD/status and recent area history.
-2. `RUSTFLAGS='' cargo test -p phalcom-core --test core either:: -- --nocapture` — establishes current local Either baseline.
-3. `RUSTFLAGS='' cargo test -p phalcom-core --test core monads:: -- --nocapture` — establishes current local Monad baseline.
+2. `RUSTFLAGS='' cargo test -p telos-core --test core either:: -- --nocapture` — establishes current local Either baseline.
+3. `RUSTFLAGS='' cargo test -p telos-core --test core monads:: -- --nocapture` — establishes current local Monad baseline.
 
 Do not run yet:
 - `cargo test --workspace --all-targets` — no cross-workspace invariant has changed.
@@ -615,9 +615,9 @@ Owned files and symbols:
 - no production/test edit yet
 
 Inspect before editing:
-- `phalcom-core/tests/core/mod.rs`
-- `phalcom-core/tests/core/either/mod.rs`
-- `phalcom-core/tests/core/monads/mod.rs`
+- `telos-core/tests/core/mod.rs`
+- `telos-core/tests/core/either/mod.rs`
+- `telos-core/tests/core/monads/mod.rs`
 
 Do not inspect unless evidence forces expansion:
 - parser
@@ -657,7 +657,7 @@ git rev-parse --show-toplevel
 git branch --show-current
 git rev-parse HEAD
 git status --short
-git log -8 --oneline -- phalcom-core/tests/core/either phalcom-core/tests/core/monads
+git log -8 --oneline -- telos-core/tests/core/either telos-core/tests/core/monads
 ```
 
 2. Compare local HEAD with `9f04681201e4e15388b4a32d09a2a502486e9367`.
@@ -665,10 +665,10 @@ git log -8 --oneline -- phalcom-core/tests/core/either phalcom-core/tests/core/m
 
 ```bash
 git diff 9f04681201e4e15388b4a32d09a2a502486e9367...HEAD -- \
-  phalcom-core/tests/core/mod.rs \
-  phalcom-core/tests/core/either \
-  phalcom-core/tests/core/monads \
-  phalcom-core/Cargo.toml
+  telos-core/tests/core/mod.rs \
+  telos-core/tests/core/either \
+  telos-core/tests/core/monads \
+  telos-core/Cargo.toml
 ```
 
 4. Adapt path/signature mechanics where needed; do not change semantic goals without an escalation note.
@@ -740,8 +740,8 @@ docs/impl/semantic/typing-integration/typing-integration-implementation-state.md
 3. Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core either:: -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-core --test core monads:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core either:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core monads:: -- --nocapture
 ```
 
 4. Record exact result counts and any ignored tests.
@@ -781,16 +781,16 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/tests/core/mod.rs`
-- `phalcom-core/tests/core/either/`
-- `phalcom-core/tests/core/monads/`
-- new `phalcom-core/tests/core/typing_integration/mod.rs`
+- `telos-core/tests/core/mod.rs`
+- `telos-core/tests/core/either/`
+- `telos-core/tests/core/monads/`
+- new `telos-core/tests/core/typing_integration/mod.rs`
 
 Secondary — inspect only if evidence requires it:
 - Rust imports referring to absolute test-module paths
 
 Out of scope for this checkpoint:
-- changes inside `either.ph` / `monads.ph`;
+- changes inside `either.telos` / `monads.telos`;
 - support harness merge;
 - law renumbering;
 - Expression source.
@@ -810,8 +810,8 @@ Hostile cases:
 - both old top-level modules and new nested module remain registered, causing duplicate execution.
 
 Required evidence:
-1. `RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration::either:: -- --nocapture` — same test count/results as C0 Either baseline.
-2. `RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration::monads:: -- --nocapture` — same test count/results as C0 Monad baseline.
+1. `RUSTFLAGS='' cargo test -p telos-core --test core typing_integration::either:: -- --nocapture` — same test count/results as C0 Either baseline.
+2. `RUSTFLAGS='' cargo test -p telos-core --test core typing_integration::monads:: -- --nocapture` — same test count/results as C0 Monad baseline.
 3. scoped registration search — proves only the new top-level registration remains.
 
 Do not run yet:
@@ -848,9 +848,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-core/tests/core/either/**` — move only
-- `phalcom-core/tests/core/monads/**` — move only
-- new `phalcom-core/tests/core/typing_integration/`
+- `telos-core/tests/core/either/**` — move only
+- `telos-core/tests/core/monads/**` — move only
+- new `telos-core/tests/core/typing_integration/`
 
 Inspect before editing:
 - both current `mod.rs` files;
@@ -873,7 +873,7 @@ Changes:
 
 Must not:
 - merge helpers;
-- edit Phalcom fixture definitions;
+- edit Telos fixture definitions;
 - delete any Rust test;
 - rename law IDs.
 
@@ -883,8 +883,8 @@ Two sibling directories are registered independently.
 Target implementation:
 
 ```text
-phalcom-core/tests/core/typing_integration/either/
-phalcom-core/tests/core/typing_integration/monads/
+telos-core/tests/core/typing_integration/either/
+telos-core/tests/core/typing_integration/monads/
 ```
 
 with their contents unchanged.
@@ -895,9 +895,9 @@ Edit operations:
 2. Use Git-aware moves:
 
 ```bash
-mkdir -p phalcom-core/tests/core/typing_integration
-git mv phalcom-core/tests/core/either phalcom-core/tests/core/typing_integration/either
-git mv phalcom-core/tests/core/monads phalcom-core/tests/core/typing_integration/monads
+mkdir -p telos-core/tests/core/typing_integration
+git mv telos-core/tests/core/either telos-core/tests/core/typing_integration/either
+git mv telos-core/tests/core/monads telos-core/tests/core/typing_integration/monads
 ```
 
 3. Do not edit child files yet.
@@ -922,15 +922,15 @@ Record:
 ## Task 4 — Register One `typing_integration` Module
 
 Purpose:
-Make the new directory the single `phalcom-core` test ownership boundary.
+Make the new directory the single `telos-core` test ownership boundary.
 
 Risk:
 - Semantic: LOW
 - Implementation fanout: local
 
 Owned files and symbols:
-- `phalcom-core/tests/core/mod.rs` — top-level integration registration
-- `phalcom-core/tests/core/typing_integration/mod.rs` — new sub-suite registry
+- `telos-core/tests/core/mod.rs` — top-level integration registration
+- `telos-core/tests/core/typing_integration/mod.rs` — new sub-suite registry
 
 Inspect before editing:
 - current `core/mod.rs` registration block;
@@ -943,7 +943,7 @@ Dependencies:
 - Task 3 moves complete
 
 Source of truth:
-- `phalcom-core/tests/core/mod.rs` for integration-module registration
+- `telos-core/tests/core/mod.rs` for integration-module registration
 
 Implementation boundary:
 
@@ -986,10 +986,10 @@ mod monads;
 
 Edit operations:
 
-1. OPEN `phalcom-core/tests/core/mod.rs`.
+1. OPEN `telos-core/tests/core/mod.rs`.
 2. FIND the current `either` and `monads` path registrations.
 3. REPLACE only that block with the single `typing_integration` registration above.
-4. CREATE `phalcom-core/tests/core/typing_integration/mod.rs` with the parent registry above.
+4. CREATE `telos-core/tests/core/typing_integration/mod.rs` with the parent registry above.
 5. SEARCH `core/mod.rs` for remaining top-level old path registrations.
 6. Run C1 evidence commands.
 
@@ -1030,8 +1030,8 @@ Working set:
 Primary:
 - `typing_integration/either/support.rs`
 - `typing_integration/monads/support.rs`
-- `typing_integration/either/either.ph`
-- `typing_integration/monads/monads.ph`
+- `typing_integration/either/either.telos`
+- `typing_integration/monads/monads.telos`
 - both semantic/runtime probe files
 - `typing_integration/either/*.rs`
 - `typing_integration/monads/*.rs`
@@ -1040,7 +1040,7 @@ Primary:
 
 Secondary — inspect only if evidence requires it:
 - individual test modules that use support functions whose signatures change
-- `phalcom-semantic` public helper types imported by the existing Monads harness
+- `telos-semantic` public helper types imported by the existing Monads harness
 
 Out of scope for this checkpoint:
 - new Expression declarations/tests;
@@ -1078,14 +1078,14 @@ Required evidence:
 Recommended smallest-first commands:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::either::rejection::conflicting_constructor_context_is_rejected_without_dynamic_escape -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::monads::rejection::monad_constructor_conflicts_with_unrelated_value_constructor -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration::either:: -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration::monads:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core typing_integration::either:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core typing_integration::monads:: -- --nocapture
 ```
 
 Do not run yet:
@@ -1095,7 +1095,7 @@ Do not run yet:
 Escalate immediately if:
 - Monads only pass when the reduced `Either` copy is restored;
 - a test relies on accidental declaration duplication;
-- merging helpers appears to require changing `phalcom-semantic` APIs;
+- merging helpers appears to require changing `telos-semantic` APIs;
 - any existing negative test changes from `Invalid`/`Blocked`/formal `Unknown` to `Dynamic`.
 
 Checkpoint completion:
@@ -1125,7 +1125,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `phalcom-core/tests/core/typing_integration/support.rs`
+- new `telos-core/tests/core/typing_integration/support.rs`
 - current `typing_integration/monads/support.rs` — primary implementation donor
 - current `typing_integration/either/support.rs` — selective helper donor
 
@@ -1135,14 +1135,14 @@ Inspect before editing:
 - all uses of `assert_generic_solution` in the Either tree.
 
 Do not inspect unless evidence forces expansion:
-- `phalcom-semantic` internals behind already-public APIs;
+- `telos-semantic` internals behind already-public APIs;
 - compiler internals.
 
 Dependencies:
 - C1 namespace established
 
 Source of truth:
-- `phalcom-semantic` canonical IDs and analysis snapshot;
+- `telos-semantic` canonical IDs and analysis snapshot;
 - Monads support API where duplicate helpers disagree.
 
 Implementation boundary:
@@ -1194,7 +1194,7 @@ Edit operations:
 5. SEARCH Either callers:
 
 ```bash
-rg 'assert_generic_solution\(' phalcom-core/tests/core/typing_integration/either
+rg 'assert_generic_solution\(' telos-core/tests/core/typing_integration/either
 ```
 
 6. UPDATE those callers to use the canonical root helper, usually with `f.ty("...")`, or exact `TypeParameterId` where names could be ambiguous.
@@ -1212,7 +1212,7 @@ Testing classification:
 Optional compile checkpoint:
 
 ```bash
-cargo check -p phalcom-core --test core
+cargo check -p telos-core --test core
 ```
 
 Use only if the helper merge causes broad Rust API fanout and compiler feedback is faster than semantic test execution. It proves Rust caller migration, not semantic equivalence.
@@ -1226,14 +1226,14 @@ Record:
 ## Task 6 — Move and Rename Fixture Sources Into `sources/`
 
 Purpose:
-Make fixture ownership explicit and prevent ambiguous `semantic_probes.ph` / `runtime_probes.ph` names from competing across sub-suites.
+Make fixture ownership explicit and prevent ambiguous `semantic_probes.telos` / `runtime_probes.telos` names from competing across sub-suites.
 
 Risk:
 - Semantic: LOW
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- current child `.ph` files
+- current child `.telos` files
 - new `typing_integration/sources/`
 
 Inspect before editing:
@@ -1241,7 +1241,7 @@ Inspect before editing:
 - runtime probe top-level binding names.
 
 Do not inspect unless evidence forces expansion:
-- unrelated Phalcom examples/specs.
+- unrelated Telos examples/specs.
 
 Dependencies:
 - Task 5 parent support location established
@@ -1259,41 +1259,41 @@ Must not:
 - alter probe logic during movement.
 
 Current implementation:
-Both child directories contain generically named `semantic_probes.ph` / `runtime_probes.ph`; each support module includes files relative to itself.
+Both child directories contain generically named `semantic_probes.telos` / `runtime_probes.telos`; each support module includes files relative to itself.
 
 Target implementation:
 
 ```text
-sources/either.ph
-sources/either_semantic_probes.ph
-sources/either_runtime_probes.ph
-sources/monads.ph
-sources/monad_semantic_probes.ph
-sources/monad_runtime_probes.ph
+sources/either.telos
+sources/either_semantic_probes.telos
+sources/either_runtime_probes.telos
+sources/monads.telos
+sources/monad_semantic_probes.telos
+sources/monad_runtime_probes.telos
 ```
 
 Edit operations:
 
 ```bash
-mkdir -p phalcom-core/tests/core/typing_integration/sources
+mkdir -p telos-core/tests/core/typing_integration/sources
 
-git mv phalcom-core/tests/core/typing_integration/either/either.ph \
-       phalcom-core/tests/core/typing_integration/sources/either.ph
+git mv telos-core/tests/core/typing_integration/either/either.telos \
+       telos-core/tests/core/typing_integration/sources/either.telos
 
-git mv phalcom-core/tests/core/typing_integration/either/semantic_probes.ph \
-       phalcom-core/tests/core/typing_integration/sources/either_semantic_probes.ph
+git mv telos-core/tests/core/typing_integration/either/semantic_probes.telos \
+       telos-core/tests/core/typing_integration/sources/either_semantic_probes.telos
 
-git mv phalcom-core/tests/core/typing_integration/either/runtime_probes.ph \
-       phalcom-core/tests/core/typing_integration/sources/either_runtime_probes.ph
+git mv telos-core/tests/core/typing_integration/either/runtime_probes.telos \
+       telos-core/tests/core/typing_integration/sources/either_runtime_probes.telos
 
-git mv phalcom-core/tests/core/typing_integration/monads/monads.ph \
-       phalcom-core/tests/core/typing_integration/sources/monads.ph
+git mv telos-core/tests/core/typing_integration/monads/monads.telos \
+       telos-core/tests/core/typing_integration/sources/monads.telos
 
-git mv phalcom-core/tests/core/typing_integration/monads/semantic_probes.ph \
-       phalcom-core/tests/core/typing_integration/sources/monad_semantic_probes.ph
+git mv telos-core/tests/core/typing_integration/monads/semantic_probes.telos \
+       telos-core/tests/core/typing_integration/sources/monad_semantic_probes.telos
 
-git mv phalcom-core/tests/core/typing_integration/monads/runtime_probes.ph \
-       phalcom-core/tests/core/typing_integration/sources/monad_runtime_probes.ph
+git mv telos-core/tests/core/typing_integration/monads/runtime_probes.telos \
+       telos-core/tests/core/typing_integration/sources/monad_runtime_probes.telos
 ```
 
 Keep `either/invalid/` under the Either sub-suite; its `include_str!("invalid/...")` paths remain local to `either/rejection.rs` and do not represent shared source authority.
@@ -1319,12 +1319,12 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `typing_integration/sources/either.ph`
-- `typing_integration/sources/monads.ph`
+- `typing_integration/sources/either.telos`
+- `typing_integration/sources/monads.telos`
 - `typing_integration/support.rs` source constants/builders
 
 Inspect before editing:
-- beginning of moved `sources/monads.ph` through the end of its duplicate `Either` declaration;
+- beginning of moved `sources/monads.telos` through the end of its duplicate `Either` declaration;
 - every current source-builder call in both child trees.
 
 Do not inspect unless evidence forces expansion:
@@ -1335,28 +1335,28 @@ Dependencies:
 - Tasks 5–6
 
 Source of truth:
-- `sources/either.ph` for the test ADT;
-- `sources/monads.ph` for Box/Functor/Applicative/Monad and algorithms.
+- `sources/either.telos` for the test ADT;
+- `sources/monads.telos` for Box/Functor/Applicative/Monad and algorithms.
 
 Implementation boundary:
 
 Changes:
-- delete the duplicate `Either` block from `sources/monads.ph`;
+- delete the duplicate `Either` block from `sources/monads.telos`;
 - ensure Monad fixtures assemble `Either` before Monad declarations;
 - keep semantic/runtime probe builders feature-specific.
 
 Must not:
 - remove methods from the canonical rich Either;
-- make `monads.ph` independently redeclare a partial Either;
+- make `monads.telos` independently redeclare a partial Either;
 - concatenate Both runtime probe files into one fixture.
 
 Current implementation:
-`monads.ph` begins with a reduced duplicate `Either`, allowing the Monads package to be self-contained but creating two authorities across the broader core suite.
+`monads.telos` begins with a reduced duplicate `Either`, allowing the Monads package to be self-contained but creating two authorities across the broader core suite.
 
 Target implementation:
-`monads.ph` begins with:
+`monads.telos` begins with:
 
-```phalcom
+```telos
 class Box<T> {}
 ```
 
@@ -1364,17 +1364,17 @@ and contains only the Monad/HKT ecosystem. The shared harness composes sources.
 
 Edit operations:
 
-1. OPEN `sources/monads.ph`.
+1. OPEN `sources/monads.telos`.
 2. REMOVE the entire initial `enum Either<L, R> { ... }` block; retain `class Box<T> {}` onward unchanged unless formatting requires otherwise.
 3. In `support.rs`, define constants:
 
 ```rust
-const EITHER_SOURCE: &str = include_str!("sources/either.ph");
-const EITHER_SEMANTIC_PROBES: &str = include_str!("sources/either_semantic_probes.ph");
-const EITHER_RUNTIME_PROBES: &str = include_str!("sources/either_runtime_probes.ph");
-const MONADS_SOURCE: &str = include_str!("sources/monads.ph");
-const MONAD_SEMANTIC_PROBES: &str = include_str!("sources/monad_semantic_probes.ph");
-const MONAD_RUNTIME_PROBES: &str = include_str!("sources/monad_runtime_probes.ph");
+const EITHER_SOURCE: &str = include_str!("sources/either.telos");
+const EITHER_SEMANTIC_PROBES: &str = include_str!("sources/either_semantic_probes.telos");
+const EITHER_RUNTIME_PROBES: &str = include_str!("sources/either_runtime_probes.telos");
+const MONADS_SOURCE: &str = include_str!("sources/monads.telos");
+const MONAD_SEMANTIC_PROBES: &str = include_str!("sources/monad_semantic_probes.telos");
+const MONAD_RUNTIME_PROBES: &str = include_str!("sources/monad_runtime_probes.telos");
 ```
 
 4. Provide explicit builders with these semantics:
@@ -1421,7 +1421,7 @@ Checkpoint state update:
 Record:
 - canonical source order for each builder;
 - changed builder signatures and callers;
-- confirmation that `sources/monads.ph` no longer defines `Either`.
+- confirmation that `sources/monads.telos` no longer defines `Either`.
 
 ## Task 8 — Migrate Child Imports and Remove Obsolete Authorities
 
@@ -1500,9 +1500,9 @@ typing_integration/monads/support.rs
 6. SEARCH:
 
 ```bash
-rg 'mod support;' phalcom-core/tests/core/typing_integration
-rg 'super::support' phalcom-core/tests/core/typing_integration/either \
-                   phalcom-core/tests/core/typing_integration/monads
+rg 'mod support;' telos-core/tests/core/typing_integration
+rg 'super::support' telos-core/tests/core/typing_integration/either \
+                   telos-core/tests/core/typing_integration/monads
 ```
 
 Expected:
@@ -1513,12 +1513,12 @@ Expected:
 8. Run deletion gates:
 
 ```bash
-rg -n '^\s*enum Either<L, R>' phalcom-core/tests/core/typing_integration
-find phalcom-core/tests/core/typing_integration -name support.rs -print
+rg -n '^\s*enum Either<L, R>' telos-core/tests/core/typing_integration
+find telos-core/tests/core/typing_integration -name support.rs -print
 ```
 
 Expected:
-- exactly one `enum Either<L, R>` hit: `sources/either.ph`;
+- exactly one `enum Either<L, R>` hit: `sources/either.telos`;
 - exactly one support file: `typing_integration/support.rs`.
 
 Code instructions:
@@ -1560,7 +1560,7 @@ Primary:
 - existing `typing_integration/monads/LAWS.md`
 - `typing_integration/monads/monad-testing.md`
 - new `typing_integration/integration.rs`
-- new `typing_integration/sources/integration_probes.ph`
+- new `typing_integration/sources/integration_probes.telos`
 - `typing_integration/support.rs`
 - `typing_integration/mod.rs`
 
@@ -1589,7 +1589,7 @@ Hostile cases:
 
 Required evidence:
 1. new focused `typing_integration::integration::...` test — proves same canonical Either participates in both paths.
-2. `RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration:: -- --nocapture` — proves unified package coherence.
+2. `RUSTFLAGS='' cargo test -p telos-core --test core typing_integration:: -- --nocapture` — proves unified package coherence.
 3. current-doc path/law searches — prove migrated live docs no longer claim old package ownership.
 
 Do not run yet:
@@ -1711,7 +1711,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `typing_integration/sources/integration_probes.ph`
+- new `typing_integration/sources/integration_probes.telos`
 - new `typing_integration/integration.rs`
 - `typing_integration/support.rs` — add only the necessary source assembler
 - `typing_integration/mod.rs` — register `integration`
@@ -1733,7 +1733,7 @@ Source of truth:
 Implementation boundary:
 
 Changes:
-- add a small cross-feature Phalcom probe;
+- add a small cross-feature Telos probe;
 - assert direct `Either.map` and generic `MonadAlgorithms.bind` exact types/callables/constructor inference in one fixture.
 
 Must not:
@@ -1747,7 +1747,7 @@ The existing suites independently prove direct Either behavior and Monad behavio
 Target implementation:
 The probe should have the shape:
 
-```phalcom
+```telos
 class UnifiedTypingProbe {
     @class
     run(
@@ -1787,7 +1787,7 @@ no semantic errors/internal incidents
 
 Edit operations:
 
-1. CREATE `sources/integration_probes.ph` with the probe above, reconciled to current syntax if needed.
+1. CREATE `sources/integration_probes.telos` with the probe above, reconciled to current syntax if needed.
 2. ADD a builder such as `integration_semantic_source()` composing:
 
 ```text
@@ -1804,7 +1804,7 @@ Either
 Code instructions:
 
 STRUCTURAL:
-The Phalcom probe shape above is expected to work with the inspected syntax; exact assertion calls should reuse the existing Monads support APIs rather than introducing new generic-proof machinery.
+The Telos probe shape above is expected to work with the inspected syntax; exact assertion calls should reuse the existing Monads support APIs rather than introducing new generic-proof machinery.
 
 Testing classification:
 - Focused regression required because this is the first independently meaningful package-level invariant.
@@ -1851,19 +1851,19 @@ Entry conditions:
 Working set:
 
 Primary:
-- `typing_integration/sources/expression.ph`
-- `typing_integration/sources/expression_semantic_probes.ph`
-- `typing_integration/sources/expression_runtime_probes.ph`
+- `typing_integration/sources/expression.telos`
+- `typing_integration/sources/expression_semantic_probes.telos`
+- `typing_integration/sources/expression_runtime_probes.telos`
 - `typing_integration/expression/*.rs`
 - `typing_integration/support.rs`
 - `typing_integration/LAWS.md`
-- `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs` — evidence dependency, not normally edited
+- `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs` — evidence dependency, not normally edited
 
 Secondary — inspect only if evidence requires it:
 - `../../../__unstructured__/spec/adts.md` — ratified GADT source syntax
-- `phalcom-semantic/src/checker/gadt_proof.rs` — ownership boundary during diagnosis only
-- `phalcom-semantic/src/checker/pattern.rs`
-- `phalcom-semantic/src/checker/exhaustiveness.rs`
+- `telos-semantic/src/checker/gadt_proof.rs` — ownership boundary during diagnosis only
+- `telos-semantic/src/checker/pattern.rs`
+- `telos-semantic/src/checker/exhaustiveness.rs`
 
 Out of scope for this checkpoint:
 - changing GADT semantics;
@@ -1905,7 +1905,7 @@ Required evidence:
 1. existing semantic GADT ownership suite — verifies dependency before blaming integration:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::gadt_refinement -- --nocapture
 ```
 
@@ -1955,14 +1955,14 @@ test(core): execute Expression over Either Monad
 ## Task 11 — Add `Expression<F,T>`, Evaluator, and `ExpressionMonad<F>`
 
 Purpose:
-Create the reusable Phalcom source program that forces GADT refinement to compose with the existing HKT/Monad ecosystem.
+Create the reusable Telos source program that forces GADT refinement to compose with the existing HKT/Monad ecosystem.
 
 Risk:
 - Semantic: HIGH
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `typing_integration/sources/expression.ph`
+- new `typing_integration/sources/expression.telos`
 - `Expression<F,T>`
 - `ExpressionEvaluation.eval<F,T>`
 - `ExpressionMonad<F>`
@@ -1971,8 +1971,8 @@ Owned files and symbols:
 
 Inspect before editing:
 - `../../../__unstructured__/spec/adts.md` GADT syntax;
-- existing GADT example in `examples/ide-golden/phalcom-enum-highlighting-showcase.ph`;
-- `sources/monads.ph` contract method signatures;
+- existing GADT example in `examples/ide-golden/telos-enum-highlighting-showcase.telos`;
+- `sources/monads.telos` contract method signatures;
 - existing semantic GADT evaluator test for branch-result behavior.
 
 Do not inspect unless evidence forces expansion:
@@ -1999,12 +1999,12 @@ Must not:
 - invent new language syntax.
 
 Current implementation:
-No effectful Expression fixture exists in the unified package. `phalcom-semantic` already proves a simple `Expr<T>` generic evaluator.
+No effectful Expression fixture exists in the unified package. `telos-semantic` already proves a simple `Expr<T>` generic evaluator.
 
 Target implementation:
 The initial vertical test should use this conceptual source shape:
 
-```phalcom
+```telos
 enum Expression<F: Type -> Type, T> {
     @variant Pure<A>(
         _ value: A
@@ -2054,7 +2054,7 @@ The exact field-label style may be reconciled to the local parser conventions, b
 
 The evaluator contract is:
 
-```phalcom
+```telos
 class ExpressionEvaluation {
     @class
     eval<F: Type -> Type, T>(
@@ -2106,7 +2106,7 @@ Lift<A>
 
 Add:
 
-```phalcom
+```telos
 class ExpressionMonad<F: Type -> Type>
     is Monad<<X> =>> Expression<F, X>> {
     // executable map/pure/map2/flatMap implemented by constructing
@@ -2116,7 +2116,7 @@ class ExpressionMonad<F: Type -> Type>
 
 and a concrete specialization suitable for tests, for example:
 
-```phalcom
+```telos
 class StringEitherExpressionMonad
     is ExpressionMonad<<X> =>> Either<String, X>> {}
 ```
@@ -2150,7 +2150,7 @@ with_expression(extra)
 Code instructions:
 
 STRUCTURAL:
-The type signatures and relationships above are mandatory. This task has not been compiled during planning, so do not treat the bodies as paste-ready if current Phalcom syntax requires small mechanical adjustment. Do not alter the semantic shape to avoid a compiler/type-checker failure; classify such a failure first.
+The type signatures and relationships above are mandatory. This task has not been compiled during planning, so do not treat the bodies as paste-ready if current Telos syntax requires small mechanical adjustment. Do not alter the semantic shape to avoid a compiler/type-checker failure; classify such a failure first.
 
 Testing classification:
 - No standalone evidence until semantic probes in Tasks 12–13; parse/analyze smoke may be used during development, but checkpoint evidence is scheduled after integrated tests exist.
@@ -2171,7 +2171,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- new `sources/expression_semantic_probes.ph`
+- new `sources/expression_semantic_probes.telos`
 - new `expression/refinement.rs`
 - new `expression/higher_order.rs`
 - `expression/mod.rs`
@@ -2201,7 +2201,7 @@ Must not:
 - accept “no diagnostic” as the only proof.
 
 Current implementation:
-Simple GADT evaluator proofs exist in `phalcom-semantic`; no test combines those with `Monad<F>` and function-valued GADT fields.
+Simple GADT evaluator proofs exist in `telos-semantic`; no test combines those with `Monad<F>` and function-valued GADT fields.
 
 Target implementation:
 At minimum, establish these initial laws in `LAWS.md` and corresponding tests:
@@ -2274,7 +2274,7 @@ Risk:
 
 Owned files and symbols:
 - new `expression/monad.rs`
-- `sources/expression_semantic_probes.ph`
+- `sources/expression_semantic_probes.telos`
 - root `LAWS.md`
 
 Inspect before editing:
@@ -2364,7 +2364,7 @@ Risk:
 
 Owned files and symbols:
 - new `expression/rejection.rs`
-- optional `expression/invalid/*.ph` fixtures
+- optional `expression/invalid/*.telos` fixtures
 - root `LAWS.md`
 
 Inspect before editing:
@@ -2395,7 +2395,7 @@ Existing Either/Monad suites already defend no-Dynamic behavior, but Expression 
 
 Target hostile cases:
 
-```phalcom
+```telos
 // wrong Add operand
 Expression::Add(
     Expression::BoolLiteral(true),
@@ -2466,7 +2466,7 @@ Risk:
 - Implementation fanout: multi-file / cross semantic-compiler-VM integration
 
 Owned files and symbols:
-- new `sources/expression_runtime_probes.ph`
+- new `sources/expression_runtime_probes.telos`
 - new `expression/runtime.rs`
 - new `expression/integration.rs`
 - shared `expression_runtime_source()` builder
@@ -2522,7 +2522,7 @@ An expression containing a function value and/or `Map` evaluates to the exact ex
 
 Use an explicitly typed failed effect to avoid making runtime success depend on an unrelated underconstrained-Left test:
 
-```phalcom
+```telos
 let failed: Either<String, Int> = Either::Left("boom")
 let expression: Expression<<X> =>> Either<String, X>, Int> = Expression::Lift(failed)
 ```
@@ -2594,8 +2594,8 @@ Entry conditions:
 Working set:
 
 Primary:
-- live `phalcom-core/tests/core/typing_integration/**`
-- `phalcom-core/tests/core/mod.rs`
+- live `telos-core/tests/core/typing_integration/**`
+- `telos-core/tests/core/mod.rs`
 - current package docs
 - implementation state file
 
@@ -2628,13 +2628,13 @@ Required evidence:
 2. focused full package:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core typing_integration:: -- --nocapture
 ```
 
-3. full `phalcom-core` core integration target:
+3. full `telos-core` core integration target:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test core
 ```
 
 4. final broad gates in Section 18.
@@ -2675,8 +2675,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- old `phalcom-core/tests/core/either` path
-- old `phalcom-core/tests/core/monads` path
+- old `telos-core/tests/core/either` path
+- old `telos-core/tests/core/monads` path
 - `core/mod.rs`
 - current `typing_integration` docs
 
@@ -2730,7 +2730,7 @@ Record every intentional historical old-path occurrence category, not necessaril
 ## Task 17 — Run Package and Core Compatibility Gates
 
 Purpose:
-Prove the unified module registration and shared fixture source do not disturb other `phalcom-core` integration tests.
+Prove the unified module registration and shared fixture source do not disturb other `telos-core` integration tests.
 
 Risk:
 - Semantic: MEDIUM
@@ -2762,8 +2762,8 @@ Must not:
 Edit operations:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core typing_integration:: -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test core typing_integration:: -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core
 ```
 
 First command proves:
@@ -2882,7 +2882,7 @@ The test should intentionally exercise both. Do not name them both `monad` in Ru
 
 A left-only constructor does not intrinsically determine the right type. For runtime tests, avoid accidentally turning an unrelated underconstraint challenge into the main test by writing:
 
-```phalcom
+```telos
 let failed: Either<String, Int> = Either::Left("boom")
 ```
 
@@ -2902,7 +2902,7 @@ Expression<Either<String,_>,Bool>
     -> Either<String,Bool>
 ```
 
-and ensure evaluator branch expressions are Ready. Low-level assertions that a match arm's proof map literally stores `T = Int` already belong in `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs`.
+and ensure evaluator branch expressions are Ready. Low-level assertions that a match arm's proof map literally stores `T = Int` already belong in `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs`.
 
 ---
 
@@ -3003,14 +3003,14 @@ Run from repository root.
 ## 19.1 One live canonical `Either`
 
 ```bash
-rg -n '^\s*enum Either<L, R>' phalcom-core/tests/core/typing_integration
+rg -n '^\s*enum Either<L, R>' telos-core/tests/core/typing_integration
 ```
 
 Expected:
 
 ```text
 exactly one hit:
-phalcom-core/tests/core/typing_integration/sources/either.ph
+telos-core/tests/core/typing_integration/sources/either.telos
 ```
 
 Any second live hit is a release blocker unless explicitly justified by a newly approved test requiring a deliberately distinct homonym (none is planned here).
@@ -3018,13 +3018,13 @@ Any second live hit is a release blocker unless explicitly justified by a newly 
 ## 19.2 One shared support authority
 
 ```bash
-find phalcom-core/tests/core/typing_integration -name support.rs -print
+find telos-core/tests/core/typing_integration -name support.rs -print
 ```
 
 Expected:
 
 ```text
-phalcom-core/tests/core/typing_integration/support.rs
+telos-core/tests/core/typing_integration/support.rs
 ```
 
 only.
@@ -3033,7 +3033,7 @@ only.
 
 ```bash
 rg -n '#\[path = "(either|monads)/mod\.rs"\]|^mod (either|monads);$' \
-  phalcom-core/tests/core/mod.rs
+  telos-core/tests/core/mod.rs
 ```
 
 Expected: zero hits.
@@ -3043,8 +3043,8 @@ Note: `typing_integration/mod.rs` is expected to contain nested `mod either;` / 
 ## 19.4 Old directories absent
 
 ```bash
-test ! -d phalcom-core/tests/core/either
-test ! -d phalcom-core/tests/core/monads
+test ! -d telos-core/tests/core/either
+test ! -d telos-core/tests/core/monads
 ```
 
 Expected: both succeed.
@@ -3052,9 +3052,9 @@ Expected: both succeed.
 ## 19.5 Child source includes no longer own moved fixtures
 
 ```bash
-rg -n 'include_str!\("(either|monads|semantic_probes|runtime_probes)\.ph"\)' \
-  phalcom-core/tests/core/typing_integration/either \
-  phalcom-core/tests/core/typing_integration/monads
+rg -n 'include_str!\("(either|monads|semantic_probes|runtime_probes)\.telos"\)' \
+  telos-core/tests/core/typing_integration/either \
+  telos-core/tests/core/typing_integration/monads
 ```
 
 Expected: zero hits. Shared source inclusion belongs in root `support.rs`.
@@ -3062,8 +3062,8 @@ Expected: zero hits. Shared source inclusion belongs in root `support.rs`.
 ## 19.6 Current documentation path audit
 
 ```bash
-rg -n 'phalcom-core/tests/core/(either|monads)' \
-  phalcom-core/tests/core/typing_integration
+rg -n 'telos-core/tests/core/(either|monads)' \
+  telos-core/tests/core/typing_integration
 ```
 
 Expected: zero stale current-package ownership paths.
@@ -3171,11 +3171,11 @@ State the specific file/symbol allowed to change before editing.
 For C1/C2 migration defects this should normally stay inside:
 
 ```text
-phalcom-core/tests/core/typing_integration/**
-phalcom-core/tests/core/mod.rs
+telos-core/tests/core/typing_integration/**
+telos-core/tests/core/mod.rs
 ```
 
-For C4, if diagnosis points into `phalcom-semantic` or compiler/VM, **do not automatically edit it**. Produce a short incident note with evidence and obtain/derive a separate bounded remediation decision before crossing the production boundary.
+For C4, if diagnosis points into `telos-semantic` or compiler/VM, **do not automatically edit it**. Produce a short incident note with evidence and obtain/derive a separate bounded remediation decision before crossing the production boundary.
 
 ## 20.6 Rejected broad fixes
 
@@ -3319,7 +3319,7 @@ No deferred command remains unless it is:
 In particular, confirm that these planned deferred gates are accounted for:
 
 ```text
-full phalcom-core core integration target
+full telos-core core integration target
 cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo test --workspace --all-targets
@@ -3382,7 +3382,7 @@ This program deliberately does **not** include:
 - LSP/editor testing;
 - incremental-analysis changes or cold/incremental parity tests (this program changes test fixtures, not semantic query publication);
 - rewriting completed historical planning/log artifacts to new paths;
-- moving generic semantic ownership tests out of `phalcom-semantic`.
+- moving generic semantic ownership tests out of `telos-semantic`.
 
 If the Expression fixture exposes a production defect, fixing it is not silently absorbed into this scope. Use the Failure Protocol and create/approve a bounded remediation slice.
 
@@ -3396,7 +3396,7 @@ The implementation is complete only when all of the following are true:
 - [ ] local branch/HEAD/working-tree baseline was recorded before edits;
 - [ ] every existing Either test was preserved or intentionally superseded with documented equivalent/stronger evidence;
 - [ ] every existing MON law remains mapped to a live test and retains its ID;
-- [ ] `sources/either.ph` is the only live `Either<L,R>` declaration in the package;
+- [ ] `sources/either.telos` is the only live `Either<L,R>` declaration in the package;
 - [ ] `support.rs` is the only live fixture support authority in the package;
 - [ ] Monads consume the same canonical full Either used by direct Either tests;
 - [ ] old top-level `either` and `monads` registrations/directories are absent;
@@ -3409,7 +3409,7 @@ The implementation is complete only when all of the following are true:
 - [ ] Expression runtime success and failure/short-circuit probes pass after semantic preflight;
 - [ ] flagship existing-`MonadAlgorithms` + Expression + Either scenario passes;
 - [ ] final negative/deletion searches pass;
-- [ ] full `phalcom-core --test core` gate passes;
+- [ ] full `telos-core --test core` gate passes;
 - [ ] `cargo fmt --all -- --check` passes;
 - [ ] `cargo check --workspace --all-targets` passes;
 - [ ] `cargo test --workspace --all-targets` passes;
@@ -3463,4 +3463,4 @@ CROSS-FEATURE PROOF
 
 The lower layers stay individually testable. The upper layers intentionally compose them. That is the core architectural value of the unified package: when a brutal integration scenario fails, focused lower-level evidence shows whether the fault is in ordinary generic substitution, HKT/type-lambda specialization, GADT refinement, higher-order inference, or cross-layer execution.
 
-The program should leave `typing_integration` as Phalcom's expandable “typing torture suite” without turning it into a monolith or a parallel type checker.
+The program should leave `typing_integration` as Telos's expandable “typing torture suite” without turning it into a monolith or a parallel type checker.

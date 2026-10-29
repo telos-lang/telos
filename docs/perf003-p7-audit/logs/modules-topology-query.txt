@@ -1,4 +1,4 @@
-   Compiling phalcom-modules v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-modules)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-modules)
     Finished `test` profile [unoptimized] target(s) in 0.65s
      Running tests/query.rs (target/debug/deps/query-2da71731fff49294)
 

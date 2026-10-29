@@ -70,25 +70,25 @@ and one owning module.
 
 There are no cross-module inherent implementations and no imports from helpers
 back into the scheduler. The source dependency graph is acyclic. The largest
-source module is 392 lines; `engine.ph` is 119 lines.
+source module is 392 lines; `engine.telos` is 119 lines.
 
 The extracted evaluator methods and built-in cases were compared with their
 pre-split token sequences after accounting for helper qualification and replacing
 recursive continuation calls with proved outcomes. All 23 comparison groups
 matched. Module resolution and the original engine export set were also checked.
 These are source-structure checks, not execution evidence. The compiler build
-was retried and remains blocked by the same six `phalcom-modules` errors.
+was retried and remains blocked by the same six `telos-modules` errors.
 
 ## Verification evidence
 
-- The repository's `phalcom_ast::parse_source` parsed all 51 Telogue source and
+- The repository's `telos_ast::parse_source` parsed all 51 Telogue source and
   runtime fixture files with zero failures after the changes. A temporary
   external harness called the parser directly because the CLI could not build.
   This proves syntax only, including the new `.when` examples.
 - `git diff --check -- packages/telogue` passed for tracked changes. A separate
   file scan covers trailing whitespace and conflict markers in new files.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core --bin phalcom`
-  failed in existing modified `phalcom-modules` files before reaching Telogue:
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos`
+  failed in existing modified `telos-modules` files before reaching Telogue:
   `RuntimeAvailabilityWitness` is missing, `AvailabilityContract.witness_for`
   is missing, and `ExecutableLinkedProgram.runtime_availability_witnesses`
   is missing. These files were already modified at session start and were

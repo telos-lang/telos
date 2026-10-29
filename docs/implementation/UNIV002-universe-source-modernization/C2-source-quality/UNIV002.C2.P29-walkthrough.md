@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one Category A comment immediately above `IntegerMath.choose`'s
-`@class` annotation in `packages/universe/src/math/integer.ph`. It documents
+`@class` annotation in `packages/universe/src/math/integer.telos`. It documents
 the exact coefficient, the negative-`n` `ArgumentError`, and the zero result
 when `k` is outside `0..n`. No executable source, signature, declaration,
 import, or owner changed.
@@ -23,13 +23,13 @@ import, or owner changed.
 - No tests were run, as required by the comments-only plan.
 - Comparing the committed tree at
   `3d8ca28971a55212611c1ab17a431324ddb02bba` with MOD1 confirmed 174 matching
-  `.ph` paths, no additions or removals, and 20 changed hashes. The inventory
+  `.telos` paths, no additions or removals, and 20 changed hashes. The inventory
   overlay matches that committed tree.
 - Source commit: `3d8ca28971a55212611c1ab17a431324ddb02bba`.
-- `math/integer.ph` SHA-256:
+- `math/integer.telos` SHA-256:
   `f0ce15902253a5030388741f101e96ba821e8f610ce85b173ce96a67a8c7b415`.
 - The shared worktree has separate uncommitted C3 crypto additions and a
-  `packages/universe/src/package.ph` edit. They were excluded from the
+  `packages/universe/src/.telos` edit. They were excluded from the
   committed-tree reconciliation and were not modified or staged.
 
 ## Decisions and residual work

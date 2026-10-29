@@ -10,15 +10,15 @@ verification: FOCUSED_TESTED
 
 ## Current worktree state
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Inventory baseline HEAD: `18aaf8b568a0b45dd450befc35932bb7a1fdd442`
 - Upstream at baseline: `origin/feat/telos-collections`
-- P1 inventory audit found all 174 live `.ph` files exactly once and all
+- P1 inventory audit found all 174 live `.telos` files exactly once and all
   recorded hashes matched.
 - Concurrent P4 work owns uncommitted edits in
-  `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/workspace.rs`, and
-  `phalcom-semantic/tests/semantic/integration/resolver.rs`. Preserve them; do
+  `telos-semantic/src/session.rs`, `telos-semantic/src/workspace.rs`, and
+  `telos-semantic/tests/semantic/integration/resolver.rs`. Preserve them; do
   not edit or stage them.
 
 ## Completed prerequisites
@@ -50,9 +50,9 @@ verification: FOCUSED_TESTED
 - Continue only in `packages/universe/src/**` plus the UNIV002 records/ledgers.
 - Keep production Universe, provider/bootstrap, native mappings, compiler,
   VM, and P4 semantic files untouched.
-- S4's `collections/iteration/package.ph` move is complete; do not split or
+- S4's `collections/iteration/.telos` move is complete; do not split or
   reassign its ownership.
-- S5 holds `concurrency/fiber.ph` for architecture guidance; do not edit it.
+- S5 holds `concurrency/fiber.telos` for architecture guidance; do not edit it.
 - `PackageAuthor` and `PackageRequirement` have conflicting source/runtime
   field contracts. They are not source-modernization work; MOD5 must audit
   constructors, identity, cache, GC, reflection, and host conversion.

@@ -6,11 +6,11 @@
 
 ## Mission
 
-Ship the five-part surface-syntax delta on top of the U-FE front end, **entirely within `phalcom-ast`** (+ the `lexical` fixture corpus). `phalcom-core/src` and `core.ph` were untouched — the desugarings live in the parser, matching the existing `if`/`while`/`??`/`?.` idiom of keeping the compiler-visible AST unchanged. The five parts: **D1** block comments, **D2** digit separators, **D3** lexer-level newline suppression, **D4** `\(expr)` string interpolation, **D5** `?.`/`??` end-to-end coverage.
+Ship the five-part surface-syntax delta on top of the U-FE front end, **entirely within `telos-ast`** (+ the `lexical` fixture corpus). `telos-core/src` and `core.telos` were untouched — the desugarings live in the parser, matching the existing `if`/`while`/`??`/`?.` idiom of keeping the compiler-visible AST unchanged. The five parts: **D1** block comments, **D2** digit separators, **D3** lexer-level newline suppression, **D4** `\(expr)` string interpolation, **D5** `?.`/`??` end-to-end coverage.
 
 ## Surface / behavior
 
-```phalcom
+```telos
 /* block comment — flat, does not nest */
 let million = 1_000_000          // digit separators
 let total = a +                  // trailing operator suppresses the newline;
@@ -27,7 +27,7 @@ let x = maybe?.field ?? fallback // ?. optional-send, ?? null-coalescing
 
 ## Implementation
 
-All in `phalcom-ast/src/lexer.rs` (+ `token.rs`, `parser.rs` for D4 desugar):
+All in `telos-ast/src/lexer.rs` (+ `token.rs`, `parser.rs` for D4 desugar):
 
 - **D1** — `skip_trivia` now returns `Result<(), LexicalError>` (spec option (a); signature threaded through its sole caller `next()`). It consumes `/* … */` as flat trivia; EOF before `*/` returns the new `LexicalError::UnterminatedBlockComment(open..pos)`, lowered in `lex_error_to_syntax` to the existing `SyntaxErrorKind::UnterminatedComment` with the real offset-adjusted span. `error.rs` untouched.
 - **D2** — `scan_number` accepts interior `_` via a new `scan_digits` helper, stripping separators before `parse::<f64>()`. A misplaced `_` → `LexicalError::InvalidToken` (**reused** — no new `SyntaxErrorKind`) carrying the `_` span. `Token::Number` unchanged.
@@ -40,6 +40,6 @@ All in `phalcom-ast/src/lexer.rs` (+ `token.rs`, `parser.rs` for D4 desugar):
 ## Sources
 
 - ADR: [TDR-0020](../../../../../decisions/accepted/0020-string-interpolation-backslash-paren-sigil.md); [TDR-0014](../../../../../decisions/accepted/0014-hand-written-lexer-and-recursive-descent-parser.md).
-- Code: `phalcom-ast/src/lexer.rs` (`skip_trivia`, `scan_number`/`scan_digits`, `scan_string`, `suppresses_following_newline`, `next`), `phalcom-ast/src/token.rs` (`StringInterp`/`StringSegment`, `LexicalError::UnterminatedBlockComment`), `phalcom-ast/src/parser.rs` (interpolation desugar); tests `phalcom-ast/tests/lexer.rs` + `phalcom-core/tests/lang/lexical/`.
+- Code: `telos-ast/src/lexer.rs` (`skip_trivia`, `scan_number`/`scan_digits`, `scan_string`, `suppresses_following_newline`, `next`), `telos-ast/src/token.rs` (`StringInterp`/`StringSegment`, `LexicalError::UnterminatedBlockComment`), `telos-ast/src/parser.rs` (interpolation desugar); tests `telos-ast/tests/lexer.rs` + `telos-core/tests/lang/lexical/`.
 - Forge: [STATE.md](../../archive/phase2/STATE.md) §"U-LEX — LANDED". Per-unit planning record (`U-LEX-implementation-spec.md`, `U-LEX-plan.md`) folded into this spec; see git history.
 - Deferred: [deferred-work.md](../../../spec/current/deferred-work.md); [DEFERRED.md](../../DEFERRED.md) #12/#30/#31/#32.

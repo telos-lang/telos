@@ -17,8 +17,8 @@ deferred_reason: null
 ## Surface syntax, project/package identity, logical resolution, path visibility, source ownership, and module interfaces
 
 **Scope:** implementation work
-**Target:** Phalcom first-version static module/package/project system
-**Repository:** `aureat/phalcom-lang`
+**Target:** Telos first-version static module/package/project system
+**Repository:** `aureat/telos-lang`
 **Repository snapshot inspected:** `ed841918546610752ec0b1d3f7b1ffa6b2056006` (`main`)
 **Companion documents:** Part II — static linking/compiler/LSP; Part III — runtime/initialization/execution
 **Design basis:** `modules-next.md` plus the corrective analysis in `modules-analysis.md`, amended by the subsequently ratified decisions described below.
@@ -29,7 +29,7 @@ deferred_reason: null
 
 This part establishes the compile-time ownership and resolution substrate on which the rest of the module system depends. It intentionally does **not** implement runtime module loading, module initialization, or bytecode import execution. Those are addressed in Parts II and III.
 
-After this part lands, the toolchain must be able to answer, without executing Phalcom code:
+After this part lands, the toolchain must be able to answer, without executing Telos code:
 
 1. Which project owns a source file?
 2. What is the source unit's canonical `ModuleId`?
@@ -68,7 +68,7 @@ The following decisions are normative for this implementation.
 
 1. Source imports name **logical modules**, never filesystem paths.
 2. There is no `sys.path`-like or current-directory import search.
-3. Packages are explicit and require `package.ph`.
+3. Packages are explicit and require `.telos`.
 4. A project owns one root package and defines its stable namespace through `project.toml`.
 5. The checkout directory name is not part of project-backed module identity.
 6. Project dependency aliases are resolver roots, not canonical identities.
@@ -105,7 +105,7 @@ The current repository is still the U15 file-relative import implementation. The
 
 ## 3.1 AST
 
-File: `phalcom-ast/src/ast.rs`
+File: `telos-ast/src/ast.rs`
 
 Current anchors:
 
@@ -138,14 +138,14 @@ Do not extend the old `path: String` structure with flags. Replace it.
 
 Files:
 
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
 
 Current token set includes `Import` and `As`, but no dedicated `From`, `Export`, or `Expose` token. The scanner is hand-written; keyword recognition is centralized in `Lexer::scan_identifier`.
 
 ## 3.3 Parser
 
-File: `phalcom-ast/src/parser.rs`
+File: `telos-ast/src/parser.rs`
 
 Current anchors:
 
@@ -159,12 +159,12 @@ Current anchors:
 
 Files:
 
-- `phalcom-core/src/compiler/lib/mod.rs::compile_import`
-- `phalcom-core/src/bytecode.rs::Bytecode::Import`
-- `phalcom-core/src/vm/dispatch.rs` `Bytecode::Import` arm
-- `phalcom-core/src/interpret.rs::resolve_import_path`
-- `phalcom-core/src/interpret.rs::VM::import_module`
-- `phalcom-core/src/universe/mod.rs::Universe::module_registry`
+- `telos-core/src/compiler/lib/mod.rs::compile_import`
+- `telos-core/src/bytecode.rs::Bytecode::Import`
+- `telos-core/src/vm/dispatch.rs` `Bytecode::Import` arm
+- `telos-core/src/interpret.rs::resolve_import_path`
+- `telos-core/src/interpret.rs::VM::import_module`
+- `telos-core/src/universe/mod.rs::Universe::module_registry`
 
 These are deliberately not rewritten in Part I. Part I creates the semantic replacement they will consume; Parts II–III delete these runtime-path mechanisms.
 
@@ -172,19 +172,19 @@ These are deliberately not rewritten in Part I. Part I creates the semantic repl
 
 Files:
 
-- `phalcom-lsp/src/semantic/ids.rs`
-- `phalcom-lsp/src/semantic/module_graph.rs`
+- `telos-lsp/src/semantic/ids.rs`
+- `telos-lsp/src/semantic/module_graph.rs`
 
 Current LSP `ModuleId` is a URI string, and the LSP independently resolves `import "./x"` through filesystem paths. This is exactly the duplication the new shared module subsystem must remove.
 
 ---
 
-# 4. Add a VM-free `phalcom-modules` crate
+# 4. Add a VM-free `telos-modules` crate
 
 Create a new workspace crate:
 
 ```text
-phalcom-modules/
+telos-modules/
 ├── Cargo.toml
 └── src/
     ├── lib.rs
@@ -202,48 +202,48 @@ phalcom-modules/
 Modify root `Cargo.toml` workspace members to add:
 
 ```toml
-"phalcom-modules",
+"telos-modules",
 ```
 
 The dependency direction must be:
 
 ```text
-phalcom-common
+telos-common
       ↑
-phalcom-ast
+telos-ast
       ↑
-phalcom-modules
+telos-modules
     ↗        ↖
-phalcom-core phalcom-lsp
+telos-core telos-lsp
 ```
 
-`phalcom-modules` may depend on `phalcom-ast` because interface construction consumes parsed programs. It must not depend on `phalcom-core`, `VM`, heap objects, `ObjRef`, or `tower-lsp`.
+`telos-modules` may depend on `telos-ast` because interface construction consumes parsed programs. It must not depend on `telos-core`, `VM`, heap objects, `ObjRef`, or `tower-lsp`.
 
-Recommended `phalcom-modules/Cargo.toml`:
+Recommended `telos-modules/Cargo.toml`:
 
 ```toml
 [package]
-name = "phalcom-modules"
+name = "telos-modules"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-phalcom-ast = { path = "../phalcom-ast" }
-phalcom-common = { path = "../phalcom-common" }
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
 thiserror = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 ```
 
-If the workspace has standardized `serde`/`toml` versions by implementation time, use workspace dependencies instead. Do not make the LSP depend on `phalcom-core`; its current VM-free boundary is correct and must remain intact.
+If the workspace has standardized `serde`/`toml` versions by implementation time, use workspace dependencies instead. Do not make the LSP depend on `telos-core`; its current VM-free boundary is correct and must remain intact.
 
-`phalcom-common` should remain small. Semantic module/project resolution is substantial enough to justify its own crate rather than turning `phalcom-common` into a filesystem/project-management crate.
+`telos-common` should remain small. Semantic module/project resolution is substantial enough to justify its own crate rather than turning `telos-common` into a filesystem/project-management crate.
 
 ---
 
 # 5. Semantic identity model
 
-Implement the identity types in `phalcom-modules/src/identity.rs`.
+Implement the identity types in `telos-modules/src/identity.rs`.
 
 ## 5.1 `ResolvedProjectId`
 
@@ -285,7 +285,7 @@ Use a validated newtype rather than passing arbitrary `String`s:
 pub struct ModuleComponent(Box<str>);
 ```
 
-Construction must validate Phalcom identifier spelling once.
+Construction must validate Telos identifier spelling once.
 
 The resolver must never repeatedly revalidate components on hot paths.
 
@@ -348,7 +348,7 @@ Do **not** use:
 - runtime `ObjRef`;
 - process-global incrementing `u32` from `heap/module.rs`.
 
-The existing `phalcom-core/src/heap/module.rs::ModuleId = u32` and `next_module_id()` are retired in Part III.
+The existing `telos-core/src/heap/module.rs::ModuleId = u32` and `next_module_id()` are retired in Part III.
 
 ## 5.5 `SourceId` and `SourceLocation`
 
@@ -381,7 +381,7 @@ Do not make `ModuleId` a disguised canonical filesystem path.
 
 # 6. Project manifests
 
-Implement `phalcom-modules/src/manifest.rs`.
+Implement `telos-modules/src/manifest.rs`.
 
 ## 6.1 Manifest schema
 
@@ -395,7 +395,7 @@ source = "src"
 entry = "geometry.main"
 
 [dependencies]
-math = { package = "phalcom-math", version = "2.0" }
+math = { package = "telos-math", version = "2.0" }
 util = { path = "../utility" }
 ```
 
@@ -437,7 +437,7 @@ Validate:
 - aliases unique by TOML map construction;
 - aliases do not collide with reserved roots such as `core`;
 - source root exists and is a directory when loading a runnable project;
-- source root contains `package.ph`;
+- source root contains `.telos`;
 - entry, when present, is an absolute logical module path rooted at the project's own namespace;
 - entry resolves to a module belonging to this project;
 - entry is not a dependency path;
@@ -470,7 +470,7 @@ This keeps the module implementation complete without smuggling in a package man
 
 # 7. `ProjectUniverse`
 
-Implement `phalcom-modules/src/project.rs`.
+Implement `telos-modules/src/project.rs`.
 
 ```rust
 pub struct ProjectUniverse {
@@ -531,7 +531,7 @@ Search upward from the selected source/directory for the nearest `project.toml`,
 
 # 9. Source-provider architecture
 
-Implement `phalcom-modules/src/source.rs`.
+Implement `telos-modules/src/source.rs`.
 
 ## 9.1 Trait
 
@@ -580,17 +580,17 @@ pub struct FilesystemSourceProvider {
 Resolution for a project-relative path `["shapes", "circle"]`:
 
 1. Begin at the project's configured source root.
-2. For every intermediate component, require `<component>/package.ph`.
+2. For every intermediate component, require `<component>/.telos`.
 3. Final component must resolve to exactly one of:
-   - `circle.ph` => ordinary module;
-   - `circle/package.ph` => package.
+   - `circle.telos` => ordinary module;
+   - `circle/.telos` => package.
 4. If both exist, `AmbiguousModuleError`.
 5. Canonicalize selected source for confinement and duplicate-source validation.
 6. Ensure canonical source remains under the project's canonical source root.
 7. Never traverse a directory that is a nested project ownership boundary.
 8. Return semantic `ModuleId` independently of the canonical path.
 
-Root package path `[]` maps to `<source-root>/package.ph`.
+Root package path `[]` maps to `<source-root>/.telos`.
 
 ## 9.3 Caching
 
@@ -610,17 +610,17 @@ Avoid scanning the entire source root merely to compile a small reachable graph.
 
 # 10. Package semantics
 
-A package directory is recognized only by `package.ph`.
+A package directory is recognized only by `.telos`.
 
 Examples:
 
 ```text
 src/
-├── package.ph              # root package
-├── point.ph                # child module
+├── .telos              # root package
+├── point.telos                # child module
 └── shapes/
-    ├── package.ph          # child package
-    └── circle.ph
+    ├── .telos          # child package
+    └── circle.telos
 ```
 
 Canonical identities:
@@ -632,15 +632,15 @@ geometry.shapes
 geometry.shapes.circle
 ```
 
-`package.ph` is the source of `geometry.shapes`, not `geometry.shapes.package`.
+`.telos` is the source of `geometry.shapes`, not `geometry.shapes.package`.
 
-A directory without `package.ph` cannot occur as a traversed logical path.
+A directory without `.telos` cannot occur as a traversed logical path.
 
 The collision:
 
 ```text
-network.ph
-network/package.ph
+network.telos
+network/.telos
 ```
 
 is always an error. Never choose by lookup precedence.
@@ -672,15 +672,15 @@ If the selected source is inside a recognized project source root, project ident
 Stable under checkout relocation:
 
 ```text
-/tmp/a/src/point.ph
-/home/x/checkout/src/point.ph
+/tmp/a/src/point.telos
+/home/x/checkout/src/point.telos
 ```
 
 both become the same logical project-relative module when loaded as the same resolved project.
 
 ## 11.2 Standalone package
 
-A contiguous hierarchy of directories containing `package.ph` may form a package without `project.toml`.
+A contiguous hierarchy of directories containing `.telos` may form a package without `project.toml`.
 
 Root package name is the outermost contiguous package directory's valid identifier.
 
@@ -688,10 +688,10 @@ Example:
 
 ```text
 demo/
-├── package.ph
+├── .telos
 └── tools/
-    ├── package.ph
-    └── inspect.ph
+    ├── .telos
+    └── inspect.telos
 ```
 
 identities:
@@ -706,7 +706,7 @@ Standalone package identity is intentionally sensitive to directory/package-boun
 
 ## 11.3 Standalone module
 
-A `.ph` file outside any project/package hierarchy can run as a standalone module.
+A `.telos` file outside any project/package hierarchy can run as a standalone module.
 
 It gets:
 
@@ -714,7 +714,7 @@ It gets:
 - core visibility;
 - reserved built-in roots only.
 
-It does **not** gain sibling imports. `import helper` never means “find `helper.ph` next to this file.”
+It does **not** gain sibling imports. `import helper` never means “find `helper.telos` next to this file.”
 
 ---
 
@@ -722,7 +722,7 @@ It does **not** gain sibling imports. `import helper` never means “find `helpe
 
 Replace physical path strings with an explicit AST.
 
-In `phalcom-ast/src/ast.rs` add:
+In `telos-ast/src/ast.rs` add:
 
 ```rust
 #[derive(Clone, Debug, PartialEq)]
@@ -752,14 +752,14 @@ Relative semantics:
 
 From module `app.geometry.circle`:
 
-```phalcom
+```telos
 .point      // app.geometry.point
 ..model     // app.model
 ```
 
 From package module `app.geometry`:
 
-```phalcom
+```telos
 .point      // app.geometry.point
 ```
 
@@ -893,14 +893,14 @@ Prefer dedicated `Token` variants for these language-level statement introducers
 
 Update:
 
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs::scan_identifier`
-- `phalcom-ast/tests/lexer.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs::scan_identifier`
+- `telos-ast/tests/lexer.rs`
 - token snapshots.
 
 ## 14.1 Whole-module import
 
-```phalcom
+```telos
 import geometry.point
 import geometry.point as pointModule
 import .point
@@ -911,7 +911,7 @@ Default local binding is the final component.
 
 Examples:
 
-```phalcom
+```telos
 import geometry.shapes.circle   // binds `circle`
 import geometry                // binds `geometry`
 import .point                   // binds `point`
@@ -921,14 +921,14 @@ import .point                   // binds `point`
 
 Flat:
 
-```phalcom
+```telos
 from geometry.point import Point, distance
 from geometry.point import Point as P, distance as dist
 ```
 
 Grouped:
 
-```phalcom
+```telos
 from geometry.point import (
     Point,
     distance,
@@ -942,14 +942,14 @@ Trailing comma in grouped form is allowed.
 
 Flat:
 
-```phalcom
+```telos
 export Point, Vector
 export CartesianPoint as Point
 ```
 
 Grouped:
 
-```phalcom
+```telos
 export (
     Point,
     Vector,
@@ -963,14 +963,14 @@ Local export does not create another local binding for an alias.
 
 Flat:
 
-```phalcom
+```telos
 export Point from .point
 export CartesianPoint as Point from .cartesian
 ```
 
 Grouped:
 
-```phalcom
+```telos
 export (
     Point,
     origin,
@@ -980,13 +980,13 @@ export (
 
 Normative lowering:
 
-```phalcom
+```telos
 export Point from .point
 ```
 
 is semantically equivalent to:
 
-```phalcom
+```telos
 from .point import Point
 export Point
 ```
@@ -995,9 +995,9 @@ including creation of an immutable local import binding. The linker may optimize
 
 ## 14.5 Path exposure
 
-Only in `package.ph`:
+Only in `.telos`:
 
-```phalcom
+```telos
 expose .point
 expose .shapes
 ```
@@ -1006,7 +1006,7 @@ The operand must denote exactly one immediate child.
 
 Reject:
 
-```phalcom
+```telos
 expose .shapes.circle
 expose ..foo
 expose geometry.point
@@ -1032,7 +1032,7 @@ Once the first ordinary body statement/declaration begins, later `import`, `from
 
 Valid:
 
-```phalcom
+```telos
 import .config
 from .models import User
 export User from .models
@@ -1044,7 +1044,7 @@ export App
 
 Invalid:
 
-```phalcom
+```telos
 const x = 1
 
 import .config
@@ -1073,7 +1073,7 @@ Although imports are source-located in the preamble, they are semantically linke
 
 Therefore:
 
-```phalcom
+```telos
 import .point
 
 class C {
@@ -1099,7 +1099,7 @@ It may only change diagnostics/source formatting.
 
 # 17. Path visibility: private by default
 
-Implement external path visibility in `phalcom-modules/src/interface.rs` and `resolver.rs`.
+Implement external path visibility in `telos-modules/src/interface.rs` and `resolver.rs`.
 
 Each package interface owns:
 
@@ -1135,36 +1135,36 @@ logical path existence to an external project
 Private module:
 
 ```text
-geometry/internal/cartesian.ph
+geometry/internal/cartesian.telos
 ```
 
 may export:
 
-```phalcom
+```telos
 export CartesianPoint
 ```
 
 Public root package may re-export:
 
-```phalcom
+```telos
 export CartesianPoint as Point from .internal.cartesian
 ```
 
 without:
 
-```phalcom
+```telos
 expose .internal
 ```
 
 External consumer can use:
 
-```phalcom
+```telos
 from geometry import Point
 ```
 
 but cannot resolve:
 
-```phalcom
+```telos
 import geometry.internal.cartesian
 ```
 
@@ -1194,7 +1194,7 @@ A declared but unexported name is private.
 
 Selective external import:
 
-```phalcom
+```telos
 from geometry.internal_x import Hidden
 ```
 
@@ -1212,7 +1212,7 @@ Use separate diagnostics.
 
 The linker must never interpret:
 
-```phalcom
+```telos
 from geometry import point
 ```
 
@@ -1226,13 +1226,13 @@ Algorithm:
 
 To import child module:
 
-```phalcom
+```telos
 import geometry.point
 ```
 
 To make the child module itself a package export:
 
-```phalcom
+```telos
 import .point as point
 export point
 ```
@@ -1247,7 +1247,7 @@ Runtime/transforming module/package decorators are explicitly out of scope.
 
 To avoid ambiguity with existing class/member `@Attribute` syntax, introduce an explicit **file-header target qualifier**:
 
-```phalcom
+```telos
 @module.documentation("Parser implementation")
 @module.stability(#experimental)
 
@@ -1256,7 +1256,7 @@ import .tokens
 
 For a package:
 
-```phalcom
+```telos
 @package.documentation("Public geometry façade")
 @package.stability(#stable)
 
@@ -1267,7 +1267,7 @@ These are the only new module/package attribute forms in v1.
 
 The `module` and `package` words after `@` are contextual target qualifiers; they do not need to become globally reserved identifiers.
 
-AST in `phalcom-modules/src/metadata.rs` / `phalcom-ast/src/ast.rs`:
+AST in `telos-modules/src/metadata.rs` / `telos-ast/src/ast.rs`:
 
 ```rust
 pub enum MetadataTarget {
@@ -1318,7 +1318,7 @@ Compile-time expanding module/package attributes are a future extension and must
 
 # 21. Interface construction
 
-Implement `InterfaceBuilder` in `phalcom-modules/src/interface.rs`.
+Implement `InterfaceBuilder` in `telos-modules/src/interface.rs`.
 
 Input:
 
@@ -1381,7 +1381,7 @@ This is especially important for future semantic SCC processing: a module can ha
 
 # 23. Errors
 
-Create `phalcom-modules/src/error.rs` with typed `thiserror` enums.
+Create `telos-modules/src/error.rs` with typed `thiserror` enums.
 
 Required project/resolution categories:
 
@@ -1443,26 +1443,26 @@ NonExportedImportError:
 
 # 24. Parser implementation steps
 
-Modify `phalcom-ast/src/token.rs`:
+Modify `telos-ast/src/token.rs`:
 
 - add `From`;
 - add `Export`;
 - add `Expose`;
 - retain `Import`, `As`, `Dot`, parentheses, comma.
 
-Modify `phalcom-ast/src/lexer.rs::scan_identifier`:
+Modify `telos-ast/src/lexer.rs::scan_identifier`:
 
 - map exact keyword text to new token variants;
 - retain normal identifiers elsewhere.
 
-Modify `phalcom-ast/src/ast.rs`:
+Modify `telos-ast/src/ast.rs`:
 
 - remove old U15 `ImportStatement`;
 - add path/import/export/preamble structures from §§12–13;
 - add `Statement::Export(ExportDecl)`;
 - change `Program` to own `preamble`.
 
-Modify `phalcom-ast/src/parser.rs`:
+Modify `telos-ast/src/parser.rs`:
 
 Add exact helpers:
 
@@ -1492,7 +1492,7 @@ Do not parse an import path as a general expression. It is its own grammar and m
 
 # 25. Resolver implementation steps
 
-In `phalcom-modules/src/resolver.rs` define:
+In `telos-modules/src/resolver.rs` define:
 
 ```rust
 pub struct ModuleResolver<'u, P: SourceProvider> {
@@ -1610,7 +1610,7 @@ Dependency alias collision validation must include `core`.
 
 Do not make core a filesystem project. Model it as a reserved provider/project identity so the same `ModuleId` abstraction can represent source-authored core declarations where practical.
 
-The existing LSP constant `CORE_MODULE_URI = "phalcom://core"` should become source/UI metadata, not canonical semantic identity.
+The existing LSP constant `CORE_MODULE_URI = "telos://core"` should become source/UI metadata, not canonical semantic identity.
 
 ---
 
@@ -1618,16 +1618,16 @@ The existing LSP constant `CORE_MODULE_URI = "phalcom://core"` should become sou
 
 Part II performs the complete LSP graph migration, but Part I must establish the correct identity seam.
 
-Modify `phalcom-lsp/Cargo.toml`:
+Modify `telos-lsp/Cargo.toml`:
 
 ```toml
-phalcom-modules = { path = "../phalcom-modules" }
+telos-modules = { path = "../telos-modules" }
 ```
 
-Modify `phalcom-lsp/src/semantic/ids.rs`:
+Modify `telos-lsp/src/semantic/ids.rs`:
 
 - remove URI-backed `ModuleId(String)`;
-- re-export/use `phalcom_modules::identity::ModuleId`;
+- re-export/use `telos_modules::identity::ModuleId`;
 - retain `ClassId`, `CallableId`, `FieldId`, `DispatchSide`.
 
 Add an LSP-local source mapping:
@@ -1643,13 +1643,13 @@ The LSP may still key open documents by URI, but semantic identity must no longe
 
 All `ModuleId::from_uri` call sites identified in:
 
-- `phalcom-lsp/src/semantic/snapshot.rs`
-- `phalcom-lsp/src/semantic/mod.rs`
-- `phalcom-lsp/src/semantic/engine.rs`
-- `phalcom-lsp/src/semantic/module_graph.rs`
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-lsp/src/completion.rs`
-- `phalcom-lsp/src/inlay_hints.rs`
+- `telos-lsp/src/semantic/snapshot.rs`
+- `telos-lsp/src/semantic/mod.rs`
+- `telos-lsp/src/semantic/engine.rs`
+- `telos-lsp/src/semantic/module_graph.rs`
+- `telos-lsp/src/backend.rs`
+- `telos-lsp/src/completion.rs`
+- `telos-lsp/src/inlay_hints.rs`
 
 must migrate through the project/source ownership resolver.
 
@@ -1663,11 +1663,11 @@ Filesystem behavior differs by case sensitivity and Unicode normalization. Seman
 
 During project/package validation detect physical names that collapse under a portability check:
 
-- case-fold collision (`Foo.ph` vs `foo.ph`);
+- case-fold collision (`Foo.telos` vs `foo.telos`);
 - normalization-equivalent Unicode names;
-- `x.ph` vs `x/package.ph`;
+- `x.telos` vs `x/.telos`;
 - invalid identifier components;
-- reserved `package.ph` misuse.
+- reserved `.telos` misuse.
 
 For local compilation, these should at least be diagnostics. Package publication tooling can later make them hard publication errors.
 
@@ -1683,9 +1683,9 @@ The implementation should proceed in this order.
 
 Files:
 
-- create `phalcom-modules/Cargo.toml`
-- create `phalcom-modules/src/lib.rs`
-- create `phalcom-modules/src/identity.rs`
+- create `telos-modules/Cargo.toml`
+- create `telos-modules/src/lib.rs`
+- create `telos-modules/src/identity.rs`
 - modify root `Cargo.toml`
 
 Tests:
@@ -1694,22 +1694,22 @@ Tests:
 ModuleId equality ignores dependency alias spelling.
 Distinct ResolvedProjectId values produce distinct ModuleId values.
 Root ModulePath is empty and displays through project namespace.
-ModuleComponent rejects invalid Phalcom identifiers.
+ModuleComponent rejects invalid Telos identifiers.
 ```
 
 Run:
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 ```
 
 ## Task 2 — manifest/project universe
 
 Files:
 
-- `phalcom-modules/src/manifest.rs`
-- `phalcom-modules/src/project.rs`
-- `phalcom-modules/src/error.rs`
+- `telos-modules/src/manifest.rs`
+- `telos-modules/src/project.rs`
+- `telos-modules/src/error.rs`
 
 Tests:
 
@@ -1726,13 +1726,13 @@ Tests:
 
 Files:
 
-- `phalcom-modules/src/source.rs`
+- `telos-modules/src/source.rs`
 
 Tests use temporary directory fixtures:
 
-- explicit `package.ph`;
-- missing intermediate `package.ph`;
-- `x.ph` / `x/package.ph` ambiguity;
+- explicit `.telos`;
+- missing intermediate `.telos`;
+- `x.telos` / `x/.telos` ambiguity;
 - root package;
 - source-root confinement;
 - symlink escape where platform supports symlinks;
@@ -1743,12 +1743,12 @@ Tests use temporary directory fixtures:
 
 Files:
 
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/tests/lexer.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/tests/lexer.rs`
+- `telos-ast/tests/parser.rs`
 - parser snapshots.
 
 Red tests first for every syntax example in §14.
@@ -1759,9 +1759,9 @@ Delete old physical import parser fixtures; add migration diagnostics only if de
 
 Files:
 
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-modules/src/metadata.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-modules/src/metadata.rs`
 
 Tests:
 
@@ -1775,7 +1775,7 @@ Tests:
 
 Files:
 
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/interface.rs`
 
 Tests:
 
@@ -1792,7 +1792,7 @@ Tests:
 
 Files:
 
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/resolver.rs`
 
 Tests:
 
@@ -1823,7 +1823,7 @@ Required properties:
 7. `ModuleComponent` validation happens at construction, not at every comparison.
 8. `ModuleId` equality/hash does not canonicalize paths.
 9. LSP uses the same resolver semantics rather than maintaining a second path algorithm.
-10. The compiler traverses only statically reachable source, not every `.ph` file in a project.
+10. The compiler traverses only statically reachable source, not every `.telos` file in a project.
 11. Public-path checks use already-built package surfaces and in-memory sets.
 12. No attribute metadata requires VM startup or user-code execution.
 
@@ -1838,8 +1838,8 @@ Use `debug_assert!`/typed construction where invariants are programmer errors:
 ```text
 I1. Every ModuleId references exactly one ResolvedProjectId.
 I2. Every project-backed ModulePath is relative to exactly one source root.
-I3. Root ModulePath resolves only to source-root/package.ph.
-I4. Every package ModuleId is backed by package.ph.
+I3. Root ModulePath resolves only to source-root/.telos.
+I4. Every package ModuleId is backed by .telos.
 I5. An ordinary module and package never share one ModuleId.
 I6. Relative import resolution never changes ResolvedProjectId.
 I7. Cross-project deep resolution crosses only exposed child boundaries.
@@ -1882,7 +1882,7 @@ The rationale matters because these are compatibility-sensitive boundaries.
 
 Part I is complete when all of the following are true:
 
-- `phalcom-modules` exists and is VM-free.
+- `telos-modules` exists and is VM-free.
 - `ModuleId` is project-instance + project-relative path.
 - filesystem paths/URIs are no longer semantic module identity in new code.
 - `project.toml` parses and validates project namespace/source/entry/dependencies.

@@ -10,7 +10,7 @@ All source paths are relative to the repository root.
 
 ### L01 — Strong versus weak ownership in runtime side tables
 
-**Pointers:** `phalcom-core/src/vm/gc.rs::collect_roots` (excludes `native_method_contexts`, `typing_registry`, `prelude_bindings`); `typing/registry.rs::RuntimeTypingRegistry`; `chunk.rs::AssociatedTargetCache`; `heap/trace.rs::trace_object`.
+**Pointers:** `telos-core/src/vm/gc.rs::collect_roots` (excludes `native_method_contexts`, `typing_registry`, `prelude_bindings`); `typing/registry.rs::RuntimeTypingRegistry`; `chunk.rs::AssociatedTargetCache`; `heap/trace.rs::trace_object`.
 
 **Observed:** Some excluded VM structures contain handles or lead to structures that do. Associated caches contain receiver Values and method handles. The proven closure authority omission in issue 003 makes these neighboring ownership decisions worth checking.
 

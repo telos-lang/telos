@@ -251,7 +251,7 @@ STDERR_BEGIN
              4915632  peak memory footprint
 STDERR_END
 CASE,telos_blocker_probe,1,65,35803978708
-COMMAND,/usr/bin/time -l target/debug/phalcom docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/fixtures/tiny.ph
+COMMAND,/usr/bin/time -l target/debug/telos docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/fixtures/tiny.telos
 STDOUT_BEGIN
 STDOUT_END
 STDERR_BEGIN

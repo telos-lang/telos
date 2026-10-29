@@ -19,17 +19,17 @@ Do not silently propagate the incorrect assumptions.
 
 ---
 
-# 1. Critical language-model correction: Phalcom has no free functions
+# 1. Critical language-model correction: Telos has no free functions
 
 ## 1.1 Fixed fact
 
-Phalcom does **not** support top-level/free function declarations.
+Telos does **not** support top-level/free function declarations.
 
 Executable user-defined callable behavior is method-based.
 
 Therefore examples such as:
 
-```phalcom
+```telos
 render<T>(_ value: T) -> String
     where T |= Printable
 {
@@ -39,11 +39,11 @@ render<T>(_ value: T) -> String
 render(User.new())
 ```
 
-are **not valid Phalcom source examples**.
+are **not valid Telos source examples**.
 
 Likewise, examples such as:
 
-```phalcom
+```telos
 print<T>(...)
 map<F, A, B>(...)
 foo<T>(...)
@@ -71,7 +71,7 @@ For the purposes of C6.P1:
 
 For example, the conceptual example:
 
-```phalcom
+```telos
 print<T>(_ value: T)
     where T |= Printable
 {
@@ -81,7 +81,7 @@ print<T>(_ value: T)
 
 should be tested using a legal method declaration, such as conceptually:
 
-```phalcom
+```telos
 class Renderer {
     render<T>(_ value: T) -> String
         where T |= Printable
@@ -91,7 +91,7 @@ class Renderer {
 }
 ```
 
-and invoked through ordinary Phalcom receiver semantics.
+and invoked through ordinary Telos receiver semantics.
 
 Use whatever exact class-side/instance-side invocation form is already valid in the repository.
 
@@ -112,7 +112,7 @@ concrete method invocation discharges T |= Printable
 The important proposition is **not**:
 
 ```text
-Phalcom supports generic free functions
+Telos supports generic free functions
 ```
 
 The latter is false.
@@ -123,7 +123,7 @@ The latter is false.
 
 Do not treat the free-function issue as a cosmetic example rewrite.
 
-C6.P1 must integrate generic conformance evidence with Phalcom's existing **receiver-specialized method-call architecture**.
+C6.P1 must integrate generic conformance evidence with Telos's existing **receiver-specialized method-call architecture**.
 
 The live semantic system already has canonical receiver-to-owner specialization machinery, including the repository-current equivalents of:
 
@@ -194,7 +194,7 @@ C6 evidence must work for generic constraints owned by the receiver's declaratio
 
 For example, conceptually:
 
-```phalcom
+```telos
 class Box<T>
     where T |= Printable
 {
@@ -204,7 +204,7 @@ class Box<T>
 }
 ```
 
-The exact legal Phalcom method syntax should follow the live parser/specification.
+The exact legal Telos method syntax should follow the live parser/specification.
 
 The semantic requirement is:
 
@@ -293,11 +293,11 @@ C6 must preserve this separation all the way through semantic specialization and
 
 The plan requires forwarding assumed evidence from one bounded generic callable to another.
 
-In Phalcom, exercise this through methods.
+In Telos, exercise this through methods.
 
 Conceptually:
 
-```phalcom
+```telos
 class Renderer {
     inner<T>(_ value: T) -> String
         where T |= Printable
@@ -377,7 +377,7 @@ Do not collapse them because the requirement identity is the same.
 
 # 10. Re-check first-class method references / bound methods when evidence is required
 
-Phalcom has first-class receiver-bound method references.
+Telos has first-class receiver-bound method references.
 
 C6.P1 must explicitly audit whether a method whose execution depends on generic conformance evidence can be safely reified and invoked later under the current runtime call-environment model.
 
@@ -434,7 +434,7 @@ However, do not interpret generic internal term `Callable` as authorization to c
 
 `CallableId` is an implementation abstraction over callable behavior.
 
-Source language callables remain governed by Phalcom's actual declaration/member model.
+Source language callables remain governed by Telos's actual declaration/member model.
 
 ---
 
@@ -524,13 +524,13 @@ Do not report planned architecture as already implemented merely because it appe
 
 The normative generic-constraints design places explicit kind constraints in `where`, for example:
 
-```phalcom
+```telos
 where F: (Type) -> Type
 ```
 
 However, C6.P1's primary acceptance objective is the direct conformance/evidence vertical:
 
-```phalcom
+```telos
 where T |= Trait
 ```
 
@@ -610,7 +610,7 @@ source witness/default provenance
 
 For:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
@@ -818,11 +818,11 @@ If doing this correctly requires a breaking redesign beyond P1's scope, consult.
 
 These must be semantically identical:
 
-```phalcom
+```telos
 where T |= A + B
 ```
 
-```phalcom
+```telos
 where T |= B + A
 ```
 
@@ -830,7 +830,7 @@ and the equivalent separately written obligations.
 
 Likewise duplicate bounds must not duplicate evidence:
 
-```phalcom
+```telos
 where
     T |= Printable,
     T |= Printable
@@ -851,9 +851,9 @@ leak into public semantic identity or runtime slot numbering.
 
 ---
 
-# 24. Test fixtures must use legal Phalcom source
+# 24. Test fixtures must use legal Telos source
 
-Every new `.ph` test written for C6.P1 must use actual supported Phalcom declaration forms.
+Every new `.telos` test written for C6.P1 must use actual supported Telos declaration forms.
 
 Before writing a fixture:
 
@@ -1153,7 +1153,7 @@ P4+, not P1, owns Iterator/Iterable generic laws and production migration.
 
 # 30. Immediate execution instruction
 
-Proceed with `LANG005.C6.P1`, but interpret and implement it through the **actual Phalcom method/receiver architecture**.
+Proceed with `LANG005.C6.P1`, but interpret and implement it through the **actual Telos method/receiver architecture**.
 
 The first implementation round should explicitly re-ground:
 
@@ -1172,14 +1172,14 @@ before deciding where P1 evidence data should attach.
 
 Do not simply convert the existing free-function-shaped tests into parser fixtures.
 
-The implementation is correct only if the new evidence model is a natural extension of Phalcom's existing method dispatch and receiver specialization model.
+The implementation is correct only if the new evidence model is a natural extension of Telos's existing method dispatch and receiver specialization model.
 
 ---
 
 # 31. Final rule
 
-Whenever an example, plan sentence, or older specification appears to assume a conventional free-function-oriented language architecture, translate the **semantic requirement** into Phalcom's actual object/method model before implementation.
+Whenever an example, plan sentence, or older specification appears to assume a conventional free-function-oriented language architecture, translate the **semantic requirement** into Telos's actual object/method model before implementation.
 
-Do not translate Phalcom's architecture into the example.
+Do not translate Telos's architecture into the example.
 
 The language architecture is authoritative; the erroneous example is not.

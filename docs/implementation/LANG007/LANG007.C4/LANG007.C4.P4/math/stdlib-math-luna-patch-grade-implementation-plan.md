@@ -4,7 +4,7 @@ title: "universe.math Corrective Completion — Luna Patch-Grade Implementation 
 status: COMPLETE
 completion: IMPLEMENTED
 verification: BASELINE_BLOCKED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: stdlib-random-math
 prepared_against_revision: 9742d085580a98fee8822e1c66026d179ddd772e
 main_revision_observed: 615f5887f262f8adcb666f4cb4cb431e1a828e11
@@ -27,7 +27,7 @@ This plan converts the finalized `universe.math` aggregate audit and architectur
 The branch was re-checked before this plan was prepared:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     stdlib-random-math
 HEAD:       9742d085580a98fee8822e1c66026d179ddd772e
 main:       615f5887f262f8adcb666f4cb4cb431e1a828e11
@@ -41,7 +41,7 @@ The implementation is now **complete for the math scope**. The exported-static-c
 hidden-child topology, public math surface, and T9/T10 acceptance are now
 implemented and focused-tested. T7 and T8 numeric matrices are now covered by
 focused core audit probes. T11 is recorded. T12 focused gates pass; workspace
-formatting drift and three unrelated `phalcom-core` library failures remain
+formatting drift and three unrelated `telos-core` library failures remain
 recorded baseline exceptions, so verification is `BASELINE_BLOCKED` rather than
 release certification. The final evidence and successor handoff are recorded in
 the paired walkthrough/handoff.
@@ -108,8 +108,8 @@ The following decisions are settled for this slice:
 5. Rust `f64` methods are the approved binary64 backend for this implementation.
 6. `gcd`, `lcm`, and `isqrt` remain source-authored Telos algorithms.
 7. Exported math constants remain `const`; they are not downgraded to runtime `let`.
-8. `FloatMathKernel` and integer implementation owners should live under hidden child modules, not directly in `package.ph`.
-9. Hidden implementation modules are registered in the Universe graph but are **not exposed** by `math/package.ph`.
+8. `FloatMathKernel` and integer implementation owners should live under hidden child modules, not directly in `.telos`.
+9. Hidden implementation modules are registered in the Universe graph but are **not exposed** by `math/.telos`.
 10. `Family.receiver` may reveal the stored kernel class. This is accepted technical debt for this slice.
 11. Do not alter Family reflection, Family authorization, or callable-reference semantics to hide the kernel.
 
@@ -198,7 +198,7 @@ The target implementation topology is:
 ```text
 universe.math
 │
-├── package.ph
+├── .telos
 │   ├── documentation
 │   ├── canonical public const values
 │   ├── imports of hidden implementation owners
@@ -206,10 +206,10 @@ universe.math
 │   ├── tiny source helpers such as degrees/radians
 │   └── public export list
 │
-├── float_kernel.ph          hidden from public traversal
+├── float_kernel.telos          hidden from public traversal
 │   └── native class FloatMathKernel
 │
-└── integer.ph               hidden from public traversal
+└── integer.telos               hidden from public traversal
     └── class IntegerMath
 ```
 
@@ -226,7 +226,7 @@ may appear in the final facade.
 
 # 2. Current repository truth
 
-## 2.1 Current `math/package.ph`
+## 2.1 Current `math/.telos`
 
 The branch currently contains all Float kernel declarations in the package facade and publicly exposes `.integer`:
 
@@ -250,7 +250,7 @@ This is the correct API idea but the wrong package decomposition.
 
 ## 2.2 Current integer implementation
 
-`phalcom-core/core/universe/src/math/integer.ph` currently owns:
+`telos-core/core/universe/src/math/integer.telos` currently owns:
 
 ```text
 IntegerMath.gcd
@@ -262,7 +262,7 @@ The algorithms are sound enough to preserve and harden rather than replace.
 
 ## 2.3 Current Float native implementation
 
-`phalcom-core/src/primitive/math.rs` contains:
+`telos-core/src/primitive/math.rs` contains:
 
 ```text
 21 unary f64 kernels
@@ -272,7 +272,7 @@ The algorithms are sound enough to preserve and harden rather than replace.
 and uses source-owned primitive descriptors:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     FloatMathKernel,
     "sqrt(_)",
     ...
@@ -301,13 +301,13 @@ RuntimeLinkedRead::StaticConstant {
 plus primitive materialization in:
 
 ```text
-phalcom-core/src/modules/static_constant.rs
+telos-core/src/modules/static_constant.rs
 ```
 
 The current exact failing reproducer is:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   exported_static_constant_materializes_for_selected_and_module_reads \
   -- --nocapture
 ```
@@ -422,7 +422,7 @@ The preferred patch-grade runtime design is module-owned canonical materializati
 
 ## 4.1 Add `RuntimeStaticConstantRef`
 
-Add a compact, `Copy`, VM-local reference, preferably in `phalcom-core/src/modules/linkage.rs` or another module-runtime identity file:
+Add a compact, `Copy`, VM-local reference, preferably in `telos-core/src/modules/linkage.rs` or another module-runtime identity file:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -507,7 +507,7 @@ RuntimeStaticConstantRef
 
 ## 4.4 Add one materialization authority
 
-Refactor `phalcom-core/src/modules/static_constant.rs`.
+Refactor `telos-core/src/modules/static_constant.rs`.
 
 Current:
 
@@ -691,10 +691,10 @@ No production edits.
 Potential test inspection:
 
 ```text
-phalcom-core/tests/core/modules/parity.rs
-phalcom-core/tests/core/modules/linking.rs
-phalcom-core/tests/core/language/corpus.rs
-phalcom-core/tests/fixtures/language/math/math_foundation.ph
+telos-core/tests/core/modules/parity.rs
+telos-core/tests/core/modules/linking.rs
+telos-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/math/math_foundation.telos
 ```
 
 ## Procedure
@@ -705,9 +705,9 @@ Run:
 git status --short
 git diff --check
 
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   exported_static_constant_materializes_for_selected_and_module_reads \
   -- --nocapture
 ```
@@ -724,7 +724,7 @@ module-qualified constants.pi
 Then run the existing math lane:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus math -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus math -- --nocapture
 ```
 
 Record whether it selects tests and its exact failure/pass state.
@@ -758,22 +758,22 @@ Correct the runtime identity model before fixing call sites.
 ## Primary files
 
 ```text
-phalcom-core/src/modules/linkage.rs
-phalcom-core/src/heap/module.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/modules/linkage.rs
+telos-core/src/heap/module.rs
+telos-core/src/heap/mod.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/heap/trace.rs
 ```
 
 Possible exhaustiveness consumers:
 
 ```text
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/modules/context.rs
-phalcom-core/src/primitive/reflection.rs
-phalcom-core/src/modules/reflection_cache.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/bootstrap.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/modules/context.rs
+telos-core/src/primitive/reflection.rs
+telos-core/src/modules/reflection_cache.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/bootstrap.rs
 tests that match RuntimeLinkedRead / RuntimeExportRef
 ```
 
@@ -961,7 +961,7 @@ If object-handle equality is available in tests, prove no second String/LargeInt
 ## T1 exit criterion
 
 ```text
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 passes and all enum match sites compile with the new reference type.
@@ -979,13 +979,13 @@ Make all runtime consumers use the new source-owned constant reference.
 ## Primary files
 
 ```text
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/modules/context.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/primitive/reflection.rs
-phalcom-core/src/modules/reflection_cache.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/vm/bootstrap.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/modules/context.rs
+telos-core/src/vm/send.rs
+telos-core/src/primitive/reflection.rs
+telos-core/src/modules/reflection_cache.rs
+telos-core/src/heap/trace.rs
+telos-core/src/vm/bootstrap.rs
 ```
 
 ## T2.1 `materialize_linked_exports_for_module`
@@ -1228,7 +1228,7 @@ This rename is optional if it would create noisy unrelated churn. At minimum cor
 Before any package restructure, make the existing reproducer pass:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   exported_static_constant_materializes_for_selected_and_module_reads \
   -- --nocapture
 ```
@@ -1263,10 +1263,10 @@ Close the generic runtime blocker with tests that would fail under the old repre
 Likely:
 
 ```text
-phalcom-core/tests/core/modules/parity.rs
-phalcom-core/tests/core/modules/linking.rs
-phalcom-core/tests/core/modules/reflection.rs
-phalcom-core/tests/core/modules_universe.rs
+telos-core/tests/core/modules/parity.rs
+telos-core/tests/core/modules/linking.rs
+telos-core/tests/core/modules/reflection.rs
+telos-core/tests/core/modules_universe.rs
 ```
 
 Use existing suite organization rather than creating a new top-level harness without need.
@@ -1278,11 +1278,11 @@ Create discriminating cases for:
 ### A. direct selected import
 
 ```telos
-// constants.ph
+// constants.telos
 const pi = 3.141592653589793
 export pi
 
-// main.ph
+// main.telos
 from .constants import pi
 System.print(pi)
 ```
@@ -1394,7 +1394,7 @@ The static constant map is not the globals table.
 Focused:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   exported_static_constant_materializes_for_selected_and_module_reads \
   -- --nocapture
 ```
@@ -1432,15 +1432,15 @@ Correct package topology before extending the public API.
 ## Files
 
 ```text
-phalcom-core/core/universe/src/math/package.ph
-phalcom-core/core/universe/src/math/float_kernel.ph   NEW
-phalcom-core/core/universe/src/math/integer.ph
-phalcom-modules/src/builtin.rs
+telos-core/core/universe/src/math/.telos
+telos-core/core/universe/src/math/float_kernel.telos   NEW
+telos-core/core/universe/src/math/integer.telos
+telos-modules/src/builtin.rs
 ```
 
-## T4.1 Create `float_kernel.ph`
+## T4.1 Create `float_kernel.telos`
 
-Move the complete `FloatMathKernel` source declaration out of `package.ph`.
+Move the complete `FloatMathKernel` source declaration out of `.telos`.
 
 Initial target:
 
@@ -1462,9 +1462,9 @@ The child module export is required only so the parent package can import the cl
 
 The child path remains private because the package does not expose it.
 
-## T4.2 Keep `IntegerMath` in `integer.ph`
+## T4.2 Keep `IntegerMath` in `integer.telos`
 
-Do not move the exact algorithms back into `package.ph`.
+Do not move the exact algorithms back into `.telos`.
 
 Keep:
 
@@ -1474,7 +1474,7 @@ export IntegerMath
 
 inside the child so the parent can import it.
 
-## T4.3 Rewrite `package.ph` imports
+## T4.3 Rewrite `.telos` imports
 
 Target:
 
@@ -1501,7 +1501,7 @@ The package's implementation children must not become external traversal paths.
 
 ## T4.4 Register hidden child nodes
 
-`phalcom-modules/src/builtin.rs::UNIVERSE_NODES` must know physical logical children even if they are not public exposure edges.
+`telos-modules/src/builtin.rs::UNIVERSE_NODES` must know physical logical children even if they are not public exposure edges.
 
 Change math node topology from:
 
@@ -1532,10 +1532,10 @@ In `UniverseSourceProvider::source_text` add:
 
 ```rust
 [c, m] if c == "math" && m == "float_kernel" =>
-    include_str!(".../math/float_kernel.ph")
+    include_str!(".../math/float_kernel.telos")
 ```
 
-Keep the `integer.ph` mapping.
+Keep the `integer.telos` mapping.
 
 ## T4.6 Public exposure negative tests
 
@@ -1556,7 +1556,7 @@ Also prove relative imports from `universe.math` to those children succeed.
 math package resolves
 parent can import children
 external paths are not exposed
-package.ph contains no native class body
+.telos contains no native class body
 ```
 
 ---
@@ -1570,10 +1570,10 @@ Keep source declaration identity and native metadata aligned after T4.
 ## Files
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
-phalcom-core/src/primitive/math.rs
-phalcom-core/src/universe/core_classes.rs
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
+telos-core/src/primitive/math.rs
+telos-core/src/universe/core_classes.rs
 native/source installation code if path assertions require updates
 native-surface tests / source-anchor tests
 ```
@@ -1615,7 +1615,7 @@ Its class object should still be created from the source-owned Universe declarat
 In:
 
 ```text
-phalcom-core/src/primitive/math.rs
+telos-core/src/primitive/math.rs
 ```
 
 change the module doc comment from:
@@ -1641,9 +1641,9 @@ Regenerate only after the source move and API additions are final enough to avoi
 Re-read:
 
 ```text
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/native/source.rs
-phalcom-core/src/native/install.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/native/source.rs
+telos-core/src/native/install.rs
 ```
 
 No new primordial slot should appear for this source-owned class.
@@ -1681,14 +1681,14 @@ Finish the v1 elementary math API after the architecture is stable.
 ## Files
 
 ```text
-phalcom-core/core/universe/src/math/package.ph
-phalcom-core/core/universe/src/math/float_kernel.ph
-phalcom-core/src/primitive/math.rs
+telos-core/core/universe/src/math/.telos
+telos-core/core/universe/src/math/float_kernel.telos
+telos-core/src/primitive/math.rs
 ```
 
 ## T6.1 Preserve current constants
 
-Keep in `package.ph`:
+Keep in `.telos`:
 
 ```telos
 const pi: Float = 3.141592653589793
@@ -1800,7 +1800,7 @@ degrees(x) = x * (180.0 / pi)
 radians(x) = x * (pi / 180.0)
 ```
 
-Preferred implementation: ordinary source method families in `package.ph` if top-level method declarations are supported cleanly by the live parser/checker.
+Preferred implementation: ordinary source method families in `.telos` if top-level method declarations are supported cleanly by the live parser/checker.
 
 If direct top-level source methods are not a supported package declaration form:
 
@@ -1909,7 +1909,7 @@ Verify the native seam without promising accuracy beyond Rust's actual contract.
 Likely only:
 
 ```text
-phalcom-core/src/primitive/math.rs
+telos-core/src/primitive/math.rs
 ```
 
 for the new `log` method.
@@ -2125,7 +2125,7 @@ Prove the source-authored algorithms over both inline and arbitrary-precision `I
 ## Production file
 
 ```text
-phalcom-core/core/universe/src/math/integer.ph
+telos-core/core/universe/src/math/integer.telos
 ```
 
 Change code only if tests reveal a defect or resource-path problem.
@@ -2386,7 +2386,7 @@ Regenerate once, review deliberately, and keep unrelated baseline synchronizatio
 ## Files
 
 ```text
-phalcom-native-surface/src/generated.rs
+telos-native-surface/src/generated.rs
 ```
 
 and possibly generator tests.
@@ -2396,13 +2396,13 @@ and possibly generator tests.
 After all native declaration changes:
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root .
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root .
 ```
 
 Then:
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 ## T10.2 Expected math changes
@@ -2470,7 +2470,7 @@ Do not claim this work completes unrelated `LANG007.C4.P4` FieldKey acceptance.
 Update any text saying:
 
 ```text
-FloatMathKernel lives in math/package.ph
+FloatMathKernel lives in math/.telos
 expose .integer is required
 ```
 
@@ -2552,10 +2552,10 @@ If formatting the whole workspace would alter unrelated files, format only touch
 ## Gate B — compile
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-core
-RUSTFLAGS='' cargo check -p phalcom-modules
-RUSTFLAGS='' cargo check -p phalcom-native-meta
-RUSTFLAGS='' cargo check -p phalcom-native-surface
+RUSTFLAGS='' cargo check -p telos-core
+RUSTFLAGS='' cargo check -p telos-modules
+RUSTFLAGS='' cargo check -p telos-native-meta
+RUSTFLAGS='' cargo check -p telos-native-surface
 ```
 
 ## Gate C — exported static constants
@@ -2563,7 +2563,7 @@ RUSTFLAGS='' cargo check -p phalcom-native-surface
 Run the exact original discriminator:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   exported_static_constant_materializes_for_selected_and_module_reads \
   -- --nocapture
 ```
@@ -2573,7 +2573,7 @@ Then the new re-export/GC/reflection focused tests.
 ## Gate D — math corpus
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus math -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus math -- --nocapture
 ```
 
 Confirm nonzero selected tests.
@@ -2595,7 +2595,7 @@ Use actual harness names discovered from the live repository.
 ## Gate F — native surface
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 Then native descriptor/source-owned primitive tests.
@@ -2615,7 +2615,7 @@ hidden child import rejection
 After all focused gates pass:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core
+RUSTFLAGS='' cargo test -p telos-core
 ```
 
 If this is prohibitively expensive, use the repository's accepted directly-affected broad suite and record exactly what was run.
@@ -2687,7 +2687,7 @@ refactor: isolate universe math implementation modules
 Scope:
 
 ```text
-float_kernel.ph
+float_kernel.telos
 package relative imports
 remove expose .integer
 register hidden children
@@ -2757,7 +2757,7 @@ Do not squash away meaningful runtime architecture boundaries before review unle
 
 This is the patch auditor's checklist.
 
-## `phalcom-core/core/universe/src/math/package.ph`
+## `telos-core/core/universe/src/math/.telos`
 
 Final responsibilities:
 
@@ -2778,7 +2778,7 @@ expose .integer
 expose .float_kernel
 ```
 
-## `phalcom-core/core/universe/src/math/float_kernel.ph`
+## `telos-core/core/universe/src/math/float_kernel.telos`
 
 New.
 
@@ -2791,7 +2791,7 @@ FloatMathKernel
 
 Exports class to parent module only through hidden child module.
 
-## `phalcom-core/core/universe/src/math/integer.ph`
+## `telos-core/core/universe/src/math/integer.telos`
 
 Owns:
 
@@ -2804,7 +2804,7 @@ isqrt
 
 No public child exposure.
 
-## `phalcom-core/src/primitive/math.rs`
+## `telos-core/src/primitive/math.rs`
 
 Owns Rust binary64 implementation.
 
@@ -2816,7 +2816,7 @@ math_log
 
 Keep concrete primitive functions rather than macro-wrapped attribute declarations.
 
-## `phalcom-native-meta/src/universe.rs`
+## `telos-native-meta/src/universe.rs`
 
 Update:
 
@@ -2830,7 +2830,7 @@ to:
 ["math", "float_kernel"]
 ```
 
-## `phalcom-modules/src/builtin.rs`
+## `telos-modules/src/builtin.rs`
 
 Register:
 
@@ -2848,7 +2848,7 @@ Remember:
 registered child != exposed child
 ```
 
-## `phalcom-core/src/modules/linkage.rs`
+## `telos-core/src/modules/linkage.rs`
 
 Add:
 
@@ -2858,7 +2858,7 @@ RuntimeStaticConstantRef
 
 and use it in `RuntimeLinkedRead`.
 
-## `phalcom-core/src/heap/module.rs`
+## `telos-core/src/heap/module.rs`
 
 Use ref in `RuntimeExportRef`.
 
@@ -2868,37 +2868,37 @@ Add module-owned:
 static_constants
 ```
 
-## `phalcom-core/src/modules/static_constant.rs`
+## `telos-core/src/modules/static_constant.rs`
 
 Become the single runtime primitive static-constant materialization authority.
 
-## `phalcom-core/src/modules/materialize.rs`
+## `telos-core/src/modules/materialize.rs`
 
 Route linked reads/exports through canonical static refs.
 
 Remove panic path.
 
-## `phalcom-core/src/modules/context.rs`
+## `telos-core/src/modules/context.rs`
 
 Preserve canonical source symbol through selected imports and re-export aliases.
 
-## `phalcom-core/src/vm/send.rs`
+## `telos-core/src/vm/send.rs`
 
 Fix both module export-send paths consistently.
 
 Getter of a static export returns the value.
 
-## `phalcom-core/src/vm/dispatch.rs`
+## `telos-core/src/vm/dispatch.rs`
 
 Resolve static linked reads through owner module cache.
 
-## `phalcom-core/src/heap/trace.rs`
+## `telos-core/src/heap/trace.rs`
 
 Trace module-owned static constant values.
 
 Static ref descriptors only need their owner module traced.
 
-## `phalcom-core/src/primitive/reflection.rs`
+## `telos-core/src/primitive/reflection.rs`
 
 Update:
 
@@ -2909,17 +2909,17 @@ Export.value
 
 for canonical static refs.
 
-## `phalcom-core/src/modules/reflection_cache.rs`
+## `telos-core/src/modules/reflection_cache.rs`
 
 Update static export exhaustiveness/classification.
 
-## `phalcom-core/src/vm/bootstrap.rs`
+## `telos-core/src/vm/bootstrap.rs`
 
 Attach/use lowering metadata through the same materialization authority.
 
 Do not add a second Universe-only const materializer.
 
-## `phalcom-native-surface/src/generated.rs`
+## `telos-native-surface/src/generated.rs`
 
 Regenerate, never hand-edit.
 
@@ -2928,11 +2928,11 @@ Regenerate, never hand-edit.
 Update/add around:
 
 ```text
-phalcom-core/tests/core/modules/parity.rs
-phalcom-core/tests/core/modules/linking.rs
-phalcom-core/tests/core/modules/*
-phalcom-core/tests/core/language/corpus.rs
-phalcom-core/tests/fixtures/language/math/*
+telos-core/tests/core/modules/parity.rs
+telos-core/tests/core/modules/linking.rs
+telos-core/tests/core/modules/*
+telos-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/math/*
 semantic/type tests for rejection
 native metadata/source-owner tests
 ```
@@ -2945,7 +2945,7 @@ Avoid one giant fixture whose output makes failures ambiguous.
 
 Use several targeted fixtures.
 
-## `math_foundation.ph`
+## `math_foundation.telos`
 
 Keep basic happy path:
 
@@ -2967,19 +2967,19 @@ System.print(lcm(-21, 6))
 System.print(isqrt(10_000))
 ```
 
-## `math_elementary.ph`
+## `math_elementary.telos`
 
 Exercise every public Float family at representative finite values.
 
 This is a routing/backend smoke test, not a portable last-bit oracle for unspecified-precision functions.
 
-## `math_special_values.ph`
+## `math_special_values.telos`
 
 Exercise classification/zero signs/infinities.
 
 If source syntax cannot construct all desired raw Float bit patterns, use Rust integration tests for exact bit-level cases rather than bloating source APIs.
 
-## `math_integer_large.ph`
+## `math_integer_large.telos`
 
 Exercise BigInt-backed exact functions.
 
@@ -3197,7 +3197,7 @@ The math slice is complete only when every row below is true.
 | Static LargeInt survives GC | PASS |
 | No ordinary global slot for const | PASS |
 | Unsupported static materialization fails closed | PASS |
-| `package.ph` contains no Float kernel class | PASS |
+| `.telos` contains no Float kernel class | PASS |
 | `float_kernel` hidden external path | PASS |
 | `integer` hidden external path | PASS |
 | Parent package relative imports children | PASS |
@@ -3216,13 +3216,13 @@ The math slice is complete only when every row below is true.
 | Native surface generator `--check` | PASS |
 | Focused math corpus | PASS |
 | Focused module/runtime suites | PASS |
-| Broader `phalcom-core` suite | PASS or explicitly recorded exception |
+| Broader `telos-core` suite | PASS or explicitly recorded exception |
 
 ---
 
 # 27. Final expected source shape
 
-## `math/package.ph`
+## `math/.telos`
 
 Conceptually:
 
@@ -3344,7 +3344,7 @@ selector: log(_,base)
 public value: exact Family
 ```
 
-## `math/float_kernel.ph`
+## `math/float_kernel.telos`
 
 Conceptually:
 

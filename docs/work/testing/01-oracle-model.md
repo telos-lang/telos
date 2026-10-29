@@ -39,7 +39,7 @@ regardless of the program.
   good as its census of invariants.
 - **Used by:** Lane B (live-count converges), Lane F (no panic, no stale handle,
   resumer chain acyclic), and the existing
-  [`tests/invariants.rs`](../../phalcom-core/tests/invariants.rs) /
+  [`tests/invariants.rs`](../../telos-core/tests/invariants.rs) /
   `Universe::verify_invariants`.
 
 ### 3. Metamorphic relation (property between runs)
@@ -56,7 +56,7 @@ Assert a relation between the outputs of two runs that differ in a way that
   proves *consistency*, never *correctness*.
 - **Used by:** Lane A (`gc_stress(P) ≡ P`), Lane D's algebraic laws.
 
-The relations Phalcom's semantics license:
+The relations Telos's semantics license:
 
 | Relation | Licensed by |
 |---|---|
@@ -72,7 +72,7 @@ Run the same input through an independent implementation and compare.
 - **Requires:** building and maintaining the second implementation.
 - **Strength:** catches deep semantic divergence nothing else will.
 - **Cost:** the model rots, and a model bug reads as a runtime bug.
-- **Verdict for Phalcom: rejected for now.** See
+- **Verdict for Telos: rejected for now.** See
   [README.md](work/testing/README.md#lane-inventory) — determinism means the program is its
   own schedule, so a model would restate the interpreter rather than check it.
 

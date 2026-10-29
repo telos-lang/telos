@@ -20,11 +20,11 @@ Declaration-owned parameters, `Self`, selectors, labels, rest shape, and all non
 
 ## Implementation
 
-- `phalcom-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/declaration.rs`
   - alpha-aligns callable generic binders after ancestor specialization;
   - checks generic kind/variance metadata and normalized constraints;
   - retains existing selector-shape and variance relation checks.
-- `phalcom-semantic/tests/audit_probes/override_certification.rs`
+- `telos-semantic/tests/audit_probes/override_certification.rs`
   - adds a valid symbolic HKT override regression;
   - adds an incompatible symbolic HKT result regression.
 
@@ -33,13 +33,13 @@ Declaration-owned parameters, `Self`, selectors, labels, rest shape, and all non
 Passed:
 
 ```text
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::alpha_equivalent_generic_hkt_override_is_accepted -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::generic_hkt_override_with_incompatible_result_is_rejected -- --nocapture
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   traverse_body_resolves_symbolic_inherited_capabilities -- --nocapture
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   typing_integration::monads::bodies -- --nocapture
 ```
 
@@ -77,22 +77,22 @@ captured-write summaries are future work and must not weaken this repair.
 
 ### Implementation and evidence
 
-- `phalcom-semantic/src/checker/binding.rs` owns conservative current-knowledge
+- `telos-semantic/src/checker/binding.rs` owns conservative current-knowledge
   derivation from a retained binding contract.
-- `phalcom-semantic/src/checker/flow/state.rs` applies it to mutable locals in
+- `telos-semantic/src/checker/flow/state.rs` applies it to mutable locals in
   `invalidate_opaque_calls()` while retaining contracts and invalidating stale
   predicate/explanation/version state.
-- `phalcom-semantic/tests/semantic/capabilities/deep_regressions.rs` covers
+- `telos-semantic/tests/semantic/capabilities/deep_regressions.rs` covers
   annotated captured writes, aliases, nested helper invocation, same-type
   writes, immutable precision, and the intentional uncaptured-local boundary.
 
 Passed:
 
 ```text
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::captured_write_must_invalidate_previous_int_fact -- --nocapture
-cargo test -p phalcom-semantic --test semantic capabilities::deep_regressions -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic capabilities::deep_regressions -- --nocapture
+cargo test -p telos-semantic --test semantic \
   capabilities::flow_loops::captured_block_write_is_not_applied_until_execution_is_proven -- --nocapture
 ```
 
@@ -138,10 +138,10 @@ declare ancestry success directly.
 Passed:
 
 ```text
-cargo test -p phalcom-semantic --test semantic audit_probes::subtyping_bounds -- --nocapture
-cargo test -p phalcom-semantic --test semantic audit_probes::override_certification -- --nocapture
-cargo test -p phalcom-semantic --lib types::relation::tests -- --nocapture
-cargo test -p phalcom-core --test core typing_integration::monads::inheritance -- --nocapture
+cargo test -p telos-semantic --test semantic audit_probes::subtyping_bounds -- --nocapture
+cargo test -p telos-semantic --test semantic audit_probes::override_certification -- --nocapture
+cargo test -p telos-semantic --lib types::relation::tests -- --nocapture
+cargo test -p telos-core --test core typing_integration::monads::inheritance -- --nocapture
 ```
 
 The enabled source control now accepts `Child<Int>` where `Base` is required.

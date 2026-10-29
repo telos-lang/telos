@@ -1,7 +1,7 @@
 # LANG007.C4.P2 — Static Value Model, Static Definitions, Evaluator Foundation, and Closed `const`
 ## Detailed Implementation Requirements Analysis
 
-**Project:** Telos / `aureat/phalcom-lang`<br>
+**Project:** Telos / `aureat/telos-lang`<br>
 **Checkpoint:** `LANG007.C4` — Structural Static Upgrade<br>
 **Plan:** `LANG007.C4.P2`<br>
 **Repository baseline audited for P2:** `main @ c2a938c7c195b1098891ecf0cd6940e89e32ee17`<br>
@@ -145,9 +145,9 @@ for implementation facts.
 ## 2.3 Principal paths audited
 
 ```text
-phalcom-ast/src/{ast.rs,parser.rs}
+telos-ast/src/{ast.rs,parser.rs}
 
-phalcom-semantic/src/
+telos-semantic/src/
     semantic_shard.rs
     snapshot.rs
     type_alias.rs
@@ -159,18 +159,18 @@ phalcom-semantic/src/
     db/{key.rs,product.rs,query.rs,state.rs,fingerprint.rs}
     metadata/export.rs
 
-phalcom-modules/src/{interface.rs,linker.rs}
+telos-modules/src/{interface.rs,linker.rs}
 
-phalcom-core/src/
+telos-core/src/
     modules/{semantic_lowering.rs,compile.rs,linkage.rs}
     compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
     bytecode.rs
     value/**
     vm/dispatch.rs
 
-phalcom-core/tests/core/compiler/static_const.rs
+telos-core/tests/core/compiler/static_const.rs
 
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
 ```
 
 Numeric/runtime decisions were also checked because static numeric equality/hash and exact Int representation are P2 language-semantics concerns.
@@ -213,7 +213,7 @@ This is already the correct phase category.
 
 ## 3.3 Top-level binding identity
 
-`phalcom-modules::linker::SymbolId` is the stable module-owned binding identity:
+`telos-modules::linker::SymbolId` is the stable module-owned binding identity:
 
 ```text
 module + name

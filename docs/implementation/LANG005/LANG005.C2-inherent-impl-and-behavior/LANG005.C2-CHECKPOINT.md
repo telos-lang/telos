@@ -61,12 +61,12 @@ verification: FOCUSED_TESTED
 6. **Shipping Sources:** `Option`, `Result`, `Ordering`, and `Either` separated into structural enum declarations and root `impl` blocks.
 
 ## Verification Evidence
-- `RUSTFLAGS='' cargo test -p phalcom-ast` — 226 passed, 0 failed, 1 ignored.
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations` — 14 passed, 0 failed.
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls` — 40 passed, 0 failed.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core language::inherent_impl` — 12 passed, 0 failed.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core language::algebraic_data` — 44 passed, 0 failed, 19 ignored.
-- `rg 'EnumMember|VariantBody|parse_enum_behavior_member' phalcom-*/src` — zero production hits.
+- `RUSTFLAGS='' cargo test -p telos-ast` — 226 passed, 0 failed, 1 ignored.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations` — 14 passed, 0 failed.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls` — 40 passed, 0 failed.
+- `RUSTFLAGS='' cargo test -p telos-core --test core language::inherent_impl` — 12 passed, 0 failed.
+- `RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data` — 44 passed, 0 failed, 19 ignored.
+- `rg 'EnumMember|VariantBody|parse_enum_behavior_member' telos-*/src` — zero production hits.
 - Diagnostic baseline in `semantic-diagnostics-baseline.txt` updated to reflect exact source offset shifts from `Result` separation and confirmed `Option`/`Fiber` typing behavior.
 
 ## P3 Completed State — 2026-09-14
@@ -83,7 +83,7 @@ Focused P3 evidence:
 - Exact bound-family specialized regression — 1 passed, 0 failed.
 - Exact specialized class-side regression — 1 passed, 0 failed.
 - Semantic editor, source-index, incremental, and callable-fingerprint filters — passed.
-- Three-crate check for `phalcom-semantic`, `phalcom-core`, and `phalcom-lsp` — passed.
+- Three-crate check for `telos-semantic`, `telos-core`, and `telos-lsp` — passed.
 - Scoped negative searches for legacy enum behavior scans and compiler/LSP applicability re-solving — zero production hits.
 
 ## P4 Completed State — 2026-09-14

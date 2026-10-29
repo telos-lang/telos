@@ -10,12 +10,12 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P17 source commit: `9d03621c86ae1abab4a7f5db170953e1ead3e92d`.
-- Source changed: `packages/universe/src/functional/either.ph`, three
+- Source changed: `packages/universe/src/functional/either.telos`, three
   documentation comments.
-- Inventory reconciliation is current through P17: 174 `.ph` paths, no
+- Inventory reconciliation is current through P17: 174 `.telos` paths, no
   additions/removals, and sixteen changed hashes against MOD1.
 
 ## Inherited architecture and exclusions
@@ -26,7 +26,7 @@ verification: FOCUSED_TESTED
   normative-spec amendment, but wait for architect guidance in its dedicated
   identity plan before changing identity-bearing source or specifications.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work. Preserve active MODL001
+  `concurrency/fiber.telos` outside C2 source-quality work. Preserve active MODL001
   P4 files and lifecycle records; do not stage or commit them as UNIV002.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending their
   constructor, identity, cache, GC, reflection, and host-conversion audit.
@@ -47,7 +47,7 @@ verification: FOCUSED_TESTED
 ## Next plan
 
 `UNIV002.C2.P18` adds Category A comments above `Arrow.then` and
-`Arrow.compose` in `packages/universe/src/functional/arrow.ph`. The live
+`Arrow.compose` in `packages/universe/src/functional/arrow.telos`. The live
 implementation applies `self` before `next` in `then`; `compose` delegates to
 `previous.then(self)`. Describe only this application order. Do not change
 signatures, bodies, callback guarantees, module ownership, or type identity.

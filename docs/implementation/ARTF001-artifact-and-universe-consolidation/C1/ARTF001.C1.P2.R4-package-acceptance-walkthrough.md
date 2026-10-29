@@ -94,7 +94,7 @@ runtime mapping or language-semantics change was needed.
 All commands used the pinned nightly with empty `RUSTFLAGS` and
 `RUSTC_WRAPPER`. Full-package tests reused
 `/tmp/artf001-closure-current-universe.telosc` through
-`PHALCOM_TEST_FULL_TELOSC_PATH`.
+`TELOS_TEST_FULL_TELOSC_PATH`.
 
 | Check | Completed result | Log |
 |---|---|---|

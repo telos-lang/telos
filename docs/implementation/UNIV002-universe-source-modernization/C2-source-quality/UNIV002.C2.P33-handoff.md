@@ -17,7 +17,7 @@ and empty-input `ArgumentError` contract. The edit is Category A and does not
 change executable behavior.
 
 The committed-tree inventory still has 174 MOD1 paths and 21 changed hashes.
-The `math/reduction.ph` overlay hash is
+The `math/reduction.telos` overlay hash is
 `1115408774517e2a4a6b788f73ee403a001bbc1a734b1ad87a5436f2403532a4`.
 Exact diff review, whitespace checking, and reconciliation passed; tests were
 not run. Shadow semantic linking remains unverified and runtime parity remains

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This reference bridges type theory to production compiler representation. It does not prescribe Phalcom's final Rust structs; it gives invariants an implementation must preserve when mapping semantic type expressions into IDs, arenas, interners, substitution views, and relation caches.
+This reference bridges type theory to production compiler representation. It does not prescribe Telos's final Rust structs; it gives invariants an implementation must preserve when mapping semantic type expressions into IDs, arenas, interners, substitution views, and relation caches.
 
 The core rule:
 
@@ -49,7 +49,7 @@ TypeData =
   Alias(...)
 ```
 
-Actual Phalcom design currently makes bare `Class` and `Protocol` objects type expressions directly at the reflective level. Internal `TypeId` may reference those descriptor identities rather than wrapping them observably.
+Actual Telos design currently makes bare `Class` and `Protocol` objects type expressions directly at the reflective level. Internal `TypeId` may reference those descriptor identities rather than wrapping them observably.
 
 The algebra must be broad enough to represent language types without forcing runtime classes to become the entire type universe.
 
@@ -246,7 +246,7 @@ A `TypeData::TypeParam(p)` can be canonical by `p` identity. Renaming display na
 SelfType { owner: SelfOwnerId, side: Instance | Class }
 ```
 
-possibly plus semantics mode if Phalcom distinguishes lexical/dynamic self forms.
+possibly plus semantics mode if Telos distinguishes lexical/dynamic self forms.
 
 Do not intern all `Self` occurrences as one global singleton if owner matters.
 

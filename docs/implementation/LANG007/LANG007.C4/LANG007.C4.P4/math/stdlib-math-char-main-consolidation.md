@@ -22,12 +22,12 @@ whole-file replacement of overlapping semantic code was used.
 - `LANG007.C4-CHECKPOINT.md`: preserve main's `parallel_follow_on` and P11–P13
   completion state together with math's completion/evidence note. The primary
   C4/P4 structural/static acceptance state remains unchanged.
-- `phalcom-native-surface/src/generated.rs`: regenerate from merged authored
+- `telos-native-surface/src/generated.rs`: regenerate from merged authored
   declarations; 399 records. Both math and Char/String entries are retained.
-- `phalcom-core/src/modules/static_constant.rs`: handle the newly introduced
+- `telos-core/src/modules/static_constant.rs`: handle the newly introduced
   `MaterializationDescriptor::Char` using immediate `Value::char`. Canonical
   owner/name references and the single materialization authority are unchanged.
-- `phalcom-core/tests/core/modules/parity.rs`: verify an exported non-BMP Char
+- `telos-core/tests/core/modules/parity.rs`: verify an exported non-BMP Char
   through selective, qualified, renamed re-export, and reflection reads after
   forced GC; aliases retain the source reference and no global const slot exists.
 
@@ -59,19 +59,19 @@ All Cargo commands used `RUSTFLAGS='' RUSTC_WRAPPER=''` and the pinned toolchain
 | Command | Result |
 |---|---|
 | `cargo check --workspace` | PASS |
-| `cargo test -p phalcom-core --test core exported_static_char_constants_keep_canonical_identity_across_reexports_and_gc -- --nocapture` | 1 PASS |
-| `cargo test -p phalcom-core --test core audit_probes::math -- --nocapture` | 11 PASS |
-| `cargo test -p phalcom-core --test core language::chars -- --nocapture` | 11 PASS |
-| `cargo test -p phalcom-semantic --test semantic families::invocation -- --nocapture` | 11 PASS |
-| `cargo test -p phalcom-core --test core modules_parity -- --nocapture` | 7 PASS |
-| `cargo test -p phalcom-core --test language-corpus math -- --nocapture` | 1 PASS |
-| `cargo test -p phalcom-semantic --test semantic adts::matching -- --nocapture` | 158 PASS, 16 existing ignored |
-| `cargo test -p phalcom-semantic --test semantic capabilities::patterns -- --nocapture` | 6 PASS |
-| `cargo test -p phalcom-core --test core algebraic_data_pattern_context -- --nocapture` | 0 executed, 8 existing ignored; no acceptance evidence |
-| `cargo test -p phalcom-core --lib native:: -- --nocapture` | 11 PASS |
-| `cargo test -p phalcom-core --test language-corpus strings_negative -- --nocapture` | 1 PASS |
-| `cargo test -p phalcom-ast --test integration character_literal -- --nocapture` | 4 PASS |
-| `cargo run -p phalcom-native-surface-gen -- --root . --check` | PASS, 399 declarations |
+| `cargo test -p telos-core --test core exported_static_char_constants_keep_canonical_identity_across_reexports_and_gc -- --nocapture` | 1 PASS |
+| `cargo test -p telos-core --test core audit_probes::math -- --nocapture` | 11 PASS |
+| `cargo test -p telos-core --test core language::chars -- --nocapture` | 11 PASS |
+| `cargo test -p telos-semantic --test semantic families::invocation -- --nocapture` | 11 PASS |
+| `cargo test -p telos-core --test core modules_parity -- --nocapture` | 7 PASS |
+| `cargo test -p telos-core --test language-corpus math -- --nocapture` | 1 PASS |
+| `cargo test -p telos-semantic --test semantic adts::matching -- --nocapture` | 158 PASS, 16 existing ignored |
+| `cargo test -p telos-semantic --test semantic capabilities::patterns -- --nocapture` | 6 PASS |
+| `cargo test -p telos-core --test core algebraic_data_pattern_context -- --nocapture` | 0 executed, 8 existing ignored; no acceptance evidence |
+| `cargo test -p telos-core --lib native:: -- --nocapture` | 11 PASS |
+| `cargo test -p telos-core --test language-corpus strings_negative -- --nocapture` | 1 PASS |
+| `cargo test -p telos-ast --test integration character_literal -- --nocapture` | 4 PASS |
+| `cargo run -p telos-native-surface-gen -- --root . --check` | PASS, 399 declarations |
 | targeted `rustfmt --edition 2024 --check` on the two edited Rust files | PASS |
 | `git diff --check` and staged diff check | PASS |
 

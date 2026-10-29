@@ -30,7 +30,7 @@ touch the model, and does not supersede ADR-0008.
 
 ### 1. Raising — `throw`
 
-```phalcom
+```telos
 throw ArgumentError("age must be >= 0")
 ```
 
@@ -39,7 +39,7 @@ throw ArgumentError("age must be >= 0")
 
 ### 2. Handling — the `try` statement
 
-```phalcom
+```telos
 try {
   let conn = Db.connect()
   conn.query(sql)
@@ -59,7 +59,7 @@ try {
 Each clause lowers to exactly one method of the **same name** on the protected
 block (ADR-0008), so there is no keyword→selector rename hop:
 
-```phalcom
+```telos
 { ... }
   .on(TimeoutError)  { e => retry() }
   .on(NotFoundError) { e => log("missing: " + e.message) }
@@ -94,7 +94,7 @@ spelling keeps the sugar and the method identical.
 
 - **1:1 transparency.** Every keyword maps to one block-protocol method of the same
   name; a reader can mechanically desugar a `try` statement with no lookup table.
-- **Grammar fit.** Each clause is a trailing `{}` block, consistent with Phalcom's
+- **Grammar fit.** Each clause is a trailing `{}` block, consistent with Telos's
   brace grammar (no `begin…end`).
 - **Full ergonomics.** Typed dispatch (`on T e`) plus catch-all (`catch e`) covers
   both Smalltalk-style typed handling and JS-style catch-all; terminating semantics
@@ -110,7 +110,7 @@ spelling keeps the sugar and the method identical.
 ## Alternatives considered
 
 - **`raise` / `begin` / `rescue` / `ensure` (Ruby).** Rejected: `begin … rescue X => e … end`
-  imports a statement-keyword block delimiter foreign to Phalcom's `{}` grammar, and
+  imports a statement-keyword block delimiter foreign to Telos's `{}` grammar, and
   `raise`/`rescue` are a rename hop from the `.raise()`/`.on()` methods.
 - **Smalltalk `on:do:` only (no keyword sugar).** The raw block protocol
   (`{…}.on(T){ e => … }.ensure{ … }`) is always available and remains the primitive;

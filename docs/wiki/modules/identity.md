@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-Semantic identity is the foundation of Phalcom's module system. Every project, module, and source unit has a canonical stable identity that enables caching, incremental analysis, and cross-tool communication. See [identity.rs](../../../phalcom-modules/src/identity.rs).
+Semantic identity is the foundation of Telos's module system. Every project, module, and source unit has a canonical stable identity that enables caching, incremental analysis, and cross-tool communication. See [identity.rs](../../../telos-modules/src/identity.rs).
 
 ## Project identities
 
@@ -56,7 +56,7 @@ impl ModuleComponent {
 }
 ```
 
-Physical names on disk need not be snake_case. `ModuleComponent::from_physical` (and the underlying `normalize_physical`) maps any spelling to the identifier: `-`, space and `_` become `_`, camel case is split and lowercased (`ParseTools` becomes `parse_tools`, `HTTPServer` becomes `http_server`), and any other character or a leading digit is an error. The module resolver normalizes every directory entry the same way, so `parse-tools.ph`, `parse_tools.ph` and `ParseTools.ph` all satisfy the module `parse_tools`. Two such spellings in the same directory are a `PhysicalNameCollision` error rather than a silent choice. Package identity follows the same rule: the normalized name is the identity and the written spelling is kept for display only.
+Physical names on disk need not be snake_case. `ModuleComponent::from_physical` (and the underlying `normalize_physical`) maps any spelling to the identifier: `-`, space and `_` become `_`, camel case is split and lowercased (`ParseTools` becomes `parse_tools`, `HTTPServer` becomes `http_server`), and any other character or a leading digit is an error. The module resolver normalizes every directory entry the same way, so `parse-tools.telos`, `parse_tools.telos` and `ParseTools.telos` all satisfy the module `parse_tools`. Two such spellings in the same directory are a `PhysicalNameCollision` error rather than a silent choice. Package identity follows the same rule: the normalized name is the identity and the written spelling is kept for display only.
 
 Example paths:
 - `foo` — top-level module
@@ -120,7 +120,7 @@ pub struct SourceLocation {
 }
 ```
 
-This pairs a module identity with a source range from `phalcom-common`.
+This pairs a module identity with a source range from `telos-common`.
 
 ## Local realization keys and durable identity
 

@@ -15,13 +15,13 @@ deferred_reason: Awaiting the default-argument decision DEC-U18 before dispatch.
 
 # LANG001.C5.P7 — default arguments
 
-_Self-contained plan for **one** `phalcom-implementer` agent. Grounds in open-question **Q12**
+_Self-contained plan for **one** `telos-implementer` agent. Grounds in open-question **Q12**
 ([open-questions.md](../spec/open-questions.md#L82)) and [selectors.md §7 item 3
 "Default arguments"](../spec/selectors.md#7-open-questions-not-decided), **ADR-0012** (label-encoded
 selectors — the mechanism default args collide with), and the U9 variadics machinery (shared
 param-list + call-prologue). selectors §7.3 flags this **"decide before shipping"** because
 retrofitting after selector identity is load-bearing is expensive. **This unit is
-BLOCKED-ON-DECISION** on whether Phalcom supports default arguments at all, and if so, the
+BLOCKED-ON-DECISION** on whether Telos supports default arguments at all, and if so, the
 expansion policy._
 
 ---
@@ -86,13 +86,13 @@ to retrofit" cuts both ways). Present A/B to the user.
 ## 4. Confirmed write-set (validate with `graphify affected "ParameterDef"` / `"encode_selector"`)
 | File | Why |
 |---|---|
-| `phalcom-ast/src/ast.rs` | `ParameterDef.default: Option<Box<Expr>>`. **Contended (`phalcom-ast`)** — serialize with U14/U15/U16. |
-| `phalcom-ast/src/parser.rs` | Parse `name = expr` / `label: = expr` in a param; reject required-after-default; reject default+rest. |
-| `phalcom-core/src/signature.rs` | Account for min-vs-max arity (the defaulted range); the synthesized-selector set. Reuse U9's `min_positional_arity`. |
-| `phalcom-core/src/method.rs` | The shared `MethodObject` registered under multiple selectors; carry the default-expr thunks / prologue metadata. |
-| `phalcom-core/src/compiler/lib.rs` | Synthesize the k+1 selectors; compile the shared body; emit the default-supplying prologue per short-arity entry; enforce the compile-time rules. **Contended** — serialize. |
-| `phalcom-core/src/vm.rs` | Only if the default-supplying prologue needs a VM-side reshape (prefer to bake it into the compiled prologue like U9's rest collection). **Contended** — serialize. |
-| `phalcom-core/tests/lang.rs` (+ fixtures) | Default-arg corpus (§6). |
+| `telos-ast/src/ast.rs` | `ParameterDef.default: Option<Box<Expr>>`. **Contended (`telos-ast`)** — serialize with U14/U15/U16. |
+| `telos-ast/src/parser.rs` | Parse `name = expr` / `label: = expr` in a param; reject required-after-default; reject default+rest. |
+| `telos-core/src/signature.rs` | Account for min-vs-max arity (the defaulted range); the synthesized-selector set. Reuse U9's `min_positional_arity`. |
+| `telos-core/src/method.rs` | The shared `MethodObject` registered under multiple selectors; carry the default-expr thunks / prologue metadata. |
+| `telos-core/src/compiler/lib.rs` | Synthesize the k+1 selectors; compile the shared body; emit the default-supplying prologue per short-arity entry; enforce the compile-time rules. **Contended** — serialize. |
+| `telos-core/src/vm.rs` | Only if the default-supplying prologue needs a VM-side reshape (prefer to bake it into the compiled prologue like U9's rest collection). **Contended** — serialize. |
+| `telos-core/tests/lang.rs` (+ fixtures) | Default-arg corpus (§6). |
 | `docs/decisions/00XX-default-arguments.md` | New ADR (extends ADR-0012) — provisional number, grab next-free. |
 | `../../../__unstructured__/spec/open-questions.md` Q12, `docs/spec/selectors.md §7`, `messages-and-selectors.md §3` | Flip Q12 to RESOLVED; document the expansion. |
 

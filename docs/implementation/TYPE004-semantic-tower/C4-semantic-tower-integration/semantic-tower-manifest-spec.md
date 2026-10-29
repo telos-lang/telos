@@ -7,18 +7,18 @@
 ## 1. Purpose and Scope
 
 This document defines the foundational philosophy and semantic
-architecture of the Phalcom type system. It is a language-design
+architecture of the Telos type system. It is a language-design
 document, not an implementation reference. Its purpose is to establish
 the principles that all future type features must preserve.
 
-Phalcom is designed as a dynamically executing language with a
+Telos is designed as a dynamically executing language with a
 statically reasoning semantic layer. Runtime execution remains dynamic,
 reflective, and object-oriented, while the compiler, IDE, and tooling
 maintain a rich semantic understanding of programs.
 
 Types are persistent semantic information. They are not erased
 annotations, compiler-only artifacts, or a separate language layered
-above Phalcom.
+above Telos.
 
 The type system exists simultaneously for:
 
@@ -33,7 +33,7 @@ The type system exists simultaneously for:
 
 # 2. Unified Semantic Model
 
-Phalcom does not contain separate value and type languages.
+Telos does not contain separate value and type languages.
 
 Values, objects, classes, protocols, and types exist within one semantic
 universe.
@@ -41,7 +41,7 @@ universe.
 A class declaration creates a runtime object that can also serve as a
 type expression:
 
-``` phalcom
+``` telos
 class User {
 }
 
@@ -78,7 +78,7 @@ Type information is preserved for:
 
 A declaration:
 
-``` phalcom
+``` telos
 age: Int
 ```
 
@@ -112,7 +112,7 @@ The type system reasons through evidence.
 
 Example:
 
-``` phalcom
+``` telos
 const count: Int = 10
 ```
 
@@ -130,7 +130,7 @@ Result:
 
 Example:
 
-``` phalcom
+``` telos
 const value: String = 10
 ```
 
@@ -153,7 +153,7 @@ collected evidence is inconsistent.
 
 # 5. Knowledge States
 
-Phalcom separates semantic types from knowledge about types.
+Telos separates semantic types from knowledge about types.
 
 ## Unknown
 
@@ -173,7 +173,7 @@ Dynamic means:
 
 Example:
 
-``` phalcom
+``` telos
 plugin: Dynamic
 ```
 
@@ -211,7 +211,7 @@ A function returning Never never produces a value.
 
 Example:
 
-``` phalcom
+``` telos
 panic("failure") -> Never
 ```
 
@@ -225,13 +225,13 @@ Mathematically:
 
 The unique value may be represented by:
 
-``` phalcom
+``` telos
 ()
 ```
 
 and:
 
-``` phalcom
+``` telos
 #{}
 ```
 
@@ -267,7 +267,7 @@ The foundational type universe contains:
 
 Classes are nominal types.
 
-``` phalcom
+``` telos
 class User {}
 ```
 
@@ -287,7 +287,7 @@ Protocols describe behavioral contracts.
 
 Example:
 
-``` phalcom
+``` telos
 protocol Drawable {
     draw()
 }
@@ -297,13 +297,13 @@ A type conforms when it satisfies the required behavior.
 
 Protocols can appear as:
 
-``` phalcom
+``` telos
 value: Drawable
 ```
 
 meaning an existential value, or:
 
-``` phalcom
+``` telos
 <T: Drawable>
 ```
 
@@ -313,7 +313,7 @@ meaning a generic constraint.
 
 # 9. Type Relations
 
-Phalcom distinguishes:
+Telos distinguishes:
 
 ## Identity
 
@@ -345,7 +345,7 @@ These relations must remain separate.
 
 # 10. Nominal and Structural Typing
 
-Phalcom uses a hybrid model.
+Telos uses a hybrid model.
 
 Classes are nominal:
 
@@ -365,7 +365,7 @@ Protocols use structural conformance because they describe capabilities.
 
 # 11. Algebraic Types
 
-Phalcom supports mathematical composition of types.
+Telos supports mathematical composition of types.
 
 Products:
 
@@ -403,7 +403,7 @@ Example:
 
 is a type-producing operation equivalent to:
 
-``` phalcom
+``` telos
 Int.->(String)
 ```
 
@@ -436,7 +436,7 @@ Application:
 
 is semantically:
 
-``` phalcom
+``` telos
 List.<>(Int)
 ```
 
@@ -458,7 +458,7 @@ Variance is declaration-site.
 
 Examples:
 
-``` phalcom
+``` telos
 class Producer<+T>
 class Consumer<-T>
 class Box<T>
@@ -499,7 +499,7 @@ authority.
 
 # 16. Type Expressions as Semantic Operations
 
-Phalcom avoids creating a separate type language.
+Telos avoids creating a separate type language.
 
 Type expressions are semantic operations.
 
@@ -509,7 +509,7 @@ Examples:
 
 is conceptually:
 
-``` phalcom
+``` telos
 List.<>(Int)
 ```
 
@@ -519,7 +519,7 @@ and:
 
 is:
 
-``` phalcom
+``` telos
 Int.->(String)
 ```
 
@@ -530,7 +530,7 @@ part of the unified semantic model.
 
 # 17. Design Goals
 
-The Phalcom type system prioritizes:
+The Telos type system prioritizes:
 
 1.  Mathematical coherence.
 2.  Reflective visibility.
@@ -548,7 +548,7 @@ about without forcing the runtime into a rigid static model.
 
 # Final Principle
 
-The Phalcom type system is:
+The Telos type system is:
 
 > A reflective, gradual, evidence-based type system built over a dynamic
 > object runtime. Types are persistent semantic entities. Developers

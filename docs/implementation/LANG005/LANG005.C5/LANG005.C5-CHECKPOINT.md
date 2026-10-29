@@ -16,7 +16,7 @@ next_checkpoint: LANG005.C6
 planning_baseline_revision: e3e3813720c200e277a9414857536f3e2e026054
 planning_baseline_commit: "feat(semantic): implement associated type projections"
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Checkpoint Record — LANG005.C5 Associated Types, Projection, and Property-Requirement Integration
@@ -163,7 +163,7 @@ the live implementation.
 P3 adds no generic conformance-bound surface or assumption semantics:
 `T |= Trait`, `T |= A + B`, `Trait<Item = A>`, and generic `T::Item = A`
 constraints remain C6 work. The existing `T: Trait` spelling is not adopted
-as Phalcom conformance syntax.
+as Telos conformance syntax.
 
 The predecessor checkpoint, C4, remains recorded as `IN_PROGRESS / PARTIAL / BASELINE_BLOCKED` because broad workspace/release certification is blocked by known pre-existing failures. Its **focused semantic architecture required by C5 is complete and stable**: explicit conformance, exact target/`TraitRef` matching, witness/default selection, `ConformanceEvidence`, trait-evidenced dispatch, semantic lowering, runtime execution, and source/editor projection all have focused evidence.
 
@@ -248,7 +248,7 @@ change.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   e5152196d716ed70fc47d104a0fd789e602285db
 commit:     docs: record C4 stress and certification evidence
@@ -464,7 +464,7 @@ P1 must end before general associated projection.
 
 P2 must establish a canonical type-level associated projection model beginning with contextual trait-owned forms such as:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next() -> Option<Self::Item>
@@ -527,7 +527,7 @@ The following are accepted C5 design invariants. They are not optional implement
 
 A trait declaration such as:
 
-```phalcom
+```telos
 trait Counter {
   mut count: Int
 }
@@ -535,7 +535,7 @@ trait Counter {
 
 creates ordinary getter/setter obligations equivalent to:
 
-```phalcom
+```telos
 count -> Int
 count=(_: Int) -> ()
 ```
@@ -572,7 +572,7 @@ Generic exact applications do not manufacture new source identities.
 
 For:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -595,7 +595,7 @@ Behavioral failures and associated-binding failures jointly determine the existi
 
 ### C5-INV-09 — `via` is compile-time accessor elaboration
 
-```phalcom
+```telos
 count via _count
 count=(_) via _count
 mut count via _count
@@ -653,7 +653,7 @@ P1 adds the ratified explicit `mut` surface required by the new property/delegat
 
 | Concept | Canonical current owner | C5 treatment |
 |---|---|---|
-| `ImplId` | `phalcom-semantic/src/identity.rs` | Preserve as source/provenance identity |
+| `ImplId` | `telos-semantic/src/identity.rs` | Preserve as source/provenance identity |
 | `TraitRef` | trait semantic layer | Preserve exact trait application identity |
 | `TraitRequirementId` | trait semantic layer | Preserve as behavior-only identity |
 | `TraitSurface` | trait semantic layer | Extend with separate associated-type requirements |
@@ -682,7 +682,7 @@ The earlier phrase “associated state” is resolved and must not reappear as a
 
 The accepted interpretation is:
 
-```phalcom
+```telos
 trait Counter {
   private mut count: Int
 
@@ -694,14 +694,14 @@ trait Counter {
 
 is source grouping for a behavioral property contract. It elaborates to requirements equivalent to:
 
-```phalcom
+```telos
 private count -> Int
 private count=(_: Int) -> ()
 ```
 
 A conforming type may satisfy those through explicit accessors or direct-field delegation:
 
-```phalcom
+```telos
 class CounterImpl {
   mut _count: Int
   mut count via _count
@@ -720,19 +720,19 @@ The higher-level property declaration should remain available as source/provenan
 
 The initial accepted forms are:
 
-```phalcom
+```telos
 count via _count
 ```
 
 Getter only.
 
-```phalcom
+```telos
 count=(_) via _count
 ```
 
 Setter only.
 
-```phalcom
+```telos
 mut count via _count
 ```
 
@@ -779,7 +779,7 @@ identity is not TypeParameterId
 
 A conformance binding:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -809,7 +809,7 @@ P2 begins from P1's canonical binding map.
 
 The initial contextual form is:
 
-```phalcom
+```telos
 Self::Item
 ```
 
@@ -883,7 +883,7 @@ C5 tooling must project canonical semantic identities.
 
 At minimum:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -891,7 +891,7 @@ trait Iterable {
 
 must expose a source target for the associated declaration, and:
 
-```phalcom
+```telos
 impl Iterable for Foo {
   type Item = Int
 }
@@ -973,11 +973,11 @@ recorded below.
 |---|---|---|---|
 | Planning audit | repository/C4 takeover + C5 requirements | COMPLETE | P1 requirements and architecture are grounded against `e5152196...` |
 | P1 T0 takeover | C4 semantic/conformance/compiler seams | PASS with inherited baseline exceptions | predecessor evidence retained; current P1 reruns include `impls::queries` 53/53 and exact generic source conformance runtime 1/1 | C4 ownership and focused takeover behavior remain established |
-| P1 G1 | heterogeneous source-member taxonomy + contextual `mut` compatibility | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test trait_syntax` (6/6); `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration impl_syntax` (16/16); `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core -p phalcom-lsp` | `TraitMember`, `ImplMember`, and direct-field delegation preserve source categories; `BehaviorMember` remains behavior-only; explicit contextual `mut` coexists with legacy unkeyworded fields. The plan's standalone `--test impl_syntax` target does not exist in the live manifest; the integration-module selector is the equivalent. |
+| P1 G1 | heterogeneous source-member taxonomy + contextual `mut` compatibility | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test trait_syntax` (6/6); `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration impl_syntax` (16/16); `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core -p telos-lsp` | `TraitMember`, `ImplMember`, and direct-field delegation preserve source categories; `BehaviorMember` remains behavior-only; explicit contextual `mut` coexists with legacy unkeyworded fields. The plan's standalone `--test impl_syntax` target does not exist in the live manifest; the integration-module selector is the equivalent. |
 | P1 G2 | property/delegation semantic elaboration | PASS | `trait_property_and_class_via_publish_ordinary_accessor_surface`, `conformance_local_via_is_rejected_without_target_private_field_access`, `delegated_accessors_conflict_with_explicit_ordinary_accessors` | property requirements and direct-field `via` converge through ordinary callable products and ordinary conflict diagnostics |
 | P1 G3 | associated surface/binding diagnostics | PASS | associated identity/evidence test; negative binding matrix; inherent-impl rejection; trait-local identity test | exact trait-owned associated identity, binding plan, and diagnostics are published |
 | P1 G4 | exact associated evidence + joint completeness | PASS | `associated_type_surface_uses_trait_owned_identity_and_exact_binding_evidence`; `associated_type_binding_validation_is_part_of_conformance_completeness`; `impls::queries` 53/53 | generic source bindings specialize per exact target while behavioral and associated failures share one completeness state |
-| P1 G5 | incremental lifecycle | PASS | `cargo test -p phalcom-semantic --test semantic incremental::associated_types` (3/3); incremental `db` (14/14) | replacement/removal/readdition and cold parity preserve P1 products |
+| P1 G5 | incremental lifecycle | PASS | `cargo test -p telos-semantic --test semantic incremental::associated_types` (3/3); incremental `db` (14/14) | replacement/removal/readdition and cold parity preserve P1 products |
 | P1 G6 | executable ordinary accessor lowering | PASS | `direct_field_delegation_executes_as_ordinary_accessors` (1/1); `delegated_getter_coexists_with_custom_inherent_setter` (1/1); exact generic C4 runtime (1/1) | `via` executes as ordinary field accessors; no runtime delegation/conformance solver exists |
 | P1 G7 | final focused stabilization | PASS with inherited baseline exceptions | affected-crate check passed; AST 6/6 + 16/16; semantic traits 21/23; semantic impl queries 53/53; incremental associated types 3/3; core P1 equivalents passed | the two `capabilities::traits` failures are C5-BL-07 Universe Bool dependency/capability baseline failures, classification D |
 | P2 gates | in progress | T1–T8 executed | T9–T10 remain; evidence is recorded in the P2 plan and this ledger |

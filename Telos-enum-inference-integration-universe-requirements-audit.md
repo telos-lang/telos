@@ -1,7 +1,7 @@
 # Telos contextual enum-variant inference — implementation requirements and live-branch audit
 
 **Date:** 2026-10-14  
-**Target:** `aureat/phalcom-lang`, `feat/integration-universe`  
+**Target:** `aureat/telos-lang`, `feat/integration-universe`  
 **Basis:** attached 2,387-line architectural handoff and fresh read-only GitHub connector examination of the named branch.  
 **Scope:** checker architecture, owner resolution, bidirectional typing, exact semantic identities, generic flow, diagnostics, regression gates. No code was modified and no builds/tests were executed.
 
@@ -148,7 +148,7 @@ This matters because the problem cannot be understood by looking only at current
 
 The semantic test suite already establishes contextual pattern variants as intended behavior.
 
-For example, `phalcom-semantic/tests/semantic/adts/matching/resolution.rs` contains:
+For example, `telos-semantic/tests/semantic/adts/matching/resolution.rs` contains:
 
 ```telos
 data Option<T> {
@@ -288,7 +288,7 @@ let x: Option<Int> = None
 
 The compiler already propagates the annotation correctly.
 
-In `phalcom-semantic/src/checker/statement.rs`, a `let` annotation becomes:
+In `telos-semantic/src/checker/statement.rs`, a `let` annotation becomes:
 
 ```rust
 ExpectedType::proper_from(
@@ -1914,7 +1914,7 @@ It should not be disguised as ordinary `if let`.
 
 This is good news.
 
-`phalcom-core/src/modules/semantic_lowering.rs` converts:
+`telos-core/src/modules/semantic_lowering.rs` converts:
 
 ```rust
 PatternResolution::Variant(...)
@@ -2152,7 +2152,7 @@ That provides a much stronger invariant than merely “compiles.”
 
 After semantic tests are green, the repair should deliberately remove unnecessary qualifications from a small, high-signal slice of `packages/universe`.
 
-I would use `functional/chain.ph` and `functional/folds.ph`.
+I would use `functional/chain.telos` and `functional/folds.telos`.
 
 The acceptance source should end up looking like:
 
@@ -2223,8 +2223,8 @@ I would implement this in four tightly ordered layers.
 Primary areas:
 
 ```text
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/types/*
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/types/*
 ```
 
 Requirements:
@@ -2245,8 +2245,8 @@ This establishes the common input representation.
 Primary areas:
 
 ```text
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/associated.rs
 new contextual-variant helper/module if appropriate
 ```
 
@@ -2277,7 +2277,7 @@ Fix the union inconsistency here.
 Primary area:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 Add contextual fallback after normal name resolution for:

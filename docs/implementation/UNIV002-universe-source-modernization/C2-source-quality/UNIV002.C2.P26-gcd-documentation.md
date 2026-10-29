@@ -37,11 +37,11 @@ does not close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: c09e9706458611f52ab82a90e847cc7b91daa342
 predecessor: UNIV002.C2.P25
-source: packages/universe/src/math/integer.ph
+source: packages/universe/src/math/integer.telos
 source SHA-256 at plan start: e0dbcad8876c42812a6f31f9aefe8ff4fe302216842ecf286414f6d030c7031e
 ```
 
@@ -55,7 +55,7 @@ source, spec, and scoped status before editing. Adapt only mechanical drift.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, C2 `CHECKPOINT.md`, and the P25 walkthrough and handoff.
 - `docs/specs/numeric-math.md`, “Integer algorithms”.
-- `packages/universe/src/math/integer.ph` and scoped diff/status.
+- `packages/universe/src/math/integer.telos` and scoped diff/status.
 - `packages/universe/docs/modernization/INVENTORY.md` and `VALIDATION-LEDGER.md`.
 
 ## 5. Normative authority
@@ -74,7 +74,7 @@ through P25.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Exact integer math | `IntegerMath` in `math/integer.ph` | Shadow `universe.math` | Keep exact Int algorithms in this module. |
+| Exact integer math | `IntegerMath` in `math/integer.telos` | Shadow `universe.math` | Keep exact Int algorithms in this module. |
 | Greatest common divisor | `IntegerMath.gcd` | Same module | Nonnegative result; `(0, 0)` gives zero. |
 
 ## 7. Architecture
@@ -93,7 +93,7 @@ the numeric API or its accepted contract.
 ### Owns
 
 - One comment immediately above `IntegerMath.gcd`'s `@class` annotation.
-- P26 lifecycle evidence and the `math/integer.ph` inventory hash refresh.
+- P26 lifecycle evidence and the `math/integer.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -121,7 +121,7 @@ the numeric API or its accepted contract.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/integer.ph` — exactly one comment.
+- `packages/universe/src/math/integer.telos` — exactly one comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash/revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P26 evidence.
 - C2 checkpoint, plan metadata, walkthrough, and handoff.
@@ -171,8 +171,8 @@ stop and rescope.
 
 ## 16. Verification execution budget
 
-Do not run tests. Refresh the `math/integer.ph` hash, then independently
-compare the complete live `.ph` path/hash set with the MOD1 baseline and
+Do not run tests. Refresh the `math/integer.telos` hash, then independently
+compare the complete live `.telos` path/hash set with the MOD1 baseline and
 confirm the overlay equals the live changed-hash map. Preserve heuristic
 columns as baseline-only.
 
@@ -209,7 +209,7 @@ comment diff, evidence, semantic/runtime limits, and next safe bounded action.
 ### Completion evidence
 
 - Added the specified comment above IntegerMath.gcd in
-  packages/universe/src/math/integer.ph. No executable source, signature,
+  packages/universe/src/math/integer.telos. No executable source, signature,
   declaration, import, or owner changed.
 - Exact source diff review and scoped git diff --check passed. No tests
   were run, as directed by the comments-only plan.

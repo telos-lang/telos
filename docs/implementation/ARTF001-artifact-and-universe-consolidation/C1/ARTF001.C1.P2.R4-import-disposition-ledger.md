@@ -2,7 +2,7 @@
 
 ## Scope and conclusion
 
-This ledger classifies every module under `phalcom-semantic/src/artifact/` for
+This ledger classifies every module under `telos-semantic/src/artifact/` for
 R4.T6. The compatibility transaction previously built a parallel semantic
 authority through doc-hidden public APIs. It is now gated under `cfg(test)`;
 the 20 semantic-artifact behavioral tests were moved into the unit-test build
@@ -113,10 +113,10 @@ selected by the semantic crate's normal unit-test run.
 | Current type relocation | 1 | Native importer unit tests | Canonical: `TypeStore::import_type_graph_with_allocation_budget` in native import. |
 | Current static-value relocation | 1 | Native importer unit tests | Canonical: `import_static_value_graph_with_allocation_budget` in native import. |
 | Native proof/evidence reconstruction | 1 orchestration path | Native importer family tests | Canonical: proof/witness/callable evidence stages under `artifact::import`. |
-| Compatibility staging transaction | 0 production call sites; excluded from non-test builds | `artifact::compatibility_tests`; generic package receipt tests exercise `phalcom-modules` staging | HISTORICAL_TEST_ONLY, enforced with `cfg(test)`. |
+| Compatibility staging transaction | 0 production call sites; excluded from non-test builds | `artifact::compatibility_tests`; generic package receipt tests exercise `telos-modules` staging | HISTORICAL_TEST_ONLY, enforced with `cfg(test)`. |
 
 The generic `ProjectUniverse`, `TrustedPackageResolver`, and
-`stage_artifact_project_authorities` contracts remain in `phalcom-modules`.
+`stage_artifact_project_authorities` contracts remain in `telos-modules`.
 Package receipts still bind exact package/version/fingerprint identity, the
 artifact digest, and the persistent target identity. No T6 change may replace
 those checks with an in-memory-only trust decision.

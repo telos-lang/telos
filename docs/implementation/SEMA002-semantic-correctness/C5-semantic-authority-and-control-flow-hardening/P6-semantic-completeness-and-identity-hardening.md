@@ -6,14 +6,14 @@
 
 **Architecture:** Part 06 intentionally adds no new general type-system architecture. It hardens existing semantic identities and funnels residual expression forms through the same dispatch/evidence/relation machinery established by Parts 01–05. Canonical core privilege is represented by exact `DeclarationId`/`CallableId`, generic-supertype specialization materializes into the active `TypeStore`, comparison/membership syntax fails closed unless its operation is semantically established, and a repository-wide authority audit becomes executable through focused regression tests and a maintained audit ledger.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `phalcom-ast`, `phalcom-modules`, canonical `DeclarationId` / `CallableId`, `TypeStore` / `TypeId`, `TypeKnowledge`, `RelationOutcome`, canonical dispatch, semantic `Fixture`, incremental `SemanticWorkspaceSession`, immutable `SemanticSnapshot`, Cargo test/check/fmt.
+**Tech Stack:** Rust, `telos-semantic`, `telos-ast`, `telos-modules`, canonical `DeclarationId` / `CallableId`, `TypeStore` / `TypeId`, `TypeKnowledge`, `RelationOutcome`, canonical dispatch, semantic `Fixture`, incremental `SemanticWorkspaceSession`, immutable `SemanticSnapshot`, Cargo test/check/fmt.
 
 **Spec:** This is Part 06, the final plan in the six-part semantic hardening series. It consumes Parts 01–05 and closes the remaining gaps identified by source archaeology against `docs/impl/semantic/semantic-correctness/part-4/2026-08-27-semantic-capability-gap-closure-implementation-plan.md` and current implementation behavior.
 
 ## Global Constraints
 
 - Historical grounding source for this plan: `main` at `24fc9fd98f3c3c534c4d52b613962a39b9374185`. Rebase against the actual post-Part-05 HEAD before implementation.
-- `phalcom-semantic` remains the only static semantic engine. `phalcom-lsp` may render/query compiler products but must not gain type/dispatch/identity logic.
+- `telos-semantic` remains the only static semantic engine. `telos-lsp` may render/query compiler products but must not gain type/dispatch/identity logic.
 - Semantic privilege is identity-based, never spelling-based. A user declaration named `Object`, `Function`, `Closure`, `Bool`, `Int`, `List`, or another core name receives no compiler privilege by name alone.
 - A `TypeId` is meaningful only in the canonical active `TypeStore` arena that produced it. Do not materialize a new `TypeId` in a cloned store and consume it in the original store.
 - `RelationOutcome::Proven` proves a relation; it never upgrades the authority of either premise.
@@ -36,7 +36,7 @@ This plan is rebuilt from source. The following are concrete observations at the
 
 ## 1.1 Generic-supertype specialization has a real TypeStore domain hazard
 
-In `phalcom-semantic/src/types/relation.rs`, generic-supertype relation checking currently performs the equivalent of:
+In `telos-semantic/src/types/relation.rs`, generic-supertype relation checking currently performs the equivalent of:
 
 ```rust
 let specialized_super =
@@ -106,7 +106,7 @@ Collection synthesis computes expected element/key/value context but returns `Un
 
 Example target:
 
-```phalcom
+```telos
 let xs: List<Int> = []
 ```
 
@@ -130,7 +130,7 @@ Part 06 must classify every production site and make the classification reviewab
 ## 1.8 Current architecture already supplies the right global boundaries
 
 Repository architecture docs state:
-- one semantic world in `phalcom-semantic`;
+- one semantic world in `telos-semantic`;
 - canonical semantic identities, not spelling;
 - one persistent TypeStore per semantic session;
 - immutable coherent snapshots;
@@ -219,12 +219,12 @@ If the repository has no ratified/compiler-owned operation semantics for a synta
 
 Create:
 
-`phalcom-semantic/src/core_surface/identity.rs`
+`telos-semantic/src/core_surface/identity.rs`
 
 ```rust
 use crate::identity::{CallableId, DeclarationId, DispatchSide};
 use crate::ModuleId;
-use phalcom_common::selector::{Selector, SelectorSlot};
+use telos_common::selector::{Selector, SelectorSlot};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreDeclarationIds {
@@ -474,25 +474,25 @@ Do not reconstruct an expected `TypeId` as established.
 
 | File | Responsibility in Part 06 |
 | --- | --- |
-| `phalcom-semantic/src/core_surface/identity.rs` | **create** canonical core declaration identities |
-| `phalcom-semantic/src/core_surface/mod.rs` | export identity helpers |
-| `phalcom-semantic/src/checker/context.rs` | canonical core identity/type access |
-| `phalcom-semantic/src/types/relation.rs` | remove spelling privilege; materialize generic supertypes in live store |
-| `phalcom-semantic/src/types/environment.rs` | change only if materialization API needs an explicit live-store contract |
-| `phalcom-semantic/src/checker/binding.rs` | propagate mutable relation store signatures; preserve authority |
-| `phalcom-semantic/src/checker/flow/transfer.rs` | mutable relation call adaptation only; no new predicate architecture |
-| `phalcom-semantic/src/checker/expression.rs` | canonical literals/collections; comparison chains; membership fail-closed/operation routing |
-| `phalcom-semantic/src/checker/call.rs` | expose/reuse pre-analyzed operation application if needed; no second call engine |
-| `phalcom-semantic/src/checker/expected.rs` | contextual expected-type evidence helper |
-| `phalcom-semantic/src/checker/composition.rs` | authority-preserving composition only if empty collection helper belongs here |
-| `phalcom-semantic/src/db/fingerprint.rs` | include semantic results changed by hardened identities if missing |
-| `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs` | **create** cross-cutting proof-law tests |
-| `phalcom-semantic/tests/semantic/capabilities/structural.rs` | contextual collections |
-| `phalcom-semantic/tests/semantic/capabilities/dispatch.rs` or current dispatch module | core-shadow/operation dispatch tests |
-| `phalcom-semantic/tests/semantic/capabilities/generics.rs` | generic-supertype relation regression |
-| `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs` | active-store specialization stability |
-| `phalcom-semantic/tests/semantic/incremental/fingerprints.rs` | clean/incremental semantic identity |
-| `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` | final closure ledger |
+| `telos-semantic/src/core_surface/identity.rs` | **create** canonical core declaration identities |
+| `telos-semantic/src/core_surface/mod.rs` | export identity helpers |
+| `telos-semantic/src/checker/context.rs` | canonical core identity/type access |
+| `telos-semantic/src/types/relation.rs` | remove spelling privilege; materialize generic supertypes in live store |
+| `telos-semantic/src/types/environment.rs` | change only if materialization API needs an explicit live-store contract |
+| `telos-semantic/src/checker/binding.rs` | propagate mutable relation store signatures; preserve authority |
+| `telos-semantic/src/checker/flow/transfer.rs` | mutable relation call adaptation only; no new predicate architecture |
+| `telos-semantic/src/checker/expression.rs` | canonical literals/collections; comparison chains; membership fail-closed/operation routing |
+| `telos-semantic/src/checker/call.rs` | expose/reuse pre-analyzed operation application if needed; no second call engine |
+| `telos-semantic/src/checker/expected.rs` | contextual expected-type evidence helper |
+| `telos-semantic/src/checker/composition.rs` | authority-preserving composition only if empty collection helper belongs here |
+| `telos-semantic/src/db/fingerprint.rs` | include semantic results changed by hardened identities if missing |
+| `telos-semantic/tests/semantic/foundations/authority_boundaries.rs` | **create** cross-cutting proof-law tests |
+| `telos-semantic/tests/semantic/capabilities/structural.rs` | contextual collections |
+| `telos-semantic/tests/semantic/capabilities/dispatch.rs` or current dispatch module | core-shadow/operation dispatch tests |
+| `telos-semantic/tests/semantic/capabilities/generics.rs` | generic-supertype relation regression |
+| `telos-semantic/tests/semantic/incremental/type_store_revisions.rs` | active-store specialization stability |
+| `telos-semantic/tests/semantic/incremental/fingerprints.rs` | clean/incremental semantic identity |
+| `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` | final closure ledger |
 | `docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md` | **create** production establishment/relation audit |
 
 ---
@@ -502,8 +502,8 @@ Do not reconstruct an expected `TypeId` as established.
 ## Task 0 — Post-Part-05 Baseline and Closure RED Probes
 
 **Files:**
-- Create: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Create: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/mod.rs`
 - Modify targeted capability tests
 
 **Interfaces:**
@@ -516,8 +516,8 @@ Do not reconstruct an expected `TypeId` as established.
 git rev-parse HEAD
 git status --short
 cargo fmt --all -- --check
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic
+cargo check -p telos-semantic
+cargo test -p telos-semantic
 ```
 
 - [ ] **Step 2: Add RED core-shadow tests**
@@ -577,7 +577,7 @@ For a source membership expression whose right-hand type has no established cano
 
 - [ ] **Step 7: Add RED contextual-empty tests**
 
-```phalcom
+```telos
 let xs: List<Int> = []
 let ys = []
 ```
@@ -591,15 +591,15 @@ Add Set/Map equivalents.
 - [ ] **Step 8: Run RED tests**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::generics -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::structural -- --nocapture
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::generics -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::structural -- --nocapture
 ```
 
 - [ ] **Step 9: Commit tests**
 
 ```bash
-git add phalcom-semantic/tests/semantic
+git add telos-semantic/tests/semantic
 git commit -m "test(semantic): pin final authority and identity closure laws"
 ```
 
@@ -608,10 +608,10 @@ git commit -m "test(semantic): pin final authority and identity closure laws"
 ## Task 1 — Canonical Core Declaration Identity
 
 **Files:**
-- Create: `phalcom-semantic/src/core_surface/identity.rs`
-- Modify: `phalcom-semantic/src/core_surface/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Create: `telos-semantic/src/core_surface/identity.rs`
+- Modify: `telos-semantic/src/core_surface/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Produces:
@@ -653,16 +653,16 @@ Use declaration tables/bootstrap products, not ordinary source-name resolution.
 - [ ] **Step 6: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add phalcom-semantic/src/core_surface \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs
+git add telos-semantic/src/core_surface \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/tests/semantic/foundations/authority_boundaries.rs
 git commit -m "feat(semantic): centralize canonical core identities"
 ```
 
@@ -671,15 +671,15 @@ git commit -m "feat(semantic): centralize canonical core identities"
 ## Task 2 — Repair Generic-Supertype TypeStore Ownership
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/relation.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
 - Modify callers:
-  - `phalcom-semantic/src/checker/context.rs`
-  - `phalcom-semantic/src/checker/binding.rs`
-  - `phalcom-semantic/src/checker/flow/transfer.rs`
+  - `telos-semantic/src/checker/context.rs`
+  - `telos-semantic/src/checker/binding.rs`
+  - `telos-semantic/src/checker/flow/transfer.rs`
   - any compiler-owned relation callers found by `cargo check`
 - Test:
-  - `phalcom-semantic/tests/semantic/capabilities/generics.rs`
-  - `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs`
+  - `telos-semantic/tests/semantic/capabilities/generics.rs`
+  - `telos-semantic/tests/semantic/incremental/type_store_revisions.rs`
 
 **Interfaces:**
 - Consumes: one active mutable `TypeStore`.
@@ -743,19 +743,19 @@ Run the same generic subtype relation twice. Assert the second run does not grow
 - [ ] **Step 8: Run**
 
 ```bash
-cargo test -p phalcom-semantic types::relation -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::generics -- --nocapture
-cargo test -p phalcom-semantic semantic::incremental::type_store_revisions -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic types::relation -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::generics -- --nocapture
+cargo test -p telos-semantic semantic::incremental::type_store_revisions -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-semantic/src/types/relation.rs \
-        phalcom-semantic/src/checker \
-        phalcom-semantic/tests/semantic/capabilities/generics.rs \
-        phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs
+git add telos-semantic/src/types/relation.rs \
+        telos-semantic/src/checker \
+        telos-semantic/tests/semantic/capabilities/generics.rs \
+        telos-semantic/tests/semantic/incremental/type_store_revisions.rs
 git commit -m "fix(semantic): materialize generic supertypes in canonical store"
 ```
 
@@ -764,8 +764,8 @@ git commit -m "fix(semantic): materialize generic supertypes in canonical store"
 ## Task 3 — Remove Spelling-Based Relation Privilege
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/relation.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Consumes: `CoreDeclarationIds`.
@@ -801,8 +801,8 @@ Only canonical core Object is the universal nominal supertype under this rule.
 Run:
 
 ```bash
-rg -n '\.name(\.as_ref\(\))?\s*==|name\.as_str\(\)\s*==' phalcom-semantic/src
-rg -n 'resolve_type_name\("(Object|Function|Closure|Bool|Int|Float|String|List|Set|Map|Number)"\)' phalcom-semantic/src
+rg -n '\.name(\.as_ref\(\))?\s*==|name\.as_str\(\)\s*==' telos-semantic/src
+rg -n 'resolve_type_name\("(Object|Function|Closure|Bool|Int|Float|String|List|Set|Map|Number)"\)' telos-semantic/src
 ```
 
 Classify each hit:
@@ -813,15 +813,15 @@ Classify each hit:
 - [ ] **Step 5: Run core-shadow regressions**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo test -p phalcom-semantic types::relation -- --nocapture
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic types::relation -- --nocapture
 ```
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-semantic/src/types/relation.rs \
-        phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs
+git add telos-semantic/src/types/relation.rs \
+        telos-semantic/tests/semantic/foundations/authority_boundaries.rs
 git commit -m "fix(semantic): require canonical identity for core privilege"
 ```
 
@@ -830,10 +830,10 @@ git commit -m "fix(semantic): require canonical identity for core privilege"
 ## Task 4 — Canonical Literal and Collection Roots
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only for helper access
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/structural.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only for helper access
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/structural.rs`
 
 **Interfaces:**
 - Consumes: Task-01 core IDs.
@@ -868,16 +868,16 @@ Do **not** replace ordinary `Expr::Var { value: "List" }` resolution. A source i
 - [ ] **Step 7: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::structural -- --nocapture
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::structural -- --nocapture
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/tests/semantic
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/tests/semantic
 git commit -m "fix(semantic): anchor literals and collections to core identity"
 ```
 
@@ -886,10 +886,10 @@ git commit -m "fix(semantic): anchor literals and collections to core identity"
 ## Task 5 — Comparison Chains Use Real Operation Evidence
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/call.rs` only if the pre-analyzed helper needs visibility/refactoring
-- Test: `phalcom-semantic/tests/semantic/capabilities/dispatch.rs` or the repository's actual dispatch test module
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/call.rs` only if the pre-analyzed helper needs visibility/refactoring
+- Test: `telos-semantic/tests/semantic/capabilities/dispatch.rs` or the repository's actual dispatch test module
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Consumes:
@@ -952,8 +952,8 @@ Join causal invalidity from all source operands and all link applications. Inval
 - [ ] **Step 8: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo test -p phalcom-semantic semantic::capabilities::dispatch -- --nocapture
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::dispatch -- --nocapture
 ```
 
 Use the actual dispatch module name shown by `tests/semantic/capabilities/mod.rs` if it differs.
@@ -961,9 +961,9 @@ Use the actual dispatch module name shown by `tests/semantic/capabilities/mod.rs
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/call.rs \
-        phalcom-semantic/tests/semantic
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/call.rs \
+        telos-semantic/tests/semantic
 git commit -m "fix(semantic): derive comparison chains from operator dispatch"
 ```
 
@@ -972,8 +972,8 @@ git commit -m "fix(semantic): derive comparison chains from operator dispatch"
 ## Task 6 — Membership Fails Closed Unless Canonical Semantics Exist
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 - Test: a dedicated `membership.rs` capability module **only if** post-rebase compiler/runtime semantics expose a canonical membership operation
 
 **Interfaces:**
@@ -988,7 +988,7 @@ Run:
 
 ```bash
 rg -n "Membership|IsMembership|not in|is! in|is not in" \
-    phalcom-ast phalcom-core phalcom-semantic docs
+    telos-ast telos-core telos-semantic docs
 ```
 
 Record the exact compiler/runtime semantic operation if one exists after Part 05.
@@ -1038,15 +1038,15 @@ Assert unsupported membership is Unknown, not Dynamic and not Established Bool. 
 - [ ] **Step 7: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/foundations/authority_boundaries.rs
 git commit -m "fix(semantic): stop fabricating membership result proofs"
 ```
 
@@ -1055,11 +1055,11 @@ git commit -m "fix(semantic): stop fabricating membership result proofs"
 ## Task 7 — Contextual Typing for Empty Collections
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expected.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/composition.rs` only if shared applied-type projection belongs there
-- Test: `phalcom-semantic/tests/semantic/capabilities/structural.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/src/checker/expected.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/composition.rs` only if shared applied-type projection belongs there
+- Test: `telos-semantic/tests/semantic/capabilities/structural.rs`
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Produces:
@@ -1107,17 +1107,17 @@ Non-empty collection literals continue to derive element/key/value types from ac
 - [ ] **Step 7: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::capabilities::structural -- --nocapture
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic semantic::capabilities::structural -- --nocapture
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
 ```
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expected.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/composition.rs \
-        phalcom-semantic/tests/semantic
+git add telos-semantic/src/checker/expected.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/composition.rs \
+        telos-semantic/tests/semantic
 git commit -m "feat(semantic): type empty collections from contextual evidence"
 ```
 
@@ -1128,7 +1128,7 @@ git commit -m "feat(semantic): type empty collections from contextual evidence"
 **Files:**
 - Create: `docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md`
 - Modify production files only where audit finds an unjustified establishment
-- Modify: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Consumes: Parts 01–07.
@@ -1141,8 +1141,8 @@ Run:
 ```bash
 rg -n \
   'TypeKnowledge::established|TypedExpression::established|EvidenceStatus::Established' \
-  phalcom-semantic/src \
-  > /tmp/phalcom-established-sites.txt
+  telos-semantic/src \
+  > /tmp/telos-established-sites.txt
 ```
 
 Exclude test-only sites from the production audit.
@@ -1200,8 +1200,8 @@ The audit document must cover every remaining production establishment site at t
 
 ```bash
 git add docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md \
-        phalcom-semantic/src \
-        phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs
+        telos-semantic/src \
+        telos-semantic/tests/semantic/foundations/authority_boundaries.rs
 git commit -m "audit(semantic): account for every established proof site"
 ```
 
@@ -1212,7 +1212,7 @@ git commit -m "audit(semantic): account for every established proof site"
 **Files:**
 - Extend: `docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md`
 - Modify relation consumers only where a law violation is found
-- Test: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Test: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 
 **Interfaces:**
 - Produces: proof that relation success cannot launder evidence authority.
@@ -1222,7 +1222,7 @@ git commit -m "audit(semantic): account for every established proof site"
 Run:
 
 ```bash
-rg -n 'RelationOutcome::Proven|\.is_proven\(\)|is_subtype\(' phalcom-semantic/src
+rg -n 'RelationOutcome::Proven|\.is_proven\(\)|is_subtype\(' telos-semantic/src
 ```
 
 - [ ] **Step 2: Classify each consumer**
@@ -1257,16 +1257,16 @@ Use Part-01 `EvidenceStatus::meet`/weakest-premise helper under its actual final
 - [ ] **Step 5: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::authority_boundaries -- --nocapture
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic semantic::foundations::authority_boundaries -- --nocapture
+cargo test -p telos-semantic
 ```
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md \
-        phalcom-semantic/src \
-        phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs
+        telos-semantic/src \
+        telos-semantic/tests/semantic/foundations/authority_boundaries.rs
 git commit -m "audit(semantic): close relation proof laundering paths"
 ```
 
@@ -1276,7 +1276,7 @@ git commit -m "audit(semantic): close relation proof laundering paths"
 
 **Files:**
 - Extend authority audit document
-- Modify: `phalcom-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
 - Modify other expression helpers only where found
 - Test relevant capability modules
 
@@ -1289,7 +1289,7 @@ Run:
 
 ```bash
 rg -n 'analyze_expression\(.*\);|TypedExpression::established|TypeKnowledge::established' \
-  phalcom-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/expression.rs
 ```
 
 Review every syntax arm that returns a known type after child analysis.
@@ -1330,8 +1330,8 @@ Each repaired syntax form gets:
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic \
+git add telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic \
         docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md
 git commit -m "audit(semantic): remove residual syntax result invention"
 ```
@@ -1342,9 +1342,9 @@ git commit -m "audit(semantic): remove residual syntax result invention"
 
 **Files:**
 - Modify:
-  - `phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs`
-  - `phalcom-semantic/tests/semantic/incremental/fingerprints.rs`
-  - `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs`
+  - `telos-semantic/tests/semantic/incremental/type_store_revisions.rs`
+  - `telos-semantic/tests/semantic/incremental/fingerprints.rs`
+  - `telos-semantic/tests/semantic/incremental/callable_dependencies.rs`
 - Modify `db/fingerprint.rs` only for missing semantic fields
 
 **Interfaces:**
@@ -1380,16 +1380,16 @@ A change from Established ↔ Assumed or Known ↔ Unknown is semantic and must 
 - [ ] **Step 6: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::incremental::type_store_revisions -- --nocapture
-cargo test -p phalcom-semantic semantic::incremental::fingerprints -- --nocapture
-cargo test -p phalcom-semantic semantic::incremental::callable_dependencies -- --nocapture
+cargo test -p telos-semantic semantic::incremental::type_store_revisions -- --nocapture
+cargo test -p telos-semantic semantic::incremental::fingerprints -- --nocapture
+cargo test -p telos-semantic semantic::incremental::callable_dependencies -- --nocapture
 ```
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add phalcom-semantic/tests/semantic/incremental \
-        phalcom-semantic/src/db/fingerprint.rs
+git add telos-semantic/tests/semantic/incremental \
+        telos-semantic/src/db/fingerprint.rs
 git commit -m "test(semantic): prove hardened identity stable incrementally"
 ```
 
@@ -1399,10 +1399,10 @@ git commit -m "test(semantic): prove hardened identity stable incrementally"
 
 **Files:**
 - Test:
-  - `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-  - `phalcom-semantic/tests/semantic/integration/presentation.rs`
-  - `phalcom-semantic/tests/semantic/integration/source_index.rs`
-  - `phalcom-semantic/tests/semantic/integration/editor_type_hints.rs`
+  - `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+  - `telos-semantic/tests/semantic/integration/presentation.rs`
+  - `telos-semantic/tests/semantic/integration/source_index.rs`
+  - `telos-semantic/tests/semantic/integration/editor_type_hints.rs`
 - No production changes unless a test reveals projection drift
 
 **Interfaces:**
@@ -1424,16 +1424,16 @@ A source reference to a user `Object` targets that user declaration; compiler li
 - [ ] **Step 4: Run**
 
 ```bash
-cargo test -p phalcom-semantic semantic::integration::advisory_analysis -- --nocapture
-cargo test -p phalcom-semantic semantic::integration::presentation -- --nocapture
-cargo test -p phalcom-semantic semantic::integration::source_index -- --nocapture
-cargo test -p phalcom-semantic semantic::integration::editor_type_hints -- --nocapture
+cargo test -p telos-semantic semantic::integration::advisory_analysis -- --nocapture
+cargo test -p telos-semantic semantic::integration::presentation -- --nocapture
+cargo test -p telos-semantic semantic::integration::source_index -- --nocapture
+cargo test -p telos-semantic semantic::integration::editor_type_hints -- --nocapture
 ```
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add phalcom-semantic/tests/semantic/integration
+git add telos-semantic/tests/semantic/integration
 git commit -m "test(semantic): lock formal projection after hardening"
 ```
 
@@ -1443,8 +1443,8 @@ git commit -m "test(semantic): lock formal projection after hardening"
 
 **Files:**
 - Modify:
-  - `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`
-  - `phalcom-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md`
+  - `telos-semantic/tests/semantic/COVERAGE_LEDGER.md`
+  - `telos-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md`
   - authority audit document
 - No production changes unless verification exposes a defect
 
@@ -1457,15 +1457,15 @@ git commit -m "test(semantic): lock formal projection after hardening"
 ```bash
 rg -n \
   'TypeKnowledge::established|TypedExpression::established|EvidenceStatus::Established' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n \
   'RelationOutcome::Proven|\.is_proven\(\)|is_subtype\(' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n \
   '\.name(\.as_ref\(\))?\s*==|resolve_type_name\("(Object|Function|Closure|Bool|Int|Float|String|List|Set|Map|Number)"\)' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Every production hit must be represented in the audit classification or explicitly source/presentation-only.
@@ -1473,7 +1473,7 @@ Every production hit must be represented in the audit classification or explicit
 - [ ] **Step 2: Search for cloned-store materialization**
 
 ```bash
-rg -n 'materialize\(&mut .*clone\(\)|store\.clone\(\)' phalcom-semantic/src/types phalcom-semantic/src/checker
+rg -n 'materialize\(&mut .*clone\(\)|store\.clone\(\)' telos-semantic/src/types telos-semantic/src/checker
 ```
 
 Expected: no path materializes a TypeId in a cloned store and transports it to live relation/checker code.
@@ -1482,30 +1482,30 @@ Expected: no path materializes a TypeId in a cloned store and transports it to l
 
 ```bash
 cargo fmt --all -- --check
-cargo check -p phalcom-semantic
-cargo check -p phalcom-modules
-cargo check -p phalcom-lsp --lib
+cargo check -p telos-semantic
+cargo check -p telos-modules
+cargo check -p telos-lsp --lib
 ```
 
 - [ ] **Step 4: Run full semantic crate**
 
 ```bash
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 - [ ] **Step 5: Run module/LSP architectural gates**
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-lsp
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo test -p telos-modules
+cargo test -p telos-lsp
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 - [ ] **Step 6: Run import/navigation regression anchors**
 
 ```bash
-cargo test -p phalcom-lsp --test module_navigation
-cargo test -p phalcom-lsp --test imported_binding_resolution
+cargo test -p telos-lsp --test module_navigation
+cargo test -p telos-lsp --test imported_binding_resolution
 ```
 
 Use registered test names from the current `Cargo.toml` if the harness requires an explicit target alias.
@@ -1543,7 +1543,7 @@ Do not convert them to known types merely to make the ledger look complete.
 
 ```bash
 git add docs/impl/semantic/semantic-correctness/part-4/2026-08-29-semantic-authority-audit.md \
-        phalcom-semantic/tests/semantic
+        telos-semantic/tests/semantic
 git commit -m "docs(semantic): close six-part semantic hardening program"
 ```
 
@@ -1635,8 +1635,8 @@ The six-part semantic hardening effort is complete when:
 16. Every `RelationOutcome::Proven` consumer has been reviewed for non-strengthening.
 17. Clean and incremental analysis are semantically equivalent.
 18. Formal/advisory/presentation boundaries remain intact.
-19. `phalcom-lsp` remains a protocol/presentation adapter.
-20. `cargo test -p phalcom-semantic`, module tests, and LSP semantic-boundary tests all pass.
+19. `telos-lsp` remains a protocol/presentation adapter.
+20. `cargo test -p telos-semantic`, module tests, and LSP semantic-boundary tests all pass.
 
 ---
 

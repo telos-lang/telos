@@ -1,8 +1,8 @@
 # SEMA001.C8 — Composition boundary hardening spec
 ## Technical Specification
 
-**Project:** Phalcom  
-**Subsystem:** `phalcom-semantic` typing / generic application / ADT-GADT elimination / local existential semantics  
+**Project:** Telos  
+**Subsystem:** `telos-semantic` typing / generic application / ADT-GADT elimination / local existential semantics  
 **Baseline revision:** `e932aac4e21a5b346e719ede5a24f94e7b924ab3` (`feat(semantic): complete SC-4.8 typing integration`)  
 **Document status:** Normative remediation specification  
 **Purpose:** Complete SC-4.8 to full theoretical correctness at composition boundaries, preserve the successful SC-4.8 architecture, eliminate duplicated/incomplete structural logic, close the identified semantic defects, remove small avoidable allocations, and extend certification testing.
@@ -11,7 +11,7 @@
 
 # 1. Executive Summary
 
-SC-4.8 established the correct overall architecture for Phalcom's remaining type-system integration work:
+SC-4.8 established the correct overall architecture for Telos's remaining type-system integration work:
 
 - declaration-owned and callable-owned generic domains remain separate canonical products;
 - ordinary generic application composes those domains only inside one query-local inference session;
@@ -434,7 +434,7 @@ Ordinary argument assignability MUST NOT invent rigid equalities.
 
 Given:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant
     Wrap<U>(_ value: U) -> Expr<List<U>>
@@ -443,7 +443,7 @@ enum Expr<T> {
 
 and:
 
-```phalcom
+```telos
 eval(_ value: Expr<List<Int>>) -> Int {
     match value {
         Expr::Wrap(x) => x
@@ -811,7 +811,7 @@ Passing a live existential to an ordinary generic callable inside the same lexic
 
 Example:
 
-```phalcom
+```telos
 class Generic {
     @class
     id<T>(_ value: T) -> T { value }
@@ -1099,7 +1099,7 @@ Variant-local row binders are ratified as supported.
 
 Example:
 
-```phalcom
+```telos
 @variant
 Pack<R: RecordRow>(_ value: #{ id: Int | R })
 ```
@@ -1306,13 +1306,13 @@ Explicitly applied generic variant construction and associated/Family specializa
 
 Example:
 
-```phalcom
+```telos
 Expr<List<Int>>::Wrap(1)
 ```
 
 with:
 
-```phalcom
+```telos
 Wrap<U>(_ value: U) -> Expr<List<U>>
 ```
 
@@ -1614,7 +1614,7 @@ A source generic binder MUST shadow a same-spelled nominal type during source re
 
 Example:
 
-```phalcom
+```telos
 value<T> -> T
 ```
 
@@ -1824,7 +1824,7 @@ The remediation test program is normative. Regression tests are not merely suppo
 Recommended organization:
 
 ```text
-phalcom-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/adts/
 ├── existentials.rs
 ├── exact_cases.rs
 ├── generics.rs
@@ -1862,7 +1862,7 @@ Exact placement MAY adapt to existing test-module naming, but concerns SHOULD re
 
 ### EQ-01 — Concrete GADT existential revelation
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant
     Wrap<U>(_ value: U) -> Expr<List<U>>
@@ -2129,7 +2129,7 @@ FAMILY-05 applied generic variant Family retains owner-derived GADT evidence
 
 ### CONSTRUCT-01
 
-```phalcom
+```telos
 Expr<List<Int>>::Wrap(1)
 ```
 
@@ -2146,7 +2146,7 @@ no AssociatedGadtOwnerConflict
 
 Captured Family equivalent:
 
-```phalcom
+```telos
 let wrap = Expr<List<Int>>::Wrap::*
 wrap(1)
 ```
@@ -2328,7 +2328,7 @@ The implementation plan SHALL inspect and likely modify at least the following a
 ## 31.1 Local rigid/type representation
 
 ```text
-phalcom-semantic/src/types/rigid.rs
+telos-semantic/src/types/rigid.rs
 ```
 
 Expected responsibilities after remediation:
@@ -2345,7 +2345,7 @@ Expected responsibilities after remediation:
 ## 31.2 Case opening
 
 ```text
-phalcom-semantic/src/types/case_instantiation.rs
+telos-semantic/src/types/case_instantiation.rs
 ```
 
 Expected changes:
@@ -2358,7 +2358,7 @@ Expected changes:
 ## 31.3 Pattern recursion
 
 ```text
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
 ```
 
 Expected changes:
@@ -2371,7 +2371,7 @@ Expected changes:
 ## 31.4 GADT proof engine
 
 ```text
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/gadt_proof.rs
 ```
 
 Expected changes:
@@ -2384,7 +2384,7 @@ Expected changes:
 ## 31.5 Pattern-space algebra
 
 ```text
-phalcom-semantic/src/checker/pattern_space.rs
+telos-semantic/src/checker/pattern_space.rs
 ```
 
 Expected changes:
@@ -2395,7 +2395,7 @@ Expected changes:
 ## 31.6 Checker context
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Expected changes:
@@ -2409,7 +2409,7 @@ Expected changes:
 ## 31.7 Call application
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Expected changes:
@@ -2422,8 +2422,8 @@ Expected changes:
 ## 31.8 Associated/variant construction
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
 ```
 
 Expected changes:
@@ -2438,10 +2438,10 @@ Expected changes:
 Likely areas:
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/family.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/family.rs
 ```
 
 Expected work:
@@ -2454,7 +2454,7 @@ Expected work:
 ## 31.10 Declaration signatures
 
 ```text
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/declaration_signature.rs
 ```
 
 Required correction:
@@ -2466,7 +2466,7 @@ index setter declared return = Unit
 ## 31.11 Source index
 
 ```text
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/builder.rs
 ```
 
 Required extension:
@@ -2482,8 +2482,8 @@ Required extension:
 Audit and possibly modify:
 
 ```text
-phalcom-semantic/src/metadata/
-phalcom-semantic/src/export/
+telos-semantic/src/metadata/
+telos-semantic/src/export/
 ```
 
 to ensure generic variant constructor metadata parity.
@@ -2720,7 +2720,7 @@ incremental semantic suites
 ## 38.3 Full semantic suite
 
 ```bash
-cargo +stable test -p phalcom-semantic --test semantic
+cargo +stable test -p telos-semantic --test semantic
 ```
 
 MUST pass with no new failure.

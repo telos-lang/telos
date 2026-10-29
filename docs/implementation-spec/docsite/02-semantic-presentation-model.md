@@ -5,7 +5,7 @@ API-surface half carries after the redesign, how each entity is identified, and 
 are explicit fields instead of encoded text. It closes defects D1–D4, D6 (the data half),
 D9, D10, and D14 from [01](01-current-state-baseline.md).
 
-Naming convention: existing wire types in `phalcom-compiler-artifact/src/presentation.rs`
+Naming convention: existing wire types in `telos-compiler-artifact/src/presentation.rs`
 (`PortableApiSymbol`, `PortableApiMember`, `PortableApiSignature`, `PortableApiSignatureToken`,
 `PortableApiRelationship`) keep their names to bound the diff. New types follow the `V1`
 suffix convention already used by the record half (`PortableDocMemberSideV1`,
@@ -23,7 +23,7 @@ frontend should split on dots".
 ## 2. Typed targets
 
 A **target** is a stable semantic identity. It reuses the identity types in
-`phalcom-type-meta/src/identity.rs` rather than inventing a docs-only identity system.
+`telos-type-meta/src/identity.rs` rather than inventing a docs-only identity system.
 
 ```rust
 pub enum PortableApiTargetV1 {
@@ -271,7 +271,7 @@ The object model makes class-side behaviour a property of a class object
   [08](08-acceptance-tests.md)), so the two cannot silently diverge. AT-GRAPH-1 asserts the
   edges mechanically.
 - **C4.** `InstanceOf` is published as `X class → Metaclass [InstanceOf]`. Verified by D1:
-  `Metaclass` is a stable native primitive class in `packages/universe/src/object/metaclass.ph`
+  `Metaclass` is a stable native primitive class in `packages/universe/src/object/metaclass.telos`
   (`object.metaclass.Metaclass`), and `VM::create_class` sets `class_mut(metaclass).set_class(metaclass_class)`
   where `metaclass_class` is `Metaclass`.
 - **C5.** Trait and data declarations: verified by D1 that `VM::create_class` creates class objects

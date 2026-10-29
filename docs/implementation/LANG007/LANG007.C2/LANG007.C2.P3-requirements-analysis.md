@@ -7,7 +7,7 @@ plan: LANG007.C2.P3
 kind: requirements-analysis
 status: PROPOSED
 prepared: 2026-09-22
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 repository_baseline_revision: 7da5b04378dbd68fc20df6cda9a890cce0e0afa0
 repository_baseline_subject: "feat(lang007): implement variadic generic binding and structural type expansion (LANG007.C2.P2)"
@@ -30,7 +30,7 @@ P1 and P2 have established the canonical pack algebra and the complete source-fa
    `InferenceSession::type_id_to_inference` and `type_id_to_inference_with_rows` recursively lift ordinary `Applied`, `Tuple`, `Callable`, `Record`, `Family`, and associated-projection structure, but C2 pack terms currently fall through to `InferenceTerm::Canonical`. As a result, a generic parameter nested inside `TypePackConcat`, `LabeledTypePackConcat`, `CompleteTypePack`, `TupleFromPacks`, `CallableFromPacks`, or a symbolic lane projection is not necessarily replaced by its query-local `InferVarId`. Whole-pack inference through those structures therefore cannot yet be claimed checkpoint-complete.
 
 2. **Durable metadata cannot export the scoped pack algebra created by P2, and type-lambda metadata does not preserve binder modes.**  
-   `phalcom-semantic/src/metadata/export.rs::export_scoped_type` explicitly rejects all scoped C2 pack forms with `MetadataExportError::ScopedPackForm`. In addition, the live stable `TypeLambdaRef` and nested `ScopedTypeNode::Lambda` retain only parameter kinds and body; they do not retain `GenericParameterMode`. Therefore a variadic transparent alias/type lambda cannot yet be faithfully serialized as a durable public semantic product.
+   `telos-semantic/src/metadata/export.rs::export_scoped_type` explicitly rejects all scoped C2 pack forms with `MetadataExportError::ScopedPackForm`. In addition, the live stable `TypeLambdaRef` and nested `ScopedTypeNode::Lambda` retain only parameter kinds and body; they do not retain `GenericParameterMode`. Therefore a variadic transparent alias/type lambda cannot yet be faithfully serialized as a durable public semantic product.
 
 Everything else in P3 should be organized around closing and certifying the architecture that already exists. P3 must **not** introduce a second pack model, a sequence-decomposition solver, a persistent `PackVarId`, new pack syntax, or any runtime pack ABI.
 
@@ -186,13 +186,13 @@ Source arity does not survive into canonical applied-type identity.
 
 For:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 ```
 
 source:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -758,7 +758,7 @@ MetadataExportError::ScopedPackForm
 
 Therefore:
 
-```phalcom
+```telos
 type AddHead<*Ts> = (Int, *Ts)
 ```
 
@@ -979,7 +979,7 @@ Mode-only lambda changes must change the structural/public fingerprint.
 
 # 17. Metadata round-trip meaning
 
-`phalcom-type-meta` currently owns:
+`telos-type-meta` currently owns:
 
 ```text
 SemanticMetadataBundle
@@ -1015,7 +1015,7 @@ Where an existing cross-module/runtime metadata consumer exists, prove that it a
 
 Representative provider:
 
-```phalcom
+```telos
 class Target<*Ts> {}
 
 type AddHead<*Ts> = (Int, *Ts)
@@ -1113,13 +1113,13 @@ cold/incremental final state matches
 
 Edit:
 
-```phalcom
+```telos
 class C<P: TypePack> {}
 ```
 
 to:
 
-```phalcom
+```telos
 class C<*P> {}
 ```
 
@@ -1129,13 +1129,13 @@ must be observed as a public semantic change even though the parameter kind rema
 
 Provider:
 
-```phalcom
+```telos
 class Target<*Ts> {}
 ```
 
 consumer:
 
-```phalcom
+```telos
 type Forward<*Ts> = Target<*Ts>
 ```
 
@@ -1193,7 +1193,7 @@ The normal path must remain dependency-directed.
 
 For:
 
-```phalcom
+```telos
 class C<*Ts> {}
 type F<*Us> = C<*Us>
 ```
@@ -1278,14 +1278,14 @@ A practical stress case can use dozens or hundreds of segments/elements. The imp
 
 Existing fixed generic programs must retain pre-C2 semantics:
 
-```phalcom
+```telos
 class Box<T> {}
 Box<Int>
 ```
 
 and:
 
-```phalcom
+```telos
 class Holder<P: TypePack> {}
 Holder<P>
 ```
@@ -1294,7 +1294,7 @@ continues to mean one `TypePack` argument.
 
 It remains distinct from:
 
-```phalcom
+```telos
 class Holder<*P> {}
 Holder<*P>
 ```
@@ -1487,7 +1487,7 @@ For each, prove symbolic preservation, concrete canonicalization, and fallible i
 
 At least these forms must be serializable after P3:
 
-```phalcom
+```telos
 type Identity<*Ts> = Target<*Ts>
 type AddHead<*Ts> = (Int, *Ts)
 type AddLabels<**Ls> = (**Ls,)
@@ -1540,35 +1540,35 @@ P3 does not have to invent inference for declaration categories that did not pre
 Likely primary P3 implementation areas:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
     recursive C2 inference terms
     lifting
     traversal
     materialization
     conservative unification
 
-phalcom-type-meta/src/scoped_type.rs
+telos-type-meta/src/scoped_type.rs
     stable scoped C2 nodes
     stable lane enum
     lambda parameter modes
 
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
     metadata schema revision
 
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/validate.rs
     v4 feature floor
     scoped pack validation
     lambda mode validation
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
     export scoped C2 nodes
     export lambda modes
     structural fingerprints
 
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/inspect.rs
     structural inspection/display only if required
 
-phalcom-semantic/tests/semantic/...
+telos-semantic/tests/semantic/...
     inference
     metadata
     imported/cross-module
@@ -1787,7 +1787,7 @@ Completion records reflect actual verification, not intended future work.
 
 # 45. Source-level representative acceptance programs
 
-```phalcom
+```telos
 class Positional<*Ts> {}
 class Labeled<**Ls> {}
 class Complete<***P> {}

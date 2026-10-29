@@ -49,7 +49,7 @@ prerequisite; P1 does not redesign that relation.
 
 | Scope | Result |
 | --- | --- |
-| `cargo check -p phalcom-core` | PASS after T7 recipe representation/materialization changes |
+| `cargo check -p telos-core` | PASS after T7 recipe representation/materialization changes |
 | `bounded_generic_function_dispatches_exact_witness_and_default` | PASS (BL-18) |
 | `cv46_runtime_conditional_default_executes` | PASS (BL-17) |
 | `cv47_nested_runtime_evidence_invokes_nested_behavior` | PASS |

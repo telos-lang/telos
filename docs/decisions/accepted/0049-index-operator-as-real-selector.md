@@ -79,8 +79,8 @@ No `at`/`at(_,put:)` lowering occurs.
   *not* `parse_method_name`, since a bracket method carries no separate name
   token at all, unlike `==`/`+`/other operator selectors); compiler emits
   sends to `[_]`/`[_]=(_)`/`[]`/`[]=(_)` instead of `at`
-  (`phalcom-core::method::SignatureKind::Subscript`); core collection classes
-  define explicit `[]` `.ph` wrapper methods (delegating to `at`) or accept
+  (`telos-core::method::SignatureKind::Subscript`); core collection classes
+  define explicit `[]` `.telos` wrapper methods (delegating to `at`) or accept
   the DNU implementations preserve current indexing behavior.
 - **Landed** (U-INDEX, `../../forge/units/U-INDEX/u28-index.md`): call-site
   `expr[args...]`/`expr[args...] = value` is arg-list-shaped, not

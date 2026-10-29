@@ -21,7 +21,7 @@ deferred_reason: null
 
 **Architecture:** Keep F.2/F.3 pack assembly, `ArgumentPackBuilderObject`, `InvokePack`, `SuperSendPack`, selector derivation, rest fallback, and evaluation order unchanged. Replace the unsafe assumption that a newly declared scratch local can be materialized by appending `Nil` to the top of the operand stack with explicit VM stack-splice bytecodes that insert/remove compiler-only scratch slots at their true frame-local indices while preserving any operand suffix above the local window. Refactor every F.2 pack scratch allocation/release through one shared helper, then promote the existing pending regression fixture and add adversarial nested-window coverage.
 
-**Tech Stack:** Rust; Phalcom AST/compiler; bytecode VM; `cargo test`; end-to-end `.ph` language fixtures.
+**Tech Stack:** Rust; Telos AST/compiler; bytecode VM; `cargo test`; end-to-end `.telos` language fixtures.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@ deferred_reason: null
 - Do not change source-language evaluation order to work around a stack-layout bug.
 - Do not special-case `System.print`, nested method calls, or the specific regression fixture.
 - Do not introduce a fixed-size global scratch pool or an arbitrary maximum nesting depth.
-- Do not route `*` exhaustion through Rust-side iteration; generic positional expansion must continue to use the ordinary Phalcom cursor protocol so fibers/yields remain valid.
+- Do not route `*` exhaustion through Rust-side iteration; generic positional expansion must continue to use the ordinary Telos cursor protocol so fibers/yields remain valid.
 - Scratch slots are compiler implementation details and MUST NOT be source-addressable, capturable, or observable.
 - Existing static non-pack `Invoke` fast paths MUST remain byte-for-byte semantically unchanged.
 - Runtime stack manipulation introduced by this fix must preserve every value above the local window in the same relative order.
@@ -44,13 +44,13 @@ deferred_reason: null
 
 The cleanup commit leaves this intentional pending test:
 
-- harness: `phalcom-core/tests/lang.rs::variadics_pending`
-- source: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.ph`
-- expected: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.expected`
+- harness: `telos-core/tests/lang.rs::variadics_pending`
+- source: `telos-core/tests/lang/variadics/pending/variadics_spread_call.telos`
+- expected: `telos-core/tests/lang/variadics/pending/variadics_spread_call.expected`
 
 Current fixture:
 
-```phalcom
+```telos
 // area: variadics
 // spec: F.2-outgoing-pack-assembly-and-dynamic-send-amended.md
 // status: PENDING
@@ -76,7 +76,7 @@ This is not a missing language feature. F.2 specifies outgoing positional spread
 
 ### 1.1 Current unsafe helper
 
-`phalcom-core/src/compiler/lib/expr.rs` currently contains:
+`telos-core/src/compiler/lib/expr.rs` currently contains:
 
 ```rust
 fn reserve_pack_scratch(
@@ -106,7 +106,7 @@ Those are the same location only when the current frame has **no operand suffix 
 
 For the nested expression:
 
-```phalcom
+```telos
 System.print(Adder.new().add(*args))
 ```
 
@@ -138,19 +138,19 @@ The inner dynamic call may still compute `6`, but the enclosing call window has 
 
 Any F.2/F.3 dynamic-pack lowering can currently be unsafe when compiled after one or more already-evaluated operands. Examples include:
 
-```phalcom
+```telos
 100 + Adder.new().add(*args)
 ```
 
 where `100` is already on the stack while compiling the RHS;
 
-```phalcom
+```telos
 sink.accept("first", Adder.new().add(*args))
 ```
 
 where the outer receiver and an earlier argument are live;
 
-```phalcom
+```telos
 ["first", Adder.new().add(*args)]
 ```
 
@@ -326,39 +326,39 @@ The two splice bytecodes are smaller, compositional under arbitrary nesting, and
 
 ### Modify
 
-`phalcom-core/src/bytecode.rs`
+`telos-core/src/bytecode.rs`
 - Add `ReserveScratchLocal(u16)` and `ReleaseScratchLocal(u16)`.
 - Append them to the bytecode index/name bookkeeping.
 - Increase `Bytecode::VARIANTS` from 60 to 62.
 - Add rustdoc specifying exact stack contracts and compiler-only status.
 
-`phalcom-core/src/vm/dispatch.rs`
+`telos-core/src/vm/dispatch.rs`
 - Implement both bytecode handlers using current frame `stack_offset`.
 - Use `Vec::insert` / `Vec::remove` at the absolute frame-local index.
 - Return structured internal errors for invalid indices; never panic.
 
-`phalcom-core/src/compiler/lib/expr.rs`
+`telos-core/src/compiler/lib/expr.rs`
 - Rewrite `reserve_pack_scratch` to emit `ReserveScratchLocal(slot)` instead of `Nil`.
 - Replace `collapse_two_pack_scratch` and `collapse_three_pack_scratch` with one general scratch-release helper.
 - Replace manual source/cursor `Pop` cleanup in `compile_positional_pack_expansion` with structural release.
 - Audit every dynamic-pack lowering call site for balanced reserve/release behavior.
 
-`phalcom-core/tests/lang.rs`
+`telos-core/tests/lang.rs`
 - Remove `variadics_pending` after all its fixtures are promoted.
 
 ### Move/promote
 
-`phalcom-core/tests/lang/variadics/pending/variadics_spread_call.ph`
-→ `phalcom-core/tests/lang/variadics/variadics_spread_call.ph`
+`telos-core/tests/lang/variadics/pending/variadics_spread_call.telos`
+→ `telos-core/tests/lang/variadics/variadics_spread_call.telos`
 
-`phalcom-core/tests/lang/variadics/pending/variadics_spread_call.expected`
-→ `phalcom-core/tests/lang/variadics/variadics_spread_call.expected`
+`telos-core/tests/lang/variadics/pending/variadics_spread_call.expected`
+→ `telos-core/tests/lang/variadics/variadics_spread_call.expected`
 
 ### Create
 
-`phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.ph`
+`telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.telos`
 
-`phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
+`telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
 
 Optional, only if the repository already centralizes bytecode table consistency tests in an existing test module:
 - extend that existing module for `Bytecode::VARIANTS`, `index()`, and name-table coverage; do **not** create a second bytecode census framework.
@@ -628,9 +628,9 @@ Implementation notes:
 
 Move the existing pending fixture to the active variadics lane and change only its status/comment wording:
 
-`phalcom-core/tests/lang/variadics/variadics_spread_call.ph`
+`telos-core/tests/lang/variadics/variadics_spread_call.telos`
 
-```phalcom
+```telos
 // area: variadics
 // spec: F.2-outgoing-pack-assembly-and-dynamic-send-amended.md
 // status: PASS
@@ -649,7 +649,7 @@ System.print(Adder.new().add(*args))
 
 Expected file:
 
-`phalcom-core/tests/lang/variadics/variadics_spread_call.expected`
+`telos-core/tests/lang/variadics/variadics_spread_call.expected`
 
 ```text
 6
@@ -661,9 +661,9 @@ Do not weaken the fixture to assign the inner result to a temporary first. The n
 
 Create:
 
-`phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.ph`
+`telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.telos`
 
-```phalcom
+```telos
 // area: variadics
 // spec: F.2-outgoing-pack-assembly-and-dynamic-send-amended.md
 // status: PASS
@@ -698,7 +698,7 @@ System.print(values[1])
 
 Expected:
 
-`phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
+`telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
 
 ```text
 6
@@ -751,8 +751,8 @@ The implementation is incomplete unless all of these categories are covered eith
 ### Task 1: Reproduce and freeze the regression
 
 **Files:**
-- Read: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.ph`
-- Read: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.expected`
+- Read: `telos-core/tests/lang/variadics/pending/variadics_spread_call.telos`
+- Read: `telos-core/tests/lang/variadics/pending/variadics_spread_call.expected`
 - No source modification yet.
 
 **Interfaces:**
@@ -778,7 +778,7 @@ If HEAD has advanced intentionally, record the new SHA in the implementation com
 - [ ] **Step 2: Run the ignored regression alone**
 
 ```bash
-cargo test -p phalcom-core --test lang variadics_pending -- --ignored --nocapture
+cargo test -p telos-core --test lang variadics_pending -- --ignored --nocapture
 ```
 
 Expected before fix: FAIL. The fixture must not complete with exact stdout `6` under the pending harness. Preserve the actual failure output in implementation notes; do not alter `.expected` to match the bug.
@@ -786,7 +786,7 @@ Expected before fix: FAIL. The fixture must not complete with exact stdout `6` u
 - [ ] **Step 3: Run active variadics as control**
 
 ```bash
-cargo test -p phalcom-core --test lang variadics -- --nocapture
+cargo test -p telos-core --test lang variadics -- --nocapture
 ```
 
 Expected: PASS.
@@ -800,8 +800,8 @@ No commit; this task is evidence-only.
 ### Task 2: Add scratch-window splice bytecodes
 
 **Files:**
-- Modify: `phalcom-core/src/bytecode.rs`
-- Modify: `phalcom-core/src/vm/dispatch.rs`
+- Modify: `telos-core/src/bytecode.rs`
+- Modify: `telos-core/src/vm/dispatch.rs`
 - Modify only existing bytecode census/name/disassembly files if the compiler identifies exhaustive matches.
 
 **Interfaces:**
@@ -829,7 +829,7 @@ Place handlers alongside `GetLocal` / `SetLocal`. Use checked absolute indices a
 - [ ] **Step 4: Compile immediately**
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 Expected: PASS. Any exhaustive-match error is a required bookkeeping location; update it now rather than deferring it.
@@ -837,7 +837,7 @@ Expected: PASS. Any exhaustive-match error is a required bookkeeping location; u
 - [ ] **Step 5: Run bytecode/disassembly tests**
 
 ```bash
-cargo test -p phalcom-core --test lang iteration_disasm -- --nocapture
+cargo test -p telos-core --test lang iteration_disasm -- --nocapture
 ```
 
 If the repository exposes bytecode-census unit tests under another target, run those as well. Expected: PASS.
@@ -845,7 +845,7 @@ If the repository exposes bytecode-census unit tests under another target, run t
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-core/src/bytecode.rs phalcom-core/src/vm/dispatch.rs
+git add telos-core/src/bytecode.rs telos-core/src/vm/dispatch.rs
 git commit -m "fix(vm): splice compiler scratch locals safely"
 ```
 
@@ -854,7 +854,7 @@ git commit -m "fix(vm): splice compiler scratch locals safely"
 ### Task 3: Refactor F.2 scratch allocation and release
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
 
 **Interfaces:**
 - Consumes: Task 2 scratch bytecodes.
@@ -889,7 +889,7 @@ Delete the two runtime `Pop`s and manual local metadata pops. Release the two sc
 Run:
 
 ```bash
-rg -n "reserve_pack_scratch|collapse_(two|three)_pack_scratch|NewArgumentPack|InvokePack|SuperSendPack|FinishTuplePack" phalcom-core/src/compiler/lib/expr.rs
+rg -n "reserve_pack_scratch|collapse_(two|three)_pack_scratch|NewArgumentPack|InvokePack|SuperSendPack|FinishTuplePack" telos-core/src/compiler/lib/expr.rs
 ```
 
 Expected when complete:
@@ -901,7 +901,7 @@ Expected when complete:
 - [ ] **Step 8: Compile**
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 Expected: PASS.
@@ -909,7 +909,7 @@ Expected: PASS.
 - [ ] **Step 9: Run previously failing pending test**
 
 ```bash
-cargo test -p phalcom-core --test lang variadics_pending -- --ignored --nocapture
+cargo test -p telos-core --test lang variadics_pending -- --ignored --nocapture
 ```
 
 Expected: PASS with exact fixture stdout `6`.
@@ -917,10 +917,10 @@ Expected: PASS with exact fixture stdout `6`.
 - [ ] **Step 10: Run active F.2/F.3-adjacent lanes**
 
 ```bash
-cargo test -p phalcom-core --test lang dispatch -- --nocapture
-cargo test -p phalcom-core --test lang variadics -- --nocapture
-cargo test -p phalcom-core --test lang collections -- --nocapture
-cargo test -p phalcom-core --test lang iteration -- --nocapture
+cargo test -p telos-core --test lang dispatch -- --nocapture
+cargo test -p telos-core --test lang variadics -- --nocapture
+cargo test -p telos-core --test lang collections -- --nocapture
+cargo test -p telos-core --test lang iteration -- --nocapture
 ```
 
 Expected: all PASS.
@@ -928,7 +928,7 @@ Expected: all PASS.
 - [ ] **Step 11: Commit**
 
 ```bash
-git add phalcom-core/src/compiler/lib/expr.rs
+git add telos-core/src/compiler/lib/expr.rs
 git commit -m "fix(packs): preserve enclosing operand windows"
 ```
 
@@ -937,9 +937,9 @@ git commit -m "fix(packs): preserve enclosing operand windows"
 ### Task 4: Promote the minimal regression fixture
 
 **Files:**
-- Move: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.ph` → `phalcom-core/tests/lang/variadics/variadics_spread_call.ph`
-- Move: `phalcom-core/tests/lang/variadics/pending/variadics_spread_call.expected` → `phalcom-core/tests/lang/variadics/variadics_spread_call.expected`
-- Modify: moved `.ph` status/comment only.
+- Move: `telos-core/tests/lang/variadics/pending/variadics_spread_call.telos` → `telos-core/tests/lang/variadics/variadics_spread_call.telos`
+- Move: `telos-core/tests/lang/variadics/pending/variadics_spread_call.expected` → `telos-core/tests/lang/variadics/variadics_spread_call.expected`
+- Modify: moved `.telos` status/comment only.
 
 **Interfaces:**
 - Produces: permanent active coverage for the original regression.
@@ -947,10 +947,10 @@ git commit -m "fix(packs): preserve enclosing operand windows"
 - [ ] **Step 1: Move both sidecars together**
 
 ```bash
-git mv phalcom-core/tests/lang/variadics/pending/variadics_spread_call.ph \
-       phalcom-core/tests/lang/variadics/variadics_spread_call.ph
-git mv phalcom-core/tests/lang/variadics/pending/variadics_spread_call.expected \
-       phalcom-core/tests/lang/variadics/variadics_spread_call.expected
+git mv telos-core/tests/lang/variadics/pending/variadics_spread_call.telos \
+       telos-core/tests/lang/variadics/variadics_spread_call.telos
+git mv telos-core/tests/lang/variadics/pending/variadics_spread_call.expected \
+       telos-core/tests/lang/variadics/variadics_spread_call.expected
 ```
 
 - [ ] **Step 2: Update fixture header**
@@ -960,7 +960,7 @@ Use the PASS text from §7.1. Preserve the nested call itself.
 - [ ] **Step 3: Run active variadics**
 
 ```bash
-cargo test -p phalcom-core --test lang variadics -- --nocapture
+cargo test -p telos-core --test lang variadics -- --nocapture
 ```
 
 Expected: PASS, including `variadics_spread_call`.
@@ -968,7 +968,7 @@ Expected: PASS, including `variadics_spread_call`.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add phalcom-core/tests/lang/variadics
+git add telos-core/tests/lang/variadics
 git commit -m "test(variadics): promote static spread window regression"
 ```
 
@@ -977,8 +977,8 @@ git commit -m "test(variadics): promote static spread window regression"
 ### Task 5: Add adversarial operand-window fixture
 
 **Files:**
-- Create: `phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.ph`
-- Create: `phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
+- Create: `telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.telos`
+- Create: `telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.expected`
 
 **Interfaces:**
 - Produces: proof that scratch splicing works for multiple operand suffix shapes, not only an outer receiver.
@@ -994,7 +994,7 @@ Use the five-line output in §7.2.
 - [ ] **Step 3: Run the lane**
 
 ```bash
-cargo test -p phalcom-core --test lang variadics -- --nocapture
+cargo test -p telos-core --test lang variadics -- --nocapture
 ```
 
 Expected: PASS.
@@ -1017,7 +1017,7 @@ git status --short
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-core/tests/lang/variadics/variadics_spread_nested_operand_windows.*
+git add telos-core/tests/lang/variadics/variadics_spread_nested_operand_windows.*
 git commit -m "test(packs): cover nested scratch operand windows"
 ```
 
@@ -1026,8 +1026,8 @@ git commit -m "test(packs): cover nested scratch operand windows"
 ### Task 6: Retire `variadics_pending`
 
 **Files:**
-- Modify: `phalcom-core/tests/lang.rs`
-- Remove directory only if empty: `phalcom-core/tests/lang/variadics/pending/`
+- Modify: `telos-core/tests/lang.rs`
+- Remove directory only if empty: `telos-core/tests/lang/variadics/pending/`
 
 **Interfaces:**
 - Produces: no ignored test for an already-fixed F.2 correctness bug.
@@ -1035,7 +1035,7 @@ git commit -m "test(packs): cover nested scratch operand windows"
 - [ ] **Step 1: Confirm pending directory has no remaining fixtures**
 
 ```bash
-find phalcom-core/tests/lang/variadics/pending -maxdepth 1 -type f -print
+find telos-core/tests/lang/variadics/pending -maxdepth 1 -type f -print
 ```
 
 Expected: no files.
@@ -1057,7 +1057,7 @@ fn variadics_pending() {
 - [ ] **Step 3: Run language suite**
 
 ```bash
-cargo test -p phalcom-core --test lang
+cargo test -p telos-core --test lang
 ```
 
 Expected: PASS for all active tests; ignored count decreases by one if the harness was removed.
@@ -1065,7 +1065,7 @@ Expected: PASS for all active tests; ignored count decreases by one if the harne
 - [ ] **Step 4: Commit**
 
 ```bash
-git add phalcom-core/tests/lang.rs phalcom-core/tests/lang/variadics
+git add telos-core/tests/lang.rs telos-core/tests/lang/variadics
 git commit -m "test(lang): retire fixed F.2 spread pending lane"
 ```
 
@@ -1078,12 +1078,12 @@ git commit -m "test(lang): retire fixed F.2 spread pending lane"
 - [ ] **Step 1: Run focused language lanes**
 
 ```bash
-cargo test -p phalcom-core --test lang dispatch -- --nocapture
-cargo test -p phalcom-core --test lang variadics -- --nocapture
-cargo test -p phalcom-core --test lang collections -- --nocapture
-cargo test -p phalcom-core --test lang sequence -- --nocapture
-cargo test -p phalcom-core --test lang iteration -- --nocapture
-cargo test -p phalcom-core --test lang runtime_errors -- --nocapture
+cargo test -p telos-core --test lang dispatch -- --nocapture
+cargo test -p telos-core --test lang variadics -- --nocapture
+cargo test -p telos-core --test lang collections -- --nocapture
+cargo test -p telos-core --test lang sequence -- --nocapture
+cargo test -p telos-core --test lang iteration -- --nocapture
+cargo test -p telos-core --test lang runtime_errors -- --nocapture
 ```
 
 Expected: all PASS.
@@ -1091,7 +1091,7 @@ Expected: all PASS.
 - [ ] **Step 2: Run full crate tests**
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 Expected: PASS except the intentionally ignored feature gaps that remain outside this bug-fix scope.
@@ -1286,7 +1286,7 @@ A separate collection-spread plan should begin only after this scratch-window fi
 - [ ] No change to source evaluation order.
 - [ ] No change to static no-pack `Invoke` path.
 - [ ] F.3 rest tests remain green.
-- [ ] Full `phalcom-core` test suite passes.
+- [ ] Full `telos-core` test suite passes.
 - [ ] `./scripts/verify.sh` passes.
 - [ ] `cargo doc --workspace --no-deps` introduces no new warnings.
 - [ ] `variadics_pending` is removed if its directory becomes empty.

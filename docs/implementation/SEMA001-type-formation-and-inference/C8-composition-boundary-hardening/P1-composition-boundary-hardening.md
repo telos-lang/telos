@@ -16,7 +16,7 @@ deferred_reason: null
 # SEMA001.C8.P1 — composition boundary hardening
 ## Execution scope
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Exact remote HEAD:** `e932aac4e21a5b346e719ede5a24f94e7b924ab3`  
 **HEAD subject:** `feat(semantic): complete SC-4.8 typing integration`  
@@ -89,32 +89,32 @@ No local working-tree claim is made by this plan.
 
 | Concern | Repository owner |
 |---|---|
-| AST / generic accessor / enum syntax | `phalcom-ast` |
-| canonical type algebra / kinds / rows / lambdas / Families | `phalcom-semantic/src/types/` |
-| transient inference | `phalcom-semantic/src/checker/inference.rs` |
-| record-row application inference | `phalcom-semantic/src/checker/row_inference.rs`, row solver types |
-| canonical enum/variant declaration products | `phalcom-semantic/src/enum_semantics.rs` |
-| case opening | `phalcom-semantic/src/types/case_instantiation.rs` |
-| GADT proof solving | `phalcom-semantic/src/checker/gadt_proof.rs` |
-| pattern typing and pattern binding | `phalcom-semantic/src/checker/pattern.rs` |
-| exhaustiveness value-space algebra | `phalcom-semantic/src/checker/pattern_space.rs`, `exhaustiveness.rs` |
-| match expression branch activation | `phalcom-semantic/src/checker/expression.rs` |
-| generic callable application | `phalcom-semantic/src/checker/call.rs` |
-| associated / Family specialization | `phalcom-semantic/src/checker/associated.rs`, `expression.rs` |
-| checking context / flow / publication | `phalcom-semantic/src/checker/context.rs` |
-| callable declaration signatures | `phalcom-semantic/src/checker/declaration_signature.rs` |
-| canonical semantic source index | `phalcom-semantic/src/source_index/` |
-| incremental fingerprints | `phalcom-semantic/src/db/fingerprint.rs` |
-| durable metadata exporter | `phalcom-semantic/src/metadata/export.rs` |
-| metadata schema | `phalcom-type-meta` |
-| semantic tests | `phalcom-semantic/tests/semantic/` |
-| core typing-integration regressions | `phalcom-core/tests/core/typing_integration/` |
+| AST / generic accessor / enum syntax | `telos-ast` |
+| canonical type algebra / kinds / rows / lambdas / Families | `telos-semantic/src/types/` |
+| transient inference | `telos-semantic/src/checker/inference.rs` |
+| record-row application inference | `telos-semantic/src/checker/row_inference.rs`, row solver types |
+| canonical enum/variant declaration products | `telos-semantic/src/enum_semantics.rs` |
+| case opening | `telos-semantic/src/types/case_instantiation.rs` |
+| GADT proof solving | `telos-semantic/src/checker/gadt_proof.rs` |
+| pattern typing and pattern binding | `telos-semantic/src/checker/pattern.rs` |
+| exhaustiveness value-space algebra | `telos-semantic/src/checker/pattern_space.rs`, `exhaustiveness.rs` |
+| match expression branch activation | `telos-semantic/src/checker/expression.rs` |
+| generic callable application | `telos-semantic/src/checker/call.rs` |
+| associated / Family specialization | `telos-semantic/src/checker/associated.rs`, `expression.rs` |
+| checking context / flow / publication | `telos-semantic/src/checker/context.rs` |
+| callable declaration signatures | `telos-semantic/src/checker/declaration_signature.rs` |
+| canonical semantic source index | `telos-semantic/src/source_index/` |
+| incremental fingerprints | `telos-semantic/src/db/fingerprint.rs` |
+| durable metadata exporter | `telos-semantic/src/metadata/export.rs` |
+| metadata schema | `telos-type-meta` |
+| semantic tests | `telos-semantic/tests/semantic/` |
+| core typing-integration regressions | `telos-core/tests/core/typing_integration/` |
 
 ## 2.3 Important repository facts discovered during planning
 
 ### Existing rigid inference atom — reuse it
 
-`phalcom-semantic/src/checker/inference.rs::InferenceTerm` already contains:
+`telos-semantic/src/checker/inference.rs::InferenceTerm` already contains:
 
 ```rust
 InferenceTerm::Rigid(RigidTypeVariableId)
@@ -133,13 +133,13 @@ the rigid itself may not be assigned by ordinary inference.
 
 ### Existing call-result relocalization — reuse it
 
-`phalcom-semantic/src/checker/call.rs::local_type_from_arguments` already reconstructs a query-local return view from canonical call results and argument-local mappings captured through `CheckingContext::record_call_local_type`.
+`telos-semantic/src/checker/call.rs::local_type_from_arguments` already reconstructs a query-local return view from canonical call results and argument-local mappings captured through `CheckingContext::record_call_local_type`.
 
 **Planning consequence:** do **not** create a second call-result-localization subsystem. C5 repairs argument routing and noncanonical solution handling, then reuses this existing authority where it remains sufficient.
 
 ### Existing branch proof product — evolve it
 
-`phalcom-semantic/src/match_semantics.rs::BranchProofEnvironment` already owns:
+`telos-semantic/src/match_semantics.rs::BranchProofEnvironment` already owns:
 
 ```rust
 bindings: BTreeMap<TypeParameterId, TypeId>
@@ -279,7 +279,7 @@ but not `EnumSemanticTable`.
 
 `VariantInfo` is the canonical owner of variant-constructor `GenericSignature`.
 
-`phalcom-type-meta::SemanticMetadataBundle` has declarations, callables, fields, generic signatures, etc., but no dedicated enum/variant record surface at this revision.
+`telos-type-meta::SemanticMetadataBundle` has declarations, callables, fields, generic signatures, etc., but no dedicated enum/variant record surface at this revision.
 
 **Planning consequence:** D-19 requires a real cross-crate metadata schema/export extension in C8.
 
@@ -381,8 +381,8 @@ Escalate as **PLAN DRIFT** if:
 - generic application no longer routes through `apply_generic_callable_in_context`;
 - `BranchProofEnvironment` is replaced by another canonical branch-proof product;
 - variant GADT equations no longer live in `VariantInfo::case_environment`;
-- source-index ownership moved from `phalcom-semantic`;
-- metadata schema ownership moved from `phalcom-type-meta`.
+- source-index ownership moved from `telos-semantic`;
+- metadata schema ownership moved from `telos-type-meta`.
 
 ---
 
@@ -410,15 +410,15 @@ C0 does not attempt to make those new tests green. It establishes the exact defe
 
 Primary:
 - `docs/impl/semantic/typing-integration/typing-integration-implementation-state.md`
-- `phalcom-semantic/tests/semantic/adts/existentials.rs`
-- `phalcom-semantic/tests/semantic/adts/generics.rs`
-- `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
-- `phalcom-semantic/tests/semantic/capabilities/index_generics.rs`
-- `phalcom-semantic/tests/semantic/integration/source_index.rs`
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`
+- `telos-semantic/tests/semantic/adts/existentials.rs`
+- `telos-semantic/tests/semantic/adts/generics.rs`
+- `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
+- `telos-semantic/tests/semantic/capabilities/index_generics.rs`
+- `telos-semantic/tests/semantic/integration/source_index.rs`
+- `telos-semantic/tests/semantic/integration/metadata.rs`
 
 Secondary:
-- `phalcom-semantic/tests/semantic/adts/matching/mod.rs`
+- `telos-semantic/tests/semantic/adts/matching/mod.rs`
 - existing test support/Fixture APIs only as required
 
 Out of scope:
@@ -544,9 +544,9 @@ Edit operations:
    ```
 5. Run baseline searches:
    ```bash
-   rg -n 'TypeData::Rigid|GadtSkolem|TypeParameterOwner::Variant|merge_constructor_generic_signatures' phalcom-semantic
-   rg -n 'attach_local_type_to_bindings|active_local_constraints' phalcom-semantic/src
-   rg -n 'AssociatedGadtOwnerConflict' phalcom-semantic/src/checker
+   rg -n 'TypeData::Rigid|GadtSkolem|TypeParameterOwner::Variant|merge_constructor_generic_signatures' telos-semantic
+   rg -n 'attach_local_type_to_bindings|active_local_constraints' telos-semantic/src
+   rg -n 'AssociatedGadtOwnerConflict' telos-semantic/src/checker
    ```
 6. Record results as baseline, not deletion gates yet.
 
@@ -581,7 +581,7 @@ Changes:
 Add the smallest tests that prove:
 
 1. **Concrete revelation**
-   ```phalcom
+   ```telos
    Wrap<U>(_ value: U) -> Expr<List<U>>
    Expr<List<Int>>
    ```
@@ -611,13 +611,13 @@ Testing classification:
 Required current-state command examples:
 
 ```bash
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::matching::gadt_refinement -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::existentials -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::generics -- --nocapture
 ```
 
@@ -644,7 +644,7 @@ Owned files:
 - `tests/semantic/integration/source_index.rs`
 - `tests/semantic/integration/metadata.rs`
 - appropriate row/type-lambda foundation tests
-- `phalcom-type-meta/tests/schema_compat.rs` only after C8 schema work; at C0 record the missing surface rather than inventing a failing schema construction.
+- `telos-type-meta/tests/schema_compat.rs` only after C8 schema work; at C0 record the missing surface rather than inventing a failing schema construction.
 
 Add/prepare tests for:
 
@@ -684,12 +684,12 @@ Equality, pattern typing, escape, and generic application cannot be repaired saf
 ## Working set
 
 Primary:
-- `phalcom-semantic/src/types/rigid.rs`
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-semantic/src/types/type_lambda.rs`
-- `phalcom-semantic/src/types/family.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/associated.rs`
+- `telos-semantic/src/types/rigid.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-semantic/src/types/type_lambda.rs`
+- `telos-semantic/src/types/family.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/associated.rs`
 
 Secondary:
 - `checker/statement.rs`
@@ -729,7 +729,7 @@ Out of scope:
 ## Required evidence
 
 ```bash
-cargo +stable check -p phalcom-semantic --all-targets
+cargo +stable check -p telos-semantic --all-targets
 ```
 
 Proves structural API/caller migration compiles.
@@ -739,7 +739,7 @@ Focused structural tests prove semantic preservation.
 Negative search:
 ```bash
 rg -n 'fn type_contains_any_parameter|pub fn contains_any_type_parameter' \
-  phalcom-semantic/src/checker phalcom-semantic/src/types
+  telos-semantic/src/checker telos-semantic/src/types
 ```
 
 Expected after C1:
@@ -991,7 +991,7 @@ Risk:
 
 Inspect:
 ```bash
-rg -n 'LocalType::|LocalType\b' phalcom-semantic/src
+rg -n 'LocalType::|LocalType\b' telos-semantic/src
 ```
 
 Known consumers include:
@@ -1068,7 +1068,7 @@ Out of scope:
 
 Focused:
 ```bash
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::matching::gadt_refinement -- --nocapture
 ```
 
@@ -1322,7 +1322,7 @@ Out of scope:
 ## Required evidence
 
 ```bash
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::matching -- --nocapture
 ```
 
@@ -1330,7 +1330,7 @@ If this filter is too broad, run new nested/proof/pattern-space modules individu
 
 Negative:
 ```bash
-rg -n 'attach_local_type_to_bindings' phalcom-semantic/src
+rg -n 'attach_local_type_to_bindings' telos-semantic/src
 ```
 Expected: zero production hits.
 
@@ -1575,7 +1575,7 @@ Edit all context clone/probe constructors.
 
 Negative gate after migration:
 ```bash
-rg -n 'active_local_constraints' phalcom-semantic/src
+rg -n 'active_local_constraints' telos-semantic/src
 ```
 Expected: zero production hits.
 
@@ -1794,7 +1794,7 @@ Search/update all `InferenceSolution` consumers before choosing the exact repres
 
 Optional compile checkpoint:
 ```bash
-cargo +stable check -p phalcom-semantic --all-targets
+cargo +stable check -p telos-semantic --all-targets
 ```
 Reason: shared inference API fanout is high.
 
@@ -2032,7 +2032,7 @@ Ground conflicts should emerge through application equality solving and preserve
 Negative search:
 ```bash
 rg -n 'is_subtype\(.*constrained_ty|constrained_ty.*is_subtype' \
-  phalcom-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/expression.rs
 ```
 Expected zero GADT owner-precheck hits.
 
@@ -2090,10 +2090,10 @@ CONSTRUCT-06 generic selector/CallableId identity unchanged
 Run:
 
 ```bash
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::generics -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::associated -- --nocapture
 ```
 
@@ -2182,7 +2182,7 @@ Tests must inspect:
 
 Negative:
 ```bash
-rg -n 'let result = put_semantic\.declared_type\.clone' phalcom-semantic/src
+rg -n 'let result = put_semantic\.declared_type\.clone' telos-semantic/src
 ```
 Expected zero.
 
@@ -2262,10 +2262,10 @@ Tests:
 Run:
 
 ```bash
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::integration::source_index -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::capabilities::index_generics -- --nocapture
 ```
 
@@ -2285,7 +2285,7 @@ Tasks:
 
 The repository inspection confirms this is not merely a missing test: current `MetadataExporter` has no enum semantic table input, and `SemanticMetadataBundle` has no dedicated enum/variant record collection.
 
-This checkpoint crosses `phalcom-semantic` and `phalcom-type-meta`; keep it isolated from core proof repair.
+This checkpoint crosses `telos-semantic` and `telos-type-meta`; keep it isolated from core proof repair.
 
 ## Source of truth
 
@@ -2309,11 +2309,11 @@ Risk:
 - Implementation fanout: cross-crate / schema compatibility
 
 Primary:
-- `phalcom-type-meta/src/bundle.rs`
-- `phalcom-type-meta/src/header.rs`
-- `phalcom-type-meta/src/validate.rs`
+- `telos-type-meta/src/bundle.rs`
+- `telos-type-meta/src/header.rs`
+- `telos-type-meta/src/validate.rs`
 - module containing declaration/callable records; create a new enum/variant record module only if consistent with crate organization
-- `phalcom-type-meta/tests/schema_compat.rs`
+- `telos-type-meta/tests/schema_compat.rs`
 
 STRUCTURAL schema requirements:
 
@@ -2345,7 +2345,7 @@ Before defining exact serialized identity types, inspect existing stable variant
 Bump metadata schema/model version according to existing compatibility policy.
 
 Testing classification:
-- focused `phalcom-type-meta` schema/validation tests required.
+- focused `telos-type-meta` schema/validation tests required.
 
 ---
 
@@ -2359,7 +2359,7 @@ Risk:
 - Implementation fanout: cross-crate
 
 Owned:
-- `phalcom-semantic/src/metadata/export.rs`
+- `telos-semantic/src/metadata/export.rs`
 - exporter construction call sites/session
 
 Changes:
@@ -2529,32 +2529,32 @@ Smallest-first sequence:
 
 ```bash
 # focused repaired domains
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::existentials -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::matching -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::adts::generics -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::capabilities::index_generics -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::integration::source_index -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic \
   semantic::integration::metadata -- --nocapture
 
 # full semantic owner layer
-RUSTFLAGS='' cargo +stable test -p phalcom-semantic --test semantic
+RUSTFLAGS='' cargo +stable test -p telos-semantic --test semantic
 
 # core semantic integration authorities
-RUSTFLAGS='' cargo +stable test -p phalcom-core --test core \
+RUSTFLAGS='' cargo +stable test -p telos-core --test core \
   typing_integration::monads:: -- --nocapture
 
-RUSTFLAGS='' cargo +stable test -p phalcom-core --test core \
+RUSTFLAGS='' cargo +stable test -p telos-core --test core \
   typing_integration::either:: -- --nocapture
 
 # compile integration
@@ -2581,23 +2581,23 @@ Risk:
 Run final negative searches:
 
 ```bash
-rg -n 'TypeData::Rigid|GadtSkolem|TypeParameterOwner::Variant' phalcom-semantic
+rg -n 'TypeData::Rigid|GadtSkolem|TypeParameterOwner::Variant' telos-semantic
 
-rg -n 'merge_constructor_generic_signatures' phalcom-semantic
+rg -n 'merge_constructor_generic_signatures' telos-semantic
 
-rg -n 'attach_local_type_to_bindings' phalcom-semantic/src
+rg -n 'attach_local_type_to_bindings' telos-semantic/src
 
-rg -n 'active_local_constraints' phalcom-semantic/src
+rg -n 'active_local_constraints' telos-semantic/src
 
 rg -n 'let result = put_semantic\.declared_type\.clone' \
-  phalcom-semantic/src/checker/declaration_signature.rs
+  telos-semantic/src/checker/declaration_signature.rs
 
 rg -n 'fn type_contains_any_parameter|pub fn contains_any_type_parameter' \
-  phalcom-semantic/src/checker phalcom-semantic/src/types
+  telos-semantic/src/checker telos-semantic/src/types
 
 rg -n 'AssociatedGadtOwnerConflict' \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/associated.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/associated.rs
 ```
 
 Expected:
@@ -3104,14 +3104,14 @@ cargo +stable clippy --workspace --all-targets -- -D warnings
 Purpose:
 - lint/delivery quality.
 
-Existing unrelated `phalcom-core` baseline lints must remain separately classified if still present.
+Existing unrelated `telos-core` baseline lints must remain separately classified if still present.
 
 ## 23.5 Type metadata crate
 
 After C8 schema changes:
 
 ```bash
-cargo +stable test -p phalcom-type-meta
+cargo +stable test -p telos-type-meta
 ```
 
 Purpose:
@@ -3131,32 +3131,32 @@ Required:
 
 ```bash
 # Never introduce canonical rigid state
-rg -n 'TypeData::Rigid|GadtSkolem' phalcom-semantic
+rg -n 'TypeData::Rigid|GadtSkolem' telos-semantic
 
 # Never introduce a Variant generic owner
-rg -n 'TypeParameterOwner::Variant' phalcom-semantic
+rg -n 'TypeParameterOwner::Variant' telos-semantic
 
 # Old mixed-owner signature authority remains absent
 rg -n 'merge_constructor_generic_signatures' .
 
 # Post-hoc nested binding rewrite removed
-rg -n 'attach_local_type_to_bindings' phalcom-semantic/src
+rg -n 'attach_local_type_to_bindings' telos-semantic/src
 
 # Scattered constraint state removed
-rg -n 'active_local_constraints' phalcom-semantic/src
+rg -n 'active_local_constraints' telos-semantic/src
 
 # Wrong index-set return removed
 rg -n 'put_semantic\.declared_type\.clone' \
-  phalcom-semantic/src/checker/declaration_signature.rs
+  telos-semantic/src/checker/declaration_signature.rs
 
 # Duplicate parameter walkers removed/delegated
 rg -n 'fn type_contains_any_parameter|pub fn contains_any_type_parameter' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 
 # Premature GADT mutual-subtyping patterns removed
 rg -n 'constrained_ty' \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/associated.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/associated.rs
 ```
 
 Any remaining occurrence must be listed and justified.
@@ -3263,10 +3263,10 @@ The implementation program is complete only when all of the following are true.
 - [ ] all checkpoints COMPLETE;
 - [ ] hostile tests PASS;
 - [ ] deterministic law/property tests PASS;
-- [ ] full `phalcom-semantic` suite PASS;
+- [ ] full `telos-semantic` suite PASS;
 - [ ] Monad/Either regressions PASS;
 - [ ] `cargo +stable check --workspace --all-targets` PASS;
-- [ ] `phalcom-type-meta` schema tests PASS;
+- [ ] `telos-type-meta` schema tests PASS;
 - [ ] every deferred broad gate resolved;
 - [ ] final workspace format/test/clippy status accurately recorded;
 - [ ] no unresolved state-file INCIDENT remains.

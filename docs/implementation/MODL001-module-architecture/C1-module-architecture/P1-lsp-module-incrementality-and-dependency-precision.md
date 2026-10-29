@@ -18,14 +18,14 @@ deferred_reason: null
 **Record:** implementation plan; lifecycle is recorded in the front matter.
 **Program:** Module Incrementality, Dependency Precision, and Semantic Propagation  
 **Related scope:** Plan B — IDE Indexing, References, Rename, Retention, and Latency Architecture
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Exact remote HEAD:** `d60e4589352ac5f4167ba295e7e2a5f6c870ef4b`  
 **HEAD commit:** `docs: record final module architecture gate`  
 **HEAD commit date:** 2026-09-05  
 **Production-code note:** `d60e458...` is one documentation-only commit after `fd7c7fd7feb9b354953ee8c443dc4b7faa0ced18`; production code is unchanged by the final-gate commit.  
 **Repository-state limitation:** The available repository connector exposes the remote repository state. Local working-tree status and local uncommitted changes are not visible and are therefore unknown. The executing agent MUST run the drift protocol in §8 before editing.  
-**Baseline test note:** C7 focused evidence and the full `phalcom-lsp` suite are green. The workspace-wide gate is currently red because of an existing `phalcom-core` baseline: 483 passed, 24 failed, 33 ignored at the recorded C7 final gate. This plan MUST preserve that baseline and MUST NOT classify pre-existing failures as new Plan-A regressions.
+**Baseline test note:** C7 focused evidence and the full `telos-lsp` suite are green. The workspace-wide gate is currently red because of an existing `telos-core` baseline: 483 passed, 24 failed, 33 ignored at the recorded C7 final gate. This plan MUST preserve that baseline and MUST NOT classify pre-existing failures as new Plan-A regressions.
 
 ---
 
@@ -33,14 +33,14 @@ deferred_reason: null
 
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
-| **A0 — Transactional current-state correctness** | 1–5 | A workspace mutation either publishes one self-consistent current module world or publishes nothing; source-authored failures become current partial products, never stale-current state. | `phalcom-modules` workspace-session hostile failure tests; partial transitive error tests; dependency-edge replacement; tolerant runtime-order tests. | Full LSP except one targeted publication smoke test; full workspace. |
-| **A1 — Indexed topology is a production product** | 6–8 | Module topology and reverse imports are immutable snapshot products used directly by production queries; ordinary editor/module queries do not scan the workspace. | module query tests with topology/reverse indexes; zero-fallback-scan instrumentation; `phalcom-semantic` snapshot query tests. | Resolver selectivity and linking selectivity. |
+| **A0 — Transactional current-state correctness** | 1–5 | A workspace mutation either publishes one self-consistent current module world or publishes nothing; source-authored failures become current partial products, never stale-current state. | `telos-modules` workspace-session hostile failure tests; partial transitive error tests; dependency-edge replacement; tolerant runtime-order tests. | Full LSP except one targeted publication smoke test; full workspace. |
+| **A1 — Indexed topology is a production product** | 6–8 | Module topology and reverse imports are immutable snapshot products used directly by production queries; ordinary editor/module queries do not scan the workspace. | module query tests with topology/reverse indexes; zero-fallback-scan instrumentation; `telos-semantic` snapshot query tests. | Resolver selectivity and linking selectivity. |
 | **A2 — Stable import-site resolution and validate-before-resolve** | 9–14 | Every import occurrence has stable compiler identity; positive and negative resolution products retain the topology facts that justify them; only invalid import sites invoke the resolver. | 1-of-20 import edit work-count test; negative-resolution reuse tests; prefix provenance tests; topology-delta tests; directory-cache tests. | Semantic consumer invalidation; full LSP. |
 | **A3 — Affected-component incremental linking** | 15–19 | Linking is retained by component and recomputed only for components whose interface/resolution inputs changed; public linked surface and private linked dependency state have separate product identities. | disconnected-component work-count tests; runtime/reference/semantic graph delta tests; strict/tolerant parity tests; cycle-survivor initialization tests. | Fine-grained body invalidation. |
 | **A4 — Exact module facts join the existing SemanticDb dependency graph** | 20–24 | Semantic consumers record exact local-name/import/public-export facts through existing `QueryKey` / `DependencyRecorder` / product fingerprints; no second module dependency engine exists. | DB dependency tests for exact export/name/absence reads; re-export retarget tests; missing-name tests; product-stability tests. | Removal of broad safety fingerprints until A5. |
 | **A5 — Remove coarse whole-workspace semantic safety fingerprints** | 25–27 | Callable-body direct inputs contain only direct non-query inputs; cross-module/source-resolution meaning arrives exclusively through exact query dependencies, with explicit coarse fallbacks only for genuinely aggregate operations. | unused-export edit leaves consumer bodies at original product revision; missing-name-addition invalidates exact consumers; high-fanout propagation work-count tests; cold/incremental equivalence. | Global semantic aggregate sharding. |
 | **A6 — Incremental semantic workspace aggregation** | 28–33 | `SemanticWorkspaceSession` no longer reconstructs declaration/hierarchy/alias/signature workspace state from every source after each change; unchanged module semantic shards are structurally reused. | per-module semantic-shard reuse counters; declaration/hierarchy/alias change isolation; callable reuse tests; cold-vs-incremental semantic parity. | Plan-B source/reference index work; retention/COW TypeStore work. |
-| **A7 — Performance and release closure for Plan A** | 34–38 | Deterministic work counts prove update cost is proportional to changed products and actual semantic consumers; current LSP behavior remains green; no new workspace failures are introduced. | synthetic 1k/10k/50k module fixtures where practical; body/export/import/topology scenarios; full `phalcom-lsp`; affected crate suites; workspace baseline comparison. | Plan B editor-index/refactor/retention/scheduling work. |
+| **A7 — Performance and release closure for Plan A** | 34–38 | Deterministic work counts prove update cost is proportional to changed products and actual semantic consumers; current LSP behavior remains green; no new workspace failures are introduced. | synthetic 1k/10k/50k module fixtures where practical; body/export/import/topology scenarios; full `telos-lsp`; affected crate suites; workspace baseline comparison. | Plan B editor-index/refactor/retention/scheduling work. |
 
 **Implementation order is strict:**
 
@@ -54,7 +54,7 @@ Do not start A4 before A2 and A3 establish exact import/link products. Do not re
 
 # 1. Implementation Program
 
-Plan A completes the compiler/module substrate required for a high-performance Phalcom IDE.
+Plan A completes the compiler/module substrate required for a high-performance Telos IDE.
 
 The existing C0–C7 program established the correct ownership model:
 
@@ -138,11 +138,11 @@ Plan A MUST preserve the existing `SemanticDb` product-stability architecture. I
 
 | Crate | Current responsibility relevant to Plan A |
 |---|---|
-| `phalcom-ast` | Import/export/expose syntax and source ranges. No grammar change is planned. |
-| `phalcom-modules` | Project/package ownership, canonical module identity, source providers, interfaces, import resolution, linking, module graphs, persistent workspace module lifecycle, topology model. |
-| `phalcom-semantic` | Persistent semantic workspace, `SemanticDb`, dynamic query dependencies, declaration/type products, linked type resolution, immutable snapshots, source semantic projection. |
-| `phalcom-lsp` | Source/workspace event scheduling and protocol adaptation over immutable compiler products. Plan A changes it only for regression evidence or minimal plumbing required by new snapshot products. |
-| `phalcom-core` | Strict compiler/runtime module consumption. Used for parity and regression evidence; Plan A must not create LSP-only semantics. |
+| `telos-ast` | Import/export/expose syntax and source ranges. No grammar change is planned. |
+| `telos-modules` | Project/package ownership, canonical module identity, source providers, interfaces, import resolution, linking, module graphs, persistent workspace module lifecycle, topology model. |
+| `telos-semantic` | Persistent semantic workspace, `SemanticDb`, dynamic query dependencies, declaration/type products, linked type resolution, immutable snapshots, source semantic projection. |
+| `telos-lsp` | Source/workspace event scheduling and protocol adaptation over immutable compiler products. Plan A changes it only for regression evidence or minimal plumbing required by new snapshot products. |
+| `telos-core` | Strict compiler/runtime module consumption. Used for parity and regression evidence; Plan A must not create LSP-only semantics. |
 
 Plan A does **not** own:
 
@@ -240,24 +240,24 @@ The implementation agent should treat these as repository facts to re-verify dur
 
 | Finding | Current location / symbol | Planning consequence |
 |---|---|---|
-| `WorkspaceModuleSession::apply_batch` stages deltas but mutates provider/session/universe state before `rebuild()` succeeds | `phalcom-modules/src/session.rs` | Introduce a true private transaction/commit barrier. |
-| Existing rollback test primarily proves an early parse-failure path | `phalcom-modules/tests/workspace_session.rs` | Add deterministic late-failure injection/evidence. |
+| `WorkspaceModuleSession::apply_batch` stages deltas but mutates provider/session/universe state before `rebuild()` succeeds | `telos-modules/src/session.rs` | Introduce a true private transaction/commit barrier. |
+| Existing rollback test primarily proves an early parse-failure path | `telos-modules/tests/workspace_session.rs` | Add deterministic late-failure injection/evidence. |
 | Interface build failure marks a module blocked but can leave the previous interface retained | `WorkspaceModuleSession::rebuild` | Current-generation invalidity must remove/replace current product; previous product may only survive as last-known-good. |
 | Body-only shortcut can return retained linked/diagnostic state when no interface fingerprint changed | same | Shortcut must be generation-valid, not merely fingerprint-stable. |
 | Newly discovered transitive `load_parsed` / `InterfaceBuilder::build` failures can propagate through `?` | same | Source-authored transitive errors must become current partial products. |
 | Import products remain keyed by `(ModuleId, String)` | `WorkspaceModuleSession` | Introduce stable `ImportSiteId`. |
-| Failed resolution products retain empty topology evidence | `phalcom-modules/src/resolver.rs` | Record negative/absence dependencies. |
+| Failed resolution products retain empty topology evidence | `telos-modules/src/resolver.rs` | Record negative/absence dependencies. |
 | Provider topology invalidation is generation-wide | `FilesystemSourceProvider::invalidate_topology` | Add topology-delta validation above/beside cache generation; do not re-resolve every site merely because the provider generation changed. |
 | Filesystem lookup repeatedly performs `is_file`, `is_dir`, and candidate checks | `FilesystemSourceProvider::{locate_internal,find_directory,find_final_candidates}` | Add directory topology snapshot/cache. |
-| `ModuleTopology` exists but is not a published production snapshot product | `phalcom-modules/src/topology.rs`; `phalcom-semantic/src/snapshot.rs` | Wire existing topology into production queries. |
-| `ModuleQueryFacade` can use topology/reverse maps but production `SemanticSnapshot::module_queries()` does not supply them | `phalcom-modules/src/query.rs`; `phalcom-semantic/src/snapshot.rs` | Remove ordinary scan fallback path after wiring. |
+| `ModuleTopology` exists but is not a published production snapshot product | `telos-modules/src/topology.rs`; `telos-semantic/src/snapshot.rs` | Wire existing topology into production queries. |
+| `ModuleQueryFacade` can use topology/reverse maps but production `SemanticSnapshot::module_queries()` does not supply them | `telos-modules/src/query.rs`; `telos-semantic/src/snapshot.rs` | Remove ordinary scan fallback path after wiring. |
 | Non-body updates still iterate/link all disconnected components | `WorkspaceModuleSession::rebuild` | Retain component products and compute an affected-component frontier. |
-| Current linked public fingerprint excludes `linked_reads` and runtime dependencies | `phalcom-modules/src/fingerprint.rs` | Preserve this public-surface meaning; add a separate private dependency fingerprint/product. |
-| Tolerant runtime-cycle path marks cycle modules blocked but does not recompute a real topological order for the surviving graph | `phalcom-modules/src/linker.rs` | Repair before retained component-graph merging. |
-| `SemanticDb` is already fine-grained, but callable-body formal input hashes all source-resolution semantics and the whole `LinkedProgram` | `phalcom-semantic/src/db/fingerprint.rs` | Exact module facts must replace these conservative whole-workspace safety inputs. |
+| Current linked public fingerprint excludes `linked_reads` and runtime dependencies | `telos-modules/src/fingerprint.rs` | Preserve this public-surface meaning; add a separate private dependency fingerprint/product. |
+| Tolerant runtime-cycle path marks cycle modules blocked but does not recompute a real topological order for the surviving graph | `telos-modules/src/linker.rs` | Repair before retained component-graph merging. |
+| `SemanticDb` is already fine-grained, but callable-body formal input hashes all source-resolution semantics and the whole `LinkedProgram` | `telos-semantic/src/db/fingerprint.rs` | Exact module facts must replace these conservative whole-workspace safety inputs. |
 | `SemanticDependency::LinkedInterface(ModuleId)` is coarse for ordinary exact-name lookup | `checker/analysis.rs`, `checker/context.rs`, `db/query.rs` | Add exact linked-name/public-export query products and record them at lookup boundaries. |
-| `SemanticWorkspaceSession::update_with_budget_and_cancel` still rebuilds declaration/hierarchy/alias and related aggregates across all sources | `phalcom-semantic/src/session.rs` | Introduce retained per-module semantic shards and delta composition. |
-| Snapshot creation still clones `TypeStore` | `phalcom-semantic/src/session.rs` | Explicitly deferred to Plan B unless A7 profiling proves it blocks Plan-A acceptance. |
+| `SemanticWorkspaceSession::update_with_budget_and_cancel` still rebuilds declaration/hierarchy/alias and related aggregates across all sources | `telos-semantic/src/session.rs` | Introduce retained per-module semantic shards and delta composition. |
+| Snapshot creation still clones `TypeStore` | `telos-semantic/src/session.rs` | Explicitly deferred to Plan B unless A7 profiling proves it blocks Plan-A acceptance. |
 
 ---
 
@@ -265,8 +265,8 @@ The implementation agent should treat these as repository facts to re-verify dur
 
 | Fact | Authoritative owner after Plan A | Derived consumers | Forbidden competing authority |
 |---|---|---|---|
-| Source/project/package ownership | `phalcom-modules::EntryOwnership` + `WorkspaceModuleSession` project universe | resolver, topology, semantic snapshot, compiler/LSP | URI-parent heuristics, LSP workspace-folder semantics |
-| Module identity | `phalcom_modules::ModuleId` | all layers | LSP-local module ID |
+| Source/project/package ownership | `telos-modules::EntryOwnership` + `WorkspaceModuleSession` project universe | resolver, topology, semantic snapshot, compiler/LSP | URI-parent heuristics, LSP workspace-folder semantics |
+| Module identity | `telos_modules::ModuleId` | all layers | LSP-local module ID |
 | Import occurrence identity | new compiler-owned `ImportSiteId` derived from interface/source structure | resolver products, reverse import-site index, prefix navigation products | `(ModuleId, String)` as identity |
 | Import resolution meaning | `ImportResolutionProduct` for one `ImportSiteId` | linker, semantic query products, snapshot | ad hoc source-index/path lookup |
 | Topology facts | `ModuleTopology` + explicit topology delta/dependency evidence | resolver validation, module queries | repeated filesystem scans in editor queries |
@@ -494,7 +494,7 @@ Names/types may be adjusted to current repository conventions during A4, but the
 
 # 7. Pyrefly Adaptation Contract
 
-Plan A intentionally adapts specific production-proven Pyrefly ideas, but only where they match Phalcom ownership.
+Plan A intentionally adapts specific production-proven Pyrefly ideas, but only where they match Telos ownership.
 
 ## 7.1 Adapt closely
 
@@ -518,11 +518,11 @@ validate recorded assumptions
 reuse if still valid
 ```
 
-Phalcom applies this to `ImportResolutionProduct` and directory/package topology facts.
+Telos applies this to `ImportResolutionProduct` and directory/package topology facts.
 
 ### Fine-grained cross-module semantic dependency precision
 
-Pyrefly records the semantic fact read and intersects it with provider changes. Phalcom already has a more general product-fingerprint query DB, so the adaptation is:
+Pyrefly records the semantic fact read and intersects it with provider changes. Telos already has a more general product-fingerprint query DB, so the adaptation is:
 
 ```text
 exact export/local-name/import fact
@@ -539,7 +539,7 @@ Unchanged committed module state should be read from the base session; only chan
 
 ### Directory entry caching
 
-Adapt the directory-snapshot principle to Phalcom's canonical package/file rules. Do not copy Python import heuristics.
+Adapt the directory-snapshot principle to Telos's canonical package/file rules. Do not copy Python import heuristics.
 
 ---
 
@@ -550,11 +550,11 @@ Do not copy:
 - Python module-name resolution semantics;
 - Python wildcard/import conventions;
 - Pyrefly's exact dependency enum;
-- source-position identities where Phalcom already has canonical IDs;
-- a module-only semantic engine that bypasses Phalcom `SemanticDb`;
+- source-position identities where Telos already has canonical IDs;
+- a module-only semantic engine that bypasses Telos `SemanticDb`;
 - Python-specific AST reference scanning.
 
-Phalcom already has stronger canonical identities and a formal semantic query graph. Plan A must exploit them.
+Telos already has stronger canonical identities and a formal semantic query graph. Plan A must exploit them.
 
 ---
 
@@ -585,36 +585,36 @@ If HEAD differs:
 At minimum inspect current versions of:
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-modules/src/source.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/fingerprint.rs
-phalcom-modules/src/topology.rs
-phalcom-modules/src/query.rs
-phalcom-modules/src/graph.rs
+telos-modules/src/session.rs
+telos-modules/src/source.rs
+telos-modules/src/resolver.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
+telos-modules/src/fingerprint.rs
+telos-modules/src/topology.rs
+telos-modules/src/query.rs
+telos-modules/src/graph.rs
 
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/dependency.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/dependency.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
 
-phalcom-lsp/src/analysis_service.rs
+telos-lsp/src/analysis_service.rs
 ```
 
 Baseline evidence before A0 implementation:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-modules
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-lsp
 ```
 
 For the workspace-wide baseline, record the exact failing test names rather than only counts:
@@ -626,8 +626,8 @@ RUSTFLAGS='' cargo test --workspace --all-targets
 Expected historical classification from C7 final gate:
 
 ```text
-phalcom-lsp: green
-workspace: red due to existing phalcom-core baseline
+telos-lsp: green
+workspace: red due to existing telos-core baseline
 ```
 
 If the failure set differs materially before Plan A edits, mark `BASELINE-DRIFT` and reconcile before implementation.
@@ -654,23 +654,23 @@ A0 therefore establishes the only safe base for incremental reuse:
 ## Entry conditions
 
 - C7 is committed.
-- Current `phalcom-lsp` baseline is green.
+- Current `telos-lsp` baseline is green.
 - Existing persistent `WorkspaceModuleSession`, `WorkspaceModuleStats`, partial diagnostics, and `SemanticDb::purge_module` remain intact.
 
 ## Working set
 
 Primary:
 
-- `phalcom-modules/src/session.rs` — `WorkspaceModuleSession`, `apply_batch`, `rebuild`, reclassification/removal logic.
-- `phalcom-modules/src/linker.rs` — tolerant runtime-cycle behavior and component products.
-- `phalcom-modules/src/graph.rs` — runtime initialization order and graph operations.
-- `phalcom-modules/tests/workspace_session.rs` — persistent lifecycle and rollback regressions.
+- `telos-modules/src/session.rs` — `WorkspaceModuleSession`, `apply_batch`, `rebuild`, reclassification/removal logic.
+- `telos-modules/src/linker.rs` — tolerant runtime-cycle behavior and component products.
+- `telos-modules/src/graph.rs` — runtime initialization order and graph operations.
+- `telos-modules/tests/workspace_session.rs` — persistent lifecycle and rollback regressions.
 
 Secondary — inspect only if required:
 
-- `phalcom-modules/src/source.rs` — overlay/provider mutation API needed for transaction staging.
-- `phalcom-semantic/src/session.rs` — publication behavior when module update returns current partial state.
-- `phalcom-lsp/src/analysis_service.rs` — one smoke test proving partial module publication reaches LSP.
+- `telos-modules/src/source.rs` — overlay/provider mutation API needed for transaction staging.
+- `telos-semantic/src/session.rs` — publication behavior when module update returns current partial state.
+- `telos-lsp/src/analysis_service.rs` — one smoke test proving partial module publication reaches LSP.
 
 Out of scope:
 
@@ -745,7 +745,7 @@ Implementation fanout: multi-file, central module lifecycle
 
 ### Primary edits
 
-`phalcom-modules/src/session.rs`
+`telos-modules/src/session.rs`
 
 Introduce an internal transaction object or equivalent delta world with these properties:
 
@@ -821,7 +821,7 @@ The exact representation is flexible; behavior is not.
 
 ### Regression
 
-Valid `provider.ph` → edit to interface-invalid provider while consumer remains open:
+Valid `provider.telos` → edit to interface-invalid provider while consumer remains open:
 
 ```text
 new snapshot is Partial/current
@@ -911,9 +911,9 @@ When blocking cycle nodes:
 Recommended checkpoint gate:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules --test workspace_session
-RUSTFLAGS='' cargo test -p phalcom-modules --test linking
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic module_query_provenance
+RUSTFLAGS='' cargo test -p telos-modules --test workspace_session
+RUSTFLAGS='' cargo test -p telos-modules --test linking
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic module_query_provenance
 ```
 
 Add one targeted LSP partial-publication test only if module-session evidence cannot prove current snapshot delivery.
@@ -966,10 +966,10 @@ A2 selective import validation requires stable topology facts. Plan B editor fea
 
 Primary:
 
-- `phalcom-modules/src/topology.rs` — `ModuleTopology`.
-- `phalcom-modules/src/session.rs` — committed topology lifecycle.
-- `phalcom-modules/src/query.rs` — `ModuleQueryFacade` indexed paths/fallbacks.
-- `phalcom-semantic/src/snapshot.rs` — `ModuleQueryProducts`, `module_queries()`.
+- `telos-modules/src/topology.rs` — `ModuleTopology`.
+- `telos-modules/src/session.rs` — committed topology lifecycle.
+- `telos-modules/src/query.rs` — `ModuleQueryFacade` indexed paths/fallbacks.
+- `telos-semantic/src/snapshot.rs` — `ModuleQueryProducts`, `module_queries()`.
 
 Secondary:
 
@@ -1024,7 +1024,7 @@ pub topology: Arc<ModuleTopology>,
 pub reverse_imports: Arc<BTreeMap<ModuleId, BTreeSet<ModuleId>>>,
 ```
 
-Use canonical types already owned by `phalcom-modules`.
+Use canonical types already owned by `telos-modules`.
 
 Update:
 
@@ -1070,9 +1070,9 @@ for representative module completion/navigation/query suites.
 ### Required evidence
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules --test query
-RUSTFLAGS='' cargo test -p phalcom-modules --test topology
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic module_query_provenance
+RUSTFLAGS='' cargo test -p telos-modules --test query
+RUSTFLAGS='' cargo test -p telos-modules --test topology
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic module_query_provenance
 ```
 
 Add a synthetic topology test with thousands of nodes only if it can deterministically assert indexed work rather than wall-clock timing.
@@ -1115,11 +1115,11 @@ After A2:
 
 Primary:
 
-- `phalcom-modules/src/interface.rs` — import surfaces and stable source/interface identity.
-- `phalcom-modules/src/resolver.rs` — `ImportResolutionProduct`, trace/dependency capture.
-- `phalcom-modules/src/session.rs` — retained import products, resolution loop, reverse edges.
-- `phalcom-modules/src/source.rs` — filesystem cache/directory topology.
-- `phalcom-modules/src/topology.rs` — topology delta/input keys.
+- `telos-modules/src/interface.rs` — import surfaces and stable source/interface identity.
+- `telos-modules/src/resolver.rs` — `ImportResolutionProduct`, trace/dependency capture.
+- `telos-modules/src/session.rs` — retained import products, resolution loop, reverse edges.
+- `telos-modules/src/source.rs` — filesystem cache/directory topology.
+- `telos-modules/src/topology.rs` — topology delta/input keys.
 
 Secondary:
 
@@ -1145,8 +1145,8 @@ Out of scope:
 - two identical textual import paths in the same module.
 - path range moves because unrelated source text is inserted.
 - 20 imports; only one path changes.
-- missing `.foo`; unrelated `bar.ph` is created.
-- missing `.foo`; `foo.ph` is created.
+- missing `.foo`; unrelated `bar.telos` is created.
+- missing `.foo`; `foo.telos` is created.
 - package exposure changes without physical target movement.
 - project/import-root mapping changes.
 - `import foo.bar.baz` where each prefix must retain its own canonical module target.
@@ -1230,7 +1230,7 @@ may remain for old consumers during A2/A3 migration, but it must be derived from
 
 Extend successful resolution tracing so:
 
-```phalcom
+```telos
 import foo.bar.baz
 ```
 
@@ -1242,7 +1242,7 @@ foo.bar     → ModuleId(foo.bar)
 foo.bar.baz → ModuleId(foo.bar.baz)
 ```
 
-For relative roots, retain the meaningful resolved package/root and subsequent segments according to actual Phalcom semantics.
+For relative roots, retain the meaningful resolved package/root and subsequent segments according to actual Telos semantics.
 
 This data is produced by the canonical resolver, not reconstructed by the semantic source index.
 
@@ -1277,18 +1277,18 @@ A failed `ModuleNotFound`/`PackageNotFound` result MUST no longer publish an emp
 For a failed `.foo` lookup, the product must encode enough information that:
 
 ```text
-create unrelated bar.ph
+create unrelated bar.telos
 ```
 
 can prove `.foo` remains unchanged without invoking the resolver, while:
 
 ```text
-create foo.ph
+create foo.telos
 ```
 
 invalidates it.
 
-Do not over-model every filesystem syscall. Model canonical facts that determine Phalcom resolution.
+Do not over-model every filesystem syscall. Model canonical facts that determine Telos resolution.
 
 ---
 
@@ -1425,7 +1425,7 @@ imports_resolved = 0
 
 ```text
 .foo unresolved
-create unrelated bar.ph
+create unrelated bar.telos
 imports_resolved for .foo = 0
 negative resolution reused
 ```
@@ -1433,7 +1433,7 @@ negative resolution reused
 5. **negative relevant topology event**
 
 ```text
-create foo.ph
+create foo.telos
 only sites whose absence fact matches foo are re-resolved
 ```
 
@@ -1444,7 +1444,7 @@ Each authored segment of a compound path has the expected canonical prefix targe
 Recommended gate:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-modules
 ```
 
 Do not run full LSP yet unless an existing LSP module-navigation fixture is directly changed by compatibility projection removal.
@@ -1489,10 +1489,10 @@ After A3:
 
 Primary:
 
-- `phalcom-modules/src/session.rs` — current component loop and retained linked maps.
-- `phalcom-modules/src/linker.rs` — component linking and graph production.
-- `phalcom-modules/src/graph.rs` — component graph contribution/merge.
-- `phalcom-modules/src/fingerprint.rs` — linked product identity.
+- `telos-modules/src/session.rs` — current component loop and retained linked maps.
+- `telos-modules/src/linker.rs` — component linking and graph production.
+- `telos-modules/src/graph.rs` — component graph contribution/merge.
+- `telos-modules/src/fingerprint.rs` — linked product identity.
 
 Secondary:
 
@@ -1680,7 +1680,7 @@ semantic downstream public consumers not invalidated solely by public fingerprin
 Recommended gate:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-modules
 ```
 
 ## Checkpoint completion
@@ -1708,7 +1708,7 @@ Tasks:
 
 This is the pivotal architecture checkpoint.
 
-Phalcom already has dynamic query dependencies, input/product fingerprint separation, lazy current-revision validation, and product-stability propagation. The missing piece is that module/name-resolution facts are still too coarse, so callable bodies compensate by hashing the whole workspace source-resolution and linked-program state.
+Telos already has dynamic query dependencies, input/product fingerprint separation, lazy current-revision validation, and product-stability propagation. The missing piece is that module/name-resolution facts are still too coarse, so callable bodies compensate by hashing the whole workspace source-resolution and linked-program state.
 
 A4 supplies exact module facts to the existing DB. A5 then removes the coarse safety hashes.
 
@@ -1736,18 +1736,18 @@ There is still only one semantic dependency engine.
 
 Primary:
 
-- `phalcom-semantic/src/db/key.rs` — query identity.
-- `phalcom-semantic/src/db/product.rs` — typed products.
-- `phalcom-semantic/src/db/fingerprint.rs` — semantic product fingerprints.
-- `phalcom-semantic/src/db/query.rs` — publication/query helpers.
-- `phalcom-semantic/src/checker/analysis.rs` — `SemanticDependency` vocabulary.
-- `phalcom-semantic/src/checker/context.rs` — `TrackingTypeResolver` lookup capture.
-- `phalcom-semantic/src/resolver.rs` — `LinkedTypeResolver` exact lookup boundaries.
-- `phalcom-semantic/src/session.rs` — publication of module-derived query roots.
+- `telos-semantic/src/db/key.rs` — query identity.
+- `telos-semantic/src/db/product.rs` — typed products.
+- `telos-semantic/src/db/fingerprint.rs` — semantic product fingerprints.
+- `telos-semantic/src/db/query.rs` — publication/query helpers.
+- `telos-semantic/src/checker/analysis.rs` — `SemanticDependency` vocabulary.
+- `telos-semantic/src/checker/context.rs` — `TrackingTypeResolver` lookup capture.
+- `telos-semantic/src/resolver.rs` — `LinkedTypeResolver` exact lookup boundaries.
+- `telos-semantic/src/session.rs` — publication of module-derived query roots.
 
 Secondary:
 
-- `phalcom-modules` exact product accessors from A2/A3.
+- `telos-modules` exact product accessors from A2/A3.
 - semantic incremental/product-stability tests.
 
 Out of scope:
@@ -1790,8 +1790,8 @@ If current `QueryKey::ResolvedImports(ModuleId)` is useful for aggregate consume
 
 Example:
 
-```phalcom
-// b.ph
+```telos
+// b.telos
 export Foo as PublicFoo from .a
 ```
 
@@ -1977,8 +1977,8 @@ Do not delete aggregate dependencies blindly.
 ### Required evidence
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic incremental
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic imported_resolution
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic incremental
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic imported_resolution
 ```
 
 Add exact query-level tests that inspect dependency edges for representative callables.
@@ -2026,9 +2026,9 @@ After A5:
 
 Primary:
 
-- `phalcom-semantic/src/db/fingerprint.rs` — `callable_body_input_fingerprint_with_formal_inputs`, `source_resolution_input_fingerprint`, `semantic_component_product_fingerprint` callers.
-- `phalcom-semantic/src/db/query.rs` — body query reuse/dependency validation.
-- `phalcom-semantic/tests/semantic/incremental/product_stability.rs` and related incremental suites.
+- `telos-semantic/src/db/fingerprint.rs` — `callable_body_input_fingerprint_with_formal_inputs`, `source_resolution_input_fingerprint`, `semantic_component_product_fingerprint` callers.
+- `telos-semantic/src/db/query.rs` — body query reuse/dependency validation.
+- `telos-semantic/tests/semantic/incremental/product_stability.rs` and related incremental suites.
 
 Secondary:
 
@@ -2163,8 +2163,8 @@ For each above source end state, compare cold and incremental semantic presentat
 Recommended gate:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic incremental
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic product_stability
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic incremental
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic product_stability
 ```
 
 ## Checkpoint completion
@@ -2209,11 +2209,11 @@ After A6:
 
 Primary:
 
-- `phalcom-semantic/src/session.rs` — current global orchestration.
-- `phalcom-semantic/src/db/query.rs` — declaration/hierarchy/signature query ownership.
-- `phalcom-semantic/src/db/key.rs` / `product.rs` / `fingerprint.rs` — exact query products.
+- `telos-semantic/src/session.rs` — current global orchestration.
+- `telos-semantic/src/db/query.rs` — declaration/hierarchy/signature query ownership.
+- `telos-semantic/src/db/key.rs` / `product.rs` / `fingerprint.rs` — exact query products.
 - declaration, hierarchy, type-alias, signature table modules.
-- `phalcom-semantic/src/snapshot.rs` — retained immutable aggregate publication.
+- `telos-semantic/src/snapshot.rs` — retained immutable aggregate publication.
 
 Secondary:
 
@@ -2467,11 +2467,11 @@ no stale declaration visibility
 Recommended checkpoint gate:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-modules
 ```
 
-Run targeted `phalcom-core` compiler/module parity tests that consume these products, but do not require the known-red full core corpus to become green.
+Run targeted `telos-core` compiler/module parity tests that consume these products, but do not require the known-red full core corpus to become green.
 
 ## Checkpoint completion
 
@@ -2720,9 +2720,9 @@ Implementation fanout: evidence
 Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-modules
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-lsp
 ```
 
 The full LSP suite was green at the C7 recorded baseline and therefore MUST remain green.
@@ -2757,7 +2757,7 @@ no newly failing touched module/semantic/LSP lane
 no existing failure hidden by weaker assertions or ignored tests
 ```
 
-If some pre-existing `phalcom-core` failures become green because Plan A fixes their underlying module behavior, record that improvement. Do not require unrelated remaining baseline failures to be repaired as part of Plan A.
+If some pre-existing `telos-core` failures become green because Plan A fixes their underlying module behavior, record that improvement. Do not require unrelated remaining baseline failures to be repaired as part of Plan A.
 
 Publish a Plan-B handoff containing:
 
@@ -2778,9 +2778,9 @@ performance matrix results
 - [ ] all Plan-A metrics finalized.
 - [ ] deterministic synthetic fixtures landed.
 - [ ] PA-1 through PA-10 pass at required scale.
-- [ ] `phalcom-modules` green.
-- [ ] `phalcom-semantic` green.
-- [ ] full `phalcom-lsp` green.
+- [ ] `telos-modules` green.
+- [ ] `telos-semantic` green.
+- [ ] full `telos-lsp` green.
 - [ ] no new workspace-wide failures.
 - [ ] Plan-B handoff published.
 - [ ] Plan A COMPLETE.
@@ -2801,7 +2801,7 @@ ModuleChanges
 invalidated_by(...)
 ```
 
-Phalcom does not need a second version of that architecture because it already has the more general:
+Telos does not need a second version of that architecture because it already has the more general:
 
 ```text
 QueryKey
@@ -2812,7 +2812,7 @@ DependencyIndex
 validate_reuse
 ```
 
-The Phalcom adaptation is to make module facts query-addressable.
+The Telos adaptation is to make module facts query-addressable.
 
 If a candidate implementation adds a second semantic reverse-dependency index, stop and prove why the existing `DependencyIndex` cannot represent the required edge.
 
@@ -2904,14 +2904,14 @@ This is the precondition for A5.
 
 For:
 
-```phalcom
-// a.ph
+```telos
+// a.telos
 export Foo
 
-// b.ph
+// b.telos
 export Foo as PublicFoo from .a
 
-// c.ph
+// c.telos
 from .b import PublicFoo
 ```
 
@@ -2996,7 +2996,7 @@ That would make private implementation changes look like public API changes and 
 
 ## Wrong fix 6 — copy Pyrefly `ModuleDeps` beside `SemanticDb`
 
-Phalcom already has product-fingerprint dependency validation. Extend the query-product vocabulary instead.
+Telos already has product-fingerprint dependency validation. Extend the query-product vocabulary instead.
 
 ## Wrong fix 7 — retain `LinkedInterface(module)` dependency in addition to every exact export/name dependency “for safety”
 
@@ -3025,8 +3025,8 @@ Testing is checkpoint-driven, not task-ritual-driven.
 For compile-heavy edits:
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
+cargo check -p telos-modules
+cargo check -p telos-semantic
 ```
 
 Run exact focused tests while developing high-risk behavior.
@@ -3045,11 +3045,11 @@ Topology/query/snapshot indexed behavior.
 
 ### A2
 
-Full `phalcom-modules` plus exact work-count fixtures.
+Full `telos-modules` plus exact work-count fixtures.
 
 ### A3
 
-Full `phalcom-modules` linking/session suite.
+Full `telos-modules` linking/session suite.
 
 ### A4
 
@@ -3061,7 +3061,7 @@ Semantic incremental/product-stability suites.
 
 ### A6
 
-Full `phalcom-semantic` + `phalcom-modules`, plus touched compiler parity tests.
+Full `telos-semantic` + `telos-modules`, plus touched compiler parity tests.
 
 ### A7
 
@@ -3145,7 +3145,7 @@ not O(total source modules) for ordinary edits.
 
 # 22. Plan-A Final Architecture State
 
-When Plan A is complete, Phalcom's compiler/LSP module substrate should satisfy this pipeline:
+When Plan A is complete, Telos's compiler/LSP module substrate should satisfy this pipeline:
 
 ```text
                      ┌─────────────────────────┐
@@ -3267,9 +3267,9 @@ Plan B consumes the exact module/import/name products and stable update behavior
 
 ## Release evidence
 
-- [ ] `phalcom-modules` suite green.
-- [ ] `phalcom-semantic` suite green.
-- [ ] full `phalcom-lsp` suite green.
+- [ ] `telos-modules` suite green.
+- [ ] `telos-semantic` suite green.
+- [ ] full `telos-lsp` suite green.
 - [ ] workspace-wide run introduces no new failures relative to A0 baseline.
 - [ ] Plan-B handoff records exact final APIs, metrics, and remaining work.
 

@@ -17,11 +17,11 @@ deferred_reason: null
 
 > **Closure status — implemented.** The C0–C5 concurrency-control remediation described by this plan landed and its focused/core/language-corpus/workspace-build/Clippy evidence is retained in `CONC002.C1-CHECKPOINT.md`. The final workspace-test gate was baseline-blocked by separately diagnosed REPL builtin export failures, so the plan is `COMPLETE / IMPLEMENTED / BASELINE_BLOCKED`, not release-complete. Later mainline changes to `Future<T>`, Future callback/adoption semantics, Unit canonicalization, scheduler-yield handling, scheduler entry validation and root-result retention are **not retroactively covered by this plan's evidence**; `CONC002.C1.P3` owns recertification of the combined state.
 
-## Phalcom Concurrency Control Remediation
+## Telos Concurrency Control Remediation
 ## Repository-Grounded, Checkpoint-Driven, Patch-Grade Implementation Plan
 
 **Program:** Fiber / Scheduler / Future control-transfer correctness  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Prepared against exact HEAD:** `b84da68fededc4b9e5b6e4841f0e1cb74ffcf7ad`  
 **HEAD subject:** `fix(parser): preserve infix operator ranges across newlines`  
@@ -36,7 +36,7 @@ deferred_reason: null
 
 The implementation program repairs one focused semantic boundary:
 
-> **A Phalcom Fiber must have one truthful execution state, one unambiguous authority for each nonterminal resume, and one durable terminal-completion path that is independent of the Fiber's dynamic coroutine `resumer`.**
+> **A Telos Fiber must have one truthful execution state, one unambiguous authority for each nonterminal resume, and one durable terminal-completion path that is independent of the Fiber's dynamic coroutine `resumer`.**
 
 The program deliberately preserves:
 
@@ -64,12 +64,12 @@ This is **not** a general concurrency redesign.
 
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
-| **C0 — Truthful Fiber lifecycle and root identity** | 1–4 | `FiberStatus` truthfully distinguishes new, running, child-blocked, yielded, parked, queued, and terminal states; root identity no longer depends on `resumer` | focused Fiber lifecycle tests; existing manual coroutine/failure corpus; compile fanout | Future/await tests, full `phalcom-core`, workspace |
+| **C0 — Truthful Fiber lifecycle and root identity** | 1–4 | `FiberStatus` truthfully distinguishes new, running, child-blocked, yielded, parked, queued, and terminal states; root identity no longer depends on `resumer` | focused Fiber lifecycle tests; existing manual coroutine/failure corpus; compile fanout | Future/await tests, full `telos-core`, workspace |
 | **C1 — Scheduler owns ready admission and scheduler resumes** | 5–8 | queue admission reserves a Fiber exactly once; scheduler resume is distinct from public `try`; duplicate/stale queue entries cannot kill unrelated work | FIFO regression; duplicate-schedule hostile case; scheduled-failure isolation comparator; focused `language-corpus` concurrency subset | Future parking, async completion, full crate |
 | **C2 — `await` is an authorized park, not a coroutine yield** | 9–12 | non-root await parks with a unique ticket; only the matching Future wake can move `Parked → Queued`; manual resume/schedule cannot steal the park | wrong-authority hostile case; stale-ticket hostile case; native-boundary no-stale-waiter case; existing await suspension fixture | `Future.async`, continuation callbacks |
 | **C3 — Terminal completion is durable and independent of `resumer`** | 13–16 | a scheduler-managed Fiber can bind one completion observer that survives any number of park/wake turns and fires once on `Done`/`Failed`, including call-mode cascades | terminal observer success/failure tests; multi-turn survival probe; call-cascade observer hostile case; GC retention test | `Future.async` rewrite |
-| **C4 — Futures adopt terminal computation outcomes** | 17–20 | `Future.async` and pending `then`/`map`/`catch` settle only from terminal action/callback outcomes; no driver-turn result is mistaken for completion | E007 regression; multi-await; late failure; suspending continuation matrix; immediate path comparators | broad `phalcom-core`, docs closure |
-| **C5 — Ownership closure, compatibility cleanup, and specification alignment** | 21–24 | raw scheduler internals no longer act as competing authority; audit regressions are permanent; canonical docs describe the repaired model | negative searches; complete concurrency corpus; `phalcom-core` tests; docs consistency checks | workspace/release gates |
+| **C4 — Futures adopt terminal computation outcomes** | 17–20 | `Future.async` and pending `then`/`map`/`catch` settle only from terminal action/callback outcomes; no driver-turn result is mistaken for completion | E007 regression; multi-await; late failure; suspending continuation matrix; immediate path comparators | broad `telos-core`, docs closure |
+| **C5 — Ownership closure, compatibility cleanup, and specification alignment** | 21–24 | raw scheduler internals no longer act as competing authority; audit regressions are permanent; canonical docs describe the repaired model | negative searches; complete concurrency corpus; `telos-core` tests; docs consistency checks | workspace/release gates |
 | **Final Gate** | — | delivery compatibility and repository hygiene | format, workspace build/test/clippy, deferred-evidence audit | none |
 
 Implementation order is mandatory. In particular:
@@ -96,20 +96,20 @@ Do **not** start by editing `Future.async`.
 
 ## 3.1 Relevant repository organization
 
-The requested work is almost entirely owned by `phalcom-core/`.
+The requested work is almost entirely owned by `telos-core/`.
 
 | Location | Responsibility in this program |
 |---|---|
-| `phalcom-core/src/heap/fiber.rs` | authoritative Fiber lifecycle and parked execution metadata |
-| `phalcom-core/src/primitive/fiber.rs` | public/manual Fiber resume/yield API plus new internal park/completion primitives |
-| `phalcom-core/src/primitive/system.rs` | scheduler admission and internal wake/dequeue primitives |
-| `phalcom-core/src/vm/mod.rs` | VM-owned `ready_queue`, current Fiber, scheduler bookkeeping |
-| `phalcom-core/src/vm/dispatch.rs` | Fiber-floor success/failure, resumer restoration, root-drive scheduler execution |
-| `phalcom-core/src/heap/trace.rs` | GC traversal of Fiber-held object references |
-| `phalcom-core/src/vm/gc.rs` | ready-queue rooting if queue representation changes |
-| `phalcom-core/core/universe/src/concurrency/fiber.ph` | public `System`/`Fiber` declarations and pure-Phalcom `Future` implementation |
-| `phalcom-core/tests/fixtures/language/concurrency/` | production-faithful end-to-end concurrency fixtures |
-| `phalcom-core/tests/core/` and source-local `#[cfg(test)]` modules | lower-level VM/Fiber state invariants |
+| `telos-core/src/heap/fiber.rs` | authoritative Fiber lifecycle and parked execution metadata |
+| `telos-core/src/primitive/fiber.rs` | public/manual Fiber resume/yield API plus new internal park/completion primitives |
+| `telos-core/src/primitive/system.rs` | scheduler admission and internal wake/dequeue primitives |
+| `telos-core/src/vm/mod.rs` | VM-owned `ready_queue`, current Fiber, scheduler bookkeeping |
+| `telos-core/src/vm/dispatch.rs` | Fiber-floor success/failure, resumer restoration, root-drive scheduler execution |
+| `telos-core/src/heap/trace.rs` | GC traversal of Fiber-held object references |
+| `telos-core/src/vm/gc.rs` | ready-queue rooting if queue representation changes |
+| `telos-core/core/universe/src/concurrency/fiber.telos` | public `System`/`Fiber` declarations and pure-Telos `Future` implementation |
+| `telos-core/tests/fixtures/language/concurrency/` | production-faithful end-to-end concurrency fixtures |
+| `telos-core/tests/core/` and source-local `#[cfg(test)]` modules | lower-level VM/Fiber state invariants |
 | `../../../__unstructured__/spec/current/concurrency.md` | canonical concurrency semantics |
 | `../../../__unstructured__/spec/current/system.md` | canonical `System` scheduler surface |
 | `../../../__unstructured__/spec/current/core/floor-census.md` | native floor inventory |
@@ -122,10 +122,10 @@ The requested work is almost entirely owned by `phalcom-core/`.
 
 Do not investigate or modify unless a checkpoint escalation proves a direct dependency:
 
-- `phalcom-ast/`;
-- `phalcom-semantic/`;
-- `phalcom-modules/`;
-- `phalcom-lsp/`;
+- `telos-ast/`;
+- `telos-semantic/`;
+- `telos-modules/`;
+- `telos-lsp/`;
 - parser grammar;
 - type inference;
 - generic typing;
@@ -142,7 +142,7 @@ A need to cross one of those boundaries is an **escalation event**, not permissi
 
 ## 3.2 Current implementation anchors
 
-### `phalcom-core/src/heap/fiber.rs`
+### `telos-core/src/heap/fiber.rs`
 
 Current authoritative types:
 
@@ -190,7 +190,7 @@ Important disproven assumption:
 - the file documents `resumer + result` as deliberately general enough for Future/await;
 - the audit shows scheduler resumption necessarily overwrites `resumer`, so it cannot also be durable completion ownership.
 
-### `phalcom-core/src/primitive/fiber.rs`
+### `telos-core/src/primitive/fiber.rs`
 
 Primary paths:
 
@@ -227,7 +227,7 @@ Current `fiber_yield`:
 5. parks its stacks;
 6. restores its resumer.
 
-### `phalcom-core/src/primitive/system.rs`
+### `telos-core/src/primitive/system.rs`
 
 Current `system_schedule`:
 
@@ -239,7 +239,7 @@ There is no state reservation, duplicate check, park authority, or admission val
 
 Current `system_next_scheduled` exposes a raw queue pop.
 
-### `phalcom-core/src/vm/dispatch.rs`
+### `telos-core/src/vm/dispatch.rs`
 
 `VM::run_until(0)` owns:
 
@@ -251,7 +251,7 @@ Current `system_next_scheduled` exposes a raw queue pop.
 
 This makes it a central state-transition boundary.
 
-### `phalcom-core/core/universe/src/concurrency/fiber.ph`
+### `telos-core/core/universe/src/concurrency/fiber.telos`
 
 Current Future behavior:
 
@@ -291,7 +291,7 @@ The implementation must preserve these authority boundaries.
 | Scheduler ownership | `Queued` Fiber state + `VM::ready_queue` | scheduler pump | duplicate raw queue entries / O(n) queue membership scans |
 | Terminal Fiber outcome | `Done`/`Failed` + `FiberObject.result` | completion observer, public `error` | one resume-turn return value |
 | Async completion ownership | `FiberObject.completion_observer` (or repository-equivalent single durable binding) | `Future.async`, pending Future continuations | dynamic `resumer` |
-| Future settlement | pure `.ph` Future state machine | `await`, `then`, `map`, `catch` | VM directly knowing Future internals |
+| Future settlement | pure `.telos` Future state machine | `await`, `then`, `map`, `catch` | VM directly knowing Future internals |
 
 ---
 
@@ -383,7 +383,7 @@ Parked(generation) → Queued
 
 A stale wake is harmless. A duplicate wake is harmless.
 
-Use a fixed-size integer compatible with Phalcom `Int`; handle overflow explicitly rather than silently recycling a still-live ticket.
+Use a fixed-size integer compatible with Telos `Int`; handle overflow explicitly rather than silently recycling a still-live ticket.
 
 ## D-07 — Await under a manual Fiber boundary is rejected for this patch
 
@@ -400,7 +400,7 @@ manually call/try-resumed Fiber
     await rejected before waiter registration
 ```
 
-This preserves uncolored suspension through ordinary Phalcom method calls inside a scheduler-owned Fiber.
+This preserves uncolored suspension through ordinary Telos method calls inside a scheduler-owned Fiber.
 
 It deliberately does **not** implement transparent parking of an entire manual Fiber-call chain or async generators. That is separate architecture.
 
@@ -426,7 +426,7 @@ Terminalization must:
 3. enqueue the observer as fresh scheduler work;
 4. continue normal resumer restoration/failure cascade.
 
-Do not execute arbitrary Phalcom observer bytecode inside the terminalization branch.
+Do not execute arbitrary Telos observer bytecode inside the terminalization branch.
 
 ## D-10 — Preserve Call/Try failure semantics in this program
 
@@ -558,15 +558,15 @@ C0 establishes the state language used by every later checkpoint.
 
 Primary:
 
-- `phalcom-core/src/heap/fiber.rs` — `FiberStatus`, `FiberResumeMode`, `FiberObject`, constructors.
-- `phalcom-core/src/primitive/fiber.rs` — `fiber_resume`, `fiber_yield`, root/error reflection.
-- `phalcom-core/src/vm/dispatch.rs` — `switch_to_fiber_and_deliver`, terminal success/failure.
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — native Fiber declarations only if root/internal state surface changes.
+- `telos-core/src/heap/fiber.rs` — `FiberStatus`, `FiberResumeMode`, `FiberObject`, constructors.
+- `telos-core/src/primitive/fiber.rs` — `fiber_resume`, `fiber_yield`, root/error reflection.
+- `telos-core/src/vm/dispatch.rs` — `switch_to_fiber_and_deliver`, terminal success/failure.
+- `telos-core/core/universe/src/concurrency/fiber.telos` — native Fiber declarations only if root/internal state surface changes.
 
 Secondary — inspect only if evidence requires it:
 
-- `phalcom-core/src/vm/bootstrap.rs` — root constructor call.
-- `phalcom-core/src/heap/trace.rs` — only if C0 adds an object-valued field; planned C0 fields are scalar.
+- `telos-core/src/vm/bootstrap.rs` — root constructor call.
+- `telos-core/src/heap/trace.rs` — only if C0 adds an object-valued field; planned C0 fields are scalar.
 
 Out of scope:
 
@@ -600,11 +600,11 @@ Out of scope:
 
 ## Required evidence
 
-1. `RUSTFLAGS='' cargo check -p phalcom-core`  
+1. `RUSTFLAGS='' cargo check -p telos-core`  
    **Proves:** exhaustive Rust match/caller migration compiles after expanding `FiberStatus`/`FiberResumeMode`.  
    **Does not prove:** lifecycle transitions are semantically correct.
 
-2. Run exact existing manual Fiber fixtures from `phalcom-core/tests/fixtures/language/concurrency/`, including the lifecycle, nested current/resumer, Call/Try failure, and upvalue-close cases. Use `-- --list` first to confirm filters.  
+2. Run exact existing manual Fiber fixtures from `telos-core/tests/fixtures/language/concurrency/`, including the lifecycle, nested current/resumer, Call/Try failure, and upvalue-close cases. Use `-- --list` first to confirm filters.  
    **Proves:** the old manual coroutine contract survives the state rewrite.
 
 3. Add/extend one focused runtime test for stable root identity and one hostile nested-resume test.  
@@ -613,7 +613,7 @@ Out of scope:
 ## Do not run yet
 
 - full `language-corpus`;
-- full `phalcom-core`;
+- full `telos-core`;
 - workspace tests;
 - Future async regressions.
 
@@ -622,7 +622,7 @@ They provide no additional evidence until scheduler/park states exist.
 ## Escalate immediately if
 
 - first-resume validation can still fail after the caller has been irreversibly parked;
-- any code outside `phalcom-core` switches on `FiberStatus`;
+- any code outside `telos-core` switches on `FiberStatus`;
 - making caller state truthful requires changing stack layout rather than control metadata;
 - an existing fixture depends on treating an active caller as `Running`.
 
@@ -657,8 +657,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/heap/fiber.rs` — `FiberStatus`, `FiberObject::new_entry`, `new_entry_with_buffers`, `root`.
-- production matches discovered by `rg 'FiberStatus::' phalcom-core/src phalcom-core/tests`.
+- `telos-core/src/heap/fiber.rs` — `FiberStatus`, `FiberObject::new_entry`, `new_entry_with_buffers`, `root`.
+- production matches discovered by `rg 'FiberStatus::' telos-core/src telos-core/tests`.
 
 Inspect before editing:
 
@@ -725,7 +725,7 @@ Done/Failed      terminal
 
 Edit operations:
 
-1. OPEN `phalcom-core/src/heap/fiber.rs`.
+1. OPEN `telos-core/src/heap/fiber.rs`.
 2. FIND `pub enum FiberStatus`.
 3. REPLACE `Suspended` with explicit `New` and `Yielded`; add `BlockedOnChild`, `Parked(...)`, `Queued`.
 4. UPDATE constructors:
@@ -747,7 +747,7 @@ Testing classification:
 Optional compile checkpoint:
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 ```
 
 Run after the exhaustive match migration in Tasks 1–3, not after the enum declaration alone.
@@ -768,8 +768,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/primitive/fiber.rs` — `fiber_resume`.
-- `phalcom-core/src/vm/dispatch.rs` — restoration helper.
+- `telos-core/src/primitive/fiber.rs` — `fiber_resume`.
+- `telos-core/src/vm/dispatch.rs` — restoration helper.
 
 Inspect before editing:
 
@@ -816,7 +816,7 @@ callee New|Yielded → Running/current
 
 Edit operations:
 
-1. OPEN `phalcom-core/src/primitive/fiber.rs`.
+1. OPEN `telos-core/src/primitive/fiber.rs`.
 2. FIND `fn fiber_resume`.
 3. REPLACE the `Suspended` eligibility match with explicit manual-resume eligibility.
 4. KEEP arity/entry validation before mutating caller state.
@@ -851,8 +851,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/primitive/fiber.rs` — `fiber_yield`.
-- `phalcom-core/src/vm/dispatch.rs` — `switch_to_fiber_and_deliver`.
+- `telos-core/src/primitive/fiber.rs` — `fiber_yield`.
+- `telos-core/src/vm/dispatch.rs` — `switch_to_fiber_and_deliver`.
 
 Source of truth:
 - current Fiber state + resumer state.
@@ -895,8 +895,8 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/heap/fiber.rs` — add stable root field or repository-equivalent.
-- `phalcom-core/src/primitive/fiber.rs` — `fiber_is_root`, `fiber_yield`, `fiber_abort`.
+- `telos-core/src/heap/fiber.rs` — add stable root field or repository-equivalent.
+- `telos-core/src/primitive/fiber.rs` — `fiber_is_root`, `fiber_yield`, `fiber_abort`.
 
 Source of truth:
 - explicit root constructor fact.
@@ -932,7 +932,7 @@ Must not:
 
 Hostile regression:
 
-```phalcom
+```telos
 const f = Fiber.new || { 1 }
 Assert.falsehood(f.isRoot)
 Assert.truth(Fiber.current.isRoot)
@@ -976,15 +976,15 @@ Until this exists, C2 cannot safely define Future wake as `Parked → Queued`.
 
 Primary:
 
-- `phalcom-core/src/vm/mod.rs` — `ready_queue`.
-- `phalcom-core/src/primitive/system.rs` — `system_schedule`, queue pop.
-- `phalcom-core/src/primitive/fiber.rs` — internal scheduler resume.
-- `phalcom-core/src/vm/dispatch.rs` — root-drive pump.
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — `System.runScheduled` and internal native declarations.
+- `telos-core/src/vm/mod.rs` — `ready_queue`.
+- `telos-core/src/primitive/system.rs` — `system_schedule`, queue pop.
+- `telos-core/src/primitive/fiber.rs` — internal scheduler resume.
+- `telos-core/src/vm/dispatch.rs` — root-drive pump.
+- `telos-core/core/universe/src/concurrency/fiber.telos` — `System.runScheduled` and internal native declarations.
 
 Secondary:
 
-- `phalcom-core/src/vm/gc.rs` — verify queue rooting remains correct.
+- `telos-core/src/vm/gc.rs` — verify queue rooting remains correct.
 - `docs/work/errors/E008-double-schedule-kills-run.md` — reproducer.
 
 Out of scope:
@@ -1008,7 +1008,7 @@ Out of scope:
 - changing FIFO order;
 - making scheduled exceptions propagate differently;
 - forgetting GC roots;
-- leaving root-drive and `.ph` pump with different resume semantics.
+- leaving root-drive and `.telos` pump with different resume semantics.
 
 ## Hostile cases
 
@@ -1028,7 +1028,7 @@ Out of scope:
 3. Existing scheduled raising-fiber fixture.  
    **Proves:** scheduler resume still isolates one task's uncaught terminal failure from unrelated scheduled work.
 
-4. Focused `cargo check -p phalcom-core`.  
+4. Focused `cargo check -p telos-core`.  
    **Proves:** scheduler-mode match fanout is complete.
 
 ## Do not run yet
@@ -1076,7 +1076,7 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/vm/mod.rs` — `ready_queue`.
+- `telos-core/src/vm/mod.rs` — `ready_queue`.
 - preferred implementation location: a small `vm` scheduler helper module if that reduces duplication; otherwise methods adjacent to current queue consumers.
 
 Source of truth:
@@ -1133,7 +1133,7 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/primitive/system.rs` — `system_schedule`.
+- `telos-core/src/primitive/system.rs` — `system_schedule`.
 
 Current implementation:
 
@@ -1175,7 +1175,7 @@ Edit operations:
 
 Hostile case:
 
-```phalcom
+```telos
 const f = Fiber.new || { ... }
 System.schedule(f)
 { System.schedule(f) }.attempt() // or repository-native catch surface
@@ -1201,9 +1201,9 @@ Risk:
 
 Owned files and symbols:
 
-- `phalcom-core/src/heap/fiber.rs` — `FiberResumeMode`.
-- `phalcom-core/src/primitive/fiber.rs` — shared resume engine and new internal entry.
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — internal native anchor if `.ph` pump needs it.
+- `telos-core/src/heap/fiber.rs` — `FiberResumeMode`.
+- `telos-core/src/primitive/fiber.rs` — shared resume engine and new internal entry.
+- `telos-core/core/universe/src/concurrency/fiber.telos` — internal native anchor if `.telos` pump needs it.
 
 Source of truth:
 - `resume_mode` for how a turn was initiated.
@@ -1237,9 +1237,9 @@ Scheduler failure semantics for this program:
 - isolate the scheduled Fiber terminal failure from unrelated ready work, like current `try` pump behavior;
 - do not use this checkpoint to define how users observe unhandled scheduled errors (E010 stays open).
 
-Add an internal primitive only if needed for the `.ph` pump, e.g. a source-internal selector such as:
+Add an internal primitive only if needed for the `.telos` pump, e.g. a source-internal selector such as:
 
-```phalcom
+```telos
 @internal @native _$resumeScheduled() -> Dynamic
 ```
 
@@ -1280,7 +1280,7 @@ repeat
 Changes:
 
 1. Remove direct root-pump use of public `fiber_try`.
-2. Change `.ph` `System.runScheduled` to use internal dequeue + scheduler-resume seams.
+2. Change `.telos` `System.runScheduled` to use internal dequeue + scheduler-resume seams.
 3. Preserve drain-to-exhaustion behavior including tasks enqueued by running tasks.
 4. Preserve root frame/stack placeholder invariants; do not duplicate placeholder arithmetic in multiple new sites.
 5. Do not yet modify `Future#await` root branch; C2 will migrate it after parking exists.
@@ -1338,10 +1338,10 @@ No public Fiber operation may bypass that sequence.
 
 Primary:
 
-- `phalcom-core/src/heap/fiber.rs` — park generation field/state.
-- `phalcom-core/src/primitive/fiber.rs` — internal park preparation/commit.
-- `phalcom-core/src/primitive/system.rs` — internal wake.
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — `Future#await`, waiter/drain representation, root pump.
+- `telos-core/src/heap/fiber.rs` — park generation field/state.
+- `telos-core/src/primitive/fiber.rs` — internal park preparation/commit.
+- `telos-core/src/primitive/system.rs` — internal wake.
+- `telos-core/core/universe/src/concurrency/fiber.telos` — `Future#await`, waiter/drain representation, root pump.
 - concurrency fixtures.
 
 Secondary:
@@ -1382,7 +1382,7 @@ Out of scope:
 
 ## Required evidence
 
-1. Existing `concurrency_future_await_suspends.ph` or nearest current fixture.  
+1. Existing `concurrency_future_await_suspends.telos` or nearest current fixture.  
    **Proves:** ordinary scheduler-owned await still suspends and later resumes.
 
 2. New wrong-authority hostile fixture.  
@@ -1407,7 +1407,7 @@ Out of scope:
 
 - a park ticket must be stored globally rather than per Fiber;
 - wake requires queue scanning;
-- `_preparePark` requires invoking a Phalcom callback from native Rust;
+- `_preparePark` requires invoking a Telos callback from native Rust;
 - correct await requires retaining `Fiber.yield(None)` as the actual park event;
 - manual call-chain parking appears necessary to keep existing supported behavior.
 
@@ -1447,7 +1447,7 @@ Owned files and symbols:
 
 - `FiberObject`;
 - internal primitives in `primitive/fiber.rs`;
-- internal source anchors in `fiber.ph`.
+- internal source anchors in `fiber.telos`.
 
 Source of truth:
 - `FiberStatus::Parked(generation)`.
@@ -1460,11 +1460,11 @@ Add a per-Fiber monotonic generation field, e.g.:
 pub park_generation: i64
 ```
 
-or the nearest integer representation that can round-trip through Phalcom `Int` without truncation.
+or the nearest integer representation that can round-trip through Telos `Int` without truncation.
 
 Add internal-only operations equivalent to:
 
-```phalcom
+```telos
 @internal @native _$preparePark() -> Int
 @internal @native _$park(_ generation: Int) -> Dynamic
 ```
@@ -1520,7 +1520,7 @@ Owned files and symbols:
 
 Add an internal primitive equivalent to:
 
-```phalcom
+```telos
 @class
 @internal
 @native
@@ -1564,11 +1564,11 @@ Remove raw-Fiber waiter authority and ordinary coroutine yield from Future waiti
 
 Risk:
 - Semantic: **HIGH**
-- Implementation fanout: **local `.ph` library**
+- Implementation fanout: **local `.telos` library**
 
 Owned file:
 
-- `phalcom-core/core/universe/src/concurrency/fiber.ph` — `Future` fields, `drain`, `await`.
+- `telos-core/core/universe/src/concurrency/fiber.telos` — `Future` fields, `drain`, `await`.
 
 Inspect before editing:
 
@@ -1593,7 +1593,7 @@ Do not create a public `FutureWaiter` class merely for this patch unless source 
 
 Target `await` shape:
 
-```phalcom
+```telos
 await {
   if not self.isReady {
     if Fiber.current.isRoot {
@@ -1616,7 +1616,7 @@ await {
 }
 ```
 
-The exact loop syntax must use existing Phalcom control flow and must not wrap `_park` inside a native-driven block that violates the re-entry guard.
+The exact loop syntax must use existing Telos control flow and must not wrap `_park` inside a native-driven block that violates the re-entry guard.
 
 `drain` must:
 
@@ -1804,8 +1804,8 @@ Risk:
 
 Owned files:
 
-- `phalcom-core/src/heap/fiber.rs`;
-- `phalcom-core/src/heap/trace.rs`.
+- `telos-core/src/heap/fiber.rs`;
+- `telos-core/src/heap/trace.rs`.
 
 Source of truth:
 - one optional Fiber-owned observer handle.
@@ -1842,7 +1842,7 @@ Testing classification:
 ## Task 14 — Add observer binding and terminal-result access
 
 Purpose:  
-Allow pure-Phalcom Future code to bind terminal behavior without making the VM Future-aware.
+Allow pure-Telos Future code to bind terminal behavior without making the VM Future-aware.
 
 Risk:
 - Semantic: **HIGH**
@@ -1851,13 +1851,13 @@ Risk:
 Owned files/symbols:
 
 - `primitive/fiber.rs` — new internal primitives.
-- `fiber.ph` — internal native anchors.
+- `fiber.telos` — internal native anchors.
 
 ### STRUCTURAL internal surface
 
 Add internal selectors equivalent to:
 
-```phalcom
+```telos
 @internal @native _$onComplete(_ observer: Dynamic) -> Fiber
 @internal @native _$terminalValue -> Dynamic
 ```
@@ -1895,7 +1895,7 @@ Risk:
 
 Owned file:
 
-- `phalcom-core/src/vm/dispatch.rs`.
+- `telos-core/src/vm/dispatch.rs`.
 
 Inspect before editing:
 
@@ -1966,7 +1966,7 @@ Risk:
 Owned tests:
 
 - nearest focused core/VM test location;
-- `phalcom-core/tests/fixtures/language/concurrency/` for full-Universe behavior;
+- `telos-core/tests/fixtures/language/concurrency/` for full-Universe behavior;
 - existing GC stress infrastructure if it can force `System.gc`.
 
 Required hostile shapes:
@@ -2022,7 +2022,7 @@ The Fiber/scheduler substrate is already correct by C3. Future becomes a consume
 
 Primary:
 
-- `phalcom-core/core/universe/src/concurrency/fiber.ph`;
+- `telos-core/core/universe/src/concurrency/fiber.telos`;
 - concurrency language fixtures;
 - E007 documentation for comparator behavior.
 
@@ -2081,7 +2081,7 @@ Out of scope:
 ## Escalate immediately if
 
 - Future helper needs direct VM access;
-- observer cannot settle a Future from ordinary scheduled `.ph` code;
+- observer cannot settle a Future from ordinary scheduled `.telos` code;
 - fixing pending continuations requires changing immediate settled continuation semantics;
 - a callback result must be inspected before terminalization.
 
@@ -2112,7 +2112,7 @@ test(concurrency): cover multi-await and suspending continuations
 ## Task 17 — Add one private terminal-computation helper in Future
 
 Purpose:  
-Make one `.ph` abstraction responsible for “run callable in a Fiber and react to terminal outcome.”
+Make one `.telos` abstraction responsible for “run callable in a Fiber and react to terminal outcome.”
 
 Risk:
 - Semantic: **HIGH**
@@ -2129,7 +2129,7 @@ Source of truth:
 
 Implement a helper equivalent to:
 
-```phalcom
+```telos
 @private
 @class
 runToTerminal(_ action, _ onSuccess, _ onError) {
@@ -2213,7 +2213,7 @@ Preserve current `Future.async` behavior with respect to a terminal return that 
 Negative search after Task 18:
 
 ```bash
-rg 'const res = fib\.try\(\)' phalcom-core/core/universe/src/concurrency/fiber.ph
+rg 'const res = fib\.try\(\)' telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Expected after C4: no `Future.async` or continuation production hit.
@@ -2286,7 +2286,7 @@ Risk:
 
 Preferred ownership layer:
 
-- `phalcom-core/tests/fixtures/language/concurrency/`.
+- `telos-core/tests/fixtures/language/concurrency/`.
 
 Reuse/extend existing fixtures where a single fixture can prove a coherent law. Do not create a dozen one-assertion files merely to mirror tasks.
 
@@ -2297,7 +2297,7 @@ Minimum semantic fixtures:
 Suggested name:
 
 ```text
-concurrency_future_async_multi_await_terminal_completion.ph
+concurrency_future_async_multi_await_terminal_completion.telos
 ```
 
 Proves:
@@ -2309,7 +2309,7 @@ Proves:
 ### B. Late failure
 
 ```text
-concurrency_future_async_late_failure.ph
+concurrency_future_async_late_failure.telos
 ```
 
 Proves:
@@ -2342,7 +2342,7 @@ without being mistaken for suspension/failure.
 Verification:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus concurrency_future
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus concurrency_future
 ```
 
 First run `-- --list` and confirm the filter selects the intended fixtures.
@@ -2355,7 +2355,7 @@ Tasks:
 - Task 21 — Remove/de-internalize raw scheduler authority that competes with C1/C2.
 - Task 22 — Convert audit probes/open errors into permanent regression evidence.
 - Task 23 — Update canonical specs/ADR/floor census to the repaired semantics.
-- Task 24 — Run the full `phalcom-core` delivery gate and negative searches.
+- Task 24 — Run the full `telos-core` delivery gate and negative searches.
 
 ## Why this is a checkpoint
 
@@ -2380,7 +2380,7 @@ It also aligns documentation only after behavior is proven.
 
 Primary:
 
-- changed `phalcom-core` runtime/library files;
+- changed `telos-core` runtime/library files;
 - `../../../__unstructured__/spec/current/concurrency.md`;
 - `../../../__unstructured__/spec/current/system.md`;
 - `../../../__unstructured__/spec/current/core/floor-census.md`;
@@ -2411,9 +2411,9 @@ Out of scope:
 
 1. Negative searches listed below.
 2. Focused complete concurrency corpus.
-3. `RUSTFLAGS='' cargo test -p phalcom-core --test core`.
-4. `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus`.
-5. `RUSTFLAGS='' cargo test -p phalcom-core` if repository baseline is green and duration is acceptable.
+3. `RUSTFLAGS='' cargo test -p telos-core --test core`.
+4. `RUSTFLAGS='' cargo test -p telos-core --test language-corpus`.
+5. `RUSTFLAGS='' cargo test -p telos-core` if repository baseline is green and duration is acceptable.
 
 ## Do not run yet
 
@@ -2585,7 +2585,7 @@ Testing classification:
 ## Task 24 — C5 broad package and deletion gates
 
 Purpose:  
-Prove the entire `phalcom-core` package remains coherent after ownership migration.
+Prove the entire `telos-core` package remains coherent after ownership migration.
 
 Risk:
 - Semantic: **LOW implementation / HIGH evidence**
@@ -2594,10 +2594,10 @@ Risk:
 Run serially, smallest first:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus concurrency
-RUSTFLAGS='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus
-RUSTFLAGS='' cargo test -p phalcom-core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus concurrency
+RUSTFLAGS='' cargo test -p telos-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus
+RUSTFLAGS='' cargo test -p telos-core
 ```
 
 Confirm filters select tests.
@@ -2605,42 +2605,42 @@ Confirm filters select tests.
 Negative searches:
 
 ```bash
-rg 'Fiber\.yield\(None\)' phalcom-core/core/universe/src/concurrency/fiber.ph
+rg 'Fiber\.yield\(None\)' telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Expected:
 - zero hits in `Future#await`.
 
 ```bash
-rg 'const res = fib\.try\(\)' phalcom-core/core/universe/src/concurrency/fiber.ph
+rg 'const res = fib\.try\(\)' telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Expected:
 - zero production hits in `Future.async`, `then`, `map`, `catch`.
 
 ```bash
-rg 'ready_queue\.(push_back|pop_front)' phalcom-core/src
+rg 'ready_queue\.(push_back|pop_front)' telos-core/src
 ```
 
 Expected:
 - only the centralized scheduler-owner implementation; no independent semantic mutations in `primitive/system.rs` and `vm/dispatch.rs`.
 
 ```bash
-rg 'resumer\.is_none\(\)' phalcom-core/src/primitive/fiber.rs
+rg 'resumer\.is_none\(\)' telos-core/src/primitive/fiber.rs
 ```
 
 Expected:
 - zero root-identity checks.
 
 ```bash
-rg 'System\.schedule\(.*Fiber|System\.schedule\(w\)' phalcom-core/core/universe/src/concurrency/fiber.ph
+rg 'System\.schedule\(.*Fiber|System\.schedule\(w\)' telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Interpret manually; expected:
 - no Future await wake path scheduling a raw waiter Fiber.
 
 ```bash
-rg 'FiberStatus::Suspended' phalcom-core/src
+rg 'FiberStatus::Suspended' telos-core/src
 ```
 
 Expected:
@@ -2706,7 +2706,7 @@ Do **not** add public reflection solely for testing private scheduler state.
 
 ## Production-faithful language corpus
 
-Use `phalcom-core/tests/fixtures/language/concurrency/` for:
+Use `telos-core/tests/fixtures/language/concurrency/` for:
 
 - manual call/yield compatibility;
 - root await;
@@ -2723,7 +2723,7 @@ The runner auto-discovers fixture files; do not invent a parallel harness.
 Before using a filter:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus -- --list
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus -- --list
 ```
 
 Then:
@@ -2737,7 +2737,7 @@ core integration target
     ↓
 full language corpus
     ↓
-phalcom-core package
+telos-core package
     ↓
 workspace Final Gate
 ```
@@ -2949,7 +2949,7 @@ Populate during execution; do not pre-mark as passed.
 | C2 | ticketed await park/wake ownership | wrong-authority + stale-ticket + native refusal | PENDING |
 | C3 | durable terminal observer | success/failure/multi-park/cascade/GC | PENDING |
 | C4 | terminal Future settlement | E007 + multi-await + suspending continuations | PENDING |
-| C5 | old authority removed + specs aligned | negative searches + full `phalcom-core` | PENDING |
+| C5 | old authority removed + specs aligned | negative searches + full `telos-core` | PENDING |
 
 ---
 
@@ -2984,7 +2984,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warni
 
 Do not claim these broad gates prove the semantic laws; those are established by checkpoint evidence.
 
-If a broad gate fails outside `phalcom-core`, classify whether it is:
+If a broad gate fails outside `telos-core`, classify whether it is:
 
 ```text
 real cross-crate regression
@@ -3001,12 +3001,12 @@ before editing outside the planned working set.
 At delivery, rerun and record:
 
 ```bash
-rg 'FiberStatus::Suspended' phalcom-core/src
-rg 'Fiber\.yield\(None\)' phalcom-core/core/universe/src/concurrency/fiber.ph
-rg 'const res = fib\.try\(\)' phalcom-core/core/universe/src/concurrency/fiber.ph
-rg 'ready_queue\.(push_back|pop_front)' phalcom-core/src
-rg 'resumer\.is_none\(\)' phalcom-core/src/primitive/fiber.rs
-rg 'nextScheduled' phalcom-core/core/universe/src/concurrency/fiber.ph docs/spec/current
+rg 'FiberStatus::Suspended' telos-core/src
+rg 'Fiber\.yield\(None\)' telos-core/core/universe/src/concurrency/fiber.telos
+rg 'const res = fib\.try\(\)' telos-core/core/universe/src/concurrency/fiber.telos
+rg 'ready_queue\.(push_back|pop_front)' telos-core/src
+rg 'resumer\.is_none\(\)' telos-core/src/primitive/fiber.rs
+rg 'nextScheduled' telos-core/core/universe/src/concurrency/fiber.telos docs/spec/current
 ```
 
 Expected:
@@ -3153,19 +3153,19 @@ Before writing code:
 git status --short
 git rev-parse --abbrev-ref HEAD
 git rev-parse HEAD
-rg 'FiberStatus::' phalcom-core/src phalcom-core/tests
-rg 'ready_queue\.(push_back|pop_front)' phalcom-core/src
+rg 'FiberStatus::' telos-core/src telos-core/tests
+rg 'ready_queue\.(push_back|pop_front)' telos-core/src
 rg 'System\.schedule|nextScheduled|Fiber\.yield' \
-  phalcom-core/core/universe/src/concurrency \
-  phalcom-core/tests/fixtures/language/concurrency
+  telos-core/core/universe/src/concurrency \
+  telos-core/tests/fixtures/language/concurrency
 ```
 
 Then inspect only:
 
 ```text
-phalcom-core/src/heap/fiber.rs
-phalcom-core/src/primitive/fiber.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/heap/fiber.rs
+telos-core/src/primitive/fiber.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Confirm C0's current anchors still match this plan.

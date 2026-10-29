@@ -6,7 +6,7 @@ You are continuing implementation of:
 Program:    LANG007
 Checkpoint: LANG007.C3
 Plan:       LANG007.C3.P4
-Repository: aureat/phalcom-lang
+Repository: aureat/telos-lang
 Branch:     main
 ```
 
@@ -36,7 +36,7 @@ This work unit must:
 
 1. repair the remaining projection-inference soundness gap;
 2. repair complete-pack canonicalization across internal and source-backed intrinsic projection identity;
-3. investigate and fix the nine currently failing `phalcom-core` language tests unless clean-predecessor reproduction proves an individual failure is genuinely inherited;
+3. investigate and fix the nine currently failing `telos-core` language tests unless clean-predecessor reproduction proves an individual failure is genuinely inherited;
 4. investigate and correctly classify/fix the reported semantic integration failures;
 5. complete any unfinished P4 T1–T12 implementation/migration obligations revealed by that investigation;
 6. complete the repository corpus migration required by T11;
@@ -358,7 +358,7 @@ Document formation paths and identity invariants in:
 
 ---
 
-# 5. Reproduce and classify all nine `phalcom-core` failures
+# 5. Reproduce and classify all nine `telos-core` failures
 
 The following tests currently fail:
 
@@ -514,7 +514,7 @@ Trace the semantic callable identity through compilation and VM method-table ins
 
 Prove whether an empty:
 
-```phalcom
+```telos
 impl Trait for Counter {}
 ```
 
@@ -569,7 +569,7 @@ If a positive fixture is still using legacy syntax, migrate it to the final synt
 
 Examples should use the accepted forms such as:
 
-```phalcom
+```telos
 Foo<*Ts>
 Foo<**Fs>
 Foo<***Es>
@@ -847,7 +847,7 @@ Do not remove the existing arity checks.
 
 Retain:
 
-```phalcom
+```telos
 class TupleIterator<***Es: CompleteTypePack> {
     _source: Tuple<***Es>
 
@@ -906,7 +906,7 @@ Tuple<Es>::Element
 
 The attached audit identifies an unresolved source/native contract mismatch:
 
-```phalcom
+```telos
 Message.args -> Dynamic
 ```
 

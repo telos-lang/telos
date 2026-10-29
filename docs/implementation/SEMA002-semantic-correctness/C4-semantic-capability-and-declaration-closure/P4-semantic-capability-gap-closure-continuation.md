@@ -1,6 +1,6 @@
-# Phalcom Semantic Capability Gap Closure — Repository-Grounded Continuation Plan
+# Telos Semantic Capability Gap Closure — Repository-Grounded Continuation Plan
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified baseline:** `main` at `e1c8764bb85f4e9d9dcab89e2da06da3a03881b9`  
 **Date:** 2026-08-27  
 **Status:** Continuation implementation plan after the first three landed capability slices
@@ -222,7 +222,7 @@ throw_exits: Vec<ThrowExit>,
 Preferred implementation location:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Do not make these query/session-side structures.
@@ -234,7 +234,7 @@ Do not make these query/session-side structures.
 In:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 change direct `return` handling from “return an optional type to the body walker” into:
@@ -325,7 +325,7 @@ FieldId {
 already defined in:
 
 ```text
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
 ```
 
 Field flow state should therefore be keyed by `FieldId`.
@@ -377,8 +377,8 @@ FlowStateSummary {
 Recommended files:
 
 ```text
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/analysis.rs
 ```
 
 ---
@@ -582,7 +582,7 @@ must not fabricate the declared type as Established
 Possible outcomes depend on language policy:
 
 - error for definite-initialization violation;
-- assumed contract only if Phalcom explicitly permits unsafe reads;
+- assumed contract only if Telos explicitly permits unsafe reads;
 - unknown if evidence is incomplete.
 
 Given the existing “checker is authoritative when proof exists” model, a source error is the stronger recommendation.
@@ -593,7 +593,7 @@ Given the existing “checker is authoritative when proof exists” model, a sou
 
 A write:
 
-```phalcom
+```telos
 _value = expr
 ```
 
@@ -655,7 +655,7 @@ or a recursive callback API.
 Recommended file:
 
 ```text
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
 ```
 
 Both declaration patterns and `if let` / `while let` should call it.
@@ -692,7 +692,7 @@ After canonical list/rest decomposition is wired through the source paths, remov
 from:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/patterns.rs
+telos-semantic/tests/semantic/capabilities/patterns.rs
 ```
 
 and promote S06 in the coverage ledger.
@@ -792,10 +792,10 @@ presentation-only offsets
 Recommended location:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
-or a reusable AST fingerprint module in `phalcom-ast` if other compiler stages need it.
+or a reusable AST fingerprint module in `telos-ast` if other compiler stages need it.
 
 Do not use `Debug` as a semantic hash format.
 
@@ -1033,8 +1033,8 @@ renaming local import alias does not change canonical imported target
 These belong under:
 
 ```text
-phalcom-semantic/tests/semantic/integration/
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/incremental/
 ```
 
 ---
@@ -1235,48 +1235,48 @@ Aliases affect source bindings, not the underlying semantic target.
 Primary files:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/composition.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/flow/transfer.rs
-phalcom-semantic/src/checker/flow/join.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/composition.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/transfer.rs
+telos-semantic/src/checker/flow/join.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
 ```
 
 Likely new files:
 
 ```text
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/field.rs
-phalcom-semantic/src/field_lifecycle.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/field.rs
+telos-semantic/src/field_lifecycle.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
-phalcom-semantic/tests/semantic/capabilities/patterns.rs
-phalcom-semantic/tests/semantic/capabilities/fields.rs
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/capabilities/flow_branches.rs
+telos-semantic/tests/semantic/capabilities/patterns.rs
+telos-semantic/tests/semantic/capabilities/fields.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
 ```
 
 Ledgers:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
-phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
+telos-semantic/tests/semantic/capabilities/BASELINE_LEDGER.md
+telos-semantic/tests/semantic/COVERAGE_LEDGER.md
 ```
 
 ---
@@ -1303,7 +1303,7 @@ incremental dependency wiring
 semantic/presentation split for stable reuse
 ```
 
-That sequence keeps Phalcom’s existing semantic philosophy intact:
+That sequence keeps Telos’s existing semantic philosophy intact:
 
 ```text
 proof before publication

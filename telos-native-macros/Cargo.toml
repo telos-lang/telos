@@ -1,0 +1,19 @@
+[package]
+name = "telos-native-macros"
+version = "0.1.0"
+edition = "2024"
+description = "Procedural macro #[telos::primitive] for native Telos primitives."
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { workspace = true }
+quote = { workspace = true }
+proc-macro2 = { workspace = true }
+telos-type-syntax = { path = "../telos-type-syntax" }
+telos-native-meta = { path = "../telos-native-meta" }
+telos-native-decl = { path = "../telos-native-decl" }
+telos-common = { path = "../telos-common" }
+
+[dev-dependencies]

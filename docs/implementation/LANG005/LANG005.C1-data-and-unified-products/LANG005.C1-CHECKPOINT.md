@@ -4,20 +4,20 @@
 
 | P2 concept | Committed P1 symbol/path |
 |---|---|
-| Data component id | `phalcom_semantic::identity::DataComponentId` |
-| Data constructor id | `phalcom_semantic::identity::DataConstructorId` |
-| Data declaration lowering spec | `phalcom_core::modules::semantic_lowering::DataDeclarationLoweringSpec` |
-| Data component lowering spec | `phalcom_core::modules::semantic_lowering::DataComponentLoweringSpec` |
-| Data construction lowering spec | `phalcom_core::modules::semantic_lowering::DataConstructionLoweringSpec` |
-| Product layout spec | `phalcom_core::product::ProductLayoutSpec` |
-| Product storage | `phalcom_core::product::ProductStorage` |
-| Construct data bytecode | `phalcom_core::bytecode::Bytecode::ConstructData` |
-| Load data singleton bytecode | `phalcom_core::bytecode::Bytecode::LoadDataSingleton` |
-| Get data component bytecode | `phalcom_core::bytecode::Bytecode::GetDataComponent` |
-| General enum lowering spec | `phalcom_core::modules::semantic_lowering::EnumLoweringSpec` |
-| General variant lowering spec | `phalcom_core::modules::semantic_lowering::VariantLoweringSpec` |
-| Construct variant bytecode | `phalcom_core::bytecode::Bytecode::ConstructVariant` |
-| Load variant singleton bytecode | `phalcom_core::bytecode::Bytecode::LoadVariantSingleton` |
+| Data component id | `telos_semantic::identity::DataComponentId` |
+| Data constructor id | `telos_semantic::identity::DataConstructorId` |
+| Data declaration lowering spec | `telos_core::modules::semantic_lowering::DataDeclarationLoweringSpec` |
+| Data component lowering spec | `telos_core::modules::semantic_lowering::DataComponentLoweringSpec` |
+| Data construction lowering spec | `telos_core::modules::semantic_lowering::DataConstructionLoweringSpec` |
+| Product layout spec | `telos_core::product::ProductLayoutSpec` |
+| Product storage | `telos_core::product::ProductStorage` |
+| Construct data bytecode | `telos_core::bytecode::Bytecode::ConstructData` |
+| Load data singleton bytecode | `telos_core::bytecode::Bytecode::LoadDataSingleton` |
+| Get data component bytecode | `telos_core::bytecode::Bytecode::GetDataComponent` |
+| General enum lowering spec | `telos_core::modules::semantic_lowering::EnumLoweringSpec` |
+| General variant lowering spec | `telos_core::modules::semantic_lowering::VariantLoweringSpec` |
+| Construct variant bytecode | `telos_core::bytecode::Bytecode::ConstructVariant` |
+| Load variant singleton bytecode | `telos_core::bytecode::Bytecode::LoadVariantSingleton` |
 
 ## Architectural amendments applied
 - **Canonical BindingId optimizer identity:** Local candidates and occurrences are identified via `BindingId` instead of lexical `(range, name)` reconstruction.
@@ -86,7 +86,7 @@ verification: FOCUSED_TESTED
 
 ### Verification evidence
 
-- `RUSTFLAGS='' cargo test -p phalcom-core --lib compiler::lib::product_opt` — 11 passed.
-- `RUSTFLAGS='' cargo test -p phalcom-core --lib typing::environment::tests` — 2 passed.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core product` — 4 passed (1 ignored pre-existing).
-- `RUSTFLAGS='' cargo test -p phalcom-core --test core outgoing_packs` — 28 passed.
+- `RUSTFLAGS='' cargo test -p telos-core --lib compiler::lib::product_opt` — 11 passed.
+- `RUSTFLAGS='' cargo test -p telos-core --lib typing::environment::tests` — 2 passed.
+- `RUSTFLAGS='' cargo test -p telos-core --test core product` — 4 passed (1 ignored pre-existing).
+- `RUSTFLAGS='' cargo test -p telos-core --test core outgoing_packs` — 28 passed.

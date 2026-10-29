@@ -2,8 +2,8 @@
 
 use crate::cli::{UniverseArgs, UniverseCommand};
 use crate::error::CliError;
-use phalcom_core::incremental::engine::{BuildReport, BuildStats};
-use phalcom_core::modules::universe_artifact_store::{build_universe_artifact, ensure_universe_artifact};
+use telos_core::incremental::engine::{BuildReport, BuildStats};
+use telos_core::modules::universe_artifact_store::{build_universe_artifact, ensure_universe_artifact};
 use std::collections::BTreeMap;
 
 /// Dispatches a `telos universe` command.

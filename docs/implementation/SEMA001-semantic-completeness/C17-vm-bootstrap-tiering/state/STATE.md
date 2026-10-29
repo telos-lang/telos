@@ -25,7 +25,7 @@ Current checkpoint: C5 hardening verification (focused complete; release gates b
 - F-02: Worktree also contains unrelated user-owned changes in CI/docs/example files; hardening changes are limited to the canonical product, compiler/materialization/bootstrap seams, focused tests, baseline, and this work-unit documentation.
 - F-03: `VM::new_with_native_install_mode` currently builds `NativeSourceIndex`, verifies native contracts, materializes the native floor, and runs source Universe modules.
 - F-04: `VM::run_universe_modules` currently recomputes reachability, bootstrap order, and lowerings; `VM::universe_lowerings` owns linking and source-complete `analyze_workspace`.
-- F-05: `phalcom-modules/src/builtin_interface.rs` owns existing `BUILTIN_PARSED_CACHE` and `BUILTIN_INTERFACE_CACHE`; no core duplicate exists.
+- F-05: `telos-modules/src/builtin_interface.rs` owns existing `BUILTIN_PARSED_CACHE` and `BUILTIN_INTERFACE_CACHE`; no core duplicate exists.
 - F-06: `NativeSourceIndex` exposes reachability/order methods but no direct `ModuleId` lookup method yet.
 - F-07: Current `semantic_roots` stores `Value::nil()`/`ClassId::default()` placeholders below source bootstrap.
 - F-08: `run_compiled` and canonical Universe source execution are existing behavior; do not redesign them during C0.
@@ -40,9 +40,9 @@ Current checkpoint: C5 hardening verification (focused complete; release gates b
 - F-17: The requested `ic_add_method_invalidates_impl` filter matches zero tests because implementation helper is not `#[test]`; enclosing `ic_add_method_invalidates` runs the helper and passes.
 - F-18: Remaining `VM::new()` hits are intentional full-runtime controls, production shipping constructors, fuzz input execution, or low-level tests outside this bounded migration; no blanket replacement was applied.
 - F-19: Canonical product construction now validates source/compiled/linked coverage for every root-reachable and eager-bootstrap module and rejects duplicate eager IDs before publication.
-- F-20: Canonical semantic acceptance is pinned to `phalcom-core/core/universe/semantic-diagnostics-baseline.txt` with 146 sorted error records; baseline mismatch is a typed compile failure.
+- F-20: Canonical semantic acceptance is pinned to `telos-core/core/universe/semantic-diagnostics-baseline.txt` with 146 sorted error records; baseline mismatch is a typed compile failure.
 - F-21: Canonical symbolic linked reads are materialized per VM and canonical source compilation is seeded from `CompileBindings` derived from the same linked module.
-- F-22: Tests referencing absent `examples/core_new.ph`, `examples/person2.ph`, `examples/person.ph`, and `examples/calculator.ph` were removed; remaining golden fixtures pass.
+- F-22: Tests referencing absent `examples/core_new.telos`, `examples/person2.telos`, `examples/person.telos`, and `examples/calculator.telos` were removed; remaining golden fixtures pass.
 - F-23: Focused hardening gates pass; broad release evidence remains baseline-blocked by the existing linking display-name assertion, callable-surface sealing assertion, language fixture failures, and six workspace clippy violations.
 - F-24: Clean HEAD `47abba0e` reproduces both the `modules_linking::mat_06_module_import_binding_resolves_to_module` display-name assertion and the callable-surface sealing assertion.
 
@@ -51,29 +51,29 @@ Current checkpoint: C5 hardening verification (focused complete; release gates b
 | Checkpoint | Command | Result | Proves |
 |---|---|---|---|
 | C0 | `git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git status --short` | `main`, `9f04681201e4e15388b4a32d09a2a502486e9367`; two untracked docs directories | Actual baseline and dirty-tree ownership |
-| C0 | `rg -n "fn new_with_native_install_mode|fn run_universe_modules|fn universe_lowerings|NativeSourceIndex::build|verify_native_contracts" phalcom-core/src/vm/bootstrap.rs` | All planned VM bootstrap anchors present | Stale plan assumptions are not present |
-| C0 | `rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" phalcom-modules/src/builtin_interface.rs phalcom-core/src` | Caches exist only in `phalcom-modules` | Existing source/interface cache authority |
-| C0 | `rg -n "bootstrap_roots|initialization_order_from_roots|reachable_units_from_roots|fn unit\\(" phalcom-core/src/native/source.rs` | Reachability/order APIs present; no `unit` lookup | C1/C3 lookup work remains bounded |
+| C0 | `rg -n "fn new_with_native_install_mode|fn run_universe_modules|fn universe_lowerings|NativeSourceIndex::build|verify_native_contracts" telos-core/src/vm/bootstrap.rs` | All planned VM bootstrap anchors present | Stale plan assumptions are not present |
+| C0 | `rg -n "BUILTIN_PARSED_CACHE|BUILTIN_INTERFACE_CACHE" telos-modules/src/builtin_interface.rs telos-core/src` | Caches exist only in `telos-modules` | Existing source/interface cache authority |
+| C0 | `rg -n "bootstrap_roots|initialization_order_from_roots|reachable_units_from_roots|fn unit\\(" telos-core/src/native/source.rs` | Reachability/order APIs present; no `unit` lookup | C1/C3 lookup work remains bounded |
 | C0 | `graphify query "How does VM bootstrap derive and consume canonical Universe source, linking, semantic lowering, runtime roots, and test tiers?" --budget 2000` | Existing graph returned relevant Universe/LinkedProgram/SemanticSnapshot/semantic-lowering nodes | Graph navigation completed before source edits |
-| C1 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 check -p phalcom-core --all-targets` | PASS | Product/API fanout compiles |
-| C1 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --lib canonical_universe_program_ -- --nocapture` | PASS: 3 passed, 0 failed | Singleton, canonical Result identity, and Send/Sync evidence |
-| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --lib bootstrap -- --nocapture` | PASS: 3 passed, 0 failed | Kernel/native state boundaries and explicit missing-root rejection |
-| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core native_surface_contracts -- --nocapture` | PASS: 3 passed, 0 failed | Native/full constructor controls remain compatible |
-| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core verify_invariants_holds_after_bootstrap -- --nocapture` | PASS: 1 passed, 0 failed | Full bootstrap invariants remain valid |
-| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 check -p phalcom-core --all-targets` | PASS | Constructor/root API fanout compiles |
+| C1 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 check -p telos-core --all-targets` | PASS | Product/API fanout compiles |
+| C1 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --lib canonical_universe_program_ -- --nocapture` | PASS: 3 passed, 0 failed | Singleton, canonical Result identity, and Send/Sync evidence |
+| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --lib bootstrap -- --nocapture` | PASS: 3 passed, 0 failed | Kernel/native state boundaries and explicit missing-root rejection |
+| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core native_surface_contracts -- --nocapture` | PASS: 3 passed, 0 failed | Native/full constructor controls remain compatible |
+| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core verify_invariants_holds_after_bootstrap -- --nocapture` | PASS: 1 passed, 0 failed | Full bootstrap invariants remain valid |
+| C2 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 check -p telos-core --all-targets` | PASS | Constructor/root API fanout compiles |
 | C2 | guarded root search + fake-root search + `git diff --check` | PASS; only GC guarded field accesses remain | No unchecked root use or Nil/default placeholder |
-| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core range_literals_drive_collection_slices -- --nocapture` | FAIL: `StrError("unregistered variant")`; same failure is recorded against clean execution baseline `1863dee7f11fe853bb30ea25348ec25b50e40b3a` | Required range/variant regression; baseline disposition, not attributed to C3 |
-| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core curated_prelude_exposes_public_names_and_hides_internal_classes -- --nocapture` | PASS: 1 passed, 0 failed | Full source bootstrap and curated prelude |
-| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core canonical_result_reuses_primordial_runtime_root -- --nocapture` | PASS: 1 passed, 0 failed | Canonical Result/runtime root identity |
-| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core either::runtime::either_runtime_surface_produces_expected_values -- --nocapture` | PASS: 1 passed, 0 failed | Full Either higher-order runtime surface |
-| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --lib full_vms_keep_mutable_module_state_isolated -- --nocapture` | PASS: 1 passed, 0 failed | Shared immutable product with isolated mutable VM state |
-| C3 | deletion searches for `analyze_workspace`, `ModuleLinker`, `universe_lowerings`, `verify_native_contracts` in `phalcom-core/src/vm/bootstrap.rs`; fake-root/cache searches; `git diff --check` | PASS; no forbidden VM derivation/cache/fake-root hits | VM-owned compiler derivation removed without broad duplicate state |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core empty_products_normalize_to_unit_without_heap_allocation -- --nocapture` | PASS: 1 passed, 0 failed | Product-only invariant runs on kernel tier |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core ic_add_method_invalidates_impl -- --nocapture` | PASS command, 0 tests matched; actual `ic_add_method_invalidates` wrapper rerun passed 1/1 | Requested inner helper is not a test target; enclosing test is green on native tier |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core ic_add_method_invalidates -- --nocapture` and `ic_override_after_caching -- --nocapture` | PASS: 1 passed each | Inline-cache invalidation group runs on native tier |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core native_surface_contracts -- --nocapture` | PASS: 3 passed, 0 failed | Direct System native contracts use native tier |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p phalcom-core --test core either::runtime::either_runtime_surface_produces_expected_values -- --nocapture` | PASS: 1 passed, 0 failed | Source-authored Either control remains full |
-| C4 | `rg -n "VM::new\\(" phalcom-core/src phalcom-core/tests phalcom-fuzz` | PASS audit; remaining hits classified as full-runtime/production/fuzz or outside bounded low-level migration | No blanket constructor replacement |
+| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core range_literals_drive_collection_slices -- --nocapture` | FAIL: `StrError("unregistered variant")`; same failure is recorded against clean execution baseline `1863dee7f11fe853bb30ea25348ec25b50e40b3a` | Required range/variant regression; baseline disposition, not attributed to C3 |
+| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core curated_prelude_exposes_public_names_and_hides_internal_classes -- --nocapture` | PASS: 1 passed, 0 failed | Full source bootstrap and curated prelude |
+| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core canonical_result_reuses_primordial_runtime_root -- --nocapture` | PASS: 1 passed, 0 failed | Canonical Result/runtime root identity |
+| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core either::runtime::either_runtime_surface_produces_expected_values -- --nocapture` | PASS: 1 passed, 0 failed | Full Either higher-order runtime surface |
+| C3 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --lib full_vms_keep_mutable_module_state_isolated -- --nocapture` | PASS: 1 passed, 0 failed | Shared immutable product with isolated mutable VM state |
+| C3 | deletion searches for `analyze_workspace`, `ModuleLinker`, `universe_lowerings`, `verify_native_contracts` in `telos-core/src/vm/bootstrap.rs`; fake-root/cache searches; `git diff --check` | PASS; no forbidden VM derivation/cache/fake-root hits | VM-owned compiler derivation removed without broad duplicate state |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core empty_products_normalize_to_unit_without_heap_allocation -- --nocapture` | PASS: 1 passed, 0 failed | Product-only invariant runs on kernel tier |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core ic_add_method_invalidates_impl -- --nocapture` | PASS command, 0 tests matched; actual `ic_add_method_invalidates` wrapper rerun passed 1/1 | Requested inner helper is not a test target; enclosing test is green on native tier |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core ic_add_method_invalidates -- --nocapture` and `ic_override_after_caching -- --nocapture` | PASS: 1 passed each | Inline-cache invalidation group runs on native tier |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core native_surface_contracts -- --nocapture` | PASS: 3 passed, 0 failed | Direct System native contracts use native tier |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo +nightly-2026-07-10 test -p telos-core --test core either::runtime::either_runtime_surface_produces_expected_values -- --nocapture` | PASS: 1 passed, 0 failed | Source-authored Either control remains full |
+| C4 | `rg -n "VM::new\\(" telos-core/src telos-core/tests telos-fuzz` | PASS audit; remaining hits classified as full-runtime/production/fuzz or outside bounded low-level migration | No blanket constructor replacement |
 
 ## Hardening verification ledger — 2026-09-03
 
@@ -86,7 +86,7 @@ Current checkpoint: C5 hardening verification (focused complete; release gates b
   parity 1/1 under default parallel execution.
 - Module compilation/runtime/Universe, native surface, Either, and monad focused
   gates: PASS.
-- Formatting, `phalcom-core --all-targets` check, and workspace all-target check:
+- Formatting, `telos-core --all-targets` check, and workspace all-target check:
   PASS. Scoped owned-file diff check: PASS.
 - Absent example tests removed; remaining golden fixtures: PASS, 4/4.
 - Baseline blockers: `modules_linking` 13/14 (`mat_06` display-name assertion,
@@ -99,12 +99,12 @@ Current checkpoint: C5 hardening verification (focused complete; release gates b
 
 | Search | Result | Expected |
 |---|---|---|
-| Core duplicate builtin caches | No hits in `phalcom-core/src` | Zero |
+| Core duplicate builtin caches | No hits in `telos-core/src` | Zero |
 | Shared VM singleton | Not yet run | Zero new hits |
 
 ## Deferred gates
 
-- C1 singleton/product tests and `cargo check -p phalcom-core --all-targets` → C1
+- C1 singleton/product tests and `cargo check -p telos-core --all-targets` → C1
 - focused VM stage/runtime tests → C2/C3
 - low-tier test migration → C4
 - broad format/check/test/clippy gates → C5

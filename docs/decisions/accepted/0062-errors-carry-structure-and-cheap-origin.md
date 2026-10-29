@@ -27,21 +27,21 @@ default answer that is cheap now and unfixable later.
 **Origin.** `docs/deferred/tracing.md` records a locked decision to capture a compact frame record
 **at raise** — module id + closure id + ip per frame — justified because `.attempt()`/`on(_)`
 handlers already exist, so capturing during the walk would lose origin for every *caught* error.
-The correctness argument holds. The cost was not priced, and Phalcom's shape makes it expensive:
+The correctness argument holds. The cost was not priced, and Telos's shape makes it expensive:
 
-```phalcom
+```telos
 attempt() {
   return { Ok.new(self.call()) }.on(Error) { e => Err.new(e) }
 }
 ```
 
-— [`core.ph:627-629`](../../phalcom-core/core/core.ph). **Every `Result` produced through
+— [`core.telos:627-629`](../../telos-core/core/core.telos). **Every `Result` produced through
 `attempt` is a raise plus a catch.** Under capture-at-raise, every such `Err` pays a full frame
 walk for an error that is converted to a value immediately and whose traceback nobody reads.
 
 **Structure.** Every non-`Raise` `RuntimeError` is wrapped, on catch, into a generic base `Error`
-([`block.rs:253-263`](../../../phalcom-core/src/primitive/block.rs), mirrored by `capture_error_value`
-at [`dispatch.rs:370-379`](../../../phalcom-core/src/vm/dispatch.rs)). `RangeError`, `TypeError`, and
+([`block.rs:253-263`](../../../telos-core/src/primitive/block.rs), mirrored by `capture_error_value`
+at [`dispatch.rs:370-379`](../../../telos-core/src/vm/dispatch.rs)). `RangeError`, `TypeError`, and
 `DeadFrameError` kernel classes do not exist, so the three worked examples at
 [`error-handling.md:143-146`](../../spec/current/error-handling.md) are false today. Reification into
 new classes is deferred by `U-ERR/plan.md:277-281` — and [TDR-0053](./0053-classes-are-closed.md)
@@ -50,15 +50,15 @@ expensive *by design*, so the deferred fix has become more costly since it was d
 
 **Chaining.** `docs/deferred/tracing.md` also locks a cross-fiber traceback link — *"raised in
 fiber #N, spawned at file:line"* — citing Python's `__context__`/`__cause__` as precedent. Surface
-`Error` has exactly one field, `_message` ([`core.ph:54-61`](../../phalcom-core/core/core.ph)), and
-two primitives, `message` and `raise` ([`primitives.rs:354-356`](../../../phalcom-core/src/universe/primitives.rs)).
+`Error` has exactly one field, `_message` ([`core.telos:54-61`](../../telos-core/core/core.telos)), and
+two primitives, `message` and `raise` ([`primitives.rs:354-356`](../../../telos-core/src/universe/primitives.rs)).
 Nothing prevents a native chain and a surface chain from both existing under the same name.
 
 ## Decision
 
 ### 1. One user-visible chain: `Error#cause`
 
-Surface `Error` gains `_cause` and a `cause` getter. Pure `.ph`, **zero floor delta**.
+Surface `Error` gains `_cause` and a `cause` getter. Pure `.telos`, **zero floor delta**.
 
 The rule that keeps it one chain:
 
@@ -75,16 +75,16 @@ suppress the one nobody asked for. Java's two — `getCause()` and `getSuppresse
 because they mean genuinely different things (causality versus a second concurrent failure). Go
 collapsed to one (`%w` / `Unwrap`) and has the cleanest story of the three.
 
-**One runtime-set slot beside it: `Error#displaced`.** Phalcom's `ensure` is cleanup-supersedes —
+**One runtime-set slot beside it: `Error#displaced`.** Telos's `ensure` is cleanup-supersedes —
 a raising cleanup wins and the body outcome is discarded
-([`block.rs:326-340`](../../../phalcom-core/src/primitive/block.rs); independently confirmed correct
+([`block.rs:326-340`](../../../telos-core/src/primitive/block.rs); independently confirmed correct
 by the U-TRACE audit's *"VERIFIED CLEAN"* list). The discarded body error is **not** the cause of
 the cleanup error; the two failures are independent. Folding it into `cause` would be exactly the
 conflation Python avoided by separating `__context__` from `__cause__`.
 
 So `ensure` sets `displaced` on the cleanup error when it supersedes a raising body. This is
 Java's `cause`/`suppressed` split, which survives *because* the two mean different things — and
-unlike Python's pair, both of Phalcom's are set by one stated rule each, neither by implicit
+unlike Python's pair, both of Telos's are set by one stated rule each, neither by implicit
 raise-during-handling machinery.
 
 This case is not hypothetical and is about to get more common:
@@ -100,12 +100,12 @@ exact scenario that forced Java to build suppression, and PDR-0005 §3b cites it
 
 Every `Error` carries a `kind` holding a `Symbol` — `#range`, `#type`, `#deadFrame`, `#notFound`,
 `#permissionDenied`, `#wouldBlock`, `#depthExceeded`, `#useAfterClose`. `capture_error_value`
-([`dispatch.rs:370-379`](../../../phalcom-core/src/vm/dispatch.rs)) sets it when wrapping a native
+([`dispatch.rs:370-379`](../../../telos-core/src/vm/dispatch.rs)) sets it when wrapping a native
 `RuntimeError` instead of discarding the variant's identity.
 
 This **closes `error-handling-followups.md` §2** without minting a single kernel class:
 
-```phalcom
+```telos
 { list[99] }.on(Error) { e => e.kind == #range }        // works on today's machinery
 ```
 
@@ -131,7 +131,7 @@ Not at the raise site, and not accumulated per frame.
 
 `block_on` snapshots `stack_len`/`frames_len` before running the protected block, and — since
 PDR-0007 shipped — calls `unwind_to(stack_len, frames_len)` **before** probing `isA`, on both the
-matching and the non-matching branch ([`block.rs:247-292`](../../../phalcom-core/src/primitive/block.rs)).
+matching and the non-matching branch ([`block.rs:247-292`](../../../telos-core/src/primitive/block.rs)).
 That ordering is load-bearing for PDR-0007 §2: the probe is a full dynamic send needing frames of
 its own, so probing on the abandoned stack made a depth-ceiling error uncatchable.
 
@@ -150,19 +150,19 @@ over capture-at-raise is everything below the nearest enclosing `on`, and an unc
 yields the full stack, which is the case where the full stack is wanted.
 
 > **Not Python's mechanism, deliberately.** Python appends a frame at each unwind step because
-> its unwinding *is* frame-by-frame. Phalcom's is a bulk `unwind_to`, so there is no per-frame
+> its unwinding *is* frame-by-frame. Telos's is a bulk `unwind_to`, so there is no per-frame
 > hook to attach to — an incremental design would require frame-level unwind records the VM does
 > not have. Same cost profile, different implementation, and this one needs no new machinery.
 
 **Verified: frames survive propagation itself; only `unwind_to` destroys them.** No error path in
 `run_until_inner` touches `self.frames` — every one is a bare `return Err(…)` or `?`. The only
 `frames.pop()` is the normal `Return` opcode
-([`dispatch.rs:1105`](../../../phalcom-core/src/vm/dispatch.rs)) and the only `frames.truncate` is
-`unwind_to` ([`dispatch.rs:112`](../../../phalcom-core/src/vm/dispatch.rs)). So an error arrives at
+([`dispatch.rs:1105`](../../../telos-core/src/vm/dispatch.rs)) and the only `frames.truncate` is
+`unwind_to` ([`dispatch.rs:112`](../../../telos-core/src/vm/dispatch.rs)). So an error arrives at
 its first `on` — and at the fiber floor if it meets no `on` — with the stack at full raise depth.
 
 > **This section was wrong twice; both corrections came from reading the code.** The first draft
-> specified Python-style per-frame accumulation, which Phalcom's bulk `unwind_to` cannot support.
+> specified Python-style per-frame accumulation, which Telos's bulk `unwind_to` cannot support.
 > The second specified capture at the *consuming* boundary, which was true only while a
 > non-matching `on` re-propagated without unwinding — an ordering PDR-0007 deliberately reversed
 > to make the depth-ceiling error catchable. Anyone revising this section should re-read
@@ -171,9 +171,9 @@ its first `on` — and at the fiber floor if it meets no `on` — with the stack
 ### 3a. Cross-fiber capture happens **inside** the cascade, not after it
 
 The fiber floor is a consuming boundary, but a `Call`-mode failure does not stop there — it
-cascades up the resumer chain ([`dispatch.rs:315-346`](../../../phalcom-core/src/vm/dispatch.rs)),
+cascades up the resumer chain ([`dispatch.rs:315-346`](../../../telos-core/src/vm/dispatch.rs)),
 and **each hop's parked `frames`/`stack`/`open_upvalues` are cleared as the cascade walks**
-([`dispatch.rs:330-332`](../../../phalcom-core/src/vm/dispatch.rs)). `capture_error_value` runs once,
+([`dispatch.rs:330-332`](../../../telos-core/src/vm/dispatch.rs)). `capture_error_value` runs once,
 before the loop.
 
 The originating fiber is safe — its frames are the live `vm.frames` at capture time. Intermediate
@@ -185,7 +185,7 @@ So `docs/deferred/tracing.md`'s locked cross-fiber link — *"raised in fiber #N
 file:line"* — must be built **per hop inside the cascade loop**, before each `clear()`. Capturing
 at the boundary that ultimately consumes the error yields a chain missing every intermediate
 frame. The root-fiber exit (`return Err(e)`,
-[`dispatch.rs:333`](../../../phalcom-core/src/vm/dispatch.rs)) needs no special handling — it leaves
+[`dispatch.rs:333`](../../../telos-core/src/vm/dispatch.rs)) needs no special handling — it leaves
 with frames intact, which is exactly the uncaught case where the full stack is wanted.
 
 Where the field landed:
@@ -213,17 +213,17 @@ an `ObjRef`**.
 
 This is a soundness requirement, not an optimization. `RuntimeError` travels the **Rust** stack
 during unwinding. `collect_roots` exhaustively destructures `VM`
-([`gc.rs:60-118`](../../../phalcom-core/src/vm/gc.rs)) and can therefore only see what lives *on the
+([`gc.rs:60-118`](../../../telos-core/src/vm/gc.rs)) and can therefore only see what lives *on the
 VM*. An in-flight error's payload does not.
 
 This is precisely the bug fixed in `cdd2117`: `block_ensure` needs `push_temp_root` because
 *"neither `vm.stack` nor `vm.frames` describes `outcome`"*
-([`block.rs:316-322`](../../../phalcom-core/src/primitive/block.rs)). A record of closure handles,
+([`block.rs:316-322`](../../../telos-core/src/primitive/block.rs)). A record of closure handles,
 one per frame, held across an arbitrary unwind during which `on`/`ensure` handlers allocate and
 can hit a safepoint, reproduces that hazard multiplied by frame depth.
 
 Symbols are safe by construction — they live in the interner and are never collected
-([`gc.rs:77`](../../../phalcom-core/src/vm/gc.rs) marks `interner: _` a non-root). `temp_roots` is
+([`gc.rs:77`](../../../telos-core/src/vm/gc.rs) marks `interner: _` a non-root). `temp_roots` is
 not an alternative here: it is a depth-and-truncate stack and does not obviously survive an
 arbitrary unwind.
 
@@ -232,9 +232,9 @@ arbitrary unwind.
 No call site indexes `chunk.spans[ip]` directly. All reads go through one accessor.
 
 `spans` is `Vec<SourceRange>` at 16 bytes per instruction, pushed once per instruction
-([`chunk.rs:47`](../../../phalcom-core/src/chunk.rs), [`chunk.rs:92`](../../../phalcom-core/src/chunk.rs)),
+([`chunk.rs:47`](../../../telos-core/src/chunk.rs), [`chunk.rs:92`](../../../telos-core/src/chunk.rs)),
 and it is one of a family of `ip`-indexed parallel arrays
-([`chunk.rs:115`](../../../phalcom-core/src/chunk.rs)) — so the per-instruction tax is worse than one
+([`chunk.rs:115`](../../../telos-core/src/chunk.rs)) — so the per-instruction tax is worse than one
 array. `docs/deferred/tracing.md` already records this as debt with the right migration shape
 (delta-encoded line table plus binary search).
 
@@ -248,7 +248,7 @@ manufactures the call sites the migration would then have to chase.
 
 ## Consequences
 
-- `Error` gains two fields, `_cause` and `_kind`. Both `.ph`; **zero floor delta**, no ADR-0019
+- `Error` gains two fields, `_cause` and `_kind`. Both `.telos`; **zero floor delta**, no ADR-0019
   amendment, no new kernel classes.
 - `error-handling.md:143-146`'s three false examples become writable rather than needing
   annotation as aspirational.
@@ -261,8 +261,8 @@ manufactures the call sites the migration would then have to chase.
   needing its own fix.
 - Adding a `kind` value later is a Symbol, not a release-note-worthy hierarchy change.
 - **Two idioms for one question, named rather than hidden.** `e.is(MessageNotUnderstood)` and
-  `e.kind == #range` both ask "what went wrong," and Phalcom code reaches for `isA` everywhere
-  ([`core.ph`](../../phalcom-core/core/core.ph) uses it ~15 times). The split is principled —
+  `e.kind == #range` both ask "what went wrong," and Telos code reaches for `isA` everywhere
+  ([`core.telos`](../../telos-core/core/core.telos) uses it ~15 times). The split is principled —
   `isA` for the three conditions that already have kernel classes and are raised as real `Raise`
   instances, `kind` for conditions the VM detects natively and would otherwise flatten to a bare
   `Error` — but it is a split, and the spec must say which to use rather than leaving readers to
@@ -281,7 +281,7 @@ caret block — stays with U-TRACE, which has already ruled it. This record gove
 ## Alternatives rejected
 
 - **Capture at raise, unconditionally.** The locked U-TRACE position. Rejected on the measured
-  shape of `attempt()` ([`core.ph:627-629`](../../phalcom-core/core/core.ph)): the `Result`
+  shape of `attempt()` ([`core.telos:627-629`](../../telos-core/core/core.telos)): the `Result`
   channel raises and catches, so every `Err` would pay a full frame walk. This is Java's
   `fillInStackTrace` and it produced fast-throw.
 - **Capture at raise, gated on whether a converting handler is installed.** Preserves eager
@@ -289,14 +289,14 @@ caret block — stays with U-TRACE, which has already ruled it. This record gove
   installed requires frame-level handler records, which Rust-`?` unwinding does not provide.
   Revisit if the unwind path is ever reified.
 - **Python-style incremental accumulation, one frame per unwind step.** This record's first
-  draft. Rejected on inspection: Phalcom unwinds in bulk via `unwind_to`, so there is no
+  draft. Rejected on inspection: Telos unwinds in bulk via `unwind_to`, so there is no
   per-frame hook to attach to, and building one is a frame-record redesign. §3 reaches the same
   cost profile through the snapshot that already exists.
 - **Two chains, or three slots on `Error`.** Rejected under §1 — Python's outcome, reached
   deliberately rather than by accident. `displaced` earns its slot only because it is set by one
   stated rule and means something `cause` does not.
 - **No capture at all (Go/Swift).** Cheapest and defensible for a value-error language. Rejected:
-  Phalcom has exceptions, and a language with exceptions and no traceback is undebuggable — the
+  Telos has exceptions, and a language with exceptions and no traceback is undebuggable — the
   status quo, and the reason U-TRACE exists.
 - **Reify native `RuntimeError` variants as kernel classes.** The obvious reading of
   `error-handling.md` §6. Rejected: PDR-0001 and ADR-0041 make each new kernel class expensive,

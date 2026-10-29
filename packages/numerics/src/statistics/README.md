@@ -17,4 +17,4 @@ package's `EmptyInputError` and `UndefinedStatisticError` types.
 
 Weighted variance, modes/frequencies, higher moments, parallel reductions, and
 distribution consumers remain outside this slice. This README does not claim
-the Phalcom source has compiled or passed runtime acceptance.
+the Telos source has compiled or passed runtime acceptance.

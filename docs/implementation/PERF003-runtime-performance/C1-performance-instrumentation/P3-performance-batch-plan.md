@@ -34,12 +34,12 @@ both of them stopped reporting.
 |---|---|---|
 | A | `7a8aaf3` — F22 + `ab-guarded.py`, the load guard | H13's body half (the 128 B init question), un-owned |
 | B | `18a57af`/`e66af34` — cut 009 negative, F21 + H16 | H16: outline the cold arms; then re-price cut 008 |
-| — (after both) | `36e19ff` — **F23 + H17** | H17: F23's `core.ph` probe counted, never timed |
+| — (after both) | `36e19ff` — **F23 + H17** | H17: F23's `core.telos` probe counted, never timed |
 
 **The consolidation delta: session B's parting recommendation was "H16 is the
 next move, not another fusion."** That was true when written and is now
 outranked. F23/H17 landed afterwards and is the only live lever F21/H16 does
-**not** gate — it changes `core.ph` only, leaving the dispatch loop
+**not** gate — it changes `core.telos` only, leaving the dispatch loop
 byte-identical. B could not have known.
 
 Three open holes, not two. All three are **timing** runs. All three block on one
@@ -91,7 +91,7 @@ finding, free, from binaries that already exist.
 
 ## 4. What was built, and what was verified without timing
 
-Six timing binaries at `~/phalcom-perf-phaseA/` (durable — `/tmp` is purged at
+Six timing binaries at `~/telos-perf-phaseA/` (durable — `/tmp` is purged at
 boot, and rebooting is a plausible way to quiet the box), plus two counting
 binaries. Full manifest and shas in
 [010](../../perf-log/010-prereg-h16-h17-h13.md#6-binary-manifest).
@@ -163,7 +163,7 @@ matters more than the percentage.
 - **Worktrees, not the main tree.** Concurrent U-CTOR/U-BINDINGS sessions are
   live in `dispatch.rs` and `send.rs` — the exact files every probe touches.
   All five probes were built in detached worktrees under the session scratchpad;
-  `phalcom-core/src` on `main` was never touched. Sessions A and B both had to
+  `telos-core/src` on `main` was never touched. Sessions A and B both had to
   dodge this by hand; worktrees make it structural. Never `git checkout -b` here.
 - **Symbol sizes are a free pre-flight.** `nm -n` + next-symbol subtraction gives
   each function's code extent. It caught H13's +96 B confound and verified H16's

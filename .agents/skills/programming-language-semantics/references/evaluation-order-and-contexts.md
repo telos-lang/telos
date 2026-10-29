@@ -4,7 +4,7 @@ Evaluation order becomes observable as soon as expressions can mutate state, thr
 
 ## 1. Specify order at every composition boundary
 
-For Phalcom, explicitly decide order for receiver versus arguments, positional versus labeled arguments, computed labels, pack expansions, collection elements, map keys/values, assignments, subscripts, interpolation fragments, constructor arguments/field initializers, executable attributes, and module top-level initialization.
+For Telos, explicitly decide order for receiver versus arguments, positional versus labeled arguments, computed labels, pack expansions, collection elements, map keys/values, assignments, subscripts, interpolation fragments, constructor arguments/field initializers, executable attributes, and module top-level initialization.
 
 Prefer one global principle such as lexical left-to-right unless a construct intentionally differs.
 
@@ -35,7 +35,7 @@ avoids duplicating congruence rules for every nested expression.
 
 For:
 
-```phalcom
+```telos
 makeReceiver().mix(first(), label: second())
 ```
 
@@ -106,7 +106,7 @@ Both closures may be constructed even though only one body executes. Capture/all
 
 For:
 
-```phalcom
+```telos
 [a(), *b(), c()]
 ```
 
@@ -128,7 +128,7 @@ storage order: implementation choice
 
 If an earlier subexpression throws, later subexpressions do not execute.
 
-```phalcom
+```telos
 receiver(arg1(), arg2())
 ```
 

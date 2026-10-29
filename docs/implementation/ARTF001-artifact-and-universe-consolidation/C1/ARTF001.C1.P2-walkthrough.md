@@ -26,7 +26,7 @@ Since the recorded implementation revision, P2.R2 added project-qualified module
 
 The earlier gate table and audit findings below describe that first closure attempt. Use the current R2 handoff and checkpoint for the remaining work and latest evidence.
 
-The implementation introduces the `phalcom-compiler-artifact` crate and current artifact container, module-world, metadata, semantic-world, and query-image wire schemas. Stable declaration/project/module identity is represented with durable refs, and static metadata is routed through the current `phalcom-type-meta` model. The default compiler remains source-based.
+The implementation introduces the `telos-compiler-artifact` crate and current artifact container, module-world, metadata, semantic-world, and query-image wire schemas. Stable declaration/project/module identity is represented with durable refs, and static metadata is routed through the current `telos-type-meta` model. The default compiler remains source-based.
 
 At implementation revision `ea136a0b`, the importer validated and staged a module world and metadata bundle, then moved the `SemanticWorldV3` and `QueryImageV2` DTOs into `ImportedCompilerImage`. Later P2.R2 work added type/static relocation and primary structural aggregates, as recorded above. The DTOs still are not published into a `SemanticSnapshot` or a typed `SemanticDb`, so the import result is not yet a complete live semantic generation.
 
@@ -43,16 +43,16 @@ At implementation revision `ea136a0b`, the importer validated and staged a modul
 
 ## P2.T12 source-mode evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke`: PASS, 3/3.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime`: PASS; `slotmap-basic` and `dense-slotmap-basic` both reported `ok`.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package::parse_project_compiles_from_declared_entry`: PASS, one matching test selected.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke`: PASS, 3/3.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime`: PASS; `slotmap-basic` and `dense-slotmap-basic` both reported `ok`.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package::parse_project_compiles_from_declared_entry`: PASS, one matching test selected.
 
 ## Other focused evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta`: PASS, 30 tests.
-- `cargo test -p phalcom-compiler-artifact`: PASS, 86 tests.
-- `cargo test -p phalcom-semantic --lib artifact::query_policy`: PASS, 2 tests.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact`: PASS, 3 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta`: PASS, 30 tests.
+- `cargo test -p telos-compiler-artifact`: PASS, 86 tests.
+- `cargo test -p telos-semantic --lib artifact::query_policy`: PASS, 2 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact`: PASS, 3 tests.
 - The current semantic-artifact allocation test demonstrates N success, N-1 typed failure, and retry N for the import ledger after the payload has already been decoded. This is not a measured allocator total and does not include live-store reconstruction, query/index retention, or publication.
 
 `cargo test --workspace --no-run`, workspace tests, Clippy, and release verification were not run for this closure attempt. Existing P1 baseline failures remain recorded in `ARTF001.C1.P1-baseline-failures.md`; no claim is made that this attempt recertified them.

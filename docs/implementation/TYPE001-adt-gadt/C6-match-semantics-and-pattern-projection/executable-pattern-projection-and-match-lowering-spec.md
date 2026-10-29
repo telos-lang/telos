@@ -3,7 +3,7 @@
 
 **Status:** Technical specification / compiler-runtime architecture contract  
 **Series:** ADT/GADT + Associated Lookup, Part 5.2 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Connected planning branch:** `feat/adts`  
 **Connected planning commit:** `c184fb85212d8555f49821a01d81864b3a161cfa`  
 **Commit subject:** `test: add ADT associated-family conformance suite`  
@@ -15,7 +15,7 @@
 
 # 1. Executive Summary
 
-Part 05.1 establishes Phalcom's formal pattern-elimination semantics. It parses `match`, resolves exact and contextual variant patterns, expands selector/family patterns, computes recursive pattern spaces, solves GADT case compatibility, joins or-pattern bindings/proofs, rejects impossible/redundant alternatives, proves static totality, and publishes immutable semantic match products.
+Part 05.1 establishes Telos's formal pattern-elimination semantics. It parses `match`, resolves exact and contextual variant patterns, expands selector/family patterns, computes recursive pattern spaces, solves GADT case compatibility, joins or-pattern bindings/proofs, rejects impossible/redundant alternatives, proves static totality, and publishes immutable semantic match products.
 
 Part 05.2 makes those already-proven meanings executable.
 
@@ -53,7 +53,7 @@ Part-04 VM/runtime primitives
 
 The central Part 05.2 rule is:
 
-> **Execution is a projection of the theorem produced by `phalcom-semantic`. `phalcom-core` must never become a second source-level pattern resolver.**
+> **Execution is a projection of the theorem produced by `telos-semantic`. `telos-core` must never become a second source-level pattern resolver.**
 
 The compiler may decide how to order already-frozen candidate tests, where to store scratch values, and how to arrange jumps. It may not decide what `Some`, `Animal::Dog*`, `Dog(x, ..., named: y)`, a union alias, or a GADT case means.
 
@@ -138,7 +138,7 @@ actual core Option pattern semantic identity status
 
 If the Part 05.1 implementation differs in concrete Rust names while preserving the required information, adapt this specification's suggested names to the actual tree.
 
-If Part 05.1 fails to publish information required below, fix the semantic handoff rather than adding source-name resolution to `phalcom-core`.
+If Part 05.1 fails to publish information required below, fix the semantic handoff rather than adding source-name resolution to `telos-core`.
 
 ---
 
@@ -148,7 +148,7 @@ The connected baseline already contains the following relevant runtime/compiler 
 
 ## 4.1 Semantic-to-codegen projection
 
-`phalcom-core/src/modules/semantic_lowering.rs` already defines:
+`telos-core/src/modules/semantic_lowering.rs` already defines:
 
 ```text
 LoweringSite
@@ -220,7 +220,7 @@ GADT equality is not stored at runtime.
 
 # 5. Current Legacy Pattern Compiler
 
-`phalcom-core/src/compiler/lib/patterns.rs` currently owns execution for destructuring and refutable patterns.
+`telos-core/src/compiler/lib/patterns.rs` currently owns execution for destructuring and refutable patterns.
 
 It already contains a valuable two-phase design:
 
@@ -300,13 +300,13 @@ The backend may retain an internal fallthrough trap for compiler/runtime consist
 
 The source permits:
 
-```phalcom
+```telos
 pattern => expression
 ```
 
 and:
 
-```phalcom
+```telos
 pattern => {
     statements
     result
@@ -452,7 +452,7 @@ A selector/family source pattern may produce multiple candidates, but every cand
 
 For example:
 
-```phalcom
+```telos
 Animal::Dog(...)
 ```
 
@@ -552,7 +552,7 @@ The executable pattern tree refers to entries through small local indices or sta
 
 This is especially useful for or-patterns:
 
-```phalcom
+```telos
 A(x) | B(x) => use(x)
 ```
 
@@ -598,7 +598,7 @@ The binding table defines the authoritative set.
 
 For:
 
-```phalcom
+```telos
 A(x) | B(x) => use(x)
 ```
 
@@ -632,7 +632,7 @@ A wildcard payload need not be extracted.
 
 For:
 
-```phalcom
+```telos
 Result::Error(_, reason: _)
 ```
 
@@ -705,7 +705,7 @@ If the child is `_`, do not extract it.
 
 For:
 
-```phalcom
+```telos
 Some(Ok(x))
 ```
 
@@ -728,7 +728,7 @@ The runtime never resolves the textual names `Some` or `Ok`.
 
 Patterns such as:
 
-```phalcom
+```telos
 Animal::Dog(...)
 Animal::Dog(x, ..., named: age)
 Animal::Dog*
@@ -765,7 +765,7 @@ Dog(_, mode:, named:)
 
 Pattern:
 
-```phalcom
+```telos
 Dog(x, ..., named: y)
 ```
 
@@ -789,7 +789,7 @@ Preserve or-pattern source alternative structure.
 
 For:
 
-```phalcom
+```telos
 A(x) | B(x) => branch(x)
 ```
 
@@ -813,7 +813,7 @@ Do not flatten an arbitrary or-pattern into only a top-level `VariantId` set.
 
 These two alternatives may share a top-level case but differ recursively:
 
-```phalcom
+```telos
 Some(Ok(x)) | Some(Cached(x))
 ```
 
@@ -827,7 +827,7 @@ The initial implementation may repeat common tests.
 
 For:
 
-```phalcom
+```telos
 Some(Ok(x)) | Some(Cached(x))
 ```
 
@@ -988,7 +988,7 @@ This is a hard execution rule.
 
 For:
 
-```phalcom
+```telos
 match nextEvent() {
     Event::Started => ...
     Event::Stopped => ...
@@ -1103,7 +1103,7 @@ A later backend optimization may prove the final branch safe to emit without a t
 
 For:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1112,7 +1112,7 @@ enum Expr<T> {
 
 execution of:
 
-```phalcom
+```telos
 match expr {
     Expr::Int(x) => ...
     Expr::Bool(x) => ...
@@ -1284,7 +1284,7 @@ The actual Part 05.1 tree must be inspected.
 
 If Part 05.1 already publishes canonical `VariantId`s for core `Option::Some` / `Option::None`, Part 05.2 must implement the runtime compatibility registration described above.
 
-If it does not, Part 05.2 must add the narrow semantic identity bridge required for formal pattern resolution before touching compiler lowering. The bridge must be canonical and typed; it may not be a `phalcom-core` source-string test.
+If it does not, Part 05.2 must add the narrow semantic identity bridge required for formal pattern resolution before touching compiler lowering. The bridge must be canonical and typed; it may not be a `telos-core` source-string test.
 
 This bridge is not the full Part-06 migration. It exists solely so the pattern semantic authority has a stable identity that can map onto the current immediate representation.
 
@@ -1577,7 +1577,7 @@ only selected branch side effect occurs
 
 At least one vertical test must demonstrate:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1676,7 +1676,7 @@ Test closures inside branches that capture pattern bindings.
 
 Example concept:
 
-```phalcom
+```telos
 const f = match value {
     Case(x) => { | | { x } }
     ...
@@ -1692,7 +1692,7 @@ hidden staging local is not captured as user binding
 failed alternatives cannot create/capture user-visible partial state
 ```
 
-Use actual Phalcom closure syntax from the current tree.
+Use actual Telos closure syntax from the current tree.
 
 ---
 
@@ -1845,4 +1845,4 @@ Part 05.2
 
 The final invariant is:
 
-> **`phalcom-semantic` proves elimination. `phalcom-core` executes that proof. The compiler and VM never rediscover the language meaning of a pattern from source names, runtime classes, selector-family lookup, or GADT type reasoning.**
+> **`telos-semantic` proves elimination. `telos-core` executes that proof. The compiler and VM never rediscover the language meaning of a pattern from source names, runtime classes, selector-family lookup, or GADT type reasoning.**

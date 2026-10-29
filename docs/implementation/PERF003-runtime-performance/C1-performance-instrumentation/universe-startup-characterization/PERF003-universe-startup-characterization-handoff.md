@@ -2,7 +2,7 @@
 
 **Disposition:** `BASELINE_BLOCKED`
 **Required baseline:** `b00d75b3ac9f50d37cf9abfddfde00917e099031`
-**Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+**Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 **Branch:** `perf/universe-characterization`
 
 ## Decision for the next owner
@@ -33,4 +33,4 @@ The active dirty `main` checkout was deliberately not read, copied from, or modi
 - Corpus timing CSV and partial summary: `PERF003-universe-startup-measurements.csv`, `corpus-partial-summary.md`
 - Python and failed Telos process samples: `process-startup-measurements.csv`
 - Commands and raw outputs: `raw/commands-and-results.md`, `raw/*.txt`
-- Feature-gated harness: `../../../../../phalcom-core/examples/perf_universe_characterization.rs`
+- Feature-gated harness: `../../../../../telos-core/examples/perf_universe_characterization.rs`

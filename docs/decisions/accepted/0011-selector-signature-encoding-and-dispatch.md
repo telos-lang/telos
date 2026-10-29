@@ -14,7 +14,7 @@
 
 ## Context
 
-A Phalcom selector is an interned symbol encoding **name + argument labels**,
+A Telos selector is an interned symbol encoding **name + argument labels**,
 Smalltalk style ([Messages & Selectors §2](../../spec/current/messages-and-selectors.md)):
 `move(to,duration)` and `move(_,_)` are **distinct methods**, and `name=(_)`,
 `+(_)`, `add(_,_)` are all their own selectors. Because labels are baked into the

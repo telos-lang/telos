@@ -1,0 +1,44 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"#move(_,to,duration) #move(\\n  _,\\n  to,\\n  duration\\n) #size()\")"
+---
+[
+    Hash,
+    Identifier(
+        "move",
+    ),
+    LParen,
+    Underscore,
+    Comma,
+    Identifier(
+        "to",
+    ),
+    Comma,
+    Identifier(
+        "duration",
+    ),
+    RParen,
+    Hash,
+    Identifier(
+        "move",
+    ),
+    LParen,
+    Underscore,
+    Comma,
+    Identifier(
+        "to",
+    ),
+    Comma,
+    Identifier(
+        "duration",
+    ),
+    Newline,
+    RParen,
+    Hash,
+    Identifier(
+        "size",
+    ),
+    LParen,
+    RParen,
+    Eof,
+]

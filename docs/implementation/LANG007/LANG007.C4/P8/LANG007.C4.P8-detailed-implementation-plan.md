@@ -121,7 +121,7 @@ No canonical P8 implementation plan exists in the repository at the audited revi
 Current source:
 
 ```text
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
 ```
 
 defines:
@@ -140,7 +140,7 @@ The preferred final C4 static-product release is one coherent **v13** schema unl
 
 P8 must not add duplicate roots.
 
-Current `phalcom-semantic/src/db/key.rs` already contains:
+Current `telos-semantic/src/db/key.rs` already contains:
 
 ```rust
 QueryKey::StaticDefinition(DeclarationId)
@@ -332,7 +332,7 @@ Forbidden:
 MetadataStaticEvaluator
 ArtifactStaticInterpreter
 VM static evaluator
-compiler-time fallback evaluator in phalcom-core
+compiler-time fallback evaluator in telos-core
 ```
 
 Imported definitions must reconstruct or feed the existing P7 static semantics.
@@ -349,7 +349,7 @@ StableDeclarationRef
 StableTypeParameterRef
 ```
 
-from `phalcom-type-meta`.
+from `telos-type-meta`.
 
 Do not embed a new recursive Type representation inside `StaticValueNode`.
 
@@ -358,8 +358,8 @@ Do not embed a new recursive Type representation inside `StaticValueNode`.
 Do not serialize:
 
 ```text
-phalcom_ast::Expr
-phalcom_ast::LexicalBlock
+telos_ast::Expr
+telos_ast::LexicalBlock
 StaticDefinitionBodyRepr::Expression raw AST
 StaticDefinitionBodyRepr::Block raw AST
 ```
@@ -508,7 +508,7 @@ No final durable residual schema is ratified while P7 residual families/normaliz
 
 ## P8-INV-17 — Compiler consumes frozen semantics
 
-`phalcom-core` does not invoke `StaticEvaluator` during lowering.
+`telos-core` does not invoke `StaticEvaluator` during lowering.
 
 ## P8-INV-18 — Runtime consumes descriptors
 
@@ -584,7 +584,7 @@ pub enum FieldKeyRef {
 }
 ```
 
-Use the existing `phalcom_type_meta::scalar::StaticInt`.
+Use the existing `telos_type_meta::scalar::StaticInt`.
 
 Do not add a numeric ID table solely for keys.
 
@@ -620,7 +620,7 @@ pub enum StaticSequenceFamilyRef {
 
 ## 6.5 Stable identity additions
 
-`phalcom-type-meta::identity` already contains:
+`telos-type-meta::identity` already contains:
 
 ```text
 StableProjectRef
@@ -1148,9 +1148,9 @@ LANG007.C4.P8-implementation-requirements-analysis.md
 ## Repository audit targets
 
 ```text
-phalcom-type-meta/src/{header,bundle,identity,type_node,scoped_type,validate,encode,fingerprint}.rs
+telos-type-meta/src/{header,bundle,identity,type_node,scoped_type,validate,encode,fingerprint}.rs
 
-phalcom-semantic/src/
+telos-semantic/src/
     metadata/{export,stable_identity}.rs
     db/{key,product,query,fingerprint}.rs
     static_value/store.rs
@@ -1160,9 +1160,9 @@ phalcom-semantic/src/
     materialization.rs
     snapshot.rs
 
-phalcom-modules/src/{interface,fingerprint,linker}.rs
+telos-modules/src/{interface,fingerprint,linker}.rs
 
-phalcom-core/src/modules/
+telos-core/src/modules/
     semantic_lowering.rs
     static_constant.rs
     materialize.rs
@@ -1205,11 +1205,11 @@ Introduce only the missing stable wire identities and `FieldKeyRef`, without yet
 ## Primary write set
 
 ```text
-phalcom-type-meta/src/identity.rs
-phalcom-type-meta/src/lib.rs
-phalcom-type-meta/src/field_key.rs            # new, preferred
-phalcom-semantic/src/metadata/stable_identity.rs
-phalcom-semantic/src/metadata/mod.rs
+telos-type-meta/src/identity.rs
+telos-type-meta/src/lib.rs
+telos-type-meta/src/field_key.rs            # new, preferred
+telos-semantic/src/metadata/stable_identity.rs
+telos-semantic/src/metadata/mod.rs
 ```
 
 ## Required additions
@@ -1319,13 +1319,13 @@ Define an artifact-safe value graph covering every live `StaticValueData` form.
 ## Primary write set
 
 ```text
-phalcom-type-meta/src/static_value.rs          # new
-phalcom-type-meta/src/lib.rs
-phalcom-type-meta/src/fingerprint.rs           # if shared helpers/tags are added
+telos-type-meta/src/static_value.rs          # new
+telos-type-meta/src/lib.rs
+telos-type-meta/src/fingerprint.rs           # if shared helpers/tags are added
 
-phalcom-semantic/src/metadata/static_value.rs  # new
-phalcom-semantic/src/metadata/mod.rs
-phalcom-semantic/src/metadata/export.rs        # exporter hooks, not bundle publication yet
+telos-semantic/src/metadata/static_value.rs  # new
+telos-semantic/src/metadata/mod.rs
+telos-semantic/src/metadata/export.rs        # exporter hooks, not bundle publication yet
 ```
 
 ## Do not modify
@@ -1454,7 +1454,7 @@ field fingerprints
 Create a new test module such as:
 
 ```text
-phalcom-semantic/tests/semantic/integration/static_value_metadata.rs
+telos-semantic/tests/semantic/integration/static_value_metadata.rs
 ```
 
 Required cases:
@@ -1492,21 +1492,21 @@ Publish the P8 wire types in `SemanticMetadataBundle` and remove the legacy Symb
 ## Primary write set
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/bundle.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/encode.rs                 # only if decode compatibility helper needed
-phalcom-type-meta/src/fingerprint.rs
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/bundle.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/encode.rs                 # only if decode compatibility helper needed
+telos-type-meta/src/fingerprint.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/tests/semantic/integration/metadata.rs
 
-phalcom-core/src/typing/loader.rs
-phalcom-core/src/typing/identity.rs
-phalcom-core/src/typing/environment.rs
+telos-core/src/typing/loader.rs
+telos-core/src/typing/identity.rs
+telos-core/src/typing/environment.rs
 
 all compile failures from RecordFieldRef.name migration
 ```
@@ -1660,11 +1660,11 @@ Project current semantic values/constants into the new bundle deterministically.
 ## Primary write set
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/metadata/static_value.rs
-phalcom-semantic/src/metadata/stable_identity.rs
-phalcom-semantic/src/static_constant.rs          # only helper APIs if required
-phalcom-semantic/src/snapshot.rs                 # read-only accessor additions if required
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/static_value.rs
+telos-semantic/src/metadata/stable_identity.rs
+telos-semantic/src/static_constant.rs          # only helper APIs if required
+telos-semantic/src/snapshot.rs                 # read-only accessor additions if required
 ```
 
 ## Extend `MetadataExporter`
@@ -1747,12 +1747,12 @@ Create an explicit semantic import seam that reconstructs stable static values a
 ## Primary write set
 
 ```text
-phalcom-semantic/src/metadata/import.rs            # new
-phalcom-semantic/src/metadata/mod.rs
-phalcom-semantic/src/static_value/store.rs         # only canonical import helpers if justified
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs                    # integration point
+telos-semantic/src/metadata/import.rs            # new
+telos-semantic/src/metadata/mod.rs
+telos-semantic/src/static_value/store.rs         # only canonical import helpers if justified
+telos-semantic/src/static_constant.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs                    # integration point
 ```
 
 ## Do not reuse VM typing loader as semantic importer
@@ -1760,12 +1760,12 @@ phalcom-semantic/src/session.rs                    # integration point
 Current:
 
 ```text
-phalcom-core::typing::loader::load_metadata_bundle
+telos-core::typing::loader::load_metadata_bundle
 ```
 
 is a runtime typing consumer.
 
-P8 requires a semantic importer in `phalcom-semantic`.
+P8 requires a semantic importer in `telos-semantic`.
 
 ## Import phases
 
@@ -1863,16 +1863,16 @@ Make durable constant values participate in module/interface invalidation and im
 ## Primary write set
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/state.rs          # only if imported publication needs it
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/checker/analysis.rs  # only dependency enum if extension required
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/state.rs          # only if imported publication needs it
+telos-semantic/src/static_constant.rs
+telos-semantic/src/checker/analysis.rs  # only dependency enum if extension required
 
-phalcom-modules/src/fingerprint.rs
-phalcom-modules/src/interface.rs          # avoid widening target unless proven needed
+telos-modules/src/fingerprint.rs
+telos-modules/src/interface.rs          # avoid widening target unless proven needed
 
-phalcom-semantic/tests/semantic/incremental/*
+telos-semantic/tests/semantic/incremental/*
 ```
 
 ## Preserve existing source interface category
@@ -1987,16 +1987,16 @@ Define the stable semantic representation needed to specialize imported static d
 Likely:
 
 ```text
-phalcom-type-meta/src/static_definition.rs       # new
-phalcom-type-meta/src/static_residual.rs         # only if Policy B
-phalcom-type-meta/src/bundle.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/fingerprint.rs
+telos-type-meta/src/static_definition.rs       # new
+telos-type-meta/src/static_residual.rs         # only if Policy B
+telos-type-meta/src/bundle.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/fingerprint.rs
 
-phalcom-semantic/src/metadata/static_definition.rs  # new
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/static_eval/residual.rs         # stable projection helpers only
-phalcom-semantic/src/static_definition.rs
+telos-semantic/src/metadata/static_definition.rs  # new
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/static_eval/residual.rs         # stable projection helpers only
+telos-semantic/src/static_definition.rs
 ```
 
 ## P7 freeze checklist
@@ -2089,12 +2089,12 @@ Import durable static definitions and prove they can specialize without provider
 ## Primary write set
 
 ```text
-phalcom-semantic/src/metadata/import.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/{query,fingerprint,product}.rs
-phalcom-semantic/src/static_eval/*
+telos-semantic/src/metadata/import.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/{query,fingerprint,product}.rs
+telos-semantic/src/static_eval/*
 ```
 
 ## Imported product origin
@@ -2203,18 +2203,18 @@ Pack
 ## Primary write set
 
 ```text
-phalcom-semantic/src/materialization.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/product/*
-phalcom-core/src/heap/pack.rs
-phalcom-core/src/data.rs
-phalcom-core/src/adt.rs
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-semantic/src/materialization.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/product/*
+telos-core/src/heap/pack.rs
+telos-core/src/data.rs
+telos-core/src/adt.rs
+telos-core/src/vm/adt.rs
+telos-core/src/compiler/lib/expr.rs
 
 tests:
-phalcom-core/tests/core/compiler/static_const.rs
+telos-core/tests/core/compiler/static_const.rs
 plus focused module/heap tests
 ```
 
@@ -2314,15 +2314,15 @@ Make source-backed and artifact-backed modules enter one compiler/runtime loweri
 ## Primary write set
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/modules/context.rs
-phalcom-core/src/modules/linkage.rs
-phalcom-core/src/compiler/lib/{mod,expr}.rs
-phalcom-core/src/vm/bootstrap.rs       # only if Universe path requires adjustment
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/modules/context.rs
+telos-core/src/modules/linkage.rs
+telos-core/src/compiler/lib/{mod,expr}.rs
+telos-core/src/vm/bootstrap.rs       # only if Universe path requires adjustment
 
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
 ```
 
 ## Core rule
@@ -2396,9 +2396,9 @@ Prove the whole P8 product graph is incrementally sound.
 Mostly tests plus any defects discovered in:
 
 ```text
-phalcom-semantic/src/db/*
-phalcom-semantic/src/metadata/*
-phalcom-modules/src/fingerprint.rs
+telos-semantic/src/db/*
+telos-semantic/src/metadata/*
+telos-modules/src/fingerprint.rs
 ```
 
 ## New focused suite
@@ -2406,7 +2406,7 @@ phalcom-modules/src/fingerprint.rs
 Preferred new module:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/static_artifacts.rs
+telos-semantic/tests/semantic/incremental/static_artifacts.rs
 ```
 
 ## Required matrix
@@ -2461,11 +2461,11 @@ Treat metadata as bounded structured input and prove the new system is not patho
 ## Primary write set
 
 ```text
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/encode.rs
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/encode.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/src/metadata/import.rs
+telos-semantic/src/metadata/import.rs
 benchmarks / test-timings infrastructure where appropriate
 ```
 
@@ -2606,41 +2606,41 @@ P9 handoff
 At minimum:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test schema_compat
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test schema_compat
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   integration::metadata \
   -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   foundations::static_constants \
   -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   integration::static_definition_bodies \
   -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   incremental \
   -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core \
+  -p telos-core \
   --test core \
   static_const \
   -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 If filters select zero tests, the gate is invalid.
@@ -2665,7 +2665,7 @@ only after all G0–G12 requirements are either passed or explicitly superseded 
 
 This section is intended as a practical patch guide.
 
-## 26.1 `phalcom-type-meta`
+## 26.1 `telos-type-meta`
 
 ### `src/header.rs`
 
@@ -2759,7 +2759,7 @@ Own version compatibility.
 
 ---
 
-# 27. `phalcom-semantic` implementation map
+# 27. `telos-semantic` implementation map
 
 ## 27.1 `src/metadata/stable_identity.rs`
 
@@ -2827,7 +2827,7 @@ No duplicate evaluator.
 
 ---
 
-# 28. `phalcom-modules` implementation map
+# 28. `telos-modules` implementation map
 
 ## `src/interface.rs`
 
@@ -2852,7 +2852,7 @@ Preserve canonical provider `SymbolId` through re-exports.
 
 ---
 
-# 29. `phalcom-core` implementation map
+# 29. `telos-core` implementation map
 
 ## 29.1 `src/modules/semantic_lowering.rs`
 
@@ -2948,7 +2948,7 @@ ProductFingerprint            # current DB
 Fingerprint128                # durable metadata
 ```
 
-Use existing `phalcom_type_meta::Fingerprint128` for artifact-stable content rather than introducing a third arbitrary hash width.
+Use existing `telos_type_meta::Fingerprint128` for artifact-stable content rather than introducing a third arbitrary hash width.
 
 ---
 
@@ -3110,7 +3110,7 @@ Cons:
 
 ### Recommendation
 
-Prefer a compact materialization DAG **projected once per module** from the static value DAG if `phalcom-core` cannot safely retain metadata static nodes directly.
+Prefer a compact materialization DAG **projected once per module** from the static value DAG if `telos-core` cannot safely retain metadata static nodes directly.
 
 Do not recursively clone `MaterializationDescriptor` trees at every read.
 
@@ -3170,20 +3170,20 @@ Add focused files rather than overloading old suites.
 Recommended:
 
 ```text
-phalcom-type-meta/tests/schema_compat.rs                  # extend
+telos-type-meta/tests/schema_compat.rs                  # extend
 
-phalcom-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/integration/
     metadata.rs                                           # existing compatibility/integration
     static_value_metadata.rs                              # new
     static_artifact_import.rs                             # new
 
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/incremental/
     static_artifacts.rs                                   # new
 
-phalcom-core/tests/core/compiler/
+telos-core/tests/core/compiler/
     static_const.rs                                       # extend
 
-phalcom-core/tests/core/modules/
+telos-core/tests/core/modules/
     static_artifact.rs                                    # new if module organization supports it
 ```
 
@@ -3447,7 +3447,7 @@ without the command and selected count.
 ## Compiler
 
 - compiler consumes frozen static products;
-- there is no opportunistic static evaluator call in `phalcom-core`;
+- there is no opportunistic static evaluator call in `telos-core`;
 - artifact-only providers enter the same lowering semantics as source providers.
 
 ---

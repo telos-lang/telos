@@ -47,7 +47,7 @@ Every requirement is classified as:
 | safepoint ingress | C3.P1 | retain |
 | stale-token drop | C3.P1 | retain |
 | `System.sleep` | C3.P1 | revise result to `Future<Unit>` |
-| `.ph` `System.runScheduled` completion pump | C3.P1 | **replace** with post-C2 VM-executor integration |
+| `.telos` `System.runScheduled` completion pump | C3.P1 | **replace** with post-C2 VM-executor integration |
 | `System.nextCompletion_` | C3.P1 | expected removal; only retain if post-C2 evidence proves a VM-internal equivalent needs source exposure |
 | `System.parkForCompletion_(_)` | C3.P1 | expected removal; executor blocks in reactor directly |
 | ready-queue-empty liveness rule | C3.P1 | retain as executor three-way exit/progress law |
@@ -69,7 +69,7 @@ The existing machinery spec remains normative, but post-C2 implementation archit
 
 1. implementation owner becomes `CONC002.C3`;
 2. replace broken `forge/units/U-REACTOR/implementation-spec.md` references;
-3. completion delivery is integrated into the VM-owned executor rather than a guest `.ph` pump;
+3. completion delivery is integrated into the VM-owned executor rather than a guest `.telos` pump;
 4. remove the requirement that two pump seams be user/source-visible floor operations;
 5. define `System.sleep(Duration) -> Future<Unit>`;
 6. keep generation-tagged registrations, GC roots, stale drop, monotonic timer, liveness, worker plain-data and shutdown laws unchanged;

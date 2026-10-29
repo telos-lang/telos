@@ -1,8 +1,8 @@
 # Dynamic-Language and Reflection Analysis
 
-Static analysis for Phalcom cannot begin from a closed-world assumption that every possible call target, method table, module, or native effect is visible in one source snapshot. The language is deliberately dynamic: dispatch starts from runtime receiver identity, methods and classes are first-class reflective objects, blocks are values, packages can cross a Rust boundary, and future reflective capabilities may mutate behavior. The correct response is not to abandon static analysis. It is to make every closed-world assumption explicit, attach it to the fact that depends on it, and conservatively model the operations that can invalidate it.
+Static analysis for Telos cannot begin from a closed-world assumption that every possible call target, method table, module, or native effect is visible in one source snapshot. The language is deliberately dynamic: dispatch starts from runtime receiver identity, methods and classes are first-class reflective objects, blocks are values, packages can cross a Rust boundary, and future reflective capabilities may mutate behavior. The correct response is not to abandon static analysis. It is to make every closed-world assumption explicit, attach it to the fact that depends on it, and conservatively model the operations that can invalidate it.
 
-This reference owns the abstract-analysis consequences of dynamic language behavior. It does not define Phalcom's normative dispatch semantics; load the language/object-model and semantic-model skills for that. It also does not make `ValueShape` into a type system. Here, runtime-shape evidence is one possible abstract input to dispatch analysis.
+This reference owns the abstract-analysis consequences of dynamic language behavior. It does not define Telos's normative dispatch semantics; load the language/object-model and semantic-model skills for that. It also does not make `ValueShape` into a type system. Here, runtime-shape evidence is one possible abstract input to dispatch analysis.
 
 ## 1. Start from the observable send, not from a guessed target
 
@@ -75,7 +75,7 @@ A completion engine may deliberately violate this completeness requirement for r
 
 ## 3. Receiver abstraction and dispatch sides
 
-Phalcom distinguishes instance-side and class-side behavior. Therefore `ClassId` alone is insufficient to describe a dispatch receiver. A minimum receiver abstraction needs the dispatch side:
+Telos distinguishes instance-side and class-side behavior. Therefore `ClassId` alone is insufficient to describe a dispatch receiver. A minimum receiver abstraction needs the dispatch side:
 
 ```text
 Instance(C)
@@ -87,7 +87,7 @@ Union({receiver#...})
 Unknown
 ```
 
-This matches the broad shape of the current LSP `ValueShape`: it has separate instance, class-object, module, callable, family, union, and unknown cases. That domain is advisory runtime-shape knowledge, not a formal Phalcom type.
+This matches the broad shape of the current LSP `ValueShape`: it has separate instance, class-object, module, callable, family, union, and unknown cases. That domain is advisory runtime-shape knowledge, not a formal Telos type.
 
 For a bounded union receiver:
 
@@ -109,7 +109,7 @@ and join return/effect summaries over those targets. A missing method on one alt
 
 ## 4. Selector identity versus selector uncertainty
 
-Never derive selector identity from type metadata. Phalcom's current dispatch is selector-based; future optional typing must remain non-dispatching unless a separate language decision explicitly changes that.
+Never derive selector identity from type metadata. Telos's current dispatch is selector-based; future optional typing must remain non-dispatching unless a separate language decision explicitly changes that.
 
 Static selector states should distinguish at least:
 
@@ -157,7 +157,7 @@ Therefore “target known” and “state preserved” are unrelated facts.
 
 ## 6. Missing-message/fallback semantics
 
-Many Smalltalk-like languages provide a missing-message mechanism. Do not assume Phalcom's exact fallback from precedent; inspect the normative object-model/runtime specification before implementation. The analysis architecture should nonetheless separate these cases:
+Many Smalltalk-like languages provide a missing-message mechanism. Do not assume Telos's exact fallback from precedent; inspect the normative object-model/runtime specification before implementation. The analysis architecture should nonetheless separate these cases:
 
 ```text
 Definitely resolves ordinary target
@@ -167,7 +167,7 @@ Definitely fails according to language semantics
 Unknown because world/selector is dynamic
 ```
 
-If Phalcom's governing semantics route failed lookup through a hook, the call graph should model that hook as an executable target/effect path. A linter may still diagnose a likely miss, but checker/prover reasoning must follow the actual dynamic behavior.
+If Telos's governing semantics route failed lookup through a hook, the call graph should model that hook as an executable target/effect path. A linter may still diagnose a likely miss, but checker/prover reasoning must follow the actual dynamic behavior.
 
 ## 7. Reflective invocation
 
@@ -197,7 +197,7 @@ For correctness consumers, the dynamic-call effect should conservatively cover e
 
 ## 8. Reflective method-table mutation and world assumptions
 
-If Phalcom permits adding/replacing/removing methods through reflection, a target fact must carry a stability condition. The abstract problem is temporal:
+If Telos permits adding/replacing/removing methods through reflection, a target fact must carry a stability condition. The abstract problem is temporal:
 
 ```text
 At program point p:
@@ -335,7 +335,7 @@ ExplicitDynamicLanguageBoundary
 
 A future diagnostic can then say why a send cannot be verified rather than misleadingly saying that the source “has no type information.”
 
-## 13. Current Phalcom mapping
+## 13. Current Telos mapping
 
 As of the inspected repository baseline (2026-08-14), the LSP semantic engine already provides several mechanisms this reference should build on:
 

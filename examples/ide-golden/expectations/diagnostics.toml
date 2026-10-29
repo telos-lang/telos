@@ -7,5 +7,5 @@ severity = "error"
 [[case]]
 id = "diagnostic.parser_recovery"
 mutation = "diagnostic.parser_recovery"
-source = "phalcom"
+source = "telos"
 severity = "error"

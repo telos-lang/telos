@@ -24,9 +24,9 @@ unrecorded and load-bearing:
 1. **How fibers execute on the existing VM.** The
    [forward-compat §7](../../spec/current/core/forward-compat.md) code-grounded audit
    found that the VM dispatch loop is **re-entrant across native frames**: pure
-   Phalcom→Phalcom sends are trampolined (one `run_until` loop, no native
+   Telos→Telos sends are trampolined (one `run_until` loop, no native
    recursion — `vm.rs` `call_method` Closure arm), but every path where a Rust
-   primitive needs a synchronous `Value` back from Phalcom code
+   primitive needs a synchronous `Value` back from Telos code
    (`block_call`, `send_dynamic`/`perform`, `forward_does_not_understand`, and
    transitively every collection combinator that calls a block — `List.each`,
    `Option.map`, `reduce`) **re-enters `run_until` recursively, growing the native
@@ -82,19 +82,19 @@ everything above it) is on the native Rust stack, the VM raises
 **`CannotYieldAcrossNativeFrame`** (a thrown `Error`, per §7 below), rather than
 corrupting the suspended position.
 
-- **Works:** any fiber whose body uses pure Phalcom sends and **inlined** control
+- **Works:** any fiber whose body uses pure Telos sends and **inlined** control
   flow. The [TDR-0016](./0016-sacred-selector-inliner-and-override-guard.md) inliner
   lowers `while`/`ifTrue:` to `Jump`/`Loop` opcodes within one chunk — no frame
   push, no native frame — so the canonical generator suspends freely:
 
-  ```phalcom
+  ```telos
   Fiber.new { let n = 0; while (true) { Fiber.yield(n); n = n + 1 } }   // ✅
   ```
 
 - **Foreclosed under A:** the *callback generator*, where `yield` sits under a
   native combinator's `block_call`:
 
-  ```phalcom
+  ```telos
   Fiber.new { list.each { x => Fiber.yield(x) } }   // ✗ CannotYieldAcrossNativeFrame
   ```
 

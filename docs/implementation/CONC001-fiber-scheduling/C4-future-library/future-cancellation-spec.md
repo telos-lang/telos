@@ -12,11 +12,11 @@
 > **Floor delta: +1** — `System.cancelRegistration_(_)` (`NEW_CANCEL`). Census against
 > the live `floor_census_matches_installed_bindings` under PDR-0012 ruling 21.
 > No new kernel class ([`bytes.md`](bytes.md) §7 obligation 1 does not bite:
-> `CancelledError` is pure `.ph`); no new heap arm (obligation 2 idle).
+> `CancelledError` is pure `.telos`); no new heap arm (obligation 2 idle).
 
 ## 1. Shape
 
-One Rust method on the reactor (release), one native seam (the `.ph` bridge), a `.ph`
+One Rust method on the reactor (release), one native seam (the `.telos` bridge), a `.telos`
 `cancel` that settles through the existing `settleError`, and a tombstone set so pool
 workers skip cancelled-but-queued jobs. Settlement never moves to Rust; the
 [`reactor.md`](reactor.md) §1 architecture gains zero exceptions.
@@ -53,14 +53,14 @@ workers skip cancelled-but-queued jobs. Settlement never moves to Rust; the
 |---|---|---|
 | `system_cancel_registration` | `System.cancelRegistration_(_)` | any `Value` accepted; non-object or reverse-map miss ⇒ `false` (a plain `Future.new()` has no registration and that is not an error — surface §3); hit ⇒ full release per §2.1, `true`. Never settles, never re-enters the interpreter |
 
-### 2.3 core.ph — `Future` additions + `CancelledError`
+### 2.3 core.telos — `Future` additions + `CancelledError`
 
-- `_cancelled = false` joins the three constructors' init (fourth field; `.ph` class,
+- `_cancelled = false` joins the three constructors' init (fourth field; `.telos` class,
   recompiled at boot — no frozen-offset hazard).
 - `cancel()` exactly as [`../stdlib/cancellation.md`](../../spec/current/stdlib/cancellation.md) §3 —
   release **before** `settleError`, flag after; order is normative there, copy it.
 - `isCancelled => _cancelled`.
-- `class CancelledError is Error` — pure `.ph`, message names the wait it ended;
+- `class CancelledError is Error` — pure `.telos`, message names the wait it ended;
   gains `kind: #cancelled` when T3/T6 land, nothing migrates (the U-RESOURCE §2.4
   posture).
 - Rustdoc/comment sweep: `settleValue`'s settle-once comment gains one line naming the
@@ -78,7 +78,7 @@ first — U-REACTOR's +3 precedes; U-NET/U-FS/PDR-0012 may or may not have lande
    (release decrements pending count; tombstoned job skipped; running job's completion
    dropped stale).
 2. Native + census. Boot green.
-3. core.ph additions.
+3. core.telos additions.
 4. Golden lanes (§4). Clean-worktree verify at the SHA.
 
 ## 4. Test plan
@@ -98,7 +98,7 @@ plus unit-owned rows:
 ## 5. What must NOT happen
 
 - No settlement from Rust — `cancel_registration` releases only; `settleError` runs in
-  `.ph` (`cancel`), full stop.
+  `.telos` (`cancel`), full stop.
 - No interruption machinery: no worker signaling, no thread kill, no syscall abort.
   The tombstone is checked at dequeue and nowhere later.
 - No touch of `settleValue`/`settleError` bodies (C-FUT-3 is load-bearing as shipped;
@@ -111,6 +111,6 @@ plus unit-owned rows:
 ## 6. Not in this unit — file as DEFERRED on landing
 
 Propagation / structured concurrency (Q-C1), `Fiber` cancellation (Q-C2), timeout
-sugar (Q-C3 — pure `.ph`, wants Q-N5's consumers first), `#closed`-path reuse audit
+sugar (Q-C3 — pure `.telos`, wants Q-N5's consumers first), `#closed`-path reuse audit
 (U-NET's close-with-pending shares the release spine; once both land, factor the
 common release into one method if the diff is mechanical).

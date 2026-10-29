@@ -64,7 +64,7 @@ snapshot DocumentationIndex
 
 ## 2. Component boundaries
 
-### `phalcom-ast`
+### `telos-ast`
 
 Responsibilities:
 
@@ -107,7 +107,7 @@ Responsibilities:
 
 Must remain ignorant of semantic IDs and artifact identities.
 
-### `phalcom-semantic`
+### `telos-semantic`
 
 Responsibilities:
 
@@ -120,7 +120,7 @@ Responsibilities:
 - incremental publication;
 - editor-facing read APIs.
 
-### `phalcom-compiler-artifact`
+### `telos-compiler-artifact`
 
 Responsibilities:
 
@@ -131,7 +131,7 @@ Responsibilities:
 
 Must remain independent of session-local semantic IDs.
 
-### `phalcom-core`
+### `telos-core`
 
 Responsibilities:
 

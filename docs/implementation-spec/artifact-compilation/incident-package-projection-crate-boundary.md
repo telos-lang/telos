@@ -2,9 +2,9 @@
 
 ## Finding
 
-`phalcom-modules` owns `project_package_module_world_v5`, while
+`telos-modules` owns `project_package_module_world_v5`, while
 `StableIdentityContext` and `to_stable_module_with_context` are defined in
-`phalcom-semantic`. The modules crate already sits below semantic in the
+`telos-semantic`. The modules crate already sits below semantic in the
 crate dependency graph, so PB-M1 cannot pass the semantic context directly
 without introducing a dependency cycle or duplicating identity policy.
 

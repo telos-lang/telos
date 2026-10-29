@@ -11,7 +11,7 @@ status: PROPOSED
 completion: HEADER_COMPLETE
 verification: REPOSITORY_GROUNDED_AND_STRUCTURALLY_VERIFIED
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 planning_revision_subject: "feat(lang005): continue P5 iterator surface"
@@ -34,9 +34,9 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 
 **Goal:** Upgrade the completed C1 monotonic foundation into the stable P1 temporal substrate: modernize monotonic time around `Duration`/`Clock`/`SystemClock`/`Instant` and exported `clock`, add absolute wall time through `Timestamp`/`WallClock`/`SystemWallClock` and exported `wallClock`, implement the pure Gregorian civil-value layer through `UtcOffset`, and migrate package/prelude/concurrency/reflection contracts to the newly ratified visibility and `native`/`primitive` model without entering named-timezone/zoned/textual P2 scope.
 
-**Architecture:** Ordinary Phalcom source owns temporal values, arithmetic, calendar algorithms, validation, capability composition, and public behavior. Identity-bearing or host-backed capabilities remain classes; transparent immutable semantic products become `data`; closed policies/categories become enums. Irreducible host observations live on the concrete system clock classes as `primitive` methods, while no P1 operation becomes `native` merely for convenience. The `time` package exports canonical clock singleton values, the prelude promotes only `Duration` and `Timestamp`, and the normal semantic/compiler/runtime pipeline remains authoritative for every other temporal operation.
+**Architecture:** Ordinary Telos source owns temporal values, arithmetic, calendar algorithms, validation, capability composition, and public behavior. Identity-bearing or host-backed capabilities remain classes; transparent immutable semantic products become `data`; closed policies/categories become enums. Irreducible host observations live on the concrete system clock classes as `primitive` methods, while no P1 operation becomes `native` merely for convenience. The `time` package exports canonical clock singleton values, the prelude promotes only `Duration` and `Timestamp`, and the normal semantic/compiler/runtime pipeline remains authoritative for every other temporal operation.
 
-**Tech stack:** Phalcom Universe source; first-class `data`; classes/inheritance/abstract members; enum/product semantics; canonical module/package/project identity; lexical visibility; tuple-shaped grouped imports/exports; Rust host-clock bridge through the evolving Phalcom `primitive` implementation-kind infrastructure; `phalcom-semantic`; `phalcom-core`; arbitrary-precision `Int`; ordinary VM values/objects/GC/reflection; existing concurrency reactor/timer consumers.
+**Tech stack:** Telos Universe source; first-class `data`; classes/inheritance/abstract members; enum/product semantics; canonical module/package/project identity; lexical visibility; tuple-shaped grouped imports/exports; Rust host-clock bridge through the evolving Telos `primitive` implementation-kind infrastructure; `telos-semantic`; `telos-core`; arbitrary-precision `Int`; ordinary VM values/objects/GC/reflection; existing concurrency reactor/timer consumers.
 
 **Primary design / execution authorities:** `STDL002.C2-CHECKPOINT.md`; `STDL002.C2-GUIDANCE.md`; `STDL002.C1-CHECKPOINT.md`; accepted `data` decision `docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md`; current effective language specifications for modules/imports/exports, visibility, `data`, classes/abstract members, native/primitive declarations, enums, reflection, and errors; current C1 `../../../__unstructured__/spec/current/stdlib/time.md` only for predecessor behavior not explicitly superseded by C2.
 
@@ -140,7 +140,7 @@ The implementer:
 - must treat `@intrinsic` and `@primitive` as metadata only, never as the mechanism that installs implementations or grants access;
 - must distinguish the `native` implementation kind from the `primitive` implementation kind;
 - must not classify an operation as primitive merely because Rust can implement it faster;
-- must keep public temporal semantics in Phalcom source when the result is derivable from available values;
+- must keep public temporal semantics in Telos source when the result is derivable from available values;
 - must not create temporal VM `Value` arms, temporal bytecodes, compiler name-recognition, or special temporal dispatch;
 - must not introduce named IANA timezones, `TimeZone`, `ZonedDateTime`, local ambiguity resolution, final ISO/RFC parsing/formatting, or tzdb dependencies in P1;
 - must preserve `System.sleep(Duration)` / `Future.timeout(Duration)` behavior while removing date/time discovery from `System`;
@@ -176,7 +176,7 @@ P1 is successful when all of the following are simultaneously true:
 12. `Timestamp.now` obtains the host timestamp through the canonical wall-clock capability.
 13. the irreducible wall-clock observation is a `primitive` method on the appropriate concrete system clock implementation.
 14. `Month`, `Weekday`, `Date`, `Time`, `DateTime`, `YearMonth`, `MonthDay`, `Period`, `DateOverflow`, and `UtcOffset` exist with the P1 semantics in this header.
-15. Gregorian conversion/arithmetic is ordinary Phalcom source and handles negative/pre-epoch values correctly.
+15. Gregorian conversion/arithmetic is ordinary Telos source and handles negative/pre-epoch values correctly.
 16. invalid civil/fixed-offset values cannot enter the public semantic model through ordinary construction.
 17. the `time` package is decomposed into coherent modules and exposes its root surface through grouped import/export forms.
 18. the temporal prelude consists of `Duration` and `Timestamp`, not `Clock`/`Instant`.
@@ -221,7 +221,7 @@ P1 may update the current time specification to describe the P1 surface accurate
 Prepared against remote `main`:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 subject: feat(lang005): continue P5 iterator surface
@@ -237,15 +237,15 @@ At the planning baseline:
 
 1. `STDL002.C1-CHECKPOINT.md` is `COMPLETE / COMPLETE / VERIFIED`.
 2. C1 intentionally owns monotonic time only.
-3. `phalcom-core/core/universe/src/time/clock.ph` currently contains `Duration`, `Instant`, and `Clock` as ordinary classes.
+3. `telos-core/core/universe/src/time/clock.telos` currently contains `Duration`, `Instant`, and `Clock` as ordinary classes.
 4. current `Duration` stores private nanoseconds and manually implements value equality/hash/arithmetic.
 5. current `Instant` stores a `Clock` reference plus raw ticks and rejects cross-clock order/difference.
 6. current `Clock` owns a source-level singleton accessor and obtains the host tick from `System`.
-7. current `time/package.ph` re-exports `Clock`, `Instant`, and `Duration`.
+7. current `time/.telos` re-exports `Clock`, `Instant`, and `Duration`.
 8. the Universe root currently promotes `Clock`, `Instant`, and `Duration`.
 9. semantic time tests currently type `System.clock`, `Clock`, `Instant`, and `Duration` as prelude-visible source-owned Universe declarations.
 10. language fixtures currently encode `System.clock` and a legacy hidden host-read visibility test.
-11. `System` is currently declared in `concurrency/fiber.ph`; it owns public `clock`, sleep, scheduler operations, and the legacy monotonic host-read bridge.
+11. `System` is currently declared in `concurrency/fiber.telos`; it owns public `clock`, sleep, scheduler operations, and the legacy monotonic host-read bridge.
 12. the Rust host read currently lives in the System primitive area and is registered as a System-side primitive.
 13. `../../../__unstructured__/spec/current/stdlib/time.md` currently describes only the C1 monotonic surface.
 14. `docs/implementation/time.md` contains broader design input for the full time library but is not the P1 execution authority.
@@ -374,13 +374,13 @@ Because those surfaces are moving, do not assume a historical filename remains a
 Read the live equivalents of:
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/time/clock.ph
-phalcom-core/core/universe/src/package.ph
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/time/clock.telos
+telos-core/core/universe/src/.telos
 
-phalcom-core/core/universe/src/concurrency/fiber.ph
-phalcom-core/src/primitive/system.rs
-phalcom-core/src/universe/primitives.rs
+telos-core/core/universe/src/concurrency/fiber.telos
+telos-core/src/primitive/system.rs
+telos-core/src/universe/primitives.rs
 ```
 
 Then inspect only the current implementation-kind/linkage files required to bind source-declared `primitive` methods on ordinary Universe classes.
@@ -390,11 +390,11 @@ Then inspect only the current implementation-kind/linkage files required to bind
 Read:
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core/tests/fixtures/language/time/**
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
 ```
 
 Locate, rather than assume stale paths for:
@@ -519,11 +519,11 @@ P2 will later complete the comprehensive timezone/zoned/textual sections.
 
 | Concept | Current owner | P1 treatment | Invariant |
 |---|---|---|---|
-| `Duration` | `time/clock.ph` class | migrate to `data`; preserve exact semantics | signed exact nanoseconds |
-| `Clock` | `time/clock.ph` concrete class | migrate to abstract capability | object identity defines Instant domain |
+| `Duration` | `time/clock.telos` class | migrate to `data`; preserve exact semantics | signed exact nanoseconds |
+| `Clock` | `time/clock.telos` concrete class | migrate to abstract capability | object identity defines Instant domain |
 | system clock singleton | current `Clock` class-side state | move to `SystemClock.instance` | exactly one canonical host domain |
 | public clock access | current `System.clock` | replace with exported `time::clock` | package value === singleton |
-| `Instant` | `time/clock.ph` opaque class | preserve opaque domain-bound model; replace legacy access seam | arbitrary user raw construction forbidden |
+| `Instant` | `time/clock.telos` opaque class | preserve opaque domain-bound model; replace legacy access seam | arbitrary user raw construction forbidden |
 | monotonic host read | current `System` primitive | move to `SystemClock` primitive method | irreducible host observation |
 | `System.sleep(Duration)` | concurrency/System | preserve | concurrency owns sleep semantics |
 | `Future.timeout(Duration)` | concurrency | preserve | time owns Duration; concurrency owns timeout behavior |
@@ -588,24 +588,24 @@ Short-lived intermediate compatibility during a coherent edit may exist if mecha
 Target conceptual source organization:
 
 ```text
-phalcom-core/core/universe/src/time/
+telos-core/core/universe/src/time/
 │
-├── package.ph
-├── duration.ph
-├── clock.ph
-├── timestamp.ph
+├── .telos
+├── duration.telos
+├── clock.telos
+├── timestamp.telos
 │
 └── calendar/
-    ├── package.ph
-    ├── month.ph
-    ├── period.ph
-    ├── date.ph
-    ├── time.ph
-    ├── datetime.ph
-    └── partial.ph
+    ├── .telos
+    ├── month.telos
+    ├── period.telos
+    ├── date.telos
+    ├── time.telos
+    ├── datetime.telos
+    └── partial.telos
 ```
 
-`UtcOffset` may live in a P1 `offset.ph` or under a future `zone/` subtree if that gives P2 the cleaner dependency direction.
+`UtcOffset` may live in a P1 `offset.telos` or under a future `zone/` subtree if that gives P2 the cleaner dependency direction.
 
 The file split is mechanically flexible.
 
@@ -738,7 +738,7 @@ P1 retains integer unit construction. Do not invent fractional rounding semantic
 
 Do not add `Duration.days` or `Duration.weeks`; exact twenty-four-hour time is:
 
-```phalcom
+```telos
 Duration.hours(24)
 ```
 
@@ -772,7 +772,7 @@ monotonic coordinate domain identity
 
 Target conceptual interface:
 
-```phalcom
+```telos
 @abstract
 class Clock {
   @abstract
@@ -854,11 +854,11 @@ now:
     mint Instant through protected Clock seam
 ```
 
-The host observation is a `primitive` implementation because it cannot be derived from Phalcom values.
+The host observation is a `primitive` implementation because it cannot be derived from Telos values.
 
 Conceptually:
 
-```phalcom
+```telos
 class SystemClock is Clock {
   @class
   instance -> SystemClock {
@@ -955,7 +955,7 @@ Final public timestamp text parsing/formatting belongs to P2.
 
 Target:
 
-```phalcom
+```telos
 @abstract
 class WallClock {
   @abstract
@@ -1399,7 +1399,7 @@ P1 must not opportunistically migrate every other legacy `System` native/interna
 Decision test:
 
 ```text
-Can the result be derived correctly in Phalcom from already-available values?
+Can the result be derived correctly in Telos from already-available values?
 ```
 
 If yes:
@@ -1673,11 +1673,11 @@ P1 time source uses ordinary names and the actual visibility system; naming conv
 
 ## P1-INV-26 — primitive means irreducible
 
-Only host facts unavailable from existing Phalcom values qualify. Performance or implementation convenience alone is insufficient.
+Only host facts unavailable from existing Telos values qualify. Performance or implementation convenience alone is insufficient.
 
 ## P1-INV-27 — derivable temporal meaning remains source-level
 
-Calendar arithmetic, Duration/Timestamp arithmetic, fixed-offset arithmetic, validation, equality, hashing, and Period policy are ordinary Phalcom behavior.
+Calendar arithmetic, Duration/Timestamp arithmetic, fixed-offset arithmetic, validation, equality, hashing, and Period policy are ordinary Telos behavior.
 
 ## P1-INV-28 — no P1 temporal VM specialization
 
@@ -1769,18 +1769,18 @@ This section describes likely ownership areas, not a frozen edit list. The P1 bo
 Likely modify:
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/time/clock.ph
-phalcom-core/core/universe/src/package.ph
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/time/clock.telos
+telos-core/core/universe/src/.telos
+telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 Likely create/split under:
 
 ```text
-phalcom-core/core/universe/src/time/duration.ph
-phalcom-core/core/universe/src/time/timestamp.ph
-phalcom-core/core/universe/src/time/calendar/**
+telos-core/core/universe/src/time/duration.telos
+telos-core/core/universe/src/time/timestamp.telos
+telos-core/core/universe/src/time/calendar/**
 ```
 
 The body may retain fewer files if the live package conventions strongly favor a flatter layout, but no single file should become the accidental owner of unrelated clock + calendar + absolute-time behavior.
@@ -1790,8 +1790,8 @@ The body may retain fewer files if the live package conventions strongly favor a
 Current baseline likely requires migration away from the System-owned monotonic primitive in:
 
 ```text
-phalcom-core/src/primitive/system.rs
-phalcom-core/src/universe/primitives.rs
+telos-core/src/primitive/system.rs
+telos-core/src/universe/primitives.rs
 ```
 
 The target may require a new time-specific primitive registration/source area or the new declaration-driven implementation-kind infrastructure that exists at execution HEAD.
@@ -1822,8 +1822,8 @@ Do not add time-specific semantic resolution branches.
 Likely extend/migrate:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core/tests/fixtures/language/time/**
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
 ```
 
 Likely add focused tests for:
@@ -1928,7 +1928,7 @@ The implementer may adapt:
 - exact private/helper names;
 - exact file split under `time`;
 - whether related tiny civil helpers share one module or several;
-- local iterator/loop style in pure Phalcom calendar algorithms;
+- local iterator/loop style in pure Telos calendar algorithms;
 - exact Rust source-file location for host-clock functions;
 - exact registration helper names under the new implementation-kind infrastructure;
 - test fixture filenames;
@@ -2018,7 +2018,7 @@ P1 task/gate
 relevant P1-INV-* IDs
 expected architecture
 live conflicting fact
-minimal Phalcom reproducer
+minimal Telos reproducer
 relevant source symbols/paths
 scoped diff
 tests/commands actually run
@@ -2147,7 +2147,7 @@ The P1 body must map every task and gate to the applicable coverage IDs below.
 | `P1-CV-33` | UtcOffset state/precision | 20 | fixed signed seconds, negation/order, second precision, invalid bound rejection |
 | `P1-CV-34` | UtcOffset non-zone semantics | 20, 36 | no named/DST/timezone-rule API in P1 |
 | `P1-CV-35` | grouped imports | 33, 34 | ordinary package tuple-shaped import of multiple time names resolves correct identities |
-| `P1-CV-36` | grouped exports | 33 | `time/package.ph` grouped publication resolves canonical declarations/values |
+| `P1-CV-36` | grouped exports | 33 | `time/.telos` grouped publication resolves canonical declarations/values |
 | `P1-CV-37` | prelude surface | 29, 30 | Duration/Timestamp work unqualified; Clock/Instant/Date/clock do not resolve unqualified |
 | `P1-CV-38` | prelude identity | 30 | explicitly imported Duration/Timestamp and prelude names are same declaration identity |
 | `P1-CV-39` | System façade removal | 31 | public `System.clock` no longer resolves; no new wall/date/time getters |
@@ -2199,7 +2199,7 @@ Universe self-compilation is insufficient.
 
 At least one representative ordinary package must:
 
-```phalcom
+```telos
 from time import (
   Date,
   DateTime,
@@ -2313,8 +2313,8 @@ Confirm filters select actual tests.
 Broaden to:
 
 ```text
-full phalcom-semantic
-full phalcom-core
+full telos-semantic
+full telos-core
 larger language corpus
 incremental semantic suites
 optimizer/product suites

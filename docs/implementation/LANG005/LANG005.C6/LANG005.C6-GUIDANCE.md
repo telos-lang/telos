@@ -10,7 +10,7 @@ requires:
   - LANG005.C6.P1-canonical-generic-conformance-evidence-and-runtime-transport-plan.md
 planning_baseline_revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Implementer Guidance — LANG005.C6 Generic Conformance Evidence, Associated Constraint Closure, and Production Iteration Migration
@@ -379,7 +379,7 @@ If an implementation erases one of these distinctions, stop.
 
 ## 7.0 Method-based language model (no free functions)
 
-Phalcom has **no source-level free functions**. All generic executable behavior is method-based (instance methods or class-side methods).
+Telos has **no source-level free functions**. All generic executable behavior is method-based (instance methods or class-side methods).
 Generic constraints on callables belong to methods and compose with `ReceiverSpecialization` and owner-level generic contracts.
 
 ## 7.1 Relation spellings
@@ -395,7 +395,7 @@ Do not overload one relation as another.
 
 ## 7.2 Direct conformance
 
-```phalcom
+```telos
 where T |= Printable
 where T |= Converts<A, B>
 ```
@@ -416,7 +416,7 @@ BoundOnGenericParameter(parameter, trait)
 
 ## 7.3 Same-subject conjunction
 
-```phalcom
+```telos
 where T |= Printable + Hashable
 ```
 
@@ -430,7 +430,7 @@ Equivalent source order/grouping must have equivalent semantic identity.
 
 Generic parameter lists introduce parameters:
 
-```phalcom
+```telos
 <T, U, F>
 ```
 
@@ -438,7 +438,7 @@ They are not the conformance-bound syntax.
 
 Do not introduce Rust-style:
 
-```phalcom
+```telos
 <T: Printable>
 ```
 
@@ -446,7 +446,7 @@ Do not introduce Rust-style:
 
 Normative where-clause kind syntax is conceptually:
 
-```phalcom
+```telos
 where F: (Type) -> Type
 ```
 
@@ -479,13 +479,13 @@ Never use `.` for an associated type.
 
 General equality:
 
-```phalcom
+```telos
 T::Item == A
 ```
 
 Associated specialization within a trait application:
 
-```phalcom
+```telos
 T |= Iterator<Item = A>
 ```
 
@@ -603,7 +603,7 @@ exact source witness identity
 
 for:
 
-```phalcom
+```telos
 where T |= Trait
 ```
 
@@ -658,13 +658,13 @@ P3 may later add conditional/nested recursion to the same proof framework.
 
 Under:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
 a send:
 
-```phalcom
+```telos
 value.print
 ```
 
@@ -718,7 +718,7 @@ Do not make direct conformance a unification relation in P1.
 
 A bounded generic caller may forward evidence:
 
-```phalcom
+```telos
 class Renderer {
   inner<T>(_ value: T) -> String
       where T |= Printable
@@ -748,7 +748,7 @@ A runtime evidence slot is not identified by `TraitRequirementId` alone.
 
 Example:
 
-```phalcom
+```telos
 class Combiner {
   both<T, U>(_ left: T, _ right: U)
       where
@@ -884,13 +884,13 @@ Semantic product identity must follow canonical meaning.
 
 Source presentation changes such as:
 
-```phalcom
+```telos
 where T |= A + B
 ```
 
 to:
 
-```phalcom
+```telos
 where T |= B + A
 ```
 
@@ -925,7 +925,7 @@ P2 extends that authority into generic evidence contexts.
 
 Expected generic forms:
 
-```phalcom
+```telos
 T::Item
 <T as Iterator>::Item
 T |= Iterator<Item = A>
@@ -946,7 +946,7 @@ Never create a second recursive projection normalizer.
 
 Conditional conformance example:
 
-```phalcom
+```telos
 impl<T> Printable for List<T>
     where T |= Printable
 ```
@@ -992,7 +992,7 @@ Do not invent "conditions make overlap legal" or "most specific wins".
 
 C5's concrete/exact reference model is ratified:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>

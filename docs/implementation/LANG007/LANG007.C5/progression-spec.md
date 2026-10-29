@@ -246,7 +246,7 @@ its existing errors; negative strides are an additive Progression API.
 
 Examples, using the proposed API:
 
-```phalcom
+```telos
 let region = Range.new(1, 10, false)
 let walk = region.progression(step: 3)       // 1,4,7
 let reverseWalk = region.progression(step: -3) // 9,6,3

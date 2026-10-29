@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: algebraic-literals-follow-on
 - Task/Gate: T3 source-owned realization capabilities
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `feat/complex-math`
 - Starting revision: `16d79566`
 - Current revision: working tree after generic reification repair
@@ -18,7 +18,7 @@ implementation, and normative trait specification materially conflict.
 
 The proposal requires target-side class-callable capabilities such as:
 
-```phalcom
+```telos
 trait BasisRealizable<B> {
   type Scalar
   @class along(_ coefficient: Self::Scalar, _ basis: B) -> Self
@@ -64,11 +64,11 @@ separate specifications if introduced.
 Relevant current owners:
 
 ```text
-phalcom-ast/src/parser.rs::parse_trait_member
+telos-ast/src/parser.rs::parse_trait_member
     -> BehaviorMember with @class retained as an attribute
-phalcom-semantic/src/traits.rs::build_trait_surface
+telos-semantic/src/traits.rs::build_trait_surface
     -> side = DispatchSide::Instance
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     -> conformance/witness matching includes requirement side
 docs/specs/objects/traits.md
     -> class-side/metatype conformance is a non-feature
@@ -77,7 +77,7 @@ docs/specs/objects/traits.md
 ## 7. Scoped implementation diff
 
 No T3 production capability code was added. The completed neighboring repair is
-the compiler call-entry coordinate closure in `phalcom-core/src/modules/compile.rs`.
+the compiler call-entry coordinate closure in `telos-core/src/modules/compile.rs`.
 
 ## 8. Evidence
 
@@ -147,7 +147,7 @@ getters, and rejects enum class-side trait conformances. `universe.numbers`
 declares `Zero`, `One`, `RealEmbeddable`, and `BasisRealizable`, with direct
 Complex/Quaternion implementations.
 
-Rust `cargo check` passes for `phalcom-semantic` and `phalcom-core`. No
+Rust `cargo check` passes for `telos-semantic` and `telos-core`. No
 source-language acceptance probes or tests were run in this continuation, so
 the source capability declarations and exact runtime evidence remain
 unverified. T4 canonical contextual realization and T5 compiler projection/

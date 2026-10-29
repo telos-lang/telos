@@ -10,7 +10,7 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Base revision: `8d168c0ec9ed0dc6024195bbe98c5875aef44841`
 - C2.P1 through C2.P3 changes are in the shared worktree and not yet committed
@@ -21,21 +21,21 @@ verification: FOCUSED_TESTED
 - C1 established the 174-file inventory and bounded source pilot; parse and
   unlinked-interface results do not imply complete-graph semantic or runtime
   verification.
-- C2.P1 completed documentation/formatting in `functional/validation.ph`.
-- C2.P2 completed documentation/formatting in `functional/either.ph`; its
+- C2.P1 completed documentation/formatting in `functional/validation.telos`.
+- C2.P2 completed documentation/formatting in `functional/either.telos`; its
   focused shadow parser/unlinked-interface check selected one test and passed.
-- C2.P3 completed byte-offset documentation in `scalar/string_index.ph`,
+- C2.P3 completed byte-offset documentation in `scalar/string_index.telos`,
   checked against `docs/specs/text.md` §2.
 
 ## Inherited architecture and boundaries
 
 - Shadow Universe remains non-production. Do not change provider/bootstrap,
   native registration, compiler, VM, or production source ownership.
-- Preserve active MODL001 P4 work in `phalcom-semantic/src/session.rs`,
+- Preserve active MODL001 P4 work in `telos-semantic/src/session.rs`,
   `workspace.rs`, `tests/semantic/integration/resolver.rs`, and its untracked
   handoff. Do not stage or commit those files as UNIV002.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside these C2 source-quality plans.
+  `concurrency/fiber.telos` outside these C2 source-quality plans.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` for the
   separate MOD5 native/runtime contract audit.
 

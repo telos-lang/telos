@@ -26,7 +26,7 @@ amended by [TDR-0054](../../../decisions/accepted/0054-class-declarations-join-t
 >
 > **One §11 item never landed:** the two invariant tests pinning `sealed_classes`
 > (`key.module == value`, and kernel sealing resolving to the core module). `rg sealed_classes
-> phalcom-core/tests/invariants.rs` returns nothing. Tracked as
+> telos-core/tests/invariants.rs` returns nothing. Tracked as
 > [`class-sealing-followups.md`](../../../deferred/class-sealing-followups.md) item 4.
 
 Unit **A** of two. Unit **B**
@@ -54,10 +54,10 @@ cannot be left behind. Both changes are in [§1](#1-corrections-to-planmd--read-
 | P1 | Four VM tables are name-keyed, VM-global | ✅ holds, **line numbers wrong** | `classes` `vm/mod.rs:107` (plan says :101), `field_layouts` `:157` (:136), `class_parents` `:193` (:172), `sealed_classes` `:215` (:194) |
 | P2 | Bindings are already module-scoped | ✅ holds | `define_global`, `vm/api.rs:128` |
 | P3 | The two-module `Point` bug reproduces | ✅ holds | unchanged since 0065's repro; re-run it as the unit's before/after |
-| P4 | `file = module` (ADR-0045), one import form | ✅ holds | `phalcom-ast/src/parser.rs:511` hard-requires `as` |
+| P4 | `file = module` (ADR-0045), one import form | ✅ holds | `telos-ast/src/parser.rs:511` hard-requires `as` |
 | P5 | Two runtime readers of `vm.classes` | ✅ holds | `dispatch.rs:768` (reopen fallback, unit B deletes), `dispatch.rs:885` (`SuperSend`) |
 | P6 | `sealed_classes` ownership carries no conflict — bootstrap's `m` and the compiler's `self.module` are the same handle | ✅ holds, **do not re-derive** | `bootstrap.rs:175` → `run_core_module` → `get_module_from_str` → `api.rs:117` `modules.get(&sym).copied()` |
-| P7 | LSP keeps its own name-keyed index and never resolves `import` | ✅ holds | `ClassMap` `phalcom-lsp/src/index.rs`; `Statement::Import` is a no-op in every walker |
+| P7 | LSP keeps its own name-keyed index and never resolves `import` | ✅ holds | `ClassMap` `telos-lsp/src/index.rs`; `Statement::Import` is a no-op in every walker |
 | P8 | ~40 call sites | ❌ **wrong — 62 across the four tables**, plus the additions in §1.2/§1.3 | full census, §1.1 |
 
 ---
@@ -76,9 +76,9 @@ Full workspace census (production + tests + benches + fuzz + tools):
 | `sealed_classes` | 12 | `vm/` 7 · `compiler/` 5 |
 | **total** | **62** | |
 
-**Zero sites in `phalcom-repl`, `phalcom-lsp`, `fuzz/`, `benchmarks/`, `phalcom-core/bin/`.**
-The LSP work in §8 is therefore *entirely independent* of the VM work — `phalcom-lsp` has no
-`phalcom-core` dependency at all, deliberately (ADR-0056 §2, stated in its `Cargo.toml`). Order
+**Zero sites in `telos-repl`, `telos-lsp`, `fuzz/`, `benchmarks/`, `telos-core/bin/`.**
+The LSP work in §8 is therefore *entirely independent* of the VM work — `telos-lsp` has no
+`telos-core` dependency at all, deliberately (ADR-0056 §2, stated in its `Cargo.toml`). Order
 the two halves however is convenient; they cannot conflict.
 
 > **A grep for `classes` overcounts by 15×.** `vm.universe.classes` is a `CoreClasses` *struct*
@@ -167,12 +167,12 @@ that stays true.
 
 Verified negative, and worth recording because three sites look like hits and are not:
 
-- `phalcom-core/bin/gen-core-table/main.rs:61,405` emits a `"classes"` JSON object — from its
-  **own** `BTreeMap` scraped textually out of `core.ph` and `primitive/*.rs`. It never
+- `telos-core/bin/gen-core-table/main.rs:61,405` emits a `"classes"` JSON object — from its
+  **own** `BTreeMap` scraped textually out of `core.telos` and `primitive/*.rs`. It never
   constructs a `VM`. Unaffected.
-- `phalcom-lsp/src/index.rs` / `core_table.rs` keep an independent `String`-keyed index. VM-free
+- `telos-lsp/src/index.rs` / `core_table.rs` keep an independent `String`-keyed index. VM-free
   by design. §8 changes it for its own reasons, not because of the re-key.
-- `bin/phalcom/disasm.rs` prints chunk constants and instructions only.
+- `bin/telos/disasm.rs` prints chunk constants and instructions only.
 
 No `impl Debug for VM`, no `serde`, no `insta` snapshot over any of the six. **There is no
 golden-output blast radius in this unit** — a stdout diff means a real behavior change, not a
@@ -341,7 +341,7 @@ let (resolved_module, slot) = match self.heap.module(module_id).slot_of(name_sym
 Two facts make own-module-then-core the **complete** resolution space, not a heuristic:
 
 1. **A superclass can only ever be a bare identifier.** `SuperclassRef { name: String, range }`
-   (`phalcom-ast/src/ast.rs:185-190`), parsed by a single `expect_identifier`
+   (`telos-ast/src/ast.rs:185-190`), parsed by a single `expect_identifier`
    (`parser.rs:911-914`). `class Sub is P.Point` is a **parse error** today ("expected
    `{`"). There is no qualified form to resolve.
 2. **The compiler performs no binding resolution at all.** `expr.rs:242-251`: not-a-local,
@@ -357,7 +357,7 @@ Add one helper, used **only** at `:384`/`:386`:
 /// Mirrors the runtime global-resolution order (`vm/dispatch.rs`,
 /// `Bytecode::GetGlobal`): the compiling module first, then the core
 /// module. A superclass is always a bare identifier
-/// (`phalcom_ast::ast::SuperclassRef`), so those two are the complete
+/// (`telos_ast::ast::SuperclassRef`), so those two are the complete
 /// resolution space.
 ///
 /// **Not** for the class being declared — see
@@ -448,8 +448,8 @@ The two internal `create_single_class` calls (`api.rs:59,62`) thread it through;
 **Bootstrap sites.** `add_class!` (`bootstrap.rs:187`) and the `None` row (`:266`) run inside
 `install_core`, where the core module handle `m` is a local (`:175`). Thread `m` explicitly at
 each — do **not** add a `VM::current_module` field or default to "the first module". P6 already
-proves `m` is the same handle the compiler holds while compiling `core.ph`, so the rows bootstrap
-writes and the rows `core.ph` completes land under the identical key. That equality is the whole
+proves `m` is the same handle the compiler holds while compiling `core.telos`, so the rows bootstrap
+writes and the rows `core.telos` completes land under the identical key. That equality is the whole
 reason stub completion keeps working; it is worth an assertion (§11).
 
 **Test call sites — seven.** Five (`invariants.rs:248,249,250,298,299`) have no module handle.
@@ -526,23 +526,23 @@ name-keyed — leave it.
 
 | Path | Change |
 |---|---|
-| `phalcom-core/src/vm/mod.rs` | `ClassKey` type; six field type changes; six doc-comment rewrites; `ClassLayout.declared_at` |
-| `phalcom-core/src/vm/api.rs` | `create_class`/`create_single_class` module param; inserts at `:76-77` |
-| `phalcom-core/src/vm/bootstrap.rs` | `add_class!` (`:187`), `None` row (`:266`), sealed rows (`:224,229,270`) — all keyed to `m`; the four `HashMap::new()` at `:36,43,46,47` |
-| `phalcom-core/src/vm/gc.rs` | exhaustive destructure (`:55-95`); root iteration `:112-113` |
-| `phalcom-core/src/vm/dispatch.rs` | `Bytecode::Class` arm (`:768,786`) re-keyed **in place** — unit B deletes it; `SuperSend` probe (`:885`) |
-| `phalcom-core/src/compiler/lib/mod.rs` | `current_class: Option<ClassKey>`; `class_key()` helper |
-| `phalcom-core/src/compiler/lib/class_decl.rs` | ~20 sites — the reopen guard, both inserts, superclass reads, sealed check, chain-walks, `current_class` set |
-| `phalcom-core/src/compiler/lib/expr.rs` | `field_layouts` reads at `:258`, `:316` |
-| `phalcom-core/src/compiler/attributes.rs` | `ExpandCtx` borrowed fields (`:61,82`); `class_parents` walks (`:1465,1473,1705,1800`); `sealed_classes` read (`:1678`) |
-| `phalcom-core/tests/invariants.rs` | 11 `classes` reads, 2 `field_layouts` reads, 7 `create_class` calls |
-| `phalcom-core/tests/contracts_metadata.rs` | one `classes` read (`:45`) |
-| `phalcom-lsp/src/index.rs` | `ClassMap`/`ClassEntry` collapse + 5 inherent methods + 3 pub wrappers + insert/remove |
-| `phalcom-lsp/src/completion.rs` | `collect_class_members` signature + 3 call sites |
+| `telos-core/src/vm/mod.rs` | `ClassKey` type; six field type changes; six doc-comment rewrites; `ClassLayout.declared_at` |
+| `telos-core/src/vm/api.rs` | `create_class`/`create_single_class` module param; inserts at `:76-77` |
+| `telos-core/src/vm/bootstrap.rs` | `add_class!` (`:187`), `None` row (`:266`), sealed rows (`:224,229,270`) — all keyed to `m`; the four `HashMap::new()` at `:36,43,46,47` |
+| `telos-core/src/vm/gc.rs` | exhaustive destructure (`:55-95`); root iteration `:112-113` |
+| `telos-core/src/vm/dispatch.rs` | `Bytecode::Class` arm (`:768,786`) re-keyed **in place** — unit B deletes it; `SuperSend` probe (`:885`) |
+| `telos-core/src/compiler/lib/mod.rs` | `current_class: Option<ClassKey>`; `class_key()` helper |
+| `telos-core/src/compiler/lib/class_decl.rs` | ~20 sites — the reopen guard, both inserts, superclass reads, sealed check, chain-walks, `current_class` set |
+| `telos-core/src/compiler/lib/expr.rs` | `field_layouts` reads at `:258`, `:316` |
+| `telos-core/src/compiler/attributes.rs` | `ExpandCtx` borrowed fields (`:61,82`); `class_parents` walks (`:1465,1473,1705,1800`); `sealed_classes` read (`:1678`) |
+| `telos-core/tests/invariants.rs` | 11 `classes` reads, 2 `field_layouts` reads, 7 `create_class` calls |
+| `telos-core/tests/contracts_metadata.rs` | one `classes` read (`:45`) |
+| `telos-lsp/src/index.rs` | `ClassMap`/`ClassEntry` collapse + 5 inherent methods + 3 pub wrappers + insert/remove |
+| `telos-lsp/src/completion.rs` | `collect_class_members` signature + 3 call sites |
 
-**Not** in the write-set: `phalcom-core/core/core.ph` (this unit does not touch it — no conflict
-with any `.ph`-editing unit in either order), `core_table.rs`, `hover.rs`, `backend.rs` beyond
-threading one `uri`, `phalcom-repl`, `fuzz/`, `benchmarks/`.
+**Not** in the write-set: `telos-core/core/core.telos` (this unit does not touch it — no conflict
+with any `.telos`-editing unit in either order), `core_table.rs`, `hover.rs`, `backend.rs` beyond
+threading one `uri`, `telos-repl`, `fuzz/`, `benchmarks/`.
 
 ---
 
@@ -576,7 +576,7 @@ in-tree — an in-tree gate hides a partially-staged commit.
 
 **The unit's reason to exist** — positive lane, two modules, same class name, no interaction:
 
-```phalcom
+```telos
 import "modp" as P     // class Point { who => "from modp" }
 import "modq" as Q     // class Point { who => "from modq" }
 System.print(P.Point.new().who)     // from modp
@@ -597,7 +597,7 @@ Further positive lane:
 subclassing a **kernel** class, where the subclass declares its own fields and reads both its own
 and an inherited one:
 
-```phalcom
+```telos
 class Sub is List {
   _tag
   @constructor
@@ -622,7 +622,7 @@ that it compiles.
   `sealed_classes` for `Option`/`Some`/`None` (per `err-plan.md`'s rubric);
 - **`key.module == value` for every `sealed_classes` row** (§1.9) — pins the redundancy so a
   future collapse is mechanical;
-- **bootstrap's `m` and the compiler's `self.module` for `core.ph` are the same handle** (P6) —
+- **bootstrap's `m` and the compiler's `self.module` for `core.telos` are the same handle** (P6) —
   currently a verified-but-unasserted fact, and the fact that makes stub completion work. Assert
   it rather than re-deriving it a third time.
 
@@ -698,5 +698,5 @@ Error fixtures go in the **negative** subdir or the suite reddens.
 Per-step SHAs with `git show --stat`. The two-module reproduction, before and after. Confirmation
 that `./scripts/verify.sh` and `cargo doc --workspace --no-deps` are clean **at each SHA, verified
 in a throwaway worktree**. The LSP test for the two-same-named-classes case, with the pre-fix
-wrong answer quoted. Explicit confirmation that `core.ph` is untouched, that `SuperSend` was
+wrong answer quoted. Explicit confirmation that `core.telos` is untouched, that `SuperSend` was
 re-keyed and **not** optimized, and that no golden `.expected` was re-blessed.

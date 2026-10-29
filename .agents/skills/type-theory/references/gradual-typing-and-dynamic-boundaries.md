@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Phalcom is dynamically executable while gaining optional correctness-participating typing. This reference explains how to add static guarantees without pretending untyped code has precise static types or allowing one permissive sentinel to contaminate all relations.
+Telos is dynamically executable while gaining optional correctness-participating typing. This reference explains how to add static guarantees without pretending untyped code has precise static types or allowing one permissive sentinel to contaminate all relations.
 
 The key design question is not "static or dynamic?" It is:
 
@@ -26,7 +26,7 @@ A value of static type `Any` supports only operations guaranteed for every value
 
 An explicit gradual escape. Specific operations are allowed statically even when not proven; runtime dispatch/checking decides success.
 
-Phalcom's normative core typing design explicitly distinguishes `Dynamic` from ordinary top `Any`.
+Telos's normative core typing design explicitly distinguishes `Dynamic` from ordinary top `Any`.
 
 ### Analysis unknown
 
@@ -34,7 +34,7 @@ The analyzer has insufficient knowledge. This is not necessarily user-denotable 
 
 ### Missing annotation
 
-Source fact: no annotation was written. Current proposed Phalcom type-expression design explicitly preserves missing annotations rather than rewriting them immediately to `Dynamic`, `Any`, or `Object`.
+Source fact: no annotation was written. Current proposed Telos type-expression design explicitly preserves missing annotations rather than rewriting them immediately to `Dynamic`, `Any`, or `Object`.
 
 ### Error recovery
 
@@ -106,7 +106,7 @@ actual Dynamic -> expected String
 
 while recording a runtime cast obligation.
 
-If Phalcom adopts such a relation, name it separately from `<:`. Its result should be richer than boolean because successful gradual acceptance may carry a check/coercion plan.
+If Telos adopts such a relation, name it separately from `<:`. Its result should be richer than boolean because successful gradual acceptance may carry a check/coercion plan.
 
 Conceptual result:
 
@@ -136,7 +136,7 @@ cast_String(v)
 
 Failure should identify boundary and contract, not merely crash later on an unrelated method send.
 
-Phalcom may choose checker-only, typed-runner, or ordinary-runtime enforcement modes. Those modes can share metadata while differing in timing. The exact mode policy belongs in current typing specs.
+Telos may choose checker-only, typed-runner, or ordinary-runtime enforcement modes. Those modes can share metadata while differing in timing. The exact mode policy belongs in current typing specs.
 
 ## 6. Blame
 
@@ -156,7 +156,7 @@ A higher-order contract must check both directions:
 
 Higher-order blame requires wrappers/contracts around callable values, not just one upfront class test.
 
-If Phalcom typed-runner later validates callable contracts, this distinction matters.
+If Telos typed-runner later validates callable contracts, this distinction matters.
 
 ## 7. Gradual guarantee
 
@@ -168,7 +168,7 @@ An ergonomic informal goal might be:
 
 A formal static gradual guarantee relates typing results under precision changes; a dynamic gradual guarantee relates runtime behavior/casts.
 
-Do not claim Phalcom has "the gradual guarantee" without choosing the exact theorem and checking reflection/runtime metadata complications.
+Do not claim Telos has "the gradual guarantee" without choosing the exact theorem and checking reflection/runtime metadata complications.
 
 ## 8. Dynamic sends
 
@@ -206,13 +206,13 @@ Containment strategies:
 - permit operations but mark results dynamically tainted;
 - typed-runner inserts checks at annotated boundaries.
 
-Choose policy deliberately and test annotation economy on real Phalcom code.
+Choose policy deliberately and test annotation economy on real Telos code.
 
 ## 10. Missing annotations are not automatically `Dynamic`
 
 Suppose source:
 
-```phalcom
+```telos
 f(x) { ... }
 ```
 

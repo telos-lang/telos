@@ -43,7 +43,7 @@ The semantic evidence owner **must not be** any of these existing identities/pro
 | `ModuleStaticBindingIndex` | Wrong semantics | Models module **value** bindings and `StaticConstant`/`Runtime`, not dependency phase. |
 | source occurrences | Presentation evidence only | Roles do not distinguish interface use from runtime-value requirements. |
 
-The correct architecture needs a new stable identity in **`phalcom-modules`**, conceptually:
+The correct architecture needs a new stable identity in **`telos-modules`**, conceptually:
 
 ```rust
 pub struct ImportBindingLocalId(pub u32);
@@ -82,7 +82,7 @@ This is the missing stable key P4 requires.
 
 # 2. Why `ImportSiteId` cannot be the phase key
 
-`phalcom-modules/src/identity.rs` defines:
+`telos-modules/src/identity.rs` defines:
 
 ```rust
 pub struct ImportSiteId {
@@ -97,7 +97,7 @@ The interface layer generates one site per `ImportSurface`. A selective import w
 
 The semantic source-index builder confirms the mismatch directly.
 
-In `phalcom-semantic/src/source_index/builder.rs::visit_imports`:
+In `telos-semantic/src/source_index/builder.rs::visit_imports`:
 
 ```text
 selective import statement
@@ -244,7 +244,7 @@ That change fixes a second major architectural defect discovered in this slice.
 
 # 5. `LinkedTypeResolver` currently resolves semantic names through runtime slots
 
-`phalcom-semantic/src/resolver.rs::LinkedTypeResolver` currently owns:
+`telos-semantic/src/resolver.rs::LinkedTypeResolver` currently owns:
 
 ```rust
 linked: Arc<LinkedProgram>
@@ -357,7 +357,7 @@ That would be **wrong**.
 
 The same underlying type resolver is used from semantic contexts with different runtime meanings.
 
-For example, `phalcom-semantic/src/checker/expression.rs` contains the variable-expression path:
+For example, `telos-semantic/src/checker/expression.rs` contains the variable-expression path:
 
 ```rust
 Expr::Var { value, range } => {
@@ -1046,7 +1046,7 @@ The incident correctly states that the missing problem is not merely classificat
 
 The evidence model can now be narrowed substantially:
 
-> **`phalcom-modules` should own stable source-import-binding identity and symbolic target resolution. `phalcom-semantic` should own phase evidence for semantic uses of those exact bindings. Semantic query state must retain that evidence incrementally. A module-level semantic product joins it conservatively, and only that product may drive executable runtime projection.**
+> **`telos-modules` should own stable source-import-binding identity and symbolic target resolution. `telos-semantic` should own phase evidence for semantic uses of those exact bindings. Semantic query state must retain that evidence incrementally. A module-level semantic product joins it conservatively, and only that product may drive executable runtime projection.**
 
 The two most significant newly identified implementation hazards are:
 

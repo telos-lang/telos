@@ -17,7 +17,7 @@ Date: 2026-10-08. This report captures the implementation interruption and subse
 | Item | Current fact |
 |---|---|
 | Branch | `feat/telos-collection-upgrade` |
-| Worktree | `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/telos-collections-upgrade` |
+| Worktree | `/Users/altunhasanli/dev/telos/telos/.worktrees/telos-collections-upgrade` |
 | Original delivered foundation | `e3dfe492 feat(COLL006): advance P3 Vector foundation` |
 | Later observed commit | `e5e4ac20 feat(COLL006): continue P3 sequence construction` |
 | Current inspected HEAD | `298084a4 feat(COLL006): stage sequence products by inference owner` |
@@ -153,7 +153,7 @@ All listed Cargo runs used `RUSTFLAGS='' RUSTC_WRAPPER=''`. No Cargo command was
 | `--test semantic coll006_c1_p3_publication` | 14 passed | Current publication/static-owner focused suite |
 | Partial static Vector owner fixture | Failed before repair | Baseline caller defect confirmed by adviser; no passing rerun |
 | `--test semantic foundations::record_row_inference` | 6 passed | Directly affected row regression suite |
-| `cargo check -p phalcom-semantic -p phalcom-core --all-targets` | Passed | Current semantic/core all-targets compile check |
+| `cargo check -p telos-semantic -p telos-core --all-targets` | Passed | Current semantic/core all-targets compile check |
 | `core_vector` / `core_array` | 8 / 10 passed | Consumer/runtime regressions |
 | `foundations::generic_inference_proof_integrity` | 7 passed, 1 failed | Existing argument-range oracle failure remains open |
 | `foundations::static_constants` | 15 passed, 3 failed | Computed-record-key diagnostics remain outside this slice |
@@ -233,14 +233,14 @@ No new incremental module has been created. Suggested location: `tests/semantic/
 Run Cargo commands serially. Finish S1–S3 first; do not use broad testing as a substitute for the remaining implementation decisions.
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib sequence_publication
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_inference_proof_integrity
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::record_row_inference
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib sequence_publication
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_inference_proof_integrity
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::record_row_inference
 # Run the exact registered incremental selector created by S3.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core --all-targets
 ```
 
 Confirm every filter selects tests. Format only owned changed Rust sections/files and review the scoped diff. Preserve unrelated inherited formatting in `expression.rs`; do not broadly reformat the repository. Record canceled/incomplete results honestly. Update the checkpoint, supplement, parent walkthrough and handoff with the actual final result. Completing this supplement alone does not complete P3.
@@ -265,7 +265,7 @@ Keep arbitrary-precision semantic identity separate from runtime/addressability 
 
 ### Array API detail
 
-Live `phalcom-core/core/universe/src/collections/array.ph` still declares raw reads/replacements with Dynamic and public operations with inferred/untyped element parameters. Existing `at` returns the stored element or None. Changing it directly to T is unsound out of bounds; changing it directly to Option<T> changes in-bounds behavior.
+Live `telos-core/core/universe/src/collections/array.telos` still declares raw reads/replacements with Dynamic and public operations with inferred/untyped element parameters. Existing `at` returns the stored element or None. Changing it directly to T is unsound out of bounds; changing it directly to Option<T> changes in-bounds behavior.
 
 The adviser direction is to preserve `at` as `T | None`, use checked/guarded private T reads for operations that throw on invalid indices, expose `get -> Option<T>`, and type replacement values as T. Check default/callback reads, first/last, iteration and conversion clients as part of that coherent slice. Native storage may remain erased Value; erased storage does not justify Dynamic public operations.
 

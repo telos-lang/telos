@@ -105,15 +105,15 @@ These paths identify the semantic layer that emits or presents each code. They a
 
 | Diagnostic code | Owning semantic area to inspect |
 |---|---|
-| `AnnotationUnresolved` | `phalcom-semantic/src/types/annotation.rs`, declaration/type-member checking, and name/type-member resolution. Inspect the message and referenced declaration for each row; this code includes both missing names and unsupported intrinsic type-member operations. |
-| `AnnotationUnsaturatedConstructor` | `phalcom-semantic/src/types/annotation.rs`; check whether the source omitted type arguments or the intended annotation form is supported. |
-| `ArgumentMismatch`, `CallShapeMismatch` | `phalcom-semantic/src/checker/call.rs`; trace the selected callable signature, argument labels/order, and type terms at the listed source range. |
-| `AssociatedTypeInherentUnsupported` | `phalcom-semantic/src/impls.rs`; check the accepted associated-type rules and the implementation’s inherent type-member handling. |
-| `ConstructorSuperRequired` | `phalcom-semantic/src/checker/body.rs`; compare the constructor’s direct parent and initializer body with the constructor-super rule and existing tests. |
-| `EnumCaseStaticBehaviorUnsupported`, `EnumRequirementMissing` | `phalcom-semantic/src/checker/enum_behavior.rs`, `phalcom-semantic/src/enum_requirements.rs`, and enum conformance handling in `phalcom-semantic/src/impls.rs`. |
-| `GenericInferenceConflict`, `GenericInferenceUnderconstrained` | Call, sequence-literal, static-body, statement, and annotation-elaboration inference paths under `phalcom-semantic/src/checker/`; inspect the constraints at each listed construct. |
-| `ImplConformanceIncomplete` | `phalcom-semantic/src/session.rs` and implementation/conformance publication in `phalcom-semantic/src/impls.rs`; determine whether required evidence is absent or merely not published. |
-| `ReturnMismatch` | `phalcom-semantic/src/checker/body.rs`, `declaration.rs`, or `statement.rs`, according to the listed construct; compare inferred result with the declared contract. |
+| `AnnotationUnresolved` | `telos-semantic/src/types/annotation.rs`, declaration/type-member checking, and name/type-member resolution. Inspect the message and referenced declaration for each row; this code includes both missing names and unsupported intrinsic type-member operations. |
+| `AnnotationUnsaturatedConstructor` | `telos-semantic/src/types/annotation.rs`; check whether the source omitted type arguments or the intended annotation form is supported. |
+| `ArgumentMismatch`, `CallShapeMismatch` | `telos-semantic/src/checker/call.rs`; trace the selected callable signature, argument labels/order, and type terms at the listed source range. |
+| `AssociatedTypeInherentUnsupported` | `telos-semantic/src/impls.rs`; check the accepted associated-type rules and the implementation’s inherent type-member handling. |
+| `ConstructorSuperRequired` | `telos-semantic/src/checker/body.rs`; compare the constructor’s direct parent and initializer body with the constructor-super rule and existing tests. |
+| `EnumCaseStaticBehaviorUnsupported`, `EnumRequirementMissing` | `telos-semantic/src/checker/enum_behavior.rs`, `telos-semantic/src/enum_requirements.rs`, and enum conformance handling in `telos-semantic/src/impls.rs`. |
+| `GenericInferenceConflict`, `GenericInferenceUnderconstrained` | Call, sequence-literal, static-body, statement, and annotation-elaboration inference paths under `telos-semantic/src/checker/`; inspect the constraints at each listed construct. |
+| `ImplConformanceIncomplete` | `telos-semantic/src/session.rs` and implementation/conformance publication in `telos-semantic/src/impls.rs`; determine whether required evidence is absent or merely not published. |
+| `ReturnMismatch` | `telos-semantic/src/checker/body.rs`, `declaration.rs`, or `statement.rs`, according to the listed construct; compare inferred result with the declared contract. |
 
 ## Complete source-located list
 
@@ -121,14 +121,14 @@ Records are ordered by module and byte range. Source ranges are UTF-8 byte offse
 
 ### `universe:callable.family` — 2 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/callable/family.ph`](../../../../phalcom-core/core/universe/src/callable/family.ph)
+Source: [`telos-core/core/universe/src/callable/family.telos`](../../../../telos-core/core/universe/src/callable/family.telos)
 
 - **U001 — `AnnotationUnsaturatedConstructor`**, line 19, bytes `787..791` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 - **U002 — `AnnotationUnresolved`**, line 21, bytes `857..863` on `Method`: unresolved type \`Method\`
 
 ### `universe:concurrency.fiber` — 11 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/concurrency/fiber.ph`](../../../../phalcom-core/core/universe/src/concurrency/fiber.ph)
+Source: [`telos-core/core/universe/src/concurrency/fiber.telos`](../../../../telos-core/core/universe/src/concurrency/fiber.telos)
 
 - **U003 — `GenericInferenceUnderconstrained`**, line 265, bytes `7451..7461` on `List.new()`: generic inference has insufficient value-producing evidence
 - **U004 — `GenericInferenceUnderconstrained`**, line 276, bytes `7683..7693` on `List.new()`: generic inference has insufficient value-producing evidence
@@ -144,7 +144,7 @@ Source: [`phalcom-core/core/universe/src/concurrency/fiber.ph`](../../../../phal
 
 ### `universe:errors.result` — 22 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/errors/result.ph`](../../../../phalcom-core/core/universe/src/errors/result.ph)
+Source: [`telos-core/core/universe/src/errors/result.telos`](../../../../telos-core/core/universe/src/errors/result.telos)
 
 - **U014 — `CallShapeMismatch`**, line 66, bytes `2683..2697` on `ok.call(value)`: unexpected positional argument at position 1
 - **U015 — `CallShapeMismatch`**, line 66, bytes `2683..2697` on `ok.call(value)`: missing required parameter at position 1
@@ -171,19 +171,19 @@ Source: [`phalcom-core/core/universe/src/errors/result.ph`](../../../../phalcom-
 
 ### `universe:errors.unsupported` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/errors/unsupported.ph`](../../../../phalcom-core/core/universe/src/errors/unsupported.ph)
+Source: [`telos-core/core/universe/src/errors/unsupported.telos`](../../../../telos-core/core/universe/src/errors/unsupported.telos)
 
 - **U036 — `ConstructorSuperRequired`**, line 15, bytes `194..441` on `private create() { // _message = "unsupported" // _kind = #unsupported // _cause = None // _displaced = None super.initialize( with: "unsupported", of: #unsupported, from: None, displaced: None ) }`: subclass constructor must begin with an explicit \`super.new(...)\` call
 
 ### `universe:functional.algebra` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/algebra.ph`](../../../../phalcom-core/core/universe/src/functional/algebra.ph)
+Source: [`telos-core/core/universe/src/functional/algebra.telos`](../../../../telos-core/core/universe/src/functional/algebra.telos)
 
 - **U037 — `EnumCaseStaticBehaviorUnsupported`**, line 16, bytes `700..778` on `impl<T> Monoid for Chain<T> { @class empty -> Chain<T> { Chain<T>::Empty } }`: class-side trait requirements are not supported on enum targets
 
 ### `universe:functional.arrow` — 8 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/arrow.ph`](../../../../phalcom-core/core/universe/src/functional/arrow.ph)
+Source: [`telos-core/core/universe/src/functional/arrow.telos`](../../../../telos-core/core/universe/src/functional/arrow.telos)
 
 - **U038 — `AssociatedTypeInherentUnsupported`**, line 13, bytes `545..559` on `type Input = A`: associated type bindings are valid only in conformance implementations
 - **U039 — `AssociatedTypeInherentUnsupported`**, line 13, bytes `545..559` on `type Input = A`: associated type bindings are valid only in conformance implementations
@@ -196,7 +196,7 @@ Source: [`phalcom-core/core/universe/src/functional/arrow.ph`](../../../../phalc
 
 ### `universe:functional.chain` — 12 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/chain.ph`](../../../../phalcom-core/core/universe/src/functional/chain.ph)
+Source: [`telos-core/core/universe/src/functional/chain.telos`](../../../../telos-core/core/universe/src/functional/chain.telos)
 
 - **U046 — `AssociatedTypeInherentUnsupported`**, line 12, bytes `382..398` on `type Element = T`: associated type bindings are valid only in conformance implementations
 - **U047 — `AssociatedTypeInherentUnsupported`**, line 12, bytes `382..398` on `type Element = T`: associated type bindings are valid only in conformance implementations
@@ -213,13 +213,13 @@ Source: [`phalcom-core/core/universe/src/functional/chain.ph`](../../../../phalc
 
 ### `universe:functional.effects` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/effects.ph`](../../../../phalcom-core/core/universe/src/functional/effects.ph)
+Source: [`telos-core/core/universe/src/functional/effects.telos`](../../../../telos-core/core/universe/src/functional/effects.telos)
 
 - **U058 — `AnnotationUnresolved`**, line 59, bytes `2309..2325` on `Effects.traverse`: unresolved type \`Effects\`
 
 ### `universe:functional.fold` — 6 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/fold.ph`](../../../../phalcom-core/core/universe/src/functional/fold.ph)
+Source: [`telos-core/core/universe/src/functional/fold.telos`](../../../../telos-core/core/universe/src/functional/fold.telos)
 
 - **U059 — `AssociatedTypeInherentUnsupported`**, line 13, bytes `634..652` on `type StateType = S`: associated type bindings are valid only in conformance implementations
 - **U060 — `AssociatedTypeInherentUnsupported`**, line 13, bytes `634..652` on `type StateType = S`: associated type bindings are valid only in conformance implementations
@@ -230,13 +230,13 @@ Source: [`phalcom-core/core/universe/src/functional/fold.ph`](../../../../phalco
 
 ### `universe:functional.folds` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/folds.ph`](../../../../phalcom-core/core/universe/src/functional/folds.ph)
+Source: [`telos-core/core/universe/src/functional/folds.telos`](../../../../telos-core/core/universe/src/functional/folds.telos)
 
 - **U065 — `AnnotationUnresolved`**, line 23, bytes `704..717` on `Folds.foldMap`: unresolved type \`Folds\`
 
 ### `universe:functional.higher_kinded` — 38 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/higher_kinded.ph`](../../../../phalcom-core/core/universe/src/functional/higher_kinded.ph)
+Source: [`telos-core/core/universe/src/functional/higher_kinded.telos`](../../../../telos-core/core/universe/src/functional/higher_kinded.telos)
 
 - **U066 — `AssociatedTypeInherentUnsupported`**, line 22, bytes `823..837` on `type Value = T`: associated type bindings are valid only in conformance implementations
 - **U067 — `AssociatedTypeInherentUnsupported`**, line 22, bytes `823..837` on `type Value = T`: associated type bindings are valid only in conformance implementations
@@ -279,13 +279,13 @@ Source: [`phalcom-core/core/universe/src/functional/higher_kinded.ph`](../../../
 
 ### `universe:functional.journal` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/journal.ph`](../../../../phalcom-core/core/universe/src/functional/journal.ph)
+Source: [`telos-core/core/universe/src/functional/journal.telos`](../../../../telos-core/core/universe/src/functional/journal.telos)
 
 - **U104 — `EnumCaseStaticBehaviorUnsupported`**, line 110, bytes `3439..3521` on `impl<T> Monoid for Journal<T> { @class empty -> Journal<T> { Journal<T>::Empty } }`: class-side trait requirements are not supported on enum targets
 
 ### `universe:functional.optics` — 12 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/optics.ph`](../../../../phalcom-core/core/universe/src/functional/optics.ph)
+Source: [`telos-core/core/universe/src/functional/optics.telos`](../../../../telos-core/core/universe/src/functional/optics.telos)
 
 - **U105 — `AssociatedTypeInherentUnsupported`**, line 8, bytes `306..321` on `type Source = S`: associated type bindings are valid only in conformance implementations
 - **U106 — `AssociatedTypeInherentUnsupported`**, line 8, bytes `306..321` on `type Source = S`: associated type bindings are valid only in conformance implementations
@@ -302,13 +302,13 @@ Source: [`phalcom-core/core/universe/src/functional/optics.ph`](../../../../phal
 
 ### `universe:functional.reader` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/reader.ph`](../../../../phalcom-core/core/universe/src/functional/reader.ph)
+Source: [`telos-core/core/universe/src/functional/reader.telos`](../../../../telos-core/core/universe/src/functional/reader.telos)
 
 - **U117 — `GenericInferenceConflict`**, line 18, bytes `704..733` on `|environment| { environment }`: generic argument constraints conflict
 
 ### `universe:functional.reader_result` — 8 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/reader_result.ph`](../../../../phalcom-core/core/universe/src/functional/reader_result.ph)
+Source: [`telos-core/core/universe/src/functional/reader_result.telos`](../../../../telos-core/core/universe/src/functional/reader_result.telos)
 
 - **U118 — `AssociatedTypeInherentUnsupported`**, line 6, bytes `208..228` on `type Environment = R`: associated type bindings are valid only in conformance implementations
 - **U119 — `AssociatedTypeInherentUnsupported`**, line 6, bytes `208..228` on `type Environment = R`: associated type bindings are valid only in conformance implementations
@@ -321,7 +321,7 @@ Source: [`phalcom-core/core/universe/src/functional/reader_result.ph`](../../../
 
 ### `universe:functional.state` — 3 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/state.ph`](../../../../phalcom-core/core/universe/src/functional/state.ph)
+Source: [`telos-core/core/universe/src/functional/state.telos`](../../../../telos-core/core/universe/src/functional/state.telos)
 
 - **U126 — `GenericInferenceConflict`**, line 29, bytes `1077..1082` on `state`: generic argument constraints conflict
 - **U127 — `GenericInferenceConflict`**, line 35, bytes `1291..1293` on `()`: generic argument constraints conflict
@@ -329,7 +329,7 @@ Source: [`phalcom-core/core/universe/src/functional/state.ph`](../../../../phalc
 
 ### `universe:functional.state_result` — 8 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/state_result.ph`](../../../../phalcom-core/core/universe/src/functional/state_result.ph)
+Source: [`telos-core/core/universe/src/functional/state_result.telos`](../../../../telos-core/core/universe/src/functional/state_result.telos)
 
 - **U129 — `AssociatedTypeInherentUnsupported`**, line 11, bytes `472..490` on `type StateType = S`: associated type bindings are valid only in conformance implementations
 - **U130 — `AssociatedTypeInherentUnsupported`**, line 11, bytes `472..490` on `type StateType = S`: associated type bindings are valid only in conformance implementations
@@ -342,7 +342,7 @@ Source: [`phalcom-core/core/universe/src/functional/state_result.ph`](../../../.
 
 ### `universe:functional.writer` — 5 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/functional/writer.ph`](../../../../phalcom-core/core/universe/src/functional/writer.ph)
+Source: [`telos-core/core/universe/src/functional/writer.telos`](../../../../telos-core/core/universe/src/functional/writer.telos)
 
 - **U137 — `AssociatedTypeInherentUnsupported`**, line 8, bytes `250..264` on `type Value = T`: associated type bindings are valid only in conformance implementations
 - **U138 — `AssociatedTypeInherentUnsupported`**, line 8, bytes `250..264` on `type Value = T`: associated type bindings are valid only in conformance implementations
@@ -352,7 +352,7 @@ Source: [`phalcom-core/core/universe/src/functional/writer.ph`](../../../../phal
 
 ### `universe:option.option` — 4 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/option/option.ph`](../../../../phalcom-core/core/universe/src/option/option.ph)
+Source: [`telos-core/core/universe/src/option/option.telos`](../../../../telos-core/core/universe/src/option/option.telos)
 
 - **U142 — `EnumRequirementMissing`**, line 23, bytes `883..899` on `Some(_ value: T)`: enum variant \`Some(_)\` does not implement required method \`match(some,none)\`
 - **U143 — `EnumRequirementMissing`**, line 26, bytes `942..946` on `None`: enum variant \`None\` does not implement required method \`match(some,none)\`
@@ -361,21 +361,21 @@ Source: [`phalcom-core/core/universe/src/option/option.ph`](../../../../phalcom-
 
 ### `universe:reflection.child_module_table` — 2 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/child-module-table.ph`](../../../../phalcom-core/core/universe/src/reflection/child-module-table.ph)
+Source: [`telos-core/core/universe/src/reflection/child-module-table.telos`](../../../../telos-core/core/universe/src/reflection/child-module-table.telos)
 
 - **U146 — `AnnotationUnsaturatedConstructor`**, line 3, bytes `122..126` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 - **U147 — `AnnotationUnresolved`**, line 6, bytes `229..235` on `Module`: unresolved type \`Module\`
 
 ### `universe:reflection.export` — 2 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/export.ph`](../../../../phalcom-core/core/universe/src/reflection/export.ph)
+Source: [`telos-core/core/universe/src/reflection/export.telos`](../../../../telos-core/core/universe/src/reflection/export.telos)
 
 - **U148 — `AnnotationUnresolved`**, line 4, bytes `139..149` on `ExportKind`: unresolved type \`ExportKind\`
 - **U149 — `AnnotationUnresolved`**, line 5, bytes `169..175` on `Module`: unresolved type \`Module\`
 
 ### `universe:reflection.export_table` — 3 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/export-table.ph`](../../../../phalcom-core/core/universe/src/reflection/export-table.ph)
+Source: [`telos-core/core/universe/src/reflection/export-table.telos`](../../../../telos-core/core/universe/src/reflection/export-table.telos)
 
 - **U150 — `AnnotationUnsaturatedConstructor`**, line 3, bytes `114..118` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 - **U151 — `AnnotationUnsaturatedConstructor`**, line 4, bytes `136..140` on `List`: type constructor requires type arguments and cannot be used directly as a value type
@@ -383,13 +383,13 @@ Source: [`phalcom-core/core/universe/src/reflection/export-table.ph`](../../../.
 
 ### `universe:reflection.message` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/message.ph`](../../../../phalcom-core/core/universe/src/reflection/message.ph)
+Source: [`telos-core/core/universe/src/reflection/message.telos`](../../../../telos-core/core/universe/src/reflection/message.telos)
 
 - **U153 — `AnnotationUnsaturatedConstructor`**, line 5, bytes `158..162` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 
 ### `universe:reflection.module` — 15 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/module.ph`](../../../../phalcom-core/core/universe/src/reflection/module.ph)
+Source: [`telos-core/core/universe/src/reflection/module.telos`](../../../../telos-core/core/universe/src/reflection/module.telos)
 
 - **U154 — `AnnotationUnresolved`**, line 5, bytes `182..189` on `Message`: unresolved type \`Message\`
 - **U155 — `AnnotationUnresolved`**, line 8, bytes `275..282` on `Package`: unresolved type \`Package\`
@@ -409,25 +409,25 @@ Source: [`phalcom-core/core/universe/src/reflection/module.ph`](../../../../phal
 
 ### `universe:reflection.module_dependency` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/module-dependency.ph`](../../../../phalcom-core/core/universe/src/reflection/module-dependency.ph)
+Source: [`telos-core/core/universe/src/reflection/module-dependency.telos`](../../../../telos-core/core/universe/src/reflection/module-dependency.telos)
 
 - **U169 — `AnnotationUnresolved`**, line 3, bytes `117..123` on `Module`: unresolved type \`Module\`
 
 ### `universe:reflection.module_identity` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/module-identity.ph`](../../../../phalcom-core/core/universe/src/reflection/module-identity.ph)
+Source: [`telos-core/core/universe/src/reflection/module-identity.telos`](../../../../telos-core/core/universe/src/reflection/module-identity.telos)
 
 - **U170 — `AnnotationUnresolved`**, line 3, bytes `107..110` on `Uri`: unresolved type \`Uri\`
 
 ### `universe:reflection.package_author` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/package-author.ph`](../../../../phalcom-core/core/universe/src/reflection/package-author.ph)
+Source: [`telos-core/core/universe/src/reflection/package-author.telos`](../../../../telos-core/core/universe/src/reflection/package-author.telos)
 
 - **U171 — `AnnotationUnresolved`**, line 5, bytes `163..166` on `Uri`: unresolved type \`Uri\`
 
 ### `universe:reflection.package_info` — 5 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/package-info.ph`](../../../../phalcom-core/core/universe/src/reflection/package-info.ph)
+Source: [`telos-core/core/universe/src/reflection/package-info.telos`](../../../../telos-core/core/universe/src/reflection/package-info.telos)
 
 - **U172 — `AnnotationUnsaturatedConstructor`**, line 6, bytes `191..195` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 - **U173 — `AnnotationUnresolved`**, line 9, bytes `275..278` on `Uri`: unresolved type \`Uri\`
@@ -437,7 +437,7 @@ Source: [`phalcom-core/core/universe/src/reflection/package-info.ph`](../../../.
 
 ### `universe:reflection.package_object` — 3 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/package-object.ph`](../../../../phalcom-core/core/universe/src/reflection/package-object.ph)
+Source: [`telos-core/core/universe/src/reflection/package-object.telos`](../../../../telos-core/core/universe/src/reflection/package-object.telos)
 
 - **U177 — `AnnotationUnresolved`**, line 8, bytes `258..269` on `PackageInfo`: unresolved type \`PackageInfo\`
 - **U178 — `AnnotationUnresolved`**, line 9, bytes `291..307` on `ChildModuleTable`: unresolved type \`ChildModuleTable\`
@@ -445,13 +445,13 @@ Source: [`phalcom-core/core/universe/src/reflection/package-object.ph`](../../..
 
 ### `universe:reflection.package_requirement` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/package-requirement.ph`](../../../../phalcom-core/core/universe/src/reflection/package-requirement.ph)
+Source: [`telos-core/core/universe/src/reflection/package-requirement.telos`](../../../../telos-core/core/universe/src/reflection/package-requirement.telos)
 
 - **U180 — `AnnotationUnresolved`**, line 4, bytes `159..170` on `PackageInfo`: unresolved type \`PackageInfo\`
 
 ### `universe:reflection.project` — 5 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/project.ph`](../../../../phalcom-core/core/universe/src/reflection/project.ph)
+Source: [`telos-core/core/universe/src/reflection/project.telos`](../../../../telos-core/core/universe/src/reflection/project.telos)
 
 - **U181 — `AnnotationUnresolved`**, line 5, bytes `172..187` on `ProjectManifest`: unresolved type \`ProjectManifest\`
 - **U182 — `AnnotationUnresolved`**, line 6, bytes `212..219` on `Package`: unresolved type \`Package\`
@@ -461,7 +461,7 @@ Source: [`phalcom-core/core/universe/src/reflection/project.ph`](../../../../pha
 
 ### `universe:reflection.project_manifest` — 6 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/project-manifest.ph`](../../../../phalcom-core/core/universe/src/reflection/project-manifest.ph)
+Source: [`telos-core/core/universe/src/reflection/project-manifest.telos`](../../../../telos-core/core/universe/src/reflection/project-manifest.telos)
 
 - **U186 — `AnnotationUnsaturatedConstructor`**, line 6, bytes `215..219` on `List`: type constructor requires type arguments and cannot be used directly as a value type
 - **U187 — `AnnotationUnresolved`**, line 9, bytes `299..302` on `Uri`: unresolved type \`Uri\`
@@ -472,7 +472,7 @@ Source: [`phalcom-core/core/universe/src/reflection/project-manifest.ph`](../../
 
 ### `universe:reflection.resolved_project_dependency` — 4 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/resolved-project-dependency.ph`](../../../../phalcom-core/core/universe/src/reflection/resolved-project-dependency.ph)
+Source: [`telos-core/core/universe/src/reflection/resolved-project-dependency.telos`](../../../../telos-core/core/universe/src/reflection/resolved-project-dependency.telos)
 
 - **U192 — `AnnotationUnresolved`**, line 4, bytes `177..195` on `PackageRequirement`: unresolved type \`PackageRequirement\`
 - **U193 — `AnnotationUnresolved`**, line 5, bytes `220..231` on `PackageInfo`: unresolved type \`PackageInfo\`
@@ -481,13 +481,13 @@ Source: [`phalcom-core/core/universe/src/reflection/resolved-project-dependency.
 
 ### `universe:reflection.structural` — 1 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/reflection/structural.ph`](../../../../phalcom-core/core/universe/src/reflection/structural.ph)
+Source: [`telos-core/core/universe/src/reflection/structural.telos`](../../../../telos-core/core/universe/src/reflection/structural.telos)
 
 - **U196 — `AnnotationUnresolved`**, line 92, bytes `1952..1958` on `Lookup`: no intrinsic type-member operation is defined for \`UnorderedShape\`::\`Lookup\`
 
 ### `universe:text.errors` — 11 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/text/errors.ph`](../../../../phalcom-core/core/universe/src/text/errors.ph)
+Source: [`telos-core/core/universe/src/text/errors.telos`](../../../../telos-core/core/universe/src/text/errors.telos)
 
 - **U197 — `ConstructorSuperRequired`**, line 7, bytes `159..268` on `new(validUpTo: Int, errorLength: Option<Int>) { _validUpTo = validUpTo _errorLength = errorLength }`: subclass constructor must begin with an explicit \`super.new(...)\` call
 - **U198 — `ConstructorSuperRequired`**, line 13, bytes `287..400` on `new(_ validUpTo: Int, _ errorLength: Option<Int>) { _validUpTo = validUpTo _errorLength = errorLength }`: subclass constructor must begin with an explicit \`super.new(...)\` call
@@ -503,14 +503,14 @@ Source: [`phalcom-core/core/universe/src/text/errors.ph`](../../../../phalcom-co
 
 ### `universe:time.calendar.datetime` — 2 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/time/calendar/datetime.ph`](../../../../phalcom-core/core/universe/src/time/calendar/datetime.ph)
+Source: [`telos-core/core/universe/src/time/calendar/datetime.telos`](../../../../telos-core/core/universe/src/time/calendar/datetime.telos)
 
 - **U208 — `ArgumentMismatch`**, line 22, bytes `739..763` on `text.slice(0, separator)`: argument at position 1 does not match expected parameter type \`text\`
 - **U209 — `ArgumentMismatch`**, line 22, bytes `777..813` on `text.slice(separator + 1, text.size)`: argument at position 1 does not match expected parameter type \`text\`
 
 ### `universe:time.calendar.period` — 2 diagnostic(s)
 
-Source: [`phalcom-core/core/universe/src/time/calendar/period.ph`](../../../../phalcom-core/core/universe/src/time/calendar/period.ph)
+Source: [`telos-core/core/universe/src/time/calendar/period.telos`](../../../../telos-core/core/universe/src/time/calendar/period.telos)
 
 - **U210 — `ArgumentMismatch`**, line 35, bytes `879..888` on `monthText`: argument at position 1 does not match expected parameter type \`text\`
 - **U211 — `ArgumentMismatch`**, line 35, bytes `911..918` on `dayText`: argument at position 1 does not match expected parameter type \`text\`

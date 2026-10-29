@@ -21,10 +21,10 @@ The implementation is in commit `72c73cfe0` (`feat(artifact): project package ro
 
 ## Verification
 
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib publishing_identity_overrides_only_its_project_in_both_fingerprint_modes -- --nocapture`: PASS, 1 selected test (EXP-T1).
-- `RUSTFLAGS='' cargo test -p phalcom-core --lib package_identity::tests -- --nocapture`: PASS, 2 tests (EXP-T2: package fingerprint inputs and path-free source digest behavior).
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib package_owned_identity_tests -- --nocapture`: PASS, 1 test (EXP-T3). It exports a package-owned callable-signature row and a nonempty query root with a Package owner.
-- `RUSTFLAGS='' cargo run -p phalcom-core --example artifact_baseline_digests`: PASS. VER-R1 section digests match the recorded baseline:
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib publishing_identity_overrides_only_its_project_in_both_fingerprint_modes -- --nocapture`: PASS, 1 selected test (EXP-T1).
+- `RUSTFLAGS='' cargo test -p telos-core --lib package_identity::tests -- --nocapture`: PASS, 2 tests (EXP-T2: package fingerprint inputs and path-free source digest behavior).
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib package_owned_identity_tests -- --nocapture`: PASS, 1 test (EXP-T3). It exports a package-owned callable-signature row and a nonempty query root with a Package owner.
+- `RUSTFLAGS='' cargo run -p telos-core --example artifact_baseline_digests`: PASS. VER-R1 section digests match the recorded baseline:
 
   ```text
   interface_digest=b52fd6ec5264e5383aea16b3cfda4f0bb1cf80974fbd8e0c9b40b3e49fffa3ed

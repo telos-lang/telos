@@ -3,7 +3,7 @@
 ## 1. Execution boundary
 
 - Plan: `PERF003.C2.P4` ("Profile/Root-Driven Metadata Reachability Architecture").
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`.
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`.
 - Branch: `perf/universe-characterization`.
 - Plan status: `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`.
 - Durable authority: `CHECKPOINT.md` and `PERF003.C2.P4-walkthrough.md`.
@@ -22,7 +22,7 @@
    - Canonical Universe entities (`module_id.project.is_universe()`) are elided from ordinary user bundles by reachability traversal.
 
 3. **Schema v13 & Contextual Legacy Normalization (`P4.PR-B`)**:
-   - Schema version 13 in `phalcom-type-meta` supports heterogeneous `RecordKeyRef` (`Symbol`, `String`, `Int`, `Bool`) and explicit remainder key/value types in global, scoped, and row forms.
+   - Schema version 13 in `telos-type-meta` supports heterogeneous `RecordKeyRef` (`Symbol`, `String`, `Int`, `Bool`) and explicit remainder key/value types in global, scoped, and row forms.
    - `legacy_record.rs`: Contextual decoding for pre-v13 metadata inserts canonical Symbol nodes, relocates references, validates, and tags legacy fingerprints (`legacy_fingerprint_schema_version = Some(12)`).
    - Export fingerprints incorporate field key bytes and remainder domain fingerprints.
    - Runtime models (`typing::identity`, `typing::inspect`, `typing::environment`, `typing::overlay`) retain heterogeneous keys and remainder domains.
@@ -41,18 +41,18 @@
 
 ## 3. Verification Evidence Summary
 
-- `cargo test -p phalcom-type-meta --test schema_compat`: PASS (23 passed, 0.01 s).
-- `cargo test -p phalcom-core --lib typing::`: PASS (13 passed, 0.00 s).
-- `cargo test -p phalcom-semantic --lib metadata::reachability::tests`: PASS (4 passed, 0.03 s).
-- `cargo test -p phalcom-semantic --test semantic record_metadata_`: PASS (4 passed, 0.01 s).
-- `cargo test -p phalcom-semantic --test semantic retained_public_fixed_fields_alias_keeps_heterogeneous_remainder`: PASS (1 passed, 0.00 s).
-- `cargo test -p phalcom-core --lib modules::canonical_universe::tests`: PASS (6 passed, 41.09 s).
-- `cargo test -p phalcom-core --lib modules::compile::tests`: PASS (3 passed, 40.36 s).
-- `cargo test -p phalcom-core --lib modules::materialize::tests`: PASS (1 passed, 0.00 s).
-- `cargo test -p phalcom-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail`: PASS (1 passed, 0.01 s).
-- `cargo check -p phalcom-core --features perf-observability`: PASS (clean).
-- `cargo check -p phalcom-semantic`: PASS (clean).
-- `cargo fmt --package phalcom-type-meta -- --check`: PASS (clean).
+- `cargo test -p telos-type-meta --test schema_compat`: PASS (23 passed, 0.01 s).
+- `cargo test -p telos-core --lib typing::`: PASS (13 passed, 0.00 s).
+- `cargo test -p telos-semantic --lib metadata::reachability::tests`: PASS (4 passed, 0.03 s).
+- `cargo test -p telos-semantic --test semantic record_metadata_`: PASS (4 passed, 0.01 s).
+- `cargo test -p telos-semantic --test semantic retained_public_fixed_fields_alias_keeps_heterogeneous_remainder`: PASS (1 passed, 0.00 s).
+- `cargo test -p telos-core --lib modules::canonical_universe::tests`: PASS (6 passed, 41.09 s).
+- `cargo test -p telos-core --lib modules::compile::tests`: PASS (3 passed, 40.36 s).
+- `cargo test -p telos-core --lib modules::materialize::tests`: PASS (1 passed, 0.00 s).
+- `cargo test -p telos-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail`: PASS (1 passed, 0.01 s).
+- `cargo check -p telos-core --features perf-observability`: PASS (clean).
+- `cargo check -p telos-semantic`: PASS (clean).
+- `cargo fmt --package telos-type-meta -- --check`: PASS (clean).
 - `git diff --check`: PASS (clean).
 
 ## 4. Takeover Guidance for Next Plan

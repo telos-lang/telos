@@ -5,9 +5,9 @@
 > This immutable snapshot preserves the source excerpts used by the compiled concept articles. Program metadata is lifecycle evidence, not proof that proposed work is implemented.
 
 --- docs/spec/semantic-analyzer/README.md ---
-# Phalcom Semantic Analyzer Specification
+# Telos Semantic Analyzer Specification
 
-This directory is the normative contract for Phalcom's compiler-owned semantic analyzer.
+This directory is the normative contract for Telos's compiler-owned semantic analyzer.
 
 It defines semantic products, authority, identities, analysis transformations, incrementality, publication, and consumer behavior. It does not freeze incidental Rust mechanics such as field order, helper names, local loop structure, or container choice.
 
@@ -102,20 +102,20 @@ Use all applicable layers:
 
 
 --- docs/spec/semantic-analyzer/01-semantic-analysis-model.md ---
-# Phalcom Semantic Analyzer Specification
+# Telos Semantic Analyzer Specification
 ## 01 — Semantic Analysis Model
 
 **Status:** Normative semantic-analyzer specification.
 
 **Purpose:** Define the analyzer-wide semantic machine: the products it computes, the authority and ownership boundaries between subsystems, the internal information-flow model, and the externally observable behavior that all subsystem implementations must preserve.
 
-**Scope:** This document specifies the conceptual implementation model and externally observable contract of Phalcom's compiler-owned semantic analyzer. It is intentionally more concrete than the language-level typing specification and intentionally less concrete than the Rust source. It defines what semantic information exists, which subsystem owns it, how it flows through analysis, and what consumers may rely on.
+**Scope:** This document specifies the conceptual implementation model and externally observable contract of Telos's compiler-owned semantic analyzer. It is intentionally more concrete than the language-level typing specification and intentionally less concrete than the Rust source. It defines what semantic information exists, which subsystem owns it, how it flows through analysis, and what consumers may rely on.
 
 ---
 
 ## 1. Purpose of the semantic analyzer
 
-Phalcom's semantic analyzer is not merely an accept/reject type checker. It is the compiler-owned system that interprets source programs into a persistent semantic model that can be consumed by compilation, diagnostics, explanation, semantic tooling, and later advisory analysis. Its central responsibility is to preserve the distinction between facts that have been established, assumptions supplied by language contracts, contextual constraints, contradictions, dynamic boundaries, incomplete analysis, and invalidity.
+Telos's semantic analyzer is not merely an accept/reject type checker. It is the compiler-owned system that interprets source programs into a persistent semantic model that can be consumed by compilation, diagnostics, explanation, semantic tooling, and later advisory analysis. Its central responsibility is to preserve the distinction between facts that have been established, assumptions supplied by language contracts, contextual constraints, contradictions, dynamic boundaries, incomplete analysis, and invalidity.
 
 The analyzer therefore answers several different questions at once:
 
@@ -188,7 +188,7 @@ The workspace/snapshot layer publishes these products without changing their sem
 
 ## 3. Formal analysis and advisory analysis
 
-Phalcom distinguishes compiler-owned **formal semantic knowledge** from advisory observations or heuristics.
+Telos distinguishes compiler-owned **formal semantic knowledge** from advisory observations or heuristics.
 
 Formal knowledge is eligible to participate in hard semantic judgments such as assignability, binding-contract validation, return checking, generic constraints, and compiler acceptance. Advisory information is observational. It may improve presentation or offer a more specific runtime-shape hypothesis, but it cannot become formal evidence merely because it agrees with a likely runtime shape.
 
@@ -199,7 +199,7 @@ source/module state + language semantics
         ↓
 
 --- docs/spec/semantic-analyzer/09-semantic-products-incrementality-and-fingerprints.md ---
-# Phalcom Semantic Analyzer Specification
+# Telos Semantic Analyzer Specification
 ## 09 — Semantic Products, Incrementality, and Fingerprints
 
 **Status:** Normative semantic-analyzer specification.
@@ -296,7 +296,7 @@ advisory products
 ```
 
 --- docs/spec/semantic-analyzer/10-semantic-identity-source-sites-and-attachments.md ---
-# Phalcom Semantic Analyzer Specification
+# Telos Semantic Analyzer Specification
 ## 10 — Semantic Identity, Source Sites, and Attachments
 
 **Status:** Normative semantic-analyzer specification.
@@ -393,7 +393,7 @@ diagnostic-owning judgment  -> DiagnosticCauseId
 semantic fact               -> ExplanationId, where explanation is published
 
 --- docs/spec/semantic-analyzer/11-advisory-analysis-and-authority.md ---
-# Phalcom Semantic Analyzer Specification
+# Telos Semantic Analyzer Specification
 ## 11 — Advisory Analysis and Authority
 
 **Status:** Normative semantic-analyzer specification.

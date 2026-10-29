@@ -25,13 +25,13 @@ Deliverables:
 3. main.rs: replace hardcoded LevelFilter::OFF (main.rs:15) with filter built from --trace
    (OFF when absent). vm-trace cfg feature STAYS; --trace=dispatch without it → one warning
    naming the feature. Delete #![allow(warnings)] (main.rs:1), rustdoc the bin.
-4. Recursive disasm (bin/phalcom/disasm.rs): walk constants for closures, indent nesting,
+4. Recursive disasm (bin/telos/disasm.rs): walk constants for closures, indent nesting,
    headers name/slots/upvalues, constants resolved readable, line N via Chunk::span_at (T1 —
    if T1 not landed yet, add a local accessor and note it), Invoke operands in selector shape,
    Closure captures annotation, fused superinstructions render fusion + shadowed slot
    (dispatch.rs:538-543 context).
-Write-set: phalcom-core/src/vm/dispatch.rs (trace events only — COORDINATE with any holder),
-phalcom-core/bin/phalcom/main.rs, cli.rs, disasm.rs, phalcom-core/tests/**.
+Write-set: telos-core/src/vm/dispatch.rs (trace events only — COORDINATE with any holder),
+telos-core/bin/telos/main.rs, cli.rs, disasm.rs, telos-core/tests/**.
 Tests: JSON trace fixtures (field-assert, not byte-assert) on a small fiber program; disasm
 golden on nested-closure program (structure lane); negative-control.
 Gate + GIT rules + rustdoc: same as T5 above.

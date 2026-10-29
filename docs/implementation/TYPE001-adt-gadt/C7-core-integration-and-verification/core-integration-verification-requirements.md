@@ -1,10 +1,10 @@
-# Phalcom ADT/GADT + Associated Lookup
+# Telos ADT/GADT + Associated Lookup
 ## Part 06 — Core Integration, Migration, Reflection, Tooling Completion, and Final Verification
 ### Requirements Analysis
 
 **Status:** Requirements analysis / ratified-decision consolidation  
 **Series:** ADT/GADT + Associated Lookup, Part 6 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Repository branch inspected:** `feat/adts`  
 **Repository commit inspected:** `26166385f9c1bf35f6e9eb969385fc8a162f2f56`  
 **Commit subject:** `ci: apply and verify ordered match orchestration`  
@@ -15,22 +15,22 @@
 
 # 1. Purpose
 
-Parts 01–05 establish Phalcom's ADT/GADT/associated-family language model and executable elimination semantics. Part 06 is the convergence phase: it removes remaining transitional exceptions, makes core sum types participate in the same semantic model as user declarations, completes reflection and source tooling over the semantic products, proves cross-module/incremental stability, synchronizes documentation, and deletes obsolete architecture.
+Parts 01–05 establish Telos's ADT/GADT/associated-family language model and executable elimination semantics. Part 06 is the convergence phase: it removes remaining transitional exceptions, makes core sum types participate in the same semantic model as user declarations, completes reflection and source tooling over the semantic products, proves cross-module/incremental stability, synchronizes documentation, and deletes obsolete architecture.
 
 Part 06 is not another semantic redesign phase. In particular, it must preserve the Part-05 boundary:
 
 ```text
-phalcom-semantic
+telos-semantic
     owns declaration identity, associated resolution, type proofs,
     pattern resolution, GADT compatibility, usefulness, exhaustiveness
 
 semantic-to-backend projection
     freezes executable consequences
 
-phalcom-core
+telos-core
     executes exact identities and payload slots
 
-phalcom-lsp / CLI presentation
+telos-lsp / CLI presentation
     project compiler-owned semantic products
 ```
 
@@ -64,35 +64,35 @@ When concrete Rust names differ after Part 05.2 finishes, implementation must me
 The connected repository currently confirms several important facts:
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     EnumDef already has `attributes: Vec<Attribute>`
     BuiltinAttr already contains Native
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     TypeStore hash-conses canonical TypeData
     TypeData already contains Applied, ExactCase, Family
     exact_case_type(...) validates and interns ExactCase
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     stable VariantId / VariantFamilyId / VariantFieldId / VariantConstructorId exist
     SemanticTargetId currently includes Variant, but not VariantFamily or VariantField
 
-phalcom-semantic/src/source_index/*
+telos-semantic/src/source_index/*
     source identity is compiler-owned and protocol-neutral
 
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/presentation.rs
     TypePresenter is already the protocol-neutral type presentation seam
 
-phalcom-core/src/value/option.rs
+telos-core/src/value/option.rs
     Option is currently an allocation-free immediate encoding
 
-phalcom-core/src/vm/adt.rs
+telos-core/src/vm/adt.rs
     runtime variant/case primitives and per-case behavior classes already exist
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     semantic-to-codegen projection is already the compiler authority boundary
 
-phalcom-lsp/src/{hover,completion,diagnostics,backend}.rs
+telos-lsp/src/{hover,completion,diagnostics,backend}.rs
     LSP presentation/feature seams already exist and should remain consumers,
     not alternate semantic engines
 ```
@@ -105,7 +105,7 @@ phalcom-lsp/src/{hover,completion,diagnostics,backend}.rs
 
 Canonical source-facing declarations are conceptually:
 
-```phalcom
+```telos
 @native
 enum Option<T> {
     @variant Some(_ value: T)
@@ -171,11 +171,11 @@ However, Part 06 does **not** ratify new source annotation grammar for exact-cas
 
 For:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 ```
 
-Phalcom may retain:
+Telos may retain:
 
 ```text
 formal/declared contract:
@@ -237,7 +237,7 @@ Associated lookup remains exactly the language mechanism established in Parts 01
 
 For an enum that has only:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -245,7 +245,7 @@ For an enum that has only:
 
 Reflection uses a separate ordinary API, conceptually:
 
-```phalcom
+```telos
 Option.variants
 Option.variant(...)
 Option.variantFamily(...)
@@ -311,7 +311,7 @@ Acquired reflection values behave as capabilities and do not re-run lexical visi
 
 A source occurrence such as:
 
-```phalcom
+```telos
 Animal::Dog*
 Animal::Dog(...)
 Animal::Dog(x, ..., named: y)
@@ -333,7 +333,7 @@ Go-to-definition for a family reference may return every declaration contributin
 
 Given overloaded variants:
 
-```phalcom
+```telos
 @variant Dog
 @variant Dog()
 @variant Dog(_ name: String)
@@ -718,7 +718,7 @@ No semantic/compiler/runtime path may reconstruct case meaning from strings such
 
 ### R06-CLEAN-02 — Delete duplicate family/pattern resolution
 
-Only `phalcom-semantic` owns source associated/pattern/GADT/exhaustiveness reasoning.
+Only `telos-semantic` owns source associated/pattern/GADT/exhaustiveness reasoning.
 
 ### R06-CLEAN-03 — Delete transitional core Option identity adapter
 
@@ -788,7 +788,7 @@ The exact enum is optional; the required architectural property is that special 
 
 ## 5.3 Canonical reflection projection
 
-Introduce semantic reflection descriptors/projectors owned by `phalcom-semantic`, then a compact runtime projection in `phalcom-core`.
+Introduce semantic reflection descriptors/projectors owned by `telos-semantic`, then a compact runtime projection in `telos-core`.
 
 Do not make the VM read checker arenas directly.
 
@@ -813,7 +813,7 @@ FamilyPatternPresentation
 RenameSemanticSet
 ```
 
-`phalcom-lsp` converts these into LSP protocol types; it does not rebuild the reasoning.
+`telos-lsp` converts these into LSP protocol types; it does not rebuild the reasoning.
 
 ## 5.6 Stable persistent key layer
 
@@ -1122,7 +1122,7 @@ Part 06 is complete only if these vertical scenarios succeed without semantic ex
 
 ## 15.1 Native Option
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(42)
 
 const y = match x {
@@ -1147,7 +1147,7 @@ hover/definition/rename use semantic targets
 
 ## 15.2 Native Result
 
-```phalcom
+```telos
 const result: Result<Int, Error> = Result::Ok(42)
 
 match result {
@@ -1160,7 +1160,7 @@ Must use exactly the same semantic model as source-defined ADTs regardless of ph
 
 ## 15.3 GADT vertical proof
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1213,7 +1213,7 @@ Mitigation: native implementation registry is downstream of ordinary enum semant
 
 ## Risk D — Tooling recomputes residual cases
 
-Mitigation: expose protocol-neutral semantic residual/completion products from `phalcom-semantic`; LSP only maps them to edits/items.
+Mitigation: expose protocol-neutral semantic residual/completion products from `telos-semantic`; LSP only maps them to edits/items.
 
 ## Risk E — ExactCase specialization is canonical but not persistently identifiable
 
@@ -1256,4 +1256,4 @@ Part 06 succeeds when the following sentence is literally true of the repository
 
 > `Option`, `Result`, `Ordering`, user ADTs, GADTs, associated variant families, exact cases, patterns, runtime case identities, reflection, source navigation, editor tooling, and incremental analysis all consume the same canonical declaration/type/proof products, with physical representation and protocol presentation isolated behind explicit projections.
 
-Anything that still has to ask “is this `Some`?” by source spelling, recover a variant from `.class`, rebuild a family from AST text in `phalcom-core`/`phalcom-lsp`, or serialize a runtime/arena ID as language identity is unfinished Part-06 work.
+Anything that still has to ask “is this `Some`?” by source spelling, recover a variant from `.class`, rebuild a family from AST text in `telos-core`/`telos-lsp`, or serialize a runtime/arena ID as language identity is unfinished Part-06 work.

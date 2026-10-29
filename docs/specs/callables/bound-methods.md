@@ -18,7 +18,7 @@ It is not a live selector reference and does not perform receiver-side entry loo
 
 ## Construction
 
-```phalcom
+```telos
 const bound = method.bind(receiver)
 ```
 
@@ -41,7 +41,7 @@ As specified by [Methods](methods.md), the receiver may be any runtime value; ho
 
 A BoundMethod is a `Function`, so ordinary application uses the Function call protocol:
 
-```phalcom
+```telos
 bound(arguments)
 ```
 
@@ -106,13 +106,13 @@ This prevents a BoundMethod from becoming an unintended visibility bypass merely
 
 For the same Method, receiver, argument shape, and caller authority:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
 and:
 
-```phalcom
+```telos
 method.bind(receiver)(***arguments)
 ```
 
@@ -134,7 +134,7 @@ Calling a BoundMethod with another value does not replace its stored receiver.
 
 To create the same Method bound to another receiver, bind the Method again:
 
-```phalcom
+```telos
 const other = method.bind(otherReceiver)
 ```
 
@@ -144,7 +144,7 @@ Any convenience API for explicit rebinding would need separate specification; or
 
 These values can sometimes produce the same immediate result but have different mutation semantics:
 
-```phalcom
+```telos
 const exact = method.bind(object)
 const live = &object.render(_)
 ```

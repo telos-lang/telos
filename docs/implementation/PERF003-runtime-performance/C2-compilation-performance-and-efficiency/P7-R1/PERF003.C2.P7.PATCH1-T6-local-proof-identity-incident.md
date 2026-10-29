@@ -19,7 +19,7 @@ PATCH1 T6 amendment own the active execution contract.
 - Checkpoint: PERF003.C2
 - Plan: PERF003.C2.P7.PATCH1
 - Task/Gate: T6 match/pattern transport; T8 complete owner reconstruction
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 - Branch: `perf/universe-characterization`
 - Starting revision: `5c5da26166e09df7c7825f0343307cfab55922e0`
 - Current revision: same; continuation edits are uncommitted.
@@ -60,7 +60,7 @@ The current end-to-end test stops earlier at the deliberate completeness guard.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core build_and_load_universe_telosc_compiles_source_free_inline_user_entry -- --test-threads=1 --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core build_and_load_universe_telosc_compiles_source_free_inline_user_entry -- --test-threads=1 --nocapture
 ```
 
 Observed: one test fails at callable export completeness. Its source census
@@ -89,7 +89,7 @@ Key owners:
 - `match_semantics.rs`: retained proofs, candidates, local field/binding types.
 - `checker/analysis.rs`: published callable fields, with no rigid-arena owner.
 
-Paths above are under `phalcom-semantic/src/`.
+Paths above are under `telos-semantic/src/`.
 
 ## 8. Scoped implementation diff
 

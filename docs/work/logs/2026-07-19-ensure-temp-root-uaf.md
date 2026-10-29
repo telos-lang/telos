@@ -15,9 +15,9 @@ block. The cleanup block re-enters the interpreter, so its back-edge safepoint c
 pending outcome was reachable from neither `vm.stack` nor `vm.frames` — it lived only in Rust — so
 the collector swept it and `ensure` returned a freed handle.
 
-Reproduced from `.ph`:
+Reproduced from `.telos`:
 
-```phalcom
+```telos
 let result = {
   let protectedList = List.new()
   protectedList.add(7)
@@ -31,7 +31,7 @@ System.print(result.size)
 
 ```
 survived cleanup
-thread 'main' panicked at phalcom-core/src/heap/mod.rs:188:48:
+thread 'main' panicked at telos-core/src/heap/mod.rs:188:48:
 dangling ObjRef ObjRef(1541v1)
 ```
 
@@ -71,7 +71,7 @@ counting its own pushes.
 
 ## 4. Re-audit result
 
-Every re-entrant call site in `phalcom-core/src` was re-checked under the corrected predicate.
+Every re-entrant call site in `telos-core/src` was re-checked under the corrected predicate.
 `block_ensure` is the **only** site. Specifically clean:
 
 - `bool_if_true` / `bool_if_false` — allocate *after* the call returns, nothing held across.
@@ -87,14 +87,14 @@ next implementer will read "dead scaffolding, do not build" and delete this.
 
 ## 5. Verification
 
-- Both `.ph` repros: panic before, correct output after.
-- `cargo test -p phalcom-core` — 137 passed, 0 failed across `gc`, `golden`, `invariants`, `lang`,
+- Both `.telos` repros: panic before, correct output after.
+- `cargo test -p telos-core` — 137 passed, 0 failed across `gc`, `golden`, `invariants`, `lang`,
   `collections_contract`, `contracts_metadata`, `disasm_super`.
 - **Negative control run** (fix reverted in a detached worktree at `293e923`, main tree untouched):
 
   ```
   test ensure_outcome_survives_collecting_cleanup ... FAILED
-  thread '...' panicked at phalcom-core/src/heap/mod.rs:188:48:
+  thread '...' panicked at telos-core/src/heap/mod.rs:188:48:
   dangling ObjRef ObjRef(1540v1)
   test result: FAILED. 15 passed; 1 failed
   ```

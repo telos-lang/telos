@@ -91,9 +91,9 @@ Although cryptography involves mathematics and byte manipulation, its security r
 The repository already contains:
 
 ```text
-packages/universe/src/random/secure.ph
+packages/universe/src/random/secure.telos
 
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 The existing API is:
@@ -204,7 +204,7 @@ Rust getrandom
 Operating-system CSPRNG
 ```
 
-The Nano ID package must not depend on `phalcom-core` or native Rust crates directly.
+The Nano ID package must not depend on `telos-core` or native Rust crates directly.
 
 ## D6 — Correctness precedes acceleration
 
@@ -224,19 +224,19 @@ The following implementation already exists.
 
 | Component | Location | Current behavior |
 |---|---|---|
-| Secure randomness API | `packages/universe/src/random/secure.ph` | OS-backed random bytes |
-| Native randomness | `phalcom-core/src/primitive/random.rs` | `getrandom::fill` |
-| Native class metadata | `phalcom-native-meta/src/universe.rs` | `UniverseKey::SecureRandom` |
-| Mutable byte buffers | `packages/universe/src/collections/bytes.ph` | Byte allocation and mutation |
-| Native byte operations | `phalcom-core/src/primitive/bytes.rs` | Bulk and indexed operations |
+| Secure randomness API | `packages/universe/src/random/secure.telos` | OS-backed random bytes |
+| Native randomness | `telos-core/src/primitive/random.rs` | `getrandom::fill` |
+| Native class metadata | `telos-native-meta/src/universe.rs` | `UniverseKey::SecureRandom` |
+| Mutable byte buffers | `packages/universe/src/collections/bytes.telos` | Byte allocation and mutation |
+| Native byte operations | `telos-core/src/primitive/bytes.rs` | Bulk and indexed operations |
 | UTF-8 decoding | `Bytes.utf8` | Converts valid bytes to String |
 | Constant-time comparison | `Bytes.rawEqualsConstantTime` | Existing native primitive |
-| Deterministic PRNG | `random/xoshiro256pp.ph` | Not cryptographically secure |
+| Deterministic PRNG | `random/xoshiro256pp.telos` | Not cryptographically secure |
 
 The existing native randomness primitive is registered using:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     SecureRandom,
     "rawFill(_)",
     params = [Bytes],
@@ -268,34 +268,34 @@ Introduce the cryptographic domain incrementally.
 ```text
 packages/universe/
 └── src/
-    ├── package.ph
+    ├── .telos
     │
     ├── random/
-    │   ├── package.ph
-    │   ├── generator.ph
-    │   ├── secure.ph
+    │   ├── .telos
+    │   ├── generator.telos
+    │   ├── secure.telos
     │   └── ...
     │
     └── crypto/
-        ├── package.ph
+        ├── .telos
         │
         ├── random/
-        │   └── package.ph
+        │   └── .telos
         │
         ├── hash/
-        │   └── package.ph
+        │   └── .telos
         │
         ├── mac/
-        │   └── package.ph
+        │   └── .telos
         │
         ├── kdf/
-        │   └── package.ph
+        │   └── .telos
         │
         ├── aead/
-        │   └── package.ph
+        │   └── .telos
         │
         └── signatures/
-            └── package.ph
+            └── .telos
 ```
 
 Only create concrete packages as their implementation begins.
@@ -306,9 +306,9 @@ The initial deliverable should contain:
 
 ```text
 crypto/
-├── package.ph
+├── .telos
 └── random/
-    └── package.ph
+    └── .telos
 ```
 
 Additional domains are future implementation stages.
@@ -606,25 +606,25 @@ packages/nanoid/
 ├── project.toml
 │
 ├── src/
-│   ├── package.ph
-│   ├── alphabet.ph
-│   ├── generator.ph
-│   ├── id.ph
-│   └── errors.ph
+│   ├── .telos
+│   ├── alphabet.telos
+│   ├── generator.telos
+│   ├── id.telos
+│   └── errors.telos
 │
 ├── tests/
-│   ├── basic.ph
-│   ├── alphabets.ph
-│   ├── distribution.ph
-│   ├── boundaries.ph
-│   ├── error_handling.ph
-│   └── typed_ids.ph
+│   ├── basic.telos
+│   ├── alphabets.telos
+│   ├── distribution.telos
+│   ├── boundaries.telos
+│   ├── error_handling.telos
+│   └── typed_ids.telos
 │
 ├── benchmarks/
-│   ├── default.ph
-│   ├── custom_alphabet.ph
-│   ├── batch.ph
-│   └── throughput.ph
+│   ├── default.telos
+│   ├── custom_alphabet.telos
+│   ├── batch.telos
+│   └── throughput.telos
 │
 └── README.md
 ```
@@ -1782,7 +1782,7 @@ Verify:
 The repository already has failure-injection precedent in:
 
 ```text
-phalcom-core/src/primitive/random.rs
+telos-core/src/primitive/random.rs
 ```
 
 Reuse the existing testing architecture where possible.
@@ -1961,8 +1961,8 @@ Introduce the `universe.crypto` package.
 ### Deliverables
 
 ```text
-packages/universe/src/crypto/package.ph
-packages/universe/src/crypto/random/package.ph
+packages/universe/src/crypto/.telos
+packages/universe/src/crypto/random/.telos
 ```
 
 ### Gate
@@ -2107,7 +2107,7 @@ The new Universe remains a parallel source tree.
 Do not modify:
 
 ```text
-phalcom-core/core/universe/
+telos-core/core/universe/
 ```
 
 to activate the new crypto namespace during shadow development.
@@ -2274,18 +2274,18 @@ This preserves a clean language/runtime boundary while making high-performance s
    https://github.com/rust-random/getrandom
 
 6. Telos existing native randomness:
-   `phalcom-core/src/primitive/random.rs`
+   `telos-core/src/primitive/random.rs`
 
 7. Telos SecureRandom source:
-   `packages/universe/src/random/secure.ph`
+   `packages/universe/src/random/secure.telos`
 
 8. Telos Bytes:
-   `packages/universe/src/collections/bytes.ph`
+   `packages/universe/src/collections/bytes.telos`
 
 9. Telos native source metadata:
-   `phalcom-native-meta/src/universe.rs`
+   `telos-native-meta/src/universe.rs`
 
 10. Telos native primitive registration:
-    `phalcom-core/src/native/`
+    `telos-core/src/native/`
 
 **Security review note:** Existing platform and library guarantees must be verified against the exact versions and targets being shipped. Functional testing and statistical smoke tests are not substitutes for cryptographic review.

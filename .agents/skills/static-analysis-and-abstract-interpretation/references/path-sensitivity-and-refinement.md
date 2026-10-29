@@ -77,7 +77,7 @@ exact runtime class tests
 pattern-match discriminants
 compiler-known boolean operators
 proven or trusted user predicate contracts
-explicit type-guard declarations, if Phalcom adopts them
+explicit type-guard declarations, if Telos adopts them
 ```
 
 Bad source:
@@ -88,7 +88,7 @@ method name looks like `isString`
 
 Names are not semantic contracts.
 
-The current Phalcom LSP structured flow follows this discipline for trusted nominal tests such as the recognized `is` / `isExactly` forms rather than inferring refinements from arbitrary method names.
+The current Telos LSP structured flow follows this discipline for trusted nominal tests such as the recognized `is` / `isExactly` forms rather than inferring refinements from arbitrary method names.
 
 ## 4. Reachability is part of refinement
 
@@ -122,7 +122,7 @@ A CFG or equivalent structured abrupt-flow model naturally computes this. Do not
 
 ## 5. Option/presence refinement
 
-For a future Phalcom language type:
+For a future Telos language type:
 
 ```text
 x : Option<String>
@@ -276,7 +276,7 @@ Partition cond=false: x=2, y="no"
 
 When the second condition establishes `x=1`, only the first partition survives.
 
-The important design question is whether any Phalcom consumer benefits enough from this precision to justify retaining such a relation.
+The important design question is whether any Telos consumer benefits enough from this precision to justify retaining such a relation.
 
 ## 11. Boolean short-circuit semantics
 
@@ -461,4 +461,4 @@ join(reachable refined branches) soundly covers pre-state behavior
 7. What bounds partition growth?
 8. What conservative fallback occurs at the bound?
 9. Which trust level may consume the fact?
-10. How does the fact map to Phalcom type/proof domains without conflating them?
+10. How does the fact map to Telos type/proof domains without conflating them?

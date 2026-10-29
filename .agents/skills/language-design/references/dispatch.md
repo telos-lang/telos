@@ -1,6 +1,6 @@
 # Dispatch
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing method lookup, selectors/signatures, overloading, multimethods, keyword/default/variadic args, MRO/super, or missing-method hooks.
 
 ## Contents
@@ -31,7 +31,7 @@
 | Option | Langs | Consequence |
 |---|---|---|
 | Name only | Python, JS, Lua, Ruby | One name = one method; redefinition overwrites; no arity overloading. |
-| Name + arity + kind (encoded selector) | Smalltalk, Phalcom-style | `foo` and `foo:` and `foo(_)` are distinct selectors; coexist cleanly. |
+| Name + arity + kind (encoded selector) | Smalltalk, Telos-style | `foo` and `foo:` and `foo(_)` are distinct selectors; coexist cleanly. |
 | Keyword-message selector | Smalltalk (`at:put:`), ObjC | Selector = concatenation of keyword parts; argument order fixed by name. |
 | Name + full static type signature | Java, C++, Swift overloads | Overload set resolved by static arg types; needs a type system to pick. |
 | Symbol interning of selectors | Smalltalk, Ruby symbols | Selectors are interned → identity compare + fast dict key. |

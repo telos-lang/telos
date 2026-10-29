@@ -9,7 +9,7 @@
 
 ## Context
 
-Control flow in Phalcom is not built into the grammar — `if`/`while` desugar to
+Control flow in Telos is not built into the grammar — `if`/`while` desugar to
 ordinary message sends (`ifTrue(_:ifFalse:)`, `whileTrue(_:)`) over block literals,
 and boolean `and`/`or` are lazy sends over a block argument
 ([control-flow.md §2](../../spec/current/control-flow.md)). This keeps the object model
@@ -32,7 +32,7 @@ blocks at the call site** and emits jump opcodes instead of a send, guarded by a
 runtime type check plus an override epoch:
 
 - New opcodes `Jump`, `JumpIfFalse`, `Loop` (backward), `GuardBool`, `GuardBlock`
-  ([bytecode.rs](../../../phalcom-core/src/bytecode.rs)). The inliner splices the block
+  ([bytecode.rs](../../../telos-core/src/bytecode.rs)). The inliner splices the block
   bodies directly into the enclosing function's bytecode — **zero closure
   allocation, zero call frames** on the common path.
 - **Receiver guard.** `GuardBool`/`GuardBlock` verify the receiver's type before the
@@ -40,7 +40,7 @@ runtime type check plus an override epoch:
   **deoptimizes to a real message send**, which then resolves (or cleanly fails to
   resolve) through normal dispatch.
 - **Override epoch.** `Universe` carries `bool_sacred_pristine` / `block_sacred_pristine`
-  flags ([universe.rs](../../phalcom-core/src/universe.rs)). Installing a method whose
+  flags ([universe.rs](../../telos-core/src/universe.rs)). Installing a method whose
   selector is a sacred one (hooked in `note_method_installed` on `Bytecode::Method`)
   flips the corresponding flag. Once flipped, the inliner still emits the guarded
   fast path, but a redefined sacred method is honored because the deopt path is a
@@ -94,9 +94,9 @@ match (or an open question resolved) rather than the code changed back.
 
 3. **Class reopening added.** `Statement::Class` now reopens an existing same-named
    global class (attaching methods to it) instead of shadowing it with a fresh class
-   ([compiler/lib.rs](../../phalcom-core/src/compiler/lib.rs)). This was not previously
+   ([compiler/lib.rs](../../telos-core/src/compiler/lib.rs)). This was not previously
    specified but is a prerequisite for the override-epoch design to be *testable* from
-   surface Phalcom at all — without reopening, `class Block { whileTrue(_) { … } }`
+   surface Telos at all — without reopening, `class Block { whileTrue(_) { … } }`
    would define an unrelated shadow class and never flip the epoch. It also matches
    Smalltalk-family expectations. `install_core` correspondingly registers the kernel
    `Function`/`Block` classes as globals so a reopen resolves to the real class.
@@ -104,7 +104,7 @@ match (or an open question resolved) rather than the code changed back.
 4. **`CallContext::Immediate` added.** Invoking a closure-backed (non-primitive)
    method on an immediate receiver (`Bool`, `Number`) previously panicked in
    `Value::to_context`. A new `CallContext::Immediate` variant
-   ([frame.rs](../../../phalcom-core/src/frame.rs)) gives immediates a well-defined call
+   ([frame.rs](../../../telos-core/src/frame.rs)) gives immediates a well-defined call
    context, which is exactly the path a user override of a sacred `Bool` method takes
    after deopt.
 
@@ -117,7 +117,7 @@ though `object-model.md` §4 and `control-flow.md` §1's `if/else ===
 c.ifTrue { A }.ifNone { B }` desugaring both require the latter — `ifNone` is an
 `Option` method, so it can't be sent to a raw block result. This was latent only
 because the `Option` combinators (`ifNone`/`orElse`/`isSome`/`isNone`, now added to
-`core.ph`) didn't exist yet to expose it.
+`core.telos`) didn't exist yet to expose it.
 
 U-CORE-2 `Some`-lifts the *taken* arm of `bool_if_true`/`bool_if_false`
 (`primitive/boolean.rs`) via a new shared `wrap_some` helper (`primitive/nil.rs`,

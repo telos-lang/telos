@@ -29,17 +29,17 @@ registration registry
 + shutdown/leak integration
 ```
 
-Do not resurrect the pre-C2 design in which guest Phalcom code manually pops completions and recursively drives scheduled Fibers.
+Do not resurrect the pre-C2 design in which guest Telos code manually pops completions and recursively drives scheduled Fibers.
 
 The repository and final C2 implementation are authoritative. Rebase every structural anchor before editing.
 
 ## 1. Binding laws
 
-1. No worker thread may touch `Value`, `ObjRef`, `Heap`, `VM`, Phalcom closures, or class/runtime objects.
+1. No worker thread may touch `Value`, `ObjRef`, `Heap`, `VM`, Telos closures, or class/runtime objects.
 2. Worker jobs and completions are owned plain data only.
 3. Reactor registrations are generation-tagged and stale completions are harmless.
-4. Pending registration ownership is a GC root for its Phalcom completion target.
-5. Only the VM thread converts plain completion data into Phalcom values or settles a Phalcom completion object.
+4. Pending registration ownership is a GC root for its Telos completion target.
+5. Only the VM thread converts plain completion data into Telos values or settles a Telos completion object.
 6. Settlement/wake never recursively executes the resumed Fiber.
 7. Timers use a monotonic clock and no timer thread.
 8. Ready-queue emptiness is not program completion when external progress is pending.
@@ -168,7 +168,7 @@ Requirements:
 - workers have no VM reference;
 - one MPSC back to VM;
 - orderly stop intake and worker shutdown;
-- no Phalcom heap handle crosses the channel.
+- no Telos heap handle crosses the channel.
 
 Compile-time posture:
 
@@ -191,7 +191,7 @@ At the existing dispatch safepoint or the post-C2 equivalent:
 - discard stale entries;
 - move valid completions into VM-owned pending reactor events;
 - do not execute guest code inside the channel-drain mutation phase;
-- do not allocate Phalcom heap objects off-thread.
+- do not allocate Telos heap objects off-thread.
 
 Completion delivery then occurs through the executor's normal VM-visible activation/settlement route.
 
@@ -203,7 +203,7 @@ C4 may later change Future representation without requiring reactor rewrite.
 
 Canonical API:
 
-```phalcom
+```telos
 System.sleep(_ duration: Duration) -> Future<Unit>
 ```
 
@@ -226,7 +226,7 @@ live token registry
 
 Heap tombstones are validated against live token generation.
 
-`.ph` wrapper:
+`.telos` wrapper:
 
 ```text
 create pending Future<Unit>
@@ -325,7 +325,7 @@ Use fake/injectable time/event sources. Do not make wall-clock timing assertions
 
 ## 13. Forbidden fixes
 
-- no guest `.ph` completion pump as executor authority;
+- no guest `.telos` completion pump as executor authority;
 - no native Future-private-state mutation;
 - no `Value` on worker threads;
 - no immediate waiter execution from completion;
@@ -341,16 +341,16 @@ Use fake/injectable time/event sources. Do not make wall-clock timing assertions
 Smallest-first:
 
 ```bash
-cargo test -p phalcom-core --lib <reactor_registry_tests>
-cargo test -p phalcom-core --lib <reactor_worker_tests>
-cargo test -p phalcom-core --lib <reactor_timer_tests>
-cargo test -p phalcom-core --test language-corpus <sleep_liveness_fixture>
-cargo test -p phalcom-core --test core memory_gc
-cargo test -p phalcom-core --test core native_surface_contracts
-cargo test -p phalcom-core --test language-corpus corpus::concurrency
-cargo test -p phalcom-core --lib
-cargo test -p phalcom-core --test core
-cargo test -p phalcom-core --test language-corpus
+cargo test -p telos-core --lib <reactor_registry_tests>
+cargo test -p telos-core --lib <reactor_worker_tests>
+cargo test -p telos-core --lib <reactor_timer_tests>
+cargo test -p telos-core --test language-corpus <sleep_liveness_fixture>
+cargo test -p telos-core --test core memory_gc
+cargo test -p telos-core --test core native_surface_contracts
+cargo test -p telos-core --test language-corpus corpus::concurrency
+cargo test -p telos-core --lib
+cargo test -p telos-core --test core
+cargo test -p telos-core --test language-corpus
 cargo fmt --all -- --check
 cargo check --workspace --all-targets
 ```

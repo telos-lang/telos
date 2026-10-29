@@ -1,6 +1,6 @@
-   Compiling phalcom-compiler-artifact v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-compiler-artifact)
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-compiler-artifact)
     Finished `test` profile [unoptimized] target(s) in 0.86s
-     Running unittests src/lib.rs (target/debug/deps/phalcom_compiler_artifact-52e9e3a73bc1e6af)
+     Running unittests src/lib.rs (target/debug/deps/telos_compiler_artifact-52e9e3a73bc1e6af)
 
 running 2 tests
 test identity::tests::native_catalog_fingerprint_participates_in_compatibility ... ok
@@ -110,7 +110,7 @@ test static_graph_rejects_duplicate_relocated_pack_labels ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-   Doc-tests phalcom_compiler_artifact
+   Doc-tests telos_compiler_artifact
 
 running 0 tests
 

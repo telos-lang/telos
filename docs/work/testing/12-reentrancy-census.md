@@ -48,7 +48,7 @@ Assertions:
   `vm.native_reentry_depth == 0`. Cheapest possible check; wire it into the
   in-process test harness so it runs after *every* in-process case, not as its
   own test.
-- **C-2b.** Explicitly for the error path: a `.ph` program that raises from
+- **C-2b.** Explicitly for the error path: a `.telos` program that raises from
   inside `Block#call`, from inside a `doesNotUnderstand` forward, and from
   inside `Method#invokeOn` — one case each, asserting the counter is zero
   afterward and a subsequent `Fiber.yield` still works.
@@ -62,7 +62,7 @@ behavior anyone actually cares about.
 
 ## 3. C-INV-1 — completeness
 
-Harder: it quantifies over paths, and Phalcom has no static analysis to prove
+Harder: it quantifies over paths, and Telos has no static analysis to prove
 it. Three approximations, in increasing strength.
 
 ### 3a. Grep census (build-time)
@@ -75,12 +75,12 @@ Ship it as a test that reads the source tree and asserts the census matches a
 pinned list, with the failure message naming the new site and pointing here.
 Crude, and it works: it converts "a reviewer might notice" into "CI blocks."
 Precedent — the `core_class_rows` census in
-[`invariants.rs`](../../phalcom-core/tests/invariants.rs) is exactly this shape
+[`invariants.rs`](../../telos-core/tests/invariants.rs) is exactly this shape
 and exactly this justification.
 
 ### 3b. Behavioral census (runtime)
 
-For every native primitive that can re-enter `.ph`, one fixture asserting a
+For every native primitive that can re-enter `.telos`, one fixture asserting a
 `Fiber.yield` from inside it raises `CannotYieldAcrossNativeFrame` rather than
 corrupting. Enumerate the sites from `src/primitive/`, not from memory:
 

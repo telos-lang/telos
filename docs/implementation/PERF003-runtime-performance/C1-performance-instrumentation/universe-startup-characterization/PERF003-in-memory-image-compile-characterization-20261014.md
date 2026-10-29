@@ -93,11 +93,11 @@ resident.
 ## Reproduction
 
 The compile-only harness is
-[`perf_universe_compile_cache.rs`](../../../../../../phalcom-core/examples/perf_universe_compile_cache.rs).
+[`perf_universe_compile_cache.rs`](../../../../../../telos-core/examples/perf_universe_compile_cache.rs).
 Build it with:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p phalcom-core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core \
   --example perf_universe_compile_cache --features test-timings
 ```
 
@@ -119,7 +119,7 @@ The summarized rows are in
 ## Boundary and residuals
 
 The requested branch worktree had unrelated uncommitted P7 artifact edits that
-currently fail compilation in `phalcom-semantic/src/artifact/export.rs` due a
+currently fail compilation in `telos-semantic/src/artifact/export.rs` due a
 type-inference error. To avoid modifying or masking those edits, the benchmark
 ran from an isolated clean checkout of the measured commit with the existing
 one-line `TypeRelocation` import correction applied. No production source in

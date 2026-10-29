@@ -12,7 +12,7 @@ depends_on:
   - LANG007.C2
 follows: LANG007.C3.P1
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 60a27f79d69aa3e79c22e3d19df221466c7db920
 prepared: 2026-09-22
@@ -47,7 +47,7 @@ The operating rules are:
 - use `StaticArgument` as the one heterogeneous application envelope;
 - preserve the mature C1/C2 pack/row implementation;
 - preserve the mature runtime ADT/GADT/exact-case implementation;
-- do not infer static identity by executing runtime Phalcom behavior;
+- do not infer static identity by executing runtime Telos behavior;
 - use sparse, discriminating tests during BUILD mode;
 - classify and defer unrelated/baseline failures;
 - STOP AND CONSULT when a trigger in this plan fires;
@@ -175,7 +175,7 @@ checkpoint certification.
 Prepared against the latest pushed partial-P1 revision available during planning:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   60a27f79d69aa3e79c22e3d19df221466c7db920
 subject:    feat(semantic): type data foundation
@@ -204,12 +204,12 @@ If those are unavailable, this plan is not executable yet.
 The relevant crates remain:
 
 ```text
-phalcom-ast/
-phalcom-modules/
-phalcom-semantic/
-phalcom-type-meta/
-phalcom-core/
-phalcom-lsp/
+telos-ast/
+telos-modules/
+telos-semantic/
+telos-type-meta/
+telos-core/
+telos-lsp/
 docs/
 ```
 
@@ -308,31 +308,31 @@ making any schema change.
 A live pre-plan search found `TypeData::Applied` consumers across at least:
 
 ```text
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/export.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/rigid.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/types/variance.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/composition.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/row_inference.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/export.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/rigid.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/types/variance.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/composition.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/row_inference.rs
 ```
 
 This list is a migration map, not permission to mechanically widen every consumer.
@@ -394,8 +394,8 @@ the effective data/algebraic declaration specification
 the effective impl/trait specification
 the effective module/import specification
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 ```
 
 Before each task, read only the exact source paths named in that task plus directly
@@ -442,7 +442,7 @@ This plan must not introduce a second generic-domain registry.
 
 P2 must support the semantic model represented by:
 
-```phalcom
+```telos
 data Tensor<Element: Type, S: Shape>()
 data Integer<Bits: Int, Order: Endian>()
 ```
@@ -465,7 +465,7 @@ name canonically.
 
 P2 must support:
 
-```phalcom
+```telos
 Tensor<Float, Shape::Vector(3)>
 Integer<32, Endian::Big>
 ```
@@ -501,7 +501,7 @@ pack sequence decomposition
 
 For:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -581,7 +581,7 @@ checkpoint-wide certification
 
 | Concept | Expected P1/C2 symbol/path | Owner | P2 invariant |
 |---|---|---|---|
-| Canonical non-row static term | `TypeId` — `phalcom-semantic/src/types/id.rs` | TypeStore | remains the term carrier |
+| Canonical non-row static term | `TypeId` — `telos-semantic/src/types/id.rs` | TypeStore | remains the term carrier |
 | Proper-type proof | `ProperTypeId` | TypeStore/API boundary | never weakened |
 | Generic/static classifier | `KindId` / `KindData` | TypeStore | remains sole classifier |
 | Nominal static domain | `StaticDomainId` / static-domain arena | TypeStore | one canonical domain identity |
@@ -599,7 +599,7 @@ checkpoint-wide certification
 | Type member | `TypeMemberDomain`, `TypeMemberArgument` | type-member subsystem | converge to canonical static model |
 | Associated namespace | `AssociatedSurface` | semantic associated layer | one collision authority |
 | Associated owner specialization | `AssociatedOwnerResolution` / specialization helpers | semantic associated layer | heterogeneous owner environment |
-| Metadata | `phalcom-type-meta` graph | stable artifact model | explicit static-domain nodes |
+| Metadata | `telos-type-meta` graph | stable artifact model | explicit static-domain nodes |
 | Module/incremental identity | `semantic_shard`, DB fingerprints | semantic workspace | preserves phase/domain facts |
 
 ### 6.2 Known inherited baseline failures
@@ -833,7 +833,7 @@ Static aliases and type members use the same domain resolver as generic binders.
 
 Examples:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
@@ -979,7 +979,7 @@ P2 does not own:
 | Associated static-domain declaration | semantic identity layer | AssociatedSurface, metadata | synthetic top-level declaration name |
 | Associated domain specialization | declaration + canonical owner environment | lookup, metadata, inference | rendered owner string |
 | Associated namespace collision | `AssociatedSurface` | checker/editor | parallel static-domain lookup table |
-| Stable serialization | `phalcom-type-meta` nodes | imports/tooling | raw semantic IDs |
+| Stable serialization | `telos-type-meta` nodes | imports/tooling | raw semantic IDs |
 | Runtime type admissibility | `ProperTypeId` / kind checks | checker/compiler | “anything in TypeStore is a type” assumption |
 
 ---
@@ -1117,11 +1117,11 @@ full P3 LSP/corpus certification
 ### 11.1 Expected parser/AST areas
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/parser.rs
-phalcom-ast/tests/data_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/error.rs
+telos-ast/tests/parser.rs
+telos-ast/tests/data_syntax.rs
 ```
 
 Expected reasons:
@@ -1136,80 +1136,80 @@ associated type-data declaration syntax
 ### 11.2 Expected semantic type/store areas
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/variance.rs
-phalcom-semantic/src/types/rigid.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/variance.rs
+telos-semantic/src/types/rigid.rs
 ```
 
 ### 11.3 Expected checker/inference areas
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/composition.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/algebraic_declaration.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/composition.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/algebraic_declaration.rs
 ```
 
 ### 11.4 Expected declaration/identity/associated areas
 
 ```text
-phalcom-semantic/src/algebraic_semantics.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/associated.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/algebraic_semantics.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/associated.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ### 11.5 Expected module/incremental/source-index areas
 
 ```text
-phalcom-modules/src/declaration.rs
-phalcom-modules/src/interface.rs
+telos-modules/src/declaration.rs
+telos-modules/src/interface.rs
 
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/symbol.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/mod.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/symbol.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/mod.rs
 ```
 
 ### 11.6 Expected metadata areas
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/bundle.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/bundle.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 ### 11.7 Expected compiler/runtime areas
@@ -1220,8 +1220,8 @@ representation and proof that static terms do not lower.
 Likely areas:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/mod.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/mod.rs
 ```
 
 A substantial VM/runtime implementation is unexpected.
@@ -1231,17 +1231,17 @@ A substantial VM/runtime implementation is unexpected.
 Likely:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
-phalcom-semantic/tests/semantic/adts/associated/lookup.rs
-phalcom-semantic/tests/semantic/adts/associated/scenarios.rs
-phalcom-semantic/tests/semantic/incremental/adts.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/adts/declarations.rs
+telos-semantic/tests/semantic/adts/associated/lookup.rs
+telos-semantic/tests/semantic/adts/associated/scenarios.rs
+telos-semantic/tests/semantic/incremental/adts.rs
+telos-semantic/tests/semantic/integration/metadata.rs
 plus a focused new static-domain/type-data test module if existing placement is poor
 
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/tests/schema_compat.rs
 ```
 
 ### 11.9 Expected documentation/state
@@ -1319,7 +1319,7 @@ The implementer may adapt:
 | TypeOnly domains have a canonical interner | `types/store.rs`, P1 handoff | stop P2 if absent |
 | `StaticArgument` still exists with term/row split | type/store modules | adapt mechanically only if equivalent |
 | `KindData::StaticDomain` remains canonical | kind/store modules | STOP if replaced architecturally |
-| P1 metadata has an explicit static-domain representation | `phalcom-type-meta`, exporter | stop P2 if metadata still lies |
+| P1 metadata has an explicit static-domain representation | `telos-type-meta`, exporter | stop P2 if metadata still lies |
 | `TypeData::Applied` still stores type-only args | `types/store.rs` | adapt plan mechanically if P1 reserved heterogeneous shape |
 | `GenericArgumentSyntax` still lacks static terms | AST/parser | adapt mechanically |
 | `InferenceVariable.kind` remains `KindId` | inference.rs | STOP if solver identity changed |
@@ -1327,7 +1327,7 @@ The implementer may adapt:
 | `AssociatedSurface` remains canonical owner/base namespace | associated.rs | STOP if P1 changed authority |
 | beta reduction still clones the arena | `types/store.rs` | skip correction if already fixed |
 | runtime-data associated declaration syntax is ratified | effective spec | if absent/ambiguous, consult before inventing syntax |
-| metadata schema baseline is known | `phalcom-type-meta/src/header.rs` + P1 walkthrough | select migration from live baseline |
+| metadata schema baseline is known | `telos-type-meta/src/header.rs` + P1 walkthrough | select migration from live baseline |
 
 ---
 
@@ -1348,7 +1348,7 @@ occurs:
 7. trait evidence/coherence would require material widening rather than targeted
    rejection;
 8. first-order unification cannot express a required accepted P2 inference behavior;
-9. implementation appears to require runtime Phalcom method execution;
+9. implementation appears to require runtime Telos method execution;
 10. implementation appears to require new VM static-term objects/opcodes;
 11. runtime-data-owned associated `type data` syntax is not unambiguously established by
     the effective specification;
@@ -1500,9 +1500,9 @@ T5 — workspace/release verification
 At coherent task boundaries, as applicable:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-ast
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo check -p phalcom-type-meta
+RUSTFLAGS='' cargo check -p telos-ast
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo check -p telos-type-meta
 ```
 
 Do not run all three after every edit. Run the one that answers the current question.
@@ -1510,7 +1510,7 @@ Do not run all three after every edit. Run the one that answers the current ques
 For exact semantic test selection, first verify names if necessary:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic -- --list
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic -- --list
 ```
 
 ### 16.4 Mandatory at named gates
@@ -1524,13 +1524,13 @@ At final P2 stabilization:
 ```sh
 cargo fmt --all -- --check
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::associated
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::adts
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::metadata
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::associated
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::adts
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::metadata
 
-RUSTFLAGS='' cargo test -p phalcom-type-meta
+RUSTFLAGS='' cargo test -p telos-type-meta
 ```
 
 Adapt filters mechanically if the live semantic test module names differ; verify filters
@@ -1539,7 +1539,7 @@ select actual tests.
 Also run:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 ```
 
 to prove the compiler still consumes the generalized semantic model without new runtime
@@ -1548,8 +1548,8 @@ static machinery.
 ### 16.6 Only if evidence demands
 
 ```text
-broader phalcom-semantic crate tests
-phalcom-core affected runtime/corpus tests
+broader telos-semantic crate tests
+telos-core affected runtime/corpus tests
 module/linker tests
 LSP tests
 ```
@@ -1642,14 +1642,14 @@ contract before representation widening begins.
 docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
 P1 walkthrough/handoff
 
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/checker/algebraic_declaration.rs
-phalcom-semantic/src/algebraic_semantics.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/checker/algebraic_declaration.rs
+telos-semantic/src/algebraic_semantics.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
 ```
 
 **Modify:**
@@ -1677,12 +1677,12 @@ new P2 binder/application regressions
    - repeated static term formation canonicalizes.
 3. Confirm the canonical concrete Rust types the rest of P2 will use.
 4. Add or stage focused P2 tests for:
-   ```phalcom
+   ```telos
    data Tensor<T: Type, S: Shape>()
    data Integer<Bits: Int, Order: Endian>()
    ```
    and:
-   ```phalcom
+   ```telos
    Tensor<Float, Shape::Vector(3)>
    Integer<32, Endian::Big>
    ```
@@ -1717,7 +1717,7 @@ Run the exact P1 handoff gate that proves the predecessor foundation.
 Also run:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-semantic
 ```
 
 If it fails due to unfinished P1 static-domain semantics, stop P2.
@@ -1795,24 +1795,24 @@ P1 static term formation
 **Read/modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/error.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/error.rs
 
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
 ```
 
 ### Required implementation shape
@@ -2004,9 +2004,9 @@ trait user-static-domain generic rejected
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast -- parser
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-ast -- parser
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
 ```
 
 Use narrower filters if available.
@@ -2087,35 +2087,35 @@ C2 row/pack canonicalization
 **Primary read/modify:**
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/rigid.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/variance.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/rigid.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/variance.rs
 ```
 
 **Secondary mechanical consumers:**
 
 ```text
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/export.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/composition.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/export.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/composition.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
 existing C2 pack/row tests
 ```
 
@@ -2334,14 +2334,14 @@ lambda with bound Int/static-data term beta-reduces
 Start with:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-semantic
 ```
 
 Then focused:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
 ```
 
 Run exact C2 row/pack tests named by the C2/P1 handoff if the generalized application
@@ -2429,19 +2429,19 @@ row inference
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/types/store.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
 new focused static-domain inference tests if necessary
 ```
 
@@ -2624,8 +2624,8 @@ existing whole-pack inference unchanged
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
 ```
 
 Add the exact new static-inference filter if placed elsewhere.
@@ -2741,23 +2741,23 @@ KindId
 **Read/modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/declarations.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
 existing type-member tests
 ```
 
@@ -2767,14 +2767,14 @@ existing type-member tests
 
 Support:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
 
 Unannotated alias syntax preserves existing Type alias meaning:
 
-```phalcom
+```telos
 type Name = SomeType
 ```
 
@@ -2803,7 +2803,7 @@ makes one unavoidable and a consultation approves it.
 
 Generalize type-member declaration parsing/resolution so examples such as:
 
-```phalcom
+```telos
 type Initial: State
 type Transform<S: Shape>: Shape
 ```
@@ -2897,8 +2897,8 @@ wrong type-member argument domain rejects
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
 ```
 
 Add the narrow existing type-member test filter discovered from `-- --list`.
@@ -2977,24 +2977,24 @@ semantic declaration identity
 **Read/modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/algebraic_semantics.rs
-phalcom-semantic/src/checker/algebraic_declaration.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/algebraic_semantics.rs
+telos-semantic/src/checker/algebraic_declaration.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/semantic_shard.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/adts/declarations.rs
 new/focused associated type-data tests
 ```
 
@@ -3004,7 +3004,7 @@ new/focused associated type-data tests
 
 Support at least:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -3028,7 +3028,7 @@ or an equivalent associated-declaration wrapper is acceptable.
 
 P2 requirements include class/runtime-data owners. The accepted source forms are:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -3095,7 +3095,7 @@ Do not create synthetic top-level declaration names.
 
 For:
 
-```phalcom
+```telos
 class Container<T: Type, N: Int> {
     type data State { ... }
 }
@@ -3182,8 +3182,8 @@ associated term cannot materialize as runtime value
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast -- parser
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-ast -- parser
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
 ```
 
 Run the exact new associated type-data test filter.
@@ -3256,18 +3256,18 @@ StaticArgument owner environments
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/checker/type_member_declaration.rs
-phalcom-semantic/src/associated.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/mod.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/checker/type_member_declaration.rs
+telos-semantic/src/associated.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/mod.rs
 ```
 
 For source type members, T7 must consume the T5 `AssociatedSurface` selection and
@@ -3302,9 +3302,9 @@ declaration dependency graph schedules/checks products and does not provide look
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/adts/associated/lookup.rs
-phalcom-semantic/tests/semantic/adts/associated/scenarios.rs
-phalcom-semantic/tests/semantic/associated/invocation.rs
+telos-semantic/tests/semantic/adts/associated/lookup.rs
+telos-semantic/tests/semantic/adts/associated/scenarios.rs
+telos-semantic/tests/semantic/associated/invocation.rs
 ```
 
 ### Required implementation shape
@@ -3439,8 +3439,8 @@ existing type-member lookup unchanged
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::associated
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic associated::invocation
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::associated
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic associated::invocation
 ```
 
 Adapt exact filters after checking `-- --list`.
@@ -3554,41 +3554,41 @@ source index
 **Read/modify — metadata:**
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/bundle.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/bundle.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 **Read/modify — incremental/module/source index:**
 
 ```text
-phalcom-modules/src/declaration.rs
-phalcom-modules/src/interface.rs
+telos-modules/src/declaration.rs
+telos-modules/src/interface.rs
 
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/symbol.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/mod.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/symbol.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/mod.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-type-meta/tests/schema_compat.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/incremental/adts.rs
+telos-type-meta/tests/schema_compat.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/incremental/adts.rs
 module/import semantic tests
 source-index tests
 ```
@@ -3709,7 +3709,7 @@ Do not choose compatibility behavior by guess.
 
 Provider:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -3718,7 +3718,7 @@ type data Shape {
 
 Consumer:
 
-```phalcom
+```telos
 import geometry { Shape }
 
 data Tensor<S: Shape>()
@@ -3817,9 +3817,9 @@ incremental == cold
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-type-meta
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::metadata
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::adts
+RUSTFLAGS='' cargo test -p telos-type-meta
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::metadata
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::adts
 ```
 
 Run the narrow module/import/source-index tests affected by the actual implementation.
@@ -3992,7 +3992,7 @@ Also:
 
 ```sh
 cargo fmt --all -- --check
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 ```
 
 If the generalized representation touched compiler integration beyond compile-only
@@ -4043,12 +4043,12 @@ First run the exact P1 focused gate from the P1 handoff.
 Then:
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-ast
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-ast
+RUSTFLAGS='' cargo check -p telos-semantic
 
-RUSTFLAGS='' cargo test -p phalcom-ast -- parser
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-ast -- parser
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
 ```
 
 ### Expected
@@ -4074,10 +4074,10 @@ and beta-reduction resource behavior.
 ### Run
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-semantic
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
 ```
 
 Run the exact C2 pack/row tests named by the P1 handoff if not covered by those filters.
@@ -4107,9 +4107,9 @@ Prove first-order inference, static aliases, and type-member convergence.
 ### Run
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::type_annotations
 ```
 
 Also run the exact existing type-member filter identified via `-- --list`.
@@ -4135,9 +4135,9 @@ Prove declaration+environment associated identity and one `::` namespace authori
 ### Run
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::declarations
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::associated
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic associated::invocation
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::declarations
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::associated
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic associated::invocation
 ```
 
 Adapt filters mechanically if module names differ; confirm nonzero selected tests.
@@ -4165,15 +4165,15 @@ Prove P2 end-to-end without performing P3/workspace certification.
 ```sh
 cargo fmt --all -- --check
 
-RUSTFLAGS='' cargo test -p phalcom-type-meta
+RUSTFLAGS='' cargo test -p telos-type-meta
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generic_application
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::generics_core
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::associated
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::metadata
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::adts
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::generics_core
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::associated
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::metadata
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::adts
 
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
 ```
 
 Run any narrow module/import/source-index suite that T8 changed and that is not exercised

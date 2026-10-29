@@ -3,7 +3,7 @@
 All commands run with working directory:
 
 ```text
-/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 ```
 
 Benchmark source revision for every command:
@@ -14,17 +14,17 @@ branch=perf/universe-characterization
 profile=dev (unoptimized debug)
 ```
 
-The corpus executable, CLI, and example were built before their timed direct-binary invocations. Cargo build time is not included in those process measurements. Corpus runs set `PHALCOM_TEST_TIMINGS=1`; the startup script changes nothing else between standard Python and `-S` runs.
+The corpus executable, CLI, and example were built before their timed direct-binary invocations. Cargo build time is not included in those process measurements. Corpus runs set `TELOS_TEST_TIMINGS=1`; the startup script changes nothing else between standard Python and `-S` runs.
 
 ## Build and compile checks
 
 | Command | Result | Raw output |
 |---|---|---|
-| `cargo build -p phalcom-core --bin phalcom` | PASS; dev build took 1m34s | `build-cli.txt` |
-| `cargo build -p phalcom-core --example perf_universe_characterization --features test-timings` | PASS after correction; incremental dev build | `build-characterization-harness-final.txt` |
-| `cargo check -p phalcom-core --all-targets` | PASS after adding non-feature fallback `main` | `check-core-all-targets-default-retry.txt` |
-| `cargo check -p phalcom-core --all-targets --features test-timings` | PASS | `check-core-all-targets-test-timings.txt` |
-| `cargo test -p phalcom-core --test language-corpus --features test-timings --no-run` | PASS; builds the timed corpus binary | `build-language-corpus-test-timings.txt` |
+| `cargo build -p telos-core --bin telos` | PASS; dev build took 1m34s | `build-cli.txt` |
+| `cargo build -p telos-core --example perf_universe_characterization --features test-timings` | PASS after correction; incremental dev build | `build-characterization-harness-final.txt` |
+| `cargo check -p telos-core --all-targets` | PASS after adding non-feature fallback `main` | `check-core-all-targets-default-retry.txt` |
+| `cargo check -p telos-core --all-targets --features test-timings` | PASS | `check-core-all-targets-test-timings.txt` |
+| `cargo test -p telos-core --test language-corpus --features test-timings --no-run` | PASS; builds the timed corpus binary | `build-language-corpus-test-timings.txt` |
 
 The first no-feature all-target check failed because the newly added example had no `main` when its feature was absent. The fallback was added; the retry passed. That initial output is retained as `check-core-all-targets-default.txt`.
 
@@ -33,20 +33,20 @@ The first no-feature all-target check failed because the newly added example had
 `target/debug/deps/language_corpus-729c87ba84f02663` is the already-built feature-enabled executable.
 
 ```sh
-PHALCOM_TEST_TIMINGS=1 /usr/bin/time -l \
+TELOS_TEST_TIMINGS=1 /usr/bin/time -l \
   target/debug/deps/language_corpus-729c87ba84f02663 \
   corpus::classes --exact --nocapture
 ```
 
-Result: selected one test, failed at its first fixture `classes/class_arity_overload_construction.ph` with `program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain`. Process wall 1.84 s. Raw output: `corpus-classes.raw.txt`.
+Result: selected one test, failed at its first fixture `classes/class_arity_overload_construction.telos` with `program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain`. Process wall 1.84 s. Raw output: `corpus-classes.raw.txt`.
 
 ```sh
-PHALCOM_TEST_TIMINGS=1 /usr/bin/time -l \
+TELOS_TEST_TIMINGS=1 /usr/bin/time -l \
   target/debug/deps/language_corpus-729c87ba84f02663 \
   corpus::booleans --exact --nocapture
 ```
 
-Result: selected one test, failed at its first fixture `booleans/bool_and_or_return_operand.ph` with the same metadata-export error. Process wall 1.68 s. Raw output: `corpus-booleans.raw.txt`.
+Result: selected one test, failed at its first fixture `booleans/bool_and_or_return_operand.telos` with the same metadata-export error. Process wall 1.68 s. Raw output: `corpus-booleans.raw.txt`.
 
 ## VM tier probe
 
@@ -62,7 +62,7 @@ No warm full VM sample was produced; `20` is the requested maximum loop count, n
 
 ```sh
 python3 docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/measure_process_startup.py \
-  --cwd /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization \
+  --cwd /Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization \
   --output docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/universe-startup-characterization/raw/process-startup.raw.txt \
   --repetitions 5
 ```

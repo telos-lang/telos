@@ -28,7 +28,7 @@ with the top-level `run_until`, and a yield attempted while a re-entrant native
 primitive sits on the Rust stack raises `CannotYieldAcrossNativeFrame`. It also
 foreclosed, deliberately, the **callback generator**:
 
-```phalcom
+```telos
 Fiber.new { list.each { x => Fiber.yield(x) } }   // ✗ CannotYieldAcrossNativeFrame
 ```
 
@@ -39,31 +39,31 @@ primitives later just removes the guard."
 A code-grounded re-audit sharpens *why* that example fails and shows the additive
 step is smaller than "de-recurse every callback primitive":
 
-1. **`List.each` is already pure Phalcom** — an *inlined* `while` over
-   `f.call(self.at(i))` ([`core.ph`](../../phalcom-core/core/core.ph) `each`).
+1. **`List.each` is already pure Telos** — an *inlined* `while` over
+   `f.call(self.at(i))` ([`core.telos`](../../telos-core/core/core.telos) `each`).
    The `while` is lowered to `Jump`/`Loop` by the [TDR-0016](../accepted/0016-sacred-selector-inliner-and-override-guard.md)
    inliner and pushes **no** frame. So `each`/`map`/`filter`/`reduce`/`includes`
    contribute no native frame *of their own*.
 2. **The one native frame is `f.call(x)` itself.** `f.call(x)` (and its `f(x)`
    sugar) compiles to a plain `Invoke` of selector `call(_:)`
-   ([`bytecode.rs`](../../../phalcom-core/src/bytecode.rs) `Invoke`), which resolves
+   ([`bytecode.rs`](../../../telos-core/src/bytecode.rs) `Invoke`), which resolves
    to the **`block_call` primitive**. `block_call` ends in
    `vm.run_until(base_frames)` — a **recursive Rust call**
-   ([`block.rs`](../../../phalcom-core/src/primitive/block.rs) `block_call`) reached
+   ([`block.rs`](../../../telos-core/src/primitive/block.rs) `block_call`) reached
    through the `MethodKind::Primitive` arm of `call_method`
-   ([`vm.rs`](../../phalcom-core/src/vm.rs) `call_method`). That nested `run_until`
+   ([`vm.rs`](../../telos-core/src/vm.rs) `call_method`). That nested `run_until`
    *is* the native Rust frame wedged between the fiber floor and the `yield`.
 
-Contrast the `MethodKind::Closure` arm ([`vm.rs`](../../phalcom-core/src/vm.rs)
+Contrast the `MethodKind::Closure` arm ([`vm.rs`](../../telos-core/src/vm.rs)
 `call_method`): a send to a closure **pushes a `CallFrame` onto `self.frames`
 and returns `Ok(())`** — no recursion; the *existing* top loop drains it. That is
-the trampoline the fiber model already relies on for pure Phalcom→Phalcom sends.
+the trampoline the fiber model already relies on for pure Telos→Telos sends.
 
 So the entire ✅/✗ split reduces to a single fact: **is there a `block_call`
 (→ recursive `run_until`) between the fiber floor and the `yield`?** The canonical
 generator has none (inlined `while` + a direct `Fiber.yield` send); the callback
 generator has exactly one (the `f.call(x)` inside `each`). De-recursing that one
-call-site — not the whole callback-primitive family — turns every `.ph` combinator
+call-site — not the whole callback-primitive family — turns every `.telos` combinator
 built on `f.call` yield-transparent at once.
 
 ### What "de-recurse the call-site" means, concretely
@@ -96,7 +96,7 @@ bookkeeping that the Rust stack was doing for free (§Consequences).
 ## Decision
 
 **Amend [TDR-0026](../accepted/0026-fibers-and-futures-cooperative-concurrency.md) §4: block
-invocation reached from Phalcom bytecode is trampolined, not re-entrant. The
+invocation reached from Telos bytecode is trampolined, not re-entrant. The
 re-entrant `block_call` primitive is retained for native callers.**
 
 ### 1. A `CallBlock` call-site, trampolined like `MethodKind::Closure`
@@ -106,9 +106,9 @@ combinator call form) as a call-site that, when the receiver resolves to a
 `Block`/`Closure`, **pushes the block's `CallFrame` onto `self.frames` and returns
 to the current `run_until`** — exactly the `MethodKind::Closure` arm's behaviour,
 including the dummy receiver slot and arity check that `block_call` performs today
-([`block.rs`](../../../phalcom-core/src/primitive/block.rs) `block_call`), and the
+([`block.rs`](../../../telos-core/src/primitive/block.rs) `block_call`), and the
 `home_frame_token` stamp for non-local return ([TDR-0012](../accepted/0012-closure-upvalues-and-frame-token-return.md);
-[`block.rs`](../../../phalcom-core/src/primitive/block.rs) `block_call` frame stamp).
+[`block.rs`](../../../telos-core/src/primitive/block.rs) `block_call` frame stamp).
 No new native frame is created.
 
 The **compile-time** placement (recognising `call`/`value` at the call-site, in
@@ -124,7 +124,7 @@ primitive and is **not** yield-transparent (§Consequences, residue).
 `block_call` stays exactly as-is. Native Rust callers that need a synchronous
 `Value` back from a block continue to use it and remain non-yield-transparent:
 the non-inlined `whileTrue`/`whileFalse` fallback
-([`block.rs`](../../../phalcom-core/src/primitive/block.rs) `block_while_true`),
+([`block.rs`](../../../telos-core/src/primitive/block.rs) `block_while_true`),
 `perform`/`sendDynamic`, `doesNotUnderstand` forwarding, and any future Rust-side
 combinator. A `Fiber.yield` under one of those still raises
 `CannotYieldAcrossNativeFrame`. This is the smaller, retained tail of Option A —
@@ -139,13 +139,13 @@ token search; [TDR-0007](../accepted/0007-layered-exceptions-and-result.md) erro
 stopping at the fiber floor). This **replaces** the non-local-return detection
 that the `MethodKind::Primitive` arm performs today by sniffing the `self.frames`
 length delta after `native_fn` returns and re-pushing the value
-([`vm.rs`](../../phalcom-core/src/vm.rs) `call_method`, Primitive arm). That
+([`vm.rs`](../../telos-core/src/vm.rs) `call_method`, Primitive arm). That
 heuristic is deleted for the trampolined path — a strict simplification, and the
 same "typed signal, not a length delta" discipline [TDR-0026](../accepted/0026-fibers-and-futures-cooperative-concurrency.md)
 §5 mandates for the fiber switch.
 
 `BoundMethod` receivers (which `block_call` intercepts *before* `resolve_callable`
-and routes to `invoke_method_object`, [`block.rs`](../../../phalcom-core/src/primitive/block.rs)
+and routes to `invoke_method_object`, [`block.rs`](../../../telos-core/src/primitive/block.rs)
 `block_call`) and unbound `Method`/reflective receivers are **not** trampolined by
 the `CallBlock` path; they fall back to the existing primitive. The opcode
 trampolines the pure `Block`/`Closure` case only.
@@ -166,12 +166,12 @@ standalone pre-fiber slice.
 
 - **The callback generator works, verbatim.** `Fiber.new { list.each { x =>
   Fiber.yield(x) } }` suspends correctly, as do generators over
-  `map`/`filter`/`reduce`/`includes` and any `.ph` combinator built on `f.call`
+  `map`/`filter`/`reduce`/`includes` and any `.telos` combinator built on `f.call`
   — because none of them any longer interposes a native frame. The
   [TDR-0026](../accepted/0026-fibers-and-futures-cooperative-concurrency.md) §4 index-iteration
   workaround becomes optional rather than required.
 - **A strict simplification of the return path.** The Primitive-arm
-  `frames.len()` re-push heuristic ([`vm.rs`](../../phalcom-core/src/vm.rs)
+  `frames.len()` re-push heuristic ([`vm.rs`](../../telos-core/src/vm.rs)
   `call_method`) is removed for block calls; non-local return rides one uniform
   `run_until` path. Backtraces gain uniform `CallFrame`s for block activations.
 - **Runtime cost is a net win.** No recursive interpreter setup per block call,
@@ -187,7 +187,7 @@ standalone pre-fiber slice.
   frame-token return and [TDR-0007](../accepted/0007-layered-exceptions-and-result.md) error
   floor, the most load-bearing unwind machinery in the VM.
 - **Two implementations of "invoke a block" coexist.** The trampolined
-  `CallBlock` (Phalcom bytecode) and the re-entrant `block_call` primitive (native
+  `CallBlock` (Telos bytecode) and the re-entrant `block_call` primitive (native
   callers) must stay byte-for-byte equivalent in arity check, dummy receiver slot,
   and `home_frame_token` stamping. Standing maintenance tax; divergence is a
   latent bug class. Mitigation: `CallBlock` handles only the pure `Block`/`Closure`

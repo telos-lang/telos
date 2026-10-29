@@ -23,7 +23,7 @@ resolve(scope, "x", position) = BindingId(17)
 
 A nested declaration creates a distinct binding:
 
-```phalcom
+```telos
 let x = 1
 || {
   let x = 2
@@ -55,7 +55,7 @@ Assignment changes store content rather than source binding identity.
 
 Suppose:
 
-```phalcom
+```telos
 let n = 0
 const inc = || { n = n + 1 }
 const read = || { n }
@@ -123,7 +123,7 @@ Defaults, rest packs, and destructuring add evaluation/binding rules but should 
 
 ## 10. `self`
 
-`self` is best modeled as a distinguished activation binding/value, normally immutable. Nested blocks retain lexical receiver access according to Phalcom rules. Do not resolve `self` from whichever method dynamically invokes the block.
+`self` is best modeled as a distinguished activation binding/value, normally immutable. Nested blocks retain lexical receiver access according to Telos rules. Do not resolve `self` from whichever method dynamically invokes the block.
 
 ## 11. Fields are not lexical bindings
 

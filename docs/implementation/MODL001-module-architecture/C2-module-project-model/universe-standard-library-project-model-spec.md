@@ -1,12 +1,12 @@
 # MODL001.C2 — Universe standard library project model spec
 
-Retire the language-level core root; establish universe/std; split core.ph; formalize Project : Package : Module and stable reflection
+Retire the language-level core root; establish universe/std; split core.telos; formalize Project : Package : Module and stable reflection
 
-Status: implementation-ready design specification · Baseline: phalcom-lang @ 5c64793299ab7f29dd7ec4d6a4e76c33dfa14167 · 2026-08-16
+Status: implementation-ready design specification · Baseline: telos-lang @ 5c64793299ab7f29dd7ec4d6a4e76c33dfa14167 · 2026-08-16
 
 ## 1. Architectural statement
 
-Phalcom will model code organization as one subtype ladder: Module is the smallest namespace/execution unit; Package is a Module that organizes child modules/packages; Project is a Package that establishes an independent build, dependency, versioning, publication, and distribution boundary. A Project is its own root Package. There is no separate runtime root-package object beneath it.
+Telos will model code organization as one subtype ladder: Module is the smallest namespace/execution unit; Package is a Module that organizes child modules/packages; Project is a Package that establishes an independent build, dependency, versioning, publication, and distribution boundary. A Project is its own root Package. There is no separate runtime root-package object beneath it.
 
 ```
 Object
@@ -22,7 +22,7 @@ At the builtin boundary, “core” ceases to be a language import namespace. Th
 | Decision | Normative rule |
 | --- | --- |
 | D1 | core is not a user-visible import root; universe is the canonical builtin namespace. |
-| D2 | core.ph is retired and split into real statically linked modules/packages of builtin Project universe. |
+| D2 | core.telos is retired and split into real statically linked modules/packages of builtin Project universe. |
 | D3 | Prelude is an explicit immutable projection of universe; bootstrap definitions never auto-enter it. |
 | D4 | Standard library is a separate toolchain-owned builtin Project std composed of ordinary packages. |
 | D5 | Builtin, resolved user, and synthetic project identities are structurally disjoint. |
@@ -39,12 +39,12 @@ At the builtin boundary, “core” ceases to be a language import namespace. Th
 | D13.3 | A Project namespace is its root package import name. |
 | D13.4 | A standalone Package has package semantics but no Project owner/dependency graph. |
 | D13.5 | Projects do not nest semantically inside another Project source tree; future workspaces compose sibling Projects. |
-| D13.6 | The project root package.ph initializes the Project object itself; no duplicate root Package object is created. |
+| D13.6 | The project root .telos initializes the Project object itself; no duplicate root Package object is created. |
 | D14 | Semantic declaration SCCs are supported in Modules v1 through predeclaration/materialization of declaration shells. This does not permit runtime module-initialization cycles or class inheritance cycles. |
 | D15 | Unit-level metadata uses contiguous `@!attribute(...)` syntax. `@!` targets the current source-unit object; no competing `@module.*`/`@package.*`/`@project.*` targeting syntax is introduced. |
 | D16 | Dunder reservation is a compiler policy, not a runtime identifier limitation. The compiler owns a protocol-policy table that may mark selected standardized dunders as user-implementable/overridable; unknown dunders remain reserved. |
 | D17 | Logical Project/package/module path components are canonical `snake_case`; physical package directories/module file stems are canonical `kebab-case`, with deterministic reversible separator mapping. Persistent Project namespace is explicit in `project.toml`. |
-| D18 | Builtin LSP/source documents have stable virtual identities such as `phalcom://universe/reflection/selector` and `phalcom://std/json`, derived from logical builtin ModuleId rather than physical installation paths. |
+| D18 | Builtin LSP/source documents have stable virtual identities such as `telos://universe/reflection/selector` and `telos://std/json`, derived from logical builtin ModuleId rather than physical installation paths. |
 
 ## 3. Terminology and semantic model
 
@@ -53,7 +53,7 @@ At the builtin boundary, “core” ceases to be a language import namespace. Th
 | Module | Smallest statically analyzable namespace and initialization unit | Declarations, imports, exports, initializer, module identity |
 | Package | Module that owns/organizes child modules and packages | Hierarchy, child exposure, package path/parent |
 | Project | Package that is independently buildable and dependency-bearing | Namespace root, dependencies, version, publication/build metadata |
-| universe | Builtin Project defining Phalcom’s primordial language/runtime object universe | Toolchain-owned; always available |
+| universe | Builtin Project defining Telos’s primordial language/runtime object universe | Toolchain-owned; always available |
 | std | Builtin Project containing general-purpose standard library packages | Toolchain-owned; normal module/package semantics after root selection |
 | prelude | Implicit fallback scope selecting a small set of universe exports | No independent runtime namespace or export authority |
 
@@ -83,28 +83,28 @@ Structural relationships are materialized before any user/module initializer run
 geometry-toolkit/
   project.toml      # namespace = "geometry_toolkit"
   src/
-    package.ph      # initializes the Project object
-    cli.ph
+    .telos      # initializes the Project object
+    cli.telos
     user-model/
-      package.ph
-      user-record.ph
+      .telos
+      user-record.telos
 ```
 
-This produces one root object: `Project(geometry_toolkit)`. Logical children use snake_case (`geometry_toolkit.user_model.user_record`) while their physical directory/file stems use kebab-case (`user-model/user-record.ph`). Do not allocate Project → RootPackage as two runtime objects.
+This produces one root object: `Project(geometry_toolkit)`. Logical children use snake_case (`geometry_toolkit.user_model.user_record`) while their physical directory/file stems use kebab-case (`user-model/user-record.telos`). Do not allocate Project → RootPackage as two runtime objects.
 
 ### 5.2 Standalone package
 
 ```
 standalone/
-  package.ph
-  foo.ph
+  .telos
+  foo.telos
 ```
 
 This produces a Package with __project__ == None. It has local package hierarchy and package exports, but no dependency graph, version, publication identity, or global project namespace.
 
 ### 5.3 Standalone module
 
-A single .ph file outside any owning package/project produces a Module with __package__ == None and __project__ == None. It may not implicitly discover sibling files.
+A single .telos file outside any owning package/project produces a Module with __package__ == None and __project__ == None. It may not implicitly discover sibling files.
 
 ## 6. Ownership model
 
@@ -184,23 +184,23 @@ A builtin import participates in the same closed-program discovery/linking graph
 Canonical editor/LSP document identities are logical and installation-independent:
 
 ```text
-phalcom://universe/
-phalcom://universe/reflection/selector
-phalcom://std/json
+telos://universe/
+telos://universe/reflection/selector
+telos://std/json
 ```
 
 Rules:
 
 - the URI host is the builtin Project namespace (`universe` or `std`);
 - path segments are logical `snake_case` components;
-- no physical kebab-case spelling and no `.ph` extension appears in the canonical URI;
+- no physical kebab-case spelling and no `.telos` extension appears in the canonical URI;
 - the URI is generated deterministically from builtin `ModuleId`;
 - builtin documents are read-only to normal editor writes;
 - a physical toolchain source file may be retained as provenance/source-map metadata but does not replace the canonical URI.
 
 ## 8. What belongs in universe
 
-universe contains identities and semantics needed for Phalcom to describe its own object/runtime universe. It is not the repository for every library shipped with the toolchain.
+universe contains identities and semantics needed for Telos to describe its own object/runtime universe. It is not the repository for every library shipped with the toolchain.
 
 | Group | Representative contents | Prelude default? |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ Future additions use the criterion: if the language/runtime needs the identity o
 
 ### 9.1 Purpose
 
-std is a toolchain-owned Project containing general-purpose library functionality. It is ordinary Phalcom code/packages after import-root selection and therefore dogfoods the same dependency preamble, exposure, linking, initialization, and reflection rules as user code.
+std is a toolchain-owned Project containing general-purpose library functionality. It is ordinary Telos code/packages after import-root selection and therefore dogfoods the same dependency preamble, exposure, linking, initialization, and reflection rules as user code.
 
 ### 9.2 Initial package taxonomy
 
@@ -245,7 +245,7 @@ std
 | Facility | Home | Reason |
 | --- | --- | --- |
 | Object, Class, Option, Module, Package, Project | universe | Defines the language object/code model |
-| Selector | universe.reflection | Required to describe Phalcom dispatch precisely |
+| Selector | universe.reflection | Required to describe Telos dispatch precisely |
 | Fiber primitive | universe | Runtime execution identity if fibers remain language-level |
 | Future abstraction | std.concurrent by default | Can be library-level atop runtime scheduling/fibers |
 | Path, File, Directory | std.path/std.fs | Environment/library facilities |
@@ -267,7 +267,7 @@ Rename the internal Rust Universe struct to KernelUniverse or RuntimeUniverse to
 
 If needed during a staged migration, ModuleId::core()/ImportRootTarget::Core may be temporary aliases to BuiltinProject::Universe. They must not survive the final cleanup phase.
 
-## 11. Split core.ph into the universe module graph
+## 11. Split core.telos into the universe module graph
 
 ### 11.1 Required end state
 
@@ -275,54 +275,54 @@ If needed during a staged migration, ModuleId::core()/ImportRootTarget::Core may
 universe/
   project.toml                # builtin/toolchain descriptor
   src/
-    package.ph                # root Project surface
+    .telos                # root Project surface
     object/
-      package.ph
-      object.ph
-      behavior.ph
-      class.ph
-      metaclass.ph
+      .telos
+      object.telos
+      behavior.telos
+      class.telos
+      metaclass.telos
     scalar/
-      package.ph
-      number.ph
-      string.ph
-      bool.ph
-      symbol.ph
+      .telos
+      number.telos
+      string.telos
+      bool.telos
+      symbol.telos
     callable/
-      package.ph
-      function.ph
-      closure.ph
-      method.ph
-      family.ph
+      .telos
+      function.telos
+      closure.telos
+      method.telos
+      family.telos
     option/
-      package.ph
+      .telos
     collections/
-      package.ph
-      iterable.ph
-      list.ph
-      map.ph
-      set.ph
-      tuple.ph
-      record.ph
-      range.ph
-      bytes.ph
+      .telos
+      iterable.telos
+      list.telos
+      map.telos
+      set.telos
+      tuple.telos
+      record.telos
+      range.telos
+      bytes.telos
     errors/
-      package.ph
-      error.ph
-      argument.ph
-      indexing.ph
-      contracts.ph
+      .telos
+      error.telos
+      argument.telos
+      indexing.telos
+      contracts.telos
     reflection/
-      package.ph
-      module.ph
-      package-object.ph
-      project.ph
-      selector.ph
-      message.ph
-      attribute.ph
+      .telos
+      module.telos
+      package-object.telos
+      project.telos
+      selector.telos
+      message.telos
+      attribute.telos
     concurrency/
-      package.ph
-      fiber.ph
+      .telos
+      fiber.telos
 ```
 
 The exact file grouping may be adjusted during inventory, but the semantic requirement is fixed: each resulting unit is a real Module/Package in the builtin universe Project and participates in ordinary static linking.
@@ -331,19 +331,19 @@ The exact file grouping may be adjusted during inventory, but the semantic requi
 
 0.  Do not split a class/declaration relationship across modules until the repair specification's canonical static declaration reference, declaration-shell materialization, and semantic-SCC gates are green.
 
-1.  Inventory every class reopen, class declaration, helper, and top-level initializer currently in `core.ph`.
+1.  Inventory every class reopen, class declaration, helper, and top-level initializer currently in `core.telos`.
 
 2.  Classify each item as kernel-floor wrapper, universe abstraction, or std/library abstraction.
 
-3.  Move std/library abstractions (for example Path/Future if judged library-level) out of universe rather than blindly preserving current core.ph membership.
+3.  Move std/library abstractions (for example Path/Future if judged library-level) out of universe rather than blindly preserving current core.telos membership.
 
 4.  Construct explicit import/static-reference dependencies between new universe modules. Every cross-module class/superclass/reopen relation must retain canonical linked declaration identity.
 
-5.  Create package.ph surfaces that re-export only intentional public names.
+5.  Create .telos surfaces that re-export only intentional public names.
 
 6.  Build the root universe Project surface as curated re-exports, not wildcard/bootstrap-global accumulation.
 
-7.  Delete run_core_module/include_str!(core.ph) after the builtin graph initializes successfully.
+7.  Delete run_core_module/include_str!(core.telos) after the builtin graph initializes successfully.
 
 ## 12. Bootstrap phases
 
@@ -360,7 +360,7 @@ Phase 8  Materialize std on demand or as a separately linked builtin graph
 Phase 9  Resolve/link/materialize user program
 ```
 
-Kernel class objects must exist before universe modules that reopen/extend them execute. A split source unit that reopens or references a kernel class must resolve the canonical kernel/universe declaration identity; same-leaf-name allocation is an error. Conversely, Phalcom-defined behavior currently in `core.ph` must be attached through normal universe declaration realization and module initialization rather than an exceptional one-file execution path.
+Kernel class objects must exist before universe modules that reopen/extend them execute. A split source unit that reopens or references a kernel class must resolve the canonical kernel/universe declaration identity; same-leaf-name allocation is an error. Conversely, Telos-defined behavior currently in `core.telos` must be attached through normal universe declaration realization and module initialization rather than an exceptional one-file execution path.
 
 ## 13. Prelude semantics
 
@@ -424,11 +424,11 @@ A Project source tree may not semantically contain another Project. If a nested 
 
 ### 14.4 Logical `snake_case` versus physical `kebab-case`
 
-Phalcom deliberately distinguishes programming identity from filesystem spelling.
+Telos deliberately distinguishes programming identity from filesystem spelling.
 
 ```text
 physical:
-    ~/path/to/geometry-toolkit/package-a/module-b.ph
+    ~/path/to/geometry-toolkit/package-a/module-b.telos
 
 project.toml:
     namespace = "geometry_toolkit"
@@ -446,8 +446,8 @@ Normative rules:
 - Logical `-` and physical `_` are rejected rather than treated as aliases.
 - Case/mixed-style alternate spellings are rejected; portability/normalization diagnostics remain authoritative where filesystem behavior can still create aliases.
 - The physical Project root directory is non-semantic. Its name may conventionally correspond to the namespace (`geometry-toolkit` ↔ `geometry_toolkit`) but `project.toml` is the sole namespace authority.
-- Reserved structural files such as `package.ph` and `project.toml` are not transformed path components.
-- `package.ph` establishes Package identity. `main.ph`, if used as a default executable entry convention, does not establish package identity.
+- Reserved structural files such as `.telos` and `project.toml` are not transformed path components.
+- `.telos` establishes Package identity. `main.telos`, if used as a default executable entry convention, does not establish package identity.
 
 Compiler/LSP displays should prefer logical dotted paths. Filesystem diagnostics may additionally show the physical kebab-case path.
 
@@ -455,7 +455,7 @@ Compiler/LSP displays should prefer logical dotted paths. Filesystem diagnostics
 
 The canonical source syntax for metadata attached to a Module/Package/Project unit is:
 
-```phalcom
+```telos
 @!documentation("...")
 @!some_metadata(...)
 ```
@@ -473,8 +473,8 @@ A unit attribute is a declarative top-level unit-header item, not an executable 
 Target semantics:
 
 - ordinary source module → current `Module`;
-- standalone/nested `package.ph` → current `Package`;
-- Project root `package.ph` → current `Project` object.
+- standalone/nested `.telos` → current `Package`;
+- Project root `.telos` → current `Project` object.
 
 Because `Project : Package : Module`, the Project root still has one target object; metadata is not duplicated among separate “facets.”
 
@@ -500,7 +500,7 @@ __project__ : Option<Project>
 
 - Option expresses structural absence, never “not initialized yet.” Structural objects are created before initialization.
 
-### 15.2 Root project package.ph
+### 15.2 Root project .telos
 
 ```
 __module__  == project_object
@@ -508,7 +508,7 @@ __package__ == Some(project_object)
 __project__ == Some(project_object)
 ```
 
-### 15.3 Standalone package package.ph
+### 15.3 Standalone package .telos
 
 ```
 __module__  == package_object
@@ -548,13 +548,13 @@ Categories:
 
 A dunder becomes user-definable only through an explicit language/compiler policy entry. There is no general escape hatch such as “all dunders may be defined if quoted.”
 
-Keep `_$name` distinct: `_$` is the compiler/VM floor/internal primitive lane, while dunder is the language-owned context/reflection/protocol lane. Do not copy Python’s broad operator-overload dunder convention; Phalcom already has selectors/protocol dispatch for ordinary behavior.
+Keep `_$name` distinct: `_$` is the compiler/VM floor/internal primitive lane, while dunder is the language-owned context/reflection/protocol lane. Do not copy Python’s broad operator-overload dunder convention; Telos already has selectors/protocol dispatch for ordinary behavior.
 
 ## 17. Reflection protocol
 
 ### 17.1 First-class Selector
 
-Introduce a language/runtime Selector value capable of representing complete Phalcom selector shape. Reflection must never collapse selector identity to a base method name.
+Introduce a language/runtime Selector value capable of representing complete Telos selector shape. Reflection must never collapse selector identity to a base method name.
 
 ```
 class Selector {
@@ -635,14 +635,14 @@ Ordinary convenience aliases such as module.name may exist, but they are explici
 
 ## 20. Import and export semantics for Projects
 
-Because Project is Package, no separate project export system exists. The project root package.ph declares the root public surface using ordinary package/module exports. A dependency import root is simply the dependency Project object/package surface.
+Because Project is Package, no separate project export system exists. The project root .telos declares the root public surface using ordinary package/module exports. A dependency import root is simply the dependency Project object/package surface.
 
 ```
 // dependency Project `json`
 import json
 import json.parser
 
-// root project package.ph may re-export:
+// root project .telos may re-export:
 export Parser
 export encoder
 ```
@@ -665,7 +665,7 @@ Publication exposes the Project’s package surface; it does not manufacture a s
 
 ## 22. Builtin universe graph, semantic SCCs, and runtime-cycle constraints
 
-Phalcom supports semantic declaration SCCs in Modules v1. The semantic graph and runtime initialization graph therefore have deliberately different cycle rules.
+Telos supports semantic declaration SCCs in Modules v1. The semantic graph and runtime initialization graph therefore have deliberately different cycle rules.
 
 ### 22.1 Semantic declaration SCC realization
 
@@ -679,7 +679,7 @@ Phase C  validate edge-specific constraints and realize declaration bodies
 
 Qualified references preserve linked declaration identity throughout; they may not fall back to leaf-name/current-module lookup.
 
-Semantic SCC support is especially important before splitting `core.ph`, because class identities/reopens and other declaration relationships that currently coexist in one file will cross real `universe` module boundaries.
+Semantic SCC support is especially important before splitting `core.telos`, because class identities/reopens and other declaration relationships that currently coexist in one file will cross real `universe` module boundaries.
 
 ### 22.2 Cycles that remain illegal
 
@@ -698,8 +698,8 @@ New universe source modules should still be partitioned so their **runtime initi
 | VM::install_core creates ModuleId::core and globals for kernel classes | VM creates builtin Project universe and its root package/module graph identity |
 | Runtime creates a builtin package named universe and copies class bindings into it | universe is the actual builtin Project root; exports are linked interfaces, not a copied convenience namespace |
 | UNIVERSE_BINDINGS has exported/prelude flags | Retain/expand declarative catalog as seed metadata, but map entries to universe module/package exports and curated prelude |
-| run_core_module include_str!(core.ph) | Link/materialize/initialize universe module DAG |
-| After core.ph, every core global is inserted into prelude_names | Delete this scan; prelude derives solely from explicit curated data |
+| run_core_module include_str!(core.telos) | Link/materialize/initialize universe module DAG |
+| After core.telos, every core global is inserted into prelude_names | Delete this scan; prelude derives solely from explicit curated data |
 | ImportRootTarget::Core / ModuleId::core | BuiltinProject::Universe |
 
 ## 24. Implementation phases
@@ -711,8 +711,8 @@ New universe source modules should still be partitioned so their **runtime initi
 | C — Static declaration gate | Populate declaration blueprints; canonical qualified references; declaration shells; semantic SCC realization | Cross-module class/declaration identity works without leaf-name fallback |
 | D — Runtime hierarchy | Add/complete Project class; make Package < Module and Project < Package metadata/constructors authoritative | One object is both project and root package |
 | E — Context/reflection floor | Compiler-controlled dunder policies; lexical context intrinsics; minimal Module/Package/Project dunder reflection | Context works before initializer execution and future hook policy is extensible |
-| F — Universe bootstrap shell | Create builtin universe Project graph/materialization path while still using legacy `core.ph` content temporarily | No resolver special-case core source needed; full-pipeline builtin root test green |
-| G — Split core.ph | Inventory/move source into universe modules and std where appropriate; add package surfaces/import/static-reference graph | Legacy core.ph empty/deleted; cross-module kernel reopens/classes preserve identity |
+| F — Universe bootstrap shell | Create builtin universe Project graph/materialization path while still using legacy `core.telos` content temporarily | No resolver special-case core source needed; full-pipeline builtin root test green |
+| G — Split core.telos | Inventory/move source into universe modules and std where appropriate; add package surfaces/import/static-reference graph | Legacy core.telos empty/deleted; cross-module kernel reopens/classes preserve identity |
 | H — Prelude cleanup | Explicit projection only; remove bootstrap-global scan | Prelude membership deterministic and tested |
 | I — std project | Create builtin std root and initial packages; make available in all entry contexts | std resolves through ordinary module graph |
 | J — Selector reflection | First-class Selector and class/module selector APIs | Reflection preserves exact dispatch shape |
@@ -724,7 +724,7 @@ New universe source modules should still be partitioned so their **runtime initi
 | Test | Behavior |
 | --- | --- |
 | MODEL-01 | Project object is instance/subclass relationship Package → Module as specified. |
-| MODEL-02 | Project root package.ph has __module__, __package__, __project__ all referring to the Project object as specified. |
+| MODEL-02 | Project root .telos has __module__, __package__, __project__ all referring to the Project object as specified. |
 | MODEL-03 | Standalone package has __project__ == None. |
 | MODEL-04 | Standalone module has __package__ == None and __project__ == None. |
 | MODEL-05 | Method/closure captures lexical definition module/project, not caller context. |
@@ -732,7 +732,7 @@ New universe source modules should still be partitioned so their **runtime initi
 | ROOT-02 | std resolves in all four contexts. |
 | ROOT-03 | User project dependency does not resolve in standalone context. |
 | ROOT-04 | `universe` import completes full resolve/discover/link/materialize/initialize/execute pipeline. |
-| ROOT-05 | Builtin module `universe.reflection.selector` maps to `phalcom://universe/reflection/selector`; `std.json` maps to `phalcom://std/json`. |
+| ROOT-05 | Builtin module `universe.reflection.selector` maps to `telos://universe/reflection/selector`; `std.json` maps to `telos://std/json`. |
 | CORE-01 | No public import core resolves after compatibility removal. |
 | CORE-02 | `universe.Object` and every required builtin identity resolves from actual universe Project exports. |
 | CORE-03 | Transitional `core` (if present) is a full alias or deliberate early error; `core.foo` never collapses to the root. |
@@ -752,9 +752,9 @@ New universe source modules should still be partitioned so their **runtime initi
 | PROJ-03 | Nested project manifest under project source root rejected outside workspace semantics. |
 | PROJ-04 | Only Project manifests can declare external dependencies/version/publication fields. |
 | NAME-01 | `namespace = "geometry_toolkit"` and dependency/import-root aliases accepted when canonical snake_case; logical kebab/mixed-case forms rejected. |
-| NAME-02 | Physical `package-a/module-b.ph` maps to logical `package_a.module_b`; physical snake_case/mixed-case component rejected. |
+| NAME-02 | Physical `package-a/module-b.telos` maps to logical `package_a.module_b`; physical snake_case/mixed-case component rejected. |
 | NAME-03 | Project directory name cannot override explicit manifest namespace. |
-| PKG-01 | `main.ph` without `package.ph` does not create Package identity. |
+| PKG-01 | `main.telos` without `.telos` does not create Package identity. |
 | EXP-01 | Project root exports are ordinary package exports; dependency root observes same surface. |
 | REF-01 | Unknown/non-overridable dunder declarations/import aliases/exports are rejected by compiler policy. |
 | REF-01A | Runtime selector/symbol machinery can represent a reserved dunder without imposing a string-level runtime ban. |
@@ -783,43 +783,43 @@ fixtures/universe-v1/
   project-hierarchy/
     project.toml                 # name + namespace = "geometry_toolkit"
     src/
-      package.ph
+      .telos
       package-a/
-        package.ph
-        module-b.ph
+        .telos
+        module-b.telos
 
   unit-metadata/
     project.toml
     src/
-      package.ph                 # @!documentation(...) on Project
+      .telos                 # @!documentation(...) on Project
       child/
-        package.ph               # @!documentation(...) on Package
-      module-a.ph                # @!documentation(...) on Module
+        .telos               # @!documentation(...) on Package
+      module-a.telos                # @!documentation(...) on Module
 
   dunder-policy/
-    forbidden-unknown.ph
-    forbidden-reflection-override.ph
-    allowed-hook-override.ph     # compiler test fixture with an explicitly registered test-only hook policy
+    forbidden-unknown.telos
+    forbidden-reflection-override.telos
+    allowed-hook-override.telos     # compiler test fixture with an explicitly registered test-only hook policy
 
   semantic-scc/
     project.toml
     src/
-      package.ph
-      a.ph
-      b.ph                       # legal mutual semantic references
+      .telos
+      a.telos
+      b.telos                       # legal mutual semantic references
 
   inheritance-cycle/
     project.toml
     src/
-      package.ph
-      a.ph
-      b.ph                       # explicit illegal superclass cycle
+      .telos
+      a.telos
+      b.telos                       # explicit illegal superclass cycle
 
   builtin-client/
     project.toml
     src/
-      package.ph
-      main.ph                    # imports universe.reflection.selector / std as needed
+      .telos
+      main.telos                    # imports universe.reflection.selector / std as needed
 ```
 
 Builtin-project integration additionally uses the actual toolchain `universe`/`std` source trees as fixtures. Do not create a second simplified “test universe” that bypasses the real builtin provider.
@@ -828,10 +828,10 @@ Required integration routes:
 
 1. **Bootstrap integration**: construct a VM from scratch, resolve/link/materialize the real builtin `universe`, realize declaration SCCs/shells, reopen canonical kernel classes, initialize the runtime DAG, and observe known exports.
 2. **Project model integration**: execute `project-hierarchy` and assert the same root object satisfies `Project`, `Package`, and `Module` relationships plus exact `__module__`/`__package__`/`__project__` values.
-3. **Naming integration**: resolve physical `package-a/module-b.ph` through the production source provider and assert logical `geometry_toolkit.package_a.module_b`; invalid alternate spellings must fail before fallback probing.
+3. **Naming integration**: resolve physical `package-a/module-b.telos` through the production source provider and assert logical `geometry_toolkit.package_a.module_b`; invalid alternate spellings must fail before fallback probing.
 4. **Metadata integration**: parse/compile/runtime-reflect `@!documentation(...)` on Module, Package, and Project units; assert one attachment to the current unit object and inert handling of unknown metadata.
 5. **Dunder compiler-policy integration**: prove runtime representation accepts dunder selectors while source compilation rejects unknown/non-overridable dunders and admits only a test-registered allowed hook in the exact authorized declaration role. This does not ratify `__intercept__`; it tests the policy mechanism.
-6. **LSP virtual-document integration**: open/navigate definitions in the real builtin graph and assert canonical URIs such as `phalcom://universe/reflection/selector`; no host installation path may leak into semantic document identity.
+6. **LSP virtual-document integration**: open/navigate definitions in the real builtin graph and assert canonical URIs such as `telos://universe/reflection/selector`; no host installation path may leak into semantic document identity.
 7. **Compatibility integration**: while `core` compatibility exists, verify full-pipeline aliasing or deliberate early rejection, then delete the compatibility fixtures when `core` is removed.
 
 Every test that claims dispatch, initialization, identity, or reflection semantics must assert the resulting value/object/selector/counter, not merely successful execution.
@@ -840,7 +840,7 @@ Every test that claims dispatch, initialization, identity, or reflection semanti
 
 - Update module specification terminology so “project root package” means the Project object itself.
 
-- Update LSP semantic model and hover/navigation to show Module/Package/Project runtime/static relationships and open builtin definitions through canonical `phalcom://...` virtual documents.
+- Update LSP semantic model and hover/navigation to show Module/Package/Project runtime/static relationships and open builtin definitions through canonical `telos://...` virtual documents.
 
 - Update phaldoc design later to treat Project as the published root Package and document package/module exports through one surface model.
 
@@ -876,7 +876,7 @@ Every test that claims dispatch, initialization, identity, or reflection semanti
 
 - Only Projects own external dependencies, version/publication identity, and global namespace roots.
 
-- core.ph has been deleted or reduced to no executable language surface; its contents are partitioned into universe/std modules.
+- core.telos has been deleted or reduced to no executable language surface; its contents are partitioned into universe/std modules.
 
 - Prelude membership is declarative and no bootstrap-global scan expands it.
 
@@ -890,15 +890,15 @@ Every test that claims dispatch, initialization, identity, or reflection semanti
 
 - Semantic declaration SCCs are supported by declaration-shell predeclaration/materialization, while runtime initialization and inheritance cycles remain independently prohibited.
 
-- Cross-module static declaration/class references preserve canonical linked identity; splitting `core.ph` never relies on same-leaf-name lookup.
+- Cross-module static declaration/class references preserve canonical linked identity; splitting `core.telos` never relies on same-leaf-name lookup.
 
-- `package.ph` establishes Package identity; `main.ph` alone does not.
+- `.telos` establishes Package identity; `main.telos` alone does not.
 
 - Logical Project/package/module paths use canonical snake_case, physical package/module source components use canonical kebab-case, and the resolver mapping is reversible and alias-free.
 
 - Unit metadata uses contiguous `@!attribute(...)` syntax and targets the current source-unit object; unknown metadata is inert.
 
-- Builtin documents use stable logical `phalcom://universe/...` and `phalcom://std/...` URIs.
+- Builtin documents use stable logical `telos://universe/...` and `telos://std/...` URIs.
 
 - Compiler/runtime/LSP/docs use the same ownership and identity vocabulary.
 
@@ -906,14 +906,14 @@ Every test that claims dispatch, initialization, identity, or reflection semanti
 
 | Subsystem | Likely implementation areas |
 | --- | --- |
-| Builtin catalog/kernel | phalcom-native-meta/src/universe.rs; phalcom-core/src/universe/*; native install/bootstrap code |
-| VM bootstrap | phalcom-core/src/vm/bootstrap.rs; remove run_core_module path and bootstrap-global prelude scan |
-| Module identity/resolver | phalcom-modules/src/{identity,project,resolver,source}.rs |
+| Builtin catalog/kernel | telos-native-meta/src/universe.rs; telos-core/src/universe/*; native install/bootstrap code |
+| VM bootstrap | telos-core/src/vm/bootstrap.rs; remove run_core_module path and bootstrap-global prelude scan |
+| Module identity/resolver | telos-modules/src/{identity,project,resolver,source}.rs |
 | Runtime objects | ModuleObject/Package support plus new Project object/class representation; heap/object model and GC rooting |
 | Compiler | Lexical context intrinsics; compiler-controlled dunder protocol policy; `@!` unit metadata parsing/lowering; snake↔kebab validation; project/package unit-kind lowering; canonical static declaration references/SCC realization |
 | Dispatch/reflection | Selector representation; Module export send; class selector enumeration; __understands__ |
-| Source tree | Replace phalcom-core/core/core.ph with builtin universe project/module graph; create std project tree |
+| Source tree | Replace telos-core/core/core.telos with builtin universe project/module graph; create std project tree |
 | Manifest | Require namespace; project-only dependency/version/publication validation |
 | CLI/REPL | Builtin root availability independent of user project context |
-| LSP | Shared project/package/module hierarchy, resolved-document ingestion, canonical `phalcom://` builtin-root navigation/virtual documents |
+| LSP | Shared project/package/module hierarchy, resolved-document ingestion, canonical `telos://` builtin-root navigation/virtual documents |
 | Tests/docs | Bootstrap, semantic-SCC/cross-module-class, reflection/dunder-hook, unit-metadata, naming/layout, project ownership, prelude, std, standalone, virtual-builtin-document, migration fixtures |

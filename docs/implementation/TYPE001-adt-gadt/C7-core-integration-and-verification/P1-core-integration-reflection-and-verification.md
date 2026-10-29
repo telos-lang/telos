@@ -17,13 +17,13 @@ deferred_reason: null
 ## Part 06 — Core Integration, Migration, Reflection, Tooling Completion, and Final Verification
 ## Execution scope
 
-> **For agentic workers:** use test-driven development for behavioral changes, keep `phalcom-semantic` as the only static semantic authority, and run the final verification matrix before claiming completion. Tasks use checkbox (`- [ ]`) syntax for execution tracking.
+> **For agentic workers:** use test-driven development for behavioral changes, keep `telos-semantic` as the only static semantic authority, and run the final verification matrix before claiming completion. Tasks use checkbox (`- [ ]`) syntax for execution tracking.
 
 **Goal:** Converge the completed ADT/GADT/associated-family/match architecture into one whole-language implementation: migrate `Option`, `Result`, and `Ordering` onto canonical `@native enum` semantics without losing optimized/native representation; finish canonical exact-case reflection; project runtime reflection metadata; complete source identity, hover, definition, completion, rename, semantic highlighting and match code actions; verify cross-module/incremental/persistent behavior; synchronize authoritative docs; and delete all remaining transitional semantic paths.
 
-**Architecture:** `phalcom-semantic` owns declaration/type/proof/source identity and protocol-neutral tooling products. Core native enum declarations produce ordinary `EnumInfo`/`VariantInfo`. `phalcom-core` binds stable semantic identities to representation strategies, lowering facts and projected reflection metadata. `phalcom-lsp` converts compiler-owned source/presentation/tooling products into protocol messages and edits; it never resolves variants, GADTs, families or exhaustiveness independently.
+**Architecture:** `telos-semantic` owns declaration/type/proof/source identity and protocol-neutral tooling products. Core native enum declarations produce ordinary `EnumInfo`/`VariantInfo`. `telos-core` binds stable semantic identities to representation strategies, lowering facts and projected reflection metadata. `telos-lsp` converts compiler-owned source/presentation/tooling products into protocol messages and edits; it never resolves variants, GADTs, families or exhaustiveness independently.
 
-**Planning repository:** `aureat/phalcom-lang`  
+**Planning repository:** `aureat/telos-lang`  
 **Planning branch inspected:** `feat/adts`  
 **Planning HEAD inspected:** `26166385f9c1bf35f6e9eb969385fc8a162f2f56`  
 **Commit subject:** `ci: apply and verify ordered match orchestration`  
@@ -33,7 +33,7 @@ deferred_reason: null
 
 # 0. Hard Invariants
 
-- [ ] `phalcom-semantic` remains the sole source-level authority for enum/variant/family/generic/GADT/match meaning.
+- [ ] `telos-semantic` remains the sole source-level authority for enum/variant/family/generic/GADT/match meaning.
 - [ ] `@native` affects implementation binding/representation, not enum semantics.
 - [ ] `Option`, `Result`, and `Ordering` publish ordinary canonical enum semantic products.
 - [ ] `Bool` remains primitive; do not create artificial `VariantId`s for booleans.
@@ -61,11 +61,11 @@ The exact landed Part-05.2 tree must be reconciled in Task 0. The currently veri
 ## Front end / core source
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     EnumDef.attributes already exists
     BuiltinAttr::Native already exists
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     enum/class attribute parsing
 
 core source modules discovered during preflight
@@ -75,62 +75,62 @@ core source modules discovered during preflight
 ## Semantic declaration/type world
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
     EnumInfo / VariantInfo / visibility / exact-case templates
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     VariantId / VariantFamilyId / VariantFieldId / VariantConstructorId
     SemanticTargetId
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     canonical Applied / ExactCase / Family / union/type interning
 
-phalcom-semantic/src/core_surface/source.rs
+telos-semantic/src/core_surface/source.rs
     source/native binding records; currently class-oriented
 
-phalcom-semantic/src/core_surface/identity.rs
+telos-semantic/src/core_surface/identity.rs
     canonical core declaration identity seam
 
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/presentation.rs
     TypePresenter and protocol-neutral presentation
 
-phalcom-semantic/src/source_index/*
+telos-semantic/src/source_index/*
     source semantic identities and occurrences
 
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/pattern_space.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern_space.rs
     Part-05 proof/residual products
 ```
 
 ## Runtime/compiler
 
 ```text
-phalcom-core/src/value/option.rs
+telos-core/src/value/option.rs
     current immediate Option representation
 
-phalcom-core/src/adt.rs
-phalcom-core/src/vm/adt.rs
+telos-core/src/adt.rs
+telos-core/src/vm/adt.rs
     runtime enum/variant registry and case primitives
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     formal semantic -> executable projection
 
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/materialize.rs
     compiled/runtime metadata materialization
 
-phalcom-core/src/value/mod.rs
-phalcom-core/src/primitive/class.rs
+telos-core/src/value/mod.rs
+telos-core/src/primitive/class.rs
     `.class` / class reflection surfaces
 ```
 
 ## LSP
 
 ```text
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/src/backend.rs
 ```
 
 During preflight locate exact definition/rename/semantic-token/code-action handlers with `rg` and map planned responsibilities to their real files.
@@ -140,16 +140,16 @@ During preflight locate exact definition/rename/semantic-token/code-action handl
 Create only if no equivalent landed module exists:
 
 ```text
-phalcom-semantic/src/reflection.rs
+telos-semantic/src/reflection.rs
     protocol-neutral semantic enum/variant/family/exact-case reflection products
 
-phalcom-semantic/src/tooling/patterns.rs
+telos-semantic/src/tooling/patterns.rs
     protocol-neutral pattern completion / missing-case / generate-match plans
 
-phalcom-core/src/modules/reflection_metadata.rs
+telos-core/src/modules/reflection_metadata.rs
     SemanticSnapshot -> compact runtime reflection projection
 
-phalcom-core/src/reflection/adt.rs
+telos-core/src/reflection/adt.rs
     runtime reflection materialization/access for enum/variant/exact-case metadata
 ```
 
@@ -181,9 +181,9 @@ Record unrelated working-tree changes. Do not reset/stash/discard developer work
 Run:
 
 ```bash
-rg -n 'MatchLoweringSpec|ExecutablePattern|MatchInvariantFailure|MissingMatchLoweringSemantics' phalcom-core phalcom-semantic
-rg -n 'runtime_variant_of|case_payload_at|option_case|core.*Option|Option.*VariantId' phalcom-core phalcom-semantic
-rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' phalcom-core/src/compiler
+rg -n 'MatchLoweringSpec|ExecutablePattern|MatchInvariantFailure|MissingMatchLoweringSemantics' telos-core telos-semantic
+rg -n 'runtime_variant_of|case_payload_at|option_case|core.*Option|Option.*VariantId' telos-core telos-semantic
+rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' telos-core/src/compiler
 ```
 
 Record the final core Option compatibility architecture and any remaining transitional path.
@@ -193,9 +193,9 @@ Record the final core Option compatibility architecture and any remaining transi
 Use the exact landed plan. At minimum:
 
 ```bash
-cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-core --tests -- --nocapture
+cargo check -p telos-ast -p telos-semantic -p telos-core
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-core --tests -- --nocapture
 ```
 
 Part 06 must not classify a pre-existing Part-05.2 failure as its own regression.
@@ -205,9 +205,9 @@ Part 06 must not classify a pre-existing Part-05.2 failure as its own regression
 Run:
 
 ```bash
-rg -n 'class Option|enum Option|@native.*Option|\bOption\b' core phalcom-core phalcom-semantic 2>/dev/null
-rg -n 'class Result|enum Result|@native.*Result|\bResult\b' core phalcom-core phalcom-semantic 2>/dev/null
-rg -n 'class Ordering|enum Ordering|\bOrdering\b' core phalcom-core phalcom-semantic 2>/dev/null
+rg -n 'class Option|enum Option|@native.*Option|\bOption\b' core telos-core telos-semantic 2>/dev/null
+rg -n 'class Result|enum Result|@native.*Result|\bResult\b' core telos-core telos-semantic 2>/dev/null
+rg -n 'class Ordering|enum Ordering|\bOrdering\b' core telos-core telos-semantic 2>/dev/null
 ```
 
 Adapt path root if core sources use another directory.
@@ -215,10 +215,10 @@ Adapt path root if core sources use another directory.
 - [ ] **Step 0.5: Inventory tooling handlers.**
 
 ```bash
-rg -n 'goto.*definition|definition\(' phalcom-lsp/src
-rg -n 'rename|prepareRename' phalcom-lsp/src
-rg -n 'semantic.*token|semanticTokens' phalcom-lsp/src
-rg -n 'code.?action|CodeAction' phalcom-lsp/src
+rg -n 'goto.*definition|definition\(' telos-lsp/src
+rg -n 'rename|prepareRename' telos-lsp/src
+rg -n 'semantic.*token|semanticTokens' telos-lsp/src
+rg -n 'code.?action|CodeAction' telos-lsp/src
 ```
 
 Write a mechanical name map into the implementation report.
@@ -230,8 +230,8 @@ Write a mechanical name map into the implementation report.
 # Task 1 — Add Native Enum Core-Surface Extraction and Binding
 
 **Files:**
-- Modify: `phalcom-semantic/src/core_surface/source.rs`
-- Modify: `phalcom-semantic/src/core_surface/identity.rs`
+- Modify: `telos-semantic/src/core_surface/source.rs`
+- Modify: `telos-semantic/src/core_surface/identity.rs`
 - Modify: the core-surface aggregate/module that currently stores `SourceClassRecord`
 - Test: existing core-surface semantic test module; create focused enum test if absent
 
@@ -243,7 +243,7 @@ Write a mechanical name map into the implementation report.
 
 Parse:
 
-```phalcom
+```telos
 @native
 enum Maybe<T> {
     @variant None
@@ -283,8 +283,8 @@ Do not make arbitrary user `@native enum` privileged solely because the parser r
 - [ ] **Step 1.5: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic core_surface -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic core_surface -- --nocapture
+cargo check -p telos-semantic
 ```
 
 - [ ] **Step 1.6: Commit.**
@@ -300,8 +300,8 @@ feat(core): recognize native enum declarations
 **Files:**
 - Modify: actual core declaration source containing `Option`
 - Modify only as required: core source/bootstrap registration
-- Modify: `phalcom-semantic/src/core_surface/identity.rs`
-- Test: create/extend `phalcom-semantic/tests/semantic/adts/native_core.rs`
+- Modify: `telos-semantic/src/core_surface/identity.rs`
+- Test: create/extend `telos-semantic/tests/semantic/adts/native_core.rs`
 
 - [ ] **Step 2.1: Add semantic red tests before migration.**
 
@@ -321,7 +321,7 @@ VariantConstructorId(Some(_))
 
 Canonical semantic shape:
 
-```phalcom
+```telos
 @native
 enum Option<T> {
     @variant Some(_ value: T)
@@ -353,8 +353,8 @@ Core `Option::Some::*` / exact constructor lookup must use the same associated f
 - [ ] **Step 2.6: Run focused tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic native_core -- --nocapture
-cargo test -p phalcom-semantic --test semantic associated -- --nocapture
+cargo test -p telos-semantic --test semantic native_core -- --nocapture
+cargo test -p telos-semantic --test semantic associated -- --nocapture
 ```
 
 - [ ] **Step 2.7: Commit.**
@@ -370,7 +370,7 @@ feat(core): model Option as native enum
 **Files:**
 - Modify: actual core declaration source containing `Result`
 - Modify native bootstrap/binding only as required
-- Test: `phalcom-semantic/tests/semantic/adts/native_core.rs`
+- Test: `telos-semantic/tests/semantic/adts/native_core.rs`
 
 - [ ] **Step 3.1: Add semantic red tests.**
 
@@ -386,11 +386,11 @@ with ordinary `VariantId`, family, field and constructor identities.
 
 - [ ] **Step 3.2: Convert the authoritative declaration to canonical `@native enum Result<T,E>`.**
 
-Do not encode a special physical representation in `phalcom-semantic`.
+Do not encode a special physical representation in `telos-semantic`.
 
 - [ ] **Step 3.3: Add specialization tests.**
 
-```phalcom
+```telos
 const x: Result<Int, Error> = Result::Ok(1)
 ```
 
@@ -403,7 +403,7 @@ The semantic products should differ only in stable declaration identity/native m
 - [ ] **Step 3.5: Run focused tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic native_core -- --nocapture
+cargo test -p telos-semantic --test semantic native_core -- --nocapture
 ```
 
 ```text
@@ -417,7 +417,7 @@ feat(core): model Result as native enum
 **Files:**
 - Modify: current core `Ordering` declaration/registration
 - Modify only if needed: enum/core identity table
-- Test: `phalcom-semantic/tests/semantic/adts/native_core.rs`
+- Test: `telos-semantic/tests/semantic/adts/native_core.rs`
 - Test: boolean semantic regression tests
 
 - [ ] **Step 4.1: Reconcile current Ordering surface.**
@@ -443,11 +443,11 @@ feat(core): unify Ordering with native ADT semantics
 # Task 5 — Generalize Native ADT Runtime Representation Registration
 
 **Files:**
-- Modify: `phalcom-core/src/adt.rs`
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 - Modify: bootstrap/materialization seam for core declarations
-- Modify only if needed: `phalcom-core/src/value/option.rs`
-- Test: create `phalcom-core/tests/native_adt_runtime.rs`
+- Modify only if needed: `telos-core/src/value/option.rs`
+- Test: create `telos-core/tests/native_adt_runtime.rs`
 
 **Goal:** Native representation is registered by canonical semantic enum/variant identity.
 
@@ -486,9 +486,9 @@ If Result uses general `AdtCaseObject`, prove the native semantic declaration wo
 - [ ] **Step 5.7: Run tests.**
 
 ```bash
-cargo test -p phalcom-core --test native_adt_runtime -- --nocapture
-cargo test -p phalcom-core option -- --nocapture
-cargo test -p phalcom-core adt -- --nocapture
+cargo test -p telos-core --test native_adt_runtime -- --nocapture
+cargo test -p telos-core option -- --nocapture
+cargo test -p telos-core adt -- --nocapture
 ```
 
 - [ ] **Step 5.8: Commit.**
@@ -504,8 +504,8 @@ refactor(runtime): bind native ADT representations by semantic identity
 **Files:**
 - Modify/delete: actual temporary core Option semantic identity bridge discovered in Task 0
 - Modify: runtime/bootstrap registration as required
-- Test: `phalcom-core/tests/option_match_compat.rs` or renamed capability test
-- Test: `phalcom-semantic/tests/semantic/adts/native_core.rs`
+- Test: `telos-core/tests/option_match_compat.rs` or renamed capability test
+- Test: `telos-semantic/tests/semantic/adts/native_core.rs`
 
 - [ ] **Step 6.1: Write an architecture test proving Option pattern candidates originate from normal `EnumSemanticTable`.**
 
@@ -522,7 +522,7 @@ A user enum named `Some`/`None` must remain independent.
 - [ ] **Step 6.5: Search.**
 
 ```bash
-rg -n 'core.*Option.*VariantId|Option.*compat|isSome|isNone|constructor == "Some"|constructor == "None"' phalcom-semantic phalcom-core/src/compiler
+rg -n 'core.*Option.*VariantId|Option.*compat|isSome|isNone|constructor == "Some"|constructor == "None"' telos-semantic telos-core/src/compiler
 ```
 
 Classify every remaining hit.
@@ -538,9 +538,9 @@ refactor(core): retire Option semantic compatibility bridge
 # Task 7 — Audit Canonical Exact-Case Specialization
 
 **Files:**
-- Modify only if defects found: `phalcom-semantic/src/types/store.rs`
+- Modify only if defects found: `telos-semantic/src/types/store.rs`
 - Modify: substitution/relation/inference files only if inconsistent
-- Test: `phalcom-semantic/tests/semantic/adts/exact_cases.rs`
+- Test: `telos-semantic/tests/semantic/adts/exact_cases.rs`
 - Test: foundations type-store tests
 
 - [ ] **Step 7.1: Add canonicalization tests.**
@@ -572,8 +572,8 @@ No parser/type-annotation work belongs to this task.
 - [ ] **Step 7.6: Run tests and commit only if code changes are required.**
 
 ```bash
-cargo test -p phalcom-semantic exact_case -- --nocapture
-cargo test -p phalcom-semantic --test semantic adts::exact_cases -- --nocapture
+cargo test -p telos-semantic exact_case -- --nocapture
+cargo test -p telos-semantic --test semantic adts::exact_cases -- --nocapture
 ```
 
 ```text
@@ -586,12 +586,12 @@ test(types): lock canonical exact-case specialization
 
 **Files:**
 - Modify if needed: binding/flow/type-evidence checker files
-- Test: `phalcom-semantic/tests/semantic/adts/exact_cases.rs`
+- Test: `telos-semantic/tests/semantic/adts/exact_cases.rs`
 - Test: flow/refinement suites
 
 - [ ] **Step 8.1: Add immutable binding test.**
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 ```
 
@@ -622,9 +622,9 @@ test(types): preserve contract and exact-case evidence separation
 # Task 9 — Define Protocol-Neutral Semantic Reflection Products
 
 **Files:**
-- Create recommended: `phalcom-semantic/src/reflection.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Test: create `phalcom-semantic/tests/semantic/adts/reflection.rs`
+- Create recommended: `telos-semantic/src/reflection.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Test: create `telos-semantic/tests/semantic/adts/reflection.rs`
 
 - [ ] **Step 9.1: Write product-shape tests first.**
 
@@ -653,7 +653,7 @@ Provide internal complete reflection for compiler tooling and an access-filtered
 - [ ] **Step 9.5: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts::reflection -- --nocapture
+cargo test -p telos-semantic --test semantic adts::reflection -- --nocapture
 ```
 
 ```text
@@ -666,8 +666,8 @@ feat(semantic): add ADT reflection projections
 
 **Files:**
 - Modify: semantic reflection module from Task 9
-- Modify: `phalcom-semantic/src/presentation.rs`
-- Test: `phalcom-semantic/tests/semantic/adts/reflection.rs`
+- Modify: `telos-semantic/src/presentation.rs`
+- Test: `telos-semantic/tests/semantic/adts/reflection.rs`
 - Test: presentation/type-model tests
 
 - [ ] **Step 10.1: Add same-specialization canonical reflection test.**
@@ -701,10 +701,10 @@ feat(types): reflect canonical exact-case specializations
 # Task 11 — Audit ExactCase in Typed Dispatch/Relation
 
 **Files:**
-- Inspect/modify: `phalcom-semantic/src/types/relation.rs`
+- Inspect/modify: `telos-semantic/src/types/relation.rs`
 - Inspect/modify: dispatch candidate/selection modules
 - Test: dispatch/type relation suites
-- Test: `phalcom-semantic/tests/semantic/adts/exact_cases.rs`
+- Test: `telos-semantic/tests/semantic/adts/exact_cases.rs`
 
 - [ ] **Step 11.1: Add relation tests.**
 
@@ -740,12 +740,12 @@ test(dispatch): preserve exact-case specialization identity
 # Task 12 — Project Runtime Reflection Metadata
 
 **Files:**
-- Create recommended: `phalcom-core/src/modules/reflection_metadata.rs`
-- Modify: `phalcom-core/src/modules/mod.rs`
-- Modify: `phalcom-core/src/modules/compile.rs`
-- Modify: `phalcom-core/src/modules/artifact.rs`
-- Modify: `phalcom-core/src/modules/materialize.rs`
-- Test: create `phalcom-core/tests/reflection_metadata.rs`
+- Create recommended: `telos-core/src/modules/reflection_metadata.rs`
+- Modify: `telos-core/src/modules/mod.rs`
+- Modify: `telos-core/src/modules/compile.rs`
+- Modify: `telos-core/src/modules/artifact.rs`
+- Modify: `telos-core/src/modules/materialize.rs`
+- Test: create `telos-core/tests/reflection_metadata.rs`
 
 - [ ] **Step 12.1: Write failing projection tests.**
 
@@ -770,7 +770,7 @@ Do not retain `Arc<SemanticSnapshot>` solely for runtime reflection.
 - [ ] **Step 12.6: Run tests and commit.**
 
 ```bash
-cargo test -p phalcom-core --test reflection_metadata -- --nocapture
+cargo test -p telos-core --test reflection_metadata -- --nocapture
 ```
 
 ```text
@@ -783,10 +783,10 @@ feat(runtime): project ADT reflection metadata
 
 **Files:**
 - Create/modify reflection runtime module discovered during preflight
-- Likely create: `phalcom-core/src/reflection/adt.rs`
+- Likely create: `telos-core/src/reflection/adt.rs`
 - Modify: heap/object/tracing only if new heap objects are required
 - Modify: primitive/API registration for reflection methods
-- Test: create `phalcom-core/tests/reflection_runtime.rs`
+- Test: create `telos-core/tests/reflection_runtime.rs`
 
 - [ ] **Step 13.1: Choose representation consistent with existing reflection objects.**
 
@@ -820,7 +820,7 @@ At minimum owner, selector, family, fields, shape, result type, case class.
 - [ ] **Step 13.7: Run and commit.**
 
 ```bash
-cargo test -p phalcom-core --test reflection_runtime -- --nocapture
+cargo test -p telos-core --test reflection_runtime -- --nocapture
 ```
 
 ```text
@@ -832,11 +832,11 @@ feat(runtime): expose ADT semantic reflection
 # Task 14 — Make Runtime Case Behavior Classes Reflectable and Link Them to Variants
 
 **Files:**
-- Modify: `phalcom-core/src/adt.rs`
-- Modify: `phalcom-core/src/vm/adt.rs`
-- Modify: `phalcom-core/src/value/mod.rs`
-- Modify: `phalcom-core/src/primitive/class.rs`
-- Test: `phalcom-core/tests/reflection_runtime.rs`
+- Modify: `telos-core/src/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
+- Modify: `telos-core/src/value/mod.rs`
+- Modify: `telos-core/src/primitive/class.rs`
+- Test: `telos-core/tests/reflection_runtime.rs`
 
 - [ ] **Step 14.1: Rename misleading “hidden” documentation where it implies non-reflectability.**
 
@@ -872,7 +872,7 @@ feat(reflection): expose runtime ADT case classes
 - [ ] **Step 15.1: Inventory persisted semantic IDs.**
 
 ```bash
-rg -n 'serialize|serde|snapshot|metadata|fingerprint|RuntimeVariantId|CaseDiscriminant|VariantTypeId|TypeId' phalcom-semantic phalcom-core
+rg -n 'serialize|serde|snapshot|metadata|fingerprint|RuntimeVariantId|CaseDiscriminant|VariantTypeId|TypeId' telos-semantic telos-core
 ```
 
 - [ ] **Step 15.2: Define stable variant/family/field/exact-case keys.**
@@ -900,7 +900,7 @@ feat(metadata): stabilize ADT reflection identities
 # Task 16 — Extend `SemanticTargetId` with Variant Family and Field Identities
 
 **Files:**
-- Modify: `phalcom-semantic/src/identity.rs`
+- Modify: `telos-semantic/src/identity.rs`
 - Modify all exhaustive `SemanticTargetId` matches
 - Test: source-index identity tests
 
@@ -928,11 +928,11 @@ feat(source-index): add variant family and field targets
 # Task 17 — Attach Rich Pattern Semantic Targets to Source Occurrences
 
 **Files:**
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Modify: `phalcom-semantic/src/source_index/mod.rs`
-- Modify: `phalcom-semantic/src/source_index/occurrence.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Modify: `telos-semantic/src/source_index/mod.rs`
+- Modify: `telos-semantic/src/source_index/occurrence.rs`
 - Modify semantic match product only if a required source range/identity was not retained
-- Test: source-index tests; create `phalcom-semantic/tests/semantic/adts/tooling.rs`
+- Test: source-index tests; create `telos-semantic/tests/semantic/adts/tooling.rs`
 
 - [ ] **Step 17.1: Add exact qualified/contextual tests.**
 
@@ -957,7 +957,7 @@ Owner qualification targets the enum declaration.
 - [ ] **Step 17.6: Run and commit.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts::tooling -- --nocapture
+cargo test -p telos-semantic --test semantic adts::tooling -- --nocapture
 ```
 
 ```text
@@ -969,8 +969,8 @@ feat(source-index): attach ADT pattern identities
 # Task 18 — Complete Go-to-Definition for Variants, Families, and Payload Labels
 
 **Files:**
-- Modify exact LSP definition handler located in Task 0 (often `phalcom-lsp/src/backend.rs` plus source-index query helpers)
-- Modify: `phalcom-semantic/src/source_index/*` query API if needed
+- Modify exact LSP definition handler located in Task 0 (often `telos-lsp/src/backend.rs` plus source-index query helpers)
+- Modify: `telos-semantic/src/source_index/*` query API if needed
 - Test: LSP definition integration tests
 
 - [ ] **Step 18.1: Add red exact variant navigation tests.**
@@ -1004,9 +1004,9 @@ feat(lsp): navigate ADT patterns by semantic identity
 # Task 19 — Add Protocol-Neutral Variant/Pattern Hover Presentations
 
 **Files:**
-- Modify: `phalcom-semantic/src/presentation.rs`
+- Modify: `telos-semantic/src/presentation.rs`
 - Modify semantic reflection/pattern presentation module
-- Modify: `phalcom-lsp/src/hover.rs`
+- Modify: `telos-lsp/src/hover.rs`
 - Test: semantic presentation tests
 - Test: LSP hover tests
 
@@ -1047,7 +1047,7 @@ feat(lsp): present ADT pattern and exact-case hover
 
 - [ ] **Step 20.1: Add source fixture:**
 
-```phalcom
+```telos
 Result::Error(_, reason: message)
 ```
 
@@ -1069,7 +1069,7 @@ feat(lsp): classify ADT pattern semantic tokens
 
 **Files:**
 - Modify LSP rename handler found in Task 0
-- Modify: `phalcom-semantic/src/source_index/*` reverse-target queries
+- Modify: `telos-semantic/src/source_index/*` reverse-target queries
 - Add semantic rename validation helper if current architecture has one
 - Test: rename integration tests
 
@@ -1101,20 +1101,20 @@ feat(lsp): rename variant families semantically
 
 ---
 
-# Task 22 — Publish Pattern Completion Context from `phalcom-semantic`
+# Task 22 — Publish Pattern Completion Context from `telos-semantic`
 
 **Files:**
-- Create recommended: `phalcom-semantic/src/tooling/mod.rs`
-- Create recommended: `phalcom-semantic/src/tooling/patterns.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
+- Create recommended: `telos-semantic/src/tooling/mod.rs`
+- Create recommended: `telos-semantic/src/tooling/patterns.rs`
+- Modify: `telos-semantic/src/lib.rs`
 - Reuse: match/pattern-space/exhaustiveness modules
-- Test: `phalcom-semantic/tests/semantic/adts/tooling.rs`
+- Test: `telos-semantic/tests/semantic/adts/tooling.rs`
 
 - [ ] **Step 22.1: Add residual completion tests first.**
 
 For:
 
-```phalcom
+```telos
 match option {
     Some(x) => ...
     /* cursor */
@@ -1148,7 +1148,7 @@ feat(semantic): publish pattern completion contexts
 # Task 23 — Integrate Residual-Space Completion in LSP
 
 **Files:**
-- Modify: `phalcom-lsp/src/completion.rs`
+- Modify: `telos-lsp/src/completion.rs`
 - Modify analysis service query plumbing if needed
 - Test: completion integration tests
 
@@ -1238,7 +1238,7 @@ feat(lsp): generate exhaustive matches from semantics
 
 **Files:**
 - Modify protocol-neutral diagnostics presenter if one exists
-- Modify: `phalcom-lsp/src/diagnostics.rs`
+- Modify: `telos-lsp/src/diagnostics.rs`
 - Modify CLI diagnostics renderer only for presentation mapping
 - Test: diagnostic snapshots/golden tests
 
@@ -1298,7 +1298,7 @@ test: cover cross-module ADT convergence
 # Task 28 — Incremental Invalidation Conformance
 
 **Files:**
-- Modify/add `phalcom-semantic/tests/semantic/incremental/*`
+- Modify/add `telos-semantic/tests/semantic/incremental/*`
 - Add tooling incremental tests if framework supports them
 
 - [ ] **Step 28.1: Add variant-set edit test.**
@@ -1367,7 +1367,7 @@ test: fuzz ADT match and identity invariants
 # Task 30 — Reorganize Final Conformance Tests by Language Capability
 
 **Files:**
-- Reorganize `phalcom-semantic/tests/semantic/adts/*`
+- Reorganize `telos-semantic/tests/semantic/adts/*`
 - Update module registrations and coverage ledger
 - Reorganize/add core/LSP tests where implementation-part naming remains
 
@@ -1454,7 +1454,7 @@ docs: finalize ADT GADT and reflection specification
 - [ ] **Step 32.1: Inventory transitional components.**
 
 ```bash
-rg -n 'legacy|compat|temporary|not lowered yet|not supported yet|Option.*special|Some.*special|None.*special' phalcom-* core docs
+rg -n 'legacy|compat|temporary|not lowered yet|not supported yet|Option.*special|Some.*special|None.*special' telos-* core docs
 ```
 
 - [ ] **Step 32.2: Classify each:**
@@ -1485,7 +1485,7 @@ refactor: remove ADT transition scaffolding
 - [ ] **Step 33.1: Search for source-string variant identity in compiler/runtime.**
 
 ```bash
-rg -n 'constructor == "Some"|constructor == "None"|selector.*==.*"Some"|selector.*==.*"None"' phalcom-core phalcom-semantic
+rg -n 'constructor == "Some"|constructor == "None"|selector.*==.*"Some"|selector.*==.*"None"' telos-core telos-semantic
 ```
 
 Allowed matches must be declaration fixtures/native registration constants only, not semantic selection.
@@ -1493,7 +1493,7 @@ Allowed matches must be declaration fixtures/native registration constants only,
 - [ ] **Step 33.2: Search for `.class` general ADT matching.**
 
 ```bash
-rg -n 'class.*Variant|variant.*class|emit_class_test' phalcom-core/src/compiler
+rg -n 'class.*Variant|variant.*class|emit_class_test' telos-core/src/compiler
 ```
 
 Review every hit.
@@ -1501,7 +1501,7 @@ Review every hit.
 - [ ] **Step 33.3: Search for illicit semantic work in core/LSP.**
 
 ```bash
-rg -n 'SelectorPattern::matches|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult|derive_case_environment' phalcom-core/src phalcom-lsp/src
+rg -n 'SelectorPattern::matches|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult|derive_case_environment' telos-core/src telos-lsp/src
 ```
 
 Expected: no source-level resolver logic; type imports in protocol-neutral DTO plumbing must be justified.
@@ -1509,13 +1509,13 @@ Expected: no source-level resolver logic; type imports in protocol-neutral DTO p
 - [ ] **Step 33.4: Search for runtime proof state.**
 
 ```bash
-rg -n 'Gadt.*Runtime|runtime.*equality.*proof|CaseTypeEnvironment' phalcom-core/src
+rg -n 'Gadt.*Runtime|runtime.*equality.*proof|CaseTypeEnvironment' telos-core/src
 ```
 
 - [ ] **Step 33.5: Search for persistent local IDs in metadata serialization.**
 
 ```bash
-rg -n 'RuntimeVariantId|CaseDiscriminant|VariantTypeId|TypeId' phalcom-core/src/modules phalcom-semantic/src | grep -E 'serial|metadata|persist|artifact|snapshot'
+rg -n 'RuntimeVariantId|CaseDiscriminant|VariantTypeId|TypeId' telos-core/src/modules telos-semantic/src | grep -E 'serial|metadata|persist|artifact|snapshot'
 ```
 
 Inspect, do not mechanically delete legitimate snapshot-local fields.
@@ -1534,7 +1534,7 @@ No unexplained transition debt is allowed.
 
 Use:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1635,8 +1635,8 @@ Required: exit 0.
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-ast
-cargo test -p phalcom-ast -- --nocapture
+cargo check -p telos-ast
+cargo test -p telos-ast -- --nocapture
 ```
 
 ## 35.4 Semantic layer
@@ -1644,9 +1644,9 @@ cargo test -p phalcom-ast -- --nocapture
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic --lib -- --nocapture
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo check -p telos-semantic
+cargo test -p telos-semantic --lib -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 ## 35.5 Core/runtime
@@ -1654,9 +1654,9 @@ cargo test -p phalcom-semantic --test semantic -- --nocapture
 - [ ] Run:
 
 ```bash
-cargo check -p phalcom-core
-cargo test -p phalcom-core --lib -- --nocapture
-cargo test -p phalcom-core --tests -- --nocapture
+cargo check -p telos-core
+cargo test -p telos-core --lib -- --nocapture
+cargo test -p telos-core --tests -- --nocapture
 ```
 
 ## 35.6 LSP/tooling
@@ -1664,8 +1664,8 @@ cargo test -p phalcom-core --tests -- --nocapture
 - [ ] Run the full LSP suite using the repository's actual test targets:
 
 ```bash
-cargo check -p phalcom-lsp
-cargo test -p phalcom-lsp -- --nocapture
+cargo check -p telos-lsp
+cargo test -p telos-lsp -- --nocapture
 ```
 
 If LSP has multiple integration targets, enumerate and run all of them.

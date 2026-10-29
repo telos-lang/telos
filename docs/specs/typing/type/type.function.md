@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.function`
+# Telos Type Algebra Registry — `type.function`
 
 **Status:** Normative specification  
 **Registry family:** `type.function`  
@@ -23,7 +23,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0600)
 @name(type.function.kind)
 FunctionTypeKind<A, R> {
@@ -284,7 +284,7 @@ Function subtyping must not accidentally apply covariance to parameters.
 
 The following implication is generally invalid and must not be introduced:
 
-```phalcom
+```telos
 if A <: B {
     // invalid in general:
     (A) -> R <: (B) -> R
@@ -293,7 +293,7 @@ if A <: B {
 
 Likewise, result contravariance is invalid unless another language feature explicitly changes the callable contract.
 
-Arity, parameter ordering, labels, variadic shape, and calling convention must be included in semantic identity wherever Phalcom treats them as callable-type distinctions.
+Arity, parameter ordering, labels, variadic shape, and calling convention must be included in semantic identity wherever Telos treats them as callable-type distinctions.
 
 ## Explicitly deferred laws
 

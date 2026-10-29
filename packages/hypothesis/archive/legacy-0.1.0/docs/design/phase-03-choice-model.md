@@ -33,7 +33,7 @@ The freeze boundary copies choice and span containers. Public accessors return c
 
 `ChoiceProvider` is the structural provider protocol:
 
-```phalcom
+```telos
 protocol ChoiceProvider {
   choose(request: ChoiceRequest) -> Choice
   consumedChoices -> Int

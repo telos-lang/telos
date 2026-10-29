@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C6.P2
 supersedes: null
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: fc6325ad6e86a8f4a52c1ce3747c52dce4dab9b0
 ---
@@ -21,11 +21,11 @@ planning_revision: fc6325ad6e86a8f4a52c1ce3747c52dce4dab9b0
 
 > **For Luna / agentic implementers:** Execute this plan task-by-task under the repository's Luna patch-grade workflow. Re-read the live repository before editing, adapt mechanical drift locally, and STOP AND CONSULT rather than changing any FIXED architecture below. P3 begins with a deliberately bounded P2 corrective-closure gate because P2's implementation records contain several verification/record gaps that recursive proof must not inherit ambiguously. That prerequisite is not authorization to reopen P2's architecture.
 
-**Goal:** Extend Phalcom's P1/P2 generic-evidence architecture so a source conformance `impl` may carry a canonical generic contract, exact and generic conformance goals may recursively discharge that contract through one proof context, recursive proof constructs complete executable evidence rather than a Boolean result, cycles/memoization/budgets/cancellation terminate soundly, current C4 head-based coherence remains unchanged, and compiler/runtime layers execute already-proven derived evidence without runtime conformance search.
+**Goal:** Extend Telos's P1/P2 generic-evidence architecture so a source conformance `impl` may carry a canonical generic contract, exact and generic conformance goals may recursively discharge that contract through one proof context, recursive proof constructs complete executable evidence rather than a Boolean result, cycles/memoization/budgets/cancellation terminate soundly, current C4 head-based coherence remains unchanged, and compiler/runtime layers execute already-proven derived evidence without runtime conformance search.
 
 **Architecture:** Preserve `GenericSignature` as the generic proposition authority, `GenericEvidenceEnvironment` as the lexical evidence authority, `ConformanceIndex` as the conformance candidate/head authority, `ConformanceEvidence` as the exact source-conformance basis, `TypeData::AssociatedProjection` plus `types::normalize_type` as the associated projection authority, and `RuntimeConformanceEnvironment` as the behavioral runtime carrier. P3 adds one recursive proof session/context that evaluates canonical `Conforms`, `Equivalent`, and `Subtype` obligations, shares recursion state with projection normalization, memoizes canonical goals, constructs recursively derived conformance evidence containing the nested evidence required by conditional witnesses/defaults, and lowers that finite proof DAG into existing type/conformance runtime environments.
 
-**Tech stack:** Rust workspace (`phalcom-ast`, `phalcom-semantic`, `phalcom-type-meta`, `phalcom-core`, `phalcom-lsp`), semantic DB/incremental query products, generic evidence/proof, C4/C5 conformance and associated-type architecture, P2 projection/equality/inference architecture, stable metadata, compiler call-environment recipes, VM behavioral evidence execution, Phalcom method/conformance fixtures, Cargo integration tests.
+**Tech stack:** Rust workspace (`telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-core`, `telos-lsp`), semantic DB/incremental query products, generic evidence/proof, C4/C5 conformance and associated-type architecture, P2 projection/equality/inference architecture, stable metadata, compiler call-environment recipes, VM behavioral evidence execution, Telos method/conformance fixtures, Cargo integration tests.
 
 **Primary specification:** `docs/specs/generic-constraints.md`
 
@@ -64,7 +64,7 @@ The implementer:
 - must not introduce condition-based overlap specialization or "most specific wins";
 - must not introduce blanket generic-target conformances merely to support later Iterator/Iterable work;
 - must not collapse recursive, blocked, dynamic, cancelled, budgeted, ambiguous, or internal proof states into `Missing` or success;
-- must preserve Phalcom's method-based language model; there are no source-level free functions;
+- must preserve Telos's method-based language model; there are no source-level free functions;
 - must follow the BUILD / STABILIZE / CERTIFY test budget rather than testing reflexively;
 - must classify and defer unrelated failures;
 - must preserve unrelated modified/staged/untracked work;
@@ -82,7 +82,7 @@ Testing is evidence gathering. Run a test because it discriminates an invariant,
 
 Implement one complete conditional conformance proof-and-execution vertical:
 
-```phalcom
+```telos
 trait Printable {
     print -> String
 }
@@ -181,7 +181,7 @@ P3 does not implement P4's generic trait implication mechanism.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: fc6325ad6e86a8f4a52c1ce3747c52dce4dab9b0
 revision subject:
@@ -220,7 +220,7 @@ The architect verified or inherited the following post-P2 facts:
 19. the recorded P2 core gate explicitly skipped exact enum-case coverage and reports two ignored owner/receiver evidence tests.
 20. the P2 plan required a callable-reference audit outcome, CV-01..CV-64 map, cross-module associated execution, recomputation metrics, and terminal-state evidence that are not all present in the P2 walkthrough/handoff.
 21. C6 checkpoint already marks P3 active/proposed; C6 guidance contains persistent P3 rules but still has stale lifecycle/current-action material from P1.
-22. Phalcom has no source-level free functions. All executable fixtures must use instance/class-side methods, trait methods, or conformance witnesses.
+22. Telos has no source-level free functions. All executable fixtures must use instance/class-side methods, trait methods, or conformance witnesses.
 
 > **Re-read every named live path before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.**
 
@@ -290,35 +290,35 @@ If normative coherence language conflicts with the current checkpoint rule that 
 Re-read live equivalents of:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/source_index/builder.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/frame.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/frame.rs
 
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/validate.rs
 ```
 
 ## 4.6 Test conventions
@@ -326,20 +326,20 @@ phalcom-type-meta/src/validate.rs
 Rediscover current names with `-- --list` and `rg`. Likely relevant modules:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/generic_associated_constraints.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs
-phalcom-core/tests/core/language/generic_conformance.rs
-phalcom-core/tests/core/language/associated_traits.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/recomputation_metrics.rs
+telos-core/tests/core/language/generic_conformance.rs
+telos-core/tests/core/language/associated_traits.rs
 ```
 
 P3 should create dedicated modules rather than overloading predecessor files:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/conditional_conformance.rs
-phalcom-core/tests/core/language/conditional_conformance.rs
+telos-semantic/tests/semantic/capabilities/conditional_conformance.rs
+telos-core/tests/core/language/conditional_conformance.rs
 ```
 
 if the live test organization supports that mechanically.
@@ -365,7 +365,7 @@ P3 conditions are ordinary `GenericSignature` propositions. There is no new "con
 
 Normative form:
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
     where T |= Printable
 {
@@ -388,7 +388,7 @@ The `where` clause does not alter trait identity or conformance head identity.
 
 P2 remains authoritative:
 
-```phalcom
+```telos
 where I |= Iterator<Item = T>
 ```
 
@@ -687,7 +687,7 @@ Box<User> |= Printable
 
 and source:
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
     where T |= Printable
 ```
@@ -861,7 +861,7 @@ Conditions are **not** candidate ranking.
 
 Invalid:
 
-```phalcom
+```telos
 impl<T> Trait for Box<T>
     where T |= A
 {
@@ -1054,7 +1054,7 @@ P3 does not prove domain disjointness.
 
 `INV-50` — nested semantic dependencies participate in incremental invalidation without broad global invalidation.
 
-`INV-51` — Phalcom remains method-based; no free functions are introduced in source fixtures or implementation.
+`INV-51` — Telos remains method-based; no free functions are introduced in source fixtures or implementation.
 
 `INV-52` — P2 one-way projection inference remains intact.
 
@@ -1106,40 +1106,40 @@ unrelated enum lowering redesign
 
 ## 11.1 Expected semantic source areas
 
-- `phalcom-semantic/src/impls.rs` — activate conditional conformance source contracts, head match integration, exact/derived evidence, coherence.
-- `phalcom-semantic/src/generic_evidence.rs` — recursive proof context/session, memo state, nested canonical obligation evaluation, derived evidence source.
-- `phalcom-semantic/src/types/projection.rs` — active proof-context integration for projection normalization.
-- `phalcom-semantic/src/types/annotation.rs` — canonical impl where-clause formation and recursive trait-application well-formedness seam.
-- `phalcom-semantic/src/traits.rs` — trait application identity/proof interface only if needed.
-- `phalcom-semantic/src/checker/context.rs` — proof session/budget/cancellation ownership.
-- `phalcom-semantic/src/checker/body.rs` / `declaration_signature.rs` — conditional impl lexical evidence and witness signature/body checking.
-- `phalcom-semantic/src/checker/call.rs` — consume recursive/derived evidence in call specialization.
-- `phalcom-semantic/src/checker/inference.rs` — only if active proof-context plumbing intersects P2 projection fixed point; do not redesign inference.
-- `phalcom-semantic/src/db/fingerprint.rs` — conditional canonical contract fingerprints/dependencies.
-- `phalcom-semantic/src/session.rs` — publication/replay/currentness dependencies.
-- `phalcom-semantic/src/metadata/export.rs` — only if live conformance publication lacks durable conditional signature representation.
-- `phalcom-semantic/src/source_index/builder.rs` — nested-condition occurrences if missing.
+- `telos-semantic/src/impls.rs` — activate conditional conformance source contracts, head match integration, exact/derived evidence, coherence.
+- `telos-semantic/src/generic_evidence.rs` — recursive proof context/session, memo state, nested canonical obligation evaluation, derived evidence source.
+- `telos-semantic/src/types/projection.rs` — active proof-context integration for projection normalization.
+- `telos-semantic/src/types/annotation.rs` — canonical impl where-clause formation and recursive trait-application well-formedness seam.
+- `telos-semantic/src/traits.rs` — trait application identity/proof interface only if needed.
+- `telos-semantic/src/checker/context.rs` — proof session/budget/cancellation ownership.
+- `telos-semantic/src/checker/body.rs` / `declaration_signature.rs` — conditional impl lexical evidence and witness signature/body checking.
+- `telos-semantic/src/checker/call.rs` — consume recursive/derived evidence in call specialization.
+- `telos-semantic/src/checker/inference.rs` — only if active proof-context plumbing intersects P2 projection fixed point; do not redesign inference.
+- `telos-semantic/src/db/fingerprint.rs` — conditional canonical contract fingerprints/dependencies.
+- `telos-semantic/src/session.rs` — publication/replay/currentness dependencies.
+- `telos-semantic/src/metadata/export.rs` — only if live conformance publication lacks durable conditional signature representation.
+- `telos-semantic/src/source_index/builder.rs` — nested-condition occurrences if missing.
 
 ## 11.2 Expected core source areas
 
-- `phalcom-core/src/modules/semantic_lowering.rs` — project recursive semantic evidence into runtime recipes.
-- `phalcom-core/src/modules/compile.rs` — construct nested type/conformance environment recipes deterministically.
-- `phalcom-core/src/typing/environment.rs` — type env materialization if current recipe cannot represent impl substitutions.
-- `phalcom-core/src/typing/conformance_environment.rs` — intern/reuse nested behavioral environments; no semantic lookup.
-- `phalcom-core/src/vm/dispatch.rs` / `send.rs` / frame plumbing — only if existing witness activation does not already attach prepared environments.
+- `telos-core/src/modules/semantic_lowering.rs` — project recursive semantic evidence into runtime recipes.
+- `telos-core/src/modules/compile.rs` — construct nested type/conformance environment recipes deterministically.
+- `telos-core/src/typing/environment.rs` — type env materialization if current recipe cannot represent impl substitutions.
+- `telos-core/src/typing/conformance_environment.rs` — intern/reuse nested behavioral environments; no semantic lookup.
+- `telos-core/src/vm/dispatch.rs` / `send.rs` / frame plumbing — only if existing witness activation does not already attach prepared environments.
 
 ## 11.3 Expected metadata/tooling areas
 
-- `phalcom-type-meta/*` — VERIFY-FIRST only; reuse current generic/projection metadata if sufficient.
-- `phalcom-lsp/*` — focused diagnostics/navigation only if semantic source-index products require plumbing; no P3 text resolver.
+- `telos-type-meta/*` — VERIFY-FIRST only; reuse current generic/projection metadata if sufficient.
+- `telos-lsp/*` — focused diagnostics/navigation only if semantic source-index products require plumbing; no P3 text resolver.
 
 ## 11.4 Expected tests
 
 Create if live conventions support:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/conditional_conformance.rs
-phalcom-core/tests/core/language/conditional_conformance.rs
+telos-semantic/tests/semantic/capabilities/conditional_conformance.rs
+telos-core/tests/core/language/conditional_conformance.rs
 ```
 
 Modify focused predecessor tests only for P2R closure/regression:
@@ -1485,7 +1485,7 @@ cargo test --workspace
 cargo clippy --workspace
 full language corpus
 full semantic integration suite
-all phalcom-core tests
+all telos-core tests
 all LSP tests
 release builds
 ```
@@ -1587,9 +1587,9 @@ LANG005.C6-CHECKPOINT.md
 LANG005.C6-GUIDANCE.md
 P2 plan/walkthrough/handoff
 
-phalcom-core/tests/core/language/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/generic_associated_constraints.rs
+telos-core/tests/core/language/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs
 incremental/fingerprints.rs
 incremental/recomputation_metrics.rs
 callable-reference semantic/lowering/runtime paths
@@ -1709,7 +1709,7 @@ Do not rerun all P2 CVs.
 
 Determine whether:
 
-```phalcom
+```telos
 trait Sequence {
     type Item |= Printable
 }
@@ -1755,8 +1755,8 @@ Use exact live filters discovered with `-- --list`.
 At minimum:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_associated_constraints
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_associated_constraints
 ```
 
 For core, run exact owner/receiver/exact-case filters, not the whole module first.
@@ -1841,12 +1841,12 @@ existing C4 coherence/publication
 Likely:
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
 ```
 
 Tests:
@@ -2009,9 +2009,9 @@ existing subtype relation
 Primary:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/types/outcome.rs      # only if needed for existing recursive block reason
-phalcom-semantic/src/checker/context.rs    # proof-session construction/ownership
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/types/outcome.rs      # only if needed for existing recursive block reason
+telos-semantic/src/checker/context.rs    # proof-session construction/ownership
 ```
 
 Focused tests may be unit tests plus semantic integration.
@@ -2177,8 +2177,8 @@ TypeSubstitution / instantiation helpers
 Primary:
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/generic_evidence.rs
 ```
 
 Tests:
@@ -2542,7 +2542,7 @@ Do not build a proof-local subtype solver.
 
 For a conditional source conformance with:
 
-```phalcom
+```telos
 type Item = T
 ```
 
@@ -2580,7 +2580,7 @@ Nested generic trait constraints may invoke P3 context.
 
 If T0 proves P2 only added syntax for:
 
-```phalcom
+```telos
 type Item |= Printable
 ```
 
@@ -3257,8 +3257,8 @@ Run only the new semantic conditional module plus exact proof unit tests.
 Run:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::conditional_conformance
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_associated_constraints
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::conditional_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_associated_constraints
 ```
 
 Use exact filters if module is large.
@@ -3284,7 +3284,7 @@ P2 one-way inference still green
 Run:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::conditional_conformance
+RUSTFLAGS='' cargo test -p telos-core --test core language::conditional_conformance
 ```
 
 plus focused existing `language::generic_conformance` if shared lowering changed.
@@ -3331,10 +3331,10 @@ Only run full LSP if LSP code changed.
 Mandatory focused regressions:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::conditional_conformance
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_associated_constraints
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::conditional_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::conditional_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_associated_constraints
+RUSTFLAGS='' cargo test -p telos-core --test core language::conditional_conformance
 ```
 
 Additionally run:
@@ -3783,7 +3783,7 @@ The implementation may retain only runtime-relevant nested evidence in the durab
 
 ## B.1 Concrete one-level proof
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
     where T |= Printable
 {
@@ -3811,7 +3811,7 @@ construct Box<User> derived evidence
 
 Inside method:
 
-```phalcom
+```telos
 class Runner {
     use<T>(_ value: Box<T>)
         where T |= Printable
@@ -3877,7 +3877,7 @@ Terminates non-success.
 
 ## B.6 Projection condition
 
-```phalcom
+```telos
 impl<I, T> SomeTrait for Wrapper<I>
     where
         I |= Iterator,
@@ -3971,7 +3971,7 @@ P3 does not choose among them.
 
 In particular, P3 must not silently make this legal if current C4 target-head rules forbid it:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {

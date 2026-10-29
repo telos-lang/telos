@@ -28,7 +28,7 @@ The notation describes the operands and selectors sent; it is not a claim that t
 
 ## Producer and consumer trace
 
-In `phalcom-core/src/primitive/number.rs`:
+In `telos-core/src/primitive/number.rs`:
 
 - `promote_pair` converts mixed Int/Float operands with `BigInt::to_f64` and selects `PromotedPair::Float`.
 - `number_floor_div` uses that promotion through `cooperative_pair`, then calculates `(a / b).floor()` and converts the rounded result back to BigInt. The original exact integer is already lost.

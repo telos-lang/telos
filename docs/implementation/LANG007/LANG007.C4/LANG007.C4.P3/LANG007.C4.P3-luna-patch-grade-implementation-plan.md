@@ -22,7 +22,7 @@ prepared: 2026-10-05
 
 > **Execution status:** COMPLETE (`IMPLEMENTED / FOCUSED_TESTED`). Tasks T1–T9 are fully implemented. T7 source views and visible-lane equality/hashing/rendering are verified following the lane preservation fix in rest slicing. T8 incremental semantics, metadata round-trip, compatibility, and fixed-call performance invariants are verified across Gates G1–G4.
 >
-> **Repository anchor:** `aureat/phalcom-lang`, `main`, `5a5bf8b218c2fbcfd785bfa41bb4eb7fec21c521`.
+> **Repository anchor:** `aureat/telos-lang`, `main`, `5a5bf8b218c2fbcfd785bfa41bb4eb7fec21c521`.
 >
 > **Planning basis:** `LANG007.C4.P3-requirements-analysis.md`, the C4 checkpoint record, the P2 walkthrough/handoff, repository workflow contracts, and a fresh read-only audit of the live P3 implementation seams.
 
@@ -110,7 +110,7 @@ P3 does **not** close C4. P4–P9 remain separate checkpoint work.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 5a5bf8b218c2fbcfd785bfa41bb4eb7fec21c521
 latest completed plan: LANG007.C4.P2
@@ -170,33 +170,33 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P2-handoff.md
 Then read the live versions of the task-owned paths:
 
 ```text
-phalcom-ast/src/{ast,parser}.rs
+telos-ast/src/{ast,parser}.rs
 
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/types/{parameter,store,relation,substitution,instantiation,type_lambda}.rs
-phalcom-semantic/src/metadata/{export,import}.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/**
+telos-semantic/src/types/{parameter,store,relation,substitution,instantiation,type_lambda}.rs
+telos-semantic/src/metadata/{export,import}.rs
 
-phalcom-type-meta/src/{type_node,scoped_type,validate}.rs
+telos-type-meta/src/{type_node,scoped_type,validate}.rs
 
-phalcom-core/src/heap/pack_builder.rs
-phalcom-core/src/product/**
-phalcom-core/src/parameters.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/{block,fiber}.rs
-phalcom-core/src/value/{repr,mod,render}.rs
-phalcom-core/src/heap/{object,mod,accessors,trace}.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-native-meta/src/universe.rs
+telos-core/src/heap/pack_builder.rs
+telos-core/src/product/**
+telos-core/src/parameters.rs
+telos-core/src/method/mod.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/{block,fiber}.rs
+telos-core/src/value/{repr,mod,render}.rs
+telos-core/src/heap/{object,mod,accessors,trace}.rs
+telos-core/src/universe/core_classes.rs
+telos-core/core/universe/src/collections/tuple.telos
+telos-native-meta/src/universe.rs
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
 Follow `docs/specs/README.md` to any effective Pack/rest/type-application specifications named by the live index.
@@ -857,7 +857,7 @@ Durable StaticPack values remain P8 scope.
 | mutable outgoing assembly | ArgumentPackBuilderObject | compiler bytecode/VM | public mutable Pack |
 | rest construction | shared VM Pack capture helper | method/block/Fiber | per-path Tuple/List builders |
 | fixed-call dispatch | current compiler invoke path | VM | forced builder/Pack path |
-| Pack metadata | phalcom-type-meta logical nodes | import/export | raw session IDs |
+| Pack metadata | telos-type-meta logical nodes | import/export | raw session IDs |
 | Pack views | source view declarations + O(1) slice primitive | runtime/static algorithms | physical cons list |
 
 ---
@@ -978,9 +978,9 @@ broad structural static materialization added merely for StaticPack
 ## 11.1 AST/parser
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast parser/unit tests
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast parser/unit tests
 ```
 
 Purpose: typed Pack remainder contribution syntax using existing lane/remainder abstractions.
@@ -988,13 +988,13 @@ Purpose: typed Pack remainder contribution syntax using existing lane/remainder 
 ## 11.2 Semantic types
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/annotation.rs or current type-formation owner
-phalcom-semantic/src/checker/inference.rs and exhaustive visitors as required
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/annotation.rs or current type-formation owner
+telos-semantic/src/checker/inference.rs and exhaustive visitors as required
 ```
 
 Purpose: proper Pack, PackFromPacks, relation, normalization, substitution, visitors.
@@ -1002,11 +1002,11 @@ Purpose: proper Pack, PackFromPacks, relation, normalization, substitution, visi
 ## 11.3 Static semantics
 
 ```text
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_value/{mod.rs,store.rs}
-phalcom-semantic/src/checker/{expression.rs,static_body.rs}
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_value/{mod.rs,store.rs}
+telos-semantic/src/checker/{expression.rs,static_body.rs}
+telos-semantic/src/static_eval/**
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Purpose: canonical mode, StaticPack, checked construction/application, evaluator support, fingerprints.
@@ -1014,8 +1014,8 @@ Purpose: canonical mode, StaticPack, checked construction/application, evaluator
 ## 11.4 Type metadata
 
 ```text
-phalcom-type-meta/src/{type_node.rs,scoped_type.rs,validate.rs}
-phalcom-semantic/src/metadata/{export.rs,import.rs}
+telos-type-meta/src/{type_node.rs,scoped_type.rs,validate.rs}
+telos-semantic/src/metadata/{export.rs,import.rs}
 metadata schema/version owner if required
 ```
 
@@ -1024,33 +1024,33 @@ Purpose: stable ordinary Pack types and PackFromPacks; no StaticPack value persi
 ## 11.5 Universe/declaration identity
 
 ```text
-phalcom-native-meta/src/universe.rs
+telos-native-meta/src/universe.rs
 canonical core declaration identity owner
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/core/universe/src/collections/pack.ph   # expected new file
+telos-core/src/universe/core_classes.rs
+telos-core/core/universe/src/collections/pack.telos   # expected new file
 Universe module/catalog indexes as required
 ```
 
 ## 11.6 Runtime storage/product/value
 
 ```text
-phalcom-core/src/heap/pack.rs                       # expected new file
-phalcom-core/src/heap/{object.rs,mod.rs,accessors.rs,trace.rs}
-phalcom-core/src/product/{shape.rs,anonymous.rs,view.rs,mod.rs}
-phalcom-core/src/value/{repr.rs,mod.rs,render.rs}
+telos-core/src/heap/pack.rs                       # expected new file
+telos-core/src/heap/{object.rs,mod.rs,accessors.rs,trace.rs}
+telos-core/src/product/{shape.rs,anonymous.rs,view.rs,mod.rs}
+telos-core/src/value/{repr.rs,mod.rs,render.rs}
 ```
 
 ## 11.7 Call/rest/compiler/VM
 
 ```text
-phalcom-core/src/heap/pack_builder.rs
-phalcom-core/src/parameters.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/modules/semantic_lowering.rs or current executable construction-spec owner
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/{block.rs,fiber.rs}
+telos-core/src/heap/pack_builder.rs
+telos-core/src/parameters.rs
+telos-core/src/method/mod.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/modules/semantic_lowering.rs or current executable construction-spec owner
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/{block.rs,fiber.rs}
 ```
 
 ## 11.8 Expected tests
@@ -1058,16 +1058,16 @@ phalcom-core/src/primitive/{block.rs,fiber.rs}
 Preferred organization:
 
 ```text
-phalcom-ast focused parser tests
-phalcom-semantic/tests/semantic/foundations/pack_types.rs
-phalcom-semantic/tests/semantic/foundations/static_values_pack.rs
-phalcom-semantic/tests/semantic/integration/static_pack_definitions.rs
-phalcom-semantic/tests/semantic/incremental/pack_types.rs
-phalcom-type-meta focused Pack round-trip tests
-phalcom-core/tests/core/collections/pack.rs
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
-phalcom-core/tests/core/calling/rest_pack.rs        # or nearest existing calling module
-phalcom-core/tests/core/memory/pack.rs              # or nearest existing memory module
+telos-ast focused parser tests
+telos-semantic/tests/semantic/foundations/pack_types.rs
+telos-semantic/tests/semantic/foundations/static_values_pack.rs
+telos-semantic/tests/semantic/integration/static_pack_definitions.rs
+telos-semantic/tests/semantic/incremental/pack_types.rs
+telos-type-meta focused Pack round-trip tests
+telos-core/tests/core/collections/pack.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/calling/rest_pack.rs        # or nearest existing calling module
+telos-core/tests/core/memory/pack.rs              # or nearest existing memory module
 ```
 
 Exact test filenames may adapt to current module organization.
@@ -1271,8 +1271,8 @@ Not required by P3 unless separately requested.
 ```text
 cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
-full phalcom-semantic package test
-full phalcom-core package test
+full telos-semantic package test
+full telos-core package test
 full language-corpus
 full LSP/REPL suite
 ```
@@ -1336,7 +1336,7 @@ git log -5 --oneline --decorate
 List exact core test names if necessary:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core -- --list | rg 'outgoing_packs_completion|static_calls_and_static_tuple_emit_no_pack_machinery'
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core -- --list | rg 'outgoing_packs_completion|static_calls_and_static_tuple_emit_no_pack_machinery'
 ```
 
 Run only the existing fixed-call discriminator.
@@ -1384,11 +1384,11 @@ Create the proper semantic Pack type and its stable source/metadata identity bef
 ## Read first
 
 ```text
-phalcom-ast/src/{ast,parser}.rs
-phalcom-semantic/src/types/{store,relation,substitution,instantiation,type_lambda,annotation,parameter}.rs
-phalcom-semantic/src/metadata/{export,import}.rs
-phalcom-type-meta/src/{type_node,scoped_type,validate}.rs
-phalcom-native-meta/src/universe.rs
+telos-ast/src/{ast,parser}.rs
+telos-semantic/src/types/{store,relation,substitution,instantiation,type_lambda,annotation,parameter}.rs
+telos-semantic/src/metadata/{export,import}.rs
+telos-type-meta/src/{type_node,scoped_type,validate}.rs
+telos-native-meta/src/universe.rs
 canonical core declaration identity owner
 ```
 
@@ -1526,10 +1526,10 @@ metadata export/import round-trip
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast pack_type_remainder -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::pack_types -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast pack_type_remainder -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::pack_types -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-type-meta
 ```
 
 Adapt filters to actual module names and confirm nonzero selection.
@@ -1581,11 +1581,11 @@ T1 proper Pack type and identity are stable.
 ## Files
 
 ```text
-phalcom-semantic/src/static_value/{mod,store}.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/checker/{static_body,expression}.rs or live checked-application owner
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_value/{mod,store}.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/checker/{static_body,expression}.rs or live checked-application owner
+telos-semantic/src/static_eval/**
+telos-semantic/src/db/fingerprint.rs
 signature metadata paths if StaticParameter crosses modules
 focused semantic tests
 ```
@@ -1695,8 +1695,8 @@ runtime use of unsupported StaticPack const remains explicit deferred behavior
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_pack_definitions -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_pack_definitions -- --nocapture
 ```
 
 Also run the smallest existing P2 test that exercises kinded pack parameters after signature mode changes.
@@ -1745,12 +1745,12 @@ T1 canonical Pack identity exists.
 ## Files
 
 ```text
-phalcom-core/src/heap/pack.rs                        # expected new
-phalcom-core/src/heap/{object,mod,accessors,trace}.rs
-phalcom-core/src/product/{shape,anonymous,view,mod}.rs
-phalcom-core/src/value/{repr,mod,render}.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-native-meta/src/universe.rs if not complete in T1
+telos-core/src/heap/pack.rs                        # expected new
+telos-core/src/heap/{object,mod,accessors,trace}.rs
+telos-core/src/product/{shape,anonymous,view,mod}.rs
+telos-core/src/value/{repr,mod,render}.rs
+telos-core/src/universe/core_classes.rs
+telos-native-meta/src/universe.rs if not complete in T1
 focused core product/memory tests
 ```
 
@@ -1835,8 +1835,8 @@ Use `kernel_vm()`/`native_vm()` where source Universe methods are unnecessary.
 Use exact focused module names created in core; conceptually:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core collections::pack::runtime_storage -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory::pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core collections::pack::runtime_storage -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory::pack -- --nocapture
 ```
 
 ## Acceptance
@@ -1967,8 +1967,8 @@ Keep existing evaluation-order/label-reservation tests green.
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core collections::outgoing_packs_completion -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core pack_builder -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core collections::outgoing_packs_completion -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core pack_builder -- --nocapture
 ```
 
 ## Acceptance
@@ -2238,7 +2238,7 @@ T1 type surface and T3/T6 runtime Pack operations are stable.
 
 ## T7.1 — source module
 
-Add `collections/pack.ph` or canonical structural module chosen by live Universe layout; integrate bootstrap/import catalogs.
+Add `collections/pack.telos` or canonical structural module chosen by live Universe layout; integrate bootstrap/import catalogs.
 
 Pack must not remain Rust-only class metadata.
 
@@ -2451,12 +2451,12 @@ CV-02–CV-10, CV-26, CV-30, CV-32.
 ## Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast pack_type_remainder -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::pack_types -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_pack_definitions -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::pack_types -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast pack_type_remainder -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::pack_types -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_pack_definitions -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::pack_types -- --nocapture
 ```
 
 Adapt filters to actual module names and confirm nonzero selection.
@@ -2482,10 +2482,10 @@ CV-01, CV-11–CV-22, CV-24–CV-25, CV-31.
 Conceptually:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core collections::pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core calling::rest_pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory::pack -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core collections::outgoing_packs_completion -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core collections::pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core calling::rest_pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory::pack -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core collections::outgoing_packs_completion -- --nocapture
 ```
 
 ## Gate result required
@@ -2541,14 +2541,14 @@ Prove P3 did not regress C1–C3/P2 and directly affected crates compile.
 ## Run serially
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-type-meta -p phalcom-semantic -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-type-meta -p telos-semantic -p telos-core
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic type_alias -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic adts -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_structural -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::algebraic_data -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic type_alias -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic adts -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_structural -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::algebraic_data -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const -- --nocapture
 ```
 
 If metadata affects modules or parser API affects LSP compilation, add `cargo check` for those crates. Do not automatically run their broad suites.

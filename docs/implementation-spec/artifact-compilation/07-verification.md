@@ -9,14 +9,14 @@ Fixture inputs:
 - `packages/slotmap/tests/runtime` (project `slotmap-runtime-tests`, depends
   on `slotmap = { path = "../.." }`);
 - a Universe artifact built once per test binary and reused through the
-  existing `PHALCOM_TEST_FULL_TELOSC_PATH` convention.
+  existing `TELOS_TEST_FULL_TELOSC_PATH` convention.
 
-Place the tests in `phalcom-core/tests/core/modules/` in a new file
+Place the tests in `telos-core/tests/core/modules/` in a new file
 `package_artifact.rs`, registered in `tests/core/mod.rs`.
 
 | ID | Test | Pass condition |
 |---|---|---|
-| VER-H1 | Build `slotmap.telosc` over the loaded Universe artifact in a fresh process with `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`. | Build succeeds; `canonical_universe_formal_image_build_count() == 0` throughout; header identity is `Package{slotmap, 0.1.1}`; capabilities exclude `PORTABLE_EXECUTABLE`. |
+| VER-H1 | Build `slotmap.telosc` over the loaded Universe artifact in a fresh process with `TELOS_DENY_SOURCE_BOOTSTRAP=1`. | Build succeeds; `canonical_universe_formal_image_build_count() == 0` throughout; header identity is `Package{slotmap, 0.1.1}`; capabilities exclude `PORTABLE_EXECUTABLE`. |
 | VER-H2 | Inspect the built module world. | Every local row's project is the publishing identity; `external_modules` is non-empty and every entry is `Builtin{universe,…}`; `external_projects == [Builtin universe]`; no `SourceArtifact` anywhere (EXP-P3). |
 | VER-H3 | Compose Universe + `slotmap.telosc` through `compose_artifact_semantic_base` with a test resolver issuing the receipt (stable identity → built digest → `ResolvedProjectId` of the loaded `packages/slotmap` project). | Composition succeeds. `generation_for_module(slotmap.main)` is the package generation, and `ExternalModuleAuthoritySet::origin` assigns slotmap modules to origin 1. |
 | VER-H4 | Semantic parity. Check `slotmap-runtime-tests` (a) against Universe artifact + slotmap **source** (today's path), and (b) against the composed base with slotmap **source denied**. | Same diagnostics (use `assert_semantic_diagnostics_parity`). For every slotmap export used by the tests, the declared types/signatures read from the session are equal. Under (b), a read of any slotmap source file fails the test. |
@@ -24,8 +24,8 @@ Place the tests in `phalcom-core/tests/core/modules/` in a new file
 | VER-H6 | Execution (deferred). | Not required in this program; see `09` Q1. Record it as an `#[ignore]` test with that reference so the gap stays visible. |
 
 **Source denial for a package (VER-H4b).** Add the source-denial hook as a
-test-only knob mirroring `PHALCOM_DENY_SOURCE_BOOTSTRAP`. One option is an
-env var `PHALCOM_DENY_PACKAGE_SOURCE=<namespace>`, checked where project
+test-only knob mirroring `TELOS_DENY_SOURCE_BOOTSTRAP`. One option is an
+env var `TELOS_DENY_PACKAGE_SOURCE=<namespace>`, checked where project
 sources are read for parsing. The implementer chooses the exact hook site.
 The test must prove that the hook fires: run once **without** the artifact
 (source path) under denial and assert failure. That is the negative control
@@ -36,7 +36,7 @@ for the hook.
 Each case mutates a valid `slotmap.telosc` (or its decoded V5 world, then
 re-encodes and re-digests where the case needs a well-formed container) and
 asserts the specific error. Reuse the hostile-matrix helpers in
-`phalcom-core/tests/core/modules/canonical_artifact.rs` where they fit.
+`telos-core/tests/core/modules/canonical_artifact.rs` where they fit.
 
 | ID | Mutation | Expected rejection |
 |---|---|---|
@@ -65,7 +65,7 @@ pre-attempt values (ARCH-I8).
 |---|---|
 | VER-D1 | Build `slotmap.telosc` twice in one process: byte-identical. |
 | VER-D2 | Copy `packages/slotmap` to two temp directories with different absolute paths, then build both: byte-identical (ARCH-I7). This test is the detector for path leakage through `logical_uri` or `for_query` fingerprints. |
-| VER-D3 | Edit only a comment in `slot-map.ph`: `source_digest` and the package identity fingerprint change (EXP-P2), and the module world's structural content is unchanged apart from identity. |
+| VER-D3 | Edit only a comment in `slot-map.telos`: `source_digest` and the package identity fingerprint change (EXP-P2), and the module world's structural content is unchanged apart from identity. |
 
 ## 4. Regression gates
 
@@ -73,7 +73,7 @@ pre-attempt values (ARCH-I8).
 |---|---|
 | VER-R1 | Universe artifact bytes are identical before and after the whole program. Record the anchor digest in this folder (`baseline-digests.md`) during slice 0, and compare after every slice that touches export or the module world. |
 | VER-R2 | Existing source-free SlotMap runtime proof `artifact_executable_bootstraps_and_runs_slotmap_without_universe_compilation` passes. |
-| VER-R3 | `scripts/test.sh core` and the `phalcom-semantic`, `phalcom-modules` and `phalcom-compiler-artifact` test targets pass. Compare failures against the slice-0 baseline, not against zero. |
+| VER-R3 | `scripts/test.sh core` and the `telos-semantic`, `telos-modules` and `telos-compiler-artifact` test targets pass. Compare failures against the slice-0 baseline, not against zero. |
 | VER-R4 | `cargo clippy --workspace` adds no new warnings in touched files; `cargo doc` has no missing-docs warnings for new public items. |
 
 ## 5. Negative controls (method rule)

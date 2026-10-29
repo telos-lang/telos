@@ -7,15 +7,15 @@
 - Amends: none
 - Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md)
 - Related: LANG007; `docs/specs/generic-constraints.md`; `docs/specs/associated-types.md`; `docs/specs/structural-products.md`; `docs/specs/type-level-domains.md`
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
-Phalcom already distinguishes proper types from other type-level forms. The semantic kind system contains `Type`, `RecordRow`, and arrow kinds, and higher-kinded forms such as `Option : Type -> Type` already participate in type application without themselves being proper runtime value types.
+Telos already distinguishes proper types from other type-level forms. The semantic kind system contains `Type`, `RecordRow`, and arrow kinds, and higher-kinded forms such as `Option : Type -> Type` already participate in type application without themselves being proper runtime value types.
 
 LANG007 extends the language with variadic structural typing and compiler-known structural type operations. The intended surface includes ordered type packs, ordered labeled type packs, Tuple type indexing, and structural type transforms such as:
 
-```phalcom
+```telos
 (Int, String)::Positionals
 (Int, String, name: Symbol)::Labeled
 
@@ -43,7 +43,7 @@ These shortcuts would make later pack inference, projection normalization, metad
 
 ## Decision
 
-### 1. Phalcom has distinct type-level structural domains
+### 1. Telos has distinct type-level structural domains
 
 The type-level kind universe admits at least:
 
@@ -158,7 +158,7 @@ ParameterDomain
 
 Examples:
 
-```phalcom
+```telos
 T: Type
 P: TypePack
 L: LabeledTypePack
@@ -180,7 +180,7 @@ I  : Const(Int)
 
 A parameter such as:
 
-```phalcom
+```telos
 I: Int
 ```
 
@@ -196,13 +196,13 @@ The exact literal:
 
 used as a type-member argument in:
 
-```phalcom
+```telos
 T::At<0>
 ```
 
 is therefore a compile-time `Int` term, not a type and not a kind.
 
-If Phalcom later gains singleton literal types, expected parameter domain still distinguishes a compile-time integer argument from a type expression.
+If Telos later gains singleton literal types, expected parameter domain still distinguishes a compile-time integer argument from a type expression.
 
 ### 8. Binder `:` classifies the parameter domain
 
@@ -228,7 +228,7 @@ Broader const-generic surface syntax remains a separate language feature unless 
 
 ## Consequences
 
-Phalcom gains a coherent domain model for variadic structural type computation without making packs into runtime container types.
+Telos gains a coherent domain model for variadic structural type computation without making packs into runtime container types.
 
 Tuple labeled structure can preserve order without fighting Record row canonicalization.
 

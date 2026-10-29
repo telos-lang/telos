@@ -2,9 +2,9 @@
 
 This folder contains the Phase 1 numerical architecture and its Phase 2
 statistics, probability, and Bayesian continuation. The live repository identifies the language as
-**Phalcom** (`docs/specs/README.md` and the `phalcom-*` crates); the user brief
+**Telos** (`docs/specs/README.md` and the `telos-*` crates); the user brief
 calls it **Telos**. This report uses **Telos** for the proposed language and
-**Phalcom** when referring to repository evidence.
+**Telos** when referring to repository evidence.
 
 ## Report map
 

@@ -86,7 +86,7 @@ Contrib[P][B] = fact_B
 Joined[P] = ⊔ values(Contrib[P])
 ```
 
-Then replacement is exact. **CURRENT:** Phalcom's `ParameterContributions` follows this model, including a reverse `slots_by_source` index and recomputation only of touched slots. This is an important pattern for fields, effects, call edges, and future type constraints where retraction matters.
+Then replacement is exact. **CURRENT:** Telos's `ParameterContributions` follows this model, including a reverse `slots_by_source` index and recomputation only of touched slots. This is an important pattern for fields, effects, call edges, and future type constraints where retraction matters.
 
 ## 6. Recursion and SCCs
 
@@ -122,7 +122,7 @@ Each extra key increases precision and state explosion. Use measurements and con
 
 ## 8. Dispatch-sensitive summaries
 
-For dynamic OOP, calls depend on receiver and selector. A summary keyed only by selector is wrong because different classes can implement the same selector. Phalcom's current `CallableId` includes owner class and dispatch side, which is an appropriate source callable identity.
+For dynamic OOP, calls depend on receiver and selector. A summary keyed only by selector is wrong because different classes can implement the same selector. Telos's current `CallableId` includes owner class and dispatch side, which is an appropriate source callable identity.
 
 When receiver analysis yields a union of classes, dispatch each class according to runtime lookup rules, deduplicate resolved callable targets, then join summaries. Do not type-direct dispatch unless language semantics explicitly choose it.
 
@@ -137,7 +137,7 @@ mapLike(block):
     effects.invokes_parameters = {0}
 ```
 
-At a call site with literal block argument, the caller can then compose the block's effects. **CURRENT:** Phalcom's summary machinery already tracks invoked parameters and block effects such as captured writes and non-local returns. Future richer effect systems should generalize this model rather than execute blocks unconditionally during source traversal.
+At a call site with literal block argument, the caller can then compose the block's effects. **CURRENT:** Telos's summary machinery already tracks invoked parameters and block effects such as captured writes and non-local returns. Future richer effect systems should generalize this model rather than execute blocks unconditionally during source traversal.
 
 ## 10. Heap/field facts and aliasing
 
@@ -170,7 +170,7 @@ A future diagnostic should be able to traverse evidence:
 x inferred Number
   <- call result foo()
      <- summary foo returns Number
-        <- reachable return at foo.ph:42
+        <- reachable return at foo.telos:42
 ```
 
 Store causal edges/compact origins during solving. Do not plan to recover this chain later by re-running heuristic searches through ASTs.

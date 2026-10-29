@@ -6,7 +6,7 @@
 > collection (`Map`/`Set`/`Tuple`/`Range`) must satisfy — **not** new collection
 > classes (those are U-STD / deferred, per [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md)).
 > Its concrete artifacts are: (a) a **reusable conformance harness keyed by "the
-> collection under test,"** (b) the minimal `.ph` needed to make `List` a *fully*
+> collection under test,"** (b) the minimal `.telos` needed to make `List` a *fully*
 > conformant reference implementation, and (c) the golden corpus that pins the
 > laws. It adds **zero** floor primitives — no [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md)
 > amendment.
@@ -15,7 +15,7 @@
 > `implementation-status.md`'s spine, unchanged by this refresh): **U-CORE-1,
 > U-CORE-2, U-CORE-3 are landed**; **U-CORE-4 is in flight right now** (a
 > concurrent session is editing `value.rs`/`universe.rs`/`primitive/number.rs`/
-> `core.ph` to add the `Object#toString` class-receiver fix + `Number#toString`);
+> `core.telos` to add the `Object#toString` class-receiver fix + `Number#toString`);
 > **U-CORE-5 runs after U-CORE-4 lands.** **Floor is 85 installed bindings / 69
 > distinct fns today** (post-U-CORE-3 — `floor-census.md` §1.1); U-CORE-4 is
 > expected to land it at **86 / 70** (+1 `Number#toString`, its own ADR-0019
@@ -42,7 +42,7 @@
    test* (a build-closure + a `ContractSpec`), so that when `Map`/`Set`/`Tuple`
    land (U-STD) they are certified against **this** corpus rather than ad-hoc
    tests ([R-INV-5.4](../../../spec/current/core/invariant-requirements.md)).
-3. The **minimal `.ph`** that makes `List` satisfy the *whole* contract today —
+3. The **minimal `.telos`** that makes `List` satisfy the *whole* contract today —
    specifically a **structural `==`** (and its paired `!=`). `List` today has only
    **identity** equality (§1.3); without this it is not a conformant reference
    implementation, and the contract would have no green reference.
@@ -54,7 +54,7 @@
 | Deferred item | Owner | Why not here |
 |---|---|---|
 | `Tuple` / `Map` / `Set` / `Range` **classes** | U-STD / collections | ADR-0020: each collection is its own later unit. U-CORE-5 is the *contract they conform to*. |
-| `List#map`/`reduce`/`filter`/`includes`/`isEmpty`/`at(_,put)` | **U-STD — already landed** (`core.ph` L162–211, commit `5e2b395`, predates this unit's own dispatch) | catalog-delta §2.4 (now reads "✅/✅ … U-STD — combinators landed; literal syntax still open"). This unit does **not** touch them — it only certifies the `each`/`size`/`at` substrate they are built over stays contract-conformant. Do **not** re-derive or duplicate them. |
+| `List#map`/`reduce`/`filter`/`includes`/`isEmpty`/`at(_,put)` | **U-STD — already landed** (`core.telos` L162–211, commit `5e2b395`, predates this unit's own dispatch) | catalog-delta §2.4 (now reads "✅/✅ … U-STD — combinators landed; literal syntax still open"). This unit does **not** touch them — it only certifies the `each`/`size`/`at` substrate they are built over stays contract-conformant. Do **not** re-derive or duplicate them. |
 | Collection **literal syntax** `[…]`/`{…}`/`(…)`/`#{…}` | U-LEX | pending-retirement §3 cat C. |
 | Making `List#hash` **raise** (mutable-key enforcement) | U-CORE-6 + U-STD | needs the error mechanism (ADR-0008) and a `Map`/`Set` key-boundary; neither exists yet (§2.4). The *law* is specified here; *enforcement* is a consumer obligation. |
 | Any new native primitive | — (frozen) | ADR-0019 floor stays wherever U-CORE-4 lands it (**85** today → **86** expected; §2.1). Re-read `floor-census.md` §1.1 live at dispatch — do not hardcode a number. |
@@ -65,12 +65,12 @@
 > `176d454` "U-STD: Option combinators") — **ahead of, and independent of**, this
 > unit's own sequencing. This does **not** shrink U-CORE-5's scope: the one gap
 > this unit still closes — structural `List#==`/`!=` — is **re-confirmed still
-> absent** from `core.ph` (grep-verified: no `==`/`!=` override anywhere in the
+> absent** from `core.telos` (grep-verified: no `==`/`!=` override anywhere in the
 > `List` reopen at HEAD `8733afe`). Golden fixtures for the already-landed
-> combinators already exist at `phalcom-core/tests/lang/list/list_map_and_filter.ph`,
-> `list_reduce_sum.ph`, `list_includes_and_isempty.ph`, `list_at_put.ph` — they
+> combinators already exist at `telos-core/tests/lang/list/list_map_and_filter.telos`,
+> `list_reduce_sum.telos`, `list_includes_and_isempty.telos`, `list_at_put.telos` — they
 > guard `List`'s *own* unit, same rule as the pre-existing
-> `list_to_string_renders_brackets.ph`/`list_each_sums_elements.ph` callout in
+> `list_to_string_renders_brackets.telos`/`list_each_sums_elements.telos` callout in
 > §3.3(b): do **not** duplicate them under `collections/`.
 
 ### 0.3 Prerequisites (must be landed before this unit runs)
@@ -78,13 +78,13 @@
 - **U-CORE-1 — ✅ landed** (`03764e3`) — provides `Object#isA(_)` (the type guard
   used by `List#==`, catalog-delta §4.5, invariant 1.2) **and** `Object#hash` (Q1,
   the hashability law's precondition, ADR-0019 amendment). `isA(_)` is confirmed
-  present at `core.ph` L9 (derived over `class`/`==`/`superclass`, no native
+  present at `core.telos` L9 (derived over `class`/`==`/`superclass`, no native
   primitive — `floor-census.md` L48–49). This was a **hard, ordered dependency**
-  (the `.ph` `==` body dispatches `other.is(List)`); it is now **satisfied**.
+  (the `.telos` `==` body dispatches `other.is(List)`); it is now **satisfied**.
 - **U-LIST** (ADR-0020) — the native-array `List` and its `size`/`at`/`add`/`each`
-  protocol. Landed; re-verified current at `core.ph` L143–160 (⚠ *`core.ph` is one
+  protocol. Landed; re-verified current at `core.telos` L143–160 (⚠ *`core.telos` is one
   of U-CORE-4's concurrently-edited files — re-confirm this range at dispatch*).
-- **U10** — non-local `return` from blocks (used only incidentally; the `.ph`
+- **U10** — non-local `return` from blocks (used only incidentally; the `.telos`
   bodies below avoid block-return by using structured `if/else`). Landed.
 - **U-CORE-3 — ✅ landed** (`10ebd06`) — *newly surfaced dependency on
   re-grounding*: the combinators U-STD has since layered onto the `List` reopen
@@ -108,13 +108,13 @@
 ### 1.1 The reference implementation exists — `List` sequence surface
 
 `List` is a native `Vec<Value>`-backed heap object
-([`phalcom-core/src/list.rs`](../../../../phalcom-core/src/list.rs) L21–76,
+([`telos-core/src/list.rs`](../../../../telos-core/src/list.rs) L21–76,
 `ListObject` — **re-verified current at HEAD `8733afe`, unchanged**) with five
 raw floor primitives + native `toString`
-([`phalcom-core/src/primitive/list.rs`](../../../../phalcom-core/src/primitive/list.rs) —
-**re-verified current**; `list_raw_at` still at L72–79), and a `.ph` public
-protocol ([`phalcom-core/core/core.ph`](../../../../phalcom-core/core/core.ph)
-**L142–212** ⚠ *`core.ph` is one of U-CORE-4's concurrently-edited files —
+([`telos-core/src/primitive/list.rs`](../../../../telos-core/src/primitive/list.rs) —
+**re-verified current**; `list_raw_at` still at L72–79), and a `.telos` public
+protocol ([`telos-core/core/core.telos`](../../../../telos-core/core/core.telos)
+**L142–212** ⚠ *`core.telos` is one of U-CORE-4's concurrently-edited files —
 re-confirm this range at dispatch*). The sequence-protocol core
 (`size`/`at`/`add`/`each`) sits at **L143–160**; U-STD has since landed
 `map`/`filter`/`reduce`/`includes`/`isEmpty`/`at(_,put:)` in the same reopen
@@ -146,11 +146,11 @@ collection-global iteration state — see §5.2).
 - **Structural `==` for sequences.** Q5: *"`==` is structural for sequences —
   element-wise, order-sensitive, comparing with each element's own `==`."* Today
   `List` inherits `Object#==` (`object_eq`,
-  [`primitive/object.rs`](../../../../phalcom-core/src/primitive/object.rs)
+  [`primitive/object.rs`](../../../../telos-core/src/primitive/object.rs)
   **L119–121** ⚠ *re-grounded at HEAD `8733afe`; `primitive/object.rs` is
   currently dirty under the concurrent U-CORE-4 session (adding
   `object_to_string`) — re-confirm at dispatch*), which delegates to
-  `Value::value_eq` ([`value.rs`](../../../../phalcom-core/src/value.rs)
+  `Value::value_eq` ([`value.rs`](../../../../telos-core/src/value.rs)
   **L245–272** ⚠ *`value.rs` is one of U-CORE-4's concurrently-edited files —
   re-confirm at dispatch*). For two `List` handles that arm falls through to
   `a == b` **handle identity** (value.rs **L266**, inside the
@@ -175,15 +175,15 @@ collection-global iteration state — see §5.2).
   remains **specified now, enforced by consumers** (§2.4), now with a
   concretely-landed `hash` to specify *against*.
 
-### 1.4 Substrate the `.ph` `==` needs (confirmed present / absent)
+### 1.4 Substrate the `.telos` `==` needs (confirmed present / absent)
 
 | Need | Present? | Source |
 |---|:--:|---|
-| `if/else`, `while` control flow | ✅ | `control_flow_if_else` graduated U5; `core.ph` `each` uses `while` |
+| `if/else`, `while` control flow | ✅ | `control_flow_if_else` graduated U5; `core.telos` `each` uses `while` |
 | `Bool#not()`, `Bool#and(_)` | ✅ | floor-census §2.6 (sacred) |
 | `Number#<(_)`, element `==` (via `Object#==`) | ✅ | floor-census §2.1/§2.4 |
-| `Object#isA(_)` (the type guard) | ✅ **landed** (U-CORE-1, `03764e3`) | catalog-delta §4.5; confirmed present at `core.ph` L9 (`isA(cls) { ... }`), derived over `class`/`==`/`superclass`, no native primitive (`floor-census.md` L48–49) |
-| `===` identity operator (for an identity fast-path) | ❌ (re-confirmed) | grep confirms no `===` in `phalcom-ast`; see SD-2 |
+| `Object#isA(_)` (the type guard) | ✅ **landed** (U-CORE-1, `03764e3`) | catalog-delta §4.5; confirmed present at `core.telos` L9 (`isA(cls) { ... }`), derived over `class`/`==`/`superclass`, no native primitive (`floor-census.md` L48–49) |
+| `===` identity operator (for an identity fast-path) | ❌ (re-confirmed) | grep confirms no `===` in `telos-ast`; see SD-2 |
 
 ---
 
@@ -256,7 +256,7 @@ U-STD flips" reality, stated plainly.
 
 ---
 
-## §3. Native-vs-`.ph` split + exact changes
+## §3. Native-vs-`.telos` split + exact changes
 
 ### 3.1 Native (Rust floor) — **NONE**
 
@@ -271,20 +271,20 @@ The census audit (R-INV-0.1) must continue to read **whatever count U-CORE-4
 leaves it at** — read `floor-census.md` §1.1 live at dispatch time rather than
 hardcoding 73, 57, 85, 69, 86, or 70. Structural `==` is *derivable* over the
 existing floor (`size`, `at`, `isA`, element `==`, `Number#<`, `Bool#not`/`and`,
-`while`), so it belongs in `.ph` per the census §3 boundary rule.
+`while`), so it belongs in `.telos` per the census §3 boundary rule.
 
 > If a future implementer is tempted to add a native `list_eq` primitive "for
 > speed," that is an **ADR-0019 amendment**, and it is a **speed** item — it goes to
-> the deferred register, not this unit. The `.ph` derivation is the correct default.
+> the deferred register, not this unit. The `.telos` derivation is the correct default.
 
-### 3.2 `.ph` — the reference-implementation conformance patch (`core.ph`, `List` reopen)
+### 3.2 `.telos` — the reference-implementation conformance patch (`core.telos`, `List` reopen)
 
-**Write-set:** `phalcom-core/core/core.ph`, the `List { … }` reopen (currently
-L142–212 ⚠ *re-confirm at dispatch — `core.ph` is one of U-CORE-4's
+**Write-set:** `telos-core/core/core.telos`, the `List { … }` reopen (currently
+L142–212 ⚠ *re-confirm at dispatch — `core.telos` is one of U-CORE-4's
 concurrently-edited files*). Add two methods. This is the **only**
 production-code change in U-CORE-5.
 
-```phalcom
+```telos
 class List {
   // ... existing size / at(i) / add(v) / each(f) / map / filter / reduce /
   // includes / isEmpty / at(i, put:) unchanged ...
@@ -346,7 +346,7 @@ Notes for the implementer:
 Two surfaces, mirroring the repo's existing two invariant surfaces (in-process
 `tests/invariants.rs` + shell-out `tests/lang/` goldens).
 
-#### (a) In-process Rust harness — the **gate** — new file `phalcom-core/tests/collections_contract.rs`
+#### (a) In-process Rust harness — the **gate** — new file `telos-core/tests/collections_contract.rs`
 
 Confirmed **not yet created** at HEAD `8733afe`. The literal realization of
 "keyed by the collection under test": a `ContractSpec` plus a build-closure.
@@ -359,9 +359,9 @@ different closure** — the contract is the gate, not each class's ad-hoc tests.
 //! under test": a `ContractSpec` + a build-closure. New collections (U-STD)
 //! are certified by adding a `build_*` closure and one `#[test]` — R-INV-5.4.
 
-use phalcom_core::method::{make_signature, SignatureKind};
-use phalcom_core::value::Value;
-use phalcom_core::vm::VM;
+use telos_core::method::{make_signature, SignatureKind};
+use telos_core::value::Value;
+use telos_core::vm::VM;
 
 /// The static parameters that distinguish one collection kind from another (§2).
 struct ContractSpec {
@@ -408,12 +408,12 @@ Selector interning pattern (from `tests/invariants.rs`): `size` =
 `vm.send_dynamic(recv, sym, &args)`. Out-of-range absence is the `None` singleton
 `vm.universe.classes.none_singleton` (invariants.rs precedent).
 
-#### (b) `.ph` golden corpus — user-observable laws + the reuse **template**
+#### (b) `.telos` golden corpus — user-observable laws + the reuse **template**
 
-New label directory `phalcom-core/tests/lang/collections/` (confirmed **not yet
+New label directory `telos-core/tests/lang/collections/` (confirmed **not yet
 created** at HEAD `8733afe`), wired by a `collections()` →
 `support::check_pass("collections")` fn in
-[`tests/lang.rs`](../../../../phalcom-core/tests/lang.rs) (mirroring `list()`,
+[`tests/lang.rs`](../../../../telos-core/tests/lang.rs) (mirroring `list()`,
 re-verified now at **L194**, was L169 at the doc's original drafting). All
 fixtures in **already-supported** `List.new()`/`.add(_)` syntax (no lexer
 dependency). They double as the **template** U-STD copies per collection,
@@ -421,15 +421,15 @@ swapping only the constructor prologue.
 
 | Fixture (`collections/`) | Proves | Law |
 |---|---|---|
-| `sequence_size_at_add.ph` | `size`/`at`/`add` round-trip + chaining | L1,L2,L3,L5 |
-| `sequence_each_visits_in_order.ph` | `each` prints `at(0..size-1)` once, in order | L6 |
-| `sequence_each_is_reentrant.ph` | nested `outer.each { inner.each { … } }` → no shared cursor | L7, forward-compat §1 |
-| `sequence_structural_equality.ph` | `a == b` (equal), `a == c` (differ), `a != c`, `a == a` | E1,E3,E6 |
-| `sequence_equality_is_deep.ph` | nested-list `==`, order-sensitivity, empty-list equality | E1,E2 |
+| `sequence_size_at_add.telos` | `size`/`at`/`add` round-trip + chaining | L1,L2,L3,L5 |
+| `sequence_each_visits_in_order.telos` | `each` prints `at(0..size-1)` once, in order | L6 |
+| `sequence_each_is_reentrant.telos` | nested `outer.each { inner.each { … } }` → no shared cursor | L7, forward-compat §1 |
+| `sequence_structural_equality.telos` | `a == b` (equal), `a == c` (differ), `a != c`, `a == a` | E1,E3,E6 |
+| `sequence_equality_is_deep.telos` | nested-list `==`, order-sensitivity, empty-list equality | E1,E2 |
 
-Example — `sequence_structural_equality.ph`:
+Example — `sequence_structural_equality.telos`:
 
-```phalcom
+```telos
 let a = List.new()
 a.add(1)
 a.add(2)
@@ -455,9 +455,9 @@ true
 true
 ```
 
-Example — `sequence_each_is_reentrant.ph` (fiber-safe / no shared cursor):
+Example — `sequence_each_is_reentrant.telos` (fiber-safe / no shared cursor):
 
-```phalcom
+```telos
 let outer = List.new()
 outer.add(1)
 outer.add(2)
@@ -474,11 +474,11 @@ System.print(total)    // 1*10 + 1*20 + 2*10 + 2*20 = 90
 ```
 `.expected`: `90`
 
-> **Do not duplicate** the existing `list/list_to_string_renders_brackets.ph`,
-> `list/list_each_sums_elements.ph`, or — landed since this doc was originally
-> drafted (U-STD, `5e2b395`) — `list/list_map_and_filter.ph`,
-> `list/list_reduce_sum.ph`, `list/list_includes_and_isempty.ph`,
-> `list/list_at_put.ph`. Those guard `List`'s *own* unit; the `collections/`
+> **Do not duplicate** the existing `list/list_to_string_renders_brackets.telos`,
+> `list/list_each_sums_elements.telos`, or — landed since this doc was originally
+> drafted (U-STD, `5e2b395`) — `list/list_map_and_filter.telos`,
+> `list/list_reduce_sum.telos`, `list/list_includes_and_isempty.telos`,
+> `list/list_at_put.telos`. Those guard `List`'s *own* unit; the `collections/`
 > corpus guards the *shared contract*.
 
 ---
@@ -504,9 +504,9 @@ All of R-INV-5.1…5.4 are **corpus** ("C") assertions — **none** touch
 
 | R-INV | Contract law(s) | Where it lands |
 |---|---|---|
-| **5.1** size≥0, at total, add grows | L1,L2,L3,L4,L5 | `collections_contract.rs` (gate) + `sequence_size_at_add.ph` |
-| **5.2** deterministic iteration, each visits `size` once | L6,L7 | `sequence_each_visits_in_order.ph`, `sequence_each_is_reentrant.ph` |
-| **5.3** equality reflexive/symmetric/transitive + consistent-with-hash | E1–E6, H1,H2 | `collections_contract.rs` (==/!= algebra) + `sequence_structural_equality.ph`/`_equality_is_deep.ph`; **H2 forward-activated** when a `hashable` collection + `hash` are present |
+| **5.1** size≥0, at total, add grows | L1,L2,L3,L4,L5 | `collections_contract.rs` (gate) + `sequence_size_at_add.telos` |
+| **5.2** deterministic iteration, each visits `size` once | L6,L7 | `sequence_each_visits_in_order.telos`, `sequence_each_is_reentrant.telos` |
+| **5.3** equality reflexive/symmetric/transitive + consistent-with-hash | E1–E6, H1,H2 | `collections_contract.rs` (==/!= algebra) + `sequence_structural_equality.telos`/`_equality_is_deep.telos`; **H2 forward-activated** when a `hashable` collection + `hash` are present |
 | **5.4** future collections checked against this corpus | (all) | *is* the harness — U-STD adds a `build_*` closure + `#[test]`, reusing `assert_sequence_contract` verbatim |
 
 ### 4.3 `_pending` tests this unit flips — **NONE directly** (honest statement)
@@ -517,8 +517,8 @@ flip:
 
 | Fixture (`…/pending/`) | Real blocker | Flips when |
 |---|---|---|
-| `blocks/blocks_argument_to_method` | ~~`[…]` literal + `List#reduce`~~ **already resolved** — `reduce` landed (`core.ph` L185–189, `5e2b395`); `pending-retirement.md` §2 confirms this fixture has already been `git mv`'d out of `pending/` (re-confirmed on disk: it now lives at `tests/lang/blocks/blocks_argument_to_method.ph`, no `pending/` in its path) | **already green — not a U-CORE-5-gated item** |
-| `dispatch/dispatch_rest_param` | ~~`numbers.reduce(…)` → dnu~~ **blocker resolved** — `List#reduce` landed (same commit); `pending-retirement.md` L95 marks it "flips … move to `dispatch/`," but re-confirmed on disk the fixture **still physically sits** at `tests/lang/dispatch/pending/dispatch_rest_param.ph` — an un-executed tree-move, not a functional blocker | **blocker already gone; only a standing retirement-cleanup TODO remains, owned by whoever runs that sweep — not U-CORE-5** |
+| `blocks/blocks_argument_to_method` | ~~`[…]` literal + `List#reduce`~~ **already resolved** — `reduce` landed (`core.telos` L185–189, `5e2b395`); `pending-retirement.md` §2 confirms this fixture has already been `git mv`'d out of `pending/` (re-confirmed on disk: it now lives at `tests/lang/blocks/blocks_argument_to_method.telos`, no `pending/` in its path) | **already green — not a U-CORE-5-gated item** |
+| `dispatch/dispatch_rest_param` | ~~`numbers.reduce(…)` → dnu~~ **blocker resolved** — `List#reduce` landed (same commit); `pending-retirement.md` L95 marks it "flips … move to `dispatch/`," but re-confirmed on disk the fixture **still physically sits** at `tests/lang/dispatch/pending/dispatch_rest_param.telos` — an un-executed tree-move, not a functional blocker | **blocker already gone; only a standing retirement-cleanup TODO remains, owned by whoever runs that sweep — not U-CORE-5** |
 | `lexical/lexical_map_literal` / `_set_literal` / `_tuple_literal` | literal syntax + the class (`Map`/`Set`/`Tuple` are still ❌/❌ in catalog-delta §2.4 — confirmed "entire class" not yet started) | U-LEX + collections (each certified against **this** corpus) |
 
 **Acceptance is therefore the new unit-local `collections/` corpus + the
@@ -560,12 +560,12 @@ U-CORE-5's applicable sections (forward-compat §5): **§4 (int/float split)** a
 - **L7 (stateless iteration)** is the explicit must-not-preclude guard. `each`
   holds its cursor in a **local** `var i` and calls `f.call(...)` — it stores **no**
   iteration position on the collection and assumes **no single global VM stack**.
-  It is therefore reentrant (proved by `sequence_each_is_reentrant.ph`) and stays
+  It is therefore reentrant (proved by `sequence_each_is_reentrant.telos`) and stays
   **fiber-local** when `Fiber` relocates the stack behind `current`
   (concurrency.md §1). The contract **forbids** any conforming collection from
   implementing iteration via a collection-global "current position" cursor — that
   would break both reentrancy and fiber-safety. ✅
-- The harness and `.ph` bodies touch **no** `Value` `match` that would need a
+- The harness and `.telos` bodies touch **no** `Value` `match` that would need a
   `Fiber` arm; `Value` stays open for extension (forward-compat §1 passing
   constraint). ✅
 
@@ -576,7 +576,7 @@ U-CORE-5's applicable sections (forward-compat §5): **§4 (int/float split)** a
   U-CORE-6 lands (§2.4) — no second, parallel channel is introduced. ✅
 - **Modules (§3):** no new global is added by name to a flat table; the only
   surface change (`List#==`/`!=`) reopens the existing `List` core-module row via
-  `core.ph`, re-scopable by a future `import`. ✅
+  `core.telos`, re-scopable by a future `import`. ✅
 
 ---
 
@@ -588,9 +588,9 @@ U-CORE-5's applicable sections (forward-compat §5): **§4 (int/float split)** a
 The task frames U-CORE-5 as "a contract, not new methods," yet Q5 *mandates*
 structural `==` and the acceptance bar is "corpus green against `List` today"
 (§1.3: `List` is identity-equal today).
-- *Recommendation: **ADD them** (§3.2).* They are the **minimal** `.ph` that makes
+- *Recommendation: **ADD them** (§3.2).* They are the **minimal** `.telos` that makes
   the reference implementation actually satisfy the contract this unit defines; a
-  contract with no conformant reference is self-defeating. They are `.ph`-derivable
+  contract with no conformant reference is self-defeating. They are `.telos`-derivable
   (no floor amendment) and touch only the `List` reopen. Deferring would make the
   E-laws untestable against `List` today, gutting the central Q5 decision.
 
@@ -617,18 +617,18 @@ and (b) a self-referential list (`l.add(l)`) recurses unboundedly.
 
 ### 6.2 Risks
 
-- **Borrow model:** none new. The `.ph` `==`/`!=` run entirely as dispatched sends
+- **Borrow model:** none new. The `.telos` `==`/`!=` run entirely as dispatched sends
   over the existing `Vec`-backed `List` (ADR-0009/0020, no `Rc`/`RefCell`); there
   is no new native code and thus no borrow-panic surface.
-- **`NaN`/cycles (SD-2):** documented caveat; corpus avoids the domain. A `.ph`
+- **`NaN`/cycles (SD-2):** documented caveat; corpus avoids the domain. A `.telos`
   `==` on a cyclic list will stack-overflow rather than return — acceptable for now,
   fixed by SD-2's future identity fast-path.
 - **`==`⊗`!=` decoupling (§1.3):** the load-bearing subtlety — forgetting `List#!=`
   leaves inequality identity-based and silently inconsistent. The
-  `sequence_structural_equality.ph` golden asserts `a != c` explicitly to catch a
+  `sequence_structural_equality.telos` golden asserts `a != c` explicitly to catch a
   missing/incorrect `!=` override.
 - **Ordering dependency — SATISFIED.** U-CORE-1 has landed (`03764e3`); `isA` is
-  confirmed present (`core.ph` L9). The historical risk ("implementing before
+  confirmed present (`core.telos` L9). The historical risk ("implementing before
   U-CORE-1 lands `isA` makes the `==` body fail at dispatch") no longer applies;
   §0.3 still records it as the reason for the ordering.
 - **Hashability is unenforced today (§2.4):** a reader may assume `List` is safely
@@ -644,8 +644,8 @@ and (b) a self-referential list (`l.add(l)`) recurses unboundedly.
 |---|---|
 | Contract = selectors + laws, not new classes | [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md); [`decisions.md`](../../../forge/units/U-CORE-0/decision-register.md) Q5; catalog-delta §2.4 |
 | Mutable by default; `==` structural; mutable⇒not-hashable | [`decisions.md`](../../../forge/units/U-CORE-0/decision-register.md) Q5 |
-| `List` reference protocol (`size`/`at`/`add`/`each`) | `core.ph` **L143–160** (⚠ shifts with U-CORE-4, re-confirm at dispatch; was L75–94 pre-U-STD); floor-census §2.13/§3; `src/list.rs`; `src/primitive/list.rs` |
-| `List` combinators (`map`/`filter`/`reduce`/`includes`/`isEmpty`/`at(_,put)`) already landed, pre-dating this unit | commits `5e2b395`/`176d454`; `core.ph` L162–211; `catalog-delta.md` §2.4 ("combinators landed"); `pending-retirement.md` §2/L95 |
+| `List` reference protocol (`size`/`at`/`add`/`each`) | `core.telos` **L143–160** (⚠ shifts with U-CORE-4, re-confirm at dispatch; was L75–94 pre-U-STD); floor-census §2.13/§3; `src/list.rs`; `src/primitive/list.rs` |
+| `List` combinators (`map`/`filter`/`reduce`/`includes`/`isEmpty`/`at(_,put)`) already landed, pre-dating this unit | commits `5e2b395`/`176d454`; `core.telos` L162–211; `catalog-delta.md` §2.4 ("combinators landed"); `pending-retirement.md` §2/L95 |
 | `List` equality is identity today (the gap) | `value.rs` **L245–272** ⚠; `primitive/object.rs` **L119–127** ⚠ (`object_eq`/`object_neq`) — both files concurrently edited by U-CORE-4, re-confirm at dispatch |
 | `==`/`!=` install as `Method(1)`, not sacred | `universe.rs` **L257–258** ⚠ (concurrently edited by U-CORE-4, re-confirm at dispatch); floor-census §2.1/§5 |
 | `at` out-of-range → `None` singleton | `primitive/list.rs` L72-79 (re-verified unchanged); invariants.rs (absence precedent) |

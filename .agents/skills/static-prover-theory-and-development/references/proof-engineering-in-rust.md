@@ -190,7 +190,7 @@ The diagnostic layer can render these; proof policy can branch on them; tests ca
 
 The proof engine may itself use unsafe FFI to a solver. This is part of the prover TCB for process integrity, though solver correctness is a separate logical trust issue. Encapsulate unsafe code, validate lengths/handles, and test cancellation/destruction ordering.
 
-Native Phalcom primitives are a different boundary: their semantic contracts are prover assumptions. Keep the implementation-side FFI safety problem distinct from the program-proof trust problem.
+Native Telos primitives are a different boundary: their semantic contracts are prover assumptions. Keep the implementation-side FFI safety problem distinct from the program-proof trust problem.
 
 ## Testing Rust representations
 

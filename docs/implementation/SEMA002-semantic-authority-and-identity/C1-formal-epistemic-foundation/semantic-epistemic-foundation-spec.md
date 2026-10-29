@@ -8,11 +8,11 @@
 
 **Goal:** Make the existing compiler-owned formal semantic analyzer epistemically sound before expanding semantic coverage or migrating advisory/LSP semantics into it. After this part, declarations, persistent binding contracts, current value knowledge, assumptions, contradictions, dynamic boundaries, contextual expectations, invalidity, and genuine unknowns are represented and propagated without overwriting one another or fabricating formal facts.
 
-**Baseline repository:** `aureat/phalcom-lang`, `main` at commit `23e6ca126e96b11504a275fa3e777e18fe4d9ef5` (`test(semantic): cover incrementality hardening regressions`).
+**Baseline repository:** `aureat/telos-lang`, `main` at commit `23e6ca126e96b11504a275fa3e777e18fe4d9ef5` (`test(semantic): cover incrementality hardening regressions`).
 
-**Primary crate:** `phalcom-semantic`.
+**Primary crate:** `telos-semantic`.
 
-**Secondary compatibility surface:** `phalcom-lsp` must continue compiling against public semantic APIs, but **Part 1 does not migrate or delete the LSP semantic engine**. That is deliberately sequenced into Parts 2 and 3.
+**Secondary compatibility surface:** `telos-lsp` must continue compiling against public semantic APIs, but **Part 1 does not migrate or delete the LSP semantic engine**. That is deliberately sequenced into Parts 2 and 3.
 
 **Core architectural principle:** preserve information rather than overwrite it. A developer declaration is a contract. A checker-established fact is a fact. An assumption is an assumption. A contradiction is a relation result. An expected type is context. None of these may silently impersonate another.
 
@@ -51,7 +51,7 @@ Part 2 will consume the sound formal model from Part 1 and implement SC-10 throu
 - compiler-owned source semantic identities for bindings/expressions/occurrences;
 - compiler-owned semantic presentation indices in snapshots;
 - canonical site attachment for formal and advisory facts;
-- migration of useful `phalcom-lsp/src/semantic` runtime-shape inference into a compiler-owned advisory evidence subsystem;
+- migration of useful `telos-lsp/src/semantic` runtime-shape inference into a compiler-owned advisory evidence subsystem;
 - deletion/demotion of duplicate LSP class surfaces, dispatch authority, semantic module graph, invalidation, and type inference authority.
 
 Part 2 must not reopen Part 1's epistemic model by stuffing advisory facts into formal `TypeKnowledge`.
@@ -90,44 +90,44 @@ Expected baseline:
 If HEAD differs, inspect the current implementations—not only filenames or documentation—of at least:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/types/denotation.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/typed_expr.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/policy.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/flow/predicate.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/explain/node.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/tests/
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/types/denotation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/policy.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/predicate.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/explain/node.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/presentation.rs
+telos-semantic/tests/
 ```
 
 Also inspect the branch test file if the branch still exists:
 
 ```text
 branch: tests/semantic-authority-composition
-file:   phalcom-semantic/tests/semantic_authority_composition.rs
+file:   telos-semantic/tests/semantic_authority_composition.rs
 ```
 
 Run the baseline tests before editing:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUST_MIN_STACK=8388608 cargo test -p phalcom-lsp
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-lsp
 ```
 
 Do not silently adapt the intended semantic model merely because names moved. If implementation changes invalidate a design assumption in this specification, record the conflict and resolve it against the invariants below before proceeding.
@@ -142,7 +142,7 @@ These invariants are the release criteria for Part 1. Every implementation choic
 
 If the checker establishes the type of a value, a compatible or incompatible developer annotation must not replace that fact.
 
-```phalcom
+```telos
 let a: Number = 42
 ```
 
@@ -158,7 +158,7 @@ not `current = Number`.
 
 ## Invariant B — Contradiction is relational, not a replacement type
 
-```phalcom
+```telos
 let b: String = 42
 ```
 
@@ -179,7 +179,7 @@ The contradiction must not mutate `current` to `String` or `Unknown` merely to r
 
 When formal value evidence is genuinely unavailable and an explicit language contract supplies a usable static type, the result is an assumption.
 
-```phalcom
+```telos
 run(value) {
   let x: Int = value
 }
@@ -214,7 +214,7 @@ A semantic operation can be invalid while its result type is independently known
 
 Example:
 
-```phalcom
+```telos
 let x = CellNum.fromInt("bad")
 ```
 
@@ -245,18 +245,18 @@ An arbitrary sample branch may never become the merged fact.
 
 For an annotated binding, the persistent assignment contract is the annotation while current flow knowledge may be narrower.
 
-For an unannotated binding whose initializer yields usable typed knowledge, Phalcom retains current monomorphic behavior by deriving a persistent **inferred binding contract**, but this contract must not be misreported as a developer declaration.
+For an unannotated binding whose initializer yields usable typed knowledge, Telos retains current monomorphic behavior by deriving a persistent **inferred binding contract**, but this contract must not be misreported as a developer declaration.
 
 Therefore:
 
-```phalcom
+```telos
 let x = 1
 x = "text"
 ```
 
 continues to be checked against the inferred `Int` binding contract, while presentation may still truthfully state that there was no explicit type annotation.
 
-This preserves current static behavior without perpetuating the false `declared = inferred current` representation. **Part 1 therefore makes an explicit language-checker decision:** unannotated bindings with a usable inferred type are monomorphic for reassignment unless and until a later language ruling deliberately changes that policy. If Phalcom later chooses type-changing unannotated `let`, the representation remains valid—the policy would stop creating `InferredInitializer` contracts rather than re-conflating contract and current knowledge.
+This preserves current static behavior without perpetuating the false `declared = inferred current` representation. **Part 1 therefore makes an explicit language-checker decision:** unannotated bindings with a usable inferred type are monomorphic for reassignment unless and until a later language ruling deliberately changes that policy. If Telos later chooses type-changing unannotated `let`, the representation remains valid—the policy would stop creating `InferredInitializer` contracts rather than re-conflating contract and current knowledge.
 
 ## Invariant I — Real language types are never unknown sentinels
 
@@ -300,7 +300,7 @@ This section is repository-grounded against `23e6ca126...` and explains why each
 File:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 Current model:
@@ -341,7 +341,7 @@ The current `is_sound_for_rejection()` method bakes consumer policy into this mi
 File:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
 function: check_statement(), Statement::Let arm
 ```
 
@@ -367,7 +367,7 @@ This overwrites the initializer in all annotated cases:
 File:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 functions: bind_local_var(), bind_local()
 ```
 
@@ -393,7 +393,7 @@ The structurally healthier `bind_local_var()` already accepts declaration and cu
 File:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Current `CheckingContext` owns both:
@@ -413,7 +413,7 @@ Once flow refinement and richer epistemic state exist, this is an unacceptable s
 File:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 Expr::Assignment arm
 ```
 
@@ -427,7 +427,7 @@ enforce_assignability(..., val_k, &target_fact.knowledge, ...)
 
 After fixing precision preservation:
 
-```phalcom
+```telos
 let x: Number = 1
 x = Float.new()
 ```
@@ -439,7 +439,7 @@ would incorrectly test `Float <: Int` rather than `Float <: Number`.
 File:
 
 ```text
-phalcom-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/state.rs
 function: FlowState::join()
 ```
 
@@ -479,7 +479,7 @@ Part 1 removes this shortcut. Sophisticated contract-bounded widening may be rei
 File:
 
 ```text
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expected.rs
 ```
 
 Current representation:
@@ -501,7 +501,7 @@ Block parameters derived from an expected callable type are similarly labeled `E
 File:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 function: analyze_expression()
 ```
 
@@ -520,7 +520,7 @@ The existing causal-suppression test only verifies this same-range behavior; it 
 Same file, `analyze_expression()`, plus:
 
 ```text
-phalcom-semantic/src/explain/node.rs
+telos-semantic/src/explain/node.rs
 ```
 
 Whenever an analyzed expression has a `TypeId`, the wrapper currently records a derivation with `EvidenceAuthority::Proven`, regardless of whether the knowledge came from a declaration, advisory source, or another weaker path.
@@ -532,7 +532,7 @@ This makes the explanation graph capable of upgrading evidence independently of 
 File:
 
 ```text
-phalcom-semantic/src/checker/body.rs
+telos-semantic/src/checker/body.rs
 ```
 
 Callable parameters are bound directly from signature `TypeKnowledge`, with the same type also recorded as the binding declaration. Return checking reconstructs a `Declared` `TypeKnowledge`.
@@ -544,7 +544,7 @@ A parameter contract is a valid static assumption at body entry. It is not an es
 File:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 A solved generic call returns:
@@ -568,8 +568,8 @@ Further, blocked/cancelled/budget generic inference can fall back to the raw sig
 Files:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Confirmed defects:
@@ -584,7 +584,7 @@ Confirmed defects:
 
 ## 4.14 Existing synthesis paths use `Unit`/`Never` as information-loss sentinels
 
-Examples in `phalcom-semantic/src/checker/expression.rs` and `call.rs` include:
+Examples in `telos-semantic/src/checker/expression.rs` and `call.rs` include:
 
 - unknown record field type -> `Unit`;
 - missing generic argument information -> `Never` padding;
@@ -610,7 +610,7 @@ Part 1 does not complete those AST paths. It prevents a declaration or expected 
 File:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 `hash_type_knowledge()` hashes `evidence.authority`. Callable-body product fingerprints hash expression knowledge, binding declaration/current state, flow summaries and statuses.
@@ -622,9 +622,9 @@ If Part 1 changes semantic status without updating these fingerprints, Step 5.5'
 Files:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/context.rs
+telos-ast/src/ast.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/context.rs
 ```
 
 The AST already records `LetBinding.kind: BindingKind` and documents the implemented language rules: `let` is mutable, `const` is immutable, `const` requires an initializer, a bare-name `let` without an initializer reads the surface `None` value, and same-scope redeclaration is illegal. The runtime compiler has explicit `AssignToImmutable`, `ConstWithoutInitializer`, and `BindingRedeclared` errors.
@@ -664,7 +664,7 @@ This section is normative. Equivalent names are acceptable only if they preserve
 Modify:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 Target conceptual shape:
@@ -783,7 +783,7 @@ This keeps small hot-path facts small while allowing rich explanations.
 Create:
 
 ```text
-phalcom-semantic/src/checker/binding.rs
+telos-semantic/src/checker/binding.rs
 ```
 
 and expose focused types from `checker/mod.rs` as required.
@@ -824,7 +824,7 @@ contract = Int, InferredInitializer
 
 This makes the following two programs semantically distinguishable:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -835,7 +835,7 @@ current  = Int, Established
 
 versus:
 
-```phalcom
+```telos
 let x = 1
 ```
 
@@ -895,7 +895,7 @@ Do not place `DiagnosticCauseId` inside the `Refuted` payload; diagnostic identi
 Modify:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
 ```
 
 Target:
@@ -938,7 +938,7 @@ impl BindingState {
 Create:
 
 ```text
-phalcom-semantic/src/checker/causal.rs
+telos-semantic/src/checker/causal.rs
 ```
 
 Use:
@@ -991,7 +991,7 @@ A clean sequential write whose RHS and own relation are clean may reset the curr
 Modify:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Current architecture keeps both `LocalEnv` and `FlowState`. Part 1 removes that duplication.
@@ -1309,7 +1309,7 @@ Existing name-only `if let` / `while let` / `for` pattern paths that currently c
 Modify:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 For `Statement::Let` / `const`:
@@ -1376,7 +1376,7 @@ ctx.declare_binding(BindingSeed {
 
 Normative consequences:
 
-```phalcom
+```telos
 let x: Number = 42
 ```
 
@@ -1391,7 +1391,7 @@ invalidity   = Clean
 
 while:
 
-```phalcom
+```telos
 let x: String = 42
 ```
 
@@ -1427,7 +1427,7 @@ Delete every helper that hardcodes local mutability independently of the AST/sou
 
 ## 11.2 `const` without an initializer is an owning semantic error
 
-The runtime compiler already has `CompilerError::ConstWithoutInitializer`. Add/use a corresponding canonical `phalcom-semantic::DiagnosticCode` rather than silently producing unknown value knowledge.
+The runtime compiler already has `CompilerError::ConstWithoutInitializer`. Add/use a corresponding canonical `telos-semantic::DiagnosticCode` rather than silently producing unknown value knowledge.
 
 The invalid `const` binding may still be registered for recovery/name resolution if the checker architecture requires it, but its current knowledge must be an explicit invalid/blocked unknown state; it must not receive an annotation-backed assumption as if a valid initializer were merely untyped.
 
@@ -1467,10 +1467,10 @@ This differs from a type-invalid write to a mutable binding: a mutable but type-
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 The persistent contract, not the previous current fact, controls assignment admissibility.
@@ -1506,7 +1506,7 @@ new actual value <: previous flow-current type
 
 ### Required regression
 
-```phalcom
+```telos
 let x: Number = 1
 x = Float.new()
 ```
@@ -1532,7 +1532,7 @@ It must never check `Float <: Int` merely because `Int` was the prior current fa
 
 For:
 
-```phalcom
+```telos
 let x: Number = 1
 x = "bad"
 ```
@@ -1594,8 +1594,8 @@ This differs from a type-invalid write to a mutable binding: a mutable but type-
 Modify:
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/policy.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/policy.rs
 ```
 
 ## 13.1 Remove authority-gated refutation from formal knowledge
@@ -1673,12 +1673,12 @@ A diagnostic/explanation must not report a dummy semantic type for a real contra
 Modify:
 
 ```text
-phalcom-semantic/src/checker/typed_expr.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/tests/spec04_5_causal_suppression.rs
+telos-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/tests/spec04_5_causal_suppression.rs
 ```
 
 This section is a core correctness boundary. The checker must carry three orthogonal dimensions:
@@ -1851,7 +1851,7 @@ Suppress a downstream judgment only when its necessary semantic premise truly di
 
 Example that must **not** suppress:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 let y = x.cellOnly()
 ```
@@ -1903,7 +1903,7 @@ Never select an arbitrary one of multiple roots.
 
 For:
 
-```phalcom
+```telos
 CellNum.fromInt("bad")
 ```
 
@@ -1947,8 +1947,8 @@ but do not expose this as a general parent-child status join. Parent expressions
 Modify:
 
 ```text
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 Create one reusable knowledge-join function. Do not implement slightly different branch semantics in flow state and expression synthesis.
@@ -2127,7 +2127,7 @@ Property/unit tests for `CausalInvalidity::join` and representative `join_type_k
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expected.rs
 ```
 
 Replace bare expectations with typed contextual roles.
@@ -2221,7 +2221,7 @@ Part 1 does not need to maximize bidirectional inference. It needs every existin
 Modify:
 
 ```text
-phalcom-semantic/src/checker/body.rs
+telos-semantic/src/checker/body.rs
 ```
 
 ## 17.1 Parameter entry
@@ -2272,10 +2272,10 @@ A return mismatch does not replace the tail expression's independent knowledge.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/dispatch.rs (only as needed to retain resolved identity)
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/dispatch.rs (only as needed to retain resolved identity)
 ```
 
 ## 18.1 Retain resolved callable identity through checker dispatch
@@ -2375,7 +2375,7 @@ This distinction is critical.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Introduce a dedicated match phase before generating inference constraints.
@@ -2430,8 +2430,8 @@ No missing parameter gets a fake `Unit` constraint.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/call.rs
 ```
 
 This section does **not** attempt to finish all generic/HKT semantics. It removes currently unsound shortcuts from paths that already publish formal results.
@@ -2582,7 +2582,7 @@ This is a named implementation task, not a cleanup suggestion.
 Search all formal checker code for real type constructors used as fallback values:
 
 ```bash
-rg 'store\.unit\(\)|store\.never\(\)|unwrap_or.*unit|unwrap_or.*never' phalcom-semantic/src/checker phalcom-semantic/src/types
+rg 'store\.unit\(\)|store\.never\(\)|unwrap_or.*unit|unwrap_or.*never' telos-semantic/src/checker telos-semantic/src/types
 ```
 
 Classify every occurrence as one of:
@@ -2669,10 +2669,10 @@ Class/type-form resolution is formal name/declaration semantics and should be `E
 Modify:
 
 ```text
-phalcom-semantic/src/explain/node.rs
-phalcom-semantic/src/explain/arena.rs (if constructor signatures change)
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/explain/node.rs
+telos-semantic/src/explain/arena.rs (if constructor signatures change)
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 Replace:
@@ -2721,9 +2721,9 @@ This is required before Part 2 exposes explanation data to LSP presentation.
 Modify:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/tests/semantic_fingerprints.rs
-phalcom-semantic/tests/product_stability_invalidation.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/tests/semantic_fingerprints.rs
+telos-semantic/tests/product_stability_invalidation.rs
 ```
 
 Step 5.5's dependency graph assumes product fingerprints encode every semantic property that can affect a dependent query.
@@ -2821,7 +2821,7 @@ This is the minimum expected change surface. The implementing agent should re-gr
 ## Create
 
 ```text
-phalcom-semantic/src/checker/binding.rs
+telos-semantic/src/checker/binding.rs
 ```
 
 Responsibilities:
@@ -2838,36 +2838,36 @@ Optionally create a very small focused helper module for expression/call status 
 ## Modify — formal knowledge and relations
 
 ```text
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/outcome.rs       # only if precise reasons are added
-phalcom-semantic/src/types/denotation.rs    # only if fact APIs need adjustment
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/outcome.rs       # only if precise reasons are added
+telos-semantic/src/types/denotation.rs    # only if fact APIs need adjustment
 ```
 
 ## Modify — checker state and transfer functions
 
 ```text
-phalcom-semantic/src/checker/mod.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/typed_expr.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/policy.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/mod.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/policy.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/flow/state.rs
 ```
 
 ## Modify — dispatch/signature integration only as needed
 
 ```text
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/types/native.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/types/native.rs
 ```
 
 Do not redesign declaration surfaces wholesale in Part 1. If `dispatch::CallableSignature` continues temporarily to use `TypeKnowledge` as its contract payload, enforce the following transitional invariant:
@@ -2879,11 +2879,11 @@ The long-term canonical signature type is already `CallableSemanticSignature` wi
 ## Modify — explanations/fingerprints/presentation compatibility
 
 ```text
-phalcom-semantic/src/explain/node.rs
-phalcom-semantic/src/explain/arena.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/lib.rs               # public reexports if needed
+telos-semantic/src/explain/node.rs
+telos-semantic/src/explain/arena.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/lib.rs               # public reexports if needed
 ```
 
 `presentation.rs` only needs to understand the new formal status in Part 1. Publishing richer indices is Part 2.
@@ -2893,28 +2893,28 @@ phalcom-semantic/src/lib.rs               # public reexports if needed
 Recommended focused files:
 
 ```text
-phalcom-semantic/tests/semantic_knowledge_invariants.rs
-phalcom-semantic/tests/binding_contract_semantics.rs
-phalcom-semantic/tests/flow_epistemics.rs
-phalcom-semantic/tests/inference_soundness.rs
+telos-semantic/tests/semantic_knowledge_invariants.rs
+telos-semantic/tests/binding_contract_semantics.rs
+telos-semantic/tests/flow_epistemics.rs
+telos-semantic/tests/inference_soundness.rs
 ```
 
 Extend existing:
 
 ```text
-phalcom-semantic/tests/spec04_5_causal_suppression.rs
-phalcom-semantic/tests/spec04_5_bidirectional_and_calls.rs
-phalcom-semantic/tests/spec04_5_inference_session.rs
-phalcom-semantic/tests/spec04_5_flow_graph.rs
-phalcom-semantic/tests/semantic_fingerprints.rs
-phalcom-semantic/tests/product_stability_invalidation.rs
-phalcom-semantic/tests/checker_dependency_tracking.rs
+telos-semantic/tests/spec04_5_causal_suppression.rs
+telos-semantic/tests/spec04_5_bidirectional_and_calls.rs
+telos-semantic/tests/spec04_5_inference_session.rs
+telos-semantic/tests/spec04_5_flow_graph.rs
+telos-semantic/tests/semantic_fingerprints.rs
+telos-semantic/tests/product_stability_invalidation.rs
+telos-semantic/tests/checker_dependency_tracking.rs
 ```
 
 Port the semantic intent from:
 
 ```text
-tests/semantic-authority-composition:phalcom-semantic/tests/semantic_authority_composition.rs
+tests/semantic-authority-composition:telos-semantic/tests/semantic_authority_composition.rs
 ```
 
 Do not copy its old `EvidenceAuthority` assertions literally.
@@ -2937,12 +2937,12 @@ Run the new tests individually and confirm they fail for the expected reason, no
 
 Implement `EvidenceStatus`, `EvidenceOrigin`, controlled constructors and preservation helpers.
 
-Migrate all `phalcom-semantic/src` uses of `EvidenceAuthority`.
+Migrate all `telos-semantic/src` uses of `EvidenceAuthority`.
 
 At the end of this task:
 
 ```bash
-rg 'EvidenceAuthority' phalcom-semantic/src
+rg 'EvidenceAuthority' telos-semantic/src
 ```
 
 must return no production hits.
@@ -3071,7 +3071,7 @@ A refutation similarly does not replace `Int` with `Number` or `Unknown`.
 
 For an expression that returns `Unknown(UncheckedExpression)`:
 
-```phalcom
+```telos
 let x: Int = <unchecked-expression>
 ```
 
@@ -3081,7 +3081,7 @@ No declaration assumption is allowed because the reason is a checker implementat
 
 ## 27.5 Advisory cannot accidentally reappear through compatibility code
 
-During Part 1, `phalcom-lsp` may require API adapters because `EvidenceAuthority` was public.
+During Part 1, `telos-lsp` may require API adapters because `EvidenceAuthority` was public.
 
 Adapters must translate **formal** status/presentation only. Do not map LSP `Confidence`, `ValueShape`, or old advisory facts into `TypeKnowledge::Assumed` as a convenience.
 
@@ -3108,7 +3108,7 @@ expression AnalysisStatus where relevant
 
 ## 28.1 Compatible broad annotation preserves precise fact
 
-```phalcom
+```telos
 class Base {}
 class Derived is Base {
   @constructor new() {}
@@ -3134,7 +3134,7 @@ no BindingInitializerMismatch
 
 ## 28.2 Refuted annotation preserves actual fact and downstream dispatch
 
-```phalcom
+```telos
 class CellNum {
   @constructor new() {}
   cellOnly() -> Int { 1 }
@@ -3161,7 +3161,7 @@ x.cellOnly remains semantically analyzable and returns Established(Int)
 
 ## 28.3 Literal contradiction
 
-```phalcom
+```telos
 let x: String = 42
 ```
 
@@ -3171,7 +3171,7 @@ Assert `current = Established(Int, Syntax)`, contract `String`, refuted relation
 
 Use an untyped callable parameter or another explicitly legitimate no-evidence producer:
 
-```phalcom
+```telos
 run(value) {
   let x: Int = value
 }
@@ -3190,7 +3190,7 @@ no mismatch diagnostic
 
 Construct the smallest parser-supported expression currently routed to `UncheckedExpression`.
 
-```phalcom
+```telos
 let x: Int = <coverage-gap-expression>
 ```
 
@@ -3224,7 +3224,7 @@ not Assumed(CellNum)
 
 ## 28.7 Assignment checks persistent explicit contract
 
-```phalcom
+```telos
 let x: Number = 1
 x = Float.new()
 ```
@@ -3233,7 +3233,7 @@ Assert `Float <: Number` succeeds and final current is `Established(Float)`.
 
 ## 28.8 Assignment checks persistent inferred contract
 
-```phalcom
+```telos
 let x = 1
 x = "bad"
 ```
@@ -3296,7 +3296,7 @@ A source factory whose inferred tail is `CellNum.new()` must provide an establis
 
 ## 28.19 Bad argument preserves independent return
 
-```phalcom
+```telos
 CellNum.fromInt("bad")
 ```
 
@@ -3311,7 +3311,7 @@ argument child   = Established(String) and remains independently valid
 
 ## 28.20 Bad return annotation preserves tail fact
 
-```phalcom
+```telos
 make() -> Int {
   CellNum.new()
 }
@@ -3376,7 +3376,7 @@ For `const x` with no initializer, assert the canonical missing-initializer diag
 Search for old authority assertions:
 
 ```bash
-rg 'EvidenceAuthority|\.authority\(\)|authority:' phalcom-semantic/tests phalcom-semantic/src
+rg 'EvidenceAuthority|\.authority\(\)|authority:' telos-semantic/tests telos-semantic/src
 ```
 
 Update tests semantically:
@@ -3413,16 +3413,16 @@ This distinction is one purpose of the audit.
 After implementation, run:
 
 ```bash
-rg 'EvidenceAuthority' phalcom-semantic/src
-rg 'TypeKnowledge::known' phalcom-semantic/src
-rg 'ExpectedType::from_knowledge' phalcom-semantic/src
-rg '\bbind_local\(' phalcom-semantic/src
-rg 'local_envs|LocalEnv' phalcom-semantic/src/checker
-rg '\.declared\b' phalcom-semantic/src/checker
-rg 'UncheckedExpression' phalcom-semantic/src
-rg 'store\.unit\(\)|store\.never\(\)' phalcom-semantic/src/checker phalcom-semantic/src/types
-rg 'TypeId::DUMMY' phalcom-semantic/src
-rg 'DiagnosticCauseId\(.*expr|DiagnosticCauseId\(expr' phalcom-semantic/src/checker
+rg 'EvidenceAuthority' telos-semantic/src
+rg 'TypeKnowledge::known' telos-semantic/src
+rg 'ExpectedType::from_knowledge' telos-semantic/src
+rg '\bbind_local\(' telos-semantic/src
+rg 'local_envs|LocalEnv' telos-semantic/src/checker
+rg '\.declared\b' telos-semantic/src/checker
+rg 'UncheckedExpression' telos-semantic/src
+rg 'store\.unit\(\)|store\.never\(\)' telos-semantic/src/checker telos-semantic/src/types
+rg 'TypeId::DUMMY' telos-semantic/src
+rg 'DiagnosticCauseId\(.*expr|DiagnosticCauseId\(expr' telos-semantic/src/checker
 ```
 
 Interpretation:
@@ -3441,7 +3441,7 @@ Interpretation:
 Additionally search for direct cloning of callable return contract into expression facts:
 
 ```bash
-rg 'return_type\.clone\(\)|sig\.return_type|signature\.return_type' phalcom-semantic/src/checker
+rg 'return_type\.clone\(\)|sig\.return_type|signature\.return_type' telos-semantic/src/checker
 ```
 
 Every hit must be classified as:
@@ -3508,7 +3508,7 @@ Part 1 does **not** require:
 - canonical LSP occurrence/binding identity takeover;
 - publishing `SemanticPresentationIndex` in the workspace snapshot;
 - persistent `ProjectUniverse`/module lifecycle takeover;
-- removal of `phalcom-lsp/src/semantic`;
+- removal of `telos-lsp/src/semantic`;
 - LSP consumer migration.
 
 However, an existing incomplete path covered by one of these non-goals must be **honest** after Part 1. It may return Unknown/Blocked/Dynamic with a precise reason. It may not fabricate an established type to look complete.
@@ -3534,7 +3534,7 @@ A practical reviewable commit sequence is:
 12. test(semantic): complete epistemic audit and incrementality regressions
 ```
 
-Do not merge a commit in this chain if `cargo test -p phalcom-semantic` is red unless the branch is explicitly being used as a short-lived stacked implementation branch and the final PR review can still inspect coherent commits. Prefer every semantic behavior commit to be independently green.
+Do not merge a commit in this chain if `cargo test -p telos-semantic` is red unless the branch is explicitly being used as a short-lived stacked implementation branch and the final PR review can still inspect coherent commits. Prefer every semantic behavior commit to be independently green.
 
 ---
 
@@ -3543,16 +3543,16 @@ Do not merge a commit in this chain if `cargo test -p phalcom-semantic` is red u
 At minimum after each major slice:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 ```
 
 Before Part 1 completion:
 
 ```bash
 cargo fmt --check
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUST_MIN_STACK=8388608 cargo test -p phalcom-lsp
+cargo clippy -p telos-semantic --all-targets -- -D warnings
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-lsp
 ```
 
 If workspace CI uses broader commands, run the repository-standard workspace checks as well.
@@ -3560,13 +3560,13 @@ If workspace CI uses broader commands, run the repository-standard workspace che
 Run focused gates explicitly so a broad test failure cannot hide which invariant regressed:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic_knowledge_invariants
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test binding_contract_semantics
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test flow_epistemics
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test inference_soundness
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic_fingerprints
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test product_stability_invalidation
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test checker_dependency_tracking
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic_knowledge_invariants
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test binding_contract_semantics
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test flow_epistemics
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test inference_soundness
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic_fingerprints
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test product_stability_invalidation
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test checker_dependency_tracking
 ```
 
 If exact test filenames differ because the implementation agent sensibly consolidates them, retain equivalent focused command coverage in the PR description.
@@ -3577,7 +3577,7 @@ If exact test filenames differ because the implementation agent sensibly consoli
 
 Part 1 is complete only when all statements below are true in code and tests.
 
-1. There is no `EvidenceAuthority` in `phalcom-semantic/src`.
+1. There is no `EvidenceAuthority` in `telos-semantic/src`.
 2. Formal concrete knowledge explicitly distinguishes `Established` from `Assumed`.
 3. Advisory evidence cannot enter formal `TypeKnowledge`.
 4. A binding has one persistent contract representation whose origin distinguishes explicit and inferred contracts.
@@ -3606,7 +3606,7 @@ Part 1 is complete only when all statements below are true in code and tests.
 27. Callable-body product fingerprints include all new semantically observable epistemic/contract state.
 28. Cause-ID renumbering does not by itself alter semantic product identity.
 29. Step 5.5 product-stability and dependency-invalidation tests remain green.
-30. `phalcom-lsp` still compiles/tests against the changed formal API without importing advisory facts into formal knowledge.
+30. `telos-lsp` still compiles/tests against the changed formal API without importing advisory facts into formal knowledge.
 31. The semantic epistemic-conflation audit in §30 has been manually reviewed, not merely executed.
 
 Only after all 31 are true may implementation proceed to **Part 2 — Canonical Semantic Identity, Projection, and Advisory Evidence Takeover**.
@@ -3710,7 +3710,7 @@ This specification was reviewed against both the ratified semantic requirements 
 
 The specification was checked not to absorb Part 2/3 responsibilities prematurely.
 
-It does not require migration of `phalcom-lsp::semantic::ValueShape`, LSP semantic IDs, compiler presentation-index publication, persistent module lifecycle, production LSP worker replacement, or deletion of the LSP semantic engine. It changes `phalcom-lsp` only as necessary to compile against the corrected formal API.
+It does not require migration of `telos-lsp::semantic::ValueShape`, LSP semantic IDs, compiler presentation-index publication, persistent module lifecycle, production LSP worker replacement, or deletion of the LSP semantic engine. It changes `telos-lsp` only as necessary to compile against the corrected formal API.
 
 At the same time, it does not defer any known formal-semantic behavior that can currently fabricate a false type merely because that behavior also belongs to a later feature area. This is why generic soundness, sentinel removal, the iteration heuristic and existing branch/control-flow joins are included here.
 

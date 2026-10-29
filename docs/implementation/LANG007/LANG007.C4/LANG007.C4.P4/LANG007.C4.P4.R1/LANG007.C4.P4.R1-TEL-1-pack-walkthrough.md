@@ -43,7 +43,7 @@ compile through the complete Telogue project graph.
 ## Verification
 
 Completed gates:
-- cargo check -p phalcom-semantic, with RUSTFLAGS and RUSTC_WRAPPER cleared.
+- cargo check -p telos-semantic, with RUSTFLAGS and RUSTC_WRAPPER cleared.
 - foundations::inference: 53 passed.
 - foundations::type_members: 12 passed.
 - variadic_nominal_application_is_binder_aligned_and_empty_specializes: 1 passed.
@@ -53,7 +53,7 @@ Completed gates:
 - impls::bodies: 21 passed, retaining covering-coordinate and Self invariants.
 - telogue_project_compiles_from_declared_entry: 1 passed. The strengthened test
   verifies entry main and all eleven imported Telogue module identities in the
-  compiled graph, including logical identity_token for physical identity-token.ph.
+  compiled graph, including logical identity_token for physical identity-token.telos.
 - Scoped git diff --check passed.
 
 The first graph assertion used a physical kebab name rather than the logical

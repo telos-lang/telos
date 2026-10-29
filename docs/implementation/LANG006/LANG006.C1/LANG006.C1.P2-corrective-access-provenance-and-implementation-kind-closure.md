@@ -11,7 +11,7 @@ depends_on:
   - LANG006.C1.P1
 follows: LANG006.C1.P1
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_revision: 9f1d2c9fa98e94edc6088aee1834520361e08d3e
 prepared: 2026-09-18
@@ -59,7 +59,7 @@ This plan is **corrective checkpoint closure**.
 3. every ordinary source-authored or source-derived runtime method that participates in user-visible dispatch carries the declaration origin needed for runtime authorization;
 4. native-installed methods inherit exact declaration origin rather than blanket Universe/project authority;
 5. native source/descriptor verification compares the complete canonical callable contract, not merely annotation presence;
-6. the language implementation category is one canonical `Phalcom | Native | Foreign` axis, while native/generated/abstract/external execution provenance is a separately named fact;
+6. the language implementation category is one canonical `Telos | Native | Foreign` axis, while native/generated/abstract/external execution provenance is a separately named fact;
 7. legal `foreign` declarations survive semantic products and fail explicitly at unsupported binding/lowering rather than degrading into “missing body” or native behavior;
 8. LSP completion/hover/reflection consume the same canonical facts;
 9. the authoritative declaration specification agrees with the accepted C1 modifier-order contract;
@@ -75,7 +75,7 @@ P1 remains a historical predecessor. Do not rewrite P1 as if its implementation 
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 9f1d2c9fa98e94edc6088aee1834520361e08d3e
 commit: feat(lang006): complete declaration modifier migration
@@ -85,16 +85,16 @@ predecessor: LANG006.C1.P1
 
 Verified planning facts at this revision:
 
-- `phalcom-common/src/modifier.rs` owns the source-language `Visibility` and `ImplementationKind`.
+- `telos-common/src/modifier.rs` owns the source-language `Visibility` and `ImplementationKind`.
 - the lexer recognizes `native`, `foreign`, `private`, `protected`, `module`, `package`, and `internal`; `public` is not a keyword;
-- `phalcom-semantic/src/editor.rs` contains `is_member_accessible`, but its `Package` case has a path-based fallback;
+- `telos-semantic/src/editor.rs` contains `is_member_accessible`, but its `Package` case has a path-based fallback;
 - `EditorSemanticQuery::access_context_at` currently passes no caller-package identity;
 - canonical formal checker dispatch in `CheckingContext::resolve_dispatch_target_with_specialization` resolves callables without applying `is_member_accessible`;
 - `MethodObject::new` initializes `origin` to `RuntimeAccessOrigin::none()`;
 - source method creation paths set visibility/holder/access-owner but do not consistently stamp declaration origin;
-- `phalcom-core/src/native/install.rs` sets native methods to `RuntimeAccessOrigin::universe()`, which carries project authority but not exact declaration module/package authority;
+- `telos-core/src/native/install.rs` sets native methods to `RuntimeAccessOrigin::universe()`, which carries project authority but not exact declaration module/package authority;
 - `NativeMemberAnchor` does not currently carry the source module;
-- `phalcom-native-meta/src/primitive.rs` still declares a second `ImplementationKind { Source, NativePrimitive, Generated, Abstract, External }`;
+- `telos-native-meta/src/primitive.rs` still declares a second `ImplementationKind { Source, NativePrimitive, Generated, Abstract, External }`;
 - semantic signatures and reflection/presentation consume that second axis;
 - legal `Foreign` survives the AST but does not have the required semantic/lowering scaffold and does not emit the required explicit unsupported-binding diagnostic;
 - current native verification checks visibility and annotation presence but does not prove exact canonical source/descriptor parameter and return-type equality;
@@ -134,31 +134,31 @@ docs/specs/source-declarations.md
 docs/specs/universe.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
 
-phalcom-common/src/modifier.rs
-phalcom-modules/src/query.rs
-phalcom-modules/src/topology.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/core_surface/conformance.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/native/source.rs
-phalcom-core/src/native/verify.rs
-phalcom-core/src/native/install.rs
-phalcom-native-meta/src/primitive.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-common/src/modifier.rs
+telos-modules/src/query.rs
+telos-modules/src/topology.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/core_surface/conformance.rs
+telos-core/src/method/object.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/mod.rs
+telos-core/src/native/source.rs
+telos-core/src/native/verify.rs
+telos-core/src/native/install.rs
+telos-native-meta/src/primitive.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/semantic_tokens.rs
 
-phalcom-semantic/tests/semantic/integration/access_control.rs
-phalcom-core/tests/core/compiler/declaration_dispatch.rs
-phalcom-core/tests/core/execution/compiler_authority.rs
+telos-semantic/tests/semantic/integration/access_control.rs
+telos-core/tests/core/compiler/declaration_dispatch.rs
+telos-core/tests/core/execution/compiler_authority.rs
 relevant module/package topology tests
 relevant native conformance tests
 relevant LSP hover/completion tests
@@ -230,16 +230,16 @@ This plan does not decide:
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| source visibility | `phalcom_common::modifier::Visibility` | `phalcom-common` | six exact cases, `Public` default |
-| source implementation category | `phalcom_common::modifier::ImplementationKind` | `phalcom-common` | `Phalcom | Native | Foreign` |
-| package ownership | `ModuleQueryFacade::owning_package` / module topology | `phalcom-modules` | identity, never path approximation |
-| semantic access context | `AccessContext` | `phalcom-semantic` | actual caller provenance |
-| semantic member access helper | `is_member_accessible` | `phalcom-semantic` | one relation shared by checker/editor |
-| canonical dispatch | `DispatchTable::resolve_dispatch_with_trace` + `CheckingContext::resolve_dispatch_target_with_specialization` | `phalcom-semantic` | lookup identity separate from access authorization |
-| runtime method metadata | `MethodObject` | `phalcom-core` | visibility + owner + origin |
-| runtime caller origin | `VM::current_access_origin` / `access_origin_for_module` | `phalcom-core` | exact runtime projection of module/package/project |
-| native source index | `NativeSourceIndex`, `NativeMemberAnchor` | `phalcom-core/native` | source declaration is binding authority |
-| native descriptor metadata | `phalcom-native-*` | native infrastructure | descriptor must agree with source |
+| source visibility | `telos_common::modifier::Visibility` | `telos-common` | six exact cases, `Public` default |
+| source implementation category | `telos_common::modifier::ImplementationKind` | `telos-common` | `Telos | Native | Foreign` |
+| package ownership | `ModuleQueryFacade::owning_package` / module topology | `telos-modules` | identity, never path approximation |
+| semantic access context | `AccessContext` | `telos-semantic` | actual caller provenance |
+| semantic member access helper | `is_member_accessible` | `telos-semantic` | one relation shared by checker/editor |
+| canonical dispatch | `DispatchTable::resolve_dispatch_with_trace` + `CheckingContext::resolve_dispatch_target_with_specialization` | `telos-semantic` | lookup identity separate from access authorization |
+| runtime method metadata | `MethodObject` | `telos-core` | visibility + owner + origin |
+| runtime caller origin | `VM::current_access_origin` / `access_origin_for_module` | `telos-core` | exact runtime projection of module/package/project |
+| native source index | `NativeSourceIndex`, `NativeMemberAnchor` | `telos-core/native` | source declaration is binding authority |
+| native descriptor metadata | `telos-native-*` | native infrastructure | descriptor must agree with source |
 | compiler-only bypass | `compiler_internal_dispatch_depth` or live successor | compiler/VM | synthetic seam only, never ordinary source authorization |
 | Universe provenance | `ProjectIdentity::Universe`, `is_universe` | modules/bootstrap | not ordinary `Internal` privilege |
 | keyword tokenization | lexer + LSP semantic tokens | AST/LSP | seven keywords, no `public` |
@@ -252,10 +252,10 @@ This plan does not decide:
 ### 7.1 Direction of authority
 
 ```text
-phalcom-modules
+telos-modules
     owns canonical ModuleId -> owning Package ModuleId + ProjectIdentity
         ↓
-phalcom-semantic
+telos-semantic
     publishes declaration access origin + caller AccessContext
     resolves member identity
     authorizes the selected member with one access relation
@@ -263,7 +263,7 @@ phalcom-semantic
 compiler/lowering
     projects already-known declaration/module identity
         ↓
-phalcom-core runtime
+telos-core runtime
     stores compact RuntimeAccessOrigin on executable MethodObject
     authorizes every invocation path against the same relation
 ```
@@ -382,8 +382,8 @@ Do not use `RuntimeAccessOrigin::universe()` as final per-method declaration ori
 Language category:
 
 ```rust
-phalcom_common::ImplementationKind {
-    Phalcom,
+telos_common::ImplementationKind {
+    Telos,
     Native,
     Foreign,
 }
@@ -406,7 +406,7 @@ Rules:
 - `CallableSemanticSignature.implementation` means the language category and uses the shared common enum;
 - `Generated` and `Abstract` are not substitute language implementation categories;
 - provenance is stored separately only where consumers genuinely need it;
-- reflection/tooling property named `implementationKind` presents only `phalcom | native | foreign`;
+- reflection/tooling property named `implementationKind` presents only `telos | native | foreign`;
 - do not invent a new public reflection property for provenance unless an existing normative spec requires it.
 
 ### 7.7 Bounded foreign scaffold
@@ -458,7 +458,7 @@ visibility
 ImplementationKind::Native
 ```
 
-Do not implement a second type normalizer in `phalcom-core`.
+Do not implement a second type normalizer in `telos-core`.
 
 Preferred architecture:
 
@@ -472,7 +472,7 @@ native descriptor imported into canonical semantic signature
 one canonical conformance comparison
 ```
 
-`phalcom-core/src/native/verify.rs` may keep bootstrap presence/visibility/source-anchor checks, but canonical type equality must reuse semantic type/signature products.
+`telos-core/src/native/verify.rs` may keep bootstrap presence/visibility/source-anchor checks, but canonical type equality must reuse semantic type/signature products.
 
 If exact bootstrap timing makes canonical semantic signatures unavailable without material lifecycle redesign, STOP AND CONSULT. Do not fall back to string comparison or duplicate AST type lowering.
 
@@ -526,10 +526,10 @@ P2 does not own:
 | Fact | Canonical owner | Consumers | Forbidden duplicate |
 |---|---|---|---|
 | declaration visibility | common AST/semantic modifier fact | semantic/compiler/runtime/LSP | prefix/attribute inference |
-| language implementation category | `phalcom_common::ImplementationKind` | semantic/reflection/compiler/LSP | native-meta duplicate enum |
-| module identity | `phalcom-modules` | semantic/compiler/runtime | source-path comparison |
-| package ownership | `phalcom-modules` topology/query | semantic/compiler/runtime/LSP | parent-path inference |
-| project identity | `phalcom-modules` | semantic/runtime | Universe boolean as authorization |
+| language implementation category | `telos_common::ImplementationKind` | semantic/reflection/compiler/LSP | native-meta duplicate enum |
+| module identity | `telos-modules` | semantic/compiler/runtime | source-path comparison |
+| package ownership | `telos-modules` topology/query | semantic/compiler/runtime/LSP | parent-path inference |
+| project identity | `telos-modules` | semantic/runtime | Universe boolean as authorization |
 | selected callable | semantic dispatch | checker/lowering | editor-side re-resolution |
 | accessibility | one semantic access relation | checker/editor; runtime equivalent projection | per-consumer policy |
 | runtime declaration origin | projection from runtime module object | VM dispatch | hard-coded Universe origin |
@@ -543,7 +543,7 @@ P2 does not own:
 ```text
 INV-01 — Names never imply visibility, implementation kind, or runtime privilege.
 INV-02 — Visibility has exactly Public/Private/Protected/Module/Package/Internal semantics.
-INV-03 — ImplementationKind has exactly Phalcom/Native/Foreign language semantics.
+INV-03 — ImplementationKind has exactly Telos/Native/Foreign language semantics.
 INV-04 — Module authorization is exact declaring-module identity.
 INV-05 — Package authorization is exact owning-package identity.
 INV-06 — Internal authorization is exact project identity.
@@ -553,11 +553,11 @@ INV-09 — Semantic lookup never falls through an inaccessible selected method t
 INV-10 — Checker and editor consume the same semantic access relation.
 INV-11 — Runtime direct/cached/dynamic/bound/reflective invocation uses the same effective access relation.
 INV-12 — Source-authored/source-derived runtime methods carry exact declaration module/package/project origin.
-INV-13 — Native methods execute with the authority of the exact Phalcom declaration they implement.
+INV-13 — Native methods execute with the authority of the exact Telos declaration they implement.
 INV-14 — Compiler-generated synthetic privilege remains a narrow compiler seam and never repairs ordinary source authorization.
 INV-15 — is_universe remains bootstrap provenance, not ordinary Internal access.
 INV-16 — Native source/descriptor equality includes canonical signature/type equality, visibility, and implementation category.
-INV-17 — Canonical type/signature normalization is not duplicated in phalcom-core.
+INV-17 — Canonical type/signature normalization is not duplicated in telos-core.
 INV-18 — Execution provenance (Generated, Abstract, etc.) is not the language implementation category.
 INV-19 — A legal Foreign declaration remains Foreign through semantic/reflection/lowering products.
 INV-20 — An unbound Foreign declaration fails explicitly before runtime and does not select an ABI.
@@ -597,18 +597,18 @@ Do not:
 
 ### Expected source areas
 
-- `phalcom-modules/src/query.rs`, `topology.rs`, or existing snapshot-facing module product — canonical package ownership.
-- `phalcom-semantic/src/editor.rs` — remove package fallback and populate caller package.
-- `phalcom-semantic/src/dispatch.rs` — preserve selected visibility/access metadata.
-- `phalcom-semantic/src/checker/context.rs` and nearby checker call sites — enforce access.
-- `phalcom-semantic/src/signature.rs` and construction paths — canonical language `ImplementationKind`.
-- `phalcom-semantic/src/core_surface/{source,merge,presentation,conformance}.rs` — implementation-kind separation, Foreign retention, native conformance.
-- `phalcom-native-meta/src/primitive.rs` and direct consumers — rename/split provenance enum.
-- `phalcom-core/src/method/object.rs` — source-method origin helper if useful.
-- `phalcom-core/src/compiler/lib/{class_decl,impl_decl}.rs` and other source method constructors — origin stamping / Foreign lowering.
-- `phalcom-core/src/vm/{send,dispatch,mod}.rs` — runtime parity only where necessary.
-- `phalcom-core/src/native/{source,verify,install}.rs` — source module provenance and native origin/conformance.
-- `phalcom-lsp/src/{hover,completion,backend,semantic_tokens}.rs` — keyword/package parity.
+- `telos-modules/src/query.rs`, `topology.rs`, or existing snapshot-facing module product — canonical package ownership.
+- `telos-semantic/src/editor.rs` — remove package fallback and populate caller package.
+- `telos-semantic/src/dispatch.rs` — preserve selected visibility/access metadata.
+- `telos-semantic/src/checker/context.rs` and nearby checker call sites — enforce access.
+- `telos-semantic/src/signature.rs` and construction paths — canonical language `ImplementationKind`.
+- `telos-semantic/src/core_surface/{source,merge,presentation,conformance}.rs` — implementation-kind separation, Foreign retention, native conformance.
+- `telos-native-meta/src/primitive.rs` and direct consumers — rename/split provenance enum.
+- `telos-core/src/method/object.rs` — source-method origin helper if useful.
+- `telos-core/src/compiler/lib/{class_decl,impl_decl}.rs` and other source method constructors — origin stamping / Foreign lowering.
+- `telos-core/src/vm/{send,dispatch,mod}.rs` — runtime parity only where necessary.
+- `telos-core/src/native/{source,verify,install}.rs` — source module provenance and native origin/conformance.
+- `telos-lsp/src/{hover,completion,backend,semantic_tokens}.rs` — keyword/package parity.
 - `docs/specs/source-declarations.md` — modifier-order correction.
 - `docs/implementation/LANG006/LANG006.C1/LANG006.C1-CHECKPOINT.md` — reopen/reclose.
 
@@ -660,7 +660,7 @@ The implementer must not change:
 - exact Module/Package/Project identity semantics;
 - lookup-then-authorize behavior;
 - non-fallthrough on inaccessible selected methods;
-- package ownership authority in `phalcom-modules`;
+- package ownership authority in `telos-modules`;
 - common `ImplementationKind` as language category;
 - separation of language implementation category from execution provenance;
 - source/native signature comparison through canonical semantic products;
@@ -694,8 +694,8 @@ The implementer may adapt:
 | semantic snapshot can query canonical owning package | snapshot/module query integration | add narrow canonical projection; do not path-infer |
 | `ResolvedDispatch` can recover selected visibility without global redesign | dispatch/member surfaces | add minimal selected-member metadata |
 | checker can derive caller declaration/module | `CheckingContext` | add scoped access context; do not query LSP/editor state |
-| source method creation is concentrated in identified constructors | `rg 'MethodObject::(new|new_single)' phalcom-core/src` | classify additional producers under T3 |
-| native source anchor can carry `ModuleId` without cycle | `phalcom-core/src/native/source.rs` | STOP AND CONSULT if identity/dependency redesign appears |
+| source method creation is concentrated in identified constructors | `rg 'MethodObject::(new|new_single)' telos-core/src` | classify additional producers under T3 |
+| native source anchor can carry `ModuleId` without cycle | `telos-core/src/native/source.rs` | STOP AND CONSULT if identity/dependency redesign appears |
 | native install can resolve source module runtime handle | module registry/materialization API | adapt locally if direct lookup exists; consult if bootstrap order changes |
 | canonical semantic source/native signatures are available before installation | semantic/bootstrap conformance path | STOP AND CONSULT if lifecycle redesign is required |
 | native-meta provenance enum can be renamed without material compatibility issue | dependents/API tests | deprecated alias only if it cannot remain semantic authority |
@@ -822,10 +822,10 @@ Use only exact regressions/directly affected tests. Do not broaden on PASS.
 Typical commands using the planned P2 regression names (mechanically adapt only if the repository test harness requires qualification):
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::access_control -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_declaration_dispatch -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_authority -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib lang006_c1_p2_keyword_hover -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::access_control -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_declaration_dispatch -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_authority -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib lang006_c1_p2_keyword_hover -- --nocapture
 ```
 
 Do not run all after every task.
@@ -835,14 +835,14 @@ Do not run all after every task.
 Run:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::access_control -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core lang006_c1_p2_source_access_domains_runtime_parity -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-surface
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-decl --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib lang006_c1_p2 -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::access_control -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core lang006_c1_p2_source_access_domains_runtime_parity -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-surface
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-decl --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib lang006_c1_p2 -- --nocapture
 ```
 
 ### CERTIFY MODE
@@ -851,7 +851,7 @@ Use G5 in §19.
 
 ### Only if evidence demands
 
-- full `phalcom-core` library/unit suite;
+- full `telos-core` library/unit suite;
 - macro-generator tests if provenance rename changes generated code;
 - snapshot/golden updates if intentional presentation changes require them.
 
@@ -1008,10 +1008,10 @@ A semantic declaration/caller provenance product equivalent to module/package/pr
 
 ### Files and symbols
 
-- `phalcom-modules/src/query.rs`
-- `phalcom-modules/src/topology.rs`
+- `telos-modules/src/query.rs`
+- `telos-modules/src/topology.rs`
 - semantic snapshot/module integration
-- `phalcom-semantic/src/editor.rs`
+- `telos-semantic/src/editor.rs`
 - semantic access/context definitions
 - module/semantic access tests
 
@@ -1036,8 +1036,8 @@ P2-CV-03, 04, 05, 06, 25.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::access_control -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::access_control -- --nocapture
 ```
 
 ### Tests explicitly deferred
@@ -1078,8 +1078,8 @@ Formal access authorization and distinct inaccessible-member behavior.
 
 ### Files and symbols
 
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/checker/context.rs`
 - call/expression paths using canonical dispatch
 - semantic diagnostics if needed
 - conditional/inherent member metadata
@@ -1108,7 +1108,7 @@ P2-CV-01, 02, 07, 08, 09 plus existing trait visibility regressions.
 Run new semantic access/call filters, then once:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 ### Tests explicitly deferred
@@ -1182,7 +1182,7 @@ P2-CV-10, 11, 12, 13, 14, 29.
 Exact new core filters, then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 ### Tests explicitly deferred
@@ -1223,11 +1223,11 @@ Exact source module on native anchors, exact native runtime origin, exact canoni
 
 ### Files and symbols
 
-- `phalcom-core/src/native/source.rs`
+- `telos-core/src/native/source.rs`
 - `verify.rs`
 - `install.rs`
 - module registry/materialization lookup
-- `phalcom-semantic/src/core_surface/conformance.rs`
+- `telos-semantic/src/core_surface/conformance.rs`
 - native semantic import/type formation
 - native tests
 
@@ -1267,8 +1267,8 @@ P2-CV-15..19.
 Exact native filters, then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 ### Tests explicitly deferred
@@ -1309,12 +1309,12 @@ One language implementation category and separately named provenance.
 
 ### Files and symbols
 
-- `phalcom-native-meta/src/primitive.rs`
-- all consumers of `phalcom_native_meta::ImplementationKind`
-- `phalcom-semantic/src/signature.rs`
+- `telos-native-meta/src/primitive.rs`
+- all consumers of `telos_native_meta::ImplementationKind`
+- `telos-semantic/src/signature.rs`
 - signature construction/projection
 - core-surface presentation
-- `phalcom-core/src/primitive/method.rs`
+- `telos-core/src/primitive/method.rs`
 - generated metadata if affected
 
 ### Required implementation shape
@@ -1323,7 +1323,7 @@ One language implementation category and separately named provenance.
 2. Language-facing semantic `implementation` fields use common enum.
 3. Preserve provenance separately only where required.
 4. Audit old provenance variants contextually:
-   - Source normally Phalcom + Source provenance;
+   - Source normally Telos + Source provenance;
    - NativePrimitive Native + NativePrimitive;
    - Generated language kind comes from declaration contract;
    - Abstract language kind comes from declaration semantics, abstractness separate;
@@ -1333,7 +1333,7 @@ One language implementation category and separately named provenance.
 
 ### Forbidden approaches
 
-No ordinal enum mapping, unconditional Generated→Phalcom or External→Foreign, no new public provenance API.
+No ordinal enum mapping, unconditional Generated→Telos or External→Foreign, no new public provenance API.
 
 ### Test changes required
 
@@ -1447,11 +1447,11 @@ Exact-package completion, seven-keyword hover, corrected current spec, no semant
 
 ### Files and symbols
 
-- `phalcom-lsp/src/hover.rs`
+- `telos-lsp/src/hover.rs`
 - LSP completion/backend consumers
 - LSP tests
 - `docs/specs/source-declarations.md`
-- `phalcom-common/src/modifier.rs`
+- `telos-common/src/modifier.rs`
 - any visibility ordering consumers
 
 ### Required implementation shape
@@ -1489,9 +1489,9 @@ P2-CV-23, 24, 26, 30.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib lang006_c1_p2_keyword_hover -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib lang006_c1_p2_package_completion -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --lib lang006_modifier_negative_diagnostics -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib lang006_c1_p2_keyword_hover -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib lang006_c1_p2_package_completion -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --lib lang006_modifier_negative_diagnostics -- --nocapture
 ```
 
 ### Tests explicitly deferred
@@ -1575,10 +1575,10 @@ Final closure.
 Run exact live equivalents:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::access_control -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic lang006_c1_p2_checker_access_domains -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules lang006_c1_p2_package_ownership_is_exact -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::access_control -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic lang006_c1_p2_checker_access_domains -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 Expected:
@@ -1597,10 +1597,10 @@ no path fallback remains
 ## G2 — Runtime invocation parity
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core lang006_c1_p2_source_access_domains_runtime_parity -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core lang006_c1_p2_invocation_path_access_parity -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core compiler_internal_dispatch_authority_is_transient -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core lang006_c1_p2_source_access_domains_runtime_parity -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core lang006_c1_p2_invocation_path_access_parity -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_internal_dispatch_authority_is_transient -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Expected direct == cached == dynamic == bound/reference == reflection authorization, with exact Module/Package/Internal and transient compiler authority.
@@ -1610,12 +1610,12 @@ Expected direct == cached == dynamic == bound/reference == reflection authorizat
 ## G3 — Native and Foreign boundary correctness
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-surface
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-decl --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic lang006_c1_p2_foreign_semantic_retention -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core lang006_c1_p2_native_origin_conformance_and_foreign_boundary -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-surface
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-decl --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic lang006_c1_p2_foreign_semantic_retention -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core lang006_c1_p2_native_origin_conformance_and_foreign_boundary -- --nocapture
 ```
 
 Expected exact native origin, mismatch rejection, one language ImplementationKind, distinct bounded Foreign, no ABI/loader.
@@ -1625,17 +1625,17 @@ Expected exact native origin, mismatch rejection, one language ImplementationKin
 ## G4 — Tooling/specification parity
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib lang006_c1_p2 -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --lib lang006_declaration_modifiers_and_ast_storage -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --lib lang006_modifier_negative_diagnostics -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib lang006_c1_p2 -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --lib lang006_declaration_modifiers_and_ast_storage -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --lib lang006_modifier_negative_diagnostics -- --nocapture
 ```
 
 Inspect:
 
 ```sh
 rg -n 'order is otherwise insignificant|native internal' docs/specs/source-declarations.md docs/implementation/LANG006/LANG006.C1
-rg -n 'path\.parent\(\)' phalcom-semantic/src/editor.rs phalcom-lsp/src
-rg -n 'enum ImplementationKind' phalcom-common phalcom-native-meta phalcom-semantic
+rg -n 'path\.parent\(\)' telos-semantic/src/editor.rs telos-lsp/src
+rg -n 'enum ImplementationKind' telos-common telos-native-meta telos-semantic
 ```
 
 Expected:
@@ -1656,10 +1656,10 @@ Classify historical diagnostic examples rather than blindly deleting grep matche
 ## G5 — Corrective checkpoint certification
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-common -p phalcom-ast -p phalcom-modules -p phalcom-semantic -p phalcom-native-meta -p phalcom-native-surface -p phalcom-core -p phalcom-lsp
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-common -p telos-ast -p telos-modules -p telos-semantic -p telos-native-meta -p telos-native-surface -p telos-core -p telos-lsp
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 git diff --check
 ```

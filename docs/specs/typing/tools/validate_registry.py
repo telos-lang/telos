@@ -128,7 +128,7 @@ require_match('Pack-native rest capture', arguments, r'Closure \*rest -> positio
 require_match('Pack-native rest capture', closures, r'Closure \*rest -> positional Pack')
 require_match('Pack() != Unit', arguments, r'Pack\(\) != Unit')
 require_match('Pack() != Unit', closures, r'Pack\(\) != Unit')
-require_match('variadic kind law uses the concrete lane domains', kind_registry, r'Concrete Phalcom variadic\s+lanes and their distinct kind domains are defined in')
+require_match('variadic kind law uses the concrete lane domains', kind_registry, r'Concrete Telos variadic\s+lanes and their distinct kind domains are defined in')
 require_match(
     'variadic kind law preserves lane-domain distinctions',
     domains,

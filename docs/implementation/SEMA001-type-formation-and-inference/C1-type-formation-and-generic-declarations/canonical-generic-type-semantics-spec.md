@@ -3,11 +3,11 @@
 **Date:** 2026-08-22
 **Status:** Ratified semantic architecture; implementation-ready after the generic-safe substrate of Spec 01
 **Authority:** Normative canonical generic/type-level semantic model between compiler architecture and all syntax, metadata, reflection, checker, and tooling projections
-**Primary owner:** `phalcom-semantic`
-**Secondary owners:** `phalcom-ast` and `phalcom-native-meta` as front ends; `phalcom-core` and `phalcom-lsp` as consumers only
+**Primary owner:** `telos-semantic`
+**Secondary owners:** `telos-ast` and `telos-native-meta` as front ends; `telos-core` and `telos-lsp` as consumers only
 **Dependencies:** completed two-axis semantic tower; [01 — Compiler-Owned Typing Implementation Architecture](01-implementation-architecture.md)
 **Consumed by:** [02 — Runtime Reification and Metadata](02-runtime-reification-and-metadata.md), [03 — Reflection API and Capabilities](03-reflection-api-and-capabilities.md), [04 — User-Facing Type Syntax and Lowering](04-user-facing-type-syntax-and-lowering.md), [05 — Advanced Kinds, Constraints, Effects, and Proofs](05-advanced-kinds-constraints-effects-and-proofs.md), and the implementation program in 07
-**Repository evidence baseline:** `aureat/phalcom-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (`fix(typing): align never metadata and dispatch surfaces`)
+**Repository evidence baseline:** `aureat/telos-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (`fix(typing): align never metadata and dispatch surfaces`)
 **Scope:** canonical generic declarations, generic method scopes, kinds as required by generics, type application, type lambdas, constraints, variance, substitution, lazy specialization, generic inheritance, `Self`, canonical callable/member signatures, local generic inference, publishability, foundational reflection requirements, and compiler/LSP/CLI/REPL convergence
 **Non-goals:** complete parser EBNF, durable metadata encoding, runtime descriptor class implementation, effect/proof semantics, runtime dispatch changes, dependent typing, or whole-program Hindley–Milner inference
 
@@ -19,7 +19,7 @@ This document fills the semantic gap between Spec 01's compiler-owned query arch
 
 The central rule is:
 
-> **Phalcom has one canonical generic semantic language. Source syntax, native declarations, generated declarations, compiler checking, LSP presentation, CLI checking, REPL analysis, durable metadata, and runtime reflection are projections of that language. None owns a second interpretation of generics.**
+> **Telos has one canonical generic semantic language. Source syntax, native declarations, generated declarations, compiler checking, LSP presentation, CLI checking, REPL analysis, durable metadata, and runtime reflection are projections of that language. None owns a second interpretation of generics.**
 
 Spec 01 remains authoritative for identity lifetimes, proper-type boundaries, query state, cancellation, budgets, invalidation, snapshots, and formal ownership. This specification is authoritative for what a generic declaration or type-level form *means* once represented inside that architecture.
 
@@ -50,7 +50,7 @@ completed two-axis semantic tower
 canonical compiler-owned semantic snapshot
       |------------------|------------------|------------------|
       v                  v                  v                  v
-   compiler          phalcom check          REPL               LSP
+   compiler          telos check          REPL               LSP
 ```
 
 The old dependency graph in the existing README and Specs 02–05 is superseded where it places durable metadata or reflection before the complete canonical generic semantic model.
@@ -72,69 +72,69 @@ Later documents may provide syntax, wire encoding, object classes, or UI names, 
 
 ### 2.1 Existing generic kernel is real but incomplete
 
-**Observed current implementation.** `phalcom-semantic` already has the right low-level separation between canonical type-form identity and kind identity. [`TypeId`](../../../../phalcom-semantic/src/types/id.rs#L3) is explicitly store-local and may denote either a proper type or constructor form; [`KindId`](../../../../phalcom-semantic/src/types/id.rs#L22) is separately interned. [`KindData`](../../../../phalcom-semantic/src/types/kind.rs#L5) contains `Type` and arrow kinds. [`TypeStore::apply_type_form`](../../../../phalcom-semantic/src/types/store.rs#L257) kind-checks application, supports partial application, and flattens an already-applied origin before interning the result.
+**Observed current implementation.** `telos-semantic` already has the right low-level separation between canonical type-form identity and kind identity. [`TypeId`](../../../../telos-semantic/src/types/id.rs#L3) is explicitly store-local and may denote either a proper type or constructor form; [`KindId`](../../../../telos-semantic/src/types/id.rs#L22) is separately interned. [`KindData`](../../../../telos-semantic/src/types/kind.rs#L5) contains `Type` and arrow kinds. [`TypeStore::apply_type_form`](../../../../telos-semantic/src/types/store.rs#L257) kind-checks application, supports partial application, and flattens an already-applied origin before interning the result.
 
-This is retained. Phalcom does not need a replacement type kernel; it needs a complete semantic layer around it.
+This is retained. Telos does not need a replacement type kernel; it needs a complete semantic layer around it.
 
 ### 2.2 Type parameters have correct owner/index identity but insufficient data
 
-**Observed current implementation.** [`TypeParameterOwner`](../../../../phalcom-semantic/src/types/parameter.rs#L6) distinguishes declaration and callable ownership. [`TypeParameterData`](../../../../phalcom-semantic/src/types/parameter.rs#L12) contains owner, `u16` index, source name, and kind. [`GenericSignature`](../../../../phalcom-semantic/src/types/parameter.rs#L20) contains only owner and parameter IDs.
+**Observed current implementation.** [`TypeParameterOwner`](../../../../telos-semantic/src/types/parameter.rs#L6) distinguishes declaration and callable ownership. [`TypeParameterData`](../../../../telos-semantic/src/types/parameter.rs#L12) contains owner, `u16` index, source name, and kind. [`GenericSignature`](../../../../telos-semantic/src/types/parameter.rs#L20) contains only owner and parameter IDs.
 
 This is a sound identity seed: textual names are not semantic identity. It is insufficient for declaration-site variance, `where` constraints, source provenance, generic interface fingerprints, and generic method inference.
 
 ### 2.3 Current canonical type forms do not include type lambdas or `Self`
 
-**Observed current implementation.** [`TypeData`](../../../../phalcom-semantic/src/types/store.rs#L32) contains `Never`, `Unit`, `ClassObject`, nominal forms, applications, unions, tuples, records, callables, declaration parameters, and inference variables. There is no canonical type-lambda form and no canonical owner-relative `Self` form.
+**Observed current implementation.** [`TypeData`](../../../../telos-semantic/src/types/store.rs#L32) contains `Never`, `Unit`, `ClassObject`, nominal forms, applications, unions, tuples, records, callables, declaration parameters, and inference variables. There is no canonical type-lambda form and no canonical owner-relative `Self` form.
 
 `TypeLambda` and `Self` therefore cannot be added honestly by metadata or reflection alone. They must first exist in this semantic layer.
 
 ### 2.4 Substitution is eager and allocation-heavy
 
-**Observed current implementation.** [`TypeSubstitution::apply`](../../../../phalcom-semantic/src/types/substitution.rs#L33) recursively clones/rebuilds applications, unions, tuples, records, and callables into `TypeStore`. [`substitution_for_applied`](../../../../phalcom-semantic/src/types/substitution.rs#L110) constructs a `HashMap<TypeParameterId, TypeId>` by pairing declaration generic parameters with application arguments.
+**Observed current implementation.** [`TypeSubstitution::apply`](../../../../telos-semantic/src/types/substitution.rs#L33) recursively clones/rebuilds applications, unions, tuples, records, and callables into `TypeStore`. [`substitution_for_applied`](../../../../telos-semantic/src/types/substitution.rs#L110) constructs a `HashMap<TypeParameterId, TypeId>` by pairing declaration generic parameters with application arguments.
 
 This implementation is a useful **materialization primitive**, but it must not become the default strategy for every specialized member lookup, hover, completion request, inherited member lookup, relation query, or method call. Doing so would turn generic use into repeated subtree reconstruction and interning.
 
 ### 2.5 Generic relations are currently hard-coded invariant
 
-**Observed current implementation.** [`is_subtype`](../../../../phalcom-semantic/src/types/relation.rs#L79) is boolean and [`TypeData::Applied`](../../../../phalcom-semantic/src/types/relation.rs#L126) is currently a subtype only when origins and argument arrays are exactly equal. The declaration hierarchy stores only `DeclarationId -> DeclarationId`, so it cannot represent a generic superclass template such as `Names<T> is Sequence<Option<T>>`.
+**Observed current implementation.** [`is_subtype`](../../../../telos-semantic/src/types/relation.rs#L79) is boolean and [`TypeData::Applied`](../../../../telos-semantic/src/types/relation.rs#L126) is currently a subtype only when origins and argument arrays are exactly equal. The declaration hierarchy stores only `DeclarationId -> DeclarationId`, so it cannot represent a generic superclass template such as `Names<T> is Sequence<Option<T>>`.
 
 Spec 01 separately requires result-rich bounded relations. This specification supplies the missing generic relation semantics those relation queries must use.
 
 ### 2.6 Current local constraint solving is not a generic method solver
 
-**Observed current implementation.** [`TypeConstraint`](../../../../phalcom-semantic/src/types/constraint.rs#L9) has equality, subtype, and `HasMember`. [`LocalConstraintSolver`](../../../../phalcom-semantic/src/types/constraint.rs#L34) binds inference variables directly to `TypeId`s, returns a boolean from `solve`, and leaves `HasMember` to another layer. It does not model independent lower/upper candidate sets, ambiguity, underconstraint, occurs-check failure, bounded recursive generic constraints, or cancellation.
+**Observed current implementation.** [`TypeConstraint`](../../../../telos-semantic/src/types/constraint.rs#L9) has equality, subtype, and `HasMember`. [`LocalConstraintSolver`](../../../../telos-semantic/src/types/constraint.rs#L34) binds inference variables directly to `TypeId`s, returns a boolean from `solve`, and leaves `HasMember` to another layer. It does not model independent lower/upper candidate sets, ambiguity, underconstraint, occurs-check failure, bounded recursive generic constraints, or cancellation.
 
 The current solver remains a seed/test scaffold. It is not the normative algorithm for generic method inference.
 
 ### 2.7 Semantic callable signatures are duplicated and cloned
 
-**Observed current implementation.** [`CallableSignature`](../../../../phalcom-semantic/src/dispatch.rs#L52) stores selector, `Vec<CallableParameter>`, and return knowledge. [`MemberSurface`](../../../../phalcom-semantic/src/surface.rs#L9) separately stores fields by name, fields by `FieldId`, callable return knowledge by `CallableId`, and complete callable signatures by selector. [`SurfaceDispatchResolver::resolve_dispatch_on_owner`](../../../../phalcom-semantic/src/dispatch.rs#L105) returns a cloned signature.
+**Observed current implementation.** [`CallableSignature`](../../../../telos-semantic/src/dispatch.rs#L52) stores selector, `Vec<CallableParameter>`, and return knowledge. [`MemberSurface`](../../../../telos-semantic/src/surface.rs#L9) separately stores fields by name, fields by `FieldId`, callable return knowledge by `CallableId`, and complete callable signatures by selector. [`SurfaceDispatchResolver::resolve_dispatch_on_owner`](../../../../telos-semantic/src/dispatch.rs#L105) returns a cloned signature.
 
-[`register_class_surface`](../../../../phalcom-semantic/src/checker/declaration.rs#L24) repeatedly lowers annotations while building the surface, and body checking later lowers many of the same annotations again. This is the wrong ownership boundary for generic specialization: a callable must have one stable semantic identity and one canonical declared signature, while specialization is a view over that signature.
+[`register_class_surface`](../../../../telos-semantic/src/checker/declaration.rs#L24) repeatedly lowers annotations while building the surface, and body checking later lowers many of the same annotations again. This is the wrong ownership boundary for generic specialization: a callable must have one stable semantic identity and one canonical declared signature, while specialization is a view over that signature.
 
 ### 2.8 Call checking consumes already-materialized signatures
 
-**Observed current implementation.** [`match_callable_arguments`](../../../../phalcom-semantic/src/checker/call.rs#L27) walks a concrete `CallableSignature`, compares synthesized argument knowledge to the stored concrete parameter knowledge, and returns a cloned return `TypeKnowledge`. It has no generic instantiation phase and no expected-result-driven method type argument inference.
+**Observed current implementation.** [`match_callable_arguments`](../../../../telos-semantic/src/checker/call.rs#L27) walks a concrete `CallableSignature`, compares synthesized argument knowledge to the stored concrete parameter knowledge, and returns a cloned return `TypeKnowledge`. It has no generic instantiation phase and no expected-result-driven method type argument inference.
 
 ### 2.9 Source and native declarations cannot yet express the target model
 
-**Observed current implementation.** [`ClassDef`](../../../../phalcom-ast/src/ast.rs#L227) has no generic binder list. [`MethodDef`](../../../../phalcom-ast/src/ast.rs#L702) has no generic binder/constraint list. Existing `TypeAnnotationExpr` is richer than the source parser, while [`Parser::parse_type_annotation`](../../../../phalcom-ast/src/parser.rs#L1396) currently parses only static references/qualified names.
+**Observed current implementation.** [`ClassDef`](../../../../telos-ast/src/ast.rs#L227) has no generic binder list. [`MethodDef`](../../../../telos-ast/src/ast.rs#L702) has no generic binder/constraint list. Existing `TypeAnnotationExpr` is richer than the source parser, while [`Parser::parse_type_annotation`](../../../../telos-ast/src/parser.rs#L1396) currently parses only static references/qualified names.
 
-**Observed current implementation.** [`phalcom-native-meta/src/types.rs`](../../../../phalcom-native-meta/src/types.rs#L5) supports `Type`/arrow kinds and symbolic generic parameter names, but its parameter records have no variance or canonical constraints, and its type-expression vocabulary has no type lambda.
+**Observed current implementation.** [`telos-native-meta/src/types.rs`](../../../../telos-native-meta/src/types.rs#L5) supports `Type`/arrow kinds and symbolic generic parameter names, but its parameter records have no variance or canonical constraints, and its type-expression vocabulary has no type lambda.
 
 The source parser and native parser may remain separate front ends. Their *lowered semantic output* must converge here.
 
 ### 2.10 Runtime methods intentionally do not contain static generic signatures
 
-**Observed current implementation.** [`MethodObject`](../../../../phalcom-core/src/method/object.rs#L158) stores the runtime calling signature, holder, visibility/access metadata, contract closures, and attributes. It does not carry a compiler `CallableSignature` or generic semantic tree.
+**Observed current implementation.** [`MethodObject`](../../../../telos-core/src/method/object.rs#L158) stores the runtime calling signature, holder, visibility/access metadata, contract closures, and attributes. It does not carry a compiler `CallableSignature` or generic semantic tree.
 
 That is the correct runtime default. This specification does **not** authorize inflating every runtime method object with static generic state. Runtime reflection may use an external metadata/identity side table when metadata is retained.
 
 ### 2.11 LSP callable summaries are advisory, not formal generic authority
 
-**Observed current implementation.** `phalcom-lsp/src/semantic/callable.rs` defines its own advisory `CallableSignature`, `ParameterSignature`, and interprocedural `CallableSummary`. Spec 01 already requires the compiler-owned formal snapshot to remain authoritative while LSP `ValueShape` analysis remains advisory.
+**Observed current implementation.** `telos-lsp/src/semantic/callable.rs` defines its own advisory `CallableSignature`, `ParameterSignature`, and interprocedural `CallableSummary`. Spec 01 already requires the compiler-owned formal snapshot to remain authoritative while LSP `ValueShape` analysis remains advisory.
 
-Generic declarations, constraints, inferred method type arguments, `Self`, and specialized member types therefore come from `phalcom-semantic`; LSP may present or enrich them but may not invent a second formal generic calculus.
+Generic declarations, constraints, inferred method type arguments, `Self`, and specialized member types therefore come from `telos-semantic`; LSP may present or enrich them but may not invent a second formal generic calculus.
 
 ---
 
@@ -184,7 +184,7 @@ Type arguments do not enter selector identity, method lookup, inline-cache keys,
 
 `List<Int>` creates no runtime subclass or metaclass. An ordinary instance still satisfies:
 
-```phalcom
+```telos
 xs.class === List
 ```
 
@@ -303,7 +303,7 @@ This permits constraints involving multiple parameters, enclosing declaration pa
 
 Examples:
 
-```phalcom
+```telos
 class Sorted<T> where T <: Comparable<T> { ... }
 class Adapt<A, B> where A <: B { ... }
 class Exact<A, B> where A == B { ... }
@@ -347,7 +347,7 @@ A production implementation may encode `SelfType` as a canonical `TypeData` vari
 
 Canonical source intent:
 
-```phalcom
+```telos
 class Box<T> { ... }
 class Producer<+T> { ... }
 class Consumer<-T> { ... }
@@ -369,13 +369,13 @@ Declaration generic parameters may appear in:
 
 Methods may bind their own parameters:
 
-```phalcom
+```telos
 map<U>(transform: (T) -> U) -> List<U> { ... }
 ```
 
 For `class Box<T>`, `T` and `map<U>` have different semantic owners. Same-name shadowing does not collapse identities:
 
-```phalcom
+```telos
 class Outer<T> {
     convert<T>(value: T) -> T { ... }
 }
@@ -391,7 +391,7 @@ Therefore a class-side callable must not publish a signature with an unbound dec
 
 Instead, class-side factories declare method generics explicitly:
 
-```phalcom
+```telos
 class Box<T> {
     @class
     make<U>(value: U) -> Box<U> { ... }
@@ -427,7 +427,7 @@ kind-annotation    ::= ":" kind-expression
 
 Examples:
 
-```phalcom
+```telos
 class Box<T> { ... }
 class Functor<F: Type -> Type> { ... }
 map<U>(...) -> U { ... }
@@ -453,7 +453,7 @@ generic-constraint ::= type-form "<:" type-form
 
 Thus:
 
-```phalcom
+```telos
 class SortedSet<T> where T <: Comparable<T> { ... }
 ```
 
@@ -463,7 +463,7 @@ is valid. Inside a `where` clause, `==` denotes semantic type-form equivalence; 
 
 The current Spec 04/05 form:
 
-```phalcom
+```telos
 where T in (Int, Float)
 ```
 
@@ -487,7 +487,7 @@ A type-lambda parameter with no kind annotation defaults to `Type`, exactly like
 
 Examples:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 <A, B> =>> Pair<A, B>
 <F: Type -> Type, T> =>> F<T>
@@ -501,13 +501,13 @@ Spec 04 must define exact precedence/recovery. Semantically, the lambda body ext
 
 Higher-kinded parameter shape is expressed by its kind:
 
-```phalcom
+```telos
 <F: Type -> Type>
 ```
 
 and anonymous constructors are expressed by type lambdas:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -609,7 +609,7 @@ without first interning `F<A>`, and may beta-reduce a type lambda directly witho
 
 A type lambda is a first-class type-level form, not an executable value closure:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -621,7 +621,7 @@ It has a kind derived from binder kinds and body kind. For example:
 <F: Type -> Type, T> =>> F<T>       :: (Type -> Type) -> Type -> Type
 ```
 
-The runtime may later reify this semantic form as a `TypeLambda` descriptor when the program explicitly asks to retain/use the form as a value. That descriptor does not execute a Phalcom closure to perform type substitution.
+The runtime may later reify this semantic form as a `TypeLambda` descriptor when the program explicitly asks to retain/use the form as a value. That descriptor does not execute a Telos closure to perform type substitution.
 
 ### 8.2 Alpha equivalence is mandatory
 
@@ -837,7 +837,7 @@ This is deliberately more general than “upper bound”.
 
 Protocol/conformance-like requirements, once protocols are semantically available, use the subtype relation where protocol satisfaction participates in the type relation:
 
-```phalcom
+```telos
 where T <: Serializable
 ```
 
@@ -861,7 +861,7 @@ They may not reference solver-local inference variables in a published signature
 
 F-bounds are valid:
 
-```phalcom
+```telos
 class Node<T> where T <: Comparable<T> { ... }
 ```
 
@@ -891,7 +891,7 @@ Alpha-renaming a method/declaration binder without changing owner-relative posit
 
 ### 11.1 Variance belongs to declaration parameters
 
-```phalcom
+```telos
 class Producer<+T> { ... }
 class Consumer<-T> { ... }
 class Cell<T> { ... }
@@ -983,7 +983,7 @@ Names runtime superclass = Sequence runtime class
 
 Static generic inheritance additionally records a template:
 
-```phalcom
+```telos
 class Names<T> is Sequence<Option<T>> { ... }
 ```
 
@@ -1184,17 +1184,17 @@ Lookup should be O(1) or near-O(1) and avoid repeated selector/name reconstructi
 
 ### 15.1 Scope
 
-Phalcom adopts local/bidirectional generic method inference, not global principal-type inference.
+Telos adopts local/bidirectional generic method inference, not global principal-type inference.
 
 Given:
 
-```phalcom
+```telos
 identity<T>(value: T) -> T
 ```
 
 and:
 
-```phalcom
+```telos
 const x: String = identity("x")
 ```
 
@@ -1339,11 +1339,11 @@ This applies to:
 
 ### 17.2 Current accessor gap
 
-The current attribute expansion path creates generated getters with `return_annotation: None` and setters whose generated parameter annotation can be absent (`phalcom-core/src/compiler/attributes.rs`, accessor derivation around source lines 1166–1203). That is acceptable only as a transitional AST implementation; semantic lowering must carry the source field's exact type into the generated callable signature.
+The current attribute expansion path creates generated getters with `return_annotation: None` and setters whose generated parameter annotation can be absent (`telos-core/src/compiler/attributes.rs`, accessor derivation around source lines 1166–1203). That is acceptable only as a transitional AST implementation; semantic lowering must carry the source field's exact type into the generated callable signature.
 
 Example:
 
-```phalcom
+```telos
 @get
 const _name: String
 ```
@@ -1366,11 +1366,11 @@ Generated/native variant declarations may initially attach canonical semantic pa
 
 ### 18.1 One language, explicit semantic boundary
 
-Phalcom permits type forms to become values for reflection, but their semantic normalization is compiler-authoritative.
+Telos permits type forms to become values for reflection, but their semantic normalization is compiler-authoritative.
 
 Distinguish:
 
-```phalcom
+```telos
 const xs: List<Int> = ...        // annotation only; no runtime type object needed
 
 const listType = List<Int>       // explicit type-form value; reify on value boundary
@@ -1554,7 +1554,7 @@ Internal semantic computation uses Rust enums/compact query records. It must not
 
 ### 21.2 Runtime reflection projection uses sealed variants
 
-When exposed to Phalcom code, result domains should use native sealed variant classes rather than status symbols plus incompatible optional payload fields.
+When exposed to Telos code, result domains should use native sealed variant classes rather than status symbols plus incompatible optional payload fields.
 
 Required semantic shape:
 
@@ -1599,7 +1599,7 @@ Cancellation and budget exhaustion are never encoded as `Blocked` and never seri
 
 ### 22.1 Separate front ends, one semantics
 
-`phalcom-native-meta` may keep a static Rust-friendly declaration vocabulary and `phalcom-type-syntax` may keep its dedicated parser. Source AST recovery and native metadata do not need one parser.
+`telos-native-meta` may keep a static Rust-friendly declaration vocabulary and `telos-type-syntax` may keep its dedicated parser. Source AST recovery and native metadata do not need one parser.
 
 They must lower to the same:
 
@@ -1630,7 +1630,7 @@ Existing native `TypeExprSpec::Unknown` is not a canonical type form. It maps to
 
 The compiler consumes the `SemanticDb` declaration/callable signature tables directly. Code generation remains runtime-shape-driven; typing may prove optimizations only when their guards/fallbacks preserve semantics, but generic type metadata does not change selector or layout identity.
 
-### 23.2 `phalcom check`
+### 23.2 `telos check`
 
 CLI checking consumes the same formal snapshot/query results as compilation. It does not deserialize runtime metadata to check source and does not own a second generic solver.
 
@@ -1799,7 +1799,7 @@ Cancellation and budget exhaustion are query terminal outcomes, not semantic sou
 
 ## 28. Performance and memory requirements
 
-Performance is a semantic architecture requirement because a theoretically clean generic model that allocates on every editor/member query would undermine Phalcom's intended use.
+Performance is a semantic architecture requirement because a theoretically clean generic model that allocates on every editor/member query would undermine Telos's intended use.
 
 ### 28.1 Zero-cost ordinary runtime
 
@@ -1858,7 +1858,7 @@ Add benchmarks/metrics for:
 14. child-by-index reflection allocation;
 15. weak descriptor reclamation.
 
-Measurements record allocations, canonical nodes created, environment/view creations, relation-cache hits, elapsed CPU, and high-water memory. Absolute thresholds are set from Phalcom corpus data, not copied from another compiler.
+Measurements record allocations, canonical nodes created, environment/view creations, relation-cache hits, elapsed CPU, and high-water memory. Absolute thresholds are set from Telos corpus data, not copied from another compiler.
 
 ### 28.5 Performance deletion criterion
 
@@ -1976,7 +1976,7 @@ For the same semantic snapshot/generation:
 
 ```text
 compiler formal answer
-== phalcom check formal answer
+== telos check formal answer
 == REPL formal answer
 == LSP formal static answer
 ```
@@ -2003,7 +2003,7 @@ Semantically equivalent fresh stores export byte/structurally identical canonica
 
 This section is repository-grounded. File names marked **new** are recommended ownership boundaries; an implementation may combine small modules when doing so does not recreate duplicated semantics.
 
-### 30.1 `phalcom-semantic/src/types/id.rs`
+### 30.1 `telos-semantic/src/types/id.rs`
 
 **Current:** `TypeId`, `KindId`, `TypeParameterId`, `InferVarId` are dense store-local wrappers.
 
@@ -2014,7 +2014,7 @@ This section is repository-grounded. File names marked **new** are recommended o
 - add store/generation qualification only at the boundary designed by Spec 01, not inside every hot ID if that harms density;
 - do not reuse `TypeParameterId` for lambda-bound variables.
 
-### 30.2 `phalcom-semantic/src/types/parameter.rs`
+### 30.2 `telos-semantic/src/types/parameter.rs`
 
 **Current:** owner/index/name/kind; `GenericSignature { owner, parameters }`.
 
@@ -2028,7 +2028,7 @@ This section is repository-grounded. File names marked **new** are recommended o
 - provide helper to enumerate constraints involving a parameter without storing duplicate per-parameter bounds;
 - keep declaration/callable owner model.
 
-### 30.3 `phalcom-semantic/src/types/store.rs`
+### 30.3 `telos-semantic/src/types/store.rs`
 
 **Current:** canonical type/kind interner, structural `Applied`, partial application.
 
@@ -2042,7 +2042,7 @@ This section is repository-grounded. File names marked **new** are recommended o
 - expose low-allocation child/kind access used by views;
 - make interning compatible with segmented epochs.
 
-### 30.4 `phalcom-semantic/src/types/type_lambda.rs` — **new**
+### 30.4 `telos-semantic/src/types/type_lambda.rs` — **new**
 
 Own:
 
@@ -2056,7 +2056,7 @@ Own:
 - structural fingerprint hooks;
 - property tests.
 
-### 30.5 `phalcom-semantic/src/types/environment.rs` — **new**
+### 30.5 `telos-semantic/src/types/environment.rs` — **new**
 
 Own:
 
@@ -2068,7 +2068,7 @@ Own:
 - lazy child traversal;
 - materialization bridge to substitution.
 
-### 30.6 `phalcom-semantic/src/types/substitution.rs`
+### 30.6 `telos-semantic/src/types/substitution.rs`
 
 **Current:** eager recursive `HashMap` substitution.
 
@@ -2080,7 +2080,7 @@ Own:
 - stop using it as unconditional hot member-lookup path;
 - use compact/indexed environments for declaration parameters where possible rather than `HashMap` for tiny contiguous owner-index domains.
 
-### 30.7 `phalcom-semantic/src/types/constraint.rs`
+### 30.7 `telos-semantic/src/types/constraint.rs`
 
 **Current:** expression-level equality/subtype/HasMember and boolean local solver.
 
@@ -2096,7 +2096,7 @@ Own:
 
 A separate `generic_constraint.rs` is acceptable if it keeps declaration constraints independent from expression inference worklists.
 
-### 30.8 `phalcom-semantic/src/types/variance.rs` — **new**
+### 30.8 `telos-semantic/src/types/variance.rs` — **new**
 
 Own:
 
@@ -2108,7 +2108,7 @@ Own:
 - occurrence-path diagnostics;
 - validation query and tests.
 
-### 30.9 `phalcom-semantic/src/types/relation.rs`
+### 30.9 `telos-semantic/src/types/relation.rs`
 
 **Current:** boolean subtype; declaration-only hierarchy; invariant applied forms.
 
@@ -2122,7 +2122,7 @@ Own:
 - distinguish equivalence/subtype/assignability/consistency;
 - cache by store-qualified normalized/view key as appropriate.
 
-### 30.10 `phalcom-semantic/src/declarations.rs`
+### 30.10 `telos-semantic/src/declarations.rs`
 
 **Current:** declaration form/kind/class-object type/generic signature; native universe bootstrap.
 
@@ -2135,7 +2135,7 @@ Own:
 - lower source/native declarations into identical structures;
 - make bootstrap universe data an input adapter, not a second generic model.
 
-### 30.11 `phalcom-semantic/src/signature.rs` — **new recommended owner**
+### 30.11 `telos-semantic/src/signature.rs` — **new recommended owner**
 
 Move/define:
 
@@ -2149,7 +2149,7 @@ Move/define:
 
 If repository module naming prefers `callable.rs`/`members.rs`, use those names. The architectural requirement is one canonical identity table outside runtime `dispatch.rs` cloning.
 
-### 30.12 `phalcom-semantic/src/surface.rs`
+### 30.12 `telos-semantic/src/surface.rs`
 
 **Current:** duplicates names/IDs/type knowledge/signatures.
 
@@ -2159,7 +2159,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - remove duplicate callable return/signature ownership after migration;
 - keep temporary adapters only until checker/LSP tests move.
 
-### 30.13 `phalcom-semantic/src/dispatch.rs`
+### 30.13 `telos-semantic/src/dispatch.rs`
 
 **Current:** returns cloned `CallableSignature` while walking declaration hierarchy.
 
@@ -2170,7 +2170,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - preserve selector/side/super lookup behavior exactly;
 - do not add type annotations to selector identity.
 
-### 30.14 `phalcom-semantic/src/checker/declaration.rs`
+### 30.14 `telos-semantic/src/checker/declaration.rs`
 
 **Current:** repeatedly resolves annotations for surface registration and body checks.
 
@@ -2182,7 +2182,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - add variance and class-side-free-generic validation before publication;
 - use generated declaration semantic metadata when available.
 
-### 30.15 `phalcom-semantic/src/checker/call.rs`
+### 30.15 `telos-semantic/src/checker/call.rs`
 
 **Current:** checks against a concrete signature and clones return knowledge.
 
@@ -2196,7 +2196,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - return specialized result knowledge and inference provenance;
 - keep labels/rest matching semantics independent of type dispatch.
 
-### 30.16 `phalcom-semantic/src/types/annotation.rs`
+### 30.16 `telos-semantic/src/types/annotation.rs`
 
 **Modify:**
 
@@ -2207,7 +2207,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - return explicit invalid/kind/application outcomes rather than `Unknown(UnannotatedDeclaration)` fallback;
 - distinguish type-form value contexts from proper value annotations.
 
-### 30.17 `phalcom-semantic/src/types/native.rs`
+### 30.17 `telos-semantic/src/types/native.rs`
 
 **Modify:**
 
@@ -2217,7 +2217,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - convert native `Unknown` to explicit epistemic metadata state;
 - share semantic application/normalization, not a second arity/kind implementation.
 
-### 30.18 `phalcom-ast/src/ast.rs`
+### 30.18 `telos-ast/src/ast.rs`
 
 **Spec 04-owned parser surface, required target fields:**
 
@@ -2228,7 +2228,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - source type-form value expression node/context if required by parser design;
 - no inline parameter-bound field.
 
-### 30.19 `phalcom-ast/src/parser.rs`
+### 30.19 `telos-ast/src/parser.rs`
 
 **Spec 04-owned implementation:**
 
@@ -2239,7 +2239,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - no initial finite `in (...)` constraint;
 - preserve contextual separation from ordinary runtime operator/message parsing.
 
-### 30.20 `phalcom-native-meta/src/types.rs`
+### 30.20 `telos-native-meta/src/types.rs`
 
 **Modify producer vocabulary:**
 
@@ -2251,7 +2251,7 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - add type-lambda producer node when native declarations need to expose one;
 - remove any assumption that names alone are final identity.
 
-### 30.21 `phalcom-core/src/compiler/attributes.rs`
+### 30.21 `telos-core/src/compiler/attributes.rs`
 
 **Modify:**
 
@@ -2261,15 +2261,15 @@ If repository module naming prefers `callable.rs`/`members.rs`, use those names.
 - variant constructors/accessors/visitor methods receive canonical payload/member signatures;
 - attribute expansion API eventually exposes a typed declaration-builder path so user attributes do not need to manufacture lossy AST.
 
-### 30.22 `phalcom-core/src/method/object.rs`
+### 30.22 `telos-core/src/method/object.rs`
 
 **Do not add full semantic signature fields.** Later Spec 02/03 work may add or use an external runtime method-to-semantic-metadata map. Keep runtime `Signature` optimized for calling/selector shape.
 
-### 30.23 `phalcom-lsp/src/semantic/callable.rs`
+### 30.23 `telos-lsp/src/semantic/callable.rs`
 
 **Do not extend as the formal generic model.** Keep advisory summaries for editor heuristics. Formal generic signatures/inference come from the compiler semantic snapshot. Add adapters/references where LSP UI needs canonical `CallableId` facts.
 
-### 30.24 `phalcom-semantic/src/snapshot.rs` and Spec 01 `SemanticDb`
+### 30.24 `telos-semantic/src/snapshot.rs` and Spec 01 `SemanticDb`
 
 Publish/serve:
 
@@ -2439,14 +2439,14 @@ Remove transitional duplicate generic paths only after differential tests pass:
 
 ### 32.1 Minimum implementation verification commands
 
-The implementing agent must run focused tests while developing and the broadest feasible registered workspace targets at phase boundaries. Because several Phalcom crates use explicit test targets, a file merely present under `tests/` is not evidence unless Cargo registers/runs it. Minimum final verification should include:
+The implementing agent must run focused tests while developing and the broadest feasible registered workspace targets at phase boundaries. Because several Telos crates use explicit test targets, a file merely present under `tests/` is not evidence unless Cargo registers/runs it. Minimum final verification should include:
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-ast --test integration
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-core --test invariants
-cargo test -p phalcom-lsp --test integration
+cargo test -p telos-semantic
+cargo test -p telos-ast --test integration
+cargo test -p telos-native-meta
+cargo test -p telos-core --test invariants
+cargo test -p telos-lsp --test integration
 cargo test --workspace
 ```
 
@@ -2627,7 +2627,7 @@ Pass when source, native, and generated declarations normalize to structurally e
 
 ### Gate 01.5-G — ecosystem convergence
 
-Pass when compiler, `phalcom check`, REPL, and LSP formal static features consume the same canonical snapshot and clean/incremental results agree.
+Pass when compiler, `telos check`, REPL, and LSP formal static features consume the same canonical snapshot and clean/incremental results agree.
 
 ### Gate 01.5-H — metadata/reflection readiness
 
@@ -2637,7 +2637,7 @@ Pass when the complete publishable semantic graph required by Spec 02/03 can be 
 
 ## 37. Final normative summary
 
-1. Phalcom keeps the completed separation between runtime class identity, static value typing, and kinding.
+1. Telos keeps the completed separation between runtime class identity, static value typing, and kinding.
 2. Generic metadata never participates in selector identity, runtime dispatch, layout, allocation, or instance runtime class.
 3. `Type` and arrow kinds classify proper types and constructors; arrow kind carries no variance information.
 4. Declaration and method generics use stable owner-plus-index parameter identity; names are provenance.

@@ -12,7 +12,7 @@ depends_on:
   - LANG007.C3.P4.R1
 follows: LANG007.C3.P4.R1
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-10-01
 prepared_against_revision: 6dcdcec08e55c2eb67eb60fff959cfb71fc3e939
 title: "Type-System Coherence, Structural Semantics, Dynamic Generic Applications, and Iterator/Conformance Closure"
@@ -56,14 +56,14 @@ closes them as follows.
 A closed structural Tuple or Record describes exactly its declared lanes or
 fields. Width acceptance is available only through explicit openness.
 
-```phalcom
+```telos
 { a: Int, b: String } </: { a: Int }
 { a: Int, b: String } <:  { a: Int, ... }
 ```
 
 **RULING P5-B — optionality is member presence, not value optionality.**
 
-```phalcom
+```telos
 { name?: String }
 ```
 
@@ -190,7 +190,7 @@ type-theoretic completion:
 Prepared against:
 
 ```text
-repository:          aureat/phalcom-lang
+repository:          aureat/telos-lang
 branch:              main
 revision:            6dcdcec08e55c2eb67eb60fff959cfb71fc3e939
 relevant predecessor:
@@ -224,7 +224,7 @@ Verified planning facts at that revision:
   `inferred_return`;
 - `witness_signature_return_type` consumes canonical inferred return when the
   declaration has no explicit result;
-- current `iterator_laws.ph` contains both missing `I |= Iterator` contracts
+- current `iterator_laws.telos` contains both missing `I |= Iterator` contracts
   and untyped mapper contracts that leave result generic `U` underconstrained;
 - Chain/FlatMap/Flatten/StrictZip/Indexed Item semantics already have accepted
   predecessor corrections;
@@ -270,25 +270,25 @@ docs/specs/tuple-and-record-typing.md
 docs/specs/generic-constraints.md
 docs/specs/objects/data-objects.md
 
-phalcom-ast/src/ast.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-core/src/typing/overlay.rs
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/range.ph
+telos-ast/src/ast.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-core/src/typing/overlay.rs
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/range.telos
 
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/advanced/record_rows.rs
-phalcom-core/tests/core/language/iteration.rs
-phalcom-core/tests/core/language/traits.rs
-phalcom-core/tests/core/language/generic_conformance.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/advanced/record_rows.rs
+telos-core/tests/core/language/iteration.rs
+telos-core/tests/core/language/traits.rs
+telos-core/tests/core/language/generic_conformance.rs
 ```
 
 Read exact test-module wiring/readmes for any new test file before creating it.
@@ -354,7 +354,7 @@ P5 does **not** adopt:
 | proper subtype boundary | `check_subtype_impl` / `relation.rs` | semantic type relation | only kind `Type` participates after identity fast path |
 | correlated Record row | `RecordRowData`, `RecordRowTail::{Parameter,Projection}` | semantic row domain | preserves row identity/correlation |
 | generic applied type | `TypeData::Applied` | semantic TypeStore | canonical head + heterogeneous static arguments |
-| metadata applied type | `TypeNode::Applied` | `phalcom-type-meta` | durable structural type identity |
+| metadata applied type | `TypeNode::Applied` | `telos-type-meta` | durable structural type identity |
 | runtime applied type | `RuntimeOverlayTypeNode::Applied` | core typing | reflection/runtime type shape |
 | Iterator associated Item | `trait Iterator { type Item }` | Universe source + semantic conformance | adapter result semantics derive from contract |
 | Iterator=>Iterable law | generic `impl<I> Iterable for I where I |= Iterator` | Universe source/conformance | no adapter-specific derived rule |
@@ -652,26 +652,26 @@ P5 does not:
   semantics.
 - `docs/specs/tuple-and-record-typing.md` — subordinate/synchronized syntax
   specification or de-duplication.
-- `phalcom-ast/src/ast.rs` — optional presence and anonymous remainder AST.
-- parser sources under `phalcom-ast` — parse new structural forms.
-- `phalcom-semantic/src/types/row.rs` — Record presence/remainder.
-- `phalcom-semantic/src/types/store.rs` — Tuple shape and Dynamic static argument.
-- `phalcom-semantic/src/types/annotation.rs` — lowering of structural shapes and
+- `telos-ast/src/ast.rs` — optional presence and anonymous remainder AST.
+- parser sources under `telos-ast` — parse new structural forms.
+- `telos-semantic/src/types/row.rs` — Record presence/remainder.
+- `telos-semantic/src/types/store.rs` — Tuple shape and Dynamic static argument.
+- `telos-semantic/src/types/annotation.rs` — lowering of structural shapes and
   Dynamic generic arguments.
-- `phalcom-semantic/src/types/relation.rs` — exact/open structural relation;
+- `telos-semantic/src/types/relation.rs` — exact/open structural relation;
   Dynamic applied-argument relation; dead pack relation cleanup.
-- `phalcom-semantic/src/types/environment.rs`,
+- `telos-semantic/src/types/environment.rs`,
   `specialization.rs`, or nearest existing owner — knowledge-bearing use-site
   type argument/materialization path.
-- `phalcom-semantic/src/traits.rs` / `impls.rs` — witness specialization and
+- `telos-semantic/src/traits.rs` / `impls.rs` — witness specialization and
   conformance integration.
-- `phalcom-type-meta/src/type_node.rs`,
+- `telos-type-meta/src/type_node.rs`,
   semantic metadata export/import/validation — durable new shape categories.
-- `phalcom-core/src/typing/overlay.rs` and nearest metadata materializer —
+- `telos-core/src/typing/overlay.rs` and nearest metadata materializer —
   runtime type-shape preservation.
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph` — adapter
+- `telos-core/core/universe/src/collections/iterator_laws.telos` — adapter
   bounds/callable contracts and precise terminal types.
-- `phalcom-core/core/universe/src/collections/range.ph` — only if existing
+- `telos-core/core/universe/src/collections/range.telos` — only if existing
   `RangeIterator::toList` source remains an intentional specialized helper;
   no compiler special case.
 - semantic source-index/presentation modules if new syntax/types require them.
@@ -679,16 +679,16 @@ P5 does not:
 
 ### 11.2 Expected tests
 
-- `phalcom-ast/tests/parser.rs`
-- `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-- `phalcom-semantic/tests/semantic/foundations/type_model.rs`
-- `phalcom-semantic/tests/semantic/advanced/record_rows.rs`
+- `telos-ast/tests/parser.rs`
+- `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+- `telos-semantic/tests/semantic/foundations/type_model.rs`
+- `telos-semantic/tests/semantic/advanced/record_rows.rs`
 - new or existing structural relation law module under
-  `phalcom-semantic/tests/semantic/foundations/`
+  `telos-semantic/tests/semantic/foundations/`
 - semantic metadata/incremental suites
-- `phalcom-core/tests/core/language/iteration.rs`
-- `phalcom-core/tests/core/language/traits.rs`
-- `phalcom-core/tests/core/language/generic_conformance.rs`
+- `telos-core/tests/core/language/iteration.rs`
+- `telos-core/tests/core/language/traits.rs`
+- `telos-core/tests/core/language/generic_conformance.rs`
 - affected collection corpus fixtures.
 
 ### 11.3 Expected documentation/state
@@ -946,8 +946,8 @@ T5 — workspace/release verification
 
 After T9/T10/T11, run:
 
-- affected `phalcom-semantic` module filters;
-- affected `phalcom-core --test core` language filters;
+- affected `telos-semantic` module filters;
+- affected `telos-core --test core` language filters;
 - metadata/incremental filters when those products changed;
 - `corpus::collections` only after focused natural-chain success.
 
@@ -1048,7 +1048,7 @@ annotation.rs::resolve_type_form
 store.rs::TypeData/StaticArgument
 traits.rs::TraitSurfaceMember::instantiate
 impls.rs::specialize_witness_signature/witness_signature_return_type
-iterator_laws.ph
+iterator_laws.telos
 generic_conformance.rs rest probe
 ```
 
@@ -1280,13 +1280,13 @@ identity.
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
 parser modules that build TypeAnnotationExpr::Record/TypeTupleItem
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/presentation.rs
 ```
 
 **Modify:**
@@ -1302,8 +1302,8 @@ representation helper, not a second row solver.
 **Tests:**
 
 ```text
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
 ```
 
 ### Required implementation shape
@@ -1467,14 +1467,14 @@ without making Dynamic a TypeId.
 **Read:**
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/application.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/view/materialization path if separate
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/application.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/view/materialization path if separate
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/presentation.rs
 ```
 
 **Modify:** nearest canonical owners above.
@@ -1482,8 +1482,8 @@ phalcom-semantic/src/presentation.rs
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 ### Required implementation shape
@@ -1617,16 +1617,16 @@ while preserving the proper-Type boundary.
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/store.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/advanced/record_rows.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/advanced/record_rows.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 new/existing structural relation law module
 ```
 
@@ -1748,17 +1748,17 @@ runtime/reflection type descriptions.
 **Read:**
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/types/application.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/normalize*.rs
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/types/application.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/normalize*.rs
+telos-semantic/src/metadata/export.rs
 semantic metadata import/materialization/validation path
-phalcom-type-meta/src/type_node.rs
-phalcom-core/src/typing/overlay.rs
+telos-type-meta/src/type_node.rs
+telos-core/src/typing/overlay.rs
 core metadata/runtime type materialization path
 incremental fingerprint/dependency code for type forms/signatures
 ```
@@ -1976,26 +1976,26 @@ conformance bootstrap failures without weakening conformance semantics.
 **Read/modify if confirmed:**
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
   specialize_witness_signature
   witness_signature_return_type
   check_witness_compatibility_with_visibility
 
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
   TraitSurfaceMember::instantiate
 ```
 
 **Modify source contracts:**
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/capabilities/generic_conformance*.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance*.rs
 existing Iterator semantic fixture owner
 ```
 
@@ -2007,7 +2007,7 @@ Adapt exact file placement to existing test module ownership.
 
 Create a focused semantic fixture:
 
-```phalcom
+```telos
 trait IterLike {
   type Item
   iterator -> Self
@@ -2056,7 +2056,7 @@ project <I as Iterator>::Item
 
 Place the bound at the smallest source owner that makes every declaration body
 well-formed and every associated type binding justified. Prefer one enclosing
-generic contract over redundant repetition where Phalcom scoping carries the
+generic contract over redundant repetition where Telos scoping carries the
 bound.
 
 Do not alter already-accepted Chain/FlatMap/Flatten/StrictZip/Indexed semantics.
@@ -2067,7 +2067,7 @@ Make result generics inferable.
 
 Target shape, adapted to actual syntax:
 
-```phalcom
+```telos
 map<U>(_ f: (Self::Item) -> U) -> MappedIterator<Self, U>
 
 filterMap<U>(_ f: (Self::Item) -> Option<U>)
@@ -2178,8 +2178,8 @@ the type system.
 **Read/modify:**
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/range.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/range.telos
 related List/Set/Map source declarations only if required to express valid
 generic contracts
 ```
@@ -2211,7 +2211,7 @@ Prefer associated Item contracts where sufficient.
 
 Expected P5 targets:
 
-```phalcom
+```telos
 Iterable::toList -> List<Self::Item>
 
 partition(where predicate)
@@ -2304,7 +2304,7 @@ source, lowering, and runtime execution.
 
 One end-to-end acceptance oracle:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -2315,8 +2315,8 @@ with semantic and runtime assertions.
 **Read:**
 
 ```text
-phalcom-core/tests/core/language/iteration.rs
-phalcom-core/tests/core/language/traits.rs
+telos-core/tests/core/language/iteration.rs
+telos-core/tests/core/language/traits.rs
 semantic lowering paths referenced by existing exact/derived evidence test
 Range/Iterator Universe sources
 ```
@@ -2445,15 +2445,15 @@ across modules, edits, metadata, and editor projections.
 **Read/modify as needed:**
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta schema/fingerprint tests
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta schema/fingerprint tests
+telos-semantic/src/metadata/export.rs
 semantic metadata import/validation/materialization
 semantic incremental fingerprint/dependency modules
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/presentation.rs
 LSP navigation/completion/token projection paths affected by TypeAnnotation AST
-phalcom-core/src/typing/overlay.rs and metadata runtime materializer
+telos-core/src/typing/overlay.rs and metadata runtime materializer
 ```
 
 ### Required implementation shape
@@ -2536,9 +2536,9 @@ BUILD:
 STABILIZE at G9:
 
 ```text
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-semantic integration::metadata
-cargo test -p phalcom-semantic incremental
+cargo test -p telos-type-meta
+cargo test -p telos-semantic integration::metadata
+cargo test -p telos-semantic incremental
 ```
 
 Use exact repository command syntax/environment.
@@ -2603,7 +2603,7 @@ correction—requires consultation.
 **Read first:**
 
 ```text
-phalcom-core/tests/core/language/generic_conformance.rs
+telos-core/tests/core/language/generic_conformance.rs
   p4_specialized_rest_dispatch_preserves_conformance_environment
 
 docs/implementation/LANG007/LANG007.C3/
@@ -2612,9 +2612,9 @@ docs/implementation/LANG007/LANG007.C3/
 
 semantic call resolution/specialization products
 semantic_lowering.rs exact/derived evidence projection
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
 ```
 
 **Modify:**
@@ -2926,10 +2926,10 @@ task once. Do not continue broad certification through a known P5 regression.
 Run in this order, stopping on P5-causal failure:
 
 1. affected parser/AST owning suite;
-2. `phalcom-type-meta` tests;
+2. `telos-type-meta` tests;
 3. affected semantic module filters;
-4. full `phalcom-semantic` test suite if project closure policy requires it;
-5. affected `phalcom-core --test core` filters;
+4. full `telos-semantic` test suite if project closure policy requires it;
+5. affected `telos-core --test core` filters;
 6. collection corpus aggregate;
 7. `cargo check --workspace --all-targets`;
 8. `cargo test --workspace` once;
@@ -3081,10 +3081,10 @@ Run focused parser/formation selectors after T3. Expected command shape:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-ast --test parser structural_type -- --nocapture
+  cargo test -p telos-ast --test parser structural_type -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::foundations::type_annotations::structural -- --nocapture
 ```
 
@@ -3115,7 +3115,7 @@ Run the exact new law selectors, preferably under one dedicated module:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::foundations::structural_shape_relations -- --nocapture
 ```
 
@@ -3138,15 +3138,15 @@ Run:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::foundations::type_annotations::nested_dynamic_application_preserves_outer_head -- --exact --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   nested_dynamic_dependent_result -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   nested_dynamic_fixed_result -- --nocapture
 ```
 
@@ -3171,7 +3171,7 @@ Run exact selector created in T7:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   generic_inherent_witness_specializes_canonical_inferred_result \
   -- --nocapture
 ```
@@ -3180,7 +3180,7 @@ Then negative:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   generic_inherent_witness_wrong_result_remains_incompatible \
   -- --nocapture
 ```
@@ -3204,12 +3204,12 @@ Run:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   iterator_adapter_fixture_preserves_item_projections_and_chain_equality \
   -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   mapped_iterator_result_generic_is_inferred_from_mapper_return \
   -- --nocapture
 ```
@@ -3253,7 +3253,7 @@ Run:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core \
+  cargo test -p telos-core --test core \
   language::iteration::range_take_to_list_preserves_full_evidence_chain \
   -- --exact --nocapture
 ```
@@ -3290,7 +3290,7 @@ Then:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core corpus::collections -- --nocapture
+  cargo test -p telos-core --test core corpus::collections -- --nocapture
 ```
 
 Do not run `corpus::collections` before G7 passes.
@@ -3303,13 +3303,13 @@ Run:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-type-meta
+  cargo test -p telos-type-meta
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic integration::metadata -- --nocapture
+  cargo test -p telos-semantic integration::metadata -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic incremental -- --nocapture
+  cargo test -p telos-semantic incremental -- --nocapture
 ```
 
 Run exact new LSP/source-index selectors.
@@ -3333,7 +3333,7 @@ First run:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core \
+  cargo test -p telos-core --test core \
   language::generic_conformance::p4_specialized_rest_dispatch_preserves_conformance_environment \
   -- --exact --nocapture
 ```
@@ -3362,27 +3362,27 @@ Run the exact predecessor result lifecycle selectors:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   trait_default_inferred_return_is_canonical_and_independent_of_caller_expectation \
   -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   branch_derived_tail_type_is_published_to_unannotated_callable_signature \
   -- --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::incremental::callable_dependencies::inferred_return_refresh_preserves_stable_products_and_counts_final_disposition_once \
   -- --exact --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::incremental::product_stability::inferred_cross_module_result_updates_dependents_and_matches_cold_analysis \
   -- --exact --nocapture
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic \
+  cargo test -p telos-semantic \
   semantic::integration::metadata::cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata \
   -- --exact --nocapture
 ```

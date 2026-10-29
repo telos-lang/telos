@@ -6,7 +6,7 @@
 - Checkpoint: STDL001.C5
 - Plan: STDL001.C5.P1
 - Task/Gate: T1 / core arithmetic RED test
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/complex-math`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/complex-math`
 - Branch: `feat/complex-math`
 - Starting revision: `ad1db231`
 - Current revision: working tree, source/test/design changes uncommitted
@@ -47,7 +47,7 @@ not invoke a conditional operator member.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex -- --nocapture
 ```
 
 The exact failure is in:
@@ -60,7 +60,7 @@ audit_probes::complex::complex_third_party_components_use_selected_operation_cap
 ## 7. Relevant code path
 
 ```text
-complex.ph: impl<T> Complex<T> where T |= Addable
+complex.telos: impl<T> Complex<T> where T |= Addable
   -> semantic conditional inherent member product
   -> compiler scope.rs::emit_operator_send
   -> Bytecode::Invoke

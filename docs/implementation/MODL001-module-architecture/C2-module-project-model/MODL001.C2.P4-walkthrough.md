@@ -7,7 +7,7 @@ kind: implementation-walkthrough
 status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
-repository: /Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom
+repository: /Users/altunhasanli/.codex/worktrees/universe-consolidation/telos
 branch: feat/consolidation-universe
 starting_revision: d203e71a
 ---
@@ -60,19 +60,19 @@ DAG exemption was added.
 
 ## Verification
 
-    RUSTFLAGS='' cargo test -p phalcom-modules --test linker
+    RUSTFLAGS='' cargo test -p telos-modules --test linker
       24 passed
-    RUSTFLAGS='' cargo test -p phalcom-modules --test graph
+    RUSTFLAGS='' cargo test -p telos-modules --test graph
       5 passed
-    RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::phase_evidence
+    RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::phase_evidence
       12 passed
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib native_floor_contract_matches_fresh_vm_values_and_excludes_source_only_slots -- --nocapture
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib native_floor_contract_matches_fresh_vm_values_and_excludes_source_only_slots -- --nocapture
       1 passed in 97.96 seconds
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
       1 passed; 989 filtered out
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core object_model_invariants::isa_is_reflexive_and_superclass_closed -- --exact --nocapture
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core object_model_invariants::isa_is_reflexive_and_superclass_closed -- --exact --nocapture
       1 passed; 989 filtered out
-    RUSTFLAGS='' cargo test -p phalcom-modules --test linker finalization_rejects_cycles_created_by_generated_runtime_requirements -- --exact
+    RUSTFLAGS='' cargo test -p telos-modules --test linker finalization_rejects_cycles_created_by_generated_runtime_requirements -- --exact
       1 passed; 22 filtered out
 
 The first post-finalization bootstrap attempts exposed the None overwrite and

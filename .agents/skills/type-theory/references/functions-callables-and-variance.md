@@ -4,7 +4,7 @@
 
 This reference owns the type theory of callable contracts and variance. Use it when specifying function/block/method types, generic variance, override compatibility, or any rule where a type parameter occurs in positive/negative positions.
 
-Phalcom callables are not all interchangeable runtime values. Ordinary message sends, `Method` descriptors, bound methods, blocks/closures, selector families, constructors, and reflective callable objects may have different identities and control behavior. The type system may share a callable-contract abstraction while preserving those runtime distinctions.
+Telos callables are not all interchangeable runtime values. Ordinary message sends, `Method` descriptors, bound methods, blocks/closures, selector families, constructors, and reflective callable objects may have different identities and control behavior. The type system may share a callable-contract abstraction while preserving those runtime distinctions.
 
 ## 1. Callable contract as parameter domain plus result
 
@@ -20,7 +20,7 @@ For multiple parameters:
 (A1, A2, ..., An) -> R
 ```
 
-A Phalcom callable domain may also include:
+A Telos callable domain may also include:
 
 ```text
 parameter order
@@ -45,7 +45,7 @@ CallableType {
 }
 ```
 
-The exact public Phalcom representation is a design question.
+The exact public Telos representation is a design question.
 
 ## 2. Function subtyping derivation
 
@@ -84,7 +84,7 @@ This is a substitutability theorem, not stylistic convention.
 
 ## 3. Labels and selector identity
 
-Phalcom selector/label identity is a separate axis from type compatibility.
+Telos selector/label identity is a separate axis from type compatibility.
 
 Suppose callable requirements are conceptually:
 
@@ -93,7 +93,7 @@ fetch(key: String) -> Value
 fetch(id: Int) -> Value
 ```
 
-If Phalcom selector identity includes the label `key:` versus `id:`, those are different selectors independent of types. If selector identity does not distinguish another syntactic detail, typing must not silently add it.
+If Telos selector identity includes the label `key:` versus `id:`, those are different selectors independent of types. If selector identity does not distinguish another syntactic detail, typing must not silently add it.
 
 Callable compatibility should first establish compatible call shape/selector requirements, then compare types.
 
@@ -165,7 +165,7 @@ class-side constructor surface: arguments -> Self/instance
 
 The callable type exposed to users should match the observable constructor operation, not an internal initializer's fallthrough value.
 
-If Phalcom's normative constructor semantics distinguish these, checker and reflection must do the same.
+If Telos's normative constructor semantics distinguish these, checker and reflection must do the same.
 
 ## 8. Blocks and non-local control
 
@@ -291,7 +291,7 @@ Do not duplicate variance logic inside protocol conformance. It should ask the c
 
 ## 14. Method override compatibility
 
-Dispatch chooses an implementation according to Phalcom's receiver/selector rules. Override checking asks whether the overriding implementation honors the inherited static contract.
+Dispatch chooses an implementation according to Telos's receiver/selector rules. Override checking asks whether the overriding implementation honors the inherited static contract.
 
 If base declares:
 
@@ -311,7 +311,7 @@ under ordinary function subtyping, not:
 handle(Cat) -> Object
 ```
 
-Some OO languages deliberately use unsound method-parameter bivariance/variance exceptions. Phalcom should adopt such behavior only as an explicit ergonomic tradeoff, not because implementation is easier.
+Some OO languages deliberately use unsound method-parameter bivariance/variance exceptions. Telos should adopt such behavior only as an explicit ergonomic tradeoff, not because implementation is easier.
 
 ## 15. Bivariance
 
@@ -322,7 +322,7 @@ If a checker uses bivariance to reduce errors, document:
 - exact positions where it applies;
 - safety property lost;
 - runtime checks, if any;
-- why Phalcom benefits enough to justify it.
+- why Telos benefits enough to justify it.
 
 Never let accidental "either direction passes" become hidden bivariance.
 
@@ -386,7 +386,7 @@ CallableKey {
 }
 ```
 
-Whether labels/order/default markers participate in canonical equality must be defined by Phalcom callable semantics.
+Whether labels/order/default markers participate in canonical equality must be defined by Telos callable semantics.
 
 ## 20. Testing obligations
 

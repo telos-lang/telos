@@ -14,7 +14,7 @@
 - Checkpoint: `COLL006.C1`
 - Plan: `COLL006.C1.P5`
 - Task/Gate: T7 / G6, parser/P14 convergence
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Worktree: `.worktrees/telos-collections-upgrade`
 - Branch: `feat/telos-collection-upgrade`
 - Starting revision: `78cfd9202f5dea7dd2713bff71d3e475f20810d6`
@@ -39,26 +39,26 @@ This is an advisory request about acceptance and ownership: P5 T7.4 names the co
 T7 replaces `ListSource<T>`'s private copied `List<T>` with a private `Array<T>` snapshot retained through `Slice<T>`. T7.3 adds caller-mutation and parser-use assertions. T7.4 requires:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
-The plan says not to treat a single `source-test.ph` pass as complete parser convergence. G6's exit criterion is that the parser snapshot use case works on the canonical P5 collection model.
+The plan says not to treat a single `source-test.telos` pass as complete parser convergence. G6's exit criterion is that the parser snapshot use case works on the canonical P5 collection model.
 
 ## 5. Observed behavior
 
 The named command was rerun after T7's source and fixture changes. It selected two Rust tests; both failed on the same issues already recorded at G0:
 
-1. The declared parse project fails to compile because `packages/parse/src/source/text-source.ph:40` declares `TextSource.slice` as returning `String`, but `_text.slice(start, end)` returns `Substring`.
-2. The runtime fixture corpus reports the same imported `TextSource.slice` mismatch in 10 fixtures. The remaining operator fixture reaches a separate runtime failure: `byte >= 48` dispatches through `Object.>=` and reports unsupported `<=>` operands `Some` and `Int` (`object.ph:84` in the runtime diagnostic).
+1. The declared parse project fails to compile because `packages/parse/src/source/text-source.telos:40` declares `TextSource.slice` as returning `String`, but `_text.slice(start, end)` returns `Substring`.
+2. The runtime fixture corpus reports the same imported `TextSource.slice` mismatch in 10 fixtures. The remaining operator fixture reaches a separate runtime failure: `byte >= 48` dispatches through `Object.>=` and reports unsupported `<=>` operands `Some` and `Int` (`object.telos:84` in the runtime diagnostic).
 
-The updated `source-test.ph` has no diagnostic attributed to its new ListSource assertions, but it cannot execute past the imported TextSource failure. Therefore the P5 ListSource runtime behavior has not been certified by the required package gate.
+The updated `source-test.telos` has no diagnostic attributed to its new ListSource assertions, but it cannot execute past the imported TextSource failure. Therefore the P5 ListSource runtime behavior has not been certified by the required package gate.
 
 ## 6. Minimal reproduction
 
 Command:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package -- --nocapture
 ```
 
 Observed result (relevant diagnostics; the runner includes surrounding compiler/runtime context):
@@ -66,13 +66,13 @@ Observed result (relevant diagnostics; the runner includes surrounding compiler/
 ```text
 selected 2 tests; both failed
 parse_project_compiles_from_declared_entry:
-  packages/parse/src/source/text-source.ph:40
+  packages/parse/src/source/text-source.telos:40
   declared String, found Substring from _text.slice(start, end)
 
 parse_runtime_fixtures_pass:
   10 fixtures: same TextSource.slice String/Substring mismatch
-  expr/operators-test.ph: byte >= 48
-  unsupported <=> operands Some and Int (Object.>= at object.ph:84)
+  expr/operators-test.telos: byte >= 48
+  unsupported <=> operands Some and Int (Object.>= at object.telos:84)
 ```
 
 Expected: both Rust tests pass; the parse project compiles, every runtime fixture reports its PASS marker, and the new ListSource snapshot assertions execute successfully.
@@ -82,19 +82,19 @@ Baseline: the checkpoint records this same package failure at G0, before P5 prod
 ## 7. Relevant code path
 
 ```text
-phalcom-core/tests/core/modules/parse_package.rs
-  -> compile declared parse project / run every runtime *-test.ph fixture
-  -> packages/parse/src/source/text-source.ph::TextSource.slice
+telos-core/tests/core/modules/parse_package.rs
+  -> compile declared parse project / run every runtime *-test.telos fixture
+  -> packages/parse/src/source/text-source.telos::TextSource.slice
        declares String; delegates to String.slice, observed as Substring
-  -> packages/parse/tests/runtime/src/expr/operators-test.ph
+  -> packages/parse/tests/runtime/src/expr/operators-test.telos
        byte comparison reaches Object.>= -> Object.<=> dispatch
 ```
 
 P5-owned path:
 
 ```text
-packages/parse/tests/runtime/src/core/source-test.ph
-  -> packages/parse/src/source/list-source.ph::ListSource<T>
+packages/parse/tests/runtime/src/core/source-test.telos
+  -> packages/parse/src/source/list-source.telos::ListSource<T>
        copies caller List<T> into Array<T>, retains backing through Slice<T>
   -> Cursor / Parse.run / Parse.runAll assertions
 ```
@@ -111,7 +111,7 @@ P5 does not modify `TextSource.slice`, the String/Substring API, `Object.>=`, `<
 - After T7, the same named command again selected two tests and both failed with those same categories of errors.
 - `TextSource.slice` source declares `String` and returns `_text.slice(start, end)`.
 - `ListSource<T>` now snapshots into `Array<T>` and retains `backing.slice(..)`.
-- The changed `source-test.ph` has no remaining diagnostic of its own in the package run, but the import-level failure prevents runtime certification.
+- The changed `source-test.telos` has no remaining diagnostic of its own in the package run, but the import-level failure prevents runtime certification.
 - Workspace all-target `cargo check`, native-surface check, and `git diff --check` passed; none certifies the blocked parse-package runtime gate.
 - Workspace tests, clippy, and release certification have not been run for P5.
 

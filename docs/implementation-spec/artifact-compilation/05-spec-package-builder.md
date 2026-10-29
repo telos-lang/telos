@@ -1,7 +1,7 @@
 # 05 — Spec: package compiler image and builder (slices F2, F3)
 
-Crate: `phalcom-core` (`src/modules/`), with module-world projection in
-`phalcom-modules`.
+Crate: `telos-core` (`src/modules/`), with module-world projection in
+`telos-modules`.
 
 ## 1. Inputs and base
 
@@ -11,7 +11,7 @@ artifact (generation 0) plus any already-built dependency package artifacts.
 This means a `LoadedUniverseArtifact` for Universe-only packages, and a
 `ComposedArtifactSemanticBase` otherwise. Dependency sources MUST NOT be
 parsed or checked. Gate: the package build passes with
-`PHALCOM_DENY_SOURCE_BOOTSTRAP=1` and
+`TELOS_DENY_SOURCE_BOOTSTRAP=1` and
 `canonical_universe_formal_image_build_count() == 0` before and after the
 build (same pattern as `fresh_process_artifact_executable_runner`).
 
@@ -93,7 +93,7 @@ whole-image projection. See
 [`incident-metadata-package-projection.md`](incident-metadata-package-projection.md)
 for the accepted Q6 clarification (ARCH-I7).
 
-## 3. Package module-world projection (part of E/F3, `phalcom-modules`)
+## 3. Package module-world projection (part of E/F3, `telos-modules`)
 
 **PB-M1.** New function, sibling of `project_executable_module_world_v4`:
 
@@ -113,7 +113,7 @@ Rules:
   (the same ordering rule as Universe).
 - **PB-M3.** Core supplies `stable_module_ref` by capturing the EXP-C1
   publishing context and calling `to_stable_module_with_context`. The
-  `phalcom-modules` projection uses this callback for module identity and
+  `telos-modules` projection uses this callback for module identity and
   validates the returned references; it does not depend on semantic identity
   policy. Owned modules export with the publishing identity, external modules
   with their receipt-bound `Package` or `Builtin` identity.
@@ -185,7 +185,7 @@ the scoped and identity-threaded calls.
 **PB-H3. Project closure check.** After steps 2–4, collect every
 `StableProjectRef` used as an owner in the semantic world and query image
 (walk the owner fields; the wire families are enumerated in
-`StableOwnerCatalog` users under `phalcom-semantic/src/artifact/*_import.rs`).
+`StableOwnerCatalog` users under `telos-semantic/src/artifact/*_import.rs`).
 Every non-owned project must be in the module world's `external_projects`.
 If one is missing, add it and re-project (one retry). Fail if it is still
 missing. This prevents import-time "stable module owner project is neither
@@ -217,6 +217,6 @@ before emission.
 ## 5. CLI surface (optional in this program)
 
 **PB-C1.** If added, use
-`phalcom artifact build-package <project.toml> --universe <universe.telosc> [--dep <pkg.telosc>]... -o <out.telosc>`.
+`telos artifact build-package <project.toml> --universe <universe.telosc> [--dep <pkg.telosc>]... -o <out.telosc>`.
 It is not required for slice H, whose proof is test-driven. If the CLI is
 added, it must go through `build_package_telosc` only.

@@ -11,9 +11,9 @@
 
 ## Contract and implementation
 
-**Reproducer:** [08-continuations.ph](evidence/probes/08-continuations.ph), [stdout](evidence/probes/08-continuations.stdout). It registers pending then/map and a pending rejected-path catch, each awaiting a shared gate. All three print Some(None) before and after the gate settles.
+**Reproducer:** [08-continuations.telos](evidence/probes/08-continuations.telos), [stdout](evidence/probes/08-continuations.stdout). It registers pending then/map and a pending rejected-path catch, each awaiting a shared gate. All three print Some(None) before and after the gate settles.
 
-```phalcom
+```telos
 const source = Future.new()
 const gate = Future.new()
 const output = source.then |v| { gate.await; 42 }
@@ -27,7 +27,7 @@ System.print(output.value) // still Some(None)
 
 **Expected:** the continuation Future must remain pending while its callback is suspended, then adopt its terminal result/error.
 
-**Exact paths:** [then 298–308](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L298), [map 327–337](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L327), [catch 357–367](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L357). Each constructs a callback Fiber, receives one try outcome, tests only `error`, then flattens it. `flatten(None)` becomes a fulfilled Future; it has no lifecycle information.
+**Exact paths:** [then 298–308](../../../telos-core/core/universe/src/concurrency/fiber.telos#L298), [map 327–337](../../../telos-core/core/universe/src/concurrency/fiber.telos#L327), [catch 357–367](../../../telos-core/core/universe/src/concurrency/fiber.telos#L357). Each constructs a callback Fiber, receives one try outcome, tests only `error`, then flattens it. `flatten(None)` becomes a fulfilled Future; it has no lifecycle information.
 
 **Scope:** same control-observation gap as D1, replicated at three library sites. The already-settled branch directly calls the callback on its caller's stack; it has no one-shot Fiber outcome discriminator. Ordinary direct block calls can suspend there; actual native boundaries still prohibit it. `flatten` alone merely returns a Future unchanged or wraps a plain value and does not itself switch Fibers.
 

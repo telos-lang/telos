@@ -1,7 +1,7 @@
-# Phalcom Branch and Worktree Status — Pre-Consolidation Inventory
+# Telos Branch and Worktree Status — Pre-Consolidation Inventory
 
 **Snapshot date:** 2026-10-11
-**Repository:** `/Users/altunhasanli/dev/phalcom/phalcom`
+**Repository:** `/Users/altunhasanli/dev/telos/telos`
 **Purpose:** Preserve the pre-consolidation branch/worktree assessment and record the consolidation outcome below. This is not a test or release certification.
 
 > The inventory sections below describe the state before consolidation. See
@@ -20,8 +20,8 @@
 | Branch and checkout | Checkpoint and plan | What it is doing | Current state / blocker |
 |---|---|---|---|
 | `main` — repository root | `LANG005.C6` → `LANG005.C6.P7`; also the primary checkout for `LANG007.C4.P4` | P7 addresses source/native generic signature publication and generic `Iterable` inference/evidence used by numeric APIs. C4/P4 addresses `FieldKey` and unordered Record semantics. | `LANG005.C6.P7` is `IN_PROGRESS / PARTIAL / UNVERIFIED`; the P7 record identifies loss of the authored `Option.match` generic signature at native signature publication as a confirmed issue. C4/P4 remains the checkpoint's primary plan. Its immediate recorded action is to rebase the corrective plan and complete T0's live-owner matrix, then converge static-constant formation and the bounded exact-owner/replay seam; T7.0E is a later acceptance gate. The checkout has six modified Rust files and an untracked P10 completion plan. The Rust edits mix trace instrumentation and hierarchy/projection investigation; they are not cleanly labeled to one plan in the worktree. |
-| `codex/lang007-c4-p10` — `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/phalcom` | `LANG007.C4` → parallel plan `LANG007.C4.P10` | Adds explicit semantic `While` through AST/parser, checking, flow, static evaluation, and runtime lowering. | Uncommitted implementation; no commit or push. Focused work found two open acceptance failures: comparison-loop flow loses an established `Int` fact after `continue`, and the source runtime loop fixture did not terminate. The P10 handoff says to keep those gates blocked and not consolidate the worktree. The new completion plan is currently an untracked file in the `main` checkout and says execution must be on `main`, so plan location and implementation location do not currently agree. |
-| `feat/telos-collection-upgrade` — `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/telos-collections-upgrade` | `COLL006.C1` → active `COLL006.C1.P6` | Implements the ordered mutable hash family: `MutableBag`, `IndexedDict`, and `OrderedSet`, reusing the Map/Set key engine. | Branch tip `ffa2ab96` matches its remote, but the worktree has extensive uncommitted P6 source and plan changes. P6 is `IN_PROGRESS / PARTIAL / FOCUSED_TESTED`. The latest checkpoint says the IndexedDict semantic correction passed five focused regressions, while the combined runtime gate still fails `orderedCollision` and `mutableKeyPolicy`; P6 G4 remains open. P7 (`Bag`/`Bijection`) is proposed and gated on P6 closure. The overall C1 checkpoint remains `BASELINE_BLOCKED` by the separate P5 associated-family invocation residual. |
+| `codex/lang007-c4-p10` — `/Users/altunhasanli/.codex/worktrees/lang007-c4-p10-5099/telos` | `LANG007.C4` → parallel plan `LANG007.C4.P10` | Adds explicit semantic `While` through AST/parser, checking, flow, static evaluation, and runtime lowering. | Uncommitted implementation; no commit or push. Focused work found two open acceptance failures: comparison-loop flow loses an established `Int` fact after `continue`, and the source runtime loop fixture did not terminate. The P10 handoff says to keep those gates blocked and not consolidate the worktree. The new completion plan is currently an untracked file in the `main` checkout and says execution must be on `main`, so plan location and implementation location do not currently agree. |
+| `feat/telos-collection-upgrade` — `/Users/altunhasanli/dev/telos/telos/.worktrees/telos-collections-upgrade` | `COLL006.C1` → active `COLL006.C1.P6` | Implements the ordered mutable hash family: `MutableBag`, `IndexedDict`, and `OrderedSet`, reusing the Map/Set key engine. | Branch tip `ffa2ab96` matches its remote, but the worktree has extensive uncommitted P6 source and plan changes. P6 is `IN_PROGRESS / PARTIAL / FOCUSED_TESTED`. The latest checkpoint says the IndexedDict semantic correction passed five focused regressions, while the combined runtime gate still fails `orderedCollision` and `mutableKeyPolicy`; P6 G4 remains open. P7 (`Bag`/`Bijection`) is proposed and gated on P6 closure. The overall C1 checkpoint remains `BASELINE_BLOCKED` by the separate P5 associated-family invocation residual. |
 | `codex/coll006-p4-followup-unaccepted` — no worktree | Local parked branch; tip `82725c90` | Preserves an explicitly unaccepted pre-P5 correctness follow-up. | Not checked out and has no current handoff/worktree. Its tip is 12 commits not reachable from `main`; treat it as parked historical WIP, not as the active collection P6 checkout. |
 
 ### Important separation inside `LANG007.C4`
@@ -35,7 +35,7 @@ The untracked P10 completion plan in the `main` checkout continues `LANG007.C4.P
 The separate **“Check collection branch merge”** task is investigating a read-only merge preview. Its current findings are:
 
 - `main` has 25 commits beyond the common base; `feat/telos-collection-upgrade` has 15.
-- The preview reports six committed-file conflicts: `docs/decisions/README.md`, `phalcom-core/src/bytecode.rs`, `phalcom-core/src/universe/primitives.rs`, `phalcom-native-surface/src/generated.rs`, `phalcom-semantic/src/checker/expression.rs`, and `phalcom-semantic/src/checker/mod.rs`.
+- The preview reports six committed-file conflicts: `docs/decisions/README.md`, `telos-core/src/bytecode.rs`, `telos-core/src/universe/primitives.rs`, `telos-native-surface/src/generated.rs`, `telos-semantic/src/checker/expression.rs`, and `telos-semantic/src/checker/mod.rs`.
 - There is a decision-number collision: `main` uses TDR-0091 for primitive declaration classification, while the collection branch uses TDR-0091 for contextual homogeneous sequence literals. The collection branch also has TDR-0092 for its approved P6 native floor.
 - Both sides have local edits that must be preserved. The P6 implementation and its new decision/spec files are not part of the committed branch tip yet.
 
@@ -47,9 +47,9 @@ These are checkouts without a named branch; they should not be mistaken for addi
 
 | Checkout | State | Interpretation |
 |---|---|---|
-| `/private/tmp/phalcom-coll006-base-78cfd` at `78cfd920` | Clean, detached | COLL006 comparison/base snapshot. |
-| `/private/tmp/phalcom-main-c2dd635` at `c2dd635e` | Detached; one added trailing newline in `phalcom-semantic/src/checker/typed_expr.rs` | Comparison snapshot, not substantive implementation work. |
-| `/private/tmp/phalcom-origin-main-compare-20261011` at `c2dd635e` | Clean, detached | `main` comparison snapshot. |
+| `/private/tmp/telos-coll006-base-78cfd` at `78cfd920` | Clean, detached | COLL006 comparison/base snapshot. |
+| `/private/tmp/telos-main-c2dd635` at `c2dd635e` | Detached; one added trailing newline in `telos-semantic/src/checker/typed_expr.rs` | Comparison snapshot, not substantive implementation work. |
+| `/private/tmp/telos-origin-main-compare-20261011` at `c2dd635e` | Clean, detached | `main` comparison snapshot. |
 | `.worktrees/complex-math` at `e8fd0729` | Detached; three untracked older P10 planning/incident documents under `LANG007.C4/C4P10/` | Math snapshot with leftover P10 documents, not a named `complex-math` branch or current P10 implementation. |
 
 ## Suggested ownership map for resuming
@@ -82,7 +82,7 @@ Conflict dispositions:
 
 - Kept both sides' semantic-checker changes in `analyze_expression_with_publication` and exported both the algebraic-realization and sequence-publication products.
 - Preserved `LoadTypeParameterClass` at its existing main-line opcode index 117 and assigned the newly merged collection opcodes indices 118–127. Updated the VM bytecode index table.
-- Regenerated `phalcom-native-surface/src/generated.rs` from merged primitive declarations. The generator reported 481 declarations after P6/P7 source integration.
+- Regenerated `telos-native-surface/src/generated.rs` from merged primitive declarations. The generator reported 481 declarations after P6/P7 source integration.
 - Resolved the decision-number collision by retaining collection TDR-0091, TDR-0092, and TDR-0093, and renumbering the main primitive-classification decision to TDR-0094 with its registry path updated.
 - Adapted the existing runtime-typing identity test's `ConstInt` values to the merged `StaticInt` representation.
 
@@ -94,7 +94,7 @@ Disposition of separately preserved work:
 - All 13 original stash entries remain present and each stash object has a snapshot ref. The latest class-initialization plan was copied into `main`; older stashes were preserved but not applied.
 - Detached comparison worktrees remain unchanged.
 
-At the time of the initial consolidation, no tests were executed. The native-surface artifact was regenerated and its consistency check passed at 481 declarations. Library-only compile checks passed for `phalcom-core`, `phalcom-semantic`, and `phalcom-lsp`. A core test-target compile check remains blocked by a call at `phalcom-core/src/vm/send.rs:1960` that omits the sixth argument added on the existing main line; the call is unchanged from the pre-consolidation main revision and was left as a baseline issue. The merge-caused `StaticInt` test mismatch was adapted and no longer appears in that check. Original plan records retain their prior focused-test evidence. COLL006 P7 is active: the saved source includes Bag implementation files, but its T5 gate has not been reconciled or newly verified; Bijection remains outstanding.
+At the time of the initial consolidation, no tests were executed. The native-surface artifact was regenerated and its consistency check passed at 481 declarations. Library-only compile checks passed for `telos-core`, `telos-semantic`, and `telos-lsp`. A core test-target compile check remains blocked by a call at `telos-core/src/vm/send.rs:1960` that omits the sixth argument added on the existing main line; the call is unchanged from the pre-consolidation main revision and was left as a baseline issue. The merge-caused `StaticInt` test mismatch was adapted and no longer appears in that check. Original plan records retain their prior focused-test evidence. COLL006 P7 is active: the saved source includes Bag implementation files, but its T5 gate has not been reconciled or newly verified; Bijection remains outstanding.
 
 ## Follow-up review of the unaccepted COLL006 commit
 
@@ -116,9 +116,9 @@ local, unpushed commits:
 
 The `foundations::static_constants` filter changed from 21 passed / 3 failed
 on the baseline to 25/25 passed after the signature-owner correction. The
-individual focused semantic regressions and `cargo check -p phalcom-core --lib`
+individual focused semantic regressions and `cargo check -p telos-core --lib`
 also passed. Core runtime tests were not run because the existing core
-test-target compile blocker at `phalcom-core/src/vm/send.rs:1960` remains.
+test-target compile blocker at `telos-core/src/vm/send.rs:1960` remains.
 The follow-up branch remains local and has not been merged into `main` or
 pushed; the original unaccepted branch remains available for comparison.
 
@@ -134,8 +134,8 @@ push or new verification run was part of the fast-forward; `main` remains
 local-only relative to `origin/main`.
 
 The pre-existing uncommitted root-checkout edits were left intact: the two
-Universe error files, heap and value files, `phalcom-core/tests/core/mod.rs`,
-and untracked `phalcom-core/src/heap/bijection.rs`. The separate collections
+Universe error files, heap and value files, `telos-core/tests/core/mod.rs`,
+and untracked `telos-core/src/heap/bijection.rs`. The separate collections
 worktree still contains its uncommitted P6/P7 work and remains untouched.
 
 Targeted rustfmt checking passed for 47 changed Rust ranges across 20 files.

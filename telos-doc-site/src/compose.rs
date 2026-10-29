@@ -10,7 +10,7 @@ use crate::generate::PackageLabel;
 use crate::links::{LinkContext, LinkIndex, Resolution};
 use crate::path::{SitePath, escape_component};
 use crate::route::Router;
-use phalcom_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PresentationSectionV1};
+use telos_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PresentationSectionV1};
 
 /// One dependency of the primary package.
 #[derive(Debug)]

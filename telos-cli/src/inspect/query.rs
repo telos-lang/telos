@@ -2,8 +2,8 @@
 
 use crate::cli::Detail;
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::{FieldList, Table, TableCell, TableColumn};
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_diagnostics::primitives::{FieldList, Table, TableCell, TableColumn};
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -215,7 +215,7 @@ pub fn inspect_impact(
 }
 
 pub fn render_impact_human(report: &ImpactReport, config: &RenderConfig) -> String {
-    use phalcom_diagnostics::primitives::{TreeNode, TreeView};
+    use telos_diagnostics::primitives::{TreeNode, TreeView};
     let glyphs = config.glyphs.glyphs();
 
     let mut out = String::new();

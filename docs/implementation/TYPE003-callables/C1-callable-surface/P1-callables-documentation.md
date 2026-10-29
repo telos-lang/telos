@@ -14,8 +14,8 @@ deferred_reason: null
 ---
 # TYPE003.C1.P1 — callables documentation
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Scope:** Implementation-ready documentation task-set
 **Execution:** May run in parallel with Task Sets 2–4
 **Primary output:** a new canonical callable-specification folder
@@ -111,13 +111,13 @@ an arbitrary user object that defines `call`
 
 Application syntax remains ordinary message syntax:
 
-```phalcom
+```telos
 f(a, b)
 ```
 
 is semantically:
 
-```phalcom
+```telos
 f.call(a, b)
 ```
 
@@ -137,7 +137,7 @@ Every file that discusses argument expansion or rest parameters must state:
 
 Examples:
 
-```phalcom
+```telos
 foo(*values)
 foo(**labels)
 foo(***arguments)
@@ -155,7 +155,7 @@ The syntax:
 args...
 ```
 
-is **never** rest/spread syntax in Phalcom.
+is **never** rest/spread syntax in Telos.
 
 Do not call `...` a spread operator.
 
@@ -202,7 +202,7 @@ Explain that the common Function gateway can transport a complete argument shape
 
 For example:
 
-```phalcom
+```telos
 const f = |head, *tail| { ... }
 ```
 
@@ -237,7 +237,7 @@ The initializer itself obeys ordinary Method runtime return semantics.
 
 However, because the source declaration is marked `@constructor`, the compiler rejects:
 
-```phalcom
+```telos
 return value
 ```
 
@@ -276,7 +276,7 @@ A Method is not a Function because it still lacks a receiver.
 
 Document:
 
-```phalcom
+```telos
 method.bind(receiver)
 method.invokeOn(receiver, ***arguments)
 ```
@@ -310,19 +310,19 @@ complete callable
 
 Required canonical call gateway:
 
-```phalcom
+```telos
 call(***arguments)
 ```
 
 Application:
 
-```phalcom
+```telos
 f(args)
 ```
 
 is ordinary message syntax and remains observationally equivalent to:
 
-```phalcom
+```telos
 f.call(args)
 ```
 
@@ -330,13 +330,13 @@ The `call` base-selector family is final for Function descendants.
 
 Document:
 
-```phalcom
+```telos
 callWith(arguments)
 ```
 
 as exactly:
 
-```phalcom
+```telos
 self(***arguments)
 ```
 
@@ -356,7 +356,7 @@ Link to `README.md`, `closure.md`, `bound-method.md`, and `family.md`.
 
 Document canonical Closure literals:
 
-```phalcom
+```telos
 || { ... }
 |x| { ... }
 |x, y| { ... }
@@ -394,7 +394,7 @@ Document lexical capture and local `return`.
 
 Document bare-brace trailing zero-argument Closure sugar:
 
-```phalcom
+```telos
 resource.withLock {
     work()
 }
@@ -402,7 +402,7 @@ resource.withLock {
 
 as contextual postfix-send sugar for:
 
-```phalcom
+```telos
 resource.withLock || {
     work()
 }
@@ -443,7 +443,7 @@ Link to `README.md`, `method.md`, and `function.md`.
 
 Document both current reference forms conceptually:
 
-```phalcom
+```telos
 obj::name
 obj::#selector(...)
 ```
@@ -456,7 +456,7 @@ Document:
 - pinned Family: the pinned selector remains authoritative according to the existing method-reference semantics;
 - Family calling uses the common Function activation gateway;
 - Family callability must not be specified through intentional `doesNotUnderstand` misses;
-- target dispatch after routing is an ordinary Phalcom message send.
+- target dispatch after routing is an ordinary Telos message send.
 
 Link to `README.md`, `function.md`, and `method.md`.
 
@@ -511,7 +511,7 @@ Use relative links only.
 Do not, in this task-set:
 
 - modify Rust code;
-- modify `.ph` source;
+- modify `.telos` source;
 - rewrite existing ADR history;
 - update every stale Block document;
 - resolve additional reflection APIs;

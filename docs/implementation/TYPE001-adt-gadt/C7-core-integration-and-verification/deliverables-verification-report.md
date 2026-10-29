@@ -1,6 +1,6 @@
 # Part 06 Deliverables — Verification Report
 
-**Project:** Phalcom ADT/GADT + Associated Lookup  
+**Project:** Telos ADT/GADT + Associated Lookup  
 **Date:** 2026-08-31  
 **Scope:** planning/source verification of the Part-06 requirements analysis, technical specification, and implementation plan. This is **not** a claim that Part-06 implementation code has already passed its future Cargo/LSP verification matrix.
 
@@ -52,7 +52,7 @@ TEST
 The connected repository branch was re-read during drafting:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/adts
 HEAD inspected: 26166385f9c1bf35f6e9eb969385fc8a162f2f56
 subject: ci: apply and verify ordered match orchestration
@@ -64,7 +64,7 @@ Verified current repository facts:
 
 ## 2.1 `@native` enum syntax needs no new annotation mechanism
 
-`phalcom-ast/src/ast.rs` currently has:
+`telos-ast/src/ast.rs` currently has:
 
 ```text
 EnumDef.attributes: Vec<Attribute>
@@ -75,7 +75,7 @@ Therefore the Part-06 decision to express core declarations as `@native enum Opt
 
 ## 2.2 `ExactCase` is already a canonical type-store form
 
-`phalcom-semantic/src/types/store.rs` currently has:
+`telos-semantic/src/types/store.rs` currently has:
 
 ```text
 TypeData::Applied
@@ -88,7 +88,7 @@ and the store uses hash-consed `(TypeData, KindId)` interning. The Part-06 canon
 
 ## 2.3 Stable variant/family/field identities already exist
 
-`phalcom-semantic/src/identity.rs` currently defines:
+`telos-semantic/src/identity.rs` currently defines:
 
 ```text
 VariantId
@@ -101,19 +101,19 @@ VariantConstructorId
 
 ## 2.4 Source indexing is already compiler-owned and protocol-neutral
 
-`phalcom-semantic/src/source_index/mod.rs` explicitly owns source locations and semantic attachments without LSP identity/protocol types. This supports the Part-06 rule that hover/definition/rename/completion consume semantic source products instead of interpreting patterns in the LSP.
+`telos-semantic/src/source_index/mod.rs` explicitly owns source locations and semantic attachments without LSP identity/protocol types. This supports the Part-06 rule that hover/definition/rename/completion consume semantic source products instead of interpreting patterns in the LSP.
 
 ## 2.5 Type presentation already has a canonical seam
 
-`phalcom-semantic/src/presentation.rs` already exposes `TypePresenter` over `TypeStore`. The Part-06 plan extends that presenter for exact-case/variant presentation rather than creating per-feature/LSP formatters.
+`telos-semantic/src/presentation.rs` already exposes `TypePresenter` over `TypeStore`. The Part-06 plan extends that presenter for exact-case/variant presentation rather than creating per-feature/LSP formatters.
 
 ## 2.6 Option is physically immediate today
 
-`phalcom-core/src/value/option.rs` currently uses `Value` metadata for nested `Some` depth and exposes `option_case()` to peel one layer. This confirms that Part 06 must preserve the optimized representation rather than convert Option to general `AdtCaseObject` allocation just to achieve semantic uniformity.
+`telos-core/src/value/option.rs` currently uses `Value` metadata for nested `Some` depth and exposes `option_case()` to peel one layer. This confirms that Part 06 must preserve the optimized representation rather than convert Option to general `AdtCaseObject` allocation just to achieve semantic uniformity.
 
 ## 2.7 General ADT runtime case primitives already exist
 
-`phalcom-core/src/vm/adt.rs` currently exposes the runtime case seam:
+`telos-core/src/vm/adt.rs` currently exposes the runtime case seam:
 
 ```text
 runtime_variant_of
@@ -129,17 +129,17 @@ At the inspected HEAD, `runtime_variant_of` shown by the connector still only re
 
 ## 2.8 Semantic-to-codegen projection already exists
 
-`phalcom-core/src/modules/semantic_lowering.rs` currently owns immutable projection from `SemanticSnapshot` to backend-facing facts. The Part-06 runtime reflection design follows this same authority direction rather than retaining/re-resolving the entire snapshot in the VM.
+`telos-core/src/modules/semantic_lowering.rs` currently owns immutable projection from `SemanticSnapshot` to backend-facing facts. The Part-06 runtime reflection design follows this same authority direction rather than retaining/re-resolving the entire snapshot in the VM.
 
 ## 2.9 Existing LSP seams are present
 
 The connected repository contains at least:
 
 ```text
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/src/backend.rs
 ```
 
 The implementation plan intentionally instructs Task 0 to locate the exact current definition/rename/semantic-token/code-action handlers before editing instead of guessing stale filenames.
@@ -258,8 +258,8 @@ The implementation plan contains no benchmark/performance task. It only creates 
 The Part-06 deliverables preserve the Part-05 architecture:
 
 ```text
-phalcom-semantic proves pattern meaning/reachability/exhaustiveness
-phalcom-core executes frozen exact VariantIds and payload slots
+telos-semantic proves pattern meaning/reachability/exhaustiveness
+telos-core executes frozen exact VariantIds and payload slots
 Part 06 tooling reads PatternSpace/MatchResolution/CoverageWitness products
 ```
 

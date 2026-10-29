@@ -16,7 +16,7 @@
 Open-question Q4 asks whether the class hierarchy is mutable at runtime
 (Smalltalk: `Circle.superclass = Shape` is legal) or sealed after definition
 (Wren: no). The question actually bundles **two axes** with very different costs in
-Phalcom's VM:
+Telos's VM:
 
 - **Axis 1 — reopening a class to add or replace methods** (monkeypatching).
 - **Axis 2 — reparenting: changing a class's `superclass` after definition.**
@@ -40,13 +40,13 @@ Two shipped invariants set the costs:
 - **Axis 1 — open.** A class may have methods added or replaced after definition. This
   reuses the ADR-0018 epoch mechanism: the change bumps the override epoch and inline
   caches re-validate. No new machinery.
-  ```phalcom
+  ```telos
   class Circle { area => 0 }
   Circle.define("area") { 3.14 * _r * _r }   // legal; bumps epoch, caches re-check
   ```
 - **Axis 2 — sealed.** A class's `superclass` is fixed at definition. Reassigning it at
   runtime is an error.
-  ```phalcom
+  ```telos
   class Circle < Shape { }
   Circle.superclass = Rectangle              // ERROR: reparenting is sealed
   ```
@@ -74,7 +74,7 @@ Two shipped invariants set the costs:
 ## Alternatives considered
 
 - **Fully sealed (Wren).** Fastest invariants, but loses live method redefinition — a
-  large part of the Smalltalk-lineage feel Phalcom targets. Rejected: Axis 1 is free
+  large part of the Smalltalk-lineage feel Telos targets. Rejected: Axis 1 is free
   here, so there is no reason to forbid it.
 - **Fully mutable (Smalltalk).** Maximal reflective power, but reparenting directly
   contradicts the ADR-0011/0017 fixed-offset design (every reparent walks and rebuilds

@@ -1,11 +1,11 @@
 # 04 — ADT Enum Variants
 
 **Sources:**
-- `phalcom-core/src/adt.rs` — identities, descriptors, `RuntimeAdtRegistry`
-- `phalcom-core/src/heap/adt.rs` — `AdtCaseObject` heap payload
-- `phalcom-core/src/vm/adt.rs` — VM registration and construction
+- `telos-core/src/adt.rs` — identities, descriptors, `RuntimeAdtRegistry`
+- `telos-core/src/heap/adt.rs` — `AdtCaseObject` heap payload
+- `telos-core/src/vm/adt.rs` — VM registration and construction
 
-Phalcom's algebraic data types (`enum`) provide sum types with named variants.
+Telos's algebraic data types (`enum`) provide sum types with named variants.
 Each variant is either a *singleton* (no fields) or a *constructor* (one or
 more fields). This document explains the identity model, the two representation
 strategies, and how pattern matching navigates them.
@@ -14,7 +14,7 @@ strategies, and how pattern matching navigates them.
 
 ## Source syntax
 
-```phalcom
+```telos
 enum Option<T> {
   Some(value: T)
   None
@@ -45,7 +45,7 @@ A fundamental design invariant is that static, VM, and physical identities are
 three separate types that must never be confused:
 
 ```
-Static (phalcom-semantic)      →  VariantId
+Static (telos-semantic)      →  VariantId
 VM-local runtime               →  RuntimeVariantId
 Physical discriminant          →  CaseDiscriminant
 ```
@@ -94,7 +94,7 @@ representation is a `ConflictingEnumRegistration` error.
 
 ```rust
 pub struct RuntimeVariantDescriptor {
-    pub semantic_id:   VariantId,            // static identity from phalcom-semantic
+    pub semantic_id:   VariantId,            // static identity from telos-semantic
     pub runtime_id:    RuntimeVariantId,     // VM-local identity
     pub enum_id:       RuntimeEnumId,        // parent enum
     pub discriminant:  CaseDiscriminant,     // dense physical index within the enum
@@ -138,7 +138,7 @@ enum Option<T> { Some(value: T) }
 A constructor variant allocates an `AdtCaseObject` on the heap:
 
 ```rust
-// phalcom-core/src/heap/adt.rs
+// telos-core/src/heap/adt.rs
 pub struct AdtCaseObject {
     pub variant: RuntimeVariantId,  // which variant this instance is
     pub storage: ProductStorage,    // packed field values
@@ -154,7 +154,7 @@ The calling `Value` is `Value::obj(obj_ref)` with tag `Obj`.
 Core `Option<T>` uses neither `AdtSingleton` nor `AdtCaseObject`. Instead it
 exploits the `some_depth` field in `Value`:
 
-| Phalcom value | Representation |
+| Telos value | Representation |
 |---|---|
 | `Option.None` | `Value::none()` — tag `None`, depth 0 |
 | `Option.Some(x)` | `x.with_some_depth(x.some_depth_raw() + 1)` |

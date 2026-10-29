@@ -159,7 +159,7 @@ Required qualities:
 
 Diagnostics requirements:
 
-- reuse `phalcom-diagnostics`;
+- reuse `telos-diagnostics`;
 - stable diagnostic codes;
 - semantic roles aligned with current traceback/diagnostic design;
 - source snippets where applicable;

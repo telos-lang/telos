@@ -4,7 +4,7 @@
 
 - Program/checkpoint/plan: `COLL006.C1.P6`
 - Gate: T3–T5 native registration / G3–G5
-- Repository/branch: `aureat/phalcom-lang`, `feat/telos-collection-upgrade`
+- Repository/branch: `aureat/telos-lang`, `feat/telos-collection-upgrade`
 - Reviewed base revision: `ffa2ab96578acf2f176aa2ddbd31e655590c7d29`
 - Architectural ruling: received from the user on 2026-10-11
 - Disposition: **Accepted as TDR-0092 on 2026-10-11; implementation may resume within the exact 29-binding inventory.**
@@ -120,7 +120,7 @@ The amendment authorizes native mechanisms, not alternative collection
 semantics.
 
 - Keyed operations continue through the shared
-  `phalcom-core/src/primitive/ordered_hash.rs` authority.
+  `telos-core/src/primitive/ordered_hash.rs` authority.
 - User `hash` and `==` remain ordinary Telos dispatches. Preserve numeric
   SameValueZero, mutable-key rejection, callback reentrancy protection, and
   error-safe lock release.
@@ -148,8 +148,8 @@ the registered module catalog alone does not close that source requirement.
 ### 5.1 Generated native-surface catalog
 
 The canonical machine-readable descriptor inventory is generated at
-`phalcom-native-surface/src/generated.rs` from authored native declarations by
-`phalcom-native-surface-gen`.
+`telos-native-surface/src/generated.rs` from authored native declarations by
+`telos-native-surface-gen`.
 
 At the architect's checked committed revision, the catalog contains 429
 records. Adding exactly the 29 approved bindings yields an expected final
@@ -163,7 +163,7 @@ partial draft state and is not a final or accepted count.
 
 ### 5.2 Legacy executable floor audit
 
-`phalcom-core/tests/core/object_model/invariants.rs::floor_census_matches_installed_bindings`
+`telos-core/tests/core/object_model/invariants.rs::floor_census_matches_installed_bindings`
 is a useful, explicitly enumerated **partial runtime audit**. At the reviewed
 base revision it asserts 239 expected/live bindings, but omits several current
 native owners, including Vector, Slice, and Buffer. Do not describe 239 as the
@@ -206,7 +206,7 @@ Before G3–G5 pass, P6 must:
 | Gate | Required evidence |
 |---|---|
 | Declaration generation | Exact 29 approved declarations; no removed selector remains registered |
-| Generated catalog | `cargo run -p phalcom-native-surface-gen -- --check` passes; expected count reconciled to baseline 429 and final 458 |
+| Generated catalog | `cargo run -p telos-native-surface-gen -- --check` passes; expected count reconciled to baseline 429 and final 458 |
 | Registration parity | The three P6 owners and selectors match generated descriptors and runtime registration |
 | Legacy floor audit | Three P6 owners and all approved selectors are enumerated; audit is explicitly labeled partial |
 | MutableBag | Exact count arithmetic, duplicates, saturating removal, reentrancy, GC |

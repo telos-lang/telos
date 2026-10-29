@@ -13,7 +13,7 @@ depends_on:
   - LANG007.C2
 follows: LANG007.C3.P2
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 60a27f79d69aa3e79c22e3d19df221466c7db920
 prepared: 2026-09-22
@@ -102,7 +102,7 @@ This plan was prepared while the repository was still at a **partial P1** revisi
 Planning baseline:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   60a27f79d69aa3e79c22e3d19df221466c7db920
 subject:    feat(semantic): type data foundation
@@ -188,7 +188,7 @@ P3 is the terminal planned checkpoint work unit. It is successful only when the 
 
 The endpoint includes declarations equivalent to:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -201,7 +201,7 @@ intrinsic data Record<R: RecordRow>
 
 and structural members equivalent to:
 
-```phalcom
+```telos
 impl Tuple<***Es> {
     intrinsic type Entries: TupleEntries
     intrinsic type Positionals: TypePack
@@ -230,7 +230,7 @@ Final P3 language acceptance is:
 ```text
 data       canonical runtime Product/Sum declaration keyword
 type data  canonical TypeOnly static-domain form
-enum       not an accepted Phalcom declaration form
+enum       not an accepted Telos declaration form
 ```
 
 Private Rust/runtime names such as `EnumInfo`, `VariantId`, `enum_decl.rs`, or ADT implementation terminology may remain when they are implementation details and do not preserve a second source-language category.
@@ -258,7 +258,7 @@ P3 must **not** infer `RELEASE_COMPLETE` from checkpoint closure. Release-streng
 Prepared from the P3 requirements analysis produced against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   60a27f79d69aa3e79c22e3d19df221466c7db920
 subject:    feat(semantic): type data foundation
@@ -305,7 +305,7 @@ These are execution-time facts. Do not copy the planning baseline into the walkt
 The requirements audit at `60a27f79...` found, among other things:
 
 - canonical Universe still used `native enum` for `Option`, `Result`, and `Ordering`;
-- additional active `.ph` source still used `enum`;
+- additional active `.telos` source still used `enum`;
 - `Unit`, `Tuple`, and `Record` were source-anchored as native classes rather than `intrinsic data`;
 - `Tuple` exposed `Positionals`, `Labeled`, `At`, and `Map`, but not `Entries`;
 - `TupleEntries` was not yet a live canonical Universe source declaration;
@@ -325,47 +325,47 @@ These are migration indicators, not permission to assume the completed-P2 tree s
 P3 is expected to touch some or all of:
 
 ```text
-phalcom-ast/
-phalcom-modules/
-phalcom-semantic/
-phalcom-type-meta/
-phalcom-core/
-phalcom-lsp/
-tools/vsphalcom/
+telos-ast/
+telos-modules/
+telos-semantic/
+telos-type-meta/
+telos-core/
+telos-lsp/
+tools/vstelos/
 docs/specs/
 docs/implementation/LANG007/
-Universe/first-party .ph source and active test/example fixtures
+Universe/first-party .telos source and active test/example fixtures
 ```
 
 Known likely front-end retirement paths include:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/error.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/error.rs
 
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 Known likely semantic/tooling paths include:
 
 ```text
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/source_index/**
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/declarations.rs
 
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/backend.rs
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 
@@ -415,9 +415,9 @@ docs/specs/structural-products.md
 docs/specs/universe.md
 live GADT/pattern/exact-case owning specs
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
-phalcom-lsp test conventions/readme if present
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
+telos-lsp test conventions/readme if present
 VS Code extension test conventions if present
 ```
 
@@ -441,7 +441,7 @@ type data
     shape/domain = nominal static algebra or compiler intrinsic structural facade
 
 implementation provenance
-    Phalcom | Native | Intrinsic | ...
+    Telos | Native | Intrinsic | ...
 
 ownership
     module | associated nominal owner
@@ -517,7 +517,7 @@ The source declaration identity, structural type identity, and runtime dispatch 
 
 P3 must support declaration-only forms such as:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic data Tuple<***Es>
 ```
@@ -670,7 +670,7 @@ If any item is false, P3 stops. Do not implement the missing semantic substrate 
 | associated namespace | `AssociatedSurface` | remains sole collision/lookup authority |
 | associated domain specialization | declaration + canonical owner environment | no formatted owner strings |
 | source semantic identity | source index target/reference products | powers LSP/tooling |
-| metadata | `phalcom-type-meta` stable graph | no raw local IDs |
+| metadata | `telos-type-meta` stable graph | no raw local IDs |
 | incremental | semantic DB/fingerprints | dependency-directed parity |
 | runtime ADT/GADT | existing exact-case/variant machinery | preserve behavior/identity |
 | native Universe census | source/runtime descriptor authority | generalized, not weakened |
@@ -770,7 +770,7 @@ The registry is a binding table, not a second type store, kind registry, row sto
 
 Resolve source declarations:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -794,7 +794,7 @@ Do not allocate nominal `StaticDomainId`s for those four structural builtins mer
 
 Add canonical source/member identity for:
 
-```phalcom
+```telos
 Tuple::Entries
 ```
 
@@ -872,7 +872,7 @@ Representation-bearing source declarations remain declaration syntax; behavior b
 
 Expected source organization:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 
 impl Tuple<***Es> {
@@ -882,7 +882,7 @@ impl Tuple<***Es> {
     intrinsic type At<I: Int>: Type
     intrinsic type Map<F: Type -> Type>: Type
 
-    // existing native/runtime and Phalcom behavior
+    // existing native/runtime and Telos behavior
 }
 ```
 
@@ -960,7 +960,7 @@ Do not change `native` to `intrinsic` merely because runtime behavior is host-su
 
 ### 7.12 Active-source migration
 
-Perform a syntax-aware census of active repository-owned Phalcom source and migrate every active `enum` declaration to canonical `data` before parser retirement.
+Perform a syntax-aware census of active repository-owned Telos source and migrate every active `enum` declaration to canonical `data` before parser retirement.
 
 Migration categories:
 
@@ -971,7 +971,7 @@ C. active test fixtures
 D. editor golden fixtures
 E. benchmarks/first-party sample packages
 F. active authoritative specs/docs
-G. embedded, generated, or self-hosted Phalcom source
+G. embedded, generated, or self-hosted Telos source
 H. intentional negative fixtures
 ```
 
@@ -995,7 +995,7 @@ is historical or negative.
 Before T7 parser retirement, prove:
 
 ```text
-no active repository-owned .ph source requires enum declaration syntax
+no active repository-owned .telos source requires enum declaration syntax
 ```
 
 except deliberately negative fixtures that prove rejection.
@@ -1055,7 +1055,7 @@ type data
 cases/constructors
 ```
 
-If `Token::Enum` is retired, `enum` must not remain highlighted as a current Phalcom keyword.
+If `Token::Enum` is retired, `enum` must not remain highlighted as a current Telos keyword.
 
 User-visible grammar scope descriptions should prefer data/case terminology. Private legacy scope names may remain only when extension compatibility materially requires them.
 
@@ -1243,7 +1243,7 @@ P3 does not own:
 | runtime class relations | canonical Universe/runtime tables | compiler/runtime/reflection | source-inferred replacement relation |
 | runtime ADT/case identity | existing algebraic/variant semantic authority | compiler/runtime/LSP | keyword-derived second identity |
 | source references | semantic source index | LSP rename/refs/definition | text-search resolver |
-| stable metadata identity | `phalcom-type-meta` structural graph | imports/incremental | rendered strings/raw store IDs |
+| stable metadata identity | `telos-type-meta` structural graph | imports/incremental | rendered strings/raw store IDs |
 | enum final language status | lexer/parser/spec | diagnostics/editor | semantic compatibility backdoor |
 | checkpoint state | `LANG007.C3-CHECKPOINT.md` | all plans/agents | plan-specific competing state file |
 
@@ -1324,15 +1324,15 @@ Do not opportunistically fold unrelated source-modernization work into the check
 Likely:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/error.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 Reason: bodiless intrinsic facade syntax if still incomplete, final enum retirement, rejection diagnostics, and final keyword classification.
@@ -1342,11 +1342,11 @@ Reason: bodiless intrinsic facade syntax if still incomplete, final enum retirem
 Likely:
 
 ```text
-phalcom-semantic/src/types/**
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/types/**
+telos-semantic/src/declarations.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/source_index/**
+telos-semantic/src/semantic_shard.rs
 intrinsic/type-member normalization paths
 associated target/reference paths where needed
 ```
@@ -1360,9 +1360,9 @@ Expected semantic changes should be narrow. A large new `TypeStore` representati
 Likely:
 
 ```text
-phalcom-type-meta/**
-phalcom-modules/**
-phalcom-semantic metadata/import/incremental paths
+telos-type-meta/**
+telos-modules/**
+telos-semantic metadata/import/incremental paths
 ```
 
 only if facade/source identity or stable source categories require explicit persistence changes.
@@ -1372,7 +1372,7 @@ only if facade/source identity or stable source categories require explicit pers
 Likely:
 
 ```text
-phalcom-core/src/native/source.rs
+telos-core/src/native/source.rs
 Universe source/catalog modules
 runtime class-relation tables
 source/native descriptor generation/census
@@ -1386,14 +1386,14 @@ Runtime object-layout code should usually not need redesign.
 Likely:
 
 ```text
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
 references/definition handlers or shared target resolver
 new/updated rename tests
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 
@@ -1402,9 +1402,9 @@ editor golden fixtures
 Migration categories:
 
 ```text
-canonical Universe .ph source
+canonical Universe .telos source
 active examples
-active test fixture .ph files
+active test fixture .telos files
 editor golden examples
 benchmarks/sample packages that are compatibility fixtures
 generated/embedded source fixtures owned by repository
@@ -1495,7 +1495,7 @@ Mechanical flexibility never authorizes a second semantic source of truth.
 | `CompleteTypePack` remains canonical complete-entry domain | TypeStore/kind/projectors | STOP AND CONSULT if redesigned |
 | `project_complete` or equivalent exists | projection/type-member code | mechanically adapt name; consult if semantics absent |
 | Unit/Tuple/Record canonical identities still match planning assumptions | TypeStore + Universe/runtime | adapt mechanics; consult on identity change |
-| native source census still exists | phalcom-core/native source index | adapt mechanics; consult if ownership replaced |
+| native source census still exists | telos-core/native source index | adapt mechanics; consult if ownership replaced |
 | source index exposes canonical target/reference identities | source_index + P2 handoff | STOP if missing due to P2 gap |
 | LSP can retrieve compiler targets/references | backend/handlers | adapt mechanics; consult if a second resolver seems necessary |
 | active `enum` source remains finite/censusable | syntax-aware search | record exact manifest; consult if generated external source complicates acceptance |
@@ -1611,7 +1611,7 @@ Never rerun an unchanged failing test unless something relevant to the failure c
 | CV-10 | bootstrap isolation | INV-11,29 | static facade alone does not execute extra Universe units |
 | CV-11 | Option migration | INV-19,20 | identity/runtime exactness under `data` |
 | CV-12 | Result/Ordering migration | INV-19,20 | identity/runtime exactness under `data` |
-| CV-13 | active enum census | INV-21,22 | zero active positive `.ph` enum declarations before retirement |
+| CV-13 | active enum census | INV-21,22 | zero active positive `.telos` enum declarations before retirement |
 | CV-14 | ADT/GADT preservation | INV-19,20 | exact-case/refinement/exhaustiveness/conformance suites |
 | CV-15 | final enum rejection | INV-21,22 | parser/lexer final behavior + negative fixtures |
 | CV-16 | P2 static application | INV-02–06 | representative heterogeneous/static inference regressions |
@@ -1642,10 +1642,10 @@ Use only discriminating feedback for the task being implemented.
 Typical T0/T1 commands:
 
 ```sh
-cargo test -p phalcom-ast <specific filter>
-cargo test -p phalcom-semantic --test semantic -- <specific filter>
-cargo test -p phalcom-core <specific filter>
-cargo test -p phalcom-lsp <specific filter>
+cargo test -p telos-ast <specific filter>
+cargo test -p telos-semantic --test semantic -- <specific filter>
+cargo test -p telos-core <specific filter>
+cargo test -p telos-lsp <specific filter>
 ```
 
 Adapt exact test binary/filter syntax to the completed-P2 tree.
@@ -1688,10 +1688,10 @@ A repository-preferred equivalent `cargo check --workspace --all-targets` may re
 Mandatory checkpoint-specific breadth includes at least:
 
 ```text
-phalcom-ast full crate tests
-phalcom-type-meta full crate tests
+telos-ast full crate tests
+telos-type-meta full crate tests
 
-phalcom-semantic:
+telos-semantic:
     algebraic/data suites
     type model/type members/static application
     inference/substitution
@@ -1700,7 +1700,7 @@ phalcom-semantic:
     source index
     incremental
 
-phalcom-core:
+telos-core:
     Universe source/native census
     algebraic-data runtime
     native ADT runtime
@@ -1708,7 +1708,7 @@ phalcom-core:
     Tuple/Record/Unit
     relevant language corpus
 
-phalcom-lsp:
+telos-lsp:
     full crate tests + C3-specific requests
 
 VS Code extension:
@@ -1787,7 +1787,7 @@ actual baseline failures
 exact Universe paths for TypePack/LabeledTypePack/TupleEntries/RecordRow
 exact Unit/Tuple/Record source anchors
 exact Option/Result/Ordering source anchors
-exact active `.ph` enum declaration census
+exact active `.telos` enum declaration census
 exact source-index declaration/target categories
 exact LSP request registration/test locations
 exact VS Code grammar/test lane
@@ -1807,10 +1807,10 @@ LANG007.C3-CHECKPOINT.md
 LANG007.C3-GUIDANCE.md
 TypeStore/kind/static application symbols named by P2 handoff
 source_index target/reference model
-phalcom-core native/Universe source census
+telos-core native/Universe source census
 Universe package/source catalog
-phalcom-lsp backend/request registrations/tests
-tools/vsphalcom grammar/tests
+telos-lsp backend/request registrations/tests
+tools/vstelos grammar/tests
 docs/specs/README.md
 ```
 
@@ -1826,7 +1826,7 @@ PROGRAM.md / STATUS.md only as needed to mark P3 active and P2 completed truthfu
 1. Run `git status --short` and record HEAD.
 2. Read P2 handoff first; verify live symbols instead of re-deriving P2 architecture.
 3. Check every §6.1 item against live code and focused predecessor evidence.
-4. Perform syntax-aware census for active Phalcom `enum` declarations. Partition results into A–H categories from §7.12.
+4. Perform syntax-aware census for active Telos `enum` declarations. Partition results into A–H categories from §7.12.
 5. Identify canonical Universe module placement candidates for structural static facades. Prefer existing structural modules; do not invent synthetic aggregate source documents.
 6. Locate source/native/runtime census and bootstrap measurement hooks.
 7. Confirm current LSP semantic target/reference APIs and whether rename methods are already partially present.
@@ -1904,7 +1904,7 @@ Expose `TypePack`, `LabeledTypePack`, `TupleEntries`, and `RecordRow` through ca
 
 ### Produces
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -1927,12 +1927,12 @@ without allocating nominal structural-builtin `StaticDomainId`s.
 **Read/modify as live paths require:**
 
 ```text
-phalcom-ast parser/AST only if bodiless intrinsic declarations are still incomplete
-phalcom-semantic algebraic declaration/intrinsic registration
-phalcom-semantic kind/domain resolver
-phalcom-semantic source index
+telos-ast parser/AST only if bodiless intrinsic declarations are still incomplete
+telos-semantic algebraic declaration/intrinsic registration
+telos-semantic kind/domain resolver
+telos-semantic source index
 Universe source/catalog files selected by T1
-phalcom-core native source census/bootstrap-root classification when declaration phase affects it
+telos-core native source census/bootstrap-root classification when declaration phase affects it
 relevant semantic/parser/core tests
 ```
 
@@ -2041,7 +2041,7 @@ AssociatedSurface/source-index identity
 
 A canonical intrinsic member equivalent to:
 
-```phalcom
+```telos
 intrinsic type Entries: TupleEntries
 ```
 
@@ -2066,7 +2066,7 @@ where owned by the completed language surface.
 **Read/modify:**
 
 ```text
-phalcom-semantic type-member definitions/normalization
+telos-semantic type-member definitions/normalization
 Tuple structural projection helpers
 AssociatedSurface/intrinsic member registration
 source index member targets
@@ -2098,7 +2098,7 @@ focused type-member/pack tests
 
 Add CV-04/CV-05 cases for:
 
-```phalcom
+```telos
 (Int, String, name: Symbol)
 ```
 
@@ -2177,7 +2177,7 @@ existing native/member implementations
 
 Source surfaces equivalent to:
 
-```phalcom
+```telos
 intrinsic data Unit()
 
 intrinsic data Tuple<***Es>
@@ -2194,12 +2194,12 @@ with existing runtime/member behavior preserved.
 **Read/modify according to T1 manifest:**
 
 ```text
-canonical Universe Unit/Tuple/Record .ph source
+canonical Universe Unit/Tuple/Record .telos source
 Universe package catalog/exposure if module placement changes
-phalcom-core native/source census
+telos-core native/source census
 runtime UniverseKey/class relation tables
 compiler declaration dispatch for intrinsic runtime data anchors
-phalcom-semantic structural type/declaration association
+telos-semantic structural type/declaration association
 source index / reflection descriptor code
 Tuple/Record/Unit runtime tests
 ```
@@ -2211,7 +2211,7 @@ Tuple/Record/Unit runtime tests
 3. Bind `Unit` source declaration to existing canonical Unit type/runtime authority.
 4. Bind `Tuple` source declaration to existing structural tuple type family and runtime Tuple class.
 5. Bind `Record` source declaration to existing `TypeData::Record(RecordRowId)` and runtime Record class.
-6. Move behavior from class bodies to `impl` blocks when required by final grammar, retaining native/Phalcom implementation provenance per member.
+6. Move behavior from class bodies to `impl` blocks when required by final grammar, retaining native/Telos implementation provenance per member.
 7. Preserve runtime hierarchy (`Tuple -> Collection`, `Unit -> Object`, `Record -> Object`, or live equivalents) through canonical platform metadata rather than fabricating source superclass syntax.
 8. Adapt source/native census so moved native members remain associated with their canonical source owner.
 9. Ensure TypeOnly structural domains from T2 do not leak into runtime census.
@@ -2288,7 +2288,7 @@ Record intrinsic runtime structural facade invariants after G4.
 
 ### Purpose
 
-Move canonical Universe closed sums and all active repository-owned positive Phalcom source off legacy `enum` spelling while preserving the mature runtime ADT/GADT/exact-case semantic identity and leaving compatibility parsing temporarily available until the census is clean.
+Move canonical Universe closed sums and all active repository-owned positive Telos source off legacy `enum` spelling while preserving the mature runtime ADT/GADT/exact-case semantic identity and leaving compatibility parsing temporarily available until the census is clean.
 
 ### Preconditions
 
@@ -2307,7 +2307,7 @@ Move canonical Universe closed sums and all active repository-owned positive Pha
 
 ```text
 canonical Universe Option/Result/Ordering declared with data
-all active positive first-party .ph enum declarations migrated to data
+all active positive first-party .telos enum declarations migrated to data
 explicit negative fixtures separated from positive corpus
 zero positive active enum declarations before T7
 ```
@@ -2332,7 +2332,7 @@ ADT/GADT tests
 1. Migrate `Option`, `Result`, `Ordering` first and run focused identity/runtime tests.
 2. Preserve `native` implementation origin where runtime/native behavior remains host-supplied.
 3. Preserve declaration/module/case/selector/exact-case/associated-family identities.
-4. Migrate remaining active positive first-party `.ph` source category by category.
+4. Migrate remaining active positive first-party `.telos` source category by category.
 5. Do not alter case payload semantics, GADT result clauses, visibility, requirements/defaults, or impl/conformance behavior merely because the keyword changes.
 6. Convert fixtures intentionally testing old syntax into clearly negative/migration fixtures; do not silently delete coverage.
 7. Re-run a syntax-aware active-source census and record zero remaining positive enum declarations.
@@ -2380,18 +2380,18 @@ Final enum rejection tests (T7), full LSP/editor, final workspace build.
 ```text
 [x] Option/Result/Ordering use canonical data source syntax
 [x] their semantic/runtime identities are preserved
-[x] all active positive first-party .ph enum declarations are migrated
+[x] all active positive first-party .telos enum declarations are migrated
 [x] mature ADT/GADT behavior remains green
-[x] only explicit negative/historical/non-Phalcom uses of "enum" remain
+[x] only explicit negative/historical/non-Telos uses of "enum" remain
 ```
 
-Category G census disposition: `examples/phalcom_parser.ph` and
-`examples/phalcom-parser/` are explicitly labeled design/implementation
+Category G census disposition: `examples/telos_parser.telos` and
+`examples/telos-parser/` are explicitly labeled design/implementation
 drafts, are not referenced by a workspace/package/test entrypoint, and are not
 active compiler or language-corpus inputs. Their internal enum-oriented
 sketches are retained as historical design material; they do not define the
-current source grammar. The only other `.ph` match is the editor highlighting
-fixture comment. The final source scan found no positive `.ph` enum declaration
+current source grammar. The only other `.telos` match is the editor highlighting
+fixture comment. The final source scan found no positive `.telos` enum declaration
 forms. The P3 census manifest in the checkpoint records this treatment.
 
 ### Local STOP / CONSULT triggers
@@ -2463,19 +2463,19 @@ workspace symbols where supported
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/source_index/**
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/declarations.rs
 
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
 shared definition/reference target helpers
 LSP test modules
 
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
 editor golden fixtures/tests
 ```
 
@@ -2586,7 +2586,7 @@ Record source-index final category model and rename architecture after G6.
 
 ### Purpose
 
-Remove the temporary legacy Phalcom `enum` declaration compatibility route, convert former positive compatibility tests into rejection/non-keyword tests, and align diagnostics/tokens/tooling with the final language rule.
+Remove the temporary legacy Telos `enum` declaration compatibility route, convert former positive compatibility tests into rejection/non-keyword tests, and align diagnostics/tokens/tooling with the final language rule.
 
 ### Preconditions
 
@@ -2622,15 +2622,15 @@ If the authoritative lexical spec explicitly retains `enum` as a reserved obsole
 **Modify likely:**
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/error.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/parser.rs
 semantic token classification
 VS Code grammar if any final enum keyword rule remains
 active negative fixtures
@@ -2672,7 +2672,7 @@ semantic tokens/grammar no longer advertise enum keyword
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 plus focused semantic parser/algebraic suites affected by the token/AST removal and the smallest corpus parse gate.
@@ -2913,7 +2913,7 @@ case visibility
 
 Use representative source such as:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -2943,7 +2943,7 @@ symbolic preservation
 
 Use representative:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -3046,8 +3046,8 @@ At certification run:
 ```sh
 cargo fmt --all -- --check
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
-cargo test -p phalcom-ast
-cargo test -p phalcom-type-meta
+cargo test -p telos-ast
+cargo test -p telos-type-meta
 ```
 
 Run the completed-P2 repository's exact C3-relevant semantic/core/LSP test binaries/suites established by T1 and prior tasks. Prefer explicit suite/filter commands recorded in the walkthrough.
@@ -3090,7 +3090,7 @@ T1-T8 implementation and T9/G9-G11 certification are complete at
 recorded in `LANG007.C3-CHECKPOINT.md`.
 
 Passing current evidence includes the workspace/all-target build, the
-`phalcom-type-meta` schema suite, source-index static-domain publication, LSP
+`telos-type-meta` schema suite, source-index static-domain publication, LSP
 semantic rename/navigation, migrated ADT matching, metadata round-trip,
 import/incremental cold parity, TypeOnly runtime rejection, VS Code e2e (11
 passing with `target/debug` on PATH), Unit runtime-class reuse, and the repaired
@@ -3359,7 +3359,7 @@ TypeOnly facades absent from runtime descriptor census
 bootstrap counts acceptable
 ```
 
-Run focused semantic + phalcom-core structural/native census tests.
+Run focused semantic + telos-core structural/native census tests.
 
 ---
 
@@ -3371,7 +3371,7 @@ Required:
 
 ```text
 Option/Result/Ordering migrated
-all active positive .ph enum declarations migrated
+all active positive .telos enum declarations migrated
 DeclarationId/case/selector/exact-case/native identity preserved
 ADT/GADT/exhaustiveness/refinement/conformance focused suites pass
 positive active-source enum census == 0
@@ -3397,7 +3397,7 @@ semantic tokens and TextMate grammar reflect final syntax
 TupleEntries/Tuple::Entries are navigable/toolable
 ```
 
-Run focused source-index + full relevant phalcom-lsp tests + maintained grammar lane.
+Run focused source-index + full relevant telos-lsp tests + maintained grammar lane.
 
 ---
 
@@ -3408,7 +3408,7 @@ Run focused source-index + full relevant phalcom-lsp tests + maintained grammar 
 Run:
 
 ```sh
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 plus focused semantic algebraic/parser tests and active-source census.
@@ -3452,7 +3452,7 @@ Run documentation/link checks if maintained and targeted contradiction searches 
 Required:
 
 ```text
-phalcom-type-meta full crate tests pass
+telos-type-meta full crate tests pass
 metadata round-trip for C3 terms/domains/sources
 TupleEntries uses CompleteTypePack encoding
 cross-module static/associated/intrinsic source references preserve identity
@@ -3492,8 +3492,8 @@ Run:
 ```sh
 cargo fmt --all -- --check
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
-cargo test -p phalcom-ast
-cargo test -p phalcom-type-meta
+cargo test -p telos-ast
+cargo test -p telos-type-meta
 ```
 
 plus the exact semantic/core/LSP/editor suites accumulated in G2–G10.
@@ -3839,7 +3839,7 @@ P3 may be marked complete only when all are true:
 [x] Result migrated to data with identity preserved
 [x] Ordering migrated to data with identity preserved
 [x] all active positive Universe enums migrated
-[x] all active first-party positive .ph enums migrated
+[x] all active first-party positive .telos enums migrated
 [x] exact-case/GADT behavior preserved
 ```
 

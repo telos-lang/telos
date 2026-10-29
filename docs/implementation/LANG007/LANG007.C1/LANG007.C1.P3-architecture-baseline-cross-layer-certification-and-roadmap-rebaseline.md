@@ -12,7 +12,7 @@ depends_on:
   - LANG007.C1.P2 COMPLETE / IMPLEMENTED / FOCUSED_TESTED
 follows: LANG007.C1.P2
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_revision: 6551576035a6e55718497c457fac6073b322d599
 planning_revision_subject: "feat(lang007): implement P2 authoritative specification and intrinsic keyword convergence"
@@ -131,7 +131,7 @@ P3 does **not** require workspace-wide `RELEASE_COMPLETE` certification.
 Prepared against:
 
 ```text
-repository:        aureat/phalcom-lang
+repository:        aureat/telos-lang
 branch:            main
 revision:          6551576035a6e55718497c457fac6073b322d599
 revision subject:  feat(lang007): implement P2 authoritative specification and intrinsic keyword convergence
@@ -178,7 +178,7 @@ P1/P2 establish:
 ### 3.3 Evidence gaps found during P3 planning
 
 1. `foundations/type_members.rs` is the principal focused structural-member suite, but there is no dedicated P3 closure fixture spanning the whole vertical.
-2. `phalcom-semantic/tests/semantic/incremental/` currently has no dedicated LANG007/type-member incremental suite.
+2. `telos-semantic/tests/semantic/incremental/` currently has no dedicated LANG007/type-member incremental suite.
 3. metadata/type-meta coverage exists generally, but planning search did not establish a C1-specific cross-module/persistence discriminator for type-member structural terms.
 4. source-index infrastructure is rich, but planning search did not expose a dedicated `SemanticTargetId::TypeMember` symbol; P3 must verify the **actual** canonical target representation and prove alias/domain identity contracts instead of assuming an enum shape.
 5. the original LANG007 roadmap assumed much of C1 implementation would happen later in C2–C6. Live `PROGRAM.md` now leaves future checkpoint allocation open. P3 must re-baseline from the as-built C1 state.
@@ -254,49 +254,49 @@ P3 should not perform another broad specification rewrite. These are read author
 Expected live owners:
 
 ```text
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/row_solver.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/identity.rs
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/record.ph
-phalcom-core/src/compiler/
-phalcom-core/src/native/
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/row_solver.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/source_index/
+telos-semantic/src/identity.rs
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/record.telos
+telos-core/src/compiler/
+telos-core/src/native/
 ```
 
 ### 4.6 Existing focused tests
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_members.rs
-phalcom-semantic/tests/semantic/foundations/type_annotations.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/foundations/substitution.rs
-phalcom-semantic/tests/semantic/foundations/record_row_inference.rs
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/integration/workspace.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
-phalcom-semantic/tests/semantic/incremental/product_stability.rs
-phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs
-phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/foundations/type_annotations.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/substitution.rs
+telos-semantic/tests/semantic/foundations/record_row_inference.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/workspace.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
+telos-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/incremental/product_stability.rs
+telos-semantic/tests/semantic/incremental/recomputation_metrics.rs
+telos-semantic/tests/semantic/incremental/type_store_revisions.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
 ```
 
 ## 5. Normative authority
@@ -347,7 +347,7 @@ trait const generics
 GATs
 parameterized trait-associated members
 open user type families
-arbitrary compile-time Phalcom execution
+arbitrary compile-time Telos execution
 const arithmetic
 pack concatenation/split solving
 variadic callable inference/lowering
@@ -677,10 +677,10 @@ historical docs migration
 If live conventions fit:
 
 ```text
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
-phalcom-semantic/tests/semantic/incremental/type_members.rs
-phalcom-semantic/tests/semantic/integration/mod.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/incremental/type_members.rs
+telos-semantic/tests/semantic/integration/mod.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 Reuse existing files instead if clearer:
@@ -700,12 +700,12 @@ capabilities/traits.rs
 Only if a P3 test exposes an accepted-invariant defect:
 
 ```text
-phalcom-semantic/src/types/
-phalcom-semantic/src/checker/
-phalcom-semantic/src/metadata/
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/identity.rs
-phalcom-type-meta/src/
+telos-semantic/src/types/
+telos-semantic/src/checker/
+telos-semantic/src/metadata/
+telos-semantic/src/source_index/
+telos-semantic/src/identity.rs
+telos-type-meta/src/
 ```
 
 ### 11.3 Lifecycle/program records
@@ -898,28 +898,28 @@ T5 workspace/release certification — deferred unless policy requires
 Adapt exact filters to live test names:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic foundations::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic foundations::type_members
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic foundations::type_annotations
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic foundations::type_annotations
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic foundations::record_row_inference
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic foundations::record_row_inference
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic foundations::generic_application
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic foundations::generic_application
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic integration::metadata
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic integration::metadata
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic integration::native_conformance
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic integration::type_member_closure
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic integration::type_member_closure
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p phalcom-semantic --test semantic incremental::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test   -p telos-semantic --test semantic incremental::type_members
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 
 cargo fmt --all -- --check
 git diff --check
@@ -1070,7 +1070,7 @@ If a smoke is useful to validate the live target/filter:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic foundations::type_members
+  -p telos-semantic --test semantic foundations::type_members
 ```
 
 ### Tests explicitly deferred
@@ -1206,17 +1206,17 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic foundations::type_members
+  -p telos-semantic --test semantic foundations::type_members
 ```
 
 Then inspect canonical-owner searches:
 
 ```sh
 rg -n 'TypeMemberId|TypeMemberSignature|lookup_intrinsic_type_operation' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n 'TypePack|LabeledTypePack|TypeMemberProjection' \
-  phalcom-semantic/src/types phalcom-type-meta/src
+  telos-semantic/src/types telos-type-meta/src
 ```
 
 Expected:
@@ -1275,8 +1275,8 @@ trait-associated same-spelled member
 Preferred new test module:
 
 ```text
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
-phalcom-semantic/tests/semantic/integration/mod.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/integration/mod.rs
 ```
 
 Reuse `integration/source_index.rs` if clearer.
@@ -1284,9 +1284,9 @@ Reuse `integration/source_index.rs` if clearer.
 Potential bounded production correction only if a real accepted-invariant defect is exposed:
 
 ```text
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/types/type_member.rs
+telos-semantic/src/source_index/
+telos-semantic/src/identity.rs
+telos-semantic/src/types/type_member.rs
 ```
 
 ### Required implementation shape
@@ -1295,7 +1295,7 @@ phalcom-semantic/src/types/type_member.rs
 
 Construct both accepted presentations if live source support permits:
 
-```phalcom
+```telos
 T[I]
 T::At<I>
 ```
@@ -1337,7 +1337,7 @@ Run exact new tests only, then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic foundations::type_members
+  -p telos-semantic --test semantic foundations::type_members
 ```
 
 ### Tests explicitly deferred
@@ -1414,17 +1414,17 @@ P3 discovers/certifies the architecture P1 established; it does not choose by pr
 Likely tests:
 
 ```text
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
-phalcom-semantic/tests/semantic/integration/workspace.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/integration/workspace.rs
 ```
 
 Potential bounded production correction:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/validate.rs
 ```
 
 ### Required implementation shape
@@ -1488,10 +1488,10 @@ Exact new metadata/cross-module test, then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic integration::metadata
+  -p telos-semantic --test semantic integration::metadata
 ```
 
-Run `cargo test -p phalcom-type-meta` only if type-meta production code changed or there is a directly relevant focused target.
+Run `cargo test -p telos-type-meta` only if type-meta production code changed or there is a directly relevant focused target.
 
 ### Acceptance
 
@@ -1549,8 +1549,8 @@ A dedicated incremental module or equivalent focused coverage.
 Preferred:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/type_members.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/incremental/type_members.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 Reuse:
@@ -1565,8 +1565,8 @@ incremental/type_store_revisions.rs
 Potential correction only if a C1-owned invalidation bug is exposed:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/
+telos-semantic/src/session.rs
+telos-semantic/src/db/
 semantic query/dependency code
 ```
 
@@ -1639,7 +1639,7 @@ CV-21
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::type_members
+  -p telos-semantic --test semantic incremental::type_members
 ```
 
 If shared incremental primitives changed, run the smallest owning adjacent incremental module.
@@ -1666,7 +1666,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::type_members
+  -p telos-semantic --test semantic incremental::type_members
 ```
 
 plus any adjacent incremental tests changed.
@@ -1720,8 +1720,8 @@ no VM/runtime type operation
 Prefer extending:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_members.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 or use the P3 closure integration module if clearer.
@@ -1838,7 +1838,7 @@ Exact new closure tests, then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic foundations::type_members
+  -p telos-semantic --test semantic foundations::type_members
 ```
 
 Run `type_model` only if changed.

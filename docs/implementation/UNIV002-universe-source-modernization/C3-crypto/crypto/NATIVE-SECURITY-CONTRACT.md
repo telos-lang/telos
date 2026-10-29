@@ -2,9 +2,9 @@
 
 **Program:** Telos Cryptographic Foundations (`UNIV002.C3` / `CRYPTO.P2`)  
 **Status:** VERIFIED  
-**Host Substrate:** `phalcom-core/src/primitive/random.rs`  
+**Host Substrate:** `telos-core/src/primitive/random.rs`  
 **CSPRNG Dependency:** `getrandom = "0.3.3"`  
-**Language Facade:** `packages/universe/src/random/secure.ph` → `packages/universe/src/crypto/random/package.ph`  
+**Language Facade:** `packages/universe/src/random/secure.telos` → `packages/universe/src/crypto/random/.telos`  
 
 ---
 
@@ -32,7 +32,7 @@ This contract specifies and audits the security, concurrency, memory, and failur
 2. **Telos Representation:** The native method `SecureRandom#rawFill(_ bytes: Bytes) -> Option<String>` returns:
    - `Option::None` on complete success.
    - `Option::Some(error_message)` on failure.
-3. **Exception Elevation:** In `packages/universe/src/random/secure.ph`, non-None return raises `EntropyError.new(message).raise()`.
+3. **Exception Elevation:** In `packages/universe/src/random/secure.telos`, non-None return raises `EntropyError.new(message).raise()`.
 4. **Buffer State on Failure:** If entropy acquisition fails, destination buffer contents are considered poisoned and unspecified. No successful return value is ever produced from a failed operation.
 5. **No Partial Return:** High-level APIs such as `SecureRandom#bytes(count: Int)` only allocate and return a `Bytes` instance after `fill` succeeds unconditionally.
 
@@ -41,7 +41,7 @@ This contract specifies and audits the security, concurrency, memory, and failur
 ## 4. Memory Lifecycle, GC Safety, and Reentrancy
 
 1. **Heap Allocation Safety:**
-   - In `phalcom-core/src/primitive/random.rs`:
+   - In `telos-core/src/primitive/random.rs`:
      ```rust
      let id = expect_bytes(vm, &args[0])?;
      let outcome = fill_system_random(vm.heap.bytes_mut(id).as_mut_slice());
@@ -60,10 +60,10 @@ This contract specifies and audits the security, concurrency, memory, and failur
 
 ## 5. Effect Tracking and Semantic Metadata
 
-The primitive metadata is registered via `#[phalcom_native_macros::primitive]`:
+The primitive metadata is registered via `#[telos_native_macros::primitive]`:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     SecureRandom,
     "rawFill(_)",
     params = [Bytes],

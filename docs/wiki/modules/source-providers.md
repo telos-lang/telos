@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The `modules` crate abstracts source loading via the `SourceProvider` trait, enabling different source backends (filesystem, in-memory, network). See [source.rs](../../../phalcom-modules/src/source.rs).
+The `modules` crate abstracts source loading via the `SourceProvider` trait, enabling different source backends (filesystem, in-memory, network). See [source.rs](../../../telos-modules/src/source.rs).
 
 ## SourceProvider trait
 
@@ -56,12 +56,12 @@ Modules are categorized:
 
 ```rust
 pub enum ModuleKind {
-    Source,    // A `.ph` source file (or synthesized source)
+    Source,    // A `.telos` source file (or synthesized source)
     Package,   // A package root (aggregates children)
 }
 ```
 
-- **Source modules** contain executable Phalcom code
+- **Source modules** contain executable Telos code
 - **Package modules** are organizational containers; they re-export their children
 
 ## FilesystemSourceProvider
@@ -78,10 +78,10 @@ impl FilesystemSourceProvider {
 }
 ```
 
-Maps module paths to `.ph` files:
+Maps module paths to `.telos` files:
 
-- `foo::bar::baz` → `root/foo/bar/baz.ph`
-- `foo::bar` (package) → `root/foo/bar/mod.ph`
+- `foo::bar::baz` → `root/foo/bar/baz.telos`
+- `foo::bar` (package) → `root/foo/bar/mod.telos`
 
 ## ParsedModuleUnit
 
@@ -90,7 +90,7 @@ Cached parsed AST:
 ```rust
 pub struct ParsedModuleUnit {
     pub source_id: SourceId,
-    pub program: phalcom_ast::ast::Program,
+    pub program: telos_ast::ast::Program,
 }
 ```
 
@@ -120,7 +120,7 @@ pub struct NetworkSourceProvider {
 
 impl SourceProvider for NetworkSourceProvider {
     fn get_source(&self, location: &SourceLocation) -> Result<Arc<str>, ModuleLoadError> {
-        let url = format!("{}/{}.ph", self.base_url, location.module.path);
+        let url = format!("{}/{}.telos", self.base_url, location.module.path);
         fetch_url(&url).map(Arc::from)
     }
     // ...

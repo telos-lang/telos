@@ -2,7 +2,7 @@
 
 **Status:** Complete (Verified: FOCUSED_TESTED, delta == 0)
 
-**Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+**Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 
 **Branch:** `perf/universe-characterization`
 
@@ -27,7 +27,7 @@ The plan is complete only when the independent semantic-import discriminator rep
 
 - Work only in the requested `perf-universe-characterization` worktree.
 - Do not reset, clean, checkout, overwrite, or broadly format the dirty worktree.
-- Preserve all existing dirty source and evidence edits, especially the current changes in `phalcom-semantic/src/artifact/import.rs` and `phalcom-semantic/src/artifact/operational.rs`.
+- Preserve all existing dirty source and evidence edits, especially the current changes in `telos-semantic/src/artifact/import.rs` and `telos-semantic/src/artifact/operational.rs`.
 - Do not modify PERF003 records as part of this plan. Add or update only files under `docs/implementation/PERF007` unless implementation work later requires a source/test edit.
 - Do not use allocator backtraces to classify budget ownership. Budget helpers precharge before the allocator call, so a stack frame is not a reliable discriminator.
 - Do not estimate B-tree, HAMT, `im` node, or allocator-internal bookkeeping bytes.
@@ -42,13 +42,13 @@ Read these files before changing code:
 
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/reports/PERF003.C2.P7.PATCH5-R-continuation-handoff.md`
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7.PATCH5-R-Luna-Patch-Grade-Implementation-Plan.md`, especially the semantic owner closure section
-- `phalcom-core/tests/artifact_allocation.rs`
-- `phalcom-semantic/src/artifact/import.rs`
-- `phalcom-semantic/src/artifact/operational.rs`
-- `phalcom-semantic/src/static_value/artifact.rs`
-- `phalcom-compiler-artifact/src/semantic/world.rs`
-- `phalcom-compiler-artifact/src/semantic/static_value.rs`
-- `phalcom-type-meta/src/allocation.rs`
+- `telos-core/tests/artifact_allocation.rs`
+- `telos-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/operational.rs`
+- `telos-semantic/src/static_value/artifact.rs`
+- `telos-compiler-artifact/src/semantic/world.rs`
+- `telos-compiler-artifact/src/semantic/static_value.rs`
+- `telos-type-meta/src/allocation.rs`
 
 The current semantic-import root is:
 
@@ -71,33 +71,33 @@ The type graph path is already exact. Do not rework it unless a later compiler e
 
 Expected source/test files:
 
-- `phalcom-type-meta/src/scalar.rs`
+- `telos-type-meta/src/scalar.rs`
   - Add or correct exact budget-aware construction for large `StaticInt` values if the existing helper cannot account for temporary `BigInt` backing storage.
-- `phalcom-semantic/src/types/artifact.rs`
+- `telos-semantic/src/types/artifact.rs`
   - Reuse the existing exact decimal integer parser and make its temporary limb and packed-digit allocations obey the supplied budget.
-- `phalcom-semantic/src/static_value/artifact.rs`
+- `telos-semantic/src/static_value/artifact.rs`
   - Replace direct `BigInt::parse_bytes` calls for static values and record keys with the budget-aware parser.
-- `phalcom-semantic/src/artifact/import.rs`
+- `telos-semantic/src/artifact/import.rs`
   - Replace remaining unbudgeted recursive boxes, collected vectors, identity clones, `BindingState` clones, and normal-return scratch construction.
   - Add narrowly scoped budget-aware clone helpers only for owners reached by this import path.
-- `phalcom-semantic/src/artifact/operational.rs`
+- `telos-semantic/src/artifact/operational.rs`
   - Validate and complete the existing dirty budget-threading edits. Do not discard them or replace them with an alternate design.
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - Budget cloned module identities in frozen callable-analysis indexing if required by the compiler after the first source slices.
-- `phalcom-semantic/src/presentation.rs`
+- `telos-semantic/src/presentation.rs`
   - Budget transitive `BindingConsistency`/`BlockReason`/`QueryKey` ownership in frozen formal projection if required by the discriminator.
-- `phalcom-semantic/src/checker/analysis_map.rs`, `analysis_set.rs`, `source_index/interval.rs`, or existing allocation helpers
+- `telos-semantic/src/checker/analysis_map.rs`, `analysis_set.rs`, `source_index/interval.rs`, or existing allocation helpers
   - Touch only if a helper needs an exact fallible constructor for an already identified import-path allocation.
-- `phalcom-type-meta/tests/allocation_helpers.rs`
+- `telos-type-meta/tests/allocation_helpers.rs`
   - Extend only for a reusable scalar allocation helper or exact layout rule.
-- `phalcom-semantic/tests/semantic/artifact_allocation.rs`
+- `telos-semantic/tests/semantic/artifact_allocation.rs`
   - Add focused unit/integration coverage for exact integer parsing and rollback only if existing tests do not cover the corrected owner.
-- `phalcom-core/tests/artifact_allocation.rs`
+- `telos-core/tests/artifact_allocation.rs`
   - Use the existing semantic discriminator. Do not make strict equality unconditional in this plan; that belongs to the later whole-load gate after semantic equality is closed.
 
 ## Allocation Accounting Model
 
-Use the existing helpers in `phalcom-type-meta/src/allocation.rs`:
+Use the existing helpers in `telos-type-meta/src/allocation.rs`:
 
 - `vector(count)` charges the initial exact vector layout.
 - `grow_vector_exact` charges replacement layouts for growth.
@@ -142,15 +142,15 @@ Expected:
 Run the focused library check:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
 ```
 
 Run the exact semantic discriminator using the already generated artifact:
 
 ```bash
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test artifact-allocation \
+cargo test -p telos-core --test artifact-allocation \
   full_universe_telosc_load_allocation_equality_and_n_minus_one \
   -- --nocapture
 ```
@@ -170,13 +170,13 @@ Inspect only the relevant dirty diff:
 
 ```bash
 git diff -- \
-  phalcom-semantic/src/artifact/import.rs \
-  phalcom-semantic/src/artifact/operational.rs \
-  phalcom-semantic/src/static_value/artifact.rs \
-  phalcom-compiler-artifact/src/semantic/static_value.rs \
-  phalcom-compiler-artifact/src/semantic/world.rs \
-  phalcom-semantic/src/checker/analysis.rs \
-  phalcom-semantic/src/presentation.rs
+  telos-semantic/src/artifact/import.rs \
+  telos-semantic/src/artifact/operational.rs \
+  telos-semantic/src/static_value/artifact.rs \
+  telos-compiler-artifact/src/semantic/static_value.rs \
+  telos-compiler-artifact/src/semantic/world.rs \
+  telos-semantic/src/checker/analysis.rs \
+  telos-semantic/src/presentation.rs
 ```
 
 Do not use a whole-worktree `git diff` for this audit. The worktree contains
@@ -199,14 +199,14 @@ This is the strongest confirmed allocation boundary.
 
 The following paths parse a `BigInt` directly:
 
-- `phalcom-semantic/src/static_value/artifact.rs:919`
-- `phalcom-semantic/src/static_value/artifact.rs:1006`
+- `telos-semantic/src/static_value/artifact.rs:919`
+- `telos-semantic/src/static_value/artifact.rs:1006`
 
 They call `BigInt::parse_bytes`, then call `StaticInt::new_with_allocation_budget`. The latter charges only the `Arc<BigInt>` owner for a large integer. The parser has already allocated backing storage, so the independent allocator observes bytes not present in the ledger.
 
 ### Required implementation
 
-1. Inspect `phalcom-semantic/src/types/artifact.rs:2563` (`integer_in_with_allocation_budget`).
+1. Inspect `telos-semantic/src/types/artifact.rs:2563` (`integer_in_with_allocation_budget`).
 2. Change its visibility from private to `pub(crate)` and treat that parser as the canonical implementation for normalized decimal integers. Keep it in the semantic owner that already understands `ValidationLimits` and `StaticInt`; do not duplicate the limb algorithm in `static_value/artifact.rs`.
 3. Confirm its accounting for:
    - temporary `Vec<u32>` limb storage;
@@ -245,15 +245,15 @@ Add or extend focused tests with:
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib static_value -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::record_values -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib static_value -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::record_values -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
 ```
 
 If the exact test name differs, list tests first:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic -- --list | rg 'static|record|artifact'
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic -- --list | rg 'static|record|artifact'
 ```
 
 Then rerun the exact semantic discriminator. Record the new delta. A material reduction confirms the owner; equality is still required.
@@ -264,15 +264,15 @@ Search the charged importer only. Do not change source-side constructors.
 
 ```bash
 rg -n 'Box::new|collect::<Result<Vec|into_boxed_slice|Vec::new|Vec::with_capacity' \
-  phalcom-semantic/src/artifact/import.rs \
-  phalcom-semantic/src/artifact/import/explanation.rs \
-  phalcom-semantic/src/artifact/import/proof.rs \
-  phalcom-semantic/src/artifact/operational.rs
+  telos-semantic/src/artifact/import.rs \
+  telos-semantic/src/artifact/import/explanation.rs \
+  telos-semantic/src/artifact/import/proof.rs \
+  telos-semantic/src/artifact/operational.rs
 ```
 
 ### 3A. Witness selection fallback
 
-At `phalcom-semantic/src/artifact/import.rs` around the recursive fallback in `import_callable_requirement_selection`, replace:
+At `telos-semantic/src/artifact/import.rs` around the recursive fallback in `import_callable_requirement_selection`, replace:
 
 ```rust
 import_callable_requirement_selection(...).map(Box::new)
@@ -300,7 +300,7 @@ Apply the same rule to any remaining proof/explanation helper that maps into a b
 
 ### 3C. Normal-return synthetic status
 
-At `phalcom-semantic/src/artifact/import.rs` around the normal-return loop:
+At `telos-semantic/src/artifact/import.rs` around the normal-return loop:
 
 1. Stop cloning `exit.knowledge`, `exit.status`, or other wire rows solely to call `import_callable_expression_statuses`.
 2. Add a small private conversion helper that converts `CallableExpressionStatusV1` and its causal invalidity directly into the native `AnalysisStatus` using the current child budget.
@@ -331,10 +331,10 @@ row merely to reuse a helper that expects a full expression record.
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact:: -- --nocapture
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact:: -- --nocapture
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation \
   full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture
 ```
 
@@ -346,12 +346,12 @@ The module-binding importer retains complete binding facts, so shallow container
 
 Inspect:
 
-- `phalcom-semantic/src/artifact/import.rs:5661-5670`
-- `phalcom-semantic/src/module_bindings.rs:163-172`
-- `phalcom-semantic/src/checker/analysis.rs:335-349`
-- `phalcom-semantic/src/types/evidence.rs`
-- `phalcom-semantic/src/types/outcome.rs`
-- `phalcom-semantic/src/types/denotation.rs`
+- `telos-semantic/src/artifact/import.rs:5661-5670`
+- `telos-semantic/src/module_bindings.rs:163-172`
+- `telos-semantic/src/checker/analysis.rs:335-349`
+- `telos-semantic/src/types/evidence.rs`
+- `telos-semantic/src/types/outcome.rs`
+- `telos-semantic/src/types/denotation.rs`
 
 ### Required implementation
 
@@ -426,7 +426,7 @@ Only perform this step after the previous steps compile. These are retained owne
 
 ### 5A. Callable-analysis module index
 
-Inspect `phalcom-semantic/src/checker/analysis.rs:788-814`.
+Inspect `telos-semantic/src/checker/analysis.rs:788-814`.
 
 The current frozen constructor clones each module identity with `let module = rows[start].0.owner.module().clone();`. Replace it with a budget-aware module clone before pushing `module_ranges`:
 
@@ -443,7 +443,7 @@ Keep the existing sorted rows and module range semantics. Do not charge `Arc::cl
 
 ### 5B. Formal projection consistency payload
 
-Inspect `phalcom-semantic/src/presentation.rs:776-840` and the `BindingConsistency` ownership tree.
+Inspect `telos-semantic/src/presentation.rs:776-840` and the `BindingConsistency` ownership tree.
 
 1. Add budget-aware cloning for `BindingConsistency` and nested owned `BlockReason`/`QueryKey` values.
 2. In the formal projection loop, replace the direct `binding.consistency.clone()` with the budget-aware clone.
@@ -453,8 +453,8 @@ Inspect `phalcom-semantic/src/presentation.rs:776-840` and the `BindingConsisten
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib presentation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib presentation -- --nocapture
 ```
 
 Then rerun the semantic discriminator.
@@ -465,10 +465,10 @@ The dirty operational edits must be validated, not assumed complete.
 
 Inspect:
 
-- `phalcom-semantic/src/artifact/operational.rs:756-877`
-- `phalcom-semantic/src/artifact/operational.rs:949-975`
-- `phalcom-semantic/src/artifact/operational.rs:1045-1106`
-- `phalcom-semantic/src/artifact/import.rs:5435-5505`
+- `telos-semantic/src/artifact/operational.rs:756-877`
+- `telos-semantic/src/artifact/operational.rs:949-975`
+- `telos-semantic/src/artifact/operational.rs:1045-1106`
+- `telos-semantic/src/artifact/import.rs:5435-5505`
 
 For every node in `OperationalNode`, verify:
 
@@ -485,8 +485,8 @@ Remove no semantics and do not change the operational wire schema. Fix only miss
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::operational -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::operational -- --nocapture
 ```
 
 Then rerun the semantic discriminator.
@@ -531,12 +531,12 @@ Use targeted searches after the previous corrections:
 
 ```bash
 rg -n 'Arc::new|Arc::from|Box::new|into_boxed_slice|Vec::new|Vec::with_capacity|collect::<|format!|to_string|to_owned|clone\(\)' \
-  phalcom-semantic/src/artifact/import.rs \
-  phalcom-semantic/src/artifact/import \
-  phalcom-semantic/src/artifact/operational.rs \
-  phalcom-semantic/src/static_value/artifact.rs \
-  phalcom-semantic/src/checker/analysis.rs \
-  phalcom-semantic/src/presentation.rs
+  telos-semantic/src/artifact/import.rs \
+  telos-semantic/src/artifact/import \
+  telos-semantic/src/artifact/operational.rs \
+  telos-semantic/src/static_value/artifact.rs \
+  telos-semantic/src/checker/analysis.rs \
+  telos-semantic/src/presentation.rs
 ```
 
 For every match reachable from `validate_and_import_semantic_world_inner`:
@@ -562,9 +562,9 @@ An empty retained owner still needs an explicit layout decision. If its standard
 Use this exact command:
 
 ```bash
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/perf003-patch5r-universe.telosc \
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test artifact-allocation \
+cargo test -p telos-core --test artifact-allocation \
   full_universe_telosc_load_allocation_equality_and_n_minus_one \
   -- --nocapture
 ```
@@ -600,7 +600,7 @@ Once successful semantic equality is zero:
 6. Trigger a malformed semantic-world failure after at least one allocating owner family and assert no snapshot is returned.
 7. Retry with sufficient budget and assert success.
 
-If the existing core test only reaches whole-load behavior, add a focused semantic test in `phalcom-semantic/tests/semantic/artifact_allocation.rs` that invokes `validate_and_import_semantic_world_with_allocation_budget` directly with a decoded `SemanticWorldV3`.
+If the existing core test only reaches whole-load behavior, add a focused semantic test in `telos-semantic/tests/semantic/artifact_allocation.rs` that invokes `validate_and_import_semantic_world_with_allocation_budget` directly with a decoded `SemanticWorldV3`.
 
 ## Step 11: Prove Canonical Prefix And Overlay Behavior
 
@@ -623,13 +623,13 @@ Run serially:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo fmt --all -- --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test allocation_helpers
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact:: -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test allocation_helpers
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact:: -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation \
   full_universe_telosc_load_allocation_equality_and_n_minus_one -- --nocapture
 git diff --check
 ```
@@ -645,7 +645,7 @@ If a command fails:
 
 PERF007 is complete only when all of these are true:
 
-- `cargo check -p phalcom-semantic --lib` passes.
+- `cargo check -p telos-semantic --lib` passes.
 - Focused scalar/static-value allocation tests pass.
 - Successful semantic import has `observed == ledger` with zero delta.
 - Exact semantic budget `N` succeeds.

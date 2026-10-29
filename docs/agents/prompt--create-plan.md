@@ -1003,7 +1003,7 @@ Use instructions such as:
 
 ```text
 Open:
-    phalcom-semantic/src/resolver.rs
+    telos-semantic/src/resolver.rs
 
 Find:
     impl TypeResolver for LinkedTypeResolver
@@ -1195,9 +1195,9 @@ workspace
 Example:
 
 ```bash
-cargo test -p phalcom-semantic exact_test_name
-cargo test -p phalcom-semantic semantic::integration::generic_adts
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic exact_test_name
+cargo test -p telos-semantic semantic::integration::generic_adts
+cargo test -p telos-semantic
 ```
 
 Do not run the workspace repeatedly when a focused test provides the required evidence.
@@ -1211,7 +1211,7 @@ Do not list commands ceremonially.
 Example:
 
 ```text
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 
 Proves:
 - new API compiles;
@@ -1233,7 +1233,7 @@ Proves:
 And:
 
 ```text
-rg 'UniverseKey::from_name\(root\)' phalcom-semantic
+rg 'UniverseKey::from_name\(root\)' telos-semantic
 
 Proves:
 - old broad name fallback is no longer present in production semantic lookup.

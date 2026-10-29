@@ -20,7 +20,7 @@ All file:line references verified 2026-07-19 against `main`.
 parked somewhere re-readable, once for the arity check and once per element. So the compiler
 reserves a hidden local:
 
-- `phalcom-core/src/compiler/lib/patterns.rs:61-65`
+- `telos-core/src/compiler/lib/patterns.rs:61-65`
 
 ```rust
 let scratch_sym = self.vm.interner.intern("$destructure");
@@ -47,7 +47,7 @@ slot stack. Ending the scope to drop the scratch would drop the leaves too.
 
 So the scrutinee stays reachable until the enclosing scope ends:
 
-```phalcom
+```telos
 let (a, b) = makeHugeTuple()
 // ...rest of the block...
 // the whole tuple is still rooted; only `a` and `b` are ever read
@@ -55,13 +55,13 @@ let (a, b) = makeHugeTuple()
 
 Observable as footprint, and as GC *timing* — [F11](../forge/perf-log/findings.md)'s
 yield-adaptive threshold sizes `next_gc` from what a cycle reclaims, so retention moves
-collection scheduling. **Not** observable as program values: Phalcom has no finalizers or weak
+collection scheduling. **Not** observable as program values: Telos has no finalizers or weak
 references, so nothing can witness it except memory.
 
 Bounded, though: loop bodies *are* scoped, so this does not accumulate per iteration. It is
 function-scope retention, bounded by the count of destructuring statements in one block.
 
-**The implicit design position, which nobody chose.** Phalcom currently says *a temporary
+**The implicit design position, which nobody chose.** Telos currently says *a temporary
 lives to the end of its block* — the loosest option on the shelf (Rust drops at end of
 statement, C++ at end of full-expression, JS/Python at unreachability). It fell out of "we
 could not pop the scratch without popping the leaves", not out of a ruling. Closing this item
@@ -80,7 +80,7 @@ recursion: the `Pattern::Tuple` arm claims `$destructure`, calls
 claiming a **second** scratch while the outer one is still live for the remaining elements.
 
 So `let ((a, b), c) = ((1, 2), 3)` already holds two scratches simultaneously today. There is
-a golden for it, `tests/lang/bindings/destructure_nested_tuple.ph`, and it passes.
+a golden for it, `tests/lang/bindings/destructure_nested_tuple.telos`, and it passes.
 
 Any fix must therefore handle a **stack** of live scratches, not a single reusable slot.
 

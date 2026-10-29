@@ -13,12 +13,12 @@ A release is accepted only when:
 1. every Phase 01–12 source/static verifier passes;
 2. the Phase 11 mutation verifier rejects all five mutations;
 3. the complete release gate passes twice in independent processes;
-4. every documented root export is imported by `tests/integration/package_loads.ph`;
+4. every documented root export is imported by `tests/integration/package_loads.telos`;
 5. active source contains no retired syntax or placeholder implementation markers;
 6. `SHA256SUMS` covers every project file except itself;
 7. a clean extraction of the final ZIP reproduces the same results.
 
-When a real Phalcom executable is available, `phalcom test --all` and every example are additional required evidence. Without that executable, runtime and benchmark behavior remain explicitly unobserved.
+When a real Telos executable is available, `telos test --all` and every example are additional required evidence. Without that executable, runtime and benchmark behavior remain explicitly unobserved.
 
 ## Required final summary
 

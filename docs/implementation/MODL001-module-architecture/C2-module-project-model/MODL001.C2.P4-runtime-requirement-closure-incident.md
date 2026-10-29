@@ -3,7 +3,7 @@
 ## 1. Identity
 
 - Program/checkpoint/plan/task: `MODL001.C2.P4.T4–T6`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - Starting revision: `83527b08`
 - Current revision: `83527b08` plus uncommitted P4 changes
@@ -40,7 +40,7 @@ source import phase evidence
 
 The module layer owns the transport and final slots. Semantic analysis and the
 core semantic projection identify generated owners without making
-`phalcom-modules` depend on `phalcom-semantic`.
+`telos-modules` depend on `telos-semantic`.
 
 ## 5. Observed behavior at incident opening
 
@@ -57,9 +57,9 @@ No producers for those families were found in the live P4 collector/core
 projection. Two compiler paths still append reads after linking:
 
 - `Compiler::emit_global_reference` in
-  `phalcom-core/src/compiler/lib/mod.rs`;
+  `telos-core/src/compiler/lib/mod.rs`;
 - `Compiler::emit_declaration_class_reference` in
-  `phalcom-core/src/compiler/lib/expr.rs`.
+  `telos-core/src/compiler/lib/expr.rs`.
 
 ## 6. Minimal reproduction
 
@@ -102,20 +102,20 @@ and conformance-root evidence; they have not yet been validated.
 
 ## 9. Evidence at incident opening
 
-- `phalcom-semantic/src/phase_evidence.rs` contains one producer of
+- `telos-semantic/src/phase_evidence.rs` contains one producer of
   `generated_requirements`, in the superclass branch.
-- `phalcom-modules/src/graph.rs` defines `RuntimeDependencyEdge` with module
+- `telos-modules/src/graph.rs` defines `RuntimeDependencyEdge` with module
   endpoints and reason only.
-- `phalcom-modules/src/linker.rs` projects `LinkedReadSpec` only while iterating
+- `telos-modules/src/linker.rs` projects `LinkedReadSpec` only while iterating
   authored `SemanticLinkedModule.imports`; generated requirements add graph
   edges but no read slots.
-- `phalcom-core/src/compiler/lib/mod.rs` has a fallback that pushes a
+- `telos-core/src/compiler/lib/mod.rs` has a fallback that pushes a
   `RuntimeLinkedRead` and emits `GetLinked`.
-- `phalcom-core/src/compiler/lib/expr.rs` has a second fallback that pushes a
+- `telos-core/src/compiler/lib/expr.rs` has a second fallback that pushes a
   `RuntimeLinkedRead` for a canonical declaration and emits `GetLinked`.
-- `RUSTFLAGS='' cargo test -p phalcom-modules --test linker` previously passed
+- `RUSTFLAGS='' cargo test -p telos-modules --test linker` previously passed
   18/18 for the T5 implementation.
-- `RUSTFLAGS='' cargo check -p phalcom-core` passed for the initial T6 pipeline
+- `RUSTFLAGS='' cargo check -p telos-core` passed for the initial T6 pipeline
   integration, before the conformance-root collector change and current
   unvalidated semantic test additions.
 - A session-based semantic test probe panicked during
@@ -192,7 +192,7 @@ runtime-cycle rejection before closing T5–T8.
 
 The original INC-1 contract gap is implemented in the current P4 worktree:
 
-- `phalcom-modules` owns `RuntimeDependencyRequirement`, which pairs a runtime
+- `telos-modules` owns `RuntimeDependencyRequirement`, which pairs a runtime
   edge with an optional canonical `LinkedReadSpec`; the finalizer validates
   target/dependency agreement, projects canonical read slots and edges, and
   rejects runtime cycles before publishing `ExecutableLinkedProgram`.

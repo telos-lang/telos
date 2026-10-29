@@ -7,10 +7,10 @@
 
 ## Defect
 
-`Future.async(action)`'s driver (`phalcom-core/core/core.ph:1642-1655`) runs the action on a
+`Future.async(action)`'s driver (`telos-core/core/core.telos:1642-1655`) runs the action on a
 fresh fiber and treats the **first return** of `fib.try()` as the fiber's **completion**:
 
-```phalcom
+```telos
 const fib = Fiber.new(action)
 const res = fib.try()          // returns on the fiber's FIRST yield, not on completion
 if (fib.error.isSome) { … } else { f.settleValue(res) }
@@ -18,21 +18,21 @@ if (fib.error.isSome) { … } else { f.settleValue(res) }
 
 But `Fiber#try` has resume semantics (`concurrency.md` §interface: "returns the next
 *yielded or returned* value"). When `action` awaits a pending future, `await`'s non-root
-branch (`core.ph:1629-1632`) registers the fiber as a waiter and executes a bare
+branch (`core.telos:1629-1632`) registers the fiber as a waiter and executes a bare
 `Fiber.yield(None)` — so `fib.try()` returns `None` while `fib` is merely *parked*. The
-driver settles the outer future with `None`; the settle-once guard (`core.ph:1544-1557`)
+driver settles the outer future with `None`; the settle-once guard (`core.telos:1544-1557`)
 then permanently blocks the real result.
 
 The real result is not merely late — it is **delivered to the wrong fiber and discarded**.
-When the inner future settles, `drain()` (`core.ph:1579-1587`) re-enqueues `fib` on the
+When the inner future settles, `drain()` (`core.telos:1579-1587`) re-enqueues `fib` on the
 ready queue; whichever fiber pumps the queue becomes `fib`'s *new* resumer, because
 `fiber_resume` reassigns `resumer` on every resume
-(`phalcom-core/src/primitive/fiber.rs:326`). `fib`'s completion value lands at that pump
+(`telos-core/src/primitive/fiber.rs:326`). `fib`'s completion value lands at that pump
 site's `try()` expression and is thrown away.
 
 ## Repro (observed 2026-07-20)
 
-```phalcom
+```telos
 const inner = Future.new()
 const outer = Future.async {
   const v = inner.await
@@ -57,7 +57,7 @@ Expected: `false`, then `Some(101)`.
 ## Control
 
 A non-suspending action settles correctly — `Future.async { 42 }` yields `Some(42)`
-(covered by `tests/lang/concurrency/concurrency_future_async_await.ph`). The defect is
+(covered by `tests/lang/concurrency/concurrency_future_async_await.telos`). The defect is
 strictly in the *suspending* composition, which no fixture exercises.
 
 ## Historical fix direction (superseded)
@@ -83,9 +83,9 @@ may park and resume repeatedly, while the outer Future settles only from `Done` 
 `Failed`. Pending continuation callbacks use the same terminal path and retain
 flattening for nested Future results.
 
-Permanent regressions are `concurrency_future_async_multi_await_terminal_completion.ph`,
-`concurrency_future_async_late_failure.ph`,
-`concurrency_future_async_call_cascade_observer.ph`, and
-`concurrency_future_async_observer_survives_gc.ph`. Focused evidence:
-`cargo test -p phalcom-core --test language-corpus concurrency` passed both the
+Permanent regressions are `concurrency_future_async_multi_await_terminal_completion.telos`,
+`concurrency_future_async_late_failure.telos`,
+`concurrency_future_async_call_cascade_observer.telos`, and
+`concurrency_future_async_observer_survives_gc.telos`. Focused evidence:
+`cargo test -p telos-core --test language-corpus concurrency` passed both the
 positive and negative concurrency lanes at C5.

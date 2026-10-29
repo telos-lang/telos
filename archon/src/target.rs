@@ -4,8 +4,8 @@
 //! binaries. Selection ends here with one exact [`TargetId`] and entry.
 
 use crate::manifest::{Manifest, Target, TargetKind};
-use phalcom_core::toolchain::{RequestedTarget, TargetName};
-use phalcom_modules::{ModuleComponent, ModulePath};
+use telos_core::toolchain::{RequestedTarget, TargetName};
+use telos_modules::{ModuleComponent, ModulePath};
 use thiserror::Error;
 
 /// Fully qualified target identity; a name alone is not globally unique.
@@ -217,8 +217,8 @@ mod tests {
         assert_eq!(
             explicit.entry,
             ModulePath::from_components(vec![
-                phalcom_modules::ModuleComponent::from_identifier("sub").unwrap(),
-                phalcom_modules::ModuleComponent::from_identifier("b").unwrap()
+                telos_modules::ModuleComponent::from_identifier("sub").unwrap(),
+                telos_modules::ModuleComponent::from_identifier("b").unwrap()
             ])
         );
         let defaulted = select_run_target(&manifest(&format!("default-run = \"b\"\n{both}")), None).expect("default-run");

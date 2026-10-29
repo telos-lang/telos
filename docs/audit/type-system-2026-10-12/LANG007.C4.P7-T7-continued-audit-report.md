@@ -1,7 +1,7 @@
 # LANG007.C4.P7.T7 — Continued Audit Report (2026-10-12)
 
 ---
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 reviewed_revision: 608c8c6cd3346556f3bbc98f0713a6df6e0a72ac
 date: 2026-10-12

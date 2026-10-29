@@ -9,7 +9,7 @@ status: PROPOSED
 completion: ANALYSIS_COMPLETE
 verification: SOURCE_AUDITED
 prepared: 2026-10-01
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared_against_revision: 6dcdcec08e55c2eb67eb60fff959cfb71fc3e939
 depends_on:
   - LANG007.C3.P4
@@ -104,7 +104,7 @@ silent.
 This analysis was prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision:   6dcdcec08e55c2eb67eb60fff959cfb71fc3e939
 ```
 
@@ -271,19 +271,19 @@ tuple/record structural subtyping based on open/closed shape
 
 Representative distinction:
 
-```phalcom
+```telos
 { name?: String }
 ```
 
 is not the same contract as:
 
-```phalcom
+```telos
 { name: Option<String> }
 ```
 
 ### 3.4 Live relation still reflects older width subtyping
 
-`phalcom-semantic/src/types/relation.rs` dispatches Record/Record relation to
+`telos-semantic/src/types/relation.rs` dispatches Record/Record relation to
 `check_record_row_subtype`, whose shape is target-required-field based:
 
 ```text
@@ -317,7 +317,7 @@ semantic ruling.
 
 **Architectural recommendation:**
 
-```phalcom
+```telos
 { a: Int, b: String } </: { a: Int }
 
 { a: Int, b: String } <: { a: Int, ... }
@@ -338,7 +338,7 @@ broad.
 
 Current AST/semantic paths support a named/captured Record tail:
 
-```phalcom
+```telos
 { id: Int, **R }
 ```
 
@@ -379,7 +379,7 @@ These are semantically distinct.
 
 Captured:
 
-```phalcom
+```telos
 { id: Int, **R }
 ```
 
@@ -388,7 +388,7 @@ lacks constraints, projection, and reassembly.
 
 Anonymous typed remainder:
 
-```phalcom
+```telos
 { id: Int, **: JsonValue }
 ```
 
@@ -397,7 +397,7 @@ identity is captured.
 
 Anonymous unconstrained remainder:
 
-```phalcom
+```telos
 { id: Int, ... }
 ```
 
@@ -496,7 +496,7 @@ canonical equivalence means, and how `Record::Map`/projection preserve shape.
 `ProperTypeExpression` and distinguishes `Type`, `TypePack`,
 `LabeledTypePack`, `CompleteTypePack`, `RecordFields`, and static domains.
 
-`phalcom-semantic/src/types/relation.rs::check_subtype_impl` correctly gates
+`telos-semantic/src/types/relation.rs::check_subtype_impl` correctly gates
 ordinary subtyping:
 
 ```text
@@ -544,7 +544,7 @@ behind an explicitly kinded domain relation.
 
 `INC-C3-27.md` records the current T6 blocker.
 
-In `phalcom-semantic/src/types/annotation.rs`, generic application resolution
+In `telos-semantic/src/types/annotation.rs`, generic application resolution
 currently does, in effect:
 
 ```text
@@ -558,7 +558,7 @@ only then call apply_type_form(...)
 
 Therefore:
 
-```phalcom
+```telos
 List<Dynamic>
 ```
 
@@ -694,7 +694,7 @@ audited explicitly.
 
 For:
 
-```phalcom
+```telos
 List<Dynamic>.new()
 ```
 
@@ -834,7 +834,7 @@ The former does not by itself settle the latter.
 
 **Classification: VERIFIED.**
 
-Current `phalcom-core/core/universe/src/collections/iterator_laws.ph` uses
+Current `telos-core/core/universe/src/collections/iterator_laws.telos` uses
 Dynamic containers in several terminal operations:
 
 ```text
@@ -884,7 +884,7 @@ Iterator Item contract, not from a compiler special case.
 Even if every internal `List<Dynamic>` use were made more precise, user code
 may still write:
 
-```phalcom
+```telos
 List<Dynamic>
 ```
 
@@ -907,7 +907,7 @@ documented intentional Dynamic boundary.
 
 ### 12.1 Requirement-side instantiation
 
-`phalcom-semantic/src/traits.rs::TraitSurfaceMember::instantiate` specializes:
+`telos-semantic/src/traits.rs::TraitSurfaceMember::instantiate` specializes:
 
 - parameter declared types;
 - declared return;
@@ -918,7 +918,7 @@ The inferred result is materialized through `TypeView` in the same environment.
 ### 12.2 Candidate-side specialization
 
 The current
-`phalcom-semantic/src/impls.rs::specialize_witness_signature` source path
+`telos-semantic/src/impls.rs::specialize_witness_signature` source path
 materializes:
 
 - parameter declared types;
@@ -938,7 +938,7 @@ compares the candidate result covariantly to the instantiated requirement.
 
 A generic inherent unannotated witness such as:
 
-```phalcom
+```telos
 iterator { self }
 ```
 
@@ -998,7 +998,7 @@ Required negative controls:
 declared constraints. Qualified associated projection consumes conformance
 evidence; it does not create it.
 
-Current `iterator_laws.ph` includes adapters that call `_upstream.next` and/or
+Current `iterator_laws.telos` includes adapters that call `_upstream.next` and/or
 project `<I as Iterator>::Item` without consistently declaring
 `I |= Iterator`.
 
@@ -1035,13 +1035,13 @@ obligation.
 
 Do not interpret:
 
-```phalcom
+```telos
 <I as Iterator>::Item
 ```
 
 as implicit:
 
-```phalcom
+```telos
 where I |= Iterator
 ```
 
@@ -1059,7 +1059,7 @@ same declaration.
 
 Current defaults include:
 
-```phalcom
+```telos
 map(_ f)       { MappedIterator.new(self, f) }
 filterMap(_ f) { FilterMapIterator.new(self, f) }
 mapWhile(_ f)  { MapWhileIterator.new(self, f) }
@@ -1075,13 +1075,13 @@ current three `type.generic.underconstrained` bootstrap diagnostics.
 
 Conceptually:
 
-```phalcom
+```telos
 map<U>(_ f: (Self::Item) -> U) -> MappedIterator<Self, U>
 ```
 
 and:
 
-```phalcom
+```telos
 MappedIterator<I, U>.new(
     _ upstream: I,
     _ mapper: (<I as Iterator>::Item) -> U
@@ -1189,7 +1189,7 @@ changes could accidentally reintroduce the prior double-advance behavior.
 
 The highest-value integration program remains:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -1384,7 +1384,7 @@ cover:
 
 ### Record
 
-```phalcom
+```telos
 { a: A, b: B } </: { a: A }
 { a: A, b: B } <:  { a: A, ... }
 ```
@@ -1625,7 +1625,7 @@ Do not enter end-to-end acceptance by bypassing the global precondition.
 
 Primary source:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -2085,7 +2085,7 @@ compiler owns only the closed foundational machinery.
 
 Current direction includes:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data CompleteTypePack
@@ -2408,19 +2408,19 @@ docs/implementation/LANG007/LANG007.C3/
 ### AST / structural representation
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     TypeAnnotationExpr::Record
     RecordTypeField
     RecordRowTail
     TypeTupleItem
     TypePackExpansionSyntax
 
-phalcom-semantic/src/types/row.rs
+telos-semantic/src/types/row.rs
     RecordRowField
     RecordRowData
     RecordRowTail
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     TypeData
     StaticArgument
     TupleTypeElement
@@ -2429,13 +2429,13 @@ phalcom-semantic/src/types/store.rs
 ### Type formation / relation
 
 ```text
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/annotation.rs
     TypeFormResolution
     resolve_type_form
     resolve_type_annotation
     TypeFormationSite
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
     check_subtype_bounded
     check_subtype_impl
     check_record_row_subtype
@@ -2445,11 +2445,11 @@ phalcom-semantic/src/types/relation.rs
 ### Callable result / trait conformance
 
 ```text
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
     TraitSurfaceMember::instantiate
     InstantiatedTraitRequirement
 
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     specialize_witness_signature
     witness_signature_return_type
     check_witness_compatibility
@@ -2460,14 +2460,14 @@ phalcom-semantic/src/impls.rs
 ### Metadata/runtime typing
 
 ```text
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
     TypeNode
     StaticArgumentRef
     RecordRowRef
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 
-phalcom-core/src/typing/overlay.rs
+telos-core/src/typing/overlay.rs
     RuntimeOverlayTypeNode
     RuntimeStaticArgument
     RuntimeRecordRow
@@ -2476,9 +2476,9 @@ phalcom-core/src/typing/overlay.rs
 ### Universe
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
 
-phalcom-core/core/universe/src/collections/range.ph
+telos-core/core/universe/src/collections/range.telos
     RangeIterator::take
     RangeIterator::toList
 ```
@@ -2486,17 +2486,17 @@ phalcom-core/core/universe/src/collections/range.ph
 ### Runtime evidence forwarding
 
 ```text
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/bytecode.rs
 
-phalcom-core/tests/core/language/generic_conformance.rs
+telos-core/tests/core/language/generic_conformance.rs
     p4_specialized_rest_dispatch_preserves_conformance_environment
 
-phalcom-core/tests/core/language/traits.rs
+telos-core/tests/core/language/traits.rs
     ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence
 
-phalcom-core/tests/core/language/iteration.rs
+telos-core/tests/core/language/iteration.rs
 ```
 
 ---

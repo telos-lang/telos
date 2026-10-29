@@ -73,23 +73,23 @@
    Compiling serde_derive v1.0.228
    Compiling clap_derive v4.5.41
    Compiling tracing-attributes v0.1.30
-   Compiling phalcom-common v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-common)
-   Compiling phalcom-native-meta v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-meta)
-   Compiling phalcom-ast v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-ast)
-   Compiling phalcom-native-surface v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-surface)
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-common)
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-meta)
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-ast)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-surface)
    Compiling clap v4.5.42
-   Compiling phalcom-diagnostics v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-diagnostics)
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-diagnostics)
    Compiling tracing v0.1.41
-   Compiling phalcom-native-decl v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-decl)
-   Compiling phalcom-type-syntax v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-type-syntax)
+   Compiling telos-native-decl v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-decl)
+   Compiling telos-type-syntax v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-type-syntax)
    Compiling tracing-subscriber v0.3.19
-   Compiling phalcom-native-macros v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-native-macros)
+   Compiling telos-native-macros v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-native-macros)
    Compiling toml_datetime v0.6.11
    Compiling serde_spanned v0.6.9
-   Compiling phalcom-type-meta v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-type-meta)
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-type-meta)
    Compiling toml_edit v0.22.27
    Compiling toml v0.8.23
-   Compiling phalcom-modules v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-modules)
-   Compiling phalcom-semantic v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-semantic)
-   Compiling phalcom-core v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-modules)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core)
     Finished `dev` profile [unoptimized] target(s) in 1m 34s

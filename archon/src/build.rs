@@ -10,16 +10,16 @@ use crate::graph::{GraphNode, ResolvedPackageSource};
 use crate::manifest::{Manifest, ManifestError, TargetKind, World};
 use crate::target::{SelectedBuildTarget, TargetError};
 use crate::toolchain::Toolchain;
-use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::digest::ArtifactDigest;
-use phalcom_core::compiler::attributes::CompileMode;
-use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation};
-use phalcom_core::toolchain::{
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_core::compiler::attributes::CompileMode;
+use telos_core::modules::{PackageBuildOptions, PackageDocumentation};
+use telos_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
     ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package, document_package,
 };
-use phalcom_modules::ModuleComponent;
+use telos_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use thiserror::Error;

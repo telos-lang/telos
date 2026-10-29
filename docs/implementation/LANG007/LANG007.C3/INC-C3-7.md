@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T7 — incremental signature dependencies and shell publication
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `1c9985b6d449d8680667a91651ea64b2808c44ca`
 - Current revision: `1c9985b6d449d8680667a91651ea64b2808c44ca` (working tree changes)
@@ -66,9 +66,9 @@ build_source_associated_surfaces
   -> affected-owner seeds currently require associated_type_data
 ```
 
-Relevant code is in `phalcom-semantic/src/session.rs`, with formal-query product
-dependencies in `phalcom-semantic/src/db/query.rs` and selection dependencies in
-`phalcom-semantic/src/checker/context.rs`.
+Relevant code is in `telos-semantic/src/session.rs`, with formal-query product
+dependencies in `telos-semantic/src/db/query.rs` and selection dependencies in
+`telos-semantic/src/checker/context.rs`.
 
 ## 8. Scoped implementation diff
 
@@ -84,11 +84,11 @@ that performance concern remains open.
 
 ## 9. Evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib` passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib` passed.
 - `git diff --check` passed.
 - The focused semantic test lane was not run against this working diff. A prior exact
   semantic test attempt was blocked before the selected test by the canonical Universe
-  parser failure in `core/universe/src/concurrency/fiber.ph`.
+  parser failure in `core/universe/src/concurrency/fiber.telos`.
 - Read-only architectural review confirmed stale paths for member-to-alias, alias-to-
   member, and mixed-SCC edits, plus behavior-only impl surface invalidation. The
   correction has since been implemented at the shared graph and shell-refresh seams.

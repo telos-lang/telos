@@ -212,7 +212,7 @@ mayYield: false
 
 This later enables sound static reasoning and optimization.
 
-## 14. Phalcom representation bridge
+## 14. Telos representation bridge
 
 Current implementation concepts such as `ObjRef`, arena handles, stack frames, bytecode chunks, `ModuleId`, and semantic LSP IDs implement pieces of this model. Map them to semantic domains explicitly when proving or testing correspondence.
 

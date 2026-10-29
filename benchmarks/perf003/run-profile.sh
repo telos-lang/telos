@@ -17,8 +17,8 @@ if [[ ! "$level" =~ ^(disabled|off|summary|detailed|trace)$ ]]; then
   echo "unknown profile mode: $level" >&2
   exit 2
 fi
-if [[ -z "${PHALCOM_PERF_BASELINE_HEAD:-}" ]]; then
-  echo "set PHALCOM_PERF_BASELINE_HEAD to the exact committed baseline SHA" >&2
+if [[ -z "${TELOS_PERF_BASELINE_HEAD:-}" ]]; then
+  echo "set TELOS_PERF_BASELINE_HEAD to the exact committed baseline SHA" >&2
   exit 2
 fi
 
@@ -40,10 +40,10 @@ if [[ "$level" == "disabled" ]]; then
     echo "feature-disabled profiling does not support workload: $workload" >&2
     exit 2
   fi
-  cargo build --release -p phalcom-core --example perf_observability_disabled
+  cargo build --release -p telos-core --example perf_observability_disabled
   profile_bin="$target_root/release/examples/perf_observability_disabled"
 else
-  cargo build --release -p phalcom-core --example perf_observability_profile --features perf-observability
+  cargo build --release -p telos-core --example perf_observability_profile --features perf-observability
   profile_bin="$target_root/release/examples/perf_observability_profile"
 fi
 if [[ ! -x "$profile_bin" ]]; then
@@ -61,11 +61,11 @@ for ((index = 1; index <= samples; index += 1)); do
   if [[ "$level" != "disabled" ]]; then
     profile_level_args+=("$level")
   fi
-  if PHALCOM_PERF_BASELINE_HEAD="$PHALCOM_PERF_BASELINE_HEAD" \
-    PHALCOM_PERF_EXECUTION_TREE_HEAD="$execution_tree_head" \
-    PHALCOM_PERF_SOURCE_REVISION="$execution_tree_head" \
-    PHALCOM_PERF_BRANCH="$branch" \
-    PHALCOM_PERF_DIRTY="$dirty" \
+  if TELOS_PERF_BASELINE_HEAD="$TELOS_PERF_BASELINE_HEAD" \
+    TELOS_PERF_EXECUTION_TREE_HEAD="$execution_tree_head" \
+    TELOS_PERF_SOURCE_REVISION="$execution_tree_head" \
+    TELOS_PERF_BRANCH="$branch" \
+    TELOS_PERF_DIRTY="$dirty" \
     "$profile_bin" "${profile_level_args[@]}" >"$report" 2>/dev/null; then
     exit_code=0
   else

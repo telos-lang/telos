@@ -3,7 +3,7 @@
 ## Baseline
 
 Open this directory in VS Code. The workspace must converge to `Ready` with no
-parser, module, or formal semantic diagnostics. `phalcom check` and compilation
+parser, module, or formal semantic diagnostics. `telos check` and compilation
 must succeed. Running `ide_golden.main` must print the transcript in
 `expectations/runtime.toml` exactly.
 
@@ -23,9 +23,9 @@ must succeed. Running `ide_golden.main` must print the transcript in
 
 ## Navigation
 
-- `navigation.parcel.use` -> `definition.parcel` in `src/domain/parcel.ph`.
-- `navigation.point.cross_project` -> `navigation.point.definition` in `deps/geo/src/point.ph`.
-- `navigation.distance.direct` -> `navigation.distance.definition` in `deps/units/src/distance.ph`.
+- `navigation.parcel.use` -> `definition.parcel` in `src/domain/parcel.telos`.
+- `navigation.point.cross_project` -> `navigation.point.definition` in `deps/geo/src/point.telos`.
+- `navigation.distance.direct` -> `navigation.distance.definition` in `deps/units/src/distance.telos`.
 - `navigation.core.int` -> the selected physical universe/core declaration for `Int`.
 
 ## Semantic tokens

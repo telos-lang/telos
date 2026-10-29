@@ -45,7 +45,7 @@ question. One convention, settled once.
 
 ### 2. S-5 ruled: `System.env`/`args`/`exit` are *the* surface; no `Env` namespace
 
-Phalcom has no deprecation mechanism, so shipping `Env.get` beside `System.env(_)`
+Telos has no deprecation mechanism, so shipping `Env.get` beside `System.env(_)`
 means both forever (the catalog's own observation). The `Env` draft is pruned, not
 promoted: its `get`/`all`/`args` fold into `System`; its `set`/`remove`/`setCwd` are
 refused by ruling 3; `executablePath` waits for a consumer (Q-P4).
@@ -175,7 +175,7 @@ phase B additionally needs U-NET.
   `Stdio.piped` is a visible seam until U-NET lands.
 - **What this precludes:** a future `setenv` cannot be added without either isolating
   env reads from workers (an architecture change) or Rust-style `unsafe` framing that
-  Phalcom has no spelling for — the door is closed, not ajar; `Env`/`Process`/`os`
+  Telos has no spelling for — the door is closed, not ajar; `Env`/`Process`/`os`
   namespaces are foreclosed for v0.2 (ruling 1/2), and reopening them re-opens S-5's
   both-forever trap.
 - The `Os` namespace (catalog §3.7) is untouched by this record — no consumer, no

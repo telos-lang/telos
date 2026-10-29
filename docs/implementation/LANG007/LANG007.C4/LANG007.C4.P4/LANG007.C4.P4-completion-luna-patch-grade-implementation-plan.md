@@ -8,7 +8,7 @@ title: "Corrective Completion of Generalized FieldKey and Unordered-Product Calc
 status: IN_PROGRESS
 completion: PARTIAL
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: fix/LANG007-a1-match-equality-authority
 prepared_against_revision: 4f11cb1a900d76c1d45db108aa8d856ee5940394
 main_revision_observed: ee7e8ee725f90d71ba4a96f907f27339abd989a0
@@ -91,7 +91,7 @@ The same semantic fact must be observed in cold analysis, incremental replay, do
 Planning was performed against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     fix/LANG007-a1-match-equality-authority
 revision:   4f11cb1a900d76c1d45db108aa8d856ee5940394
 main seen:  ee7e8ee725f90d71ba4a96f907f27339abd989a0
@@ -125,7 +125,7 @@ There are currently **two substantial executable paths** capable of forming and 
 
 ### Session-owned eager path
 
-`phalcom-semantic/src/session.rs` contains:
+`telos-semantic/src/session.rs` contains:
 
 ```text
 ConstantDeclInfo
@@ -146,7 +146,7 @@ StaticConstantTable insertion
 
 ### Demand-owned path
 
-`phalcom-semantic/src/static_constant_demand.rs` contains:
+`telos-semantic/src/static_constant_demand.rs` contains:
 
 ```rust
 StaticConstantDemandDriver::force
@@ -165,7 +165,7 @@ This is not two callers of one owner. It is two semantic-formation implementatio
 
 ## 3.2 F-02 — projection-aware signature replay bypass
 
-`phalcom-semantic/src/db/query.rs` defines:
+`telos-semantic/src/db/query.rs` defines:
 
 ```rust
 pub struct SignatureQueryInputs<'a> {
@@ -311,7 +311,7 @@ T7.1–T7.5 are therefore real cross-layer implementation, not only tests.
 
 ## 3.8 F-08 — dynamic Record literal duplicate checking is O(n²)
 
-`phalcom-core/src/heap/record_literal_builder.rs` currently stores:
+`telos-core/src/heap/record_literal_builder.rs` currently stores:
 
 ```rust
 entries: Vec<(FieldKey, Value)>
@@ -474,8 +474,8 @@ P4 completes consumers around them; it does not replace them.
 | ordered label guard | `compiler/lib/expr.rs::GuardSymbol` | preserve |
 | metadata fail-closed | `semantic/metadata/export.rs` errors + legacy helper | preserve |
 | legacy metadata read | `core/typing/inspect.rs` name → `FieldKey::symbol` | preserve |
-| total key runtime API | `record.ph::{rawKeyAt,keyAt,rawLookup}` | preserve |
-| Symbol compatibility API | `record.ph::{rawLabelAt,labelAt}` | document/test |
+| total key runtime API | `record.telos::{rawKeyAt,keyAt,rawLookup}` | preserve |
+| Symbol compatibility API | `record.telos::{rawLabelAt,labelAt}` | document/test |
 
 ---
 
@@ -806,26 +806,26 @@ P4 remaining work does not own:
 ## 10.1 Primary semantic files
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/static_constant_demand.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_key.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/types/relation.rs
 ```
 
 A new private file such as:
 
 ```text
-phalcom-semantic/src/owner_executor.rs
-phalcom-semantic/src/static_constant_owner.rs
+telos-semantic/src/owner_executor.rs
+telos-semantic/src/static_constant_owner.rs
 ```
 
 is permitted if it clarifies ownership. Names are mechanically flexible.
@@ -833,11 +833,11 @@ is permitted if it clarifies ownership. Names are mechanically flexible.
 ## 10.2 Primary compiler/runtime files
 
 ```text
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/heap/record_literal_builder.rs
-phalcom-core/src/product/mod.rs
-phalcom-core/src/primitive/record.rs
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/heap/record_literal_builder.rs
+telos-core/src/product/mod.rs
+telos-core/src/primitive/record.rs
+telos-core/core/universe/src/collections/record.telos
 ```
 
 Do not churn already-correct runtime FieldKey behavior.
@@ -845,23 +845,23 @@ Do not churn already-correct runtime FieldKey behavior.
 ## 10.3 Metadata/inspection
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-core/src/typing/inspect.rs
+telos-semantic/src/metadata/export.rs
+telos-core/src/typing/inspect.rs
 ```
 
-`phalcom-type-meta/**` is **VERIFY-FIRST**, not a mandatory P4 schema migration.
+`telos-type-meta/**` is **VERIFY-FIRST**, not a mandatory P4 schema migration.
 
 ## 10.4 Tests
 
 Inspect and extend the actual live test modules under:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/
-phalcom-semantic/tests/semantic/incremental/
-phalcom-semantic/tests/semantic/integration/
-phalcom-semantic/tests/semantic/**pattern**
-phalcom-core/tests/**record**
-phalcom-core/tests/**pattern**
+telos-semantic/tests/semantic/foundations/
+telos-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/**pattern**
+telos-core/tests/**record**
+telos-core/tests/**pattern**
 ```
 
 Known existing focused areas include static constants, type members, static-definition bodies, and query ownership. Verify exact selectors with `-- --list` if necessary.
@@ -1343,14 +1343,14 @@ docs/specs/type-level-domains.md
 docs/specs/static-evaluation.md
 docs/specs/vm/products.md
 
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/static_constant_demand.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_key.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 ## Work
@@ -1393,7 +1393,7 @@ Remove the largest source of T7 semantic duplication before adding scheduling be
 ### Demand path
 
 ```text
-phalcom-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_constant_demand.rs
 
 StaticConstantDemandDriver::force
 StaticConstantDemandDriver::compute
@@ -1406,7 +1406,7 @@ StaticConstantDemandDriver::publish_recursive_cycle
 ### Session path
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
 
 ConstantDeclInfo
 constant_declarations
@@ -2147,17 +2147,17 @@ Carry the already-generalized pattern-key syntax into canonical semantic pattern
 ## Primary files/symbols
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
   RecordKeySyntax
   RecordPatternEntry
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
   resolve_record_pattern
 
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/match_semantics.rs
   ResolvedRecordFieldPattern
 
-phalcom-semantic/src/static_key.rs
+telos-semantic/src/static_key.rs
 
 callable-body checking/analysis path discovered live
 ```
@@ -2315,7 +2315,7 @@ Remove remaining string/Symbol reconstruction from executable and destructuring 
 ## Primary file
 
 ```text
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/patterns.rs
 ```
 
 Also inspect the semantic-body-to-compiler lowering bridge.
@@ -2412,7 +2412,7 @@ compiler sees RecordKeySyntax::Computed
 → evaluates/resolves it itself
 ```
 
-Semantic authority must remain in `phalcom-semantic`.
+Semantic authority must remain in `telos-semantic`.
 
 ## Core/runtime tests
 
@@ -2441,7 +2441,7 @@ Meet P4's performance contract without changing permanent Record identity/shape 
 ## Primary file
 
 ```text
-phalcom-core/src/heap/record_literal_builder.rs
+telos-core/src/heap/record_literal_builder.rs
 ```
 
 ## Target representation
@@ -2566,7 +2566,7 @@ No `Display`, `toString`, JSON-ish encoding, Symbol coercion, or integer truncat
 
 ## 28.2 Legacy metadata read
 
-`phalcom-core/src/typing/inspect.rs` currently maps legacy field `name` to:
+`telos-core/src/typing/inspect.rs` currently maps legacy field `name` to:
 
 ```rust
 FieldKey::symbol(...)
@@ -2684,8 +2684,8 @@ Confirm filters select actual tests.
 At minimum:
 
 ```text
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo check -p telos-semantic
+cargo check -p telos-core
 ```
 
 plus directly affected test targets.
@@ -2942,41 +2942,41 @@ The final walkthrough must explicitly state what happened to each group.
 ## Preserve
 
 ```text
-phalcom-semantic/src/field_key.rs
+telos-semantic/src/field_key.rs
   FieldKey
   FieldKeyKind
   FieldKey::canonical_cmp
   FieldKey::stable_fingerprint
 
-phalcom-semantic/src/types/row.rs
+telos-semantic/src/types/row.rs
   RecordRowField
   RecordRowData
   RecordRowTail
   AnonymousRecordRemainder
 
-phalcom-semantic/src/types/row_solver.rs
+telos-semantic/src/types/row_solver.rs
   RecordRowSolver
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
   check_field_key_domain_membership
   UnorderedFieldLookup
   lookup_unordered_field
 
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/store.rs
   StaticValueStore::intern_record
   StaticValueStore::field_key_of
 
-phalcom-semantic/src/static_key.rs
+telos-semantic/src/static_key.rs
   RecordKeyUseId
   ProjectedRecordKeySet
   StaticKeyProjection
   project_checked_static_key
 
-phalcom-core/src/product/shape.rs
+telos-core/src/product/shape.rs
   RecordProductShape
   RecordProductShape::from_presentation_keys
 
-phalcom-core/src/product/mod.rs
+telos-core/src/product/mod.rs
   value_to_field_key
   field_key_to_value
   compare_field_key_to_value
@@ -2985,7 +2985,7 @@ phalcom-core/src/product/mod.rs
 ## Converge/refactor
 
 ```text
-phalcom-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_constant_demand.rs
   StaticConstantDemandDriver
   force
   compute
@@ -2994,7 +2994,7 @@ phalcom-semantic/src/static_constant_demand.rs
   recursive_cycle_outcome
   publish_recursive_cycle
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
   ConstantDeclInfo
   constant_graph
   constant_record_key_dependencies
@@ -3003,7 +3003,7 @@ phalcom-semantic/src/session.rs
   service_type_member_demands
   ordinary alias/static-definition worklist
 
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/db/query.rs
   SignatureQueryInputs
   ensure_formal_semantic_dependency_current
   query_field_signature_with_inputs
@@ -3014,17 +3014,17 @@ phalcom-semantic/src/db/query.rs
 ## Complete
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
   RecordKeySyntax
   RecordPatternEntry
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
   resolve_record_pattern
 
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/match_semantics.rs
   ResolvedRecordFieldPattern
 
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/patterns.rs
   Record paths
   emit_record_rest_temp
 ```
@@ -3032,21 +3032,21 @@ phalcom-core/src/compiler/lib/patterns.rs
 ## Harden
 
 ```text
-phalcom-core/src/heap/record_literal_builder.rs
+telos-core/src/heap/record_literal_builder.rs
   RecordLiteralBuilderObject
   contains_key
   append
   take_entries
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
   NonExportableRecordKey
   NonExportableRecordKeyDomain
   legacy_record_field_name
 
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/inspect.rs
   legacy Record name -> FieldKey::symbol
 
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/core/universe/src/collections/record.telos
   rawLabelAt
   rawKeyAt
   labelAt

@@ -26,7 +26,7 @@ Rust/native floor
     System._$monotonicNanoseconds -> Int
                     │
                     ▼
-Phalcom time library
+Telos time library
     Clock
     Instant
     Duration
@@ -46,7 +46,7 @@ No new `Value` variant, heap object kind, runtime-specialized time representatio
 
 Before code, freeze these semantics.
 
-```phalcom
+```telos
 System.clock -> Clock
 
 class Clock {
@@ -87,14 +87,14 @@ class Duration {
 
 One correction from the conceptual design is important: do **not** try to define both:
 
-```phalcom
+```telos
 Instant - Instant -> Duration
 Instant - Duration -> Instant
 ```
 
-Phalcom dispatch does not overload a selector by parameter type. Both are the same `-(_)` selector. Use the explicit `since`, `plus`, and `minus` family instead.
+Telos dispatch does not overload a selector by parameter type. Both are the same `-(_)` selector. Use the explicit `since`, `plus`, and `minus` family instead.
 
-That actually fits Phalcom's preference for clear APIs better.
+That actually fits Telos's preference for clear APIs better.
 
 ---
 
@@ -102,17 +102,17 @@ That actually fits Phalcom's preference for clear APIs better.
 
 ### `Duration`
 
-Use an ordinary Phalcom instance with one private `Int` field:
+Use an ordinary Telos instance with one private `Int` field:
 
 ```text
 _nanoseconds: Int
 ```
 
-That gives signed, arbitrary-precision duration arithmetic for free. Phalcom's `Int` already has arbitrary-precision fallback rather than fixed 64-bit overflow semantics.
+That gives signed, arbitrary-precision duration arithmetic for free. Telos's `Int` already has arbitrary-precision fallback rather than fixed 64-bit overflow semantics.
 
 A duration may be negative. This is useful because:
 
-```phalcom
+```telos
 a.since(b)
 ```
 
@@ -122,7 +122,7 @@ The reactor will reject a negative duration where negative waiting is nonsensica
 
 ### `Instant`
 
-Use an ordinary Phalcom instance containing:
+Use an ordinary Telos instance containing:
 
 ```text
 _clock: Clock
@@ -135,7 +135,7 @@ The `_clock` reference is essential. It gives Instants a clock domain.
 
 These are legal:
 
-```phalcom
+```telos
 const a = clock.now
 const b = clock.now
 
@@ -144,7 +144,7 @@ b.since(a)
 
 These are not:
 
-```phalcom
+```telos
 clockA.now.since(clockB.now)
 ```
 
@@ -166,7 +166,7 @@ This lets a future test clock naturally get its own domain simply by being anoth
 
 Add:
 
-```phalcom
+```telos
 @class
 @internal
 @native
@@ -178,7 +178,7 @@ to `System`.
 Implement it in:
 
 ```text
-phalcom-core/src/primitive/system.rs
+telos-core/src/primitive/system.rs
 ```
 
 approximately as:
@@ -187,7 +187,7 @@ approximately as:
 let nanos = vm.start_time.elapsed().as_nanos();
 ```
 
-and normalize that `u128` into a Phalcom `Int`.
+and normalize that `u128` into a Telos `Int`.
 
 Do not expose the process-relative ticks directly as public API.
 
@@ -211,7 +211,7 @@ The current `System` native infrastructure lives exactly in `primitive/system.rs
 The primitive also needs installation in:
 
 ```text
-phalcom-core/src/universe/primitives.rs
+telos-core/src/universe/primitives.rs
 ```
 
 alongside the other System internal primitives. Current primitive installation is still explicitly wired there.
@@ -238,7 +238,7 @@ Class-side fields are part of the accepted language surface.
 
 Required spike before the main patch:
 
-```phalcom
+```telos
 class _ClockProbe {
   @class _instance
 
@@ -258,7 +258,7 @@ class _ClockProbe {
 
 Prove:
 
-```phalcom
+```telos
 _ClockProbe.instance === _ClockProbe.instance
 ```
 
@@ -273,30 +273,30 @@ If either fails, adapt representation before adding runtime primitives.
 Create:
 
 ```text
-phalcom-core/core/universe/src/time/clock.ph
+telos-core/core/universe/src/time/clock.telos
 ```
 
 or, if separation is preferred:
 
 ```text
-time/duration.ph
-time/instant.ph
-time/clock.ph
+time/duration.telos
+time/instant.telos
+time/clock.telos
 ```
 
-I would start with one `clock.ph`; split only after the API stabilizes.
+I would start with one `clock.telos`; split only after the API stabilizes.
 
 Update:
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
+telos-core/core/universe/src/time/.telos
 ```
 
 from its current empty package body to expose the time declarations. The package is already wired into the root Universe package.
 
 Suggested implementation:
 
-```phalcom
+```telos
 class Duration {
   @private
   @constructor
@@ -378,7 +378,7 @@ That avoids inventing a fractional-Nanosecond rounding policy. Current `Int.new(
 
 Fractional constructors can be a separate design:
 
-```phalcom
+```telos
 Duration.seconds(1.5)
 ```
 
@@ -392,7 +392,7 @@ Do not smuggle that decision into the initial implementation.
 
 Implement:
 
-```phalcom
+```telos
 ==(_ other: Dynamic) -> Bool
 hash -> Int
 compare(_ other: Duration) -> Ordering
@@ -408,7 +408,7 @@ If `==` compares nanoseconds, `hash` must also derive from nanoseconds. Do not l
 
 For the first implementation, keep rendering simple and stable:
 
-```phalcom
+```telos
 toString {
   "\(_nanoseconds)ns"
 }
@@ -432,7 +432,7 @@ is a presentation improvement, not a semantic blocker.
 
 Suggested surface:
 
-```phalcom
+```telos
 class Instant {
   @private
   @constructor
@@ -486,14 +486,14 @@ class Instant {
 
 Add one helper:
 
-```phalcom
+```telos
 @private
 requireSameClock(_ other: Instant) -> Unit
 ```
 
 checking:
 
-```phalcom
+```telos
 _clock === other._$clock
 ```
 
@@ -539,7 +539,7 @@ A simple source-level mix of `_clock.hash` and `_ticks.hash` is enough.
 
 Suggested class:
 
-```phalcom
+```telos
 class Clock {
   @class _system
 
@@ -578,7 +578,7 @@ The protected `instant(_)` helper is important.
 
 It lets a future/manual test Clock implement:
 
-```phalcom
+```telos
 class ManualClock is Clock {
   @constructor
   new() {
@@ -598,9 +598,9 @@ class ManualClock is Clock {
 
 without exposing raw Instant construction to ordinary callers.
 
-That gives Phalcom dependency injection naturally:
+That gives Telos dependency injection naturally:
 
-```phalcom
+```telos
 class Cache {
   @constructor
   new(clock: Clock) {
@@ -611,13 +611,13 @@ class Cache {
 
 Production:
 
-```phalcom
+```telos
 Cache.new(clock: System.clock)
 ```
 
 Test:
 
-```phalcom
+```telos
 Cache.new(clock: ManualClock.new())
 ```
 
@@ -630,12 +630,12 @@ No runtime mocking mechanism is necessary.
 Modify the canonical System declaration in:
 
 ```text
-phalcom-core/core/universe/src/concurrency/fiber.ph
+telos-core/core/universe/src/concurrency/fiber.telos
 ```
 
 with:
 
-```phalcom
+```telos
 @class
 clock -> Clock {
   Clock._$system
@@ -647,17 +647,17 @@ clock -> Clock {
 _$monotonicNanoseconds -> Int
 ```
 
-The public getter is pure `.ph`.
+The public getter is pure `.telos`.
 
 Only the irreducible OS read is native.
 
 That is preferable to:
 
-```phalcom
+```telos
 @class @native clock -> Clock
 ```
 
-because singleton policy and object construction remain normal Phalcom behavior instead of becoming hidden Rust policy.
+because singleton policy and object construction remain normal Telos behavior instead of becoming hidden Rust policy.
 
 The class currently has only the scheduler/GC/output native seams, so this adds one precise floor operation rather than a new time subsystem inside Rust.
 
@@ -668,13 +668,13 @@ The class currently has only the scheduler/GC/output native seams, so this adds 
 In:
 
 ```text
-phalcom-core/src/primitive/system.rs
+telos-core/src/primitive/system.rs
 ```
 
 add:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     System,
     "_$monotonicNanoseconds",
     params = [],
@@ -694,7 +694,7 @@ Implementation:
 let nanos = vm.start_time.elapsed().as_nanos();
 ```
 
-then convert exactly to Phalcom `Int`.
+then convert exactly to Telos `Int`.
 
 Do not cast blindly to `i64`.
 
@@ -703,7 +703,7 @@ Use the existing BigInt normalization path so the primitive is mathematically ex
 Then update:
 
 ```text
-phalcom-core/src/universe/primitives.rs
+telos-core/src/universe/primitives.rs
 ```
 
 to import and install:
@@ -772,7 +772,7 @@ Duration.seconds(1) : Duration
 
 Also prove wrong arguments diagnose:
 
-```phalcom
+```telos
 Duration.seconds(1.5)       // rejected initially
 instant.plus(42)            // rejected
 instant.since(duration)     // rejected
@@ -789,7 +789,7 @@ Run the full semantic suite because these classes become canonical Universe bind
 Create a new language corpus lane if appropriate:
 
 ```text
-phalcom-core/tests/fixtures/language/time/
+telos-core/tests/fixtures/language/time/
 ```
 
 Minimum permanent cases:
@@ -822,7 +822,7 @@ Avoid wall-clock-sensitive tests.
 
 For the real system clock, only require non-decreasing observations:
 
-```phalcom
+```telos
 const a = System.clock.now
 const b = System.clock.now
 
@@ -839,7 +839,7 @@ This deserves its own regression.
 
 Wrong:
 
-```phalcom
+```telos
 elapsed {
   System.clock.now.since(self)
 }
@@ -847,7 +847,7 @@ elapsed {
 
 Correct:
 
-```phalcom
+```telos
 elapsed {
   _clock.since(self)
 }
@@ -863,7 +863,7 @@ This is why storing the Clock object in every Instant is not redundant metadata.
 
 Only after the foundational types are green, add:
 
-```phalcom
+```telos
 class Measurement<T> {
   @constructor
   new(value: T, duration: Duration) {
@@ -878,7 +878,7 @@ class Measurement<T> {
 
 Then:
 
-```phalcom
+```telos
 measure<T>(_ action: () -> T) -> Measurement<T> {
   const start = now
   const value = action()
@@ -957,13 +957,13 @@ The clock project is monotonic time only.
 
 Once `Duration` exists, C3 should no longer expose:
 
-```phalcom
+```telos
 System.sleep(_ milliseconds: Int)
 ```
 
 Change the planned API to:
 
-```phalcom
+```telos
 System.sleep(_ duration: Duration) -> Future<Unit>
 ```
 
@@ -972,7 +972,7 @@ This is the right moment to do it because C3 has not landed yet.
 Then its implementation boundary becomes:
 
 ```text
-Phalcom:
+Telos:
     Duration
        ↓
 System.sleep(duration)
@@ -982,7 +982,7 @@ native extracts duration.nanoseconds
 reactor absolute monotonic deadline
 ```
 
-Do not make the reactor traffic in Phalcom `Instant` heap objects internally.
+Do not make the reactor traffic in Telos `Instant` heap objects internally.
 
 The reactor can keep efficient host/internal deadline representation while the public API remains typed.
 
@@ -994,7 +994,7 @@ Future.timeout(milliseconds: Int)
 
 in C4 planning toward:
 
-```phalcom
+```telos
 future.timeout(_ duration: Duration) -> Future<T>
 ```
 
@@ -1064,7 +1064,7 @@ Do not pre-optimize the public value model into new VM tags.
 
 Do not implement:
 
-```phalcom
+```telos
 System.clock -> Float
 ```
 
@@ -1072,7 +1072,7 @@ as the final surface.
 
 Do not expose:
 
-```phalcom
+```telos
 Instant.ticks
 ```
 
@@ -1133,29 +1133,29 @@ Run focused first:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib <system_clock_primitive_tests>
+cargo test -p telos-core --lib <system_clock_primitive_tests>
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test language-corpus <time_lane> -- --exact
+cargo test -p telos-core --test language-corpus <time_lane> -- --exact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic <time_type_tests>
+cargo test -p telos-semantic <time_type_tests>
 ```
 
 Then:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core native_surface_contracts
+cargo test -p telos-core --test core native_surface_contracts
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core reflection_conformance
+cargo test -p telos-core --test core reflection_conformance
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
 
 cargo fmt --all -- --check
 
@@ -1171,14 +1171,14 @@ Because the change adds an internal native selector, also run the native floor c
 System._$monotonicNanoseconds
 ```
 
-Everything above that should be ordinary Phalcom.
+Everything above that should be ordinary Telos.
 
 ---
 
 # 24. Implementation record — 2026-09-12
 
 The monotonic time foundation is implemented through the source-owned `time.clock`
-module. `Duration`, `Instant`, and `Clock` are ordinary Phalcom classes; the only
+module. `Duration`, `Instant`, and `Clock` are ordinary Telos classes; the only
 new native floor is `System._$monotonicNanoseconds -> Int`. The implementation is
 registered in the built-in module graph and prelude, and the generated native
 surface and floor census include the new internal primitive.
@@ -1217,7 +1217,7 @@ the public timer selector is no longer a native floor surface.
 
 The important end state is:
 
-```phalcom
+```telos
 const clock = System.clock
 
 const start = clock.now
@@ -1231,7 +1231,7 @@ System.print(elapsed.seconds)
 
 and testable code can instead receive:
 
-```phalcom
+```telos
 const clock = ManualClock.new()
 ```
 

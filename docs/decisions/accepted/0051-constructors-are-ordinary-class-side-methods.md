@@ -49,13 +49,13 @@ about constructor installation. **No ADR has ever specified how constructors ins
 The overlay repeats the miscitation (`| Instance layout / construct | … `construct`
 keyword on metaclass | ADR-0011, classes §1–2 |`). This ADR is the missing record.
 
-### `classes.md` §1 describes a language Phalcom does not implement
+### `classes.md` §1 describes a language Telos does not implement
 
 Three of its claims are false against the tree today:
 
 | `classes.md` §1 claim | Reality |
 |---|---|
-| "There is no user-visible allocator" | `Object class >> new()` is public and 80% of `.ph` classes (532/666) rely on it |
+| "There is no user-visible allocator" | `Object class >> new()` is public and 80% of `.telos` classes (532/666) rely on it |
 | "no implicit zero-arg `new`" | that *is* the bare allocator, reachable on every class |
 | "`new` is not special — `@constructor
 anonymous()` is equally legitimate" | aspirational; two compiler sites hardcode `"new"` |
@@ -99,7 +99,7 @@ This is why named constructors failed *loudly* under the alias bug while `new` f
 **Named constructors are already load-bearing**: 8 of 148 constructor declarations use
 a non-`new` name, including `Future`'s `@constructor
 value(v)` / `construct error(e)` in
-`core.ph` itself, plus `Ref.at`/`Ref.full`, `RefRange.fromTo`, `Cell.of`,
+`core.telos` itself, plus `Ref.at`/`Ref.full`, `RefRange.fromTo`, `Cell.of`,
 `Countdown.from`, and `Point2.named` — whose fixture asserts "Both matching-arity
 `new` and named ctors inherit."
 
@@ -111,7 +111,7 @@ parse identically after the prefix; `static` is a pure modifier bit. Both are me
 *metadata* — exactly what `@` attributes exist for (`selectors.md` §4: "attributes
 compile to ordinary method-table entries … not new machinery").
 
-They actively cost. `parse_attribute` ([`parser.rs:1046`](../../../phalcom-ast/src/parser.rs))
+They actively cost. `parse_attribute` ([`parser.rs:1046`](../../../telos-ast/src/parser.rs))
 special-cases `Token::Construct` *purely* because the `@construct` attribute name
 collides with the keyword:
 
@@ -120,14 +120,14 @@ let name = if self.eat(&Token::Construct) { "construct".to_string() } else { …
 ```
 
 And `ConstructDef` is the only `ClassMember` with **no `attributes` field**, so
-`attach_attributes` ([`parser.rs:1113`](../../../phalcom-ast/src/parser.rs)) raises
+`attach_attributes` ([`parser.rs:1113`](../../../telos-ast/src/parser.rs)) raises
 `attr.dangling: attributes cannot be attached to a constructor`. Contracts on a
 constructor are unrepresentable today.
 
 ### The floor carries a duplicated allocator
 
-`class_new` ([`primitive/class.rs:107`](../../../phalcom-core/src/primitive/class.rs))
-and `object_class_new` ([`primitive/object.rs:105`](../../../phalcom-core/src/primitive/object.rs))
+`class_new` ([`primitive/class.rs:107`](../../../telos-core/src/primitive/class.rs))
+and `object_class_new` ([`primitive/object.rs:105`](../../../telos-core/src/primitive/object.rs))
 are **byte-identical**:
 
 ```rust
@@ -159,7 +159,7 @@ new(x)' is no longer valid syntax; use the '@constructor' decorator on the membe
 
 ### 2. `@constructor` and `@class` are the surface
 
-```phalcom
+```telos
 class Factory {
   @class _total = 0        // class-side field
   _n                       // instance field
@@ -201,7 +201,7 @@ already class-side.
 
 This ADR originally split these — `@static` for methods, `@classField` for fields —
 because `@static` *misnames* storage: it carries the Java/C# "one shared slot"
-connotation, and Phalcom shares nothing across a hierarchy (see below). `@class`
+connotation, and Telos shares nothing across a hierarchy (see below). `@class`
 carries no such connotation, so the split dissolves. **`@classField` is deleted.**
 
 `@class` is legal on `Method`/`Getter`/`Setter`/`Field`. There is no other class-side
@@ -210,7 +210,7 @@ marker; `static` is not a keyword and not a decorator.
 #### Why one decorator is honest here — the tower does both
 
 The two cases are the same mechanism at one tower level, which is why one word fits.
-[`vm/api.rs:70-73`](../../../phalcom-core/src/vm/api.rs):
+[`vm/api.rs:70-73`](../../../telos-core/src/vm/api.rs):
 
 ```rust
 self.heap.class_mut(metaclass).field_slots = layout.static_field_slots;  // metaclass: the TABLE
@@ -227,7 +227,7 @@ special category — it is a placement flag over machinery the tower already has
 
 #### Storage is per declaring class — measured
 
-```phalcom
+```telos
 class Base { @class _total = 0
              @class bump() { _total = _total + 1 }
              @class total => _total }
@@ -240,7 +240,7 @@ Derived.total   // None   <- its own slot, not Base's
 
 A subclass gets a **fresh, unset slot**, exactly as ADR-0011 rules for instance fields
 ("a subclass that writes `_name` gets its own new slot") — ADR-0017 is that rule one
-tower level up. Slot *numbering* inherits ([`class_decl.rs:411`](../../../phalcom-core/src/compiler/lib/class_decl.rs):
+tower level up. Slot *numbering* inherits ([`class_decl.rs:411`](../../../telos-core/src/compiler/lib/class_decl.rs):
 `sc_meta_field_count + i`) while *storage* does not: Base and Derived agree `_total` is
 slot 0 and disagree about whose vector that indexes. In Smalltalk terms this is a
 **class-instance variable**, not a class variable.
@@ -251,11 +251,11 @@ sharing that does not exist. `@class` names placement and stays true.
 **DEC-CTOR-A2 — the sharp edge is working as designed.** An inherited `@class` method
 touching an unset subclass `@class` field reads `None`:
 
-```phalcom
+```telos
 Derived.bump()   // None does not understand '+(_)'
 ```
 
-**Ratified as correct**, not patched. Untested today (`inheritance_static_*.ph` cover
+**Ratified as correct**, not patched. Untested today (`inheritance_static_*.telos` cover
 static *methods* only) and unruled by ADR-0017, whose DEC-D settled storage alone. This
 unit locks it with a golden fixture. Re-running the declaration's initializer per
 subclass was considered and rejected: it would diverge from instance fields, which read
@@ -306,14 +306,14 @@ deleted; **contracts on constructors start working as a side effect**.
 
 ### 5. `@constructor` desugars to two ordinary methods
 
-```phalcom
+```telos
 @constructor
 new(x, y) { _x = x  _y = y }
 ```
 
 expands to:
 
-```phalcom
+```telos
 @static
 new(x, y) {
   let instance = self.new_()
@@ -358,9 +358,9 @@ instance-side (`primitive!`) — the `Behavior >> basicNew` position, reachable 
 every class object through the tower. `object_class_new` and its
 `Object class >> new()` registration are **deleted as a duplicate**.
 
-`Class >> new()` becomes ordinary Phalcom in `core.ph`:
+`Class >> new()` becomes ordinary Telos in `core.telos`:
 
-```phalcom
+```telos
 class Class {
   new() => self.new_()
 }
@@ -424,7 +424,7 @@ object with every field `None`. **That is specified behavior, not a bug.** It is
 consistent with `classes.md` §2 (a field never assigned reads `None`) and with
 Smalltalk, where defining `new: x` never removes the inherited `new`.
 
-**The compile-time arity guard is deleted** ([`expr.rs:103`](../../../phalcom-core/src/compiler/lib/expr.rs)).
+**The compile-time arity guard is deleted** ([`expr.rs:103`](../../../telos-core/src/compiler/lib/expr.rs)).
 It was name-keyed by construction — it needs `receiver_class_sym`, which exists only
 when the receiver is a bare identifier naming a known class — and so produced the same
 call answering two ways:
@@ -515,7 +515,7 @@ subclass overrides — precisely PHP's `self::`/`static::` split, a known wart.
 
 1. **It inherits §2.1's per-class-storage edge, and makes it easier to hit.** Measured:
 
-   ```phalcom
+   ```telos
    class Base {
      @class _total = 0
      @class update(n) { _total = _total + n }
@@ -554,7 +554,7 @@ not an ordinary commit." Precedent for a naming-shaped amendment is
 |---|---|---|
 | `object_class_new` deleted (duplicate of `class_new`) | −1 | −1 |
 | `class_new` → `class_new_`, `Class >> new()` → `Class >> new_()` | 0 | 0 (rename) |
-| `Class >> new()` re-homed to `core.ph` as `new() => self.new_()` | 0 | 0 (derivable, not floor) |
+| `Class >> new()` re-homed to `core.telos` as `new() => self.new_()` | 0 | 0 (derivable, not floor) |
 | **Net** | **−1** | **−1** |
 
 **`R-INV-0.1` (`tests/invariants.rs:616`) will go red** — it reconstructs the floor
@@ -564,8 +564,8 @@ do not quote a floor total from this ADR — recount from the census.
 
 ### Bootstrap order is safe, but it is a real gate
 
-Moving `Class >> new()` into `core.ph` is the *primitive/library boundary ⊗ bootstrap
-order* hazard. Analysis: `class Class {}` sits at `core.ph:34`, and every kernel class
+Moving `Class >> new()` into `core.telos` is the *primitive/library boundary ⊗ bootstrap
+order* hazard. Analysis: `class Class {}` sits at `core.telos:34`, and every kernel class
 (`List`, `Map`, `Range`, `String`, `Number`, `Bool`, `Module`) carries its **own**
 `primitive_static!` `new`, so none depends on the root default. Nothing before line 34
 bare-allocates. **Verify, do not assume** — the unit gates on a green bootstrap plus
@@ -610,7 +610,7 @@ cannot crash the VM; therefore *no* mangling makes anything unreachable.
 
 This is acceptable and consistent: it re-runs an init body on an already-live object —
 no allocation, no memory unsafety, reachable state that setters already expose.
-**Phalcom has no privacy anywhere**, and ADR-0061 makes the identical concession
+**Telos has no privacy anywhere**, and ADR-0061 makes the identical concession
 ("the ban is a footgun guard, not a capability boundary"). The mangle buys
 non-declarability and non-overridability, never privacy. Do not read it as a boundary.
 
@@ -620,7 +620,7 @@ The `#`-literal path cannot spell it — the lexer requires `(` adjacent to the 
 ### Migration is mechanical but wide
 
 148 `construct` declarations across 94 files, 152 `static` across 62, including 28 in
-`core.ph`. One-shot codemod, no deprecation window: Phalcom owns 100% of its corpus,
+`core.telos`. One-shot codemod, no deprecation window: Telos owns 100% of its corpus,
 and a dual-syntax window doubles parser surface to buy nothing. The codemod cannot see
 `.expected` files quoting old syntax, or the 4 LSP `Construct` references.
 
@@ -632,7 +632,7 @@ and a dual-syntax window doubles parser surface to buy nothing. The codemod cann
   token/node", "`ClassMember` = Method/Getter/Setter only" — both false today).
 - The overlay's `| Instance layout / construct |` row — drop the ADR-0011 miscitation,
   cite this ADR.
-- `class_attribute_construct_get_set.ph` is `status: PENDING` while live and passing.
+- `class_attribute_construct_get_set.telos` is `status: PENDING` while live and passing.
 
 ### What this must not preclude (P4)
 
@@ -662,17 +662,17 @@ and a dual-syntax window doubles parser surface to buy nothing. The codemod cann
   be a primitive language concept with its own allocation opcode — precisely the
   special-casing that produced the alias bug. Smalltalk's `basicNew` is public for a
   reason: it makes construction *ordinary code*, so the tower does the work instead of
-  the compiler. The corpus already votes this way — `person3.ph` hand-writes
+  the compiler. The corpus already votes this way — `person3.telos` hand-writes
   `let instance = self.new(); // super.new()`, wanting an allocator it had no name for,
   and getting infinite recursion instead.
 - **No root `new()` at all; `new_` is the only allocator.** Cleaner and dead on
-  arrival: 532 of 666 `.ph` classes rely on the bare allocator.
+  arrival: 532 of 666 `.telos` classes rely on the bare allocator.
 - **`_$new` instead of `new_`** (ADR-0061's internals prefix). Rejected: `new_` is
   public API called from user constructors, not plumbing, and `_$` would grant
   implicit-`self` sugar that is wrong for an explicit-receiver allocator.
 - **A visibility/side bit on the method record** instead of name-mangling the init.
   Rejected for v0.2: it is the principled version, but it costs a field on every method
   plus a lookup check, and the only thing it buys over an undeclarable name is privacy
-  Phalcom does not have anywhere else. Adding privacy to one hidden method while
+  Telos does not have anywhere else. Adding privacy to one hidden method while
   `perform` opens everything else is a wart, not a fix.
 - **Dual-syntax deprecation window.** Rejected: see Migration.

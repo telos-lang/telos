@@ -1,12 +1,12 @@
 # U-ANNOT-LAYOUT — Work order: `FieldDef` + `@get`/`@set`/`@construct` + `@data`/`@sealed`/`@variant`
 
 _Self-contained implementation plan for **one** implementer. Compiler/AST/layout unit — touches
-`phalcom-ast/src/ast.rs`, `phalcom-ast/src/parser.rs`, `phalcom-core/src/compiler/` (incl. the
-`attributes.rs` registry U-ANNOT-CONTRACTS creates), and `phalcom-core/src/vm.rs`
+`telos-ast/src/ast.rs`, `telos-ast/src/parser.rs`, `telos-core/src/compiler/` (incl. the
+`attributes.rs` registry U-ANNOT-CONTRACTS creates), and `telos-core/src/vm.rs`
 (`ClassLayout`/`field_layouts`). **Strict dependency on U-ANNOT-CONTRACTS** — do not start until
 that unit's `attributes.rs` scaffolding (registry, `Target`, `ExpandCtx`, span-hygiene) is
 landed; this unit adds rows, it does not re-shape the trait. **Reviewer ON** (spine files
-`parser.rs`/`compiler/lib.rs`, plus `ClassLayout`) — hand the diff to `phalcom-reviewer`; do not
+`parser.rs`/`compiler/lib.rs`, plus `ClassLayout`) — hand the diff to `telos-reviewer`; do not
 self-approve. Green gate: `./scripts/verify.sh` exits 0 + `cargo doc --workspace --no-deps`
 clean. Grounded in **[TDR-0044](../../../../decisions/accepted/0044-two-speed-ratification-annotation-decorator-tiers.md)**
 and normative **[annotations-construct.md](../../../design/experimental/v0.2/annotations-construct.md)**,
@@ -58,7 +58,7 @@ vector (ADR-0011), the reason this tier is sequenced after, and depends on,
 U-ANNOT-CONTRACTS's registry/pipeline scaffolding.
 
 ## 2. Preconditions (verify on actual HEAD — do not assume)
-- **U-ANNOT-CONTRACTS landed**: `phalcom-core/src/compiler/attributes.rs` exists with
+- **U-ANNOT-CONTRACTS landed**: `telos-core/src/compiler/attributes.rs` exists with
   `AttributeExpander`, `AttributeRegistry`, `Target`, `ExpandCtx`, and `expand_class_attributes`
   wired at the top of `Statement::Class` (`compiler/lib.rs` L763, precise line may have moved —
   re-verify). This unit adds registry rows (`"get"`, `"set"`, `"construct"`, `"data"`,
@@ -106,7 +106,7 @@ U-ANNOT-CONTRACTS's registry/pipeline scaffolding.
 - **`@sealed`'s per-compilation-unit enforcement** needs a place to record "classes declared in
   this compile" and their declared-`extends` targets, checked at the **end** of compiling the
   unit (file/module) — no such end-of-unit hook currently exists in the compiler; confirm where
-  a single `.ph` file's compilation is bounded (likely `Compiler::compile`'s top-level entry) and
+  a single `.telos` file's compilation is bounded (likely `Compiler::compile`'s top-level entry) and
   add a post-pass there, not inside the per-class `Statement::Class` arm (a `@sealed` class's
   full subclass set isn't known until every class in the unit has been seen).
 - Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected
@@ -241,7 +241,7 @@ with a real `Signature`.
   the sealed class's site). This needs the compiler to know, for every compiled class, both its
   `superclass` name and which compilation unit (file) it came from — confirm this metadata
   exists or must be added (likely a light addition: tag each `ClassDef` compile with its source
-  file, already implied by `SourceRange`'s file association if `phalcom-common::range` carries
+  file, already implied by `SourceRange`'s file association if `telos-common::range` carries
   one — verify before assuming).
 - **`@variant`**: `generate`-phase, expands each `@variant Name(labels...)` found inside a
   `@sealed @data`-carrying class body **before** the enclosing class finalizes, into a
@@ -316,14 +316,14 @@ new(x:)` + `construct fromPair(a:,b:)`) instead — **verify against HEAD's actu
 ## 4. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-ast/src/ast.rs` | `FieldDef` struct; `ClassMember::Field` variant | AST |
-| `phalcom-ast/src/parser.rs` **(SPINE — reviewer ON)** | `let`/`var` field-decl branch in `parse_class_member`, disambiguated from statement position | parser |
-| `phalcom-core/src/compiler/attributes.rs` **(shared with U-ANNOT-CONTRACTS, additive rows only)** | `"get"`/`"set"`/`"construct"`/`"data"`/`"sealed"`/`"variant"` expanders; the `expand_class_attributes` return-type widening for `@variant`'s sibling statements (§3.4 — the one non-additive change, coordinate with U-ANNOT-CONTRACTS's landed shape, do not diverge silently) | expander |
-| `phalcom-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | splice sibling `Statement::Class` nodes from `@variant` expansion into the enclosing statement list; end-of-compilation-unit `@sealed` closed-world check | compiler wiring |
-| `phalcom-core/src/vm.rs` | `field_layouts`/`ClassLayout` consumption for `FieldDef`-declared classes (no shape change to `ClassLayout` itself — same struct, populated from a different source); a compile-unit-scoped `sealed_classes`/`class_source_unit` tracking table if not already derivable from `SourceRange` | layout + sealed tracking |
-| `phalcom-core/src/method.rs` / `phalcom-core/src/class.rs` | read-only use of `MethodsMap`/`decode_selector` for the F-fix lookup — no struct change expected, confirm before assuming | F-fix lookup |
-| `phalcom-core/tests/lang/annotations/` (same label as U-ANNOT-CONTRACTS, additive files) | goldens per §7 | goldens |
-| `phalcom-core/tests/lang.rs` | wire new test fns | test harness |
+| `telos-ast/src/ast.rs` | `FieldDef` struct; `ClassMember::Field` variant | AST |
+| `telos-ast/src/parser.rs` **(SPINE — reviewer ON)** | `let`/`var` field-decl branch in `parse_class_member`, disambiguated from statement position | parser |
+| `telos-core/src/compiler/attributes.rs` **(shared with U-ANNOT-CONTRACTS, additive rows only)** | `"get"`/`"set"`/`"construct"`/`"data"`/`"sealed"`/`"variant"` expanders; the `expand_class_attributes` return-type widening for `@variant`'s sibling statements (§3.4 — the one non-additive change, coordinate with U-ANNOT-CONTRACTS's landed shape, do not diverge silently) | expander |
+| `telos-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | splice sibling `Statement::Class` nodes from `@variant` expansion into the enclosing statement list; end-of-compilation-unit `@sealed` closed-world check | compiler wiring |
+| `telos-core/src/vm.rs` | `field_layouts`/`ClassLayout` consumption for `FieldDef`-declared classes (no shape change to `ClassLayout` itself — same struct, populated from a different source); a compile-unit-scoped `sealed_classes`/`class_source_unit` tracking table if not already derivable from `SourceRange` | layout + sealed tracking |
+| `telos-core/src/method.rs` / `telos-core/src/class.rs` | read-only use of `MethodsMap`/`decode_selector` for the F-fix lookup — no struct change expected, confirm before assuming | F-fix lookup |
+| `telos-core/tests/lang/annotations/` (same label as U-ANNOT-CONTRACTS, additive files) | goldens per §7 | goldens |
+| `telos-core/tests/lang.rs` | wire new test fns | test harness |
 
 **Deliberately NOT in scope:** `@requires`/`@ensures`/`@invariant`, the `CompileMode` axis,
 `MethodObject::contracts`, `FiberObject::checking` (all U-ANNOT-CONTRACTS); the `Attribute`/
@@ -331,7 +331,7 @@ new(x:)` + `construct fromPair(a:,b:)`) instead — **verify against HEAD's actu
 Install/Dispatch/Runtime-tier surface (`attribute-classes.md`, gated); real `match`-with-patterns
 grammar (open-Q7, explicitly untouched per annotations-data.md); nested/namespaced `@variant`
 naming (explicit Draft 0.1 simplification, not this unit's job to fix); `bytecode.rs` (no new
-`Value`/opcode — `@data`'s derived methods are ordinary `.ph`-shaped bytecode, same as any
+`Value`/opcode — `@data`'s derived methods are ordinary `.telos`-shaped bytecode, same as any
 hand-written method).
 
 ### 4.1 Write-set collision risk (flag, don't resolve)
@@ -341,7 +341,7 @@ hand-written method).
   signature-widening (§3.4) is the one place this unit may need to touch code
   U-ANNOT-CONTRACTS wrote — coordinate explicitly, do not silently change the trait.
 - **`parser.rs`/`compiler/lib.rs`/`vm.rs`** — spine files, confirm no concurrent unit holds them.
-- **`core.ph`** — this unit likely needs zero `core.ph` edits (all derivation is Rust-side AST
+- **`core.telos`** — this unit likely needs zero `core.telos` edits (all derivation is Rust-side AST
   synthesis, not new native primitives) — confirm this stays true; if a kernel class needs
   `@data`/`@construct` applied to itself as a self-hosting exercise, that's explicitly **out of
   scope** here (a follow-on, not this unit's mission).
@@ -350,7 +350,7 @@ hand-written method).
 1. **`FieldDef` grammar only**, no attributes yet. Parse `let`/`var _x [= expr]` at class-body
    position into `ClassMember::Field`; a class using it compiles today only if some other
    mechanism still produces its slot layout — since none does yet, this step's own goldens are
-   AST-snapshot-only (parse-then-snapshot), not yet runnable `.ph` programs. Green (parser-level).
+   AST-snapshot-only (parse-then-snapshot), not yet runnable `.telos` programs. Green (parser-level).
 2. **`FieldDef` feeds layout** (no derive attributes yet, still needs at least one accessor/
    constructor written by hand to be a runnable class). Wire declared `FieldDef`s into
    `own_instance_fields`/`ClassLayout` construction, replacing inference **only** for classes
@@ -362,8 +362,8 @@ hand-written method).
    Green — `@construct class Point { var _x; var _y }` / `Point.new(x:,y:)` golden.
 4. **`@construct` inheritance F-fix.** The `MethodsMap`/`decode_selector` lookup,
    zero/one/many-constructor cases, `construct.super_ambiguous`. Green —
-   `construct_subclass_super.ph`, `construct_subclass_hand_written_parent.ph`,
-   `construct_subclass_ambiguous_super.ph` (§7).
+   `construct_subclass_super.telos`, `construct_subclass_hand_written_parent.telos`,
+   `construct_subclass_ambiguous_super.telos` (§7).
 5. **`@get`/`@set`.** Accessor derive + collision check. Green.
 6. **`@data`.** Constructor reuse/no-op-if-`@construct`-present, `==`/`hash`/`toString`/
    `with(...)`. Green — read `equality-and-hash.md` first (Rubric flag) before this step.
@@ -381,7 +381,7 @@ must not be sub-split further (per the banner's "silently wrong, not a build fai
   `expand_class_attributes` return type) citing the spec § it realizes.
   `cargo doc --workspace --no-deps` clean.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; no `unsafe`.
-- **Reviewer ON** (spine files) — `phalcom-reviewer` gates the diff; writer never self-approves.
+- **Reviewer ON** (spine files) — `telos-reviewer` gates the diff; writer never self-approves.
   Every diagnostic (`attr.accessor_collision`, `construct.super_ambiguous`,
   `attr.sealed_violation`) recovers, never panics.
 
@@ -396,28 +396,28 @@ must not be sub-split further (per the banner's "silently wrong, not a build fai
   (the sibling-statement splice — snapshot both the enclosing class post-strip and the
   generated sibling `ClassDef`s).
 
-**Golden `.ph` corpus:**
-- `construct_subclass_super.ph` — `Dog.new(name:, breed:)` sets both slots (exact case from
+**Golden `.telos` corpus:**
+- `construct_subclass_super.telos` — `Dog.new(name:, breed:)` sets both slots (exact case from
   annotations-construct-inheritance.md).
-- `construct_subclass_hand_written_parent.ph` — the F-fix's own headline case: `@construct`
+- `construct_subclass_hand_written_parent.telos` — the F-fix's own headline case: `@construct`
   subclass of a **hand-written**, non-`@construct` single-constructor parent infers correctly.
-- `construct_subclass_ambiguous_super.ph` — `construct.super_ambiguous` compile error against a
+- `construct_subclass_ambiguous_super.telos` — `construct.super_ambiguous` compile error against a
   superclass with two differently-labeled constructor selectors (verify the fixture doesn't
   collide with `has_new_construct`'s guard assumptions — Rubric flag).
-- `annotation_field_order_regression.ph` — a class with several `FieldDef`s in a specific order;
+- `annotation_field_order_regression.telos` — a class with several `FieldDef`s in a specific order;
   assert the derived constructor's label order matches declaration order exactly (R3).
-- `annotation_mixed_declared_inferred_unaffected.ph` — a **non**-`FieldDef` class's inference
+- `annotation_mixed_declared_inferred_unaffected.telos` — a **non**-`FieldDef` class's inference
   path is byte-identical pre/post this unit (the mixed-fields-hazard regression guard).
-- `data_equality_hash_together.ph` — `@data`'s `==`/`hash` derived together; a hand-written `==`
+- `data_equality_hash_together.telos` — `@data`'s `==`/`hash` derived together; a hand-written `==`
   with `@data` still deriving `hash` is `attr.accessor_collision`.
-- `data_with_shallow_copy.ph` — the shallow-vs-deep `with(...)` distinguishing case (Rubric).
-- `sealed_same_unit_ok.ph` / `sealed_cross_module_violation.ph` — `attr.sealed_violation` fires
+- `data_with_shallow_copy.telos` — the shallow-vs-deep `with(...)` distinguishing case (Rubric).
+- `sealed_same_unit_ok.telos` / `sealed_cross_module_violation.telos` — `attr.sealed_violation` fires
   at the *subclass's* site, not the sealed class's.
-- `variant_visitor_exhaustive.ph` — `shape.match(circle:{...}, rect:{...})` dispatches correctly
+- `variant_visitor_exhaustive.telos` — `shape.match(circle:{...}, rect:{...})` dispatches correctly
   per variant; a call site omitting an arm is an ordinary missing-keyword-argument dispatch
   failure (no new diagnostic — exhaustiveness "for free," per annotations-data.md).
-- `attribute_tier_ambiguous_error.ph`/`attribute_usage_violation_error.ph`/
-  `attribute_compile_tier_forbidden.ph` — **these three rows in annotations-test-strategy.md's
+- `attribute_tier_ambiguous_error.telos`/`attribute_usage_violation_error.telos`/
+  `attribute_compile_tier_forbidden.telos` — **these three rows in annotations-test-strategy.md's
   own table depend on the gated `Attribute`-class surface (`attribute-classes.md`, Install tier)
   and cannot be built by this unit** — flag explicitly in the return contract as
   correctly-out-of-scope, not silently dropped.
@@ -463,7 +463,7 @@ No item here is **BLOCKED-ON-DECISION** in the "needs the user" sense.
   committed guarantee rather than merely fail to add a new one; the Rubric's explicit
   "read `equality-and-hash.md` first" flag is the mitigation, not a formality.
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 `FieldDef` + `ClassMember::Field` + the parser disambiguation · confirmation the mixed
 declared/inferred field policy (DEC-ANNOT-H) was implemented as specified · the real-`ConstructDef`
 derive (DEC-ANNOT-E) verified to round-trip through the *same* `compiler/lib.rs` L1170–1209 path

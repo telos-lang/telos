@@ -9,7 +9,7 @@ title: "P10 Completion — Explicit Semantic While and Certification Closure"
 status: IN_PROGRESS
 completion: PARTIAL
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: codex/lang007-c4-p10
 prepared_against_revision: 6e5287af46e7bde7a13fb2cecd37a10f42d6ee80
 prepared: 2026-10-11
@@ -144,7 +144,7 @@ P10 is complete when its own remaining scope is implemented and focused-tested. 
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   6e5287af46e7bde7a13fb2cecd37a10f42d6ee80
 date:       2026-10-11
@@ -160,8 +160,8 @@ The single commit from `3ad129dc` to `6e5287af` changes only unrelated specifica
 
 Verified current repository facts:
 
-1. `phalcom-semantic/src/structural.rs` contains the lower P10 structural classifier and shallow ordered/Sum descriptors.
-2. `phalcom-semantic/src/static_eval/machine.rs` already contains `EvalControl::{Return,Break,Continue}`.
+1. `telos-semantic/src/structural.rs` contains the lower P10 structural classifier and shallow ordered/Sum descriptors.
+2. `telos-semantic/src/static_eval/machine.rs` already contains `EvalControl::{Return,Break,Continue}`.
 3. `ControlBoundary::Loop` already exists specifically for the remaining explicit-while work.
 4. static `return` and static `if` are already implemented in the evaluator Work machine.
 5. `parse_if` already produces explicit `Expr::If` with `LexicalBlock`.
@@ -169,11 +169,11 @@ Verified current repository facts:
 7. plain `while` still parses to synthetic `MethodCall("whileTrue")`.
 8. `checker/expression.rs` still contains a specialized `"whileTrue"` control-method branch implementing ordinary while flow semantics over the parser-generated shape.
 9. `checker/flow/graph.rs` likewise recognizes `"whileTrue"` as loop structure.
-10. `phalcom-core/src/compiler/inliner.rs` contains mature `SacredCall::WhileTrue` runtime lowering with loop-context, guard, deopt fallback, `break`, and `continue`.
-11. `phalcom-core/src/compiler/lib/expr.rs` already lowers explicit `WhileLet` directly.
-12. `phalcom-semantic/src/static_eval/machine.rs` does not yet evaluate `Expr::While`.
-13. static evaluator resource/cancellation tests already exist in `phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs`.
-14. the inherited fixed-call Pack discriminator still exists as `static_calls_and_static_tuple_emit_no_pack_machinery` in `phalcom-core/tests/core/collections/outgoing_packs_completion.rs`.
+10. `telos-core/src/compiler/inliner.rs` contains mature `SacredCall::WhileTrue` runtime lowering with loop-context, guard, deopt fallback, `break`, and `continue`.
+11. `telos-core/src/compiler/lib/expr.rs` already lowers explicit `WhileLet` directly.
+12. `telos-semantic/src/static_eval/machine.rs` does not yet evaluate `Expr::While`.
+13. static evaluator resource/cancellation tests already exist in `telos-semantic/tests/semantic/integration/static_definition_bodies.rs`.
+14. the inherited fixed-call Pack discriminator still exists as `static_calls_and_static_tuple_emit_no_pack_machinery` in `telos-core/tests/core/collections/outgoing_packs_completion.rs`.
 15. current explicit-control AST consumers include at least `c4_migrate.rs`, semantic checker/CFG/advisory/source-index/occurrence, core compiler/product-opt/semantic-lowering, and LSP semantic-token traversal.
 16. at plan start the P10 documentation files were nested under an anomalous `.../LANG007.C4/LANG007.C4/` directory; R0 moved the plan and inherited P10 records into the canonical `LANG007.C4.P10/` directory and refreshed checkpoint links.
 
@@ -210,46 +210,46 @@ docs/decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md
 Read current source before implementation:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/bin/c4_migrate.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/bin/c4_migrate.rs
 
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/control.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/checker/loop_analysis.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/control.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/checker/loop_analysis.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/error.rs
 
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/jumps.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/jumps.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
 
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 Read focused tests before writing new tests:
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
-phalcom-core/tests/core/language/corpus.rs
-phalcom-core/tests/fixtures/language/control-flow/
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-ast/src/parser.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/control-flow/
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
 Before production changes, perform a current-tree census:
 
 ```sh
 rg -n 'Expr::WhileLet|Expr::If\(|Expr::IfLet|whileTrue|SacredCall::WhileTrue|ControlBoundary::Loop' \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-lsp
+  telos-ast telos-semantic telos-core telos-lsp
 ```
 
 ---
@@ -300,7 +300,7 @@ explicit source .whileTrue(...)
 Canonical ordinary loop analysis is owned by:
 
 ```text
-phalcom-semantic/src/checker/loop_analysis.rs
+telos-semantic/src/checker/loop_analysis.rs
     solve_loop_header(...)
 ```
 
@@ -339,7 +339,7 @@ Treat these as already implemented unless current-head verification proves a reg
 
 | Original P10 item | Current status | Current owner |
 |---|---|---|
-| T1 shared structural classifier | implemented / focused-tested | `phalcom-semantic/src/structural.rs` |
+| T1 shared structural classifier | implemented / focused-tested | `telos-semantic/src/structural.rs` |
 | T2 ordered structural facts | implemented / focused-tested | `structural.rs` |
 | T3 Sum/Variant shallow facts | implemented / focused-tested | `structural.rs` + existing reflection/enum products |
 | T4 EvalControl + return + static if | implemented / focused-tested | `static_eval/machine.rs` |
@@ -605,38 +605,38 @@ Do not redesign `if`, merge While/WhileLet, implement static match/for/proofs, a
 ## Source
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/bin/c4_migrate.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/bin/c4_migrate.rs
 
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/static_eval/machine.rs
 
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
 
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 ## Tests
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
-phalcom-core/tests/fixtures/language/control-flow/
-phalcom-core/tests/core/language/corpus.rs
+telos-ast/src/parser.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-core/tests/fixtures/language/control-flow/
+telos-core/tests/core/language/corpus.rs
 ```
 
 Verification-only Pack test:
 
 ```text
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
 ## Lifecycle
@@ -792,7 +792,7 @@ Use exact new test selectors only.
 Examples:
 
 ```sh
-cargo test -p phalcom-ast while -- --nocapture
+cargo test -p telos-ast while -- --nocapture
 ```
 
 and exact new semantic while tests.
@@ -800,17 +800,17 @@ and exact new semantic while tests.
 ## STABILIZE
 
 ```sh
-cargo test -p phalcom-ast while -- --nocapture
+cargo test -p telos-ast while -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   integration::static_definition_bodies \
   -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   foundations::structural_classification \
   -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   adts::structural_reflection \
   -- --nocapture
 ```
@@ -820,7 +820,7 @@ Run only the relevant core control-flow group/current equivalent.
 Pack discriminator:
 
 ```sh
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   static_calls_and_static_tuple_emit_no_pack_machinery \
   -- --nocapture
 ```
@@ -829,10 +829,10 @@ cargo test -p phalcom-core --test core \
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp \
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp \
   --message-format=short
 ```
 
@@ -841,7 +841,7 @@ Optionally compile semantic test binary:
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
   --no-run \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   --message-format=short
 ```
@@ -952,9 +952,9 @@ Replace parser-generated `MethodCall("whileTrue")` for plain source `while` with
 Read/modify:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/bin/c4_migrate.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/bin/c4_migrate.rs
 ```
 
 Then compile/census downstream exhaustive matches.
@@ -995,8 +995,8 @@ No hidden MethodCall inside While, no wildcard WhileLet encoding, no Closure bod
 ## Tests
 
 ```sh
-cargo test -p phalcom-ast while -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast --message-format=short
+cargo test -p telos-ast while -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast --message-format=short
 ```
 
 ## Acceptance
@@ -1014,12 +1014,12 @@ Move ordinary while semantics from synthetic `whileTrue` shape recognition to di
 ## Files
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/loop_analysis.rs        # read; change only if helper extraction is truly needed
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/advisory/analyzer.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/loop_analysis.rs        # read; change only if helper extraction is truly needed
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/advisory/analyzer.rs
 ```
 
 ## Checker implementation donor
@@ -1097,7 +1097,7 @@ Cover CV-03, CV-06, CV-07, CV-09, CV-10, CV-11, CV-12, CV-13 with the narrowest 
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --message-format=short
 ```
 
 ## Acceptance
@@ -1115,12 +1115,12 @@ Compile explicit semantic `Expr::While` efficiently while preserving observable 
 ## Files
 
 ```text
-phalcom-core/src/compiler/inliner.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/jumps.rs       # read
-phalcom-core/src/compiler/lib/scope.rs       # read
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/inliner.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/jumps.rs       # read
+telos-core/src/compiler/lib/scope.rs       # read
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ## Required implementation
@@ -1179,7 +1179,7 @@ Use the narrow language control-flow corpus/current equivalent. Prove CV-14/CV-1
 Then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --message-format=short
 ```
 
 ## STOP
@@ -1197,7 +1197,7 @@ Implement deterministic direct static evaluation of `Expr::While` without runtim
 ## File
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/machine.rs
 ```
 
 Read `static_eval/error.rs` for existing outcomes/errors.
@@ -1314,7 +1314,7 @@ Iteration must not retain prior body results or trace frames. Host stack depth m
 Primary file:
 
 ```text
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
 ```
 
 Add focused functional static-while coverage using only already-supported static operations:
@@ -1355,7 +1355,7 @@ Complete P10 T9's while-dependent resource coverage.
 ## Test file
 
 ```text
-phalcom-semantic/tests/semantic/integration/static_definition_bodies.rs
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
 ```
 
 Prefer a new focused test near the existing evaluator resource test.
@@ -1432,13 +1432,13 @@ no second evaluator
 ## G1 — Parser identity
 
 ```sh
-cargo test -p phalcom-ast while -- --nocapture
+cargo test -p telos-ast while -- --nocapture
 ```
 
 ## G2 — Static control/evaluator
 
 ```sh
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   integration::static_definition_bodies \
   -- --nocapture
 ```
@@ -1448,11 +1448,11 @@ If too broad, run exact named P10 tests first, then the module group.
 ## G3 — Structural foundation regression
 
 ```sh
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   foundations::structural_classification \
   -- --nocapture
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   adts::structural_reflection \
   -- --nocapture
 ```
@@ -1464,7 +1464,7 @@ Run the narrow core control-flow fixture group/current equivalent. Include ordin
 ## G5 — P3 fixed-call/no-Pack discriminator
 
 ```sh
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   static_calls_and_static_tuple_emit_no_pack_machinery \
   -- --nocapture
 ```
@@ -1477,10 +1477,10 @@ On failure, diagnose causally. Do not alter Pack architecture without consultati
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp \
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp \
   --message-format=short
 ```
 
@@ -1489,7 +1489,7 @@ Then:
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
   --no-run \
-  -p phalcom-semantic \
+  -p telos-semantic \
   --test semantic \
   --message-format=short
 ```

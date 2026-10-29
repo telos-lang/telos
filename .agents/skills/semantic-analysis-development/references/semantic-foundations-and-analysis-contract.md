@@ -1,12 +1,12 @@
 # Semantic Foundations and the Analysis Contract
 
-This reference owns the foundational model for Phalcom semantic analysis: what an analysis result means, what it is allowed to claim, and how a production implementation connects concrete language behavior to finite static facts. It is deliberately distinct from the future language type system. A `ValueShape`, flow fact, proof fact, optimizer fact, and runtime value may describe the same program point while inhabiting different semantic domains.
+This reference owns the foundational model for Telos semantic analysis: what an analysis result means, what it is allowed to claim, and how a production implementation connects concrete language behavior to finite static facts. It is deliberately distinct from the future language type system. A `ValueShape`, flow fact, proof fact, optimizer fact, and runtime value may describe the same program point while inhabiting different semantic domains.
 
 ## 1. The semantic contract
 
 For every analysis, write down five things before implementation:
 
-1. **Concrete question.** What property of actual Phalcom executions is being approximated?
+1. **Concrete question.** What property of actual Telos executions is being approximated?
 2. **Abstract domain.** What finite representation answers that question?
 3. **Soundness direction.** Is the fact a may-property, must-property, exact fact, heuristic, or proof result?
 4. **Transfer semantics.** How does each relevant language operation transform the fact?
@@ -70,7 +70,7 @@ This is not sound in an open-world dynamic program. At best, observed call-site 
 
 ## 4. Information order versus language subtyping
 
-An abstract-domain order `⊑` is not automatically Phalcom subtyping `<:`.
+An abstract-domain order `⊑` is not automatically Telos subtyping `<:`.
 
 For an information domain, `a ⊑ b` typically means “`b` is at least as conservative / represents at least the concrete possibilities represented by `a`.” In a possible-shape domain:
 
@@ -149,9 +149,9 @@ The implementation representation may use bitsets, enums, or maps, but polarity 
 
 ## 8. Transfer functions must model evaluation, not syntax resemblance
 
-Suppose Phalcom evaluates a send:
+Suppose Telos evaluates a send:
 
-```phalcom
+```telos
 receiver foo: argument
 ```
 
@@ -221,7 +221,7 @@ LanguageError       // completed construct violates language rules
 
 Example while editing:
 
-```phalcom
+```telos
 users map: |u| { u.
 ```
 
@@ -240,7 +240,7 @@ explanation equality: evidence set changed?
 
 If every newly discovered source path changes fixed-point equality because provenance grows, recursive analysis may fail to converge even when semantic facts stabilized long ago. Keep provenance bounded and, where needed, version it separately from semantic summary hashes.
 
-## 13. Current Phalcom mapping
+## 13. Current Telos mapping
 
 CURRENT repository semantics include an advisory `ValueShape` with `Unknown`, class/module/callable/container shapes, bounded unions, `InferredValue` confidence/provenance, local facts, field facts, parameter contributions, callable summaries, and immutable semantic snapshots. The source explicitly documents `ValueShape` as “deliberately not a language type.”
 

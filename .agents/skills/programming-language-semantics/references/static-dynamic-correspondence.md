@@ -1,6 +1,6 @@
 # Static and Dynamic Semantics Correspondence
 
-Static systems are useful only when their claims mean something about executions. Phalcom's future checker, typed runner, semantic analyzer, and prover must each state exactly which dynamic property a static fact guarantees.
+Static systems are useful only when their claims mean something about executions. Telos's future checker, typed runner, semantic analyzer, and prover must each state exactly which dynamic property a static fact guarantees.
 
 ## 1. Correspondence shape
 
@@ -29,7 +29,7 @@ T is language-level Type expression/descriptor
 v ∈ ⟦T⟧ is semantic interpretation
 ```
 
-A class type may denote exact instances, instances plus subclasses, or another set according to Phalcom type semantics. Do not infer relation from inheritance alone.
+A class type may denote exact instances, instances plus subclasses, or another set according to Telos type semantics. Do not infer relation from inheritance alone.
 
 ## 3. Runtime shape versus language type
 
@@ -152,7 +152,7 @@ approximate union != exact exhaustive type unless soundness established
 
 ## 13. Static semantics for modes
 
-Phalcom may eventually have:
+Telos may eventually have:
 
 ```text
 normal dynamic run

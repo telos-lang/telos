@@ -2,7 +2,7 @@
 
 **Topic:** `.telosc` container integrity, allocation safety, compiler-artifact load transaction, deterministic portability, query-graph complexity, and fault-path verification  
 **Audit date:** 2026-10-15  
-**Repository:** [`aureat/phalcom-lang`](https://github.com/aureat/phalcom-lang)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang)  
 **Branch:** `perf/universe-characterization`  
 **Pinned audited commit:** [`2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a`](https://github.com/aureat/phalcom-lang/commit/2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a) (`feat(perf): extend artifact loading foundations`, 2026-10-15 12:25:39 UTC)  
 **Report relationship:** [Slice 1](PERF003.C2.P7-Audit-Slice-1-2026-10-15.md) established the artifact end-to-end gates; [Slice 2](PERF003.C2.P7-Audit-Slice-2-2026-10-15.md) audited semantic-owner fidelity. This third slice audits *binary, resource, and algorithmic correctness*.  
@@ -271,12 +271,12 @@ The branch contains useful focused probes:
 # Run in the pinned perf branch / isolated worktree after confirming HEAD and clean tree.
 git rev-parse HEAD
 git status --short
-cargo test -p phalcom-compiler-artifact --test container_test
-cargo test -p phalcom-compiler-artifact --test container_allocation_test
-cargo test -p phalcom-compiler-artifact --test query_allocation_test
-cargo test -p phalcom-type-meta --test allocation_budgeted_map
-cargo test -p phalcom-semantic --test semantic artifact
-cargo test -p phalcom-core --test core canonical_artifact
+cargo test -p telos-compiler-artifact --test container_test
+cargo test -p telos-compiler-artifact --test container_allocation_test
+cargo test -p telos-compiler-artifact --test query_allocation_test
+cargo test -p telos-type-meta --test allocation_budgeted_map
+cargo test -p telos-semantic --test semantic artifact
+cargo test -p telos-core --test core canonical_artifact
 
 # Exact target names/filters should be checked against Cargo test discovery;
 # do not treat a filter matching zero tests as a pass.
@@ -327,7 +327,7 @@ Conversely, the presence of per-operation exact allocation tests does **not** ce
 ## 9. Audit methodology, limits, and conclusion
 
 - Branch head was checked against the GitHub branch API at the start of Slice 3; source links target the **immutable commit**, not the moving branch.
-- Read-only source inspection covered `phalcom-compiler-artifact::{container,header,section,codec,module_world,query,metadata}`, `phalcom-type-meta::{allocation,budgeted,encode}`, `phalcom-modules::compiler_artifact`, `phalcom-semantic::{types/artifact,artifact/query,artifact/export,artifact/import,canonical_image}`, and `phalcom-core::modules::canonical_artifact`, plus relevant tests and locally available P7 handoff/remaining plan.
+- Read-only source inspection covered `telos-compiler-artifact::{container,header,section,codec,module_world,query,metadata}`, `telos-type-meta::{allocation,budgeted,encode}`, `telos-modules::compiler_artifact`, `telos-semantic::{types/artifact,artifact/query,artifact/export,artifact/import,canonical_image}`, and `telos-core::modules::canonical_artifact`, plus relevant tests and locally available P7 handoff/remaining plan.
 - No executable Rust verification was possible in this audit environment: the repository is not locally cloned and the container has no direct GitHub network resolution. Observations are **source-proven** where indicated. Tests and quantitative performance outcomes are recommendations, not fabricated passes/failures.
 - Container integrity gaps concern canonicality and byte identity. The full section payloads themselves are content-hashed; do not extrapolate to a demonstrated collision or silent mutation of referenced semantic data.
 - Allocation-gap severity follows the existing **exact allocator-requested byte** policy, not a stronger claim that the product currently offers an RSS cap.

@@ -9,8 +9,8 @@
   [TDR-0006](./0006-option-as-abstract-with-some-none.md);
   [TDR-0004](./0004-boolean-as-abstract-bool-with-true-false.md);
   [TDR-0016](./0016-sacred-selector-inliner-and-override-guard.md);
-  `phalcom-core/src/compiler/lib.rs` (`is_option_literal`, `branch_condition_of`),
-  `phalcom-core/src/compiler/inliner.rs`
+  `telos-core/src/compiler/lib.rs` (`is_option_literal`, `branch_condition_of`),
+  `telos-core/src/compiler/inliner.rs`
 
 ## Context
 
@@ -20,7 +20,7 @@ modelled as an abstract `Option` with `Some`/`None` subclasses, and that `if
 this categorically: `values-and-absence.md` §3.5 says `if (opt)` is a **compile
 error** and "a condition must be a `Bool`."
 
-Taken literally, that is not implementable. Phalcom has **no static type system
+Taken literally, that is not implementable. Telos has **no static type system
 and no flow analysis**: the type of an arbitrary condition expression is only
 known at runtime, so general compile-time detection of a non-`Bool` condition is
 impossible. Only *syntactically obvious* Option conditions — a bare `None`, or a
@@ -54,7 +54,7 @@ No-truthiness is enforced in **two composing layers**, not one:
    (`ifTrue`/`ifFalse`/`ifTrue:ifFalse:`/`and`/`or`); `is_option_literal` matches
    the two truthless `Option` surface literals — the `None` singleton (lexes to
    `Var { value: "None" }`) and a `Some(…)` construction (a `MethodCall` of
-   `new` on `Some`; Phalcom has no bare `Some(x)` call syntax, so construction is
+   `new` on `Some`; Telos has no bare `Some(x)` call syntax, so construction is
    always the explicit static send). A branch whose condition is such a literal
    fails to compile.
 
@@ -86,7 +86,7 @@ is introduced.
 ## Alternatives considered
 
 - **Full static / flow typing** to detect all non-`Bool` conditions at compile
-  time (the literal reading of §3.5). Phalcom has no type system; this would be a
+  time (the literal reading of §3.5). Telos has no type system; this would be a
   large new subsystem, out of scope for U6, and premature for a dynamically-typed
   language.
 - **Runtime floor only** (drop the compile check). Simpler, but forfeits the

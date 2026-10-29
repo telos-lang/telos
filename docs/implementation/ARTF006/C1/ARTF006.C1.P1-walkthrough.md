@@ -24,14 +24,14 @@ command remains incomplete and baseline-blocked, so verification remains
 
 ## Architecture and files
 
-- `phalcom-compiler-artifact/src/presentation.rs` defines PRESENTATION schema
+- `telos-compiler-artifact/src/presentation.rs` defines PRESENTATION schema
   v2, canonical entity identities, semantic declaration/member kinds,
   structured signatures, references, declaration shapes, relationship kinds,
   and validation rules. The container validates the v2 section version.
-- `phalcom-semantic/src/api_surface.rs` and its `api_surface/` modules project
+- `telos-semantic/src/api_surface.rs` and its `api_surface/` modules project
   references, provenance, declarations, members, semantic signatures, and
   relationships from compiler-owned products.
-- `phalcom-core/src/modules/` and the package documentation tests carry the
+- `telos-core/src/modules/` and the package documentation tests carry the
   rich presentation through artifact loading and validation. The object-model
   parity regression compares runtime and typed presentation identities.
 - `telos-doc-site/src/bundle.rs` derives indexes once, resolves canonical
@@ -73,19 +73,19 @@ No hidden builtins are added to package projections.
 
 | Gate | Command or evidence | Result |
 |---|---|---|
-| Presentation wire | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` | 13 passed |
-| Artifact container | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test container_test` | 19 passed |
-| Semantic documentation | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic documentation` | 12 passed |
-| API surface | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` | 5 passed after final cleanup |
-| Runtime/presentation parity | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` | 1 passed |
+| Presentation wire | `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test presentation_test` | 13 passed |
+| Artifact container | `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test container_test` | 19 passed |
+| Semantic documentation | `RUSTFLAGS='' cargo test -p telos-semantic --test semantic documentation` | 12 passed |
+| API surface | `RUSTFLAGS='' cargo test -p telos-semantic --test semantic api_surface` | 5 passed after final cleanup |
+| Runtime/presentation parity | `RUSTFLAGS='' cargo test -p telos-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` | 1 passed |
 | Site bundle | `RUSTFLAGS='' cargo test -p telos-doc-site` | 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored |
-| Diagnostics rendering regression | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` | 7 passed after the renderer refactor |
+| Diagnostics rendering regression | `RUSTFLAGS='' cargo test -p telos-diagnostics --test primitives` | 7 passed after the renderer refactor |
 | Telos inspect regression | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` | 12 passed after sorting and lifetime lint fixes |
 | Telosdoc parser regression | `RUSTFLAGS='' cargo test -p telos-doc --test parse` | 7 passed after directive range cleanup |
 | Frontend DOM and schema tests | `corepack pnpm@10.30.1 test` in `apps/telos-docs` | 68 passed, including cross-package collection references |
 | Frontend typecheck | `corepack pnpm@10.30.1 typecheck` in `apps/telos-docs` | Passed after the final verifier-script change |
 | Frontend production build | `TELOS_DOCS_BUNDLE=/tmp/artf006-universe-bundle/api-docs.json corepack pnpm@10.30.1 build` | Build and Universe prerender passed |
-| Rust lint | `RUSTFLAGS='' cargo clippy -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site -p telos-doc --all-targets` | Exit 0 with existing warnings; new projection warnings were corrected |
+| Rust lint | `RUSTFLAGS='' cargo clippy -p telos-compiler-artifact -p telos-semantic -p telos-doc-site -p telos-doc --all-targets` | Exit 0 with existing warnings; new projection warnings were corrected |
 | Rust documentation | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` | Passed |
 | Fresh Universe artifact | `RUSTFLAGS='' cargo run -p telos-cli --bin telos -- universe ensure --state packages/universe/.telos --output artifacts/universe.telosc --fresh --plain` | Passed |
 | Universe bundle | `RUSTFLAGS='' cargo run -p telos-cli --bin telos -- doc artifact artifacts/universe.telosc --format bundle --output /tmp/artf006-universe-bundle/final-api-docs.json --plain` | Passed |
@@ -122,7 +122,7 @@ vertical tests after a test-only mutex serialized builds that share the Vite
 app's `dist/client` output. Archon's three diagnostics tests also passed after
 replacing a stale UUID compiler-error expectation with the current successful
 build behavior. The workspace test command then stopped at
-`phalcom-ast`'s `parser::interpolated_string_synthetic_getters_use_outer_range`
+`telos-ast`'s `parser::interpolated_string_synthetic_getters_use_outer_range`
 (325 passed, 1 failed, 1 ignored). The follow-up below resolved that failure.
 Release certification remains unrun.
 
@@ -147,9 +147,9 @@ calls keep separate closed type recipes.
 
 | Gate | Command | Result |
 |---|---|---|
-| AST package | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast` | 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed |
-| Parser range/site regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration parser::interpolated_string_synthetic_getters_use_outer_range -- --exact` | Passed |
-| Generic recipe regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` | 1 passed |
+| AST package | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast` | 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed |
+| Parser range/site regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration parser::interpolated_string_synthetic_getters_use_outer_range -- --exact` | Passed |
+| Generic recipe regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` | 1 passed |
 | Workspace test continuation | `RUST_TEST_THREADS=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets --no-fail-fast` | Interrupted during core integration tests; clean-predecessor checks confirmed unrelated baseline failures. |
 
 ## Follow-up

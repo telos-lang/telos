@@ -19,7 +19,7 @@ proof that the repaired source index still fails.
 
 - Program/checkpoint/plan: `PERF003` / `PERF003.C2` / `PERF003.C2.P4`
 - Task/gate: T1 end-to-end options test; T6 canonical authority prerequisite
-- Repository/branch: `phalcom` / `perf/universe-characterization`
+- Repository/branch: `telos` / `perf/universe-characterization`
 - Starting/current committed revision: `a82dfe32ab744a16a7f24fce1cca85201372df19`
 - Current increment: uncommitted compiler options plumbing, 2026-10-13
 
@@ -56,8 +56,8 @@ first header assertion. These are distinct failure paths.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --lib modules::canonical_universe::tests::canonical_universe_program_is_process_singleton -- --exact
-RUSTFLAGS='' cargo test -p phalcom-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication
+RUSTFLAGS='' cargo test -p telos-core --lib modules::canonical_universe::tests::canonical_universe_program_is_process_singleton -- --exact
+RUSTFLAGS='' cargo test -p telos-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication
 ```
 
 Both select one test and fail. Canonical output:

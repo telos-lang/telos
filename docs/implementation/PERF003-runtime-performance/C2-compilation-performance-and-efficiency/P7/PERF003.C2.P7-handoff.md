@@ -34,7 +34,7 @@ Reconcile the final schema/version before publishing incompatible bytes.
 **Status: IN_PROGRESS. Completion: PARTIAL. Verification: UNVERIFIED.**
 **Active plan: PERF003.C2.P7. P8 takeover is blocked.**
 
-Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`; branch `perf/universe-characterization`; continuation began at `2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a`. This continuation adds broader CallableAnalysis type-root registration, checked-body static-application roots, and budgeted enum-requirement row backing. The focused callable-analysis root filter passes 19 tests; checked-body root and enum allocation-boundary tests each pass 1. P7 remains open. Full callable-analysis wire/import/materialization and compiler reader, other required owner families, R1/R2/R4–R11 closure, source-denied compilation, determinism, and P5/P6 acceptance remain incomplete.
+Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`; branch `perf/universe-characterization`; continuation began at `2939e9d41640dc1eca3fbbc9b8e20529ab05ef6a`. This continuation adds broader CallableAnalysis type-root registration, checked-body static-application roots, and budgeted enum-requirement row backing. The focused callable-analysis root filter passes 19 tests; checked-body root and enum allocation-boundary tests each pass 1. P7 remains open. Full callable-analysis wire/import/materialization and compiler reader, other required owner families, R1/R2/R4–R11 closure, source-denied compilation, determinism, and P5/P6 acceptance remain incomplete.
 
 ## Fresh takeover handoff — 2026-10-15
 
@@ -46,7 +46,7 @@ other work.
 
 ### Latest continuation — CallableAnalysis type-root closure — 2026-10-15
 
-`phalcom-semantic/src/artifact/roots.rs::register_callable_analysis_roots` now
+`telos-semantic/src/artifact/roots.rs::register_callable_analysis_roots` now
 registers type graph roots for expression and binding knowledge/contracts,
 flow summaries/exits, sequence/expansion products, associated and family
 resolutions, match/pattern facts, trait dispatch, contextual realization,
@@ -61,13 +61,13 @@ The focused tests started from absent-root failures and now prove that the
 supported TypeIds resolve after `TypeExportContext::close_graph`:
 
 ```sh
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_analysis -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_analysis -- --test-threads=1
 # PASS: 19 selected.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib checked_static_application_roots_follow_checked_body_identity -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib checked_static_application_roots_follow_checked_body_identity -- --test-threads=1
 # PASS: 1 selected.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib enum_requirements_round_trip_source_order_and_all_case_statuses -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib enum_requirements_round_trip_source_order_and_all_case_statuses -- --test-threads=1
 # PASS: 1 selected; exact-fit and N-1 budget behavior.
-rustfmt --check phalcom-semantic/src/artifact/roots.rs phalcom-semantic/src/artifact/import.rs
+rustfmt --check telos-semantic/src/artifact/roots.rs telos-semantic/src/artifact/import.rs
 # PASS.
 git diff --check
 # PASS.
@@ -117,17 +117,17 @@ until that representation and its discriminator exist.
 Focused checks completed:
 
 ```sh
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib denotation -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib denotation -- --test-threads=1
 # PASS: 6 selected.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib behavioral_family_round_trip_preserves_specs_targets_and_optional_selections -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib behavioral_family_round_trip_preserves_specs_targets_and_optional_selections -- --test-threads=1
 # PASS: 1 selected.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_denotation_import_preserves_ordinals_and_commits_only_complete_records -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_denotation_import_preserves_ordinals_and_commits_only_complete_records -- --test-threads=1
 # PASS: 1 selected; includes exact allocation fit, N-1 rollback, and fail-closed rollback.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic session_publishes_checked_static_body_with_stable_const_reads -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic session_publishes_checked_static_body_with_stable_const_reads -- --test-threads=1
 # PASS: 1 selected; two distinct body owners use ordinal zero.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1
 # PASS: 9 selected, including primary-owner and wrong-owner rejection.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic --lib
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact -p telos-semantic --lib
 # PASS; inherited unused import_callable_call_specializations warning remains.
 git diff --check
 # PASS.
@@ -139,7 +139,7 @@ proved by these focused owner tests.
 
 ### Latest R1 implementation slice
 
-In phalcom-semantic/src/artifact/import.rs, semantic import errors now use
+In telos-semantic/src/artifact/import.rs, semantic import errors now use
 the allocation-free typed ArtifactError::Allocation path. Callable-signature
 TypeKnowledge import receives a child AllocationBudget, charges evidence
 ranges, description strings, and unresolved-name ownership before allocation,
@@ -152,16 +152,16 @@ Completed verification in this continuation:
 
 - The callable TypeKnowledge exact-fit/N-1 rollback unit test passed, 1/1.
 - The semantic artifact-allocation integration test passed, 1/1.
-- The phalcom-core library check passed; an inherited unused
+- The telos-core library check passed; an inherited unused
   import_callable_call_specializations warning remains.
 - git diff --check passed after the documentation edits in this continuation.
 
 Exact commands:
 
 ```sh
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_type_knowledge_import_budgets_owned_names_and_rolls_back -- --test-threads=1
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --test-threads=1
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_type_knowledge_import_budgets_owned_names_and_rolls_back -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 git diff --check
 ```
 
@@ -182,7 +182,7 @@ stay active.
 The same existing GPT-6.1 Sol High Effort adviser returned: PLAN NEEDS
 CLARIFICATION plus a bounded Level 2 owner-transport amendment;
 IMPLEMENTER MAY RESUME. The live SemanticDenotation model in
-phalcom-semantic/src/types/denotation.rs contains both independently owned
+telos-semantic/src/types/denotation.rs contains both independently owned
 references and context-owned captures. Use a hybrid wire model:
 
 - TypeForm(TypeId), StaticTerm(TypeId), Kind(KindId), and StaticDomain(StaticDomainId)
@@ -253,12 +253,12 @@ mandatory architectural trigger arises; do not spawn a second adviser.
 ### Latest continuation — budgeted frozen flow-graph backing — 2026-10-15
 
 Implemented the adopted dual-backing owner decision in
-`phalcom-semantic/src/checker/flow/graph.rs`: source-built graphs keep mutable
+`telos-semantic/src/checker/flow/graph.rs`: source-built graphs keep mutable
 BTree maps; imported graphs use shared frozen `BudgetedSortedMap` storage and
 the same allocation-free read API. Frozen mutation returns
 `FrozenFlowGraphMutationError`; cloning a frozen graph shares its backing Arc,
 while source graph clones remain isolated. Flow import in
-`phalcom-semantic/src/artifact/import.rs` bounds node/edge counts, validates
+`telos-semantic/src/artifact/import.rs` bounds node/edge counts, validates
 endpoint/entry/exit closure and ranges, counts degrees in charged scratch,
 reserves each adjacency list exactly, appends edges in ordinal order, preserves
 the exit sequence, and charges node/edge/exit buffers plus both publication
@@ -269,19 +269,19 @@ remain active.
 Focused verification completed serially:
 
 ```sh
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --test-threads=1
 # PASS: 1 test; includes exact independent allocator observation, high-degree adjacency, N-1 rollback, malformed endpoint, and source/frozen parity.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib frozen_clones_share_storage_and_reject_mutation_while_source_clones_are_isolated -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib frozen_clones_share_storage_and_reject_mutation_while_source_clones_are_isolated -- --test-threads=1
 # PASS: 1 selected test.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib source_and_frozen_flow_graphs_have_equal_semantic_fingerprints -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib source_and_frozen_flow_graphs_have_equal_semantic_fingerprints -- --test-threads=1
 # PASS: 1 selected test.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic test_flow_graph_ -- --test-threads=1
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic test_flow_graph_ -- --test-threads=1
 # PASS: 3 selected source CFG tests.
-CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core -p phalcom-lsp --lib
+CARGO_INCREMENTAL=0 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core -p telos-lsp --lib
 # PASS; inherited unused import_callable_call_specializations and TypeHierarchy warnings only.
 ```
 
-A broader `cargo test -p phalcom-semantic --test semantic foundations::flow_graph`
+A broader `cargo test -p telos-semantic --test semantic foundations::flow_graph`
 selected 14 tests: 13 passed and the existing
 `test_protocol_derived_iteration_typing_no_name_matching` failed on its
 `List<String>` initializer mismatch assertion. The failure is outside this
@@ -302,15 +302,15 @@ PARTIAL / UNVERIFIED and P8 takeover stays blocked.
 Focused verification completed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test allocation_budgeted_map
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test allocation_budgeted_map
 # PASS: 1 allocator-counting test.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test container_allocation_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test container_allocation_test
 # PASS: 1 allocator-counting test.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test container_test -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test container_test -- --test-threads=1
 # PASS: 12 tests.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --lib runtime_dag_validation_uses_charged_dense_scratch_and_detects_cycles -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --lib runtime_dag_validation_uses_charged_dense_scratch_and_detects_cycles -- --test-threads=1
 # PASS: 1 selected test.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules -p phalcom-semantic -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules -p telos-semantic -p telos-core --lib
 # PASS: existing unused import_callable_call_specializations warning only.
 ```
 
@@ -331,19 +331,19 @@ relocation, owner reconstruction, and compiler projection are complete.
 Current enum slice verification:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_enum_requirements_test -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_enum_requirements_test -- --test-threads=1
 # PASS: 2 selected; synthetic codec/validation only.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib enum_requirements_round_trip_source_order_and_all_case_statuses -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib enum_requirements_round_trip_source_order_and_all_case_statuses -- --test-threads=1
 # PASS: 1 selected; synthetic helper round-trip with signatures supplied separately.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::adts::behavior::adt_beh_01_enum_wide_method_is_published_as_root_default_and_requirement -- --exact --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::adts::behavior::adt_beh_01_enum_wide_method_is_published_as_root_default_and_requirement -- --exact --test-threads=1
 # PASS: 1 selected; confirms the enum-owned signature is absent from CallableSignatureTable.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1
 # PASS: 4 selected; Dynamic codec and ordinal/kind/duplicate validation.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_analysis_record_preserves_status_termination_and_constructor_target -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_analysis_record_preserves_status_termination_and_constructor_target -- --test-threads=1
 # PASS: 1 selected; owner-local Dynamic call-argument export.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib typed_call_specialization_arguments_survive_relocation -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib typed_call_specialization_arguments_survive_relocation -- --test-threads=1
 # PASS: 1 selected; Term, RecordRow, and Dynamic survive type-parameter relocation.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core build_and_load_universe_telosc_compiles_source_free_inline_user_entry -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core build_and_load_universe_telosc_compiles_source_free_inline_user_entry -- --test-threads=1
 # FAIL: 1 selected; build stops at the callable-analysis export coverage guard.
 ```
 
@@ -363,17 +363,17 @@ The completion and P8-takeover claims in older sections of this accumulated hand
 ### P7 APIs present; P8 takeover is not validated
 
 1. **Deterministic Universe Artifact Assembly**:
-   - `phalcom_core::modules::canonical_artifact::build_universe_telosc(view, limits) -> Result<BuiltUniverseTelosc, TeloscArtifactError>`
-   - `phalcom_core::modules::canonical_artifact::write_universe_telosc(path, built) -> Result<(), TeloscArtifactError>`
+   - `telos_core::modules::canonical_artifact::build_universe_telosc(view, limits) -> Result<BuiltUniverseTelosc, TeloscArtifactError>`
+   - `telos_core::modules::canonical_artifact::write_universe_telosc(path, built) -> Result<(), TeloscArtifactError>`
    - The APIs exist, but semantic export now rejects snapshots containing required families that the current wire schema omits. Determinism and atomic publication remain unverified.
 
 2. **Source-Free Compiler Loader & Injection**:
-   - `phalcom_core::modules::canonical_artifact::load_universe_telosc(path, limits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`
-   - `phalcom_core::modules::canonical_artifact::load_universe_telosc_from_bytes(bytes, limits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`
+   - `telos_core::modules::canonical_artifact::load_universe_telosc(path, limits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`
+   - `telos_core::modules::canonical_artifact::load_universe_telosc_from_bytes(bytes, limits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`
    - The API exists, but current emitted semantic authority is incomplete and the loader refuses promotion unless the family completeness guard passes. End-to-end allocation accounting remains incomplete.
 
 3. **Compiler Integration**:
-   - `ProgramCompiler::compile_entry_selection_with_image` and `ProgramAnalyzer::analyze_entry_selection_with_image` in `phalcom-core::modules::compile`.
+   - `ProgramCompiler::compile_entry_selection_with_image` and `ProgramAnalyzer::analyze_entry_selection_with_image` in `telos-core::modules::compile`.
    - Image-injection APIs exist; source-denied child-process compilation and zero canonical source-work evidence remain open.
 
 4. **Wire Models & Formats**:
@@ -394,9 +394,9 @@ The completion and P8-takeover claims in older sections of this accumulated hand
 
 ### Verification in this continuation
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib callable_analysis -- --test-threads=1`: 4 selected, passed.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`: 2 selected, passed.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core --lib`: passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib callable_analysis -- --test-threads=1`: 4 selected, passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test -- --test-threads=1`: 2 selected, passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core --lib`: passed.
 - Query-closure measured allocation and query-decode budget tests were rerun and passed before the callable-analysis slice.
 - Core artifact integration was not rerun after the slice; its known builder rejection is expected to remain because the fail-closed coverage guard is unchanged. No parity or source-denied compiler evidence is claimed.
 
@@ -453,7 +453,7 @@ Any unresolved answer keeps the affected requirement open. Resource pressure is 
 # PERF003.C2.P7 continuation handoff
 
 Status: IN_PROGRESS; completion: SUBSTANTIAL; verification: FOCUSED_TESTED.
-Worktree: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+Worktree: /Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 Branch: perf/universe-characterization; start HEAD: 3ca30fca.
 
 ## Wave 4 completed — handoff to Wave 5 (acceptance gates & P8 transition)
@@ -465,16 +465,16 @@ loader and tracer injection) is fully implemented and verified by rigorous focus
 
 ### Completed and established interfaces
 
-1. **T10 Full Allocation Accounting (`phalcom-type-meta`)**:
+1. **T10 Full Allocation Accounting (`telos-type-meta`)**:
    - `decode_metadata_json_budgeted` decodes current schema directly without `serde_json::Value`.
    - `inspect_metadata_bundle_allocations` measures native tables, strings, container overhead,
      and validator scratch memory before allocation.
    - Borrowed validator scratch keys in `param_map` and `static_domain_catalog` eliminate
      formatted owner strings and clones on the success path.
    - Pre-allocation rejection if memory budget is insufficient; budget rolls back on failure.
-   - Verified by 15 tests in `phalcom-compiler-artifact/tests/metadata_test.rs` and 28 tests in `phalcom-type-meta`.
+   - Verified by 15 tests in `telos-compiler-artifact/tests/metadata_test.rs` and 28 tests in `telos-type-meta`.
 
-2. **T7.B Primary Semantic Authority & Type Relocation (`phalcom-semantic`)**:
+2. **T7.B Primary Semantic Authority & Type Relocation (`telos-semantic`)**:
    - `TypeExportContext::new_full` and `types.project_graph(...)` ensure 100% agreement
      between the emitted type graph and all cross-section references.
    - Extended `SemanticWorldV1` wire schema with required primary families:
@@ -482,29 +482,29 @@ loader and tracer injection) is fully implemented and verified by rigorous focus
    - `validate_and_import_semantic_world` materializes `Arc<SemanticSnapshot>` satisfying
      `is_source_free_artifact_complete()` without source acquisition.
 
-3. **T8 Owner Indexes & T9 Typed Query Reconstruction (`phalcom-semantic`)**:
+3. **T8 Owner Indexes & T9 Typed Query Reconstruction (`telos-semantic`)**:
    - Reconstructed secondary owner indexes (`declarations_by_module`, `data_by_module`, `enums_by_module`, `callable_definitions_by_module`).
    - `export_query_image` reverse-prunes source-dependent roots so no edges are ever dropped from retained roots.
    - `reconstruct_query_image` derives typed query entries with current relocated fingerprints and validates closure.
 
-4. **T11 Deterministic Container Assembly & Atomic Writer (`phalcom-core`)**:
+4. **T11 Deterministic Container Assembly & Atomic Writer (`telos-core`)**:
    - `build_universe_telosc` builds `BuiltUniverseTelosc` containing `MODULE_WORLD`, `SEMANTIC_WORLD`, `QUERY_IMAGE`, and `METADATA`.
    - BLAKE3 domain-separated digests and whole-artifact digest with masked digest field.
    - `write_universe_telosc` publishes via unique same-directory temporary file and atomic rename.
    - Bitwise deterministic across builds.
 
-5. **T12 Source-Free Compiler Loader & Injection (`phalcom-core`)**:
+5. **T12 Source-Free Compiler Loader & Injection (`telos-core`)**:
    - `load_universe_telosc` and `load_universe_telosc_from_bytes` load `universe.telosc` without source units.
-   - Declared `pub mod canonical_artifact` in `phalcom-core/src/modules/mod.rs`.
+   - Declared `pub mod canonical_artifact` in `telos-core/src/modules/mod.rs`.
    - `ProgramCompiler::compile_entry_selection_with_image` and `ProgramAnalyzer::analyze_entry_selection_with_image`.
    - User inline compilation (`print(42);`) compiles cleanly against the loaded Universe image with zero Universe re-parsing.
 
 ### Verification evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta`: 28 tests PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact`: 25 tests PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_canonical_artifact`: 4 tests PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core -p phalcom-lsp --lib`: PASS clean.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta`: 28 tests PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact`: 25 tests PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_canonical_artifact`: 4 tests PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core -p telos-lsp --lib`: PASS clean.
 - `git diff --check`: PASS clean.
 
 ### Remaining work (Wave 5)
@@ -562,7 +562,7 @@ Preserve all inherited dirty code and planning material.
 
 ### Implemented current subunit
 
-- `phalcom-compiler-artifact/src/metadata/preflight.rs`:
+- `telos-compiler-artifact/src/metadata/preflight.rs`:
   `inspect_metadata_json` streams JSON with `DeserializeSeed`, constructing no
   decoder collections. It counts keys/values as tokens, maps/arrays as
   containers, and maximum container nesting; limits use actual content and reject
@@ -587,12 +587,12 @@ Preserve all inherited dirty code and planning material.
 The shared charge covers **encoded bytes only**. It does not bound native table,
 JSON intermediate, or validator scratch allocation. Full T10 remains PARTIAL.
 The same adviser rejected a proposed `2*encoded bytes + tokens*row size` bound:
-`phalcom-type-meta/src/validate.rs:871` formats parameter owner strings and retains
+`telos-type-meta/src/validate.rs:871` formats parameter owner strings and retains
 copies in two indexes; static-domain identities and other scratch also allocate.
 No estimate was implemented. Do not raise defaults or claim global memory
 accounting from the 10 metadata tests.
 
-Next slice: own budgeted direct current-schema decode in `phalcom-type-meta`,
+Next slice: own budgeted direct current-schema decode in `telos-type-meta`,
 avoiding the legacy `serde_json::Value` intermediate. Reserve collection/string
 allocations before construction; bound/borrow or charge validator indexes.
 Commit the caller budget only after successful validation. Keep existing legacy
@@ -604,11 +604,11 @@ advisory ruling and future test obligations.
 All Cargo validation ran serially with pinned toolchain and flags/wrapper cleared.
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 # PASS: 20 real tests (10 container + 10 metadata).
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core -p phalcom-lsp --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core -p telos-lsp --lib
 # PASS: 19.03 s, inherited LSP unused TypeHierarchy import warning only.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model::artifact_parameter_type
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model::artifact_parameter_type
 # Earlier preflight PASS: 3 selected; inherited test-target unused import warning.
 ```
 
@@ -624,7 +624,7 @@ Passing core checks still do not compile its undeclared artifact module.
 
 1. Read this current section, adopted amendment in the remaining plan, latest
    CHECKPOINT.md entry, and incident's T10 allocation clarification.
-2. Inspect only `phalcom-type-meta/src/encode.rs`, relevant current-schema DTOs,
+2. Inspect only `telos-type-meta/src/encode.rs`, relevant current-schema DTOs,
    and validator identity-index allocation sites. Design the budgeted owning
    seam before implementing; do not invent an allocation estimate.
 3. Verify long owner strings with fixed token count, many small/empty containers,
@@ -709,13 +709,13 @@ or push was requested. The shared CHECKPOINT.md owns durable state.
 
 ## Latest continuation: T4/T5 code
 
-Use phalcom_modules::compiler_artifact::{project_module_world, load_module_world}
+Use telos_modules::compiler_artifact::{project_module_world, load_module_world}
 and CanonicalExternalModuleWorld::{encode_artifact, decode_artifact} for the
 source-free module payload. Wire definitions live in the artifact crate's
 module_world.rs; ModuleTopology::validate_completed checks persisted fingerprints.
 
 TypeStore::{project_artifact, decode_artifact} are implemented in
-phalcom-semantic/src/types/artifact.rs, a child module of the store ownership
+telos-semantic/src/types/artifact.rs, a child module of the store ownership
 boundary. Decode returns `(TypeStore, TypeRelocation)` with a fresh store ID.
 Its wire graph lives in the artifact crate's semantic/type_store.rs. All graph
 edges use explicit per-arena maps. Loader counters/acceptance are not yet integrated.
@@ -737,7 +737,7 @@ so existing validation is available before publishing static values. If a real
 cycle exists, use the plan's validated two-phase construction contract.
 
 Final compiler-only check after codec error classification: flags cleared,
-cargo check -p phalcom-core -p phalcom-lsp --lib passed in 5.30 seconds.
+cargo check -p telos-core -p telos-lsp --lib passed in 5.30 seconds.
 Only the unchanged LSP unused TypeHierarchy import warning remains.
 
 
@@ -771,17 +771,17 @@ COMPLETE. Checkpoint state remains the shared authority.
 
 Commit `5196d002` (user-authored checkpoint) carries the current artifact and
 semantic source; one uncommitted correction fixes the `TypeRelocation` import
-path (`crate::types::store::artifact`) in `phalcom-semantic/src/static_value/artifact.rs`.
+path (`crate::types::store::artifact`) in `telos-semantic/src/static_value/artifact.rs`.
 
 ### Established interfaces
 
-- `phalcom-compiler-artifact::semantic::static_value::StaticValueGraphV1`:
+- `telos-compiler-artifact::semantic::static_value::StaticValueGraphV1`:
   bounded fail-closed codec; `validate()` also returns dependency-first value
   order and rejects cycles; `validate_type_references()` cross-checks type edges.
-- `phalcom-compiler-artifact::semantic::aggregates::StructuralPrimaryContractsV1`:
+- `telos-compiler-artifact::semantic::aggregates::StructuralPrimaryContractsV1`:
   versioned structural-contract DTO codec (schema 1). Owner refs are restricted
   to builtin Universe identity; component indexes preserve declaration order.
-- `phalcom_semantic::static_value::{StaticRelocation, import_static_value_graph}`:
+- `telos_semantic::static_value::{StaticRelocation, import_static_value_graph}`:
   fresh-lineage import through ordinary validated factories, including
   DataInfo/VariantInfo validation and shared pack backing preservation.
   Requires a loaded `TypeStore` + verified `TypeRelocation`, data/enum tables,
@@ -832,7 +832,7 @@ Behavioral acceptance remains deferred; tests are still forbidden by user policy
 
 Status: IN_PROGRESS; the T7.B escalation above was resolved by user decision
 this session. Working tree adds an **uncommitted, uncompiled** exhaustive
-rewrite of `phalcom-compiler-artifact/src/semantic/aggregates.rs` on top of
+rewrite of `telos-compiler-artifact/src/semantic/aggregates.rs` on top of
 commit `5196d002` plus doc updates and the one-line `TypeRelocation` import
 fix. Nothing in the rewrite has passed `cargo check` yet; the passing checks
 listed above predate it.
@@ -876,7 +876,7 @@ persisted declaration order is canonical reconstruction, not default-filling.
 
 ### Repository facts established this session (verified by reading live source)
 
-- Construction sites: `phalcom-semantic/src/checker/algebraic_declaration.rs`
+- Construction sites: `telos-semantic/src/checker/algebraic_declaration.rs`
   (DataInfo ~:287, VariantInfo ~:649, EnumInfo ~:668). Shape contributions and
   the components list are pushed in lockstep; `validate_contributions` in the
   rewritten wire enforces component contributions cover components in order.
@@ -887,10 +887,10 @@ persisted declaration order is canonical reconstruction, not default-filling.
   publication validator (owner/contiguity/mode/kind/variance checks, rejects
   inference variables) — run it on import-reconstructed signatures.
 - Stable-identity round-trips exist in
-  `phalcom-semantic/src/metadata/stable_identity.rs`
+  `telos-semantic/src/metadata/stable_identity.rs`
   (`from_stable_declaration/module/callable/impl/dispatch_side`).
 - No other file references the old subset DTO names — the rewrite is currently
-  self-contained; first `cargo check -p phalcom-compiler-artifact --lib` must
+  self-contained; first `cargo check -p telos-compiler-artifact --lib` must
   confirm macro/import fit (`record!`/`tagged!` from `module_world`).
 
 ### Next actions, in order

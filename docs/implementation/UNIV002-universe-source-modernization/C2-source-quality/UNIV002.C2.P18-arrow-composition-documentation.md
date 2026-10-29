@@ -40,13 +40,13 @@ several Category A plans and does not close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 9d03621c86ae1abab4a7f5db170953e1ead3e92d
 predecessor: UNIV002.C2.P17
 ```
 
-`packages/universe/src/functional/arrow.ph` has SHA-256
+`packages/universe/src/functional/arrow.telos` has SHA-256
 `48bfe2b7a807658d86d88de3dac7fb2007f447c627287493da2261d3dfa8b427` at plan
 start. Neither `then` nor `compose` currently has a documentation comment.
 `then` constructs a pipeline that calls `self` before `next`; `compose`
@@ -59,7 +59,7 @@ condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P17 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/arrow.ph`.
+- `packages/universe/src/functional/arrow.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -73,19 +73,19 @@ guarantees beyond the source.
 
 P1–P17 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P17 source commit `9d03621c86ae1abab4a7f5db170953e1ead3e92d`:
-174 `.ph` paths, no additions or removals, and sixteen changed hashes against
+174 `.telos` paths, no additions or removals, and sixteen changed hashes against
 MOD1. The shadow package remains non-production; source review does not
 establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Function composition | `Arrow.then`, `functional/arrow.ph` | Shadow Functional source | `self` is called before `next` in the constructed pipeline. |
-| Reverse composition syntax | `Arrow.compose`, `functional/arrow.ph` | Shadow Functional source | It delegates to `previous.then(self)`. |
+| Function composition | `Arrow.then`, `functional/arrow.telos` | Shadow Functional source | `self` is called before `next` in the constructed pipeline. |
+| Reverse composition syntax | `Arrow.compose`, `functional/arrow.telos` | Shadow Functional source | It delegates to `previous.then(self)`. |
 
 ## 7. Architecture
 
 Comments belong immediately above the two methods in
-`packages/universe/src/functional/arrow.ph`. Suggested wording:
+`packages/universe/src/functional/arrow.telos`. Suggested wording:
 
 ```telos
 /// Applies this arrow before `next`.
@@ -136,9 +136,9 @@ order. The comments do not change pipeline construction or callback behavior.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/arrow.ph` — exactly two method comments.
+- `packages/universe/src/functional/arrow.telos` — exactly two method comments.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh existing
-  `functional/arrow.ph` hash and source revision.
+  `functional/arrow.telos` hash and source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P18 evidence.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/`
   — checkpoint, plan metadata, walkthrough, and handoff.
@@ -188,7 +188,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P18.
+live `.telos` path set and hashes with MOD1 before closing P18.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -209,7 +209,7 @@ Confirm only the two planned comments changed and run scoped
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/arrow.ph` hash and source-revision overlay for the 174
+Refresh the `functional/arrow.telos` hash and source-revision overlay for the 174
 existing paths. Preserve unchanged baseline hashes and independently compare
 the path set and hashes. Do not reinterpret textual inventory heuristics as a
 new audit.

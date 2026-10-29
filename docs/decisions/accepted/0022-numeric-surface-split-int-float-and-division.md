@@ -13,7 +13,7 @@
   [TDR-0016](./0016-sacred-selector-inliner-and-override-guard.md) (arithmetic inliner + deopt),
   [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md) (selector dispatch),
   `docs/spec/current/open-questions.md` Q2, `docs/spec/current/core/forward-compat.md` §4,
-  `phalcom-core/src/value.rs`, `primitive/number.rs`
+  `telos-core/src/value.rs`, `primitive/number.rs`
 
 ## Context
 
@@ -66,7 +66,7 @@ Unlike Smalltalk, the small/large tiers are **not** distinct surface classes
 
 ### 4. `/` is always true division
 `Int / Int` **promotes to `Float`**; truncation is never silent.
-```phalcom
+```telos
 7 / 2        "=> 3.5   (Float)"
 6 / 2        "=> 3.0   (Float) — even division still yields Float"
 6 / 3 == 2   "=> true, but (6 / 3).class => Float"
@@ -77,7 +77,7 @@ Unlike Smalltalk, the small/large tiers are **not** distinct surface classes
 Spelled `~/` (Dart precedent; `//` is unavailable — it is the line-comment token).
 Two operands, returns an exact `Int`, **floor semantics** (rounds toward −∞, so its
 sign agrees with `%`).
-```phalcom
+```telos
 7 ~/ 2       "=> 3    (Int)"
 -7 ~/ 2      "=> -4   (Int, floor — not -3)"
 7 % 2        "=> 1"

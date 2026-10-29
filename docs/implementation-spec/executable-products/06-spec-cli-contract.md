@@ -7,8 +7,8 @@ minimal `telos` driver this program builds. Flags shown are illustrative.
 
 ## 1. `telos` — minimal driver built in this program
 
-No `telos` binary exists at the anchor; the only driver is `phalcom`
-(`phalcom-core/bin/phalcom`), which always compiles Universe from source.
+No `telos` binary exists at the anchor; the only driver is `telos`
+(`telos-core/bin/telos`), which always compiles Universe from source.
 Slice X7 (`08`) adds a `telos` binary with exactly the subcommands below.
 Everything else in `telos-cli.md` is out of scope here.
 
@@ -20,7 +20,7 @@ sections and a schema 2 executable section (XS-B1). It MUST:
 - load every input artifact through the ARTC loader and validate the chain
   (`05` §1) before compiling;
 - never parse or check dependency source, and never fall back to Universe
-  source (ARTC PB-B1; the `PHALCOM_DENY_SOURCE_BOOTSTRAP` gate applies);
+  source (ARTC PB-B1; the `TELOS_DENY_SOURCE_BOOTSTRAP` gate applies);
 - not search for dependencies: a dependency named in `project.toml` (later
   `Archon.toml`) without a supplied artifact is an error, not a search.
 

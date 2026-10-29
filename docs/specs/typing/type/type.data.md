@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.data`
+# Telos Type Algebra Registry — `type.data`
 
 **Status:** Normative specification  
 **Registry families:** `type.data`, `type.type-data`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the semantic laws of Phalcom `data` and `type data` declarations.
+This file defines the semantic laws of Telos `data` and `type data` declarations.
 
 `data` introduces runtime value domains with nominal type identity and one or more constructors/variants. `type data` introduces proper types whose inhabitants exist in the static-value universe and therefore define user-authored kind domains. A `type data` case is a static value whose kind is its enclosing `type data` specialization; it is not itself automatically a proper type.
 
@@ -16,7 +16,7 @@ This specification focuses on constructor identity, variant membership, closed-d
 
 Conceptually:
 
-```phalcom
+```telos
 data Option<T> {
     None
     Some(T)
@@ -40,7 +40,7 @@ Notation used below:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0850)
 @name(type.data.kind)
 DataTypeKind<D> {

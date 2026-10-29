@@ -2,7 +2,7 @@
 
 > **Status:** PLAN ONLY — no implementation changes are performed by this document.
 >
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 >
 > **Prepared against verified remote `main`:** `9639f27d320e361bb8c56793974a4c8aaaf18dce`
 >
@@ -35,7 +35,7 @@ labeled values...
 
 and therefore several setter paths pretend the setter RHS is an extra positional value. This is harmless for positional-only shapes but corrupts labeled setter shapes such as:
 
-```phalcom
+```telos
 setter.set((key, debug: true), rhs)
 ```
 
@@ -96,7 +96,7 @@ These invariants are implementation constraints, not suggestions.
 
 Do not change semantic or runtime result policy in this remediation.
 
-```phalcom
+```telos
 object.property = value
 object[index] = value
 family.value = value
@@ -247,7 +247,7 @@ This must be replaced by an explicit setter lane.
 Primary file:
 
 ```text
-phalcom-core/src/primitive/family.rs
+telos-core/src/primitive/family.rs
 ```
 
 Primary symbol:
@@ -273,7 +273,7 @@ view.positional_count().saturating_sub(1)
 Primary file:
 
 ```text
-phalcom-core/src/vm/send.rs
+telos-core/src/vm/send.rs
 ```
 
 These arithmetic repairs must disappear.
@@ -320,7 +320,7 @@ There is no trailing value-lane metadata.
 Primary file:
 
 ```text
-phalcom-core/src/method/object.rs
+telos-core/src/method/object.rs
 ```
 
 ## D5 — shape parameter is under-specified
@@ -342,8 +342,8 @@ This cannot encode setter-lane presence.
 Primary files:
 
 ```text
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 ## D6 — Family subscript interception is not centralized
@@ -453,19 +453,19 @@ Establish the exact remote/local implementation state and identify all construct
 Search:
 
 ```bash
-rg -n   'ArgumentView::|shaped_with_labels|positional_window|with_selector|call_method_with_selector|dispatch_shape_at_as|FamilyInvocationKind::SubscriptSet|saturating_sub\(1\)|checked_sub\(setter|expected_positional \+ 1|SubscriptSet'   phalcom-core/src
+rg -n   'ArgumentView::|shaped_with_labels|positional_window|with_selector|call_method_with_selector|dispatch_shape_at_as|FamilyInvocationKind::SubscriptSet|saturating_sub\(1\)|checked_sub\(setter|expected_positional \+ 1|SubscriptSet'   telos-core/src
 ```
 
 Also inspect:
 
 ```text
-phalcom-core/src/method/object.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/family.rs
-phalcom-core/src/heap/selector_pattern.rs
-phalcom-core/src/bytecode.rs
+telos-core/src/method/object.rs
+telos-core/src/method/mod.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/family.rs
+telos-core/src/heap/selector_pattern.rs
+telos-core/src/bytecode.rs
 ```
 
 ## Baseline tests
@@ -473,7 +473,7 @@ phalcom-core/src/bytecode.rs
 Run before modification:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core execution_family_runtime -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core execution_family_runtime -- --nocapture
 ```
 
 Run the nearest indexed-assignment/dynamic-pack tests that cover:
@@ -512,8 +512,8 @@ without changing physical stack order.
 ## Primary files
 
 ```text
-phalcom-core/src/method/object.rs
-phalcom-core/src/method/mod.rs
+telos-core/src/method/object.rs
+telos-core/src/method/mod.rs
 ```
 
 ## Task 1 — Add `InvocationLayout`
@@ -521,7 +521,7 @@ phalcom-core/src/method/mod.rs
 Preferred placement:
 
 ```text
-phalcom-core/src/method/object.rs
+telos-core/src/method/object.rs
 ```
 
 unless local module organization strongly favors a dedicated file.
@@ -672,8 +672,8 @@ Keep compatibility wrappers temporarily only if needed to make the patch bisecta
 ## C1 evidence
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core method::
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core method::
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Use exact local module filters if `method::` is not a valid test selector.
@@ -697,8 +697,8 @@ Remove `Option<(usize,usize)>` as the shape authority and ensure static/dynamic 
 ## Primary files
 
 ```text
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 ## Task 4 — Replace tuple shape metadata
@@ -876,7 +876,7 @@ Add runtime tests proving static and dynamic sends deliver identical lane metada
 
 Minimum pair:
 
-```phalcom
+```telos
 table[42, debug: true] = 99
 table[***shape] = 99
 ```
@@ -901,8 +901,8 @@ Remove all Family-specific setter positional arithmetic and repair `Family.set(T
 ## Primary files
 
 ```text
-phalcom-core/src/primitive/family.rs
-phalcom-core/src/vm/send.rs
+telos-core/src/primitive/family.rs
+telos-core/src/vm/send.rs
 ```
 
 ## Task 9 — Repair `Family.set(Tuple,value)`
@@ -1074,7 +1074,7 @@ or their refactored replacements.
 
 Add a labeled Tuple case:
 
-```phalcom
+```telos
 class Table {
   [_ key, debug flag]=(_ value) {
     // record all three values independently
@@ -1102,7 +1102,7 @@ A positional-only test is insufficient.
 
 ## C3 additional matrix
 
-```phalcom
+```telos
 const exact = &table[_, debug]=(_)
 exact[42, debug: true] = 99
 exact.set((42, debug: true), 99)
@@ -1136,10 +1136,10 @@ Prove that the layout abstraction works not only for bytecode closures but also 
 ## Primary files
 
 ```text
-phalcom-core/src/vm/send.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/primitive/*
-phalcom-core/tests/core/execution/family_runtime.rs
+telos-core/src/vm/send.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/primitive/*
+telos-core/tests/core/execution/family_runtime.rs
 ```
 
 Only modify semantic lowering if runtime descriptor shape actually requires it. Prefer no semantic changes.
@@ -1265,7 +1265,7 @@ If retained for ordinary-call convenience, ensure they can only construct non-se
 Required searches:
 
 ```bash
-rg -n   'saturating_sub\(1\)|checked_sub\(setter|setter_values|expected_positional \+ 1|positionals\.len\(\) \+ 1'   phalcom-core/src/vm   phalcom-core/src/primitive/family.rs
+rg -n   'saturating_sub\(1\)|checked_sub\(setter|setter_values|expected_positional \+ 1|positionals\.len\(\) \+ 1'   telos-core/src/vm   telos-core/src/primitive/family.rs
 ```
 
 Every remaining hit must be unrelated to setter-lane reconstruction.
@@ -1275,7 +1275,7 @@ Every remaining hit must be unrelated to setter-lane reconstruction.
 Search:
 
 ```bash
-rg -n   'shape: Option<\(usize, usize\)>|Some\(\(positional_count, labels\.len\(\)\)'   phalcom-core/src
+rg -n   'shape: Option<\(usize, usize\)>|Some\(\(positional_count, labels\.len\(\)\)'   telos-core/src
 ```
 
 Expected result after migration: zero relevant call-shape ABI hits.
@@ -1340,7 +1340,7 @@ Run smallest-first.
 ## C1
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 plus focused method/ArgumentView unit tests.
@@ -1348,7 +1348,7 @@ plus focused method/ArgumentView unit tests.
 ## C2/C3
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core execution_family_runtime -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core execution_family_runtime -- --nocapture
 ```
 
 Run the exact indexed/dynamic pack module filters containing `InvokeSubscriptSetPack`.
@@ -1360,7 +1360,7 @@ Run the new shape-aware-native regression explicitly before broad suites.
 Then:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core --no-run
 ```
 
 ## C5
@@ -1368,7 +1368,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core --no-run
 ```bash
 cargo fmt --all -- --check
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 ```
@@ -1402,28 +1402,28 @@ Any previously known unrelated REPL/workspace baseline failures must be classifi
 Primary:
 
 ```text
-phalcom-core/src/method/object.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/family.rs
-phalcom-core/tests/core/execution/family_runtime.rs
+telos-core/src/method/object.rs
+telos-core/src/method/mod.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/family.rs
+telos-core/tests/core/execution/family_runtime.rs
 ```
 
 Probable depending on implementation details:
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/heap/selector_pattern.rs
-phalcom-core/tests/core/...
+telos-core/src/bytecode.rs
+telos-core/src/heap/selector_pattern.rs
+telos-core/tests/core/...
 ```
 
 Only if compile errors or explicit evidence require them:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-semantic/*
-phalcom-ast/*
+telos-core/src/modules/semantic_lowering.rs
+telos-semantic/*
+telos-ast/*
 ```
 
 The semantic selector model should not need redesign for this fix.
@@ -1554,7 +1554,7 @@ The remediation is complete only when all are true:
 
 For:
 
-```phalcom
+```telos
 table[row, debug: true] = value
 ```
 

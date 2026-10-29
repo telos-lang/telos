@@ -1,4 +1,4 @@
-# Phalcom Post-Universe Integration Correctness Remediation — Detailed Implementation Plan
+# Telos Post-Universe Integration Correctness Remediation — Detailed Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -6,17 +6,17 @@
 
 **Architecture:** Keep `ProjectIdentity::Universe`, real source-owned `DeclarationId`s, semantic lowering, and compiler-owned immutable semantic products as the authorities. Remove remaining shortcuts that infer meaning by spelling, bypass package visibility, create duplicate runtime identities, or treat runtime-support metadata as source-visible semantics. Each workstream establishes one cross-layer invariant and then adds regression tests proving all consumers agree.
 
-**Tech Stack:** Rust, `phalcom-modules`, `phalcom-semantic`, `phalcom-core`, `phalcom-native-meta`, `phalcom-type-meta`, Phalcom Universe source, Cargo stable CI, existing integration-test harnesses.
+**Tech Stack:** Rust, `telos-modules`, `telos-semantic`, `telos-core`, `telos-native-meta`, `telos-type-meta`, Telos Universe source, Cargo stable CI, existing integration-test harnesses.
 
 **Repository baseline:** `main @ 1c78f5d23f11865dc5e3d55e15b6f9b48a927bcc` (`chore: remove stale ADT debug artifacts`). Rebase this plan if `main` moves before execution; do not blindly apply exact replacement blocks to a different revision.
 
-**Companion plan:** `phalcom-native-result-lightweight-representation-plan.md` handles the separate native/immediate `Result` representation gap after the correctness work in this document is complete.
+**Companion plan:** `telos-native-result-lightweight-representation-plan.md` handles the separate native/immediate `Result` representation gap after the correctness work in this document is complete.
 
 ---
 
 ## 0. How to use this plan
 
-This is intentionally more detailed than a normal maintainer checklist. It assumes the implementer knows Rust syntax but does not yet know Phalcom's compiler architecture.
+This is intentionally more detailed than a normal maintainer checklist. It assumes the implementer knows Rust syntax but does not yet know Telos's compiler architecture.
 
 For every task:
 
@@ -62,33 +62,33 @@ The ordering is deliberate. Do not start with the semantic baseline extraction: 
 Before editing, understand the main ownership boundaries.
 
 ```text
-phalcom-native-meta
+telos-native-meta
     stable catalog keys and native/builtin policy metadata
     (UniverseKey, prelude/export/native relationships)
 
-phalcom-modules
+telos-modules
     canonical project/module/package identity
     source discovery
     package exposure
     imports/exports/re-exports/expose
     linked module products
 
-phalcom-semantic
+telos-semantic
     DeclarationId / VariantId meaning
     type forms, generics, constraints, hierarchy
     ADT semantics and exact-case proof products
     source indexes and editor semantic targets
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     projection from formal semantic products to backend-facing specs
 
-phalcom-core/src/vm/*
+telos-core/src/vm/*
     runtime class/value/ADT realization
 
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/materialize.rs
     maps compiled linked modules and semantic metadata into VM objects
 
-phalcom-lsp
+telos-lsp
     protocol adapter over semantic/module query products
     (should not independently infer module/type meaning)
 ```
@@ -188,7 +188,7 @@ Expected: exit code `0`.
 Run:
 
 ```bash
-cargo +stable check -p phalcom-ast
+cargo +stable check -p telos-ast
 ```
 
 Expected: exit code `0`. If it does not, stop: that failure is now a real crate/toolchain failure rather than a missing local wrapper or nightly flag.
@@ -278,12 +278,12 @@ Universe Ordering DeclarationId -> exactly one Ordering root ClassId
 User-defined enums with the same source spelling must still allocate distinct root classes.
 
 **Files:**
-- Modify: `phalcom-core/src/vm/adt.rs`
-- Test: `phalcom-core/tests/native_adt_runtime.rs`
+- Modify: `telos-core/src/vm/adt.rs`
+- Test: `telos-core/tests/native_adt_runtime.rs`
 
 **Interfaces consumed:**
-- `phalcom_semantic::core_surface::CoreDeclarationIds`
-- `phalcom_native_meta::UniverseKey`
+- `telos_semantic::core_surface::CoreDeclarationIds`
+- `telos_native_meta::UniverseKey`
 - `VM::universe.classes.resolve(UniverseKey)`
 - existing `RuntimeEnumClassBinding`
 
@@ -293,23 +293,23 @@ User-defined enums with the same source spelling must still allocate distinct ro
 
 ### Step 3.1 — Add imports needed for identity-based root selection
 
-- [ ] Open `phalcom-core/src/vm/adt.rs`.
+- [ ] Open `telos-core/src/vm/adt.rs`.
 - [ ] Find the existing imports:
 
 ```rust
-use phalcom_semantic::enum_semantics::VariantShape;
-use phalcom_semantic::identity::VariantId;
+use telos_semantic::enum_semantics::VariantShape;
+use telos_semantic::identity::VariantId;
 ```
 
 - [ ] Replace the second line with a grouped import and add the core-ID helper:
 
 ```rust
-use phalcom_semantic::core_surface::CoreDeclarationIds;
-use phalcom_semantic::enum_semantics::VariantShape;
-use phalcom_semantic::identity::{DeclarationId, VariantId};
+use telos_semantic::core_surface::CoreDeclarationIds;
+use telos_semantic::enum_semantics::VariantShape;
+use telos_semantic::identity::{DeclarationId, VariantId};
 ```
 
-If `DeclarationId` is not publicly re-exported from `phalcom_semantic::identity` at execution time, import it from `phalcom_modules::DeclarationId` instead. Use the same concrete `DeclarationId` type already carried by `EnumLoweringSpec::owner`; do not introduce a new wrapper.
+If `DeclarationId` is not publicly re-exported from `telos_semantic::identity` at execution time, import it from `telos_modules::DeclarationId` instead. Use the same concrete `DeclarationId` type already carried by `EnumLoweringSpec::owner`; do not introduce a new wrapper.
 
 ### Step 3.2 — Add a full-identity root lookup helper
 
@@ -320,11 +320,11 @@ fn canonical_universe_enum_root(&self, owner: &DeclarationId) -> Option<ClassId>
     let ids = CoreDeclarationIds::default();
 
     let key = if ids.is_option(owner) {
-        phalcom_native_meta::UniverseKey::Option
+        telos_native_meta::UniverseKey::Option
     } else if ids.is_result(owner) {
-        phalcom_native_meta::UniverseKey::Result
+        telos_native_meta::UniverseKey::Result
     } else if ids.is_ordering(owner) {
-        phalcom_native_meta::UniverseKey::Ordering
+        telos_native_meta::UniverseKey::Ordering
     } else {
         return None;
     };
@@ -457,13 +457,13 @@ This additionally prevents a user enum from accidentally receiving Option's phys
 
 ### Step 3.6 — Add canonical Result/Ordering regression tests
 
-The existing `phalcom-core/tests/native_adt_runtime.rs` incorrectly constructs `Option` as `ModuleId::universe_root()` even though canonical Option now lives in `universe.option.option`. Do not copy that mistake into new tests.
+The existing `telos-core/tests/native_adt_runtime.rs` incorrectly constructs `Option` as `ModuleId::universe_root()` even though canonical Option now lives in `universe.option.option`. Do not copy that mistake into new tests.
 
 - [ ] Add these imports to the test file:
 
 ```rust
-use phalcom_native_meta::UniverseKey;
-use phalcom_semantic::core_surface::universe_declaration;
+use telos_native_meta::UniverseKey;
+use telos_semantic::core_surface::universe_declaration;
 ```
 
 - [ ] Add a small helper:
@@ -472,7 +472,7 @@ use phalcom_semantic::core_surface::universe_declaration;
 fn empty_general_enum(owner: DeclarationId) -> EnumLoweringSpec {
     EnumLoweringSpec {
         owner,
-        representation: phalcom_core::adt::RuntimeAdtRepresentation::General,
+        representation: telos_core::adt::RuntimeAdtRepresentation::General,
         variants: Box::new([]),
     }
 }
@@ -516,9 +516,9 @@ fn canonical_ordering_reuses_primordial_runtime_root() {
 #[test]
 fn user_result_does_not_reuse_universe_result_root() {
     let mut vm = VM::new();
-    let mut ids = phalcom_modules::SyntheticProjectIdAllocator::default();
+    let mut ids = telos_modules::SyntheticProjectIdAllocator::default();
     let owner = DeclarationId::new(
-        ModuleId::synthetic(ids.allocate(), phalcom_modules::ModulePath::root()),
+        ModuleId::synthetic(ids.allocate(), telos_modules::ModulePath::root()),
         "Result".into(),
     );
 
@@ -534,8 +534,8 @@ fn user_result_does_not_reuse_universe_result_root() {
 ### Step 3.7 — Run narrow gates
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
-cargo +stable check -p phalcom-core
+cargo +stable test -p telos-core --test native_adt_runtime
+cargo +stable check -p telos-core
 ```
 
 Expected: all pass.
@@ -543,7 +543,7 @@ Expected: all pass.
 ### Step 3.8 — Commit
 
 ```bash
-git add phalcom-core/src/vm/adt.rs phalcom-core/tests/native_adt_runtime.rs
+git add telos-core/src/vm/adt.rs telos-core/tests/native_adt_runtime.rs
 git commit -m "fix(adt): reuse canonical Universe enum roots"
 ```
 
@@ -556,8 +556,8 @@ git commit -m "fix(adt): reuse canonical Universe enum roots"
 Task 3 prevents duplicate root allocation. This task ensures another registry cannot silently keep using the wrong root.
 
 **Files:**
-- Modify/Test: `phalcom-core/tests/native_adt_runtime.rs`
-- Inspect while implementing: `phalcom-core/src/modules/materialize.rs`, especially Phase 8 semantic metadata registration
+- Modify/Test: `telos-core/tests/native_adt_runtime.rs`
+- Inspect while implementing: `telos-core/src/modules/materialize.rs`, especially Phase 8 semantic metadata registration
 
 ### Steps
 
@@ -590,11 +590,11 @@ pub fn runtime_enum_root_for_declaration(
 }
 ```
 
-Place that method in `phalcom-core/src/vm/adt.rs` near `case_behavior_class`.
+Place that method in `telos-core/src/vm/adt.rs` near `case_behavior_class`.
 
 - [ ] **Step 2: Add the equivalent Ordering assertion.**
 
-- [ ] **Step 3: Add a comment in `phalcom-core/src/modules/materialize.rs` Phase 8 directly above the `UNIVERSE_BINDINGS` loop:**
+- [ ] **Step 3: Add a comment in `telos-core/src/modules/materialize.rs` Phase 8 directly above the `UNIVERSE_BINDINGS` loop:**
 
 ```rust
 // IMPORTANT: canonical Universe ADTs must already have registered the same
@@ -608,14 +608,14 @@ Do not change runtime behavior in `materialize.rs` if Task 3 makes the IDs agree
 - [ ] **Step 4: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
-cargo +stable test -p phalcom-core adt
+cargo +stable test -p telos-core --test native_adt_runtime
+cargo +stable test -p telos-core adt
 ```
 
 - [ ] **Step 5: Commit.**
 
 ```bash
-git add phalcom-core/src/vm/adt.rs phalcom-core/src/modules/materialize.rs phalcom-core/tests/native_adt_runtime.rs
+git add telos-core/src/vm/adt.rs telos-core/src/modules/materialize.rs telos-core/tests/native_adt_runtime.rs
 git commit -m "test(adt): enforce canonical runtime root identity"
 ```
 
@@ -627,15 +627,15 @@ git commit -m "test(adt): enforce canonical runtime root identity"
 
 **Review coverage:** C-02
 
-**Why this layer owns the fix:** `phalcom-native-meta` owns policy flags (`prelude`, `exported`, runtime-support classification), but `phalcom-semantic` owns whether an unqualified source type name resolves. The semantic layer should therefore lower native policy into a canonical read-only map of source-visible prelude type names.
+**Why this layer owns the fix:** `telos-native-meta` owns policy flags (`prelude`, `exported`, runtime-support classification), but `telos-semantic` owns whether an unqualified source type name resolves. The semantic layer should therefore lower native policy into a canonical read-only map of source-visible prelude type names.
 
 **Files:**
-- Create: `phalcom-semantic/src/prelude.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/resolver.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Create: `phalcom-semantic/tests/semantic/integration/prelude.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/mod.rs`
+- Create: `telos-semantic/src/prelude.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/resolver.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Create: `telos-semantic/tests/semantic/integration/prelude.rs`
+- Modify: `telos-semantic/tests/semantic/integration/mod.rs`
 
 **New interface:**
 
@@ -652,15 +652,15 @@ impl PreludeTypeMap {
 
 ### Step 5.1 — Create `prelude.rs`
 
-- [ ] Create `phalcom-semantic/src/prelude.rs` with:
+- [ ] Create `telos-semantic/src/prelude.rs` with:
 
 ```rust
 use crate::core_surface::universe_declaration;
 use crate::identity::DeclarationId;
-use phalcom_native_meta::{UNIVERSE_BINDINGS, UniverseBindingKind};
+use telos_native_meta::{UNIVERSE_BINDINGS, UniverseBindingKind};
 use std::collections::HashMap;
 
-/// Canonical source-visible type names supplied implicitly by the Phalcom
+/// Canonical source-visible type names supplied implicitly by the Telos
 /// prelude. Entries point directly at their real Universe source declarations;
 /// the prelude does not create alias declarations or a synthetic module.
 #[derive(Clone, Debug, Default)]
@@ -700,11 +700,11 @@ impl PreludeTypeMap {
 }
 ```
 
-If `UniverseBindingKind` is not re-exported from the crate root, import it from `phalcom_native_meta::universe::UniverseBindingKind` instead. Do not change the policy source; the point is to consume existing flags correctly.
+If `UniverseBindingKind` is not re-exported from the crate root, import it from `telos_native_meta::universe::UniverseBindingKind` instead. Do not change the policy source; the point is to consume existing flags correctly.
 
 ### Step 5.2 — Export the module
 
-- [ ] Open `phalcom-semantic/src/lib.rs`.
+- [ ] Open `telos-semantic/src/lib.rs`.
 - [ ] Add:
 
 ```rust
@@ -715,13 +715,13 @@ near other semantic infrastructure modules.
 
 ### Step 5.3 — Replace `LinkedTypeResolver`'s fake prelude module with the explicit map
 
-Open `phalcom-semantic/src/resolver.rs`.
+Open `telos-semantic/src/resolver.rs`.
 
 - [ ] Remove these imports:
 
 ```rust
 use crate::core_surface::universe_declaration;
-use phalcom_native_meta::UniverseKey;
+use telos_native_meta::UniverseKey;
 ```
 
 - [ ] Add:
@@ -799,7 +799,7 @@ prelude
 
 ### Step 5.4 — Update `SemanticWorkspaceSession::with_workspace`
 
-Open `phalcom-semantic/src/session.rs`.
+Open `telos-semantic/src/session.rs`.
 
 - [ ] Add:
 
@@ -837,13 +837,13 @@ let resolver = LinkedTypeResolver::new(
 
 ### Step 5.5 — Register the new tests
 
-- [ ] Add `mod prelude;` to `phalcom-semantic/tests/semantic/integration/mod.rs`.
+- [ ] Add `mod prelude;` to `telos-semantic/tests/semantic/integration/mod.rs`.
 
-- [ ] Create `phalcom-semantic/tests/semantic/integration/prelude.rs`.
+- [ ] Create `telos-semantic/tests/semantic/integration/prelude.rs`.
 
 Use the existing `SemanticWorkspaceSession`/workspace fixture style from `workspace.rs` and `imported_resolution.rs`. Add tests with these source snippets:
 
-```phalcom
+```telos
 const x: Int = 1
 const y: Option<Int> = Option::None
 const z: Result<Int, Error> = Result::Ok(1)
@@ -853,13 +853,13 @@ Assert no `AnnotationUnresolved` diagnostic for `Int`, `Option`, `Result`, or `E
 
 Add negative snippets:
 
-```phalcom
+```telos
 const x: Nil = 1
 ```
 
 and, separately:
 
-```phalcom
+```telos
 const x: Some = 1
 const y: None = 1
 ```
@@ -869,20 +869,20 @@ For each non-prelude/runtime-support name, assert the annotation receives `Diagn
 ### Step 5.6 — Run
 
 ```bash
-cargo +stable test -p phalcom-semantic prelude
-cargo +stable test -p phalcom-semantic imported_resolution
-cargo +stable check -p phalcom-semantic
+cargo +stable test -p telos-semantic prelude
+cargo +stable test -p telos-semantic imported_resolution
+cargo +stable check -p telos-semantic
 ```
 
 ### Step 5.7 — Commit
 
 ```bash
-git add phalcom-semantic/src/prelude.rs \
-        phalcom-semantic/src/lib.rs \
-        phalcom-semantic/src/resolver.rs \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/integration/mod.rs \
-        phalcom-semantic/tests/semantic/integration/prelude.rs
+git add telos-semantic/src/prelude.rs \
+        telos-semantic/src/lib.rs \
+        telos-semantic/src/resolver.rs \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/integration/mod.rs \
+        telos-semantic/tests/semantic/integration/prelude.rs
 git commit -m "fix(semantic): enforce explicit Universe prelude policy"
 ```
 
@@ -895,10 +895,10 @@ git commit -m "fix(semantic): enforce explicit Universe prelude policy"
 Task 5 fixes type lookup. This task prevents later editor/completion code from constructing a different implicit builtin set.
 
 **Files:**
-- Modify: `phalcom-semantic/src/session.rs`
-- Inspect/modify as needed: source-index visible-symbol construction in `phalcom-semantic/src/source_index/*`
-- Test: `phalcom-semantic/tests/semantic/integration/editor.rs`
-- Test: `phalcom-semantic/tests/semantic/integration/prelude.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Inspect/modify as needed: source-index visible-symbol construction in `telos-semantic/src/source_index/*`
+- Test: `telos-semantic/tests/semantic/integration/editor.rs`
+- Test: `telos-semantic/tests/semantic/integration/prelude.rs`
 
 ### Steps
 
@@ -931,14 +931,14 @@ At a normal expression position, `visible_symbols_at` should include prelude nam
 - [ ] **Step 6: Run:**
 
 ```bash
-cargo +stable test -p phalcom-semantic editor
-cargo +stable test -p phalcom-semantic prelude
+cargo +stable test -p telos-semantic editor
+cargo +stable test -p telos-semantic prelude
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/session.rs phalcom-semantic/src/source_index phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/session.rs telos-semantic/src/source_index telos-semantic/tests/semantic/integration
 git commit -m "fix(editor): derive implicit symbols from semantic prelude map"
 ```
 
@@ -950,17 +950,17 @@ git commit -m "fix(editor): derive implicit symbols from semantic prelude map"
 
 **Review coverage:** C-03
 
-**Why this layer owns the fix:** The `.ph` declaration is the language contract. Native implementation does not justify `Dynamic` when the generic relationship is statically expressible.
+**Why this layer owns the fix:** The `.telos` declaration is the language contract. Native implementation does not justify `Dynamic` when the generic relationship is statically expressible.
 
 **Files:**
-- Modify: `phalcom-core/core/universe/src/option/option.ph`
+- Modify: `telos-core/core/universe/src/option/option.telos`
 - Inspect: native method descriptor/conformance output for Option; do not weaken the source declaration to satisfy stale metadata
 
 ### Ratified target signatures for this remediation
 
 Use the conservative, sound APIs below:
 
-```phalcom
+```telos
 @native
 match<R>(
   some: (value: T) -> R,
@@ -990,14 +990,14 @@ Do not use the previously unsound `unwrapOr<U>(_ default: U) -> U` unless a futu
 
 Find:
 
-```phalcom
+```telos
 @native
 match(some: Dynamic, none: Dynamic) -> Dynamic
 ```
 
 Replace with:
 
-```phalcom
+```telos
 @native
 match<R>(
   some: (value: T) -> R,
@@ -1009,25 +1009,25 @@ match<R>(
 
 Replace:
 
-```phalcom
+```telos
 ifNone(_ f) -> Self
 ```
 
 with:
 
-```phalcom
+```telos
 ifNone(_ f: () -> Unit) -> Option<T>
 ```
 
 Replace:
 
-```phalcom
+```telos
 ifSome(_ f) -> Self
 ```
 
 with:
 
-```phalcom
+```telos
 ifSome(_ f: (value: T) -> Unit) -> Option<T>
 ```
 
@@ -1037,19 +1037,19 @@ Using `Option<T>` rather than `Self` keeps the public generic relationship expli
 
 Find:
 
-```phalcom
+```telos
 orElse(_ f) -> Self | Dynamic
 ```
 
 Replace with:
 
-```phalcom
+```telos
 orElse(_ f: () -> Option<T>) -> Option<T>
 ```
 
 The existing body remains valid:
 
-```phalcom
+```telos
 match(
   some: |v| self,
   none: || f.call()
@@ -1060,19 +1060,19 @@ match(
 
 Find the full declaration beginning:
 
-```phalcom
+```telos
 map(_ f) -> Self | Option<Dynamic>
 ```
 
 Change only the signature to:
 
-```phalcom
+```telos
 map<U>(_ f: (value: T) -> U) -> Option<U>
 ```
 
 Keep the body:
 
-```phalcom
+```telos
 match(
   some: |v| Option::Some(f.call(v)),
   none: || self
@@ -1085,13 +1085,13 @@ The `None` branch is valid for every `Option<U>` because the nullary `None` case
 
 Change:
 
-```phalcom
+```telos
 flatMap(_ f) -> Self | Option<Dynamic>
 ```
 
 into:
 
-```phalcom
+```telos
 flatMap<U>(_ f: (value: T) -> Option<U>) -> Option<U>
 ```
 
@@ -1101,13 +1101,13 @@ Keep the body unchanged.
 
 Change:
 
-```phalcom
+```telos
 filter(_ pred) -> Self | Option<Dynamic>
 ```
 
 into:
 
-```phalcom
+```telos
 filter(_ pred: (value: T) -> Bool) -> Option<T>
 ```
 
@@ -1115,13 +1115,13 @@ filter(_ pred: (value: T) -> Bool) -> Option<T>
 
 Replace the entire declaration header:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U
 ```
 
 with:
 
-```phalcom
+```telos
 unwrapOr(_ default: T) -> T
 ```
 
@@ -1137,13 +1137,13 @@ This is a soundness fix, not merely type precision.
 
 Replace:
 
-```phalcom
+```telos
 okOr<E>(_ err) -> Result<T, E>
 ```
 
 with:
 
-```phalcom
+```telos
 okOr<E>(_ err: E) -> Result<T, E>
 ```
 
@@ -1152,9 +1152,9 @@ okOr<E>(_ err: E) -> Result<T, E>
 Run the parser/native-source tests used for Universe source conformance. At minimum:
 
 ```bash
-cargo +stable test -p phalcom-ast
-cargo +stable test -p phalcom-semantic native_conformance
-cargo +stable test -p phalcom-semantic generic_adts
+cargo +stable test -p telos-ast
+cargo +stable test -p telos-semantic native_conformance
+cargo +stable test -p telos-semantic generic_adts
 ```
 
 If native conformance reports a descriptor mismatch, update the native descriptor to the same generic signature. Do **not** revert the source to `Dynamic` merely to match old metadata.
@@ -1162,8 +1162,8 @@ If native conformance reports a descriptor mismatch, update the native descripto
 ### Step 7.10 — Commit
 
 ```bash
-git add phalcom-core/core/universe/src/option/option.ph
-git add phalcom-native-meta phalcom-semantic  # only if conformance metadata actually required matching edits
+git add telos-core/core/universe/src/option/option.telos
+git add telos-native-meta telos-semantic  # only if conformance metadata actually required matching edits
 git commit -m "fix(option): make generic API type-safe"
 ```
 
@@ -1174,9 +1174,9 @@ git commit -m "fix(option): make generic API type-safe"
 **Review coverage:** C-03
 
 **Files:**
-- Create: `phalcom-semantic/tests/semantic/integration/option_typing.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/mod.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/native_conformance.rs` or add a dedicated Universe-source conformance test there
+- Create: `telos-semantic/tests/semantic/integration/option_typing.rs`
+- Modify: `telos-semantic/tests/semantic/integration/mod.rs`
+- Modify: `telos-semantic/tests/semantic/integration/native_conformance.rs` or add a dedicated Universe-source conformance test there
 
 ### Steps
 
@@ -1186,7 +1186,7 @@ git commit -m "fix(option): make generic API type-safe"
 
 **Positive map test:**
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 const y: Option<String> = x.map(|value| value.toString)
 ```
@@ -1195,14 +1195,14 @@ Assert no type error and that the final expression/declaration type is `Option<S
 
 **Positive flatMap test:**
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 const y: Option<String> = x.flatMap(|value| Option::Some(value.toString))
 ```
 
 **Negative unwrapOr test:**
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 const y: String = x.unwrapOr("missing")
 ```
@@ -1218,8 +1218,8 @@ Use an explicit contextual result type with incompatible error value and assert 
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic option_typing
-cargo +stable test -p phalcom-semantic native_conformance
+cargo +stable test -p telos-semantic option_typing
+cargo +stable test -p telos-semantic native_conformance
 ```
 
 - [ ] Commit.
@@ -1232,12 +1232,12 @@ cargo +stable test -p phalcom-semantic native_conformance
 
 **Review coverage:** H-01
 
-**Why this layer owns the fix:** `phalcom-modules::ModuleResolver` is the canonical import authority. LSP completion already queries exposure-aware module products; the compiler must not use weaker semantics for Universe.
+**Why this layer owns the fix:** `telos-modules::ModuleResolver` is the canonical import authority. LSP completion already queries exposure-aware module products; the compiler must not use weaker semantics for Universe.
 
 **Files:**
-- Modify: `phalcom-modules/src/resolver.rs`
-- Test: `phalcom-modules/tests/integration.rs`
-- Test: `phalcom-core/tests/core/modules/universe.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Test: `telos-modules/tests/integration.rs`
+- Test: `telos-core/tests/core/modules/universe.rs`
 
 ### Step 9.1 — Add provider-neutral helpers
 
@@ -1424,14 +1424,14 @@ The two authorities must agree.
 Run:
 
 ```bash
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-core universe
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-core universe
 ```
 
 Commit:
 
 ```bash
-git add phalcom-modules/src/resolver.rs phalcom-modules/tests phalcom-core/tests/core/modules/universe.rs
+git add telos-modules/src/resolver.rs telos-modules/tests telos-core/tests/core/modules/universe.rs
 git commit -m "fix(modules): enforce Universe package exposure"
 ```
 
@@ -1442,9 +1442,9 @@ git commit -m "fix(modules): enforce Universe package exposure"
 **Review coverage:** H-01
 
 **Files:**
-- Modify: `phalcom-modules/src/resolver.rs`
-- Test: `phalcom-modules/tests/integration.rs`
-- Modify later consumers only if compile errors expose duplicated special paths: `phalcom-core/src/modules/compile.rs`, `phalcom-modules/src/session.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Test: `telos-modules/tests/integration.rs`
+- Modify later consumers only if compile errors expose duplicated special paths: `telos-core/src/modules/compile.rs`, `telos-modules/src/session.rs`
 
 ### Steps
 
@@ -1489,14 +1489,14 @@ Also test `..` beyond root produces `RelativeImportBeyondRoot` for Universe exac
 - [ ] **Step 4: Run:**
 
 ```bash
-cargo +stable test -p phalcom-modules relative
-cargo +stable test -p phalcom-modules universe
-cargo +stable check -p phalcom-core
+cargo +stable test -p telos-modules relative
+cargo +stable test -p telos-modules universe
+cargo +stable check -p telos-core
 ```
 
 - [ ] **Step 5: Inspect duplicated resolver consumers.**
 
-`phalcom-core/src/modules/compile.rs` and `phalcom-modules/src/session.rs` should continue calling `resolver.resolve_import(...)`; do not add a new Universe-specific branch there. If one becomes unnecessary because the canonical resolver now works, delete that special branch rather than retaining two algorithms.
+`telos-core/src/modules/compile.rs` and `telos-modules/src/session.rs` should continue calling `resolver.resolve_import(...)`; do not add a new Universe-specific branch there. If one becomes unnecessary because the canonical resolver now works, delete that special branch rather than retaining two algorithms.
 
 - [ ] **Step 6: Commit.**
 
@@ -1509,9 +1509,9 @@ cargo +stable check -p phalcom-core
 **Review coverage:** H-03, part of M-04
 
 **Files:**
-- Modify: `phalcom-core/src/compiler/lib/match_expr.rs`
-- Modify: `phalcom-core/src/compiler/lib/error.rs`
-- Test: existing compiler/match integration tests; create `phalcom-core/tests/match_identity.rs` if no suitable file exists
+- Modify: `telos-core/src/compiler/lib/match_expr.rs`
+- Modify: `telos-core/src/compiler/lib/error.rs`
+- Test: existing compiler/match integration tests; create `telos-core/tests/match_identity.rs` if no suitable file exists
 
 **Current unsafe code:** `synthesize_fallback_pattern` recognizes `Some`, `None`, `Ok`, `Error`, `Err`, `Less`, `Equal`, `Greater`, `Unordered` by spelling and manufactures canonical Universe owners.
 
@@ -1523,7 +1523,7 @@ This is deliberately stricter than guessing. Variant patterns need a proven `Var
 
 ### Step 11.1 — Add a dedicated error
 
-Open `phalcom-core/src/compiler/lib/error.rs` and add an error variant following the file's existing `thiserror` style:
+Open `telos-core/src/compiler/lib/error.rs` and add an error variant following the file's existing `thiserror` style:
 
 ```rust
 #[error("variant match pattern at {0:?} requires semantic lowering")]
@@ -1537,9 +1537,9 @@ Import `SourceRange` if needed.
 In `match_expr.rs`, after the change you should no longer need:
 
 ```rust
-use phalcom_common::selector::Selector;
-use phalcom_modules::{DeclarationId, ModuleId};
-use phalcom_semantic::identity::{VariantFieldId, VariantId};
+use telos_common::selector::Selector;
+use telos_modules::{DeclarationId, ModuleId};
+use telos_semantic::identity::{VariantFieldId, VariantId};
 ```
 
 Retain only imports still used by structural fallback patterns.
@@ -1595,7 +1595,7 @@ This is the essential correctness change.
 
 Add a compiler-level test where a local enum shadows familiar builtin spelling:
 
-```phalcom
+```telos
 enum Result {
     @variant Ok(_ value: Int)
     @variant Error(_ message: String)
@@ -1620,14 +1620,14 @@ Search production Rust code for logic where the string `"Err"` is treated as a `
 Run:
 
 ```bash
-cargo +stable test -p phalcom-core match
-cargo +stable test -p phalcom-semantic matching
+cargo +stable test -p telos-core match
+cargo +stable test -p telos-semantic matching
 ```
 
 Commit:
 
 ```bash
-git add phalcom-core/src/compiler/lib/match_expr.rs phalcom-core/src/compiler/lib/error.rs phalcom-core/tests
+git add telos-core/src/compiler/lib/match_expr.rs telos-core/src/compiler/lib/error.rs telos-core/tests
 git commit -m "fix(match): require semantic identity for variant lowering"
 ```
 
@@ -1642,9 +1642,9 @@ git commit -m "fix(match): require semantic identity for variant lowering"
 **Why this layer owns the fix:** `ResolvedProjectId` is explicitly documented as an opaque graph-node identity. `ResolvedProject` already stores `ProjectSourceIdentity`, which is the correct starting point for durable identity. Conversion to stable metadata must therefore be context-aware: it needs the resolved `ProjectUniverse`, not just the numeric ID.
 
 **Files:**
-- Modify: `phalcom-modules/src/project.rs`
-- Modify: `phalcom-modules/src/identity.rs` only if helper conversion belongs there
-- Test: `phalcom-modules/tests/integration.rs`
+- Modify: `telos-modules/src/project.rs`
+- Modify: `telos-modules/src/identity.rs` only if helper conversion belongs there
+- Test: `telos-modules/tests/integration.rs`
 
 ### Step 12.1 — Add a stable-key query
 
@@ -1675,7 +1675,7 @@ pub fn project_source_identity(
 
 ### Step 12.2 — Add revision fingerprint derivation
 
-The current `ProjectRevisionFingerprint` type exists but is not populated by stable metadata conversion. Add a deterministic helper in `phalcom-modules` that hashes the project identity inputs available at resolution time.
+The current `ProjectRevisionFingerprint` type exists but is not populated by stable metadata conversion. Add a deterministic helper in `telos-modules` that hashes the project identity inputs available at resolution time.
 
 For this remediation, use a stable artifact fingerprint based on:
 
@@ -1684,9 +1684,9 @@ canonical project source identity path
 validated manifest semantic content, when present
 ```
 
-Do not use `DefaultHasher`, whose algorithm is not a persistence contract. Use the same deterministic 128-bit fingerprint primitive already used by `phalcom-type-meta::Fingerprint128`, or expose a small conversion helper if crate dependency direction forbids importing type-meta into modules.
+Do not use `DefaultHasher`, whose algorithm is not a persistence contract. Use the same deterministic 128-bit fingerprint primitive already used by `telos-type-meta::Fingerprint128`, or expose a small conversion helper if crate dependency direction forbids importing type-meta into modules.
 
-If `phalcom-modules` must remain independent of `phalcom-type-meta`, define `ProjectRevisionFingerprint([u8;16])` there and compute it with an already-workspace-supported stable hash dependency; convert the bytes in semantic metadata code.
+If `telos-modules` must remain independent of `telos-type-meta`, define `ProjectRevisionFingerprint([u8;16])` there and compute it with an already-workspace-supported stable hash dependency; convert the bytes in semantic metadata code.
 
 Add:
 
@@ -1713,7 +1713,7 @@ and same for the revision fingerprint.
 Run:
 
 ```bash
-cargo +stable test -p phalcom-modules stable_project
+cargo +stable test -p telos-modules stable_project
 ```
 
 Commit before changing semantic metadata callers.
@@ -1725,9 +1725,9 @@ Commit before changing semantic metadata callers.
 **Review coverage:** H-05
 
 **Files:**
-- Modify: `phalcom-semantic/src/metadata/stable_identity.rs`
-- Modify all call sites discovered by `rg "to_stable_(project|module|declaration|callable|field)" phalcom-semantic`
-- Test: `phalcom-semantic/tests/semantic/integration/metadata.rs`
+- Modify: `telos-semantic/src/metadata/stable_identity.rs`
+- Modify all call sites discovered by `rg "to_stable_(project|module|declaration|callable|field)" telos-semantic`
+- Test: `telos-semantic/tests/semantic/integration/metadata.rs`
 
 ### Step 13.1 — Introduce conversion context
 
@@ -1735,11 +1735,11 @@ Replace free conversion functions that cannot resolve `ResolvedProjectId` with a
 
 ```rust
 pub struct StableIdentityContext<'a> {
-    projects: &'a phalcom_modules::ProjectUniverse,
+    projects: &'a telos_modules::ProjectUniverse,
 }
 
 impl<'a> StableIdentityContext<'a> {
-    pub fn new(projects: &'a phalcom_modules::ProjectUniverse) -> Self {
+    pub fn new(projects: &'a telos_modules::ProjectUniverse) -> Self {
         Self { projects }
     }
 
@@ -1815,8 +1815,8 @@ In `metadata.rs`, add:
 Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic metadata
-cargo +stable check -p phalcom-semantic
+cargo +stable test -p telos-semantic metadata
+cargo +stable check -p telos-semantic
 ```
 
 Commit.
@@ -1830,8 +1830,8 @@ Commit.
 **Review coverage:** M-03
 
 **Files:**
-- Modify: `phalcom-modules/src/builtin_interface.rs`
-- Test: `phalcom-modules/tests/integration.rs` or create `phalcom-modules/tests/builtin_interface.rs`
+- Modify: `telos-modules/src/builtin_interface.rs`
+- Test: `telos-modules/tests/integration.rs` or create `telos-modules/tests/builtin_interface.rs`
 
 ### Step 14.1 — Preserve source authority
 
@@ -1853,7 +1853,7 @@ The final shape should be:
 
 ```rust
 if parsed.id.project == ProjectIdentity::Universe && parsed.id.path.is_root() {
-    for binding in phalcom_native_meta::UNIVERSE_BINDINGS
+    for binding in telos_native_meta::UNIVERSE_BINDINGS
         .iter()
         .filter(|binding| binding.exported)
     {
@@ -1879,8 +1879,8 @@ Use a parsed Universe module fixture containing at least one declaration that or
 Run:
 
 ```bash
-cargo +stable test -p phalcom-modules builtin_interface
-cargo +stable test -p phalcom-modules
+cargo +stable test -p telos-modules builtin_interface
+cargo +stable test -p telos-modules
 ```
 
 Commit.
@@ -1894,9 +1894,9 @@ Commit.
 **Review coverage:** M-02
 
 **Files:**
-- Modify: `phalcom-core/src/modules/builtin_materialize.rs`
-- Test: `phalcom-core/tests/core/modules/universe.rs`
-- Inspect: `phalcom-core/src/modules/materialize.rs` Phase 2 as the canonical ordinary behavior
+- Modify: `telos-core/src/modules/builtin_materialize.rs`
+- Test: `telos-core/tests/core/modules/universe.rs`
+- Inspect: `telos-core/src/modules/materialize.rs` Phase 2 as the canonical ordinary behavior
 
 ### Target semantics
 
@@ -1963,7 +1963,7 @@ Use the actual accessor/field name for `ModuleKind` exposed by `ModuleObject` if
 
 ### Step 15.3 — Add tests for all three Universe cases
 
-In `phalcom-core/tests/core/modules/universe.rs`, assert:
+In `telos-core/tests/core/modules/universe.rs`, assert:
 
 1. Universe root package: `__package__ == Some(root)`;
 2. nested Universe package: `__package__ == Some(that nested package)`;
@@ -1976,8 +1976,8 @@ Also keep/extend ordinary user-package tests so both materializers enforce the s
 Run:
 
 ```bash
-cargo +stable test -p phalcom-core universe
-cargo +stable test -p phalcom-core modules
+cargo +stable test -p telos-core universe
+cargo +stable test -p telos-core modules
 ```
 
 Commit.
@@ -1993,7 +1993,7 @@ Commit.
 Task 11 removes production fallback guessing. This task cleans semantic fixtures so future contributors do not reintroduce `Err` under the assumption it is canonical.
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/adts/matching/conformance.rs`
+- Modify: `telos-semantic/tests/semantic/adts/matching/conformance.rs`
 - Search/modify other test fixtures where a type intentionally named `Result` uses `@variant Err`
 - Do not rename public methods `isErr`, `mapErr`, `inspectErr`, `unwrapErr`, `expectErr` merely because their method spelling contains Err
 
@@ -2002,7 +2002,7 @@ Task 11 removes production fallback guessing. This task cleans semantic fixtures
 - [ ] Run:
 
 ```bash
-rg -n '\bErr\b|@variant\s+Err' phalcom-semantic phalcom-core phalcom-modules --glob '!docs/**'
+rg -n '\bErr\b|@variant\s+Err' telos-semantic telos-core telos-modules --glob '!docs/**'
 ```
 
 Classify every hit:
@@ -2015,13 +2015,13 @@ local test enum intentionally unrelated   -> rename only if it claims to model c
 
 - [ ] In canonical Result-model fixtures change:
 
-```phalcom
+```telos
 @variant Err(_ error: E)
 ```
 
 into:
 
-```phalcom
+```telos
 @variant Error(_ error: E)
 ```
 
@@ -2032,8 +2032,8 @@ and change match arms accordingly.
 - [ ] Run:
 
 ```bash
-cargo +stable test -p phalcom-semantic matching
-cargo +stable test -p phalcom-semantic adt
+cargo +stable test -p telos-semantic matching
+cargo +stable test -p telos-semantic adt
 ```
 
 - [ ] Commit.
@@ -2047,8 +2047,8 @@ cargo +stable test -p phalcom-semantic adt
 **Review coverage:** H-02
 
 **Files:**
-- Modify: `phalcom-core/src/native/source.rs`
-- Modify: `phalcom-core/src/vm/bootstrap.rs`
+- Modify: `telos-core/src/native/source.rs`
+- Modify: `telos-core/src/vm/bootstrap.rs`
 - Test: native source-index/bootstrap tests; create a focused test module if needed
 
 **Current problem:** `NativeSourceIndex::initialization_order()` topologically sorts all `self.units`; `run_universe_modules()` executes all of them. The full catalog is useful for discovery/tooling, but should not imply eager execution.
@@ -2170,7 +2170,7 @@ Mark/document it as census/testing behavior, not VM bootstrap policy.
 
 ### Step 17.4 — Define bootstrap roots explicitly
 
-Open `phalcom-core/src/vm/bootstrap.rs` and find `run_universe_modules`.
+Open `telos-core/src/vm/bootstrap.rs` and find `run_universe_modules`.
 
 Replace its call to all-unit `initialization_order()` with an explicit root set containing only modules required for primordial/prelude/runtime startup. Derive this list from native bindings and true eager policy, not from every provider node.
 
@@ -2206,8 +2206,8 @@ Also test a dependency cycle inside the reachable set still errors.
 Run:
 
 ```bash
-cargo +stable test -p phalcom-core native_source
-cargo +stable test -p phalcom-core universe
+cargo +stable test -p telos-core native_source
+cargo +stable test -p telos-core universe
 ```
 
 Commit.
@@ -2251,20 +2251,20 @@ cargo +stable clippy --workspace --all-targets -- -D warnings
 - [ ] Miri AST lane, matching CI:
 
 ```bash
-MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p phalcom-ast --lib
+MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p telos-ast --lib
 ```
 
 - [ ] LSP build:
 
 ```bash
-cargo +stable build -p phalcom-lsp
+cargo +stable build -p telos-lsp
 ```
 
 - [ ] If Node dependencies are available, extension tests matching CI:
 
 ```bash
-npm ci --prefix tools/vsphalcom
-xvfb-run -a npm --prefix tools/vsphalcom test
+npm ci --prefix tools/vstelos
+xvfb-run -a npm --prefix tools/vstelos test
 ```
 
 ### Architecture searches
@@ -2272,15 +2272,15 @@ xvfb-run -a npm --prefix tools/vsphalcom test
 The following searches must produce no production-code hits matching the forbidden semantic patterns:
 
 ```bash
-rg -n 'UniverseKey::from_name\(root\)' phalcom-semantic/src
-rg -n 'v\.base == "Err"|"Err"\s*=>.*Result' phalcom-core/src
-rg -n 'res_id\.to_string\(\).*Stable|source_fingerprint:\s*Fingerprint128::ZERO' phalcom-semantic/src
+rg -n 'UniverseKey::from_name\(root\)' telos-semantic/src
+rg -n 'v\.base == "Err"|"Err"\s*=>.*Result' telos-core/src
+rg -n 'res_id\.to_string\(\).*Stable|source_fingerprint:\s*Fingerprint128::ZERO' telos-semantic/src
 ```
 
 Search the compiler for direct builtin variant spelling recognition:
 
 ```bash
-rg -n '"Some"|"None"|"Ok"|"Error"|"Less"|"Equal"|"Greater"|"Unordered"' phalcom-core/src/compiler
+rg -n '"Some"|"None"|"Ok"|"Error"|"Less"|"Equal"|"Greater"|"Unordered"' telos-core/src/compiler
 ```
 
 Every remaining hit must be syntax/documentation/error text, not owner/variant identity construction.
@@ -2288,7 +2288,7 @@ Every remaining hit must be syntax/documentation/error text, not owner/variant i
 Search the module resolver for Universe early-return bypasses:
 
 ```bash
-rg -n 'ImportRootTarget::Universe' phalcom-modules/src/resolver.rs
+rg -n 'ImportRootTarget::Universe' telos-modules/src/resolver.rs
 ```
 
 Review each hit and verify it routes into common validation/locate helpers rather than returning before exposure validation.
@@ -2306,11 +2306,11 @@ Do not proceed to Task 19 until all gates are green.
 **Important:** This is deliberately last. It is a behavior-preserving extraction. If earlier tasks are not green, extracting them into a baseline makes bugs harder to locate.
 
 **Files:**
-- Create: `phalcom-semantic/src/universe_baseline.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Test: `phalcom-semantic/tests/semantic/incremental/*`
-- Test: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Create: `telos-semantic/src/universe_baseline.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Test: `telos-semantic/tests/semantic/incremental/*`
+- Test: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 ### Target structure
 
@@ -2429,15 +2429,15 @@ Incremental tests must show user edits do not mutate/reconstruct baseline identi
 ### Step 19.5 — Run
 
 ```bash
-cargo +stable test -p phalcom-semantic workspace
-cargo +stable test -p phalcom-semantic incremental
-cargo +stable test -p phalcom-semantic native_conformance
+cargo +stable test -p telos-semantic workspace
+cargo +stable test -p telos-semantic incremental
+cargo +stable test -p telos-semantic native_conformance
 ```
 
 Commit:
 
 ```bash
-git add phalcom-semantic/src/universe_baseline.rs phalcom-semantic/src/lib.rs phalcom-semantic/src/session.rs phalcom-semantic/tests
+git add telos-semantic/src/universe_baseline.rs telos-semantic/src/lib.rs telos-semantic/src/session.rs telos-semantic/tests
 git commit -m "refactor(semantic): isolate canonical Universe baseline"
 ```
 

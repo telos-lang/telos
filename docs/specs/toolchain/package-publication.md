@@ -418,8 +418,8 @@ A verbose mode may show:
 ```text
 included:
   Archon.toml
-  src/package.ph
-  src/map.ph
+  src/.telos
+  src/map.telos
   LICENSE
   README.md
 

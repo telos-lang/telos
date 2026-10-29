@@ -17,16 +17,16 @@
 
 | Subsystem | Location | Status |
 |---|---|---|
-| **In-process red/green engine** | [db/mod.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/mod.rs) — `validate_reuse`, `validate_ready`, `invalidate`, revision tracking | Complete for in-process. No cross-process persistence. |
-| **Dependency recording** | [db/dependency.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/dependency.rs) — `DependencyRecorder`, `DependencyEdge` | Records per-query dependency edges with observed fingerprints. |
-| **Fingerprint system** | [db/fingerprint.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/fingerprint.rs) (192 KB), [db/key.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/key.rs) — `InputFingerprint(u64)`, `ProductFingerprint(u64)` | Extensive per-query fingerprinting. 64-bit width. |
-| **Portable identity** | [conformance_identity.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/conformance_identity.rs) — `PortableIdentity<'store>` | TypeStore-based identity mapping exists; used in some fingerprints. |
-| **Producer fingerprints** | [telos-producer-fingerprint/](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-producer-fingerprint/src/lib.rs), [build.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-producer-fingerprint/build.rs) — `ProducerFamily`, `ProducerFingerprints` | Five families, build-script hashing, hard-coded crate→family mapping. |
-| **Query persistence** | [artifact/query_policy.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/artifact/query_policy.rs) — `CanonicalQueryPersistence { EligibleStructural, OpenWorld, Unsupported }` | Controls `.telosc` artifact root eligibility only. |
-| **Generation state** | [incremental/](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-core/src/incremental/) — `PackageStateDir`, `GenerationManifest`, `IncrementalBuilder`, `.telos/` layout | Manifest V1 with locking, staging, source stat index, object store. |
-| **Build stats** | [engine.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-core/src/incremental/engine.rs) — `BuildStats` | `queries_{recomputed,revalidated,reused,retired}` by `QueryKind`. Source counts. |
-| **Explain** | [telos-cli/src/universe.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-cli/src/universe.rs) — `fn explain` | Prints recomputed/revalidated/reused/retired counts. |
-| **Live tree** | [builtin.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-modules/src/builtin.rs) — `GLOBAL_LIVE_TREE: LazyLock<Arc<OnceLock<Arc<LiveTree>>>>` | Process-global OnceLock. Discovered once, never updated. |
+| **In-process red/green engine** | [db/mod.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/mod.rs) — `validate_reuse`, `validate_ready`, `invalidate`, revision tracking | Complete for in-process. No cross-process persistence. |
+| **Dependency recording** | [db/dependency.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/dependency.rs) — `DependencyRecorder`, `DependencyEdge` | Records per-query dependency edges with observed fingerprints. |
+| **Fingerprint system** | [db/fingerprint.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/fingerprint.rs) (192 KB), [db/key.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/key.rs) — `InputFingerprint(u64)`, `ProductFingerprint(u64)` | Extensive per-query fingerprinting. 64-bit width. |
+| **Portable identity** | [conformance_identity.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/conformance_identity.rs) — `PortableIdentity<'store>` | TypeStore-based identity mapping exists; used in some fingerprints. |
+| **Producer fingerprints** | [telos-producer-fingerprint/](file:///Users/altunhasanli/dev/telos/telos/telos-producer-fingerprint/src/lib.rs), [build.rs](file:///Users/altunhasanli/dev/telos/telos/telos-producer-fingerprint/build.rs) — `ProducerFamily`, `ProducerFingerprints` | Five families, build-script hashing, hard-coded crate→family mapping. |
+| **Query persistence** | [artifact/query_policy.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/artifact/query_policy.rs) — `CanonicalQueryPersistence { EligibleStructural, OpenWorld, Unsupported }` | Controls `.telosc` artifact root eligibility only. |
+| **Generation state** | [incremental/](file:///Users/altunhasanli/dev/telos/telos/telos-core/src/incremental/) — `PackageStateDir`, `GenerationManifest`, `IncrementalBuilder`, `.telos/` layout | Manifest V1 with locking, staging, source stat index, object store. |
+| **Build stats** | [engine.rs](file:///Users/altunhasanli/dev/telos/telos/telos-core/src/incremental/engine.rs) — `BuildStats` | `queries_{recomputed,revalidated,reused,retired}` by `QueryKind`. Source counts. |
+| **Explain** | [telos-cli/src/universe.rs](file:///Users/altunhasanli/dev/telos/telos/telos-cli/src/universe.rs) — `fn explain` | Prints recomputed/revalidated/reused/retired counts. |
+| **Live tree** | [builtin.rs](file:///Users/altunhasanli/dev/telos/telos/telos-modules/src/builtin.rs) — `GLOBAL_LIVE_TREE: LazyLock<Arc<OnceLock<Arc<LiveTree>>>>` | Process-global OnceLock. Discovered once, never updated. |
 | **Warm-vs-cold gate** | `telos-cli/tests/universe_edits.rs` | Universe edit matrix: body edit, signature edit, etc. verifies byte identity. |
 
 ### What the spec must fix
@@ -34,7 +34,7 @@
 ```mermaid
 flowchart TD
     A["telos-doc absent\nfrom producer digest"] --> B["Producer fingerprint\nsoundness gap"]
-    C["phalcom-native-surface\nsingle-family"] --> B
+    C["telos-native-surface\nsingle-family"] --> B
     D["Fallback '_ => Shared'\nis silent"] --> B
 
     E["InputFingerprint(u64)\n64-bit width"] --> F["Fingerprint\ncollision risk"]
@@ -106,9 +106,9 @@ flowchart TD
 **Objective:** Exact performance/correctness baseline without changing reuse behavior.
 
 **Codebase targets:**
-- [db/metrics.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/metrics.rs) — extend `QueryMetrics` with per-kind provider timing
-- [engine.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-core/src/incremental/engine.rs) — extend `BuildStats` with phase timing
-- [universe.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-cli/src/universe.rs) — extend `explain()` output
+- [db/metrics.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/metrics.rs) — extend `QueryMetrics` with per-kind provider timing
+- [engine.rs](file:///Users/altunhasanli/dev/telos/telos/telos-core/src/incremental/engine.rs) — extend `BuildStats` with phase timing
+- [universe.rs](file:///Users/altunhasanli/dev/telos/telos/telos-cli/src/universe.rs) — extend `explain()` output
 
 **Changes:**
 
@@ -143,10 +143,10 @@ flowchart TD
 **Objective:** Close the producer fingerprint closure gap before broadening reuse.
 
 **Codebase targets:**
-- [telos-producer-fingerprint/src/lib.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-producer-fingerprint/src/lib.rs) — `family_for_crate()`, `ProducerFamily`
-- [telos-producer-fingerprint/build.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-producer-fingerprint/build.rs) — `FAMILIES` const
+- [telos-producer-fingerprint/src/lib.rs](file:///Users/altunhasanli/dev/telos/telos/telos-producer-fingerprint/src/lib.rs) — `family_for_crate()`, `ProducerFamily`
+- [telos-producer-fingerprint/build.rs](file:///Users/altunhasanli/dev/telos/telos/telos-producer-fingerprint/build.rs) — `FAMILIES` const
 
-**Current defect:** `telos-doc` is absent from every `FAMILIES` entry and from `family_for_crate()`. It falls through to `_ => ProducerFamily::Shared`, but `Shared` hashes only `phalcom-common`, `phalcom-diagnostics`, `telos-observability`. `phalcom-native-surface` is classified as `Lowering` only, but it influences semantic analysis.
+**Current defect:** `telos-doc` is absent from every `FAMILIES` entry and from `family_for_crate()`. It falls through to `_ => ProducerFamily::Shared`, but `Shared` hashes only `telos-common`, `telos-diagnostics`, `telos-observability`. `telos-native-surface` is classified as `Lowering` only, but it influences semantic analysis.
 
 **Changes:**
 
@@ -155,7 +155,7 @@ flowchart TD
 | T1 | Introduce `ProducerImpact` bitflags | Replace single-family classification with impact sets: `FRONTEND \| SEMANTIC \| LOWERING \| CONTAINER` |
 | T2 | Create authoritative `PRODUCER_INPUTS` manifest | Single source of truth for crate→impact mapping |
 | T3 | Add `telos-doc` to SEMANTIC impact | |
-| T4 | Add `phalcom-native-surface` to `SEMANTIC \| LOWERING` | |
+| T4 | Add `telos-native-surface` to `SEMANTIC \| LOWERING` | |
 | T5 | Derive build-script `FAMILIES` from the manifest | Eliminate the duplicated hard-coded list in `build.rs` |
 | T6 | Walk actual production `Cargo.toml` dependency closure | Verify every production workspace dependency is classified |
 | T7 | Reject unclassified production dependencies | `family_for_crate()` must return `Result`, not silent fallback |
@@ -167,7 +167,7 @@ flowchart TD
 |---|---|
 | PROD-01 | Every production compiler dependency explicitly classified |
 | PROD-02 | `telos-doc` source edit changes semantic producer identity |
-| PROD-03 | `phalcom-native-surface` source edit changes semantic identity |
+| PROD-03 | `telos-native-surface` source edit changes semantic identity |
 | PROD-04 | Lowering-only edit does not change semantic identity |
 | PROD-05 | Container-only edit does not change semantic identity |
 | PROD-06 | Adding an unclassified compiler dependency fails the closure test |
@@ -184,9 +184,9 @@ flowchart TD
 **Objective:** All persisted fingerprints use stable portable identity, not raw arena IDs.
 
 **Codebase targets:**
-- [db/fingerprint.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/fingerprint.rs) — the 192 KB fingerprint module
-- [conformance_identity.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/conformance_identity.rs) — `PortableIdentity`
-- [db/key.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/key.rs) — `InputFingerprint(u64)`, `ProductFingerprint(u64)`
+- [db/fingerprint.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/fingerprint.rs) — the 192 KB fingerprint module
+- [conformance_identity.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/conformance_identity.rs) — `PortableIdentity`
+- [db/key.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/key.rs) — `InputFingerprint(u64)`, `ProductFingerprint(u64)`
 
 **Changes:**
 
@@ -198,7 +198,7 @@ flowchart TD
 | T4 | Migrate generic signatures and constraints | `TypeTerm::Canonical(TypeId)` → `identity.ty(TypeId)` |
 | T5 | Migrate `InherentBodyContext` | `source_target_head: TypeId`, generic signature, covering substitutions |
 | T6 | Migrate `CallableDefinition` fingerprints | All type-system references use portable identity |
-| T7 | Audit every persisted query kind for raw `TypeId`, `KindId`, `StaticDomainId`, row IDs, `Debug` text, insertion-order collections | Systematic sweep of [db/fingerprint.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/fingerprint.rs) |
+| T7 | Audit every persisted query kind for raw `TypeId`, `KindId`, `StaticDomainId`, row IDs, `Debug` text, insertion-order collections | Systematic sweep of [db/fingerprint.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/fingerprint.rs) |
 | T8 | Remove duplicate fingerprint recipes for identical query keys | One canonical fingerprint formula per `QueryKind` |
 | T9 | Widen durable fingerprints to 128-bit: `QueryFingerprint([u8; 16])` | Replace `InputFingerprint(u64)` / `ProductFingerprint(u64)` |
 
@@ -213,12 +213,12 @@ flowchart TD
 
 **Objective:** Define and implement the compiler-private persistent graph representation, independent of `.telosc`.
 
-**New module:** `phalcom-semantic/src/incremental/` (recommended, not inside `canonical_image.rs`)
+**New module:** `telos-semantic/src/incremental/` (recommended, not inside `canonical_image.rs`)
 
 **New types:**
 
 ```rust
-// Types to introduce in phalcom-semantic/src/incremental/
+// Types to introduce in telos-semantic/src/incremental/
 pub struct IncrementalQueryGraphV1 {
     pub schema: u32,
     pub producer: IncrementalProducerIdentity,
@@ -319,7 +319,7 @@ pub enum StableQueryKeyV1 {
 
 **Objective:** Implement persisted red/green evaluation without provider execution.
 
-**Codebase target:** [db/mod.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/mod.rs) — `SemanticDb`
+**Codebase target:** [db/mod.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/mod.rs) — `SemanticDb`
 
 **New API in `SemanticDb`:**
 
@@ -378,7 +378,7 @@ flowchart TD
 
 **Objective:** Move reuse checks before expensive providers, using Slice 5's evaluator.
 
-**Current pattern** (in [db/query.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/query.rs)):
+**Current pattern** (in [db/query.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/query.rs)):
 ```text
 form semantic result → derive fingerprint → validate_reuse
 ```
@@ -428,7 +428,7 @@ provider invocations for unaffected FieldSignature:      0
 **Primary invariant:** Editing a method body must not change `DeclarationSyntaxSummary` or `CallableSyntaxSummary` for any unrelated declaration.
 
 **Requirements:**
-- Deterministic structural hashing (building on existing `StructuralHash` in [phalcom-ast](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-ast/))
+- Deterministic structural hashing (building on existing `StructuralHash` in [telos-ast](file:///Users/altunhasanli/dev/telos/telos/telos-ast/))
 - Range-insensitive where ranges are non-semantic
 - Cheap to compute (AST traversal, no semantic resolution)
 - Portable
@@ -439,7 +439,7 @@ provider invocations for unaffected FieldSignature:      0
 
 **Objective:** Make dispatch and conformance incrementally reusable without unsafe negative caching.
 
-**Note:** `TraitDispatchBucket` already exists in [QueryKey](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/key.rs#L47). This slice extends the model.
+**Note:** `TraitDispatchBucket` already exists in [QueryKey](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/key.rs#L47). This slice extends the model.
 
 **New candidate-set queries:**
 
@@ -508,8 +508,8 @@ CallableBody
 **Objective:** Make Universe development correct in long-lived processes.
 
 **Codebase targets:**
-- [builtin.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-modules/src/builtin.rs) — `GLOBAL_LIVE_TREE`, `LiveTree`
-- [builtin_interface.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-modules/src/builtin_interface.rs) — `OnceLock` caches
+- [builtin.rs](file:///Users/altunhasanli/dev/telos/telos/telos-modules/src/builtin.rs) — `GLOBAL_LIVE_TREE`, `LiveTree`
+- [builtin_interface.rs](file:///Users/altunhasanli/dev/telos/telos/telos-modules/src/builtin_interface.rs) — `OnceLock` caches
 
 **Changes:**
 
@@ -519,7 +519,7 @@ CallableBody
 | T2 | Each semantic generation consumes one immutable snapshot |
 | T3 | Key linked-program caching by source-world fingerprint |
 | T4 | Add explicit source-delta API for watch/LSP |
-| T5 | Ensure `PHALCOM_UNIVERSE_LIVE_ROOT` cannot reuse state from a different root |
+| T5 | Ensure `TELOS_UNIVERSE_LIVE_ROOT` cannot reuse state from a different root |
 
 **Test matrix:**
 
@@ -665,13 +665,13 @@ Every invariant must hold at completion. CI-01 through CI-03 already substantial
 | Module | Owns |
 |---|---|
 | `telos-producer-fingerprint` | Producer impact manifest, source digests, compiler-impact identity, closure tests |
-| `phalcom-semantic::db` | Query state machine, previous/current graph, red/green evaluation, dependency recording, metrics |
-| `phalcom-semantic::db::fingerprint` | Durable semantic fingerprint definitions, portable identity hashing |
-| `phalcom-semantic::incremental` *(new)* | `StableQueryKey`, `IncrementalQueryGraph`, evidence types, graph encoding/decoding, schema validation |
-| `phalcom-semantic::canonical_image` | Canonical compiler-image publication, portable query-root admissibility, artifact closure. Does **not** decide incremental persistence policy. |
-| `phalcom-semantic::artifact::query_policy` | `CanonicalQueryPersistence` (`.telosc` policy) + `IncrementalQueryPersistence` (graph policy) |
-| `phalcom-modules` | Immutable source snapshots, module graph inputs, source fingerprints, live source revisions |
-| `phalcom-core::incremental` | Package-local generation transactions, state directories, content-addressed objects, manifests, GC. Does **not** understand semantic query internals. |
+| `telos-semantic::db` | Query state machine, previous/current graph, red/green evaluation, dependency recording, metrics |
+| `telos-semantic::db::fingerprint` | Durable semantic fingerprint definitions, portable identity hashing |
+| `telos-semantic::incremental` *(new)* | `StableQueryKey`, `IncrementalQueryGraph`, evidence types, graph encoding/decoding, schema validation |
+| `telos-semantic::canonical_image` | Canonical compiler-image publication, portable query-root admissibility, artifact closure. Does **not** decide incremental persistence policy. |
+| `telos-semantic::artifact::query_policy` | `CanonicalQueryPersistence` (`.telosc` policy) + `IncrementalQueryPersistence` (graph policy) |
+| `telos-modules` | Immutable source snapshots, module graph inputs, source fingerprints, live source revisions |
+| `telos-core::incremental` | Package-local generation transactions, state directories, content-addressed objects, manifests, GC. Does **not** understand semantic query internals. |
 
 ---
 
@@ -707,7 +707,7 @@ Then:
 | S3 | Medium | Low | New code; clear specification |
 | S4 | Small | Low | Policy assignment + persistence wiring |
 | S5 | Large | **High** | Core evaluator. Recursive validation, cycle handling, correctness-critical |
-| S6 | Large | Medium | Refactors every query provider call site in [query.rs](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/db/query.rs) (202 KB) |
+| S6 | Large | Medium | Refactors every query provider call site in [query.rs](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/db/query.rs) (202 KB) |
 | S7 | Medium | Low | New summary queries; builds on AST `StructuralHash` |
 | S8 | Medium | Medium | Requires careful candidate-set partitioning |
 | S9 | Large | **High** | Body dependency closure must be complete; largest provider |

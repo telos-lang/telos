@@ -15,12 +15,12 @@
 
 ## Context
 
-Phalcom has **no resource limits of any kind**. The `language-design` overlay states it
+Telos has **no resource limits of any kind**. The `language-design` overlay states it
 outright — *"resource limits (stack depth / allocation caps) unspecified."*
 
 Measured 2026-07-20 on `c346200`, with
 
-```phalcom
+```telos
 class Boom {
   @constructor
   new() {}
@@ -30,7 +30,7 @@ Boom.new().go(0)
 ```
 
 the interpreter ran for **five minutes without erroring, overflowing, or aborting**, and was
-still running when killed. It does not crash, because Phalcom's call frames are not on the
+still running when killed. It does not crash, because Telos's call frames are not on the
 native stack: `VM::frames` is a heap `Vec<CallFrame>`. Unbounded recursion therefore grows the
 heap until the OS OOM-kills the process — no diagnostic, no unwind, no `ensure`, no traceback,
 nothing a user or an embedding host can catch.
@@ -42,8 +42,8 @@ this is a hang.
 
 | Path | Grows | Reached by |
 |---|---|---|
-| `.ph` recursion | `VM::frames` — **heap** | ordinary Phalcom method/block recursion |
-| Native re-entrancy | the **Rust stack**, via recursive `run_until` | `send_dynamic` (`vm/send.rs:218`), `doesNotUnderstand` chains, primitives that call back into `.ph`, REPL value echo |
+| `.telos` recursion | `VM::frames` — **heap** | ordinary Telos method/block recursion |
+| Native re-entrancy | the **Rust stack**, via recursive `run_until` | `send_dynamic` (`vm/send.rs:218`), `doesNotUnderstand` chains, primitives that call back into `.telos`, REPL value echo |
 
 `vm/send.rs:229` already documents the second path — *"Re-entrant native frame (ADR-0030 §4): a
 fiber switch is forbidden while this recursive `run_until` is on the Rust call stack."* ADR-0030
@@ -58,7 +58,7 @@ process — an abort Rust cannot catch — at a far smaller count.
 
 ### 1. Two counters
 
-- **`.ph` frame depth** — checked where a frame is pushed. Ceiling **10,000**.
+- **`.telos` frame depth** — checked where a frame is pushed. Ceiling **10,000**.
 - **Native re-entrancy depth** — the existing ADR-0030 §4 counter, now also a limit. Ceiling
   **32**.
 
@@ -76,7 +76,7 @@ guarantees one VM thread, so neither counter needs atomics.
 
 ### 2. One error class
 
-Exceeding either raises a single ordinary Phalcom `Error` subclass. It is a normal raise, so
+Exceeding either raises a single ordinary Telos `Error` subclass. It is a normal raise, so
 ADR-0008's terminating unwind applies unchanged and **`ensure` blocks fire**. It is catchable.
 
 The message names which limit was hit and its value. A limit the user cannot identify is a
@@ -94,26 +94,26 @@ Detecting native exhaustion after the fact is not possible — the process is al
 
 ## Consequences
 
-- Infinite recursion becomes a catchable Phalcom error instead of an OOM hang.
+- Infinite recursion becomes a catchable Telos error instead of an OOM hang.
 - Embedding hosts get a bounded failure mode. Today a one-line script takes the host down.
 - `ensure` and `try` work across the failure, because it is an ordinary raise.
 - Two counters, two ceilings, two tests — one for each path. The native path's test must
   actually drive re-entrancy (a `doesNotUnderstand` chain or a raising `toString` under value
-  echo), not just deep `.ph` recursion, or it silently tests the wrong counter.
+  echo), not just deep `.telos` recursion, or it silently tests the wrong counter.
 
-**Phalcom gets a real advantage here worth recording.** Because `.ph` frames are heap-allocated,
-the `.ph` ceiling is an *honest* knob — raising it does not move the failure to a segfault.
+**Telos gets a real advantage here worth recording.** Because `.telos` frames are heap-allocated,
+the `.telos` ceiling is an *honest* knob — raising it does not move the failure to a segfault.
 CPython's `sys.setrecursionlimit` is a notorious footgun precisely because CPython frames still
-consume C stack: raising the limit converts a clean `RecursionError` into a hard crash. Phalcom
-cannot have that bug on the `.ph` path. It *can* on the native path, which is exactly why the
+consume C stack: raising the limit converts a clean `RecursionError` into a hard crash. Telos
+cannot have that bug on the `.telos` path. It *can* on the native path, which is exactly why the
 two ceilings are separate and why the native one is not user-adjustable.
 
 **The cost, named plainly:** any legitimately deep recursion above 10,000 frames now fails
-where it previously succeeded (slowly). Phalcom has no tail-call elimination, so deeply
+where it previously succeeded (slowly). Telos has no tail-call elimination, so deeply
 recursive algorithms must be written iteratively or restructured. Ruby (`SystemStackError`) and
 Python (`RecursionError`, default 1000) both impose this and both are usable languages; 10,000
-is chosen well above their defaults because Phalcom's message-send idiom is frame-hungry — a
-`for` loop body already costs several `.ph` frames per element.
+is chosen well above their defaults because Telos's message-send idiom is frame-hungry — a
+`for` loop body already costs several `.telos` frames per element.
 
 **What this precludes.** A hard ceiling forecloses unbounded-depth algorithms without a
 superseding PDR. It does *not* preclude adding tail-call elimination later, which would make
@@ -139,7 +139,7 @@ items 2 and 3, along with the `Block#on` unwind-ordering change this implementat
 ## Alternatives rejected
 
 - **One shared counter.** Simplest, and wrong: any ceiling safe for the Rust stack (~200) makes
-  ordinary `.ph` recursion useless, and any ceiling useful for `.ph` (~10,000) segfaults on the
+  ordinary `.telos` recursion useless, and any ceiling useful for `.telos` (~10,000) segfaults on the
   native path long before it trips.
 - **Native stack probing** (Rust `stacker`, Go-style growable stacks). Measures the real
   resource rather than a proxy, and would let the native path grow safely. Rejected for now as

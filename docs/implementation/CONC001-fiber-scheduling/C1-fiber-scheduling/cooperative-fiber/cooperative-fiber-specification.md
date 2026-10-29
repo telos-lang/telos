@@ -61,7 +61,7 @@ new(_)` | class | wrap a [`Function`](../../../spec/current/functions.md) as a n
 
 ### 1.2 The canonical generator (ADR-0030 §4)
 
-```phalcom
+```telos
 let counter = Fiber.new {
   let n = 0
   while (true) { Fiber.yield(n); n = n + 1 }
@@ -155,16 +155,16 @@ and [`forward-compat.md`](../../../spec/current/core/forward-compat.md) §7.2.*
 
 ### 3.1 The crown-jewel hazard — native-stack frames ⊗ suspendable control {#the-crown-jewel}
 
-The VM dispatch loop is **not a flat trampoline**. Pure Phalcom→Phalcom sends are
+The VM dispatch loop is **not a flat trampoline**. Pure Telos→Telos sends are
 trampolined — `call_method`'s Closure arm pushes a `CallFrame` and the single `run_until`
 loop drains it with no native recursion. But **every path where a Rust primitive needs a
-synchronous `Value` back from Phalcom re-enters `run_until` recursively, growing the
+synchronous `Value` back from Telos re-enters `run_until` recursively, growing the
 native Rust stack** (`forward-compat.md` §7.2):
 
 - `block_call` → `vm.run_until(base_frames)` (`primitive/block.rs:153`);
 - `send_dynamic`/`perform` (`vm.rs:595`), `forward_does_not_understand` (`vm.rs:558`);
 - transitively, **every combinator that calls a block** — `List.each`, `map`, `reduce` —
-  because they bottom out in `block_call` (`core.ph` `each` → `f.call(self.at(i))`).
+  because they bottom out in `block_call` (`core.telos` `each` → `f.call(self.at(i))`).
 
 When the running fiber is *inside* such a primitive, native Rust frames sit between the
 fiber's entry and the `Fiber.yield` call site, and those frames **are** the fiber's
@@ -236,7 +236,7 @@ pre-fiber unit to leave room for, and the exact dependency **ADR-0033** waits on
 ### 4.3 The `Yield` opcode + the restricted-yield guard (ADR-0030 §4) {#yield-guard}
 
 A `Yield` opcode is added (its disasm needs no arm — the disassembler prints via derived
-`Debug`, `bin/phalcom/disasm.rs:18`). `Fiber.yield(_)` (class-side) drives it. The guard:
+`Debug`, `bin/telos/disasm.rs:18`). `Fiber.yield(_)` (class-side) drives it. The guard:
 
 - **Legal** iff the yield executes directly under the fiber's **floor** `run_until` — i.e.
   no re-entrant native `run_until` (a `block_call`/`send_dynamic`/`forward_dnu`) sits
@@ -355,7 +355,7 @@ The cursor protocol needs **no** `Fiber`; conversely, `for` is the idiomatic v0.
 generator body because it lowers to an inlined `while` (no `block_call`) and so **suspends
 freely** where `.each { yield }` cannot:
 
-```phalcom
+```telos
 Fiber.new { for (x in coll) { Fiber.yield(x) } }   // ✅ inlined while — suspends
 Fiber.new { coll.each { x => Fiber.yield(x) } }    // ✗ CannotYieldAcrossNativeFrame
 ```
@@ -399,7 +399,7 @@ at bootstrap (`universe.rs:485`) — no apex/tower change.
 
 ### 8.2 Resume value
 
-```phalcom
+```telos
 let echo = Fiber.new { let x = Fiber.yield(0); Fiber.yield(x + 1) }
 echo.call()     // 0            (runs to the first yield)
 echo.call(10)   // 11           (10 becomes the value of the first yield; yields 10+1)
@@ -407,7 +407,7 @@ echo.call(10)   // 11           (10 becomes the value of the first yield; yields
 
 ### 8.3 Failure capture — host survives
 
-```phalcom
+```telos
 let bad = Fiber.new { throw SomeError.new("boom") }
 let e = bad.try()          // e = the captured Error (not re-raised)
 System.print(bad.isDone)   // true
@@ -416,14 +416,14 @@ System.print("host still running")   // prints — the host was NOT terminated
 
 ### 8.4 Restricted-yield guard (negative)
 
-```phalcom
+```telos
 let g = Fiber.new { [1, 2].each { x => Fiber.yield(x) } }
 g.call()   // raises CannotYieldAcrossNativeFrame (catchable) — rewrite with `for`
 ```
 
 ### 8.5 Fiber-local non-local return
 
-```phalcom
+```telos
 // A block whose home method lives on fiber A, invoked on fiber B, that does a
 // non-local `return`, raises DeadFrameError (not a cross-fiber unwind). See §4.4.
 ```

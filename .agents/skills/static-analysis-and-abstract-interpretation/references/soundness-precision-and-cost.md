@@ -8,7 +8,7 @@ precision target
 resource budget
 ```
 
-The mistake is not choosing a coarse or heuristic analysis. The mistake is failing to state which choice was made and then letting a stricter consumer act as though a stronger guarantee existed. Phalcom will have advisory editor inference, correctness-participating typing, proving, optimization, lints, and runtime modes. Those consumers can share semantic evidence while accepting different trust levels.
+The mistake is not choosing a coarse or heuristic analysis. The mistake is failing to state which choice was made and then letting a stricter consumer act as though a stronger guarantee existed. Telos will have advisory editor inference, correctness-participating typing, proving, optimization, lints, and runtime modes. Those consumers can share semantic evidence while accepting different trust levels.
 
 ## 1. Soundness is relative to a modeled property
 
@@ -107,7 +107,7 @@ This may use heuristics, bounded unions, incomplete workspace evidence, or confi
 best-effort editor assistance; not a proof of program correctness
 ```
 
-The current Phalcom LSP `ValueShape` is explicitly in this category.
+The current Telos LSP `ValueShape` is explicitly in this category.
 
 Advisory does not mean careless: deterministic results, coherent snapshots, provenance, and bounded cost still matter.
 
@@ -467,7 +467,7 @@ Security-sensitive analyses should prefer conservative models for sources/sinks/
 
 If malformed editor source blocks a taint path, record analysis incompleteness rather than certifying the value untainted.
 
-## 22. Current Phalcom examples
+## 22. Current Telos examples
 
 The current semantic engine demonstrates several useful policies:
 

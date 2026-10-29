@@ -1,6 +1,6 @@
 # Contracts and Axiomatic Semantics
 
-Phalcom's `@requires`, `@ensures`, and `@invariant` direction naturally connects to Hoare-style reasoning. Contracts describe obligations over semantic states; they do not replace dynamic semantics that gives calls, mutation, exceptions, and fibers meaning.
+Telos's `@requires`, `@ensures`, and `@invariant` direction naturally connects to Hoare-style reasoning. Contracts describe obligations over semantic states; they do not replace dynamic semantics that gives calls, mutation, exceptions, and fibers meaning.
 
 ## 1. Hoare triples
 
@@ -68,7 +68,7 @@ Abrupt outcomes require extra rules; normal-postcondition-only calculus cannot r
 {P} if b then c1 else c2 {Q}
 ```
 
-If Phalcom surface conditionals are message/block based, prover may lower to core conditional only after semantic equivalence is established.
+If Telos surface conditionals are message/block based, prover may lower to core conditional only after semantic equivalence is established.
 
 ## 7. Loops
 
@@ -103,7 +103,7 @@ subclass method must not require more from caller
 subclass method must guarantee at least super contract
 ```
 
-Exact Phalcom rules need separate type/contract design, but this is semantic motivation behind precondition weakening and postcondition strengthening.
+Exact Telos rules need separate type/contract design, but this is semantic motivation behind precondition weakening and postcondition strengthening.
 
 ## 10. Frame conditions
 

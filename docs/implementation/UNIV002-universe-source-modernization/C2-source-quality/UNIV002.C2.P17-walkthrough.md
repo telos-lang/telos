@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added comments immediately above `Either.mapRight`, `Either.bimap`, and
-`Either.swap` in `packages/universe/src/functional/either.ph`. They document
+`Either.swap` in `packages/universe/src/functional/either.telos`. They document
 which callback applies to each variant and that `swap` reverses the variant
 while retaining its payload.
 
@@ -23,9 +23,9 @@ while retaining its payload.
   exception, or timing guarantees.
 - Exact diff review and scoped `git diff --check` passed. No tests were run
   because no executable source changed.
-- Independent comparison against MOD1 confirmed 174 matching `.ph` paths,
+- Independent comparison against MOD1 confirmed 174 matching `.telos` paths,
   with no additions or removals and sixteen changed hashes. The current
-  `functional/either.ph` hash is
+  `functional/either.telos` hash is
   `508502608736ae31a51f550d1959d4e5f70b7931c2b077370fb56c8c5baf23d1`.
 - Source commit: `9d03621c86ae1abab4a7f5db170953e1ead3e92d`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime remains
@@ -34,5 +34,5 @@ while retaining its payload.
 ## Follow-up
 
 P18 documents application order for `Arrow.then` and `Arrow.compose` in
-`packages/universe/src/functional/arrow.ph`, without changing their
+`packages/universe/src/functional/arrow.telos`, without changing their
 implementation.

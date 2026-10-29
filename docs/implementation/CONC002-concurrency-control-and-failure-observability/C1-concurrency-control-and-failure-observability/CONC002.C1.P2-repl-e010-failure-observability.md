@@ -17,10 +17,10 @@ deferred_reason: null
 
 > **Closure status — E010 implemented.** The CONC002-owned Patch B is complete: detached scheduler-mode terminal failures without a completion observer are retained by a VM-owned, GC-traced failure channel and reported at safe root/scheduler boundaries; root-await diagnostics can attribute failures produced during their drive window. The implementation landed in `44f9364e` with follow-up documentation in `c1b9d907`. Patch A remains historical module/REPL companion context and is not used to keep this concurrency plan open.
 
-## Phalcom REPL Export Materialization + E010 Scheduler Failure Observability
+## Telos REPL Export Materialization + E010 Scheduler Failure Observability
 ## Patch-Grade Implementation Plan
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Target branch:** `codex/concurrency-control-remediation`  
 **Repository state inspected:** branch head `99e28aeacef31b44882ea02668411035cf6282ee`  
 **Scope:** two bounded correctness patches only  
@@ -149,7 +149,7 @@ Terminal classification must happen where the VM already knows:
 
 ### CONC-ERR-05 — Reporting code does not run inline at the Fiber floor
 
-Fiber-floor terminalization may classify and enqueue a report record, but must not execute arbitrary Phalcom callbacks or logging hooks inline while unwinding/switching.
+Fiber-floor terminalization may classify and enqueue a report record, but must not execute arbitrary Telos callbacks or logging hooks inline while unwinding/switching.
 
 ---
 
@@ -207,20 +207,20 @@ and remove the REPL assumption that every exported binding lives in a local slot
 
 After Patch A:
 
-```phalcom
+```telos
 from universe.errors.unsupported import unsupported
 ```
 
 must succeed.
 
-```phalcom
+```telos
 import universe.errors.unsupported
 unsupported.unsupported
 ```
 
 must resolve through module export dispatch.
 
-```phalcom
+```telos
 from universe import PackageInfo
 ```
 
@@ -311,23 +311,23 @@ No root-local `PackageInfo` slot is required.
 
 Primary files:
 
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/vm/bootstrap.rs`
-- `phalcom-core/src/modules/context.rs`
-- `phalcom-repl/tests/repl_import_bugs.rs`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/vm/bootstrap.rs`
+- `telos-core/src/modules/context.rs`
+- `telos-repl/tests/repl_import_bugs.rs`
 
 Likely supporting tests:
 
-- `phalcom-core/tests/core/modules/...`
-- `phalcom-core/tests/core/object_model/...`
-- `phalcom-modules/tests/...` only if a static-interface regression is needed to lock canonical export identity; do not modify linker semantics if current linked targets are already correct.
+- `telos-core/tests/core/modules/...`
+- `telos-core/tests/core/object_model/...`
+- `telos-modules/tests/...` only if a static-interface regression is needed to lock canonical export identity; do not modify linker semantics if current linked targets are already correct.
 
 Potential cleanup target after behavior is green:
 
 - duplicate Universe export-population code in `ModuleExecutionContext::ensure_module_materialized`.
 
-Do not start by editing `phalcom-modules/src/builtin_interface.rs` or `phalcom-modules/src/linker.rs`. The current branch already has canonical root export targets and linked canonical declaration resolution. Patch A should consume that existing authority.
+Do not start by editing `telos-modules/src/builtin_interface.rs` or `telos-modules/src/linker.rs`. The current branch already has canonical root export targets and linked canonical declaration resolution. Patch A should consume that existing authority.
 
 ---
 
@@ -420,7 +420,7 @@ or rename it to reflect the real invariant.
 
 Input:
 
-```phalcom
+```telos
 from universe.errors.unsupported import unsupported
 ```
 
@@ -443,7 +443,7 @@ module_import_selector_property_access_is_non_none
 
 Input:
 
-```phalcom
+```telos
 import universe.errors.unsupported
 unsupported.unsupported
 ```
@@ -466,7 +466,7 @@ universe_root_exports_package_info
 
 Input:
 
-```phalcom
+```telos
 from universe import PackageInfo
 ```
 
@@ -783,7 +783,7 @@ Repair the data model at that exact consumer seam without widening module semant
 Run:
 
 ```bash
-rg 'exports\.contains_key.*slot_of|slot_of\(item_sym\)' phalcom-core/src/modules/context.rs
+rg 'exports\.contains_key.*slot_of|slot_of\(item_sym\)' telos-core/src/modules/context.rs
 ```
 
 Expected after repair:
@@ -793,7 +793,7 @@ Expected after repair:
 Search for duplicate Universe runtime export construction:
 
 ```bash
-rg 'RuntimeExportRef::(Binding|Module)' phalcom-core/src/modules
+rg 'RuntimeExportRef::(Binding|Module)' telos-core/src/modules
 ```
 
 Review every match.
@@ -803,7 +803,7 @@ Final state must have one clearly authoritative linked-export projection path.
 Search for accidental exposed-child fallback:
 
 ```bash
-rg 'expose|child' phalcom-core/src/modules/context.rs phalcom-core/src/modules/builtin_materialize.rs
+rg 'expose|child' telos-core/src/modules/context.rs telos-core/src/modules/builtin_materialize.rs
 ```
 
 No new selective-import fallback should have been added.
@@ -815,7 +815,7 @@ No new selective-import fallback should have been added.
 Minimum focused gate:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-repl --test repl_import_bugs -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-repl --test repl_import_bugs -- --nocapture
 ```
 
 Expected: all tests pass.
@@ -823,15 +823,15 @@ Expected: all tests pass.
 Core module/runtime gates:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core object_model_invariants -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core object_model_invariants -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus -- --nocapture
 ```
 
 Module-layer gate:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --all-targets
 ```
 
 Workspace behavioral gate:
@@ -881,7 +881,7 @@ Implement the semantic rule:
 
 This must fix the diagnostic failure:
 
-```phalcom
+```telos
 const fut = Future.new()
 
 System.schedule(|| {
@@ -938,23 +938,23 @@ failure becomes visible exactly once
 
 Primary runtime files:
 
-- `phalcom-core/src/vm/mod.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/vm/gc.rs` or whichever root-tracing file owns VM auxiliary roots
-- `phalcom-core/src/primitive/system.rs`
-- `phalcom-core/core/universe/src/concurrency/fiber.ph`
+- `telos-core/src/vm/mod.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/gc.rs` or whichever root-tracing file owns VM auxiliary roots
+- `telos-core/src/primitive/system.rs`
+- `telos-core/core/universe/src/concurrency/fiber.telos`
 
 Tests:
 
-- `phalcom-core/tests/fixtures/language/concurrency/...`
+- `telos-core/tests/fixtures/language/concurrency/...`
 - core VM unit tests near scheduler/Fiber terminalization
 - `docs/work/errors/E010-pump-swallows-task-errors.md`
 
 Potential output abstraction file:
 
-- `phalcom-core/src/vm/output.rs`
+- `telos-core/src/vm/output.rs`
 
-Use the existing `RuntimeOutput` sink; do not print directly to process stderr/stdout from new VM code if the repository already routes Phalcom-visible output through VM-owned sinks.
+Use the existing `RuntimeOutput` sink; do not print directly to process stderr/stdout from new VM code if the repository already routes Telos-visible output through VM-owned sinks.
 
 ---
 
@@ -1025,7 +1025,7 @@ Do not rely on incidental reachability from a local stack or the ready queue aft
 
 Keep the existing regression:
 
-```phalcom
+```telos
 System.schedule(|| { throw Error.new("boom") })
 System.schedule(|| { System.print("second-ran") })
 System.print("main-exits-cleanly")
@@ -1078,7 +1078,7 @@ Do not silently retain only "last failure".
 
 Create:
 
-```phalcom
+```telos
 const f = Future.async(|| {
   Error.new("owned failure").raise()
 })
@@ -1086,7 +1086,7 @@ const f = Future.async(|| {
 
 Drive scheduler and observe/recover via:
 
-```phalcom
+```telos
 f.catch(...)
 ```
 
@@ -1150,7 +1150,7 @@ Expected:
 
 Reproduce E010:
 
-```phalcom
+```telos
 const fut = Future.new()
 
 System.schedule(|| {
@@ -1294,7 +1294,7 @@ Reporting must occur outside Fiber-floor terminalization.
 
 Preferred report points:
 
-1. `System.runScheduled` after/between scheduler turns at a safe top-level Phalcom boundary;
+1. `System.runScheduled` after/between scheduler turns at a safe top-level Telos boundary;
 2. native root-drive pump before returning final root result;
 3. root `Future.await` when quiescence is detected.
 
@@ -1352,13 +1352,13 @@ If traceback information is already retained in the `Error` value or Fiber traci
 
 ## Task B6 — Make `System.runScheduled` surface reports without aborting work
 
-Current `.ph` method drains queue by repeated `_$resumeScheduled()`.
+Current `.telos` method drains queue by repeated `_$resumeScheduled()`.
 
 Two acceptable approaches:
 
 ### Preferred native support
 
-Expose an **internal** `System._$reportUnhandledScheduledFailures` or equivalent primitive used by the `.ph` pump after it has drained runnable work.
+Expose an **internal** `System._$reportUnhandledScheduledFailures` or equivalent primitive used by the `.telos` pump after it has drained runnable work.
 
 Public surface remains unchanged.
 
@@ -1366,11 +1366,11 @@ Public surface remains unchanged.
 
 Move `System.runScheduled` itself into a native scheduler-drain helper if and only if doing so does not reintroduce native re-entry suspension restrictions.
 
-Given the existing deliberate `.ph` top-level resume structure, prefer the first approach.
+Given the existing deliberate `.telos` top-level resume structure, prefer the first approach.
 
 Expected flow:
 
-```phalcom
+```telos
 while queue has work {
     f._$resumeScheduled()
 }
@@ -1519,7 +1519,7 @@ Exactly-once reporting is mandatory.
 Search for scheduler failure inference from raw return values:
 
 ```bash
-rg '_\$resumeScheduled\(\).*error|resumeScheduled.*is|resumeScheduled.*Error' phalcom-core
+rg '_\$resumeScheduled\(\).*error|resumeScheduled.*is|resumeScheduled.*Error' telos-core
 ```
 
 Expected: no new semantic inference from scheduler resume values.
@@ -1527,7 +1527,7 @@ Expected: no new semantic inference from scheduler resume values.
 Search for direct process stderr/stdout reporting introduced by this patch:
 
 ```bash
-rg 'eprintln!|println!' phalcom-core/src/vm phalcom-core/src/primitive/system.rs
+rg 'eprintln!|println!' telos-core/src/vm telos-core/src/primitive/system.rs
 ```
 
 Any new match must be justified. Scheduler reports should use VM-owned output.
@@ -1535,7 +1535,7 @@ Any new match must be justified. Scheduler reports should use VM-owned output.
 Search for weakened isolation:
 
 ```bash
-rg 'FiberResumeMode::Scheduler' phalcom-core/src
+rg 'FiberResumeMode::Scheduler' telos-core/src
 ```
 
 Review every match. Scheduler mode must remain capture/not-propagate.
@@ -1543,7 +1543,7 @@ Review every match. Scheduler mode must remain capture/not-propagate.
 Search for accidental public API growth:
 
 ```bash
-rg 'Unhandled|unhandled|report.*Scheduled' phalcom-core/core/universe/src
+rg 'Unhandled|unhandled|report.*Scheduled' telos-core/core/universe/src
 ```
 
 New report/introspection selectors should be `@internal` unless explicitly ratified otherwise.
@@ -1555,14 +1555,14 @@ New report/introspection selectors should be `@internal` unless explicitly ratif
 Focused concurrency corpus:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --nocapture
 ```
 
 Core scheduler/Fiber unit tests:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib scheduler_tests -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib terminal_observer -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib scheduler_tests -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib terminal_observer -- --nocapture
 ```
 
 Use actual current test filters if names differ.
@@ -1570,8 +1570,8 @@ Use actual current test filters if names differ.
 Complete core:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
 ```
 
 Workspace:
@@ -1733,10 +1733,10 @@ Do not squash Patch A and Patch B into one semantic commit during implementation
 | `cargo fmt --all -- --check` | PASS |
 | `cargo build --workspace --all-targets` | PASS |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
-| `cargo test -p phalcom-modules --all-targets` | PASS |
-| `cargo test -p phalcom-repl --test repl_import_bugs -- --nocapture` | PASS |
-| `cargo test -p phalcom-core --test core` | PASS |
-| `cargo test -p phalcom-core --test language-corpus` | PASS |
+| `cargo test -p telos-modules --all-targets` | PASS |
+| `cargo test -p telos-repl --test repl_import_bugs -- --nocapture` | PASS |
+| `cargo test -p telos-core --test core` | PASS |
+| `cargo test -p telos-core --test language-corpus` | PASS |
 | `cargo test --workspace --all-targets` | PASS |
 | Runtime Universe linked-export equality invariant | PASS |
 | Re-export target identity invariant | PASS |

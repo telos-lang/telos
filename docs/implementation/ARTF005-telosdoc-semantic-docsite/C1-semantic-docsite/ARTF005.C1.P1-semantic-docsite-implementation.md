@@ -29,7 +29,7 @@ corrected in the same change; neither is allowed to drift.
 Slices land in order **A → B → C → D → E**. A graph or a visual layer is not built before
 the data it displays is complete. Three tasks have no data dependency and may run early:
 **B2**, **B3**, **D1**. Tasks inside slice A are strictly serial. No two writers touch
-`phalcom-semantic/src/api_surface.rs` or `telos-doc-site/src/bundle.rs` at once.
+`telos-semantic/src/api_surface.rs` or `telos-doc-site/src/bundle.rs` at once.
 
 ## Tasks
 

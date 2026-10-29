@@ -84,8 +84,8 @@ archon new <path> --no-git
 Creates a new Telos package at `<path>`.
 
 Options:
-- `--bin`: Scaffolds an executable package with `[[bin]]` in `Archon.toml`, `src/package.ph`, and `src/main.ph` (default).
-- `--lib`: Scaffolds a library package with `[lib]` in `Archon.toml`, `src/package.ph`, `src/lib.ph`, `tests/package.ph`, and `tests/smoke.ph`.
+- `--bin`: Scaffolds an executable package with `[[bin]]` in `Archon.toml`, `src/.telos`, and `src/main.telos` (default).
+- `--lib`: Scaffolds a library package with `[lib]` in `Archon.toml`, `src/.telos`, `src/lib.telos`, `tests/.telos`, and `tests/smoke.telos`.
 - `--name <name>`: Explicit package name (defaults to directory basename).
 - `--namespace <namespace>`: Canonical module namespace in snake_case (defaults to normalized package name).
 - `--git` / `--no-git`: Initializes a git repository (default true when git is available).
@@ -105,10 +105,10 @@ archon init --bin
 Initializes an existing directory in place without overwriting user files.
 
 Rules:
-- Infers `--bin` if `src/main.ph` or `main.ph` exists.
-- Infers `--lib` if `src/lib.ph`, `lib.ph`, or `src/<namespace>.ph` exists.
+- Infers `--bin` if `src/main.telos` or `main.telos` exists.
+- Infers `--lib` if `src/lib.telos`, `lib.telos`, or `src/<namespace>.telos` exists.
 - If neither exists, defaults to binary package.
-- Creates `src/package.ph` if missing.
+- Creates `src/.telos` if missing.
 - Appends `/.telos/` to an existing `.gitignore` or creates one if absent.
 - Refuses to run if `Archon.toml` already exists (`ARCHON-PROJECT-ALREADY-EXISTS`).
 
@@ -699,7 +699,7 @@ Administrative JSON consumers should inspect structured result/error codes rathe
 
 ## Error rendering and diagnostic codes
 
-Archon domain errors remain typed until the CLI boundary and render via `phalcom-diagnostics` on `stderr`.
+Archon domain errors remain typed until the CLI boundary and render via `telos-diagnostics` on `stderr`.
 Output includes error codes, source context, line and byte spans, and edit-distance suggestions.
 
 Common error codes:

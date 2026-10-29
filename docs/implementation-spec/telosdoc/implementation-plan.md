@@ -73,7 +73,7 @@ syntax diagnostics
 Likely:
 
 ```text
-phalcom-ast/src/lexer.rs
+telos-ast/src/lexer.rs
 new telos-doc crate/module
 workspace Cargo manifests
 ```
@@ -90,7 +90,7 @@ workspace Cargo manifests
 ### Fast gate
 
 ```text
-cargo check -p phalcom-ast
+cargo check -p telos-ast
 cargo check -p <telos-doc-crate>
 focused lexer/parser tests
 ```
@@ -121,16 +121,16 @@ PresentationOnly manifest row
 ### Primary files
 
 ```text
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/artifact/manifest.rs
-new phalcom-semantic documentation module
+telos-semantic/src/source_index/*
+telos-semantic/src/snapshot.rs
+telos-semantic/src/artifact/manifest.rs
+new telos-semantic documentation module
 ```
 
 ### Fast gate
 
 ```text
-cargo check -p phalcom-semantic --lib
+cargo check -p telos-semantic --lib
 focused source-index/documentation tests
 manifest exhaustiveness test
 ```
@@ -167,7 +167,7 @@ TelosDocDiagnostic
 ### Fast gate
 
 ```text
-cargo check -p phalcom-semantic --lib
+cargo check -p telos-semantic --lib
 focused semantic-resolution tests
 ```
 
@@ -267,7 +267,7 @@ raw-source documentation fallback
 ### Fast gate
 
 ```text
-cargo check -p phalcom-lsp
+cargo check -p telos-lsp
 focused hover/signature/completion tests
 source-free dependency hover fixture
 ```
@@ -282,7 +282,7 @@ No declaration documentation feature rescans raw source as authority.
 
 ### Scope
 
-Implement in `phalcom-compiler-artifact`:
+Implement in `telos-compiler-artifact`:
 
 ```text
 PresentationSectionV1
@@ -308,7 +308,7 @@ validation
 ### Fast gate
 
 ```text
-cargo check -p phalcom-compiler-artifact
+cargo check -p telos-compiler-artifact
 round-trip tests
 hostile/limit tests
 determinism tests
@@ -338,8 +338,8 @@ capability binding
 ### Primary area
 
 ```text
-phalcom-core/src/modules/package_artifact.rs
-phalcom-semantic artifact projection helpers
+telos-core/src/modules/package_artifact.rs
+telos-semantic artifact projection helpers
 ```
 
 ### Fast gate

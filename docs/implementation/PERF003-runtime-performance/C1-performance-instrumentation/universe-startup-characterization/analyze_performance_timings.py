@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse PHALCOM_TEST_TIMINGS lines without silently dropping malformed rows."""
+"""Parse TELOS_TEST_TIMINGS lines without silently dropping malformed rows."""
 
 from __future__ import annotations
 

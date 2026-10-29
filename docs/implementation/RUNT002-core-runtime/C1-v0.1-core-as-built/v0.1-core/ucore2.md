@@ -7,9 +7,9 @@
 > U11 (Bool tower), U-LEX (all of D1–D5, incl. `??`/`?.`), and U-STD (List +
 > the rest of the `Option` combinators) have **all landed and been marked
 > done** — none of that touches this unit's write-set, but it does mean
-> `core.ph`'s `Option` reopen is now larger than §1.1/§1.2 below describe (the
+> `core.telos`'s `Option` reopen is now larger than §1.1/§1.2 below describe (the
 > extra methods are U-STD's, out of scope here, and are ignored in this
-> check). Nothing below required a source read beyond `core.ph`,
+> check). Nothing below required a source read beyond `core.telos`,
 > `primitive/boolean.rs`, `primitive/nil.rs`, `bytecode.rs`, `vm.rs`,
 > `compiler/inliner.rs`, `compiler/lib.rs`, `universe.rs`, and
 > `tests/lang/{absence,control-flow,booleans}/`.
@@ -28,18 +28,18 @@ design, no runtime-code change expected, no other doc to touch.
 |---|---|---|
 | A.1 `ifTrue`/`ifFalse` Some-lift the taken arm | ✅ landed | `primitive/boolean.rs` `bool_if_true` L127–134, `bool_if_false` L145–153 (mirror); `wrap_some` `option` L47–58, still asserts `!matches!(value, Value::Nil)`. (Line numbers drifted +12…+20 from this spec's original citations — purely added rustdoc; logic unchanged.) |
 | A.2 `WrapSome` opcode + inliner emit + `want_value` elision thread | ✅ landed | `bytecode.rs` `WrapSome` L194; `vm.rs` exec L1002–1006; `inliner.rs` `compile_if_true` L289 (emit L296), `compile_if_false` L313 (emit L324); `compiler/lib.rs` `compile_statement_with_pop_control` L502, `compile_expr_want` L939 (these two are at the **identical** line numbers this spec cites — no drift in `lib.rs`). `compile_if_true_if_false` (L339), `compile_and` (L363), `compile_or` (L383) confirmed to emit **no** `WrapSome` — the one-armed-only property holds. |
-| A.3 four `core.ph` combinators over `match` | ✅ landed, and exceeded | `Option` class in `core.ph`: `ifNone` L74–76, `orElse` L81–83, `isSome` L85, `isNone` L87 — all still pure `match`-eliminator bodies as specified. U-STD (separate, already-landed unit) has since added `map` L93–95, `flatMap` L100–102, `filter` L107–109, `ifSome` L114–116, `unwrapOr` and siblings further down — all out of this unit's scope per §0.3, noted only so the residue check isn't confused by the larger file. |
-| A.4 golden fixtures from `0da64d6` | ✅ present | `tests/lang/absence/absence_iftrue_{empty_body_is_some_none,issome_isnone,orelse,false_branch_is_none}.ph`, `tests/lang/control-flow/control_flow_iftrue_ifnone_desugar.ph` — all present, none in `pending/`. |
+| A.3 four `core.telos` combinators over `match` | ✅ landed, and exceeded | `Option` class in `core.telos`: `ifNone` L74–76, `orElse` L81–83, `isSome` L85, `isNone` L87 — all still pure `match`-eliminator bodies as specified. U-STD (separate, already-landed unit) has since added `map` L93–95, `flatMap` L100–102, `filter` L107–109, `ifSome` L114–116, `unwrapOr` and siblings further down — all out of this unit's scope per §0.3, noted only so the residue check isn't confused by the larger file. |
+| A.4 golden fixtures from `0da64d6` | ✅ present | `tests/lang/absence/absence_iftrue_{empty_body_is_some_none,issome_isnone,orelse,false_branch_is_none}.telos`, `tests/lang/control-flow/control_flow_iftrue_ifnone_desugar.telos` — all present, none in `pending/`. |
 | §0.1-B `Bytecode::Nil` pushes the `None` singleton | ✅ confirmed unchanged | `vm.rs` L824: `Bytecode::Nil => self.stack.push(self.none_value())`. |
-| **§0.2 — the invariant corpus itself (R-INV-2.1…2.4)** | ❌ **missing** | Verified absent by full-repo search: no file matching `*some_lift*`, `*pop_elision*`, `*paired_and_or*`, or `*combinators_route*` exists anywhere in the tree. `tests/lang/absence/` and `tests/lang/control-flow/` (non-`pending/`) contents fully enumerated; none of the four fixtures named in §4 are present. Adjacent fixtures that *do* exist (`booleans/bool_iftrue_option.ph`, `booleans/bool_sacred_through_split.ph`, `control-flow/control_flow_{and,or}_truth_table.ph`, `control-flow/control_flow_inline_override_honored.ph`) were read and confirmed **not** to substitute — none exercises the fast-path≡deopt-path Some-lift identity, pop-elision invisibility, paired/`and`/`or` rawness, or the `match`-override routing property. |
+| **§0.2 — the invariant corpus itself (R-INV-2.1…2.4)** | ❌ **missing** | Verified absent by full-repo search: no file matching `*some_lift*`, `*pop_elision*`, `*paired_and_or*`, or `*combinators_route*` exists anywhere in the tree. `tests/lang/absence/` and `tests/lang/control-flow/` (non-`pending/`) contents fully enumerated; none of the four fixtures named in §4 are present. Adjacent fixtures that *do* exist (`booleans/bool_iftrue_option.telos`, `booleans/bool_sacred_through_split.telos`, `control-flow/control_flow_{and,or}_truth_table.telos`, `control-flow/control_flow_inline_override_honored.telos`) were read and confirmed **not** to substitute — none exercises the fast-path≡deopt-path Some-lift identity, pop-elision invisibility, paired/`and`/`or` rawness, or the `match`-override routing property. |
 | R-INV-0.3 boot half | ✅ done — by U-CORE-1, as this spec's own coordination rule anticipates | `universe.rs::verify_invariants` L445, with `None`-singleton checks at L521, L550–556. U-CORE-1 landed (`03764e3`, closed out `b1109c2`) after this spec's baseline. Per §4 R-INV-0.3: "if U-CORE-1 lands first, U-CORE-2 need do nothing here" — nothing to do. |
-| §2 floor unchanged (no ADR-0019 amendment) | ✅ confirmed | `floor-census.md` now reads 80 (post-U-CORE-1, +7 kernel-reflection bindings) but explicitly notes "U-CORE-2/U-LEX/U-STD were `.ph`/compiler-only" — U-CORE-2's own delta is still zero, as §2 claims; the 73→80 move is U-CORE-1's, not this unit's. |
-| §5.3 U11 must-not-preclude | ✅ held | U11 landed (`23cafe2`, `96b440c`, closed `c0e1066`): `True`/`False` singleton subclasses now exist. `tests/lang/booleans/bool_iftrue_option.ph` is a **post-U11** regression fixture proving `ifTrue`/`ifFalse`'s Some-lift survived the `Bool` representation split via inheritance — independent confirmation this unit's behaviour is intact under a later, unrelated unit built on top of it. |
+| §2 floor unchanged (no ADR-0019 amendment) | ✅ confirmed | `floor-census.md` now reads 80 (post-U-CORE-1, +7 kernel-reflection bindings) but explicitly notes "U-CORE-2/U-LEX/U-STD were `.telos`/compiler-only" — U-CORE-2's own delta is still zero, as §2 claims; the 73→80 move is U-CORE-1's, not this unit's. |
+| §5.3 U11 must-not-preclude | ✅ held | U11 landed (`23cafe2`, `96b440c`, closed `c0e1066`): `True`/`False` singleton subclasses now exist. `tests/lang/booleans/bool_iftrue_option.telos` is a **post-U11** regression fixture proving `ifTrue`/`ifFalse`'s Some-lift survived the `Bool` representation split via inheritance — independent confirmation this unit's behaviour is intact under a later, unrelated unit built on top of it. |
 
 ### `isNone` availability (U-CORE-3 dependency)
 
 **Present and working — U-CORE-3 is unblocked on this specific method.**
-`Option>>isNone` is defined at `core.ph` L87 as
+`Option>>isNone` is defined at `core.telos` L87 as
 `isNone => self.match(some: { v => false }, none: { true })`, dispatched
 through the `option_match` primitive (`option` L92–116), unconditionally
 installed on the abstract `Option` class (inherited by both `Some` and
@@ -51,19 +51,19 @@ through `match`.
 
 ### Punch-list (the only leftover work)
 
-Exactly the five `.ph` + `.expected` pairs §4 of this spec already fully
+Exactly the five `.telos` + `.expected` pairs §4 of this spec already fully
 specifies (verbatim source and verbatim expected output) — no new design, no
 runtime change, no harness change (labels already wired; `tests/lang.rs`'s
 `fn absence()` / `fn control_flow()` glob their directories automatically):
 
-1. `tests/lang/absence/absence_iftrue_some_lift_fast_path.ph` + `.expected` (R-INV-2.1)
-2. `tests/lang/absence/absence_iftrue_some_lift_deopt_path.ph` + `.expected` (R-INV-2.1 — same `.expected` as #1; that identity *is* the assertion)
-3. `tests/lang/absence/absence_iftrue_pop_elision_invisible.ph` + `.expected` (R-INV-2.2)
-4. `tests/lang/control-flow/control_flow_paired_and_or_raw.ph` + `.expected` (R-INV-2.3)
-5. `tests/lang/absence/absence_combinators_route_through_match.ph` + `.expected` (R-INV-2.4 — mind the §4 residual-risk note: confirm kernel-class `match` reopen-replacement actually works before committing to the reopen form; fall back to the U-LEX-gated subclass form + Rust twin only if it doesn't)
+1. `tests/lang/absence/absence_iftrue_some_lift_fast_path.telos` + `.expected` (R-INV-2.1)
+2. `tests/lang/absence/absence_iftrue_some_lift_deopt_path.telos` + `.expected` (R-INV-2.1 — same `.expected` as #1; that identity *is* the assertion)
+3. `tests/lang/absence/absence_iftrue_pop_elision_invisible.telos` + `.expected` (R-INV-2.2)
+4. `tests/lang/control-flow/control_flow_paired_and_or_raw.telos` + `.expected` (R-INV-2.3)
+5. `tests/lang/absence/absence_combinators_route_through_match.telos` + `.expected` (R-INV-2.4 — mind the §4 residual-risk note: confirm kernel-class `match` reopen-replacement actually works before committing to the reopen form; fall back to the U-LEX-gated subclass form + Rust twin only if it doesn't)
 
 Drop the five files in, run `cargo test`, done. No `.rs` change and no
-`core.ph` change are expected; if one of R-INV-2.1/2.2 goes red, §3's
+`core.telos` change are expected; if one of R-INV-2.1/2.2 goes red, §3's
 contingency list names the exact narrow blast radius to fix.
 
 ### Verdict
@@ -120,8 +120,8 @@ divergence") delivered, and this spec confirms as-built:
    - `compiler/inliner.rs` `compile_if_true` emits `WrapSome` at L296 (only when `want_value`); `compile_if_false` at L324.
    - **Pop-context elision:** `want_value` is threaded `compile_statement_with_pop_control` → `compile_expr_want` → `compile_sacred_call_want` → `compile_if_true`/`compile_if_false` (`compiler/lib.rs` L502/L509/L939; `inliner.rs` L148). When the result is discarded (`emit_pop`), `WrapSome` is skipped.
 
-3. **`core.ph`'s `Option` reopen gained four combinators**, each derived purely
-   over the `match(some, none)` eliminator (`core.ph` L42–60):
+3. **`core.telos`'s `Option` reopen gained four combinators**, each derived purely
+   over the `match(some, none)` eliminator (`core.telos` L42–60):
    `ifNone(_)` (L46–48), `orElse(_)` (L53–55), `isSome` (L57), `isNone` (L59).
 
 4. **Golden fixtures already promoted** (in `tests/lang/`, active PASS lane):
@@ -188,7 +188,7 @@ complete and is **not** touched by this unit:
 | `match(some, none)` | `Option` (inherited by `Some`/`None`) | `option_match` (interns `match(some:none:)`) | |
 
 `None` carries **no** floor primitives — it is a shared singleton *value*, not a
-constructed instance. The four `Option` combinators live in `core.ph`, not the
+constructed instance. The four `Option` combinators live in `core.telos`, not the
 floor (§2). *(Selector notation is the human `_` form per floor-census §1.2; the
 interned heap form is noted parenthetically where it differs.)*
 
@@ -210,7 +210,7 @@ These four are this unit's deliverable.
 
 ---
 
-## §2. Native-vs-`.ph` split — no floor change
+## §2. Native-vs-`.telos` split — no floor change
 
 **This unit adds ZERO native primitives.** ADR-0019's frozen floor is untouched;
 **no ADR-0019 amendment is required.** For the record, the pieces that landed in
@@ -222,8 +222,8 @@ These four are this unit's deliverable.
   green, unmoved).
 - `Bytecode::WrapSome` is a **compiler opcode**, not a message-send primitive —
   it is invisible to dispatch and to the floor census.
-- `ifNone` / `orElse` / `isSome` / `isNone` are **`.ph`** methods over `match`
-  (the floor ↔ `core.ph` boundary template of floor-census §3) — the correct
+- `ifNone` / `orElse` / `isSome` / `isNone` are **`.telos`** methods over `match`
+  (the floor ↔ `core.telos` boundary template of floor-census §3) — the correct
   side of the boundary.
 
 The verification job for §2 is therefore purely: **confirm the census still
@@ -234,9 +234,9 @@ nothing in this unit's test additions smuggles a `primitive!` call. It does not.
 
 ## §3. Concrete change set
 
-No production `.rs` / `.ph` bodies are added or edited. The entire change set is
+No production `.rs` / `.telos` bodies are added or edited. The entire change set is
 **test files** (§4) plus this spec. If the implementer's invariant run stays
-green, `phalcom-core/src/**` and `core.ph` are **untouched**.
+green, `telos-core/src/**` and `core.telos` are **untouched**.
 
 The one contingency: should R-INV-2.1 or R-INV-2.2 go red, the implicated code is
 narrowly one of `bool_if_true`/`bool_if_false` (boolean.rs L115–140),
@@ -258,8 +258,8 @@ needs `Option#unwrapOr`, which is **U-STD**, not this unit — leave it in
 **Home = the golden corpus** (`tests/lang/…`, exact-stdout snapshot), matching the
 `0da64d6` precedent; this is the "C — corpus" surface of
 [`invariant-requirements.md`](../../../spec/current/core/invariant-requirements.md) §1 (user-observable
-`.ph` output). All are **corpus**, none is **boot** (`verify_invariants`). Each
-`.ph` carries the standard header (`// area:`, `// spec:`, `// status: PASS`).
+`.telos` output). All are **corpus**, none is **boot** (`verify_invariants`). Each
+`.telos` carries the standard header (`// area:`, `// spec:`, `// status: PASS`).
 
 > **Design constraint on the fixtures (avoid cross-unit coupling).** Prefer
 > printing `Bool` results (`isSome`/`isNone` → `true`/`false`) or `match`-extracted
@@ -284,15 +284,15 @@ exercised through the **primitive** path.
 
 **Two fixtures, identical `.expected`** (that identity *is* the assertion):
 
-- `absence/absence_iftrue_some_lift_fast_path.ph` — pristine (inlined):
-  ```phalcom
+- `absence/absence_iftrue_some_lift_fast_path.telos` — pristine (inlined):
+  ```telos
   System.print(true.ifTrue { 42 }.isSome)     // true
   System.print(false.ifTrue { 42 }.isSome)    // false  (untaken → None)
   System.print(false.ifTrue { 42 }.isNone)    // true
   ```
-- `absence/absence_iftrue_some_lift_deopt_path.ph` — flip the epoch first, then
+- `absence/absence_iftrue_some_lift_deopt_path.telos` — flip the epoch first, then
   the *same* three lines:
-  ```phalcom
+  ```telos
   class Bool { not() { return false } }        // reopen a SACRED selector ≠ ifTrue → flips bool_sacred_pristine
   System.print(true.ifTrue { 42 }.isSome)     // true  (now via bool_if_true deopt)
   System.print(false.ifTrue { 42 }.isSome)    // false
@@ -317,8 +317,8 @@ both without tripping the Invariant-4 assert).
 result. The elided `Some` allocation never changes semantics or the block's side
 effects, and never errors.
 
-**Fixture** `absence/absence_iftrue_pop_elision_invisible.ph`:
-```phalcom
+**Fixture** `absence/absence_iftrue_pop_elision_invisible.telos`:
+```telos
 // statement position → WrapSome elided; body must still run exactly once
 true.ifTrue  { System.print("taken") }        // -> taken
 false.ifTrue { System.print("skip")  }        // (untaken: no output, no error)
@@ -345,9 +345,9 @@ value-position twin fires the side effect once *and* still yields a `Some`
 `or(_)` return their block result **raw**, never wrapped
 ([`catalog-delta.md`](../../../spec/current/core/catalog-delta.md) §4.2; ADR-0018 amendment).
 
-**Fixture** `control-flow/control_flow_paired_and_or_raw.ph` — send a `Number`
+**Fixture** `control-flow/control_flow_paired_and_or_raw.telos` — send a `Number`
 message to the result; if it were `Some(_)`-lifted, `Some` would `dnu '+(_)'`:
-```phalcom
+```telos
 System.print((3 > 2).ifTrue(10, ifFalse: 20) + 1)   // 11  (raw 10, not Some(10))
 System.print((2 > 3).ifTrue(10, ifFalse: 20) + 1)   // 21
 System.print((true.and  { 5 }) + 1)                 // 6   (raw 5)
@@ -383,8 +383,8 @@ replaces branching").
 prove the routing property with syntax that exists now. A pathological override
 that always drives the `none` arm must flip every combinator's answer:
 
-**Fixture** `absence/absence_combinators_route_through_match.ph`:
-```phalcom
+**Fixture** `absence/absence_combinators_route_through_match.telos`:
+```telos
 // Baseline: real match — Some drives the some: arm, None drives none:
 System.print(Some.new(1).isSome)                       // true
 System.print(None.isNone)                              // true
@@ -405,8 +405,8 @@ true
 9
 ```
 > **Residual risk to verify:** this reopen *replaces a floor primitive*
-> (`option_match`) with a `.ph` body on a kernel class. Confirm kernel-class
-> primitive→`.ph` replacement via reopen works for `match` exactly as ADR-0018
+> (`option_match`) with a `.telos` body on a kernel class. Confirm kernel-class
+> primitive→`.telos` replacement via reopen works for `match` exactly as ADR-0018
 > deviation #3 (class reopening) provides for `Block`. If it does not, downgrade
 > this fixture to **U-LEX-gated** (the genuine `class MyOpt : Option` subclass
 > form) and land a Rust-level `tests/invariants.rs` twin that calls the combinator
@@ -435,10 +435,10 @@ true
 
 ### 4.x Wiring
 
-All four new `.ph` fixtures live under existing labels already registered in
+All four new `.telos` fixtures live under existing labels already registered in
 `tests/lang.rs` (`fn absence()` → `check_pass("absence")` L97–100; `fn
 control_flow()` → `check_pass("control-flow")` L76–79). No new test-fn or harness
-change is needed — dropping the `.ph`/`.expected` pairs into `tests/lang/absence/`
+change is needed — dropping the `.telos`/`.expected` pairs into `tests/lang/absence/`
 and `tests/lang/control-flow/` is sufficient (`support::collect_cases` globs the
 directory).
 
@@ -462,7 +462,7 @@ machinery + `WrapSome`-style helpers must be shareable.
    `Result`/`Ok`/`Err` can be stamped with the identical abstract-root +
    two-subclass layout (`Ok._value`, `Err._error`) with no conflict.
 2. **Combinators are `match`-derived, so the pattern ports.** `isSome`/`isNone`/
-   `ifNone`/`orElse` are pure `.ph`-over-`match` (core.ph L42–60). `Result`'s
+   `ifNone`/`orElse` are pure `.telos`-over-`match` (core.telos L42–60). `Result`'s
    `isOk`/`isErr`/`orElse`/`mapErr` will be the same shape over `match(ok, err)`.
    R-INV-2.4 *locks in* this "route through the eliminator" discipline, which is
    exactly what makes the sibling layerable.
@@ -516,7 +516,7 @@ implementation (not a user decision):
 - **BD-U-CORE-2-A (implementation contingency, not a user gate):** whether R-INV-2.4
   ships as a **reopen-`Option`** corpus fixture (preferred, executable today) or a
   **U-LEX-gated subclass** fixture + Rust twin — decided by whether kernel-class
-  primitive→`.ph` `match` replacement via reopen works (see §4 R-INV-2.4 residual
+  primitive→`.telos` `match` replacement via reopen works (see §4 R-INV-2.4 residual
   risk). Default: reopen form. No user input required.
 
 ### 6.2 Traceability
@@ -527,7 +527,7 @@ implementation (not a user decision):
 | Fast path ≡ deopt path (Some-lift) | ADR-0018 amendment; invariant-req R-INV-2.1 | `inliner.rs` L296/L324; `vm.rs` L982–986, L1135; `universe.rs` L214–220 | `absence_iftrue_some_lift_{fast,deopt}_path` |
 | Pop-context elision invisible | ADR-0018 amendment ("Allocation elision") | `lib.rs` L502/L509; `inliner.rs` L148/L295/L323 | `absence_iftrue_pop_elision_invisible` |
 | Paired / `and` / `or` still raw | catalog-delta §4.2; invariant-req R-INV-2.3 | `boolean.rs` L152–155; `inliner.rs` L339–399 | `control_flow_paired_and_or_raw` |
-| Combinators route through `match` | values-and-absence §3.3; ADR-0007; invariant-req R-INV-2.4 | `core.ph` L42–60; `option` L92–116 | `absence_combinators_route_through_match` |
+| Combinators route through `match` | values-and-absence §3.3; ADR-0007; invariant-req R-INV-2.4 | `core.telos` L42–60; `option` L92–116 | `absence_combinators_route_through_match` |
 | Absence non-surfacing (boot) | invariant-req R-INV-0.3 | `universe.rs::verify_invariants` | **U-CORE-1 owns**; corpus half green in `invariants.rs` L48–115 |
 | Empty-body `Some(None)` safe vs Invariant 4 | values-and-absence Inv 4; ADR-0010 | `vm.rs` L804; `option` L48–51 | R-INV-2.1 empty-body line; existing `absence_iftrue_empty_body_is_some_none` |
 | No floor delta | ADR-0019; floor-census §2.6/§2.8 | census unchanged = 73 | R-INV-0.1 audit (U-CORE-1), stays unmoved |

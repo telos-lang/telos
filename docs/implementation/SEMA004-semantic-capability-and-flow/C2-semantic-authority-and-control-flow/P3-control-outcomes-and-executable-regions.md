@@ -17,13 +17,13 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Give `phalcom-semantic` one sound structured-control execution model by making abrupt exits context-owned, making `FlowState::reachable` the single fallthrough authority, separating executable regions from closure construction, and routing ordinary branches and `if let` through one canonical region analyzer.
+**Goal:** Give `telos-semantic` one sound structured-control execution model by making abrupt exits context-owned, making `FlowState::reachable` the single fallthrough authority, separating executable regions from closure construction, and routing ordinary branches and `if let` through one canonical region analyzer.
 
 **Architecture:** Keep the existing AST-driven checker and `FlowState`; do not introduce a new IR or make the CFG drive checking in this part. Add one focused `checker/control.rs` module for executable-region and branch orchestration. `check_statement` reports a small `StatementControl` outcome while `CheckingContext` owns callable exits and loop-edge recording. Executable regions run statements in lexical scope, preserve outer mutations, stop on unreachable flow, and expose a value only for a normal completion. `Expr::Block` remains closure construction and is never reused to execute control-flow bodies.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `FlowState`, `TypedExpression`, `AnalysisStatus`, `CausalInvalidity`, Part-1 `NormalReturnFact`, Part-2 field flow state, `CheckingContext`, `ExpectedType`, existing semantic capability fixtures, deterministic semantic fingerprints.
+**Tech Stack:** Rust, `telos-semantic`, `FlowState`, `TypedExpression`, `AnalysisStatus`, `CausalInvalidity`, Part-1 `NormalReturnFact`, Part-2 field flow state, `CheckingContext`, `ExpectedType`, existing semantic capability fixtures, deterministic semantic fingerprints.
 
-**Spec:** This plan implements Part 3 of the ratified six-part typing-correctness architecture. It depends on Part 1 — Evidence Authority and Callable Contract Certification — and Part 2 — Field Contracts and Constructor Lifecycle Correctness. The implementation source of truth is `aureat/phalcom-lang` `main` at the grounding revision below, rebased through Parts 1 and 2 before execution.
+**Spec:** This plan implements Part 3 of the ratified six-part typing-correctness architecture. It depends on Part 1 — Evidence Authority and Callable Contract Certification — and Part 2 — Field Contracts and Constructor Lifecycle Correctness. The implementation source of truth is `aureat/telos-lang` `main` at the grounding revision below, rebased through Parts 1 and 2 before execution.
 
 ## Repository grounding
 
@@ -36,33 +36,33 @@ feat(semantic): add rich type diagnostics tests and polish presentation
 
 Current control-flow anchors at that revision:
 
-- `phalcom-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/body.rs`
   - owns a local `can_fall_through` boolean in addition to `ctx.flow.reachable`;
   - directly collects normal return values from only the statements visible to the callable-body loop;
   - tail expressions are handled separately from ordinary statements.
-- `phalcom-semantic/src/checker/statement.rs`
+- `telos-semantic/src/checker/statement.rs`
   - `check_statement(...) -> Option<TypeKnowledge>` at the grounding revision; Part 1 changes this to structured `NormalReturnFact` before Part 3 begins;
   - `return` reports upward to its immediate caller but does not atomically mark flow unreachable;
   - `throw`, `break`, and `continue` use separate context operations, with `break`/`continue` explicitly marking flow unreachable in `statement.rs`.
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/context.rs`
   - stores `throw_exit_flows` and loop frames;
   - exposes `record_throw_exit()`, `record_break()`, and `record_continue()` style operations;
   - Part 1 introduces structured normal-return facts but intentionally does not remove `body.rs`'s fallthrough architecture.
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - sacred paired `ifTrue(..., ifFalse: ...)` manually forks flow, applies predicates, executes `analyze_control_block`, and joins;
   - `analyze_control_block` is a private second statement interpreter with special cases for `return`, `throw`, `break`, and `continue`;
   - `Expr::Block` is closure construction and intentionally restores `outer_flow` after checking the closure body;
   - `Expr::IfLet` incorrectly executes `then_body` and `else_body` by wrapping them in `Expr::Block`, so branch bodies inherit closure-construction semantics and outer mutations can be discarded;
   - `Expr::WhileLet` executes its body once and is intentionally deferred to Part 5 for real loop semantics.
-- `phalcom-semantic/src/checker/flow/state.rs`
+- `telos-semantic/src/checker/flow/state.rs`
   - `FlowState::reachable` already exists and `join_with_hierarchy` excludes unreachable predecessors;
   - this is the correct primitive to become the sole local fallthrough authority.
-- `phalcom-semantic/src/checker/flow/graph.rs`
+- `telos-semantic/src/checker/flow/graph.rs`
   - already represents return/throw/break/continue/backedge structure;
   - this plan does not make it executable or authoritative.
-- `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
+- `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
   - already contains branch join, abrupt-arm, nested-return, shadowing, and unknown-arm composition coverage.
-- `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
+- `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
   - already contains break/continue and closure-construction regressions;
   - precise loop semantics remain Part 5.
 
@@ -94,9 +94,9 @@ Before implementation, run:
 ```sh
 git status --short
 git rev-parse HEAD
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 Expected: Parts 1 and 2 are GREEN; existing control tests establish the baseline behavior/failures without assertion weakening.
@@ -121,7 +121,7 @@ Each is individually understandable, but the combination allows semantic drift. 
 
 There is a second architectural confusion: an AST block literal is a value-producing closure, while a branch body is an executable lexical region. Those are not the same semantic operation.
 
-```phalcom
+```telos
 let f = || {
   x = 2
 }
@@ -129,7 +129,7 @@ let f = || {
 
 constructs a closure and must not mutate `x` now.
 
-```phalcom
+```telos
 if condition {
   x = 2
 }
@@ -449,12 +449,12 @@ Each task must be independently reviewable and GREEN before the next one starts.
 **Files:**
 - Read: Part 1 implementation and final plan.
 - Read: Part 2 implementation and final plan.
-- Read: `phalcom-semantic/src/checker/body.rs`
-- Read: `phalcom-semantic/src/checker/statement.rs`
-- Read: `phalcom-semantic/src/checker/context.rs`
-- Read: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_loops.rs`
+- Read: `telos-semantic/src/checker/body.rs`
+- Read: `telos-semantic/src/checker/statement.rs`
+- Read: `telos-semantic/src/checker/context.rs`
+- Read: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_loops.rs`
 
 **Interfaces:**
 - Consumes: post-Part-2 `NormalReturnFact`, field flow state, return-contract validation.
@@ -473,7 +473,7 @@ Expected: no unrelated changes.
 - [ ] **Step 2: Locate all duplicate control authorities.**
 
 ```sh
-rg "can_fall_through|mark_unreachable\(|record_throw_exit|record_break\(|record_continue\(|analyze_control_block|Expr::Block\(Box::new\(if_let" phalcom-semantic/src/checker
+rg "can_fall_through|mark_unreachable\(|record_throw_exit|record_break\(|record_continue\(|analyze_control_block|Expr::Block\(Box::new\(if_let" telos-semantic/src/checker
 ```
 
 Record the exact post-Part-2 call sites. The final Task 6 scan must eliminate the obsolete ones.
@@ -481,8 +481,8 @@ Record the exact post-Part-2 call sites. The final Task 6 scan must eliminate th
 - [ ] **Step 3: Run the existing branch/loop baseline.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_loops -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic flow_loops -- --nocapture
 ```
 
 Do not weaken currently passing abrupt-branch tests. Capture failures that specifically involve nested returns or `if let` mutation for the RED tests below.
@@ -492,10 +492,10 @@ Do not weaken currently passing abrupt-branch tests. Capture failures that speci
 ## Task 1: Introduce `StatementControl` and atomic abrupt transitions
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/control.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
+- Create: `telos-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
 - Test: new unit tests in `checker/control.rs`/`checker/context.rs` as appropriate.
 
 **Interfaces:**
@@ -564,19 +564,19 @@ Temporarily adapt `body.rs`, `expression.rs`, and loop callers to inspect `State
 - [ ] **Step 6: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic checker::context -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic checker::context -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/control.rs \
-        phalcom-semantic/src/checker/mod.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/statement.rs \
-        phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/src/checker/expression.rs
+git add telos-semantic/src/checker/control.rs \
+        telos-semantic/src/checker/mod.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/statement.rs \
+        telos-semantic/src/checker/body.rs \
+        telos-semantic/src/checker/expression.rs
 git commit -m "refactor(semantic): centralize abrupt statement outcomes"
 ```
 
@@ -585,10 +585,10 @@ git commit -m "refactor(semantic): centralize abrupt statement outcomes"
 ## Task 2: Make `CheckingContext` the sole owner of callable normal-return exits
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs` only if finalization signatures need adjustment.
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs` only if finalization signatures need adjustment.
+- Test: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
 - Test: new `control_regions.rs`.
 
 **Interfaces:**
@@ -676,19 +676,19 @@ There must be no second normal-return collection in `body.rs` or `analysis.rs`.
 - [ ] **Step 7: Run.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic nested_return_is_recorded_once_as_callable_exit -- --nocapture
-cargo test -p phalcom-semantic --test semantic nested_throw_is_not_misclassified_as_normal_return -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic nested_return_is_recorded_once_as_callable_exit -- --nocapture
+cargo test -p telos-semantic --test semantic nested_throw_is_not_misclassified_as_normal_return -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
 ```
 
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/src/checker/analysis.rs \
-        phalcom-semantic/tests/semantic/capabilities/control_regions.rs \
-        phalcom-semantic/tests/semantic/capabilities/mod.rs
+git add telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/body.rs \
+        telos-semantic/src/checker/analysis.rs \
+        telos-semantic/tests/semantic/capabilities/control_regions.rs \
+        telos-semantic/tests/semantic/capabilities/mod.rs
 git commit -m "refactor(semantic): record callable exits in checking context"
 ```
 
@@ -697,9 +697,9 @@ git commit -m "refactor(semantic): record callable exits in checking context"
 ## Task 3: Add the canonical executable-region analyzer
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/control.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs` only for reusable helpers if necessary.
-- Test: `phalcom-semantic/tests/semantic/capabilities/control_regions.rs`
+- Modify: `telos-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/statement.rs` only for reusable helpers if necessary.
+- Test: `telos-semantic/tests/semantic/capabilities/control_regions.rs`
 
 **Interfaces:**
 - Consumes: `StatementControl`, `CheckingContext`, `ExpectedType`, `TypedExpression`.
@@ -709,7 +709,7 @@ git commit -m "refactor(semantic): record callable exits in checking context"
 
 Test the region helper through source integration where practical:
 
-```phalcom
+```telos
 if flag { }
 if flag { 1 } else { 2 }
 if flag { let x = 1 } else { let x = 2 }
@@ -803,7 +803,7 @@ Adjust causal propagation to include statement-owned invalidity already recorded
 
 Add a source regression:
 
-```phalcom
+```telos
 if flag {
   return 1
   let impossible = mystery()
@@ -817,8 +817,8 @@ This intentionally chooses “do not semantically execute dead trailing statemen
 - [ ] **Step 6: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-git add phalcom-semantic/src/checker/control.rs phalcom-semantic/tests/semantic/capabilities/control_regions.rs
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+git add telos-semantic/src/checker/control.rs telos-semantic/tests/semantic/capabilities/control_regions.rs
 git commit -m "feat(semantic): add executable control regions"
 ```
 
@@ -827,10 +827,10 @@ git commit -m "feat(semantic): add executable control regions"
 ## Task 4: Move paired branch execution onto the canonical control module
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/control.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/control_regions.rs`
+- Modify: `telos-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/control_regions.rs`
 
 **Interfaces:**
 - Consumes: `analyze_executable_region`, existing `extract_trusted_predicate`, `CheckingContext::apply_flow_predicate`, `join_type_knowledge`.
@@ -934,17 +934,17 @@ Delete the duplicated fork/join/value logic from that match arm.
 - [ ] **Step 7: Run focused branch suite.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
 ```
 
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/control.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs \
-        phalcom-semantic/tests/semantic/capabilities/control_regions.rs
+git add telos-semantic/src/checker/control.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs \
+        telos-semantic/tests/semantic/capabilities/control_regions.rs
 git commit -m "refactor(semantic): route branches through executable regions"
 ```
 
@@ -953,10 +953,10 @@ git commit -m "refactor(semantic): route branches through executable regions"
 ## Task 5: Repair `if let` by executing branch regions instead of constructing closures
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/control.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/control_regions.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/patterns.rs` where existing pattern helpers are exercised.
+- Modify: `telos-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/control_regions.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/patterns.rs` where existing pattern helpers are exercised.
 
 **Interfaces:**
 - Consumes: `bind_pattern`, `analyze_executable_region`, `join_flow_states`, `TypedExpression.fact()`.
@@ -995,7 +995,7 @@ Use a parser-valid refutable pattern fixture if simple name binding is irrefutab
 
 - [ ] **Step 2: Add RED scope test.**
 
-```phalcom
+```telos
 if let value = input {
   let inside = value
 }
@@ -1006,7 +1006,7 @@ Assert `inside` resolves to the branch binding and `outside` is unresolved. The 
 
 - [ ] **Step 3: Add RED branch-value test.**
 
-```phalcom
+```telos
 let x = if let value = input {
   1
 } else {
@@ -1069,18 +1069,18 @@ Do not duplicate join semantics for `if let`.
 - [ ] **Step 8: Run.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-cargo test -p phalcom-semantic --test semantic patterns -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+cargo test -p telos-semantic --test semantic patterns -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/control.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/control_regions.rs \
-        phalcom-semantic/tests/semantic/capabilities/patterns.rs
+git add telos-semantic/src/checker/control.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/control_regions.rs \
+        telos-semantic/tests/semantic/capabilities/patterns.rs
 git commit -m "fix(semantic): execute if-let bodies as control regions"
 ```
 
@@ -1089,10 +1089,10 @@ git commit -m "fix(semantic): execute if-let bodies as control regions"
 ## Task 6: Remove duplicate fallthrough and control-block interpreters
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
 - Test: all Part-3 focused suites.
 
 **Interfaces:**
@@ -1120,7 +1120,7 @@ All callers must use `checker/control.rs`.
 Run:
 
 ```sh
-rg "mark_unreachable\(" phalcom-semantic/src/checker
+rg "mark_unreachable\(" telos-semantic/src/checker
 ```
 
 Allowed after Part 3:
@@ -1138,7 +1138,7 @@ carefully justified direct control primitives
 Run:
 
 ```sh
-rg "check_statement\([^\n]*\).*Some|let .* = check_statement|if let Some\(.*check_statement" phalcom-semantic/src/checker
+rg "check_statement\([^\n]*\).*Some|let .* = check_statement|if let Some\(.*check_statement" telos-semantic/src/checker
 ```
 
 There should be no normal-return collection based on `check_statement` return payloads.
@@ -1150,25 +1150,25 @@ Keep the existing behavior in `Expr::Block` that restores `outer_flow` after che
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic captured_block_write_is_not_applied_until_execution_is_proven -- --nocapture
+cargo test -p telos-semantic --test semantic captured_block_write_is_not_applied_until_execution_is_proven -- --nocapture
 ```
 
 - [ ] **Step 6: Run focused closure.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/statement.rs
+git add telos-semantic/src/checker/body.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/statement.rs
 git commit -m "refactor(semantic): make flow reachability canonical"
 ```
 
@@ -1177,9 +1177,9 @@ git commit -m "refactor(semantic): make flow reachability canonical"
 ## Task 7: Composition, semantic fingerprints, and final Part-3 closure gate
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/fingerprint.rs` only if Part-3 product fields changed from the Part-1/2 shape.
-- Modify: `phalcom-semantic/tests/semantic/capabilities/control_regions.rs`
-- Modify: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` if that ledger tracks these capabilities.
+- Modify: `telos-semantic/src/db/fingerprint.rs` only if Part-3 product fields changed from the Part-1/2 shape.
+- Modify: `telos-semantic/tests/semantic/capabilities/control_regions.rs`
+- Modify: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` if that ledger tracks these capabilities.
 
 **Interfaces:**
 - Consumes: complete Part-3 architecture.
@@ -1220,7 +1220,7 @@ This directly validates the Part-1/2/3 composition boundary.
 
 - [ ] **Step 2: Add nested control + shadowing composition.**
 
-```phalcom
+```telos
 let x = 0
 if outer {
   let x = "shadow"
@@ -1245,9 +1245,9 @@ If context-owned exits changed serialized `BodyExitFacts` shape beyond Part 1, h
 
 ```sh
 cargo fmt --all -- --check
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-semantic
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 Expected: GREEN. Do not accept “new tests pass but old tests fail.”
@@ -1255,13 +1255,13 @@ Expected: GREEN. Do not accept “new tests pass but old tests fail.”
 - [ ] **Step 5: Architecture scan.**
 
 ```sh
-rg "can_fall_through|analyze_control_block|Expr::Block\(Box::new\(if_let" phalcom-semantic/src/checker
+rg "can_fall_through|analyze_control_block|Expr::Block\(Box::new\(if_let" telos-semantic/src/checker
 ```
 
 Expected: no matches.
 
 ```sh
-rg "mark_unreachable\(" phalcom-semantic/src/checker
+rg "mark_unreachable\(" telos-semantic/src/checker
 ```
 
 Expected: only context-owned abrupt termination and other explicitly justified canonical control primitives.
@@ -1269,9 +1269,9 @@ Expected: only context-owned abrupt termination and other explicitly justified c
 - [ ] **Step 6: Commit final tests/docs.**
 
 ```sh
-git add phalcom-semantic/tests/semantic/capabilities/control_regions.rs \
-        phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md \
-        phalcom-semantic/src/db/fingerprint.rs
+git add telos-semantic/tests/semantic/capabilities/control_regions.rs \
+        telos-semantic/tests/semantic/COVERAGE_LEDGER.md \
+        telos-semantic/src/db/fingerprint.rs
 git commit -m "test(semantic): close executable control region invariants"
 ```
 

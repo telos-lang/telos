@@ -19,7 +19,7 @@
 > implementation. U-FS remains downstream.
 >
 > **Floor delta: zero.** This unit adds no native primitive. New error classes
-> are ordinary `.ph` classes.
+> are ordinary `.telos` classes.
 >
 > The central purpose of this revision is to make the in-memory reference streams
 > and buffering layer correct for a genuinely asynchronous, short-writing `File`
@@ -192,7 +192,7 @@ the caller-owned mutable contents of `src`.
 
 The caller may legally do:
 
-```phalcom
+```telos
 const f = writer.write(bytes)
 bytes.fill(0)
 f.await
@@ -227,7 +227,7 @@ All four reference stream classes remain `Resource` subclasses.
 
 Remove every constructor assignment of the form:
 
-```phalcom
+```telos
 _handle = Resource.register_("BytesReader")
 ```
 
@@ -235,7 +235,7 @@ and equivalent spellings.
 
 Use the Resource v2 instance operation:
 
-```phalcom
+```telos
 self.attach_("BytesReader")
 ```
 
@@ -253,14 +253,14 @@ Constructor ordering is therefore:
 
 A failure in steps 1-3 creates no resource-table entry.
 
-There is no `_handle` declaration/assignment in these `.ph` constructors. Resource v2
+There is no `_handle` declaration/assignment in these `.telos` constructors. Resource v2
 owns the inherited handle slot.
 
 ### 5.2 Operational guards
 
 Remove hand-written:
 
-```phalcom
+```telos
 if self.isClosed {
   throw UseAfterCloseError.new(...)
 }
@@ -270,7 +270,7 @@ guards.
 
 Every operation that requires a live stream begins with:
 
-```phalcom
+```telos
 self.ensureOpen_
 ```
 
@@ -329,7 +329,7 @@ This aligns the accepted stream close law with actual lifetime ownership.
 Because ownership implies closeability, a buffered wrapper requires its inner object to
 be a `Resource`.
 
-This is the one axis Phalcom deliberately reifies as a class.
+This is the one axis Telos deliberately reifies as a class.
 
 The data protocol remains structural:
 
@@ -347,7 +347,7 @@ Do not introduce `Reader` or `Writer` marker classes.
 
 Constructor validation may check:
 
-```phalcom
+```telos
 inner.is(Resource)
 ```
 
@@ -428,7 +428,7 @@ prevents overlapping stream mutation in ownership-oriented systems.
 
 `BufferedReader` and `BufferedWriter` each carry:
 
-```phalcom
+```telos
 _busy = false
 ```
 
@@ -446,7 +446,7 @@ No failure path may permanently wedge a stream busy.
 The implementation MUST handle synchronous exceptions thrown while invoking the inner
 stream before an unresolved Future has been safely registered.
 
-Using the existing Phalcom exception machinery plus `Future.then` / `Future.catch` is
+Using the existing Telos exception machinery plus `Future.then` / `Future.catch` is
 acceptable. The exact helper spelling is implementation-local.
 
 ### 7.4 Immediately-settled operations
@@ -554,7 +554,7 @@ Resource handle : inherited, attached by Resource v2
 
 ### 9.2 Construction
 
-```phalcom
+```telos
 @constructor
 new(source) {
   // validate source is Bytes
@@ -589,7 +589,7 @@ n == 0
 
 is stable EOF. Repeated reads continue to fulfill `0`.
 
-No per-octet `.ph` loop is introduced.
+No per-octet `.telos` loop is introduced.
 
 ## 10. `BytesWriter`
 
@@ -604,7 +604,7 @@ Resource handle : inherited
 
 Initialize `_chunks`, then:
 
-```phalcom
+```telos
 self.attach_("BytesWriter")
 ```
 
@@ -751,7 +751,7 @@ The public operation returns the composed Future immediately.
 The drain snapshot is wrapper-owned managed data captured by the continuation chain.
 It may remain live until the operation settles.
 
-No worker thread ever receives a Phalcom `Bytes`; U-FS remains responsible for converting
+No worker thread ever receives a Telos `Bytes`; U-FS remains responsible for converting
 File writes to owned plain worker data.
 
 ## 13. BufferedWriter `write(src)`
@@ -965,7 +965,7 @@ and does not mutate `_buf` or `_len`.
 
 A subsequent:
 
-```phalcom
+```telos
 writer.finish.await
 ```
 
@@ -986,7 +986,7 @@ Calling `outer.close` causes `inner.close` to raise `UnflushedError`.
 
 In that case the outer wrapper MUST remain open so the caller can still recover through:
 
-```phalcom
+```telos
 outer.finish.await
 ```
 
@@ -1217,11 +1217,11 @@ If inner close returns `Err`, the wrapper is still consumed/closed and returns t
 
 Double close does not resend inner close.
 
-## 20. New `.ph` error classes
+## 20. New `.telos` error classes
 
 The v2 stream implementation uses:
 
-```phalcom
+```telos
 class UnflushedError is Error {}
 class ConcurrentOperationError is Error {}
 class StreamProtocolError is Error {}
@@ -1230,7 +1230,7 @@ class WriteZeroError is Error {}
 
 `UnflushedError` already exists in the shipped implementation.
 
-The other three are pure `.ph` classes and add zero primitives.
+The other three are pure `.telos` classes and add zero primitives.
 
 ### `ConcurrentOperationError`
 
@@ -1280,7 +1280,7 @@ leak mechanism.
 The old stream implementation contract required the Resource-table exit reporter to distinguish a
 dirty `BufferedWriter` and report its exact pending byte count.
 
-Resource v2 deliberately stores no `Value`/`ObjRef` and cannot inspect a `.ph` instance's `_len`.
+Resource v2 deliberately stores no `Value`/`ObjRef` and cannot inspect a `.telos` instance's `_len`.
 
 V2 therefore changes the shutdown requirement:
 
@@ -1317,7 +1317,7 @@ A stream implementation must not mutate its wrapper state from a worker thread.
 
 ## 22. File-by-file implementation plan
 
-### 22.1 `phalcom-core/core/core.ph`
+### 22.1 `telos-core/core/core.telos`
 
 Replace the shipped stream blocks in place.
 
@@ -1335,7 +1335,7 @@ replace manual isClosed guards with `ensureOpen_`
 
 Add:
 
-```phalcom
+```telos
 ConcurrentOperationError
 StreamProtocolError
 WriteZeroError
@@ -1406,7 +1406,7 @@ Resource's existing bootstrapped class/invariants remain covered by Resource v2.
 Testing only against `BytesReader` / `BytesWriter` is insufficient because they settle
 immediately and never short-write.
 
-Add test-only `.ph` Resource subclasses.
+Add test-only `.telos` Resource subclasses.
 
 ### 23.1 `ShortWriter`
 
@@ -1651,7 +1651,7 @@ retry calls inner.flush again
 
 Arrange wrapper nearly full so a new small write must wait for drain.
 
-```phalcom
+```telos
 const src = Bytes.fromList(...)
 const future = writer.write(src)
 src.fill(0)
@@ -1839,14 +1839,14 @@ The normative stream protocol should be amended alongside implementation landing
 5. `BufferedWriter.flush` propagates to `inner.flush`.
 6. exact dirty pending-byte count is required at dirty `close`, not at VM shutdown.
 7. shutdown reports an open `BufferedWriter` as a resource leak without pretending the
-   Resource table can inspect `.ph` `_len`.
+   Resource table can inspect `.telos` `_len`.
 
 This is specification reconciliation, not a new selector surface.
 
 ## 34. Implementation ordering
 
 1. Land Resource v2 first.
-2. Add the new pure `.ph` error classes.
+2. Add the new pure `.telos` error classes.
 3. Migrate `BytesReader` and `BytesWriter` to `attach_` / `ensureOpen_`.
 4. Add their zero-length/closed-operation regressions.
 5. Rewrite `BufferedWriter` internal drain around legal short writes.
@@ -1873,9 +1873,9 @@ This is specification reconciliation, not a new selector surface.
 - No dirty close that discards data.
 - No outer Resource close before an owned inner synchronous precondition check can fail.
 - No assumption that an empty outer buffer means the inner buffering stack is flushed.
-- No Resource-table reference to `.ph` stream objects merely to inspect `_len`.
+- No Resource-table reference to `.telos` stream objects merely to inspect `_len`.
 - No new native primitive unless an independently reviewed floor justification proves
-  existing `.ph` composition insufficient.
+  existing `.telos` composition insufficient.
 - No `Reader`, `Writer`, or `Seekable` marker class introduced by this unit.
 
 ## 36. Downstream U-FS obligations
@@ -1923,7 +1923,7 @@ Streams v2 is complete only when all of the following are true:
 13. `finish` is an atomic flush-then-close lifecycle operation;
 14. `BufferedReader` validates inner counts and owns its inner Resource;
 15. zero-length read/write semantics are explicitly tested;
-16. shutdown leak reporting does not require impossible `.ph` state inspection;
+16. shutdown leak reporting does not require impossible `.telos` state inspection;
 17. the existing stream conformance harness remains green;
 18. the new short-write, overlap, nested-buffer, and failure-state harnesses are green;
 19. primitive census remains unchanged;

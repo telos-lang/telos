@@ -56,7 +56,7 @@
 - Added safe invalidation of shrink candidates whose dependencies were deleted.
 - Added executable-style scenario reproduction with stable result names to console and JSON reporting.
 - Added stateful database identity, reuse, persistence, and stale-example cleanup through the Phase 08 database stack.
-- Migrated `Stateful`, `StateMachine`, and all stateful attributes out of `_internal/legacy_adapter.ph`; compatibility aliases now delegate.
+- Migrated `Stateful`, `StateMachine`, and all stateful attributes out of `_internal/legacy_adapter.telos`; compatibility aliases now delegate.
 - Added fourteen stateful fixtures, a real database example, Phase 09 design documentation, and an eight-lane verifier.
 - Updated inherited verifiers only where later stateful ownership or checkpoint versioning superseded earlier assumptions.
 
@@ -180,8 +180,8 @@
 
 ## Checkpoint 01 — Project scaffold and syntax migration
 
-- Added `phalcom.toml`, the complete target module tree, tests, examples, documentation, and MIT license.
-- Added the stable `src/hypothesis.ph` façade with all approved public names.
+- Added `telos.toml`, the complete target module tree, tests, examples, documentation, and MIT license.
+- Added the stable `src/hypothesis.telos` façade with all approved public names.
 - Added typed Phase 01 declarations for APIs owned by later phases.
 - Migrated the broad-v1 prototype into the private compatibility adapter.
 - Replaced the retired constructor form with `@constructor` in active source.
@@ -189,7 +189,7 @@
 - Replaced mechanical increment assignments with compound updates.
 - Added reflective type annotations to public compatibility declarations.
 - Added integration fixtures for package imports and inherited broad-v1 behavior.
-- Added an observed structural verifier for environments without a Phalcom executable.
+- Added an observed structural verifier for environments without a Telos executable.
 
 ## Checkpoint 00 — Planning baseline
 

@@ -47,7 +47,7 @@ Do not stop after an arbitrary fixed number of rounds and call the result solved
 
 Example:
 
-```phalcom
+```telos
 return 1
 x = mystery()
 ```
@@ -66,7 +66,7 @@ rather than encoding unreachable as “empty map.”
 
 Consider:
 
-```phalcom
+```telos
 let x = 0
 while cond() {
   x = next(x)
@@ -82,7 +82,7 @@ IN[header] = OUT[preheader] ⊔ OUT[body_backedge]
 
 If the domain tracks exact integers and `next` increments, the ascending chain `0, {0,1}, {0,1,2}, ...` may not terminate. A bounded domain must widen, e.g. exact constant -> integer-like/runtime class shape -> unknown/numeric interval depending on analysis.
 
-For current Phalcom `ValueShape`, a bounded union can widen to `Unknown` after its cap. That is an implementation precision policy, not a proof that all values are possible, and not a formal type rule.
+For current Telos `ValueShape`, a bounded union can widen to `Unknown` after its cap. That is an implementation precision policy, not a proof that all values are possible, and not a formal type rule.
 
 ## 5. May versus must analyses
 
@@ -111,7 +111,7 @@ T_true(c, state)
 T_false(c, state)
 ```
 
-A trusted nominal type test might refine receiver candidates differently on each edge. A truthiness test may refine known booleans/null-like values according to Phalcom semantics. Refinement must be justified by the actual dynamic predicate; syntactic resemblance to another language is insufficient.
+A trusted nominal type test might refine receiver candidates differently on each edge. A truthiness test may refine known booleans/null-like values according to Telos semantics. Refinement must be justified by the actual dynamic predicate; syntactic resemblance to another language is insufficient.
 
 Path sensitivity is expensive. Prefer branch-local refinements merged at dominator/join points rather than preserving arbitrary path formulas in the base semantic engine. The prover can own richer path conditions.
 
@@ -138,13 +138,13 @@ When CFG becomes shared infrastructure, represent abrupt outcomes as edges to de
 
 A literal block body should not be merged into current flow merely because it appears syntactically. Construction creates a closure/capture fact; invocation executes body effects.
 
-For a block passed to a known callable, effect summaries can model “parameter `i` is invoked” and propagate block effects. **CURRENT:** Phalcom callable summary effects already include dynamic-send and invoked-parameter information, and `BlockEffects` tracks non-local returns, captured writes, invoked parameters, and dynamic sends. This is a strong foundation, but it remains an approximation whose soundness boundaries must be documented.
+For a block passed to a known callable, effect summaries can model “parameter `i` is invoked” and propagate block effects. **CURRENT:** Telos callable summary effects already include dynamic-send and invoked-parameter information, and `BlockEffects` tracks non-local returns, captured writes, invoked parameters, and dynamic sends. This is a strong foundation, but it remains an approximation whose soundness boundaries must be documented.
 
 ## 9. Exceptions and future effect edges
 
 A boolean `throws` is sufficient only for analyses that ask “can abrupt throw occur?” A checker/prover/effect system may require richer thrown-class/effect facts and handler edges.
 
-Do not prematurely model every send as a precise exception set. First define Phalcom's normative error/exception semantics and dynamic-send boundary. A conservative call may have `MayThrow`/`MayInvokeUnknownCode` effects.
+Do not prematurely model every send as a precise exception set. First define Telos's normative error/exception semantics and dynamic-send boundary. A conservative call may have `MayThrow`/`MayInvokeUnknownCode` effects.
 
 ## 10. Building the CFG
 

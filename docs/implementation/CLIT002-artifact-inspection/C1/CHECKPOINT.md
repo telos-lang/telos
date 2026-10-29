@@ -24,7 +24,7 @@ Deliver the complete read-only observability interface for `.telosc` artifacts a
 Strict constraints:
 1. Strictly read-only; no code execution; no compilation or package mutation.
 2. Demand-driven lazy section decoding via `OnceCell`.
-3. Dual presentation: rich terminal UI formatted through native `phalcom-diagnostics` primitives and structured JSON under `telos.artifact-inspection/v1`.
+3. Dual presentation: rich terminal UI formatted through native `telos-diagnostics` primitives and structured JSON under `telos.artifact-inspection/v1`.
 4. Unified error handling adhering to existing CLI `ExitClass` codes (`Usage = 2`, `Artifact = 4`, `Io = 6`).
 
 ## 2. Plan Ledger
@@ -35,7 +35,7 @@ Strict constraints:
 
 ## 3. Established Architecture and Invariants
 
-1. **`phalcom-diagnostics` visual substrate:**
+1. **`telos-diagnostics` visual substrate:**
    - Extended `RenderConfig` with semantic visual roles: `Valid`, `Changed`, `Unchecked`, `Invalid`, `Identity`, `Secondary`, `PrimaryName`, `Heading`.
    - Added unicode / ascii glyph pairs for status markers: `valid_marker` (●), `changed_marker` (~), `added_marker` (+), `removed_marker` (-), `unchecked_marker` (◌), `incompatible_marker` (×), `partial_marker` (◐), `check_marker` (✓).
    - Reusable primitives: `Table` (with alignment and auto-width calculation), `TreeView` (recursive tree layout), `FieldList` (aligned key-value and boxed blocks), `MeterBar` (percentage bar rendering), `format_bytes`, `format_digest`, and `truncate_width`.
@@ -64,7 +64,7 @@ Strict constraints:
 
 ## 4. Verification Evidence
 
-1. `cargo test -p phalcom-diagnostics --test primitives`:
+1. `cargo test -p telos-diagnostics --test primitives`:
    - 7 unit tests covering `Table`, `TreeView`, `FieldList`, `MeterBar`, `format_bytes`, `format_digest`, `truncate_width`. All 7 pass.
 2. `cargo test -p telos-cli --test driver`:
    - All 5 integration tests (`compile_state_reuses_generation_and_preserves_output_on_failure`, `compile_check_inspect_verify_and_run_from_explicit_inputs`, `authority_and_usage_failures_have_distinct_statuses`, `doc_renders_from_artifact_without_source_and_from_source_with_checks`, `doc_check_reports_dangling_unknown_parameter_and_unclosed_fence`) pass.

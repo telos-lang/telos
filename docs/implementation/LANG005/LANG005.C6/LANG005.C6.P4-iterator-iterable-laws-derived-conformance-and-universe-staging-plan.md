@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C6.P3
 supersedes: null
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: 2da270877ee34693357784d9e2077f63da721802
 planning_revision_subject: "feat(lang): implement conditional conformance proof evidence"
@@ -32,7 +32,7 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 
 **Architecture:** P4 adds two distinct but composable semantic mechanisms. First, trait-level `GenericSignature` contracts become subject-aware so `Iterable` can require `Self::Iterator |= Iterator` and `<Self::Iterator as Iterator>::Item == Self::Item`, and those propositions are implied by an assumed or exact `Iterable` conformance. Second, source `impl<I> Iterable for I where I |= Iterator` is represented as a guarded derived-conformance rule rather than an ordinary nominal `ConformanceTarget`; the P3 `ConformanceProofContext` applies that rule, constructs complete derived evidence including behavioral and associated bindings, and lowers the finite evidence DAG through the existing runtime type/conformance environments with zero VM proof search.
 
-**Tech Stack:** Rust workspace; `phalcom-ast`; `phalcom-semantic`; `phalcom-core`; canonical `GenericSignature`, `TraitRef`, `AssociatedTypeRequirementId`, `TypeData::AssociatedProjection`, `ConformanceProofContext`, `ConformanceIndex`, `GenericConformanceEvidence`, `RuntimeTypeEnvironment`, `RuntimeConformanceEnvironment`; source-authored Phalcom Universe.
+**Tech Stack:** Rust workspace; `telos-ast`; `telos-semantic`; `telos-core`; canonical `GenericSignature`, `TraitRef`, `AssociatedTypeRequirementId`, `TypeData::AssociatedProjection`, `ConformanceProofContext`, `ConformanceIndex`, `GenericConformanceEvidence`, `RuntimeTypeEnvironment`, `RuntimeConformanceEnvironment`; source-authored Telos Universe.
 
 **Spec / analysis:** `LANG005.C6.P4-requirements-analysis.md`, `docs/specs/generic-constraints.md`, `docs/specs/objects/traits.md`, `docs/specs/objects/impl.md`, `docs/specs/associated-types.md`, `docs/specs/iterator.md`.
 
@@ -144,7 +144,7 @@ P4 must finish with P5 able to consume an already-ratified, already-executable g
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 2da270877ee34693357784d9e2077f63da721802
 subject: feat(lang): implement conditional conformance proof evidence
@@ -163,7 +163,7 @@ Verified live facts:
    ```
    but body/current-action prose must be checked for stale P3 wording.
 
-2. `phalcom-semantic/src/generic_evidence.rs` currently owns:
+2. `telos-semantic/src/generic_evidence.rs` currently owns:
    ```rust
    GenericConformanceKey
    AssumedConformanceEvidence
@@ -220,7 +220,7 @@ Verified live facts:
 
 6. Current exact/source conformance ownership remains centered in:
    ```text
-   phalcom-semantic/src/impls.rs
+   telos-semantic/src/impls.rs
    ```
    and `ConformanceTarget` remains nominal/exact-case:
    ```rust
@@ -261,34 +261,34 @@ Verified live facts:
 
 11. P3 tests currently live at:
     ```text
-    phalcom-semantic/tests/semantic/capabilities/conditional_conformance.rs
-    phalcom-core/tests/core/language/conditional_conformance.rs
+    telos-semantic/tests/semantic/capabilities/conditional_conformance.rs
+    telos-core/tests/core/language/conditional_conformance.rs
     ```
 
 12. P1 predecessor runtime tests with three ignored/scheduled cases live at:
     ```text
-    phalcom-core/tests/core/language/generic_conformance.rs
+    telos-core/tests/core/language/generic_conformance.rs
     ```
 
 13. Semantic integration tests are registered through:
     ```text
-    phalcom-semantic/tests/semantic.rs
-    phalcom-semantic/tests/semantic/mod.rs
-    phalcom-semantic/tests/semantic/capabilities/mod.rs
-    phalcom-semantic/tests/semantic/incremental/mod.rs
+    telos-semantic/tests/semantic.rs
+    telos-semantic/tests/semantic/mod.rs
+    telos-semantic/tests/semantic/capabilities/mod.rs
+    telos-semantic/tests/semantic/incremental/mod.rs
     ```
 
 14. Core source-language tests are registered through:
     ```text
-    phalcom-core/tests/core/language/mod.rs
+    telos-core/tests/core/language/mod.rs
     ```
 
 15. Current production Universe still exposes the legacy cursor hierarchy in:
     ```text
-    phalcom-core/core/universe/src/collections/iterable.ph
+    telos-core/core/universe/src/collections/iterable.telos
     ```
     including:
-    ```phalcom
+    ```telos
     @native
     class Iterable<T> is Object { ... }
 
@@ -302,9 +302,9 @@ Verified live facts:
 
 16. Runtime bootstrap/invariants still know the legacy `Iterable` class:
     ```text
-    phalcom-core/src/vm/bootstrap.rs
-    phalcom-core/src/universe/invariants.rs
-    phalcom-native-meta/src/universe.rs
+    telos-core/src/vm/bootstrap.rs
+    telos-core/src/universe/invariants.rs
+    telos-native-meta/src/universe.rs
     ```
 
 17. The normative `docs/specs/iterator.md` already states the target behavior:
@@ -320,7 +320,7 @@ Verified live facts:
 
 19. `docs/specs/objects/impl.md` currently defines nominal/exact targets. P4 must amend it narrowly for guarded generic-target conformance rules rather than redefining ordinary nominal targets.
 
-20. Phalcom has no source-level free functions. All executable examples in this plan are methods/getters or impl witnesses. Do not introduce free-function fixtures.
+20. Telos has no source-level free functions. All executable examples in this plan are methods/getters or impl witnesses. Do not introduce free-function fixtures.
 
 > Re-read every named live path before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
 
@@ -354,44 +354,44 @@ docs/specs/objects/impl.md
 docs/specs/associated-types.md
 docs/specs/iterator.md
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/mod.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/{product,key,query,fingerprint}.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/mod.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/{product,key,query,fingerprint}.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/trait_dispatch.rs
 
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/impl_syntax.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/impl_syntax.rs
+telos-ast/tests/trait_syntax.rs
 
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/compile.rs
+telos-core/src/vm/dispatch.rs
 
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-native-meta/src/universe.rs
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/.telos
+telos-core/src/vm/bootstrap.rs
+telos-core/src/universe/invariants.rs
+telos-native-meta/src/universe.rs
 
-phalcom-semantic/tests/semantic/capabilities/
+telos-semantic/tests/semantic/capabilities/
     generic_conformance.rs
     generic_associated_constraints.rs
     conditional_conformance.rs
 
-phalcom-core/tests/core/language/
+telos-core/tests/core/language/
     generic_conformance.rs
     conditional_conformance.rs
 ```
@@ -419,7 +419,7 @@ Authority order for P4:
 P4 relies on these language rules:
 
 ```text
-Phalcom has no free functions.
+Telos has no free functions.
 
 Conformance:
     nominal
@@ -504,7 +504,7 @@ production stateful collection migration
 
 | Concept | Current symbol/path | Owner | P4 invariant |
 |---|---|---|---|
-| generic proposition | `GenericConstraint` in `phalcom-semantic/src/types/parameter.rs` | semantic type system | remain sole canonical constraint form |
+| generic proposition | `GenericConstraint` in `telos-semantic/src/types/parameter.rs` | semantic type system | remain sole canonical constraint form |
 | direct conformance key | `GenericConformanceKey` | `generic_evidence.rs` | subject + exact `TraitRef` |
 | lexical assumed evidence | `GenericEvidenceEnvironment` | `generic_evidence.rs` | evidence authority for generic bodies |
 | direct/recursive proof | `prove_conformance_with_context` | `generic_evidence.rs` | extend, do not duplicate |
@@ -525,7 +525,7 @@ production stateful collection migration
 | runtime conformance env | existing registry/id | core typing | finite preselected evidence |
 | runtime derived recipe | `RuntimeConformanceSlotRecipe::DerivedConditional` | core typing | reuse/generalize mechanically if information content fits |
 | trait runtime dispatch | `InvokeTraitRequirement` path | compiler/VM | no proof search |
-| Universe cursor implementation | `collections/iterable.ph` | core Universe | transitional P4 staging only |
+| Universe cursor implementation | `collections/iterable.telos` | core Universe | transitional P4 staging only |
 | legacy bootstrap Iterable class | `bootstrap.rs` / native meta | runtime | preserve until safe P5 handoff |
 
 ---
@@ -538,7 +538,7 @@ P4 implements two logically independent layers.
 
 `Iterable` must own a trait GenericSignature equivalent to:
 
-```phalcom
+```telos
 trait Iterable
     where
         Self::Iterator |= Iterator,
@@ -602,7 +602,7 @@ The contract is evidence-derived semantic knowledge, not a synthetic source rewr
 
 Source form:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -922,7 +922,7 @@ AssociatedProjection to solve
 # 9. Global invariants
 
 `INV-01 — No free functions.`  
-Phalcom executable source is method/member based. P4 examples/tests must not introduce top-level declared functions.
+Telos executable source is method/member based. P4 examples/tests must not introduce top-level declared functions.
 
 `INV-02 — Two-law separation.`  
 The `Iterable` trait contract and the `Iterator ⇒ Iterable` derived theorem are separate semantic mechanisms.
@@ -1081,15 +1081,15 @@ full checkpoint/release certification
 ### Syntax / AST
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/impl_syntax.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/impl_syntax.rs
+telos-ast/tests/trait_syntax.rs
 ```
 
 Only if VERIFY-FIRST shows the existing AST/parser cannot represent:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 ```
@@ -1101,11 +1101,11 @@ Do not add syntax merely because the semantic layer rejects the current source.
 ### Semantic trait contracts
 
 ```text
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 ### Conformance/rule products
@@ -1113,7 +1113,7 @@ phalcom-semantic/src/checker/mod.rs
 Preferred new focused file:
 
 ```text
-phalcom-semantic/src/derived_conformance.rs
+telos-semantic/src/derived_conformance.rs
 ```
 
 or equivalent focused module if repository conventions make another location clearer.
@@ -1121,9 +1121,9 @@ or equivalent focused module if repository conventions make another location cle
 Existing owners:
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/trait_dispatch.rs
 ```
 
 Do not make `impls.rs` absorb every new rule-specific helper if a focused module keeps ownership clearer.
@@ -1131,36 +1131,36 @@ Do not make `impls.rs` absorb every new rule-specific helper if a focused module
 ### Projection / proof integration
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/types/projection.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/types/projection.rs
 ```
 
 ### DB / stable products / incremental
 
 ```text
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/snapshot.rs
 ```
 
 ### Source index / LSP-visible semantic occurrence
 
 ```text
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/builder.rs
 ```
 
-`phalcom-lsp` only if current canonical source-index integration needs an explicit presentation update.
+`telos-lsp` only if current canonical source-index integration needs an explicit presentation update.
 
 ### Core lowering/runtime
 
 ```text
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/compile.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Expected to be a generalization/reuse of P3 mechanics, not a new execution subsystem.
@@ -1168,11 +1168,11 @@ Expected to be a generalization/reuse of P3 mechanics, not a new execution subsy
 ### Universe staging
 
 ```text
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-native-meta/src/universe.rs
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/.telos
+telos-core/src/vm/bootstrap.rs
+telos-core/src/universe/invariants.rs
+telos-native-meta/src/universe.rs
 ```
 
 Only the files actually required by the selected transition strategy may be touched.
@@ -1201,44 +1201,44 @@ docs/implementation/LANG005/LANG005.C6/LANG005.C6.P4-handoff.md
 Create focused P4 semantic module:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 ```
 
 Register in:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/mod.rs
+telos-semantic/tests/semantic/capabilities/mod.rs
 ```
 
 Create focused P4 core/runtime module:
 
 ```text
-phalcom-core/tests/core/language/derived_conformance.rs
+telos-core/tests/core/language/derived_conformance.rs
 ```
 
 Register in:
 
 ```text
-phalcom-core/tests/core/language/mod.rs
+telos-core/tests/core/language/mod.rs
 ```
 
 Create incremental module when rule product publication is implemented:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/derived_conformance.rs
+telos-semantic/tests/semantic/incremental/derived_conformance.rs
 ```
 
 Register in:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 Extend predecessor tests only where they are the canonical owner of the regression:
 
 ```text
-phalcom-core/tests/core/language/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/conditional_conformance.rs
+telos-core/tests/core/language/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/conditional_conformance.rs
 ```
 
 Avoid one giant P4 test file that mixes source parser tests, semantic proof tests, runtime execution, and incremental metrics.
@@ -1285,7 +1285,7 @@ The implementer must not change:
 13. separate runtime type/conformance environments.
 14. zero VM proof search.
 15. P4/P5 boundary.
-16. method-only Phalcom executable examples.
+16. method-only Telos executable examples.
 17. Iterator/Iterable associated laws.
 18. source-order-independent canonical identity.
 19. one exact relation => one coherent proof.
@@ -1609,9 +1609,9 @@ Only commands named under `G0..G7`.
 ## 16.5 Only if evidence demands
 
 ```sh
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-core --test core
-cargo check -p phalcom-lsp
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-core --test core
+cargo check -p telos-lsp
 ```
 
 Use only when a focused failure indicates broad module interaction.
@@ -1623,7 +1623,7 @@ Use only when a focused failure indicates broad module interaction.
 ```text
 cargo test --workspace
 cargo clippy --workspace
-cargo test -p phalcom-core --test language-corpus   # whole corpus
+cargo test -p telos-core --test language-corpus   # whole corpus
 release builds
 full LSP integration
 all benchmarks
@@ -1712,9 +1712,9 @@ docs/implementation/LANG005/LANG005.C6/LANG005.C6-GUIDANCE.md
 docs/implementation/LANG005/LANG005.C6/LANG005.C6.P3-walkthrough.md
 docs/implementation/LANG005/LANG005.C6/LANG005.C6.P3-handoff.md
 
-phalcom-semantic/src/generic_evidence.rs
-phalcom-core/tests/core/language/generic_conformance.rs
-phalcom-core/tests/core/language/conditional_conformance.rs
+telos-semantic/src/generic_evidence.rs
+telos-core/tests/core/language/generic_conformance.rs
+telos-core/tests/core/language/conditional_conformance.rs
 ```
 
 **Modify only after evidence:**
@@ -1745,7 +1745,7 @@ Do not rewrite predecessor history; correct only materially false continuation n
 
 3. List the three scheduled/ignored tests:
    ```sh
-   cargo test -p phalcom-core --test core language::generic_conformance -- --list
+   cargo test -p telos-core --test core language::generic_conformance -- --list
    ```
 
 4. Run individually:
@@ -1800,16 +1800,16 @@ If a predecessor ignored test passes when explicitly executed and is clearly int
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core language::generic_conformance -- --list
+cargo test -p telos-core --test core language::generic_conformance -- --list
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core owner_generic_evidence_executes_after_receiver_specialization -- --ignored --nocapture
+cargo test -p telos-core --test core owner_generic_evidence_executes_after_receiver_specialization -- --ignored --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core owner_and_method_local_evidence_execute_together -- --ignored --nocapture
+cargo test -p telos-core --test core owner_and_method_local_evidence_execute_together -- --ignored --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core exact_enum_case_conformance_executes -- --ignored --nocapture
+cargo test -p telos-core --test core exact_enum_case_conformance_executes -- --ignored --nocapture
 ```
 
 If test names have mechanically drifted, use the listed full names and run the actual equivalents.
@@ -1917,29 +1917,29 @@ and a subject-instantiation helper/API later tasks use.
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/trait_syntax.rs
 
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 Possible mechanical support:
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/trait_syntax.rs
+telos-ast/src/parser.rs
+telos-ast/tests/trait_syntax.rs
 ```
 
 only if syntax currently cannot parse/represent the contract.
@@ -1949,8 +1949,8 @@ only if syntax currently cannot parse/represent the contract.
 Create/register:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/mod.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/capabilities/mod.rs
 ```
 
 ### Required implementation shape
@@ -2024,11 +2024,11 @@ Trait contract fingerprint must be based on canonical semantic content, not sour
 
 ### Concrete test source
 
-Use method-based Phalcom fixtures only.
+Use method-based Telos fixtures only.
 
 Positive formation fixture:
 
-```phalcom
+```telos
 trait Stepper {
     type Item
 }
@@ -2066,7 +2066,7 @@ For each red/green cycle:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::trait_contract_where_self_forms -- --nocapture
 ```
 
@@ -2074,7 +2074,7 @@ then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 ```
 
@@ -2113,12 +2113,12 @@ Record only if T1 establishes a new durable staging invariant.
 
 ```sh
 git add \
-  phalcom-semantic/src/traits.rs \
-  phalcom-semantic/src/types/annotation.rs \
-  phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs \
-  phalcom-semantic/tests/semantic/capabilities/mod.rs \
-  phalcom-ast/src/parser.rs \
-  phalcom-ast/tests/trait_syntax.rs
+  telos-semantic/src/traits.rs \
+  telos-semantic/src/types/annotation.rs \
+  telos-semantic/tests/semantic/capabilities/derived_conformance.rs \
+  telos-semantic/tests/semantic/capabilities/mod.rs \
+  telos-ast/src/parser.rs \
+  telos-ast/tests/trait_syntax.rs
 
 git commit -m "feat(semantic): form subject-aware trait contracts"
 ```
@@ -2160,22 +2160,22 @@ prove_constraint / relation proving
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Possible projection integration:
 
 ```text
-phalcom-semantic/src/types/projection.rs
+telos-semantic/src/types/projection.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 ```
 
 ### Required implementation shape
@@ -2280,7 +2280,7 @@ when underlying P3 APIs already distinguish them.
 
 Valid explicit:
 
-```phalcom
+```telos
 trait Stepper {
     type Item
 }
@@ -2314,7 +2314,7 @@ impl Stream for IntStream {
 
 Invalid iterator conformance:
 
-```phalcom
+```telos
 class NotStepper {}
 
 impl Stream for BadStream {
@@ -2334,7 +2334,7 @@ Stepper(StringStepper).Item = String
 
 Generic assumed body must be a method:
 
-```phalcom
+```telos
 class StreamUse {
     inspect<S>(_ source: S)
         where S |= Stream
@@ -2367,7 +2367,7 @@ Narrow first:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::explicit_trait_contract_validates_successfully -- --nocapture
 ```
 
@@ -2375,7 +2375,7 @@ Then module:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 ```
 
@@ -2405,7 +2405,7 @@ Record durable “trait conformance entails trait GenericSignature under subject
 ### Commit
 
 ```sh
-git add phalcom-semantic/src phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/src telos-semantic/tests/semantic/capabilities
 git commit -m "feat(semantic): enforce and entail trait contracts"
 ```
 
@@ -2421,15 +2421,15 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_associated_constraints -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_conformance -- --nocapture
 ```
 
@@ -2483,27 +2483,27 @@ rule ownership/coherence queries
 **Read/modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/impl_syntax.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/impl_syntax.rs
 
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/checker/mod.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/checker/mod.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/lib.rs
 ```
 
 **Preferred create:**
 
 ```text
-phalcom-semantic/src/derived_conformance.rs
+telos-semantic/src/derived_conformance.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 ```
 
 ### Required implementation shape
@@ -2512,7 +2512,7 @@ phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
 
 First test current parser with:
 
-```phalcom
+```telos
 trait Printable {}
 
 impl<T> Printable for T
@@ -2564,7 +2564,7 @@ unless an adviser explicitly amends this plan.
 
 Reject:
 
-```phalcom
+```telos
 impl<T> Printable for T {}
 ```
 
@@ -2681,14 +2681,14 @@ Start with parser only if needed:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-ast impl_syntax
+cargo test -p telos-ast impl_syntax
 ```
 
 Then focused semantic:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::guarded_generic_target_conformance_forms_rule -- --nocapture
 ```
 
@@ -2724,9 +2724,9 @@ Record guarded rule identity/ownership once implemented.
 
 ```sh
 git add \
-  phalcom-ast \
-  phalcom-semantic/src \
-  phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+  telos-ast \
+  telos-semantic/src \
+  telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 git commit -m "feat(semantic): add guarded derived conformance rules"
 ```
 
@@ -2770,10 +2770,10 @@ resource/memo evidence
 **Modify:**
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/derived_conformance.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/derived_conformance.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Potential context field:
@@ -2787,7 +2787,7 @@ or an equivalent canonical snapshot view.
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/derived_conformance.rs
+telos-semantic/tests/semantic/capabilities/derived_conformance.rs
 ```
 
 ### Required implementation shape
@@ -2913,7 +2913,7 @@ Use generic method fixtures, not free functions.
 
 Example generic forwarding fixture:
 
-```phalcom
+```telos
 class Use {
     needsIterable<T>(_ value: T)
         where T |= Iterable
@@ -2948,7 +2948,7 @@ Exact red/green:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::exact_iterator_like_evidence_derives_iterable_like_evidence -- --nocapture
 ```
 
@@ -2956,7 +2956,7 @@ Module:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 ```
 
@@ -2964,7 +2964,7 @@ P3 regression:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::conditional_conformance -- --nocapture
 ```
 
@@ -2996,7 +2996,7 @@ Record rule proof integration and coherence once G2 passes.
 ### Commit
 
 ```sh
-git add phalcom-semantic/src phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/src telos-semantic/tests/semantic/capabilities
 git commit -m "feat(semantic): prove guarded derived conformances recursively"
 ```
 
@@ -3008,11 +3008,11 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::conditional_conformance -- --nocapture
 ```
 
@@ -3068,12 +3068,12 @@ projection normalization through rule evidence
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/derived_conformance.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/derived_conformance.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/analysis.rs
 ```
 
 ### Required implementation shape
@@ -3103,7 +3103,7 @@ Migrate existing construction mechanically.
 
 For rule:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -3191,15 +3191,15 @@ failed_derived_binding_does_not_publish_partial_evidence
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::derived_associated_item_normalizes_through_antecedent_evidence -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_associated_constraints -- --nocapture
 ```
 
@@ -3230,7 +3230,7 @@ Record derived evidence origin and consumer abstraction after G3.
 ### Commit
 
 ```sh
-git add phalcom-semantic/src phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/src telos-semantic/tests/semantic/capabilities
 git commit -m "feat(semantic): materialize guarded derived conformance evidence"
 ```
 
@@ -3242,15 +3242,15 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_associated_constraints -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::conditional_conformance -- --nocapture
 ```
 
@@ -3296,23 +3296,23 @@ GC/lifetime evidence
 **Modify expected:**
 
 ```text
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/compile.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Potentially semantic compile projection:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
 ```
 
 **Create/register tests:**
 
 ```text
-phalcom-core/tests/core/language/derived_conformance.rs
-phalcom-core/tests/core/language/mod.rs
+telos-core/tests/core/language/derived_conformance.rs
+telos-core/tests/core/language/mod.rs
 ```
 
 ### Required implementation shape
@@ -3426,7 +3426,7 @@ Use classes/methods only.
 
 Conceptual source:
 
-```phalcom
+```telos
 trait Stepper {
     type Item
     next -> Option<Self::Item>
@@ -3492,7 +3492,7 @@ Exact:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 derived_conformance::iterator_like_derived_iterable_iterator_preserves_identity -- --nocapture
 ```
 
@@ -3500,7 +3500,7 @@ Module:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::derived_conformance -- --nocapture
 ```
 
@@ -3508,7 +3508,7 @@ Predecessor runtime regression:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::conditional_conformance -- --nocapture
 ```
 
@@ -3542,7 +3542,7 @@ Record runtime reuse/rooting evidence after G4.
 ### Commit
 
 ```sh
-git add phalcom-core/src phalcom-core/tests/core/language
+git add telos-core/src telos-core/tests/core/language
 git commit -m "feat(core): execute guarded derived conformance evidence"
 ```
 
@@ -3554,15 +3554,15 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::conditional_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::generic_conformance -- --nocapture
 ```
 
@@ -3618,22 +3618,22 @@ source occurrence mapping
 **Modify expected:**
 
 ```text
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/lib.rs
 ```
 
 Maybe module interface/stable metadata owner if live architecture requires:
 
 ```text
-phalcom-modules/...
-phalcom-type-meta/...
+telos-modules/...
+telos-type-meta/...
 ```
 
 Touch only after VERIFY-FIRST shows the current conformance source product crosses that boundary there.
@@ -3641,8 +3641,8 @@ Touch only after VERIFY-FIRST shows the current conformance source product cross
 **Create/register tests:**
 
 ```text
-phalcom-semantic/tests/semantic/incremental/derived_conformance.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/incremental/derived_conformance.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 ```
 
 Extend capability P4 file for simple cross-module semantic proof.
@@ -3775,7 +3775,7 @@ Capability cross-module:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 derived_conformance::cross_module_guarded_rule_proves_downstream_goal -- --nocapture
 ```
 
@@ -3783,7 +3783,7 @@ Incremental module:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 incremental::derived_conformance -- --nocapture
 ```
 
@@ -3817,9 +3817,9 @@ Record cross-module/incremental gate evidence.
 
 ```sh
 git add \
-  phalcom-semantic/src \
-  phalcom-semantic/tests/semantic/incremental \
-  phalcom-semantic/tests/semantic/capabilities
+  telos-semantic/src \
+  telos-semantic/tests/semantic/incremental \
+  telos-semantic/tests/semantic/capabilities
 git commit -m "feat(semantic): publish and invalidate derived conformance rules"
 ```
 
@@ -3831,11 +3831,11 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 incremental::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 ```
 
@@ -3843,7 +3843,7 @@ If DB/fingerprint changes materially touched generic contracts, also:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 incremental::generic_contracts -- --nocapture
 ```
 
@@ -3899,22 +3899,22 @@ docs/specs/iterator.md
 **Universe expected:**
 
 ```text
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/.telos
 ```
 
 **Transition support only if required:**
 
 ```text
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-native-meta/src/universe.rs
+telos-core/src/vm/bootstrap.rs
+telos-core/src/universe/invariants.rs
+telos-native-meta/src/universe.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/derived_conformance.rs
+telos-core/tests/core/language/derived_conformance.rs
 existing iteration smoke/corpus filters
 ```
 
@@ -3956,7 +3956,7 @@ No free functions in spec examples.
 
 Final public semantic declarations should be equivalent to:
 
-```phalcom
+```telos
 trait Iterator {
     type Item
 
@@ -4053,7 +4053,7 @@ That proves the real Universe declaration uses the generic rule.
 
 Example:
 
-```phalcom
+```telos
 class OneIter {
     mut _done: Bool
 
@@ -4085,7 +4085,7 @@ class IteratorLawProbe {
 }
 ```
 
-Adapt actual constructor/return syntax to current Phalcom grammar; preserve method-only behavior.
+Adapt actual constructor/return syntax to current Telos grammar; preserve method-only behavior.
 
 ### Test changes required
 
@@ -4119,7 +4119,7 @@ New Universe P4 runtime:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 derived_conformance::universe_iterator_derives_iterable -- --nocapture
 ```
 
@@ -4178,7 +4178,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::derived_conformance -- --nocapture
 ```
 
@@ -4188,7 +4188,7 @@ Also run semantic P4 module once because real Universe source may expose additio
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 ```
 
@@ -4263,7 +4263,7 @@ Required semantic obligations may not be silently `N/A`.
 Targeted searches:
 
 ```sh
-rg -n "Iterator|Iterable" phalcom-semantic/src/generic_evidence.rs phalcom-semantic/src/derived_conformance.rs
+rg -n "Iterator|Iterable" telos-semantic/src/generic_evidence.rs telos-semantic/src/derived_conformance.rs
 ```
 
 Expected:
@@ -4278,7 +4278,7 @@ VM audit:
 
 ```sh
 rg -n "GenericConstraint|DerivedConformanceRule|prove_conformance|AssociatedProjection" \
-  phalcom-core/src/vm phalcom-core/src/typing
+  telos-core/src/vm telos-core/src/typing
 ```
 
 Any hit in VM execution code must be explained; semantic proof logic is forbidden.
@@ -4289,31 +4289,31 @@ Run serially:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::conditional_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_associated_constraints -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 capabilities::generic_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
 incremental::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::derived_conformance -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 language::conditional_conformance -- --nocapture
 ```
 
@@ -4326,11 +4326,11 @@ Run exact legacy iteration smoke selected in T8.
 If P4 touched:
 
 ```text
-phalcom-ast
-phalcom-semantic
-phalcom-type-meta
-phalcom-core
-phalcom-lsp
+telos-ast
+telos-semantic
+telos-type-meta
+telos-core
+telos-lsp
 ```
 
 run `cargo check` only for crates actually touched.
@@ -4339,10 +4339,10 @@ Likely:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core
+cargo check -p telos-ast -p telos-semantic -p telos-core
 ```
 
-Add `phalcom-type-meta` / `phalcom-lsp` only if modified.
+Add `telos-type-meta` / `telos-lsp` only if modified.
 
 #### E. Diff hygiene
 
@@ -4777,7 +4777,7 @@ A passing broad test is not permission to skip missing P4 coverage.
 
 Before implementation begins, confirm this plan satisfies:
 
-- [x] no Phalcom free-function examples;
+- [x] no Telos free-function examples;
 - [x] P4/P5 boundary explicit;
 - [x] trait contract and Iterator theorem separate;
 - [x] `ConformanceTarget` preserved;

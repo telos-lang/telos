@@ -6,7 +6,7 @@
 
 **Architecture:** `StrategyRegistry` owns exact registrations, annotated-provider installation, applied-type decomposition, a deterministic derived-strategy cache, and resolution-path diagnostics. Passive `@arbitrary` and `@strategy(Type)` attributes carry opt-in metadata; private derivation workers inspect constructor parameter metadata, reject unsafe constructors, build constructor strategies, partition sealed variants into terminal and recursive cases, and use the existing `Gen.recursive` size discipline. Derived values continue to consume ordinary `DrawData` choices and use the shared search and shrink kernel.
 
-**Tech Stack:** Typed Phalcom source, passive reflected attributes, constructor/parameter/class reflection, existing strategy combinators, Python source/static verifiers, ZIP/SHA-256 checkpoint tooling.
+**Tech Stack:** Typed Telos source, passive reflected attributes, constructor/parameter/class reflection, existing strategy combinators, Python source/static verifiers, ZIP/SHA-256 checkpoint tooling.
 
 ## Global Constraints
 
@@ -17,7 +17,7 @@
 - Recursive sealed hierarchies require at least one terminal variant and use `Gen.recursive` rather than unbounded eager recursion.
 - Diagnostics preserve the complete nested resolution path.
 - Type annotations remain reflective metadata and do not enforce runtime values or alter dispatch.
-- Runtime behavior is reported as unobserved when no `phalcom` executable is available.
+- Runtime behavior is reported as unobserved when no `telos` executable is available.
 
 ---
 
@@ -25,15 +25,15 @@
 
 **Files:**
 - Create: `scripts/verify_phase10.py`
-- Create: `tests/strategies/derived_data.ph`
-- Create: `tests/strategies/sealed_variants.ph`
-- Create: `tests/strategies/recursive_variants.ph`
-- Create: `tests/strategies/derived_generic_fields.ph`
-- Create: `tests/strategies/resolution_path.ph`
-- Create: `tests/strategies/constrained_constructor.ph`
-- Create: `tests/strategies/annotated_strategy.ph`
-- Create: `tests/strategies/custom_registration_precedence.ph`
-- Create: `tests/property/inferred_domain_models.ph`
+- Create: `tests/strategies/derived_data.telos`
+- Create: `tests/strategies/sealed_variants.telos`
+- Create: `tests/strategies/recursive_variants.telos`
+- Create: `tests/strategies/derived_generic_fields.telos`
+- Create: `tests/strategies/resolution_path.telos`
+- Create: `tests/strategies/constrained_constructor.telos`
+- Create: `tests/strategies/annotated_strategy.telos`
+- Create: `tests/strategies/custom_registration_precedence.telos`
+- Create: `tests/property/inferred_domain_models.telos`
 
 **Interfaces:**
 - Consumes: the Phase 10 TDD sequence in the authoritative package plan.
@@ -45,9 +45,9 @@
 ### Task 2: Derivation metadata and constructor strategies
 
 **Files:**
-- Create: `src/strategies/attributes.ph`
-- Create: `src/strategies/derivation.ph`
-- Modify: `src/core/errors.ph`
+- Create: `src/strategies/attributes.telos`
+- Create: `src/strategies/derivation.telos`
+- Modify: `src/core/errors.telos`
 
 **Interfaces:**
 - Consumes: reflected class attributes, constructors, parameters, contracts, and ordinary strategies.
@@ -61,7 +61,7 @@
 ### Task 3: Registry precedence and nested diagnostics
 
 **Files:**
-- Modify: `src/strategies/registry.ph`
+- Modify: `src/strategies/registry.telos`
 
 **Interfaces:**
 - Consumes: built-in registrations, applied types, annotated providers, derivation workers.
@@ -76,7 +76,7 @@
 ### Task 4: Sealed and recursive derivation
 
 **Files:**
-- Modify: `src/strategies/derivation.ph`
+- Modify: `src/strategies/derivation.telos`
 
 **Interfaces:**
 - Consumes: sealed-root variant metadata and constructor derivation.
@@ -91,23 +91,23 @@
 ### Task 5: Facade, documentation, examples, and checkpoint
 
 **Files:**
-- Modify: `src/hypothesis.ph`
+- Modify: `src/hypothesis.telos`
 - Modify: `docs/inference.md`
 - Create: `docs/design/phase-10-derivation.md`
-- Modify: `examples/derived_data.ph`
-- Modify: `examples/recursive_expression.ph`
+- Modify: `examples/derived_data.telos`
+- Modify: `examples/recursive_expression.telos`
 - Modify: `README.md`
 - Modify: `CHANGELOG.md`
-- Modify: `phalcom.toml`
+- Modify: `telos.toml`
 - Modify: `CHECKPOINT.md`
 - Modify: `TEST-RESULTS.md`
 - Regenerate: `SHA256SUMS`
-- Create: `phalcom-hypothesis-phase-10-derivation.zip`
+- Create: `telos-hypothesis-phase-10-derivation.zip`
 
 **Interfaces:**
 - Produces: public derivation attributes, documented precedence and limitations, executable examples, and a complete independently verifiable Phase 10 archive.
 
 - [x] Run Python byte-compilation and Phase 01–10 verifiers in the working tree.
-- [x] Run the Phalcom gate only when an executable exists; otherwise record runtime behavior as unobserved.
+- [x] Run the Telos gate only when an executable exists; otherwise record runtime behavior as unobserved.
 - [x] Regenerate checksums, build the full archive, extract it cleanly, verify checksums, and rerun all verifiers.
 - [x] Record exact counts, archive SHA-256, and Phase 11 as the next phase.

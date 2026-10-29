@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The module resolution layer sits at the boundary between project identity and concrete source lookup. It turns import syntax into a target source unit using project roots, module paths, and package exposure rules. See [resolver.rs](../../../phalcom-modules/src/resolver.rs).
+The module resolution layer sits at the boundary between project identity and concrete source lookup. It turns import syntax into a target source unit using project roots, module paths, and package exposure rules. See [resolver.rs](../../../telos-modules/src/resolver.rs).
 
 ## Entry point: ModuleResolver
 
@@ -65,7 +65,7 @@ The import root table for each project is precomputed during project resolution 
 
 Example:
 
-```phalcom
+```telos
 import universe::collections::map.    "Import from the built-in universe"
 import my_project::helpers.             "Self-import within current project"
 import other_lib::services::auth.       "Import from a resolved dependency"
@@ -84,7 +84,7 @@ Example:
 
 In module `foo::bar::baz`:
 
-```phalcom
+```telos
 import .:          "Import foo::bar (current package root)"
 import ..::util.   "Import foo::util (sibling of foo::bar)"
 import ..:         "Import foo (parent package)"

@@ -93,7 +93,7 @@ Without this, resource safety and prover assumptions are unstable.
 
 Even one OS thread permits inter-fiber mutation across yield:
 
-```phalcom
+```telos
 let old = shared.value
 await event
 use(shared.value)

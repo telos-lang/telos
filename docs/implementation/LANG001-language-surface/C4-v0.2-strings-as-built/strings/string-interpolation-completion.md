@@ -1,4 +1,4 @@
-# Phalcom String Interpolation Correctness Implementation Specification
+# Telos String Interpolation Correctness Implementation Specification
 
 **Status:** Implementation contract
 **Date:** 2026-07-22
@@ -8,7 +8,7 @@
 
 ## 1. Goal
 
-Make Phalcom string literals and interpolation fully conform to the normative language specification, including:
+Make Telos string literals and interpolation fully conform to the normative language specification, including:
 
 - conventional escape decoding;
 - rejection of physical newlines in ordinary quoted strings;
@@ -22,12 +22,12 @@ Make Phalcom string literals and interpolation fully conform to the normative la
 The motivating regression is:
 
 ```bash
-./target/debug/phalcom -i 'System.print("\\(String.new(")"))")'
+./target/debug/telos -i 'System.print("\\(String.new(")"))")'
 ```
 
-The Phalcom source seen by the front end is:
+The Telos source seen by the front end is:
 
-```phalcom
+```telos
 System.print("\(String.new(")"))")
 ```
 
@@ -59,7 +59,7 @@ Option OI-3A means updating these active surfaces:
 - `../../../../__unstructured__/spec/current/syntax/lexical.md`;
 - `../../../../__unstructured__/spec/current/syntax/expressions.md`, if its interpolation summary needs the new escape/error wording;
 - `../../../../__unstructured__/spec/current/syntax/README.md`, if it indexes the canonical interpolation document; and
-- source comments in `phalcom-ast` that describe the old behavior.
+- source comments in `telos-ast` that describe the old behavior.
 
 Accepted ADRs remain historical records. Do not rewrite their original decision
 text; add an explicit amendment or status note only when an unqualified current
@@ -91,7 +91,7 @@ The implementer MUST use these decisions and MUST NOT reopen them during impleme
 
 The attached code establishes these current defects.
 
-### 3.1 `phalcom-ast/src/lexer.rs`
+### 3.1 `telos-ast/src/lexer.rs`
 
 `Lexer::scan_string` currently:
 
@@ -105,7 +105,7 @@ The attached code establishes these current defects.
 
 `Lexer::skip_trivia` contains independent line-comment and block-comment scanning logic that should be extracted for reuse.
 
-### 3.2 `phalcom-ast/src/token.rs`
+### 3.2 `telos-ast/src/token.rs`
 
 `StringSegment::Expr` currently stores:
 
@@ -122,7 +122,7 @@ It lacks the body end, so an empty or trivia-only interpolation cannot be diagno
 
 Token documentation still describes `String.new` lowering and must be corrected.
 
-### 3.3 `phalcom-ast/src/error.rs`
+### 3.3 `telos-ast/src/error.rs`
 
 `SyntaxErrorKind` lacks:
 
@@ -131,7 +131,7 @@ Token documentation still describes `String.new` lowering and must be corrected.
 - empty string interpolation; and
 - raw newline in a string literal.
 
-### 3.4 `phalcom-ast/src/parser.rs`
+### 3.4 `telos-ast/src/parser.rs`
 
 `push_lex_error` maps every unterminated string-like mode to expected `"`.
 
@@ -149,10 +149,10 @@ Repository-relative paths:
 
 ```text
 Modify:
-  phalcom-ast/src/token.rs
-  phalcom-ast/src/error.rs
-  phalcom-ast/src/lexer.rs
-  phalcom-ast/src/parser.rs
+  telos-ast/src/token.rs
+  telos-ast/src/error.rs
+  telos-ast/src/lexer.rs
+  telos-ast/src/parser.rs
   docs/spec/current/syntax/grammar.md
   docs/spec/current/syntax/lexical.md
   docs/spec/current/string-interpolation.md
@@ -427,7 +427,7 @@ lone CR  => RawNewlineInString(pos..pos + 1)
 Advance through the complete reported sequence before returning the error. This
 rule applies whenever `scan_string` is active, including a nested string inside
 an interpolation. It does not apply to interpolation expression code: ordinary
-Phalcom newline rules continue to govern the body between an interpolation
+Telos newline rules continue to govern the body between an interpolation
 opener and its matching close.
 
 ### 6.4 Required lexer invariants
@@ -552,7 +552,7 @@ fn parse_interp_expr(
 
 The implementation MUST reject:
 
-```phalcom
+```telos
 "\(1; 2)"
 "\(1
   2)"
@@ -562,7 +562,7 @@ The implementation MUST reject:
 
 It MUST accept a block as one expression:
 
-```phalcom
+```telos
 "\({ first(); second() })"
 ```
 
@@ -701,7 +701,7 @@ Each bug fix begins with a failing test. Run the narrow test before the implemen
 
 ## 10. Lexer test requirements
 
-Use raw Rust strings for Phalcom source wherever possible.
+Use raw Rust strings for Telos source wherever possible.
 
 A helper equivalent to the current inline `spans` helper is sufficient:
 
@@ -722,7 +722,7 @@ Add direct error helpers for expected failures.
 
 Required cases:
 
-| Test | Phalcom source | Expected value |
+| Test | Telos source | Expected value |
 |---|---|---|
 | empty | `""` | `""` |
 | quote | `"\""` | `"` |
@@ -762,7 +762,7 @@ escaped newline and carriage-return forms remain valid decoded escapes.
 
 Required cases:
 
-```phalcom
+```telos
 "\(x)"
 "a \(x)"
 "\(x) b"
@@ -784,7 +784,7 @@ Assert:
 
 Required valid cases:
 
-```phalcom
+```telos
 "\(outer(inner(value)))"
 "\((value))"
 "\(String.new(")"))"
@@ -798,7 +798,7 @@ The exact reported regression MUST be included.
 
 Required valid cases:
 
-```phalcom
+```telos
 "\(1 /* ) */ + 2)"
 "\(1 /* ( */ + 2)"
 "\(1 + // )
@@ -814,7 +814,7 @@ Assert the captured source includes comments and newlines exactly as written.
 
 Required:
 
-```phalcom
+```telos
 "\("nested \(value)")"
 "\("left \("inner") right")"
 ```
@@ -862,7 +862,7 @@ property, with UTF-8 inputs and mode-boundary adversaries.
 
 Accept:
 
-```phalcom
+```telos
 "\(x)"
 "\((x))"
 "\(f(a, b))"
@@ -875,7 +875,7 @@ x
 
 Reject:
 
-```phalcom
+```telos
 "\()"
 "\( /* comment only */ )"
 "\(let x = 1)"
@@ -894,7 +894,7 @@ For additional input, assert the range begins at the first trailing token.
 
 Required:
 
-```phalcom
+```telos
 "\(1 +)"
 "\(f(1,))"
 "\(object.)"
@@ -910,7 +910,7 @@ Call the parser with a nonzero base offset.
 
 Required source examples:
 
-```phalcom
+```telos
 "α🙂 \(value)"
 "α \(€)"
 ```
@@ -950,7 +950,7 @@ Required structural tests:
 
 ## 12. Runtime test requirements
 
-Create small Phalcom fixtures inside the existing runtime-test harness.
+Create small Telos fixtures inside the existing runtime-test harness.
 
 Use a trace object, counter, or mutable list to make evaluation observable. Do not infer exactly-once behavior only from final text.
 
@@ -958,7 +958,7 @@ Use a trace object, counter, or mutable list to make evaluation observable. Do n
 
 A test equivalent to:
 
-```phalcom
+```telos
 let trace = List.new()
 
 class Probe {
@@ -998,7 +998,7 @@ trace == [
 ]
 ```
 
-Adapt construction syntax to the landed Phalcom API, but preserve the observable sequence.
+Adapt construction syntax to the landed Telos API, but preserve the observable sequence.
 
 ### 12.2 No literal stringification
 
@@ -1026,7 +1026,7 @@ Define an object whose `toString` getter returns a Number or Bool.
 
 Test both:
 
-```phalcom
+```telos
 "\(bad)"
 "prefix \(bad) suffix"
 ```
@@ -1131,7 +1131,7 @@ raw newline after a completed interpolation segment
 Run:
 
 ```bash
-cargo test -p phalcom-ast string_interpolation -- --nocapture
+cargo test -p telos-ast string_interpolation -- --nocapture
 ```
 
 Expected before fixes: multiple failures demonstrating current behavior.
@@ -1139,7 +1139,7 @@ Expected before fixes: multiple failures demonstrating current behavior.
 Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "test(ast): expose string interpolation correctness gaps"
 ```
 
@@ -1152,7 +1152,7 @@ Update exhaustive matches in `parser.rs`.
 Run:
 
 ```bash
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 Expected: compile succeeds; new failing behavior tests remain.
@@ -1160,7 +1160,7 @@ Expected: compile succeeds; new failing behavior tests remain.
 Commit:
 
 ```bash
-git add phalcom-ast/src/token.rs phalcom-ast/src/error.rs phalcom-ast/src/parser.rs
+git add telos-ast/src/token.rs telos-ast/src/error.rs telos-ast/src/parser.rs
 git commit -m "refactor(ast): model interpolation ranges and errors"
 ```
 
@@ -1171,7 +1171,7 @@ Extract shared comment helpers and retain all existing trivia behavior.
 Run:
 
 ```bash
-cargo test -p phalcom-ast lexer
+cargo test -p telos-ast lexer
 ```
 
 Expected: all pre-existing lexer tests pass.
@@ -1179,7 +1179,7 @@ Expected: all pre-existing lexer tests pass.
 Commit:
 
 ```bash
-git add phalcom-ast/src/lexer.rs
+git add telos-ast/src/lexer.rs
 git commit -m "refactor(ast): share comment scanners across lexer modes"
 ```
 
@@ -1190,8 +1190,8 @@ Implement Sections 6.2 and 6.3.
 Run:
 
 ```bash
-cargo test -p phalcom-ast string_interpolation -- --nocapture
-cargo test -p phalcom-ast lexer
+cargo test -p telos-ast string_interpolation -- --nocapture
+cargo test -p telos-ast lexer
 ```
 
 Expected: lexer-mode and escape tests pass; parser exact-expression tests may still fail.
@@ -1199,7 +1199,7 @@ Expected: lexer-mode and escape tests pass; parser exact-expression tests may st
 Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "fix(ast): scan interpolation with nested lexical modes"
 ```
 
@@ -1210,8 +1210,8 @@ Replace `parse_source(...).statements.next()` with the isolated expression parse
 Run:
 
 ```bash
-cargo test -p phalcom-ast string_interpolation -- --nocapture
-cargo test -p phalcom-ast parser
+cargo test -p telos-ast string_interpolation -- --nocapture
+cargo test -p telos-ast parser
 ```
 
 Expected: empty, trailing-input, malformed-expression, and offset tests pass.
@@ -1219,7 +1219,7 @@ Expected: empty, trailing-input, malformed-expression, and offset tests pass.
 Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "fix(ast): require one expression per interpolation"
 ```
 
@@ -1230,7 +1230,7 @@ Seed the empty accumulator for expression-leading strings and add structural tes
 Run:
 
 ```bash
-cargo test -p phalcom-ast string_interpolation -- --nocapture
+cargo test -p telos-ast string_interpolation -- --nocapture
 ```
 
 Expected: all lexer and parser interpolation tests pass.
@@ -1238,7 +1238,7 @@ Expected: all lexer and parser interpolation tests pass.
 Commit:
 
 ```bash
-git add phalcom-ast
+git add telos-ast
 git commit -m "fix(ast): make interpolation lowering always produce String"
 ```
 
@@ -1249,7 +1249,7 @@ Add runtime tests from Section 12. Inspect and fix runtime/compiler behavior onl
 Run:
 
 ```bash
-cargo test -p phalcom-core string_interpolation -- --nocapture
+cargo test -p telos-core string_interpolation -- --nocapture
 ```
 
 Expected: all order, exactly-once, override, exception, and type tests pass.
@@ -1257,7 +1257,7 @@ Expected: all order, exactly-once, override, exception, and type tests pass.
 Commit:
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "test(core): enforce interpolation runtime semantics"
 ```
 
@@ -1276,7 +1276,7 @@ Run:
 
 ```bash
 rg -n "String\.new\(.*interpol|interpol.*String\.new|Any other `\\\\x` is left verbatim" \
-  docs phalcom-ast/src
+  docs telos-ast/src
 ```
 
 Expected: no stale interpolation contract remains.
@@ -1284,7 +1284,7 @@ Expected: no stale interpolation contract remains.
 Commit:
 
 ```bash
-git add docs phalcom-ast/src
+git add docs telos-ast/src
 git commit -m "docs: specify string interpolation correctness"
 ```
 

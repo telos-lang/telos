@@ -125,7 +125,7 @@ No canonical compiler consumer should need Universe AST merely to recover semant
 Planning rechecked the remote branch directly.
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: perf/universe-characterization
 
 prepared head:
@@ -194,7 +194,7 @@ This must be deleted, not decorated.
 
 ### Core lowering still reads Universe source
 
-`phalcom-core/src/modules/semantic_lowering.rs` currently uses `snapshot.sources` to:
+`telos-core/src/modules/semantic_lowering.rs` currently uses `snapshot.sources` to:
 
 1. detect whether an inherent impl member is a generated delegation;
 2. recover the delegation target field;
@@ -568,34 +568,34 @@ If those are not implemented yet, PATCH2 may develop wire DTOs synthetically but
 ## 3.3 Primary source
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/derived_conformance.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/derived_conformance.rs
 
-phalcom-semantic/src/static_case.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/module_bindings.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_case.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/module_bindings.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_constant_demand.rs
 
-phalcom-semantic/src/artifact/manifest.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/operational.rs
+telos-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/roots.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/operational.rs
 
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-compiler-artifact/src/semantic/operational.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-compiler-artifact/src/semantic/operational.rs
 
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
 ```
 
 Read the exact current test files adjacent to those owners before adding a new test hierarchy.
@@ -2165,13 +2165,13 @@ Eliminate fabricated definitions and canonical AST dependence for generated inhe
 ## Files
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-semantic/src/db/query.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/artifact/roots.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/db/query.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ## Source model changes
@@ -2258,7 +2258,7 @@ Replace lossy trait rows and remove trait-default AST scanning.
 ## Files
 
 ```text
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
 artifact/roots.rs
 artifact/export.rs
 artifact/import.rs
@@ -2327,9 +2327,9 @@ Make user overlay dispatch against imported Universe semantically identical.
 ## Files
 
 ```text
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/impls.rs
 artifact/export.rs
 artifact/import.rs
 artifact/roots.rs
@@ -2412,8 +2412,8 @@ Replace proof-state collapse with exact conformance authority.
 ## Files
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
 artifact/roots.rs
 artifact/export.rs
 artifact/import.rs
@@ -2489,8 +2489,8 @@ Restore generic/derived proof authority and its derived lookup index.
 ## Files
 
 ```text
-phalcom-semantic/src/derived_conformance.rs
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/derived_conformance.rs
+telos-semantic/src/trait_dispatch.rs
 artifact/export.rs
 artifact/import.rs
 artifact/roots.rs
@@ -2534,7 +2534,7 @@ Restore the small but required static-domain primary owner families first.
 ## Files
 
 ```text
-phalcom-semantic/src/static_case.rs
+telos-semantic/src/static_case.rs
 artifact/roots.rs
 artifact/export.rs
 artifact/import.rs
@@ -2564,16 +2564,16 @@ Replace detached operational templates with a real source-independent static com
 ## Files
 
 ```text
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/artifact/operational.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-compiler-artifact/src/semantic/operational.rs
-phalcom-compiler-artifact/src/semantic/world.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/artifact/operational.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/roots.rs
+telos-compiler-artifact/src/semantic/operational.rs
+telos-compiler-artifact/src/semantic/world.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## Subtask T7.1 — Canonical program owner
@@ -2810,7 +2810,7 @@ Persist module-owned checker facts used by user overlays and static checking.
 ## Files
 
 ```text
-phalcom-semantic/src/module_bindings.rs
+telos-semantic/src/module_bindings.rs
 artifact/export.rs
 artifact/import.rs
 artifact/roots.rs
@@ -2948,7 +2948,7 @@ Prove restored authority is actually sufficient for compiler readers.
 ## Files
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 focused core semantic-lowering tests
 ```
 

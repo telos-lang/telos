@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added behavior-accurate documentation to `StringIndex.compare`, `<`, `<=`,
-`>`, and `>=` in `packages/universe/src/scalar/string_index.ph`.
+`>`, and `>=` in `packages/universe/src/scalar/string_index.telos`.
 
 ## Review and evidence
 

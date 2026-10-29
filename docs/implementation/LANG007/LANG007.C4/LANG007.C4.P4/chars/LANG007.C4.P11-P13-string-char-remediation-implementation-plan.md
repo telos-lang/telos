@@ -1,6 +1,6 @@
 # LANG007.C4.P11–P13 — String/Char Remediation and Completion Implementation Plan
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Primary implementation branch:** `codex/lang007-c4-p4-r1-stdlib`  
 **Audited implementation:** `800e179325a4fa0d97e3cd1efa636d09d6fab393`  
 **Audited lifecycle tip:** `51c4d35a6820b334599a3872185fa64d8fab0651`  
@@ -22,7 +22,7 @@ The two principal architectural goals are:
 ```text
 source Pattern
     ↓
-phalcom-semantic resolution
+telos-semantic resolution
     ↓
 PatternResolution + canonical PatternBindingResolution
     ↓
@@ -110,7 +110,7 @@ Preserve INC-6:
 
 ## 1.5 Pattern semantic authority
 
-`phalcom-semantic` is the only source-language pattern-resolution authority.
+`telos-semantic` is the only source-language pattern-resolution authority.
 
 The compiler may consume frozen executable consequences, but it must not independently resolve:
 
@@ -285,14 +285,14 @@ T10–T13 may be developed after T6 is stable, but P11 must not be marked comple
 Primary files:
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/body.rs        # publication path if needed
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/body.rs        # publication path if needed
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Relevant existing symbols:
@@ -312,7 +312,7 @@ CheckingContext.match_resolutions
 Primary file:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Relevant existing symbols:
@@ -334,11 +334,11 @@ ForIterationLoweringSpec
 Primary files:
 
 ```text
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/match_expr.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/match_expr.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Legacy symbols to retire from executable refutable contexts:
@@ -357,24 +357,24 @@ Do not necessarily delete declaration-destructuring helpers that remain valid fo
 Primary files already present:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
 
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/coverage/domain.rs
-phalcom-semantic/src/checker/coverage/usefulness.rs
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/coverage/domain.rs
+telos-semantic/src/checker/coverage/usefulness.rs
+telos-semantic/src/match_semantics.rs
 
-phalcom-core/src/value/repr.rs
-phalcom-core/src/primitive/char.rs
-phalcom-core/core/universe/src/scalar/char.ph
-phalcom-core/src/universe/core_classes.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
+telos-core/src/value/repr.rs
+telos-core/src/primitive/char.rs
+telos-core/core/universe/src/scalar/char.telos
+telos-core/src/universe/core_classes.rs
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
 ```
 
 ## String implementation
@@ -382,21 +382,21 @@ phalcom-native-surface/src/generated.rs
 Primary files:
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/src/primitive/string.rs
-phalcom-core/src/primitive/int.rs          # canonical Int extraction helper
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
+telos-core/core/universe/src/scalar/string.telos
+telos-core/src/primitive/string.rs
+telos-core/src/primitive/int.rs          # canonical Int extraction helper
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
 ```
 
 Tests likely belong under:
 
 ```text
-phalcom-ast/tests/
-phalcom-semantic/tests/semantic/
-phalcom-core/tests/core/language/
-phalcom-core/tests/fixtures/language/
-phalcom-core/tests/core/modules/
+telos-ast/tests/
+telos-semantic/tests/semantic/
+telos-core/tests/core/language/
+telos-core/tests/fixtures/language/
+telos-core/tests/core/modules/
 ```
 
 Use existing repository test organization rather than inventing a parallel test harness.
@@ -445,7 +445,7 @@ git log --oneline --left-right HEAD...origin/stdlib-random-math
 ```bash
 rg -n \
   'PatternResolution|PatternBindingResolution|resolve_pattern|ExecutablePattern|PatternExecutionFrame|MatchLoweringSpec|declare_pattern_locals|emit_pattern_match_tests|commit_pattern_bindings|rawByteAt|leadByteLen|StringCodePointSequence' \
-  phalcom-semantic phalcom-core
+  telos-semantic telos-core
 ```
 
 - [ ] Confirm the pinned toolchain:
@@ -551,18 +551,18 @@ Do not key solely by pattern text or name.
 Modify:
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/body.rs or publication owner
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/body.rs or publication owner
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Potential tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/adts/matching/
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 ## Steps
@@ -649,15 +649,15 @@ It does not publish formal pattern resolution for:
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/pattern.rs        # helper exposure only if needed
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/pattern.rs        # helper exposure only if needed
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/
-phalcom-semantic/tests/semantic/control/       # use existing location
+telos-semantic/tests/semantic/adts/matching/
+telos-semantic/tests/semantic/control/       # use existing location
 ```
 
 ## Steps
@@ -731,15 +731,15 @@ The final stable pass is authoritative.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/pattern.rs        # helper exposure if needed
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/pattern.rs        # helper exposure if needed
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/control/
-phalcom-semantic/tests/semantic/adts/matching/
+telos-semantic/tests/semantic/control/
+telos-semantic/tests/semantic/adts/matching/
 ```
 
 ## Steps
@@ -808,9 +808,9 @@ The semantic product describes how to execute the pattern; it does not change th
 Modify:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/analysis.rs/context.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/analysis.rs/context.rs
 ```
 
 Potentially extend existing iteration resolution types only if doing so avoids duplicate source keys.
@@ -936,15 +936,15 @@ Prefer the unified `LoweringSite` approach because the repository already uses i
 Modify:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/mod.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/mod.rs
 ```
 
 Tests:
 
 ```text
-phalcom-core/tests/core/language/compiler/lowering.rs
-phalcom-core/tests/core/language/compiler/lowering_scenarios.rs
+telos-core/tests/core/language/compiler/lowering.rs
+telos-core/tests/core/language/compiler/lowering_scenarios.rs
 ```
 
 ## Steps
@@ -989,7 +989,7 @@ bindings = [x]
 
 ## Existing correct machinery to reuse
 
-`phalcom-core/src/compiler/lib/patterns.rs` already contains:
+`telos-core/src/compiler/lib/patterns.rs` already contains:
 
 ```text
 PatternExecutionFrame
@@ -1018,17 +1018,17 @@ The most important rule:
 Modify:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Potential tests:
 
 ```text
-phalcom-core/tests/core/language/compiler/
-phalcom-core/tests/fixtures/language/patterns/
+telos-core/tests/core/language/compiler/
+telos-core/tests/fixtures/language/patterns/
 ```
 
 ## Step 6.1 — Add compiler lookup helper
@@ -1141,7 +1141,7 @@ body
 After migration:
 
 ```bash
-rg -n 'declare_pattern_locals|emit_pattern_match_tests|commit_pattern_bindings' phalcom-core/src/compiler
+rg -n 'declare_pattern_locals|emit_pattern_match_tests|commit_pattern_bindings' telos-core/src/compiler
 ```
 
 Expected remaining uses should be zero for:
@@ -1229,14 +1229,14 @@ and project_match_resolution succeeded.
 Modify:
 
 ```text
-phalcom-core/src/compiler/lib/match_expr.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/match_expr.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Tests:
 
 ```text
-phalcom-core/tests/core/language/compiler/lowering_scenarios.rs
+telos-core/tests/core/language/compiler/lowering_scenarios.rs
 ```
 
 ## Steps
@@ -1328,15 +1328,15 @@ Do not accidentally make all future variant patterns legal in declaration bindin
 Modify:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/pattern.rs or a validation helper
-phalcom-semantic/src/diagnostic.rs / diagnostic code owner if a new code is needed
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/pattern.rs or a validation helper
+telos-semantic/src/diagnostic.rs / diagnostic code owner if a new code is needed
 ```
 
 Compiler:
 
 ```text
-phalcom-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/patterns.rs
 ```
 
 may retain an internal assertion/guard.
@@ -1442,7 +1442,7 @@ Assert exact `LexicalError` variant and range.
 ### Files
 
 ```text
-phalcom-ast/tests/lexer.rs
+telos-ast/tests/lexer.rs
 ```
 
 ---
@@ -1476,7 +1476,7 @@ Or-pattern:
 ### Files
 
 ```text
-phalcom-ast/tests/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 ---
@@ -1702,10 +1702,10 @@ internal native rawByteAt(_ index: Int) -> Option<Int>
 Update:
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/src/primitive/string.rs
-phalcom-native-meta/src/universe.rs        # generated/metadata owner as applicable
-phalcom-native-surface/src/generated.rs    # regenerate, do not hand-edit final form
+telos-core/core/universe/src/scalar/string.telos
+telos-core/src/primitive/string.rs
+telos-native-meta/src/universe.rs        # generated/metadata owner as applicable
+telos-native-surface/src/generated.rs    # regenerate, do not hand-edit final form
 ```
 
 Native macro:
@@ -2052,7 +2052,7 @@ Do this after T10–T12 establish the correct primitive types.
 ## Primary file
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
+telos-core/core/universe/src/scalar/string.telos
 ```
 
 Potential supporting collection typings as required.
@@ -2110,7 +2110,7 @@ If `String * count` remains Number-typed historically, document it and defer bro
 Remove the obsolete `REVIEW: BLOCKING ISSUES` header in:
 
 ```text
-phalcom-core/src/primitive/string.rs
+telos-core/src/primitive/string.rs
 ```
 
 and stale fixture comments.
@@ -2159,10 +2159,10 @@ Do not manually merge final generated native-surface records.
 ## Files likely overlapping
 
 ```text
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/primitive/mod.rs
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/...follow-on-plan.md
 ```
@@ -2198,14 +2198,14 @@ Exact package/test names should follow current workspace structure.
 ### AST
 
 ```bash
-cargo test -p phalcom-ast character -- --nocapture
-cargo test -p phalcom-ast char -- --nocapture
+cargo test -p telos-ast character -- --nocapture
+cargo test -p telos-ast char -- --nocapture
 ```
 
 Then full crate if affordable:
 
 ```bash
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 ### Semantic
@@ -2223,7 +2223,7 @@ incremental fingerprint tests
 Then:
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 and the directly affected semantic test target(s).
@@ -2248,7 +2248,7 @@ native surface parity
 Then:
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 ```
 
 ### Generated/native metadata
@@ -2743,37 +2743,37 @@ This is a planning map, not a mandate to touch every file.
 ## Strongly expected
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/db/fingerprint.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/match_expr.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/match_expr.rs
+telos-core/src/compiler/lib/error.rs
 
-phalcom-core/src/primitive/string.rs
-phalcom-core/core/universe/src/scalar/string.ph
+telos-core/src/primitive/string.rs
+telos-core/core/universe/src/scalar/string.telos
 
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/parser.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/parser.rs
 ```
 
 ## Likely test/generated/lifecycle changes
 
 ```text
-phalcom-semantic/tests/semantic/...
-phalcom-core/tests/core/language/...
-phalcom-core/tests/fixtures/language/...
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface/src/generated.rs
+telos-semantic/tests/semantic/...
+telos-core/tests/core/language/...
+telos-core/tests/fixtures/language/...
+telos-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
 
 docs/specs/objects/characters.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
@@ -2917,6 +2917,6 @@ P11 completion must not imply P12/P13 completion.
 
 This implementation effort is successful when the following architectural statement is true in the repository:
 
-> Every executable pattern with semantic meaning is resolved once in `phalcom-semantic`, projected into one backend `ExecutablePattern` representation, and executed through staged atomic binding; the compiler never reconstructs or-pattern binding identity or match exhaustiveness from syntax. Char remains a distinct immediate Unicode scalar with complete evidence-backed tests. String remains valid UTF-8 and exposes a typed byte-boundary-to-Char bridge whose character iteration yields Char rather than Int. Native String contracts agree with Telos's arbitrary-precision Int and static type system, and all generated native surfaces are recreated from the reconciled authored sources.
+> Every executable pattern with semantic meaning is resolved once in `telos-semantic`, projected into one backend `ExecutablePattern` representation, and executed through staged atomic binding; the compiler never reconstructs or-pattern binding identity or match exhaustiveness from syntax. Char remains a distinct immediate Unicode scalar with complete evidence-backed tests. String remains valid UTF-8 and exposes a typed byte-boundary-to-Char bridge whose character iteration yields Char rather than Int. Native String contracts agree with Telos's arbitrary-precision Int and static type system, and all generated native surfaces are recreated from the reconciled authored sources.
 
 That is the target state the implementation plan should deliver.

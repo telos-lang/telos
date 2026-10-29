@@ -1,185 +1,185 @@
 # Current shadow module map
 
-This is an inventory of the current shadow source layout. Module paths are derived from `src/` paths (`package.ph` is the containing package module); the initial legacy owners are retained in `identity-migration.md`. The scanner includes every unindented top-level declaration line matching zero or more `intrinsic`, `native`, `primitive`, or `type` prefixes followed by one of `data`, `enum`, `class`, `trait`, or `type`, then an identifier. It therefore includes intrinsic aliases/data facades such as `Unit`, `RecordFields`, `Record`, `EmptyRecord`, `TypePack`, `Tuple`, and structural declarations. It separately includes top-level `let`, `let mut`, `const`, `fn`, and `def` names. It does not parse Telos syntax, enumerate nested declarations/variants/members, infer generated declarations, or prove semantic identity. The S4 test-only validator parses every shadow `.ph` source and builds unlinked interfaces; it does not typecheck bodies or validate runtime initialization.
+This is an inventory of the current shadow source layout. Module paths are derived from `src/` paths (`.telos` is the containing package module); the initial legacy owners are retained in `identity-migration.md`. The scanner includes every unindented top-level declaration line matching zero or more `intrinsic`, `native`, `primitive`, or `type` prefixes followed by one of `data`, `enum`, `class`, `trait`, or `type`, then an identifier. It therefore includes intrinsic aliases/data facades such as `Unit`, `RecordFields`, `Record`, `EmptyRecord`, `TypePack`, `Tuple`, and structural declarations. It separately includes top-level `let`, `let mut`, `const`, `fn`, and `def` names. It does not parse Telos syntax, enumerate nested declarations/variants/members, infer generated declarations, or prove semantic identity. The S4 test-only validator parses every shadow `.telos` source and builds unlinked interfaces; it does not typecheck bodies or validate runtime initialization.
 
 Recognized top-level type-like declarations: **364**. Recognized top-level value declarations: **77**.
 
 | Current shadow module | Source file | Top-level type-like declarations | Top-level values |
 |---|---|---|---|
-| `universe.callable.closure` | `callable/closure.ph` | `Closure` | — |
-| `universe.callable.family` | `callable/family.ph` | `Family`, `MethodFamily`, `BoundMethodFamily` | — |
-| `universe.callable.function` | `callable/function.ph` | `Function` | — |
-| `universe.callable.method` | `callable/method.ph` | `Method`, `BoundMethod` | — |
-| `universe.callable` | `callable/package.ph` | — | — |
-| `universe.collections.array` | `collections/array.ph` | `Array`, `ArrayIterator` | — |
-| `universe.collections.bag` | `collections/bag.ph` | `Bag`, `BagIterator` | — |
-| `universe.collections.bijection` | `collections/bijection.ph` | `Bijection`, `BijectionIterator` | — |
-| `universe.collections.buffer` | `collections/buffer.ph` | `Buffer`, `BufferIterator` | — |
-| `universe.collections.bytes` | `collections/bytes.ph` | `Bytes`, `BytesIterator`, `OpenMode`, `Path`, `Resource`, `UnflushedError`, `ConcurrentOperationError`, `StreamProtocolError`, `WriteZeroError`, `BytesReader`, `BytesWriter`, `BufferedWriter`, `BufferedReader` | — |
-| `universe.collections.collection` | `collections/collection.ph` | `Collection` | — |
-| `universe.collections.indexed_dict` | `collections/indexed_dict.ph` | `IndexedDict`, `IndexedDictIterator` | — |
-| `universe.collections.interval` | `collections/interval.ph` | `Bound`, `Interval` | — |
-| `universe.collections.iteration` | `collections/iteration/package.ph` | `Iterator`, `Iterable`, `MappedIterator`, `FilterIterator`, `FilterMapIterator`, `FlatMapIterator`, `FlattenIterator`, `ChainIterator`, `SkipIterator`, `SkipWhileIterator`, `TakeIterator`, `TakeWhileIterator`, `MapWhileIterator`, `InspectIterator`, `StrictZipIterator`, `IndexedIterator` | — |
-| `universe.collections.list` | `collections/list.ph` | `List`, `ListIterator` | — |
-| `universe.collections.map` | `collections/map.ph` | `Map`, `MapIterator`, `MapKeysView`, `MapValuesView`, `Entry`, `MapEntriesView`, `MapKeysIterator`, `MapValuesIterator`, `MapEntriesIterator` | — |
-| `universe.collections.mutable_bag` | `collections/mutable_bag.ph` | `MutableBag`, `MutableBagIterator`, `MutableBagEntriesView`, `MutableBagEntriesIterator` | — |
-| `universe.collections.ordered_set` | `collections/ordered_set.ph` | `OrderedSet`, `OrderedSetIterator` | — |
-| `universe.collections.pack` | `collections/pack.ph` | `Pack`, `PositionalPack`, `LabeledPack`, `CompletePack`, `PositionalPackView`, `LabeledPackView`, `PositionalTypePackView`, `LabeledTypePackView` | — |
-| `universe.collections` | `collections/package.ph` | — | — |
-| `universe.collections.range` | `collections/range.ph` | `Range`, `RangeIterator` | — |
-| `universe.collections.range_map` | `collections/range_map.ph` | `RangeMapNode`, `RangeMap`, `RangeMapIterator` | — |
-| `universe.collections.record` | `collections/record.ph` | `RecordFields`, `FieldKey`, `Record`, `EmptyRecord` | — |
-| `universe.collections.set` | `collections/set.ph` | `Set`, `SetIterator` | — |
-| `universe.collections.slice` | `collections/slice.ph` | `Slice`, `SliceIterator` | — |
-| `universe.collections.tuple` | `collections/tuple.ph` | `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `Tuple`, `TupleIterator`, `TupleZipIterator`, `TupleZipView` | — |
-| `universe.collections.vector` | `collections/vector.ph` | `Vector`, `VectorIterator` | — |
-| `universe.concurrency.backoff` | `concurrency/backoff.ph` | `Backoff` | — |
-| `universe.concurrency.completion_source` | `concurrency/completion_source.ph` | `CompletionSource` | — |
-| `universe.concurrency.fiber` | `concurrency/fiber.ph` | `System`, `Fiber`, `FutureSubscription`, `Future` | — |
-| `universe.concurrency` | `concurrency/package.ph` | — | — |
-| `universe.diagnostics.tracer` | `diagnostics/tracer.ph` | `Tracer` | — |
-| `universe.diagnostics` | `diagnostics/package.ph` | — | — |
-| `universe.errors.argument` | `errors/argument.ph` | `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, `DuplicateKeyError`, `BijectionConflictError`, `InvalidIntervalError`, `RangeOverlapError` | — |
-| `universe.features.off_behavior` | `features/off_behavior.ph` | `OffBehavior` | — |
-| `universe.features` | `features/package.ph` | — | — |
-| `universe.errors.contracts` | `errors/contracts.ph` | `PreconditionError`, `PostconditionError`, `InvariantError` | — |
-| `universe.errors.error` | `errors/error.ph` | `Error`, `MessageNotUnderstood`, `CannotYieldAcrossNativeFrame`, `UseAfterCloseError`, `UnwrapError`, `TimeoutError` | — |
-| `universe.errors.indexing` | `errors/indexing.ph` | — | — |
-| `universe.errors.iteration` | `errors/iteration.ph` | `ZipLengthMismatchError` | — |
-| `universe.errors` | `errors/package.ph` | — | — |
-| `universe.errors.unimplemented` | `errors/unimplemented.ph` | `Unimplemented` | — |
-| `universe.errors.unsupported` | `errors/unsupported.ph` | `Unsupported` | `unsupported` |
-| `universe.fs` | `fs/package.ph` | — | — |
-| `universe.functional.algebra` | `functional/algebra.ph` | `Semigroup`, `Monoid`, `Additive`, `Multiplicative`, `AllTrue`, `AnyTrue`, `First`, `Last`, `Dual`, `Endo` | — |
-| `universe.functional.arrow` | `functional/arrow.ph` | `Profunctor`, `Arrow`, `ArrowContext` | — |
-| `universe.functional.chain` | `functional/chain.ph` | `Chain`, `Partition`, `ChainIterator`, `NonEmpty` | — |
-| `universe.functional.effects` | `functional/effects.ph` | `Effects` | — |
-| `universe.functional.either` | `functional/either.ph` | `Either` | — |
-| `universe.functional.fold` | `functional/fold.ph` | `Fold`, `FoldFactory` | — |
-| `universe.functional.folds` | `functional/folds.ph` | `Folds` | — |
-| `universe.functional.higher_kinded` | `functional/higher_kinded.ph` | `Functor`, `Applicative`, `Monad`, `Identity`, `IdentityContext`, `OptionContext`, `ChainContext`, `NonEmptyContext` | — |
-| `universe.functional.journal` | `functional/journal.ph` | `Journal` | — |
-| `universe.functional.lens` | `functional/lens.ph` | `Lens` | — |
-| `universe.functional.optics` | `functional/optics.ph` | `Iso`, `Optional`, `Prism` | — |
-| `universe.functional` | `functional/package.ph` | — | — |
-| `universe.functional.reader` | `functional/reader.ph` | `Reader` | — |
-| `universe.functional.reader_result` | `functional/reader_result.ph` | `ReaderResult` | — |
-| `universe.functional.state` | `functional/state.ph` | `StateStep`, `State` | — |
-| `universe.functional.state_result` | `functional/state_result.ph` | `StateResult` | — |
-| `universe.functional.validation` | `functional/validation.ph` | `Validation` | — |
-| `universe.functional.writer` | `functional/writer.ph` | `Writer` | — |
-| `universe.io` | `io/package.ph` | — | — |
-| `universe.json` | `json/package.ph` | — | `parse`, `stringify` |
-| `universe.math.complex.kernel` | `math/complex/kernel.ph` | `ComplexMathKernel` | — |
-| `universe.math.complex` | `math/complex/package.ph` | — | `sqrt`, `exp`, `log`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `powInt`, `pow` |
-| `universe.math.float_kernel` | `math/float_kernel.ph` | `FloatMathKernel`, `FloatAngleHelpers` | — |
-| `universe.math.integer` | `math/integer.ph` | `IntegerMath` | — |
-| `universe.math.numerical_errors` | `math/numerical_errors.ph` | `NumericalRangeError`, `NumericalEvaluationError` | — |
-| `universe.math` | `math/package.ph` | — | `pi`, `tau`, `e`, `ln2`, `ln10`, `sqrt2`, `sqrt`, `cbrt`, `exp`, `exp2`, `expm1`, `ln`, `ln1p`, `log`, `log2`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `degrees`, `radians`, `logSumExp`, `sum`, `mean`, `meanOption`, `logAddExp`, `log1mexp`, `factorial`, `choose`, `fallingFactorial`, `risingFactorial`, `gcd`, `lcm`, `isqrt` |
-| `universe.math.reduction` | `math/reduction.ph` | `FloatReduction` | — |
-| `universe.net` | `net/package.ph` | — | — |
-| `universe.numbers.algebra` | `numbers/algebra.ph` | `I`, `J`, `K`, `Basis`, `RealEmbeddable`, `BasisRealizable` | `i`, `j`, `k` |
-| `universe.numbers.capabilities` | `numbers/capabilities.ph` | `Addable`, `Subtractable`, `Multipliable`, `Negatable`, `IntegerPower`, `Zero`, `One` | — |
-| `universe.numbers.complex` | `numbers/complex.ph` | `Complex`, `ComplexDivision` | — |
-| `universe.numbers.float_complex` | `numbers/float_complex.ph` | `FloatComplex` | — |
-| `universe.numbers` | `numbers/package.ph` | — | — |
-| `universe.numbers.quaternion` | `numbers/quaternion.ph` | `Quaternion` | — |
-| `universe.numbers.rational` | `numbers/rational.ph` | `Rational` | — |
-| `universe.object.behavior` | `object/behavior.ph` | `Behavior` | — |
-| `universe.object.class` | `object/class.ph` | `Class` | — |
-| `universe.object.ellipsis` | `object/ellipsis.ph` | `Ellipsis` | `ellipsis` |
-| `universe.object.metaclass` | `object/metaclass.ph` | `Metaclass` | — |
-| `universe.object.object` | `object/object.ph` | `Object` | — |
-| `universe.object.ordering` | `object/ordering.ph` | `Ordering` | — |
-| `universe.object` | `object/package.ph` | — | — |
-| `universe.option` | `option.ph` | `Option` | — |
-| `universe` | `package.ph` | — | — |
-| `universe.path` | `path/package.ph` | — | — |
-| `universe.process` | `process/package.ph` | — | — |
-| `universe.random.bernoulli` | `random/bernoulli.ph` | `Bernoulli` | — |
-| `universe.random.distribution` | `random/distribution.ph` | `Distribution` | — |
-| `universe.random.generator` | `random/generator.ph` | `Generator` | — |
-| `universe.random` | `random/package.ph` | — | — |
-| `universe.random.secure` | `random/secure.ph` | `EntropyError`, `SecureRandom` | — |
-| `universe.random.uniform_int` | `random/uniform_int.ph` | `UniformInt` | — |
-| `universe.random.xoshiro256pp` | `random/xoshiro256pp.ph` | `Xoshiro256PlusPlus` | `WORD_MODULUS`, `WORD_MASK`, `GAMMA`, `MUL1`, `MUL2` |
-| `universe.result` | `result.ph` | `Result` | — |
-| `universe.reflection.attribute` | `reflection/attribute.ph` | `Attribute` | — |
-| `universe.reflection.child-module-table` | `reflection/child-module-table.ph` | `ChildModuleTable` | — |
-| `universe.reflection.export-kind` | `reflection/export-kind.ph` | `ExportKind` | — |
-| `universe.reflection.export-table` | `reflection/export-table.ph` | `ExportTable` | — |
-| `universe.reflection.export` | `reflection/export.ph` | `Export` | — |
-| `universe.reflection.implementation` | `reflection/implementation.ph` | — | — |
-| `universe.reflection.message` | `reflection/message.ph` | `Message` | — |
-| `universe.reflection.module-dependency` | `reflection/module-dependency.ph` | `ModuleDependency` | — |
-| `universe.reflection.module-identity` | `reflection/module-identity.ph` | `ModuleIdentity` | — |
-| `universe.reflection.module` | `reflection/module.ph` | `Module` | — |
-| `universe.reflection.package-author` | `reflection/package-author.ph` | `PackageAuthor` | — |
-| `universe.reflection.package-identity` | `reflection/package-identity.ph` | `PackageIdentity` | — |
-| `universe.reflection.package-info` | `reflection/package-info.ph` | `PackageInfo` | — |
-| `universe.reflection.package-object` | `reflection/package-object.ph` | `Package` | — |
-| `universe.reflection.package-requirement` | `reflection/package-requirement.ph` | `PackageRequirement` | — |
-| `universe.reflection` | `reflection/package.ph` | — | — |
-| `universe.reflection.project-identity` | `reflection/project-identity.ph` | `ProjectIdentity` | — |
-| `universe.reflection.project-manifest` | `reflection/project-manifest.ph` | `ProjectManifest` | — |
-| `universe.reflection.project` | `reflection/project.ph` | `Project` | — |
-| `universe.reflection.resolved-project-dependency` | `reflection/resolved-project-dependency.ph` | `ResolvedProjectDependency` | — |
-| `universe.reflection.selector` | `reflection/selector.ph` | `Selector`, `SelectorPattern` | — |
-| `universe.reflection.structural` | `reflection/structural.ph` | `Product`, `OrderedProduct`, `UnorderedProduct`, `ProductKind`, `ProductShape`, `OrderedTail`, `PositionalTail`, `LabeledTail`, `OrderedShape`, `Presence`, `FieldInfo`, `ProductField`, `FixedFields`, `UnorderedTail`, `UnorderedShape`, `FieldLookup`, `UnorderedShapeView`, `Sum`, `Variant`, `Variants`, `VariantNames` | — |
-| `universe.reflection.typing.context` | `reflection/typing/context.ph` | `TypingContext`, `Typing` | — |
-| `universe.reflection.typing.evidence` | `reflection/typing/evidence.ph` | `RelationEvidence`, `RelationFailure`, `DynamicBoundary`, `ReflectionCapability` | — |
-| `universe.reflection.typing.generic-signature` | `reflection/typing/generic-signature.ph` | `GenericSignature`, `GenericConstraint` | — |
-| `universe.reflection.typing.kind` | `reflection/typing/kind.ph` | `KindDescriptor`, `AtomicKind`, `FunctionKind`, `Type` | — |
-| `universe.reflection.typing` | `reflection/typing/package.ph` | — | — |
-| `universe.reflection.typing.result` | `reflection/typing/result.ph` | `TypingResult`, `TypingKnown`, `TypingUnknown`, `TypingInvalid`, `TypingUnavailable`, `TypingCancelled`, `TypingBudgetExceeded`, `TypingInternalFailure`, `TypeRelationResult`, `RelationSatisfied`, `RelationRejected`, `RelationDynamicBoundary`, `RelationBlocked`, `RelationCancelled`, `RelationBudgetExceeded`, `RelationInternalFailure`, `MemberLookupResult`, `MemberFound`, `MemberMissing`, `MemberDynamicBoundary`, `MemberBlocked`, `MemberCancelled`, `MemberBudgetExceeded`, `MemberInternalFailure` | — |
-| `universe.reflection.typing.signature` | `reflection/typing/signature.ph` | `CallableSignature`, `CallableParameter`, `FieldSignature` | — |
-| `universe.reflection.typing.type-descriptor` | `reflection/typing/type-descriptor.ph` | `TypeDescriptor`, `AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType` | — |
-| `universe.reflection.typing.type-parameter` | `reflection/typing/type-parameter.ph` | `TypeParameter` | — |
-| `universe.reflection.typing.type-use` | `reflection/typing/type-use.ph` | `TypeUse` | — |
-| `universe.reflection.uri` | `reflection/uri.ph` | `Uri` | — |
-| `universe.regex` | `regex/package.ph` | — | — |
-| `universe.scalar.bool` | `scalar/bool.ph` | `Bool`, `True`, `False` | — |
-| `universe.scalar.char` | `scalar/char.ph` | `Char` | — |
-| `universe.scalar.float` | `scalar/float.ph` | `Float` | — |
-| `universe.scalar.int` | `scalar/int.ph` | `Int` | — |
-| `universe.scalar.nil` | `scalar/nil.ph` | `Nil` | — |
-| `universe.scalar.number` | `scalar/number.ph` | `Number` | — |
-| `universe.scalar` | `scalar/package.ph` | — | — |
-| `universe.scalar.string` | `scalar/string.ph` | `String`, `StringChars`, `StringCharIterator`, `StringByteSequence`, `StringByteIterator`, `StringCodePointSequence`, `StringCodePointIterator` | — |
-| `universe.scalar.string_index` | `scalar/string_index.ph` | `StringIndex` | — |
-| `universe.scalar.symbol` | `scalar/symbol.ph` | `Symbol` | — |
-| `universe.scalar.unit` | `scalar/unit.ph` | `Unit` | — |
-| `universe.testing` | `testing/package.ph` | — | — |
-| `universe.text.builder` | `text/builder.ph` | `StringBuilder` | — |
-| `universe.text.cursor` | `text/cursor.ph` | `TextCursor` | — |
-| `universe.text.errors` | `text/errors.ph` | `Utf8Error`, `IntParseError`, `FloatParseError`, `BoolParseError` | — |
-| `universe.text.line_map` | `text/line_map.ph` | `SourceLocation`, `LineMap` | — |
-| `universe.text.lines` | `text/lines.ph` | — | — |
-| `universe.text` | `text/package.ph` | — | — |
-| `universe.text.patterns` | `text/patterns.ph` | `TextPattern` | — |
-| `universe.text.split` | `text/split.ph` | — | — |
-| `universe.text.substring` | `text/substring.ph` | `Substring`, `SubstringChars`, `SubstringCharIterator`, `SubstringBytes`, `SubstringByteIterator`, `Split`, `SplitIterator`, `SplitWhitespace`, `SplitWhitespaceIterator`, `Lines`, `LinesIterator` | — |
-| `universe.text.traits` | `text/traits.ph` | `Text` | — |
-| `universe.text.writer` | `text/writer.ph` | `TextWriter` | — |
-| `universe.time.calendar.date` | `time/calendar/date.ph` | `DateOverflow`, `Date` | — |
-| `universe.time.calendar.datetime` | `time/calendar/datetime.ph` | `DateTime`, `LocalTimeDisambiguation`, `ZonedDateTime`, `LocalTimeResolution` | — |
-| `universe.time.calendar.month` | `time/calendar/month.ph` | `Gregorian`, `Month` | — |
-| `universe.time.calendar` | `time/calendar/package.ph` | — | — |
-| `universe.time.calendar.partial` | `time/calendar/partial.ph` | `YearMonth`, `MonthDay` | — |
-| `universe.time.calendar.period` | `time/calendar/period.ph` | `Period` | — |
-| `universe.time.calendar.time` | `time/calendar/time.ph` | `Time` | — |
-| `universe.time.calendar.weekday` | `time/calendar/weekday.ph` | `Weekday` | — |
-| `universe.time.clock` | `time/clock.ph` | `Instant`, `Clock`, `SystemClock` | — |
-| `universe.time.duration` | `time/duration.ph` | `Duration`, `Measurement` | — |
-| `universe.time.offset` | `time/offset.ph` | `UtcOffset` | — |
-| `universe.time` | `time/package.ph` | — | `clock` |
-| `universe.time.resolution` | `time/resolution.ph` | — | — |
-| `universe.time.testing.clocks` | `time/testing/clocks.ph` | `ManualClock`, `ManualWallClock` | — |
-| `universe.time.testing` | `time/testing/package.ph` | — | — |
-| `universe.time.timestamp` | `time/timestamp.ph` | `WallClock`, `SystemWallClock`, `Timestamp` | `wallClock` |
-| `universe.time.timezone` | `time/timezone.ph` | `TimeZone` | — |
-| `universe.time.zone_transition` | `time/zone_transition.ph` | `ZoneTransition` | — |
-| `universe.time.zoned` | `time/zoned.ph` | — | — |
+| `universe.callable.closure` | `callable/closure.telos` | `Closure` | — |
+| `universe.callable.family` | `callable/family.telos` | `Family`, `MethodFamily`, `BoundMethodFamily` | — |
+| `universe.callable.function` | `callable/function.telos` | `Function` | — |
+| `universe.callable.method` | `callable/method.telos` | `Method`, `BoundMethod` | — |
+| `universe.callable` | `callable/.telos` | — | — |
+| `universe.collections.array` | `collections/array.telos` | `Array`, `ArrayIterator` | — |
+| `universe.collections.bag` | `collections/bag.telos` | `Bag`, `BagIterator` | — |
+| `universe.collections.bijection` | `collections/bijection.telos` | `Bijection`, `BijectionIterator` | — |
+| `universe.collections.buffer` | `collections/buffer.telos` | `Buffer`, `BufferIterator` | — |
+| `universe.collections.bytes` | `collections/bytes.telos` | `Bytes`, `BytesIterator`, `OpenMode`, `Path`, `Resource`, `UnflushedError`, `ConcurrentOperationError`, `StreamProtocolError`, `WriteZeroError`, `BytesReader`, `BytesWriter`, `BufferedWriter`, `BufferedReader` | — |
+| `universe.collections.collection` | `collections/collection.telos` | `Collection` | — |
+| `universe.collections.indexed_dict` | `collections/indexed_dict.telos` | `IndexedDict`, `IndexedDictIterator` | — |
+| `universe.collections.interval` | `collections/interval.telos` | `Bound`, `Interval` | — |
+| `universe.collections.iteration` | `collections/iteration/.telos` | `Iterator`, `Iterable`, `MappedIterator`, `FilterIterator`, `FilterMapIterator`, `FlatMapIterator`, `FlattenIterator`, `ChainIterator`, `SkipIterator`, `SkipWhileIterator`, `TakeIterator`, `TakeWhileIterator`, `MapWhileIterator`, `InspectIterator`, `StrictZipIterator`, `IndexedIterator` | — |
+| `universe.collections.list` | `collections/list.telos` | `List`, `ListIterator` | — |
+| `universe.collections.map` | `collections/map.telos` | `Map`, `MapIterator`, `MapKeysView`, `MapValuesView`, `Entry`, `MapEntriesView`, `MapKeysIterator`, `MapValuesIterator`, `MapEntriesIterator` | — |
+| `universe.collections.mutable_bag` | `collections/mutable_bag.telos` | `MutableBag`, `MutableBagIterator`, `MutableBagEntriesView`, `MutableBagEntriesIterator` | — |
+| `universe.collections.ordered_set` | `collections/ordered_set.telos` | `OrderedSet`, `OrderedSetIterator` | — |
+| `universe.collections.pack` | `collections/pack.telos` | `Pack`, `PositionalPack`, `LabeledPack`, `CompletePack`, `PositionalPackView`, `LabeledPackView`, `PositionalTypePackView`, `LabeledTypePackView` | — |
+| `universe.collections` | `collections/.telos` | — | — |
+| `universe.collections.range` | `collections/range.telos` | `Range`, `RangeIterator` | — |
+| `universe.collections.range_map` | `collections/range_map.telos` | `RangeMapNode`, `RangeMap`, `RangeMapIterator` | — |
+| `universe.collections.record` | `collections/record.telos` | `RecordFields`, `FieldKey`, `Record`, `EmptyRecord` | — |
+| `universe.collections.set` | `collections/set.telos` | `Set`, `SetIterator` | — |
+| `universe.collections.slice` | `collections/slice.telos` | `Slice`, `SliceIterator` | — |
+| `universe.collections.tuple` | `collections/tuple.telos` | `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `Tuple`, `TupleIterator`, `TupleZipIterator`, `TupleZipView` | — |
+| `universe.collections.vector` | `collections/vector.telos` | `Vector`, `VectorIterator` | — |
+| `universe.concurrency.backoff` | `concurrency/backoff.telos` | `Backoff` | — |
+| `universe.concurrency.completion_source` | `concurrency/completion_source.telos` | `CompletionSource` | — |
+| `universe.concurrency.fiber` | `concurrency/fiber.telos` | `System`, `Fiber`, `FutureSubscription`, `Future` | — |
+| `universe.concurrency` | `concurrency/.telos` | — | — |
+| `universe.diagnostics.tracer` | `diagnostics/tracer.telos` | `Tracer` | — |
+| `universe.diagnostics` | `diagnostics/.telos` | — | — |
+| `universe.errors.argument` | `errors/argument.telos` | `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, `DuplicateKeyError`, `BijectionConflictError`, `InvalidIntervalError`, `RangeOverlapError` | — |
+| `universe.features.off_behavior` | `features/off_behavior.telos` | `OffBehavior` | — |
+| `universe.features` | `features/.telos` | — | — |
+| `universe.errors.contracts` | `errors/contracts.telos` | `PreconditionError`, `PostconditionError`, `InvariantError` | — |
+| `universe.errors.error` | `errors/error.telos` | `Error`, `MessageNotUnderstood`, `CannotYieldAcrossNativeFrame`, `UseAfterCloseError`, `UnwrapError`, `TimeoutError` | — |
+| `universe.errors.indexing` | `errors/indexing.telos` | — | — |
+| `universe.errors.iteration` | `errors/iteration.telos` | `ZipLengthMismatchError` | — |
+| `universe.errors` | `errors/.telos` | — | — |
+| `universe.errors.unimplemented` | `errors/unimplemented.telos` | `Unimplemented` | — |
+| `universe.errors.unsupported` | `errors/unsupported.telos` | `Unsupported` | `unsupported` |
+| `universe.fs` | `fs/.telos` | — | — |
+| `universe.functional.algebra` | `functional/algebra.telos` | `Semigroup`, `Monoid`, `Additive`, `Multiplicative`, `AllTrue`, `AnyTrue`, `First`, `Last`, `Dual`, `Endo` | — |
+| `universe.functional.arrow` | `functional/arrow.telos` | `Profunctor`, `Arrow`, `ArrowContext` | — |
+| `universe.functional.chain` | `functional/chain.telos` | `Chain`, `Partition`, `ChainIterator`, `NonEmpty` | — |
+| `universe.functional.effects` | `functional/effects.telos` | `Effects` | — |
+| `universe.functional.either` | `functional/either.telos` | `Either` | — |
+| `universe.functional.fold` | `functional/fold.telos` | `Fold`, `FoldFactory` | — |
+| `universe.functional.folds` | `functional/folds.telos` | `Folds` | — |
+| `universe.functional.higher_kinded` | `functional/higher_kinded.telos` | `Functor`, `Applicative`, `Monad`, `Identity`, `IdentityContext`, `OptionContext`, `ChainContext`, `NonEmptyContext` | — |
+| `universe.functional.journal` | `functional/journal.telos` | `Journal` | — |
+| `universe.functional.lens` | `functional/lens.telos` | `Lens` | — |
+| `universe.functional.optics` | `functional/optics.telos` | `Iso`, `Optional`, `Prism` | — |
+| `universe.functional` | `functional/.telos` | — | — |
+| `universe.functional.reader` | `functional/reader.telos` | `Reader` | — |
+| `universe.functional.reader_result` | `functional/reader_result.telos` | `ReaderResult` | — |
+| `universe.functional.state` | `functional/state.telos` | `StateStep`, `State` | — |
+| `universe.functional.state_result` | `functional/state_result.telos` | `StateResult` | — |
+| `universe.functional.validation` | `functional/validation.telos` | `Validation` | — |
+| `universe.functional.writer` | `functional/writer.telos` | `Writer` | — |
+| `universe.io` | `io/.telos` | — | — |
+| `universe.json` | `json/.telos` | — | `parse`, `stringify` |
+| `universe.math.complex.kernel` | `math/complex/kernel.telos` | `ComplexMathKernel` | — |
+| `universe.math.complex` | `math/complex/.telos` | — | `sqrt`, `exp`, `log`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `powInt`, `pow` |
+| `universe.math.float_kernel` | `math/float_kernel.telos` | `FloatMathKernel`, `FloatAngleHelpers` | — |
+| `universe.math.integer` | `math/integer.telos` | `IntegerMath` | — |
+| `universe.math.numerical_errors` | `math/numerical_errors.telos` | `NumericalRangeError`, `NumericalEvaluationError` | — |
+| `universe.math` | `math/.telos` | — | `pi`, `tau`, `e`, `ln2`, `ln10`, `sqrt2`, `sqrt`, `cbrt`, `exp`, `exp2`, `expm1`, `ln`, `ln1p`, `log`, `log2`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `degrees`, `radians`, `logSumExp`, `sum`, `mean`, `meanOption`, `logAddExp`, `log1mexp`, `factorial`, `choose`, `fallingFactorial`, `risingFactorial`, `gcd`, `lcm`, `isqrt` |
+| `universe.math.reduction` | `math/reduction.telos` | `FloatReduction` | — |
+| `universe.net` | `net/.telos` | — | — |
+| `universe.numbers.algebra` | `numbers/algebra.telos` | `I`, `J`, `K`, `Basis`, `RealEmbeddable`, `BasisRealizable` | `i`, `j`, `k` |
+| `universe.numbers.capabilities` | `numbers/capabilities.telos` | `Addable`, `Subtractable`, `Multipliable`, `Negatable`, `IntegerPower`, `Zero`, `One` | — |
+| `universe.numbers.complex` | `numbers/complex.telos` | `Complex`, `ComplexDivision` | — |
+| `universe.numbers.float_complex` | `numbers/float_complex.telos` | `FloatComplex` | — |
+| `universe.numbers` | `numbers/.telos` | — | — |
+| `universe.numbers.quaternion` | `numbers/quaternion.telos` | `Quaternion` | — |
+| `universe.numbers.rational` | `numbers/rational.telos` | `Rational` | — |
+| `universe.object.behavior` | `object/behavior.telos` | `Behavior` | — |
+| `universe.object.class` | `object/class.telos` | `Class` | — |
+| `universe.object.ellipsis` | `object/ellipsis.telos` | `Ellipsis` | `ellipsis` |
+| `universe.object.metaclass` | `object/metaclass.telos` | `Metaclass` | — |
+| `universe.object.object` | `object/object.telos` | `Object` | — |
+| `universe.object.ordering` | `object/ordering.telos` | `Ordering` | — |
+| `universe.object` | `object/.telos` | — | — |
+| `universe.option` | `option.telos` | `Option` | — |
+| `universe` | `.telos` | — | — |
+| `universe.path` | `path/.telos` | — | — |
+| `universe.process` | `process/.telos` | — | — |
+| `universe.random.bernoulli` | `random/bernoulli.telos` | `Bernoulli` | — |
+| `universe.random.distribution` | `random/distribution.telos` | `Distribution` | — |
+| `universe.random.generator` | `random/generator.telos` | `Generator` | — |
+| `universe.random` | `random/.telos` | — | — |
+| `universe.random.secure` | `random/secure.telos` | `EntropyError`, `SecureRandom` | — |
+| `universe.random.uniform_int` | `random/uniform_int.telos` | `UniformInt` | — |
+| `universe.random.xoshiro256pp` | `random/xoshiro256pp.telos` | `Xoshiro256PlusPlus` | `WORD_MODULUS`, `WORD_MASK`, `GAMMA`, `MUL1`, `MUL2` |
+| `universe.result` | `result.telos` | `Result` | — |
+| `universe.reflection.attribute` | `reflection/attribute.telos` | `Attribute` | — |
+| `universe.reflection.child-module-table` | `reflection/child-module-table.telos` | `ChildModuleTable` | — |
+| `universe.reflection.export-kind` | `reflection/export-kind.telos` | `ExportKind` | — |
+| `universe.reflection.export-table` | `reflection/export-table.telos` | `ExportTable` | — |
+| `universe.reflection.export` | `reflection/export.telos` | `Export` | — |
+| `universe.reflection.implementation` | `reflection/implementation.telos` | — | — |
+| `universe.reflection.message` | `reflection/message.telos` | `Message` | — |
+| `universe.reflection.module-dependency` | `reflection/module-dependency.telos` | `ModuleDependency` | — |
+| `universe.reflection.module-identity` | `reflection/module-identity.telos` | `ModuleIdentity` | — |
+| `universe.reflection.module` | `reflection/module.telos` | `Module` | — |
+| `universe.reflection.package-author` | `reflection/package-author.telos` | `PackageAuthor` | — |
+| `universe.reflection.package-identity` | `reflection/package-identity.telos` | `PackageIdentity` | — |
+| `universe.reflection.package-info` | `reflection/package-info.telos` | `PackageInfo` | — |
+| `universe.reflection.package-object` | `reflection/package-object.telos` | `Package` | — |
+| `universe.reflection.package-requirement` | `reflection/package-requirement.telos` | `PackageRequirement` | — |
+| `universe.reflection` | `reflection/.telos` | — | — |
+| `universe.reflection.project-identity` | `reflection/project-identity.telos` | `ProjectIdentity` | — |
+| `universe.reflection.project-manifest` | `reflection/project-manifest.telos` | `ProjectManifest` | — |
+| `universe.reflection.project` | `reflection/project.telos` | `Project` | — |
+| `universe.reflection.resolved-project-dependency` | `reflection/resolved-project-dependency.telos` | `ResolvedProjectDependency` | — |
+| `universe.reflection.selector` | `reflection/selector.telos` | `Selector`, `SelectorPattern` | — |
+| `universe.reflection.structural` | `reflection/structural.telos` | `Product`, `OrderedProduct`, `UnorderedProduct`, `ProductKind`, `ProductShape`, `OrderedTail`, `PositionalTail`, `LabeledTail`, `OrderedShape`, `Presence`, `FieldInfo`, `ProductField`, `FixedFields`, `UnorderedTail`, `UnorderedShape`, `FieldLookup`, `UnorderedShapeView`, `Sum`, `Variant`, `Variants`, `VariantNames` | — |
+| `universe.reflection.typing.context` | `reflection/typing/context.telos` | `TypingContext`, `Typing` | — |
+| `universe.reflection.typing.evidence` | `reflection/typing/evidence.telos` | `RelationEvidence`, `RelationFailure`, `DynamicBoundary`, `ReflectionCapability` | — |
+| `universe.reflection.typing.generic-signature` | `reflection/typing/generic-signature.telos` | `GenericSignature`, `GenericConstraint` | — |
+| `universe.reflection.typing.kind` | `reflection/typing/kind.telos` | `KindDescriptor`, `AtomicKind`, `FunctionKind`, `Type` | — |
+| `universe.reflection.typing` | `reflection/typing/.telos` | — | — |
+| `universe.reflection.typing.result` | `reflection/typing/result.telos` | `TypingResult`, `TypingKnown`, `TypingUnknown`, `TypingInvalid`, `TypingUnavailable`, `TypingCancelled`, `TypingBudgetExceeded`, `TypingInternalFailure`, `TypeRelationResult`, `RelationSatisfied`, `RelationRejected`, `RelationDynamicBoundary`, `RelationBlocked`, `RelationCancelled`, `RelationBudgetExceeded`, `RelationInternalFailure`, `MemberLookupResult`, `MemberFound`, `MemberMissing`, `MemberDynamicBoundary`, `MemberBlocked`, `MemberCancelled`, `MemberBudgetExceeded`, `MemberInternalFailure` | — |
+| `universe.reflection.typing.signature` | `reflection/typing/signature.telos` | `CallableSignature`, `CallableParameter`, `FieldSignature` | — |
+| `universe.reflection.typing.type-descriptor` | `reflection/typing/type-descriptor.telos` | `TypeDescriptor`, `AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType` | — |
+| `universe.reflection.typing.type-parameter` | `reflection/typing/type-parameter.telos` | `TypeParameter` | — |
+| `universe.reflection.typing.type-use` | `reflection/typing/type-use.telos` | `TypeUse` | — |
+| `universe.reflection.uri` | `reflection/uri.telos` | `Uri` | — |
+| `universe.regex` | `regex/.telos` | — | — |
+| `universe.scalar.bool` | `scalar/bool.telos` | `Bool`, `True`, `False` | — |
+| `universe.scalar.char` | `scalar/char.telos` | `Char` | — |
+| `universe.scalar.float` | `scalar/float.telos` | `Float` | — |
+| `universe.scalar.int` | `scalar/int.telos` | `Int` | — |
+| `universe.scalar.nil` | `scalar/nil.telos` | `Nil` | — |
+| `universe.scalar.number` | `scalar/number.telos` | `Number` | — |
+| `universe.scalar` | `scalar/.telos` | — | — |
+| `universe.scalar.string` | `scalar/string.telos` | `String`, `StringChars`, `StringCharIterator`, `StringByteSequence`, `StringByteIterator`, `StringCodePointSequence`, `StringCodePointIterator` | — |
+| `universe.scalar.string_index` | `scalar/string_index.telos` | `StringIndex` | — |
+| `universe.scalar.symbol` | `scalar/symbol.telos` | `Symbol` | — |
+| `universe.scalar.unit` | `scalar/unit.telos` | `Unit` | — |
+| `universe.testing` | `testing/.telos` | — | — |
+| `universe.text.builder` | `text/builder.telos` | `StringBuilder` | — |
+| `universe.text.cursor` | `text/cursor.telos` | `TextCursor` | — |
+| `universe.text.errors` | `text/errors.telos` | `Utf8Error`, `IntParseError`, `FloatParseError`, `BoolParseError` | — |
+| `universe.text.line_map` | `text/line_map.telos` | `SourceLocation`, `LineMap` | — |
+| `universe.text.lines` | `text/lines.telos` | — | — |
+| `universe.text` | `text/.telos` | — | — |
+| `universe.text.patterns` | `text/patterns.telos` | `TextPattern` | — |
+| `universe.text.split` | `text/split.telos` | — | — |
+| `universe.text.substring` | `text/substring.telos` | `Substring`, `SubstringChars`, `SubstringCharIterator`, `SubstringBytes`, `SubstringByteIterator`, `Split`, `SplitIterator`, `SplitWhitespace`, `SplitWhitespaceIterator`, `Lines`, `LinesIterator` | — |
+| `universe.text.traits` | `text/traits.telos` | `Text` | — |
+| `universe.text.writer` | `text/writer.telos` | `TextWriter` | — |
+| `universe.time.calendar.date` | `time/calendar/date.telos` | `DateOverflow`, `Date` | — |
+| `universe.time.calendar.datetime` | `time/calendar/datetime.telos` | `DateTime`, `LocalTimeDisambiguation`, `ZonedDateTime`, `LocalTimeResolution` | — |
+| `universe.time.calendar.month` | `time/calendar/month.telos` | `Gregorian`, `Month` | — |
+| `universe.time.calendar` | `time/calendar/.telos` | — | — |
+| `universe.time.calendar.partial` | `time/calendar/partial.telos` | `YearMonth`, `MonthDay` | — |
+| `universe.time.calendar.period` | `time/calendar/period.telos` | `Period` | — |
+| `universe.time.calendar.time` | `time/calendar/time.telos` | `Time` | — |
+| `universe.time.calendar.weekday` | `time/calendar/weekday.telos` | `Weekday` | — |
+| `universe.time.clock` | `time/clock.telos` | `Instant`, `Clock`, `SystemClock` | — |
+| `universe.time.duration` | `time/duration.telos` | `Duration`, `Measurement` | — |
+| `universe.time.offset` | `time/offset.telos` | `UtcOffset` | — |
+| `universe.time` | `time/.telos` | — | `clock` |
+| `universe.time.resolution` | `time/resolution.telos` | — | — |
+| `universe.time.testing.clocks` | `time/testing/clocks.telos` | `ManualClock`, `ManualWallClock` | — |
+| `universe.time.testing` | `time/testing/.telos` | — | — |
+| `universe.time.timestamp` | `time/timestamp.telos` | `WallClock`, `SystemWallClock`, `Timestamp` | `wallClock` |
+| `universe.time.timezone` | `time/timezone.telos` | `TimeZone` | — |
+| `universe.time.zone_transition` | `time/zone_transition.telos` | `ZoneTransition` | — |
+| `universe.time.zoned` | `time/zoned.telos` | — | — |
 
 ## Authored interface and import statements
 
@@ -313,7 +313,7 @@ This table records top-level `import`, `from`, `export`, and `expose` statements
 
 ## Scalar type source references
 
-This lexical scan lists modules containing each token as a whole identifier in `.ph` files, including declaration owners and import/facade text. It is a source-dependent inventory, not a semantic reference index. Most uses remain unqualified prelude names; no shadow module imports `Int` or `Float` from the old number module. The only explicit `.number` imports added here are `Number` imports from `int.ph` and `float.ph`.
+This lexical scan lists modules containing each token as a whole identifier in `.telos` files, including declaration owners and import/facade text. It is a source-dependent inventory, not a semantic reference index. Most uses remain unqualified prelude names; no shadow module imports `Int` or `Float` from the old number module. The only explicit `.number` imports added here are `Number` imports from `int.telos` and `float.telos`.
 
 | Name | Modules containing the identifier |
 |---|---|

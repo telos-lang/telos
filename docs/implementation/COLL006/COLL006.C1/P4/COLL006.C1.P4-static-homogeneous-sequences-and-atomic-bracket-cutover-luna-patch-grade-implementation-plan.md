@@ -221,7 +221,7 @@ P4 is **not** allowed to begin the semantic cutover while P3 is still partial.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 revision: 298084a44968402fc47d826ee9f99df1c9205e6a
 main observed: c2dd635ee34f2cef3e64e86c87a5e77992f29fa7
@@ -311,50 +311,50 @@ docs/implementation/COLL006/COLL006.C1/COLL006.C1-detailed-implementation-plan.m
 ## 4.4 Static semantics / materialization
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_constant_demand.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_constant_demand.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## 4.5 Sequence semantics
 
 ```text
-phalcom-semantic/src/checker/sequence_literal.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/row_inference.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/application.rs
+telos-semantic/src/checker/sequence_literal.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/row_inference.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/application.rs
 ```
 
 ## 4.6 Runtime/lowering
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/compiler/lib/expr.rs
 
-phalcom-core/src/heap/array.rs
-phalcom-core/src/heap/vector.rs
-phalcom-core/src/primitive/array.rs
-phalcom-core/src/primitive/vector.rs
+telos-core/src/heap/array.rs
+telos-core/src/heap/vector.rs
+telos-core/src/primitive/array.rs
+telos-core/src/primitive/vector.rs
 ```
 
 ## 4.7 Tests
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 
 current COLL006 semantic tests
 current Array tests
@@ -850,41 +850,41 @@ Do not implement during P4:
 ## 11.1 Expected semantic source
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_value/mod.rs        # only if exports require it
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/checker/sequence_literal.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/context.rs          # only for const provenance if needed
-phalcom-semantic/src/checker/binding.rs          # only for const provenance if needed
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/db/fingerprint.rs           # only if Sequence isn't covered automatically through store fingerprint
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/mod.rs        # only if exports require it
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/checker/sequence_literal.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/context.rs          # only for const provenance if needed
+telos-semantic/src/checker/binding.rs          # only for const provenance if needed
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/db/fingerprint.rs           # only if Sequence isn't covered automatically through store fingerprint
 ```
 
 ## 11.2 Expected core source
 
 ```text
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/semantic_lowering.rs    # descriptor projection usually already generic
-phalcom-core/src/modules/materialize.rs           # expected reuse; change only if required
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/heap/array.rs                    # frozen-construction helper
-phalcom-core/src/heap/vector.rs                    # expected reuse
-phalcom-core/src/heap/*                            # only GC/root helper if existing APIs require
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/semantic_lowering.rs    # descriptor projection usually already generic
+telos-core/src/modules/materialize.rs           # expected reuse; change only if required
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/heap/array.rs                    # frozen-construction helper
+telos-core/src/heap/vector.rs                    # expected reuse
+telos-core/src/heap/*                            # only GC/root helper if existing APIs require
 ```
 
 ## 11.3 Expected tests
 
 ```text
-phalcom-semantic/tests/semantic/foundations/static_values_sequence.rs      # new
-phalcom-semantic/tests/semantic/foundations/static_constants.rs            # extend
-phalcom-semantic/tests/semantic/incremental/*                               # focused sequence incremental cases
+telos-semantic/tests/semantic/foundations/static_values_sequence.rs      # new
+telos-semantic/tests/semantic/foundations/static_constants.rs            # extend
+telos-semantic/tests/semantic/incremental/*                               # focused sequence incremental cases
 current COLL006 semantic test module                                       # extend
 
-phalcom-core/tests/core/compiler/static_const.rs                            # extend
-phalcom-core/tests/core/execution/static_const.rs                           # extend
+telos-core/tests/core/compiler/static_const.rs                            # extend
+telos-core/tests/core/execution/static_const.rs                           # extend
 current Array runtime tests                                                 # extend
 current Vector runtime tests                                                # extend
 module import/re-export tests                                               # extend
@@ -1384,10 +1384,10 @@ Use the final P3 handoff's accepted commands.
 At minimum, based on current plan state:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 Use the actual final P3 gate set if it has changed.
@@ -1475,22 +1475,22 @@ or exact live-tree equivalents.
 **Read:**
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/core_surface/*
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/core_surface/*
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/store.rs
 exports if required
 ```
 
 **Create tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/static_values_sequence.rs
+telos-semantic/tests/semantic/foundations/static_values_sequence.rs
 ```
 
 and register with the current semantic test module tree.
@@ -1587,7 +1587,7 @@ store clone preserves old refs
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_values_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_values_sequence
 ```
 
 If the exact module path filter differs, first list tests and use the actual
@@ -1651,9 +1651,9 @@ debug/exhaustive visitors
 **Modify:**
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/materialization.rs only for exhaustive temporary classification if compilation requires
-phalcom-semantic/src/db/fingerprint.rs only if needed
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/materialization.rs only for exhaustive temporary classification if compilation requires
+telos-semantic/src/db/fingerprint.rs only if needed
 tests
 ```
 
@@ -1762,8 +1762,8 @@ store allocation order does not alter logical fingerprint
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_values_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_values_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values
 ```
 
 Use the smallest existing static-value filter that selects real tests.
@@ -1793,9 +1793,9 @@ Prove T1/T2 before evaluator integration.
 ## Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_values_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_values_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 Confirm non-zero test selection.
@@ -1849,9 +1849,9 @@ VectorIdentitySpread construction
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_definition.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_definition.rs
 checker analysis types
 ```
 
@@ -2037,8 +2037,8 @@ Use focused static evaluator/constant filters.
 At minimum:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
 ```
 
 Add/use a narrower `static_sequence` filter if the new tests are organized that way.
@@ -2073,9 +2073,9 @@ Prove the static semantic vertical before materialization.
 ## Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
 ```
 
 Use actual registered non-zero filters.
@@ -2140,7 +2140,7 @@ Equivalent immutable descriptor graph representation is acceptable.
 **Modify:**
 
 ```text
-phalcom-semantic/src/materialization.rs
+telos-semantic/src/materialization.rs
 static-value materialization tests
 ```
 
@@ -2253,7 +2253,7 @@ descriptor clone is self-contained
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_values_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_values_sequence
 ```
 
 The descriptor regression lives in `static_values_sequence`; the repository has
@@ -2306,9 +2306,9 @@ GC-safe temporary roots
 **Read/modify:**
 
 ```text
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/heap/array.rs
-phalcom-core/src/heap/vector.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/heap/array.rs
+telos-core/src/heap/vector.rs
 existing GC/root helper modules as required
 ```
 
@@ -2424,7 +2424,7 @@ repeated ensure returns same RuntimeStaticConstantRef/value
 Use targeted core tests only.
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib modules::static_constant
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib modules::static_constant
 ```
 
 and the new exact focused core filter if integration tests are added.
@@ -2492,9 +2492,9 @@ export/re-export read of sequence const
 **Read/modify:**
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/modules/materialize.rs          # expected reuse; modify only if needed
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/modules/materialize.rs          # expected reuse; modify only if needed
 compiler/execution static_const tests
 module linkage tests
 ```
@@ -2614,8 +2614,8 @@ owner contract exposes it.
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 ```
 
 Use actual test filters; confirm non-zero selection.
@@ -2646,10 +2646,10 @@ Prove static Sequence from semantic reduction through runtime use.
 ## Run
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
 ```
 
 Expected:
@@ -2703,12 +2703,12 @@ operation is mutating Array setter
 **Read:**
 
 ```text
-phalcom-ast/src/ast.rs BindingKind/BindingPhase
-phalcom-semantic/src/module_bindings.rs
-phalcom-semantic/src/checker/binding.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/expression.rs::synthesize_set_index_expr
+telos-ast/src/ast.rs BindingKind/BindingPhase
+telos-semantic/src/module_bindings.rs
+telos-semantic/src/checker/binding.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/expression.rs::synthesize_set_index_expr
 Array source/native setter identity
 diagnostic enum
 ```
@@ -2812,9 +2812,9 @@ const Array not admitted as stable key merely because frozen
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 ```
 
 ## Acceptance
@@ -2835,9 +2835,9 @@ Array semantics are unchanged.
 Run:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 ```
 
 Expected:
@@ -2895,9 +2895,9 @@ Text search is discovery assistance only.
 Classify bare bracket literals in:
 
 ```text
-phalcom-core/core/universe/**/*.ph
-packages/**/*.ph
-examples/**/*.ph
+telos-core/core/universe/**/*.telos
+packages/**/*.telos
+examples/**/*.telos
 test source fixtures
 language corpus
 benchmarks/source fixtures
@@ -3089,9 +3089,9 @@ Run only affected package/corpus tests for migration slices.
 Then at the end:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
 ```
 
 Bare defaults are still old until T10, so migrated List-dependent sites should
@@ -3159,9 +3159,9 @@ headless compiler missing-lowering -> fail closed
 **Modify:**
 
 ```text
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/sequence_literal.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/sequence_literal.rs
+telos-core/src/compiler/lib/expr.rs
 focused semantic/compiler tests
 ```
 
@@ -3315,10 +3315,10 @@ explicit Vector no checked proof -> error
 ## Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 ```
 
 Then run directly affected migrated corpus/package filters.
@@ -3352,11 +3352,11 @@ binding facts now agree.
 Gate commands/results:
 
 ```text
-cargo test -p phalcom-semantic --test semantic coll006         49 passed
-cargo test -p phalcom-core --test core core_array               11 passed
-cargo test -p phalcom-core --test core core_vector               8 passed
-cargo test -p phalcom-core --test core static_const             23 passed
-cargo test -p phalcom-semantic --test semantic static_constants 21 passed, 3 failed
+cargo test -p telos-semantic --test semantic coll006         49 passed
+cargo test -p telos-core --test core core_array               11 passed
+cargo test -p telos-core --test core core_vector               8 passed
+cargo test -p telos-core --test core static_const             23 passed
+cargo test -p telos-semantic --test semantic static_constants 21 passed, 3 failed
 ```
 
 The three `static_constants` failures are the existing D4 computed-Record-key
@@ -3422,10 +3422,10 @@ to named passing tests.
 At minimum:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 ```
 
 Do not broaden after PASS until T11 changes incremental/module/GC tests.
@@ -3552,13 +3552,13 @@ Reprove static bracket support did not authorize unrelated runtime constructors.
 Focused:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
 ```
 
 Use narrower exact filters first; run the larger incremental filter only at the
@@ -3567,7 +3567,7 @@ coherent stabilization gate.
 If native authored signatures changed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 ## Acceptance
@@ -3612,13 +3612,13 @@ scoped format/diff hygiene
 Expected command floor:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_sequence
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic static_constants
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_sequence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic static_constants
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core static_const
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core static_const
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
 git diff --check

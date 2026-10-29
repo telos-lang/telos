@@ -3,7 +3,7 @@
 **Status:** Normative  
 **Language area:** Type system, generics, trait conformance  
 **Implementation checkpoint:** LANG005.C6  
-**Specification role:** Authoritative specification of Phalcom generic constraints
+**Specification role:** Authoritative specification of Telos generic constraints
 
 A generic declaration introduces abstract type-level entities. A `where` clause states propositions that must hold about them.
 
@@ -15,7 +15,7 @@ This specification defines constraint syntax and semantics. Solver algorithms, e
 
 ## 1. Language model
 
-Phalcom has **no source-level free functions**. Generic executable behavior is method-based.
+Telos has **no source-level free functions**. Generic executable behavior is method-based.
 
 `where` clauses may occur on declaration forms that admit generic contracts, including:
 
@@ -27,7 +27,7 @@ Phalcom has **no source-level free functions**. Generic executable behavior is m
 
 Example:
 
-```phalcom
+```telos
 trait Printable {
   print -> String
 }
@@ -47,7 +47,7 @@ This specification does not introduce any free-function declaration form.
 
 ## 2. Relations
 
-Phalcom generic constraints use four distinct relations:
+Telos generic constraints use four distinct relations:
 
 | Syntax | Meaning |
 |---|---|
@@ -80,7 +80,7 @@ Constraints in one `where` clause are conjunctive and source-order independent.
 
 Generic parameter lists bind parameters:
 
-```phalcom
+```telos
 <T>
 <T, U>
 <F, A, B>
@@ -89,7 +89,7 @@ Generic parameter lists bind parameters:
 Where the declaration form permits parameter-domain annotations, a binder may
 classify a parameter directly:
 
-```phalcom
+```telos
 <F: Type -> Type, P: PositionalPack<Type>, I: Int>
 ```
 
@@ -100,7 +100,7 @@ kind merely because the value is compile time. The complete domain model is owne
 
 Trait, subtype, and equivalence bounds belong in `where`:
 
-```phalcom
+```telos
 class Box<T>
     where T |= Printable
 {
@@ -110,7 +110,7 @@ class Box<T>
 
 not:
 
-```phalcom
+```telos
 class Box<T: Printable> {
   ...
 }
@@ -118,7 +118,7 @@ class Box<T: Printable> {
 
 Explicit kind constraints may also be written in `where`:
 
-```phalcom
+```telos
 where F: Type -> Type
 ```
 
@@ -197,14 +197,14 @@ expression names a kinded domain, and a proper type may name a compile-time
 value domain. In a `where` clause, the initial constraint grammar retains only
 kind constraints over an already-bound parameter:
 
-```phalcom
+```telos
 where F: Type -> Type
 ```
 
 The equivalent binder annotation is `F: Type -> Type`. A compile-time value
 parameter is instead declared on its binder:
 
-```phalcom
+```telos
 <I: Int>
 ```
 
@@ -212,7 +212,7 @@ means that `I` is a static value in the `Int` domain, not that `Int` becomes a k
 type of kind `Type`. This specification does not introduce `where I: Int` as
 a redundant restatement. Neither form states trait conformance.
 
-```phalcom
+```telos
 where
     F: Type -> Type,
     F |= Functor,
@@ -259,7 +259,7 @@ identity, application, partial application, and restricted compile-time terms.
 
 Trait conformance uses `|=`:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
@@ -273,7 +273,7 @@ Conformance is nominal and evidence-based. Matching selectors or method shapes d
 
 The subject may be any well-formed type-level expression whose kind is compatible with the applied trait:
 
-```phalcom
+```telos
 T |= Printable
 List<T> |= Serializable
 I::Item |= Hashable
@@ -281,7 +281,7 @@ I::Item |= Hashable
 
 Higher-kinded subjects are permitted when the trait subject kind admits them:
 
-```phalcom
+```telos
 where
     F: Type -> Type,
     F |= Functor,
@@ -295,7 +295,7 @@ Assumed generic evidence is not a fabricated concrete `impl`, witness, or exact 
 
 A guarded generic-target conformance rule has the form:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -326,13 +326,13 @@ proofs and do not publish partial evidence.
 
 `+` is shorthand for multiple conformance obligations on the same subject:
 
-```phalcom
+```telos
 where T |= Printable + Hashable
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 where
     T |= Printable,
     T |= Hashable,
@@ -342,7 +342,7 @@ No combined trait is created. Operand order is irrelevant.
 
 Associated specialization binds inside its immediate trait requirement:
 
-```phalcom
+```telos
 where T |= Iterator<Item = A> + Printable
 ```
 
@@ -361,7 +361,7 @@ A comma ends the same-subject conjunction.
 
 Applied trait identity includes the trait declaration and ordinary generic arguments.
 
-```phalcom
+```telos
 trait Converts<From, To> {
   type Error
   convert(_ value: From) -> Result<To, Self::Error>
@@ -374,7 +374,7 @@ Ordinary trait arguments are positional. `Name = Value` inside a constrained
 trait application means associated-type specialization, with `Value` checked
 against the associated declaration's result domain:
 
-```phalcom
+```telos
 where C |= Converts<A, B, Error = E>
 ```
 
@@ -382,7 +382,7 @@ Here `A` and `B` are ordinary arguments and `Error = E` constrains `Converts::Er
 
 A bound:
 
-```phalcom
+```telos
 where I |= Iterator<Item = User>
 ```
 
@@ -397,14 +397,14 @@ Single `=` is used only for this structured specialization syntax. General equiv
 
 The same associated requirement may appear at most once in one trait application:
 
-```phalcom
+```telos
 Iterator<Item = A, Item = B>   // invalid
 Iterator<Item = A, Item = A>   // invalid
 ```
 
 Associated specialization expresses exact equivalence only. Other relations remain top-level constraints:
 
-```phalcom
+```telos
 where
     I |= Iterator,
     I::Item <: Entity,
@@ -422,7 +422,7 @@ conformance evidence merely because they use `::`.
 
 ### Contextual
 
-```phalcom
+```telos
 T::Item
 Self::Item
 ```
@@ -431,7 +431,7 @@ A contextual projection is valid only when the available semantic evidence ident
 
 If both `Iterator` and `Collection` provide distinct `Item` requirements:
 
-```phalcom
+```telos
 where T |= Iterator + Collection
 ```
 
@@ -439,7 +439,7 @@ then `T::Item` is ambiguous. Source order must not choose one.
 
 ### Qualified
 
-```phalcom
+```telos
 <T as Iterator>::Item
 <T as Converts<A, B>>::Error
 ```
@@ -450,7 +450,7 @@ It is well-formed only if the qualifying conformance can be established. Writing
 
 Thus:
 
-```phalcom
+```telos
 where
     <T as Iterator>::Item == <T as Collection>::Item
 ```
@@ -469,7 +469,7 @@ Members](type-members.md).
 
 General type equivalence uses `==`:
 
-```phalcom
+```telos
 where A == B
 ```
 
@@ -479,7 +479,7 @@ The relation is symmetric and distinct from assignment, assignability, and gradu
 
 Equivalence constraints participate in generic inference. Associated evidence may therefore determine a generic parameter:
 
-```phalcom
+```telos
 class IteratorTools {
   first<I, T>(_ iterator: I) -> T
       where I |= Iterator<Item = T>
@@ -501,7 +501,7 @@ Equivalence propagates information only when the combined constraints determine 
 
 Subtyping uses `<:`:
 
-```phalcom
+```telos
 where A <: B
 ```
 
@@ -509,13 +509,13 @@ The left operand is the subtype and the right operand the supertype.
 
 Chains are pairwise shorthand:
 
-```phalcom
+```telos
 where Lower <: T <: Upper
 ```
 
 means:
 
-```phalcom
+```telos
 where
     Lower <: T,
     T <: Upper,
@@ -523,7 +523,7 @@ where
 
 Operands must be proper types of kind `Type`. This specification does not introduce higher-kinded subtyping.
 
-Subtype constraints use Phalcom's ordinary subtype relation. They may constrain or validate inference, but they do not choose an arbitrary type from an underdetermined interval.
+Subtype constraints use Telos's ordinary subtype relation. They may constrain or validate inference, but they do not choose an arbitrary type from an underdetermined interval.
 
 ---
 
@@ -531,7 +531,7 @@ Subtype constraints use Phalcom's ordinary subtype relation. They may constrain 
 
 Constraint environments compose lexically.
 
-```phalcom
+```telos
 class Box<T>
     where T |= Printable
 {
@@ -545,11 +545,11 @@ class Box<T>
 
 The method body is checked under both the owner's and the method's applicable constraints.
 
-Because Phalcom is method-based, generic constraints compose with receiver specialization.
+Because Telos is method-based, generic constraints compose with receiver specialization.
 
 For:
 
-```phalcom
+```telos
 class Box<T>
     where T |= Printable
 {
@@ -575,7 +575,7 @@ Receiver/type specialization and conformance evidence are distinct.
 
 A constrained generic method may forward assumed evidence when invoking another constrained generic method:
 
-```phalcom
+```telos
 class Renderer {
   inner<T>(_ value: T) -> String
       where T |= Printable
@@ -614,7 +614,7 @@ Solver order is not source semantics.
 
 A direct bound such as:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
@@ -622,7 +622,7 @@ does not authorize the compiler to choose an arbitrary printable type for otherw
 
 Associated specialization and equivalence may constrain inference once their subject is known:
 
-```phalcom
+```telos
 where I |= Iterator<Item = T>
 ```
 
@@ -656,7 +656,7 @@ authorize choosing an element type.
 
 A conformance may itself carry generic constraints:
 
-```phalcom
+```telos
 impl<T> Printable for List<T>
     where T |= Printable
 {
@@ -680,11 +680,11 @@ Surface syntax denotes canonical propositions.
 
 These are semantically equivalent:
 
-```phalcom
+```telos
 where T |= A + B
 ```
 
-```phalcom
+```telos
 where
     T |= B,
     T |= A,
@@ -694,7 +694,7 @@ Likewise, subtype chains are equivalent to their pairwise expansion.
 
 Exact duplicate top-level constraints are redundant:
 
-```phalcom
+```telos
 where
     T |= Printable,
     T |= Printable,
@@ -706,7 +706,7 @@ This differs from duplicate associated specialization inside one trait applicati
 
 Distinct applied traits are not duplicates:
 
-```phalcom
+```telos
 where T |= Trait<A> + Trait<B>
 ```
 
@@ -724,7 +724,7 @@ Canonical meaning is independent of source ordering, `+` grouping, and duplicate
 
 A constrained alias retains its generic contract:
 
-```phalcom
+```telos
 type Items<I> = List<<I as Iterator>::Item>
     where I |= Iterator
 ```
@@ -741,11 +741,11 @@ Construction must satisfy them. A successful pattern match may expose proven con
 
 `Self` may occur in a constraint only where the enclosing declaration already defines it:
 
-```phalcom
+```telos
 where Self |= SomeTrait
 ```
 
-```phalcom
+```telos
 where <Self as Iterator>::Item == T
 ```
 
@@ -766,19 +766,19 @@ Diagnostics must preserve important semantic distinctions, especially:
 
 Clear operator mistakes should identify the proper relation:
 
-```phalcom
+```telos
 where T: Printable
 ```
 
 is invalid when `Printable` is a trait; use `T |= Printable`.
 
-```phalcom
+```telos
 where T::Item = User
 ```
 
 is invalid as standalone equivalence; use `T::Item == User`.
 
-```phalcom
+```telos
 where T |= Iterator<Item == User>
 ```
 

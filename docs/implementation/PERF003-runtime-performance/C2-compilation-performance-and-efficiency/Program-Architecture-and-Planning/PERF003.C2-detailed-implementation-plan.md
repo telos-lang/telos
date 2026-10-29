@@ -8,7 +8,7 @@ title: "Compilation Performance and Efficiency — Canonical Universe Image, Ove
 status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
-prepared_against_repository: phalcom
+prepared_against_repository: telos
 prepared_against_branch: perf/universe-characterization
 prepared_against_revision: e2ae4a0fd360e4075ce8ad229a3e39e1531fb771
 execution_tree_head: 303222c3b027c34ddacd4749f056e1095aabfa81
@@ -61,8 +61,8 @@ The objective is considered achieved when:
 
 Prepared against:
 ```text
-repository:             phalcom
-worktree:               /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+repository:             telos
+worktree:               /Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 branch:                 perf/universe-characterization
 main_baseline (SHA):    e2ae4a0fd360e4075ce8ad229a3e39e1531fb771
 execution_tree_head:    303222c3b027c34ddacd4749f056e1095aabfa81
@@ -71,10 +71,10 @@ toolchain:              nightly-2026-07-10 (pinned in rust-toolchain.toml)
 
 Verified repository facts:
 1. `telos-observability` is active and equipped with comprehensive counters, phases, and query kinds across semantic update, compiler projection, and metadata export.
-2. `UniverseSourceDeclarationCatalog::build` currently iterates all 40+ canonical modules and invokes `InterfaceBuilder::build` for each module on every call (`phalcom-modules/src/builtin_interface.rs:30-45`).
-3. `ModuleResolver::load_interface` delegates directly to `BuiltinInterfaceBuilder::build_from_parsed`, bypassing the static `interface_cache()` (`phalcom-modules/src/resolver.rs:721-725`).
-4. `ProgramCompiler::compile_entry_selection(EntrySelection::Inline)` parses inline source, manually creates a resolver, filters and loads 40 Universe modules into an empty `SemanticWorkspaceInput`, and runs `analyze_workspace` with `last_snapshot = None` (`phalcom-core/src/modules/compile.rs:556-630`).
-5. `build_canonical_universe_program()` already computes a complete semantic analysis of the entire canonical Universe via `analyze_workspace`, but stores only `CompiledProgram` and discards the rich `SemanticSnapshot` (`phalcom-core/src/universe/canonical.rs`).
+2. `UniverseSourceDeclarationCatalog::build` currently iterates all 40+ canonical modules and invokes `InterfaceBuilder::build` for each module on every call (`telos-modules/src/builtin_interface.rs:30-45`).
+3. `ModuleResolver::load_interface` delegates directly to `BuiltinInterfaceBuilder::build_from_parsed`, bypassing the static `interface_cache()` (`telos-modules/src/resolver.rs:721-725`).
+4. `ProgramCompiler::compile_entry_selection(EntrySelection::Inline)` parses inline source, manually creates a resolver, filters and loads 40 Universe modules into an empty `SemanticWorkspaceInput`, and runs `analyze_workspace` with `last_snapshot = None` (`telos-core/src/modules/compile.rs:556-630`).
+5. `build_canonical_universe_program()` already computes a complete semantic analysis of the entire canonical Universe via `analyze_workspace`, but stores only `CompiledProgram` and discards the rich `SemanticSnapshot` (`telos-core/src/universe/canonical.rs`).
 6. `SemanticSnapshot::new_with_callable_analyses` eagerly builds a `FormalSemanticProjection` that is immediately overwritten by caller-provided projections.
 7. `SourceSemanticIndex::build_module` runs `TypeReferenceTargetCollector` three independent times over the same AST.
 8. `AdvisoryWorkspace::update` runs a whole-workspace fixed-point solver across all 41 semantic modules unconditionally during runtime compilation.
@@ -93,14 +93,14 @@ Verified repository facts:
 - docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md
 - docs/workflow/luna-patch-grade-plan-schema.md
 - docs/workflow/shared-consultation-escalation-protocol.md
-- phalcom-modules/src/builtin_interface.rs
-- phalcom-modules/src/resolver.rs
-- phalcom-semantic/src/canonical_baseline.rs
-- phalcom-semantic/src/session.rs
-- phalcom-semantic/src/workspace.rs
-- phalcom-core/src/modules/compile.rs
-- phalcom-core/src/universe/canonical.rs
-- phalcom-core/src/metadata.rs
+- telos-modules/src/builtin_interface.rs
+- telos-modules/src/resolver.rs
+- telos-semantic/src/canonical_baseline.rs
+- telos-semantic/src/session.rs
+- telos-semantic/src/workspace.rs
+- telos-core/src/modules/compile.rs
+- telos-core/src/universe/canonical.rs
+- telos-core/src/metadata.rs
 - telos-observability/src/metric.rs
 ```
 
@@ -128,11 +128,11 @@ The implementation inherits the following stable components:
 |---|---|---|---|
 | Pinned Toolchain | `rust-toolchain.toml` | Root | `nightly-2026-07-10` pinned |
 | Performance Observability | `telos-observability` | Root crate | Low overhead, hierarchical spans, typed counters, run-scoped recorders |
-| Persistent Type Store | `TypeStore::fork_from_baseline` | `phalcom-semantic` | Fork assigns new `TypeStoreId`, preserves all canonical prefix `TypeId` values |
-| Transactional Semantic DB | `SemanticDb` | `phalcom-semantic` | Session-local undo journal; commit on success, rollback on error |
-| Canonical Universe Baseline | `CanonicalUniverseSemanticBaseline` | `phalcom-semantic` | Process-shared `OnceLock`; partial formal tables |
-| Retained Session Precedent | `ProgramCompilationSession` | `phalcom-core` | Replaces fixture text via `SetOverlayForModule` without re-seeding Universe sources |
-| Canonical VM Program | `canonical_universe_program()` | `phalcom-core` | Process-shared `OnceLock`; compiles full canonical Universe bytecode |
+| Persistent Type Store | `TypeStore::fork_from_baseline` | `telos-semantic` | Fork assigns new `TypeStoreId`, preserves all canonical prefix `TypeId` values |
+| Transactional Semantic DB | `SemanticDb` | `telos-semantic` | Session-local undo journal; commit on success, rollback on error |
+| Canonical Universe Baseline | `CanonicalUniverseSemanticBaseline` | `telos-semantic` | Process-shared `OnceLock`; partial formal tables |
+| Retained Session Precedent | `ProgramCompilationSession` | `telos-core` | Replaces fixture text via `SetOverlayForModule` without re-seeding Universe sources |
+| Canonical VM Program | `canonical_universe_program()` | `telos-core` | Process-shared `OnceLock`; compiles full canonical Universe bytecode |
 
 ---
 
@@ -206,11 +206,11 @@ The target compiler architecture decouples the canonical Universe from user prog
 - Integration with `telos-observability` structural counters and regression guards.
 
 ### 8.2 Does not own
-- Language syntax, grammar, AST definitions (`phalcom-ast`).
-- VM bytecode instruction set, opcode dispatch, fiber scheduling (`phalcom-core` execution).
-- Garbage collection algorithms and heap layout (`phalcom-core` memory).
-- Concrete IDE language server protocol implementation (`phalcom-lsp`).
-- Native runtime C/FFI primitives (`phalcom-native-*`).
+- Language syntax, grammar, AST definitions (`telos-ast`).
+- VM bytecode instruction set, opcode dispatch, fiber scheduling (`telos-core` execution).
+- Garbage collection algorithms and heap layout (`telos-core` memory).
+- Concrete IDE language server protocol implementation (`telos-lsp`).
+- Native runtime C/FFI primitives (`telos-native-*`).
 
 ### 8.3 Source-of-truth table
 
@@ -253,26 +253,26 @@ The target compiler architecture decouples the canonical Universe from user prog
 ## 11. Expected impact map
 
 ### Expected source areas
-- `phalcom-modules/src/builtin_interface.rs`: Process-shared declaration catalog; canonical interface caching.
-- `phalcom-modules/src/resolver.rs`: Direct delegation to canonical interface set.
-- `phalcom-modules/src/linker.rs`: Interface preservation and forwarding.
-- `phalcom-semantic/src/canonical_baseline.rs`: Expansion into `CanonicalUniverseCompilationImage`.
-- `phalcom-semantic/src/session.rs`: Overlay session initialization, revision ancestry (`last_snapshot = Some(...)`).
-- `phalcom-semantic/src/workspace.rs`: Product request configuration, demand-driven presentation/advisory.
-- `phalcom-semantic/src/checker/impl_conformance.rs`: `ConformanceWitnessIndex`, cached requirement views, structural witness plans.
-- `phalcom-semantic/src/checker/analysis.rs`: SCC-driven callable return settlement, module-value staging.
-- `phalcom-semantic/src/source_index.rs`: Single-pass `resolve_type_source_targets`, range lookup indexes.
-- `phalcom-core/src/modules/compile.rs`: One-shot overlay routing, `CompilationProductRequest::runtime_minimal`.
-- `phalcom-core/src/universe/canonical.rs`: Retention of full semantic compilation image.
-- `phalcom-core/src/metadata.rs`: Profile-driven reachability closure, cross-pool external metadata handles.
+- `telos-modules/src/builtin_interface.rs`: Process-shared declaration catalog; canonical interface caching.
+- `telos-modules/src/resolver.rs`: Direct delegation to canonical interface set.
+- `telos-modules/src/linker.rs`: Interface preservation and forwarding.
+- `telos-semantic/src/canonical_baseline.rs`: Expansion into `CanonicalUniverseCompilationImage`.
+- `telos-semantic/src/session.rs`: Overlay session initialization, revision ancestry (`last_snapshot = Some(...)`).
+- `telos-semantic/src/workspace.rs`: Product request configuration, demand-driven presentation/advisory.
+- `telos-semantic/src/checker/impl_conformance.rs`: `ConformanceWitnessIndex`, cached requirement views, structural witness plans.
+- `telos-semantic/src/checker/analysis.rs`: SCC-driven callable return settlement, module-value staging.
+- `telos-semantic/src/source_index.rs`: Single-pass `resolve_type_source_targets`, range lookup indexes.
+- `telos-core/src/modules/compile.rs`: One-shot overlay routing, `CompilationProductRequest::runtime_minimal`.
+- `telos-core/src/universe/canonical.rs`: Retention of full semantic compilation image.
+- `telos-core/src/metadata.rs`: Profile-driven reachability closure, cross-pool external metadata handles.
 - `telos-observability/src/metric.rs`: Additional cardinality counters for structural regression gates.
 
 ### Expected tests
-- `phalcom-modules/tests/builtin_catalog.rs`: Catalog sharing, zero rebuild tests.
-- `phalcom-semantic/tests/semantic/canonical_baseline.rs`: Full formal image census and immutability tests.
-- `phalcom-semantic/tests/semantic/conformance_indexing.rs`: Witness index resolution and coherence tests.
-- `phalcom-core/tests/core/modules/compile_session.rs`: One-shot versus persistent session equivalence tests.
-- `phalcom-core/tests/core/compiler/cardinality_gates.rs`: Structural counter assertions (0 canonical reparses, 0 body passes).
+- `telos-modules/tests/builtin_catalog.rs`: Catalog sharing, zero rebuild tests.
+- `telos-semantic/tests/semantic/canonical_baseline.rs`: Full formal image census and immutability tests.
+- `telos-semantic/tests/semantic/conformance_indexing.rs`: Witness index resolution and coherence tests.
+- `telos-core/tests/core/modules/compile_session.rs`: One-shot versus persistent session equivalence tests.
+- `telos-core/tests/core/compiler/cardinality_gates.rs`: Structural counter assertions (0 canonical reparses, 0 body passes).
 
 ---
 
@@ -288,7 +288,7 @@ The target compiler architecture decouples the canonical Universe from user prog
 
 ### 12.2 MECHANICALLY FLEXIBLE
 - Internal field and helper names for indexes and caches.
-- Private submodule decomposition within `phalcom-semantic` and `phalcom-core`.
+- Private submodule decomposition within `telos-semantic` and `telos-core`.
 - Choice of index container types (`im::OrdMap`, `BTreeMap`, or `HashMap` where determinism is preserved).
 - Fine-grained ordering of non-dependent tasks within each phase.
 
@@ -296,10 +296,10 @@ The target compiler architecture decouples the canonical Universe from user prog
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `UniverseSourceDeclarationCatalog::build` can be called once safely | `phalcom-modules/src/builtin_interface.rs` | Ensure no test overrides mutate global catalog |
-| `TypeStore::fork_from_baseline` preserves all canonical `TypeId`s | `phalcom-semantic/src/types/store.rs` | Re-audit prefix preservation logic |
-| `SemanticSnapshot::new` callers can supply parts directly | `phalcom-semantic/src/snapshot.rs` | Introduce `SemanticSnapshot::from_parts` constructor |
-| Runtime execution does not consume `AdvisoryWorkspace` | `phalcom-core/src/modules/semantic_lowering.rs` | Verify lowering dependencies; consult if advisory facts are required |
+| `UniverseSourceDeclarationCatalog::build` can be called once safely | `telos-modules/src/builtin_interface.rs` | Ensure no test overrides mutate global catalog |
+| `TypeStore::fork_from_baseline` preserves all canonical `TypeId`s | `telos-semantic/src/types/store.rs` | Re-audit prefix preservation logic |
+| `SemanticSnapshot::new` callers can supply parts directly | `telos-semantic/src/snapshot.rs` | Introduce `SemanticSnapshot::from_parts` constructor |
+| Runtime execution does not consume `AdvisoryWorkspace` | `telos-core/src/modules/semantic_lowering.rs` | Verify lowering dependencies; consult if advisory facts are required |
 
 ---
 
@@ -360,7 +360,7 @@ The implementer must stop editing and submit a consultation packet if any of the
 - `T0`: Exact reproducer or new regression test.
 - `T1`: Directly affected feature tests.
 - `T2`: Owning crate test target (`cargo test -p <crate> --test <suite> <filter>`).
-- `T3`: Cross-layer integration (`cargo test -p phalcom-core --test core`).
+- `T3`: Cross-layer integration (`cargo test -p telos-core --test core`).
 
 ### DO NOT RUN during BUILD
 - `cargo test --workspace --all-targets` (wastes compute on unrelated baseline failures).
@@ -407,16 +407,16 @@ Eliminate the repetitive 148-interface rebuild loop inside `ModuleResolver` by m
 None.
 
 #### Consumes
-`phalcom-modules::builtin_interface::UniverseSourceDeclarationCatalog`.
+`telos-modules::builtin_interface::UniverseSourceDeclarationCatalog`.
 
 #### Produces
 - Process-shared `UniverseSourceDeclarationCatalog` via `OnceLock`.
 - `ModuleResolver::load_interface` checks `interface_cache` for `ProjectIdentity::Universe` before delegating to `build_from_parsed`.
 
 #### Files and symbols
-- **Read:** `phalcom-modules/src/builtin_interface.rs`, `phalcom-modules/src/resolver.rs`
-- **Modify:** `phalcom-modules/src/builtin_interface.rs`, `phalcom-modules/src/resolver.rs`
-- **Tests:** `phalcom-modules/tests/builtin_catalog.rs`, `phalcom-modules/tests/parse_cache.rs`
+- **Read:** `telos-modules/src/builtin_interface.rs`, `telos-modules/src/resolver.rs`
+- **Modify:** `telos-modules/src/builtin_interface.rs`, `telos-modules/src/resolver.rs`
+- **Tests:** `telos-modules/tests/builtin_catalog.rs`, `telos-modules/tests/parse_cache.rs`
 
 #### Required implementation shape
 In `builtin_interface.rs`:
@@ -451,8 +451,8 @@ if module_id.project == ProjectIdentity::Universe {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-modules --test builtin_catalog
-cargo test -p phalcom-modules --test parse_cache
+cargo test -p telos-modules --test builtin_catalog
+cargo test -p telos-modules --test parse_cache
 ```
 
 #### Acceptance
@@ -469,15 +469,15 @@ Preserve parsed modules, unlinked interfaces, import resolution products, and mo
 T1 complete.
 
 #### Consumes
-`UnlinkedModuleInterface`, `ModuleTopology`, `ImportProducts` from `phalcom-modules`.
+`UnlinkedModuleInterface`, `ModuleTopology`, `ImportProducts` from `telos-modules`.
 
 #### Produces
 Updated `SemanticWorkspaceInput` carrying pre-derived interfaces, import products, and topology.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/workspace.rs`, `phalcom-semantic/src/session.rs`
-- **Modify:** `phalcom-semantic/src/workspace.rs`, `phalcom-semantic/src/session.rs`, `phalcom-core/src/modules/compile.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/workspace_inputs.rs`
+- **Read:** `telos-semantic/src/workspace.rs`, `telos-semantic/src/session.rs`
+- **Modify:** `telos-semantic/src/workspace.rs`, `telos-semantic/src/session.rs`, `telos-core/src/modules/compile.rs`
+- **Tests:** `telos-semantic/tests/semantic/workspace_inputs.rs`
 
 #### Required implementation shape
 Extend `SemanticWorkspaceInput` to make pre-computed products authoritative:
@@ -500,7 +500,7 @@ Ensure `SemanticWorkspaceSession::update` consumes `input.interfaces` directly r
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic workspace
+cargo test -p telos-semantic --test semantic workspace
 ```
 
 #### Acceptance
@@ -523,9 +523,9 @@ T2 complete.
 `SemanticWorkspaceSession::from_baseline` initializes `last_snapshot` and `last_known_good` with the canonical Universe formal snapshot.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/canonical_baseline.rs`
-- **Modify:** `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/canonical_baseline.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/session_ancestry.rs`
+- **Read:** `telos-semantic/src/session.rs`, `telos-semantic/src/canonical_baseline.rs`
+- **Modify:** `telos-semantic/src/session.rs`, `telos-semantic/src/canonical_baseline.rs`
+- **Tests:** `telos-semantic/tests/semantic/session_ancestry.rs`
 
 #### Required implementation shape
 In `session.rs` (`from_baseline`):
@@ -548,7 +548,7 @@ let delta = WorkspaceDelta {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental
+cargo test -p telos-semantic --test semantic incremental
 ```
 
 #### Acceptance
@@ -568,12 +568,12 @@ T1–T3 complete.
 `WorkspaceModuleSession`, `SetOverlayForModule`.
 
 #### Produces
-Elimination of the manual 40-module load loop in `phalcom-core/src/modules/compile.rs:594-630`.
+Elimination of the manual 40-module load loop in `telos-core/src/modules/compile.rs:594-630`.
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/modules/compile.rs`, `phalcom-core/src/modules/compile_session.rs`
-- **Modify:** `phalcom-core/src/modules/compile.rs`
-- **Tests:** `phalcom-core/tests/core/modules/compile_session.rs`, `phalcom-core/tests/core/language/data_e2e.rs`
+- **Read:** `telos-core/src/modules/compile.rs`, `telos-core/src/modules/compile_session.rs`
+- **Modify:** `telos-core/src/modules/compile.rs`
+- **Tests:** `telos-core/tests/core/modules/compile_session.rs`, `telos-core/tests/core/language/data_e2e.rs`
 
 #### Required implementation shape
 Refactor `compile_entry_selection` for `EntrySelection::Inline` and `StandaloneModule`:
@@ -591,8 +591,8 @@ Ensure `new_ephemeral` uses the shared process canonical image and forked type s
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core execution_static_const
-cargo test -p phalcom-core --test core compiler_static_const
+cargo test -p telos-core --test core execution_static_const
+cargo test -p telos-core --test core compiler_static_const
 ```
 
 #### Acceptance
@@ -603,7 +603,7 @@ cargo test -p phalcom-core --test core compiler_static_const
 ### T5 — `CanonicalUniverseCompilationImage` Durable Representation
 
 #### Purpose
-Create the full, immutable `CanonicalUniverseCompilationImage` in `phalcom-semantic`, replacing the dual linking and discarded formal snapshot with one authoritative process-shared image.
+Create the full, immutable `CanonicalUniverseCompilationImage` in `telos-semantic`, replacing the dual linking and discarded formal snapshot with one authoritative process-shared image.
 
 #### Preconditions
 T1–T4 complete.
@@ -615,14 +615,14 @@ Full formal semantic result from `canonical_universe_program()`.
 `CanonicalUniverseCompilationImage` retaining parsed modules, interfaces, topology, linked program, finalized TypeStore prefix, declarations, hierarchy, dispatch, callable signatures, algebraic products, conformance index, witness plans, trait dispatch, and query roots.
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/universe/canonical.rs`, `phalcom-semantic/src/canonical_baseline.rs`
-- **Create:** `phalcom-semantic/src/compilation_image.rs`
-- **Modify:** `phalcom-semantic/src/lib.rs`, `phalcom-semantic/src/canonical_baseline.rs`, `phalcom-core/src/universe/canonical.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/compilation_image.rs`
+- **Read:** `telos-core/src/universe/canonical.rs`, `telos-semantic/src/canonical_baseline.rs`
+- **Create:** `telos-semantic/src/compilation_image.rs`
+- **Modify:** `telos-semantic/src/lib.rs`, `telos-semantic/src/canonical_baseline.rs`, `telos-core/src/universe/canonical.rs`
+- **Tests:** `telos-semantic/tests/semantic/compilation_image.rs`
 
 #### Required implementation shape
 Define `CanonicalUniverseCompilationImage` as specified in Section 7.
-In `phalcom-core/src/universe/canonical.rs`:
+In `telos-core/src/universe/canonical.rs`:
 ```rust
 // In build_canonical_universe_program():
 let image = CanonicalUniverseCompilationImage::build_canonical(&provider, &semantic)?;
@@ -636,7 +636,7 @@ Expose `canonical_compilation_image() -> Arc<CanonicalUniverseCompilationImage>`
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic canonical_baseline
+cargo test -p telos-semantic --test semantic canonical_baseline
 ```
 
 #### Acceptance
@@ -659,9 +659,9 @@ T5 complete.
 `SemanticDb` queries check `self.canonical.query_image` before local recomputation; canonical roots never trigger downstream invalidation during user edits.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/db.rs`, `phalcom-semantic/src/checker/analysis.rs`
-- **Modify:** `phalcom-semantic/src/db.rs`, `phalcom-semantic/src/session.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/query_overlay.rs`
+- **Read:** `telos-semantic/src/db.rs`, `telos-semantic/src/checker/analysis.rs`
+- **Modify:** `telos-semantic/src/db.rs`, `telos-semantic/src/session.rs`
+- **Tests:** `telos-semantic/tests/semantic/query_overlay.rs`
 
 #### Required implementation shape
 In `SemanticDb`:
@@ -688,7 +688,7 @@ impl SemanticDb {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic query
+cargo test -p telos-semantic --test semantic query
 ```
 
 #### Acceptance
@@ -713,10 +713,10 @@ Compilation parameters.
 `CompilationProductRequest` enum/struct with presets (`runtime_minimal`, `runtime_public`, `check`, `tooling`, `proof`).
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/modules/compile.rs`, `phalcom-semantic/src/workspace.rs`
-- **Create:** `phalcom-semantic/src/request.rs`
-- **Modify:** `phalcom-semantic/src/workspace.rs`, `phalcom-core/src/modules/compile.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/product_request.rs`
+- **Read:** `telos-core/src/modules/compile.rs`, `telos-semantic/src/workspace.rs`
+- **Create:** `telos-semantic/src/request.rs`
+- **Modify:** `telos-semantic/src/workspace.rs`, `telos-core/src/modules/compile.rs`
+- **Tests:** `telos-semantic/tests/semantic/product_request.rs`
 
 #### Required implementation shape
 ```rust
@@ -749,7 +749,7 @@ Route `ProgramCompiler::compile_entry_selection` with `CompilationProductRequest
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic product_request
+cargo test -p telos-semantic --test semantic product_request
 ```
 
 #### Acceptance
@@ -772,9 +772,9 @@ T7 complete.
 `CoreSourceSemanticIndex` containing only source data required for executable lowering; `PresentationSourceIndex` generated only when `presentation != PresentationLevel::None`.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/source_index.rs`, `phalcom-semantic/src/session.rs`
-- **Modify:** `phalcom-semantic/src/source_index.rs`, `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/snapshot.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/source_index.rs`
+- **Read:** `telos-semantic/src/source_index.rs`, `telos-semantic/src/session.rs`
+- **Modify:** `telos-semantic/src/source_index.rs`, `telos-semantic/src/session.rs`, `telos-semantic/src/snapshot.rs`
+- **Tests:** `telos-semantic/tests/semantic/source_index.rs`
 
 #### Required implementation shape
 In `session.rs` (`publish_snapshot`):
@@ -792,7 +792,7 @@ let core_source_data = self.build_core_source_semantic_index(&user_modules)?;
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic source_index
+cargo test -p telos-semantic --test semantic source_index
 ```
 
 #### Acceptance
@@ -815,9 +815,9 @@ T8 complete.
 `ResolvedTypeSourceTargets` struct populated in a single AST visit; eliminate redundant loops over module conformances.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/source_index.rs`
-- **Modify:** `phalcom-semantic/src/source_index.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/type_targets.rs`
+- **Read:** `telos-semantic/src/source_index.rs`
+- **Modify:** `telos-semantic/src/source_index.rs`
+- **Tests:** `telos-semantic/tests/semantic/type_targets.rs`
 
 #### Required implementation shape
 ```rust
@@ -842,7 +842,7 @@ In conformance index construction, replace the per-`impl` full-module scan with 
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic type_targets
+cargo test -p telos-semantic --test semantic type_targets
 ```
 
 #### Acceptance
@@ -865,9 +865,9 @@ T7 complete.
 When `advisory == AdvisoryLevel::None`, `AdvisoryWorkspace::update` returns an empty/stub advisory product immediately without iterating callable flows.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/advisory.rs`, `phalcom-semantic/src/session.rs`
-- **Modify:** `phalcom-semantic/src/advisory.rs`, `phalcom-semantic/src/session.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/advisory.rs`
+- **Read:** `telos-semantic/src/advisory.rs`, `telos-semantic/src/session.rs`
+- **Modify:** `telos-semantic/src/advisory.rs`, `telos-semantic/src/session.rs`
+- **Tests:** `telos-semantic/tests/semantic/advisory.rs`
 
 #### Required implementation shape
 In `session.rs`:
@@ -885,7 +885,7 @@ Verify that no runtime lowering logic inspects `snapshot.advisory`.
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic advisory
+cargo test -p telos-semantic --test semantic advisory
 ```
 
 #### Acceptance
@@ -908,9 +908,9 @@ Pre-computed semantic products.
 `SemanticSnapshot::from_parts(SemanticSnapshotParts { ... })` pure assembly constructor; eliminates temporary projection overwrite.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/snapshot.rs`, `phalcom-semantic/src/session.rs`
-- **Modify:** `phalcom-semantic/src/snapshot.rs`, `phalcom-semantic/src/session.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/snapshot_construction.rs`
+- **Read:** `telos-semantic/src/snapshot.rs`, `telos-semantic/src/session.rs`
+- **Modify:** `telos-semantic/src/snapshot.rs`, `telos-semantic/src/session.rs`
+- **Tests:** `telos-semantic/tests/semantic/snapshot_construction.rs`
 
 #### Required implementation shape
 ```rust
@@ -935,7 +935,7 @@ Remove internal calls to `build_formal_semantic_projection` inside constructors.
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic snapshot_construction
+cargo test -p telos-semantic --test semantic snapshot_construction
 ```
 
 #### Acceptance
@@ -960,9 +960,9 @@ Module export and binding environment.
 Module-value environment established before callable-body checking; bodies that do not reference module values are analyzed exactly once.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/checker/analysis.rs`, `phalcom-semantic/src/checker/module_values.rs`
-- **Modify:** `phalcom-semantic/src/checker/analysis.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/module_value_staging.rs`
+- **Read:** `telos-semantic/src/checker/analysis.rs`, `telos-semantic/src/checker/module_values.rs`
+- **Modify:** `telos-semantic/src/checker/analysis.rs`
+- **Tests:** `telos-semantic/tests/semantic/module_value_staging.rs`
 
 #### Required implementation shape
 Reorder semantic phases:
@@ -978,7 +978,7 @@ If a callable body does not access module-level values, its analysis fingerprint
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic module_value_staging
+cargo test -p telos-semantic --test semantic module_value_staging
 ```
 
 #### Acceptance
@@ -1001,9 +1001,9 @@ Callable return dependency edges.
 Tarjan SCC decomposition of callable return dependencies; acyclic components processed once; cyclic SCCs iterated to fixed point; propagation halted when contract fingerprint is unchanged.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/checker/analysis.rs`
-- **Modify:** `phalcom-semantic/src/checker/analysis.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/inferred_return_scc.rs`
+- **Read:** `telos-semantic/src/checker/analysis.rs`
+- **Modify:** `telos-semantic/src/checker/analysis.rs`
+- **Tests:** `telos-semantic/tests/semantic/inferred_return_scc.rs`
 
 #### Required implementation shape
 ```rust
@@ -1026,7 +1026,7 @@ for scc in sccs {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic inferred_return_scc
+cargo test -p telos-semantic --test semantic inferred_return_scc
 ```
 
 #### Acceptance
@@ -1049,10 +1049,10 @@ Conformance-owned callable signatures.
 `ConformanceWitnessIndex` mapping `(ImplId, CallableSide, Selector) -> CallableId`.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Create:** `phalcom-semantic/src/checker/witness_index.rs`
-- **Modify:** `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/witness_indexing.rs`
+- **Read:** `telos-semantic/src/checker/impl_conformance.rs`
+- **Create:** `telos-semantic/src/checker/witness_index.rs`
+- **Modify:** `telos-semantic/src/checker/impl_conformance.rs`
+- **Tests:** `telos-semantic/tests/semantic/witness_indexing.rs`
 
 #### Required implementation shape
 ```rust
@@ -1074,7 +1074,7 @@ Replace `callable_signatures.iter().find_map(...)` in witness planner with `inde
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic witness_indexing
+cargo test -p telos-semantic --test semantic witness_indexing
 ```
 
 #### Acceptance
@@ -1097,9 +1097,9 @@ Trait declarations, impl declarations.
 `ConformanceRequirementView` memoized per `(ImplId, TraitRef)`; `StructuralConformancePlan` built once and reused across return-settlement passes.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Modify:** `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/witness_plans.rs`
+- **Read:** `telos-semantic/src/checker/impl_conformance.rs`
+- **Modify:** `telos-semantic/src/checker/impl_conformance.rs`
+- **Tests:** `telos-semantic/tests/semantic/witness_plans.rs`
 
 #### Required implementation shape
 ```rust
@@ -1121,7 +1121,7 @@ Only re-evaluate `FinalWitnessTyping` when an inferred return actually changes a
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic witness_plans
+cargo test -p telos-semantic --test semantic witness_plans
 ```
 
 #### Acceptance
@@ -1144,9 +1144,9 @@ Conformances.
 Bucketed candidate lookup (`by_trait_and_family`, `exact_heads`); pairwise coherence check limited to matching buckets.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/conformance.rs`, `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Modify:** `phalcom-semantic/src/conformance.rs`, `phalcom-semantic/src/checker/impl_conformance.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/conformance_buckets.rs`
+- **Read:** `telos-semantic/src/conformance.rs`, `telos-semantic/src/checker/impl_conformance.rs`
+- **Modify:** `telos-semantic/src/conformance.rs`, `telos-semantic/src/checker/impl_conformance.rs`
+- **Tests:** `telos-semantic/tests/semantic/conformance_buckets.rs`
 
 #### Required implementation shape
 ```rust
@@ -1164,7 +1164,7 @@ In coherence checking, compare candidates pairwise only within the same `(TraitD
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic conformance_buckets
+cargo test -p telos-semantic --test semantic conformance_buckets
 ```
 
 #### Acceptance
@@ -1187,9 +1187,9 @@ Generic proof queries.
 `db.generic_conformance(key)` memoized query; results reused across expressions and body-analysis passes.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/generic_evidence.rs`, `phalcom-semantic/src/db.rs`
-- **Modify:** `phalcom-semantic/src/generic_evidence.rs`, `phalcom-semantic/src/db.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/generic_conformance_query.rs`
+- **Read:** `telos-semantic/src/generic_evidence.rs`, `telos-semantic/src/db.rs`
+- **Modify:** `telos-semantic/src/generic_evidence.rs`, `telos-semantic/src/db.rs`
+- **Tests:** `telos-semantic/tests/semantic/generic_conformance_query.rs`
 
 #### Required implementation shape
 Define `GenericConformance` in `QueryKey`. Route proof requests through `db.generic_conformance(key)`. Cache proof trees and validity fingerprints.
@@ -1199,7 +1199,7 @@ Define `GenericConformance` in `QueryKey`. Route proof requests through `db.gene
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic generic_conformance_query
+cargo test -p telos-semantic --test semantic generic_conformance_query
 ```
 
 #### Acceptance
@@ -1224,10 +1224,10 @@ Phase 1–2 complete.
 `MetadataRetentionPolicy` trait; reachability traversal marking referenced declarations, types, and callables.
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/metadata.rs`
-- **Create:** `phalcom-core/src/metadata/reachability.rs`
-- **Modify:** `phalcom-core/src/metadata.rs`
-- **Tests:** `phalcom-core/tests/core/compiler/metadata_reachability.rs`
+- **Read:** `telos-core/src/metadata.rs`
+- **Create:** `telos-core/src/metadata/reachability.rs`
+- **Modify:** `telos-core/src/metadata.rs`
+- **Tests:** `telos-core/tests/core/compiler/metadata_reachability.rs`
 
 #### Required implementation shape
 ```rust
@@ -1248,7 +1248,7 @@ Only emit metadata records for entities present in the reachability closure.
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core metadata_reachability
+cargo test -p telos-core --test core metadata_reachability
 ```
 
 #### Acceptance
@@ -1271,9 +1271,9 @@ T18 complete.
 `CallableOwnerIndex` mapping `DeclarationId -> Vec<CallableId>` and `ImplId -> Vec<CallableId>`.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/types/signatures.rs`, `phalcom-core/src/metadata.rs`
-- **Modify:** `phalcom-semantic/src/types/signatures.rs`, `phalcom-core/src/metadata.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/callable_owner_index.rs`
+- **Read:** `telos-semantic/src/types/signatures.rs`, `telos-core/src/metadata.rs`
+- **Modify:** `telos-semantic/src/types/signatures.rs`, `telos-core/src/metadata.rs`
+- **Tests:** `telos-semantic/tests/semantic/callable_owner_index.rs`
 
 #### Required implementation shape
 Expose `callables_by_owner(&self, owner: CallableOwnerId) -> &[CallableId]` on `CallableSignatureTable`. In `metadata.rs`, retrieve a declaration's callables via `signatures.callables_by_owner(decl_id)` instead of filtering the global table.
@@ -1283,7 +1283,7 @@ Expose `callables_by_owner(&self, owner: CallableOwnerId) -> &[CallableId]` on `
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core metadata
+cargo test -p telos-core --test core metadata
 ```
 
 #### Acceptance
@@ -1306,9 +1306,9 @@ T18–T19 complete.
 Pool-qualified metadata handles (`MetadataPoolId`, `RecordIndex`); user programs export Pool N referencing Pool 0.
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/metadata.rs`, `phalcom-core/src/vm/metadata.rs`
-- **Modify:** `phalcom-core/src/metadata.rs`, `phalcom-core/src/vm/metadata.rs`
-- **Tests:** `phalcom-core/tests/core/compiler/cross_pool_metadata.rs`
+- **Read:** `telos-core/src/metadata.rs`, `telos-core/src/vm/metadata.rs`
+- **Modify:** `telos-core/src/metadata.rs`, `telos-core/src/vm/metadata.rs`
+- **Tests:** `telos-core/tests/core/compiler/cross_pool_metadata.rs`
 
 #### Required implementation shape
 ```rust
@@ -1325,7 +1325,7 @@ Update VM metadata loader to resolve external references against the already-ins
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core cross_pool_metadata
+cargo test -p telos-core --test core cross_pool_metadata
 ```
 
 #### Acceptance
@@ -1353,9 +1353,9 @@ Indexes:
 - `ModuleId -> Vec<SourceAttachment>`
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/modules/semantic_lowering.rs`, `phalcom-core/src/modules/compile.rs`
-- **Modify:** `phalcom-core/src/modules/semantic_lowering.rs`, `phalcom-core/src/modules/compile.rs`
-- **Tests:** `phalcom-core/tests/core/compiler/module_indexes.rs`
+- **Read:** `telos-core/src/modules/semantic_lowering.rs`, `telos-core/src/modules/compile.rs`
+- **Modify:** `telos-core/src/modules/semantic_lowering.rs`, `telos-core/src/modules/compile.rs`
+- **Tests:** `telos-core/tests/core/compiler/module_indexes.rs`
 
 #### Required implementation shape
 Structure backend lowering tables as `BTreeMap<ModuleId, Arc<[EntityId]>>`. Lowering of a user fixture accesses only `table.get(&fixture_module)`.
@@ -1365,7 +1365,7 @@ Structure backend lowering tables as `BTreeMap<ModuleId, Arc<[EntityId]>>`. Lowe
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core compiler
+cargo test -p telos-core --test core compiler
 ```
 
 #### Acceptance
@@ -1389,9 +1389,9 @@ Trait requirements and inherent impls.
 - `HashMap<ImplId, InherentImplDomain>` replacing scans across conditional members.
 
 #### Files and symbols
-- **Read:** `phalcom-core/src/typing/conformance.rs`, `phalcom-core/src/modules/compile.rs`
-- **Modify:** `phalcom-core/src/typing/conformance.rs`, `phalcom-core/src/modules/compile.rs`
-- **Tests:** `phalcom-core/tests/core/compiler/trait_slots.rs`
+- **Read:** `telos-core/src/typing/conformance.rs`, `telos-core/src/modules/compile.rs`
+- **Modify:** `telos-core/src/typing/conformance.rs`, `telos-core/src/modules/compile.rs`
+- **Tests:** `telos-core/tests/core/compiler/trait_slots.rs`
 
 #### Required implementation shape
 In `compile.rs`:
@@ -1410,7 +1410,7 @@ fn inherent_impl_domain_for_callable<'a>(
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core trait_slots
+cargo test -p telos-core --test core trait_slots
 ```
 
 #### Acceptance
@@ -1433,9 +1433,9 @@ Source sites and occurrences.
 `ModuleSourceLookupIndex` mapping `SourceRange -> SmallVec<[SourceSiteId; 2]>` and `SourceRange -> SmallVec<[OccurrenceId; 2]>`.
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/source_index.rs`
-- **Modify:** `phalcom-semantic/src/source_index.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/source_lookup.rs`
+- **Read:** `telos-semantic/src/source_index.rs`
+- **Modify:** `telos-semantic/src/source_index.rs`
+- **Tests:** `telos-semantic/tests/semantic/source_lookup.rs`
 
 #### Required implementation shape
 ```rust
@@ -1451,7 +1451,7 @@ pub struct ModuleSourceLookupIndex {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic source_lookup
+cargo test -p telos-semantic --test semantic source_lookup
 ```
 
 #### Acceptance
@@ -1474,9 +1474,9 @@ Structural fingerprinting call sites.
 Hasher feeds directly writing numeric IDs; persistent sharded snapshot maps (`snapshot_full_map_materializations == 0`).
 
 #### Files and symbols
-- **Read:** `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/checker/analysis.rs`
-- **Modify:** `phalcom-semantic/src/session.rs`, `phalcom-semantic/src/checker/analysis.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/snapshot_materialization.rs`
+- **Read:** `telos-semantic/src/session.rs`, `telos-semantic/src/checker/analysis.rs`
+- **Modify:** `telos-semantic/src/session.rs`, `telos-semantic/src/checker/analysis.rs`
+- **Tests:** `telos-semantic/tests/semantic/snapshot_materialization.rs`
 
 #### Required implementation shape
 Replace `format!("trait-environment-{}-{}-{}-{}-{}", ...)` with a direct composite tuple hasher feed:
@@ -1494,7 +1494,7 @@ let key = TraitEnvironmentKey(hasher.finish());
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-semantic --test semantic snapshot_materialization
+cargo test -p telos-semantic --test semantic snapshot_materialization
 ```
 
 #### Acceptance
@@ -1516,12 +1516,12 @@ T1–T24 complete.
 `telos-observability` metrics.
 
 #### Produces
-A dedicated test suite in `phalcom-core/tests/core/compiler/cardinality_gates.rs` asserting exact counter bounds for warm fixture compilation.
+A dedicated test suite in `telos-core/tests/core/compiler/cardinality_gates.rs` asserting exact counter bounds for warm fixture compilation.
 
 #### Files and symbols
 - **Read:** `telos-observability/src/metric.rs`, `telos-observability/src/report.rs`
-- **Create:** `phalcom-core/tests/core/compiler/cardinality_gates.rs`
-- **Tests:** `phalcom-core/tests/core/compiler/cardinality_gates.rs`
+- **Create:** `telos-core/tests/core/compiler/cardinality_gates.rs`
+- **Tests:** `telos-core/tests/core/compiler/cardinality_gates.rs`
 
 #### Required implementation shape
 ```rust
@@ -1548,7 +1548,7 @@ fn test_warm_compilation_cardinality_gates() {
 
 #### Tests to run now
 ```sh
-cargo test -p phalcom-core --test core cardinality_gates
+cargo test -p telos-core --test core cardinality_gates
 ```
 
 #### Acceptance
@@ -1556,23 +1556,23 @@ All mandatory structural cardinality counters in Section 21 pass with exact valu
 
 ---
 
-### T26 — Multi-Tier Verification & Performance Benchmark Integration (`phalcom-perf`)
+### T26 — Multi-Tier Verification & Performance Benchmark Integration (`telos-perf`)
 
 #### Purpose
-Integrate compiler profile comparison into `phalcom-perf`, benchmark warm inline compilation against the baseline, and verify semantic parity across test corpora.
+Integrate compiler profile comparison into `telos-perf`, benchmark warm inline compilation against the baseline, and verify semantic parity across test corpora.
 
 #### Preconditions
 T25 complete.
 
 #### Consumes
-`phalcom-perf profile attach/compare`, representative fixtures (345 B, 485 B, 7.5 KB, 92 KB).
+`telos-perf profile attach/compare`, representative fixtures (345 B, 485 B, 7.5 KB, 92 KB).
 
 #### Produces
 Benchmark report establishing elimination of the ~45s floor; comparative profiles against baseline.
 
 #### Files and symbols
-- **Read:** `phalcom-core/bin/perf/profile.rs`, `phalcom-core/bin/perf/store.rs`
-- **Tests:** Run `phalcom-perf` comparison commands.
+- **Read:** `telos-core/bin/perf/profile.rs`, `telos-core/bin/perf/store.rs`
+- **Tests:** Run `telos-perf` comparison commands.
 
 #### Required implementation shape
 Execute comparative benchmarks across:
@@ -1586,7 +1586,7 @@ Compare cold versus warm; compare one-shot versus persistent session.
 
 #### Tests to run now
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::classes
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::classes
 ```
 
 #### Acceptance
@@ -1600,8 +1600,8 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove that warm one-shot compilation rebuilds zero canonical Universe interfaces and zero declaration catalogs.
 - **Run:**
   ```sh
-  cargo test -p phalcom-modules --test builtin_catalog
-  cargo test -p phalcom-core --test core compiler_static_const
+  cargo test -p telos-modules --test builtin_catalog
+  cargo test -p telos-core --test core compiler_static_const
   ```
 - **Expected:** Pass with `CanonicalUniverseProductBuilds == 0` and `UniverseSourceDeclarationCatalog::build == 0`.
 
@@ -1609,8 +1609,8 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove that runtime execution compilation builds zero presentation modules and iterates zero advisory fixed points.
 - **Run:**
   ```sh
-  cargo test -p phalcom-semantic --test semantic product_request
-  cargo test -p phalcom-semantic --test semantic advisory
+  cargo test -p telos-semantic --test semantic product_request
+  cargo test -p telos-semantic --test semantic advisory
   ```
 - **Expected:** Pass with `PresentationUniverseRebuilds == 0` and `AdvisoryOuterIterations == 0`.
 
@@ -1618,10 +1618,10 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove that direct indexed witness lookup and memoized generic proofs match existing conformance oracle exactly.
 - **Run:**
   ```sh
-  cargo test -p phalcom-semantic --test semantic witness_indexing
-  cargo test -p phalcom-semantic --test semantic generic_conformance_query
-  cargo test -p phalcom-core --test core language::traits
-  cargo test -p phalcom-core --test core language::generic_conformance
+  cargo test -p telos-semantic --test semantic witness_indexing
+  cargo test -p telos-semantic --test semantic generic_conformance_query
+  cargo test -p telos-core --test core language::traits
+  cargo test -p telos-core --test core language::generic_conformance
   ```
 - **Expected:** All focused conformance tests pass.
 
@@ -1629,8 +1629,8 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove that user metadata bundles reference Pool 0 and contain zero unreferenced canonical declaration sweeps.
 - **Run:**
   ```sh
-  cargo test -p phalcom-core --test core metadata_reachability
-  cargo test -p phalcom-core --test core cross_pool_metadata
+  cargo test -p telos-core --test core metadata_reachability
+  cargo test -p telos-core --test core cross_pool_metadata
   ```
 - **Expected:** User metadata bundle size reduced by > 90%; VM reflection passes.
 
@@ -1638,8 +1638,8 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove that runtime module lowering does not filter global Universe tables.
 - **Run:**
   ```sh
-  cargo test -p phalcom-core --test core module_indexes
-  cargo test -p phalcom-core --test core execution_static_const
+  cargo test -p telos-core --test core module_indexes
+  cargo test -p telos-core --test core execution_static_const
   ```
 - **Expected:** Lowering scales with user module entity count.
 
@@ -1647,8 +1647,8 @@ Warm compilation time for tiny fixtures drops from ~45 seconds to < 200 ms; scal
 - **Purpose:** Prove the ~45s floor is eliminated across one-shot compilation while preserving full semantic parity.
 - **Run:**
   ```sh
-  cargo test -p phalcom-core --test core cardinality_gates
-  cargo test -p phalcom-core --test language-corpus corpus::classes
+  cargo test -p telos-core --test core cardinality_gates
+  cargo test -p telos-core --test language-corpus corpus::classes
   ```
 - **Expected:** All cardinality counter assertions pass; fixture test body times reduce from ~45s to sub-second per fixture.
 
@@ -1660,24 +1660,24 @@ At plan completion, the following matrix must be verified:
 
 | Coverage ID | Test Selector | Expected Result |
 |---|---|---|
-| CV-01 | `phalcom-core::modules::compile_session::tests::cold_parity` | PASS |
-| CV-02 | `phalcom-semantic::compilation_image::immutability_stress` | PASS |
-| CV-03 | `phalcom-core::compiler::cardinality_gates::zero_canonical_rebuilds` | PASS |
-| CV-04 | `phalcom-core::compiler::cardinality_gates::zero_canonical_body_analyses` | PASS |
-| CV-05 | `phalcom-semantic::source_index::runtime_minimal_excludes_universe` | PASS |
-| CV-06 | `phalcom-semantic::advisory::runtime_minimal_skips_fixed_point` | PASS |
-| CV-07 | `phalcom-semantic::witness_indexing::explicit_and_default_lookup` | PASS |
-| CV-08 | `phalcom-semantic::generic_conformance_query::memoized_reuse` | PASS |
-| CV-09 | `phalcom-semantic::type_targets::single_pass_collector` | PASS |
-| CV-10 | `phalcom-core::modules::compile_session::tests::failure_recovery` | PASS |
-| CV-11 | `phalcom-core::compiler::diagnostic_parity` | PASS |
-| CV-12 | `phalcom-core::compiler::metadata_reachability::minimal_profile` | PASS |
-| CV-13 | `phalcom-core::compiler::module_indexes::lowering_complexity` | PASS |
-| CV-14 | `phalcom-modules::builtin_catalog::custom_provider_isolation` | PASS |
-| CV-15 | `phalcom-semantic::inferred_return_scc::cyclic_inference` | PASS |
-| CV-16 | `phalcom-core::compiler::determinism::byte_identical_compilation` | PASS |
-| CV-17 | `phalcom-semantic::module_value_staging::single_body_pass` | PASS |
-| CV-18 | `phalcom-semantic::conformance_buckets::coherence_partitioning` | PASS |
+| CV-01 | `telos-core::modules::compile_session::tests::cold_parity` | PASS |
+| CV-02 | `telos-semantic::compilation_image::immutability_stress` | PASS |
+| CV-03 | `telos-core::compiler::cardinality_gates::zero_canonical_rebuilds` | PASS |
+| CV-04 | `telos-core::compiler::cardinality_gates::zero_canonical_body_analyses` | PASS |
+| CV-05 | `telos-semantic::source_index::runtime_minimal_excludes_universe` | PASS |
+| CV-06 | `telos-semantic::advisory::runtime_minimal_skips_fixed_point` | PASS |
+| CV-07 | `telos-semantic::witness_indexing::explicit_and_default_lookup` | PASS |
+| CV-08 | `telos-semantic::generic_conformance_query::memoized_reuse` | PASS |
+| CV-09 | `telos-semantic::type_targets::single_pass_collector` | PASS |
+| CV-10 | `telos-core::modules::compile_session::tests::failure_recovery` | PASS |
+| CV-11 | `telos-core::compiler::diagnostic_parity` | PASS |
+| CV-12 | `telos-core::compiler::metadata_reachability::minimal_profile` | PASS |
+| CV-13 | `telos-core::compiler::module_indexes::lowering_complexity` | PASS |
+| CV-14 | `telos-modules::builtin_catalog::custom_provider_isolation` | PASS |
+| CV-15 | `telos-semantic::inferred_return_scc::cyclic_inference` | PASS |
+| CV-16 | `telos-core::compiler::determinism::byte_identical_compilation` | PASS |
+| CV-17 | `telos-semantic::module_value_staging::single_body_pass` | PASS |
+| CV-18 | `telos-semantic::conformance_buckets::coherence_partitioning` | PASS |
 
 ---
 

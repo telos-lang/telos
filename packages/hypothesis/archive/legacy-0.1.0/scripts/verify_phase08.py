@@ -24,27 +24,27 @@ def reject(source: str, marker: str, context: str) -> None:
 
 def check_tests() -> None:
     required = {
-        "tests/database/key_stability.ph",
-        "tests/database/memory_database.ph",
-        "tests/database/codec_roundtrip.ph",
-        "tests/database/corruption_recovery.ph",
-        "tests/database/atomic_replace.ph",
-        "tests/database/retention_limits.ph",
-        "tests/database/process_reuse.ph",
-        "tests/database/stale_replay.ph",
+        "tests/database/key_stability.telos",
+        "tests/database/memory_database.telos",
+        "tests/database/codec_roundtrip.telos",
+        "tests/database/corruption_recovery.telos",
+        "tests/database/atomic_replace.telos",
+        "tests/database/retention_limits.telos",
+        "tests/database/process_reuse.telos",
+        "tests/database/stale_replay.telos",
     }
     missing = sorted(path for path in required if not (ROOT / path).is_file())
     if missing:
         raise AssertionError("missing Phase 08 tests: " + ", ".join(missing))
-    require(read("tests/database/key_stability.ph"), "strategyFingerprint", "key fixture")
-    require(read("tests/database/codec_roundtrip.ph"), "FailureOrigin", "codec fixture")
-    require(read("tests/database/atomic_replace.ph"), "replaceAtomic", "atomic fixture")
-    require(read("tests/database/process_reuse.ph"), "nextProcess", "process fixture")
+    require(read("tests/database/key_stability.telos"), "strategyFingerprint", "key fixture")
+    require(read("tests/database/codec_roundtrip.telos"), "FailureOrigin", "codec fixture")
+    require(read("tests/database/atomic_replace.telos"), "replaceAtomic", "atomic fixture")
+    require(read("tests/database/process_reuse.telos"), "nextProcess", "process fixture")
 
 
 def check_key_and_protocol() -> None:
-    key = read("src/database/key.ph")
-    protocol = read("src/database/database.ph")
+    key = read("src/database/key.telos")
+    protocol = read("src/database/database.telos")
     for marker in ("@data", "@immutable", "class DatabaseKey"):
         require(key, marker, "database key")
     for field in (
@@ -62,7 +62,7 @@ def check_key_and_protocol() -> None:
 
 
 def check_memory_database() -> None:
-    source = read("src/database/memory.ph")
+    source = read("src/database/memory.telos")
     require(source, "class MemoryDatabase", "memory database")
     require(source, "maxEntries: Int", "memory database")
     require(source, "existing.signature != record.signature", "memory deduplication")
@@ -72,9 +72,9 @@ def check_memory_database() -> None:
 
 
 def check_codec() -> None:
-    source = read("src/database/codec.ph")
+    source = read("src/database/codec.telos")
     require(source, "class ExampleCodec", "codec")
-    require(source, '"PHALCOM-HYPOTHESIS-DB"', "codec magic")
+    require(source, '"TELOS-HYPOTHESIS-DB"', "codec magic")
     require(source, "engineFormatVersion", "codec version")
     for marker in (
         "Choice.Integer", "Choice.Boolean", "Choice.Index", "Choice.Bytes",
@@ -87,7 +87,7 @@ def check_codec() -> None:
 
 
 def check_directory_database() -> None:
-    source = read("src/database/directory.ph")
+    source = read("src/database/directory.telos")
     require(source, "protocol _DatabaseFileSystem", "directory filesystem")
     for marker in (
         "class DirectoryDatabase", "maxEntries: Int", "maxFileBytes: Int",
@@ -101,9 +101,9 @@ def check_directory_database() -> None:
 
 
 def check_runner_integration() -> None:
-    discovery = read("src/property/discovery.ph")
-    runner = read("src/property/runner.ph")
-    settings = read("src/core/settings.ph")
+    discovery = read("src/property/discovery.telos")
+    runner = read("src/property/runner.telos")
+    settings = read("src/core/settings.telos")
     require(discovery, "databaseKey -> DatabaseKey", "property database key")
     require(discovery, "strategy.fingerprint", "strategy key fingerprint")
     require(discovery, "ExampleCodec.engineFormatVersion", "engine format key")
@@ -116,8 +116,8 @@ def check_runner_integration() -> None:
 
 
 def check_facade_and_migration() -> None:
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
     for marker in (
         'import databaseModel from "database/database"',
         'import databaseKey from "database/key"',
@@ -129,7 +129,7 @@ def check_facade_and_migration() -> None:
         "const DirectoryDatabase = databaseDirectory.DirectoryDatabase",
     ):
         require(facade, marker, "database façade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists() or (ROOT / "src/_internal/phase01_surface.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists() or (ROOT / "src/_internal/phase01_surface.telos").exists():
         raise AssertionError("final release still contains compatibility implementation modules")
     version = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not version or int(version.group(1)) < 8):
@@ -137,17 +137,17 @@ def check_facade_and_migration() -> None:
 
 def check_privacy_imports_placeholders() -> None:
     public = {"DatabaseKey", "ExampleDatabase", "MemoryDatabase", "DirectoryDatabase", "ExampleCodec"}
-    for path in sorted((ROOT / "src/database").glob("*.ph")):
+    for path in sorted((ROOT / "src/database").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 module boundary", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
             if class_name not in public and not class_name.startswith("_"):
                 raise AssertionError(f"internal database class is not private-prefixed: {class_name}")
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            target = ROOT / "src" / f"{module}.ph"
+            target = ROOT / "src" / f"{module}.telos"
             if not target.exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:

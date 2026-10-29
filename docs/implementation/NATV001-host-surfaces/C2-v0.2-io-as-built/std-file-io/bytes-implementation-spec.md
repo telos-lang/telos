@@ -1,6 +1,6 @@
 # Implementation spec — `Bytes` (U-BYTES)
 
-> **Status:** **SHIPPED 2026-07-20** — `19c5db9` (spine), `9445d1f` (core.ph + bootstrap),
+> **Status:** **SHIPPED 2026-07-20** — `19c5db9` (spine), `9445d1f` (core.telos + bootstrap),
 > `732189b` (golden lanes), plus the flat-entry follow-on `5ba6101`; clean-worktree
 > verified 164/0. This document is now the **as-built record**; §7 lists the deviations
 > discovered during implementation — read §7 before writing any future impl spec, its
@@ -17,13 +17,13 @@
 ## 1. Shape of the change
 
 The ADR-0020 kernel pattern, copied from `List` end to end: one heap arm, one primitive
-module, one bootstrap class, one `core.ph` protocol block, census + invariants rows. No
+module, one bootstrap class, one `core.telos` protocol block, census + invariants rows. No
 compiler, VM-loop, or `Value` changes. Estimated diff: ~2 new Rust files, ~7 edited files,
-one `core.ph` block, two test files.
+one `core.telos` block, two test files.
 
 ## 2. File-by-file
 
-### 2.1 `phalcom-core/src/heap/bytes.rs` — new
+### 2.1 `telos-core/src/heap/bytes.rs` — new
 
 ```rust
 /// A fixed-length, mutable native octet buffer (PDR-0011 ruling 1).
@@ -42,7 +42,7 @@ Methods (all trivial, all documented): `new_zeroed(len: usize)`, `from_vec(Vec<u
 No `Value` inside ⇒ nothing for the GC to trace and no interior mutability concerns.
 `size_of::<BytesObject>()` is 16 (thin ptr + len) — well under the 40 B `Object` slot.
 
-### 2.2 `phalcom-core/src/heap/object.rs` — arm
+### 2.2 `telos-core/src/heap/object.rs` — arm
 
 Add **unboxed**, next to `Tuple` (the same immutable-length family):
 
@@ -57,13 +57,13 @@ Bytes(BytesObject),
 Rationale for unboxed is the existing boxing note at `object.rs:29-33`: only payloads
 fatter than the slot box.
 
-### 2.3 `phalcom-core/src/heap/trace.rs` — explicit no-op arm
+### 2.3 `telos-core/src/heap/trace.rs` — explicit no-op arm
 
 `Object::List` traces its `Value` children at `trace.rs:157`; `Bytes` holds none. Add an
 **explicit** `Object::Bytes(_) => {}` arm with a doc comment saying why — never fold into a
 `_` wildcard (the match must stay exhaustive so the next arm's author is forced to decide).
 
-### 2.4 `phalcom-core/src/heap/mod.rs` + `accessors.rs`
+### 2.4 `telos-core/src/heap/mod.rs` + `accessors.rs`
 
 - `mod.rs`: an `insert`-style constructor (pattern: the `Object::List` insertion at
   `mod.rs:157`) and a `"Bytes"` row in the class-name match at `mod.rs:231`.
@@ -74,7 +74,7 @@ fatter than the slot box.
   `Box<[u8]>` frees memory and nothing else. No OS handle lives here, so PDR-0005 §4's
   back-door-finalizer hazard does not apply to this arm. Say so in the arm's rustdoc.
 
-### 2.5 `phalcom-core/src/universe/core_classes.rs` — bootstrap
+### 2.5 `telos-core/src/universe/core_classes.rs` — bootstrap
 
 ```rust
 let bytes_class = make_core_class(heap, "Bytes", iterable_class, metaclass_class);
@@ -88,7 +88,7 @@ Add the `bytes_class` field to `CoreClasses` (documented), and the verify row in
 failure with no user frame to blame (ADR-0019 Context), and the verify row is what turns
 it into a named panic.
 
-### 2.6 `phalcom-core/src/primitive/bytes.rs` — new, the ten primitives
+### 2.6 `telos-core/src/primitive/bytes.rs` — new, the ten primitives
 
 Conventions copied from `primitive/list.rs:72-103` verbatim: an `expect_bytes` helper
 (pattern `expect_list`), `expect_index` reuse, reads return bare-value-or-`vm.none_value()`,
@@ -128,7 +128,7 @@ mutable borrow when they alias. Branch on `ObjRef` equality first: same ref →
 `copy_within` on the single buffer (memmove semantics, spec law 6); distinct refs → split
 borrows. Do not "fix" this with an intermediate allocation on the distinct-ref path.
 
-### 2.7 `phalcom-core/src/universe/primitives.rs` — bindings
+### 2.7 `telos-core/src/universe/primitives.rs` — bindings
 
 The `list_cls` block at `primitives.rs:292-295` is the template:
 
@@ -144,15 +144,15 @@ primitive!(vm, bytes_cls, "at_", SignatureKind::Method(1), bytes_raw_at);
 (Exact `SignatureKind` per selector follows ADR-0012's arity encoding; `size_`/`utf8_` are
 getters iff `List`'s `length_` is — copy whatever `list_raw_length`'s binding uses.)
 
-### 2.8 `phalcom-core/core/core.ph` — the protocol block
+### 2.8 `telos-core/core/core.telos` — the protocol block
 
 Placed with the collection classes. Sketch (final code follows `List`'s style in place):
 
-```phalcom
+```telos
 class Bytes {
   size => self.size_
-  at(i) => self.at_(i)                       // bare-or-None passthrough (core.ph:781 shape)
-  iteratorValue(cursor) => self.at_(cursor)  // core.ph:1011 shape
+  at(i) => self.at_(i)                       // bare-or-None passthrough (core.telos:781 shape)
+  iteratorValue(cursor) => self.at_(cursor)  // core.telos:1011 shape
   set(i, v) { /* range+octet check, raise on violation, else set_; return self */ }
   fill(v) { /* octet check, raise on violation, else fill_; return self */ }
   zeroize { self.fill_(0) return self }
@@ -181,9 +181,9 @@ Raises use the ADR-0037/0038 surface (`Error` + `raise`) — do **not** invent s
 from PDR-0010; it is unratified.
 
 `each`/`map`/`filter`/`reduce`: **absent** — inherited from `Iterable`. Adding native or
-even local `.ph` overrides is a spec violation (bytes.md §3.1, law 8).
+even local `.telos` overrides is a spec violation (bytes.md §3.1, law 8).
 
-### 2.9 Census + invariants — `phalcom-core/tests/invariants.rs`
+### 2.9 Census + invariants — `telos-core/tests/invariants.rs`
 
 - `const NEW_BYTES: usize = 10;` with a comment in the established running-total style
   (`137 -> 147`), added to the sum in `floor_census_matches_installed_bindings`
@@ -195,8 +195,8 @@ even local `.ph` overrides is a spec violation (bytes.md §3.1, law 8).
 
 1. Arm + heap module first (compiles standalone).
 2. Bootstrap class + `CoreClasses` field + `universe/invariants.rs` verify row.
-3. Primitives + bindings. Boot the VM: `verify_invariants` green before any `.ph` exists.
-4. `core.ph` block. Boot again; `cargo test` invariants lane green (census now 147).
+3. Primitives + bindings. Boot the VM: `verify_invariants` green before any `.telos` exists.
+4. `core.telos` block. Boot again; `cargo test` invariants lane green (census now 147).
 5. Harness + golden tests (§5).
 6. `graphify update . --no-cluster` after the dust settles.
 
@@ -207,10 +207,10 @@ drop-glue is safe here but say so in rustdoc (§2.4); the `copyInto_` alias borr
 ## 4. What must NOT happen
 
 - No `Vec<u8>` backing, no grow/shrink primitive (law 3 — supersedes-PDR-0011 territory).
-- No native `each`/combinator, no `.ph` override of them (§3.1's hard-forbid; law 8's
+- No native `each`/combinator, no `.telos` override of them (§3.1's hard-forbid; law 8's
   harness row is the tripwire).
 - No `Value::Bytes` arm, no `Byte` value type (ruling 2).
-- No `Result` built in Rust (natives return bare/`None`; `.ph` lifts).
+- No `Result` built in Rust (natives return bare/`None`; `.telos` lifts).
 - No `wrap_some` on `at_`'s hot path — the bare-or-`None` convention is `List`'s, and an
   octet is never `None`, so the union is unambiguous (bytes.md §3).
 
@@ -240,7 +240,7 @@ Three things the plan missed, found during implementation; each is now a checkli
 any new impl spec must address explicitly:
 
 1. **A new kernel class MUST join `install_core`'s `add_class!` list**
-   (`vm/bootstrap.rs`, next to `add_class!(range_class)`). Without the row, the core.ph
+   (`vm/bootstrap.rs`, next to `add_class!(range_class)`). Without the row, the core.telos
    `class X` block mints a **fresh** class that shadows the bootstrapped row carrying the
    native bindings — symptom: `<class X> does not understand 'new(_)'` at first use.
    §2.5's "bootstrap class + verify row" was necessary but not sufficient.
@@ -256,6 +256,6 @@ any new impl spec must address explicitly:
    during the block body and `Fiber.yield` inside `each`/`map`/`filter` is legal. The
    restricted-switch guard survives only for genuine native re-entry (`.on(_)` handlers,
    `.ensure(_)` cleanup, `invokeOn`, `BoundMethod#call`, `@invariant`). Fixtures re-aimed
-   accordingly (`each_generator_yields.ph`, `concurrency_fiber_yield_through_block_call.ph`);
+   accordingly (`each_generator_yields.telos`, `concurrency_fiber_yield_through_block_call.telos`);
    guard message reworded. **Standing doc debt:** `concurrency.md` §6's restriction table
    still describes the pre-fork rule.

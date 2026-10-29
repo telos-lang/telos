@@ -25,7 +25,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-modules --test builtin_provider
+          test -p telos-modules --test builtin_provider
           canonical_universe_sources_parse_interfaces_and_link
           -- --exact --nocapture
       - name: Phase-aware mutual type cycle
@@ -34,7 +34,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --test semantic
+          test -p telos-semantic --test semantic
           'semantic::integration::phase_evidence::mutual_type_only_import_cycle_finalizes_without_runtime_edges'
           -- --exact --nocapture
       - name: Enum native root classification
@@ -43,7 +43,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --lib
+          test -p telos-semantic --lib
           'impls::completeness_tests::enum_root_native_anchor_is_concrete_behavior_not_requirement'
           -- --exact --nocapture
       - name: Option typing regressions
@@ -52,7 +52,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --test semantic
+          test -p telos-semantic --test semantic
           'semantic::integration::option_typing::'
           -- --nocapture
       - name: Result callback regressions
@@ -61,7 +61,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --test semantic
+          test -p telos-semantic --test semantic
           'semantic::integration::result_callbacks::'
           -- --nocapture
       - name: Universe diagnostic regressions
@@ -70,7 +70,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-semantic --test semantic
+          test -p telos-semantic --test semantic
           'semantic::integration::universe_diagnostics::'
           -- --nocapture
       - name: Standalone Module.packageInfo regression
@@ -79,7 +79,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-core --lib
+          test -p telos-core --lib
           primitive::reflection::module_reflection_tests::standalone_module_package_info_is_none
           -- --exact --nocapture
       - name: Require all focused checks

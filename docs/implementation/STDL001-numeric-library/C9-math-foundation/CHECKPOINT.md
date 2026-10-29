@@ -24,7 +24,7 @@ operations on `Float`.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 | --- | --- | --- | --- | --- | --- |
-| `STDL001.C9.P1` | Separate special functions; consolidate Float and stable reduction APIs | COMPLETE | IMPLEMENTED | UNVERIFIED | Source edits and Rust/native surface checks are complete; Phalcom package behavior remains unverified |
+| `STDL001.C9.P1` | Separate special functions; consolidate Float and stable reduction APIs | COMPLETE | IMPLEMENTED | UNVERIFIED | Source edits and Rust/native surface checks are complete; Telos package behavior remains unverified |
 
 ## Established boundaries
 
@@ -46,9 +46,9 @@ operations on `Float`.
 
 ## Verification and deferred work
 
-- `phalcom-native-surface-gen --root .` regenerated 427 primitive records.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-modules -p phalcom-native-surface` passed.
-- Phalcom source compilation and runtime behavior for the numerical modules,
+- `telos-native-surface-gen --root .` regenerated 427 primitive records.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-modules -p telos-native-surface` passed.
+- Telos source compilation and runtime behavior for the numerical modules,
   Float methods, and stable reductions were not run. The special-function and
   probability test clients use an explicit `numerics` dependency but were not
   executed.
@@ -58,7 +58,7 @@ operations on `Float`.
 
 ## Next action
 
-Run focused Phalcom source acceptance for `numerics.special`,
+Run focused Telos source acceptance for `numerics.special`,
 `numerics.statistics`, `numerics.probability`, the Float methods, and the stable
 reductions. Promote this checkpoint only after those results are recorded;
 broad crate/workspace certification is not implied by the Rust check.

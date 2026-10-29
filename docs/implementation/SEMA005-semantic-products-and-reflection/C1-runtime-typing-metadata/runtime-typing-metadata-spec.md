@@ -6,8 +6,8 @@
 **Authority:** durable semantic metadata schema, artifact-retention contract, semantic export boundary, runtime metadata loading, runtime typing-context storage, lazy reification, descriptor identity/lifetime, GC/cache policy, native-metadata convergence, and metadata security/performance requirements
 **Depends on:** [01 — Compiler-Owned Typing Implementation Architecture](01-implementation-architecture.md) and [01.5 — Canonical Generic Type Semantics and Declaration Model](01.5-canonical-generic-type-semantics-and-declaration-model.md)
 **Consumed by:** [03 — Reflection API and Capabilities](03-reflection-api-and-capabilities.md), explicit runtime type-form values from [04 — User-Facing Type Syntax and Lowering](04-user-facing-type-syntax-and-lowering.md), compiler artifacts, native surfaces, runtime validation, and future advanced-effect/proof extensions from Spec 05
-**Primary owners:** new VM-independent `phalcom-type-meta` crate; `phalcom-semantic` exporter; `phalcom-core` artifact loader/runtime typing registry and heap bridge; `phalcom-native-meta` producer/adaptor
-**Repository snapshot inspected:** `aureat/phalcom-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (`main`, 2026-08-22)
+**Primary owners:** new VM-independent `telos-type-meta` crate; `telos-semantic` exporter; `telos-core` artifact loader/runtime typing registry and heap bridge; `telos-native-meta` producer/adaptor
+**Repository snapshot inspected:** `aureat/telos-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (`main`, 2026-08-22)
 **Scope:** stable store-independent type/kind/signature metadata; generic parameters/constraints/variance; type lambdas; `Self`; generic superclass templates; callable and field signatures; aliases; metadata profiles and required roots; deterministic fingerprints; artifact carriage; lazy runtime descriptors; runtime overlay composition; weak descriptor caching; runtime method-to-semantic-signature indexing; world-sensitive cache invalidation; native metadata convergence; validation limits; migration and verification
 **Non-goals:** redefining canonical generic semantics from 01.5; defining source grammar from 04; defining public reflection selector spelling from 03; inventing effect/proof semantics before 05; serializing raw `TypeId`/`KindId`/solver IDs; per-instance generic tokens; specialized runtime classes/metaclasses; type-directed selector identity; permanent package-file binary encoding before package/reproducibility policy is ratified
 
@@ -55,7 +55,7 @@ The following prior decisions remain ratified:
 
 # 1. Purpose and authority
 
-Phalcom's type system spans several lifetimes and representations:
+Telos's type system spans several lifetimes and representations:
 
 ```text
 source/native/generated declarations
@@ -73,7 +73,7 @@ immutable runtime metadata pools
           |
           | explicit demand only
           v
-ordinary Phalcom reflection values              Spec 03
+ordinary Telos reflection values              Spec 03
 ```
 
 Those layers must not collapse into one representation.
@@ -116,7 +116,7 @@ It does not redefine:
 - source spelling/precedence/recovery — Spec 04 owns those;
 - the exact user-facing classes/selectors/result variants/capabilities — Spec 03 owns those;
 - effect lattices, termination proofs, verification conditions, proof trust semantics, or proof-result meaning — Spec 05 owns those;
-- project/module identity semantics or compiler query invalidation — Spec 01 and `phalcom-modules` own those;
+- project/module identity semantics or compiler query invalidation — Spec 01 and `telos-modules` own those;
 - permanent package artifact container/binary format — a later package/reproducibility decision owns that.
 
 This separation matters. A metadata serializer must never become a second type checker, and a reflection object must never become a second type store.
@@ -129,7 +129,7 @@ This section is observational. It records the repository inspected for this revi
 
 ## 2.1 Current semantic export is recursive and store-independent, but not a durable graph
 
-`phalcom-semantic/src/export.rs` currently defines `CompiledKindRef`, `CompiledTypeRef`, stable exported parameter owners, tuple/record/callable export structs, and `SemanticExportError` (`export.rs:1-150`). `export_type_form` recursively walks `TypeStore` and rejects inference variables and internal `ClassObject` forms.
+`telos-semantic/src/export.rs` currently defines `CompiledKindRef`, `CompiledTypeRef`, stable exported parameter owners, tuple/record/callable export structs, and `SemanticExportError` (`export.rs:1-150`). `export_type_form` recursively walks `TypeStore` and rejects inference variables and internal `ClassObject` forms.
 
 That is a useful transitional seam. It already proves an important principle: exported semantic data does not need to expose raw `TypeId` values.
 
@@ -149,9 +149,9 @@ The revised target keeps `CompiledTypeRef` only as a compatibility/testing adapt
 
 ## 2.2 The current type store does not yet contain the full 01.5 graph
 
-`phalcom-semantic/src/types/store.rs:32-74` currently contains `Never`, `Unit`, `ClassObject`, `Nominal`, `Applied`, `Union`, `Tuple`, `Record`, `Callable`, declaration/callable `Parameter`, and `Infer`. The store tracks a `KindId` for every canonical form and currently interns kinds/types in dense vectors plus hash maps.
+`telos-semantic/src/types/store.rs:32-74` currently contains `Never`, `Unit`, `ClassObject`, `Nominal`, `Applied`, `Union`, `Tuple`, `Record`, `Callable`, declaration/callable `Parameter`, and `Infer`. The store tracks a `KindId` for every canonical form and currently interns kinds/types in dense vectors plus hash maps.
 
-`phalcom-semantic/src/types/parameter.rs:6-24` currently gives type parameters owner/index/name/kind and gives `GenericSignature` only owner plus parameter IDs.
+`telos-semantic/src/types/parameter.rs:6-24` currently gives type parameters owner/index/name/kind and gives `GenericSignature` only owner plus parameter IDs.
 
 Spec 01.5 adds semantic requirements that metadata must wait for and then encode:
 
@@ -168,13 +168,13 @@ This is why schema v1 must not be frozen against today's `TypeData` enum alone.
 
 ## 2.3 Current type substitution is eager
 
-`phalcom-semantic/src/types/substitution.rs:33-99` recursively rebuilds applications, unions, tuples, records, and callables into the `TypeStore`. `substitution_for_applied` creates a declaration-parameter map from applied arguments (`substitution.rs:110-143`).
+`telos-semantic/src/types/substitution.rs:33-99` recursively rebuilds applications, unions, tuples, records, and callables into the `TypeStore`. `substitution_for_applied` creates a declaration-parameter map from applied arguments (`substitution.rs:110-143`).
 
 Spec 01.5 replaces this as the hot-path specialization model with lazy environments/views. Metadata therefore exports already-publishable canonical declarations and terms; it does not serialize query-local `TypeView` environments or force every possible specialization to exist as an artifact node.
 
 A declaration like:
 
-```phalcom
+```telos
 class Box<T> {
   value() -> T
 }
@@ -184,9 +184,9 @@ exports one declaration parameter and one unspecialized callable signature. It d
 
 ## 2.4 Current compiled artifacts contain runtime materialization information, not semantic typing metadata
 
-`phalcom-core/src/modules/artifact.rs:1-42` defines `RuntimeDeclarationBlueprint`, `ClassBlueprint`, and `ModuleMaterializationPlan`; these carry runtime declaration/layout/linking information.
+`telos-core/src/modules/artifact.rs:1-42` defines `RuntimeDeclarationBlueprint`, `ClassBlueprint`, and `ModuleMaterializationPlan`; these carry runtime declaration/layout/linking information.
 
-`phalcom-core/src/modules/compile.rs` defines `CompiledModule`, `CompiledProgram`, and `AnalyzedProgram`. The analyzed program holds an `Arc<phalcom_semantic::SemanticSnapshot>`, while the compiled program currently contains linked/materialization products but no stable semantic metadata pool.
+`telos-core/src/modules/compile.rs` defines `CompiledModule`, `CompiledProgram`, and `AnalyzedProgram`. The analyzed program holds an `Arc<telos_semantic::SemanticSnapshot>`, while the compiled program currently contains linked/materialization products but no stable semantic metadata pool.
 
 The target insertion point is therefore clear:
 
@@ -202,7 +202,7 @@ The metadata exporter must consume the already-analyzed semantic snapshot, not r
 
 ## 2.5 Current reflection cache is intentionally strongly rooted
 
-`phalcom-core/src/modules/reflection_cache.rs:12-29` stores cached `ObjRef`s for module/project/package/URI reflection objects. `ReflectionCache::trace` explicitly pushes those handles as GC roots (`reflection_cache.rs:31+`).
+`telos-core/src/modules/reflection_cache.rs:12-29` stores cached `ObjRef`s for module/project/package/URI reflection objects. `ReflectionCache::trace` explicitly pushes those handles as GC roots (`reflection_cache.rs:31+`).
 
 That policy is appropriate for the small, bounded set of loaded module/project reflection descriptors. It is wrong for type reflection because user code can synthesize an unbounded number of type applications/unions/tuples/records/lambdas through explicit reflection.
 
@@ -210,7 +210,7 @@ Typing descriptors therefore use a separate weak cache that is **not** traversed
 
 ## 2.6 `ObjRef` is a sound weak-handle key and `Heap::try_get` is the required lookup
 
-`phalcom-core/src/heap/mod.rs` documents `ObjRef` as a `Copy` generational `slotmap` key. A stale handle resolves to `None` rather than aliasing a newly allocated object.
+`telos-core/src/heap/mod.rs` documents `ObjRef` as a `Copy` generational `slotmap` key. A stale handle resolves to `None` rather than aliasing a newly allocated object.
 
 Critically, the heap exposes two different APIs:
 
@@ -225,19 +225,19 @@ The old Spec 02 algorithm's `heap.get(obj_ref)` step is superseded.
 
 ## 2.7 The heap and `Value` representation are hot runtime surfaces
 
-`phalcom-core/src/value/mod.rs:1-12` explicitly documents `Value` as a 16-byte `Copy` representation. `Value::class` is on the ordinary dispatch path and maps heap object variants to runtime class IDs.
+`telos-core/src/value/mod.rs:1-12` explicitly documents `Value` as a 16-byte `Copy` representation. `Value::class` is on the ordinary dispatch path and maps heap object variants to runtime class IDs.
 
-`phalcom-core/src/heap/object.rs:32+` stores heap values in one tagged `Object` enum; large payloads are boxed specifically to prevent the fattest variant from inflating every arena slot. `phalcom-core/src/heap/trace.rs` uses an exhaustive match with no wildcard so a new object variant must declare its outgoing GC edges.
+`telos-core/src/heap/object.rs:32+` stores heap values in one tagged `Object` enum; large payloads are boxed specifically to prevent the fattest variant from inflating every arena slot. `telos-core/src/heap/trace.rs` uses an exhaustive match with no wildcard so a new object variant must declare its outgoing GC edges.
 
 The target runtime design therefore obeys three performance constraints:
 
 1. do not add a `TypeId`/kind/type-lambda immediate tag to `Value`;
 2. add at most one boxed typing/reflection heap representation for synthetic typing objects;
-3. keep metadata and descriptor child graphs in Rust-owned immutable data, not as eagerly allocated Phalcom object graphs.
+3. keep metadata and descriptor child graphs in Rust-owned immutable data, not as eagerly allocated Telos object graphs.
 
 ## 2.8 `MethodObject` correctly does not contain the static semantic signature
 
-`phalcom-core/src/method/object.rs:158-211` stores runtime implementation kind, runtime calling `Signature`, holder/access information, retained contract closures, and attributes. It does not store the compiler's canonical semantic callable signature.
+`telos-core/src/method/object.rs:158-211` stores runtime implementation kind, runtime calling `Signature`, holder/access information, retained contract closures, and attributes. It does not store the compiler's canonical semantic callable signature.
 
 That is the desired baseline. Static parameter types, generic binders, `where` constraints, inferred/public return types, `Self`, effects, and proof summaries must not be copied into every `MethodObject`.
 
@@ -245,17 +245,17 @@ When typing reflection is retained, the VM owns an external O(1)-or-near-O(1) si
 
 ## 2.9 Native metadata is symbolic but incomplete and conflates opacity
 
-`phalcom-native-meta/src/universe.rs:3` currently declares `NATIVE_SURFACE_SCHEMA_VERSION = 1`.
+`telos-native-meta/src/universe.rs:3` currently declares `NATIVE_SURFACE_SCHEMA_VERSION = 1`.
 
-`phalcom-native-meta/src/types.rs:5-58` has `KindSpec::{Type, Arrow}`, symbolic type parameter declarations, `TypeExprSpec`, and callable parameter/return structures. It currently lacks canonical variance and signature constraints, and `TypeExprSpec::Unknown` conflates several possible states.
+`telos-native-meta/src/types.rs:5-58` has `KindSpec::{Type, Arrow}`, symbolic type parameter declarations, `TypeExprSpec`, and callable parameter/return structures. It currently lacks canonical variance and signature constraints, and `TypeExprSpec::Unknown` conflates several possible states.
 
-`phalcom-semantic/src/types/native.rs` normalizes native metadata into canonical `TypeId` forms, but currently treats `TypeExprSpec::Unknown` and `SelfType` as unsupported and collapses normalization failures to `TypeKnowledge::Unknown(UnknownReason::OpaqueNative)`.
+`telos-semantic/src/types/native.rs` normalizes native metadata into canonical `TypeId` forms, but currently treats `TypeExprSpec::Unknown` and `SelfType` as unsupported and collapses normalization failures to `TypeKnowledge::Unknown(UnknownReason::OpaqueNative)`.
 
 The revised native contract requires explicit `Known` versus `Opaque(reason)` and convergence through the canonical 01.5 signature model before export.
 
 ## 2.10 Runtime method mutation already has a world-version invalidation seam
 
-`phalcom-core/src/vm/mod.rs` owns `world_version`, documented as incrementing when methods are installed/replaced. This is already the correct invalidation seam for runtime queries whose answers depend on the currently open method world.
+`telos-core/src/vm/mod.rs` owns `world_version`, documented as incrementing when methods are installed/replaced. This is already the correct invalidation seam for runtime queries whose answers depend on the currently open method world.
 
 Structural type/kind equivalence does not depend on `world_version`. Runtime member lookup, runtime conformance, typed invocation validation, DNU-sensitive checks, and proof assumptions about mutable runtime surfaces do.
 
@@ -304,7 +304,7 @@ metadata TypeNodeId
     |
     | descriptor not requested
     v
-zero Phalcom heap objects
+zero Telos heap objects
 ```
 
 Only an explicit value boundary creates a descriptor:
@@ -333,14 +333,14 @@ reify(type-form(D)) === runtime-class-object(D)
 
 Examples:
 
-```phalcom
+```telos
 Typing.current.type(#Int).unwrap === Int
 Typing.current.type(#List).unwrap === List
 ```
 
 The exact public lookup API is Spec 03's responsibility; the identity law is owned here.
 
-No wrapper such as `NominalTypeDescriptor(Int)` is allocated for an ordinary class form. This preserves Phalcom's runtime class-object model and makes common reflection cheap.
+No wrapper such as `NominalTypeDescriptor(Int)` is allocated for an ordinary class form. This preserves Telos's runtime class-object model and makes common reflection cheap.
 
 The compiler-internal `ClassObject` static type remains a different semantic fact: the value `Int` has a runtime metaclass and a static class-object type while simultaneously denoting the nominal type form `Int`. Metadata must preserve that distinction where occurrence/debug data is retained.
 
@@ -420,7 +420,7 @@ The old binary distinction “metadata retained versus stripped” is insufficie
 
 For example:
 
-```phalcom
+```telos
 const ResultOf = <T> =>> Result<T, Error>
 const IntList = List<Int>
 ```
@@ -537,7 +537,7 @@ This prevents compiler scratch/inference activity from bloating artifacts.
 Create workspace crate:
 
 ```text
-phalcom-type-meta/
+telos-type-meta/
   Cargo.toml
   src/
     lib.rs
@@ -563,26 +563,26 @@ The crate contains only stable owned data, logical schema validation, determinis
 
 It must not depend on:
 
-- `phalcom-ast`;
-- `phalcom-modules` concrete runtime/compiler graph types;
-- `phalcom-semantic`;
-- `phalcom-core`;
-- `phalcom-lsp`;
+- `telos-ast`;
+- `telos-modules` concrete runtime/compiler graph types;
+- `telos-semantic`;
+- `telos-core`;
+- `telos-lsp`;
 - VM heap/value classes;
 - native procedural macros.
 
-A dependency on small stable primitives from `phalcom-common` is acceptable only if it does not pull compiler/runtime ownership upward.
+A dependency on small stable primitives from `telos-common` is acceptable only if it does not pull compiler/runtime ownership upward.
 
 Recommended direction:
 
 ```text
-phalcom-type-meta
-    <- phalcom-native-meta
-    <- phalcom-semantic
-    <- phalcom-core
+telos-type-meta
+    <- telos-native-meta
+    <- telos-semantic
+    <- telos-core
 
-phalcom-lsp normally consumes phalcom-semantic directly;
-optional artifact inspection may depend on phalcom-type-meta.
+telos-lsp normally consumes telos-semantic directly;
+optional artifact inspection may depend on telos-type-meta.
 ```
 
 ## 5.2 No high-level IDs in the schema crate
@@ -856,7 +856,7 @@ pub struct SelfTypeRef {
 }
 ```
 
-This is a serialization representation choice, not a requirement that `phalcom-semantic` use `TypeData::SelfType` internally. The exporter may lower a publishable `TypeTerm::SelfType` into this metadata node.
+This is a serialization representation choice, not a requirement that `telos-semantic` use `TypeData::SelfType` internally. The exporter may lower a publishable `TypeTerm::SelfType` into this metadata node.
 
 ## 8.5 `Dynamic` remains a status, not a node
 
@@ -1069,7 +1069,7 @@ pub struct DeclarationTypeRecord {
 
 Example:
 
-```phalcom
+```telos
 class Names<T> is Sequence<Option<T>> { ... }
 ```
 
@@ -1171,7 +1171,7 @@ A canonical type form and a written occurrence are different artifacts.
 
 For example:
 
-```phalcom
+```telos
 type UserId = Int
 const id: UserId = 1
 ```
@@ -1424,7 +1424,7 @@ Do not make a source-range edit invalidate structural type equivalence.
 
 # 16. Bounded validation and decoding
 
-All artifact metadata is untrusted input from the runtime's perspective, even when produced by Phalcom tooling.
+All artifact metadata is untrusted input from the runtime's perspective, even when produced by Telos tooling.
 
 ## 16.1 Required budgets
 
@@ -1442,7 +1442,7 @@ Before large allocations, enforce configured maxima for:
 - extension-section bytes/count;
 - total graph traversal work.
 
-Defaults are determined from measured Phalcom corpora with safety margin. They are not copied from another compiler.
+Defaults are determined from measured Telos corpora with safety margin. They are not copied from another compiler.
 
 ## 16.2 Iterative validation
 
@@ -1659,7 +1659,7 @@ pub enum TypingPayload {
 }
 ```
 
-Spec 03 decides which ordinary Phalcom classes (`AppliedType`, `UnionType`, `TypeLambda`, `ArrowKind`, `TypeParameter`, etc.) correspond to each descriptor handle. `TypingObject.class` is the already-resolved ordinary class object.
+Spec 03 decides which ordinary Telos classes (`AppliedType`, `UnionType`, `TypeLambda`, `ArrowKind`, `TypeParameter`, etc.) correspond to each descriptor handle. `TypingObject.class` is the already-resolved ordinary class object.
 
 Alternative internal layouts are allowed if they preserve:
 
@@ -1681,7 +1681,7 @@ descriptor alive => context alive => loaded metadata/overlay alive
 
 Therefore each descriptor does not need its own `Arc<RwLock<...>>`.
 
-The context owns ordinary Rust metadata structures containing no Phalcom `Value` handles except where explicitly documented. The GC does not traverse Rust metadata nodes.
+The context owns ordinary Rust metadata structures containing no Telos `Value` handles except where explicitly documented. The GC does not traverse Rust metadata nodes.
 
 ## 19.3 Weak descriptor cache is not a root
 
@@ -1701,7 +1701,7 @@ Algorithm:
 
 ## 19.4 GC tracer changes
 
-`phalcom-core/src/heap/trace.rs` deliberately uses an exhaustive match. The new typing arm must be explicit.
+`telos-core/src/heap/trace.rs` deliberately uses an exhaustive match. The new typing arm must be explicit.
 
 Conceptual edges:
 
@@ -1715,7 +1715,7 @@ Typing Descriptor:
     context
 ```
 
-If later typing payloads hold any Phalcom `Value`/`ObjRef` beyond these, that field must be added to tracing and memory-management documentation in the same change.
+If later typing payloads hold any Telos `Value`/`ObjRef` beyond these, that field must be added to tracing and memory-management documentation in the same change.
 
 ## 19.5 Nominal reification bypasses the typing object arm
 
@@ -1762,7 +1762,7 @@ If a method is dynamically replaced with no semantic metadata, the new method ha
 
 The side table is observational metadata. Runtime selector lookup does not consult it.
 
-Typed-dispatch libraries may explicitly inspect it through Spec 03 APIs, but that is user-level dynamic dispatch implemented *on top of* ordinary Phalcom method identity.
+Typed-dispatch libraries may explicitly inspect it through Spec 03 APIs, but that is user-level dynamic dispatch implemented *on top of* ordinary Telos method identity.
 
 ---
 
@@ -1930,7 +1930,7 @@ No stale `ObjRef` is dereferenced with a panicking accessor.
 
 ## 25.1 Separate syntax, same semantics
 
-`phalcom-native-meta` and `phalcom-type-syntax` may retain their own compact source/macro-facing syntax model. They must lower into the same canonical semantic signature language as source declarations before stable metadata export.
+`telos-native-meta` and `telos-type-syntax` may retain their own compact source/macro-facing syntax model. They must lower into the same canonical semantic signature language as source declarations before stable metadata export.
 
 There is no separate “native generic semantics.”
 
@@ -1967,7 +1967,7 @@ Parameter references normalize by owner/index, not global name identity.
 
 ## 25.4 Native/source parity gate
 
-Where a bundled `.ph` declaration and native metadata describe the same public callable/declaration, canonical normalized signatures must compare equal.
+Where a bundled `.telos` declaration and native metadata describe the same public callable/declaration, canonical normalized signatures must compare equal.
 
 A parity test failure is a build/CI failure, not a runtime warning.
 
@@ -2081,9 +2081,9 @@ Measure at least:
 
 After metadata load, merely having typing metadata available allocates **zero** synthetic type descriptor objects.
 
-Reifying one synthetic root allocates O(1) Phalcom objects.
+Reifying one synthetic root allocates O(1) Telos objects.
 
-Reading a scalar property such as kind tag, parameter count, variance, selector, or node fingerprint should allocate zero Phalcom objects.
+Reading a scalar property such as kind tag, parameter count, variance, selector, or node fingerprint should allocate zero Telos objects.
 
 Indexed child lookup allocates at most the demanded child descriptor when that child is synthetic and not already live.
 
@@ -2134,29 +2134,29 @@ Before freezing core metadata schema, verify the semantic layer can publish:
 
 If a semantic product is still provisional, implement the schema crate around an internal feature branch but do not declare schema v1 frozen.
 
-## B1 — Create `phalcom-type-meta` core schema and validator
+## B1 — Create `telos-type-meta` core schema and validator
 
 **Create:**
 
 ```text
-phalcom-type-meta/Cargo.toml
-phalcom-type-meta/src/lib.rs
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/feature.rs
-phalcom-type-meta/src/identity.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/scoped_type.rs
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/callable.rs
-phalcom-type-meta/src/field.rs
-phalcom-type-meta/src/alias.rs
-phalcom-type-meta/src/occurrence.rs
-phalcom-type-meta/src/extension.rs
-phalcom-type-meta/src/fingerprint.rs
-phalcom-type-meta/src/validate.rs
-phalcom-type-meta/src/encode.rs
+telos-type-meta/Cargo.toml
+telos-type-meta/src/lib.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/feature.rs
+telos-type-meta/src/identity.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/scoped_type.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/callable.rs
+telos-type-meta/src/field.rs
+telos-type-meta/src/alias.rs
+telos-type-meta/src/occurrence.rs
+telos-type-meta/src/extension.rs
+telos-type-meta/src/fingerprint.rs
+telos-type-meta/src/validate.rs
+telos-type-meta/src/encode.rs
 ```
 
 **Modify:** root workspace `Cargo.toml` and dependent crate manifests.
@@ -2181,20 +2181,20 @@ phalcom-type-meta/src/encode.rs
 **Create:**
 
 ```text
-phalcom-semantic/src/metadata/mod.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/metadata/reachability.rs
-phalcom-semantic/src/metadata/stable_identity.rs
-phalcom-semantic/src/metadata/fingerprint.rs
-phalcom-semantic/src/metadata/lambda.rs
-phalcom-semantic/tests/metadata_export.rs
+telos-semantic/src/metadata/mod.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/reachability.rs
+telos-semantic/src/metadata/stable_identity.rs
+telos-semantic/src/metadata/fingerprint.rs
+telos-semantic/src/metadata/lambda.rs
+telos-semantic/tests/metadata_export.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/export.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/export.rs
+telos-semantic/src/lib.rs
 ```
 
 `export_type_form` remains temporarily as compatibility/test adapter backed by or differential-tested against the new graph exporter.
@@ -2216,10 +2216,10 @@ phalcom-semantic/src/lib.rs
 **Modify:**
 
 ```text
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/registry.rs
-phalcom-core/src/modules/materialize.rs   # or the actual current materialization module after inspection
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/registry.rs
+telos-core/src/modules/materialize.rs   # or the actual current materialization module after inspection
 ```
 
 Add program/package-level shared semantic metadata carriage and compact per-module/runtime roots.
@@ -2238,14 +2238,14 @@ This isolates artifact correctness from reflection/GC complexity.
 **Create:**
 
 ```text
-phalcom-core/src/typing/mod.rs
-phalcom-core/src/typing/loader.rs
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/handle.rs
-phalcom-core/src/typing/limits.rs
+telos-core/src/typing/mod.rs
+telos-core/src/typing/loader.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/handle.rs
+telos-core/src/typing/limits.rs
 ```
 
-**Modify:** `phalcom-core/src/vm/mod.rs` to own `RuntimeTypingRegistry`.
+**Modify:** `telos-core/src/vm/mod.rs` to own `RuntimeTypingRegistry`.
 
 Load/validate immutable pools, assign runtime `MetadataPoolId`, resolve stable nominal references to existing runtime class objects, and reject required unresolved roots atomically.
 
@@ -2256,21 +2256,21 @@ Still allocate no synthetic descriptors.
 **Create:**
 
 ```text
-phalcom-core/src/typing/context.rs
-phalcom-core/src/typing/overlay.rs
-phalcom-core/src/typing/reify.rs
-phalcom-core/src/heap/typing.rs
+telos-core/src/typing/context.rs
+telos-core/src/typing/overlay.rs
+telos-core/src/typing/reify.rs
+telos-core/src/heap/typing.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/universe/...             # exact class bootstrap files after Spec 03 class list is finalized
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/trace.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/value/mod.rs
+telos-core/src/universe/...             # exact class bootstrap files after Spec 03 class list is finalized
 ```
 
 Requirements:
@@ -2303,14 +2303,14 @@ Do not implement user-facing selector names before revised Spec 03 is ratified; 
 **Modify:**
 
 ```text
-phalcom-core/src/method/object.rs            # no new semantic fields; only integration call sites if necessary
-phalcom-core/src/modules/materialization...  # actual method install path
-phalcom-core/src/vm/dispatch.rs              # world-version integration only if needed
-phalcom-native-meta/src/types.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-meta/src/lib.rs
-phalcom-native-macros/src/lib.rs
-phalcom-semantic/src/types/native.rs
+telos-core/src/method/object.rs            # no new semantic fields; only integration call sites if necessary
+telos-core/src/modules/materialization...  # actual method install path
+telos-core/src/vm/dispatch.rs              # world-version integration only if needed
+telos-native-meta/src/types.rs
+telos-native-meta/src/universe.rs
+telos-native-meta/src/lib.rs
+telos-native-macros/src/lib.rs
+telos-semantic/src/types/native.rs
 ```
 
 Create VM-owned method-handle to callable-record mapping, populate it only for retained authoritative signatures, and replace ambiguous native `Unknown` with explicit opacity.
@@ -2620,7 +2620,7 @@ An implementation conforms to this specification only if all of the following ar
 11. Transparent alias declaration provenance is separate from canonical target equivalence.
 12. Export does not run generic inference or eager specialization.
 13. Runtime-required type-form roots survive `RuntimeMinimal` even when public reflection is stripped.
-14. Loading metadata allocates no synthetic Phalcom type descriptor objects.
+14. Loading metadata allocates no synthetic Telos type descriptor objects.
 15. Reification is lazy and nominal forms return existing class objects.
 16. Synthetic descriptors are context-canonical only while live and are weakly cached.
 17. Weak cache uses `Heap::try_get`, never panicking `Heap::get`, for potentially stale handles.
@@ -2677,7 +2677,7 @@ Adapt those mechanisms to the completed generic semantic language:
 
 ## 35.3 Reject
 
-Reject as incompatible with Phalcom's architecture/performance philosophy:
+Reject as incompatible with Telos's architecture/performance philosophy:
 
 - serializing `TypeStore` memory or dense IDs;
 - persistent pointer/object identity as semantic identity;
@@ -2698,4 +2698,4 @@ Reject as incompatible with Phalcom's architecture/performance philosophy:
 
 ## Evidence note
 
-This revision was produced from the attached previous Spec 02, the ratified Spec 01.5 and revised Spec 04 design, and repository archaeology against `aureat/phalcom-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e`. It does not claim that the target metadata/reification implementation already exists. No repository test suite was executed as part of writing this documentation artifact.
+This revision was produced from the attached previous Spec 02, the ratified Spec 01.5 and revised Spec 04 design, and repository archaeology against `aureat/telos-lang@a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e`. It does not claim that the target metadata/reification implementation already exists. No repository test suite was executed as part of writing this documentation artifact.

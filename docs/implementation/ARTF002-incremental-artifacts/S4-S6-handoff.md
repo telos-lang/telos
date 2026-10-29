@@ -8,7 +8,7 @@ verification: FOCUSED_TESTED
 # S4 and S6 continuation handoff
 
 Date: 2026-10-26. Source revision: `69df3ee46` on `main`.
-Repository: `/Users/altunhasanli/dev/phalcom/phalcom`.
+Repository: `/Users/altunhasanli/dev/telos/telos`.
 
 Read [STATUS.md](STATUS.md) first for shared state and
 [S4-S6-walkthrough.md](S4-S6-walkthrough.md) for completed evidence.
@@ -29,9 +29,9 @@ work encountered after this delivery.
 
 ### Semantic owner
 
-- `phalcom-semantic/src/session.rs`: `PriorGeneration`, `ResumeRejected`, and
+- `telos-semantic/src/session.rs`: `PriorGeneration`, `ResumeRejected`, and
   `SemanticWorkspaceSession::resume`.
-- `phalcom-semantic/src/db/mod.rs`: `from_prior_queries` installs mutable Ready
+- `telos-semantic/src/db/mod.rs`: `from_prior_queries` installs mutable Ready
   products at revision zero with dependency edges. Seeding is not computation.
 - `canonical_baseline.rs`: baseline construction can reuse a reconstructed type
   store while rebuilding current source-derived foundation products.
@@ -47,7 +47,7 @@ work encountered after this delivery.
 
 ### Producer and projection owner
 
-- `phalcom-core/src/modules/universe_artifact_store.rs` owns Universe stage
+- `telos-core/src/modules/universe_artifact_store.rs` owns Universe stage
   selection and actual query/module counts. Ordinary full readers validate
   reusable input and candidate output.
 - `modules/canonical_artifact.rs` separates semantic export from re-lowering over
@@ -134,18 +134,18 @@ work encountered after this delivery.
 Use the pinned toolchain. Run Cargo commands serially, clearing local flags:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p telos-cli -p archon
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib s4_universe_warm_modes_match_cold -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_plan_parity:: -- --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test incremental engine_stage_selection_and_corrupt_object_recovery -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact_owner_catalog_regressions::frozen_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib portable_unions_and_generic_constraints_ignore_native_allocation_order
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib canonical_runtime_metadata_
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test module-static-binding-fingerprint
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-cli -p archon
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib s4_universe_warm_modes_match_cold -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_plan_parity:: -- --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test incremental engine_stage_selection_and_corrupt_object_recovery -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact_owner_catalog_regressions::frozen_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib portable_unions_and_generic_constraints_ignore_native_allocation_order
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib canonical_runtime_metadata_
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test module-static-binding-fingerprint
 ```
 
 CLI/Archon fixtures can reuse a full Universe artifact through
-`PHALCOM_TEST_FULL_TELOSC_PATH=/absolute/path/to/universe.telosc`. That avoids
+`TELOS_TEST_FULL_TELOSC_PATH=/absolute/path/to/universe.telosc`. That avoids
 rebuilding the fixture; it does not certify producer freshness of those bytes.
 Use explicit artifact inputs in these tests. Do not expand to broad suites by
 reflex. Compiler dead-code, unused-result, and deprecation warnings remain;

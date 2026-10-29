@@ -19,12 +19,12 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey, Section, place};
-use phalcom_compiler_artifact::presentation::{
+use telos_compiler_artifact::presentation::{
     PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiGroupRoleV1, PortableApiMemberKindV1, PortableApiMutabilityV1,
     PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSymbol,
     PortableApiSymbolKind, PortableApiTokenRoleV1, PortableDocDirectiveV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
-use phalcom_type_meta::identity::StableDispatchSide;
+use telos_type_meta::identity::StableDispatchSide;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -369,7 +369,7 @@ struct DerivedIndexes {
 
 fn derive_indexes(
     symbols: &[PortableApiSymbol],
-    relationships: &[phalcom_compiler_artifact::presentation::PortableApiRelationship],
+    relationships: &[telos_compiler_artifact::presentation::PortableApiRelationship],
 ) -> Result<DerivedIndexes, SiteError> {
     let page = SitePath::new("api-docs.json", 200)?;
     let mut indexes = DerivedIndexes::default();
@@ -504,7 +504,7 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
 fn api_graph(
     symbols: &[PortableApiSymbol],
     references: &BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1>,
-    relationships: &[phalcom_compiler_artifact::presentation::PortableApiRelationship],
+    relationships: &[telos_compiler_artifact::presentation::PortableApiRelationship],
     indexes: &DerivedIndexes,
     package: &str,
     page: &SitePath,
@@ -601,10 +601,10 @@ fn api_graph(
         node.insert("module".into(), json!([]));
         node.insert("package".into(), json!(package));
         let lattice = match foundation {
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Any => Some("top"),
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Never => Some("bottom"),
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => Some("outside"),
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Unit | phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Type => {
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Any => Some("top"),
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Never => Some("bottom"),
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => Some("outside"),
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Unit | telos_compiler_artifact::presentation::PortableApiFoundationV1::Type => {
                 None
             }
         };
@@ -682,9 +682,9 @@ fn api_shape(shape: &PortableApiDeclarationShapeV1, references: &[PortableApiRef
             "kind": "class",
             "effectiveSuperclass": effective_superclass.map(&entity_key).transpose()?,
             "superclassOrigin": match superclass_origin {
-                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Explicit => "explicit",
-                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::ImplicitObject => "implicitObject",
-                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Root => "root",
+                telos_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Explicit => "explicit",
+                telos_compiler_artifact::presentation::PortableApiSuperclassOriginV1::ImplicitObject => "implicitObject",
+                telos_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Root => "root",
             },
             "metaclass": entity_key(*metaclass)?,
         }),
@@ -807,11 +807,11 @@ fn api_entity_display_name(entity: &PortableApiEntityRefV1) -> String {
         PortableApiEntityRefV1::StaticCase { selector, .. } => selector.to_string(),
         PortableApiEntityRefV1::ModuleBinding { name, .. } => name.to_string(),
         PortableApiEntityRefV1::Foundation(foundation) => match foundation {
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Any => "Any",
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Never => "Never",
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Unit => "Unit",
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => "Dynamic",
-            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Type => "Type",
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Any => "Any",
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Never => "Never",
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Unit => "Unit",
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => "Dynamic",
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Type => "Type",
         }
         .to_owned(),
     }
@@ -827,13 +827,13 @@ fn api_entity_qualified_name(entity: &PortableApiEntityRefV1) -> String {
         }
         PortableApiEntityRefV1::Callable(callable) => {
             let owner = match &callable.owner {
-                phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => {
+                telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => {
                     api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(owner.clone()))
                 }
-                phalcom_type_meta::identity::StableCallableOwnerRef::Variant(owner) => {
+                telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) => {
                     api_entity_qualified_name(&PortableApiEntityRefV1::Variant(owner.clone()))
                 }
-                phalcom_type_meta::identity::StableCallableOwnerRef::Conformance(owner) => format!("conformance {}", owner.local_id),
+                telos_type_meta::identity::StableCallableOwnerRef::Conformance(owner) => format!("conformance {}", owner.local_id),
             };
             format!("{owner}::{}", callable.selector)
         }
@@ -875,7 +875,7 @@ fn api_entity_qualified_name(entity: &PortableApiEntityRefV1) -> String {
     }
 }
 
-fn complete_references(section: &phalcom_compiler_artifact::presentation::PresentationSectionV1) -> BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1> {
+fn complete_references(section: &telos_compiler_artifact::presentation::PresentationSectionV1) -> BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1> {
     let mut references = section
         .references
         .iter()
@@ -1029,10 +1029,10 @@ fn record_documentation(record: Option<&PortableDocumentationRecordV1>, resolver
                 .iter()
                 .map(|example| {
                     let mode = example.mode.map(|mode| match mode {
-                        phalcom_compiler_artifact::presentation::PortableDocExampleModeV1::Run => "run",
-                        phalcom_compiler_artifact::presentation::PortableDocExampleModeV1::NoRun => "noRun",
-                        phalcom_compiler_artifact::presentation::PortableDocExampleModeV1::CompileFail => "compileFail",
-                        phalcom_compiler_artifact::presentation::PortableDocExampleModeV1::Ignore => "ignore",
+                        telos_compiler_artifact::presentation::PortableDocExampleModeV1::Run => "run",
+                        telos_compiler_artifact::presentation::PortableDocExampleModeV1::NoRun => "noRun",
+                        telos_compiler_artifact::presentation::PortableDocExampleModeV1::CompileFail => "compileFail",
+                        telos_compiler_artifact::presentation::PortableDocExampleModeV1::Ignore => "ignore",
                     });
                     let mut value = Map::new();
                     value.insert("code".into(), json!(example.source));
@@ -1056,7 +1056,7 @@ fn record_documentation(record: Option<&PortableDocumentationRecordV1>, resolver
 }
 
 /// Preserves the presentation-owned graph and its semantic signature records.
-fn signature_types(section: &phalcom_compiler_artifact::presentation::PresentationSectionV1) -> Result<Value, SiteError> {
+fn signature_types(section: &telos_compiler_artifact::presentation::PresentationSectionV1) -> Result<Value, SiteError> {
     let page = SitePath::new("api-docs.json", 200)?;
     let mut roots: Vec<_> = section.type_roots.iter().collect();
     roots.sort_unstable();
@@ -1275,12 +1275,12 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             }
             if let Some(provenance) = m.type_provenance {
                 let provenance = match provenance {
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Declared => "declared",
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::CompilerInferred => "compilerInferred",
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::TrustedNative => "trustedNative",
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Generated => "generated",
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Unknown => "unknown",
-                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Dynamic => "dynamic",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Declared => "declared",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::CompilerInferred => "compilerInferred",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::TrustedNative => "trustedNative",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Generated => "generated",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Unknown => "unknown",
+                    telos_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Dynamic => "dynamic",
                 };
                 m_obj.insert("typeProvenance".into(), json!(provenance));
             }

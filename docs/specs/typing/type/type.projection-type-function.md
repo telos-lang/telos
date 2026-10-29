@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.projection-type-function`
+# Telos Type Algebra Registry — `type.projection-type-function`
 
 **Status:** Normative specification  
 **Registry families:** `type.projection`, `type.associated`, `type.type-function`  
@@ -28,7 +28,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0900)
 @name(type.projection.deterministic)
 ProjectionDeterministic<T> {

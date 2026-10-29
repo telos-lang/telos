@@ -2,7 +2,7 @@
 
 ## The central problem
 
-Phalcom is class-based and message-oriented. A static proof about a send must respect the actual dynamic dispatch semantics, not replace them with a convenient statically selected function call. Optional typing may constrain receiver values, but typing must not silently become a new overload/dispatch rule unless Phalcom explicitly adopts that semantics.
+Telos is class-based and message-oriented. A static proof about a send must respect the actual dynamic dispatch semantics, not replace them with a convenient statically selected function call. Optional typing may constrain receiver values, but typing must not silently become a new overload/dispatch rule unless Telos explicitly adopts that semantics.
 
 A send has proof-relevant stages:
 
@@ -67,7 +67,7 @@ override postcondition => base postcondition
 
 This means an override may accept at least the states the base promised to accept and must guarantee at least what the base promised to guarantee. Effects/throws/control outcomes also need substitutability constraints.
 
-Do not copy Liskov rules mechanically without checking Phalcom's actual inheritance/protocol semantics, visibility, metaclass behavior, method-family rules, and reflective mutation. But some explicit compatibility rule is needed if dynamic dispatch is to support modular proof.
+Do not copy Liskov rules mechanically without checking Telos's actual inheritance/protocol semantics, visibility, metaclass behavior, method-family rules, and reflective mutation. But some explicit compatibility rule is needed if dynamic dispatch is to support modular proof.
 
 ## Open-world mutation
 
@@ -136,7 +136,7 @@ An IDE `ValueShape` saying “probably instances of Foo” is weaker. It may imp
 
 Suppose analysis sees:
 
-```phalcom
+```telos
 x = Account.new()
 x.withdraw(10)
 ```

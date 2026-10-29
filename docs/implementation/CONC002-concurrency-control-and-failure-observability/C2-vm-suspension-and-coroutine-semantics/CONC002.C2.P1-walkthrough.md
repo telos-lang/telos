@@ -18,7 +18,7 @@ This document records the architectural changes, implementation details, defect 
 
 ## 2. Key Architecture & Implementation Changes
 
-### 2.1 VM-Owned Control Stack (`phalcom-core/src/vm/control.rs`)
+### 2.1 VM-Owned Control Stack (`telos-core/src/vm/control.rs`)
 Created the core data structures for VM-managed control continuations:
 - **`ControlId`**: Unique identifier for tracking control activation frames.
 - **`ControlDestination`**: Distinguishes `StackOperand { target_index }`, `ControlActivation { id }`, and `FiberResult`.
@@ -56,7 +56,7 @@ Created the core data structures for VM-managed control continuations:
 ## 3. Defect Resolutions & Hardening
 
 1. **Call-Mode Child Abort Contract in Fixture**:
-   - Fixed `concurrency_control_call_failure_parent_catch.ph` to use `Fiber.abort(Error.new("child exploded"))` so the error payload is an `Error` instance matching `action.on(Error)`.
+   - Fixed `concurrency_control_call_failure_parent_catch.telos` to use `Fiber.abort(Error.new("child exploded"))` so the error payload is an `Error` instance matching `action.on(Error)`.
 
 2. **`ControlPhase::OnBody` CallOutcome Handling**:
    - Updated `control.rs` to inspect `CallOutcome` from `dispatch_selector_window_as`: immediately continues with `Transfer::Returned(v)` if synchronous, or returns `ControlStepOutcome::Continued` on frame entry.
@@ -66,13 +66,13 @@ Created the core data structures for VM-managed control continuations:
    - Used `branch_val.wrap_some()?` for `BoolBranchKind::IfTrueOption` / `IfFalseOption` in `control.rs`.
 
 4. **Setter Function Invocation Shape**:
-   - Updated `validate_captured_method_shape` in `send.rs` to allow setter methods invoked with 1 positional argument (`setter_as_positional`), resolving `family_exact_setter.ph`.
+   - Updated `validate_captured_method_shape` in `send.rs` to allow setter methods invoked with 1 positional argument (`setter_as_positional`), resolving `family_exact_setter.telos`.
 
 5. **Native Re-entrancy Depth Limits**:
    - Updated `execution_depth_limits.rs` to test retained synchronous native host frames (`Probe.hash` inside `Set.add`), acknowledging that `whileTrue` is no longer a native re-entry frame.
 
 6. **Contract Invariant Suspension Tests**:
-   - Relocated `contracts_invariant_fiber_yield.ph` to positive tests in `language/errors/`, confirming that `@invariant` guarded methods now yield and resume without triggering native frame restrictions.
+   - Relocated `contracts_invariant_fiber_yield.telos` to positive tests in `language/errors/`, confirming that `@invariant` guarded methods now yield and resume without triggering native frame restrictions.
 
 ---
 
@@ -84,15 +84,15 @@ All test gates were executed serially with clean compiler flags (`RUSTFLAGS='' R
 |---|---|---|---|
 | **Code Formatting** | `cargo fmt --all -- --check` | **PASS** | Clean across workspace |
 | **Workspace Lints** | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | 0 warnings |
-| **Core Unit Tests** | `cargo test -p phalcom-core --lib` | **PASS** | 112 passed, 0 failed |
-| **Core Integration Tests** | `cargo test -p phalcom-core --test core` | **PASS** | 468 passed, 0 failed, 24 ignored |
-| **Execution Depth Limits** | `cargo test -p phalcom-core --test core execution_depth_limits` | **PASS** | 5 passed, 0 failed |
-| **Concurrency Positive Corpus** | `cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact` | **PASS** | All call, try, ensure, on, whileTrue suspension tests green |
-| **Concurrency Negative Corpus** | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact` | **PASS** | 13/13 tests green, verifying native re-entry guards |
-| **Family Corpus** | `cargo test -p phalcom-core --test language-corpus corpus::family -- --exact` | **PASS** | 2 passed (positive and negative) |
-| **Runtime Errors Corpus** | `cargo test -p phalcom-core --test language-corpus corpus::runtime_errors -- --exact` | **PASS** | 1 passed, 0 failed |
-| **Errors Corpus** | `cargo test -p phalcom-core --test language-corpus corpus::errors -- --exact` | **PASS** | 1 passed, 0 failed |
-| **Full Language Corpus** | `cargo test -p phalcom-core --test language-corpus` | **60 PASS / 0 Unexpected Failures** | 1 pre-existing `streams` baseline failure |
+| **Core Unit Tests** | `cargo test -p telos-core --lib` | **PASS** | 112 passed, 0 failed |
+| **Core Integration Tests** | `cargo test -p telos-core --test core` | **PASS** | 468 passed, 0 failed, 24 ignored |
+| **Execution Depth Limits** | `cargo test -p telos-core --test core execution_depth_limits` | **PASS** | 5 passed, 0 failed |
+| **Concurrency Positive Corpus** | `cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact` | **PASS** | All call, try, ensure, on, whileTrue suspension tests green |
+| **Concurrency Negative Corpus** | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact` | **PASS** | 13/13 tests green, verifying native re-entry guards |
+| **Family Corpus** | `cargo test -p telos-core --test language-corpus corpus::family -- --exact` | **PASS** | 2 passed (positive and negative) |
+| **Runtime Errors Corpus** | `cargo test -p telos-core --test language-corpus corpus::runtime_errors -- --exact` | **PASS** | 1 passed, 0 failed |
+| **Errors Corpus** | `cargo test -p telos-core --test language-corpus corpus::errors -- --exact` | **PASS** | 1 passed, 0 failed |
+| **Full Language Corpus** | `cargo test -p telos-core --test language-corpus` | **60 PASS / 0 Unexpected Failures** | 1 pre-existing `streams` baseline failure |
 
 ---
 

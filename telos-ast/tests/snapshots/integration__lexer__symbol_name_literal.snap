@@ -1,0 +1,19 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"#move #size #_field\")"
+---
+[
+    Hash,
+    Identifier(
+        "move",
+    ),
+    Hash,
+    Identifier(
+        "size",
+    ),
+    Hash,
+    FieldIdentifier(
+        "_field",
+    ),
+    Eof,
+]

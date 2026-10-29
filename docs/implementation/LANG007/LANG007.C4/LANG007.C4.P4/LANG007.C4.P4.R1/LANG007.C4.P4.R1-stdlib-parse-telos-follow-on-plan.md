@@ -113,7 +113,7 @@ date:     2026-10-07
 ```
 
 The working tree contained unrelated ongoing edits in the P4/R1 records and
-`phalcom-semantic` checker, declaration, dispatch, fingerprint, trait, and test
+`telos-semantic` checker, declaration, dispatch, fingerprint, trait, and test
 files. Future execution must preserve those files unless a task explicitly owns
 them. The proposal does not authorize cleanup, reset, restore, or broad format
 changes.
@@ -124,7 +124,7 @@ Verified current facts:
    `ValueTag`, AST literal, semantic core declaration, native metadata identity,
    or Universe class for it.
 2. The lexer currently rejects a bare apostrophe. Double-quoted strings are
-   handled by `phalcom-ast/src/lexer.rs`; character literals need a dedicated
+   handled by `telos-ast/src/lexer.rs`; character literals need a dedicated
    token and lexical path.
 3. `String` is immutable valid UTF-8, but its public `size`, `slice`, `bytes`,
    and raw operations are byte-oriented. `codePointAt` returns `Int`.
@@ -134,8 +134,8 @@ Verified current facts:
 4. `StringCodePointSequence.size` counts code points while `at(index)` treats
    the argument as a byte offset. This is not a coherent random-access sequence
    contract and must not be the canonical character API.
-5. `packages/parse/src/source/text-source.ph` uses `Token = Int` bytes and
-   byte-addressed offsets. `packages/parse/src/text.ph` exposes text operations
+5. `packages/parse/src/source/text-source.telos` uses `Token = Int` bytes and
+   byte-addressed offsets. `packages/parse/src/text.telos` exposes text operations
    as raw-byte `Int` predicates and `Text.char(String)`.
 6. `List.toList` preserves identity rather than taking a snapshot. `ListSource`
    currently performs a hand-written defensive copy. No generic immutable
@@ -146,37 +146,37 @@ Verified current facts:
 8. `String.+` allocates immutable strings. Existing `BytesWriter` is a byte
    accumulator, not a guest-visible text builder.
 9. Canonical iteration contracts live in
-   `phalcom-core/core/universe/src/collections/iterator_laws.ph`; associated
+   `telos-core/core/universe/src/collections/iterator_laws.telos`; associated
    `Item` and `Iterator` relationships must be preserved.
 
 Primary entry points:
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/core/universe/src/scalar/number.ph
-phalcom-core/core/universe/src/collections/list.ph
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/heap/string.rs
-phalcom-core/src/heap/list.rs
-phalcom-core/src/primitive/string.rs
-phalcom-core/src/primitive/int.rs
-phalcom-core/src/primitive/float.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/native/install.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface-gen/src/main.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/materialization.rs
-phalcom-core/src/compiler/lib/expr.rs
-packages/parse/src/source/text-source.ph
-packages/parse/src/source/list-source.ph
-packages/parse/src/text.ph
+telos-core/core/universe/src/scalar/string.telos
+telos-core/core/universe/src/scalar/number.telos
+telos-core/core/universe/src/collections/list.telos
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/heap/string.rs
+telos-core/src/heap/list.rs
+telos-core/src/primitive/string.rs
+telos-core/src/primitive/int.rs
+telos-core/src/primitive/float.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/native/install.rs
+telos-native-meta/src/universe.rs
+telos-native-surface-gen/src/main.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/core_surface/identity.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/materialization.rs
+telos-core/src/compiler/lib/expr.rs
+packages/parse/src/source/text-source.telos
+packages/parse/src/source/list-source.telos
+packages/parse/src/text.telos
 ```
 
 ---
@@ -508,24 +508,24 @@ work.
 ```text
 authoritative Char/literal specification selected by the authority audit
 docs/specs/README.md, if a new owner is created
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-semantic/src/canonical_baseline.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/materialization.rs
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/core/universe/src/scalar/package.ph
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface-gen/ authoring/generation path
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/core_surface/identity.rs
+telos-semantic/src/canonical_baseline.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/materialization.rs
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-core/core/universe/src/scalar/.telos
+telos-native-meta/src/universe.rs
+telos-native-surface-gen/ authoring/generation path
 ```
 
 **Tasks:**
@@ -553,11 +553,11 @@ declaration registry; arbitrary native execution during static evaluation.
 narrowest applicable targets from:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast lexer
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast parser
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::expression_analysis
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast lexer
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast parser
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::expression_analysis
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
 ```
 
 **Acceptance:** `Char` has distinct class and semantic identity; scalar validity,
@@ -578,18 +578,18 @@ coordinates, then migrate `parse.text`.
 **Files/symbols:**
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/src/primitive/string.rs
-phalcom-core/src/heap/string.rs
-packages/parse/src/source/text-source.ph
-packages/parse/src/text.ph
-packages/parse/src/core/cursor.ph
-packages/parse/src/core/span.ph
+telos-core/core/universe/src/scalar/string.telos
+telos-core/src/primitive/string.rs
+telos-core/src/heap/string.rs
+packages/parse/src/source/text-source.telos
+packages/parse/src/text.telos
+packages/parse/src/core/cursor.telos
+packages/parse/src/core/span.telos
 packages/parse/README.md
 packages/parse/tests/runtime/src/clients/
 packages/parse/tests/runtime/src/core/
 packages/parse/src/ and all affected runtime fixture call sites
-phalcom-core/tests/fixtures/language/strings/
+telos-core/tests/fixtures/language/strings/
 ```
 
 **API direction:**
@@ -644,9 +644,9 @@ second parser-local UTF-8 decoder.
 **Focused verification:**
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 **Acceptance:** String values remain valid UTF-8; `String.chars` yields Char;
@@ -659,11 +659,11 @@ text parsing advances by scalar width; parse spans remain byte offsets.
 **Files:**
 
 ```text
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/src/primitive/string.rs
-packages/parse/src/text.ph
+telos-core/core/universe/src/scalar/string.telos
+telos-core/src/primitive/string.rs
+packages/parse/src/text.telos
 packages/parse/README.md
-phalcom-core/tests/fixtures/language/strings/
+telos-core/tests/fixtures/language/strings/
 ```
 
 **API direction:**
@@ -712,14 +712,14 @@ native absence disguised as Int.
 
 **Focused verification:** add typed source cases to the existing semantic
 integration harness and runtime cases to String corpus/parse fixtures. Inspect
-`phalcom-core/tests/README.md` and semantic test placement guidance before
+`telos-core/tests/README.md` and semantic test placement guidance before
 registration. Commands for the planned gate are:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --check
 ```
 
 Add exact semantic fixture filters when authoring P13. Allocation-free matching
@@ -761,17 +761,17 @@ consumer failures. C1/P9 retains the complete-package certification obligation.
 
 ```text
 Universe collection source for ImmutableSequence<T> or approved name
-phalcom-core/src/heap/mod.rs and owning collection object
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/repr.rs and equality/hash seams
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface-gen/ authoring/generation path
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/list.ph
-packages/parse/src/source/list-source.ph
-packages/parse/src/core/error.ph
+telos-core/src/heap/mod.rs and owning collection object
+telos-core/src/heap/trace.rs
+telos-core/src/value/repr.rs and equality/hash seams
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-native-meta/src/universe.rs
+telos-native-surface-gen/ authoring/generation path
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/list.telos
+packages/parse/src/source/list-source.telos
+packages/parse/src/core/error.telos
 ```
 
 **Tasks:**
@@ -797,10 +797,10 @@ storage; runtime generic tokens without an accepted reification decision;
 **Focused verification:**
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-semantic
 ```
 
 **Acceptance:** snapshot membership/order is stable, iterator associated types
@@ -815,13 +815,13 @@ lexical grammar into the standard library.
 **Files:**
 
 ```text
-phalcom-core/core/universe/src/scalar/number.ph
-phalcom-core/src/primitive/int.rs
-phalcom-core/src/primitive/float.rs
-phalcom-core/src/error.rs
-phalcom-core/tests/core/language/numeric_values.rs
-phalcom-core/tests/core/language/numeric_diagnostics.rs
-phalcom-core/tests/core/audit_probes/numeric_contracts.rs
+telos-core/core/universe/src/scalar/number.telos
+telos-core/src/primitive/int.rs
+telos-core/src/primitive/float.rs
+telos-core/src/error.rs
+telos-core/tests/core/language/numeric_values.rs
+telos-core/tests/core/language/numeric_diagnostics.rs
+telos-core/tests/core/audit_probes/numeric_contracts.rs
 ```
 
 **API direction:**
@@ -851,10 +851,10 @@ representation; silently adopting TOML grammar; new sentinel failures.
 **Focused verification:**
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core numeric_diagnostics
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core numeric_values
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::numeric_contracts
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core numeric_diagnostics
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core numeric_values
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::numeric_contracts
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 **Acceptance:** typed numeric conversions cover limits/errors and preserve the
@@ -869,17 +869,17 @@ layer.
 
 ```text
 Universe source for StringBuilder
-phalcom-core/src/heap/ builder object and tracing
-phalcom-core/src/primitive/string.rs or dedicated builder primitive
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-native-meta/src/universe.rs
-phalcom-native-surface-gen/ authoring/generation path
-phalcom-core/core/universe/src/scalar/string.ph
-packages/parse/src/text.ph
-packages/parse/src/source/text-source.ph
-packages/parse/src/core/error.ph
-packages/parse/tests/runtime/src/clients/toml-test.ph
+telos-core/src/heap/ builder object and tracing
+telos-core/src/primitive/string.rs or dedicated builder primitive
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/primitives.rs
+telos-native-meta/src/universe.rs
+telos-native-surface-gen/ authoring/generation path
+telos-core/core/universe/src/scalar/string.telos
+packages/parse/src/text.telos
+packages/parse/src/source/text-source.telos
+packages/parse/src/core/error.telos
+packages/parse/tests/runtime/src/clients/toml-test.telos
 packages/parse/tests/runtime/src/clients/
 packages/parse/README.md
 packages/parse/MAIN.md
@@ -920,10 +920,10 @@ StringBuilder.build -> String
 **Focused verification:**
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus strings
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus strings
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-semantic
 ```
 
 **Acceptance:** parse fixtures pass with Char APIs and byte spans; builder and

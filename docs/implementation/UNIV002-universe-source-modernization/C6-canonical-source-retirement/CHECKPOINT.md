@@ -13,10 +13,10 @@ verification: FOCUSED_TESTED
 
 ## Objective and boundary
 
-Retire the obsolete Telos package at `phalcom-core/core/universe/` and close
+Retire the obsolete Telos package at `telos-core/core/universe/` and close
 the builtin identity, source catalog, native/prelude, artifact, downstream
 package, CI, tooling, and current-documentation requirements for
-`packages/universe/`. Keep `phalcom-core/src/universe/` and the source-free
+`packages/universe/`. Keep `telos-core/src/universe/` and the source-free
 `artifacts/universe.telosc` architecture.
 
 This checkpoint does not redesign Universe identity, runtime ownership,
@@ -36,16 +36,16 @@ needed to inspect and compare the two existing representations.
 - Ordinary package manifests continue to reject the reserved `universe` namespace.
 - `packages/universe/Archon.toml` is validated against the shared builtin descriptor.
 - `artifacts/universe.telosc` remains the ordinary source-free compiler/runtime input.
-- The Rust runtime substrate in `phalcom-core/src/universe/` is retained.
+- The Rust runtime substrate in `telos-core/src/universe/` is retained.
 
 ## Takeover map
 
-- Shared descriptor: `phalcom-common/src/identity.rs`.
-- Source catalog and manifest validation: `phalcom-modules/build.rs`.
-- Source provider: `phalcom-modules/src/builtin.rs`.
-- Stable builtin identity conversions: `phalcom-compiler-artifact`, `phalcom-semantic`, `phalcom-modules`, and `phalcom-core` identity consumers.
-- Artifact loading and regeneration: `phalcom-core/src/modules/universe_artifact_store.rs`.
-- Downstream runtime acceptance: `phalcom-core/tests/core/modules/package_acceptance.rs`.
+- Shared descriptor: `telos-common/src/identity.rs`.
+- Source catalog and manifest validation: `telos-modules/build.rs`.
+- Source provider: `telos-modules/src/builtin.rs`.
+- Stable builtin identity conversions: `telos-compiler-artifact`, `telos-semantic`, `telos-modules`, and `telos-core` identity consumers.
+- Artifact loading and regeneration: `telos-core/src/modules/universe_artifact_store.rs`.
+- Downstream runtime acceptance: `telos-core/tests/core/modules/package_acceptance.rs`.
 - Legacy path guard: `tools/check-universe-source-authority.sh`.
 
 ## Verification ledger

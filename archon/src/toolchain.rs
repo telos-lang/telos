@@ -6,10 +6,10 @@
 //! directory, or a cache for a Universe, and a missing Universe is an error,
 //! never a trigger to rebuild one.
 
-use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc};
-use phalcom_core::toolchain::{ResolvedToolchainAuthority, ResolvedUniverseArtifact};
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc};
+use telos_core::toolchain::{ResolvedToolchainAuthority, ResolvedUniverseArtifact};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

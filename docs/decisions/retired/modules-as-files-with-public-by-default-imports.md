@@ -8,7 +8,7 @@
 - Date: 2026-07-12
 - Related: `docs/forge/units/U-CORE-0/decision-register.md` Q4 (core = "the core module's exports,
   auto-imported"), `docs/spec/current/core/forward-compat.md` §3, `docs/spec/current/open-questions.md` Q8,
-  `vm.rs::install_core`, `phalcom-core/core/core.ph`
+  `vm.rs::install_core`, `telos-core/core/core.telos`
 
 ## Context
 
@@ -27,7 +27,7 @@ continuation of the "core is a module you import implicitly" framing already com
 
 **A module is a file; user modules are just core modules you import explicitly.**
 
-1. **File = module.** Each `.ph` file is a module. Its top-level definitions are its
+1. **File = module.** Each `.telos` file is a module. Its top-level definitions are its
    contents. The core library is the module that happens to be auto-imported into every
    unit — user modules differ only in that you name them explicitly.
 
@@ -36,7 +36,7 @@ continuation of the "core is a module you import implicitly" framing already com
    language). No `export` keyword — low ceremony, matching the rest of the surface.
 
 3. **Three import forms.**
-   ```phalcom
+   ```telos
    import geometry                    // qualified:  geometry.Circle
    import Circle, Rect from geometry  // selective:  Circle, Rect into local scope
    import geometry as geo             // aliased:    geo.Circle
@@ -83,6 +83,6 @@ continuation of the "core is a module you import implicitly" framing already com
 - **Explicit `export` (only marked names escape).** Clearer API surface but more
   boilerplate; rejected in favor of public-by-default + `_`-private, which matches the
   language's low-ceremony feel.
-- **Filesystem-path imports (`import "./geometry.ph"`).** Simple to implement but couples
+- **Filesystem-path imports (`import "./geometry.telos"`).** Simple to implement but couples
   source to on-disk layout and breaks under reorganization; rejected for logical-name
   resolution.

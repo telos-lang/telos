@@ -14,7 +14,7 @@ Extensions participate in the existing `DrawData`, `SearchEngine`, `Shrinker`, p
 
 ## Provider contract
 
-```phalcom
+```telos
 protocol ChoiceProvider {
   choose(request: ChoiceRequest) -> Choice
   consumedChoices -> Int
@@ -27,7 +27,7 @@ A provider returns exactly one choice for each request. The returned value must 
 
 The engine integration helper is:
 
-```phalcom
+```telos
 protocol ChoiceProviderFactory {
   create(exampleIndex: Int, generationSize: Int) -> ChoiceProvider
 }
@@ -37,7 +37,7 @@ protocol ChoiceProviderFactory {
 
 ## Strategy contract
 
-```phalcom
+```telos
 protocol Strategy<out T> {
   draw(data: DrawData) -> T
   map<U>(transform: [T] -> U) -> Strategy<U>
@@ -55,7 +55,7 @@ A strategy may only consume primitive choices through `DrawData`. It must not ow
 
 ## Shrink-pass contract
 
-```phalcom
+```telos
 protocol ShrinkPass {
   name -> Symbol
   candidates(current: Example) -> List<Example>
@@ -68,7 +68,7 @@ Custom passes are installed with `Shrinker.new(passes:)`. Pass order is observab
 
 ## Database contract
 
-```phalcom
+```telos
 protocol ExampleDatabase {
   fetch(key: DatabaseKey) -> List<Example>
   save(
@@ -88,7 +88,7 @@ The codec is an implementation detail, not the extension boundary. Custom adapte
 
 ## Reporter contract
 
-```phalcom
+```telos
 protocol Reporter {
   handle(event: ReportEvent) -> None
 }
@@ -119,4 +119,4 @@ Phase 11 removes four structural hot spots without changing observable semantics
 - example and database signatures use part lists plus `join` rather than repeated concatenation;
 - the shrinker replays each unique candidate signature at most once per current example.
 
-Deterministic benchmark workloads cover primitive generation, nested lists, replay, integer shrinking, and stateful shrinking under `benchmarks/`. They expose workloads but do not fabricate timing results. Runtime measurements are valid only when run by a real Phalcom toolchain.
+Deterministic benchmark workloads cover primitive generation, nested lists, replay, integer shrinking, and stateful shrinking under `benchmarks/`. They expose workloads but do not fabricate timing results. Runtime measurements are valid only when run by a real Telos toolchain.

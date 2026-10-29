@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P4.R1`
 - Task/Gate: `T5 / G4 / CV-08`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `d8902f4c`
 - Current revision: `f10f3d4909492cac5c93411709572b7674e364a8` (the committed CV-09 slice is separate and not part of this incident)
@@ -68,7 +68,7 @@ cannot be handled soundly by a range join alone.
 
 Existing semantic control shape:
 
-```phalcom
+```telos
 class Probe {
   @class
   f() { g() }
@@ -82,7 +82,7 @@ Focused existing selector:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic --test semantic \
+  cargo test -p telos-semantic --test semantic \
   semantic::capabilities::callable_publication_capabilities::recursive_inference_fails_honestly_without_inventing_unit_or_nominal_type \
   -- --exact
 ```
@@ -103,14 +103,14 @@ checker/call.rs resolves calls and records body-level callable dependencies
 
 Key locations:
 
-- `phalcom-semantic/src/checker/context.rs`: callable dependency insertion and
+- `telos-semantic/src/checker/context.rs`: callable dependency insertion and
   resolution products (including the `resolved_callables` expression map).
-- `phalcom-semantic/src/checker/body.rs` and
-  `phalcom-semantic/src/checker/statement.rs`: tail/explicit return fact
+- `telos-semantic/src/checker/body.rs` and
+  `telos-semantic/src/checker/statement.rs`: tail/explicit return fact
   construction (`body.rs:336–378`, `statement.rs:162–241`).
-- `phalcom-semantic/src/checker/analysis.rs`: `NormalReturnFact` and
+- `telos-semantic/src/checker/analysis.rs`: `NormalReturnFact` and
   `CallableAnalysis` data shapes (`analysis.rs:42–65, 333–340, 429–454`).
-- `phalcom-semantic/src/session.rs`: `refresh_inferred_callable_results`
+- `telos-semantic/src/session.rs`: `refresh_inferred_callable_results`
   consumes exit summaries (`session.rs:10112–10115`) and aggregate dependencies
   for rechecks (`session.rs:10217–10223`).
 

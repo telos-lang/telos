@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P4
 - Task/Gate: T13 — guarded conformance evidence for ordinary trait dispatch
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `d99ee4d3b9ede47acab171c12221677ca8fa6adc`
 - Current revision: `c687bf9e25e72b42beb4da0e708db47288e0eda8` (continuation baseline; incident started at the revision below)
@@ -68,7 +68,7 @@ maps correctly.
 
 The source declarations are unannotated trait-default bodies:
 `Iterable.iter { self.iterator }` at
-`phalcom-core/core/universe/src/collections/iterator_laws.ph:34` and
+`telos-core/core/universe/src/collections/iterator_laws.telos:34` and
 `Iterator.take(_ n) { TakeIterator.new(self, n) }` at line 17. Adjacent
 `Iterable.iterator -> Self::Iterator` at line 32 is annotated.
 
@@ -78,7 +78,7 @@ Exact command:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core \
+  cargo test -p telos-core --test core \
   unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence -- --nocapture
 ```
 
@@ -108,17 +108,17 @@ Iterable.iter { self.iterator }
 
 Relevant symbols/files:
 
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph`: `Iterator::take`,
+- `telos-core/core/universe/src/collections/iterator_laws.telos`: `Iterator::take`,
   `Iterable::iterator`, `Iterable::iter`, `Iterable::toList`, and blanket
   `impl<I> Iterable for I where I |= Iterator`.
-- `phalcom-semantic/src/trait_dispatch.rs`: selector candidate discovery and
+- `telos-semantic/src/trait_dispatch.rs`: selector candidate discovery and
   `resolve_trait_evidenced_candidates` through
   `query_generic_conformance_proof`.
-- `phalcom-semantic/src/checker/context.rs`: publication of
+- `telos-semantic/src/checker/context.rs`: publication of
   `TraitDispatchSite::Evidenced`.
-- `phalcom-core/src/modules/semantic_lowering.rs`: projection of already
+- `telos-core/src/modules/semantic_lowering.rs`: projection of already
   selected Exact/Derived evidence into iteration lowering; no proof search.
-- `phalcom-core/src/compiler/lib/expr.rs` and `phalcom-core/src/vm/dispatch.rs`:
+- `telos-core/src/compiler/lib/expr.rs` and `telos-core/src/vm/dispatch.rs`:
   existing selected-default lowering and VM dispatch, not changed for this
   incident.
 
@@ -137,7 +137,7 @@ remain untouched.
 
 Focused passing evidence:
 
-- `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core` — passed (existing `apply_type_form_with_arena` dead-code warning only).
+- `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core` — passed (existing `apply_type_form_with_arena` dead-code warning only).
 - `trait_dispatch_query_selects_an_exact_trait_default` — 1 passed.
 - `trait_dispatch_query_accepts_guarded_derived_evidence_without_broadening_ineligible_receivers` — 1 passed.
 - `symbolic_assumed_iterator_dispatches_guarded_derived_iterable_default` — 1 passed.
@@ -179,7 +179,7 @@ canonical guarded conformance query is not reached for `toList`.
 - Added canonical `GenericConformanceEvidence` to existing Exact and Derived
   iteration selections by cloning the already selected evidence. This removed
   the two core construction compile errors without proof search;
-  `cargo check -p phalcom-core` passed.
+  `cargo check -p telos-core` passed.
 - Moved the actual-expression regression to module scope and wrapped the
   expression in an inline method so callable expression analysis owns it. The
   test still fails with the Unknown receiver chain above.

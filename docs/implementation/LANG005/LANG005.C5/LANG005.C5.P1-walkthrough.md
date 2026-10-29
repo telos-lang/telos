@@ -7,7 +7,7 @@ kind: implementation-walkthrough
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_head: e5152196d716ed70fc47d104a0fd789e602285db
 ---
 
@@ -87,17 +87,17 @@ delegation category or runtime associated-type lookup.
 
 ## Important files and products
 
-- `phalcom-ast/src/ast.rs` and parser consumers: member taxonomy and P1 syntax.
-- `phalcom-semantic/src/traits.rs`: associated requirement identity/table and
+- `telos-ast/src/ast.rs` and parser consumers: member taxonomy and P1 syntax.
+- `telos-semantic/src/traits.rs`: associated requirement identity/table and
   property requirement elaboration.
-- `phalcom-semantic/src/impls.rs`: source binding plans, exact associated
+- `telos-semantic/src/impls.rs`: source binding plans, exact associated
   evidence, combined completeness, and inherent delegation contributions.
-- `phalcom-semantic/src/checker/declaration.rs` and
+- `telos-semantic/src/checker/declaration.rs` and
   `checker/declaration_signature.rs`: canonical field signatures and ordinary
   generated accessor signatures.
-- `phalcom-semantic/src/session.rs`, DB/query/fingerprint, and source-index
+- `telos-semantic/src/session.rs`, DB/query/fingerprint, and source-index
   modules: owner-complete incremental and editor products.
-- `phalcom-core/src/compiler/lib/class_decl.rs`, `impl_decl.rs`, `mod.rs`, and
+- `telos-core/src/compiler/lib/class_decl.rs`, `impl_decl.rs`, `mod.rs`, and
   `modules/semantic_lowering.rs`: ordinary accessor code generation and exact
   accepted-definition handoff.
 - `docs/specs/objects/traits.md`: ratified P1 property/associated binding
@@ -122,19 +122,19 @@ delegation category or runtime associated-type lookup.
 The following completed successfully:
 
 ```text
-phalcom-ast trait_syntax: 6/6
-phalcom-ast integration impl_syntax selector: 16/16
-phalcom-semantic capabilities::traits: 21/23; all new P1 tests passed
-phalcom-semantic impls::queries: 53/53
-phalcom-semantic incremental::associated_types: 3/3
-phalcom-semantic incremental::db: 14/14
-phalcom-core direct_field_delegation_executes_as_ordinary_accessors: 1/1
-phalcom-core delegated_getter_coexists_with_custom_inherent_setter: 1/1
-phalcom-core exact generic C4 runtime regression: 1/1
+telos-ast trait_syntax: 6/6
+telos-ast integration impl_syntax selector: 16/16
+telos-semantic capabilities::traits: 21/23; all new P1 tests passed
+telos-semantic impls::queries: 53/53
+telos-semantic incremental::associated_types: 3/3
+telos-semantic incremental::db: 14/14
+telos-core direct_field_delegation_executes_as_ordinary_accessors: 1/1
+telos-core delegated_getter_coexists_with_custom_inherent_setter: 1/1
+telos-core exact generic C4 runtime regression: 1/1
 affected-crate cargo check: passed for ast, modules, semantic, core, and lsp
 ```
 
-The plan's standalone `phalcom-ast --test impl_syntax` target does not exist in
+The plan's standalone `telos-ast --test impl_syntax` target does not exist in
 the live manifest; the existing `integration` test binary with the
 `impl_syntax` module selector is the equivalent and passed.
 

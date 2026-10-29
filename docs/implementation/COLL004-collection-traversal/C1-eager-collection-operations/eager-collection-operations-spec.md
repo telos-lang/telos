@@ -2,7 +2,7 @@
 
 Status: implementation-spec bundle. This continues Specs A–C and implements the ratified eager collection-operation layer without pulling forward Spec E's lazy iterator/boundedness machinery or Spec F's expansion/argument-pack machinery.
 
-The repository baseline inspected while producing this plan is `aureat/phalcom-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths below are architectural anchors, not frozen line numbers.
+The repository baseline inspected while producing this plan is `aureat/telos-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths below are architectural anchors, not frozen line numbers.
 
 ## Dependencies
 
@@ -24,7 +24,7 @@ HEAD has substantial pre-existing collection functionality, but several parts co
 6. `List#add` and several other historical mutations return the receiver for chaining. Ratified mutation commands return Unit unless they carry a semantic payload.
 7. List literal parsing currently relies on the chainability of `add`: `[a,b]` lowers through `List.new().add(a).add(b)`. The public mutation contract cannot be corrected cleanly until literal construction is decoupled from that method.
 8. C.3 already provides the right native structural seam for List mutation: a bulk `replaceSlice_(start,end,replacements)` splice. D should reuse it instead of growing a native primitive for every mutation verb.
-9. Map grouping and duplicate-safe `toMap` are expressible over B's public Map/Entry substrate and should remain `.ph` code.
+9. Map grouping and duplicate-safe `toMap` are expressible over B's public Map/Entry substrate and should remain `.telos` code.
 10. Sorting is not fully implementable from the ratified text alone: the semantic `Ordering` type is named, but exact case surface, the default comparison protocol, and `sorted on:` key-evaluation timing are not yet pinned. D records that gate rather than silently choosing semantics.
 
 ## Phase order
@@ -131,4 +131,4 @@ Each phase must re-read implementation HEAD before work and update migration ass
 ./scripts/verify.sh --full
 ```
 
-D.1 and D.2 are breaking surface migrations. Search the full repository, including benchmarks and examples, for the retired/changed selectors before declaring completion. Do not limit migration audit to `phalcom-core/tests`.
+D.1 and D.2 are breaking surface migrations. Search the full repository, including benchmarks and examples, for the retired/changed selectors before declaring completion. Do not limit migration audit to `telos-core/tests`.

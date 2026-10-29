@@ -6,7 +6,7 @@ Confidence: High
 Status: Confirmed by source-level control-flow analysis; direct behavioral fixture deferred because the audit is read-only  
 
 Subsystem: Canonical subtype relation / union candidate evaluation  
-Owning file: `phalcom-semantic/src/types/relation.rs`  
+Owning file: `telos-semantic/src/types/relation.rs`  
 Owning function: `check_subtype_impl`  
 Affected consumers: Generic constraints, expected-type checking, union assignability, projection-heavy inference, pattern/type reasoning, and any consumer that treats `RelationOutcome::Blocked` as a non-proof state  
 
@@ -67,7 +67,7 @@ candidate and an exact matching type as a later candidate.
 ## Reproduction command
 
 No repository test was added or modified because the audit is read-only. The
-owning focused target is `phalcom-semantic --test semantic`, with a direct
+owning focused target is `telos-semantic --test semantic`, with a direct
 relation fixture under `types::relation` or `tests/audit_probes` after an
 authorized regression change.
 

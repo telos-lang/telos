@@ -16,9 +16,9 @@ deferred_reason: null
 ## Amendment — Internal Semantic Invariant Failure Mechanics
 
 > **Status:** Normative implementation amendment to
-> `phalcom-semantic-correctness-part1-bugfix-implementation-spec-REVISED.md`
+> `telos-semantic-correctness-part1-bugfix-implementation-spec-REVISED.md`
 >
-> **Target repository:** `aureat/phalcom-lang`
+> **Target repository:** `aureat/telos-lang`
 >
 > **Verified baseline inherited from parent plan:** `main` at
 > `9b5873025b47dc7addb826f165530391fa93e171`
@@ -43,7 +43,7 @@ predecessor B:
 
 This state cannot be explained by normal flow-sensitive typing. A binding's **current value knowledge** may differ between predecessors, but its persistent declaration contract cannot spontaneously change while retaining the same semantic identity.
 
-The parent repair plan correctly requires the flow join to stop erasing such disagreement into `contract = None`. This amendment completes that design by defining how Phalcom:
+The parent repair plan correctly requires the flow join to stop erasing such disagreement into `contract = None`. This amendment completes that design by defining how Telos:
 
 1. represents analyzer invariant violations structurally;
 2. distinguishes them from user type errors and ordinary analysis incompleteness;
@@ -65,7 +65,7 @@ This amendment ratifies the following policy.
 
 ## 2.1 Three distinct failure domains
 
-Phalcom semantic analysis distinguishes three fundamentally different domains.
+Telos semantic analysis distinguishes three fundamentally different domains.
 
 ### Domain A — user semantic invalidity
 
@@ -73,7 +73,7 @@ The analyzer successfully performs a judgment and proves the program violates a 
 
 Example:
 
-```phalcom
+```telos
 let x: Int = 1
 
 if condition {
@@ -151,7 +151,7 @@ binding identity resolves to two incompatible declarations
 semantic product structurally violates an invariant promised by its constructor
 ```
 
-These are not properties of the Phalcom program.
+These are not properties of the Telos program.
 
 They are bugs in the analyzer.
 
@@ -179,7 +179,7 @@ This distinction must be made explicit in code review and tests because the same
 
 Source:
 
-```phalcom
+```telos
 let x: Int = 1
 
 if condition {
@@ -346,7 +346,7 @@ These should not be collapsed into one type because they serve different lifetim
 
 Modify:
 
-`phalcom-semantic/src/checker/flow/state.rs`
+`telos-semantic/src/checker/flow/state.rs`
 
 Introduce:
 
@@ -598,7 +598,7 @@ Fingerprint rules should use incident **kind/shape/semantic details**, not alloc
 
 Modify:
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 Add storage equivalent to:
 
@@ -771,7 +771,7 @@ Those have different meanings.
 
 For the three current expression/control-flow joins in:
 
-`phalcom-semantic/src/checker/expression.rs`
+`telos-semantic/src/checker/expression.rs`
 
 every `join_with_hierarchy` call must explicitly handle `Err`.
 
@@ -836,7 +836,7 @@ independently known type knowledge
 
 The current `Statement::For` path in:
 
-`phalcom-semantic/src/checker/statement.rs`
+`telos-semantic/src/checker/statement.rs`
 
 also invokes `join_with_hierarchy`.
 
@@ -859,7 +859,7 @@ Use context terminal state or evolve the statement result to a structured carrie
 
 Modify:
 
-`phalcom-semantic/src/checker/body.rs`
+`telos-semantic/src/checker/body.rs`
 
 After each statement/expression transfer, check whether the context has entered terminal internal failure.
 
@@ -1188,7 +1188,7 @@ Every production change begins with a failing regression.
 Location:
 
 - direct flow-state test module, likely under
-  `phalcom-semantic/tests/semantic/foundations/`
+  `telos-semantic/tests/semantic/foundations/`
   or the existing flow-state unit tests.
 
 Construct two reachable states:
@@ -1282,7 +1282,7 @@ This regression prevents overcorrecting normal flow variance into internal failu
 
 Source-level program:
 
-```phalcom
+```telos
 let x: Int = 1
 
 if condition {
@@ -1480,7 +1480,7 @@ Implement in this order.
 
 Modify:
 
-`phalcom-semantic/src/checker/flow/state.rs`
+`telos-semantic/src/checker/flow/state.rs`
 
 1. add `FlowInvariantFailure`;
 2. make `join_with_hierarchy` return `Result`;
@@ -1543,7 +1543,7 @@ Every call must exhaustively handle `Result`.
 Static audit after migration:
 
 ```bash
-rg 'join_with_hierarchy\(' phalcom-semantic/src/checker
+rg 'join_with_hierarchy\(' telos-semantic/src/checker
 ```
 
 No production checker call may:
@@ -1755,11 +1755,11 @@ The implementation work should perform a focused audit for places that currently
 Search for patterns including:
 
 ```bash
-rg 'unwrap_or\(KindId::TYPE\)' phalcom-semantic/src
-rg 'contract\s*=\s*None' phalcom-semantic/src/checker
-rg 'unwrap_or_default\(\)' phalcom-semantic/src/checker
-rg 'unreachable!\(' phalcom-semantic/src/checker phalcom-semantic/src/types
-rg 'expect\(' phalcom-semantic/src/checker phalcom-semantic/src/types
+rg 'unwrap_or\(KindId::TYPE\)' telos-semantic/src
+rg 'contract\s*=\s*None' telos-semantic/src/checker
+rg 'unwrap_or_default\(\)' telos-semantic/src/checker
+rg 'unreachable!\(' telos-semantic/src/checker telos-semantic/src/types
+rg 'expect\(' telos-semantic/src/checker telos-semantic/src/types
 ```
 
 This audit does **not** require replacing every `expect`/`unreachable!`.
@@ -1912,7 +1912,7 @@ Containment means stopping unsafe analysis, not continuing with a made-up semant
 A reasonable non-normative organization is:
 
 ```text
-phalcom-semantic/src/
+telos-semantic/src/
 ├── checker/
 │   ├── incident.rs
 │   ├── flow/
@@ -2028,9 +2028,9 @@ At minimum:
 
 ```bash
 cargo fmt --check
-cargo check -p phalcom-semantic
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
-cargo test -p phalcom-semantic
+cargo check -p telos-semantic
+cargo clippy -p telos-semantic --all-targets -- -D warnings
+cargo test -p telos-semantic
 ```
 
 Then run the repository's canonical semantic suite command used by the current test organization.
@@ -2038,10 +2038,10 @@ Then run the repository's canonical semantic suite command used by the current t
 Static audits:
 
 ```bash
-rg 'join_with_hierarchy\(' phalcom-semantic/src/checker
-rg 'widen_loop_state' phalcom-semantic/src phalcom-lsp/src
-rg 'contract\s*=\s*None' phalcom-semantic/src/checker/flow
-rg 'unwrap_or\(KindId::TYPE\)' phalcom-semantic/src
+rg 'join_with_hierarchy\(' telos-semantic/src/checker
+rg 'widen_loop_state' telos-semantic/src telos-lsp/src
+rg 'contract\s*=\s*None' telos-semantic/src/checker/flow
+rg 'unwrap_or\(KindId::TYPE\)' telos-semantic/src
 ```
 
 Manual review gate:
@@ -2123,6 +2123,6 @@ It establishes the invariant-failure architecture and applies it to the currentl
 
 The parent bugfix specification should be read with the following strengthened rule:
 
-> **Phalcom's semantic analyzer must never recover from an impossible internal semantic state by weakening, erasing, guessing, or fabricating user semantic facts. The detecting subsystem returns a structured invariant failure. The checker records an internal semantic incident, marks the affected semantic operation as `InternalFailure`, and contains the failure at the smallest boundary whose premises are no longer trustworthy. Production/LSP execution remains operational outside that boundary; tests, CI, and developer validation fail loudly after the incident has been recorded.**
+> **Telos's semantic analyzer must never recover from an impossible internal semantic state by weakening, erasing, guessing, or fabricating user semantic facts. The detecting subsystem returns a structured invariant failure. The checker records an internal semantic incident, marks the affected semantic operation as `InternalFailure`, and contains the failure at the smallest boundary whose premises are no longer trustworthy. Production/LSP execution remains operational outside that boundary; tests, CI, and developer validation fail loudly after the incident has been recorded.**
 
 This rule applies immediately to flow contract/mutability divergence and should serve as the standard pattern for future impossible semantic states in inference, relation processing, identity management, and incremental semantic products.

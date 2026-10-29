@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P4.R1`
 - Task/Gate: `T5 / G4` — recursion policy and `Iterator.take` attribution
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `33b66a7b72772724ad7fdfb225db1031a1306936`
 - Current implementation revision: `f10f3d4909492cac5c93411709572b7674e364a8`
@@ -74,7 +74,7 @@ chain). Exact command:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core \
+  cargo test -p telos-core --test core \
   language::iteration::__t5_diagnostic_take_body_products -- --exact --nocapture
 ```
 
@@ -104,7 +104,7 @@ are commit `b40c8e77`.
 ## 7. Relevant code path
 
 ```text
-iterator_laws.ph::Iterator.take
+iterator_laws.telos::Iterator.take
   -> TakeIterator.new(self, n)
   -> checker/call.rs:1586-1590 sees constructor parameter.ty() == None
   -> argument analyzed without expectation; call status Blocked(RecursiveFixpoint)
@@ -115,16 +115,16 @@ iterator_laws.ph::Iterator.take
 
 Relevant locations:
 
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph:23` —
+- `telos-core/core/universe/src/collections/iterator_laws.telos:23` —
   unannotated `Iterator.take(_ n) { TakeIterator.new(self, n) }`.
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph:659` —
+- `telos-core/core/universe/src/collections/iterator_laws.telos:659` —
   constructor `new(_ upstream: I, _ n)`; the `n` parameter is untyped and the
   body retains runtime validation for numeric/integer range.
-- `phalcom-semantic/src/checker/call.rs:1585-1590` — generic application path
+- `telos-semantic/src/checker/call.rs:1585-1590` — generic application path
   for a missing formal parameter type; it records `RecursiveFixpoint`.
-- `phalcom-semantic/src/checker/analysis.rs:343-355` — blocked normal-return
+- `telos-semantic/src/checker/analysis.rs:343-355` — blocked normal-return
   status is converted to `Unknown(InferenceBlocked)` for publication.
-- `phalcom-semantic/src/session.rs:6495` — inferred-result refresh runs after
+- `telos-semantic/src/session.rs:6495` — inferred-result refresh runs after
   the initial callable-body analysis containing this product.
 
 ## 8. Scoped implementation diff
@@ -132,7 +132,7 @@ Relevant locations:
 No production or diagnostic instrumentation remains. Commit `b40c8e77`
 contains only focused semantic tests for explicit-result direct and mutual
 recursive callables. The temporary
-`phalcom-core/tests/core/language/iteration.rs` probe was removed. The unrelated
+`telos-core/tests/core/language/iteration.rs` probe was removed. The unrelated
 modified workspace file, supplied audit report, and
 `docs/__unstructured__/Packs.md` were not staged or changed by this incident.
 
@@ -162,10 +162,10 @@ modified workspace file, supplied audit report, and
 Exact commands for these four controls, in that order:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::callable_publication::recursive_publication_does_not_fabricate_a_result -- --exact --nocapture
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::callable_publication::publication::recursive_inference_fails_honestly_without_inventing_unit_or_nominal_type -- --exact --nocapture
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::callable_publication::explicit_recursive_publication_uses_declared_result -- --exact
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::callable_publication::publication::explicit_mutual_recursive_publication_uses_declared_results -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::callable_publication::recursive_publication_does_not_fabricate_a_result -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::callable_publication::publication::recursive_inference_fails_honestly_without_inventing_unit_or_nominal_type -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::callable_publication::explicit_recursive_publication_uses_declared_result -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::callable_publication::publication::explicit_mutual_recursive_publication_uses_declared_results -- --exact
 ```
 
 ## 10. Implementer's causal hypothesis
@@ -279,9 +279,9 @@ runtime code or Universe source signatures.
 Focused selectors, each selected/passed 1/1:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::generics::generic_result_stays_ready_when_an_untyped_formal_adds_no_constraint -- --exact --nocapture
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::capabilities::generics::generic_call_preserves_a_genuine_blocker_in_an_untyped_formal_argument -- --exact --nocapture
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::iteration::iterator_take_publishes_known_constructor_result_with_untyped_count_formal -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::generics::generic_result_stays_ready_when_an_untyped_formal_adds_no_constraint -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::capabilities::generics::generic_call_preserves_a_genuine_blocker_in_an_untyped_formal_argument -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::iteration::iterator_take_publishes_known_constructor_result_with_untyped_count_formal -- --exact --nocapture
 ```
 
 The canonical `Iterator.take` body selector proves `TakeIterator.new(self, n)`
@@ -290,18 +290,18 @@ inferred signature publishes the same result. The existing invalid-count
 runtime gate is blocked before fixture execution:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::iterator_negative -- --exact --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::iterator_negative -- --exact --nocapture
 ```
 
 It selects one corpus test but stops at
-`iterator/negative/iterator_skip_non_integer_raises.ph` before runtime, with 20
+`iterator/negative/iterator_skip_non_integer_raises.telos` before runtime, with 20
 `error[impl.conformance.incomplete]` and 3
 `error[type.generic.underconstrained]` diagnostics. Direct invocations also
 fail before fixture execution with the same bootstrap diagnostic classes:
 
 ```sh
-set -o pipefail; RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' ./target/debug/phalcom phalcom-core/tests/fixtures/language/iterator/negative/iterator_skip_non_integer_raises.ph 2>&1 | rg '^error\[' | sort | uniq -c
-set -o pipefail; RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' ./target/debug/phalcom phalcom-core/tests/fixtures/language/iterator/negative/iterator_take_negative_raises.ph 2>&1 | rg '^error\[' | sort | uniq -c
+set -o pipefail; RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' ./target/debug/telos telos-core/tests/fixtures/language/iterator/negative/iterator_skip_non_integer_raises.telos 2>&1 | rg '^error\[' | sort | uniq -c
+set -o pipefail; RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' ./target/debug/telos telos-core/tests/fixtures/language/iterator/negative/iterator_take_negative_raises.telos 2>&1 | rg '^error\[' | sort | uniq -c
 ```
 
 Both report 20 `error[impl.conformance.incomplete]` and 3

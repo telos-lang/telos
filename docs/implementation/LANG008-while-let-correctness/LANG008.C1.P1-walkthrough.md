@@ -14,7 +14,7 @@ recorded: 2026-10-14
 ## What actually happened
 
 Continuation session picked up from the mid-refactor state recorded in the P1
-handoff (11 compile errors in `phalcom-core`). Completed:
+handoff (11 compile errors in `telos-core`). Completed:
 
 1. **`patterns.rs` frame-temp refactor finished** — added
    `claim_pattern_temp_at_depth` plus depth-aware variants
@@ -27,18 +27,18 @@ handoff (11 compile errors in `phalcom-core`). Completed:
 3. **`compile_while_let` superseded temp-base logic removed** — failure jumps
    now patch straight to the loop exit; frame temps make per-iteration
    reserve/release impossible by construction.
-4. **Universe twin fixes carried in the same tree** — `interval.ph` `rawAt`,
-   accumulator annotations in `functional/{chain,folds,effects,journal}.ph`
+4. **Universe twin fixes carried in the same tree** — `interval.telos` `rawAt`,
+   accumulator annotations in `functional/{chain,folds,effects,journal}.telos`
    (both twins), restoring Universe bootstrap (broken at clean HEAD).
 
 ## What was actually verified
 
 - `RUSTFLAGS='' cargo check --workspace --all-targets` — PASS, no warnings.
-- `cargo test -p phalcom-core --test core language::golden::fixture_control_flow_if_let_while_let`
+- `cargo test -p telos-core --test core language::golden::fixture_control_flow_if_let_while_let`
   — PASS (~155s debug). Pre-fix this fixture hung with empty stdout at 120s.
-- `cargo test -p phalcom-core --test language-corpus corpus::control_flow_while_break_continue`
+- `cargo test -p telos-core --test language-corpus corpus::control_flow_while_break_continue`
   — PASS.
-- `cargo test -p phalcom-core --test language-corpus corpus::control_flow` —
+- `cargo test -p telos-core --test language-corpus corpus::control_flow` —
   FAIL, classified **BASELINE_BLOCKED** (see checkpoint): clean HEAD fails
   earlier at Universe bootstrap; this patch's bootstrap fix unmasks a latent
   for-lane publication defect (`collections.iterator_laws.Iterable` trait

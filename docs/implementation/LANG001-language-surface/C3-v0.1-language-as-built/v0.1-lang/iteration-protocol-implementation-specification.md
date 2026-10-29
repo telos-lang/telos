@@ -1,6 +1,6 @@
 # U-ITER — Implementation Spec: cursor protocol + `for` / `break` / `continue`
 
-> **Status:** Normative work order for a `phalcom-implementer`. Realizes
+> **Status:** Normative work order for a `telos-implementer`. Realizes
 > [TDR-0029](../../../../decisions/accepted/0029-iteration-protocol-cursor.md) and the deepened
 > [specification.md](u26-iter-spec1.md) (which extends the normative
 > [`iteration.md`](../../../spec/current/iteration.md) §1–§7). Where a fact was verified
@@ -9,10 +9,10 @@
 >
 > **Baseline: grounded at HEAD `9d3b7e1`** (U-CORE track closed, floor **88**; graph
 > rebuilt 16:54). **Reviewer ON** (touches the spine file `compiler/lib.rs`) — hand the
-> diff to `phalcom-reviewer`; do **not** self-approve. Green gate: `./scripts/verify.sh`
+> diff to `telos-reviewer`; do **not** self-approve. Green gate: `./scripts/verify.sh`
 > exits 0 **and** `cargo doc --workspace --no-deps` clean.
 >
-> **Scope in one line:** realize Phalcom's *one* iteration contract — the two-selector
+> **Scope in one line:** realize Telos's *one* iteration contract — the two-selector
 > cursor protocol on the reference iterable `List`, the `for (x in coll)` surface that
 > lowers to an inlined cursor `while`, and `break`/`continue` as jump-based loop control
 > — with **zero new floor primitives** and the `for` lowering shaped so a `Fiber`-backed
@@ -27,8 +27,8 @@
 | Dep | What it gives U-ITER | Ground truth (re-confirm at dispatch) |
 |---|---|---|
 | **U5 inliner + jump opcodes** | `Bytecode::Jump(i32)` (**unconditional forward/relative jump — already present**), `JumpIfFalse(i32)`, `Loop(i32)`, plus the inliner's `emit_jump`/`patch_jump`/`emit_loop` helpers the loop lowering reuses. | `bytecode.rs:130` (`Jump`), `:139` (`JumpIfFalse`), `:145` (`Loop`); `compiler/inliner.rs:167` (`emit_jump`), `:182` (`patch_jump`), `:194` (`emit_loop`), `:157` (`compile_while_true`) |
-| **U6 `Option`** | `Some`/`None` with `isSome`/`unwrap`/`map`/`unwrapOr`/`ifNone` — the "more?" signal in the desugar (§3.1 spec). `isSome` inliner-eligible. | landed U-CORE-2/U6 surface; verify exact selector spelling in `core.ph` at dispatch |
-| **U-LIST `List`** | `List#size`/`at(_)` (over `rawLength`/`rawAt`) — what `List#iterate`/`iteratorValue` are written *over*. `each`/`map`/`filter`/`reduce` stay as-is (**DEC-ITER-A**). | `core.ph` `class List` (`core.ph:163`), `size => self.rawLength` (`:164`), `at(i)` (`:166`), `each(f)` (`:175`) |
+| **U6 `Option`** | `Some`/`None` with `isSome`/`unwrap`/`map`/`unwrapOr`/`ifNone` — the "more?" signal in the desugar (§3.1 spec). `isSome` inliner-eligible. | landed U-CORE-2/U6 surface; verify exact selector spelling in `core.telos` at dispatch |
+| **U-LIST `List`** | `List#size`/`at(_)` (over `rawLength`/`rawAt`) — what `List#iterate`/`iteratorValue` are written *over*. `each`/`map`/`filter`/`reduce` stay as-is (**DEC-ITER-A**). | `core.telos` `class List` (`core.telos:163`), `size => self.rawLength` (`:164`), `at(i)` (`:166`), `each(f)` (`:175`) |
 | **U-FE lexer + parser** | Recursive-descent parser; `while` already parses (desugars to `whileTrue`). | `parser.rs:1338` (`parse_while`), `:1376` (dispatch) |
 
 ### Correction to the plan's preconditions (verified at HEAD)
@@ -46,7 +46,7 @@
 ### Explicitly OUT of scope (RESERVE, do not implement)
 
 - **Combinator migration** onto `iterate`/`iteratorValue` — **DEC-ITER-A: U-STD
-  follow-on** (ADR-0035 §5). U-ITER's `core.ph` edit is limited to adding
+  follow-on** (ADR-0035 §5). U-ITER's `core.telos` edit is limited to adding
   `List#iterate`/`iteratorValue`; `each`/`map`/`filter`/`reduce`/`includes` stay on
   `size`/`at`. Add a `docs/forge/DEFERRED.md` pointer.
 - **`Map`/`Set`/`Tuple`/`Range` iterability** — later; each conforms by implementing the
@@ -77,9 +77,9 @@
    lowers it via `compile_while_true` (`inliner.rs:157`) using `emit_jump`/`patch_jump`/
    `emit_loop`. The `GuardBlock` deopt guard rides along (`bytecode.rs:172`).
 3. **Jump opcodes** — `Jump`/`JumpIfFalse`/`Loop` (`bytecode.rs:130/139/145`), disassembled
-   by the derived `Debug` (`bin/phalcom/disasm.rs:18` prints `{:?}` — **no per-opcode
+   by the derived `Debug` (`bin/telos/disasm.rs:18` prints `{:?}` — **no per-opcode
    match arm**).
-4. **`List`** — `size`/`at(_)`/`each(f)` in `core.ph` (`:164/:166/:175`). `each` is
+4. **`List`** — `size`/`at(_)`/`each(f)` in `core.telos` (`:164/:166/:175`). `each` is
    `while (i < self.size) { f.call(self.at(i)); … }` — an inlined `while` whose
    `f.call(x)` is a **`block_call`** (the native frame that makes `.each { yield }`
    yield-opaque; spec §7.1).
@@ -88,33 +88,33 @@
 
 | Missing | Add in | Note |
 |---|---|---|
-| `For { binding, iter, body }`, `Break`, `Continue` AST nodes | `phalcom-ast/src/ast.rs` | full rustdoc citing ADR-0035 / iteration.md § |
-| `parse_for` + `break`/`continue` statement parsing; contextual `in` consumption | `phalcom-ast/src/parser.rs` | reuse `parse_brace_block`, `wrap_expr_as_block` |
-| `for` → §3.1 cursor-`while` lowering; `break`/`continue` → §3.2 jump loop; the **loop-context label stack** | `phalcom-core/src/compiler/lib.rs` **(SPINE)** | reuse inliner `emit_jump`/`patch_jump`/`emit_loop` |
-| `List#iterate(_)` / `iteratorValue(_)` | `phalcom-core/core/core.ph` | pure `.ph` over `size`/`at`; **0 primitives** |
-| `iteration` corpus label + `MANIFEST.md` bump | `phalcom-core/tests/lang/iteration/` | goldens + negatives + disasm + PENDING |
+| `For { binding, iter, body }`, `Break`, `Continue` AST nodes | `telos-ast/src/ast.rs` | full rustdoc citing ADR-0035 / iteration.md § |
+| `parse_for` + `break`/`continue` statement parsing; contextual `in` consumption | `telos-ast/src/parser.rs` | reuse `parse_brace_block`, `wrap_expr_as_block` |
+| `for` → §3.1 cursor-`while` lowering; `break`/`continue` → §3.2 jump loop; the **loop-context label stack** | `telos-core/src/compiler/lib.rs` **(SPINE)** | reuse inliner `emit_jump`/`patch_jump`/`emit_loop` |
+| `List#iterate(_)` / `iteratorValue(_)` | `telos-core/core/core.telos` | pure `.telos` over `size`/`at`; **0 primitives** |
+| `iteration` corpus label + `MANIFEST.md` bump | `telos-core/tests/lang/iteration/` | goldens + negatives + disasm + PENDING |
 
 **Deliberately NOT touched:** `vm.rs`, `bytecode.rs`, `primitive/*`, `universe.rs`,
 `value.rs`, `heap.rs` — no runtime, opcode, or floor change.
 
 ---
 
-## §2. The native/`.ph` split + exact insertion points
+## §2. The native/`.telos` split + exact insertion points
 
-**Decision: no native code at all.** The protocol is `.ph` over the existing floor; the
+**Decision: no native code at all.** The protocol is `.telos` over the existing floor; the
 surface is parser + compiler lowering onto existing opcodes. **Net floor delta: 0**
 (census stays 88, no ADR-0019 amendment) — this is the ADR-0035 §Consequences promise.
 
-| Concern | Native (Rust) | `.ph` / surface |
+| Concern | Native (Rust) | `.telos` / surface |
 |---|---|---|
-| `iterate(_)` / `iteratorValue(_)` on `List` | — | ✅ `core.ph` reopen of `class List` |
+| `iterate(_)` / `iteratorValue(_)` on `List` | — | ✅ `core.telos` reopen of `class List` |
 | `for` / `break` / `continue` grammar | ✅ AST nodes + `parser.rs` productions | — |
 | `for` lowering, jump loop, loop-context stack | ✅ `compiler/lib.rs` | — |
 | jump opcodes | reuse `Jump`/`JumpIfFalse`/`Loop` (no new) | — |
 
 ### Insertion points (exact — re-confirm at dispatch)
 
-1. **`phalcom-ast/src/ast.rs`** — add three nodes to the statement/expression enum
+1. **`telos-ast/src/ast.rs`** — add three nodes to the statement/expression enum
    (match the existing `Expr`/statement shape; `while` currently produces
    `Expr::MethodCall`, so decide whether `For` is an `Expr` variant used as a statement
    or a `Statement` variant — see D-ITER-1). Each with `///` rustdoc citing ADR-0035 §2/§3.
@@ -128,7 +128,7 @@ surface is parser + compiler lowering onto existing opcodes. **Net floor delta: 
    Continue { range: SourceRange },
    ```
 
-2. **`phalcom-ast/src/parser.rs`** — add `parse_for` next to `parse_while`
+2. **`telos-ast/src/parser.rs`** — add `parse_for` next to `parse_while`
    (`parser.rs:1338`); wire `Token::For`/`Token::Break`/`Token::Continue` into the
    statement/primary dispatch (the `while` arm is at `:1376`). `parse_for`:
    - `expect(LParen)`; parse `binding` as `IDENT`; `expect(Token::In)` (contextual —
@@ -136,18 +136,18 @@ surface is parser + compiler lowering onto existing opcodes. **Net floor delta: 
      `parse_brace_block()` for the body.
    - `break`/`continue` parse as bare statements (advance the keyword; produce the node).
 
-3. **`phalcom-core/src/compiler/lib.rs` (SPINE)** — the lowering (§3 below) + a
+3. **`telos-core/src/compiler/lib.rs` (SPINE)** — the lowering (§3 below) + a
    **loop-context stack** field on the compiler (`Vec<LoopCtx>` where
    `LoopCtx { exit_jumps: Vec<usize>, step_label: usize }`). Reuse the inliner helpers
    (`inliner.rs:167/182/194`). Push a `LoopCtx` on entering a `for`/`while` body that can
    contain `break`/`continue`; pop on exit.
 
-4. **`phalcom-core/core/core.ph`** — reopen `class List` (`core.ph:163`) and add the two
-   selectors (§3.3). **Serialize against every U-CORE `core.ph` editor** — `core.ph` is
-   never edited by two units at once (plan §4.1). The `phalcom-ast` + `compiler` slices
+4. **`telos-core/core/core.telos`** — reopen `class List` (`core.telos:163`) and add the two
+   selectors (§3.3). **Serialize against every U-CORE `core.telos` editor** — `core.telos` is
+   never edited by two units at once (plan §4.1). The `telos-ast` + `compiler` slices
    are free of this collision and can land first.
 
-5. **`phalcom-core/tests/lang/iteration/`** (new label) + `tests/lang/MANIFEST.md` bump
+5. **`telos-core/tests/lang/iteration/`** (new label) + `tests/lang/MANIFEST.md` bump
    (§4).
 
 ---
@@ -221,12 +221,12 @@ compile_loop_with_control(...):
 > the dedicated jump loop) is simpler and makes the "no `block_call`, no deopt fallback"
 > guarantee **unconditional** — see D-ITER-2.
 
-### 3.3 `List#iterate` / `iteratorValue` — pure `.ph` (spec §2.2)
+### 3.3 `List#iterate` / `iteratorValue` — pure `.telos` (spec §2.2)
 
-Reopen `class List` in `core.ph` (`:163`) and add — **verify the exact `Option`/`ifTrue`/
+Reopen `class List` in `core.telos` (`:163`) and add — **verify the exact `Option`/`ifTrue`/
 `ifNone`/`unwrapOr` spellings against the landed U6/U-CORE-2 surface on HEAD**:
 
-```phalcom
+```telos
 // Cursor iteration (ADR-0035 §1, iteration.md §1). Cursor is the integer index;
 // Option carries the "more?" signal — no surface nil (Invariant 4). Zero primitives.
 iterate(cursor) {
@@ -243,7 +243,7 @@ directly (before `for` exists) proves the contract (§4, build step 2).
 
 ## §4. Test strategy — new `iteration` corpus label
 
-Add `phalcom-core/tests/lang/iteration/` and bump `tests/lang/MANIFEST.md`.
+Add `telos-core/tests/lang/iteration/` and bump `tests/lang/MANIFEST.md`.
 
 ### Goldens (PASS)
 
@@ -258,13 +258,13 @@ Add `phalcom-core/tests/lang/iteration/` and bump `tests/lang/MANIFEST.md`.
    `Invoke(_, call(_))`/`block_call`**. Bless from the built binary
    (`disasm_source`); the disasm prints opcodes via `{:?}`.
 4. **User iterable / `Countdown`** (C-ITER-5) — the spec §2.3 `Countdown` drives `for`
-   through its two `.ph` selectors → `3 2 1 0`.
+   through its two `.telos` selectors → `3 2 1 0`.
 5. **`break`/`continue`** (C-ITER-6) — `continue` skips to the next `iterate`; `break`
    exits; nested loops bind to the **innermost**; both `for`+`break` and `while`+`break`.
 
 ### Negatives (compile error)
 
-6. **`break`/`continue` outside any loop** (C-ITER-7) — a `.ph` with a top-level `break`
+6. **`break`/`continue` outside any loop** (C-ITER-7) — a `.telos` with a top-level `break`
    → compile error with a span at the keyword. `// status: NEGATIVE`.
 
 ### PENDING / cross-unit
@@ -337,17 +337,17 @@ Add `phalcom-core/tests/lang/iteration/` and bump `tests/lang/MANIFEST.md`.
   (`bytecode.rs:130`); `break`/`continue` reuse it. Confirm no forward-jump gap at
   dispatch (there is none at this HEAD).
 - **DEC-ITER-A (settled, user 2026-07-12) — combinator migration is a U-STD follow-on**,
-  not this unit. `core.ph` edit limited to `List#iterate`/`iteratorValue`; add a
+  not this unit. `core.telos` edit limited to `List#iterate`/`iteratorValue`; add a
   `DEFERRED.md` pointer.
 
 ### Build order (small, independently-green diffs — from plan §5)
 
 1. **Surface** — `For`/`Break`/`Continue` AST nodes + `parse_for` + `break`/`continue`
-   parsing; parse-only/AST goldens. Green. *(Collides only in `phalcom-ast`; serialize
+   parsing; parse-only/AST goldens. Green. *(Collides only in `telos-ast`; serialize
    against the U14/U15/U16/U-COLL parser cluster — take a dedicated slot.)*
-2. **Protocol** — `List#iterate`/`iteratorValue` in `core.ph`; a hand-written `while`
+2. **Protocol** — `List#iterate`/`iteratorValue` in `core.telos`; a hand-written `while`
    golden driving them (C-ITER-9) proves the contract before `for` exists. Green.
-   *(Serialize against every U-CORE `core.ph` editor.)*
+   *(Serialize against every U-CORE `core.telos` editor.)*
 3. **`for` (no break/continue)** — §3.1 lowering + the **disasm golden** (C-ITER-4,
    no `block_call`) + `List` and `Countdown` runtime goldens (C-ITER-1/2/3/5). Green.
 4. **`break`/`continue`** — §3.2 jump loop + loop-context stack + goldens (break exits,
@@ -362,8 +362,8 @@ Each step is a self-verifiable commit; reviewer gates the `compiler/lib.rs` diff
 ### Write-set collision risk (flag, don't resolve — plan §4.1)
 
 - **`parser.rs`** contended by the U14/U15/U16/U-COLL cluster — **serialize**, own slot.
-- **`core.ph`** — never two editors; serialize the `List` reopen against every U-CORE
-  `core.ph` unit. The `phalcom-ast` + `compiler` slices are collision-free and land first.
+- **`core.telos`** — never two editors; serialize the `List` reopen against every U-CORE
+  `core.telos` unit. The `telos-ast` + `compiler` slices are collision-free and land first.
 - **`compiler/lib.rs`** — spine file; confirm no concurrent holder before dispatch.
 
 ### Traceability
@@ -375,6 +375,6 @@ Each step is a self-verifiable commit; reviewer gates the `compiler/lib.rs` diff
 | Jump opcodes / inliner helpers exist | `bytecode.rs:130/139/145`; `compiler/inliner.rs:157/167/182/194` |
 | `while` desugars to `whileTrue` at parse time | `parser.rs:1338-1357` |
 | tokens already lex (plan-precondition correction) | `token.rs` `For`/`Break`/`Continue`/`In`; `lexer.rs:256-263` |
-| `List` reference iterable (`size`/`at`/`each`) | `core.ph:163/164/166/175`; [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md) |
-| disasm renders via `Debug` (no arm needed) | `bin/phalcom/disasm.rs:18` |
+| `List` reference iterable (`size`/`at`/`each`) | `core.telos:163/164/166/175`; [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md) |
+| disasm renders via `Debug` (no arm needed) | `bin/telos/disasm.rs:18` |
 | DEC-ITER-A/B/C | plan §8; [TDR-0029](../../../../decisions/accepted/0029-iteration-protocol-cursor.md); this HEAD |

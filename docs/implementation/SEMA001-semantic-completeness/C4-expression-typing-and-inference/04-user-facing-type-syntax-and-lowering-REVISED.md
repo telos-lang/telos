@@ -1,4 +1,4 @@
-# Phalcom User-Facing Type Syntax and Lowering
+# Telos User-Facing Type Syntax and Lowering
 
 **Date:** 2026-08-22
 **Revision:** post-Spec-01.5 canonical generic semantic model
@@ -6,7 +6,7 @@
 **Authority:** source-facing type-form grammar, generic declaration grammar, parser/recovery rules, and compiler-authoritative lowering into the canonical semantic model defined by Spec 01.5
 **Depends on:** [01 — Implementation Architecture](01-implementation-architecture.md) and [01.5 — Canonical Generic Type Semantics and Declaration Model](01.5-canonical-generic-type-semantics-and-declaration-model.md)
 **Coordinates with:** [02 — Runtime Reification and Metadata](02-runtime-reification-and-metadata.md), [03 — Reflection API and Capabilities](03-reflection-api-and-capabilities.md), and [05 — Advanced Kinds, Effects, Contracts, and Proofs](05-advanced-kinds-constraints-effects-and-proofs.md)
-**Owners:** `phalcom-ast` for source syntax/recovery, `phalcom-semantic` for source lowering and semantic validation, `phalcom-type-syntax` only for native-metadata textual syntax, and future formatter/source-printer ownership
+**Owners:** `telos-ast` for source syntax/recovery, `telos-semantic` for source lowering and semantic validation, `telos-type-syntax` only for native-metadata textual syntax, and future formatter/source-printer ownership
 **Repository snapshot inspected:** `a43f26e0ddd6b1d6e37ddf7a0b9588769bb41f3e` (`main`, 2026-08-22)
 **Scope:** annotations, type forms, applications, unions, tuples, callable types, structural record types, generic binders, declaration-site variance, explicit kinds, `where` constraints, type lambdas, partial type application, generic superclass templates, `Self`, transparent aliases, record-row source spelling, type-form value boundaries, parser recovery, lowering, diagnostics, formatting, and tooling-facing syntax provenance
 **Non-goals:** defining canonical generic semantics already owned by 01.5; runtime descriptor representation; metadata wire format; reflection capability/security policy; kind polymorphism; effect/proof syntax; protocol coherence; opaque/newtype aliases; recursive type aliases; runtime selector specialization; runtime class specialization; per-instance generic tokens
@@ -54,7 +54,7 @@ The following previous decisions remain accepted unless this document says other
 
 # 1. Purpose and authority
 
-Phalcom has one programming language and one runtime object model, but not every syntactic occurrence is evaluated by ordinary runtime dispatch. Type annotations and generic signatures are compiler-authoritative semantic declarations. Type forms may also be represented as values for reflection, but the language does not make static type normalization dependent on user-overridable message sends.
+Telos has one programming language and one runtime object model, but not every syntactic occurrence is evaluated by ordinary runtime dispatch. Type annotations and generic signatures are compiler-authoritative semantic declarations. Type forms may also be represented as values for reflection, but the language does not make static type normalization dependent on user-overridable message sends.
 
 This document defines **how source text denotes the semantic forms already defined by Spec 01.5**.
 
@@ -81,7 +81,7 @@ T :: K          semantic kinding judgment
 
 Source uses a single annotation marker:
 
-```phalcom
+```telos
 value: User
 F: Type -> Type
 R: RecordRow
@@ -122,7 +122,7 @@ This section is observational. It describes the repository at the inspected `mai
 
 ## 2.1 The AST already models more type structure than the parser accepts
 
-`phalcom-ast/src/ast.rs` currently defines `TypeAnnotation` and `TypeAnnotationExpr` around source lines 406–443. The expression enum already includes:
+`telos-ast/src/ast.rs` currently defines `TypeAnnotation` and `TypeAnnotationExpr` around source lines 406–443. The expression enum already includes:
 
 - `Reference`;
 - `Application`;
@@ -132,19 +132,19 @@ This section is observational. It describes the repository at the inspected `mai
 
 Supporting structs preserve tuple labels, callable labels, rest flags, and source ranges.
 
-However `ClassDef` around `phalcom-ast/src/ast.rs:227-263` has no generic parameter list or `where` clause, and its superclass is still `Option<StaticSymbolRef>`. That is insufficient for a generic superclass template such as:
+However `ClassDef` around `telos-ast/src/ast.rs:227-263` has no generic parameter list or `where` clause, and its superclass is still `Option<StaticSymbolRef>`. That is insufficient for a generic superclass template such as:
 
-```phalcom
+```telos
 class Names<T> is Sequence<Option<T>> { ... }
 ```
 
-`MethodDef` around `phalcom-ast/src/ast.rs:700-727` likewise has no method-generic binder list or `where` clause.
+`MethodDef` around `telos-ast/src/ast.rs:700-727` likewise has no method-generic binder list or `where` clause.
 
 The current `VariantDef` intentionally carries labels but no payload type annotations. Typed variant payload grammar is therefore not smuggled into this specification.
 
 ## 2.2 Source annotation parsing is still reference-only
 
-`phalcom-ast/src/parser.rs:1396-1421` implements `Parser::parse_type_annotation` as a static identifier/qualified-reference parser. It does not parse the application, union, tuple, or callable AST variants already present in `TypeAnnotationExpr`.
+`telos-ast/src/parser.rs:1396-1421` implements `Parser::parse_type_annotation` as a static identifier/qualified-reference parser. It does not parse the application, union, tuple, or callable AST variants already present in `TypeAnnotationExpr`.
 
 Therefore source/parser parity is currently incomplete:
 
@@ -159,7 +159,7 @@ This is a valuable migration seam: core composite parsing can be implemented and
 
 ## 2.3 Semantic annotation lowering already contains useful structure, but failure states are too coarse
 
-`phalcom-semantic/src/types/annotation.rs` currently resolves all existing `TypeAnnotationExpr` forms. It:
+`telos-semantic/src/types/annotation.rs` currently resolves all existing `TypeAnnotationExpr` forms. It:
 
 - resolves static references;
 - recognizes implementation-facing `Never`, `Unit`, and `Dynamic` by reference spelling;
@@ -179,7 +179,7 @@ The current resolver also treats `Unit` as a reference spelling. The source spel
 
 ## 2.4 Generic parameter identity exists, but source generic declarations do not
 
-`phalcom-semantic/src/types/parameter.rs` currently contains:
+`telos-semantic/src/types/parameter.rs` currently contains:
 
 ```rust
 pub enum TypeParameterOwner {
@@ -206,7 +206,7 @@ Source lowering in this spec must target that owner/index model. It must not bui
 
 ## 2.5 Native type syntax is a different parser and must remain one
 
-`phalcom-type-syntax/src/lib.rs` currently implements a small independent parser used for native metadata. Its `TypeExpr` supports `Unknown`, `Never`, `SelfType`, named/universe references, parameters, applications, unions, and tuples. `CallableType` supports named type parameters, parameter tuples, and a return type.
+`telos-type-syntax/src/lib.rs` currently implements a small independent parser used for native metadata. Its `TypeExpr` supports `Unknown`, `Never`, `SelfType`, named/universe references, parameters, applications, unions, and tuples. `CallableType` supports named type parameters, parameter tuples, and a return type.
 
 It does not have:
 
@@ -288,7 +288,7 @@ This category applies to:
 
 Thus parsing and kind-checking are separate:
 
-```phalcom
+```telos
 value: Map<String>
 ```
 
@@ -466,13 +466,13 @@ Map<String><Int>
 
 may be accepted by the internal parser if chained postfix application is allowed, but canonical source formatting should prefer:
 
-```phalcom
+```telos
 Map<String, Int>
 ```
 
 Callable arrow is right-associative:
 
-```phalcom
+```telos
 (Int) -> (String) -> Bool
 ```
 
@@ -484,7 +484,7 @@ means:
 
 The result of a callable arrow is a complete type form, therefore:
 
-```phalcom
+```telos
 (Int) -> String | None
 ```
 
@@ -502,13 +502,13 @@ not:
 
 The latter requires parentheses:
 
-```phalcom
+```telos
 ((Int) -> String) | None
 ```
 
 A type-lambda body also extends to the right:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error> | None
 ```
 
@@ -520,7 +520,7 @@ means:
 
 To apply a lambda immediately, parenthesize it:
 
-```phalcom
+```telos
 (<T> =>> Result<T, Error>)<Int>
 ```
 
@@ -543,7 +543,7 @@ The parser must not guess tuple/callable meaning from semantic resolution. The c
 
 Source application is:
 
-```phalcom
+```telos
 List<Int>
 Map<String, Int>
 Result<T, Error>
@@ -562,7 +562,7 @@ Application arguments are **type forms**, not arbitrary runtime expressions.
 
 The following are invalid inside type syntax:
 
-```phalcom
+```telos
 List<1>
 List<someRuntimeCall()>
 Map<T if cond else U>
@@ -599,13 +599,13 @@ Those are separate semantic axes and later source surfaces.
 
 Closed structural record:
 
-```phalcom
+```telos
 #{ name: String, age: Int }
 ```
 
 Open structural record row:
 
-```phalcom
+```telos
 #{ name: String, | R }
 #{ name: String | None, | R }
 #{ | R }
@@ -613,13 +613,13 @@ Open structural record row:
 
 The comma before a tail after known fields is mandatory. This preserves unambiguous union parsing:
 
-```phalcom
+```telos
 #{ value: Int | String, | R }
 ```
 
 The rejected ambiguous spelling remains rejected:
 
-```phalcom
+```telos
 #{ value: Int | String | R }
 ```
 
@@ -652,7 +652,7 @@ variance            ::= "+" | "-"
 
 Examples:
 
-```phalcom
+```telos
 class Box<T> { ... }
 class Producer<+T> { ... }
 class Consumer<-T> { ... }
@@ -675,13 +675,13 @@ generic-parameter  ::= identifier kind-annotation?
 
 Example:
 
-```phalcom
+```telos
 map<U>(transform: (T) -> U) -> List<U> { ... }
 ```
 
 The following is invalid:
 
-```phalcom
+```telos
 map<+U>(...)  // invalid: method-generic variance has no declaration-site subtyping role
 ```
 
@@ -697,14 +697,14 @@ Type-lambda parameters also use `generic-parameter` and never accept `+`/`-`.
 
 Ratified source:
 
-```phalcom
+```telos
 class Functor<F: Type -> Type> { ... }
 <F: Type -> Type, T> =>> F<T>
 ```
 
 Rejected stale source:
 
-```phalcom
+```telos
 class Functor<F :: Type -> Type> { ... }
 ```
 
@@ -722,13 +722,13 @@ This duality must be reflected in diagnostics and formatting: source fix-its rep
 
 An omitted binder kind defaults to `Type`:
 
-```phalcom
+```telos
 <T>
 ```
 
 is equivalent at the binder level to:
 
-```phalcom
+```telos
 <T: Type>
 ```
 
@@ -738,20 +738,20 @@ The formatter should preserve omission when source-preserving mode is used. A se
 
 Rejected:
 
-```phalcom
+```telos
 F<_>
 F<_, _>
 ```
 
 Higher-kinded requirements are declared explicitly:
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
 Anonymous constructors use type lambdas:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -777,7 +777,7 @@ superclass-clause   ::= "is" type-form
 
 Examples:
 
-```phalcom
+```telos
 class Box<T> { ... }
 
 class SortedBox<T> where T <: Comparable<T> { ... }
@@ -830,7 +830,7 @@ method name → generic binders → value parameter list → return annotation �
 
 Example:
 
-```phalcom
+```telos
 map<U>(transform: (T) -> U) -> List<U>
 where U <: Serializable
 {
@@ -842,7 +842,7 @@ A method's generic binders are owned by its canonical `CallableId`, not the surr
 
 A class and method may reuse the same source name without identity collision:
 
-```phalcom
+```telos
 class Example<T> {
   convert<T>(value: T) -> T { value }
 }
@@ -874,7 +874,7 @@ alias-generic-parameters
 
 Examples:
 
-```phalcom
+```telos
 type UserId = Int
 
 type Pair<T> = (T, T)
@@ -904,7 +904,7 @@ generic-constraint ::= type-form "<:" type-form
 
 Examples:
 
-```phalcom
+```telos
 class SortedSet<T>
 where T <: Comparable<T>
 {
@@ -912,7 +912,7 @@ where T <: Comparable<T>
 }
 ```
 
-```phalcom
+```telos
 class Adapt<A, B>
 where A <: B
 {
@@ -920,7 +920,7 @@ where A <: B
 }
 ```
 
-```phalcom
+```telos
 class Exact<A, B>
 where A == B
 {
@@ -928,7 +928,7 @@ where A == B
 }
 ```
 
-```phalcom
+```telos
 class Sink<T>
 where Number <: T
 {
@@ -942,13 +942,13 @@ The last form is a lower bound expressed by the same subtype relation. No second
 
 Rejected:
 
-```phalcom
+```telos
 class SortedSet<T <: Comparable<T>> { ... }
 ```
 
 Preferred:
 
-```phalcom
+```telos
 class SortedSet<T>
 where T <: Comparable<T>
 {
@@ -976,7 +976,7 @@ For the initial generic calculus, subtype operands must normalize to proper `Typ
 
 Ordinary F-bounds are allowed:
 
-```phalcom
+```telos
 where T <: Comparable<T>
 ```
 
@@ -986,7 +986,7 @@ Their recursive relation evaluation inherits Spec 01 budgets/cycle handling. F-b
 
 Inside a `where` clause:
 
-```phalcom
+```telos
 T == U
 ```
 
@@ -994,7 +994,7 @@ denotes **semantic type-form equivalence**, not an ordinary runtime `==(_)` mess
 
 Operands must have compatible kinds. Constructor-kinded forms may participate where 01.5 equivalence allows it:
 
-```phalcom
+```telos
 where F == <T> =>> List<T>
 ```
 
@@ -1006,7 +1006,7 @@ Outside `where`, ordinary expression `==` keeps ordinary language semantics. The
 
 The previous form:
 
-```phalcom
+```telos
 where T in (Int, Float)
 ```
 
@@ -1033,7 +1033,7 @@ Canonical semantic equivalence of a signature may normalize/reorder constraints 
 
 Ratified:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 <A, B> =>> Pair<A, B>
 <F: Type -> Type, T> =>> F<T>
@@ -1079,13 +1079,13 @@ The AST therefore stores binder names/ranges, but lowering into the 01.5 scoped 
 
 ## 9.4 Beta reduction and immediate application
 
-```phalcom
+```telos
 (<T> =>> Result<T, Error>)<Int>
 ```
 
 normalizes semantically to:
 
-```phalcom
+```telos
 Result<Int, Error>
 ```
 
@@ -1093,13 +1093,13 @@ The parser does not perform beta reduction. It only preserves the lambda and app
 
 ## 9.5 Partial application
 
-```phalcom
+```telos
 (<A, B> =>> Pair<A, B>)<Int>
 ```
 
 has residual kind `Type -> Type` and is equivalent to a residual lambda such as:
 
-```phalcom
+```telos
 <B> =>> Pair<Int, B>
 ```
 
@@ -1107,7 +1107,7 @@ No source rewrite is required. Formatter/reflection may display either canonical
 
 ## 9.6 Tokenization and selector safety
 
-Phalcom's operator/selector space must not be globally damaged merely to add a type-lambda token.
+Telos's operator/selector space must not be globally damaged merely to add a type-lambda token.
 
 Implementation requirement:
 
@@ -1148,7 +1148,7 @@ Map<String, Int>       :: Type
 
 Valid higher-kinded use:
 
-```phalcom
+```telos
 class Uses<F: Type -> Type> { ... }
 
 Uses<Map<String>>
@@ -1156,7 +1156,7 @@ Uses<Map<String>>
 
 Invalid value annotation:
 
-```phalcom
+```telos
 value: Map<String>
 ```
 
@@ -1190,7 +1190,7 @@ Source syntax must not force implementation allocation.
 
 For:
 
-```phalcom
+```telos
 Map<String, Int>
 ```
 
@@ -1204,23 +1204,23 @@ Likewise lambda application may beta-reduce without interning an intermediate `A
 
 This is the most important correction to the previous Spec 04's “non-goal: runtime type expressions” wording.
 
-Phalcom does allow type forms to become runtime values for reflection. What remains forbidden is making **semantic type normalization** depend on ordinary user-overridable runtime dispatch.
+Telos does allow type forms to become runtime values for reflection. What remains forbidden is making **semantic type normalization** depend on ordinary user-overridable runtime dispatch.
 
 ## 11.1 Three cases
 
-```phalcom
+```telos
 const xs: List<Int> = ...
 ```
 
 The annotation is compile-time semantic information. No runtime descriptor allocation is implied.
 
-```phalcom
+```telos
 const listType = List<Int>
 ```
 
 The expression denotes a type form in value position. The compiler normalizes `List<Int>` semantically. If the value must exist at runtime, the runtime registry lazily materializes/reuses an appropriate representation.
 
-```phalcom
+```telos
 const ResultOf = <T> =>> Result<T, Error>
 ```
 
@@ -1228,7 +1228,7 @@ The lambda is a type form. It is compiler-authoritative and may be reified as a 
 
 ## 11.2 Bare nominal class objects remain ordinary runtime values
 
-```phalcom
+```telos
 const listType = List
 ```
 
@@ -1244,21 +1244,21 @@ The ratified initial disambiguation rule is lexical and deterministic:
 
 Thus canonical formatting is:
 
-```phalcom
+```telos
 List<Int>
 Map<String, Int>
 ```
 
 while ordinary comparison/operator style is:
 
-```phalcom
+```telos
 a < b
 x > y
 ```
 
 The compact ambiguous spelling:
 
-```phalcom
+```telos
 a<b>
 ```
 
@@ -1278,7 +1278,7 @@ The initial parser recognizes postfix type-form value application on:
 
 It does not reinterpret an arbitrary runtime call result followed by `<...>` as static type application:
 
-```phalcom
+```telos
 makeSomething()<Int>   // not initial type-form value syntax
 ```
 
@@ -1402,13 +1402,13 @@ Semantic equivalence expands aliases through the bounded cycle-aware alias query
 
 ## 13.2 Generic aliases
 
-```phalcom
+```telos
 type Pair<T> = (T, T)
 ```
 
 creates a generic alias form whose binder kind defaults to `Type`.
 
-```phalcom
+```telos
 type Mapper<F: Type -> Type, T> = F<T>
 ```
 
@@ -1416,7 +1416,7 @@ uses the same explicit kind grammar as class/method binders.
 
 Constraints belong to the alias signature:
 
-```phalcom
+```telos
 type SortedPair<T>
 where T <: Comparable<T>
 = (T, T)
@@ -1428,7 +1428,7 @@ The alias body's kind and binders determine the alias constructor kind. Alias ri
 
 Example:
 
-```phalcom
+```telos
 type Fallible<E> = <T> =>> Result<T, E>
 ```
 
@@ -1704,7 +1704,7 @@ Every recovery branch must guarantee forward progress.
 
 Type mode must parse:
 
-```phalcom
+```telos
 List<List<Int>>
 Map<String, List<Option<Int>>>
 ```
@@ -1757,7 +1757,7 @@ All binders in a declaration signature receive semantic identities before any si
 
 For:
 
-```phalcom
+```telos
 class Pair<A, B>
 where A <: B
 {
@@ -1850,7 +1850,7 @@ Shadowing diagnostics/policies must be explicit. A callable binder may intention
 
 A `where` clause lowers only after all owning binders exist.
 
-```phalcom
+```telos
 where T <: Comparable<T>, F == <U> =>> List<U>
 ```
 
@@ -1872,7 +1872,7 @@ Alpha-renaming cannot alter canonical semantic identity.
 
 For:
 
-```phalcom
+```telos
 class Names<T> is Sequence<Option<T>> { ... }
 ```
 
@@ -1913,7 +1913,7 @@ Compiler transforms/attributes that derive declarations from typed source must p
 
 Example:
 
-```phalcom
+```telos
 @get
 const _name: String
 ```
@@ -1938,7 +1938,7 @@ Do not solve this by serializing/re-parsing synthetic type source strings.
 
 Source:
 
-```phalcom
+```telos
 List<Int>
 ```
 
@@ -1962,7 +1962,7 @@ Spec 02 owns the durable encoding. This spec only requires that source/native lo
 
 ## 18.3 Legacy native `Unknown`
 
-`phalcom-type-syntax` currently has `TypeExpr::Unknown`. Migration may decode legacy inputs, but canonical lowering converts that token into an explicit metadata status and never interns it as if it were a normal source/canonical type form.
+`telos-type-syntax` currently has `TypeExpr::Unknown`. Migration may decode legacy inputs, but canonical lowering converts that token into an explicit metadata status and never interns it as if it were a normal source/canonical type form.
 
 ---
 
@@ -1985,7 +1985,7 @@ Spec 02 owns the durable encoding. This spec only requires that source/native lo
 
 Examples:
 
-```phalcom
+```telos
 class Functor<F: Type -> Type, +T>
 where T <: Serializable, F == <U> =>> List<U>
 {
@@ -2019,7 +2019,7 @@ Such output must be described as semantic display, not guaranteed source round-t
 
 Because §11 reserves adjacent angle syntax for postfix type-form value application, formatter rules are semantically significant at this boundary:
 
-```phalcom
+```telos
 List<Int>   // type-form application
 x < y       // ordinary operator send/comparison
 ```
@@ -2107,14 +2107,14 @@ Cancellation/budget/internal failure must not become a false semantic rejection.
 
 ## 21.1 One formal semantic source
 
-The parser and `phalcom-semantic` produce formal facts once. Consumers adapt them:
+The parser and `telos-semantic` produce formal facts once. Consumers adapt them:
 
 ```text
 source
   → parser TypeSyntax
   → SemanticDb canonical generic facts
       ├→ compiler
-      ├→ phalcom check
+      ├→ telos check
       ├→ LSP
       └→ REPL
 ```
@@ -2150,7 +2150,7 @@ suggests forms of the expected argument kind when known.
 
 ## 21.3 CLI checker
 
-`phalcom check` consumes the same diagnostics/results. There is no separate generic grammar or native-metadata round-trip in the CLI checker.
+`telos check` consumes the same diagnostics/results. There is no separate generic grammar or native-metadata round-trip in the CLI checker.
 
 ## 21.4 REPL
 
@@ -2168,7 +2168,7 @@ Type syntax is not the runtime hot path, but its lowering can become a dominant 
 
 Parsing/checking:
 
-```phalcom
+```telos
 value: List<Int>
 ```
 
@@ -2233,8 +2233,8 @@ The units are intentionally staged so some work may proceed while Spec 01 is sti
 
 **Files:**
 
-- `phalcom-ast/src/ast.rs` around `TypeAnnotation`/`TypeAnnotationExpr`;
-- `phalcom-ast/src/parser.rs` around `parse_type_annotation`;
+- `telos-ast/src/ast.rs` around `TypeAnnotation`/`TypeAnnotationExpr`;
+- `telos-ast/src/parser.rs` around `parse_type_annotation`;
 - lexer/token helpers only as needed for nested `>` fission;
 - registered parser integration tests.
 
@@ -2254,14 +2254,14 @@ The units are intentionally staged so some work may proceed while Spec 01 is sti
 
 **Tests first:** source snapshots/AST assertions for every grammar example in §5 and malformed cases in §15.
 
-**Verify:** use the repository's registered `phalcom-ast` integration target rather than assuming Cargo auto-discovers tests.
+**Verify:** use the repository's registered `telos-ast` integration target rather than assuming Cargo auto-discovers tests.
 
 ## Unit S2 — explicit source lowering outcomes
 
 **Files:**
 
-- `phalcom-semantic/src/types/annotation.rs`;
-- `phalcom-semantic/src/types/evidence.rs` or Spec-01 replacement result modules;
+- `telos-semantic/src/types/annotation.rs`;
+- `telos-semantic/src/types/evidence.rs` or Spec-01 replacement result modules;
 - diagnostics;
 - source annotation tests.
 
@@ -2281,9 +2281,9 @@ The units are intentionally staged so some work may proceed while Spec 01 is sti
 
 **Files:**
 
-- `phalcom-ast/src/ast.rs` class/method syntax;
+- `telos-ast/src/ast.rs` class/method syntax;
 - parser class/method signature code;
-- `phalcom-semantic/src/types/parameter.rs` adapters to final 01.5 shape;
+- `telos-semantic/src/types/parameter.rs` adapters to final 01.5 shape;
 - declaration interface builder;
 - kind lowering/tests.
 
@@ -2417,8 +2417,8 @@ The units are intentionally staged so some work may proceed while Spec 01 is sti
 
 **Files:**
 
-- `phalcom-type-syntax/src/lib.rs`;
-- `phalcom-native-meta` types/adapters;
+- `telos-type-syntax/src/lib.rs`;
+- `telos-native-meta` types/adapters;
 - semantic native lowering;
 - formatter/printer module when ownership exists;
 - cross-front-end tests.
@@ -2591,7 +2591,7 @@ It need not preserve compatibility with the stale syntax explicitly removed by �
 - source ranges on type syntax children;
 - current `TypeStore` kind-checked application and residual kinds;
 - owner/index generic parameter identity;
-- current separation between source parser and `phalcom-type-syntax` native parser;
+- current separation between source parser and `telos-type-syntax` native parser;
 - compiler-authoritative semantic diagnostics consumed by CLI/LSP.
 
 ## 28.2 Adapt
@@ -2662,22 +2662,22 @@ The following map is the expected implementation surface based on the inspected 
 
 | File | Current role | Required revision |
 |---|---|---|
-| `phalcom-ast/src/ast.rs:406-443` | existing `TypeAnnotationExpr` | explicit unit/dynamic/never/self/record/lambda/invalid nodes; evolve/reuse as `TypeSyntax` |
-| `phalcom-ast/src/ast.rs:227-263` | `ClassDef` with static-symbol superclass | generic binders, full type-form superclass template, `where` clause |
-| `phalcom-ast/src/ast.rs:~700-727` | `MethodDef` | method generic binders + `where` clause |
-| `phalcom-ast/src/parser.rs:1396-1421` | reference-only `parse_type_annotation` | full precedence/recovery type parser |
-| `phalcom-ast/src/parser.rs` class/member parsing | current declarations | generic/header/alias/type-form value grammar |
-| `phalcom-semantic/src/types/annotation.rs` | current source resolver; coarse unknown fallback | explicit result taxonomy, binder-aware resolution, type lambda/row/alias/supertype lowering |
-| `phalcom-semantic/src/types/parameter.rs:1-24` | owner/index/name/kind | consume final 01.5 variance/provenance/signature-owned constraints model |
-| `phalcom-semantic/src/types/kind.rs` | `Type` + arrow | lower explicit source kinds; no public kind-variable syntax here |
-| `phalcom-semantic/src/types/store.rs` | canonical forms/application | consume 01.5 TypeLambda/row changes when implemented; no parser semantics in store |
-| `phalcom-semantic/src/declarations.rs` | declaration type forms/signatures | source generic signatures, supertype templates, aliases |
-| `phalcom-semantic/src/checker/declaration.rs` | repeatedly resolves annotations into surfaces | shift to published canonical declaration/callable signatures |
-| `phalcom-semantic/src/checker/call.rs` | checks concrete `CallableSignature` | consume specialized generic callable views/inference from 01.5 |
-| `phalcom-type-syntax/src/lib.rs` | native metadata parser | retain separate parser; extend only as Spec 02/native schema requires |
-| `phalcom-native-meta/src/types.rs` | symbolic native type specs | add final generic semantic vocabulary downstream of 01.5/02 |
-| `phalcom-core/src/compiler/attributes.rs` | generated declarations | preserve/derive semantic type signatures; no stringify/reparse |
-| `phalcom-lsp/src/semantic/*` | advisory + published formal adapters | consume formal generic facts, never duplicate parser/semantic rules |
+| `telos-ast/src/ast.rs:406-443` | existing `TypeAnnotationExpr` | explicit unit/dynamic/never/self/record/lambda/invalid nodes; evolve/reuse as `TypeSyntax` |
+| `telos-ast/src/ast.rs:227-263` | `ClassDef` with static-symbol superclass | generic binders, full type-form superclass template, `where` clause |
+| `telos-ast/src/ast.rs:~700-727` | `MethodDef` | method generic binders + `where` clause |
+| `telos-ast/src/parser.rs:1396-1421` | reference-only `parse_type_annotation` | full precedence/recovery type parser |
+| `telos-ast/src/parser.rs` class/member parsing | current declarations | generic/header/alias/type-form value grammar |
+| `telos-semantic/src/types/annotation.rs` | current source resolver; coarse unknown fallback | explicit result taxonomy, binder-aware resolution, type lambda/row/alias/supertype lowering |
+| `telos-semantic/src/types/parameter.rs:1-24` | owner/index/name/kind | consume final 01.5 variance/provenance/signature-owned constraints model |
+| `telos-semantic/src/types/kind.rs` | `Type` + arrow | lower explicit source kinds; no public kind-variable syntax here |
+| `telos-semantic/src/types/store.rs` | canonical forms/application | consume 01.5 TypeLambda/row changes when implemented; no parser semantics in store |
+| `telos-semantic/src/declarations.rs` | declaration type forms/signatures | source generic signatures, supertype templates, aliases |
+| `telos-semantic/src/checker/declaration.rs` | repeatedly resolves annotations into surfaces | shift to published canonical declaration/callable signatures |
+| `telos-semantic/src/checker/call.rs` | checks concrete `CallableSignature` | consume specialized generic callable views/inference from 01.5 |
+| `telos-type-syntax/src/lib.rs` | native metadata parser | retain separate parser; extend only as Spec 02/native schema requires |
+| `telos-native-meta/src/types.rs` | symbolic native type specs | add final generic semantic vocabulary downstream of 01.5/02 |
+| `telos-core/src/compiler/attributes.rs` | generated declarations | preserve/derive semantic type signatures; no stringify/reparse |
+| `telos-lsp/src/semantic/*` | advisory + published formal adapters | consume formal generic facts, never duplicate parser/semantic rules |
 
 ---
 

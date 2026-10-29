@@ -38,11 +38,11 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: a5f159ffb7534848a0922ebb0a0d5f2bbea358d6
 predecessor: UNIV002.C2.P23
-source: packages/universe/src/math/reduction.ph
+source: packages/universe/src/math/reduction.telos
 source SHA-256 at plan start: 99d58f46c7ae2b4dbd2591c16dec903e443c45037b1c0761bb3903f700c7d307
 ```
 
@@ -59,7 +59,7 @@ stop condition.
 - This plan, `CHECKPOINT.md`, and the P23 walkthrough and handoff.
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`.
 - `docs/specs/numeric-math.md`, “Reductions and log-domain operations”.
-- `packages/universe/src/math/reduction.ph` and its scoped diff.
+- `packages/universe/src/math/reduction.telos` and its scoped diff.
 - Live `git status --short`.
 
 ## 5. Normative authority
@@ -79,12 +79,12 @@ runtime guarantee.
 
 `STDL001.C9.P1` completed the source consolidation that makes
 `universe.math` the owner of Float reductions. Its Rust/native-surface checks
-passed, but Phalcom source compilation and runtime behavior remain unverified.
+passed, but Telos source compilation and runtime behavior remain unverified.
 P24 does not advance those gates.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Stable Float reductions | `FloatReduction` in `math/reduction.ph` | Shadow `universe.math` | Iterable input is consumed once in encounter order. |
+| Stable Float reductions | `FloatReduction` in `math/reduction.telos` | Shadow `universe.math` | Iterable input is consumed once in encounter order. |
 | Log-sum-exp | `FloatReduction.logSumExp` | Same module | Preserve the normative empty, infinity, and NaN results. |
 
 ## 7. Architecture
@@ -107,7 +107,7 @@ contract.
 ### Owns
 
 - The three comments immediately above `FloatReduction.logSumExp`.
-- P24 lifecycle evidence and `math/reduction.ph` inventory hash refresh.
+- P24 lifecycle evidence and `math/reduction.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -142,7 +142,7 @@ contract.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/reduction.ph` — exactly three comments.
+- `packages/universe/src/math/reduction.telos` — exactly three comments.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash and
   source revision overlay.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P24 evidence.
@@ -195,8 +195,8 @@ Do not run tests. If executable code changes, stop and rescope.
 ## 16. Verification execution budget
 
 Do not run Cargo tests for this documentation-only change. Refresh the current
-hash for `math/reduction.ph`, then independently compare the complete live
-`.ph` path/hash set against the MOD1 baseline. Preserve the existing baseline
+hash for `math/reduction.telos`, then independently compare the complete live
+`.telos` path/hash set against the MOD1 baseline. Preserve the existing baseline
 heuristic columns.
 
 ## 17. Baseline / unrelated failure policy
@@ -241,7 +241,7 @@ bounded action.
 ### Completion evidence
 
 - Added the three planned comments above `FloatReduction.logSumExp` in
-  `packages/universe/src/math/reduction.ph`. The method body, declaration,
+  `packages/universe/src/math/reduction.telos`. The method body, declaration,
   signature, imports, and module ownership are unchanged.
 - Exact diff review confirmed comment-only scope. Scoped `git diff --check`
   passed. No tests were run, as required for this plan.
@@ -249,7 +249,7 @@ bounded action.
   with 19 changed hashes and no additions or removals. The inventory overlay
   exactly matches the live changed-hash map through source commit
   `0e6c058a1dc5f90849f91adf4a16ad3f53eea6ad`.
-  `math/reduction.ph` SHA-256 is
+  `math/reduction.telos` SHA-256 is
   `cee5648eb971d0546f46ef49e5ec9e7bd6e1c210f8321cd61cc7c395a29310d6`.
-- No semantic or runtime claim is made. The Phalcom source/runtime acceptance
+- No semantic or runtime claim is made. The Telos source/runtime acceptance
   deferred by `STDL001.C9.P1` remains unverified.

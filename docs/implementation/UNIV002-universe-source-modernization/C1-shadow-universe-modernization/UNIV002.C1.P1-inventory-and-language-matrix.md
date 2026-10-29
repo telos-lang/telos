@@ -13,14 +13,14 @@ base_revision: 18aaf8b568a0b45dd450befc35932bb7a1fdd442
 
 ## Objective
 
-Produce the required MOD1 baseline for every `.ph` file in
+Produce the required MOD1 baseline for every `.telos` file in
 `packages/universe/src/`, document language-feature evidence and source-style
 rules, and select a low-risk modernization pilot. This plan creates evidence
 and documentation only; source edits are deferred to P2.
 
 ## Fixed constraints
 
-- Preserve production ownership and leave `phalcom-core/core/universe/**`
+- Preserve production ownership and leave `telos-core/core/universe/**`
   untouched.
 - Do not modify the active MODL001.P4 semantic-linking implementation or its
   uncommitted Rust files.
@@ -53,10 +53,10 @@ and documentation only; source edits are deferred to P2.
 
 ### T1 — capture current source baseline
 
-Record branch, revision, dirty scope, and the exact set/count of shadow `.ph`
+Record branch, revision, dirty scope, and the exact set/count of shadow `.telos`
 files. Record production/legacy status and known source-module conflicts.
 
-### T2 — inventory every shadow `.ph` source
+### T2 — inventory every shadow `.telos` source
 
 For each source file record: module, path, line count, public declarations,
 module documentation, missing declaration documentation, `.match` calls and
@@ -79,7 +79,7 @@ active structural migrations and any native/runtime changes.
 
 ## Acceptance gate G1
 
-- Every live shadow `.ph` path appears exactly once in `INVENTORY.md`.
+- Every live shadow `.telos` path appears exactly once in `INVENTORY.md`.
 - Counts and classifier limits are stated and reproducible.
 - Supported-language entries link to direct evidence and separate parse,
   semantic, and runtime confidence.

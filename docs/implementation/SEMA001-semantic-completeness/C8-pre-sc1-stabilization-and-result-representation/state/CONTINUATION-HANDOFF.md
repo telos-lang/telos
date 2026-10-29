@@ -14,8 +14,8 @@ Continue this task from the attached SC-1 amendment and continuation prompt. The
 
 - Remote branch: `origin/fix/sc1-correctness-amendment`.
 - Local branch/worktree: `fix/sc1-correctness-amendment` at `55bf6a5e7cda4d788a1fe3591caed7caa993e0e7` (`fix(core): require semantic identity for variant matches`).
-- This branch worktree is `/Users/altunhasanli/dev/phalcom/phalcom-sc1-correctness-amendment`.
-- Main checkout `/Users/altunhasanli/dev/phalcom/phalcom` has unrelated local dirty changes. Preserve them; do not clean, reset, overwrite, or stage them.
+- This branch worktree is `/Users/altunhasanli/dev/telos/telos-sc1-correctness-amendment`.
+- Main checkout `/Users/altunhasanli/dev/telos/telos` has unrelated local dirty changes. Preserve them; do not clean, reset, overwrite, or stage them.
 - Remote branch implementation is trusted and authoritative. Do not redo or replace its completed commits merely because they were authored by another agent.
 - Current branch HEAD before this documentation checkpoint was `ee6d88a5` (`test(sc1): record post-repair gate evidence`); this handoff is task-owned and is being committed with the Slice 8 state evidence.
 
@@ -42,15 +42,15 @@ Promoted ignored tests:
 
 Fixtures are in:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom-sc1-correctness-amendment/phalcom-semantic/tests/semantic/adts/matching/diagnostics.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom-sc1-correctness-amendment/phalcom-semantic/tests/semantic/adts/matching/resolution.rs`
+- `/Users/altunhasanli/dev/telos/telos-sc1-correctness-amendment/telos-semantic/tests/semantic/adts/matching/diagnostics.rs`
+- `/Users/altunhasanli/dev/telos/telos-sc1-correctness-amendment/telos-semantic/tests/semantic/adts/matching/resolution.rs`
 
 Inspect only the direct candidate-resolution owners needed among:
 
-- `phalcom-semantic/src/checker/pattern.rs`
-- `phalcom-semantic/src/match_semantics.rs`
-- `phalcom-semantic/src/enum_semantics.rs`
-- `phalcom-semantic/src/associated.rs`
+- `telos-semantic/src/checker/pattern.rs`
+- `telos-semantic/src/match_semantics.rs`
+- `telos-semantic/src/enum_semantics.rs`
+- `telos-semantic/src/associated.rs`
 
 Required semantics:
 
@@ -64,7 +64,7 @@ Allowed validation for this checkpoint: inspect current Cargo registration, run 
 
 CI run `33538642588` / #450 for `55bf6a5e` completed with:
 
-- Miri (phalcom-ast): success;
+- Miri (telos-ast): success;
 - VS Code extension E2E: success;
 - workspace Test (nightly-2026-07-10): failure;
 - Clippy: failure;

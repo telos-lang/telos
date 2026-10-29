@@ -19,11 +19,11 @@ deferred_reason: null
 
 **Goal:** Remove the legacy `core` library/runtime/semantic/LSP model and the separate `std` builtin package, make `universe` the sole toolchain-owned shipped package, and make actual Universe modules/declarations authoritative for typing, navigation, hover, completion, runtime identity, and reflection.
 
-**Architecture:** `phalcom-modules` owns one explicit Universe module graph and source provider; `phalcom-semantic` builds a reusable shallow `UniverseSemanticBaseline` from the actual modules and exposes canonical editor queries; `phalcom-core` materializes/executes canonical Universe modules instead of flattening them into core; `phalcom-lsp` becomes a protocol adapter over immutable module/semantic products. Full Universe topology is always available for discovery, while deep semantic analysis and runtime initialization remain dependency-driven.
+**Architecture:** `telos-modules` owns one explicit Universe module graph and source provider; `telos-semantic` builds a reusable shallow `UniverseSemanticBaseline` from the actual modules and exposes canonical editor queries; `telos-core` materializes/executes canonical Universe modules instead of flattening them into core; `telos-lsp` becomes a protocol adapter over immutable module/semantic products. Full Universe topology is always available for discovery, while deep semantic analysis and runtime initialization remain dependency-driven.
 
-**Tech Stack:** Rust workspace; `phalcom-modules`; `phalcom-semantic`; `phalcom-core`; `phalcom-lsp`; `phalcom-native-meta`; `phalcom-native-surface`; `phalcom-type-meta`; Phalcom `.ph` builtin sources; `cargo test`; existing semantic/LSP integration harnesses.
+**Tech Stack:** Rust workspace; `telos-modules`; `telos-semantic`; `telos-core`; `telos-lsp`; `telos-native-meta`; `telos-native-surface`; `telos-type-meta`; Telos `.telos` builtin sources; `cargo test`; existing semantic/LSP integration harnesses.
 
-**Spec:** `phalcom-canonical-universe-integration-technical-spec.md`
+**Spec:** `telos-canonical-universe-integration-technical-spec.md`
 
 **Repository baseline:** `49d74f9a7d95f695c8ff38c954eca938e6fec16f` (`main`, inspected 2026-09-01).
 
@@ -48,12 +48,12 @@ deferred_reason: null
 
 **Files:**
 
-- Modify: `phalcom-modules/tests/builtin_provider.rs`
-- Modify: `phalcom-modules/tests/universe_project_model.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
-- Modify: `phalcom-lsp/tests/module_navigation.rs`
-- Modify: `phalcom-lsp/tests/source_text.rs`
-- Add: `phalcom-semantic/tests/semantic/integration/universe_resolution.rs`
+- Modify: `telos-modules/tests/builtin_provider.rs`
+- Modify: `telos-modules/tests/universe_project_model.rs`
+- Modify: `telos-semantic/tests/semantic/integration/imported_resolution.rs`
+- Modify: `telos-lsp/tests/module_navigation.rs`
+- Modify: `telos-lsp/tests/source_text.rs`
+- Add: `telos-semantic/tests/semantic/integration/universe_resolution.rs`
 
 ### Steps
 
@@ -67,7 +67,7 @@ git rev-parse HEAD
 
 - [ ] Add failing tests describing the final identity rules before changing production code.
 
-In `phalcom-semantic/tests/semantic/integration/universe_resolution.rs`, add tests named approximately:
+In `telos-semantic/tests/semantic/integration/universe_resolution.rs`, add tests named approximately:
 
 ```rust
 #[test]
@@ -86,18 +86,18 @@ fn universe_imported_class_participates_in_formal_inference();
 fn canonical_snapshot_contains_no_synthetic_core_declaration();
 ```
 
-- [ ] In `phalcom-lsp/tests/module_navigation.rs`, replace the weak future expectation “virtual or physical core location” with a new ignored/failing target test asserting exact Universe URI and range for `Object`/`Int`.
+- [ ] In `telos-lsp/tests/module_navigation.rs`, replace the weak future expectation “virtual or physical core location” with a new ignored/failing target test asserting exact Universe URI and range for `Object`/`Int`.
 
-- [ ] In `phalcom-modules/tests/builtin_provider.rs`, add future-target tests asserting there is one builtin root and former std facilities are Universe children.
+- [ ] In `telos-modules/tests/builtin_provider.rs`, add future-target tests asserting there is one builtin root and former std facilities are Universe children.
 
 - [ ] Keep these tests red until their owning tasks land; if the repository convention disallows committed red tests, create them within each task immediately before implementation rather than committing Task 0 separately.
 
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules --test builtin_provider
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-lsp --test module_navigation
+cargo test -p telos-modules --test builtin_provider
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-lsp --test module_navigation
 ```
 
 ### Commit
@@ -112,12 +112,12 @@ git commit -m "test(universe): define canonical builtin integration contract"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/identity.rs`
-- Modify: `phalcom-modules/src/lib.rs`
+- Modify: `telos-modules/src/identity.rs`
+- Modify: `telos-modules/src/lib.rs`
 - Modify: every compile error produced by exhaustive matches on `ProjectIdentity` / `ImportRootTarget`
-- Modify tests under: `phalcom-modules/tests/`
+- Modify tests under: `telos-modules/tests/`
 
-**Current code reference:** `phalcom-modules/src/identity.rs` defines `BuiltinPackage::{Universe, Std}`, `ProjectIdentity::Builtin(BuiltinPackage)`, `ImportRootTarget::Builtin(BuiltinPackage)`, `ModuleId::builtin`, and `ModuleId::core`.
+**Current code reference:** `telos-modules/src/identity.rs` defines `BuiltinPackage::{Universe, Std}`, `ProjectIdentity::Builtin(BuiltinPackage)`, `ImportRootTarget::Builtin(BuiltinPackage)`, `ModuleId::builtin`, and `ModuleId::core`.
 
 ### Steps
 
@@ -182,7 +182,7 @@ pub const fn is_universe(self) -> bool {
 
 - [ ] Update `fmt::Display for ProjectIdentity` so Universe renders explicitly, e.g. `universe` or `builtin:universe`, consistently with diagnostics.
 
-- [ ] In `phalcom-modules/src/lib.rs`, remove re-exports of `BuiltinPackage` and `builtin_module_uri`; add the new Universe URI functions in Task 3.
+- [ ] In `telos-modules/src/lib.rs`, remove re-exports of `BuiltinPackage` and `builtin_module_uri`; add the new Universe URI functions in Task 3.
 
 ### Tests
 
@@ -201,8 +201,8 @@ The second is enforced primarily by deletion search rather than Rust test.
 ### Focused gate
 
 ```bash
-cargo check -p phalcom-modules
-cargo test -p phalcom-modules
+cargo check -p telos-modules
+cargo test -p telos-modules
 ```
 
 ### Commit
@@ -217,14 +217,14 @@ git commit -m "refactor(modules): make Universe the explicit builtin owner"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/builtin.rs`
-- Modify: `phalcom-modules/src/builtin_interface.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Modify: `phalcom-core/core/universe/src/package.ph`
-- Move later or now: `phalcom-core/core/std/src/**` into the Universe tree
-- Modify tests: `phalcom-modules/tests/builtin_provider.rs`
-- Modify tests: `phalcom-modules/tests/package_semantic_contract.rs`
-- Modify tests: `phalcom-modules/tests/universe_project_model.rs`
+- Modify: `telos-modules/src/builtin.rs`
+- Modify: `telos-modules/src/builtin_interface.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Modify: `telos-core/core/universe/src/.telos`
+- Move later or now: `telos-core/core/std/src/**` into the Universe tree
+- Modify tests: `telos-modules/tests/builtin_provider.rs`
+- Modify tests: `telos-modules/tests/package_semantic_contract.rs`
+- Modify tests: `telos-modules/tests/universe_project_model.rs`
 
 ### Steps
 
@@ -282,19 +282,19 @@ children: &[
 ],
 ```
 
-Adjust kinds to match each actual `package.ph`/module layout rather than blindly preserving the old table.
+Adjust kinds to match each actual `.telos`/module layout rather than blindly preserving the old table.
 
 - [ ] Remove `STD_NODES`.
 
 - [ ] Rewrite `source_text` match arms so former std sources resolve from `ModuleId::universe(...)`.
 
-If physical source movement is deferred to Task 27, it is acceptable for this task's `include_str!` to point temporarily at `phalcom-core/core/std/src/...`, but logical identity MUST already be Universe.
+If physical source movement is deferred to Task 27, it is acceptable for this task's `include_str!` to point temporarily at `telos-core/core/std/src/...`, but logical identity MUST already be Universe.
 
-- [ ] Modify `phalcom-core/core/universe/src/package.ph` to `expose` the former std top-level children that are public.
+- [ ] Modify `telos-core/core/universe/src/.telos` to `expose` the former std top-level children that are public.
 
 - [ ] Do not automatically add former std facilities to prelude metadata.
 
-- [ ] Update `phalcom-modules/src/lib.rs` exports:
+- [ ] Update `telos-modules/src/lib.rs` exports:
 
 ```rust
 pub use builtin::{
@@ -325,9 +325,9 @@ fn no_std_builtin_provider_exists();
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules --test builtin_provider
-cargo test -p phalcom-modules --test package_semantic_contract
-cargo test -p phalcom-modules --test universe_project_model
+cargo test -p telos-modules --test builtin_provider
+cargo test -p telos-modules --test package_semantic_contract
+cargo test -p telos-modules --test universe_project_model
 ```
 
 ### Commit
@@ -342,11 +342,11 @@ git commit -m "refactor(universe): absorb std into the shipped Universe"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/identity.rs`
-- Modify: `phalcom-modules/src/builtin.rs`
-- Modify: `phalcom-modules/src/stabilization.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Add tests: `phalcom-modules/tests/universe_uri.rs`
+- Modify: `telos-modules/src/identity.rs`
+- Modify: `telos-modules/src/builtin.rs`
+- Modify: `telos-modules/src/stabilization.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Add tests: `telos-modules/tests/universe_uri.rs`
 
 ### Steps
 
@@ -368,9 +368,9 @@ pub fn universe_module_uri(
         .join("/");
 
     if path.is_empty() {
-        Some("phalcom://universe/".to_string())
+        Some("telos://universe/".to_string())
     } else {
-        Some(format!("phalcom://universe/{path}"))
+        Some(format!("telos://universe/{path}"))
     }
 }
 ```
@@ -385,7 +385,7 @@ pub fn universe_module_from_uri(
 
 It must:
 
-1. require scheme `phalcom`;
+1. require scheme `telos`;
 2. require host `universe`;
 3. reject query/fragment/userinfo/ports;
 4. normalize only the single canonical root form;
@@ -394,7 +394,7 @@ It must:
 
 - [ ] Make `UniverseSourceProvider::source_id()` call the same encoder rather than formatting independently.
 
-- [ ] Update `phalcom-modules/src/stabilization.rs` so it does not branch over former builtin package IDs.
+- [ ] Update `telos-modules/src/stabilization.rs` so it does not branch over former builtin package IDs.
 
 ### Tests
 
@@ -407,13 +407,13 @@ for id in UniverseSourceProvider::new().module_ids() {
 }
 ```
 
-Add negative tests for `phalcom://core`, `phalcom://std`, malformed path segments, query/fragment variants.
+Add negative tests for `telos://core`, `telos://std`, malformed path segments, query/fragment variants.
 
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules --test universe_uri
-cargo test -p phalcom-modules
+cargo test -p telos-modules --test universe_uri
+cargo test -p telos-modules
 ```
 
 ### Commit
@@ -428,12 +428,12 @@ git commit -m "feat(modules): add canonical Universe URI codec"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/project.rs`
-- Modify: `phalcom-modules/src/resolver.rs`
-- Modify: `phalcom-modules/src/query.rs`
-- Modify: `phalcom-modules/src/error.rs`
-- Modify tests: `phalcom-modules/tests/query.rs`
-- Modify tests: import/resolution suites under `phalcom-modules/tests/`
+- Modify: `telos-modules/src/project.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Modify: `telos-modules/src/query.rs`
+- Modify: `telos-modules/src/error.rs`
+- Modify tests: `telos-modules/tests/query.rs`
+- Modify tests: import/resolution suites under `telos-modules/tests/`
 
 ### Steps
 
@@ -463,7 +463,7 @@ if root_seg.name == "std" {
 }
 ```
 
-Add the error to `phalcom-modules/src/error.rs` with actionable wording:
+Add the error to `telos-modules/src/error.rs` with actionable wording:
 
 ```text
 the `std` builtin package was removed; use `universe.<path>`
@@ -490,7 +490,7 @@ If this fits query ownership better, place it behind `ModuleQueryFacade`.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 ```
 
 ### Commit
@@ -505,10 +505,10 @@ git commit -m "refactor(modules): remove std import-root identity"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/resolver.rs`
-- Modify: `phalcom-modules/src/query.rs`
-- Modify tests: `phalcom-modules/tests/universe_project_model.rs`
-- Add tests as needed: `phalcom-modules/tests/universe_exposure.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Modify: `telos-modules/src/query.rs`
+- Modify tests: `telos-modules/tests/universe_project_model.rs`
+- Add tests as needed: `telos-modules/tests/universe_exposure.rs`
 
 ### Current seam
 
@@ -565,8 +565,8 @@ Create a fixture where a Universe child exists in `UNIVERSE_NODES` but is not ex
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules --test universe_exposure
-cargo test -p phalcom-modules
+cargo test -p telos-modules --test universe_exposure
+cargo test -p telos-modules
 ```
 
 ### Commit
@@ -581,10 +581,10 @@ git commit -m "fix(modules): enforce Universe package exposure canonically"
 
 **Files:**
 
-- Modify: `phalcom-modules/src/builtin.rs`
-- Add: `phalcom-modules/src/universe_catalog.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Add tests: `phalcom-modules/tests/universe_catalog.rs`
+- Modify: `telos-modules/src/builtin.rs`
+- Add: `telos-modules/src/universe_catalog.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Add tests: `telos-modules/tests/universe_catalog.rs`
 
 ### Steps
 
@@ -631,7 +631,7 @@ impl UniverseModuleCatalog {
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-modules --test universe_catalog
+cargo test -p telos-modules --test universe_catalog
 ```
 
 ### Commit
@@ -646,9 +646,9 @@ git commit -m "feat(modules): publish complete immutable Universe catalog"
 
 **Files:**
 
-- Modify: `phalcom-native-meta/src/universe.rs`
-- Add/modify: `phalcom-semantic/src/universe/catalog.rs`
-- Modify tests: native metadata/conformance tests in `phalcom-semantic`
+- Modify: `telos-native-meta/src/universe.rs`
+- Add/modify: `telos-semantic/src/universe/catalog.rs`
+- Modify tests: native metadata/conformance tests in `telos-semantic`
 
 ### Steps
 
@@ -673,7 +673,7 @@ Use `None` for runtime-support-only classes that intentionally have no semantic 
 
 - [ ] Alternatively, if source-derived discovery is preferred, construct the mapping by scanning declaration shells and validate a small authoritative `UniverseKey -> expected module path` table. Do not resolve by leaf name globally.
 
-- [ ] In `phalcom-semantic/src/universe/catalog.rs`, add:
+- [ ] In `telos-semantic/src/universe/catalog.rs`, add:
 
 ```rust
 pub struct UniverseDeclarationCatalog {
@@ -700,8 +700,8 @@ fn runtime_support_classes_do_not_create_semantic_declarations();
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-semantic native
+cargo test -p telos-native-meta
+cargo test -p telos-semantic native
 ```
 
 ### Commit
@@ -716,13 +716,13 @@ git commit -m "feat(semantic): bind native Universe keys to source declarations"
 
 **Files:**
 
-- Add: `phalcom-semantic/src/universe/mod.rs`
-- Add: `phalcom-semantic/src/universe/baseline.rs`
-- Add: `phalcom-semantic/src/universe/catalog.rs`
-- Add: `phalcom-semantic/src/universe/prelude.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/declarations.rs`
-- Modify tests: add `phalcom-semantic/tests/semantic/universe_baseline.rs`
+- Add: `telos-semantic/src/universe/mod.rs`
+- Add: `telos-semantic/src/universe/baseline.rs`
+- Add: `telos-semantic/src/universe/catalog.rs`
+- Add: `telos-semantic/src/universe/prelude.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/declarations.rs`
+- Modify tests: add `telos-semantic/tests/semantic/universe_baseline.rs`
 
 ### Steps
 
@@ -783,7 +783,7 @@ Use provider/source catalog lookup to avoid duplicating paths in production code
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic --test universe_baseline
+cargo test -p telos-semantic --test universe_baseline
 ```
 
 ### Commit
@@ -798,12 +798,12 @@ git commit -m "feat(semantic): build shallow semantics from real Universe source
 
 **Files:**
 
-- Rename directory: `phalcom-semantic/src/core_surface/` -> `phalcom-semantic/src/universe_surface/`
-- Modify: `phalcom-semantic/src/universe_surface/identity.rs`
-- Modify: `phalcom-semantic/src/universe_surface/source.rs`
-- Modify: `phalcom-semantic/src/universe_surface/merge.rs`
-- Modify: `phalcom-semantic/src/universe_surface/conformance.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
+- Rename directory: `telos-semantic/src/core_surface/` -> `telos-semantic/src/universe_surface/`
+- Modify: `telos-semantic/src/universe_surface/identity.rs`
+- Modify: `telos-semantic/src/universe_surface/source.rs`
+- Modify: `telos-semantic/src/universe_surface/merge.rs`
+- Modify: `telos-semantic/src/universe_surface/conformance.rs`
+- Modify: `telos-semantic/src/lib.rs`
 - Update every import of `core_surface`
 
 ### Steps
@@ -841,9 +841,9 @@ but compare real IDs.
 ### Focused gate
 
 ```bash
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic core_surface
-cargo test -p phalcom-semantic universe
+cargo check -p telos-semantic
+cargo test -p telos-semantic core_surface
+cargo test -p telos-semantic universe
 ```
 
 ### Commit
@@ -858,9 +858,9 @@ git commit -m "refactor(semantic): rename core surface to canonical Universe sur
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/universe_surface/merge.rs`
-- Modify: `phalcom-semantic/src/universe_surface/source.rs`
-- Modify: `phalcom-semantic/src/universe_surface/conformance.rs`
+- Modify: `telos-semantic/src/universe_surface/merge.rs`
+- Modify: `telos-semantic/src/universe_surface/source.rs`
+- Modify: `telos-semantic/src/universe_surface/conformance.rs`
 - Modify native conformance tests
 
 ### Steps
@@ -894,8 +894,8 @@ with lookup by `UniverseKey` through `UniverseDeclarationCatalog`.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic native_conformance
-cargo test -p phalcom-semantic adt
+cargo test -p telos-semantic native_conformance
+cargo test -p telos-semantic adt
 ```
 
 ### Commit
@@ -910,10 +910,10 @@ git commit -m "fix(semantic): merge native surfaces by canonical Universe identi
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/resolver.rs`
-- Modify: `phalcom-semantic/src/universe/prelude.rs`
+- Modify: `telos-semantic/src/resolver.rs`
+- Modify: `telos-semantic/src/universe/prelude.rs`
 - Update all `LinkedTypeResolver::new(...)` call sites
-- Add tests: `phalcom-semantic/tests/semantic/integration/universe_resolution.rs`
+- Add tests: `telos-semantic/tests/semantic/integration/universe_resolution.rs`
 
 ### Steps
 
@@ -960,8 +960,8 @@ unqualified Int targets actual Universe Int otherwise
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic universe_resolution
-cargo test -p phalcom-semantic imported_resolution
+cargo test -p telos-semantic universe_resolution
+cargo test -p telos-semantic imported_resolution
 ```
 
 ### Commit
@@ -976,11 +976,11 @@ git commit -m "fix(semantic): resolve prelude names to canonical Universe declar
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/workspace.rs` if input composition needs extension
-- Modify: `phalcom-semantic/src/db/**` only where query inputs require a stable baseline identity
-- Add tests: `phalcom-semantic/tests/semantic/incremental_universe_baseline.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/workspace.rs` if input composition needs extension
+- Modify: `telos-semantic/src/db/**` only where query inputs require a stable baseline identity
+- Add tests: `telos-semantic/tests/semantic/incremental_universe_baseline.rs`
 
 ### Steps
 
@@ -1052,8 +1052,8 @@ and baseline source fingerprints remain unchanged/not recomputed.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic incremental_universe_baseline
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic incremental_universe_baseline
+cargo test -p telos-semantic
 ```
 
 ### Commit
@@ -1068,9 +1068,9 @@ git commit -m "refactor(semantic): compose workspaces over immutable Universe ba
 
 **Files:**
 
-- Delete: `phalcom-semantic/src/universe_surface/presentation.rs` if it exists only for aggregate core source
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
+- Delete: `telos-semantic/src/universe_surface/presentation.rs` if it exists only for aggregate core source
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
 - Update tests that reference `render_canonical_core_source`
 
 ### Steps
@@ -1103,8 +1103,8 @@ render_canonical_core_source
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic builtin_declaration_has_canonical_definition_site
-cargo test -p phalcom-semantic universe
+cargo test -p telos-semantic builtin_declaration_has_canonical_definition_site
+cargo test -p telos-semantic universe
 ```
 
 ### Commit
@@ -1119,12 +1119,12 @@ git commit -m "refactor(semantic): remove synthetic core presentation document"
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Modify: `phalcom-semantic/src/source_index/occurrence.rs`
-- Modify: `phalcom-semantic/src/source_index/site.rs`
-- Modify: `phalcom-semantic/src/source_index/mod.rs`
-- Modify source-index context construction in `phalcom-semantic/src/session.rs`
-- Add tests: `phalcom-semantic/tests/semantic/integration/module_syntax_targets.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Modify: `telos-semantic/src/source_index/occurrence.rs`
+- Modify: `telos-semantic/src/source_index/site.rs`
+- Modify: `telos-semantic/src/source_index/mod.rs`
+- Modify source-index context construction in `telos-semantic/src/session.rs`
+- Add tests: `telos-semantic/tests/semantic/integration/module_syntax_targets.rs`
 
 ### Steps
 
@@ -1157,7 +1157,7 @@ or an importer/range-based structure populated by canonical module resolution.
 
 - [ ] While indexing:
 
-```phalcom
+```telos
 import universe.collections.list
 ```
 
@@ -1175,7 +1175,7 @@ emit one occurrence per segment and target the prefix module identity.
 
 Assert exact `target_at` values at each token offset for:
 
-```phalcom
+```telos
 import universe.collections.list
 from universe.collections.list import List as L
 export L
@@ -1185,8 +1185,8 @@ expose .parser
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic module_syntax_targets
-cargo test -p phalcom-semantic imported_resolution
+cargo test -p telos-semantic module_syntax_targets
+cargo test -p telos-semantic imported_resolution
 ```
 
 ### Commit
@@ -1201,10 +1201,10 @@ git commit -m "feat(semantic): index canonical module syntax targets"
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-modules/src/query.rs`
-- Modify: session publication construction in `phalcom-semantic/src/session.rs`
-- Add tests: `phalcom-semantic/tests/semantic/integration/module_queries.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-modules/src/query.rs`
+- Modify: session publication construction in `telos-semantic/src/session.rs`
+- Add tests: `telos-semantic/tests/semantic/integration/module_queries.rs`
 
 ### Steps
 
@@ -1247,8 +1247,8 @@ pub fn export_target(
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic module_queries
-cargo test -p phalcom-modules query
+cargo test -p telos-semantic module_queries
+cargo test -p telos-modules query
 ```
 
 ### Commit
@@ -1263,10 +1263,10 @@ git commit -m "feat(semantic): publish complete Universe module query products"
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/editor.rs`
-- Modify: `phalcom-semantic/src/presentation.rs` or presentation module files
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Add tests: `phalcom-semantic/tests/semantic/editor_universe.rs`
+- Modify: `telos-semantic/src/editor.rs`
+- Modify: `telos-semantic/src/presentation.rs` or presentation module files
+- Modify: `telos-semantic/src/snapshot.rs`
+- Add tests: `telos-semantic/tests/semantic/editor_universe.rs`
 
 ### Steps
 
@@ -1304,7 +1304,7 @@ that:
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic editor_universe
+cargo test -p telos-semantic editor_universe
 ```
 
 ### Commit
@@ -1319,9 +1319,9 @@ git commit -m "feat(semantic): expose Universe-aware editor presentations"
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/editor.rs`
-- Modify: `phalcom-semantic/src/universe/prelude.rs`
-- Modify tests: `phalcom-semantic/tests/semantic/editor_universe.rs`
+- Modify: `telos-semantic/src/editor.rs`
+- Modify: `telos-semantic/src/universe/prelude.rs`
+- Modify tests: `telos-semantic/tests/semantic/editor_universe.rs`
 - Modify LSP completion only for protocol mapping if necessary
 
 ### Steps
@@ -1365,8 +1365,8 @@ pub enum VisibleSymbolOrigin {
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic editor_universe
-cargo test -p phalcom-lsp completion
+cargo test -p telos-semantic editor_universe
+cargo test -p telos-lsp completion
 ```
 
 ### Commit
@@ -1381,13 +1381,13 @@ git commit -m "feat(semantic): expose canonical prelude symbols to editor querie
 
 **Files:**
 
-- Delete: `phalcom-lsp/src/core_documents.rs`
-- Modify: `phalcom-lsp/src/lib.rs`
-- Modify: `phalcom-lsp/src/backend.rs`
-- Modify: `phalcom-lsp/src/request_context.rs`
-- Modify: `phalcom-lsp/src/analysis_service.rs`
-- Modify: `phalcom-lsp/tests/source_text.rs`
-- Modify VS Code extension source provider only if it special-cases `phalcom://core`
+- Delete: `telos-lsp/src/core_documents.rs`
+- Modify: `telos-lsp/src/lib.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Modify: `telos-lsp/src/request_context.rs`
+- Modify: `telos-lsp/src/analysis_service.rs`
+- Modify: `telos-lsp/tests/source_text.rs`
+- Modify VS Code extension source provider only if it special-cases `telos://core`
 
 ### Steps
 
@@ -1406,7 +1406,7 @@ if uri.as_str() == CORE_MODULE_URI {
 - [ ] Replace `builtin_module_from_uri` in `analysis_service.rs` with a thin call to:
 
 ```rust
-phalcom_modules::universe_module_from_uri(uri.as_str())
+telos_modules::universe_module_from_uri(uri.as_str())
 ```
 
 Rename the helper to `universe_module_from_uri` or delete the local wrapper.
@@ -1430,14 +1430,14 @@ and define it as a tree root, not one source file.
 Replace:
 
 ```text
-phalcom://core
+telos://core
 ```
 
 source-text tests with exact module requests such as:
 
 ```text
-phalcom://universe/scalar/number
-phalcom://universe/collections/list
+telos://universe/scalar/number
+telos://universe/collections/list
 ```
 
 and compare returned source to provider module text.
@@ -1445,8 +1445,8 @@ and compare returned source to provider module text.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-lsp --test source_text
-cargo check -p phalcom-lsp
+cargo test -p telos-lsp --test source_text
+cargo check -p telos-lsp
 ```
 
 ### Commit
@@ -1461,10 +1461,10 @@ git commit -m "refactor(lsp): remove synthetic core virtual document"
 
 **Files:**
 
-- Modify: `phalcom-lsp/src/backend.rs`
-- Modify: `phalcom-lsp/src/request_context.rs`
-- Modify: `phalcom-lsp/tests/module_navigation.rs`
-- Modify: `phalcom-lsp/tests/stage2_index.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Modify: `telos-lsp/src/request_context.rs`
+- Modify: `telos-lsp/tests/module_navigation.rs`
+- Modify: `telos-lsp/tests/stage2_index.rs`
 
 ### Steps
 
@@ -1488,9 +1488,9 @@ git commit -m "refactor(lsp): remove synthetic core virtual document"
 Add exact assertions:
 
 ```text
-Object -> phalcom://universe/object/object
-Int -> phalcom://universe/scalar/number
-List import -> phalcom://universe/collections/list
+Object -> telos://universe/object/object
+Int -> telos://universe/scalar/number
+List import -> telos://universe/collections/list
 ```
 
 Also test each path segment of `universe.collections.list`.
@@ -1498,8 +1498,8 @@ Also test each path segment of `universe.collections.list`.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-lsp --test module_navigation
-cargo test -p phalcom-lsp --test stage2_index
+cargo test -p telos-lsp --test module_navigation
+cargo test -p telos-lsp --test stage2_index
 ```
 
 ### Commit
@@ -1514,10 +1514,10 @@ git commit -m "fix(lsp): navigate Universe targets through semantic identity"
 
 **Files:**
 
-- Modify: `phalcom-lsp/src/backend.rs`
-- Modify: `phalcom-lsp/src/hover.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Modify: `telos-lsp/src/hover.rs`
 - Modify tests: hover integration suites
-- Add: `phalcom-lsp/tests/universe_hover.rs`
+- Add: `telos-lsp/tests/universe_hover.rs`
 
 ### Steps
 
@@ -1556,8 +1556,8 @@ Phaldoc
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-lsp --test universe_hover
-cargo test -p phalcom-lsp hover
+cargo test -p telos-lsp --test universe_hover
+cargo test -p telos-lsp hover
 ```
 
 ### Commit
@@ -1572,9 +1572,9 @@ git commit -m "feat(lsp): hover canonical Universe declarations and modules"
 
 **Files:**
 
-- Modify: `phalcom-lsp/src/import_completion.rs`
-- Modify: `phalcom-lsp/src/backend.rs`
-- Prefer adding compiler-owned candidate APIs in: `phalcom-semantic/src/editor.rs`
+- Modify: `telos-lsp/src/import_completion.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Prefer adding compiler-owned candidate APIs in: `telos-semantic/src/editor.rs`
 - Add/modify LSP import completion tests
 
 ### Steps
@@ -1621,7 +1621,7 @@ with a semantic kind mapping returned by the compiler.
 
 Cover:
 
-```phalcom
+```telos
 import |
 import universe.|
 import universe.collections.|
@@ -1643,8 +1643,8 @@ completion kinds are correct
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-lsp import_completion
-cargo test -p phalcom-lsp --test integration
+cargo test -p telos-lsp import_completion
+cargo test -p telos-lsp --test integration
 ```
 
 ### Commit
@@ -1659,9 +1659,9 @@ git commit -m "feat(lsp): complete canonical module syntax completion"
 
 **Files:**
 
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Modify checker call sites under: `phalcom-semantic/src/checker/**`
-- Modify: `phalcom-lsp/src/diagnostics.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Modify checker call sites under: `telos-semantic/src/checker/**`
+- Modify: `telos-lsp/src/diagnostics.rs`
 - Add/modify tests: semantic diagnostic ownership suites
 
 ### Steps
@@ -1669,7 +1669,7 @@ git commit -m "feat(lsp): complete canonical module syntax completion"
 - [ ] Find every constructor that defaults a diagnostic module:
 
 ```bash
-rg 'SemanticDiagnostic::error|ModuleId::core\(\)' phalcom-semantic/src
+rg 'SemanticDiagnostic::error|ModuleId::core\(\)' telos-semantic/src
 ```
 
 - [ ] Change constructors so source owner is required:
@@ -1698,8 +1698,8 @@ or use `SemanticSourceSpan` directly.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic diagnostic
-cargo test -p phalcom-lsp diagnostics
+cargo test -p telos-semantic diagnostic
+cargo test -p telos-lsp diagnostics
 ```
 
 ### Commit
@@ -1714,13 +1714,13 @@ git commit -m "fix(semantic): require exact module ownership for diagnostics"
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/bootstrap.rs`
-- Modify: `phalcom-core/src/vm/mod.rs`
-- Modify: `phalcom-core/src/modules/builtin_materialize.rs`
-- Modify: `phalcom-core/src/modules/materialize.rs`
-- Modify: `phalcom-core/src/universe/core_classes.rs`
-- Modify: `phalcom-core/src/heap/mod.rs` and/or module containing `CORE_MODULE_NAME`
-- Add runtime tests under `phalcom-core/tests/`
+- Modify: `telos-core/src/vm/bootstrap.rs`
+- Modify: `telos-core/src/vm/mod.rs`
+- Modify: `telos-core/src/modules/builtin_materialize.rs`
+- Modify: `telos-core/src/modules/materialize.rs`
+- Modify: `telos-core/src/universe/core_classes.rs`
+- Modify: `telos-core/src/heap/mod.rs` and/or module containing `CORE_MODULE_NAME`
+- Add runtime tests under `telos-core/tests/`
 
 ### Steps
 
@@ -1794,8 +1794,8 @@ matches!(id.project, ProjectIdentity::Universe)
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core universe
-cargo test -p phalcom-core invariants
+cargo test -p telos-core universe
+cargo test -p telos-core invariants
 ```
 
 ### Commit
@@ -1810,9 +1810,9 @@ git commit -m "refactor(vm): materialize primordial classes into canonical Unive
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/bootstrap.rs`
-- Modify: `phalcom-core/src/modules/builtin_materialize.rs`
-- Modify: `phalcom-core/src/modules/registry.rs` if module state transitions need reuse
+- Modify: `telos-core/src/vm/bootstrap.rs`
+- Modify: `telos-core/src/modules/builtin_materialize.rs`
+- Modify: `telos-core/src/modules/registry.rs` if module state transitions need reuse
 - Add tests: runtime module ownership/source provenance tests
 
 ### Steps
@@ -1857,8 +1857,8 @@ Use two Universe modules with same test-only declaration name where feasible, or
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core modules
-cargo test -p phalcom-core universe
+cargo test -p telos-core modules
+cargo test -p telos-core universe
 ```
 
 ### Commit
@@ -1873,8 +1873,8 @@ git commit -m "fix(vm): execute Universe source in canonical modules"
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/bootstrap.rs`
-- Modify: `phalcom-core/src/vm/mod.rs`
+- Modify: `telos-core/src/vm/bootstrap.rs`
+- Modify: `telos-core/src/vm/mod.rs`
 - Modify: runtime ADT/Option bootstrap files as needed
 - Modify runtime invariant tests
 
@@ -1916,8 +1916,8 @@ or use exact module + symbol from the native/source catalog.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core absence
-cargo test -p phalcom-core invariants
+cargo test -p telos-core absence
+cargo test -p telos-core invariants
 ```
 
 ### Commit
@@ -1932,11 +1932,11 @@ git commit -m "fix(vm): source semantic roots from canonical Universe bindings"
 
 **Files:**
 
-- Modify compiler lowering files under `phalcom-core/src/compiler/`
-- Modify: `phalcom-core/src/modules/compile.rs`
-- Modify: `phalcom-core/src/modules/materialize.rs`
-- Modify: `phalcom-core/src/vm/dispatch.rs`
-- Modify: `phalcom-core/src/vm/mod.rs`
+- Modify compiler lowering files under `telos-core/src/compiler/`
+- Modify: `telos-core/src/modules/compile.rs`
+- Modify: `telos-core/src/modules/materialize.rs`
+- Modify: `telos-core/src/vm/dispatch.rs`
+- Modify: `telos-core/src/vm/mod.rs`
 - Modify global-cache tests and relevant language fixtures
 
 ### Steps
@@ -1945,7 +1945,7 @@ git commit -m "fix(vm): source semantic roots from canonical Universe bindings"
 
 ```bash
 rg 'core_module\(|prelude_names|core module|core-module fallback' \
-  phalcom-core/src
+  telos-core/src
 ```
 
 - [ ] Add an explicit prelude-linked-read input to compilation.
@@ -1981,9 +1981,9 @@ Temporarily disable prelude-linked-read emission. Tests using bare `Int`, `List`
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core prelude
-cargo test -p phalcom-core ic_global_cache
-cargo test -p phalcom-core --test lang
+cargo test -p telos-core prelude
+cargo test -p telos-core ic_global_cache
+cargo test -p telos-core --test lang
 ```
 
 ### Commit
@@ -1998,11 +1998,11 @@ git commit -m "refactor(compiler): lower prelude names as canonical linked reads
 
 **Files:**
 
-- Modify: `phalcom-core/src/compiler/class_decl.rs`
-- Modify: `phalcom-core/src/compiler/attributes.rs`
+- Modify: `telos-core/src/compiler/class_decl.rs`
+- Modify: `telos-core/src/compiler/attributes.rs`
 - Modify: compiler scope/lowering files that encode `SuperSend`
-- Modify: `phalcom-core/src/vm/dispatch.rs`
-- Modify: `phalcom-core/src/vm/mod.rs`
+- Modify: `telos-core/src/vm/dispatch.rs`
+- Modify: `telos-core/src/vm/mod.rs`
 - Add/update inheritance tests
 
 ### Steps
@@ -2011,7 +2011,7 @@ git commit -m "refactor(compiler): lower prelude names as canonical linked reads
 
 ```bash
 rg 'core_module\(|ClassKey.*core|SuperSend|class_parents' \
-  phalcom-core/src/compiler phalcom-core/src/vm
+  telos-core/src/compiler telos-core/src/vm
 ```
 
 - [ ] Superclass resolution should consume canonical semantic/module binding identity instead of “own module then core by name.”
@@ -2047,8 +2047,8 @@ for `SuperSend`.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core inheritance
-cargo test -p phalcom-core super
+cargo test -p telos-core inheritance
+cargo test -p telos-core super
 ```
 
 ### Commit
@@ -2063,7 +2063,7 @@ git commit -m "fix(compiler): resolve superclass and super by canonical identity
 
 **Files:**
 
-- Modify: `phalcom-core/src/modules/compile.rs`
+- Modify: `telos-core/src/modules/compile.rs`
 - Modify compiler/module tests
 
 ### Steps
@@ -2099,8 +2099,8 @@ root.name == "std" => ...
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core modules
-cargo test -p phalcom-core standalone
+cargo test -p telos-core modules
+cargo test -p telos-core standalone
 ```
 
 ### Commit
@@ -2115,9 +2115,9 @@ git commit -m "refactor(core): make standalone analysis consume canonical Univer
 
 **Files:**
 
-- Modify: `phalcom-core/src/primitive/reflection.rs`
-- Modify: `phalcom-modules/src/package_info.rs`
-- Modify: reflection cache/helpers under `phalcom-core/src/modules/`
+- Modify: `telos-core/src/primitive/reflection.rs`
+- Modify: `telos-modules/src/package_info.rs`
+- Modify: reflection cache/helpers under `telos-core/src/modules/`
 - Modify reflection tests
 
 ### Steps
@@ -2141,7 +2141,7 @@ git commit -m "refactor(core): make standalone analysis consume canonical Univer
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-core reflection
+cargo test -p telos-core reflection
 ```
 
 ### Commit
@@ -2156,16 +2156,16 @@ git commit -m "refactor(reflection): report one canonical Universe"
 
 **Files:**
 
-- Move: `phalcom-core/core/universe/**`
-- Move: `phalcom-core/core/std/**`
-- Modify: every `include_str!` in `phalcom-modules/src/builtin.rs`
+- Move: `telos-core/core/universe/**`
+- Move: `telos-core/core/std/**`
+- Modify: every `include_str!` in `telos-modules/src/builtin.rs`
 - Modify: LSP/source configuration documentation
 - Modify: repository scripts/docs that discover the builtin source root
 
 ### Recommended destination
 
 ```text
-phalcom-core/builtins/universe/src/
+telos-core/builtins/universe/src/
 ```
 
 ### Steps
@@ -2177,9 +2177,9 @@ phalcom-core/builtins/universe/src/
 - [ ] Delete empty historical directories:
 
 ```text
-phalcom-core/core/universe
-phalcom-core/core/std
-phalcom-core/core
+telos-core/core/universe
+telos-core/core/std
+telos-core/core
 ```
 
 if nothing unrelated remains.
@@ -2189,7 +2189,7 @@ if nothing unrelated remains.
 - [ ] Search for physical-path assumptions:
 
 ```bash
-rg 'core/universe|core/std|phalcom-core/core' .
+rg 'core/universe|core/std|telos-core/core' .
 ```
 
 Update production code and current documentation. Preserve historical docs only when they intentionally describe old states.
@@ -2198,8 +2198,8 @@ Update production code and current documentation. Preserve historical docs only 
 
 ```bash
 cargo check --workspace
-cargo test -p phalcom-modules
-cargo test -p phalcom-core universe
+cargo test -p telos-modules
+cargo test -p telos-core universe
 ```
 
 ### Commit
@@ -2214,8 +2214,8 @@ git commit -m "refactor(repo): consolidate shipped sources under Universe"
 
 **Files:**
 
-- Inspect/modify: `phalcom-type-meta/src/**`
-- Inspect/modify: `phalcom-core/src/modules/reflection_metadata.rs`
+- Inspect/modify: `telos-type-meta/src/**`
+- Inspect/modify: `telos-core/src/modules/reflection_metadata.rs`
 - Inspect/modify: typing metadata loader/validator
 - Modify metadata tests
 
@@ -2225,7 +2225,7 @@ git commit -m "refactor(repo): consolidate shipped sources under Universe"
 
 ```bash
 rg 'StableProject|StableModule|StableDeclaration|Builtin' \
-  phalcom-type-meta phalcom-core/src/modules
+  telos-type-meta telos-core/src/modules
 ```
 
 - [ ] Change builtin stable owner representation from generic builtin name/core/std assumptions to explicit Universe.
@@ -2252,8 +2252,8 @@ unless an explicit migration tool is intentionally provided.
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-core typing
+cargo test -p telos-type-meta
+cargo test -p telos-core typing
 ```
 
 ### Commit
@@ -2268,11 +2268,11 @@ git commit -m "fix(type-meta): persist canonical Universe declaration ownership"
 
 **Files:**
 
-- Expand: `phalcom-semantic/tests/semantic/integration/universe_resolution.rs`
-- Expand: `phalcom-semantic/tests/semantic/integration/module_syntax_targets.rs`
-- Expand: `phalcom-lsp/tests/module_navigation.rs`
-- Expand: `phalcom-lsp/tests/source_text.rs`
-- Add/expand: `phalcom-lsp/tests/universe_hover.rs`
+- Expand: `telos-semantic/tests/semantic/integration/universe_resolution.rs`
+- Expand: `telos-semantic/tests/semantic/integration/module_syntax_targets.rs`
+- Expand: `telos-lsp/tests/module_navigation.rs`
+- Expand: `telos-lsp/tests/source_text.rs`
+- Add/expand: `telos-lsp/tests/universe_hover.rs`
 - Expand import-completion tests
 
 ### Required end-to-end scenarios
@@ -2321,8 +2321,8 @@ git commit -m "fix(type-meta): persist canonical Universe declaration ownership"
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-lsp
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-lsp
 ```
 
 ### Commit
@@ -2363,9 +2363,9 @@ If provider calls are difficult to observe, inject a test provider that panics w
 ### Focused gate
 
 ```bash
-cargo test -p phalcom-semantic incremental
-cargo test -p phalcom-lsp perf
-cargo test -p phalcom-core modules
+cargo test -p telos-semantic incremental
+cargo test -p telos-lsp perf
+cargo test -p telos-core modules
 ```
 
 ### Commit
@@ -2421,7 +2421,7 @@ Expected: zero architectural hits.
 - [ ] Run:
 
 ```bash
-rg 'phalcom://core|phalcom://std' \
+rg 'telos://core|telos://std' \
   --glob '!docs/**' \
   --glob '!patchwork/**'
 ```
@@ -2429,7 +2429,7 @@ rg 'phalcom://core|phalcom://std' \
 Expected: only explicit compatibility/negative-test strings if still intentionally tested.
 
 - [ ] Audit remaining identifiers containing `core` manually. Keep legitimate meanings such as:
-  - Rust crate name `phalcom-core`;
+  - Rust crate name `telos-core`;
   - “core language semantics” prose if not referring to the removed module;
   - historical decision documents.
 
@@ -2456,7 +2456,7 @@ git commit -m "refactor(universe): delete legacy core and std machinery"
 
 - [ ] Define Universe exactly:
 
-> The complete toolchain-owned library environment distributed with Phalcom by default.
+> The complete toolchain-owned library environment distributed with Telos by default.
 
 - [ ] Document independent properties:
   - Universe membership;
@@ -2497,33 +2497,33 @@ cargo check --workspace
 - [ ] Run module tests:
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 ```
 
 - [ ] Run semantic tests:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 ```
 
 - [ ] Run runtime/compiler tests:
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 - [ ] Run LSP tests:
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 ```
 
 - [ ] Run metadata/native tests:
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-type-meta
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-type-meta
 ```
 
 - [ ] Run full workspace:
@@ -2582,7 +2582,7 @@ List -> universe.collections.list
   - `from universe.collections.list import |`;
   - `export |`;
   - `expose .|`;
-  - open `phalcom://universe/scalar/number`.
+  - open `telos://universe/scalar/number`.
 
 ### Runtime assertions
 

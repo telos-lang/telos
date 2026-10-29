@@ -1,0 +1,11 @@
+[package]
+name = "telos-native-surface"
+version = "0.1.0"
+edition = "2024"
+description = "VM-free canonical native member descriptors shared by Telos runtime and tooling."
+
+[lib]
+name = "telos_native_surface"
+path = "src/lib.rs"
+[dependencies]
+telos-native-meta = { path = "../telos-native-meta" }

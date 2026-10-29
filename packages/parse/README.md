@@ -20,19 +20,19 @@ and result types.
 ```
 src/
 ├── core/
-│   ├── source.ph      trait Source { type Token; size; at }
-│   ├── cursor.ph      class Cursor<S> (persistent positions)
-│   ├── result.ph      data ParseResult<S, T>, RunResult<T>
-│   ├── error.ph       class ParseError (merge, contexts, rendering)
-│   ├── span.ph        data Span, Spanned<T>
-│   ├── pair.ph        data Pair<A, B>
-│   ├── parser.ph      trait Parser<S> { type Output; parse }
-│   └── rule.ph        class Rule<S, T> + all combinators
+│   ├── source.telos      trait Source { type Token; size; at }
+│   ├── cursor.telos      class Cursor<S> (persistent positions)
+│   ├── result.telos      data ParseResult<S, T>, RunResult<T>
+│   ├── error.telos       class ParseError (merge, contexts, rendering)
+│   ├── span.telos        data Span, Spanned<T>
+│   ├── pair.telos        data Pair<A, B>
+│   ├── parser.telos      trait Parser<S> { type Output; parse }
+│   └── rule.telos        class Rule<S, T> + all combinators
 ├── source/
-│   ├── text-source.ph  byte-oriented source over String (Token = Int)
-│   └── list-source.ph  owned Array snapshot retained by read-only Slice<T>
-├── text.ph            Text: character-level factories over TextSource
-└── run.ph             Parse.run / Parse.runAll
+│   ├── text-source.telos  byte-oriented source over String (Token = Int)
+│   └── list-source.telos  owned Array snapshot retained by read-only Slice<T>
+├── text.telos            Text: character-level factories over TextSource
+└── run.telos             Parse.run / Parse.runAll
 ```
 
 ## Usage
@@ -144,7 +144,7 @@ work queue; none require changing this package's public semantics:
 ## Testing
 
 Runtime suites live in `tests/` and run under the `archon` harness. Each
-`*-test.ph` file exports a `testkit` `Suite`; `tests/main.ph` registers them
+`*-test.telos` file exports a `testkit` `Suite`; `tests/main.telos` registers them
 explicitly and runs the harness. The `[[test]]` entry and the `testkit`
 dev-dependency are declared in `Archon.toml`:
 
@@ -154,10 +154,10 @@ archon test --toolchain <dir> source      # report only cases matching "source"
 ```
 
 The ListSource Array/Slice GC contract also has a native check that drives
-`tests/core/source-factory.ph` through the VM directly:
+`tests/core/source-factory.telos` through the VM directly:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core parse_list_source_snapshot -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core parse_list_source_snapshot -- --nocapture
 ```
 
 The focused Rust filter selects the exact-marker fixture test and a native GC
@@ -167,7 +167,7 @@ Snapshot independence covers membership, order, and retained references;
 mutable token payloads are not recursively cloned.
 
 The complete-package command passes as of 2026-10-18: all 13 runtime fixtures
-and all three Rust-side package checks pass. `source-test.ph` uses one shared
+and all three Rust-side package checks pass. `source-test.telos` uses one shared
 `SelectedToken` result for both `orElse` branches, supplies the required cursor
 offset, qualifies nested `Option<Token>::Some` constructors, and checks token
 variants by structural matching. The earlier associated-invocation failure

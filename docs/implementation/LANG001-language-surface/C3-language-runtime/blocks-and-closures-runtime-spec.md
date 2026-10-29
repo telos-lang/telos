@@ -2,7 +2,7 @@
 
 - **Status:** ✅ Landed — `707dc17` (`feat(u4): first-class blocks + open/closed upvalues + frame-token infra`), plus in-flight fixes `71df836` (blocks without a trailing `return`) and the review-driven runtime wiring closed in the same session. In-tree on `main`, no worktree.
 - **Realizes:** [TDR-0012](../../../decisions/accepted/0012-closure-upvalues-and-frame-token-return.md) (open/closed upvalues + frame-token non-local return infrastructure); [TDR-0005](../../../decisions/accepted/0005-function-as-abstract-callable-root.md) (`Function` abstract callable root); builds on [TDR-0008](../../../decisions/accepted/0008-handle-arena-heap.md) (heap handles + tagged `Value`). Spec: [blocks.md](../../../spec/current/blocks.md) §1–7, [functions.md](../../../spec/current/functions.md) §1–4.
-- **Reviewer gate:** ON (load-bearing — closures can corrupt the object model). The independent `phalcom-reviewer` pass returned `request-changes` on the first cut: the front end + type scaffolding were correct but the runtime was stubbed (`block.call` returned "not wired yet", `GetUpvalue`/`SetUpvalue` raised `RuntimeError::Internal`, `Bytecode::Closure` never allocated a `BlockObject`) and it silently regressed the `example_calculator` golden. The gaps were closed in a follow-up pass and re-verified green.
+- **Reviewer gate:** ON (load-bearing — closures can corrupt the object model). The independent `telos-reviewer` pass returned `request-changes` on the first cut: the front end + type scaffolding were correct but the runtime was stubbed (`block.call` returned "not wired yet", `GetUpvalue`/`SetUpvalue` raised `RuntimeError::Internal`, `Bytecode::Closure` never allocated a `BlockObject`) and it silently regressed the `example_calculator` golden. The gaps were closed in a follow-up pass and re-verified green.
 
 ## Mission
 Make blocks first-class values: compile block literals to heap closures that capture free variables via **Lua-style open/closed upvalues** (open = alias the live stack slot; closed = copy the value out on scope exit, so escaping blocks and shared mutation both work), dispatch the `call`/`arity`/`name` protocol on them through the U3 selector path, and **stand up the frame-token infrastructure** (per-frame generation counter + `FrameToken`) that U10 later consumes — **without** implementing any non-local-return semantics.
@@ -10,7 +10,7 @@ Make blocks first-class values: compile block literals to heap closures that cap
 ## Surface / behavior
 Blocks are written as braced multi-parameter literals, unbraced single-parameter expression forms, or trailing-block sugar; postfix `(…)` on any expression lowers to a `call(_:…)` send. A block value's `class` is `Block`, and `Block isA Function` is true. Blocks close over enclosing locals and `self`, and captured variables are **shared** while the scope is live.
 
-```phalcom
+```telos
 let makeCounter = {
   var n = 0
   { n = n + 1; n }        // inner block captures `n` by open upvalue
@@ -25,9 +25,9 @@ add.arity                 // 2
 ```
 
 ## Implementation
-Front end (`phalcom-ast`): new `Expr::Block`/`BlockExpr` AST node (`ast.rs`) plus parsing in `parser.rs` for the braced multi-param form, the unbraced single-param expression-only form (statement/`return` bodies rejected), and trailing-block sugar; postfix `(…)` desugars to `call(_:…)`.
+Front end (`telos-ast`): new `Expr::Block`/`BlockExpr` AST node (`ast.rs`) plus parsing in `parser.rs` for the braced multi-param form, the unbraced single-param expression-only form (statement/`return` bodies rejected), and trailing-block sugar; postfix `(…)` desugars to `call(_:…)`.
 
-Object model (`phalcom-core/src`):
+Object model (`telos-core/src`):
 - `block.rs` (new) — `BlockObject { closure: ObjRef, home_frame_token: FrameToken }`, a `Copy` struct pairing the closure handle with the token of its creating activation.
 - `upvalue.rs` (new) — `Upvalue` cell, `Open(usize)` (index of a live VM stack slot) or `Closed(Value)` (value copied out after the frame exited); heap-owned so a closed upvalue outlives its frame ([TDR-0008](../../../decisions/accepted/0008-handle-arena-heap.md)).
 - `closure.rs` — `ClosureObject` carries heap-owned upvalue handles (replacing the old `upvalues: Vec<Value>` / `num_upvalues: 0` stub); `callable.rs` — `Callable` carries capture **descriptors** (`is_local` + `index`) telling the VM how to materialize each cell at closure creation.
@@ -48,7 +48,7 @@ Apply protocol (`primitive/block.rs`, wired in `universe.rs`): `arity` and `name
 ## Invariants & tests
 - `verify_invariants()` stays green with `Function`/`Block` added — the metaclass parallel rule wires their metaclasses by the same ADR-0002 rule.
 - `tests/lang.rs` `blocks()` group un-pended with 6 cases: capture, escape, shared mutation, `call`, `arity`.
-- New goldens: `tests/fixtures/golden/blocks_map_reduce.ph`, `blocks_escaping_counter.ph`. Pre-existing goldens byte-identical after the runtime was correctly wired (the first-cut `example_calculator` regression was fixed before landing).
+- New goldens: `tests/fixtures/golden/blocks_map_reduce.telos`, `blocks_escaping_counter.telos`. Pre-existing goldens byte-identical after the runtime was correctly wired (the first-cut `example_calculator` regression was fixed before landing).
 - Closure/upvalue disassembly snapshotted.
 
 ## Deviations & deferrals
@@ -61,4 +61,4 @@ Apply protocol (`primitive/block.rs`, wired in `universe.rs`): `arity` and `name
 
 ## Sources
 - Forge work order (`U4-plan.md`) + handoff (`U4-handoff.md`) folded into this spec (see git history); landing record: [`../../archive/phase2/u0-state.md`](../../archive/phase2/u0-state.md) "U4 — LANDED".
-- Code: `phalcom-core/src/{block,upvalue,closure,callable,frame,value,bytecode}.rs`, `phalcom-core/src/compiler/lib.rs`, `phalcom-core/src/vm.rs`, `phalcom-core/src/universe.rs`, `phalcom-core/src/primitive/block.rs`; `phalcom-ast/src/{ast,parser}.rs`.
+- Code: `telos-core/src/{block,upvalue,closure,callable,frame,value,bytecode}.rs`, `telos-core/src/compiler/lib.rs`, `telos-core/src/vm.rs`, `telos-core/src/universe.rs`, `telos-core/src/primitive/block.rs`; `telos-ast/src/{ast,parser}.rs`.

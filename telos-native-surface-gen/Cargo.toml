@@ -1,0 +1,14 @@
+[package]
+name = "telos-native-surface-gen"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+telos-common = { path = "../telos-common" }
+telos-native-decl = { path = "../telos-native-decl" }
+telos-native-meta = { path = "../telos-native-meta" }
+telos-type-syntax = { path = "../telos-type-syntax" }
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { workspace = true, features = ["full", "extra-traits", "parsing", "printing"] }

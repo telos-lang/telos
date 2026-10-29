@@ -14,10 +14,10 @@ deferred_reason: null
 ---
 # SEMA006.C6.P4 — semantic test organization
 
-> **Fixture syntax invariant:** The reorganized test infrastructure must not normalize or rewrite Phalcom block syntax. Inline fixtures use canonical pipe blocks (`|x| { ... }`, `|x| value`, and their zero-parameter forms).
+> **Fixture syntax invariant:** The reorganized test infrastructure must not normalize or rewrite Telos block syntax. Inline fixtures use canonical pipe blocks (`|x| { ... }`, `|x| value`, and their zero-parameter forms).
 
-**Project:** Phalcom  
-**Crate:** `phalcom-semantic`  
+**Project:** Telos  
+**Crate:** `telos-semantic`  
 **Repository snapshot:** `main` at `c3b82e4b88469ef9fc79aa65a03e0bed95dc908d`  
 **Decision:** converge the crate on **one Cargo integration-test binary** with a module tree underneath it.
 
@@ -42,7 +42,7 @@ The new organization must preserve all tests while making it obvious where new t
 Create:
 
 ```text
-phalcom-semantic/tests/semantic.rs
+telos-semantic/tests/semantic.rs
 ```
 
 with:
@@ -54,17 +54,17 @@ mod semantic;
 Everything else moves below:
 
 ```text
-phalcom-semantic/tests/semantic/
+telos-semantic/tests/semantic/
 ```
 
-After migration, `tests/semantic.rs` should be the only top-level Rust file under `phalcom-semantic/tests/`.
+After migration, `tests/semantic.rs` should be the only top-level Rust file under `telos-semantic/tests/`.
 
 The old `integration.rs`, `semantic_capabilities.rs`, and all other standalone top-level test sources disappear **only after their tests are migrated and parity-verified**.
 
 ## 3. Final tree
 
 ```text
-phalcom-semantic/
+telos-semantic/
 └── tests/
     ├── semantic.rs
     └── semantic/
@@ -430,7 +430,7 @@ Create:
 Verify:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic --no-run
+cargo test -p telos-semantic --test semantic --no-run
 ```
 
 ### Phase 2 — shared support
@@ -505,21 +505,21 @@ test(semantic): remove legacy standalone targets
 Full:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic
 ```
 
 Category:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic capabilities::generics
-cargo test -p phalcom-semantic --test semantic incremental::db
-cargo test -p phalcom-semantic --test semantic golden
+cargo test -p telos-semantic --test semantic capabilities::generics
+cargo test -p telos-semantic --test semantic incremental::db
+cargo test -p telos-semantic --test semantic golden
 ```
 
 Single law:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   capabilities::iteration::custom_iterable_element_type_comes_from_protocol_not_first_generic_argument
 ```
 
@@ -527,8 +527,8 @@ Quality:
 
 ```bash
 cargo fmt --check
-cargo clippy -p phalcom-semantic --tests -- -D warnings
-cargo test -p phalcom-semantic
+cargo clippy -p telos-semantic --tests -- -D warnings
+cargo test -p telos-semantic
 ```
 
 ## 12. One-binary trade-off

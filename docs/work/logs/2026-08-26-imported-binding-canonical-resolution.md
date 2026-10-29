@@ -1,7 +1,7 @@
 # Imported-Binding Canonical Definition Resolution
 
 - Date: 2026-08-26
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Status: Fix implemented locally and verified; no commit or merge performed
 - Focused area: `tests/imported-binding-resolution`
 
@@ -17,10 +17,10 @@ The diagnosis was directionally correct but incomplete. Imported-name navigation
 
 ## Implemented fixes
 
-- Publish linked import targets directly into [`SourceIndexContext`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/source_index/builder.rs:14), preserving re-export-safe declaration identity.
-- Preserve canonical targets when [`OccurrenceBuilder`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/source_index/occurrence.rs:464) resolves through a lexical import binding.
-- Populate linked import targets from module layout in [`session.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/session.rs:1025).
-- Make definition navigation select the actual canonical declaration and exclude the import-alias declaration in [`backend.rs`](/Users/altunhasanli/dev/phalcom/phalcom/phalcom-lsp/src/backend.rs:1103).
+- Publish linked import targets directly into [`SourceIndexContext`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/source_index/builder.rs:14), preserving re-export-safe declaration identity.
+- Preserve canonical targets when [`OccurrenceBuilder`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/source_index/occurrence.rs:464) resolves through a lexical import binding.
+- Populate linked import targets from module layout in [`session.rs`](/Users/altunhasanli/dev/telos/telos/telos-semantic/src/session.rs:1025).
+- Make definition navigation select the actual canonical declaration and exclude the import-alias declaration in [`backend.rs`](/Users/altunhasanli/dev/telos/telos/telos-lsp/src/backend.rs:1103).
 - Update stale module-navigation expectations and register a dedicated imported-binding LSP regression target.
 
 ## Branch-quality findings

@@ -1,6 +1,6 @@
 # Iteration source inventory
 
-This is the bounded S4 inventory of the former shadow `collections/iterator_laws.ph`, now kept intact at `collections/iteration/package.ph`. Line numbers refer to the 909-line moved file at the S4 delivery revision. This document records source shape; it does not claim semantic or runtime verification.
+This is the bounded S4 inventory of the former shadow `collections/iterator_laws.telos`, now kept intact at `collections/iteration/.telos`. Line numbers refer to the 909-line moved file at the S4 delivery revision. This document records source shape; it does not claim semantic or runtime verification.
 
 ## Protocols and blanket implementation
 
@@ -81,22 +81,22 @@ Every adapter has `iterator { self }`. Constructor parameters without an explici
 | `StrictZipIterator` 833–871 | `<I, J>`; both conform to `Iterator`; no item-equality bound | `new(_ left: I, _ right: J)` (838–841) | `Option<(<I as Iterator>::Item, <J as Iterator>::Item)>` (847) | 867–871; `Item = (<I as Iterator>::Item, <J as Iterator>::Item)` |
 | `IndexedIterator` 873–907 | `<I>`; constructor requires `I |= Iterator` | `new(_ upstream: I)` (878–881) | `Option<(Int, <I as Iterator>::Item)>` (887) | 903–907; `Item = (Int, <I as Iterator>::Item)` |
 
-The source `export` at line 909 names all sixteen declarations: `Iterator`, `Iterable`, and all fourteen adapters. `collections/package.ph` exposes `.iteration`; it does not currently re-export those names at the parent facade. The full split and its runtime-cycle constraint are tracked in [`iteration-split-incident.md`](iteration-split-incident.md).
+The source `export` at line 909 names all sixteen declarations: `Iterator`, `Iterable`, and all fourteen adapters. `collections/.telos` exposes `.iteration`; it does not currently re-export those names at the parent facade. The full split and its runtime-cycle constraint are tracked in [`iteration-split-incident.md`](iteration-split-incident.md).
 
 ## Import clients and adjacent iterator types
 
 The 23 shadow source modules importing from `universe.collections.iteration` are:
 
-- `collections/{array,bag,bijection,buffer,bytes,indexed_dict,list,map,mutable_bag,ordered_set,range,range_map,set,slice,tuple,vector}.ph`
-- `functional/{chain,effects,fold,folds}.ph`
-- `math/reduction.ph`, `scalar/string.ph`, and `text/substring.ph`
+- `collections/{array,bag,bijection,buffer,bytes,indexed_dict,list,map,mutable_bag,ordered_set,range,range_map,set,slice,tuple,vector}.telos`
+- `functional/{chain,effects,fold,folds}.telos`
+- `math/reduction.telos`, `scalar/string.telos`, and `text/substring.telos`
 
-`effects.ph`, `fold.ph`, `folds.ph`, and `math/reduction.ph` import only `Iterable`; `text/substring.ph` imports both protocols, and `range.ph` also imports `TakeIterator`. Collection consumers generally alias the protocols to `CanonicalIterator` and `CanonicalIterable` to avoid colliding with their domain-specific iterator names.
+`effects.telos`, `fold.telos`, `folds.telos`, and `math/reduction.telos` import only `Iterable`; `text/substring.telos` imports both protocols, and `range.telos` also imports `TakeIterator`. Collection consumers generally alias the protocols to `CanonicalIterator` and `CanonicalIterable` to avoid colliding with their domain-specific iterator names.
 
-`functional/chain.ph` declares its own `ChainIterator<T>` (line 282). It is a distinct functional-chain implementation, not the generic two-input adapter `ChainIterator<I, J>` owned by the iteration module. Its source owner and implementation remain unchanged.
+`functional/chain.telos` declares its own `ChainIterator<T>` (line 282). It is a distinct functional-chain implementation, not the generic two-input adapter `ChainIterator<I, J>` owned by the iteration module. Its source owner and implementation remain unchanged.
 
 ## T7 adjacent ownership inventory
 
-- `collections/bytes.ph` imports the canonical protocols at line 1. `Bytes.iterator` constructs `BytesIterator` at lines 89–90; that iterator is implemented at 226–250 and conforms with `Item = Int` at 252–254. `Bytes` conforms to `Iterable` with `Item = Int` and `Iterator = BytesIterator` at 256–260. The buffer `toList` uses iteration at 190–197, and the writer processes chunk lists at 523–541. This file does not use generic adapter constructors. Its distinct responsibilities remain co-located: byte values/iterator (3–260), `OpenMode`/`Path` (262–441), then `Resource`, stream, and buffered I/O types (444–819). `UniverseKey::Bytes` and `UniverseKey::Resource` still share the legacy source path; do not alter those native mappings here.
-- `scalar/string.ph` imports the protocols plus String-related types at lines 7–15. `String` owns UTF-8 storage operations, indexing, search, trimming, replacement, split factories, and sequence accessors (22–879). `StringChars`/`StringCharIterator` occupy 881–944 and yield `Char`; `StringByteSequence`/`StringByteIterator` occupy 946–1017 and yield `Int`; `StringCodePointSequence`/`StringCodePointIterator` occupy 1019–1110 and yield `Int`. Each specialized iterator conforms to `Iterator` and each sequence conforms to `Iterable`. Keep these implementations with the String domain rather than generic adapter modules.
+- `collections/bytes.telos` imports the canonical protocols at line 1. `Bytes.iterator` constructs `BytesIterator` at lines 89–90; that iterator is implemented at 226–250 and conforms with `Item = Int` at 252–254. `Bytes` conforms to `Iterable` with `Item = Int` and `Iterator = BytesIterator` at 256–260. The buffer `toList` uses iteration at 190–197, and the writer processes chunk lists at 523–541. This file does not use generic adapter constructors. Its distinct responsibilities remain co-located: byte values/iterator (3–260), `OpenMode`/`Path` (262–441), then `Resource`, stream, and buffered I/O types (444–819). `UniverseKey::Bytes` and `UniverseKey::Resource` still share the legacy source path; do not alter those native mappings here.
+- `scalar/string.telos` imports the protocols plus String-related types at lines 7–15. `String` owns UTF-8 storage operations, indexing, search, trimming, replacement, split factories, and sequence accessors (22–879). `StringChars`/`StringCharIterator` occupy 881–944 and yield `Char`; `StringByteSequence`/`StringByteIterator` occupy 946–1017 and yield `Int`; `StringCodePointSequence`/`StringCodePointIterator` occupy 1019–1110 and yield `Int`. Each specialized iterator conforms to `Iterator` and each sequence conforms to `Iterable`. Keep these implementations with the String domain rather than generic adapter modules.
 - Later work may separately assess focused Bytes/I/O/Path ownership and String submodule boundaries. The iterator behavior, views, and domain identities remain unchanged in S4.

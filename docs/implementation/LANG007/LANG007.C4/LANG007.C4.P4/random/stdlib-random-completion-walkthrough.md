@@ -50,8 +50,8 @@ added.
 - Semantic source Universe constants/trait-default publication: PASS.
 - Semantic selected-witness binder/proof and cold/incremental parity regressions:
   PASS.
-- `cargo check -p phalcom-modules`, `-p phalcom-native-meta`,
-  `-p phalcom-native-surface`, and `-p phalcom-core`: PASS.
+- `cargo check -p telos-modules`, `-p telos-native-meta`,
+  `-p telos-native-surface`, and `-p telos-core`: PASS.
 - Native surface generator `--check`: PASS, 400 declarations.
 - `git diff --check`: PASS.
 
@@ -152,7 +152,7 @@ their contracts. Final reactor checks and renewed release measurements follow.
 
 ### Completed incremental gate failure inventory
 
-Command: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::`.
+Command: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::`.
 The completed result is 208 PASS / 36 FAIL / 4 ignored, 190.68 seconds.
 The predecessor comparison temporarily replaced only this task's session source
 with HEAD, ran the 33 smaller exact failures, and restored the task source
@@ -206,7 +206,7 @@ public secure-caller regressions pass. Release expression-owner stack repair
 passed optimized syntax startup. Reactor idle-poll repair passed all 16 reactor
 tests. Final core-lib selection: 20 PASS / 1 FAIL / 147 filtered, 28.74 seconds.
 Retained publication repair remains PARTIAL: expanded actual-fixture replacement
-fails at `phalcom-semantic/src/session.rs:6169`, where an accepted inherent
+fails at `telos-semantic/src/session.rs:6169`, where an accepted inherent
 callable lacks a canonical signature. Preserve the failing regression and the
 invariant. The earlier simple four-step retained sequence passed.
 

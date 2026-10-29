@@ -4,27 +4,27 @@
 > **Semantic ownership:** value application, the open `call` protocol, the abstract `Function` runtime hierarchy, the complete Function call gateway, concrete Function categories, `callWith`, and the distinction between complete callable values and reified behavior that still requires a receiver.  
 > **Related specifications:** [Arguments and Parameters](arguments.md), [Dispatch](dispatch.md), [Methods](methods.md), [References](references.md), [Families](families.md).
 
-Phalcom distinguishes **callability** from the runtime class `Function`.
+Telos distinguishes **callability** from the runtime class `Function`.
 
-Phalcom has **no source-level free-function declaration form**. `Function` names a callable value/runtime category; it does not name a source declaration category.
+Telos has **no source-level free-function declaration form**. `Function` names a callable value/runtime category; it does not name a source declaration category.
 
 Any value may participate in application syntax by responding to the appropriate `call` operation. This callable protocol is open.
 
 `Function`, by contrast, is the abstract core class of first-class callable values whose execution context is already complete except for the arguments supplied by the caller. Its concrete runtime hierarchy is closed.
 
-This distinction allows ordinary user objects to be callable without pretending that every object with a `call` Method is one of Phalcom's core Function representations.
+This distinction allows ordinary user objects to be callable without pretending that every object with a `call` Method is one of Telos's core Function representations.
 
 ## Value application
 
 Once an expression has resolved to a value, applying that value:
 
-```phalcom
+```telos
 f(argument, label: value)
 ```
 
 performs the corresponding `call` operation:
 
-```phalcom
+```telos
 f.call(argument, label: value)
 ```
 
@@ -58,7 +58,7 @@ The compiler may optimize value application, but an optimization must remain obs
 
 The source form:
 
-```phalcom
+```telos
 helper(value)
 ```
 
@@ -78,7 +78,7 @@ An object does not need to inherit `Function` in order to be callable through or
 
 For example:
 
-```phalcom
+```telos
 class Counter {
   call(_ amount) {
     _value = _value + amount
@@ -202,13 +202,13 @@ Method
 
 A Method can become executable in a complete receiver context through APIs such as:
 
-```phalcom
+```telos
 method.bind(receiver)
 ```
 
 which produces a `BoundMethod`, or:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -226,7 +226,7 @@ It lacks a receiver and is therefore not a complete Function.
 
 Binding it:
 
-```phalcom
+```telos
 snapshot.bind(receiver)
 ```
 
@@ -314,7 +314,7 @@ The MethodFamily/BoundMethodFamily reflection surface belongs to the Method/refl
 
 All concrete Function kinds share one complete-shape call gateway:
 
-```phalcom
+```telos
 call(***arguments)
 ```
 
@@ -324,7 +324,7 @@ Ordinary value application still produces its natural exact `call` selector.
 
 For example:
 
-```phalcom
+```telos
 f()
 f(value)
 f(to: destination)
@@ -386,7 +386,7 @@ The Function gateway can receive a complete argument shape without promising tha
 
 For example, a Closure with one positional parameter:
 
-```phalcom
+```telos
 const f = |value| { value }
 ```
 
@@ -407,19 +407,19 @@ The argument-shape model and callable-specific parameter acceptance are defined 
 
 `Function` provides complete-product forwarding:
 
-```phalcom
+```telos
 function.callWith(arguments)
 ```
 
 with the semantic equivalence:
 
-```phalcom
+```telos
 function.callWith(arguments)
 ```
 
 ≡
 
-```phalcom
+```telos
 function(***arguments)
 ```
 
@@ -459,7 +459,7 @@ Function application preserves the complete argument shape defined in `arguments
 
 For:
 
-```phalcom
+```telos
 f(1, to: point, debug: true)
 ```
 
@@ -527,7 +527,7 @@ A successful ordinary Function application evaluates to the result produced by t
 
 For:
 
-```phalcom
+```telos
 const result = f(arguments)
 ```
 

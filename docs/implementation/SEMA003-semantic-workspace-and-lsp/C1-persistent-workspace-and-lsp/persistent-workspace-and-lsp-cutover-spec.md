@@ -3,19 +3,19 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this specification task-by-task. Every task is independently reviewable and test-gated. Do not collapse the migration, deletion, UX, native-contract repair, and final acceptance work into one commit.
 >
-> **Implementation order:** Part 1 — Formal Semantic Epistemic Foundation, including its corrections/amendments, and Part 2 — Canonical Semantic Identity, Projection, and Advisory Evidence Takeover are hard prerequisites. Part 3 is the final ownership/lifecycle/consumer cutover. Do not compensate for an incomplete Part 1 or Part 2 by recreating semantic logic in `phalcom-lsp`.
+> **Implementation order:** Part 1 — Formal Semantic Epistemic Foundation, including its corrections/amendments, and Part 2 — Canonical Semantic Identity, Projection, and Advisory Evidence Takeover are hard prerequisites. Part 3 is the final ownership/lifecycle/consumer cutover. Do not compensate for an incomplete Part 1 or Part 2 by recreating semantic logic in `telos-lsp`.
 
-**Goal:** Complete the single-world semantic takeover so that one compiler-owned persistent workspace/module/source lifecycle feeds one `phalcom-semantic::SemanticWorkspaceSession`, which publishes one immutable semantic snapshot consumed directly by all LSP features. At the same time, make the IDE presentation practical: ordinary types look like ordinary types regardless of whether their backing evidence is formal or advisory; provenance and uncertainty are exposed contextually in hover/tooltips rather than encoded as mathematical-looking type syntax. Correct canonical native contracts must participate in formal return proving before any advisory fallback is considered.
+**Goal:** Complete the single-world semantic takeover so that one compiler-owned persistent workspace/module/source lifecycle feeds one `telos-semantic::SemanticWorkspaceSession`, which publishes one immutable semantic snapshot consumed directly by all LSP features. At the same time, make the IDE presentation practical: ordinary types look like ordinary types regardless of whether their backing evidence is formal or advisory; provenance and uncertainty are exposed contextually in hover/tooltips rather than encoded as mathematical-looking type syntax. Correct canonical native contracts must participate in formal return proving before any advisory fallback is considered.
 
-**Architecture:** `phalcom-modules` remains the sole authority for project identity, source identity, module resolution, linking, imports, exposure, and source overlays. A new persistent module-workspace lifecycle in `phalcom-modules` retains project and source identity across ordinary edits. `phalcom-semantic::SemanticWorkspaceSession` remains the sole formal/advisory semantic owner and consumes those persistent module products incrementally. `phalcom-semantic::SemanticSnapshot` is the sole published semantic world. `phalcom-lsp` owns protocol adaptation, open-document buffering, request syntax recovery, scheduling/debouncing, rendering, and client notifications—never semantic identity, semantic inference, dispatch, invalidation, or a second formal/advisory cache.
+**Architecture:** `telos-modules` remains the sole authority for project identity, source identity, module resolution, linking, imports, exposure, and source overlays. A new persistent module-workspace lifecycle in `telos-modules` retains project and source identity across ordinary edits. `telos-semantic::SemanticWorkspaceSession` remains the sole formal/advisory semantic owner and consumes those persistent module products incrementally. `telos-semantic::SemanticSnapshot` is the sole published semantic world. `telos-lsp` owns protocol adaptation, open-document buffering, request syntax recovery, scheduling/debouncing, rendering, and client notifications—never semantic identity, semantic inference, dispatch, invalidation, or a second formal/advisory cache.
 
-**Repository baseline inspected for this specification:** `aureat/phalcom-lang` `main` at commit `c36586619b1bf8f93429377b31425888b77f7df1` (`feat(semantic): establish epistemic correctness foundations`, 2026-08-24). This is newer than the Part 2 archaeology baseline and already contains the first implementation slice of Part 1, including `EvidenceStatus::{Established, Assumed}` and `EvidenceOrigin`, while the LSP still retains its transitional dual-world publication path.
+**Repository baseline inspected for this specification:** `aureat/telos-lang` `main` at commit `c36586619b1bf8f93429377b31425888b77f7df1` (`feat(semantic): establish epistemic correctness foundations`, 2026-08-24). This is newer than the Part 2 archaeology baseline and already contains the first implementation slice of Part 1, including `EvidenceStatus::{Established, Assumed}` and `EvidenceOrigin`, while the LSP still retains its transitional dual-world publication path.
 
 **Normative predecessor documents:**
 
-- `phalcom_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
-- `phalcom_semantic_correctness_part1_corrections_and_amendments.md`
-- `phalcom_semantic_correctness_single_world_takeover_part2_canonical_identity_projection_advisory_takeover_spec.md`
+- `telos_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`
+- `telos_semantic_correctness_part1_corrections_and_amendments.md`
+- `telos_semantic_correctness_single_world_takeover_part2_canonical_identity_projection_advisory_takeover_spec.md`
 
 This Part 3 specification **supersedes Part 2 presentation examples wherever Part 2 proposed a visible advisory marker such as `≈ T`**. The semantic separation remains mandatory. The marker does not.
 
@@ -35,15 +35,15 @@ The LSP worker must own or invoke exactly one long-lived compiler `SemanticWorks
 
 ## 1.3 SC-16 — Every semantic LSP feature consumes one immutable compiler snapshot
 
-Diagnostics, hover, completion, signature help, definition, references, workspace symbols, import/module completion, inlay hints, semantic token refinement, source navigation, and related semantic queries must consume the same pinned `Arc<phalcom_semantic::SemanticSnapshot>` for one request. No feature re-analyzes source to rediscover semantic truth.
+Diagnostics, hover, completion, signature help, definition, references, workspace symbols, import/module completion, inlay hints, semantic token refinement, source navigation, and related semantic queries must consume the same pinned `Arc<telos_semantic::SemanticSnapshot>` for one request. No feature re-analyzes source to rediscover semantic truth.
 
 ## 1.4 SC-17 — Professional IDE presentation and fixed-return correctness
 
-Evidence status is a semantic property, not a user-facing type syntax. Ordinary LSP type labels use canonical Phalcom type spelling. Hover/tooltips explain evidence only when it adds useful context. Trusted native and other canonical callable return contracts must be promoted into formal call-result knowledge before advisory fallback. `System.print` returning formal `Unit` is the concrete release regression.
+Evidence status is a semantic property, not a user-facing type syntax. Ordinary LSP type labels use canonical Telos type spelling. Hover/tooltips explain evidence only when it adds useful context. Trusted native and other canonical callable return contracts must be promoted into formal call-result knowledge before advisory fallback. `System.print` returning formal `Unit` is the concrete release regression.
 
 ## 1.5 SC-18 — Physical deletion of the second semantic system
 
-After parity and cutover, remove the remaining semantic implementation under `phalcom-lsp`: duplicate semantic DB/engine, IDs, scopes, occurrence graph, dispatch, advisory inference, summaries, module graph, invalidation and `WorkspaceIndex` semantic authority. Syntax recovery and protocol rendering may remain.
+After parity and cutover, remove the remaining semantic implementation under `telos-lsp`: duplicate semantic DB/engine, IDs, scopes, occurrence graph, dispatch, advisory inference, summaries, module graph, invalidation and `WorkspaceIndex` semantic authority. Syntax recovery and protocol rendering may remain.
 
 ## 1.6 SC-19 — Final parity, lifecycle, UX, and performance release gate
 
@@ -140,19 +140,19 @@ Option
 
 The fact that one answer is formal and another is advisory remains available in the backing presentation object and may appear in hover/tooltips when useful.
 
-`≈` must have zero production uses under `phalcom-lsp/src` after Part 3.
+`≈` must have zero production uses under `telos-lsp/src` after Part 3.
 
 ## 3.2 Inlay hints look like language syntax
 
 For:
 
-```phalcom
+```telos
 let user = loadUser()
 ```
 
 a type hint should visually read as though the developer had written:
 
-```phalcom
+```telos
 let user: User = loadUser()
 ```
 
@@ -170,7 +170,7 @@ not:
 
 For an inferred callable return:
 
-```phalcom
+```telos
 load() {
     fetch()
 }
@@ -217,8 +217,8 @@ If the resulting target is later hovered, the hover may explain why that member 
 Do not render repetitive prose such as:
 
 ```text
-These types are inferred by Phalcom.
-This value was inferred by Phalcom.
+These types are inferred by Telos.
+This value was inferred by Telos.
 The following result was inferred by the semantic analyzer.
 ```
 
@@ -242,7 +242,7 @@ Even those lines should be omitted when they merely restate the primary type.
 
 # 4. Hover information architecture
 
-Hover is the correct place to make Phalcom's semantic intelligence visible without turning every type label into formal notation.
+Hover is the correct place to make Telos's semantic intelligence visible without turning every type label into formal notation.
 
 Each semantic hover is assembled from up to four layers.
 
@@ -272,7 +272,7 @@ or:
 List<User>
 ```
 
-This line uses ordinary canonical Phalcom spelling.
+This line uses ordinary canonical Telos spelling.
 
 ## 4.2 Layer 2 — Documentation and contract
 
@@ -363,7 +363,7 @@ When the hovered site is invalid but its type is still known, keep the type and 
 
 Example:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 ```
 
@@ -381,7 +381,7 @@ Do not replace `CellNum` with `Unknown`, and do not paste the entire diagnostic 
 
 For:
 
-```phalcom
+```telos
 service.fetch("wrong")
 ```
 
@@ -431,7 +431,7 @@ This table controls wording only. It must not alter semantic precedence.
 Create:
 
 ```text
-phalcom-lsp/src/presentation.rs
+telos-lsp/src/presentation.rs
 ```
 
 This module is a pure renderer over compiler-published facts.
@@ -450,7 +450,7 @@ A conceptual API:
 
 ```rust
 pub struct HoverContext<'a> {
-    pub site: &'a phalcom_semantic::SemanticSiteView,
+    pub site: &'a telos_semantic::SemanticSiteView,
     pub docs: Option<&'a PhaldocDoc>,
     pub source_text: &'a str,
 }
@@ -458,16 +458,16 @@ pub struct HoverContext<'a> {
 pub fn render_hover(context: HoverContext<'_>) -> Option<MarkupContent>;
 
 pub fn render_inlay_type(
-    view: &phalcom_semantic::SemanticSiteView,
+    view: &telos_semantic::SemanticSiteView,
     kind: InlaySiteKind,
 ) -> Option<RenderedInlay>;
 
 pub fn render_signature(
-    view: &phalcom_semantic::CallablePresentationView,
+    view: &telos_semantic::CallablePresentationView,
 ) -> RenderedSignature;
 
 pub fn render_completion_detail(
-    view: &phalcom_semantic::CallablePresentationView,
+    view: &telos_semantic::CallablePresentationView,
 ) -> Option<String>;
 ```
 
@@ -523,10 +523,10 @@ If formal is non-ready because of cancellation/budget/internal failure, do not d
 
 Current `main` at `c365866…` contains a three-way inconsistency.
 
-`phalcom-core/src/primitive/system.rs` declares:
+`telos-core/src/primitive/system.rs` declares:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     System,
     "print(_)",
     params = [Object],
@@ -554,10 +554,10 @@ Therefore Part 3 explicitly supersedes the stale `System.print` return text in `
 
 ## 8.1 Required implementation
 
-Change `phalcom-core/src/primitive/system.rs` to:
+Change `telos-core/src/primitive/system.rs` to:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     System,
     "print(_)",
     params = [Object],
@@ -583,7 +583,7 @@ Update the language specification so `System.print(_)` is documented as returnin
 
 ## 8.2 Why this is formally sufficient
 
-`phalcom-semantic/src/types/native.rs` already normalizes canonical native type metadata into:
+`telos-semantic/src/types/native.rs` already normalizes canonical native type metadata into:
 
 ```text
 EvidenceStatus::Established
@@ -626,7 +626,7 @@ No advisory lane is needed to establish this result.
 
 Given:
 
-```phalcom
+```telos
 class Demo {
   run() {
     System.print("hello")
@@ -774,7 +774,7 @@ Current `System.gc` is declared `() -> Object`, returns `vm.none_value()`, while
 Part 3 therefore also requires:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     System,
     "gc",
     params = [],
@@ -802,8 +802,8 @@ Both are definite trusted native returns and both must be formally established, 
 Add focused tests under the existing native/core test surface, for example:
 
 ```text
-phalcom-core/tests/native_contracts.rs
-phalcom-semantic/tests/native_contracts.rs
+telos-core/tests/native_contracts.rs
+telos-semantic/tests/native_contracts.rs
 ```
 
 Required tests include:
@@ -832,7 +832,7 @@ Runtime behavior tests should cover the small set of canonical fixed-result prim
 
 # 13. Current production lifecycle defect
 
-At current `main`, `phalcom-lsp/src/analysis_service.rs` already embeds a `phalcom_semantic::SemanticWorkspaceSession` in `StaticWorkspaceIdentity`.
+At current `main`, `telos-lsp/src/analysis_service.rs` already embeds a `telos_semantic::SemanticWorkspaceSession` in `StaticWorkspaceIdentity`.
 
 That is progress, but production still routes through:
 
@@ -872,11 +872,11 @@ Target:
 ```text
 protocol/source events
     ↓
-persistent phalcom-modules workspace session
+persistent telos-modules workspace session
     ↓
-one phalcom-semantic SemanticWorkspaceSession
+one telos-semantic SemanticWorkspaceSession
     ↓
-one Arc<phalcom-semantic::SemanticSnapshot>
+one Arc<telos-semantic::SemanticSnapshot>
     ↓
 LSP RequestContext
     ↓
@@ -890,7 +890,7 @@ handlers
 Create:
 
 ```text
-phalcom-modules/src/session.rs
+telos-modules/src/session.rs
 ```
 
 with a persistent `WorkspaceModuleSession` (name may only change if the existing crate naming convention requires it; do not create two equivalent types).
@@ -914,9 +914,9 @@ pub struct WorkspaceModuleSession {
 }
 ```
 
-`WorkspaceModuleSession` is owned by compiler/module infrastructure, not by `phalcom-lsp`.
+`WorkspaceModuleSession` is owned by compiler/module infrastructure, not by `telos-lsp`.
 
-## 14.1 Reuse existing `phalcom-modules` foundations
+## 14.1 Reuse existing `telos-modules` foundations
 
 Current repository already has:
 
@@ -979,7 +979,7 @@ ordinary body edit:
 
 # 16. Source mutation API
 
-Do not make `phalcom-modules` depend on `tower_lsp::Url`.
+Do not make `telos-modules` depend on `tower_lsp::Url`.
 
 LSP converts protocol URIs to filesystem/source identities at the boundary.
 
@@ -1122,7 +1122,7 @@ An LSP open buffer must never be represented as a fake URI module distinct from 
 
 # 20. Extend `SemanticWorkspaceSession`, do not replace it
 
-Current `phalcom-semantic/src/session.rs` already owns:
+Current `telos-semantic/src/session.rs` already owns:
 
 ```text
 WorkspaceId
@@ -1143,7 +1143,7 @@ Part 3 adds/owns the persistent module session:
 ```rust
 pub struct SemanticWorkspaceSession {
     workspace: WorkspaceId,
-    modules: phalcom_modules::WorkspaceModuleSession,
+    modules: telos_modules::WorkspaceModuleSession,
 
     db: SemanticDb,
     store: TypeStore,
@@ -1287,8 +1287,8 @@ A request must never map current document positions into semantic source ranges 
 ```rust
 pub struct RequestContext {
     pub document: DocumentSnapshot,
-    pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
-    pub module: Option<phalcom_modules::ModuleId>,
+    pub semantic: Arc<telos_semantic::SemanticSnapshot>,
+    pub module: Option<telos_modules::ModuleId>,
     pub source_match: SourceMatch,
 }
 
@@ -1373,7 +1373,7 @@ Do not recreate `shallow_receiver_classes`, an LSP scope graph, or LSP flow anal
 
 # 26. Production worker target
 
-Retain the mature scheduling behavior in `phalcom-lsp/src/analysis_service.rs`:
+Retain the mature scheduling behavior in `telos-lsp/src/analysis_service.rs`:
 
 - debounce;
 - latest-wins coalescing;
@@ -1390,7 +1390,7 @@ Target conceptual worker state:
 
 ```rust
 struct AnalysisWorkerState {
-    session: phalcom_semantic::SemanticWorkspaceSession,
+    session: telos_semantic::SemanticWorkspaceSession,
     published: Arc<SemanticSnapshot>,
 
     // protocol/scheduler state only:
@@ -1436,7 +1436,7 @@ Do not leave the old function under a “compatibility” name in production.
 Current LSP `SemanticSnapshot` contains:
 
 ```rust
-static_snapshot: Option<Arc<phalcom_semantic::SemanticSnapshot>>
+static_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>
 ```
 
 Part 3 eliminates this entire composition.
@@ -1510,7 +1510,7 @@ Target:
 ```text
 DocumentSnapshot
 +
-Arc<phalcom_semantic::SemanticSnapshot>
+Arc<telos_semantic::SemanticSnapshot>
 ```
 
 Algorithm:
@@ -1528,7 +1528,7 @@ Semantic errors are published even when the snapshot is otherwise complete.
 
 # 31. Hover cutover
 
-`phalcom-lsp/src/hover.rs` currently mixes:
+`telos-lsp/src/hover.rs` currently mixes:
 
 - lexical keyword scan;
 - `WorkspaceIndex` declaration lookup;
@@ -1631,7 +1631,7 @@ Return type from native signature.
 
 # 32. Inlay-hint cutover
 
-Current `phalcom-lsp/src/inlay_hints.rs` contains extensive separate formal/advisory traversal and explicit annotation scanning. Part 2 should already provide source sites and attachments; Part 3 makes those the only semantic input.
+Current `telos-lsp/src/inlay_hints.rs` contains extensive separate formal/advisory traversal and explicit annotation scanning. Part 2 should already provide source sites and attachments; Part 3 makes those the only semantic input.
 
 Target flow:
 
@@ -1675,7 +1675,7 @@ Inferred from call sites.
 Return type from native signature.
 ```
 
-Tooltips are optional. Do not attach one merely to say “inferred by Phalcom”.
+Tooltips are optional. Do not attach one merely to say “inferred by Telos”.
 
 ## 32.1 Hint suppression
 
@@ -1855,7 +1855,7 @@ It is not an LSP mutable semantic database.
 
 # 39. Module/import completion cutover
 
-Use `SemanticSnapshot::module_queries()` / canonical `phalcom-modules::ModuleQueryFacade` products.
+Use `SemanticSnapshot::module_queries()` / canonical `telos-modules::ModuleQueryFacade` products.
 
 Import completion must not scan workspace directories independently to create semantic import candidates when the canonical project/module universe is available.
 
@@ -1865,7 +1865,7 @@ Allowed LSP work:
 - ask module query facade for roots/children/exports;
 - convert to completion items.
 
-Canonical module resolution remains in `phalcom-modules`.
+Canonical module resolution remains in `telos-modules`.
 
 ---
 
@@ -1882,12 +1882,12 @@ canonical source provenance
     ↓
 physical SourceLocation if available
 or
-phalcom:// virtual source location
+telos:// virtual source location
 ```
 
 The LSP content provider remains a protocol adapter.
 
-Do not hardcode `phalcom://core` as the semantic identity of every native member.
+Do not hardcode `telos://core` as the semantic identity of every native member.
 
 ---
 
@@ -2021,7 +2021,7 @@ The hover need not repeat the entire diagnostic prose unless the local conflict 
 
 For a proven subtype contract:
 
-```phalcom
+```telos
 let x: Number = CellNum.new()
 ```
 
@@ -2114,7 +2114,7 @@ pub struct EvidenceSummary {
 }
 ```
 
-This is a read-only summary generated by `phalcom-semantic`, not LSP graph traversal.
+This is a read-only summary generated by `telos-semantic`, not LSP graph traversal.
 
 Examples:
 
@@ -2300,12 +2300,12 @@ delete source
 Rename/move:
 
 ```text
-old/path.ph -> new/path.ph
+old/path.telos -> new/path.telos
 ```
 
 If the logical module path changes, treat as remove+add identity transition. Do not preserve `ModuleId` merely because an editor supplied a rename event.
 
-If physical spelling changes without changing canonical logical identity under the module naming rules, follow `phalcom-modules` canonical source identity rules.
+If physical spelling changes without changing canonical logical identity under the module naming rules, follow `telos-modules` canonical source identity rules.
 
 ---
 
@@ -2360,7 +2360,7 @@ Assert:
 
 Given:
 
-```phalcom
+```telos
 let x: Int = CellNum.new()
 ```
 
@@ -2409,7 +2409,7 @@ Mandatory cases:
 
 Fixture:
 
-```phalcom
+```telos
 class Greeter {
   greet(_ name: String) {
     System.print(name)
@@ -2483,7 +2483,7 @@ After Part 2 migration parity and Part 3 consumer cutover, remove the duplicate 
 Expected deletion set includes the old semantic implementation files under:
 
 ```text
-phalcom-lsp/src/semantic/
+telos-lsp/src/semantic/
 ```
 
 such as:
@@ -2508,13 +2508,13 @@ surface.rs
 
 If Part 2 already deleted/moved a subset, do not recreate them.
 
-The final `phalcom-lsp` may have a small module named `semantic` only if it is a pure re-export/protocol adapter with no semantic state or algorithms. Prefer direct `phalcom_semantic` imports where readable.
+The final `telos-lsp` may have a small module named `semantic` only if it is a pure re-export/protocol adapter with no semantic state or algorithms. Prefer direct `telos_semantic` imports where readable.
 
 ---
 
 # 62. Delete `WorkspaceIndex` semantic authority
 
-Audit `phalcom-lsp/src/index.rs`.
+Audit `telos-lsp/src/index.rs`.
 
 After compiler source/declaration/reverse-target indexes serve:
 
@@ -2565,15 +2565,15 @@ The test is: does this code decide what the program means? If yes, it belongs in
 ## 64.1 Create
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-modules/tests/workspace_session.rs
+telos-modules/src/session.rs
+telos-modules/tests/workspace_session.rs
 
-phalcom-lsp/src/presentation.rs
+telos-lsp/src/presentation.rs
 
-phalcom-core/tests/native_contracts.rs
-phalcom-semantic/tests/trusted_return_contracts.rs
-phalcom-lsp/tests/professional_semantic_presentation.rs
-phalcom-lsp/tests/single_world_cutover.rs
+telos-core/tests/native_contracts.rs
+telos-semantic/tests/trusted_return_contracts.rs
+telos-lsp/tests/professional_semantic_presentation.rs
+telos-lsp/tests/single_world_cutover.rs
 ```
 
 Register integration tests explicitly where the crate uses `autotests = false`.
@@ -2581,45 +2581,45 @@ Register integration tests explicitly where the crate uses `autotests = false`.
 ## 64.2 Modify — modules/compiler
 
 ```text
-phalcom-modules/src/lib.rs
-phalcom-modules/src/project.rs          // only helpers required by persistent session
-phalcom-modules/src/source.rs           // overlay/session helpers, no duplicate provider
+telos-modules/src/lib.rs
+telos-modules/src/project.rs          // only helpers required by persistent session
+telos-modules/src/source.rs           // overlay/session helpers, no duplicate provider
 
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/key.rs          // only if lifecycle/source products need query keys
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/types/native.rs    // tests/contract preservation if needed
-phalcom-semantic/src/checker/call.rs    // formal fixed-return precedence if Part 1 did not already finish it
-phalcom-semantic/src/checker/body.rs     // tail return propagation if needed
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/key.rs          // only if lifecycle/source products need query keys
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/types/native.rs    // tests/contract preservation if needed
+telos-semantic/src/checker/call.rs    // formal fixed-return precedence if Part 1 did not already finish it
+telos-semantic/src/checker/body.rs     // tail return propagation if needed
 
-phalcom-core/src/primitive/system.rs
+telos-core/src/primitive/system.rs
 docs/spec/current/system.md
 ```
 
 ## 64.3 Modify — LSP
 
 ```text
-phalcom-lsp/src/analysis_service.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/request_context.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/inlay_hints.rs
-phalcom-lsp/src/signature_help.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/src/import_completion.rs
-phalcom-lsp/src/lib.rs / main module registration as required
-phalcom-lsp/Cargo.toml
+telos-lsp/src/analysis_service.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/request_context.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/inlay_hints.rs
+telos-lsp/src/signature_help.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/src/import_completion.rs
+telos-lsp/src/lib.rs / main module registration as required
+telos-lsp/Cargo.toml
 ```
 
 ## 64.4 Delete after parity
 
 ```text
-phalcom-lsp/src/semantic/* duplicate implementation
-phalcom-lsp/src/index.rs                 // if no legitimate residual consumer
+telos-lsp/src/semantic/* duplicate implementation
+telos-lsp/src/index.rs                 // if no legitimate residual consumer
 ```
 
 Deletion occurs only after compiler-owned replacement tests are green.
@@ -2631,10 +2631,10 @@ Deletion occurs only after compiler-owned replacement tests are green.
 **Files:**
 
 ```text
-phalcom-lsp/tests/professional_semantic_presentation.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/inlay_hints.rs
-phalcom-lsp/src/signature_help.rs
+telos-lsp/tests/professional_semantic_presentation.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/inlay_hints.rs
+telos-lsp/src/signature_help.rs
 ```
 
 Before broad cutover, add failing tests expressing the target UI.
@@ -2661,9 +2661,9 @@ Do not “fix” tests by dropping advisory hints entirely.
 **Files:**
 
 ```text
-phalcom-core/src/primitive/system.rs
+telos-core/src/primitive/system.rs
 docs/spec/current/system.md
-phalcom-core/tests/native_contracts.rs
+telos-core/tests/native_contracts.rs
 ```
 
 Change `System.print`:
@@ -2694,17 +2694,17 @@ Then run the native catalog coherence audit and address additional concrete mism
 **Files:**
 
 ```text
-phalcom-semantic/src/types/native.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/tests/trusted_return_contracts.rs
+telos-semantic/src/types/native.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/tests/trusted_return_contracts.rs
 ```
 
 Verify/implement the precedence in §10.
 
 Required red/green regression:
 
-```phalcom
+```telos
 class Demo {
   run() {
     System.print("hello")
@@ -2730,9 +2730,9 @@ Do not special-case the selector string `"print(_)"` inside the checker. The onl
 **Files:**
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-modules/src/lib.rs
-phalcom-modules/tests/workspace_session.rs
+telos-modules/src/session.rs
+telos-modules/src/lib.rs
+telos-modules/tests/workspace_session.rs
 ```
 
 Compose existing `ProjectUniverse`, providers, source identities and linker.
@@ -2759,9 +2759,9 @@ No LSP types in this crate.
 **Files:**
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Add high-level incremental lifecycle API.
@@ -2786,7 +2786,7 @@ semantic errors -> current invalid program still publishes
 **Files:**
 
 ```text
-phalcom-lsp/src/analysis_service.rs
+telos-lsp/src/analysis_service.rs
 ```
 
 Route worker events directly into compiler session lifecycle.
@@ -2811,12 +2811,12 @@ Tests must demonstrate the worker reuses the same compiler session across at lea
 **Files:**
 
 ```text
-phalcom-lsp/src/analysis_service.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/request_context.rs
+telos-lsp/src/analysis_service.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/request_context.rs
 ```
 
-Replace LSP semantic DB publication with one `Arc<phalcom_semantic::SemanticSnapshot>` handle.
+Replace LSP semantic DB publication with one `Arc<telos_semantic::SemanticSnapshot>` handle.
 
 Remove nested `static_snapshot`.
 
@@ -2831,9 +2831,9 @@ Test concurrent publication while a request holds the older `Arc`: the request m
 **Files:**
 
 ```text
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/tests/single_world_cutover.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/tests/single_world_cutover.rs
 ```
 
 Remove LSP semantic diagnostic composition.
@@ -2851,10 +2851,10 @@ Test stale open-buffer suppression and exact-version publication.
 **Files:**
 
 ```text
-phalcom-lsp/src/presentation.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/inlay_hints.rs
-phalcom-lsp/src/signature_help.rs
+telos-lsp/src/presentation.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/inlay_hints.rs
+telos-lsp/src/signature_help.rs
 ```
 
 Implement §§3–7.
@@ -2870,8 +2870,8 @@ No semantic inference in this module.
 **Files:**
 
 ```text
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/backend.rs
 ```
 
 Remove:
@@ -2892,8 +2892,8 @@ Add exact hover goldens from §31.
 **Files:**
 
 ```text
-phalcom-lsp/src/inlay_hints.rs
-phalcom-lsp/src/signature_help.rs
+telos-lsp/src/inlay_hints.rs
+telos-lsp/src/signature_help.rs
 ```
 
 Inlays enumerate compiler source sites, not AST-semantic reconstruction.
@@ -2911,8 +2911,8 @@ System.print regression must pass here.
 **Files:**
 
 ```text
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/backend.rs
 ```
 
 Delete semantic “shallow” receiver inference once compiler source/advisory products replace it.
@@ -2940,8 +2940,8 @@ No `≈` or per-item “inferred” decoration.
 **Files:**
 
 ```text
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/index.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/index.rs
 ```
 
 Switch definition/references/workspace symbols to compiler source/reverse target/declaration indexes.
@@ -2957,8 +2957,8 @@ Test cross-module target identity and snapshot-local binding references.
 **Files:**
 
 ```text
-phalcom-lsp/src/import_completion.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/import_completion.rs
+telos-lsp/src/backend.rs
 ```
 
 Use compiler snapshot `ModuleQueryProducts`/`ModuleQueryFacade`.
@@ -2974,7 +2974,7 @@ No filesystem semantic discovery on request path.
 **Files:**
 
 ```text
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 Keep lexer tokenization.
@@ -2989,7 +2989,7 @@ Test declaration/reference roles across edit publication.
 
 # 80. Implementation Task 16 — Delete duplicate LSP semantic system
 
-Delete remaining `phalcom-lsp/src/semantic` implementation and residual old types.
+Delete remaining `telos-lsp/src/semantic` implementation and residual old types.
 
 Fix imports directly to compiler/module types.
 
@@ -3004,11 +3004,11 @@ Do not keep a shadow compatibility layer that still owns mutable semantic state.
 **Files:**
 
 ```text
-phalcom-modules/tests/workspace_session.rs
-phalcom-semantic/tests/type_store_revisions.rs
-phalcom-semantic/tests/semantic_single_world.rs
-phalcom-lsp/tests/single_world_cutover.rs
-phalcom-lsp/tests/performance.rs
+telos-modules/tests/workspace_session.rs
+telos-semantic/tests/type_store_revisions.rs
+telos-semantic/tests/semantic_single_world.rs
+telos-lsp/tests/single_world_cutover.rs
+telos-lsp/tests/performance.rs
 examples/ide-golden/...
 ```
 
@@ -3080,13 +3080,13 @@ completion cannot invoke LSP-side flow analyzer
 After migration:
 
 ```bash
-rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' phalcom-lsp/src phalcom-lsp/tests
+rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' telos-lsp/src telos-lsp/tests
 ```
 
 Expected production result:
 
 ```text
-no matches under phalcom-lsp/src
+no matches under telos-lsp/src
 ```
 
 Tests may contain forbidden strings only in explicit negative assertions such as:
@@ -3098,7 +3098,7 @@ assert!(!hover.contains("≈"));
 Also search:
 
 ```bash
-rg -n 'These .* inferred by Phalcom|inferred by Phalcom' phalcom-lsp/src
+rg -n 'These .* inferred by Telos|inferred by Telos' telos-lsp/src
 ```
 
 Expected: no boilerplate.
@@ -3112,7 +3112,7 @@ After Part 3:
 ```bash
 rg -n \
 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_static_snapshot|formal_binding_presentation_at|formal_expression_presentation_at' \
-phalcom-lsp/src
+telos-lsp/src
 ```
 
 Expected: zero.
@@ -3122,7 +3122,7 @@ Search:
 ```bash
 rg -n \
 'struct SemanticEngine|struct SemanticDb|struct ValueShape|struct ScopeGraph|enum SemanticTarget|struct CallableId|struct ClassId|struct FieldId' \
-phalcom-lsp/src/semantic phalcom-lsp/src
+telos-lsp/src/semantic telos-lsp/src
 ```
 
 Any match requires manual review. Protocol DTOs with unrelated names do not count; duplicate semantic definitions do.
@@ -3130,7 +3130,7 @@ Any match requires manual review. Protocol DTOs with unrelated names do not coun
 Search:
 
 ```bash
-rg -n 'ModuleId::new\(.*uri.*to_string|build_module_surface|WorkspaceIndex' phalcom-lsp/src
+rg -n 'ModuleId::new\(.*uri.*to_string|build_module_surface|WorkspaceIndex' telos-lsp/src
 ```
 
 Expected semantic-authority uses: zero.
@@ -3142,7 +3142,7 @@ Expected semantic-authority uses: zero.
 For `System.print`:
 
 ```bash
-rg -n 'System.*print|print\(_\)' phalcom-core/src/primitive/system.rs docs/spec/current/system.md
+rg -n 'System.*print|print\(_\)' telos-core/src/primitive/system.rs docs/spec/current/system.md
 ```
 
 Verify all canonical return declarations say `Unit`.
@@ -3189,7 +3189,7 @@ Every item below is mandatory.
 30. Completion items contain no advisory glyph/status decoration.
 31. Production hover contains no `Confidence:` taxonomy.
 32. Production hover contains no `Observed type:`/`Observed return:` boilerplate.
-33. Hover primary line uses canonical ordinary Phalcom spelling.
+33. Hover primary line uses canonical ordinary Telos spelling.
 34. Hover shows declared/current distinction when materially useful.
 35. Hover explains Assumed evidence when materially useful.
 36. Hover explains flow narrowing when materially useful.
@@ -3235,10 +3235,10 @@ Every item below is mandatory.
 76. Unrelated callables remain reused after isolated body edit.
 77. Presentation-only/semantic-token refreshes are fingerprint-driven.
 78. `cargo check --workspace` passes.
-79. `cargo test -p phalcom-modules` passes.
-80. `cargo test -p phalcom-semantic` passes.
-81. `cargo test -p phalcom-core` passes.
-82. `cargo test -p phalcom-lsp` passes.
+79. `cargo test -p telos-modules` passes.
+80. `cargo test -p telos-semantic` passes.
+81. `cargo test -p telos-core` passes.
+82. `cargo test -p telos-lsp` passes.
 83. IDE golden acceptance tests pass.
 84. UX forbidden-pattern audit is manually reviewed.
 85. Single-world forbidden-symbol audit is manually reviewed.
@@ -3289,20 +3289,20 @@ The deletion commit should be mostly deletion/import rewiring because replacemen
                  protocol events / requests
                                │
                                ▼
-                    phalcom-lsp adapters
+                    telos-lsp adapters
        documents · ranges · debounce · rendering · notifications
                                │
                          source mutation
                                │
                                ▼
-                    phalcom-modules
+                    telos-modules
                 WorkspaceModuleSession
       ProjectUniverse · ModuleId · SourceId · overlays · linking
                                │
                      canonical module update
                                │
                                ▼
-                    phalcom-semantic
+                    telos-semantic
                 SemanticWorkspaceSession
        SemanticDb · TypeStore · formal checker · advisory analysis
           source index · targets · diagnostics · presentation views
@@ -3397,13 +3397,13 @@ payload: Payload
 Inferred from call sites.
 ```
 
-That is the intended Phalcom IDE contract: concise first, explainable on demand, and semantically honest underneath.
+That is the intended Telos IDE contract: concise first, explainable on demand, and semantically honest underneath.
 
 ---
 
 # 92. Repository grounding record
 
-This specification was grounded against `aureat/phalcom-lang` `main` commit:
+This specification was grounded against `aureat/telos-lang` `main` commit:
 
 ```text
 c36586619b1bf8f93429377b31425888b77f7df1
@@ -3414,7 +3414,7 @@ The following inspected implementation facts materially shaped the plan.
 
 ## 92.1 Part 1 model has begun landing
 
-`phalcom-semantic/src/types/evidence.rs` now contains:
+`telos-semantic/src/types/evidence.rs` now contains:
 
 ```text
 EvidenceStatus::Established
@@ -3436,13 +3436,13 @@ This makes a rich-but-practical hover projection possible without exposing raw e
 
 ## 92.2 Native import already establishes native signatures
 
-`phalcom-semantic/src/types/native.rs` lowers native metadata to `TypeKnowledge` with established `NativeSignature` origin and registers canonical callable semantic signatures.
+`telos-semantic/src/types/native.rs` lowers native metadata to `TypeKnowledge` with established `NativeSignature` origin and registers canonical callable semantic signatures.
 
 Therefore `System.print` does not need an LSP exception. It needs correct native metadata and generic formal call-result propagation.
 
 ## 92.3 `System.print` currently has inconsistent contracts
 
-`phalcom-core/src/primitive/system.rs`:
+`telos-core/src/primitive/system.rs`:
 
 ```text
 metadata return: Object
@@ -3459,7 +3459,7 @@ Part 3's target `Unit` is a deliberate semantic correction and must update runti
 
 ## 92.4 LSP presentation currently exposes analyzer taxonomy
 
-`phalcom-lsp/src/hover.rs` currently emits:
+`telos-lsp/src/hover.rs` currently emits:
 
 ```text
 Formal type:
@@ -3469,15 +3469,15 @@ Confidence: ...
 
 and equivalent return wording.
 
-`phalcom-lsp/src/inlay_hints.rs` currently emits `≈ T` in advisory labels and tests.
+`telos-lsp/src/inlay_hints.rs` currently emits `≈ T` in advisory labels and tests.
 
-`phalcom-lsp/src/signature_help.rs` currently inserts `≈ T` for advisory parameter/return presentation.
+`telos-lsp/src/signature_help.rs` currently inserts `≈ T` for advisory parameter/return presentation.
 
 These are explicit Part 3 migration targets.
 
 ## 92.5 LSP still owns a dual publication path
 
-`phalcom-lsp/src/analysis_service.rs` still contains:
+`telos-lsp/src/analysis_service.rs` still contains:
 
 ```text
 StaticWorkspaceIdentity
@@ -3491,7 +3491,7 @@ This is the central SC-15 deletion target.
 
 ## 92.6 Persistent module primitives already exist
 
-`phalcom-modules` already provides:
+`telos-modules` already provides:
 
 ```text
 ProjectUniverse
@@ -3509,13 +3509,13 @@ Part 3 composes these into a persistent session rather than replacing them.
 
 ## 92.7 Current completion still recreates semantics
 
-`phalcom-lsp/src/completion.rs` includes extensive shallow AST-side receiver/class inference and uses `WorkspaceIndex`.
+`telos-lsp/src/completion.rs` includes extensive shallow AST-side receiver/class inference and uses `WorkspaceIndex`.
 
 Part 2 compiler source/advisory products are the replacement. Part 3 deletes the semantic reconstruction while preserving incomplete-text recovery.
 
 ## 92.8 Semantic tokens already have a safe fallback seam
 
-`phalcom-lsp/src/semantic_tokens.rs` already has lexer-driven base classification and AST/semantic refinement. Part 3 keeps the lexer fallback and replaces semantic refinement with compiler occurrence products.
+`telos-lsp/src/semantic_tokens.rs` already has lexer-driven base classification and AST/semantic refinement. Part 3 keeps the lexer fallback and replaces semantic refinement with compiler occurrence products.
 
 ---
 
@@ -3578,19 +3578,19 @@ Before declaring the implementation complete, run the focused gates in task orde
 Representative sequence:
 
 ```bash
-cargo test -p phalcom-core --test native_contracts -- --nocapture
-cargo test -p phalcom-semantic --test trusted_return_contracts -- --nocapture
-cargo test -p phalcom-modules --test workspace_session -- --nocapture
-cargo test -p phalcom-semantic --test semantic_single_world -- --nocapture
-cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture
-cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture
-cargo test -p phalcom-lsp --test performance -- --nocapture
+cargo test -p telos-core --test native_contracts -- --nocapture
+cargo test -p telos-semantic --test trusted_return_contracts -- --nocapture
+cargo test -p telos-modules --test workspace_session -- --nocapture
+cargo test -p telos-semantic --test semantic_single_world -- --nocapture
+cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture
+cargo test -p telos-lsp --test single_world_cutover -- --nocapture
+cargo test -p telos-lsp --test performance -- --nocapture
 
 cargo check --workspace
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-modules
+cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 Then execute and manually inspect §§85–87 forbidden-pattern audits.

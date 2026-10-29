@@ -32,9 +32,9 @@ no realistic user cursor is `None`. The disambiguation buys nothing and costs an
 allocation per step.
 
 Separately, ADR-0035 left the combinator layer (`each`/`map`/`filter`/`reduce`) as
-per-type `.ph` defaults. As built, `List`/`Map`/`Set`/`Tuple`/`Range` each **re-implement**
+per-type `.telos` defaults. As built, `List`/`Map`/`Set`/`Tuple`/`Range` each **re-implement**
 the identical cursor `iterate` shape plus the combinator set — five verbatim copies of
-the same protocol body (`core.ph`). There is no shared iterable root to hang the one
+the same protocol body (`core.telos`). There is no shared iterable root to hang the one
 implementation on.
 
 ## Decision
@@ -59,11 +59,11 @@ be any value including `None`; only the *cursor* is constrained.) Kernel cursors
 integer indices, so this is vacuous for them; a user iterable with an exotic cursor must
 pick a non-`None` cursor domain.
 
-The `.ph` realization uses the **two-armed** `ifTrue(_, ifFalse:)` (which returns the
+The `.telos` realization uses the **two-armed** `ifTrue(_, ifFalse:)` (which returns the
 selected arm's value directly) rather than the **one-armed** `ifTrue { }` (which
 Option-lifts its arm — the U-CORE-2 `WrapSome`, i.e. the wrapper creation being removed):
 
-```phalcom
+```telos
 iterate(cursor) {
   let next = (cursor == None).ifTrue({ 0 }, ifFalse: { cursor + 1 })
   return (next < self.size).ifTrue({ next }, ifFalse: { None })
@@ -74,7 +74,7 @@ iterate(cursor) {
 
 Amends ADR-0035 §4. `for (x in coll)` lowers to:
 
-```phalcom
+```telos
 var _c = coll.iterate(None)
 while (_c != None) { let x = coll.iteratorValue(_c); body; _c = coll.iterate(_c) }
 ```
@@ -136,12 +136,12 @@ generic combinators are therefore written over `iterate`/`iteratorValue` **direc
   niche is a larger `Value`-representation change gated on a GC + benchmarks
   ([TDR-0037](./0037-option-bootstrap-formalization-and-defer-niche-encoding.md)), and it
   still pays a tag on every step. The bare-cursor protocol removes the allocation with a
-  one-line `.ph` change and no `Value` change.
+  one-line `.telos` change and no `Value` change.
 - **A private-`Nil` fast-path floor protocol (`next_` returning `Value::Nil`) distinct
   from the `Option` surface protocol.** Rejected — forks iteration into two protocols
-  (kernel-fast vs user-slow), and `.ph` cannot even produce `Value::Nil` (it has no
+  (kernel-fast vs user-slow), and `.telos` cannot even produce `Value::Nil` (it has no
   surface constructor; `sentinel_to_option` is one-way). The bare-cursor form needs no
-  fork and no new sentinel: `None` is already writable in `.ph`.
+  fork and no new sentinel: `None` is already writable in `.telos`.
 - **Compile `for` directly to an index walk** (`i = 0; i < size; at(i)`) bypassing the
   protocol. Rejected — bakes `List`'s index cursor into the compiler and breaks generic
   and user iterables, the exact thing ADR-0035 avoided.

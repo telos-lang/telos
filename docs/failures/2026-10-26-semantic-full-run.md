@@ -1,13 +1,13 @@
 # Semantic test failures: full run, 2026-10-26
 
-Ledger entry for one run of `cargo test -p phalcom-semantic --test semantic`. Index and conventions: [README](README.md).
+Ledger entry for one run of `cargo test -p telos-semantic --test semantic`. Index and conventions: [README](README.md).
 
 ## Summary
 
 | Field | Value |
 |---|---|
 | Commit under test | `e99a1d89c` through `4c04be9d5` (four commits on `main`, made in this session) on top of `cb6f3bf6b` |
-| Command | `cargo test -p phalcom-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization` |
+| Command | `cargo test -p telos-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization` |
 | Result | 2278 passed, 50 failed, 23 ignored, 1 filtered out |
 | Skipped test | `ordinary_float_horner_expression_is_stack_safe_without_realization` aborts the whole test process with a stack overflow (see [F-002](README.md)) |
 | Baseline | Pre-session HEAD `cb6f3bf6b` in a detached worktree, same command. Pending at time of writing; see *Baseline status* below |
@@ -37,7 +37,7 @@ Each failure is assigned to one group by the symptom in its first panic message.
 |---|---|---|---|
 | `capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await` | `tests/semantic/capabilities/generics.rs:575:70` | cs must retain a formal type | pre-existing (fails at cb6f3bf6b, partial run) |
 | `capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery` | `tests/semantic/capabilities/generics.rs:616:9` | cs.tryResolve("wrong") must be rejected, diagnostics: {ModuleId { project: Universe, path: <root> }: [SemanticDiagnostic { code: AnnotationU | pre-existing (fails at cb6f3bf6b, partial run) |
-| `capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients` | `phalcom-semantic/src/session.rs:123:33` | failed to symbolically link canonical Universe semantic baseline: module universe:random does not export 'SecureRandom' | pre-existing (fails at cb6f3bf6b, partial run) |
+| `capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients` | `telos-semantic/src/session.rs:123:33` | failed to symbolically link canonical Universe semantic baseline: module universe:random does not export 'SecureRandom' | pre-existing (fails at cb6f3bf6b, partial run) |
 | `foundations::expression_engine::test_block_and_control_flow_typing` | `tests/semantic/foundations/expression_engine.rs:88:5` | expected no errors, got: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `Unit`", primary: Sema | pre-existing (fails at cb6f3bf6b, partial run) |
 | `integration::native_conformance::test_native_surface_conformance` | `tests/semantic/integration/native_conformance.rs:24:5` | assertion `left == right` failed: Native surface conformance failed: ["Pack: canonical source declaration is not marked native", "Pack: sour | unreached (baseline run stopped) |
 | `integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index` | `tests/semantic/integration/source_index.rs:1330:13` | published module-body analysis; callables=[(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <roo | unreached (baseline run stopped) |
@@ -121,7 +121,7 @@ Each failure is assigned to one group by the symptom in its first panic message.
 Use the full module path. Short names match nothing with `--exact`.
 
 ```bash
-cargo test -p phalcom-semantic --test semantic -- --exact semantic::adts::data_declarations::class_cannot_inherit_from_data_incremental
+cargo test -p telos-semantic --test semantic -- --exact semantic::adts::data_declarations::class_cannot_inherit_from_data_incremental
 ```
 
 Three of the 50 were re-run one at a time before this ledger. Each reproduced the same panic. So the failures are deterministic, not ordering or thread flakiness.

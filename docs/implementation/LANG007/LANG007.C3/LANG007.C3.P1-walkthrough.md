@@ -63,7 +63,7 @@ prepared: 2026-09-22
 
 | Coverage | Evidence | Result |
 |---|---|---|
-| CV-01/CV-02 canonical data syntax and body discrimination | `phalcom-ast` integration `data_syntax` — 25 tests | PASS |
+| CV-01/CV-02 canonical data syntax and body discrimination | `telos-ast` integration `data_syntax` — 25 tests | PASS |
 | CV-03 enum/data compatibility identity | semantic `equivalent_legacy_enum_and_data_produce_equal_semantic_facts`; metadata identity-neutral regression | PASS |
 | CV-04/CV-05 runtime sum, record payload, exact-case, and GADT preservation | semantic `adts` — 281 passed, 28 gated/ignored | PASS |
 | CV-06 one semantic authority | shared builder plus semantic declaration/constructor/variant suites | PASS |
@@ -96,7 +96,7 @@ prepared: 2026-09-22
 
 ## 5. Deferred and baseline evidence
 
-- `cargo test -p phalcom-semantic static_data` remains a known baseline compile
+- `cargo test -p telos-semantic static_data` remains a known baseline compile
   failure from a pre-existing test initializer missing `generic_binder_header`;
   it is outside the focused integration/G5 matrix and was not repaired here.
 - Gated/ignored ADT tests remain explicitly gated in the existing suites. They

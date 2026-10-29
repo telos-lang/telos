@@ -11,7 +11,7 @@ depends_on:
   - COLL006.C1.P8
 follows: COLL006.C1.P8
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 3f8cd71358b5c5155ac0a92c7ab232e5a86c4fb6
 prepared_at: 2026-10-12
@@ -82,7 +82,7 @@ P9 does not close successfully merely because focused collection tests pass.
 This plan was prepared against:
 
 ```text
-repository:      aureat/phalcom-lang
+repository:      aureat/telos-lang
 branch:          main
 revision:        3f8cd71358b5c5155ac0a92c7ab232e5a86c4fb6
 revision title:  feat(LANG007.C4.P6): implement static control flow,
@@ -379,7 +379,7 @@ all P8 residuals
 Mandatory parser-package command:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
 Re-census constructor authority:
@@ -496,9 +496,9 @@ Use exact current data-object syntax.
 Likely files:
 
 ```text
-phalcom-core/core/universe/src/collections/entry.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/core/universe/src/collections/map.ph
+telos-core/core/universe/src/collections/entry.telos
+telos-core/core/universe/src/collections/.telos
+telos-core/core/universe/src/collections/map.telos
 ```
 
 Potential module registration only if live module topology requires it.
@@ -1092,7 +1092,7 @@ Pass only when all required asymptotic architectures have structural evidence an
 Mandatory discriminator:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
 If failing, consume existing consultation and identify current owner. Because P5 explicitly handed this to P9, do not classify it external merely because main also fails.
@@ -1269,7 +1269,7 @@ nightly all-target build/test
 VS Code extension E2E
 rustfmt
 warnings-denied clippy
-Miri on phalcom-ast
+Miri on telos-ast
 ```
 
 Run the current equivalents, not blindly this frozen list.
@@ -1411,27 +1411,27 @@ A triggered consultation cannot be self-waived.
 Likely:
 
 ```text
-phalcom-core/core/universe/src/collections/entry.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/core/universe/src/collections/list.ph
-phalcom-core/core/universe/src/collections/array.ph
-phalcom-core/core/universe/src/collections/vector.ph
-phalcom-core/core/universe/src/collections/slice.ph
-phalcom-core/core/universe/src/collections/buffer.ph
-phalcom-core/core/universe/src/collections/mutable_bag.ph
-phalcom-core/core/universe/src/collections/indexed_dict.ph
-phalcom-core/core/universe/src/collections/ordered_set.ph
-phalcom-core/core/universe/src/collections/bag.ph
-phalcom-core/core/universe/src/collections/bijection.ph
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/entry.telos
+telos-core/core/universe/src/collections/.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/core/universe/src/collections/list.telos
+telos-core/core/universe/src/collections/array.telos
+telos-core/core/universe/src/collections/vector.telos
+telos-core/core/universe/src/collections/slice.telos
+telos-core/core/universe/src/collections/buffer.telos
+telos-core/core/universe/src/collections/mutable_bag.telos
+telos-core/core/universe/src/collections/indexed_dict.telos
+telos-core/core/universe/src/collections/ordered_set.telos
+telos-core/core/universe/src/collections/bag.telos
+telos-core/core/universe/src/collections/bijection.telos
+telos-core/core/universe/src/collections/iterator_laws.telos
 P8 interval/range_map source files only for P9-owned convergence edits
 ```
 
 Potential module registration:
 
 ```text
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
 ```
 
 Semantic/compiler/runtime/native files are touched only when a proven C1-owned defect requires them.
@@ -1443,9 +1443,9 @@ Semantic/compiler/runtime/native files are touched only when a proven C1-owned d
 Likely additions/extensions:
 
 ```text
-phalcom-core/tests/core/collections/entry.rs
-phalcom-core/tests/core/collections/conversions.rs
-phalcom-core/tests/core/collections/convergence.rs
+telos-core/tests/core/collections/entry.rs
+telos-core/tests/core/collections/conversions.rs
+telos-core/tests/core/collections/convergence.rs
 family-specific seeded property suites
 collections/contract.rs
 mutable_bag.rs

@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Replaced the two early returns in
-`packages/universe/src/time/calendar/month.ph::Gregorian.isLeapYear` with the
+`packages/universe/src/time/calendar/month.telos::Gregorian.isLeapYear` with the
 equivalent predicate:
 
 ```telos
@@ -38,14 +38,14 @@ calendar contract.
 
 ## Validation
 
-- `RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
+- `RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
   — **1 passed, 0 failed, 0 ignored**. This confirms parsing and unlinked
   interface construction only. It does not typecheck the method body, link
   canonical identities, or run the shadow package.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus booleans`
+- `RUSTFLAGS='' cargo test -p telos-core --test language-corpus booleans`
   — selected one test, then failed before fixture execution while resolving
   `universe.numbers.capabilities` as private at
-  `phalcom-semantic/src/session.rs:114:41`. The failure is unrelated to this
+  `telos-semantic/src/session.rs:114:41`. The failure is unrelated to this
   P5 source change and is left with concurrent MODL001 P4 work. It was not
   rerun. An initial `--exact` selector selected zero tests and is not evidence.
 - `git diff --check` — passed for the reviewed task changes.

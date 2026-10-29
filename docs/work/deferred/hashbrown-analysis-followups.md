@@ -1,13 +1,13 @@
 # Deferred: follow-ups from the hashbrown feasibility analysis (unowned)
 
-Split out of [`docs/analyses/hashbrown-in-phalcom.md`](../analyses/hashbrown-in-phalcom.md)
-(2026-07-20). That document asks whether a SwissTable hash map could be written in Phalcom and
+Split out of [`docs/analyses/hashbrown-in-telos.md`](../analyses/hashbrown-in-telos.md)
+(2026-07-20). That document asks whether a SwissTable hash map could be written in Telos and
 answers no, twice. Its §9 and §11 leave four things genuinely open. They are collected here
 because an analysis **never authorizes implementation** — the next artifact for items 1–3 is a
 PDR, not a branch.
 
 **None of these blocks anything, and none should be picked up because "hashbrown needs it."** The
-analysis concludes a Phalcom SwissTable would measure *worse* than the current native `Map` even
+analysis concludes a Telos SwissTable would measure *worse* than the current native `Map` even
 if all four landed. They are recorded because each was surfaced by that work and each stands on
 its own merits for unrelated reasons — bit manipulation, binary codecs, and hash-table dispatch
 cost are all real needs with or without SwissTable.
@@ -21,12 +21,12 @@ All references verified 2026-07-20 against `main` (`e33e8e5`).
 **Status:** open design question, not a missing primitive. **This is the item with actual
 substance in it.**
 
-Bitwise operators do not exist in the language at any level. A grep across `phalcom-ast/src/` for
+Bitwise operators do not exist in the language at any level. A grep across `telos-ast/src/` for
 `BitAnd|BitOr|BitXor|Shl|Shr|Tilde|Caret|Ampersand|Pipe` returns **zero hits** — there is no
 token, no AST node, no parse rule. The kernel works around the absence in its own source:
 
 ```
-phalcom-core/core/core.ph — grep "no bitwise ops"
+telos-core/core/core.telos — grep "no bitwise ops"
   // or mid-sequence. UTF-8 decode via division/modulo (no bitwise ops).
 ```
 
@@ -67,13 +67,13 @@ runtime change; this one adds surface syntax.
 
 ## 2. `Bytes` has no multi-byte load/store
 
-`Bytes` is octet-at-a-time. Its eleven primitives (`phalcom-core/src/universe/primitives.rs`, grep
+`Bytes` is octet-at-a-time. Its eleven primitives (`telos-core/src/universe/primitives.rs`, grep
 `bytes_cls`) are `new/1`, `fromString_`, `size_`, `at_`, `set_`, `fill_`, `slice_`, `copyInto_`,
 `utf8_`, `utf8Lossy_`, `equalsConstantTime_`. There is no `loadU32_`/`loadU64_`/`storeU32_`, and
 none is among [TDR-0063](../../decisions/accepted/0063-admit-bytes-native-octet-buffer.md)'s ten or
 TDR-0066's eleventh.
 
-It cannot be synthesized in `.ph`: `*256 +` accumulation exceeds 2⁵³ at the seventh byte, and
+It cannot be synthesized in `.telos`: `*256 +` accumulation exceeds 2⁵³ at the seventh byte, and
 without item 1 there is no way to mask or shift the result anyway. `slice_` is always a copy,
 never a view (TDR-0064 ruling 5, to avoid retaining the parent under a non-moving collector), so
 a borrowed window is not an alternative.
@@ -86,7 +86,7 @@ Would be an TDR-0017 floor amendment.
 
 `Bytes` is fixed-size but `u8`-only — it cannot hold `Value`s. `List` is `Vec<Value>`, growable,
 and has **no presized constructor**: `List.new` is registered as `SignatureKind::Method(0)`
-(`phalcom-core/src/universe/primitives.rs`, grep `list_class_new`). Reaching a 1024-slot table
+(`telos-core/src/universe/primitives.rs`, grep `list_class_new`). Reaching a 1024-slot table
 costs 1024 `push_` sends before the first useful write.
 
 There is also no uninitialized allocation anywhere — `bytes.md` law 4 states "no constructor
@@ -108,20 +108,20 @@ change inside a correctness gate makes a red tree ambiguous).
 against `method_call`'s 9.1, a 3.6× spread (`docs/forge/perf-log/SCOREBOARD.md` §2/§3bb, measured
 at `1d2baea`; note that file's own staleness warnings before quoting anything else from it).
 
-The reason is visible in one line. `locate` (`phalcom-core/src/primitive/map.rs`, grep
+The reason is visible in one line. `locate` (`telos-core/src/primitive/map.rs`, grep
 `fn locate`) opens with `send_hash(vm, key)?`, and `send_hash`
-(`phalcom-core/src/primitive/mod.rs`, grep `fn send_hash`) is a full re-entrant
+(`telos-core/src/primitive/mod.rs`, grep `fn send_hash`) is a full re-entrant
 `vm.send_dynamic(value, "hash", &[])`. **Every map lookup re-enters the interpreter**, then does
 it again per `==` candidate.
 
-This is correct and deliberate — `Map` must key on *Phalcom* `hash`/`==`, not Rust's
+This is correct and deliberate — `Map` must key on *Telos* `hash`/`==`, not Rust's
 `Value: Hash`, or a value-hashable `Tuple` key would misbehave (the rationale is in
-`phalcom-core/src/heap/map.rs`'s module doc). The cost is the point, not the correctness.
+`telos-core/src/heap/map.rs`'s module doc). The cost is the point, not the correctness.
 
 **Direction (not a ruling):** the send is monomorphic per key class in almost every real map, and
 the machinery to exploit that already exists — `InlineCache { class, method, version }`
-(`phalcom-core/src/chunk.rs`, grep `pub struct InlineCache`), probed and refilled on the send path
-in `invoke_at` (`phalcom-core/src/vm/dispatch.rs`, grep `fn invoke_at`). Caching `hash` method
+(`telos-core/src/chunk.rs`, grep `pub struct InlineCache`), probed and refilled on the send path
+in `invoke_at` (`telos-core/src/vm/dispatch.rs`, grep `fn invoke_at`). Caching `hash` method
 resolution per key-class targets the term that dominates.
 
 **Two hazards before anyone tries it.** (a) The existing cache is keyed by *call site* (`cache_ip`

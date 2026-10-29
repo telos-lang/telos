@@ -10,7 +10,7 @@ status: FINAL
 completion: COMPLETE
 verification: REPOSITORY_INSPECTED_REMOTE_PASS3_LOCAL_EXECUTION_UNAVAILABLE
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_branch: main
 repository_revision: 06e37b6830cd9114d03f2a794d0b9a973f8cdc82
 predecessor: LANG005.C6.P4
@@ -35,7 +35,7 @@ The final pass closes five architectural points that were still partially open a
 
 First, the exact `for` semantic seam is now identified. `Statement::For` currently calls `resolve_iteration_element_application`, which structurally probes `iteratorValue(_)`, a getter fallback, and `iterate(_)`. `CallableAnalysis` already owns per-expression semantic products including trait dispatch. `ModuleLoweringSemantics` already projects those products into `TraitInvocationSpec` / `TraitRequirementInvocationSpec` keyed by `LoweringSite`. Therefore P5 should add a first-class iteration-lane semantic product to `CallableAnalysis`, keyed by the lane source expression identity, and project it through the existing semantic-lowering layer. The compiler consumes that product; it does not rediscover traits.
 
-Second, the production API ownership is now closed more carefully than in pass 2. The Rust lesson is **not** “put every operation on both source and iterator traits.” It is “keep the primitive iterator requirement tiny and derive a large algorithmic surface once.” In Phalcom that means:
+Second, the production API ownership is now closed more carefully than in pass 2. The Rust lesson is **not** “put every operation on both source and iterator traits.” It is “keep the primitive iterator requirement tiny and derive a large algorithmic surface once.” In Telos that means:
 
 ```text
 Iterable
@@ -65,7 +65,7 @@ Fourth, cursor retirement has one additional production dependency beyond `for`:
 
 Fifth, the stateful object model is compatible with the existing GC. Iterator/adaptor objects can be ordinary instances: `Object::Instance` tracing walks every instance slot, so upstream iterators, callbacks, current inner iterators, source objects, and buffered values held in ordinary fields are already traced. No iterator-specific GC representation is required.
 
-The resulting target is intentionally Rust-like in leverage but Phalcom-native in semantics:
+The resulting target is intentionally Rust-like in leverage but Telos-native in semantics:
 
 ```text
 custom Iterator author writes Item + next
@@ -92,7 +92,7 @@ The only remaining non-design uncertainty is executable repository state: the kn
 The connected GitHub repository still reports:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 HEAD:       06e37b6830cd9114d03f2a794d0b9a973f8cdc82
 subject:    feat(lang005): complete P4 iterator iterable law staging
@@ -128,25 +128,25 @@ and must reproduce the P4-recorded `language-corpus::iteration` baseline failure
 Pass 3 deepened the earlier authority set with the concrete integration seams that matter to implementation planning:
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/impls.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/boundedness.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/boundedness.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/heap/trace.rs
 
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/core/universe/src/scalar/string.telos
+telos-core/core/universe/src/collections/.telos
 
-docs/implementation/LANG005/support/core_trait_impls.ph
+docs/implementation/LANG005/support/core_trait_impls.telos
 docs/specs/objects/impl.md
 ```
 
@@ -182,9 +182,9 @@ P4's staged Universe law is already source-authored and executable through the g
 
 # 4. Current canonical Iterator / Iterable architecture
 
-The live canonical source in `collections/iterator_laws.ph` is:
+The live canonical source in `collections/iterator_laws.telos` is:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 
@@ -255,7 +255,7 @@ collections.iterable
     legacy class Iterator
     legacy cursor adapters / generic operations
 
-collections/package.ph
+collections/.telos
     expose .iterable
     expose .iterator_laws
 ```
@@ -264,7 +264,7 @@ Pass 3 closes the desired end state:
 
 1. The public declarations named `Iterator` and `Iterable` are the canonical traits from the P4 law.
 2. The legacy classes with those names disappear; they are not retained under aliases as public compatibility types.
-3. The canonical trait declaration identity should be preserved if possible. File/module renaming is not itself a semantic goal; P5 should avoid gratuitous declaration-identity churn merely to rename `iterator_laws.ph`.
+3. The canonical trait declaration identity should be preserved if possible. File/module renaming is not itself a semantic goal; P5 should avoid gratuitous declaration-identity churn merely to rename `iterator_laws.telos`.
 4. The package exposure set must stop exposing the legacy class-bearing module as an iteration authority once migration is complete.
 5. Any temporary internal alias used to stage the cutover must be removed in the same P5 completion sequence.
 
@@ -299,7 +299,7 @@ update guides/LSP/current specs
 
 ## 6.1 Semantic analysis is still structural cursor probing
 
-`Statement::For` in `phalcom-semantic/src/checker/statement.rs` analyzes every lane source and calls `resolve_iteration_element_application`. That helper currently attempts legacy protocol members rather than proving the canonical trait law:
+`Statement::For` in `telos-semantic/src/checker/statement.rs` analyzes every lane source and calls `resolve_iteration_element_application`. That helper currently attempts legacy protocol members rather than proving the canonical trait law:
 
 ```text
 iteratorValue(_)
@@ -322,7 +322,7 @@ A user type that merely happens to define cursor-shaped methods must stop qualif
 
 ## 6.2 The compiler independently owns the old protocol today
 
-`phalcom-core/src/compiler/lib/loops.rs` still lowers ordinary `for` with string-selected sends to `iterate` and `iteratorValue`. The simple path preserves several valuable properties that P5 must keep:
+`telos-core/src/compiler/lib/loops.rs` still lowers ordinary `for` with string-selected sends to `iterate` and `iteratorValue`. The simple path preserves several valuable properties that P5 must keep:
 
 - source evaluated once;
 - direct jump-based loop, not `.each { ... }`;
@@ -501,7 +501,7 @@ Pattern checking continues to consume the normalized Item type; pattern mechanic
 
 ## 9.2 Projection into lowering
 
-`phalcom-core/src/modules/semantic_lowering.rs` already turns semantic trait selections into `TraitInvocationSpec` / `TraitRequirementInvocationSpec` under `LoweringSite` keys. P5 should extend that projection with a dedicated iteration-lane lowering product, conceptually:
+`telos-core/src/modules/semantic_lowering.rs` already turns semantic trait selections into `TraitInvocationSpec` / `TraitRequirementInvocationSpec` under `LoweringSite` keys. P5 should extend that projection with a dedicated iteration-lane lowering product, conceptually:
 
 ```text
 LoweringSiteKind::ForIterationLane
@@ -655,7 +655,7 @@ Pass 3 must still turn the remote search into a mechanically exhaustive inventor
 
 `P5-ITER-11` — Mutation-during-iteration behavior must not be invented. Existing defined behavior must be preserved; undefined behavior should remain unspecified unless migration forces a decision.
 
-`P5-ITER-12` — Stateful iterator implementation must not require conformance-local storage, which Phalcom `impl` semantics forbid. Iterator state belongs in concrete iterator object representations.
+`P5-ITER-12` — Stateful iterator implementation must not require conformance-local storage, which Telos `impl` semantics forbid. Iterator state belongs in concrete iterator object representations.
 
 ---
 
@@ -768,11 +768,11 @@ Pass 2 resolves the Range scope from the repository's collection-evolution autho
 
 Pass 3 makes the user-requested ergonomics a concrete production requirement while resolving the selector conflict that a naive “put everything on both traits” design would create.
 
-Current Rust 1.98.1 documentation still presents `Iterator` with one required associated type (`Item`), one required method (`next`), and a large provided/default surface (76 documented methods total on the current page). Phalcom should adopt that **leverage**, not Rust's ownership model or method-count target.
+Current Rust 1.98.1 documentation still presents `Iterator` with one required associated type (`Item`), one required method (`next`), and a large provided/default surface (76 documented methods total on the current page). Telos should adopt that **leverage**, not Rust's ownership model or method-count target.
 
 ## 16.1 Final role split: two tiny requirements, one broad inherited experience
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -797,7 +797,7 @@ trait Iterable
 
 The P4 derived rule remains decisive:
 
-```phalcom
+```telos
 impl<I> Iterable for I
   where I |= Iterator
 ```
@@ -814,7 +814,7 @@ Iterable terminal/convenience defaults
 for-loop participation
 ```
 
-This is the Phalcom equivalent of Rust's “implement the primitive, get the toolbox for free.”
+This is the Telos equivalent of Rust's “implement the primitive, get the toolbox for free.”
 
 `P5-SURFACE-01` — The normal custom `Iterator` implementation burden is `Item + next`; derivable behavior is provided by defaults/adapters.
 
@@ -845,7 +845,7 @@ take
 takeWhile
 mapWhile<U>
 inspect
-zip              # strict Phalcom zip
+zip              # strict Telos zip
 ```
 
 ### `Iterable` defaults: operations whose meaning is the same for a reusable source and an Iterator
@@ -913,7 +913,7 @@ This arrangement preserves arbitrary custom-Iterable ergonomics for terminals (`
 
 Canonical lazy pipelines are stateful single-pass iterator objects:
 
-```phalcom
+```telos
 const p = xs.iter.map(f)
 p.toList   // consumes p through derived Iterable terminal default
 p.toList   // p remains exhausted
@@ -921,13 +921,13 @@ p.toList   // p remains exhausted
 
 A fresh traversal is obtained by reconstructing from the reusable source:
 
-```phalcom
+```telos
 xs.iter.map(f).toList
 ```
 
-Adapters retain the actual upstream iterator object. Because Phalcom references are aliasable rather than Rust-moved, aliases intentionally share advancement:
+Adapters retain the actual upstream iterator object. Because Telos references are aliasable rather than Rust-moved, aliases intentionally share advancement:
 
-```phalcom
+```telos
 const it = xs.iterator
 const mapped = it.map(f)
 it.next
@@ -1029,7 +1029,7 @@ The GC already traces every ordinary instance slot, so upstreams, callbacks, cur
 
 ## 16.7 Sticky exhaustion is stronger than Rust's base contract
 
-Phalcom requires repeated `next` after `None` to remain `None`. Therefore every adapter is intrinsically fused. No public `fuse` method is needed, and early-terminating adapters retain a terminal state when necessary.
+Telos requires repeated `next` after `None` to remain `None`. Therefore every adapter is intrinsically fused. No public `fuse` method is needed, and early-terminating adapters retain a terminal state when necessary.
 
 `P5-SURFACE-17` — Sticky exhaustion is universal and cannot be weakened by a default adapter.
 
@@ -1285,7 +1285,7 @@ Pass 3 expands the retirement ledger beyond `for` and library classes.
 
 | Legacy surface | Current owner/use | P5 disposition |
 |---|---|---|
-| `Iterable.iterate(cursor)` | `collections/iterable.ph` + subclasses | replace with `iterator`/stateful iterator; delete |
+| `Iterable.iterate(cursor)` | `collections/iterable.telos` + subclasses | replace with `iterator`/stateful iterator; delete |
 | `iteratorValue(cursor)` | collections/views/adapters | replace with `next`; delete |
 | `None` cursor sentinel | compiler/library | delete from iteration protocol |
 | `$for_cursor*` locals | compiler loops | replace by iterator + Option-result locals |
@@ -1365,9 +1365,9 @@ The final naming contract is closed:
 
 `P5-NAME-03` — No same-scope ambiguity between legacy classes and canonical traits survives the cutover.
 
-`P5-NAME-04` — Preserve the P4 trait declaration identities/module provenance when mechanically possible; `iterator_laws.ph` may remain the declaration module if changing its path would create unnecessary identity churn.
+`P5-NAME-04` — Preserve the P4 trait declaration identities/module provenance when mechanically possible; `iterator_laws.telos` may remain the declaration module if changing its path would create unnecessary identity churn.
 
-`P5-NAME-05` — `collections/package.ph` exposure must stop presenting the legacy class module as a competing public authority once its migration consumers are gone.
+`P5-NAME-05` — `collections/.telos` exposure must stop presenting the legacy class module as a competing public authority once its migration consumers are gone.
 
 `P5-NAME-06` — Current guides, docs, examples, source-index/LSP help, and tests use the final trait meaning in the same completion sequence.
 
@@ -1379,7 +1379,7 @@ The implementation plan should stage name retirement only after semantic/compile
 
 `P5-DOC-01` — New iterator classes document public abstraction and lifecycle, not LANG005 task history.
 
-`P5-DOC-02` — Comments must describe Phalcom semantics, not Rust implementation details unless those details are part of the public contract.
+`P5-DOC-02` — Comments must describe Telos semantics, not Rust implementation details unless those details are part of the public contract.
 
 `P5-DOC-03` — Remove stale cursor-oriented comments from migrated production source.
 
@@ -1393,7 +1393,7 @@ The implementation plan should stage name retirement only after semantic/compile
 
 # 27. External reference research and ergonomic benchmark — final
 
-Passes 2 and 3 used current official Rust documentation as an architecture benchmark, not as normative Phalcom authority.
+Passes 2 and 3 used current official Rust documentation as an architecture benchmark, not as normative Telos authority.
 
 As checked against Rust 1.98.1 documentation (2026-09-01):
 
@@ -1403,7 +1403,7 @@ Iterator required methods:          next
 current documented methods:         76 total
 ```
 
-The module documentation explicitly describes the broader API as default methods built on `next`. This strongly validates the requested Phalcom goal: **tiny implementation burden, broad derived surface**.
+The module documentation explicitly describes the broader API as default methods built on `next`. This strongly validates the requested Telos goal: **tiny implementation burden, broad derived surface**.
 
 The useful transfers are:
 
@@ -1414,19 +1414,19 @@ The useful transfers are:
 
 The non-transfers are equally important:
 
-| Rust concept | Phalcom decision |
+| Rust concept | Telos decision |
 |---|---|
-| base Iterator may resume after `None` | Phalcom sticky exhaustion is mandatory |
-| ownership/moves often prevent upstream aliases | Phalcom aliases share iterator state |
+| base Iterator may resume after `None` | Telos sticky exhaustion is mandatory |
+| ownership/moves often prevent upstream aliases | Telos aliases share iterator state |
 | `enumerate` | use existing `indexed` / `at` vocabulary |
-| `zip` truncates to shortest | Phalcom zip is strict and raises mismatch |
-| `fuse` | unnecessary because all Phalcom iterators are fused by contract |
+| `zip` truncates to shortest | Telos zip is strict and raises mismatch |
+| `fuse` | unnecessary because all Telos iterators are fused by contract |
 | `by_ref`, `copied`, `cloned` | ownership/reference-specific; do not copy |
 | `collect` / `FromIterator` | defer until collection-construction capability is designed |
 | `rev` | requires a separate double-ended capability |
 | `step_by` | belongs with Progression/step semantics |
 
-The most important pass-3 refinement is also Rust-like: `IntoIterator` does not need to own all `Iterator` algorithms. Likewise Phalcom's `Iterable` should remain a small traversal-factory contract rather than becoming a second giant algorithm trait with selector conflicts.
+The most important pass-3 refinement is also Rust-like: `IntoIterator` does not need to own all `Iterator` algorithms. Likewise Telos's `Iterable` should remain a small traversal-factory contract rather than becoming a second giant algorithm trait with selector conflicts.
 
 References consulted:
 
@@ -1436,7 +1436,7 @@ https://doc.rust-lang.org/std/iter/trait.Iterator.html
 https://doc.rust-lang.org/std/iter/trait.IntoIterator.html
 ```
 
-Rust is evidence that the architecture scales; Phalcom's own trait/evidence/selector semantics remain authoritative.
+Rust is evidence that the architecture scales; Telos's own trait/evidence/selector semantics remain authoritative.
 
 ---
 

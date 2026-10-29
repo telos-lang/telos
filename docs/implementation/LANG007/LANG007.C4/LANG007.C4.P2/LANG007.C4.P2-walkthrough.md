@@ -47,9 +47,9 @@ pre-existing adjacent work as uncommitted modifications and untracked files.
 - Census of stale `type X = ...` result-before-generics syntax: 0 occurrences.
 - Plan initialized to IN_PROGRESS.
 
-### T1 — Shared static domain model (phalcom-semantic/src/static_domain.rs)
+### T1 — Shared static domain model (telos-semantic/src/static_domain.rs)
 
-New file `phalcom-semantic/src/static_domain.rs` introduces:
+New file `telos-semantic/src/static_domain.rs` introduces:
 
 ```rust
 pub enum StaticValueDomain {
@@ -62,23 +62,23 @@ pub fn resolve_static_domain(store, declarations, resolver, site, syntax, diagno
 pub fn validate_proper_type(store, declarations, resolver, site, ann, diagnostics) -> TypeFormationOutcome<TypeId>
 ```
 
-Adapter methods added to `TypeMemberDomain` in `phalcom-semantic/src/types/type_member.rs`.
+Adapter methods added to `TypeMemberDomain` in `telos-semantic/src/types/type_member.rs`.
 
 AST carrier:
 
 ```rust
-// phalcom-ast/src/ast.rs
+// telos-ast/src/ast.rs
 pub enum StaticDomainSyntax {
     ProperType,
     Named(TypeAnnotation),
 }
 ```
 
-Focused test suite: `phalcom-semantic/tests/semantic/foundations/static_domains.rs` — **6/6 passed**.
+Focused test suite: `telos-semantic/tests/semantic/foundations/static_domains.rs` — **6/6 passed**.
 
 ### T2 — Generalized type-definition AST/grammar
 
-Changed `phalcom-ast/src/ast.rs`:
+Changed `telos-ast/src/ast.rs`:
 
 ```rust
 // Renamed: TypeDefinition -> TypeDefinitionDef
@@ -90,32 +90,32 @@ Changed `phalcom-ast/src/ast.rs`:
 // Added: GenericArgumentSyntax::Value(Expr)
 ```
 
-Parser in `phalcom-ast/src/parser.rs`: `type Name<P: Domain>: Result = body` grammar,
+Parser in `telos-ast/src/parser.rs`: `type Name<P: Domain>: Result = body` grammar,
 falling back to `type Name = body` for legacy aliases.
 
 All downstream match consumers updated across:
-- `phalcom-semantic/src/checker/body.rs`
-- `phalcom-semantic/src/checker/flow/graph.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/src/types/type_member.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-core/src/compiler/attributes.rs`
-- `phalcom-core/src/compiler/lib/mod.rs`
-- `phalcom-core/src/compiler/lib/product_opt.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-lsp/src/completion.rs`
-- `phalcom-lsp/src/semantic_tokens.rs`
-- `phalcom-modules/src/interface.rs`
-- `phalcom-semantic/tests/semantic/adts/exact_cases.rs`
-- `phalcom-semantic/tests/semantic/incremental/t12_6.rs`
+- `telos-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/flow/graph.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/src/types/type_member.rs`
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-core/src/compiler/attributes.rs`
+- `telos-core/src/compiler/lib/mod.rs`
+- `telos-core/src/compiler/lib/product_opt.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-lsp/src/completion.rs`
+- `telos-lsp/src/semantic_tokens.rs`
+- `telos-modules/src/interface.rs`
+- `telos-semantic/tests/semantic/adts/exact_cases.rs`
+- `telos-semantic/tests/semantic/incremental/t12_6.rs`
 
 Focused test suite: **288/288 AST tests passed**.
 
 ### T3 — StaticDefinition signatures/products + alias projection
 
-New file `phalcom-semantic/src/static_definition.rs`:
+New file `telos-semantic/src/static_definition.rs`:
 
 ```rust
 pub struct StaticParameter {
@@ -166,46 +166,46 @@ Key decisions made:
 - `TypeAliasInfo` is projected only when: result domain is `Kind(...)`, body is `TypeForm`, and all parameters are kinded.
 - For type lambda bodies, `alias_info.kind` stores the full constructor arrow kind (for C3 alias normalization), while the domain check compares `expected_kind` against `lambda.result_kind`.
 
-Updated `phalcom-semantic/src/db/key.rs`:
+Updated `telos-semantic/src/db/key.rs`:
 ```rust
 QueryKey::StaticDefinition(DeclarationId)
 ```
 
-Updated `phalcom-semantic/src/db/product.rs`:
+Updated `telos-semantic/src/db/product.rs`:
 ```rust
 SemanticProduct::StaticDefinition(Arc<StaticDefinitionProduct>)
 fn as_static_definition(&self) -> Option<&Arc<StaticDefinitionProduct>>
 ```
 
-Updated `phalcom-semantic/src/db/fingerprint.rs`:
+Updated `telos-semantic/src/db/fingerprint.rs`:
 - `static_definition_input_fingerprint`
 - `static_definition_product_fingerprint`
 
-Updated `phalcom-semantic/src/db/query.rs`:
+Updated `telos-semantic/src/db/query.rs`:
 - `query_static_definition(db, product)`
 
-Updated `phalcom-semantic/src/db/mod.rs` + `phalcom-semantic/src/session.rs`:
+Updated `telos-semantic/src/db/mod.rs` + `telos-semantic/src/session.rs`:
 - `query_key_module` and `query_key_module_for_worklist` route `StaticDefinition` keys.
 
-Updated `phalcom-semantic/src/snapshot.rs`:
+Updated `telos-semantic/src/snapshot.rs`:
 - `pub static_definitions: Arc<StaticDefinitionTable>` field
 - `with_static_definitions(...)` builder method
 - `static_definitions()` / `static_definition(...)` accessors
 
-Updated `phalcom-semantic/src/session.rs`:
+Updated `telos-semantic/src/session.rs`:
 - `recompute_structural_shards` tracks `static_definitions_table`
 - Alias resolution loop replaced with unified `resolve_static_definition` + `query_static_definition`; projects to `type_aliases` when `alias_info` is present
 - Snapshot receives `with_static_definitions(static_definitions_table)`
 
-Updated `phalcom-semantic/src/lib.rs`: re-exports `static_definition` module.
+Updated `telos-semantic/src/lib.rs`: re-exports `static_definition` module.
 
 Focused test suites:
-- `phalcom-semantic/tests/semantic/foundations/static_definitions.rs` — **5/5 passed**
-- `phalcom-semantic/tests/semantic/foundations/static_domains.rs` (regression) — **6/6 passed**
-- `phalcom-semantic/tests/semantic/foundations/type_annotations.rs` (regression) — **61/61 passed**
-- `phalcom-semantic/tests/semantic/incremental::db` (regression) — **14/14 passed**
-- `cargo check -p phalcom-semantic` — clean (0 errors)
-- `cargo check -p phalcom-core` — clean (0 errors)
+- `telos-semantic/tests/semantic/foundations/static_definitions.rs` — **5/5 passed**
+- `telos-semantic/tests/semantic/foundations/static_domains.rs` (regression) — **6/6 passed**
+- `telos-semantic/tests/semantic/foundations/type_annotations.rs` (regression) — **61/61 passed**
+- `telos-semantic/tests/semantic/incremental::db` (regression) — **14/14 passed**
+- `cargo check -p telos-semantic` — clean (0 errors)
+- `cargo check -p telos-core` — clean (0 errors)
 
 ---
 
@@ -213,25 +213,25 @@ Focused test suites:
 
 | Component | Change |
 |---|---|
-| `phalcom-ast/src/ast.rs` | `TypeDefinitionDef`, `StaticParameterSyntax`, `StaticDefinitionBody`, `GenericArgumentSyntax::Value`, `StaticDomainSyntax` |
-| `phalcom-ast/src/parser.rs` | `type Name<P: Domain>: Result = body` grammar |
-| `phalcom-semantic/src/static_domain.rs` | **NEW** — `StaticValueDomain`, `resolve_static_domain`, `validate_proper_type` |
-| `phalcom-semantic/src/static_definition.rs` | **NEW** — `StaticParameter`, `StaticDefinitionSignature`, `StaticDefinition`, `StaticDefinitionTable`, `resolve_static_definition` |
-| `phalcom-semantic/src/db/{key,product,query,fingerprint,mod}.rs` | `QueryKey::StaticDefinition`, `SemanticProduct::StaticDefinition` and routing |
-| `phalcom-semantic/src/snapshot.rs` | `static_definitions` field + builder/accessor |
-| `phalcom-semantic/src/session.rs` | Unified alias/static-definition resolution loop |
-| `phalcom-semantic/src/types/{annotation,type_member}.rs` | AST adapters, domain adapters |
-| `phalcom-semantic/src/lib.rs` | Module exports |
-| `phalcom-semantic/src/checker/{body,flow/graph}.rs` | Downstream match updates for new AST |
-| `phalcom-semantic/src/source_index/{builder,occurrence}.rs` | Downstream match updates |
-| `phalcom-semantic/src/semantic_shard.rs` | Downstream match updates |
-| `phalcom-core/src/{compiler/attributes,compiler/lib/{mod,product_opt},modules/semantic_lowering}.rs` | Downstream match updates |
-| `phalcom-lsp/src/{completion,semantic_tokens}.rs` | Downstream match updates |
-| `phalcom-modules/src/interface.rs` | Downstream match updates |
-| `phalcom-semantic/tests/semantic/foundations/{static_domains,static_definitions}.rs` | **NEW** test suites |
-| `phalcom-semantic/src/static_value/{mod,store}.rs` | **NEW** snapshot-safe primitive static-value arena |
-| `phalcom-semantic/src/types/store.rs` | read-only canonical nominal type lookup for domain reporting |
-| `phalcom-semantic/tests/semantic/foundations/static_values.rs` | **NEW** primitive value, equality/hash, type-bridge, and lineage tests |
+| `telos-ast/src/ast.rs` | `TypeDefinitionDef`, `StaticParameterSyntax`, `StaticDefinitionBody`, `GenericArgumentSyntax::Value`, `StaticDomainSyntax` |
+| `telos-ast/src/parser.rs` | `type Name<P: Domain>: Result = body` grammar |
+| `telos-semantic/src/static_domain.rs` | **NEW** — `StaticValueDomain`, `resolve_static_domain`, `validate_proper_type` |
+| `telos-semantic/src/static_definition.rs` | **NEW** — `StaticParameter`, `StaticDefinitionSignature`, `StaticDefinition`, `StaticDefinitionTable`, `resolve_static_definition` |
+| `telos-semantic/src/db/{key,product,query,fingerprint,mod}.rs` | `QueryKey::StaticDefinition`, `SemanticProduct::StaticDefinition` and routing |
+| `telos-semantic/src/snapshot.rs` | `static_definitions` field + builder/accessor |
+| `telos-semantic/src/session.rs` | Unified alias/static-definition resolution loop |
+| `telos-semantic/src/types/{annotation,type_member}.rs` | AST adapters, domain adapters |
+| `telos-semantic/src/lib.rs` | Module exports |
+| `telos-semantic/src/checker/{body,flow/graph}.rs` | Downstream match updates for new AST |
+| `telos-semantic/src/source_index/{builder,occurrence}.rs` | Downstream match updates |
+| `telos-semantic/src/semantic_shard.rs` | Downstream match updates |
+| `telos-core/src/{compiler/attributes,compiler/lib/{mod,product_opt},modules/semantic_lowering}.rs` | Downstream match updates |
+| `telos-lsp/src/{completion,semantic_tokens}.rs` | Downstream match updates |
+| `telos-modules/src/interface.rs` | Downstream match updates |
+| `telos-semantic/tests/semantic/foundations/{static_domains,static_definitions}.rs` | **NEW** test suites |
+| `telos-semantic/src/static_value/{mod,store}.rs` | **NEW** snapshot-safe primitive static-value arena |
+| `telos-semantic/src/types/store.rs` | read-only canonical nominal type lookup for domain reporting |
+| `telos-semantic/tests/semantic/foundations/static_values.rs` | **NEW** primitive value, equality/hash, type-bridge, and lineage tests |
 
 ---
 
@@ -274,7 +274,7 @@ domain lookup uses that paired TypeStore to report canonical built-in type IDs
 and C3 kinds.
 
 Focused gate:
-`RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::static_values -- --nocapture`
+`RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::static_values -- --nocapture`
 selected one test and passed.
 
 ### T5 — Immutable structural StaticValues and type projection
@@ -294,7 +294,7 @@ stored canonical Data/Variant result types. Value result checking delegates to
 the existing assignability relation.
 
 Focused gate:
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_structural -- --nocapture`
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_structural -- --nocapture`
 selected one test and passed. It covers tuple ordering, record key-order
 canonicalization and duplicate rejection, shared DAGs, foreign-child rejection,
 canonical data component mapping, same-name exact variants, wrong arity,
@@ -317,22 +317,22 @@ fact. This crate-private projection preserves the exact target selected by
 direct or reflected dispatch and awaits trusted static-body integration.
 
 Focused gate:
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_intrinsics -- --nocapture`
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_intrinsics -- --nocapture`
 selected one test and passed. It covers canonical operation membership,
 same-spelling user identity rejection, and another canonical native identity
 rejection. The focused unit test
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic static_intrinsic::tests::ready_analysis_projection_keeps_exact_callable_and_skips_invalid_sites -- --nocapture`
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic static_intrinsic::tests::ready_analysis_projection_keeps_exact_callable_and_skips_invalid_sites -- --nocapture`
 also passed 1/1, covering exact target retention and invalid-expression
 suppression. Expression analysis additionally records the exact `BindingId`
 selected by local variable reads, synchronizes it into published products, and
 includes it in callable body product fingerprints. The focused
 `foundations::binding_init::read_after_assignment_is_proven` regression passed
-1/1 with an assertion for that exact identity; `cargo check -p phalcom-semantic`
+1/1 with an assertion for that exact identity; `cargo check -p telos-semantic`
 completed. The focused incremental fingerprint regression also passed 1/1,
 including a changed-binding identity discriminator.
 
 The standalone `analyze_static_body` helper was added at
-`phalcom-semantic/src/checker/static_body.rs`. It reuses ordinary expression
+`telos-semantic/src/checker/static_body.rs`. It reuses ordinary expression
 and executable-region checking; binds value-domain parameters with ordinary
 binding contracts; checks Kind and ValueType results with existing semantic
 interfaces; marks disallowed outer reads invalid by exact `BindingId`; and
@@ -348,7 +348,7 @@ was still in progress. Its completed implementation and focused evidence are
 recorded in the T6 execution update below.
 
 After consultation, added `ModuleStaticBindingIndex` in
-`phalcom-semantic/src/module_bindings.rs` and published it on
+`telos-semantic/src/module_bindings.rs` and published it on
 `SemanticSnapshot`. It is assembled from the final ordinary `<main>` analysis
 and top-level binding declarations. Its `SymbolId` keys map to the owning main
 callable, exact source `BindingId`, checked `BindingState`, and a phase category
@@ -448,10 +448,10 @@ Completed T6's ordinary-checker body analysis and publication path:
 Focused evidence:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic — passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib checker::static_body::tests -- --nocapture — 4 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_ -- --nocapture — 19 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic — passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib checker::static_body::tests -- --nocapture — 4 passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_ -- --nocapture — 19 passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
 ```
 
 The first session regression exposed a blocked body query for canonical
@@ -465,7 +465,7 @@ later gates.
 
 ## T7 execution update — evaluator foundation slice
 
-Added `phalcom-semantic/src/static_eval/` with an explicit work queue,
+Added `telos-semantic/src/static_eval/` with an explicit work queue,
 checker-backed parameter and local reads, ordered expression blocks, lazy
 `if`/`and`/`or`, primitive literals including canonical Symbol spellings,
 exact-authorized integer addition, and positional Tuple/bare-label Record
@@ -482,7 +482,7 @@ selector passed 3 tests, including exact-authorized integer addition
 untaken, and positional Tuple/bare-label Record construction.
 The same integration reduces a mutable local after assignment to its new
 checked value.
-`cargo check -p phalcom-semantic` also completed. This is focused
+`cargo check -p telos-semantic` also completed. This is focused
 evidence for the initial evaluator slice, not T7 completion. At that point,
 SymbolPattern values, static applications, recursion outcomes, Data/Variant
 construction, diagnostic traces, and remaining execution budgets were still
@@ -514,7 +514,7 @@ the stored application product. The explicit-frame evaluator now consumes it.
 Focused regression attempt (2026-10-04):
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture — FAILED
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture — FAILED
 ```
 
 Adding `type Literal: Int = 3` and `type Applied: Int = Literal<>` to the
@@ -564,7 +564,7 @@ advance to T8 until T7 acceptance is complete.
 The final focused command passed:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture
 3 passed, 0 failed
 ```
 
@@ -579,12 +579,12 @@ quota, so the plan's optional quota test is not enabled. T7 is
 IMPLEMENTED / FOCUSED_TESTED; this does not complete P2. T8 is next.
 
 
-### T8 — Closed Static Constant Pipeline (`phalcom-semantic/src/static_constant.rs`)
+### T8 — Closed Static Constant Pipeline (`telos-semantic/src/static_constant.rs`)
 
 Landed the complete static constant pipeline:
 - **Canonical identity**: `StaticConstantId(pub SymbolId)` wraps the module symbol identity.
 - **Retained syntax location**: `ModuleBindingFact` retains `declaration_range` and `initializer_range`. `find_constant_declaration` extracts the exact constant declaration from parsed module syntax by span and symbol name.
-- **Ordinary checker analysis**: `analyze_static_constant_initializer` in `phalcom-semantic/src/checker/static_body.rs` uses the shared ordinary checker in static-body context. Module const bindings are exposed as readable static values; outer runtime `let`/`let mut` accesses are rejected with `DiagnosticCode::TypeOnlyRuntimeValue`.
+- **Ordinary checker analysis**: `analyze_static_constant_initializer` in `telos-semantic/src/checker/static_body.rs` uses the shared ordinary checker in static-body context. Module const bindings are exposed as readable static values; outer runtime `let`/`let mut` accesses are rejected with `DiagnosticCode::TypeOnlyRuntimeValue`.
 - **Dependency isolation**: A constant depends on `SemanticDependency::StaticConstant` for constants it reads, deliberately filtering out `SemanticDependency::ModuleStaticBindings(module)` to ensure same-module isolation.
 - **SCC Cycle Detection & Topological Evaluation**: Tarjan SCC algorithm partitions module constants into components. Trivial acyclic components evaluate topologically; nontrivial components or self-referential nodes publish `StaticEvalOutcome::Recursive` and emit `DiagnosticCode::StaticConstantCycle`.
 - **Content-recursive fingerprinting**: `static_constant_product_fingerprint` hashes the evaluated static value recursively (`store.content_fingerprint`), propagating transitive updates without spurious cache hits.
@@ -592,9 +592,9 @@ Landed the complete static constant pipeline:
 
 ### T9 — Materialization Descriptors & Compiler M2 Primitive Vertical
 
-- **Materialization Descriptors**: New file `phalcom-semantic/src/materialization.rs` defines `MaterializationDescriptor`, `MaterializationCapability`, `DeferredStructuralKind`, and pure conversion `from_static_value`. Re-exported in `phalcom_semantic`.
-- **StaticConstantLoweringSpec**: Added lowering spec and projection to `phalcom-core/src/modules/semantic_lowering.rs`.
-- **Direct Constant Pool Loads**: Updated `Expr::Var` in `phalcom-core/src/compiler/lib/expr.rs` to materialize `Unit`, `Bool`, `SmallInt`, `LargeInt`, `Float` (exact bits), `String`, and `Symbol` as direct constant-pool loads.
+- **Materialization Descriptors**: New file `telos-semantic/src/materialization.rs` defines `MaterializationDescriptor`, `MaterializationCapability`, `DeferredStructuralKind`, and pure conversion `from_static_value`. Re-exported in `telos_semantic`.
+- **StaticConstantLoweringSpec**: Added lowering spec and projection to `telos-core/src/modules/semantic_lowering.rs`.
+- **Direct Constant Pool Loads**: Updated `Expr::Var` in `telos-core/src/compiler/lib/expr.rs` to materialize `Unit`, `Bool`, `SmallInt`, `LargeInt`, `Float` (exact bits), `String`, and `Symbol` as direct constant-pool loads.
 - **Zero Runtime Overhead**: No `DefineGlobal` or runtime local slots are allocated for `const` bindings; initializers are never re-evaluated at runtime.
 - **Structural Safety**: Runtime reads of structural static constants (tuples, records, data, variants) return `CompilerError::StaticConstStructuralDeferred(name)`.
 - **GC Rooting**: Verified that heap `LargeInt` values stored in chunk constants survive GC collection before execution.
@@ -602,7 +602,7 @@ Landed the complete static constant pipeline:
 
 ### G1 — End-to-End VM Execution Gate
 
-- Ran combined `cargo test -p phalcom-core --test core static_const`.
+- Ran combined `cargo test -p telos-core --test core static_const`.
 - Result: **16 passed; 0 failed** (9 execution tests + 7 compiler tests).
 - Verified complete end-to-end VM execution for all supported primitive static constants and fail-closed deferred error for structural constants.
 
@@ -612,19 +612,19 @@ Landed the complete static constant pipeline:
 - Same-module constant isolation verified: modifying constant A does not invalidate independent constant B in the same module.
 - Transitive invalidation: modifying a depended-upon constant invalidates downstream dependents even when the result type remains identical.
 - Safe cycle termination: cyclic queries terminate deterministically with `DiagnosticCode::StaticConstantCycle` without stack overflow or corrupted cache.
-- Result: 9/9 tests pass in `phalcom-semantic/tests/semantic/foundations/static_constants.rs`.
+- Result: 9/9 tests pass in `telos-semantic/tests/semantic/foundations/static_constants.rs`.
 
 ### G2 — C1–C3 Compatibility Gate
 
 - Ran regression test suites:
-  - `cargo test -p phalcom-semantic --test semantic type_alias`: 2 passed; 0 failed.
-  - `cargo test -p phalcom-semantic --test semantic adts`: 318 passed; 0 failed; 28 ignored.
-  - `cargo test -p phalcom-core --test core language::algebraic_data`: 45 passed; 0 failed; 19 ignored.
+  - `cargo test -p telos-semantic --test semantic type_alias`: 2 passed; 0 failed.
+  - `cargo test -p telos-semantic --test semantic adts`: 318 passed; 0 failed; 28 ignored.
+  - `cargo test -p telos-core --test core language::algebraic_data`: 45 passed; 0 failed; 19 ignored.
 - Result: **365 passed, 0 regressions** across all C1–C3 type alias, static definition, and algebraic data capabilities.
 
 ### G3 — Affected Crates Check
 
-- Ran `cargo check -p phalcom-semantic -p phalcom-core`.
+- Ran `cargo check -p telos-semantic -p telos-core`.
 - Result: **0 errors**, all affected crates compile cleanly.
 
 ### T11 — Plan Closure & Records
@@ -638,13 +638,13 @@ Landed the complete static constant pipeline:
 
 | Gate / Suite | Command | Result |
 |---|---|---|
-| T8 Static Constants | `cargo test -p phalcom-semantic --test semantic static_constants` | 9 passed; 0 failed |
-| T9 Core Execution | `cargo test -p phalcom-core --test core execution_static_const` | 9 passed; 0 failed |
-| T9 Core Compiler | `cargo test -p phalcom-core --test core compiler_static_const` | 7 passed; 0 failed |
-| G1 VM Execution Gate | `cargo test -p phalcom-core --test core static_const` | 16 passed; 0 failed |
-| T10 Incremental | `cargo test -p phalcom-semantic --test semantic static_constants` | 9 passed; 0 failed |
-| G2 C1-C3 Compatibility | `cargo test -p phalcom-semantic --test semantic type_alias` | 2 passed; 0 failed |
-| G2 C1-C3 ADTs | `cargo test -p phalcom-semantic --test semantic adts` | 318 passed; 0 failed |
-| G2 C1-C3 Core ADTs | `cargo test -p phalcom-core --test core language::algebraic_data` | 45 passed; 0 failed |
-| G3 Crate Check | `cargo check -p phalcom-semantic -p phalcom-core` | 0 errors |
+| T8 Static Constants | `cargo test -p telos-semantic --test semantic static_constants` | 9 passed; 0 failed |
+| T9 Core Execution | `cargo test -p telos-core --test core execution_static_const` | 9 passed; 0 failed |
+| T9 Core Compiler | `cargo test -p telos-core --test core compiler_static_const` | 7 passed; 0 failed |
+| G1 VM Execution Gate | `cargo test -p telos-core --test core static_const` | 16 passed; 0 failed |
+| T10 Incremental | `cargo test -p telos-semantic --test semantic static_constants` | 9 passed; 0 failed |
+| G2 C1-C3 Compatibility | `cargo test -p telos-semantic --test semantic type_alias` | 2 passed; 0 failed |
+| G2 C1-C3 ADTs | `cargo test -p telos-semantic --test semantic adts` | 318 passed; 0 failed |
+| G2 C1-C3 Core ADTs | `cargo test -p telos-core --test core language::algebraic_data` | 45 passed; 0 failed |
+| G3 Crate Check | `cargo check -p telos-semantic -p telos-core` | 0 errors |
 

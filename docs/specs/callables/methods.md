@@ -74,7 +74,7 @@ An unbound Method cannot be invoked through ordinary Function application becaus
 
 The supported receiver-supplying operations are:
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 method.bind(receiver)
 ```
@@ -87,7 +87,7 @@ Neither operation redispatches the Method selector to choose a different entry M
 
 ## Exact invocation
 
-```phalcom
+```telos
 method.invokeOn(receiver, ***arguments)
 ```
 
@@ -95,7 +95,7 @@ executes `method` itself.
 
 It does not mean:
 
-```phalcom
+```telos
 receiver.perform(method.selector, ***arguments)
 ```
 
@@ -179,7 +179,7 @@ This rule is required for predictable `super` and visibility semantics under ref
 
 ## Binding
 
-```phalcom
+```telos
 const bound = method.bind(receiver)
 ```
 
@@ -230,7 +230,7 @@ Where reflection exposes implementation kind, it must not change invocation sema
 
 A Method may expose reflective properties such as:
 
-```phalcom
+```telos
 method.selector
 method.holder
 method.isNative

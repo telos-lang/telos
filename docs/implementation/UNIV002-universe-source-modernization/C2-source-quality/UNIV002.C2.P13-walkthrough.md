@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added two documentation lines immediately above `State.run` in
-`packages/universe/src/functional/state.ph`:
+`packages/universe/src/functional/state.telos`:
 
 ```telos
 /// Runs this transition with the supplied initial state.
@@ -38,7 +38,7 @@ successor state. No effect, rollback, or mutation guarantee was added.
 - No tests were run because no executable source changed.
 - Independent inventory reconciliation confirmed 174 source paths with no
   additions or removals. Sixteen current source hashes differ from MOD1; the
-  `functional/state.ph` hash is recorded in `INVENTORY.md`.
+  `functional/state.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

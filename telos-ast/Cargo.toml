@@ -1,0 +1,25 @@
+[package]
+name = "telos-ast"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+thiserror = "2.0.12"
+telos-common = { path = "../telos-common" }
+
+[dev-dependencies]
+insta = "1"
+telos-type-meta = { path = "../telos-type-meta" }
+
+[[bin]]
+name = "c4_migrate"
+path = "src/bin/c4_migrate.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "trait_syntax"
+path = "tests/trait_syntax.rs"

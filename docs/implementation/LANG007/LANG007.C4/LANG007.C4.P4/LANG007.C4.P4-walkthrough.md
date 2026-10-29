@@ -67,10 +67,10 @@ static-constant demand driver, checker context/readiness handling, query
 dependency publication support, and session owner integration. Focus areas for
 the continuation are:
 
-- `phalcom-semantic/src/static_constant_demand.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/static_constant_demand.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/session.rs`
 
 The projection-aware static-definition query helper exists, but the current
 session does not mark computed-key aliases deferred or route exact
@@ -88,7 +88,7 @@ slices:
 - `foundations::type_members`: 11/11 for the type-member integration slice.
 - `integration::static_definition_bodies`: 5/5 for the earlier static-constant
   owner slice.
-- `cargo check -p phalcom-semantic`: passed for the owner-dispatch production
+- `cargo check -p telos-semantic`: passed for the owner-dispatch production
   changes.
 - A `--lib` probe for the exact deferred-static-definition resolver was run in
   an earlier slice; later checkpoint evidence records the exact type-member
@@ -96,7 +96,7 @@ slices:
   inference test code prevented that library test target from compiling.
 
 For the current committed state, `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check
--p phalcom-semantic` and the filtered exact deferred-static-definition library
+-p telos-semantic` and the filtered exact deferred-static-definition library
 test passed; `git diff --check` passed. These checks do not prove alias demand
 routing, fresh-context retry, no-partial-publication, transitive mixed-cycle
 unwinding, or T7.0E. No compilation or test command was run for this

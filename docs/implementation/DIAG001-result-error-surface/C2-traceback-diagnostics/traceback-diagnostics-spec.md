@@ -70,7 +70,7 @@ diagnostics::caret ──────── every snippet: traceback innermost f
                             syntax, compile, contract diagnostics
 ```
 
-Modules (all in `phalcom-core`, all fully rustdoc'd per
+Modules (all in `telos-core`, all fully rustdoc'd per
 `docs/rust-documentation-guidelines.md`):
 
 - `src/vm/walk.rs` — `StackWalk<'vm>`, `FrameView`, logical-frame expansion. **The primitive.**
@@ -189,7 +189,7 @@ Alignment rules (README §4.2, made concrete):
   `…` elision in the middle of the underline.
 - **Multi-line spans** (README §4.4, ruled): v1 **anchors to the start line** and appends the
   extent to the label — `╰── string literal opened here (spans 4 lines)`. Bracketing the whole
-  region is a v2 upgrade the `Label` type does not preclude. Reachable today: Phalcom strings
+  region is a v2 upgrade the `Label` type does not preclude. Reachable today: Telos strings
   permit literal newlines.
 
 `print_line_information`'s known off-by-one behaviors (0-based column in the header, caret
@@ -203,8 +203,8 @@ misplacement on multi-line spans — visible in the §verification empirical out
 - **The exit-code table is the one that already exists** at `interpret.rs:22-30`
   (BSD `sysexits`): 0 success · 1 generic · 64 usage · 65 compile error (incl. syntax) ·
   66 no input · 70 runtime error · 74 I/O error. `cmd_run` currently exits 1 for everything —
-  it adopts this table (§7). Exit 101 is documented as "the VM itself panicked — a Phalcom bug,
-  please report", and no Phalcom-authored path may produce it deliberately.
+  it adopts this table (§7). Exit 101 is documented as "the VM itself panicked — a Telos bug,
+  please report", and no Telos-authored path may produce it deliberately.
 
 ---
 
@@ -246,13 +246,13 @@ expands), `help:` only when §9 clears its threshold.
 
 ```
 Traceback (most recent call last):
-  shop.ph:7   in <main>
+  shop.telos:7   in <main>
       cart.total
   [2 core frames elided — pass --trace-core to expand]
-  shop.ph:3   in <block in Cart.sum(_)>
+  shop.telos:3   in <block in Cart.sum(_)>
 
   × 1 does not understand 'negatd'
-   ╭─[shop.ph:3:48]
+   ╭─[shop.telos:3:48]
  3 │   sum(items) { items.fold(0) { acc, it => acc + it.negatd } }
    ·                                                    ───┬──
    ·                                                       ╰── Number has no method 'negatd'
@@ -278,7 +278,7 @@ Traceback (most recent call last):
 ### 5.3 Chains
 
 Fiber boundary (catalog §2): each side a complete traceback, joined by
-`⤷ raised inside fiber #3, spawned at job.ph:1` (chain role, magenta). `Error#cause` chains use
+`⤷ raised inside fiber #3, spawned at job.telos:1` (chain role, magenta). `Error#cause` chains use
 the same grammar with `⤷ caused by:`. Only the innermost side carries the caret block and
 message; per PDR-0010 §1 the fiber link is a rendered frame-record annotation, **not** a second
 reachable chain.
@@ -288,13 +288,13 @@ reachable chain.
 An uncaught error under `--trace-format=json` emits **one line** on stderr:
 
 ```json
-{"ev":"traceback","error":{"message":"1 does not understand 'negatd'","kind":"doesNotUnderstand"},"frames":[{"module":"shop","file":"shop.ph","line":7,"name":"<main>","core":false,"fiber":1},…]}
+{"ev":"traceback","error":{"message":"1 does not understand 'negatd'","kind":"doesNotUnderstand"},"frames":[{"module":"shop","file":"shop.telos","line":7,"name":"<main>","core":false,"fiber":1},…]}
 ```
 
 Frames in the same oldest-first order. This is the fixture contract (§11); the human layout is
 explicitly unstable.
 
-### 5.5 Native frames — errors with no `.ph` frame to point at
+### 5.5 Native frames — errors with no `.telos` frame to point at
 
 A primitive never pushes a `CallFrame`, so today an error raised *inside* the floor (arity/type
 guards in `primitive/*.rs`) renders as if the caller itself failed, with no mention of the
@@ -307,21 +307,21 @@ native selector. Two-part fix:
    `  [native]    in List.fold(_,_)` — rendered with the `identifier` role, no source echo, and
    never elided as a core frame (it is the failure site).
 2. **`@native` anchors.** `@native` is implemented (`attributes.rs:663-702`,
-   `decorators/native.md`): a dropped `.ph` member marking where the Rust implementation is
+   `decorators/native.md`): a dropped `.telos` member marking where the Rust implementation is
    anchored for tooling. When the anchor registry exists (native.md's recorded follow-up — the
    anchors⊆bindings invariant test builds it as a byproduct), the native frame line upgrades to
-   `  [native]    in List.fold(_,_)   anchored at core.ph:212` and `--trace-core` echoes the
-   anchor's `.ph` body under it, exactly like a real frame. The renderer consumes the registry
+   `  [native]    in List.fold(_,_)   anchored at core.telos:212` and `--trace-core` echoes the
+   anchor's `.telos` body under it, exactly like a real frame. The renderer consumes the registry
    through one `fn anchor_of(selector, class) -> Option<(Symbol, SourceRange)>` seam and renders
    the bare form when it returns `None` — so U-TRACE does not block on the registry unit.
 
 This is the "@native for dev experience" payoff: the user sees *which* floor method failed and
-can jump to readable `.ph` source for it, while the implementation stays native.
+can jump to readable `.telos` source for it, while the implementation stays native.
 
 ### 5.6 Decorator and contract diagnostics
 
 - **Attribute compile errors** (`attr.unknown`, illegal target, e.g.
-  `decorators_native_illegal_on_class.ph`) carry spans already — they ride §7's compile-error
+  `decorators_native_illegal_on_class.telos`) carry spans already — they ride §7's compile-error
   span plumbing and render as catalog §7 with the attribute name as the primary label.
 - **Contract violations** (`@requires`/`@ensures`/`@invariant`, woven guards): the raise
   happens inside woven bytecode whose spans point at the *contract expression* — so the caret
@@ -412,7 +412,7 @@ The rule set — enforced by review and by one fixture per rule class:
    (`NewInstance operand is not a class: Number(5.0)` — `dispatch.rs:1009/:1012`, plus the four
    field-access sites `:956/:959/:984/:987` — all rewritten).
 5. **`RuntimeError::Internal` is reserved for genuine VM invariant breaks**, renders with prefix
-   `internal error (this is a Phalcom bug, please report): …`, and is never constructible from
+   `internal error (this is a Telos bug, please report): …`, and is never constructible from
    well-typed user input. The five sites above become ordinary typed errors
    (`kind: #type`, message per rule 4: `cannot instantiate from 'Foo': it is a Number, not a
    class`).

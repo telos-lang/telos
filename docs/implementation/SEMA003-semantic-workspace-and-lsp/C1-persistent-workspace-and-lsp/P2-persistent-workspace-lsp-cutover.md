@@ -14,9 +14,9 @@ deferred_reason: null
 ---
 # SEMA003.C1.P2 — persistent workspace lsp cutover checklist
 
-Spec: docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md
+Spec: docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md
 
-Plan: docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_implementation_plan.md
+Plan: docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_implementation_plan.md
 
 ## How to use
 
@@ -40,7 +40,7 @@ Plan: docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctnes
 - [x] System.print runtime, metadata, and current docs show Unit. Status: verified by focused native-contract and semantic tests; end-to-end IDE coverage remains open.
 - [ ] Initial professional presentation tests exist. Status: partial; forbidden labels are covered, but all consumer cutovers remain open.
 - [ ] LSP compiler publication bridge remains under transitional protocol adapters. Status: partial; obsolete static reconstruction names and fallback path are removed, duplicate semantic consumers remain.
-- [ ] LSP WorkspaceIndex and duplicate phalcom-lsp/src/semantic implementation remain. Status: pending deletion.
+- [ ] LSP WorkspaceIndex and duplicate telos-lsp/src/semantic implementation remain. Status: pending deletion.
 
 ## Implementation task checklist
 
@@ -238,7 +238,7 @@ Every item remains unchecked until independently evidenced. Initial status descr
 - [x] 30. Completion items contain no advisory glyph/status decoration. Status: stage 3 completion presentation regression passes.
 - [x] 31. Production hover contains no Confidence taxonomy. Status: UX audit passed.
 - [x] 32. Production hover contains no Observed type/Observed return boilerplate. Status: UX audit passed.
-- [ ] 33. Hover primary line uses canonical ordinary Phalcom spelling. Status: partial.
+- [ ] 33. Hover primary line uses canonical ordinary Telos spelling. Status: partial.
 - [ ] 34. Hover shows declared/current distinction when materially useful. Status: pending.
 - [ ] 35. Hover explains Assumed evidence when materially useful. Status: pending.
 - [ ] 36. Hover explains flow narrowing when materially useful. Status: pending.
@@ -296,10 +296,10 @@ Every item remains unchecked until independently evidenced. Initial status descr
 ### Broad verification and final ownership proof
 
 - [x] 78. cargo check --workspace passes. Status: verified.
-- [x] 79. cargo test -p phalcom-modules passes. Status: verified.
-- [x] 80. cargo test -p phalcom-semantic passes. Status: verified.
-- [x] 81. cargo test -p phalcom-core passes. Status: current package run passes all 81 unit, 191 integration, 48 invariant, 58 language, and remaining contract targets; 4 language tests are ignored by design.
-- [x] 82. cargo test -p phalcom-lsp passes. Status: verified.
+- [x] 79. cargo test -p telos-modules passes. Status: verified.
+- [x] 80. cargo test -p telos-semantic passes. Status: verified.
+- [x] 81. cargo test -p telos-core passes. Status: current package run passes all 81 unit, 191 integration, 48 invariant, 58 language, and remaining contract targets; 4 language tests are ignored by design.
+- [x] 82. cargo test -p telos-lsp passes. Status: verified.
 - [ ] 83. IDE golden acceptance tests pass. Status: pending.
 - [x] 84. UX forbidden-pattern audit is manually reviewed. Status: verified; no forbidden production strings remain.
 - [x] 85. Single-world forbidden-symbol audit is manually reviewed. Status: verified for obsolete static names; duplicate authority remains open and is recorded.
@@ -314,28 +314,28 @@ Every item remains unchecked until independently evidenced. Initial status descr
 ### Focused gates
 
 - [x] Continuation slice: compiler-owned advisory module-member projection and cross-module parameter propagation.
-  Result: `cargo test -p phalcom-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo test -p phalcom-semantic --test semantic advisory_parameter_transfer -- --nocapture` — 2 passed.
+  Result: `cargo test -p telos-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo test -p telos-semantic --test semantic advisory_parameter_transfer -- --nocapture` — 2 passed.
   Evidence: imported module aliases use canonical source targets; linked module exports and compiler declaration surfaces resolve `Provider.Service` as a verified class object; join and forwarding regressions pass without restoring LSP semantic authority.
 - [x] Persistent module lifecycle transition regression.
-  Result: `cargo test -p phalcom-modules --test workspace_session -- --nocapture` — 6 passed.
+  Result: `cargo test -p telos-modules --test workspace_session -- --nocapture` — 6 passed.
   Evidence: standalone rename/move is represented as remove-old plus add-new; project configuration reset, batch overlay linking, overlay precedence, close-to-disk fallback, removal, and relative import identity all pass.
 - [x] Formal/advisory hover precedence regression.
-  Result: `cargo test -p phalcom-lsp --lib hover::tests -- --nocapture` — 23 passed; `cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture` — 2 passed; Stage 4 hover integration — 11 passed.
+  Result: `cargo test -p telos-lsp --lib hover::tests -- --nocapture` — 23 passed; `cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture` — 2 passed; Stage 4 hover integration — 11 passed.
   Evidence: formal Dynamic remains primary; formal Unknown remains visible while concrete advisory return evidence is shown as contextual local-flow information; legacy observed/confidence labels remain absent from rendered output.
 - [x] Request snapshot pinning regression.
-  Result: `cargo test -p phalcom-lsp --lib request_context::tests -- --nocapture` — 1 passed.
+  Result: `cargo test -p telos-lsp --lib request_context::tests -- --nocapture` — 1 passed.
   Evidence: a request-held compiler `Arc<SemanticSnapshot>` remains immutable and readable from a concurrent reader after a later workspace publication.
 - [x] Completion presentation parity regression.
-  Result: `cargo test -p phalcom-lsp --test integration stage3_completion:: -- --nocapture` — 4 passed.
+  Result: `cargo test -p telos-lsp --test integration stage3_completion:: -- --nocapture` — 4 passed.
   Evidence: receiver-aware, field, union, and import completion remain green; completion payloads contain no advisory glyph, confidence taxonomy, or observed-value boilerplate.
 - [x] Compiler-owned import completion cutover.
-  Result: `cargo test -p phalcom-lsp --test integration stage3_completion:: -- --nocapture` — 4 passed; `cargo test -p phalcom-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo check -p phalcom-lsp -p phalcom-modules` passed.
+  Result: `cargo test -p telos-lsp --test integration stage3_completion:: -- --nocapture` — 4 passed; `cargo test -p telos-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo check -p telos-lsp -p telos-modules` passed.
   Evidence: import/module completion now accepts the pinned compiler semantic snapshot and canonical importer module directly; no protocol semantic snapshot or URI-based fallback participates on exact-source requests.
 - [x] Compiler-owned diagnostic publication cutover.
-  Result: `cargo test -p phalcom-lsp --test integration stage1_diagnostics:: -- --nocapture` — 1 passed; `cargo test -p phalcom-lsp --test integration stage7_static_diagnostics:: -- --nocapture` — 2 passed; `cargo check -p phalcom-lsp` passed.
+  Result: `cargo test -p telos-lsp --test integration stage1_diagnostics:: -- --nocapture` — 1 passed; `cargo test -p telos-lsp --test integration stage7_static_diagnostics:: -- --nocapture` — 2 passed; `cargo check -p telos-lsp` passed.
   Evidence: syntax diagnostics remain available without compiler publication; semantic diagnostics are read from the compiler snapshot only after canonical module and source-text coherence checks, preventing stale semantic ranges from being published.
 - [x] Request-path filesystem audit.
-  Result: source audit of `phalcom-lsp/src/backend.rs`, request consumers, and `analysis_service.rs` passed; focused hover, navigation, completion, inlay, token, and diagnostic gates remain green.
+  Result: source audit of `telos-lsp/src/backend.rs`, request consumers, and `analysis_service.rs` passed; focused hover, navigation, completion, inlay, token, and diagnostic gates remain green.
   Evidence: `std::fs::read_to_string` occurs only in worker scan/refresh functions; request handlers use pinned documents, compiler products, caches, and URI conversion without filesystem semantic resolution. Formal/advisory compatibility analysis and AST surface construction remain explicitly open for later demotion.
 - [x] Request-path formal/advisory solver audit.
   Result: source audit of request handlers and semantic adapters passed; focused consumer gates remain green.
@@ -344,101 +344,101 @@ Every item remains unchecked until independently evidenced. Initial status descr
   Result: source comments and request branches reviewed; full LSP integration remains green.
   Evidence: `WorkspaceIndex` is documented and used as a text-derived stale/unmapped compatibility index. Exact compiler-covered definition, references, workspace symbols, completion, and hover branches do not consult it for semantic identity or dispatch.
 - [x] Core/native source-provenance navigation gate.
-  Result: `cargo test -p phalcom-lsp --test module_navigation -- --nocapture` — 3 passed.
+  Result: `cargo test -p telos-lsp --test module_navigation -- --nocapture` — 3 passed.
   Evidence: relative imports, selective exports, and core class navigation resolve locations through canonical compiler source provenance; virtual source remains protocol adaptation.
 - [~] Compiler-owned hover target cutover.
-  Result: `cargo test -p phalcom-lsp --test integration stage4_hover:: -- --nocapture` — 11 passed; `cargo test -p phalcom-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo test -p phalcom-lsp --test integration semantic_consistency:: -- --nocapture` — 3 passed; `cargo check -p phalcom-lsp` passed.
+  Result: `cargo test -p telos-lsp --test integration stage4_hover:: -- --nocapture` — 11 passed; `cargo test -p telos-lsp --test integration workspace_semantics -- --nocapture` — 9 passed; `cargo test -p telos-lsp --test integration semantic_consistency:: -- --nocapture` — 3 passed; `cargo check -p telos-lsp` passed.
   Evidence: exact-source callable, class, and field hovers select canonical compiler target/surface/hierarchy products and compiler formal/advisory presentations before protocol rendering. Lexical binding and receiver-member presentation adapters remain bounded follow-up work.
 - [~] Compiler-owned inlay parameter cutover.
-  Result: `cargo test -p phalcom-lsp --test integration stage6_inlay_hints:: -- --nocapture` — 2 passed; `cargo test -p phalcom-lsp --test integration semantic_consistency:: -- --nocapture` — 3 passed; `cargo check -p phalcom-lsp` passed.
+  Result: `cargo test -p telos-lsp --test integration stage6_inlay_hints:: -- --nocapture` — 2 passed; `cargo test -p telos-lsp --test integration semantic_consistency:: -- --nocapture` — 3 passed; `cargo check -p telos-lsp` passed.
   Evidence: exact-source parameter hints resolve canonical callable identity and parameter slot from compiler source bindings/signatures before reading advisory parameter products; field, return, and closure source enumeration remains bounded follow-up work.
 - [x] Open/change/close/reopen compiler-world lifecycle regression.
-  Result: `cargo test -p phalcom-lsp --test integration workspace_semantics::open_change_close_reopen_preserves_latest_compiler_world -- --nocapture` — 1 passed.
+  Result: `cargo test -p telos-lsp --test integration workspace_semantics::open_change_close_reopen_preserves_latest_compiler_world -- --nocapture` — 1 passed.
   Evidence: compiler-backed completion exposes the initial member, replaces it after `didChange`, and retains only the latest member after `didClose` followed by `didOpen`; stale completion is absent in both updated states.
 - [x] Workspace clippy and lifecycle retry-path cleanup.
-  Result: `cargo test -p phalcom-lsp --lib analysis_service::tests -- --nocapture` — 17 passed; `cargo test -p phalcom-lsp --test integration workspace_semantics -- --nocapture` — 10 passed; `cargo clippy --workspace` passed.
+  Result: `cargo test -p telos-lsp --lib analysis_service::tests -- --nocapture` — 17 passed; `cargo test -p telos-lsp --test integration workspace_semantics -- --nocapture` — 10 passed; `cargo clippy --workspace` passed.
   Evidence: overlay recovery behavior remains green after converting the single-attempt retry loop to explicit control flow; workspace lint reaches successful completion with warnings only.
 - [x] Trusted native fixed-return precedence regression.
-  Result: `cargo test -p phalcom-semantic --test semantic callable_publication::trusted_returns -- --nocapture` — 2 passed.
+  Result: `cargo test -p telos-semantic --test semantic callable_publication::trusted_returns -- --nocapture` — 2 passed.
   Evidence: table-driven `System.print`/`System.gc` call and normal-tail products remain Established with canonical `Unit`/`None` types and NativeSignature origin; an incompatible advisory `Int` shape is classified as incomparable and leaves formal `System.print` knowledge unchanged.
 - [x] Removed-module reverse invalidation regression.
-  Result: `cargo test -p phalcom-semantic --test semantic incremental::callable_dependencies -- --nocapture` — 9 passed.
+  Result: `cargo test -p telos-semantic --test semantic incremental::callable_dependencies -- --nocapture` — 9 passed.
   Evidence: removing an imported provider invalidates its parsed/interface/declaration/callable products, the dependent client body, and the provider advisory roots; reverse advisory edges are no longer left outside the removal closure.
 - [x] Semantic-error publication regression.
-  Result: `cargo test -p phalcom-semantic --test semantic integration::advisory -- --nocapture` — 16 passed.
+  Result: `cargo test -p telos-semantic --test semantic integration::advisory -- --nocapture` — 16 passed.
   Evidence: a module with an unresolved annotation retains semantic diagnostics while publishing source, formal projection, source index, callable analysis, and advisory module products.
 - [x] Cancelled candidate publication regression.
-  Result: `cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions::cancelled_update_preserves_last_known_good -- --nocapture` — 1 passed.
+  Result: `cargo test -p telos-semantic --test semantic incremental::type_store_revisions::cancelled_update_preserves_last_known_good -- --nocapture` — 1 passed.
   Evidence: cancelled and zero-budget revisions preserve both last-known-good and current published snapshots, including the prior source text.
 - [x] Stale/latest-wins candidate publication regression.
-  Result: `cargo test -p phalcom-lsp --lib analysis_service::tests -- --nocapture` — 17 passed.
+  Result: `cargo test -p telos-lsp --lib analysis_service::tests -- --nocapture` — 17 passed.
   Evidence: gated stale batches, coalesced revisions, generation ordering, and counter publication tests confirm superseded work emits `StaleBatchDiscarded` and only newest revisions publish.
 - [x] Structural recomputation counter regression.
-  Result: `cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions::publication_effects_distinguish_initial_graph_build_from_body_edit -- --nocapture` — 1 passed.
+  Result: `cargo test -p telos-semantic --test semantic incremental::type_store_revisions::publication_effects_distinguish_initial_graph_build_from_body_edit -- --nocapture` — 1 passed.
   Evidence: initial publication counts graph/module/callable work; body-only edit keeps TypeStore and project graph/module-link counters stable while reporting only affected module/callable/source/advisory recomputation.
 - [x] Focused consumer/lifecycle rerun after continuation slice.
-  Result: `cargo check -p phalcom-lsp -p phalcom-modules` passed; `cargo test -p phalcom-modules --test workspace_session -- --nocapture` — 5 passed; `cargo test -p phalcom-lsp --test integration -- --nocapture` — 53 passed, 2 ignored; module navigation — 3 passed; professional presentation — 2 passed; single-world cutover — 2 passed.
+  Result: `cargo check -p telos-lsp -p telos-modules` passed; `cargo test -p telos-modules --test workspace_session -- --nocapture` — 5 passed; `cargo test -p telos-lsp --test integration -- --nocapture` — 53 passed, 2 ignored; module navigation — 3 passed; professional presentation — 2 passed; single-world cutover — 2 passed.
   Evidence: stage 1–7 integration, workspace semantic propagation, module navigation, presentation, persistent identity, and snapshot-store reuse remain green after compiler advisory changes.
 - [x] Continuation graph refresh: `graphify update . --no-cluster`.
   Result: graph refreshed with 85,324 nodes and 130,021 edges; immediate `git status --short --branch` showed no graphify output changes.
-- [x] `cargo test -p phalcom-modules --test workspace_session -- --nocapture`
+- [x] `cargo test -p telos-modules --test workspace_session -- --nocapture`
   Result: 5 passed.
   Evidence: persistent project/standalone identity, overlays, disk fallback, removal, relative imports, and root reset.
-- [x] `cargo test -p phalcom-core --test native_contracts -- --nocapture`
+- [x] `cargo test -p telos-core --test native_contracts -- --nocapture`
   Result: passed.
   Evidence: System.print Unit metadata/runtime and System.gc None metadata/runtime.
 - [x] Current consolidated LSP consumer rerun.
-  Result: `cargo test -p phalcom-lsp --lib -- --nocapture` — 246 passed; `cargo test -p phalcom-lsp --test integration -- --nocapture` — 53 passed, 2 ignored; module navigation — 3 passed; professional presentation — 2 passed; single-world cutover — 2 passed.
+  Result: `cargo test -p telos-lsp --lib -- --nocapture` — 246 passed; `cargo test -p telos-lsp --test integration -- --nocapture` — 53 passed, 2 ignored; module navigation — 3 passed; professional presentation — 2 passed; single-world cutover — 2 passed.
   Evidence: import completion, compiler-owned diagnostic publication, workspace propagation, request pinning, hover, completion, semantic tokens, inlay hints, navigation, and lifecycle consumers remain green after the latest cutover slices.
 - [x] Current compiler package rerun.
-  Result: `cargo test -p phalcom-core -- --nocapture` — all package targets passed: 81 unit, 191 integration, 48 invariants, 58 language, and contract/spec targets; 4 language tests ignored by design.
+  Result: `cargo test -p telos-core -- --nocapture` — all package targets passed: 81 unit, 191 integration, 48 invariants, 58 language, and contract/spec targets; 4 language tests ignored by design.
   Evidence: core/runtime/native contract surface remains green after semantic/LSP changes.
 - [x] Current compiler semantic integration rerun.
-  Result: `cargo test -p phalcom-semantic --test semantic -- --nocapture` — 384 passed, 10 intentionally ignored.
+  Result: `cargo test -p telos-semantic --test semantic -- --nocapture` — 384 passed, 10 intentionally ignored.
   Evidence: canonical identity, formal projection, advisory convergence, workspace linking, source indexes, incrementality, and fixed-return capability targets remain green.
 - [x] Trusted native return IDE regression.
-  Result: `cargo test -p phalcom-lsp --test integration semantic_consistency::trusted_system_print_return_never_surfaces_as_option_in_ide_hints -- --nocapture` — 1 passed; `cargo test -p phalcom-semantic --test semantic capabilities::generics::independent_fixed_generic_return_stays_established -- --nocapture` — 1 passed; `cargo test -p phalcom-core --test native_contracts -- --nocapture` — 3 passed.
+  Result: `cargo test -p telos-lsp --test integration semantic_consistency::trusted_system_print_return_never_surfaces_as_option_in_ide_hints -- --nocapture` — 1 passed; `cargo test -p telos-semantic --test semantic capabilities::generics::independent_fixed_generic_return_stays_established -- --nocapture` — 1 passed; `cargo test -p telos-core --test native_contracts -- --nocapture` — 3 passed.
   Evidence: `System.print` normal-tail hover and return inlay never report `Option`; generic fixed-return precedence and native metadata/runtime contracts remain green.
-- [x] `cargo test -p phalcom-semantic --test semantic -- --nocapture`
+- [x] `cargo test -p telos-semantic --test semantic -- --nocapture`
   Result: 382 passed, 10 ignored.
   Evidence: trusted native Unit call/tail publication and compiler semantic baseline.
-- [x] `cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture`
+- [x] `cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture`
   Result: 2 passed.
   Evidence: ordinary type labels and contextual advisory wording.
-- [x] `cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture`
+- [x] `cargo test -p telos-lsp --test single_world_cutover -- --nocapture`
   Result: 2 passed.
   Evidence: persistent compiler session identity and retained TypeStore across worker edits.
 - [x] Compiler publication-effect routing regression gate
-  Result: `cargo check -p phalcom-lsp` passed; `cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture` passed with 2 tests.
+  Result: `cargo check -p telos-lsp` passed; `cargo test -p telos-lsp --test single_world_cutover -- --nocapture` passed with 2 tests.
   Evidence: inlay and semantic-token refresh effects now include compiler formal/advisory/source-index product changes while preserving protocol-adapter compatibility.
-- [x] `cargo test -p phalcom-semantic --test semantic publication_effects_distinguish_initial_graph_build_from_body_edit -- --nocapture`
+- [x] `cargo test -p telos-semantic --test semantic publication_effects_distinguish_initial_graph_build_from_body_edit -- --nocapture`
   Result: 1 passed.
   Evidence: initial publication reports graph/declaration effects; body-only edit retains TypeStore and suppresses graph/declaration rebuild effects.
 - [x] Recovered syntax publication regression gate
   Result: stage 7 diagnostic integration test passed after the module session accepted the boundary's recovered AST while retaining raw invalid text.
-  Evidence: `cargo test -p phalcom-lsp --test integration stage7_static_diagnostics::test_static_mismatch_publishes_typecheck_diagnostics -- --nocapture`.
-- [x] `cargo test -p phalcom-lsp --lib`
+  Evidence: `cargo test -p telos-lsp --test integration stage7_static_diagnostics::test_static_mismatch_publishes_typecheck_diagnostics -- --nocapture`.
+- [x] `cargo test -p telos-lsp --lib`
   Result: 246 passed.
   Evidence: worker, request, presentation, semantic-adapter, lifecycle, and protocol unit suite.
-- [x] `cargo test -p phalcom-lsp --test integration`
+- [x] `cargo test -p telos-lsp --test integration`
   Result: 52 passed, 2 ignored.
   Evidence: stage 1–7 integration, workspace lifecycle, cross-file navigation/hover, syntax recovery, and compiler-consumer regressions.
-- [x] `cargo test -p phalcom-lsp`
+- [x] `cargo test -p telos-lsp`
   Result: 246 unit tests passed; 52 integration tests passed, 2 ignored; module navigation 3 passed; professional presentation 2 passed; single-world cutover 2 passed; doc tests passed.
   Evidence: full LSP package target set, including relative import navigation and publication-gap fallbacks.
 - [x] `cargo check --workspace`
   Result: passed.
   Evidence: all workspace crates type-check after recovered-program publication support.
-- [x] `cargo test -p phalcom-modules`
+- [x] `cargo test -p telos-modules`
   Result: passed.
   Evidence: full modules suite, including 5 workspace-session lifecycle tests.
-- [x] `cargo test -p phalcom-semantic`
+- [x] `cargo test -p telos-semantic`
   Result: 382 passed, 10 ignored.
   Evidence: full semantic unit/integration suite, including publication effects and trusted fixed-return coverage.
-- [x] `cargo test -p phalcom-core --test lang -- --nocapture`
+- [x] `cargo test -p telos-core --test lang -- --nocapture`
   Result: 54 passed, 4 ignored.
   Evidence: compiler language fixtures now accept canonical destructuring-initializer and immutable-const diagnostic wording; the focused `compile_errors` target also passed all 58 cases.
-- [x] `cargo test -p phalcom-core --test native_contracts -- --nocapture`
+- [x] `cargo test -p telos-core --test native_contracts -- --nocapture`
   Result: 3 passed.
   Evidence: System.print Unit metadata/runtime and System.gc None metadata/runtime.
 - [x] `graphify update .`
@@ -448,21 +448,21 @@ Every item remains unchecked until independently evidenced. Initial status descr
 ### Broad gates
 
 - [ ] cargo fmt --check
-  Result: fails only on unrelated formatting in `phalcom-semantic/tests/semantic/capabilities/deep_regressions.rs`, `phalcom-semantic/tests/semantic/capabilities/iteration.rs`, and `phalcom-semantic/tests/semantic/support/regressions.rs`; modified files were rustfmt-checked explicitly.
+  Result: fails only on unrelated formatting in `telos-semantic/tests/semantic/capabilities/deep_regressions.rs`, `telos-semantic/tests/semantic/capabilities/iteration.rs`, and `telos-semantic/tests/semantic/support/regressions.rs`; modified files were rustfmt-checked explicitly.
 - [x] cargo check --workspace
-- [x] cargo test -p phalcom-modules
-- [x] cargo test -p phalcom-semantic
-- [x] cargo test -p phalcom-core
+- [x] cargo test -p telos-modules
+- [x] cargo test -p telos-semantic
+- [x] cargo test -p telos-core
   Result: full core package suite passed; language aggregate is 54 passed, 4 ignored.
   Evidence: unit, language, module-linker, reflection, native-contract, semantic-analysis, invariant, and universe targets passed.
-- [x] cargo test -p phalcom-lsp
+- [x] cargo test -p telos-lsp
   Result: full package target set passed; see focused record above.
 - [x] cargo clippy --workspace
   Result: passed with existing non-denied style warnings; the worker retry path no longer triggers denied `clippy::never_loop`.
 
 ### Audit evidence
 
-- [x] UX forbidden-pattern audit reviewed: no production `≈`, `Observed type:`, `Observed return:`, or `Confidence:` strings under `phalcom-lsp/src`.
+- [x] UX forbidden-pattern audit reviewed: no production `≈`, `Observed type:`, `Observed return:`, or `Confidence:` strings under `telos-lsp/src`.
 - [x] Single-world forbidden-symbol audit reviewed: obsolete static workspace names and `static_snapshot` are absent; duplicate semantic engine/WorkspaceIndex remain explicitly open.
 - [x] Compiler-consumer audit reviewed: hover/definition/references gate compiler occurrence reads on `SourceMatch::Exact`; semantic-token refinement reads compiler source occurrences directly.
 - [x] Native-contract audit reviewed: native-contract target passed 3 tests; System.print is Unit and System.gc is None in runtime and metadata.

@@ -10,12 +10,12 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P16 source commit: `09ba7159b094aa0e6137e148d92012a8529d93d2`.
-- Source changed: `packages/universe/src/functional/chain.ph`, one comment
+- Source changed: `packages/universe/src/functional/chain.telos`, one comment
   above `Chain.fold`.
-- Inventory reconciliation is current through P16: 174 `.ph` paths, no
+- Inventory reconciliation is current through P16: 174 `.telos` paths, no
   additions/removals, and sixteen changed hashes against MOD1.
 
 ## Completed work and evidence
@@ -36,7 +36,7 @@ verification: FOCUSED_TESTED
   Result, and Unit identity. Keep those identity edits outside C2 pending
   architect guidance in a dedicated spec-backed plan.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
   constructor, identity, cache, GC, reflection, and host-conversion audit.
 - Preserve concurrent MODL001 P4 work in its checkpoint, plan, handoff, and
@@ -48,7 +48,7 @@ verification: FOCUSED_TESTED
 ## Next action
 
 Prepare a separate Category A plan for the remaining public transformation
-methods in `packages/universe/src/functional/either.ph`: `mapRight`, `bimap`,
+methods in `packages/universe/src/functional/either.telos`: `mapRight`, `bimap`,
 and `swap`. Verify their live branch behavior before writing comments. Do not
 change Either representation or characterize its Left side as an error.
 Continue using the persistent implementer agent; MOD1 textual heuristics are

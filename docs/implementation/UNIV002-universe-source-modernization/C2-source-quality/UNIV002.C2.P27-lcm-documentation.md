@@ -36,11 +36,11 @@ the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 3529334b9f7d10c172159b14acd224bf1abfd409
 predecessor: UNIV002.C2.P26
-source: packages/universe/src/math/integer.ph
+source: packages/universe/src/math/integer.telos
 source SHA-256 at plan start: b8676ffb44da904bd038ee4db4bb796eb56b7e96daee09f0751c2100b7c0bfe9
 
 The live method returns zero for either zero argument, otherwise computes the
@@ -54,7 +54,7 @@ drift.
 - Repository AGENTS.md and implementation-record lifecycle convention.
 - This plan, C2 CHECKPOINT.md, and the P26 walkthrough and handoff.
 - docs/specs/numeric-math.md, “Integer algorithms”.
-- packages/universe/src/math/integer.ph and scoped diff/status.
+- packages/universe/src/math/integer.telos and scoped diff/status.
 - packages/universe/docs/modernization/INVENTORY.md and VALIDATION-LEDGER.md.
 
 ## 5. Normative authority
@@ -73,7 +73,7 @@ through P26.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Exact integer math | IntegerMath in math/integer.ph | Shadow universe.math | Keep exact Int algorithms in this module. |
+| Exact integer math | IntegerMath in math/integer.telos | Shadow universe.math | Keep exact Int algorithms in this module. |
 | Least common multiple | IntegerMath.lcm | Same module | Nonnegative result; either zero input gives zero. |
 
 ## 7. Architecture
@@ -90,7 +90,7 @@ alter the numeric API or its accepted contract.
 ### Owns
 
 - One comment above IntegerMath.lcm's @class annotation.
-- P27 lifecycle evidence and math/integer.ph inventory hash refresh.
+- P27 lifecycle evidence and math/integer.telos inventory hash refresh.
 
 ### Does not own
 
@@ -118,7 +118,7 @@ alter the numeric API or its accepted contract.
 
 ## 11. Expected impact map
 
-- packages/universe/src/math/integer.ph — exactly one comment.
+- packages/universe/src/math/integer.telos — exactly one comment.
 - packages/universe/docs/modernization/INVENTORY.md — current hash/revision.
 - packages/universe/docs/modernization/VALIDATION-LEDGER.md — P27 evidence.
 - C2 checkpoint, plan metadata, walkthrough, and handoff.
@@ -168,8 +168,8 @@ stop and rescope.
 
 ## 16. Verification execution budget
 
-Do not run tests. Refresh the math/integer.ph hash, independently compare
-the complete live .ph path/hash set with the MOD1 baseline, and confirm the
+Do not run tests. Refresh the math/integer.telos hash, independently compare
+the complete live .telos path/hash set with the MOD1 baseline, and confirm the
 overlay equals the live changed-hash map. Preserve heuristic columns as
 baseline-only.
 
@@ -197,7 +197,7 @@ Comparison against the MOD1 baseline at committed source revision
 `7040363594907a524ba3b26a95c075891902eafb` confirmed 174 matching paths,
 no additions/removals, and 20 changed hashes; the inventory overlay matches
 that committed tree. Concurrent uncommitted C3 crypto additions and the
-`packages/universe/src/package.ph` edit were excluded from this plan's
+`packages/universe/src/.telos` edit were excluded from this plan's
 committed-tree comparison.
 
 ## 19. Checkpoint bookkeeping and completion artifacts

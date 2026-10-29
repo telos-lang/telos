@@ -1,8 +1,8 @@
 //! Source maps inspection: `source-maps`.
 
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::RenderConfig;
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::RenderConfig;
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -93,12 +93,12 @@ pub fn render_source_maps_human(report: &SourceMapsReport, config: &RenderConfig
     out.push('\n');
 
     let mut cov_list = FieldList::new().title("Coverage").indent(2);
-    let proto_bar = phalcom_diagnostics::primitives::MeterBar::render(report.prototypes_coverage_percent / 100.0, 12, config);
+    let proto_bar = telos_diagnostics::primitives::MeterBar::render(report.prototypes_coverage_percent / 100.0, 12, config);
     cov_list.field(
         "Prototypes",
         format!("{} / {}  {}", report.prototypes_mapped, report.prototypes_total, proto_bar),
     );
-    let inst_bar = phalcom_diagnostics::primitives::MeterBar::render(report.instructions_coverage_percent / 100.0, 12, config);
+    let inst_bar = telos_diagnostics::primitives::MeterBar::render(report.instructions_coverage_percent / 100.0, 12, config);
     cov_list.field(
         "Instructions",
         format!("{} / {}  {}", report.instructions_mapped, report.instructions_total, inst_bar),

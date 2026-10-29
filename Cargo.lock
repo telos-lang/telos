@@ -95,18 +95,18 @@ dependencies = [
  "blake3",
  "clap",
  "fs2",
- "phalcom-common",
- "phalcom-compiler-artifact",
- "phalcom-core",
- "phalcom-diagnostics",
- "phalcom-modules",
- "phalcom-semantic",
- "phalcom-toolchain-info",
  "semver",
  "serde",
  "serde_json",
  "telos-cli",
+ "telos-common",
+ "telos-compiler-artifact",
+ "telos-core",
+ "telos-diagnostics",
  "telos-doc-site",
+ "telos-modules",
+ "telos-semantic",
+ "telos-toolchain-info",
  "tempfile",
  "thiserror",
  "toml",
@@ -1164,252 +1164,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
-name = "phalcom-ast"
-version = "0.1.0"
-dependencies = [
- "insta",
- "phalcom-common",
- "phalcom-type-meta",
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-common"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-compiler-artifact"
-version = "0.1.0"
-dependencies = [
- "bitflags 2.9.1",
- "blake3",
- "phalcom-common",
- "phalcom-type-meta",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "criterion",
- "fs2",
- "getrandom",
- "indexmap",
- "jiff",
- "linkme",
- "mio",
- "num-bigint",
- "num-integer",
- "num-traits",
- "phalcom-ast",
- "phalcom-common",
- "phalcom-compiler-artifact",
- "phalcom-diagnostics",
- "phalcom-modules",
- "phalcom-native-macros",
- "phalcom-native-meta",
- "phalcom-native-surface",
- "phalcom-semantic",
- "phalcom-type-meta",
- "ryu",
- "serde",
- "serde_json",
- "slotmap",
- "telos-observability",
- "telos-producer-fingerprint",
- "tempfile",
- "thiserror",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "phalcom-diagnostics"
-version = "0.1.0"
-dependencies = [
- "clap",
- "phalcom-common",
- "unicode-width",
-]
-
-[[package]]
-name = "phalcom-lsp"
-version = "0.1.0"
-dependencies = [
- "dashmap 6.2.1",
- "phalcom-ast",
- "phalcom-common",
- "phalcom-modules",
- "phalcom-semantic",
- "serde",
- "serde_json",
- "tokio",
- "tower-lsp",
-]
-
-[[package]]
-name = "phalcom-modules"
-version = "0.1.0"
-dependencies = [
- "phalcom-ast",
- "phalcom-common",
- "phalcom-compiler-artifact",
- "phalcom-native-meta",
- "phalcom-type-meta",
- "semver",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "phalcom-native-decl"
-version = "0.1.0"
-dependencies = [
- "phalcom-common",
- "phalcom-native-meta",
- "proc-macro2",
- "quote",
- "syn 2.0.104",
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-native-macros"
-version = "0.1.0"
-dependencies = [
- "phalcom-common",
- "phalcom-native-decl",
- "phalcom-native-meta",
- "phalcom-type-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.104",
-]
-
-[[package]]
-name = "phalcom-native-meta"
-version = "0.1.0"
-dependencies = [
- "phalcom-common",
-]
-
-[[package]]
-name = "phalcom-native-surface"
-version = "0.1.0"
-dependencies = [
- "phalcom-native-meta",
-]
-
-[[package]]
-name = "phalcom-native-surface-gen"
-version = "0.1.0"
-dependencies = [
- "phalcom-common",
- "phalcom-native-decl",
- "phalcom-native-meta",
- "phalcom-type-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.104",
-]
-
-[[package]]
-name = "phalcom-repl"
-version = "0.1.0"
-dependencies = [
- "nu-ansi-term 0.50.1",
- "phalcom-ast",
- "phalcom-core",
- "reedline",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "phalcom-semantic"
-version = "0.1.0"
-dependencies = [
- "im",
- "num-bigint",
- "phalcom-ast",
- "phalcom-common",
- "phalcom-compiler-artifact",
- "phalcom-diagnostics",
- "phalcom-modules",
- "phalcom-native-meta",
- "phalcom-native-surface",
- "phalcom-type-meta",
- "serde",
- "serde_json",
- "telos-doc",
- "telos-observability",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-test-support"
-version = "0.1.0"
-dependencies = [
- "phalcom-ast",
- "serde",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "phalcom-toolchain-info"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "jiff",
- "phalcom-compiler-artifact",
- "phalcom-core",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "phalcom-type-meta"
-version = "0.1.0"
-dependencies = [
- "num-bigint",
- "phalcom-type-meta-derive",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "phalcom-type-meta-derive"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.104",
-]
-
-[[package]]
-name = "phalcom-type-syntax"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
 name = "pin-project"
 version = "1.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1912,32 +1666,110 @@ dependencies = [
 ]
 
 [[package]]
+name = "telos-ast"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "telos-common",
+ "telos-type-meta",
+ "thiserror",
+]
+
+[[package]]
 name = "telos-cli"
 version = "0.1.0"
 dependencies = [
  "blake3",
  "clap",
- "phalcom-compiler-artifact",
- "phalcom-core",
- "phalcom-diagnostics",
- "phalcom-modules",
- "phalcom-repl",
- "phalcom-semantic",
- "phalcom-toolchain-info",
- "phalcom-type-meta",
  "serde",
  "serde_json",
+ "telos-compiler-artifact",
+ "telos-core",
+ "telos-diagnostics",
  "telos-doc-site",
+ "telos-modules",
+ "telos-repl",
+ "telos-semantic",
+ "telos-toolchain-info",
+ "telos-type-meta",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "telos-common"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "telos-compiler-artifact"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.9.1",
+ "blake3",
+ "serde",
+ "serde_json",
+ "telos-common",
+ "telos-type-meta",
+ "thiserror",
+]
+
+[[package]]
+name = "telos-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "criterion",
+ "fs2",
+ "getrandom",
+ "indexmap",
+ "jiff",
+ "linkme",
+ "mio",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "ryu",
+ "serde",
+ "serde_json",
+ "slotmap",
+ "telos-ast",
+ "telos-common",
+ "telos-compiler-artifact",
+ "telos-diagnostics",
+ "telos-modules",
+ "telos-native-macros",
+ "telos-native-meta",
+ "telos-native-surface",
+ "telos-observability",
+ "telos-producer-fingerprint",
+ "telos-semantic",
+ "telos-type-meta",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "telos-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "telos-common",
+ "unicode-width",
 ]
 
 [[package]]
 name = "telos-doc"
 version = "0.1.0"
 dependencies = [
- "phalcom-ast",
- "phalcom-common",
+ "telos-ast",
+ "telos-common",
  "thiserror",
 ]
 
@@ -1945,14 +1777,97 @@ dependencies = [
 name = "telos-doc-site"
 version = "0.1.0"
 dependencies = [
- "phalcom-ast",
- "phalcom-common",
- "phalcom-compiler-artifact",
- "phalcom-type-meta",
  "pulldown-cmark",
  "serde_json",
+ "telos-ast",
+ "telos-common",
+ "telos-compiler-artifact",
  "telos-doc",
+ "telos-type-meta",
  "thiserror",
+]
+
+[[package]]
+name = "telos-lsp"
+version = "0.1.0"
+dependencies = [
+ "dashmap 6.2.1",
+ "serde",
+ "serde_json",
+ "telos-ast",
+ "telos-common",
+ "telos-modules",
+ "telos-semantic",
+ "tokio",
+ "tower-lsp",
+]
+
+[[package]]
+name = "telos-modules"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "telos-ast",
+ "telos-common",
+ "telos-compiler-artifact",
+ "telos-native-meta",
+ "telos-type-meta",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "telos-native-decl"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.104",
+ "telos-common",
+ "telos-native-meta",
+ "thiserror",
+]
+
+[[package]]
+name = "telos-native-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.104",
+ "telos-common",
+ "telos-native-decl",
+ "telos-native-meta",
+ "telos-type-syntax",
+]
+
+[[package]]
+name = "telos-native-meta"
+version = "0.1.0"
+dependencies = [
+ "telos-common",
+]
+
+[[package]]
+name = "telos-native-surface"
+version = "0.1.0"
+dependencies = [
+ "telos-native-meta",
+]
+
+[[package]]
+name = "telos-native-surface-gen"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.104",
+ "telos-common",
+ "telos-native-decl",
+ "telos-native-meta",
+ "telos-type-syntax",
 ]
 
 [[package]]
@@ -1967,10 +1882,97 @@ dependencies = [
 name = "telos-producer-fingerprint"
 version = "0.1.0"
 dependencies = [
- "phalcom-compiler-artifact",
  "serde",
  "serde_json",
+ "telos-compiler-artifact",
  "tempfile",
+]
+
+[[package]]
+name = "telos-repl"
+version = "0.1.0"
+dependencies = [
+ "nu-ansi-term 0.50.1",
+ "reedline",
+ "telos-ast",
+ "telos-common",
+ "telos-core",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "telos-semantic"
+version = "0.1.0"
+dependencies = [
+ "im",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "telos-ast",
+ "telos-common",
+ "telos-compiler-artifact",
+ "telos-diagnostics",
+ "telos-doc",
+ "telos-modules",
+ "telos-native-meta",
+ "telos-native-surface",
+ "telos-observability",
+ "telos-type-meta",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "telos-test-support"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "telos-ast",
+ "telos-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "telos-toolchain-info"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "jiff",
+ "serde",
+ "serde_json",
+ "telos-compiler-artifact",
+ "telos-core",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "telos-type-meta"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "telos-type-meta-derive",
+ "thiserror",
+]
+
+[[package]]
+name = "telos-type-meta-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.104",
+]
+
+[[package]]
+name = "telos-type-syntax"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -2618,10 +2620,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "phalcom-compiler-artifact",
- "phalcom-core",
- "phalcom-toolchain-info",
  "semver",
+ "telos-compiler-artifact",
+ "telos-core",
+ "telos-toolchain-info",
  "tempfile",
 ]
 

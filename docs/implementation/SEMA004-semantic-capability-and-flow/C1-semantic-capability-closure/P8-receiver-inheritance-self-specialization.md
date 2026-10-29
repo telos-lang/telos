@@ -16,10 +16,10 @@ deferred_reason: null
 # SEMA004.C1.P8 — receiver inheritance self specialization
 ## Receiver, Inheritance, and `Self` Generic Specialization
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified planning baseline:** `main` at `9b30ec324d4361128f285154fe236e25746df750`  
 **Execution prerequisite:** complete the corrective single-semantic-world LSP retirement, then re-pin the implementation SHA  
-**Related specification:** `phalcom-semantic-correctness-technical-04-receiver-inheritance-self-specialization-spec.md`
+**Related specification:** `telos-semantic-correctness-technical-04-receiver-inheritance-self-specialization-spec.md`
 
 ## Goal
 
@@ -43,36 +43,36 @@ Implement complete receiver/class generic specialization and inherited `Self` se
 ### Create
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
 ```
 
 ### Modify
 
 ```text
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/tests/semantic/foundations/mod.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/golden/mod.rs
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/golden/mod.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
 ```
 
 Potentially modify only if source characterization proves necessary:
 
 ```text
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/hierarchy_product.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/hierarchy_product.rs
 ```
 
 Do not start by modifying those two. The current architecture already has enough information to keep nominal dispatch and hierarchy-edge identity separate from specialization.
@@ -125,7 +125,7 @@ Required final architecture:
 Backend
   └── AnalysisService
         └── one SemanticPublication
-              └── Arc<phalcom_semantic::SemanticSnapshot>
+              └── Arc<telos_semantic::SemanticSnapshot>
 
 worker
   └── one persistent SemanticWorkspaceSession
@@ -136,14 +136,14 @@ worker
 Before 04, verify:
 
 ```bash
-cargo check -p phalcom-lsp --lib
-cargo check -p phalcom-semantic
+cargo check -p telos-lsp --lib
+cargo check -p telos-semantic
 
-test ! -d phalcom-lsp/src/semantic
+test ! -d telos-lsp/src/semantic
 
 rg -n \
   'SemanticDb|SemanticEngine|CompilerSemanticSnapshot|WorkspaceIndex|pub mod semantic' \
-  phalcom-lsp/src
+  telos-lsp/src
 ```
 
 Expected final search result:
@@ -171,13 +171,13 @@ Write that SHA into both 04 documents before coding.
 Re-run Technical 03 and existing generic baseline.
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_inference_proof_integrity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   golden_01_generic_self_chain -- --ignored --nocapture
 ```
 
@@ -190,20 +190,20 @@ No 04 source change before this gate.
 Create:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
 ```
 
 Register it in:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 Add focused scenarios independently before touching production code.
 
 ### 1.1 Direct generic receiver
 
-```phalcom
+```telos
 class Box<T> {
   value(_ x: T) -> T { x }
 }
@@ -229,7 +229,7 @@ Keep it as a characterization guard.
 
 ### 1.2 Simple inherited generic receiver
 
-```phalcom
+```telos
 class Parent<T> {
   value(_ x: T) -> T { x }
 }
@@ -251,7 +251,7 @@ This is the first likely RED.
 
 ### 1.3 Transformed generic inheritance
 
-```phalcom
+```telos
 class Parent<T> {
   value() -> T { ... }
 }
@@ -285,7 +285,7 @@ Assert a `Base` method returns the fully materialized type.
 
 ### 1.5 Inherited nested `Self`
 
-```phalcom
+```telos
 class Parent {
   wrap() -> Box<Self> { ... }
 }
@@ -301,7 +301,7 @@ Child.wrap() -> Box<Child>
 
 ### 1.6 Class generic + method generic
 
-```phalcom
+```telos
 class Pairer<T> {
   pair<U>(_ value: U) -> (T, U) { ... }
 }
@@ -349,7 +349,7 @@ Exercise an exact field read/write inside permitted visibility and assert the fi
 
 Characterize:
 
-```phalcom
+```telos
 Box<Cat>.new(Cat.new())
 ```
 
@@ -361,7 +361,7 @@ If this test fails earlier in expression classification rather than specializati
 
 Add:
 
-```phalcom
+```telos
 class Child<T> is Parent<List<T>> {
   f() {
     super.value()
@@ -374,7 +374,7 @@ and prove `Parent`'s `T` is `List<T>` in the child context.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization -- --nocapture
 ```
 
@@ -391,13 +391,13 @@ test(semantic): characterize receiver specialization gaps
 Create:
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/src/types/mod.rs
+telos-semantic/src/types/mod.rs
 ```
 
 Add:
@@ -464,7 +464,7 @@ Add low-level unit tests in the new module.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib receiver_specialization
+cargo test -p telos-semantic --lib receiver_specialization
 ```
 
 Commit:
@@ -478,9 +478,9 @@ feat(semantic): add canonical receiver specialization domain
 Modify:
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/tests/semantic/foundations/generics_core.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/session.rs
+telos-semantic/tests/semantic/foundations/generics_core.rs
 ```
 
 ### 3.1 Fix template registration semantics
@@ -524,7 +524,7 @@ The canonical declaration product has already done that work.
 
 Prove from an actual parsed workspace:
 
-```phalcom
+```telos
 class Names<T> is Sequence<T> {}
 ```
 
@@ -549,10 +549,10 @@ for the corresponding source declaration.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generics_core
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization
 ```
 
@@ -567,7 +567,7 @@ fix(semantic): publish generic supertype templates into hierarchy
 In:
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 ```
 
 add:
@@ -748,7 +748,7 @@ feat(semantic): specialize complete callable contracts by receiver
 Modify:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Current local mechanisms equivalent to:
@@ -849,7 +849,7 @@ Technical 03 then instantiates only callable-owned generic parameters.
 
 Add tests:
 
-```phalcom
+```telos
 class Box<T> {
   pair<U>(_ u: U) -> (T, U) { ... }
 }
@@ -864,7 +864,7 @@ Box<Int>.pair(String)
 
 Also test:
 
-```phalcom
+```telos
 class Parent<T> {
   choose<U>(_ value: U) -> (T,U) where U <: T
 }
@@ -891,13 +891,13 @@ Receiver substitution itself must not upgrade assumed evidence.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_inference_proof_integrity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization
 ```
 
@@ -912,8 +912,8 @@ test(semantic): compose receiver specialization with generic inference
 Modify:
 
 ```text
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 ### Getter/setter/indexer
@@ -972,7 +972,7 @@ Do not assume a representation before observing the current syntax path.
 
 The acceptance law is fixed:
 
-```phalcom
+```telos
 Box<Cat>.new(cat)
 ```
 
@@ -1055,7 +1055,7 @@ Do not bind `Self` to `Parent`.
 
 Test:
 
-```phalcom
+```telos
 class Parent<T> {
   value() -> T { ... }
   selfBox() -> Box<Self> { ... }
@@ -1085,14 +1085,14 @@ feat(semantic): specialize generic super sends and inherited Self
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
 ```
 
 Create a persistent `SemanticWorkspaceSession`.
 
 Revision A:
 
-```phalcom
+```telos
 class Parent<T> {
   value() -> T { ... }
 }
@@ -1112,7 +1112,7 @@ class Consumer {
 
 Revision B:
 
-```phalcom
+```telos
 class Child<T> is Parent<List<T>> {}
 ```
 
@@ -1146,7 +1146,7 @@ source presentation may refresh independently
 If the test shows generic-supertype metadata is omitted from a relevant fingerprint, modify:
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 at this task.
@@ -1164,7 +1164,7 @@ test(semantic): prove incremental generic specialization dependencies
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/golden/mod.rs
+telos-semantic/tests/semantic/golden/mod.rs
 ```
 
 Remove only:
@@ -1201,7 +1201,7 @@ Box<CatNode>.value() -> CatNode
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   golden_01_generic_self_chain -- --nocapture
 ```
 
@@ -1218,7 +1218,7 @@ Search:
 ```bash
 rg -n \
   'substitution_for_applied_receiver|specialize_dispatch_signature|specialize_self_type|TypeParameterOwner::Declaration|supertype_template|insert_template' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Classify every result.
@@ -1232,8 +1232,8 @@ Audit for forbidden generic mapping:
 ```bash
 rg -n \
   'type_parameter.*name|parameter.*name.*argument|zip.*generic|HashMap<String.*TypeId' \
-  phalcom-semantic/src/checker \
-  phalcom-semantic/src/types
+  telos-semantic/src/checker \
+  telos-semantic/src/types
 ```
 
 `HashMap<String, TypeId>` remains legitimate in source annotation resolver scope.
@@ -1245,7 +1245,7 @@ Audit for surface mutation:
 ```bash
 rg -n \
   'register_surface|add_callable|callable_signatures.*insert' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 No call-site specialization should write a specialized signature back into a declaration surface.
@@ -1255,7 +1255,7 @@ Audit for LSP copies:
 ```bash
 rg -n \
   'generic.*special|special.*receiver|SelfType|TypeSubstitution' \
-  phalcom-lsp/src
+  telos-lsp/src
 ```
 
 After the retirement there should be no semantic implementation there.
@@ -1271,52 +1271,52 @@ refactor(semantic): retire partial receiver specialization paths
 Run all Technical-04 focused suites:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::receiver_specialization
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generics_core
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_inference_proof_integrity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   golden_01_generic_self_chain
 ```
 
 Then predecessors:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 ```
 
 Then incremental:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   incremental
 ```
 
 Then full semantic target:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-semantic --lib
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-semantic --lib
+cargo check -p telos-semantic
 ```
 
 Because retirement is the prerequisite, also:
 
 ```bash
-cargo check -p phalcom-lsp --lib
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo check -p telos-lsp --lib
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 Finally:
@@ -1329,7 +1329,7 @@ git diff --check
 Run clippy as a non-silent gate:
 
 ```bash
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 If the pre-existing generated-native-surface `clippy::deref_addrof` baseline still exists, record it precisely rather than absorbing generated cleanup into Technical 04.
@@ -1341,7 +1341,7 @@ Before claiming Technical 04 complete, verify:
 ```text
 [ ] Part 3 single-semantic-world retirement is complete.
 [ ] Implementation SHA is re-pinned in both 04 documents.
-[ ] No legacy phalcom-lsp semantic owner remains.
+[ ] No legacy telos-lsp semantic owner remains.
 [ ] Receiver specialization is owner-relative.
 [ ] Multi-hop transformed generic inheritance works.
 [ ] Self remains bound to the actual receiver through inherited calls.
@@ -1358,7 +1358,7 @@ Before claiming Technical 04 complete, verify:
 [ ] No unrelated golden ignore was removed.
 [ ] Technical 01–03 tests remain green.
 [ ] Full semantic test target passes.
-[ ] phalcom-lsp compiles after retirement.
+[ ] telos-lsp compiles after retirement.
 [ ] fmt and diff checks pass.
 [ ] clippy result is recorded without hiding any baseline issue.
 ```

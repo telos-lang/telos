@@ -6,13 +6,13 @@
 
 **Architecture:** Reuse the existing `FieldState`, `FieldLifecycleTable`, `TypeKnowledge`, relation engine, and constructor-first session ordering. Extend field flow state with the two pieces it currently drops—contract validity and causal invalidity—and make field writes perform the same kind of explicit reconciliation already used for local bindings. Part 1's structured `NormalReturnFact` becomes the authoritative source of constructor exit flow; lifecycle finalization reduces those exit facts into one public `FieldLifecycleFact`. No parallel object-state solver, alias analysis, or new proof system is introduced.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `FieldId`, `FieldSemanticSignature`, `FieldState`, `FieldLifecycleTable`, `TypeKnowledge`, `EvidenceStatus`, `CausalInvalidity`, `RelationOutcome`, `FlowState`, `NormalReturnFact` from Part 1, `SemanticWorkspaceSession`, deterministic semantic fingerprints, semantic capability/integration tests.
+**Tech Stack:** Rust, `telos-semantic`, `FieldId`, `FieldSemanticSignature`, `FieldState`, `FieldLifecycleTable`, `TypeKnowledge`, `EvidenceStatus`, `CausalInvalidity`, `RelationOutcome`, `FlowState`, `NormalReturnFact` from Part 1, `SemanticWorkspaceSession`, deterministic semantic fingerprints, semantic capability/integration tests.
 
 **Spec:** This plan implements Part 2 of the ratified six-part typing-correctness architecture. It depends on Part 1 — Evidence Authority and Callable Contract Certification — specifically its structured normal-return facts, admissible publication rules, and evidence-status meet semantics. Repository source is authoritative for implementation details; the grounding revision below records the pre-Part-1 shape that this plan must be rebased onto after Part 1 lands.
 
 ## Repository grounding
 
-This plan was freshly grounded against `aureat/phalcom-lang` `main` at:
+This plan was freshly grounded against `aureat/telos-lang` `main` at:
 
 ```text
 24fc9fd98f3c3c534c4d52b613962a39b9374185
@@ -23,35 +23,35 @@ Part 1 intentionally changes several anchors named below. Before implementing th
 
 Current field/lifecycle anchors at the grounding revision:
 
-- `phalcom-semantic/src/checker/flow/state.rs`
+- `telos-semantic/src/checker/flow/state.rs`
   - `FieldState` stores `field`, `contract`, `current`, `initialization`, and `version`.
   - it does **not** store whether `current` satisfies the contract.
   - it does **not** store field-write causal invalidity.
   - field joins combine `current` and `FieldInitialization`, but have no contract-validity lattice.
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - direct field assignment analyzes the RHS and performs `apply_assignability(...)`.
   - regardless of relation outcome, it then calls `ctx.write_current_field(field_id, field_k, val_typed.knowledge)`.
   - therefore a mismatching write still records the field as `DefinitelyInitialized` with no persistent record that the contract was refuted.
   - direct `Expr::Field` reads receive only the current `TypeKnowledge`; causal invalidity is not propagated from field state.
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/context.rs`
   - `write_current_field(...)` seeds/writes a field as `DefinitelyInitialized` and accepts no relation state or causal invalidity.
   - `resolve_current_field(...)` returns `(FieldId, TypeKnowledge)` only.
   - `get_field(...)` projects the declaration signature directly; ordinary receiver property access therefore has no access to finalized lifecycle authority.
-- `phalcom-semantic/src/checker/field_lifecycle.rs`
+- `telos-semantic/src/checker/field_lifecycle.rs`
   - `FieldLifecycleFact` stores `field`, `contract`, `read_knowledge`, and `initialization`.
   - `default_field_seeds(...)` converts any relation reported as `Proven` into `Established<contract>` even if the initializer itself was only assumed.
   - `finalize_instance_field_lifecycle(...)` treats `DefinitelyInitialized` as sufficient to publish `Established<contract>` and does not inspect whether writes were valid.
-- `phalcom-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/analysis.rs`
   - `FlowFieldSummary` stores contract/current/initialization only.
   - at the grounding revision, `BodyExitFacts.returns` does not contain actual return-site flow; Part 1 replaces this with structured normal-return facts carrying the real exit snapshot.
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
   - field defaults are computed before callable bodies.
   - constructors are analyzed before ordinary methods.
   - `field_lifecycle` is mutated after each constructor.
   - the same evolving lifecycle table is then supplied as a seed to later constructor bodies, creating a source-order hazard: a later constructor may enter with a field treated as initialized merely because an earlier constructor established it.
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/fingerprint.rs`
   - `FlowFieldSummary` is fingerprinted explicitly and must include any new semantic field dimensions.
-- `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- `telos-semantic/tests/semantic/capabilities/fields.rs`
   - already covers a valid default, constructor-only initialization, field branch joins, and ordinary read/write flow.
   - it does not cover mismatching constructor writes, assumed writes, multiple constructor independence, causal invalidity, or lifecycle authority.
 
@@ -104,13 +104,13 @@ If Part 1 still exposes `BodyExitFacts.returns` as a synthetic entry-flow vector
 
 A field declaration contains a persistent contract:
 
-```phalcom
+```telos
 _value: Int
 ```
 
 A constructor write contains a runtime value fact:
 
-```phalcom
+```telos
 _value = expression
 ```
 
@@ -128,7 +128,7 @@ The current implementation partially separates declaration contract and current 
 
 Today the following erroneous program can conceptually flow like this:
 
-```phalcom
+```telos
 class Cell {
   _value: Int
 
@@ -260,7 +260,7 @@ Source order must not affect lifecycle output.
 
 For two constructors:
 
-```phalcom
+```telos
 @constructor newA() { _value = 1 }
 @constructor newB() { }
 ```
@@ -483,18 +483,18 @@ If multiple blocked/dynamic reasons must be combined, use deterministic existing
 
 | File | Responsibility in this plan |
 |---|---|
-| `phalcom-semantic/src/checker/flow/state.rs` | Extend `FieldState`; define/join field validity; preserve validity/causal state through writes, joins, and loop widening. |
-| `phalcom-semantic/src/checker/analysis.rs` | Extend `FlowFieldSummary`; ensure structured normal exits retain all field proof dimensions. |
-| `phalcom-semantic/src/checker/context.rs` | Build field summaries; attach lifecycle table; expose current/public field read facts; accept complete field-write reconciliation state. |
-| `phalcom-semantic/src/checker/expression.rs` | Reconcile direct field writes, preserve actual RHS knowledge, propagate field causal invalidity on reads, use lifecycle publication for receiver field reads where appropriate. |
-| `phalcom-semantic/src/checker/field_lifecycle.rs` | Pure field-write reconciliation (unless extracted), default initializer checking, constructor lifecycle reduction, public read authority. |
-| `phalcom-semantic/src/session.rs` | Seed every constructor from raw/default lifecycle facts; finalize across constructors only after/while accumulating independent analyses; supply finalized lifecycle to ordinary bodies. |
-| `phalcom-semantic/src/db/fingerprint.rs` | Fingerprint validity/causal changes in field summaries and any lifecycle product if persisted. |
-| `phalcom-semantic/tests/semantic/capabilities/fields.rs` | Main source-level lifecycle/field regression suite. |
-| `phalcom-semantic/tests/semantic/foundations/flow_graph.rs` or a new focused `foundations/field_flow.rs` | Low-level validity/join laws. Prefer a new focused file if more than ~5 tests are added. |
-| `phalcom-semantic/tests/semantic/capabilities/authority.rs` | Cross-check that assumed field evidence cannot become established through callable publication. |
-| `phalcom-semantic/tests/semantic/incremental/*` | Only if field/lifecycle products participate in incremental fingerprints at the post-Part-1 revision. |
-| `phalcom-semantic/tests/semantic/mod.rs` and capability/foundation module registries | Register new test module only if a new file is created. |
+| `telos-semantic/src/checker/flow/state.rs` | Extend `FieldState`; define/join field validity; preserve validity/causal state through writes, joins, and loop widening. |
+| `telos-semantic/src/checker/analysis.rs` | Extend `FlowFieldSummary`; ensure structured normal exits retain all field proof dimensions. |
+| `telos-semantic/src/checker/context.rs` | Build field summaries; attach lifecycle table; expose current/public field read facts; accept complete field-write reconciliation state. |
+| `telos-semantic/src/checker/expression.rs` | Reconcile direct field writes, preserve actual RHS knowledge, propagate field causal invalidity on reads, use lifecycle publication for receiver field reads where appropriate. |
+| `telos-semantic/src/checker/field_lifecycle.rs` | Pure field-write reconciliation (unless extracted), default initializer checking, constructor lifecycle reduction, public read authority. |
+| `telos-semantic/src/session.rs` | Seed every constructor from raw/default lifecycle facts; finalize across constructors only after/while accumulating independent analyses; supply finalized lifecycle to ordinary bodies. |
+| `telos-semantic/src/db/fingerprint.rs` | Fingerprint validity/causal changes in field summaries and any lifecycle product if persisted. |
+| `telos-semantic/tests/semantic/capabilities/fields.rs` | Main source-level lifecycle/field regression suite. |
+| `telos-semantic/tests/semantic/foundations/flow_graph.rs` or a new focused `foundations/field_flow.rs` | Low-level validity/join laws. Prefer a new focused file if more than ~5 tests are added. |
+| `telos-semantic/tests/semantic/capabilities/authority.rs` | Cross-check that assumed field evidence cannot become established through callable publication. |
+| `telos-semantic/tests/semantic/incremental/*` | Only if field/lifecycle products participate in incremental fingerprints at the post-Part-1 revision. |
+| `telos-semantic/tests/semantic/mod.rs` and capability/foundation module registries | Register new test module only if a new file is created. |
 
 Avoid unrelated refactors in `expression.rs` or `session.rs`. Part 3 owns the broader control-outcome/executable-region cleanup.
 
@@ -531,13 +531,13 @@ Tasks 1–3 establish local field correctness. Task 4 fixes constructor analysis
 # Task 0: Rebase onto Part 1 and freeze the post-Part-1 baseline
 
 **Files:**
-- Read: `phalcom-semantic/src/checker/analysis.rs`
-- Read: `phalcom-semantic/src/checker/body.rs`
-- Read: `phalcom-semantic/src/checker/context.rs`
-- Read: `phalcom-semantic/src/checker/field_lifecycle.rs`
-- Read: `phalcom-semantic/src/checker/flow/state.rs`
-- Read: `phalcom-semantic/src/session.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Read: `telos-semantic/src/checker/analysis.rs`
+- Read: `telos-semantic/src/checker/body.rs`
+- Read: `telos-semantic/src/checker/context.rs`
+- Read: `telos-semantic/src/checker/field_lifecycle.rs`
+- Read: `telos-semantic/src/checker/flow/state.rs`
+- Read: `telos-semantic/src/session.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 - Test: Part-1 callable publication tests.
 
 **Interfaces:**
@@ -552,8 +552,8 @@ Run:
 git status --short
 git rev-parse HEAD
 git log -5 --oneline
-rg "struct NormalReturnFact|normal_returns" phalcom-semantic/src/checker
-rg "fn meet" phalcom-semantic/src/types/evidence.rs
+rg "struct NormalReturnFact|normal_returns" telos-semantic/src/checker
+rg "fn meet" telos-semantic/src/types/evidence.rs
 ```
 
 Expected:
@@ -570,8 +570,8 @@ If any required Part-1 interface is absent, do not emulate it locally in Part 2.
 Run the exact closure command named in Part 1, then at minimum:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 Expected: GREEN.
@@ -579,14 +579,14 @@ Expected: GREEN.
 - [ ] **Step 3: Run the existing field capability suite unchanged.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
 ```
 
 Expected: existing tests are GREEN before new RED probes are added. Record any pre-existing failures separately.
 
 - [ ] **Step 4: Add the minimum RED proof-laundering regression.**
 
-Add to `phalcom-semantic/tests/semantic/capabilities/fields.rs`:
+Add to `telos-semantic/tests/semantic/capabilities/fields.rs`:
 
 ```rust
 #[test]
@@ -618,14 +618,14 @@ class Cell {
         .expect("constructor normal exit");
     let field = exit.flow.fields.values().next().expect("field exit state");
 
-    assert_eq!(field.initialization, phalcom_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.current.ty(), Some(string_ty));
     assert!(
         !f.expression(read, "_value").knowledge.is_established()
             || f.expression(read, "_value").knowledge.ty() != Some(int_ty),
         "a refuted constructor write must not establish the declared field contract"
     );
-    assert!(f.diagnostics(phalcom_semantic::diagnostic::DiagnosticCode::FieldMismatch).next().is_some());
+    assert!(f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::FieldMismatch).next().is_some());
 }
 ```
 
@@ -634,7 +634,7 @@ If `Fixture::diagnostics(...)` does not exist after Part 1, use the existing sna
 - [ ] **Step 5: Run only the new test and capture the failure.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
+cargo test -p telos-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
 ```
 
 Expected before the fix: failure because lifecycle publication still establishes `Int` or because exit field summaries lack validity/causal state.
@@ -642,7 +642,7 @@ Expected before the fix: failure because lifecycle publication still establishes
 - [ ] **Step 6: Commit the RED regression only.**
 
 ```sh
-git add phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "test(semantic): expose unsound field lifecycle certification"
 ```
 
@@ -651,11 +651,11 @@ git commit -m "test(semantic): expose unsound field lifecycle certification"
 # Task 1: Add field validity and causal state to the flow model
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/state.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` where flow summaries are built.
-- Modify: `phalcom-semantic/src/db/fingerprint.rs` only enough to compile; semantic fingerprint assertions land in Task 8.
-- Test: create `phalcom-semantic/tests/semantic/foundations/field_flow.rs` if the current foundation registry supports a focused module; otherwise extend the smallest existing flow-state test file.
+- Modify: `telos-semantic/src/checker/flow/state.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/context.rs` where flow summaries are built.
+- Modify: `telos-semantic/src/db/fingerprint.rs` only enough to compile; semantic fingerprint assertions land in Task 8.
+- Test: create `telos-semantic/tests/semantic/foundations/field_flow.rs` if the current foundation registry supports a focused module; otherwise extend the smallest existing flow-state test file.
 - Modify test module registries as required.
 
 **Interfaces:**
@@ -692,7 +692,7 @@ Add deterministic blocked/dynamic cases using concrete existing reason construct
 - [ ] **Step 2: Run the focused tests to verify RED.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic field_validity_join -- --nocapture
+cargo test -p telos-semantic --test semantic field_validity_join -- --nocapture
 ```
 
 Expected: compile failure because `FieldContractValidity`/helper do not exist.
@@ -784,7 +784,7 @@ Then update the context method that converts `FlowState` into `FlowStateSummary`
 Find the current summary builder with:
 
 ```sh
-rg "FlowFieldSummary" phalcom-semantic/src/checker phalcom-semantic/src/db
+rg "FlowFieldSummary" telos-semantic/src/checker telos-semantic/src/db
 ```
 
 - [ ] **Step 7: Extend `FlowState::write_field`.**
@@ -866,9 +866,9 @@ Task 8 will add semantic fingerprint tests; this step only prevents an incomplet
 - [ ] **Step 12: Run focused and crate tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic field_flow -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --lib checker::flow -- --nocapture
+cargo test -p telos-semantic --test semantic field_flow -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --lib checker::flow -- --nocapture
 ```
 
 Expected: new low-level tests GREEN. The RED lifecycle test may still fail until Task 5.
@@ -876,11 +876,11 @@ Expected: new low-level tests GREEN. The RED lifecycle test may still fail until
 - [ ] **Step 13: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/flow/state.rs \
-        phalcom-semantic/src/checker/analysis.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/db/fingerprint.rs \
-        phalcom-semantic/tests/semantic
+git add telos-semantic/src/checker/flow/state.rs \
+        telos-semantic/src/checker/analysis.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/src/db/fingerprint.rs \
+        telos-semantic/tests/semantic
 git commit -m "refactor(semantic): track field contract validity in flow"
 ```
 
@@ -889,10 +889,10 @@ git commit -m "refactor(semantic): track field contract validity in flow"
 # Task 2: Add pure field-write reconciliation and correct direct field writes
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/field_lifecycle.rs` or create focused `phalcom-semantic/src/checker/field.rs` only if code ownership is cleaner after Task 1.
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/src/checker/field_lifecycle.rs` or create focused `telos-semantic/src/checker/field.rs` only if code ownership is cleaner after Task 1.
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 - Test: low-level reconciliation tests beside the pure helper.
 
 **Interfaces:**
@@ -920,7 +920,7 @@ Also assert `current == actual` in every case.
 - [ ] **Step 2: Run to RED.**
 
 ```sh
-cargo test -p phalcom-semantic --lib reconcile_field_write -- --nocapture
+cargo test -p telos-semantic --lib reconcile_field_write -- --nocapture
 ```
 
 Expected: helper absent.
@@ -1019,7 +1019,7 @@ This should become GREEN at this task even though public lifecycle may still be 
 
 Use an annotated parameter, which enters a body as assumed callable-signature knowledge:
 
-```phalcom
+```telos
 class Cell {
   _value: Number
 
@@ -1043,9 +1043,9 @@ Do not assert final public field read yet; Task 5 owns lifecycle reduction.
 - [ ] **Step 8: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
-cargo test -p phalcom-semantic --test semantic assumed_constructor_write_remains_assumed_in_field_state -- --nocapture
-cargo test -p phalcom-semantic --lib reconcile_field_write -- --nocapture
+cargo test -p telos-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
+cargo test -p telos-semantic --test semantic assumed_constructor_write_remains_assumed_in_field_state -- --nocapture
+cargo test -p telos-semantic --lib reconcile_field_write -- --nocapture
 ```
 
 Expected: constructor exit state assertions GREEN. The public lifecycle assertion may remain RED until Task 5; if the test combines both, split the lifecycle expectation into a later test rather than weakening it.
@@ -1053,10 +1053,10 @@ Expected: constructor exit state assertions GREEN. The public lifecycle assertio
 - [ ] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/field_lifecycle.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/src/checker/field_lifecycle.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "fix(semantic): preserve field write validity and actual evidence"
 ```
 
@@ -1065,9 +1065,9 @@ git commit -m "fix(semantic): preserve field write validity and actual evidence"
 # Task 3: Correct default field initializer proof
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/field_lifecycle.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only if a typed-expression helper is required.
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/src/checker/field_lifecycle.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only if a typed-expression helper is required.
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 
 **Interfaces:**
 - Consumes: `reconcile_field_write(...)`, `TypedExpression`, `FieldLifecycleFact`, `FieldContractValidity`.
@@ -1119,7 +1119,7 @@ Prefer a default that references declaration-owned assumed knowledge only if the
 - [ ] **Step 3: Run mismatch test to RED.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic wrong_default_initializer_never_establishes_declared_field_contract -- --nocapture
+cargo test -p telos-semantic --test semantic wrong_default_initializer_never_establishes_declared_field_contract -- --nocapture
 ```
 
 Expected: current implementation either lacks the correct diagnostic or publishes the contract too strongly.
@@ -1178,8 +1178,8 @@ must remain GREEN for literal `0 : Int` because the literal is established and t
 - [ ] **Step 8: Run field tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic default_initializer -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic default_initializer -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
 ```
 
 Expected:
@@ -1191,8 +1191,8 @@ Expected:
 - [ ] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/field_lifecycle.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/src/checker/field_lifecycle.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "fix(semantic): preserve default field initializer proof authority"
 ```
 
@@ -1201,9 +1201,9 @@ git commit -m "fix(semantic): preserve default field initializer proof authority
 # Task 4: Make constructor entry seeds independent of constructor analysis order
 
 **Files:**
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs` or `CallableBodyRequest` only if clearer naming is needed.
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/checker/body.rs` or `CallableBodyRequest` only if clearer naming is needed.
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 - Test: optionally a small incremental/session test if the bug is easier to observe through snapshot lifecycle facts.
 
 **Interfaces:**
@@ -1249,7 +1249,7 @@ The correct dependency is:
 
 Use two classes or two fixture variants with constructors reversed:
 
-```phalcom
+```telos
 class Cell {
   _value: Int
 
@@ -1275,12 +1275,12 @@ initialization = MaybeInitialized
 read_knowledge is not Established<Int>
 ```
 
-If duplicate constructor selectors are disallowed, use distinct selectors/labels/names according to Phalcom constructor syntax; preserve both as `@constructor` callables.
+If duplicate constructor selectors are disallowed, use distinct selectors/labels/names according to Telos constructor syntax; preserve both as `@constructor` callables.
 
 - [ ] **Step 2: Run to RED or verify the current source-order hazard explicitly.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic constructor_lifecycle_is_independent_of_constructor_source_order -- --nocapture
+cargo test -p telos-semantic --test semantic constructor_lifecycle_is_independent_of_constructor_source_order -- --nocapture
 ```
 
 Expected: at least one ordering can incorrectly observe a previously finalized field state at constructor entry, or the new deeper exit assertions expose the pollution.
@@ -1331,7 +1331,7 @@ If body-query input fingerprints include field lifecycle products, make construc
 Use:
 
 ```sh
-rg "field_lifecycle" phalcom-semantic/src/db phalcom-semantic/src/session.rs
+rg "field_lifecycle" telos-semantic/src/db telos-semantic/src/session.rs
 ```
 
 to inspect the post-Part-1 query graph before editing.
@@ -1339,9 +1339,9 @@ to inspect the post-Part-1 query graph before editing.
 - [ ] **Step 6: Run order tests and existing lifecycle tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic constructor_lifecycle_is_independent_of_constructor_source_order -- --nocapture
-cargo test -p phalcom-semantic --test semantic constructor_only_field_requires_all_normal_paths_to_initialize -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic constructor_lifecycle_is_independent_of_constructor_source_order -- --nocapture
+cargo test -p telos-semantic --test semantic constructor_only_field_requires_all_normal_paths_to_initialize -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
 ```
 
 Expected: GREEN except any public validity assertions that still await Task 5.
@@ -1349,8 +1349,8 @@ Expected: GREEN except any public validity assertions that still await Task 5.
 - [ ] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "fix(semantic): isolate constructor field entry seeds"
 ```
 
@@ -1359,10 +1359,10 @@ git commit -m "fix(semantic): isolate constructor field entry seeds"
 # Task 5: Rebuild lifecycle finalization from actual admissible normal constructor exits
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/field_lifecycle.rs`
-- Modify: `phalcom-semantic/src/session.rs` only for finalization call shape.
-- Modify: `phalcom-semantic/src/checker/analysis.rs` only if a small helper on `NormalReturnFact` is required.
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/src/checker/field_lifecycle.rs`
+- Modify: `telos-semantic/src/session.rs` only for finalization call shape.
+- Modify: `telos-semantic/src/checker/analysis.rs` only if a small helper on `NormalReturnFact` is required.
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 
 **Interfaces:**
 - Consumes:
@@ -1420,7 +1420,7 @@ throw-only/no normal exits   -> defaults preserved
 - [ ] **Step 2: Run lifecycle reducer tests to RED.**
 
 ```sh
-cargo test -p phalcom-semantic --lib field_lifecycle -- --nocapture
+cargo test -p telos-semantic --lib field_lifecycle -- --nocapture
 ```
 
 Expected: current finalizer only understands initialization and therefore fails validity/authority cases.
@@ -1523,7 +1523,7 @@ Never use `contract.clone()` directly if its source annotation status would obsc
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
+cargo test -p telos-semantic --test semantic wrong_constructor_write_is_initialized_but_never_certifies_field_contract -- --nocapture
 ```
 
 Expected:
@@ -1551,9 +1551,9 @@ Existing valid cases with compiler-established literals or otherwise established
 - [ ] **Step 12: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/field_lifecycle.rs \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/src/checker/field_lifecycle.rs \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "fix(semantic): certify fields from valid constructor exits"
 ```
 
@@ -1562,12 +1562,12 @@ git commit -m "fix(semantic): certify fields from valid constructor exits"
 # Task 6: Publish lifecycle-aware field reads and propagate causal invalidity
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs` only if lifecycle attachment naming changes.
-- Modify: `phalcom-semantic/src/session.rs` to attach finalized lifecycle to ordinary bodies.
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/body.rs` only if lifecycle attachment naming changes.
+- Modify: `telos-semantic/src/session.rs` to attach finalized lifecycle to ordinary bodies.
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/authority.rs`
 
 **Interfaces:**
 - Consumes: corrected `FieldLifecycleTable` and per-body `FieldState`.
@@ -1667,7 +1667,7 @@ At the grounding revision `synthesize_get_property` asks `ctx.get_field(...)`, w
 
 That means:
 
-```phalcom
+```telos
 let x = counter._value
 ```
 
@@ -1730,9 +1730,9 @@ read fact   -> current/lifecycle knowledge
 - [ ] **Step 10: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --test semantic field_read -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic field_read -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 Expected: field reads now reflect construction proof instead of annotation existence, and invalid field causality reaches expression/callable publication.
@@ -1740,11 +1740,11 @@ Expected: field reads now reflect construction proof instead of annotation exist
 - [ ] **Step 11: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/capabilities
+git add telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/body.rs \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/capabilities
 git commit -m "fix(semantic): publish lifecycle-aware field reads"
 ```
 
@@ -1753,9 +1753,9 @@ git commit -m "fix(semantic): publish lifecycle-aware field reads"
 # Task 7: Add comprehensive constructor/lifecycle composition regressions
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/authority.rs`
-- Optionally create: `phalcom-semantic/tests/semantic/integration/constructor_field_proofs.rs` if `fields.rs` becomes unwieldy.
+- Modify: `telos-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/authority.rs`
+- Optionally create: `telos-semantic/tests/semantic/integration/constructor_field_proofs.rs` if `fields.rs` becomes unwieldy.
 - Modify test module registry if a new file is added.
 
 **Interfaces:**
@@ -1768,7 +1768,7 @@ Do not substitute snapshots of rendered diagnostics for semantic assertions. The
 
 Source:
 
-```phalcom
+```telos
 class Box {
   value: Int
   @constructor new() { value = 1 }
@@ -1792,7 +1792,7 @@ ordinary read:
 
 Source:
 
-```phalcom
+```telos
 class Box {
   value: Number
   @constructor new(_ input: Int) { value = input }
@@ -1825,7 +1825,7 @@ public Int not established
 
 Use currently working branch syntax:
 
-```phalcom
+```telos
 @constructor new(_ flag: Bool) {
   if flag { value = 1 }
 }
@@ -1837,7 +1837,7 @@ Do not depend on `if let`; Part 3 owns its executable-region correction.
 
 - [ ] **Step 5: Add both-branches-valid initialization.**
 
-```phalcom
+```telos
 if flag {
   value = 1
 } else {
@@ -1849,7 +1849,7 @@ Assert definite + validated if the branch condition/path evidence itself does no
 
 - [ ] **Step 6: Add one-valid / one-refuted branch.**
 
-```phalcom
+```telos
 if flag {
   value = 1
 } else {
@@ -1883,7 +1883,7 @@ Run each with source order reversed or parameterize the fixture texts.
 
 Example:
 
-```phalcom
+```telos
 @constructor new(_ fail: Bool) {
   if fail {
     throw Error.new()
@@ -1900,7 +1900,7 @@ If current branch/throw topology is not precise enough before Part 3 to prove th
 
 Use:
 
-```phalcom
+```telos
 class Cell {
   value: Int
   @constructor new() { value = 1 }
@@ -1921,7 +1921,7 @@ Then add the refuted variant and assert recovery field knowledge cannot establis
 
 - [ ] **Step 10: Add a “declaration is not proof” test for uninitialized fields.**
 
-```phalcom
+```telos
 class Cell {
   value: Int
   @constructor new() {}
@@ -1934,9 +1934,9 @@ Assert `get()` does not publish Established<Int> merely because the field has an
 - [ ] **Step 11: Run the matrix.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --test semantic constructor_field -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic constructor_field -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
 ```
 
 Expected: all supported cases GREEN; any control-flow-gated case is explicitly attributed to Part 3 rather than silently weakened.
@@ -1944,7 +1944,7 @@ Expected: all supported cases GREEN; any control-flow-gated case is explicitly a
 - [ ] **Step 12: Commit.**
 
 ```sh
-git add phalcom-semantic/tests/semantic
+git add telos-semantic/tests/semantic
 git commit -m "test(semantic): cover constructor field proof composition"
 ```
 
@@ -1953,9 +1953,9 @@ git commit -m "test(semantic): cover constructor field proof composition"
 # Task 8: Update deterministic fingerprints and incremental field-lifecycle stability
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
 - Modify: any lifecycle fingerprint/product module discovered after Part 1.
-- Test: relevant `phalcom-semantic/tests/semantic/incremental/*`
+- Test: relevant `telos-semantic/tests/semantic/incremental/*`
 - Test: add focused fingerprint unit tests if there is already a fingerprint test module.
 
 **Interfaces:**
@@ -1985,7 +1985,7 @@ Those are semantic changes even though `TypeId` remains `Int`.
 Run:
 
 ```sh
-rg "FlowFieldSummary|FieldLifecycle|hash_flow_summary|hash_exit_facts" phalcom-semantic/src/db phalcom-semantic/src/session.rs
+rg "FlowFieldSummary|FieldLifecycle|hash_flow_summary|hash_exit_facts" telos-semantic/src/db telos-semantic/src/session.rs
 ```
 
 List every persisted/fingerprinted product carrying field proof state.
@@ -2042,8 +2042,8 @@ Changing formatting around a constructor without changing field lifecycle semant
 - [ ] **Step 7: Run incremental suite.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
-cargo test -p phalcom-semantic db::fingerprint -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic db::fingerprint -- --nocapture
 ```
 
 Expected: proof-status changes propagate; semantically identical lifecycle products remain stable.
@@ -2051,9 +2051,9 @@ Expected: proof-status changes propagate; semantically identical lifecycle produ
 - [ ] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/db/fingerprint.rs \
-        phalcom-semantic/tests/semantic/incremental \
-        phalcom-semantic/src/session.rs
+git add telos-semantic/src/db/fingerprint.rs \
+        telos-semantic/tests/semantic/incremental \
+        telos-semantic/src/session.rs
 git commit -m "fix(semantic): fingerprint field proof state"
 ```
 
@@ -2062,13 +2062,13 @@ git commit -m "fix(semantic): fingerprint field proof state"
 # Task 9: Audit every field proof creation site and close Part 2
 
 **Files:**
-- Audit: `phalcom-semantic/src/checker/field_lifecycle.rs`
-- Audit: `phalcom-semantic/src/checker/flow/state.rs`
-- Audit: `phalcom-semantic/src/checker/context.rs`
-- Audit: `phalcom-semantic/src/checker/expression.rs`
-- Audit: `phalcom-semantic/src/session.rs`
-- Audit: `phalcom-semantic/src/db/fingerprint.rs`
-- Test: entire `phalcom-semantic` crate and semantic suite.
+- Audit: `telos-semantic/src/checker/field_lifecycle.rs`
+- Audit: `telos-semantic/src/checker/flow/state.rs`
+- Audit: `telos-semantic/src/checker/context.rs`
+- Audit: `telos-semantic/src/checker/expression.rs`
+- Audit: `telos-semantic/src/session.rs`
+- Audit: `telos-semantic/src/db/fingerprint.rs`
+- Test: entire `telos-semantic` crate and semantic suite.
 
 **Interfaces:**
 - Consumes: complete Part-2 implementation.
@@ -2077,7 +2077,7 @@ git commit -m "fix(semantic): fingerprint field proof state"
 - [ ] **Step 1: Audit every `FieldState` construction site.**
 
 ```sh
-rg "FieldState \{" phalcom-semantic/src phalcom-semantic/tests
+rg "FieldState \{" telos-semantic/src telos-semantic/tests
 ```
 
 For each site, verify all dimensions are intentional:
@@ -2097,9 +2097,9 @@ No constructor should use `Validated` as a convenient default.
 
 ```sh
 rg "FieldLifecycle|EvidenceOrigin::FieldLifecycle|TypeKnowledge::established" \
-   phalcom-semantic/src/checker/field_lifecycle.rs \
-   phalcom-semantic/src/checker/context.rs \
-   phalcom-semantic/src/checker/expression.rs
+   telos-semantic/src/checker/field_lifecycle.rs \
+   telos-semantic/src/checker/context.rs \
+   telos-semantic/src/checker/expression.rs
 ```
 
 For every `TypeKnowledge::established(..., EvidenceOrigin::FieldLifecycle)` answer:
@@ -2112,7 +2112,7 @@ The only valid normal answer is the lifecycle reduction path with definite + val
 
 ```sh
 rg "FieldMismatch|apply_assignability|check_knowledge_against_type" \
-   phalcom-semantic/src/checker
+   telos-semantic/src/checker
 ```
 
 Ensure no field path treats `RelationOutcome::Proven` as sufficient to upgrade actual assumed knowledge.
@@ -2120,7 +2120,7 @@ Ensure no field path treats `RelationOutcome::Proven` as sufficient to upgrade a
 - [ ] **Step 4: Audit constructor lifecycle seed direction.**
 
 ```sh
-rg "default_field_lifecycle|finalized_field_lifecycle|field_lifecycle" phalcom-semantic/src/session.rs
+rg "default_field_lifecycle|finalized_field_lifecycle|field_lifecycle" telos-semantic/src/session.rs
 ```
 
 Manually verify:
@@ -2172,7 +2172,7 @@ Add one test at any missing edge rather than patching without coverage.
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 Expected: GREEN. If workspace policy does not enforce `-D warnings`, use the repository's canonical clippy command instead; do not suppress new warnings with broad allows.
@@ -2180,10 +2180,10 @@ Expected: GREEN. If workspace policy does not enforce `-D warnings`, use the rep
 - [ ] **Step 8: Run focused semantic suites.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --test semantic authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic authority -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 Expected: GREEN.
@@ -2191,7 +2191,7 @@ Expected: GREEN.
 - [ ] **Step 9: Run the full crate tests.**
 
 ```sh
-cargo test -p phalcom-semantic --all-targets
+cargo test -p telos-semantic --all-targets
 ```
 
 Expected: GREEN.
@@ -2223,7 +2223,7 @@ Part 2's responsibility is that whatever normal exit flow the checker supplies i
 - [ ] **Step 12: Final commit.**
 
 ```sh
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "fix(semantic): complete sound instance field lifecycle proofs"
 ```
 
@@ -2402,7 +2402,7 @@ Part 2 is complete only when all of the following are true.
 - [ ] Wrong write, assumed write, default write, missing path, mixed branch, multiple constructor, and source-order cases are covered.
 - [ ] At least one field→callable composition test proves Part 1 and Part 2 agree.
 - [ ] Existing field, authority, callable publication, and incremental suites are GREEN.
-- [ ] `cargo test -p phalcom-semantic --all-targets` is GREEN.
+- [ ] `cargo test -p telos-semantic --all-targets` is GREEN.
 
 ---
 
@@ -2478,4 +2478,4 @@ field lifecycle publication
 
 No one input is sufficient on its own.
 
-The implementation should remain deliberately small: one validity dimension, one reconciliation function, one deterministic join, one lifecycle reduction, and corrected read/write plumbing through the structures that already exist. That is enough to make object construction and field facts trustworthy without turning Phalcom into a typestate or whole-program object-state analyzer.
+The implementation should remain deliberately small: one validity dimension, one reconciliation function, one deterministic join, one lifecycle reduction, and corrected read/write plumbing through the structures that already exist. That is enough to make object construction and field facts trustworthy without turning Telos into a typestate or whole-program object-state analyzer.

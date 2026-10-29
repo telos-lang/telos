@@ -2,13 +2,13 @@
 
 An `impl` declaration contributes behavior to an existing semantic target or establishes an explicit trait conformance for a target.
 
-```phalcom
+```telos
 impl Point {
   magnitude { ... }
 }
 ```
 
-```phalcom
+```telos
 impl Printable for User {
   ...
 }
@@ -53,7 +53,7 @@ It does not wrap its target, create a secondary extension namespace, or reopen a
 
 An inherent implementation has the form:
 
-```phalcom
+```telos
 impl Target {
   ...
 }
@@ -61,7 +61,7 @@ impl Target {
 
 or, for a generic target:
 
-```phalcom
+```telos
 impl<A, B> Pair<A, B> {
   ...
 }
@@ -71,7 +71,7 @@ An inherent implementation contributes target-owned behavior.
 
 For:
 
-```phalcom
+```telos
 impl User {
   name { ... }
 }
@@ -112,7 +112,7 @@ implementation provenance
 
 A conformance implementation has the form:
 
-```phalcom
+```telos
 impl Printable for User {
   ...
 }
@@ -156,7 +156,7 @@ A conforming implementation may precompute effective member surfaces, dispatch t
 
 A guarded generic-target conformance is a distinct conformance form:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -231,25 +231,25 @@ structural Record type
 
 Examples:
 
-```phalcom
+```telos
 impl Point {
   ...
 }
 ```
 
-```phalcom
+```telos
 impl<A, B> Pair<A, B> {
   ...
 }
 ```
 
-```phalcom
+```telos
 impl Expression {
   ...
 }
 ```
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   ...
 }
@@ -257,7 +257,7 @@ impl Expression::Literal(_) {
 
 Tuple and Record remain structural semantic types. Their behavior belongs to the canonical Universe declaration for the corresponding family, regardless of whether the target was written with the family application or directly as a structural type.
 
-```phalcom
+```telos
 impl<***Es: CompleteTypePack> Tuple<***Es> { ... }
 impl (Int, String) { ... }
 impl<T> (T, T) { ... }
@@ -276,7 +276,7 @@ Function types and other structural type expressions are not direct inherent tar
 Compiler/domain-defined structural type members do not by themselves authorize
 impls for arbitrary structural types. For example:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
@@ -295,7 +295,7 @@ only structural families granted inherent behavior ownership by this rule.
 
 An exact closed-sum case may be an inherent implementation target:
 
-```phalcom
+```telos
 impl Option::Some(_) {
   ...
 }
@@ -305,7 +305,7 @@ The target is the exact case described by the variant shape.
 
 It is not a variant-constructor invocation and not a callable reference.
 
-```phalcom
+```telos
 Option::Some(42)      // construction
 &Option::Some(_)      // callable reference
 
@@ -369,7 +369,7 @@ For classes, instance storage and superclass relationships remain governed by cl
 
 # Permitted Behavior
 
-An inherent implementation may declare behavior categories supported by the ordinary Phalcom member system, including:
+An inherent implementation may declare behavior categories supported by the ordinary Telos member system, including:
 
 - methods;
 - getters;
@@ -409,7 +409,7 @@ The source form does not create distinct “direct method” and “extension me
 
 # Selector Identity
 
-Implementation members use the ordinary Phalcom selector model.
+Implementation members use the ordinary Telos selector model.
 
 Selector identity is determined by the language-defined callable shape, including as applicable:
 
@@ -426,14 +426,14 @@ Parameter types and return types do not independently distinguish selectors.
 
 Thus declarations such as:
 
-```phalcom
+```telos
 impl Example {
   convert(_ value: Int) { ... }
   convert(_ value: String) { ... }
 }
 ```
 
-conflict when both declarations have the same Phalcom selector.
+conflict when both declarations have the same Telos selector.
 
 They are not type-overloaded methods merely because their parameter types differ.
 
@@ -441,7 +441,7 @@ Generic parameter names and constraints likewise do not create new selector iden
 
 > **Selector invariant**
 >
-> `impl` preserves Phalcom's selector-shaped callable identity and does not introduce parameter-type-based overloading.
+> `impl` preserves Telos's selector-shaped callable identity and does not introduce parameter-type-based overloading.
 
 ---
 
@@ -461,7 +461,7 @@ A concrete member declared directly on a class and a concrete member contributed
 
 A data component is a semantic component rather than a synthesized getter, but its property selector is reserved by the data declaration.
 
-```phalcom
+```telos
 data Point(x: Int)
 
 impl Point {
@@ -491,7 +491,7 @@ Textually different implementation heads can still conflict if there exists an e
 
 An implementation declaration may introduce its own generic parameters.
 
-```phalcom
+```telos
 impl<A, B> Pair<A, B> {
   swapped -> Pair<B, A> {
     ...
@@ -507,7 +507,7 @@ The target application maps implementation-local parameters into the generic par
 
 Therefore:
 
-```phalcom
+```telos
 impl<X, Y> Pair<X, Y> {
   ...
 }
@@ -527,7 +527,7 @@ A **covering implementation** applies across the complete generic domain of the 
 
 The usual form is:
 
-```phalcom
+```telos
 impl<A, B> Pair<A, B> {
   ...
 }
@@ -537,7 +537,7 @@ Coverage is semantic rather than textual.
 
 For example:
 
-```phalcom
+```telos
 impl<A, B> Pair<B, A> {
   ...
 }
@@ -555,7 +555,7 @@ A covering implementation contributes unconditional inherent behavior to every e
 
 An implementation may refine a covering generic target by constraints.
 
-```phalcom
+```telos
 impl<T> Point<T> where T <: Number {
   magnitude { ... }
 }
@@ -599,7 +599,7 @@ implementation applicability.
 
 This specification does not define concrete or non-covering target-pattern heads such as:
 
-```phalcom
+```telos
 impl Point<Int> {
   ...
 }
@@ -607,7 +607,7 @@ impl Point<Int> {
 
 or:
 
-```phalcom
+```telos
 impl<T> Pair<T, T> {
   ...
 }
@@ -627,7 +627,7 @@ Overlap is permitted when their contributed selectors are disjoint.
 
 Example:
 
-```phalcom
+```telos
 impl<T> Box<T> where T <: Number {
   magnitude { ... }
 }
@@ -641,7 +641,7 @@ If both constraints hold for `Box<Int>`, both members may be available because t
 
 Competing definitions are not permitted:
 
-```phalcom
+```telos
 impl<T> Box<T> where T <: Number {
   describe { ... }
 }
@@ -667,7 +667,7 @@ There is no inherent-impl specialization order in this specification.
 
 Inside an inherent implementation, `Self` denotes the semantic implementation target under the current implementation substitution.
 
-```phalcom
+```telos
 impl<T> Point<T> {
   clone -> Self { ... }
 }
@@ -677,7 +677,7 @@ Here, `Self` denotes `Point<T>` in the implementation environment.
 
 For an exact closed-sum case implementation:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   ...
 }
@@ -695,7 +695,7 @@ impl Expression::Literal(_) {
 
 # Visibility
 
-Members declared in an inherent implementation use the ordinary Phalcom visibility system.
+Members declared in an inherent implementation use the ordinary Telos visibility system.
 
 The implementation declaration itself does not introduce an independently accessible namespace whose visibility controls all members as one unit.
 
@@ -709,7 +709,7 @@ Authorization to write the `impl` does not imply that every member declared insi
 
 # Member Families and Callable References
 
-An inherent `impl` participates in the existing Phalcom member-family system.
+An inherent `impl` participates in the existing Telos member-family system.
 
 It does not create a second overload model.
 
@@ -725,7 +725,7 @@ A constrained implementation can determine whether a selector is available for a
 
 Instance method references continue to use the ordinary reference syntax, for example:
 
-```phalcom
+```telos
 &object.method(_)
 ```
 
@@ -739,7 +739,7 @@ A data declaration owns the complete semantic component state of its values.
 
 An inherent implementation may add behavior:
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -760,7 +760,7 @@ The data-object specification defines construction, immutability, exactness, and
 
 An implementation targeting a closed-sum root contributes root behavior:
 
-```phalcom
+```telos
 impl Expression {
   evaluate -> Int
 }
@@ -768,7 +768,7 @@ impl Expression {
 
 An implementation targeting an exact case contributes exact-case behavior:
 
-```phalcom
+```telos
 impl Expression::Literal(_) {
   evaluate -> Int { value }
 }
@@ -803,7 +803,7 @@ Members written directly in the class body and members written in inherent imple
 
 The form:
 
-```phalcom
+```telos
 impl Trait for Target {
   ...
 }
@@ -1002,7 +1002,7 @@ constraints
 
 while each callable remains identified by its semantic owner and selector.
 
-The exact compiler products are not part of Phalcom source semantics.
+The exact compiler products are not part of Telos source semantics.
 
 ---
 

@@ -93,32 +93,32 @@ also committed and pushed separately to `origin/main`.
 
 | Surface | Owner |
 |---|---|
-| Portable identities, rich signatures, shapes, relationships, validation | `phalcom-compiler-artifact/src/presentation.rs` |
-| Semantic references, provenance, signatures, declaration/member/relationship projection | `phalcom-semantic/src/api_surface.rs` and `phalcom-semantic/src/api_surface/` |
+| Portable identities, rich signatures, shapes, relationships, validation | `telos-compiler-artifact/src/presentation.rs` |
+| Semantic references, provenance, signatures, declaration/member/relationship projection | `telos-semantic/src/api_surface.rs` and `telos-semantic/src/api_surface/` |
 | Derived bundle indexes, references, search, and graph | `telos-doc-site/src/bundle.rs` |
 | Bundle schema, semantic rendering, page anchors, search, and graph loading | `apps/telos-docs/src/schema/` and `apps/telos-docs/src/` |
-| Runtime parity | `phalcom-core/tests/core/object_model/invariants.rs`; VM behavior remains owned by `VM::create_class` |
+| Runtime parity | `telos-core/tests/core/object_model/invariants.rs`; VM behavior remains owned by `VM::create_class` |
 
 ## Verification ledger
 
 | Gate | Scope | Result | Evidence |
 |---|---|---|---|
 | Starting state | `feat/telos-inspect@90dca5b4e`, based on `main@38291f4d3` | PASS | Branch ancestry and worktree state inspected before implementation; the branch also contains the committed Telos inspect change `5678f3b8e`. |
-| P1.1 compile closure | Core metaclass test and declaration-edge projection | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. |
-| Stage 1a: presentation wire | Rich presentation encoding and validation | PASS | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` — 13 passed. |
-| Stage 1b: artifact container | Required sections, schema versions, and container determinism | PASS | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test container_test` — 19 passed. |
-| Stage 2a: semantic documentation | Declaration/member/signature projection | PASS | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic documentation` — 12 passed. |
-| Stage 2b: API surface | Focused API-surface invariants | PASS | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` — 5 passed after final cleanup. |
-| Stage 3: runtime parity | Selected `Base`/`Derived` module fixture | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. Root Object edges are asserted separately by Stage 7. |
+| P1.1 compile closure | Core metaclass test and declaration-edge projection | PASS | `RUSTFLAGS='' cargo test -p telos-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. |
+| Stage 1a: presentation wire | Rich presentation encoding and validation | PASS | `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test presentation_test` — 13 passed. |
+| Stage 1b: artifact container | Required sections, schema versions, and container determinism | PASS | `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test container_test` — 19 passed. |
+| Stage 2a: semantic documentation | Declaration/member/signature projection | PASS | `RUSTFLAGS='' cargo test -p telos-semantic --test semantic documentation` — 12 passed. |
+| Stage 2b: API surface | Focused API-surface invariants | PASS | `RUSTFLAGS='' cargo test -p telos-semantic --test semantic api_surface` — 5 passed after final cleanup. |
+| Stage 3: runtime parity | Selected `Base`/`Derived` module fixture | PASS | `RUSTFLAGS='' cargo test -p telos-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. Root Object edges are asserted separately by Stage 7. |
 | Stage 4: bundle | Rust doc-site unit, acceptance, and hostile-input suites | PASS | `RUSTFLAGS='' cargo test -p telos-doc-site` — 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored. |
 | Stage 5a: formatting | Entire workspace | PASS | `cargo fmt --all -- --check` exits 0 after applying the workspace formatter. |
-| Consolidated diagnostics regression | Formatting-only change to Telos inspect's diagnostics support | PASS | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` — 7 passed. |
+| Consolidated diagnostics regression | Formatting-only change to Telos inspect's diagnostics support | PASS | `RUSTFLAGS='' cargo test -p telos-diagnostics --test primitives` — 7 passed. |
 | Consolidated Telos inspect regression | Formatting-only change to inspect implementation | PASS | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` — 12 passed. |
 | Stage 5b: Clippy | Entire workspace, all targets, warnings denied | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` exits 0 after the workspace lint fixes. |
 | Stage 5c: Rust documentation | `telos-doc-site` rustdoc with warnings denied | PASS | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` exits 0. |
 | Workspace build | Entire workspace, all targets | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets` exits 0. |
-| AST package regression | `phalcom-ast`, including all parser/integration tests | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast` — 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed after restoring full outer-string ranges and adding distinct parser-local getter sites. |
-| AST recipe collision regression | Two generic interpolation getters sharing one outer range | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` — 1 passed; each emitted getter retained a distinct closed type recipe. |
+| AST package regression | `telos-ast`, including all parser/integration tests | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast` — 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed after restoring full outer-string ranges and adding distinct parser-local getter sites. |
+| AST recipe collision regression | Two generic interpolation getters sharing one outer range | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` — 1 passed; each emitted getter retained a distinct closed type recipe. |
 | Workspace tests | Entire workspace, all targets | BASELINE_BLOCKED / INCOMPLETE | The initial AST failure is resolved. A later serialized `cargo test --workspace --all-targets --no-fail-fast` run was interrupted while the core integration target was running. Clean-predecessor checks reproduced unrelated allocation-census, S4 incremental-artifact, random-generator typing, contextual-realization, CLI diagnostic, and method-selector failures. No workspace pass is claimed. |
 | Archon docsite test isolation | Shared `apps/telos-docs/dist/client` output | PASS | Concurrent docsite integration builds shared one Vite output directory. The tests now share a private mutex around builds; all 14 vertical tests passed. |
 | UUID diagnostics regression | Archon package build behavior | PASS | `RUSTFLAGS='' cargo test -p archon --test diagnostics uuid_build_accepts_private_component_accessors -- --exact` — 1 passed; the prior test expected a compiler error for already-correct private accessors. |
@@ -130,10 +130,10 @@ also committed and pushed separately to `origin/main`.
 | Stage 7c: real-data assertions | Schema and ARTF006 Universe assertions | PASS | `corepack pnpm@10.30.1 verify:universe /tmp/artf006-universe-bundle/final-api-docs.json` passed, including Object class inheritance from Class, Object class `InstanceOf` Metaclass, and `Object → Object class`. Metrics: 24,062,532 bytes, 401 symbols, 2,785 references, 2,533 search documents, 406 graph nodes, and 1,637 edges. |
 | Stage 7d: bundle determinism | Two bundle generations from the same artifact | PASS | The final JSON and the second JSON compared byte-identically with `cmp`. |
 | P1.12: performance and chunk measurements | Universe graph, worker, bundle, and JS chunks | PASS | Measurements are recorded below and in the walkthrough. Heavy graph layout is absent from ordinary API page chunks. |
-| P2 Gate G1: generic realization | Artifact-backed and source-bootstrap contextual realization | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core generic_assumed_receiver_realizes_exact_complex_types` — 2 passed; verifies exact `Complex<Int>` and `Complex<Float>` realization without debug probes. |
-| P2 Gate G2: semantic import allocation exactness | Full Universe semantic import ledger equality and N-1 rejection | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --features allocation-diagnostics --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one` — semantic import exact check: ledger=327662748, observed=327662748, delta=0 across all sub-stages; N-1 section limit fails closed with 0 committed child debit. |
-| P2 Gate G3: warm/cold presentation determinism | S4 incremental regressions across build dispositions | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --lib s4_universe_warm_modes_match_cold` — 1 passed (275.81s); all artifact sections byte-for-byte identical across Reassembled, Relowered, and Incremental modes. |
-| P2 Universe artifact sync | Fresh cold artifact freshness check | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core committed_universe_artifact_is_current` — 1 passed; committed `artifacts/universe.telosc` matches the cold source build. |
+| P2 Gate G1: generic realization | Artifact-backed and source-bootstrap contextual realization | PASS | `RUSTFLAGS='' cargo test -p telos-core --test core generic_assumed_receiver_realizes_exact_complex_types` — 2 passed; verifies exact `Complex<Int>` and `Complex<Float>` realization without debug probes. |
+| P2 Gate G2: semantic import allocation exactness | Full Universe semantic import ledger equality and N-1 rejection | PASS | `RUSTFLAGS='' cargo test -p telos-core --features allocation-diagnostics --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one` — semantic import exact check: ledger=327662748, observed=327662748, delta=0 across all sub-stages; N-1 section limit fails closed with 0 committed child debit. |
+| P2 Gate G3: warm/cold presentation determinism | S4 incremental regressions across build dispositions | PASS | `RUSTFLAGS='' cargo test -p telos-core --lib s4_universe_warm_modes_match_cold` — 1 passed (275.81s); all artifact sections byte-for-byte identical across Reassembled, Relowered, and Incremental modes. |
+| P2 Universe artifact sync | Fresh cold artifact freshness check | PASS | `RUSTFLAGS='' cargo test -p telos-core --test core committed_universe_artifact_is_current` — 1 passed; committed `artifacts/universe.telosc` matches the cold source build. |
 
 ## Performance and determinism baseline
 
@@ -157,7 +157,7 @@ also committed and pushed separately to `origin/main`.
 
 ## Deferred verification
 - The full workspace test command remains incomplete. The former AST failure
-  now passes both the full `phalcom-ast` package and the focused core recipe
+  now passes both the full `telos-ast` package and the focused core recipe
   regression. The serialized workspace attempt was interrupted during core
   integration tests; clean-predecessor comparisons confirmed separate
   baseline failures in allocation accounting, S4 incremental artifact

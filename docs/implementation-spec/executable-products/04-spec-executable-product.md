@@ -1,7 +1,7 @@
 # 04 — Spec: the executable product (`.telosx`)
 
-Crate: `phalcom-compiler-artifact` (new module `src/product.rs`) for the
-wire; `phalcom-core` for building and validating products against loaded
+Crate: `telos-compiler-artifact` (new module `src/product.rs`) for the
+wire; `telos-core` for building and validating products against loaded
 artifacts.
 
 A product answers three questions for `telos run`: what to run, which exact
@@ -22,7 +22,7 @@ digest          32 bytes  ArtifactDigest over magic‖schema‖body_length‖bod
 ```
 
 Trailing bytes after the digest are an error. The digest reuses the
-artifact digest algorithm in `phalcom-compiler-artifact/src/digest.rs`
+artifact digest algorithm in `telos-compiler-artifact/src/digest.rs`
 with the new domain constant.
 
 **XP-W2. Body.**
@@ -105,7 +105,7 @@ byte-identical product.
 3. **Within one artifact.** Run Kahn's algorithm over the owned edges
    restricted to the closure, always taking the smallest ready module by
    `StableModuleRef` order. This is the algorithm
-   `RuntimeGraph::initialization_order` (`phalcom-modules/src/graph.rs`)
+   `RuntimeGraph::initialization_order` (`telos-modules/src/graph.rs`)
    uses, with a stable key in place of the session-assigned `ModuleId`.
 4. **Entry last.** Every other module in the closure is a transitive
    dependency of the entry, so the entry comes out last in the root

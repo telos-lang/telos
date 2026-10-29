@@ -5,7 +5,7 @@
 - Program: `COLL006`
 - Checkpoint: `COLL006.C1`
 - Plan/task: `COLL006.C1.P6`, T4 IndexedDict source API / G4
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Worktree: `.worktrees/telos-collections-upgrade`
 - Branch: `feat/telos-collection-upgrade`
 - Current state: uncommitted P6 implementation; TDR-0092 is accepted
@@ -50,9 +50,9 @@ insertion returns `Result::Ok(())`. The normative contract is
 `Result<Unit, Error>`, because both concrete error classes derive from `Error`.
 
 `Result<T,E>` is declared in
-`phalcom-core/core/universe/src/errors/result.ph` as a native data type with
+`telos-core/core/universe/src/errors/result.telos` as a native data type with
 `Error(_ error: E)`. `DuplicateKeyError` and `IndexError` both derive from
-`Error` in `phalcom-core/core/universe/src/errors/argument.ph`. The accepted
+`Error` in `telos-core/core/universe/src/errors/argument.telos`. The accepted
 collection contract is documented in §3 of
 `docs/specs/collection-families.md`.
 
@@ -61,12 +61,12 @@ collection contract is documented in §3 of
 The focused command
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts -- --nocapture
 ```
 
 selected the requested Rust test but failed while compiling the Universe
 source. The diagnostics point to the duplicate-error branch in
-`phalcom-core/core/universe/src/collections/indexed_dict.ph`:
+`telos-core/core/universe/src/collections/indexed_dict.telos`:
 
 ```text
 GenericInferenceUnderconstrained:
@@ -90,19 +90,19 @@ product.
 ```text
 docs/specs/collection-families.md §3
   -> IndexedDict.insert(entry, at:) : Result<Unit, Error>
-  -> phalcom-core/core/universe/src/collections/indexed_dict.ph
+  -> telos-core/core/universe/src/collections/indexed_dict.telos
        rawInsertAt(...) rejects a duplicate
        DuplicateKeyError.new(key)
        Result::Error(duplicateError)
-  -> Result<T,E>::Error(E), errors/result.ph
+  -> Result<T,E>::Error(E), errors/result.telos
   -> generic inference / subtype conversion in the semantic/compiler path
 ```
 
 Related type declarations:
 
-- `phalcom-core/core/universe/src/errors/result.ph`
-- `phalcom-core/core/universe/src/errors/argument.ph`
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph` contains a
+- `telos-core/core/universe/src/errors/result.telos`
+- `telos-core/core/universe/src/errors/argument.telos`
+- `telos-core/core/universe/src/collections/iterator_laws.telos` contains a
   source-level `toMap` precedent using `Result<..., DuplicateKeyError>`; that
   does not establish conversion to the broader `Error` type.
 
@@ -171,7 +171,7 @@ T3/T5 evidence are unchanged.
 
 The ruling preserves the public `Result<Unit, Error>` contract and rejects a
 P6 API amendment, P6-local inference rule, native workaround, Dynamic erasure,
-or Result-specific special case. The primary owner is `phalcom-semantic`.
+or Result-specific special case. The primary owner is `telos-semantic`.
 Canonical Universe source-authored superclass edges must be published into the
 immutable hierarchy; if D2 fails after ordinary subclass widening passes,
 generic variant construction must receive expected-result constraints through

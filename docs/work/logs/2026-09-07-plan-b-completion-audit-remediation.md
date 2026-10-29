@@ -1,7 +1,7 @@
 # Plan B Completion Audit Remediation
 
 - Date: 2026-09-07
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `codex/plan-b-completion`
 - Status: Implemented, verified, committed, and pushed
 - Implementation commit: `e136ecb9` (`fix(plan-b): close completion audit gaps`)
@@ -41,14 +41,14 @@ this work.
 
 ## Verification
 
-- `cargo test -p phalcom-semantic --test semantic plan_b_indexing -- --nocapture`:
+- `cargo test -p telos-semantic --test semantic plan_b_indexing -- --nocapture`:
   **15 passed**
-- `cargo test -p phalcom-semantic --test semantic source_index -- --nocapture`:
+- `cargo test -p telos-semantic --test semantic source_index -- --nocapture`:
   **20 passed**
-- `cargo test -p phalcom-semantic`: **1,134 passed, 42 ignored**
-- `cargo test -p phalcom-lsp --test plan_b_indexing -- --nocapture`:
+- `cargo test -p telos-semantic`: **1,134 passed, 42 ignored**
+- `cargo test -p telos-lsp --test plan_b_indexing -- --nocapture`:
   **2 passed**
-- `cargo test -p phalcom-lsp`: all package targets passed; performance harness
+- `cargo test -p telos-lsp`: all package targets passed; performance harness
   cases remained ignored as designed
 - Scoped `rustfmt --check` and `git diff --check`: passed
 

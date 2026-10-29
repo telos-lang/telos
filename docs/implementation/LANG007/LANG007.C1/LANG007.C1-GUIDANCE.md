@@ -5,7 +5,7 @@ program: LANG007
 checkpoint: LANG007.C1
 kind: implementer-guidance
 status: ACTIVE_PLANNING_GUIDANCE
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_baseline_revision: 5b63ade8073d13d6b528af4774181665c30cbd47
 prepared: 2026-09-21
 requires:
@@ -447,7 +447,7 @@ Subscript
 
 The following two source forms denote the same canonical Tuple subscript member:
 
-```phalcom
+```telos
 T[I]
 T::At<I>
 ```
@@ -481,7 +481,7 @@ Const(proper type)
 
 Examples:
 
-```phalcom
+```telos
 F: Type -> Type
 I: Int
 ```
@@ -599,7 +599,7 @@ positionals ++ labeled payloads
 
 Thus for:
 
-```phalcom
+```telos
 (Int, name: String)
 ```
 
@@ -839,7 +839,7 @@ intrinsic binding point
 
 They do not create ordinary runtime methods.
 
-`phalcom-core/src/native/source.rs` must not register a type-member declaration as a `NativeMemberKey` or runtime callable merely because it has `native` or `intrinsic` implementation origin.
+`telos-core/src/native/source.rs` must not register a type-member declaration as a `NativeMemberKey` or runtime callable merely because it has `native` or `intrinsic` implementation origin.
 
 Intrinsic type-member association is explicit and identity-based. `@intrinsic` is retired as a source attribute.
 

@@ -7,7 +7,7 @@ kind: implementation-handoff
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_head: e5152196d716ed70fc47d104a0fd789e602285db
 next_plan: LANG005.C5.P2
 ---
@@ -66,7 +66,7 @@ P2 must inherit these exact products:
 
 ## Known drift and deferred failures
 
-The plan's `phalcom-ast --test impl_syntax` target is absent in the live
+The plan's `telos-ast --test impl_syntax` target is absent in the live
 manifest; use the existing integration binary/module selector. The planned
 `traits_c5_p1` core module is also represented by focused tests in
 `traits_p3_closure.rs`.
@@ -81,13 +81,13 @@ coupling.
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md`
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md`
 - `docs/specs/objects/traits.md`
-- `phalcom-semantic/src/traits.rs`
-- `phalcom-semantic/src/impls.rs`
-- `phalcom-semantic/src/identity.rs`
-- `phalcom-semantic/src/source_index/`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
-- `phalcom-core/src/compiler/lib/impl_decl.rs`
+- `telos-semantic/src/traits.rs`
+- `telos-semantic/src/impls.rs`
+- `telos-semantic/src/identity.rs`
+- `telos-semantic/src/source_index/`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/lib/impl_decl.rs`
 
 ## P2 objective and first checks
 
@@ -100,9 +100,9 @@ proof machinery.
 Recommended first checks:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::associated_types
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::associated_types
 ```
 
 ## Explicit do-not-redesign guidance

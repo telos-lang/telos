@@ -4,9 +4,9 @@
 
 **Goal:** Build the first representation-aware product optimizer on top of LANG005.C1.P1 so non-escaping `data` values and provably non-observable exact enum payloads can remain virtual, live as scalar component slots, project directly without aggregate allocation, and materialize through P1's canonical `ProductLayout` / `ProductStorage` boundary only when execution actually requires a runtime `Value`.
 
-**Architecture:** Keep Phalcom's existing direct AST-to-stack-bytecode compiler. Do **not** introduce a general SSA/IR rewrite in this checkpoint. Add one backend-only intraprocedural product planning layer in `phalcom-core`: it consumes P1's already-resolved semantic lowering attachments, walks lexical AST use structure only to prove escape/capture/use shape, and selects a conservative emission strategy. Optimized product locals occupy ordinary `Value` frame slots, one per scalar leaf, so the VM stack/call ABI remains unchanged. `data` may be rematerialized because TDR-0081 forbids observable allocation identity; general enum cases may be virtualized only when the compiler proves no whole-case/identity-observing use, because TDR-0081 does not change enum allocation identity. P1 bytecode remains the canonical fallback and is always available through an optimizer-disabled test seam.
+**Architecture:** Keep Telos's existing direct AST-to-stack-bytecode compiler. Do **not** introduce a general SSA/IR rewrite in this checkpoint. Add one backend-only intraprocedural product planning layer in `telos-core`: it consumes P1's already-resolved semantic lowering attachments, walks lexical AST use structure only to prove escape/capture/use shape, and selects a conservative emission strategy. Optimized product locals occupy ordinary `Value` frame slots, one per scalar leaf, so the VM stack/call ABI remains unchanged. `data` may be rematerialized because TDR-0081 forbids observable allocation identity; general enum cases may be virtualized only when the compiler proves no whole-case/identity-observing use, because TDR-0081 does not change enum allocation identity. P1 bytecode remains the canonical fallback and is always available through an optimizer-disabled test seam.
 
-**Tech stack:** Rust 2024 workspace; `phalcom-core` AST-to-bytecode compiler; P1 data/product lowering specs; existing `ReserveScratchLocal` / `ReleaseScratchLocal` stack machinery; `ModuleLoweringSemantics`; `Chunk` and `ExecutableSemanticPool`; existing ADT match lowering; Criterion VM benchmark harness.
+**Tech stack:** Rust 2024 workspace; `telos-core` AST-to-bytecode compiler; P1 data/product lowering specs; existing `ReserveScratchLocal` / `ReleaseScratchLocal` stack machinery; `ModuleLoweringSemantics`; `Chunk` and `ExecutableSemanticPool`; existing ADT match lowering; Criterion VM benchmark harness.
 
 **Governing decisions and prerequisite:** TDR-0081 and LANG005.C1.P1. P2 does not add new language semantics. P1 must be COMPLETE before P2 implementation begins.
 
@@ -17,7 +17,7 @@
 This plan was prepared against remote `main`:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch inspected: main
 remote HEAD: b38adeb1ebf72550d09e8a8494ce67dbd610d82f
 HEAD message: docs: add time plan and language pattern matching support fixtures
@@ -61,7 +61,7 @@ P2 relies on P1's final invariant:
 
 The current tree establishes the following architectural constraints:
 
-- `phalcom-core/src/compiler/lib/mod.rs::Compiler` lowers AST directly to stack bytecode; it owns `functions: Vec<FunctionState>` and an optional `ModuleLoweringSemantics`.
+- `telos-core/src/compiler/lib/mod.rs::Compiler` lowers AST directly to stack bytecode; it owns `functions: Vec<FunctionState>` and an optional `ModuleLoweringSemantics`.
 - `FunctionState` owns `Chunk`, `locals`, `num_locals`, `max_slots`, and upvalue metadata. Local vector position currently doubles as the runtime frame-slot number.
 - `Chunk::fuse_superinstructions()` is the existing post-emission optimizer. It performs safe local peephole fusion without relayout; there is no general SSA/CFG optimizer.
 - `ModuleLoweringSemantics` is the formal semantic-to-codegen projection boundary. It already carries resolved enum/associated/match facts and must remain the source of resolved data/variant identity after P1.
@@ -71,11 +71,11 @@ The current tree establishes the following architectural constraints:
 - `docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md` L06 explicitly flags scratch movement plus open captures as an area that requires hostile testing; the relocation mechanism is deliberate, not automatically suspect.
 - `docs/work/deferred/destructuring-scratch-slots.md` documents why arbitrary local-slot reclamation is dangerous: local indices and upvalue arithmetic rely on stable slot numbering.
 - `docs/work/deferred/match-lowering-optimizations.md` explicitly requires backend match optimizations to consume resolved semantic candidates and forbids compiler-side variant lookup, exhaustiveness solving, or GADT solving.
-- `phalcom-core/benches/vm_bench.rs` and `benchmarks/vm/run.sh` provide the existing Criterion performance harness.
+- `telos-core/benches/vm_bench.rs` and `benchmarks/vm/run.sh` provide the existing Criterion performance harness.
 
 ## 1.2 Why P2 is not a general IR project
 
-P2 needs escape/use proofs for a narrow immutable product class. Replacing Phalcom's direct emitter with a general SSA IR would simultaneously rewrite:
+P2 needs escape/use proofs for a narrow immutable product class. Replacing Telos's direct emitter with a general SSA IR would simultaneously rewrite:
 
 - lexical locals/upvalues;
 - sacred-call guarded inlining;
@@ -392,7 +392,7 @@ C5 measures the threshold. Change `8` only if the measurement demonstrates a bet
 
 # 7. Tempting wrong implementations — reject them
 
-- Do not create a second type inference pass in `phalcom-core`.
+- Do not create a second type inference pass in `telos-core`.
 - Do not search a declaration/component by source name if P1 lowering did not resolve it.
 - Do not build a whole-program escape analyzer.
 - Do not add a new generic SSA IR solely for product optimization.
@@ -471,16 +471,16 @@ Entry conditions:
 - current checkout is recorded in the implementation state.
 
 Primary working set:
-- `phalcom-core/src/compiler/lib/mod.rs`
-- `phalcom-core/src/compiler/lib/state.rs`
-- new `phalcom-core/src/compiler/lib/product_opt.rs`
-- P1 final `phalcom-core/src/modules/semantic_lowering.rs`
-- compiler unit tests / new `phalcom-core/src/compiler/lib/product_opt/tests.rs`
+- `telos-core/src/compiler/lib/mod.rs`
+- `telos-core/src/compiler/lib/state.rs`
+- new `telos-core/src/compiler/lib/product_opt.rs`
+- P1 final `telos-core/src/modules/semantic_lowering.rs`
+- compiler unit tests / new `telos-core/src/compiler/lib/product_opt/tests.rs`
 - `docs/implementation/LANG005-data-impl-traits/C1-optimized-immutable-products/implementation-state.md`
 
 Secondary:
-- `phalcom-ast/src/ast.rs` — inspect expression/binding forms only.
-- `phalcom-semantic/src/checker/analysis.rs` — inspect only if P1 already exposes a reusable binding fact; P2 must not create new type analysis here.
+- `telos-ast/src/ast.rs` — inspect expression/binding forms only.
+- `telos-semantic/src/checker/analysis.rs` — inspect only if P1 already exposes a reusable binding fact; P2 must not create new type analysis here.
 
 Out of scope:
 - virtual frame slots;
@@ -938,7 +938,7 @@ To reuse the original P1 construction recipe, emit arguments in the ordering exp
 - core language data runtime fixtures from P1.
 
 **Inspect before editing:**
-- runtime scratch handlers in `phalcom-core/src/vm/dispatch.rs`.
+- runtime scratch handlers in `telos-core/src/vm/dispatch.rs`.
 - root enumeration / parked-Fiber stack tracing.
 - current open-upvalue relocation tests.
 - P1 DataObject/enum GC tests so the virtual-slot cases compare against canonical materialization.
@@ -1030,7 +1030,7 @@ Semantic contract:
 
 **Eligible examples:**
 
-```phalcom
+```telos
 Point(x: side1(), y: side2()).x
 Response(makeBody(), status: makeStatus(), headers: makeHeaders()).status
 Outer(inner: Point(x: 1, y: 2)).inner // C2 materializes nested result; C3 removes nested allocation
@@ -1071,7 +1071,7 @@ All constructor arguments still execute.
 
 **Eligible shape:**
 
-```phalcom
+```telos
 const p = Point(x: makeX(), y: makeY())
 consumeScalar(p.x)
 consumeScalar(p.y)
@@ -1130,7 +1130,7 @@ Use the language's actual immutable-binding spelling/kind if it differs at imple
 
 **Example:**
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 System.print(p.x)
 sink(p) // only here does the aggregate need a runtime Value
@@ -1188,7 +1188,7 @@ One whole-value use is allowed. More than one falls back for P2.
 
 **Owned files/tests:**
 - `compiler/lib/product_opt/tests.rs`.
-- focused P1/P2 data fixtures under the current `phalcom-core/tests/core/language/data/` location.
+- focused P1/P2 data fixtures under the current `telos-core/tests/core/language/data/` location.
 - crate-internal compilation/execution test helper that selects `ProductOptimizationMode`.
 
 **Inspect before editing:**
@@ -1299,7 +1299,7 @@ Semantic contract:
 
 **Example:**
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 data Rect(topLeft: Point, bottomRight: Point)
 
@@ -1362,7 +1362,7 @@ A component expression is recursively flattened only when it is itself an exact 
 
 **Examples:**
 
-```phalcom
+```telos
 r.topLeft.x        // no Rect, no Point allocation
 r.topLeft          // materialize Point only, not Rect
 sink(r)            // recursively materialize both Points then Rect
@@ -1504,7 +1504,7 @@ Out of scope:
 
 **Eligible example:**
 
-```phalcom
+```telos
 const r = Result::Ok(expensive())
 match r {
   Result::Ok(x) => use(x)
@@ -1516,7 +1516,7 @@ provided `r` has no other whole-value use.
 
 **Ineligible examples:**
 
-```phalcom
+```telos
 const r = Result::Ok(1)
 sink(r)
 
@@ -1822,12 +1822,12 @@ Entry conditions:
 - performance interpretation: HIGH.
 
 **Owned files/symbols:**
-- `phalcom-core/benches/vm_bench.rs`.
+- `telos-core/benches/vm_bench.rs`.
 - focused allocation/disassembly tests.
 - performance evidence section in implementation state.
 
 **Inspect before editing:**
-- `phalcom-core/benches/vm_bench.rs` benchmark setup/teardown.
+- `telos-core/benches/vm_bench.rs` benchmark setup/teardown.
 - `benchmarks/vm/run.sh`.
 - repository performance baseline instructions/design note.
 - P1 allocation counters and C2/C4 deterministic fixtures.
@@ -1978,7 +1978,7 @@ This whole-value fallback applies only to `data`.
 
 Data projection compilation must intercept earlier so:
 
-```phalcom
+```telos
 p.x
 ```
 
@@ -2006,13 +2006,13 @@ It may **not** infer that `"topLeft"`/`"x"` are data components solely from sour
 
 Example:
 
-```phalcom
+```telos
 data Pair(first: Int, second: Int)
 
 Pair(second: side2(), first: side1())
 ```
 
-If Phalcom evaluates arguments in source order, P2 must execute:
+If Telos evaluates arguments in source order, P2 must execute:
 
 ```text
 side2()
@@ -2085,7 +2085,7 @@ Only an impossible contradiction after a `Virtualize` decision—such as an unex
 
 Use visible logging/side effects:
 
-```phalcom
+```telos
 var log = []
 
 fn mark(_ n) {
@@ -2112,7 +2112,7 @@ The optimizer must not return a projection before a later source argument that c
 
 ## 11.3 Capture fallback
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 const f = { p }
 f()
@@ -2128,7 +2128,7 @@ Any source form permitting reassignment of the binding must remain materialized 
 
 ## 11.5 Alias fallback
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 const q = p
 q.x
@@ -2250,7 +2250,7 @@ Run after C5.
 No optimizer policy in semantic query authority:
 
 ```bash
-rg 'ProductOptimization|VirtualProduct|ScalarReplacement' phalcom-semantic/src
+rg 'ProductOptimization|VirtualProduct|ScalarReplacement' telos-semantic/src
 ```
 
 Expected: zero production hits unless P1 already established a semantic product with coincidentally similar naming. Any hit must be explained.
@@ -2258,7 +2258,7 @@ Expected: zero production hits unless P1 already established a semantic product 
 No new product optimizer runtime object:
 
 ```bash
-rg 'VirtualProduct|ProductOptimizationMode' phalcom-core/src/heap phalcom-core/src/vm
+rg 'VirtualProduct|ProductOptimizationMode' telos-core/src/heap telos-core/src/vm
 ```
 
 Expected: zero production runtime representation hits. Tests/comments are reviewed separately.
@@ -2266,7 +2266,7 @@ Expected: zero production runtime representation hits. Tests/comments are review
 No compiler-side data/variant name guessing:
 
 ```bash
-rg '"Point"|"Some"|"Ok"|"Error"' phalcom-core/src/compiler/lib/product_opt.rs
+rg '"Point"|"Some"|"Ok"|"Error"' telos-core/src/compiler/lib/product_opt.rs
 ```
 
 Expected: zero identity special cases.
@@ -2275,7 +2275,7 @@ No anonymous product takeover:
 
 ```bash
 rg 'TupleLiteral|RecordLiteral|BuildTuple|BuildRecord' \
-  phalcom-core/src/compiler/lib/product_opt.rs
+  telos-core/src/compiler/lib/product_opt.rs
 ```
 
 Expected: zero optimizer ownership of anonymous tuples/records in P2.
@@ -2284,7 +2284,7 @@ No interprocedural ABI bytecodes:
 
 ```bash
 rg 'VirtualParam|VirtualReturn|MultiValueReturn|UnboxedParam' \
-  phalcom-core/src phalcom-semantic/src
+  telos-core/src telos-semantic/src
 ```
 
 Expected: zero P2 additions.
@@ -2297,7 +2297,7 @@ No whole enum rematerializer:
 
 ```bash
 rg 'materialize.*variant|rematerialize.*variant|emit_virtual.*variant.*material' \
-  phalcom-core/src/compiler
+  telos-core/src/compiler
 ```
 
 Expected: no P2 helper that reconstructs a general enum case from virtual payload after the original allocation was elided.
@@ -2306,7 +2306,7 @@ No optimizer control in language surface:
 
 ```bash
 rg 'productOptimization|scalarReplacement|virtualProduct' \
-  phalcom-core/core phalcom-ast phalcom-lsp
+  telos-core/core telos-ast telos-lsp
 ```
 
 Expected: zero surface configuration.
@@ -2318,28 +2318,28 @@ Expected: zero surface configuration.
 Exact test filters may adapt to final P1 module names, but create stable `product_opt` prefixes so these commands work.
 
 ```bash
-cargo +stable test -p phalcom-core product_opt
+cargo +stable test -p telos-core product_opt
 ```
 
 Proves:
 - planner and compiler optimizer unit/integration tests.
 
 ```bash
-cargo +stable test -p phalcom-core data_
+cargo +stable test -p telos-core data_
 ```
 
 Proves:
 - P1/P2 data runtime regressions.
 
 ```bash
-cargo +stable test -p phalcom-core algebraic_data
+cargo +stable test -p telos-core algebraic_data
 ```
 
 Proves:
 - enum/ADT runtime/match preservation.
 
 ```bash
-cargo +stable test -p phalcom-semantic adts
+cargo +stable test -p telos-semantic adts
 ```
 
 Proves:
@@ -2350,7 +2350,7 @@ Run P1's focused semantic data filter as recorded in its state file.
 For benchmarks:
 
 ```bash
-cargo +stable bench -p phalcom-core --features benchmarks --bench vm_bench
+cargo +stable bench -p telos-core --features benchmarks --bench vm_bench
 ```
 
 and the repository harness:
@@ -2376,11 +2376,11 @@ cargo +stable check --workspace --all-targets
 ```
 
 ```bash
-cargo +stable test -p phalcom-ast
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-semantic
-cargo +stable test -p phalcom-core
-cargo +stable test -p phalcom-lsp
+cargo +stable test -p telos-ast
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-semantic
+cargo +stable test -p telos-core
+cargo +stable test -p telos-lsp
 ```
 
 ```bash

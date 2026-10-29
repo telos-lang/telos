@@ -23,7 +23,7 @@ traceback caret when current span/source architecture can represent it.
 
 - numeric primitive and constructor error sites.
 - compiler/bytecode span propagation for numeric sends and constructors.
-- `phalcom-core/src/diagnostics/{traceback.rs,caret.rs}` only if an existing hook cannot carry
+- `telos-core/src/diagnostics/{traceback.rs,caret.rs}` only if an existing hook cannot carry
   labels; do not build another renderer.
 - runtime and JSON traceback tests; parse-diagnostic fixtures.
 

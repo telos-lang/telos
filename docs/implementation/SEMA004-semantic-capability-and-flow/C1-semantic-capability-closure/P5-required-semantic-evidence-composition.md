@@ -21,11 +21,11 @@ deferred_reason: null
 
 **Architecture:** Keep the current `TypeKnowledge` / `AnalysisStatus` / `CausalInvalidity` model. Add one canonical required-knowledge composition primitive in `types/evidence.rs`, one checker-local required-expression propagation module in `checker/composition.rs`, and a small set of atomic publication/invalidation helpers. Then migrate existing aggregate, pattern, and `for` producers one family at a time under RED regression tests.
 
-**Tech Stack:** Rust 2024, Cargo workspace, `phalcom-semantic` canonical integration-test binary (`tests/semantic.rs`), current semantic `Fixture` test harness.
+**Tech Stack:** Rust 2024, Cargo workspace, `telos-semantic` canonical integration-test binary (`tests/semantic.rs`), current semantic `Fixture` test harness.
 
 **Spec:** `docs/impl/semantic/semantic-correctness/technical/01-formal-knowledge-and-expression-composition-implementation-spec.md`
 
-**Verified baseline:** `aureat/phalcom-lang` `main` at commit `6ced2afd83ee89d2a09f45b8ba3821482abf3752`.
+**Verified baseline:** `aureat/telos-lang` `main` at commit `6ced2afd83ee89d2a09f45b8ba3821482abf3752`.
 
 ## Global Constraints
 
@@ -40,7 +40,7 @@ deferred_reason: null
 - Non-clean causal invalidity does not imply suppression.
 - Keep existing correct flow-join, loop-widening, bounded-relation, and normal-return-summary behavior intact.
 - Do not add broad refactors unrelated to this semantic slice.
-- Use the existing `phalcom-semantic` integration test binary. Focus tests with the concrete Rust test path after `--test semantic`, for example: `cargo test -p phalcom-semantic --test semantic semantic::foundations::expression_composition`.
+- Use the existing `telos-semantic` integration test binary. Focus tests with the concrete Rust test path after `--test semantic`, for example: `cargo test -p telos-semantic --test semantic semantic::foundations::expression_composition`.
 - Run `cargo fmt --check` before every review/commit gate.
 - Commits below are suggested review boundaries; if the repository owner prefers squash-only history, preserve the task boundaries in the working tree/review anyway.
 
@@ -52,26 +52,26 @@ The executor must begin from the current `main` implementation and locate these 
 
 | File | Existing anchor | Current role / defect |
 |---|---|---|
-| `phalcom-semantic/src/types/evidence.rs` | `TypeKnowledge`, `join_type_knowledge`, `join_unknown_reason`, `join_dynamic_reason` | Correct flow-alternative join exists; no required-premise composition primitive |
-| `phalcom-semantic/src/checker/causal.rs` | `CausalInvalidity::join`, `suppression_cause` | Needs a bounded `contains(cause)` coherence helper |
-| `phalcom-semantic/src/checker/typed_expr.rs` | `TypedExpression` | Carries all three dimensions; lacks a canonical local invalidation/coherence operation |
-| `phalcom-semantic/src/checker/context.rs` | `emit_diagnostic`, `apply_relation_outcome`, `record_expression`, `bind_pattern_binding` | Expression publication is piecemeal; pattern binding defaults causal state to `Clean` |
-| `phalcom-semantic/src/checker/expression.rs` | `analyze_expression` | Reconstructs/publishes product fields in multiple steps |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_list_literal` | Drops Unknown/Dynamic elements by filtering `.knowledge.ty()` |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_set_literal` | Same |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_map_literal` | Drops Unknown/Dynamic keys/values |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_tuple_literal` | Fails closed, but rewrites all non-known direct elements to `UncheckedExpression`; ignores expansions |
-| `phalcom-semantic/src/checker/expression.rs` | `synthesize_record_literal` | Same class of defect |
-| `phalcom-semantic/src/checker/statement.rs` | `Statement::Let` | Can set initializer `Invalid(cause)` without synchronizing that cause into initializer causal state |
-| `phalcom-semantic/src/checker/statement.rs` | `Statement::For` | Uses `synthesize_expr`; rewrites Unknown/Dynamic reason and discards causal state |
-| `phalcom-semantic/src/checker/statement.rs` | `bind_declaration_pattern`, `bind_pattern` | Tuple decomposition rewrites Unknown/Dynamic into `NoTypeEvidence` |
-| `phalcom-semantic/tests/semantic/foundations/mod.rs` | module list | Add `mod expression_composition;` |
-| `phalcom-semantic/tests/semantic/support/fixture.rs` | `Fixture` | Add reusable expression-product invariant assertion |
+| `telos-semantic/src/types/evidence.rs` | `TypeKnowledge`, `join_type_knowledge`, `join_unknown_reason`, `join_dynamic_reason` | Correct flow-alternative join exists; no required-premise composition primitive |
+| `telos-semantic/src/checker/causal.rs` | `CausalInvalidity::join`, `suppression_cause` | Needs a bounded `contains(cause)` coherence helper |
+| `telos-semantic/src/checker/typed_expr.rs` | `TypedExpression` | Carries all three dimensions; lacks a canonical local invalidation/coherence operation |
+| `telos-semantic/src/checker/context.rs` | `emit_diagnostic`, `apply_relation_outcome`, `record_expression`, `bind_pattern_binding` | Expression publication is piecemeal; pattern binding defaults causal state to `Clean` |
+| `telos-semantic/src/checker/expression.rs` | `analyze_expression` | Reconstructs/publishes product fields in multiple steps |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_list_literal` | Drops Unknown/Dynamic elements by filtering `.knowledge.ty()` |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_set_literal` | Same |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_map_literal` | Drops Unknown/Dynamic keys/values |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_tuple_literal` | Fails closed, but rewrites all non-known direct elements to `UncheckedExpression`; ignores expansions |
+| `telos-semantic/src/checker/expression.rs` | `synthesize_record_literal` | Same class of defect |
+| `telos-semantic/src/checker/statement.rs` | `Statement::Let` | Can set initializer `Invalid(cause)` without synchronizing that cause into initializer causal state |
+| `telos-semantic/src/checker/statement.rs` | `Statement::For` | Uses `synthesize_expr`; rewrites Unknown/Dynamic reason and discards causal state |
+| `telos-semantic/src/checker/statement.rs` | `bind_declaration_pattern`, `bind_pattern` | Tuple decomposition rewrites Unknown/Dynamic into `NoTypeEvidence` |
+| `telos-semantic/tests/semantic/foundations/mod.rs` | module list | Add `mod expression_composition;` |
+| `telos-semantic/tests/semantic/support/fixture.rs` | `Fixture` | Add reusable expression-product invariant assertion |
 
 Current test binary wiring is already:
 
 ```rust
-// phalcom-semantic/tests/semantic.rs
+// telos-semantic/tests/semantic.rs
 #[path = "semantic/mod.rs"]
 mod semantic;
 ```
@@ -79,14 +79,14 @@ mod semantic;
 and:
 
 ```rust
-// phalcom-semantic/tests/semantic/mod.rs
+// telos-semantic/tests/semantic/mod.rs
 pub(crate) mod foundations;
 ```
 
 Therefore this plan creates:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+telos-semantic/tests/semantic/foundations/expression_composition.rs
 ```
 
 and adds only:
@@ -95,7 +95,7 @@ and adds only:
 mod expression_composition;
 ```
 
-to `phalcom-semantic/tests/semantic/foundations/mod.rs`.
+to `telos-semantic/tests/semantic/foundations/mod.rs`.
 
 Do **not** create a new `correctness/` test directory in this slice.
 
@@ -134,10 +134,10 @@ Why this order matters:
 **Deliverable:** There is exactly one normal way to mark a `TypedExpression` invalid, and tests can verify that `Invalid(C)` contains `C` in the bounded causal state.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/causal.rs`
-- Modify: `phalcom-semantic/src/checker/typed_expr.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
-- Modify test module: `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Modify: `telos-semantic/src/checker/causal.rs`
+- Modify: `telos-semantic/src/checker/typed_expr.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify test module: `telos-semantic/tests/semantic/foundations/mod.rs`
 
 **Interfaces:**
 - Produces: `CausalInvalidity::contains(DiagnosticCauseId) -> bool`
@@ -146,23 +146,23 @@ Why this order matters:
 
 ## Step 1.1 — Create the test module
 
-- [ ] Create `phalcom-semantic/tests/semantic/foundations/expression_composition.rs` with the imports needed for low-level product tests:
+- [ ] Create `telos-semantic/tests/semantic/foundations/expression_composition.rs` with the imports needed for low-level product tests:
 
 ```rust
-use phalcom_common::range::SourceRange;
-use phalcom_semantic::checker::analysis::AnalysisStatus;
-use phalcom_semantic::checker::causal::CausalInvalidity;
-use phalcom_semantic::checker::typed_expr::TypedExpression;
-use phalcom_semantic::identity::DiagnosticCauseId;
-use phalcom_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
-use phalcom_semantic::types::store::TypeStore;
+use telos_common::range::SourceRange;
+use telos_semantic::checker::analysis::AnalysisStatus;
+use telos_semantic::checker::causal::CausalInvalidity;
+use telos_semantic::checker::typed_expr::TypedExpression;
+use telos_semantic::identity::DiagnosticCauseId;
+use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+use telos_semantic::types::store::TypeStore;
 
 use crate::semantic::support::Fixture;
 ```
 
 If `DiagnosticCauseId` is not publicly constructible from this integration test, keep the product-coherence unit test in `checker/causal.rs` / `checker/typed_expr.rs` and use source-level coherence tests in the integration file. Do not widen identity visibility merely to simplify a test.
 
-- [ ] Add this line to `phalcom-semantic/tests/semantic/foundations/mod.rs`:
+- [ ] Add this line to `telos-semantic/tests/semantic/foundations/mod.rs`:
 
 ```rust
 mod expression_composition;
@@ -192,14 +192,14 @@ fn contains_reports_bounded_cause_membership() {
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib contains_reports_bounded_cause_membership
+cargo test -p telos-semantic --lib contains_reports_bounded_cause_membership
 ```
 
 Expected RED: method `contains` does not exist.
 
 ## Step 1.3 — Implement `CausalInvalidity::contains`
 
-- [ ] In `phalcom-semantic/src/checker/causal.rs`, add immediately after `join`:
+- [ ] In `telos-semantic/src/checker/causal.rs`, add immediately after `join`:
 
 ```rust
 /// Returns whether this bounded causal summary can contain `cause`.
@@ -219,7 +219,7 @@ pub fn contains(self, cause: DiagnosticCauseId) -> bool {
 
 ## Step 1.4 — Add `TypedExpression::invalidate`
 
-- [ ] In `phalcom-semantic/src/checker/typed_expr.rs`, import `DiagnosticCauseId`:
+- [ ] In `telos-semantic/src/checker/typed_expr.rs`, import `DiagnosticCauseId`:
 
 ```rust
 use crate::identity::{CallableId, DiagnosticCauseId, ExplanationId, ExpressionId};
@@ -270,17 +270,17 @@ Do **not** add any assertion that `Ready` implies `Clean`.
 
 ```bash
 cargo fmt --all
-cargo test -p phalcom-semantic --lib causal
+cargo test -p telos-semantic --lib causal
 ```
 
 - [ ] Commit:
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/causal.rs \
-  phalcom-semantic/src/checker/typed_expr.rs \
-  phalcom-semantic/tests/semantic/foundations/mod.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/causal.rs \
+  telos-semantic/src/checker/typed_expr.rs \
+  telos-semantic/tests/semantic/foundations/mod.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): add expression product coherence primitives"
 ```
@@ -292,10 +292,10 @@ git commit -m "fix(semantic): add expression product coherence primitives"
 **Deliverable:** `analyze_expression()` publishes one coherent `ExpressionAnalysis` from one `TypedExpression`, and `Statement::Let` cannot create `Invalid(C)` with stale/clean initializer causal state.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 **Interfaces:**
 - Produces: `CheckingContext::publish_expression_analysis(&mut self, ExpressionId, SourceRange, &TypedExpression, Option<ExplanationId>) -> ExpressionAnalysis`
@@ -325,7 +325,7 @@ class Probe {
 "#,
     );
 
-    let run = fixture.callable("Probe", "run", phalcom_semantic::identity::DispatchSide::Class);
+    let run = fixture.callable("Probe", "run", telos_semantic::identity::DispatchSide::Class);
     let initializer = fixture.expression(run, "CellNum.new()");
 
     let AnalysisStatus::Invalid(cause) = initializer.status else {
@@ -342,7 +342,7 @@ class Probe {
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition::invalid_initializer_expression_contains_its_own_cause
 ```
 
@@ -572,10 +572,10 @@ after all expression-local status changes are finalized.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::causal
 
 cargo fmt --check
@@ -585,10 +585,10 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/context.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/context.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): publish coherent expression outcomes"
 ```
@@ -600,7 +600,7 @@ git commit -m "fix(semantic): publish coherent expression outcomes"
 **Deliverable:** One reusable function implements the epistemic algebra for operations whose result requires all component type propositions.
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
 - Unit test: same file
 
 **Interfaces:**
@@ -623,9 +623,9 @@ pub(crate) fn compose_required_knowledge(
 mod required_composition_tests {
     use super::*;
     use crate::types::store::TypeStore;
-    use phalcom_common::range::SourceRange;
-    use phalcom_modules::DeclarationId;
-    use phalcom_modules::identity::ModuleId;
+    use telos_common::range::SourceRange;
+    use telos_modules::DeclarationId;
+    use telos_modules::identity::ModuleId;
 
     fn nominal(store: &mut TypeStore, name: &str) -> TypeId {
         store.nominal(DeclarationId::new(
@@ -794,7 +794,7 @@ assert_eq!(result.origin(), Some(EvidenceOrigin::Syntax));
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib required_composition
+cargo test -p telos-semantic --lib required_composition
 ```
 
 Expected RED: function does not exist.
@@ -930,15 +930,15 @@ This prevents the helper from hard-coding list/set empty-literal behavior.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib required_composition
-cargo test -p phalcom-semantic --test semantic semantic::foundations::knowledge
+cargo test -p telos-semantic --lib required_composition
+cargo test -p telos-semantic --test semantic semantic::foundations::knowledge
 cargo fmt --check
 ```
 
 - [ ] Commit:
 
 ```bash
-git add phalcom-semantic/src/types/evidence.rs
+git add telos-semantic/src/types/evidence.rs
 git commit -m "fix(semantic): add required knowledge composition algebra"
 ```
 
@@ -949,8 +949,8 @@ git commit -m "fix(semantic): add required knowledge composition algebra"
 **Deliverable:** Aggregate producers can combine child causal/status/explanation information without implementing their own terminal-state rules.
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/composition.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
+- Create: `telos-semantic/src/checker/composition.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
 - Unit tests: `checker/composition.rs`
 
 **Interfaces:**
@@ -1104,7 +1104,7 @@ If creation of internal incident IDs/reports requires constructors, use the repo
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib checker::composition
+cargo test -p telos-semantic --lib checker::composition
 cargo fmt --check
 ```
 
@@ -1112,8 +1112,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/composition.rs \
-  phalcom-semantic/src/checker/mod.rs
+  telos-semantic/src/checker/composition.rs \
+  telos-semantic/src/checker/mod.rs
 
 git commit -m "fix(semantic): add required expression dependency propagation"
 ```
@@ -1125,8 +1125,8 @@ git commit -m "fix(semantic): add required expression dependency propagation"
 **Deliverable:** Unknown/Dynamic/Assumed required elements cannot disappear from homogeneous collection inference.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 **Interfaces consumed:**
 - `compose_required_knowledge`
@@ -1153,7 +1153,7 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
 
     let list = fixture.expression(run, "[1, missing]");
@@ -1195,13 +1195,13 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let xs = fixture.binding(run, "xs");
 
     assert_eq!(
         xs.current.status(),
-        Some(phalcom_semantic::types::evidence::EvidenceStatus::Assumed),
+        Some(telos_semantic::types::evidence::EvidenceStatus::Assumed),
     );
 }
 ```
@@ -1337,13 +1337,13 @@ known + assumed -> Assumed(Set<joined element type>)
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition::list_unknown_element_does_not_disappear
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
 cargo fmt --check
@@ -1353,8 +1353,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): preserve list and set element evidence"
 ```
@@ -1366,8 +1366,8 @@ git commit -m "fix(semantic): preserve list and set element evidence"
 **Deliverable:** Key and value lanes are both required premises; an unknown/dynamic lane cannot be dropped while the other lane establishes a partial `Map<K,V>`.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 ## Step 6.1 — Add RED tests for both lanes
 
@@ -1392,7 +1392,7 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let map = fixture.expression(run, "{ key: missing }");
 
@@ -1420,7 +1420,7 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let map = fixture.expression(run, "{ [missing]: 1 }");
 
@@ -1448,14 +1448,14 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let map = fixture.expression(run, "{ key: value }");
 
     assert_eq!(
         map.knowledge.status(),
         Some(
-            phalcom_semantic::types::evidence::EvidenceStatus::Assumed,
+            telos_semantic::types::evidence::EvidenceStatus::Assumed,
         ),
     );
 }
@@ -1590,7 +1590,7 @@ This second composition is what guarantees an Assumed key or value lane weakens 
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 ```
 
@@ -1598,8 +1598,8 @@ cargo test -p phalcom-semantic --test semantic \
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): require complete map key and value evidence"
 ```
@@ -1611,8 +1611,8 @@ git commit -m "fix(semantic): require complete map key and value evidence"
 **Deliverable:** Direct tuple/record members preserve exact Unknown/Dynamic state and weakest evidence instead of replacing all non-known values with `UncheckedExpression`.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 ## Step 7.1 — Add tuple RED tests
 
@@ -1635,7 +1635,7 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let pair = fixture.expression(run, "(1, missing)");
 
@@ -1663,14 +1663,14 @@ class Probe {
     let run = fixture.callable(
         "Probe",
         "run",
-        phalcom_semantic::identity::DispatchSide::Class,
+        telos_semantic::identity::DispatchSide::Class,
     );
     let pair = fixture.expression(run, "(1, value)");
 
     assert_eq!(
         pair.knowledge.status(),
         Some(
-            phalcom_semantic::types::evidence::EvidenceStatus::Assumed,
+            telos_semantic::types::evidence::EvidenceStatus::Assumed,
         ),
     );
 }
@@ -1678,13 +1678,13 @@ class Probe {
 
 Use:
 
-```phalcom
+```telos
 let pair = (1, missing)
 ```
 
 and:
 
-```phalcom
+```telos
 class Probe {
   @class
   run(_ value: Int) {
@@ -1755,10 +1755,10 @@ Do not silently manufacture `"field"` for a label form that current parser/langu
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
 cargo fmt --check
@@ -1768,8 +1768,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): preserve tuple and record member evidence"
 ```
@@ -1781,9 +1781,9 @@ git commit -m "fix(semantic): preserve tuple and record member evidence"
 **Deliverable:** Expansion operands are never analyzed and ignored. Exact statically projectable expansions contribute soundly; uncertain/non-projectable expansions make the aggregate honestly unknown/dynamic.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/composition.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/composition.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 **Important:** This task must follow the current AST/language grammar. Do not broaden expansion syntax. The collection specification has historical/superseded sections; use parser-supported constructs on current `main`.
 
@@ -1940,10 +1940,10 @@ Unknown/Dynamic/non-projectable expansion contributes uncertainty to both map la
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
 cargo fmt --check
@@ -1953,9 +1953,9 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/composition.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/composition.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): make aggregate expansion evidence explicit"
 ```
@@ -1967,10 +1967,10 @@ git commit -m "fix(semantic): make aggregate expansion evidence explicit"
 **Deliverable:** Tuple pattern decomposition preserves parent Unknown/Dynamic evidence and causal invalidity instead of synthesizing fresh `NoTypeEvidence`.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/composition.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/composition.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 ## Step 9.1 — Add decomposition helper
 
@@ -2159,7 +2159,7 @@ if source syntax cannot directly produce the needed DynamicReason.
 - [ ] Search:
 
 ```bash
-rg "bind_pattern\(" phalcom-semantic/src/checker
+rg "bind_pattern\(" telos-semantic/src/checker
 ```
 
 - [ ] Update every call to pass the source fact's causal invalidity explicitly.
@@ -2171,13 +2171,13 @@ There must be no compiler-driven hidden default to `Clean` for semantic pattern 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::binding_contracts
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::flow_graph
 
 cargo fmt --check
@@ -2187,10 +2187,10 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/composition.rs \
-  phalcom-semantic/src/checker/context.rs \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/composition.rs \
+  telos-semantic/src/checker/context.rs \
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): preserve evidence through pattern decomposition"
 ```
@@ -2202,8 +2202,8 @@ git commit -m "fix(semantic): preserve evidence through pattern decomposition"
 **Deliverable:** `for` no longer loses iterable Unknown/Dynamic reason or causal dependence by calling `synthesize_expr`.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 ## Step 10.1 — Add RED unresolved-iterable test
 
@@ -2360,10 +2360,10 @@ unless iteration dispatch itself explicitly produces a new boundary.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::flow_graph
 
 cargo fmt --check
@@ -2373,8 +2373,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "fix(semantic): preserve iterable evidence in for analysis"
 ```
@@ -2386,8 +2386,8 @@ git commit -m "fix(semantic): preserve iterable evidence in for analysis"
 **Deliverable:** Tests can assert coherence over every published expression, not just hand-picked regressions.
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/support/fixture.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/expression_composition.rs`
+- Modify: `telos-semantic/tests/semantic/support/fixture.rs`
+- Test: `telos-semantic/tests/semantic/foundations/expression_composition.rs`
 
 ## Step 11.1 — Add helper to `Fixture`
 
@@ -2436,7 +2436,7 @@ because invalid-but-analyzable downstream expressions are intentionally Ready + 
 
 - [ ] Add one test that creates several semantically interesting constructs in one fixture:
 
-```phalcom
+```telos
 class CellNum {
   @constructor
   new() {}
@@ -2482,10 +2482,10 @@ The final code must retain the helper either way.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 
 cargo fmt --check
@@ -2495,8 +2495,8 @@ cargo fmt --check
 
 ```bash
 git add \
-  phalcom-semantic/tests/semantic/support/fixture.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/tests/semantic/support/fixture.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 git commit -m "test(semantic): enforce expression product invariants"
 ```
@@ -2516,7 +2516,7 @@ git commit -m "test(semantic): enforce expression product invariants"
 ```bash
 rg -n \
   'knowledge\.ty\(\)|\.ty\(\).*push|if let Some\(.*ty.*knowledge|if let Some\(ty\)' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Review every hit.
@@ -2541,7 +2541,7 @@ Do not mechanically replace every `.ty()` call; many are legitimate canonical di
 ```bash
 rg -n \
   'status\s*=\s*AnalysisStatus::Invalid|with_status\(AnalysisStatus::Invalid' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 For every hit inside this plan's scope, replace separate status/cause mutation with:
@@ -2559,7 +2559,7 @@ If a hit is not a `TypedExpression` but a published relation/application product
 ```bash
 rg -n \
   'Expansion.*|Expand.*' \
-  phalcom-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/expression.rs
 ```
 
 Inspect all literal expansion branches covered by this plan.
@@ -2579,9 +2579,9 @@ with no semantic contribution to the aggregate result.
 ```bash
 rg -n \
   'UnknownReason::UnannotatedDeclaration|UnknownReason::NoTypeEvidence|UnknownReason::UncheckedExpression|DynamicReason::RuntimeReflection' \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/composition.rs
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/composition.rs
 ```
 
 For each occurrence, verify the reason is created because the **current operation** has that reason, not merely because an upstream value lacked a `TypeId`.
@@ -2591,7 +2591,7 @@ For each occurrence, verify the reason is created because the **current operatio
 - [ ] Search:
 
 ```bash
-rg -n 'record_expression\(' phalcom-semantic
+rg -n 'record_expression\(' telos-semantic
 ```
 
 - [ ] If `record_expression()` is no longer used by production code, remove it.
@@ -2604,48 +2604,48 @@ No two production publication paths should remain without a reason.
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --lib
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_composition
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::knowledge
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::binding_contracts
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::flow_graph
 ```
 
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 ```
 
@@ -2657,10 +2657,10 @@ This last suite is a regression guard. Do not “fix” generic/call authority b
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
-Because `phalcom-semantic/Cargo.toml` has `autotests = false` and explicitly declares the `semantic` test binary, the package command must still include that declared test.
+Because `telos-semantic/Cargo.toml` has `autotests = false` and explicitly declares the `semantic` test binary, the package command must still include that declared test.
 
 - [ ] Then run the workspace suite:
 
@@ -2677,16 +2677,16 @@ If workspace tests are intentionally excluded or too costly in the project's cur
 ```bash
 git diff --stat
 git diff -- \
-  phalcom-semantic/src/types/evidence.rs \
-  phalcom-semantic/src/checker/causal.rs \
-  phalcom-semantic/src/checker/typed_expr.rs \
-  phalcom-semantic/src/checker/composition.rs \
-  phalcom-semantic/src/checker/context.rs \
-  phalcom-semantic/src/checker/expression.rs \
-  phalcom-semantic/src/checker/statement.rs \
-  phalcom-semantic/tests/semantic/foundations/mod.rs \
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs \
-  phalcom-semantic/tests/semantic/support/fixture.rs
+  telos-semantic/src/types/evidence.rs \
+  telos-semantic/src/checker/causal.rs \
+  telos-semantic/src/checker/typed_expr.rs \
+  telos-semantic/src/checker/composition.rs \
+  telos-semantic/src/checker/context.rs \
+  telos-semantic/src/checker/expression.rs \
+  telos-semantic/src/checker/statement.rs \
+  telos-semantic/tests/semantic/foundations/mod.rs \
+  telos-semantic/tests/semantic/foundations/expression_composition.rs \
+  telos-semantic/tests/semantic/support/fixture.rs
 ```
 
 Reject unrelated edits before final commit.
@@ -2697,8 +2697,8 @@ Reject unrelated edits before final commit.
 
 ```bash
 git add \
-  phalcom-semantic/src \
-  phalcom-semantic/tests/semantic
+  telos-semantic/src \
+  telos-semantic/tests/semantic
 
 git commit -m "chore(semantic): close expression composition correctness slice"
 ```
@@ -2824,18 +2824,18 @@ The final implementation should be approximately:
 
 ```text
 CREATE
-  phalcom-semantic/src/checker/composition.rs
-  phalcom-semantic/tests/semantic/foundations/expression_composition.rs
+  telos-semantic/src/checker/composition.rs
+  telos-semantic/tests/semantic/foundations/expression_composition.rs
 
 MODIFY
-  phalcom-semantic/src/types/evidence.rs
-  phalcom-semantic/src/checker/causal.rs
-  phalcom-semantic/src/checker/typed_expr.rs
-  phalcom-semantic/src/checker/context.rs
-  phalcom-semantic/src/checker/expression.rs
-  phalcom-semantic/src/checker/statement.rs
-  phalcom-semantic/tests/semantic/foundations/mod.rs
-  phalcom-semantic/tests/semantic/support/fixture.rs
+  telos-semantic/src/types/evidence.rs
+  telos-semantic/src/checker/causal.rs
+  telos-semantic/src/checker/typed_expr.rs
+  telos-semantic/src/checker/context.rs
+  telos-semantic/src/checker/expression.rs
+  telos-semantic/src/checker/statement.rs
+  telos-semantic/tests/semantic/foundations/mod.rs
+  telos-semantic/tests/semantic/support/fixture.rs
 ```
 
 A substantially broader diff requires justification before merge.
@@ -2863,7 +2863,7 @@ Do not mark Technical Spec 01 implemented until all of these are true:
 - [ ] No scoped analyze-and-ignore expansion branch remains.
 - [ ] No scoped direct `Invalid(cause)` mutation remains without causal synchronization.
 - [ ] `cargo fmt --check` passes.
-- [ ] `cargo test -p phalcom-semantic` passes.
+- [ ] `cargo test -p telos-semantic` passes.
 - [ ] Workspace/CI-equivalent verification has been executed and recorded.
 - [ ] Diff contains no canonical-call, generic-proof, advisory, identity, or transaction implementation accidentally pulled into this slice.
 

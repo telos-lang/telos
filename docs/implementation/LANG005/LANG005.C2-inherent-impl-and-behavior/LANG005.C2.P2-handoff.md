@@ -26,11 +26,11 @@ verification: FOCUSED_TESTED
 
 ## 3. Verification Summary
 
-- **G1 (`phalcom-ast`)**: `cargo test -p phalcom-ast` — 226 passed, 0 failed, 1 ignored.
-- **G2 (`phalcom-semantic::adts`)**: `cargo test -p phalcom-semantic --test semantic adts::declarations` — 14 passed, 0 failed.
-- **G3 (`phalcom-semantic::impls`)**: `cargo test -p phalcom-semantic --test semantic impls` — 40 passed, 0 failed.
-- **G4 (`phalcom-core::inherent_impl`)**: `cargo test -p phalcom-core --test core language::inherent_impl` — 12 passed, 0 failed.
-- **G5 (`phalcom-core::algebraic_data`)**: `cargo test -p phalcom-core --test core language::algebraic_data` — 44 passed, 0 failed, 19 ignored.
+- **G1 (`telos-ast`)**: `cargo test -p telos-ast` — 226 passed, 0 failed, 1 ignored.
+- **G2 (`telos-semantic::adts`)**: `cargo test -p telos-semantic --test semantic adts::declarations` — 14 passed, 0 failed.
+- **G3 (`telos-semantic::impls`)**: `cargo test -p telos-semantic --test semantic impls` — 40 passed, 0 failed.
+- **G4 (`telos-core::inherent_impl`)**: `cargo test -p telos-core --test core language::inherent_impl` — 12 passed, 0 failed.
+- **G5 (`telos-core::algebraic_data`)**: `cargo test -p telos-core --test core language::algebraic_data` — 44 passed, 0 failed, 19 ignored.
 - **Negative Searches**: 0 hits across all production code for `EnumMember`, `VariantBody`, and `parse_enum_behavior_member`.
 
 ## 4. Takeover Guidance for Next Plan (`LANG005.C2.P3`)

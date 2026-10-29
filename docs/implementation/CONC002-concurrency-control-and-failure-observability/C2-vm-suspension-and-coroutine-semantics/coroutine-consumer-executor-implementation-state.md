@@ -46,13 +46,13 @@ Current revision: 6e200211390f303144f1cfbc0ff3512100907405
 | Checkpoint | Command | Result | Proves | Revision |
 |---|---|---|---|---|
 | C0 | Baseline verification | PASS | Baseline intact | 6e200211390f303144f1cfbc0ff3512100907405 |
-| C1 | `cargo test -p phalcom-core --lib` | PASS | Fiber consumer model, GC roots, scheduler queues | 6e200211390f303144f1cfbc0ff3512100907405 |
-| C2 | `cargo test -p phalcom-core --test language-corpus corpus::concurrency` | PASS (85 tests) | Coroutine consumer / executor separation, interleaving `yield -> await -> yield` | 6e200211390f303144f1cfbc0ff3512100907405 |
-| C2-neg | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative` | PASS | Negative admission and guard rules | 6e200211390f303144f1cfbc0ff3512100907405 |
+| C1 | `cargo test -p telos-core --lib` | PASS | Fiber consumer model, GC roots, scheduler queues | 6e200211390f303144f1cfbc0ff3512100907405 |
+| C2 | `cargo test -p telos-core --test language-corpus corpus::concurrency` | PASS (85 tests) | Coroutine consumer / executor separation, interleaving `yield -> await -> yield` | 6e200211390f303144f1cfbc0ff3512100907405 |
+| C2-neg | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative` | PASS | Negative admission and guard rules | 6e200211390f303144f1cfbc0ff3512100907405 |
 | C3 | `cargo fmt --all -- --check` & `cargo clippy --workspace --all-targets -- -D warnings` | PASS | Formatting & strict lint standards | 6e200211390f303144f1cfbc0ff3512100907405 |
-| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::streams -- --exact` | PASS | Scheduled Future callbacks preserve `BufferedWriter` handed-off state and `finish` keeps an explicit Future boundary | worktree at 6e200211390f303144f1cfbc0ff3512100907405 |
-| C5 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets` | BASELINE BLOCKED | Core unit, concurrency, streams, LSP, and modules passed before `phalcom-repl --test repl_imports` failed 12/29 on missing reflection exports | worktree at 6e200211390f303144f1cfbc0ff3512100907405 |
-| C5-baseline | Clean detached `HEAD`: `cargo test -p phalcom-repl --test repl_imports repl_si_01_selective_import_selector_class_is_non_none -- --exact` | FAIL (reproduced) | `universe:reflection.selector` does not export `Selector`; failure is independent of the C2 worktree changes | 6e200211390f303144f1cfbc0ff3512100907405 |
+| C4 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::streams -- --exact` | PASS | Scheduled Future callbacks preserve `BufferedWriter` handed-off state and `finish` keeps an explicit Future boundary | worktree at 6e200211390f303144f1cfbc0ff3512100907405 |
+| C5 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets` | BASELINE BLOCKED | Core unit, concurrency, streams, LSP, and modules passed before `telos-repl --test repl_imports` failed 12/29 on missing reflection exports | worktree at 6e200211390f303144f1cfbc0ff3512100907405 |
+| C5-baseline | Clean detached `HEAD`: `cargo test -p telos-repl --test repl_imports repl_si_01_selective_import_selector_class_is_non_none -- --exact` | FAIL (reproduced) | `universe:reflection.selector` does not export `Selector`; failure is independent of the C2 worktree changes | 6e200211390f303144f1cfbc0ff3512100907405 |
 
 ## Deferred gates
 - C3 external reactor / timers / poller backends -> CONC002.C3
@@ -61,7 +61,7 @@ Current revision: 6e200211390f303144f1cfbc0ff3512100907405
 
 ## Active incident
 The C2 concurrency and stream lanes are green. Workspace release certification remains blocked by
-the independently reproduced `phalcom-repl --test repl_imports` reflection-export baseline.
+the independently reproduced `telos-repl --test repl_imports` reflection-export baseline.
 
 ## C3 readiness handoff
 VM-owned executor driving and coroutine consumer separation ready for external reactor handoff.

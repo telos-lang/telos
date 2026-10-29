@@ -12,14 +12,14 @@ Ranked by severity. All file:line references verified 2026-07-19 against `main`.
 **Severity:** highest item on this list. Failure mode includes *silent* data corruption,
 which outranks the panic.
 
-`locate()` sends Phalcom `hash`/`==` reentrantly (via `VM::send_dynamic`,
+`locate()` sends Telos `hash`/`==` reentrantly (via `VM::send_dynamic`,
 `primitive/mod.rs:338-369`) to disambiguate same-bucket candidates — i.e. it runs arbitrary
-user `.ph` code **while a slot index into the very `MapObject`/`SetObject` being operated on
+user `.telos` code **while a slot index into the very `MapObject`/`SetObject` being operated on
 is still live in scope**.
 
-- `phalcom-core/src/primitive/map.rs:54-66` (`locate`), consumed at `:80`, `:108`, `:137`
-- `phalcom-core/src/primitive/set.rs:47-59` (`locate`), consumed at `:110`
-- `phalcom-core/src/heap/map.rs:106-108` (`set_value_at`) and `:128-154` (`remove_at`) —
+- `telos-core/src/primitive/map.rs:54-66` (`locate`), consumed at `:80`, `:108`, `:137`
+- `telos-core/src/primitive/set.rs:47-59` (`locate`), consumed at `:110`
+- `telos-core/src/heap/map.rs:106-108` (`set_value_at`) and `:128-154` (`remove_at`) —
   both doc'd "Panics if `slot` is out of range"; the precondition is **admitted but unenforced**
 
 User code that mutates the same map from `==` triggers `remove_at`'s `swap_remove` plus an
@@ -38,7 +38,7 @@ native-reentrancy limit; a reentrancy-guard flag in `==` is needed to reach the 
 
 Trigger sketch:
 
-```phalcom
+```telos
 class K {
   hash() { 0 }
   ==(other) {
@@ -85,7 +85,7 @@ instance** (`primitive/block.rs:253-263`, mirrored in `vm/dispatch.rs:370-379`
 
 So the worked examples at `../../__unstructured__/spec/current/error-handling.md:143-146` are false:
 
-```phalcom
+```telos
 { obj.frobnicate() }.on(MessageNotUnderstood) { e => … }   // works (reified via Raise)
 { list[99] }.on(RangeError) { e => … }                     // handler NEVER fires
 { escapedBlock.call() }.on(DeadFrameError) { e => … }      // handler NEVER fires
@@ -110,7 +110,7 @@ units T3/T6. This item is resolved.
 
 ## 3. `block_on` rustdoc contradicts `block_on`'s behavior
 
-`phalcom-core/src/primitive/block.rs:226-227` states that any non-`Raise` `Err`
+`telos-core/src/primitive/block.rs:226-227` states that any non-`Raise` `Err`
 (`DeadFrameError`, a future fiber `abort` payload, …) is *"re-propagated unchanged"* and that
 *"`on` catches only `Raise`"*.
 
@@ -139,7 +139,7 @@ it belongs second**, above items 2 and 3: it is a user-facing defect across ever
 not a doc or comment fix.
 
 **Compile-error spans never reach the user.** `cmd_run` calls
-`vm.compile_closure(module, &source)?` (`phalcom-core/bin/phalcom/cli.rs:160`); the `?` propagates
+`vm.compile_closure(module, &source)?` (`telos-core/bin/telos/cli.rs:160`); the `?` propagates
 the `CompilerError` through `anyhow::Result` to `main`, which prints its `Display` text and
 nothing else. So the `SourceRange` carried by every span-bearing `CompilerError` variant —
 `DestructuringWithoutInitializer`, `DuplicateSelector`/`DuplicateField` (superseding `ConstructStaticCollision`), `BreakOutsideLoop`,
@@ -147,7 +147,7 @@ nothing else. So the `SourceRange` carried by every span-bearing `CompilerError`
 dropped**. The user gets a message with no file, no line, and no caret.
 
 **Only parse errors render.** `print_parse` fires from `compile_closure`'s `map_err`
-(`phalcom-core/src/interpret.rs:145`), which is the parse path only. So Phalcom renders a source
+(`telos-core/src/interpret.rs:145`), which is the parse path only. So Telos renders a source
 frame for a syntax error and nothing for a compile error — an inconsistency no one chose.
 
 **miette is unused repo-wide.** `use miette` / `miette::` appears in **zero** `.rs` files, despite
@@ -157,7 +157,7 @@ convention. `CompilerError` derives `thiserror::Error` only. **Any doc or decisi
 amended for it (`bb4f365`).
 
 This is the same shape as [`tracing.md`](tracing.md)'s finding, one layer up: the renderer exists
-(`phalcom-core/src/diagnostics.rs`, `color_print`-based `print_line_information` — caret span plus
+(`telos-core/src/diagnostics.rs`, `color_print`-based `print_line_information` — caret span plus
 one line of context either side), and the call site doesn't reach it.
 
 **Consequence for anyone adding a diagnostic:** adding a span to a compiler error is *not* a
@@ -170,7 +170,7 @@ rendering change with no re-derivation.
 
 **Why it wants its own unit, not a bolt-on.** Wiring `cmd_run`'s compile-error path changes how
 **every** compile error prints, and the negative-lane golden harness asserts on
-`format!("{stdout}\n{stderr}")` as a **substring** (`phalcom-core/tests/support/mod.rs`). Every
+`format!("{stdout}\n{stderr}")` as a **substring** (`telos-core/tests/support/mod.rs`). Every
 negative sidecar in the corpus — ~90 files, each currently exactly one line — would need
 re-checking against the new output. That is a gated migration, not an afternoon. It would also
 incidentally revive the five dead spans above, which is the actual prize.

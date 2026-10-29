@@ -1,20 +1,20 @@
-# Phalcom Two-Axis Semantic Tower Implementation Plan
+# Telos Two-Axis Semantic Tower Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement Phalcom’s two-axis semantic tower so runtime classification (`v.class`) remains orthogonal to static value typing (`v : T`) and kind classification (`T :: K`), while making type forms, kinds, denotation, generic application, class-side dispatch, project-wide checking, compiler/CLI integration, and LSP diagnostics share one canonical semantic engine.
+**Goal:** Implement Telos’s two-axis semantic tower so runtime classification (`v.class`) remains orthogonal to static value typing (`v : T`) and kind classification (`T :: K`), while making type forms, kinds, denotation, generic application, class-side dispatch, project-wide checking, compiler/CLI integration, and LSP diagnostics share one canonical semantic engine.
 
-**Architecture:** `phalcom-semantic` owns canonical type forms, kinds, denotation, substitution, relations, declaration typing, project-wide semantic analysis, and immutable static semantic snapshots. `phalcom-modules` owns source/module identity, parse-once source artifacts, interfaces, linking, declaration shells, and semantic dependency graphs. `phalcom-core` consumes analyzed programs and stable semantic export descriptors; `phalcom-lsp` consumes the same static semantic snapshot while retaining its separate advisory `ValueShape` engine. Runtime heap objects, `Value::class()`, and the metaclass tower are unchanged in this milestone.
+**Architecture:** `telos-semantic` owns canonical type forms, kinds, denotation, substitution, relations, declaration typing, project-wide semantic analysis, and immutable static semantic snapshots. `telos-modules` owns source/module identity, parse-once source artifacts, interfaces, linking, declaration shells, and semantic dependency graphs. `telos-core` consumes analyzed programs and stable semantic export descriptors; `telos-lsp` consumes the same static semantic snapshot while retaining its separate advisory `ValueShape` engine. Runtime heap objects, `Value::class()`, and the metaclass tower are unchanged in this milestone.
 
-**Tech Stack:** Rust workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-native-meta`; `phalcom-native-macros`; `phalcom-semantic`; `phalcom-core`; `phalcom-lsp`; `thiserror`; `Arc`; deterministic `BTreeMap`; existing `graphify` workflow.
+**Tech Stack:** Rust workspace; `telos-ast`; `telos-modules`; `telos-native-meta`; `telos-native-macros`; `telos-semantic`; `telos-core`; `telos-lsp`; `thiserror`; `Arc`; deterministic `BTreeMap`; existing `graphify` workflow.
 
-**Spec:** `docs/work/pending/typing/phalcom_two_axis_semantic_tower_repository_grounded_implementation_spec.md`
+**Spec:** `docs/work/pending/typing/telos_two_axis_semantic_tower_repository_grounded_implementation_spec.md`
 
 **Repository baseline verified:** `main` at `ab9142700e53fb012a5da71a1074bd67ec8f44b4` when this plan was produced.
 
 ## Global Constraints
 
-- Repository crates live directly at repository root: `phalcom-semantic/...`, `phalcom-modules/...`, `phalcom-core/...`; **never use a `crates/` prefix**.
+- Repository crates live directly at repository root: `telos-semantic/...`, `telos-modules/...`, `telos-core/...`; **never use a `crates/` prefix**.
 - `Type` is the atomic kind.
 - `TypeForm` is the semantic/behavioral role of values that denote type-level forms.
 - `TypeId` identifies one canonical type-level form within one `TypeStore`; its `KindId` determines whether it is a proper type or constructor.
@@ -34,7 +34,7 @@
 - Generic declaration parameters are invariant until explicit variance metadata is designed.
 - Selector identity remains independent of typing.
 - `super` changes lookup start while retaining the actual receiver.
-- `phalcom-lsp::semantic::ValueShape` remains advisory and is not converted into the language type system.
+- `telos-lsp::semantic::ValueShape` remains advisory and is not converted into the language type system.
 - Raw `TypeId`, `KindId`, or `TypeParameterId` must never be persisted into stable compiler/runtime artifacts.
 - If a task would require unapproved public syntax or a new semantic law, stop at an internal API boundary rather than inventing it.
 - Follow test-first implementation: failing focused test → minimal implementation → focused pass → commit.
@@ -51,101 +51,101 @@
 - Modify: `../../../__unstructured__/spec/typing/02-type-expression-foundation.md`
 - Modify copied historical typing examples only to add supersession banners where current agents may read them.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/source.rs`
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Modify: `phalcom-semantic/src/dispatch.rs`
-- Modify: `phalcom-semantic/src/surface.rs`
-- Modify: `phalcom-semantic/src/identity.rs` only if dispatch request identity helpers belong there.
-- Create: `phalcom-semantic/src/declarations.rs`
-- Create: `phalcom-semantic/src/resolver.rs`
-- Create: `phalcom-semantic/src/workspace.rs`
-- Create: `phalcom-semantic/src/export.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/source.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
+- Modify: `telos-semantic/src/surface.rs`
+- Modify: `telos-semantic/src/identity.rs` only if dispatch request identity helpers belong there.
+- Create: `telos-semantic/src/declarations.rs`
+- Create: `telos-semantic/src/resolver.rs`
+- Create: `telos-semantic/src/workspace.rs`
+- Create: `telos-semantic/src/export.rs`
 
-### `phalcom-semantic/src/types`
+### `telos-semantic/src/types`
 
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Modify: `phalcom-semantic/src/types/id.rs`
-- Modify: `phalcom-semantic/src/types/kind.rs`
-- Modify: `phalcom-semantic/src/types/store.rs`
-- Modify: `phalcom-semantic/src/types/evidence.rs`
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/src/types/native.rs`
-- Modify: `phalcom-semantic/src/types/relation.rs`
-- Modify: `phalcom-semantic/src/types/constraint.rs`
-- Create: `phalcom-semantic/src/types/application.rs`
-- Create: `phalcom-semantic/src/types/parameter.rs`
-- Create: `phalcom-semantic/src/types/denotation.rs`
-- Create: `phalcom-semantic/src/types/substitution.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Modify: `telos-semantic/src/types/id.rs`
+- Modify: `telos-semantic/src/types/kind.rs`
+- Modify: `telos-semantic/src/types/store.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/src/types/native.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
+- Modify: `telos-semantic/src/types/constraint.rs`
+- Create: `telos-semantic/src/types/application.rs`
+- Create: `telos-semantic/src/types/parameter.rs`
+- Create: `telos-semantic/src/types/denotation.rs`
+- Create: `telos-semantic/src/types/substitution.rs`
 
-### `phalcom-semantic/src/checker`
+### `telos-semantic/src/checker`
 
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/typed_expr.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/checker/result.rs` if `TypeCheckReport` is retained as low-level body-check report.
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/typed_expr.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/checker/result.rs` if `TypeCheckReport` is retained as low-level body-check report.
 
-## `phalcom-native-meta`
+## `telos-native-meta`
 
-- Modify: `phalcom-native-meta/src/types.rs`
-- Modify: `phalcom-native-meta/src/universe.rs`
-- Modify: `phalcom-native-meta/src/lib.rs` re-exports if required.
+- Modify: `telos-native-meta/src/types.rs`
+- Modify: `telos-native-meta/src/universe.rs`
+- Modify: `telos-native-meta/src/lib.rs` re-exports if required.
 
-## `phalcom-native-macros`
+## `telos-native-macros`
 
-- Modify: `phalcom-native-macros/src/lib.rs` so emitted type-parameter metadata carries kind information and remains compatible with new native semantic normalization.
+- Modify: `telos-native-macros/src/lib.rs` so emitted type-parameter metadata carries kind information and remains compatible with new native semantic normalization.
 
-## `phalcom-modules`
+## `telos-modules`
 
-- Modify: `phalcom-modules/src/source.rs`
-- Modify: `phalcom-modules/src/resolver.rs`
-- Modify: `phalcom-modules/src/builtin_interface.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Modify: `phalcom-modules/src/linker.rs` only if declaration-level semantic edges can be derived cleanly at link time; otherwise workspace extends `linked.graphs.semantics` without changing linker.
-- Existing reuse: `phalcom-modules/src/declaration.rs`
-- Existing reuse: `phalcom-modules/src/graph.rs`
+- Modify: `telos-modules/src/source.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Modify: `telos-modules/src/builtin_interface.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Modify: `telos-modules/src/linker.rs` only if declaration-level semantic edges can be derived cleanly at link time; otherwise workspace extends `linked.graphs.semantics` without changing linker.
+- Existing reuse: `telos-modules/src/declaration.rs`
+- Existing reuse: `telos-modules/src/graph.rs`
 
-## `phalcom-core`
+## `telos-core`
 
-- Modify: `phalcom-core/src/modules/compile.rs`
-- Modify: `phalcom-core/src/modules/artifact.rs` only if stable semantic descriptors are immediately attached to compiled artifacts.
-- Modify: `phalcom-core/bin/phalcom/cli.rs`
+- Modify: `telos-core/src/modules/compile.rs`
+- Modify: `telos-core/src/modules/artifact.rs` only if stable semantic descriptors are immediately attached to compiled artifacts.
+- Modify: `telos-core/bin/telos/cli.rs`
 
 ### Explicit runtime files that must remain semantically unchanged
 
-- `phalcom-core/src/value/repr.rs`
-- `phalcom-core/src/value/mod.rs`
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/heap/class.rs`
-- `phalcom-core/src/universe/core_classes.rs`
+- `telos-core/src/value/repr.rs`
+- `telos-core/src/value/mod.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/heap/class.rs`
+- `telos-core/src/universe/core_classes.rs`
 
 Import-only or formatting-only churn is acceptable; behavioral changes are not.
 
-## `phalcom-lsp`
+## `telos-lsp`
 
-- Modify: `phalcom-lsp/src/analysis_service.rs`
-- Modify: `phalcom-lsp/src/backend.rs`
-- Modify: `phalcom-lsp/src/diagnostics.rs`
+- Modify: `telos-lsp/src/analysis_service.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Modify: `telos-lsp/src/diagnostics.rs`
 - Modify relevant worker/database files where published advisory snapshots are assembled.
-- Reuse: `phalcom-lsp/src/semantic/ids.rs::DocumentModuleMap`
-- Preserve: `phalcom-lsp/src/semantic/snapshot.rs` as the advisory/runtime-shape snapshot domain.
+- Reuse: `telos-lsp/src/semantic/ids.rs::DocumentModuleMap`
+- Preserve: `telos-lsp/src/semantic/snapshot.rs` as the advisory/runtime-shape snapshot domain.
 
 ## New semantic integration tests
 
-- Create: `phalcom-semantic/tests/kinds.rs`
-- Create: `phalcom-semantic/tests/declaration_types.rs`
-- Create: `phalcom-semantic/tests/denotation.rs`
-- Create: `phalcom-semantic/tests/type_annotations.rs`
-- Create: `phalcom-semantic/tests/class_side_dispatch.rs`
-- Create: `phalcom-semantic/tests/substitution.rs`
-- Create: `phalcom-semantic/tests/workspace.rs`
-- Create: `phalcom-semantic/tests/export.rs`
+- Create: `telos-semantic/tests/kinds.rs`
+- Create: `telos-semantic/tests/declaration_types.rs`
+- Create: `telos-semantic/tests/denotation.rs`
+- Create: `telos-semantic/tests/type_annotations.rs`
+- Create: `telos-semantic/tests/class_side_dispatch.rs`
+- Create: `telos-semantic/tests/substitution.rs`
+- Create: `telos-semantic/tests/workspace.rs`
+- Create: `telos-semantic/tests/export.rs`
 
 ---
 
@@ -196,7 +196,7 @@ Add a compact block covering:
 At the top of `02-type-expression-foundation.md` add:
 
 ```markdown
-> **Superseded terminology:** current Phalcom typing ontology reserves `Type`
+> **Superseded terminology:** current Telos typing ontology reserves `Type`
 > for the atomic kind and uses `TypeForm` for the common type-denoting role.
 > This document is retained as design history. See `ontology.md`.
 ```
@@ -227,13 +227,13 @@ git commit -m "docs(typing): ratify two-axis type and kind ontology"
 # Task 2: Make `TypeStore` Totally Kinded and Add Canonical Kind Application
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/id.rs`
-- Modify: `phalcom-semantic/src/types/kind.rs`
-- Modify: `phalcom-semantic/src/types/store.rs`
-- Modify: `phalcom-semantic/src/types/evidence.rs`
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Create: `phalcom-semantic/src/types/application.rs`
-- Create: `phalcom-semantic/tests/kinds.rs`
+- Modify: `telos-semantic/src/types/id.rs`
+- Modify: `telos-semantic/src/types/kind.rs`
+- Modify: `telos-semantic/src/types/store.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Create: `telos-semantic/src/types/application.rs`
+- Create: `telos-semantic/tests/kinds.rs`
 
 **Interfaces:**
 - Produces:
@@ -247,7 +247,7 @@ git commit -m "docs(typing): ratify two-axis type and kind ontology"
 
 - [ ] **Step 1: Write failing kind tests**
 
-Create `phalcom-semantic/tests/kinds.rs` with tests equivalent to:
+Create `telos-semantic/tests/kinds.rs` with tests equivalent to:
 
 ```rust
 #[test]
@@ -303,14 +303,14 @@ Also add:
 - [ ] **Step 2: Run tests and confirm failure**
 
 ```bash
-cargo test -p phalcom-semantic --test kinds
+cargo test -p telos-semantic --test kinds
 ```
 
 Expected: compile/test failures because APIs and `ClassObject` do not exist.
 
 - [ ] **Step 3: Redefine `TypeId` documentation**
 
-In `phalcom-semantic/src/types/id.rs`:
+In `telos-semantic/src/types/id.rs`:
 
 ```rust
 /// Store/snapshot-local canonical identifier for a type-level form.
@@ -560,8 +560,8 @@ Do not make `TypeKnowledge::known()` silently perform kind checking without a st
 - [ ] **Step 14: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic --test kinds
-cargo test -p phalcom-semantic --lib types::
+cargo test -p telos-semantic --test kinds
+cargo test -p telos-semantic --lib types::
 ```
 
 Expected: PASS.
@@ -569,7 +569,7 @@ Expected: PASS.
 - [ ] **Step 15: Commit**
 
 ```bash
-git add phalcom-semantic/src/types phalcom-semantic/tests/kinds.rs
+git add telos-semantic/src/types telos-semantic/tests/kinds.rs
 git commit -m "feat(semantic): make type forms explicitly kinded"
 ```
 
@@ -578,16 +578,16 @@ git commit -m "feat(semantic): make type forms explicitly kinded"
 # Task 3: Add Declaration Type Forms, Type Parameters, and Trusted Core Generic Metadata
 
 **Files:**
-- Create: `phalcom-semantic/src/types/parameter.rs`
-- Create: `phalcom-semantic/src/declarations.rs`
-- Modify: `phalcom-semantic/src/types/store.rs`
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-native-meta/src/types.rs`
-- Modify: `phalcom-native-meta/src/universe.rs`
-- Modify: `phalcom-native-macros/src/lib.rs`
-- Modify: `phalcom-semantic/src/types/native.rs`
-- Create: `phalcom-semantic/tests/declaration_types.rs`
+- Create: `telos-semantic/src/types/parameter.rs`
+- Create: `telos-semantic/src/declarations.rs`
+- Modify: `telos-semantic/src/types/store.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-native-meta/src/types.rs`
+- Modify: `telos-native-meta/src/universe.rs`
+- Modify: `telos-native-macros/src/lib.rs`
+- Modify: `telos-semantic/src/types/native.rs`
+- Create: `telos-semantic/tests/declaration_types.rs`
 
 **Interfaces:**
 - Produces:
@@ -616,7 +616,7 @@ Create tests proving:
 - [ ] **Step 2: Run tests and confirm failure**
 
 ```bash
-cargo test -p phalcom-semantic --test declaration_types
+cargo test -p telos-semantic --test declaration_types
 ```
 
 - [ ] **Step 3: Add parameter identity/data**
@@ -711,7 +711,7 @@ Insertion invariant:
 
 - [ ] **Step 6: Add VM-free kind specs to native metadata**
 
-In `phalcom-native-meta/src/types.rs`:
+In `telos-native-meta/src/types.rs`:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -757,11 +757,11 @@ pub struct TypeParameterSpec {
 
 For current native macro syntax, emitted callable type parameters default to `KindSpec::Type`. No new macro syntax is added in this milestone.
 
-Update `phalcom-native-macros/src/lib.rs::emit_callable_spec` accordingly.
+Update `telos-native-macros/src/lib.rs::emit_callable_spec` accordingly.
 
 - [ ] **Step 8: Add core universe generic signatures**
 
-In `phalcom-native-meta/src/universe.rs` add:
+In `telos-native-meta/src/universe.rs` add:
 
 ```rust
 pub const UNIVERSE_TYPE_FORMS: &[UniverseTypeFormSpec] = &[
@@ -829,15 +829,15 @@ Do not keep `List.add` permanently `Dynamic` if the generic parameter is now ava
 - [ ] **Step 12: Run focused tests**
 
 ```bash
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-macros
-cargo test -p phalcom-semantic --test declaration_types
+cargo test -p telos-native-meta
+cargo test -p telos-native-macros
+cargo test -p telos-semantic --test declaration_types
 ```
 
 - [ ] **Step 13: Commit**
 
 ```bash
-git add phalcom-native-meta phalcom-native-macros phalcom-semantic
+git add telos-native-meta telos-native-macros telos-semantic
 git commit -m "feat(semantic): register canonical declaration type forms"
 ```
 
@@ -846,13 +846,13 @@ git commit -m "feat(semantic): register canonical declaration type forms"
 # Task 4: Add Denotation and Preserve It Through Expression/Binding Semantics
 
 **Files:**
-- Create: `phalcom-semantic/src/types/denotation.rs`
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Modify: `phalcom-semantic/src/checker/typed_expr.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Create: `phalcom-semantic/tests/denotation.rs`
+- Create: `telos-semantic/src/types/denotation.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Modify: `telos-semantic/src/checker/typed_expr.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Create: `telos-semantic/tests/denotation.rs`
 
 **Interfaces:**
 - Produces:
@@ -1010,7 +1010,7 @@ Literal branches obtain proper nominal declaration form from table and keep `den
 
 For unannotated:
 
-```phalcom
+```telos
 const t = Int
 ```
 
@@ -1025,7 +1025,7 @@ For an annotation plus initializer:
 
 For:
 
-```phalcom
+```telos
 let t = Int
 t = String
 ```
@@ -1057,16 +1057,16 @@ Do not union denotations.
 - [ ] **Step 11: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic --test denotation
-cargo test -p phalcom-semantic --test phase2_expression_engine
+cargo test -p telos-semantic --test denotation
+cargo test -p telos-semantic --test phase2_expression_engine
 ```
 
 - [ ] **Step 12: Commit**
 
 ```bash
-git add phalcom-semantic/src/types/denotation.rs \
-        phalcom-semantic/src/checker \
-        phalcom-semantic/tests/denotation.rs
+git add telos-semantic/src/types/denotation.rs \
+        telos-semantic/src/checker \
+        telos-semantic/tests/denotation.rs
 git commit -m "feat(semantic): separate value typing from type-form denotation"
 ```
 
@@ -1075,14 +1075,14 @@ git commit -m "feat(semantic): separate value typing from type-form denotation"
 # Task 5: Make Instance/Class Surfaces, Inheritance, and `super` Semantically Correct
 
 **Files:**
-- Modify: `phalcom-semantic/src/surface.rs`
-- Modify: `phalcom-semantic/src/dispatch.rs`
-- Modify: `phalcom-semantic/src/types/relation.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/typed_expr.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Create: `phalcom-semantic/tests/class_side_dispatch.rs`
+- Modify: `telos-semantic/src/surface.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/typed_expr.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Create: `telos-semantic/tests/class_side_dispatch.rs`
 
 **Interfaces:**
 - Produces:
@@ -1252,10 +1252,10 @@ Use same algorithm for fields and callables.
 Run:
 
 ```bash
-git diff -- phalcom-core/src/value/repr.rs \
-            phalcom-core/src/heap/object.rs \
-            phalcom-core/src/heap/class.rs \
-            phalcom-core/src/universe/core_classes.rs
+git diff -- telos-core/src/value/repr.rs \
+            telos-core/src/heap/object.rs \
+            telos-core/src/heap/class.rs \
+            telos-core/src/universe/core_classes.rs
 ```
 
 Expected: no semantic/runtime changes.
@@ -1263,18 +1263,18 @@ Expected: no semantic/runtime changes.
 - [ ] **Step 11: Run focused tests**
 
 ```bash
-cargo test -p phalcom-semantic --test class_side_dispatch
+cargo test -p telos-semantic --test class_side_dispatch
 scripts/test.sh invariants
 ```
 
 - [ ] **Step 12: Commit**
 
 ```bash
-git add phalcom-semantic/src/surface.rs \
-        phalcom-semantic/src/dispatch.rs \
-        phalcom-semantic/src/types/relation.rs \
-        phalcom-semantic/src/checker \
-        phalcom-semantic/tests/class_side_dispatch.rs
+git add telos-semantic/src/surface.rs \
+        telos-semantic/src/dispatch.rs \
+        telos-semantic/src/types/relation.rs \
+        telos-semantic/src/checker \
+        telos-semantic/tests/class_side_dispatch.rs
 git commit -m "feat(semantic): model instance and class dispatch sides"
 ```
 
@@ -1283,11 +1283,11 @@ git commit -m "feat(semantic): model instance and class dispatch sides"
 # Task 6: Complete Source Annotation Lowering Through the Kinded Algebra
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Create: `phalcom-semantic/tests/type_annotations.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Create: `telos-semantic/tests/type_annotations.rs`
 
 **Interfaces:**
 - Produces:
@@ -1401,18 +1401,18 @@ Preserve:
 - [ ] **Step 9: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic --test type_annotations
-cargo test -p phalcom-semantic --test checker
+cargo test -p telos-semantic --test type_annotations
+cargo test -p telos-semantic --test checker
 scripts/test.sh ast
 ```
 
 - [ ] **Step 10: Commit**
 
 ```bash
-git add phalcom-semantic/src/types/annotation.rs \
-        phalcom-semantic/src/diagnostic.rs \
-        phalcom-semantic/src/checker \
-        phalcom-semantic/tests/type_annotations.rs
+git add telos-semantic/src/types/annotation.rs \
+        telos-semantic/src/diagnostic.rs \
+        telos-semantic/src/checker \
+        telos-semantic/tests/type_annotations.rs
 git commit -m "feat(semantic): lower kind-checked type annotations"
 ```
 
@@ -1421,13 +1421,13 @@ git commit -m "feat(semantic): lower kind-checked type annotations"
 # Task 7: Add Generic Substitution, Applied Member Views, and Conservative Generic Relations
 
 **Files:**
-- Create: `phalcom-semantic/src/types/substitution.rs`
-- Modify: `phalcom-semantic/src/types/mod.rs`
-- Modify: `phalcom-semantic/src/dispatch.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/types/relation.rs`
-- Modify: `phalcom-semantic/src/types/constraint.rs`
-- Create: `phalcom-semantic/tests/substitution.rs`
+- Create: `telos-semantic/src/types/substitution.rs`
+- Modify: `telos-semantic/src/types/mod.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/types/relation.rs`
+- Modify: `telos-semantic/src/types/constraint.rs`
+- Create: `telos-semantic/tests/substitution.rs`
 
 **Interfaces:**
 - Produces:
@@ -1542,35 +1542,35 @@ This mirrors runtime metaclass inheritance semantically without introducing meta
 - [ ] **Step 10: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic --test substitution
-cargo test -p phalcom-semantic --lib types::relation
+cargo test -p telos-semantic --test substitution
+cargo test -p telos-semantic --lib types::relation
 ```
 
 - [ ] **Step 11: Commit**
 
 ```bash
-git add phalcom-semantic/src/types \
-        phalcom-semantic/src/dispatch.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/tests/substitution.rs
+git add telos-semantic/src/types \
+        telos-semantic/src/dispatch.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/tests/substitution.rs
 git commit -m "feat(semantic): substitute generic applied member views"
 ```
 
 ---
 
-# Task 8: Move Parse-Once Source Ownership into `phalcom-modules`
+# Task 8: Move Parse-Once Source Ownership into `telos-modules`
 
 **Files:**
-- Modify: `phalcom-modules/src/source.rs`
-- Modify: `phalcom-modules/src/resolver.rs`
-- Modify: `phalcom-modules/src/builtin_interface.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Modify: `phalcom-semantic/src/source.rs`
+- Modify: `telos-modules/src/source.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Modify: `telos-modules/src/builtin_interface.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Modify: `telos-semantic/src/source.rs`
 - Add/modify module tests for parse caching.
 
 **Interfaces:**
 - Produces:
-  - `phalcom_modules::ParsedModuleUnit`
+  - `telos_modules::ParsedModuleUnit`
   - `ModuleResolver::load_parsed(...)`
 - Semantic workspace consumes `Arc<ParsedModuleUnit>` without reparsing.
 - `UnlinkedModuleInterface` remains a derived/cached artifact, not a field embedded in parsed unit.
@@ -1600,7 +1600,7 @@ pub struct ParsedModuleUnit {
 
 `source: Option` supports physical, builtin, synthetic, and inline modules.
 
-- [ ] **Step 3: Re-export it from `phalcom-modules/src/lib.rs`**
+- [ ] **Step 3: Re-export it from `telos-modules/src/lib.rs`**
 
 Update:
 
@@ -1652,14 +1652,14 @@ pub fn load_parsed(
 
 Refactor provider/builder so builtin parsed source is obtained through the same parse-once artifact path. Preserve native interface overlay after `InterfaceBuilder::build`.
 
-No duplicate call to `phalcom_ast::parse` for same builtin generation.
+No duplicate call to `telos_ast::parse` for same builtin generation.
 
 - [ ] **Step 7: Remove duplicate semantic parse artifact ownership**
 
-Current `phalcom-semantic/src/source.rs::ParsedSourceUnit` duplicates the desired structure.
+Current `telos-semantic/src/source.rs::ParsedSourceUnit` duplicates the desired structure.
 
 Prefer one of:
-- re-export/type alias to `phalcom_modules::ParsedModuleUnit`; or
+- re-export/type alias to `telos_modules::ParsedModuleUnit`; or
 - thin conversion wrapper containing only `Arc<ParsedModuleUnit>`.
 
 Do not retain duplicate `Arc<str>` and `Arc<Program>` ownership.
@@ -1667,14 +1667,14 @@ Do not retain duplicate `Arc<str>` and `Arc<Program>` ownership.
 - [ ] **Step 8: Run tests**
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic --tests
+cargo test -p telos-modules
+cargo test -p telos-semantic --tests
 ```
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add phalcom-modules phalcom-semantic/src/source.rs
+git add telos-modules telos-semantic/src/source.rs
 git commit -m "refactor(modules): retain parsed module units across analysis"
 ```
 
@@ -1683,15 +1683,15 @@ git commit -m "refactor(modules): retain parsed module units across analysis"
 # Task 9: Build the Project-Aware Resolver and Semantic Workspace
 
 **Files:**
-- Create: `phalcom-semantic/src/resolver.rs`
-- Create: `phalcom-semantic/src/workspace.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Reuse: `phalcom-modules/src/declaration.rs`
-- Reuse: `phalcom-modules/src/graph.rs`
-- Create: `phalcom-semantic/tests/workspace.rs`
+- Create: `telos-semantic/src/resolver.rs`
+- Create: `telos-semantic/src/workspace.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Reuse: `telos-modules/src/declaration.rs`
+- Reuse: `telos-modules/src/graph.rs`
+- Create: `telos-semantic/tests/workspace.rs`
 
 **Interfaces:**
 - Produces:
@@ -1890,7 +1890,7 @@ Only after all tables are coherent:
 
 - [ ] **Step 15: Replace public `check_program`**
 
-Remove `check_program` from `phalcom-semantic/src/lib.rs` public exports.
+Remove `check_program` from `telos-semantic/src/lib.rs` public exports.
 
 Add:
 
@@ -1917,15 +1917,15 @@ Low-level algebra tests may still instantiate `TypeStore`/`CheckingContext` dire
 - [ ] **Step 17: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic --test workspace
-cargo test -p phalcom-semantic --tests
-cargo test -p phalcom-modules
+cargo test -p telos-semantic --test workspace
+cargo test -p telos-semantic --tests
+cargo test -p telos-modules
 ```
 
 - [ ] **Step 18: Commit**
 
 ```bash
-git add phalcom-semantic phalcom-modules
+git add telos-semantic telos-modules
 git commit -m "feat(semantic): analyze linked workspaces in one semantic generation"
 ```
 
@@ -1934,11 +1934,11 @@ git commit -m "feat(semantic): analyze linked workspaces in one semantic generat
 # Task 10: Add Stable Export Descriptors and the `AnalyzedProgram` Compiler Seam
 
 **Files:**
-- Create: `phalcom-semantic/src/export.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-core/src/modules/compile.rs`
-- Modify: `phalcom-core/src/modules/artifact.rs` only if needed
-- Create: `phalcom-semantic/tests/export.rs`
+- Create: `telos-semantic/src/export.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-core/src/modules/compile.rs`
+- Modify: `telos-core/src/modules/artifact.rs` only if needed
+- Create: `telos-semantic/tests/export.rs`
 - Add/modify compiler integration tests.
 
 **Interfaces:**
@@ -2046,13 +2046,13 @@ In compiler/front-end seam:
 pub struct AnalyzedProgram {
     pub project_universe: Arc<ProjectUniverse>,
     pub linked: Arc<LinkedProgram>,
-    pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
+    pub semantic: Arc<telos_semantic::SemanticSnapshot>,
     pub sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     pub entry: ModuleId,
 }
 ```
 
-Exact module placement may be `phalcom-core/src/modules/compile.rs` initially; split later only if file size demands it.
+Exact module placement may be `telos-core/src/modules/compile.rs` initially; split later only if file size demands it.
 
 - [ ] **Step 7: Add analysis entry seam**
 
@@ -2139,8 +2139,8 @@ must use the analyzer seam.
 - [ ] **Step 12: Run tests**
 
 ```bash
-cargo test -p phalcom-semantic --test export
-cargo test -p phalcom-core
+cargo test -p telos-semantic --test export
+cargo test -p telos-core
 ```
 
 Add compiler integration cases:
@@ -2153,18 +2153,18 @@ Add compiler integration cases:
 - [ ] **Step 13: Commit**
 
 ```bash
-git add phalcom-semantic/src/export.rs \
-        phalcom-semantic/tests/export.rs \
-        phalcom-core/src/modules
+git add telos-semantic/src/export.rs \
+        telos-semantic/tests/export.rs \
+        telos-core/src/modules
 git commit -m "feat(compiler): compile only from analyzed semantic programs"
 ```
 
 ---
 
-# Task 11: Make `phalcom check` Reuse the Program Analyzer
+# Task 11: Make `telos check` Reuse the Program Analyzer
 
 **Files:**
-- Modify: `phalcom-core/bin/phalcom/cli.rs`
+- Modify: `telos-core/bin/telos/cli.rs`
 - Add/modify CLI tests.
 
 **Interfaces:**
@@ -2208,13 +2208,13 @@ Do not add `--types=strict` unless separately ratified.
 - [ ] **Step 5: Run CLI/core tests**
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add phalcom-core/bin/phalcom/cli.rs
+git add telos-core/bin/telos/cli.rs
 git commit -m "feat(cli): check linked projects with shared semantic analysis"
 ```
 
@@ -2223,17 +2223,17 @@ git commit -m "feat(cli): check linked projects with shared semantic analysis"
 # Task 12: Publish Static Semantic Snapshots and Diagnostics Through LSP Without Replacing `ValueShape`
 
 **Files:**
-- Modify: `phalcom-lsp/src/analysis_service.rs`
-- Modify: `phalcom-lsp/src/backend.rs`
-- Modify: `phalcom-lsp/src/diagnostics.rs`
+- Modify: `telos-lsp/src/analysis_service.rs`
+- Modify: `telos-lsp/src/backend.rs`
+- Modify: `telos-lsp/src/diagnostics.rs`
 - Modify worker/database state files that own snapshot publication.
-- Reuse: `phalcom-lsp/src/semantic/ids.rs::DocumentModuleMap`
-- Preserve: `phalcom-lsp/src/semantic/snapshot.rs`
+- Reuse: `telos-lsp/src/semantic/ids.rs::DocumentModuleMap`
+- Preserve: `telos-lsp/src/semantic/snapshot.rs`
 
 **Interfaces:**
 - Consumes:
-  - `phalcom_semantic::SemanticSnapshot`
-  - canonical `phalcom_modules::ModuleId`
+  - `telos_semantic::SemanticSnapshot`
+  - canonical `telos_modules::ModuleId`
   - existing `DocumentModuleMap`
 - Produces:
   - published static semantic diagnostics
@@ -2242,7 +2242,7 @@ git commit -m "feat(cli): check linked projects with shared semantic analysis"
 - [ ] **Step 1: Write failing LSP integration tests**
 
 Cases:
-1. static mismatch publishes `source = "phalcom-typecheck"`;
+1. static mismatch publishes `source = "telos-typecheck"`;
 2. semantic diagnostic code preserved;
 3. fix clears diagnostic;
 4. syntax + semantic diagnostics coexist when parse recovery permits;
@@ -2259,7 +2259,7 @@ In LSP code use qualified names or aliases:
 
 ```rust
 type AdvisorySemanticSnapshot = crate::semantic::SemanticSnapshot;
-type StaticSemanticSnapshot = phalcom_semantic::SemanticSnapshot;
+type StaticSemanticSnapshot = telos_semantic::SemanticSnapshot;
 ```
 
 Never replace advisory snapshot with static snapshot.
@@ -2275,7 +2275,7 @@ No request handler performs workspace type checking synchronously.
 
 - [ ] **Step 4: Reuse `DocumentModuleMap` for URI identity**
 
-URI → canonical semantic `phalcom_modules::ModuleId` comes from existing map.
+URI → canonical semantic `telos_modules::ModuleId` comes from existing map.
 
 Do not introduce a new filename-to-module-ID scheme.
 
@@ -2327,14 +2327,14 @@ Hover/completion may continue using advisory engine until separately migrated to
 - [ ] **Step 9: Run LSP tests**
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 scripts/test.sh lsp
 ```
 
 - [ ] **Step 10: Commit**
 
 ```bash
-git add phalcom-lsp
+git add telos-lsp
 git commit -m "feat(lsp): publish shared static semantic diagnostics"
 ```
 
@@ -2353,7 +2353,7 @@ git commit -m "feat(lsp): publish shared static semantic diagnostics"
 - [ ] **Step 1: Run semantic focused suite**
 
 ```bash
-cargo test -p phalcom-semantic --tests
+cargo test -p telos-semantic --tests
 ```
 
 Expected: all old and new semantic tests pass.
@@ -2361,21 +2361,21 @@ Expected: all old and new semantic tests pass.
 - [ ] **Step 2: Run modules/native suites**
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-macros
+cargo test -p telos-modules
+cargo test -p telos-native-meta
+cargo test -p telos-native-macros
 ```
 
 - [ ] **Step 3: Run compiler/core suite**
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 - [ ] **Step 4: Run LSP suite**
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 scripts/test.sh lsp
 ```
 
@@ -2400,11 +2400,11 @@ scripts/test.sh invariants
 Additionally inspect:
 
 ```bash
-git diff -- phalcom-core/src/value/repr.rs \
-            phalcom-core/src/value/mod.rs \
-            phalcom-core/src/heap/object.rs \
-            phalcom-core/src/heap/class.rs \
-            phalcom-core/src/universe/core_classes.rs
+git diff -- telos-core/src/value/repr.rs \
+            telos-core/src/value/mod.rs \
+            telos-core/src/heap/object.rs \
+            telos-core/src/heap/class.rs \
+            telos-core/src/universe/core_classes.rs
 ```
 
 Expected:
@@ -2478,8 +2478,8 @@ Required assertions:
 - [ ] **Step 14: Record static-analysis performance evidence**
 
 Measure before/after or current milestone baseline for:
-- `cargo test -p phalcom-semantic --tests`;
-- representative multi-module `phalcom check`;
+- `cargo test -p telos-semantic --tests`;
+- representative multi-module `telos check`;
 - LSP edit-to-static-publication benchmark/counter.
 
 Requirements:
@@ -2510,11 +2510,11 @@ Use repository-current equivalent if command syntax changed.
 Run:
 
 ```bash
-rg 'unwrap_or\(KindId::TYPE\)' phalcom-semantic
-rg 'store\.nominal\(.*List|store\.nominal\(.*Map|store\.nominal\(.*Set|store\.nominal\(.*Option' phalcom-semantic
+rg 'unwrap_or\(KindId::TYPE\)' telos-semantic
+rg 'store\.nominal\(.*List|store\.nominal\(.*Map|store\.nominal\(.*Set|store\.nominal\(.*Option' telos-semantic
 rg 'ProgramCompileError::Type' .
-rg 'check_program' phalcom-semantic phalcom-core phalcom-lsp
-rg 'file:///' phalcom-lsp/src/diagnostics.rs
+rg 'check_program' telos-semantic telos-core telos-lsp
+rg 'file:///' telos-lsp/src/diagnostics.rs
 ```
 
 Expected:
@@ -2701,7 +2701,7 @@ The milestone is complete only when all of the following are simultaneously true
 - [ ] `check_program` is removed from public whole-program API.
 - [ ] Compiler flow explicitly includes `AnalyzedProgram`.
 - [ ] `ProgramCompileError::Semantic` retains module-owned diagnostics.
-- [ ] `phalcom check` reuses program analysis entry selection.
+- [ ] `telos check` reuses program analysis entry selection.
 - [ ] `CompiledTypeRef`/`CompiledKindRef` contain no raw semantic IDs and exclude `ClassObject`.
 - [ ] LSP publishes shared static semantic diagnostics.
 - [ ] Existing advisory LSP `ValueShape` engine remains separate.
@@ -2713,27 +2713,27 @@ The milestone is complete only when all of the following are simultaneously true
 The resulting dependency direction must be:
 
 ```text
-phalcom-ast
+telos-ast
     owns syntax
 
-phalcom-modules
+telos-modules
     owns source/module identity, parse-once artifacts, interfaces,
     linking, declaration shells, dependency graphs
 
-phalcom-semantic
+telos-semantic
     owns canonical type forms, kinds, denotation, generic substitution,
     relations, declaration typing, project checking, static snapshots,
     stable semantic export descriptors
 
-phalcom-core
+telos-core
     analyzes entry selections, compiles AnalyzedProgram, and later may
     consume stable descriptors for runtime reification
 
-phalcom-lsp
-    consumes phalcom-semantic static snapshots for static diagnostics
+telos-lsp
+    consumes telos-semantic static snapshots for static diagnostics
     while retaining its separate advisory runtime-shape semantic engine
 ```
 
 And the final architectural invariant remains:
 
-> **Runtime reflection may expose Phalcom’s semantic tower, but it may not define a second one.**
+> **Runtime reflection may expose Telos’s semantic tower, but it may not define a second one.**

@@ -32,7 +32,7 @@ snapshot taken at the boundary is exact for the whole editing session that follo
 
 ## §S2 — The static layer sees the current line only
 
-`phalcom-lsp` is fed **only the line being typed**, never an accumulated buffer of
+`telos-lsp` is fed **only the line being typed**, never an accumulated buffer of
 prior cells.
 
 Rationale is TDR-0054 ruling 6. Cells *shadow*: a later `class Foo` binds a new
@@ -57,7 +57,7 @@ depth on the way.
 
 Kind filtering reuses the LSP's existing `ReceiverKind` split — an instance receiver
 is offered instance-side members only; a class receiver gets `static`/`construct`
-only. That distinction already exists in `phalcom-lsp/src/completion.rs` and must not
+only. That distinction already exists in `telos-lsp/src/completion.rs` and must not
 be rebuilt.
 
 Rejected — **frequency/recency weighting**: better ergonomics, but requires usage data
@@ -90,15 +90,15 @@ scope here.
 
 | layer | source | when | degrades to |
 |---|---|---|---|
-| **L1 lexical** | `phalcom_ast::lexer` token stream | every keystroke, synchronous | — (always available) |
-| **L2 syntactic** | `phalcom-lsp` `semantic_tokens` AST pass | debounced (§S6) | L1 |
+| **L1 lexical** | `telos_ast::lexer` token stream | every keystroke, synchronous | — (always available) |
+| **L2 syntactic** | `telos-lsp` `semantic_tokens` AST pass | debounced (§S6) | L1 |
 | **L3 live** | §S1 snapshot | debounced (§S6) | L2 |
 
 **L1** replaces the regex highlighter outright. It removes the string/comment mask
 hack, the `has_non_ident_boundaries` fixups, and every false keyword match inside a
 string literal — the lexer already knows exactly where those boundaries are.
 
-**L2** is reused from `phalcom-lsp/src/semantic_tokens.rs` (672 lines, flat pass plus
+**L2** is reused from `telos-lsp/src/semantic_tokens.rs` (672 lines, flat pass plus
 AST-assisted declaration-name refinement). It is not reimplemented. Its parser
 recovers from syntax errors, so it still produces tokens for a half-typed line.
 
@@ -110,7 +110,7 @@ editor can do it, because no editor knows what has *run*.
 Every layer only ever *refines* the one below. A layer that cannot answer leaves the
 lower layer's coloring untouched; none may remove or downgrade a token.
 
-Deleted by this section: `PhalcomHighlighter`'s regex battery, and
+Deleted by this section: `TelosHighlighter`'s regex battery, and
 `completer::guess_type_from_name` (which infers `List` from a trailing `s`).
 
 ## §S6 — Latency: input is hard-real-time, suggestions are not
@@ -146,7 +146,7 @@ Consequences:
 parens. Selectors of arity 0 insert the bare name with no parens and no cursor move —
 §D9's structured selectors already carry arity, so this is a read, not a guess.
 
-reedline has no tab-stop engine, and `phalcom-lsp` emits LSP snippet-format items
+reedline has no tab-stop engine, and `telos-lsp` emits LSP snippet-format items
 (`at(${1:index})`). Something has to give. Inserting the snippet text verbatim is the
 one unacceptable option: it puts literal `${1:...}` garbage in the buffer. So the
 choice is between stripping the placeholders and building a tab-stop engine.
@@ -163,8 +163,8 @@ inside is what most consoles do, and it is correct on its own terms.
 ## §S8 — DEC-REPL-C: the rustyline stack is deleted, not ported
 
 **RULED.** The first step of implementation — before any of §S4's or §S5's rewrites —
-is to delete `phalcom-repl/src/rustyline/` and drop the `rustyline` dependency from
-`phalcom-repl/Cargo.toml`. Both `rustyline` and `reedline` are dependencies today;
+is to delete `telos-repl/src/rustyline/` and drop the `rustyline` dependency from
+`telos-repl/Cargo.toml`. Both `rustyline` and `reedline` are dependencies today;
 `src/*.rs` is the live reedline path.
 
 Ordering is the whole point. §S4 rewrites the `Hinter`, §S5 replaces the highlighter
@@ -197,7 +197,7 @@ one is implemented in this unit.
 
 The `:` prefix is safe by grammar, not by convention: every `Colon` in the parser is
 medial — argument labels and annotations, always preceded by an identifier
-(`parser.rs:1479`, `:2467`, `:2790`). No Phalcom expression can begin with `:`, so the
+(`parser.rs:1479`, `:2467`, `:2790`). No Telos expression can begin with `:`, so the
 command namespace cannot shadow a legal input, now or after the namespace grows.
 
 **`:reload` re-runs; it does not replay-as-persistence.** §D1 rejected replay as the
@@ -230,7 +230,7 @@ not a language console.
 
 ## Write-set delta
 
-Beyond `P1-repl-architecture.md`'s: `phalcom-repl/src/{completer,highlighter,helper,editor}.rs`
-rewritten; `phalcom-repl/src/rustyline/` deleted (§S8); `phalcom-repl/Cargo.toml`
+Beyond `P1-repl-architecture.md`'s: `telos-repl/src/{completer,highlighter,helper,editor}.rs`
+rewritten; `telos-repl/src/rustyline/` deleted (§S8); `telos-repl/Cargo.toml`
 loses the `rustyline` dependency (§S8); `CLAUDE.md`'s "alternate/experimental editor
-stack" sentence updated (§S8); `phalcom-lsp` consumed as a library, never modified.
+stack" sentence updated (§S8); `telos-lsp` consumed as a library, never modified.

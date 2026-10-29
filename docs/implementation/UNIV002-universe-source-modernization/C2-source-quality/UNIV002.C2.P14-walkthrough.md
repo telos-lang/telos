@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Writer.mapLog` in
-`packages/universe/src/functional/writer.ph`:
+`packages/universe/src/functional/writer.telos`:
 
 ```telos
 /// Applies `f` to the log and preserves this Writer's value.
@@ -36,7 +36,7 @@ promise was added.
   `git diff --check` passed.
 - No tests were run because no executable source changed.
 - Independent reconciliation against the MOD1 commit confirmed the same 174
-  `.ph` paths with sixteen changed hashes. `functional/writer.ph` is recorded
+  `.telos` paths with sixteen changed hashes. `functional/writer.telos` is recorded
   at SHA-256
   `69566557fba46dff65545669b9106d4da00bd86f40f18ef0b9c31ae325518a0a` in
   `packages/universe/docs/modernization/INVENTORY.md`.

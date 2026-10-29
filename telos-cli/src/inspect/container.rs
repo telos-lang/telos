@@ -3,12 +3,12 @@
 use crate::cli::Detail;
 use crate::inspect::loader::ArtifactLoader;
 use crate::inspect::protocol::{ArtifactMeta, PackageMeta};
-use phalcom_compiler_artifact::digest::ArtifactDigest;
-use phalcom_compiler_artifact::header::TeloscCapabilities;
-use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
-use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
-use phalcom_diagnostics::primitives::{FieldList, MeterBar, Table, TableCell, TableColumn, format_bytes, format_digest};
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_compiler_artifact::header::TeloscCapabilities;
+use telos_compiler_artifact::identity::TeloscPackageIdentity;
+use telos_compiler_artifact::section::{SectionFlags, SectionKind};
+use telos_diagnostics::primitives::{FieldList, MeterBar, Table, TableCell, TableColumn, format_bytes, format_digest};
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 

@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized] target(s) in 0.18s
-     Running tests/semantic.rs (target/debug/build/phalcom-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
+     Running tests/semantic.rs (target/debug/build/telos-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
 
 running 1180 tests
 test canonical_parameter_advisory::advisory_parameter_contributions_use_canonical_parameter_identity ... ok

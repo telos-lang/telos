@@ -11,7 +11,7 @@
 ## Context
 
 C.3 adds Range reads for List, Tuple, and Bytes plus variable-length List replacement. Bound
-interpretation is derivable in `core.ph` from Range's existing optional-bound observations, but
+interpretation is derivable in `core.telos` from Range's existing optional-bound observations, but
 two operations cross the representation boundary: rebuilding a Tuple while preserving its
 labeled suffix, and changing a List's vector length without replacing its receiver object.
 
@@ -21,7 +21,7 @@ splice through `set_` and `push_` cannot shrink or grow an interior span while r
 
 ## Decision
 
-1. `Range#sliceBounds_(size)` lives in `core.ph`. It validates finite integral compatibility
+1. `Range#sliceBounds_(size)` lives in `core.telos`. It validates finite integral compatibility
    coordinates, distinguishes omitted endpoints from supplied `None`, handles negative and
    inclusive bounds, and clamps to finite consumer size.
 2. Add exactly two bindings to the floor: `Tuple#slice_(_,_)` and

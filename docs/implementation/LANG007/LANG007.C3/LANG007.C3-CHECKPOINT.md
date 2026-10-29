@@ -58,8 +58,8 @@ next_action: >
   passed 1/1. `ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence`
   passed 1/1 and compares the full Exact/Derived semantic selections to compiled
   `TraitInvocationSpec` products. `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p
-  phalcom-semantic` and `env RUSTFLAGS= RUSTC_WRAPPER= cargo check -p
-  phalcom-core` passed with the existing dead-code warning. The natural
+  telos-semantic` and `env RUSTFLAGS= RUSTC_WRAPPER= cargo check -p
+  telos-core` passed with the existing dead-code warning. The natural
   `.iter.take(10).toList`
   discriminator remains ignored as BLOCKED by INC-C3-20; it is not acceptance
   evidence. G5 collection aggregates remain unpassed/uncertified and G6 remains
@@ -186,7 +186,7 @@ next_action: >
   and `runtime_shaped_tuple_slice_and_zip_stay_behind_dynamic_boundary`;
   semantic `source_visible_complete_pack_lane_projections_keep_canonical_member_declarations`
   and `record_fields_projection_preserves_exact_row_identity`. G4 has begun:
-  `cargo test -p phalcom-type-meta` passed 16/16 schema tests, and semantic
+  `cargo test -p telos-type-meta` passed 16/16 schema tests, and semantic
   `integration::metadata` passed 28/28. The corrected exact incremental
   discriminator
   `p3_mode_only_pack_binder_edit_invalidates_dependents_to_cold_parity` now
@@ -209,9 +209,9 @@ next_action: >
   `modules_universe::boot_01_bootstrap_measurement_separates_catalog_closure_and_execution`
   passed 1/1 each. The required collection aggregates are not green: exact
   `corpus::collections` fails first at unchanged
-  `boundedness_take_bounds_unbounded.ph` because `TakeIterator` lacks
+  `boundedness_take_bounds_unbounded.telos` because `TakeIterator` lacks
   `toList`; exact `corpus::collections_literals_negative` fails first at
-  unchanged `map_key_eq_mutates_same_map_during_overwrite_rejected.ph` with
+  unchanged `map_key_eq_mutates_same_map_during_overwrite_rejected.telos` with
   `type.generic.underconstrained`, before its expected mutation diagnostic.
   Both are D / outside P4 causality based on their unchanged pre-migration
   fixtures, but remain encountered, not baseline-certified. Focused G5
@@ -219,7 +219,7 @@ next_action: >
   collection gate.
   G6 has started: `cargo check --workspace --all-targets` passed with one
   existing dead-code warning. The first `cargo test --workspace` attempt
-  stopped in `phalcom-ast --test integration` (283 selected, 279 passed,
+  stopped in `telos-ast --test integration` (283 selected, 279 passed,
   3 failed, 1 ignored) on three stale test oracles: the associated `*`
   operator chain was still labeled obsolete, `CompleteTypePack` expected the
   old `StaticDomain` AST form, and the Set lexer snapshot expected a colon for
@@ -230,7 +230,7 @@ next_action: >
   `impl_syntax::intrinsic_type_member_declaration_parses_in_inherent_impl`,
   and `lexer::selector_spec_components` now pass 1/1 each after updating the
   tests/snapshot. The one authorized `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test
-  --workspace` retry reached `phalcom-core --lib` and reported 157 run, 155
+  --workspace` retry reached `telos-core --lib` and reported 157 run, 155
   passed, 2 failed; the command session disappeared before a final Cargo exit
   summary, so the result is incomplete/unknown after that target and is not a
   workspace-wide total. The two failures were independently confirmed with
@@ -248,18 +248,18 @@ next_action: >
   a workspace total. Do not repeat the workspace test. The single planned
   `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D
   warnings` gate exited 101. It reported `match_like_matches_macro` for the
-  pre-P4 boolean `starts_expression` match in `phalcom-ast/src/parser.rs`
+  pre-P4 boolean `starts_expression` match in `telos-ast/src/parser.rs`
   (P4 only added token alternatives), plus pre-existing type-meta lints:
   `result_large_err`, `manual_range_patterns`, and `op_ref` in
-  `phalcom-type-meta`; no clippy-only fixes were made. The single
+  `telos-type-meta`; no clippy-only fixes were made. The single
   `cargo fmt --all -- --check` gate exited 1 with broad formatting drift
   (5,263 output lines) across the workspace. Its diffs include P4-authored
-  hunks in `phalcom-ast/src/parser.rs:8187-8189`,
-  `phalcom-core/src/compiler/lib/patterns.rs:597-602`,
-  `phalcom-core/src/compiler/lib/scope.rs:469-475`,
-  `phalcom-core/src/modules/compile.rs:486-490`,
-  `phalcom-core/src/modules/semantic_lowering.rs:2336-2340`, and
-  `phalcom-core/tests/core/language/data_e2e.rs:623-642`, along with broad
+  hunks in `telos-ast/src/parser.rs:8187-8189`,
+  `telos-core/src/compiler/lib/patterns.rs:597-602`,
+  `telos-core/src/compiler/lib/scope.rs:469-475`,
+  `telos-core/src/modules/compile.rs:486-490`,
+  `telos-core/src/modules/semantic_lowering.rs:2336-2340`, and
+  `telos-core/tests/core/language/data_e2e.rs:623-642`, along with broad
   unrelated/pre-existing drift. P4-authored blocks in six files received only
   rustfmt-equivalent formatting edits; targeted
   `rustfmt --edition 2024 --check` on those six Rust files now passes. The
@@ -274,7 +274,7 @@ next_action: >
   T11.6 is focused-tested, while its aggregate
   negative-fixture selector is encountered/unclassified due to the earlier
   Map-key mutation fixture's generic underconstraint. T11.3 found no executable legacy Record
-  literals using `#{...}` in first-party `.ph` sources or the named AST,
+  literals using `#{...}` in first-party `.telos` sources or the named AST,
   semantic, core, and LSP source/test surfaces; no migration edit was needed.
   Bare-brace Record, Set-opener, and legacy Record-as-Set diagnostic controls
   passed 1/1 each. Record-spread Map rejection and labeled-spread core controls
@@ -301,7 +301,7 @@ next_action: >
   now use explicit `Map` heads; `**1` keeps its semantic diagnostic, and
   `*source`/`***source` have the current parser's `Expected one of ";",
   newline` diagnostic. The aggregate negative-fixture selector selected 1 but
-  stopped at an earlier unchanged `map_key_eq_mutates_same_map_during_overwrite_rejected.ph`
+  stopped at an earlier unchanged `map_key_eq_mutates_same_map_during_overwrite_rejected.telos`
   underconstraint, before these cases. Direct CLI checks confirmed the
   diagnostics for the three edited fixtures; the aggregate failure is
   encountered, not baseline-certified. T12.1 is IMPLEMENTED / FOCUSED_TESTED
@@ -627,7 +627,7 @@ Do not redesign these.
 Planning baseline:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   62a6082ab463387c812d558e5561508267ecc63c
 ```
@@ -741,9 +741,9 @@ C3-I28 — current authoritative specs are coherent before checkpoint closure.
 | type-member projection | type-member subsystem | integrate with common static domains |
 | packs | C1/C2 TypeStore constructors | preserve |
 | complete Tuple entries | `CompleteTypePack` | expose as `TupleEntries` |
-| metadata | `phalcom-type-meta`, schema v4 baseline | version explicitly for C3 |
+| metadata | `telos-type-meta`, schema v4 baseline | version explicitly for C3 |
 | Universe identity | canonical Universe modules | migrate source surface; keep identity |
-| runtime data/sum lowering | `phalcom-core` specialized lowering | preserve representation freedom |
+| runtime data/sum lowering | `telos-core` specialized lowering | preserve representation freedom |
 
 ---
 
@@ -881,7 +881,7 @@ explicit trait boundary
 
 Representative source must work:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -907,7 +907,7 @@ class Parser {
 
 `LANG007.C3.P3` must establish and certify:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -955,18 +955,18 @@ the semantic application behavior from the runtime/native owner explicitly.
 | Gate | Scope | Result | Meaning |
 |---|---|---|---|
 | predecessor C2.P3 G1–G5 | C2 substrate | PASS | C3 starts from verified packs/inference/metadata/runtime boundary |
-| P1 AST syntax filters | phalcom-ast integration data_syntax, enum_syntax | PASS | 25 + 12 parser/compatibility tests passed |
-| P1 semantic static-domain foundation | phalcom-semantic integration foundations::kinds static filters | PASS | canonical domains/ConstInt/StaticData, proper-type rejection, and source type-data kind publication passed |
-| P1 semantic crate check | cargo check -p phalcom-semantic | PASS | all new TypeData consumers compile |
-| P1 core compile boundary | cargo check -p phalcom-core | PASS | compiler/runtime consumers compile with static forms present |
+| P1 AST syntax filters | telos-ast integration data_syntax, enum_syntax | PASS | 25 + 12 parser/compatibility tests passed |
+| P1 semantic static-domain foundation | telos-semantic integration foundations::kinds static filters | PASS | canonical domains/ConstInt/StaticData, proper-type rejection, and source type-data kind publication passed |
+| P1 semantic crate check | cargo check -p telos-semantic | PASS | all new TypeData consumers compile |
+| P1 core compile boundary | cargo check -p telos-core | PASS | compiler/runtime consumers compile with static forms present |
 | P1 runtime algebraic preservation | semantic `adts::declarations`, `constructors`, `variants`, `exact_cases`, `vertical_gadt` | PASS | 16 + 13 + 12 (9 active, 3 gated) + 5 active (1 gated) + 1 tests passed; legacy enum/data semantic identity remains equivalent |
 | P1 metadata/static-term export | semantic `integration::metadata` and `foundations::kinds` | PASS | 21 metadata tests and 11 kind tests passed; schema-v5 static-domain, ConstInt, StaticData export/round-trip validation and runtime-negative coverage are covered |
-| P1 metadata compatibility | phalcom-type-meta schema_compat | PASS | 9 tests passed; v1 fixture and v2–v4 compatibility remain valid, v5 feature/kind floors reject malformed static nodes |
+| P1 metadata compatibility | telos-type-meta schema_compat | PASS | 9 tests passed; v1 fixture and v2–v4 compatibility remain valid, v5 feature/kind floors reject malformed static nodes |
 | P1 ADT/static incremental parity | semantic `incremental::adts`, `incremental::fingerprints`, `incremental::type_store_revisions` | PASS | 13 active + 3 gated, 33, and 20 tests passed; runtime ADT and TypeOnly case-edit cold parity are green |
-| P1 runtime representation | phalcom-core `core language::algebraic_data` | PASS | 44 passed, 19 explicitly ignored/gated; native_adt_runtime is not a live Cargo test target |
-| P1 library unit-test binary | cargo test -p phalcom-semantic static_data | BASELINE_BLOCKED | pre-existing DeclarationTypeInfo test initializer omits generic_binder_header; outside the focused integration/G5 matrix |
-| P4 T12.6 incremental fingerprints | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::t12_6 -- --nocapture` | PASS | 5 selected, 5 passed after final formatting; covers pack kind/mode, product expansion, intrinsic member result kinds, Record literal edits, and Unit/EmptyRecord alias consumer parity |
-| P4 T12.6 module session integration | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test workspace_session` | PASS | 26 passed; default provider construction remains covered without the test-support feature |
+| P1 runtime representation | telos-core `core language::algebraic_data` | PASS | 44 passed, 19 explicitly ignored/gated; native_adt_runtime is not a live Cargo test target |
+| P1 library unit-test binary | cargo test -p telos-semantic static_data | BASELINE_BLOCKED | pre-existing DeclarationTypeInfo test initializer omits generic_binder_header; outside the focused integration/G5 matrix |
+| P4 T12.6 incremental fingerprints | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::t12_6 -- --nocapture` | PASS | 5 selected, 5 passed after final formatting; covers pack kind/mode, product expansion, intrinsic member result kinds, Record literal edits, and Unit/EmptyRecord alias consumer parity |
+| P4 T12.6 module session integration | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test workspace_session` | PASS | 26 passed; default provider construction remains covered without the test-support feature |
 
 Do not copy predecessor PASS status into C3 verification.
 
@@ -1012,7 +1012,7 @@ When to revisit:
 
 ```text
 Observed:
-    phalcom-semantic library test compilation fails in
+    telos-semantic library test compilation fails in
     checker/context.rs:3362 because a pre-existing DeclarationTypeInfo test
     initializer omits generic_binder_header.
 
@@ -1232,7 +1232,7 @@ Verification: nominal target/runtime-diagnostic, missing-case, and rename/cold-p
   tests plus semantic crate check passed as recorded in INC-C3-4. On the current HEAD,
   the same focused nominal-case set selected 3 and passed in a clean worktree; the
   shared dirty checkout currently fails earlier while parsing the unrelated local
-  `fiber.ph` edit. T8 remains open for cross-module metadata/catalog validation and
+  `fiber.telos` edit. T8 remains open for cross-module metadata/catalog validation and
   broader persistence/import parity.
 Status: RESOLVED — nominal static-case selection is implemented and focused-tested.
 
@@ -1240,7 +1240,7 @@ Focused evidence: semantic crate check; `adts::declarations` (26 passed);
 `adts::associated` (22 passed, 5 gated); `associated::invocation` (1 passed);
 `incremental::type_members` (8 passed); `nominal_static_case_rename` (1 passed);
 `integration::metadata` (23 passed); `incremental::adts` (13 passed, 3 gated);
-core crate check; and `phalcom-type-meta` (9 passed). The semantic library-unit
+core crate check; and `telos-type-meta` (9 passed). The semantic library-unit
 filter is baseline-blocked by the previously recorded missing `generic_binder_header`
 test initializer. Workspace formatter check remains baseline-failing on untouched
 files; no broad formatting was applied.
@@ -1317,7 +1317,7 @@ requirements are already in T7's exact invalidation contract. The current workin
 now persists the graph/reverse edges, seeds old-graph closure from source-level
 declaration fingerprints before dropping products, and retains old/current inherent
 impl targets for surface rebuilding.
-Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib`
+Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib`
 and `git diff --check` pass. Focused semantic tests were not run against this diff; a
 prior test attempt was blocked before the selected case by the canonical Universe
 parser failure documented in the incident report.
@@ -1333,7 +1333,7 @@ and emits `AnnotationUnresolved` for missing conformance evidence. The accepted
 static term must instead be selected through canonical static-domain/case
 authority, with exact dependency recording. The retained-graph edit and cold
 parity portions of this regression remain unverified. The canonical Universe
-`fiber.ph` parser defect was repaired separately; it had masked these tests.
+`fiber.telos` parser defect was repaired separately; it had masked these tests.
 
 ### INC-C3-8 — T4 mixed inference solver ownership and frame scope
 
@@ -1358,7 +1358,7 @@ solver, alternates both to a fixed point, materializes resolved field terms, and
 cross-domain occurs through row fields and substitutions. Nested views inherit active row
 parameter mappings; a child can retain a same-context symbolic result dependent on an
 unresolved ancestor row instead of materializing a canonical generic instantiation.
-Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib` passed.
+Verification: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib` passed.
 No T4 tests were added or run; mixed-argument behavior and nested resolution remain
 unverified. Existing T7 working diff remains `IMPLEMENTED / UNVERIFIED` as recorded under
 INC-C3-7.
@@ -1596,7 +1596,7 @@ Implementation evidence: the runtime `Applied` overlay now retains
   interning, separation, tail rejection, equal-layout exact descriptor, and
   ordinary Applied reflection controls passed, as did focused MyTuple,
   MyRecord, generic-callable, Envelope fixed+expanded, and fixed-only source
-  controls plus `cargo check -p phalcom-core` (all focused selectors selected
+  controls plus `cargo check -p telos-core` (all focused selectors selected
   one test and passed). No broad suite was run.
 Status: ADOPTED; this T5.2 runtime representation slice is IMPLEMENTED /
   FOCUSED_TESTED. T5 and P4 remain incomplete; this evidence does not certify
@@ -1771,8 +1771,8 @@ item. T13's actual-expression gate is amended to use
   control receives no Derived `Iterable::toList` evidence. The new core selector
   `ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence` passed
   1/1 and verifies full Exact/Derived selection equality between semantic sites
-  and compiled lowering specs. Explicit `cargo check -p phalcom-semantic` and
-  `cargo check -p phalcom-core` passed (one existing dead-code warning each).
+  and compiled lowering specs. Explicit `cargo check -p telos-semantic` and
+  `cargo check -p telos-core` passed (one existing dead-code warning each).
   The natural chain remains blocked/ignored under INC-C3-20. Priority 3 is
   unchanged; P4/C3 remains IN_PROGRESS / PARTIAL / UNVERIFIED. The §13 focused
   matrix is satisfied and supervisor-reviewed; stop at architect ruling §15.
@@ -1822,9 +1822,9 @@ FOCUSED_TESTED. With the pinned toolchain and cleared local Rust flags, each
 exact command selected and passed 1/1:
 
 ```text
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::incremental::callable_dependencies::inferred_return_refresh_preserves_stable_products_and_counts_final_disposition_once -- --exact
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::incremental::product_stability::inferred_cross_module_result_updates_dependents_and_matches_cold_analysis -- --exact
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic semantic::integration::metadata::cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::incremental::callable_dependencies::inferred_return_refresh_preserves_stable_products_and_counts_final_disposition_once -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::incremental::product_stability::inferred_cross_module_result_updates_dependents_and_matches_cold_analysis -- --exact
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic semantic::integration::metadata::cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata -- --exact
 ```
 
 These cover same-result inferred fingerprints/body reuse, changed-result
@@ -1933,7 +1933,7 @@ and the dependent observer, one deterministic diagnostic in B and none in C,
 cold parity at B/C, and stable/reused unrelated `h() { 3 }`. The semantic
 direct, mutual, explicit-seed, and non-result cycle controls; both CV-09 generic
 argument controls; canonical `Iterator.take` Known/Ready publication; and
-`cargo check -p phalcom-semantic` passed their exact focused selectors. The
+`cargo check -p telos-semantic` passed their exact focused selectors. The
 invalid-`n` runtime behavior remains BASELINE_BLOCKED / unverified: the prior
 `corpus::iterator_negative` and direct fixture attempts stop before runtime at
 20 `ImplConformanceIncomplete` and 3 `type.generic.underconstrained` Universe
@@ -1969,7 +1969,7 @@ Verification required: direct `RangeIterator::take` body/canonical result;
   direct `RangeIterator::toList` body/canonical result or proof it is irrelevant
   to the corrected chain; natural chain cold result parity and ordinary final
   dispatch; existing eligible `ListIterator` Derived evidence plus lowering.
-Current evidence: the direct `take` probe found that `range.ph` omitted its
+Current evidence: the direct `take` probe found that `range.telos` omitted its
 existing exported `TakeIterator` import. Adding that import makes the
 constructor call specialized and publishes matching Known
 `TakeIterator<RangeIterator>` normal-return and canonical signature results.
@@ -2103,7 +2103,7 @@ The following bounded P2 slices are implemented in the live working tree:
 
 ```text
 T1
-    P1 prerequisite rechecked with `cargo check -p phalcom-semantic`.
+    P1 prerequisite rechecked with `cargo check -p telos-semantic`.
     P2 activated from the P1-complete working tree at HEAD 60a27f79...;
     no commit or push was authorized.
 
@@ -2186,7 +2186,7 @@ T7 partial
     SCC (1), associated generic-owner SCC (1), nominal catalog rename and cold parity
     (1), class-owned signature edit with sibling reuse and cold parity (1),
     inherent-impl signature edit and cold parity (1), and runtime-negative TypeOnly
-    value use (1) all pass; `cargo check -p phalcom-semantic` passes. These results
+    value use (1) all pass; `cargo check -p telos-semantic` passes. These results
     close the ratified static-case/kind-form implementation slice, not all P2 gates.
     Heterogeneous row inference (T4), metadata/import reconstruction and provider
     parity (T8), remaining static type-member convergence, and final T9 stabilization
@@ -2252,7 +2252,7 @@ temporary worktrees were removed afterward.
 The call-parameter helper matrix passes (4 tests), the stable row-lacks helper matrix
 passes (3 tests), and the frame/coordinator matrix passes (9 tests). The focused
 foundation gates pass: static-domain inference (6), row inference (6), generic
-application (11), and generic core controls (8). `cargo check -p phalcom-semantic
+application (11), and generic core controls (8). `cargo check -p telos-semantic
 --lib` passes. The focused record-row integration group selects 11 tests: 8 pass,
 and these three
 failures reproduce unchanged at the clean `9c150747` predecessor, so they are
@@ -2277,7 +2277,7 @@ associated-owner specialization. T7 is accepted.
 T1–T8 are accepted for the P2 pre-T9 gate. This is implementation acceptance with
 focused evidence, not release certification. T4's three record-row integration
 failures remain classified as clean-predecessor baseline failures. T8 schema/import
-coverage is complete: `phalcom-type-meta` passes 14/14; schema-v8 static alias,
+coverage is complete: `telos-type-meta` passes 14/14; schema-v8 static alias,
 associated-term, heterogeneous row application, scoped-bound, and stale-TypeStore
 history regressions pass; provider payload edit/rename and associated owner
 specialization tests pass; `integration::imported_resolution` passes 14/14,
@@ -2341,7 +2341,7 @@ semantic associated static-domain publication/duplicates            PASS (focuse
 semantic nested associated static domain/term lookup                 PASS (focused)
 semantic generic-owner associated-domain specialization              PASS (focused)
 core associated lowering boundary                                    PASS (cargo check only)
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic      PASS (post-amendment)
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic      PASS (post-amendment)
 repo-wide cargo fmt --all -- --check                               FAIL (D; pre-existing formatting drift outside this slice)
 semantic incremental/type_members                                  PASS (12; continuation)
 semantic associated lookup                                         PASS (1; continuation)
@@ -2421,11 +2421,11 @@ Workspace/release-wide certification is not implied by `FOCUSED_TESTED`.
 T1/G1 completed at starting revision:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 518f66d19941eb24e379e60f64aa89df66643a8a
 subject: fix(semantic): thread active type lambda arena
-worktree: one unrelated untracked directory, phalcom-core/tests/integration/; preserved
+worktree: one unrelated untracked directory, telos-core/tests/integration/; preserved
 metadata schema: 8
 P1: COMPLETE / IMPLEMENTED / FOCUSED_TESTED
 P2: COMPLETE / IMPLEMENTED / FOCUSED_TESTED
@@ -2446,36 +2446,36 @@ Exact source/tooling anchors for follow-on tasks:
 
 | Surface | Live anchor | T1 finding |
 |---|---|---|
-| Tuple and pack presentation | `phalcom-core/core/universe/src/collections/tuple.ph` | `native class Tuple`; exposes Positionals/Labeled/At/Map; no Entries |
-| Record presentation | `phalcom-core/core/universe/src/collections/record.ph` | `native class Record` |
-| Unit presentation | `phalcom-core/core/universe/src/option/unit.ph` | `native class Unit` |
-| closed sums | `phalcom-core/core/universe/src/option/option.ph`, `errors/result.ph`, `object/ordering.ph` | `Option`, `Result`, `Ordering` remain `native enum` |
-| other Universe sums | `time/calendar/date.ph`, `month.ph`, `weekday.ph`, `datetime.ph` | DateOverflow, Month, Weekday, LocalTimeDisambiguation, LocalTimeResolution |
-| source index | `phalcom-semantic/src/source_index/scope.rs`, `symbol.rs`, `builder.rs`, `mod.rs` | SourceDeclarationKind and EditorSymbolKind still include Enum; builder has `visit_enum` |
-| intrinsic operation dispatch | `phalcom-semantic/src/types/type_member.rs` | `lookup_intrinsic_type_operation` still dispatches by owner string |
-| LSP navigation | `phalcom-lsp/src/backend.rs`; tests in `module_navigation.rs`, `workspace_indexing.rs` | definition/references substrate exists; no rename/prepareRename implementation or capability |
-| editor syntax | `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json`; tests in `src/test/suite/lsp.e2e.test.ts` | grammar retains enum/ADT declaration wording; no rename lane identified |
-| bootstrap baseline | `phalcom-core/src/vm/mod.rs`; `tests/core/modules/universe.rs` | counters and measurement test exist; retain before/after counts at T4 certification |
+| Tuple and pack presentation | `telos-core/core/universe/src/collections/tuple.telos` | `native class Tuple`; exposes Positionals/Labeled/At/Map; no Entries |
+| Record presentation | `telos-core/core/universe/src/collections/record.telos` | `native class Record` |
+| Unit presentation | `telos-core/core/universe/src/option/unit.telos` | `native class Unit` |
+| closed sums | `telos-core/core/universe/src/option/option.telos`, `errors/result.telos`, `object/ordering.telos` | `Option`, `Result`, `Ordering` remain `native enum` |
+| other Universe sums | `time/calendar/date.telos`, `month.telos`, `weekday.telos`, `datetime.telos` | DateOverflow, Month, Weekday, LocalTimeDisambiguation, LocalTimeResolution |
+| source index | `telos-semantic/src/source_index/scope.rs`, `symbol.rs`, `builder.rs`, `mod.rs` | SourceDeclarationKind and EditorSymbolKind still include Enum; builder has `visit_enum` |
+| intrinsic operation dispatch | `telos-semantic/src/types/type_member.rs` | `lookup_intrinsic_type_operation` still dispatches by owner string |
+| LSP navigation | `telos-lsp/src/backend.rs`; tests in `module_navigation.rs`, `workspace_indexing.rs` | definition/references substrate exists; no rename/prepareRename implementation or capability |
+| editor syntax | `tools/vstelos/syntaxes/telos.tmLanguage.json`; tests in `src/test/suite/lsp.e2e.test.ts` | grammar retains enum/ADT declaration wording; no rename lane identified |
+| bootstrap baseline | `telos-core/src/vm/mod.rs`; `tests/core/modules/universe.rs` | counters and measurement test exist; retain before/after counts at T4 certification |
 
-Parser-backed census: a temporary external helper used `phalcom_ast::parse`
-and `AlgebraicDef::legacy_enum_keyword_range` over repository `.ph` files,
+Parser-backed census: a temporary external helper used `telos_ast::parse`
+and `AlgebraicDef::legacy_enum_keyword_range` over repository `.telos` files,
 excluding hidden directories and build output. It found these current declarations:
 
 | Category | Parser-confirmed declarations / source | Treatment |
 |---|---|---|
-| A — canonical Universe | 8 declarations in `option/option.ph` (Option), `errors/result.ph` (Result), `object/ordering.ph` (Ordering), `time/calendar/date.ph` (DateOverflow), `month.ph` (Month), `weekday.ph` (Weekday), and `datetime.ph` (LocalTimeDisambiguation, LocalTimeResolution) | migrate in T5 |
-| B — first-party examples and parser project sources | `examples/phalcom-parser/src/lex/token.ph` (Keyword, TokenKind); `syntax/ast.ph` (14 parsed sums); `syntax/diagnostic.ph` (DiagnosticKind); `examples/either.ph` has declaration-shaped source but current parser reports errors before yielding it | migrate active owned source; account for parser limitations explicitly |
-| C — active positive test sources | `tests/core/typing_integration/sources/either.ph` (Either), `expression.ph` (Expression) | migrate with identity-preserving source changes |
-| D — editor golden | `examples/ide-golden/phalcom-enum-highlighting-showcase.ph`; parser recovered Direction and reports errors on competing legacy forms; it contains seven showcase declaration spellings (four Direction variants plus Option, Result, Expr) | migrate/replace as editor migration fixture in T5/T6 |
+| A — canonical Universe | 8 declarations in `option/option.telos` (Option), `errors/result.telos` (Result), `object/ordering.telos` (Ordering), `time/calendar/date.telos` (DateOverflow), `month.telos` (Month), `weekday.telos` (Weekday), and `datetime.telos` (LocalTimeDisambiguation, LocalTimeResolution) | migrate in T5 |
+| B — first-party examples and parser project sources | `examples/telos-parser/src/lex/token.telos` (Keyword, TokenKind); `syntax/ast.telos` (14 parsed sums); `syntax/diagnostic.telos` (DiagnosticKind); `examples/either.telos` has declaration-shaped source but current parser reports errors before yielding it | migrate active owned source; account for parser limitations explicitly |
+| C — active positive test sources | `tests/core/typing_integration/sources/either.telos` (Either), `expression.telos` (Expression) | migrate with identity-preserving source changes |
+| D — editor golden | `examples/ide-golden/telos-enum-highlighting-showcase.telos`; parser recovered Direction and reports errors on competing legacy forms; it contains seven showcase declaration spellings (four Direction variants plus Option, Result, Expr) | migrate/replace as editor migration fixture in T5/T6 |
 | E — benchmarks/sample packages | no parser-confirmed declarations found | none at T1 |
-| F — active authoritative specs/docs | prose and examples remain to be inventoried during T8; excluded from `.ph` AST census | update in T8 |
-| G — embedded/generated/self-hosted source | `examples/phalcom_parser.ph` identifies itself as a self-hosted parser design draft; `examples/phalcom-parser/README.md` labels its package a design/implementation draft; no workspace, package, or test entrypoint references either draft | T7 disposition: excluded from the active source census as non-executable design drafts; retained as historical material, not a current lexical authority |
-| H — intentional negative fixtures | `tests/fixtures/language/errors/annotation_variant_global_reference.ph` (Ordering), `annotation_variant_visitor_exhaustive.ph` (Shape) | retain as rejection/diagnostic coverage and update expectations at T7 |
+| F — active authoritative specs/docs | prose and examples remain to be inventoried during T8; excluded from `.telos` AST census | update in T8 |
+| G — embedded/generated/self-hosted source | `examples/telos_parser.telos` identifies itself as a self-hosted parser design draft; `examples/telos-parser/README.md` labels its package a design/implementation draft; no workspace, package, or test entrypoint references either draft | T7 disposition: excluded from the active source census as non-executable design drafts; retained as historical material, not a current lexical authority |
+| H — intentional negative fixtures | `tests/fixtures/language/errors/annotation_variant_global_reference.telos` (Ordering), `annotation_variant_visitor_exhaustive.telos` (Shape) | retain as rejection/diagnostic coverage and update expectations at T7 |
 
-The census also found parser limitations: `examples/either.ph` reports
-`EnumBehaviorUnsupported`; `examples/phalcom-parser/src/lex/token.ph` reports
+The census also found parser limitations: `examples/either.telos` reports
+`EnumBehaviorUnsupported`; `examples/telos-parser/src/lex/token.telos` reports
 recovery errors after two parsed declarations; the IDE showcase reports errors
-after its first recovered declaration; `examples/phalcom_parser.ph` and the
+after its first recovered declaration; `examples/telos_parser.telos` and the
 self-hosted lexer do not parse cleanly with the current parser. These are
 path-classified source migration candidates, not evidence that the files are
 historical or negative. T5/T7 must re-run the census and prove no positive
@@ -2620,7 +2620,7 @@ next task:
     Unit's absence as an intrinsic declaration, exact source-backed prelude and
     editor visibility, Tuple/Record owner registration, native structural
     return resolution and metadata, and builtin runtime class lookup. The
-    native-surface generator check and `cargo check -p phalcom-core` pass. The
+    native-surface generator check and `cargo check -p telos-core` pass. The
     focused object-model floor-census test
     (`floor_census_matches_installed_bindings`) reports only the unchanged
     `System class#monotonicNanoseconds` entry as listed but not installed, with
@@ -2640,22 +2640,22 @@ next task:
     and module identities remain unchanged; no production export, linker, or
     dependency-closure change was made. Changed aliases seed existing
     declaration-shell dependency roots, with no P4-specific invalidation
-    registry. The 26-test `phalcom-modules --test workspace_session` suite also
+    registry. The 26-test `telos-modules --test workspace_session` suite also
     passes. T12.7 (LSP/editor) is IMPLEMENTED / FOCUSED_TESTED: commits
     `a66b8906`, `a9e584b7`, and `8727d5df` cover source-index products,
     canonical navigation/hover/references/rename, kind/value completion
     separation, and Record/Map/Set token classification. Focused selectors
-    (each selected 1 / passed 1): `phalcom-semantic --test semantic`
+    (each selected 1 / passed 1): `telos-semantic --test semantic`
     `intrinsic_type_member_source_site_targets_canonical_owner_and_selector`,
     `structural_projection_occurrences_navigate_to_owner_qualified_source_members`,
     `product_expansion_parameters_and_record_remainders_have_source_targets`;
-    `phalcom-lsp --test module_navigation`
+    `telos-lsp --test module_navigation`
     `goto_definition_on_structural_type_members_uses_canonical_owner_source`,
     `goto_definition_tracks_product_binders_and_record_remainders`;
-    `phalcom-lsp --test semantic_completion`
+    `telos-lsp --test semantic_completion`
     `generic_kind_completion_uses_source_kind_names_not_runtime_values`,
     `collection_literal_value_positions_use_runtime_completion_namespace`;
-    `phalcom-lsp --test semantic_tokens_current_syntax`
+    `telos-lsp --test semantic_tokens_current_syntax`
     `record_map_and_set_literals_follow_their_distinct_source_syntax`.
     T12.8 normative spec convergence is IMPLEMENTED / documentation-only;
     no Cargo tests were run. T13 is next. P4 remains IN_PROGRESS
@@ -2690,10 +2690,10 @@ next action:
     Step 11 T4/T5 focused matrix was run serially with the pinned
     `nightly-2026-07-10` toolchain (`RUSTFLAGS='' RUSTC_WRAPPER=''`):
     semantic selectors below use
-    `cargo test -p phalcom-semantic --test semantic <selector>`, core source
-    selectors use `cargo test -p phalcom-core --test core <selector>`, core
-    unit selectors use `cargo test -p phalcom-core --lib <selector>`, and the
-    AST selector uses `cargo test -p phalcom-ast --test integration <selector>`.
+    `cargo test -p telos-semantic --test semantic <selector>`, core source
+    selectors use `cargo test -p telos-core --test core <selector>`, core
+    unit selectors use `cargo test -p telos-core --lib <selector>`, and the
+    AST selector uses `cargo test -p telos-ast --test integration <selector>`.
 
     - Semantic `phantom_data_constructor_`: 4 selected / 4 passed; exact
       `phantom_data_constructor_uses_compatible_expected_result_as_assumed_evidence`:
@@ -2722,7 +2722,7 @@ next action:
     [`03-nested-derived-conformance-runtime-layout.md`](LANG007.C3.P4-audit-remediation/03-nested-derived-conformance-runtime-layout.md)
     reports this probe's call as `Unknown(DynamicMessageSend)` with no callable
     or call specialization, so it never established an environment recipe.
-    `phalcom-core/tests/core/language/generic_conformance.rs` is unchanged
+    `telos-core/tests/core/language/generic_conformance.rs` is unchanged
     from `origin/main` (last changed at `ae5409b9`). This remains a separate
     deferred semantic-dispatch failure; no rest adapter change was made.
     No broad T4/T5 suite, workspace gate, or release certification was run.
@@ -2748,7 +2748,7 @@ next action:
     selector and runtime-shaped Tuple slice/zip boundary selector each passed
     1/1 under the pinned toolchain. T11.1 is satisfied and T11.2 is
     IMPLEMENTED / FOCUSED_TESTED. T11.3 is IMPLEMENTED / FOCUSED_TESTED with
-    no source migration required: the first-party `.ph` census found only a
+    no source migration required: the first-party `.telos` census found only a
     Symbol-rendering comment, and the Rust-source census found valid Set
     syntax/parser controls plus the intentional old-Record migration
     diagnostic, but no executable legacy Record literal. Its focused bare-
@@ -2763,7 +2763,7 @@ next action:
     Map fixtures produced their expected outputs; static duplicate-key and
     non-Symbol spread fixtures retained their targeted diagnostics. The
     `corpus::collections` group fails
-    before reaching migrated Map fixtures at `boundedness_take_bounds_unbounded.ph`
+    before reaching migrated Map fixtures at `boundedness_take_bounds_unbounded.telos`
     because `TakeIterator` lacks `toList`. `corpus::system` reaches the
     collection-rendering fixture; its initial `Set.new()` underconstraint was
     resolved by T11.5 below. This collections aggregate failure is encountered,
@@ -2782,7 +2782,7 @@ next action:
     `*source`/`***source` have the current parser's `Expected one of ";",
     newline` diagnostic. The aggregate negative-fixture selector selected 1
     but stopped at an earlier unchanged
-    `map_key_eq_mutates_same_map_during_overwrite_rejected.ph` underconstraint,
+    `map_key_eq_mutates_same_map_during_overwrite_rejected.telos` underconstraint,
     before these cases. Direct CLI checks confirmed the diagnostics for the
     three edited fixtures; the aggregate failure is encountered, not
     baseline-certified. T12.1 and T12.2 are IMPLEMENTED / FOCUSED_TESTED;
@@ -2791,7 +2791,7 @@ next action:
     and schema-v8 omitted-source compatibility selector each passed 1/1.
     T12.5's Unit/EmptyRecord alias metadata round-trip selector passed 1/1.
     T12.6's final `incremental::t12_6` filter passed 5/5 after formatting, and
-    `phalcom-modules --test workspace_session` passed 26/26. The ruling-approved
+    `telos-modules --test workspace_session` passed 26/26. The ruling-approved
     test-only source override preserves production `EmptyRecord` visibility
     while exercising ordinary import, dependency, fingerprint, and
     cold/incremental analysis. T12.7 LSP/editor acceptance is IMPLEMENTED /
@@ -2930,7 +2930,7 @@ residual evidence:
 
 2026-09-28 formatting evidence: a targeted `rustfmt --check` covered all eight
 modified Rust source/test files. It reported formatting suggestions only in
-pre-existing unchanged sections of `phalcom-semantic/tests/semantic/impls/targets.rs`;
+pre-existing unchanged sections of `telos-semantic/tests/semantic/impls/targets.rs`;
 the newly modified lines were clean. A workspace-wide `cargo fmt --all -- --check`
 was attempted and reported formatting diffs across numerous unchanged files
 in other crates; no broad formatting rewrite was applied. This is not a
@@ -2956,7 +2956,7 @@ Completed gates and evidence:
 | T8/G8 authoritative spec ownership and syntax contradiction search | PASS; closed-sum `data`, TypeOnly/intrinsic facades, TupleEntries, associated `type data`, and Universe ownership documented; no current spec calls `enum` canonical |
 | `cargo fmt --all -- --check` | BASELINE_BLOCKED; reports pre-existing workspace formatting drift, already documented at P2 handoff. No repository-wide formatting rewrite retained |
 | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets` | PASS |
-| `cargo test -p phalcom-type-meta` | PASS, 14 schema tests |
+| `cargo test -p telos-type-meta` | PASS, 14 schema tests |
 | AST crate | Current tree: 53 unit + 261 integration pass; 6 stale `associated_type_data: []` snapshots and 1 legacy selector-diagnostic assertion fail; 1 ignored. Clean predecessor `9b4ca55d` reproduces the same 7 failures (53 unit + 270 integration pass; 1 ignored), confirming they predate this continuation |
 | Semantic ADT module | 277 pass, 25 ignored; the inherited generic associated static-domain payload failure was fixed by accepting proper `Type` payload kinds in the checked catalog-signature path, consistent with the existing associated builder and T0869/T0870 |
 | Semantic impl query module | 54 pass, 1 data-component witness-plan assertion failure; the exact test also fails at clean predecessor `9b4ca55d`, outside the P3 static-domain payload change |
@@ -2975,7 +2975,7 @@ Completed gates and evidence:
 | Associated generic-header signature dependency | PASS; `associated_generic_static_case_signature_dependencies_join_the_cycle_graph` |
 | Unit facade/runtime-class identity | PASS; `intrinsic_unit_facade_reuses_the_preinstalled_runtime_class` |
 | Universe bootstrap/resource counters | PASS; starting revision `518f66d1` and current tree both report 106 discovered, 37 root-reachable, 101 executed; no measured increase |
-| VS Code LSP e2e | PASS; `PATH=target/debug:$PATH npm run test:lsp:e2e`, 11 passing; initial run without the binary directory on PATH logged `phalcom-lsp ENOENT`, resolved by supplying the built binary path |
+| VS Code LSP e2e | PASS; `PATH=target/debug:$PATH npm run test:lsp:e2e`, 11 passing; initial run without the binary directory on PATH logged `telos-lsp ENOENT`, resolved by supplying the built binary path |
 | Full semantic test binary | INCOMPLETE; stopped after repository high-fanout stress tests exceeded the useful gate window; multiple unrelated baseline failures appeared before stop |
 
 The generic associated static-domain payload failure was reproduced on clean
@@ -3030,7 +3030,7 @@ closed-sum cases and behavior to sum-shaped `data` declarations and explains
 that remaining enum terminology refers only to runtime/semantic concepts. The
 Universe ownership text likewise uses closed-sum/case terminology. A targeted
 spec scan found no remaining claims that enum declarations, enum syntax, or
-enum keywords are current canonical Phalcom source.
+enum keywords are current canonical Telos source.
 ```
 
 Historical P1-start checklist (retained for audit context; no longer an active
@@ -3211,9 +3211,9 @@ Key architectural and semantic changes:
 4. **Pattern Destructuring Unwrapping:** Corrected tuple/list element destructuring in `patterns.rs` to unwrap `Option` (`unwrapOr(nil)`).
 
 Focused Verification Evidence:
-- `phalcom-semantic/tests/semantic/capabilities/generic_associated_constraints.rs`: All 14 tests pass (covering non-injective member projections, canonical pack congruence, structural domain matching, and deferred symbolic projection normalization).
-- `phalcom-core/tests/core/language/iteration.rs`: All 15 tests pass (including `tuple_iterator_preserves_specialized_element_type_through_both_protocols`, `list_for_uses_fresh_stateful_canonical_iterator`, `canonical_set_iterator_is_fresh_sticky_and_ordered`, and `canonical_bytes_and_string_views_iterate_their_stateful_surfaces`).
-- `phalcom-semantic --lib`: All 119 tests pass.
+- `telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs`: All 14 tests pass (covering non-injective member projections, canonical pack congruence, structural domain matching, and deferred symbolic projection normalization).
+- `telos-core/tests/core/language/iteration.rs`: All 15 tests pass (including `tuple_iterator_preserves_specialized_element_type_through_both_protocols`, `list_for_uses_fresh_stateful_canonical_iterator`, `canonical_set_iterator_is_fresh_sticky_and_ordered`, and `canonical_bytes_and_string_views_iterate_their_stateful_surfaces`).
+- `telos-semantic --lib`: All 119 tests pass.
 
 ### P4 audit remediation — conditional call evidence capability — 2026-09-26
 
@@ -3221,7 +3221,7 @@ The audit exposed that conditional selection identity did not carry the
 selected inherent implementation's executable conformance evidence. The
 architect ratified a semantic-owned capability that combines conditional
 selection, exact impl-owned bindings, and proof provenance for each conformance
-constraint. `phalcom-semantic` publishes that product to both direct calls and
+constraint. `telos-semantic` publishes that product to both direct calls and
 bound-family members; core projects it through the existing runtime recipe
 machinery. The VM materializes bound-family recipes at capture time and only
 activates the recipe for `SelectedFallback`. A strict-subclass
@@ -3362,7 +3362,7 @@ Focused evidence with `nightly-2026-07-10`:
   the ordered fixed and expanded fields.
 - `return_record_prefix_contributes_lacks_constraint_to_row_inference` —
   1 selected, 1 passed unchanged as the symbolic row-lacks control.
-- `cargo fmt -p phalcom-semantic -- --check` remains blocked by pre-existing
+- `cargo fmt -p telos-semantic -- --check` remains blocked by pre-existing
   formatting drift elsewhere in the crate; no broad formatting was applied.
 
 This closes only the concrete materializer duplicate check. CV-14's constructor
@@ -3516,9 +3516,9 @@ passed individually. No broad plan or release gate was run.
 The generic-callable discriminator reaches the planned T5.2 stop condition.
 Its callable environment carries distinct `T=Int` and `T=String` bindings, but
 exact result specialization fails because
-`phalcom-core/src/typing/environment.rs::instantiate_type_ref` declines applied
+`telos-core/src/typing/environment.rs::instantiate_type_ref` declines applied
 types containing `StaticArgumentRef::RecordRow`, and
-`phalcom-core/src/typing/overlay.rs::RuntimeOverlayTypeNode::Applied` stores only
+`telos-core/src/typing/overlay.rs::RuntimeOverlayTypeNode::Applied` stores only
 type arguments. Keeping the type recipe closed erases the distinction between
 the two row-specialized results; marking it as a template exposes the unsupported
 row reification and fails with `generic data type could not be instantiated`.
@@ -3588,7 +3588,7 @@ requires it for P4 acceptance; consult root before broadening.
 INC-C3-18's `Result::Ok(option) => match ...` source rewrite was a workaround
 for conflating braced lexical bodies with Closure construction and is
 superseded. Restore the natural braced match arm in
-`phalcom-core/core/universe/src/errors/result.ph` when the shared semantics
+`telos-core/core/universe/src/errors/result.telos` when the shared semantics
 work is ready. The same rule must fix `Option.filter`'s braced `if` body
 without special-casing either Universe source.
 
@@ -3602,10 +3602,10 @@ Option. T6.6 remains open until these gates pass; P4 remains
 
 Attribution/verification update — 2026-09-28: with `RUSTFLAGS=''` and
 `RUSTC_WRAPPER=''`, the exact selectors were run on detached clean predecessor
-`fd88ad76` using `cargo test -p phalcom-core --test language-corpus
+`fd88ad76` using `cargo test -p telos-core --test language-corpus
 corpus::errors -- --exact` and the corresponding `corpus::option` command.
 `corpus::option` passed 1/1. `corpus::errors` selected 1 and failed during
-fixture execution in `errors/contracts_invariant_cross_receiver.ph` because
+fixture execution in `errors/contracts_invariant_cross_receiver.telos` because
 `B` could not call `invariantEnter()` owned by `<unbound>`; this is materially
 different from the current implementation's pre-fixture union panic and is
 not evidence that the current union failure is a baseline.
@@ -3618,7 +3618,7 @@ temporary trace (removed after capture) identified `BindingId(0)` / `list` at
 both incoming facts were `Known(TypeId(190), Established, Flow)`, with
 `TypeData::Nominal { declaration: universe:collections.list::List }` and kind
 `(Type) -> Type` (`kind_of != KindId::TYPE`), so this is not a proper Type.
-`bytes.ph` has `if list is not List` at lines 213–215 and the loop at lines
+`bytes.telos` has `if list is not List` at lines 213–215 and the loop at lines
 218–221. Predicate extraction inverts the false polarity to the positive
 `IsInstance(list, List)` observation; `positive_type_refinement` assigns the
 target as `Established(..., Flow)` for an unknown binding without checking
@@ -3657,7 +3657,7 @@ dedicated runtime-class fact domain, but that work is outside P4. Keep a
 defensive proper-type check at publication.
 
 The shipped `Object#is` implementation is subclass-inclusive and
-`Object#is!` is exact-class equality (`core/universe/src/object/object.ph`);
+`Object#is!` is exact-class equality (`core/universe/src/object/object.telos`);
 the normative reflection-pattern document defers runtime `is` semantics.
 Therefore do not equate `is!` with ordinary subtype exclusion: its positive
 branch may derive weaker membership when sound, but its false branch emits no
@@ -3690,7 +3690,7 @@ classify that selector `BASELINE_BLOCKED`, not PASS. `corpus::option` passes
 1/1, and the focused `Result.transpose` test passes 1/1.
 
 The separate `corpus::bytes` selector selected 1 and failed during compilation
-of `bytes_equality_and_keys.ph` with `type.generic.underconstrained`. That
+of `bytes_equality_and_keys.telos` with `type.generic.underconstrained`. That
 fixture does not use a type-test predicate, and the direct
 `canonical_bytes_and_string_views_iterate_their_stateful_surfaces` test
 invoking `Bytes.fromList` passes 1/1. Classify the broader selector as
@@ -3784,16 +3784,16 @@ Semantic selectors passed: `record_spread` selected 3/3; the exact mixed
 labeled-Tuple projection selector selected/passed 1/1. The core direct-runtime
 selector `static_labeled_sources_spread_into_record_and_collections` passed
 1/1, covering Tuple/Record-to-Record and Tuple/Record/Map-to-Map; the migrated
-`labeled_spread_record_map.ph` fixture was run directly with the Phalcom CLI
+`labeled_spread_record_map.telos` fixture was run directly with the Telos CLI
 and its output matched the updated expected sidecar. The existing Map expansion
 selector passed 1/1, retaining Map-to-Map success and duplicate-key rejection.
 Map bindings and Map literals both produce the same `RecordSpreadSourceUnsupported`
 diagnostic; symbolic/open Record row identity, closed specialization,
 destination duplicate rejection, and unproven row-lacks remain covered.
 The aggregate `collections` selector fails before reaching this fixture when
-`boundedness_take_bounds_unbounded.ph` hits the inherited
+`boundedness_take_bounds_unbounded.telos` hits the inherited
 `TakeIterator.toList` runtime error; `collections_literals_negative` fails in
-the unrelated `map_key_eq_mutates_same_map_during_overwrite_rejected.ph`
+the unrelated `map_key_eq_mutates_same_map_during_overwrite_rejected.telos`
 fixture with `type.generic.underconstrained`. These are not T8.5 failures or
 acceptance evidence and are not classified as baselines here. Continue with
 T8.6.
@@ -3815,7 +3815,7 @@ the four exact selectors each passed 1/1 and the scoped test-only change was
 committed as `01e4db77`. Direct call-expression and sibling-call assertions
 remain in place.
 
-The Iterator adapter declarations in `iterator_laws.ph` now state precise
+The Iterator adapter declarations in `iterator_laws.telos` now state precise
 associated Item products for FlatMap, Flatten, Zip, and Indexed, with the
 required iterator/iterable/equality bounds on their implementations,
 constructors, and public default methods. `ChainIterator` now requires both
@@ -3908,24 +3908,24 @@ Plan `LANG007.C3.P5` was executed to establish open/exact structural subtyping, 
    - `specialize_witness_signature` in `impls.rs` materializes canonical inferred results through receiver environments.
 
 2. **T8/T9 Iteration closure (`887269af`):**
-   - Corrected `TupleIterator.next` return unwrapping in `tuple.ph`.
-   - Added eager aggregation methods (`toList`, `toSet`, `toMap`) on `List` in `list.ph`.
+   - Corrected `TupleIterator.next` return unwrapping in `tuple.telos`.
+   - Added eager aggregation methods (`toList`, `toSet`, `toMap`) on `List` in `list.telos`.
    - Enabled and verified `unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence` (CV-22) in `language::iteration`.
-   - **Verification:** All **24/24** tests in `cargo test -p phalcom-core --test core language::iteration` PASS.
+   - **Verification:** All **24/24** tests in `cargo test -p telos-core --test core language::iteration` PASS.
 
 3. **T10 Metadata Schema v10 & Durability (`d6def47c`):**
-   - Bumped `TYPE_METADATA_SCHEMA_VERSION = 10` in `phalcom-type-meta`.
+   - Bumped `TYPE_METADATA_SCHEMA_VERSION = 10` in `telos-type-meta`.
    - Added AST nodes for `OpenTuple`, `AnonymousRecord`, `StructuralMemberPresenceRef`, `AnonymousTupleRemainderRef`, `AnonymousRecordRemainderRef`.
-   - Updated metadata export in `phalcom-semantic/src/metadata/export.rs` and inspect display in `phalcom-core/src/typing/inspect.rs`.
+   - Updated metadata export in `telos-semantic/src/metadata/export.rs` and inspect display in `telos-core/src/typing/inspect.rs`.
    - **Verification:** 17/17 `schema_compat` tests and 31/31 `metadata` integration tests PASS.
 
 4. **T11 Conformance Environment Transport Across Rest Dispatch (`42784e07`, `f7ddedf6`):**
-   - `activate_rest_method_with_environment` and `call_rest_method_as_with_environments` in `phalcom-core/src/vm/dispatch.rs` and `phalcom-core/src/vm/send.rs` forward `conformance_environment` and `type_environment` into callee call frames during rest-parameter method activation.
-   - `accepts_selector` and `resolve_dispatch_with_trace` in `phalcom-semantic/src/dispatch.rs` and `surface.rs` match invocation arity against rest-parameter callables with fallback `CallableId`.
-   - **Verification:** All **11/11** tests in `cargo test -p phalcom-core --test core language::generic_conformance` PASS.
+   - `activate_rest_method_with_environment` and `call_rest_method_as_with_environments` in `telos-core/src/vm/dispatch.rs` and `telos-core/src/vm/send.rs` forward `conformance_environment` and `type_environment` into callee call frames during rest-parameter method activation.
+   - `accepts_selector` and `resolve_dispatch_with_trace` in `telos-semantic/src/dispatch.rs` and `surface.rs` match invocation arity against rest-parameter callables with fallback `CallableId`.
+   - **Verification:** All **11/11** tests in `cargo test -p telos-core --test core language::generic_conformance` PASS.
 
 5. **T12 Focused Regression Matrix (CV-01..CV-27):**
-   - In progress across `phalcom-semantic` and `phalcom-core`.
+   - In progress across `telos-semantic` and `telos-core`.
 
 ## 28. Hypothesis consumer generic-dispatch incident — 2026-10-06
 

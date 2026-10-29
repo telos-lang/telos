@@ -10,13 +10,13 @@
 
 | Category | Suite File | Invariants Verified | Status |
 |---|---|---|---|
-| **API & Lengths** | `basic-test.ph` | Default 21-char length, explicit lengths (0, 1, 12, 21, 64), consecutive output uniqueness, URL-safe alphabet membership | PASS |
-| **Alphabets** | `alphabets-test.ph` | Default 64-char alphabet, binary (2-char), hex (16-char), decimal (10-char), base62 (62-char), symbol ordering preservation | PASS |
-| **Boundaries** | `boundaries-test.ph` | Size 0 (empty string), size 1, batch boundary (4096 bytes), multi-batch boundary (4097 bytes), maximum alphabet size (94 printable ASCII characters) | PASS |
-| **Error Handling** | `error-handling-test.ph` | Empty alphabet, single-character alphabet (< 2), duplicate characters, non-printable characters (< 0x21), negative length, length > 1 MB limit | PASS |
-| **Distribution** | `distribution-test.ph` | Statistical smoke test (1200 draws over 4 symbols): confirms unbiased coverage within binomial confidence intervals | PASS |
-| **Type Safety** | `typed-ids-test.ph` | `Id<Tag>` construction, value access, length and character set validation via `Id<Tag>.parse` | PASS |
-| **Module & Project Integration** | `phalcom-modules/tests/nanoid_package.rs` | Project manifest resolution, file system loading, complete parse with 0 errors, unlinked interface extraction, export integrity | PASS |
+| **API & Lengths** | `basic-test.telos` | Default 21-char length, explicit lengths (0, 1, 12, 21, 64), consecutive output uniqueness, URL-safe alphabet membership | PASS |
+| **Alphabets** | `alphabets-test.telos` | Default 64-char alphabet, binary (2-char), hex (16-char), decimal (10-char), base62 (62-char), symbol ordering preservation | PASS |
+| **Boundaries** | `boundaries-test.telos` | Size 0 (empty string), size 1, batch boundary (4096 bytes), multi-batch boundary (4097 bytes), maximum alphabet size (94 printable ASCII characters) | PASS |
+| **Error Handling** | `error-handling-test.telos` | Empty alphabet, single-character alphabet (< 2), duplicate characters, non-printable characters (< 0x21), negative length, length > 1 MB limit | PASS |
+| **Distribution** | `distribution-test.telos` | Statistical smoke test (1200 draws over 4 symbols): confirms unbiased coverage within binomial confidence intervals | PASS |
+| **Type Safety** | `typed-ids-test.telos` | `Id<Tag>` construction, value access, length and character set validation via `Id<Tag>.parse` | PASS |
+| **Module & Project Integration** | `telos-modules/tests/nanoid_package.rs` | Project manifest resolution, file system loading, complete parse with 0 errors, unlinked interface extraction, export integrity | PASS |
 
 ---
 
@@ -25,7 +25,7 @@
 ### 2.1 Manifest and Source Parsing Verification
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-modules --test nanoid_package
+RUSTFLAGS='' cargo test -p telos-modules --test nanoid_package
 ```
 
 **Result:**
@@ -41,7 +41,7 @@ All source files in `packages/nanoid/src/` and `packages/nanoid/tests/src/` pars
 ### 2.2 Shadow Universe Integration Verification
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact
+RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact
 ```
 
 **Result:**

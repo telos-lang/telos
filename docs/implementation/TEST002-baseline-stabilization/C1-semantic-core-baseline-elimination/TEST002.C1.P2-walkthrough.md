@@ -46,20 +46,20 @@ Added audit probes for:
 Passed:
 
 ```text
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::alpha_equivalent_generic_hkt_override_is_accepted -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::generic_hkt_override_with_incompatible_result_is_rejected -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::incompatible_override_must_not_certify_int -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::narrowing_override_parameter_is_rejected -- --nocapture
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   audit_probes::override_certification::widening_override_parameter_is_accepted -- --nocapture
-cargo test -p phalcom-semantic --test semantic capabilities::higher_kinded_generics -- --nocapture
-cargo test -p phalcom-semantic --test semantic capabilities::constraints -- --nocapture
-cargo test -p phalcom-semantic --test semantic capabilities::variance -- --nocapture
-cargo test -p phalcom-core --test core typing_integration::monads -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities::higher_kinded_generics -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities::constraints -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities::variance -- --nocapture
+cargo test -p telos-core --test core typing_integration::monads -- --nocapture
 ```
 
 Results: 10 HKT, 3 constraint, 4 variance, and 35 monad integration tests pass.

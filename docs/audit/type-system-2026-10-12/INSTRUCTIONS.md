@@ -2,7 +2,7 @@
 ## Repository Architecture, Correctness Requirements, Failure Taxonomy, Investigation Priorities, and Verification Strategy
 
 **Document type:** Technical Audit Requirements Analysis
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Target branch:** `main`
 **Reference revision:** `5942666901b387519c5cd502bed2611cf97b53c4`
 **Assessment date:** 2026-10-12
@@ -57,16 +57,16 @@ The repository implements a comparatively sophisticated static semantic architec
 
 The principal responsibilities are divided among:
 
-- `phalcom-ast`: lexical and syntactic representation.
-- `phalcom-type-syntax`: type syntax infrastructure.
-- `phalcom-modules`: project identities, namespaces, imports, linking, and module graphs.
-- `phalcom-semantic`: canonical type system and static semantic authority.
-- `phalcom-type-meta`: versioned semantic metadata and persistence schemas.
-- `phalcom-core`: compilation, semantic lowering, bytecode, VM, runtime typing, and native integration.
-- `phalcom-lsp`: editor-facing semantic consumers.
-- `phalcom-diagnostics`: diagnostic infrastructure.
+- `telos-ast`: lexical and syntactic representation.
+- `telos-type-syntax`: type syntax infrastructure.
+- `telos-modules`: project identities, namespaces, imports, linking, and module graphs.
+- `telos-semantic`: canonical type system and static semantic authority.
+- `telos-type-meta`: versioned semantic metadata and persistence schemas.
+- `telos-core`: compilation, semantic lowering, bytecode, VM, runtime typing, and native integration.
+- `telos-lsp`: editor-facing semantic consumers.
+- `telos-diagnostics`: diagnostic infrastructure.
 
-Within `phalcom-semantic`, the architecture further separates:
+Within `telos-semantic`, the architecture further separates:
 
 - Canonical type representations.
 - Kinds and generic applications.
@@ -190,7 +190,7 @@ The following invariants should guide the entire investigation.
 
 **Invariant T1 — Canonical authority**
 
-All authoritative typing judgments originate in `phalcom-semantic`.
+All authoritative typing judgments originate in `telos-semantic`.
 
 Consumers must not independently recreate formal typing, member, dispatch, conformance, or proof facts.
 
@@ -242,22 +242,22 @@ The inspected root `Cargo.toml` declares the following workspace members:
 
 | Crate | Primary responsibility | Audit relevance |
 |---|---|---|
-| `phalcom-ast` | Lexer, parser, AST | Source validity and syntax-to-semantics consistency |
-| `phalcom-common` | Shared infrastructure | Identities, ranges, selectors, shared utilities |
-| `phalcom-type-syntax` | Type syntax representations | Type grammar, type arguments, annotation structure |
-| `phalcom-native-meta` | Native metadata | Native type and declaration consistency |
-| `phalcom-native-decl` | Native declaration infrastructure | Native declaration contracts |
-| `phalcom-native-macros` | Native procedural macros | Generated declaration correctness |
-| `phalcom-native-surface` | Native surface representation | Source/native contract alignment |
-| `phalcom-native-surface-gen` | Native surface generation | Generated surface integrity |
-| `phalcom-core` | Compiler, bytecode, VM, Universe bootstrap | Semantic lowering and runtime correctness |
-| `phalcom-repl` | CLI/REPL | Incremental interactive semantics |
-| `phalcom-lsp` | Language server | Editor and incremental consistency |
-| `phalcom-modules` | Module/project resolution | Cross-module typing and identity |
-| `phalcom-semantic` | Canonical static semantics | Primary audit target |
-| `phalcom-test-support` | Shared testing support | Audit harness |
-| `phalcom-diagnostics` | Diagnostic infrastructure | Error propagation and presentation |
-| `phalcom-type-meta` | Portable semantic metadata | Serialization and semantic identity |
+| `telos-ast` | Lexer, parser, AST | Source validity and syntax-to-semantics consistency |
+| `telos-common` | Shared infrastructure | Identities, ranges, selectors, shared utilities |
+| `telos-type-syntax` | Type syntax representations | Type grammar, type arguments, annotation structure |
+| `telos-native-meta` | Native metadata | Native type and declaration consistency |
+| `telos-native-decl` | Native declaration infrastructure | Native declaration contracts |
+| `telos-native-macros` | Native procedural macros | Generated declaration correctness |
+| `telos-native-surface` | Native surface representation | Source/native contract alignment |
+| `telos-native-surface-gen` | Native surface generation | Generated surface integrity |
+| `telos-core` | Compiler, bytecode, VM, Universe bootstrap | Semantic lowering and runtime correctness |
+| `telos-repl` | CLI/REPL | Incremental interactive semantics |
+| `telos-lsp` | Language server | Editor and incremental consistency |
+| `telos-modules` | Module/project resolution | Cross-module typing and identity |
+| `telos-semantic` | Canonical static semantics | Primary audit target |
+| `telos-test-support` | Shared testing support | Audit harness |
+| `telos-diagnostics` | Diagnostic infrastructure | Error propagation and presentation |
+| `telos-type-meta` | Portable semantic metadata | Serialization and semantic identity |
 
 The repository additionally contains independently organized development resources, such as fuzzing infrastructure.
 
@@ -282,18 +282,18 @@ The principal execution model to reconstruct is:
 Telos source
     |
     v
-phalcom-ast
+telos-ast
     |
     | Lexer / Parser / AST
     v
-phalcom-modules
+telos-modules
     |
     | Module identity
     | Imports
     | Linking
     | Dependency topology
     v
-phalcom-semantic
+telos-semantic
     |
     +-- Declaration registration
     |
@@ -318,15 +318,15 @@ SemanticSnapshot
     |
     | Canonical semantic products
     v
-phalcom-core/modules/semantic_lowering.rs
+telos-core/modules/semantic_lowering.rs
     |
     | Compiler-facing lowering specifications
     v
-phalcom-core/compiler
+telos-core/compiler
     |
     | Bytecode
     v
-phalcom-core/VM
+telos-core/VM
     |
     | Executable values and runtime typing
     v
@@ -347,7 +347,7 @@ In particular, determine whether all compiler entry points require a valid seman
 
 Primary directory:
 
-`phalcom-semantic/src/types/`
+`telos-semantic/src/types/`
 
 The inspected `types/mod.rs` declares these modules:
 
@@ -628,7 +628,7 @@ Investigate whether a variance declaration can be accepted despite an incompatib
 
 Primary directory:
 
-`phalcom-semantic/src/checker/`
+`telos-semantic/src/checker/`
 
 The inspected module declarations include:
 
@@ -966,15 +966,15 @@ Important questions:
 Prioritize inspection of:
 
 ```text
-phalcom-semantic/src/impls/
-phalcom-semantic/src/traits/
-phalcom-semantic/src/trait_dispatch/
-phalcom-semantic/src/generic_evidence/
-phalcom-semantic/src/derived_conformance/
-phalcom-semantic/src/associated/
-phalcom-semantic/src/member_projection/
-phalcom-semantic/src/hierarchy_product/
-phalcom-semantic/src/dispatch/
+telos-semantic/src/impls/
+telos-semantic/src/traits/
+telos-semantic/src/trait_dispatch/
+telos-semantic/src/generic_evidence/
+telos-semantic/src/derived_conformance/
+telos-semantic/src/associated/
+telos-semantic/src/member_projection/
+telos-semantic/src/hierarchy_product/
+telos-semantic/src/dispatch/
 ```
 
 The actual file and submodule layout must be enumerated before detailed investigation.
@@ -1071,14 +1071,14 @@ An audit test should compare semantic and runtime identities rather than merely 
 ## 7.1 Relevant Modules
 
 ```text
-phalcom-semantic/src/db/
-phalcom-semantic/src/session/
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/invalidation/
-phalcom-semantic/src/workspace/
-phalcom-semantic/src/workspace_inputs/
-phalcom-semantic/src/semantic_shard/
-phalcom-semantic/src/source_index/
+telos-semantic/src/db/
+telos-semantic/src/session/
+telos-semantic/src/snapshot.rs
+telos-semantic/src/invalidation/
+telos-semantic/src/workspace/
+telos-semantic/src/workspace_inputs/
+telos-semantic/src/semantic_shard/
+telos-semantic/src/source_index/
 ```
 
 The inspected database implementation includes:
@@ -1205,7 +1205,7 @@ It must not silently substitute for current authoritative proof.
 
 Primary directory:
 
-`phalcom-core/src/compiler/`
+`telos-core/src/compiler/`
 
 The inspected compiler module structure includes:
 
@@ -1244,7 +1244,7 @@ The audit must distinguish between:
 
 Highest-priority file:
 
-`phalcom-core/src/modules/semantic_lowering.rs`
+`telos-core/src/modules/semantic_lowering.rs`
 
 The inspected implementation explicitly describes its purpose as bridging formal `SemanticSnapshot` products into immutable compiler-facing lowering specifications.
 
@@ -1324,12 +1324,12 @@ Category 3 requires investigation and potentially a later consolidation plan.
 Relevant areas:
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/src/bytecode/
-phalcom-core/src/vm/
-phalcom-core/src/typing/
-phalcom-core/src/heap/
-phalcom-core/src/value/
+telos-core/src/chunk.rs
+telos-core/src/bytecode/
+telos-core/src/vm/
+telos-core/src/typing/
+telos-core/src/heap/
+telos-core/src/value/
 ```
 
 Verify actual submodule layouts before creating file-level work assignments.
@@ -1410,7 +1410,7 @@ Do not assume every panic is unreachable merely because it is described as an in
 
 The inspected repository contains:
 
-`phalcom-semantic/src/checker/incident.rs`
+`telos-semantic/src/checker/incident.rs`
 
 It defines structured internal incidents with categories including:
 
@@ -1611,9 +1611,9 @@ Do not modify or clean unrelated work.
 Generate a code ownership inventory using the live repository:
 
 ```bash
-find phalcom-semantic/src -type f -name '*.rs' | sort
-find phalcom-core/src -type f -name '*.rs' | sort
-find phalcom-modules/src -type f -name '*.rs' | sort
+find telos-semantic/src -type f -name '*.rs' | sort
+find telos-core/src -type f -name '*.rs' | sort
+find telos-modules/src -type f -name '*.rs' | sort
 ```
 
 For each file, record:
@@ -1634,15 +1634,15 @@ Where a module is too large for one audit task, divide it by public entry points
 ```bash
 rg -n \
   'panic!|unreachable!|todo!|unimplemented!|\.unwrap\(\)|\.expect\(|assert!' \
-  phalcom-semantic/src \
-  phalcom-core/src \
-  phalcom-modules/src
+  telos-semantic/src \
+  telos-core/src \
+  telos-modules/src
 
 rg -n \
   'unsafe\s*\{|get_unchecked|transmute|from_raw_parts' \
-  phalcom-semantic/src \
-  phalcom-core/src \
-  phalcom-modules/src
+  telos-semantic/src \
+  telos-core/src \
+  telos-modules/src
 ```
 
 Classify findings rather than automatically reporting all matches as defects.
@@ -1769,7 +1769,7 @@ Test mutation sequences, malformed source, cancellation, deep recursion, and res
 
 All five layers are necessary.
 
-A unit test passing in `phalcom-semantic` does not establish the correctness of executable behavior.
+A unit test passing in `telos-semantic` does not establish the correctness of executable behavior.
 
 ## 13.2 Property-Based Testing
 
@@ -1874,11 +1874,11 @@ Avoid fixes verified only by the original large program.
 
 **Primary owners:**
 
-- `phalcom-semantic/src/checker/`
-- `phalcom-semantic/src/types/`
-- `phalcom-semantic/src/db/`
-- `phalcom-core/src/compiler/`
-- `phalcom-core/src/modules/semantic_lowering.rs`
+- `telos-semantic/src/checker/`
+- `telos-semantic/src/types/`
+- `telos-semantic/src/db/`
+- `telos-core/src/compiler/`
+- `telos-core/src/modules/semantic_lowering.rs`
 
 **Tasks:**
 
@@ -1972,9 +1972,9 @@ Avoid fixes verified only by the original large program.
 
 **Primary owners:**
 
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/`
+- `telos-semantic/src/snapshot.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/`
 
 **Tasks:**
 
@@ -2580,7 +2580,7 @@ A dependency-ordered implementation backlog that addresses foundational problems
 
 # 21. FINAL RECOMMENDATION
 
-This investigation should be treated as a compiler-wide semantic integrity audit, not merely a review of `phalcom-semantic/src/checker`.
+This investigation should be treated as a compiler-wide semantic integrity audit, not merely a review of `telos-semantic/src/checker`.
 
 The most important question is not whether the inference solver, subtyping implementation, trait resolver, or compiler works independently.
 

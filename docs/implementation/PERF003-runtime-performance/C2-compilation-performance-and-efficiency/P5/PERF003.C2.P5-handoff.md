@@ -8,14 +8,14 @@
 **Verification:** `FOCUSED_TESTED`
 **Date:** 2026-10-14
 **Source revision:** current working tree on `perf/universe-characterization`
-**Working Directory:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+**Working Directory:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 **Branch:** `perf/universe-characterization`
 
 ---
 
 ## 1. Executive Summary
 
-`PERF003.C2.P5` establishes the **explicit, immutable, serialization-ready canonical compiler-image publication boundary** between `phalcom-semantic` and `phalcom-core` before persisting `universe.telosc` in `PERF003.C2.P7`.
+`PERF003.C2.P5` establishes the **explicit, immutable, serialization-ready canonical compiler-image publication boundary** between `telos-semantic` and `telos-core` before persisting `universe.telosc` in `PERF003.C2.P7`.
 
 All tasks P5.T0 through P5.T13 are complete, implemented, and focused-tested:
 1. **P5.T0–T4 (Explicit Product Contracts & Request Models):**
@@ -67,18 +67,18 @@ The next plan is `PERF003.C2.P6` ("User-Only Backend/Local Complexity Closure"):
 
 ## 3. Historical Slice 1 Evidence (superseded where noted)
 
-- `cargo check -p phalcom-semantic`: **PASS** (clean, 0 warnings, 0 errors).
-- `RUSTFLAGS='' cargo check -p phalcom-semantic`: **PASS** (clean, 0 warnings, 0 errors) after Slice 1 wiring.
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib signature`: **PASS** (7 passed).
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --lib types::relation`: **PASS** (13 passed).
-- `cargo test -p phalcom-semantic --lib canonical_image`: **PASS** (10 passed, 0 failed, 39.27s).
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::canonical_image`: **PASS** (4 passed, 0 failed, 131.79s):
+- `cargo check -p telos-semantic`: **PASS** (clean, 0 warnings, 0 errors).
+- `RUSTFLAGS='' cargo check -p telos-semantic`: **PASS** (clean, 0 warnings, 0 errors) after Slice 1 wiring.
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib signature`: **PASS** (7 passed).
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib types::relation`: **PASS** (13 passed).
+- `cargo test -p telos-semantic --lib canonical_image`: **PASS** (10 passed, 0 failed, 39.27s).
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::canonical_image`: **PASS** (4 passed, 0 failed, 131.79s):
   - `canonical_formal_image_is_send_and_sync`: ok
   - `canonical_formal_image_is_complete_and_process_shared`: ok
   - `ordinary_image_session_keeps_universe_external_across_replacement`: ok
   - `canonical_formal_image_source_parity_and_provider_isolation`: ok
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::workspace`: **BASELINE-BLOCKED** (14 passed, 3 failed); the same three failures reproduce on clean `84227536`.
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::recomputation_metrics`: **BASELINE-BLOCKED** (9 passed, 4 failed); failures are existing alias relowering/readiness/parity cases outside this overlay change.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::workspace`: **BASELINE-BLOCKED** (14 passed, 3 failed); the same three failures reproduce on clean `84227536`.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::recomputation_metrics`: **BASELINE-BLOCKED** (9 passed, 4 failed); failures are existing alias relowering/readiness/parity cases outside this overlay change.
 - `cargo fmt --all -- --check`: **BASELINE-BLOCKED** by pre-existing formatting drift in unrelated files; `git diff --check` is clean.
 
 ---

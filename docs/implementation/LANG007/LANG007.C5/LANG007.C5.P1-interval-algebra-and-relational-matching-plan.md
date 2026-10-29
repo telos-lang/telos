@@ -50,8 +50,8 @@ is `IMPLEMENTED / FOCUSED_TESTED` only after all required cases and gates pass.
 ## 3. Repository grounding
 
 ```text
-repository: aureat/phalcom-lang
-planning checkout: /Users/altunhasanli/dev/phalcom/phalcom
+repository: aureat/telos-lang
+planning checkout: /Users/altunhasanli/dev/telos/telos
 branch: main
 revision: b9c8ddd9551c2e15a8a728085f2f259a3e92b6d3
 relevant predecessor: canonical match / generic source data machinery on main
@@ -71,7 +71,7 @@ Verified by read-only inspection:
   Timestamp has exact nanosecond coordinates and ordering.
 - canonical Iterator/Iterable use Item/Iterator associated types and `next`
   returning Option; Progression must join those interfaces.
-- builtin source registration uses explicit paths in `phalcom-modules/src/builtin.rs`.
+- builtin source registration uses explicit paths in `telos-modules/src/builtin.rs`.
 - there is no interval-algebra or Progression implementation at the named owners.
   The graph's `source_index/interval.rs` concerns source-position lookup, not
   this mathematical feature.
@@ -117,41 +117,41 @@ change is needed to implement the requested feature.
 
 | Concept | Current symbol/path | Owner | Invariant |
 | --- | --- | --- | --- |
-| Pattern source | `phalcom-ast/src/ast.rs`, Pattern | AST | Existing grammar |
-| Match meaning | `phalcom-semantic/src/match_semantics.rs` | Semantics | Canonical case/binding/coverage knowledge |
-| Pattern resolution | `phalcom-semantic/src/checker/pattern.rs`, `coverage/` | Semantics | No library-name shortcuts |
-| Pattern projection | `phalcom-core/src/modules/semantic_lowering.rs` | Compiler bridge | Declaration-backed executable facts |
+| Pattern source | `telos-ast/src/ast.rs`, Pattern | AST | Existing grammar |
+| Match meaning | `telos-semantic/src/match_semantics.rs` | Semantics | Canonical case/binding/coverage knowledge |
+| Pattern resolution | `telos-semantic/src/checker/pattern.rs`, `coverage/` | Semantics | No library-name shortcuts |
+| Pattern projection | `telos-core/src/modules/semantic_lowering.rs` | Compiler bridge | Declaration-backed executable facts |
 | Pattern execution | `compiler/lib/match_expr.rs`, `patterns.rs` | Compiler | Evaluate once, stage then commit |
-| Numeric Range | `core/universe/src/collections/range.ph`, `src/primitive/range.rs` | Source + existing native observations | Membership differs from iteration |
-| Iteration | `core/universe/src/collections/iterator_laws.ph` | Source protocol | Fresh traversal and associated Item |
-| Date | `core/universe/src/time/calendar/date.ph` | Source | Civil-day order/advance |
-| Timestamp | `core/universe/src/time/timestamp.ph` | Source | Absolute nanosecond order |
-| Builtin source | `phalcom-modules/src/builtin.rs` | Module provider | Canonical module identity |
+| Numeric Range | `core/universe/src/collections/range.telos`, `src/primitive/range.rs` | Source + existing native observations | Membership differs from iteration |
+| Iteration | `core/universe/src/collections/iterator_laws.telos` | Source protocol | Fresh traversal and associated Item |
+| Date | `core/universe/src/time/calendar/date.telos` | Source | Civil-day order/advance |
+| Timestamp | `core/universe/src/time/timestamp.telos` | Source | Absolute nanosecond order |
+| Builtin source | `telos-modules/src/builtin.rs` | Module provider | Canonical module identity |
 
-Paths beginning `core/` or `src/` in this table are within `phalcom-core/`.
+Paths beginning `core/` or `src/` in this table are within `telos-core/`.
 
 ## 7. Architecture and file decomposition
 
 Create an opt-in `universe.intervals` package with focused files:
 
 ```text
-phalcom-core/core/universe/src/intervals/
-    package.ph                 public exposure/import/export graph
-    bounds.ph                  bound and structural-view data
-    errors.ph                  IntervalError / ProgressionError
-    domain.ph                  internal domain capabilities
-    integer_domain.ph          exact integer cuts/grid arithmetic
-    rational_domain.ph         dense exact cuts/grid arithmetic
-    date_domain.ph             calendar-day adapter
-    timestamp_domain.ph        exact nanosecond adapter
-    interval.ph                immutable representation and factories
-    interval_algebra.ph        intersection/subtract/union/hull
-    interval_relation.ph       eight-case relation and payloads
-    allen_relation.ph          thirteen-case geometry and converse
-    progression.ph             immutable recipe and finite transforms
-    progression_clip.ph        exact index restriction/subtraction
-    progression_relation.ph    five-case point/region relation
-    progression_iterator.ph    canonical iteration
+telos-core/core/universe/src/intervals/
+    .telos                 public exposure/import/export graph
+    bounds.telos                  bound and structural-view data
+    errors.telos                  IntervalError / ProgressionError
+    domain.telos                  internal domain capabilities
+    integer_domain.telos          exact integer cuts/grid arithmetic
+    rational_domain.telos         dense exact cuts/grid arithmetic
+    date_domain.telos             calendar-day adapter
+    timestamp_domain.telos        exact nanosecond adapter
+    interval.telos                immutable representation and factories
+    interval_algebra.telos        intersection/subtract/union/hull
+    interval_relation.telos       eight-case relation and payloads
+    allen_relation.telos          thirteen-case geometry and converse
+    progression.telos             immutable recipe and finite transforms
+    progression_clip.telos        exact index restriction/subtraction
+    progression_relation.telos    five-case point/region relation
+    progression_iterator.telos    canonical iteration
 ```
 
 Facade declarations may share the respective domain file or a small facade
@@ -205,20 +205,20 @@ changes, compile-time interval execution, or workspace certification.
 
 ## 11. Expected impact map
 
-Source: new `intervals/` files above; `collections/range.ph` for explicit
-adapters; root `core/universe/src/package.ph` for package exposure; named
+Source: new `intervals/` files above; `collections/range.telos` for explicit
+adapters; root `core/universe/src/.telos` for package exposure; named
 builtin provider paths and provider tests. Root exposure makes modules
 discoverable, not automatically prelude-visible.
 
 Tests, to create and register in existing binaries:
 
-- `phalcom-semantic/tests/semantic/capabilities/intervals.rs` and
+- `telos-semantic/tests/semantic/capabilities/intervals.rs` and
   `progressions.rs`: imported source types, cases, and associated types;
-- `phalcom-semantic/tests/semantic/incremental/interval_matching.rs`:
+- `telos-semantic/tests/semantic/incremental/interval_matching.rs`:
   declaration edits, evidence retraction, and cold/incremental agreement;
-- `phalcom-core/tests/core/language/intervals.rs` and `progressions.rs`:
+- `telos-core/tests/core/language/intervals.rs` and `progressions.rs`:
   library algorithms, exact differential oracles, execution, GC;
-- `phalcom-core/tests/fixtures/language/intervals/` and `progressions/`:
+- `telos-core/tests/fixtures/language/intervals/` and `progressions/`:
   user-visible examples and negative cases, including hotel fixtures;
 - provider tests for opt-in package/source ownership.
 
@@ -364,7 +364,7 @@ decisions, baseline result, worktree path, and revision.
 Interval factories. **Preconditions:** G1. **Consumes:** canonical source data /
 generic APIs. **Produces:** validated `Interval<T,D>` and facade constructors.
 
-**Files:** bounds/errors/domain files, four domain files, interval.ph, provider
+**Files:** bounds/errors/domain files, four domain files, interval.telos, provider
 path registrations and opt-in package graph, focused core interval tests.
 
 **Shape:** split discrete normalization from dense inclusion; distinguish
@@ -387,7 +387,7 @@ interfaces, with actual evidence strength.
 **Consumes:** validated bounds/domains. **Produces:** IntervalPieces,
 IntervalRelation, AllenRelation and operations defined by the design.
 
-**Files:** interval_algebra.ph, interval_relation.ph, allen_relation.ph and
+**Files:** interval_algebra.telos, interval_relation.telos, allen_relation.telos and
 interval core tests/fixtures. **Shape:** one shared intersection/cut implementation;
 discard empty residuals; preserve holes; exact eight-case precedence; finite
 proper-span Allen preconditions. No enumeration or hidden Rust classifier.
@@ -408,7 +408,7 @@ clipping/subtraction, point/region relations, and fresh iterators.
 **Preconditions:** T2/T3. **Consumes:** domains, interval cuts, associated types,
 canonical Iterator/Iterable. **Produces:** Progression API and relation/piece sums.
 
-**Files:** progression*.ph, domain Step/grid methods, package exposure, core
+**Files:** progression*.telos, domain Step/grid methods, package exposure, core
 progression tests, semantic Progression type cases. **Shape:** keep mutable
 cursor only in iterator; validate step before empty normalization; use exact
 floor/ceil index calculations; retain phase/sign; no scan in transforms.
@@ -430,7 +430,7 @@ GC authority defect. **Checkpoint update:** stable recipe and iterator interface
 **Produces:** `toExactInterval`, `toIntegerInterval`, Range `relate`, Range
 `progression(step:)`, discrete Interval `progression(step:)`.
 
-**Files:** collections/range.ph, source facade/bridge helpers, focused Range /
+**Files:** collections/range.telos, source facade/bridge helpers, focused Range /
 Progression fixtures and provider tests. **Shape:** exact numeric membership
 bridge versus explicit integer restriction; reject unsupported endpoints;
 positive/negative stride anchoring as specified; no `first`/`last` inference,
@@ -514,7 +514,7 @@ stops only the affected implementation path and enters consultation.
 After registration, use:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::intervals
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::intervals
 ```
 
 Expected: factory, topology, algebra, payload, Allen, and independent-oracle
@@ -523,9 +523,9 @@ cases pass. The module is newly planned, not claimed to exist at planning time.
 ### G3 — Progression and Range
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::progressions
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus intervals
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus progressions
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::progressions
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus intervals
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus progressions
 ```
 
 Register the focused fixtures before selection. Existing Range regression cases
@@ -535,9 +535,9 @@ Expected: exact grids, independent iterators, bridges and compatibility pass.
 ### G4 — Canonical semantic and incremental products
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::intervals
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::progressions
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::interval_matching
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::intervals
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::progressions
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::interval_matching
 ```
 
 Expected: actual tests selected; canonical declaration/case/associated types,

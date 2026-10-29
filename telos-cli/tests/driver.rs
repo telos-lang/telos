@@ -3,21 +3,21 @@
 //! The driver is exercised through its public entry point with explicit
 //! inputs only: no package here has a manifest of any kind.
 
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use phalcom_core::modules::canonical_universe::canonical_universe_program;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 use std::sync::OnceLock;
 
-/// The Universe all tests share. `PHALCOM_TEST_FULL_TELOSC_PATH` names a
+/// The Universe all tests share. `TELOS_TEST_FULL_TELOSC_PATH` names a
 /// reusable location: it is used if present and written if absent.
 fn universe_path() -> &'static Path {
     static UNIVERSE: OnceLock<(Option<tempfile::TempDir>, PathBuf)> = OnceLock::new();
     &UNIVERSE
         .get_or_init(|| {
-            let (directory, path) = match std::env::var_os("PHALCOM_TEST_FULL_TELOSC_PATH") {
+            let (directory, path) = match std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH") {
                 Some(path) => (None, PathBuf::from(path)),
                 None => {
                     let directory = tempfile::tempdir().expect("universe directory");
@@ -63,16 +63,16 @@ fn write_generation_fixture(root: &Path, telos_binary: &Path) {
     std::fs::write(bin.join(&archon_component), b"archon fixture bytes").unwrap();
     std::fs::copy(telos_binary, bin.join(&telos_component)).unwrap();
     std::fs::copy(universe_path(), &universe).unwrap();
-    let manifest = phalcom_toolchain_info::build_manifest(
+    let manifest = telos_toolchain_info::build_manifest(
         root,
-        phalcom_toolchain_info::GenerationVersions {
+        telos_toolchain_info::GenerationVersions {
             toolchain: "0.1.0-test.1".into(),
             archon: "0.1.0".into(),
             telos: env!("CARGO_PKG_VERSION").into(),
         },
         "aarch64-apple-darwin".into(),
         "b".repeat(40),
-        phalcom_toolchain_info::ComponentPaths {
+        telos_toolchain_info::ComponentPaths {
             archon: format!("bin/{archon_component}"),
             telos: format!("bin/{telos_component}"),
             universe: "lib/telos/universe.telosc".into(),
@@ -87,7 +87,7 @@ fn write_generation_fixture(root: &Path, telos_binary: &Path) {
         ),
     )
     .unwrap();
-    phalcom_toolchain_info::write_generation_manifest(root, &manifest).unwrap();
+    telos_toolchain_info::write_generation_manifest(root, &manifest).unwrap();
 }
 
 fn executable_component(name: &str) -> String {
@@ -109,7 +109,7 @@ fn version_output_is_multiline_and_reports_build_provenance() {
     let built_at = lines[1].strip_prefix("Built at: ").expect("labeled build timestamp");
     assert!(built_at.contains('T') && built_at.ends_with('Z'), "{built_at}");
     if let Ok(epoch) = std::env::var("SOURCE_DATE_EPOCH") {
-        let expected = phalcom_toolchain_info::format_epoch_utc(epoch.parse().unwrap()).unwrap();
+        let expected = telos_toolchain_info::format_epoch_utc(epoch.parse().unwrap()).unwrap();
         assert_eq!(built_at, expected);
     }
     assert!(lines[2] == "Universe: live" || lines[2] == "Universe: embedded");
@@ -150,7 +150,7 @@ fn compile_state_reuses_generation_and_preserves_output_on_failure() {
     let source = write_package(
         scratch.path(),
         "solo",
-        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"one\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"one\")\n")],
     );
     let output = scratch.path().join("solo.telosc");
     let state = scratch.path().join("state");
@@ -182,10 +182,10 @@ fn compile_state_reuses_generation_and_preserves_output_on_failure() {
         "unchanged output must not be rewritten"
     );
     assert!(state.join("SCHEMA").is_file());
-    std::fs::write(source.join("main.ph"), "class Broken {\n").unwrap();
+    std::fs::write(source.join("main.telos"), "class Broken {\n").unwrap();
     assert_ne!(telos(&args), 0, "invalid source must fail");
     assert_eq!(std::fs::read(&output).unwrap(), initial, "failure preserves the published artifact");
-    std::fs::write(source.join("main.ph"), "System.print(\"two\")\n").unwrap();
+    std::fs::write(source.join("main.telos"), "System.print(\"two\")\n").unwrap();
     assert_eq!(telos(&args), 0, "source update");
     let updated = std::fs::read(&output).unwrap();
     assert_ne!(updated, initial);
@@ -202,20 +202,20 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
         scratch.path(),
         "keys",
         &[
-            ("package.ph", "expose .key\nexpose .main\n"),
+            (".telos", "expose .key\nexpose .main\n"),
             (
-                "key.ph",
+                "key.telos",
                 "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
             ),
-            ("main.ph", "System.print(\"keys loaded\")\n"),
+            ("main.telos", "System.print(\"keys loaded\")\n"),
         ],
     );
     let app_source = write_package(
         scratch.path(),
         "app",
         &[
-            ("package.ph", "expose .main\n"),
-            ("main.ph", "from keys.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n"),
+            (".telos", "expose .main\n"),
+            ("main.telos", "from keys.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n"),
         ],
     );
     let keys_artifact = scratch.path().join("keys.telosc");
@@ -329,7 +329,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     let source = write_package(
         scratch.path(),
         "solo",
-        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"solo\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"solo\")\n")],
     );
     let artifact = scratch.path().join("solo.telosc");
     let common = [
@@ -365,7 +365,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     let other = write_package(
         scratch.path(),
         "other",
-        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"other\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"other\")\n")],
     );
     assert_eq!(
         telos(&[
@@ -430,9 +430,9 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
         scratch.path(),
         "counting",
         &[
-            ("package.ph", "expose .counter\nexpose .main\n"),
-            ("counter.ph", DOCUMENTED_COUNTER),
-            ("main.ph", "System.print(\"counting\")\n"),
+            (".telos", "expose .counter\nexpose .main\n"),
+            ("counter.telos", DOCUMENTED_COUNTER),
+            ("main.telos", "System.print(\"counting\")\n"),
         ],
     );
     let input = [
@@ -498,9 +498,9 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
         scratch.path(),
         "counting",
         &[
-            ("package.ph", "expose .counter\nexpose .main\n"),
-            ("counter.ph", DOCUMENTED_COUNTER),
-            ("main.ph", "System.print(\"counting\")\n"),
+            (".telos", "expose .counter\nexpose .main\n"),
+            ("counter.telos", DOCUMENTED_COUNTER),
+            ("main.telos", "System.print(\"counting\")\n"),
         ],
     );
     let input = [
@@ -525,14 +525,14 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
 fn doc_check_reports_dangling_unknown_parameter_and_unclosed_fence() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");
-    let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int { n + 1 }\n\n  /// Shows a fence.\n  ///\n  /// ```phalcom\n  /// let x = 1\n  shown -> Int { 1 }\n}\n\nexport Plain\n";
+    let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int { n + 1 }\n\n  /// Shows a fence.\n  ///\n  /// ```telos\n  /// let x = 1\n  shown -> Int { 1 }\n}\n\nexport Plain\n";
     let source = write_package(
         scratch.path(),
         "broken",
         &[
-            ("package.ph", "expose .plain\nexpose .main\n"),
-            ("plain.ph", broken),
-            ("main.ph", "System.print(\"broken\")\n"),
+            (".telos", "expose .plain\nexpose .main\n"),
+            ("plain.telos", broken),
+            ("main.telos", "System.print(\"broken\")\n"),
         ],
     );
     let input = [

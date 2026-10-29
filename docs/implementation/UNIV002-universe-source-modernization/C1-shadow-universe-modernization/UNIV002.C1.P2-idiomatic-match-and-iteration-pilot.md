@@ -24,14 +24,14 @@ production source.
 
 ## Fixed scope
 
-- `packages/universe/src/functional/chain.ph`
+- `packages/universe/src/functional/chain.telos`
   - `Chain<T>.fromIterable`
   - `Chain<T>.partition`
-- `packages/universe/src/collections/list.ph`
+- `packages/universe/src/collections/list.telos`
   - private `List<T>.sliceByRange`
-- `packages/universe/src/collections/array.ph`
+- `packages/universe/src/collections/array.telos`
   - `Array<T>.slice`
-- `packages/universe/src/collections/vector.ph`
+- `packages/universe/src/collections/vector.telos`
   - `Vector<T, N>.slice`
 
 Replace eligible `step.isSome`/manual `match` iterator consumption in the two

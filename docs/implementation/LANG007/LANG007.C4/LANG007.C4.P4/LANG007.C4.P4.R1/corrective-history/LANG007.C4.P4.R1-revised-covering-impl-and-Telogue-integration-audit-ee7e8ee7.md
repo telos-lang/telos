@@ -639,13 +639,13 @@ That capability is genuinely implemented.
 
 # 13. New repository-level integration finding: Telogue still uses the obsolete workaround
 
-This is the significant current issue my previous audit missed because I focused on `phalcom-semantic`.
+This is the significant current issue my previous audit missed because I focused on `telos-semantic`.
 
 The package that originally exposed this compiler problem has **not been migrated to the repaired semantics**.
 
 Current head still contains:
 
-`packages/telogue/src/identity-token.ph`
+`packages/telogue/src/identity-token.telos`
 
 ```telos
 impl<Tag> Id<Tag> {
@@ -659,28 +659,28 @@ impl<Tag> Id<Tag> {
 and the problem is broader. A repository search finds live package source using invalid `Self<...>` in:
 
 ```text
-packages/telogue/src/identity-token.ph
+packages/telogue/src/identity-token.telos
     fresh -> Self<Tag>
 
-packages/telogue/src/variable.ph
+packages/telogue/src/variable.telos
     named(...) -> Self<T>
 
-packages/telogue/src/predicate.ph
+packages/telogue/src/predicate.telos
     named(...) -> Self<*Ts>
 
-packages/telogue/src/base.ph
+packages/telogue/src/base.telos
     of(...) -> Self<T>
 ```
 
 These are not isolated dead examples.
 
-`packages/telogue/src/id.ph` contains:
+`packages/telogue/src/id.telos` contains:
 
 ```telos
 from .identity_token import Id
 ```
 
-and `main.ph` imports `predicate`, `variable`, and `base`, so these files lie on the actual project dependency graph.
+and `main.telos` imports `predicate`, `variable`, and `base`, so these files lie on the actual project dependency graph.
 
 This means the repository currently has the somewhat ironic state:
 
@@ -755,7 +755,7 @@ The current C4.1 walkthrough says:
 impls::bodies — 18 passed
 ```
 
-but current `phalcom-semantic/tests/semantic/impls/bodies.rs` contains **19 `#[test]` functions**.
+but current `telos-semantic/tests/semantic/impls/bodies.rs` contains **19 `#[test]` functions**.
 
 The progression explains the likely mismatch:
 

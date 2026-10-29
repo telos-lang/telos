@@ -14,7 +14,7 @@
 - Checkpoint: PERF003.C2
 - Plan: PERF003.C2.P8
 - Task/Gate: ESI cross-process determinism; ESI-G5/G8
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `feat/artifact-universe-consolidation`
 - Incident working-tree anchor: `0fc8f4ee51fc91da26c6186f249bd70131899dd1`, before the root-resolution and publication-determinism closure. Current status is in `../CHECKPOINT.md`.
 
@@ -38,8 +38,8 @@ substitute discovery coordinates or introduce a second semantic identity rule.
 
 ## 4. Expected architecture
 
-`phalcom-semantic` metadata export owns stable `TypeNode` fingerprints.
-`phalcom-core` runtime typing resolves base runtime references to those
+`telos-semantic` metadata export owns stable `TypeNode` fingerprints.
+`telos-core` runtime typing resolves base runtime references to those
 fingerprints; ESI projects them into `Canonical` recipes and assigns portable
 table IDs. ESI's approved union-order and post-capture numbering fixes are
 publication operations and cannot repair a different canonical fingerprint
@@ -96,7 +96,7 @@ classification has been removed.
 Run this exact test in two separate processes:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   modules_executable_serialization::canonical_universe_executable_capture_structurally_round_trips \
   -- --exact --nocapture --test-threads=1
 ```
@@ -118,7 +118,7 @@ capture.rs::capture_closure
 ```
 
 `MetadataExporter::export_type_form` in
-`phalcom-semantic/src/metadata/export.rs` owns the producing type fingerprint.
+`telos-semantic/src/metadata/export.rs` owns the producing type fingerprint.
 The other `Canonical` insertion path, `SemanticPoolProjector::semantic_type_id`,
 is not used by this first differing `DataConstruction` runtime-type recipe.
 

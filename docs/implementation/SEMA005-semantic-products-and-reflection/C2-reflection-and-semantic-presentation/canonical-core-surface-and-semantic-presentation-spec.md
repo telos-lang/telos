@@ -2,9 +2,9 @@
 
 **Date:** 2026-08-22
 **Status:** Repository-grounded implementation specification
-**Repository snapshot:** `aureat/phalcom-lang@edbced8914b924f95f4dbc83508c93ca77cd36ce`
+**Repository snapshot:** `aureat/telos-lang@edbced8914b924f95f4dbc83508c93ca77cd36ce`
 **Position in series:** after implemented Specs 01, 01.5, 02, 02.5, and 03; intentionally parallel-safe with the start of Spec 04
-**Primary owners:** `phalcom-native-meta`, `phalcom-native-macros`, `phalcom-native-surface`, `phalcom-semantic`, `phalcom-core`, `phalcom-lsp`
+**Primary owners:** `telos-native-meta`, `telos-native-macros`, `telos-native-surface`, `telos-semantic`, `telos-core`, `telos-lsp`
 **Depends on:** implemented compiler-owned semantics, canonical generics, metadata/reification, runtime metadata hardening, and reflection from Specs 01–03
 **Does not own:** user type grammar, generic declaration grammar, `where` syntax, type-lambda syntax, record-row source syntax, or annotation lowering owned by Spec 04
 
@@ -14,26 +14,26 @@
 
 This specification fills a gap that became visible only after Specs 01–03 were implemented.
 
-Phalcom now has all of the following at once:
+Telos now has all of the following at once:
 
 1. a compiler-owned canonical semantic model;
 2. durable semantic metadata and runtime type reification;
 3. an explicit typing-reflection API;
 4. a mature native primitive registration system in Rust;
-5. core-universe `.ph` modules that represent the user-visible library source surface.
+5. core-universe `.telos` modules that represent the user-visible library source surface.
 
 Those pieces are individually coherent, but the repository still has **two different descriptions of the core method surface**:
 
 - the native primitive registry describes what the runtime actually installs;
-- `phalcom-semantic::types::native::register_standard_surfaces` manually recreates a selected static surface for the checker.
+- `telos-semantic::types::native::register_standard_surfaces` manually recreates a selected static surface for the checker.
 
-At the same time, many universe `.ph` files intentionally contain only thin source shells even when their effective behavior is implemented by dozens of native primitives. Consequently, a user or tool looking at “the core source” does not necessarily see the method surface that the runtime and static semantic engine know exists.
+At the same time, many universe `.telos` files intentionally contain only thin source shells even when their effective behavior is implemented by dozens of native primitives. Consequently, a user or tool looking at “the core source” does not necessarily see the method surface that the runtime and static semantic engine know exists.
 
 Spec 03.5 therefore establishes one additional architectural layer:
 
-> **The canonical core surface is a merged, queryable semantic/presentation model whose native half is derived from the native primitive manifest, whose source half is derived from real Phalcom declarations, and whose implementation provenance is explicit.**
+> **The canonical core surface is a merged, queryable semantic/presentation model whose native half is derived from the native primitive manifest, whose source half is derived from real Telos declarations, and whose implementation provenance is explicit.**
 
-It must feed static semantics, documentation, reflection, and tooling without pretending that Rust code is Phalcom code and without introducing fake executable declarations.
+It must feed static semantics, documentation, reflection, and tooling without pretending that Rust code is Telos code and without introducing fake executable declarations.
 
 ### 0.1 Normative distinction
 
@@ -70,9 +70,9 @@ Spec 04 will modify parser/AST/type-form source syntax. Spec 03.5 is deliberatel
 
 Until Spec 04 publishes a stable parser/AST handoff, Spec 03.5 MUST NOT make competing edits to:
 
-- `phalcom-ast/src/ast.rs` generic/type-form declaration structures;
-- `phalcom-ast/src/parser.rs` type syntax;
-- `phalcom-type-syntax` grammar owned by Spec 04;
+- `telos-ast/src/ast.rs` generic/type-form declaration structures;
+- `telos-ast/src/parser.rs` type syntax;
+- `telos-type-syntax` grammar owned by Spec 04;
 - source annotation lowering owned by Spec 04.
 
 The canonical presentation model defined here is a separate IR. It does not require a fake `MethodDef` or fake parser AST node.
@@ -115,10 +115,10 @@ These are excellent foundations.
 
 Repository archaeology shows that the problem is broader than the semantic checker alone. The current tree contains **four partially overlapping representations** of native/core members:
 
-1. **Rich Rust primitive attributes** — `#[phalcom_native_macros::primitive(...)]` carry selector, types, effects, raises, flow, lifecycle, intrinsic, trust, ABI, and source provenance and emit the new distributed `PRIMITIVES` registry.
-2. **Legacy runtime installation** — `phalcom-core/src/universe/primitives.rs::Universe::install_primitives` still manually installs a very large method list using `primitive!`, `primitive_static!`, `primitive_internal!`, `primitive_shape!`, and related macros.
-3. **VM-free editor surface** — `phalcom-native-surface/src/lib.rs` manually maintains `NATIVE_CLASSES` and `NATIVE_MEMBERS`; the LSP merges those records into its core surface.
-4. **Compiler semantic surface** — `phalcom-semantic/src/types/native.rs::register_standard_surfaces` manually recreates a much smaller typed subset for the checker.
+1. **Rich Rust primitive attributes** — `#[telos_native_macros::primitive(...)]` carry selector, types, effects, raises, flow, lifecycle, intrinsic, trust, ABI, and source provenance and emit the new distributed `PRIMITIVES` registry.
+2. **Legacy runtime installation** — `telos-core/src/universe/primitives.rs::Universe::install_primitives` still manually installs a very large method list using `primitive!`, `primitive_static!`, `primitive_internal!`, `primitive_shape!`, and related macros.
+3. **VM-free editor surface** — `telos-native-surface/src/lib.rs` manually maintains `NATIVE_CLASSES` and `NATIVE_MEMBERS`; the LSP merges those records into its core surface.
+4. **Compiler semantic surface** — `telos-semantic/src/types/native.rs::register_standard_surfaces` manually recreates a much smaller typed subset for the checker.
 
 The VM bootstrap currently invokes **both** `Universe::install_primitives(&mut vm)` and `crate::native::install::install_registered_primitives(&mut vm)`. The second path is the new descriptor-driven architecture; the first is the legacy floor. Therefore even runtime installation itself is mid-convergence.
 
@@ -127,7 +127,7 @@ This is exactly the kind of multi-authority state that becomes expensive once ty
 For example, a Rust primitive may declare:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     Int,
     "bitCount",
     params = [],
@@ -150,24 +150,24 @@ Yet today:
 
 The mismatch is also visible to humans.
 
-`phalcom-core/core/universe/src/scalar/bool.ph` contains a source implementation for `toString` and comments explaining that control-flow behavior is native. The executable methods `not`, `and`, `or`, `ifTrue`, `ifFalse`, and the paired conditional live in Rust primitives.
+`telos-core/core/universe/src/scalar/bool.telos` contains a source implementation for `toString` and comments explaining that control-flow behavior is native. The executable methods `not`, `and`, `or`, `ifTrue`, `ifFalse`, and the paired conditional live in Rust primitives.
 
-Likewise, the newly implemented `universe.reflection.typing` package contains very small `.ph` source shells while most behavior is installed through native primitives.
+Likewise, the newly implemented `universe.reflection.typing` package contains very small `.telos` source shells while most behavior is installed through native primitives.
 
-This organization is correct for execution, but poor if `.ph` source is treated as the complete conceptual library definition.
+This organization is correct for execution, but poor if `.telos` source is treated as the complete conceptual library definition.
 
-The solution is **not** to copy Rust behavior into fake Phalcom method bodies. The solution is to make implementation provenance and semantic presentation first-class tooling data.
+The solution is **not** to copy Rust behavior into fake Telos method bodies. The solution is to make implementation provenance and semantic presentation first-class tooling data.
 
 ## 1.4 Recommended architecture
 
-Create a **Canonical Core Surface** pipeline in which the rich primitive attribute is the authored native source of truth and `phalcom-native-surface` becomes its generated VM-free projection:
+Create a **Canonical Core Surface** pipeline in which the rich primitive attribute is the authored native source of truth and `telos-native-surface` becomes its generated VM-free projection:
 
 ```text
 Rust #[primitive(...)] declaration
           |                         \
           | macro expansion         \ repository generator
           v                          v
-  PRIMITIVES runtime registry   phalcom-native-surface/generated
+  PRIMITIVES runtime registry   telos-native-surface/generated
           |                          |
           |                          +--> semantic compiler
           |                          +--> VM-free LSP
@@ -175,14 +175,14 @@ Rust #[primitive(...)] declaration
           v                          |
    runtime installation <---- conformance ----+
 
-.ph source declarations ----------------------+
+.telos source declarations ----------------------+
                                                 v
                                       CanonicalCoreSurface
 ```
 
-`phalcom-native-surface` is retained because the LSP is deliberately VM-free and already depends on it. What changes is its authority model: the giant hand-maintained `NATIVE_MEMBERS` table becomes generated output checked against the same attributes that build the runtime descriptors.
+`telos-native-surface` is retained because the LSP is deliberately VM-free and already depends on it. What changes is its authority model: the giant hand-maintained `NATIVE_MEMBERS` table becomes generated output checked against the same attributes that build the runtime descriptors.
 
-The source branch remains authoritative for actual Phalcom-source declarations and bodies. A merge/conformance layer reconciles source and generated-native records by canonical method identity.
+The source branch remains authoritative for actual Telos-source declarations and bodies. A merge/conformance layer reconciles source and generated-native records by canonical method identity.
 
 ---
 
@@ -194,7 +194,7 @@ This section records the current state at `edbced8914b924f95f4dbc83508c93ca77cd3
 
 ### File
 
-`phalcom-native-meta/src/primitive.rs`
+`telos-native-meta/src/primitive.rs`
 
 ### Existing records
 
@@ -240,7 +240,7 @@ This is already more than a runtime installer needs. It is semantic declaration 
 
 ### File
 
-`phalcom-native-macros/src/lib.rs`
+`telos-native-macros/src/lib.rs`
 
 The `#[primitive(...)]` macro parses and validates the fields above and emits both:
 
@@ -266,9 +266,9 @@ It is not necessary and would be harmful to parse Rust source later to rediscove
 
 ### New files
 
-- `phalcom-core/src/native/registry.rs`
-- `phalcom-core/src/native/descriptor.rs`
-- `phalcom-core/src/native/install.rs`
+- `telos-core/src/native/registry.rs`
+- `telos-core/src/native/descriptor.rs`
+- `telos-core/src/native/install.rs`
 
 The new path defines:
 
@@ -283,13 +283,13 @@ This is the target runtime architecture.
 
 ### Legacy file
 
-`phalcom-core/src/universe/primitives.rs`
+`telos-core/src/universe/primitives.rs`
 
 `Universe::install_primitives(...)` still manually enumerates a very large set of runtime methods using legacy registration macros.
 
 ### Bootstrap evidence
 
-`phalcom-core/src/vm/bootstrap.rs::VM::new` currently calls both:
+`telos-core/src/vm/bootstrap.rs::VM::new` currently calls both:
 
 ```rust
 Universe::install_primitives(&mut vm);
@@ -301,15 +301,15 @@ Therefore Spec 03.5 must treat descriptor-driven native installation as a **migr
 
 The safe deletion gate is a full census proving that the distributed `PRIMITIVES` registry covers every native method that must survive removal of `Universe::install_primitives`.
 
-## 2.4 `phalcom-native-surface` is the existing VM-free tooling seam — but its table is handwritten
+## 2.4 `telos-native-surface` is the existing VM-free tooling seam — but its table is handwritten
 
 ### Files
 
-- `phalcom-native-surface/src/lib.rs`
-- `phalcom-lsp/Cargo.toml`
-- `phalcom-lsp/src/semantic/core_source.rs`
+- `telos-native-surface/src/lib.rs`
+- `telos-lsp/Cargo.toml`
+- `telos-lsp/src/semantic/core_source.rs`
 
-The `phalcom-native-surface` crate explicitly describes itself as:
+The `telos-native-surface` crate explicitly describes itself as:
 
 > canonical native member declarations shared by the runtime and tooling
 
@@ -337,17 +337,17 @@ return_shape
 
 where `NativeReturnShape` is intentionally coarse.
 
-By contrast, the Rust `#[primitive]` attribute already knows the full callable type, effects, raises, flow, lifecycle, intrinsic, trust, ABI, and Rust provenance. This makes the current `phalcom-native-surface` table both a duplication and a lossy projection.
+By contrast, the Rust `#[primitive]` attribute already knows the full callable type, effects, raises, flow, lifecycle, intrinsic, trust, ABI, and Rust provenance. This makes the current `telos-native-surface` table both a duplication and a lossy projection.
 
-The LSP depends on this crate precisely because it must remain VM-free. `phalcom-lsp/src/semantic/core_source.rs::build_core_surface` merges `NATIVE_CLASSES` and `NATIVE_MEMBERS` into source core declarations and uses sentinel AST indexes/ranges for native-only members. That is a useful precedent for source/native merging, but the input table should be generated from the authoritative primitive declarations rather than edited separately.
+The LSP depends on this crate precisely because it must remain VM-free. `telos-lsp/src/semantic/core_source.rs::build_core_surface` merges `NATIVE_CLASSES` and `NATIVE_MEMBERS` into source core declarations and uses sentinel AST indexes/ranges for native-only members. That is a useful precedent for source/native merging, but the input table should be generated from the authoritative primitive declarations rather than edited separately.
 
-`phalcom-core/src/universe/primitives.rs::validate_native_surface` also compares the live runtime floor against `NATIVE_MEMBERS`, which is good drift detection but still validates one handwritten list against another handwritten list.
+`telos-core/src/universe/primitives.rs::validate_native_surface` also compares the live runtime floor against `NATIVE_MEMBERS`, which is good drift detection but still validates one handwritten list against another handwritten list.
 
 ## 2.5 Semantic core surfaces are still manually duplicated
 
 ### File
 
-`phalcom-semantic/src/types/native.rs`
+`telos-semantic/src/types/native.rs`
 
 The file correctly implements generic native type normalization:
 
@@ -360,7 +360,7 @@ but then `register_standard_surfaces(...)` manually constructs method signatures
 
 ### Consumer
 
-`phalcom-semantic/src/workspace.rs` Phase G:
+`telos-semantic/src/workspace.rs` Phase G:
 
 ```rust
 let mut dispatch = SurfaceDispatchResolver::new();
@@ -379,8 +379,8 @@ This should become transitional code.
 
 ### Files
 
-- `phalcom-native-meta/src/universe.rs`
-- `phalcom-semantic/src/declarations.rs`
+- `telos-native-meta/src/universe.rs`
+- `telos-semantic/src/declarations.rs`
 
 `UniverseKey`, `UNIVERSE_BINDINGS`, and `UNIVERSE_TYPE_FORMS` define stable VM-free identities and generic type-form declarations for the built-in universe.
 
@@ -394,7 +394,7 @@ The missing catalog is the **member surface and implementation provenance**.
 
 ### File
 
-`phalcom-core/src/method/object.rs`
+`telos-core/src/method/object.rs`
 
 `MethodObject` stores execution-critical runtime state:
 
@@ -426,7 +426,7 @@ Spec 03.5 MUST NOT add strings, docs, source paths, full static signatures, effe
 
 ### File
 
-`phalcom-core/src/typing/side_table.rs`
+`telos-core/src/typing/side_table.rs`
 
 `MethodSemanticIndex` maps a live `MethodObject` `ObjRef` to durable callable metadata:
 
@@ -440,10 +440,10 @@ Implementation provenance should follow the same principle.
 
 ### Files
 
-- `phalcom-core/src/primitive/typing.rs`
-- `phalcom-core/src/typing/*`
-- `phalcom-core/tests/spec03_reflection.rs`
-- `phalcom-core/core/universe/src/reflection/typing/*`
+- `telos-core/src/primitive/typing.rs`
+- `telos-core/src/typing/*`
+- `telos-core/tests/spec03_reflection.rs`
+- `telos-core/core/universe/src/reflection/typing/*`
 
 The implemented reflection layer exposes contexts, kinds, type descriptors, generic signatures, parameters, callable/field signatures, type uses, bounded relations, and construction of several type forms.
 
@@ -453,10 +453,10 @@ Spec 03.5 should integrate with this surface but not build a second type-reflect
 
 Examples:
 
-- `phalcom-core/core/universe/src/scalar/bool.ph` contains `toString` in source while explaining that sacred control-flow behavior is inherited from native primitives.
-- `phalcom-core/core/universe/src/scalar/number.ph` is very small.
-- `phalcom-core/core/universe/src/scalar/symbol.ph` is effectively a source shell.
-- `phalcom-core/core/universe/src/reflection/typing/*.ph` are intentionally tiny declaration shells.
+- `telos-core/core/universe/src/scalar/bool.telos` contains `toString` in source while explaining that sacred control-flow behavior is inherited from native primitives.
+- `telos-core/core/universe/src/scalar/number.telos` is very small.
+- `telos-core/core/universe/src/scalar/symbol.telos` is effectively a source shell.
+- `telos-core/core/universe/src/reflection/typing/*.telos` are intentionally tiny declaration shells.
 
 This is not an execution bug. It is a **semantic presentation gap**.
 
@@ -464,7 +464,7 @@ This is not an execution bug. It is a **semantic presentation gap**.
 
 ### File
 
-`phalcom-lsp/src/hover.rs`
+`telos-lsp/src/hover.rs`
 
 Hover currently composes three independent sources:
 
@@ -476,7 +476,7 @@ It already documents a future contract-view seam.
 
 This is an ideal consumer for a fourth provider: **core implementation presentation**.
 
-There is also a concrete representation problem in the current LSP core merge. `phalcom-lsp/src/semantic/core_source.rs::build_core_surface` manufactures a `MemberSurface` for native-only methods with:
+There is also a concrete representation problem in the current LSP core merge. `telos-lsp/src/semantic/core_source.rs::build_core_surface` manufactures a `MemberSurface` for native-only methods with:
 
 ```rust
 source_range: Default::default(),
@@ -509,7 +509,7 @@ there is exactly one authoritative native declaration record.
 
 Its type/effect/flow/lifecycle metadata originates from the primitive macro output.
 
-No second handwritten semantic signature is permitted in `phalcom-semantic` after migration.
+No second handwritten semantic signature is permitted in `telos-semantic` after migration.
 
 ## 3.2 Executable implementation and presentation remain distinct
 
@@ -558,17 +558,17 @@ The canonical surface model must not change:
 
 ## 3.5 Static semantics consume metadata, not runtime VM objects
 
-`phalcom-semantic` must remain VM-independent.
+`telos-semantic` must remain VM-independent.
 
-It may consume a VM-free native surface manifest from `phalcom-native-meta` or an equivalent VM-free adapter.
+It may consume a VM-free native surface manifest from `telos-native-meta` or an equivalent VM-free adapter.
 
-It must not depend on `phalcom-core::native::PRIMITIVES` directly if doing so creates a semantic → VM crate dependency.
+It must not depend on `telos-core::native::PRIMITIVES` directly if doing so creates a semantic → VM crate dependency.
 
 This requirement drives the manifest/export design in §6.
 
 ## 3.6 Source methods remain source-authoritative
 
-If a method is actually written in `.ph`, its executable source body and source declaration remain source-owned.
+If a method is actually written in `.telos`, its executable source body and source declaration remain source-owned.
 
 Native metadata does not override a source implementation merely because the selector matches.
 
@@ -666,7 +666,7 @@ Recommended representation:
 
 ```rust
 enum ExecutableImplementationKind {
-    PhalcomSource,
+    TelosSource,
     NativePrimitive,
     Generated,
     Abstract,
@@ -767,7 +767,7 @@ Presentation data never participates in type identity, relation solving, code ge
 
 ---
 
-# 6. Target architecture: make `phalcom-native-surface` generated, rich, and authoritative as a projection
+# 6. Target architecture: make `telos-native-surface` generated, rich, and authoritative as a projection
 
 The repository already contains the right VM-free crate. Spec 03.5 should evolve it instead of inventing a parallel provider abstraction.
 
@@ -776,7 +776,7 @@ The repository already contains the right VM-free crate. Spec 03.5 should evolve
 The source of authorship remains the Rust primitive attribute:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     Bool,
     "not",
     params = [],
@@ -794,18 +794,18 @@ A. executable projection
    proc-macro expansion -> PrimitiveSurfaceSpec + PrimitiveDescriptor -> PRIMITIVES
 
 B. VM-free projection
-   source-declaration generator -> phalcom-native-surface generated records
+   source-declaration generator -> telos-native-surface generated records
 ```
 
-The generated projection is checked into the repository or otherwise made available before normal compilation so that `phalcom-lsp` can remain VM-free.
+The generated projection is checked into the repository or otherwise made available before normal compilation so that `telos-lsp` can remain VM-free.
 
 This is not “two sources of truth.” It is source + generated artifact, analogous to generated parser tables or schema bindings. CI must fail when the generated artifact is stale.
 
-## 6.2 Why `phalcom-native-surface` cannot simply enumerate `PRIMITIVES`
+## 6.2 Why `telos-native-surface` cannot simply enumerate `PRIMITIVES`
 
-The LSP explicitly has no `phalcom-core` dependency. The distributed `PRIMITIVES` entries are emitted into `phalcom-core` because they contain executable function pointers.
+The LSP explicitly has no `telos-core` dependency. The distributed `PRIMITIVES` entries are emitted into `telos-core` because they contain executable function pointers.
 
-Linking `phalcom-core` into the LSP solely to discover primitives would violate the existing LSP architecture and increase startup/runtime coupling.
+Linking `telos-core` into the LSP solely to discover primitives would violate the existing LSP architecture and increase startup/runtime coupling.
 
 Therefore a VM-free compiled surface is necessary.
 
@@ -815,10 +815,10 @@ Do **not** use procedural-macro filesystem side effects.
 
 Recommended generation pipeline:
 
-1. scan `phalcom-core/src/primitive/**/*.rs`;
-2. parse Rust syntax with `syn` only far enough to identify `#[phalcom_native_macros::primitive(...)]` attributes and their attached Rust `///` docs;
+1. scan `telos-core/src/primitive/**/*.rs`;
+2. parse Rust syntax with `syn` only far enough to identify `#[telos_native_macros::primitive(...)]` attributes and their attached Rust `///` docs;
 3. parse the attribute payload with the **same normalized declaration parser** used by the procedural macro;
-4. produce deterministic generated Rust data in `phalcom-native-surface`, for example `src/generated.rs`;
+4. produce deterministic generated Rust data in `telos-native-surface`, for example `src/generated.rs`;
 5. run the generator in `--check` mode in CI and repository verification;
 6. separately compare generated records to runtime `PRIMITIVES` in core tests.
 
@@ -831,25 +831,25 @@ Today `PrimitiveAttrArgs` parsing lives inside the proc-macro crate. A generator
 Recommended small refactor:
 
 ```text
-phalcom-native-decl/              # normal library, tooling/compile-time only
+telos-native-decl/              # normal library, tooling/compile-time only
     normalized.rs
     parse.rs
     validate.rs
 
-phalcom-native-macros
-    -> uses phalcom-native-decl
+telos-native-macros
+    -> uses telos-native-decl
 
 native-surface generator
-    -> uses phalcom-native-decl
+    -> uses telos-native-decl
 ```
 
-`phalcom-native-decl` may depend on `syn`, `proc-macro2`, `phalcom-native-meta`, and `phalcom-type-syntax`; it must not depend on the VM.
+`telos-native-decl` may depend on `syn`, `proc-macro2`, `telos-native-meta`, and `telos-type-syntax`; it must not depend on the VM.
 
-If the repository strongly prefers fewer crates, a shared non-proc-macro support library under `phalcom-native-macros` may be used instead, but **one parser implementation** is mandatory.
+If the repository strongly prefers fewer crates, a shared non-proc-macro support library under `telos-native-macros` may be used instead, but **one parser implementation** is mandatory.
 
 ## 6.5 Rich generated surface model
 
-Change `phalcom-native-surface` from a coarse handwritten `NativeMember` table to a generated record that preserves the authoritative metadata needed by compiler and tooling.
+Change `telos-native-surface` from a coarse handwritten `NativeMember` table to a generated record that preserves the authoritative metadata needed by compiler and tooling.
 
 Suggested shape:
 
@@ -873,30 +873,30 @@ pub struct NativeSurfaceRecord {
 }
 ```
 
-Prefer reuse of stable VM-free enums/records from `phalcom-native-meta` rather than duplicating enum vocabularies in `phalcom-native-surface`. The surface crate may add owned/serializable wrappers where `'static` references from macro metadata are inconvenient.
+Prefer reuse of stable VM-free enums/records from `telos-native-meta` rather than duplicating enum vocabularies in `telos-native-surface`. The surface crate may add owned/serializable wrappers where `'static` references from macro metadata are inconvenient.
 
 ## 6.6 Preserve the current crate boundary
 
 Target dependency direction:
 
 ```text
-phalcom-native-meta
+telos-native-meta
        ^
        |
-phalcom-native-surface <----- generated projection
+telos-native-surface <----- generated projection
        ^        ^
        |        |
-phalcom-semantic   phalcom-lsp
+telos-semantic   telos-lsp
        ^
        |
-phalcom-core  (+ macros/runtime descriptors)
+telos-core  (+ macros/runtime descriptors)
 ```
 
-`phalcom-semantic` should add a dependency on `phalcom-native-surface` and import the same generated records the LSP uses.
+`telos-semantic` should add a dependency on `telos-native-surface` and import the same generated records the LSP uses.
 
-`phalcom-core` continues to depend on the surface for conformance validation and may use it to enrich runtime implementation indexes.
+`telos-core` continues to depend on the surface for conformance validation and may use it to enrich runtime implementation indexes.
 
-No dependency from `phalcom-native-surface` to `phalcom-core` is allowed.
+No dependency from `telos-native-surface` to `telos-core` is allowed.
 
 ## 6.7 Legacy runtime migration
 
@@ -904,7 +904,7 @@ Before deleting `Universe::install_primitives`, build a four-way census:
 
 ```text
 A = legacy Universe::install_primitives installed keys
-B = generated phalcom-native-surface keys
+B = generated telos-native-surface keys
 C = distributed PRIMITIVES keys
 D = semantic imported native keys
 ```
@@ -923,11 +923,11 @@ Only when all intentional runtime primitives are represented in `C` and `B == C`
 
 ## 6.8 Core-class relationship duplication discovered by the same census
 
-`phalcom-native-surface::NATIVE_CLASSES` currently carries class/superclass relationships, while `phalcom-semantic/src/workspace.rs` also hard-codes a core hierarchy list and the runtime bootstrap constructs the kernel tower independently.
+`telos-native-surface::NATIVE_CLASSES` currently carries class/superclass relationships, while `telos-semantic/src/workspace.rs` also hard-codes a core hierarchy list and the runtime bootstrap constructs the kernel tower independently.
 
 This is adjacent to, but separable from, native method convergence.
 
-Spec 03.5 SHOULD eliminate the method duplication first. During that work it MUST report class-relation discrepancies. If no separate class-bootstrap migration is already scheduled, add one VM-free canonical relation table under `phalcom-native-meta`, for example:
+Spec 03.5 SHOULD eliminate the method duplication first. During that work it MUST report class-relation discrepancies. If no separate class-bootstrap migration is already scheduled, add one VM-free canonical relation table under `telos-native-meta`, for example:
 
 ```rust
 pub struct UniverseClassRelationSpec {
@@ -955,10 +955,10 @@ If this relation migration proves larger than the native-member work, record it 
 
 ## 6.9 Canonical merge layer
 
-Introduce or extend a core-surface module in `phalcom-semantic`, for example:
+Introduce or extend a core-surface module in `telos-semantic`, for example:
 
 ```text
-phalcom-semantic/src/core_surface/
+telos-semantic/src/core_surface/
     mod.rs
     native.rs
     source.rs
@@ -967,7 +967,7 @@ phalcom-semantic/src/core_surface/
     presentation.rs
 ```
 
-Its native input is `phalcom-native-surface`, not `phalcom-core`.
+Its native input is `telos-native-surface`, not `telos-core`.
 
 Its output maps canonical declaration/member identity to the implemented Spec 01.5 callable/signature registry plus implementation/presentation metadata.
 
@@ -980,7 +980,7 @@ This is the highest-priority implementation tranche.
 Delete eventually:
 
 ```text
-phalcom-semantic/src/types/native.rs
+telos-semantic/src/types/native.rs
     register_standard_surfaces(...)
 ```
 
@@ -988,7 +988,7 @@ The generic type-normalization helpers in the same file remain valuable and shou
 
 ## 7.2 Generic native registration algorithm
 
-For every generated `phalcom-native-surface` method record, in stable key order:
+For every generated `telos-native-surface` method record, in stable key order:
 
 1. map `UniverseKey` to the core `DeclarationId`;
 2. resolve the declaration's canonical type form/kind;
@@ -1048,7 +1048,7 @@ runtime installer mismatch           -> invariant failure in tests/debug; struct
 
 ## 7.6 End state
 
-Neither `phalcom-semantic` nor `phalcom-lsp` should maintain a manually curated list of Int/Float/String/etc methods.
+Neither `telos-semantic` nor `telos-lsp` should maintain a manually curated list of Int/Float/String/etc methods.
 
 It should conceptually do:
 
@@ -1060,7 +1060,7 @@ core_surface::register_native_surfaces(
 )?;
 ```
 
-Adding a new `#[primitive]` with valid metadata, followed by the deterministic native-surface generation/check step, should automatically make that callable visible to static core dispatch and VM-free LSP tooling without editing either `phalcom-semantic` or an `NATIVE_MEMBERS` table.
+Adding a new `#[primitive]` with valid metadata, followed by the deterministic native-surface generation/check step, should automatically make that callable visible to static core dispatch and VM-free LSP tooling without editing either `telos-semantic` or an `NATIVE_MEMBERS` table.
 
 That is the key acceptance law of Spec 03.5.
 
@@ -1109,7 +1109,7 @@ The second and third cases are important for core source presentation.
 
 ## 8.4 Native-only method
 
-A native-only method appears in the canonical presented class surface even if no `.ph` method body exists.
+A native-only method appears in the canonical presented class surface even if no `.telos` method body exists.
 
 Example conceptual presentation:
 
@@ -1129,7 +1129,7 @@ A source method appears normally with its true source range/body and no native b
 
 ## 8.6 Source declaration + native implementation
 
-If Phalcom later adopts explicit native declaration stubs in `.ph`, they must be represented as **declarations without executable source bodies**, linked by canonical key to a native implementation.
+If Telos later adopts explicit native declaration stubs in `.telos`, they must be represented as **declarations without executable source bodies**, linked by canonical key to a native implementation.
 
 Spec 03.5 must not introduce this new source grammar ahead of Spec 04 or a dedicated native-declaration syntax decision.
 
@@ -1165,7 +1165,7 @@ Do not overload `PublishedTypeAuthority` or `EvidenceAuthority` with implementat
 
 ## 9.2 Recommended data types
 
-Add to a VM-free shared model, preferably `phalcom-native-meta` for native records and `phalcom-semantic::core_surface` for merged records:
+Add to a VM-free shared model, preferably `telos-native-meta` for native records and `telos-semantic::core_surface` for merged records:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -1218,7 +1218,7 @@ Recommendation: **unify the side-table entry, not the durable schemas**. One has
 
 ## 9.4 Installation binding
 
-`phalcom-core/src/native/install.rs` has the exact live `method_id` at installation time.
+`telos-core/src/native/install.rs` has the exact live `method_id` at installation time.
 
 Immediately after:
 
@@ -1250,7 +1250,7 @@ The side table therefore keys by `ObjRef` as Spec 03 already does.
 
 ## 10.1 Current gap
 
-Source Phaldoc can be harvested from `.ph` files. Native methods often have useful Rust `///` documentation, but that documentation is not currently a canonical Phalcom API documentation input.
+Source Phaldoc can be harvested from `.telos` files. Native methods often have useful Rust `///` documentation, but that documentation is not currently a canonical Telos API documentation input.
 
 ## 10.2 Capture docs at macro expansion
 
@@ -1277,7 +1277,7 @@ Do not retain a `Vec<String>` in each descriptor at runtime. Emit one concatenat
 
 ## 10.3 Documentation style rule
 
-Rust documentation attached to a Phalcom primitive should describe the **Phalcom API contract**, not Rust implementation mechanics.
+Rust documentation attached to a Telos primitive should describe the **Telos API contract**, not Rust implementation mechanics.
 
 Good:
 
@@ -1320,7 +1320,7 @@ Do not concatenate two conflicting public descriptions silently.
 
 ## 10.5 Existing LSP parser reuse
 
-`phalcom-lsp/src/hover.rs` already defines `PhaldocDoc` parsing/normalization behavior.
+`telos-lsp/src/hover.rs` already defines `PhaldocDoc` parsing/normalization behavior.
 
 Long-term, the Phaldoc data model/parser should move to a reusable crate/module so source Phaldoc and native docs share one parser.
 
@@ -1337,15 +1337,15 @@ A practical staged route is:
 
 # 11. Conceptual implementations: the “fake body” problem
 
-A major goal is to let a user conceptually understand native methods without falsely claiming the displayed body is executable Phalcom source.
+A major goal is to let a user conceptually understand native methods without falsely claiming the displayed body is executable Telos source.
 
 There are three possible designs.
 
-## 11.1 Option A — place fake Phalcom bodies in real universe `.ph` source
+## 11.1 Option A — place fake Telos bodies in real universe `.telos` source
 
 Example:
 
-```phalcom
+```telos
 class Bool {
   not {
     self.ifTrue { false }.ifFalse { true }
@@ -1366,11 +1366,11 @@ Reasons:
 - bootstrap ordering/duplicate selector behavior becomes ambiguous;
 - users may expect edits to the displayed body to affect execution.
 
-## 11.2 Option B — mechanically translate Rust bodies to Phalcom-like code
+## 11.2 Option B — mechanically translate Rust bodies to Telos-like code
 
 **Reject.**
 
-Rust implementations use representation details, VM helpers, error machinery, BigInt operations, stack windows, and optimized paths that do not have one faithful Phalcom translation.
+Rust implementations use representation details, VM helpers, error machinery, BigInt operations, stack windows, and optimized paths that do not have one faithful Telos translation.
 
 A translation would be pseudo-decompilation, not semantics.
 
@@ -1378,7 +1378,7 @@ A translation would be pseudo-decompilation, not semantics.
 
 **Ratify.**
 
-A native method may optionally carry a conceptual explanation or Phalcom-like sketch that is tagged as presentation-only.
+A native method may optionally carry a conceptual explanation or Telos-like sketch that is tagged as presentation-only.
 
 Recommended model:
 
@@ -1386,7 +1386,7 @@ Recommended model:
 pub enum ConceptualPresentation<'a> {
     None,
     Narrative(&'a str),
-    PhalcomSketch(&'a str),
+    TelosSketch(&'a str),
     SemanticTemplate(ConceptualTemplateId),
 }
 ```
@@ -1429,7 +1429,7 @@ enum ConceptualTemplateId {
 }
 ```
 
-The renderer knows how to show these in current Phalcom syntax.
+The renderer knows how to show these in current Telos syntax.
 
 This avoids duplicating strings across primitives and makes intrinsic semantics testable.
 
@@ -1440,7 +1440,7 @@ Do not create dozens of templates prematurely. Start with cases where the semant
 A later 03.5 workstream may add native-only fields such as:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     Bool,
     "not",
     params = [],
@@ -1455,7 +1455,7 @@ A later 03.5 workstream may add native-only fields such as:
 or:
 
 ```rust
-conceptual = phalcom("self.ifTrue(|| { false }, ifFalse: || { true })")
+conceptual = telos("self.ifTrue(|| { false }, ifFalse: || { true })")
 ```
 
 The macro MUST NOT parse the sketch as authoritative method source.
@@ -1541,7 +1541,7 @@ trait SurfaceRenderer {
 Initial renderers:
 
 - concise hover Markdown;
-- full virtual Phalcom-like source;
+- full virtual Telos-like source;
 - Phaldoc/API page model;
 - debug/CLI textual dump.
 
@@ -1567,7 +1567,7 @@ Spec 03 already supplies semantic type reflection. Spec 03.5 may add implementat
 
 Recommended additive selectors on `Method`:
 
-```phalcom
+```telos
 implementationKind -> Symbol
 isNative -> Bool
 isIntrinsic -> Bool
@@ -1589,13 +1589,13 @@ These answer non-sensitive high-level provenance.
 
 Detailed information should be an explicit reflection query rather than a large group of getters on `Method`:
 
-```phalcom
+```telos
 TypingContext.implementationOf(_ method: Method) -> TypingResult
 ```
 
 or, if this is considered general rather than typing reflection:
 
-```phalcom
+```telos
 Reflection.implementationOf(_ method: Method) -> ReflectionResult
 ```
 
@@ -1626,7 +1626,7 @@ Public distributed runtime reflection should not guarantee local absolute Rust f
 Expose a logical developer record when available:
 
 ```text
-module: phalcom_core::primitive::boolean
+module: telos_core::primitive::boolean
 symbol: bool_not
 sourceFile: optional debug path
 line: optional debug line
@@ -1640,7 +1640,7 @@ The first two can be stable enough for development tooling. File and line remain
 
 ## 14.1 Hover composition
 
-`phalcom-lsp/src/hover.rs` already composes keyword, selector, and Phaldoc information.
+`telos-lsp/src/hover.rs` already composes keyword, selector, and Phaldoc information.
 
 Add a canonical-core presentation contribution.
 
@@ -1701,7 +1701,7 @@ Default::default() source ranges as native identity
 
 A zero/default range may still be used in a protocol type that requires an optional range only if the API explicitly represents “no source range”; it must not stand in for a real location.
 
-The current `native_return: Option<NativeReturnShape>` field should be deprecated as an independent typing authority. Once the generated native surface carries full callable types and `phalcom-semantic` imports them, LSP typing should use the formal semantic signature. A coarse return-shape projection may remain only as a deliberately advisory fallback for incomplete semantic snapshots.
+The current `native_return: Option<NativeReturnShape>` field should be deprecated as an independent typing authority. Once the generated native surface carries full callable types and `telos-semantic` imports them, LSP typing should use the formal semantic signature. A coarse return-shape projection may remain only as a deliberately advisory fallback for incomplete semantic snapshots.
 
 ## 14.3 Signature help/completion
 
@@ -1715,9 +1715,9 @@ The goal is stronger than displaying native annotations:
 
 Three navigation tiers are useful:
 
-### Tier 1 — real Phalcom source exists
+### Tier 1 — real Telos source exists
 
-Navigate to the true `.ph` declaration/body.
+Navigate to the true `.telos` declaration/body.
 
 ### Tier 2 — native-only method in developer checkout
 
@@ -1732,7 +1732,7 @@ Navigate to the generated virtual core document or packaged API documentation. D
 Introduce an internal URI namespace only if the client/backend architecture can support it cleanly, for example:
 
 ```text
-phalcom-core:/universe/Bool
+telos-core:/universe/Bool
 ```
 
 The content is generated from `ClassPresentation`.
@@ -1764,7 +1764,7 @@ A documentation generator for `Bool` should list:
 - native conditionals;
 - inherited members according to the chosen documentation view.
 
-The absence of `.ph` bodies for native methods must not make them disappear from generated documentation.
+The absence of `.telos` bodies for native methods must not make them disappear from generated documentation.
 
 ## 15.2 Documentation provenance
 
@@ -1880,7 +1880,7 @@ This does not mean user code can write them or that Spec 04 must add them to gra
 
 A future language design may choose explicit source declarations such as:
 
-```phalcom
+```telos
 @native
 not -> Bool
 ```
@@ -2110,7 +2110,7 @@ This is the test that makes deletion of `register_standard_surfaces` safe.
 
 - latest `main` commit;
 - active Spec 04 branch/files if visible;
-- `phalcom-native-meta` schema;
+- `telos-native-meta` schema;
 - macro output;
 - native registry/install path;
 - semantic callable registry and native hardcoded surfaces;
@@ -2123,18 +2123,18 @@ A checked implementation checklist with actual current symbols. If Spec 04 has m
 
 ---
 
-## P1 — Make `phalcom-native-surface` a generated rich projection
+## P1 — Make `telos-native-surface` a generated rich projection
 
 **Primary files:**
 
-- modify `phalcom-native-meta/src/primitive.rs` only for shared stable presentation/schema types that belong there;
-- modify `phalcom-native-macros/src/lib.rs` to delegate normalized attribute parsing;
-- create a shared normal-library parser module/crate such as `phalcom-native-decl`;
-- rewrite `phalcom-native-surface/src/lib.rs` around generated records;
-- create `phalcom-native-surface/src/generated.rs` (generated, checked in if required by build topology);
+- modify `telos-native-meta/src/primitive.rs` only for shared stable presentation/schema types that belong there;
+- modify `telos-native-macros/src/lib.rs` to delegate normalized attribute parsing;
+- create a shared normal-library parser module/crate such as `telos-native-decl`;
+- rewrite `telos-native-surface/src/lib.rs` around generated records;
+- create `telos-native-surface/src/generated.rs` (generated, checked in if required by build topology);
 - create a deterministic generator/check command;
 - modify workspace/Cargo wiring;
-- modify `phalcom-core/src/native/registry.rs` conformance tests.
+- modify `telos-core/src/native/registry.rs` conformance tests.
 
 ### Tasks
 
@@ -2164,9 +2164,9 @@ A checked implementation checklist with actual current symbols. If Spec 04 has m
 
 **Primary files:**
 
-- `phalcom-native-meta/src/universe.rs`;
-- `phalcom-native-surface/src/lib.rs` / generated class-owner projection;
-- `phalcom-semantic/src/workspace.rs` bootstrap hierarchy initialization;
+- `telos-native-meta/src/universe.rs`;
+- `telos-native-surface/src/lib.rs` / generated class-owner projection;
+- `telos-semantic/src/workspace.rs` bootstrap hierarchy initialization;
 - runtime universe/bootstrap class relation code discovered during implementation;
 - LSP `core_source.rs` bootstrapped class synthesis.
 
@@ -2184,16 +2184,16 @@ This tranche may be deferred behind a named follow-on if it would materially del
 
 **Primary files:**
 
-- add `phalcom-native-surface` to `phalcom-semantic/Cargo.toml`;
-- modify `phalcom-semantic/src/types/native.rs`;
-- modify `phalcom-semantic/src/workspace.rs` and/or the implemented Spec 01 `SemanticDb` product stage that owns core/native interface publication;
-- modify `phalcom-semantic/src/signature.rs` if required;
-- modify `phalcom-semantic/src/dispatch.rs` only through canonical callable APIs;
-- create `phalcom-semantic/src/core_surface/{mod,native,conformance}.rs` if the current module organization supports it.
+- add `telos-native-surface` to `telos-semantic/Cargo.toml`;
+- modify `telos-semantic/src/types/native.rs`;
+- modify `telos-semantic/src/workspace.rs` and/or the implemented Spec 01 `SemanticDb` product stage that owns core/native interface publication;
+- modify `telos-semantic/src/signature.rs` if required;
+- modify `telos-semantic/src/dispatch.rs` only through canonical callable APIs;
+- create `telos-semantic/src/core_surface/{mod,native,conformance}.rs` if the current module organization supports it.
 
 ### Tasks
 
-1. Consume the generated VM-free records from `phalcom-native-surface` directly.
+1. Consume the generated VM-free records from `telos-native-surface` directly.
 2. Lower every supported native callable generically.
 3. Register canonical `CallableId`/signature entries.
 4. Populate declaration selector surfaces from IDs.
@@ -2204,7 +2204,7 @@ This tranche may be deferred behind a named follow-on if it would materially del
 
 ### Hard acceptance criterion
 
-Adding a new well-formed primitive method requires **zero edits in `phalcom-semantic`** for the method to become statically visible.
+Adding a new well-formed primitive method requires **zero edits in `telos-semantic`** for the method to become statically visible.
 
 ---
 
@@ -2212,11 +2212,11 @@ Adding a new well-formed primitive method requires **zero edits in `phalcom-sema
 
 **Primary files:**
 
-- `phalcom-core/src/universe/primitives.rs`;
-- `phalcom-core/src/vm/bootstrap.rs`;
-- `phalcom-core/src/native/{registry,install,descriptor}.rs`;
-- primitive modules missing `#[phalcom_native_macros::primitive]` metadata;
-- `phalcom-core/src/primitive/mod.rs` legacy install macros after census.
+- `telos-core/src/universe/primitives.rs`;
+- `telos-core/src/vm/bootstrap.rs`;
+- `telos-core/src/native/{registry,install,descriptor}.rs`;
+- primitive modules missing `#[telos_native_macros::primitive]` metadata;
+- `telos-core/src/primitive/mod.rs` legacy install macros after census.
 
 ### Tasks
 
@@ -2237,9 +2237,9 @@ Do not mechanically delete the legacy installer merely because `PRIMITIVES` is n
 
 **Primary files:**
 
-- create `phalcom-semantic/src/core_surface/source.rs`;
-- create `phalcom-semantic/src/core_surface/merge.rs`;
-- create `phalcom-semantic/src/core_surface/presentation.rs`;
+- create `telos-semantic/src/core_surface/source.rs`;
+- create `telos-semantic/src/core_surface/merge.rs`;
+- create `telos-semantic/src/core_surface/presentation.rs`;
 - reuse existing declaration/callable identity tables.
 
 ### Tasks
@@ -2261,11 +2261,11 @@ No parser grammar changes are required.
 
 **Primary files:**
 
-- modify `phalcom-core/src/native/install.rs`;
-- modify `phalcom-core/src/typing/side_table.rs` or create a neighboring general reflection metadata index;
-- modify `phalcom-core/src/typing/registry.rs` only if method metadata ownership already resides there;
-- modify `phalcom-core/src/primitive/method.rs` for public high-level provenance selectors if ratified;
-- add source shell under `phalcom-core/core/universe/src/reflection/` if a new reflected implementation object is introduced.
+- modify `telos-core/src/native/install.rs`;
+- modify `telos-core/src/typing/side_table.rs` or create a neighboring general reflection metadata index;
+- modify `telos-core/src/typing/registry.rs` only if method metadata ownership already resides there;
+- modify `telos-core/src/primitive/method.rs` for public high-level provenance selectors if ratified;
+- add source shell under `telos-core/core/universe/src/reflection/` if a new reflected implementation object is introduced.
 
 ### Tasks
 
@@ -2283,7 +2283,7 @@ No parser grammar changes are required.
 **Primary files:**
 
 - macro/native metadata files from P1;
-- potentially extract reusable Phaldoc parser from `phalcom-lsp/src/hover.rs` only after checking current architecture;
+- potentially extract reusable Phaldoc parser from `telos-lsp/src/hover.rs` only after checking current architecture;
 - presentation renderer files from P3.
 
 ### Tasks
@@ -2300,7 +2300,7 @@ No parser grammar changes are required.
 
 **Primary files:**
 
-- modify `phalcom-lsp/src/hover.rs`;
+- modify `telos-lsp/src/hover.rs`;
 - modify the current semantic snapshot/index adapter that supplies built-in definition info;
 - modify completion/signature/definition modules discovered at implementation time;
 - optionally add a virtual-core document provider if current client transport supports it cleanly.
@@ -2322,8 +2322,8 @@ No parser grammar changes are required.
 
 **Primary files:**
 
-- add an optional extension schema in `phalcom-type-meta` using the implemented Spec 02.5 extension mechanism;
-- modify `phalcom-semantic/src/metadata/export.rs`;
+- add an optional extension schema in `telos-type-meta` using the implemented Spec 02.5 extension mechanism;
+- modify `telos-semantic/src/metadata/export.rs`;
 - modify runtime/tooling loader only for ToolingDebug data.
 
 ### Tasks
@@ -2343,7 +2343,7 @@ This workstream can be deferred if in-process compiler/LSP use is sufficient ini
 ### Delete/retire
 
 - handwritten method lists in `register_standard_surfaces`;
-- handwritten `phalcom-native-surface::NATIVE_MEMBERS` member inventory (replace with generated output);
+- handwritten `telos-native-surface::NATIVE_MEMBERS` member inventory (replace with generated output);
 - `Universe::install_primitives` manual native method installation after descriptor parity;
 - legacy install helper macros if no longer referenced;
 - any LSP hardcoded/core-native copies superseded by generated surface + canonical semantic surface;
@@ -2355,10 +2355,10 @@ This workstream can be deferred if in-process compiler/LSP use is sufficient ini
 
 - generic `resolve_native_type_form`/normalization logic;
 - runtime `PRIMITIVES` distributed registry as the executable projection of the same attributes;
-- `phalcom-native-surface` as the VM-free crate boundary, but with generated rich contents;
+- `telos-native-surface` as the VM-free crate boundary, but with generated rich contents;
 - compact `MethodObject` representation;
 - Spec 03 method semantic side-table architecture;
-- genuine source `.ph` implementations;
+- genuine source `.telos` implementations;
 - source Phaldoc for source declarations.
 
 ---
@@ -2369,30 +2369,30 @@ The implementation agent must re-check these paths against `main` before editing
 
 | Path | Current role | 03.5 action |
 |---|---|---|
-| `phalcom-native-meta/src/primitive.rs` | rich VM-free primitive metadata vocabulary | reuse/extend stable schema types; do not duplicate in tooling |
-| `phalcom-native-meta/src/universe.rs` | stable core identities/type-form catalog | consume; avoid duplicating |
-| `phalcom-native-macros/src/lib.rs` | primitive authoring/validation/codegen | use shared normalized parser; capture docs/conceptual metadata |
-| `phalcom-native-surface/src/lib.rs` | current handwritten VM-free native inventory | retain crate boundary; replace manual member authority with generated rich surface |
-| `phalcom-native-surface/src/generated.rs` | not present initially | generated projection of `#[primitive]` declarations |
-| `phalcom-lsp/src/semantic/core_source.rs` | merges source core + `NATIVE_MEMBERS` | consume rich generated surface; construct explicit native origin |
-| `phalcom-lsp/src/semantic/surface.rs` | `MemberSurface` assumes AST ref; native uses sentinel | replace with `MemberOrigin`; phase out `native_return` as formal typing |
-| `phalcom-core/src/universe/primitives.rs` | legacy manual runtime installer + native-surface validator | census/migrate/delete manual installer after parity |
-| `phalcom-core/src/vm/bootstrap.rs` | currently invokes legacy and descriptor installers | cut to descriptor installer only after migration gate |
-| `phalcom-core/src/native/registry.rs` | distributed executable registry | validate against generated VM-free surface |
-| `phalcom-core/src/native/descriptor.rs` | executable primitive descriptor | retain function-pointer/runtime layer |
-| `phalcom-core/src/native/install.rs` | deterministic descriptor-driven installation | become sole native installer; bind provenance |
-| `phalcom-core/src/method/object.rs` | compact runtime method object | **do not inflate**; at most add tiny derived helper if needed |
-| `phalcom-semantic/src/types/native.rs` | native type lowering + handwritten standard surfaces | retain lowering; replace handwritten registration |
-| `phalcom-semantic/src/workspace.rs` / SemanticDb native stage | imports native surfaces; workspace also hardcodes core hierarchy | consume generated surface, no per-class method list; coordinate bootstrap relation convergence |
-| `phalcom-semantic/src/db/*` | compiler-owned incremental semantic DB | publish/cache core-native surface through existing query/product model, not a side database |
-| `phalcom-semantic/src/signature.rs` | canonical callable signatures | reuse as authority |
-| `phalcom-semantic/src/dispatch.rs` | selector/member dispatch | consume callable IDs/signatures, no duplicate native model |
-| `phalcom-core/src/typing/side_table.rs` | Method→semantic metadata | extend/unify side-table entry for implementation ref if appropriate |
-| `phalcom-core/src/typing/registry.rs` | runtime typing registry | only own provenance if consistent with existing metadata ownership |
-| `phalcom-core/src/primitive/typing.rs` | typing reflection primitives | avoid stuffing general implementation reflection here |
-| `phalcom-core/core/universe/src/reflection/typing/*` | type reflection source shells | no fake bodies; optional links to implementation objects |
-| `phalcom-lsp/src/hover.rs` | hover + Phaldoc composition | add canonical implementation/presentation provider |
-| `phalcom-type-meta` extension modules | durable optional metadata | optional ToolingDebug implementation presentation section |
+| `telos-native-meta/src/primitive.rs` | rich VM-free primitive metadata vocabulary | reuse/extend stable schema types; do not duplicate in tooling |
+| `telos-native-meta/src/universe.rs` | stable core identities/type-form catalog | consume; avoid duplicating |
+| `telos-native-macros/src/lib.rs` | primitive authoring/validation/codegen | use shared normalized parser; capture docs/conceptual metadata |
+| `telos-native-surface/src/lib.rs` | current handwritten VM-free native inventory | retain crate boundary; replace manual member authority with generated rich surface |
+| `telos-native-surface/src/generated.rs` | not present initially | generated projection of `#[primitive]` declarations |
+| `telos-lsp/src/semantic/core_source.rs` | merges source core + `NATIVE_MEMBERS` | consume rich generated surface; construct explicit native origin |
+| `telos-lsp/src/semantic/surface.rs` | `MemberSurface` assumes AST ref; native uses sentinel | replace with `MemberOrigin`; phase out `native_return` as formal typing |
+| `telos-core/src/universe/primitives.rs` | legacy manual runtime installer + native-surface validator | census/migrate/delete manual installer after parity |
+| `telos-core/src/vm/bootstrap.rs` | currently invokes legacy and descriptor installers | cut to descriptor installer only after migration gate |
+| `telos-core/src/native/registry.rs` | distributed executable registry | validate against generated VM-free surface |
+| `telos-core/src/native/descriptor.rs` | executable primitive descriptor | retain function-pointer/runtime layer |
+| `telos-core/src/native/install.rs` | deterministic descriptor-driven installation | become sole native installer; bind provenance |
+| `telos-core/src/method/object.rs` | compact runtime method object | **do not inflate**; at most add tiny derived helper if needed |
+| `telos-semantic/src/types/native.rs` | native type lowering + handwritten standard surfaces | retain lowering; replace handwritten registration |
+| `telos-semantic/src/workspace.rs` / SemanticDb native stage | imports native surfaces; workspace also hardcodes core hierarchy | consume generated surface, no per-class method list; coordinate bootstrap relation convergence |
+| `telos-semantic/src/db/*` | compiler-owned incremental semantic DB | publish/cache core-native surface through existing query/product model, not a side database |
+| `telos-semantic/src/signature.rs` | canonical callable signatures | reuse as authority |
+| `telos-semantic/src/dispatch.rs` | selector/member dispatch | consume callable IDs/signatures, no duplicate native model |
+| `telos-core/src/typing/side_table.rs` | Method→semantic metadata | extend/unify side-table entry for implementation ref if appropriate |
+| `telos-core/src/typing/registry.rs` | runtime typing registry | only own provenance if consistent with existing metadata ownership |
+| `telos-core/src/primitive/typing.rs` | typing reflection primitives | avoid stuffing general implementation reflection here |
+| `telos-core/core/universe/src/reflection/typing/*` | type reflection source shells | no fake bodies; optional links to implementation objects |
+| `telos-lsp/src/hover.rs` | hover + Phaldoc composition | add canonical implementation/presentation provider |
+| `telos-type-meta` extension modules | durable optional metadata | optional ToolingDebug implementation presentation section |
 
 ---
 
@@ -2529,7 +2529,7 @@ Acceptance intent:
 These can proceed immediately in a separate branch/worktree:
 
 ```text
-P1 generated `phalcom-native-surface`
+P1 generated `telos-native-surface`
 P2 semantic native-surface generic importer
 P2.5 native descriptor migration/census
 P4 runtime method provenance side table
@@ -2565,7 +2565,7 @@ advanced effect/proof presentation from Spec 05
 
 Rejected because it guarantees drift and makes every new primitive a multi-file semantic change.
 
-## 28.2 Generate `.ph` files and compile them as core truth
+## 28.2 Generate `.telos` files and compile them as core truth
 
 Rejected for native methods because generated bodies would either be fake or would require a new native-binding syntax. The canonical semantic manifest should not be forced through source syntax merely to appear source-like.
 
@@ -2575,7 +2575,7 @@ Rejected due hot-object memory cost, GC tracing concerns, runtime/tooling coupli
 
 ## 28.4 Treat Rust source as the documentation/source browser
 
-Rejected as the primary user view. Rust code exposes VM representation mechanics rather than Phalcom semantic contracts and is unavailable in many installed environments.
+Rejected as the primary user view. Rust code exposes VM representation mechanics rather than Telos semantic contracts and is unavailable in many installed environments.
 
 It remains an optional developer navigation target.
 
@@ -2600,7 +2600,7 @@ Spec 03.5 is complete only when all applicable criteria below hold.
 ## Canonicality
 
 - [ ] Every native primitive is authored once through the rich primitive declaration model.
-- [ ] `phalcom-native-surface` is a deterministic generated projection of those declarations, not a separately edited member list.
+- [ ] `telos-native-surface` is a deterministic generated projection of those declarations, not a separately edited member list.
 - [ ] Distributed `PRIMITIVES` and generated native-surface records agree after migration.
 - [ ] `Universe::install_primitives` legacy manual installation is removed after census/parity.
 - [ ] Semantic core member registration is generated from native surface metadata rather than a manually curated method list.
@@ -2623,7 +2623,7 @@ Spec 03.5 is complete only when all applicable criteria below hold.
 
 ## Presentation
 
-- [ ] Native-only methods appear in canonical core class presentations even without `.ph` bodies.
+- [ ] Native-only methods appear in canonical core class presentations even without `.telos` bodies.
 - [ ] Native-only LSP members use explicit native provenance rather than fake AST indexes/ranges.
 - [ ] Source methods continue to point to real source.
 - [ ] Native methods are visibly identified as native.
@@ -2664,7 +2664,7 @@ Before semantic/runtime cutover, demonstrate:
 
 ```text
 #[primitive] source attributes
-        -> deterministic phalcom-native-surface generated records
+        -> deterministic telos-native-surface generated records
         -> --check clean
 ```
 
@@ -2717,9 +2717,9 @@ The implementation agent must follow these rules.
 2. **Do not modify Spec 04 syntax architecture to make 03.5 easier.** Adapt 03.5 around it.
 3. **Start with a four-way census demonstrating the current duplication.** Compare `Universe::install_primitives`, handwritten `NATIVE_MEMBERS`, distributed `PRIMITIVES`, and `register_standard_surfaces`.
 4. **Generate the VM-free surface before deleting compatibility code.** Differential evidence is required.
-5. **Do not create a semantic or LSP dependency on `phalcom-core`.** Native semantic data crosses through the generated `phalcom-native-surface` crate.
+5. **Do not create a semantic or LSP dependency on `telos-core`.** Native semantic data crosses through the generated `telos-native-surface` crate.
 6. **Do not put docs or provenance strings on hot Method objects.** Use immutable catalogs and side tables.
-7. **Do not invent fake executable Phalcom bodies.** Conceptual representations are presentation-only.
+7. **Do not invent fake executable Telos bodies.** Conceptual representations are presentation-only.
 8. **Do not infer semantics from Rust bodies.** Unknown metadata remains unknown.
 9. **Do not expose raw numeric IDs in user reflection.** Continue Spec 03 handle/projection discipline.
 10. **Do not claim completion until differential, conformance, regression, and deterministic presentation tests pass.**
@@ -2733,13 +2733,13 @@ After Spec 03.5, the core method pipeline should read conceptually as:
 ```text
                          AUTHORING
 
-        .ph source                         Rust primitive source
+        .telos source                         Rust primitive source
             |                          #[primitive(...)]
             |                             /           \
             |                    proc macro             generator
             |                       |                     |
             |                       v                     v
-            |                  PRIMITIVES       phalcom-native-surface
+            |                  PRIMITIVES       telos-native-surface
             |                 descriptors        generated records
             |                       |                 /       \
             |                       |                /         \
@@ -2762,7 +2762,7 @@ After Spec 03.5, the core method pipeline should read conceptually as:
                          EXECUTION
 
  PRIMITIVES / PrimitiveDescriptor ----------> sole VM native installation
- .ph compiled source -----------------------> bytecode method installation
+ .telos compiled source -----------------------> bytecode method installation
 
 ```
 
@@ -2770,6 +2770,6 @@ The critical invariant is:
 
 > **One semantic surface, multiple faithful projections.**
 
-Native execution remains native. Source execution remains source. The rich `#[primitive]` declaration is authored once; `PRIMITIVES` and `phalcom-native-surface` are checked projections of it. Static semantics sees the complete canonical callable surface. Reflection can say which implementation class backs a method. Documentation and IDEs can show a coherent Phalcom-facing universe. Conceptual bodies can explain native semantics without becoming a lie about executable source.
+Native execution remains native. Source execution remains source. The rich `#[primitive]` declaration is authored once; `PRIMITIVES` and `telos-native-surface` are checked projections of it. Static semantics sees the complete canonical callable surface. Reflection can say which implementation class backs a method. Documentation and IDEs can show a coherent Telos-facing universe. Conceptual bodies can explain native semantics without becoming a lie about executable source.
 
 That is the purpose of Spec 03.5.

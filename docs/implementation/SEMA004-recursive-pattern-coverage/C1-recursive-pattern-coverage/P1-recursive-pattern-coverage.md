@@ -1,8 +1,8 @@
-# Phalcom Recursive Pattern Coverage Remediation
+# Telos Recursive Pattern Coverage Remediation
 ## Repository-Grounded, Checkpoint-Driven, Patch-Grade Implementation Plan
 
 **Program:** Recursive pattern matching, usefulness, exhaustiveness, GADT proof integration, witness generation, and coverage-performance architecture  
-**Prepared against repository:** `aureat/phalcom-lang`  
+**Prepared against repository:** `aureat/telos-lang`  
 **Remote branch:** `main`  
 **Remote HEAD:** `e932aac4e21a5b346e719ede5a24f94e7b924ab3`  
 **HEAD subject:** `feat(semantic): complete SC-4.8 typing integration`  
@@ -15,13 +15,13 @@
 
 # 1. Executive Summary
 
-Phalcom's current exhaustiveness checker eagerly constructs a recursively expanded `PatternSpace` for the scrutinee type before it evaluates source patterns. That architecture is not valid for recursive ADTs/GADTs.
+Telos's current exhaustiveness checker eagerly constructs a recursively expanded `PatternSpace` for the scrutinee type before it evaluates source patterns. That architecture is not valid for recursive ADTs/GADTs.
 
-At current HEAD, `phalcom-semantic/src/checker/exhaustiveness.rs::build_initial_pattern_space` recursively traverses closed enum payloads, tuples, union members, exact cases, and recursively nested enum fields. Its sole recursion barrier is an exact `BTreeSet<TypeId>` visitation guard. This happens to terminate for simple nominal recursion when the same canonical `TypeId` recurs, but it has no termination argument for indexed recursive types whose recursive payload changes index at every level.
+At current HEAD, `telos-semantic/src/checker/exhaustiveness.rs::build_initial_pattern_space` recursively traverses closed enum payloads, tuples, union members, exact cases, and recursively nested enum fields. Its sole recursion barrier is an exact `BTreeSet<TypeId>` visitation guard. This happens to terminate for simple nominal recursion when the same canonical `TypeId` recurs, but it has no termination argument for indexed recursive types whose recursive payload changes index at every level.
 
 The SC-4.8 constructor-local generic work made that architectural defect observable. The `Expression<F, T>` typing-integration fixture now correctly exposes recursive fields such as:
 
-```phalcom
+```telos
 Apply<A, B>(
     _ function: Expression<F, (A) -> B>,
     _ argument: Expression<F, A>
@@ -63,7 +63,7 @@ The program also:
 - adds productive/recursive inhabitation analysis as a separate fixed-point concern;
 - adds safe, query-local caching only where keys are semantically stable;
 - adds focused hostile tests for recursive indexed GADTs, nested patterns, local rigids, open domains, and performance regressions;
-- closes the real `phalcom-core` `typing_integration::expression` incident as the final cross-crate acceptance gate.
+- closes the real `telos-core` `typing_integration::expression` incident as the final cross-crate acceptance gate.
 
 ---
 
@@ -73,25 +73,25 @@ The program also:
 
 | Concern | Current authoritative location | Important symbols/products |
 |---|---|---|
-| Enum/GADT declaration semantics | `phalcom-semantic/src/checker/enum_declaration.rs` | `build_enum_semantics` |
-| Published enum/variant metadata | `phalcom-semantic/src/enum_semantics.rs` | `EnumSemanticTable`, `EnumInfo`, `VariantInfo`, `VariantConstructorSignature` |
-| Constructor-local existential opening | `phalcom-semantic/src/types/case_instantiation.rs` | `CaseInstantiation::open` |
-| Query-local rigid type language | `phalcom-semantic/src/types/rigid.rs` | `RigidArena`, `LocalType`, `LocalType::alpha_equivalent` |
-| Canonical + local GADT proof solving | `phalcom-semantic/src/checker/gadt_proof.rs` | `solve_gadt_branch_proof`, `solve_local_case_proof`, `merge_branch_proofs`, `apply_branch_proof` |
-| Source-pattern semantic resolution | `phalcom-semantic/src/checker/pattern.rs` | `resolve_pattern`, `resolve_variant_pattern` |
-| Current coverage value-space algebra | `phalcom-semantic/src/checker/pattern_space.rs` | `PatternSpace`, `VariantSpace`, `normalize`, `intersect`, `subtract` |
-| Current usefulness/exhaustiveness | `phalcom-semantic/src/checker/exhaustiveness.rs` | `build_initial_pattern_space`, `evaluate_match_arm_usefulness`, `finalize_match_exhaustiveness` |
-| Match expression orchestration | `phalcom-semantic/src/checker/expression.rs` | current `Expr::Match` analysis path |
-| Shared semantic budget/cancellation | `phalcom-semantic/src/checker/context.rs` | `CheckerControl`, `charge_step`, `charge_scc_iteration`, `relation` |
-| Public match semantic products | `phalcom-semantic/src/match_semantics.rs` | `MatchResolution`, `MatchArmResolution`, `PatternResolution`, `ExhaustivenessResult`, `CoverageWitness`, `PatternSpaceSummary` |
-| Match-product fingerprinting | `phalcom-semantic/src/db/fingerprint.rs` | `hash_match_resolution`, `hash_pattern_space_summary` |
-| ADT matching ownership tests | `phalcom-semantic/tests/semantic/adts/matching/` | `exhaustiveness.rs`, `gadt_refinement.rs`, `patterns.rs`, `pattern_space.rs`, `flow.rs`, `resolution.rs` |
-| Incremental ADT/match tests | `phalcom-semantic/tests/semantic/incremental/adts.rs` | cold/incremental semantic-product scenarios |
-| Real reproducer | `phalcom-core/tests/core/typing_integration/sources/expression.ph` | `Expression<F,T>`, `ExpressionEvaluation.eval` |
-| Real cross-crate tests | `phalcom-core/tests/core/typing_integration/expression/` | refinement, higher-order, monad, rejection, integration, runtime |
+| Enum/GADT declaration semantics | `telos-semantic/src/checker/enum_declaration.rs` | `build_enum_semantics` |
+| Published enum/variant metadata | `telos-semantic/src/enum_semantics.rs` | `EnumSemanticTable`, `EnumInfo`, `VariantInfo`, `VariantConstructorSignature` |
+| Constructor-local existential opening | `telos-semantic/src/types/case_instantiation.rs` | `CaseInstantiation::open` |
+| Query-local rigid type language | `telos-semantic/src/types/rigid.rs` | `RigidArena`, `LocalType`, `LocalType::alpha_equivalent` |
+| Canonical + local GADT proof solving | `telos-semantic/src/checker/gadt_proof.rs` | `solve_gadt_branch_proof`, `solve_local_case_proof`, `merge_branch_proofs`, `apply_branch_proof` |
+| Source-pattern semantic resolution | `telos-semantic/src/checker/pattern.rs` | `resolve_pattern`, `resolve_variant_pattern` |
+| Current coverage value-space algebra | `telos-semantic/src/checker/pattern_space.rs` | `PatternSpace`, `VariantSpace`, `normalize`, `intersect`, `subtract` |
+| Current usefulness/exhaustiveness | `telos-semantic/src/checker/exhaustiveness.rs` | `build_initial_pattern_space`, `evaluate_match_arm_usefulness`, `finalize_match_exhaustiveness` |
+| Match expression orchestration | `telos-semantic/src/checker/expression.rs` | current `Expr::Match` analysis path |
+| Shared semantic budget/cancellation | `telos-semantic/src/checker/context.rs` | `CheckerControl`, `charge_step`, `charge_scc_iteration`, `relation` |
+| Public match semantic products | `telos-semantic/src/match_semantics.rs` | `MatchResolution`, `MatchArmResolution`, `PatternResolution`, `ExhaustivenessResult`, `CoverageWitness`, `PatternSpaceSummary` |
+| Match-product fingerprinting | `telos-semantic/src/db/fingerprint.rs` | `hash_match_resolution`, `hash_pattern_space_summary` |
+| ADT matching ownership tests | `telos-semantic/tests/semantic/adts/matching/` | `exhaustiveness.rs`, `gadt_refinement.rs`, `patterns.rs`, `pattern_space.rs`, `flow.rs`, `resolution.rs` |
+| Incremental ADT/match tests | `telos-semantic/tests/semantic/incremental/adts.rs` | cold/incremental semantic-product scenarios |
+| Real reproducer | `telos-core/tests/core/typing_integration/sources/expression.telos` | `Expression<F,T>`, `ExpressionEvaluation.eval` |
+| Real cross-crate tests | `telos-core/tests/core/typing_integration/expression/` | refinement, higher-order, monad, rejection, integration, runtime |
 | Execution state | `docs/impl/semantic/typing-integration/typing-integration-implementation-state.md` | checkpoint/evidence ledger |
 | Existing Part 05.1 spec | `docs/impl/adt-gadt-associated-lookup/part-5/05.1-match-surface-pattern-semantics-exhaustiveness-gadt-proofs-technical-spec.md` | current residual-space model |
-| Forward pattern spec | `../../../__unstructured__/spec/next/phalcom-pattern-matching-spec.md` | already states symbolic reasoning should replace eager product enumeration |
+| Forward pattern spec | `../../../__unstructured__/spec/next/telos-pattern-matching-spec.md` | already states symbolic reasoning should replace eager product enumeration |
 
 ## 2.2 Identities that must remain distinct
 
@@ -143,7 +143,7 @@ A fresh `CaseInstantiation` is not another declaration. A `RigidTypeVariableId` 
 | `CheckerControl` already owns query budget/cancellation | `checker/context.rs` |
 | `ExhaustivenessResult` already supports fail-closed `Blocked(BlockReason)` | `match_semantics.rs` |
 | `PatternSpaceSummary` is a public/fingerprinted semantic product | `match_semantics.rs`, `db/fingerprint.rs` |
-| The real recursive indexed reproducer is in the repository | `phalcom-core/tests/core/typing_integration/sources/expression.ph` |
+| The real recursive indexed reproducer is in the repository | `telos-core/tests/core/typing_integration/sources/expression.telos` |
 | Existing tests require nested closed-domain reasoning | `matching/exhaustiveness.rs::match_exh_11_nested_totality_preserves_child_coverage` |
 | Existing tests require fresh local-rigid GADT semantics | `matching/gadt_refinement.rs::match_gadt_12_*`, `match_gadt_13_*` |
 | Existing hostile tests require open record/map conservatism | `matching/patterns.rs` entries recorded in `COVERAGE_LEDGER.md` |
@@ -170,7 +170,7 @@ Recursive matching depth is determined by the finite source pattern matrix, not 
 
 For:
 
-```phalcom
+```telos
 Expression::Apply(function, argument)
 ```
 
@@ -178,7 +178,7 @@ the coverage engine may open `Apply` once, observe two wildcard/binding children
 
 For:
 
-```phalcom
+```telos
 Expression::Add(Expression::IntLiteral(x), _)
 ```
 
@@ -390,7 +390,7 @@ solve_gadt_branch_proof
 Target module layout:
 
 ```text
-phalcom-semantic/src/checker/
+telos-semantic/src/checker/
 ├── coverage/
 │   ├── mod.rs
 │   ├── subject.rs
@@ -558,22 +558,22 @@ C0 is evidence preparation only. No semantic production fix belongs here.
 ## Entry conditions
 
 - Remote planning baseline is `main` at `e932aac4e21a5b346e719ede5a24f94e7b924ab3`.
-- Current `phalcom-semantic` GADT/matching tests exist.
-- `typing_integration/sources/expression.ph` contains the indexed recursive GADT.
+- Current `telos-semantic` GADT/matching tests exist.
+- `typing_integration/sources/expression.telos` contains the indexed recursive GADT.
 
 ## Working set
 
 ### Primary
 
-- `phalcom-semantic/tests/semantic/adts/matching/mod.rs`
-- new `phalcom-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
+- `telos-semantic/tests/semantic/adts/matching/mod.rs`
+- new `telos-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
 - `docs/impl/semantic/typing-integration/typing-integration-implementation-state.md`
 
 ### Secondary — inspect only if evidence requires it
 
-- `phalcom-semantic/tests/semantic/adts/support.rs`
-- `phalcom-core/tests/core/typing_integration/expression/refinement.rs`
-- `phalcom-core/tests/core/typing_integration/support.rs`
+- `telos-semantic/tests/semantic/adts/support.rs`
+- `telos-core/tests/core/typing_integration/expression/refinement.rs`
+- `telos-core/tests/core/typing_integration/support.rs`
 
 ### Out of scope
 
@@ -614,17 +614,17 @@ C0 is evidence preparation only. No semantic production fix belongs here.
 
 2. Existing ownership-layer baselines:
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
      semantic::adts::matching::gadt_refinement -- --nocapture
 
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
      semantic::adts::matching::exhaustiveness -- --nocapture
    ```
    **Proves:** current GADT and coverage baseline before refactor.
 
 3. New ordinary recursive focused test:
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
      semantic::adts::matching::recursive_coverage::recursive_binary_adt_outer_patterns_terminate_and_are_exhaustive \
      -- --nocapture
    ```
@@ -633,14 +633,14 @@ C0 is evidence preparation only. No semantic production fix belongs here.
 4. Verify the indexed-recursion regression exists but is not yet enabled:
    ```bash
    rg -n 'indexed_recursive_apply_outer_match' \
-     phalcom-semantic/tests/semantic/adts/matching/recursive_coverage.rs
+     telos-semantic/tests/semantic/adts/matching/recursive_coverage.rs
    ```
    **Proves:** root defect is locked into the suite without intentionally triggering runaway analysis before C2.
 
 ## Do not run yet
 
 ```bash
-cargo test -p phalcom-core --test core typing_integration::expression::
+cargo test -p telos-core --test core typing_integration::expression::
 cargo test --workspace --all-targets
 ```
 
@@ -672,7 +672,7 @@ Establish the exact execution revision and protect unrelated work.
 ### Inspect before editing
 
 - `git status --short`
-- `git diff -- phalcom-semantic/src/checker phalcom-semantic/tests/semantic/adts/matching`
+- `git diff -- telos-semantic/src/checker telos-semantic/tests/semantic/adts/matching`
 - current state-file tail
 
 ### Do not inspect unless evidence forces expansion
@@ -717,8 +717,8 @@ Create a narrow ownership-layer fixture for recursive coverage architecture.
 
 ### Owned files and symbols
 
-- `phalcom-semantic/tests/semantic/adts/matching/mod.rs`
-- new `phalcom-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
+- `telos-semantic/tests/semantic/adts/matching/mod.rs`
+- new `telos-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
 
 ### Inspect before editing
 
@@ -745,14 +745,14 @@ Add at least:
 
 2. `indexed_recursive_apply_outer_match`
    - minimal GADT reproducer containing a constructor equivalent to:
-     ```phalcom
+     ```telos
      @variant
      Apply<A, B>(
          _ function: Expr<(A) -> B>,
          _ argument: Expr<A>
      ) -> Expr<B>
      ```
-     adapted to the smallest legal Phalcom source;
+     adapted to the smallest legal Telos source;
    - root-only patterns;
    - expected exhaustive;
    - mark `#[ignore = "RED: eager recursive coverage universe expands indexed recursion"]` until C2.
@@ -882,14 +882,14 @@ The future matrix engine must not become a third path. C1 first establishes one 
 
 ### Primary
 
-- new `phalcom-semantic/src/checker/coverage/mod.rs`
-- new `phalcom-semantic/src/checker/coverage/subject.rs`
-- new `phalcom-semantic/src/checker/coverage/domain.rs`
-- `phalcom-semantic/src/checker/gadt_proof.rs`
-- `phalcom-semantic/src/checker/pattern.rs`
-- `phalcom-semantic/src/checker/mod.rs`
-- `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
-- `phalcom-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
+- new `telos-semantic/src/checker/coverage/mod.rs`
+- new `telos-semantic/src/checker/coverage/subject.rs`
+- new `telos-semantic/src/checker/coverage/domain.rs`
+- `telos-semantic/src/checker/gadt_proof.rs`
+- `telos-semantic/src/checker/pattern.rs`
+- `telos-semantic/src/checker/mod.rs`
+- `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
+- `telos-semantic/tests/semantic/adts/matching/recursive_coverage.rs`
 
 ### Secondary
 
@@ -931,13 +931,13 @@ The future matrix engine must not become a third path. C1 first establishes one 
 ## Required evidence
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 **Proves:** module/API migration compiles.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::gadt_refinement -- --nocapture
 ```
 
@@ -1038,7 +1038,7 @@ Blocked(BlockReason)
 ### Optional compile checkpoint
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Reason: catches module visibility/import/lifetime mistakes before semantic edits.
@@ -1256,7 +1256,7 @@ The shared domain service remains responsible for semantic constructor observati
 After C1:
 
 ```bash
-rg -n 'CaseInstantiation::open' phalcom-semantic/src/checker
+rg -n 'CaseInstantiation::open' telos-semantic/src/checker
 ```
 
 Expected:
@@ -1406,28 +1406,28 @@ C2 establishes the dominant claim:
 ## Required evidence
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::recursive_coverage -- --nocapture
 ```
 
 **Proves:** root recursion architecture.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::exhaustiveness -- --nocapture
 ```
 
 **Proves:** ordered usefulness/nested/tuple/list semantics.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::gadt_refinement -- --nocapture
 ```
 
 **Proves:** GADT proof locality and impossible cases.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching::patterns -- --nocapture
 ```
 
@@ -1436,7 +1436,7 @@ RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
 Then the first real cross-crate gate:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression::refinement -- --nocapture
 ```
 
@@ -1962,7 +1962,7 @@ Existing:
 
 Incremental:
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::incremental::adts -- --nocapture
 ```
 
@@ -2202,27 +2202,27 @@ This is where positive evidence is paired with deletion evidence.
 
 ```bash
 rg -n 'build_initial_pattern_space_inner|build_enum_or_opaque_space' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Expected: zero production hits.
 
 ```bash
 rg -n 'remaining_space|evaluate_match_arm_usefulness|evaluate_match_exhaustiveness' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected: zero legacy residual-authority hits, unless a named compatibility wrapper is intentionally retained and documented.
 
 ```bash
 rg -n 'Multi-field Cartesian difference|flat\.contains\(&other\)' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected: zero production hot-path hits if `pattern_space.rs` is deleted.
 
 ```bash
-rg -n 'PatternSpace' phalcom-semantic/src
+rg -n 'PatternSpace' telos-semantic/src
 ```
 
 Every remaining occurrence must be justified. `PatternSpaceSummary` is not the same thing and may remain.
@@ -2230,7 +2230,7 @@ Every remaining occurrence must be justified. `PatternSpaceSummary` is not the s
 ### Behavioral
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching:: -- --nocapture
 ```
 
@@ -2716,11 +2716,11 @@ C6 proves the remediation in the real feature stack and prevents architecture dr
 
 ### Primary
 
-- `phalcom-core/tests/core/typing_integration/expression/`
-- `phalcom-core/tests/core/typing_integration/sources/expression.ph`
-- `phalcom-semantic/tests/semantic/incremental/adts.rs`
+- `telos-core/tests/core/typing_integration/expression/`
+- `telos-core/tests/core/typing_integration/sources/expression.telos`
+- `telos-semantic/tests/semantic/incremental/adts.rs`
 - Part 05.1 technical spec
-- `../../../__unstructured__/spec/next/phalcom-pattern-matching-spec.md`
+- `../../../__unstructured__/spec/next/telos-pattern-matching-spec.md`
 - implementation state file
 
 ### Secondary
@@ -2749,35 +2749,35 @@ C6 proves the remediation in the real feature stack and prevents architecture dr
 ### Expression focused
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression::refinement -- --nocapture
 ```
 
 ### Full Expression subtree
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression:: -- --nocapture
 ```
 
 ### Unified typing integration
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration:: -- --nocapture
 ```
 
 ### Full semantic matching
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::adts::matching:: -- --nocapture
 ```
 
 ### Incremental
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   semantic::incremental::adts -- --nocapture
 ```
 
@@ -2797,7 +2797,7 @@ Use the real recursive higher-kinded GADT as cross-crate proof.
 The existing source:
 
 ```text
-phalcom-core/tests/core/typing_integration/sources/expression.ph
+telos-core/tests/core/typing_integration/sources/expression.telos
 ```
 
 must remain semantically rich:
@@ -2860,7 +2860,7 @@ Make the root architecture explicit so a future refactor does not reintroduce ea
 ### Primary docs
 
 1. `docs/impl/adt-gadt-associated-lookup/part-5/05.1-match-surface-pattern-semantics-exhaustiveness-gadt-proofs-technical-spec.md`
-2. `../../../__unstructured__/spec/next/phalcom-pattern-matching-spec.md`
+2. `../../../__unstructured__/spec/next/telos-pattern-matching-spec.md`
 
 ### Required normative sections
 
@@ -2901,17 +2901,17 @@ Prove old and new authorities cannot coexist silently.
 
 ```bash
 rg -n 'build_initial_pattern_space_inner|build_enum_or_opaque_space' \
-  phalcom-semantic/src
+  telos-semantic/src
 
 rg -n 'remaining_space|evaluate_match_arm_usefulness|evaluate_match_exhaustiveness' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 
 rg -n 'Multi-field Cartesian difference|flat\.contains\(&other\)' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 
-rg -n 'CaseInstantiation::open' phalcom-semantic/src/checker
+rg -n 'CaseInstantiation::open' telos-semantic/src/checker
 
-rg -n 'PatternSpace' phalcom-semantic/src
+rg -n 'PatternSpace' telos-semantic/src
 ```
 
 Expected:
@@ -3000,7 +3000,7 @@ chore(semantic): complete coverage migration gates
 
 Consider the current outer-only arm:
 
-```phalcom
+```telos
 Expression::Apply(function, argument)
 ```
 
@@ -3035,7 +3035,7 @@ The index-growing chain is eliminated by architecture, not by a recursion guard.
 
 For:
 
-```phalcom
+```telos
 Expression::Add(
     Expression::IntLiteral(x),
     _
@@ -3083,7 +3083,7 @@ The usefulness engine must invoke the same constructor opening semantics as patt
 
 For:
 
-```phalcom
+```telos
 @variant
 Wrap<U>(_ value: U) -> Expr<List<U>>
 ```
@@ -3478,33 +3478,33 @@ Before declaring release complete, run all:
 
 ```bash
 rg -n 'build_initial_pattern_space_inner|build_enum_or_opaque_space' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Expected: zero.
 
 ```bash
 rg -n 'remaining_space|evaluate_match_arm_usefulness|evaluate_match_exhaustiveness' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected: zero legacy residual authority.
 
 ```bash
 rg -n 'Multi-field Cartesian difference|flat\.contains\(&other\)' \
-  phalcom-semantic/src/checker
+  telos-semantic/src/checker
 ```
 
 Expected: zero if `PatternSpace` implementation is removed.
 
 ```bash
-rg -n 'CaseInstantiation::open' phalcom-semantic/src/checker
+rg -n 'CaseInstantiation::open' telos-semantic/src/checker
 ```
 
 Expected: one shared semantic constructor-opening authority plus specifically justified tests/helpers; no duplicate pattern/exhaustiveness opening implementations.
 
 ```bash
-rg -n 'PatternSpace' phalcom-semantic/src
+rg -n 'PatternSpace' telos-semantic/src
 ```
 
 Expected:
@@ -3512,7 +3512,7 @@ Expected:
 - `PatternSpaceSummary` remains if public compatibility requires it.
 
 ```bash
-rg -n 'QueryBudget' phalcom-semantic/src/checker/coverage
+rg -n 'QueryBudget' telos-semantic/src/checker/coverage
 ```
 
 Expected:
@@ -3523,7 +3523,7 @@ Search ignored regression:
 
 ```bash
 rg -n 'RED: eager recursive coverage universe expands indexed recursion' \
-  phalcom-semantic/tests
+  telos-semantic/tests
 ```
 
 Expected: zero by C6.
@@ -3678,7 +3678,7 @@ The remediation is complete only when all of the following are true:
 
 The final architecture should make this statement true by construction:
 
-> **Phalcom does not prove match exhaustiveness by recursively enumerating the inhabitants of a type. It proves usefulness and totality by finitely specializing source patterns against one-layer constructor domains. Recursive payloads remain typed, closed subjects until the source pattern explicitly inspects them. GADT constructor observation is equality-producing, branch-local, and freshly opens constructor-local generic binders.**
+> **Telos does not prove match exhaustiveness by recursively enumerating the inhabitants of a type. It proves usefulness and totality by finitely specializing source patterns against one-layer constructor domains. Recursive payloads remain typed, closed subjects until the source pattern explicitly inspects them. GADT constructor observation is equality-producing, branch-local, and freshly opens constructor-local generic binders.**
 
 For the real `Expression<F,T>` evaluator, `Apply` therefore behaves as:
 

@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # LANG002.C1.P7 — class canonicalization and final audit
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Depends on:** Tasks 1–5
 > **Primary objective:** Finish the migration by removing transitional class-side syntax from canonical source, updating LSP/tooling/generated metadata/specification, deleting obsolete underscore heuristics, and running a comprehensive repository audit.
 
@@ -26,7 +26,7 @@ At the end of this task the repository should describe and demonstrate one coher
 
 Canonical source:
 
-```phalcom
+```telos
 @class
 factory(_ value) {
   ...
@@ -71,7 +71,7 @@ __name     implementation field
 _$name     implementation selector
 ```
 
-No canonical `.ph` code uses `static` for class-side members. No canonical `.ph` method uses leading underscore to signal privacy. No canonical primitive uses trailing underscore merely as pseudo-private convention.
+No canonical `.telos` code uses `static` for class-side members. No canonical `.telos` method uses leading underscore to signal privacy. No canonical primitive uses trailing underscore merely as pseudo-private convention.
 
 ---
 
@@ -80,35 +80,35 @@ No canonical `.ph` code uses `static` for class-side members. No canonical `.ph`
 Class-side parser/token cleanup:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 Core/source fixtures:
 
 ```text
-phalcom-core/core/core.ph
-examples/**/*.ph
-phalcom-core/tests/**/*.ph
+telos-core/core/core.telos
+examples/**/*.telos
+telos-core/tests/**/*.telos
 ```
 
 LSP:
 
 ```text
-phalcom-lsp/src/index.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/index.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 Generated tooling:
 
 ```text
-tools/vsphalcom/src/generated/core-table.json
-tools/vsphalcom/**
+tools/vstelos/src/generated/core-table.json
+tools/vstelos/**
 ```
 
 Specification/decision records, at minimum inspect:
@@ -137,7 +137,7 @@ PDR-0028 already establishes `@class` as canonical for class-side fields, method
 
 Before:
 
-```phalcom
+```telos
 static count => _count
 
 static from(_ record) {
@@ -149,7 +149,7 @@ static _cache = None
 
 After:
 
-```phalcom
+```telos
 @class
 count => _count
 
@@ -165,7 +165,7 @@ _cache = None
 Search:
 
 ```bash
-rg -n --glob '*.ph' '\bstatic\b' .
+rg -n --glob '*.telos' '\bstatic\b' .
 rg -n --glob '*.md' '\bstatic\b' docs
 ```
 
@@ -203,7 +203,7 @@ Now that lexical namespaces are structural, delete old compiler/parser checks th
 Search:
 
 ```bash
-rg -n "starts_with\\(\"_\"\\)|starts_with\\('_'\\)|strip_prefix\\(\"_\"\\)|strip_prefix\\('_'\\)" phalcom-ast phalcom-core
+rg -n "starts_with\\(\"_\"\\)|starts_with\\('_'\\)|strip_prefix\\(\"_\"\\)|strip_prefix\\('_'\\)" telos-ast telos-core
 ```
 
 Review each hit.
@@ -248,8 +248,8 @@ foo=(put)
 Search for hand-built selector strings:
 
 ```bash
-rg -n 'format!\([^)]*"[^"]*\(' phalcom-core phalcom-lsp tools
-rg -n '"\\[.*put.*\\]"|"=\\(_\\)"' phalcom-core phalcom-lsp tools docs
+rg -n 'format!\([^)]*"[^"]*\(' telos-core telos-lsp tools
+rg -n '"\\[.*put.*\\]"|"=\\(_\\)"' telos-core telos-lsp tools docs
 ```
 
 Prefer calling the existing canonical `encode_selector` instead of reproducing formatting rules.
@@ -258,7 +258,7 @@ Prefer calling the existing canonical `encode_selector` instead of reproducing f
 
 ## 7. LSP semantic tokens
 
-Update `phalcom-lsp/src/semantic_tokens.rs` so token classification matches final namespace semantics.
+Update `telos-lsp/src/semantic_tokens.rs` so token classification matches final namespace semantics.
 
 At minimum:
 
@@ -273,7 +273,7 @@ If the semantic-token protocol has no dedicated "internal" modifier, use the clo
 
 External labels in declarations should highlight as parameter/label syntax according to existing conventions:
 
-```phalcom
+```telos
 move(_ point, to destination, duration seconds)
 ```
 
@@ -301,11 +301,11 @@ Ensure the indexer does not mistake `to`/`duration` for local parameter definiti
 
 ### 8.1 Index
 
-Update `phalcom-lsp/src/index.rs` to store/display canonical selector identity using the new parameter labels and subscript getter/setter split.
+Update `telos-lsp/src/index.rs` to store/display canonical selector identity using the new parameter labels and subscript getter/setter split.
 
 A source declaration:
 
-```phalcom
+```telos
 [_ index, default fallback]=(put value)
 ```
 
@@ -355,7 +355,7 @@ The repository contains generated core selector metadata. Regenerate it using th
 Locate generation commands:
 
 ```bash
-rg -n "core-table.json|generated/core-table|generate.*core|vsphalcom" tools docs Cargo.toml
+rg -n "core-table.json|generated/core-table|generate.*core|vstelos" tools docs Cargo.toml
 ```
 
 Expected changes include:
@@ -370,7 +370,7 @@ Expected changes include:
 After regeneration:
 
 ```bash
-git diff -- tools/vsphalcom/src/generated/core-table.json
+git diff -- tools/vstelos/src/generated/core-table.json
 ```
 
 Review the diff semantically. Generated output should not unexpectedly remove unrelated APIs.
@@ -462,14 +462,14 @@ Do not leave the lexer behavior as an implementation detail.
 
 Document direct fields:
 
-```phalcom
+```telos
 _field
 self._field
 ```
 
 and reject foreign receiver field access:
 
-```phalcom
+```telos
 other._field
 ```
 
@@ -492,7 +492,7 @@ Document reflection rules:
 
 All canonical examples must use:
 
-```phalcom
+```telos
 foo(_ x)
 foo(label)
 foo(label local)
@@ -501,7 +501,7 @@ foo(_ x, label y)
 
 Remove declaration examples using:
 
-```phalcom
+```telos
 foo(x)           # if intended positional
 foo(label:)
 foo(label: local)
@@ -509,7 +509,7 @@ foo(label: local)
 
 Call examples retain:
 
-```phalcom
+```telos
 foo(label: value)
 ```
 
@@ -532,7 +532,7 @@ Explain that bracket slots describe indexing arguments only; the assignment valu
 
 Update examples:
 
-```phalcom
+```telos
 [_ index] { ... }
 
 [_ index]=(put value) {
@@ -572,7 +572,7 @@ Ensure Float docs describe the eleven operations as getter/property selectors.
 
 Canonical examples:
 
-```phalcom
+```telos
 2.5.rounded
 3.0.isInteger
 value.toIntExact
@@ -580,7 +580,7 @@ value.toIntExact
 
 Do not show:
 
-```phalcom
+```telos
 2.5.rounded()
 ```
 
@@ -624,7 +624,7 @@ Run all of these after implementation.
 ### 18.1 Legacy `static`
 
 ```bash
-rg -n --glob '*.ph' '\bstatic\b' .
+rg -n --glob '*.telos' '\bstatic\b' .
 ```
 
 Expected: zero canonical source hits.
@@ -632,7 +632,7 @@ Expected: zero canonical source hits.
 ### 18.2 Old declaration label syntax
 
 ```bash
-rg -n --glob '*.ph' '[A-Za-z_][A-Za-z0-9_]*:\s*[A-Za-z_][A-Za-z0-9_]*'
+rg -n --glob '*.telos' '[A-Za-z_][A-Za-z0-9_]*:\s*[A-Za-z_][A-Za-z0-9_]*'
 ```
 
 Review every hit; valid call-site labels will remain.
@@ -640,7 +640,7 @@ Review every hit; valid call-site labels will remain.
 ### 18.3 Underscore methods
 
 ```bash
-rg -n --glob '*.ph' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
+rg -n --glob '*.telos' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
 ```
 
 Expected: zero method declarations.
@@ -651,7 +651,7 @@ Expected: zero method declarations.
 rg -n --glob '*.{ph,rs,json,md}' '__[A-Za-z][A-Za-z0-9]*\s*(\(|=>)'
 ```
 
-Review; Phalcom selector-level method hits should be gone. Rust identifiers/comments can remain.
+Review; Telos selector-level method hits should be gone. Rust identifiers/comments can remain.
 
 ### 18.5 Trailing-underscore internal selectors
 
@@ -680,7 +680,7 @@ Expected: no canonical selector identity that places assignment `put` inside bra
 ### 18.8 Field-prefix heuristics
 
 ```bash
-rg -n "starts_with\\(\"_\"\\)|starts_with\\('_'\\)" phalcom-ast/src phalcom-core/src
+rg -n "starts_with\\(\"_\"\\)|starts_with\\('_'\\)" telos-ast/src telos-core/src
 ```
 
 Every remaining hit needs a reason unrelated to deciding field-vs-method namespace or privacy.
@@ -702,15 +702,15 @@ Then execute any repository-specific generated-file check.
 If there is a CLI smoke test:
 
 ```bash
-cargo run -p phalcom-core --bin phalcom -- <core/example invocation>
+cargo run -p telos-core --bin telos -- <core/example invocation>
 ```
 
-use the repository's actual command to verify VM bootstrap loads and executes `core.ph`.
+use the repository's actual command to verify VM bootstrap loads and executes `core.telos`.
 
 Required behavioral smoke coverage:
 
 ```text
-1. core.ph compiles and executes
+1. core.telos compiles and executes
 2. Float getter protocol works
 3. implicit self works
 4. private/protected visibility works
@@ -749,12 +749,12 @@ Do not mark the overall migration complete until every item is true.
 
 ### Core
 
-- [ ] `core.ph` uses canonical parameter declarations.
-- [ ] `core.ph` uses `@class`.
+- [ ] `core.telos` uses canonical parameter declarations.
+- [ ] `core.telos` uses `@class`.
 - [ ] source-private helpers use decorators.
 - [ ] raw primitives use `_$`.
 - [ ] Float has no forwarding wrapper layer.
-- [ ] `core.ph` compiles and runs cleanly.
+- [ ] `core.telos` compiles and runs cleanly.
 
 ### Tooling/docs
 
@@ -778,10 +778,10 @@ refactor(core): migrate static members to @class
 refactor(parser): retire legacy static member syntax
 refactor(compiler): remove underscore field-name heuristics
 feat(lsp): index implicit-self and new selector namespaces
-chore(vsphalcom): regenerate core selector metadata
+chore(vstelos): regenerate core selector metadata
 docs(language): ratify member namespaces visibility and setter signatures
 docs(migration): document language-surface convergence
 test: add final canonical-source and migration audits
 ```
 
-The final branch should leave no ambiguity about which Phalcom language design is current.
+The final branch should leave no ambiguity about which Telos language design is current.

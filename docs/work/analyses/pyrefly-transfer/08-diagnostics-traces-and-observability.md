@@ -22,9 +22,9 @@ The central rule is simple: diagnostics and traces may explain a semantic genera
 | Thread-local trace sinks and SCC trace commit | pyrefly/lib/alt/answers_solver.rs |
 | Trace enablement from requirements | pyrefly/lib/state/steps.rs |
 | Type-at-position and trace-backed LSP queries | pyrefly/lib/state/lsp.rs |
-| Phalcom semantic diagnostic facts | phalcom-semantic/src/diagnostic.rs, checker/result.rs, checker/typed_expr.rs |
-| Phalcom LSP conversion and publication | phalcom-lsp/src/diagnostics.rs, backend.rs |
-| Phalcom generation/stale events and metrics | phalcom-lsp/src/analysis_service.rs, perf.rs |
+| Telos semantic diagnostic facts | telos-semantic/src/diagnostic.rs, checker/result.rs, checker/typed_expr.rs |
+| Telos LSP conversion and publication | telos-lsp/src/diagnostics.rs, backend.rs |
+| Telos generation/stale events and metrics | telos-lsp/src/analysis_service.rs, perf.rs |
 
 Source mirror: [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://github.com/facebook/pyrefly/tree/43467e64e36550f232a18e89f24fda79b1020b6).
 
@@ -34,7 +34,7 @@ Pyrefly does not treat an error message as a side effect of printing. Errors are
 
 Traces are a separate product. The answer solver installs thread-local trace sinks, records side effects such as mapped types and invoked properties, discards cold-iteration traces, and merges traces only when the corresponding answer commits. This prevents speculative or placeholder state from leaking into user-visible queries.
 
-Phalcom currently has structured SemanticDiagnostic values and an LSP converter, but the backend publication path currently publishes syntax diagnostics. Semantic diagnostic publication remains **CURRENT / PARTIAL** and must be wired through generation-stamped publication before it is treated as complete.
+Telos currently has structured SemanticDiagnostic values and an LSP converter, but the backend publication path currently publishes syntax diagnostics. Semantic diagnostic publication remains **CURRENT / PARTIAL** and must be wired through generation-stamped publication before it is treated as complete.
 
 ## 4. Pyrefly execution path
 
@@ -85,7 +85,7 @@ CollectedErrors partitions ordinary, directives, suppressed, disabled, and basel
 
 TraceSideEffects records maps from ranges or keys to semantic information, overloaded callees, invoked properties, and expected types. The solver's thread-local trace sink prevents nested module computations from mixing traces. Traces are merged only with a committed answer.
 
-### Phalcom diagnostics
+### Telos diagnostics
 
 SemanticDiagnostic currently contains:
 
@@ -176,7 +176,7 @@ A diagnostic cache hit means the same diagnostic product is valid for the same s
 
 Errors are appended under a collector mutex, then cleaned up and rendered from controlled collection paths. Trace sinks are thread-local. SCC-local errors and traces remain private until commit. This avoids a speculative branch adding a diagnostic to a shared global list.
 
-### Phalcom first implementation
+### Telos first implementation
 
 Use worker-owned mutable diagnostic accumulation:
 
@@ -205,7 +205,7 @@ Diagnostic memory is dominated by:
 
 Trace memory is dominated by range-keyed maps and repeated type/provenance values. Cold-iteration trace suppression is a direct allocation optimization.
 
-Phalcom should:
+Telos should:
 
 - store codes and stable IDs compactly;
 - share source and module identity through Arc;
@@ -250,11 +250,11 @@ Rules:
 - a missing source or module can produce a structured resolution diagnostic without making dependent semantic facts impossible to compute;
 - a trace lookup with no valid owner returns unavailable, not a fabricated explanation.
 
-Pyrefly explicitly suppresses errors and discards traces during cold SCC iteration. Phalcom must mirror the policy at the solver boundary, not try to remove speculative messages later by string matching.
+Pyrefly explicitly suppresses errors and discards traces during cold SCC iteration. Telos must mirror the policy at the solver boundary, not try to remove speculative messages later by string matching.
 
-## 12. Phalcom mapping
+## 12. Telos mapping
 
-| Pyrefly mechanism | Phalcom mapping |
+| Pyrefly mechanism | Telos mapping |
 | --- | --- |
 | ErrorCollector | worker-local DiagnosticBuffer |
 | delayed/never styles | analysis policy and demand flags |
@@ -264,22 +264,22 @@ Pyrefly explicitly suppresses errors and discards traces during cold SCC iterati
 | thread-local TraceSideEffects | solver-local TraceBuffer |
 | cold-iteration discard | SCC iteration policy |
 | LSP error partition | generation-stamped per-file diagnostic publication |
-| perf spans/counters | existing phalcom-lsp perf module |
+| perf spans/counters | existing telos-lsp perf module |
 
 ## 13. Mechanisms not copied
 
 Do not copy:
 
 - Python-specific error suppression syntax;
-- baseline file semantics without a Phalcom specification;
+- baseline file semantics without a Telos specification;
 - message-text identity;
 - global trace sinks shared by concurrent modules;
 - publishing every intermediate solver error;
 - treating a warning or diagnostic as proof that an answer is invalid;
-- the placeholder URL used by the current Phalcom LSP converter;
+- the placeholder URL used by the current Telos LSP converter;
 - CLI formatting structures as semantic data structures.
 
-## 14. Proposed Phalcom data structures
+## 14. Proposed Telos data structures
 
 ~~~text
 DiagnosticFact {
@@ -364,11 +364,11 @@ Required tests:
 
 Current anchors:
 
-- phalcom-semantic/tests/checker.rs;
-- phalcom-semantic/tests/phase2_expression_engine.rs;
-- phalcom-lsp/tests/stage1_diagnostics.rs;
-- phalcom-lsp/tests/semantic_consistency.rs;
-- stale revision tests in phalcom-lsp/src/inlay_hints.rs.
+- telos-semantic/tests/checker.rs;
+- telos-semantic/tests/phase2_expression_engine.rs;
+- telos-lsp/tests/stage1_diagnostics.rs;
+- telos-lsp/tests/semantic_consistency.rs;
+- stale revision tests in telos-lsp/src/inlay_hints.rs.
 
 ## 18. Benchmarks and metrics
 
@@ -396,7 +396,7 @@ Acceptance metrics:
 - Which diagnostic codes are stable public API?
 - How should unknown, dynamic, and unresolved facts affect severity?
 - Should explanations be reproducible after source eviction?
-- What is the Phalcom equivalent of a baseline, if any?
+- What is the Telos equivalent of a baseline, if any?
 - Can diagnostic IDs survive harmless source movement, or should movement create new facts?
 - Which trace facts are needed by hover, completion, inlay hints, and future debugging?
 
@@ -407,10 +407,10 @@ These are **OPEN / UNVERIFIED**. The current TypeCheckReport and converter do no
 - [x] Pyrefly error collection, normalization, filtering, and rendering boundaries identified.
 - [x] Trace side effects separated from answer publication.
 - [x] Cold SCC errors and traces identified as discardable.
-- [x] Current Phalcom diagnostic structures and partial LSP integration recorded.
+- [x] Current Telos diagnostic structures and partial LSP integration recorded.
 - [x] Diagnostic identity and generation stamps proposed.
 - [x] Streaming, stale replacement, and source-aware labels specified.
 - [x] Diagnostic cache validity kept separate from semantic cache validity.
-- [ ] Semantic diagnostics published from Phalcom backend.
+- [ ] Semantic diagnostics published from Telos backend.
 - [ ] Trace store implemented and demand-gated.
 - [ ] LSP diagnostic and explanation stress tests pass.

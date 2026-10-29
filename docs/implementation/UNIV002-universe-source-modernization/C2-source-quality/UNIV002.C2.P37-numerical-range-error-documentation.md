@@ -36,11 +36,11 @@ does not close the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 0fb428dd36208dad578e53f090f0f68efbebeb0a
 predecessor: UNIV002.C2.P36
-source: packages/universe/src/math/numerical_errors.ph
+source: packages/universe/src/math/numerical_errors.telos
 
 The current comment says only that a valid argument exceeded the
 implementation's range. The numeric math specification includes valid results
@@ -57,10 +57,10 @@ wording without changing the error model.
 
 P36 changed only `FloatReduction.log1mexp` documentation. Shadow semantic
 linking remains unverified and runtime parity remains blocked. The inventory
-contains 174 MOD1 `.ph` paths and 21 changed hashes through P36.
+contains 174 MOD1 `.telos` paths and 21 changed hashes through P36.
 
 P37 owns only the type comment in
-`packages/universe/src/math/numerical_errors.ph`, its inventory hash update,
+`packages/universe/src/math/numerical_errors.telos`, its inventory hash update,
 and lifecycle evidence. It does not own error construction, runtime behavior,
 the numeric specification, C9 acceptance, or concurrent MODL001 P4, C3
 crypto, and STDL002 time changes.
@@ -69,7 +69,7 @@ crypto, and STDL002 time changes.
 
 Replace the existing comment with exactly:
 
-```phalcom
+```telos
 /// Reports a valid argument or result outside the supported numeric range.
 ```
 
@@ -93,8 +93,8 @@ Preserve the error type, superclass, module, and exports.
 - **G1 — Scope and whitespace — PASS:** the committed source diff contains
   only the planned comment replacement; scoped `git diff --check` passed.
 - **G2 — Inventory reconciliation — PASS:** the committed-tree comparison
-  retained all 174 MOD1 `.ph` paths. This is the 22nd changed source hash since
-  baseline; the inventory records `math/numerical_errors.ph` at SHA-256
+  retained all 174 MOD1 `.telos` paths. This is the 22nd changed source hash since
+  baseline; the inventory records `math/numerical_errors.telos` at SHA-256
   `92d91003d6830f6719220cca66a38c2e13f983ee0bbd73400666568342a7d4ab` through
   commit `b2dc59cc07394a85affb6f10159991247cfca8a3`. Heuristic columns remain
   baseline-only. No tests were run.

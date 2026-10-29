@@ -2,7 +2,7 @@
 
 **Status: ANALYSIS — proposed requirements, not a normative specification and not implementation authorization.**
 
-**Baseline:** Phalcom `4936419cac5b2fe43abac230da3b74eb442f566d` (2026-07-22).
+**Baseline:** Telos `4936419cac5b2fe43abac230da3b74eb442f566d` (2026-07-22).
 
 **Scope:** This analysis covers four declaration attributes only. It is constrained to the current decorator specification tree and its Graphify relationships. It does not reopen the general decorator-tier design, class model, error hierarchy, or parser architecture.
 
@@ -16,7 +16,7 @@ Claims marked **[V]** were verified against the cited current decorator specific
 
 | Attribute | Job | Installed callable? | Runtime cost | Main invariant |
 |---|---|---:|---:|---|
-| `@native` | Source anchor for an implementation installed outside `.ph` | No — source member is dropped | None | Every anchor names an installed native binding with the same selector kind. |
+| `@native` | Source anchor for an implementation installed outside `.telos` | No — source member is dropped | None | Every anchor names an installed native binding with the same selector kind. |
 | `@abstract` | Declares an inherited implementation obligation | No executable body | Construction gate only | A concrete class has no unsatisfied abstract selectors. |
 | `@unimplemented` | Installs an intentional, deterministic failure placeholder | Yes — canonical throwing stub | Only when called | Placeholder never silently becomes absence or an accidental implementation. |
 | `@todo` | Retains a static work-item note on a declaration | Unchanged | None | Metadata is extractable even when another attribute removes the member. |
@@ -148,7 +148,7 @@ Steps 4–9 are semantic phases, not a promise about one Rust function. The orde
 
 ## 4. `@native`: ratify and close its existing gaps
 
-**[V]** Existing meaning is sound: a `.ph` member is a navigation/documentation anchor for a Rust primitive; the compiler drops it and does not install or protect a binding. Bootstrap owns the live binding. [V: [native semantics](../../__unstructured__/spec/current/decorators/native.md)]
+**[V]** Existing meaning is sound: a `.telos` member is a navigation/documentation anchor for a Rust primitive; the compiler drops it and does not install or protect a binding. Bootstrap owns the live binding. [V: [native semantics](../../__unstructured__/spec/current/decorators/native.md)]
 
 ### Required contract
 
@@ -163,7 +163,7 @@ Steps 4–9 are semantic phases, not a promise about one Rust function. The orde
 
 ### What this does not solve
 
-**[O]** The invariant proves anchor-to-binding existence, not body truth. The Rust primitive remains source of record. Removing `@native` can still make its `.ph` body go live; a bootstrap test cannot detect an attribute that no longer exists. Preserve this as a documented hazard rather than pretending a selector-presence test closes it.
+**[O]** The invariant proves anchor-to-binding existence, not body truth. The Rust primitive remains source of record. Removing `@native` can still make its `.telos` body go live; a bootstrap test cannot detect an attribute that no longer exists. Preserve this as a documented hazard rather than pretending a selector-presence test closes it.
 
 ---
 
@@ -171,7 +171,7 @@ Steps 4–9 are semantic phases, not a promise about one Rust function. The orde
 
 ### Recommended surface
 
-```phalcom
+```telos
 @abstract class Stream {
   @abstract next()
   @abstract at(index)
@@ -209,7 +209,7 @@ class ArrayStream < Stream {
 
 ### Recommended surface
 
-```phalcom
+```telos
 class RemoteCatalog {
   @todo("implement after transport protocol is stable")
   @unimplemented("remote lookup is not available in this build")
@@ -236,7 +236,7 @@ class RemoteCatalog {
 
 ### Recommended surface
 
-```phalcom
+```telos
 @todo("remove legacy equality bridge after migration")
 class LegacyEquality {
   @todo("anchor must be validated against bootstrap binding")
@@ -261,7 +261,7 @@ class LegacyEquality {
   "target": "getter",
   "selector": "toString",
   "reason": "anchor must be validated against bootstrap binding",
-  "span": { "file": "core.ph", "start": 42, "end": 43 }
+  "span": { "file": "core.telos", "start": 42, "end": 43 }
 }
 ```
 

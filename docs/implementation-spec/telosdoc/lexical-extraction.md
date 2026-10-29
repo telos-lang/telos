@@ -291,7 +291,7 @@ ModuleId
 Stable*Ref
 ```
 
-Semantic resolution belongs to `phalcom-semantic`.
+Semantic resolution belongs to `telos-semantic`.
 
 ---
 
@@ -300,7 +300,7 @@ Semantic resolution belongs to `phalcom-semantic`.
 No documentation text, comment trivia, `RawDocBlock`, or parsed Telosdoc tree may participate in:
 
 ```text
-phalcom-ast/src/structural_hash.rs
+telos-ast/src/structural_hash.rs
 semantic executable structural fingerprints
 QUERY_IMAGE fingerprints
 ```

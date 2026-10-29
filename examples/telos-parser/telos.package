@@ -1,0 +1,8 @@
+name: telos-parser
+entry: src/main.telos
+purpose: self-hosted Telos parser stress-test
+features:
+  - pattern-polymorphic same-selector methods
+  - controlled refinements
+  - record-shaped enum variants
+  - Pratt expression parser

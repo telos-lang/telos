@@ -465,7 +465,7 @@ archon::registry::local
 archon::publish
 archon::resolver::registry
 archon integration vertical registry tests
-phalcom-core build-plan registry authority tests
+telos-core build-plan registry authority tests
 ```
 
 Avoid one giant end-to-end test as sole evidence.

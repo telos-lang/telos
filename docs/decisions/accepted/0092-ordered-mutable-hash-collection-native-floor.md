@@ -112,7 +112,7 @@ idempotent, while positional insertion remains strict and rejects duplicates.
 ### 3. Shared hash and callback authority
 
 Every keyed operation continues to use the shared
-`phalcom-core/src/primitive/ordered_hash.rs` machinery. User-defined `hash` and
+`telos-core/src/primitive/ordered_hash.rs` machinery. User-defined `hash` and
 `==` remain ordinary Telos dispatches. Existing numeric SameValueZero,
 mutable-key rejection, callback reentrancy protection, reentrant-read
 behavior, and callback-error propagation remain mandatory. No live heap borrow
@@ -139,14 +139,14 @@ empty receiver.
 ### 5. Census and verification
 
 The machine-readable native descriptor inventory is
-`phalcom-native-surface/src/generated.rs`, generated from authored declarations
-by `phalcom-native-surface-gen`. At the checked committed P6 base it contains
+`telos-native-surface/src/generated.rs`, generated from authored declarations
+by `telos-native-surface-gen`. At the checked committed P6 base it contains
 429 records. With exactly these 29 additions and no unrelated catalog changes,
 the expected generated catalog count is 458. This catalog count does not by
 itself certify runtime installation or governance of historical entries.
 
 The test
-`phalcom-core/tests/core/object_model/invariants.rs::floor_census_matches_installed_bindings`
+`telos-core/tests/core/object_model/invariants.rs::floor_census_matches_installed_bindings`
 is an explicitly enumerated partial runtime audit. Its base assertion of 239
 does not count every native owner and must not be described as the global
 runtime floor. P6 must add the three new class identities and exactly these 29

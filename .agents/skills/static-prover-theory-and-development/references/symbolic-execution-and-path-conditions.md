@@ -71,7 +71,7 @@ Symbolically resolving a send requires receiver class/type constraints. Multiple
 
 ## Counterexamples
 
-A satisfiable path to an assertion violation gives a model. Reconstruct user-visible inputs and path decisions; verify the model respects Phalcom runtime domains (e.g. object/class constraints), not just untyped solver integers.
+A satisfiable path to an assertion violation gives a model. Reconstruct user-visible inputs and path decisions; verify the model respects Telos runtime domains (e.g. object/class constraints), not just untyped solver integers.
 
 ---
 
@@ -153,7 +153,7 @@ A production engine may combine them: abstract analysis generates candidate inva
 
 ### Counterexample executability
 
-A `sat` model is a logical countermodel. It becomes a Phalcom counterexample only if all encoding invariants hold:
+A `sat` model is a logical countermodel. It becomes a Telos counterexample only if all encoding invariants hold:
 
 ```text
 classOf(object) corresponds to constructible runtime class

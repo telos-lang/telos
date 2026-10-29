@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.tuple`
+# Telos Type Algebra Registry — `type.tuple`
 
 **Status:** Normative specification
 **Registry family:** `type.tuple`
@@ -35,7 +35,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0650)
 @name(type.tuple.kind)
 TupleKind<***Es> {

@@ -1,11 +1,11 @@
 # Durable fingerprint raw-ID audit ledger
 
 **Base:** `92a323e73` (`feat/artifact-universe-consolidation`, local tip).
-**Scope:** `phalcom-semantic` query fingerprints outside the conformance-rule /
+**Scope:** `telos-semantic` query fingerprints outside the conformance-rule /
 conformance-evidence symbols already canonicalized in `34af428d0`.
 **Method:** static read only. Nothing in this ledger was executed.
 
-Priority comes from `canonical_query_persistence` (`phalcom-semantic/src/canonical_image.rs`).
+Priority comes from `canonical_query_persistence` (`telos-semantic/src/canonical_image.rs`).
 A fingerprint matters only if its query kind is persisted (`EligibleStructural`
 or `OpenWorld`). An `Unsupported` kind is in-session only, so its raw IDs are a
 latent hazard that becomes real once the kind is persisted.
@@ -42,7 +42,7 @@ constraints combine with `unordered`. Callers thread the store:
 `store: &TypeStore` parameter, the canonical-image paths use `snapshot.store`,
 and artifact import (`reconstruct_structural_query_products`) uses the
 reconstructed graph's store. Tests in
-`phalcom-semantic/tests/semantic/incremental/fingerprints.rs`: allocation
+`telos-semantic/tests/semantic/incremental/fingerprints.rs`: allocation
 shift keeps callable/field product and input fingerprints equal; a changed
 parameter/field type changes them; generic-constraint order does not matter.
 
@@ -52,7 +52,7 @@ slot. That only happens for dangling ids (hand-built test signatures).
 Original finding, kept for reference:
 
 
-- **File / symbol:** `phalcom-semantic/src/db/fingerprint.rs`,
+- **File / symbol:** `telos-semantic/src/db/fingerprint.rs`,
   `hash_callable_semantic_signature` (`parameter.declared_type.hash`,
   `signature.declared_return.hash`) and `hash_field_semantic_signature`
   (`signature.declared_type.hash`). Both are reached from
@@ -223,7 +223,7 @@ Moving the key leaves the input equal. Changing the key expression or the
 projected key changes it. Reverting the root to `Debug` fails the test. The
 original audit notes follow.
 
-- **File / symbol:** `phalcom-semantic/src/db/query.rs`,
+- **File / symbol:** `telos-semantic/src/db/query.rs`,
   `signature_projection_input_fingerprint`, which runs
   `format!("{:?}", fact.checked.root)` and `format!("{:?}", fact.projection)`.
 - **Raw identity:** the TypeIds and value refs inside `CheckedStaticExpression`.
@@ -253,7 +253,7 @@ fails it (checked 2026-10-25). The original audit notes follow.
   It is reached from `hash_project_universe_input` and from `hash_linked_program`,
   which feeds linked-program and linked-interface fingerprints.
 - **Raw identity:** `ResolvedProjectId`. `ProjectUniverse::allocate_project_id`
-  (`phalcom-modules/src/project.rs`) returns `package_project_id(name, version)`
+  (`telos-modules/src/project.rs`) returns `package_project_id(name, version)`
   only when the caller forces it or the session opted in through
   `package_identity_ids`. Otherwise it returns the *next sequential id*.
   `load_synthetic_root` always allocates sequentially (`projects.len() + 1`).
@@ -267,7 +267,7 @@ fails it (checked 2026-10-25). The original audit notes follow.
   `DeclarationId`, `ModuleId` and `ImplId` hash in the tree inherits the same
   slot. (`persistent_project` is only a `bool`, and `ResolvedProject` stores no
   version, so this function has no stable identity to fall back on.) The real
-  repair is in `phalcom-modules`: package-identity numbering must be
+  repair is in `telos-modules`: package-identity numbering must be
   unconditional on every path that can reach a durable artifact. Concretely,
   make `allocate_project_id` default to `package_project_id`, and derive
   `load_synthetic_root`'s ID from `(name, "0.0.0-synthetic")` or an equivalent
@@ -318,7 +318,7 @@ turns that convention into a checked invariant.
   registration order, so package-numbered universes registered A,B and B,A
   fingerprinted differently. They now walk in id order. Package numbering alone
   was not sufficient for order independence.
-- Collateral: 10 `phalcom-core` tests fail with the guard in place and fail
+- Collateral: 10 `telos-core` tests fail with the guard in place and fail
   identically at base `6484aa416` (2 lib: `temporary_current_loaded_publication_allocation_census`,
   `retained_random_fixture_replacement_publishes_current_source`; 8 `core`:
   `numerics_modules_compile_and_run_as_one_public_client`, `mat_01_export_slots_populated`,
@@ -479,7 +479,7 @@ Static read at `25a8c9e9a`.
   `ParentMap` layer by layer, so the hash depends on layering as well as content.
   It currently has no caller. Do not persist it without flattening the order.
 - `hash_debug_without_source_ranges`: **resolved by removal.** `f3541cfdd`
-  replaced it with `hash_ast_structure` (`phalcom_ast::StructuralHash`, ranges
+  replaced it with `hash_ast_structure` (`telos_ast::StructuralHash`, ranges
   excluded), which settles the policy question in favour of structural hashing.
 
 **Remaining `Debug`-text hashes, all classified:**

@@ -3,7 +3,7 @@
 Full-stack verification of fibers / scheduling / futures / async-await at HEAD
 (`501967b` + working tree). Method: three read-only single-lens auditors (switch
 machinery, Future/await layer, scheduler surface) + main-thread empirical
-reproduction of every claimed defect under `target/debug/phalcom`. Nothing below
+reproduction of every claimed defect under `target/debug/telos`. Nothing below
 is recorded on an auditor's word alone; each defect has an observed repro and a
 control (`docs/errors/` method).
 

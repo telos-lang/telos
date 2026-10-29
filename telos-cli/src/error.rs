@@ -1,12 +1,12 @@
 //! Driver errors and the exit-status classes they map to.
 
-use phalcom_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext, render_plan_execution_error, render_telosc_artifact_error};
-use phalcom_core::error::PhError;
-use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
-use phalcom_core::modules::compile::ProgramCompileError;
-use phalcom_core::toolchain::{PlanExecutionError, PlanValidationError};
-use phalcom_diagnostics::{RenderConfig, ReportNote, Severity, format_diagnostic};
-use phalcom_semantic::DiagnosticDetail;
+use telos_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext, render_plan_execution_error, render_telosc_artifact_error};
+use telos_core::error::PhError;
+use telos_core::modules::canonical_artifact::TeloscArtifactError;
+use telos_core::modules::compile::ProgramCompileError;
+use telos_core::toolchain::{PlanExecutionError, PlanValidationError};
+use telos_diagnostics::{RenderConfig, ReportNote, Severity, format_diagnostic};
+use telos_semantic::DiagnosticDetail;
 use serde_json::json;
 use thiserror::Error;
 
@@ -186,21 +186,21 @@ impl From<PlanValidationError> for CliError {
 }
 
 fn telosc_exit_class(error: &TeloscArtifactError) -> ExitClass {
-    use phalcom_core::modules::package_image::PackageCompilerImageError;
+    use telos_core::modules::package_image::PackageCompilerImageError;
     match error {
         TeloscArtifactError::Io(_) => ExitClass::Io,
         TeloscArtifactError::GeneratedExecutableValidation(_) | TeloscArtifactError::VmBootstrap(_) => ExitClass::Internal,
         TeloscArtifactError::ProgramExecution(PhError::Compile(error)) => match error.diagnostic_class() {
-            phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::InternalCompiler => ExitClass::Internal,
-            phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::UserSource
-            | phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::UnsupportedLowering
-            | phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::RepresentationLimit => ExitClass::SourceCompilation,
+            telos_core::diagnostics::compiler::CompilerDiagnosticClass::InternalCompiler => ExitClass::Internal,
+            telos_core::diagnostics::compiler::CompilerDiagnosticClass::UserSource
+            | telos_core::diagnostics::compiler::CompilerDiagnosticClass::UnsupportedLowering
+            | telos_core::diagnostics::compiler::CompilerDiagnosticClass::RepresentationLimit => ExitClass::SourceCompilation,
         },
         TeloscArtifactError::ProgramCompilation(failure) => match failure.error.diagnostic_class() {
-            phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::InternalCompiler => ExitClass::Internal,
-            phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::UserSource
-            | phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::UnsupportedLowering
-            | phalcom_core::diagnostics::compiler::CompilerDiagnosticClass::RepresentationLimit => ExitClass::SourceCompilation,
+            telos_core::diagnostics::compiler::CompilerDiagnosticClass::InternalCompiler => ExitClass::Internal,
+            telos_core::diagnostics::compiler::CompilerDiagnosticClass::UserSource
+            | telos_core::diagnostics::compiler::CompilerDiagnosticClass::UnsupportedLowering
+            | telos_core::diagnostics::compiler::CompilerDiagnosticClass::RepresentationLimit => ExitClass::SourceCompilation,
         },
         TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(error)) => program_compile_exit_class(error),
         TeloscArtifactError::PackageCompilerImage(PackageCompilerImageError::Compile(error)) => program_compile_exit_class(error),
@@ -216,7 +216,7 @@ fn telosc_exit_class(error: &TeloscArtifactError) -> ExitClass {
 }
 
 fn plan_exit_class(error: &PlanExecutionError) -> ExitClass {
-    use phalcom_core::incremental::BuildError;
+    use telos_core::incremental::BuildError;
     match error {
         PlanExecutionError::ArtifactRead { .. } => ExitClass::Io,
         PlanExecutionError::Build(error) => telosc_exit_class(error),
@@ -236,7 +236,7 @@ fn plan_exit_class(error: &PlanExecutionError) -> ExitClass {
 fn program_compile_exit_class(error: &ProgramCompileError) -> ExitClass {
     match error {
         ProgramCompileError::Semantic(_) | ProgramCompileError::Parse(_) => ExitClass::SourceCompilation,
-        ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }) => ExitClass::SourceCompilation,
+        ProgramCompileError::ModuleLoad(telos_modules::ModuleLoadError::Parse { .. }) => ExitClass::SourceCompilation,
         ProgramCompileError::Link(_) | ProgramCompileError::Interface(_) | ProgramCompileError::Resolution(_) | ProgramCompileError::Project(_) => {
             ExitClass::Artifact
         }

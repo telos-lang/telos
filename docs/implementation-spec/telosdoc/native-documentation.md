@@ -18,9 +18,9 @@ The repository already captures native documentation.
 Relevant current surfaces include:
 
 ```text
-phalcom-native-decl / native declaration pipeline
-phalcom-semantic/src/core_surface/presentation.rs
-phalcom-semantic/src/editor.rs
+telos-native-decl / native declaration pipeline
+telos-semantic/src/core_surface/presentation.rs
+telos-semantic/src/editor.rs
 ```
 
 Current presentation records include fields such as:

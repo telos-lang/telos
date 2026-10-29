@@ -9,7 +9,7 @@ status: COMPLETE_FOR_PLANNING
 completion: NOT_STARTED
 verification: REPOSITORY_GROUNDED
 prepared: 2026-09-21
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: 5b63ade8073d13d6b528af4774181665c30cbd47
 planning_revision_subject: "fix(core): restore standalone semantic universe"
@@ -58,7 +58,7 @@ without yet implementing the compiler representation, parser changes, normalizer
 The analysis is grounded against the current repository state:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   5b63ade8073d13d6b528af4774181665c30cbd47
 commit:     fix(core): restore standalone semantic universe
@@ -84,7 +84,7 @@ The governing principle is:
 
 The desired language examples are deceptively compact:
 
-```phalcom
+```telos
 (Int, String)::Positionals
 (Int, String, name: Symbol)::Labeled
 
@@ -134,7 +134,7 @@ P1 should close the following central decisions:
 6. `:` should be understood as generic-parameter/domain classification in binder contexts, with kind classification as one domain case.
 7. `Option` in `Map<Option>` is a type form of kind `Type -> Type`, not a proper type.
 8. `Map<F>` accepts any well-formed type form of kind `Type -> Type`, not only nominal declarations.
-9. Phalcom needs a general semantic category of **type member**.
+9. Telos needs a general semantic category of **type member**.
 10. LANG007 requires parameterized **domain-native** type members, but does not require generic associated types for traits in the first release.
 11. Type members must have explicit result domains; results are not restricted to `Type`.
 12. Projections must have domain-neutral identity and may remain symbolic.
@@ -465,7 +465,7 @@ rather than assuming all empty products have one static type identity.
 
 The authoritative VM product specification says:
 
-```phalcom
+```telos
 #{}
 ```
 
@@ -603,7 +603,7 @@ The exact term:
 
 used in:
 
-```phalcom
+```telos
 T::At<0>
 ```
 
@@ -611,7 +611,7 @@ is a compile-time constant term whose value type is `Int`.
 
 It is not required to be a singleton type named `0`.
 
-If Phalcom later gains singleton literal types, expected argument domain disambiguates:
+If Telos later gains singleton literal types, expected argument domain disambiguates:
 
 ```text
 expected Const(Int)
@@ -636,7 +636,7 @@ The semantic parameter domain should be:
 
 Examples:
 
-```phalcom
+```telos
 T: Type
 ```
 
@@ -646,7 +646,7 @@ means:
 Domain(T) = Kind(Type)
 ```
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
@@ -656,7 +656,7 @@ means:
 Domain(F) = Kind(Type -> Type)
 ```
 
-```phalcom
+```telos
 P: TypePack
 ```
 
@@ -666,7 +666,7 @@ means:
 Domain(P) = Kind(TypePack)
 ```
 
-```phalcom
+```telos
 I: Int
 ```
 
@@ -690,7 +690,7 @@ P1 should refine the rule to:
 
 Thus:
 
-```phalcom
+```telos
 T: Type
 P: TypePack
 F: Type -> Type
@@ -719,13 +719,13 @@ This does **not** make trait-bound shorthand legal.
 
 For example:
 
-```phalcom
+```telos
 T: Printable
 ```
 
 must not become an alternate spelling for:
 
-```phalcom
+```telos
 T |= Printable
 ```
 
@@ -749,7 +749,7 @@ where
 
 Therefore:
 
-```phalcom
+```telos
 type At<I: Int>: Type
 ```
 
@@ -757,7 +757,7 @@ is canonical.
 
 P1 does not need to require:
 
-```phalcom
+```telos
 type At<I>: Type
     where I: Int
 ```
@@ -766,7 +766,7 @@ for const-domain declaration.
 
 Existing:
 
-```phalcom
+```telos
 where F: Type -> Type
 ```
 
@@ -993,7 +993,7 @@ The labeled suffix preserves declaration/source structural order.
 
 ## 13.1 Concrete example
 
-```phalcom
+```telos
 (Int, String, name: Symbol, enabled: Bool)
 ```
 
@@ -1051,19 +1051,19 @@ Important:
 
 Therefore:
 
-```phalcom
+```telos
 ()::Map<Option>
 ```
 
 should reduce to:
 
-```phalcom
+```telos
 ()
 ```
 
 and:
 
-```phalcom
+```telos
 ()::Positionals
 ```
 
@@ -1071,7 +1071,7 @@ should be the empty `TypePack`.
 
 Likewise:
 
-```phalcom
+```telos
 ()::Labeled
 ```
 
@@ -1079,7 +1079,7 @@ should be the empty `LabeledTypePack`.
 
 An index:
 
-```phalcom
+```telos
 ()[0]
 ```
 
@@ -1115,7 +1115,7 @@ R : RecordRow
 
 For positive records:
 
-```phalcom
+```telos
 #{name: String, age: Int}
 ```
 
@@ -1137,7 +1137,7 @@ as a structural Record type.
 
 Current authoritative VM semantics say:
 
-```phalcom
+```telos
 #{}
 ```
 
@@ -1171,7 +1171,7 @@ This distinction avoids forcing current semantic `TypeData::Record(empty_row)` t
 
 It also gives clear Map semantics:
 
-```phalcom
+```telos
 #{}::Map<Option>
     ==
 #{}
@@ -1179,7 +1179,7 @@ It also gives clear Map semantics:
 
 as a static Record type transformation, even though the runtime value representation of either empty record may be Unit.
 
-This is a strong example of Phalcom’s broader rule:
+This is a strong example of Telos’s broader rule:
 
 ```text
 static type identity
@@ -1212,7 +1212,7 @@ Option<Int>
 
 Therefore:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
@@ -1233,9 +1233,9 @@ other canonical higher-kinded form
 
 It should **not** special-case `Option`.
 
-If Phalcom supports a source type lambda such as:
+If Telos supports a source type lambda such as:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
@@ -1301,7 +1301,7 @@ P1 should preserve that rule.
 
 Therefore:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
@@ -1329,7 +1329,7 @@ through compiler-defined semantics.
 
 If source declarations such as:
 
-```phalcom
+```telos
 native class Tuple {
     native type Map<F: Type -> Type>: Type
 }
@@ -1355,7 +1355,7 @@ P1 should **not** broaden LANG007 unnecessarily into generic associated types.
 
 The existing associated-type system currently specifies trait-owned proper-type requirements such as:
 
-```phalcom
+```telos
 trait Iterator {
     type Item
 }
@@ -1363,14 +1363,14 @@ trait Iterator {
 
 LANG007 requires parameterized type members for domain-native operations:
 
-```phalcom
+```telos
 type Map<F: Type -> Type>: Type
 type At<I: Int>: Type
 ```
 
 It does **not** require:
 
-```phalcom
+```telos
 trait Indexed {
     type At<I: Int>
 }
@@ -1476,7 +1476,7 @@ A well-formed projection may be irreducible in the current context.
 
 Examples:
 
-```phalcom
+```telos
 T::At<I>
 P::Map<F>
 R::Map<F>
@@ -1529,24 +1529,24 @@ Enough information exists to prove that the operation violates its contract.
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::At<1>
     Reduced -> String
 ```
 
-```phalcom
+```telos
 T::At<I>
     Stuck
 ```
 
 when `T` is known to support `At`, but shape/index is not concrete.
 
-```phalcom
+```telos
 (Int, String)::At<100>
     Invalid
 ```
 
-```phalcom
+```telos
 (Int, String)::Map<Int>
     Invalid
 ```
@@ -1586,7 +1586,7 @@ Recommended rules:
 
 Example:
 
-```phalcom
+```telos
 T::Map<Option>
 ```
 
@@ -1600,7 +1600,7 @@ is known should not succeed automatically.
 
 By contrast:
 
-```phalcom
+```telos
 P::Map<Option>
 ```
 
@@ -1627,7 +1627,7 @@ Trait Transform has associated type Map
 
 The written spelling:
 
-```phalcom
+```telos
 T::Map
 ```
 
@@ -1679,25 +1679,25 @@ There are two coherent surfaces.
 
 ## Option A — named declaration, subscript sugar
 
-```phalcom
+```telos
 native type At<I: Int>: Type
 ```
 
 and:
 
-```phalcom
+```telos
 T[I]
 ```
 
 desugars to:
 
-```phalcom
+```telos
 T::At<I>
 ```
 
 ## Option B — subscript-shaped declaration with canonical named alias
 
-```phalcom
+```telos
 native type [I: Int]: Type
 ```
 
@@ -1709,13 +1709,13 @@ At
 
 so users may write:
 
-```phalcom
+```telos
 T::At<I>
 ```
 
 ### Recommendation
 
-Prefer **Option B** for the structural Tuple domain if Phalcom wants value-level/type-level operation-shape unification.
+Prefer **Option B** for the structural Tuple domain if Telos wants value-level/type-level operation-shape unification.
 
 Rationale:
 
@@ -1778,7 +1778,7 @@ valid iff:
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::At<0>   == Int
 (Int, String)::At<1>   == String
 (Int, String)::At<-1>  == String
@@ -1787,7 +1787,7 @@ Examples:
 
 invalid:
 
-```phalcom
+```telos
 (Int, String)::At<2>
 (Int, String)::At<-3>
 ```
@@ -1800,7 +1800,7 @@ This aligns static type indexing with runtime Tuple integer indexing.
 
 For:
 
-```phalcom
+```telos
 (Int, String, name: Symbol, enabled: Bool)
 ```
 
@@ -1859,7 +1859,7 @@ TypePack
 
 Examples:
 
-```phalcom
+```telos
 (Int, String, name: Symbol)::Positionals
 ```
 
@@ -1871,7 +1871,7 @@ reduces to:
 
 and:
 
-```phalcom
+```telos
 ()::Positionals
 ```
 
@@ -1901,7 +1901,7 @@ LabeledTypePack
 
 Example:
 
-```phalcom
+```telos
 (Int, String, name: Symbol, enabled: Bool)::Labeled
 ```
 
@@ -1915,7 +1915,7 @@ Order is preserved.
 
 For:
 
-```phalcom
+```telos
 ()::Labeled
 ```
 
@@ -2018,25 +2018,25 @@ Tuple(
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
 reduces to:
 
-```phalcom
+```telos
 (Option<Int>, Option<String>)
 ```
 
 and:
 
-```phalcom
+```telos
 (Int, name: String)::Map<Option>
 ```
 
 reduces to:
 
-```phalcom
+```telos
 (Option<Int>, name: Option<String>)
 ```
 
@@ -2066,19 +2066,19 @@ This is an important semantic law.
 
 Example:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>::At<1>
 ```
 
 and:
 
-```phalcom
+```telos
 Option<(Int, String)::At<1>>
 ```
 
 both reduce to:
 
-```phalcom
+```telos
 Option<String>
 ```
 
@@ -2096,13 +2096,13 @@ Because:
 
 and the zero product has no payload positions:
 
-```phalcom
+```telos
 ()::Map<F>
 ```
 
 must reduce to:
 
-```phalcom
+```telos
 ()
 ```
 
@@ -2210,13 +2210,13 @@ Record(MapRow(R, F))
 
 Example:
 
-```phalcom
+```telos
 #{name: String, age: Int}::Map<Option>
 ```
 
 reduces to:
 
-```phalcom
+```telos
 #{name: Option<String>, age: Option<Int>}
 ```
 
@@ -2234,13 +2234,13 @@ TypeOf(#{}) = Record({})
 
 define:
 
-```phalcom
+```telos
 #{}::Map<F>
 ```
 
 as:
 
-```phalcom
+```telos
 #{}
 ```
 
@@ -2293,7 +2293,7 @@ The meaning of “shape” respects each domain’s identity rules.
 
 Generic code requires:
 
-```phalcom
+```telos
 P::Map<Option>
 ```
 
@@ -2307,7 +2307,7 @@ before P is concrete.
 
 Likewise:
 
-```phalcom
+```telos
 R::Map<Option>
 ```
 
@@ -2431,7 +2431,7 @@ P1 should explicitly say:
 
 P1 needs only a minimal const-term language for:
 
-```phalcom
+```telos
 At<0>
 At<-1>
 At<I>
@@ -2461,7 +2461,7 @@ P1 should explicitly reject arbitrary runtime expressions as type-member const a
 
 Example:
 
-```phalcom
+```telos
 let i = computeIndex()
 type X = T::At<i> // invalid unless i is a compile-time term under a future const system
 ```
@@ -2480,7 +2480,7 @@ LabeledTypePack argument
 Const argument
 ```
 
-but P1 should not automatically require every generic declaration in Phalcom to accept every domain immediately.
+but P1 should not automatically require every generic declaration in Telos to accept every domain immediately.
 
 Recommended scope:
 
@@ -2488,14 +2488,14 @@ Recommended scope:
 
 Required:
 
-```phalcom
+```telos
 T::At<1>
 T::Map<Option>
 ```
 
 Not required by P1:
 
-```phalcom
+```telos
 class Matrix<T, N: Int>
 trait Sized<N: Int>
 enum Vector<T, N: Int>
@@ -2519,7 +2519,7 @@ parameterized domain-native type member
 
 Not required now:
 
-```phalcom
+```telos
 trait X {
     type Family<T>
 }
@@ -2527,7 +2527,7 @@ trait X {
 
 or:
 
-```phalcom
+```telos
 trait Indexed {
     type At<I: Int>
 }
@@ -2547,19 +2547,19 @@ Recommended initial rule:
 
 Therefore:
 
-```phalcom
+```telos
 ((Int, String) | (Bool, Symbol))::At<0>
 ```
 
 does not automatically become:
 
-```phalcom
+```telos
 Int | Bool
 ```
 
 and:
 
-```phalcom
+```telos
 (#{a: Int} | #{a: String})::Map<Option>
 ```
 
@@ -2608,7 +2608,7 @@ They should not fall back to runtime dispatch merely because the subject is `Dyn
 
 P1 should generalize `native` semantically to:
 
-> The declaration’s implementation is supplied by the host Phalcom implementation through the mechanism appropriate to that declaration category.
+> The declaration’s implementation is supplied by the host Telos implementation through the mechanism appropriate to that declaration category.
 
 Thus:
 
@@ -2696,7 +2696,7 @@ P1 should preserve this.
 
 Therefore LANG007 must not imply:
 
-```phalcom
+```telos
 impl (Int, String) {
     type Foo = ...
 }
@@ -2704,7 +2704,7 @@ impl (Int, String) {
 
 or:
 
-```phalcom
+```telos
 impl #{name: String} {
     ...
 }
@@ -2736,7 +2736,7 @@ They do not automatically become runtime values/classes.
 
 Therefore P1 does **not** imply:
 
-```phalcom
+```telos
 TypePack.new(...)
 RecordRow.class
 somePack.is(TypePack)
@@ -2750,9 +2750,9 @@ This prevents value/type-level unification from being misinterpreted as “every
 
 ---
 
-# 59. Phalcom Type-Level / Value-Level Unification Constraint
+# 59. Telos Type-Level / Value-Level Unification Constraint
 
-Phalcom’s design goal of type/value conceptual unification should be interpreted carefully.
+Telos’s design goal of type/value conceptual unification should be interpreted carefully.
 
 P1 should support coherent surface analogies:
 
@@ -2798,11 +2798,11 @@ in the specification for definitional/canonical semantic identity or reduction e
 
 Use source:
 
-```phalcom
+```telos
 ==
 ```
 
-only when discussing Phalcom’s type-equivalence constraint syntax.
+only when discussing Telos’s type-equivalence constraint syntax.
 
 Thus:
 
@@ -2814,7 +2814,7 @@ means same semantic operation.
 
 A source constraint might later be:
 
-```phalcom
+```telos
 where T[I] == String
 ```
 
@@ -3275,7 +3275,7 @@ P1 should define error classes semantically even though exact diagnostic codes a
 
 Example:
 
-```phalcom
+```telos
 (Int, String)::Map<Int>
 ```
 
@@ -3295,7 +3295,7 @@ Type
 
 Example:
 
-```phalcom
+```telos
 T::At<runtimeIndex>
 ```
 
@@ -3309,7 +3309,7 @@ type-member const argument is not compile-time
 
 Example:
 
-```phalcom
+```telos
 T::At<"1">
 ```
 
@@ -3323,7 +3323,7 @@ Const(Int)
 
 ## 65.4 Concrete bounds error
 
-```phalcom
+```telos
 (Int, String)::At<2>
 ```
 
@@ -3331,7 +3331,7 @@ is invalid, not stuck.
 
 ## 65.5 Member unavailable for domain
 
-```phalcom
+```telos
 T::Map<Option>
 ```
 
@@ -3696,7 +3696,7 @@ P1 should preserve the user-facing coherence that motivated LANG007.
 
 The following should feel like one language model:
 
-```phalcom
+```telos
 (Int, String)[1]
 (Int, String)::At<1>
 
@@ -3911,7 +3911,7 @@ P1 completion is **semantic closure**, not feature implementation.
 If the recommendations in this analysis are ratified, P1 should hand P2 the following concise contract.
 
 ```text
-1. Phalcom type-level domains include:
+1. Telos type-level domains include:
        Type
        RecordRow
        TypePack
@@ -3938,7 +3938,7 @@ If the recommendations in this analysis are ratified, P1 should hand P2 the foll
 8. Record(R) is a proper structural type.
    Empty Record may use Unit runtime representation without losing static Record identity.
 
-9. Phalcom has general type members.
+9. Telos has general type members.
    LANG007 requires parameterized domain-native members.
    Existing trait associated types need not become GATs.
 
@@ -4003,20 +4003,20 @@ docs/specs/vm/values-and-objects.md
 ## Current semantic implementation
 
 ```text
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-type-meta/src/type_node.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/projection.rs
+telos-type-meta/src/type_node.rs
 ```
 
 ## Current Universe/runtime surfaces
 
 ```text
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/record.ph
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/record.telos
 ```
 
 ## Workflow / planning exemplars

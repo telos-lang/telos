@@ -21,15 +21,15 @@ rendering, and coherent Int/Float Map/Set keys.
 
 ## Write set
 
-- `phalcom-core/src/primitive/{float.rs,int.rs,mod.rs}` and `core/core.ph` derivable Int methods.
-- `phalcom-core/src/value/{mod.rs,render.rs}`: equality/hash/render.
-- `phalcom-core/src/primitive/{map.rs,set.rs,mod.rs}`: key equivalence and `send_hash` contract.
+- `telos-core/src/primitive/{float.rs,int.rs,mod.rs}` and `core/core.telos` derivable Int methods.
+- `telos-core/src/value/{mod.rs,render.rs}`: equality/hash/render.
+- `telos-core/src/primitive/{map.rs,set.rs,mod.rs}`: key equivalence and `send_hash` contract.
 - constructor and numeric-text helpers plus protocol/key/text tests.
 
 ## Steps
 
 1. Install ten Float-native bindings from the protocol; implement Int identities/predicates in
-   `core.ph`. Narrow finite Float directly to BigInt then normalize; reject NaN/infinity.
+   `core.telos`. Narrow finite Float directly to BigInt then normalize; reject NaN/infinity.
 2. Implement IEEE binary64 arithmetic and comparisons. Keep public NaN unordered. Add a distinct
    internal numeric-key comparator/canonical hash so NaN lookup works in Map/Set without changing
    `==`.

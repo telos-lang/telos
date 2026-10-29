@@ -44,7 +44,7 @@ This walkthrough documents the full execution of `LANG005.C6.P5` (Parts I, II, a
   - Verified public `Iterator`/`Iterable` identities denote canonical traits.
 - **T15 (Tooling & Documentation Stabilization)**:
   - Updated LSP hover documentation for `for`, `continue`, and `while` keywords.
-  - Updated language specs and `.agents/skills/language-design/phalcom/overlay.md`.
+  - Updated language specs and `.agents/skills/language-design/telos/overlay.md`.
   - Clean pre-G5 and final production source census (0 legacy cursor consumers).
 
 ## Focused Verification Summary
@@ -56,8 +56,8 @@ This walkthrough documents the full execution of `LANG005.C6.P5` (Parts I, II, a
 | `language::iteration` | 13 passed | All 13 core runtime & language tests green |
 | `language::derived_conformance` | 11 passed | Core derived iterator/iterable tests |
 | `core_outgoing_packs` & completion | 28 passed | Positional expansion test suite |
-| `phalcom-lsp` | 84 passed | LSP hover, completions, navigation, and diagnostics |
-| Affected crate checks | passed | `phalcom-semantic`, `phalcom-core`, `phalcom-modules`, `phalcom-native-meta` |
+| `telos-lsp` | 84 passed | LSP hover, completions, navigation, and diagnostics |
+| Affected crate checks | passed | `telos-semantic`, `telos-core`, `telos-modules`, `telos-native-meta` |
 | Census | 0 matches | Zero legacy cursor methods or compiler fallbacks in production code |
 | `git diff --check` | passed | No whitespace or merge conflicts |
 

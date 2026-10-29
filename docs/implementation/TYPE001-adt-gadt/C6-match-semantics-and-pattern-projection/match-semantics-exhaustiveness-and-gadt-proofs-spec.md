@@ -3,7 +3,7 @@
 
 **Status:** Technical specification / semantic architecture contract  
 **Series:** ADT/GADT + Associated Lookup, Part 5.1 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified repository branch:** `feat/adts`  
 **Verified repository commit:** `c184fb85212d8555f49821a01d81864b3a161cfa`  
 **Commit subject:** `test: add ADT associated-family conformance suite`  
@@ -48,13 +48,13 @@ Part 05.1 establishes the language and semantic truth of elimination. Part 05.2 
 
 The central language rule is:
 
-> Every accepted Phalcom `match` expression is statically proven total.
+> Every accepted Telos `match` expression is statically proven total.
 
 A `match` has no ordinary runtime fallthrough and no user-level `MatchError`. The semantic analyzer proves that every reachable value in the scrutinee domain is covered. Closed ADTs and GADTs are analyzed through exact constructor space. Union types, including unions written through transparent type aliases, participate directly in coverage. Open or otherwise unprovable domains require an irrefutable `_` arm unless supported structural reasoning proves the domain empty.
 
-Pattern syntax reuses Phalcom's selector/family model rather than inventing a second variant naming system:
+Pattern syntax reuses Telos's selector/family model rather than inventing a second variant naming system:
 
-```phalcom
+```telos
 Animal::Dog                  // exact singleton/getter variant
 Animal::Dog()                // exact nullary constructor variant
 Animal::Dog(x)               // exact callable selector
@@ -66,7 +66,7 @@ Animal::Dog*                 // whole Dog variant family
 
 The same forms may use contextual owner shorthand when the expected pattern domain determines a unique owner:
 
-```phalcom
+```telos
 match animal {
     Dog(name) => ...
     Cat* => ...
@@ -75,7 +75,7 @@ match animal {
 
 `_` is a first-class recursive wildcard pattern. It matches every value admitted at its pattern position and binds nothing. It is not special-cased only as a final fallback:
 
-```phalcom
+```telos
 Result::Error(_, reason: _)
 Some(Ok(_))
 _ => fallback()
@@ -83,7 +83,7 @@ _ => fallback()
 
 Or-patterns are supported:
 
-```phalcom
+```telos
 Result::Ok(x) | Result::Cached(x) => use(x)
 ```
 
@@ -207,7 +207,7 @@ The branch is one commit beyond the Part-04 runtime implementation baseline and 
 
 ## 4.1 Front-end state
 
-Current `phalcom-ast` facts:
+Current `telos-ast` facts:
 
 - `Token` contains `Enum` and `Underscore`.
 - `Token` does not contain `Match`.
@@ -218,7 +218,7 @@ Current `phalcom-ast` facts:
 - `Pattern` has no dedicated wildcard variant.
 - current `Pattern::Variant` is legacy string-constructor + positional-argument syntax.
 
-The AST already imports `Selector`, `SelectorPattern`, and `SelectorKindPattern`, and `phalcom-common/src/selector.rs` already implements structural selector-pattern matching with prefix, suffix, and one `...` gap.
+The AST already imports `Selector`, `SelectorPattern`, and `SelectorKindPattern`, and `telos-common/src/selector.rs` already implements structural selector-pattern matching with prefix, suffix, and one `...` gap.
 
 ## 4.2 Selector-pattern state
 
@@ -302,7 +302,7 @@ Part 05.1 introduces a formal reusable semantic pattern analyzer. Part 05.2 migr
 
 ## 4.6 Current compiler pattern state
 
-`phalcom-core/src/compiler/lib/patterns.rs` already has a useful test-then-commit architecture, but ADT variant matching is legacy:
+`telos-core/src/compiler/lib/patterns.rs` already has a useful test-then-commit architecture, but ADT variant matching is legacy:
 
 ```text
 Some -> isSome
@@ -319,7 +319,7 @@ Part 05.1 does not edit this execution path. Part 05.2 replaces it using the sem
 
 The canonical surface is:
 
-```phalcom
+```telos
 match scrutinee {
     pattern => expression
     pattern => {
@@ -331,7 +331,7 @@ match scrutinee {
 
 Example:
 
-```phalcom
+```telos
 const value = match result {
     Result::Ok(x) => x
     Result::Error(_, reason: message) => {
@@ -495,7 +495,7 @@ Exact field names may follow repository conventions, but the information content
 
 `_` is a first-class recursive wildcard:
 
-```phalcom
+```telos
 _
 ```
 
@@ -510,7 +510,7 @@ requires no payload projection when the entire corresponding payload is ignored
 
 Examples:
 
-```phalcom
+```telos
 match result {
     Result::Ok(_) => success()
     Result::Error(_, reason: _) => failure()
@@ -519,7 +519,7 @@ match result {
 
 and:
 
-```phalcom
+```telos
 match dynamicValue {
     Known::Case(_) => known()
     _ => fallback()
@@ -536,7 +536,7 @@ Exact variant patterns mirror exact variant selector identity.
 
 Given:
 
-```phalcom
+```telos
 enum Animal {
     @variant Dog
     @variant Dog()
@@ -547,7 +547,7 @@ enum Animal {
 
 these denote different exact `VariantId`s:
 
-```phalcom
+```telos
 Animal::Dog
 Animal::Dog()
 Animal::Dog(name)
@@ -574,7 +574,7 @@ Exact match syntax is resolved against `EnumSemanticTable` / associated family i
 
 The already-ratified distinction is preserved exactly:
 
-```phalcom
+```telos
 Animal::Dog      // singleton getter-shaped variant
 Animal::Dog()    // explicit zero-argument constructor variant
 ```
@@ -589,7 +589,7 @@ Matching one never matches the other.
 
 Variant payload patterns mirror constructor selector labels:
 
-```phalcom
+```telos
 Result::Error(error, reason: message)
 Result::Error(_, reason: _)
 ```
@@ -608,20 +608,20 @@ An exact callable variant pattern without `...` must represent every selector fi
 
 Given:
 
-```phalcom
+```telos
 @variant Error(_ error: Error, reason message: String)
 ```
 
 valid:
 
-```phalcom
+```telos
 Result::Error(error, reason: message)
 Result::Error(_, reason: _)
 ```
 
 invalid:
 
-```phalcom
+```telos
 Result::Error(error)
 ```
 
@@ -635,7 +635,7 @@ The `...` selector-gap syntax intentionally changes this rule and is defined sep
 
 A `...` inside a callable variant pattern denotes a selector-shape gap:
 
-```phalcom
+```telos
 Animal::Dog(...)
 Animal::Dog(x, ...)
 Animal::Dog(..., named: y)
@@ -646,7 +646,7 @@ The gap consumes zero or more selector slots.
 
 For:
 
-```phalcom
+```telos
 Animal::Dog(x, ..., named: y)
 ```
 
@@ -672,7 +672,7 @@ all gap-consumed payload fields -> ignored
 
 Only one `...` gap is permitted in a selector pattern, matching the existing `SelectorPattern` invariant.
 
-The existing `phalcom-common::selector::SelectorPattern` must be the authority for selector compatibility. Match analysis may wrap it with pattern-child metadata but must not implement a second slot-shape matcher.
+The existing `telos-common::selector::SelectorPattern` must be the authority for selector compatibility. Match analysis may wrap it with pattern-child metadata but must not implement a second slot-shape matcher.
 
 ---
 
@@ -689,7 +689,7 @@ Dog(named:)
 
 this pattern:
 
-```phalcom
+```telos
 Animal::Dog(...)
 ```
 
@@ -717,7 +717,7 @@ The gap may consume zero slots, therefore the nullary callable `Dog()` participa
 
 The whole family uses match-specific compact syntax:
 
-```phalcom
+```telos
 Animal::Dog*
 ```
 
@@ -751,7 +751,7 @@ Dog(...)   ⊂ Dog*
 
 Canonical explicit syntax includes the owner:
 
-```phalcom
+```telos
 Option::Some(x)
 Option::None
 Animal::Dog(...)
@@ -760,7 +760,7 @@ Animal::Dog*
 
 Contextual shorthand is supported when the expected pattern domain determines a unique semantic owner/family:
 
-```phalcom
+```telos
 match option {
     Some(x) => ...
     None => ...
@@ -769,7 +769,7 @@ match option {
 
 and recursively:
 
-```phalcom
+```telos
 match value {
     Some(Ok(x)) => ...
     Some(Error(_, reason: message)) => ...
@@ -803,7 +803,7 @@ At an arm root, `_` is the canonical irrefutable fallback. A failed contextual s
 
 Patterns are recursive and nested matching is required in Part 05.1:
 
-```phalcom
+```telos
 match value {
     Some(Ok(x)) => x
     Some(Error(_, reason: message)) => recover(message)
@@ -823,13 +823,13 @@ This is required for GADTs and contextual shorthand: the child expected domain m
 
 Or-pattern syntax is:
 
-```phalcom
+```telos
 A | B
 ```
 
 Examples:
 
-```phalcom
+```telos
 Color::Red | Color::Green => warm()
 Result::Ok(x) | Result::Cached(x) => use(x)
 Some(Ok(x) | Cached(x)) => use(x)
@@ -845,7 +845,7 @@ Coverage(A | B) = Coverage(A) ∪ Coverage(B)
 
 Usefulness must also be checked between alternatives. These are errors:
 
-```phalcom
+```telos
 Color::Red | Color::Red => ...
 Animal::Dog* | Animal::Dog() => ...
 ```
@@ -860,19 +860,19 @@ All successful alternatives must introduce the same binding names.
 
 Valid:
 
-```phalcom
+```telos
 Result::Ok(x) | Result::Cached(x) => use(x)
 ```
 
 Valid:
 
-```phalcom
+```telos
 Result::Ok(_) | Result::Error(_) => ...
 ```
 
 Invalid:
 
-```phalcom
+```telos
 Result::Ok(x) | Result::Error(e) => ...
 ```
 
@@ -880,7 +880,7 @@ The shared branch would not have one definite binding environment.
 
 Binding types are joined rather than required to be identical:
 
-```phalcom
+```telos
 Foo::IntValue(x) | Foo::StringValue(x) => {
     // x: Int | String
 }
@@ -894,7 +894,7 @@ The type join uses existing `TypeKnowledge` / union normalization rules.
 
 A single alternative may not bind the same name more than once:
 
-```phalcom
+```telos
 Pair::Pair(x, x) // invalid
 ```
 
@@ -904,7 +904,7 @@ The user must spell distinct names and compare explicitly in branch code if desi
 
 Across or-pattern alternatives, the same name is expected and required when it represents the shared branch binding:
 
-```phalcom
+```telos
 A(x) | B(x) // valid
 ```
 
@@ -914,7 +914,7 @@ A(x) | B(x) // valid
 
 Part 05.1 does not parse or analyze guards such as:
 
-```phalcom
+```telos
 Some(x) if x > 0 => ...
 ```
 
@@ -1057,7 +1057,7 @@ pub struct ResolvedFieldPattern {
 
 For an explicit exact selector:
 
-```phalcom
+```telos
 Animal::Dog(x)
 ```
 
@@ -1065,7 +1065,7 @@ resolution should produce at most one exact variant declaration before GADT reac
 
 For a selector pattern:
 
-```phalcom
+```telos
 Animal::Dog(x, ..., named: y)
 ```
 
@@ -1085,7 +1085,7 @@ resolve owner
 
 For whole family:
 
-```phalcom
+```telos
 Animal::Dog*
 ```
 
@@ -1099,7 +1099,7 @@ Part 05.1 requires an internal value-space representation richer than ordinary t
 
 Reason:
 
-```phalcom
+```telos
 Some(Ok(_))
 ```
 
@@ -1187,7 +1187,7 @@ A remaining `Opaque` space requires `_` for totality unless a supported analyzer
 
 Given:
 
-```phalcom
+```telos
 type State =
       Connection::Disconnected
     | Connection::Connecting
@@ -1196,13 +1196,13 @@ type State =
 
 and:
 
-```phalcom
+```telos
 const state: State = ...
 ```
 
 this may be exhaustive:
 
-```phalcom
+```telos
 match state {
     Connection::Disconnected => ...
     Connection::Connecting => ...
@@ -1214,7 +1214,7 @@ Even if the enclosing `Connection` enum contains additional variants, they are o
 
 Conversely:
 
-```phalcom
+```telos
 type Things = Dog | Cat
 ```
 
@@ -1226,13 +1226,13 @@ does not declare that an `Animal` variable can only contain `Dog` or `Cat`. Clos
 
 Given:
 
-```phalcom
+```telos
 type Value = Option<Int> | Object
 ```
 
 matching:
 
-```phalcom
+```telos
 match value {
     Option::Some(x) => ...
     Option::None => ...
@@ -1243,7 +1243,7 @@ is not exhaustive because the `Object` component remains.
 
 This is exhaustive:
 
-```phalcom
+```telos
 match value {
     Option::Some(x) => ...
     Option::None => ...
@@ -1261,7 +1261,7 @@ This is a hard soundness requirement.
 
 Given:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1270,7 +1270,7 @@ enum Expr<T> {
 
 For:
 
-```phalcom
+```telos
 fn eval<T>(_ e: Expr<T>) -> T {
     match e {
         Expr::Int(x) => ...
@@ -1291,7 +1291,7 @@ before introducing case evidence is incorrect.
 
 For:
 
-```phalcom
+```telos
 const e: Expr<Int> = ...
 ```
 
@@ -1358,7 +1358,7 @@ If the scrutinee is a stable source binding, its branch flow fact should narrow 
 
 For an arbitrary expression:
 
-```phalcom
+```telos
 match compute() {
     Some(x) => ...
     None => ...
@@ -1373,7 +1373,7 @@ there is no source binding to refine, but the match analyzer still owns an inter
 
 A family/selector pattern may cover multiple exact variants:
 
-```phalcom
+```telos
 Animal::Dog(x, ...)
 ```
 
@@ -1398,7 +1398,7 @@ A branch that can be reached through several alternatives receives only proof fa
 
 Example:
 
-```phalcom
+```telos
 Expr::Int(x) | Expr::Bool(x) => ...
 ```
 
@@ -1520,7 +1520,7 @@ The pattern denotes no values compatible with the scrutinee even before previous
 
 Example:
 
-```phalcom
+```telos
 const e: Expr<Int> = ...
 match e {
     Expr::Bool(x) => ... // specialization contradiction
@@ -1534,7 +1534,7 @@ The pattern can denote values of the scrutinee type, but every such value has al
 
 Example:
 
-```phalcom
+```telos
 match animal {
     Animal::Dog* => ...
     Animal::Dog(name) => ... // already covered
@@ -1560,7 +1560,7 @@ If the checker cannot prove the final residual empty, it emits a non-exhaustive 
 
 For an opaque/open space:
 
-```phalcom
+```telos
 match object {
     Known::Case(x) => ...
     _ => ...
@@ -1699,7 +1699,7 @@ A later arm is analyzed under failure knowledge from earlier arms.
 
 For:
 
-```phalcom
+```telos
 match option {
     Some(x) => ...
     None => ...
@@ -1710,7 +1710,7 @@ the second arm's reachable domain is already the residual `None` space.
 
 For nested patterns:
 
-```phalcom
+```telos
 match value {
     Some(Ok(x)) => ...
     Some(Error(e)) => ...
@@ -1916,34 +1916,34 @@ without any name lookup.
 
 The following must parse in Part 05.1:
 
-```phalcom
+```telos
 match x {
     _ => fallback()
 }
 ```
 
-```phalcom
+```telos
 match option {
     Option::Some(x) => x
     Option::None => 0
 }
 ```
 
-```phalcom
+```telos
 match option {
     Some(x) => x
     None => 0
 }
 ```
 
-```phalcom
+```telos
 match result {
     Result::Error(_, reason: message) => message
     _ => "ok"
 }
 ```
 
-```phalcom
+```telos
 match animal {
     Animal::Dog* => dog()
     Animal::Cat(...) => cat()
@@ -1951,14 +1951,14 @@ match animal {
 }
 ```
 
-```phalcom
+```telos
 match animal {
     Animal::Dog(name, ..., named: age) => describe(name, age)
     _ => unknown()
 }
 ```
 
-```phalcom
+```telos
 match value {
     Some(Ok(x) | Cached(x)) => x
     Some(Error(_)) => fallback()
@@ -1972,7 +1972,7 @@ match value {
 
 Reject:
 
-```phalcom
+```telos
 match x {
     A(...) if predicate() => ... // guards deferred
 }
@@ -1980,29 +1980,29 @@ match x {
 
 Reject selector patterns with more than one gap:
 
-```phalcom
+```telos
 A(..., x, ..., y)
 ```
 
 Reject exact payload omission:
 
-```phalcom
+```telos
 Result::Error(error) // declaration has another required selector field
 ```
 
 Reject incoherent or bindings:
 
-```phalcom
+```telos
 Result::Ok(x) | Result::Error(e) => ...
 ```
 
 Reject duplicate single-alternative bindings:
 
-```phalcom
+```telos
 Pair::Pair(x, x) => ...
 ```
 
-Semantic shape errors may parse successfully and be rejected by `phalcom-semantic`; parser errors should be reserved for syntactically malformed patterns.
+Semantic shape errors may parse successfully and be rejected by `telos-semantic`; parser errors should be reserved for syntactically malformed patterns.
 
 ---
 
@@ -2012,7 +2012,7 @@ Part 05.1 must prove:
 
 ## 55.1 Closed ADT totality
 
-```phalcom
+```telos
 match option {
     Some(x) => ...
     None => ...
@@ -2023,7 +2023,7 @@ match option {
 
 For `Expr<Int>`, if only `Expr::Int` is specialization-compatible:
 
-```phalcom
+```telos
 match expr {
     Expr::Int(x) => ...
 }
@@ -2037,7 +2037,7 @@ Exact-case alias members define the initial universe rather than the whole enclo
 
 ## 55.4 Family-pattern totality
 
-```phalcom
+```telos
 match connection {
     Connection::Failed* => ...
     Connection::Connected(socket) => ...
@@ -2048,7 +2048,7 @@ is exhaustive when those patterns consume all reachable family members.
 
 ## 55.5 Open remainder totality
 
-```phalcom
+```telos
 match value {
     Known::Case(x) => ...
     _ => ...
@@ -2083,26 +2083,26 @@ or alternatives with different binding sets
 
 # 57. Test Organization
 
-Add focused parser tests under `phalcom-ast/tests` and semantic tests under the existing semantic suite.
+Add focused parser tests under `telos-ast/tests` and semantic tests under the existing semantic suite.
 
 Recommended files:
 
 ```text
-phalcom-ast/tests/match_syntax.rs
-phalcom-ast/tests/match_patterns.rs
+telos-ast/tests/match_syntax.rs
+telos-ast/tests/match_patterns.rs
 
-phalcom-semantic/tests/semantic/adts/match_basic.rs
-phalcom-semantic/tests/semantic/adts/match_families.rs
-phalcom-semantic/tests/semantic/adts/match_unions.rs
-phalcom-semantic/tests/semantic/adts/match_gadts.rs
-phalcom-semantic/tests/semantic/adts/match_or_patterns.rs
-phalcom-semantic/tests/semantic/adts/match_diagnostics.rs
+telos-semantic/tests/semantic/adts/match_basic.rs
+telos-semantic/tests/semantic/adts/match_families.rs
+telos-semantic/tests/semantic/adts/match_unions.rs
+telos-semantic/tests/semantic/adts/match_gadts.rs
+telos-semantic/tests/semantic/adts/match_or_patterns.rs
+telos-semantic/tests/semantic/adts/match_diagnostics.rs
 ```
 
 Register new semantic modules in:
 
 ```text
-phalcom-semantic/tests/semantic/adts/mod.rs
+telos-semantic/tests/semantic/adts/mod.rs
 ```
 
 Tests must assert semantic products, not only diagnostic absence.
@@ -2144,7 +2144,7 @@ Part 05.1 is complete only when all of the following are true:
 23. match-specific diagnostics are structured and machine-coded.
 24. explanation DAG records proof/reachability/exhaustiveness reasoning.
 25. `CallableAnalysis` publishes stable match resolution products.
-26. no `phalcom-core` name-based execution changes are required for 5.1 completion.
+26. no `telos-core` name-based execution changes are required for 5.1 completion.
 27. Part 05.2 can lower from the published candidate/projection structure without re-resolving source semantics.
 
 ---
@@ -2196,7 +2196,7 @@ execute selected branch
 join control flow
 ```
 
-This split is intentional. Static elimination is a theorem produced by `phalcom-semantic`; execution is a projection of that theorem.
+This split is intentional. Static elimination is a theorem produced by `telos-semantic`; execution is a projection of that theorem.
 
 ---
 
@@ -2204,7 +2204,7 @@ This split is intentional. Static elimination is a theorem produced by `phalcom-
 
 Part 05.1 establishes the following invariant:
 
-> A Phalcom match arm never means “ask the runtime whether a name looks like this constructor.” It means “the semantic analyzer has resolved this pattern to a statically known value space, exact variant candidates, payload projections, and proof consequences.”
+> A Telos match arm never means “ask the runtime whether a name looks like this constructor.” It means “the semantic analyzer has resolved this pattern to a statically known value space, exact variant candidates, payload projections, and proof consequences.”
 
 And the whole match establishes:
 

@@ -13,7 +13,7 @@ requires: []
 # Telos Diagnostics Modernization — Patch-Grade Luna Implementation Plan
 
 **Status:** completed implementation; see the checkpoint walkthrough for delivered changes and verified evidence.
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Audited authority:** remote `main`  
 **Audited revision:** `862941cad98318de4c2c6d299a2c181eedc635c5`  
 **Primary objective:** complete the repository's existing “one styler, many consumers” diagnostics architecture, eliminate double reporting, preserve typed diagnostic evidence end-to-end, and give each failure family a rich presentation aligned with the runtime diagnostic visual language without forcing runtime-traceback layout onto non-runtime failures.
@@ -24,15 +24,15 @@ requires: []
 
 The repository does **not** need a new diagnostics framework. It already has the correct architectural pieces:
 
-- `phalcom-diagnostics/src/style.rs` — semantic visual roles, color policy, glyph policy, `RenderConfig`;
-- `phalcom-diagnostics/src/snippet.rs` — the canonical source/caret renderer;
-- `phalcom-diagnostics/src/report.rs` — protocol-neutral report assembly;
-- `phalcom-core/src/diagnostics/traceback.rs` — the mature runtime-specific renderer;
-- `phalcom-semantic/src/diagnostic.rs` — structured semantic diagnostics;
-- `phalcom-semantic/src/diagnostic_presentation.rs` — semantic evidence presentation;
-- `phalcom-semantic/src/explain/*` — formal explanation/proof graph;
-- `phalcom-lsp/src/diagnostics.rs` — an existing consumer of the shared semantic presenter;
-- `phalcom-core/bin/phalcom/cli.rs` — a partially connected rich semantic terminal path.
+- `telos-diagnostics/src/style.rs` — semantic visual roles, color policy, glyph policy, `RenderConfig`;
+- `telos-diagnostics/src/snippet.rs` — the canonical source/caret renderer;
+- `telos-diagnostics/src/report.rs` — protocol-neutral report assembly;
+- `telos-core/src/diagnostics/traceback.rs` — the mature runtime-specific renderer;
+- `telos-semantic/src/diagnostic.rs` — structured semantic diagnostics;
+- `telos-semantic/src/diagnostic_presentation.rs` — semantic evidence presentation;
+- `telos-semantic/src/explain/*` — formal explanation/proof graph;
+- `telos-lsp/src/diagnostics.rs` — an existing consumer of the shared semantic presenter;
+- `telos-core/bin/telos/cli.rs` — a partially connected rich semantic terminal path.
 
 The primary defect is **information loss and output ownership** across package compilation, portable executable construction, incremental build publication, and frontend wrapping.
 
@@ -76,7 +76,7 @@ The implementation must therefore proceed **bottom-up**:
 6. enrich family-specific presentation while retaining the existing visual design system;
 7. add transport/single-emission tests before broad renderer polish.
 
-The implementation agent must **not** begin by redesigning `phalcom-diagnostics`, changing colors, adopting a third-party renderer, or creating a universal “all errors” struct. The first milestone is lossless transport and single emission.
+The implementation agent must **not** begin by redesigning `telos-diagnostics`, changing colors, adopting a third-party renderer, or creating a universal “all errors” struct. The first milestone is lossless transport and single emission.
 
 ---
 
@@ -93,7 +93,7 @@ domain evidence
 family-specific presenter
     │
     ▼
-shared phalcom-diagnostics primitives
+shared telos-diagnostics primitives
     │
     ▼
 frontend-owned output sink
@@ -199,22 +199,22 @@ If `HEAD` differs from the audited revision, perform a drift check before coding
 ```bash
 git diff --name-only \
   862941cad98318de4c2c6d299a2c181eedc635c5..HEAD -- \
-  phalcom-diagnostics \
-  phalcom-semantic/src/diagnostic.rs \
-  phalcom-semantic/src/diagnostic_presentation.rs \
-  phalcom-semantic/src/explain \
-  phalcom-core/bin/phalcom/cli.rs \
-  phalcom-core/src/diagnostics \
-  phalcom-core/src/vm/dispatch.rs \
-  phalcom-core/src/modules/materialize.rs \
-  phalcom-core/src/modules/package_executable.rs \
-  phalcom-core/src/modules/canonical_artifact.rs \
-  phalcom-core/src/incremental \
-  phalcom-core/src/toolchain \
-  phalcom-modules/src/diagnostic.rs \
-  phalcom-ast/src/error.rs \
-  phalcom-lsp/src/diagnostics.rs \
-  phalcom-repl \
+  telos-diagnostics \
+  telos-semantic/src/diagnostic.rs \
+  telos-semantic/src/diagnostic_presentation.rs \
+  telos-semantic/src/explain \
+  telos-core/bin/telos/cli.rs \
+  telos-core/src/diagnostics \
+  telos-core/src/vm/dispatch.rs \
+  telos-core/src/modules/materialize.rs \
+  telos-core/src/modules/package_executable.rs \
+  telos-core/src/modules/canonical_artifact.rs \
+  telos-core/src/incremental \
+  telos-core/src/toolchain \
+  telos-modules/src/diagnostic.rs \
+  telos-ast/src/error.rs \
+  telos-lsp/src/diagnostics.rs \
+  telos-repl \
   telos-cli \
   archon
 ```
@@ -233,7 +233,7 @@ git switch -c feat/diagnostics-unified-presentation
 
 ## 3.1 Visual design authority
 
-`phalcom-diagnostics/src/style.rs` currently owns semantic roles:
+`telos-diagnostics/src/style.rs` currently owns semantic roles:
 
 ```rust
 SeverityError
@@ -257,7 +257,7 @@ Do not change these during transport slices.
 
 ## 3.2 Source rendering authority
 
-`phalcom-diagnostics/src/snippet.rs` already handles:
+`telos-diagnostics/src/snippet.rs` already handles:
 
 - UTF-8 source ranges;
 - 1-based line/column presentation;
@@ -274,7 +274,7 @@ No new source-caret implementation is permitted in Archon, Telos CLI, semantic, 
 
 ## 3.3 Runtime design reference
 
-`phalcom-core/src/diagnostics/traceback.rs` demonstrates the intended design direction:
+`telos-core/src/diagnostics/traceback.rs` demonstrates the intended design direction:
 
 - visually strong headline/error marker;
 - restrained semantic color;
@@ -287,7 +287,7 @@ Its layout is runtime-specific and must not become a universal report template.
 
 ## 3.4 Semantic evidence already exists
 
-`phalcom-semantic/src/diagnostic.rs`, `diagnostic_presentation.rs`, and `explain/node.rs` already retain structured facts including:
+`telos-semantic/src/diagnostic.rs`, `diagnostic_presentation.rs`, and `explain/node.rs` already retain structured facts including:
 
 - declared types;
 - required types;
@@ -314,7 +314,7 @@ Do not reproduce semantic reasoning in a terminal renderer.
 
 ## 3.5 LSP already uses the shared semantic presenter
 
-`phalcom-lsp/src/diagnostics.rs` is precedent:
+`telos-lsp/src/diagnostics.rs` is precedent:
 
 ```text
 SemanticDiagnostic
@@ -327,7 +327,7 @@ Terminal and toolchain paths should converge on the same semantic presenter.
 
 ## 3.6 Direct compiler CLI has reusable rich code trapped in the binary
 
-`phalcom-core/bin/phalcom/cli.rs` currently contains rich semantic helpers such as:
+`telos-core/bin/telos/cli.rs` currently contains rich semantic helpers such as:
 
 - `presented_semantic_text`;
 - `print_rich_semantic_text`;
@@ -339,7 +339,7 @@ These must be extracted into reusable library code rather than copied into Telos
 
 ## 3.7 Compiler errors already carry much more source evidence than the legacy renderer assumes
 
-`phalcom-core/src/compiler/lib/error.rs` includes many `SourceRange`-carrying variants and multiple two-span variants.
+`telos-core/src/compiler/lib/error.rs` includes many `SourceRange`-carrying variants and multiple two-span variants.
 
 Examples of multi-span evidence include:
 
@@ -362,7 +362,7 @@ The new compiler presenter must derive evidence from `CompilerError` centrally.
 ```text
 ┌──────────────────────────────── DOMAIN AUTHORITIES ───────────────────────────────┐
 │                                                                                  │
-│  phalcom-ast       phalcom-modules      phalcom-semantic       compiler/artifact │
+│  telos-ast       telos-modules      telos-semantic       compiler/artifact │
 │  SyntaxError       ModuleDiagnostic     SemanticDiagnostic     typed failures     │
 │                                             │                                    │
 │                                      ExplanationArena                             │
@@ -374,7 +374,7 @@ The new compiler presenter must derive evidence from `CompilerError` centrally.
                 └──────────────┬───────────────┬───────────────────┘
                                ▼
                     ┌────────────────────────┐
-                    │ phalcom-diagnostics    │
+                    │ telos-diagnostics    │
                     │ style / snippet /      │
                     │ report/block primitives│
                     └────────────┬───────────┘
@@ -387,15 +387,15 @@ The new compiler presenter must derive evidence from `CompilerError` centrally.
 
 ## 4.2 Crate dependency rule
 
-Do not introduce a dependency from `phalcom-semantic` on `phalcom-diagnostics` unless the existing crate graph already supports it without a cycle.
+Do not introduce a dependency from `telos-semantic` on `telos-diagnostics` unless the existing crate graph already supports it without a cycle.
 
 Preferred adapter ownership:
 
 ```text
-phalcom-core::diagnostics::semantic
+telos-core::diagnostics::semantic
 ```
 
-because `phalcom-core` already consumes both semantic data and diagnostics rendering.
+because `telos-core` already consumes both semantic data and diagnostics rendering.
 
 The semantic crate continues to own protocol-neutral `PresentedDiagnostic`.
 
@@ -406,7 +406,7 @@ The LSP continues to consume it directly.
 Target layout:
 
 ```text
-phalcom-core/src/diagnostics/
+telos-core/src/diagnostics/
   mod.rs
   semantic.rs
   syntax.rs
@@ -418,9 +418,9 @@ phalcom-core/src/diagnostics/
   suggest.rs
 ```
 
-`phalcom-diagnostics` remains the lower-level renderer crate.
+`telos-diagnostics` remains the lower-level renderer crate.
 
-Do not move runtime VM reasoning into `phalcom-diagnostics`.
+Do not move runtime VM reasoning into `telos-diagnostics`.
 
 ---
 
@@ -513,12 +513,12 @@ archon/src/cli.rs
 archon/src/build.rs
 telos-cli/src/lib.rs
 telos-cli/src/error.rs
-phalcom-core/src/modules/package_executable.rs
-phalcom-core/src/incremental/engine.rs
-phalcom-core/src/toolchain/execute.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/bin/phalcom/cli.rs
+telos-core/src/modules/package_executable.rs
+telos-core/src/incremental/engine.rs
+telos-core/src/toolchain/execute.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/materialize.rs
+telos-core/bin/telos/cli.rs
 ```
 
 ## Add focused tests
@@ -528,7 +528,7 @@ Prefer pure or narrow integration tests.
 Suggested new test files:
 
 ```text
-phalcom-core/tests/diagnostic_transport.rs
+telos-core/tests/diagnostic_transport.rs
 archon/tests/diagnostics.rs
 telos-cli/tests/diagnostics.rs
 ```
@@ -562,16 +562,16 @@ The test may initially be ignored or marked expected-failure until P1/P4.
 
 ### B0.3 — current renderer baseline
 
-Keep existing `phalcom-diagnostics` source geometry tests green.
+Keep existing `telos-diagnostics` source geometry tests green.
 
 Do not rewrite snapshots during transport patches unless expected text ownership changes.
 
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-diagnostics
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo check -p telos-diagnostics
+cargo check -p telos-semantic
+cargo check -p telos-core
 cargo check -p telos-cli
 cargo check -p archon
 ```
@@ -598,7 +598,7 @@ This is the first mandatory architectural fix.
 
 ## Current problematic seam
 
-`phalcom-core/src/modules/materialize.rs` contains a compile path similar to:
+`telos-core/src/modules/materialize.rs` contains a compile path similar to:
 
 ```rust
 .inspect_err(|err| {
@@ -610,7 +610,7 @@ This is the first mandatory architectural fix.
 `VM::compiler_error()` in:
 
 ```text
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 then emits terminal output.
@@ -668,17 +668,17 @@ The REPL and direct interactive execution path may call the presenter because th
 Primary:
 
 ```text
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/interpret.rs
-phalcom-repl/src/repl.rs
-phalcom-core/src/diagnostics/mod.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/interpret.rs
+telos-repl/src/repl.rs
+telos-core/src/diagnostics/mod.rs
 ```
 
 Possible:
 
 ```text
-phalcom-core/src/diagnostics/compiler.rs   # new
+telos-core/src/diagnostics/compiler.rs   # new
 ```
 
 ## Migration steps
@@ -771,10 +771,10 @@ without a bogus source block.
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-core
-cargo check -p phalcom-repl
-cargo test -p phalcom-core --lib compiler_error
-cargo test -p phalcom-core --test diagnostic_transport
+cargo check -p telos-core
+cargo check -p telos-repl
+cargo test -p telos-core --lib compiler_error
+cargo test -p telos-core --test diagnostic_transport
 ```
 
 Use substring filters as appropriate.
@@ -806,11 +806,11 @@ fn executable_error(error: impl Display) -> TeloscArtifactError {
 ## Current write-set
 
 ```text
-phalcom-core/src/modules/package_executable.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-core/src/modules/package_image.rs
-phalcom-core/src/artifact/validate.rs
-phalcom-core/src/error.rs               # only if conversions require it
+telos-core/src/modules/package_executable.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-core/src/modules/package_image.rs
+telos-core/src/artifact/validate.rs
+telos-core/src/error.rs               # only if conversions require it
 ```
 
 ## Required error taxonomy
@@ -840,7 +840,7 @@ Conceptually:
 
 ```rust
 pub enum TeloscArtifactError {
-    Artifact(phalcom_compiler_artifact::ArtifactError),
+    Artifact(telos_compiler_artifact::ArtifactError),
     Io(std::io::Error),
     Metadata(MetadataTransportError),
     CanonicalImage(CanonicalImageError),
@@ -931,9 +931,9 @@ If a focused fixture is practical, prove it does not become `ExecutableValidatio
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test diagnostic_transport
-cargo test -p phalcom-core --lib package_executable
+cargo check -p telos-core
+cargo test -p telos-core --test diagnostic_transport
+cargo test -p telos-core --lib package_executable
 ```
 
 Do not run full canonical artifact suites during inner-loop edits unless a changed type forces it.
@@ -1036,7 +1036,7 @@ Do not unnecessarily genericize all incremental metadata in this patch.
 In:
 
 ```text
-phalcom-core/src/toolchain/execute.rs
+telos-core/src/toolchain/execute.rs
 ```
 
 the compiler closure should now return:
@@ -1115,9 +1115,9 @@ Typed errors must not disturb publication semantics.
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test incremental -- compilation
-cargo test -p phalcom-core --test diagnostic_transport
+cargo check -p telos-core
+cargo test -p telos-core --test incremental -- compilation
+cargo test -p telos-core --test diagnostic_transport
 ```
 
 Avoid the long full incremental suite during each edit.
@@ -1154,7 +1154,7 @@ for errors that have structured diagnostic presentation.
 Add a reusable core reporter layer, preferably:
 
 ```text
-phalcom-core/src/diagnostics/toolchain.rs
+telos-core/src/diagnostics/toolchain.rs
 ```
 
 It should accept typed core/toolchain failures plus context and return terminal text.
@@ -1170,7 +1170,7 @@ pub struct ToolchainDiagnosticContext<'a> {
 }
 ```
 
-Do not put Archon dependency-graph types into `phalcom-core`.
+Do not put Archon dependency-graph types into `telos-core`.
 
 Archon converts its own context to this neutral structure.
 
@@ -1288,7 +1288,7 @@ For the same core build failure, normalize context-only fields and assert the re
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-core
+cargo check -p telos-core
 cargo check -p telos-cli
 cargo check -p archon
 cargo test -p archon --test diagnostics
@@ -1314,7 +1314,7 @@ feat(diagnostics): centralize toolchain error reporting
 Move the rich semantic terminal logic out of:
 
 ```text
-phalcom-core/bin/phalcom/cli.rs
+telos-core/bin/telos/cli.rs
 ```
 
 into reusable library code consumed by:
@@ -1329,7 +1329,7 @@ into reusable library code consumed by:
 Preferred:
 
 ```text
-phalcom-core/src/diagnostics/semantic.rs
+telos-core/src/diagnostics/semantic.rs
 ```
 
 Move/adapt:
@@ -1367,11 +1367,11 @@ pub fn semantic_diagnostic_json(
 ) -> serde_json::Value
 ```
 
-If `phalcom-core` should avoid exposing `serde_json::Value` from a public API, keep this crate-private and let frontends serialize a shared protocol-neutral DTO.
+If `telos-core` should avoid exposing `serde_json::Value` from a public API, keep this crate-private and let frontends serialize a shared protocol-neutral DTO.
 
 ## Remove duplicated fallback logic
 
-`phalcom-core/bin/phalcom/cli.rs` currently has separate rich and plain semantic paths.
+`telos-core/bin/telos/cli.rs` currently has separate rich and plain semantic paths.
 
 After extraction:
 
@@ -1401,10 +1401,10 @@ No semantic crate behavior change should be required.
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-core
-cargo check -p phalcom-lsp
-cargo test -p phalcom-semantic --test semantic diagnostic_presentation
-cargo test -p phalcom-core --test diagnostic_transport
+cargo check -p telos-core
+cargo check -p telos-lsp
+cargo test -p telos-semantic --test semantic diagnostic_presentation
+cargo test -p telos-core --test diagnostic_transport
 ```
 
 ## Commit
@@ -1437,7 +1437,7 @@ into generic `Secondary`.
 
 Fix that.
 
-### Recommended `phalcom-diagnostics` extension
+### Recommended `telos-diagnostics` extension
 
 Evolve:
 
@@ -1595,7 +1595,7 @@ present that distinction.
 
 Do not falsely claim a disproven type relation if analysis was actually incomplete/blocked.
 
-## Suggested `phalcom-diagnostics` report evolution
+## Suggested `telos-diagnostics` report evolution
 
 Do not replace `format_diagnostic()` immediately.
 
@@ -1635,11 +1635,11 @@ Use plain text fixtures as the primary structural assertions. Color tests should
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-diagnostics
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
-cargo test -p phalcom-diagnostics --lib
-cargo test -p phalcom-semantic --test semantic diagnostic_presentation
+cargo check -p telos-diagnostics
+cargo check -p telos-semantic
+cargo check -p telos-core
+cargo test -p telos-diagnostics --lib
+cargo test -p telos-semantic --test semantic diagnostic_presentation
 ```
 
 ## Commit
@@ -1663,7 +1663,7 @@ Complete rich static diagnostics outside the semantic type system.
 ### Authority
 
 ```text
-phalcom-ast/src/error.rs
+telos-ast/src/error.rs
 ```
 
 ### Add stable code coverage
@@ -1701,7 +1701,7 @@ For `UnrecognizedToken` / EOF:
 ```text
 error[syntax.unrecognized_token]: expected `)` before `;`
 
-   ╭─[src/main.ph:8:23]
+   ╭─[src/main.telos:8:23]
  8 │ let value = compute(a, b;
    ·                     ─
    ·                     ╰── expected `)`
@@ -1724,7 +1724,7 @@ Converge direct run/check parser formatting through one syntax presenter.
 ### Authority
 
 ```text
-phalcom-modules/src/diagnostic.rs
+telos-modules/src/diagnostic.rs
 ```
 
 Existing stable codes are a good base:
@@ -1789,7 +1789,7 @@ Add source evidence for dependency edges if available.
 ### Authority
 
 ```text
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 The presenter introduced in P1 becomes complete here.
@@ -1873,10 +1873,10 @@ Retain textual fallback when source cannot be resolved.
 ## Fast gates
 
 ```bash
-cargo check -p phalcom-ast
-cargo check -p phalcom-modules
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test diagnostic_transport
+cargo check -p telos-ast
+cargo check -p telos-modules
+cargo check -p telos-core
+cargo test -p telos-core --test diagnostic_transport
 ```
 
 ## Commit
@@ -1898,9 +1898,9 @@ Give non-source failures rich domain-specific layouts instead of pretending they
 Authority includes:
 
 ```text
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-compiler-artifact/src/error.rs
-phalcom-core/src/artifact/validate.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-compiler-artifact/src/error.rs
+telos-core/src/artifact/validate.rs
 ```
 
 Present fields such as:
@@ -2146,7 +2146,7 @@ Run:
 
 ```bash
 rg -n 'error\.to_string\(\)|format!\("\{error\}"\)|eprintln!|eprint!|print_compile|print_parse|compiler_error|Executable\(String\)|Compilation\(String\)|Result<[^>]+,\s*String>' \
-  phalcom-core phalcom-semantic phalcom-modules phalcom-ast telos-cli archon phalcom-repl
+  telos-core telos-semantic telos-modules telos-ast telos-cli archon telos-repl
 ```
 
 Classify every hit.
@@ -2663,10 +2663,10 @@ Prefer checks over broad tests.
 Run only directly affected crates:
 
 ```bash
-cargo check -p phalcom-diagnostics
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
-cargo check -p phalcom-repl
+cargo check -p telos-diagnostics
+cargo check -p telos-semantic
+cargo check -p telos-core
+cargo check -p telos-repl
 cargo check -p telos-cli
 cargo check -p archon
 ```
@@ -2678,11 +2678,11 @@ Do not repeatedly run all of them if only one crate changed.
 Use substring selection aggressively:
 
 ```bash
-cargo test -p phalcom-diagnostics --lib report
-cargo test -p phalcom-diagnostics --lib snippet
-cargo test -p phalcom-semantic --test semantic diagnostic_presentation
-cargo test -p phalcom-core --test diagnostic_transport
-cargo test -p phalcom-core --test incremental -- compilation
+cargo test -p telos-diagnostics --lib report
+cargo test -p telos-diagnostics --lib snippet
+cargo test -p telos-semantic --test semantic diagnostic_presentation
+cargo test -p telos-core --test diagnostic_transport
+cargo test -p telos-core --test incremental -- compilation
 cargo test -p archon --test diagnostics
 cargo test -p telos-cli --test diagnostics
 ```
@@ -2753,7 +2753,7 @@ The implementation agent must not:
 1. re-add `miette`;
 2. introduce a second source snippet renderer;
 3. create a giant universal error enum spanning all crates;
-4. move semantic reasoning into `phalcom-diagnostics`;
+4. move semantic reasoning into `telos-diagnostics`;
 5. stringify `ProgramCompileError` merely to simplify an API signature;
 6. parse diagnostic codes from human messages;
 7. add `eprintln!` in compiler/package/incremental layers;
@@ -2902,7 +2902,7 @@ Do those four before spending substantial time on pretty formatting.
 
 The repository already contains enough rich semantic and rendering machinery that the first visible quality jump should come from **connecting existing data correctly**, not from building new rendering infrastructure.
 
-After single-emission typed transport is established, move the existing rich semantic path out of `phalcom-core/bin/phalcom/cli.rs` and make it the shared static-diagnostic presenter. Only then expand the report vocabulary for type comparisons, evidence paths, module relationships, compiler phases, and artifact fields.
+After single-emission typed transport is established, move the existing rich semantic path out of `telos-core/bin/telos/cli.rs` and make it the shared static-diagnostic presenter. Only then expand the report vocabulary for type comparisons, evidence paths, module relationships, compiler phases, and artifact fields.
 
 For every design decision during implementation, use this priority order:
 

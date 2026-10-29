@@ -5,7 +5,7 @@ kind: implementation-status
 status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-09-21
 last_updated: 2026-10-05
 ---

@@ -12,13 +12,13 @@
 
 ## Context
 
-Phalcom strings previously supported only single-line interpreted literals delimited by `"..."` with interpolation `\(expr)`. Physical newlines inside `"..."` were rejected with `string.raw_newline`.
+Telos strings previously supported only single-line interpreted literals delimited by `"..."` with interpolation `\(expr)`. Physical newlines inside `"..."` were rejected with `string.raw_newline`.
 
 Multiline text blocks were deferred in PDR-0029 and tracked in `docs/work/deferred/multiline-string-literals.md` and analyzed in `docs/work/analyses/multiline-string-literals.md`.
 
 ## Decision
 
-We adopt explicit interpreted multiline text blocks delimited by `"""` with closing-delimiter-defined indentation margin, normalized physical line endings, standard Phalcom escapes, and standard `\(expr)` interpolation.
+We adopt explicit interpreted multiline text blocks delimited by `"""` with closing-delimiter-defined indentation margin, normalized physical line endings, standard Telos escapes, and standard `\(expr)` interpolation.
 
 ### 1. Delimiters and Shape
 - Opening delimiter: `"""` followed by optional horizontal whitespace (spaces/tabs) and a mandatory physical newline (`\n` or `\r\n`). Non-whitespace on the same line as opening `"""` is an invalid opening error (`string.multiline.opening_newline`).

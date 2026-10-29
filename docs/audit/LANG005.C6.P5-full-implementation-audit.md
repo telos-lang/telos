@@ -3,7 +3,7 @@ id: LANG005.C6.P5-AUDIT-2026-09-18
 kind: implementation-audit
 status: COMPLETE
 audited_revision: b7a73454c742e64973f4729ab577d91a2166238a
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 audit_date: 2026-09-18
 audit_disposition: REOPEN_REQUIRED
@@ -85,7 +85,7 @@ conditions.
 Repository:
 
 ```text
-aureat/phalcom-lang
+aureat/telos-lang
 branch: main
 revision: b7a73454c742e64973f4729ab577d91a2166238a
 subject: feat(lang005): complete P5 stateful iteration, cursor retirement, and stabilization
@@ -214,13 +214,13 @@ letting the compiler discover iterability by selector shape.
 The current pipeline is structurally:
 
 ```text
-phalcom-semantic
+telos-semantic
     resolve canonical Iterable proof
     normalize Item / Iterator projections
     prove Iterator on projected iterator type
     publish ForIterationLaneResolution
         ↓
-phalcom-core semantic_lowering
+telos-core semantic_lowering
     project to ForIterationLoweringSpec
         ↓
 compiler
@@ -244,7 +244,7 @@ intent of T13-A.
 Reference:
 
 ```text
-phalcom-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/loops.rs
 ```
 
 The old `compile_for_lanes` function is no longer present.
@@ -317,7 +317,7 @@ fast path is now a pure Unit/Tuple product-lane probe. That is the correct VM bo
 
 ## 3.8 Boundedness remains compiler-owned and conservative
 
-`phalcom-core/src/compiler/boundedness.rs` recognizes `.iter` / `.iterator`, lazy adapter
+`telos-core/src/compiler/boundedness.rs` recognizes `.iter` / `.iterator`, lazy adapter
 selectors, finite `take`, and conservative Unknown behavior without becoming a trait solver.
 The overall ownership is correct.
 
@@ -336,7 +336,7 @@ structural-proof invariant.
 
 Current code:
 
-[`phalcom-core/src/compiler/lib/expr.rs`, lines 93–150](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/expr.rs#L93-L150)
+[`telos-core/src/compiler/lib/expr.rs`, lines 93–150](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/expr.rs#L93-L150)
 
 ```rust
 let spec = self
@@ -374,7 +374,7 @@ The implementation does the opposite whenever the lowering product is missing.
 
 Call argument expansion:
 
-[`phalcom-semantic/src/checker/call.rs`, lines 301–312](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/call.rs#L301-L312)
+[`telos-semantic/src/checker/call.rs`, lines 301–312](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/call.rs#L301-L312)
 
 ```rust
 if let ApplicationArgument::Expansion { range, .. } = argument {
@@ -391,7 +391,7 @@ if let ApplicationArgument::Expansion { range, .. } = argument {
 
 The resolver itself explicitly returns the reason:
 
-[`phalcom-semantic/src/checker/iteration.rs`, lines 320–343](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/iteration.rs#L320-L343)
+[`telos-semantic/src/checker/iteration.rs`, lines 320–343](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/iteration.rs#L320-L343)
 
 ```rust
 match resolve_implicit_iteration(...) {
@@ -404,7 +404,7 @@ but the caller discards it with `_`.
 
 List and Tuple literal spread analysis does the same thing:
 
-[`phalcom-semantic/src/checker/expression.rs`, lines 1740–1755](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/expression.rs#L1740-L1755)
+[`telos-semantic/src/checker/expression.rs`, lines 1740–1755](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/expression.rs#L1740-L1755)
 
 ```rust
 let (resolution, _) = resolve_positional_expansion(...);
@@ -419,9 +419,9 @@ deliberately publish no canonical expansion product and still let compilation pr
 
 ### 4.1.3 Current tests prove the structural path is intentionally exercised
 
-`phalcom-core/tests/core/collections/outgoing_packs.rs` defines:
+`telos-core/tests/core/collections/outgoing_packs.rs` defines:
 
-```phalcom
+```telos
 class CountdownIterator {
   next { ... }
   iterator { self }
@@ -438,7 +438,7 @@ There is no `impl Iterator` and no `impl Iterable`. The test nevertheless expect
 
 The same file tests:
 
-```phalcom
+```telos
 class Broken {
   iterator { throw Error.new("iterate boom") }
 }
@@ -499,7 +499,7 @@ That violates the central P5 migration objective.
 `semantic_lowering.rs` clearly intends expansion and `for` to share the same runtime
 environment attachment:
 
-[`phalcom-core/src/modules/semantic_lowering.rs`, lines 503–532](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/semantic_lowering.rs#L503-L532)
+[`telos-core/src/modules/semantic_lowering.rs`, lines 503–532](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/semantic_lowering.rs#L503-L532)
 
 ```rust
 for spec in lowering.for_iteration_lanes.values_mut() {
@@ -516,7 +516,7 @@ for spec in lowering.positional_expansions.values_mut() {
 However, `ProgramCompiler::project_analyzed` gathers runtime trait roots only from ordinary
 expression trait dispatches and `analysis.for_iteration_lanes`:
 
-[`phalcom-core/src/modules/compile.rs`, lines 670–730](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/compile.rs#L670-L730)
+[`telos-core/src/modules/compile.rs`, lines 670–730](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/compile.rs#L670-L730)
 
 There is no corresponding loop over:
 
@@ -583,9 +583,9 @@ The final source does not implement those contracts.
 
 ### 4.3.1 Iterator defaults are dynamically typed
 
-[`iterator_laws.ph`, lines 3–22](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L3-L22)
+[`iterator_laws.telos`, lines 3–22](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L3-L22)
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 
@@ -607,9 +607,9 @@ are present.
 
 ### 4.3.2 `flatMap`, `flatten`, zip and indexing explicitly erase Item to Dynamic
 
-[`iterator_laws.ph`, lines 445–524](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L445-L524)
+[`iterator_laws.telos`, lines 445–524](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L445-L524)
 
-```phalcom
+```telos
 impl<I, S> Iterator for FlatMapIterator<I, S> {
   type Item = Dynamic
 }
@@ -619,9 +619,9 @@ impl<I> Iterator for FlattenIterator<I> {
 }
 ```
 
-[`iterator_laws.ph`, lines 780–846](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L780-L846)
+[`iterator_laws.telos`, lines 780–846](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L780-L846)
 
-```phalcom
+```telos
 impl<I, J> Iterator for StrictZipIterator<I, J> {
   type Item = Dynamic
 }
@@ -633,9 +633,9 @@ impl<I> Iterator for IndexedIterator<I> {
 
 ### 4.3.3 `ChainIterator` is materially unsound against its own published Item contract
 
-[`iterator_laws.ph`, lines 526–559](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L526-L559)
+[`iterator_laws.telos`, lines 526–559](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L526-L559)
 
-```phalcom
+```telos
 class ChainIterator<I, J> {
   ...
   next {
@@ -718,7 +718,7 @@ The final implementation does not contain those methods in `List`, `Set`, `Map`,
 Repository search under:
 
 ```text
-phalcom-core/core/universe/src/collections/
+telos-core/core/universe/src/collections/
 ```
 
 finds no collection-owned `isEmpty`, `map(indexed:)`, `filter(_)`, or `flatMap(_)`; the
@@ -731,10 +731,10 @@ Therefore a collection such as `List` now has no direct `map` implementation.
 
 ### Active fixture proving the intended API
 
-`phalcom-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.ph` is still
+`telos-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.telos` is still
 marked PASS:
 
-```phalcom
+```telos
 let calls = 0
 let result = [1, 2, 3].map |x| { calls = calls + 1; x * 2 }
 System.print(calls)
@@ -749,7 +749,7 @@ fixture.
 
 Implement the T10 forwarding wrappers, for example:
 
-```phalcom
+```telos
 map(_ f) {
   self.iterator.map(f).toList
 }
@@ -780,7 +780,7 @@ Then run the exact T10/G4 language-corpus commands before claiming G4.
 The final implementation broadened the semantic associated-type model to represent an
 explicit Dynamic associated binding:
 
-[`phalcom-semantic/src/impls.rs`, around lines 472–480](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/impls.rs#L472-L480)
+[`telos-semantic/src/impls.rs`, around lines 472–480](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/impls.rs#L472-L480)
 
 ```rust
 pub enum AssociatedTypeBindingValue {
@@ -815,7 +815,7 @@ and returns `None` for `Dynamic`.
 
 Reference:
 
-[`phalcom-semantic/src/types/projection.rs`, lines 109–115](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/types/projection.rs#L109-L115)
+[`telos-semantic/src/types/projection.rs`, lines 109–115](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/types/projection.rs#L109-L115)
 
 ```rust
 pub fn type_id(&self) -> Option<TypeId> {
@@ -828,7 +828,7 @@ pub fn type_id(&self) -> Option<TypeId> {
 
 But final Tuple declares:
 
-```phalcom
+```telos
 impl CanonicalIterable for Tuple {
   type Item = Dynamic
   type Iterator = TupleIterator
@@ -846,7 +846,7 @@ Thus the implementation has not closed the Tuple/Dynamic vertical end-to-end.
 
 No focused test found in the current repository directly proves:
 
-```phalcom
+```telos
 for x in someTuple { ... }
 ```
 
@@ -898,7 +898,7 @@ compiler special case.
 
 Current single-lane lowering:
 
-[`phalcom-core/src/compiler/lib/loops.rs`, lines 138–169](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/loops.rs#L138-L169)
+[`telos-core/src/compiler/lib/loops.rs`, lines 138–169](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/loops.rs#L138-L169)
 
 ```rust
 self.emit(Bytecode::GetLocal(iterator_slot as u16), range);
@@ -928,7 +928,7 @@ The remaining `None` is never popped.
 
 This is not implicitly cleaned by lexical scope teardown. `end_scope` explicitly says:
 
-[`phalcom-core/src/compiler/lib/scope.rs`, lines 195–221](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/scope.rs#L195-L221)
+[`telos-core/src/compiler/lib/scope.rs`, lines 195–221](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/scope.rs#L195-L221)
 
 > “We therefore never `Pop` locals here…”
 
@@ -993,7 +993,7 @@ The final walkthrough instead records only the new focused suites.
 
 ### Registered corpus source is still cursor-era
 
-`phalcom-core/tests/core/language/corpus.rs` still documents and executes:
+`telos-core/tests/core/language/corpus.rs` still documents and executes:
 
 ```rust
 support::check_pass("iteration");
@@ -1005,9 +1005,9 @@ with comments describing `iterate(_)` / `iteratorValue(_)`.
 
 ### Active PASS fixture: Range cursor protocol
 
-`collections/range_cursor_protocol_direct.ph` still contains:
+`collections/range_cursor_protocol_direct.telos` still contains:
 
-```phalcom
+```telos
 System.print(r.iterate(None))
 System.print(r.iterate(1))
 ...
@@ -1019,9 +1019,9 @@ Those methods were removed from `Range`.
 
 ### Active PASS fixture: Map cursor protocol
 
-`collections/map_wren_cursor_roundtrip.ph` directly calls:
+`collections/map_wren_cursor_roundtrip.telos` directly calls:
 
-```phalcom
+```telos
 let c = m.iterate(None)
 System.print(m.iteratorValue(c))
 ...
@@ -1032,7 +1032,7 @@ Those methods were removed from `Map`.
 
 ### Active PASS fixture: repeatable lazy view
 
-`sequence/sequence_takeview_repeatable.ph` states:
+`sequence/sequence_takeview_repeatable.telos` states:
 
 ```text
 Iterator take can be traversed repeatedly with identical results
@@ -1044,7 +1044,7 @@ That is the opposite of P5's one-shot stored-pipeline invariant.
 
 ### Active PASS fixture: direct eager map
 
-`iterator/iterator_direct_map_still_eager.ph` expects direct List `map`, which the final
+`iterator/iterator_direct_map_still_eager.telos` expects direct List `map`, which the final
 source does not provide.
 
 ### Consequence
@@ -1060,7 +1060,7 @@ exercise a directly affected test surface required by the plan.
 Migrate or replace the fixtures, then run at least:
 
 ```sh
-cargo test -p phalcom-core --test core language::golden   # or actual current corpus registration/filter
+cargo test -p telos-core --test core language::golden   # or actual current corpus registration/filter
 ```
 
 using the repository's current test registration, plus the plan-prescribed iterator,
@@ -1139,13 +1139,13 @@ Generic `*` is compiled as ordinary cursor sends
 
 ### Production source comments are stale
 
-`phalcom-ast/src/ast.rs` describes the AST `For` node and `ForStatement` as an inlined
+`telos-ast/src/ast.rs` describes the AST `For` node and `ForStatement` as an inlined
 cursor loop using `iterate` / `iteratorValue`.
 
-`phalcom-core/src/bytecode.rs` documents `JumpIfNone` as the cursor-protocol
+`telos-core/src/bytecode.rs` documents `JumpIfNone` as the cursor-protocol
 end-of-iteration branch.
 
-`phalcom-core/src/vm/dispatch.rs` still names the popped value `cursor` and repeats the
+`telos-core/src/vm/dispatch.rs` still names the popped value `cursor` and repeats the
 cursor-protocol comment.
 
 ### Consequence
@@ -1174,19 +1174,19 @@ never existed.
 
 `TupleZipIterator` stores:
 
-```phalcom
+```telos
 _iterators: List<Dynamic>
 ```
 
 and constructs each lane by ordinary dispatch:
 
-```phalcom
+```telos
 _iterators._$push(tuple.at(i).iterator)
 ```
 
 Then it advances each lane with ordinary:
 
-```phalcom
+```telos
 _iterators.at(i).next
 ```
 
@@ -1224,7 +1224,7 @@ Current inline compilation loads every Universe node matching:
 Reference:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
 EntrySelection::Inline
 ```
 
@@ -1387,7 +1387,7 @@ capabilities::derived_conformance      38 passed
 language::iteration                    13 passed
 language::derived_conformance          11 passed
 core_outgoing_packs & completion       28 passed
-phalcom-lsp                             84 passed
+telos-lsp                             84 passed
 affected crate checks                   PASS
 git diff --check                        PASS
 ```
@@ -1517,7 +1517,7 @@ Add a stress regression.
 
 ### B1. Implement adapter generic contracts
 
-Bring `iterator_laws.ph` into line with T9.4.
+Bring `iterator_laws.telos` into line with T9.4.
 
 Do not globally weaken the toolbox to Dynamic.
 
@@ -1568,9 +1568,9 @@ docs/guide/collections.md
 docs/guide/control-flow.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md
 other current stdlib collection/Bytes docs
-phalcom-ast/src/ast.rs comments
-phalcom-core/src/bytecode.rs JumpIfNone comment
-phalcom-core/src/vm/dispatch.rs JumpIfNone comment/name
+telos-ast/src/ast.rs comments
+telos-core/src/bytecode.rs JumpIfNone comment
+telos-core/src/vm/dispatch.rs JumpIfNone comment/name
 language corpus comments
 .agents language overlay
 ```
@@ -1578,15 +1578,15 @@ language corpus comments
 Then perform the final census across:
 
 ```text
-phalcom-core/src
-phalcom-core/core/universe/src
-phalcom-semantic/src
-phalcom-native-meta/src
-phalcom-modules/src
-phalcom-ast/src
-phalcom-lsp/src
+telos-core/src
+telos-core/core/universe/src
+telos-semantic/src
+telos-native-meta/src
+telos-modules/src
+telos-ast/src
+telos-lsp/src
 examples
-phalcom-core/tests/fixtures
+telos-core/tests/fixtures
 docs/spec/current
 docs/guide
 docs/spec/collections
@@ -1604,9 +1604,9 @@ Finally rewrite the P5 walkthrough/handoff with the real commit SHA and the comp
 ## Gate R1 — semantic and lowering authority
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::iteration
-cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance
-cargo test -p phalcom-semantic --test semantic incremental
+cargo test -p telos-semantic --test semantic capabilities::iteration
+cargo test -p telos-semantic --test semantic capabilities::derived_conformance
+cargo test -p telos-semantic --test semantic incremental
 ```
 
 Must include the new expansion exact/assumed/derived/lookalike discriminators.
@@ -1614,8 +1614,8 @@ Must include the new expansion exact/assumed/derived/lookalike discriminators.
 ## Gate R2 — core canonical iteration
 
 ```sh
-cargo test -p phalcom-core --test core language::iteration
-cargo test -p phalcom-core --test core language::derived_conformance
+cargo test -p telos-core --test core language::iteration
+cargo test -p telos-core --test core language::derived_conformance
 ```
 
 Add the stack-balance stress case and Tuple/RefRange disposition.
@@ -1643,8 +1643,8 @@ No current PASS fixture may reference the retired cursor protocol.
 ## Gate R4 — outgoing packs
 
 ```sh
-cargo test -p phalcom-core --test core core_outgoing_packs
-cargo test -p phalcom-core --test core core_outgoing_packs_completion
+cargo test -p telos-core --test core core_outgoing_packs
+cargo test -p telos-core --test core core_outgoing_packs_completion
 ```
 
 The tests must now prove canonical evidence, not structural fallback.
@@ -1652,7 +1652,7 @@ The tests must now prove canonical evidence, not structural fallback.
 ## Gate R5 — tooling/current docs/census
 
 ```text
-phalcom-lsp tests
+telos-lsp tests
 affected crate checks
 git diff --check
 final classified cursor/name census
@@ -1717,21 +1717,21 @@ preserved.
 
 | Area | Current reference |
 |---|---|
-| positional expansion compiler fallback | `phalcom-core/src/compiler/lib/expr.rs:93–150` |
-| expansion semantic failure discarded in calls | `phalcom-semantic/src/checker/call.rs:301–312` |
-| expansion failure discarded in list literal | `phalcom-semantic/src/checker/expression.rs:1740–1755` |
-| canonical expansion resolver | `phalcom-semantic/src/checker/iteration.rs:320–343` |
-| runtime root collection for `for` only | `phalcom-core/src/modules/compile.rs:670–730` |
-| environment attachment knows expansions | `phalcom-core/src/modules/semantic_lowering.rs:503–532` |
-| iterator default surface | `phalcom-core/core/universe/src/collections/iterator_laws.ph:3–22` |
-| FlatMap/Flatten Dynamic Item | `iterator_laws.ph:445–524` |
-| Chain underconstraint | `iterator_laws.ph:526–559` |
-| Zip/Indexed Dynamic Item | `iterator_laws.ph:780–846` |
-| single-lane for stack leak | `phalcom-core/src/compiler/lib/loops.rs:138–169` |
-| scope does not clean evaluation stack | `phalcom-core/src/compiler/lib/scope.rs:195–221` |
-| Dynamic associated binding representation | `phalcom-semantic/src/impls.rs:472–480` |
-| normalization has no TypeId for Dynamic | `phalcom-semantic/src/types/projection.rs:109–115` |
-| active cursor corpus registration/comments | `phalcom-core/tests/core/language/corpus.rs` |
+| positional expansion compiler fallback | `telos-core/src/compiler/lib/expr.rs:93–150` |
+| expansion semantic failure discarded in calls | `telos-semantic/src/checker/call.rs:301–312` |
+| expansion failure discarded in list literal | `telos-semantic/src/checker/expression.rs:1740–1755` |
+| canonical expansion resolver | `telos-semantic/src/checker/iteration.rs:320–343` |
+| runtime root collection for `for` only | `telos-core/src/modules/compile.rs:670–730` |
+| environment attachment knows expansions | `telos-core/src/modules/semantic_lowering.rs:503–532` |
+| iterator default surface | `telos-core/core/universe/src/collections/iterator_laws.telos:3–22` |
+| FlatMap/Flatten Dynamic Item | `iterator_laws.telos:445–524` |
+| Chain underconstraint | `iterator_laws.telos:526–559` |
+| Zip/Indexed Dynamic Item | `iterator_laws.telos:780–846` |
+| single-lane for stack leak | `telos-core/src/compiler/lib/loops.rs:138–169` |
+| scope does not clean evaluation stack | `telos-core/src/compiler/lib/scope.rs:195–221` |
+| Dynamic associated binding representation | `telos-semantic/src/impls.rs:472–480` |
+| normalization has no TypeId for Dynamic | `telos-semantic/src/types/projection.rs:109–115` |
+| active cursor corpus registration/comments | `telos-core/tests/core/language/corpus.rs` |
 | stale normative cursor spec | `../__unstructured__/spec/current/iteration.md` |
 | stale collection guide | `docs/guide/collections.md` |
 | stale spread spec | `../__unstructured__/spec/collections/06-rest-spread-and-pack-operators.md` |

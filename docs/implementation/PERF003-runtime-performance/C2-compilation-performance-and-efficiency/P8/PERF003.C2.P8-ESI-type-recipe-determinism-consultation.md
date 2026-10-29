@@ -15,7 +15,7 @@
 - Checkpoint: PERF003.C2
 - Plan: PERF003.C2.P8
 - Task/Gate: ESI cross-process determinism; handoff SUI-6 and ESI-G5/G8
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `feat/artifact-universe-consolidation`
 - Incident working-tree anchor: `0fc8f4ee51fc91da26c6186f249bd70131899dd1`, before the root-resolution and publication-determinism closure. Current status is in `../CHECKPOINT.md`.
 
@@ -77,7 +77,7 @@ repair did not close the cross-process ESI gate.
 Run the following command twice as separate processes:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core \
   modules_executable_serialization::canonical_universe_executable_capture_structurally_round_trips \
   -- --exact --nocapture --test-threads=1
 ```
@@ -99,9 +99,9 @@ capture.rs::capture semantic-pool traversal
 ```
 
 The owner-side correction is at
-`phalcom-semantic/src/metadata/export.rs::MetadataExporter::export_type_form`,
+`telos-semantic/src/metadata/export.rs::MetadataExporter::export_type_form`,
 the global `TypeNode::Union` fingerprint arm. Its scoped-union arm remains
-order-sensitive. `phalcom-semantic/src/types/store.rs::TypeStore::union`
+order-sensitive. `telos-semantic/src/types/store.rs::TypeStore::union`
 continues sorting by local `TypeId` for interning.
 
 ## 8. Scoped implementation diff
@@ -115,8 +115,8 @@ rule. No ESI-side identity normalization was added.
 
 ## 9. Evidence
 
-- `cargo test -p phalcom-semantic --lib union_fingerprint_tests -- --nocapture --test-threads=1` — PASS, 3 tests.
-- `cargo test -p phalcom-core --test core modules_canonical_artifact::loader_rejects_rehashed_incompatible_header_fields -- --exact --nocapture --test-threads=1` — PASS; the rehashed v13 header is rejected.
+- `cargo test -p telos-semantic --lib union_fingerprint_tests -- --nocapture --test-threads=1` — PASS, 3 tests.
+- `cargo test -p telos-core --test core modules_canonical_artifact::loader_rejects_rehashed_incompatible_header_fields -- --exact --nocapture --test-threads=1` — PASS; the rehashed v13 header is rejected.
 - The fresh-artifact source-denied compiler regression — PASS; loaded 341 declaration shells, 95 declaration surfaces, 314 callable signatures, and compiled the eight-module SlotMap project with source reads denied.
 - Opcode manifest regression — PASS, 1 test.
 - Executable image codec suite — PASS, 9 tests.

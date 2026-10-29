@@ -6,15 +6,15 @@
 
 ## Defect
 
-The root-drive pump (`phalcom-core/src/vm/dispatch.rs:261-264`) resumes a
+The root-drive pump (`telos-core/src/vm/dispatch.rs:261-264`) resumes a
 scheduled fiber with `args = []`. A block entry that takes a parameter hits the
-first-resume arity check (`phalcom-core/src/primitive/fiber.rs:278-284`) and the
+first-resume arity check (`telos-core/src/primitive/fiber.rs:278-284`) and the
 `?` propagates an `Err` out of `run()` — after the program's own code already
 succeeded. Remaining queued fibers never run.
 
 ## Reproduction
 
-```phalcom
+```telos
 System.schedule { x => System.print(x) }
 System.print("main done")   // prints "main done", then the run terminates with an arity error from the pump
 ```

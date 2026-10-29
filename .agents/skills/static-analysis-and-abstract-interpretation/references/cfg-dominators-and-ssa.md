@@ -1,6 +1,6 @@
 # CFGs, Dominators, and SSA
 
-A control-flow graph (CFG) makes execution paths explicit. Dominance and Static Single Assignment (SSA) make value-flow relations easier to query. They are powerful implementation tools, not semantic goals. Phalcom should introduce shared CFG/HIR/SSA infrastructure when it removes repeated control-flow reasoning across checker, prover, linter, optimizer, or advanced LSP analysis—not merely because mature compilers have one.
+A control-flow graph (CFG) makes execution paths explicit. Dominance and Static Single Assignment (SSA) make value-flow relations easier to query. They are powerful implementation tools, not semantic goals. Telos should introduce shared CFG/HIR/SSA infrastructure when it removes repeated control-flow reasoning across checker, prover, linter, optimizer, or advanced LSP analysis—not merely because mature compilers have one.
 
 The current LSP semantic engine uses structured statement flow and already models branches, loops, breaks, continues, throws, returns, block effects, and bounded loop fixed points. That is a valid CURRENT architecture. A future CFG should preserve those semantics rather than silently replacing them with a simpler C-like control model.
 
@@ -69,7 +69,7 @@ The return edge never reaches the merge before `use`, so facts refined on the fa
 
 A syntax-tree walker that “joins then/else states” without abrupt reachability can accidentally lose this precision.
 
-## 4. CFG construction obligations for Phalcom
+## 4. CFG construction obligations for Telos
 
 When lowering source semantics into CFG, preserve:
 
@@ -198,7 +198,7 @@ while work not empty:
 
 ## 11. Source binding identity is not SSA value identity
 
-Phalcom tooling needs stable semantic `BindingId`s for definition/reference/rename. SSA creates *versions* of a binding:
+Telos tooling needs stable semantic `BindingId`s for definition/reference/rename. SSA creates *versions* of a binding:
 
 ```text
 BindingId(x) -> {ValueId(x1), ValueId(x2), ValueId(x3), ...}
@@ -260,7 +260,7 @@ Different implementations use different naming/order conventions; define them ex
 
 SSA construction remains possible with exceptional edges, but φ-placement and dominance reflect those edges. Omitting an edge can make a definition appear to dominate a use when a concrete execution bypasses it.
 
-For Phalcom, especially audit:
+For Telos, especially audit:
 
 ```text
 block non-local return
@@ -299,7 +299,7 @@ The threshold is duplication and semantic drift, not project prestige.
 
 ## 17. IR layering recommendation
 
-If Phalcom introduces a semantic IR, a useful split is:
+If Telos introduces a semantic IR, a useful split is:
 
 ```text
 Source AST/CST

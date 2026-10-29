@@ -29,7 +29,7 @@ representation changes, or production cutover.
 ## Established boundaries
 
 - The target is the shadow source tree `packages/universe/src/**`.
-- The production Universe remains `phalcom-core/core/universe/**`.
+- The production Universe remains `telos-core/core/universe/**`.
 - No production provider/bootstrap/native/runtime cutover is authorized.
 - Source moves and semantic/API/representation changes are outside the pilot.
 - Textual occurrence counts are search leads, not proof that a rewrite is
@@ -46,7 +46,7 @@ representation changes, or production cutover.
 - Branch: `feat/telos-collections`.
 - Revision: `18aaf8b568a0b45dd450befc35932bb7a1fdd442`.
 - Worktree has concurrent uncommitted P4 semantic-linking edits in
-  `phalcom-semantic/src/session.rs`, `workspace.rs`, and
+  `telos-semantic/src/session.rs`, `workspace.rs`, and
   `tests/semantic/integration/resolver.rs`; this checkpoint must preserve them
   and avoid those files.
 - No tests or compiler checks have been run for UNIV002.C1 at checkpoint start.

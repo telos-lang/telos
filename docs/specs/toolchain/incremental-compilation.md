@@ -295,7 +295,7 @@ Universe build inside test processes, and incremental refresh.
 ### Universe source modes
 
 A compiler binary is built in one of two source modes, selected at Rust build
-time by `PHALCOM_UNIVERSE_SOURCE`:
+time by `TELOS_UNIVERSE_SOURCE`:
 
 | Mode | Source of Universe text | Use |
 |---|---|---|
@@ -330,18 +330,18 @@ A process that loads the configured Universe artifact checks, once:
 
 1. the artifact validates under the running reader;
 2. its header source digest equals the mode's source digest;
-3. if `PHALCOM_UNIVERSE_STATE` names a state directory whose current
+3. if `TELOS_UNIVERSE_STATE` names a state directory whose current
    generation's artifact digest equals the loaded artifact's (the digest the
    reader already computes while validating), that generation's producer
    fingerprints equal the running compiler's.
 
-The repository's `.cargo/config.toml` sets `PHALCOM_UNIVERSE_STATE` to
-`packages/universe/.telos` next to `PHALCOM_UNIVERSE_ARTIFACT`. Consumers only
+The repository's `.cargo/config.toml` sets `TELOS_UNIVERSE_STATE` to
+`packages/universe/.telos` next to `TELOS_UNIVERSE_ARTIFACT`. Consumers only
 read the state directory; they write it only through the fallback below.
 
 If all hold, it loads. Otherwise:
 
-- strict mode (`PHALCOM_UNIVERSE_ARTIFACT_STRICT`, set in CI): fail with the
+- strict mode (`TELOS_UNIVERSE_ARTIFACT_STRICT`, set in CI): fail with the
   `ensure` command in the message;
 - otherwise: acquire the Universe package lock, re-check, and run the engine
   (`ensure` semantics), so concurrently starting processes build at most once.

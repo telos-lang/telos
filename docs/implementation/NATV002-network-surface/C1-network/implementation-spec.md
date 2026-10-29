@@ -25,9 +25,9 @@
 
 The pollable half of PDR-0004 §3, built as phase 2 of the reactor: `mio` (PDR-0016)
 confined to `reactor.rs`, readiness converted to phase-1 `Completion`s **on the VM
-thread**, settlement unchanged (`.ph` pump only). Sockets live in U-RESOURCE's table;
+thread**, settlement unchanged (`.telos` pump only). Sockets live in U-RESOURCE's table;
 DNS rides the phase-1 worker pool (std's blocking `to_socket_addrs` — **no** resolver
-dependency). `.ph` composes `connect`'s resolve-then-attempt loop; natives only try
+dependency). `.telos` composes `connect`'s resolve-then-attempt loop; natives only try
 syscalls and register.
 
 ## 2. File-by-file
@@ -52,7 +52,7 @@ syscalls and register.
   ```
 
   No new root kinds: buffers are plain `Vec` (write snapshots in, read mints a payload
-  out — the U-FS §2.4 compose pattern; the user's dst `Bytes` is held by the `.ph`
+  out — the U-FS §2.4 compose pattern; the user's dst `Bytes` is held by the `.telos`
   closure, not the registry).
 - **Token mapping** (PDR-0016 §2): `mio::Token(index)`; generation checked only at the
   drain. Plus a side index `resource_index -> SmallVec<token>` so close can find a
@@ -87,7 +87,7 @@ syscalls and register.
 
 `AddrList` → `List` of `Bytes`; `Conn` → open a `ResourceKind::TcpStream(fd)` row
 (site from the payload) and mint a `Tuple` `(packedHandle, peerBytes, peerPort,
-localBytes, localPort)`. Minting stays dumb; `.ph` shapes `TcpStream`/`IpAddr`
+localBytes, localPort)`. Minting stays dumb; `.telos` shapes `TcpStream`/`IpAddr`
 instances (the U-FS §2.2 posture).
 
 ### 2.3 `ResourceKind` extensions — U-RESOURCE
@@ -106,20 +106,20 @@ deregister before `close(2)`, or kqueue/epoll auto-removal races the registry.)
 
 ### 2.5 `primitive/net.rs` — 7 natives (`NEW_NET`)
 
-Conventions: `primitive/bytes.rs` (bare-or-`None`, contract violations raise, `.ph`
+Conventions: `primitive/bytes.rs` (bare-or-`None`, contract violations raise, `.telos`
 lifts). Registering natives take the future **last**.
 
 | Native | Serves | Notes |
 |---|---|---|
-| `TcpStream.connectAddr_(_,_,_)` static | `.ph` `connectAddr` and (via `.ph` loop) `connect` | addr-`Bytes` (len 4/16), integral port `1..65535` (validate, raise), future. Non-blocking `socket`+`connect`; `EINPROGRESS` ⇒ arm writable; instant success/failure ⇒ synthetic completion |
-| `TcpListener.bind_(_,_)` static | `.ph` `TcpListener.bind` | **synchronous, no future** (PDR-0015 ruling 2): socket/bind/listen inline, backlog a doc-commented `const` (Q-R2 posture). Success ⇒ open a `TcpListener` row, return `Tuple` `(packedHandle, localBytes, localPort)`; OS failure ⇒ return an `IoError` instance (the §2.2 minting pattern applied synchronously); `.ph` lifts to `Result` |
+| `TcpStream.connectAddr_(_,_,_)` static | `.telos` `connectAddr` and (via `.telos` loop) `connect` | addr-`Bytes` (len 4/16), integral port `1..65535` (validate, raise), future. Non-blocking `socket`+`connect`; `EINPROGRESS` ⇒ arm writable; instant success/failure ⇒ synthetic completion |
+| `TcpListener.bind_(_,_)` static | `.telos` `TcpListener.bind` | **synchronous, no future** (PDR-0015 ruling 2): socket/bind/listen inline, backlog a doc-commented `const` (Q-R2 posture). Success ⇒ open a `TcpListener` row, return `Tuple` `(packedHandle, localBytes, localPort)`; OS failure ⇒ return an `IoError` instance (the §2.2 minting pattern applied synchronously); `.telos` lifts to `Result` |
 | `accept_(_)` | `TcpListener#accept` | resolve handle (stale/closed raises `UseAfterCloseError` **before** registration); try `accept(2)` then arm readable. FIFO across concurrent accepts = registration order — one token each |
-| `read_(_,_)` | `TcpStream#read(_)` | dst-`Bytes` sizes the op; payload `Bytes` + count settle; `.ph` `copyInto` dst (U-FS `read_` shape). Second pending read on the stream raises `ConcurrentOperationError` at submission |
+| `read_(_,_)` | `TcpStream#read(_)` | dst-`Bytes` sizes the op; payload `Bytes` + count settle; `.telos` `copyInto` dst (U-FS `read_` shape). Second pending read on the stream raises `ConcurrentOperationError` at submission |
 | `write_(_,_)` | `TcpStream#write(_)` | snapshots src `Bytes` into the op's `Vec` (caller may mutate after); settles first-syscall count (stream law 2) |
-| `shutdown_(_,_,_)` | `.ph` `shutdown` / `shutdown(_)` | direction-name `String` (`"read"`/`"write"`/`"both"` — one native, two surface selectors; ADR-0043 governs selectors, not plumbing). `shutdown(2)` inline (non-blocking), synthetic completion ⇒ settles next pump, satisfying ruling 5's uniform `Future` |
-| `Dns.resolve_(_,_)` static | `.ph` `Dns.resolve(_)` | host-`Bytes` (the `String`'s UTF-8), future; `Job::DnsResolve` on the **worker pool** — std `(host, 0).to_socket_addrs()` is the blocking `getaddrinfo`; dedupe-preserving-order to `AddrList`. Empty ⇒ `IoErrorData("dnsFailure")` (stdlib/net.md §6) |
+| `shutdown_(_,_,_)` | `.telos` `shutdown` / `shutdown(_)` | direction-name `String` (`"read"`/`"write"`/`"both"` — one native, two surface selectors; ADR-0043 governs selectors, not plumbing). `shutdown(2)` inline (non-blocking), synthetic completion ⇒ settles next pump, satisfying ruling 5's uniform `Future` |
+| `Dns.resolve_(_,_)` static | `.telos` `Dns.resolve(_)` | host-`Bytes` (the `String`'s UTF-8), future; `Job::DnsResolve` on the **worker pool** — std `(host, 0).to_socket_addrs()` is the blocking `getaddrinfo`; dedupe-preserving-order to `AddrList`. Empty ⇒ `IoErrorData("dnsFailure")` (stdlib/net.md §6) |
 
-### 2.6 `.ph` layer — core.ph
+### 2.6 `.telos` layer — core.telos
 
 - **`TcpStream` / `TcpListener`** — bootstrapped kernel classes `< Resource`
   (`make_core_class` + `CoreClasses` field + verify row + **`add_class!`** — all four
@@ -128,37 +128,37 @@ lifts). Registering natives take the future **last**.
   `TcpListener` 3 (`_handle`, `_localAddr`, `_localPort`) — the U-RESOURCE §2.2
   handle-in-slot-0 packing, and its riskiest-seam warning applies: the
   subclass-field-offset harness row runs against both.
-- **`IpAddr`, `Shutdown`** — pure `.ph` (parse/RFC 5952 display, value `==`/cached
+- **`IpAddr`, `Shutdown`** — pure `.telos` (parse/RFC 5952 display, value `==`/cached
   `hash`, singletons); zero natives, zero census. `IpAddr` construction copies its
   `Bytes` in; `bytes` copies out (PDR-0013 rulings 1/2 pattern).
-- **`Dns`** — `.ph` `class Dns {}` with the static native, the U-FS `Fs` shape.
+- **`Dns`** — `.telos` `class Dns {}` with the static native, the U-FS `Fs` shape.
   `resolve(_)` validates `String`, passes UTF-8 bytes, shapes `List<Bytes>` →
   `List<IpAddr>`.
-- **`connect(host, port:)`** — `.ph` composition: `Dns.resolve(host)` then-chain a
+- **`connect(host, port:)`** — `.telos` composition: `Dns.resolve(host)` then-chain a
   sequential `connectAddr` attempt loop (resolver order, first success, last failure —
-  PDR-0015 ruling 4). Policy lives in `.ph` where cancellation (Q-R4) can later reshape
+  PDR-0015 ruling 4). Policy lives in `.telos` where cancellation (Q-R4) can later reshape
   it without touching a native.
 - **`ConcurrentOperationError < Error`** — the dedicated-class kind mechanism
   (U-RESOURCE §2.4; `CannotYieldAcrossNativeFrame` precedent) for
   `#concurrentOperation`; `IoError` arrives with whichever of U-FS/U-NET lands first —
-  **shared class, single definition** (coordinate; it is one `.ph` class + one minting
+  **shared class, single definition** (coordinate; it is one `.telos` class + one minting
   arm).
 
 ### 2.7 Census
 
 `NEW_NET: usize = 7` + class rows for `TcpStream`/`TcpListener` (bootstrapped).
-`IpAddr`/`Shutdown`/`Dns` are `.ph`-declared, not censused. Verify the live baseline
+`IpAddr`/`Shutdown`/`Dns` are `.telos`-declared, not censused. Verify the live baseline
 first — U-RESOURCE, U-REACTOR, possibly U-FS and PDR-0012's tower land before this.
 
 ## 3. Ordering
 
-1. `Cargo.toml`: pin `mio` (workspace + `phalcom-core`) — PDR-0016 §1's feature set.
+1. `Cargo.toml`: pin `mio` (workspace + `telos-core`) — PDR-0016 §1's feature set.
 2. `reactor.rs` phase-2 core: `Poller`, `NetOp`, token side-index, try-then-register,
    drain-seam adapter, park rewrite. Pure-Rust tests with raw fds (loopback pair), no VM.
 3. `ResourceKind` socket variants + close-with-pending (§2.4) + its Rust test.
 4. Minting arms (§2.2). Boot green — behavior-neutral while nothing registers.
 5. `primitive/net.rs` + bootstrapped classes (all four sites) + census. Boot green.
-6. `.ph` layer (§2.6).
+6. `.telos` layer (§2.6).
 7. Golden lanes (§4) — **ET-regression and echo first**. Clean-worktree verify at the SHA.
 
 ## 4. Test plan
@@ -172,7 +172,7 @@ stdlib/net.md §10's harness row-for-row in golden lanes `net/` + `net/negative/
 | waker cross-source | a fiber parked in `poll` (no timers due) is woken by a worker-pool completion (`Dns.resolve` while a socket read is pending) |
 | echo | stdlib/net.md §10's two-fiber loopback echo through the real poller |
 | close-with-pending | §2.4: parked read settles `Err(#closed)`; no leak row; deregister-before-close ordering exercised with a second live stream on the same drain |
-| short write | a full send buffer settles a partial count, `.ph` sees stream law 2; the re-armed remainder path exercised via a draining peer |
+| short write | a full send buffer settles a partial count, `.telos` sees stream law 2; the re-armed remainder path exercised via a draining peer |
 | concurrent-op | second `read` raises `ConcurrentOperationError` at submission, before any registration exists to leak |
 | bind sync | `bind` returns without a pump running (provably synchronous: no `await` in the lane); `#addrInUse` on rebind |
 | accept FIFO / port 0 / refused / EOF-on-FIN / shutdown rows | stdlib/net.md §10 verbatim |
@@ -190,7 +190,7 @@ stdlib/net.md §10's harness row-for-row in golden lanes `net/` + `net/negative/
 - No internal write-until-done loop in `write` (stream law 2: report the short write).
 - No native settling a future, ever — synthetic completions ride the pending buffer
   (phase 1 §1's architecture).
-- No hostname anywhere near a native: `connect`'s resolve loop is `.ph`; `connectAddr_`
+- No hostname anywhere near a native: `connect`'s resolve loop is `.telos`; `connectAddr_`
   and `bind_` take octets only (PDR-0015 ruling 9).
 - No options, timeouts, backlog knobs (PDR-0015 ruling 12); no TLS types.
 

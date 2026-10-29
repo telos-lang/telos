@@ -1,23 +1,23 @@
 [[case]]
 id = "token.class"
-file = "src/lab/tokens.ph"
+file = "src/lab/tokens.telos"
 anchor = "token.class"
 token = "class"
 
 [[case]]
 id = "token.method"
-file = "src/lab/tokens.ph"
+file = "src/lab/tokens.telos"
 anchor = "token.method"
 token = "method"
 
 [[case]]
 id = "token.parameter"
-file = "src/lab/tokens.ph"
+file = "src/lab/tokens.telos"
 anchor = "token.parameter"
 token = "parameter"
 
 [[case]]
 id = "token.local"
-file = "src/lab/tokens.ph"
+file = "src/lab/tokens.telos"
 anchor = "token.local"
 token = "variable"

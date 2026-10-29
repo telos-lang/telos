@@ -4,29 +4,29 @@ Detail moved out of the root `CLAUDE.md` to keep the always-loaded file short. S
 
 ## Crates, file by file
 
-### `phalcom-ast/src`
+### `telos-ast/src`
 - `lexer.rs`, `token.rs`: lexing to a token stream.
 - `ast.rs`: AST node definitions.
 - `error.rs`: lex and parse diagnostics. `util.rs`, `build.rs`: support and codegen.
 
-### `phalcom-common/src`
+### `telos-common/src`
 - `range.rs`: source spans and ranges. `refs.rs`: reference and handle helpers.
 
-### `phalcom-core/src`
+### `telos-core/src`
 - Compiler: `compiler/` (`lib.rs`, `mod.rs`) lowers AST to bytecode.
 - Bytecode and execution: `bytecode.rs`, `chunk.rs`, `vm.rs`, `frame.rs`, `interpret.rs`.
 - Object model: `value.rs`, `instance.rs`, `class.rs`, `method.rs`, `signature.rs`, `callable.rs`, `closure.rs`; immediate types `boolean.rs`, `option`, `string.rs`.
 - Runtime state: `universe.rs` (globals and bootstrap), `interner.rs` (symbol interning), `module.rs`, `diagnostics.rs`, `error.rs`.
 - Primitives (`primitive/`): native Rust method implementations per core class. `object.rs`, `class.rs`, `method.rs`, `module.rs`, `number.rs`, `string.rs`, `symbol.rs`, `boolean.rs`, `option`, `system.rs`.
-- CLI (`bin/phalcom/`): `main.rs` (entry), `cli.rs` (argument handling), `disasm.rs` (bytecode disassembler).
+- CLI (`bin/telos/`): `main.rs` (entry), `cli.rs` (argument handling), `disasm.rs` (bytecode disassembler).
 
-### `phalcom-core/core/core.ph`
-Bootstrap core library in Phalcom, loaded at startup to define base classes.
+### `telos-core/core/core.telos`
+Bootstrap core library in Telos, loaded at startup to define base classes.
 
-### `phalcom-repl/src`
+### `telos-repl/src`
 REPL on `reedline`. `lib.rs` exposes `validator`, `snapshot`, `oracle`, `completer`, `highlighter`, `repl`. Binary: `main.rs`. Provides multi-line continuation, snapshot-oracle-backed completion, lexer-backed highlighting, and state commands such as `:reload`.
 
-Completion and highlighting are not LSP-backed. `phalcom-lsp` is a declared dependency with no `use` in `phalcom-repl/src/`; the LSP-backed layer waits on ADR-0056 ratification ([PDR-0009](pdr/0009-defer-lsp-backed-repl-surface.md)).
+Completion and highlighting are not LSP-backed. `telos-lsp` is a declared dependency with no `use` in `telos-repl/src/`; the LSP-backed layer waits on ADR-0056 ratification ([PDR-0009](pdr/0009-defer-lsp-backed-repl-surface.md)).
 
 ## Focused developer commands
 
@@ -49,14 +49,14 @@ scripts/bench.sh criterion bare_send       # Criterion micro-benchmark filter
 scripts/bench.sh perf --bench-only         # combined timing report
 scripts/bench.sh wren fib map_string       # output-verified Wren comparison
 scripts/bench.sh math                      # math benchmark self-checks
-scripts/bench.sh one benchmarks/wren-suite/fib.ph
+scripts/bench.sh one benchmarks/wren-suite/fib.telos
 ```
 
 Never quote perf numbers from memory. `SCOREBOARD.md` (perf-log) is the only source.
 
 ## Examples and specs
 
-- Example programs: `examples/*.ph` (for example `simple.ph`, `calculator.ph`, `person*.ph`).
+- Example programs: `examples/*.telos` (for example `simple.telos`, `calculator.telos`, `person*.telos`).
 - Object-model design spec: `docs/__unstructured__/spec/current/object-model.md`.
 
 ## graphify details

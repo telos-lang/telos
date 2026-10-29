@@ -37,12 +37,12 @@ multiset behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 9b17bf7b7211df4eb582271a297fc3dfc6dc6004
 ```
 
-`packages/universe/src/collections/bag.ph` is unchanged from the P8 source
+`packages/universe/src/collections/bag.telos` is unchanged from the P8 source
 inventory. `Bag.count(value)` returns `self.rawCount(value)`. The native
 `bag_raw_count` looks up the value's stored multiplicity and returns zero when
 the value is absent. `BagObject` stores the total occurrence count separately
@@ -59,8 +59,8 @@ or ownership drift as a stop condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P8-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/collections/bag.ph`.
-- `phalcom-core/src/primitive/bag.rs::bag_raw_count`.
+- `packages/universe/src/collections/bag.telos`.
+- `telos-core/src/primitive/bag.rs::bag_raw_count`.
 
 ## 5. Normative authority
 
@@ -79,7 +79,7 @@ identity or runtime behavior for this package.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `count(_ value: T) -> Int` in
-`packages/universe/src/collections/bag.ph`. `Bag.count` remains the public
+`packages/universe/src/collections/bag.telos`. `Bag.count` remains the public
 source wrapper and `bag_raw_count` remains the native implementation owner.
 No module path, source/native mapping, representation, signature, or behavior
 change is authorized.
@@ -120,7 +120,7 @@ change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/collections/bag.ph` — one method comment.
+- `packages/universe/src/collections/bag.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P9 evidence.
@@ -143,7 +143,7 @@ change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `count` still delegates to `rawCount` | Live `bag.ph` | Stop and revise plan before editing |
+| `count` still delegates to `rawCount` | Live `bag.telos` | Stop and revise plan before editing |
 | Native lookup returns a stored count or zero | `primitive/bag.rs::bag_raw_count` | Stop and report contract drift |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 

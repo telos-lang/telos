@@ -35,7 +35,7 @@ their own `Point` are two unrelated classes, not one — in the VM and in the LS
 
 All verified 2026-07-19 against `main`. Re-confirm before writing code.
 
-1. **Four VM tables are name-keyed, VM-global** (`phalcom-core/src/vm/mod.rs`):
+1. **Four VM tables are name-keyed, VM-global** (`telos-core/src/vm/mod.rs`):
    `classes: HashMap<Symbol, ClassId>` (:101), `field_layouts: HashMap<Symbol, ClassLayout>`
    (:136), `class_parents: HashMap<Symbol, Symbol>` (:172),
    `sealed_classes: HashMap<Symbol, ObjRef>` (:194).
@@ -44,9 +44,9 @@ All verified 2026-07-19 against `main`. Re-confirm before writing code.
    module object's own globals. The asymmetry — scoped bindings, unscoped identity — is the
    defect.
 
-3. **The bug reproduces.** `modp.ph` and `modq.ph` each declaring `class Point { who => ... }`:
+3. **The bug reproduces.** `modp.telos` and `modq.telos` each declaring `class Point { who => ... }`:
 
-   ```phalcom
+   ```telos
    import "modp" as P
    import "modq" as Q
    P.Point.new().who     // "from modq"
@@ -55,7 +55,7 @@ All verified 2026-07-19 against `main`. Re-confirm before writing code.
    ```
 
 4. **`file = module`** — ADR-0045 keeps ADR-0027's premise. There is one import form,
-   `import "path" as Name` (`phalcom-ast/src/parser.rs:511` hard-requires `as`).
+   `import "path" as Name` (`telos-ast/src/parser.rs:511` hard-requires `as`).
 
 5. **Two runtime readers of `vm.classes`, not one.** `dispatch.rs:768` (the reopen fallback —
    unit B deletes it) and **`dispatch.rs:885` (`SuperSend`)**, which probes by bare name every
@@ -64,12 +64,12 @@ All verified 2026-07-19 against `main`. Re-confirm before writing code.
 6. **`sealed_classes` ownership carries no conflict.** `install_core` creates the core module as
    `m` (`vm/bootstrap.rs:175`); `run_core_module` fetches the same handle back via
    `get_module_from_str` (`vm/bootstrap.rs:167` → `vm/api.rs:117`, a plain
-   `modules.get(&sym).copied()`). So the compiler's `self.module` while compiling core.ph **is**
-   `m`. `DEFERRED` #35's predicted bootstrap-vs-core.ph ownership hazard is not real — both
+   `modules.get(&sym).copied()`). So the compiler's `self.module` while compiling core.telos **is**
+   `m`. `DEFERRED` #35's predicted bootstrap-vs-core.telos ownership hazard is not real — both
    writers write the identical value. **Verified 2026-07-19; do not re-derive.**
 
 7. **LSP keeps its own name-keyed index.** `ClassMap { by_class: DashMap<String,
-   Vec<ClassEntry>> }` (`phalcom-lsp/src/index.rs:147-149`). `ClassEntry` already carries
+   Vec<ClassEntry>> }` (`telos-lsp/src/index.rs:147-149`). `ClassEntry` already carries
    `uri: Url` (:136). The LSP does not resolve `import` at all (`Statement::Import` is a no-op
    in every walker: `index.rs:630`, `completion.rs:308`, `semantic_tokens.rs:397`), so `Url` is
    already its correct and only proxy for "module."
@@ -160,15 +160,15 @@ unit.
 
 | Path | Why |
 |---|---|
-| `phalcom-core/src/vm/mod.rs` | the four table declarations + docs |
-| `phalcom-core/src/vm/api.rs` | `create_class` inserts (:76-77); `define_global` untouched |
-| `phalcom-core/src/vm/bootstrap.rs` | `add_class!` (:186), `None` row (:265), sealed rows (:223,228,269) — all keyed to `m` |
-| `phalcom-core/src/compiler/lib/class_decl.rs` | every `classes`/`field_layouts`/`class_parents`/`sealed_classes` access (:277-292, :308-428, :755, :899, :935) |
-| `phalcom-core/src/vm/dispatch.rs` | `SuperSend` probe (:885); `Bytecode::Class` (:768) re-keyed **in place**, deleted by unit B |
-| `phalcom-lsp/src/index.rs` | `ClassMap`/`ClassEntry` + 5 inherent methods + 3 pub wrappers + insert/remove sites (~12 production, ~10 test) |
-| `phalcom-lsp/src/completion.rs` | `collect_class_members` signature + 3 call sites (:449-474) |
+| `telos-core/src/vm/mod.rs` | the four table declarations + docs |
+| `telos-core/src/vm/api.rs` | `create_class` inserts (:76-77); `define_global` untouched |
+| `telos-core/src/vm/bootstrap.rs` | `add_class!` (:186), `None` row (:265), sealed rows (:223,228,269) — all keyed to `m` |
+| `telos-core/src/compiler/lib/class_decl.rs` | every `classes`/`field_layouts`/`class_parents`/`sealed_classes` access (:277-292, :308-428, :755, :899, :935) |
+| `telos-core/src/vm/dispatch.rs` | `SuperSend` probe (:885); `Bytecode::Class` (:768) re-keyed **in place**, deleted by unit B |
+| `telos-lsp/src/index.rs` | `ClassMap`/`ClassEntry` + 5 inherent methods + 3 pub wrappers + insert/remove sites (~12 production, ~10 test) |
+| `telos-lsp/src/completion.rs` | `collect_class_members` signature + 3 call sites (:449-474) |
 
-**Not** in the write-set: `core.ph` (this unit does not touch it — so there is **no conflict
+**Not** in the write-set: `core.telos` (this unit does not touch it — so there is **no conflict
 with U-BINDINGS** in either order, despite U-BINDINGS codemodding 111 sites there),
 `core_table.rs`, `hover.rs`, `backend.rs` beyond threading one `uri`.
 
@@ -201,7 +201,7 @@ SHA in a throwaway worktree, not in-tree — an in-tree gate hides partial-stage
 
 **The unit's reason to exist**, positive lane — two modules, same class name, no interaction:
 
-```phalcom
+```telos
 import "modp" as P     // class Point { who => "from modp" }
 import "modq" as Q     // class Point { who => "from modq" }
 System.print(P.Point.new().who)     // from modp
@@ -246,9 +246,9 @@ freeze/H17 measurement (both
 
 ---
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 
 Per-step SHAs with `git show --stat`; the two-module reproduction before/after; confirmation
 that `./scripts/verify.sh` and `cargo doc` are clean at each SHA verified **in a throwaway
 worktree**; the LSP test added for the two-same-named-classes case; explicit confirmation that
-`core.ph` is untouched and that `SuperSend` was re-keyed only, not optimized.
+`core.telos` is untouched and that `SuperSend` was re-keyed only, not optimized.

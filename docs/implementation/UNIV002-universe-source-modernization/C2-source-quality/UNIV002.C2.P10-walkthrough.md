@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Reader.run` in
-`packages/universe/src/functional/reader.ph`:
+`packages/universe/src/functional/reader.telos`:
 
 ```telos
 /// Runs this computation with the supplied environment.
@@ -38,7 +38,7 @@ memoization guarantee. The general value-call protocol appears in
 - No tests were run because no executable source changed.
 - Independent inventory reconciliation confirmed 174 source paths with no
   additions or removals. Fourteen current source hashes differ from MOD1; the
-  `functional/reader.ph` hash is recorded in `INVENTORY.md`.
+  `functional/reader.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

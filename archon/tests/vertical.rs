@@ -5,21 +5,21 @@
 //! plan Archon builds.
 
 use archon::build::ProjectGraph;
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use phalcom_core::modules::canonical_universe::canonical_universe_program;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 use std::sync::{Mutex, OnceLock};
 
-/// The Universe all tests share. `PHALCOM_TEST_FULL_TELOSC_PATH` names a
+/// The Universe all tests share. `TELOS_TEST_FULL_TELOSC_PATH` names a
 /// reusable location: it is used if present and written if absent.
 fn universe_path() -> &'static Path {
     static UNIVERSE: OnceLock<(Option<tempfile::TempDir>, PathBuf)> = OnceLock::new();
     &UNIVERSE
         .get_or_init(|| {
-            let (directory, path) = match std::env::var_os("PHALCOM_TEST_FULL_TELOSC_PATH") {
+            let (directory, path) = match std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH") {
                 Some(path) => (None, PathBuf::from(path)),
                 None => {
                     let directory = tempfile::tempdir().expect("universe directory");
@@ -62,16 +62,16 @@ fn write_generation_fixture(root: &Path, archon_binary: &Path) {
     std::fs::copy(archon_binary, bin.join(&archon_component)).unwrap();
     std::fs::write(bin.join(&telos_component), b"telos fixture bytes").unwrap();
     std::fs::copy(universe_path(), &universe).unwrap();
-    let manifest = phalcom_toolchain_info::build_manifest(
+    let manifest = telos_toolchain_info::build_manifest(
         root,
-        phalcom_toolchain_info::GenerationVersions {
+        telos_toolchain_info::GenerationVersions {
             toolchain: "0.1.0-test.1".into(),
             archon: env!("CARGO_PKG_VERSION").into(),
             telos: "0.1.0".into(),
         },
         "aarch64-apple-darwin".into(),
         "a".repeat(40),
-        phalcom_toolchain_info::ComponentPaths {
+        telos_toolchain_info::ComponentPaths {
             archon: format!("bin/{archon_component}"),
             telos: format!("bin/{telos_component}"),
             universe: "lib/telos/universe.telosc".into(),
@@ -86,7 +86,7 @@ fn write_generation_fixture(root: &Path, archon_binary: &Path) {
         ),
     )
     .unwrap();
-    phalcom_toolchain_info::write_generation_manifest(root, &manifest).unwrap();
+    telos_toolchain_info::write_generation_manifest(root, &manifest).unwrap();
 }
 
 fn executable_component(name: &str) -> String {
@@ -108,7 +108,7 @@ fn version_output_is_multiline_and_reports_build_provenance() {
     let built_at = lines[1].strip_prefix("Built at: ").expect("labeled build timestamp");
     assert!(built_at.contains('T') && built_at.ends_with('Z'), "{built_at}");
     if let Ok(epoch) = std::env::var("SOURCE_DATE_EPOCH") {
-        let expected = phalcom_toolchain_info::format_epoch_utc(epoch.parse().unwrap()).unwrap();
+        let expected = telos_toolchain_info::format_epoch_utc(epoch.parse().unwrap()).unwrap();
         assert_eq!(built_at, expected);
     }
     assert!(lines[2] == "Universe: live" || lines[2] == "Universe: embedded");
@@ -192,8 +192,8 @@ fn standalone_app(root: &Path) -> PathBuf {
         "solo/Archon.toml",
         "[package]\nname = \"solo\"\nnamespace = \"solo\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"solo\"\nentry = \"solo.main\"\n",
     );
-    write(root, "solo/src/package.ph", "expose .main\n");
-    write(root, "solo/src/main.ph", "System.print(\"solo ran\")\n");
+    write(root, "solo/src/.telos", "expose .main\n");
+    write(root, "solo/src/main.telos", "System.print(\"solo ran\")\n");
     root.join("solo/Archon.toml")
 }
 
@@ -222,7 +222,7 @@ fn clean_removes_only_selected_package_state_without_a_toolchain() {
     write(scratch.path(), "other/.telos/objects/keep", "other package");
     assert_eq!(archon(&["clean", "--manifest-path", path(&manifest)]), 0);
     assert!(!scratch.path().join("solo/.telos").exists());
-    assert!(scratch.path().join("solo/src/main.ph").is_file());
+    assert!(scratch.path().join("solo/src/main.telos").is_file());
     assert_eq!(std::fs::read_to_string(scratch.path().join("solo/published/solo.telosc")).unwrap(), "published");
     assert!(scratch.path().join("other/.telos/objects/keep").is_file());
     assert_eq!(archon(&["clean", "--manifest-path", path(&manifest)]), 0, "cleanup is idempotent");
@@ -317,17 +317,17 @@ fn app_with_path_dependency(root: &Path) -> PathBuf {
         "util/Archon.toml",
         "[package]\nname = \"util\"\nnamespace = \"util\"\nversion = \"0.2.0\"\n\n[lib]\nroot = \"util\"\n",
     );
-    write(root, "util/src/package.ph", "expose .key\n");
-    write(root, "util/src/key.ph", UTIL_KEY);
+    write(root, "util/src/.telos", "expose .key\n");
+    write(root, "util/src/key.telos", UTIL_KEY);
     write(
         root,
         "app/Archon.toml",
         "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n\n[dependencies]\nutil = { path = \"../util\" }\n",
     );
-    write(root, "app/src/package.ph", "expose .main\n");
+    write(root, "app/src/.telos", "expose .main\n");
     write(
         root,
-        "app/src/main.ph",
+        "app/src/main.telos",
         "from util.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n",
     );
     root.join("app/Archon.toml")
@@ -424,16 +424,16 @@ fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
             "[package]\nname = \"calc\"\nnamespace = \"calc\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"calc\"\n\n[tests]\nnamespace = \"calc_tests\"\n\n[[test]]\nname = \"runtime\"\nentry = \"calc_tests.main\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
         ),
     );
-    write(root, "calc/src/package.ph", "expose .math\n");
+    write(root, "calc/src/.telos", "expose .math\n");
     write(
         root,
-        "calc/src/math.ph",
+        "calc/src/math.telos",
         "class Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
     );
-    write(root, "calc/tests/package.ph", "expose .main\n");
+    write(root, "calc/tests/.telos", "expose .main\n");
     write(
         root,
-        "calc/tests/main.ph",
+        "calc/tests/main.telos",
         &format!(
             "from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite.new(\"math\")\n{cases}\nlet harness = Harness.new()\nharness.register(suite)\nharness.run\n"
         ),
@@ -492,7 +492,7 @@ fn a_failing_case_a_crash_and_a_binary_that_reports_nothing_all_fail_the_run() {
 
     let silent = calc_with_tests(&scratch.path().join("silent"), "");
     std::fs::write(
-        scratch.path().join("silent/calc/tests/main.ph"),
+        scratch.path().join("silent/calc/tests/main.telos"),
         "from calc.math import Math\n\nSystem.print(\"forgot to run the harness\")\n",
     )
     .unwrap();
@@ -527,7 +527,7 @@ fn a_development_dependency_is_visible_to_tests_and_invisible_to_production_code
     // The library tries to import the development-only dependency.
     write(
         scratch.path(),
-        "calc/src/math.ph",
+        "calc/src/math.telos",
         "from testkit.suite import Suite\n\nclass Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
     );
     let status = archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]);

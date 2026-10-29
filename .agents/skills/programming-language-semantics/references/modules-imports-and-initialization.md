@@ -28,7 +28,7 @@ Current URI-based LSP identities are useful tooling identities; future runtime/p
 
 Top-level declaration:
 
-```phalcom
+```telos
 class Point { ... }
 ```
 
@@ -142,10 +142,10 @@ Two package versions loaded simultaneously may need distinct classes/modules eve
 
 ## 13. Native/mixed modules
 
-Rust + Phalcom package requires defined ordering among:
+Rust + Telos package requires defined ordering among:
 
 - native registration;
-- Phalcom declaration shells;
+- Telos declaration shells;
 - type/protocol metadata;
 - native method attachment;
 - top-level code.

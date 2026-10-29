@@ -5,19 +5,19 @@
 //! sources: resolved package sources (retention `all`) and a compiled artifact
 //! read source-free (retention `public`). Set `UPDATE_GOLDENS=1` to rewrite them.
 
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use phalcom_core::modules::canonical_universe::canonical_universe_program;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The Universe the fixture compiles over; `PHALCOM_TEST_FULL_TELOSC_PATH` names a reusable copy.
+/// The Universe the fixture compiles over; `TELOS_TEST_FULL_TELOSC_PATH` names a reusable copy.
 fn universe_path() -> &'static Path {
     static UNIVERSE: OnceLock<(Option<tempfile::TempDir>, PathBuf)> = OnceLock::new();
     &UNIVERSE
         .get_or_init(|| {
-            let (directory, path) = match std::env::var_os("PHALCOM_TEST_FULL_TELOSC_PATH") {
+            let (directory, path) = match std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH") {
                 Some(path) => (None, PathBuf::from(path)),
                 None => {
                     let directory = tempfile::tempdir().expect("universe directory");
@@ -69,9 +69,9 @@ fn single_document_formats_are_pinned_for_source_and_artifact() {
     let source = scratch.path().join("counting").join("src");
     std::fs::create_dir_all(&source).unwrap();
     for (file, text) in [
-        ("package.ph", "expose .counter\nexpose .main\n"),
-        ("counter.ph", DOCUMENTED_COUNTER),
-        ("main.ph", "System.print(\"counting\")\n"),
+        (".telos", "expose .counter\nexpose .main\n"),
+        ("counter.telos", DOCUMENTED_COUNTER),
+        ("main.telos", "System.print(\"counting\")\n"),
     ] {
         std::fs::write(source.join(file), text).unwrap();
     }

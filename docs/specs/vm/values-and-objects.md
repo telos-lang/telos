@@ -1,15 +1,15 @@
-# Phalcom VM Values and Objects
+# Telos VM Values and Objects
 
 **Status:** Draft 0.1 — authoritative implementation-internals specification  
 **Specification domain:** `spec/vm/`  
-**Implementation:** Phalcom reference runtime (`phalcom-core`)  
+**Implementation:** Telos reference runtime (`telos-core`)  
 **Companion specifications:** `bytecode.md`, `execution-model.md`
 
 ---
 
 ## 1. Scope
 
-This document specifies the runtime representation of values and objects in the Phalcom reference virtual machine.
+This document specifies the runtime representation of values and objects in the Telos reference virtual machine.
 
 It defines the implementation boundary between:
 
@@ -30,7 +30,7 @@ The central rule of this document is:
 
 > **`Value` is the VM's universal carrier; `Object` is one possible referent of that carrier; runtime class and semantic identity are deliberately independent of either physical representation.**
 
-A Phalcom runtime value is therefore not synonymous with a heap object.
+A Telos runtime value is therefore not synonymous with a heap object.
 
 An immediate integer is a value but not a heap object. A class is both a value and a heap object. A payload-bearing data value is a heap object, while a nullary value of the same data declaration may be represented without allocation. `Some(x)` is normally represented by metadata on the existing `Value` rather than by a wrapper object.
 
@@ -54,7 +54,7 @@ Examples include:
 - an `ObjRef` is a generational arena handle, not a Rust pointer;
 - the private `Nil` sentinel never crosses a guest-visible read boundary;
 - `Some` metadata does not hide an underlying heap reference from GC;
-- an internal Rust `Box<T>` is not Phalcom object identity.
+- an internal Rust `Box<T>` is not Telos object identity.
 
 Changing a representation invariant requires coordinated review of every dependent VM subsystem.
 
@@ -380,7 +380,7 @@ payload    = value interpreted as i64 bits
 some_depth = 0
 ```
 
-This is the canonical representation of every `i64`-representable Phalcom integer.
+This is the canonical representation of every `i64`-representable Telos integer.
 
 The runtime MUST normalize a mathematically equal arbitrary-precision integer back to this representation whenever it fits in `i64`.
 
@@ -664,7 +664,7 @@ Examples include:
 The reference runtime also has a private `UninitializedBinding` marker for
 source binding storage and immutable field slots whose reads must fail until
 initialization. It is distinct from `Nil` and from guest-visible `None`. The
-marker is never a Phalcom value and is never converted to `None`.
+marker is never a Telos value and is never converted to `None`.
 
 ---
 
@@ -806,7 +806,7 @@ all use the same generational object-reference model as other heap edges.
 
 ## 33. Heap identity is not pointer identity
 
-A Phalcom heap object's identity is its live `ObjRef`.
+A Telos heap object's identity is its live `ObjRef`.
 
 If an `Object` variant stores its Rust payload in a `Box<T>`, the address of that `Box<T>` is not a second identity and MUST NOT be used as language-visible or runtime-stable object identity.
 
@@ -816,7 +816,7 @@ The following:
 ObjRef → Object::Class(Box<ClassObject>)
 ```
 
-contains one Phalcom object identity: the `ObjRef`.
+contains one Telos object identity: the `ObjRef`.
 
 ---
 
@@ -885,7 +885,7 @@ GC scheduling is specified by `execution-model.md` and the memory-management spe
 
 Each live heap slot contains exactly one `Object` variant.
 
-Immediate values are not represented by an `Object` merely because they are first-class Phalcom values.
+Immediate values are not represented by an `Object` merely because they are first-class Telos values.
 
 The current object taxonomy is exhaustive below.
 
@@ -1010,7 +1010,7 @@ The internal `Box<T>`:
 
 - is an implementation storage optimization;
 - is owned by its containing `Object` arena slot;
-- does not create another Phalcom object;
+- does not create another Telos object;
 - has no separately observable object identity.
 
 Only the arena's `ObjRef` is the object identity.
@@ -1269,7 +1269,7 @@ This is another reason runtime class identity must not imply one universal physi
 
 ## 60. Integer normalization
 
-Phalcom integers have two physical forms.
+Telos integers have two physical forms.
 
 ### 60.1 Small form
 
@@ -2376,7 +2376,7 @@ Every product slot representation capable of containing a managed reference MUST
 
 ## 140. Boxing-identity invariant
 
-Boxing a Rust payload inside an `Object` variant does not create or change Phalcom object identity.
+Boxing a Rust payload inside an `Object` variant does not create or change Telos object identity.
 
 ---
 
@@ -2486,25 +2486,25 @@ This document fixes the common VM representation substrate.
 
 | Concern | Primary source |
 |---|---|
-| uniform `Value` API | `phalcom-core/src/value/mod.rs` |
-| exact two-word representation | `phalcom-core/src/value/repr.rs` |
-| Option depth encoding | `phalcom-core/src/value/option.rs` |
-| private Nil | `phalcom-core/src/value/nil.rs` |
-| value rendering | `phalcom-core/src/value/render.rs` |
-| central heap / `ObjRef` | `phalcom-core/src/heap/mod.rs` |
-| exhaustive object taxonomy | `phalcom-core/src/heap/object.rs` |
-| ordinary instance payload | `phalcom-core/src/heap/instance.rs` |
-| class payload | `phalcom-core/src/heap/class.rs` |
-| tuple payload | `phalcom-core/src/heap/tuple.rs` |
-| record payload | `phalcom-core/src/heap/record.rs` |
-| data payload | `phalcom-core/src/heap/data.rs` |
-| ADT case payload | `phalcom-core/src/heap/adt.rs` |
-| product layout | `phalcom-core/src/product/layout.rs` |
-| product storage | `phalcom-core/src/product/storage.rs` |
-| precise object tracing | `phalcom-core/src/heap/trace.rs` |
-| semantic `===` | `phalcom-core/src/vm/mod.rs::semantic_same` |
-| default object equality | `phalcom-core/src/primitive/object.rs` |
-| execution roots | `phalcom-core/src/vm/gc.rs` |
+| uniform `Value` API | `telos-core/src/value/mod.rs` |
+| exact two-word representation | `telos-core/src/value/repr.rs` |
+| Option depth encoding | `telos-core/src/value/option.rs` |
+| private Nil | `telos-core/src/value/nil.rs` |
+| value rendering | `telos-core/src/value/render.rs` |
+| central heap / `ObjRef` | `telos-core/src/heap/mod.rs` |
+| exhaustive object taxonomy | `telos-core/src/heap/object.rs` |
+| ordinary instance payload | `telos-core/src/heap/instance.rs` |
+| class payload | `telos-core/src/heap/class.rs` |
+| tuple payload | `telos-core/src/heap/tuple.rs` |
+| record payload | `telos-core/src/heap/record.rs` |
+| data payload | `telos-core/src/heap/data.rs` |
+| ADT case payload | `telos-core/src/heap/adt.rs` |
+| product layout | `telos-core/src/product/layout.rs` |
+| product storage | `telos-core/src/product/storage.rs` |
+| precise object tracing | `telos-core/src/heap/trace.rs` |
+| semantic `===` | `telos-core/src/vm/mod.rs::semantic_same` |
+| default object equality | `telos-core/src/primitive/object.rs` |
+| execution roots | `telos-core/src/vm/gc.rs` |
 
 A representation-changing patch to these sources requires review of this specification.
 

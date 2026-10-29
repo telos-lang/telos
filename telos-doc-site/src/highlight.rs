@@ -6,12 +6,12 @@
 //! highlighted: [`highlight`] returns `None` and the caller shows escaped text.
 
 use crate::html::push_escaped;
-use phalcom_ast::lexer::Lexer;
-use phalcom_ast::token::Token;
+use telos_ast::lexer::Lexer;
+use telos_ast::token::Token;
 
 /// Whether a fence or example language word selects highlighting.
-pub(crate) fn is_phalcom_language(word: &str) -> bool {
-    matches!(word, "telos" | "phalcom" | "ph")
+pub(crate) fn is_telos_language(word: &str) -> bool {
+    matches!(word, "telos" | "ph")
 }
 
 fn class_of(token: &Token) -> Option<&'static str> {

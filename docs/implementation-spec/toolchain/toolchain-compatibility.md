@@ -64,7 +64,7 @@ The identity is derived from compiler constants and validated Universe/artifact 
 Current artifact header fields are defined in:
 
 ```text
-phalcom-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/header.rs
 ```
 
 including:
@@ -357,9 +357,9 @@ Prove that generation identity mismatch does not bypass or replace Telos's actua
 Read first:
 
 ```text
-phalcom-compiler-artifact/src/header.rs
-phalcom-core/src/modules/telosc_staging.rs
-phalcom-core/src/modules/canonical_artifact.rs
+telos-compiler-artifact/src/header.rs
+telos-core/src/modules/telosc_staging.rs
+telos-core/src/modules/canonical_artifact.rs
 archon/src/toolchain.rs
 ```
 

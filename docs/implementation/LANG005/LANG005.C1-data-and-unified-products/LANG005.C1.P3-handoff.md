@@ -71,15 +71,15 @@ git log --oneline -20
 If HEAD has advanced, inspect intervening commits touching:
 
 ```text
-phalcom-core/src/product/
-phalcom-core/src/heap/
-phalcom-core/src/value/
-phalcom-core/src/compiler/
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/frame.rs
-phalcom-core/src/typing/
-phalcom-semantic/src/
-phalcom-type-meta/
+telos-core/src/product/
+telos-core/src/heap/
+telos-core/src/value/
+telos-core/src/compiler/
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/frame.rs
+telos-core/src/typing/
+telos-semantic/src/
+telos-type-meta/
 Tuple / Record core library
 fiber / block / invocation machinery
 ```
@@ -262,7 +262,7 @@ Physical reuse does not imply semantic equivalence.
 
 For example:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 const d = Point(x: 1, y: 2)
@@ -331,7 +331,7 @@ ordered labels
 
 Therefore:
 
-```phalcom
+```telos
 (1, 2) === (1, 2)
 ```
 
@@ -339,7 +339,7 @@ is true even if independently materialized.
 
 But:
 
-```phalcom
+```telos
 (x: 1, y: 2) === (y: 2, x: 1)
 ```
 
@@ -359,7 +359,7 @@ Presentation order does not participate.
 
 Therefore:
 
-```phalcom
+```telos
 const a = #{ name: "A", age: 24 }
 const b = #{ age: 24, name: "A" }
 
@@ -390,7 +390,7 @@ components recursively ===
 
 Thus:
 
-```phalcom
+```telos
 Id<User>(42) === Id<Order>(42)
 ```
 
@@ -438,7 +438,7 @@ No runtime empty Tuple or Record object may exist.
 
 These all normalize to Unit:
 
-```phalcom
+```telos
 ()
 #{}
 ```
@@ -508,7 +508,7 @@ They answer different questions.
 
 For example, two Records:
 
-```phalcom
+```telos
 #{ name: "A", age: 24 }
 
 #{ age: 24, name: "A" }
@@ -581,7 +581,7 @@ This is the single highest-risk structural-product bug.
 
 For:
 
-```phalcom
+```telos
 const a = #{ name: "A", age: 24 }
 const b = #{ age: 24, name: "A" }
 ```
@@ -779,7 +779,7 @@ There are two construction paths, not two representations.
 
 Example:
 
-```phalcom
+```telos
 const t = (10, 20)
 const r = #{ name: "A", age: 24 }
 ```
@@ -860,7 +860,7 @@ Do not compile fields in canonical Record order.
 
 For:
 
-```phalcom
+```telos
 #{
   z: sideEffectZ(),
   a: sideEffectA(),
@@ -1261,7 +1261,7 @@ Do not introduce raw machine integer/float locals in P3.
 
 Virtual:
 
-```phalcom
+```telos
 (1, object)
 ```
 
@@ -1305,7 +1305,7 @@ Do not conflate them.
 
 Eligible:
 
-```phalcom
+```telos
 const p = (a(), b())
 useStructurally(p)
 ```
@@ -1314,7 +1314,7 @@ when all uses satisfy optimizer proof.
 
 Eligible Record:
 
-```phalcom
+```telos
 const r = #{
   y: effectY(),
   x: effectX(),
@@ -1348,11 +1348,11 @@ record.foo
 
 means direct key lookup.
 
-Phalcom dispatch semantics may permit a getter/method before Record fallback.
+Telos dispatch semantics may permit a getter/method before Record fallback.
 
 Likewise:
 
-```phalcom
+```telos
 tuple[0]
 record[#name]
 x == y
@@ -1475,7 +1475,7 @@ when construction expressions are themselves exact transparent products.
 
 Example:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 data Envelope(
@@ -1607,7 +1607,7 @@ This is the deepest new subsystem in P3.
 
 Problem:
 
-```phalcom
+```telos
 fn make<T>(_ x: T) -> Dynamic {
   Point<T>(x: x, y: x)
 }
@@ -1844,7 +1844,7 @@ Runtime argument-class guessing is unsound.
 
 Example:
 
-```phalcom
+```telos
 fn outer<T>(_ x: T) {
   inner<List<T>>( ...)
 }
@@ -1872,7 +1872,7 @@ Support substitution through the caller environment.
 
 A block created inside a generic activation may outlive that activation:
 
-```phalcom
+```telos
 fn maker<T>(_ x: T) {
   return {
     Point<T>(x: x, y: x)
@@ -1976,7 +1976,7 @@ DataObject or DataSingleton
 
 For:
 
-```phalcom
+```telos
 data Id<K>(_ value: Int)
 ```
 
@@ -2003,13 +2003,13 @@ That is correct.
 
 For:
 
-```phalcom
+```telos
 data Signal<State>()
 ```
 
 these are distinct:
 
-```phalcom
+```telos
 Signal<Connected>()
 Signal<Disconnected>()
 ```
@@ -2043,7 +2043,7 @@ reflection
 
 Examples:
 
-```phalcom
+```telos
 fn pair<T>(_ x: T) -> Dynamic {
   (x, x)
 }
@@ -2060,7 +2060,7 @@ if semantic analysis retained/exported that exact structural type.
 
 Likewise:
 
-```phalcom
+```telos
 fn record<T>(_ x: T) -> Dynamic {
   #{ value: x }
 }
@@ -2076,7 +2076,7 @@ If it did not, do not fabricate one.
 
 For:
 
-```phalcom
+```telos
 const p: Point<Int> = ...
 ```
 
@@ -2187,7 +2187,7 @@ tests
 
 For:
 
-```phalcom
+```telos
 #{ name: "A", age: 24 }
 ```
 
@@ -2336,13 +2336,13 @@ Labels describe an ordered labeled suffix.
 
 Therefore:
 
-```phalcom
+```telos
 (x: 1, y: 2)
 ```
 
 and:
 
-```phalcom
+```telos
 (y: 2, x: 1)
 ```
 
@@ -2413,7 +2413,7 @@ with the same error timing
 
 Example:
 
-```phalcom
+```telos
 const r = #{
   b: sideB(),
   a: sideA(),
@@ -2450,7 +2450,7 @@ Nested flattening must preserve the full source expression tree order, not merel
 
 Example:
 
-```phalcom
+```telos
 const t = (
   pureLooking(),
   effectful(),
@@ -2606,7 +2606,7 @@ materialized static Record(Int,Int):
 
 Example:
 
-```phalcom
+```telos
 const p = Point(x: 1, y: 2)
 const d: Dynamic = p
 ```
@@ -2633,7 +2633,7 @@ Likewise Tuple/Record crossing Dynamic materialize to universal `Value` with tru
 
 Example:
 
-```phalcom
+```telos
 data Event(
   sequence: Int,
   payload: Dynamic,
@@ -2890,7 +2890,7 @@ Do not assume capturing `x: T` tells runtime reflection what `T` is.
 
 Example:
 
-```phalcom
+```telos
 T = SomeAbstractProtocolType
 x runtime class = ConcreteObject
 ```
@@ -3176,7 +3176,7 @@ attach original presentation ProductShape
 
 Thus:
 
-```phalcom
+```telos
 const r = #{ z: 1, a: 2 }
 ```
 
@@ -3223,7 +3223,7 @@ Otherwise selective nested rematerialization becomes impossible.
 
 Example:
 
-```phalcom
+```telos
 const x = (
   Result::Ok(1),
   #{a: 2},
@@ -3248,7 +3248,7 @@ Semantic optimization policy remains different.
 
 A transparent product containing:
 
-```phalcom
+```telos
 someClassObject
 ```
 
@@ -3266,7 +3266,7 @@ P3 does not add mutable virtual products.
 
 Mutable/reassigned local:
 
-```phalcom
+```telos
 let t = (1, 2)
 t = (3, 4)
 ```
@@ -3297,7 +3297,7 @@ Runtime type environment capture for generic evidence is a separate mechanism an
 
 Example:
 
-```phalcom
+```telos
 const a = (1, 2)
 const b = a
 ```
@@ -3353,7 +3353,7 @@ index constant == 0
 
 unless semantic lowering proves this is the builtin structural operation under current override/guard rules.
 
-This checkpoint does not weaken Phalcom's dynamic dispatch.
+This checkpoint does not weaken Telos's dynamic dispatch.
 
 Use compiler-owned semantic resolution.
 
@@ -3683,7 +3683,7 @@ Transparent products are a deliberate exception.
 
 # 106. Weak refs/finalizers must not expose backing product boxes
 
-If Phalcom has APIs capable of observing:
+If Telos has APIs capable of observing:
 
 ```text
 ObjRef lifetime
@@ -3978,7 +3978,7 @@ Original presentation order must survive every step.
 
 A generic Record:
 
-```phalcom
+```telos
 fn make<T>(_ x: T) {
   #{ z: x, a: x }
 }
@@ -4017,7 +4017,7 @@ That would be a severe type-system regression.
 
 Required explicit test:
 
-```phalcom
+```telos
 data Id<K>(_ raw: Int)
 
 const a: Dynamic = Id<User>(42)
@@ -4040,7 +4040,7 @@ Do not expose layout equality publicly.
 
 Required:
 
-```phalcom
+```telos
 data Signal<S>()
 
 Signal<Connected>()
@@ -4063,7 +4063,7 @@ correct after Dynamic round trip
 
 Example architecture test:
 
-```phalcom
+```telos
 fn make<T>(_ value: T) {
   return {
     Point<T>(x: value, y: value)
@@ -4520,12 +4520,12 @@ At minimum:
 cargo +stable fmt --all -- --check
 cargo +stable check --workspace --all-targets
 
-cargo +stable test -p phalcom-ast
-cargo +stable test -p phalcom-modules
-cargo +stable test -p phalcom-semantic
-cargo +stable test -p phalcom-type-meta
-cargo +stable test -p phalcom-core
-cargo +stable test -p phalcom-lsp
+cargo +stable test -p telos-ast
+cargo +stable test -p telos-modules
+cargo +stable test -p telos-semantic
+cargo +stable test -p telos-type-meta
+cargo +stable test -p telos-core
+cargo +stable test -p telos-lsp
 
 cargo +stable test --workspace --all-targets
 
@@ -4546,7 +4546,7 @@ Do not declare LANG005.C1.P3 complete merely because Tuple and Record use Produc
 
 The checkpoint is complete only when the following architectural statement is true and supported by executed evidence:
 
-> Phalcom has one reusable immutable-product physical substrate across nominal `data`, enum payloads, Tuple, and Record while preserving all semantic category distinctions. Data, Tuple, and Record are transparent identity-free values and may be scalar-replaced, flattened, compactly materialized, and rematerialized without observable allocation identity. Record semantic field identity remains independent of encounter order while presentation order remains observable. Generic/runtime type evidence is retained at the narrowest lifetime that needs it—compile-time metadata, invocation environment, or compact materialized descriptor—never as per-value generic argument arrays or per-specialization classes. Dynamic and reflection boundaries reconstruct truthful exact semantic types where the semantic analyzer established them, and fail closed rather than inventing or erasing type information. Compiler optimization consumes semantic identity rather than resolving language meaning independently, and Enabled execution remains semantically equivalent to canonical Disabled execution.
+> Telos has one reusable immutable-product physical substrate across nominal `data`, enum payloads, Tuple, and Record while preserving all semantic category distinctions. Data, Tuple, and Record are transparent identity-free values and may be scalar-replaced, flattened, compactly materialized, and rematerialized without observable allocation identity. Record semantic field identity remains independent of encounter order while presentation order remains observable. Generic/runtime type evidence is retained at the narrowest lifetime that needs it—compile-time metadata, invocation environment, or compact materialized descriptor—never as per-value generic argument arrays or per-specialization classes. Dynamic and reflection boundaries reconstruct truthful exact semantic types where the semantic analyzer established them, and fail closed rather than inventing or erasing type information. Compiler optimization consumes semantic identity rather than resolving language meaning independently, and Enabled execution remains semantically equivalent to canonical Disabled execution.
 
 At that point LANG005.C1 is closed and the next work item is:
 

@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P20 source commit: `a66c51f84f50dc2476a36836cdd057e7849cb492`.
-- Source changed: `packages/universe/src/functional/optics.ph`, one comment.
-- Inventory reconciliation is current through P20: 174 `.ph` paths, no
+- Source changed: `packages/universe/src/functional/optics.telos`, one comment.
+- Inventory reconciliation is current through P20: 174 `.telos` paths, no
   additions/removals, and eighteen changed hashes against MOD1.
 
 ## Inherited architecture and exclusions
@@ -25,7 +25,7 @@ verification: FOCUSED_TESTED
   normative-spec amendment, but wait for architect guidance in the dedicated
   identity plan before changing identity-bearing source or specifications.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work. Preserve active MODL001
+  `concurrency/fiber.telos` outside C2 source-quality work. Preserve active MODL001
   P4 files and lifecycle records; do not stage or commit them as UNIV002.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending their
   constructor, identity, cache, GC, reflection, and host-conversion audit.
@@ -45,7 +45,7 @@ verification: FOCUSED_TESTED
 ## Next plan
 
 P21 adds comments above `Iso.compose` and `Iso.modify` in
-`packages/universe/src/functional/optics.ph`. Document that composition applies
+`packages/universe/src/functional/optics.telos`. Document that composition applies
 this Iso before `other` forward and reverses that order during restore;
 document that modify converts to the focus, applies `f`, then restores a
 source value. Do not claim callback laws or touch Product/reflection behavior.

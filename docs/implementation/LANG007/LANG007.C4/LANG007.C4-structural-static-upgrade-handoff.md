@@ -8,7 +8,7 @@ status: PROPOSED
 completion: DESIGN_RATIFIED_IMPLEMENTATION_NOT_STARTED
 verification: REPOSITORY_AUDITED_NOT_IMPLEMENTED
 title: "LANG007.C4 — Structural Static Evaluation, Packs, Products, Sums, and Binding Semantics"
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 8c3a98aab41ed8631e9f8746a6b29984cf77581d
 prepared: 2026-10-03
@@ -23,7 +23,7 @@ prepared: 2026-10-03
 > Implementation has since progressed through completed plans P1, P2, and P3, with
 > P4 active. Current lifecycle truth is maintained in `LANG007.C4-CHECKPOINT.md`.
 >
-> **Repository:** `aureat/phalcom-lang`  
+> **Repository:** `aureat/telos-lang`  
 > **Branch:** `main`  
 > **Prepared against:** `8c3a98aab41ed8631e9f8746a6b29984cf77581d`  
 > **Checkpoint:** `LANG007.C4`  
@@ -135,7 +135,7 @@ The following findings were inspected directly against HEAD `8c3a98a`.
 
 ## 2.1 Algebraic data is already unified
 
-`phalcom-ast/src/ast.rs` already converges ordinary product and sum declarations on `AlgebraicDef`, with `AlgebraicShapeSyntax::{Product, Sum, IntrinsicFacade}` and product payload forms split into Tuple/Record shape syntax.
+`telos-ast/src/ast.rs` already converges ordinary product and sum declarations on `AlgebraicDef`, with `AlgebraicShapeSyntax::{Product, Sum, IntrinsicFacade}` and product payload forms split into Tuple/Record shape syntax.
 
 This is a strong foundation. C4 should not reintroduce separate declaration pipelines for products and sums. Public terminology may say Sum/Variant while existing internal `SumShapeSyntax`, `AlgebraicCaseSyntax`, `EnumInfo`, etc. can be migrated incrementally where renaming has no semantic benefit.
 
@@ -152,13 +152,13 @@ associated static-domain identity
 metadata schema v10
 ```
 
-`phalcom-type-meta` schema v10 contains real `StaticDomainRef`, `StaticDataRef`, and heterogeneous `StaticArgumentRef`.
+`telos-type-meta` schema v10 contains real `StaticDomainRef`, `StaticDataRef`, and heterogeneous `StaticArgumentRef`.
 
 Do not create a second static-domain registry for C4.
 
 ## 2.3 Type storage still exposes the old public ontology internally
 
-`phalcom-semantic/src/types/store.rs` currently has specialized nodes including:
+`telos-semantic/src/types/store.rs` currently has specialized nodes including:
 
 ```rust
 TypeData::Tuple(...)
@@ -189,7 +189,7 @@ Internal specialized nodes may remain as compact canonical representations so lo
 
 ## 2.4 Record rows are currently string-keyed
 
-`phalcom-semantic/src/types/row.rs` currently uses fields approximately shaped as:
+`telos-semantic/src/types/row.rs` currently uses fields approximately shaped as:
 
 ```rust
 RecordRowField {
@@ -230,11 +230,11 @@ const = immutable runtime binding
 
 This assumption is encoded across:
 
-- `phalcom-ast`;
-- `phalcom-semantic/src/checker/statement.rs`;
-- `phalcom-semantic/src/source_index/builder.rs`;
-- `phalcom-core/src/compiler/lib/mod.rs`;
-- `phalcom-core/src/compiler/lib/product_opt.rs`;
+- `telos-ast`;
+- `telos-semantic/src/checker/statement.rs`;
+- `telos-semantic/src/source_index/builder.rs`;
+- `telos-core/src/compiler/lib/mod.rs`;
+- `telos-core/src/compiler/lib/product_opt.rs`;
 - compiler assignment diagnostics;
 - module interface/linking;
 - LSP/editor tooling.
@@ -273,7 +273,7 @@ The storage/lifecycle foundation is useful; C4 primarily changes grammar/default
 
 ## 2.8 Match/GADT analysis should be reused
 
-`phalcom-semantic/src/match_semantics.rs` already owns:
+`telos-semantic/src/match_semantics.rs` already owns:
 
 - `MatchResolution`;
 - `MatchArmResolution`;
@@ -288,7 +288,7 @@ A static evaluator must not build a second variant resolver or second GADT proof
 
 ## 2.9 Variant overload families already match the new Sum semantics
 
-`phalcom-semantic/src/identity.rs` already has:
+`telos-semantic/src/identity.rs` already has:
 
 ```rust
 VariantId
@@ -312,7 +312,7 @@ This maps directly onto the public rule:
 
 ## 2.10 Query budgets and cancellation already exist
 
-`phalcom-semantic/src/types/outcome.rs` provides a reusable `QueryBudget` with defaults including:
+`telos-semantic/src/types/outcome.rs` provides a reusable `QueryBudget` with defaults including:
 
 ```text
 steps:          10_000
@@ -328,19 +328,19 @@ C4 static evaluation should integrate with this authority instead of introducing
 
 ## 2.11 Incremental semantic DB already has stable query products
 
-`phalcom-semantic/src/db/key.rs` / `db/query.rs` provide typed query keys, product fingerprints, dependency recording, reuse validation, blocked/failed states, and cold/incremental reuse.
+`telos-semantic/src/db/key.rs` / `db/query.rs` provide typed query keys, product fingerprints, dependency recording, reuse validation, blocked/failed states, and cold/incremental reuse.
 
 C4 should add proper static-definition/constant query products rather than using a side cache disconnected from semantic dependencies.
 
 ## 2.12 Runtime product convergence already exists
 
-`phalcom-core` already has shared product shape/layout/storage registries, product scalar replacement, static Tuple/Record construction, and nominal data/variant payload integration.
+`telos-core` already has shared product shape/layout/storage registries, product scalar replacement, static Tuple/Record construction, and nominal data/variant payload integration.
 
 First-class Pack should reuse this substrate rather than creating a completely independent collection representation.
 
 ## 2.13 Argument-pack building already exists privately
 
-`phalcom-core/src/heap/pack_builder.rs` has:
+`telos-core/src/heap/pack_builder.rs` has:
 
 ```rust
 ArgumentPackBuilderObject {
@@ -359,7 +359,7 @@ Current rest capture still finalizes through `finish_tuple`. C4 must change rest
 
 ## 2.14 Type-member result domains need generalization
 
-Current `phalcom-semantic/src/types/type_member.rs` has:
+Current `telos-semantic/src/types/type_member.rs` has:
 
 ```rust
 pub enum TypeMemberDomain {
@@ -371,7 +371,7 @@ C4 reflection members may return static values/data domains rather than only pro
 
 ## 2.15 Metadata baseline is schema v10
 
-`phalcom-type-meta` schema v10 already preserves static domains, structural presence, anonymous remainders, and heterogeneous static arguments.
+`telos-type-meta` schema v10 already preserves static domains, structural presence, anonymous remainders, and heterogeneous static arguments.
 
 C4 likely requires a schema revision for generalized `FieldKey`, exported ordinary constants, first-class Pack semantics, and any new static residual/result forms that cross module boundaries.
 
@@ -602,7 +602,7 @@ Exact identity operators are statically valid only where runtime allocation iden
 
 # 6. Static evaluator architecture
 
-Implement in `phalcom-semantic`, not the VM.
+Implement in `telos-semantic`, not the VM.
 
 Suggested logical modules:
 
@@ -661,7 +661,7 @@ enum StaticValue {
 
 Requirements:
 
-- no `phalcom-core::Value` dependency;
+- no `telos-core::Value` dependency;
 - no `ObjRef`;
 - deterministic equality/hash;
 - stable export encoding;
@@ -1742,23 +1742,23 @@ git rev-parse HEAD
 git log -8 --oneline
 
 rg -n "BindingKind::(Let|Const)|BindingKind" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-modules phalcom-lsp
+  telos-ast telos-semantic telos-core telos-modules telos-lsp
 
 rg -n "ConstWithoutInitializer|AssignToImmutable|is_mutable|mutable:" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-modules phalcom-lsp
+  telos-ast telos-semantic telos-core telos-modules telos-lsp
 
 rg -n "TypePack|LabeledTypePack|CompleteTypePack|RecordRow|RecordFields" \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-type-meta \
-  phalcom-modules phalcom-lsp
+  telos-ast telos-semantic telos-core telos-type-meta \
+  telos-modules telos-lsp
 
 rg -n "finish_tuple|ArgumentPackBuilderObject|NewArgumentPack|InvokePack|RestMode" \
-  phalcom-core
+  telos-core
 
 rg -n "VariantFamilyId|VariantInfo|ResolvedVariantCandidate|BranchProofEnvironment" \
-  phalcom-semantic
+  telos-semantic
 
 rg -n "QueryBudget|CancellationToken|BudgetExceeded|RecursiveFixpoint" \
-  phalcom-semantic
+  telos-semantic
 ```
 
 Then:
@@ -1768,8 +1768,8 @@ Then:
 3. preserve a strict “ratified vs open” ledger;
 4. settle only the open decisions needed for the next implementation unit;
 5. implement vertical slices, not parser-only islands;
-6. keep static evaluation in `phalcom-semantic`;
-7. make `phalcom-core` consume frozen semantic products;
+6. keep static evaluation in `telos-semantic`;
+7. make `telos-core` consume frozen semantic products;
 8. benchmark fixed-call and semantic-query hot paths throughout;
 9. do not add a second pattern resolver, row relation, variant-family table, or static-domain registry;
 10. do not implement const functions in this checkpoint.

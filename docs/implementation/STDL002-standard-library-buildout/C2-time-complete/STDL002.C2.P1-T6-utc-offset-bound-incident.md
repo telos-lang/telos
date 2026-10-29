@@ -6,7 +6,7 @@
 - Checkpoint: `STDL002.C2`
 - Plan: `STDL002.C2.P1`
 - Task/Gate: `T6` / `G4` precondition
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `main`
 - Starting revision: `3766f55bc31ff17c1388cf94366942b0869c13b9`
 - Current revision: `3766f55bc31ff17c1388cf94366942b0869c13b9` at incident capture; this report is the only subsequent work unit
@@ -33,7 +33,7 @@ not `TimeZone`) and the T6 coverage contract `P1-CV-33`.
 
 ## 4. Expected architecture
 
-T6 is expected to add an ordinary Phalcom `data UtcOffset(seconds: Int)` in
+T6 is expected to add an ordinary Telos `data UtcOffset(seconds: Int)` in
 the time standard-library surface. Validation belongs in the general
 validated-data construction model and the public factory path, not in a
 compiler name check or temporal VM primitive. The bound must be chosen from
@@ -151,8 +151,8 @@ Focused evidence already established for the completed adjacent work:
 - Semantic time capability tests: 2/2 passed.
 - Standalone calendar package-publication regression passed.
 - Reflection/package exposure census passed.
-- Focused `cargo check` for `phalcom-core`, `phalcom-semantic`, and
-  `phalcom-modules` passed.
+- Focused `cargo check` for `telos-core`, `telos-semantic`, and
+  `telos-modules` passed.
 
 ## 10. Implementer's causal hypothesis
 
@@ -169,7 +169,7 @@ P2 conversion interoperability would be decided from accepted evidence.
 - A broader historical-derived range could be adopted. This would preserve
   more fixed offsets but would define a different public invalid-state
   boundary and require explicit backend conversion behavior.
-- `UtcOffset` could remain unbounded at the Phalcom `Int` level. That would
+- `UtcOffset` could remain unbounded at the Telos `Int` level. That would
   avoid an immediate rejection rule but would contradict the T6 requirement
   for evidence-based bound rejection and defer ambiguity into P2.
 

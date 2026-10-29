@@ -10,7 +10,7 @@ Telos should use several distinct meanings rather than one overloaded taxonomy.
 It supports common dynamic dispatch and diagnostics. It does not assert that a
 value is ordered, exact, finite, field-like, or suitable for a specific
 algorithm. The current `Number` primitive surface in
-`phalcom-core/src/primitive/number.rs` is already a dynamic operation boundary,
+`telos-core/src/primitive/number.rs` is already a dynamic operation boundary,
 not a static generic law.
 
 ### Concrete value type
@@ -95,7 +95,7 @@ is nonzero, while `Complex<Float>` is approximate.
 
 ## 3.4 Runtime versus static meaning
 
-Current Phalcom has both dynamic dispatch and a growing semantic/type product
+Current Telos has both dynamic dispatch and a growing semantic/type product
 layer. The design must keep these separate:
 
 - runtime class identity tells the VM how to dispatch;

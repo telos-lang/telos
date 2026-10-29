@@ -48,18 +48,18 @@ They ran serially. Each log is `/tmp/artf001-final-<gate>.log` below.
 | Gate suffix | Command/partition | Result |
 |---|---|---|
 | `format` | `cargo fmt --all -- --check` | FAIL: existing formatting differences. Scoped comparison found no formatter edits overlapping task changes. |
-| `type-meta` | `cargo test -p phalcom-type-meta` | 24 passed, 1 failed; later targets not reached. |
-| `compiler-artifact` | `cargo test -p phalcom-compiler-artifact` | 127 passed, 1 failed; later targets not reached. |
-| `modules` | `cargo test -p phalcom-modules` | 24 passed, 2 failed; later targets, including package authority, not reached. |
-| `semantic-lib` | `cargo test -p phalcom-semantic --lib -- --test-threads=2` | 381 passed, 7 failed. |
+| `type-meta` | `cargo test -p telos-type-meta` | 24 passed, 1 failed; later targets not reached. |
+| `compiler-artifact` | `cargo test -p telos-compiler-artifact` | 127 passed, 1 failed; later targets not reached. |
+| `modules` | `cargo test -p telos-modules` | 24 passed, 2 failed; later targets, including package authority, not reached. |
+| `semantic-lib` | `cargo test -p telos-semantic --lib -- --test-threads=2` | 381 passed, 7 failed. |
 | `semantic-integration` | `--test semantic -- artifact metadata ordinary_image_session image_backed --nocapture --test-threads=2` | 71 passed, 2 failed; 2249 filtered out. All ordinary image-session cases passed. |
 | `semantic-allocation` | `--test artifact-allocation -- --nocapture --test-threads=1` | 1 passed: exact query-closure allocator requests and rollback. This is narrower than whole-load certification. |
-| `core-lib` | `cargo test -p phalcom-core --lib -- --test-threads=2` | 264 passed, 4 failed; three require predecessor classification. |
+| `core-lib` | `cargo test -p telos-core --lib -- --test-threads=2` | 264 passed, 4 failed; three require predecessor classification. |
 | `core-artifact-package` | Canonical artifact, executable serialization, SHA-1, parse and SlotMap parents | CANCELED in `parse_runtime_fixtures_pass` after 28 completed passing parents. No aggregate PASS. Two SlotMap parents were not reached. |
-| `workspace-compile` | `cargo test --workspace --no-run` | FAIL: E0601, missing `main` in unchanged `phalcom-core/examples/perf_workloads.rs`. |
-| `clippy-semantic` | `cargo clippy -p phalcom-semantic --lib` | PASS with existing warnings. |
-| `clippy-core-clean` | `cargo clippy -p phalcom-core --lib --test core` | PASS after 2 new test warnings were corrected; existing warnings remain outside task changes. |
-| `doc` | `cargo doc -p phalcom-semantic -p phalcom-core --no-deps` | PASS with existing warnings. No new public API was added. |
+| `workspace-compile` | `cargo test --workspace --no-run` | FAIL: E0601, missing `main` in unchanged `telos-core/examples/perf_workloads.rs`. |
+| `clippy-semantic` | `cargo clippy -p telos-semantic --lib` | PASS with existing warnings. |
+| `clippy-core-clean` | `cargo clippy -p telos-core --lib --test core` | PASS after 2 new test warnings were corrected; existing warnings remain outside task changes. |
+| `doc` | `cargo doc -p telos-semantic -p telos-core --no-deps` | PASS with existing warnings. No new public API was added. |
 
 The canceled core partition completed every `modules_canonical_artifact`
 parent, including source-denied compilation, source-free execution, positive

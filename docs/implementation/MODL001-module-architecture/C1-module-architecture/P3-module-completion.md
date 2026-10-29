@@ -16,7 +16,7 @@ deferred_reason: null
 # MODL001.C1.P3 — module completion
 
 **Prepared:** 2026-09-06
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Current pushed `main`:** `6410ebcb3a0d1df5b86dc34d00ec820c88e96658`
 **Plan-A entry baseline:** `d60e4589352ac5f4167ba295e7e2a5f6c870ef4b`
 **Purpose:** Drive Plan A from the current pushed C1–C5 state to a defensible, reproducible `COMPLETE` release verdict.
@@ -79,7 +79,7 @@ The current pushed head already contains the C1–C5 correctness slice and sever
 
 ### Typed dependency currentness
 
-`phalcom-semantic/src/db/mod.rs::SemanticDb::record_dependency` now enforces:
+`telos-semantic/src/db/mod.rs::SemanticDb::record_dependency` now enforces:
 
 ```rust
 dependency.validated_revision == db.revision()
@@ -87,7 +87,7 @@ dependency.validated_revision == db.revision()
 
 before a dependency edge can be recorded. It has both a debug assertion and a release-safe failure path.
 
-`phalcom-semantic/src/db/query.rs` now centralizes formal semantic dependency replay/currentness, including typed products such as:
+`telos-semantic/src/db/query.rs` now centralizes formal semantic dependency replay/currentness, including typed products such as:
 
 - `DeclarationShell`
 - `DeclarationSurface`
@@ -104,7 +104,7 @@ This is the correct invariant and must remain intact.
 
 ### Implicit hierarchy completeness
 
-`phalcom-semantic/src/session.rs` now seeds hierarchy work from declaration additions/removals and publishes the implicit `Class → Object` semantic graph contribution for source classes without explicit superclasses.
+`telos-semantic/src/session.rs` now seeds hierarchy work from declaration additions/removals and publishes the implicit `Class → Object` semantic graph contribution for source classes without explicit superclasses.
 
 The focused regression:
 
@@ -118,7 +118,7 @@ checks hierarchy, declaration surface, graph edge, current query validation, and
 
 The current `unused_public_export_input` makes the consumer genuinely use `Used`:
 
-```phalcom
+```telos
 import unused_provider.Used
 
 class Consumer {
@@ -132,7 +132,7 @@ Do **not** treat PA-5 fixture redesign as remaining implementation work. It only
 
 ### PA-8 is now a valid three-layer stability fixture
 
-`phalcom-semantic/tests/semantic/incremental/product_stability.rs` contains an A→B→C fixture where:
+`telos-semantic/tests/semantic/incremental/product_stability.rs` contains an A→B→C fixture where:
 
 - A changes;
 - B actually recomputes;
@@ -168,7 +168,7 @@ Preserve this as the integration oracle.
 
 `scripts/verify_plan_a_core_baseline.sh` now:
 
-- includes the `phalcom-core` library target;
+- includes the `telos-core` library target;
 - includes integration test targets;
 - distinguishes PASS / FAIL / TIMEOUT-HANG;
 - enumerates exact timeout test identities when a target hangs;
@@ -185,7 +185,7 @@ Do not rewrite this comparator unless execution exposes a concrete bug. The rema
 
 ### A0 remains incomplete
 
-`phalcom-modules/src/session.rs` has good source/module/source-alias `StagedMap` overlays, but the ordinary transaction is not yet fully private or O(delta).
+`telos-modules/src/session.rs` has good source/module/source-alias `StagedMap` overlays, but the ordinary transaction is not yet fully private or O(delta).
 
 Current issues include:
 
@@ -382,7 +382,7 @@ F8  Incrementalize advisory publication
 F9  Add strict no-workspace-scan acceptance instrumentation
 F10 Re-run PA-1…PA-10 and repair only real regressions
 F11 Full LSP release gate
-F12 Exact phalcom-core baseline gate
+F12 Exact telos-core baseline gate
 F13 Final ledger, scoped diff, commit, push, post-push verification
 ```
 
@@ -412,20 +412,20 @@ git rev-parse HEAD
 git status --short
 git log -n 12 --oneline
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental -- --test-threads=1
-RUST_MIN_STACK=8388608 RUSTFLAGS='' cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental -- --test-threads=1
+RUST_MIN_STACK=8388608 RUSTFLAGS='' cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-modules
 
-RUSTFLAGS='' cargo test -p phalcom-lsp \
+RUSTFLAGS='' cargo test -p telos-lsp \
   --test imported_binding_resolution \
   imported_binding_definition_crosses_module_boundary_at_declaration_and_use \
   -- --exact
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   incremental::a7_performance::a7_unused_public_export_does_not_recompute_unrelated_consumer_body \
   -- --exact
 
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
   incremental::product_stability \
   -- --test-threads=1
 ```
@@ -453,11 +453,11 @@ No unexplained C1–C5 regression remains before architecture refactoring.
 # 6. F1 — Finish A0 Transaction Purity
 
 **Primary file:**
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
 
 **Tests:**
-- `phalcom-modules/tests/workspace_session.rs`
-- `phalcom-modules/tests/checkpoint_a7.rs`
+- `telos-modules/tests/workspace_session.rs`
+- `telos-modules/tests/checkpoint_a7.rs`
 
 **Risk:** HIGH — ownership/module identity correctness
 
@@ -526,7 +526,7 @@ failed_reclassification_transaction_does_not_mutate_committed_identity_state
 Fixture:
 
 1. establish package/project-owned sources;
-2. mutate `package.ph` or another ownership marker so reclassification is required;
+2. mutate `.telos` or another ownership marker so reclassification is required;
 3. enable `late_failure_injected`;
 4. execute mutation;
 5. assert failure;
@@ -620,12 +620,12 @@ fix(modules): make ownership reclassification fully transactional
 # 7. F2 — Finish A0 Derived-Product Delta/COW Architecture
 
 **Primary files:**
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/linker.rs` only if component facade support is required
-- `phalcom-modules/src/graph.rs` only if retained graph shards need APIs
-- `phalcom-modules/tests/checkpoint_a7.rs`
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/src/session.rs` for module→semantic delta plumbing
+- `telos-modules/src/session.rs`
+- `telos-modules/src/linker.rs` only if component facade support is required
+- `telos-modules/src/graph.rs` only if retained graph shards need APIs
+- `telos-modules/tests/checkpoint_a7.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/src/session.rs` for module→semantic delta plumbing
 
 **Risk:** HIGH
 **Goal:** An ordinary edit no longer clones complete module product maps before doing exact work.
@@ -636,7 +636,7 @@ fix(modules): make ownership reclassification fully transactional
 
 The code now has transaction-local `StagedMap`, but committed immutable products/snapshots still need cheap sharing.
 
-Prefer an established persistent ordered-map implementation rather than hand-writing a persistent tree. Before patching, inspect workspace dependencies for an existing structurally shared map/set. If none exists, add one small workspace dependency and wrap it behind an internal Phalcom type so public APIs do not depend directly on that crate.
+Prefer an established persistent ordered-map implementation rather than hand-writing a persistent tree. Before patching, inspect workspace dependencies for an existing structurally shared map/set. If none exists, add one small workspace dependency and wrap it behind an internal Telos type so public APIs do not depend directly on that crate.
 
 Conceptual API:
 
@@ -922,10 +922,10 @@ feat(modules): publish exact workspace product deltas
 # 8. F3 — Establish Delta-Owned Semantic Retained State
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/tests/semantic/incremental/a7_performance.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/tests/semantic/incremental/a7_performance.rs`
 
 **Risk:** HIGH
 
@@ -1080,10 +1080,10 @@ perf(semantic): derive source contributions from exact module deltas
 # 9. F4 — Finish Declaration Headers and Alias Dependency Indexes
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/declarations.rs`
-- `phalcom-semantic/src/type_alias.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/declarations.rs`
+- `telos-semantic/src/type_alias.rs`
+- `telos-semantic/src/semantic_shard.rs`
 - incremental tests
 
 **Risk:** HIGH
@@ -1317,12 +1317,12 @@ perf(semantic): retain declaration header contributions
 # 10. F5 — Finish Hierarchy, Semantic Graph, and Formal Aggregate Exactness
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/types/relation.rs`
-- `phalcom-semantic/src/semantic_shard.rs`
-- `phalcom-modules/src/graph.rs`
-- `phalcom-semantic/src/signature.rs`
-- `phalcom-semantic/src/dispatch.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/types/relation.rs`
+- `telos-semantic/src/semantic_shard.rs`
+- `telos-modules/src/graph.rs`
+- `telos-semantic/src/signature.rs`
+- `telos-semantic/src/dispatch.rs`
 - incremental tests
 
 **Risk:** HIGH
@@ -1540,7 +1540,7 @@ perf(semantic): structurally share formal aggregate tables
 # 11. F6 — Exact Callable Body and Diagnostic Aggregate Retention
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
 - new/existing callable-analysis aggregate support
 - tests
 
@@ -1683,9 +1683,9 @@ perf(semantic): retain callable analyses and query exact body worklists
 # 12. F7 — Finish Snapshot and Source Publication Composition
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/source_index/mod.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/source_index/mod.rs`
 - module query product types
 - tests
 
@@ -1815,10 +1815,10 @@ perf(semantic): compose snapshots from retained exact contributions
 # 13. F8 — Incrementalize Advisory Publication
 
 **Primary files:**
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/advisory/workspace.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/advisory/workspace.rs`
 - advisory solver/analyzer files as needed
-- `phalcom-semantic/src/db/query.rs`
+- `telos-semantic/src/db/query.rs`
 - advisory incremental tests
 
 **Risk:** HIGH
@@ -1968,8 +1968,8 @@ perf(semantic): retain advisory module and callable shards
 # 14. F9 — Add a Strict “No Ordinary Workspace Scan” Gate
 
 **Primary files:**
-- `phalcom-modules/src/session.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-modules/src/session.rs`
+- `telos-semantic/src/session.rs`
 - A7 tests
 
 **Risk:** LOW after architecture patches
@@ -2168,14 +2168,14 @@ test(plan-a): close final acceptance matrix
 
 # 16. F11 — Full LSP Regression Gate
 
-Plan A entered with full `phalcom-lsp` green.
+Plan A entered with full `telos-lsp` green.
 
 Focused selective-import success is not sufficient.
 
 Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-lsp
 ```
 
 No Plan-A-window LSP regression may remain.
@@ -2204,7 +2204,7 @@ Full LSP suite green at the same exact commit used for the PA matrix.
 
 ---
 
-# 17. F12 — Exact `phalcom-core` Baseline Gate
+# 17. F12 — Exact `telos-core` Baseline Gate
 
 Use the corrected script:
 
@@ -2254,15 +2254,15 @@ Record the exact script output or a compact exact incident table in the final le
 From the exact candidate revision:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-modules
 
-RUSTFLAGS='' cargo test -p phalcom-semantic \
+RUSTFLAGS='' cargo test -p telos-semantic \
   --test semantic incremental -- --test-threads=1
 
 RUST_MIN_STACK=8388608 RUSTFLAGS='' \
-  cargo test -p phalcom-semantic
+  cargo test -p telos-semantic
 
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-lsp
 
 RUSTFLAGS='' ./scripts/verify_plan_a_core_baseline.sh
 ```
@@ -2297,27 +2297,27 @@ The broad delivery commit at current head contains unrelated user files. Future 
 Expected Plan-A closure files may include:
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-modules/src/graph.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/tests/workspace_session.rs
-phalcom-modules/tests/checkpoint_a7.rs
+telos-modules/src/session.rs
+telos-modules/src/graph.rs
+telos-modules/src/linker.rs
+telos-modules/tests/workspace_session.rs
+telos-modules/tests/checkpoint_a7.rs
 
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/advisory/*
-phalcom-semantic/src/db/*
-phalcom-semantic/tests/semantic/incremental/*
+telos-semantic/src/session.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/source_index/*
+telos-semantic/src/advisory/*
+telos-semantic/src/db/*
+telos-semantic/tests/semantic/incremental/*
 
-phalcom-lsp/*                 only if a compiler/LSP boundary regression requires it
+telos-lsp/*                 only if a compiler/LSP boundary regression requires it
 
 scripts/verify_plan_a_core_baseline.sh
 docs/work/modules/plan-a-implementation-state.md
@@ -2503,7 +2503,7 @@ Out of scope:
 - VM representation;
 - new language syntax/features;
 - broad source/reference index optimization owned by Plan B;
-- unrelated `phalcom-core` cleanup;
+- unrelated `telos-core` cleanup;
 - general lint/warning cleanup.
 
 A source-index change is allowed only when needed to stop Plan-A semantic orchestration from republishing every retained source/formal product; do not redesign its semantic model.
@@ -2559,7 +2559,7 @@ incremental snapshot == fresh cold snapshot semantically/presentationally
     ↓
 full LSP remains green
     ↓
-no current-only phalcom-core baseline incident exists
+no current-only telos-core baseline incident exists
 ```
 
 And the final recorded matrix is:
@@ -2585,11 +2585,11 @@ PA-8  PASS
 PA-9  PASS
 PA-10 PASS
 
-phalcom-modules             PASS
-phalcom-semantic incremental PASS
-phalcom-semantic full       PASS
-phalcom-lsp full            PASS
-phalcom-core baseline diff  PASS
+telos-modules             PASS
+telos-semantic incremental PASS
+telos-semantic full       PASS
+telos-lsp full            PASS
+telos-core baseline diff  PASS
 ```
 
 Only then update the ledger to:

@@ -46,7 +46,7 @@ These identifiers conflict; **do not silently overwrite, delete, or claim comple
 | `CanonicalUniverseSemanticBaseline` is partial: declarations/signatures/etc., not all final trait, conformance, witness, body and query products | Corrected architecture/unified spec | Do not reuse baseline as if it were the final image |
 | `TypeStore::fork_from_baseline()` preserves canonical numeric prefix but creates new `TypeStoreId` | Checkpoint / prior repository audit | Freeze **final**, not preliminary, prefix and verify cross-store compatibility |
 | `SemanticWorkspaceSession` uses `SemanticDb` undo-journal transaction | Checkpoint | Freeze only after successful commit and do not persist transaction state |
-| `a7b75980` declares/tests `phalcom_semantic::canonical_image`, but `phalcom-semantic/src/canonical_image.rs` is missing | Latest checkpoint | First compile/build gate is currently expected to fail or is at least not established |
+| `a7b75980` declares/tests `telos_semantic::canonical_image`, but `telos-semantic/src/canonical_image.rs` is missing | Latest checkpoint | First compile/build gate is currently expected to fail or is at least not established |
 | Prior verified snapshot: total 10.571 s, semantic update 10.441 s; 3,896 final callable passes / 3.618 s | Prior measured checkpoint snapshot; **not** current commit | P2 must report canonical pass counts; local fixed-point optimization is out of scope |
 | Prior verified publication reduced source index 41 modules/603.428 ms → 1 module/0.364 ms, advisory 280.829 ms → 0.750 µs | Prior measured snapshot, noncontrolled comparability | Preserve consumer-specific behavior; do not conflate these wins with untested image work |
 | New publication/filtering changes from `a7b75980` have not been tested | Latest checkpoint | Tests from `99b84ecc` cannot certify HEAD |
@@ -55,19 +55,19 @@ These identifiers conflict; **do not silently overwrite, delete, or claim comple
 
 | Crate/file | Symbols or responsibilities | Planned use |
 |---|---|---|
-| `phalcom-semantic/src/lib.rs` | Public module declaration `canonical_image` | Restore missing module, export intended API |
-| **NEW** `phalcom-semantic/src/canonical_image.rs` | Image ownership, builder/accessors/caching (proposed) | Main P2 file |
-| `phalcom-semantic/src/baseline.rs` or actual baseline owner (**locate**) | `CanonicalUniverseSemanticBaseline` | Bootstrap input only |
-| `phalcom-semantic/src/session.rs` | `SemanticWorkspaceSession`, `analyze_workspace`, update/commit, current session constructors | Safe bootstrap path, capture committed snapshot and query state |
-| `phalcom-semantic/src/snapshot.rs` | `SemanticSnapshot`, `new_with_callable_analyses` | Authoritative complete snapshot; no duplicate semantic products |
-| `phalcom-semantic/src/db/mod.rs` | `SemanticDb`, local transaction and query stores | Freeze hook and possible origin-aware API |
-| `phalcom-semantic/src/db/query.rs` | Query state, product fingerprints and currentness (verify exact owners) | Pure committed canonical query extraction and read-through contract |
-| `phalcom-semantic/src/workspace.rs` | `SemanticWorkspaceInput` and precomputed interfaces | Full canonical bootstrap input, avoid unnecessary reconstruction |
-| `phalcom-modules/src/builtin_interface.rs` | `UniverseSourceDeclarationCatalog`, `BuiltinInterfaceBuilder` | Existing canonical module/interface provenance |
-| `phalcom-modules/src/resolver.rs` | `ModuleResolver::load_interface` | Existing cache; no unnecessary provider sharing |
-| `phalcom-modules/src/session.rs`, `linker.rs`, `topology.rs` | `WorkspaceModuleSession`, linker/topology | Prerequisites for later external-boundary cutover; **not** rewrite in P2 |
-| `phalcom-core/src/modules/canonical_universe.rs` | `build_canonical_universe_program`, `CanonicalUniverseProgram` | Existing complete analysis and parity reference; consume image without second analysis |
-| `phalcom-core/src/modules/compile.rs`, `compile_session.rs` | `ProgramCompiler`, `ProgramCompilationSession` | Compile/parity harness only; one-shot cutover excluded |
+| `telos-semantic/src/lib.rs` | Public module declaration `canonical_image` | Restore missing module, export intended API |
+| **NEW** `telos-semantic/src/canonical_image.rs` | Image ownership, builder/accessors/caching (proposed) | Main P2 file |
+| `telos-semantic/src/baseline.rs` or actual baseline owner (**locate**) | `CanonicalUniverseSemanticBaseline` | Bootstrap input only |
+| `telos-semantic/src/session.rs` | `SemanticWorkspaceSession`, `analyze_workspace`, update/commit, current session constructors | Safe bootstrap path, capture committed snapshot and query state |
+| `telos-semantic/src/snapshot.rs` | `SemanticSnapshot`, `new_with_callable_analyses` | Authoritative complete snapshot; no duplicate semantic products |
+| `telos-semantic/src/db/mod.rs` | `SemanticDb`, local transaction and query stores | Freeze hook and possible origin-aware API |
+| `telos-semantic/src/db/query.rs` | Query state, product fingerprints and currentness (verify exact owners) | Pure committed canonical query extraction and read-through contract |
+| `telos-semantic/src/workspace.rs` | `SemanticWorkspaceInput` and precomputed interfaces | Full canonical bootstrap input, avoid unnecessary reconstruction |
+| `telos-modules/src/builtin_interface.rs` | `UniverseSourceDeclarationCatalog`, `BuiltinInterfaceBuilder` | Existing canonical module/interface provenance |
+| `telos-modules/src/resolver.rs` | `ModuleResolver::load_interface` | Existing cache; no unnecessary provider sharing |
+| `telos-modules/src/session.rs`, `linker.rs`, `topology.rs` | `WorkspaceModuleSession`, linker/topology | Prerequisites for later external-boundary cutover; **not** rewrite in P2 |
+| `telos-core/src/modules/canonical_universe.rs` | `build_canonical_universe_program`, `CanonicalUniverseProgram` | Existing complete analysis and parity reference; consume image without second analysis |
+| `telos-core/src/modules/compile.rs`, `compile_session.rs` | `ProgramCompiler`, `ProgramCompilationSession` | Compile/parity harness only; one-shot cutover excluded |
 | `telos-observability` and existing performance fixture | Compiler spans/cardinality | Cold/warm gates and provenance counters |
 
 **Verification-first rule:** Actual module paths, concrete constructors, query-key variants, query product ownership and transactional commit signatures may have changed after the audited revision. Use symbol search at the current clean HEAD and amend this file if needed. Proposed Rust snippets below describe contracts, not guaranteed drop-in patches.
@@ -76,7 +76,7 @@ These identifiers conflict; **do not silently overwrite, delete, or claim comple
 
 **D1 — image is final, not the partial foundation.** Build the canonical semantic world through the ordinary complete Universe analysis; freeze the successful terminal state.
 
-**D2 — strict layering.** Module graph/image data belongs to `phalcom-modules`; completed formal semantics and query roots belong to `phalcom-semantic`; executable/runtime products belong to `phalcom-core`. A semantic image may contain `Arc` references to module products, not own new mutable linker implementations.
+**D2 — strict layering.** Module graph/image data belongs to `telos-modules`; completed formal semantics and query roots belong to `telos-semantic`; executable/runtime products belong to `telos-core`. A semantic image may contain `Arc` references to module products, not own new mutable linker implementations.
 
 **D3 — snapshot is authoritative.** Keep a single complete `Arc<SemanticSnapshot>` rather than mirroring declarations, hierarchy, witness, conformance and callable maps as 20+ separately owned fields. Add accessors only where justified.
 
@@ -128,7 +128,7 @@ CanonicalUniverseFormalImage
       ├── modules: Arc<...>
       └── world + prefix identities
       │
-      ├── phalcom-core canonical compiler consumes snapshot (P2 gate)
+      ├── telos-core canonical compiler consumes snapshot (P2 gate)
       └── future local workspace: immutable parent (subsequent plan)
 ```
 
@@ -379,7 +379,7 @@ Local queries may record a *forward* dependency on canonical key/fingerprint. Do
 
 ## 11. Core compiler reuse without a second canonical semantic pass
 
-`phalcom-core/src/modules/canonical_universe.rs::build_canonical_universe_program` previously performs complete semantic analysis and immediately projects it into the compiled canonical program. Preserve the existing **core-owned** runtime/native descriptor verification and compiler projection, but refactor the semantic acquisition boundary:
+`telos-core/src/modules/canonical_universe.rs::build_canonical_universe_program` previously performs complete semantic analysis and immediately projects it into the compiled canonical program. Preserve the existing **core-owned** runtime/native descriptor verification and compiler projection, but refactor the semantic acquisition boundary:
 
 ```text
 BEFORE:
@@ -427,7 +427,7 @@ There is a bootstrap-dependency trap: if constructing the formal image indirectl
 
 ### T2 — Implement complete formal image build, process identity and publication
 
-**Primary write set:** `phalcom-semantic/src/canonical_image.rs`, `lib.rs`, minimal semantic session constructor hook and tests; small module-layer immutable-product adapter only if required.
+**Primary write set:** `telos-semantic/src/canonical_image.rs`, `lib.rs`, minimal semantic session constructor hook and tests; small module-layer immutable-product adapter only if required.
 
 1. Implement explicit bootstrap-from-foundation entry, bypassing completed-image lookup.
 2. Run ordinary full canonical semantic update; capture committed final snapshot.
@@ -440,7 +440,7 @@ There is a bootstrap-dependency trap: if constructing the formal image indirectl
 
 ### T3 — Implement query freeze exporter and query-image representation
 
-**Primary write set:** `phalcom-semantic/src/db/mod.rs`, `db/query.rs` or actual query-owned source, new query image/export tests, `canonical_image.rs`.
+**Primary write set:** `telos-semantic/src/db/mod.rs`, `db/query.rs` or actual query-owned source, new query image/export tests, `canonical_image.rs`.
 
 1. Add committed-only export traversal preserving typed query products.
 2. Implement explicit query-state and origin eligibility policy.
@@ -453,7 +453,7 @@ There is a bootstrap-dependency trap: if constructing the formal image indirectl
 
 ### T4 — Establish origin-aware product lookup and currentness seam
 
-**Primary write set:** `phalcom-semantic/src/db/*`; local tests. **Constraint:** no broad local-source cutover.
+**Primary write set:** `telos-semantic/src/db/*`; local tests. **Constraint:** no broad local-source cutover.
 
 1. Introduce query origin/product/fingerprint/currentness contract or compatible existing typed API.
 2. Keep `query_state` strictly local/mutable.
@@ -466,7 +466,7 @@ There is a bootstrap-dependency trap: if constructing the formal image indirectl
 
 ### T5 — Core canonical compiler consumes the image
 
-**Primary write set:** `phalcom-core/src/modules/canonical_universe.rs` plus narrow adapter/tests; avoid changes to main one-shot path.
+**Primary write set:** `telos-core/src/modules/canonical_universe.rs` plus narrow adapter/tests; avoid changes to main one-shot path.
 
 1. Extract semantic-building portion into semantic-owned image builder, without duplicating the analyzer.
 2. Replace redundant full Universe semantic invocation with authoritative `image.snapshot()` consumer.
@@ -534,11 +534,11 @@ Tests must prove the selected benchmark/test population is nonzero; counter asse
 Run the exact current repository-compatible forms (adapt features at HEAD):
 
 ```bash
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core --features perf-observability
-cargo test -p phalcom-semantic --lib canonical_image -- --nocapture
-cargo test -p phalcom-semantic --test incremental -- --nocapture
-cargo test -p phalcom-modules --test parse_cache -- --nocapture
+cargo check -p telos-semantic
+cargo check -p telos-core --features perf-observability
+cargo test -p telos-semantic --lib canonical_image -- --nocapture
+cargo test -p telos-semantic --test incremental -- --nocapture
+cargo test -p telos-modules --test parse_cache -- --nocapture
 ```
 
 Do **not** assume integration test target names from earlier notes; list the targets first (`cargo test -p ... -- --list`) and use exact discovered selectors. Run existing targeted source-index/publication/advisory tests to ensure HEAD changes are still sound. Full suites and same-predecessor classification follow after focused correctness.
@@ -637,7 +637,7 @@ This P2 **does not** implement:
 ## 18. Deliverables to commit and review
 
 1. This P2 plan and approved identifier/ledger amendment, with normative decisions recorded.
-2. `phalcom-semantic/src/canonical_image.rs` implementation, complete snapshot ownership and stable API.
+2. `telos-semantic/src/canonical_image.rs` implementation, complete snapshot ownership and stable API.
 3. Explicit bootstrap-from-foundation path and no-recursion enforcement.
 4. Formal image process sharing, custom-provider isolation and world/prefix provenance.
 5. Committed query exporter, immutable query-image type(s), eligibility/rejection reporting.

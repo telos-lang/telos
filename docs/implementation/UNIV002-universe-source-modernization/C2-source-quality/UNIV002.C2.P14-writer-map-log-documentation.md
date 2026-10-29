@@ -38,12 +38,12 @@ Writer behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: c67a6870f71d1b8a9cb79bd4db941d614b460793
 ```
 
-At plan start, `packages/universe/src/functional/writer.ph` has SHA-256
+At plan start, `packages/universe/src/functional/writer.telos` has SHA-256
 `71d2bdf4af929aa0db0ab0de7e4a9e439760b37e203be82fce2a2952979a230e`. The
 existing `Writer.map` documentation is present. `mapLog` constructs
 `Writer<V, T>(value: self.value, log: f.call(self.log))`. The proposed comment
@@ -65,7 +65,7 @@ Treat source-contract or ownership drift as a stop condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P13-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/writer.ph`.
+- `packages/universe/src/functional/writer.telos`.
 
 ## 5. Normative authority
 
@@ -79,7 +79,7 @@ count, purity, exception, memoization, or deep-immutability guarantees.
 P1–P13 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P13 source commit
 `44beb521c830c836a70f827ca7288c7345b3e2ba`: 174 paths, no additions or
-removals, sixteen changed hashes. `functional/writer.ph` already differs from
+removals, sixteen changed hashes. `functional/writer.telos` already differs from
 MOD1 due to P12; P14 refreshes its existing overlay row rather than adding a
 new changed path. The shadow package remains non-production; source review
 does not establish linked semantic identity or runtime behavior.
@@ -87,7 +87,7 @@ does not establish linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `mapLog<V>(_ f: (W) -> V) -> Writer<V, T>`
-in `packages/universe/src/functional/writer.ph`. The method continues to
+in `packages/universe/src/functional/writer.telos`. The method continues to
 construct `Writer<V, T>(value: self.value, log: f.call(self.log))`. No module
 path, imports, source/native mapping, representation, signature, or behavior
 change is authorized.
@@ -129,7 +129,7 @@ change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/writer.ph` — one method comment.
+- `packages/universe/src/functional/writer.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — existing changed-file
   hash and source revision refresh.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P14 evidence.
@@ -154,7 +154,7 @@ change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `mapLog` still passes `self.value` and `f.call(self.log)` to the result | Live `writer.ph` | Stop and revise the plan before editing |
+| `mapLog` still passes `self.value` and `f.call(self.log)` to the result | Live `writer.telos` | Stop and revise the plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers
@@ -200,7 +200,7 @@ Confirm only the planned comment changed and run scoped `git diff --check`.
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/writer.ph` hash and source-revision overlay for the
+Refresh the `functional/writer.telos` hash and source-revision overlay for the
 174 existing paths, preserve unchanged baseline hashes, and independently
 compare the path set and hashes. Do not reinterpret textual inventory
 heuristics as a new audit.

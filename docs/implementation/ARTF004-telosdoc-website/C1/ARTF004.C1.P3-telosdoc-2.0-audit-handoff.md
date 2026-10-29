@@ -1,6 +1,6 @@
 # Telosdoc 2.0 implementation audit
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Audited branch:** `main`  
 **Confirmed head:** `985d567fd3cff76cd2ef2b5df0c26353e52b62c0`  
 **Audit basis:** exact-file reads from that revision, the implementation delta since the previous audit, focused tests recorded in the repository, and the new failure ledger.
@@ -93,7 +93,7 @@ Several design decisions should be retained.
 The introduction of:
 
 ```text
-phalcom-semantic/src/api_surface.rs
+telos-semantic/src/api_surface.rs
 ```
 
 is the correct architectural move.

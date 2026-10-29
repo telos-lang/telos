@@ -1,7 +1,7 @@
 # Plan B ADT and Semantic-Index Repair
 
 - Date: 2026-09-07
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Status: Implemented, verified, committed, and pushed
 - Commit: `94b9f143` (`Repair ADT and Plan B semantic indexing tests`)
 
@@ -42,7 +42,7 @@ keeps semantic identity, physical values, and runtime behavior classes distinct.
 - Source-index integration suite: **17 passed**
 - Imported-resolution integration suite: **9 passed**
 - A7 performance suite: **13 passed**
-- `cargo check -p phalcom-semantic -p phalcom-lsp`: passed
+- `cargo check -p telos-semantic -p telos-lsp`: passed
 - `git diff --check`: passed
 
 The broader workspace is not claimed release-complete. Existing unrelated

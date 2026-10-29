@@ -1,6 +1,6 @@
 # Abstract Domain Design Examples
 
-An abstract domain is not “an enum of guesses.” It defines a mathematical approximation: an order, join/meet where needed, top/bottom, transfer functions, widening if chains are unbounded, semantic equality, provenance policy, and a soundness contract. This reference develops small domains that can be reused as building blocks in Phalcom analysis. They are examples, not a mandate to combine everything into one mega-domain.
+An abstract domain is not “an enum of guesses.” It defines a mathematical approximation: an order, join/meet where needed, top/bottom, transfer functions, widening if chains are unbounded, semantic equality, provenance policy, and a soundness contract. This reference develops small domains that can be reused as building blocks in Telos analysis. They are examples, not a mandate to combine everything into one mega-domain.
 
 For each domain, ask first: what concrete property does it approximate, and which consumer needs it?
 
@@ -40,7 +40,7 @@ Const(2) + Const(3) = Const(5)        # if primitive semantics trusted
 Const(2) + ⊤        = ⊤
 ```
 
-For Phalcom, arithmetic is message dispatch. Constant folding is sound only when the invoked operation is semantically fixed/pure or the optimizer inserts guards. Do not import primitive-integer semantics into arbitrary overloaded sends.
+For Telos, arithmetic is message dispatch. Constant folding is sound only when the invoked operation is semantically fixed/pure or the optimizer inserts guards. Do not import primitive-integer semantics into arbitrary overloaded sends.
 
 ### Tests
 
@@ -127,7 +127,7 @@ Examples:
 
 This finite powerset has no widening requirement. It is cheaper but less precise than intervals.
 
-Use cases: obvious divide-by-zero checks, monotonic loop facts, contract linting. For Phalcom numbers, only apply primitive arithmetic rules where dispatch semantics justify them.
+Use cases: obvious divide-by-zero checks, monotonic loop facts, contract linting. For Telos numbers, only apply primitive arithmetic rules where dispatch semantics justify them.
 
 ## 5. Interval domain
 
@@ -185,7 +185,7 @@ naive joins may produce:
 
 so widening is required.
 
-### Phalcom caution
+### Telos caution
 
 Do not apply interval transfer to a user-overridable `+` send unless target semantics are trusted or guarded.
 
@@ -277,7 +277,7 @@ Unbounded exact strings are a memory hazard. Keep literal length/set caps explic
 
 ## 10. Selector domain
 
-Phalcom-specific domain:
+Telos-specific domain:
 
 ```text
 Selector# =
@@ -368,7 +368,7 @@ Record#({l1:A1, ..., ln:An})
 
 Join position-wise/label-wise only when structures are compatible under domain policy. Otherwise widen to a coarser product/shape alternative.
 
-For records, canonicalize label order so semantic equality does not depend on source insertion order unless Phalcom's record semantics make order observable.
+For records, canonicalize label order so semantic equality does not depend on source insertion order unless Telos's record semantics make order observable.
 
 ## 14. Effect domain
 

@@ -1,7 +1,7 @@
 # Universe catalog
 
 > Sources: native universe catalog
-> Raw: [native metadata source snapshot](../raw/native-meta/2026-09-07-phalcom-native-meta.md)
+> Raw: [native metadata source snapshot](../raw/native-meta/2026-09-07-telos-native-meta.md)
 > Updated: 2026-09-08
 
 The universe catalog is the canonical vocabulary of runtime-owned classes, bindings, superclass relations, and type forms. `UniverseKey` gives declarations a stable symbolic owner without requiring a VM at metadata-parse time.

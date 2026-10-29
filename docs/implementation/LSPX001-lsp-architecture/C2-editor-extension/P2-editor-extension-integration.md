@@ -17,7 +17,7 @@ deferred_reason: null
 
 Scope: **PLANNED**. Two units. Scoped tooling work, **not** a compiler-core
 unit — floor **+0**, no `Value`/opcode/primitive changes. The extension now
-lives in-tree at `tools/vsphalcom` (git-detached from its old standalone
+lives in-tree at `tools/vstelos` (git-detached from its old standalone
 origin, committed in-house going forward — a plain subfolder, **not** a Cargo
 workspace member; no `Cargo.toml`, not built by `cargo build`). The 2023-era
 contents are stale: 4-rule TextMate grammar with a wrong keyword list,
@@ -26,9 +26,9 @@ that no longer exists), no LSP client, wrong file extension (`.phal`).
 
 Split into two write-set-disjoint-*except-`package.json`* units:
 
-- **U-VSPHALCOM-1 (grammar + file association)** — self-contained, zero
+- **U-VSTELOS-1 (grammar + file association)** — self-contained, zero
   compiler dependency. Can land alone, immediately.
-- **U-VSPHALCOM-2 (language intelligence: diagnostics + autocomplete +
+- **U-VSTELOS-2 (language intelligence: diagnostics + autocomplete +
   hover)** — depends on 1 (shares `package.json`; sequence after), and its
   diagnostics leg is **BLOCKED-ON-DECISION** on a small upstream CLI addition
   (see DEC-VSP-A) that is compiler-core work outside this unit's write-set.
@@ -45,7 +45,7 @@ surface. Concretely:
 - completions come from a hardcoded 2023 type-descriptor table that names
   types (`Null`, `Void`) the spec deleted — worse than nothing, it teaches
   the wrong model.
-- `.ph` files are not even associated (extension registered as `.phal`).
+- `.telos` files are not even associated (extension registered as `.phal`).
 
 ## Spec anchor
 
@@ -57,7 +57,7 @@ surface. Concretely:
 - [TDR-0011](../../../decisions/accepted/0011-selector-signature-encoding-and-dispatch.md) —
   selectors are canonical comma-form symbols; `foo`, `foo(_)`,
   `move(_,to,duration)` are **distinct** selectors. Load-bearing for
-  U-VSPHALCOM-2: any harvested selector table, completion entry, or hover key
+  U-VSTELOS-2: any harvested selector table, completion entry, or hover key
   MUST key by the comma-form selector symbol (name + arity + labels), **never**
   by bare name. A table keyed by bare name is wrong-by-construction.
 - `../../../__unstructured__/spec/current/experimental/doc-comments-phaldoc.md` — Phaldoc: `///` outer
@@ -73,23 +73,23 @@ surface. Concretely:
   (`U-ANNOT-CONTRACTS`). This is a **named follow-on seam only** in this plan
   (a stub in the hover leg) — **not** implemented here, **not** a dependency.
 - **No spec governs the extension itself** → no new ADR required (this is
-  tooling, not language surface). The one *upstream* change U-VSPHALCOM-2 wants
-  (a `phalcom check` mode, DEC-VSP-A) is compiler-core and, if adopted, gets
+  tooling, not language surface). The one *upstream* change U-VSTELOS-2 wants
+  (a `telos check` mode, DEC-VSP-A) is compiler-core and, if adopted, gets
   its own CLI-scoped treatment — not authored here.
 
 ## Preconditions (confirmed this session — do not re-derive)
 
-- **`phalcom-ast` is a standalone lib crate with no VM dependency.** Public
-  entry `phalcom_ast::parser::{parse, parse_source}`
-  (`phalcom-ast/src/parser.rs:76,91`) returns `Parse`/`Program`. Embeddable in
-  a Rust codegen tool or a future `phalcom-lsp` without pulling in
-  `phalcom-core`/the VM. **`core.ph` is itself parseable Phalcom source** via
+- **`telos-ast` is a standalone lib crate with no VM dependency.** Public
+  entry `telos_ast::parser::{parse, parse_source}`
+  (`telos-ast/src/parser.rs:76,91`) returns `Parse`/`Program`. Embeddable in
+  a Rust codegen tool or a future `telos-lsp` without pulling in
+  `telos-core`/the VM. **`core.telos` is itself parseable Telos source** via
   `parse_source` — the class/method-decl harvest for autocomplete can be a real
   parse, not a regex.
-- **NO parse-only/`--check` CLI flag exists** (`phalcom-core/bin/phalcom/cli.rs`,
+- **NO parse-only/`--check` CLI flag exists** (`telos-core/bin/telos/cli.rs`,
   full file read). What exists:
-  - `phalcom parse <path>` subcommand (`cmd_parse`, `cli.rs:116`) — runs
-    lex+parse only (`phalcom_ast::parse_source`, no VM), **but** prints the
+  - `telos parse <path>` subcommand (`cmd_parse`, `cli.rs:116`) — runs
+    lex+parse only (`telos_ast::parse_source`, no VM), **but** prints the
     full AST `{program:#?}` to stdout on success and surfaces a
     `CompilerError`/anyhow error on failure. Not a clean diagnostics emitter.
   - `cmd_run` (`cli.rs:76`) — compiles+runs; on compile error calls
@@ -100,15 +100,15 @@ surface. Concretely:
     stderr, exits nonzero, and prints nothing else*. This is the gap
     DEC-VSP-A names.
 - **Native primitive registration is uniformly greppable/parseable**
-  (`phalcom-core/src/universe/primitives.rs:37+`): every native method is a
+  (`telos-core/src/universe/primitives.rs:37+`): every native method is a
   macro call `primitive!(vm, <class_var>, "<selector-name>",
   SignatureKind::<Getter|Setter|Method(N)>, <fn>)` (and `primitive_static!` for
   metaclass-side). The string literal is the selector name; `SignatureKind`
   gives the arity/kind → the comma-form can be reconstructed deterministically
   (`Getter` → `name`, `Method(1)` → `name(_)`, etc.). Per-class because the
   class var (`object_cls`, …) is the first arg. This is a clean harvest source
-  alongside `core.ph`.
-- **`core.ph` shape confirmed** (`core.ph:1–70`): ordinary
+  alongside `core.telos`.
+- **`core.telos` shape confirmed** (`core.telos:1–70`): ordinary
   `class Name { selector(params) { ... } }` / `selector => expr` /
   `@constructor
 new(...) { }` declarations — exactly what `parse_source` produces
@@ -116,14 +116,14 @@ new(...) { }` declarations — exactly what `parse_source` produces
 
 ## Design
 
-### Unit A — U-VSPHALCOM-1: grammar rewrite + file association
+### Unit A — U-VSTELOS-1: grammar rewrite + file association
 
 Pure editor-config work; no Rust, no subprocess, no compiler coupling. A
 TextMate grammar is best-effort lexical coloring, **not** a parser — it does
-not need to be selector-accurate (that is U-VSPHALCOM-2's job via the real
+not need to be selector-accurate (that is U-VSTELOS-2's job via the real
 parser). Scope:
 
-1. **Rewrite `syntaxes/phalcom.tmLanguage.json`.** Replace the 4-rule
+1. **Rewrite `syntaxes/telos.tmLanguage.json`.** Replace the 4-rule
    comment/string/keyword/variable set. New scopes, each mapped to a
    conventional TextMate scope name so themes color them:
    - **keywords** — correct current set only:
@@ -147,12 +147,12 @@ parser). Scope:
      expression is not colored as flat string text.
    - **Phaldoc `///` / `//!`** — a dedicated `comment.block.documentation`
      scope distinct from ordinary `//` line comments, so themes can style docs
-     differently (and so U-VSPHALCOM-2's client-side harvester and the grammar
+     differently (and so U-VSTELOS-2's client-side harvester and the grammar
      agree on what a doc line is).
    - **field identifier `_foo`** — `variable.other.field` (leading-underscore
      convention).
 2. **Fix file association**, in **both**:
-   - `package.json` `contributes.languages[].extensions`: `.phal` → `.ph`
+   - `package.json` `contributes.languages[].extensions`: `.phal` → `.telos`
      (and `aliases`/`id` sanity).
    - `language-configuration.json`: confirm comment tokens (`//`, and Phaldoc
      `///`/`//!` still recognized as line comments for toggle-comment),
@@ -160,45 +160,45 @@ parser). Scope:
 
 Grammar is theme-driven; no VS Code API surface, no activation cost.
 
-### Unit B — U-VSPHALCOM-2: language intelligence (diagnostics + autocomplete + hover)
+### Unit B — U-VSTELOS-2: language intelligence (diagnostics + autocomplete + hover)
 
 Three legs on the TypeScript client (`src/`), sharing one **harvested core
 table** artifact. Ordered as the caller specified: diagnostics → autocomplete
 → hover.
 
 **Leg 1 — diagnostics via CLI subprocess.** On save/change (debounced), spawn
-the real `phalcom` binary on the document, parse its diagnostic output into VS
+the real `telos` binary on the document, parse its diagnostic output into VS
 Code `Diagnostic` objects (range from the reported span, severity, message),
 publish to a `DiagnosticCollection`. **This leg is BLOCKED-ON-DECISION
 (DEC-VSP-A):** there is no clean parse-only diagnostics mode today.
-- **Recommended path:** request a small upstream `phalcom check <path>` (or
-  `phalcom --check`) that runs lex+parse **only** (reusing
-  `phalcom_ast::parse_source`, no VM), emits miette diagnostics to **stderr**,
+- **Recommended path:** request a small upstream `telos check <path>` (or
+  `telos --check`) that runs lex+parse **only** (reusing
+  `telos_ast::parse_source`, no VM), emits miette diagnostics to **stderr**,
   prints nothing to stdout, exits nonzero on any diagnostic. Stable, machine-
   reasonable (miette has a JSON/`GraphicalReportHandler` option — prefer a
   `--format=json` or a line-oriented `file:line:col: severity: message` form so
   the TS side parses spans robustly, not by scraping ANSI-art). This is
-  **compiler-core work in `phalcom-core/bin/phalcom/cli.rs`**, outside this
+  **compiler-core work in `telos-core/bin/telos/cli.rs`**, outside this
   unit's write-set — flag as a dependency, do not implement here.
-- **Fallback if DEC-VSP-A is declined:** shell `phalcom parse <path>`, discard
+- **Fallback if DEC-VSP-A is declined:** shell `telos parse <path>`, discard
   stdout (the AST dump), scrape stderr for the error. Fragile (anyhow debug
   format, single-error, not spanned cleanly) — acceptable stopgap, explicitly
   inferior. Ship the leg behind a config flag so it degrades gracefully if the
-  binary/flag is absent (`phalcom.diagnostics.enabled`, default true only when
+  binary/flag is absent (`telos.diagnostics.enabled`, default true only when
   a `check`-capable binary is found).
 
 **Leg 2 — static autocomplete from a harvested core table.** Delete the stale
 hardcoded table in `src/language.ts`; replace with a **build-time-generated**
 table (recommended over hand-maintained — the caller's two options, decision
 below):
-- **Recommended: a codegen script** (`tools/vsphalcom/scripts/gen-core-table`)
+- **Recommended: a codegen script** (`tools/vstelos/scripts/gen-core-table`)
   producing a checked-in JSON (`src/generated/core-table.json`) with two
   sources merged:
-  1. **`core.ph`** parsed via a tiny Rust helper binary that calls
-     `phalcom_ast::parse_source` and walks the `Program` for class decls +
+  1. **`core.telos`** parsed via a tiny Rust helper binary that calls
+     `telos_ast::parse_source` and walks the `Program` for class decls +
      their method selectors (real parse, ADR-0012-correct comma-form
      reconstructed from the decl's name+params+labels). *Or*, to avoid adding a
-     Rust build step to a non-Cargo subfolder, a Node parse of `core.ph` is
+     Rust build step to a non-Cargo subfolder, a Node parse of `core.telos` is
      **not** recommended (re-implements the grammar) — prefer the Rust helper,
      run manually and its output committed (see DEC-VSP-B).
   2. **`primitive/*.rs`** via `primitives.rs`'s `primitive!(... "sel",
@@ -222,7 +222,7 @@ below):
   Keyed by selector per ADR-0012 (`foo` vs `foo(_)` render differently).
 - **Phaldoc layer** — a **client-side raw-source text harvester** (mechanical
   trivia scan, zero compiler calls): scan the document (and, for core symbols,
-  `core.ph`) for `///` blocks, apply the adjacency rule
+  `core.telos`) for `///` blocks, apply the adjacency rule
   (`doc-comments-phaldoc.md` §5: doc block binds to the next non-blank,
   non-`///` line's declared item), key the harvested text by that item's
   **selector** (§4), attach the summary/tags to the hover. Because `///` is
@@ -238,7 +238,7 @@ below):
 ### Explicitly deferred (noted, NOT planned here)
 
 - **Go-to-definition / find-references** — needs a workspace-wide symbol index
-  and a real `phalcom-lsp` Rust crate (LSP server embedding `phalcom-ast`).
+  and a real `telos-lsp` Rust crate (LSP server embedding `telos-ast`).
   Future unit; the harvested-table + subprocess design here is deliberately a
   stepping stone toward it, not a replacement.
 - **Full type inference** — out.
@@ -247,39 +247,39 @@ below):
 
 ## Write-set (STOP-and-report if outside)
 
-**U-VSPHALCOM-1:**
-- `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json` — grammar rewrite.
-- `tools/vsphalcom/language-configuration.json` — comment/bracket/autoclose config.
-- `tools/vsphalcom/package.json` — **only** the `contributes.languages` /
-  `contributes.grammars` / file-association (`.phal`→`.ph`) region.
+**U-VSTELOS-1:**
+- `tools/vstelos/syntaxes/telos.tmLanguage.json` — grammar rewrite.
+- `tools/vstelos/language-configuration.json` — comment/bracket/autoclose config.
+- `tools/vstelos/package.json` — **only** the `contributes.languages` /
+  `contributes.grammars` / file-association (`.phal`→`.telos`) region.
 
-**U-VSPHALCOM-2:**
-- `tools/vsphalcom/src/language.ts` — delete stale type table.
-- `tools/vsphalcom/src/completions.ts` — read harvested table.
-- `tools/vsphalcom/src/diagnostics.ts` (**new**) — subprocess + `Diagnostic` mapping.
-- `tools/vsphalcom/src/hover.ts` (**new**) — keyword/selector/Phaldoc hover + contract stub.
-- `tools/vsphalcom/src/extension.ts` (or existing activation entry) — register
+**U-VSTELOS-2:**
+- `tools/vstelos/src/language.ts` — delete stale type table.
+- `tools/vstelos/src/completions.ts` — read harvested table.
+- `tools/vstelos/src/diagnostics.ts` (**new**) — subprocess + `Diagnostic` mapping.
+- `tools/vstelos/src/hover.ts` (**new**) — keyword/selector/Phaldoc hover + contract stub.
+- `tools/vstelos/src/extension.ts` (or existing activation entry) — register
   diagnostics/hover providers, activation events.
-- `tools/vsphalcom/scripts/gen-core-table/` (**new**) — codegen (Rust helper +
-  glue); its output `tools/vsphalcom/src/generated/core-table.json` (checked in).
-- `tools/vsphalcom/package.json` — **only** the `dependencies` (VS Code
+- `tools/vstelos/scripts/gen-core-table/` (**new**) — codegen (Rust helper +
+  glue); its output `tools/vstelos/src/generated/core-table.json` (checked in).
+- `tools/vstelos/package.json` — **only** the `dependencies` (VS Code
   API/no-LSP-yet) + `activationEvents` + `contributes.configuration` region.
 - **Shared file `package.json`:** both units touch it in disjoint regions.
   **Sequence A before B** (do not run in parallel) to avoid a merge conflict on
-  the manifest — the format's single-writer rule ([[phalcom-concurrent-session-hazards]]).
-- **Floor: +0.** No `phalcom-*` crate changes. (DEC-VSP-A, if adopted, edits
-  `phalcom-core/bin/phalcom/cli.rs` — that is a **separate** compiler-core
+  the manifest — the format's single-writer rule ([[telos-concurrent-session-hazards]]).
+- **Floor: +0.** No `telos-*` crate changes. (DEC-VSP-A, if adopted, edits
+  `telos-core/bin/telos/cli.rs` — that is a **separate** compiler-core
   change with its own write-set, NOT part of this unit.)
 
 ## Build order
 
-**U-VSPHALCOM-1:**
-1. Rewrite grammar; smoke-test coloring on `examples/*.ph` + `core.ph` in a
+**U-VSTELOS-1:**
+1. Rewrite grammar; smoke-test coloring on `examples/*.telos` + `core.telos` in a
    dev-host VS Code window (every new scope visibly colored, no dead keyword
-   colored). 2. Fix `.phal`→`.ph` in `package.json` + `language-configuration.json`;
-   confirm a `.ph` file activates the language. Commit ([[commit-frequently]]).
+   colored). 2. Fix `.phal`→`.telos` in `package.json` + `language-configuration.json`;
+   confirm a `.telos` file activates the language. Commit ([[commit-frequently]]).
 
-**U-VSPHALCOM-2:**
+**U-VSTELOS-2:**
 1. **Codegen first** — build `gen-core-table`, generate + commit
    `core-table.json`; eyeball that comma-form selectors are ADR-0012-correct
    (`move(_,to,duration)` not `move`) and that `Null`/`Void` are absent.
@@ -295,11 +295,11 @@ below):
 ## Tests / verification
 
 The extension is not covered by `cargo test`; verification is:
-- **Grammar (U-1):** a scope-inspection check — open `core.ph` + a fixture
+- **Grammar (U-1):** a scope-inspection check — open `core.telos` + a fixture
   exercising every new token (`#sym`, `a::b`, `@requires`, `x?.y`, `a ?? b`,
   `xs[i]`, `"v=\(x)"`, `/// doc`, `_field`) in the dev host; assert each token's
   scope via VS Code's *Inspect Editor Tokens and Scopes*. Optionally a
-  `vscode-tmgrammar-test` snapshot fixture checked into `tools/vsphalcom/test/`
+  `vscode-tmgrammar-test` snapshot fixture checked into `tools/vstelos/test/`
   if the toolchain is added (recommended, gives a regen-able golden).
 - **Codegen (U-2):** the generated `core-table.json` must (a) contain **no**
   `Null`/`Void`/`ObjectType` legacy names, (b) key every selector in comma-form
@@ -311,7 +311,7 @@ The extension is not covered by `cargo test`; verification is:
   list contains a known core selector in comma-form, and a hover over a known
   selector renders its signature + (where present) its `///` summary. At
   minimum, a manual dev-host checklist in the unit's Return shape.
-- **Diagnostics:** a fixture `.ph` with a known parse error must surface a
+- **Diagnostics:** a fixture `.telos` with a known parse error must surface a
   `Diagnostic` at the correct span; a clean file must surface none. (Gated on
   DEC-VSP-A resolution.)
 - `npm run compile` / `tsc` clean; extension activates without console errors.
@@ -320,39 +320,39 @@ The extension is not covered by `cargo test`; verification is:
 
 - **DEC-VSP-A — parse-only diagnostics CLI mode. BLOCKED-ON-DECISION,
   upstream dependency (compiler-core, outside this write-set).** No `--check`
-  exists; `phalcom parse` dumps the AST and surfaces errors in an unstable
-  anyhow format. **Options:** (A, recommended) add a small `phalcom check
+  exists; `telos parse` dumps the AST and surfaces errors in an unstable
+  anyhow format. **Options:** (A, recommended) add a small `telos check
   <path>` that runs lex+parse only, emits miette diagnostics to stderr in a
   machine-parseable form (`--format=json` or `file:line:col: severity: msg`),
   stdout-silent, exits nonzero — a self-contained ~small addition to
-  `phalcom-core/bin/phalcom/cli.rs` reusing `phalcom_ast::parse_source`; (B)
-  scrape `phalcom parse` stderr as a fragile stopgap; (C) descope the
-  diagnostics leg entirely to the future `phalcom-lsp` unit and ship only
+  `telos-core/bin/telos/cli.rs` reusing `telos_ast::parse_source`; (B)
+  scrape `telos parse` stderr as a fragile stopgap; (C) descope the
+  diagnostics leg entirely to the future `telos-lsp` unit and ship only
   grammar + autocomplete + hover now. **Recommendation: A**, but this is a
   compiler-core change — the user/orchestrator must greenlight it; **do not
   author it inside this unit.** If not greenlit, fall to B (flagged) or C.
 - **DEC-VSP-B — autocomplete table: generated vs hand-maintained.**
-  **Recommendation: generated** (codegen from `core.ph` via `parse_source` +
+  **Recommendation: generated** (codegen from `core.telos` via `parse_source` +
   `primitives.rs` macro scan), checked-in output regenerated on demand. A
   hand-maintained table re-rots exactly as the 2023 one did. Sub-decision: the
-  `core.ph` harvest uses a **tiny Rust helper** (embeds `phalcom-ast`,
+  `core.telos` harvest uses a **tiny Rust helper** (embeds `telos-ast`,
   authoritative) run manually with committed output — **not** a Node
   re-implementation of the grammar, and **not** a new permanent Cargo workspace
   member (the helper can be a throwaway `cargo run --manifest-path` script or a
-  dev-only bin under the tool dir; keep `tools/vsphalcom` a non-workspace
+  dev-only bin under the tool dir; keep `tools/vstelos` a non-workspace
   subfolder per the move's intent). Confirm the packaging choice with the
   orchestrator if a Rust build step in the tool dir is undesirable.
 - **DEC-VSP-C — grammar accuracy ceiling.** TextMate is regex lexical coloring,
   not a parser; the `#` whitespace-adjacency rule and `\(expr)` interpolation
-  are approximated, not exact. Accepted: exactness is U-VSPHALCOM-2's real
+  are approximated, not exact. Accepted: exactness is U-VSTELOS-2's real
   parser's job (diagnostics/hover), not the grammar's. No decision needed —
   recorded so no one files the grammar's approximation as a bug.
 
 ## What must this not preclude (P4)
 
-- **A future `phalcom-lsp` crate + go-to-definition.** The subprocess-
+- **A future `telos-lsp` crate + go-to-definition.** The subprocess-
   diagnostics + harvested-static-table design is a deliberate stepping stone:
-  the harvest logic (parse `core.ph`, scan `primitives.rs`) is exactly what an
+  the harvest logic (parse `core.telos`, scan `primitives.rs`) is exactly what an
   LSP server would internalize. Keep the harvested table format
   selector-keyed and source-tagged so an LSP can supersede the subprocess
   without reshaping the data. Do not bake a subprocess-only assumption into
@@ -363,14 +363,14 @@ The extension is not covered by `cargo test`; verification is:
 - **DEC-VSP-A option A’s `check` mode** must, if built upstream, emit spans
   compatible with the diagnostics parser this unit writes — coordinate the
   output format (prefer JSON) so the TS side is not rewritten when it lands.
-- **The `.ph` association** must not conflict with any other extension claiming
-  `.ph` (Perl 5 headers historically use `.ph`) — set a specific `language id`
-  (`phalcom`) and rely on the grammar scope, don't globally reassign.
+- **The `.telos` association** must not conflict with any other extension claiming
+  `.telos` (Perl 5 headers historically use `.telos`) — set a specific `language id`
+  (`telos`) and rely on the grammar scope, don't globally reassign.
 
 ## Return shape (implementer)
 
 commit SHA(s) · **U-1:** grammar rewritten, every new scope confirmed via
-Inspect-Scopes (list them), `.phal`→`.ph` fixed in both files, `.ph` activates ·
+Inspect-Scopes (list them), `.phal`→`.telos` fixed in both files, `.telos` activates ·
 **U-2:** `gen-core-table` built + `core-table.json` committed (assert no
 `Null`/`Void`, all selectors comma-form, determinism round-trip green),
 `completions.ts` wired (sample completion shown), `hover.ts` landed

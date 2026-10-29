@@ -45,7 +45,7 @@ work without repository-relative assumptions.
 No command may require:
 
 ```text
-current phalcom source checkout
+current telos source checkout
 target/debug artifacts
 developer's cargo target directory
 hard-coded /Users/... paths

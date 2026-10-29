@@ -92,24 +92,24 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
 - **Depends on.** U20.0 (to know the field set the exec model needs; e.g. Option
   A vs C differ on whether a native-stack handle is stored). Landed P2/P4.
 - **Write-set (source).**
-  - `phalcom-core/src/fiber.rs` (**new**) — `FiberObject { entry: ObjRef, stack:
+  - `telos-core/src/fiber.rs` (**new**) — `FiberObject { entry: ObjRef, stack:
     Vec<Value>, frames: Vec<CallFrame>, status: FiberStatus, resumer:
     Option<ObjRef>, result: Value }`; `enum FiberStatus { Suspended, Running,
     Done, Failed }`.
-  - `phalcom-core/src/heap.rs` — add `Object::Fiber(FiberObject)` variant +
+  - `telos-core/src/heap.rs` — add `Object::Fiber(FiberObject)` variant +
     `fiber()`/`as_fiber()` accessors (mirror the `List` accessors at L294/L314).
-  - `phalcom-core/src/value.rs` — **no new arm** (forward-compat §7.1 D2);
+  - `telos-core/src/value.rs` — **no new arm** (forward-compat §7.1 D2);
     add a `class`-resolution row so `Value::Obj`→`Object::Fiber` reports the
     `Fiber` class (mirror how `List` resolves its class).
-  - `phalcom-core/src/universe.rs` — `fiber_class`/`future_class` on
+  - `telos-core/src/universe.rs` — `fiber_class`/`future_class` on
     `CoreClasses`; register in `install_core`.
-  - `phalcom-core/src/primitive/fiber.rs` (**new**) — floor primitives:
+  - `telos-core/src/primitive/fiber.rs` (**new**) — floor primitives:
     `Fiber.new(_)` (class-side; wrap a `Function`), `isDone`, `error`. **No**
     `call`/`yield` yet.
-  - `phalcom-core/core/core.ph` — `Fiber` + `Future` class skeletons under
+  - `telos-core/core/core.telos` — `Fiber` + `Future` class skeletons under
     `Object` (`Future` is a plain instance class, forward-compat §7.1 D6).
-- **Write-set (tests/fixtures).** `phalcom-core/tests/fixtures/…/fiber_new.ph`,
-  invariant additions in `phalcom-core/tests/invariants.rs`.
+- **Write-set (tests/fixtures).** `telos-core/tests/fixtures/…/fiber_new.telos`,
+  invariant additions in `telos-core/tests/invariants.rs`.
 - **Design decision.** `Fiber` and `Future` are ordinary heap classes (D6). Fiber
   is `Object::Fiber` + `Value::Obj` (D2). The `stack`/`frames` **live inside** the
   arena object (D1) so a future GC scans them uniformly. `FiberStatus` is a plain
@@ -137,8 +137,8 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
 - **Depends on.** U20.0 (**hard** — this unit's whole shape is its output),
   U20.1 (needs `FiberObject`). **Serialized on the critical path; cannot
   parallelize.**
-- **Write-set (source).** `phalcom-core/src/vm.rs` (the `VM` struct fields L47–54,
-  `run_until` L739, `call_method` primitive arm L390–430), `phalcom-core/src/fiber.rs`.
+- **Write-set (source).** `telos-core/src/vm.rs` (the `VM` struct fields L47–54,
+  `run_until` L739, `call_method` primitive arm L390–430), `telos-core/src/fiber.rs`.
   **This unit rewrites the loop's stack/frame access — it conflicts with any other
   unit that touches `vm.rs`; must run alone.**
 - **Design decision (contingent on U20.0).**
@@ -164,7 +164,7 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
   fiber is just "the main program" — no behavior change until U20.3 exercises a
   switch). Add a Rust-level unit test that manually constructs two fibers and swaps
   `current`, asserting O(1) (no `Vec` clone) and that each fiber's `stack_offset`
-  windows stay valid. Fuzz: deep pure-Phalcom recursion inside a fiber must not
+  windows stay valid. Fuzz: deep pure-Telos recursion inside a fiber must not
   break the relocation.
 - **Forward-looking note.** Keep the switch primitive's signal a typed enum, not a
   bool/length delta, so U20.4 (error unwind) and a future preemption safepoint
@@ -179,11 +179,11 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
   (class-side), `Fiber.current`, entry return → `done`. Bidirectional value
   transfer across the boundary.
 - **Depends on.** U20.2 (**hard** — needs the switch mechanism).
-- **Write-set (source).** `phalcom-core/src/primitive/fiber.rs`,
-  `phalcom-core/src/fiber.rs`; possibly a `Bytecode::Yield` in
-  `phalcom-core/src/bytecode.rs` **only if** U20.0 requires an opcode (Option A
+- **Write-set (source).** `telos-core/src/primitive/fiber.rs`,
+  `telos-core/src/fiber.rs`; possibly a `Bytecode::Yield` in
+  `telos-core/src/bytecode.rs` **only if** U20.0 requires an opcode (Option A
   can likely do it as a pure primitive that returns the switch signal — prefer
-  that, no bytecode change). `phalcom-core/core/core.ph` (`Fiber` method surface).
+  that, no bytecode change). `telos-core/core/core.telos` (`Fiber` method surface).
 - **Design decision.** `call`/`yield` are primitives that (a) set statuses, (b)
   move the transferred value across the boundary (into the target's `result`/
   resume slot), (c) repoint `current`, (d) return the switch signal to the
@@ -221,8 +221,8 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
   the captured `Error` as `Option`.
 - **Depends on.** U20.3 (core switch) **and P5 = U-CORE-6 Error mechanism**
   (ADR-0008) — **hard.** Cannot land before the unified unwind exists.
-- **Write-set (source).** `phalcom-core/src/primitive/fiber.rs`,
-  `phalcom-core/src/fiber.rs`, and the U-CORE-6 unwind site (shared — **sequence
+- **Write-set (source).** `telos-core/src/primitive/fiber.rs`,
+  `telos-core/src/fiber.rs`, and the U-CORE-6 unwind site (shared — **sequence
   after U-CORE-6**, do not co-edit).
 - **Design decision.** Fiber failure is a **payload of the one unwind** (ADR-0008;
   forward-compat §7.1 D7): the error unwinds the failed fiber's **own** frames to
@@ -250,10 +250,10 @@ These are **not** unit sub-tasks; they are undecided design and must be resolved
   a **minimal FIFO scheduler** (ready-queue) so `await` suspends to the scheduler.
 - **Depends on.** U20.3 (await = "add `current` to waiters, then `Fiber.yield` to
   scheduler"); U20.4 for the *reject* path only.
-- **Write-set (source).** **Almost entirely `phalcom-core/core/core.ph`** (Future
+- **Write-set (source).** **Almost entirely `telos-core/core/core.telos`** (Future
   is a plain `InstanceObject`, no new `Value` arm — forward-compat §7.1 D6 / spec
   §2). One `System` hook for external completions:
-  `phalcom-core/src/primitive/system.rs` + `../../../__unstructured__/spec/system.md`. A tiny native
+  `telos-core/src/primitive/system.rs` + `../../../__unstructured__/spec/system.md`. A tiny native
   ready-queue may live on the `VM` or a `SchedulerObject` in `fiber.rs`.
 - **Design decision.** `Future` owns **no new VM mechanism beyond `Fiber` + a
   queue** (concurrency.md §2). The top-level program runs inside the scheduler's
@@ -283,11 +283,11 @@ and cannot overlap). Write-sets in parentheses.
 | Wave | Sub-units | Rationale / gating |
 |---|---|---|
 | **W0 (gate)** | **U20.0** (docs/ADR only) | Pure decision. **BD-U20-EXEC must be ruled by the user before W2.** Can run concurrently with unrelated non-U20 work. |
-| **W1** | **U20.1** (`fiber.rs`+`heap.rs`+`value.rs`+`universe.rs`+`primitive/fiber.rs`+`core.ph`) | Substrate. Needs U20.0's field-set answer. Serial (introduces the `Object::Fiber` variant everything else builds on). |
+| **W1** | **U20.1** (`fiber.rs`+`heap.rs`+`value.rs`+`universe.rs`+`primitive/fiber.rs`+`core.telos`) | Substrate. Needs U20.0's field-set answer. Serial (introduces the `Object::Fiber` variant everything else builds on). |
 | **W2 (critical path, alone)** | **U20.2** (`vm.rs`+`fiber.rs`) | The execution-model change. **Rewrites the dispatch loop — must run alone; conflicts with any `vm.rs` edit.** Gated on U20.0 *ruled* + U20.1 landed. |
-| **W3** | **U20.3** (`primitive/fiber.rs`+`fiber.rs`+`core.ph`[+`bytecode.rs`]) | Core suspend/resume. Serial after U20.2 (shares `fiber.rs`/loop). |
+| **W3** | **U20.3** (`primitive/fiber.rs`+`fiber.rs`+`core.telos`[+`bytecode.rs`]) | Core suspend/resume. Serial after U20.2 (shares `fiber.rs`/loop). |
 | **W4** | **U20.4** (`primitive/fiber.rs`+`fiber.rs`+U-CORE-6 unwind site) | Failure path. **Gated on U-CORE-6 (Error mechanism) landing.** Sequence after both U20.3 and U-CORE-6. |
-| **W5** | **U20.5** (`core.ph`+`primitive/system.rs`+`system.md`) | Future + scheduler. Mostly `.ph`; the only sub-unit that could **partially parallelize** with an unrelated non-`vm.rs`/non-`fiber.rs` unit, since its write-set is nearly disjoint. Needs U20.3 (+U20.4 for reject). |
+| **W5** | **U20.5** (`core.telos`+`primitive/system.rs`+`system.md`) | Future + scheduler. Mostly `.telos`; the only sub-unit that could **partially parallelize** with an unrelated non-`vm.rs`/non-`fiber.rs` unit, since its write-set is nearly disjoint. Needs U20.3 (+U20.4 for reject). |
 
 **Critical path:** U20.0 (decision) → U20.1 → **U20.2** → U20.3 → U20.4
 (waits on U-CORE-6) → U20.5. There is essentially **no intra-unit parallelism** —

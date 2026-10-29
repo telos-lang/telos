@@ -1,14 +1,14 @@
 ---
 name: type-theory
-description: Use when designing, reviewing, formalizing, or implementing Phalcom type relations, type expressions, generics, substitution, variance, inference, callable types, unions/intersections, ADTs, protocols, gradual typing, recursive/self/metatypes, runtime type reification, or checker rules where mathematical type-system distinctions determine correctness.
-compatibility: Designed for agents working on Phalcom language design, typing specifications, compiler/checker implementation, LSP semantics, runtime reflection, and static-proof integration.
+description: Use when designing, reviewing, formalizing, or implementing Telos type relations, type expressions, generics, substitution, variance, inference, callable types, unions/intersections, ADTs, protocols, gradual typing, recursive/self/metatypes, runtime type reification, or checker rules where mathematical type-system distinctions determine correctness.
+compatibility: Designed for agents working on Telos language design, typing specifications, compiler/checker implementation, LSP semantics, runtime reflection, and static-proof integration.
 ---
 
-# Type Theory for Phalcom
+# Type Theory for Telos
 
 ## Overview
 
-This skill is the mathematical and semantic foundation for Phalcom typing work. It exists to let an implementation agent move deliberately between:
+This skill is the mathematical and semantic foundation for Telos typing work. It exists to let an implementation agent move deliberately between:
 
 ```text
 mathematical relation
@@ -24,9 +24,9 @@ Rust implementation boundary
 diagnostics and conformance tests
 ```
 
-It is not a syntax catalog, a generic type-checker tutorial, or permission to replace Phalcom's dynamic object model with a textbook calculus. Phalcom typing must describe actual Phalcom execution and reflection.
+It is not a syntax catalog, a generic type-checker tutorial, or permission to replace Telos's dynamic object model with a textbook calculus. Telos typing must describe actual Telos execution and reflection.
 
-Before repository-specific work, inspect current repository guidance and the current typing specifications. In `phalcom-lang`, read `../../../AGENTS-old.md`, then the relevant files under `docs/spec/typing/` and any newer design/decision documents. Repository status beats this skill when they disagree.
+Before repository-specific work, inspect current repository guidance and the current typing specifications. In `telos-lang`, read `../../../AGENTS-old.md`, then the relevant files under `docs/spec/typing/` and any newer design/decision documents. Repository status beats this skill when they disagree.
 
 ## Intellectual ownership
 
@@ -47,7 +47,7 @@ This skill does **not** own the complete repository architecture of a future che
 ## Neighboring skills and boundaries
 
 - `programming-language-semantics`: owns general operational/denotational semantics and semantic-equivalence methods. Use it when proving that a typing rule corresponds to dynamic execution.
-- `phalcom-semantic-model`: owns shared semantic identities, scopes, definitions/uses, callable/member facts, and one-semantic-truth architecture.
+- `telos-semantic-model`: owns shared semantic identities, scopes, definitions/uses, callable/member facts, and one-semantic-truth architecture.
 - `semantic-analysis-development`: owns semantic-engine integration, flow facts, summaries, provenance, and incremental semantic queries.
 - `static-analysis-and-abstract-interpretation`: owns abstract domains, lattices for program approximation, fixed-point iteration, widening, and analysis soundness. Its precision order is not automatically the subtype order.
 - `type-checker-development` (when present): owns checker pass/query structure, repository data structures, incremental orchestration, diagnostics plumbing, and implementation sequencing.
@@ -57,9 +57,9 @@ This skill does **not** own the complete repository architecture of a future che
 
 If a task belongs to several skills, use this one for the mathematical relation and the neighboring skill for subsystem mechanics.
 
-## Status discipline for Phalcom typing
+## Status discipline for Telos typing
 
-Never say "Phalcom does X" merely because a design document proposes X. Label claims as one of:
+Never say "Telos does X" merely because a design document proposes X. Label claims as one of:
 
 ```text
 CURRENT IMPLEMENTATION
@@ -81,7 +81,7 @@ Treat these as a **status-reading example**, not a timeless snapshot. Re-read th
 ## Core doctrine
 
 1. **Name the relation before implementing it.** `equivalent`, `<:`, `accepts`, `conforms`, `consistent`, `runtime_is_a`, and `same_layout` are different relations.
-2. **Typing describes dynamic Phalcom.** Type metadata does not silently become selector identity, overload resolution, allocation policy, or inline-cache identity.
+2. **Typing describes dynamic Telos.** Type metadata does not silently become selector identity, overload resolution, allocation policy, or inline-cache identity.
 3. **Keep semantic domains separate.** Runtime `ClassId`, LSP `ValueShape`, canonical `TypeId`, inference variable, proof proposition, and runtime validation obligation are distinct.
 4. **Missing information is not one value.** Distinguish absent annotation, explicit `Dynamic`, safe top `Any`, unresolved inference variable, blocked analysis, ambiguity, inconsistency, recovery error, and unreachable bottom.
 5. **Binders have semantic identity.** A type parameter is not its spelling. Substitution and shadowing operate on owner-qualified binder identity.
@@ -135,7 +135,7 @@ Examples:
 
 If you cannot name the relation, do not code it yet.
 
-### 2. Inspect governing Phalcom semantics
+### 2. Inspect governing Telos semantics
 
 Read current dynamic behavior and current design status. Determine which of these are observable:
 
@@ -356,7 +356,7 @@ Load only what the task needs.
 - `Self`, class objects, metaclasses, instance/class-side typing: [references/metatypes-self-and-class-objects.md](references/metatypes-self-and-class-objects.md)
 - Canonical semantic type representation, interning, relation caches: [references/type-representation-and-canonicalization.md](references/type-representation-and-canonicalization.md)
 - Exceptions, non-local return, yielding, effects versus value types: [references/effects-control-and-computation-types.md](references/effects-control-and-computation-types.md)
-- Phalcom-specific status/doctrine and subsystem bridges: [references/phalcom-typing-doctrine.md](references/phalcom-typing-doctrine.md)
+- Telos-specific status/doctrine and subsystem bridges: [references/telos-typing-doctrine.md](references/telos-typing-doctrine.md)
 - Comparative language precedents and reading discipline: [references/comparative-language-notes-and-reading.md](references/comparative-language-notes-and-reading.md)
 - Pressure tests and review scenarios: [references/review-and-validation-scenarios.md](references/review-and-validation-scenarios.md)
 
@@ -370,7 +370,7 @@ Before approving a type-theory-driven change, require answers to these questions
 4. What is the termination argument?
 5. Which semantic IDs are binders/origins?
 6. Which canonicalization laws are permitted?
-7. What dynamic Phalcom behavior does the rule describe?
+7. What dynamic Telos behavior does the rule describe?
 8. Does the rule change reflection or selector identity? If yes, is that explicitly ratified?
 9. What happens at `Dynamic`, native, reflection, and malformed-metadata boundaries?
 10. Can the algorithm distinguish ambiguity, absence of information, inconsistency, and bottom?

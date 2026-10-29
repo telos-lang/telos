@@ -33,7 +33,7 @@ Already present and not rebuilt here:
 
 ```text
 telos-doc            documentation syntax parser
-phalcom-compiler-artifact::presentation   PRESENTATION V1 types and codec
+telos-compiler-artifact::presentation   PRESENTATION V1 types and codec
 telos-cli doc        human | markdown | json | html (single page), --check
 telos compile --documentation none|public|all
 ```
@@ -87,13 +87,13 @@ Per plan, always:
 cargo fmt -p telos-doc-site --check
 cargo clippy -p telos-doc-site -p telos-doc -p telos-cli --all-targets    # no warning may point into these crates
 cargo test -p telos-doc-site -p telos-doc
-PHALCOM_TEST_FULL_TELOSC_PATH=<prebuilt universe.telosc> cargo test -p telos-cli
+TELOS_TEST_FULL_TELOSC_PATH=<prebuilt universe.telosc> cargo test -p telos-cli
 RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps
 ```
 
 Two gates are scoped rather than workspace-wide because the baseline is not
-clean: `cargo clippy -- -D warnings` fails inside `phalcom-ast`,
-`phalcom-type-meta`, and `phalcom-compiler-artifact` before reaching these
+clean: `cargo clippy -- -D warnings` fails inside `telos-ast`,
+`telos-type-meta`, and `telos-compiler-artifact` before reaching these
 crates, and `telos-cli` files this program did not touch (`error.rs`,
 `input.rs`) are not rustfmt-clean at `d28420746`. New files and the new crate
 are formatted; existing `telos-cli` files were not reformatted, to keep the diff

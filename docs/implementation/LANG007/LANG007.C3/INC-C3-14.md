@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P3`
 - Task/Gate: T4 / G4
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Current implementation base: `0f16a1fa` plus the current T4 work unit
 
@@ -40,14 +40,14 @@ structural form while native type import selects the runtime class form.
 
 ## 5. Observed behavior
 
-- Canonical `Unit` was migrated to `intrinsic data Unit()` with its Phalcom
+- Canonical `Unit` was migrated to `intrinsic data Unit()` with its Telos
   methods in `impl Unit`. Canonical Universe bootstrap succeeds and the compiler
   rebind test confirms it reuses the exact existing VM Unit class.
 - Tuple and Record intrinsic type members were moved from class bodies into
   inherent impls. Their canonical owner-plus-selector products publish through
   the existing associated surface; parser and semantic focused tests pass.
 - A bounded Tuple migration experiment changed the declaration to
-  `intrinsic data Tuple<***Es>` and moved the native/Phalcom members into
+  `intrinsic data Tuple<***Es>` and moved the native/Telos members into
   `impl<***Es> Tuple<***Es>`. Canonical bootstrap then failed while importing
   the native surface with `OwnerMissing { owner: Tuple, selector: rawAt(_) }`.
 - `register_intrinsic_runtime_owner` currently removes the declaration type
@@ -62,7 +62,7 @@ structural form while native type import selects the runtime class form.
 
 ## 6. Minimal reproduction
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 impl<***Es> Tuple<***Es> {
   internal native rawAt(_ index: Int) -> Dynamic
@@ -77,11 +77,11 @@ runtime class form is absent from the declaration table.
 ## 7. Relevant code path
 
 ```text
-phalcom-semantic/src/declarations.rs::bootstrap_universe_declarations
-phalcom-semantic/src/declarations.rs::DeclarationTypeTable::register_intrinsic_runtime_owner
-phalcom-semantic/src/types/native.rs::register_native_surfaces
-phalcom-semantic/src/types/type_lambda.rs::TypeLambdaArena::beta_reduce
-phalcom-semantic/src/types/store.rs::TypeStore::apply_static_form_with_arena
+telos-semantic/src/declarations.rs::bootstrap_universe_declarations
+telos-semantic/src/declarations.rs::DeclarationTypeTable::register_intrinsic_runtime_owner
+telos-semantic/src/types/native.rs::register_native_surfaces
+telos-semantic/src/types/type_lambda.rs::TypeLambdaArena::beta_reduce
+telos-semantic/src/types/store.rs::TypeStore::apply_static_form_with_arena
 ```
 
 ## 8. Implementer hypothesis
@@ -108,11 +108,11 @@ domain or runtime class.
 
 ## 10. Evidence
 
-- `phalcom-ast` intrinsic impl type-member parser test: 1 passed.
-- `phalcom-semantic` canonical Tuple intrinsic impl member publication: 1 passed.
-- `phalcom-semantic` runtime structural declaration owner binding and Unit form:
+- `telos-ast` intrinsic impl type-member parser test: 1 passed.
+- `telos-semantic` canonical Tuple intrinsic impl member publication: 1 passed.
+- `telos-semantic` runtime structural declaration owner binding and Unit form:
   1 passed.
-- `phalcom-core` canonical Universe bootstrap plus Unit existing-class reuse:
+- `telos-core` canonical Universe bootstrap plus Unit existing-class reuse:
   1 passed after the Tuple migration experiment was reverted.
 - Tuple data-facade migration experiment: canonical bootstrap failed with the
   `Tuple#rawAt(_)` owner-missing error above.

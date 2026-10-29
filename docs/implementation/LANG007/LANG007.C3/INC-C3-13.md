@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P3`
 - Task/Gate: T4 / G4
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `518f66d19941eb24e379e60f64aa89df66643a8a`
 - Current revision: `0f16a1fa` plus uncommitted T4 binding/reuse and census work
@@ -33,7 +33,7 @@ native behavior anchors to remain associated with the canonical Universe owner.
 
 ## 5. Observed behavior
 
-- `phalcom_ast::ast::ImplMember` has `Behavior`, `Delegation`, and
+- `telos_ast::ast::ImplMember` has `Behavior`, `Delegation`, and
   `AssociatedTypeBinding` variants; it has no type-member declaration variant.
 - `TypeMemberDef` is currently held by `ClassMember::TypeMember`.
 - `NativeSourceIndex::index_impl` indexes behavior members only. Its current
@@ -48,9 +48,9 @@ native behavior anchors to remain associated with the canonical Universe owner.
 AST definitions:
 
 ```text
-phalcom-ast/src/ast.rs::ImplMember
+telos-ast/src/ast.rs::ImplMember
     Behavior | Delegation | AssociatedTypeBinding
-phalcom-ast/src/ast.rs::ClassMember
+telos-ast/src/ast.rs::ClassMember
     includes TypeMember(TypeMemberDef)
 ```
 
@@ -60,10 +60,10 @@ cannot currently be represented as an `ImplMember`.
 ## 7. Relevant code path
 
 ```text
-phalcom-ast/src/ast.rs::ImplMember
-phalcom-ast/src/ast.rs::ClassMember::TypeMember
-phalcom-semantic/src/session.rs::query_associated_surface publication
-phalcom-core/src/native/source.rs::NativeSourceIndex::index_impl
+telos-ast/src/ast.rs::ImplMember
+telos-ast/src/ast.rs::ClassMember::TypeMember
+telos-semantic/src/session.rs::query_associated_surface publication
+telos-core/src/native/source.rs::NativeSourceIndex::index_impl
 ```
 
 ## 8. Scoped implementation diff
@@ -75,9 +75,9 @@ ownership has not been attempted.
 
 ## 9. Evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic runtime_structural_declarations_bind_canonical_platform_owners` — 1 passed.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core intrinsic_unit_facade_reuses_the_preinstalled_runtime_class` — 1 passed. The test confirms no `Bytecode::Data` / `FinalizeData` and that the Unit global retains the exact preinstalled class value.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib intrinsic_runtime_facade_anchors_existing_native_class_and_impl_members` — 1 passed. The test confirms a runtime intrinsic Tuple declaration and an impl-native member map to the canonical Universe owner/relation.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic runtime_structural_declarations_bind_canonical_platform_owners` — 1 passed.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core intrinsic_unit_facade_reuses_the_preinstalled_runtime_class` — 1 passed. The test confirms no `Bytecode::Data` / `FinalizeData` and that the Unit global retains the exact preinstalled class value.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib intrinsic_runtime_facade_anchors_existing_native_class_and_impl_members` — 1 passed. The test confirms a runtime intrinsic Tuple declaration and an impl-native member map to the canonical Universe owner/relation.
 
 ## 10. Implementer's causal hypothesis
 

@@ -23,7 +23,7 @@ argument values** — `foo(a, b: 10)` callable as both `foo(1)` and `foo(1, 2)` 
 so that one definition answers multiple arities.
 
 This was **BLOCKED-ON-DECISION** in the U18 work order (DEC-U18). It bears
-directly on the dispatch model: Phalcom keys method lookup on a **signature
+directly on the dispatch model: Telos keys method lookup on a **signature
 symbol that encodes arity** (ADR-0012), which is exactly what lets `foo` and
 `foo(_)` coexist as distinct methods. Default arguments break that one-to-one
 selector↔method correspondence: a single method body would have to be

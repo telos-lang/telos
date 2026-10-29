@@ -1,7 +1,7 @@
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_toolchain_info::{ComponentPaths, GenerationVersions, build_manifest, source_revision, write_generation_manifest};
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_toolchain_info::{ComponentPaths, GenerationVersions, build_manifest, source_revision, write_generation_manifest};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -67,9 +67,9 @@ fn publish_local(args: PublishLocalArgs) -> anyhow::Result<PathBuf> {
     let version = version.to_string();
     let workspace = workspace_root();
     let host = rustc_host(&workspace)?;
-    let repository_revision = source_revision(env::var("PHALCOM_SOURCE_REVISION").ok().as_deref(), &workspace);
+    let repository_revision = source_revision(env::var("TELOS_SOURCE_REVISION").ok().as_deref(), &workspace);
     if !matches!(repository_revision.len(), 40 | 64) || !repository_revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        bail!("cannot publish a generation without a source revision; set PHALCOM_SOURCE_REVISION or run inside a Git checkout");
+        bail!("cannot publish a generation without a source revision; set TELOS_SOURCE_REVISION or run inside a Git checkout");
     }
     let epoch = build_epoch()?;
     let target_dir = target_dir(&workspace)?;
@@ -131,8 +131,8 @@ fn publish_into_staging(
         .args(["build", "--release", "--package", "archon", "--package", "telos-cli", "--target-dir"]);
     cargo.arg(target_dir);
     cargo
-        .env("PHALCOM_UNIVERSE_SOURCE", "embedded")
-        .env("PHALCOM_SOURCE_REVISION", revision)
+        .env("TELOS_UNIVERSE_SOURCE", "embedded")
+        .env("TELOS_SOURCE_REVISION", revision)
         .env("SOURCE_DATE_EPOCH", epoch);
     run(cargo, "build Archon and Telos")?;
 
@@ -140,7 +140,7 @@ fn publish_into_staging(
     let telos_source = executable_path(target_dir, "telos");
     let archon_info = binary_info(&archon_source, "archon")?;
     let telos_info = binary_info(&telos_source, "telos")?;
-    let expected_built_at = phalcom_toolchain_info::format_epoch_utc(epoch.parse().context("build epoch must be integer Unix seconds")?)?;
+    let expected_built_at = telos_toolchain_info::format_epoch_utc(epoch.parse().context("build epoch must be integer Unix seconds")?)?;
     for (name, info) in [("archon", &archon_info), ("telos", &telos_info)] {
         if info.source_revision != revision || info.host != host || info.built_at != expected_built_at || info.universe_mode != "embedded" {
             bail!(
@@ -209,9 +209,9 @@ fn build_universe(telos: &Path, staging: &Path, workspace: &Path) -> anyhow::Res
         .arg("--output")
         .arg(&output)
         .arg("--fresh")
-        .env("PHALCOM_UNIVERSE_SOURCE", "embedded")
-        .env("PHALCOM_UNIVERSE_ARTIFACT", scratch.path().join("bootstrap.telosc"))
-        .env("PHALCOM_UNIVERSE_STATE", scratch.path().join("bootstrap-state"));
+        .env("TELOS_UNIVERSE_SOURCE", "embedded")
+        .env("TELOS_UNIVERSE_ARTIFACT", scratch.path().join("bootstrap.telosc"))
+        .env("TELOS_UNIVERSE_STATE", scratch.path().join("bootstrap-state"));
     run(command, "build the canonical Universe artifact")
 }
 
@@ -222,7 +222,7 @@ fn copy_validated_universe(source: &Path, destination: &Path) -> anyhow::Result<
 }
 
 fn validate_universe(path: &Path) -> anyhow::Result<()> {
-    phalcom_core::modules::canonical_artifact::load_universe_telosc(path, &ValidationLimits::default())
+    telos_core::modules::canonical_artifact::load_universe_telosc(path, &ValidationLimits::default())
         .with_context(|| format!("selected Universe artifact {} is invalid", path.display()))?;
     Ok(())
 }
@@ -299,7 +299,7 @@ fn build_epoch() -> anyhow::Result<String> {
             .into_string()
             .map_err(|_| anyhow!("SOURCE_DATE_EPOCH must be UTF-8 integer Unix seconds"))?;
         let seconds = value.parse::<i64>().context("SOURCE_DATE_EPOCH must be integer Unix seconds")?;
-        phalcom_toolchain_info::format_epoch_utc(seconds).context("SOURCE_DATE_EPOCH is outside the supported timestamp range")?;
+        telos_toolchain_info::format_epoch_utc(seconds).context("SOURCE_DATE_EPOCH is outside the supported timestamp range")?;
         return Ok(value);
     }
     let seconds = SystemTime::now()

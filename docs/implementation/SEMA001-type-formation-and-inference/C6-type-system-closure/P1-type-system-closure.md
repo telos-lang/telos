@@ -17,15 +17,15 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended for a supervised continuous implementation session) or `superpowers:executing-plans` to execute this plan checkpoint-by-checkpoint. Do not reinterpret the semantic design silently when mechanics drift.
 
-**Goal:** Complete Phalcom's currently ratified static type-system correctness and completeness closure in two integrated stages: SC-4 closes higher-kinded and nested executable generic inference; SC-4.5 proves that the rest of the language consumes the canonical type system consistently.
+**Goal:** Complete Telos's currently ratified static type-system correctness and completeness closure in two integrated stages: SC-4 closes higher-kinded and nested executable generic inference; SC-4.5 proves that the rest of the language consumes the canonical type system consistently.
 
-**Architecture:** Keep `phalcom-semantic` as the sole static semantic authority. Extend the existing `InferenceSession` / `apply_resolved_callable` architecture rather than introducing a second solver. Make nested inference ownership explicit through a query-local inference context and per-application frames; generalize constructor-kinded inference over the existing `KindId`/type-lambda kernel; implement generic getters as zero-value-argument applications of canonical callable declarations; then certify bidirectional expression typing, canonical type relations, flow/refinement, ADT/GADT elimination, source constraints/variance/aliases/Families, SC-3 row integration, epistemic state, and cold/incremental equivalence.
+**Architecture:** Keep `telos-semantic` as the sole static semantic authority. Extend the existing `InferenceSession` / `apply_resolved_callable` architecture rather than introducing a second solver. Make nested inference ownership explicit through a query-local inference context and per-application frames; generalize constructor-kinded inference over the existing `KindId`/type-lambda kernel; implement generic getters as zero-value-argument applications of canonical callable declarations; then certify bidirectional expression typing, canonical type relations, flow/refinement, ADT/GADT elimination, source constraints/variance/aliases/Families, SC-3 row integration, epistemic state, and cold/incremental equivalence.
 
-**Tech Stack:** Rust, `phalcom-ast`, `phalcom-semantic`, `phalcom-core`, existing `TypeStore`, `TypeLambdaArena`, `TypeEnvironment`/`TypeView`, `InferenceSession`, semantic snapshot/explanation products, Phalcom source fixtures, Cargo integration tests.
+**Tech Stack:** Rust, `telos-ast`, `telos-semantic`, `telos-core`, existing `TypeStore`, `TypeLambdaArena`, `TypeEnvironment`/`TypeView`, `InferenceSession`, semantic snapshot/explanation products, Telos source fixtures, Cargo integration tests.
 
-**Requirements analysis:** `SC-4-type-system-correctness-completeness-closure-requirements-analysis.md` produced for this program. Existing repository specifications remain authoritative where they describe ratified semantics, especially SC-1, SC-2, SC-3, the generic inference specification, associated-family specifications, and `phalcom-core/tests/core/monads/LAWS.md`.
+**Requirements analysis:** `SC-4-type-system-correctness-completeness-closure-requirements-analysis.md` produced for this program. Existing repository specifications remain authoritative where they describe ratified semantics, especially SC-1, SC-2, SC-3, the generic inference specification, associated-family specifications, and `telos-core/tests/core/monads/LAWS.md`.
 
-**Prepared against remote repository:** `aureat/phalcom-lang`
+**Prepared against remote repository:** `aureat/telos-lang`
 
 **Prepared against branch:** `main`
 
@@ -51,7 +51,7 @@ docs/impl/semantic/semantic-completeness/sc-4/
 
 These constraints apply to every checkpoint.
 
-1. `phalcom-semantic` remains the sole authority for static type semantics.
+1. `telos-semantic` remains the sole authority for static type semantics.
 2. `InferVarId != TypeId` remains absolute. No inference metavariable is interned into `TypeStore`.
 3. `RecordRow` remains a distinct SC-3 inference domain. SC-4 must not encode row variables as ordinary type inference variables.
 4. The existing `TypeStore` / `TypeLambdaArena` are the canonical authorities for type constructor kind, alpha-stable lambda representation, and beta/application semantics.
@@ -81,16 +81,16 @@ The implementing agent should understand these ownership boundaries before editi
 ## 2.1 Syntax and type formation
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     source AST identities and declaration shapes
     current GetterDef has no callable-local generics
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     source grammar
     current class/enum getter paths explicitly reject generic_parameters
     latest HEAD also contains compact <<... type-lambda application token fission
 
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/annotation.rs
     source type/kind/generic-signature formation
     resolve_generic_signature
     TypeFormationOutcome
@@ -101,7 +101,7 @@ phalcom-semantic/src/types/annotation.rs
 ## 2.2 Canonical type kernel
 
 ```text
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     canonical TypeId / KindId store
     TypeData
     apply_kind
@@ -109,7 +109,7 @@ phalcom-semantic/src/types/store.rs
     parameter_form
     lambda/row/family arenas
 
-phalcom-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/type_lambda.rs
     ScopedTypeData
     TypeLambdaData
     TypeLambdaArena
@@ -117,7 +117,7 @@ phalcom-semantic/src/types/type_lambda.rs
     alpha-stable scoped representation
     beta_reduce
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
     TypeParameterId
     TypeParameterOwner
     GenericSignature
@@ -128,7 +128,7 @@ phalcom-semantic/src/types/parameter.rs
 ## 2.3 Generic inference and application
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
     InferenceTerm
     InferenceSession
     InferenceVariable
@@ -137,12 +137,12 @@ phalcom-semantic/src/checker/inference.rs
     term_for_expected
     terminal outcome algebra
 
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expected.rs
     ExpectedType
     ExpectationOrigin
     inference-shaped contextual type propagation
 
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
     CallableApplicationTarget
     CallPremise
     ApplicationArgument
@@ -151,7 +151,7 @@ phalcom-semantic/src/checker/call.rs
     apply_resolved_callable
     apply_union_resolved_call
 
-phalcom-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/typed_expr.rs
     TypedExpression
     non-published checker-local expression result
     currently publishes only TypeKnowledge plus constraints/provenance,
@@ -161,12 +161,12 @@ phalcom-semantic/src/checker/typed_expr.rs
 ## 2.4 Receiver and relation algebra
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
     specialize_receiver_to_owner
     ReceiverSpecialization
     canonical owner-relative generic environment + Self binding
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
     check_subtype_bounded
     nominal/generic-supertype relation
     variance
@@ -178,13 +178,13 @@ phalcom-semantic/src/types/relation.rs
 ## 2.5 Source callable publication and getters
 
 ```text
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/declaration_signature.rs
     CallableSyntaxRef
     callable_id_for_syntax
     semantic_signature_for_syntax
     source-to-canonical CallableSemanticSignature boundary
 
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
     analyze_expression / analyze_expression_inner
     synthesize_get_property
     getter access already calls apply_resolved_callable,
@@ -194,7 +194,7 @@ phalcom-semantic/src/checker/expression.rs
 ## 2.6 Associated/family generic application
 
 ```text
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/checker/associated.rs
     SpecializedAssociatedMember
     BoundBehavioralMember
     FamilyApplicationResolution
@@ -207,49 +207,49 @@ Do not create a second family generic solver.
 ## 2.7 Flow and ADT/GADT elimination
 
 ```text
-phalcom-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/state.rs
     FlowState
 
-phalcom-semantic/src/checker/flow/transfer.rs
+telos-semantic/src/checker/flow/transfer.rs
     flow predicate transfer
 
-phalcom-semantic/src/checker/control.rs
+telos-semantic/src/checker/control.rs
     condition splits / branch integration
 
-phalcom-semantic/src/checker/loop_analysis.rs
+telos-semantic/src/checker/loop_analysis.rs
     LoopFixpoint / convergence
 
-phalcom-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern.rs
     pattern typing and branch facts
 
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/gadt_proof.rs
     solve_gadt_branch_proof
 
-phalcom-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/exhaustiveness.rs
     pattern-space elimination, usefulness/exhaustiveness integration
 ```
 
 ## 2.8 Tests
 
 ```text
-phalcom-semantic/tests/semantic.rs
-phalcom-semantic/tests/semantic/mod.rs
+telos-semantic/tests/semantic.rs
+telos-semantic/tests/semantic/mod.rs
 
-phalcom-semantic/tests/semantic/foundations/
-phalcom-semantic/tests/semantic/capabilities/
-phalcom-semantic/tests/semantic/adts/
-phalcom-semantic/tests/semantic/families/
-phalcom-semantic/tests/semantic/incremental/
-phalcom-semantic/tests/semantic/integration/
-phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
+telos-semantic/tests/semantic/foundations/
+telos-semantic/tests/semantic/capabilities/
+telos-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/families/
+telos-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/COVERAGE_LEDGER.md
 
-phalcom-core/tests/core/monads/
+telos-core/tests/core/monads/
     53 MON-* conformance laws; preserve as a protected HKT integration suite
 
-phalcom-core/tests/core/either/
+telos-core/tests/core/either/
     neighboring generic/ADT integration suite
 
-phalcom-ast/tests/parser.rs
+telos-ast/tests/parser.rs
     parser-level type syntax and compact type-lambda tests
 ```
 
@@ -379,22 +379,22 @@ The repository is moving quickly and connected GitHub exposes no CI status for t
 Entry conditions:
 - checkout contains or descends from the pinned semantics;
 - SC-1/SC-2 current production implementation is present;
-- `phalcom-core/tests/core/monads` exists.
+- `telos-core/tests/core/monads` exists.
 
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/inference.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/expected.rs`
-- `phalcom-semantic/tests/semantic/foundations/inference.rs`
-- `phalcom-core/tests/core/monads/`
-- `phalcom-core/tests/core/either/`
-- `phalcom-ast/tests/parser.rs`
+- `telos-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/expected.rs`
+- `telos-semantic/tests/semantic/foundations/inference.rs`
+- `telos-core/tests/core/monads/`
+- `telos-core/tests/core/either/`
+- `telos-ast/tests/parser.rs`
 
 Secondary — inspect only if evidence requires it:
 - `docs/work/logs/2026-09-02-generic-inference-bootstrap-regression.md`
-- `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`
+- `telos-semantic/tests/semantic/COVERAGE_LEDGER.md`
 
 Out of scope:
 - changing production semantics;
@@ -420,10 +420,10 @@ Hostile cases:
 Required evidence:
 
 1. `git status --short` and `git rev-parse HEAD` — records local execution baseline; do not require a clean tree, but record relevant changes.
-2. `cargo test -p phalcom-ast --test parser parse_compact_type_lambda_as_generic_argument -- --nocapture` — proves current compact type-lambda syntax baseline.
-3. `cargo test -p phalcom-semantic --test semantic semantic::foundations::inference -- --nocapture` — proves recent fixed-point/rigid-parameter/contextual-term regressions.
-4. `cargo test -p phalcom-core --test core monads:: -- --nocapture` — proves the 53-law HKT integration baseline.
-5. `cargo test -p phalcom-core --test core either:: -- --nocapture` — protects neighboring generic/ADT behavior.
+2. `cargo test -p telos-ast --test parser parse_compact_type_lambda_as_generic_argument -- --nocapture` — proves current compact type-lambda syntax baseline.
+3. `cargo test -p telos-semantic --test semantic semantic::foundations::inference -- --nocapture` — proves recent fixed-point/rigid-parameter/contextual-term regressions.
+4. `cargo test -p telos-core --test core monads:: -- --nocapture` — proves the 53-law HKT integration baseline.
+5. `cargo test -p telos-core --test core either:: -- --nocapture` — protects neighboring generic/ADT behavior.
 6. Run newly added RED tests individually and record their exact failure categories.
 
 Do not run yet:
@@ -589,10 +589,10 @@ Risk:
 - Implementation fanout: tests only, multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/tests/semantic/foundations/inference.rs` — low-level nested/context ownership characterization.
-- Create `phalcom-semantic/tests/semantic/capabilities/higher_kinded_generics.rs` if no current module already owns these source laws.
-- `phalcom-semantic/tests/semantic/capabilities/mod.rs` — register the new descriptive module.
-- Optionally `phalcom-core/tests/core/monads/` only for one HKT integration characterization that directly extends a MON law; do not move the general closure suite there.
+- `telos-semantic/tests/semantic/foundations/inference.rs` — low-level nested/context ownership characterization.
+- Create `telos-semantic/tests/semantic/capabilities/higher_kinded_generics.rs` if no current module already owns these source laws.
+- `telos-semantic/tests/semantic/capabilities/mod.rs` — register the new descriptive module.
+- Optionally `telos-core/tests/core/monads/` only for one HKT integration characterization that directly extends a MON law; do not move the general closure suite there.
 
 Inspect before editing:
 - current inference foundation test helpers;
@@ -632,7 +632,7 @@ Target implementation:
 RED tests identify exactly which generalized laws are absent at the execution baseline.
 
 Edit operations:
-1. OPEN `phalcom-semantic/tests/semantic/capabilities/mod.rs`.
+1. OPEN `telos-semantic/tests/semantic/capabilities/mod.rs`.
 2. SEARCH for an existing higher-kinded capability module.
 3. IF absent, CREATE `higher_kinded_generics.rs` and register it.
 4. REUSE the existing semantic `Fixture`.
@@ -696,18 +696,18 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/inference.rs`
-- `phalcom-semantic/src/checker/expected.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/typed_expr.rs`
-- `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- `telos-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/expected.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/typed_expr.rs`
+- `telos-semantic/tests/semantic/foundations/inference.rs`
 - new/selected higher-order source capability tests
 
 Secondary:
-- `phalcom-semantic/src/checker/analysis.rs` — inspect only if symbolic checker-local state threatens publication.
-- `phalcom-semantic/src/explain.rs` / explanation types — inspect if stable frame-to-source translation is needed.
-- `phalcom-semantic/src/lib.rs` — only if a newly public semantic type is genuinely required; prefer keeping context/frame IDs crate-private.
+- `telos-semantic/src/checker/analysis.rs` — inspect only if symbolic checker-local state threatens publication.
+- `telos-semantic/src/explain.rs` / explanation types — inspect if stable frame-to-source translation is needed.
+- `telos-semantic/src/lib.rs` — only if a newly public semantic type is genuinely required; prefer keeping context/frame IDs crate-private.
 
 Out of scope:
 - changing `TypeId`;
@@ -786,7 +786,7 @@ Inspect before editing:
 - every production `InferenceSession::new()` call;
 - `InferenceSession::fresh_variable`;
 - `instantiate_generic_signature`;
-- all `InferVarId` production usages from `rg 'InferVarId' phalcom-semantic/src`.
+- all `InferVarId` production usages from `rg 'InferVarId' telos-semantic/src`.
 
 Do not inspect unless evidence forces expansion:
 - runtime/VM;
@@ -876,7 +876,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Proves:
@@ -938,7 +938,7 @@ Edit operations:
 3. CHANGE `ExpectedType::inference` and `inference_from` signatures accordingly; if a convenience constructor remains for tests, make ownership explicit.
 4. UPDATE `collection_element_type`, `map_key_val_types`, `callable_signature` to propagate context unchanged.
 5. UPDATE `call.rs` argument expectation construction.
-6. `rg 'ExpectedType::Inference|ExpectedType::inference' phalcom-semantic/src phalcom-semantic/tests` and migrate every use.
+6. `rg 'ExpectedType::Inference|ExpectedType::inference' telos-semantic/src telos-semantic/tests` and migrate every use.
 7. ADD debug/assertion path for impossible cross-context term mixing.
 
 Code instructions:
@@ -957,7 +957,7 @@ Testing classification:
 - No standalone behavioral test; C1 nested tests prove it.
 
 Optional compile:
-`cargo check -p phalcom-semantic`
+`cargo check -p telos-semantic`
 
 ## Task 6 — Make nested generic applications join the owning graph
 
@@ -1117,7 +1117,7 @@ Testing classification:
 Negative gate:
 
 ```bash
-rg -n 'AtomicU|static .*Infer|GLOBAL.*Infer' phalcom-semantic/src
+rg -n 'AtomicU|static .*Infer|GLOBAL.*Infer' telos-semantic/src
 ```
 
 Expected:
@@ -1417,7 +1417,7 @@ Must not:
 - infer a constructor of wrong arity by eta-expanding blindly.
 
 Edit operations:
-1. `rg -n 'len\(\) == 1|len\(\) != 1|Type -> Type|KindId::TYPE' phalcom-semantic/src/checker`.
+1. `rg -n 'len\(\) == 1|len\(\) != 1|Type -> Type|KindId::TYPE' telos-semantic/src/checker`.
 2. Classify each unary assumption.
 3. Replace real HKT assumptions with kind-driven parameter decomposition.
 4. Preserve ordinary proper-type variables as `KindId::TYPE`.
@@ -1471,7 +1471,7 @@ Edit operations:
 4. Verify no outcome falls through to Dynamic/Object.
 5. Run:
    - focused HKT module;
-   - `cargo test -p phalcom-core --test core monads:: -- --nocapture`.
+   - `cargo test -p telos-core --test core monads:: -- --nocapture`.
 
 Testing classification:
 - required C2 evidence.
@@ -1499,11 +1499,11 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/call.rs`
-- `phalcom-semantic/src/checker/inference.rs`
-- `phalcom-semantic/src/checker/expected.rs`
-- `phalcom-semantic/src/checker/typed_expr.rs` if C1 introduced `InferenceFact`
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/inference.rs`
+- `telos-semantic/src/checker/expected.rs`
+- `telos-semantic/src/checker/typed_expr.rs` if C1 introduced `InferenceFact`
+- `telos-semantic/src/checker/expression.rs`
 - higher-kinded capability tests
 - existing `semantic/capabilities/generics.rs`
 
@@ -1774,7 +1774,7 @@ Testing classification:
 ## Task 15 — Prove contextual evidence and conflict authority
 
 Purpose:
-Protect Phalcom's epistemic rules while expanding contextual inference.
+Protect Telos's epistemic rules while expanding contextual inference.
 
 Risk:
 - Semantic: HIGH
@@ -2101,11 +2101,11 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/tests/parser.rs`
-- `phalcom-semantic/src/checker/declaration_signature.rs`
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/tests/parser.rs`
+- `telos-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/checker/expression.rs`
 - semantic capability tests
 
 Secondary:
@@ -2183,9 +2183,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs::GetterDef`
-- `phalcom-ast/src/parser.rs` class and enum behavior member parsing
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/ast.rs::GetterDef`
+- `telos-ast/src/parser.rs` class and enum behavior member parsing
+- `telos-ast/tests/parser.rs`
 
 Inspect before editing:
 - `MethodDef` generic fields;
@@ -2229,7 +2229,7 @@ Edit operations:
    - `value<T> -> T where T <: Number { ... }`;
    - enum getter;
    - callable variance marker remains rejected according to existing callable binder rule.
-10. Run `cargo test -p phalcom-ast --test parser <getter-pattern>`.
+10. Run `cargo test -p telos-ast --test parser <getter-pattern>`.
 
 Code instructions:
 
@@ -2246,7 +2246,7 @@ Testing classification:
 - parser evidence at checkpoint.
 
 Optional compile:
-`cargo check -p phalcom-ast`
+`cargo check -p telos-ast`
 
 ## Task 21 — Publish getter `GenericSignature`
 
@@ -2474,7 +2474,7 @@ Required evidence:
 2. union receiver generic source tests;
 3. MON full;
 4. Either full;
-5. `cargo test -p phalcom-semantic --test semantic`;
+5. `cargo test -p telos-semantic --test semantic`;
 6. focused incremental generic dependency tests;
 7. negative searches for forbidden fallbacks.
 
@@ -2549,7 +2549,7 @@ Testing classification:
 
 Negative search:
 ```bash
-rg -n 'generic.*arguments|arguments.*generic|parameter.*index' phalcom-semantic/src/checker/expression.rs phalcom-semantic/src/checker/call.rs
+rg -n 'generic.*arguments|arguments.*generic|parameter.*index' telos-semantic/src/checker/expression.rs telos-semantic/src/checker/call.rs
 ```
 Review every surviving hit; document intentional ones.
 
@@ -2692,35 +2692,35 @@ Owned areas:
 Required negative/deletion searches:
 
 ```bash
-rg -n 'InferenceSession::new\(' phalcom-semantic/src/checker
+rg -n 'InferenceSession::new\(' telos-semantic/src/checker
 ```
 
 Expected:
 - only intentional root/test creation or the new context manager; no per-nested-call private session creation.
 
 ```bash
-rg -n 'ExpectedType::Inference' phalcom-semantic/src
+rg -n 'ExpectedType::Inference' telos-semantic/src
 ```
 
 Expected:
 - every constructor carries owning context ID after C1.
 
 ```bash
-rg -n 'generic parameters not permitted on getters' phalcom-ast
+rg -n 'generic parameters not permitted on getters' telos-ast
 ```
 
 Expected:
 - zero production hits.
 
 ```bash
-rg -n 'apply_resolved_callable\(.*ExpectedType::None' phalcom-semantic/src/checker
+rg -n 'apply_resolved_callable\(.*ExpectedType::None' telos-semantic/src/checker
 ```
 
 Expected:
 - inspect every hit; getter contextual application must not remain hardcoded None.
 
 ```bash
-rg -n 'Object.*fallback|fallback.*Object' phalcom-semantic/src/checker
+rg -n 'Object.*fallback|fallback.*Object' telos-semantic/src/checker
 ```
 
 Expected:
@@ -2729,14 +2729,14 @@ Expected:
 Required tests:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::inference -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::capabilities -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::adts -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::families -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::incremental -- --nocapture
-cargo test -p phalcom-core --test core monads:: -- --nocapture
-cargo test -p phalcom-core --test core either:: -- --nocapture
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic semantic::foundations::inference -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::capabilities -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::adts -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::families -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::incremental -- --nocapture
+cargo test -p telos-core --test core monads:: -- --nocapture
+cargo test -p telos-core --test core either:: -- --nocapture
+cargo test -p telos-semantic --test semantic
 ```
 
 What the final semantic command proves:
@@ -2796,10 +2796,10 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/types/store.rs`
-- `phalcom-semantic/src/types/relation.rs`
-- `phalcom-semantic/src/types/row.rs`
-- `phalcom-semantic/src/types/row_solver.rs`
+- `telos-semantic/src/types/store.rs`
+- `telos-semantic/src/types/relation.rs`
+- `telos-semantic/src/types/row.rs`
+- `telos-semantic/src/types/row_solver.rs`
 - SC-3 implementation/state documents
 - relation/record tests
 - `semantic/advanced/record_rows.rs`
@@ -2985,7 +2985,7 @@ Must not:
 
 Required negative gate after SC-3:
 ```bash
-rg -n 'RecordAccess' phalcom-semantic/src
+rg -n 'RecordAccess' telos-semantic/src
 ```
 
 Expected:
@@ -3017,7 +3017,7 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/ast.rs::Expr`
+- `telos-ast/src/ast.rs::Expr`
 - `checker/expression.rs::analyze_expression_inner`
 - `checker/expected.rs`
 - relevant expression helper modules
@@ -3090,7 +3090,7 @@ Risk:
 - Implementation fanout: inspection/tests
 
 Owned symbols:
-- `phalcom_ast::ast::Expr`
+- `telos_ast::ast::Expr`
 - `analyze_expression_inner`.
 
 Source of truth:
@@ -3158,7 +3158,7 @@ Owned files:
 
 Inspect before editing:
 ```bash
-rg -n 'ExpectedType::None' phalcom-semantic/src/checker
+rg -n 'ExpectedType::None' telos-semantic/src/checker
 ```
 
 Classify every hit; do not mass-replace.
@@ -3194,7 +3194,7 @@ Owned files:
 Edit operations:
 1. Run:
 ```bash
-rg -n 'UnknownReason::UncheckedExpression' phalcom-semantic/src/checker
+rg -n 'UnknownReason::UncheckedExpression' telos-semantic/src/checker
 ```
 2. Classify each as:
    - intentional unratified/unsupported;
@@ -3991,9 +3991,9 @@ Owned files:
 Search gates:
 ```bash
 rg -n 'InferenceContextId|InferenceFrameId|InferenceFact|InferenceTerm|InferVarId' \
-  phalcom-semantic/src/export.rs \
-  phalcom-semantic/src/metadata \
-  phalcom-type-meta
+  telos-semantic/src/export.rs \
+  telos-semantic/src/metadata \
+  telos-type-meta
 ```
 
 Expected:
@@ -4057,42 +4057,42 @@ Risk:
 Required searches, adjusted to current tree:
 
 ```bash
-rg -n 'LocalConstraintSolver' phalcom-semantic/src
+rg -n 'LocalConstraintSolver' telos-semantic/src
 ```
 Expected: zero production hits.
 
 ```bash
-rg -n 'TypeData::Infer' phalcom-semantic/src
+rg -n 'TypeData::Infer' telos-semantic/src
 ```
 Expected: zero production ordinary-inference hits.
 
 ```bash
-rg -n 'generic parameters not permitted on getters' phalcom-ast
+rg -n 'generic parameters not permitted on getters' telos-ast
 ```
 Expected: zero.
 
 ```bash
-rg -n 'InferenceSession::new\(' phalcom-semantic/src/checker
+rg -n 'InferenceSession::new\(' telos-semantic/src/checker
 ```
 Expected: only context-owner/root/test paths documented after C1.
 
 ```bash
-rg -n 'UnknownReason::UnannotatedDeclaration' phalcom-semantic/src/types/annotation.rs
+rg -n 'UnknownReason::UnannotatedDeclaration' telos-semantic/src/types/annotation.rs
 ```
 Expected: no invalid type-formation recovery through this reason.
 
 ```bash
-rg -n 'Object' phalcom-semantic/src/checker/call.rs phalcom-semantic/src/checker/associated.rs
+rg -n 'Object' telos-semantic/src/checker/call.rs telos-semantic/src/checker/associated.rs
 ```
 Expected: every occurrence reviewed; no unresolved generic/variant parameter success fallback.
 
 ```bash
-rg -n 'RecordAccess' phalcom-semantic/src
+rg -n 'RecordAccess' telos-semantic/src
 ```
 Expected: SC-3-compliant result documented at C7.
 
 ```bash
-rg -n 'max_passes|max_scc_iterations|= 16' phalcom-semantic/src/checker/inference.rs
+rg -n 'max_passes|max_scc_iterations|= 16' telos-semantic/src/checker/inference.rs
 ```
 Expected: no hidden unnamed semantic convergence cutoff. Named/shared checker budget/fixed-point policy only.
 
@@ -4113,16 +4113,16 @@ Risk:
 Required smallest-to-broad commands:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::capabilities -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::advanced -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::adts -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::families -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::incremental -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::integration -- --nocapture
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-core --test core monads:: -- --nocapture
-cargo test -p phalcom-core --test core either:: -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::foundations -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::capabilities -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::advanced -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::adts -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::families -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::incremental -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::integration -- --nocapture
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-core --test core monads:: -- --nocapture
+cargo test -p telos-core --test core either:: -- --nocapture
 ```
 
 Then mark SC-4.5 COMPLETE only if:
@@ -4190,7 +4190,7 @@ Run constraints/variance/Self + MON inheritance.
 Run parser getter tests + semantic getter tests.
 
 ## C6
-Run affected semantic modules + MON/Either + full `phalcom-semantic --test semantic`.
+Run affected semantic modules + MON/Either + full `telos-semantic --test semantic`.
 
 ## C7
 Run SC-3 and relation focused tests.
@@ -4217,7 +4217,7 @@ Only then run workspace format/check/test/clippy and any final project-specific 
 
 # 23. Verification commands and what they prove
 
-## `cargo check -p phalcom-semantic`
+## `cargo check -p telos-semantic`
 
 Proves:
 - Rust API fanout compiles;
@@ -4226,7 +4226,7 @@ Proves:
 Does not prove:
 - inference semantics.
 
-## `cargo test -p phalcom-semantic --test semantic semantic::foundations::inference -- --nocapture`
+## `cargo test -p telos-semantic --test semantic semantic::foundations::inference -- --nocapture`
 
 Proves:
 - direct solver/fixed-point/rigid contextual laws in the semantic integration suite.
@@ -4234,7 +4234,7 @@ Proves:
 Does not prove:
 - source HKT hierarchy/runtime.
 
-## `cargo test -p phalcom-core --test core monads:: -- --nocapture`
+## `cargo test -p telos-core --test core monads:: -- --nocapture`
 
 Proves:
 - end-to-end MON HKT/generic inheritance semantic and runtime conformance.
@@ -4242,7 +4242,7 @@ Proves:
 Does not prove:
 - generalized multi-arity/higher-order laws unless added there.
 
-## `cargo test -p phalcom-semantic --test semantic`
+## `cargo test -p telos-semantic --test semantic`
 
 Proves:
 - the canonical semantic integration binary is green for active tests.
@@ -4488,8 +4488,8 @@ Proves:
 Even if workspace test has run, preserve explicit evidence entries for:
 
 ```bash
-cargo test -p phalcom-core --test core monads:: -- --nocapture
-cargo test -p phalcom-core --test core either:: -- --nocapture
+cargo test -p telos-core --test core monads:: -- --nocapture
+cargo test -p telos-core --test core either:: -- --nocapture
 ```
 
 These are semantic conformance gates, not redundant ceremonial runs if their exact evidence was last collected before subsequent workspace-reaching changes.
@@ -4503,56 +4503,56 @@ If no SC-4 code changed after C12's successful exact runs, do not rerun them sol
 Run after the final code shape is stable.
 
 ```bash
-rg -n 'generic parameters not permitted on getters' phalcom-ast
+rg -n 'generic parameters not permitted on getters' telos-ast
 ```
 
 Expected:
 - zero hits.
 
 ```bash
-rg -n 'InferenceSession::new\(' phalcom-semantic/src/checker
+rg -n 'InferenceSession::new\(' telos-semantic/src/checker
 ```
 
 Expected:
 - only documented root/context-owner construction; no nested private application solver.
 
 ```bash
-rg -n 'AtomicU|static .*Infer|GLOBAL.*Infer' phalcom-semantic/src
+rg -n 'AtomicU|static .*Infer|GLOBAL.*Infer' telos-semantic/src
 ```
 
 Expected:
 - no process-global inference identity allocator introduced.
 
 ```bash
-rg -n 'LocalConstraintSolver|TypeData::Infer' phalcom-semantic/src
+rg -n 'LocalConstraintSolver|TypeData::Infer' telos-semantic/src
 ```
 
 Expected:
 - no production ordinary generic inference authority.
 
 ```bash
-rg -n 'RecordAccess' phalcom-semantic/src
+rg -n 'RecordAccess' telos-semantic/src
 ```
 
 Expected:
 - SC-3-authoritative result documented at C7.
 
 ```bash
-rg -n 'UnknownReason::UncheckedExpression' phalcom-semantic/src/checker
+rg -n 'UnknownReason::UncheckedExpression' telos-semantic/src/checker
 ```
 
 Expected:
 - every remaining occurrence listed in state as intentional unsupported/unratified boundary; no unclassified supported typing hole.
 
 ```bash
-rg -n 'max_passes|max_scc_iterations' phalcom-semantic/src/checker/inference.rs
+rg -n 'max_passes|max_scc_iterations' telos-semantic/src/checker/inference.rs
 ```
 
 Expected:
 - no unnamed magic success/failure cutoff; any remaining named convergence policy is documented and controlled by checker budget semantics.
 
 ```bash
-rg -n 'fallback.*Object|Object.*fallback' phalcom-semantic/src/checker
+rg -n 'fallback.*Object|Object.*fallback' telos-semantic/src/checker
 ```
 
 Expected:

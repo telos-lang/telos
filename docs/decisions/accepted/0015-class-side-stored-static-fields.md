@@ -17,7 +17,7 @@ field a stable slot in the instance's `Box<[Value]>`. That ADR's word "static" m
 U7 (DEC-D) introduces a *second, colliding* meaning of "static": a `static`-keyword
 class-side stored field, e.g.
 
-```phalcom
+```telos
 class Counter {
     static _count = 0
     static bump => _count = _count + 1
@@ -31,7 +31,7 @@ or spec coverage**, and ADR-0011's "static" naming collides with the `static`
 keyword. This ADR resolves both: it defines where class-side stored fields live and
 reconciles the two meanings of "static".
 
-The design constraint is uniformity. Phalcom's tower ([TDR-0002](./0002-metaclass-tower-parallel-rule.md))
+The design constraint is uniformity. Telos's tower ([TDR-0002](./0002-metaclass-tower-parallel-rule.md))
 already models **a class as an instance of its metaclass**. If a class is an object,
 then class-side stored state is just *instance* state — one level up the tower. We
 should not invent a second storage mechanism when ADR-0011's already applies.

@@ -1,0 +1,172 @@
+{
+  "name": "vstelos",
+  "displayName": "Telos VS Code",
+  "description": "Telos Language Support for VS Code",
+  "publisher": "Telos",
+  "version": "0.0.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.79.0"
+  },
+  "repository": {
+    "url": "https://github.com/altunh/vsphalcom"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "telos.runFile",
+        "title": "Run Telos File",
+        "category": "Telos",
+        "icon": "$(play)"
+      },
+      {
+        "command": "telos.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.showLanguageServerOutput",
+        "title": "Show Language Server Output",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.showAnalysisStatus",
+        "title": "Show Analysis Status",
+        "category": "Telos"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "telos.runFile",
+          "when": "resourceLangId == telos",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "telos.runFile",
+          "when": "resourceLangId == telos"
+        }
+      ]
+    },
+    "languages": [
+      {
+        "id": "telos",
+        "aliases": [
+          "Telos",
+          "telos"
+        ],
+        "extensions": [
+          ".telos"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "telos",
+        "scopeName": "source.telos",
+        "path": "./syntaxes/telos.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Telos",
+      "properties": {
+        "telos.executablePath": {
+          "type": "string",
+          "default": "telos",
+          "description": "Path to the telos CLI executable used by \"Run Telos File\" (e.g. target/debug/telos for a local build). Defaults to \"telos\" on $PATH."
+        },
+        "telos.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Launch the in-process telos-lsp language server (over stdio), providing diagnostics, completion, hover, go-to-definition, find-references, workspace symbols, and semantic tokens. All 5 stages have landed (ADR-0056); this is now the only intelligence provider — disabling it leaves just static TextMate syntax highlighting, with no fallback."
+        },
+        "telos.lsp.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Explicit path to the telos-lsp server executable. When empty, the extension prefers a bundled platform binary and then telos-lsp on PATH."
+        },
+        "telos.analysis.mode": {
+          "type": "string",
+          "enum": ["local", "workspace"],
+          "default": "local",
+          "description": "Semantic analysis scope."
+        },
+        "telos.analysis.exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Workspace path fragments or file patterns excluded from Telos source indexing/analysis."
+        },
+        "telos.analysis.logLevel": {
+          "type": "string",
+          "enum": ["error", "info", "verbose"],
+          "default": "info",
+          "description": "Minimum structured Telos analysis-log level written to the language-server output channel."
+        },
+        "telos.analysis.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Telos LSP analysis status in the status bar."
+        },
+        "telos.inlayHints.types": {
+          "type": "string",
+          "enum": ["off", "stable", "all"],
+          "default": "stable",
+          "description": "Runtime-value inlay hint policy."
+        },
+        "telos.inlayHints.suppressObvious": {
+          "type": "boolean",
+          "default": true,
+          "description": "Hide hints whose literal initializer makes the value obvious."
+        },
+        "telos.trace.server": {
+          "type": "string",
+          "enum": ["off", "messages", "verbose"],
+          "default": "off",
+          "description": "Language server protocol trace level."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "webpack",
+    "watch": "webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "lint": "eslint src --ext ts",
+    "test": "node ./out/test/runTest.js",
+    "test:lsp:e2e": "cargo build --manifest-path ../../Cargo.toml -p telos-lsp && npm test",
+    "vsix": "npm run package && vsce package"
+  },
+  "devDependencies": {
+    "@types/glob": "^8.1.0",
+    "@types/mocha": "^10.0.1",
+    "@types/node": "^22.20.1",
+    "@types/vscode": "^1.79.0",
+    "@typescript-eslint/eslint-plugin": "^5.59.8",
+    "@typescript-eslint/parser": "^5.59.8",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.9.2",
+    "eslint": "^8.41.0",
+    "glob": "^8.1.0",
+    "mocha": "^10.2.0",
+    "ts-loader": "^9.4.3",
+    "typescript": "^5.9.3",
+    "webpack": "^5.85.0",
+    "webpack-cli": "^5.1.1"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^8.1.0"
+  }
+}

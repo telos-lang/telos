@@ -56,7 +56,7 @@ inputs and return Complex<Float>, including when the imaginary result is zero.
 
 Use source-authored kernels above existing Float math. Adapt the scaled finite
 algorithms and special-value conventions of CPython's `cmath` implementation,
-retaining the applicable license and recording the adaptation. Phalcom's facade
+retaining the applicable license and recording the adaptation. Telos's facade
 returns IEEE components at poles/domain edges; it does not adopt Python's
 ValueError/OverflowError wrappers or Python's implicit argument conversions.
 

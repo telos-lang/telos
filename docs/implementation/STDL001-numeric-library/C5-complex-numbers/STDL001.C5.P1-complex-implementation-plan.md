@@ -22,29 +22,29 @@ inherent members selected by canonical semantic evidence; source-authored scaled
 Float algorithms over the existing scalar math kernel. Public math functions
 are captured Families. Existing data identity and GC machinery realize values.
 
-Tech stack: Phalcom source, existing Rust Universe embedding and integration
+Tech stack: Telos source, existing Rust Universe embedding and integration
 test infrastructure, independent Python/mpmath reference generation for fixtures.
 
 ## Files and responsibilities
 
-- `core/universe/src/numbers/package.ph`: public type/capability exports.
-- `numbers/capabilities.ph`: independent closed arithmetic capabilities and
+- `core/universe/src/numbers/.telos`: public type/capability exports.
+- `numbers/capabilities.telos`: independent closed arithmetic capabilities and
   scalar conformances; no trait inheritance.
-- `numbers/complex.ph`: data owner, generic arithmetic, conditional Float
+- `numbers/complex.telos`: data owner, generic arithmetic, conditional Float
   arithmetic, identities, construction, explicit real-component operations.
-- `numbers/float_complex.ph`: scaled component-pair arithmetic helpers. It
+- `numbers/float_complex.telos`: scaled component-pair arithmetic helpers. It
   takes/returns scalar components and imports no Complex type, avoiding cycles.
-- `math/complex/package.ph`: public captured Families.
-- `math/complex/kernel.ph`: elementary numerical kernels consuming Complex.
+- `math/complex/.telos`: public captured Families.
+- `math/complex/kernel.telos`: elementary numerical kernels consuming Complex.
 - `math/complex/CPYTHON-LICENSE.txt` and `README.md`: adaptation notices and
   numerical implementation/reference contract.
-- Universe root, math facade, `phalcom-modules/src/builtin.rs`: canonical graph
+- Universe root, math facade, `telos-modules/src/builtin.rs`: canonical graph
   registration and embedded source, following existing optional-child patterns.
 - `tests/core/audit_probes/complex.rs`: runtime/numerical regressions.
 - `tests/reference/math_complex_reference.rs`: independent finite references.
 - `docs/specs/complex-numbers.md`: normative approved public semantics.
 
-Core source/test paths above are under `phalcom-core/`.
+Core source/test paths above are under `telos-core/`.
 
 ## Fixed invariants
 
@@ -149,7 +149,7 @@ Complex exact-power discriminator unchanged.
 ### T5: stabilize and document
 
 - [x] Complete the independent reference matrix and edge cases.
-- [x] Run `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex`.
+- [x] Run `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex`.
 - [x] Run the existing Float IEEE/backend matrix as the adjacent regression.
 - [x] Run the builtin provider tests because Universe topology changed.
 - [x] Scoped Rust format check and `git diff --check`; review the entire scoped

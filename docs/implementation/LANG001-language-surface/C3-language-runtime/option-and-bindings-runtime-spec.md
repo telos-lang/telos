@@ -18,7 +18,7 @@ must never leak to user code (Invariant 4); desugar `??`/`?.` to Option sends.
   **`Some.new(x)`** — deliberately **no bare `Some(x)` call-construction syntax**.
 - **The one eliminator** that leaves Option-world is **`match(some:none:)`** (keyword-labelled
   selector spelling, not a comma form). Combinators (`map`/`flatMap`/`filter`/`orElse`/…)
-  were deferred to U-STD, built as `.ph` over `match`.
+  were deferred to U-STD, built as `.telos` over `match`.
 - **`let`/`var` (ADR-0014):** `let` is immutable, `var` mutable. `var x` with no initializer
   reads as `None`. Compile errors: `let x` with no initializer, reassigning a `let`, and any
   surface `nil`.
@@ -30,7 +30,7 @@ must never leak to user code (Invariant 4); desugar `??`/`?.` to Option sends.
   additionally the compiler rejects **syntactically-literal** Option conditions (`if (None)`,
   `if (Some.new(…))`) at compile time.
 
-```phalcom
+```telos
 var x                          // no initializer → reads None
 let y = Some.new(42)
 y.match(some: { v => v }, none: { 0 })   // → 42
@@ -54,9 +54,9 @@ let z = x ?? 7                 // x is None → 7
   (`bool_if_true`, `bool_if_false`, `block_while_true`, `system_class_print`,
   `Class::superclass`) return the `None` singleton, not the raw sentinel (`318e752`). `Some`
   construction asserts its argument is never the sentinel.
-- **`core.ph`** — `Option`/`Some`/`None` skeletons + the `None` global (combinator bodies →
+- **`core.telos`** — `Option`/`Some`/`None` skeletons + the `None` global (combinator bodies →
   U-STD).
-- **`phalcom-ast`** (`token.rs`/`lexer.rs`/`ast.rs`/`parser.rs`) — `var`, `??`, `?.` tokens
+- **`telos-ast`** (`token.rs`/`lexer.rs`/`ast.rs`/`parser.rs`) — `var`, `??`, `?.` tokens
   and lexing; `LetBinding` mutability; `Expr::Nil` and the `nil` keyword removed.
 
 ## Invariants & tests
@@ -75,7 +75,7 @@ let z = x ?? 7                 // x is None → 7
 - **Deliberate deviations (pre-authorized defaults):** `Some.new(x)`, not `Some(x)` — no
   call-construction syntax; `match(some:none:)` selector spelling; bare `return` ≡ `return None`.
 - **ADR-0021 refines spec §3.5:** "compile error" is realized as "compile error where
-  statically detectable + hard runtime type error otherwise" — Phalcom is dynamically typed
+  statically detectable + hard runtime type error otherwise" — Telos is dynamically typed
   with no flow analysis, so the general `if(opt)` case cannot be a pure compile error.
 - **Deferred:** captured-`let` reassignment through an upvalue compiles to `SetUpvalue` with
   no diagnostic (the compile check is syntactic, current-fn + module only) →
@@ -86,6 +86,6 @@ let z = x ?? 7                 // x is None → 7
 ## Sources
 - Forge: `U6-plan.md` (folded into this spec; see git history), [STATE.md](../../archive/phase2/u0-state.md) "U6 — LANDED".
 - Commits `318e752`, `51f56e4`, `aa8bb8b`.
-- Code: `phalcom-core/src/{value,vm,compiler/lib,module,bytecode}.rs`,
-  `phalcom-core/src/primitive/{nil,boolean,block,class,system}.rs`, `core/core.ph`,
-  `phalcom-ast/src/{token,lexer,ast,parser}.rs`.
+- Code: `telos-core/src/{value,vm,compiler/lib,module,bytecode}.rs`,
+  `telos-core/src/primitive/{nil,boolean,block,class,system}.rs`, `core/core.telos`,
+  `telos-ast/src/{token,lexer,ast,parser}.rs`.

@@ -10,13 +10,13 @@ verification: FOCUSED_TESTED
 
 ## Current state
 
-- Implementation is complete in `/Users/altunhasanli/.codex/worktrees/diag001-rich-diagnostics/phalcom` on `feat/diag001-rich-diagnostics` and merged into local `main` at `7eafcb17f81bf73df8f4f6f1a9a3a49464339ee0`.
+- Implementation is complete in `/Users/altunhasanli/.codex/worktrees/diag001-rich-diagnostics/telos` on `feat/diag001-rich-diagnostics` and merged into local `main` at `7eafcb17f81bf73df8f4f6f1a9a3a49464339ee0`.
 - The worktree started at `4c04be9d559e58646d353dfdcdba6fce32b8bd77`; the merge also includes main's `985d567fd3cff76cd2ef2b5df0c26353e52b62c0` failure-ledger commit. The merge had no conflicts.
 - Workspace `cargo fmt --all -- --check` and all-target workspace Clippy with `-D warnings` passed. Focused diagnostics tests passed as recorded in `CHECKPOINT.md`.
 
 ## Stable interfaces and invariants
 
-- `phalcom-core/src/diagnostics/` owns family-specific typed presenters. Text and JSON are projections of the same evidence; shared visual and snippet behavior stays in `phalcom-diagnostics`.
+- `telos-core/src/diagnostics/` owns family-specific typed presenters. Text and JSON are projections of the same evidence; shared visual and snippet behavior stays in `telos-diagnostics`.
 - Compiler and semantic failures remain typed through package and incremental publication. Render only at the frontend boundary.
 - The UUID `_high` failure is represented by `CompilerError::FieldRequiresClassContext` and retains the source range.
 - Library/compiler layers do not emit a duplicate user-facing terminal report. Telos, Archon, and the REPL own output.

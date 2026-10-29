@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T8 — nominal static-case source-index identity
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `79e6726093349d3269460a29a7c1c4c3035ec2cf` (P2 baseline recorded in checkpoint)
 - Incident reproduction revision: `c99f7b50` (before the resolution slice)
@@ -45,7 +45,7 @@ does not claim that producing a runtime value is valid.
 
 ## 6. Minimal reproduction
 
-```phalcom
+```telos
 type data Shape { Scalar }
 class Probe {
   @class status() { Shape::Scalar }
@@ -83,7 +83,7 @@ associated static-domain path
 ```
 
 Relevant identity types are `StaticDomainDeclarationId` and `StaticCaseId` in
-`phalcom-semantic/src/identity.rs`.
+`telos-semantic/src/identity.rs`.
 
 ## 8. Advisor decision and plan amendment
 
@@ -113,9 +113,9 @@ runtime use. The checkpoint records INC-C3-4 as resolved.
 
 ## 10. Verification evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic` — PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic nominal_static_case` — PASS (2 tests): canonical target plus runtime diagnostic; missing case has diagnostic and no target.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic nominal_static_case_rename` — PASS: rename recomputes the selecting body and source target, incremental target matches cold analysis, unrelated type-member product remains reusable.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic` — PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic nominal_static_case` — PASS (2 tests): canonical target plus runtime diagnostic; missing case has diagnostic and no target.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic nominal_static_case_rename` — PASS: rename recomputes the selecting body and source target, incremental target matches cold analysis, unrelated type-member product remains reusable.
 - The pre-existing associated static source-index regression remains part of the focused T8 gate and must be rerun at plan stabilization.
 
 **Status: RESOLVED; implementation is focused-tested.** This incident does not assert

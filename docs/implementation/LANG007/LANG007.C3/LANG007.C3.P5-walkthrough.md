@@ -25,16 +25,16 @@ Plan `LANG007.C3.P5` is **100% COMPLETE**. All 15 tasks (T1–T15) and all 27 co
    - Verified that receiver-specialized calls publish exact witness conformances without redundant owner inference.
 4. **Universe Bootstrap & Iteration Suite Closure (T8, T9, CV-18..CV-23):**
    - Eliminated all 23 bootstrap diagnostics (20 `ImplConformanceIncomplete` + 3 `GenericInferenceUnderconstrained`).
-   - Fixed `TupleIterator.next` return handling and subscript access in `tuple.ph`.
+   - Fixed `TupleIterator.next` return handling and subscript access in `tuple.telos`.
    - Implemented collection conversion methods on `List` (`toList`, `toSet`, `toMap`).
-   - Verified 24/24 passing iteration tests in `phalcom-core`, including CV-22 natural `(0..).iter.take(10).toList` pipeline.
+   - Verified 24/24 passing iteration tests in `telos-core`, including CV-22 natural `(0..).iter.take(10).toList` pipeline.
 5. **Metadata Schema v10 Durability (T10, CV-15):**
-   - Bumped `TYPE_METADATA_SCHEMA_VERSION = 10` in `phalcom-type-meta`.
+   - Bumped `TYPE_METADATA_SCHEMA_VERSION = 10` in `telos-type-meta`.
    - Added serialization/deserialization for open structural forms, presence modifiers, and remainders.
    - 17/17 `schema_compat` tests and 31/31 `metadata` integration tests PASS.
 6. **Specialized Rest Dispatch & Conformance Transport (T11, CV-24..CV-25):**
    - Forwarded `type_environment` and `conformance_environment` across rest method activations in VM (`activate_rest_method_with_environment`).
-   - 11/11 tests in `phalcom-core` `language::generic_conformance` PASS.
+   - 11/11 tests in `telos-core` `language::generic_conformance` PASS.
 7. **Focused Matrix & Workspace Verification (T12–T14):**
    - Full matrix CV-01 through CV-27 verified.
    - `cargo check --workspace --all-targets` PASS with 0 errors.
@@ -60,16 +60,16 @@ Plan `LANG007.C3.P5` is **100% COMPLETE**. All 15 tasks (T1–T15) and all 27 co
 
 | Group | Coverage IDs | Suite / Selector | Result | Details |
 |---|---|---|---|---|
-| D1 | CV-01..CV-09 AST | `cargo test -p phalcom-ast` | **PASS** | 282 parser tests, 12 trait syntax tests |
-| D2 | CV-01..CV-09 Subtyping | `cargo test -p phalcom-semantic --test semantic structural` | **PASS** | 44/44 tests passed |
-| D3 | CV-10..CV-14 Dynamic Generics | `cargo test -p phalcom-semantic --test semantic type_annotations` | **PASS** | 61/61 tests passed |
-| D4 | CV-15 Metadata Durability | `cargo test -p phalcom-type-meta` | **PASS** | 17/17 schema compatibility tests passed |
-| D4 | CV-26 Incremental Parity | `cargo test -p phalcom-semantic --test semantic incremental::db` | **PASS** | 14/14 database query tests passed |
-| D5 | CV-16..CV-17 Witness Specialization | `cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance` | **PASS** | 18/18 tests passed |
+| D1 | CV-01..CV-09 AST | `cargo test -p telos-ast` | **PASS** | 282 parser tests, 12 trait syntax tests |
+| D2 | CV-01..CV-09 Subtyping | `cargo test -p telos-semantic --test semantic structural` | **PASS** | 44/44 tests passed |
+| D3 | CV-10..CV-14 Dynamic Generics | `cargo test -p telos-semantic --test semantic type_annotations` | **PASS** | 61/61 tests passed |
+| D4 | CV-15 Metadata Durability | `cargo test -p telos-type-meta` | **PASS** | 17/17 schema compatibility tests passed |
+| D4 | CV-26 Incremental Parity | `cargo test -p telos-semantic --test semantic incremental::db` | **PASS** | 14/14 database query tests passed |
+| D5 | CV-16..CV-17 Witness Specialization | `cargo test -p telos-semantic --test semantic capabilities::generic_conformance` | **PASS** | 18/18 tests passed |
 | D6 | CV-18..CV-20 Iterator Adapters | `semantic::capabilities::iteration::iterator_adapter_fixture_preserves_item_projections_and_chain_equality` | **PASS** | 1/1 passed |
 | D7 | CV-23 Universe Bootstrap | `modules_universe::boot_01_bootstrap_measurement_separates_catalog_closure_and_execution` | **PASS** | Clean bootstrap, 0 diagnostics |
-| D8 | CV-21..CV-22 Natural Range/Take | `cargo test -p phalcom-core --test core language::iteration` | **PASS** | 24/24 tests passed |
-| D9 | CV-24..CV-25 Rest Transport | `cargo test -p phalcom-core --test core language::generic_conformance` | **PASS** | 11/11 tests passed |
+| D8 | CV-21..CV-22 Natural Range/Take | `cargo test -p telos-core --test core language::iteration` | **PASS** | 24/24 tests passed |
+| D9 | CV-24..CV-25 Rest Transport | `cargo test -p telos-core --test core language::generic_conformance` | **PASS** | 11/11 tests passed |
 | D10 | CV-27 P4.R1 Lifecycle | 5 exact P4.R1 lifecycle selectors | **PASS** | 5/5 selectors passed 1/1 |
 | G12 | Workspace Compilation | `cargo check --workspace --all-targets` | **PASS** | 0 errors across all workspace crates |
 

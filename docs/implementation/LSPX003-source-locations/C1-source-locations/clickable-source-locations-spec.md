@@ -2,14 +2,14 @@
 
 **Status:** Proposed
 **Scope:** Human and JSON runtime tracebacks
-**Primary implementation area:** `phalcom-core/src/diagnostics`
+**Primary implementation area:** `telos-core/src/diagnostics`
 **Compatibility target:** Existing traceback ordering, styling, frame elision, capture records, and source snippets remain intact.
 
 ---
 
 ## 1. Objective
 
-Phalcom traceback source locations must be clickable in terminals and IDE-integrated terminals without making ordinary traceback output excessively long.
+Telos traceback source locations must be clickable in terminals and IDE-integrated terminals without making ordinary traceback output excessively long.
 
 The implementation must separate three concepts:
 
@@ -20,7 +20,7 @@ The implementation must separate three concepts:
 A traceback may therefore display:
 
 ```text
-main.ph:17:13
+main.telos:17:13
 ```
 
 while linking it to:
@@ -29,10 +29,10 @@ while linking it to:
 vscode://file/<canonical-path>:17:13
 ```
 
-When no explicit hyperlink can safely be emitted, Phalcom must display a real, resolvable path such as:
+When no explicit hyperlink can safely be emitted, Telos must display a real, resolvable path such as:
 
 ```text
-phalcom-core/tests/lang/runtime-errors/main.ph:17:13
+telos-core/tests/lang/runtime-errors/main.telos:17:13
 ```
 
 Absolute paths are the last fallback, not the default presentation.
@@ -50,7 +50,7 @@ This unit does not implement:
 * Source-map remapping for generated code.
 * Clickable native frames.
 * A change to traceback frame ordering or stack capture.
-* Literal middle truncation such as `…/runtime/main.ph`.
+* Literal middle truncation such as `…/runtime/main.telos`.
 
 A displayed path must either be a meaningful human label backed by an explicit hyperlink or a real path that terminal link detection can resolve.
 
@@ -63,7 +63,7 @@ The entry file is already canonicalized before module creation, and `ModuleObjec
 The current traceback implementation loses this information:
 
 * `FrameView` carries a module symbol, line, span, and source text, but no source path.
-* Human rendering reconstructs the filename as `"{module}.ph"`.
+* Human rendering reconstructs the filename as `"{module}.telos"`.
 * JSON rendering does the same.
 * Captured `FrameRecord::Normal` values retain the module symbol and line, which is sufficient to recover the corresponding `ModuleObject` path at render time.
 * Inline source uses the synthetic path `<main>` and must remain non-clickable.
@@ -97,7 +97,7 @@ Emit an explicit hyperlink only when:
 
 * The output stream is a terminal.
 * The terminal is not identified as `dumb`.
-* Phalcom has positive evidence that an appropriate hyperlink target is supported.
+* Telos has positive evidence that an appropriate hyperlink target is supported.
 
 Otherwise, emit plain text.
 
@@ -190,7 +190,7 @@ This makes path rendering deterministic with respect to the invocation context.
 Add a dedicated source-location module:
 
 ```text
-phalcom-core/src/diagnostics/location.rs
+telos-core/src/diagnostics/location.rs
 ```
 
 The module owns:
@@ -398,17 +398,17 @@ The shortest unique suffix is the smallest trailing sequence of path components 
 Example:
 
 ```text
-/project/examples/main.ph
-/project/tests/main.ph
-/project/lib/parser.ph
+/project/examples/main.telos
+/project/tests/main.telos
+/project/lib/parser.telos
 ```
 
 becomes:
 
 ```text
-examples/main.ph
-tests/main.ph
-parser.ph
+examples/main.telos
+tests/main.telos
+parser.telos
 ```
 
 Algorithm:
@@ -430,13 +430,13 @@ On Windows, comparison follows Windows case-insensitive path expectations. On Un
 Do not render:
 
 ```text
-…/runtime-errors/main.ph
+…/runtime-errors/main.telos
 ```
 
 or:
 
 ```text
-.../runtime-errors/main.ph
+.../runtime-errors/main.telos
 ```
 
 An ellipsis is neither a valid path component nor reliably recognized by IDE link parsers.
@@ -660,7 +660,7 @@ Update these surfaces:
 Replace:
 
 ```rust
-let file = format!("{}.ph", module_name);
+let file = format!("{}.telos", module_name);
 ```
 
 with resolution through `SourcePathIndex`.
@@ -668,7 +668,7 @@ with resolution through `SourcePathIndex`.
 Target output:
 
 ```text
-  main.ph:17:13   in <main>
+  main.telos:17:13   in <main>
 ```
 
 ### 13.2 Captured frame lines
@@ -696,13 +696,13 @@ The snippet header must use the same display path and hyperlink target as its co
 A traceback must not show:
 
 ```text
-main.ph:17
+main.telos:17
 ```
 
 in the frame list and then:
 
 ```text
-/Users/name/project/main.ph:17:13
+/Users/name/project/main.telos:17:13
 ```
 
 in the caret header unless `--trace-path=absolute` was requested.
@@ -728,7 +728,7 @@ impl Snippet {
 
 `<main>` remains plain, non-clickable text.
 
-Do not generate a fake `main.ph` target for `-i` input.
+Do not generate a fake `main.telos` target for `-i` input.
 
 ---
 
@@ -740,14 +740,14 @@ JSON output must never contain:
 * OSC 8 sequences
 * Display-only truncation
 
-For real source files, the JSON frame’s `file` field must contain the canonical stored module path rather than a reconstructed `module.ph`.
+For real source files, the JSON frame’s `file` field must contain the canonical stored module path rather than a reconstructed `module.telos`.
 
 Recommended frame shape:
 
 ```json
 {
   "module": "main",
-  "file": "/canonical/project/main.ph",
+  "file": "/canonical/project/main.telos",
   "line": 17,
   "column": 13,
   "name": "<main>",
@@ -808,43 +808,43 @@ Before emitting an OSC 8 link:
 Cover:
 
 ```text
-/a/main.ph
-/b/main.ph
+/a/main.telos
+/b/main.telos
 ```
 
 Expected:
 
 ```text
-a/main.ph
-b/main.ph
+a/main.telos
+b/main.telos
 ```
 
 Cover:
 
 ```text
-/a/runtime/main.ph
-/b/runtime/main.ph
+/a/runtime/main.telos
+/b/runtime/main.telos
 ```
 
 Expected:
 
 ```text
-a/runtime/main.ph
-b/runtime/main.ph
+a/runtime/main.telos
+b/runtime/main.telos
 ```
 
 Cover:
 
 ```text
-/a/parser.ph
-/b/runtime.ph
+/a/parser.telos
+/b/runtime.telos
 ```
 
 Expected:
 
 ```text
-parser.ph
-runtime.ph
+parser.telos
+runtime.telos
 ```
 
 Also cover:
@@ -887,16 +887,16 @@ Tests must pass an explicit environment structure. They must not mutate global p
 Cover filenames containing:
 
 ```text
-space name.ph
-hash#name.ph
-percent%name.ph
-ünicode.ph
+space name.telos
+hash#name.telos
+percent%name.telos
+ünicode.telos
 ```
 
 On Windows also cover:
 
 ```text
-C:\Project Dir\main.ph
+C:\Project Dir\main.telos
 ```
 
 Assert that raw spaces, `#`, and control characters do not appear unencoded in the URI target.
@@ -908,32 +908,32 @@ Required cases:
 1. Single uniquely named file, hyperlink active:
 
    ```text
-   main.ph:17:13
+   main.telos:17:13
    ```
 
 2. Duplicate basename, hyperlink active:
 
    ```text
-   runtime-errors/main.ph:17
-   examples/main.ph:9
+   runtime-errors/main.telos:17
+   examples/main.telos:9
    ```
 
 3. Unknown terminal, auto mode:
 
    ```text
-   phalcom-core/tests/lang/runtime-errors/main.ph:17:13
+   telos-core/tests/lang/runtime-errors/main.telos:17:13
    ```
 
 4. File outside diagnostic root, no hyperlink:
 
    ```text
-   /absolute/shared/main.ph:17
+   /absolute/shared/main.telos:17
    ```
 
 5. Captured frame:
 
    ```text
-   main.ph:17
+   main.telos:17
    ```
 
 6. Inline source:
@@ -1002,21 +1002,21 @@ Visible:
 
 ```text
 Traceback (most recent call last):
-  main.ph:17:13   in <main>
+  main.telos:17:13   in <main>
       let d = Derived.new()
-  derived.ph:5:9   in new()
+  derived.telos:5:9   in new()
       class.bump()
 × None does not understand '+(_)'
 ```
 
-The visible location `main.ph:17:13` links to its canonical `vscode://file` target.
+The visible location `main.telos:17:13` links to its canonical `vscode://file` target.
 
 ### 17.2 Unknown terminal
 
 ```text
 Traceback (most recent call last):
-  examples/main.ph:17:13   in <main>
-  src/models/derived.ph:5:9   in new()
+  examples/main.telos:17:13   in <main>
+  src/models/derived.telos:5:9   in new()
 × None does not understand '+(_)'
 ```
 
@@ -1026,8 +1026,8 @@ The locations are plain text and correspond to real paths relative to the invoca
 
 ```text
 Traceback (most recent call last):
-  examples/main.ph:17:13   in <main>
-  runtime-errors/main.ph:5:9   in new()
+  examples/main.telos:17:13   in <main>
+  runtime-errors/main.telos:5:9   in new()
 ```
 
 Both compact labels have distinct canonical targets.
@@ -1078,7 +1078,7 @@ Captured records continue to set it to `None`.
 
 ### Phase 5 — Human traceback integration
 
-Replace every reconstructed `module.ph` location in:
+Replace every reconstructed `module.telos` location in:
 
 * Live frames.
 * Captured frames.
@@ -1128,7 +1128,7 @@ The implementation is complete when all of the following hold:
 
 ## 20. Final ruling
 
-Phalcom’s default traceback location policy is:
+Telos’s default traceback location policy is:
 
 > Use the shortest unique visible path when a canonical hidden target is available; otherwise print a real path that the terminal can resolve.
 

@@ -52,7 +52,7 @@ C3 does **not** own:
 
 ## 3. Established Invariants & Architectural Rules
 
-1. **Law of Thread Isolation**: Background workers operate exclusively on owned plain Rust structs (`Send + 'static`). Conversion to/from Phalcom `Value` or `ObjRef` happens exclusively on the main VM thread.
+1. **Law of Thread Isolation**: Background workers operate exclusively on owned plain Rust structs (`Send + 'static`). Conversion to/from Telos `Value` or `ObjRef` happens exclusively on the main VM thread.
 2. **Generational Registration Identity**: Reactor registration tokens (`ReactorToken { slot, generation }`) are generation-tagged. Stale completions from previous registrations in recycled slots are discarded as harmless no-ops.
 3. **Distinct Identity Types**: `ReactorToken` is strictly distinct from Fiber park generations, scheduler admission identities, and C2 control frame tokens.
 4. **GC Root Tracing**: While a reactor registration is in `Active` state, its target (`ObjRef`, e.g. `Future`) is rooted in `VM::collect_roots`. Upon completion, cancellation, or shutdown, the root is released.
@@ -79,15 +79,15 @@ All verification commands executed serially on `main` with cleared compiler flag
 
 | Gate | Scope | Command / Target | Result | Duration / Details |
 |---|---|---|---|---|
-| **C0** | Baseline rebase | `cargo test -p phalcom-core --lib`, baseline concurrency suites | **PASS** | 112 passed, 0 failed; clean baseline established |
-| **C1** | Reactor registry | `cargo test -p phalcom-core --lib reactor::tests::test_token_registry_lifecycle_and_stale_drop` | **PASS** | Generational invalidation, slot reuse, and stale drop verified |
-| **C2** | GC Root lifecycle | `cargo test -p phalcom-core --lib reactor::tests::test_registry_gc_root_tracing` | **PASS** | Active targets rooted, completed/cancelled targets released |
-| **C3** | Worker pool & transport | `cargo test -p phalcom-core --lib reactor::tests::test_worker_job_round_trip` | **PASS** | Plain-data compile-time check + async execution verified |
-| **C4** | Monotonic timers | `cargo test -p phalcom-core --lib reactor::tests::test_timer_min_heap_ordering_and_tie_breaking` | **PASS** | Min-heap ordering, sequence tie-breaking, deadline calculation |
-| **C5** | Shutdown & leaks | `cargo test -p phalcom-core --lib reactor::tests::test_shutdown_and_leak_reporting` | **PASS** | Registration cleanup, thread join, and leak diagnostics verified |
-| **C6** | Language acceptance | `cargo test -p phalcom-core --test language-corpus corpus::concurrency` | **PASS** | 88 passed, 0 failed (includes sleep liveness, sleep zero, child fiber) |
-| **C7** | Negative acceptance | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative` | **PASS** | 14/14 passed (includes negative sleep duration error) |
-| **C8** | GC & Surface suites | `cargo test -p phalcom-core --test core memory_gc`, `native_surface_contracts` | **PASS** | 18/18 GC tests, 3/3 surface contract tests green |
+| **C0** | Baseline rebase | `cargo test -p telos-core --lib`, baseline concurrency suites | **PASS** | 112 passed, 0 failed; clean baseline established |
+| **C1** | Reactor registry | `cargo test -p telos-core --lib reactor::tests::test_token_registry_lifecycle_and_stale_drop` | **PASS** | Generational invalidation, slot reuse, and stale drop verified |
+| **C2** | GC Root lifecycle | `cargo test -p telos-core --lib reactor::tests::test_registry_gc_root_tracing` | **PASS** | Active targets rooted, completed/cancelled targets released |
+| **C3** | Worker pool & transport | `cargo test -p telos-core --lib reactor::tests::test_worker_job_round_trip` | **PASS** | Plain-data compile-time check + async execution verified |
+| **C4** | Monotonic timers | `cargo test -p telos-core --lib reactor::tests::test_timer_min_heap_ordering_and_tie_breaking` | **PASS** | Min-heap ordering, sequence tie-breaking, deadline calculation |
+| **C5** | Shutdown & leaks | `cargo test -p telos-core --lib reactor::tests::test_shutdown_and_leak_reporting` | **PASS** | Registration cleanup, thread join, and leak diagnostics verified |
+| **C6** | Language acceptance | `cargo test -p telos-core --test language-corpus corpus::concurrency` | **PASS** | 88 passed, 0 failed (includes sleep liveness, sleep zero, child fiber) |
+| **C7** | Negative acceptance | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative` | **PASS** | 14/14 passed (includes negative sleep duration error) |
+| **C8** | GC & Surface suites | `cargo test -p telos-core --test core memory_gc`, `native_surface_contracts` | **PASS** | 18/18 GC tests, 3/3 surface contract tests green |
 | **C9** | Workspace lint & fmt | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | Clean across workspace (0 warnings) |
 
 ---

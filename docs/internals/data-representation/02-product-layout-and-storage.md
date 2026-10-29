@@ -1,10 +1,10 @@
 # 02 — Product Layout and Storage
 
 **Sources:**
-- `phalcom-core/src/product/layout.rs`
-- `phalcom-core/src/product/storage.rs`
-- `phalcom-core/src/product/registry.rs`
-- `phalcom-core/src/product/mod.rs`
+- `telos-core/src/product/layout.rs`
+- `telos-core/src/product/storage.rs`
+- `telos-core/src/product/registry.rs`
+- `telos-core/src/product/mod.rs`
 
 Both `data` class instances and non-nullary ADT constructor payloads use the
 same underlying storage subsystem: a word-packed flat buffer described by a

@@ -4,7 +4,7 @@ Two expressions are interchangeable only when no permitted program context can d
 
 ## 1. Define observations first
 
-Potential Phalcom observations include:
+Potential Telos observations include:
 
 - returned surface value;
 - normal versus thrown error;
@@ -110,7 +110,7 @@ If method invokes block parameter `p`, summary can record:
 invokesParameter(p)
 ```
 
-Then passed block's latent effects enter reachable caller effects. This matches existing Phalcom LSP callable-summary direction.
+Then passed block's latent effects enter reachable caller effects. This matches existing Telos LSP callable-summary direction.
 
 ## 10. Yield as interference
 
@@ -137,7 +137,7 @@ should be distinct effects.
 
 ## 12. Callback effect
 
-Native or higher-order code that invokes unknown Phalcom callback can transitively produce arbitrary language effects. Track callback capability explicitly instead of assuming native operation's own body is simple.
+Native or higher-order code that invokes unknown Telos callback can transitively produce arbitrary language effects. Track callback capability explicitly instead of assuming native operation's own body is simple.
 
 ## 13. Send versus intrinsic equivalence
 

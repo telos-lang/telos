@@ -37,12 +37,12 @@ State behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 6cd60782eb2f4b88adbe1d6822831d3dc7e9cc07
 ```
 
-`packages/universe/src/functional/state.ph` is clean at plan start with SHA-256
+`packages/universe/src/functional/state.telos` is clean at plan start with SHA-256
 `c457651697ccd71ebe2e4a5e7bf8541839ed2464fcae2b450e6ae20df4be663d`. The
 `State<S, T>` transition takes an initial `S` and returns `StateStep<S, T>`;
 `StateStep` is documented as holding the produced value and successor state.
@@ -60,7 +60,7 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P12-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/state.ph`.
+- `packages/universe/src/functional/state.telos`.
 
 ## 5. Normative authority
 
@@ -81,7 +81,7 @@ source review does not establish linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `run(_ initial: S) -> StateStep<S, T>`
-in `packages/universe/src/functional/state.ph`. `State.run` remains the source
+in `packages/universe/src/functional/state.telos`. `State.run` remains the source
 wrapper and `self.transition.call(initial)` remains the implementation. No
 module path, source/native mapping, representation, signature, or behavior
 change is authorized.
@@ -123,7 +123,7 @@ change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/state.ph` — one method comment.
+- `packages/universe/src/functional/state.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P13 evidence.
@@ -147,7 +147,7 @@ change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `run` still delegates to `self.transition.call(initial)` | Live `state.ph` | Stop and revise plan before editing |
+| `run` still delegates to `self.transition.call(initial)` | Live `state.telos` | Stop and revise plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers

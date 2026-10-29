@@ -1,17 +1,17 @@
 ---
 name: semantic-analysis-development
 description: >-
-  Use when changing Phalcom semantic analysis, name/scope resolution, semantic
+  Use when changing Telos semantic analysis, name/scope resolution, semantic
   identities, flow/CFG facts, runtime-shape inference, dispatch reasoning,
   interprocedural summaries, effects, incremental invalidation, semantic LSP
   queries, checker/prover integration, or semantic-performance behavior in Rust.
-compatibility: Designed for coding agents working on the Phalcom repository (aureat/phalcom-lang).
+compatibility: Designed for coding agents working on the Telos repository (aureat/telos-lang).
 ---
 
-# Semantic Analysis Development for Phalcom
+# Semantic Analysis Development for Telos
 
-This is the implementation companion to the `phalcom-semantic-model` skill.
-Use that skill for Phalcom-wide semantic doctrine and normative language interpretation; use this one for the architecture, algorithms, representations, invariants, and verification of the semantic-analysis engine. The neighboring `type-theory`, `phalcom-typed-language`, `type-checker-development`, `static-prover-development`, `parser-development`, and `lsp-development` skills own their deeper specialist machinery. This skill teaches the bridges to them rather than duplicating each discipline.
+This is the implementation companion to the `telos-semantic-model` skill.
+Use that skill for Telos-wide semantic doctrine and normative language interpretation; use this one for the architecture, algorithms, representations, invariants, and verification of the semantic-analysis engine. The neighboring `type-theory`, `telos-typed-language`, `type-checker-development`, `static-prover-development`, `parser-development`, and `lsp-development` skills own their deeper specialist machinery. This skill teaches the bridges to them rather than duplicating each discipline.
 
 The objective is not "make the LSP smarter" in isolation. The objective is:
 
@@ -26,8 +26,8 @@ Before changing semantic analysis:
 1. Read repository instructions (`CLAUDE.md`, `../../../AGENTS-old.md`).
 2. If `graphify-out/graph.json` exists, query graphify for the question and affected symbols.
 3. Read the relevant normative spec/ADR/PDR. Proposed typing docs are not current runtime behavior.
-4. Inspect `phalcom-lsp/src/semantic/` current implementation.
-5. Inspect the corresponding `phalcom-ast` nodes and `phalcom-core` compiler/VM/runtime behavior.
+4. Inspect `telos-lsp/src/semantic/` current implementation.
+5. Inspect the corresponding `telos-ast` nodes and `telos-core` compiler/VM/runtime behavior.
 6. Run focused baseline tests before edits.
 
 Typical orientation commands in a local checkout:
@@ -38,7 +38,7 @@ graphify affected "<symbol>"
 graphify path "<source symbol>" "<consumer symbol>"
 
 scripts/test.sh lsp
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 ```
 
 Use actual repository commands if they have changed.
@@ -47,7 +47,7 @@ Use actual repository commands if they have changed.
 
 ### Public semantics must be documented
 
-Phalcom repository conventions require professional Rust documentation. New public/module
+Telos repository conventions require professional Rust documentation. New public/module
 items need `//!`/`///` documentation and must survive `cargo doc`/missing-doc gates where
 applicable.
 
@@ -310,7 +310,7 @@ change complete, use the repository's workspace/full gates as appropriate:
 
 ```sh
 cargo fmt --check
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 scripts/test.sh lsp
 cargo clippy --workspace
 scripts/test.sh workspace
@@ -631,7 +631,7 @@ Before approving a major semantic design, mentally run these cases. The correct 
 - An import or declaration is half-written: preserve independently valid identities/facts while marking recovery; do not reinterpret invalid complete syntax as valid semantics.
 - A cache has no declared dependency/invalidation rule: reject the cache design.
 - An SMT solver times out: classify proof as unknown/resource-exhausted, never proved or refuted.
-- A proposal wants type annotations to choose ordinary method identity: reject unless a future normative Phalcom dispatch design explicitly changes that rule.
+- A proposal wants type annotations to choose ordinary method identity: reject unless a future normative Telos dispatch design explicitly changes that rule.
 
 ## Completion checklist
 
@@ -663,7 +663,7 @@ For a detailed review rubric, read [references/review-and-debugging.md](referenc
 | Reference | Use it for |
 |---|---|
 | [semantic-foundations-and-analysis-contract.md](references/semantic-foundations-and-analysis-contract.md) | Concrete-vs-abstract meaning, soundness, information order, may/must polarity, recovery boundaries |
-| [current-architecture.md](references/current-architecture.md) | Current `phalcom-lsp::semantic` dataflow and code ownership |
+| [current-architecture.md](references/current-architecture.md) | Current `telos-lsp::semantic` dataflow and code ownership |
 | [scopes-bindings-occurrences.md](references/scopes-bindings-occurrences.md) | Lexical analysis, binding IDs, source targets, references/rename |
 | [expression-inference-and-dispatch.md](references/expression-inference-and-dispatch.md) | Expressions, receiver inference, selectors, members, `self`/`super`, packs |
 | [abstract-domains-and-dataflow.md](references/abstract-domains-and-dataflow.md) | Lattices, joins, transfer functions, widening, may/must analyses |

@@ -1,15 +1,15 @@
 # Code Review — Part 05.1: Match Surface, Pattern Semantics, Exhaustiveness & GADT Proofs
 
 **Reviewed files**
-- [`token.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-ast/src/token.rs) — `Token::Match`, `Token::FatArrow`
-- [`selector.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-ast/src/selector.rs) — `selector_from_exact_variant_pattern`, `selector_pattern_from_variant_pattern`
-- [`match_semantics.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/match_semantics.rs) — public product types
-- [`pattern_space.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern_space.rs) — internal value-space algebra
-- [`exhaustiveness.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/exhaustiveness.rs) — arm usefulness loop
-- [`pattern.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern.rs) — pattern resolver
-- [`gadt_proof.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/gadt_proof.rs) — GADT branch solver
-- [`expression.rs` (L2615–2761)](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/expression.rs#L2615-L2761) — `synthesize_match_expr` orchestrator
-- [`match_syntax.rs`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-ast/tests/match_syntax.rs) — AST parser tests
+- [`token.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-ast/src/token.rs) — `Token::Match`, `Token::FatArrow`
+- [`selector.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-ast/src/selector.rs) — `selector_from_exact_variant_pattern`, `selector_pattern_from_variant_pattern`
+- [`match_semantics.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/match_semantics.rs) — public product types
+- [`pattern_space.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern_space.rs) — internal value-space algebra
+- [`exhaustiveness.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/exhaustiveness.rs) — arm usefulness loop
+- [`pattern.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern.rs) — pattern resolver
+- [`gadt_proof.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/gadt_proof.rs) — GADT branch solver
+- [`expression.rs` (L2615–2761)](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/expression.rs#L2615-L2761) — `synthesize_match_expr` orchestrator
+- [`match_syntax.rs`](file:///Users/altunhasanli/dev/telos/telos/telos-ast/tests/match_syntax.rs) — AST parser tests
 
 ---
 
@@ -28,7 +28,7 @@ The architecture honours every hard constraint from the spec: no second variant 
 ---
 
 #### C1 — Or-pattern bindings not validated for name consistency
-**File:** [`pattern.rs` L66–82](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern.rs#L66-L82)
+**File:** [`pattern.rs` L66–82](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern.rs#L66-L82)
 
 The spec mandates that every alternative in an or-pattern introduces the same binding names, with types joined. The implementation loops over alternatives and accumulates `alt_space` but does **not** track or cross-check binding names across alternatives. Alternatives that bind different names silently produce different `PatternBindingResolution` lists with no diagnostic. This is a semantic correctness gap that Part 05.2 will rely on.
 
@@ -45,7 +45,7 @@ for alt in alternatives {
 ---
 
 #### C2 — `is_empty` for `Variant` is wrong: any-field vs all-fields semantics
-**File:** [`pattern_space.rs` L49](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern_space.rs#L49)
+**File:** [`pattern_space.rs` L49](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern_space.rs#L49)
 
 ```rust
 Self::Variant(v) => v.fields.iter().any(Self::is_empty),
@@ -58,7 +58,7 @@ A `VariantSpace` with payload fields is empty only when **all** fields are empty
 ---
 
 #### C3 — GADT refutation compares concrete types but misses the open-type-parameter case
-**File:** [`gadt_proof.rs` L55–61](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/gadt_proof.rs#L55-L61)
+**File:** [`gadt_proof.rs` L55–61](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/gadt_proof.rs#L55-L61)
 
 ```rust
 if case_ty != scrutinee_arg_ty {
@@ -75,7 +75,7 @@ The spec example: *"a generic `Expr<T>` can match `Expr::Int` because that match
 ---
 
 #### C4 — `resolve_pattern` falls through to `Wildcard` for unhandled pattern forms
-**File:** [`pattern.rs` L125](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern.rs#L125)
+**File:** [`pattern.rs` L125](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern.rs#L125)
 
 ```rust
 _ => (PatternResolution::Wildcard, expected_space.clone()),
@@ -90,7 +90,7 @@ _ => (PatternResolution::Wildcard, expected_space.clone()),
 ---
 
 #### M1 — `obvious_initializer_text` in `inlay_hints.rs` slices bytes, not chars
-**File:** [`inlay_hints.rs` L53–63](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-lsp/src/inlay_hints.rs#L53-L63)
+**File:** [`inlay_hints.rs` L53–63](file:///Users/altunhasanli/dev/telos/telos/telos-lsp/src/inlay_hints.rs#L53-L63)
 
 > _Note: this file is not part of 05.1 proper but was touched in context._
 
@@ -99,7 +99,7 @@ _ => (PatternResolution::Wildcard, expected_space.clone()),
 ---
 
 #### M2 — `normalize` deduplication uses `Vec::contains`, O(n²) for wide union types
-**File:** [`pattern_space.rs` L74–77](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern_space.rs#L74-L77)
+**File:** [`pattern_space.rs` L74–77](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern_space.rs#L74-L77)
 
 ```rust
 if !flat.contains(&other) {
@@ -112,7 +112,7 @@ For large enum families this becomes O(n²) per normalization call. During initi
 ---
 
 #### M3 — `selector_pattern_from_variant_pattern` hardcodes `SelectorKind::Method`
-**File:** [`selector.rs` L183](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-ast/src/selector.rs#L183)
+**File:** [`selector.rs` L183](file:///Users/altunhasanli/dev/telos/telos/telos-ast/src/selector.rs#L183)
 
 ```rust
 SelectorKindPattern::Exact(SelectorKind::Method),
@@ -123,18 +123,18 @@ A callable-pattern like `Dog(...)` is always mapped to `SelectorKind::Method`. V
 ---
 
 #### M4 — Witness message uses `{:?}` formatting for user-facing diagnostics
-**File:** [`exhaustiveness.rs` L146](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/exhaustiveness.rs#L146)
+**File:** [`exhaustiveness.rs` L146](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/exhaustiveness.rs#L146)
 
 ```rust
 format!("non-exhaustive match expression: missing cases {:?}", witnesses),
 ```
 
-`CoverageWitness` debug output is internal `VariantId`-keyed and unreadable to users. The witness renderer should produce Phalcom surface syntax like `Animal::Dog(_)`. This blocks the user from acting on exhaustiveness errors in any meaningful way.
+`CoverageWitness` debug output is internal `VariantId`-keyed and unreadable to users. The witness renderer should produce Telos surface syntax like `Animal::Dog(_)`. This blocks the user from acting on exhaustiveness errors in any meaningful way.
 
 ---
 
 #### M5 — `generate_coverage_witnesses` picks only the first field witness per variant
-**File:** [`exhaustiveness.rs` L169](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/exhaustiveness.rs#L169)
+**File:** [`exhaustiveness.rs` L169](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/exhaustiveness.rs#L169)
 
 ```rust
 let w = generate_coverage_witnesses(f).into_iter().next().unwrap_or(CoverageWitness::Wildcard);
@@ -145,7 +145,7 @@ let w = generate_coverage_witnesses(f).into_iter().next().unwrap_or(CoverageWitn
 ---
 
 #### M6 — `synthesize_match_expr` leaks pattern bindings into post-match flow
-**File:** [`expression.rs` L2646–2649](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/expression.rs#L2646-L2649)
+**File:** [`expression.rs` L2646–2649](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/expression.rs#L2646-L2649)
 
 ```rust
 for pattern_binding in &arm_bindings {
@@ -160,7 +160,7 @@ Bindings introduced in pattern arms are cleaned from the *branch* flow before it
 
 ### 🟢 Positive Observations
 
-- **`SelectorPattern::matches` delegation** is clean: [`matches_selector_constraint`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/checker/pattern.rs#L504-L521) delegates entirely to the canonical selector authority with no second implementation. Spec-compliant.
+- **`SelectorPattern::matches` delegation** is clean: [`matches_selector_constraint`](file:///Users/altunhasanli/dev/telos/telos/telos-semantic/src/checker/pattern.rs#L504-L521) delegates entirely to the canonical selector authority with no second implementation. Spec-compliant.
 - **`BranchProofEnvironment` intersection** in `pattern_common_proof` correctly retains only equalities established by *every* alternative — the right semantics for or-patterns.
 - **`PatternSpace::subtract` multi-field Cartesian difference** is implemented with the correct `∪` expansion; the algorithm is mathematically sound for product types.
 - **Token longest-match ordering** is correct: `=>>` before `=>` before `=` in the operator scanner.

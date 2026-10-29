@@ -9,7 +9,7 @@ evaluation details and runtime materialization are owned by
 
 ## 1. Sequence families
 
-Phalcom has three homogeneous bracket-sequence families:
+Telos has three homogeneous bracket-sequence families:
 
 | Family | Extent | Mutability |
 |---|---|---|

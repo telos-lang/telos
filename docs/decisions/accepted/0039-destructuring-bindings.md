@@ -16,14 +16,14 @@
   (`at(_)` — the accessor this reuses); `docs/decisions/accepted/0028-collections-representation-and-literals.md (the `(a,b)`/
   `[…]` collection-literal grammar this reuses in pattern position);
   `docs/decisions/accepted/0033-amend-floor-admit-collection-container-primitives.md (native
-  `Tuple`/`List`); `../../forge/units/U14/u14.md`; `phalcom-ast/src/ast.rs::Pattern`;
-  `phalcom-ast/src/parser.rs::Parser::parse_pattern`;
-  `phalcom-core/src/compiler/lib.rs::Compiler::compile_pattern_bind_top_of_stack`
+  `Tuple`/`List`); `../../forge/units/U14/u14.md`; `telos-ast/src/ast.rs::Pattern`;
+  `telos-ast/src/parser.rs::Parser::parse_pattern`;
+  `telos-core/src/compiler/lib.rs::Compiler::compile_pattern_bind_top_of_stack`
 
 ## Context
 
 `let`/`var` (ADR-0014) bound a single bare name. Open-question Q7 ruled (no ADR at
-the time) that Phalcom should ship **irrefutable tuple destructuring** —
+the time) that Telos should ship **irrefutable tuple destructuring** —
 `let (a, b) = point` — immediately, since a `Tuple`'s arity is part of its type (an
 `(a, b)` pattern against a `Tuple` can only ever be a *shape* mismatch, never a
 *value*-dependent branch), and explicitly **deferred** list/`*rest` destructuring
@@ -86,7 +86,7 @@ worth adding to the frozen floor (ADR-0019) for this alone — so the compiler
 realizes it as an inlined `while` copy loop over the existing `List.new()`/
 `add(_)`/`size`/`at(_)` sends (mirroring `Compiler::compile_for`'s own
 hand-rolled loop skeleton, U-ITER specification §3.1), not a synthesized
-Phalcom-source string. This keeps the U9 "`*rest`" spelling load-bearing in
+Telos-source string. This keeps the U9 "`*rest`" spelling load-bearing in
 exactly one place: the parser's rest-detection, reused identically from
 [`ParameterDef::is_rest`]'s call-parameter grammar (messages-and-selectors.md
 §5 spread parity) into `Pattern::List::rest`.
@@ -136,7 +136,7 @@ destructuring `var (a, b) = …` allows `a = a + 1` afterward exactly as a plain
 
 ### 4. Reserved for a future `match`
 
-The `Pattern` AST node (`phalcom-ast/src/ast.rs`) is written to be reused by a
+The `Pattern` AST node (`telos-ast/src/ast.rs`) is written to be reused by a
 future refutable `match`/`if let`: the "raise on mismatch" behavior lives
 entirely in the compiler's *lowering* (`Compiler::emit_pattern_arity_check`),
 not in the node's shape, so a later refutable evaluator can walk the same
@@ -185,7 +185,7 @@ this node. Map patterns and match-arm syntax remain explicitly future work.
   `iteratorValue(_)` protocol turns out to need the same treatment.
 - **A dedicated `List` tail/slice selector** (`sliceFrom(_)` or similar) to
   build the `*rest` tail directly, instead of an inlined copy loop. Rejected
-  for this unit: it would be a new floor primitive (or a new `.ph` method
+  for this unit: it would be a new floor primitive (or a new `.telos` method
   outside this unit's write-set) for a single call site; the inlined loop
   costs a little bytecode-emission code but adds nothing to the floor. Left as
   a DEFERRED optimization candidate if `*rest` construction ever needs to be

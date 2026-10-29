@@ -78,7 +78,7 @@ source -> semantic IR
 semantic IR -> proof IR
 proof IR -> VC
 VC -> solver encoding
-solver model -> Phalcom witness
+solver model -> Telos witness
 proof result -> runtime/checker policy
 incremental dependencies -> reused result
 ```

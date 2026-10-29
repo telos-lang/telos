@@ -15,13 +15,13 @@
   `docs/spec/current/units/U/lex-lexical-delta.md` §D4; `docs/forge/open-questions.md`
   item 5 (Q5); `docs/forge/PHASE2-INDEX.md` §4 DEC-F;
   [TDR-0014](./0014-hand-written-lexer-and-recursive-descent-parser.md)
-  (hand-written scanner); `phalcom-ast/src/lexer.rs` (`scan_string`),
-  `phalcom-ast/src/token.rs` (`Token::StringInterp` / `StringSegment`),
-  `phalcom-ast/src/parser.rs` (interpolation desugar)
+  (hand-written scanner); `telos-ast/src/lexer.rs` (`scan_string`),
+  `telos-ast/src/token.rs` (`Token::StringInterp` / `StringSegment`),
+  `telos-ast/src/parser.rs` (interpolation desugar)
 
 ## Context
 
-Phalcom string literals grow an interpolation form so `"Hello \(name)!"`
+Telos string literals grow an interpolation form so `"Hello \(name)!"`
 renders the value of `name` inline. The lexeme that marks an interpolated
 expression inside a string was open decision **Q5 / DEC-F**: the U-LEX spec (§2
 D4) and `open-questions.md` item 5 recorded three candidate sigils, none
@@ -132,7 +132,7 @@ silently bypassed by interpolation**, and `System.print` (routed through
 `Value::to_display_string` by U-ERR-FIX's BUG-PRINT-TOSTRING, `dd2e178`) disagreed with
 `"\(…)"` for exactly the objects [TDR-0013](./0013-object-default-tostring.md) governs:
 
-```phalcom
+```telos
 class Secret { toString => "<redacted>" }
 let p = Secret.new()
 System.print(p)      // <redacted>
@@ -151,7 +151,7 @@ before the temptation, not after.
 **What made it affordable.** Interpolation was the last consumer needing
 `Map`/`Set`/`Tuple`/`Range` to answer `toString`, and those four were the *only* classes
 with none — everything else already had one (native on `Object`/`Number`/`Symbol`/`List`,
-derived for `String`/`Bool`/`Option`/`Result`). They are now derived in `core.ph` over the
+derived for `String`/`Bool`/`Option`/`Result`). They are now derived in `core.telos` over the
 existing floor (`22cc756`), so **no floor amendment was required**: ADR-0019's default
 answer to "add a primitive" holds, and each mirrors `Value::to_string`'s native rendering
 exactly.
@@ -160,18 +160,18 @@ exactly.
 — a **getter** send, not a zero-arg `MethodCall`: `toString` is bound as
 `SignatureKind::Getter`, and `toString()` would encode a different selector that misses it.
 `String.new(_)` is untouched and still renders natively; it is simply no longer the
-interpolation path. Guard: `tests/lang/strings/string_interp_sends_tostring.ph`.
+interpolation path. Guard: `tests/lang/strings/string_interp_sends_tostring.telos`.
 
 **Known gap, deliberately left (DEFERRED CB-6).** `Value::to_string`'s recursion still never
 sends. `List#toString` is native (`list_to_string`) and recurses through it, so an override
 *nested in a `List`* is still bypassed — and `List` is now the odd one out, since the four
-new `.ph` collection `toString`s recurse by sending:
+new `.telos` collection `toString`s recurse by sending:
 
 ```
-"\(m)"   -> {k: <redacted>}      Map#toString is .ph, sends
+"\(m)"   -> {k: <redacted>}      Map#toString is .telos, sends
 "\([p])" -> [<Secret instance>]  List#toString is native, does not
 ```
 
 That is this same defect one level down. Closing it means either rewriting `list_to_string`
-in `.ph` (which would strand a floor binding) or making the native renderer's recursion
+in `.telos` (which would strand a floor binding) or making the native renderer's recursion
 send — neither is in this amendment's scope.

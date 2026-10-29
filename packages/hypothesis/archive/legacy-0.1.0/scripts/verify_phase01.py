@@ -22,24 +22,24 @@ COMPATIBILITY_NAMES = {
     "Check", "CheckConfig", "PropertyRunner", "PropertyReporter", "RuleBasedStateMachine", "Invariant",
 }
 PLANNED_SOURCE_FILES = {
-    "src/hypothesis.ph",
-    "src/core/errors.ph", "src/core/settings.ph", "src/core/phase.ph", "src/core/status.ph",
-    "src/core/failure.ph", "src/core/statistics.ph", "src/core/context.ph",
-    "src/choices/choice.ph", "src/choices/request.ph", "src/choices/span.ph", "src/choices/example.ph",
-    "src/choices/buffer.ph", "src/choices/provider.ph", "src/choices/data.ph",
-    "src/strategies/strategy.ph", "src/strategies/combinators.ph", "src/strategies/primitives.ph",
-    "src/strategies/collections.ph", "src/strategies/composite.ph", "src/strategies/attributes.ph",
-    "src/strategies/derivation.ph", "src/strategies/registry.ph", "src/strategies/gen.ph",
-    "src/engine/specification.ph", "src/engine/evaluator.ph", "src/engine/complexity.ph",
-    "src/engine/shrink_pass.ph", "src/engine/shrinker.ph", "src/engine/search.ph", "src/engine/engine.ph",
-    "src/property/attributes.ph", "src/property/assertion.ph", "src/property/target.ph",
-    "src/property/inference.ph", "src/property/discovery.ph", "src/property/builder.ph", "src/property/runner.ph",
-    "src/database/key.ph", "src/database/database.ph", "src/database/memory.ph", "src/database/codec.ph",
-    "src/database/directory.ph", "src/stateful/attributes.ph", "src/stateful/machine.ph", "src/stateful/rule.ph",
-    "src/stateful/bundle.ph", "src/stateful/argument.ph", "src/stateful/action.ph", "src/stateful/scenario.ph",
-    "src/stateful/runner.ph", "src/reporting/event.ph", "src/reporting/reporter.ph", "src/reporting/console.ph",
-    "src/reporting/json.ph", "src/reporting/reproduction.ph", "src/_internal/sequences.ph",
-    "src/_internal/fingerprints.ph", "src/_internal/ordering.ph",
+    "src/hypothesis.telos",
+    "src/core/errors.telos", "src/core/settings.telos", "src/core/phase.telos", "src/core/status.telos",
+    "src/core/failure.telos", "src/core/statistics.telos", "src/core/context.telos",
+    "src/choices/choice.telos", "src/choices/request.telos", "src/choices/span.telos", "src/choices/example.telos",
+    "src/choices/buffer.telos", "src/choices/provider.telos", "src/choices/data.telos",
+    "src/strategies/strategy.telos", "src/strategies/combinators.telos", "src/strategies/primitives.telos",
+    "src/strategies/collections.telos", "src/strategies/composite.telos", "src/strategies/attributes.telos",
+    "src/strategies/derivation.telos", "src/strategies/registry.telos", "src/strategies/gen.telos",
+    "src/engine/specification.telos", "src/engine/evaluator.telos", "src/engine/complexity.telos",
+    "src/engine/shrink_pass.telos", "src/engine/shrinker.telos", "src/engine/search.telos", "src/engine/engine.telos",
+    "src/property/attributes.telos", "src/property/assertion.telos", "src/property/target.telos",
+    "src/property/inference.telos", "src/property/discovery.telos", "src/property/builder.telos", "src/property/runner.telos",
+    "src/database/key.telos", "src/database/database.telos", "src/database/memory.telos", "src/database/codec.telos",
+    "src/database/directory.telos", "src/stateful/attributes.telos", "src/stateful/machine.telos", "src/stateful/rule.telos",
+    "src/stateful/bundle.telos", "src/stateful/argument.telos", "src/stateful/action.telos", "src/stateful/scenario.telos",
+    "src/stateful/runner.telos", "src/reporting/event.telos", "src/reporting/reporter.telos", "src/reporting/console.telos",
+    "src/reporting/json.telos", "src/reporting/reproduction.telos", "src/_internal/sequences.telos",
+    "src/_internal/fingerprints.telos", "src/_internal/ordering.telos",
 }
 
 
@@ -81,7 +81,7 @@ def assert_balanced(path: Path) -> None:
 def active_files() -> list[Path]:
     files: list[Path] = []
     for base in (ROOT / "src", ROOT / "tests/integration", ROOT / "examples"):
-        files.extend(sorted(base.rglob("*.ph")))
+        files.extend(sorted(base.rglob("*.telos")))
     return files
 
 
@@ -89,15 +89,15 @@ def check_package_imports() -> None:
     missing = sorted(path for path in PLANNED_SOURCE_FILES if not (ROOT / path).is_file())
     if missing:
         fail("missing planned source files: " + ", ".join(missing))
-    manifest = read("phalcom.toml")
+    manifest = read("telos.toml")
     if 'name = "hypothesis"' not in manifest or 'root-module = "hypothesis"' not in manifest:
         fail("manifest does not expose hypothesis")
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     expected = STABLE_NAMES | COMPATIBILITY_NAMES
     aliases = facade_aliases(facade)
     if expected - aliases:
         fail("missing façade aliases: " + ", ".join(sorted(expected - aliases)))
-    imported = imported_names(read("tests/integration/package_loads.ph"))
+    imported = imported_names(read("tests/integration/package_loads.telos"))
     if expected - imported:
         fail("package import fixture lost Phase 01 names: " + ", ".join(sorted(expected - imported)))
     if "legacy_adapter" in facade or "phase01_surface" in facade:
@@ -107,9 +107,9 @@ def check_package_imports() -> None:
 
 
 def check_compatibility_acceptance() -> None:
-    facade = read("src/hypothesis.ph")
-    acceptance = read("tests/integration/current_acceptance.ph")
-    migration = read("tests/integration/broad_v1_migration.ph")
+    facade = read("src/hypothesis.telos")
+    acceptance = read("tests/integration/current_acceptance.telos")
+    migration = read("tests/integration/broad_v1_migration.telos")
     direct_aliases = (
         "const Check = propertyAttributes.WithSettings",
         "const CheckConfig = coreSettings.Settings",
@@ -119,7 +119,7 @@ def check_compatibility_acceptance() -> None:
     for marker in direct_aliases:
         if marker not in facade:
             fail(f"compatibility alias does not delegate directly: {marker}")
-    if not (ROOT / "src/reporting/console.ph").read_text(encoding="utf-8").count("class PropertyReporter"):
+    if not (ROOT / "src/reporting/console.telos").read_text(encoding="utf-8").count("class PropertyReporter"):
         fail("compatibility reporter factory is missing")
     if "seed(20260723)" not in acceptance or "self.assertTrue(n < 10)" not in acceptance:
         fail("deterministic broad-v1 acceptance behavior was lost")
@@ -138,8 +138,8 @@ def check_compatibility_acceptance() -> None:
         for label, pattern in forbidden.items():
             if pattern.search(source):
                 fail(f"{label} found in {path.relative_to(ROOT)}")
-    builder = read("src/property/builder.ph")
-    context = read("src/core/context.ph")
+    builder = read("src/property/builder.telos")
+    context = read("src/core/context.telos")
     if "}.ensure {" not in builder + "\n" + context:
         fail("property-context cleanup is not structurally guaranteed")
     for marker in ("Property.current.note(value)", "Property.current.event(label)", "Property.event(as)"):

@@ -27,8 +27,8 @@ issue are both resolved and verified:
    passes, compiling Universe and executing under `VM::new()`.
 
 Verified with:
-- `cargo test -p phalcom-semantic --test semantic semantic::capabilities::algebraic_realization` (5/5 passed)
-- `cargo test -p phalcom-core --test canonical-bootstrap-stack` (1/1 passed)
+- `cargo test -p telos-semantic --test semantic semantic::capabilities::algebraic_realization` (5/5 passed)
+- `cargo test -p telos-core --test canonical-bootstrap-stack` (1/1 passed)
 
 See §16 and §17 of the
 [incident report](../../STDL001-numeric-library/stack-overflow-incident-2026-10-11.md).
@@ -87,15 +87,15 @@ without a product still fail closed.
 
 ## 3. Files changed
 
-- AST: `phalcom-ast/src/{ast.rs,lexer.rs,parser.rs,token.rs}` and focused
+- AST: `telos-ast/src/{ast.rs,lexer.rs,parser.rs,token.rs}` and focused
   lexer/parser tests.
-- Universe: `numbers/algebra.ph`, `numbers/quaternion.ph`,
-  `numbers/package.ph`.
-- Universe provider: `phalcom-modules/src/builtin.rs`.
+- Universe: `numbers/algebra.telos`, `numbers/quaternion.telos`,
+  `numbers/.telos`.
+- Universe provider: `telos-modules/src/builtin.rs`.
 - Exhaustive consumers: compiler attributes/product planning, LSP semantic
   tokens, source index, advisory analyzer, and semantic/compiler expression
   consumers.
-- Runtime probes: `phalcom-core/tests/core/audit_probes/algebraic_literals.rs`.
+- Runtime probes: `telos-core/tests/core/audit_probes/algebraic_literals.rs`.
 - Design proposal: `docs/implementation/LANG007/LANG007.C4/cliteral.md`.
 
 ## 4. Verification actually run
@@ -103,23 +103,23 @@ without a product still fail closed.
 Passed:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core -p phalcom-lsp --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core -p telos-lsp --message-format=short
   passed
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration imaginary_literal -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration imaginary_literal -- --nocapture
   2 passed
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::basis_values_preserve_nominal_axis_identity_through_aliases -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::algebraic_literals::basis_values_preserve_nominal_axis_identity_through_aliases -- --nocapture
   1 passed
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::quaternion_constructor_arithmetic_is_exact_and_order_sensitive -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::algebraic_literals::quaternion_constructor_arithmetic_is_exact_and_order_sensitive -- --nocapture
   1 passed
 ```
 
 The unsupported-capability probe also passed in the five-test runtime group:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::algebraic_literals -- --nocapture
   3 passed, 2 failed
 ```
 
@@ -147,7 +147,7 @@ lexer/parser test therefore establishes syntax only.
 
 The typed basis probe reports `BindingInitializerMismatch` for:
 
-```phalcom
+```telos
 let typedComplex: Complex<Float> = i
 let typedQuaternion: Quaternion<Float> = j
 ```
@@ -220,8 +220,8 @@ Implemented in this continuation:
 Verification for this continuation:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core --message-format=short — passed
-rustfmt --edition 2024 --check phalcom-semantic/src/traits.rs phalcom-semantic/src/session.rs phalcom-semantic/src/types/annotation.rs — passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core --message-format=short — passed
+rustfmt --edition 2024 --check telos-semantic/src/traits.rs telos-semantic/src/session.rs telos-semantic/src/types/annotation.rs — passed
 git diff --check — passed
 ```
 
@@ -253,7 +253,7 @@ semantic acceptance were also unverified.
 Verification performed in this continuation:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core --message-format=short — passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core --message-format=short — passed
 rustfmt --edition 2024 --check --config skip_children=true on the new realization module and touched semantic files other than expression.rs — passed
 git diff --check — passed
 ```
@@ -284,7 +284,7 @@ expression coefficients, and source-language acceptance remain incomplete.
 Verification for this slice:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core --message-format=short — passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core --message-format=short — passed
 rustfmt --edition 2024 --config skip_children=true on touched compiler/lowering Rust files — passed
 git diff --check — passed
 ```
@@ -311,7 +311,7 @@ documents the instruction.
 Verification performed:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --message-format=short — passed
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --message-format=short — passed
 rustfmt on the six touched core Rust files — passed
 git diff --check — passed
 ```
@@ -336,7 +336,7 @@ lowering. Scalar-by-basis expressions work in either operand order; when the
 basis is first, lowering stages it so both source operands still execute once
 in source order.
 
-The compiler and semantic crates pass the focused `cargo check`. No Phalcom
+The compiler and semantic crates pass the focused `cargo check`. No Telos
 source compilation or tests were run. Source conformance, semantic acceptance,
 runtime behavior, and incremental parity remain unverified. The follow-on
 remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
@@ -353,7 +353,7 @@ oracle, and a 50,000-node arithmetic region.
 
 The minimal dependency-free project compiles in-process, and the direct
 canonical semantic baseline regression passes. Focused semantic class-side
-tests passed 3/3. `cargo check -p phalcom-semantic` passed. However, the actual
+tests passed 3/3. `cargo check -p telos-semantic` passed. However, the actual
 CLI bootstrap regression still fails: the CLI compiles the project, then
 overflows during `VM::new()`'s canonical Universe program analysis while
 querying `SpecialKernel.logGammaOnePlusRatio` (`universe:math.special.kernel`,
@@ -372,7 +372,7 @@ revert, the CLI regression reproduced the same stack overflow again (status 6,
 tree:
 
 ```text
-cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core — PASS
+cargo check -p telos-ast -p telos-semantic -p telos-core — PASS
 semantic::capabilities::algebraic_realization — 3 PASS
 checker::algebraic_realization::tests — 3 PASS
 semantic::foundations::canonical_baseline — 1 PASS
@@ -416,11 +416,11 @@ package source acceptance remain `PARTIAL / UNVERIFIED`. Workspace/release
 certification was deliberately deferred. No numerical source rewrites,
 capability bypasses, or larger semantic stack were used as fixes.
 Diagnostic trace output is environment-gated by
-`PHALCOM_TRACE_SEMANTIC_BOOTSTRAP`.
+`TELOS_TRACE_SEMANTIC_BOOTSTRAP`.
 
 ## 15. F4 exact trait-header proof publication and projection — 2026-10-11
 
-`phalcom-semantic::impls` now retains the normalized instantiated trait-header
+`telos-semantic::impls` now retains the normalized instantiated trait-header
 contract on raw exact witness evidence, including associated-projection
 normalization. The generic proof session proves that contract with lexical
 assumptions disabled and publishes the completed conformance proof map only on
@@ -446,7 +446,7 @@ derived, and recursive prerequisite environments return typed projection
 errors before legacy fallback. Recursive VM materialization remains deferred.
 
 The associated-projection/decoy semantic proof regression passed (1 selected).
-`cargo check -p phalcom-semantic` and `cargo check -p phalcom-core` passed; both
+`cargo check -p telos-semantic` and `cargo check -p telos-core` passed; both
 packages' `--tests` targets compiled. A negative-to-positive incremental
 regression was added and strengthened to use separate provider/consumer
 modules, but that final form was only compile-checked. The repository-wide

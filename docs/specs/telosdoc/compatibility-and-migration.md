@@ -104,17 +104,17 @@ Legacy aliases MUST NOT become additional permanent canonical directive names.
 
 ---
 
-## 5. Legacy `phalcom` code fences
+## 5. Legacy `telos` code fences
 
 Historical documentation may contain:
 
 ````text
-```phalcom
+```telos
 ...
 ```
 ````
 
-A Telosdoc parser MAY accept `phalcom` as a compatibility alias for:
+A Telosdoc parser MAY accept `telos` as a compatibility alias for:
 
 ````text
 ```telos
@@ -389,7 +389,7 @@ to:
 and:
 
 ````text
-```phalcom
+```telos
 ````
 
 to:

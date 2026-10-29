@@ -20,7 +20,7 @@ Scope: **PLANNED** (dispatch-ready). Tier 3 of the performance strategy
 [TDR-0048](../../../decisions/accepted/0048-performance-strategy-measure-first-tiered-optimization.md)).
 Populates the inline-cache seam ADR-0012 already reserves. Single-writer on
 `vm.rs` + `class.rs` + `interner.rs` → **worktree-isolate**; serialize against
-`U-HOTPATH`, `U-PRIM-ABI`, `U-GC` ([[phalcom-concurrent-session-hazards]]).
+`U-HOTPATH`, `U-PRIM-ABI`, `U-GC` ([[telos-concurrent-session-hazards]]).
 **Requires U-BENCH** (P1) and is cleanest **after U-GC** (I3 — the non-moving
 collector keeps IC tags valid), though either order is sound since the collector is
 non-moving by construction.
@@ -77,20 +77,20 @@ untouched for vars/fields.
 
 ### Change 3 — Operand-free superinstructions
 Add `LOAD_LOCAL_0..15` and `LOAD_FIELD_THIS` (Wren uses 0..8; **0..15 for
-Phalcom**) folding the operand fetch into the opcode for the hottest local/
+Telos**) folding the operand fetch into the opcode for the hottest local/
 receiver-field reads. Additive opcodes — **opcode-budget check first** (`u8` = 256
 slots, `bytecode.rs`). Emit them from the compiler where a `GetLocal 0..15` /
 receiver-field read is compiled.
 
 ## Write-set (STOP-and-report if outside)
-- `phalcom-core/src/interner.rs` — the selector-only id space.
-- `phalcom-core/src/class.rs` — per-class own-method arrays (design B), the class
+- `telos-core/src/interner.rs` — the selector-only id space.
+- `telos-core/src/class.rs` — per-class own-method arrays (design B), the class
   **epoch** field + bump on mutation, and its consumption in lookup.
-- `phalcom-core/src/vm.rs` — `Invoke` IC slot check/refill; superinstruction arms.
-- `phalcom-core/src/bytecode.rs` — the IC slot representation + the new
+- `telos-core/src/vm.rs` — `Invoke` IC slot check/refill; superinstruction arms.
+- `telos-core/src/bytecode.rs` — the IC slot representation + the new
   superinstruction opcodes (budget-checked).
-- `phalcom-core/src/compiler/lib.rs` — emit superinstructions; thread `SelectorId`.
-- `phalcom-core/src/value.rs` — `lookup_method` if it routes through the new path.
+- `telos-core/src/compiler/lib.rs` — emit superinstructions; thread `SelectorId`.
+- `telos-core/src/value.rs` — `lookup_method` if it routes through the new path.
 - **Floor: +0.**
 
 ## Build order

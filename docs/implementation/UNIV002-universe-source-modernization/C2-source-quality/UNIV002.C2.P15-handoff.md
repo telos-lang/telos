@@ -10,12 +10,12 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P15 source commit: `88a46e226ea2d899df654b85b8d526aa9b6da92c`.
-- Source changed: `packages/universe/src/functional/either.ph`, one comment
+- Source changed: `packages/universe/src/functional/either.telos`, one comment
   above `Either.mapLeft`.
-- Inventory reconciliation is current through P15: 174 `.ph` paths, no
+- Inventory reconciliation is current through P15: 174 `.telos` paths, no
   additions/removals, and sixteen changed hashes against MOD1.
 
 ## Completed work and evidence
@@ -35,7 +35,7 @@ verification: FOCUSED_TESTED
   Result, and Unit identity. Keep those identity edits outside C2 pending
   architect guidance in a dedicated spec-backed plan.
 - Exclude `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` from C2 source-quality work.
+  `concurrency/fiber.telos` from C2 source-quality work.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
   constructor, identity, cache, GC, reflection, and host-conversion audit.
 - Preserve concurrent MODL001 P4 work in its checkpoint, plan, handoff, and
@@ -46,7 +46,7 @@ verification: FOCUSED_TESTED
 
 ## Next action
 
-Start a separate Category A plan for `functional/chain.ph::Chain.fold`.
+Start a separate Category A plan for `functional/chain.telos::Chain.fold`.
 The live loop starts with the supplied seed, applies the reducer to each head
 in traversal order, and advances through the chain left to right. The intended
 comment should describe fold order and initial accumulator without adding

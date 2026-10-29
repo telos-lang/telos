@@ -16,7 +16,7 @@ If these diverge, LSP/checker/prover may confidently describe a language that do
 
 ## 2. High-risk correspondence points
 
-For Phalcom, test especially:
+For Telos, test especially:
 
 - selector canonicalization and argument labels;
 - receiver/argument evaluation order;
@@ -40,7 +40,7 @@ For Phalcom, test especially:
 
 Create small programs where runtime result/trace is compared to semantic expectations. Example for evaluation order:
 
-```phalcom
+```telos
 trace("receiver").m(trace("a"), b: trace("b"))
 ```
 

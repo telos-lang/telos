@@ -10,7 +10,7 @@ The original pre-remediation current-main run is at
 
 ```text
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic --test semantic
+  cargo test -p telos-semantic --test semantic
 rustc 1.99.0-nightly (af3d95584 2026-07-09)
 1711 selected; 1629 passed; 40 failed; 42 ignored; exit 101
 ```
@@ -18,11 +18,11 @@ rustc 1.99.0-nightly (af3d95584 2026-07-09)
 The immediate clean pre-P4 source predecessor is
 `c38625360ed0b78da22cdb30f01469b3b1f5baf1`, direct parent of the first P4
 semantic change `0d6a6e9bbf74c82e5c3587eb4153fde589cbedd5`. A `git archive`
-snapshot at `/tmp/phalcom-p4-c386-baseline.kqlbHJ` was tested without switching
+snapshot at `/tmp/telos-p4-c386-baseline.kqlbHJ` was tested without switching
 or creating a branch/worktree:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic
 rustc 1.99.0-nightly (af3d95584 2026-07-09)
 1693 selected; 1609 passed; 42 failed; 42 ignored; exit 101
 ```
@@ -41,7 +41,7 @@ and editor projection corrections:
 
 ```text
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-semantic --test semantic
+  cargo test -p telos-semantic --test semantic
 rustc 1.99.0-nightly (af3d95584 2026-07-09)
 1711 selected; 1632 passed; 37 failed; 42 ignored; exit 101; 390.63s
 ```

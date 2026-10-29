@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # COLL005.C4.P4 — expansion completion
 
-> Baseline: `aureat/phalcom-lang` `main` at commit `a88bdfee1571022a033e91ad05662a50b9094087`
+> Baseline: `aureat/telos-lang` `main` at commit `a88bdfee1571022a033e91ad05662a50b9094087`
 >
 > Prepared after re-auditing the 12 commits added after the previous F.2/F.3 review.
 >
@@ -33,11 +33,11 @@ The implementation must:
 5. replace generic rest-declaration compiler/parser messages with stable structured diagnostics;
 6. add direct regressions for subclass non-acceptance fallback and `super` rest lookup boundaries;
 7. graduate the dynamic-send E.3 unbounded-spread fixture out of the ignored positive-only pending lane;
-8. implement the repository's already-specified `PHALCOM_GC_STRESS` safepoint stress facility;
+8. implement the repository's already-specified `TELOS_GC_STRESS` safepoint stress facility;
 9. update the stale F.2/F.3 closure records to reflect the callable-runtime amendments; and
 10. leave performance as an explicit measured acceptance gate rather than inventing benchmark results.
 
-No new public Phalcom primitive binding is required.
+No new public Telos primitive binding is required.
 
 ---
 
@@ -76,7 +76,7 @@ The F.3 closure document must be amended to record this later ratification inste
 
 ### 2.3 Confirmed bug: `primitive_rest!` does not populate the ordinary method dictionary
 
-File: `phalcom-core/src/primitive/mod.rs`
+File: `telos-core/src/primitive/mod.rs`
 
 Current `primitive_rest!` creates a shape-aware primitive and inserts it only through:
 
@@ -107,7 +107,7 @@ This is a runtime/object-model consistency bug introduced by the callable-native
 
 ### 2.4 Runtime bytecode method installation still mutates the two indexes separately
 
-File: `phalcom-core/src/vm/dispatch.rs`
+File: `telos-core/src/vm/dispatch.rs`
 
 `Bytecode::Method` currently:
 
@@ -125,10 +125,10 @@ Centralize the validated table/index mutation now.
 
 Files:
 
-- `phalcom-ast/src/error.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-core/src/compiler/lib/error.rs`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
+- `telos-ast/src/error.rs`
+- `telos-ast/src/parser.rs`
+- `telos-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
 
 The parser currently routes rest-ordering/combination failures through `SyntaxErrorKind::Message`, and the defensive compiler validation still uses `CompilerError::Message` for invalid combinations and duplicate rest families.
 
@@ -155,11 +155,11 @@ The ignored `collections_pending` lane calls `support::check_pending("collection
 
 Yet:
 
-`phalcom-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.ph`
+`telos-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.telos`
 
 is an intentional negative case:
 
-```phalcom
+```telos
 foo(*(0..))
 ```
 
@@ -174,7 +174,7 @@ File: `docs/work/testing/10-gc-stress.md`
 The repository already defines the intended environment variable:
 
 ```text
-PHALCOM_GC_STRESS
+TELOS_GC_STRESS
 ```
 
 The current runtime has one legal collection site:
@@ -185,8 +185,8 @@ Implement stress at that existing safepoint. Do **not** collect from `Heap::allo
 
 The existing testing document proposes making every allocation latch. This implementation spec tightens the mechanism to match the document's stronger observable promise literally:
 
-- `PHALCOM_GC_STRESS=1`: collect at every dispatch safepoint;
-- `PHALCOM_GC_STRESS=N`: collect at every Nth dispatch safepoint;
+- `TELOS_GC_STRESS=1`: collect at every dispatch safepoint;
+- `TELOS_GC_STRESS=N`: collect at every Nth dispatch safepoint;
 - unset or `0`: normal threshold-driven collection only.
 
 This avoids overloading `next_gc` (a live-object threshold) with a safepoint cadence and makes the `N` behavior well-defined.
@@ -195,7 +195,7 @@ The corpus child process already inherits its parent's environment by default; `
 
 ### 2.9 Stray source-tree file must be removed
 
-File: `phalcom-core/src/heap/F.md`
+File: `telos-core/src/heap/F.md`
 
 At the pinned baseline the file contains only an accidental handoff prompt, not source documentation. Delete it.
 
@@ -222,7 +222,7 @@ Native and bytecode rest methods obey the same invariant.
 
 ### D3 — Runtime method installation is validated then committed through one helper
 
-Introduce a VM helper in `phalcom-core/src/vm/dispatch.rs`:
+Introduce a VM helper in `telos-core/src/vm/dispatch.rs`:
 
 ```rust
 fn install_method_binding(
@@ -333,7 +333,7 @@ if self.heap.gc_due_at_safepoint() {
 
 `Heap::collect` keeps the ordinary threshold growth policy unchanged. Stress cadence is independent of ordinary allocation thresholds.
 
-Invalid non-numeric/negative `PHALCOM_GC_STRESS` values should fail fast with an explicit configuration panic/message during VM construction rather than silently disabling the test mode.
+Invalid non-numeric/negative `TELOS_GC_STRESS` values should fail fast with an explicit configuration panic/message during VM construction rather than silently disabling the test mode.
 
 ### D7 — No benchmark result is fabricated
 
@@ -358,8 +358,8 @@ Do not add a rest inline cache merely to close the checklist.
 
 Modify:
 
-- `phalcom-core/src/primitive/mod.rs`
-- `phalcom-core/tests/invariants.rs`
+- `telos-core/src/primitive/mod.rs`
+- `telos-core/tests/invariants.rs`
 
 ### Production change
 
@@ -407,7 +407,7 @@ It also prevents future “dispatch works, reflection disappears” regressions.
 
 Modify:
 
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/dispatch.rs`
 
 ### New helper
 
@@ -477,10 +477,10 @@ This turns the existing evidence from “validator is non-mutating” into “th
 
 Modify:
 
-- `phalcom-ast/src/error.rs`
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/error.rs`
+- `telos-ast/src/parser.rs`
 
-### `phalcom-ast/src/error.rs`
+### `telos-ast/src/error.rs`
 
 Add the typed reason enum and error messages.
 
@@ -527,7 +527,7 @@ RestParameter(RestParameterErrorKind),
 
 and delegate `SyntaxErrorKind::code()` to the nested reason.
 
-### `phalcom-ast/src/parser.rs`
+### `telos-ast/src/parser.rs`
 
 Import `RestParameterErrorKind`.
 
@@ -537,7 +537,7 @@ Keep existing ranges exactly where they are already computed.
 
 Do not change valid split-rest grammar:
 
-```phalcom
+```telos
 split(_ fixed, *tail, timeout, **extra)
 ```
 
@@ -568,8 +568,8 @@ Also keep one positive split-rest parse case.
 
 Modify:
 
-- `phalcom-core/src/compiler/lib/error.rs`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
 
 ### New compiler reason enum
 
@@ -671,18 +671,18 @@ The duplicate structural-selector path remains governed by `DuplicateSelector`; 
 
 ### Files to create
 
-- `phalcom-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.ph`
-- `phalcom-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.expected`
-- `phalcom-core/tests/lang/rest/rest_super_boundary.ph`
-- `phalcom-core/tests/lang/rest/rest_super_boundary.expected`
+- `telos-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.telos`
+- `telos-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.expected`
+- `telos-core/tests/lang/rest/rest_super_boundary.telos`
+- `telos-core/tests/lang/rest/rest_super_boundary.expected`
 
-The existing `rest_dispatch()` test in `phalcom-core/tests/lang.rs` already runs every `.ph` file in `tests/lang/rest`; no new Rust harness test is required.
+The existing `rest_dispatch()` test in `telos-core/tests/lang.rs` already runs every `.telos` file in `tests/lang/rest`; no new Rust harness test is required.
 
 ### Fixture A — child non-acceptance continues upward
 
 Use this shape:
 
-```phalcom
+```telos
 class ParentRest {
   route(*items) { return 100 + items.size }
 }
@@ -718,7 +718,7 @@ Why it is discriminating:
 
 Use three levels:
 
-```phalcom
+```telos
 class GrandRest {
   choose(*items) { return 300 + items.size }
   fallback(*items) { return 400 + items.size }
@@ -774,8 +774,8 @@ If the current compiler rejects local `const` in that exact method body form, ho
 Move/rename:
 
 ```text
-phalcom-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.ph
-→ phalcom-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.ph
+telos-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.telos
+→ telos-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.telos
 ```
 
 and the `.expected` sidecar likewise.
@@ -790,7 +790,7 @@ status: NEGATIVE
 
 Keep the dynamic-send source shape:
 
-```phalcom
+```telos
 class Sink {
   take(*items) { return items.size }
 }
@@ -813,17 +813,17 @@ Update the `collections_pending` ignore comment only if necessary; do not add ne
 
 ---
 
-## Task 7 — Implement `PHALCOM_GC_STRESS`
+## Task 7 — Implement `TELOS_GC_STRESS`
 
 ### Files
 
 Modify:
 
-- `phalcom-core/src/heap/mod.rs`
-- `phalcom-core/src/vm/gc.rs`
+- `telos-core/src/heap/mod.rs`
+- `telos-core/src/vm/gc.rs`
 - `docs/work/testing/10-gc-stress.md`
 
-Optionally add focused unit tests in `phalcom-core/src/heap/mod.rs`'s `#[cfg(test)]` module if one exists; otherwise use `phalcom-core/tests/gc.rs` only for public behavior and keep cadence tests private to the heap module.
+Optionally add focused unit tests in `telos-core/src/heap/mod.rs`'s `#[cfg(test)]` module if one exists; otherwise use `telos-core/tests/gc.rs` only for public behavior and keep cadence tests private to the heap module.
 
 ### Heap state
 
@@ -842,7 +842,7 @@ Parse the environment once:
 unset / "" / "0" => None
 "1"                => Some(1)
 "N" where N > 1    => Some(N)
-anything else      => fail fast with a clear PHALCOM_GC_STRESS configuration message
+anything else      => fail fast with a clear TELOS_GC_STRESS configuration message
 ```
 
 ### Safepoint predicate
@@ -900,10 +900,10 @@ Add cadence unit tests that directly configure the private heap stress fields or
 The broad acceptance commands are:
 
 ```bash
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test lang
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test f2_pack_gc
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test outgoing_packs
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test outgoing_packs_completion
+TELOS_GC_STRESS=1 cargo test -p telos-core --test lang
+TELOS_GC_STRESS=1 cargo test -p telos-core --test f2_pack_gc
+TELOS_GC_STRESS=1 cargo test -p telos-core --test outgoing_packs
+TELOS_GC_STRESS=1 cargo test -p telos-core --test outgoing_packs_completion
 ```
 
 Use the exact integration-test target names present in the checkout if Cargo reports a renamed target.
@@ -941,7 +941,7 @@ Section 37:
 Recommended wording:
 
 ```text
-[x] Every-safepoint PHALCOM_GC_STRESS infrastructure is implemented; stress corpus gate passes.
+[x] Every-safepoint TELOS_GC_STRESS infrastructure is implemented; stress corpus gate passes.
 [ ] Static send benchmark shows no unexplained regression; requires recorded same-machine measurement.
 ```
 
@@ -998,7 +998,7 @@ Performance row remains measurement-gated.
 
 Delete:
 
-`phalcom-core/src/heap/F.md`
+`telos-core/src/heap/F.md`
 
 ---
 
@@ -1026,8 +1026,8 @@ Patch `primitive_rest!`.
 Run:
 
 ```bash
-cargo test -p phalcom-core --test invariants native_rest
-cargo test -p phalcom-core --test invariants floor_census_matches_installed_bindings
+cargo test -p telos-core --test invariants native_rest
+cargo test -p telos-core --test invariants floor_census_matches_installed_bindings
 ```
 
 ### Cycle 2 — atomic method installation seam
@@ -1043,8 +1043,8 @@ Add helper and route `Bytecode::Method` through it.
 Run:
 
 ```bash
-cargo test -p phalcom-core duplicate_rest_family_is_rejected_before_index_mutation
-cargo test -p phalcom-core --test lang rest_dispatch
+cargo test -p telos-core duplicate_rest_family_is_rejected_before_index_mutation
+cargo test -p telos-core --test lang rest_dispatch
 ```
 
 ### Cycle 3 — structured parser diagnostics
@@ -1060,7 +1060,7 @@ Add reason enum/`SyntaxErrorKind` variant and replace `Message` sites.
 Run:
 
 ```bash
-cargo test -p phalcom-ast
+cargo test -p telos-ast
 ```
 
 ### Cycle 4 — structured compiler diagnostics
@@ -1070,17 +1070,17 @@ Add unit/integration assertions for the new `CompilerError` variants where a com
 Run:
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 ### Cycle 5 — inheritance regressions
 
-Add the two `.ph`/`.expected` pairs.
+Add the two `.telos`/`.expected` pairs.
 
 Run:
 
 ```bash
-cargo test -p phalcom-core --test lang rest_dispatch
+cargo test -p telos-core --test lang rest_dispatch
 ```
 
 ### Cycle 6 — E.3 fixture promotion
@@ -1090,8 +1090,8 @@ Move/rewrite the dynamic-send boundedness fixture.
 Run:
 
 ```bash
-cargo test -p phalcom-core --test lang collections_literals_negative
-cargo test -p phalcom-core --test outgoing_packs_completion
+cargo test -p telos-core --test lang collections_literals_negative
+cargo test -p telos-core --test outgoing_packs_completion
 ```
 
 ### Cycle 7 — GC stress
@@ -1101,35 +1101,35 @@ Add cadence tests first, then production state/predicate.
 Run ordinary:
 
 ```bash
-cargo test -p phalcom-core --test gc
-cargo test -p phalcom-core --test f2_pack_gc
-cargo test -p phalcom-core --test outgoing_packs
-cargo test -p phalcom-core --test outgoing_packs_completion
-cargo test -p phalcom-core --test lang rest_dispatch
+cargo test -p telos-core --test gc
+cargo test -p telos-core --test f2_pack_gc
+cargo test -p telos-core --test outgoing_packs
+cargo test -p telos-core --test outgoing_packs_completion
+cargo test -p telos-core --test lang rest_dispatch
 ```
 
 Run stress:
 
 ```bash
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test lang
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test f2_pack_gc
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test outgoing_packs
-PHALCOM_GC_STRESS=1 cargo test -p phalcom-core --test outgoing_packs_completion
+TELOS_GC_STRESS=1 cargo test -p telos-core --test lang
+TELOS_GC_STRESS=1 cargo test -p telos-core --test f2_pack_gc
+TELOS_GC_STRESS=1 cargo test -p telos-core --test outgoing_packs
+TELOS_GC_STRESS=1 cargo test -p telos-core --test outgoing_packs_completion
 ```
 
 Run cadence middle gear:
 
 ```bash
-PHALCOM_GC_STRESS=100 cargo test -p phalcom-core --test lang rest_dispatch
+TELOS_GC_STRESS=100 cargo test -p telos-core --test lang rest_dispatch
 ```
 
 ### Full verification
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-ast
-cargo test -p phalcom-core
-cargo clippy -p phalcom-ast -p phalcom-core --all-targets --all-features -- -D warnings
+cargo test -p telos-ast
+cargo test -p telos-core
+cargo clippy -p telos-ast -p telos-core --all-targets --all-features -- -D warnings
 ```
 
 Use the repository's actual CI clippy flags if they differ.
@@ -1142,7 +1142,7 @@ Do not make this a semantic blocker and do not claim a number without running it
 
 Existing harness:
 
-`phalcom-core/benches/vm_bench.rs`
+`telos-core/benches/vm_bench.rs`
 
 Relevant cases:
 
@@ -1152,8 +1152,8 @@ Relevant cases:
 Required measurement:
 
 ```bash
-cargo bench -p phalcom-core --bench vm_bench -- bare_send
-cargo bench -p phalcom-core --bench vm_bench -- rest_fallback_send
+cargo bench -p telos-core --bench vm_bench -- bare_send
+cargo bench -p telos-core --bench vm_bench -- rest_fallback_send
 ```
 
 For the “no unexplained static regression” row, compare `bare_send` against a recorded same-machine/toolchain/profile baseline. A direct `bare_send` versus `rest_fallback_send` ratio is not evidence for static regression because they measure different mechanisms.
@@ -1167,7 +1167,7 @@ If an unexplained regression appears, profile before adding a rest inline cache.
 Run:
 
 ```bash
-cargo test -p phalcom-core --test invariants floor_census_matches_installed_bindings
+cargo test -p telos-core --test invariants floor_census_matches_installed_bindings
 ```
 
 The floor census already recognizes native rest primitives by reading `rest_methods` in addition to `methods`. Task 1 must not add a new Method object or a new public selector; it only makes the ordinary dictionary contain the same existing Method handle.
@@ -1189,34 +1189,34 @@ Expected modifications:
 P3-rest-capture-and-pattern-dispatch.md
 docs/work/testing/10-gc-stress.md
 
-phalcom-ast/src/error.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/error.rs
+telos-ast/src/parser.rs
 
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/gc.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/heap/mod.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/gc.rs
 
-phalcom-core/tests/invariants.rs
-phalcom-core/tests/lang.rs                       # comments only if needed
+telos-core/tests/invariants.rs
+telos-core/tests/lang.rs                       # comments only if needed
 
-phalcom-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.ph
-phalcom-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.expected
-phalcom-core/tests/lang/rest/rest_super_boundary.ph
-phalcom-core/tests/lang/rest/rest_super_boundary.expected
+telos-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.telos
+telos-core/tests/lang/rest/rest_inherited_nonaccepting_fallback.expected
+telos-core/tests/lang/rest/rest_super_boundary.telos
+telos-core/tests/lang/rest/rest_super_boundary.expected
 
-phalcom-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.ph
-phalcom-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.expected
+telos-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.telos
+telos-core/tests/lang/collections/negative/boundedness_send_spread_unbounded_rejected.expected
 ```
 
 Expected deletions:
 
 ```text
-phalcom-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.ph
-phalcom-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.expected
-phalcom-core/src/heap/F.md
+telos-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.telos
+telos-core/tests/lang/collections/pending/boundedness_spread_unbounded_rejected.expected
+telos-core/src/heap/F.md
 ```
 
 The patch should not modify unrelated callable, Option, collection-literal, or type-system semantics.

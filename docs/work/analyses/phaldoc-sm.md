@@ -18,16 +18,16 @@ I would make suspension a method/callable semantic property, not a Phaldoc direc
 
 Conceptually:
 
-```phalcom
+```telos
 @suspends
 read(buffer) {
     ...
 }
 ```
 
-or eventually, if Phalcom develops a generalized effect system:
+or eventually, if Telos develops a generalized effect system:
 
-```phalcom
+```telos
 @effects(suspend)
 read(buffer) {
     ...
@@ -53,7 +53,7 @@ Why? Because “this call may suspend execution” affects far more than documen
 
 That makes this categorically different from:
 
-```phalcom
+```telos
 /// This operation may take some time.
 ```
 
@@ -77,7 +77,7 @@ I would not require users to manually annotate every transitive suspension point
 
 Suppose:
 
-```phalcom
+```telos
 foo() {
     bar()
 }
@@ -140,7 +140,7 @@ This one is more subtle.
 
 If a class overriding something like:
 
-```phalcom
+```telos
 __intercept__
 ```
 
@@ -156,7 +156,7 @@ Reflection may need to know it. Static reasoning may need to become conservative
 
 So it should not be:
 
-```phalcom
+```telos
 /// @intercepts
 class Proxy
 ```
@@ -165,7 +165,7 @@ Phaldoc cannot be the canonical source.
 
 But I would hesitate to require this:
 
-```phalcom
+```telos
 @intercepts
 class Proxy {
     __intercept__(...) { ... }
@@ -200,7 +200,7 @@ This follows the exact same rule you have already applied elsewhere:
 
 For example:
 
-```phalcom
+```telos
 class Proxy {
     __intercept__(message, receiver) {
         ...
@@ -251,7 +251,7 @@ That is a very strong architectural boundary.
 
 Consider suspension:
 
-```phalcom
+```telos
 @suspends
 /// Downloads the requested resource.
 ///
@@ -261,7 +261,7 @@ fetch(url: URL) -> Result<Response, Error>
 
 Although you'd actually place the doc first according to your attachment rules:
 
-```phalcom
+```telos
 /// Downloads the requested resource.
 ///
 /// Suspension may occur while waiting for network readiness.
@@ -281,7 +281,7 @@ Here:
 
 And interception:
 
-```phalcom
+```telos
 /// A forwarding proxy around `target`.
 ///
 /// Most unknown sends are forwarded to the wrapped object. Sends for
@@ -314,7 +314,7 @@ Doing so would introduce several problems.
 
 First, it would undermine your rule that Phaldoc diagnostics cannot affect program correctness. If:
 
-```phalcom
+```telos
 /// @suspends
 foo() {}
 ```
@@ -330,7 +330,7 @@ Phaldoc directives
 
 That becomes unpleasant almost immediately. Does this mean:
 
-```phalcom
+```telos
 @suspends
 /// @suspends
 foo()
@@ -342,7 +342,7 @@ Avoid the problem entirely.
 
 Third, it creates documentation drift:
 
-```phalcom
+```telos
 /// @intercepts
 class Proxy {
     // __intercept__ removed during refactoring
@@ -413,7 +413,7 @@ This is the opposite failure mode.
 
 You probably do not want this:
 
-```phalcom
+```telos
 @intercepts
 @customEquality
 @customHash
@@ -427,13 +427,13 @@ if all of those facts can be learned from the class's method/protocol implementa
 
 That becomes a semantic version of Java annotation soup.
 
-A good rule for Phalcom would be:
+A good rule for Telos would be:
 
 > Explicit semantic attributes should state information that cannot be obtained reliably from the declaration itself, or should impose/check a contract beyond what the declaration naturally says.
 
 So:
 
-```phalcom
+```telos
 @suspends
 ```
 
@@ -441,21 +441,21 @@ makes sense because the method body and arbitrary dynamic callees may not provid
 
 But:
 
-```phalcom
+```telos
 @intercepts
 ```
 
 usually does not, because:
 
-```phalcom
+```telos
 __intercept__
 ```
 
 is itself already the declaration of interception behavior.
 
-Similarly, if Phalcom eventually has:
+Similarly, if Telos eventually has:
 
-```phalcom
+```telos
 __iter__
 __hash__
 __equals__
@@ -464,7 +464,7 @@ __call__
 
 you generally should not also require:
 
-```phalcom
+```telos
 @iterable
 @hashable
 @equatable
@@ -479,7 +479,7 @@ This becomes useful for inheritance.
 
 Imagine:
 
-```phalcom
+```telos
 class Proxy {
     __intercept__(...) { ... }
 }
@@ -526,7 +526,7 @@ That is richer and more accurate than an `@intercepts` marker could ever be.
 
 The same applies to overrides:
 
-```phalcom
+```telos
 class TransparentProxy < Proxy {
     __intercept__(...) {
         super(...)
@@ -556,7 +556,7 @@ This is one reason it must be semantic metadata.
 
 Suppose:
 
-```phalcom
+```telos
 class Reader {
     read() {
         ...
@@ -566,7 +566,7 @@ class Reader {
 
 and:
 
-```phalcom
+```telos
 class NetworkReader < Reader {
     @suspends
     read() {
@@ -581,14 +581,14 @@ That is a real language-design question.
 
 If callers statically know only:
 
-```phalcom
+```telos
 reader: Reader
 reader.read()
 ```
 
 then allowing the subtype to introduce suspension potentially violates the caller's assumptions.
 
-So Phalcom may eventually need an effect-subtyping rule analogous to return/parameter compatibility:
+So Telos may eventually need an effect-subtyping rule analogous to return/parameter compatibility:
 
 ```text
 non-suspending implementation
@@ -606,7 +606,7 @@ non-suspending contract
 
 In other words:
 
-```phalcom
+```telos
 class Reader {
     @suspends
     read()
@@ -615,7 +615,7 @@ class Reader {
 
 could permit both implementations:
 
-```phalcom
+```telos
 class MemoryReader < Reader {
     read() { ... }               // stronger guarantee: never suspends
 }
@@ -636,7 +636,7 @@ Given the concurrency work we've been doing, I would avoid prematurely making `@
 
 You may initially expose:
 
-```phalcom
+```telos
 @suspends
 ```
 
@@ -663,7 +663,7 @@ nondeterminism
 
 can share an effect architecture without forcing the surface syntax to become:
 
-```phalcom
+```telos
 @effects(...)
 ```
 
@@ -673,7 +673,7 @@ The public syntax and semantic representation do not need to be identical.
 
 For example:
 
-```phalcom
+```telos
 @suspends
 foo()
 ```
@@ -748,7 +748,7 @@ The first line is generated machine metadata.
 
 The explanatory paragraph might come from ordinary Phaldoc:
 
-```phalcom
+```telos
 /// Reads data into `buffer`.
 ///
 /// May suspend while waiting for the stream to become readable.
@@ -758,7 +758,7 @@ read(buffer: Buffer) -> Result<Int, IOError>
 
 You do not necessarily even need a “Suspension” section unless the author adds one:
 
-```phalcom
+```telos
 /// ## Suspension
 ///
 /// The current fiber is parked until the descriptor becomes readable.
@@ -781,7 +781,7 @@ can be generated from semantic information.
 
 Phaldoc can explain the policy:
 
-```phalcom
+```telos
 /// ## Message interception
 ///
 /// Unknown application messages are forwarded to `target`; reflection
@@ -885,4 +885,4 @@ source declaration
 
 I think this also exposes one useful improvement to the proposal itself: replace the narrower doctrine “Effects do not belong in Phaldoc” with the more general rule **“Machine-actionable behavioral semantics do not belong in Phaldoc.”**
 
-That gives you a durable answer not just for `suspends` and interception, but for the next twenty similar questions that will inevitably appear as Phalcom gains concurrency, typing, metaprogramming, contracts, and deeper runtime hooks.
+That gives you a durable answer not just for `suspends` and interception, but for the next twenty similar questions that will inevitably appear as Telos gains concurrency, typing, metaprogramming, contracts, and deeper runtime hooks.

@@ -25,7 +25,7 @@ new(...)` has **no** user-visible bare
   across all instances (not per-instance).
 - **Unassigned slot → `None`** for both instance and static slots.
 
-```phalcom
+```telos
 class Counter {
   static _count = 0
   @constructor
@@ -101,6 +101,6 @@ new()` installs under the
 ## Sources
 - Forge: `U7-plan.md` (folded into this spec; see git history), [STATE.md](../../archive/phase2/u0-state.md) "U7 — LANDED".
 - Commits `b619448`, `f38e591`, `561f7e2`.
-- Code: `phalcom-core/src/{instance,class,compiler/lib,bytecode,vm}.rs`,
-  `phalcom-core/src/primitive/{object,class,nil}.rs`, `phalcom-core/bin/phalcom/disasm.rs`,
-  `phalcom-ast/src/{token,lexer,ast,parser}.rs`.
+- Code: `telos-core/src/{instance,class,compiler/lib,bytecode,vm}.rs`,
+  `telos-core/src/primitive/{object,class,nil}.rs`, `telos-core/bin/telos/disasm.rs`,
+  `telos-ast/src/{token,lexer,ast,parser}.rs`.

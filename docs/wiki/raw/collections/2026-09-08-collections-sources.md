@@ -5,7 +5,7 @@
 > This immutable snapshot preserves the source excerpts used by the compiled concept articles. Program metadata is lifecycle evidence, not proof that proposed work is implemented.
 
 --- docs/spec/collections-next/collections-core-semantics-spec.md ---
-# Phalcom Collections Core Semantics Specification
+# Telos Collections Core Semantics Specification
 
 **Status:** Ratified language design specification
 **Scope:** Core collection access and mutation semantics shared across built-in collections; strict and safe lookup; subscript getter/setter behavior; subscript assignment expression value; negative indexing; insertion positions; slicing; List slice assignment; eager collection transformations; standard transformation/query vocabulary; `fold`/`reduce`; mutation result conventions; sorting; grouping; partitioning; Map entry/value conventions; conversion rules already ratified.
@@ -15,7 +15,7 @@
 
 ## 1. Purpose
 
-This specification defines the core semantic behavior expected of Phalcom's built-in collection operations.
+This specification defines the core semantic behavior expected of Telos's built-in collection operations.
 
 The design emphasizes:
 
@@ -75,7 +75,7 @@ A **lazy iterator transformation** is applied to an iterator/pipeline and produc
 
 ## 3. Native Result-Type Conventions
 
-Collection APIs use Phalcom's native semantic result types.
+Collection APIs use Telos's native semantic result types.
 
 The general rule is:
 
@@ -102,7 +102,7 @@ comparison result
     → Ordering
 
 --- docs/spec/collections-next/product-normalization-and-unit-spec.md ---
-# Phalcom Product Normalization and Unit Specification
+# Telos Product Normalization and Unit Specification
 
 **Status:** Ratified language design specification
 **Scope:** `Unit`, the zero-arity product, normalization of empty Tuple and closed empty Record forms, compile-time and runtime canonicalization, interaction with variadic capture/expansion, runtime representation, and distinctions from empty collection canonicalization.
@@ -112,7 +112,7 @@ comparison result
 
 ## 1. Purpose
 
-Phalcom follows the mathematical and type-theoretic interpretation of `Unit` as the canonical zero-arity product.
+Telos follows the mathematical and type-theoretic interpretation of `Unit` as the canonical zero-arity product.
 
 Tuple and Record are both structural product families:
 
@@ -130,7 +130,7 @@ For positive arity, these product families are semantically distinct.
 
 At arity zero, there are no coordinates on which positionality, labels, or order can differ. The two empty structural product constructions therefore normalize to the same canonical type and value:
 
-```phalcom
+```telos
 ()
 #{}
 ```
@@ -153,7 +153,7 @@ The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** ar
 
 A **product** is a structural value formed from zero or more component coordinates.
 
-Tuple and Record are Phalcom's two structural product families.
+Tuple and Record are Telos's two structural product families.
 
 ### 2.2 Zero-arity product
 
@@ -163,11 +163,11 @@ It has exactly one possible value.
 
 ### 2.3 Unit
 
-`Unit` is Phalcom's canonical zero-arity product type.
+`Unit` is Telos's canonical zero-arity product type.
 
 Its unique value is written:
 
-```phalcom
+```telos
 ()
 ```
 
@@ -199,7 +199,7 @@ A zero-explicit-field open row does not imply zero actual fields and therefore d
 
 
 --- docs/spec/collections-next/ranges-iteration-and-eagerness-spec.md ---
-# Phalcom Ranges, Iteration, and Eagerness Specification
+# Telos Ranges, Iteration, and Eagerness Specification
 
 **Status:** Ratified language design specification
 **Scope:** Range syntax and precedence, inclusive/exclusive bounds, one-sided ranges, Range versus Progression, slice-bound use, eager concrete collection operations, lazy iterator pipelines, eager exhaustors, source boundedness classification, compile-time rejection of provably unbounded eager consumption, and boundedness propagation principles already ratified.
@@ -257,7 +257,7 @@ An **unbounded Range** lacks a terminating bound in the iteration direction.
 
 Example:
 
-```phalcom
+```telos
 0..
 ```
 
@@ -275,7 +275,7 @@ An **eager exhaustor** must consume its source until exhaustion before it can co
 
 Examples include:
 
-```phalcom
+```telos
 iterator.toList
 foo(*iterator)
 ```
@@ -296,7 +296,7 @@ An **unknown-boundedness source** is one for which finite termination cannot be 
 
 
 --- docs/spec/collections-next/argument-packs-and-expansion-spec.md ---
-# Phalcom Argument Packs and Expansion Specification
+# Telos Argument Packs and Expansion Specification
 
 **Status:** Ratified language design specification
 **Scope:** Argument-pack construction, selector derivation context, positional and labeled lanes, expansion operators, variadic capture, forwarding, and eager expansion constraints.
@@ -306,9 +306,9 @@ An **unknown-boundedness source** is one for which finite termination cannot be 
 
 ## 1. Purpose
 
-This specification defines how Phalcom represents arguments before dispatch and how argument-like structure is expanded, captured, forwarded, and composed.
+This specification defines how Telos represents arguments before dispatch and how argument-like structure is expanded, captured, forwarded, and composed.
 
-Phalcom dispatch is selector-based rather than type-based. Consequently, argument-pack construction is a semantic phase that occurs before method lookup. In particular, the ordered sequence of labeled arguments participates in selector identity.
+Telos dispatch is selector-based rather than type-based. Consequently, argument-pack construction is a semantic phase that occurs before method lookup. In particular, the ordered sequence of labeled arguments participates in selector identity.
 
 The design separates:
 
@@ -390,7 +390,7 @@ A source may be classified statically as:
 
 ## 3. Dispatch Context
 
-Phalcom dispatch is purely selector-based.
+Telos dispatch is purely selector-based.
 
 --- docs/implementation/COLL001-product-model/PROGRAM.md ---
 ---

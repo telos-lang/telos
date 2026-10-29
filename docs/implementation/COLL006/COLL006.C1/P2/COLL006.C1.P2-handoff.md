@@ -35,13 +35,13 @@ verification: FOCUSED_TESTED
 
 | Concern | Established Interface |
 |---|---|
-| AST bracket literal | `phalcom_ast::ast::Expr::BracketLiteral(Box<BracketLiteralExpr>)` |
+| AST bracket literal | `telos_ast::ast::Expr::BracketLiteral(Box<BracketLiteralExpr>)` |
 | AST literal head | `BracketLiteralHeadSyntax { arguments, range }` |
-| Canonical Universe Key | `phalcom_native_meta::UniverseKey::Array` |
+| Canonical Universe Key | `telos_native_meta::UniverseKey::Array` |
 | Runtime Class | `CoreClasses.array_class` |
-| Heap Object Variant | `phalcom_core::heap::Object::Array(ArrayObject)` |
-| Array Storage | `phalcom_core::heap::ArrayObject` (`elements: Box<[Value]>`, `frozen: bool`) |
-| Private Spread Builder | `phalcom_core::heap::ArrayLiteralBuilderObject` |
+| Heap Object Variant | `telos_core::heap::Object::Array(ArrayObject)` |
+| Array Storage | `telos_core::heap::ArrayObject` (`elements: Box<[Value]>`, `frozen: bool`) |
+| Private Spread Builder | `telos_core::heap::ArrayLiteralBuilderObject` |
 | Direct Array Bytecode | `Bytecode::BuildArray(u16)` |
 | Builder Bytecodes | `BeginArrayLiteral`, `ArrayLiteralAppend`, `FinishArrayLiteral`, `ArrayTryExpandTuplePositionals` |
 | Semantic Family | `SequenceLiteralFamily::Array` in `SequenceLiteralResolution` |
@@ -63,7 +63,7 @@ verification: FOCUSED_TESTED
 
 - For P3 implementer:
   - Add canonical `Vector<T, N>` Universe declaration and `UniverseKey::Vector`.
-  - Add `VectorObject` in `phalcom-core/src/heap`.
+  - Add `VectorObject` in `telos-core/src/heap`.
   - In `synthesize_bracket_literal`, activate `<T, N>[...]` and contextual `Vector<T, N>` selection.
   - Implement static cardinality verification for Vector literals.
   - Add direct `BuildVector(u16)` lowering and runtime execution.

@@ -9,7 +9,7 @@ status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
 title: "Intrinsic Structural Surface, Universe Migration, Tooling, Certification, and C3 Closure"
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 60a27f79d69aa3e79c22e3d19df221466c7db920
 prepared: 2026-09-22
@@ -51,7 +51,7 @@ P3 has four distinct responsibilities that must be executed in dependency order:
 
 The accepted P3 endpoint includes source-visible declarations equivalent to:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -64,7 +64,7 @@ intrinsic data Record<R: RecordRow>
 
 and structural members equivalent to:
 
-```phalcom
+```telos
 impl Tuple<***Es> {
     intrinsic type Entries: TupleEntries
     intrinsic type Positionals: TypePack
@@ -231,7 +231,7 @@ and verification gates.
 The live repository inspected for this analysis is:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   60a27f79d69aa3e79c22e3d19df221466c7db920
 subject:    feat(semantic): type data foundation
@@ -425,7 +425,7 @@ authorities.
 
 P3 must expose source declarations equivalent to:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -455,7 +455,7 @@ The final mapping must be exactly one-to-one.
 
 After P3:
 
-```phalcom
+```telos
 P: TypePack
 L: LabeledTypePack
 E: TupleEntries
@@ -581,7 +581,7 @@ not runtime value classes.
 
 The accepted P3 examples use bodiless forms:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -627,7 +627,7 @@ intrinsic type data ...
 
 Ordinary user:
 
-```phalcom
+```telos
 type data Shape
 ```
 
@@ -639,7 +639,7 @@ Every declaration-only intrinsic must resolve to one registered compiler authori
 
 Unknown/unregistered:
 
-```phalcom
+```telos
 intrinsic type data UserMystery
 ```
 
@@ -656,7 +656,7 @@ No “opaque unknown kind” fallback.
 
 P3 must expose declarations equivalent to:
 
-```phalcom
+```telos
 intrinsic data Unit()
 intrinsic data Tuple<***Es>
 intrinsic data Record<R: RecordRow>
@@ -679,7 +679,7 @@ empty tuple type == canonical Unit type
 
 P3 must bind:
 
-```phalcom
+```telos
 intrinsic data Unit()
 ```
 
@@ -709,7 +709,7 @@ new DataObject runtime representation for Unit
 
 The required declaration:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 ```
 
@@ -777,7 +777,7 @@ No generic DataObject migration.
 
 The required declaration:
 
-```phalcom
+```telos
 intrinsic data Record<R: RecordRow>
 ```
 
@@ -822,19 +822,19 @@ P3 should therefore migrate behavior to `impl` blocks around the intrinsic data 
 
 Conceptually:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 
 impl Tuple<***Es> {
     // intrinsic type members
     // native runtime operations
-    // Phalcom methods
+    // Telos methods
 }
 ```
 
 and:
 
-```phalcom
+```telos
 intrinsic data Record<R: RecordRow>
 
 impl Record<R> {
@@ -846,7 +846,7 @@ Exact generic target syntax must follow completed P2 semantics.
 
 Unit may similarly move behavior into:
 
-```phalcom
+```telos
 impl Unit { ... }
 ```
 
@@ -1002,7 +1002,7 @@ represents the term.
 
 P3 must add a canonical intrinsic member equivalent to:
 
-```phalcom
+```telos
 intrinsic type Entries: TupleEntries
 ```
 
@@ -1061,7 +1061,7 @@ where `T` is a subject that supports the relevant projection.
 
 Test concrete structural Tuple types:
 
-```phalcom
+```telos
 (Int, String, name: Symbol)
 ```
 
@@ -1172,13 +1172,13 @@ Ordering
 
 from legacy:
 
-```phalcom
+```telos
 native enum ...
 ```
 
 to canonical:
 
-```phalcom
+```telos
 native data ...
 ```
 
@@ -1229,9 +1229,9 @@ Source semantic unification is above runtime representation.
 
 ---
 
-## 23. Migrate all active repository-owned Phalcom `enum` source
+## 23. Migrate all active repository-owned Telos `enum` source
 
-The current pre-P3 repository contains at least 22 `.ph` files with `enum` source
+The current pre-P3 repository contains at least 22 `.telos` files with `enum` source
 occurrences, including Universe, examples, and test fixtures.
 
 P3 must perform a fresh completed-P2 census.
@@ -1239,10 +1239,10 @@ P3 must perform a fresh completed-P2 census.
 Required migration scope:
 
 ```text
-canonical Universe .ph source
+canonical Universe .telos source
 active examples
 active benchmarks where they are source compatibility fixtures
-test fixture .ph files
+test fixture .telos files
 golden editor examples
 generated/embedded source fixtures owned by the repository
 ```
@@ -1271,7 +1271,7 @@ Use syntax-aware/source-file census.
 
 The accepted C3 decision is:
 
-> `enum` is removed as a canonical Phalcom declaration form. Closed runtime sums use
+> `enum` is removed as a canonical Telos declaration form. Closed runtime sums use
 > `data`.
 
 Therefore final P3 must not keep:
@@ -1811,8 +1811,8 @@ No compatibility warning is sufficient if `enum` remains accepted after final cl
 P3 must update:
 
 ```text
-phalcom-lsp semantic token classifier
-tools/vsphalcom TextMate grammar
+telos-lsp semantic token classifier
+tools/vstelos TextMate grammar
 IDE golden examples
 ```
 
@@ -1957,7 +1957,7 @@ G and H are not global text-replacement targets.
 Before removing enum compatibility, P3 must prove:
 
 ```text
-no active repository-owned .ph source requires enum declaration syntax
+no active repository-owned .telos source requires enum declaration syntax
 ```
 
 Exceptions may include a deliberately named negative fixture testing that `enum`
@@ -2365,16 +2365,16 @@ not as an LSP-only ID.
 Final removal likely affects:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/error.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/error.rs
 
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 `enum_syntax.rs` may be converted into a removal/negative suite rather than deleted
@@ -2387,16 +2387,16 @@ without replacement.
 Likely:
 
 ```text
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/source_index/**
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/declarations.rs
 
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/backend.rs
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/backend.rs
+tools/vstelos/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 
@@ -2492,7 +2492,7 @@ Migration to `data` must not regress any of these.
 
 Re-run representative P2 examples:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -2524,7 +2524,7 @@ symbolic preservation
 
 Required:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -2674,11 +2674,11 @@ This does **not** imply release certification.
 The final P3 plan should include at least:
 
 ```text
-phalcom-ast full crate tests
+telos-ast full crate tests
 
-phalcom-type-meta full crate tests
+telos-type-meta full crate tests
 
-phalcom-semantic:
+telos-semantic:
     C3 algebraic/data suites
     type-model/type-member/static application suites
     inference/substitution
@@ -2687,7 +2687,7 @@ phalcom-semantic:
     source index
     incremental
 
-phalcom-core:
+telos-core:
     Universe source/native census
     algebraic-data runtime suites
     native ADT runtime
@@ -2695,7 +2695,7 @@ phalcom-core:
     Tuple/Record/Unit behavior
     relevant language corpus
 
-phalcom-lsp:
+telos-lsp:
     full crate tests plus C3-specific requests
 
 VS Code extension:
@@ -3359,7 +3359,7 @@ C3 closes only if all are true.
 [ ] Result migrated
 [ ] Ordering migrated
 [ ] all active Universe enums migrated
-[ ] active first-party .ph corpus migrated
+[ ] active first-party .telos corpus migrated
 [ ] exact-case/GADT semantics unchanged
 ```
 

@@ -12,7 +12,7 @@ follows: STDL002.C1
 supersedes: null
 prepared: 2026-09-17
 updated: 2026-09-19
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_baseline_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 latest_planning_baseline_observed: 206e0ab91129e189782c4028de5a40379bcc033c
 ---
@@ -21,7 +21,7 @@ latest_planning_baseline_observed: 206e0ab91129e189782c4028de5a40379bcc033c
 
 ## 0. Checkpoint role
 
-`STDL002.C2` upgrades the already-shipped monotonic `time` foundation into Phalcom's complete foundational temporal library.
+`STDL002.C2` upgrades the already-shipped monotonic `time` foundation into Telos's complete foundational temporal library.
 
 `STDL002.C1` remains historically true and complete: it delivered the first monotonic `Clock`, `Instant`, and `Duration` surface and verified that slice. C2 does not rewrite C1's completion record. C2 is a successor checkpoint that intentionally modernizes parts of the C1 public and implementation surface while adding the remaining temporal domains.
 
@@ -46,7 +46,7 @@ This checkpoint record is the durable lifecycle authority for C2. It owns plan s
 
 Two approved cross-plan amendments are already durable C2 authority:
 
-1. LANG006 supersedes the older primitive-as-implementation-kind model. Declaration implementation kind is `Phalcom`, `Native`, or `Foreign`; `@primitive` and `@intrinsic` are independent, non-operative metadata.
+1. LANG006 supersedes the older primitive-as-implementation-kind model. Declaration implementation kind is `Telos`, `Native`, or `Foreign`; `@primitive` and `@intrinsic` are independent, non-operative metadata.
 2. Existing `time.md` material is stale and excluded. Authoritative time-specification work is `USER-DEFERRED` and is not a C2 completion requirement unless a later explicit user decision re-enables it.
 
 ## 1. Repository grounding
@@ -54,7 +54,7 @@ Two approved cross-plan amendments are already durable C2 authority:
 Initial checkpoint preparation used:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 revision message: feat(lang005): continue P5 iterator surface
@@ -77,10 +77,10 @@ Durable planning facts now established:
 4. The P1 plan owns migration from C1's legacy time implementation conventions plus the absolute/civil/fixed-offset foundation.
 5. The P2 plan owns timezone database lifetime/snapshot semantics, timezone/zoned behavior, canonical text, testing clocks, and final integration/certification.
 6. P2 may not execute production work beyond its takeover task until a completed P1 walkthrough/handoff exists and is consumed.
-7. LANG006 is the current authority for implementation kind and visibility mechanics: `Phalcom` / `Native` / `Foreign`, lexical identity-based visibility, and metadata-only `@primitive` / `@intrinsic`.
+7. LANG006 is the current authority for implementation kind and visibility mechanics: `Telos` / `Native` / `Foreign`, lexical identity-based visibility, and metadata-only `@primitive` / `@intrinsic`.
 8. Older C2/P1 wording that described `primitive` as a declaration implementation kind is superseded by the approved C2 amendment in §23.
 9. Existing `../../../__unstructured__/spec/current/stdlib/time.md`, `docs/implementation/time.md`, and other prior `time.md` material are stale, excluded from semantic authority, and must not be read, edited, rehabilitated, or used as a completion gate during P1/P2 unless explicitly re-enabled later.
-10. The public implementation must remain ordinary Phalcom first; Rust/provider code is restricted to explicit Native boundaries and host facts.
+10. The public implementation must remain ordinary Telos first; Rust/provider code is restricted to explicit Native boundaries and host facts.
 
 > Re-read named live source paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition. Do not use stale time specifications to fill design gaps.
 
@@ -105,10 +105,10 @@ deterministic clock test support
 while preserving all of the following architectural conditions:
 
 ```text
-ordinary Phalcom source owns ordinary temporal semantics
+ordinary Telos source owns ordinary temporal semantics
 
 ImplementationKind is one of:
-    Phalcom
+    Telos
     Native
     Foreign
 
@@ -148,7 +148,7 @@ C2 acceptance is a checkpoint gate, not merely the fact that P1/P2 source exists
 
 Multiple imported/exported names use tuple-shaped grouping:
 
-```phalcom
+```telos
 from time import (
   Date,
   DateTime,
@@ -199,7 +199,7 @@ Legacy C1 spellings may exist at takeover and are migration inputs, not target a
 
 ### 3.4 `@intrinsic` and `@primitive`
 
-Phalcom has built-in:
+Telos has built-in:
 
 ```text
 @intrinsic
@@ -231,11 +231,11 @@ C2 must not use either attribute as a substitute for a declaration implementatio
 LANG006 is the current authority. C2 consumes the normalized declaration implementation-kind model:
 
 ```text
-Phalcom
-    implementation body is ordinary Phalcom source
+Telos
+    implementation body is ordinary Telos source
 
 Native
-    implementation body is supplied by Phalcom's native implementation provider
+    implementation body is supplied by Telos's native implementation provider
     (typically Rust in the current implementation)
 
 Foreign
@@ -256,7 +256,7 @@ Therefore the expected C2 combinations are:
 
 ```text
 ordinary derivable temporal behavior
-    ImplementationKind::Phalcom
+    ImplementationKind::Telos
 
 host monotonic observation
 host wall-clock observation
@@ -330,17 +330,17 @@ Temporal discovery belongs to `time`, temporal classes, and exported capability 
 
 Target everyday forms:
 
-```phalcom
+```telos
 from time import clock
 
 const start = clock.now
 ```
 
-```phalcom
+```telos
 const createdAt = Timestamp.now
 ```
 
-```phalcom
+```telos
 from time import Date, TimeZone
 
 const today = Date.today
@@ -487,7 +487,7 @@ The timezone backend can normally remain non-exported and package-visible/module
 
 ---
 
-## 8. Phalcom/Native/primitive-metadata boundary
+## 8. Telos/Native/primitive-metadata boundary
 
 ### 8.1 Irreducible host observations
 
@@ -527,7 +527,7 @@ canonical-name/database-adapter operations where required
 
 These operations are substantial and external-data-backed but are conceptually library implementation. Using Rust/Jiff is an engineering/backend choice, not an irreducibility claim.
 
-P2 must place them behind a Phalcom-owned adapter with lazy initialization, stable snapshot/generation semantics, cached named-zone handles, bounded backend conversion, and GC-safe lifetime ownership. Public APIs must not expose backend Rust/Jiff types.
+P2 must place them behind a Telos-owned adapter with lazy initialization, stable snapshot/generation semantics, cached named-zone handles, bounded backend conversion, and GC-safe lifetime ownership. Public APIs must not expose backend Rust/Jiff types.
 
 ### 8.3 Foreign boundary
 
@@ -560,38 +560,38 @@ If source-level implementation exposes a language defect, fix or escalate the ow
 The intended package decomposition is:
 
 ```text
-phalcom-core/core/universe/src/time/
+telos-core/core/universe/src/time/
 │
-├── package.ph
-├── duration.ph
-├── clock.ph
-├── timestamp.ph
+├── .telos
+├── duration.telos
+├── clock.telos
+├── timestamp.telos
 │
 ├── calendar/
-│   ├── package.ph
-│   ├── month.ph
-│   ├── period.ph
-│   ├── date.ph
-│   ├── time.ph
-│   ├── datetime.ph
-│   └── partial.ph
+│   ├── .telos
+│   ├── month.telos
+│   ├── period.telos
+│   ├── date.telos
+│   ├── time.telos
+│   ├── datetime.telos
+│   └── partial.telos
 │
 ├── zone/
-│   ├── package.ph
-│   ├── offset.ph
-│   ├── backend.ph
-│   ├── timezone.ph
-│   ├── resolution.ph
-│   └── zoned.ph
+│   ├── .telos
+│   ├── offset.telos
+│   ├── backend.telos
+│   ├── timezone.telos
+│   ├── resolution.telos
+│   └── zoned.telos
 │
 ├── text/
-│   ├── package.ph
-│   ├── iso8601.ph
-│   └── parsing.ph
+│   ├── .telos
+│   ├── iso8601.telos
+│   └── parsing.telos
 │
 └── testing/
-    ├── package.ph
-    └── clocks.ph
+    ├── .telos
+    └── clocks.telos
 ```
 
 Mechanical decomposition may adapt to the live tree, but ownership/dependency direction must remain equivalent.
@@ -710,7 +710,7 @@ Required scope:
 
 ```text
 timezone database adapter
-freshly verified mature Rust backend behind Phalcom-owned Native API
+freshly verified mature Rust backend behind Telos-owned Native API
 lazy database initialization
 stable coherent VM/process database snapshot/generation
 cached named-zone handles
@@ -787,11 +787,11 @@ Each distinct `Clock` object defines a distinct `Instant` domain. Cross-domain e
 
 ### `INV-06` — ordinary source semantics dominate
 
-All derivable calendar/arithmetic/policy/text semantics remain Phalcom source unless a later measured and approved optimization changes implementation without changing semantics.
+All derivable calendar/arithmetic/policy/text semantics remain Telos source unless a later measured and approved optimization changes implementation without changing semantics.
 
 ### `INV-07` — implementation kind follows LANG006
 
-C2 declarations use `ImplementationKind::Phalcom`, `ImplementationKind::Native`, or `ImplementationKind::Foreign`. `primitive` is not an implementation kind.
+C2 declarations use `ImplementationKind::Telos`, `ImplementationKind::Native`, or `ImplementationKind::Foreign`. `primitive` is not an implementation kind.
 
 ### `INV-08` — primitive metadata means irreducible classification, not linkage
 
@@ -837,11 +837,11 @@ No new temporal `Value` arm, object kind, temporal bytecode, or standard-library
 
 The selected P2 adapter provides one coherent VM/process timezone-database snapshot/generation. Existing `TimeZone` values do not silently change rule meaning mid-process.
 
-### `INV-19` — backend limits do not redefine Phalcom ranges
+### `INV-19` — backend limits do not redefine Telos ranges
 
 Finite backend timestamp/civil/offset ranges are interop constraints only. They do not narrow P1's canonical temporal semantics; backend conversion failure is explicit.
 
-### `INV-20` — parsing and formatting remain Phalcom-owned semantics
+### `INV-20` — parsing and formatting remain Telos-owned semantics
 
 The Rust timezone backend may supply timezone facts but does not define the accepted public grammar or canonical formatting contract.
 
@@ -929,7 +929,7 @@ Alias/canonical-name behavior is verify-first against the selected backend. Pref
 
 P2 must expose local civil ambiguity explicitly:
 
-```phalcom
+```telos
 enum LocalTimeResolution {
   Unique(value: ZonedDateTime)
 
@@ -947,7 +947,7 @@ enum LocalTimeResolution {
 
 and policy:
 
-```phalcom
+```telos
 enum LocalTimeDisambiguation {
   Reject
   Earlier
@@ -986,7 +986,7 @@ ZonedDateTime.advance(Period)
     Compatible
 ```
 
-The backend supplies factual mapping data. Phalcom source constructs `LocalTimeResolution` and applies disambiguation policy.
+The backend supplies factual mapping data. Telos source constructs `LocalTimeResolution` and applies disambiguation policy.
 
 ## 14. Text scope
 
@@ -1004,7 +1004,7 @@ custom strftime-style formatting language
 non-Gregorian calendars
 ```
 
-Parsing grammar is owned by Phalcom even if native timezone data is consulted for zoned validation. Do not delegate the public accepted grammar wholesale to the Rust backend.
+Parsing grammar is owned by Telos even if native timezone data is consulted for zoned validation. Do not delegate the public accepted grammar wholesale to the Rust backend.
 
 ---
 
@@ -1079,10 +1079,10 @@ C2 consumes the active language surface; it does not become the project that mig
 Expected C2 ownership includes the live equivalents of:
 
 ```text
-phalcom-core/core/universe/src/time/**
-phalcom-core/core/universe/src/package.ph
-phalcom-semantic/tests/semantic/capabilities/time.rs
-phalcom-core time/language-corpus tests
+telos-core/core/universe/src/time/**
+telos-core/core/universe/src/.telos
+telos-semantic/tests/semantic/capabilities/time.rs
+telos-core time/language-corpus tests
 Native provider/descriptor paths needed by time
 LANG006 metadata/provenance paths used by @primitive classification
 time-related reflection/core-surface contracts
@@ -1149,7 +1149,7 @@ In addition to repository-wide workflow triggers, C2 requires immediate consulta
 
 1. the new visibility model cannot express the required `Clock`/`Instant` construction relationship without a spelling convention or privilege bypass;
 2. `@intrinsic` or `@primitive` would need operative semantics to make C2 work;
-3. the live LANG006 `Phalcom` / `Native` / `Foreign` implementation-kind model materially differs from the accepted C2 reconciliation;
+3. the live LANG006 `Telos` / `Native` / `Foreign` implementation-kind model materially differs from the accepted C2 reconciliation;
 4. C2 would need to recreate a legacy spelling-based or special-attribute implementation-access mechanism to bridge an incomplete language transition;
 5. abstract-member obligations cannot support `Clock.now` / `WallClock.now` without a broader redesign;
 6. validated `data` values cannot enforce `Date`, `Time`, `UtcOffset`, or `MonthDay` invariants without changing the accepted `data` model;
@@ -1251,7 +1251,7 @@ Record meaningful C/D failures here rather than consuming C2 scope repairing unr
 
 ### `STDL002.C2.P1.A1-G3-BASELINE` — builtin catalog unrelated failure
 
-The focused `phalcom-modules --test builtin_catalog` run selected 9 tests and
+The focused `telos-modules --test builtin_catalog` run selected 9 tests and
 passed 8. `bcat_08_root_alias_does_not_create_synthetic_declaration` failed
 because the catalog fixture could not resolve the unrelated
 `universe.collections.iterator_laws` import. This is classification D: the
@@ -1274,12 +1274,12 @@ normal unqualified path. The time corpus exercises arithmetic/equality plus
 Focused evidence:
 
 ```text
-PASS  cargo test -p phalcom-core --test language-corpus corpus::time -- --exact
-PASS  cargo test -p phalcom-core --test language-corpus time_negative
-PASS  cargo test -p phalcom-semantic --test semantic capabilities::time
-PASS  cargo test -p phalcom-core --test core language::data_e2e::data_generic_applications_keep_exact_identity -- --exact
-PASS  cargo test -p phalcom-core --test core compiler_product_optimization::private_data_factory_has_representation_independent_optimization -- --exact
-PASS  cargo test -p phalcom-ast --test integration data_syntax::data_constructor_visibility
+PASS  cargo test -p telos-core --test language-corpus corpus::time -- --exact
+PASS  cargo test -p telos-core --test language-corpus time_negative
+PASS  cargo test -p telos-semantic --test semantic capabilities::time
+PASS  cargo test -p telos-core --test core language::data_e2e::data_generic_applications_keep_exact_identity -- --exact
+PASS  cargo test -p telos-core --test core compiler_product_optimization::private_data_factory_has_representation_independent_optimization -- --exact
+PASS  cargo test -p telos-ast --test integration data_syntax::data_constructor_visibility
 ```
 
 The direct child-module import used by the corpus is executable. The former
@@ -1308,11 +1308,11 @@ across different applications. The time fixture exercises this through
 Focused evidence:
 
 ```text
-PASS  cargo check -p phalcom-core
-PASS  cargo test -p phalcom-core --test language-corpus corpus::time -- --exact
-PASS  cargo test -p phalcom-core --test language-corpus corpus::time_negative
-PASS  cargo test -p phalcom-semantic --test semantic capabilities::time
-PASS  cargo test -p phalcom-core --test core native_surface_contracts::time_monotonic_ -- --nocapture
+PASS  cargo check -p telos-core
+PASS  cargo test -p telos-core --test language-corpus corpus::time -- --exact
+PASS  cargo test -p telos-core --test language-corpus corpus::time_negative
+PASS  cargo test -p telos-semantic --test semantic capabilities::time
+PASS  cargo test -p telos-core --test core native_surface_contracts::time_monotonic_ -- --nocapture
 PASS  cargo fmt --all -- --check
 PASS  git diff --check
 ```
@@ -1350,7 +1350,7 @@ Approved by the later LANG006 authority consumed during P2 planning.
 
 ```text
 ImplementationKind
-    Phalcom
+    Telos
     Native
     Foreign
 
@@ -1470,7 +1470,7 @@ The current execution head supplies the previously missing general mechanism. P1
 data primary constructors may be restricted by ordinary visibility
 private/module/package/internal follow the canonical lexical-identity rules
 protected is rejected for non-inheritable data declarations
-ordinary impl/class-side factories validate inputs in Phalcom source
+ordinary impl/class-side factories validate inputs in Telos source
 the factory constructs the transparent data value through the restricted
 primary constructor after validation
 construction access is authorized before normal lowering on every lane
@@ -1533,7 +1533,7 @@ live language/runtime contracts without an architectural decision.
 
 ```text
 Observed:
-  phalcom-ast class members always call parse_member_body(); bodyless
+  telos-ast class members always call parse_member_body(); bodyless
   declaration members are admitted only through parse_behavior_member(...,
   allow_index_declaration = true) for trait contexts. ClassDef has no abstract
   marker or abstract-obligation surface.
@@ -1552,7 +1552,7 @@ Observed:
 
 Required P1 invariant:
   Clock is an abstract source capability with declaration-only now, source
-  implementations remain ordinary Phalcom, SystemClock owns the host primitive,
+  implementations remain ordinary Telos, SystemClock owns the host primitive,
   and System no longer owns temporal discovery or the monotonic read.
 
 Why local authority is insufficient:
@@ -1579,7 +1579,7 @@ abstract-class support.
 
 ### `C2-PREREQ-01` — source abstract-member closure is implemented
 
-The general compiler/runtime path now treats declaration-only Phalcom class
+The general compiler/runtime path now treats declaration-only Telos class
 members as abstract obligations. Class layouts retain side-qualified pending
 selectors, inherit obligations from the superclass, remove them when a concrete
 member overrides the same dispatch identity, and mark the runtime class
@@ -1589,10 +1589,10 @@ throwing bodies or executable method objects.
 Focused evidence:
 
 ```text
-PASS cargo test -p phalcom-core --test core language::abstract_classes::declaration_only_member_makes_class_abstract_and_concrete_override_executes -- --exact
-PASS cargo test -p phalcom-core --test core language::abstract_classes::abstract_class_construction_is_rejected -- --exact
-PASS cargo test -p phalcom-core --test core language::abstract_classes::subclass_with_unresolved_abstract_member_remains_abstract -- --exact
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+PASS cargo test -p telos-core --test core language::abstract_classes::declaration_only_member_makes_class_abstract_and_concrete_override_executes -- --exact
+PASS cargo test -p telos-core --test core language::abstract_classes::abstract_class_construction_is_rejected -- --exact
+PASS cargo test -p telos-core --test core language::abstract_classes::subclass_with_unresolved_abstract_member_remains_abstract -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 PASS cargo fmt --all -- --check
 PASS git diff --check
 ```
@@ -1613,7 +1613,7 @@ The host observation is the only wall-time primitive and is owned by
 `SystemWallClock`. It constructs the signed result with arbitrary-precision
 integers on both sides of the epoch and does not narrow through `i64` or
 `Float`. `Timestamp` arithmetic, comparison, equality, hashing, and factories
-remain ordinary Phalcom behavior. During the focused run, the shared data
+remain ordinary Telos behavior. During the focused run, the shared data
 runtime also exposed that every transparent data declaration had been sharing
 the primordial `Class` metaclass; T4 corrected that owning-layer defect by
 giving each data behavior its own metaclass, preserving independent class-side
@@ -1622,11 +1622,11 @@ factory tables for `Duration`, `Measurement`, and `Timestamp`.
 Focused evidence:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time -- --exact
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_surface_contracts::time_wall_ -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_surface_contracts::time_wall_ -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 PASS cargo fmt --all
 PASS git diff --check
 ```
@@ -1672,9 +1672,9 @@ for negative years.
 Focused evidence so far:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time -- --exact
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
 PASS cargo fmt --all -- --check
 PASS git diff --check
 ```
@@ -1717,7 +1717,7 @@ resolver-backed worklist used by project/package analysis; the exact graph
 regressions pass. Loading the newly reachable temporal sources exposed
 existing semantic diagnostics in their bodies, which remains separate from the
 module-closure gate; the source-level diagnostics were repaired at their
-owning Phalcom definitions.
+owning Telos definitions.
 
 The module-layer limitation is closed. Direct standalone `Period`, `Date`,
 `Time`, `DateTime`, `YearMonth`, and `MonthDay` imports now compile and execute
@@ -1739,7 +1739,7 @@ through overloaded conjunction; `DateTime.==` uses a typed conditional; and
 the live `Date.advance` overflow label/variable is internally consistent.
 Unsupported source spellings (`|>` and `!==`) were removed from the published
 source in favor of equivalent live-language forms. These changes retain
-ordinary Phalcom ownership and do not add a second temporal construction or
+ordinary Telos ownership and do not add a second temporal construction or
 identity authority.
 
 When the new `UtcOffset` export caused the complete `universe.time` package
@@ -1766,8 +1766,8 @@ one source-level arithmetic authority.
 Focused evidence:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time -- --exact
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative -- --exact
 ```
 
 The direct Gregorian round-trip fixture also caught and corrected an inverse
@@ -1785,19 +1785,19 @@ than unsupported field syntax. No module/linker behavior was changed.
 Additional focused evidence:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --exact
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative -- --exact
 ```
 
 The amendment's G3 evidence is now complete:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time -- --exact --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --exact --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_universe_time_package_import_closure -- --exact --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --exact --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_universe_time_package_import_closure -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture
 ```
 
 The positive corpus now covers civil boundaries, epoch anchors, leap-year
@@ -1817,7 +1817,7 @@ The focused semantic regression proves that `Duration.seconds(_)` resolves
 from the baseline dispatch surface with its `Int` parameter contract and is
 present in the canonical callable signature table.
 
-The compiler-owned negative fixture `duration_fractional.ph` now rejects
+The compiler-owned negative fixture `duration_fractional.telos` now rejects
 `Duration.seconds(1.5)` with `type.call.argument_mismatch`; its expected output
 was updated from the stale source-name substring to that canonical diagnostic
 code.
@@ -1856,7 +1856,7 @@ ordinary-package closure:
 ```text
 lexical identity-based visibility
 grouped imports/exports
-LANG006 Phalcom/Native/Foreign implementation kinds
+LANG006 Telos/Native/Foreign implementation kinds
 non-operative @intrinsic/@primitive metadata
 bodyless abstract-member obligations
 validated transparent data construction (landed and focused-tested in T2)
@@ -1907,17 +1907,17 @@ facade.
 Focused evidence:
 
 ```text
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_runtime::time_p1_ -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_universe_time_package_import_closure -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_universe_time_package_exports_utc_offset -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::standalone_period_identity_is_canonical -- --nocapture
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::time_negative -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_runtime::time_p1_ -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_universe_time_package_import_closure -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_universe_time_package_exports_utc_offset -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::standalone_period_identity_is_canonical -- --nocapture
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+PASS RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules
 PASS cargo fmt --all -- --check
 PASS git diff --check
 ```

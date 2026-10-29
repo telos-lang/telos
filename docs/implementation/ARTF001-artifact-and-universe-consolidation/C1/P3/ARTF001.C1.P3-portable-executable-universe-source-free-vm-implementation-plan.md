@@ -79,7 +79,7 @@ P3 is therefore a **runtime portability, soundness, and source-free bootstrap pl
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/artifact-universe-consolidation
 revision: aad6a88db904de04059ee9027240ab168b136c5c
 relevant predecessor:
@@ -89,9 +89,9 @@ relevant predecessor:
 
 Repository facts verified during planning:
 
-1. `phalcom-compiler-artifact` already owns executable wire DTOs, `ExecutableImageV1`, executable compatibility identities, structural image validation, staging, `SectionKind::Executable`, and `PORTABLE_EXECUTABLE`.
+1. `telos-compiler-artifact` already owns executable wire DTOs, `ExecutableImageV1`, executable compatibility identities, structural image validation, staging, `SectionKind::Executable`, and `PORTABLE_EXECUTABLE`.
 2. Executable staging is explicitly non-authoritative: `StagedExecutableSectionV1` can encode a structurally valid image but is not an execution authorization token.
-3. `phalcom-core/src/artifact/validate.rs` already owns extensive executable validation groundwork: structural/operand checks, control-flow handling, stack analysis, non-local-return activation validation, native compatibility checks, and related proof code.
+3. `telos-core/src/artifact/validate.rs` already owns extensive executable validation groundwork: structural/operand checks, control-flow handling, stack analysis, non-local-return activation validation, native compatibility checks, and related proof code.
 4. The branch already contains a private `ValidatedExecutableImage` seam, but publication/materialization/runtime consumption are incomplete.
 5. Capture already compiles and captures every canonical module. `VM::run_universe_modules` executes only `canonical.bootstrap_order()`; when capture is active, non-eager modules are additionally compiled and captured without executing their initializers.
 6. The live compiler can place ordinary `Bytecode::Method` after behavior-class values produced by:
@@ -106,7 +106,7 @@ Repository facts verified during planning:
 11. `VM::new_native()` is not source-independent. `install_native_runtime` calls `builtin_materialize::initialize_canonical_universe`, which enumerates `UniverseSourceProvider`, loads interfaces, and obtains source IDs.
 12. `VM::initialize_single_module` already owns the canonical `Prepared → Initializing → Initialized|Failed` state machine and sticky failure semantics.
 13. `VM::run_compiled` compiles a missing module initializer from `source_text` only when its runtime `ModuleObject.closure` is absent. An artifact-backed canonical initializer can therefore avoid source fallback by attaching the persisted initializer before this branch is reached.
-14. `phalcom-core/src/modules/canonical_artifact.rs::finish_loaded_universe_telosc` still publishes `executable_reserved_p8: None`; full executable publication is not complete.
+14. `telos-core/src/modules/canonical_artifact.rs::finish_loaded_universe_telosc` still publishes `executable_reserved_p8: None`; full executable publication is not complete.
 15. The current compiler-only `build_universe_telosc` and writer intentionally produce/reject compiler-only capability. Preserve these APIs; add explicit full-artifact APIs rather than silently changing their contract.
 16. Source-declared class/data/enum behavior objects are execution-time objects. They must not be reconstructed as already-initialized build-VM heap snapshots.
 17. The branch checkpoint still records P2.R4 as incomplete and P3 as proposed. Do not infer lifecycle completion from code presence.
@@ -133,46 +133,46 @@ Normative/runtime behavior
 - any accepted decision/spec directly referenced by the live class/data/enum/native/module-init code being changed
 
 Executable wire / capture / validation
-- phalcom-compiler-artifact/src/executable/image.rs
-- phalcom-compiler-artifact/src/executable/prototype.rs
-- phalcom-compiler-artifact/src/executable/constant.rs
-- phalcom-compiler-artifact/src/executable/module.rs
-- phalcom-compiler-artifact/src/executable/semantic.rs
-- phalcom-compiler-artifact/src/executable/staging.rs
-- phalcom-compiler-artifact/src/container.rs
-- phalcom-compiler-artifact/src/header.rs
-- phalcom-compiler-artifact/src/section.rs
-- phalcom-core/src/artifact/capture.rs
-- phalcom-core/src/artifact/canonicalize.rs
-- phalcom-core/src/artifact/semantic.rs
-- phalcom-core/src/artifact/validate.rs
+- telos-compiler-artifact/src/executable/image.rs
+- telos-compiler-artifact/src/executable/prototype.rs
+- telos-compiler-artifact/src/executable/constant.rs
+- telos-compiler-artifact/src/executable/module.rs
+- telos-compiler-artifact/src/executable/semantic.rs
+- telos-compiler-artifact/src/executable/staging.rs
+- telos-compiler-artifact/src/container.rs
+- telos-compiler-artifact/src/header.rs
+- telos-compiler-artifact/src/section.rs
+- telos-core/src/artifact/capture.rs
+- telos-core/src/artifact/canonicalize.rs
+- telos-core/src/artifact/semantic.rs
+- telos-core/src/artifact/validate.rs
 
 Compiler / VM semantic authority for installation
-- phalcom-core/src/compiler/lib/class_decl.rs
-- phalcom-core/src/compiler/lib/enum_decl.rs
-- phalcom-core/src/compiler/lib/data_decl.rs
-- phalcom-core/src/compiler/lib/impl_decl.rs
-- phalcom-core/src/bytecode.rs
-- phalcom-core/src/vm/dispatch.rs
-- phalcom-core/src/modules/semantic_lowering.rs
-- phalcom-semantic/src/declarations.rs
+- telos-core/src/compiler/lib/class_decl.rs
+- telos-core/src/compiler/lib/enum_decl.rs
+- telos-core/src/compiler/lib/data_decl.rs
+- telos-core/src/compiler/lib/impl_decl.rs
+- telos-core/src/bytecode.rs
+- telos-core/src/vm/dispatch.rs
+- telos-core/src/modules/semantic_lowering.rs
+- telos-semantic/src/declarations.rs
 
 Container / module / runtime bootstrap
-- phalcom-core/src/modules/canonical_artifact.rs
-- phalcom-core/src/modules/canonical_universe.rs
-- phalcom-core/src/modules/builtin_materialize.rs
-- phalcom-core/src/modules/materialize.rs
-- phalcom-core/src/modules/initialize.rs
-- phalcom-core/src/modules/registry.rs
-- phalcom-core/src/interpret.rs
-- phalcom-core/src/native/install.rs
-- phalcom-core/src/vm/bootstrap.rs
+- telos-core/src/modules/canonical_artifact.rs
+- telos-core/src/modules/canonical_universe.rs
+- telos-core/src/modules/builtin_materialize.rs
+- telos-core/src/modules/materialize.rs
+- telos-core/src/modules/initialize.rs
+- telos-core/src/modules/registry.rs
+- telos-core/src/interpret.rs
+- telos-core/src/native/install.rs
+- telos-core/src/vm/bootstrap.rs
 
 Existing test conventions
-- phalcom-core/tests/artifact_allocation.rs
-- phalcom-core/tests/core/modules/canonical_artifact.rs
-- existing executable codec/validation tests in phalcom-compiler-artifact and phalcom-core
-- phalcom-core/tests/core compiler declaration-dispatch tests relevant to intrinsic runtime facades
+- telos-core/tests/artifact_allocation.rs
+- telos-core/tests/core/modules/canonical_artifact.rs
+- existing executable codec/validation tests in telos-compiler-artifact and telos-core
+- telos-core/tests/core compiler declaration-dispatch tests relevant to intrinsic runtime facades
 ```
 
 Avoid broad exploration unless one of these reads exposes a missing owner or an architectural premise becomes false.
@@ -187,7 +187,7 @@ P3 depends on these already-established behaviors:
 
 1. **Bytecode semantics are normative.** Stack effects, control-flow behavior, local/scratch semantics, method installation behavior, enum/data allocation behavior, non-local-return semantics, and malformed-bytecode rejection follow the VM bytecode specification and live VM semantics.
 2. **P2 semantic/compiler identity is canonical.** Stable project/module/declaration/callable/variant identity and imported canonical semantic/query products come from the P2 image; executable validation consumes this authority and does not recreate it.
-3. **Wire DTOs are transport, not semantic authority.** `phalcom-compiler-artifact` executable structures are portable representations. They do not become trusted runtime facts merely because they decode.
+3. **Wire DTOs are transport, not semantic authority.** `telos-compiler-artifact` executable structures are portable representations. They do not become trusted runtime facts merely because they decode.
 4. **One canonical Universe project identity exists.** Artifact-backed Universe modules retain canonical Universe identity; no ordinary external-project reinterpretation is allowed.
 5. **Runtime module initialization semantics already exist.** `ModuleState` and `initialize_single_module` own once-only initialization, re-entry rejection, dependency failure propagation, and sticky failure behavior.
 6. **Source declarations allocate runtime behavior objects at execution when the bytecode says they do.** P3 cannot turn execution recipes into heap snapshots.
@@ -219,22 +219,22 @@ P3 does **not** authorize:
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Canonical compiler product | `CanonicalUniverseProgram` in `modules/canonical_universe.rs` | `phalcom-core` | One immutable source-built canonical product supplies compiler image and runtime capture inputs. |
+| Canonical compiler product | `CanonicalUniverseProgram` in `modules/canonical_universe.rs` | `telos-core` | One immutable source-built canonical product supplies compiler image and runtime capture inputs. |
 | Compiler artifact builder | `build_universe_telosc` | `modules/canonical_artifact.rs` | Remains compiler-only. |
 | Compiler artifact loader | `load_universe_telosc*` | `modules/canonical_artifact.rs` | P2 validation/publication remains authoritative. |
-| Loaded compiler image | `LoadedUniverseArtifact` | `phalcom-core` | Immutable shared artifact authority; executable field is not yet real. |
-| Executable DTO | `ExecutableImageV1` | `phalcom-compiler-artifact` | Structural portable data only. |
-| Executable structural validation | `ExecutableImageV1::validate_structure` | `phalcom-compiler-artifact` | Bounds/references/wire shape, not runtime authorization. |
-| Executable staging | `StagedExecutableSectionV1` | `phalcom-compiler-artifact` | Explicitly non-authoritative. |
-| Core executable validator | `phalcom-core/src/artifact/validate.rs` | `phalcom-core` | Owns cross-section/runtime proof. |
-| Validated executable authority | `ValidatedExecutableImage` | `phalcom-core` | Must remain privately constructible only after full proof. |
-| Executable capture | `ExecutableImageCapture` / canonical capture path | `phalcom-core` | Produces recipes from disposable source-built VM. |
-| Semantic executable projection | `artifact/semantic.rs` | `phalcom-core` | Runtime → portable side-table projection. |
-| Native runtime descriptors | `native/install.rs`, descriptor registry | `phalcom-core` | Sole primitive implementation authority. |
-| Native module materializer | `modules/builtin_materialize.rs` | `phalcom-core` | Currently source-provider-backed; must be authority-factored. |
-| Module state machine | `ModuleState`, `initialize_single_module` | `phalcom-core` | Reuse; do not duplicate. |
-| User program runtime | `VM::run_compiled` | `phalcom-core` | User source compilation remains ordinary; canonical Universe source fallback must be bypassed under artifact authority. |
-| VM kernel | `VM::new_kernel` | `phalcom-core` | Correct source-free start point. |
+| Loaded compiler image | `LoadedUniverseArtifact` | `telos-core` | Immutable shared artifact authority; executable field is not yet real. |
+| Executable DTO | `ExecutableImageV1` | `telos-compiler-artifact` | Structural portable data only. |
+| Executable structural validation | `ExecutableImageV1::validate_structure` | `telos-compiler-artifact` | Bounds/references/wire shape, not runtime authorization. |
+| Executable staging | `StagedExecutableSectionV1` | `telos-compiler-artifact` | Explicitly non-authoritative. |
+| Core executable validator | `telos-core/src/artifact/validate.rs` | `telos-core` | Owns cross-section/runtime proof. |
+| Validated executable authority | `ValidatedExecutableImage` | `telos-core` | Must remain privately constructible only after full proof. |
+| Executable capture | `ExecutableImageCapture` / canonical capture path | `telos-core` | Produces recipes from disposable source-built VM. |
+| Semantic executable projection | `artifact/semantic.rs` | `telos-core` | Runtime → portable side-table projection. |
+| Native runtime descriptors | `native/install.rs`, descriptor registry | `telos-core` | Sole primitive implementation authority. |
+| Native module materializer | `modules/builtin_materialize.rs` | `telos-core` | Currently source-provider-backed; must be authority-factored. |
+| Module state machine | `ModuleState`, `initialize_single_module` | `telos-core` | Reuse; do not duplicate. |
+| User program runtime | `VM::run_compiled` | `telos-core` | User source compilation remains ordinary; canonical Universe source fallback must be bypassed under artifact authority. |
+| VM kernel | `VM::new_kernel` | `telos-core` | Correct source-free start point. |
 
 ### 6.2 Inherited implementation
 
@@ -611,7 +611,7 @@ P3 does not own:
 Executable validation consumes the loaded canonical formal image and metadata. It never reconstructs a competing semantic ontology.
 
 `INV-02 — decoded executable data is not execution authority.`  
-Only `phalcom-core` can produce `ValidatedExecutableImage`, after cross-section/runtime proof.
+Only `telos-core` can produce `ValidatedExecutableImage`, after cross-section/runtime proof.
 
 `INV-03 — runtime class identity and callable-owner identity are separately proved.`  
 Do not infer one mechanically from the other when intrinsic runtime facades or metaclass dispatch make them distinct.
@@ -707,22 +707,22 @@ Fresh builds of the same canonical product produce byte-identical full artifacts
 
 ### 11.1 Expected source areas
 
-- `phalcom-core/src/artifact/validate.rs` — complete identity/provenance proof and private authority construction.
-- `phalcom-core/src/artifact/validate/tests.rs` or existing adjacent test module — focused hostile/real-image proof tests.
-- `phalcom-core/src/artifact/capture.rs` — expose capture against an explicit `CanonicalUniverseProgram` if needed.
-- `phalcom-core/src/artifact/canonicalize.rs` — only if real determinism/identity proof requires a bounded correction.
-- `phalcom-core/src/artifact/semantic.rs` — source of portable semantic-pool authority; later inverse materialization peer.
-- `phalcom-core/src/artifact/materialize.rs` — new per-VM relocation/materialization owner.
-- `phalcom-core/src/modules/canonical_artifact.rs` — full build/load/capability/publication APIs.
-- `phalcom-core/src/modules/builtin_materialize.rs` — factor source-provider topology from shared native materialization.
-- `phalcom-core/src/native/install.rs` — owner/anchor-based primitive origin/install factoring.
-- `phalcom-core/src/vm/bootstrap.rs` — artifact VM constructor and shared bootstrap tail.
-- `phalcom-core/src/modules/initialize.rs` — minimal deferred initializer attachment seam only if needed.
-- `phalcom-core/src/modules/materialize.rs` — share existing module-object/read/export mechanics where architecture matches.
-- `phalcom-core/src/interpret.rs` — only the narrow canonical artifact-closure pre-source-fallback seam if required.
-- `phalcom-core/bin/phalcom/cli.rs` — explicit full build and `--universe-artifact`.
-- `phalcom-core/bin/phalcom/main.rs` — dispatch/load-once wiring.
-- `phalcom-compiler-artifact` executable/container code — only transport/capability corrections proven necessary.
+- `telos-core/src/artifact/validate.rs` — complete identity/provenance proof and private authority construction.
+- `telos-core/src/artifact/validate/tests.rs` or existing adjacent test module — focused hostile/real-image proof tests.
+- `telos-core/src/artifact/capture.rs` — expose capture against an explicit `CanonicalUniverseProgram` if needed.
+- `telos-core/src/artifact/canonicalize.rs` — only if real determinism/identity proof requires a bounded correction.
+- `telos-core/src/artifact/semantic.rs` — source of portable semantic-pool authority; later inverse materialization peer.
+- `telos-core/src/artifact/materialize.rs` — new per-VM relocation/materialization owner.
+- `telos-core/src/modules/canonical_artifact.rs` — full build/load/capability/publication APIs.
+- `telos-core/src/modules/builtin_materialize.rs` — factor source-provider topology from shared native materialization.
+- `telos-core/src/native/install.rs` — owner/anchor-based primitive origin/install factoring.
+- `telos-core/src/vm/bootstrap.rs` — artifact VM constructor and shared bootstrap tail.
+- `telos-core/src/modules/initialize.rs` — minimal deferred initializer attachment seam only if needed.
+- `telos-core/src/modules/materialize.rs` — share existing module-object/read/export mechanics where architecture matches.
+- `telos-core/src/interpret.rs` — only the narrow canonical artifact-closure pre-source-fallback seam if required.
+- `telos-core/bin/telos/cli.rs` — explicit full build and `--universe-artifact`.
+- `telos-core/bin/telos/main.rs` — dispatch/load-once wiring.
+- `telos-compiler-artifact` executable/container code — only transport/capability corrections proven necessary.
 
 ### 11.2 Expected tests
 
@@ -990,10 +990,10 @@ After semantic validator changes:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib artifact::validate -- --nocapture
+cargo test -p telos-core --lib artifact::validate -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 
 git diff --check
 ```
@@ -1002,10 +1002,10 @@ After executable transport changes:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact --test executable_image_codec_test
+cargo test -p telos-compiler-artifact --test executable_image_codec_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 If the exact current test target name differs, identify the owning executable codec test and use that target. Do not broaden to all workspace tests for a naming mismatch.
@@ -1028,13 +1028,13 @@ If the exact current test target name differs, identify the owning executable co
 ### 16.5 Mandatory during STABILIZE
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic-artifact
+cargo test -p telos-semantic --test semantic-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib --bin phalcom
+cargo check -p telos-core --lib --bin telos
 
 cargo fmt --all -- --check
 git diff --check
@@ -1044,7 +1044,7 @@ Run only after the associated cross-layer behavior exists.
 
 ### 16.6 Only if evidence demands
 
-- full `phalcom-core --lib` test suite;
+- full `telos-core --lib` test suite;
 - adjacent language integration suite implicated by a parity failure;
 - broader module/native tests when a shared helper was materially changed;
 - workspace `cargo check --all-targets` at final certification if repository policy requires it.
@@ -1227,25 +1227,25 @@ Exact signatures may follow live module ownership, but validation must no longer
 ### Files and symbols
 
 **Read:**
-- `phalcom-core/src/artifact/validate.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/compiler/lib/class_decl.rs`
-- `phalcom-core/src/compiler/lib/enum_decl.rs`
-- `phalcom-core/src/compiler/lib/data_decl.rs`
-- `phalcom-core/src/compiler/lib/impl_decl.rs`
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/artifact/capture.rs`
-- `phalcom-core/src/artifact/canonicalize.rs`
-- `phalcom-core/src/artifact/semantic.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-semantic/src/declarations.rs`
+- `telos-core/src/artifact/validate.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/lib/enum_decl.rs`
+- `telos-core/src/compiler/lib/data_decl.rs`
+- `telos-core/src/compiler/lib/impl_decl.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/artifact/capture.rs`
+- `telos-core/src/artifact/canonicalize.rs`
+- `telos-core/src/artifact/semantic.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-semantic/src/declarations.rs`
 
 **Modify:**
-- `phalcom-core/src/artifact/validate.rs`
+- `telos-core/src/artifact/validate.rs`
 - existing adjacent validation test module/file
 
 **Create:**
-- optional private `phalcom-core/src/artifact/validate/tests.rs` if consistent with current module layout
+- optional private `telos-core/src/artifact/validate/tests.rs` if consistent with current module layout
 
 **Tests:**
 - focused unit/hostile validator tests
@@ -1467,10 +1467,10 @@ Create exact focused cases mapped to CV-01 through CV-09, including at minimum:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib artifact::validate -- --nocapture
+cargo test -p telos-core --lib artifact::validate -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 
 git diff --check
 ```
@@ -1554,9 +1554,9 @@ And a loader capable of publishing an optional/private validated executable when
 - executable staging/image/container/header/section files
 
 **Modify:**
-- `phalcom-core/src/modules/canonical_artifact.rs`
-- `phalcom-core/src/artifact/capture.rs` if explicit canonical input is needed
-- minimal `phalcom-compiler-artifact` transport files only if current profile validation is incomplete
+- `telos-core/src/modules/canonical_artifact.rs`
+- `telos-core/src/artifact/capture.rs` if explicit canonical input is needed
+- minimal `telos-compiler-artifact` transport files only if current profile validation is incomplete
 
 **Create:**
 - focused full-artifact tests if current canonical-artifact test module is already too broad
@@ -1690,13 +1690,13 @@ CV-10, CV-17, CV-18, CV-19:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact --test executable_image_codec_test
+cargo test -p telos-compiler-artifact --test executable_image_codec_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib canonical_artifact -- --nocapture
+cargo test -p telos-core --lib canonical_artifact -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 
 git diff --check
 ```
@@ -1755,7 +1755,7 @@ Preserve P2's exact whole-load allocation invariant after adding executable deco
 ### Files and symbols
 
 **Read:**
-- `phalcom-core/tests/artifact_allocation.rs`
+- `telos-core/tests/artifact_allocation.rs`
 - `modules/canonical_artifact.rs`
 - allocation helpers used by P2
 - T1 validator scratch allocation code
@@ -1817,7 +1817,7 @@ Use the current diagnostics feature required by the repository; at the audited r
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --features allocation-diagnostics \
+cargo test -p telos-core --features allocation-diagnostics \
   --test artifact-allocation -- --nocapture --test-threads=1
 ```
 
@@ -1897,7 +1897,7 @@ fn prepare_universe_artifact_runtime(
 - minimal existing helpers necessary for shared constructors
 
 **Create:**
-- `phalcom-core/src/artifact/materialize.rs`
+- `telos-core/src/artifact/materialize.rs`
 
 **Tests:**
 - private materialization identity/rooting tests.
@@ -2022,7 +2022,7 @@ Run only the new materialization unit/focused tests plus:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 > **Do not run full runtime/bootstrap integration yet. The native floor is intentionally incomplete.**
@@ -2171,7 +2171,7 @@ Run the exact new native-floor focused test and:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 ### Tests explicitly deferred
@@ -2314,7 +2314,7 @@ Run exact new eager bootstrap tracer only, then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 Do not broaden after PASS unless the tracer exposed shared-helper changes requiring one owning suite.
@@ -2444,7 +2444,7 @@ Run only the exact deferred integration tests and:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 ### Tests explicitly deferred
@@ -2489,9 +2489,9 @@ Make the full artifact usable explicitly while guaranteeing compiler and runtime
 Explicit workflows:
 
 ```text
-phalcom artifact build-universe --output universe.telosc
+telos artifact build-universe --output universe.telosc
 
-phalcom --universe-artifact universe.telosc <user entry>
+telos --universe-artifact universe.telosc <user entry>
 ```
 
 Exact CLI spelling may adapt mechanically to current parser, but both capabilities are required.
@@ -2499,8 +2499,8 @@ Exact CLI spelling may adapt mechanically to current parser, but both capabiliti
 ### Files and symbols
 
 **Read:**
-- `phalcom-core/bin/phalcom/cli.rs`
-- `phalcom-core/bin/phalcom/main.rs`
+- `telos-core/bin/telos/cli.rs`
+- `telos-core/bin/telos/main.rs`
 - current interpreter/program compiler entry flow
 
 **Modify:**
@@ -2560,7 +2560,7 @@ Tests:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib --bin phalcom
+cargo check -p telos-core --lib --bin telos
 ```
 
 plus exact CLI smoke filters added by this task.
@@ -2883,7 +2883,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib artifact::validate -- --nocapture
+cargo test -p telos-core --lib artifact::validate -- --nocapture
 ```
 
 Expected:
@@ -2898,7 +2898,7 @@ hostile identity/provenance cases rejected
 Also:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 git diff --check
 ```
 
@@ -2916,10 +2916,10 @@ Minimum commands:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact --test executable_image_codec_test
+cargo test -p telos-compiler-artifact --test executable_image_codec_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib canonical_artifact -- --nocapture
+cargo test -p telos-core --lib canonical_artifact -- --nocapture
 ```
 
 Expected:
@@ -2941,7 +2941,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --features allocation-diagnostics \
+cargo test -p telos-core --features allocation-diagnostics \
   --test artifact-allocation -- --nocapture --test-threads=1
 ```
 
@@ -2989,7 +2989,7 @@ Run exact new child-process source-denial native-floor test.
 Expected:
 
 ```text
-PHALCOM_DENY_SOURCE_BOOTSTRAP active before artifact VM setup
+TELOS_DENY_SOURCE_BOOTSTRAP active before artifact VM setup
 no source/provider denial fires
 primordial/native identities parity checks PASS
 initializer count remains at expected pre-eager value

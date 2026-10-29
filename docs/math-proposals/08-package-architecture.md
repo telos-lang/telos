@@ -37,9 +37,9 @@ depend on them.
 The live package already demonstrates the right shape:
 
 ```text
-universe.math/package.ph       public constants, captures, exports
-universe.math/float_kernel.ph  hidden native FloatMathKernel
-universe.math/integer.ph       hidden IntegerMath algorithms
+universe.math/.telos       public constants, captures, exports
+universe.math/float_kernel.telos  hidden native FloatMathKernel
+universe.math/integer.telos       hidden IntegerMath algorithms
 ```
 
 The current math audit recommends hidden children and exact Family captures. Keep
@@ -50,16 +50,16 @@ that boundary. Do not create a public `Math` class merely to hold functions; it
 When implementation begins, a bounded topology could be:
 
 ```text
-universe.numbers/package.ph       capability exports and documentation
-universe.numbers/rational.ph      Rational data owner and exact operations
-universe.numbers/complex.ph       Complex<T> data owner and core arithmetic
-universe.numbers/conversion.ph    explicit conversion helpers
-universe.numbers/classification.ph FloatClass / numeric predicates
+universe.numbers/.telos       capability exports and documentation
+universe.numbers/rational.telos      Rational data owner and exact operations
+universe.numbers/complex.telos       Complex<T> data owner and core arithmetic
+universe.numbers/conversion.telos    explicit conversion helpers
+universe.numbers/classification.telos FloatClass / numeric predicates
 
-universe.math/package.ph          current public facade
-universe.math/float_kernel.ph     Float native kernels
-universe.math/integer.ph          gcd/lcm/isqrt and exact helpers
-universe.math/special.ph          future special-function facade
+universe.math/.telos          current public facade
+universe.math/float_kernel.telos     Float native kernels
+universe.math/integer.telos          gcd/lcm/isqrt and exact helpers
+universe.math/special.telos          future special-function facade
 ```
 
 Do not expose implementation children unless third-party packages need a stable
@@ -87,7 +87,7 @@ The existing native boundary is a good model: source-owned declarations define
 the public semantic owner, while Rust attaches representation-sensitive kernels.
 Rational normalization and Complex core arithmetic should remain source-authored
 where current Telos can express them and use native helpers only when the
-representation or algorithm cannot be implemented cleanly in `.ph`.
+representation or algorithm cannot be implemented cleanly in `.telos`.
 
 Native special-function backends must carry an explicit accuracy/portability
 contract. The current Rust `f64` backend's documented precision limits are part

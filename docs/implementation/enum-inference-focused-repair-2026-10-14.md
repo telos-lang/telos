@@ -47,7 +47,7 @@ The first full-Universe runtime attempt failed before the enum fixture ran:
 `runtime read from universe:<root> to universe:errors.argument is not covered by the runtime graph`.
 
 A three-module regression independently reproduced this in
-`phalcom-modules/tests/linker.rs::conservative_reexport_reads_are_covered_by_canonical_owner_edges`:
+`telos-modules/tests/linker.rs::conservative_reexport_reads_are_covered_by_canonical_owner_edges`:
 leaf exports Thing; bridge imports and exports Thing; entry imports Thing from
 bridge. Canonical read identity points to leaf, while conservative graph
 collection previously recorded only entry -> bridge. `from_conservative_link`
@@ -64,7 +64,7 @@ Evidence:
 
 - Exact reproducer before correction: **1 failed**, `UncoveredRuntimeRead` for
   entry -> leaf.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker -- --nocapture`:
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker -- --nocapture`:
   **19 passed**, including the reproducer and existing runtime-cycle rejection.
 - `git diff --check`: passed at handoff.
 
@@ -72,7 +72,7 @@ Evidence:
 
 - Semantic compile checks passed before later refinements. Later semantic/core
   test builds compiled those refinements; do not treat that as execution proof.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic associated::lookup -- --nocapture`:
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic associated::lookup -- --nocapture`:
   **13 passed** at that stage, including four added contextual expression tests.
   This predates the later GADT filtering and two final added tests.
 - The subsequent `contextual_enum` run: **7 passed, 1 failed**. The failure was
@@ -80,11 +80,11 @@ Evidence:
   had no reachable cases and Plain had only Take. Plain now also has Other,
   making the wildcard meaningful. The later complete matching run verifies
   this corrected fixture.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic adts::matching -- --nocapture`:
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic adts::matching -- --nocapture`:
   **161 passed, 16 pre-existing ignored**, zero failures. Includes union payload
   specialization, union ambiguity and GADT union owner filtering.
 - First runtime command:
-  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core contextual_enum_construction_and_union_payload_patterns_execute -- --nocapture`:
+  `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core contextual_enum_construction_and_union_payload_patterns_execute -- --nocapture`:
   failed in Universe startup with the linker coverage defect above, before
   testing the enum fixture.
 - Second invocation after the bounded linker and compiler-consumption edits:
@@ -106,7 +106,7 @@ repair was subsequently committed as `9b283a03`.
 
 ### Final contextual expression discriminators
 
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic contextual_enum -- --nocapture`:
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic contextual_enum -- --nocapture`:
 **12 passed, 0 failed** — includes the two previously unexecuted tests
 (`contextual_enum_if_and_while_patterns_preserve_annotations_and_assignments`,
 `contextual_enum_impossible_gadt_case_reports_conflicting_specialization`)
@@ -117,7 +117,7 @@ and the corrected GADT fixture. `associated::lookup` full filter: **16 passed**.
 The source-observed concern was confirmed by regression and repaired.
 
 Regressions added
-(`phalcom-semantic/tests/semantic/adts/matching/resolution.rs`):
+(`telos-semantic/tests/semantic/adts/matching/resolution.rs`):
 
 - `contextual_enum_repeated_owner_union_pattern_preserves_each_specialization`:
   `Restricted<Int> | Restricted<Bool>` with `Take` requiring
@@ -129,7 +129,7 @@ Regressions added
   only (arbitrary first member). After: payload joins to `Int | String`.
 
 Correction
-(`phalcom-semantic/src/checker/pattern.rs::resolve_variant_pattern`):
+(`telos-semantic/src/checker/pattern.rs::resolve_variant_pattern`):
 
 - the constructor path now opens the selected case against every
   `(owner, specialization)` pair of the owning declaration, keeping each
@@ -147,19 +147,19 @@ Evidence:
 
 - Repeated-owner pair before fix: **2 failed** (false GADT contradiction;
   unjoined payload). After fix: **2 passed**.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic adts::matching -- --nocapture`:
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic adts::matching -- --nocapture`:
   **163 passed, 16 pre-existing ignored, 0 failures**.
 
 ### Linked executable proof remains blocked by a baseline bootstrap failure
 
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core contextual_enum_construction_and_union_payload_patterns_execute -- --nocapture`
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core contextual_enum_construction_and_union_payload_patterns_execute -- --nocapture`
 fails before the fixture executes: canonical Universe bootstrap fails while
 compiling `universe:callable.function` with
 `finalized executable link has no runtime read for `Error``.
 
 Classification: **D — baseline, not caused by the enum-inference patch**.
 
-- The failing source (`packages/universe/src/callable/function.ph:22`,
+- The failing source (`packages/universe/src/callable/function.telos:22`,
   `return || { Result::Ok(self.call()) }.on(Error) |e| { Result::Error(e) }`)
   is unchanged since before the task: identical at `52838aa5`, `41181e0b`
   and the committed enum work.
@@ -168,7 +168,7 @@ Classification: **D — baseline, not caused by the enum-inference patch**.
   pass/fail at baseline; classification rests on the source and failure-site
   evidence instead.
 - The failure is a bare `Error` reference reaching
-  `emit_global_reference` (`phalcom-core/src/compiler/lib/mod.rs:318`) with
+  `emit_global_reference` (`telos-core/src/compiler/lib/mod.rs:318`) with
   no import binding and no canonical runtime read in the finalized link — a
   Universe/module-graph concern, not the contextual enum resolver or the
   bounded linker edge addition (the three-module reexport reproducer and the
@@ -179,12 +179,12 @@ Classification: **D — baseline, not caused by the enum-inference patch**.
 
 ### Session incident and recovery
 
-A crate-wide `cargo fmt -p phalcom-semantic` briefly reformatted ~120 clean
+A crate-wide `cargo fmt -p telos-semantic` briefly reformatted ~120 clean
 files outside task scope (concurrently with the user committing `c3119df5`).
 All formatting-only churn was reverted via `git restore .`; the two real edit
 files were re-applied from saved copies. Final working tree diff is exactly
-`phalcom-semantic/src/checker/pattern.rs` and
-`phalcom-semantic/tests/semantic/adts/matching/resolution.rs`.
+`telos-semantic/src/checker/pattern.rs` and
+`telos-semantic/tests/semantic/adts/matching/resolution.rs`.
 Post-recovery: `contextual_enum` filter re-run, **12 passed**.
 
 ### Updated completion state
@@ -257,11 +257,11 @@ Completed working-tree checks (serial Cargo validation):
 
 | Gate | Result |
 | --- | --- |
-| `phalcom-semantic --test semantic contextual_enum` | **22 passed** |
-| `phalcom-semantic --test semantic associated::lookup` | **25 passed** |
-| `phalcom-semantic --test semantic adts::matching` | **163 passed, 16 existing ignored** |
-| `phalcom-semantic --lib candidate_fork_detaches_inherited_type_and_row_constraints` | **1 passed** |
-| `phalcom-modules --test linker` | **19 passed** |
+| `telos-semantic --test semantic contextual_enum` | **22 passed** |
+| `telos-semantic --test semantic associated::lookup` | **25 passed** |
+| `telos-semantic --test semantic adts::matching` | **163 passed, 16 existing ignored** |
+| `telos-semantic --lib candidate_fork_detaches_inherited_type_and_row_constraints` | **1 passed** |
+| `telos-modules --test linker` | **19 passed** |
 | `git diff --check` | **passed** |
 
 The matching suite ran after the shared-discovery migration, before the later
@@ -285,7 +285,7 @@ destructuring or Universe de-qualification was introduced.
 
 An external process reverted several task edits during execution. At the user's
 explicit instruction, those task-owned edits were restored and validation resumed.
-An unrelated concurrent `packages/universe/src/object/object.ph` edit was left
+An unrelated concurrent `packages/universe/src/object/object.telos` edit was left
 untouched and is outside this work unit.
 
 Next action: review/deliver this bounded correction; full semantic closure

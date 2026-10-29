@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: No numbered plan is active for this runtime smoke
 - Task/Gate: Run `packages/slotmap/tests/runtime`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `efe7067abb3dd7c17bea4a5a19f316e575dac30f` (clean)
 - Incident-fix revision under closure gates: `d50c0079588a493192224474d94339280e83afe9`
@@ -41,14 +41,14 @@ failure before the SlotMap test bodies run.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 ```
 
 Observed output:
 
 ```text
 error: internal: match expression has no formal lowering record
-  packages/slotmap/src/dense-slot-map.ph:243:5
+  packages/slotmap/src/dense-slot-map.telos:243:5
   match self.get(key) {
 ```
 
@@ -71,37 +71,37 @@ compiler::lib::match_expr::compile_match_expr
 
 Key files are:
 
-- `phalcom-semantic/src/checker/declaration.rs`: indexer bodies pass through
+- `telos-semantic/src/checker/declaration.rs`: indexer bodies pass through
   `check_callable_body`.
-- `phalcom-semantic/src/session.rs`: source callable extraction includes
+- `telos-semantic/src/session.rs`: source callable extraction includes
   `ClassMember::Index`.
-- `phalcom-core/src/modules/semantic_lowering.rs`: projection iterates
+- `telos-core/src/modules/semantic_lowering.rs`: projection iterates
   `snapshot.callable_analyses` and each analysis's `match_resolutions`.
-- `phalcom-core/src/compiler/lib/match_expr.rs`: compilation fails when the
+- `telos-core/src/compiler/lib/match_expr.rs`: compilation fails when the
   exact match site is absent.
-- `packages/slotmap/src/dense-slot-map.ph`: failing subscript getter at lines
+- `packages/slotmap/src/dense-slot-map.telos`: failing subscript getter at lines
   242–247.
 
 ## 8. Scoped implementation diff
 
 Current local changes unblock successive earlier failures in this same run:
 
-- `phalcom-core/src/native/source.rs`: indexes non-facade intrinsic sums as
+- `telos-core/src/native/source.rs`: indexes non-facade intrinsic sums as
   enums and products as source-owned census entries.
-- `phalcom-core/src/compiler/lib/data_decl.rs`: uses generic enum/product
+- `telos-core/src/compiler/lib/data_decl.rs`: uses generic enum/product
   lowering when a matching semantic lowering exists; preserves Tuple, Record,
   and Pack facade ownership.
-- `phalcom-core/tests/core/compiler/declaration_dispatch.rs`: covers the
+- `telos-core/tests/core/compiler/declaration_dispatch.rs`: covers the
   generic intrinsic lowering route.
-- `phalcom-semantic/src/session.rs` and
-  `phalcom-semantic/tests/semantic/impls/bodies.rs`: include indexers in
+- `telos-semantic/src/session.rs` and
+  `telos-semantic/tests/semantic/impls/bodies.rs`: include indexers in
   callable-body publication and replay, with a proven-match regression.
-- `packages/slotmap/src/dense-slot-map.ph`: routes the iterable trait
+- `packages/slotmap/src/dense-slot-map.telos`: routes the iterable trait
   implementation through an owning-class helper so private fields are read
   within the class.
-- `packages/slotmap/src/slot-map.ph`: applies the same owner-class boundary to
+- `packages/slotmap/src/slot-map.telos`: applies the same owner-class boundary to
   sparse-map iterator construction.
-- `phalcom-core/src/vm/dispatch.rs`: renders a source span for missing match
+- `telos-core/src/vm/dispatch.rs`: renders a source span for missing match
   lowering diagnostics; it does not change match lowering behavior.
 
 ## 9. Evidence
@@ -178,7 +178,7 @@ and canonical pattern identity formal; do not add a syntax-derived fallback.
 ## 15. Consultation outcome
 
 Adviser verdict: implementation bug only. The class-body query loop in
-`phalcom-semantic/src/session.rs` skipped `ClassMember::Index`, so the
+`telos-semantic/src/session.rs` skipped `ClassMember::Index`, so the
 subscript getter never received a `CallableBody` analysis and its match
 resolution could not reach lowering. The same omission existed in class-member
 selector derivation and source-body replay. Use the existing
@@ -199,8 +199,8 @@ implementation does for its private storage.
 
 Verification completed:
 
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic class_indexer_match_publishes_callable_body_and_proven_resolution -- --nocapture` — passed, 1 test.
-- `RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime` — both runtime modules passed and printed `slotmap runtime tests complete`.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic class_indexer_match_publishes_callable_body_and_proven_resolution -- --nocapture` — passed, 1 test.
+- `RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime` — both runtime modules passed and printed `slotmap runtime tests complete`.
 - Earlier focused source-index coverage passed 8 tests; generic intrinsic enum/product dispatch passed 1 test.
 
 Match compilation remains fail-closed and consumes only the formal proven
@@ -218,13 +218,13 @@ The compiler still does not reconstruct match semantics from syntax.
 
 Gate results:
 
-- PASS — `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic class_indexer_match_publishes_callable_body_and_proven_resolution -- --nocapture` (1 test).
-- PASS — `RUSTFLAGS='' cargo test -p phalcom-core --test core adt_lower_11 -- --nocapture` (1 test).
-- PASS — `RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime`; sparse and dense runtime tests passed and printed the completion marker.
-- PASS — `rustfmt --check phalcom-core/tests/core/language/compiler/lowering_scenarios.rs` and `git diff --check`.
-- FAIL — `RUSTFLAGS='' cargo test -p phalcom-semantic`: 184 passed, 1 failed in the library target. `checker::context::tests::tracking_resolver_demands_the_exact_unready_type_member_owner` also fails when run alone; it is outside the incident changes. Cargo stopped before semantic integration tests.
-- FAIL — `RUSTFLAGS='' cargo test -p phalcom-core`: 186 passed, 6 failed in the library target: `error::tests::runtime_error_transport_stays_below_large_result_threshold`, `modules::compile::tests::canonical_range_lower_option_closes_number_at_is_none_call_edge`, `modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source`, `universe::tests::kernel_option_match_override_reroutes_every_combinator`, `vm::send::tests::captured_setter_rejects_an_ordinary_positional_rhs_lane`, and `vm::walk::tests::walk_orders_oldest_first_with_selector_shaped_names`. Cargo stopped before the core integration targets.
-- FAIL — `RUSTFLAGS='' cargo clippy -p phalcom-semantic -p phalcom-core --all-targets -- -D warnings`: dependency warnings in `phalcom-ast/src/lexer.rs` (`unnecessary_lazy_evaluations`) and `phalcom-type-meta/src/validate.rs` (`collapsible_match`) stopped the gate before the requested crates were checked.
+- PASS — `RUSTFLAGS='' cargo test -p telos-semantic --test semantic class_indexer_match_publishes_callable_body_and_proven_resolution -- --nocapture` (1 test).
+- PASS — `RUSTFLAGS='' cargo test -p telos-core --test core adt_lower_11 -- --nocapture` (1 test).
+- PASS — `RUSTFLAGS='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime`; sparse and dense runtime tests passed and printed the completion marker.
+- PASS — `rustfmt --check telos-core/tests/core/language/compiler/lowering_scenarios.rs` and `git diff --check`.
+- FAIL — `RUSTFLAGS='' cargo test -p telos-semantic`: 184 passed, 1 failed in the library target. `checker::context::tests::tracking_resolver_demands_the_exact_unready_type_member_owner` also fails when run alone; it is outside the incident changes. Cargo stopped before semantic integration tests.
+- FAIL — `RUSTFLAGS='' cargo test -p telos-core`: 186 passed, 6 failed in the library target: `error::tests::runtime_error_transport_stays_below_large_result_threshold`, `modules::compile::tests::canonical_range_lower_option_closes_number_at_is_none_call_edge`, `modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source`, `universe::tests::kernel_option_match_override_reroutes_every_combinator`, `vm::send::tests::captured_setter_rejects_an_ordinary_positional_rhs_lane`, and `vm::walk::tests::walk_orders_oldest_first_with_selector_shaped_names`. Cargo stopped before the core integration targets.
+- FAIL — `RUSTFLAGS='' cargo clippy -p telos-semantic -p telos-core --all-targets -- -D warnings`: dependency warnings in `telos-ast/src/lexer.rs` (`unnecessary_lazy_evaluations`) and `telos-type-meta/src/validate.rs` (`collapsible_match`) stopped the gate before the requested crates were checked.
 - FAIL — `cargo fmt --all -- --check`: reports formatting diffs across unrelated existing files. No repository-wide formatting changes were applied; the changed test file passes its scoped rustfmt check.
 
 The failing broad gates do not reopen this match-lowering incident. They remain

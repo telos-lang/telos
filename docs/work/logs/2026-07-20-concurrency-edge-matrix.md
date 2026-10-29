@@ -3,7 +3,7 @@
 Empirical probe sweep at HEAD, second lens of the concurrency audit (first:
 [correctness](2026-07-20-concurrency-correctness-audit.md)). Two probe agents
 (Future/scheduler semantics; GC ⊗ fibers) plus main-thread re-verification.
-Every fact below was observed under `target/debug/phalcom`, not argued.
+Every fact below was observed under `target/debug/telos`, not argued.
 
 **Mid-audit ground shift:** `5ba6101` (flat-entry for block calls) landed from a
 parallel session *while this audit ran*. All facts below were re-verified at or

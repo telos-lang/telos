@@ -18,7 +18,7 @@ Scope: implementation work. Requires D.1's eager direct-operation semantics and 
 
 ## 1. Mission
 
-Introduce an explicit lazy receiver without replacing Phalcom's current iteration protocol.
+Introduce an explicit lazy receiver without replacing Telos's current iteration protocol.
 
 The public semantic split is:
 
@@ -32,7 +32,7 @@ explicit Iterator receiver
 
 Canonical use:
 
-```phalcom
+```telos
 const pipeline =
     users.iter
         .map { user => user.name }
@@ -43,7 +43,7 @@ const names = pipeline.toList
 
 Nothing before `toList` consumes `users` or invokes the callbacks.
 
-E.1 is deliberately a `.ph` library layer over the already-landed cursor protocol. Do not add a new `Value` arm, heap-native iterator object, bytecode instruction, or native primitive merely to represent a lazy stage.
+E.1 is deliberately a `.telos` library layer over the already-landed cursor protocol. Do not add a new `Value` arm, heap-native iterator object, bytecode instruction, or native primitive merely to represent a lazy stage.
 
 Expected primitive-floor delta: **0**.
 
@@ -76,7 +76,7 @@ or to a mutable Rust iterator hidden behind a native object. That would unnecess
 
 Recommended core shape:
 
-```phalcom
+```telos
 class Iterator is Iterable {
     iter => self
 
@@ -120,7 +120,7 @@ This gives the desired receiver-driven rule without parallel names such as `lazy
 
 Add to the ordinary `Iterable` root:
 
-```phalcom
+```telos
 iter => SourceIterator.new(self)
 ```
 
@@ -136,13 +136,13 @@ SourceIterator.iteratorValue(cursor)
 
 `Iterator#iter => self` prevents nested wrappers:
 
-```phalcom
+```telos
 xs.iter.iter
 ```
 
 is semantically the same pipeline object as:
 
-```phalcom
+```telos
 xs.iter
 ```
 
@@ -168,7 +168,7 @@ TakeWhileIterator
 
 Every stage except `SourceIterator` stores an upstream `Iterator`; `SourceIterator` stores an arbitrary `Iterable`.
 
-These concrete names are implementation architecture, not selector identity. The stable language behavior is the `.iter` boundary and the iterator operations. If Phalcom reflection exposes the concrete classes, do not document user programs as depending on a particular stage-class name or field layout.
+These concrete names are implementation architecture, not selector identity. The stable language behavior is the `.iter` boundary and the iterator operations. If Telos reflection exposes the concrete classes, do not document user programs as depending on a particular stage-class name or field layout.
 
 Do not reuse the old public behavior:
 
@@ -196,7 +196,7 @@ Traversal position belongs in the cursor argument.
 
 Consequences:
 
-```phalcom
+```telos
 const p = xs.iter.map { x => f(x) }
 
 for (x in p) { ... }
@@ -298,7 +298,7 @@ collection.iter.filter -> lazy
 
 E.1 carries forward the useful U-SEQ limiter only behind `.iter`:
 
-```phalcom
+```telos
 source.iter.skip(n)
 ```
 
@@ -348,7 +348,7 @@ This works because every returned live cursor after the first call is an upstrea
 
 Canonical form:
 
-```phalcom
+```telos
 source.iter.take(n)
 ```
 
@@ -367,7 +367,7 @@ number already yielded
 
 Recommended live cursor:
 
-```phalcom
+```telos
 (upstreamCursor, yieldedCount)
 ```
 
@@ -422,7 +422,7 @@ This is both a laziness law and the reason `take(0)` can safely bound an otherwi
 
 Canonical form:
 
-```phalcom
+```telos
 source.iter.takeWhile { value => predicate(value) }
 ```
 
@@ -542,7 +542,7 @@ After D.1/D.3, the generic Iterable implementations can consume an Iterator beca
 
 Examples:
 
-```phalcom
+```telos
 pipeline.toList
 pipeline.toSet
 pipeline.fold(initial: x, using: f)
@@ -587,7 +587,7 @@ Every lazy callback executes at consumption time.
 
 Examples:
 
-```phalcom
+```telos
 const p = xs.iter.map { x =>
     log(x)
     risky(x)
@@ -598,7 +598,7 @@ Construction of `p` performs neither operation.
 
 A later:
 
-```phalcom
+```telos
 p.toList
 ```
 
@@ -638,7 +638,7 @@ D.1 removes the old direct-lazy surface. E.1 finishes the migration.
 
 Historical:
 
-```phalcom
+```telos
 xs.map(f)       // U-SEQ lazy MapView
 xs.where(p)
 xs.skip(3)
@@ -647,7 +647,7 @@ xs.take(10)
 
 New:
 
-```phalcom
+```telos
 xs.map(f)               // D eager List
 xs.filter(p)            // D eager List
 
@@ -669,13 +669,13 @@ as aliases.
 Repository audit scope should include:
 
 ```text
-phalcom-core/core/core.ph
-phalcom-core/tests/lang/sequence/
+telos-core/core/core.telos
+telos-core/tests/lang/sequence/
 examples/
 benchmarks/
 docs/guide/
 generated core selector tables
-LSP/core symbol surfaces if generated from core.ph
+LSP/core symbol surfaces if generated from core.telos
 ```
 
 ## 18. Suggested source placement
@@ -687,9 +687,9 @@ Recommended:
 3. define `Iterator is Iterable` after `Iterable`;
 4. define stage classes immediately after `Iterator` or after concrete kernel collection classes, consistently with current core ordering.
 
-No stage needs Rust universe bootstrap unless current class-closure rules make ordinary core.ph class creation impossible for a referenced core class. Prefer ordinary `.ph` classes.
+No stage needs Rust universe bootstrap unless current class-closure rules make ordinary core.telos class creation impossible for a referenced core class. Prefer ordinary `.telos` classes.
 
-If current HEAD's closed-class compiler treats `core.ph` specially, use that existing mechanism; do not weaken class closure globally for E.
+If current HEAD's closed-class compiler treats `core.telos` specially, use that existing mechanism; do not weaken class closure globally for E.
 
 ## 19. Tests
 
@@ -697,32 +697,32 @@ Add focused fixtures, adapting exact paths to the repository harness.
 
 ### 19.1 Receiver semantics
 
-- `iterator_direct_map_still_eager.ph`
-- `iterator_iter_map_is_lazy.ph`
-- `iterator_iter_filter_is_lazy.ph`
-- `iterator_iter_flatmap_is_lazy.ph`
-- `iterator_iter_idempotent.ph`
+- `iterator_direct_map_still_eager.telos`
+- `iterator_iter_map_is_lazy.telos`
+- `iterator_iter_filter_is_lazy.telos`
+- `iterator_iter_flatmap_is_lazy.telos`
+- `iterator_iter_idempotent.telos`
 
 Prove laziness with side-effect counters observed before and after materialization.
 
 ### 19.2 Ordering/composition
 
-- `iterator_map_filter_pipeline_order.ph`
-- `iterator_filter_map_pipeline_order.ph`
-- `iterator_skip_basic.ph`
-- `iterator_skip_zero.ph`
-- `iterator_take_basic.ph`
-- `iterator_take_zero_does_not_touch_source.ph`
-- `iterator_takewhile_stops_before_next_value.ph`
-- `iterator_flatmap_nested_order.ph`
-- `iterator_flatmap_callback_once_per_outer.ph`
+- `iterator_map_filter_pipeline_order.telos`
+- `iterator_filter_map_pipeline_order.telos`
+- `iterator_skip_basic.telos`
+- `iterator_skip_zero.telos`
+- `iterator_take_basic.telos`
+- `iterator_take_zero_does_not_touch_source.telos`
+- `iterator_takewhile_stops_before_next_value.telos`
+- `iterator_flatmap_nested_order.telos`
+- `iterator_flatmap_callback_once_per_outer.telos`
 
 ### 19.3 Repeatability
 
-- `iterator_pipeline_repeatable.ph`
-- `iterator_take_repeatable.ph`
-- `iterator_takewhile_repeatable.ph`
-- `iterator_flatmap_repeatable.ph`
+- `iterator_pipeline_repeatable.telos`
+- `iterator_take_repeatable.telos`
+- `iterator_takewhile_repeatable.telos`
+- `iterator_flatmap_repeatable.telos`
 
 Traverse the **same pipeline object** twice and pin identical value sequences while proving callbacks execute again.
 
@@ -730,10 +730,10 @@ Traverse the **same pipeline object** twice and pin identical value sequences wh
 
 Negative fixtures:
 
-- `iterator_take_negative_raises.ph`
-- `iterator_take_fractional_compat_number_raises.ph` until Int lands
-- `iterator_skip_negative_raises.ph`
-- `iterator_skip_non_number_raises.ph`
+- `iterator_take_negative_raises.telos`
+- `iterator_take_fractional_compat_number_raises.telos` until Int lands
+- `iterator_skip_negative_raises.telos`
+- `iterator_skip_non_number_raises.telos`
 
 ## 20. Completion checklist
 

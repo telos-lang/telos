@@ -10,7 +10,7 @@ verification: FOCUSED_TESTED
 
 ## Outcome
 
-Added three comments in `packages/universe/src/functional/optics.ph`:
+Added three comments in `packages/universe/src/functional/optics.telos`:
 
 - `Iso.compose` documents that forward application runs this Iso before
   `other`, and restoration applies `other` before this Iso.
@@ -27,9 +27,9 @@ exceptions is claimed.
   reflection contract, module ownership, and generic identities are unchanged.
 - Exact diff review and scoped `git diff --check` passed. No tests were run
   because the change is comments-only.
-- Independent comparison against MOD1 confirmed 174 matching `.ph` paths,
+- Independent comparison against MOD1 confirmed 174 matching `.telos` paths,
   no additions or removals, and eighteen changed hashes. The current
-  `functional/optics.ph` SHA-256 is
+  `functional/optics.telos` SHA-256 is
   `e0f95221731b0a0827c109afbba1510f20ce252013ee8d825e757582923e26d8`.
 - Source commit: `cb385f1ecccacc38e4746e3b47d4ce5a943387e3`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime remains

@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added two documentation lines immediately before the `@class` annotation for
-`UtcOffset.seconds` in `packages/universe/src/time/offset.ph`:
+`UtcOffset.seconds` in `packages/universe/src/time/offset.telos`:
 
 ```telos
 /// Creates an offset from whole seconds in the inclusive range -93,599 through 93,599.
@@ -34,11 +34,11 @@ not presented as a normative language rule.
 
 ## Validation
 
-- Scoped `git diff --check -- packages/universe/src/time/offset.ph` passed.
+- Scoped `git diff --check -- packages/universe/src/time/offset.telos` passed.
 - No tests were run because this is a comments-only change.
 - Independent inventory comparison found 174 source paths with no additions
   or removals. Eleven current source hashes differ from MOD1, and the
-  `time/offset.ph` hash is recorded in `INVENTORY.md`.
+  `time/offset.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

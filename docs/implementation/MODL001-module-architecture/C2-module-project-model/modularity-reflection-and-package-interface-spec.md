@@ -1,10 +1,10 @@
 # MODL001.C2 — Modularity reflection and package interface spec
 ## Implementation Specification — Reflection and Artifact Surface Track
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Baseline commit:** `f0e51699060d31722c68b282a2d2e9a5b3260dfe`
 **Status:** implementation-ready target specification
-**Depends on:** `phalcom-module-runtime-repl-repair-implementation-spec.md`
+**Depends on:** `telos-module-runtime-repl-repair-implementation-spec.md`
 
 ---
 
@@ -55,7 +55,7 @@ The central API distinction is:
 
 That means:
 
-```phalcom
+```telos
 __module__
 __package__
 __root__
@@ -64,7 +64,7 @@ __project__
 
 are not the primary object navigation interface. The ordinary user-facing interface is:
 
-```phalcom
+```telos
 module.package
 module.rootPackage
 module.packageInfo
@@ -122,26 +122,26 @@ If any prerequisite is absent, stop this track and implement that prerequisite r
 
 Read only:
 
-1. `phalcom-core/src/heap/module.rs`
+1. `telos-core/src/heap/module.rs`
    - ModuleObject relationships/exports/metadata
-2. `phalcom-core/src/universe/core_classes.rs`
+2. `telos-core/src/universe/core_classes.rs`
    - Module/Package/Project class creation
-3. `phalcom-core/src/modules/materialize.rs`
+3. `telos-core/src/modules/materialize.rs`
    - module allocation and export materialization
-4. `phalcom-modules/src/dunder.rs`
+4. `telos-modules/src/dunder.rs`
    - standardized dunder categories
-5. `phalcom-modules/src/metadata.rs`
+5. `telos-modules/src/metadata.rs`
    - source `@!` metadata representation
-6. `phalcom-modules/src/manifest.rs`
+6. `telos-modules/src/manifest.rs`
    - raw/validated manifest data
-7. `phalcom-modules/src/interface.rs`
+7. `telos-modules/src/interface.rs`
    - exports/exposed children/interface ordering
-8. `phalcom-modules/src/linker.rs`
+8. `telos-modules/src/linker.rs`
    - linked export/read descriptors
-9. `phalcom-core/core/universe/src/reflection/module.ph`
-10. `phalcom-core/core/universe/src/reflection/package-object.ph`
-11. `phalcom-core/core/universe/src/reflection/project.ph`
-12. `phalcom-native-meta/src/universe.rs`
+9. `telos-core/core/universe/src/reflection/module.telos`
+10. `telos-core/core/universe/src/reflection/package-object.telos`
+11. `telos-core/core/universe/src/reflection/project.telos`
+12. `telos-native-meta/src/universe.rs`
 13. the new runtime-track files created by the companion implementation.
 
 Do not open compiler internals until the dunder protocol phase; use targeted `rg` then.
@@ -154,23 +154,23 @@ Pinned to `f0e516...`; use symbol anchors if line numbers drift.
 
 | File | Baseline range | Anchor |
 |---|---:|---|
-| `phalcom-modules/src/dunder.rs` | ~L1-L70 | `DunderCategory`, default standardized dunders |
-| `phalcom-modules/src/metadata.rs` | ~L1-L55 | `MetadataTarget`, `ModuleMetadata::from_ast` |
-| `phalcom-modules/src/manifest.rs` | ~L13-L55 | raw `ProjectSection`, `ValidatedProjectManifest` |
-| `phalcom-modules/src/manifest.rs` | ~L56-L170 | semantic validation; version/authors currently dropped |
-| `phalcom-modules/src/interface.rs` | ~L18-L105 | export/interface structures |
-| `phalcom-modules/src/interface.rs` | ~L106-L260 | InterfaceBuilder, imports/exposure/exports |
-| `phalcom-modules/src/linker.rs` | ~L15-L75 | `SymbolId`, `LinkedReadSpec`, linked module layout |
-| `phalcom-modules/src/linker.rs` | anchor `LinkedExportTarget` use | binding vs module export resolution |
-| `phalcom-core/src/heap/module.rs` | ~L20-L95 | `RuntimeExportRef`, ModuleObject fields |
-| `phalcom-core/src/modules/materialize.rs` | ~L250-L315 | runtime export table construction |
-| `phalcom-core/src/universe/core_classes.rs` | anchor `module_class`, `package_class`, `project_class` | reflection/runtime classes |
-| `phalcom-core/core/universe/src/reflection/module.ph` | entire file | currently documentation shell |
-| `phalcom-core/core/universe/src/reflection/package-object.ph` | entire file | currently documentation shell |
-| `phalcom-core/core/universe/src/reflection/project.ph` | entire file | currently documentation shell |
-| `phalcom-core/core/universe/src/package.ph` | entire file | universe exposures |
-| `phalcom-core/core/std/src/package.ph` | entire file | std exposures |
-| `phalcom-native-meta/src/universe.rs` | anchor `UNIVERSE_BINDINGS` | exported/prelude native universe binding authority |
+| `telos-modules/src/dunder.rs` | ~L1-L70 | `DunderCategory`, default standardized dunders |
+| `telos-modules/src/metadata.rs` | ~L1-L55 | `MetadataTarget`, `ModuleMetadata::from_ast` |
+| `telos-modules/src/manifest.rs` | ~L13-L55 | raw `ProjectSection`, `ValidatedProjectManifest` |
+| `telos-modules/src/manifest.rs` | ~L56-L170 | semantic validation; version/authors currently dropped |
+| `telos-modules/src/interface.rs` | ~L18-L105 | export/interface structures |
+| `telos-modules/src/interface.rs` | ~L106-L260 | InterfaceBuilder, imports/exposure/exports |
+| `telos-modules/src/linker.rs` | ~L15-L75 | `SymbolId`, `LinkedReadSpec`, linked module layout |
+| `telos-modules/src/linker.rs` | anchor `LinkedExportTarget` use | binding vs module export resolution |
+| `telos-core/src/heap/module.rs` | ~L20-L95 | `RuntimeExportRef`, ModuleObject fields |
+| `telos-core/src/modules/materialize.rs` | ~L250-L315 | runtime export table construction |
+| `telos-core/src/universe/core_classes.rs` | anchor `module_class`, `package_class`, `project_class` | reflection/runtime classes |
+| `telos-core/core/universe/src/reflection/module.telos` | entire file | currently documentation shell |
+| `telos-core/core/universe/src/reflection/package-object.telos` | entire file | currently documentation shell |
+| `telos-core/core/universe/src/reflection/project.telos` | entire file | currently documentation shell |
+| `telos-core/core/universe/src/.telos` | entire file | universe exposures |
+| `telos-core/core/std/src/.telos` | entire file | std exposures |
+| `telos-native-meta/src/universe.rs` | anchor `UNIVERSE_BINDINGS` | exported/prelude native universe binding authority |
 
 ---
 
@@ -182,7 +182,7 @@ A runtime namespace backed by exactly one source unit.
 
 ## 3.2 Package
 
-A specialized Module backed by `package.ph`, capable of containing/exposing child Modules and Packages.
+A specialized Module backed by `.telos`, capable of containing/exposing child Modules and Packages.
 
 ## 3.3 Project
 
@@ -219,7 +219,7 @@ This distinction is normative.
 
 ## 4.1 Context intrinsics
 
-```phalcom
+```telos
 __module__  -> Module
 __package__ -> Option<Package>
 __root__    -> Option<Package>
@@ -239,7 +239,7 @@ __project__  unavailable/context diagnostic
 
 ## 4.2 Ordinary getters
 
-```phalcom
+```telos
 module.package
 module.rootPackage
 module.packageInfo
@@ -258,7 +258,7 @@ A user should not need dunders for ordinary navigation.
 
 This prevents ambiguity such as:
 
-```phalcom
+```telos
 somePackage.__package__
 ```
 
@@ -305,7 +305,7 @@ ProjectIdentity
 Uri
 ```
 
-Some may reuse existing general-purpose URI/identity types if Phalcom already has suitable equivalents. Do not duplicate a mature existing `Uri` class.
+Some may reuse existing general-purpose URI/identity types if Telos already has suitable equivalents. Do not duplicate a mature existing `Uri` class.
 
 ## 5.3 Recommended implementation strategy
 
@@ -319,7 +319,7 @@ Why:
 - they need safe live access to module slots without exposing slots;
 - generic mutable InstanceObjects would need defensive copying and identity management.
 
-Provide `.ph` files for Phaldoc/protocol declarations and any methods that can be expressed safely in Phalcom.
+Provide `.telos` files for Phaldoc/protocol declarations and any methods that can be expressed safely in Telos.
 
 ### Alternative
 
@@ -332,37 +332,37 @@ Ordinary immutable instances with private native constructor hooks are possible.
 Under:
 
 ```text
-phalcom-core/core/universe/src/reflection/
+telos-core/core/universe/src/reflection/
 ```
 
 retain/update:
 
 ```text
-module.ph
-package-object.ph
-project.ph
+module.telos
+package-object.telos
+project.telos
 ```
 
 Create:
 
 ```text
-project-manifest.ph
-package-info.ph
-package-author.ph
-package-requirement.ph
-resolved-project-dependency.ph
-module-dependency.ph
-export-table.ph
-export.ph
-export-kind.ph
-child-module-table.ph
-module-identity.ph
-package-identity.ph
-project-identity.ph
-uri.ph              # only if no canonical Uri already exists
+project-manifest.telos
+package-info.telos
+package-author.telos
+package-requirement.telos
+resolved-project-dependency.telos
+module-dependency.telos
+export-table.telos
+export.telos
+export-kind.telos
+child-module-table.telos
+module-identity.telos
+package-identity.telos
+project-identity.telos
+uri.telos              # only if no canonical Uri already exists
 ```
 
-Update `reflection/package.ph` to expose these children.
+Update `reflection/.telos` to expose these children.
 
 If a class is intended to be prelude-visible, declare that through native universe metadata rather than accidental core-global scanning.
 
@@ -374,8 +374,8 @@ Most reflection descriptor classes SHOULD NOT be prelude names. They should be d
 
 The preferred user-facing interface should be approximately:
 
-```phalcom
-/// A loaded Phalcom source module.
+```telos
+/// A loaded Telos source module.
 ///
 /// A Module is one canonical runtime namespace backed by one semantic source
 /// unit. Importing, re-exporting, or directly executing the same source does not
@@ -418,7 +418,7 @@ class Module {
 
 Where standardized reflection is useful, support:
 
-```phalcom
+```telos
 module.__name__
 module.__id__
 module.__uri__
@@ -446,11 +446,11 @@ Recommendation:
 
 # 8. Package Public Interface
 
-```phalcom
-/// A Module namespace backed by package.ph.
+```telos
+/// A Module namespace backed by .telos.
 ///
 /// Package is a specialized Module. The Package object is the one runtime
-/// object corresponding to its package.ph source unit.
+/// object corresponding to its .telos source unit.
 class Package : Module {
 
     /// This package's own package context.
@@ -483,7 +483,7 @@ class Package : Module {
 
 ## 8.1 Required invariants
 
-```phalcom
+```telos
 root.package === root
 root.rootPackage === root
 root.parentPackage == None
@@ -498,7 +498,7 @@ nested.isRoot == false
 
 ## 8.2 Module descendant invariant
 
-```phalcom
+```telos
 circle.package == Some(shapes)
 circle.rootPackage == Some(geometry)
 circle.packageInfo == Some(geometry.packageInfo)
@@ -510,8 +510,8 @@ circle.packageInfo == Some(geometry.packageInfo)
 
 Project is a live development object only.
 
-```phalcom
-/// A live Phalcom project development environment.
+```telos
+/// A live Telos project development environment.
 ///
 /// Project is not an import namespace and is not retained as part of a
 /// published package artifact.
@@ -571,7 +571,7 @@ A `ResolvedProjectDependency` may expose its package/root Package/PackageInfo wi
 
 `ProjectManifest` represents validated semantic configuration, not the raw TOML syntax tree.
 
-```phalcom
+```telos
 /// Immutable validated project-development configuration.
 class ProjectManifest {
     name -> String
@@ -616,7 +616,7 @@ Do not make the semantic API permanently `Tuple<String>`.
 
 Introduce:
 
-```phalcom
+```telos
 class PackageAuthor {
     name -> String
     email -> Option<String>
@@ -652,7 +652,7 @@ Project.sourceRoot/sourceLocation
 
 PackageInfo is the durable metadata boundary.
 
-```phalcom
+```telos
 /// Immutable descriptive information associated with a root package artifact.
 ///
 /// PackageInfo survives independently of the Project used to develop the package.
@@ -689,18 +689,18 @@ This distinction must be documented and tested.
 Example:
 
 ```toml
-name = "phalcom-http-client"
+name = "telos-http-client"
 namespace = "http"
 ```
 
 Then:
 
-```phalcom
+```telos
 http.name
 // if Module/Package ordinary name getter exists: #http
 
 http.packageInfo.name
-// "phalcom-http-client"
+// "telos-http-client"
 
 http.packageInfo.namespace
 // #http
@@ -731,7 +731,7 @@ Builtin PackageInfo must not manufacture a `ProjectManifest`.
 
 For:
 
-```phalcom
+```telos
 universe.packageInfo
 std.packageInfo
 ```
@@ -744,7 +744,7 @@ the info exists, but no Project/manifest exists.
 
 Package requirements are durable and unresolved.
 
-```phalcom
+```telos
 /// A dependency requirement embedded in package metadata.
 class PackageRequirement {
     /// Local import root used by this package's source.
@@ -772,7 +772,7 @@ lin = { package = "linear-algebra", version = "^2" }
 
 the package source may contain:
 
-```phalcom
+```telos
 import lin.matrix
 ```
 
@@ -799,7 +799,7 @@ Never serialize `"../util"` into durable package metadata.
 
 This represents current development resolution, not durable artifact requirements.
 
-```phalcom
+```telos
 /// A dependency as resolved inside the active development Project.
 class ResolvedProjectDependency {
     alias -> Symbol
@@ -828,7 +828,7 @@ Package origin is environment-specific provenance and therefore does not belong 
 
 Recommended:
 
-```phalcom
+```telos
 enum PackageOrigin {
     builtin
     workspace
@@ -859,7 +859,7 @@ The same package artifact can be obtained from a cache or vendored store without
 
 Keep module dependencies distinct:
 
-```phalcom
+```telos
 /// One semantic/runtime dependency from a Module to another Module/Package.
 class ModuleDependency {
     module -> Module
@@ -882,7 +882,7 @@ Exports can point to mutable bindings.
 
 Example:
 
-```phalcom
+```telos
 var counter = 0
 export counter
 ```
@@ -893,7 +893,7 @@ A cached value Map would become stale.
 
 Create a canonical immutable descriptor:
 
-```phalcom
+```telos
 /// Immutable reflective view of a Module's public export surface.
 ///
 /// Descriptors are stable; binding values are resolved live.
@@ -909,7 +909,7 @@ class ExportTable {
 
 ## 16.3 Export
 
-```phalcom
+```telos
 class Export {
     name -> Symbol
     kind -> ExportKind
@@ -924,7 +924,7 @@ class Export {
 
 At minimum:
 
-```phalcom
+```telos
 enum ExportKind {
     binding
     module
@@ -942,7 +942,7 @@ without exposing slot indices.
 
 ## 16.5 Stable descriptor/live value invariant
 
-```phalcom
+```telos
 module.exports === module.exports
 
 let descriptor = module.exports.descriptor(#counter).unwrap
@@ -958,7 +958,7 @@ descriptor.value == 5
 
 Package child exposure is separate from export.
 
-```phalcom
+```telos
 /// Immutable exposed-child view of a Package.
 ///
 /// A child can be legal in an import path without being exported as a member.
@@ -972,13 +972,13 @@ class ChildModuleTable {
 
 ## 17.1 Normative distinction
 
-```phalcom
+```telos
 expose .point
 ```
 
 means:
 
-```phalcom
+```telos
 import geometry.point
 ```
 
@@ -986,7 +986,7 @@ is permitted.
 
 It does **not** alone guarantee:
 
-```phalcom
+```telos
 geometry.point
 ```
 
@@ -1008,7 +1008,7 @@ For ergonomic reflection and discovery, root builtin packages should export thei
 
 Then:
 
-```phalcom
+```telos
 universe.reflection
 universe.callable
 
@@ -1031,7 +1031,7 @@ rather than add a VM branch saying "if receiver is builtin package, traverse chi
 
 Keep builtins path-import-only:
 
-```phalcom
+```telos
 import std.json
 ```
 
@@ -1059,7 +1059,7 @@ builtin root with expose + export:
 
 ## 19.1 Current state
 
-`phalcom-modules/src/dunder.rs` currently classifies:
+`telos-modules/src/dunder.rs` currently classifies:
 
 Intrinsic:
 
@@ -1141,7 +1141,7 @@ Do not weaken the full dunder namespace reservation.
 
 The observed baseline behavior for:
 
-```phalcom
+```telos
 universe.__dependencies__
 ```
 
@@ -1155,7 +1155,7 @@ A reflection dunder getter is a zero-argument standardized message/property on a
 
 It is not a hidden mutable field.
 
-```phalcom
+```telos
 module.__exports__
 package.__children__
 ```
@@ -1168,7 +1168,7 @@ Only during this phase:
 
 ```bash
 rg -n "__dependencies__|__exports__|field.*self|Expected a field|GetField|member" \
-  phalcom-core/src phalcom-ast/src
+  telos-core/src telos-ast/src
 ```
 
 Identify the branch interpreting dunder-like member syntax as self-field access.
@@ -1189,7 +1189,7 @@ Even if native implementations use slots internally, the surface remains read-on
 
 Required identity invariants:
 
-```phalcom
+```telos
 module.exports === module.exports
 package.children === package.children
 package.packageInfo === package.packageInfo
@@ -1202,7 +1202,7 @@ project.dependencies === project.dependencies
 Recommended:
 
 ```text
-phalcom-core/src/modules/reflection_cache.rs
+telos-core/src/modules/reflection_cache.rs
 ```
 
 Either attach cache handles to Module/Package/Project native objects or maintain a VM-owned cache keyed by canonical identity.
@@ -1297,7 +1297,7 @@ Opaque value representing canonical module semantic identity.
 
 Methods may include:
 
-```phalcom
+```telos
 uri -> Uri
 toString -> String
 ```
@@ -1327,9 +1327,9 @@ It does not become a Module owner identity in the public object model.
 Continue builtin identities such as:
 
 ```text
-phalcom://universe/
-phalcom://universe/reflection/selector
-phalcom://std/json
+telos://universe/
+telos://universe/reflection/selector
+telos://std/json
 ```
 
 Every Module should have a stable logical URI.
@@ -1339,7 +1339,7 @@ Every Module should have a stable logical URI.
 Define a logical URI independent of checkout path. Example direction:
 
 ```text
-phalcom://project/<project-runtime-id>/geometry/shapes/circle
+telos://project/<project-runtime-id>/geometry/shapes/circle
 ```
 
 or a package-oriented URI.
@@ -1355,7 +1355,7 @@ Do not freeze exact string format until PackageIdentity design is stable, but do
 
 If exposed:
 
-```phalcom
+```telos
 module.sourceLocation -> Option<SourceLocation>
 ```
 
@@ -1371,7 +1371,7 @@ The Package API should remain the same.
 
 Derived from validated Project + package facts.
 
-```phalcom
+```telos
 __project__.rootPackage.packageInfo
 ```
 
@@ -1394,13 +1394,13 @@ universe:
     name        = "universe"
     namespace   = #universe
     version     = runtime/toolchain version
-    description = "Primordial language and object universe for Phalcom."
+    description = "Primordial language and object universe for Telos."
 
 std:
     name        = "std"
     namespace   = #std
     version     = runtime/toolchain version
-    description = "Phalcom standard library."
+    description = "Telos standard library."
 ```
 
 Authors/license/repository may be populated from toolchain build metadata if authoritative; otherwise use absence rather than invented values.
@@ -1409,7 +1409,7 @@ Authors/license/repository may be populated from toolchain build metadata if aut
 
 Make PackageInfo total for Package:
 
-```phalcom
+```telos
 Package.packageInfo -> PackageInfo
 ```
 
@@ -1474,7 +1474,7 @@ project.manifest
 
 Example:
 
-```phalcom
+```telos
 @!documentation("Parsing helpers")
 ```
 
@@ -1488,14 +1488,14 @@ A publisher may deliberately derive PackageInfo fields from explicit manifest da
 
 # 28. Phaldoc Interface Files
 
-The `.ph` reflection files should become authoritative public documentation surfaces.
+The `.telos` reflection files should become authoritative public documentation surfaces.
 
 Use Phaldoc comments in the style below.
 
-## 28.1 `reflection/module.ph`
+## 28.1 `reflection/module.telos`
 
-```phalcom
-/// A loaded Phalcom source module.
+```telos
+/// A loaded Telos source module.
 ///
 /// Every recognized module has one semantic identity. Import aliases,
 /// re-exports, direct execution, and reflection do not duplicate the module.
@@ -1524,11 +1524,11 @@ class Module {
 
 Whether these are class reopenings, documentation shells, or native declarations must follow existing universe conventions; do not accidentally define duplicate runtime classes.
 
-## 28.2 `reflection/package-object.ph`
+## 28.2 `reflection/package-object.telos`
 
 Document package context explicitly:
 
-```phalcom
+```telos
 /// This Package's own package context.
 package -> Package
 
@@ -1539,7 +1539,7 @@ parentPackage -> Option<Package>
 rootPackage -> Package
 ```
 
-## 28.3 `reflection/project.ph`
+## 28.3 `reflection/project.telos`
 
 Emphasize:
 
@@ -1569,7 +1569,7 @@ Rust/native:
 - project context access;
 - URI/source location access.
 
-Phalcom `.ph`:
+Telos `.telos`:
 
 - convenience derived methods;
 - formatting where safe;
@@ -1597,7 +1597,7 @@ Define precisely.
 
 Recommended:
 
-```phalcom
+```telos
 module.__understands__(#name)
 ```
 
@@ -1668,7 +1668,7 @@ is canonical.
 
 If `Package.__version__` is retained as convenience reflection, it delegates to:
 
-```phalcom
+```telos
 package.packageInfo.version
 ```
 
@@ -1682,7 +1682,7 @@ Ordinary Module `__version__` should either be unsupported or clearly defined as
 
 Because builtin interfaces must now derive source metadata correctly, verify:
 
-```phalcom
+```telos
 universe.metadata
 std.metadata
 universe.callable.metadata
@@ -1702,22 +1702,22 @@ Do not implicitly map all `@!documentation` to PackageInfo description.
 After the runtime track, create or consolidate:
 
 ```text
-phalcom-modules/src/package_info.rs
+telos-modules/src/package_info.rs
     VM-independent PackageInfoDescriptor
     PackageAuthorDescriptor
     PackageRequirementDescriptor
     PackageArtifactIdentity
 
-phalcom-modules/src/project_manifest_semantics.rs
+telos-modules/src/project_manifest_semantics.rs
     only if manifest.rs becomes too large; otherwise keep validated forms there
 
-phalcom-core/src/modules/reflection.rs
+telos-core/src/modules/reflection.rs
     construction/access helpers
 
-phalcom-core/src/modules/reflection_cache.rs
+telos-core/src/modules/reflection_cache.rs
     canonical descriptor cache
 
-phalcom-core/src/heap/reflection.rs
+telos-core/src/heap/reflection.rs
     native heap object structs if repository organization prefers heap types together
 ```
 
@@ -1755,7 +1755,7 @@ Disadvantages:
 Advantages:
 
 - smaller heap enum;
-- more behavior can live in `.ph`.
+- more behavior can live in `.telos`.
 
 Disadvantages:
 
@@ -1776,7 +1776,7 @@ ChildModuleTable
 identity objects
 ```
 
-`PackageAuthor` and small pure-value descriptors can be ordinary immutable records/instances if Phalcom's immutable record model is appropriate.
+`PackageAuthor` and small pure-value descriptors can be ordinary immutable records/instances if Telos's immutable record model is appropriate.
 
 ---
 
@@ -1809,7 +1809,7 @@ PackageAuthor/PackageRequirement can use value equality if appropriate.
 
 # 37. LSP/Tooling Benefits
 
-The implementation should expose VM-independent descriptor types in `phalcom-modules` so the LSP and docs generator need not instantiate a VM to answer:
+The implementation should expose VM-independent descriptor types in `telos-modules` so the LSP and docs generator need not instantiate a VM to answer:
 
 - package name/version/authors;
 - module URI;
@@ -1829,17 +1829,17 @@ This is a major modularity objective.
 Create:
 
 ```text
-phalcom-core/tests/module_reflection_contract.rs
-phalcom-core/tests/package_info_contract.rs
-phalcom-core/tests/project_reflection_contract.rs
-phalcom-modules/tests/package_info_semantics.rs
+telos-core/tests/module_reflection_contract.rs
+telos-core/tests/package_info_contract.rs
+telos-core/tests/project_reflection_contract.rs
+telos-modules/tests/package_info_semantics.rs
 ```
 
 Register according to the core test harness rules.
 
 ## 38.1 Navigation
 
-```phalcom
+```telos
 __module__.package == Some(__package__)
 __module__.rootPackage == __root__
 
@@ -1850,7 +1850,7 @@ where Project exists.
 
 ## 38.2 Root Package
 
-```phalcom
+```telos
 root.package === root
 root.rootPackage === root
 root.parentPackage == None
@@ -1859,7 +1859,7 @@ root.isRoot == true
 
 ## 38.3 Nested Package
 
-```phalcom
+```telos
 nested.package === nested
 nested.parentPackage == Some(root)
 nested.rootPackage === root
@@ -1868,7 +1868,7 @@ nested.packageInfo === root.packageInfo
 
 ## 38.4 Module
 
-```phalcom
+```telos
 module.package == Some(nested)
 module.rootPackage == Some(root)
 module.packageInfo == Some(root.packageInfo)
@@ -1876,7 +1876,7 @@ module.packageInfo == Some(root.packageInfo)
 
 ## 38.5 Builtin PackageInfo
 
-```phalcom
+```telos
 universe.packageInfo.namespace == #universe
 std.packageInfo.namespace == #std
 ```
@@ -1885,7 +1885,7 @@ No Project object is fabricated for them.
 
 ## 38.6 Caching
 
-```phalcom
+```telos
 module.exports === module.exports
 package.children === package.children
 package.packageInfo === package.packageInfo
@@ -1901,7 +1901,7 @@ Mutate an exported variable and assert ExportTable/Export descriptor identity re
 
 A package with:
 
-```phalcom
+```telos
 expose .child
 ```
 
@@ -1911,7 +1911,7 @@ allows import traversal but does not answer `package.child` unless separately ex
 
 Assert arbitrary-object reflection works:
 
-```phalcom
+```telos
 someModule.__exports__
 somePackage.__children__
 ```
@@ -1980,13 +1980,13 @@ tests/fixtures/package_lifecycle/
 ├── producer/
 │   ├── project.toml
 │   └── src/
-│       ├── package.ph
-│       └── api.ph
+│       ├── .telos
+│       └── api.telos
 └── consumer/
     ├── project.toml
     └── src/
-        ├── package.ph
-        └── main.ph
+        ├── .telos
+        └── main.telos
 ```
 
 The test should derive a package artifact view from producer, then load it into consumer without exposing producer Project.
@@ -2073,7 +2073,7 @@ Add structured errors for:
 
 Reflection `get` methods should return Option for normal absence, not throw for missing names:
 
-```phalcom
+```telos
 module.exports.get(#missing) -> None
 ```
 
@@ -2092,7 +2092,7 @@ Requirements:
 - Project dependency tuple cached;
 - names/ordering precomputed;
 - export value lookup follows one descriptor -> binding reference without reconstructing maps;
-- no parsing of `project.toml` or builtin `.ph` source on each getter call.
+- no parsing of `project.toml` or builtin `.telos` source on each getter call.
 
 ---
 
@@ -2142,7 +2142,7 @@ Avoid mathematical `<` notation if it can be misread as ownership versus subtype
 
 Document outside the class navigation API:
 
-```phalcom
+```telos
 /// The Module currently executing.
 ///
 /// This is a contextual intrinsic, not an ordinary mutable global.
@@ -2170,7 +2170,7 @@ intrinsic __project__ -> Project
 
 # 47. Suggested Phaldoc — PackageInfo
 
-```phalcom
+```telos
 /// Immutable descriptive information for a root Package artifact.
 ///
 /// PackageInfo is durable package metadata. It is distinct from ProjectManifest:
@@ -2183,7 +2183,7 @@ class PackageInfo {
     /// Distribution/artifact name. This can differ from `namespace`.
     name -> String
 
-    /// Root Phalcom package namespace.
+    /// Root Telos package namespace.
     namespace -> Symbol
 
     /// Package version where meaningful.
@@ -2211,7 +2211,7 @@ class PackageInfo {
 
 # 48. Suggested Phaldoc — ExportTable
 
-```phalcom
+```telos
 /// Immutable reflective view of a Module's public exports.
 ///
 /// ExportTable describes export bindings rather than copying their current
@@ -2239,7 +2239,7 @@ Reason: on nested Package it sounds like information about that nested package r
 
 Use:
 
-```phalcom
+```telos
 package.packageInfo
 ```
 
@@ -2251,7 +2251,7 @@ Reason: it makes Project appear to participate in the Module/Package namespace h
 
 Use:
 
-```phalcom
+```telos
 project.rootPackage
 ```
 
@@ -2263,7 +2263,7 @@ Reason: Project exists only as development context and is stripped on publicatio
 
 Use contextual:
 
-```phalcom
+```telos
 __project__
 ```
 
@@ -2277,7 +2277,7 @@ Manifest is development configuration.
 
 Use:
 
-```phalcom
+```telos
 __project__.manifest
 package.packageInfo
 ```
@@ -2395,7 +2395,7 @@ docs(phaldoc): document module/package/project/package-info surface
 
 ```bash
 rg -n "ProjectSection|ValidatedProjectManifest|authors|version|entry|dependencies" \
-  phalcom-modules/src/manifest.rs
+  telos-modules/src/manifest.rs
 ```
 
 Read only the matched validation functions.
@@ -2404,35 +2404,35 @@ Read only the matched validation functions.
 
 ```bash
 rg -n "ModuleObject|owning_package|root_package|RuntimeExportRef|exports" \
-  phalcom-core/src/heap phalcom-core/src/modules
+  telos-core/src/heap telos-core/src/modules
 ```
 
 ## Native class registration
 
 ```bash
 rg -n "module_class|package_class|project_class|CoreClasses" \
-  phalcom-core/src/universe
+  telos-core/src/universe
 ```
 
 ## Dunder
 
 ```bash
 rg -n "DunderPolicy|GuaranteedReflection|__path__|__parent__|__project__" \
-  phalcom-modules phalcom-core
+  telos-modules telos-core
 ```
 
 ## Reflection member dispatch
 
 ```bash
 rg -n "Expected a field|GetField|field.*self|send_dynamic|ModuleObject.*export" \
-  phalcom-core/src
+  telos-core/src
 ```
 
 ## PackageInfo builtins
 
 ```bash
 rg -n "UNIVERSE_BINDINGS|BuiltinProject|source_text|documentation" \
-  phalcom-native-meta phalcom-modules/src/builtin.rs phalcom-core/core
+  telos-native-meta telos-modules/src/builtin.rs telos-core/core
 ```
 
 ---

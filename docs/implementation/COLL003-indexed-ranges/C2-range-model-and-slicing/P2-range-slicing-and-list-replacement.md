@@ -22,7 +22,7 @@ Make Range values usable as contiguous slice descriptors for finite indexed sequ
 
 Read slicing:
 
-```phalcom
+```telos
 list[2..5]      // List copy
 list[2..=5]
 tuple[2..]      // Tuple copy, labels preserved
@@ -33,13 +33,13 @@ must clamp out-of-range boundaries rather than raise for ordinary bound overflow
 
 List additionally supports variable-length contiguous replacement:
 
-```phalcom
+```telos
 list[2..4] = replacements
 ```
 
 and recoverable method form:
 
-```phalcom
+```telos
 list.replace(range, with: replacements)
 // Result<Unit, SliceError>
 ```
@@ -48,11 +48,11 @@ Source-level slice assignment is strict: an invalid/malformed slice raises. Its 
 
 ## 2. Dispatch model: one bracket selector, runtime domain branch
 
-Phalcom dispatch is selector-based, not type-based.
+Telos dispatch is selector-based, not type-based.
 
 Both:
 
-```phalcom
+```telos
 list[2]
 list[2..5]
 ```
@@ -150,7 +150,7 @@ Examples at size 5:
 
 Equal normalized bounds select no elements:
 
-```phalcom
+```telos
 seq[3..3]
 ```
 
@@ -169,7 +169,7 @@ This is a consumer-local “no selected ascending elements” rule, not a claim 
 
 Do not copy the normalization formula independently into List, Tuple, and Bytes.
 
-Preferred architecture: define one internal-ish `.ph` helper on Range, e.g. repository-style spelling:
+Preferred architecture: define one internal-ish `.telos` helper on Range, e.g. repository-style spelling:
 
 ```text
 sliceBounds_(size)
@@ -178,7 +178,7 @@ sliceBounds_(size)
 
 The exact private-ish name may differ.
 
-Why `.ph` rather than another primitive:
+Why `.telos` rather than another primitive:
 
 - C.2 already exposes `lower_` / `upper_` as Option and `upperInclusive_`;
 - arithmetic/clamping is expressible in language code;
@@ -203,7 +203,7 @@ Add `SliceError < Error` through the same Error convention as `IndexError`/`KeyE
 
 Exact structured payload is deferred. Preserve at minimum a useful message and, where practical, the original Range/bad endpoint.
 
-## 5. List read slicing — derive in `.ph`, no new raw primitive
+## 5. List read slicing — derive in `.telos`, no new raw primitive
 
 List can construct a fresh List through existing allocation/add operations.
 
@@ -246,7 +246,7 @@ Slice over:
 
 Suppose:
 
-```phalcom
+```telos
 (
     "request",
     10,
@@ -266,7 +266,7 @@ Then total indices are:
 
 `slice_(1,3)` must reconstruct:
 
-```phalcom
+```telos
 (
     10,
     timeout: 5,
@@ -285,7 +285,7 @@ Call A.2/A.3's canonical `finish_tuple` builder. Never allocate an empty TupleOb
 
 Consequently:
 
-```phalcom
+```telos
 tuple[3..3]
 ```
 
@@ -323,7 +323,7 @@ Do not modify `Bytes::slice_` to understand Range objects or one-sided semantics
 
 Conceptual shape:
 
-```phalcom
+```telos
 [key] {
     if (key is Range) {
         return self.sliceByRange_(key)
@@ -332,7 +332,7 @@ Conceptual shape:
 }
 ```
 
-Use actual Phalcom `is` syntax/methods current on implementation HEAD.
+Use actual Telos `is` syntax/methods current on implementation HEAD.
 
 ### 8.2 Tuple
 
@@ -371,7 +371,7 @@ Document this as a temporary capability restriction, not as a claim that the fin
 
 ### 9.2 Native algorithm
 
-In `phalcom-core/src/primitive/list.rs` or a focused helper:
+In `telos-core/src/primitive/list.rs` or a focused helper:
 
 1. validate receiver List and replacement List handles;
 2. validate already-normalized `start <= end <= receiver.len`;
@@ -390,7 +390,7 @@ Replacement may shrink, preserve, or grow length.
 
 Surface signature:
 
-```phalcom
+```telos
 list.replace(range, with: replacements)
 // Result<Unit, SliceError>
 ```
@@ -428,7 +428,7 @@ Do not special-case assignment result inside List.
 
 Example:
 
-```phalcom
+```telos
 let replacement = [9, 10, 11]
 let result = xs[1..3] = replacement
 result === replacement
@@ -440,7 +440,7 @@ must be true.
 
 For read:
 
-```phalcom
+```telos
 receiver()[lower()..upper()]
 ```
 
@@ -455,7 +455,7 @@ subscript dispatch
 
 For write:
 
-```phalcom
+```telos
 receiver()[lower()..upper()] = rhs()
 ```
 
@@ -555,7 +555,7 @@ Justification:
 - Tuple dynamic reconstruction with preserved labels and Unit canonicalization cannot be expressed through the exposed immutable product observations without a dynamic constructor primitive; routing through List would lose labels and regress Spec A architecture.
 - List variable-length in-place splice preserving receiver identity cannot be expressed with the current set/push floor.
 
-Do **not** add List read `slice_`; it is derivable in `.ph`.
+Do **not** add List read `slice_`; it is derivable in `.telos`.
 
 Do **not** add another Bytes slice primitive; reuse the existing one.
 

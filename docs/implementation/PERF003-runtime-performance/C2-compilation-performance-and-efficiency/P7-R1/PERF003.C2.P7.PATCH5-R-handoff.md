@@ -21,21 +21,21 @@ verification: FOCUSED_TESTED
 
 ## Takeover map and stable interfaces
 
-1. **Artifact serialization & deserialization (`phalcom_core::modules::canonical_artifact`):**
+1. **Artifact serialization & deserialization (`telos_core::modules::canonical_artifact`):**
    - `build_universe_telosc(&CanonicalCompilerImageView<'_>, &ValidationLimits) -> Result<BuiltUniverseTelosc, TeloscArtifactError>`: Produces deterministic container v2 bytes and a build summary.
    - `load_universe_telosc(&Path, &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`: Loads a persisted artifact with atomic budget enforcement.
    - `load_universe_telosc_from_bytes(&[u8], &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError>`: Loads an in-memory artifact with allocation-budget enforcement.
    - `LoadedUniverseArtifact::compile_user_entry(EntrySelection) -> Result<CompiledProgram, ProgramCompileError>`: Compiles user code against the artifact-loaded Universe.
 
-2. **Normalized product comparator (`phalcom_core::modules::parity`):**
+2. **Normalized product comparator (`telos_core::modules::parity`):**
    - `compare_compiled_programs(&CompiledProgram, &CompiledProgram) -> Result<(), ParityMismatch>`: Normalized topological, symbol, lowering, and diagnostic comparator independent of memory addresses or session-local IDs.
 
-3. **Source-free prelude initialization (`phalcom_semantic::prelude`):**
+3. **Source-free prelude initialization (`telos_semantic::prelude`):**
    - `PreludeTypeMap::initialize_from_snapshot(&SemanticSnapshot)`: Initializes the process-stable prelude map from declarations, type aliases, trait headers, and proof-predicate declarations using `OnceLock::get_or_init`; incompatible snapshots panic.
    - Prelude initialization is called at compiler execution boundaries (`compile_user_entry_with_options_and_image` and `from_image`), ensuring loading the artifact performs zero allocations outside the tracked allocation budget.
 
 4. **Source denial verification:**
-   - Setting `PHALCOM_DENY_SOURCE_BOOTSTRAP=1` enforces that any attempted fallback to source Universe compilation panics immediately.
+   - Setting `TELOS_DENY_SOURCE_BOOTSTRAP=1` enforces that any attempted fallback to source Universe compilation panics immediately.
 
 ## Inherited invariants
 
@@ -69,14 +69,14 @@ P8 takeover is unblocked. See `../P8/PERF003.C2.P8-p7-certification-takeover-han
 
 ```sh
 # 1. Verify canonical artifact lifecycle and denial
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact:: -- --test-threads=1
+RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact:: -- --test-threads=1
 
 # 2. Verify exact allocation budget and N-1 fail-closed behavior
-RUSTFLAGS='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
+RUSTFLAGS='' cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
 
 # 3. Verify comparator negative tests
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parity::comparator_
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parity::comparator_
 
 # 4. Verify compiler workspace health
-RUSTFLAGS='' cargo check -p phalcom-core && RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-core && RUSTFLAGS='' cargo check -p telos-semantic
 ```

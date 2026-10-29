@@ -42,7 +42,7 @@ test migration at `3690f668e`.
 
 ## Reuse and limits
 
-`PHALCOM_TEST_FULL_TELOSC_PATH=/tmp/artf001-closure-current-universe.telosc`
+`TELOS_TEST_FULL_TELOSC_PATH=/tmp/artf001-closure-current-universe.telosc`
 reuses the local full Universe fixture. Direct test-binary execution requires
 `RUST_MIN_STACK=33554432`, as configured for Cargo. The package determinism
 proof holds that Universe input fixed; it does not certify construction
@@ -90,7 +90,7 @@ incomplete, and two source SlotMap parents were never reached.
 executes this queue serially and writes
 `/tmp/artf001-supplemental-gates.json`:
 
-1. Current worktree: `cargo test -p phalcom-core --test core
+1. Current worktree: `cargo test -p telos-core --test core
    modules_slotmap_package -- --nocapture --test-threads=1` (two remaining
    source SlotMap parents).
 2. Current worktree: only lower-crate test targets skipped after their first

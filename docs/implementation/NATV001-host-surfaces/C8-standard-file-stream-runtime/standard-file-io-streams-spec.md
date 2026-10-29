@@ -8,13 +8,13 @@
 > **Needs U-BYTES (✅ shipped) and U-RESOURCE (spec:
 > [`resource-table.md`](resource-table.md)) — including its `Resource.register_(_)` seam
 > and field-stamp harness row.**
-> **Floor delta: zero.** Four `.ph` classes over the shipped `Bytes` floor and
+> **Floor delta: zero.** Four `.telos` classes over the shipped `Bytes` floor and
 > U-RESOURCE's primitives; no new natives, no ADR-0019 traffic.
 > Read [`bytes.md`](bytes.md) §7 first. Anchors as of `e33e8e5`.
 
 ## 1. Shape
 
-Four `.ph` classes in core.ph after `class Path` (U-PATH) or `class Bytes` if U-PATH has
+Four `.telos` classes in core.telos after `class Path` (U-PATH) or `class Bytes` if U-PATH has
 not landed — the two units are order-independent:
 
 - `BytesReader < Resource` — reads from an immutable snapshot of a `Bytes`.
@@ -22,27 +22,27 @@ not landed — the two units are order-independent:
 - `BufferedReader < Resource` / `BufferedWriter < Resource` — wrap **any** reader/writer
   (stream-protocol §4: buffering is a wrapper, never a parameter).
 
-Plus one `.ph` error class and the harness. These are the reference implementations the
+Plus one `.telos` error class and the harness. These are the reference implementations the
 protocol names (§8: "the role kernel `List` plays for the collection protocol").
 
 ## 2. `Future` discipline for in-memory streams
 
 Every can-block selector returns a `Future` (PDR-0004 §1) — for in-memory streams the
 work is synchronous, so they return **already-settled** futures via `Future.value(_)` /
-`Future.error(_)` (`core.ph`'s `class Future`; both route through the settle-once path).
+`Future.error(_)` (`core.telos`'s `class Future`; both route through the settle-once path).
 This is *not* the stubbed-reactor anti-pattern PDR-0004 §2 forbids: that rule bans
 faking a *blocking* operation's future; an in-memory copy genuinely cannot block, and
 `Future.value` is its honest type. State this in a comment at the first use — the next
 reader will otherwise "fix" it.
 
 `await` on an already-settled future works on the root fiber today
-(`concurrency_future_slice_b.ph` C-FUT-2 exercises exactly this).
+(`concurrency_future_slice_b.telos` C-FUT-2 exercises exactly this).
 
 ## 3. The classes
 
 ### 3.1 `BytesReader`
 
-```phalcom
+```telos
 class BytesReader is Resource {
   @constructor
   new(source) {
@@ -93,7 +93,7 @@ new(inner)`: accepts any object responding to `write(_)`/`flush` — the
   `src.slice(a, b).copyInto(_buf, _len)` composition; settle to `src.size`.
 - `pending => _len` (stream-protocol §5.3).
 - `flush`: hand `_buf.slice(0, _len)` to `_inner.write(_)`, chain on its future
-  (`then`/`map`, `core.ph` `Future` combinators), zero `_len` **after** the inner
+  (`then`/`map`, `core.telos` `Future` combinators), zero `_len` **after** the inner
   write settles `Ok`; settles to `Ok(None)`. On inner `Err`, the buffer is **kept**
   (nothing discarded — §5.3.3's spirit at the flush level too).
 - `close` (overrides `Resource#close`): if `_len > 0`, **raise** `UnflushedError` with
@@ -107,8 +107,8 @@ new(inner)`: accepts any object responding to `write(_)`/`flush` — the
   closing on a failed one (§5.3.5 — "a caller who wants to inspect the flush result
   before closing must be able to": `finish` is the one-call spelling, `flush`+`close`
   the inspectable one).
-- `class UnflushedError is Error {}` — pure `.ph`, next to `ArgumentError`
-  (`core.ph:80`); PDR-0010 is Proposed, so the kind is carried by the class, the
+- `class UnflushedError is Error {}` — pure `.telos`, next to `ArgumentError`
+  (`core.telos:80`); PDR-0010 is Proposed, so the kind is carried by the class, the
   U-RESOURCE §2.4 pattern.
 
 ### 3.4 `BufferedReader`
@@ -133,7 +133,7 @@ primitive ad hoc. The distinct-condition wording ships; the count is best-effort
 ## 5. Test plan
 
 The conformance harness IS stream-protocol §8's table, run against these four types —
-one golden `.ph` per row, lanes `streams/` + `streams/negative/`:
+one golden `.telos` per row, lanes `streams/` + `streams/negative/`:
 
 | Row (from §8) | Fixture asserts |
 |---|---|

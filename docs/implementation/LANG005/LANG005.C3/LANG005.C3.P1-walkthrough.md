@@ -60,7 +60,7 @@ All final filters selected nonzero tests.
 | Core trait compiler/runtime boundary | 2 passed |
 | Core inherent-impl regression lane | 15 passed |
 | Adjacent algebraic-data lane | 44 passed, 19 ignored |
-| `phalcom-semantic` crate check | passed earlier in T9 |
+| `telos-semantic` crate check | passed earlier in T9 |
 | `cargo fmt --all -- --check` | passed |
 | `git diff --check` and negative architecture searches | passed |
 

@@ -1,0 +1,40 @@
+---
+source: telos-ast/tests/parser.rs
+assertion_line: 486
+expression: "parse(\"class Point {}\\n\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Class(
+            ClassDef {
+                name: "Point",
+                generic_parameters: [],
+                superclass: None,
+                where_clause: None,
+                associated_type_data: [],
+                members: [],
+                attributes: [],
+                invariants: [],
+                implementation: Telos,
+                implementation_range: None,
+                is_primitive: false,
+                range: CopyRange {
+                    start: 0,
+                    end: 14,
+                },
+                name_range: CopyRange {
+                    start: 6,
+                    end: 11,
+                },
+            },
+        ),
+    ],
+}

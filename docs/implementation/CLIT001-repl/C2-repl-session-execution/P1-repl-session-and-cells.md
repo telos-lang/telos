@@ -17,7 +17,7 @@ deferred_reason: null
 Implements P1-repl-architecture.md **§D1** (one session module), **§D10** (cell boundaries unwind), and
 **§D3** (echo mode). First point at which the REPL evaluates anything.
 
-**Phase A for the `phalcom-core` half (§2.2), Phase B for the `phalcom-repl` half.** See
+**Phase A for the `telos-core` half (§2.2), Phase B for the `telos-repl` half.** See
 [§00](../C1-repl-foundation/P2-repl-branch-integration.md); the split is why this stage is written with its core-side
 change isolated into one subsection.
 
@@ -38,12 +38,12 @@ add one.
 
 ### 1.2 `ReplSession` becomes real
 
-`phalcom-repl/src/repl.rs` is 40 lines and entirely a stub. Replace `ReplSession`'s body:
+`telos-repl/src/repl.rs` is 40 lines and entirely a stub. Replace `ReplSession`'s body:
 
 ```rust
 pub struct ReplSession {
-    vm: phalcom_core::vm::VM,
-    module: phalcom_core::heap::ObjRef,
+    vm: telos_core::vm::VM,
+    module: telos_core::heap::ObjRef,
     cwd: std::path::PathBuf,
     next_cell: usize,
     /// Every cell's source, in submission order — `:reload`'s input (§S9).
@@ -59,7 +59,7 @@ what the annotation's "will be read once the VM is wired up" anticipated.
 ```rust
 pub enum CellOutcome {
     /// An expression cell; render `// => {0}` (§S4 value echo).
-    Value(phalcom_core::value::Value),
+    Value(telos_core::value::Value),
     /// A statement cell; render nothing.
     Unit,
     /// Compile or runtime failure; the diagnostic has already been printed.
@@ -188,17 +188,17 @@ remain resumable from a later cell. Do not clear them, and do not add a fiber sw
 
 ## 4. Tests
 
-Rust integration tests in `phalcom-core/tests/` for anything provable without a terminal;
-`phalcom-repl` gets unit tests for the loop's sequencing.
+Rust integration tests in `telos-core/tests/` for anything provable without a terminal;
+`telos-repl` gets unit tests for the loop's sequencing.
 
 | Test | Proves | Home |
 |---|---|---|
-| `globals_persist_across_cells` | `let x = 1` in cell 1 readable in cell 2, one module | `phalcom-core/tests/` |
-| `echo_mode_keeps_final_expression` | `Repl` unit yields a value; `File` unit does not | `phalcom-core/tests/` |
-| `statement_cell_echoes_nothing` | `let x = 1` as a cell yields no value | `phalcom-core/tests/` |
-| `underscore_binds_last_value` | `_` is an ordinary global holding the prior cell's value | `phalcom-core/tests/` |
-| `open_upvalue_hygiene_across_cells` | **the §D10 regression** — see below | `phalcom-core/tests/` |
-| `class_redefinition_shadows` | cell 2's `class Foo` is a new class; a cell-1 instance keeps the old one | `phalcom-core/tests/` |
+| `globals_persist_across_cells` | `let x = 1` in cell 1 readable in cell 2, one module | `telos-core/tests/` |
+| `echo_mode_keeps_final_expression` | `Repl` unit yields a value; `File` unit does not | `telos-core/tests/` |
+| `statement_cell_echoes_nothing` | `let x = 1` as a cell yields no value | `telos-core/tests/` |
+| `underscore_binds_last_value` | `_` is an ordinary global holding the prior cell's value | `telos-core/tests/` |
+| `open_upvalue_hygiene_across_cells` | **the §D10 regression** — see below | `telos-core/tests/` |
+| `class_redefinition_shadows` | cell 2's `class Foo` is a new class; a cell-1 instance keeps the old one | `telos-core/tests/` |
 
 **`open_upvalue_hygiene_across_cells` is the load-bearing one.** Shape: a cell that
 errors while a captured local is live, followed by a cell that pushes new values, must
@@ -210,12 +210,12 @@ A test for this defect that passes under both implementations is worthless.
 
 | Path | Change | Phase |
 |---|---|---|
-| `phalcom-core/src/compiler/lib/mod.rs` | `UnitKind`; `Compiler` field + constructor arg | **A** |
-| `phalcom-core/src/compiler/lib/` (statement lowering) | gate the final-expression `Pop` | **A** |
-| `phalcom-core/src/interpret.rs` | `compile_closure_as` | **A** |
-| `phalcom-core/tests/` | the six tests above | A |
-| `phalcom-repl/src/repl.rs` | `ReplSession` becomes real; `CellOutcome` | B |
-| `phalcom-repl/src/main.rs` | loop calls `eval`, renders outcome | B |
+| `telos-core/src/compiler/lib/mod.rs` | `UnitKind`; `Compiler` field + constructor arg | **A** |
+| `telos-core/src/compiler/lib/` (statement lowering) | gate the final-expression `Pop` | **A** |
+| `telos-core/src/interpret.rs` | `compile_closure_as` | **A** |
+| `telos-core/tests/` | the six tests above | A |
+| `telos-repl/src/repl.rs` | `ReplSession` becomes real; `CellOutcome` | B |
+| `telos-repl/src/main.rs` | loop calls `eval`, renders outcome | B |
 
 **Conflict risk vs class work:** `compiler/lib/mod.rs` is wanted by all three units.
 U-CLASSNS adds `current_class: Option<ClassKey>` and `class_key()`; U-CLASSCLOSE edits
@@ -228,6 +228,6 @@ Land Phase A before U-CLASSNS if at all possible.
 Workspace green, 28 suites + the six new tests, 0 failures. `unwind_cell`'s
 `#[allow(dead_code)]` from [§01](../C1-repl-foundation/P3-repl-compiler-wiring.md) is **deleted** in this stage.
 
-Manual check, because no automated test covers the terminal: `cargo run -p phalcom-repl`,
+Manual check, because no automated test covers the terminal: `cargo run -p telos-repl`,
 then `let x = 1`, `x + 1` (expect `// => 2`), `x = 5`, `_` — and confirm a cell that
 raises leaves the next cell usable.

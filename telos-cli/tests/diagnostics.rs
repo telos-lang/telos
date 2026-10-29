@@ -10,8 +10,8 @@ fn invalid_package() -> (tempfile::TempDir, PathBuf) {
     let scratch = tempfile::tempdir().expect("create source package");
     let source = scratch.path().join("src");
     std::fs::create_dir_all(&source).expect("create source directory");
-    std::fs::write(source.join("package.ph"), "expose .main\n").expect("write package descriptor");
-    std::fs::write(source.join("main.ph"), "const count: String = 1\n").expect("write invalid source");
+    std::fs::write(source.join(".telos"), "expose .main\n").expect("write package descriptor");
+    std::fs::write(source.join("main.telos"), "const count: String = 1\n").expect("write invalid source");
     (scratch, source)
 }
 
@@ -156,7 +156,7 @@ fn semantic_text_renders_shared_source_snippet_and_explanation() {
 fn trace_detail_adds_derivation_metadata_without_changing_the_root_code() {
     let (_scratch, source) = invalid_package();
     std::fs::write(
-        source.join("main.ph"),
+        source.join("main.telos"),
         "class Diagnostic {\n  @class\n  run() -> String {\n    let count: String = 1\n    return \"ok\"\n  }\n}\n",
     )
     .expect("write callable mismatch fixture");
@@ -174,7 +174,7 @@ fn package_compile_renders_the_uuid_field_failure_from_source_evidence() {
     assert_eq!(text_output.status.code(), Some(3));
     let text = String::from_utf8(text_output.stderr).expect("diagnostic is UTF-8");
     assert!(text.contains("error[compiler.field_requires_class_context]"), "{text}");
-    assert!(text.contains("packages/uuid/src/uuid.ph"), "{text}");
+    assert!(text.contains("packages/uuid/src/uuid.telos"), "{text}");
     assert!(text.contains("self._high"), "{text}");
     assert_eq!(text.matches("error[").count(), 1, "one logical error heading: {text}");
 
@@ -184,7 +184,7 @@ fn package_compile_renders_the_uuid_field_failure_from_source_evidence() {
     assert_eq!(diagnostic["family"], "compiler");
     assert_eq!(diagnostic["class"], "UserSource");
     assert_eq!(diagnostic["code"], "compiler.field_requires_class_context");
-    assert!(diagnostic["primary"]["source"].as_str().unwrap().ends_with("packages/uuid/src/uuid.ph"));
+    assert!(diagnostic["primary"]["source"].as_str().unwrap().ends_with("packages/uuid/src/uuid.telos"));
     assert_eq!(diagnostic["primary"]["range"]["start"]["line"], 45);
     assert!(diagnostic["module"].as_str().is_some_and(|module| module.contains("uuid")));
 }

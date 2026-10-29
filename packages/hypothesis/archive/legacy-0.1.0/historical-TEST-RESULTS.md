@@ -9,23 +9,23 @@ package. Its source checks and release scripts now live in
 ```text
 Verification date: 2026-07-23
 Python source/static verifier: available
-Phalcom executable: not installed
+Telos executable: not installed
 ```
 
-Observed evidence is limited to source/static verification. No `.ph` file was parsed, compiled, or executed by a real Phalcom toolchain in this environment.
+Observed evidence is limited to source/static verification. No `.telos` file was parsed, compiled, or executed by a real Telos toolchain in this environment.
 
 ## Interim runtime harness (2026-10-06; stale after compiler changes)
 
 The package now has a separate consumer project at `tests/runtime` and a thin
 host runner at `scripts/run_runtime_tests.py`. The runner executes each runnable
-`*-test.ph` fixture in a fresh Phalcom process and checks its exit status and
+`*-test.telos` fixture in a fresh Telos process and checks its exit status and
 expected `PASS` marker. Fixtures under `src/blocked/` are reported as `BLOCKED`
 and are rejected by `--strict`.
 
 Observed run on 2026-10-06:
 
 ```text
-Phalcom build: PASS (deprecation warnings)
+Telos build: PASS (deprecation warnings)
 Runtime tests: 0 passed, 8 failed, 2 blocked
 ```
 
@@ -128,7 +128,7 @@ Manifest entries: 220
 Unexpected Phase 11 baseline files missing: 0
 Intentional historical removals: 5
 Missing internal imports: 0
-Imbalanced active Phalcom files: 0
+Imbalanced active Telos files: 0
 Retired construct/control-flow syntax files: 0
 Placeholder implementation files: 0
 Python cache artifacts: 0
@@ -144,18 +144,18 @@ Executable examples present: 7
 The 2026-07-23 release plan documented and required:
 
 ```sh
-phalcom test --all
+telos test --all
 ```
 
-That command was not run because no `phalcom` executable was installed at the time. It is not implemented by the interim runner. Runtime behavior therefore remained unobserved in that historical snapshot.
+That command was not run because no `telos` executable was installed at the time. It is not implemented by the interim runner. Runtime behavior therefore remained unobserved in that historical snapshot.
 
-The current interim runtime command is documented in `README.md`. It must be run before treating the new `.ph` fixtures as verified. The following release-level evidence also remains unobserved:
+The current interim runtime command is documented in `README.md`. It must be run before treating the new `.telos` fixtures as verified. The following release-level evidence also remains unobserved:
 
-- Phalcom parsing and compilation;
+- Telos parsing and compilation;
 - unit, property, stateful, database, golden, and integration runtime behavior;
 - example execution as executable documentation;
 - repeated fixed-seed runtime execution;
-- persistence across fresh Phalcom processes;
+- persistence across fresh Telos processes;
 - source-package versus installed-package runtime equivalence;
 - benchmark timing, allocation, and throughput measurements.
 
@@ -163,7 +163,7 @@ No simulated output is reported as runtime evidence.
 
 ## Checksum and clean extraction
 
-The final release procedure regenerates `SHA256SUMS`, verifies every listed entry, builds `phalcom-hypothesis-complete.zip`, extracts it into a clean directory, and reruns:
+The final release procedure regenerates `SHA256SUMS`, verifies every listed entry, builds `telos-hypothesis-complete.zip`, extracts it into a clean directory, and reruns:
 
 ```text
 sha256sum -c SHA256SUMS

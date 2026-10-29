@@ -26,7 +26,7 @@ Two facts settle the shape.
 `f479189`: its own `.attempt()` probe re-entered the interpreter twice, so the restricted-yield
 guard compared `floor_depth + 2` against `floor_depth` and refused unconditionally, for every
 fiber, in every program ([E004](../errors/E004-await-cannot-suspend.md)). That is fixed and
-covered by `tests/lang/concurrency/concurrency_future_await_suspends.ph`. Had it not been, this
+covered by `tests/lang/concurrency/concurrency_future_await_suspends.telos`. Had it not been, this
 decision would have been forced to blocking-only regardless of preference.
 
 **Regular files are not pollable.** `epoll`/`kqueue` report a regular file as always ready, so an

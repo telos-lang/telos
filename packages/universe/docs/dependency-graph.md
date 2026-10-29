@@ -1,6 +1,6 @@
 # Current source dependency graph
 
-The table records distinct module dependencies authored by top-level `import` and `from … import` statements in the current shadow `.ph` files. Relative paths follow the repository resolver rule: one leading dot uses the importing package, and each additional leading dot ascends one package level. This is a source-path inventory, not proof that every target exists or binding resolves; it does not establish initialization order or interface-only behavior. Implicit prelude names and references not expressed by imports are excluded.
+The table records distinct module dependencies authored by top-level `import` and `from … import` statements in the current shadow `.telos` files. Relative paths follow the repository resolver rule: one leading dot uses the importing package, and each additional leading dot ascends one package level. This is a source-path inventory, not proof that every target exists or binding resolves; it does not establish initialization order or interface-only behavior. Implicit prelude names and references not expressed by imports are excluded.
 
 Current resolved distinct edges: **218**.
 
@@ -253,4 +253,4 @@ The S0 copied baseline recorded **208** edges. The scalar split added 6 net edge
 - Scalar owner modules now import `Number`; the scalar facade imports and re-exports `Number`, `Int`, and `Float`. The import graph records these edges, but no shadow linker/runtime initialization behavior was verified.
 - Production bootstrap and native source anchors still use the legacy tree. Do not register both source trees in one production module graph or VM.
 - Any later split that changes dependency cycles, initialization, or native ownership requires isolated semantic/runtime validation before integration.
-- The current `iteration/package.ph` keeps protocols and adapters cohesive. Splitting protocol defaults from adapter implementations would create runtime edges in both directions under the present source import model; see [`iteration-split-incident.md`](iteration-split-incident.md).
+- The current `iteration/.telos` keeps protocols and adapters cohesive. Splitting protocol defaults from adapter implementations would create runtime edges in both directions under the present source import model; see [`iteration-split-incident.md`](iteration-split-incident.md).

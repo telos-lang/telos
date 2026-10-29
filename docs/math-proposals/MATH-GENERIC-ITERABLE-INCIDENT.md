@@ -77,7 +77,7 @@ must remain compiler-owned and general; it must not special-case math packages.
 
 - Program: math proposal implementation (no numbered program assigned).
 - Task/Gate: restore generic reduction and pass probability iterator acceptance.
-- Repository: `/Users/altunhasanli/.codex/worktrees/math-proposals/phalcom`.
+- Repository: `/Users/altunhasanli/.codex/worktrees/math-proposals/telos`.
 - Branch: detached HEAD, worktree `math-proposals`.
 - Starting/current revision: c4db36bb; uncommitted numerical and semantic work.
 
@@ -117,9 +117,9 @@ the published specialization into executable type/conformance environments.
 
 ## 6. Minimal reproduction
 
-Collection inference discriminator, compiled as a package with `main.ph`:
+Collection inference discriminator, compiled as a package with `main.telos`:
 
-```phalcom
+```telos
 from universe.collections.iterator_laws import Iterable
 class Probe {
   @class accept<I>(_ input: I) -> Float
@@ -137,13 +137,13 @@ The temporary discriminator was removed after evidence collection; the existing
 probability acceptance tests retain the failing literal-based route:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::math::probability_helpers_normalize_extremes_without_replaying_or_mutating_inputs
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::math::probability_helpers_normalize_extremes_without_replaying_or_mutating_inputs
 ```
 
 Runtime probe under the temporary generic reduction signature:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::math::log_sum_exp_preserves_extreme_values_and_small_corrections
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::math::log_sum_exp_preserves_extreme_values_and_small_corrections
 ```
 
 It failed on the first expression, `math.logSumExp([])`, before numerical work.

@@ -1,9 +1,9 @@
 # LANG001.C3 — Language test corpus spec
 
 ## Role & context
-You are writing test programs **in the Phalcom language** — a Smalltalk-style, class-based
+You are writing test programs **in the Telos language** — a Smalltalk-style, class-based
 language compiled to bytecode and run on a stack VM (Rust workspace at
-`/Users/altunhasanli/dev/phalcom/phalcom`). These are `.ph` source programs that exercise the
+`/Users/altunhasanli/dev/telos/telos`). These are `.telos` source programs that exercise the
 language **end-to-end through the CLI**, each paired with its expected result. They form a
 PRELIMINARY acceptance corpus to verify the implementation as it is built out.
 
@@ -19,16 +19,16 @@ handful of sharp tests per area.
 - `docs/spec/implementation-status.md` — tells you what is ALREADY implemented vs greenfield.
   **Critical:** the current tree is a partial Wren-style VM; much of the spec is not built yet,
   so many spec-correct programs will fail today. That is expected — label them (see STATUS).
-- Calibrate current syntax by running the working examples: `examples/core_new.ph`,
-  `examples/person2.ph`, `examples/person.ph`, `examples/calculator.ph`.
+- Calibrate current syntax by running the working examples: `examples/core_new.telos`,
+  `examples/person2.telos`, `examples/person.telos`, `examples/calculator.telos`.
 
 ## Orientation
 `graphify-out/graph.json` exists — you may `graphify query`/`explain` to understand structure,
 but your real references are the spec docs and **empirical CLI runs**.
 
 ## How to run a test
-- Build once: `cargo build`. Run a file: `./target/debug/phalcom <file.ph>`
-  (inline snippet: `./target/debug/phalcom -i '<code>'`).
+- Build once: `cargo build`. Run a file: `./target/debug/telos <file.telos>`
+  (inline snippet: `./target/debug/telos -i '<code>'`).
 - Capture **stdout AND exit code**. A well-formed program exits 0; a program that SHOULD error
   must produce a clean diagnostic and exit **non-zero — never a Rust panic** (a panic is itself
   a bug worth noting).
@@ -60,7 +60,7 @@ but your real references are the spec docs and **empirical CLI runs**.
     understood, type errors, div-by-zero), deeply nested expressions.
 
 ## Test format (each test is self-describing)
-- One `.ph` file per test, named `area_case.ph` (e.g. `arithmetic_div_by_zero.ph`).
+- One `.telos` file per test, named `area_case.telos` (e.g. `arithmetic_div_by_zero.telos`).
 - A **header comment** in the file: what it tests, the spec § it anchors to, and its STATUS.
 - The **expected result**: a sidecar `area_case.expected` (exact stdout) OR, for negative tests,
   a note that it must exit non-zero with a diagnostic (and the expected message substring).
@@ -74,10 +74,10 @@ but your real references are the spec docs and **empirical CLI runs**.
   The manifest must reflect the real baseline, not aspiration.
 
 ## Write-set (HARD boundary — heavy work is in progress elsewhere in the repo)
-- Put **everything in a NEW directory `phalcom-core/tests/lang/`** (create it): the `.ph`
+- Put **everything in a NEW directory `telos-core/tests/lang/`** (create it): the `.telos`
   programs, their `.expected` sidecars, and `MANIFEST.md`.
-- **Do NOT modify:** `phalcom-core/tests/golden.rs` or `tests/fixtures/golden/` (another agent
-  owns it), `phalcom-ast/**`, `phalcom-core/src/**`, `docs/decisions/**`, `../../../__unstructured__/spec/**` (read-only),
+- **Do NOT modify:** `telos-core/tests/golden.rs` or `tests/fixtures/golden/` (another agent
+  owns it), `telos-ast/**`, `telos-core/src/**`, `docs/decisions/**`, `../../../__unstructured__/spec/**` (read-only),
   root `Cargo.toml`. Reading any of these is fine.
 - **Do NOT wire the corpus into a Rust test harness** — just produce the files + manifest;
   harness integration happens later.

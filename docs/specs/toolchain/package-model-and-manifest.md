@@ -103,7 +103,7 @@ Module, package, project and published-package names are not required to be keba
 - camel case is split at word boundaries and lowercased: `ParseTools` becomes `parse_tools`, `HTTPServer` becomes `http_server`, `utf8Decoder` becomes `utf8_decoder`;
 - any other character is an error, and so is a leading digit.
 
-Two physical spellings in one directory that normalize to the same name, for example `parse-tools.ph` beside `ParseTools.ph`, are a hard error rather than a silent preference for one of them. Dependency aliases follow the same rule: two aliases that normalize alike are rejected, and an alias may not equal the package namespace or a reserved root (`core`, `universe`, `std`).
+Two physical spellings in one directory that normalize to the same name, for example `parse-tools.telos` beside `ParseTools.telos`, are a hard error rather than a silent preference for one of them. Dependency aliases follow the same rule: two aliases that normalize alike are rejected, and an alias may not equal the package namespace or a reserved root (`core`, `universe`, `std`).
 
 The module resolver applies this normalization to directory entries as well, so a logical module path resolves against whatever spelling the filesystem uses.
 
@@ -449,7 +449,7 @@ The exact test-case declaration API is outside this manifest specification, but 
 
 ### Closed decisions (implemented in `archon`, `packages/testkit`)
 
-- **Explicit targets only.** A test exists only as a `[[test]]` entry. There are no `@test` attributes and no discovery of `tests/*.ph`. Cases are registered by a call written in Telos.
+- **Explicit targets only.** A test exists only as a `[[test]]` entry. There are no `@test` attributes and no discovery of `tests/*.telos`. Cases are registered by a call written in Telos.
 - **Module world and source root.** A target's module world is declared, never derived from the package namespace. Each kind has its own table, `[tests]`, `[examples]` or `[benches]`, with a required `namespace` and an optional `path` (default `tests`, `examples` or `benches`, relative to the package root); see [Declared development worlds](#declared-development-worlds). `Manifest::parse` rejects an entry whose namespace is not its kind's declared world. The overlay root package is named for its world's namespace, because the compiler requires a package name that is itself a valid namespace.
 - **Registration contract.** The `testkit` package (a dev-dependency) provides `Suite` (`case`, `skip`) and `Harness` (`register`, `run`). A test entry builds suites, registers them on one `Harness`, and calls `run`. Nothing runs before `run`.
 - **Record protocol.** `Harness.run` prints one line per case: `##archon-test`, then tab-separated kind (`pass`, `fail` or `skip`), suite, case and message. Archon peels these records off the runtime output (a sink that splits on newlines across write boundaries); every other line is ordinary program output. A malformed or unknown-kind record is program output, never a silent pass. A binary that raises, or reports zero cases, counts as crashed.
@@ -822,7 +822,7 @@ The source-provider/module system remains responsible for mapping package module
 This specification deliberately avoids defining:
 
 ```text
-tests/foo.ph => target identity "foo"
+tests/foo.telos => target identity "foo"
 ```
 
 as an unconditional semantic rule.
@@ -1260,7 +1260,7 @@ These are deferred rather than implicitly supported.
 
 # Migration from the `project.toml` model
 
-The migration is done. `project.toml` no longer exists: the compiler, the language server, the `phalcom` CLI, `telos`, `archon`, every test fixture and every package in the repository read `Archon.toml` through one shared schema in `phalcom-modules`. The nested `project.toml` files that older packages kept in `tests/` and `examples/` were folded into their parent as declared development worlds (`[tests]`, `[examples]`) with a `path` where the old layout differs from the default. This section records the shape of that migration.
+The migration is done. `project.toml` no longer exists: the compiler, the language server, the `telos` CLI, `telos`, `archon`, every test fixture and every package in the repository read `Archon.toml` through one shared schema in `telos-modules`. The nested `project.toml` files that older packages kept in `tests/` and `examples/` were folded into their parent as declared development worlds (`[tests]`, `[examples]`) with a `path` where the old layout differs from the default. This section records the shape of that migration.
 
 The retired manifest shape had fields such as:
 

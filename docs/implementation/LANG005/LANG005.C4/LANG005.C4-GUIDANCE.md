@@ -366,7 +366,7 @@ The exact AST shape may differ, but the parser must preserve the two type expres
 
 Never encode:
 
-```phalcom
+```telos
 impl Printable for User
 ```
 
@@ -388,7 +388,7 @@ Reuse `ImplId` for source/provenance identity.
 
 One source declaration:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
@@ -436,7 +436,7 @@ C4 must preserve exact generic target identity.
 
 This is a primary regression:
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -477,7 +477,7 @@ with progressively stronger assertions.
 
 At P3:
 
-```phalcom
+```telos
 Assert.equal(Value<String>.new(...).tag, "string")
 Assert.equal(Value<Int>.new(...).tag, "int")
 ```
@@ -490,7 +490,7 @@ must prove the complete pipeline.
 
 For:
 
-```phalcom
+```telos
 trait Converter<T> {
   convert -> T
 }
@@ -636,7 +636,7 @@ Do not make runtime import order contribute semantic membership.
 
 C4 supports generic source heads:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
@@ -653,7 +653,7 @@ later C5 associated bindings
 
 Alpha-renaming:
 
-```phalcom
+```telos
 impl<T> ...
 impl<U> ...
 ```
@@ -672,7 +672,7 @@ Do not conflate them.
 
 This is fixed:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 impl Tagged for Value<Int> {}
 ```
@@ -709,7 +709,7 @@ TraitRef domain intersects to the same exact reference
 
 Example:
 
-```phalcom
+```telos
 impl<T> Converter<T> for Value<T> {}
 impl Converter<Int> for Value<String> {}
 ```
@@ -801,7 +801,7 @@ not a mutation of either entity.
 
 Given:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String {
     "User"
@@ -813,7 +813,7 @@ the body is owned by the conformance source context.
 
 It must not appear as if declared in:
 
-```phalcom
+```telos
 class User {
   toString ...
 }
@@ -842,7 +842,7 @@ Every behavioral declaration in the body must correspond to a trait requirement 
 
 Therefore:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String { ... }   // potentially valid witness
 
@@ -901,13 +901,13 @@ A data component is not a synthetic getter.
 
 If:
 
-```phalcom
+```telos
 data Person(name: String)
 ```
 
 satisfies:
 
-```phalcom
+```telos
 trait Named {
   name -> String
 }
@@ -940,7 +940,7 @@ A child conformance may use an inherited effective member as its witness.
 
 Example:
 
-```phalcom
+```telos
 trait Printable {
   print -> String
 }
@@ -1048,7 +1048,7 @@ C4 adopts the first and not the second.
 
 So:
 
-```phalcom
+```telos
 impl Printable for Base {}
 ```
 
@@ -1133,7 +1133,7 @@ At runtime for a concrete conformance, that abstract call must use the current c
 
 Example:
 
-```phalcom
+```telos
 trait Scalable<T> {
   scale(_ value: T) -> T
 
@@ -1167,7 +1167,7 @@ Trait-evidenced behavior must work through ordinary callable references where ca
 
 Example:
 
-```phalcom
+```telos
 const f = &object.transform(_)
 ```
 
@@ -1363,7 +1363,7 @@ GS-10  P3 execution returns the specialized result for each exact target
 
 At P3 the canonical executable version is:
 
-```phalcom
+```telos
 impl Tagged for Value<String> {
   tag -> String { "string" }
 }
@@ -1391,7 +1391,7 @@ That final form is C5.
 
 For C4 use:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item
@@ -1426,7 +1426,7 @@ This one program catches a large fraction of C4 integration failures.
 
 Also use a stateful trait:
 
-```phalcom
+```telos
 trait Iterator<Item> {
   next -> Option<Item>
 
@@ -1456,7 +1456,7 @@ This catches runtime/frame/self-binding mistakes that cursor-only `Iterable` may
 
 Required:
 
-```phalcom
+```telos
 trait Named {
   name -> String
 }
@@ -1489,7 +1489,7 @@ Ordinary lookup is unambiguous because selection converges.
 
 Required invalid case:
 
-```phalcom
+```telos
 trait Pretty {
   render -> String { "pretty" }
 }
@@ -1520,7 +1520,7 @@ This pair should remain a permanent regression.
 
 Required:
 
-```phalcom
+```telos
 trait Named {
   name -> String
 }
@@ -1610,7 +1610,7 @@ Where case GADT specialization exists, test the specialized type environment rat
 
 Required:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String { ... }
   helper -> String { ... }

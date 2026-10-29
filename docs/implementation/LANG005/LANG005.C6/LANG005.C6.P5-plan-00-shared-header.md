@@ -11,7 +11,7 @@ status: PROPOSED
 completion: HEADER_COMPLETE
 verification: REMOTE_BASELINE_RECHECKED_AND_STRUCTURALLY_VERIFIED
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: 06e37b6830cd9114d03f2a794d0b9a973f8cdc82
 planning_revision_subject: "feat(lang005): complete P4 iterator iterable law staging"
@@ -28,11 +28,11 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 >
 > **Plan-set rule:** the three part files may specialize this header with additional task-local constraints, but they may not weaken or contradict it. If a part appears to conflict with this header, STOP AND CONSULT rather than selecting whichever wording is convenient.
 
-**Goal:** Replace Phalcom's production cursor protocol and runtime `Iterable` class hierarchy with the canonical P4 `Iterator` / `Iterable` trait model, make `for` evidence-driven over stateful `next -> Option<Item>` iterators, provide a production-ready iterator/default surface, migrate all built-in and repository traversal consumers, and retire every live cursor dependency without moving semantic proof into the VM.
+**Goal:** Replace Telos's production cursor protocol and runtime `Iterable` class hierarchy with the canonical P4 `Iterator` / `Iterable` trait model, make `for` evidence-driven over stateful `next -> Option<Item>` iterators, provide a production-ready iterator/default surface, migrate all built-in and repository traversal consumers, and retire every live cursor dependency without moving semantic proof into the VM.
 
 **Architecture:** Formal iteration meaning remains semantic-layer authority. Semantic analysis proves canonical `Iterable` conformance, normalizes associated `Item` / `Iterator` projections, and publishes selected `iterator` / `next` evidence. `ModuleLoweringSemantics` projects those decisions into executable trait-invocation specs. The compiler emits direct-jump loops over ordinary stateful iterator objects; the VM executes already-selected calls only. Built-in reusable sources create fresh iterator instances, iterator adapters keep ordinary traced state fields, and P4's derived `Iterator => Iterable` law supplies custom iterators with broad defaults from only `Item + next`.
 
-**Tech stack:** Rust workspace; `phalcom-semantic`; `phalcom-core`; source-authored Phalcom Universe; canonical trait/generic evidence; associated-type normalization; `ModuleLoweringSemantics`; existing `InvokeTraitSelected` / `InvokeTraitRequirement`; canonical `Option` ADT representation; compiler boundedness metadata; ordinary GC-traced `InstanceObject` fields.
+**Tech stack:** Rust workspace; `telos-semantic`; `telos-core`; source-authored Telos Universe; canonical trait/generic evidence; associated-type normalization; `ModuleLoweringSemantics`; existing `InvokeTraitSelected` / `InvokeTraitRequirement`; canonical `Option` ADT representation; compiler boundedness metadata; ordinary GC-traced `InstanceObject` fields.
 
 **Primary specification / analysis:** `LANG005.C6.P5-requirements-analysis.md` final pass 3/3; `docs/specs/iterator.md`; `docs/specs/generic-constraints.md`; `docs/specs/objects/traits.md`; `docs/specs/objects/impl.md`; `docs/specs/associated-types.md`; C6 checkpoint/guidance; P4 walkthrough/handoff.
 
@@ -170,7 +170,7 @@ P5 is a large migration/stabilization plan, **not** workspace release certificat
 Prepared against the remote default branch:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 06e37b6830cd9114d03f2a794d0b9a973f8cdc82
 subject: feat(lang005): complete P4 iterator iterable law staging
@@ -182,14 +182,14 @@ The remote `main` revision was rechecked while producing this split header and s
 Planning-grounded facts inherited from the three-pass requirements analysis and the first plan pass:
 
 1. P4 is complete for the canonical `Iterator` / `Iterable` law and derived `Iterator => Iterable` evidence. Do not reimplement that theorem.
-2. `phalcom-core/core/universe/src/collections/iterator_laws.ph` owns the canonical trait declaration identities.
-3. `Statement::For` in `phalcom-semantic/src/checker/statement.rs` still derives element meaning through transitional cursor-oriented callable resolution rather than canonical `Iterable` proof.
+2. `telos-core/core/universe/src/collections/iterator_laws.telos` owns the canonical trait declaration identities.
+3. `Statement::For` in `telos-semantic/src/checker/statement.rs` still derives element meaning through transitional cursor-oriented callable resolution rather than canonical `Iterable` proof.
 4. `CallableAnalysis` has no dedicated published iteration-lane product yet.
 5. `ModuleLoweringSemantics` already supports executable selected/requirement trait invocation specs and is the correct compiler-facing projection boundary.
 6. compiler `compile_for` / `compile_for_lanes` still send `iterate` / `iteratorValue`; generalized loop setup currently interleaves source evaluation and cursor acquisition.
 7. the existing compiler loop skeleton already correctly owns direct-jump break/continue, per-iteration capture closing, patterns, ordinals, and strict-lane control-flow structure; migrate traversal without redesigning loop control.
 8. strict multi-lane mismatch currently raises `ArgumentError`; normative `ZipLengthMismatchError` has no production declaration at this revision.
-9. production `collections/iterable.ph` still defines the runtime `Iterable` class, cursor-era `Iterator` class, `SourceIterator`, and cursor-based lazy adapters.
+9. production `collections/iterable.telos` still defines the runtime `Iterable` class, cursor-era `Iterator` class, `SourceIterator`, and cursor-based lazy adapters.
 10. `CoreClasses.iterable_class` still parents `List`, `Map`, `Set`, `Tuple`, `Range`, and `Bytes`; bootstrap/invariants/primitives/native metadata reference it.
 11. current Map direct cursor iteration yields keys, while the canonical P5 item shape is labeled `(key: K, value: V)`.
 12. current Range traversal is forward integer +1, supports upper-unbounded ranges, and rejects missing lower / descending traversal; P5 preserves that subset.
@@ -242,8 +242,8 @@ docs/specs/associated-types.md
 ## 4.3 Testing conventions
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 ```
 
 Each part adds only the exact source/tests required for its tasks. Avoid broad repository exploration unless live evidence disproves a premise or a named local dependency requires it.
@@ -337,8 +337,8 @@ P5 does not adopt or decide `rev`, `cycle`, `collect`, ordering families, `try_*
 
 | Concept | Current symbol/path | Canonical owner | P5 invariant |
 |---|---|---|---|
-| canonical Iterator trait | `collections/iterator_laws.ph::Iterator` | Universe + semantic trait system | retain declaration identity |
-| canonical Iterable trait | `collections/iterator_laws.ph::Iterable` | Universe + semantic trait system | retain declaration identity |
+| canonical Iterator trait | `collections/iterator_laws.telos::Iterator` | Universe + semantic trait system | retain declaration identity |
+| canonical Iterable trait | `collections/iterator_laws.telos::Iterable` | Universe + semantic trait system | retain declaration identity |
 | Iterator=>Iterable theorem | guarded `impl<I> Iterable for I where I |= Iterator` | generic proof engine | no compiler/VM special case |
 | generic conformance evidence | `GenericConformanceEvidence` | semantic | exact/assumed/derived provenance remains meaningful |
 | trait dispatch evidence | `TraitDispatchSite` | semantic expression analysis | compiler consumes selection; no selector rediscovery |
@@ -349,7 +349,7 @@ P5 does not adopt or decide `rev`, `cycle`, `collect`, ordering families, `try_*
 | requirement execution | `TraitRequirementInvocationSpec` / `InvokeTraitRequirement` | core compiler/VM | reuse |
 | loop control skeleton | `compiler/lib/loops.rs` | compiler | preserve direct-jump/fiber/capture semantics |
 | Option representation | canonical ADT runtime path | semantic/compiler/VM ADT pipeline | distinguish `None` exhaustion from `Some(payload)` exactly |
-| runtime Iterable class | `CoreClasses.iterable_class` + `collections/iterable.ph` | legacy runtime | retire only in Part III |
+| runtime Iterable class | `CoreClasses.iterable_class` + `collections/iterable.telos` | legacy runtime | retire only in Part III |
 | cursor expansion probe | runtime/expansion owner | legacy integration path | migrate before cursor deletion |
 | boundedness | `compiler/boundedness.rs` | compiler static metadata | update conservatively in Part II |
 | GC roots | ordinary `Object::Instance` slots | heap tracer | no iterator-specific native tracing arm |
@@ -475,20 +475,20 @@ Strict mismatch detection is allowed to advance live lanes on the failed attempt
 
 ## 7.5 Source/runtime architecture
 
-Preserve the canonical trait identities in `iterator_laws.ph`. Extend the traits/defaults around those identities rather than declaring replacement traits.
+Preserve the canonical trait identities in `iterator_laws.telos`. Extend the traits/defaults around those identities rather than declaring replacement traits.
 
 Recommended decomposition, mechanically adaptable to Universe module topology:
 
 ```text
-collections/iterator_laws.ph
+collections/iterator_laws.telos
     canonical Iterator / Iterable declarations
     default bodies where dependency ordering permits
     P4 derived law unchanged in meaning
 
-collections/iterator_adapters.ph        # likely new
+collections/iterator_adapters.telos        # likely new
     ordinary stateful adapter classes
 
-collections/iterator_impls.ph           # optional if useful
+collections/iterator_impls.telos           # optional if useful
     built-in/source/adapter conformances
 
 representation source files
@@ -560,7 +560,7 @@ Those wrappers acquire a fresh canonical iterator and delegate; they do not dupl
 
 A custom iterator author should ordinarily implement only:
 
-```phalcom
+```telos
 impl Iterator for MyIterator {
   type Item = T
 
@@ -821,58 +821,58 @@ This is a planning map, not permission to touch every path. Each part should tou
 ## 12.1 Part I expected source areas
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/db/fingerprint.rs
 // optional focused checker/iteration.rs split
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/loops.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/loops.rs
 
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/list.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/list.telos
 // source file/module for ListIterator if not colocated
-phalcom-core/core/universe/src/errors/*            # ZipLengthMismatchError if landed here
+telos-core/core/universe/src/errors/*            # ZipLengthMismatchError if landed here
 ```
 
 ## 12.2 Part II expected source areas
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
-phalcom-core/core/universe/src/collections/iterator_adapters.ph   # likely new
-phalcom-core/core/universe/src/collections/iterator_impls.ph      # optional
-phalcom-core/core/universe/src/collections/list.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/core/universe/src/collections/set.ph
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/collections/range.ph
-phalcom-core/core/universe/src/collections/bytes.ph
-phalcom-core/core/universe/src/scalar/string.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-modules/src/builtin.rs                    # only if new Universe modules are added
-phalcom-core/src/compiler/boundedness.rs
+telos-core/core/universe/src/collections/iterator_laws.telos
+telos-core/core/universe/src/collections/iterator_adapters.telos   # likely new
+telos-core/core/universe/src/collections/iterator_impls.telos      # optional
+telos-core/core/universe/src/collections/list.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/core/universe/src/collections/set.telos
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/collections/range.telos
+telos-core/core/universe/src/collections/bytes.telos
+telos-core/core/universe/src/scalar/string.telos
+telos-core/core/universe/src/collections/.telos
+telos-modules/src/builtin.rs                    # only if new Universe modules are added
+telos-core/src/compiler/boundedness.rs
 ```
 
 ## 12.3 Part III expected source areas
 
 ```text
-phalcom-core/src/vm/dispatch.rs or actual positional-expansion owner
-phalcom-core/src/compiler / lowering expansion paths as discovered
+telos-core/src/vm/dispatch.rs or actual positional-expansion owner
+telos-core/src/compiler / lowering expansion paths as discovered
 
-examples/sheetcalc/src/grid/ref-range.ph
+examples/sheetcalc/src/grid/ref-range.telos
 other final live cursor consumers found by census
 
-phalcom-core/core/universe/src/collections/iterable.ph            # delete/retire
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/vm/bootstrap.rs
-phalcom-native-meta/src/universe.rs
-phalcom-modules/src/builtin.rs
+telos-core/core/universe/src/collections/iterable.telos            # delete/retire
+telos-core/core/universe/src/collections/.telos
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/invariants.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/vm/bootstrap.rs
+telos-native-meta/src/universe.rs
+telos-modules/src/builtin.rs
 
 current docs/guides/wiki/LSP/help text found by final census
 LANG005.C6-CHECKPOINT.md
@@ -883,21 +883,21 @@ LANG005.C6.P5-handoff.md
 ## 12.4 Expected tests across the plan set
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/iteration.rs          # likely new
-phalcom-semantic/tests/semantic/incremental/iteration.rs           # likely new
-phalcom-semantic/tests/semantic/capabilities/mod.rs
-phalcom-semantic/tests/semantic/incremental/mod.rs
+telos-semantic/tests/semantic/capabilities/iteration.rs          # likely new
+telos-semantic/tests/semantic/incremental/iteration.rs           # likely new
+telos-semantic/tests/semantic/capabilities/mod.rs
+telos-semantic/tests/semantic/incremental/mod.rs
 
-phalcom-core/tests/core/language/iteration_stateful.rs             # likely new
-phalcom-core/tests/core/language/mod.rs
-phalcom-core/tests/core/memory/* or existing focused GC location
+telos-core/tests/core/language/iteration_stateful.rs             # likely new
+telos-core/tests/core/language/mod.rs
+telos-core/tests/core/memory/* or existing focused GC location
 
-phalcom-core/tests/fixtures/language/iteration/*
-phalcom-core/tests/fixtures/language/iterator/*
-phalcom-core/tests/fixtures/language/sequence/*
-phalcom-core/tests/fixtures/language/collections/*
-phalcom-core/tests/fixtures/language/strings/*
-phalcom-core/tests/core/language/corpus.rs
+telos-core/tests/fixtures/language/iteration/*
+telos-core/tests/fixtures/language/iterator/*
+telos-core/tests/fixtures/language/sequence/*
+telos-core/tests/fixtures/language/collections/*
+telos-core/tests/fixtures/language/strings/*
+telos-core/tests/core/language/corpus.rs
 ```
 
 Use existing test registration conventions; do not create parallel integration binaries unnecessarily.
@@ -951,7 +951,7 @@ The implementer may adapt:
 
 | Assumption | Verify in | If false |
 |---|---|---|
-| local HEAD contains the P4-complete law | git + `iterator_laws.ph` | material drift => STOP |
+| local HEAD contains the P4-complete law | git + `iterator_laws.telos` | material drift => STOP |
 | legacy positive iteration baseline is unchanged or classifiable | focused corpus baseline | record changed baseline; canonical-path implication requires diagnosis |
 | canonical trait declaration can be resolved by stable semantic identity | resolver/trait tables | mechanical helper okay; new identity architecture => STOP |
 | `TraitDispatchSite` can represent exact/assumed/derived iterator/next calls | `trait_dispatch.rs`, P4 evidence tests | new proof/evidence kind => STOP |
@@ -1153,8 +1153,8 @@ Do not automatically run all of them after every part task.
 
 ## 17.5 Only if evidence demands
 
-- full `phalcom-semantic --test semantic`;
-- full `phalcom-core --test core`;
+- full `telos-semantic --test semantic`;
+- full `telos-core --test core`;
 - full language corpus;
 - broader module/REPL/LSP/CLI/concurrency suites when touched behavior truly crosses those surfaces.
 

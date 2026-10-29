@@ -22,13 +22,13 @@ Do not weaken the original probe or introduce exact-specialization identities.
 
 Next decision: authorize bounded evidence-publication/runtime-recipe diagnosis.
 Current failure is `missing runtime conformance recipe for semantic slot 0`
-at `ProbeUniform.sample(using: sequence)` in `random_syntax.ph`.
-Inspect `phalcom-core/src/modules/compile.rs` evidence layout/binding matching
+at `ProbeUniform.sample(using: sequence)` in `random_syntax.telos`.
+Inspect `telos-core/src/modules/compile.rs` evidence layout/binding matching
 and the semantic specialization conformances feeding it. Do not invent evidence
 in the compiler or change witness selection without an explicit decision.
 
 First discriminator:
-`RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus random -- --nocapture`.
+`RUSTFLAGS='' cargo test -p telos-core --test language-corpus random -- --nocapture`.
 Then resume the original random DAG once R0 passes. Unrelated dirty user files
 must be preserved. The incident records one deferred record-domain metadata test
 failure; it is outside callable identity acceptance.

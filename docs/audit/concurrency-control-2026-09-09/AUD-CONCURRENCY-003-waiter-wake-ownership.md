@@ -11,9 +11,9 @@
 
 ## Contract and implementation
 
-**Reproducer:** [05-wrong-authority.ph](evidence/probes/05-wrong-authority.ph), [stdout](evidence/probes/05-wrong-authority.stdout). Covers manual Try, manual Call, scheduling while still pending, old waiter waking a newer await, and later waiter advancing a coroutine yield.
+**Reproducer:** [05-wrong-authority.telos](evidence/probes/05-wrong-authority.telos), [stdout](evidence/probes/05-wrong-authority.stdout). Covers manual Try, manual Call, scheduling while still pending, old waiter waking a newer await, and later waiter advancing a coroutine yield.
 
-```phalcom
+```telos
 const a = Future.new()
 const b = Future.new()
 const f = Fiber.new || {
@@ -33,7 +33,7 @@ System.print(b.isReady) // false
 
 **Expected:** pending await must not produce a value; only its current wait's authorized wake may resume it. Cancelled/superseded registrations must not act on another wait.
 
-**Path/root cause:** [await 227–254](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L227) registers raw current Fiber, yields once, then falls through without a loop/revalidation. [resume](../../../phalcom-core/src/primitive/fiber.rs#L387) checks only status/native depth. [drain](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L186) checks only terminal status. No wait identity, queued reservation, or authority token exists.
+**Path/root cause:** [await 227–254](../../../telos-core/core/universe/src/concurrency/fiber.telos#L227) registers raw current Fiber, yields once, then falls through without a loop/revalidation. [resume](../../../telos-core/src/primitive/fiber.rs#L387) checks only status/native depth. [drain](../../../telos-core/core/universe/src/concurrency/fiber.telos#L186) checks only terminal status. No wait identity, queued reservation, or authority token exists.
 
 **Scope:** architectural ownership gap with local missing post-wake readiness check. A loop alone would stop premature reads but would not remove stale registrations or duplicate wake sources.
 

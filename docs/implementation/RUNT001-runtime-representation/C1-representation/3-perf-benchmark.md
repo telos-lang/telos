@@ -2,12 +2,12 @@
 
 **Status:** Ratified
 **Applies after:** Implementation Specifications 1 and 2
-**Primary implementation:** existing `phalcom-perf` tool
+**Primary implementation:** existing `telos-perf` tool
 **Purpose:** make performance changes measurable, comparable, reviewable, and durable
 
 # 1. Objective
 
-Turn the existing collection of useful but partially separate Phalcom performance instruments into one coherent benchmark system.
+Turn the existing collection of useful but partially separate Telos performance instruments into one coherent benchmark system.
 
 The system must answer four different questions without conflating them:
 
@@ -37,9 +37,9 @@ The benchmark infrastructure must preserve the repository's existing measurement
 
 The repository already has four useful pieces.
 
-## `phalcom-core/bin/perf/main.rs`
+## `telos-core/bin/perf/main.rs`
 
-Current `phalcom-perf`:
+Current `telos-perf`:
 
 - runs acceptance corpus and benchmark programs;
 - times via `Instant`;
@@ -96,13 +96,13 @@ The benchmark work is deliberately isolated so the implementation agent does not
 Read:
 
 ```text
-phalcom-core/bin/perf/main.rs
+telos-core/bin/perf/main.rs
 scripts/bench.sh
 benchmarks/vm/run.sh
 benchmarks/vm/ab-guarded.py
 benchmarks/vm/BASELINE.md:1–180
-phalcom-core/benches/vm_bench.rs
-phalcom-core/Cargo.toml:1–110
+telos-core/benches/vm_bench.rs
+telos-core/Cargo.toml:1–110
 Cargo.toml:workspace.dependencies
 ```
 
@@ -120,7 +120,7 @@ compiler/*
 
 for benchmark implementation.
 
-The benchmark tool links `phalcom-core` and can directly ask Rust for representation sizes.
+The benchmark tool links `telos-core` and can directly ask Rust for representation sizes.
 
 ## Compaction
 
@@ -144,10 +144,10 @@ Then implement from that compact state.
 Keep the existing binary:
 
 ```text
-phalcom-perf
+telos-perf
 ```
 
-inside `phalcom-core`.
+inside `telos-core`.
 
 The benchmark tool is already established and avoids an unnecessary workspace-level migration.
 
@@ -158,18 +158,18 @@ Refactor its implementation into modules.
 Create:
 
 ```text
-phalcom-core/bin/perf/model.rs
-phalcom-core/bin/perf/env.rs
-phalcom-core/bin/perf/measure.rs
-phalcom-core/bin/perf/suite.rs
-phalcom-core/bin/perf/store.rs
-phalcom-core/bin/perf/compare.rs
+telos-core/bin/perf/model.rs
+telos-core/bin/perf/env.rs
+telos-core/bin/perf/measure.rs
+telos-core/bin/perf/suite.rs
+telos-core/bin/perf/store.rs
+telos-core/bin/perf/compare.rs
 ```
 
 Keep:
 
 ```text
-phalcom-core/bin/perf/main.rs
+telos-core/bin/perf/main.rs
 ```
 
 as CLI/orchestration only.
@@ -186,7 +186,7 @@ Target approximate responsibility:
 | `compare.rs` | comparison, paired A/B analysis, regression policy |
 | `main.rs` | clap parsing and command dispatch |
 
-Do not build a generic framework. These modules exist specifically for Phalcom.
+Do not build a generic framework. These modules exist specifically for Telos.
 
 ---
 
@@ -202,9 +202,9 @@ serde_json = "1"
 
 to `[workspace.dependencies]`.
 
-In `phalcom-core/Cargo.toml`, add the required direct dependencies.
+In `telos-core/Cargo.toml`, add the required direct dependencies.
 
-If practical without excessive Cargo restructuring, gate result-serialization-only dependencies behind a `perf-tools` feature and make `phalcom-perf` require it.
+If practical without excessive Cargo restructuring, gate result-serialization-only dependencies behind a `perf-tools` feature and make `telos-perf` require it.
 
 If that complicates the existing binary substantially, use ordinary direct dependencies; correctness and maintainability are more important than saving one already-small tooling dependency graph.
 
@@ -307,8 +307,8 @@ Canonical representation-change command:
 
 ```bash
 scripts/bench.sh perf ab \
-  --baseline-bin /tmp/phalcom-before \
-  --candidate-bin target/release/phalcom \
+  --baseline-bin /tmp/telos-before \
+  --candidate-bin target/release/telos \
   --suite representation \
   --pairs 15
 ```
@@ -317,8 +317,8 @@ Fast smoke:
 
 ```bash
 scripts/bench.sh perf ab \
-  --baseline-bin /tmp/phalcom-before \
-  --candidate-bin target/release/phalcom \
+  --baseline-bin /tmp/telos-before \
+  --candidate-bin target/release/telos \
   --suite representation \
   --quick \
   --pairs 7
@@ -338,7 +338,7 @@ odd pair:
 
 Builds are prepared **before** entering `ab`.
 
-`phalcom-perf` must never call Cargo from inside an A/B measurement loop.
+`telos-perf` must never call Cargo from inside an A/B measurement loop.
 
 ## 6.3 `compare`
 
@@ -487,7 +487,7 @@ scripts/bench.sh perf --bench-only
 and becomes internally:
 
 ```bash
-phalcom-perf run --bench-only
+telos-perf run --bench-only
 ```
 
 Update usage examples without removing the other existing lanes:
@@ -526,7 +526,7 @@ Each case:
 ```json
 {
   "id": "vm/bare_send",
-  "path": "benchmarks/vm/bare_send.ph",
+  "path": "benchmarks/vm/bare_send.telos",
   "tags": ["dispatch", "quick"],
   "default_samples": 9,
   "default_warmup": 1,
@@ -565,7 +565,7 @@ so routine iteration remains ergonomic.
 
 ## Why `wren/for`
 
-Current `benchmarks/wren-suite/for.ph` creates a list containing one million `Value`s and traverses it.
+Current `benchmarks/wren-suite/for.telos` creates a list containing one million `Value`s and traverses it.
 
 That is directly sensitive to:
 
@@ -724,7 +724,7 @@ context-switch metrics
 Implement in:
 
 ```text
-phalcom-core/bin/perf/measure.rs
+telos-core/bin/perf/measure.rs
 ```
 
 Use an enum:
@@ -839,7 +839,7 @@ pub struct MetricSummary {
 
 The human table should make median the default reported number.
 
-Retain minimum because historical Phalcom performance investigations have sometimes used best-of-N to distinguish scheduler noise, but do not make minimum the sole comparison statistic.
+Retain minimum because historical Telos performance investigations have sometimes used best-of-N to distinguish scheduler noise, but do not make minimum the sole comparison statistic.
 
 ---
 
@@ -902,7 +902,7 @@ Exit:
 2 = guard/tool error
 ```
 
-`phalcom-perf ab` must run the guard:
+`telos-perf ab` must run the guard:
 
 ```text
 before the entire session
@@ -936,7 +936,7 @@ This is a hard rule.
 Before:
 
 ```bash
-phalcom-perf ab
+telos-perf ab
 ```
 
 starts its first timing:
@@ -962,15 +962,15 @@ Recommended developer workflow:
 
 ```bash
 # clean baseline worktree
-cargo build --release -p phalcom-core --bin phalcom
-cp target/release/phalcom /tmp/phalcom-before
+cargo build --release -p telos-core --bin telos
+cp target/release/telos /tmp/telos-before
 
 # candidate tree
-cargo build --release -p phalcom-core --bin phalcom
+cargo build --release -p telos-core --bin telos
 
 scripts/bench.sh perf ab \
-  --baseline-bin /tmp/phalcom-before \
-  --candidate-bin target/release/phalcom \
+  --baseline-bin /tmp/telos-before \
+  --candidate-bin target/release/telos \
   --suite representation \
   --pairs 15
 ```
@@ -1397,7 +1397,7 @@ without parsing prose.
 Example:
 
 ```text
-Phalcom benchmark comparison
+Telos benchmark comparison
 
 baseline   pre-value16  abc1234
 candidate  post-value16 def5678
@@ -1478,7 +1478,7 @@ scripts/bench.sh criterion
 and:
 
 ```text
-phalcom-core/benches/vm_bench.rs
+telos-core/benches/vm_bench.rs
 ```
 
 Criterion remains useful for:
@@ -1487,7 +1487,7 @@ Criterion remains useful for:
 - distributions/confidence intervals;
 - local detailed comparisons.
 
-`phalcom-perf` records whole-process workloads.
+`telos-perf` records whole-process workloads.
 
 A future optional importer may attach Criterion JSON/artifacts, but this spec does not require parsing Criterion output.
 
@@ -1604,15 +1604,15 @@ Record its SHA.
 ```bash
 cargo build \
   --release \
-  -p phalcom-core \
-  --bin phalcom
+  -p telos-core \
+  --bin telos
 ```
 
 Copy it out:
 
 ```bash
-cp target/release/phalcom \
-   /tmp/phalcom-pre-value16
+cp target/release/telos \
+   /tmp/telos-pre-value16
 ```
 
 Do not rebuild this path later.
@@ -1624,17 +1624,17 @@ On the completed branch:
 ```bash
 cargo build \
   --release \
-  -p phalcom-core \
-  --bin phalcom \
-  --bin phalcom-perf
+  -p telos-core \
+  --bin telos \
+  --bin telos-perf
 ```
 
 ## Step 4 — smoke suite
 
 ```bash
 scripts/bench.sh perf ab \
-  --baseline-bin /tmp/phalcom-pre-value16 \
-  --candidate-bin target/release/phalcom \
+  --baseline-bin /tmp/telos-pre-value16 \
+  --candidate-bin target/release/telos \
   --suite representation \
   --quick \
   --pairs 7
@@ -1648,8 +1648,8 @@ On a quiet machine:
 
 ```bash
 scripts/bench.sh perf ab \
-  --baseline-bin /tmp/phalcom-pre-value16 \
-  --candidate-bin target/release/phalcom \
+  --baseline-bin /tmp/telos-pre-value16 \
+  --candidate-bin target/release/telos \
   --suite representation \
   --pairs 15 \
   --heavy \

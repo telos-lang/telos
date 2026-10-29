@@ -39,7 +39,7 @@ exists. Candidate notes and source labels use exact conformance identities;
 they do not re-solve dispatch in diagnostics.
 ```
 
-The semantic authority remains in `phalcom-semantic`. Compiler and VM code
+The semantic authority remains in `telos-semantic`. Compiler and VM code
 consume proven selections and executable plans; they must not scan traits,
 impl declarations, conformance records, or class dictionaries to prove or
 select conformance. Trait defaults and conformance-local witnesses remain

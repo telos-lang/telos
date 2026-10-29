@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C5.P2
 supersedes: null
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_revision: e3e3813720c200e277a9414857536f3e2e026054
 ---
 
@@ -20,11 +20,11 @@ planning_revision: e3e3813720c200e277a9414857536f3e2e026054
 
 > **For Luna / agentic implementers:** Execute this plan task-by-task under the repository's Luna patch-grade workflow. Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` only when the execution environment supports them. Do not reinterpret this plan as permission to perform the C6 iterator migration.
 
-**Goal:** Complete and certify associated types as a cross-stack Phalcom capability, prove the ratified stateful iterator architecture with concrete/exact conformances, close remaining C5-owned compiler/runtime/module/tooling/incremental gaps, and hand the general iterator migration to C6 without introducing generic trait-bound evidence early.
+**Goal:** Complete and certify associated types as a cross-stack Telos capability, prove the ratified stateful iterator architecture with concrete/exact conformances, close remaining C5-owned compiler/runtime/module/tooling/incremental gaps, and hand the general iterator migration to C6 without introducing generic trait-bound evidence early.
 
 **Architecture:** P3 consumes the frozen P1/P2 semantic authority—trait-owned `AssociatedTypeRequirementId`, source binding plans, exact `ConformanceEvidence`, canonical `TypeData::AssociatedProjection`, and `types::normalize_type`—and tests those facts through real compiler/runtime, multi-module, incremental, metadata, and LSP boundaries. The ratified `Iterator`/`Iterable` architecture is represented and executed only through concrete fixture conformances because the general relationship `Self::Iterator |= Iterator` plus associated equality belongs to C6. Production `for`, the legacy cursor protocol, the runtime `Iterable` superclass, and production collection/lazy-iterator migration remain unchanged in P3.
 
-**Tech stack:** Rust workspace (`phalcom-ast`, `phalcom-semantic`, `phalcom-type-meta`, `phalcom-core`, `phalcom-lsp`, module/session infrastructure), Phalcom source fixtures, Cargo integration tests, semantic DB/incremental infrastructure, stable semantic metadata.
+**Tech stack:** Rust workspace (`telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-core`, `telos-lsp`, module/session infrastructure), Telos source fixtures, Cargo integration tests, semantic DB/incremental infrastructure, stable semantic metadata.
 
 **Primary specification/state:**
 
@@ -69,7 +69,7 @@ Deliver `LANG005.C5.P3` as the closing C5 implementation plan by proving that th
 
 At the same time, establish an executable concrete reference model for the ratified future iterator API:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 
@@ -101,7 +101,7 @@ and without introducing any future C6 bound syntax.
 
 This is the **full closure plan for LANG005.C5**, but only after amending the checkpoint to reflect the ratified C5/C6 boundary.
 
-C5 acceptance after P3 means Phalcom has a complete associated-type semantic capability for **declared/source and exact conformance evidence**:
+C5 acceptance after P3 means Telos has a complete associated-type semantic capability for **declared/source and exact conformance evidence**:
 
 ```text
 trait associated declaration
@@ -155,7 +155,7 @@ The checkpoint may close as `COMPLETE / IMPLEMENTED / FOCUSED_TESTED` even if br
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   e3e3813720c200e277a9414857536f3e2e026054
 commit:     feat(semantic): implement associated type projections
@@ -170,14 +170,14 @@ Verified planning facts from the pushed tree:
 4. P2 semantic gates passed for AST projection syntax, impl queries, associated incremental lifecycle, semantic editor/source-index integration, and projection normalization; two unrelated Universe `Bool` capability tests remain `C5-BL-07`.
 5. The current production iteration implementation is still the normative cursor model: runtime `class Iterable<T>`, `iterate(_)`, `iteratorValue(_)`, stateless cursor pipeline classes, structural `for` semantic analysis, and cursor bytecode lowering.
 6. `../../../__unstructured__/spec/current/iteration.md` truthfully describes the current cursor implementation and must not be rewritten to claim the stateful iterator model is already production behavior.
-7. `docs/implementation/LANG005/support/iterable.ph` and `core_trait_impls.ph` still encode the now-superseded `Cursor`-associated design and current Map-key iteration assumption; they need revision as future migration support.
+7. `docs/implementation/LANG005/support/iterable.telos` and `core_trait_impls.telos` still encode the now-superseded `Cursor`-associated design and current Map-key iteration assumption; they need revision as future migration support.
 8. Production `Map<K,V>` currently inherits `Iterable` and `iteratorValue(_)` returns keys; `.entries` creates separate entry objects. P3 must not change production Map iteration because the definitive iteration migration is deferred to C6.
-9. `phalcom-semantic/src/metadata/export.rs` currently rejects `TypeData::AssociatedProjection(_)` as `MetadataExportError::NonExportableForm`.
-10. `phalcom-type-meta::TypeNode` has no associated-projection stable node today. This is a verify-first integration seam, not automatic proof that metadata must change.
-11. P2 proved semantic editor/source-index convergence through `SemanticTargetId::AssociatedType`, but full `phalcom-lsp` packaging was explicitly deferred.
-12. `phalcom-lsp/src/backend.rs` contains target-specific presentation/navigation paths; at least one consumer explicitly matches `SemanticTargetId::Callable`, so associated-target behavior must be tested rather than assumed.
-13. `phalcom-core/tests/core/language/traits_p3_closure.rs` is the existing C4/P1 executable trait vertical and is the natural location for small C5 runtime tests unless a dedicated `traits_c5_closure.rs` keeps the module clearer.
-14. Current `for` compiler lowering in `phalcom-core/src/compiler/lib/loops.rs` is deeply coupled to cursor behavior, multi-lane patterns, indices, break/continue, and closure-capture semantics. It is intentionally not a P3 migration target.
+9. `telos-semantic/src/metadata/export.rs` currently rejects `TypeData::AssociatedProjection(_)` as `MetadataExportError::NonExportableForm`.
+10. `telos-type-meta::TypeNode` has no associated-projection stable node today. This is a verify-first integration seam, not automatic proof that metadata must change.
+11. P2 proved semantic editor/source-index convergence through `SemanticTargetId::AssociatedType`, but full `telos-lsp` packaging was explicitly deferred.
+12. `telos-lsp/src/backend.rs` contains target-specific presentation/navigation paths; at least one consumer explicitly matches `SemanticTargetId::Callable`, so associated-target behavior must be tested rather than assumed.
+13. `telos-core/tests/core/language/traits_p3_closure.rs` is the existing C4/P1 executable trait vertical and is the natural location for small C5 runtime tests unless a dedicated `traits_c5_closure.rs` keeps the module clearer.
+14. Current `for` compiler lowering in `telos-core/src/compiler/lib/loops.rs` is deeply coupled to cursor behavior, multi-lane patterns, indices, break/continue, and closure-capture semantics. It is intentionally not a P3 migration target.
 15. The repository supports labeled tuple type/product shapes. P3 can therefore certify an associated binding shaped `(key: K, value: V)` without inventing a nominal entry type.
 
 Before editing, re-run:
@@ -234,8 +234,8 @@ relevant exact enum-case identity specification
 ## 4.4 Ratified future iterator support records
 
 ```text
-docs/implementation/LANG005/support/iterable.ph
-docs/implementation/LANG005/support/core_trait_impls.ph
+docs/implementation/LANG005/support/iterable.telos
+docs/implementation/LANG005/support/core_trait_impls.telos
 ```
 
 These files are stale at takeover and are expected to change in P3.
@@ -243,37 +243,37 @@ These files are stale at takeover and are expected to change in P3.
 ## 4.5 Semantic architecture
 
 ```text
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/session.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/source_index/
+telos-semantic/src/presentation.rs
 ```
 
 ## 4.6 Stable metadata
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/bundle.rs
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/bundle.rs
+telos-type-meta/src/header.rs
 stable metadata import/materialization path discovered from live references
 ```
 
 ## 4.7 Compiler/runtime trait execution
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/vm/associated.rs
-phalcom-core/src/frame.rs
-phalcom-core/src/heap/block.rs
-phalcom-core/tests/core/language/traits_p3_closure.rs
-phalcom-core/tests/README.md
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/vm/associated.rs
+telos-core/src/frame.rs
+telos-core/src/heap/block.rs
+telos-core/tests/core/language/traits_p3_closure.rs
+telos-core/tests/README.md
 ```
 
 Read generic runtime type-environment code actually used by trait invocation before changing it. Do not infer its current file from historical plans.
@@ -281,14 +281,14 @@ Read generic runtime type-environment code actually used by trait invocation bef
 ## 4.8 Incremental/module/editor/LSP
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
-phalcom-semantic/tests/semantic/integration/editor.rs
-phalcom-semantic/tests/semantic/integration/compiler_capabilities.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/tests/impl_navigation.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
+telos-semantic/tests/semantic/README.md
+telos-semantic/tests/semantic/COVERAGE_LEDGER.md
+telos-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/integration/editor.rs
+telos-semantic/tests/semantic/integration/compiler_capabilities.rs
+telos-lsp/src/backend.rs
+telos-lsp/tests/impl_navigation.rs
+telos-lsp/tests/imported_binding_resolution.rs
 other focused definition/hover fixture tests discovered from the live tree
 ```
 
@@ -322,7 +322,7 @@ Exact enum-case identity must remain exact through conformance/projection.
 
 The target post-C6 iterator architecture is fixed for P3 planning:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -360,7 +360,7 @@ Lazy adapters target stateful iterator composition.
 
 P3 must not implement any of:
 
-```phalcom
+```telos
 T |= Iterable
 T |= Iterable + Debug
 T |= Iterator<Item = A>
@@ -431,9 +431,9 @@ The old cursor-based LANG005 support fixture is superseded by the ratified itera
 | Source navigation identity | `SemanticTargetId::AssociatedType` | semantic source index | LSP consumes; does not resolve names |
 | Runtime trait selection | semantic lowering + executable conformance plan | semantic/compiler boundary | VM executes selected method; no proof search |
 | Runtime generic types | `RuntimeTypeRecipe` / runtime type environment | compiler/runtime reification | Receives normalized types, not projections to solve |
-| Current `for` lowering | `phalcom-core/src/compiler/lib/loops.rs` | current compiler iteration implementation | Transitional cursor behavior; no P3 migration |
+| Current `for` lowering | `telos-core/src/compiler/lib/loops.rs` | current compiler iteration implementation | Transitional cursor behavior; no P3 migration |
 | Current iteration semantic checking | `resolve_iteration_element_application` path | semantic statement checker | Transitional cursor behavior; no P3 migration |
-| Stable type metadata | `phalcom-type-meta::TypeNode` + semantic exporter | metadata subsystem | Verify projection transport requirement before extending |
+| Stable type metadata | `telos-type-meta::TypeNode` + semantic exporter | metadata subsystem | Verify projection transport requirement before extending |
 
 ## 6.2 P2 verification inherited
 
@@ -528,7 +528,7 @@ If any runtime path appears to need one, STOP AND CONSULT before changing archit
 
 Because live Universe already owns class names `Iterable` and `Iterator`, executable P3 fixtures must use non-conflicting names such as:
 
-```phalcom
+```telos
 trait C5Iterator {
   type Item
   next -> Option<Self::Item>
@@ -798,8 +798,8 @@ workspace-wide unrelated test repair
 ```text
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
-docs/implementation/LANG005/support/iterable.ph
-docs/implementation/LANG005/support/core_trait_impls.ph
+docs/implementation/LANG005/support/iterable.telos
+docs/implementation/LANG005/support/core_trait_impls.telos
 docs/specs/objects/traits.md                     # only if C5 closure semantics need clarification
 LANG005.C5.P3-walkthrough.md                     # create
 LANG005.C5.P3-handoff.md                         # create
@@ -812,14 +812,14 @@ Do not rewrite `../../../__unstructured__/spec/current/iteration.md` to the targ
 Primarily verify/use; modify only when a P3 reproducer exposes a C5-owned gap:
 
 ```text
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/session.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/source_index/
+telos-semantic/src/presentation.rs
 ```
 
 ## 11.3 Expected stable metadata areas — conditional
@@ -827,9 +827,9 @@ phalcom-semantic/src/presentation.rs
 Only if T4 proves raw symbolic projections must cross durable semantic metadata:
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/header.rs              # schema/feature bump only if live conventions require
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/header.rs              # schema/feature bump only if live conventions require
+telos-semantic/src/metadata/export.rs
 stable metadata importer/materializer discovered in live code
 focused metadata round-trip tests discovered in live tree
 ```
@@ -837,13 +837,13 @@ focused metadata round-trip tests discovered in live tree
 ## 11.4 Expected core/runtime test areas
 
 ```text
-phalcom-core/tests/core/language/traits_p3_closure.rs
+telos-core/tests/core/language/traits_p3_closure.rs
 ```
 
 Preferred: extend this file with focused C5 executable verticals if it remains comprehensible. If it becomes unwieldy, create:
 
 ```text
-phalcom-core/tests/core/language/traits_c5_closure.rs
+telos-core/tests/core/language/traits_c5_closure.rs
 ```
 
 and register it through the existing core test module conventions. Do not restructure unrelated tests.
@@ -853,21 +853,21 @@ Production core runtime code should change only if a C5-owned runtime reproducer
 ## 11.5 Expected semantic tests
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
-phalcom-semantic/tests/semantic/integration/editor.rs
-phalcom-semantic/tests/semantic/integration/compiler_capabilities.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/integration/editor.rs
+telos-semantic/tests/semantic/integration/compiler_capabilities.rs
 ```
 
-A new focused file under `phalcom-semantic/tests/semantic/associated/` is allowed if it keeps P3 integration tests coherent and the module is registered using existing conventions.
+A new focused file under `telos-semantic/tests/semantic/associated/` is allowed if it keeps P3 integration tests coherent and the module is registered using existing conventions.
 
 ## 11.6 Expected LSP tests
 
 ```text
-phalcom-lsp/src/backend.rs                    # adapter only if necessary
-phalcom-lsp/tests/impl_navigation.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
+telos-lsp/src/backend.rs                    # adapter only if necessary
+telos-lsp/tests/impl_navigation.rs
+telos-lsp/tests/imported_binding_resolution.rs
 focused hover/definition test file discovered from live conventions
 ```
 
@@ -876,9 +876,9 @@ focused hover/definition test file discovered from live conventions
 Do not modify as part of the planned iterator work:
 
 ```text
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/map.ph
-phalcom-core/src/compiler/lib/loops.rs
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/map.telos
+telos-core/src/compiler/lib/loops.rs
 semantic `for` iteration checker
 runtime Universe Iterable bootstrap/class relation
 ```
@@ -1150,28 +1150,28 @@ At minimum:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-type-meta \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-type-meta \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test core language::traits_p3_closure
+  -p telos-core --test core language::traits_p3_closure
 ```
 
 If P3 creates `traits_c5_closure.rs`, run its registered filter instead of relying solely on `traits_p3_closure`.
 
-Run the exact LSP integration tests modified by P3; do not substitute `cargo test -p phalcom-lsp` unless final task evidence or adapter breadth justifies it.
+Run the exact LSP integration tests modified by P3; do not substitute `cargo test -p telos-lsp` unless final task evidence or adapter breadth justifies it.
 
 ## 16.6 Explicitly deferred during BUILD
 
@@ -1303,17 +1303,17 @@ Then run the minimal takeover checks:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-type-meta \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-type-meta \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Do not begin P3 edits if these have new A/B failures that invalidate the P2 takeover.
@@ -1354,7 +1354,7 @@ Trait<Item = A>
 T::Item = A generic constraint semantics
 ```
 
-and that `T: Trait` is not Phalcom's future conformance syntax.
+and that `T: Trait` is not Telos's future conformance syntax.
 
 #### D. Record current-vs-target iteration distinction
 
@@ -1427,7 +1427,7 @@ Turn the LANG005 support files into reliable C6 migration input while preserving
 ### Consumes
 
 - ratified iterator target from §5.2;
-- current stale `support/iterable.ph` and `support/core_trait_impls.ph`;
+- current stale `support/iterable.telos` and `support/core_trait_impls.telos`;
 - P2 associated type syntax (`Self::Item`, `Self::Iterator`).
 
 ### Produces
@@ -1443,8 +1443,8 @@ Turn the LANG005 support files into reliable C6 migration input while preserving
 **Modify:**
 
 ```text
-docs/implementation/LANG005/support/iterable.ph
-docs/implementation/LANG005/support/core_trait_impls.ph
+docs/implementation/LANG005/support/iterable.telos
+docs/implementation/LANG005/support/core_trait_impls.telos
 ```
 
 **Read for syntax consistency:**
@@ -1460,7 +1460,7 @@ current tuple/product type syntax spec
 
 The support file should communicate this target shape:
 
-```phalcom
+```telos
 // Target architecture after C6 evidence/migration is available.
 trait Iterator {
   type Item
@@ -1539,7 +1539,7 @@ no public cursor/hasNext/reset
 
 Use a labeled tuple shape:
 
-```phalcom
+```telos
 type Item = (key: K, value: V)
 ```
 
@@ -1551,7 +1551,7 @@ The support comments must say that current production `Iterable`/`for` remains c
 
 ### Forbidden approaches
 
-- no edits to `phalcom-core/core/universe/src/collections/iterable.ph`;
+- no edits to `telos-core/core/universe/src/collections/iterable.telos`;
 - no edits to production Map iteration;
 - no `Cursor` associated type in the target support API;
 - no nullary-call spelling `next()`/`iterator()`;
@@ -1622,26 +1622,26 @@ Prove that P2 associated-type normalization reaches actual compiler/runtime exec
 Preferred:
 
 ```text
-phalcom-core/tests/core/language/traits_p3_closure.rs
+telos-core/tests/core/language/traits_p3_closure.rs
 ```
 
 Allowed if file clarity materially improves:
 
 ```text
-phalcom-core/tests/core/language/traits_c5_closure.rs
-phalcom-core/tests/core/language/mod.rs or equivalent registration
+telos-core/tests/core/language/traits_c5_closure.rs
+telos-core/tests/core/language/mod.rs or equivalent registration
 ```
 
 **Verify/read; modify only on reproduced C5-owned failure:**
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/vm/associated.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/vm/associated.rs
 runtime type environment / RuntimeTypeRecipe implementation
-phalcom-core/src/frame.rs
-phalcom-core/src/heap/block.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/types/projection.rs
+telos-core/src/frame.rs
+telos-core/src/heap/block.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/types/projection.rs
 ```
 
 ### Required implementation shape
@@ -1650,7 +1650,7 @@ phalcom-semantic/src/types/projection.rs
 
 Use a trait whose associated contract is directly callable. Representative shape:
 
-```phalcom
+```telos
 trait Cell {
   type Item
 
@@ -1670,7 +1670,7 @@ impl<T> Cell for Box<T> {
 
 Then execute through exact targets such as:
 
-```phalcom
+```telos
 class Caller {
   intEcho(_ box: Box<Int>) -> Int {
     box.echo(42)
@@ -1688,7 +1688,7 @@ The exact syntax may be adapted to current constructor/type inference rules, but
 
 Add a second trait or second method where the conformance provides a body whose source signature uses `Self::Item`, for example:
 
-```phalcom
+```telos
 impl<T> Transformer for Box<T> {
   type Item = T
   transform(_ value: Self::Item) -> Self::Item { value }
@@ -1749,7 +1749,7 @@ Then run the owning core trait test module/filter only if both pass individually
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test core language::traits_p3_closure
+  -p telos-core --test core language::traits_p3_closure
 ```
 
 or the registered C5-specific module equivalent.
@@ -1820,14 +1820,14 @@ Exercise the remaining high-risk C5 runtime compositions and provide an executab
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/traits_p3_closure.rs
+telos-core/tests/core/language/traits_p3_closure.rs
 or the T2-created traits_c5_closure.rs
 ```
 
 **Potential semantic tests if exact tuple labels need direct inspection:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
 or focused semantic/associated P3 file
 ```
 
@@ -1837,7 +1837,7 @@ or focused semantic/associated P3 file
 
 Use a trait with an associated binding and a callable/default requiring it. Representative:
 
-```phalcom
+```telos
 trait PayloadView {
   type Item
   reveal(_ item: Self::Item) -> Self::Item { item }
@@ -1861,7 +1861,7 @@ Do not rely solely on class-side construction to infer the case; the test must e
 
 Use a map-like fixture, not production Map:
 
-```phalcom
+```telos
 trait EntrySource {
   type Item
   first -> Self::Item
@@ -1891,7 +1891,7 @@ Assert runtime access/presentation distinguishes `.key` and `.value` or otherwis
 
 Add a trait method using `Self::Item` in its contract, bind it:
 
-```phalcom
+```telos
 let f = &receiver.method(_)
 System.gc
 let result = f(value)
@@ -1905,7 +1905,7 @@ The test must ensure the callable uses exact associated specialization, not a Dy
 
 Because Universe already owns class names `Iterator` and `Iterable`, define test-local names:
 
-```phalcom
+```telos
 trait C5Iterator {
   type Item
 
@@ -1928,7 +1928,7 @@ Do **not** add constraints between them.
 
 Representative shape:
 
-```phalcom
+```telos
 class C5List<T> {
   @constructor new(_ values) { _values = values }
 }
@@ -1992,7 +1992,7 @@ Create a small iterator whose second `next` raises a normal error. Assert the er
 
 All iterator fixture source must use:
 
-```phalcom
+```telos
 source.iterator
 iterator.next
 ```
@@ -2063,7 +2063,7 @@ Prove associated-type meaning across normal module/import/compiler boundaries an
 - module/project compilation infrastructure;
 - semantic stable identities;
 - `MetadataExporter`;
-- `phalcom-type-meta::TypeNode`;
+- `telos-type-meta::TypeNode`;
 - exact associated evidence and normalizer;
 - existing multi-module test harnesses.
 
@@ -2083,16 +2083,16 @@ Prove associated-type meaning across normal module/import/compiler boundaries an
 Likely areas:
 
 ```text
-phalcom-semantic/tests/semantic/integration/compiler_capabilities.rs
-phalcom-semantic/tests/semantic/integration/*module* or imported-* equivalents
-phalcom-core multi-module compiler tests if an existing harness exists
+telos-semantic/tests/semantic/integration/compiler_capabilities.rs
+telos-semantic/tests/semantic/integration/*module* or imported-* equivalents
+telos-core multi-module compiler tests if an existing harness exists
 ```
 
 **Verify:**
 
 ```text
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/src/type_node.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
 stable metadata consumer/import path
 module compiler/session publication path
 ```
@@ -2100,11 +2100,11 @@ module compiler/session publication path
 **Conditional modify (branch B only):**
 
 ```text
-phalcom-type-meta/src/type_node.rs
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/type_node.rs
+telos-semantic/src/metadata/export.rs
 stable metadata import/materialization path
 metadata fingerprint/schema tests
-phalcom-type-meta/src/header.rs only if version/feature conventions require it
+telos-type-meta/src/header.rs only if version/feature conventions require it
 ```
 
 ### Required implementation shape
@@ -2276,16 +2276,16 @@ Promote P2's semantic source-index identity from semantic editor tests to real L
 **Read/modify as needed:**
 
 ```text
-phalcom-lsp/src/backend.rs
+telos-lsp/src/backend.rs
 LSP presentation/navigation helper modules reached by backend
-phalcom-semantic/src/presentation.rs only if semantic presentation lacks an associated target form
+telos-semantic/src/presentation.rs only if semantic presentation lacks an associated target form
 ```
 
 **Tests:**
 
 ```text
-phalcom-lsp/tests/impl_navigation.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
+telos-lsp/tests/impl_navigation.rs
+telos-lsp/tests/imported_binding_resolution.rs
 existing hover test file discovered from live tree
 or a new associated_type_navigation.rs if this keeps protocol coverage coherent
 ```
@@ -2296,7 +2296,7 @@ or a new associated_type_navigation.rs if this keeps protocol coverage coherent
 
 At a cursor over:
 
-```phalcom
+```telos
 trait Cell {
   type Item
   read -> Self::Item
@@ -2307,7 +2307,7 @@ trait Cell {
 
 At a cursor over:
 
-```phalcom
+```telos
 impl Cell for X {
   type Item = Int
 }
@@ -2371,8 +2371,8 @@ Run each modified/new LSP integration test by exact target/name.
 Then run the owning test file(s), e.g.:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test impl_navigation
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test imported_binding_resolution
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test impl_navigation
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test imported_binding_resolution
 ```
 
 Only run a hover test file if it is changed/created.
@@ -2432,7 +2432,7 @@ Prove owner-complete invalidation and cold/incremental equivalence when an assoc
 **Test:**
 
 ```text
-phalcom-semantic/tests/semantic/incremental/associated_types.rs
+telos-semantic/tests/semantic/incremental/associated_types.rs
 ```
 
 If the file becomes unwieldy, a sibling `associated_types_modules.rs` is allowed and must be registered through existing incremental module conventions.
@@ -2440,8 +2440,8 @@ If the file becomes unwieldy, a sibling `associated_types_modules.rs` is allowed
 **Modify only if required by a reproduced gap:**
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/
+telos-semantic/src/session.rs
+telos-semantic/src/db/
 semantic module/query dependency registration
 source-index occurrence dependency bridge
 ```
@@ -2523,7 +2523,7 @@ Then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Run `incremental::db` only if shared DB invalidation primitives changed.
@@ -2581,9 +2581,9 @@ Prove the C5 model composes under a substantial program and ensure integrated fa
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/traits_p3_closure.rs or traits_c5_closure.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-core/tests/core/language/traits_p3_closure.rs or traits_c5_closure.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 or focused semantic/associated P3 module if clearer
 ```
 
@@ -2670,7 +2670,7 @@ After all pass, run the owning core C5/C4 trait module and semantic impl query m
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 ```
 
 Do not run the whole trait capability module yet unless a negative was added there and a focused filter is insufficient.
@@ -2732,10 +2732,10 @@ Prefer existing tests covering current iteration. Add only small discriminators 
 Likely read/test areas:
 
 ```text
-phalcom-core/tests/core/language/*iteration*
-phalcom-core/tests/core/language/*collection*
-phalcom-core/core/universe/src/collections/iterable.ph
-phalcom-core/core/universe/src/collections/map.ph
+telos-core/tests/core/language/*iteration*
+telos-core/tests/core/language/*collection*
+telos-core/core/universe/src/collections/iterable.telos
+telos-core/core/universe/src/collections/map.telos
 C5 checkpoint baseline ledger
 ```
 
@@ -2777,7 +2777,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 Expected based on P2 baseline:
@@ -2874,21 +2874,21 @@ Do not use a broad command as a substitute for a missing discriminator.
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-type-meta \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-type-meta \
+  -p telos-core \
+  -p telos-lsp
 ```
 
 #### C. Run final semantic exact/evidence gates
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Run the P3 cross-module semantic module/filter if it is outside these commands.
@@ -2897,7 +2897,7 @@ Run the P3 cross-module semantic module/filter if it is outside these commands.
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test core language::traits_p3_closure
+  -p telos-core --test core language::traits_p3_closure
 ```
 
 or the exact registered C5 module if T2 created one.
@@ -2907,8 +2907,8 @@ or the exact registered C5 module if T2 created one.
 Run each P3-modified LSP test file. Example:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test impl_navigation
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-lsp --test imported_binding_resolution
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test impl_navigation
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-lsp --test imported_binding_resolution
 ```
 
 plus any dedicated associated hover/navigation test file.
@@ -2917,7 +2917,7 @@ plus any dedicated associated hover/navigation test file.
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 Interpret per T8 classification.
@@ -3039,8 +3039,8 @@ Make repository documentation reflect what C5 actually implements, preserve the 
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 docs/specs/objects/traits.md                    # only C5 associated semantics / C6 boundary clarification
-docs/implementation/LANG005/support/iterable.ph
-docs/implementation/LANG005/support/core_trait_impls.ph
+docs/implementation/LANG005/support/iterable.telos
+docs/implementation/LANG005/support/core_trait_impls.telos
 ```
 
 **Create:**
@@ -3222,17 +3222,17 @@ git branch --show-current
 git rev-parse HEAD
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-type-meta \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-type-meta \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Expected: affected crates compile; P2 exact/incremental suites retain their recorded behavior. Checkpoint/guidance then contain the amended C5/C6 boundary.
@@ -3327,7 +3327,7 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Expected: local P2 tests plus new cross-module mutation tests all pass.
@@ -3358,7 +3358,7 @@ Run focused current iteration smokes plus:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 Expected: current List/Map/lazy behavior unchanged; BL-07 either exactly reproduces the two baseline failures or is reclassified from fresh evidence.
@@ -3373,23 +3373,23 @@ Run serially:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-type-meta \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-type-meta \
+  -p telos-core \
+  -p telos-lsp
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic impls::queries
+  -p telos-semantic --test semantic impls::queries
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic incremental::associated_types
+  -p telos-semantic --test semantic incremental::associated_types
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test core language::traits_p3_closure
+  -p telos-core --test core language::traits_p3_closure
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test semantic capabilities::traits
+  -p telos-semantic --test semantic capabilities::traits
 ```
 
 Replace/add the core filter if P3 created a dedicated C5 closure module. Run the exact P3-modified LSP test files and metadata test target(s) separately.
@@ -3611,7 +3611,7 @@ metadata projection representation/boundary from T4
 
 ## 24.3 Ratified target iterator API
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -3645,14 +3645,14 @@ lazy adapters become stateful iterator composition
 
 Record the ratified future surface:
 
-```phalcom
+```telos
 where
     T |= Trait,
 ```
 
 and sugar:
 
-```phalcom
+```telos
 where
     T |= TraitA + TraitB,
 ```
@@ -3666,7 +3666,7 @@ Colon in generic bounds remains kind-bound territory such as `F: Type -> Type`.
 
 Associated refinement/equality examples may be recorded as future C6 target surface only to the extent ratified:
 
-```phalcom
+```telos
 T |= Iterator<Item = A>
 T::Item = A
 ```

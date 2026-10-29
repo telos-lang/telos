@@ -9,7 +9,7 @@
   freeze **this record amends** — `docs/decisions/` is frozen, so the amendment is carried here, the
   way ADR-0039/ADR-0049 carried theirs when that folder was live),
   [TDR-0018](./0018-kernel-list-native-array-protocol.md) (the governing
-  precedent: native storage arm, `.ph` protocol above),
+  precedent: native storage arm, `.telos` protocol above),
   [TDR-0041](./0041-amend-iteration-bare-cursor-sentinel-and-iterable-root.md)
   (`Iterable` root, bare-cursor iteration),
   [TDR-0050](./0050-amend-floor-admit-string-byte-and-raw-write-primitives.md)
@@ -43,7 +43,7 @@ a viable octet type; the only real design is the ADR-0020 pattern.
    (draft §7 finding 1).
 2. **The element type is `Number`, an integer in 0–255. No `Byte` value arm.** Verified at
    ruling time: ADR-0024 is still paper-only — no `Int`/`LargeInt` heap arm exists and
-   `class Number {}` is flat (`core.ph:82`), so `Number` is IEEE f64, which represents every
+   `class Number {}` is flat (`core.telos:82`), so `Number` is IEEE f64, which represents every
    integer in 0–255 **exactly**. The contract is stated representation-independently
    ("an integer in 0–255"), so if ADR-0024 lands later, these values become small `Int`s with
    no surface change. A `Byte` value type is refused for ADR-0010's reason: even `Fiber` and
@@ -54,16 +54,16 @@ a viable octet type; the only real design is the ADR-0020 pattern.
    sufficient") is amended, for native container arms, with a bright functionality line:
 
    - **Bulk operations with no user code inside the loop admit natively.** The arm exists to
-     eliminate per-element representation and dispatch cost; a `.ph` per-byte loop over
+     eliminate per-element representation and dispatch cost; a `.telos` per-byte loop over
      `at_`/`set_` reintroduces exactly the cost the arm was admitted to remove (two sends
      per byte, each a method-table probe; no inline cache exists). Refusing native memset/
      memmove on a buffer type while admitting the buffer is a false economy.
-   - **Any selector that runs a user block per element stays `.ph`, unconditionally.** Not
+   - **Any selector that runs a user block per element stays `.telos`, unconditionally.** Not
      economy — functionality: `Fiber#yield` is legal only at `native_reentry_depth == 0`
      (the restricted-yield guard, `vm/dispatch.rs:259`, ADR-0030 §4). A native `each` puts a
      native frame between caller and block, turning any `yield` inside the block into a
      runtime error — Lua's "attempt to yield across a C-call boundary", the C-extension wall
-     Python hit, the lesson coroutine languages converged on the hard way. `.ph` combinators
+     Python hit, the lesson coroutine languages converged on the hard way. `.telos` combinators
      also keep literal-block call sites visible to the sacred inliner
      (`compiler/inliner.rs:128`).
 
@@ -71,15 +71,15 @@ a viable octet type; the only real design is the ADR-0020 pattern.
    (raw access mirroring `list_raw_*` — bare-value-or-`None` reads, type-error writes,
    `primitive/list.rs:72-103`), `fill_(_)` (memset; `fill_(0)` **is** `zeroize`, dissolving
    draft B-6), `slice_(_,_)` (copying extraction), `copyInto_(_,_)` (memmove into another
-   `Bytes` — the primitive that lets `.ph` `concat` and stream buffering run with zero
+   `Bytes` — the primitive that lets `.telos` `concat` and stream buffering run with zero
    per-byte loops), `utf8_` (fallible decode — no existing primitive builds a `String` from
-   arbitrary octets), `equalsConstantTime_(_)` (a timing property `.ph` cannot express).
-   **Stays `.ph`:** `each`/`map`/`filter`/`reduce` (block-taking — the functionality line),
+   arbitrary octets), `equalsConstantTime_(_)` (a timing property `.telos` cannot express).
+   **Stays `.telos`:** `each`/`map`/`filter`/`reduce` (block-taking — the functionality line),
    `concat` (`new` + `copyInto_` ×2, three native sends), `fromList` (cold-path construction
-   needing per-element Phalcom checks), `==` (short-circuiting is *correct* there; §8's
+   needing per-element Telos checks), `==` (short-circuiting is *correct* there; §8's
    selector exists precisely because `==` must not be constant-time's spelling).
 4. **One class.** No `Bytes`/`BytesMut` split; Rust's version duplicates every API and forces
-   `freeze()` at each boundary, and Phalcom has no static types to make the split pay. `Bytes`
+   `freeze()` at each boundary, and Telos has no static types to make the split pay. `Bytes`
    sits in `List`'s corner of collection-protocol laws 3/4: **structural `==`, identity
    `hash`, not a valid `Map`/`Set` key.** A digest that must key a `Map` converts via
    `toTuple`.
@@ -91,7 +91,7 @@ a viable octet type; the only real design is the ADR-0020 pattern.
    `crypto/subtle.ConstantTimeCompare`'s shape. Node's `timingSafeEqual` **throws** on
    mismatch, which leaks length through the exception path and makes every HMAC comparison
    need a pre-check — rejected.
-7. **`zeroize` is the `.ph` name for `fill_(0)` — one native memset — and its guarantee is a
+7. **`zeroize` is the `.telos` name for `fill_(0)` — one native memset — and its guarantee is a
    documented obligation, not a mechanism.** Complete because of ruling 1's fixed length (no
    realloc ever stranded a copy).
    Posture is ADR-0052's: written contract + golden test, no static analysis. Consequence
@@ -123,7 +123,7 @@ auto-promoting `Int`.
 - `stream-protocol.md` §9's hard dependency is dischargeable; `BytesReader`/`BytesWriter` and
   the filesystem spec can proceed once this is Accepted.
 - The floor freeze gains a +10 amendment; `floor_census_matches_installed_bindings`
-  (`phalcom-core/tests/invariants.rs:605`) must gain a `NEW_BYTES: usize = 10` constant and a
+  (`telos-core/tests/invariants.rs:605`) must gain a `NEW_BYTES: usize = 10` constant and a
   `Bytes` class row when the arm ships.
 - Ruling 3's posture is scoped to **kernel container arms** and is two-sided: it admits bulk
   no-user-code operations *and* it hard-forbids nativizing block-taking selectors anywhere in

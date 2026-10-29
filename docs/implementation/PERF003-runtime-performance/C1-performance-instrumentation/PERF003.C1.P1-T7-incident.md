@@ -6,7 +6,7 @@
 - Checkpoint: `PERF003.C1`
 - Plan: `PERF003.C1.P1`
 - Task/Gate: `T7 / G3`
-- Repository: Phalcom (`/Users/altunhasanli/dev/phalcom/phalcom`)
+- Repository: Telos (`/Users/altunhasanli/dev/telos/telos`)
 - Branch: `main` (shared worktree contains unrelated LANG007 changes)
 - Starting revision: `5a5bf8b2`
 - Current revision: `5a5bf8b218c2` (HEAD unchanged)
@@ -57,12 +57,12 @@ reconstruction, and per-instance ownership rules have not been specified.
 ## 6. Minimal reproduction
 
 Not applicable: this is a representation and ownership conflict, not a runtime
-failure. The structural evidence is in `phalcom-core/src/heap/closure.rs`
-(`ClosureObject.callable`), `phalcom-core/src/callable.rs` (`Callable.chunk`),
-`phalcom-core/src/chunk.rs` (`Chunk.caches`, `Chunk.gcaches`, and
-`ExecutableSemanticPool` cache cells), `phalcom-core/src/vm/mod.rs` (`VM` state),
-`phalcom-core/src/vm/bootstrap.rs` (fresh root-fiber and per-VM initialization),
-and `phalcom-core/src/heap/mod.rs` (`Heap` slot map and GC policy).
+failure. The structural evidence is in `telos-core/src/heap/closure.rs`
+(`ClosureObject.callable`), `telos-core/src/callable.rs` (`Callable.chunk`),
+`telos-core/src/chunk.rs` (`Chunk.caches`, `Chunk.gcaches`, and
+`ExecutableSemanticPool` cache cells), `telos-core/src/vm/mod.rs` (`VM` state),
+`telos-core/src/vm/bootstrap.rs` (fresh root-fiber and per-VM initialization),
+and `telos-core/src/heap/mod.rs` (`Heap` slot map and GC policy).
 
 ## 7. Relevant code path
 
@@ -79,7 +79,7 @@ ClosureObject
   -> dispatch/global/executable-semantic cache cells
 ```
 
-`phalcom-core/src/modules/canonical_universe.rs` caches the compiled canonical
+`telos-core/src/modules/canonical_universe.rs` caches the compiled canonical
 Universe program. It does not provide a frozen live-VM heap or a per-VM cache
 reconstruction contract.
 

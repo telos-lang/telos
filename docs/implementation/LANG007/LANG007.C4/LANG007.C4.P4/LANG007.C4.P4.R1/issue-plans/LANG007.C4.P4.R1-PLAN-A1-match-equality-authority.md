@@ -6,7 +6,7 @@
 
 **Architecture:** Add one shared evidence-backed refinement operation at the generic-evidence boundary. Match synthesis consumes its typed result and preserves parameter ownership, local rigid isolation, projection outcomes, and blocked states.
 
-**Tech Stack:** Rust nightly, `phalcom-semantic`, semantic integration tests.
+**Tech Stack:** Rust nightly, `telos-semantic`, semantic integration tests.
 
 **Issue brief:** `../issue-audits/LANG007.C4.P4.R1-AUD-A1-match-equality-authority.md`
 
@@ -15,8 +15,8 @@
 ### Task 1: Establish failing parity tests
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/adts/matching/exhaustiveness.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
+- Modify: `telos-semantic/tests/semantic/adts/matching/exhaustiveness.rs`
+- Modify: `telos-semantic/tests/semantic/adts/matching/gadt_refinement.rs`
 
 - [ ] Add direct, reversed, and chained equality fixtures whose formal match resolution must use the same refined root as ordinary generic checking.
 - [ ] Add a negative concrete-mismatch fixture that remains `PatternUsefulness::Impossible`.
@@ -24,16 +24,16 @@
 - [ ] Run the tests and record the pre-fix failure or missing observation.
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::exhaustiveness
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt_refinement
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::exhaustiveness
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::gadt_refinement
 ```
 
 ### Task 2: Define and test the shared refinement result
 
 **Files:**
-- Modify: `phalcom-semantic/src/generic_evidence.rs`
-- Inspect: `phalcom-semantic/src/types/projection.rs`
-- Inspect: `phalcom-semantic/src/types/outcome.rs`
+- Modify: `telos-semantic/src/generic_evidence.rs`
+- Inspect: `telos-semantic/src/types/projection.rs`
+- Inspect: `telos-semantic/src/types/outcome.rs`
 
 - [ ] Define a result distinguishing unchanged/known, proven refined, and blocked/unavailable refinement.
 - [ ] Reuse `GenericEquivalenceProof`, projection outcomes, and `BlockReason`; do not add a second equivalence graph.
@@ -44,8 +44,8 @@ RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt
 ### Task 3: Replace match-local normalization
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only if required by the shared query
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only if required by the shared query
 
 - [ ] Replace `apply_ambient_equalities` in `synthesize_match_expr` with the shared operation.
 - [ ] Remove the private helper after all callers are gone.
@@ -54,13 +54,13 @@ RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt
 
 ### Task 4: Verify and document
 
-- [ ] Run focused A1 tests and `cargo check -p phalcom-semantic`.
+- [ ] Run focused A1 tests and `cargo check -p telos-semantic`.
 - [ ] Confirm no private equality solver remains in match synthesis.
 - [ ] Review the diff for changes to `Self`, local rigid, or dispatch semantics.
 - [ ] If one serious semantic correction does not resolve the issue, stop and escalate under the repository protocol.
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::exhaustiveness
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt_refinement
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::exhaustiveness
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::gadt_refinement
 ```

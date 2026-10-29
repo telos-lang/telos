@@ -9,14 +9,14 @@ on:
       - "packages/universe/**"
       - "packages/uuid/**"
       - "packages/snowflake/**"
-      - "phalcom-common/src/identity.rs"
-      - "phalcom-compiler-artifact/src/identity.rs"
-      - "phalcom-core/src/modules/**"
-      - "phalcom-core/tests/core/modules/**"
-      - "phalcom-modules/build.rs"
-      - "phalcom-modules/src/**"
-      - "phalcom-modules/tests/**"
-      - "phalcom-semantic/src/**"
+      - "telos-common/src/identity.rs"
+      - "telos-compiler-artifact/src/identity.rs"
+      - "telos-core/src/modules/**"
+      - "telos-core/tests/core/modules/**"
+      - "telos-modules/build.rs"
+      - "telos-modules/src/**"
+      - "telos-modules/tests/**"
+      - "telos-semantic/src/**"
   push:
     branches:
       - main
@@ -27,14 +27,14 @@ on:
       - "packages/universe/**"
       - "packages/uuid/**"
       - "packages/snowflake/**"
-      - "phalcom-common/src/identity.rs"
-      - "phalcom-compiler-artifact/src/identity.rs"
-      - "phalcom-core/src/modules/**"
-      - "phalcom-core/tests/core/modules/**"
-      - "phalcom-modules/build.rs"
-      - "phalcom-modules/src/**"
-      - "phalcom-modules/tests/**"
-      - "phalcom-semantic/src/**"
+      - "telos-common/src/identity.rs"
+      - "telos-compiler-artifact/src/identity.rs"
+      - "telos-core/src/modules/**"
+      - "telos-core/tests/core/modules/**"
+      - "telos-modules/build.rs"
+      - "telos-modules/src/**"
+      - "telos-modules/tests/**"
+      - "telos-semantic/src/**"
 
 permissions:
   contents: read
@@ -67,16 +67,16 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-core --test core
+          test -p telos-core --test core
           modules_canonical_artifact::fresh_process_source_denied_artifact_compilation
           -- --exact --nocapture
       - name: Real package execution, determinism, hostile controls and SHA-1 vectors
         env:
           RUST_MIN_STACK: "33554432"
-          PHALCOM_TEST_FULL_TELOSC_PATH: ${{ runner.temp }}/package-acceptance-universe.telosc
+          TELOS_TEST_FULL_TELOSC_PATH: ${{ runner.temp }}/package-acceptance-universe.telosc
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p phalcom-core --test core --
+          test -p telos-core --test core --
           modules_package_acceptance modules_package_chain
           --nocapture --test-threads=1

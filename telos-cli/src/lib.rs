@@ -4,7 +4,7 @@
 //! management: it never reads `Archon.toml` or a lockfile, never contacts a
 //! registry, never scans a cache, never chooses a target, and never searches
 //! for a Universe. Every input arrives as an explicit argument and is turned
-//! into the same [`phalcom_core::toolchain::ResolvedBuildPlan`] that Archon
+//! into the same [`telos_core::toolchain::ResolvedBuildPlan`] that Archon
 //! builds in-process, so the compiler has exactly one entry contract.
 
 pub mod cli;
@@ -19,9 +19,9 @@ pub mod web_build;
 use clap::{CommandFactory, Parser as _, error::ErrorKind};
 use cli::{Cli, Command, DiagnosticFormatArg};
 use error::CliError;
-use phalcom_core::diagnostics::style::RenderConfig;
-use phalcom_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext};
-use phalcom_semantic::DiagnosticDetail;
+use telos_core::diagnostics::style::RenderConfig;
+use telos_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext};
+use telos_semantic::DiagnosticDetail;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -89,7 +89,7 @@ fn dispatch(command: Command) -> Result<(), CliError> {
         Command::Compile(args) => input::compile(&args),
         Command::Check(args) => input::check(&args),
         Command::Run(args) => input::run_package(&args),
-        Command::Repl => phalcom_repl::interactive::run().map_err(|error| CliError::io(error.to_string())),
+        Command::Repl => telos_repl::interactive::run().map_err(|error| CliError::io(error.to_string())),
         Command::Inspect(args) => inspect::inspect(&args),
         Command::Verify(args) => input::verify(&args),
         Command::Doc(args) => doc::doc(&args),

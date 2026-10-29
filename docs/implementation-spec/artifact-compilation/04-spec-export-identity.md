@@ -4,7 +4,7 @@
 
 The artifact export path converts native identities to stable identities
 with the **context-free** functions in
-`phalcom-semantic/src/metadata/stable_identity.rs` (`to_stable_module`,
+`telos-semantic/src/metadata/stable_identity.rs` (`to_stable_module`,
 `to_stable_declaration`, `to_stable_callable`, …). Those functions call
 `to_stable_project`, which does this:
 
@@ -44,7 +44,7 @@ StableProjectRef::Package {
 
 **EXP-P2. `package_identity_fingerprint`.** Take the first 16 bytes of
 `ArtifactDigest::digest_domain(DOMAIN_PACKAGE_IDENTITY, bytes)`, where
-`DOMAIN_PACKAGE_IDENTITY = "phalcom.telosc.package-identity.v1"` and `bytes`
+`DOMAIN_PACKAGE_IDENTITY = "telos.telosc.package-identity.v1"` and `bytes`
 is the canonical binary encoding (existing `BinaryWriter` conventions) of:
 
 1. package name, version;
@@ -68,7 +68,7 @@ identity. Caches keyed by identity (Q5) then collide, and downstream
 artifacts cannot tell that their dependency's compiler products changed.
 
 *Amendment A1 status:* SPECIFIED, NOT IMPLEMENTED. `package_identity_fingerprint`
-in `phalcom-compiler-artifact/src/identity.rs` takes no Universe digest at
+in `telos-compiler-artifact/src/identity.rs` takes no Universe digest at
 the time of the amendment. Implementing A1 adds a parameter, changes every
 package identity (but not the Universe artifact's own bytes, VER-R1), and
 extends EXP-T2 with a case that changes only the Universe digest.
@@ -90,7 +90,7 @@ context of EXP-C1, which never emits `SourceArtifact` for the owned or
 external packages). A violation is a build error.
 
 **EXP-P4. Package `source_digest`.** Domain-separated digest
-(`"phalcom.telosc.package-source.v1"`) over the owned modules in
+(`"telos.telosc.package-source.v1"`) over the owned modules in
 `ModuleId` order. For each module: module path components, then the exact
 source text bytes. No paths, timestamps or manifest bytes. Place it in
 `TeloscHeaderV2.source_digest`.
@@ -138,7 +138,7 @@ module, declaration, callable, field, impl, static constant, variant,
 variant field and data component. Add any missing ones (dispatch side needs
 none). Then make the context-free variants `pub(crate)` and
 `#[deprecated]` inside the artifact module, or remove the artifact module's
-imports of them. The final state is that `rg "to_stable_[a-z_]+\(" phalcom-semantic/src/artifact`
+imports of them. The final state is that `rg "to_stable_[a-z_]+\(" telos-semantic/src/artifact`
 matches only `_with_context` calls.
 
 **EXP-C3. Universe equivalence.** For the Universe build, the context is

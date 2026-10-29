@@ -1,8 +1,8 @@
 //! Semantic world inspection: `semantic`, `types`, `conformances`, `statics`.
 
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -430,7 +430,7 @@ pub fn inspect_conformances(loader: &ArtifactLoader<'_>, target_name: Option<&st
 }
 
 pub fn render_conformances_human(report: &ConformancesReport, config: &RenderConfig) -> String {
-    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
+    use telos_diagnostics::primitives::{Table, TableCell, TableColumn};
 
     let mut out = String::new();
     let glyphs = config.glyphs.glyphs();

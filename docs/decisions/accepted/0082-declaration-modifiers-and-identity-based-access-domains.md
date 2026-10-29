@@ -11,11 +11,11 @@
   it describes native declaration ownership
 - Related: LANG006.C1; TDR-0011 (selector identity); TDR-0038 (module
   identity); TDR-0053 (closed classes)
-- Repository evidence revision: `aureat/phalcom-lang@bf4e12ba`
+- Repository evidence revision: `aureat/telos-lang@bf4e12ba`
 
 ## Context
 
-Phalcom historically represented some visibility and implementation facts with
+Telos historically represented some visibility and implementation facts with
 attributes and reserved identifier prefixes. That made selector identity,
 access control, native binding ownership, and Universe provenance depend on
 parallel naming conventions. It also allowed a native implementation to be

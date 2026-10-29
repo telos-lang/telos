@@ -29,7 +29,7 @@ the persistent multiset family `Bag<T>`, and the persistent bidirectional mappin
    - Authorized exactly 14 native primitives (7 for `Bag`, 7 for `Bijection`).
    - Extended normative language specification in `docs/specs/collection-families.md` (§5 `Bag<T>`, §6 `Bijection<K,V>`, §7 error boundary).
 
-3. **`Bag<T>` Persistent Multiset (`heap/bag.rs`, `primitive/bag.rs`, `collections/bag.ph`)**:
+3. **`Bag<T>` Persistent Multiset (`heap/bag.rs`, `primitive/bag.rs`, `collections/bag.telos`)**:
    - Backed by `BagObject` storing optional trie root (`Option<ObjRef>`), exact unbounded occurrence total (`total_count: BigInt`), and logical cardinality (`distinct_count: usize`).
    - 7 approved native bindings: `new()`, `rawSize`, `rawDistinctCount`, `rawCount(_)`, `rawAdding(_,_)`, `rawRemoving(_,_)`, `rawKeys`.
    - Telos source class `Bag<T>` with full multiset algebra: `+` (sum of multiplicities), `union` (maximum multiplicities), `intersection` (minimum multiplicities), and `difference` (saturating subtraction).
@@ -38,8 +38,8 @@ the persistent multiset family `Bag<T>`, and the persistent bidirectional mappin
    - Rejects mutable collection keys via `is_mutable_collection_key`.
    - Certified across all 5 test scenarios in `tests/core/collections/bag.rs` (Gate G5 PASSED).
 
-4. **`Bijection<K, V>` Persistent Bidirectional Mapping (`heap/bijection.rs`, `primitive/bijection.rs`, `collections/bijection.ph`)**:
-   - Defined `BijectionConflictError` in `core/universe/src/errors/argument.ph` and exported via `errors/package.ph`.
+4. **`Bijection<K, V>` Persistent Bidirectional Mapping (`heap/bijection.rs`, `primitive/bijection.rs`, `collections/bijection.telos`)**:
+   - Defined `BijectionConflictError` in `core/universe/src/errors/argument.telos` and exported via `errors/.telos`.
    - Backed by `BijectionObject` storing dual trie roots (`forward_root`, `reverse_root`) and entry count (`len: usize`).
    - 7 approved native bindings: `new()`, `rawSize`, `rawGet(_)`, `rawAssociate(_,_)`, `rawRemoveKey(_)`, `rawInverse`, `rawKeys`.
    - Dual-root atomic preflight: validates that `key` does not map to a different value and `value` does not map to a different key; raises `BijectionConflictError` on either conflict; permits idempotent re-association of identical pairs.
@@ -49,7 +49,7 @@ the persistent multiset family `Bag<T>`, and the persistent bidirectional mappin
    - Certified across all 6 test scenarios in `tests/core/collections/bijection.rs` (Gate G6 PASSED).
 
 5. **Cross-Family Invariants & Native Surface (Gate G7)**:
-   - Native surface generator regenerated and verified current at **488 declarations** (`cargo run -p phalcom-native-surface-gen -- --root . --check`).
+   - Native surface generator regenerated and verified current at **488 declarations** (`cargo run -p telos-native-surface-gen -- --root . --check`).
    - Aggregate collection suite `tests/core/collections/contract.rs` verified with 16 passed tests and zero regressions across all 12 collection families.
 
 ---
@@ -58,12 +58,12 @@ the persistent multiset family `Bag<T>`, and the persistent bidirectional mappin
 
 | Gate | Suite / Command | Result |
 |---|---|---|
-| **G2: Node GC Tracing** | `cargo test -p phalcom-core --test core memory_gc` | **PASSED** (all nodes traced, zero leaks) |
-| **G3: Persistent HAMT Engine** | `cargo test -p phalcom-core --test core core_persistent_hash -- --nocapture` | **PASSED** (9 suites, CV-01..CV-17 + random property model) |
-| **G4: Native Floor** | `TDR-0093` ratified; `cargo run -p phalcom-native-surface-gen -- --root . --check` | **PASSED** (488 declarations, current) |
-| **G5: Bag Multiset** | `cargo test -p phalcom-core --test core core_bag -- --nocapture` | **PASSED** (5/5 suites: construction, removals, algebra, equality/hash, iteration) |
-| **G6: Bijection Mapping** | `cargo test -p phalcom-core --test core core_bijection -- --nocapture` | **PASSED** (6/6 suites: lookup, conflict detection, inverse, removals, equality/hash, iteration) |
-| **G7: Collections Aggregate** | `cargo test -p phalcom-core --test core core_collections -- --nocapture` | **PASSED** (16/16 active tests passed) |
+| **G2: Node GC Tracing** | `cargo test -p telos-core --test core memory_gc` | **PASSED** (all nodes traced, zero leaks) |
+| **G3: Persistent HAMT Engine** | `cargo test -p telos-core --test core core_persistent_hash -- --nocapture` | **PASSED** (9 suites, CV-01..CV-17 + random property model) |
+| **G4: Native Floor** | `TDR-0093` ratified; `cargo run -p telos-native-surface-gen -- --root . --check` | **PASSED** (488 declarations, current) |
+| **G5: Bag Multiset** | `cargo test -p telos-core --test core core_bag -- --nocapture` | **PASSED** (5/5 suites: construction, removals, algebra, equality/hash, iteration) |
+| **G6: Bijection Mapping** | `cargo test -p telos-core --test core core_bijection -- --nocapture` | **PASSED** (6/6 suites: lookup, conflict detection, inverse, removals, equality/hash, iteration) |
+| **G7: Collections Aggregate** | `cargo test -p telos-core --test core core_collections -- --nocapture` | **PASSED** (16/16 active tests passed) |
 
 ---
 

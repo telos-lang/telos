@@ -43,17 +43,17 @@ Gate results from `cb6f3bf6b`. Re-run them before you trust them. The telos-doc-
 
 | Gate | Command | Result |
 |---|---|---|
-| G1 manifest authority | `cargo test -p phalcom-modules --test manifest_authority` | 7 passed |
-| G2 API surface | `cargo test -p phalcom-semantic --test semantic api_surface` | 1 passed |
-| Semantic documentation | `cargo test -p phalcom-semantic --test semantic documentation` | 5 passed |
-| G3 presentation | `cargo test -p phalcom-compiler-artifact --test presentation_test` | 6 passed |
+| G1 manifest authority | `cargo test -p telos-modules --test manifest_authority` | 7 passed |
+| G2 API surface | `cargo test -p telos-semantic --test semantic api_surface` | 1 passed |
+| Semantic documentation | `cargo test -p telos-semantic --test semantic documentation` | 5 passed |
+| G3 presentation | `cargo test -p telos-compiler-artifact --test presentation_test` | 6 passed |
 | G3 bundle | `cargo test -p telos-doc-site` | 45 + 37 passed (1 ignored, scale probe) + 7 passed |
-| G4 source-free | `cargo test -p phalcom-core --test core package_documentation` | 1 passed (about 2 min) |
+| G4 source-free | `cargo test -p telos-core --test core package_documentation` | 1 passed (about 2 min) |
 | G5 Archon doc | `cargo test -p archon --test vertical doc_` | 5 passed (about 2 min) |
 | Frontend | `npm --prefix apps/telos-docs test` | 6 passed |
 | Frontend types | `npm --prefix apps/telos-docs run typecheck` | No errors |
 
-Rustdoc is clean on touched crates. Clippy is clean on `phalcom-semantic/src/api_surface.rs`. Other clippy findings in touched files are pre-existing (`Err`-variant size lints).
+Rustdoc is clean on touched crates. Clippy is clean on `telos-semantic/src/api_surface.rs`. Other clippy findings in touched files are pre-existing (`Err`-variant size lints).
 
 ## 5. Blockers
 
@@ -79,7 +79,7 @@ version = "0.1.0"
 root = "repro"
 ```
 
-`src/package.ph`:
+`src/.telos`:
 
 ```text
 expose .repro
@@ -89,7 +89,7 @@ from .repro import Pack2, CompletePackProbe
 export Pack2, CompletePackProbe
 ```
 
-`src/repro.ph`:
+`src/repro.telos`:
 
 ```text
 data Pack2<***Es>(***Es)
@@ -109,21 +109,21 @@ Expected today: the `unresolved type form expression` error above. Re-verified a
 
 **Where the error comes from.**
 
-- `phalcom-semantic/src/artifact/operational.rs` (about line 257), the `Expr::TypeForm` arm of lowering. It looks up the body's recorded expression analysis by `analysis.range == expr.range()`. If nothing matches, it returns `unresolved type form expression`. `checked_application_for_range` also returns nothing for this range.
+- `telos-semantic/src/artifact/operational.rs` (about line 257), the `Expr::TypeForm` arm of lowering. It looks up the body's recorded expression analysis by `analysis.range == expr.range()`. If nothing matches, it returns `unresolved type form expression`. `checked_application_for_range` also returns nothing for this range.
 
 **Leads. Unverified.** This agent did not confirm any of them.
 
-- `phalcom-semantic/src/checker/expression.rs` (about line 1159), the checker's `Expr::TypeForm` arm. It tries `analyze_checked_static_application` first (line 1635). That returns `None` when `resolve_static_definition_name` does not resolve the name. It then tries `analyze_checked_proof_predicate` and `resolve_type_form`.
-- `phalcom-semantic/src/checker/static_body.rs` (about line 711). Alias bodies are rebuilt as `Expr::TypeForm(Box::new(annotation.clone()))` and passed to `analyze_expression`. First check whether the range recorded there matches the range lowering queries. Check `annotation.range` against the `Expr`'s range.
+- `telos-semantic/src/checker/expression.rs` (about line 1159), the checker's `Expr::TypeForm` arm. It tries `analyze_checked_static_application` first (line 1635). That returns `None` when `resolve_static_definition_name` does not resolve the name. It then tries `analyze_checked_proof_predicate` and `resolve_type_form`.
+- `telos-semantic/src/checker/static_body.rs` (about line 711). Alias bodies are rebuilt as `Expr::TypeForm(Box::new(annotation.clone()))` and passed to `analyze_expression`. First check whether the range recorded there matches the range lowering queries. Check `annotation.range` against the `Expr`'s range.
 - Dump `body.expressions` for the `CompletePackProbe` body during lowering. That settles which range is recorded and which is queried.
 
 **Acceptance.** The repro checks clean. `archon check packages/universe` checks clean. `archon doc --manifest-path packages/universe/Archon.toml --toolchain .` succeeds from the Universe root.
 
 ### B2. The committed Universe artifact has no documentation
 
-- `artifacts/universe.telosc` has no `PRESENTATION` section. `load_artifact_presentation` (`phalcom-core/src/modules/package_documentation.rs`, line 43) returns `None`.
-- The canonical Universe build, `build_full_universe_telosc` (`phalcom-core/src/modules/canonical_artifact.rs`, line 483), does not project API documentation. Package builds do (`phalcom-core/src/modules/package_artifact.rs`). Use that as the model.
-- Regeneration goes through `build_universe_artifact` and `regenerate_universe_artifact` (`phalcom-core/src/modules/universe_artifact_store.rs`, lines 142 and 343). The store's own hint is `telos universe ensure --state <dir> --output artifacts/universe.telosc`. `artifacts/universe.telosc.lock` exists and is empty.
+- `artifacts/universe.telosc` has no `PRESENTATION` section. `load_artifact_presentation` (`telos-core/src/modules/package_documentation.rs`, line 43) returns `None`.
+- The canonical Universe build, `build_full_universe_telosc` (`telos-core/src/modules/canonical_artifact.rs`, line 483), does not project API documentation. Package builds do (`telos-core/src/modules/package_artifact.rs`). Use that as the model.
+- Regeneration goes through `build_universe_artifact` and `regenerate_universe_artifact` (`telos-core/src/modules/universe_artifact_store.rs`, lines 142 and 343). The store's own hint is `telos universe ensure --state <dir> --output artifacts/universe.telosc`. `artifacts/universe.telosc.lock` exists and is empty.
 - **Today's effect.** `archon doc` prints a warning and leaves Universe out of the site. The text is in `archon/src/cli.rs`, in `doc_build`. The test `doc_no_universe_omits_the_toolchain_universe` in `archon/tests/vertical.rs` covers `--no-universe`. The default-path test asserts only the package bundle, because the artifact has no documentation.
 - **After the fix.** Regenerating a committed binary needs a review of the artifact diff. Add a positive vertical test that the default build writes `universe-0.1.0.json`. Re-run the `doc_` suite and G4.
 
@@ -141,7 +141,7 @@ Expected today: the `unresolved type form expression` error above. Re-verified a
 ## 7. Decisions already taken (do not redo)
 
 - **Universe documentation missing: warn and skip, do not fail.** A hard error would break `archon doc` on the committed toolchain, which is a regression against `main`.
-- **Built-in authority is canonical path equality** with the compiler's own Universe root, in `manifest_authority_for` (`phalcom-modules/src/manifest.rs`). It is not based on a directory name, a working directory, or a manifest flag. Archon and the project loader share it. A copy of the manifest elsewhere stays `Ordinary` and is rejected. Residual risk: in live mode, the environment override moves that root. This is accepted for now. Revisit it (section 11).
+- **Built-in authority is canonical path equality** with the compiler's own Universe root, in `manifest_authority_for` (`telos-modules/src/manifest.rs`). It is not based on a directory name, a working directory, or a manifest flag. Archon and the project loader share it. A copy of the manifest elsewhere stays `Ordinary` and is rejected. Residual risk: in live mode, the environment override moves that root. This is accepted for now. Revisit it (section 11).
 - **Inverse `subclasses` and `implementedBy` are derived in the bundle** (`telos-doc-site/src/bundle.rs`, `sorted_ids`), not stored by the compiler. The relationship list stays the source of truth.
 - **No `cargo fmt`.** `main` is hand-formatted and fails `cargo fmt --check` in 151 places. An earlier pass re-wrapped whole files and churned about 1,500 lines. The reflow was reverted by comparing hunks with whitespace and trailing commas normalized. Keep new code in the file's own style.
 - **Relationship targets stay display strings for now.** This is a known gap (G1), not a hidden one.
@@ -150,7 +150,7 @@ Expected today: the `unresolved type form expression` error above. Re-verified a
 
 - **Verify against git, not notes.** This file, the checkpoint, and the walkthrough all go stale. Run `git log --oneline -3` and `git status --short` first.
 - **Commit narrowly.** Run `git diff --cached --stat` before every commit, and always commit with `git commit -- <paths>`. Never use `git add -A` or `git commit -a`. Other writers in this tree stage and commit on their own schedule.
-- **Stay on `main`.** Do not create branches or worktrees in this checkout. Concurrent sessions share the tree. See the memory note `phalcom-concurrent-session-hazards`.
+- **Stay on `main`.** Do not create branches or worktrees in this checkout. Concurrent sessions share the tree. See the memory note `telos-concurrent-session-hazards`.
 - **Rustdoc is mandatory.** Every public item needs `///`, and every crate and module needs `//!`. See `docs/workflow/rust-documentation-guidelines.md`. CLAUDE.md cites the old path, so it is out of date.
 - **Graphify.** After code edits, run `graphify update .` (CLAUDE.md). A commit hook may also rebuild the graph in the background.
 - **Long gates.** G4 and the `doc_` suite each take about 2 minutes. Run them in the background if they will exceed that.
@@ -159,13 +159,13 @@ Expected today: the `unresolved type form expression` error above. Re-verified a
 ## 9. Verification commands
 
 ```bash
-cargo test -p phalcom-modules --test manifest_authority
-cargo test -p phalcom-semantic --test semantic api_surface
-cargo test -p phalcom-semantic --test semantic documentation
-cargo test -p phalcom-compiler-artifact --test presentation_test
+cargo test -p telos-modules --test manifest_authority
+cargo test -p telos-semantic --test semantic api_surface
+cargo test -p telos-semantic --test semantic documentation
+cargo test -p telos-compiler-artifact --test presentation_test
 cargo test -p telos-doc-site
 cargo test -p archon --test vertical doc_
-cargo test -p phalcom-core --test core package_documentation
+cargo test -p telos-core --test core package_documentation
 npm --prefix apps/telos-docs test
 npm --prefix apps/telos-docs run typecheck
 cargo build -p archon
@@ -197,9 +197,9 @@ The last command reproduces B1 for the Universe root.
 
 | Area | File |
 |---|---|
-| Manifest authority | `phalcom-modules/src/manifest.rs`, `phalcom-modules/src/lib.rs`, `phalcom-modules/tests/manifest_authority.rs`, `archon/src/build.rs` |
-| API surface | `phalcom-semantic/src/api_surface.rs`, `phalcom-semantic/src/lib.rs`, `phalcom-semantic/tests/semantic/documentation.rs` |
-| Presentation | `phalcom-compiler-artifact/src/presentation.rs`, `phalcom-compiler-artifact/tests/presentation_test.rs`, `phalcom-core/src/modules/package_artifact.rs` |
+| Manifest authority | `telos-modules/src/manifest.rs`, `telos-modules/src/lib.rs`, `telos-modules/tests/manifest_authority.rs`, `archon/src/build.rs` |
+| API surface | `telos-semantic/src/api_surface.rs`, `telos-semantic/src/lib.rs`, `telos-semantic/tests/semantic/documentation.rs` |
+| Presentation | `telos-compiler-artifact/src/presentation.rs`, `telos-compiler-artifact/tests/presentation_test.rs`, `telos-core/src/modules/package_artifact.rs` |
 | Bundle | `telos-doc-site/src/bundle.rs` (uncommitted, see section 1), `telos-doc-site/tests/acceptance.rs` |
 | Archon | `archon/src/cli.rs`, `archon/src/build.rs`, `archon/Cargo.toml`, `archon/tests/vertical.rs` |
 | React | `apps/telos-docs/src/schema/api-docs.ts`, `apps/telos-docs/src/routes/api.$symbol.tsx`, `apps/telos-docs/src/routes/packages.$package.$version.api.$symbol.tsx` |

@@ -23,7 +23,7 @@ routing, limits, T3 Markdown, T4+T5 links, pages, generator, T6 CLI and writer.
 
 ## Verification
 
-Run in the worktree with `PHALCOM_TEST_FULL_TELOSC_PATH` pointing at the main
+Run in the worktree with `TELOS_TEST_FULL_TELOSC_PATH` pointing at the main
 checkout's `artifacts/universe.telosc`.
 
 ```text

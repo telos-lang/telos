@@ -5,7 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-11
-- Related: `docs/object-model.md`; `phalcom-core/src/boolean.rs`, `value.rs`
+- Related: `docs/object-model.md`; `telos-core/src/boolean.rs`, `value.rs`
 
 ## Context
 

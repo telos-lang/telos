@@ -74,7 +74,7 @@ placements remain accepted; new fixtures use the trailing form canonically.
   passed; existing data-associated scenarios also passed.
 - Core product optimization module: 17 passed, including the new private
   factory differential.
-- `cargo check -p phalcom-semantic`, `cargo check -p phalcom-core`, and
+- `cargo check -p telos-semantic`, `cargo check -p telos-core`, and
   `git diff --check`: passed.
 
 ## Baseline boundaries

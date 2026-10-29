@@ -1,30 +1,30 @@
 //! Argument model of the `telos` command line.
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
-use phalcom_core::diagnostics::style::ColorMode;
-use phalcom_semantic::DiagnosticDetail;
+use telos_core::diagnostics::style::ColorMode;
+use telos_semantic::DiagnosticDetail;
 use std::path::PathBuf;
 
 pub(crate) fn version_report(verbose: bool) -> Result<String, String> {
-    let build = phalcom_toolchain_info::BuildMetadata {
-        built_at: env!("PHALCOM_BUILD_TIMESTAMP").into(),
-        source_revision: env!("PHALCOM_SOURCE_REVISION").into(),
-        host: env!("PHALCOM_BUILD_HOST").into(),
+    let build = telos_toolchain_info::BuildMetadata {
+        built_at: env!("TELOS_BUILD_TIMESTAMP").into(),
+        source_revision: env!("TELOS_SOURCE_REVISION").into(),
+        host: env!("TELOS_BUILD_HOST").into(),
     };
     let generation = if verbose {
         std::env::current_exe()
             .ok()
-            .map(|path| phalcom_toolchain_info::discover_generation_for_executable(&path))
+            .map(|path| telos_toolchain_info::discover_generation_for_executable(&path))
             .transpose()
             .map_err(|error| error.to_string())?
             .flatten()
     } else {
         None
     };
-    Ok(phalcom_toolchain_info::render_version_report(
+    Ok(telos_toolchain_info::render_version_report(
         "telos",
         env!("CARGO_PKG_VERSION"),
-        &phalcom_modules::builtin::universe_source_mode().to_string(),
+        &telos_modules::builtin::universe_source_mode().to_string(),
         &build,
         generation.as_ref(),
         verbose,
@@ -110,7 +110,7 @@ pub enum Command {
 /// artifacts, and the Universe are named here exactly.
 #[derive(Debug, Args)]
 pub struct InputArgs {
-    /// Directory holding the package's `package.ph` and module tree.
+    /// Directory holding the package's `.telos` and module tree.
     #[arg(long, value_name = "DIR")]
     pub package_root: PathBuf,
     /// Exact package name.

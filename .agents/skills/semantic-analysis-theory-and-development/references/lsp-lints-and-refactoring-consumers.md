@@ -15,7 +15,7 @@ diagnostics    -> syntax/semantic/checker/proof diagnostics
 inlay hints    -> selected advisory/formal facts rendered with trust
 ```
 
-## 2. Current Phalcom anchor
+## 2. Current Telos anchor
 
 **CURRENT:** LSP semantic infrastructure already exposes occurrence-at-offset, visible bindings, binding info/facts, class/member surfaces, inherited completion members, callable summaries, parameter facts, inferred expressions, imports, and snapshot stamps. This is exactly the direction to preserve when extracting a shared semantic core.
 

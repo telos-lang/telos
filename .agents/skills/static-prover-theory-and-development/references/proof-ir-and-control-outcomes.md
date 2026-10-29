@@ -20,7 +20,7 @@ Name resolution, selector identity, and dynamic dispatch rules should already be
 
 ## Control outcomes as an algebra
 
-A Phalcom body does not have one continuation. A useful abstract outcome domain is:
+A Telos body does not have one continuation. A useful abstract outcome domain is:
 
 ```text
 Outcome<V,H> =
@@ -47,7 +47,7 @@ K.nonlocal(home, value, heap)
 K.suspend(kind, heap, cont)
 ```
 
-For an ordinary expression statement `e`, the lowering evaluates `e` according to Phalcom order and feeds its value/heap into `K.normal`. For `return e`, it feeds `K.return`. For a call, it may split into normal and exceptional continuations according to the callee summary.
+For an ordinary expression statement `e`, the lowering evaluates `e` according to Telos order and feeds its value/heap into `K.normal`. For `return e`, it feeds `K.return`. For a call, it may split into normal and exceptional continuations according to the callee summary.
 
 ## A compact Rust representation
 
@@ -103,7 +103,7 @@ sort : TermId -> ProofSort
 
 The builder should reject ill-sorted terms before the solver sees them. For example, integer comparison cannot accept an arbitrary runtime object term unless a prior projection/type-test establishes an integer value representation. A typed builder can encode this partially at the Rust type level, but a runtime sort table is often necessary for heterogeneous interned terms.
 
-Do not make `Unknown` a universal solver sort. “Analysis does not know the type” is not itself a logical domain. If a value may be any Phalcom object, model a runtime-object sort plus class/tag predicates or stop with a dynamic proof boundary.
+Do not make `Unknown` a universal solver sort. “Analysis does not know the type” is not itself a logical domain. If a value may be any Telos object, model a runtime-object sort plus class/tag predicates or stop with a dynamic proof boundary.
 
 ## Statements and obligations
 
@@ -150,7 +150,7 @@ A type-derived fact may point to the parameter annotation; an effect fact to a c
 
 Source-style example:
 
-```phalcom
+```telos
 @requires(x >= 0)
 @ensures(result > x)
 inc(x) {

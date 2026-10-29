@@ -9,7 +9,7 @@
 
 ## Context
 
-[Open Question §9](../../spec/current/open-questions.md) asked whether Phalcom should use
+[Open Question §9](../../spec/current/open-questions.md) asked whether Telos should use
 `throw`/`try`/`catch` exceptions or `Result` as a sibling of `Option`. The two are
 usually framed as a choice, but the existing spec already constrains it:
 
@@ -40,7 +40,7 @@ resumable (Smalltalk conditions) or terminating (Swift/Rust/JS).
   `blk.ensure{ … }` — with `try`/`catch`/`finally` as pure JavaScript-shaped sugar
   over it.
 
-**Terminating, not resumable.** A `throw` always unwinds; Phalcom rejects
+**Terminating, not resumable.** A `throw` always unwinds; Telos rejects
 Smalltalk's `resume:`. Resumable conditions require keeping the raising frame alive
 and a handler-return protocol — heavy, rarely used, and in tension with the
 frame-token unwinding already in the VM.

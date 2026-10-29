@@ -1,6 +1,6 @@
 # Implementation records
 
-This directory is the canonical home for Phalcom implementation programs,
+This directory is the canonical home for Telos implementation programs,
 checkpoints, plans, technical specifications, and lifecycle metadata.
 
 ## Hierarchy

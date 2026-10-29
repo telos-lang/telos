@@ -12,18 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 VERIFY = ROOT / "scripts" / "verify_phase11.py"
 
 MUTATIONS = {
-    "provider-normalization": ("src/choices/provider.ph", "_ChoiceNormalization.normalize", "_ChoiceNormalization.missing"),
-    "candidate-deduplication": ("src/engine/shrinker.ph", "seenSignatures", "lostSignatures"),
-    "directory-lock": ("src/database/directory.ph", "withPathLock", "withoutPathLock"),
-    "reporter-boundary": ("src/reporting/reporter.ph", "_CheckedReporter", "_UncheckedReporter"),
-    "linear-span-order": ("src/choices/buffer.ph", "_closedSpans.at(id, put: Some.new(closed))", "_closedSpans.add(closed)"),
+    "provider-normalization": ("src/choices/provider.telos", "_ChoiceNormalization.normalize", "_ChoiceNormalization.missing"),
+    "candidate-deduplication": ("src/engine/shrinker.telos", "seenSignatures", "lostSignatures"),
+    "directory-lock": ("src/database/directory.telos", "withPathLock", "withoutPathLock"),
+    "reporter-boundary": ("src/reporting/reporter.telos", "_CheckedReporter", "_UncheckedReporter"),
+    "linear-span-order": ("src/choices/buffer.telos", "_closedSpans.at(id, put: Some.new(closed))", "_closedSpans.add(closed)"),
 }
 
 
 def main() -> int:
     failures: list[str] = []
     for name, (relative, before, after) in MUTATIONS.items():
-        with tempfile.TemporaryDirectory(prefix="phalcom-hypothesis-phase11-mutation-") as temp:
+        with tempfile.TemporaryDirectory(prefix="telos-hypothesis-phase11-mutation-") as temp:
             target = Path(temp) / "project"
             shutil.copytree(ROOT, target)
             path = target / relative

@@ -2,7 +2,7 @@
 
 ## 1. Editor semantics is analysis over imperfect syntax, not a different language
 
-A live editor routinely sees source that cannot be executed: missing delimiters, half-written selectors, incomplete imports, duplicate temporary declarations, absent arguments, or unfinished type syntax. Semantic analysis should preserve useful unaffected facts without silently interpreting invalid complete programs as valid Phalcom.
+A live editor routinely sees source that cannot be executed: missing delimiters, half-written selectors, incomplete imports, duplicate temporary declarations, absent arguments, or unfinished type syntax. Semantic analysis should preserve useful unaffected facts without silently interpreting invalid complete programs as valid Telos.
 
 Keep three layers distinct:
 
@@ -18,7 +18,7 @@ A missing token inserted by recovery is not a runtime value and not `Dynamic`.
 
 When a malformed region appears, invalidate only semantic facts whose meaning depends on it. Example:
 
-```phalcom
+```telos
 class User {
   name() { "Ada" }
   age(        // incomplete method
@@ -66,7 +66,7 @@ Recovery identities should be snapshot-local unless a stable remapping policy is
 
 Completion often occurs at exactly the point where a selector is incomplete:
 
-```phalcom
+```telos
 user.upd|
 ```
 
@@ -91,7 +91,7 @@ rather than `Unknown` or `UnresolvedName`. This enables:
 
 ## 7. Duplicate declarations during editing
 
-Typing a replacement can transiently create duplicates. If Phalcom forbids duplicates, the semantic engine should preserve the language error while still offering navigation where unambiguous.
+Typing a replacement can transiently create duplicates. If Telos forbids duplicates, the semantic engine should preserve the language error while still offering navigation where unambiguous.
 
 Possible resolution result:
 

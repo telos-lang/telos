@@ -17,7 +17,7 @@ class MappedIterator<I, U> {
 }
 ```
 
-(`packages/universe/src/collections/iteration/package.ph` [V]). Because the committed
+(`packages/universe/src/collections/iteration/.telos` [V]). Because the committed
 `artifacts/universe.telosc` is stale [V], gates that need Universe declarations run against
 a **fixture package** that reproduces the same shapes (a class with mutable and immutable
 fields, an unannotated field, a trait with an associated type, a constrained constructor,
@@ -28,8 +28,8 @@ Universe artifact (task A8).
 
 | Layer | Test home | What it can prove |
 |---|---|---|
-| Compiler projection | `phalcom-semantic/tests/semantic/documentation.rs` | element streams, shapes, member facts, edges |
-| Wire | `phalcom-compiler-artifact/tests/presentation_test.rs` | round-trip, canonical order, validation rejections, budgets |
+| Compiler projection | `telos-semantic/tests/semantic/documentation.rs` | element streams, shapes, member facts, edges |
+| Wire | `telos-compiler-artifact/tests/presentation_test.rs` | round-trip, canonical order, validation rejections, budgets |
 | Bundle | `telos-doc-site/tests/acceptance.rs` | doc ids, reference index, derived indexes, determinism, external references |
 | Renderer logic | `apps/telos-docs/tests/*.test.ts` | schema, wrapping, `hrefFor`, query grammar, role completeness |
 | Rendered page | browser verification + component tests (OQ-10) | DOM contains the required text; hover content; chunk composition |
@@ -106,7 +106,7 @@ trip). AT-STOR-1 is the single test that traverses all four layers.
 |---|---|---|
 | AT-GRAPH-1 | For **every** ordinary class `X` with superclass `Y` in the fixtures and the rebuilt Universe: edges `X → Y [Inherits]`, `X class → Y class [Inherits]`, and `X → X class [MetaclassOf]` exist. | compiler |
 | AT-GRAPH-2 | For `Object`: `Object class → Class [Inherits]` exists, and there is no `Object → Object` edge. | compiler |
-| AT-GRAPH-3 | **Runtime conformance.** For a fixture class chain, the presentation's metaclass `Inherits` edges equal the VM's `heap.class(X).class` → `superclass` chain after `create_class`/`interpret_source` (the setup used by `user_class_metaclass_superclass_parallels_instance_superclass` in `phalcom-core/tests/core/object_model/invariants.rs`). Renaming a class changes no edge shape. This test lives where both the semantic projection and the VM are reachable (D1 chooses the crate). | compiler + runtime |
+| AT-GRAPH-3 | **Runtime conformance.** For a fixture class chain, the presentation's metaclass `Inherits` edges equal the VM's `heap.class(X).class` → `superclass` chain after `create_class`/`interpret_source` (the setup used by `user_class_metaclass_superclass_parallels_instance_superclass` in `telos-core/tests/core/object_model/invariants.rs`). Renaming a class changes no edge shape. This test lives where both the semantic projection and the VM are reachable (D1 chooses the crate). | compiler + runtime |
 | AT-GRAPH-4 | The lattice view contains `Never` flagged `bottom` and `Any` flagged `top`; `Dynamic` is flagged `outside` and has no lattice edge to `Any` or `Never`. | bundle |
 | AT-GRAPH-5 | `superclass`, `subclasses`, `conformances`, `implementedBy`, `metaclass` in the bundle equal what `derive_indexes` computes from `relationships`; the wire symbol has no `superclass`/`conformances` fields. | wire, bundle |
 | AT-GRAPH-6 | Relationship endpoints that are external decode successfully; a dangling endpoint (neither defined nor in the reference table) is rejected. | wire |
@@ -169,8 +169,8 @@ Focused gates only; heavyweight builds are not run concurrently (the previous at
 the cgroup memory ceiling, per the P3 handoff):
 
 ```sh
-cargo test -p phalcom-semantic --test semantic documentation   # compiler projection
-cargo test -p phalcom-compiler-artifact presentation           # wire
+cargo test -p telos-semantic --test semantic documentation   # compiler projection
+cargo test -p telos-compiler-artifact presentation           # wire
 cargo test -p telos-doc-site                                   # bundle + static site
 cargo fmt -p telos-doc-site --check
 cargo clippy -p telos-doc-site -p telos-doc --all-targets
@@ -178,7 +178,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps
 ( cd apps/telos-docs && pnpm test && pnpm typecheck && pnpm build )
 ```
 
-The exact `phalcom-semantic` test-target name is confirmed in task A1 rather than assumed.
+The exact `telos-semantic` test-target name is confirmed in task A1 rather than assumed.
 The ARTF004 verification gates remain the baseline; this program adds to them and records
 any gate that cannot run (for example `pnpm` while the release-age block stands) as
 unrun, not as passed.

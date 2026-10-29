@@ -1,4 +1,4 @@
-# Phalcom Typing Platform: Ratified Architecture and Specification Map
+# Telos Typing Platform: Ratified Architecture and Specification Map
 
 **Date:** 2026-08-22
 **Status:** Ratified implementation specification series; documents 01–07 complete
@@ -7,7 +7,7 @@
 
 ## 1. Reading contract and evidence labels
 
-This series continues the completed [two-axis semantic-tower plan](../../pending/typing/phase%203/2026-08-22-phalcom-two-axis-semantic-tower-implementation-plan.md) and its [repository-grounded specification](../../pending/typing/phase%203/phalcom_two_axis_semantic_tower_repository_grounded_implementation_spec.md). It does not change Phalcom's runtime class/metaclass model.
+This series continues the completed [two-axis semantic-tower plan](../../pending/typing/phase%203/2026-08-22-telos-two-axis-semantic-tower-implementation-plan.md) and its [repository-grounded specification](../../pending/typing/phase%203/telos_two_axis_semantic_tower_repository_grounded_implementation_spec.md). It does not change Telos's runtime class/metaclass model.
 
 Every factual or design claim uses one of these labels:
 
@@ -22,7 +22,7 @@ If a historical typing document conflicts with this series, this series plus the
 
 ## 2. Executive assessment
 
-**Observed current implementation.** Phalcom now has a coherent foundational static checker rather than a syntax-only experiment:
+**Observed current implementation.** Telos now has a coherent foundational static checker rather than a syntax-only experiment:
 
 - store-local, densely interned `TypeId` and `KindId` domains, with `Type` and arrow kinds;
 - stratified runtime value typing and semantic denotation through `TypeKnowledge`, `SemanticDenotation`, and `ValueSemanticFact`;
@@ -32,17 +32,17 @@ If a historical typing document conflicts with this series, this series plus the
 - LSP publication of the compiler-owned static snapshot alongside, not in place of, advisory `ValueShape` analysis;
 - parse-once module units, semantic SCC shells, deterministic graph ordering, and stable structural export descriptors.
 
-Representative evidence: [`TypeStore`](../../../../phalcom-semantic/src/types/store.rs#L64), [`SemanticSnapshot`](../../../../phalcom-semantic/src/snapshot.rs#L17), [`analyze_workspace`](../../../../phalcom-semantic/src/workspace.rs#L47), [`AnalyzedProgram`](../../../../phalcom-core/src/modules/compile.rs#L142), and the LSP's explicit [`StaticSemanticSnapshot`](../../../../phalcom-lsp/src/semantic/snapshot.rs#L52).
+Representative evidence: [`TypeStore`](../../../../telos-semantic/src/types/store.rs#L64), [`SemanticSnapshot`](../../../../telos-semantic/src/snapshot.rs#L17), [`analyze_workspace`](../../../../telos-semantic/src/workspace.rs#L47), [`AnalyzedProgram`](../../../../telos-core/src/modules/compile.rs#L142), and the LSP's explicit [`StaticSemanticSnapshot`](../../../../telos-lsp/src/semantic/snapshot.rs#L52).
 
-**Observed test coverage.** Supplied Task 13 evidence reports 1,103 workspace tests passed, six skipped, all doctests passed, deterministic fresh-store structural comparisons, 46 object-model invariants, 131 AST tests, 411 core tests with four ignored, and 48 LSP integration tests with two ignored performance harnesses. The determinism assertion compares diagnostics and store-independent exported type/kind structure in [`workspace.rs`](../../../../phalcom-semantic/tests/workspace.rs#L497). This is strong acceptance evidence for the two-axis milestone, not evidence that the platform specified here already exists.
+**Observed test coverage.** Supplied Task 13 evidence reports 1,103 workspace tests passed, six skipped, all doctests passed, deterministic fresh-store structural comparisons, 46 object-model invariants, 131 AST tests, 411 core tests with four ignored, and 48 LSP integration tests with two ignored performance harnesses. The determinism assertion compares diagnostics and store-independent exported type/kind structure in [`workspace.rs`](../../../../telos-semantic/tests/workspace.rs#L497). This is strong acceptance evidence for the two-axis milestone, not evidence that the platform specified here already exists.
 
 **Observed current implementation.** Five material gaps define the next platform phase:
 
-1. [`analyze_workspace`](../../../../phalcom-semantic/src/workspace.rs#L47) constructs a fresh store and recomputes the whole linked workspace; `phalcom-semantic` has only a fingerprint registry, while useful reverse invalidation remains in the advisory LSP engine.
-2. LSP static analysis silently skips unloadable projects, interface failures, import resolution failures, and linker failures, and converts an impossible runtime cycle into sorted module order in [`run_static_workspace_analysis`](../../../../phalcom-lsp/src/analysis_service.rs#L944).
-3. Relations expose booleans or a coarse `Uncertain`; hierarchy and structural recursion have no shared cycle/budget protocol in [`relation.rs`](../../../../phalcom-semantic/src/types/relation.rs#L92).
-4. Stable export data is a recursive tree, and compiled module plans do not yet carry typed semantic metadata: [`CompiledTypeRef`](../../../../phalcom-semantic/src/export.rs#L56), [`ModuleMaterializationPlan`](../../../../phalcom-core/src/modules/artifact.rs#L29).
-5. Runtime reflection has no type/kind descriptors. Existing module/project reflection caches strongly trace every cached object in [`ReflectionCache::trace`](../../../../phalcom-core/src/modules/reflection_cache.rs#L31), which is unsuitable for unbounded synthetic type forms.
+1. [`analyze_workspace`](../../../../telos-semantic/src/workspace.rs#L47) constructs a fresh store and recomputes the whole linked workspace; `telos-semantic` has only a fingerprint registry, while useful reverse invalidation remains in the advisory LSP engine.
+2. LSP static analysis silently skips unloadable projects, interface failures, import resolution failures, and linker failures, and converts an impossible runtime cycle into sorted module order in [`run_static_workspace_analysis`](../../../../telos-lsp/src/analysis_service.rs#L944).
+3. Relations expose booleans or a coarse `Uncertain`; hierarchy and structural recursion have no shared cycle/budget protocol in [`relation.rs`](../../../../telos-semantic/src/types/relation.rs#L92).
+4. Stable export data is a recursive tree, and compiled module plans do not yet carry typed semantic metadata: [`CompiledTypeRef`](../../../../telos-semantic/src/export.rs#L56), [`ModuleMaterializationPlan`](../../../../telos-core/src/modules/artifact.rs#L29).
+5. Runtime reflection has no type/kind descriptors. Existing module/project reflection caches strongly trace every cached object in [`ReflectionCache::trace`](../../../../telos-core/src/modules/reflection_cache.rs#L31), which is unsuitable for unbounded synthetic type forms.
 
 Conclusion: semantic kernel is good and should be retained. Next work is staged-query architecture, durable metadata, and safe explicit reflection—not another type-system rewrite.
 
@@ -55,8 +55,8 @@ Conclusion: semantic kernel is good and should be retained. Next work is staged-
 | Existing typing documents 01–03 | `../../__unstructured__/spec/typing/01-*`, `02-*`, `03-*` | **Untracked forward-design input** where contradicted here | Retain useful protocol/generic ideas; discard `Type`-as-protocol, `Type.currentApplication`, applied class-side forwarding, and `out`/`in`. |
 | Variance syntax | This series and user direction | **Ratified/normative design** | Declaration-site `+T`, `-T`, and `T`; unary signs are syntax over parameter declarations, conceptually related to `+`/`-` messages, not selector components. |
 | Five reviewed language decisions | Peer feedback supplied with this task and ratification instruction | **Ratified/normative design** | See §4. |
-| Static semantic facts | `phalcom-semantic::SemanticSnapshot` | **Observed current implementation** | Compiler, CLI, REPL, and LSP must consume one formal semantic source. |
-| Advisory editor shapes | `phalcom-lsp::semantic::ValueShape` | **Observed current implementation** | May enrich editor UX; cannot independently reject programs or become a second type checker. |
+| Static semantic facts | `telos-semantic::SemanticSnapshot` | **Observed current implementation** | Compiler, CLI, REPL, and LSP must consume one formal semantic source. |
+| Advisory editor shapes | `telos-lsp::semantic::ValueShape` | **Observed current implementation** | May enrich editor UX; cannot independently reject programs or become a second type checker. |
 | Pyrefly dossier | `docs/work/analyses/pyrefly-transfer/` | **Pyrefly architectural transfer** | Transfer identities, staged queries, snapshots, invalidation, bounded solvers, observability; reject Python semantics. |
 | Runtime type metadata and reflection | Documents 02–03 in this folder | **Ratified/normative design** | Reifies semantic results without becoming semantic authority. |
 
@@ -64,7 +64,7 @@ Conclusion: semantic kernel is good and should be retained. Next work is staged-
 
 ### DEC-KIND-POLY — prenex kind polymorphism
 
-**Ratified/normative design.** Phalcom will support prenex kind polymorphism after the present monomorphic kind kernel is mature. Stable generalized binders use `KindParameterId`; solver-local metavariables use `KindVarId` and never escape a solver. No `Type :: Type`, universe polymorphism, dependent kinds, arbitrary kind-level evaluation, or unsolved kind variables in interfaces, snapshots, metadata, or reflection. Semantics are frozen; implementation and public syntax are deferred.
+**Ratified/normative design.** Telos will support prenex kind polymorphism after the present monomorphic kind kernel is mature. Stable generalized binders use `KindParameterId`; solver-local metavariables use `KindVarId` and never escape a solver. No `Type :: Type`, universe polymorphism, dependent kinds, arbitrary kind-level evaluation, or unsolved kind variables in interfaces, snapshots, metadata, or reflection. Semantics are frozen; implementation and public syntax are deferred.
 
 ### DEC-RECORD-ROWS — record-specific open rows
 
@@ -72,7 +72,7 @@ Conclusion: semantic kernel is good and should be retained. Next work is staged-
 
 ### DEC-NUMERIC-LITERALS — syntax fixes runtime numeric class
 
-**Ratified/normative design.** `1 : Int`; `1.0 : Float`. Expected types do not reinterpret literal runtime class. `Int` and `Float` are not made subtypes of one another, and assignment does not hide numeric coercion. Mixed arithmetic follows declared method contracts; conversion is explicit. Exact literal knowledge is a `ConstantFact`, not an ordinary singleton `TypeId` unless a later refinement-type feature explicitly promotes it. Current literal synthesis already selects `Int` and `Float` nominal types in [`expression.rs`](../../../../phalcom-semantic/src/checker/expression.rs#L30); the missing work is retaining exact constant facts.
+**Ratified/normative design.** `1 : Int`; `1.0 : Float`. Expected types do not reinterpret literal runtime class. `Int` and `Float` are not made subtypes of one another, and assignment does not hide numeric coercion. Mixed arithmetic follows declared method contracts; conversion is explicit. Exact literal knowledge is a `ConstantFact`, not an ordinary singleton `TypeId` unless a later refinement-type feature explicitly promotes it. Current literal synthesis already selects `Int` and `Float` nominal types in [`expression.rs`](../../../../telos-semantic/src/checker/expression.rs#L30); the missing work is retaining exact constant facts.
 
 ### DEC-TOTALITY — partial correctness plus explicit totality
 
@@ -118,7 +118,7 @@ source/provider + stable workspace/project registry
          |-> relation/proof query (bounded result states)
          `-> reverse dependencies + fingerprints
     -> immutable PublishedSemanticSnapshot
-         |-> compiler / phalcom check / REPL
+         |-> compiler / telos check / REPL
          |-> LSP static facts (ValueShape remains advisory)
          `-> versioned SemanticMetadata DAG
                  -> loader-owned RuntimeTypeRegistry
@@ -126,7 +126,7 @@ source/provider + stable workspace/project registry
                        `-> weakly cached immutable synthetic descriptors
 ```
 
-Key ownership rule: `phalcom-modules` owns physical/project/module identity, source products, and graphs; `phalcom-semantic` owns type/kind/relations/query products; `phalcom-core` owns compiled artifacts, runtime registry, materialization, and object reflection; `phalcom-lsp` only adapts published snapshots. No reverse dependency from semantic analysis to VM objects is permitted.
+Key ownership rule: `telos-modules` owns physical/project/module identity, source products, and graphs; `telos-semantic` owns type/kind/relations/query products; `telos-core` owns compiled artifacts, runtime registry, materialization, and object reflection; `telos-lsp` only adapts published snapshots. No reverse dependency from semantic analysis to VM objects is permitted.
 
 ## 6. Specification dependency graph
 
@@ -220,7 +220,7 @@ Gate E: no syntax shortcut forces an open semantic decision; proof results are `
 
 ### Adapt
 
-**Pyrefly architectural transfer.** Adapt module queries to Phalcom project identities, selector labels, instance/class-side surfaces, inheritance, `super`, native metadata, semantic SCCs, message-send boundaries, and future kinds/constraints. Adapt editor workers so they consume compiler snapshots rather than owning the static type semantics.
+**Pyrefly architectural transfer.** Adapt module queries to Telos project identities, selector labels, instance/class-side surfaces, inheritance, `super`, native metadata, semantic SCCs, message-send boundaries, and future kinds/constraints. Adapt editor workers so they consume compiler snapshots rather than owning the static type semantics.
 
 ### Reject
 
@@ -230,12 +230,12 @@ Gate E: no syntax shortcut forces an open semantic decision; proof results are `
 
 [Document 06](06-language-comparisons-and-design-rationale.md) contains the full engineering audit. Summary:
 
-| Source | Lesson taken | Boundary Phalcom keeps |
+| Source | Lesson taken | Boundary Telos keeps |
 |---|---|---|
 | Haskell/ML | Kinds, schemes, principal internal normalization, explicit separation of binders and inference variables | No `Type :: Type`, no dependent calculus, general recursion remains normal |
 | OCaml | Row polymorphism is useful for preserving unknown record structure | Record rows remain distinct from class fields, variants, and effects |
 | Scala | Declaration-site variance and HKTs are expressive | Use compact `+`/`-`; avoid implicit variance inference and ambient applied-class forwarding |
-| Rust | Stable owner-qualified identities, explicit bounds, trust-aware unsafe boundaries | No monomorphized runtime class cloning or borrow semantics imported into Phalcom |
+| Rust | Stable owner-qualified identities, explicit bounds, trust-aware unsafe boundaries | No monomorphized runtime class cloning or borrow semantics imported into Telos |
 | Swift | Metatype/reflection distinctions expose genuine semantic layers | Do not collapse static types into runtime `Class` or invent `.Type` ambiguity |
 | TypeScript/Python | Gradual escape hatches require explicit epistemic states | `Dynamic`, `Unknown`, missing annotation, invalid annotation, and `Any` never collapse |
 | Smalltalk | Uniform objects, metaclasses, message sends, and live reflection | Typing never changes selector identity or ordinary dispatch |
@@ -244,12 +244,12 @@ Gate E: no syntax shortcut forces an open semantic decision; proof results are `
 
 After the program lands:
 
-- one `phalcom check` path handles inline, file, module, package, and project identities and reports parser, project, link, kind, type, effect, and proof states in one ordered diagnostic contract;
+- one `telos check` path handles inline, file, module, package, and project identities and reports parser, project, link, kind, type, effect, and proof states in one ordered diagnostic contract;
 - the REPL assigns every cell a stable session/module identity and invalidates dependent cells coherently;
 - editors receive the same formal facts and diagnostic codes as CLI builds, plus clearly marked advisory shapes when formal knowledge is unavailable;
 - hover and reflection can show the canonical form, written occurrence, kind, generic parameters, member specialization, effects, and proof status without pretending runtime `.class` is a static type;
 - `Unknown`, cancellation, budget exhaustion, opaque native code, reflection, `perform`, DNU, and FFI produce explicit blocked/dynamic boundary explanations rather than fabricated success;
-- runtime programs pay no per-instance generic-token cost, and ordinary dispatch remains exactly Phalcom dispatch.
+- runtime programs pay no per-instance generic-token cost, and ordinary dispatch remains exactly Telos dispatch.
 
 ## 12. Intentionally unimplemented or contingent claims
 

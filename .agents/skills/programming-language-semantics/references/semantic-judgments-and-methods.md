@@ -29,7 +29,7 @@ Using one undifferentiated `Env` for all of these hides important distinctions.
 
 ## 2. Static semantics
 
-Static semantics covers rules that do not require ordinary program execution. In Phalcom this can include lexical declaration/shadowing, selector formation, declaration well-formedness, access context, optional type checking, protocol conformance, definite assignment, and exhaustiveness in checker modes.
+Static semantics covers rules that do not require ordinary program execution. In Telos this can include lexical declaration/shadowing, selector formation, declaration well-formedness, access context, optional type checking, protocol conformance, definite assignment, and exhaustiveness in checker modes.
 
 Example name-resolution rule:
 
@@ -85,7 +85,7 @@ Instead of rewriting syntax directly, model the runtime's conceptual state:
 State = Control × Environment × Store × Continuation
 ```
 
-A CESK-like machine is often closer to an implementation while remaining representation-independent. For Phalcom, frames, block home activations, send continuations, and fiber stacks make this especially useful.
+A CESK-like machine is often closer to an implementation while remaining representation-independent. For Telos, frames, block home activations, send continuations, and fiber stacks make this especially useful.
 
 ## 4. Axiomatic semantics
 
@@ -132,7 +132,7 @@ A denotational semantics maps syntax to mathematical meanings compositionally:
 ⟦e⟧ : Env → Store → Result
 ```
 
-It is powerful for equivalence and compositionality, but a full denotational model for Phalcom's mutable objects, reflection, exceptions, modules, and fibers would be expensive. Use denotational reasoning locally when useful rather than requiring it as the first formalization.
+It is powerful for equivalence and compositionality, but a full denotational model for Telos's mutable objects, reflection, exceptions, modules, and fibers would be expensive. Use denotational reasoning locally when useful rather than requiring it as the first formalization.
 
 ## 7. Inference rules versus algorithms
 
@@ -182,7 +182,7 @@ For a relation `→`, deterministic means:
 C → C₁ and C → C₂  implies  C₁ = C₂
 ```
 
-Single-fiber Phalcom evaluation may be deterministic given a fixed external world. IO, clocks, randomness, reflective mutation by other fibers, and scheduler choice introduce nondeterminism. Model those inputs/events explicitly rather than vaguely calling the entire language nondeterministic.
+Single-fiber Telos evaluation may be deterministic given a fixed external world. IO, clocks, randomness, reflective mutation by other fibers, and scheduler choice introduce nondeterminism. Model those inputs/events explicitly rather than vaguely calling the entire language nondeterministic.
 
 ## 10. Partial versus total semantics
 
@@ -196,7 +196,7 @@ Distinguish:
 
 A `MessageNotUnderstood` exception is not stuck if the language defines it. A VM panic due to an impossible tag is not a language exception.
 
-## 11. Phalcom working pattern
+## 11. Telos working pattern
 
 For each feature, write at least these judgments or equivalent pseudocode:
 

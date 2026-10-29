@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one Category A comment immediately above the native
-`FloatMathKernel.hypot` declaration in `packages/universe/src/math/float_kernel.ph`.
+`FloatMathKernel.hypot` declaration in `packages/universe/src/math/float_kernel.telos`.
 It documents the Float backend's binary64 semantics. No executable source,
 declaration, signature, import, or owner changed.
 
@@ -22,13 +22,13 @@ declaration, signature, import, or owner changed.
 - No tests were run, as required by the comments-only plan.
 - Comparing the committed tree at
   `a351b6a7a286b14d5ece32928153cccd4474bcc0` with MOD1 confirmed 174 matching
-  `.ph` paths, no additions or removals, and 21 changed hashes. The inventory
+  `.telos` paths, no additions or removals, and 21 changed hashes. The inventory
   overlay matches that committed tree.
 - Source commit: `a351b6a7a286b14d5ece32928153cccd4474bcc0`.
-- `math/float_kernel.ph` SHA-256:
+- `math/float_kernel.telos` SHA-256:
   `92f228dcd420a8178e679e3960a8667515473019649407739be085c7f58b7074`.
 - The shared worktree has separate uncommitted C3 crypto additions and a
-  `packages/universe/src/package.ph` edit. They were excluded from the
+  `packages/universe/src/.telos` edit. They were excluded from the
   committed-tree reconciliation and were not modified or staged.
 
 ## Decisions and residual work

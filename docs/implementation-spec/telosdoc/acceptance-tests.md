@@ -227,7 +227,7 @@ telos
 telos no_run
 telos compile_fail
 telos ignore
-phalcom   # compatibility
+telos   # compatibility
 ```
 
 Unknown mode diagnoses.
@@ -540,7 +540,7 @@ Prove acceptance of:
 @typeparam T description
 @param x description
 @returns description
-legacy phalcom fence
+legacy telos fence
 legacy @return if compatibility alias retained
 legacy @throws if compatibility alias retained
 ```

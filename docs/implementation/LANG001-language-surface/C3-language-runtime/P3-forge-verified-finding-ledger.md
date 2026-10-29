@@ -22,8 +22,8 @@ _Status: Phase 1 audit + 1b verification COMPLETE. Architect (Phase 2) pending. 
 | ID | Finding | Location | Verdict | Live today? | Disposition |
 |----|---------|----------|---------|-------------|-------------|
 | F1 | `Invoke` discards `call_method`'s `Result` → primitive errors silently swallowed (empirical: `Number.new("abc")` → no output, exit 0). Stack-desync latent. No `?` (rustc `#[must_use]` warns). | `vm.rs:506` | **CONFIRMED** (2 auditors + empirical) | ✅ yes | **Bug-fix wave.** One-line `?`. |
-| F9 | `SyntaxError`'s `Display::fmt` is `todo!()` → **any** parse error panics instead of a diagnostic (empirical: 4/6 examples + any trailing-newline file crash). | `phalcom-ast/src/error.rs:13` | **CONFIRMED** (stabilizer, empirical) | ✅ yes | **Bug-fix wave.** Implement Display. |
-| F10 | Parser rejects a trailing `\n` at EOF → almost every real `.ph` file panics (compounds F9). | parser grammar (EOF handling) | **CONFIRMED** (stabilizer, empirical) | ✅ yes | **Bug-fix wave.** Grammar fix. Pairs w/ F9. |
+| F9 | `SyntaxError`'s `Display::fmt` is `todo!()` → **any** parse error panics instead of a diagnostic (empirical: 4/6 examples + any trailing-newline file crash). | `telos-ast/src/error.rs:13` | **CONFIRMED** (stabilizer, empirical) | ✅ yes | **Bug-fix wave.** Implement Display. |
+| F10 | Parser rejects a trailing `\n` at EOF → almost every real `.telos` file panics (compounds F9). | parser grammar (EOF handling) | **CONFIRMED** (stabilizer, empirical) | ✅ yes | **Bug-fix wave.** Grammar fix. Pairs w/ F9. |
 | F4 | `object_name` returns `receiver.class(vm).name()` → `Number name`/`toString` ⇒ `"Number.class"`; instance `n.name` ⇒ class name. | `primitive/object.rs:10-12`, `universe.rs:105,108` | **CONFIRMED** (empirical) | ✅ yes | **Bug-fix wave** — but needs a **DECISION** on `name`/`toString` object semantics (see below). |
 | F2 | Metaclass tower **inconsistent**: core metaclasses → `Class` (`universe.rs:70`); user metaclasses → `Object.class` (`vm.rs:92`); neither builds the spec's parallel hierarchy (TDR-0002 rule 4). | `universe.rs:70`, `vm.rs:92` | wiring CONFIRMED; harmful-consequence **REFUTED** | ⚠️ inert (no subclass syntax; `compiler/lib.rs:269` TODO) | **Foundational unit** = spec step 4 (metaclass fix + `verify_invariants()`). Not a live bug. Fold F5/F6 here. |
 | F5 | `MaybeWeak` cycle-breaker inert (every `set_class_owned` → `Strong`; `Metaclass.class` self-cycle) → kernel never freed, weak path dead. | `universe.rs:49,57,62` | CONFIRMED (object-model) | leak only | fold into **F2 unit** |
@@ -55,7 +55,7 @@ code already is the best-practice target we keep it and say so; where it fights 
 design the replacement rather than patch onto a substrate the spec wants gone._
 
 **Kept as-is (already best-practice target):**
-- The `phalcom-ast` front end: lexer + LALRPOP grammar (`parser.lalrpop`) + AST. Only the two
+- The `telos-ast` front end: lexer + LALRPOP grammar (`parser.lalrpop`) + AST. Only the two
   live front-end defects (F9/F10) are fixed; the pipeline shape stays.
 - **Symbol interning** (`interner.rs`) — the substrate for label-encoded selectors.
 - The **dot-send → `Invoke(selector_const)`** shape (`MethodCall`/`GetProperty`/`SetProperty`
@@ -96,7 +96,7 @@ Smalltalk-style bytecode VM in Rust (avoid the `RefCell` double-borrow panic and
 Reality check: nearly every VM-core unit must touch `vm.rs`, `compiler/`, and `bytecode.rs`,
 so the foundational spine **genuinely serializes** — do not try to fan it out. True parallel
 capacity appears only after dispatch + blocks are stable, and only for units with disjoint
-write-sets (`core.ph` stdlib authoring, lexer-only surface features, `frame.rs`-local work).
+write-sets (`core.telos` stdlib authoring, lexer-only surface features, `frame.rs`-local work).
 
 | Wave | Units | Parallel? | Gate |
 |------|-------|-----------|------|
@@ -109,11 +109,11 @@ write-sets (`core.ph` stdlib authoring, lexer-only surface features, `frame.rs`-
 | 5 | **U5** control-flow-as-message + inliner | alone | U4 |
 | 6 | **U6** absence→Option | alone (compiler-heavy) | U5 |
 | 7 | **U7** static fields + `construct` | alone (compiler-heavy) | U2, U3, U6 |
-| F | **U8** dNU/`Message`/`perform`/`SEND_DYNAMIC` ‖ **U10** non-local return ‖ **U-LEX** Tier-B surface ‖ **U-STD** `core.ph` stdlib | fan-out (see disjointness note) | U4/U6/U7 |
+| F | **U8** dNU/`Message`/`perform`/`SEND_DYNAMIC` ‖ **U10** non-local return ‖ **U-LEX** Tier-B surface ‖ **U-STD** `core.telos` stdlib | fan-out (see disjointness note) | U4/U6/U7 |
 | F+1 | **U9** variadics + spread ‖ **U11** refinements (Bool True/False) | after U8 | U8 |
 
 **Fan-out disjointness (Wave F).** `U-LEX` (lexer.rs/token.rs/parser.lalrpop/ast.rs) and
-`U-STD` (`core.ph` only) are truly disjoint from each other and from the Rust VM units and
+`U-STD` (`core.telos` only) are truly disjoint from each other and from the Rust VM units and
 may run fully parallel. `U8` and `U10` both touch `vm.rs` → **sequence them** (U8 then U10),
 or split `vm.rs`'s dispatch-miss path (U8) from `frame.rs`/return (U10) if kept surgically
 disjoint. Schedule as: {U-LEX ‖ U-STD ‖ U8}, then U10, then U9.
@@ -133,16 +133,16 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Make parse errors render a diagnostic instead of panicking, and accept a trailing
   `\n` at EOF, so the CLI + golden corpus can run at all.
 - **Spec/ADR.** lexical-structure §1 (newline handling); this is a correctness fix, no ADR.
-- **Write-set.** `phalcom-ast/src/error.rs` (implement `Display for SyntaxError`),
-  `phalcom-ast/src/parser.lalrpop` (+ `lib.rs` glue) for EOF/trailing-newline.
+- **Write-set.** `telos-ast/src/error.rs` (implement `Display for SyntaxError`),
+  `telos-ast/src/parser.lalrpop` (+ `lib.rs` glue) for EOF/trailing-newline.
 - **Depends on.** nothing. **Subsumes.** F9, F10.
 - **Design.** Implement `Display` off the existing `SyntaxErrorKind` `#[error(...)]` messages +
-  `format_expected`; surface the `range` via `phalcom-common`. Allow optional terminal newline
+  `format_expected`; surface the `range` via `telos-common`. Allow optional terminal newline
   in the top-level grammar rule.
 - **Risk.** LALRPOP regen churn in `lib.rs`; ensure the newline fix doesn't make statement
   separation ambiguous (newline-as-terminator interacts with lexical-structure §1 later).
-- **Test.** `phalcom-ast/tests/parser.rs` snapshot: a trailing-newline file now yields a
-  readable diagnostic, not exit-101. Add its `.ph` fixtures back into `tests/golden.rs` (the
+- **Test.** `telos-ast/tests/parser.rs` snapshot: a trailing-newline file now yields a
+  readable diagnostic, not exit-101. Add its `.telos` fixtures back into `tests/golden.rs` (the
   golden runner explicitly waits on this). `./scripts/verify.sh` green.
 - **Must-not-preclude.** Don't hardcode a newline-insensitive grammar that blocks the
   lexical-structure §1 newline-suppression state machine (U-LEX).
@@ -151,7 +151,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Establish the heap-ownership model, `Value`, and the base `ClassObject` /
   `InstanceObject` types the whole VM builds on. Removes the inert `MaybeWeak` (F5 wiring).
 - **Spec/ADR.** object-model §3, §6; ADR-0005; **new TDR-0007/0009/0010**.
-- **Write-set.** `phalcom-common/src/refs.rs`, `phalcom-core/src/value.rs`, `class.rs`,
+- **Write-set.** `telos-common/src/refs.rs`, `telos-core/src/value.rs`, `class.rs`,
   `instance.rs`, and the ownership plumbing in `universe.rs`/`vm.rs` (base types only — tower
   wiring is U2).
 - **Depends on.** U0; **BD-1** (ownership model).
@@ -173,7 +173,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Wire the parallel metaclass tower correctly, introduce `Behavior`, and make the
   bootstrap self-checking. Install the corrected universal `Object` protocol.
 - **Spec/ADR.** object-model §5–6, §8; TDR-0002, TDR-0003.
-- **Write-set.** `phalcom-core/src/universe.rs`, `class.rs`, `vm.rs` (`create_class` metaclass
+- **Write-set.** `telos-core/src/universe.rs`, `class.rs`, `vm.rs` (`create_class` metaclass
   wiring at ~:92), `primitive/object.rs`, `primitive/class.rs`, `tests/invariants.rs`
   (un-`#[ignore]` the parallel-rule cases).
 - **Depends on.** U1. (+ **BD-2** for the `toString` default.)
@@ -199,8 +199,8 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Replace arity-only dispatch with label-encoded selectors; make failed/errored
   sends propagate correctly.
 - **Spec/ADR.** messages-and-selectors §2–3; method-lookup §1; **new TDR-0011**.
-- **Write-set.** `phalcom-ast/src/ast.rs` (labels on `MethodDef`/call args),
-  `phalcom-ast/src/parser.lalrpop` (label `to:` syntax), `phalcom-core/src/signature.rs`,
+- **Write-set.** `telos-ast/src/ast.rs` (labels on `MethodDef`/call args),
+  `telos-ast/src/parser.lalrpop` (label `to:` syntax), `telos-core/src/signature.rs`,
   `method.rs`, `bytecode.rs` (Invoke operand semantics), `compiler/lib.rs` + `compiler/mod.rs`
   (selector construction), `vm.rs` (dispatch + the `call_method` `?`), `interner.rs` if needed.
 - **Depends on.** U2 (dispatch walks the corrected tower). **Subsumes.** F1 (the missing `?`
@@ -213,7 +213,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Risk.** Selector-string canonicalization must be the single source of truth shared by
   compiler *and* any runtime `SEND_DYNAMIC`/`perform` builder (U8/U9) or they diverge (F8 was
   exactly a divergent encoder). Extract one `encode_selector(name, labels, kind)` helper.
-- **Test.** New `tests/` golden `.ph`: `move(to:duration:)` and `move(_:_:)` resolve to
+- **Test.** New `tests/` golden `.telos`: `move(to:duration:)` and `move(_:_:)` resolve to
   distinct methods; a primitive that errors (e.g. bad arg) now surfaces the error instead of
   exit-0 (F1 regression). `verify.sh` green.
 - **Must-not-preclude.** **BD-5 / open-Q3:** give `Signature`/param a *separate internal-binding
@@ -226,8 +226,8 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
   upvalues, closure/call/jump opcodes, `=>` and trailing-block sugar, the `Function`/`Block`/
   `Method` tower.
 - **Spec/ADR.** blocks.md §1–7; TDR-0005; **new TDR-0010**.
-- **Write-set.** `phalcom-ast/src/ast.rs` (block node), `parser.lalrpop` (`=>`, braced/unbraced
-  forms, trailing-block), `phalcom-core/src/closure.rs`, `callable.rs`, `bytecode.rs`
+- **Write-set.** `telos-ast/src/ast.rs` (block node), `parser.lalrpop` (`=>`, braced/unbraced
+  forms, trailing-block), `telos-core/src/closure.rs`, `callable.rs`, `bytecode.rs`
   (`MakeClosure`/`Call`/`GetUpvalue`/`SetUpvalue`/jumps), `frame.rs`, `vm.rs`, `compiler/*`,
   `value.rs` (Block arm), `universe.rs`/`class.rs` (`Function`/`Block`/`Method` classes).
 - **Depends on.** U3; **BD-3** (upvalue model).
@@ -239,7 +239,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Risk.** Upvalue lifetime vs the U1 heap model — escaping blocks (blocks §5) outlive their
   frame; open→closed upvalue promotion must interact correctly with handle/`Rc` ownership.
   Trailing-block grammar ambiguity with map/set literals (`{ … }`) — coordinate with U-LEX.
-- **Test.** Golden `.ph`: `[1,2,3].map { n => n*2 }`, `5.times { … }`, `blk.call(…)`, `blk(…)`
+- **Test.** Golden `.telos`: `[1,2,3].map { n => n*2 }`, `5.times { … }`, `blk.call(…)`, `blk(…)`
   sugar, `blk.arity`. Snapshot the closure/jump disassembly.
 - **Must-not-preclude.** Don't let unbraced `=>` ever carry a `return`/statement body (blocks §2)
   — that's what makes non-local return safe by construction; U10 depends on it. Keep one closure
@@ -249,7 +249,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** `if`/`while`/`for`/`and`/`or`/operators desugar to sends; sacred-selector inliner
   emits guarded jumps.
 - **Spec/ADR.** control-flow.md §1–3; object-model Invariant (send is the only primitive).
-- **Write-set.** `phalcom-core/src/compiler/*`, `bytecode.rs` (remove hardwired
+- **Write-set.** `telos-core/src/compiler/*`, `bytecode.rs` (remove hardwired
   `Add/And/Or/Negate/Greater/…` opcodes; keep jumps), `vm.rs`, `primitive/number.rs`,
   `primitive/boolean.rs`.
 - **Depends on.** U4 (laziness needs blocks; inliner needs literal-block call sites).
@@ -260,7 +260,7 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Risk.** Deopt guard correctness — an inlined `ifTrue` on a non-`Bool` must fall back, not
   miscompile. This must land early (control-flow §3, Invariant 5): if blocks/branches are slow
   the whole spec unravels. Interacts with BD-2/ADR-0005 (flat Number) for arithmetic primitives.
-- **Test.** Golden `.ph`: `if`/`while`/`for` produce identical output to their desugared send
+- **Test.** Golden `.telos`: `if`/`while`/`for` produce identical output to their desugared send
   forms; an overridden `Bool>>and` is honored on the non-inlined path; snapshot the jump
   bytecode to prove zero closure alloc on the hot path.
 - **Must-not-preclude.** Don't hardwire two-operand numeric assumptions that block the open-Q2
@@ -270,10 +270,10 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Remove surface `nil`; introduce `Option`/`Some`/`None`; wire `??`/`?.`; forbid
   truthiness.
 - **Spec/ADR.** values-and-absence.md §1–6; TDR-0006.
-- **Write-set.** `phalcom-core/src/nil.rs` → `option.rs`, `value.rs` (keep private sentinel,
+- **Write-set.** `telos-core/src/nil.rs` → `option.rs`, `value.rs` (keep private sentinel,
   no surface literal), `universe.rs` (`Option`/`Some`/`None` classes), `primitive/*`,
-  `core/core.ph` (combinators), `compiler/*` (`?.`/`??` desugar, remove `Expr::Nil`/`Nil`
-  literal, `if (opt)` compile error), `phalcom-ast` (`?.`/`??` tokens, drop `nil` keyword).
+  `core/core.telos` (combinators), `compiler/*` (`?.`/`??` desugar, remove `Expr::Nil`/`Nil`
+  literal, `if (opt)` compile error), `telos-ast` (`?.`/`??` tokens, drop `nil` keyword).
 - **Depends on.** U4 (combinators/`ifSome` take blocks; `ifTrue` returns `Option`).
 - **Design.** TDR-0006: abstract `Option` + `Some`(`_value`) + singleton `None`; per-subclass
   combinators (dispatch replaces tag tests). `a ?? b ≡ a.orElse { b }`, `opt?.foo ≡
@@ -282,8 +282,8 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Risk.** Every place today that produces surface `nil` (`Return` default popped `Value::Nil`
   at `vm.rs`, uninitialized reads) must be audited so the sentinel cannot leak to user code
   (Invariant 4). Coordinate with U7 (unassigned field reads `None`).
-- **Test.** Golden `.ph`: `Some(42).map { … }`, `None.unwrapOr(0)`, `a ?? b`, `opt?.foo` chain
-  short-circuit; a `.ph` using `if (opt)` must be a **compile error** (negative golden).
+- **Test.** Golden `.telos`: `Some(42).map { … }`, `None.unwrapOr(0)`, `a ?? b`, `opt?.foo` chain
+  short-circuit; a `.telos` using `if (opt)` must be a **compile error** (negative golden).
 - **Must-not-preclude.** Reserve the `Result` bridge vocabulary (values-and-absence §3.7,
   open-Q9): `map`/`flatMap`/`unwrapOr` names must carry identically to a future `Result`.
 
@@ -291,9 +291,9 @@ The spine U1→U7 is irreducibly serial (shared `vm.rs`/`compiler/`/`bytecode.rs
 - **Goal.** Static per-class slot layout with implicit field declaration, read-before-write
   compile error, and `construct` on the metaclass.
 - **Spec/ADR.** classes.md §1–2; object-model §5; **TDR-0009**.
-- **Write-set.** `phalcom-core/src/instance.rs`, `class.rs` (per-class field table),
+- **Write-set.** `telos-core/src/instance.rs`, `class.rs` (per-class field table),
   `compiler/*` (field collection + slot assignment + read-before-write check + `construct`
-  lowering), `phalcom-ast/src/ast.rs` + `parser.lalrpop` (`construct` keyword/node, `_field`
+  lowering), `telos-ast/src/ast.rs` + `parser.lalrpop` (`construct` keyword/node, `_field`
   token per lexical §3), `primitive/*`.
 - **Depends on.** U2 (metaclass for `construct`), U3 (selector for `@constructor
 new(name:)`),
@@ -307,7 +307,7 @@ new(name:)`),
   fields non-inherited precisely to keep offsets static — don't design a layout that a later
   mutability decision forces to renumber. Read-before-write analysis must be whole-class, not
   per-method-local.
-- **Test.** Golden `.ph`: `Person` with `@constructor
+- **Test.** Golden `.telos`: `Person` with `@constructor
 new(name:age:)`, getters/setters, unassigned
   field reads `None`; a negative golden where `_naem` (typo) is a **compile error**.
 - **Must-not-preclude.** Keep the field table shape open to open-Q7 destructuring binds and to a
@@ -317,7 +317,7 @@ new(name:age:)`, getters/setters, unassigned
 - **Goal.** Failed sends reify a `Message` and re-dispatch through `doesNotUnderstand(_:)`;
   `perform` and spread share one dynamic-send primitive.
 - **Spec/ADR.** method-lookup §2–3; messages-and-selectors §5; object-model §4/§8.
-- **Write-set.** `phalcom-core/src/vm.rs` (miss path + `SEND_DYNAMIC`), `value.rs`/new
+- **Write-set.** `telos-core/src/vm.rs` (miss path + `SEND_DYNAMIC`), `value.rs`/new
   `message.rs` (`Message`), `universe.rs` (`Message`, `Error`, `MessageNotUnderstood`),
   `primitive/object.rs` (`perform`, `respondsTo`, default `doesNotUnderstand`).
 - **Depends on.** U3 (selector encode helper), U4 (Message `args` as values/list).
@@ -327,7 +327,7 @@ new(name:age:)`, getters/setters, unassigned
   count/labels — one primitive for spread, `perform`, and dNU forwarding.
 - **Risk.** Uses the *same* `encode_selector` as U3 or proxies silently misroute. Error raising
   couples to open-Q9 — keep the raise mechanism, defer `try/catch` surface.
-- **Test.** Golden `.ph`: a `Proxy` forwarding via `doesNotUnderstand`; `obj.perform(:foo, [])`;
+- **Test.** Golden `.telos`: a `Proxy` forwarding via `doesNotUnderstand`; `obj.perform(:foo, [])`;
   `respondsTo(:bar)`. Assert `MessageNotUnderstood` is raised (not a Rust panic).
 - **Must-not-preclude.** `Message` shape and `Error` hierarchy must not foreclose open-Q9
   (`throw/try/catch` vs `Result`) — model `Error`+`raise` now, leave the surface open.
@@ -335,8 +335,8 @@ new(name:age:)`, getters/setters, unassigned
 ### U9 — Variadics + spread
 - **Goal.** Rest parameters, the variadic table, and spread call sites.
 - **Spec/ADR.** messages-and-selectors §4–5.
-- **Write-set.** `phalcom-ast/src/ast.rs`/`parser.lalrpop` (`*p` rest, `*args` spread),
-  `phalcom-core/src/compiler/*`, `vm.rs` (variadic-table probe), `method.rs`/`signature.rs`
+- **Write-set.** `telos-ast/src/ast.rs`/`parser.lalrpop` (`*p` rest, `*args` spread),
+  `telos-core/src/compiler/*`, `vm.rs` (variadic-table probe), `method.rs`/`signature.rs`
   (variadic flag from U3).
 - **Depends on.** U3 (Signature variadic flag), U8 (`SEND_DYNAMIC`).
 - **Design.** Variadic interns as `sum(_...)`; collect trailing positionals into a `List`; must
@@ -344,7 +344,7 @@ new(name:age:)`, getters/setters, unassigned
   Spread emits `SEND_DYNAMIC`. Table built once at class-definition; warm sites never hit step 2.
 - **Risk.** Interaction with labels (a labelled param cannot be variadic) must be a
   compile-time reject, not silent.
-- **Test.** Golden `.ph`: `sum(1,2,3)`, `f(*args)`, `[1,*rest]`. Assert the variadic-table
+- **Test.** Golden `.telos`: `sum(1,2,3)`, `f(*args)`, `[1,*rest]`. Assert the variadic-table
   fallback resolves.
 - **Must-not-preclude.** No `**kwargs` (labels are selector identity) — don't add a kwargs table.
 
@@ -352,7 +352,7 @@ new(name:age:)`, getters/setters, unassigned
 - **Goal.** `return` inside a block unwinds to its home method frame; escaped blocks raise
   `DeadFrameError`.
 - **Spec/ADR.** blocks.md §5; object-model §4 (`DeadFrameError`).
-- **Write-set.** `phalcom-core/src/frame.rs`, `closure.rs` (frame token), `vm.rs` (unwind +
+- **Write-set.** `telos-core/src/frame.rs`, `closure.rs` (frame token), `vm.rs` (unwind +
   generation check), `universe.rs` (`DeadFrameError`).
 - **Depends on.** U4 (frame-token slot allocated there).
 - **Design.** Frame token = frame ptr + generation counter (blocks §5). On non-local return,
@@ -361,7 +361,7 @@ new(name:age:)`, getters/setters, unassigned
 - **Risk.** Shares `vm.rs` with U8 — **sequence after U8** or keep the unwind path surgically
   separate. Generation counter must advance on every frame reuse or a stale token aliases a live
   frame.
-- **Test.** Golden `.ph`: `findNegative` early-exits via block `return`; a stored escaped block
+- **Test.** Golden `.telos`: `findNegative` early-exits via block `return`; a stored escaped block
   invoked after its home returns raises `DeadFrameError` (not UB/panic).
 - **Must-not-preclude.** Keep the unwind compatible with `Fiber` boundaries (concurrency.md) —
   a non-local return must not cross a fiber.
@@ -370,7 +370,7 @@ new(name:age:)`, getters/setters, unassigned
 - **Goal.** String interpolation, numeric separators, newline-suppression state machine,
   collection literals (tuple/list/map/set) + brace disambiguation.
 - **Spec/ADR.** lexical-structure §1/§4/§5/§6; open-Q5/Q6 (interp/set-literal syntax).
-- **Write-set.** `phalcom-ast/src/lexer.rs`, `token.rs`, `parser.lalrpop`, `ast.rs` (+ small
+- **Write-set.** `telos-ast/src/lexer.rs`, `token.rs`, `parser.lalrpop`, `ast.rs` (+ small
   `compiler/*` for literal lowering). Disjoint from all Rust VM units except the shared
   `parser.lalrpop`/`ast.rs` — **sequence after U4/U7** (which also edit the grammar).
 - **Depends on.** U0 (grammar stable); U4 (brace disambiguation vs trailing block).
@@ -378,26 +378,26 @@ new(name:age:)`, getters/setters, unassigned
   `{ }` map/set vs block disambiguation, `(a,b)`/`[…]`/`Set(…)`/`a..b`.
 - **Risk.** `{ }` ambiguity (block vs map/set) is the crux — must agree with U4's trailing-block
   grammar. BLOCKED-adjacent: open-Q5/Q6 pick surface syntax.
-- **Test.** Lexer/parser insta snapshots; golden `.ph` printing interpolated strings.
+- **Test.** Lexer/parser insta snapshots; golden `.telos` printing interpolated strings.
 - **Must-not-preclude.** Leave open-Q5 (`${}`/`\()`)and open-Q6 (`#{}` set) reversible — don't
   bake one interpolation delimiter irreversibly.
 
-### U-STD — `core.ph` standard library authoring
-- **Goal.** Author the Phalcom-side core methods (Option combinators, Bool logic, Number,
+### U-STD — `core.telos` standard library authoring
+- **Goal.** Author the Telos-side core methods (Option combinators, Bool logic, Number,
   collection protocols) once their host classes exist.
 - **Spec/ADR.** values-and-absence §3.3; classes.md; object-model §4.
-- **Write-set.** `phalcom-core/core/core.ph` **only** — fully disjoint from every Rust unit,
+- **Write-set.** `telos-core/core/core.telos` **only** — fully disjoint from every Rust unit,
   the one reliably parallel lane.
 - **Depends on.** the class it targets (Option→U6, Bool→U5, etc.).
-- **Test.** Golden `.ph` exercising each combinator.
+- **Test.** Golden `.telos` exercising each combinator.
 - **Must-not-preclude.** Keep `Result`-bridge names reserved (open-Q9).
 
 ### U11 — Refinement: `Bool` as `True`/`False`
 - **Goal.** Split `Bool` into abstract `Bool` + singleton `True`/`False` so boolean control flow
   is pure dispatch.
 - **Spec/ADR.** TDR-0004.
-- **Write-set.** `phalcom-core/src/boolean.rs`, `universe.rs`, `value.rs` (class selection from
-  the `bool` payload — no new variant), `core/core.ph`.
+- **Write-set.** `telos-core/src/boolean.rs`, `universe.rs`, `value.rs` (class selection from
+  the `bool` payload — no new variant), `core/core.telos`.
 - **Depends on.** U5 (inliner path must deopt to the right subclass method).
 - **Design.** `Value::Bool(true).class == True`; per-subclass `and`/`or`/`ifTrue`. No new
   `Value` variant (TDR-0004).

@@ -1,7 +1,7 @@
 # Generated surface drift
 
 > Sources: native surface generator and macro census
-> Raw: [native surface generator source snapshot](../raw/native-surface-gen/2026-09-07-phalcom-native-surface-gen.md)
+> Raw: [native surface generator source snapshot](../raw/native-surface-gen/2026-09-07-telos-native-surface-gen.md)
 > Updated: 2026-09-08
 
 Generation scans the native declaration census, orders records deterministically, lowers metadata, and emits Rust catalog output. Formatting and a `--check` mode make generated-file drift a reviewable failure.

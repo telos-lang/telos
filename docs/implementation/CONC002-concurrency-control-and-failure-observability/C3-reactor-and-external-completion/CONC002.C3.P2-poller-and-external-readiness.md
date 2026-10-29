@@ -74,7 +74,7 @@ Use `mio` with:
 features = ["os-poll", "net"]
 ```
 
-and confine every `mio` type to `phalcom-core/src/reactor.rs` or the single canonical reactor module chosen in P1.
+and confine every `mio` type to `telos-core/src/reactor.rs` or the single canonical reactor module chosen in P1.
 
 Components:
 
@@ -128,7 +128,7 @@ On readiness:
 - terminal OS error -> produce error completion;
 - stale token -> drop.
 
-The reactor mechanism may expose an internal operation trait/enum for host-surface programs, but it must not embed Phalcom `Value` or callbacks into poller state.
+The reactor mechanism may expose an internal operation trait/enum for host-surface programs, but it must not embed Telos `Value` or callbacks into poller state.
 
 ## 6. One-pending-operation assumptions
 

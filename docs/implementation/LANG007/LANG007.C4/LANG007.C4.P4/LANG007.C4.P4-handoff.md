@@ -17,7 +17,7 @@ recorded: 2026-10-06
 
 ## Revision and working-tree anchor
 
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Recorded revision: `548c7a3629832b50c2d5bfd35529abc759de322e`
 - Recorded branch: `fix/LANG007-a1-match-equality-authority`
 - At handoff, the P4 implementation and checkpoint commits are pushed and the
@@ -65,11 +65,11 @@ recorded: 2026-10-06
 
 Relevant implementation locations:
 
-- `phalcom-semantic/src/static_constant_demand.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/session.rs`
-- focused integration tests under `phalcom-semantic/tests/semantic/`
+- `telos-semantic/src/static_constant_demand.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/session.rs`
+- focused integration tests under `telos-semantic/tests/semantic/`
 
 ## Fixed constraints — do not redesign
 
@@ -108,7 +108,7 @@ promote this interim handoff or P4 status based on focused slice checks.
 
 ## Verification anchor
 
-Recorded passing evidence includes `cargo check -p phalcom-semantic`, focused
+Recorded passing evidence includes `cargo check -p telos-semantic`, focused
 `foundations::static_constants` and `foundations::type_members` suites, and
 `integration::static_definition_bodies` as detailed in the checkpoint and
 walkthrough. An isolated type-member resolver unit probe remains unverified

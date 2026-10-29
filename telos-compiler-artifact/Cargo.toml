@@ -1,0 +1,15 @@
+[package]
+name = "telos-compiler-artifact"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bitflags = { workspace = true }
+blake3 = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+telos-type-meta = { path = "../telos-type-meta" }
+telos-common = { path = "../telos-common" }
+
+[dev-dependencies]

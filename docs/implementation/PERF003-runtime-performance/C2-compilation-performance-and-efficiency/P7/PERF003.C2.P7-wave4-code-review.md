@@ -12,22 +12,22 @@ Scope: live dirty worktree on `perf/universe-characterization`, HEAD `64a9b65e1d
 
 The implementer must read these carefully before fixing findings, especially the adopted prerequisite incident and the fixed ownership/identity/semantic contracts:
 
-- [AGENTS.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/AGENTS.md)
-- [docs/workflow/implementation-record-lifecycle-convention.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/workflow/implementation-record-lifecycle-convention.md)
-- [docs/workflow/shared-consultation-escalation-protocol.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/workflow/shared-consultation-escalation-protocol.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-wave4-prerequisite-incident.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-wave4-prerequisite-incident.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-remaining-execution-plan.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-remaining-execution-plan.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-telosc-persisted-semantic-compiler-image-detailed-implementation-plan.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-telosc-persisted-semantic-compiler-image-detailed-implementation-plan.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-handoff.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-handoff.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-walkthrough.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-walkthrough.md)
-- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-implementation-continuation-guide.md](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-implementation-continuation-guide.md)
+- [AGENTS.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/AGENTS.md)
+- [docs/workflow/implementation-record-lifecycle-convention.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/workflow/implementation-record-lifecycle-convention.md)
+- [docs/workflow/shared-consultation-escalation-protocol.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/workflow/shared-consultation-escalation-protocol.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-wave4-prerequisite-incident.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-wave4-prerequisite-incident.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-remaining-execution-plan.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-remaining-execution-plan.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-telosc-persisted-semantic-compiler-image-detailed-implementation-plan.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-telosc-persisted-semantic-compiler-image-detailed-implementation-plan.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-handoff.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-handoff.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-walkthrough.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-walkthrough.md)
+- [docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-implementation-continuation-guide.md](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-implementation-continuation-guide.md)
 
 ## Findings
 
 ### R1 [P1] Metadata allocation preflight itself allocates outside the budget
 
-Location: [phalcom-type-meta/src/encode.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-type-meta/src/encode.rs:318).
+Location: [telos-type-meta/src/encode.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-type-meta/src/encode.rs:318).
 
 The scanner deserializes every map key into String before comparing required_bytes with shared_budget. Top-level/header keys are not even included in string_bytes. A counting allocator probe with a 1 MiB unknown top-level key and shared_budget = 0 observed 1,048,724 allocated bytes before rejection; the budget remained zero. Budget rollback is not proof that allocations were prevented. Nested arrays also use a fixed 32-byte estimate, and scratch accounting only covers two maps despite allocations for actual_kinds, lambda_param_kinds and cloned parameter_kinds. HashMap control/alignment and Vec growth are not accounted exactly.
 
@@ -35,7 +35,7 @@ Required correction / discriminator: Use a bounded scanner that borrows unescape
 
 ### R2 [P1] Export preserves native allocation order and unreachable history
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:143).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:143).
 
 The builder selects TypeExportContext::new_full. ExportIds::new_full assigns IDs and traversal order from 0..arena.len(), rather than stable roots. The builder also closes StaticExportContext without registered roots; its empty-root branch exports the entire values arena. Equivalent semantic images with reversed allocation order or unreachable additions can therefore produce different bytes. Rebuilding twice from one cached image does not test this contract.
 
@@ -43,7 +43,7 @@ Required correction / discriminator: Reuse one stable-owner-rooted, closed type/
 
 ### R3 [P1] Loaded semantic snapshot contains empty required authority
 
-Location: [phalcom-semantic/src/artifact/import.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-semantic/src/artifact/import.rs:920).
+Location: [telos-semantic/src/artifact/import.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-semantic/src/artifact/import.rs:920).
 
 The importer initializes field_signatures, trait_headers, constructor_initializations, derived_conformance_rules, associated_surfaces, type_member_declarations, static_definitions, static_constants and module_static_bindings as empty. Imported operational_templates and three owner indexes are returned separately and discarded by the core loader, which publishes only parts.snapshot. Callable analyses are rebuilt with empty expression/binding/flow/dependency maps and Complete status. The completeness guard only tests that selected families are nonempty, allowing these holes to pass. The detailed plan explicitly requires these compiler-consumed families.
 
@@ -51,7 +51,7 @@ Required correction / discriminator: Finish the field-to-wire/derived/omitted ma
 
 ### R4 [P1] Conformance import invents target and witness completeness
 
-Location: [phalcom-semantic/src/artifact/import.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-semantic/src/artifact/import.rs:861).
+Location: [telos-semantic/src/artifact/import.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-semantic/src/artifact/import.rs:861).
 
 ConformanceContribution.target is assigned the trait declaration rather than the conforming target declaration. source_module is similarly replaced by the trait module; generic_signature is dropped and authorized/eligible are forced true. Witness reconstruction ignores ordered_selected_callables and slot_layout_fingerprint, drops trait arguments and generic binders, supplies empty requirements/requirement_views/associated_type_plan, sets fingerprint zero and labels the result Complete. This loses canonical evidence and can change conformance lookup/dispatch for generic and associated-type implementations.
 
@@ -59,7 +59,7 @@ Required correction / discriminator: Persist the original conformance target, pr
 
 ### R5 [P1] Query reconstruction silently discards roots and substitutes zero fingerprints
 
-Location: [phalcom-semantic/src/artifact/query.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-semantic/src/artifact/query.rs:143).
+Location: [telos-semantic/src/artifact/query.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-semantic/src/artifact/query.rs:143).
 
 Unknown owners resolve to None and are skipped. Advertised supported kinds including module interfaces/imports, FieldSignature, TraitHeader, AssociatedSurface and TypeMemberDeclaration have no product reconstruction branch and disappear. Dependencies with unresolved keys are silently omitted. aggregate_structural_fingerprint handles only four kinds; other reconstructed products and input fingerprints receive zero. Data/Enum/TraitSurface/CallableDefinition use expect without proving that a resolved declaration/signature has that specific product, so a syntactically valid wrong-kind owner can panic. Closure validation before reconstruction does not prove parity of the reconstructed graph.
 
@@ -67,7 +67,7 @@ Required correction / discriminator: Reconstruct every advertised reusable kind 
 
 ### R6 [P1] Loader accepts incompatible header identity and synthesizes capabilities
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:308).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:308).
 
 The loader copies semantic_model_version, stable_identity_schema, module_semantic_abi, semantic_artifact_abi, native_surface_schema_version and type_metadata_schema_version into compatibility identity without comparing them to reader constants. query_fingerprint_abi is not checked. It returns compiler_only_v1 capabilities regardless of header capabilities and passes meta_v1.package_digest as its own expected value. A probe rebuilt the container with valid digests but semantic_model_version, module_semantic_abi and query_fingerprint_abi each increased by 100; loading succeeded. Container integrity is not ABI compatibility. The builder also uses package_digest = [7;32] and zero source/interface/semantic/query/metadata identity digests.
 
@@ -75,7 +75,7 @@ Required correction / discriminator: Validate supported package identity, all re
 
 ### R7 [P1] Artifact loading resets allocation budgets between sections
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:335).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:335).
 
 MODULE_WORLD, SEMANTIC_WORLD and QUERY_IMAGE decode independently initialize their own limits/budgets. Semantic import and query reconstruction allocate further stores/maps. Only afterward does the loader create a fresh max_decoded_section_bytes budget for metadata. Total native allocation can exceed the artifact-wide cap even when every section is individually under it. Metadata preflight is then charged again by finish_loaded_universe_telosc after decode_bundle already charged it.
 
@@ -83,7 +83,7 @@ Required correction / discriminator: Thread one transaction-scoped budget throug
 
 ### R8 [P1] Explicit loaded-image import path still acquires Universe source
 
-Location: [phalcom-core/src/modules/compile.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/compile.rs:2290).
+Location: [telos-core/src/modules/compile.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/compile.rs:2290).
 
 The standalone and project loaded-image paths construct ModuleResolver with FilesystemSourceProvider and call the existing discover_reachable_dependencies. That helper invokes resolve_import before checking target_unit.id.project.is_universe(). Universe resolution validates package exposure via load_package_surface_for -> load_interface -> load_parsed and obtains universe_location from the source provider. Installing external modules only later in ModuleLinker does not stop these source reads/parses. The inline print(42) test has no imports and cannot reveal this.
 
@@ -91,7 +91,7 @@ Required correction / discriminator: Resolve canonical Universe imports/package 
 
 ### R9 [P1] Writer can replace a valid artifact with invalid supplied bytes
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:230).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:230).
 
 BuiltUniverseTelosc has public mutable bytes and summary. The writer checks only summary.capabilities.portable_executable and then writes the bytes without container/section/cross-section validation. A probe installed a valid output, changed built.bytes to [1,2,3] while preserving its summary, and the writer successfully replaced the valid file with those bytes. build_universe_telosc self-validation only parses the container and does not use loader owners to validate its section relationships.
 
@@ -99,7 +99,7 @@ Required correction / discriminator: Use an opaque validated build product or in
 
 ### R10 [P2] Temporary filename collides between writes in the same process
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:238).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:238).
 
 The claimed unique temporary filename consists only of destination name and process ID. Concurrent writes to the same destination therefore use the same path, and File::create truncates an existing file. They can interleave contents, rename a still-open shared file, or remove another call’s temporary path on error. Existing tests only exercise one successful write.
 
@@ -107,7 +107,7 @@ Required correction / discriminator: Create a genuinely unique same-directory te
 
 ### R11 [P2] Disk loader checks file size only after reading the whole file
 
-Location: [phalcom-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization/phalcom-core/src/modules/canonical_artifact.rs:256).
+Location: [telos-core/src/modules/canonical_artifact.rs](/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization/telos-core/src/modules/canonical_artifact.rs:256).
 
 fs::read allocates for the complete input before TeloscContainerView::parse can apply max_artifact_bytes. An arbitrarily large file can consume memory despite a tiny configured cap. The in-memory byte-limit test does not exercise acquisition.
 
@@ -115,9 +115,9 @@ Required correction / discriminator: Bound file acquisition before allocation an
 
 ## Verification actually completed
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_canonical_artifact`: PASS, 4 selected tests, 964 filtered, 41.61 seconds.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta -p phalcom-compiler-artifact`: PASS, 28 type-meta tests and 25 artifact tests (10 container + 15 metadata).
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core -p phalcom-lsp --lib`: PASS with an inherited unused TypeHierarchy import warning in LSP backend.rs:59; the reported “clean” check is overstated.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_canonical_artifact`: PASS, 4 selected tests, 964 filtered, 41.61 seconds.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta -p telos-compiler-artifact`: PASS, 28 type-meta tests and 25 artifact tests (10 container + 15 metadata).
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core -p telos-lsp --lib`: PASS with an inherited unused TypeHierarchy import warning in LSP backend.rs:59; the reported “clean” check is overstated.
 - `git diff --check`: PASS before review-record creation.
 
 The new metadata test named `representative_universe_metadata_decodes_cleanly_under_default_limits` uses `real_section()`, whose fixture has one Type kind, one Unit type, and no declarations/callables. It is not real Universe metadata. The core load tests do use real canonical metadata, but they do not measure allocations. The “generic_parameters_and_static_domains” test constructs parameters only and checks the estimator, not actual scratch allocation.

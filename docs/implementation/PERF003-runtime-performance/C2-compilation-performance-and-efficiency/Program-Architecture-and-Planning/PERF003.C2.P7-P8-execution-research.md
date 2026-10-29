@@ -35,7 +35,7 @@ Tracer-first is represented by the complete source-free compiler milestone P7.T1
 | P7.T15 | Interim records only | Final implementation/evidence disposition and normal completion records |
 | P8 | Program-level outline only | Entire executable projection, validation, materialization, bootstrap and explicit workflow |
 
-The handoff records the last compiler-only command as `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-lsp --lib`, completed in 5.30 seconds, with an unchanged unused LSP import warning. This is inherited evidence; no command was rerun for planning. The ten container test passes precede later container changes and do not certify the current patch.
+The handoff records the last compiler-only command as `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-lsp --lib`, completed in 5.30 seconds, with an unchanged unused LSP import warning. This is inherited evidence; no command was rerun for planning. The ten container test passes precede later container changes and do not certify the current patch.
 
 ## Source-grounded constraints
 
@@ -48,7 +48,7 @@ The handoff records the last compiler-only command as `RUSTFLAGS='' RUSTC_WRAPPE
 7. **Bootstrap contains several source-dependent steps.** `vm/bootstrap.rs` reserves source class bindings, prepares constants, refreshes primitive origins from `NativeSourceIndex`, installs metadata, compiles/executes initializers, installs source-owned primitive anchors, and establishes semantic roots. Replace all required source reads with portable records; preserve their ordering and primordial identity.
 8. **Lazy imports need code too.** `interpret.rs::run_compiled` compiles a missing module closure from `CompiledModule.source_text`. Capture every canonical module initializer, including non-eager modules, and attach validated stored prototypes at module materialization. Explicit artifact mode must reject missing Universe code rather than use that fallback.
 9. **Executable payload is larger than bytecode.** `chunk.rs::ExecutableSemanticPool` includes ADT/data/anonymous products, call-environment and associated-target recipes, family/conditional-family entries, trait invocations/requirements, and type-parameter receivers. Conditional family entries contain interned symbols and fallback-method constant indices. Every primary entry needs explicit transport; associated/data caches and pool indexes are reconstructed locally.
-10. **Existing CLI check is insufficient proof.** `cli.rs::cmd_check` is a parser check. Add explicit compiler injection APIs; fresh-process semantic proof must compile novel user code through them, not rely on `phalcom check`.
+10. **Existing CLI check is insufficient proof.** `cli.rs::cmd_check` is a parser check. Add explicit compiler injection APIs; fresh-process semantic proof must compile novel user code through them, not rely on `telos check`.
 
 ## Build and acceptance separation
 

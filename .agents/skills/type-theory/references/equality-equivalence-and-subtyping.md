@@ -4,7 +4,7 @@
 
 This reference prevents the most expensive class of type-system bugs: implementing several semantic relations as one permissive `compatible(a, b)` predicate.
 
-For Phalcom, relation separation is not academic. Runtime descriptor identity, reflective `equivalentTo`, nominal inheritance, structural protocol conformance, gradual `Dynamic`, assignment/call acceptance, and runtime `isA` can all disagree legitimately.
+For Telos, relation separation is not academic. Runtime descriptor identity, reflective `equivalentTo`, nominal inheritance, structural protocol conformance, gradual `Dynamic`, assignment/call acceptance, and runtime `isA` can all disagree legitimately.
 
 ## 1. Relation taxonomy
 
@@ -59,7 +59,7 @@ A ≡ B  => TypeId(A) == TypeId(B)
 
 for canonicalized synthetic types. The reverse mapping is an implementation invariant, not the definition of equivalence.
 
-Bare Phalcom class/protocol type expressions may deliberately use descriptor identity as their equivalence rule. Synthetic types can use structural semantic equivalence.
+Bare Telos class/protocol type expressions may deliberately use descriptor identity as their equivalence rule. Synthetic types can use structural semantic equivalence.
 
 ## 3. Isomorphism is weaker than equality
 
@@ -82,7 +82,7 @@ Option<Unit>      ≅ two-case nullary sum
 
 This does not justify canonical equality. Named types can preserve API meaning, reflection identity, selector surface, diagnostics, and abstraction boundaries.
 
-A normalizer must not erase `Result<A, Never>` to `A` merely because values are isomorphic unless Phalcom explicitly makes that definitional equality.
+A normalizer must not erase `Result<A, Never>` to `A` merely because values are isomorphic unless Telos explicitly makes that definitional equality.
 
 ## 4. Subtyping is a preorder unless quotienting by equivalence
 
@@ -99,7 +99,7 @@ Type-theoretic designs often quotient a preorder by equivalence to obtain a part
 
 ## 5. Declarative subtyping rules
 
-The exact Phalcom rules belong in normative typing specs. Common forms include the following.
+The exact Telos rules belong in normative typing specs. Common forms include the following.
 
 ### Bottom and top
 
@@ -113,7 +113,7 @@ Never <: T
 T <: Any
 ```
 
-Phalcom's normative core lattice currently specifies these relationships. `Dynamic` is explicitly not an ordinary top type.
+Telos's normative core lattice currently specifies these relationships. `Dynamic` is explicitly not an ordinary top type.
 
 ### Nominal inheritance
 
@@ -157,7 +157,7 @@ B1 <: A1  ...  Bn <: An    R1 <: R2
 (A1,...,An) -> R1 <: (B1,...,Bn) -> R2
 ```
 
-The direction on parameters is contravariant. Parameter-domain/label compatibility is an additional premise in Phalcom.
+The direction on parameters is contravariant. Parameter-domain/label compatibility is an additional premise in Telos.
 
 ### Variance for applied type constructors
 
@@ -221,12 +221,12 @@ Potential cases:
 
 - `A <: B`;
 - literal-specific adaptation;
-- numeric promotion if Phalcom defines it;
+- numeric promotion if Telos defines it;
 - explicit gradual `Dynamic` boundary;
 - explicit coercion protocol if ratified;
 - contextual `None`/`Option` rules if ratified.
 
-If Phalcom defines such a relation, specify it declaratively. Do not implement it by weakening `<:` until examples pass.
+If Telos defines such a relation, specify it declaratively. Do not implement it by weakening `<:` until examples pass.
 
 ## 8. Structural conformance is not automatically subtyping
 
@@ -244,7 +244,7 @@ Possible designs:
 2. Conformance and subtyping are separate; contexts explicitly ask for conformance.
 3. Explicit declaration is required for subtype relation even if structural conformance can be queried.
 
-Phalcom's typing series currently separates protocol identity from structural conformance and defers full conformance/subtype integration to later documents. Do not guess the final bridge.
+Telos's typing series currently separates protocol identity from structural conformance and defers full conformance/subtype integration to later documents. Do not guess the final bridge.
 
 ## 9. Algorithmic subtyping
 
@@ -470,7 +470,7 @@ TypeData::SelfType(SelfOwnerId)
 TypeData::Special(SpecialType)
 ```
 
-The exact representation must follow current Phalcom design; this shape illustrates why `ClassId` alone cannot be the entire type domain.
+The exact representation must follow current Telos design; this shape illustrates why `ClassId` alone cannot be the entire type domain.
 
 ## 19. Testing obligations
 
@@ -495,7 +495,7 @@ Property tests are especially useful for algebraic laws, but only test laws the 
 1. Can two types be mutually subtypes but not pointer-identical? Explain.
 2. Why is `A ~ Dynamic ~ B` not a proof that `A ~ B`?
 3. What is the difference between protocol conformance and structural subtyping?
-4. Give an example of isomorphic but intentionally non-equivalent Phalcom-relevant types.
+4. Give an example of isomorphic but intentionally non-equivalent Telos-relevant types.
 5. Why must recursive subtype memoization distinguish different cycle policies?
 6. What invalidates a cached negative structural-conformance result?
 7. Why should assignment acceptance not be implemented by adding exceptions to `is_subtype`?

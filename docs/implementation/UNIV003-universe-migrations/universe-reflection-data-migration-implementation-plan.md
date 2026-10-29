@@ -1,11 +1,11 @@
 # Universe Reflection Data Migration — Detailed Implementation Plan
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Branch:** `main`  
 **Repository anchor:** `ada585065dbb560620b2b0d75ccdca951203d45a`  
 **Anchor commit:** `feat(universe): retire legacy canonical source tree`  
 **Plan date:** 2026-10-25  
-**Primary scope:** `packages/universe/src/reflection/**`, its native/runtime backing in `phalcom-core`, and the minimal semantic/native/artifact infrastructure required to make the source-owned model authoritative.
+**Primary scope:** `packages/universe/src/reflection/**`, its native/runtime backing in `telos-core`, and the minimal semantic/native/artifact infrastructure required to make the source-owned model authoritative.
 
 ---
 
@@ -34,7 +34,7 @@ The plan is intentionally anchored after the legacy Universe source retirement.
 At `main@ada585065dbb560620b2b0d75ccdca951203d45a`:
 
 ```text
-phalcom-modules/build.rs
+telos-modules/build.rs
     reads ../packages/universe/Archon.toml
     walks ../packages/universe/src
     generates universe_catalog.rs
@@ -45,7 +45,7 @@ The build script explicitly states:
 
 > `packages/universe/src` is the only source of truth.
 
-Therefore this implementation **MUST NOT** introduce or update a second Universe source tree, compatibility mirror, generated source copy, or synchronization ledger for `phalcom-core/core/universe`.
+Therefore this implementation **MUST NOT** introduce or update a second Universe source tree, compatibility mirror, generated source copy, or synchronization ledger for `telos-core/core/universe`.
 
 ### Repository anchor files
 
@@ -53,15 +53,15 @@ The most important current blobs at the planning anchor are:
 
 | File | Blob |
 |---|---|
-| `phalcom-modules/build.rs` | `5d94c3c3ac0b4c5d1bf237a4bd54cef3e5182242` |
-| `phalcom-core/src/modules/reflection_cache.rs` | `e7f0aa3c4aaf03eb1e9e721aa6825fc47f1c6912` |
-| `phalcom-core/src/heap/reflection.rs` | `4ac900ec199ddda67510e30f84548c1bd1073774` |
-| `phalcom-core/src/primitive/reflection.rs` | `e70cef0998ccd92f720e2c529caf41fc347d8e52` |
-| `phalcom-semantic/src/core_surface/conformance.rs` | `83249c6ee0d092ddb63d15bc2df86f7465cd7e92` |
-| `phalcom-core/src/vm/data.rs` | `524c345ee2a200cd91d0f89e29dbaabdb478f0b5` |
-| `phalcom-core/src/data.rs` | `b4e74e34fe8c216dc1beb6e696da44040c32777e` |
-| `phalcom-core/src/modules/semantic_lowering.rs` | `55d302385c6242f6cbb68951e6f301cb7bf6afd9` |
-| `phalcom-native-meta/src/universe.rs` | `776cb2ab00d5ccc18a1552d5602ff317945a4e74` |
+| `telos-modules/build.rs` | `5d94c3c3ac0b4c5d1bf237a4bd54cef3e5182242` |
+| `telos-core/src/modules/reflection_cache.rs` | `e7f0aa3c4aaf03eb1e9e721aa6825fc47f1c6912` |
+| `telos-core/src/heap/reflection.rs` | `4ac900ec199ddda67510e30f84548c1bd1073774` |
+| `telos-core/src/primitive/reflection.rs` | `e70cef0998ccd92f720e2c529caf41fc347d8e52` |
+| `telos-semantic/src/core_surface/conformance.rs` | `83249c6ee0d092ddb63d15bc2df86f7465cd7e92` |
+| `telos-core/src/vm/data.rs` | `524c345ee2a200cd91d0f89e29dbaabdb478f0b5` |
+| `telos-core/src/data.rs` | `b4e74e34fe8c216dc1beb6e696da44040c32777e` |
+| `telos-core/src/modules/semantic_lowering.rs` | `55d302385c6242f6cbb68951e6f301cb7bf6afd9` |
+| `telos-native-meta/src/universe.rs` | `776cb2ab00d5ccc18a1552d5602ff317945a4e74` |
 
 If implementation starts after `main` advances, the implementer SHALL first compare these ownership points and update this plan only where the live architecture has materially changed. A shifted line number alone is not a reason to redesign the plan.
 
@@ -71,7 +71,7 @@ If implementation starts after `main` advances, the implementer SHALL first comp
 
 ## 3.1 Canonical source ownership is already correct
 
-`phalcom-modules/build.rs` discovers the Universe directly from `packages/universe/src`. This migration therefore edits the production source authority directly.
+`telos-modules/build.rs` discovers the Universe directly from `packages/universe/src`. This migration therefore edits the production source authority directly.
 
 **Consequence:** there is no shadow/source cutover phase in this plan.
 
@@ -119,7 +119,7 @@ This plan SHALL reuse that machinery. It SHALL NOT add a parallel “reflection 
 
 ## 3.3 Non-sum `data` already conforms as a class-shaped Universe nominal
 
-`phalcom-semantic/src/core_surface/conformance.rs::source_nominal` currently classifies:
+`telos-semantic/src/core_surface/conformance.rs::source_nominal` currently classifies:
 
 ```text
 non-sum data -> SourceNominalKind::Class
@@ -954,8 +954,8 @@ Only `value` should require native runtime binding lookup after migration.
 Modify:
 
 ```text
-phalcom-core/src/data.rs
-phalcom-core/src/vm/data.rs
+telos-core/src/data.rs
+telos-core/src/vm/data.rs
 ```
 
 to retain declaration component metadata.
@@ -1192,16 +1192,16 @@ Create focused tests that capture the current public/native mismatches and the m
 ## Files
 
 ```text
-phalcom-core/tests/core/modules/reflection.rs
-phalcom-core/tests/core/modules/project_reflection.rs
-phalcom-core/src/primitive/reflection.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
+telos-core/tests/core/modules/reflection.rs
+telos-core/tests/core/modules/project_reflection.rs
+telos-core/src/primitive/reflection.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
 ```
 
 Potentially add:
 
 ```text
-phalcom-core/tests/core/modules/reflection_contract_types.rs
+telos-core/tests/core/modules/reflection_contract_types.rs
 ```
 
 if keeping the contract tests separate improves readability.
@@ -1229,11 +1229,11 @@ This does not need to become a general-purpose dependent-type validator in R0. A
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-semantic --test semantic test_native_surface_conformance -- --nocapture
-cargo test -p phalcom-core --test core test_module_reflection_contract -- --nocapture
-cargo test -p phalcom-core --test core test_project_reflection_contract -- --nocapture
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
+cargo test -p telos-semantic --test semantic test_native_surface_conformance -- --nocapture
+cargo test -p telos-core --test core test_module_reflection_contract -- --nocapture
+cargo test -p telos-core --test core test_project_reflection_contract -- --nocapture
 ```
 
 **Gate rule:** verify each filtered test command reports at least one executed test. `0 passed; 0 failed; N filtered out` is not evidence.
@@ -1364,13 +1364,13 @@ Do not continue accepting arbitrary String as a hidden compatibility behavior un
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
+cargo check -p telos-modules
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-core --test core test_module_reflection_contract -- --nocapture
-cargo test -p phalcom-core --test core test_project_reflection_contract -- --nocapture
-cargo test -p phalcom-core --lib standalone_module_package_info_is_none -- --nocapture
+cargo test -p telos-core --test core test_module_reflection_contract -- --nocapture
+cargo test -p telos-core --test core test_project_reflection_contract -- --nocapture
+cargo test -p telos-core --lib standalone_module_package_info_is_none -- --nocapture
 ```
 
 ## Exit criteria
@@ -1390,15 +1390,15 @@ Create the reusable substrate that allows Rust to materialize source-defined imm
 ## Files
 
 ```text
-phalcom-core/src/data.rs
-phalcom-core/src/vm/data.rs
-phalcom-core/tests/core/language/data_runtime.rs
+telos-core/src/data.rs
+telos-core/src/vm/data.rs
+telos-core/tests/core/language/data_runtime.rs
 ```
 
 Potentially:
 
 ```text
-phalcom-core/src/vm/reflection_data.rs
+telos-core/src/vm/reflection_data.rs
 ```
 
 for thin helper adapters only.
@@ -1430,13 +1430,13 @@ Also retain existing GC proof.
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   registered_data_named_construction \
   -- --nocapture
 
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   data_packed_value_slot_keeps_gc_child_alive \
   -- --nocapture
 ```
@@ -1458,8 +1458,8 @@ Prove the migration pattern on the least-connected reflection records.
 ## Source changes
 
 ```text
-packages/universe/src/reflection/package-author.ph
-packages/universe/src/reflection/package-requirement.ph
+packages/universe/src/reflection/package-author.telos
+packages/universe/src/reflection/package-requirement.telos
 ```
 
 Convert to `native data`.
@@ -1526,12 +1526,12 @@ No test should use `vm.heap.package_author(...)` after migration.
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-native-meta
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
+cargo check -p telos-native-meta
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-semantic --test semantic test_native_surface_conformance -- --nocapture
-cargo test -p phalcom-core --test core package_info -- --nocapture
+cargo test -p telos-semantic --test semantic test_native_surface_conformance -- --nocapture
+cargo test -p telos-core --test core package_info -- --nocapture
 ```
 
 Use the actual current package-info test filter; confirm nonzero execution.
@@ -1556,15 +1556,15 @@ Eliminate raw Symbol/String taxonomies.
 Recommended:
 
 ```text
-packages/universe/src/reflection/package-origin.ph
-packages/universe/src/reflection/dependency-phase.ph
-packages/universe/src/reflection/dependency-reason.ph
+packages/universe/src/reflection/package-origin.telos
+packages/universe/src/reflection/dependency-phase.telos
+packages/universe/src/reflection/dependency-reason.telos
 ```
 
 Expose them from:
 
 ```text
-packages/universe/src/reflection/package.ph
+packages/universe/src/reflection/.telos
 ```
 
 ## `ExportKind`
@@ -1615,11 +1615,11 @@ At least one test must pattern-match the returned Telos data value rather than o
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-core --test core test_module_reflection_contract -- --nocapture
-cargo test -p phalcom-semantic --test semantic test_native_surface_conformance -- --nocapture
+cargo test -p telos-core --test core test_module_reflection_contract -- --nocapture
+cargo test -p telos-semantic --test semantic test_native_surface_conformance -- --nocapture
 ```
 
 ## Exit criteria
@@ -1686,7 +1686,7 @@ Add a fixture with a mutable exported binding:
 Command:
 
 ```bash
-cargo test -p phalcom-core --test core export_descriptor_live_value -- --nocapture
+cargo test -p telos-core --test core export_descriptor_live_value -- --nocapture
 ```
 
 ## Exit criteria
@@ -1753,9 +1753,9 @@ package_info_fields_match_descriptor
 Gate:
 
 ```bash
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-core --test core package_info_cache -- --nocapture
-cargo test -p phalcom-core --test core test_module_reflection_contract -- --nocapture
+cargo check -p telos-core --lib
+cargo test -p telos-core --test core package_info_cache -- --nocapture
+cargo test -p telos-core --test core test_module_reflection_contract -- --nocapture
 ```
 
 ## Exit criteria
@@ -1798,7 +1798,7 @@ ProjectDependencyDeclaration::Path
 ProjectDependencyDeclaration::Registry
 ```
 
-from `phalcom_modules::manifest::DependencySpec`.
+from `telos_modules::manifest::DependencySpec`.
 
 If backward compatibility requires `dependencyDeclarations -> (*: PackageRequirement)` for one transition, provide a separately named compatibility projection and mark it deprecated in source docs. Do not make the lossy form the underlying stored value.
 
@@ -1831,11 +1831,11 @@ resolved_dependency_origin_is_typed
 Gate:
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-core --lib
+cargo check -p telos-modules
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-core --test core test_project_reflection_contract -- --nocapture
-cargo test -p phalcom-core --test core project_manifest_ -- --nocapture
+cargo test -p telos-core --test core test_project_reflection_contract -- --nocapture
+cargo test -p telos-core --test core project_manifest_ -- --nocapture
 ```
 
 ## Exit criteria
@@ -1924,8 +1924,8 @@ Assert both are visible.
 Fast gate:
 
 ```bash
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-core --test core module_metadata -- --nocapture
+cargo check -p telos-core --lib
+cargo test -p telos-core --test core module_metadata -- --nocapture
 ```
 
 ## Exit criteria
@@ -1989,9 +1989,9 @@ distinct_project_identity_same_name_does_not_collide
 ## Fast gate
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-core --test core identity -- --nocapture
+cargo check -p telos-modules
+cargo check -p telos-core --lib
+cargo test -p telos-core --test core identity -- --nocapture
 ```
 
 ## Exit criteria
@@ -2088,9 +2088,9 @@ Because much of the typing source is currently shell declarations, this slice sh
 Fast commands:
 
 ```bash
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-semantic --test semantic runtime_reflection -- --nocapture
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
+cargo test -p telos-semantic --test semantic runtime_reflection -- --nocapture
 ```
 
 Add a dedicated small test module if the existing filter would select too much.
@@ -2110,7 +2110,7 @@ Complete cleanup only after all producers and consumers use the new model.
 ## Remove migrated structs from
 
 ```text
-phalcom-core/src/heap/reflection.rs
+telos-core/src/heap/reflection.rs
 ```
 
 Expected removals include:
@@ -2144,13 +2144,13 @@ subject to earlier slices.
 ## Remove corresponding variants/imports/accessors from
 
 ```text
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/artifact/capture.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/artifact/capture.rs
 ```
 
 ## Remove getter primitives
@@ -2158,7 +2158,7 @@ phalcom-core/src/artifact/capture.rs
 From:
 
 ```text
-phalcom-core/src/primitive/reflection.rs
+telos-core/src/primitive/reflection.rs
 ```
 
 delete primitive-per-field functions for data-owned fields.
@@ -2175,7 +2175,7 @@ Use static search as a fast closure proof:
 
 ```bash
 rg 'PackageInfoObject|PackageAuthorObject|PackageRequirementObject|ProjectManifestObject|ResolvedProjectDependencyObject|ModuleDependencyObject|ExportObject' \
-  phalcom-core
+  telos-core
 ```
 
 Expected: zero results, except migration documentation/tests intentionally naming deleted symbols.
@@ -2183,9 +2183,9 @@ Expected: zero results, except migration documentation/tests intentionally namin
 Then:
 
 ```bash
-cargo check -p phalcom-core --lib
-cargo test -p phalcom-core --test core test_module_reflection_contract -- --nocapture
-cargo test -p phalcom-core --test core test_project_reflection_contract -- --nocapture
+cargo check -p telos-core --lib
+cargo test -p telos-core --test core test_module_reflection_contract -- --nocapture
+cargo test -p telos-core --test core test_project_reflection_contract -- --nocapture
 ```
 
 ## Exit criteria
@@ -2214,8 +2214,8 @@ Prove the representation migration integrates with existing compiler-artifact co
 Prefer synthetic compatibility tests in:
 
 ```text
-phalcom-compiler-artifact
-phalcom-core artifact validation unit tests
+telos-compiler-artifact
+telos-core artifact validation unit tests
 ```
 
 rather than a full fresh-process Universe artifact build.
@@ -2265,10 +2265,10 @@ The following commands are the default implementation loop.
 ## Compiler checks
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-native-meta
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
+cargo check -p telos-modules
+cargo check -p telos-native-meta
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
 ```
 
 Run only the crates touched by the current slice plus direct downstream crates.
@@ -2276,7 +2276,7 @@ Run only the crates touched by the current slice plus direct downstream crates.
 ## Canonical source/native conformance
 
 ```bash
-cargo test -p phalcom-semantic \
+cargo test -p telos-semantic \
   --test semantic \
   test_native_surface_conformance \
   -- --nocapture
@@ -2287,7 +2287,7 @@ Expected: nonzero test count.
 ## Module reflection
 
 ```bash
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   test_module_reflection_contract \
   -- --nocapture
@@ -2296,7 +2296,7 @@ cargo test -p phalcom-core \
 ## Project reflection
 
 ```bash
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   test_project_reflection_contract \
   -- --nocapture
@@ -2305,7 +2305,7 @@ cargo test -p phalcom-core \
 ## Standalone behavior
 
 ```bash
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --lib \
   standalone_module_package_info_is_none \
   -- --nocapture
@@ -2314,7 +2314,7 @@ cargo test -p phalcom-core \
 ## Data GC substrate
 
 ```bash
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   data_packed_value_slot_keeps_gc_child_alive \
   -- --nocapture
@@ -2323,7 +2323,7 @@ cargo test -p phalcom-core \
 ## Data registry identity
 
 ```bash
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   p4_registry_separates_declaration_class_from_exact_descriptors \
   -- --nocapture
@@ -2572,36 +2572,36 @@ Use focused tests.
 Primary edits:
 
 ```text
-packages/universe/src/reflection/package-author.ph
-packages/universe/src/reflection/package-requirement.ph
-packages/universe/src/reflection/package-info.ph
-packages/universe/src/reflection/project-manifest.ph
-packages/universe/src/reflection/resolved-project-dependency.ph
-packages/universe/src/reflection/module-dependency.ph
-packages/universe/src/reflection/export-kind.ph
-packages/universe/src/reflection/export.ph
-packages/universe/src/reflection/module.ph
-packages/universe/src/reflection/attribute.ph
-packages/universe/src/reflection/package.ph
+packages/universe/src/reflection/package-author.telos
+packages/universe/src/reflection/package-requirement.telos
+packages/universe/src/reflection/package-info.telos
+packages/universe/src/reflection/project-manifest.telos
+packages/universe/src/reflection/resolved-project-dependency.telos
+packages/universe/src/reflection/module-dependency.telos
+packages/universe/src/reflection/export-kind.telos
+packages/universe/src/reflection/export.telos
+packages/universe/src/reflection/module.telos
+packages/universe/src/reflection/attribute.telos
+packages/universe/src/reflection/.telos
 ```
 
 New likely modules:
 
 ```text
-packages/universe/src/reflection/package-origin.ph
-packages/universe/src/reflection/dependency-phase.ph
-packages/universe/src/reflection/dependency-reason.ph
-packages/universe/src/reflection/metadata-value.ph
-packages/universe/src/reflection/module-metadata.ph
-packages/universe/src/reflection/project-dependency-declaration.ph
+packages/universe/src/reflection/package-origin.telos
+packages/universe/src/reflection/dependency-phase.telos
+packages/universe/src/reflection/dependency-reason.telos
+packages/universe/src/reflection/metadata-value.telos
+packages/universe/src/reflection/module-metadata.telos
+packages/universe/src/reflection/project-dependency-declaration.telos
 ```
 
 Typing phase:
 
 ```text
-packages/universe/src/reflection/typing/result.ph
-packages/universe/src/reflection/typing/evidence.ph
-packages/universe/src/reflection/typing/context.ph
+packages/universe/src/reflection/typing/result.telos
+packages/universe/src/reflection/typing/evidence.telos
+packages/universe/src/reflection/typing/context.telos
 ```
 
 ---
@@ -2609,9 +2609,9 @@ packages/universe/src/reflection/typing/context.ph
 ## Generic data runtime
 
 ```text
-phalcom-core/src/data.rs
-phalcom-core/src/vm/data.rs
-phalcom-core/tests/core/language/data_runtime.rs
+telos-core/src/data.rs
+telos-core/src/vm/data.rs
+telos-core/tests/core/language/data_runtime.rs
 ```
 
 ---
@@ -2619,17 +2619,17 @@ phalcom-core/tests/core/language/data_runtime.rs
 ## Reflection runtime
 
 ```text
-phalcom-core/src/modules/reflection_cache.rs
-phalcom-core/src/primitive/reflection.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/heap/reflection.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/artifact/capture.rs
+telos-core/src/modules/reflection_cache.rs
+telos-core/src/primitive/reflection.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/heap/reflection.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/artifact/capture.rs
 ```
 
 ---
@@ -2637,21 +2637,21 @@ phalcom-core/src/artifact/capture.rs
 ## Module/package authority
 
 ```text
-phalcom-modules/src/package_info.rs
-phalcom-modules/src/manifest.rs
-phalcom-modules/src/identity.rs
+telos-modules/src/package_info.rs
+telos-modules/src/manifest.rs
+telos-modules/src/identity.rs
 ```
 
-Only change these where the canonical domain itself needs strengthening. Do not move public reflection behavior into `phalcom-modules`.
+Only change these where the canonical domain itself needs strengthening. Do not move public reflection behavior into `telos-modules`.
 
 ---
 
 ## Native metadata/conformance
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/conformance.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/conformance.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
 ```
 
 Avoid widening `UniverseBindingKind` unless a concrete migration requirement cannot be expressed through the current `native data` classification.
@@ -2750,32 +2750,32 @@ The reflection migration is complete only when all of the following are true:
 After all slices are complete and before broader CI:
 
 ```bash
-cargo check -p phalcom-modules
-cargo check -p phalcom-native-meta
-cargo check -p phalcom-semantic --lib
-cargo check -p phalcom-core --lib
+cargo check -p telos-modules
+cargo check -p telos-native-meta
+cargo check -p telos-semantic --lib
+cargo check -p telos-core --lib
 
-cargo test -p phalcom-semantic \
+cargo test -p telos-semantic \
   --test semantic \
   test_native_surface_conformance \
   -- --nocapture
 
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   test_module_reflection_contract \
   -- --nocapture
 
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   test_project_reflection_contract \
   -- --nocapture
 
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --lib \
   standalone_module_package_info_is_none \
   -- --nocapture
 
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --test core \
   data_packed_value_slot_keeps_gc_child_alive \
   -- --nocapture

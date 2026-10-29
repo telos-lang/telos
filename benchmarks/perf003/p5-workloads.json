@@ -38,7 +38,7 @@
       "mode": "standalone-compile",
       "lifecycle": "process_cold",
       "state": "implemented_build_checked",
-      "fixture": "phalcom-core/tests/fixtures/universe_v1/standalone_module/solo.ph"
+      "fixture": "telos-core/tests/fixtures/universe_v1/standalone_module/solo.telos"
     },
     {
       "id": "B6",
@@ -46,7 +46,7 @@
       "mode": "multi-module-project",
       "lifecycle": "process_cold",
       "state": "candidate_fixture_build_checked",
-      "fixture": "phalcom-core/tests/fixtures/universe_v1/project_hierarchy",
+      "fixture": "telos-core/tests/fixtures/universe_v1/project_hierarchy",
       "note": "Current candidate has four source modules; confirm it meets the intended medium-workload cardinality before treating B6 as accepted."
     },
     {

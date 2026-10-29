@@ -18,19 +18,19 @@ do not reset or clean the checkout.
 
 ## Stable takeover map
 
-- Shared semantic categories: `phalcom-common/src/modifier.rs`.
-- AST normalization and retired namespace rejection: `phalcom-ast/src/{token,lexer,parser,ast}.rs`.
-- Semantic source/native merge: `phalcom-semantic/src/core_surface/` and
+- Shared semantic categories: `telos-common/src/modifier.rs`.
+- AST normalization and retired namespace rejection: `telos-ast/src/{token,lexer,parser,ast}.rs`.
+- Semantic source/native merge: `telos-semantic/src/core_surface/` and
   declaration/source-index products.
-- Compiler/native source authority: `phalcom-core/src/compiler/`,
-  `phalcom-core/src/native/`, and `phalcom-core/src/native/install.rs`.
-- Runtime authorization: `phalcom-core/src/vm/send.rs`; native methods receive
+- Compiler/native source authority: `telos-core/src/compiler/`,
+  `telos-core/src/native/`, and `telos-core/src/native/install.rs`.
+- Runtime authorization: `telos-core/src/vm/send.rs`; native methods receive
   `RuntimeAccessOrigin::universe()` where the declaration is a Universe native
   descriptor.
-- Canonical source: `phalcom-core/core/universe/src/**/*.ph`; no legacy
+- Canonical source: `telos-core/core/universe/src/**/*.telos`; no legacy
   modifier attributes or authored `_$` selectors remain. `__name__` entries are
   intentional standardized dunders.
-- Editor parity: `phalcom-lsp/src/semantic_tokens.rs`, `completion.rs`,
+- Editor parity: `telos-lsp/src/semantic_tokens.rs`, `completion.rs`,
   `hover.rs`, and `backend.rs`.
 - Current authority: `docs/specs/source-declarations.md` and
   `docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md`.
@@ -60,7 +60,7 @@ do not reset or clean the checkout.
 ```sh
 git status --short
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe::boot_01_bootstrap_measurement_separates_catalog_closure_and_execution -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe::boot_01_bootstrap_measurement_separates_catalog_closure_and_execution -- --exact
 ```
 
 Do not re-explore or redesign C1. If broader certification is desired, run the

@@ -8,7 +8,7 @@ title: "LANG007.C4.P9 — Public Ontology Migration, Tooling, Documentation, Per
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: cb8a068cd4ed7db2b9d17c0a4e096839c2a90ac0
 prepared: 2026-10-13
@@ -107,7 +107,7 @@ The implementation rule for all P9 work is:
 This plan was prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   cb8a068cd4ed7db2b9d17c0a4e096839c2a90ac0
 subject:    fix(semantic): validate static residual specialization
@@ -515,13 +515,13 @@ At minimum:
 ```bash
 rg -n \
   "TypePack|LabeledTypePack|CompleteTypePack|RecordFields|RecordRow|Record::Fields|RecordFields::Map|PositionalTypePackView|LabeledTypePackView|RecordProduct|RecordField|FieldPresence|TypePackView" \
-  phalcom-ast \
-  phalcom-semantic \
-  phalcom-type-meta \
-  phalcom-modules \
-  phalcom-core \
-  phalcom-lsp \
-  phalcom-repl \
+  telos-ast \
+  telos-semantic \
+  telos-type-meta \
+  telos-modules \
+  telos-core \
+  telos-lsp \
+  telos-repl \
   tools \
   docs
 ```
@@ -681,14 +681,14 @@ Make canonical Universe declarations reflect the final P9 model.
 ## Primary write set
 
 ```text
-phalcom-core/core/universe/src/collections/record.ph
-phalcom-core/core/universe/src/collections/pack.ph
-phalcom-core/core/universe/src/collections/tuple.ph
-phalcom-core/core/universe/src/reflection/structural.ph
+telos-core/core/universe/src/collections/record.telos
+telos-core/core/universe/src/collections/pack.telos
+telos-core/core/universe/src/collections/tuple.telos
+telos-core/core/universe/src/reflection/structural.telos
 Universe export/prelude modules discovered during T1
 ```
 
-## 9.1 `record.ph`
+## 9.1 `record.telos`
 
 Current relevant surface:
 
@@ -733,7 +733,7 @@ as public reflection APIs according to T2.
 
 Do not remove internal operations needed by `Record::Map`.
 
-## 9.2 `pack.ph`
+## 9.2 `pack.telos`
 
 Preserve canonical first-class Pack surface:
 
@@ -757,7 +757,7 @@ Do not rename `CompleteTypePack` import merely to make Pack terminology visually
 
 It is a valid kind constraint.
 
-## 9.3 `tuple.ph`
+## 9.3 `tuple.telos`
 
 Preserve:
 
@@ -775,7 +775,7 @@ unless a specific member has a separately documented migration.
 
 P9 is not a blanket Tuple type-member cleanup.
 
-## 9.4 `reflection/structural.ph`
+## 9.4 `reflection/structural.telos`
 
 Ensure canonical declarations include the final public reflection surface:
 
@@ -846,12 +846,12 @@ Align semantic member registration, lookup, projection, diagnostics, metadata pr
 ## Expected primary write set
 
 ```text
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/static_domain.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/static_domain.rs
 associated-surface/type-member registration files discovered during T1
-phalcom-type-meta/** if public source-member metadata requires migration
+telos-type-meta/** if public source-member metadata requires migration
 ```
 
 Do not edit all of these unless the actual P9 base requires it.
@@ -938,7 +938,7 @@ Do not rewrite row extraction by reparsing source types.
 Primary test:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
 ```
 
 Current tests assert old public behavior.
@@ -1121,12 +1121,12 @@ Remove stale ontology/tooling assumptions and prove editor semantics consume can
 ## Primary write set
 
 ```text
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp navigation/reference/rename modules discovered in T1
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/semantic_completion.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/semantic_tokens.rs
+telos-lsp navigation/reference/rename modules discovered in T1
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/semantic_completion.rs
 other C4-specific LSP tests
 ```
 
@@ -1275,8 +1275,8 @@ Close non-LSP user tooling.
 Discover actual files under:
 
 ```text
-phalcom-repl/src/**
-phalcom-repl/tests/**
+telos-repl/src/**
+telos-repl/tests/**
 ```
 
 ### Required semantics
@@ -1352,15 +1352,15 @@ must preserve semantic AST.
 Audit:
 
 ```text
-tools/vsphalcom/src/generated/core-table.json
-tools/vsphalcom/syntaxes/phalcom.tmLanguage.json
-tools/vsphalcom/manual-test/**
+tools/vstelos/src/generated/core-table.json
+tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/vstelos/manual-test/**
 ```
 
 Update generator source of truth first:
 
 ```text
-phalcom-core/bin/gen-core-table/**
+telos-core/bin/gen-core-table/**
 ```
 
 if generated core declarations changed.
@@ -1597,9 +1597,9 @@ Measure C4's runtime and compile-time cost and protect critical asymptotic/runti
 Reuse existing infrastructure:
 
 ```text
-phalcom-core/benches/vm_bench.rs
+telos-core/benches/vm_bench.rs
 benchmarks/**
-Criterion under phalcom-core `benchmarks` feature
+Criterion under telos-core `benchmarks` feature
 semantic timing/instrumentation where already available
 ```
 
@@ -1757,13 +1757,13 @@ Use exact repository convention at execution time.
 Minimum coverage:
 
 ```bash
-cargo test -p phalcom-ast
-cargo test -p phalcom-modules
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
-cargo test -p phalcom-repl
+cargo test -p telos-ast
+cargo test -p telos-modules
+cargo test -p telos-type-meta
+cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
+cargo test -p telos-repl
 ```
 
 If workspace nextest is canonical:
@@ -2088,14 +2088,14 @@ This is an expected write set, not a mandate to touch every file.
 ## Strongly expected
 
 ```text
-phalcom-core/core/universe/src/collections/record.ph
-phalcom-core/core/universe/src/reflection/structural.ph
+telos-core/core/universe/src/collections/record.telos
+telos-core/core/universe/src/reflection/structural.telos
 
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
 
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/semantic_completion.rs
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/semantic_completion.rs
 
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-GUIDANCE.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
@@ -2106,13 +2106,13 @@ docs/implementation/LANG007/STATUS.md
 ## Likely
 
 ```text
-phalcom-core/core/universe/src/collections/pack.ph
-phalcom-semantic/src/types/projection.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-repl/**
-tools/vsphalcom/**
+telos-core/core/universe/src/collections/pack.telos
+telos-semantic/src/types/projection.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/semantic_tokens.rs
+telos-repl/**
+tools/vstelos/**
 docs/specs/**
 docs/decisions/accepted/0090-...
 ```
@@ -2120,8 +2120,8 @@ docs/decisions/accepted/0090-...
 ## Conditional
 
 ```text
-phalcom-type-meta/**
-phalcom-modules/**
+telos-type-meta/**
+telos-modules/**
 compiler lowering
 VM runtime
 ```
@@ -2199,7 +2199,7 @@ Run at T1 and again at T13.
 
 ```bash
 rg -n "Record::Fields|RecordFields::Map|RecordProduct|RecordField|FieldPresence|TypePackView::Item|LabeledTypePackView::Item" \
-  phalcom-* tools docs
+  telos-* tools docs
 ```
 
 Every remaining occurrence must be:
@@ -2215,7 +2215,7 @@ or intentionally retained compatibility
 
 ```bash
 rg -n "TypePack|LabeledTypePack|CompleteTypePack|RecordFields" \
-  phalcom-core phalcom-semantic phalcom-lsp docs/specs
+  telos-core telos-semantic telos-lsp docs/specs
 ```
 
 The result must **not** be zero.
@@ -2226,7 +2226,7 @@ These names remain valid in specific roles.
 
 ```bash
 rg -n "static.*VM|VM.*static|runtime.*const.*initializer|const.*runtime.*initializer" \
-  phalcom-semantic phalcom-core
+  telos-semantic telos-core
 ```
 
 Inspect rather than blindly asserting every textual hit is bad.

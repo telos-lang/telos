@@ -22,8 +22,8 @@ is bounded.
 
 ## Write set
 
-- `phalcom-core/src/primitive/{int.rs,mod.rs}` and number coercion helpers.
-- `phalcom-core/src/{value,heap,vm}/…`: BigInt normalization, allocation accounting, roots.
+- `telos-core/src/primitive/{int.rs,mod.rs}` and number coercion helpers.
+- `telos-core/src/{value,heap,vm}/…`: BigInt normalization, allocation accounting, roots.
 - collection/hash call sites only where exhaustiveness requires Int return handling.
 - arithmetic, BigInt, GC-stress, and adversarial-limit tests.
 

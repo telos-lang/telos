@@ -1,18 +1,18 @@
-   Compiling phalcom-semantic v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/dev/telos/telos/telos-semantic)
     Finished `test` profile [unoptimized] target(s) in 3.10s
-     Running tests/semantic.rs (target/debug/build/phalcom-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
+     Running tests/semantic.rs (target/debug/build/telos-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
 
 running 13 tests
 
-thread 'semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass' (390527) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:38:5:
+thread 'semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass' (390527) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:38:5:
 assertion failed: is_subtype(&mut s, &h, applied, base)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 test semantic::foundations::audit_2026_09_09::canonicalization_binder_rows_and_application_controls ... ok
 
-thread 'semantic::foundations::audit_2026_09_09::recursive_relation_charges_pair_budget' (390533) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:55:5:
+thread 'semantic::foundations::audit_2026_09_09::recursive_relation_charges_pair_budget' (390533) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:55:5:
 two distinct pairs exceed limit one: Proven { value: (), evidence: RelationEvidence { notes: [] } }, QueryBudget { max_steps: 10000, max_relation_pairs: 1, max_scc_iterations: 100, max_type_depth: 128, max_diagnostic_notes: 32, steps_taken: 3, pairs_checked: 1, scc_iterations_taken: 0 }
 
-thread 'semantic::foundations::audit_2026_09_09::repeated_union_obligation_is_not_recursion' (390534) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:25:5:
+thread 'semantic::foundations::audit_2026_09_09::repeated_union_obligation_is_not_recursion' (390534) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:25:5:
 independent equal obligations must both succeed
 RELATION Self <: Self: true
 RELATION Self <: Int: false
@@ -20,7 +20,7 @@ RELATION T <: T: true
 RELATION T <: Int: false
 RELATION T <: Object: false
 
-thread 'semantic::foundations::audit_2026_09_09::extended_type_relation_controls' (390530) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:274:9:
+thread 'semantic::foundations::audit_2026_09_09::extended_type_relation_controls' (390530) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:274:9:
 assertion `left == right` failed: T <: Object
   left: false
  right: true
@@ -30,7 +30,7 @@ test semantic::foundations::audit_2026_09_09::extended_type_relation_controls ..
 test semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass ... FAILED
 allocation permutation: bad-first=false, good-first=true
 
-thread 'semantic::foundations::audit_2026_09_09::union_candidate_allocation_order_is_irrelevant' (390537) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:155:5:
+thread 'semantic::foundations::audit_2026_09_09::union_candidate_allocation_order_is_irrelevant' (390537) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:155:5:
 assertion `left == right` failed
   left: false
  right: true
@@ -44,7 +44,7 @@ MATRIX Dynamic: D D D D D D D
 MATRIX Unknown: B B B B B D B
 test semantic::foundations::audit_2026_09_09::representative_relation_matrix ... ok
 
-thread 'semantic::foundations::audit_2026_09_09::tuple_union_source_accepts_both_components' (390536) panicked at phalcom-semantic/tests/semantic/support/fixture.rs:392:9:
+thread 'semantic::foundations::audit_2026_09_09::tuple_union_source_accepts_both_components' (390536) panicked at telos-semantic/tests/semantic/support/fixture.rs:392:9:
 unexpected semantic errors: [
     SemanticDiagnostic {
         code: BindingInitializerMismatch,
@@ -148,7 +148,7 @@ unexpected semantic errors: [
     },
 ]
 
-thread 'semantic::foundations::audit_2026_09_09::unit_spellings_have_one_source_identity' (390538) panicked at phalcom-semantic/tests/semantic/support/fixture.rs:392:9:
+thread 'semantic::foundations::audit_2026_09_09::unit_spellings_have_one_source_identity' (390538) panicked at telos-semantic/tests/semantic/support/fixture.rs:392:9:
 unexpected semantic errors: [
     SemanticDiagnostic {
         code: BindingInitializerMismatch,
@@ -352,14 +352,14 @@ unexpected semantic errors: [
     },
 ]
 
-thread 'semantic::foundations::audit_2026_09_09::captured_write_must_invalidate_previous_int_fact' (390529) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:76:5:
+thread 'semantic::foundations::audit_2026_09_09::captured_write_must_invalidate_previous_int_fact' (390529) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:76:5:
 executing the captured String write must prevent certifying an Int return
 test semantic::foundations::audit_2026_09_09::tuple_union_source_accepts_both_components ... FAILED
 test semantic::foundations::audit_2026_09_09::unit_spellings_have_one_source_identity ... FAILED
 test semantic::foundations::audit_2026_09_09::captured_write_must_invalidate_previous_int_fact ... FAILED
 test semantic::foundations::audit_2026_09_09::applied_constructor_has_precise_static_type ... ok
 
-thread 'semantic::foundations::audit_2026_09_09::generic_inheritance_source_accepts_base_parameter' (390531) panicked at phalcom-semantic/tests/semantic/support/fixture.rs:392:9:
+thread 'semantic::foundations::audit_2026_09_09::generic_inheritance_source_accepts_base_parameter' (390531) panicked at telos-semantic/tests/semantic/support/fixture.rs:392:9:
 unexpected semantic errors: [
     SemanticDiagnostic {
         code: GenericInferenceConflict,
@@ -498,7 +498,7 @@ unexpected semantic errors: [
 ]
 test semantic::foundations::audit_2026_09_09::generic_inheritance_source_accepts_base_parameter ... FAILED
 
-thread 'semantic::foundations::audit_2026_09_09::incompatible_override_must_not_certify_int' (390532) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:64:5:
+thread 'semantic::foundations::audit_2026_09_09::incompatible_override_must_not_certify_int' (390532) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:64:5:
 an incompatible String override must not satisfy a Base Int contract
 test semantic::foundations::audit_2026_09_09::incompatible_override_must_not_certify_int ... FAILED
 
@@ -518,4 +518,4 @@ failures:
 
 test result: FAILED. 3 passed; 10 failed; 0 ignored; 0 measured; 1180 filtered out; finished in 0.55s
 
-error: test failed, to rerun pass `-p phalcom-semantic --test semantic`
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

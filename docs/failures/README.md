@@ -1,6 +1,6 @@
 # Test failure ledger
 
-This folder records failing tests in the Phalcom workspace: what failed, where, what it was traced to, what has been ruled out, and what is still open. Read it before re-running a suite, and update it whenever a failure's state changes.
+This folder records failing tests in the Telos workspace: what failed, where, what it was traced to, what has been ruled out, and what is still open. Read it before re-running a suite, and update it whenever a failure's state changes.
 
 ## Layout
 
@@ -49,7 +49,7 @@ Mark a failure **resolved** only with the fixing commit and a passing test. Mark
 
 | File | Suite | Result | Baseline |
 |---|---|---|---|
-| [2026-10-26-semantic-full-run.md](2026-10-26-semantic-full-run.md) | `phalcom-semantic --test semantic`, `--skip` the F-002 test | 2278 passed, 50 failed, 23 ignored | partial: 34 pre-existing, 16 unreached |
+| [2026-10-26-semantic-full-run.md](2026-10-26-semantic-full-run.md) | `telos-semantic --test semantic`, `--skip` the F-002 test | 2278 passed, 50 failed, 23 ignored | partial: 34 pre-existing, 16 unreached |
 | [2026-10-26-semantic-full-run-panics.md](2026-10-26-semantic-full-run-panics.md) | Appendix: full panic text for the 50 | | |
 | [2026-10-26-semantic-baseline-partial.md](2026-10-26-semantic-baseline-partial.md) | Baseline at `cb6f3bf6b`, same command | stopped early at 1985 of 2351 tests | |
 

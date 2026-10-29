@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized] target(s) in 0.16s
-     Running tests/core/mod.rs (target/debug/build/phalcom-core/8c70e7740cfa4d1a/out/core-8c70e7740cfa4d1a)
+     Running tests/core/mod.rs (target/debug/build/telos-core/8c70e7740cfa4d1a/out/core-8c70e7740cfa4d1a)
 
 running 101 tests
 test typing_integration::either::isolation::either_definition_is_semantically_well_formed ... ok

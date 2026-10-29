@@ -97,7 +97,7 @@ encode : ProofIR -> SolverFormula
 The desired property is:
 
 ```text
-for every valid Phalcom/proof state s represented by proof IR,
+for every valid Telos/proof state s represented by proof IR,
 interpretation(s) satisfies the encoded semantic constraints;
 
 and if the solver finds a countermodel reported to the user,
@@ -120,7 +120,7 @@ classOf : Obj -> Class
 fieldVal : Heap × Obj × Field -> Value
 ```
 
-Typed proof terms may avoid one giant `Value` sum by projecting to domain-specific sorts after type evidence. The translation must still model object identity distinctly from value equality if Phalcom distinguishes them.
+Typed proof terms may avoid one giant `Value` sum by projecting to domain-specific sorts after type evidence. The translation must still model object identity distinctly from value equality if Telos distinguishes them.
 
 ### Class constraints
 
@@ -146,7 +146,7 @@ Common approaches:
 2. **Per-field arrays:** `balance_H : Obj -> Int`, `name_H : Obj -> String`. Efficient when field identity/layout is statically known.
 3. **Region/object abstraction:** model only locations relevant to the obligation; unknown rest is abstract/havoced.
 
-Choose based on Phalcom semantic IR and proof goals. The model must support aliasing: if `o1 = o2`, reads through both names agree.
+Choose based on Telos semantic IR and proof goals. The model must support aliasing: if `o1 = o2`, reads through both names agree.
 
 ### Frame encoding
 
@@ -241,5 +241,5 @@ Do not represent `None` as arbitrary integer sentinel unless that is a proven ab
 - Encoding mutable collection operations as pure functions of object identity alone.
 - Treating pointer/identity equality as language value equality.
 - Dropping NaN or exceptional values because tests did not cover them.
-- Using one unconstrained `Int` to stand for “any Phalcom value.”
+- Using one unconstrained `Int` to stand for “any Telos value.”
 - Emitting raw solver text without a validated IR boundary.

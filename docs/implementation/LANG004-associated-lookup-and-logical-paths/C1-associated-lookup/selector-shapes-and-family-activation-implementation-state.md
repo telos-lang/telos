@@ -42,7 +42,7 @@
    named, operator, and subscript member syntax rather than parallel target
    enums.
 2. `SelectorKindPattern::NamedAccessors` and `AnySubscript` are the only new
-   kind sets; selector identity remains owned by `phalcom-common`.
+   kind sets; selector identity remains owned by `telos-common`.
 3. Dynamic subscript assignment uses a dedicated setter-pack bytecode. The
    RHS is evaluated separately and is never inserted under a synthetic label.
 4. `Family` exposes `get()`, `set(_)`, `value`, `value=(_)`, `get(Tuple)`, and
@@ -54,24 +54,24 @@
 
 | Area | Evidence | Result |
 |---|---|---|
-| Common selectors | `cargo test -p phalcom-common` | Green: 29 unit, 7 family-pattern, 8 selector, and 2 doctest cases |
-| AST/parser | `cargo test -p phalcom-ast --test integration` | Green: 203 tests, 1 ignored |
-| Semantic family/reference | `cargo test -p phalcom-semantic --test semantic families:: -- --nocapture` | Green: 16 tests |
+| Common selectors | `cargo test -p telos-common` | Green: 29 unit, 7 family-pattern, 8 selector, and 2 doctest cases |
+| AST/parser | `cargo test -p telos-ast --test integration` | Green: 203 tests, 1 ignored |
+| Semantic family/reference | `cargo test -p telos-semantic --test semantic families:: -- --nocapture` | Green: 16 tests |
 | Bound subscript reference | focused semantic test | Green |
 | Bound Family subscript lanes | focused core runtime test | Green |
 | Named Family aliases | focused core runtime test | Green |
 | Tuple subscript Family APIs | focused core runtime test | Green |
 | Singleton associated reference | focused core runtime test | Green |
-| Bound/Family runtime slice | `cargo test -p phalcom-core --test core execution_family_runtime -- --nocapture` | Green: 17 tests |
+| Bound/Family runtime slice | `cargo test -p telos-core --test core execution_family_runtime -- --nocapture` | Green: 17 tests |
 | Workspace check | `cargo check --workspace --all-targets` | Green |
 | Core full suite | `cargo test --workspace --all-targets --no-fail-fast` | Core target green: 465 passed, 24 ignored; the earlier standalone typing failures did not reproduce in the aggregate run |
 | Workspace Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Green |
 | Format and whitespace | `cargo fmt --all -- --check`; `git diff --check` | Green |
-| Native surface drift | `cargo run -p phalcom-native-surface-gen -- --root . --check` | Green: 332 primitive declarations |
-| Reflection census | `cargo test -p phalcom-core --test core reflection_census -- --nocapture` | Green: 6 tests |
-| Family floor census | `cargo test -p phalcom-core --test core object_model_invariants::floor_census_matches_installed_bindings -- --nocapture` | Green |
-| LSP integration | `cargo test -p phalcom-lsp --test integration -- --nocapture` | Green: 58 tests |
-| Language corpus family/index lanes | `cargo test -p phalcom-core --test language-corpus family -- --nocapture`; `indexing_negative` | Green after migrating stale whole-family and setter diagnostics |
+| Native surface drift | `cargo run -p telos-native-surface-gen -- --root . --check` | Green: 332 primitive declarations |
+| Reflection census | `cargo test -p telos-core --test core reflection_census -- --nocapture` | Green: 6 tests |
+| Family floor census | `cargo test -p telos-core --test core object_model_invariants::floor_census_matches_installed_bindings -- --nocapture` | Green |
+| LSP integration | `cargo test -p telos-lsp --test integration -- --nocapture` | Green: 58 tests |
+| Language corpus family/index lanes | `cargo test -p telos-core --test language-corpus family -- --nocapture`; `indexing_negative` | Green after migrating stale whole-family and setter diagnostics |
 | Semantic full suite | `cargo test --workspace --all-targets --no-fail-fast` | Semantic target green: 1140 passed, 42 ignored |
 
 ## Deferred gates
@@ -104,7 +104,7 @@ requested.
 starting revision: 2ea4f3a1
 implementation:    complete
 verification:      baseline-blocked after focused runtime evidence
-scope:             phalcom-core invocation layout and Family forwarding only
+scope:             telos-core invocation layout and Family forwarding only
 ```
 
 The existing runtime already used `InvocationLayout`, but retained a captured-setter
@@ -120,18 +120,18 @@ and assignment result behavior were not changed.
 
 | Evidence | Result |
 |---|---|
-| `cargo check -p phalcom-core` | PASS |
-| `cargo test -p phalcom-core --lib method::tests::invocation_layout_keeps_setter_value_outside_structural_lanes` | PASS: 1 selected |
-| `cargo test -p phalcom-core --lib vm::send::tests::captured_setter_rejects_an_ordinary_positional_rhs_lane` | PASS: 1 selected |
-| `cargo test -p phalcom-core --lib vm::send::tests::family_set_tuple_forwards_labeled_indices_and_rhs_as_distinct_lanes` | PASS: exact and pattern Family tuple forwarding |
-| `cargo test -p phalcom-core --lib vm::send::tests::bound_method_family_matches_labeled_setter_without_counting_rhs_as_index` | PASS: 1 selected |
-| `cargo test -p phalcom-core --test core execution_family_runtime::shape_aware_subscript_setter_reads_structural_and_rhs_lanes` | PASS: static and dynamic-pack sends reach the same shape-aware lane reader |
+| `cargo check -p telos-core` | PASS |
+| `cargo test -p telos-core --lib method::tests::invocation_layout_keeps_setter_value_outside_structural_lanes` | PASS: 1 selected |
+| `cargo test -p telos-core --lib vm::send::tests::captured_setter_rejects_an_ordinary_positional_rhs_lane` | PASS: 1 selected |
+| `cargo test -p telos-core --lib vm::send::tests::family_set_tuple_forwards_labeled_indices_and_rhs_as_distinct_lanes` | PASS: exact and pattern Family tuple forwarding |
+| `cargo test -p telos-core --lib vm::send::tests::bound_method_family_matches_labeled_setter_without_counting_rhs_as_index` | PASS: 1 selected |
+| `cargo test -p telos-core --test core execution_family_runtime::shape_aware_subscript_setter_reads_structural_and_rhs_lanes` | PASS: static and dynamic-pack sends reach the same shape-aware lane reader |
 | `rustfmt --edition 2024 --check` on the three changed Rust files | PASS |
 | `git diff --check` | PASS |
 
 ### Baseline-blocked gates
 
-The R1 baseline command `cargo test -p phalcom-core --test core execution_family_runtime
+The R1 baseline command `cargo test -p telos-core --test core execution_family_runtime
 -- --nocapture` selected 20 tests: 11 passed and 9 failed before their fixtures ran.
 Each failure reported the existing Universe diagnostic
 `EnumFamilyCategoryConflict` for `Tuple.[]` in `universe:collections.tuple`. This
@@ -141,7 +141,7 @@ reproduced before R1 edits and is outside the invocation ABI patch.
 semantic, metadata, and core files; the changed Rust files pass their scoped formatter
 check. `cargo check --workspace --all-targets` is blocked by unrelated semantic test
 compilation errors: a stale `DeclarationTypeInfo` initializer and old test literals for
-the generalized `InferenceStaticArgument` representation. `cargo check -p phalcom-core`
+the generalized `InferenceStaticArgument` representation. `cargo check -p telos-core`
 and the focused R1 runtime cases pass.
 
 ### Negative search and next action

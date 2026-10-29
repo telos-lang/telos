@@ -1,19 +1,19 @@
-# Phalcom VM Execution Model
+# Telos VM Execution Model
 
 **Status:** Draft 0.1 — authoritative implementation-internals specification  
 **Specification domain:** `spec/vm/`  
-**Implementation:** Phalcom reference runtime (`phalcom-core`)  
+**Implementation:** Telos reference runtime (`telos-core`)  
 **Companion specification:** `bytecodes.md`
 
 ---
 
 ## 1. Scope
 
-This document specifies the execution architecture of the Phalcom reference virtual machine.
+This document specifies the execution architecture of the Telos reference virtual machine.
 
-It defines the implementation model by which compiled Phalcom code is entered, executed, suspended, resumed, returned from, unwound, and integrated with native Rust behavior. It specifies the ownership and lifetime relationships among the VM's call frames, value stack, open upvalues, control continuations, fibers, native execution contexts, and garbage-collection safepoints.
+It defines the implementation model by which compiled Telos code is entered, executed, suspended, resumed, returned from, unwound, and integrated with native Rust behavior. It specifies the ownership and lifetime relationships among the VM's call frames, value stack, open upvalues, control continuations, fibers, native execution contexts, and garbage-collection safepoints.
 
-This is an **implementation-internals specification**. It intentionally names concrete runtime structures and mechanisms where those structures are architectural contracts of the Phalcom implementation.
+This is an **implementation-internals specification**. It intentionally names concrete runtime structures and mechanisms where those structures are architectural contracts of the Telos implementation.
 
 In particular, this document specifies:
 
@@ -54,7 +54,7 @@ Those concerns have or require their own VM specifications. This document define
 
 ## 2. Normative Status
 
-Within the Phalcom implementation, the architectural invariants in this document are normative.
+Within the Telos implementation, the architectural invariants in this document are normative.
 
 The terms **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express implementation requirements.
 
@@ -107,7 +107,7 @@ The following terms are used throughout this document.
 | Term | Meaning |
 |---|---|
 | **VM** | One `VM` instance and its shared runtime state |
-| **guest code** | Phalcom code executed by the bytecode VM |
+| **guest code** | Telos code executed by the bytecode VM |
 | **native code** | Rust implementation code executing a primitive/runtime method |
 | **current fiber** | The `FiberObject` identified by `VM::current` |
 | **live mirror** | The current fiber's active execution structures stored directly on `VM` |
@@ -134,7 +134,7 @@ Runtime objects such as classes, instances, methods, modules, closures, strings,
 
 `Value` and `CallFrame` are copyable runtime representations. The interpreter therefore does not require a graph of `Rc<RefCell<CallFrame>>` objects and does not encode caller links as owning pointers.
 
-**Implementation anchor:** `phalcom-core/src/vm/mod.rs`, `phalcom-core/src/frame.rs`.
+**Implementation anchor:** `telos-core/src/vm/mod.rs`, `telos-core/src/frame.rs`.
 
 ---
 
@@ -271,7 +271,7 @@ spawn_line
 
 Resident metadata is not part of the live-mirror swap merely because a fiber runs. It remains on the `FiberObject` and may be read or updated by the scheduler, consumer, or runtime.
 
-**Implementation anchor:** `phalcom-core/src/heap/fiber.rs`.
+**Implementation anchor:** `telos-core/src/heap/fiber.rs`.
 
 ---
 
@@ -410,7 +410,7 @@ After the operation, the corresponding VM containers are empty until another fib
 
 The caller MUST set lifecycle metadata consistently with the reason the fiber is being parked.
 
-**Implementation anchor:** `phalcom-core/src/primitive/fiber.rs::store_live_into`.
+**Implementation anchor:** `telos-core/src/primitive/fiber.rs::store_live_into`.
 
 ---
 
@@ -543,7 +543,7 @@ Runtime type-substitution environment active for this activation.
 
 The runtime typing specification owns the contents of that environment. This document owns its placement and activation lifetime.
 
-**Implementation anchor:** `phalcom-core/src/frame.rs`.
+**Implementation anchor:** `telos-core/src/frame.rs`.
 
 ---
 
@@ -611,7 +611,7 @@ A push at or beyond that depth fails with `RuntimeError::DepthExceeded`.
 
 The exact configured constant is an implementation resource policy, but the separation between guest frame depth and native re-entry depth is architectural.
 
-Guest frames reside in a VM-managed vector and do not recursively consume one Rust stack frame per Phalcom call.
+Guest frames reside in a VM-managed vector and do not recursively consume one Rust stack frame per Telos call.
 
 ---
 
@@ -725,7 +725,7 @@ Accessor layouts are constrained by signature kind.
 
 The VM MUST validate that an invocation layout is compatible with the selected method's signature kind.
 
-**Implementation anchor:** `phalcom-core/src/method/object.rs`.
+**Implementation anchor:** `telos-core/src/method/object.rs`.
 
 ---
 
@@ -797,7 +797,7 @@ This path is the direct execution entry used by `interpret_source`.
 
 Compiled-program initialization and module-loading subsystems may establish entry frames through additional orchestration, but guest execution ultimately obeys the same frame/stack rules.
 
-**Implementation anchor:** `phalcom-core/src/interpret.rs::run_in_module`.
+**Implementation anchor:** `telos-core/src/interpret.rs::run_in_module`.
 
 ---
 
@@ -1155,7 +1155,7 @@ For an ordinary closure-backed method:
 6. the frame is pushed;
 7. the existing dispatch loop continues.
 
-The interpreter is not recursively invoked merely because a Phalcom method called another Phalcom method.
+The interpreter is not recursively invoked merely because a Telos method called another Telos method.
 
 That is the normal flat-loop call path.
 
@@ -1368,7 +1368,7 @@ Some language/runtime operations must:
 
 Keeping a Rust stack frame suspended across arbitrary guest execution would couple language control flow to native recursion and conflict with fiber suspension.
 
-Phalcom therefore represents such continuations as VM-owned data.
+Telos therefore represents such continuations as VM-owned data.
 
 `ControlActivation`s live in a per-fiber `ControlStack`.
 
@@ -2364,7 +2364,7 @@ The limit is deliberately much lower and not equivalent to guest recursion depth
 
 ## 108. Distinct failure domains
 
-A long ordinary Phalcom call chain should reach the guest call-depth ceiling rather than native re-entry depth.
+A long ordinary Telos call chain should reach the guest call-depth ceiling rather than native re-entry depth.
 
 A chain of primitives recursively driving `run_until` consumes native re-entry depth.
 
@@ -2676,19 +2676,19 @@ The implementation described by this document is principally realized in:
 
 | Concern | Primary source |
 |---|---|
-| `VM` ownership/state | `phalcom-core/src/vm/mod.rs` |
-| frame representation | `phalcom-core/src/frame.rs` |
-| interpreter/root driver | `phalcom-core/src/vm/dispatch.rs` |
-| VM public/internal helpers | `phalcom-core/src/vm/api.rs` |
-| method/call activation | `phalcom-core/src/vm/send.rs` |
-| invocation ABI | `phalcom-core/src/method/object.rs` |
-| control continuations | `phalcom-core/src/vm/control.rs` |
-| fiber object/lifecycle | `phalcom-core/src/heap/fiber.rs` |
-| fiber park/resume/yield | `phalcom-core/src/primitive/fiber.rs` |
-| block/native re-entry | `phalcom-core/src/primitive/block.rs` |
-| module source execution | `phalcom-core/src/interpret.rs` |
-| GC roots/safepoint | `phalcom-core/src/vm/gc.rs` |
-| stack walking | `phalcom-core/src/vm/walk.rs` |
+| `VM` ownership/state | `telos-core/src/vm/mod.rs` |
+| frame representation | `telos-core/src/frame.rs` |
+| interpreter/root driver | `telos-core/src/vm/dispatch.rs` |
+| VM public/internal helpers | `telos-core/src/vm/api.rs` |
+| method/call activation | `telos-core/src/vm/send.rs` |
+| invocation ABI | `telos-core/src/method/object.rs` |
+| control continuations | `telos-core/src/vm/control.rs` |
+| fiber object/lifecycle | `telos-core/src/heap/fiber.rs` |
+| fiber park/resume/yield | `telos-core/src/primitive/fiber.rs` |
+| block/native re-entry | `telos-core/src/primitive/block.rs` |
+| module source execution | `telos-core/src/interpret.rs` |
+| GC roots/safepoint | `telos-core/src/vm/gc.rs` |
+| stack walking | `telos-core/src/vm/walk.rs` |
 
 Changes to these files that affect the invariants specified here require review of this document.
 

@@ -2,8 +2,8 @@
 
 use crate::inspect::container::{hex_digest, package_strings};
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::{FieldList, format_bytes, format_digest};
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_diagnostics::primitives::{FieldList, format_bytes, format_digest};
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 

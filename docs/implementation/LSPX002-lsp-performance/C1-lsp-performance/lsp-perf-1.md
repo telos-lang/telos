@@ -1,11 +1,11 @@
-Yes. If the goal is “Phalcom is the high-level object-oriented interface, Rust is the native implementation substrate,” then this deserves to be treated as a foundational interoperability model, not merely an FFI feature.
+Yes. If the goal is “Telos is the high-level object-oriented interface, Rust is the native implementation substrate,” then this deserves to be treated as a foundational interoperability model, not merely an FFI feature.
 
-The closest analogy is not really “Phalcom can call Rust functions.” It is:
+The closest analogy is not really “Telos can call Rust functions.” It is:
 
 ```text
-Python                    Phalcom
+Python                    Telos
   │                          │
-Python object model       Phalcom object model
+Python object model       Telos object model
   │                          │
 extension API             native extension API
   │                          │
@@ -16,7 +16,7 @@ NumPy/OpenCV/etc.         ndarray/image/polars/etc.
 
 CPython extensions can expose ordinary Python modules, types, methods and subclasses while implementing them in C/C++; NumPy adds separate memory-sharing protocols so high-level objects can exchange large native buffers without converting them element-by-element.
 
-For Phalcom, I think the right destination is even cleaner because Rust can be the privileged native implementation language from the beginning.
+For Telos, I think the right destination is even cleaner because Rust can be the privileged native implementation language from the beginning.
 
 The first major decision is what “Rust compatibility” means.
 
@@ -25,7 +25,7 @@ It should not mean binary compatibility with arbitrary Rust crates. Rust's nativ
 So this would be the wrong architecture:
 
 ```text
-phalcom runtime
+telos runtime
       ↓
 loads arbitrary .rlib/.so
       ↓
@@ -35,7 +35,7 @@ calls Rust ABI directly
 Instead:
 
 ```text
-                Phalcom
+                Telos
                    │
         stable native object API
                    │
@@ -46,17 +46,17 @@ Instead:
     ndarray / tokio / image / etc.
 ```
 
-Existing Rust crates remain normal Rust dependencies. A small native extension crate adapts them to Phalcom.
+Existing Rust crates remain normal Rust dependencies. A small native extension crate adapts them to Telos.
 
 That is analogous to how Python doesn't magically understand every C library. An extension layer adapts native functionality into Python modules and objects.
 
 And this leads to the most important architectural recommendation:
 
-> Rust types should not define Phalcom's object model. Phalcom objects should contain or reference Rust implementations.
+> Rust types should not define Telos's object model. Telos objects should contain or reference Rust implementations.
 
 For example, conceptually:
 
-```phalcom
+```telos
 native class Image {
     width() -> Int
     height() -> Int
@@ -75,7 +75,7 @@ struct ImagePayload {
 }
 ```
 
-The public thing is still a Phalcom `Image`.
+The public thing is still a Telos `Image`.
 
 `ImagePayload` is an implementation detail.
 
@@ -83,14 +83,14 @@ That gives you:
 
 ```text
 Image
-├── Phalcom class identity
+├── Telos class identity
 ├── metaclass
-├── Phalcom inheritance
+├── Telos inheritance
 ├── selectors
 ├── reflection
 ├── type contract
 ├── Phaldoc
-├── ordinary Phalcom fields if desired
+├── ordinary Telos fields if desired
 └── native payload
        └── Rust object
 ```
@@ -98,14 +98,14 @@ Image
 That is much better than saying:
 
 ```text
-Rust struct == Phalcom class
+Rust struct == Telos class
 ```
 
 because those two object models have fundamentally different constraints.
 
-This also means native and pure-Phalcom implementations could eventually be interchangeable.
+This also means native and pure-Telos implementations could eventually be interchangeable.
 
-```phalcom
+```telos
 class Compressor {
     compress(data: Bytes) -> Bytes {
         ...
@@ -119,25 +119,25 @@ That's extremely valuable.
 
 The second foundational decision is which side owns the API declaration.
 
-I recommend that Phalcom does.
+I recommend that Telos does.
 
 For mixed packages, something along these lines:
 
 ```text
 graphics/
-├── phalcom.toml
+├── telos.toml
 ├── src/
-│   ├── image.ph
-│   └── color.ph
+│   ├── image.telos
+│   └── color.telos
 └── native/
     ├── Cargo.toml
     └── src/
         └── lib.rs
 ```
 
-`image.ph` contains the public object-oriented contract:
+`image.telos` contains the public object-oriented contract:
 
-```phalcom
+```telos
 native class Image {
     static open(path: Path) -> Result<Image, ImageError>
 
@@ -151,7 +151,7 @@ native class Image {
 Rust says:
 
 ```rust
-#[phalcom::class(Image)]
+#[telos::class(Image)]
 struct ImagePayload {
     inner: image::DynamicImage,
 }
@@ -160,7 +160,7 @@ struct ImagePayload {
 and:
 
 ```rust
-#[phalcom::method(Image, "resize(_:height:)")]
+#[telos::method(Image, "resize(_:height:)")]
 fn resize(
     image: NativeRef<ImagePayload>,
     width: usize,
@@ -173,7 +173,7 @@ fn resize(
 The exact syntax is obviously future work. The important relationship is:
 
 ```text
-Phalcom declaration
+Telos declaration
        │
        │ authoritative public contract
        ▼
@@ -190,7 +190,7 @@ Why?
 
 Because then the LSP, checker and documentation system do not need to load or execute the native library to understand it.
 
-They just see ordinary Phalcom declarations:
+They just see ordinary Telos declarations:
 
 ```text
 LSP             sees Image
@@ -211,24 +211,24 @@ There are then several areas that need explicit language/runtime decisions.
 
 Python distinguishes its ordinary/version-specific C API from a Limited API / Stable ABI; the stable subset sacrifices some implementation-specific optimizations in exchange for binaries that work across multiple Python versions.
 
-Phalcom could have:
+Telos could have:
 
 ```text
-Phalcom Native API
+Telos Native API
     rich source-level Rust API
 
-Phalcom Stable Native ABI
+Telos Stable Native ABI
     narrow opaque binary interface
 
-Phalcom Internal Native API
+Telos Internal Native API
     runtime/core only; no stability guarantee
 ```
 
 For example:
 
 ```text
-phalcom-native       Rust SDK
-phalcom-native-sys   raw ABI
+telos-native       Rust SDK
+telos-native-sys   raw ABI
 ```
 
 Binary package:
@@ -236,7 +236,7 @@ Binary package:
 ```text
 image-1.2.0
 linux-x86_64
-phalcom-abi1
+telos-abi1
 ```
 
 The stable ABI should expose opaque handles and functions, never Rust layouts.
@@ -247,7 +247,7 @@ Something like conceptually:
 type PhValue = u64;      // actual representation undecided
 type PhHandle = *mut ...;
 
-extern "C" fn phalcom_module_init_v1(
+extern "C" fn telos_module_init_v1(
     runtime: *const PhRuntimeApiV1,
     module: *mut PhModule
 ) -> PhStatus;
@@ -259,14 +259,14 @@ That allows the internal VM representation to change without breaking every exte
 
 2. Ownership and GC. This is probably the hardest runtime-design piece.
 
-Phalcom owns object lifetime.
+Telos owns object lifetime.
 
 Rust owns native payload correctness.
 
 The bridge should look roughly like:
 
 ```text
-Phalcom GC object
+Telos GC object
       │
       └── native payload slot
                │
@@ -274,7 +274,7 @@ Phalcom GC object
              Box<T>
 ```
 
-When the Phalcom object becomes unreachable:
+When the Telos object becomes unreachable:
 
 ```text
 GC
@@ -286,7 +286,7 @@ drop(Box<T>)
 Rust Drop
 ```
 
-But native payloads that themselves retain Phalcom objects are more difficult.
+But native payloads that themselves retain Telos objects are more difficult.
 
 You cannot simply store an untracked VM pointer in:
 
@@ -315,7 +315,7 @@ The GC integration contract becomes fundamental.
 A native payload either:
 
 ```text
-contains no Phalcom references
+contains no Telos references
 ```
 
 or participates in tracing:
@@ -326,14 +326,14 @@ NativePayload::trace(&mut Tracer)
 
 I would favor making the safe SDK types automatically traceable wherever possible rather than expecting extension authors to manually write GC visitors.
 
-3. Rust lifetimes must not escape into the Phalcom model.
+3. Rust lifetimes must not escape into the Telos model.
 
 This is a lesson PyO3 has had to formalize: a dynamic-language object can survive arbitrarily long, so an exported native object cannot safely contain ordinary short-lived Rust borrows; PyO3 consequently restricts exposed classes with lifetime parameters and recommends owned/shared representations instead.
 
-Phalcom should adopt the same underlying principle:
+Telos should adopt the same underlying principle:
 
 ```text
-long-lived Phalcom-visible native payload
+long-lived Telos-visible native payload
 → owned / 'static
 ```
 
@@ -357,7 +357,7 @@ owned argument
 persistent handle
 ```
 
-That lets Rust remain efficient without exposing lifetime syntax to Phalcom.
+That lets Rust remain efficient without exposing lifetime syntax to Telos.
 
 4. Conversion must distinguish zero-copy from converting/copying.
 
@@ -366,13 +366,13 @@ This is essential.
 A naive FFI layer eventually becomes:
 
 ```text
-Phalcom List
+Telos List
     ↓ copy
 Vec<T>
     ↓ Rust computation
 Vec<T>
     ↓ copy
-Phalcom List
+Telos List
 ```
 
 For tiny things, fine.
@@ -381,15 +381,15 @@ For a 4 GB matrix, catastrophic.
 
 PyO3 itself explicitly distinguishes conversions into ordinary Rust types, which may carry conversion cost, from operating on interpreter-native objects with near-zero conversion overhead.
 
-Phalcom's SDK should make this visible in the Rust type system.
+Telos's SDK should make this visible in the Rust type system.
 
 For example:
 
 ```rust
-FromPhalcom<T>
-IntoPhalcom<T>
+FromTelos<T>
+IntoTelos<T>
 
-BorrowPhalcom<'vm, T>
+BorrowTelos<'vm, T>
 NativeView<'vm, T>
 ```
 
@@ -407,7 +407,7 @@ Whereas:
 PhStr<'vm>
 ```
 
-means borrowed Phalcom string storage.
+means borrowed Telos string storage.
 
 Likewise:
 
@@ -423,13 +423,13 @@ PhBytes<'vm>
 
 This is a very worthwhile distinction.
 
-5. Phalcom needs a first-class buffer/memory protocol.
+5. Telos needs a first-class buffer/memory protocol.
 
-If you want a future Phalcom equivalent of NumPy, Polars, Arrow, image processing, ML tensors, audio, GPU buffers, database columns, etc., ordinary object FFI is insufficient.
+If you want a future Telos equivalent of NumPy, Polars, Arrow, image processing, ML tensors, audio, GPU buffers, database columns, etc., ordinary object FFI is insufficient.
 
 NumPy's array interface exists specifically so array-like objects can share N-dimensional data buffers rather than copying data between implementations.
 
-Phalcom should eventually have a language/runtime-level protocol something conceptually like:
+Telos should eventually have a language/runtime-level protocol something conceptually like:
 
 ```text
 Buffer
@@ -449,7 +449,7 @@ Not necessarily a literal class with those fields.
 Then:
 
 ```text
-Phalcom Array
+Telos Array
       │
       ├─────────── zero-copy ─────────► ndarray
       │
@@ -478,16 +478,16 @@ and for mutable access:
 no conflicting mutable/shared access
 ```
 
-This is where Rust's borrow model can actually help Phalcom implement a very safe buffer protocol.
+This is where Rust's borrow model can actually help Telos implement a very safe buffer protocol.
 
 6. Basic type mappings need exact decisions.
 
-You'd need a canonical Rust ↔ Phalcom mapping.
+You'd need a canonical Rust ↔ Telos mapping.
 
 Some are natural:
 
 ```text
-Rust              Phalcom
+Rust              Telos
 
 bool              Bool
 String            String
@@ -499,7 +499,7 @@ Result<T,E>        Result<T,E>
 ()                 ()
 ```
 
-`Option` and `Result` are an especially nice fit given the direction Phalcom has already taken.
+`Option` and `Result` are an especially nice fit given the direction Telos has already taken.
 
 But numbers need considerable thought.
 
@@ -511,19 +511,19 @@ u8 u16 u32 u64 u128 usize
 f32 f64
 ```
 
-Phalcom's final numeric hierarchy needs to decide how these are represented and checked.
+Telos's final numeric hierarchy needs to decide how these are represented and checked.
 
 You want to avoid an FFI surprise such as:
 
 ```text
-Phalcom Int
+Telos Int
 → Rust i32
 → silent overflow
 ```
 
 The bridge must define exact range checking and conversion failure.
 
-7. Rust generics and Phalcom generics must not be naïvely equated.
+7. Rust generics and Telos generics must not be naïvely equated.
 
 This is another big one.
 
@@ -535,9 +535,9 @@ struct Matrix<T> { ... }
 
 is monomorphized into concrete compiled representations.
 
-Phalcom's:
+Telos's:
 
-```phalcom
+```telos
 Matrix<Float>
 ```
 
@@ -550,13 +550,13 @@ So:
 ```text
 Rust generic
 ≠
-Phalcom generic
+Telos generic
 ```
 
 The bridge could support explicit registrations:
 
 ```rust
-#[phalcom::specializations(
+#[telos::specializations(
     Matrix<f32>,
     Matrix<f64>,
     Matrix<i64>
@@ -572,11 +572,11 @@ struct MatrixPayload {
 }
 ```
 
-For scientific-computing libraries, type-erased native storage is often going to fit Phalcom's dynamic object model better.
+For scientific-computing libraries, type-erased native storage is often going to fit Telos's dynamic object model better.
 
 This decision has to integrate with the type specialization/canonicalization model we've already worked out.
 
-8. Native classes should remain ordinary Phalcom classes with respect to inheritance.
+8. Native classes should remain ordinary Telos classes with respect to inheritance.
 
 I would not make a parallel:
 
@@ -604,17 +604,17 @@ The native payload is merely one implementation facility.
 This likely implies instance layout based on composition:
 
 ```text
-Phalcom instance
+Telos instance
 ├── class pointer
-├── ordinary Phalcom state
+├── ordinary Telos state
 └── optional native payload
 ```
 
 rather than trying to make the Rust struct itself be the VM object.
 
-That also lets a Phalcom subclass extend a native class:
+That also lets a Telos subclass extend a native class:
 
-```phalcom
+```telos
 class Thumbnail : Image {
     label
 
@@ -630,7 +630,7 @@ without requiring Rust to understand the subclass layout.
 
 Suppose:
 
-```phalcom
+```telos
 Image open(path)
 ```
 
@@ -642,14 +642,14 @@ ImagePayload
 
 and Rust initialization fails halfway through.
 
-The object must never become a partially initialized visible Phalcom instance.
+The object must never become a partially initialized visible Telos instance.
 
 So native construction should be transactional:
 
 ```text
 allocate/build Rust payload
       ↓ success
-create/attach Phalcom instance
+create/attach Telos instance
       ↓
 publish result
 ```
@@ -664,16 +664,16 @@ Normal Rust failures:
 Result<T, E>
 ```
 
-should normally map to Phalcom `Result<T,E>`.
+should normally map to Telos `Result<T,E>`.
 
 A Rust panic is something else.
 
-It must never arbitrarily unwind through the Phalcom runtime boundary. Rust's FFI documentation explicitly requires careful ABI treatment for unwinding, and `catch_unwind` only catches unwinding panics, not `panic=abort`.
+It must never arbitrarily unwind through the Telos runtime boundary. Rust's FFI documentation explicitly requires careful ABI treatment for unwinding, and `catch_unwind` only catches unwinding panics, not `panic=abort`.
 
-I would make official Phalcom native modules use generated boundary trampolines:
+I would make official Telos native modules use generated boundary trampolines:
 
 ```text
-Phalcom
+Telos
    ↓
 generated Rust trampoline
    ↓
@@ -688,7 +688,7 @@ Then:
 Result::Err
     → normal declared failure
 
-Phalcom Error/raise
+Telos Error/raise
     → language exceptional path
 
 Rust panic
@@ -707,7 +707,7 @@ Send but !Sync resources
 !Send thread-affine resources
 ```
 
-Phalcom must decide whether an object/fiber can migrate between OS threads.
+Telos must decide whether an object/fiber can migrate between OS threads.
 
 That determines whether native payloads require:
 
@@ -736,7 +736,7 @@ A Rust extension doing:
 std::fs::read(...)
 ```
 
-or a 500 ms compression operation must not freeze the Phalcom runtime scheduler.
+or a 500 ms compression operation must not freeze the Telos runtime scheduler.
 
 Native methods probably need classifications like:
 
@@ -751,13 +751,13 @@ or runtime APIs that let them enter the appropriate execution domain.
 
 Ideally a native function that has converted all inputs to owned Rust values can detach completely from VM access while doing expensive work.
 
-13. Rust `Future`s should eventually map into Phalcom concurrency.
+13. Rust `Future`s should eventually map into Telos concurrency.
 
-This becomes necessary if Phalcom wants serious access to Tokio, network libraries, database clients, etc.
+This becomes necessary if Telos wants serious access to Tokio, network libraries, database clients, etc.
 
 PyO3's async integration similarly requires an adapter between Rust `Future`s and Python's coroutine/event-loop model.
 
-Phalcom should not bake Tokio itself into the native ABI.
+Telos should not bake Tokio itself into the native ABI.
 
 Instead:
 
@@ -766,7 +766,7 @@ Rust Future
      ↓
 NativeFuture adapter
      ↓
-Phalcom scheduler/fiber
+Telos scheduler/fiber
 ```
 
 The bridge needs to define:
@@ -780,7 +780,7 @@ panic/error propagation
 thread affinity
 ```
 
-That should be designed alongside the final Phalcom fiber/concurrency model.
+That should be designed alongside the final Telos fiber/concurrency model.
 
 14. Callbacks need VM re-entry semantics.
 
@@ -794,9 +794,9 @@ parser callback
 GUI callback
 ```
 
-and Phalcom passes:
+and Telos passes:
 
-```phalcom
+```telos
 |x| { ... }
 ```
 
@@ -816,7 +816,7 @@ ctx.call(callback, args)
 
 through an official VM re-entry API.
 
-If the callback occurs on a foreign Rust thread, the runtime must either permit safe re-entry or marshal the callback onto a Phalcom execution thread.
+If the callback occurs on a foreign Rust thread, the runtime must either permit safe re-entry or marshal the callback onto a Telos execution thread.
 
 This decision intersects directly with fibers.
 
@@ -849,14 +849,14 @@ ask it what it contains
 
 just to provide completion.
 
-If the public declarations live in `.ph`, most of this already comes naturally.
+If the public declarations live in `.telos`, most of this already comes naturally.
 
 The native build can additionally emit a compact metadata manifest for binary verification.
 
 Then:
 
 ```text
-Phalcom interface hash
+Telos interface hash
          =
 native module metadata hash
 ```
@@ -866,33 +866,33 @@ can be checked when loading.
 That prevents accidentally installing:
 
 ```text
-image.ph says resize(Int, Int) -> Image
+image.telos says resize(Int, Int) -> Image
 
 native image.so actually exports incompatible ABI
 ```
 
-16. Packaging needs to treat Rust as part of a Phalcom package, not a separate user workflow.
+16. Packaging needs to treat Rust as part of a Telos package, not a separate user workflow.
 
 I would want:
 
 ```bash
-phalcom build
+telos build
 ```
 
 to discover:
 
 ```text
-pure Phalcom sources
+pure Telos sources
 +
 native Rust sources
 ```
 
-invoke Cargo when required, then produce one Phalcom package artifact.
+invoke Cargo when required, then produce one Telos package artifact.
 
 Likewise:
 
 ```bash
-phalcom publish
+telos publish
 ```
 
 could publish:
@@ -914,7 +914,7 @@ image
 not manually install:
 
 ```text
-image-phalcom-wrapper
+image-telos-wrapper
 image-rust-runtime
 image-native-linux-x86
 ```
@@ -927,7 +927,7 @@ Sometimes you don't want to expose a Rust type.
 
 You just want:
 
-```phalcom
+```telos
 Crypto.sha256(bytes)
 ```
 
@@ -949,9 +949,9 @@ constants
 opaque resources
 ```
 
-without requiring every Rust abstraction to become a Phalcom abstraction.
+without requiring every Rust abstraction to become a Telos abstraction.
 
-This is especially important because Rust traits, lifetimes and generic combinators often have no sensible direct Phalcom representation.
+This is especially important because Rust traits, lifetimes and generic combinators often have no sensible direct Telos representation.
 
 The wrapper should adapt semantics, not mechanically transcribe Rust APIs.
 
@@ -963,7 +963,7 @@ I would not automatically map:
 trait Read
 ```
 
-to some Phalcom inheritance relationship.
+to some Telos inheritance relationship.
 
 Instead:
 
@@ -971,20 +971,20 @@ Instead:
 Rust trait
     implementation mechanism
 
-Phalcom protocol/interface/type contract
+Telos protocol/interface/type contract
     language abstraction
 ```
 
-A native wrapper can explicitly declare that a Rust-backed object satisfies a Phalcom protocol.
+A native wrapper can explicitly declare that a Rust-backed object satisfies a Telos protocol.
 
-That avoids importing Rust's trait coherence, associated types, lifetime bounds and generic constraints into the Phalcom surface.
+That avoids importing Rust's trait coherence, associated types, lifetime bounds and generic constraints into the Telos surface.
 
 19. Unsafe Rust needs containment.
 
 The SDK should strive for this:
 
 ```rust
-#[phalcom::method]
+#[telos::method]
 fn foo(...) -> ... {
     // safe Rust
 }
@@ -996,13 +996,13 @@ Extension authors only need `unsafe` when they're actually doing unsafe things.
 
 That's analogous to what PyO3 does by wrapping raw Python runtime interactions in higher-level Rust conversions, classes, borrowed handles and owned handles.
 
-20. And finally, the type system should treat native contracts exactly like Phalcom contracts.
+20. And finally, the type system should treat native contracts exactly like Telos contracts.
 
 This is critical.
 
 Given:
 
-```phalcom
+```telos
 native class Image {
     resize(width: Int, height: Int) -> Image
 }
@@ -1012,11 +1012,11 @@ the checker doesn't care that implementation is Rust.
 
 It checks:
 
-```phalcom
+```telos
 image.resize("big", 400)
 ```
 
-exactly as it would for a pure Phalcom method.
+exactly as it would for a pure Telos method.
 
 The LSP gets exact return information.
 
@@ -1043,25 +1043,25 @@ This can become extremely strong.
 
 The most important decisions I would lock in early are therefore:
 
-- Phalcom object model is authoritative; Rust is implementation.
-- Public native APIs are preferably declared as Phalcom interfaces/contracts.
-- Rust native ABI is never used as Phalcom's plugin ABI because Rust explicitly does not guarantee its stability.
+- Telos object model is authoritative; Rust is implementation.
+- Public native APIs are preferably declared as Telos interfaces/contracts.
+- Rust native ABI is never used as Telos's plugin ABI because Rust explicitly does not guarantee its stability.
 - Define a narrow, language-neutral stable ABI plus an ergonomic Rust SDK over it.
 - Native objects use payload composition, not Rust struct layout as VM object layout.
 - Long-lived native payloads are owned/`'static`; temporary call arguments may be borrowed.
-- GC-visible handles are mandatory for native payloads retaining Phalcom objects.
-- Rust `Option`/`Result` should map naturally into Phalcom's corresponding abstractions where type-compatible.
-- Rust panic and Phalcom failure semantics remain separate.
+- GC-visible handles are mandatory for native payloads retaining Telos objects.
+- Rust `Option`/`Result` should map naturally into Telos's corresponding abstractions where type-compatible.
+- Rust panic and Telos failure semantics remain separate.
 - Build a zero-copy buffer/tensor protocol rather than relying on collection conversions.
-- Rust generics and Phalcom generics are explicitly distinct.
+- Rust generics and Telos generics are explicitly distinct.
 - Thread affinity, blocking behavior, async and callback re-entry become declared native capabilities.
 - LSP/checker consume static native interface metadata; they never need to execute native code.
-- Mixed Rust/Phalcom source is one package and one registry identity.
+- Mixed Rust/Telos source is one package and one registry identity.
 
 If those foundations are right, you can get something very close to the Python/NumPy story—but with a much more intentional interface:
 
 ```text
-Phalcom:
+Telos:
     ergonomic objects
     message sends
     reflection
@@ -1083,39 +1083,39 @@ Rust:
 
                    ↓
 
-          one Phalcom object universe
+          one Telos object universe
 ```
 
-That last part is what I would protect most strongly. Users should mostly be unable to tell whether `Image`, `Socket`, `Regex`, `DataFrame`, `Tensor`, or `Database` is written in Phalcom, Rust, or a mixture of both—except when they intentionally cross into low-level native APIs.
+That last part is what I would protect most strongly. Users should mostly be unable to tell whether `Image`, `Socket`, `Regex`, `DataFrame`, `Tensor`, or `Database` is written in Telos, Rust, or a mixture of both—except when they intentionally cross into low-level native APIs.
 
 I think the core of the issue is this:
 
-You want a language with Phalcom's object model and message sends to feel as natural as Python for general scripting and application-level work.
+You want a language with Telos's object model and message sends to feel as natural as Python for general scripting and application-level work.
 
 But you also want performance and low-level capabilities close to what Rust offers.
 
 If you force every possible abstraction into the OO object model, you end up with either:
 
-- awkward mappings (think Rust traits → Phalcom inheritance)
+- awkward mappings (think Rust traits → Telos inheritance)
 - or a type system that becomes unpleasantly complicated to keep fully sound.
 
 So the strategy I'm advocating is:
 
-Phalcom defines the visible universe of objects, contracts, messages and execution units ( Fibers, Tasks).
+Telos defines the visible universe of objects, contracts, messages and execution units ( Fibers, Tasks).
 
 Rust is a high-performance implementation technology that can be used in several ways:
 
 - inside objects, via Payload composition
-- as standalone native modules implementing Phalcom contracts
+- as standalone native modules implementing Telos contracts
 - as libraries that expose low-level capabilities via restricted interfaces
 
 The key idea is that the language surface stays clean and message-oriented.
 
-Most Phalcom code never needs to know anything about Rust.
+Most Telos code never needs to know anything about Rust.
 
-Even when you write a Phalcom module over Rust, the public interface should look like:
+Even when you write a Telos module over Rust, the public interface should look like:
 
-```phalcom
+```telos
 // NOT exposed via Rust ABI
 native type Socket from rust/std::net::TcpSocket;
 
@@ -1127,17 +1127,17 @@ interface closable {
 // public message-passing API
 method connect(address: String) -> Socket;
 
-// Rust trait -> Phalcom interface example
+// Rust trait -> Telos interface example
 interface readable implements closable {
   read(length: Int) -> Data;
 }
 ```
 
-The LSP and type checker only ever see the Phalcom surface.
+The LSP and type checker only ever see the Telos surface.
 
 Rust is only involved in the build step and the runtime execution kernel.
 
-This way, you keep the Phalcom experience but can use Rust for performance.
+This way, you keep the Telos experience but can use Rust for performance.
 
 What do you think of that as a way to resolve this trade-off?
 

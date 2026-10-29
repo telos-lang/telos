@@ -217,7 +217,7 @@ Editor-specific ergonomic wrappers may be added later.
 Update:
 
 ```text
-phalcom-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/manifest.rs
 ```
 
 Add:

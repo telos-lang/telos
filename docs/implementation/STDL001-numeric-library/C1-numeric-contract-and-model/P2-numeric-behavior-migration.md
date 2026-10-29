@@ -31,7 +31,7 @@ The implementation must not preserve obsolete behavior through hidden coercions,
 
 Before the update, whole and fractional numeric literals may have shared one flat numeric representation. After the update:
 
-```phalcom
+```telos
 1.class       // Int
 1.0.class     // Float
 ```
@@ -46,7 +46,7 @@ Int arithmetic no longer rounds through binary64. Programs accidentally relying 
 
 `/` always returns Float, including divisible Int operands:
 
-```phalcom
+```telos
 6 / 2        // 3.0
 ```
 
@@ -56,7 +56,7 @@ Use `~/` when an Int quotient is required.
 
 `%` follows floor-division semantics for both Int and Float. Existing Float code relying on truncating `fmod` sign behavior changes:
 
-```phalcom
+```telos
 -7.0 % 2.0   // 1.0 after this update
 ```
 
@@ -66,7 +66,7 @@ A future named `fmod` operation is not part of this release.
 
 `rounded` uses ties to even rather than ties away from zero:
 
-```phalcom
+```telos
 2.5.rounded       // 2
 (-2.5).rounded    // -2
 ```
@@ -89,7 +89,7 @@ floor / ceil / truncated / rounded / toIntExact
 
 Integral Float no longer qualifies as an index, arity, count, shift count, or similar integer-only quantity.
 
-```phalcom
+```telos
 list.at(2.0)     // type error
 ```
 

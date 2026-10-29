@@ -4,7 +4,7 @@
 **Program:** LANG007  
 **Checkpoint:** C3 — unified algebraic/static domains and intrinsic structural families  
 **Target plan:** LANG007.C3.P4  
-**Repository basis:** `aureat/phalcom-lang` at `71e77727f510fe1f693c084a833e2d5d5ea65745` (`docs(lang): close C3 migration audit gaps`)  
+**Repository basis:** `aureat/telos-lang` at `71e77727f510fe1f693c084a833e2d5d5ea65745` (`docs(lang): close C3 migration audit gaps`)  
 **Predecessor implementation:** C3.P3 plus the corrective semantic/runtime-projection closure at `82c9dd0382ece4932de4a52e98fdd36452b122c8`  
 **Document purpose:** Define the complete semantic, syntax, compiler, runtime, metadata, tooling, migration, and verification requirements for C3.P4 before a patch-grade implementation plan is written.
 
@@ -23,7 +23,7 @@ The target model is no longer that bare `Tuple` is “really a runtime class” 
 
 Their canonical source declarations become ordinary-looking structural product declarations whose exceptional behavior is concentrated in `intrinsic`, not in special syntax:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 
 intrinsic data Record<**Fs: RecordFields> {
@@ -33,7 +33,7 @@ intrinsic data Record<**Fs: RecordFields> {
 
 The same typed product-shape expansion syntax is available to user-defined nominal `data` declarations:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 
 data MyRecord<**Fs: RecordFields> {
@@ -50,7 +50,7 @@ The difference is type-family application semantics, not grammar:
 
 The source-visible structural kinds are completed and made explicit:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data CompleteTypePack
@@ -91,7 +91,7 @@ with the more general invariant:
 
 Literal syntax converges on the ratified product/collection model:
 
-```phalcom
+```telos
 (...)                 // Tuple
 {...}                 // Record
 [...]                 // List
@@ -102,7 +102,7 @@ Map<K, V> {...}       // explicitly specialized Map
 
 Record type/value row expansion uses `**`:
 
-```phalcom
+```telos
 { name: String, **Fs }
 
 { name: "Altun", **record }
@@ -112,7 +112,7 @@ The old structural Record spelling `#{...}` is retired. The old anonymous Map sp
 
 The zero-arity aliases are source declarations, not independent runtime data families:
 
-```phalcom
+```telos
 intrinsic type Unit = Tuple<>
 intrinsic type EmptyRecord = Record<>
 ```
@@ -172,9 +172,9 @@ No source implementation should depend on the documentation renumbering; this is
 
 At the repository basis, the Universe exposes:
 
-`phalcom-core/core/universe/src/collections/tuple.ph`:
+`telos-core/core/universe/src/collections/tuple.telos`:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -192,15 +192,15 @@ impl Tuple {
 
 The runtime behavior surface is also declared in bare `impl Tuple`, and several methods/native primitives erase element types to `Dynamic`:
 
-```phalcom
+```telos
 internal native rawAt(_ index: Int) -> Dynamic
 internal native rawPositionals -> List<Dynamic>
 internal native rawLabeled -> Map<Symbol, Dynamic>
 ```
 
-`phalcom-core/core/universe/src/collections/record.ph` currently exposes:
+`telos-core/core/universe/src/collections/record.telos` currently exposes:
 
-```phalcom
+```telos
 intrinsic type data RecordRow
 intrinsic data Record<R: RecordRow>
 
@@ -212,9 +212,9 @@ impl Record {
 }
 ```
 
-`phalcom-core/core/universe/src/option/unit.ph` currently exposes an independent runtime intrinsic declaration:
+`telos-core/core/universe/src/option/unit.telos` currently exposes an independent runtime intrinsic declaration:
 
-```phalcom
+```telos
 intrinsic data Unit()
 
 impl Unit {
@@ -227,7 +227,7 @@ These declarations are adequate as source anchors for P3 but no longer match the
 
 ### 3.2 Current intrinsic facade AST split
 
-`phalcom-ast/src/ast.rs` currently distinguishes:
+`telos-ast/src/ast.rs` currently distinguishes:
 
 ```rust
 pub enum AlgebraicShapeSyntax {
@@ -237,17 +237,17 @@ pub enum AlgebraicShapeSyntax {
 }
 ```
 
-and `phalcom-ast/src/parser.rs::parse_data_inner` creates `IntrinsicFacade` whenever an `intrinsic data`/`intrinsic type data` declaration omits `(...)` or `{...}`.
+and `telos-ast/src/parser.rs::parse_data_inner` creates `IntrinsicFacade` whenever an `intrinsic data`/`intrinsic type data` declaration omits `(...)` or `{...}`.
 
 Consequently:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 ```
 
 is represented as an `IntrinsicFacade`, while:
 
-```phalcom
+```telos
 intrinsic data Unit()
 ```
 
@@ -257,7 +257,7 @@ The P4 model rejects that distinction for runtime intrinsic structural data. `in
 
 ### 3.3 Current binder-mode/kind coupling
 
-`phalcom-semantic/src/types/parameter.rs` already documents that `GenericParameterMode` is conceptually independent from kind, but publication validation currently hard-codes:
+`telos-semantic/src/types/parameter.rs` already documents that `GenericParameterMode` is conceptually independent from kind, but publication validation currently hard-codes:
 
 ```rust
 GenericParameterMode::PositionalPack => KindId::TYPE_PACK
@@ -265,7 +265,7 @@ GenericParameterMode::LabeledPack    => KindId::LABELED_TYPE_PACK
 GenericParameterMode::CompletePack   => KindId::COMPLETE_TYPE_PACK
 ```
 
-Likewise `phalcom-semantic/src/declarations.rs::source_parameter_kind` currently returns a kind directly from source expansion syntax before consulting an explicit kind annotation:
+Likewise `telos-semantic/src/declarations.rs::source_parameter_kind` currently returns a kind directly from source expansion syntax before consulting an explicit kind annotation:
 
 ```rust
 Some(ExpansionMode::Positional) => KindId::TYPE_PACK
@@ -275,7 +275,7 @@ Some(ExpansionMode::Complete)   => KindId::COMPLETE_TYPE_PACK
 
 This is the central blocker for:
 
-```phalcom
+```telos
 <**Fs: RecordFields>
 ```
 
@@ -283,11 +283,11 @@ because `**` is currently semantically hard-wired to `LabeledTypePack`.
 
 ### 3.4 Current Record application special case
 
-`phalcom-semantic/src/types/annotation.rs` currently recognizes `IntrinsicTypeApplication::Record` before ordinary generic application and expects exactly one `GenericArgumentSyntax::Single` whose semantic identity is a row parameter or an already formed Record.
+`telos-semantic/src/types/annotation.rs` currently recognizes `IntrinsicTypeApplication::Record` before ordinary generic application and expects exactly one `GenericArgumentSyntax::Single` whose semantic identity is a row parameter or an already formed Record.
 
 That preserves the critical invariant that row identity stays outside `TypeId`, but it does not support the ratified syntax:
 
-```phalcom
+```telos
 Record<**Fs>
 ```
 
@@ -309,7 +309,7 @@ The canonical and scoped paths are nevertheless duplicated in `types/annotation.
 
 ### 3.6 Current declaration binding
 
-`phalcom-semantic/src/declarations.rs` currently carries:
+`telos-semantic/src/declarations.rs` currently carries:
 
 ```rust
 DeclarationTypeBinding {
@@ -353,13 +353,13 @@ Set AST/checker/bytecode support exists (`Expr::SetLiteral`, `BeginSetLiteral`, 
 
 Parser tests still use forms such as:
 
-```phalcom
+```telos
 type UserRow<R> = #{ name: String, age: Int, | R }
 ```
 
 The AST already has `TypeAnnotationExpr::Record { fields, tail, ... }`, and the semantic row solver already preserves open tails. P4 changes only the source grammar and domain spelling:
 
-```phalcom
+```telos
 { name: String, age: Int, **Fs }
 ```
 
@@ -373,7 +373,7 @@ while retaining the existing canonical row/field representation underneath.
 
 The minimum canonical Universe endpoint is:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data CompleteTypePack
@@ -393,7 +393,7 @@ intrinsic type EmptyRecord = Record<>
 
 ### 4.2 Canonical structural syntax
 
-```phalcom
+```telos
 ()                                  // Unit / empty Tuple
 (1, "x")                            // Tuple value
 (Int, String)                       // Tuple type
@@ -572,7 +572,7 @@ associated surface:
 
 For ordinary user data:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 ```
 
@@ -645,13 +645,13 @@ TypeData::CompleteTypePack
 
 P4 makes the kind publicly nameable in source:
 
-```phalcom
+```telos
 CompleteTypePack
 ```
 
 and adds the canonical Universe anchor:
 
-```phalcom
+```telos
 intrinsic type data CompleteTypePack
 ```
 
@@ -661,7 +661,7 @@ The kind grammar and parser must accept it wherever kind annotations are legal.
 
 Current source:
 
-```phalcom
+```telos
 intrinsic type data TupleEntries
 ```
 
@@ -671,13 +671,13 @@ P4 must not retain two public declarations that appear to denote distinct `type 
 
 Canonical endpoint:
 
-```phalcom
+```telos
 intrinsic type Entries: CompleteTypePack
 ```
 
 `TupleEntries` may only survive as a transitional transparent alias if compatibility policy requires it:
 
-```phalcom
+```telos
 type TupleEntries = CompleteTypePack
 ```
 
@@ -730,7 +730,7 @@ This avoids a high-risk mechanical internal rename that would not improve semant
 
 ### 7.4 Intrinsic static domain registration
 
-`phalcom-semantic/src/declarations.rs::intrinsic_static_facade_kind` currently recognizes:
+`telos-semantic/src/declarations.rs::intrinsic_static_facade_kind` currently recognizes:
 
 ```text
 TypePack
@@ -790,7 +790,7 @@ The final two forms remain semantically different.
 
 ### 8.2 Replace one-to-one mode validation with compatibility validation
 
-`phalcom-semantic/src/types/parameter.rs` must stop using:
+`telos-semantic/src/types/parameter.rs` must stop using:
 
 ```text
 PositionalPack -> TYPE_PACK
@@ -817,7 +817,7 @@ Complete   + CompleteTypePack
 
 To preserve C2 ergonomics:
 
-```phalcom
+```telos
 <*Ts>
 ```
 
@@ -827,7 +827,7 @@ may continue to default to:
 TypePack
 ```
 
-```phalcom
+```telos
 <**Ls>
 ```
 
@@ -837,7 +837,7 @@ may continue to default to:
 LabeledTypePack
 ```
 
-```phalcom
+```telos
 <***Es>
 ```
 
@@ -849,7 +849,7 @@ CompleteTypePack
 
 but an explicit domain annotation overrides the default when the pair is compatible:
 
-```phalcom
+```telos
 <**Fs: RecordFields>
 ```
 
@@ -896,7 +896,7 @@ P4 must not fix only nominal generic declarations while leaving type-member/type
 
 The canonical intrinsic declarations:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 
 intrinsic data Record<**Fs: RecordFields> {
@@ -910,7 +910,7 @@ Therefore P4 must generalize product-shape declaration syntax itself.
 
 ### 9.2 Current AST limitation
 
-`phalcom-ast/src/ast.rs` currently models a product shape as:
+`telos-ast/src/ast.rs` currently models a product shape as:
 
 ```rust
 ProductShapeSyntax::Tuple {
@@ -934,13 +934,13 @@ annotation
 
 There is no representation for:
 
-```phalcom
+```telos
 ***Es
 ```
 
 inside a tuple-shaped data declaration or:
 
-```phalcom
+```telos
 **Fs
 ```
 
@@ -975,7 +975,7 @@ Do not desugar expansion into synthetic fixed fields during parsing; symbolic sh
 
 User source must be allowed to write:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 ```
 
@@ -983,7 +983,7 @@ and more generally product expansions whose placement is statically legal.
 
 At minimum:
 
-```phalcom
+```telos
 data Prefix<*Ts: TypePack>(
     Int,
     *Ts
@@ -994,7 +994,7 @@ is valid.
 
 A complete expansion is terminal with respect to later product components because it may introduce labeled entries:
 
-```phalcom
+```telos
 data Good<***Es: CompleteTypePack>(
     Int,
     ***Es
@@ -1003,7 +1003,7 @@ data Good<***Es: CompleteTypePack>(
 
 is valid, while:
 
-```phalcom
+```telos
 data Bad<***Es: CompleteTypePack>(
     ***Es,
     Int
@@ -1018,7 +1018,7 @@ Likewise labeled expansion belongs in the labeled suffix and must preserve label
 
 User source must be allowed to write:
 
-```phalcom
+```telos
 data MyRecord<**Fs: RecordFields> {
     **Fs
 }
@@ -1026,7 +1026,7 @@ data MyRecord<**Fs: RecordFields> {
 
 and:
 
-```phalcom
+```telos
 data Envelope<**Fs: RecordFields> {
     requestId: RequestId
     **Fs
@@ -1047,13 +1047,13 @@ P4 should route this through existing record-row/lacks machinery rather than inv
 
 For:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 ```
 
 the type:
 
-```phalcom
+```telos
 MyTuple<Int, String>
 ```
 
@@ -1061,7 +1061,7 @@ remains nominally `MyTuple<Int, String>`.
 
 It does **not** normalize to:
 
-```phalcom
+```telos
 (Int, String)
 ```
 
@@ -1069,7 +1069,7 @@ The expansion determines logical product components and constructor/pattern/layo
 
 Similarly:
 
-```phalcom
+```telos
 data MyRecord<**Fs: RecordFields> {
     **Fs
 }
@@ -1081,7 +1081,7 @@ remains a nominal `MyRecord` family.
 
 The intrinsic source forms:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 
 intrinsic data Record<**Fs: RecordFields> {
@@ -1106,7 +1106,7 @@ This is the intended semantic role of `intrinsic`.
 
 ### 9.8 Semantic product representation must support symbolic expanded components
 
-`phalcom-semantic/src/checker/algebraic_declaration.rs` currently enumerates a concrete `components_syntax` slice, assigns each item a `DataComponentId`, and constructs fixed constructor parameters/layout information.
+`telos-semantic/src/checker/algebraic_declaration.rs` currently enumerates a concrete `components_syntax` slice, assigns each item a `DataComponentId`, and constructs fixed constructor parameters/layout information.
 
 P4 must distinguish:
 
@@ -1121,7 +1121,7 @@ The implementation must not synthesize unstable source identities for components
 
 For:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 ```
 
@@ -1133,7 +1133,7 @@ the raw constructor/initializer shape is conceptually:
 
 For a concrete specialization:
 
-```phalcom
+```telos
 MyTuple<Int, String>
 ```
 
@@ -1149,7 +1149,7 @@ The P4 implementation must reuse the existing generic specialization environment
 
 ### 9.10 Runtime data lowering for user-defined expanded products
 
-`phalcom-core/src/modules/semantic_lowering.rs::DataDeclarationLoweringSpec` and related `DataComponentLoweringSpec` currently assume a fixed source component list.
+`telos-core/src/modules/semantic_lowering.rs::DataDeclarationLoweringSpec` and related `DataComponentLoweringSpec` currently assume a fixed source component list.
 
 P4 needs a specialization-aware representation for expanded product shape.
 
@@ -1202,7 +1202,7 @@ which is the desired model.
 
 Target:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 ```
 
@@ -1247,7 +1247,7 @@ TupleFromPacks { positionals, labeled }
 
 Canonical Tuple associated declarations should be source-visible:
 
-```phalcom
+```telos
 impl<***Es: CompleteTypePack> Tuple<***Es> {
     intrinsic type Entries: CompleteTypePack
     intrinsic type Positionals: TypePack
@@ -1318,7 +1318,7 @@ The family-specialized surface should use `Element` and exact associated project
 
 Representative target:
 
-```phalcom
+```telos
 impl<***Es: CompleteTypePack> Tuple<***Es> {
     size -> Int
 
@@ -1344,7 +1344,7 @@ Literal/static-index expressions may be further refined by the compiler through 
 
 Internal native primitives may retain lower-level representation types only when genuinely internal. Prefer source contracts such as:
 
-```phalcom
+```telos
 internal native rawAt(_ index: Int) -> Element
 ```
 
@@ -1388,13 +1388,13 @@ A VM may retain an internal singleton value for the empty tuple and shape descri
 
 Replace:
 
-```phalcom
+```telos
 intrinsic data Unit()
 ```
 
 with:
 
-```phalcom
+```telos
 intrinsic type Unit = Tuple<>
 ```
 
@@ -1420,7 +1420,7 @@ The current `IntrinsicRuntimeOwner::Unit` branch and tests that certify a preins
 
 Behavior such as:
 
-```phalcom
+```telos
 toString -> String { "()" }
 hash -> Int { 0 }
 ```
@@ -1444,7 +1444,7 @@ The public semantic result must remain one runtime Tuple class.
 
 Target:
 
-```phalcom
+```telos
 intrinsic data Record<**Fs: RecordFields> {
     **Fs
 }
@@ -1458,7 +1458,7 @@ RecordFields -> Type
 
 but the generic application uses labeled expansion syntax:
 
-```phalcom
+```telos
 Record<**Fs>
 ```
 
@@ -1499,7 +1499,7 @@ one Labeled expansion contribution whose expected semantic domain is RecordField
 
 so:
 
-```phalcom
+```telos
 Record<**Fs>
 ```
 
@@ -1515,7 +1515,7 @@ The operand must never be projected as `LabeledTypePack`.
 
 Record types:
 
-```phalcom
+```telos
 {}
 { name: String }
 { name: String, age: Int }
@@ -1524,7 +1524,7 @@ Record types:
 
 Record values:
 
-```phalcom
+```telos
 {}
 { name: "Altun" }
 { name: "Altun", age: 42 }
@@ -1537,7 +1537,7 @@ The source order of fields remains presentation/runtime insertion order where re
 
 For:
 
-```phalcom
+```telos
 { name: String, **Fs }
 ```
 
@@ -1545,7 +1545,7 @@ the result is a Record whose field domain is explicit field `name` extended by `
 
 For:
 
-```phalcom
+```telos
 { name: "Altun", **record }
 ```
 
@@ -1565,7 +1565,7 @@ rather than using Map-style overwrite semantics.
 
 Canonical source declarations should include:
 
-```phalcom
+```telos
 impl<**Fs: RecordFields> Record<**Fs> {
     intrinsic type Fields: RecordFields
     intrinsic type Value: Type
@@ -1606,7 +1606,7 @@ using the existing record-row map normalizer, including correct treatment of ope
 
 Representative target:
 
-```phalcom
+```telos
 impl<**Fs: RecordFields> Record<**Fs> {
     size -> Int
     labelAt(_ index: Int) -> Symbol
@@ -1638,7 +1638,7 @@ No empty/non-empty Record subclasses are introduced.
 
 ### 14.1 Canonical declaration
 
-```phalcom
+```telos
 intrinsic type EmptyRecord = Record<>
 ```
 
@@ -1731,13 +1731,13 @@ Existing Set expansion semantics (`*` positional expansion, where already suppor
 
 Record type parsing must migrate from:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
 to:
 
-```phalcom
+```telos
 { name: String, **Fs }
 ```
 
@@ -1749,7 +1749,7 @@ The old `| R` row-tail spelling should be retired from the canonical grammar.
 
 Both may use `**` in their own contexts:
 
-```phalcom
+```telos
 { name: "Altun", **record }
 
 Map { name: "Altun", **mapping }
@@ -1778,7 +1778,7 @@ P4's source-owned Universe principle requires every **publicly selectable compil
 
 At minimum, current public operations must be represented:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 impl TypePack {
     intrinsic type Map<F: Type -> Type>: TypePack
@@ -1845,7 +1845,7 @@ specialization environment = Es/Fs
 
 Source impls:
 
-```phalcom
+```telos
 impl<***Es: CompleteTypePack> Tuple<***Es> { ... }
 
 impl<**Fs: RecordFields> Record<**Fs> { ... }
@@ -1881,7 +1881,7 @@ Scoped lowering and canonical lowering may produce different intermediate repres
 
 The contract should also provide enough information for impl-target binder inference:
 
-```phalcom
+```telos
 impl<**Fs> Record<**Fs> { ... }
 ```
 
@@ -1961,7 +1961,7 @@ Do not introduce another registry. Extend the canonical Universe binding table o
 
 ## 20. Runtime-owner authority
 
-`phalcom-core/src/compiler/lib/data_decl.rs::compile_intrinsic_runtime_data` currently receives an `IntrinsicRuntimeFacadeLoweringSpec` containing the runtime-owner projection but then re-derives the VM class from source module/name.
+`telos-core/src/compiler/lib/data_decl.rs::compile_intrinsic_runtime_data` currently receives an `IntrinsicRuntimeFacadeLoweringSpec` containing the runtime-owner projection but then re-derives the VM class from source module/name.
 
 P4 must make the runtime-owner projection authoritative:
 
@@ -2044,7 +2044,7 @@ P4 must not expose per-shape hidden subclasses as language `.class` identity.
 
 Examples:
 
-```phalcom
+```telos
 Map {
     #alice: 10,
     #bob: 20,
@@ -2053,7 +2053,7 @@ Map {
 
 should infer the normal Map generic arguments according to existing inference/join rules.
 
-```phalcom
+```telos
 Map {}
 ```
 
@@ -2061,7 +2061,7 @@ with no expected type or explicit parameters should produce normal generic under
 
 ### 22.3 Record vs Map semantic distinction
 
-```phalcom
+```telos
 {
     alice: 10,
     bob: 20,
@@ -2070,7 +2070,7 @@ with no expected type or explicit parameters should produce normal generic under
 
 has exact structural Record type.
 
-```phalcom
+```telos
 Map {
     alice: 10,
     bob: 20,
@@ -2122,7 +2122,7 @@ The implementation plan must inventory and migrate:
 - stdlib/Universe source;
 - any parser error strings mentioning `RecordLBrace` or `#{`;
 - any source generators in tests;
-- any repository scripts with embedded `.ph` snippets.
+- any repository scripts with embedded `.telos` snippets.
 
 The migration must be mechanical where semantics are unchanged.
 
@@ -2147,7 +2147,7 @@ The implementation plan must inspect schema compatibility guarantees before choo
 
 P4 requires source forms such as:
 
-```phalcom
+```telos
 type Foo<***Es: CompleteTypePack> = Tuple<***Es>
 ```
 
@@ -2269,7 +2269,7 @@ P4 should provide explicit diagnostics for obsolete syntax.
 
 Old:
 
-```phalcom
+```telos
 #{ name: value }
 ```
 
@@ -2287,7 +2287,7 @@ Do not make this diagnostic depend on executing semantic Set logic if the parser
 
 Bare:
 
-```phalcom
+```telos
 { key: value }
 ```
 
@@ -2295,7 +2295,7 @@ is now Record.
 
 Where an expected `Map<...>` context makes the mismatch obvious, the diagnostic should suggest:
 
-```phalcom
+```telos
 Map { key: value }
 ```
 
@@ -2305,13 +2305,13 @@ The parser should not retain content-based anonymous Map classification for comp
 
 Old:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
 should receive a targeted migration diagnostic toward:
 
-```phalcom
+```telos
 { name: String, **Fs }
 ```
 
@@ -2321,13 +2321,13 @@ where feasible.
 
 Source uses of:
 
-```phalcom
+```telos
 R: RecordRow
 ```
 
 should migrate to:
 
-```phalcom
+```telos
 Fs: RecordFields
 ```
 
@@ -2350,35 +2350,35 @@ The following files/subsystems are known current change points from the P3 audit
 
 | Area | Current path | P4 concern |
 |---|---|---|
-| Algebraic AST | `phalcom-ast/src/ast.rs` | `IntrinsicFacade`; fixed-only `DataComponentSyntax`; Record/Map/Set literal comments/shapes |
-| Lexer | `phalcom-ast/src/lexer.rs`, `token.rs` | `#{` currently `RecordLBrace`; repurpose for Set |
-| Parser | `phalcom-ast/src/parser.rs` | bare braces currently Map classification; `#{}` Record parser; old Record type-tail grammar; data product expansion |
-| Parser tests | `phalcom-ast/tests/*` | syntax migration, kind syntax, product-expansion declarations |
-| Kinds | `phalcom-semantic/src/types/kind.rs`, `id.rs` | source name `RecordFields`; public `CompleteTypePack` |
-| Generic parameters | `phalcom-semantic/src/types/parameter.rs` | mode/kind compatibility instead of one-to-one mapping |
-| Declaration bootstrap | `phalcom-semantic/src/declarations.rs` | source facade mapping; Unit removal; RecordFields/CompleteTypePack; explicit replace/refresh |
-| Type annotations/application | `phalcom-semantic/src/types/annotation.rs` | `Record<**Fs>`; consolidated intrinsic application; kind syntax |
-| Type store | `phalcom-semantic/src/types/store.rs` | preserve existing pack/row identities; source-level equivalence tests |
-| Row/field solver | `phalcom-semantic/src/types/row.rs`, `row_solver.rs` | preserve internals; source rename only |
-| Algebraic declaration checker | `phalcom-semantic/src/checker/algebraic_declaration.rs` | symbolic product expansion; constructor/product templates |
-| Call/inference | `phalcom-semantic/src/checker/{call,inference,row_inference}.rs` | RecordFields labeled binder inference and application |
-| Type members | `phalcom-semantic/src/types/type_member.rs`, `projection.rs` | `CompleteTypePack` source surface; Record Fields/Value; public op/source bijection |
-| Associated surface | `phalcom-semantic/src/associated.rs`, checker associated paths | parameterized impl family publication |
-| Metadata | `phalcom-semantic/src/metadata/*`, `phalcom-type-meta/src/*` | mode/kind independence, CompleteTypePack source round-trip, RecordFields presentation |
-| Incremental DB | `phalcom-semantic/src/db/fingerprint.rs` and incremental tests | new binding/product-shape/alias facts |
-| Native import | `phalcom-semantic/src/types/native.rs` | runtime-class projection remains separate from type family |
-| Universe Tuple | `phalcom-core/core/universe/src/collections/tuple.ph` | final source declaration and typed API |
-| Universe Record | `phalcom-core/core/universe/src/collections/record.ph` | `RecordFields`, final declaration, typed API |
-| Unit source | `phalcom-core/core/universe/src/option/unit.ph` | replace runtime data with intrinsic alias |
-| Core surface IDs | `phalcom-semantic`/`phalcom-core` Universe key tables | Unit/RecordFields/CompleteTypePack canonical identities |
-| Semantic lowering | `phalcom-core/src/modules/semantic_lowering.rs` | runtime owner direct lowering; expanded data shape specs |
-| Data compiler | `phalcom-core/src/compiler/lib/data_decl.rs` | intrinsic runtime projection; user expanded products |
-| Product compiler | `phalcom-core/src/compiler/lib/product_opt.rs`, product layout modules | Record syntax migration; expanded product representation |
-| Expression compiler | `phalcom-core/src/compiler/lib/expr.rs` | Map explicit construction; Set syntax; Record bare braces |
-| Record literal runtime | `phalcom-core/src/heap/record_literal_builder.rs` | empty Record and spread behavior |
-| VM data/runtime class | `phalcom-core/src/vm/*`, class/bootstrap tables | Unit runtime class removal/aliasing; one Tuple/Record class |
-| LSP | `phalcom-lsp/src/*` | token rename, definitions, hovers, semantic tokens |
-| Source index | `phalcom-semantic/src/source_index/*` | syntax traversal, intrinsic declaration/member anchors |
+| Algebraic AST | `telos-ast/src/ast.rs` | `IntrinsicFacade`; fixed-only `DataComponentSyntax`; Record/Map/Set literal comments/shapes |
+| Lexer | `telos-ast/src/lexer.rs`, `token.rs` | `#{` currently `RecordLBrace`; repurpose for Set |
+| Parser | `telos-ast/src/parser.rs` | bare braces currently Map classification; `#{}` Record parser; old Record type-tail grammar; data product expansion |
+| Parser tests | `telos-ast/tests/*` | syntax migration, kind syntax, product-expansion declarations |
+| Kinds | `telos-semantic/src/types/kind.rs`, `id.rs` | source name `RecordFields`; public `CompleteTypePack` |
+| Generic parameters | `telos-semantic/src/types/parameter.rs` | mode/kind compatibility instead of one-to-one mapping |
+| Declaration bootstrap | `telos-semantic/src/declarations.rs` | source facade mapping; Unit removal; RecordFields/CompleteTypePack; explicit replace/refresh |
+| Type annotations/application | `telos-semantic/src/types/annotation.rs` | `Record<**Fs>`; consolidated intrinsic application; kind syntax |
+| Type store | `telos-semantic/src/types/store.rs` | preserve existing pack/row identities; source-level equivalence tests |
+| Row/field solver | `telos-semantic/src/types/row.rs`, `row_solver.rs` | preserve internals; source rename only |
+| Algebraic declaration checker | `telos-semantic/src/checker/algebraic_declaration.rs` | symbolic product expansion; constructor/product templates |
+| Call/inference | `telos-semantic/src/checker/{call,inference,row_inference}.rs` | RecordFields labeled binder inference and application |
+| Type members | `telos-semantic/src/types/type_member.rs`, `projection.rs` | `CompleteTypePack` source surface; Record Fields/Value; public op/source bijection |
+| Associated surface | `telos-semantic/src/associated.rs`, checker associated paths | parameterized impl family publication |
+| Metadata | `telos-semantic/src/metadata/*`, `telos-type-meta/src/*` | mode/kind independence, CompleteTypePack source round-trip, RecordFields presentation |
+| Incremental DB | `telos-semantic/src/db/fingerprint.rs` and incremental tests | new binding/product-shape/alias facts |
+| Native import | `telos-semantic/src/types/native.rs` | runtime-class projection remains separate from type family |
+| Universe Tuple | `telos-core/core/universe/src/collections/tuple.telos` | final source declaration and typed API |
+| Universe Record | `telos-core/core/universe/src/collections/record.telos` | `RecordFields`, final declaration, typed API |
+| Unit source | `telos-core/core/universe/src/option/unit.telos` | replace runtime data with intrinsic alias |
+| Core surface IDs | `telos-semantic`/`telos-core` Universe key tables | Unit/RecordFields/CompleteTypePack canonical identities |
+| Semantic lowering | `telos-core/src/modules/semantic_lowering.rs` | runtime owner direct lowering; expanded data shape specs |
+| Data compiler | `telos-core/src/compiler/lib/data_decl.rs` | intrinsic runtime projection; user expanded products |
+| Product compiler | `telos-core/src/compiler/lib/product_opt.rs`, product layout modules | Record syntax migration; expanded product representation |
+| Expression compiler | `telos-core/src/compiler/lib/expr.rs` | Map explicit construction; Set syntax; Record bare braces |
+| Record literal runtime | `telos-core/src/heap/record_literal_builder.rs` | empty Record and spread behavior |
+| VM data/runtime class | `telos-core/src/vm/*`, class/bootstrap tables | Unit runtime class removal/aliasing; one Tuple/Record class |
+| LSP | `telos-lsp/src/*` | token rename, definitions, hovers, semantic tokens |
+| Source index | `telos-semantic/src/source_index/*` | syntax traversal, intrinsic declaration/member anchors |
 | Specs | `docs/specs/{type-level-domains,structural-products,type-members,universe}.md`, collection specs | normative migration |
 | C3 lifecycle docs | `docs/implementation/LANG007/LANG007.C3/*` | P4 numbering normalization and checkpoint update |
 
@@ -2396,7 +2396,7 @@ Add or migrate tests for:
 
 #### Intrinsic declarations
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 
 intrinsic data Record<**Fs: RecordFields> {
@@ -2413,7 +2413,7 @@ Assertions:
 
 #### User-defined product expansions
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 
 data Prefix<*Ts: TypePack>(Int, *Ts)
@@ -2430,7 +2430,7 @@ data Envelope<**Fs: RecordFields> {
 
 Negative parser/semantic tests:
 
-```phalcom
+```telos
 data Bad<***Es: CompleteTypePack>(***Es, Int)
 ```
 
@@ -2438,7 +2438,7 @@ and incompatible expansion-kind combinations.
 
 #### Literal syntax
 
-```phalcom
+```telos
 {}
 { name: 1 }
 { name: 1, **rest }
@@ -2456,7 +2456,7 @@ Ensure `{...}` never becomes `MapLiteral` by content inspection.
 
 #### Record type syntax
 
-```phalcom
+```telos
 {}
 { name: String }
 { name: String, **Fs }
@@ -2519,7 +2519,7 @@ Record<> == EmptyRecord == {}
 
 Open/symbolic:
 
-```phalcom
+```telos
 Record<**Fs>
 ```
 
@@ -2597,7 +2597,7 @@ Negative fixtures should prove no accidental widening to `Dynamic`.
 
 For user-defined data:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 ```
 
@@ -2611,7 +2611,7 @@ verify:
 
 For:
 
-```phalcom
+```telos
 data MyRecord<**Fs: RecordFields> {
     **Fs
 }
@@ -2665,7 +2665,7 @@ Each migration category should have at least one parser fixture demonstrating th
 
 Round-trip:
 
-```phalcom
+```telos
 <***Es: CompleteTypePack>
 <**Ls: LabeledTypePack>
 <**Fs: RecordFields>
@@ -2987,7 +2987,7 @@ P4 should not close until all rows below are proven.
 
 ## 34. Final architectural statement
 
-C3.P4 should leave Phalcom with the following coherent model:
+C3.P4 should leave Telos with the following coherent model:
 
 ```text
 Source declaration

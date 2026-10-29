@@ -16,7 +16,7 @@ deferred_reason: null
 
 > **Scope:** Remaining semantic-authority defects identified during the formal epistemic foundation review.
 >
-> **Target repository:** `aureat/phalcom-lang`
+> **Target repository:** `aureat/telos-lang`
 >
 > **Verified implementation baseline:** GitHub `main` re-reviewed through commit `9b5873025b47dc7addb826f165530391fa93e171` (`Merge PR #4: fix semantic dispatch and test oracle corrections`, 2026-08-25). The canonical semantic target reported at that revision is 362 passed, 0 failed, 10 intentionally ignored; this document still requires every new regression to be observed RED before its fix.
 >
@@ -26,7 +26,7 @@ deferred_reason: null
 
 # 1. Goal
 
-This specification repairs the remaining defects in Phalcom's Part 1 formal semantic epistemic foundation without redesigning the type system or replacing the existing checker architecture. The objective is to make the current implementation faithfully preserve the semantic dimensions already defined by the Part 1 foundation, its Corrections and Amendments, and the implementation-level semantic analyzer specification set.
+This specification repairs the remaining defects in Telos's Part 1 formal semantic epistemic foundation without redesigning the type system or replacing the existing checker architecture. The objective is to make the current implementation faithfully preserve the semantic dimensions already defined by the Part 1 foundation, its Corrections and Amendments, and the implementation-level semantic analyzer specification set.
 
 The repaired analyzer must preserve, end-to-end, the distinction between:
 
@@ -47,8 +47,8 @@ The implementation must remain fail-closed. When the analyzer cannot establish a
 
 The following documents define the behavior implemented here, in precedence order:
 
-1. `phalcom_semantic_correctness_part1_corrections_and_amendments.md`;
-2. `phalcom_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`;
+1. `telos_semantic_correctness_part1_corrections_and_amendments.md`;
+2. `telos_semantic_correctness_single_world_takeover_part1_formal_epistemic_foundation_spec.md`;
 3. the implementation-level semantic analyzer specification set:
    - `01-semantic-analysis-model.md`;
    - `02-type-knowledge-and-evidence.md`;
@@ -70,7 +70,7 @@ The fresh re-review of current `main` confirms that the core defects covered by 
 
 ## 3.1 Expression status is still reconstructed from causal invalidity
 
-**File:** `phalcom-semantic/src/checker/expression.rs`
+**File:** `telos-semantic/src/checker/expression.rs`
 
 **Anchor:** `analyze_expression`
 
@@ -90,7 +90,7 @@ let status = if let Some(cause_id) = owned_cause {
 
 This still equates non-clean causal invalidity with suppression.
 
-**File:** `phalcom-semantic/src/checker/typed_expr.rs`
+**File:** `telos-semantic/src/checker/typed_expr.rs`
 
 **Anchor:** `TypedExpression`
 
@@ -98,7 +98,7 @@ This still equates non-clean causal invalidity with suppression.
 
 ## 3.2 Relation enforcement still erases terminal outcomes
 
-**File:** `phalcom-semantic/src/checker/context.rs`
+**File:** `telos-semantic/src/checker/context.rs`
 
 **Anchors:**
 
@@ -110,7 +110,7 @@ Each helper treats only `Assignability::Refuted` as non-success and returns `tru
 
 ## 3.3 Binding reconciliation still destroys terminal relation meaning
 
-**File:** `phalcom-semantic/src/checker/binding.rs`
+**File:** `telos-semantic/src/checker/binding.rs`
 
 **Anchor:** `reconcile_binding_contract`
 
@@ -127,7 +127,7 @@ These are not semantically equivalent states.
 
 ## 3.4 Normal return summarization still converts non-concrete results to generic Unknown
 
-**File:** `phalcom-semantic/src/checker/analysis.rs`
+**File:** `telos-semantic/src/checker/analysis.rs`
 
 **Anchor:** `normal_return_summary`
 
@@ -135,7 +135,7 @@ Current logic joins full `TypeKnowledge`, then replaces every joined result with
 
 ## 3.5 Assignment contextual typing still falls back to current flow knowledge
 
-**File:** `phalcom-semantic/src/checker/expression.rs`
+**File:** `telos-semantic/src/checker/expression.rs`
 
 **Anchor:** `Expr::Assignment`
 
@@ -143,7 +143,7 @@ After checking the persistent contract, the expected-RHS computation falls back 
 
 ## 3.6 Same-binding contract disagreement still erases the contract at a flow join
 
-**File:** `phalcom-semantic/src/checker/flow/state.rs`
+**File:** `telos-semantic/src/checker/flow/state.rs`
 
 **Anchor:** `FlowState::join_impl`
 
@@ -161,7 +161,7 @@ It later marks consistency blocked, but the persistent contract itself has alrea
 
 ## 3.7 Loop widening still does not reconcile widened current knowledge against the contract
 
-**File:** `phalcom-semantic/src/checker/flow/state.rs`
+**File:** `telos-semantic/src/checker/flow/state.rs`
 
 **Anchor:** `FlowState::widen_loop_state`
 
@@ -169,7 +169,7 @@ The widening path joins `current`, `denotation`, and causal invalidity. It only 
 
 ## 3.8 Generic lower/upper reconciliation still reports the wrong upper bound
 
-**File:** `phalcom-semantic/src/checker/inference.rs`
+**File:** `telos-semantic/src/checker/inference.rs`
 
 **Anchor:** `InferenceSession::solve`
 
@@ -187,7 +187,7 @@ If `uppers[1]` or later is the actual failed bound, the published conflict is fa
 
 ## 3.9 Generic kind lookup still silently defaults missing solver metadata to `Type`
 
-**File:** `phalcom-semantic/src/checker/inference.rs`
+**File:** `telos-semantic/src/checker/inference.rs`
 
 **Anchors:**
 
@@ -198,7 +198,7 @@ Both use `unwrap_or(KindId::TYPE)` when the solver cannot find variable metadata
 
 ## 3.10 Call analysis still has no terminal analysis status
 
-**File:** `phalcom-semantic/src/checker/call.rs`
+**File:** `telos-semantic/src/checker/call.rs`
 
 **Anchor:** `CallCheckResult`
 
@@ -206,7 +206,7 @@ The result carries knowledge, causal invalidity, explanation parents, and callab
 
 ## 3.11 Exact return promotion still flattens return provenance
 
-**File:** `phalcom-semantic/src/checker/call.rs`
+**File:** `telos-semantic/src/checker/call.rs`
 
 **Anchor:** `promote_exact_return`
 
@@ -222,18 +222,18 @@ regardless of whether the return fact originates from constructor semantics, tru
 
 **Files:**
 
-- `phalcom-semantic/src/checker/body.rs` — `analyze_callable_body`;
-- `phalcom-semantic/src/checker/context.rs` — `bind_callable_parameter_with_causal`.
+- `telos-semantic/src/checker/body.rs` — `analyze_callable_body`;
+- `telos-semantic/src/checker/context.rs` — `bind_callable_parameter_with_causal`.
 
 The body passes `sig.parameters[*].ty` directly into binding creation. Because signature parameter type knowledge can still retain `DeveloperAnnotation` origin, body-entry current knowledge can remain developer-origin evidence instead of being reclassified as a callable-contract assumption.
 
 ## 3.13 Callable return contract remains represented as `Option<TypeKnowledge>`
 
-**File:** `phalcom-semantic/src/checker/context.rs`
+**File:** `telos-semantic/src/checker/context.rs`
 
 **Anchor:** `CheckingContext::expected_return`
 
-**File:** `phalcom-semantic/src/checker/body.rs`
+**File:** `telos-semantic/src/checker/body.rs`
 
 **Anchor:** body-entry initialization of `expected_return`.
 
@@ -243,15 +243,15 @@ The return contract is context/contract state, but the context stores it as `Typ
 
 **Files:**
 
-- `phalcom-semantic/src/checker/analysis.rs` — `BindingState::declared` and `BindingState::contract`;
-- `phalcom-semantic/src/checker/context.rs` — `LocalBindingInfo::declared`;
-- `phalcom-semantic/src/checker/flow/state.rs` — compatibility `declare*` APIs and `get_declared_type`.
+- `telos-semantic/src/checker/analysis.rs` — `BindingState::declared` and `BindingState::contract`;
+- `telos-semantic/src/checker/context.rs` — `LocalBindingInfo::declared`;
+- `telos-semantic/src/checker/flow/state.rs` — compatibility `declare*` APIs and `get_declared_type`.
 
 The same persistent type can be represented independently in multiple places. Today most writes derive the mirror from the contract, but the architecture still permits divergence and keeps a legacy semantic read path alive.
 
 ## 3.15 `TypeEvidence` remains unrestricted public construction surface
 
-**File:** `phalcom-semantic/src/types/evidence.rs`
+**File:** `telos-semantic/src/types/evidence.rs`
 
 **Anchor:** `TypeEvidence`
 
@@ -259,7 +259,7 @@ All fields remain `pub`, and production code such as pattern decomposition direc
 
 ## 3.16 Unknown/Dynamic reason join remains input-order-sensitive
 
-**File:** `phalcom-semantic/src/types/evidence.rs`
+**File:** `telos-semantic/src/types/evidence.rs`
 
 **Anchor:** `join_type_knowledge`
 
@@ -269,14 +269,14 @@ The function returns the first encountered `UnknownReason` or `DynamicReason`. T
 
 **Files:**
 
-- `phalcom-semantic/src/checker/analysis.rs` — `FlowStateSummary`;
-- `phalcom-semantic/src/db/fingerprint.rs` — `hash_flow_summary`.
+- `telos-semantic/src/checker/analysis.rs` — `FlowStateSummary`;
+- `telos-semantic/src/db/fingerprint.rs` — `hash_flow_summary`.
 
 The summary stores only `BindingId -> TypeId` plus `fact_count`. It cannot distinguish `Established(Int)` from `Assumed(Int)`, or other semantic binding-state differences, if that summary is relied upon as a semantic dependency/product boundary.
 
 ## 3.18 Diagnostic product hashing still includes raw diagnostic cause allocator identity
 
-**File:** `phalcom-semantic/src/db/fingerprint.rs`
+**File:** `telos-semantic/src/db/fingerprint.rs`
 
 **Anchor:** `hash_semantic_diagnostic`
 
@@ -289,10 +289,10 @@ The fingerprint hashes `diagnostic.root_cause` directly even though analysis-sta
 
 **Files:**
 
-- `phalcom-semantic/src/types/relation.rs`;
-- `phalcom-semantic/src/types/outcome.rs`;
-- `phalcom-semantic/src/checker/context.rs`;
-- `phalcom-semantic/src/checker/body.rs`.
+- `telos-semantic/src/types/relation.rs`;
+- `telos-semantic/src/types/outcome.rs`;
+- `telos-semantic/src/checker/context.rs`;
+- `telos-semantic/src/checker/body.rs`.
 
 The type-relation layer already exposes bounded APIs using `QueryBudget` and `CancellationToken`:
 
@@ -310,7 +310,7 @@ Consequently a relation performed inside return checking, argument checking, exp
 
 ## 3.20 The bounded relation engine itself collapses nested terminal outcomes
 
-**File:** `phalcom-semantic/src/types/relation.rs`
+**File:** `telos-semantic/src/types/relation.rs`
 
 This is an additional gap discovered while verifying §3.19. Recursive subtype cases currently contain patterns equivalent to:
 
@@ -330,7 +330,7 @@ Threading the budget/cancellation into `CheckingContext` without fixing this rec
 
 ## 3.21 `Assignability::DynamicBoundary` is already a lossy compatibility projection
 
-**File:** `phalcom-semantic/src/types/relation.rs`
+**File:** `telos-semantic/src/types/relation.rs`
 
 The canonical bounded carrier is richer:
 
@@ -354,9 +354,9 @@ The existing `Assignability::is_assignable()` helper is also suspect because it 
 
 **Files:**
 
-- `phalcom-semantic/src/checker/flow/state.rs`;
-- `phalcom-semantic/src/checker/expression.rs`;
-- `phalcom-semantic/src/checker/statement.rs`.
+- `telos-semantic/src/checker/flow/state.rs`;
+- `telos-semantic/src/checker/expression.rs`;
+- `telos-semantic/src/checker/statement.rs`.
 
 `FlowState::join_with_hierarchy` currently returns `FlowState`, not `Result`. Current production callers include three expression/control-flow joins in `checker/expression.rs` and the `Statement::For` join in `checker/statement.rs`.
 
@@ -366,8 +366,8 @@ Therefore changing only the flow API to `Result<FlowState, FlowJoinFailure>` is 
 
 **Files:**
 
-- `phalcom-semantic/src/checker/expression.rs`;
-- `phalcom-semantic/src/checker/context.rs`.
+- `telos-semantic/src/checker/expression.rs`;
+- `telos-semantic/src/checker/context.rs`.
 
 `CheckingContext::mark_suppressed` is currently called only by `analyze_expression`, and there it is called when the current expression owns a diagnostic. `analyze_expression` then separately reconstructs `Suppressed` whenever `typed.causal_invalidity.suppression_cause()` is non-empty.
 
@@ -377,7 +377,7 @@ The repair must add an explicit **required-premise propagation rule** at operati
 
 ## 3.24 Raw diagnostic cause identity affects the module diagnostics product, not callable-body fingerprints
 
-**File:** `phalcom-semantic/src/db/fingerprint.rs`
+**File:** `telos-semantic/src/db/fingerprint.rs`
 
 `hash_semantic_diagnostic` hashes `diagnostic.root_cause`, and `module_diagnostics_product_fingerprint` hashes every diagnostic through that helper. `callable_body_product_fingerprint`, by contrast, does not hash `analysis.diagnostics`.
 
@@ -391,9 +391,9 @@ The shared diagnostic hashing helper is also used by some query-input fingerprin
 
 - `../../../__unstructured__/spec/semantic-analyzer/02-type-knowledge-and-evidence.md`;
 - `../../../__unstructured__/spec/semantic-analyzer/08-callable-analysis-and-publication.md`;
-- `phalcom-semantic/tests/semantic/capabilities/authority.rs`;
-- `phalcom-semantic/src/checker/call.rs`;
-- `phalcom-semantic/src/dispatch.rs`.
+- `telos-semantic/tests/semantic/capabilities/authority.rs`;
+- `telos-semantic/src/checker/call.rs`;
+- `telos-semantic/src/dispatch.rs`.
 
 The normative implementation-level semantic specification requires exact `@constructor` results to use `EvidenceOrigin::ConstructorSemantics`. Existing authority tests currently use a helper that asserts `EvidenceOrigin::CallableSignature` for every method call, including `CellNum.new()`, and several constructor-derived binding assertions repeat that expectation.
 
@@ -403,7 +403,7 @@ This is a test-oracle conflict, not evidence that the normative rule should be w
 
 ## 3.26 `checker/policy.rs` duplicates the boolean-laundering defect
 
-**File:** `phalcom-semantic/src/checker/policy.rs`
+**File:** `telos-semantic/src/checker/policy.rs`
 
 `handle_relation_outcome(...) -> bool` returns false only for `Refuted` and true for every other `RelationOutcome`. `enforce_assignability(...) -> bool` repeats the same policy after calling the unbounded compatibility relation API.
 
@@ -485,7 +485,7 @@ Compatibility wrappers may remain for external callers, but checker core must no
 
 Modify:
 
-`phalcom-semantic/src/checker/typed_expr.rs`
+`telos-semantic/src/checker/typed_expr.rs`
 
 Target conceptual representation:
 
@@ -527,7 +527,7 @@ Do **not** derive status from causal invalidity in this conversion.
 
 Modify:
 
-`phalcom-semantic/src/checker/expression.rs`
+`telos-semantic/src/checker/expression.rs`
 
 `analyze_expression` should determine only ownership-local changes after `analyze_expression_inner` returns.
 
@@ -559,7 +559,7 @@ Suppression must be assigned only at the semantic operation that actually loses 
 
 Modify:
 
-`phalcom-semantic/src/checker/call.rs`
+`telos-semantic/src/checker/call.rs`
 
 Target:
 
@@ -596,7 +596,7 @@ Do not encode cancellation or budget exhaustion solely as `UnknownReason::Infere
 
 Modify:
 
-`phalcom-semantic/src/types/relation.rs`
+`telos-semantic/src/types/relation.rs`
 
 Before wiring bounded outcomes into the checker, audit every recursive `check_subtype_impl` composition that currently tests only `is_proven()`.
 
@@ -660,8 +660,8 @@ pub struct RelationApplication {
 
 Modify:
 
-- `phalcom-semantic/src/checker/body.rs`;
-- `phalcom-semantic/src/checker/context.rs`.
+- `telos-semantic/src/checker/body.rs`;
+- `telos-semantic/src/checker/context.rs`.
 
 Current body analysis owns `QueryBudget` and receives `&CancellationToken`, but the context is constructed without them. Production checking must stop calling unbounded relation wrappers.
 
@@ -757,7 +757,7 @@ Also change/audit `Assignability::is_assignable()`: only actual proof may return
 
 Modify or delete:
 
-`phalcom-semantic/src/checker/policy.rs`
+`telos-semantic/src/checker/policy.rs`
 
 The current `handle_relation_outcome(...) -> bool` and `enforce_assignability(...) -> bool` duplicate the same “anything except Refuted succeeds” defect.
 
@@ -808,7 +808,7 @@ The injection seam is for exhaustive policy testing; production source analysis 
 
 Modify:
 
-`phalcom-semantic/src/checker/binding.rs`
+`telos-semantic/src/checker/binding.rs`
 
 Binding reconciliation must consume the same structured bounded relation semantics as expression/call checking. It must not call an unbounded compatibility wrapper and then relabel terminal outcomes.
 
@@ -870,7 +870,7 @@ The expression/statement transfer that installs a binding state must also propag
 
 Modify:
 
-`phalcom-semantic/src/checker/analysis.rs`
+`telos-semantic/src/checker/analysis.rs`
 
 Replace `normal_return_summary` with a direct semantic join:
 
@@ -909,7 +909,7 @@ If multiple unknown/dynamic reasons require deterministic aggregation, solve tha
 
 Modify:
 
-`phalcom-semantic/src/checker/expression.rs`
+`telos-semantic/src/checker/expression.rs`
 
 In `Expr::Assignment`, the RHS expected context must be derived **only** from the persistent binding contract.
 
@@ -946,7 +946,7 @@ Regression must use a context-sensitive RHS; a plain literal will not expose thi
 
 Modify:
 
-`phalcom-semantic/src/checker/flow/state.rs`
+`telos-semantic/src/checker/flow/state.rs`
 
 Do not represent divergent contracts as `None`.
 
@@ -973,7 +973,7 @@ A same-identity contract disagreement is not a user-level flow union. `None` mea
 
 Modify:
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 Add one operation equivalent to:
 
@@ -1087,7 +1087,7 @@ Direct `FlowState` tests are necessary but insufficient. Add at least:
 
 Modify:
 
-`phalcom-semantic/src/checker/inference.rs`
+`telos-semantic/src/checker/inference.rs`
 
 In the lower-bound candidate reconciliation loop, retain the exact failing upper:
 
@@ -1162,7 +1162,7 @@ For this bugfix series, terminal call-result propagation is required; direct sol
 
 Modify:
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 `bind_callable_parameter_with_causal` should not reuse incoming known evidence unchanged.
 
@@ -1192,7 +1192,7 @@ The function should conceptually take a **parameter contract**, not arbitrary cu
 
 Modify:
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 Preferred representation:
 
@@ -1282,7 +1282,7 @@ Constructor bodies and class-side constructor signatures require explicit covera
 
 Modify:
 
-`phalcom-semantic/src/types/evidence.rs`
+`telos-semantic/src/types/evidence.rs`
 
 Goal: ordinary semantic code should not be able to construct arbitrary `TypeEvidence { status: Established, ... }` without going through trusted constructors.
 
@@ -1347,7 +1347,7 @@ This cleanup should happen only after flow/contract tests are green.
 
 Modify:
 
-`phalcom-semantic/src/checker/analysis.rs`
+`telos-semantic/src/checker/analysis.rs`
 
 Remove `declared` as an independent semantic field.
 
@@ -1367,7 +1367,7 @@ This guarantees one source of truth.
 
 Modify:
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 Lexical scope should retain only lookup identity and metadata that cannot be obtained from the flow binding state.
 
@@ -1401,7 +1401,7 @@ Prefer `BindingSeed`/`BindingContract` as the construction path.
 
 Modify:
 
-`phalcom-semantic/src/types/evidence.rs`
+`telos-semantic/src/types/evidence.rs`
 
 The join's semantic class is already conservative, but reason selection should not depend on incoming vector order.
 
@@ -1438,7 +1438,7 @@ This is P2 compared with status/flow defects. Do not block the core repair if th
 
 Modify:
 
-`phalcom-semantic/src/checker/analysis.rs`
+`telos-semantic/src/checker/analysis.rs`
 
 Do not make the summary a full clone of `BindingState`; it is a compact semantic boundary.
 
@@ -1480,7 +1480,7 @@ Update the flow-state summarizer and every construction/read site.
 
 Modify:
 
-`phalcom-semantic/src/db/fingerprint.rs`
+`telos-semantic/src/db/fingerprint.rs`
 
 `hash_flow_summary` should hash full summary semantics using existing helpers:
 
@@ -1499,7 +1499,7 @@ Do not hash incidental binding version counters unless version itself is an exte
 
 Modify:
 
-`phalcom-semantic/src/db/fingerprint.rs`
+`telos-semantic/src/db/fingerprint.rs`
 
 The verified defect is specifically observable through:
 
@@ -1566,7 +1566,7 @@ The tests below are part of the implementation, not optional validation after th
 The current repository organizes semantic integration tests under:
 
 ```text
-phalcom-semantic/tests/semantic/
+telos-semantic/tests/semantic/
     foundations/
     capabilities/
     advanced/
@@ -1582,21 +1582,21 @@ Prefer extending focused existing files rather than creating one new file per de
 
 **Production files:**
 
-- `phalcom-semantic/src/checker/typed_expr.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/typed_expr.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/context.rs`
 
 **Test files:**
 
-- extend `phalcom-semantic/tests/semantic/capabilities/authority.rs`;
-- extend `phalcom-semantic/tests/semantic/foundations/causal.rs`;
+- extend `telos-semantic/tests/semantic/capabilities/authority.rs`;
+- extend `telos-semantic/tests/semantic/foundations/causal.rs`;
 - optionally `foundations/expression_analysis.rs` for pure product behavior.
 
 ## RED 1A — invalid binding remains analyzable downstream
 
 Use the existing canonical source fixture or extend it:
 
-```phalcom
+```telos
 class CellNum {
   @constructor
   new() {}
@@ -1649,7 +1649,7 @@ Preferred source-level fixture: create a generic call whose return depends on a 
 
 Conceptual shape:
 
-```phalcom
+```telos
 class Allowed {
   allowedOnly() -> Int { 1 }
 }
@@ -1816,11 +1816,11 @@ Use the structured injection seam or a low-budget source fixture to make an argu
 ## Static gate
 
 ```bash
-rg 'handle_relation_outcome|enforce_assignability|enforce_knowledge_against_type' phalcom-semantic/src/checker
-rg '->\s*bool' phalcom-semantic/src/checker/policy.rs phalcom-semantic/src/checker/context.rs
-rg 'is_assignable\(' phalcom-semantic/src
-rg 'RelationOutcome::DynamicBoundary\(_\)\s*=>\s*Assignability::DynamicBoundary' phalcom-semantic/src/types/relation.rs
-rg '!.*is_proven\(\)' phalcom-semantic/src/types/relation.rs
+rg 'handle_relation_outcome|enforce_assignability|enforce_knowledge_against_type' telos-semantic/src/checker
+rg '->\s*bool' telos-semantic/src/checker/policy.rs telos-semantic/src/checker/context.rs
+rg 'is_assignable\(' telos-semantic/src
+rg 'RelationOutcome::DynamicBoundary\(_\)\s*=>\s*Assignability::DynamicBoundary' telos-semantic/src/types/relation.rs
+rg '!.*is_proven\(\)' telos-semantic/src/types/relation.rs
 ```
 
 Every surviving hit must be classified. In particular, recursive `!is_proven()` checks are acceptable only if their match logic explicitly distinguishes real refutation from terminal outcomes rather than converting both to the same result.
@@ -1892,7 +1892,7 @@ Do not merely assert the final assignment type if the language's current unannot
 
 Guard the positive case:
 
-```phalcom
+```telos
 let xs: List<Int> = []
 ...
 xs = []
@@ -1987,8 +1987,8 @@ Also test invariant mismatch in widening returns `FlowJoinFailure` rather than s
 ## Static gate
 
 ```bash
-rg 'join_with_hierarchy\(' phalcom-semantic/src/checker
-rg 'widen_loop_state' phalcom-semantic/src phalcom-lsp/src
+rg 'join_with_hierarchy\(' telos-semantic/src/checker
+rg 'widen_loop_state' telos-semantic/src telos-lsp/src
 ```
 
 Every semantic caller must explicitly handle `Result`; no `.unwrap()`, `.unwrap_or_default()`, first-branch fallback, or `contract=None` recovery is permitted.
@@ -2035,7 +2035,7 @@ Retain the actual failed upper. Remove `unwrap_or(KindId::TYPE)` from solver int
 ## Static gate
 
 ```bash
-rg 'unwrap_or\(KindId::TYPE\)' phalcom-semantic/src/checker/inference.rs
+rg 'unwrap_or\(KindId::TYPE\)' telos-semantic/src/checker/inference.rs
 ```
 
 Expected: zero solver-internal fallback hits.
@@ -2062,7 +2062,7 @@ Expected: zero solver-internal fallback hits.
 
 Source:
 
-```phalcom
+```telos
 class Probe {
   use(value: Int) {
     value
@@ -2165,7 +2165,7 @@ Make `TypeEvidence` fields non-public outside the trusted module boundary and mi
 Search for raw construction:
 
 ```bash
-rg 'TypeEvidence\s*\{' phalcom-semantic/src
+rg 'TypeEvidence\s*\{' telos-semantic/src
 ```
 
 Expected: only definitions/trusted constructors inside `types/evidence.rs`, unless an explicitly audited trusted module is documented.
@@ -2202,7 +2202,7 @@ Remove `BindingState::declared` and `LocalBindingInfo::declared`; migrate reads 
 ## Static gate
 
 ```bash
-rg '\.declared\b' phalcom-semantic/src
+rg '\.declared\b' telos-semantic/src
 ```
 
 Classify every surviving hit. No local-binding semantic read should depend on a mirrored declared type.
@@ -2487,7 +2487,7 @@ Run these after the relevant slices. Every surviving hit must be classified; zer
 ## Status reconstruction / suppression
 
 ```bash
-rg 'suppression_cause\(\)|mark_suppressed\(' phalcom-semantic/src/checker
+rg 'suppression_cause\(\)|mark_suppressed\(' telos-semantic/src/checker
 ```
 
 Every producer must correspond to a real required-premise suppression rule. No surviving code may implement “non-clean causal invalidity => Suppressed.”
@@ -2495,10 +2495,10 @@ Every producer must correspond to a real required-premise suppression rule. No s
 ## Boolean relation laundering — context **and policy**
 
 ```bash
-rg 'handle_relation_outcome|enforce_(assignability|knowledge_against_type)' phalcom-semantic/src/checker
-rg '->\s*bool' phalcom-semantic/src/checker/policy.rs phalcom-semantic/src/checker/context.rs
-rg 'Assignability::Refuted.*=>.*false|_\s*=>\s*true' phalcom-semantic/src/checker phalcom-semantic/src/types/relation.rs
-rg 'is_assignable\(' phalcom-semantic/src
+rg 'handle_relation_outcome|enforce_(assignability|knowledge_against_type)' telos-semantic/src/checker
+rg '->\s*bool' telos-semantic/src/checker/policy.rs telos-semantic/src/checker/context.rs
+rg 'Assignability::Refuted.*=>.*false|_\s*=>\s*true' telos-semantic/src/checker telos-semantic/src/types/relation.rs
+rg 'is_assignable\(' telos-semantic/src
 ```
 
 No checker path may treat “not refuted” as “proved.”
@@ -2506,9 +2506,9 @@ No checker path may treat “not refuted” as “proved.”
 ## Bounded relation wiring
 
 ```bash
-rg 'check_(assignability|knowledge_against_type)\(' phalcom-semantic/src/checker
-rg 'check_(assignability|knowledge_against_type)_bounded' phalcom-semantic/src/checker phalcom-semantic/src/types
-rg 'QueryBudget::default\(\)|CancellationToken::new\(\)' phalcom-semantic/src/types/relation.rs phalcom-semantic/src/checker
+rg 'check_(assignability|knowledge_against_type)\(' telos-semantic/src/checker
+rg 'check_(assignability|knowledge_against_type)_bounded' telos-semantic/src/checker telos-semantic/src/types
+rg 'QueryBudget::default\(\)|CancellationToken::new\(\)' telos-semantic/src/types/relation.rs telos-semantic/src/checker
 ```
 
 Unbounded wrappers may remain as public convenience APIs, but production checker transfer must use the caller's real control.
@@ -2516,7 +2516,7 @@ Unbounded wrappers may remain as public convenience APIs, but production checker
 ## Recursive relation terminal preservation
 
 ```bash
-rg '!.*is_proven\(\)|\.is_proven\(\)' phalcom-semantic/src/types/relation.rs
+rg '!.*is_proven\(\)|\.is_proven\(\)' telos-semantic/src/types/relation.rs
 ```
 
 Classify every recursive use. A nested terminal result must not be converted to `Refuted` merely because it is non-proven.
@@ -2524,7 +2524,7 @@ Classify every recursive use. A nested terminal result must not be converted to 
 ## Dynamic obligation preservation
 
 ```bash
-rg 'DynamicBoundary' phalcom-semantic/src/types/relation.rs phalcom-semantic/src/checker
+rg 'DynamicBoundary' telos-semantic/src/types/relation.rs telos-semantic/src/checker
 ```
 
 There must be no unchecked `DynamicBoundary(_) -> DynamicBoundary` projection that loses `DynamicBoundaryObligation` on a path used by formal checking.
@@ -2532,8 +2532,8 @@ There must be no unchecked `DynamicBoundary(_) -> DynamicBoundary` projection th
 ## Flow joins
 
 ```bash
-rg 'join_with_hierarchy\(' phalcom-semantic/src/checker
-rg 'widen_loop_state' phalcom-semantic/src phalcom-lsp/src
+rg 'join_with_hierarchy\(' telos-semantic/src/checker
+rg 'widen_loop_state' telos-semantic/src telos-lsp/src
 ```
 
 All semantic callers must handle invariant failure explicitly.
@@ -2541,7 +2541,7 @@ All semantic callers must handle invariant failure explicitly.
 ## Inference kind fallback
 
 ```bash
-rg 'unwrap_or\(KindId::TYPE\)' phalcom-semantic/src/checker/inference.rs
+rg 'unwrap_or\(KindId::TYPE\)' telos-semantic/src/checker/inference.rs
 ```
 
 Expected zero fallback uses in solver metadata lookup.
@@ -2549,7 +2549,7 @@ Expected zero fallback uses in solver metadata lookup.
 ## Raw evidence construction
 
 ```bash
-rg 'TypeEvidence\s*\{' phalcom-semantic/src
+rg 'TypeEvidence\s*\{' telos-semantic/src
 ```
 
 Only trusted construction sites may remain.
@@ -2557,7 +2557,7 @@ Only trusted construction sites may remain.
 ## Declared mirrors
 
 ```bash
-rg '\bdeclared\b' phalcom-semantic/src/checker
+rg '\bdeclared\b' telos-semantic/src/checker
 ```
 
 Classify every hit. No independent current semantic authority may remain.
@@ -2565,7 +2565,7 @@ Classify every hit. No independent current semantic authority may remain.
 ## Raw diagnostic cause fingerprinting
 
 ```bash
-rg 'root_cause\.hash|DiagnosticCauseId.*hash' phalcom-semantic/src/db/fingerprint.rs
+rg 'root_cause\.hash|DiagnosticCauseId.*hash' telos-semantic/src/db/fingerprint.rs
 ```
 
 Raw local cause IDs must not define `module_diagnostics_product_fingerprint` semantic identity. Classify input-fingerprint uses separately rather than deleting them indiscriminately.
@@ -2573,8 +2573,8 @@ Raw local cause IDs must not define `module_diagnostics_product_fingerprint` sem
 ## Constructor provenance stale oracles
 
 ```bash
-rg 'CallableSignature' phalcom-semantic/tests/semantic/capabilities/authority.rs
-rg 'ConstructorSemantics' phalcom-semantic/tests phalcom-semantic/src/checker
+rg 'CallableSignature' telos-semantic/tests/semantic/capabilities/authority.rs
+rg 'ConstructorSemantics' telos-semantic/tests telos-semantic/src/checker
 ```
 
 Every constructor-specific assertion must use the normative constructor origin; ordinary method assertions must remain callable-signature origin.
@@ -2582,7 +2582,7 @@ Every constructor-specific assertion must use the normative constructor origin; 
 ## Sentinel/fabricated fallback audit
 
 ```bash
-rg 'TypeId::DUMMY|store\.unit\(\)|store\.never\(\)' phalcom-semantic/src/checker phalcom-semantic/src/types
+rg 'TypeId::DUMMY|store\.unit\(\)|store\.never\(\)' telos-semantic/src/checker telos-semantic/src/types
 ```
 
 Classify every hit as real language semantics or remove it if used as missing-evidence filler.
@@ -2591,18 +2591,18 @@ Classify every hit as real language semantics or remove it if used as missing-ev
 
 The implementation agent must run targeted RED/GREEN commands after each task and a broad suite before completion.
 
-Because the repository now registers semantic tests through `phalcom-semantic/tests/semantic.rs`, the broad focused command is:
+Because the repository now registers semantic tests through `telos-semantic/tests/semantic.rs`, the broad focused command is:
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic
 ```
 
 Use test-name filters during TDD, for example:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic invalid_but_analyzable -- --nocapture
-cargo test -p phalcom-semantic --test semantic conflicting_bounds -- --nocapture
-cargo test -p phalcom-semantic --test semantic fingerprint -- --nocapture
+cargo test -p telos-semantic --test semantic invalid_but_analyzable -- --nocapture
+cargo test -p telos-semantic --test semantic conflicting_bounds -- --nocapture
+cargo test -p telos-semantic --test semantic fingerprint -- --nocapture
 ```
 
 Exact names should match the tests added by the implementation.
@@ -2610,9 +2610,9 @@ Exact names should match the tests added by the implementation.
 Then run:
 
 ```bash
-cargo check -p phalcom-semantic
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
-RUST_MIN_STACK=8388608 cargo test -p phalcom-lsp
+cargo check -p telos-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-lsp
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -2620,7 +2620,7 @@ git diff --check
 Run clippy:
 
 ```bash
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 If repository baseline remains red on known pre-existing warnings, record the exact baseline before the changes and require **no new warnings in changed code**. Do not silently mark a red clippy run as passing.
@@ -2815,9 +2815,9 @@ The implementation is complete only when all applicable items below are true.
 - [ ] all new tests were observed failing before production fixes.
 - [ ] focused RED tests fail for semantic reasons, not parser/setup errors.
 - [ ] focused GREEN tests pass after each slice.
-- [ ] `cargo check -p phalcom-semantic` passes.
-- [ ] full `phalcom-semantic` test suite passes except explicitly classified unrelated baseline failures, if any.
-- [ ] `phalcom-lsp` compatibility suite has no new failures.
+- [ ] `cargo check -p telos-semantic` passes.
+- [ ] full `telos-semantic` test suite passes except explicitly classified unrelated baseline failures, if any.
+- [ ] `telos-lsp` compatibility suite has no new failures.
 - [ ] formatting/diff checks pass for changed files.
 - [ ] no new clippy warnings are introduced.
 - [ ] audit searches are clean or every surviving hit is explicitly classified.

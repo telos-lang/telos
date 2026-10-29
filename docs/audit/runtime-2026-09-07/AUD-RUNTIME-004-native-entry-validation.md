@@ -19,11 +19,11 @@ Ordinary source sends normally encode arity into the selector and reject more th
 
 ## Evidence
 
-- `phalcom-core/src/vm/send.rs:1038`, `send_dynamic`: pushes receiver/arguments; dispatches exact method; only then calls `check_native_reentry` and increments the counter.
-- `phalcom-core/src/vm/send.rs:247`, `call_method_legacy`: invokes a legacy primitive using the caller-provided argument count without matching its signature.
-- `phalcom-core/src/primitive/number.rs:269`: shipping numeric addition indexes `args[0]`.
-- `phalcom-core/src/vm/api.rs:264`: ceiling check.
-- `phalcom-core/src/vm/mod.rs:71`: `MAX_NATIVE_REENTRY = 32`.
+- `telos-core/src/vm/send.rs:1038`, `send_dynamic`: pushes receiver/arguments; dispatches exact method; only then calls `check_native_reentry` and increments the counter.
+- `telos-core/src/vm/send.rs:247`, `call_method_legacy`: invokes a legacy primitive using the caller-provided argument count without matching its signature.
+- `telos-core/src/primitive/number.rs:269`: shipping numeric addition indexes `args[0]`.
+- `telos-core/src/vm/api.rs:264`: ceiling check.
+- `telos-core/src/vm/mod.rs:71`: `MAX_NATIVE_REENTRY = 32`.
 - `invoke_method_object` performs an argument check, demonstrating that validation differs between public entry paths.
 - [Probe](evidence/runtime_audit_probe.rs), [output](evidence/probe-output.txt): `SHIPPING_NATIVE wrong_arity_panics=true`; `NATIVE recursion_40=Ok(40)`.
 - Existing `tests/core/execution/depth_limits.rs` tests language recursion/native-to-bytecode recursion. Those were read, not executed in this checkpoint.

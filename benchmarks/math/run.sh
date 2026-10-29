@@ -13,7 +13,7 @@
 # Usage:
 #   benchmarks/math/run.sh            # run all; nonzero exit iff a ready file fails
 #   benchmarks/math/run.sh --strict   # also require Tier-2 files to pass
-#   benchmarks/math/run.sh a.ph b.ph  # run only the named files
+#   benchmarks/math/run.sh a.telos b.telos  # run only the named files
 #
 set -u
 
@@ -30,16 +30,16 @@ for arg in "$@"; do
   esac
 done
 if [ "${#files[@]}" -eq 0 ]; then
-  # default: every .ph in this directory, sorted
-  while IFS= read -r f; do files+=("$f"); done < <(cd "$here" && ls -1 *.ph | sort)
+  # default: every .telos in this directory, sorted
+  while IFS= read -r f; do files+=("$f"); done < <(cd "$here" && ls -1 *.telos | sort)
 fi
 
-echo "==> building phalcom CLI"
-if ! cargo build -q -p phalcom-core --bin phalcom; then
+echo "==> building telos CLI"
+if ! cargo build -q -p telos-core --bin telos; then
   echo "BUILD FAILED — the tree does not compile; cannot run benchmarks." >&2
   exit 2
 fi
-bin="$repo/target/debug/phalcom"
+bin="$repo/target/debug/telos"
 
 pass=0 fail=0 pending=0 rc=0
 

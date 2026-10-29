@@ -22,17 +22,17 @@ already reach the compiler. It cannot.
 ## 1. The precondition, verified
 
 ```
-phalcom-repl/Cargo.toml [dependencies]:
+telos-repl/Cargo.toml [dependencies]:
     unicode-segmentation, once_cell, regex, reedline, nu-ansi-term
 ```
 
-No `phalcom-core`. No `phalcom-ast`. No `phalcom-lsp`.
+No `telos-core`. No `telos-ast`. No `telos-lsp`.
 
 ```sh
-grep -rn "phalcom_core\|phalcom_ast\|phalcom_lsp" phalcom-repl/src/   # returns nothing
+grep -rn "telos_core\|telos_ast\|telos_lsp" telos-repl/src/   # returns nothing
 ```
 
-`ReplSession::eval` (`phalcom-repl/src/repl.rs:35`) increments a counter and returns it;
+`ReplSession::eval` (`telos-repl/src/repl.rs:35`) increments a counter and returns it;
 its own doc says "Currently a stub — compilation and VM execution are not yet wired up."
 `ReplSession.cwd` carries `#[allow(dead_code)] // will be read once the VM is wired up`.
 This stage is the wiring that comment anticipates.
@@ -40,26 +40,26 @@ This stage is the wiring that comment anticipates.
 ## 2. Dependencies to add
 
 ```toml
-# phalcom-repl/Cargo.toml
-phalcom-core = { path = "../phalcom-core" }
-phalcom-ast  = { path = "../phalcom-ast" }
-phalcom-lsp  = { path = "../phalcom-lsp" }
+# telos-repl/Cargo.toml
+telos-core = { path = "../telos-core" }
+telos-ast  = { path = "../telos-ast" }
+telos-lsp  = { path = "../telos-lsp" }
 ```
 
-Add all three now, in one commit, even though `phalcom-ast` is not consumed until §S5-L1
-and `phalcom-lsp` not until §S2/§S5-L2. Splitting them across stages buys nothing and
+Add all three now, in one commit, even though `telos-ast` is not consumed until §S5-L1
+and `telos-lsp` not until §S2/§S5-L2. Splitting them across stages buys nothing and
 costs three `Cargo.lock` churns on a branch that must stay rebase-clean.
 
-**Direction check (§D8).** `phalcom-repl` → {`phalcom-core`, `phalcom-lsp`}. The arrow
-never reverses: `phalcom-lsp` gains no dependency on `phalcom-core`, so ADR-0056 §2's
-VM-free constraint on the LSP is untouched. Adding `phalcom-core` to `phalcom-lsp` is
+**Direction check (§D8).** `telos-repl` → {`telos-core`, `telos-lsp`}. The arrow
+never reverses: `telos-lsp` gains no dependency on `telos-core`, so ADR-0056 §2's
+VM-free constraint on the LSP is untouched. Adding `telos-core` to `telos-lsp` is
 out of the write-set for the entire unit.
 
-`phalcom-lsp` exposes what §S2/§S5-L2 need as a library — `src/lib.rs` declares
+`telos-lsp` exposes what §S2/§S5-L2 need as a library — `src/lib.rs` declares
 `pub mod completion; pub mod semantic_tokens; pub mod selectors; pub mod line_index;`
 among others. It is consumed, never modified.
 
-## 3. Public surface `phalcom-core` must expose
+## 3. Public surface `telos-core` must expose
 
 Three items the REPL needs and cannot currently reach. All three are visibility changes
 or thin wrappers — **no logic moves**.
@@ -68,7 +68,7 @@ or thin wrappers — **no logic moves**.
 
 `vm/dispatch.rs:110` is `pub(crate) fn unwind_to(&mut self, stack_len: usize, frames_len: usize)`.
 
-**Ruled: expose a named method, not `pub fn unwind_to`.** Add to `phalcom-core`'s public
+**Ruled: expose a named method, not `pub fn unwind_to`.** Add to `telos-core`'s public
 VM API (`vm/api.rs` is the established home):
 
 ```rust
@@ -118,8 +118,8 @@ Keeping this stage to "deps + three visibility items" is what makes it landable 
 
 | Path | Change |
 |---|---|
-| `phalcom-repl/Cargo.toml` | add three path dependencies |
-| `phalcom-core/src/vm/api.rs` | add `unwind_cell` |
+| `telos-repl/Cargo.toml` | add three path dependencies |
+| `telos-core/src/vm/api.rs` | add `unwind_cell` |
 | `Cargo.lock` | regenerated |
 
 **Conflict risk vs class work: none.** `vm/api.rs` is in U-CLASSNS's write-set

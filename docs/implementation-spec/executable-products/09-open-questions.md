@@ -33,8 +33,8 @@ digests, which is a wire change to XS-W3.
 ## Q4. Program arguments and exit status
 
 At the anchor, programs have no way to read their arguments or request an
-exit status: `phalcom-core/src/primitive/system.rs` has no such primitive.
-Driver exit codes exist (`ExitCode` in `phalcom-core/src/interpret.rs`:
+exit status: `telos-core/src/primitive/system.rs` has no such primitive.
+Driver exit codes exist (`ExitCode` in `telos-core/src/interpret.rs`:
 success, usage, compile error, runtime error, no input, I/O error), and
 `telos` reuses them, adding an artifact-incompatibility class (XT-R3).
 Until a program surface exists, `telos run` accepts `--` arguments and does
@@ -79,7 +79,7 @@ fingerprints. Not needed for the SlotMap goal.
 
 ## Q9. Source-path initialization order
 
-`RuntimeGraph::initialization_order` (`phalcom-modules/src/graph.rs`)
+`RuntimeGraph::initialization_order` (`telos-modules/src/graph.rs`)
 always takes the smallest ready `ModuleId`. `ModuleId` orders by
 `ProjectIdentity` first, and `ResolvedProjectId` is a per-session number,
 so the source path:
@@ -98,7 +98,7 @@ avoid programs whose output depends on that order (XR-5).
 
 ## Risk R1. Shared code path with every source run
 
-XM-M3 refactors `materialize_program`, which every `phalcom` run and every
+XM-M3 refactors `materialize_program`, which every `telos` run and every
 REPL evaluation goes through. Regressions there are not artifact bugs and
 will show up far from this work. VER-XR4 (full `core` target) is the guard;
 the REPL test target SHOULD also run at X3's gate.

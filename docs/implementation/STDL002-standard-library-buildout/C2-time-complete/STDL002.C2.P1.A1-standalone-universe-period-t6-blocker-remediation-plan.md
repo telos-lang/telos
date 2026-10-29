@@ -80,7 +80,7 @@ This amendment does **not** declare all of P1 complete. It removes the blocker a
 Prepared against remote repository state:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 remote branch: main
 remote revision: 777d9271906cd9d211a9eb25ac8d54a85be15ad9
 revision message: test(stdlib): cover calendar number rejection
@@ -93,22 +93,22 @@ The remote `main` revision was inspected directly. The implementer must not assu
 
 ### Verified repository facts
 
-1. `phalcom-core/src/modules/compile.rs::ProgramAnalyzer::analyze_standalone_module` still loads only the standalone entry plus each **directly imported** Universe target, then calls strict linking.
+1. `telos-core/src/modules/compile.rs::ProgramAnalyzer::analyze_standalone_module` still loads only the standalone entry plus each **directly imported** Universe target, then calls strict linking.
 2. The standalone path still inserts only:
    ```text
    (entry_id, authored_import_path) -> direct_target
    ```
    and does not traverse imports authored by that target.
 3. `ProgramAnalyzer::discover_and_analyze` already owns a worklist-based transitive discovery loop for project/package compilation.
-4. `phalcom-modules::ModuleResolver` is the canonical resolver and already emits canonical `ModuleId` targets.
-5. `phalcom-modules::ModuleLinker` is a strict consumer of a resolved-edge graph. The current failure does not justify weakening it.
-6. `phalcom-core/src/modules/canonical_universe.rs::build_canonical_universe_program` independently demonstrates that the full Universe interface set can be resolved and strictly linked with canonical module identities.
+4. `telos-modules::ModuleResolver` is the canonical resolver and already emits canonical `ModuleId` targets.
+5. `telos-modules::ModuleLinker` is a strict consumer of a resolved-edge graph. The current failure does not justify weakening it.
+6. `telos-core/src/modules/canonical_universe.rs::build_canonical_universe_program` independently demonstrates that the full Universe interface set can be resolved and strictly linked with canonical module identities.
 7. `ImportResolutionProduct` and `ImportResolutionTrace` already retain canonical target/prefix/package-resolution facts; do not invent a second import identity model.
-8. `phalcom-core/tests/support/mod.rs` compiles language-corpus fixtures through `ProgramCompiler::compile_entry_selection(EntrySelection::Module(...))`, so the standalone path is directly relevant to `language-corpus::time`.
+8. `telos-core/tests/support/mod.rs` compiles language-corpus fixtures through `ProgramCompiler::compile_entry_selection(EntrySelection::Module(...))`, so the standalone path is directly relevant to `language-corpus::time`.
 9. `Period`'s source module has no imports; therefore the direct `Period` return-type mismatch cannot be explained solely by the missing transitive-module closure.
 10. Existing passing time coverage directly imports non-prelude `Measurement`, so the defect must not be generalized to "all non-prelude data imports".
 11. T6 source files already exist for `Date`, `DateOverflow`, `Time`, `DateTime`, `YearMonth`, and `MonthDay`, but the P1 checkpoint still records them as not fully published/runtime-verified.
-12. At planning revision `777d9271`, `date.ph` uses `Weekday` but does not import it.
+12. At planning revision `777d9271`, `date.telos` uses `Weekday` but does not import it.
 13. At planning revision `777d9271`, the parser's live `parse_import_path` still consumes dotted child separators, while the separate active LANG004 logical-path plan proposes migration to `::`.
 14. Therefore import **spelling** is execution-time VERIFY-FIRST. This amendment must operate on the live `ImportPath` AST and canonical `ModuleId`, not hard-coded dotted path strings.
 15. `UtcOffset` remains intentionally blocked on the P1 VERIFY-FIRST bound decision. This amendment must not guess that bound.
@@ -127,15 +127,15 @@ Then inspect:
 
 ```bash
 git diff 777d9271906cd9d211a9eb25ac8d54a85be15ad9..HEAD -- \
-  phalcom-core/src/modules/compile.rs \
-  phalcom-core/src/modules/canonical_universe.rs \
-  phalcom-modules/src/resolver.rs \
-  phalcom-modules/src/linker.rs \
-  phalcom-ast/src/parser.rs \
-  phalcom-core/core/universe/src/time \
-  phalcom-core/tests/core/modules \
-  phalcom-core/tests/fixtures/language/time \
-  phalcom-semantic/src/session.rs \
+  telos-core/src/modules/compile.rs \
+  telos-core/src/modules/canonical_universe.rs \
+  telos-modules/src/resolver.rs \
+  telos-modules/src/linker.rs \
+  telos-ast/src/parser.rs \
+  telos-core/core/universe/src/time \
+  telos-core/tests/core/modules \
+  telos-core/tests/fixtures/language/time \
+  telos-semantic/src/session.rs \
   docs/implementation/STDL002-standard-library-buildout/C2-time-complete
 ```
 
@@ -158,33 +158,33 @@ docs/implementation/STDL002-standard-library-buildout/C2-time-complete/
     STDL002.C2.P1-plan-00-shared-header.md
     STDL002.C2.P1-01-body.md
 
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/canonical_universe.rs
 
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/builtin.rs
-phalcom-modules/src/interface.rs
+telos-modules/src/resolver.rs
+telos-modules/src/linker.rs
+telos-modules/src/builtin.rs
+telos-modules/src/interface.rs
 
-phalcom-core/tests/core/modules/universe.rs
-phalcom-core/tests/core/modules/linking.rs
-phalcom-core/tests/support/mod.rs
+telos-core/tests/core/modules/universe.rs
+telos-core/tests/core/modules/linking.rs
+telos-core/tests/support/mod.rs
 
-phalcom-core/core/universe/src/time/package.ph
-phalcom-core/core/universe/src/time/calendar/package.ph
-phalcom-core/core/universe/src/time/calendar/period.ph
-phalcom-core/core/universe/src/time/calendar/date.ph
-phalcom-core/core/universe/src/time/calendar/time.ph
-phalcom-core/core/universe/src/time/calendar/datetime.ph
-phalcom-core/core/universe/src/time/calendar/partial.ph
+telos-core/core/universe/src/time/.telos
+telos-core/core/universe/src/time/calendar/.telos
+telos-core/core/universe/src/time/calendar/period.telos
+telos-core/core/universe/src/time/calendar/date.telos
+telos-core/core/universe/src/time/calendar/time.telos
+telos-core/core/universe/src/time/calendar/datetime.telos
+telos-core/core/universe/src/time/calendar/partial.telos
 
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-semantic/tests/semantic/capabilities/time.rs
 ```
 
 For import spelling only, inspect:
 
 ```text
-phalcom-ast/src/parser.rs — parse_import_path
+telos-ast/src/parser.rs — parse_import_path
 ```
 
 If execution HEAD has landed LANG004 C2, also inspect its completed walkthrough/handoff before changing fixtures or package source.
@@ -220,7 +220,7 @@ This amendment does not redefine those artifacts.
 For implementation purposes:
 
 ```text
-phalcom-modules
+telos-modules
     owns module/project/import/export identity and resolution
 
 ModuleResolver
@@ -260,7 +260,7 @@ The live parser owns currently accepted source spelling.
 
 At planning revision:
 
-```phalcom
+```telos
 from universe.time.calendar.period import Period
 ```
 
@@ -268,7 +268,7 @@ is still accepted by `parse_import_path`.
 
 A separate LANG004 plan intends:
 
-```phalcom
+```telos
 from universe::time::calendar::period import Period
 from .pkg1::pkg2::mod1 import ExportedMember
 from ..pk2::mod2 import (Member1, Member2)
@@ -282,19 +282,19 @@ Do not implement that syntax migration here. If it has landed by execution time,
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Standalone entry compilation | `ProgramAnalyzer::analyze_standalone_module` | `phalcom-core` | Standalone entry has restricted import authority |
-| Project/package discovery | `ProgramAnalyzer::discover_and_analyze` | `phalcom-core` | Transitive module closure before linking |
-| Import resolution | `ModuleResolver` | `phalcom-modules` | Produces canonical `ModuleId` |
-| Retained import product | `ImportResolutionProduct` | `phalcom-modules` | Authored site + canonical target + topology evidence |
-| Resolution trace | `ImportResolutionTrace` | `phalcom-modules` | Canonical target + package/prefix facts |
-| Linking | `ModuleLinker` | `phalcom-modules` | Strictly binds a complete resolved graph |
-| Universe source | `UniverseSourceProvider` | `phalcom-modules` | Toolchain-owned source/interface authority |
-| Canonical Universe compiler product | `build_canonical_universe_program` | `phalcom-core` | Whole-Universe strict resolver/linker comparator |
-| Corpus execution | `run_corpus_case` | `phalcom-core/tests/support` | Production compiler path via `EntrySelection::Module` |
-| Period declaration | `time/calendar/period.ph` | Universe source | Canonical non-prelude `data` |
-| Civil scaffold | `time/calendar/{date,time,datetime,partial}.ph` | Universe source | T6 source semantics |
-| Universe node inventory | `UNIVERSE_NODES` or execution-HEAD equivalent | `phalcom-modules` | Published canonical Universe module set |
-| Time package publication | `time/package.ph`, `time/calendar/package.ph` | Universe source | No duplicate wrapper types/aliases |
+| Standalone entry compilation | `ProgramAnalyzer::analyze_standalone_module` | `telos-core` | Standalone entry has restricted import authority |
+| Project/package discovery | `ProgramAnalyzer::discover_and_analyze` | `telos-core` | Transitive module closure before linking |
+| Import resolution | `ModuleResolver` | `telos-modules` | Produces canonical `ModuleId` |
+| Retained import product | `ImportResolutionProduct` | `telos-modules` | Authored site + canonical target + topology evidence |
+| Resolution trace | `ImportResolutionTrace` | `telos-modules` | Canonical target + package/prefix facts |
+| Linking | `ModuleLinker` | `telos-modules` | Strictly binds a complete resolved graph |
+| Universe source | `UniverseSourceProvider` | `telos-modules` | Toolchain-owned source/interface authority |
+| Canonical Universe compiler product | `build_canonical_universe_program` | `telos-core` | Whole-Universe strict resolver/linker comparator |
+| Corpus execution | `run_corpus_case` | `telos-core/tests/support` | Production compiler path via `EntrySelection::Module` |
+| Period declaration | `time/calendar/period.telos` | Universe source | Canonical non-prelude `data` |
+| Civil scaffold | `time/calendar/{date,time,datetime,partial}.telos` | Universe source | T6 source semantics |
+| Universe node inventory | `UNIVERSE_NODES` or execution-HEAD equivalent | `telos-modules` | Published canonical Universe module set |
+| Time package publication | `time/.telos`, `time/calendar/.telos` | Universe source | No duplicate wrapper types/aliases |
 | Temporal prelude | canonical prelude policy | Universe/semantic layer | Only `Duration` and `Timestamp` |
 | UtcOffset bound | P1 T6 VERIFY-FIRST decision | P1 architecture | Must not be guessed |
 
@@ -305,7 +305,7 @@ Do not implement that syntax migration here. If it has landed by execution time,
 ## 7.1 Current failing flow
 
 ```text
-standalone .ph fixture
+standalone .telos fixture
     ↓
 EntrySelection::Module
     ↓
@@ -339,7 +339,7 @@ is therefore a producer-side graph-closure defect.
 ## 7.2 Target flow
 
 ```text
-standalone .ph fixture
+standalone .telos fixture
     ↓
 EntrySelection::Module
     ↓
@@ -389,13 +389,13 @@ The implementation should extract/reuse its discovery mechanics rather than copy
 Preferred ownership:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     private program-discovery orchestration helper
 ```
 
-unless execution HEAD already has an equivalent reusable abstraction in `phalcom-modules`.
+unless execution HEAD already has an equivalent reusable abstraction in `telos-modules`.
 
-Do not move canonical resolution into `phalcom-core`; the helper must delegate each edge resolution to `ModuleResolver`.
+Do not move canonical resolution into `telos-core`; the helper must delegate each edge resolution to `ModuleResolver`.
 
 ## 7.4 Canonical Universe comparator
 
@@ -500,7 +500,7 @@ This amendment does not own:
 
 | Fact | Canonical owner | Consumers | Forbidden duplicate |
 |---|---|---|---|
-| Accepted import syntax | `phalcom-ast::parse_import_path` at execution HEAD | fixtures, source files | amendment-specific syntax parser |
+| Accepted import syntax | `telos-ast::parse_import_path` at execution HEAD | fixtures, source files | amendment-specific syntax parser |
 | Import target | `ModuleResolver` / `ModuleId` | linker, compiler, semantic layer | manual string-to-module reconstruction |
 | Module identity | `ModuleId` | all module consumers | path display string |
 | Import topology evidence | `ImportResolutionProduct` / `ImportResolutionTrace` | incremental/module consumers | new custom target/prefix record |
@@ -509,7 +509,7 @@ This amendment does not own:
 | Universe source/interface | `UniverseSourceProvider` | resolver/compiler/tooling | time-specific embedded source table |
 | Declaration identity | `DeclarationId` | type store, dispatch, reflection | leaf name / re-export owner |
 | Semantic nominal type | `TypeStore` declaration form | checker/compiler | reconstructed type by name |
-| Period source behavior | `period.ph` + canonical semantic products | compiler/runtime | Period-specific semantic hook |
+| Period source behavior | `period.telos` + canonical semantic products | compiler/runtime | Period-specific semantic hook |
 | T6 package surface | canonical Universe package sources | compiler/users | duplicate wrapper declarations |
 
 ---
@@ -603,23 +603,23 @@ Do not:
 Primary:
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     shared/reused dependency closure
     standalone orchestration
 
-phalcom-core/tests/core/modules/universe.rs
+telos-core/tests/core/modules/universe.rs
     standalone transitive import regressions
 
-phalcom-core/core/universe/src/time/calendar/date.ph
+telos-core/core/universe/src/time/calendar/date.telos
     missing canonical dependency import if still present
 
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
     T6 Universe node registration if still absent
 
-phalcom-core/core/universe/src/time/calendar/package.ph
+telos-core/core/universe/src/time/calendar/.telos
     T6 calendar publication
 
-phalcom-core/core/universe/src/time/package.ph
+telos-core/core/universe/src/time/.telos
     root publication where current P1 stage requires it
 
 docs/implementation/STDL002-standard-library-buildout/C2-time-complete/
@@ -629,11 +629,11 @@ docs/implementation/STDL002-standard-library-buildout/C2-time-complete/
 Conditional after evidence:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/checker/data_declaration.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/session.rs
+telos-semantic/src/checker/data_declaration.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/types/store.rs
 ```
 
 Only enter these for the direct `Period` incident if it still reproduces after the module closure repair.
@@ -641,19 +641,19 @@ Only enter these for the direct `Period` incident if it still reproduces after t
 ## 11.2 Expected tests
 
 ```text
-phalcom-core/tests/core/modules/universe.rs
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/fixtures/language/time/negative/**
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/core/modules/universe.rs
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/fixtures/language/time/negative/**
+telos-semantic/tests/semantic/capabilities/time.rs
 ```
 
 Possibly:
 
 ```text
-phalcom-modules/tests/**
+telos-modules/tests/**
 ```
 
-only if the shared discovery implementation is moved into `phalcom-modules` or changes a modules-crate public contract.
+only if the shared discovery implementation is moved into `telos-modules` or changes a modules-crate public contract.
 
 ## 11.3 Expected documentation/state
 
@@ -722,13 +722,13 @@ Luna may adapt:
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| Local HEAD still contains one-hop `analyze_standalone_module` | `phalcom-core/src/modules/compile.rs` | If already fixed, run blocker regressions first and skip redundant refactor |
+| Local HEAD still contains one-hop `analyze_standalone_module` | `telos-core/src/modules/compile.rs` | If already fixed, run blocker regressions first and skip redundant refactor |
 | `discover_and_analyze` still owns worklist closure | same file | Reuse the new execution-HEAD owner instead |
-| Live import paths still use `.` | `phalcom-ast/src/parser.rs::parse_import_path` | If `::` landed, write all new source/fixtures with `::` |
+| Live import paths still use `.` | `telos-ast/src/parser.rs::parse_import_path` | If `::` landed, write all new source/fixtures with `::` |
 | Grouped import/export syntax is available | parser + current fixtures | Use current canonical syntax; do not modify parser here |
 | `ModuleResolver` can resolve/load Universe dependencies from the compiler's normal resolver context | `resolver.rs`, existing project path | If not, investigate existing Universe provider integration before inventing a composite provider |
 | Existing T6 nodes are still absent | `UNIVERSE_NODES` / provider node inventory | Register only missing nodes |
-| `date.ph` still lacks `Weekday` import | live file | If already corrected, do not churn it |
+| `date.telos` still lacks `Weekday` import | live file | If already corrected, do not churn it |
 | Direct Period leaf import still fails | focused T3 reproducer | If green, record seam as already resolved and skip semantic edits |
 | Period failure is declaration/type identity | diagnostic + semantic product comparison | If different, classify before editing |
 | UtcOffset bound remains unapproved | checkpoint/P1 records | STOP at existing P1 bound gate; do not guess |
@@ -866,14 +866,14 @@ T5 — workspace/release gates (DEFERRED to P1/C2 final certification)
 
 - exact new standalone transitive-import regression;
 - exact standalone package-import regression or equivalent closure probe;
-- `cargo check -p phalcom-core` after structural discovery refactor if Rust fanout is nontrivial;
+- `cargo check -p telos-core` after structural discovery refactor if Rust fanout is nontrivial;
 - direct Period reproducer after G1;
 - exact T6 source fixture when registering civil modules.
 
 ## 16.4 Mandatory during STABILIZE
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_universe -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_universe -- --nocapture
 ```
 
 or the narrower current module path if `modules_universe` naming drifted.
@@ -881,23 +881,23 @@ or the narrower current module path if `modules_universe` naming drifted.
 Then:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 Use exact execution-HEAD test selectors.
 
 ## 16.5 Conditional tests
 
-If `phalcom-modules` production code changes:
+If `telos-modules` production code changes:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test workspace_session
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test workspace_session
 ```
 
-Run the full `phalcom-modules` crate only if the patch actually changes shared modules-crate semantics.
+Run the full `telos-modules` crate only if the patch actually changes shared modules-crate semantics.
 
 ## 16.6 Explicitly deferred / DO NOT RUN during BUILD
 
@@ -985,22 +985,22 @@ Prove the live blocker before editing and lock syntax/ownership assumptions so t
 **Read:**
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     ProgramAnalyzer::analyze_entry_selection
     ProgramAnalyzer::analyze_standalone_module
     ProgramAnalyzer::discover_and_analyze
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     parse_import_path
 
-phalcom-core/tests/core/modules/universe.rs
-phalcom-core/tests/support/mod.rs
+telos-core/tests/core/modules/universe.rs
+telos-core/tests/support/mod.rs
 ```
 
 **Modify/tests:**
 
 ```text
-phalcom-core/tests/core/modules/universe.rs
+telos-core/tests/core/modules/universe.rs
 ```
 
 Prefer existing test helpers. Add a new fixture file only if that test module convention already uses fixtures.
@@ -1023,7 +1023,7 @@ Use execution-HEAD syntax.
 
 Conceptually:
 
-```phalcom
+```telos
 from <canonical timestamp owner module> import Timestamp
 
 const epoch = Timestamp.epoch
@@ -1032,7 +1032,7 @@ System.print(epoch.unixNanoseconds)
 
 and:
 
-```phalcom
+```telos
 from <time package> import Clock
 
 const value: Clock = SystemClock.instance
@@ -1056,7 +1056,7 @@ Example selector form:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core <new_exact_test_name> -- --exact --nocapture
+cargo test -p telos-core --test core <new_exact_test_name> -- --exact --nocapture
 ```
 
 Expected pre-fix result for transitive/root-package tests:
@@ -1132,7 +1132,7 @@ Do not run broad tests.
 
 ### Purpose
 
-Remove the architectural divergence between standalone one-hop discovery and project/package transitive discovery without moving import-resolution authority out of `phalcom-modules`.
+Remove the architectural divergence between standalone one-hop discovery and project/package transitive discovery without moving import-resolution authority out of `telos-modules`.
 
 ### Risk
 
@@ -1169,7 +1169,7 @@ or, if execution HEAD already has an equivalent helper, one canonical helper use
 **Primary:**
 
 ```text
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     ProgramAnalyzer::discover_and_analyze
     ProgramAnalyzer::analyze_standalone_module
 ```
@@ -1177,20 +1177,20 @@ phalcom-core/src/modules/compile.rs
 **Inspect before editing:**
 
 ```text
-phalcom-modules/src/resolver.rs
+telos-modules/src/resolver.rs
     ModuleResolver
     resolve_import
     resolve_import_with_trace
     ImportResolutionTrace
 
-phalcom-modules/src/linker.rs
+telos-modules/src/linker.rs
     strict link entry points
 ```
 
 **Secondary only if needed:**
 
 ```text
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/canonical_universe.rs
     comparator pattern
 ```
 
@@ -1224,7 +1224,7 @@ After each accepted direct target is canonicalized to a `ModuleId`, dependency t
 
 ### Edit operations
 
-1. OPEN `phalcom-core/src/modules/compile.rs`.
+1. OPEN `telos-core/src/modules/compile.rs`.
 2. FIND `ProgramAnalyzer::discover_and_analyze`.
 3. Identify the smallest coherent reusable unit that owns:
    - worklist/visited set;
@@ -1319,7 +1319,7 @@ No additional test beyond T0 unless extraction exposes a distinct hostile case.
 Optional compile checkpoint after structural edit:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Proves:
@@ -1388,8 +1388,8 @@ Evidence for INV-02, INV-04, INV-05, INV-13, INV-14.
 Primary:
 
 ```text
-phalcom-core/tests/core/modules/universe.rs
-phalcom-modules/tests/linker.rs   # reuse, modify only if needed
+telos-core/tests/core/modules/universe.rs
+telos-modules/tests/linker.rs   # reuse, modify only if needed
 ```
 
 ### Required implementation shape
@@ -1403,8 +1403,8 @@ phalcom-modules/tests/linker.rs   # reuse, modify only if needed
 
 ```bash
 rg -n 'universe\.time|time\.calendar|Period|Timestamp' \
-  phalcom-core/src/modules \
-  phalcom-modules/src
+  telos-core/src/modules \
+  telos-modules/src
 ```
 
 Expected:
@@ -1416,7 +1416,7 @@ Search the former one-hop signature:
 
 ```bash
 rg -n 'resolved\.insert\(\(entry_id\.clone\(\),.*path\.to_string' \
-  phalcom-core/src/modules/compile.rs
+  telos-core/src/modules/compile.rs
 ```
 
 Expected:
@@ -1429,7 +1429,7 @@ Run:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core modules_universe -- --nocapture
+cargo test -p telos-core --test core modules_universe -- --nocapture
 ```
 
 If this aggregate is expensive at execution HEAD, run:
@@ -1438,7 +1438,7 @@ If this aggregate is expensive at execution HEAD, run:
 3. exact runtime-ownership assertion;
 then leave the aggregate for G1.
 
-If `phalcom-modules` changed, run exact linker test that asserts unresolved imports fail.
+If `telos-modules` changed, run exact linker test that asserts unresolved imports fail.
 
 ### Acceptance
 
@@ -1466,16 +1466,16 @@ T1 and T2 are meaningful only together: a reusable traversal is not correct unle
 Primary:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/tests/core/modules/universe.rs
+telos-core/src/modules/compile.rs
+telos-core/tests/core/modules/universe.rs
 ```
 
 Secondary only if changed:
 
 ```text
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/tests/linker.rs
+telos-modules/src/resolver.rs
+telos-modules/src/linker.rs
+telos-modules/tests/linker.rs
 ```
 
 Out of scope:
@@ -1590,28 +1590,28 @@ B. exact mismatch:
 **Start with:**
 
 ```text
-phalcom-core/core/universe/src/time/calendar/period.ph
-phalcom-core/tests/fixtures/language/time/**
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-core/core/universe/src/time/calendar/period.telos
+telos-core/tests/fixtures/language/time/**
+telos-semantic/tests/semantic/capabilities/time.rs
 ```
 
 **Inspect only if failure reproduces:**
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
     Universe data predeclaration/base-data setup
     workspace data rebuild path
 
-phalcom-semantic/src/checker/data_declaration.rs
+telos-semantic/src/checker/data_declaration.rs
     build_data_semantics
 
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
     data-construction/call target logic
 
-phalcom-semantic/src/resolver.rs
+telos-semantic/src/resolver.rs
     LinkedTypeResolver / imported type resolution
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     nominal declaration interning/form creation
 ```
 
@@ -1621,7 +1621,7 @@ Use the live symbol names; do not invent missing ones.
 
 Use execution-HEAD import spelling:
 
-```phalcom
+```telos
 from <canonical Period owner module> import Period
 
 const p = Period.months(1)
@@ -1885,15 +1885,15 @@ Canonical registered modules and package exports for the T6 civil types that are
 **Read/modify as required:**
 
 ```text
-phalcom-core/core/universe/src/time/calendar/date.ph
-phalcom-core/core/universe/src/time/calendar/time.ph
-phalcom-core/core/universe/src/time/calendar/datetime.ph
-phalcom-core/core/universe/src/time/calendar/partial.ph
+telos-core/core/universe/src/time/calendar/date.telos
+telos-core/core/universe/src/time/calendar/time.telos
+telos-core/core/universe/src/time/calendar/datetime.telos
+telos-core/core/universe/src/time/calendar/partial.telos
 
-phalcom-core/core/universe/src/time/calendar/package.ph
-phalcom-core/core/universe/src/time/package.ph
+telos-core/core/universe/src/time/calendar/.telos
+telos-core/core/universe/src/time/.telos
 
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
     UNIVERSE_NODES or execution-HEAD equivalent
 ```
 
@@ -1903,9 +1903,9 @@ phalcom-modules/src/builtin.rs
 
 Inspect every T6 source file for referenced non-prelude declarations.
 
-At planning revision, `date.ph` uses:
+At planning revision, `date.telos` uses:
 
-```phalcom
+```telos
 Weekday.fromNumber(...)
 ```
 
@@ -1928,7 +1928,7 @@ time / calendar / partial
 
 Use the existing `UniverseNodeSpec` pattern and correct `ModuleKind`.
 
-Do not create one node per declaration when multiple declarations intentionally share one source module (`partial.ph`).
+Do not create one node per declaration when multiple declarations intentionally share one source module (`partial.telos`).
 
 #### C. Calendar package publication
 
@@ -1963,7 +1963,7 @@ No wrappers. Re-exports must preserve canonical owner identity.
 
 ### Forbidden approaches
 
-- no duplicate types in `time/package.ph`;
+- no duplicate types in `time/.telos`;
 - no prelude promotion for civil types;
 - no moving Gregorian algorithms into Rust;
 - no import syntax migration;
@@ -1984,7 +1984,7 @@ Run only that exact fixture/test after registration.
 Then optional:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 if node registration changes Rust code.
@@ -2157,7 +2157,7 @@ Run:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic capabilities::time
+cargo test -p telos-semantic --test semantic capabilities::time
 ```
 
 Proves:
@@ -2167,7 +2167,7 @@ Run:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test language-corpus time
+cargo test -p telos-core --test language-corpus time
 ```
 
 Proves:
@@ -2177,7 +2177,7 @@ Run:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test language-corpus time_negative
+cargo test -p telos-core --test language-corpus time_negative
 ```
 
 Proves:
@@ -2353,10 +2353,10 @@ sibling standalone import: PASS as rejected
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core modules_universe -- --nocapture
+cargo test -p telos-core --test core modules_universe -- --nocapture
 ```
 
 Use narrower exact tests first if the aggregate is slow.
@@ -2364,8 +2364,8 @@ Use narrower exact tests first if the aggregate is slow.
 If modules crate changed:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test workspace_session
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test workspace_session
 ```
 
 ## Gate G2 — Period identity
@@ -2385,9 +2385,9 @@ Do not broaden if green.
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus time_negative
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus time_negative
 ```
 
 ## Gate G4 — Amendment delivery
@@ -2397,19 +2397,19 @@ Run:
 ```bash
 cargo fmt --all -- --check
 git diff --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 If semantic production code changed:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 If modules production code changed:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules
 ```
 
 Do not automatically run workspace tests.
@@ -2445,8 +2445,8 @@ The implementer must fill actual results; do not pre-mark PASS.
 
 ```bash
 rg -n 'universe\.time|time\.calendar|Period|Timestamp' \
-  phalcom-core/src/modules \
-  phalcom-modules/src
+  telos-core/src/modules \
+  telos-modules/src
 ```
 
 Expected:
@@ -2462,7 +2462,7 @@ Search the old direct-only pattern:
 
 ```bash
 rg -n 'resolved\.insert\(\(entry_id\.clone\(\),.*path\.to_string' \
-  phalcom-core/src/modules/compile.rs
+  telos-core/src/modules/compile.rs
 ```
 
 Expected:
@@ -2474,8 +2474,8 @@ Expected:
 
 ```bash
 rg -n 'link_with_unresolved_imports' \
-  phalcom-core/src/modules/compile.rs \
-  phalcom-modules/src
+  telos-core/src/modules/compile.rs \
+  telos-modules/src
 ```
 
 Expected:
@@ -2486,7 +2486,7 @@ Expected:
 ## 22.4 Standalone authority remains
 
 ```bash
-rg -n 'StandaloneImportRequiresPackageContext' phalcom-core
+rg -n 'StandaloneImportRequiresPackageContext' telos-core
 ```
 
 Expected:
@@ -2500,7 +2500,7 @@ If semantic files changed:
 
 ```bash
 rg -n '"Period"|==\s*"Period"|name.*Period|Period.*name' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Expected:
@@ -2883,19 +2883,19 @@ At G4, after focused semantic evidence is green:
 ```bash
 cargo fmt --all -- --check
 git diff --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Conditional:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 only if semantic production code changed.
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules
 ```
 
 only if modules production code changed.
@@ -3055,16 +3055,16 @@ git rev-parse HEAD
 git log -n 5 --oneline
 
 rg -n 'fn analyze_standalone_module|fn discover_and_analyze' \
-  phalcom-core/src/modules/compile.rs
+  telos-core/src/modules/compile.rs
 
 rg -n 'fn parse_import_path|Token::ColonColon|while self\.eat\(&Token::Dot\)' \
-  phalcom-ast/src/parser.rs
+  telos-ast/src/parser.rs
 
 rg -n 'universe\.time|universe::time|Weekday|Period' \
-  phalcom-core/core/universe/src/time \
+  telos-core/core/universe/src/time \
   docs/implementation/STDL002-standard-library-buildout/C2-time-complete/STDL002.C2-CHECKPOINT.md
 ```
 
 Then read the exact existing standalone module tests and begin T0.
 
-Do not begin by editing `time/package.ph`. The dependency-closure defect must be proven and repaired first.
+Do not begin by editing `time/.telos`. The dependency-closure defect must be proven and repaired first.

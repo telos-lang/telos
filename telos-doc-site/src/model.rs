@@ -6,7 +6,7 @@ use crate::limits::{SiteLimits, check};
 use crate::links::LinkContext;
 use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey, Placement, Section, place};
-use phalcom_compiler_artifact::presentation::PortableDocumentationRecordV1;
+use telos_compiler_artifact::presentation::PortableDocumentationRecordV1;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One documented owner, ready to render.

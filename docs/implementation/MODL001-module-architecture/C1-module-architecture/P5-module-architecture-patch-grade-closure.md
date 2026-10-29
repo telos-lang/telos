@@ -1,8 +1,8 @@
-# Phalcom LSP Module Architecture — Patch-Grade Implementation Plan
+# Telos LSP Module Architecture — Patch-Grade Implementation Plan
 
 **Plan type:** Repository-grounded, checkpoint-driven, patch-grade implementation program  
 **Target architecture:** Authoritative module ownership, topology, linking, semantic projection, source provenance, incrementality, and LSP consumption  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Exact remote HEAD:** `e932aac4e21a5b346e719ede5a24f94e7b924ab3`  
 **HEAD commit:** `feat(semantic): complete SC-4.8 typing integration`  
@@ -13,7 +13,7 @@
 
 # 1. Implementation Program
 
-This program implements the authoritative Phalcom module architecture for compiler and LSP use.
+This program implements the authoritative Telos module architecture for compiler and LSP use.
 
 The program is not an LSP-only repair. The repository currently has one compiler-owned `SemanticWorkspaceSession`, but module ownership, module-workspace rebuilding, semantic target projection, source provenance, and LSP presentation are not yet consistently aligned.
 
@@ -67,11 +67,11 @@ The current workspace contains the following relevant ownership layers:
 
 | Crate | Current responsibility relevant to this program |
 |---|---|
-| `phalcom-ast` | Import/export/expose/enum syntax and source ranges. No grammar change is planned. |
-| `phalcom-modules` | Project/package identity, `ModuleId`, source providers, interface extraction, path resolution, exposure, linking, module graphs, module workspace lifecycle. |
-| `phalcom-semantic` | Incremental semantic DB, declaration/type identity, linked type resolution, source semantic indexes, immutable snapshots, protocol-neutral editor queries. |
-| `phalcom-lsp` | Workspace candidate discovery, source-update orchestration, protocol adaptation, diagnostics publication, navigation/completion/hover. |
-| `phalcom-core` | Strict executable entry selection and closed-program compilation/runtime-facing program construction. |
+| `telos-ast` | Import/export/expose/enum syntax and source ranges. No grammar change is planned. |
+| `telos-modules` | Project/package identity, `ModuleId`, source providers, interface extraction, path resolution, exposure, linking, module graphs, module workspace lifecycle. |
+| `telos-semantic` | Incremental semantic DB, declaration/type identity, linked type resolution, source semantic indexes, immutable snapshots, protocol-neutral editor queries. |
+| `telos-lsp` | Workspace candidate discovery, source-update orchestration, protocol adaptation, diagnostics publication, navigation/completion/hover. |
+| `telos-core` | Strict executable entry selection and closed-program compilation/runtime-facing program construction. |
 
 ### Out-of-scope ownership layers
 
@@ -96,7 +96,7 @@ If implementation unexpectedly crosses into these subsystems, follow the escalat
 Defined in:
 
 ```text
-phalcom-modules/src/source.rs
+telos-modules/src/source.rs
 ```
 
 Current variants:
@@ -114,7 +114,7 @@ This type already expresses the target ownership categories. The defect is that 
 
 ### `ModuleId`
 
-Defined in `phalcom-modules/src/identity.rs`.
+Defined in `telos-modules/src/identity.rs`.
 
 ```text
 ProjectIdentity
@@ -132,7 +132,7 @@ ModuleId
 
 ### `UnlinkedModuleInterface`
 
-Defined in `phalcom-modules/src/interface.rs`.
+Defined in `telos-modules/src/interface.rs`.
 
 It already owns:
 
@@ -148,7 +148,7 @@ It already owns:
 
 ### `SymbolId`
 
-Defined in `phalcom-modules/src/linker.rs`.
+Defined in `telos-modules/src/linker.rs`.
 
 ```rust
 pub struct SymbolId {
@@ -163,7 +163,7 @@ It MUST be reused for exported top-level `let`/`const` semantic targets rather t
 
 ### `LinkedExportTarget`
 
-Defined in `phalcom-modules/src/interface.rs`.
+Defined in `telos-modules/src/interface.rs`.
 
 ```text
 LinkedExportTarget::Binding(SymbolId)
@@ -174,7 +174,7 @@ This is the source of truth for cross-module symbol visibility.
 
 ### `SemanticTargetId`
 
-Defined in `phalcom-semantic/src/identity.rs`.
+Defined in `telos-semantic/src/identity.rs`.
 
 Current variants include:
 
@@ -193,7 +193,7 @@ It currently lacks a cross-module module-global value target. This program adds 
 
 ### `SemanticDb`
 
-Defined in `phalcom-semantic/src/db`.
+Defined in `telos-semantic/src/db`.
 
 The semantic DB already owns:
 
@@ -211,7 +211,7 @@ This architecture MUST be preserved.
 
 ### `SourceSemanticIndex` / `EditorSemanticQuery`
 
-Owned by `phalcom-semantic`.
+Owned by `telos-semantic`.
 
 These are the correct protocol-neutral editor-semantic authorities. LSP special cases must be retired once source provenance is complete.
 
@@ -223,33 +223,33 @@ The implementation agent should treat the following as established repository fa
 
 | Finding | Current location / symbol | Consequence |
 |---|---|---|
-| Arbitrary parent folders become pseudo package/project roots | `phalcom-modules/src/session.rs` — `WorkspaceModuleSession::module_for_location` | Package-less siblings can acquire resolved package-like `ModuleId`s. |
-| A second sibling resolver exists | `phalcom-modules/src/session.rs` — `resolve_standalone_import` | Workspace behavior diverges from canonical `ModuleResolver`. |
-| `EntryOwnership` exists but is not the production authority | `phalcom-modules/src/source.rs` vs `session.rs` | Ownership rules are encoded implicitly in session control flow. |
-| Persistent project loading enforces root `package.ph` | `phalcom-modules/src/project.rs` — `load_root_with_provider` | Correct package contract already exists for projects. |
-| `load_synthetic_root` does not validate `package.ph` | `phalcom-modules/src/project.rs` | Compatibility helper can create package-like roots without package markers. |
-| Strict standalone module execution rejects sibling imports | `phalcom-core/src/modules/compile.rs` — `analyze_standalone_module` | Compiler/runtime and LSP workspace disagree today. |
-| `EntrySelection::Package` documents `package.ph` + `main.ph`, but only checks `main.ph` | `phalcom-core/src/modules/compile.rs` — `analyze_entry_selection` | Package identity is not enforced at this entry boundary. |
-| Workspace rebuild rebuilds interfaces broadly | `phalcom-modules/src/session.rs` — `rebuild` | Body-only edits incur module work proportional to workspace/reachable graph. |
+| Arbitrary parent folders become pseudo package/project roots | `telos-modules/src/session.rs` — `WorkspaceModuleSession::module_for_location` | Package-less siblings can acquire resolved package-like `ModuleId`s. |
+| A second sibling resolver exists | `telos-modules/src/session.rs` — `resolve_standalone_import` | Workspace behavior diverges from canonical `ModuleResolver`. |
+| `EntryOwnership` exists but is not the production authority | `telos-modules/src/source.rs` vs `session.rs` | Ownership rules are encoded implicitly in session control flow. |
+| Persistent project loading enforces root `.telos` | `telos-modules/src/project.rs` — `load_root_with_provider` | Correct package contract already exists for projects. |
+| `load_synthetic_root` does not validate `.telos` | `telos-modules/src/project.rs` | Compatibility helper can create package-like roots without package markers. |
+| Strict standalone module execution rejects sibling imports | `telos-core/src/modules/compile.rs` — `analyze_standalone_module` | Compiler/runtime and LSP workspace disagree today. |
+| `EntrySelection::Package` documents `.telos` + `main.telos`, but only checks `main.telos` | `telos-core/src/modules/compile.rs` — `analyze_entry_selection` | Package identity is not enforced at this entry boundary. |
+| Workspace rebuild rebuilds interfaces broadly | `telos-modules/src/session.rs` — `rebuild` | Body-only edits incur module work proportional to workspace/reachable graph. |
 | Workspace rebuild re-resolves imports broadly | same | Existing resolver/provider caches provide little benefit. |
 | Workspace rebuild links from every parsed source entry | same | Overlapping reachable components may be repeatedly linked. |
-| `apply_batch` clones session maps and creates a new `FilesystemSourceProvider` | `phalcom-modules/src/session.rs` | O(workspace) staging and base-cache loss on edit. |
-| `FilesystemSourceProvider::clear_cache` clears resolution, text, and reverse identity together | `phalcom-modules/src/source.rs` | Body edits can cause topology cache eviction. |
-| `ModuleResolver` already records package interfaces consulted during path exposure checking | `phalcom-modules/src/resolver.rs` — `ImportResolutionTrace` | Existing abstraction should seed resolution-dependency caching. |
-| Semantic DB already fingerprints unlinked/linked interfaces | `phalcom-semantic/src/db/fingerprint.rs` | Do not create competing interface fingerprint algorithms. Move/reuse ownership appropriately. |
-| Module session builds an interface, then semantic DB can build it again | `phalcom-modules/src/session.rs`; `phalcom-semantic/src/session.rs` → `query_unlinked_interface` | Duplicate canonical product construction. |
-| Qualified semantic lookup bypasses exports | `phalcom-semantic/src/resolver.rs` — `LinkedTypeResolver::resolve_type_name` | `module.PrivateType` can resolve by declaration existence alone. |
-| Every linked binding is projected as `DeclarationId` for source indexing | `phalcom-semantic/src/session.rs` — source-index context target construction | Exported top-level values masquerade as nominal declarations. |
-| Source index skips top-level enum declarations | `phalcom-semantic/src/source_index/builder.rs` — initial registration and `visit_statements` | Imported enum has no source declaration target. |
+| `apply_batch` clones session maps and creates a new `FilesystemSourceProvider` | `telos-modules/src/session.rs` | O(workspace) staging and base-cache loss on edit. |
+| `FilesystemSourceProvider::clear_cache` clears resolution, text, and reverse identity together | `telos-modules/src/source.rs` | Body edits can cause topology cache eviction. |
+| `ModuleResolver` already records package interfaces consulted during path exposure checking | `telos-modules/src/resolver.rs` — `ImportResolutionTrace` | Existing abstraction should seed resolution-dependency caching. |
+| Semantic DB already fingerprints unlinked/linked interfaces | `telos-semantic/src/db/fingerprint.rs` | Do not create competing interface fingerprint algorithms. Move/reuse ownership appropriately. |
+| Module session builds an interface, then semantic DB can build it again | `telos-modules/src/session.rs`; `telos-semantic/src/session.rs` → `query_unlinked_interface` | Duplicate canonical product construction. |
+| Qualified semantic lookup bypasses exports | `telos-semantic/src/resolver.rs` — `LinkedTypeResolver::resolve_type_name` | `module.PrivateType` can resolve by declaration existence alone. |
+| Every linked binding is projected as `DeclarationId` for source indexing | `telos-semantic/src/session.rs` — source-index context target construction | Exported top-level values masquerade as nominal declarations. |
+| Source index skips top-level enum declarations | `telos-semantic/src/source_index/builder.rs` — initial registration and `visit_statements` | Imported enum has no source declaration target. |
 | Source index skips `Statement::Export` | same and `occurrence.rs` | Export syntax has no canonical source occurrence. |
 | Selective import local site is assigned the upstream target directly | `SourceScopeBuilder::visit_imports` | Alias-local identity and remote-origin identity are collapsed. |
 | Dependency preamble syntax is not fully represented as semantic occurrences | `source_index/occurrence.rs` | Import path / remote item / re-export / expose navigation is incomplete. |
-| `EditorSemanticQuery` exposes definition sites but no module-source definition-location abstraction | `phalcom-semantic/src/editor.rs` | LSP still needs special handling for module targets. |
-| LSP has AST/module-query fallback for import definition | `phalcom-lsp/src/backend.rs` — `compiler_import_definition_location` | LSP reconstructs semantic meaning outside source index. |
-| Current positive LSP test blesses package-less sibling import | `phalcom-lsp/tests/module_navigation.rs` — `goto_definition_on_relative_import_path_and_selective_export` | Test suite currently locks in the wrong package semantics. |
-| LSP worker treats any module publication `Err` as cancellation | `phalcom-lsp/src/analysis_service.rs` | Source-authored module errors can suppress current snapshot publication. |
-| `SnapshotStatus::Partial` exists but is not the module-error publication mechanism | `phalcom-semantic/src/snapshot.rs` | Infrastructure exists for correct partial publication. |
-| `ModuleQueryFacade` scans maps for child/reverse queries | `phalcom-modules/src/query.rs` | Topology indexes can improve repeated editor queries without adding LSP caches. |
+| `EditorSemanticQuery` exposes definition sites but no module-source definition-location abstraction | `telos-semantic/src/editor.rs` | LSP still needs special handling for module targets. |
+| LSP has AST/module-query fallback for import definition | `telos-lsp/src/backend.rs` — `compiler_import_definition_location` | LSP reconstructs semantic meaning outside source index. |
+| Current positive LSP test blesses package-less sibling import | `telos-lsp/tests/module_navigation.rs` — `goto_definition_on_relative_import_path_and_selective_export` | Test suite currently locks in the wrong package semantics. |
+| LSP worker treats any module publication `Err` as cancellation | `telos-lsp/src/analysis_service.rs` | Source-authored module errors can suppress current snapshot publication. |
+| `SnapshotStatus::Partial` exists but is not the module-error publication mechanism | `telos-semantic/src/snapshot.rs` | Infrastructure exists for correct partial publication. |
+| `ModuleQueryFacade` scans maps for child/reverse queries | `telos-modules/src/query.rs` | Topology indexes can improve repeated editor queries without adding LSP caches. |
 
 ---
 
@@ -257,9 +257,9 @@ The implementation agent should treat the following as established repository fa
 
 | Semantic fact | Authoritative owner | Derived consumers | Forbidden competing authority |
 |---|---|---|---|
-| Source ownership | `EntryOwnership` classification in `phalcom-modules` | workspace session, compiler entry selection, LSP ingestion | workspace-folder parent heuristic |
+| Source ownership | `EntryOwnership` classification in `telos-modules` | workspace session, compiler entry selection, LSP ingestion | workspace-folder parent heuristic |
 | Module identity | `ModuleId` | linker, semantic identities, snapshots, LSP | URI-derived module naming |
-| Package identity | physical `package.ph` + ownership/topology classifier | resolver, compiler, LSP | directory existence or `main.ph` |
+| Package identity | physical `.telos` + ownership/topology classifier | resolver, compiler, LSP | directory existence or `main.telos` |
 | Child path accessibility | topology + package `exposed_children` | resolver, completion | LSP filesystem scan |
 | Module public symbol API | `LinkedModuleInterface.exports` | semantic resolver, source index, completion | declaration existence |
 | Module-global binding identity | `SymbolId` | semantic `ModuleBinding`, references/navigation | fabricated `DeclarationId` |
@@ -283,7 +283,7 @@ One source has exactly one canonical `EntryOwnership` for one committed module-w
 
 ### MOD-PKG-1 — Explicit packages
 
-A directory has package semantics only when the required `package.ph` marker exists.
+A directory has package semantics only when the required `.telos` marker exists.
 
 ### MOD-ID-1 — Canonical physical identity
 
@@ -291,7 +291,7 @@ One canonical physical source maps to at most one `ModuleId` per committed gener
 
 ### MOD-RES-1 — One resolver
 
-Only `phalcom-modules` interprets `ImportPath`.
+Only `telos-modules` interprets `ImportPath`.
 
 ### MOD-TOP-1 — Topology fingerprint meaning
 
@@ -339,13 +339,13 @@ Strict compiler and workspace/LSP use the same ownership, resolution, exposure, 
 
 Do not implement any of the following shortcuts.
 
-1. **Do not repair the current navigation bug in `phalcom-lsp` alone.**  
+1. **Do not repair the current navigation bug in `telos-lsp` alone.**  
    Adding another fallback around `compiler_import_definition_location` would preserve split authority.
 
-2. **Do not make every directory containing `.ph` files a package.**  
+2. **Do not make every directory containing `.telos` files a package.**  
    The current package-less navigation test is wrong and must change.
 
-3. **Do not treat `main.ph` as package identity.**  
+3. **Do not treat `main.telos` as package identity.**  
    It is an executable entry convention only.
 
 4. **Do not retain `resolve_standalone_import` as a hidden compatibility path.**  
@@ -366,7 +366,7 @@ Do not implement any of the following shortcuts.
 9. **Do not solve incremental cost by parallelizing a full rebuild.**  
    First eliminate unnecessary work.
 
-10. **Do not duplicate `unlinked_interface_product_fingerprint` and `linked_interface_product_fingerprint` in `phalcom-modules`.**  
+10. **Do not duplicate `unlinked_interface_product_fingerprint` and `linked_interface_product_fingerprint` in `telos-modules`.**  
     Move/generalize the canonical hashing so both module workspace and semantic DB use one algorithm.
 
 11. **Do not use `ResolvedProject::revision_fingerprint` as `TopologyFingerprint`.**  
@@ -386,14 +386,14 @@ Do not implement any of the following shortcuts.
 
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
-| **C0 — Authoritative ownership and package identity** | 1–4 | Every source is classified as Project / standalone package / standalone module / inline before module resolution; `package.ph` is enforced consistently. | Focused `phalcom-modules` ownership/session tests; focused `phalcom-core` entry tests; negative search for sibling fallback. | LSP navigation integration → C6; workspace-wide suite → Final Gate. |
+| **C0 — Authoritative ownership and package identity** | 1–4 | Every source is classified as Project / standalone package / standalone module / inline before module resolution; `.telos` is enforced consistently. | Focused `telos-modules` ownership/session tests; focused `telos-core` entry tests; negative search for sibling fallback. | LSP navigation integration → C6; workspace-wide suite → Final Gate. |
 | **C1 — Canonical topology and module-owned fingerprints** | 5–8 | Topology, interface, linked-interface, and resolution fingerprints become canonical module products; existing semantic DB reuses the same interface fingerprint algorithms. | Fingerprint unit tests; topology hostile tests; semantic fingerprint parity tests. | Transaction/performance evidence → C2. |
-| **C2 — Incremental persistent module workspace** | 9–13 | Workspace updates stop cloning/rebuilding/resolving/linking broadly; product stability halts propagation; filesystem cache survives transactions. | Work-count tests in `phalcom-modules`; focused semantic cold/incremental equivalence; cache lifecycle tests. | Error-tolerant publication → C3; LSP end-to-end latency surface → C6/C7. |
+| **C2 — Incremental persistent module workspace** | 9–13 | Workspace updates stop cloning/rebuilding/resolving/linking broadly; product stability halts propagation; filesystem cache survives transactions. | Work-count tests in `telos-modules`; focused semantic cold/incremental equivalence; cache lifecycle tests. | Error-tolerant publication → C3; LSP end-to-end latency surface → C6/C7. |
 | **C3 — Tolerant module diagnostics and current partial publication** | 14–18 | One resolver/linker algorithm supports strict compilation and tolerant workspace publication; user module errors become diagnostics, not cancellation. | Module/link diagnostics tests; semantic partial-snapshot tests; LSP worker publication test. | Full compiler/runtime strictness → C7/Final Gate. |
 | **C4 — Canonical cross-module semantic identity** | 19–22 | Qualified type lookup obeys linked exports; nominal declarations and module globals have correct distinct semantic targets. | Semantic hostile visibility tests; global-value target test; compiler/semantic identity consistency. | Full source navigation → C5/C6. |
 | **C5 — Complete source provenance and import-origin semantics** | 23–27 | Enums, variants, globals, import paths/items/aliases, exports, re-exports, and expose paths are all represented in compiler-owned source indexes. | Source-index tests; alias-local vs upstream-origin hostile tests; definition/reference consistency tests. | LSP protocol adapter behavior → C6. |
 | **C6 — Editor query cutover and LSP fallback retirement** | 28–31 | `EditorSemanticQuery` is sufficient for module/declaration/global navigation; LSP special import resolver is deleted; corrected package fixtures drive LSP behavior. | LSP module-navigation tests; semantic-boundary negative searches; package-less negative fixture. | Topology live-edit and scale/perf gates → C7. |
-| **C7 — Topology lifecycle, metrics, parity, and delivery closure** | 32–35 | `package.ph`, `project.toml`, source add/remove, export/expose changes invalidate the right products; metrics prove bounded recomputation; compiler/LSP parity is locked. | Lifecycle tests; work-count metrics; strict-vs-workspace parity tests; final negative gates. | Workspace-wide delivery commands → Final Delivery Gate. |
+| **C7 — Topology lifecycle, metrics, parity, and delivery closure** | 32–35 | `.telos`, `project.toml`, source add/remove, export/expose changes invalidate the right products; metrics prove bounded recomputation; compiler/LSP parity is locked. | Lifecycle tests; work-count metrics; strict-vs-workspace parity tests; final negative gates. | Workspace-wide delivery commands → Final Delivery Gate. |
 
 ---
 
@@ -437,7 +437,7 @@ If the repository's current documentation taxonomy has moved, use the nearest ex
 After every checkpoint record:
 
 ```md
-# Phalcom LSP Module Architecture — Implementation State
+# Telos LSP Module Architecture — Implementation State
 
 Prepared plan revision:
 - remote baseline: e932aac4e21a5b346e719ede5a24f94e7b924ab3
@@ -487,14 +487,14 @@ Do not record chain-of-thought. Record facts, decisions, code anchors, evidence,
 Tasks:
 - Task 1 — Introduce one canonical ownership classifier.
 - Task 2 — Route `WorkspaceModuleSession` through `EntryOwnership` and delete pseudo-project sibling fallback.
-- Task 3 — Add validated standalone-package project loading and enforce package entry semantics in `phalcom-core`.
+- Task 3 — Add validated standalone-package project loading and enforce package entry semantics in `telos-core`.
 - Task 4 — Establish ownership/package hostile fixtures and migrate current wrong assumptions.
 
 ## Why this is a checkpoint
 
 Tasks 1–4 collectively change the meaning of a filesystem source.
 
-Testing after only Task 1 would not prove anything if `WorkspaceModuleSession` still creates synthetic parent-root projects. Testing only the workspace would still leave strict `phalcom-core` package selection inconsistent. The semantic boundary is established only when both compiler and workspace consume the same ownership classification.
+Testing after only Task 1 would not prove anything if `WorkspaceModuleSession` still creates synthetic parent-root projects. Testing only the workspace would still leave strict `telos-core` package selection inconsistent. The semantic boundary is established only when both compiler and workspace consume the same ownership classification.
 
 ## Entry conditions
 
@@ -507,102 +507,102 @@ Testing after only Task 1 would not prove anything if `WorkspaceModuleSession` s
 
 ### Primary
 
-- `phalcom-modules/src/source.rs`
+- `telos-modules/src/source.rs`
   - `EntryOwnership`
   - `resolve_source_path`
   - `FilesystemSourceProvider`
-- `phalcom-modules/src/project.rs`
+- `telos-modules/src/project.rs`
   - `ProjectUniverse`
   - `discover_owning_project`
   - `load_synthetic_root`
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
   - `WorkspaceModuleSession`
   - `module_for_location`
   - `resolve_standalone_import`
-- `phalcom-core/src/modules/compile.rs`
+- `telos-core/src/modules/compile.rs`
   - `EntrySelection`
   - `ProgramAnalyzer::analyze_entry_selection`
   - `analyze_standalone_module`
-- `phalcom-modules/tests/*` ownership/package tests
-- `phalcom-core/tests/core/modules/*`
+- `telos-modules/tests/*` ownership/package tests
+- `telos-core/tests/core/modules/*`
 
 ### Secondary — inspect only if evidence requires it
 
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-modules/src/error.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-modules/src/error.rs`
 
 ### Out of scope
 
-- `phalcom-semantic`
-- `phalcom-lsp`
+- `telos-semantic`
+- `telos-lsp`
 - parser
 - runtime/VM
 
 ## Semantic contract established by this checkpoint
 
-- `package.ph` is the only filesystem package marker.
-- A plain folder of `.ph` files does not create package/sibling import semantics.
+- `.telos` is the only filesystem package marker.
+- A plain folder of `.telos` files does not create package/sibling import semantics.
 - A directly opened source inside a valid standalone package retains standalone-package ownership.
 - Strict compiler and workspace classify the same physical source consistently.
-- `main.ph` affects executability only; it does not create package identity.
+- `main.telos` affects executability only; it does not create package identity.
 - `resolve_standalone_import` is no longer a semantic path.
 
 ## Semantic risks
 
 - Assigning a different `ModuleId` to an existing persistent-project source.
 - Incorrectly choosing a nested package as the standalone root.
-- Letting an intermediate directory without `package.ph` become a package segment.
+- Letting an intermediate directory without `.telos` become a package segment.
 - Accidentally breaking Universe imports from standalone modules.
 - Conflating `SyntheticProjectId` used for inline source with standalone package project identity.
 
 ## Hostile cases
 
-1. `scratch/main.ph` + `scratch/helper.ph`, no `package.ph`: `.helper` MUST fail.
-2. Same files plus `scratch/package.ph`: `.helper` MUST resolve.
-3. `scratch/main.ph` alone MUST remain an executable standalone module.
-4. `scratch/main.ph` without `package.ph` MUST NOT be accepted as `EntrySelection::Package`.
+1. `scratch/main.telos` + `scratch/helper.telos`, no `.telos`: `.helper` MUST fail.
+2. Same files plus `scratch/.telos`: `.helper` MUST resolve.
+3. `scratch/main.telos` alone MUST remain an executable standalone module.
+4. `scratch/main.telos` without `.telos` MUST NOT be accepted as `EntrySelection::Package`.
 5. A source inside a persistent project MUST remain `ProjectOwned` even if an ancestor also resembles a standalone package.
-6. Intermediate directory without `package.ph` MUST NOT silently become a package node.
+6. Intermediate directory without `.telos` MUST NOT silently become a package node.
 7. Universe absolute imports from standalone modules continue to work.
 
 ## Required evidence
 
 1. Focused module ownership/session tests:
    ```bash
-   cargo test -p phalcom-modules workspace_session
+   cargo test -p telos-modules workspace_session
    ```
    If the repository test filter does not match because tests remain inline in `session.rs`, run:
    ```bash
-   cargo test -p phalcom-modules session::
+   cargo test -p telos-modules session::
    ```
    Proves canonical workspace ownership behavior.
 
 2. Focused package/module integration tests:
    ```bash
-   cargo test -p phalcom-modules --test integration
-   cargo test -p phalcom-modules --test package_semantic_contract
+   cargo test -p telos-modules --test integration
+   cargo test -p telos-modules --test package_semantic_contract
    ```
    Proves existing project/package resolver contracts still hold.
 
 3. Strict compiler module tests:
    ```bash
-   cargo test -p phalcom-core core::modules
+   cargo test -p telos-core core::modules
    ```
    If test filtering differs locally, use the specific discovered module test binary.
    Proves strict standalone/package entry behavior is aligned.
 
 4. Negative deletion gate:
    ```bash
-   rg 'resolve_standalone_import|load_synthetic_root' phalcom-modules/src/session.rs phalcom-core/src/modules/compile.rs
+   rg 'resolve_standalone_import|load_synthetic_root' telos-modules/src/session.rs telos-core/src/modules/compile.rs
    ```
    Expected after C0:
    - `resolve_standalone_import`: **zero production occurrences**.
-   - `load_synthetic_root`: no arbitrary-parent workspace use; any intentional standalone-package compatibility call must be documented and validate `package.ph`.
+   - `load_synthetic_root`: no arbitrary-parent workspace use; any intentional standalone-package compatibility call must be documented and validate `.telos`.
 
 ## Do not run yet
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 ```
 
 Deferred to C6 because source provenance and LSP fallback have not been migrated yet.
@@ -632,10 +632,10 @@ Deferred to Final Gate.
 
 **Owned files and symbols:**
 
-- `phalcom-modules/src/source.rs` — `EntryOwnership` — canonical ownership result.
-- `phalcom-modules/src/project.rs` — `discover_owning_project` — persistent project boundary discovery.
-- Prefer a new `phalcom-modules/src/ownership.rs` only if keeping classification inside `source.rs` would mix filesystem provider and ownership policy excessively.
-- `phalcom-modules/src/lib.rs` — re-export only after the abstraction is established.
+- `telos-modules/src/source.rs` — `EntryOwnership` — canonical ownership result.
+- `telos-modules/src/project.rs` — `discover_owning_project` — persistent project boundary discovery.
+- Prefer a new `telos-modules/src/ownership.rs` only if keeping classification inside `source.rs` would mix filesystem provider and ownership policy excessively.
+- `telos-modules/src/lib.rs` — re-export only after the abstraction is established.
 
 **Inspect before editing:**
 
@@ -684,13 +684,13 @@ otherwise source file?
 - Add a canonical ownership-classification API.
 - Canonicalize filesystem paths at the classification boundary.
 - Cache directory ownership only later in C1/C2; C0 establishes semantics first.
-- Determine standalone package ownership by `package.ph` ancestry, not directory existence.
+- Determine standalone package ownership by `.telos` ancestry, not directory existence.
 - Ensure intermediate non-package directories cannot create package traversal accidentally.
 
 **Must not:**
 
 - manufacture a resolved project from `source.parent()`;
-- scan sibling `.ph` files to infer package status;
+- scan sibling `.telos` files to infer package status;
 - allocate a new identity merely because an editor opened a file.
 
 **Current implementation:**
@@ -709,16 +709,16 @@ store mapping
 
 **Edit operations:**
 
-1. OPEN `phalcom-modules/src/source.rs`.
+1. OPEN `telos-modules/src/source.rs`.
 2. FIND `EntryOwnership`.
 3. ADD documentation that the enum is authoritative, not advisory.
 4. ADD or route to a classifier API.
-5. OPEN `phalcom-modules/src/project.rs`.
+5. OPEN `telos-modules/src/project.rs`.
 6. REUSE `discover_owning_project`.
 7. ADD the minimum standalone-package marker traversal helper if no existing helper can express it.
 8. SEARCH:
    ```bash
-   rg 'EntryOwnership|discover_owning_project|load_synthetic_root' phalcom-modules phalcom-core phalcom-semantic phalcom-lsp
+   rg 'EntryOwnership|discover_owning_project|load_synthetic_root' telos-modules telos-core telos-semantic telos-lsp
    ```
 9. Record all production ownership callers for Task 2/3 migration.
 
@@ -740,7 +740,7 @@ The classifier may be a method on a session-owned object if project-ID allocatio
 **Optional compile checkpoint:**
 
 ```bash
-cargo check -p phalcom-modules
+cargo check -p telos-modules
 ```
 
 Run only if a new public ownership type/helper changes API fanout.
@@ -764,7 +764,7 @@ Record:
 
 **Owned files and symbols:**
 
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
   - `WorkspaceModuleSession::module_for_location`
   - `resolve_standalone_import`
   - `standalone_projects`
@@ -781,7 +781,7 @@ Record:
 
 **Do not inspect unless evidence forces expansion:**
 
-- `phalcom-lsp`;
+- `telos-lsp`;
 - semantic source index.
 
 **Dependencies:** Task 1 classifier.
@@ -827,7 +827,7 @@ StandalonePackageOwned
 
 **Edit operations:**
 
-1. OPEN `phalcom-modules/src/session.rs`.
+1. OPEN `telos-modules/src/session.rs`.
 2. FIND `fn module_for_location`.
 3. REPLACE the unowned-parent synthetic-root branch with Task 1 ownership dispatch.
 4. FIND the `Err(error) if module.project.as_synthetic().is_some()` branch in `rebuild`.
@@ -836,7 +836,7 @@ StandalonePackageOwned
 7. UPDATE fields used to retain standalone identity.
 8. SEARCH:
    ```bash
-   rg 'resolve_standalone_import|standalone_projects|load_synthetic_root' phalcom-modules/src/session.rs
+   rg 'resolve_standalone_import|standalone_projects|load_synthetic_root' telos-modules/src/session.rs
    ```
 9. Ensure only intentional ownership infrastructure remains.
 
@@ -845,7 +845,7 @@ StandalonePackageOwned
 **Optional compile checkpoint:**
 
 ```bash
-cargo check -p phalcom-modules
+cargo check -p telos-modules
 ```
 
 Recommended here because `WorkspaceModuleSession` is a public API and borrow/ownership changes can create broad Rust compile errors.
@@ -854,7 +854,7 @@ Recommended here because `WorkspaceModuleSession` is a public API and borrow/own
 
 ### Task 3 — Validate standalone packages and strict entry parity
 
-**Purpose:** Give standalone packages a validated module context and make `phalcom-core` use the same package marker contract.
+**Purpose:** Give standalone packages a validated module context and make `telos-core` use the same package marker contract.
 
 **Risk:**
 - Semantic: **HIGH**
@@ -862,10 +862,10 @@ Recommended here because `WorkspaceModuleSession` is a public API and borrow/own
 
 **Owned files and symbols:**
 
-- `phalcom-modules/src/project.rs`
+- `telos-modules/src/project.rs`
   - `ProjectUniverse`
   - `load_synthetic_root`
-- `phalcom-core/src/modules/compile.rs`
+- `telos-core/src/modules/compile.rs`
   - `EntrySelection::Package`
   - `ProgramAnalyzer::analyze_entry_selection`
   - `EntrySelection::Module`
@@ -895,15 +895,15 @@ pub fn load_standalone_package(
 ) -> Result<ResolvedProjectId, ProjectError>
 ```
 
-- It MUST verify `package.ph`.
-- `EntrySelection::Package` MUST first validate package identity, then separately validate `main.ph` executability.
+- It MUST verify `.telos`.
+- `EntrySelection::Package` MUST first validate package identity, then separately validate `main.telos` executability.
 - `EntrySelection::Module(file)` MUST discover standalone package ownership before falling back to `analyze_standalone_module`.
 - Preserve plain-file standalone execution.
 
 **Must not:**
 
-- declare `main.ph` to be a package marker;
-- duplicate project/package resolution inside `phalcom-core`.
+- declare `main.telos` to be a package marker;
+- duplicate project/package resolution inside `telos-core`.
 
 **Testing classification:** Validated at C0.
 
@@ -921,10 +921,10 @@ pub fn load_standalone_package(
 
 Prefer extending:
 
-- `phalcom-modules/src/session.rs` inline tests for session identity/mutations;
-- `phalcom-modules/tests/integration.rs`;
-- `phalcom-modules/tests/package_semantic_contract.rs`;
-- `phalcom-core/tests/core/modules/universe.rs` or the nearest module-entry test module.
+- `telos-modules/src/session.rs` inline tests for session identity/mutations;
+- `telos-modules/tests/integration.rs`;
+- `telos-modules/tests/package_semantic_contract.rs`;
+- `telos-core/tests/core/modules/universe.rs` or the nearest module-entry test module.
 
 **Required regressions:**
 
@@ -942,7 +942,7 @@ main_ph_does_not_create_package_identity
 
 **Hostile requirement:**
 
-The positive and negative sibling fixtures must be identical except for the presence of `package.ph` where possible.
+The positive and negative sibling fixtures must be identical except for the presence of `.telos` where possible.
 
 **Testing classification:** Focused regressions required; run at checkpoint boundary.
 
@@ -963,7 +963,7 @@ The positive and negative sibling fixtures must be identical except for the pres
 ```text
 C0.1 refactor(modules): make EntryOwnership authoritative
 C0.2 fix(modules): remove package-less sibling resolution
-C0.3 fix(core): enforce standalone package ownership and package.ph
+C0.3 fix(core): enforce standalone package ownership and .telos
 C0.4 test(modules): lock package ownership boundaries
 ```
 
@@ -972,7 +972,7 @@ C0.4 test(modules): lock package ownership boundaries
 # 11. Checkpoint C1 — Canonical Topology and Module-Owned Fingerprints
 
 Tasks:
-- Task 5 — Move canonical interface fingerprint ownership into `phalcom-modules`.
+- Task 5 — Move canonical interface fingerprint ownership into `telos-modules`.
 - Task 6 — Introduce `TopologyFingerprint` and canonical `ModuleTopology`.
 - Task 7 — Extend import-resolution traces into reusable resolution products.
 - Task 8 — Project topology indexes through module query products.
@@ -992,20 +992,20 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 
 ### Primary
 
-- `phalcom-modules/src/interface.rs`
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-modules/src/query.rs`
-- `phalcom-modules/src/stabilization.rs`
-- `phalcom-modules/src/lib.rs`
-- new `phalcom-modules/src/fingerprint.rs`
-- new `phalcom-modules/src/topology.rs` if chosen
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/tests/semantic/incremental/fingerprints.rs`
+- `telos-modules/src/interface.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-modules/src/query.rs`
+- `telos-modules/src/stabilization.rs`
+- `telos-modules/src/lib.rs`
+- new `telos-modules/src/fingerprint.rs`
+- new `telos-modules/src/topology.rs` if chosen
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/tests/semantic/incremental/fingerprints.rs`
 
 ### Secondary
 
-- `phalcom-modules/src/project.rs`
-- `phalcom-modules/src/source.rs`
+- `telos-modules/src/project.rs`
+- `telos-modules/src/source.rs`
 
 ### Out of scope
 
@@ -1017,7 +1017,7 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 
 - `TopologyFingerprint` has a precise semantic meaning.
 - Existing `ResolverGeneration` is reused as the coarse monotonic resolver/topology epoch; do not create a redundant `TopologyEpoch` unless repository evidence forces it.
-- Interface and linked-interface fingerprint algorithms are owned by `phalcom-modules`.
+- Interface and linked-interface fingerprint algorithms are owned by `telos-modules`.
 - Semantic DB uses those canonical hashes instead of owning duplicate module-contract hashing.
 - Resolver products retain the topology/exposure dependencies that justify reuse.
 - Module child/reverse-import queries can use canonical indexes rather than scanning unrelated maps.
@@ -1035,7 +1035,7 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 - Method body edit: interface and topology fingerprints unchanged.
 - `export X` edit: interface fingerprint changes; topology fingerprint does not.
 - `expose .child` edit: interface and topology fingerprints change.
-- Adding/removing `package.ph`: topology changes.
+- Adding/removing `.telos`: topology changes.
 - Comment/trivia movement: semantic interface fingerprint unchanged.
 - Same resolver target after unrelated package addition remains reusable if dependency trace does not include the changed topology region.
 
@@ -1043,28 +1043,28 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 
 1. Fingerprint tests:
    ```bash
-   cargo test -p phalcom-semantic --test semantic incremental::fingerprints
+   cargo test -p telos-semantic --test semantic incremental::fingerprints
    ```
    Adapt exact filter to repository test harness.
    Proves moved/delegated fingerprint semantics are unchanged.
 
 2. New module fingerprint/topology tests:
    ```bash
-   cargo test -p phalcom-modules fingerprint
-   cargo test -p phalcom-modules topology
+   cargo test -p telos-modules fingerprint
+   cargo test -p telos-modules topology
    ```
    Proves topology-specific invariants.
 
 3. Compile dependency direction:
    ```bash
-   cargo check -p phalcom-modules
-   cargo check -p phalcom-semantic
+   cargo check -p telos-modules
+   cargo check -p telos-semantic
    ```
    Proves module crate did not acquire an illegal semantic dependency and semantic wrapper migration compiles.
 
 ## Do not run yet
 
-- `phalcom-lsp` tests;
+- `telos-lsp` tests;
 - whole workspace.
 
 ## Escalate immediately if
@@ -1075,7 +1075,7 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 
 ---
 
-### Task 5 — Move canonical interface fingerprint ownership into `phalcom-modules`
+### Task 5 — Move canonical interface fingerprint ownership into `telos-modules`
 
 **Purpose:** Prevent two independently evolving definitions of interface product equality.
 
@@ -1085,14 +1085,14 @@ Incremental workspace work cannot be made correct by caching raw resolver answer
 
 **Owned files and symbols:**
 
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/fingerprint.rs`
   - `hash_unlinked_interface`
   - `unlinked_interface_product_fingerprint`
   - `hash_linked_interface`
   - `linked_interface_product_fingerprint`
-- `phalcom-modules/src/interface.rs`
-- new `phalcom-modules/src/fingerprint.rs`
-- `phalcom-modules/src/lib.rs`
+- `telos-modules/src/interface.rs`
+- new `telos-modules/src/fingerprint.rs`
+- `telos-modules/src/lib.rs`
 
 **Source of truth:** Module-owned interface products.
 
@@ -1122,7 +1122,7 @@ pub fn linked_interface_fingerprint(
 ) -> LinkedInterfaceFingerprint;
 ```
 
-Move the semantic-field hashing logic from `phalcom-semantic/src/db/fingerprint.rs` rather than reimplementing it from scratch.
+Move the semantic-field hashing logic from `telos-semantic/src/db/fingerprint.rs` rather than reimplementing it from scratch.
 
 Semantic DB wrappers remain:
 
@@ -1137,16 +1137,16 @@ if `SemanticDb` still requires its generic fingerprint type.
 
 - hash source ranges into product fingerprint;
 - change existing semantic equality behavior without a new explicit test;
-- make `phalcom-modules` depend on `phalcom-semantic`.
+- make `telos-modules` depend on `telos-semantic`.
 
 **Edit operations:**
 
-1. OPEN `phalcom-semantic/src/db/fingerprint.rs`.
+1. OPEN `telos-semantic/src/db/fingerprint.rs`.
 2. FIND `hash_unlinked_interface`, `unlinked_interface_product_fingerprint`, linked equivalents.
 3. IDENTIFY only module-owned hashing dependencies.
-4. CREATE `phalcom-modules/src/fingerprint.rs`.
+4. CREATE `telos-modules/src/fingerprint.rs`.
 5. MOVE/generalize those hash routines.
-6. EXPORT through `phalcom-modules/src/lib.rs`.
+6. EXPORT through `telos-modules/src/lib.rs`.
 7. REPLACE semantic implementations with delegating wrappers.
 8. UPDATE imports/tests.
 9. SEARCH for all call sites:
@@ -1169,10 +1169,10 @@ if `SemanticDb` still requires its generic fingerprint type.
 
 **Owned files and symbols:**
 
-- new `phalcom-modules/src/topology.rs` preferred;
-- `phalcom-modules/src/stabilization.rs` — reuse `ResolverGeneration`;
-- `phalcom-modules/src/identity.rs`;
-- `phalcom-modules/src/interface.rs` — `exposed_children`;
+- new `telos-modules/src/topology.rs` preferred;
+- `telos-modules/src/stabilization.rs` — reuse `ResolverGeneration`;
+- `telos-modules/src/identity.rs`;
+- `telos-modules/src/interface.rs` — `exposed_children`;
 - ownership classifier from C0.
 
 **Source of truth:** `ModuleTopology`.
@@ -1251,7 +1251,7 @@ TopologyFingerprint
 
 **Owned files and symbols:**
 
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/resolver.rs`
   - `ImportResolutionTrace`
   - `resolve_import_with_trace`
   - `validate_path_with_trace`
@@ -1313,11 +1313,11 @@ Add structural dependencies needed for:
 
 **Owned files and symbols:**
 
-- `phalcom-modules/src/query.rs`
+- `telos-modules/src/query.rs`
   - `module_children`
   - `external_import_children`
   - `reverse_importers`
-- `phalcom-semantic/src/snapshot.rs`
+- `telos-semantic/src/snapshot.rs`
   - `ModuleQueryProducts`
 
 **Source of truth:** `ModuleTopology` + canonical resolution products.
@@ -1334,7 +1334,7 @@ Add structural dependencies needed for:
 - move ownership/resolution policy into `ModuleQueryFacade`;
 - query filesystem from facade.
 
-**Testing classification:** Existing `phalcom-modules/tests/query.rs` should be extended rather than duplicated.
+**Testing classification:** Existing `telos-modules/tests/query.rs` should be extended rather than duplicated.
 
 ---
 
@@ -1345,7 +1345,7 @@ Add structural dependencies needed for:
 - [ ] Semantic DB delegates to canonical interface fingerprints.
 - [ ] `TopologyFingerprint` tests distinguish body/export/expose/marker edits.
 - [ ] Query facade uses topology indexes where planned.
-- [ ] No new semantic dependency from `phalcom-modules`.
+- [ ] No new semantic dependency from `telos-modules`.
 - [ ] State file updated.
 - [ ] No active incident.
 
@@ -1387,18 +1387,18 @@ Implementing only interface caching while still cloning workspace state and rebu
 
 ### Primary
 
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/source.rs`
-- `phalcom-modules/src/linker.rs`
+- `telos-modules/src/session.rs`
+- `telos-modules/src/source.rs`
+- `telos-modules/src/linker.rs`
 - module topology/fingerprint files from C1
-- `phalcom-semantic/src/workspace.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/db/query.rs`
+- `telos-semantic/src/workspace.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/db/query.rs`
 
 ### Secondary
 
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/db/fingerprint.rs`
 
 ### Out of scope
 
@@ -1439,20 +1439,20 @@ Implementing only interface caching while still cloning workspace state and rebu
 
 1. Module work-count tests:
    ```bash
-   cargo test -p phalcom-modules incremental
+   cargo test -p telos-modules incremental
    ```
    Add a dedicated test module/binary if no suitable home exists.
 
 2. Semantic incremental equivalence:
    ```bash
-   cargo test -p phalcom-semantic --test semantic incremental
+   cargo test -p telos-semantic --test semantic incremental
    ```
    Use the repository's actual integration harness filter.
 
 3. Focused crate checks:
    ```bash
-   cargo check -p phalcom-modules
-   cargo check -p phalcom-semantic
+   cargo check -p telos-modules
+   cargo check -p telos-semantic
    ```
 
 4. Cache negative-result hostile test:
@@ -1481,7 +1481,7 @@ Implementing only interface caching while still cloning workspace state and rebu
 - Semantic: **MEDIUM**
 - Implementation fanout: **local/multi-file**
 
-**Owned file:** `phalcom-modules/src/session.rs`.
+**Owned file:** `telos-modules/src/session.rs`.
 
 **Source of truth:** committed `WorkspaceModuleSession` state.
 
@@ -1545,11 +1545,11 @@ Commit applies only validated changed entries.
 
 **Owned files:**
 
-- `phalcom-modules/src/source.rs`
+- `telos-modules/src/source.rs`
   - `FilesystemSourceProvider`
   - `clear_cache`
   - caches
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
 
 **Source of truth:** provider-owned canonical filesystem resolution/source identity.
 
@@ -1586,7 +1586,7 @@ purge_source_identity(SourceId)
 
 Rules:
 
-- ordinary `.ph` content change → content only;
+- ordinary `.telos` content change → content only;
 - source add/remove/rename → topology + identity;
 - package/project marker/config change → topology/ownership;
 - interface `expose` change → topology product invalidation via C1, not filesystem cache blanket flush.
@@ -1605,10 +1605,10 @@ Rules:
 
 **Owned files/symbols:**
 
-- `phalcom-modules/src/session.rs` — `WorkspaceModuleUpdate`
-- `phalcom-semantic/src/workspace.rs` — `SemanticWorkspaceInput`
-- `phalcom-semantic/src/session.rs` — `update_module_workspace`, `update_with_budget_and_cancel`
-- `phalcom-semantic/src/db/query.rs` — `query_unlinked_interface`
+- `telos-modules/src/session.rs` — `WorkspaceModuleUpdate`
+- `telos-semantic/src/workspace.rs` — `SemanticWorkspaceInput`
+- `telos-semantic/src/session.rs` — `update_module_workspace`, `update_with_budget_and_cancel`
+- `telos-semantic/src/db/query.rs` — `query_unlinked_interface`
 
 **Source of truth:** module-owned `UnlinkedModuleInterface` product.
 
@@ -1643,8 +1643,8 @@ Rules:
 
 **Owned files:**
 
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/resolver.rs`
+- `telos-modules/src/session.rs`
+- `telos-modules/src/resolver.rs`
 - topology products from C1
 
 **Source of truth:** `ImportResolutionProduct`.
@@ -1675,8 +1675,8 @@ Rules:
 
 **Owned files:**
 
-- `phalcom-modules/src/linker.rs`
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/linker.rs`
+- `telos-modules/src/session.rs`
 
 **Source of truth:** canonical linker + `LinkedInterfaceFingerprint`.
 
@@ -1749,17 +1749,17 @@ The current worker can publish only if `WorkspaceModuleSession::apply_batch` ret
 
 ### Primary
 
-- `phalcom-modules/src/error.rs`
-- `phalcom-modules/src/session.rs`
-- `phalcom-modules/src/linker.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/diagnostic.rs`
-- `phalcom-lsp/src/analysis_service.rs`
+- `telos-modules/src/error.rs`
+- `telos-modules/src/session.rs`
+- `telos-modules/src/linker.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/diagnostic.rs`
+- `telos-lsp/src/analysis_service.rs`
 
 ### Secondary
 
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/interface.rs`
 - existing diagnostic adapters.
 
 ### Out of scope
@@ -1798,24 +1798,24 @@ The current worker can publish only if `WorkspaceModuleSession::apply_batch` ret
 
 1. Module linker/resolution focused tests:
    ```bash
-   cargo test -p phalcom-modules --test linker
-   cargo test -p phalcom-modules --test integration
+   cargo test -p telos-modules --test linker
+   cargo test -p telos-modules --test integration
    ```
 
 2. Semantic workspace partial publication:
    ```bash
-   cargo test -p phalcom-semantic workspace_partial
+   cargo test -p telos-semantic workspace_partial
    ```
    Add a focused test name/module if needed.
 
 3. LSP worker publication/cancellation tests:
    ```bash
-   cargo test -p phalcom-lsp analysis_service
+   cargo test -p telos-lsp analysis_service
    ```
 
 4. Verify source errors are not converted to cancellation by search:
    ```bash
-   rg 'solve_cancelled\s*=\s*publication_result\.is_err' phalcom-lsp/src/analysis_service.rs
+   rg 'solve_cancelled\s*=\s*publication_result\.is_err' telos-lsp/src/analysis_service.rs
    ```
    Expected: zero occurrences.
 
@@ -1836,9 +1836,9 @@ The current worker can publish only if `WorkspaceModuleSession::apply_batch` ret
 
 **Owned files:**
 
-- `phalcom-modules/src/error.rs`
-- `phalcom-modules/src/session.rs`
-- optionally new `phalcom-modules/src/diagnostic.rs`
+- `telos-modules/src/error.rs`
+- `telos-modules/src/session.rs`
+- optionally new `telos-modules/src/diagnostic.rs`
 
 **Source of truth:** module layer's structured errors/ranges.
 
@@ -1927,7 +1927,7 @@ A separate `Result<WorkspaceModuleUpdate, WorkspaceInfrastructureError>` is pref
 - Semantic: **HIGH**
 - Implementation fanout: **multi-file**
 
-**Owned file:** `phalcom-modules/src/linker.rs`.
+**Owned file:** `telos-modules/src/linker.rs`.
 
 **Source of truth:** `ModuleLinker` / `LinkContext`.
 
@@ -1980,9 +1980,9 @@ Do not infer privacy by name patterns.
 
 **Owned files:**
 
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/diagnostic.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/diagnostic.rs`
 
 **Source of truth:** module report from Task 14.
 
@@ -2010,7 +2010,7 @@ Do not infer privacy by name patterns.
 - Semantic: **HIGH**
 - Implementation fanout: **local**
 
-**Owned file:** `phalcom-lsp/src/analysis_service.rs`.
+**Owned file:** `telos-lsp/src/analysis_service.rs`.
 
 **Current code anchor:**
 
@@ -2085,18 +2085,18 @@ The original navigation defect cannot be repaired robustly until semantic identi
 
 ### Primary
 
-- `phalcom-semantic/src/identity.rs`
-- `phalcom-semantic/src/resolver.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/editor.rs`
-- `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
+- `telos-semantic/src/identity.rs`
+- `telos-semantic/src/resolver.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/editor.rs`
+- `telos-semantic/tests/semantic/integration/imported_resolution.rs`
 - relevant type-resolution tests
 
 ### Secondary
 
-- `phalcom-modules/src/linker.rs`
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/linker.rs`
+- `telos-modules/src/interface.rs`
 
 ### Out of scope
 
@@ -2131,7 +2131,7 @@ The original navigation defect cannot be repaired robustly until semantic identi
 
 1. Exact semantic resolution tests:
    ```bash
-   cargo test -p phalcom-semantic imported_resolution
+   cargo test -p telos-semantic imported_resolution
    ```
 
 2. Add focused private-qualified hostile test.
@@ -2140,7 +2140,7 @@ The original navigation defect cannot be repaired robustly until semantic identi
 
 4. Compile:
    ```bash
-   cargo check -p phalcom-semantic
+   cargo check -p telos-semantic
    ```
    Proves exhaustive `SemanticTargetId` matches/callers migrated.
 
@@ -2164,7 +2164,7 @@ The original navigation defect cannot be repaired robustly until semantic identi
 - Semantic: **HIGH**
 - Implementation fanout: **local**
 
-**Owned file:** `phalcom-semantic/src/resolver.rs`.
+**Owned file:** `telos-semantic/src/resolver.rs`.
 
 **Owned symbol:** `impl TypeResolver for LinkedTypeResolver::resolve_type_name`.
 
@@ -2193,7 +2193,7 @@ if let Some(linked_mod) = self.linked.modules.get(current_module) {
         {
             let target = self.linked.modules.get(target_mod)?;
             let export = target.interface.exports.get::<str>(&members[0])?;
-            let phalcom_modules::interface::LinkedExportTarget::Binding(symbol) =
+            let telos_modules::interface::LinkedExportTarget::Binding(symbol) =
                 &export.target
             else {
                 return None;
@@ -2227,14 +2227,14 @@ Keep the existing `members.len() != 1` fail-closed rule.
 - Semantic: **HIGH**
 - Implementation fanout: **cross-crate within semantic consumers**
 
-**Owned file:** `phalcom-semantic/src/identity.rs`.
+**Owned file:** `telos-semantic/src/identity.rs`.
 
-**Source of truth:** `phalcom_modules::linker::SymbolId`.
+**Source of truth:** `telos_modules::linker::SymbolId`.
 
 **EXACT enum addition:**
 
 ```rust
-ModuleBinding(phalcom_modules::linker::SymbolId),
+ModuleBinding(telos_modules::linker::SymbolId),
 ```
 
 Position it next to `Declaration`/`Module` according to local enum ordering conventions.
@@ -2242,7 +2242,7 @@ Position it next to `Declaration`/`Module` according to local enum ordering conv
 **Caller migration search:**
 
 ```bash
-rg 'SemanticTargetId::' phalcom-semantic phalcom-lsp phalcom-core
+rg 'SemanticTargetId::' telos-semantic telos-lsp telos-core
 ```
 
 Update exhaustive matches, especially:
@@ -2264,7 +2264,7 @@ Update exhaustive matches, especially:
 - Semantic: **HIGH**
 - Implementation fanout: **local/multi-file**
 
-**Owned file:** `phalcom-semantic/src/session.rs`.
+**Owned file:** `telos-semantic/src/session.rs`.
 
 **Current anchor:**
 
@@ -2333,7 +2333,7 @@ Use the same helper for:
 
 **Owned files:**
 
-- `phalcom-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/builder.rs`
   - `visit_let`
 - `source_index/scope.rs`
 - editor definition classification.
@@ -2398,18 +2398,18 @@ This is the compiler-owned source-graph completion required before LSP can delet
 
 ### Primary
 
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/source_index/scope.rs`
-- `phalcom-semantic/src/source_index/site.rs`
-- `phalcom-semantic/src/source_index/mod.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/tests/semantic/integration/source_index.rs`
-- `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/source_index/scope.rs`
+- `telos-semantic/src/source_index/site.rs`
+- `telos-semantic/src/source_index/mod.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/tests/semantic/integration/source_index.rs`
+- `telos-semantic/tests/semantic/integration/imported_resolution.rs`
 
 ### Secondary
 
-- AST enum/dependency structures in `phalcom-ast` — inspect only; no grammar changes.
+- AST enum/dependency structures in `telos-ast` — inspect only; no grammar changes.
 - enum semantic tables for canonical IDs.
 
 ### Out of scope
@@ -2450,12 +2450,12 @@ This is the compiler-owned source-graph completion required before LSP can delet
 
 1. Source index suite:
    ```bash
-   cargo test -p phalcom-semantic source_index
+   cargo test -p telos-semantic source_index
    ```
 
 2. Imported-resolution suite:
    ```bash
-   cargo test -p phalcom-semantic imported_resolution
+   cargo test -p telos-semantic imported_resolution
    ```
 
 3. Cross-consumer editor definition/reference test:
@@ -2464,7 +2464,7 @@ This is the compiler-owned source-graph completion required before LSP can delet
    - definition locations;
    - reference sets.
 
-4. `cargo check -p phalcom-semantic`.
+4. `cargo check -p telos-semantic`.
 
 ## Do not run yet
 
@@ -2520,7 +2520,7 @@ Statement::Enum(_) => {}
 **Required pre-edit inspection:**
 
 ```bash
-rg 'VariantFamilyId::|VariantFieldId::|VariantId::new' phalcom-semantic/src
+rg 'VariantFamilyId::|VariantFieldId::|VariantId::new' telos-semantic/src
 ```
 
 Use those constructors exactly.
@@ -2604,7 +2604,7 @@ Add dependency-preamble traversal before/alongside body traversal.
 
 For:
 
-```phalcom
+```telos
 from .either import Either as E
 ```
 
@@ -2625,7 +2625,7 @@ E alias range
 
 For module import:
 
-```phalcom
+```telos
 import .shapes as shapes
 ```
 
@@ -2654,7 +2654,7 @@ If the AST exposes segment ranges, prefer final-segment exact range for `target_
 
 For:
 
-```phalcom
+```telos
 export Either
 ```
 
@@ -2662,7 +2662,7 @@ record `Either` as a reference to the actual local semantic target.
 
 For:
 
-```phalcom
+```telos
 export Either from .either
 ```
 
@@ -2697,7 +2697,7 @@ Use exact ranges from AST/interface surfaces.
 
 For:
 
-```phalcom
+```telos
 expose .parser
 ```
 
@@ -2754,13 +2754,13 @@ C5 produces the source graph; C6 proves that the LSP no longer reconstructs modu
 
 ### Primary
 
-- `phalcom-semantic/src/editor.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-lsp/src/request_context.rs`
-- `phalcom-lsp/src/import_completion.rs`
-- `phalcom-lsp/tests/module_navigation.rs`
-- `phalcom-lsp/tests/semantic_boundary.rs` if present locally
+- `telos-semantic/src/editor.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-lsp/src/backend.rs`
+- `telos-lsp/src/request_context.rs`
+- `telos-lsp/src/import_completion.rs`
+- `telos-lsp/tests/module_navigation.rs`
+- `telos-lsp/tests/semantic_boundary.rs` if present locally
 
 ### Secondary
 
@@ -2791,7 +2791,7 @@ C5 produces the source graph; C6 proves that the LSP no longer reconstructs modu
 
 - Valid package with exported enum `Either`: path + imported token + use all navigate.
 - Same package but no `export Either`: path navigates to module, item does not pretend to resolve and diagnostic exists.
-- No `package.ph`: `.either` path does not resolve.
+- No `.telos`: `.either` path does not resolve.
 - Import alias: go-to-definition follows upstream; reference query on alias remains local.
 - Module-global exported value navigates to top-level binding.
 
@@ -2799,29 +2799,29 @@ C5 produces the source graph; C6 proves that the LSP no longer reconstructs modu
 
 1. LSP navigation:
    ```bash
-   cargo test -p phalcom-lsp --test module_navigation
+   cargo test -p telos-lsp --test module_navigation
    ```
 
 2. Semantic boundary tests:
    ```bash
-   cargo test -p phalcom-lsp --test semantic_boundary
+   cargo test -p telos-lsp --test semantic_boundary
    ```
    Only if this test binary exists at local drift check; otherwise use the repository's equivalent anti-fallback suite.
 
 3. Negative searches:
    ```bash
-   rg 'compiler_import_definition_location|import_path_range_at_offset' phalcom-lsp/src
+   rg 'compiler_import_definition_location|import_path_range_at_offset' telos-lsp/src
    ```
    Expected: zero production occurrences.
 
    ```bash
-   rg 'resolved_import_target' phalcom-lsp/src/backend.rs
+   rg 'resolved_import_target' telos-lsp/src/backend.rs
    ```
    Expected: zero request-time navigation uses. Intentional import-completion use through snapshot query facade may remain outside `backend.rs`.
 
 4. LSP crate:
    ```bash
-   cargo test -p phalcom-lsp
+   cargo test -p telos-lsp
    ```
    Run now because this checkpoint materially changes the shared protocol adapter semantics.
 
@@ -2847,8 +2847,8 @@ C5 produces the source graph; C6 proves that the LSP no longer reconstructs modu
 
 **Owned files:**
 
-- `phalcom-semantic/src/editor.rs`
-- `phalcom-semantic/src/snapshot.rs`
+- `telos-semantic/src/editor.rs`
+- `telos-semantic/src/snapshot.rs`
 
 **Source of truth:** `SourceSemanticIndex` + module query provenance.
 
@@ -2902,7 +2902,7 @@ Keep lower-level `definition_sites` if references/tests need it.
 - Semantic: **MEDIUM**
 - Implementation fanout: **local**
 
-**Owned file:** `phalcom-lsp/src/backend.rs`.
+**Owned file:** `telos-lsp/src/backend.rs`.
 
 **Current anchor:**
 
@@ -2934,7 +2934,7 @@ fn compiler_target_locations(...) -> Vec<Location> {
 - Semantic: **HIGH** because deletion proves C5/C6 completeness.
 - Implementation fanout: **local**
 
-**Owned file:** `phalcom-lsp/src/backend.rs`.
+**Owned file:** `telos-lsp/src/backend.rs`.
 
 **Delete:**
 
@@ -2966,18 +2966,18 @@ No AST import special case.
 - Semantic: **HIGH**
 - Implementation fanout: **tests**
 
-**Owned test:** `phalcom-lsp/tests/module_navigation.rs`.
+**Owned test:** `telos-lsp/tests/module_navigation.rs`.
 
 **Current hostile baseline:**
 
 `goto_definition_on_relative_import_path_and_selective_export` creates:
 
 ```text
-shapes.ph
-main.ph
+shapes.telos
+main.telos
 ```
 
-without `package.ph` and expects `.shapes` navigation to work.
+without `.telos` and expects `.shapes` navigation to work.
 
 **Required migration:**
 
@@ -2985,19 +2985,19 @@ Positive fixture:
 
 ```text
 workspace/
-├── package.ph
-├── main.ph
-└── shapes.ph
+├── .telos
+├── main.telos
+└── shapes.telos
 ```
 
-`shapes.ph` exports `Circle`/`Either`.
+`shapes.telos` exports `Circle`/`Either`.
 
 Add negative companion:
 
 ```text
 workspace/
-├── main.ph
-└── shapes.ph
+├── main.telos
+└── shapes.telos
 ```
 
 Same relative import.
@@ -3010,8 +3010,8 @@ Expected:
 Add private export hostile test:
 
 ```text
-package.ph present
-shapes.ph defines Circle but does not export it
+.telos present
+shapes.telos defines Circle but does not export it
 ```
 
 Expected:
@@ -3029,7 +3029,7 @@ Expected:
 - [ ] Private member path/member distinction passes.
 - [ ] `compiler_import_definition_location` deleted.
 - [ ] no request-time module resolver exists in LSP navigation.
-- [ ] full `phalcom-lsp` tests pass.
+- [ ] full `telos-lsp` tests pass.
 - [ ] State file updated.
 - [ ] No active incident.
 
@@ -3066,19 +3066,19 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 
 ### Primary
 
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
 - topology/ownership/fingerprint modules
-- `phalcom-modules/src/source.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/db/mod.rs`
-- `phalcom-lsp/src/analysis_service.rs`
-- `phalcom-lsp/src/workspace_scan.rs`
+- `telos-modules/src/source.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/db/mod.rs`
+- `telos-lsp/src/analysis_service.rs`
+- `telos-lsp/src/workspace_scan.rs`
 - cross-layer test modules
 
 ### Secondary
 
-- `phalcom-core/src/modules/compile.rs`
-- `phalcom-modules/src/query.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-modules/src/query.rs`
 
 ### Out of scope
 
@@ -3088,7 +3088,7 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 
 ## Semantic contract established
 
-- `package.ph` add/remove reclassifies current sources without restart.
+- `.telos` add/remove reclassifies current sources without restart.
 - source add/remove invalidates negative import caches and obsolete identities.
 - `project.toml` changes invalidate project ownership/root/dependency topology.
 - `export` edit does not unnecessarily invalidate path topology.
@@ -3107,9 +3107,9 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 
 ## Hostile cases
 
-- Add `package.ph` to two open sibling files: relative import becomes valid without restart.
-- Remove `package.ph`: same import becomes invalid without restart.
-- Add previously missing `foo.ph`: missing import resolves without restart.
+- Add `.telos` to two open sibling files: relative import becomes valid without restart.
+- Remove `.telos`: same import becomes invalid without restart.
+- Add previously missing `foo.telos`: missing import resolves without restart.
 - Delete imported module: current partial diagnostic; old target no longer navigable.
 - Add/remove `export`: path identity unchanged; linked export identity changes.
 - Add/remove `expose`: external import validity changes; internal same-package import remains valid.
@@ -3119,32 +3119,32 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 
 1. Module lifecycle:
    ```bash
-   cargo test -p phalcom-modules topology
-   cargo test -p phalcom-modules incremental
+   cargo test -p telos-modules topology
+   cargo test -p telos-modules incremental
    ```
 
 2. Semantic cold/incremental:
    ```bash
-   cargo test -p phalcom-semantic incremental
-   cargo test -p phalcom-semantic module_query_provenance
+   cargo test -p telos-semantic incremental
+   cargo test -p telos-semantic module_query_provenance
    ```
 
 3. LSP live topology:
    ```bash
-   cargo test -p phalcom-lsp module_navigation
-   cargo test -p phalcom-lsp analysis_service
+   cargo test -p telos-lsp module_navigation
+   cargo test -p telos-lsp analysis_service
    ```
 
 4. Core parity:
    ```bash
-   cargo test -p phalcom-core core::modules
+   cargo test -p telos-core core::modules
    ```
 
 5. Cross-layer parity fixture added in Task 34.
 
 ## Escalate immediately if
 
-- file watching cannot observe `package.ph` because scanner/watcher filtering excludes it;
+- file watching cannot observe `.telos` because scanner/watcher filtering excludes it;
 - topological reclassification requires a full process restart;
 - performance counters show body-only edit traversing all modules.
 
@@ -3160,10 +3160,10 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 
 **Owned files:**
 
-- `phalcom-modules/src/session.rs`
+- `telos-modules/src/session.rs`
 - topology/ownership files
-- `phalcom-lsp/src/analysis_service.rs`
-- `phalcom-lsp/src/workspace_scan.rs`
+- `telos-lsp/src/analysis_service.rs`
+- `telos-lsp/src/workspace_scan.rs`
 
 **Source of truth:** candidate discovery produces source events; module ownership/topology classifies them.
 
@@ -3176,12 +3176,12 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
   - retire old `ModuleId`s;
   - allocate/use canonical new identities;
   - invalidate resolution products whose dependencies intersect change.
-- On `package.ph` add/remove:
+- On `.telos` add/remove:
   - invalidate affected directory ownership cache and descendants bounded by next ownership boundary;
   - refresh package/module identities.
 - On project config/watch event:
   - invalidate affected persistent project topology.
-- Active overlay `package.ph` SHOULD participate in topology if source-provider architecture permits it. If implementation cannot support unsaved marker topology in this checkpoint without a second filesystem authority, document the limitation as a release blocker rather than silently treating disk state as current.
+- Active overlay `.telos` SHOULD participate in topology if source-provider architecture permits it. If implementation cannot support unsaved marker topology in this checkpoint without a second filesystem authority, document the limitation as a release blocker rather than silently treating disk state as current.
 
 **Must not:** make `WorkspaceScanState::roots` semantic package roots.
 
@@ -3198,7 +3198,7 @@ Correct steady-state semantics are insufficient for a long-lived LSP. The origin
 **Owned files:**
 
 - module session/topology/provider;
-- `phalcom-semantic/src/db/mod.rs`;
+- `telos-semantic/src/db/mod.rs`;
 - existing metrics structs.
 
 **Required module counters:**
@@ -3255,22 +3255,22 @@ Current `SemanticDb` preserves `last_known_good` during invalidation; add a sepa
 
 ```text
 package/
-├── package.ph
-├── main.ph
-├── either.ph
-└── constants.ph
+├── .telos
+├── main.telos
+├── either.telos
+└── constants.telos
 ```
 
-`either.ph`:
+`either.telos`:
 
-```phalcom
+```telos
 enum Either<L, R> { ... }
 export Either
 ```
 
-`constants.ph`:
+`constants.telos`:
 
-```phalcom
+```telos
 const version = "1"
 export version
 ```
@@ -3291,7 +3291,7 @@ Add a package-less negative comparator.
 
 **Testing location:**
 
-Prefer a cross-crate integration test in the highest existing layer that can invoke both APIs without creating dependency cycles. `phalcom-core` already depends on semantic/modules and is a likely owner. If LSP APIs are needed solely for display, keep LSP parity separate.
+Prefer a cross-crate integration test in the highest existing layer that can invoke both APIs without creating dependency cycles. `telos-core` already depends on semantic/modules and is a likely owner. If LSP APIs are needed solely for display, keep LSP parity separate.
 
 ---
 
@@ -3312,25 +3312,25 @@ rg 'resolve_standalone_import' .
 Expected: zero production occurrences; historical docs may remain.
 
 ```bash
-rg 'compiler_import_definition_location|import_path_range_at_offset' phalcom-lsp/src
+rg 'compiler_import_definition_location|import_path_range_at_offset' telos-lsp/src
 ```
 
 Expected: zero occurrences.
 
 ```bash
-rg 'DeclarationId::new\(target_mod' phalcom-semantic/src/resolver.rs
+rg 'DeclarationId::new\(target_mod' telos-semantic/src/resolver.rs
 ```
 
 Expected: zero qualified cross-module fallback occurrences.
 
 ```bash
-rg 'SemanticTargetId::Declaration\(DeclarationId::new\(symbol\.module' phalcom-semantic/src
+rg 'SemanticTargetId::Declaration\(DeclarationId::new\(symbol\.module' telos-semantic/src
 ```
 
 Expected: zero unconditional linked-binding projections.
 
 ```bash
-rg 'load_synthetic_root' phalcom-modules/src/session.rs phalcom-core/src/modules/compile.rs
+rg 'load_synthetic_root' telos-modules/src/session.rs telos-core/src/modules/compile.rs
 ```
 
 Expected:
@@ -3338,7 +3338,7 @@ Expected:
 - if the function remains for compatibility/tests, every production occurrence is justified in the state file.
 
 ```bash
-rg 'publication_result\.is_err\(\)' phalcom-lsp/src/analysis_service.rs
+rg 'publication_result\.is_err\(\)' telos-lsp/src/analysis_service.rs
 ```
 
 Expected: no cancellation classification based solely on generic error.
@@ -3378,7 +3378,7 @@ The implementing agent must update these call sites when the corresponding produ
 
 Current consumers:
 
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
   - `apply_module_mutation`
   - `apply_module_mutations`
   - `update_module_workspace`
@@ -3410,9 +3410,9 @@ pub generation: u64,
 Current construction sites include:
 
 - `SemanticWorkspaceSession::update_module_workspace`;
-- `phalcom-semantic/src/workspace.rs::analyze_single_module`;
+- `telos-semantic/src/workspace.rs::analyze_single_module`;
 - semantic tests constructing synthetic linked worlds;
-- `phalcom-core` analysis helpers that call `analyze_workspace`.
+- `telos-core` analysis helpers that call `analyze_workspace`.
 
 When canonical module interfaces are added:
 
@@ -3425,7 +3425,7 @@ When canonical module interfaces are added:
 Adding `ModuleBinding(SymbolId)` requires exhaustive review:
 
 ```bash
-rg 'SemanticTargetId::' phalcom-semantic phalcom-lsp phalcom-core
+rg 'SemanticTargetId::' telos-semantic telos-lsp telos-core
 ```
 
 Classify each match:
@@ -3532,7 +3532,7 @@ same-owner internal imports not dependent on exposure remain reusable
 
 ## 20.4 Package marker edit
 
-Add/remove `package.ph`.
+Add/remove `.telos`.
 
 Expected:
 
@@ -3764,7 +3764,7 @@ Do not rerun all gates repeatedly after unrelated small repairs.
 Execute at final delivery even if previously run.
 
 ```bash
-rg 'resolve_standalone_import' phalcom-modules phalcom-core phalcom-semantic phalcom-lsp
+rg 'resolve_standalone_import' telos-modules telos-core telos-semantic telos-lsp
 ```
 
 Expected:
@@ -3772,46 +3772,46 @@ Expected:
 - historical docs/tests may mention the old symbol only if clearly archival.
 
 ```bash
-rg 'compiler_import_definition_location|import_path_range_at_offset' phalcom-lsp/src
+rg 'compiler_import_definition_location|import_path_range_at_offset' telos-lsp/src
 ```
 
 Expected:
 - zero.
 
 ```bash
-rg 'solve_cancelled\s*=\s*publication_result\.is_err' phalcom-lsp/src
+rg 'solve_cancelled\s*=\s*publication_result\.is_err' telos-lsp/src
 ```
 
 Expected:
 - zero.
 
 ```bash
-rg 'DeclarationId::new\(target_mod' phalcom-semantic/src/resolver.rs
+rg 'DeclarationId::new\(target_mod' telos-semantic/src/resolver.rs
 ```
 
 Expected:
 - zero cross-module qualified fallback.
 
 ```bash
-rg 'SemanticTargetId::Declaration\(DeclarationId::new\(symbol\.module' phalcom-semantic/src
+rg 'SemanticTargetId::Declaration\(DeclarationId::new\(symbol\.module' telos-semantic/src
 ```
 
 Expected:
 - zero unconditional linked-binding coercion.
 
 ```bash
-rg 'load_synthetic_root' phalcom-modules/src/session.rs phalcom-core/src/modules/compile.rs
+rg 'load_synthetic_root' telos-modules/src/session.rs telos-core/src/modules/compile.rs
 ```
 
 Expected:
 - no arbitrary-parent package creation.
-- any intentional standalone-package loader compatibility call explicitly validates `package.ph` and is recorded.
+- any intentional standalone-package loader compatibility call explicitly validates `.telos` and is recorded.
 
 Review:
 
 ```bash
 rg 'package-less|sibling import|synthetic root|special import definition|fallback' \
-  phalcom-modules/src phalcom-semantic/src phalcom-lsp/src phalcom-core/src
+  telos-modules/src telos-semantic/src telos-lsp/src telos-core/src
 ```
 
 Inspect each remaining match manually for stale comments or obsolete compatibility behavior.
@@ -3938,7 +3938,7 @@ The implementation is complete only when:
 - [ ] all checkpoint semantic evidence passes;
 - [ ] all high-risk hostile cases pass;
 - [ ] package-less sibling resolution is impossible in compiler workspace and LSP;
-- [ ] `package.ph` is consistently enforced as package identity;
+- [ ] `.telos` is consistently enforced as package identity;
 - [ ] cross-module qualified lookup obeys linked exports;
 - [ ] exported globals have `SymbolId`-backed semantic identity;
 - [ ] enum/import/export/re-export/expose provenance is complete;

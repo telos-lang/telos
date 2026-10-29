@@ -4,9 +4,9 @@
 
 **Goal:** Stabilize the provider, strategy, shrink-pass, database, and reporter extension contracts; add practical alternate implementations and conformance evidence; and remove measured structural inefficiencies without changing observable search semantics.
 
-**Architecture:** Primitive choice supply remains separate from strategy semantics. Public system-random and scripted providers both normalize requests through one canonical path, while replay remains a cursor over immutable examples. Extension conformance is specified by focused Phalcom fixtures and source/static gates; the shared search and shrink kernel remains authoritative. Performance work targets allocation and duplicate-candidate hot spots only, preserving immutable examples, span identity, replay behavior, failure origin, reporting order, and database semantics.
+**Architecture:** Primitive choice supply remains separate from strategy semantics. Public system-random and scripted providers both normalize requests through one canonical path, while replay remains a cursor over immutable examples. Extension conformance is specified by focused Telos fixtures and source/static gates; the shared search and shrink kernel remains authoritative. Performance work targets allocation and duplicate-candidate hot spots only, preserving immutable examples, span identity, replay behavior, failure origin, reporting order, and database semantics.
 
-**Tech Stack:** Typed Phalcom source, structural protocols, immutable semantic examples, existing search/shrink/database/reporting slices, Python source/static and mutation verifiers, benchmark fixtures, ZIP/SHA-256 checkpoint tooling.
+**Tech Stack:** Typed Telos source, structural protocols, immutable semantic examples, existing search/shrink/database/reporting slices, Python source/static and mutation verifiers, benchmark fixtures, ZIP/SHA-256 checkpoint tooling.
 
 ## Global Constraints
 
@@ -18,7 +18,7 @@
 - Database adapters treat absence, stale data, corruption, and recoverable storage failures as cache misses rather than counterexamples.
 - Reporter event ordering remains synchronous and deterministic; reporter failures are extension failures, never property counterexamples.
 - Performance changes must preserve choice order, semantic spans, replay normalization, stable fingerprints, and output schemas.
-- Runtime benchmark and `.ph` execution results are reported as unobserved when no `phalcom` executable is available.
+- Runtime benchmark and `.telos` execution results are reported as unobserved when no `telos` executable is available.
 
 ---
 
@@ -27,22 +27,22 @@
 **Files:**
 - Create: `scripts/verify_phase11.py`
 - Create: `scripts/verify_phase11_mutations.py`
-- Create: `tests/conformance/provider.ph`
-- Create: `tests/conformance/strategy.ph`
-- Create: `tests/conformance/shrink_pass.ph`
-- Create: `tests/conformance/database.ph`
-- Create: `tests/conformance/reporter.ph`
-- Create: `tests/integration/provider_equivalence.ph`
-- Create: `tests/regression/duplicate_shrink_candidates.ph`
-- Create: `tests/regression/span_stack_linear.ph`
-- Create: `tests/regression/database_merge_on_write.ph`
-- Create: `tests/regression/reporter_failure_boundary.ph`
-- Create: `tests/regression/database_signature_roundtrip.ph`
-- Create: `benchmarks/primitive_generation.ph`
-- Create: `benchmarks/nested_lists.ph`
-- Create: `benchmarks/replay.ph`
-- Create: `benchmarks/integer_shrinking.ph`
-- Create: `benchmarks/stateful_shrinking.ph`
+- Create: `tests/conformance/provider.telos`
+- Create: `tests/conformance/strategy.telos`
+- Create: `tests/conformance/shrink_pass.telos`
+- Create: `tests/conformance/database.telos`
+- Create: `tests/conformance/reporter.telos`
+- Create: `tests/integration/provider_equivalence.telos`
+- Create: `tests/regression/duplicate_shrink_candidates.telos`
+- Create: `tests/regression/span_stack_linear.telos`
+- Create: `tests/regression/database_merge_on_write.telos`
+- Create: `tests/regression/reporter_failure_boundary.telos`
+- Create: `tests/regression/database_signature_roundtrip.telos`
+- Create: `benchmarks/primitive_generation.telos`
+- Create: `benchmarks/nested_lists.telos`
+- Create: `benchmarks/replay.telos`
+- Create: `benchmarks/integer_shrinking.telos`
+- Create: `benchmarks/stateful_shrinking.telos`
 - Create: `benchmarks/README.md`
 
 **Interfaces:**
@@ -56,11 +56,11 @@
 ### Task 2: Public choice-provider implementations and canonical normalization
 
 **Files:**
-- Modify: `src/choices/provider.ph`
-- Modify: `src/choices/data.ph`
-- Modify: `src/engine/evaluator.ph`
-- Modify: `src/engine/engine.ph`
-- Modify: `src/core/settings.ph`
+- Modify: `src/choices/provider.telos`
+- Modify: `src/choices/data.telos`
+- Modify: `src/engine/evaluator.telos`
+- Modify: `src/engine/engine.telos`
+- Modify: `src/core/settings.telos`
 
 **Interfaces:**
 - Consumes: `ChoiceRequest`, `Choice`, `DrawData`, seeded settings, and replay.
@@ -74,11 +74,11 @@
 ### Task 3: Strategy and shrink-pass extension hardening
 
 **Files:**
-- Modify: `src/strategies/strategy.ph`
-- Modify: `src/strategies/combinators.ph`
+- Modify: `src/strategies/strategy.telos`
+- Modify: `src/strategies/combinators.telos`
 - Modify: all concrete strategy modules that extend the shared base
-- Modify: `src/engine/shrink_pass.ph`
-- Modify: `src/engine/shrinker.ph`
+- Modify: `src/engine/shrink_pass.telos`
+- Modify: `src/engine/shrinker.telos`
 
 **Interfaces:**
 - Consumes: existing structural strategies, semantic examples, and strict complexity ordering.
@@ -92,12 +92,12 @@
 ### Task 4: Database and reporter conformance hardening
 
 **Files:**
-- Modify: `src/database/database.ph`
-- Modify: `src/database/memory.ph`
-- Modify: `src/database/directory.ph`
-- Modify: `src/reporting/reporter.ph`
-- Modify: `src/engine/engine.ph`
-- Modify: `src/core/errors.ph`
+- Modify: `src/database/database.telos`
+- Modify: `src/database/memory.telos`
+- Modify: `src/database/directory.telos`
+- Modify: `src/reporting/reporter.telos`
+- Modify: `src/engine/engine.telos`
+- Modify: `src/core/errors.telos`
 
 **Interfaces:**
 - Consumes: immutable examples, canonical database keys, typed report events.
@@ -111,10 +111,10 @@
 ### Task 5: Performance corrections and regression corpus
 
 **Files:**
-- Modify: `src/choices/buffer.ph`
-- Modify: `src/choices/data.ph`
-- Modify: `src/choices/example.ph`
-- Modify: `src/database/database.ph`
+- Modify: `src/choices/buffer.telos`
+- Modify: `src/choices/data.telos`
+- Modify: `src/choices/example.telos`
+- Modify: `src/database/database.telos`
 - Modify: relevant benchmark and regression fixtures
 
 **Interfaces:**
@@ -129,23 +129,23 @@
 ### Task 6: Public API, documentation, full verification, and checkpoint
 
 **Files:**
-- Modify: `src/hypothesis.ph`
+- Modify: `src/hypothesis.telos`
 - Complete: `docs/extension-api.md`
 - Create: `docs/design/phase-11-hardening.md`
 - Modify: `README.md`
 - Modify: `CHANGELOG.md`
-- Modify: `phalcom.toml`
+- Modify: `telos.toml`
 - Modify: inherited verifiers only where Phase 11 legitimately extends public ownership/version markers
 - Modify: `CHECKPOINT.md`
 - Modify: `TEST-RESULTS.md`
 - Regenerate: `SHA256SUMS`
-- Create: `phalcom-hypothesis-phase-11-hardening.zip`
+- Create: `telos-hypothesis-phase-11-hardening.zip`
 
 **Interfaces:**
 - Produces: documented stable extension contracts, public provider/base/pass exports, benchmark and mutation evidence, and a complete independently verifiable Phase 11 checkpoint.
 
 - [x] Run Python byte-compilation, mutation verification, and every Phase 01–11 verifier in the working tree.
-- [x] Run the real Phalcom tests and benchmarks only when an executable exists; otherwise state the runtime boundary precisely.
+- [x] Run the real Telos tests and benchmarks only when an executable exists; otherwise state the runtime boundary precisely.
 - [x] Audit internal imports, active-source delimiters, retired syntax, public top-level names, baseline preservation, and placeholder removal.
 - [x] Regenerate checksums, build the complete archive, extract it cleanly, and rerun integrity, compilation, mutation, audit, and Phase 01–11 verification.
 - [x] Record exact counts, archive SHA-256, and Phase 12 as the next phase.

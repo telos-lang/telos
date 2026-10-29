@@ -46,7 +46,7 @@ T9  COMPLETE — MaterializationDescriptor, MaterializationCapability, M2 primit
 G1  COMPLETE — End-to-end VM execution gate passed (16/16 tests in core static_const)
 T10 COMPLETE — Incremental stabilization, cold/warm parity, same-module constant isolation, budget termination (9/9 tests pass)
 G2  COMPLETE — C1–C3 compatibility gate passed (365 tests passed across type_alias, adts, and core algebraic_data)
-G3  COMPLETE — Affected crates check passed (cargo check -p phalcom-semantic -p phalcom-core clean)
+G3  COMPLETE — Affected crates check passed (cargo check -p telos-semantic -p telos-core clean)
 T11 COMPLETE — Plan closure, records updated, and handoff to P3 authored
 ```
 
@@ -54,7 +54,7 @@ T11 COMPLETE — Plan closure, records updated, and handoff to P3 authored
 
 ## 2. Established T1–T3 interfaces (do not redesign)
 
-### 2.1 Static domain model (`phalcom-semantic/src/static_domain.rs`)
+### 2.1 Static domain model (`telos-semantic/src/static_domain.rs`)
 
 ```rust
 pub enum StaticValueDomain {
@@ -96,7 +96,7 @@ pub fn validate_proper_type(
 - Proper-type names (e.g. `Int`, `Bool`) → `ValueType(type_id)`.
 - `is_kind()` is the gate for TypeParameterId allocation and C3 generic-signature inclusion.
 
-### 2.2 AST generalized type definition (`phalcom-ast/src/ast.rs`)
+### 2.2 AST generalized type definition (`telos-ast/src/ast.rs`)
 
 ```rust
 // Parameters
@@ -135,7 +135,7 @@ pub enum GenericArgumentSyntax {
 **Grammar**: `type Name<P: Domain, ...>: ResultDomain = body` or
 legacy `type Name = TypeAnnotation`.
 
-### 2.3 Semantic static definition model (`phalcom-semantic/src/static_definition.rs`)
+### 2.3 Semantic static definition model (`telos-semantic/src/static_definition.rs`)
 
 ```rust
 pub struct StaticParameter {
@@ -200,10 +200,10 @@ pub fn resolve_static_definition(
 ### 2.4 DB product integration
 
 ```rust
-// phalcom-semantic/src/db/key.rs
+// telos-semantic/src/db/key.rs
 QueryKey::StaticDefinition(DeclarationId)
 
-// phalcom-semantic/src/db/product.rs
+// telos-semantic/src/db/product.rs
 SemanticProduct::StaticDefinition(Arc<StaticDefinitionProduct>)
 fn as_static_definition(&self) -> Option<&Arc<StaticDefinitionProduct>>
 ```
@@ -218,7 +218,7 @@ Fingerprints in `db/fingerprint.rs`:
 ### 2.5 Snapshot integration
 
 ```rust
-// phalcom-semantic/src/snapshot.rs
+// telos-semantic/src/snapshot.rs
 pub struct SemanticSnapshot {
     ...
     pub static_definitions: Arc<StaticDefinitionTable>,
@@ -261,7 +261,7 @@ The old ad-hoc alias lowering loop has been replaced by unified
 ### T4 contract and implemented surface
 
 ```rust
-// In phalcom-semantic/src/static_value/ (new module tree)
+// In telos-semantic/src/static_value/ (new module tree)
 
 pub struct StaticValueStoreId(u64);   // global atomic counter, like TypeStoreId
 pub struct StaticValueId(u32);        // arena index within one store
@@ -312,7 +312,7 @@ SemanticSnapshot         -> Arc<StaticValueStore>  (immutable)
   Telos semantic equality is a **separate function** (not derived)
 - `StaticInt::Small(i64)` normalized back from Large when representable
 - Exact/unbounded — no semantic i64 ceiling
-- No `phalcom_core::Value`, `ObjRef`, or VM `Symbol` anywhere in semantic types
+- No `telos_core::Value`, `ObjRef`, or VM `Symbol` anywhere in semantic types
 
 **Required API**:
 - `StaticValueStore::new() -> Self` (new unique `StaticValueStoreId`)
@@ -327,7 +327,7 @@ SemanticSnapshot         -> Arc<StaticValueStore>  (immutable)
 
 **Snapshot integration** (same as TypeStore):
 ```rust
-// phalcom-semantic/src/snapshot.rs
+// telos-semantic/src/snapshot.rs
 pub struct SemanticSnapshot {
     ...
     pub static_values: Arc<StaticValueStore>,
@@ -337,12 +337,12 @@ pub struct SemanticSnapshot {
 
 **Session integration**:
 ```rust
-// phalcom-semantic/src/session.rs
+// telos-semantic/src/session.rs
 // SemanticWorkspaceSession owns Arc<StaticValueStore>
 // mutated via Arc::make_mut during recompute phases
 ```
 
-**Cargo.toml addition** (`phalcom-semantic/Cargo.toml`):
+**Cargo.toml addition** (`telos-semantic/Cargo.toml`):
 ```toml
 num-bigint = { workspace = true }
 ```
@@ -355,7 +355,7 @@ num-bigint = { workspace = true }
 - Derived bitwise `Float` `Eq` as Telos language `Eq`
 - VM Symbol reuse
 
-### T4 required tests (`phalcom-semantic/tests/semantic/foundations/static_values.rs`)
+### T4 required tests (`telos-semantic/tests/semantic/foundations/static_values.rs`)
 ```text
 unit value exists
 bool true/false
@@ -379,7 +379,7 @@ append preserves previous IDs
 
 ### T4 implementation result
 
-Implemented in `phalcom-semantic/src/static_value/{mod.rs,store.rs}` and
+Implemented in `telos-semantic/src/static_value/{mod.rs,store.rs}` and
 published through `SemanticSnapshot::static_values`; the session owns the same
 append-only store lineage. `TypeStore::nominal_type_id` supplies read-only
 canonical built-in type lookup for domain reporting.
@@ -394,7 +394,7 @@ This resolves primitive built-in domains through the existing `TypeStore`
 authority. `content_fingerprint` preserves exact Float bits; `semantic_hash`
 normalizes signed zero and NaN consistently with `semantic_eq`.
 
-Focused gate: `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::static_values -- --nocapture`
+Focused gate: `RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::static_values -- --nocapture`
 selected one test and passed. T4 is COMPLETE / IMPLEMENTED / FOCUSED_TESTED.
 
 ### Completed T5 — structural StaticValues and type projection
@@ -414,7 +414,7 @@ Data/Enum metadata before projecting stored canonical result types.
 focused test selected 1 test and passed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_structural -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_structural -- --nocapture
 ```
 
 `domain_of(reference, &TypeStore)` is the primitive-only T4 API. Structural
@@ -453,11 +453,11 @@ authority.
 
 Focused verification completed:
 
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic — passed
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib checker::static_body::tests -- --nocapture — 4 passed
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_ -- --nocapture — 19 passed
-    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic — passed
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib checker::static_body::tests -- --nocapture — 4 passed
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_ -- --nocapture — 19 passed
+    RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::static_definition_bodies -- --nocapture — 3 passed
 
 The three integration cases confirm checked-body session composition,
 same-module and imported canonical const identity, exact operation projection,
@@ -468,7 +468,7 @@ Statement::TypeAlias compatibility warnings.
 ### T7 complete — bounded explicit-frame StaticEvaluator
 
 T7 is IMPLEMENTED / FOCUSED_TESTED. The evaluator in
-`phalcom-semantic/src/static_eval/` consumes `CheckedStaticBody`, uses an
+`telos-semantic/src/static_eval/` consumes `CheckedStaticBody`, uses an
 explicit work stack, preserves mixed kinded/value parameter positions, and
 fails closed for unsupported syntax. It supports the focused control, local,
 application, constructor, TypeForm-result, trace, cancellation, and resource
@@ -511,7 +511,7 @@ No T8 source implementation has started. Keep T9 blocked until T8 acceptance.
 
 ### T6 — CheckedStaticBody and exact StaticOperationResolution
 
-New module `phalcom-semantic/src/static_intrinsic.rs`:
+New module `telos-semantic/src/static_intrinsic.rs`:
 - `StaticIntrinsicRegistry` built from canonical Universe callable identity
 - `StaticOperationResolution { expression: ExpressionId, callable: CallableId, operation: StaticIntrinsicOperation }`
 
@@ -524,7 +524,7 @@ STOP if: exact selected callable identity is lost before body publication.
 
 ### T7 — Bounded explicit-frame StaticEvaluator
 
-New module `phalcom-semantic/src/static_eval/`:
+New module `telos-semantic/src/static_eval/`:
 - `machine.rs`, `frame.rs`, `error.rs`
 - No host-recursive guest computation (Rust call depth does not grow with guest nesting)
 - Budget checkpoints before every expression step, frame push, expensive intrinsic
@@ -536,7 +536,7 @@ STOP if: implementation duplicates checker facts with AST-specific special cases
 
 ### T8 — StaticConstant queries and the semantic DB
 
-New `phalcom-semantic/src/static_constant.rs`:
+New `telos-semantic/src/static_constant.rs`:
 - `QueryKey::StaticConstant(DeclarationId)` / `SemanticProduct::StaticConstant`
 - Fingerprint: content-based (not value-ref ID)
 - Dependency edges: `StaticConstant(A) -> StaticConstant(B)` and `-> StaticDefinition(F)`
@@ -547,7 +547,7 @@ STOP if: SemanticDb cannot model const cycles without a parallel cache.
 
 ### T9 — Materialization descriptors and M2 primitive runtime vertical
 
-New `phalcom-semantic/src/materialization.rs`:
+New `telos-semantic/src/materialization.rs`:
 - `StaticValueRef -> MaterializationDescriptorRef`
 - Descriptor capability: `P2PrimitiveMaterializable` vs `DeferredStructural`
 - Compiler lookup: consume `ModuleLoweringSemantics` static constant map
@@ -591,14 +591,14 @@ all must remain behaviorally unchanged.
 ### G3 — Affected-crate stabilization
 
 ```sh
-cargo test -p phalcom-ast
-cargo test -p phalcom-semantic
-cargo test -p phalcom-modules
-cargo test -p phalcom-core
+cargo test -p telos-ast
+cargo test -p telos-semantic
+cargo test -p telos-modules
+cargo test -p telos-core
 # and when touched:
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-lsp
-cargo test -p phalcom-repl
+cargo test -p telos-type-meta
+cargo test -p telos-lsp
+cargo test -p telos-repl
 ```
 
 Classify failures A/B/C/D. D failures → record and continue; never weaken assertions.
@@ -622,7 +622,7 @@ with the final `LANG007.C4.P2-handoff.md` (P3/P4 handoff content per plan §T11)
 | Session's unified alias/static-definition loop | FIXED |
 | `StaticValueStore` COW lineage model (mirrors TypeStore) | FIXED — to be implemented in T4 |
 | Store-qualified `StaticValueRef` for published products | FIXED |
-| No `phalcom_core::Value`/`ObjRef`/VM `Symbol` in semantic nodes | FIXED |
+| No `telos_core::Value`/`ObjRef`/VM `Symbol` in semantic nodes | FIXED |
 | Explicit-frame evaluator (no host-recursive guest eval) | FIXED |
 | `QueryBudget`/`CancellationToken` as resource authority | FIXED |
 | No initializer replay at materialization | FIXED |
@@ -640,7 +640,7 @@ in T0–T4. P1 walkthrough documents the baseline evidence.
 
 ## 8. Established T8–T9 interfaces (do not redesign)
 
-### 8.1 Static constant pipeline (`phalcom-semantic/src/static_constant.rs`)
+### 8.1 Static constant pipeline (`telos-semantic/src/static_constant.rs`)
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -662,7 +662,7 @@ pub type StaticConstantTable = BTreeMap<StaticConstantId, Arc<StaticConstantProd
 
 `StaticConstantProduct::materialization_descriptor(&self, store: &StaticValueStore)` projects a pure `MaterializationDescriptor`.
 
-### 8.2 Materialization descriptors (`phalcom-semantic/src/materialization.rs`)
+### 8.2 Materialization descriptors (`telos-semantic/src/materialization.rs`)
 
 ```rust
 #[derive(Clone, Debug, PartialEq)]
@@ -679,7 +679,7 @@ pub enum MaterializationDescriptor {
 }
 ```
 
-### 8.3 Compiler lowering projection (`phalcom-core/src/modules/semantic_lowering.rs`)
+### 8.3 Compiler lowering projection (`telos-core/src/modules/semantic_lowering.rs`)
 
 ```rust
 #[derive(Clone, Debug)]
@@ -690,7 +690,7 @@ pub struct StaticConstantLoweringSpec {
 }
 ```
 
-In `phalcom-core/src/compiler/lib/expr.rs`, reads of `const` bindings emit direct `Bytecode::Constant` pool loads with zero runtime initializer overhead, no `DefineGlobal`, and no local slots. Structural constants return `CompilerError::StaticConstStructuralDeferred(name)`.
+In `telos-core/src/compiler/lib/expr.rs`, reads of `const` bindings emit direct `Bytecode::Constant` pool loads with zero runtime initializer overhead, no `DefineGlobal`, and no local slots. Structural constants return `CompilerError::StaticConstStructuralDeferred(name)`.
 
 ---
 

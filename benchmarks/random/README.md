@@ -9,9 +9,9 @@ macOS, `/usr/bin/time -l` also reports peak resident memory; use the platform's
 equivalent resource report elsewhere.
 
 ```sh
-cargo build --release -p phalcom-core --bin phalcom
-for file in benchmarks/random/*.ph; do
-  /usr/bin/time -l target/release/phalcom "$file"
+cargo build --release -p telos-core --bin telos
+for file in benchmarks/random/*.telos; do
+  /usr/bin/time -l target/release/telos "$file"
 done
 ```
 
@@ -25,7 +25,7 @@ The random source uses exact arbitrary-precision `Int` arithmetic to preserve
 its frozen 64-bit stream. Values above the immediate signed range and temporary
 masked arithmetic can allocate `LargeInt` objects. There is no per-call
 allocation counter exposed by the current VM, so the measured memory figure is
-whole-process peak RSS, not an allocation count. `random_foundation.ph` also
+whole-process peak RSS, not an allocation count. `random_foundation.telos` also
 forces collection while retaining the generator and verifies the subsequent
 reference outputs.
 

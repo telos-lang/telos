@@ -16,48 +16,48 @@ Key goals achieved:
 
 ## 2. Changes Summary
 
-### AST & Parser (`phalcom-ast`)
-- `phalcom-ast/src/ast.rs`:
+### AST & Parser (`telos-ast`)
+- `telos-ast/src/ast.rs`:
   - Updated `EnumDef` to `pub variants: Vec<VariantDecl>`.
   - Removed `EnumMember`, `VariantBody`, and `VariantDecl.body`.
-- `phalcom-ast/src/error.rs`:
+- `telos-ast/src/error.rs`:
   - Added `SyntaxErrorKind::EnumBehaviorUnsupported` (`syntax.enum.behavior_unsupported`).
-- `phalcom-ast/src/parser.rs`:
+- `telos-ast/src/parser.rs`:
   - `parse_enum_body` parses only variant declarations.
   - Rejects `@class`, `@static`, methods, getters, setters, index operators with `EnumBehaviorUnsupported`.
   - Rejects braced variant bodies with `EnumBehaviorUnsupported`.
-- `phalcom-ast/src/selector.rs`:
+- `telos-ast/src/selector.rs`:
   - Replaced enum-specific behavior selector helpers with unified `selector_from_behavior_member`.
 
-### Semantic Layer (`phalcom-semantic`)
-- `phalcom-semantic/src/impls.rs`:
+### Semantic Layer (`telos-semantic`)
+- `telos-semantic/src/impls.rs`:
   - Added `InherentImplTarget::ExactEnumCase(VariantId)` target resolution.
   - Validated case existence, constructor signature compatibility, and type parameter coverage.
   - Derived `is_requirement` for bodyless members in enum-root impls.
-- `phalcom-semantic/src/checker/enum_behavior.rs`:
+- `telos-semantic/src/checker/enum_behavior.rs`:
   - Removed legacy Section 2 AST extraction.
   - `build_enum_behavior` now constructs root defaults, root requirements, and case implementations exclusively from `InherentImplContribution`s.
-- `phalcom-semantic/src/session.rs` & `phalcom-semantic/src/db/query.rs`:
+- `telos-semantic/src/session.rs` & `telos-semantic/src/db/query.rs`:
   - Removed all AST fallback scans in callable resolution and matching.
   - Canonicalized enum callable definitions under `QueryKey::CallableDefinition`.
-- `phalcom-semantic/src/core_surface/source.rs`, `source_index/builder.rs`, `source_index/occurrence.rs`, `semantic_shard.rs`:
+- `telos-semantic/src/core_surface/source.rs`, `source_index/builder.rs`, `source_index/occurrence.rs`, `semantic_shard.rs`:
   - Migrated declaration extraction, occurrence indexing, and structure shard fingerprints to inspect `enum_def.variants` and index behavior from `Statement::Impl`.
 
-### Core & Compiler Layer (`phalcom-core`)
-- `phalcom-core/src/modules/semantic_lowering.rs`:
+### Core & Compiler Layer (`telos-core`)
+- `telos-core/src/modules/semantic_lowering.rs`:
   - Extended `InherentImplLoweringTarget` to support `ExactEnumCase(VariantId)`.
   - Emits `InherentImplLoweringSpec` for enum roots and exact cases.
-- `phalcom-core/src/compiler/lib/impl_decl.rs` & `enum_decl.rs`:
+- `telos-core/src/compiler/lib/impl_decl.rs` & `enum_decl.rs`:
   - Lowering compiles exact case behavior into `Bytecode::VariantMethod`.
   - Standalone enum compilation synthesizes specs over `enum_def.variants`.
-- `phalcom-core/src/native/source.rs`:
+- `telos-core/src/native/source.rs`:
   - `index_enum` registers Option variants; `index_impl` registers native methods.
 
 ### Fixtures & Universe
-- `phalcom-core/core/universe/src/option/option.ph`: Separated into `enum Option<T>` and `impl<T> Option<T>`.
-- `phalcom-core/core/universe/src/errors/result.ph`: Separated into `enum Result<T, E>` and `impl<T, E> Result<T, E>`.
-- `phalcom-core/core/universe/src/object/ordering.ph`: Separated into `enum Ordering` and `impl Ordering`.
-- `examples/either.ph` & `tests/core/typing_integration/sources/either.ph`: Separated into `enum Either<L, R>` and `impl<L, R> Either<L, R>`.
+- `telos-core/core/universe/src/option/option.telos`: Separated into `enum Option<T>` and `impl<T> Option<T>`.
+- `telos-core/core/universe/src/errors/result.telos`: Separated into `enum Result<T, E>` and `impl<T, E> Result<T, E>`.
+- `telos-core/core/universe/src/object/ordering.telos`: Separated into `enum Ordering` and `impl Ordering`.
+- `examples/either.telos` & `tests/core/typing_integration/sources/either.telos`: Separated into `enum Either<L, R>` and `impl<L, R> Either<L, R>`.
 
 ---
 
@@ -65,7 +65,7 @@ Key goals achieved:
 
 | ID | Description | Status | Evidence |
 |---|---|---|---|
-| CV-01 | Variants-only `EnumDef` AST | PASS | `phalcom-ast/src/ast.rs`, `phalcom-ast/tests/enum_syntax.rs` |
+| CV-01 | Variants-only `EnumDef` AST | PASS | `telos-ast/src/ast.rs`, `telos-ast/tests/enum_syntax.rs` |
 | CV-02 | Rejection of methods in enum body | PASS | `enum_with_nested_method_is_rejected` in `enum_syntax.rs` |
 | CV-03 | Rejection of nested variant case body | PASS | `enum_with_nested_variant_body_is_rejected` in `enum_syntax.rs` |
 | CV-04 | Rejection of class-side methods in enum | PASS | `enum_with_class_method_is_rejected` in `enum_syntax.rs` |
@@ -86,11 +86,11 @@ Key goals achieved:
 | CV-19 | Runtime case dispatch with payload access | PASS | `exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads` |
 | CV-20 | Root impl method dispatch across all variants | PASS | `enum_root_impl_method_is_available_on_each_case` |
 | CV-21 | Inherent impl preserves case memory layout | PASS | `impl_members_do_not_add_storage_or_change_product_layouts` |
-| CV-22 | Option universe migration to `impl` | PASS | `Option` in `option.ph`, `adt_vert_07_core_option_native_representation_execution` |
-| CV-23 | Result universe migration to `impl` | PASS | `Result` in `result.ph`, `adt_vert_08_core_result_error_variant_execution` |
-| CV-24 | Ordering universe migration to `impl` | PASS | `Ordering` in `ordering.ph`, `adt_vert_09_core_ordering_four_state_execution` |
-| CV-25 | Either fixture migration to `impl` | PASS | `either.ph`, `adt_vert_01_generic_result_crosses_constructor_match_and_runtime` |
-| CV-26 | AST integration test suite pass | PASS | 226/226 passed in `cargo test -p phalcom-ast` |
+| CV-22 | Option universe migration to `impl` | PASS | `Option` in `option.telos`, `adt_vert_07_core_option_native_representation_execution` |
+| CV-23 | Result universe migration to `impl` | PASS | `Result` in `result.telos`, `adt_vert_08_core_result_error_variant_execution` |
+| CV-24 | Ordering universe migration to `impl` | PASS | `Ordering` in `ordering.telos`, `adt_vert_09_core_ordering_four_state_execution` |
+| CV-25 | Either fixture migration to `impl` | PASS | `either.telos`, `adt_vert_01_generic_result_crosses_constructor_match_and_runtime` |
+| CV-26 | AST integration test suite pass | PASS | 226/226 passed in `cargo test -p telos-ast` |
 | CV-27 | Semantic ADT & Impl test suites pass | PASS | 14/14 `adts::declarations`, 40/40 `semantic::impls` passed |
 | CV-28 | Core inherent impl test suite pass | PASS | 12/12 passed in `language::inherent_impl` |
 | CV-29 | Core algebraic data test suite pass | PASS | 44/44 active passed in `language::algebraic_data` |
@@ -100,16 +100,16 @@ Key goals achieved:
 
 ## 4. Verification Gates (G1–G5) Summary
 
-1. **G1 (`phalcom-ast`)**:
-   `cargo test -p phalcom-ast` -> **226 passed, 0 failed, 1 ignored**.
-2. **G2 (`phalcom-semantic::adts`)**:
-   `cargo test -p phalcom-semantic --test semantic adts::declarations` -> **14 passed, 0 failed**.
-3. **G3 (`phalcom-semantic::impls`)**:
-   `cargo test -p phalcom-semantic --test semantic impls` -> **40 passed, 0 failed**.
-4. **G4 (`phalcom-core::inherent_impl`)**:
-   `cargo test -p phalcom-core --test core language::inherent_impl` -> **12 passed, 0 failed**.
-5. **G5 (`phalcom-core::algebraic_data`)**:
-   `cargo test -p phalcom-core --test core language::algebraic_data` -> **44 passed, 0 failed, 19 ignored**.
+1. **G1 (`telos-ast`)**:
+   `cargo test -p telos-ast` -> **226 passed, 0 failed, 1 ignored**.
+2. **G2 (`telos-semantic::adts`)**:
+   `cargo test -p telos-semantic --test semantic adts::declarations` -> **14 passed, 0 failed**.
+3. **G3 (`telos-semantic::impls`)**:
+   `cargo test -p telos-semantic --test semantic impls` -> **40 passed, 0 failed**.
+4. **G4 (`telos-core::inherent_impl`)**:
+   `cargo test -p telos-core --test core language::inherent_impl` -> **12 passed, 0 failed**.
+5. **G5 (`telos-core::algebraic_data`)**:
+   `cargo test -p telos-core --test core language::algebraic_data` -> **44 passed, 0 failed, 19 ignored**.
 
 ## 5. Conclusion & Lifecycle State
 

@@ -227,11 +227,11 @@ ListObject
 The relevant current authorities include:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/checker/expression.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 This must be generalized without letting the compiler become a second semantic authority.
@@ -2311,7 +2311,7 @@ COLL006.C1.P3 — Immutable dimensioned Vector
 Read the P3 walkthrough and handoff before further implementation. First finish the aborted runtime discriminator:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
 ```
 
 P1/P2 are completed prerequisites. P3 still needs runtime evidence, central negative extent validation, symbolic construction/lowering closure, Array typing corrections, semantic publication/diagnostic cleanup, and remaining durability/incremental/GC tests. The cutover belongs to P4 after stable Array, Vector, and static sequence support exists.

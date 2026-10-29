@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P19 source commit: `5c7f8a1e2675cb486f860f3d22877ef782c06b55`.
-- Source changed: `packages/universe/src/functional/arrow.ph`, two comments.
-- Inventory reconciliation is current through P19: 174 `.ph` paths, no
+- Source changed: `packages/universe/src/functional/arrow.telos`, two comments.
+- Inventory reconciliation is current through P19: 174 `.telos` paths, no
   additions/removals, and seventeen changed hashes against MOD1.
 
 ## Inherited architecture and exclusions
@@ -25,7 +25,7 @@ verification: FOCUSED_TESTED
   normative-spec amendment, but wait for architect guidance in the dedicated
   identity plan before changing identity-bearing source or specifications.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work. Preserve active MODL001
+  `concurrency/fiber.telos` outside C2 source-quality work. Preserve active MODL001
   P4 files and lifecycle records; do not stage or commit them as UNIV002.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending their
   constructor, identity, cache, GC, reflection, and host-conversion audit.
@@ -44,7 +44,7 @@ verification: FOCUSED_TESTED
 ## Next plan
 
 P20 adds one Category A comment immediately above `Iso.inverse` in
-`packages/universe/src/functional/optics.ph`. State only that it exchanges
+`packages/universe/src/functional/optics.telos`. State only that it exchanges
 the forward and backward callbacks. The file also contains structural Product
 constraints; do not change or reinterpret them. Do not claim callback
 round-trip laws, which remain callback obligations in the existing type docs.

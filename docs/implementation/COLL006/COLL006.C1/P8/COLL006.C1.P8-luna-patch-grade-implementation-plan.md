@@ -11,7 +11,7 @@ depends_on:
   - COLL006.C1.P7
 follows: COLL006.C1.P7
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 73ea73f4622417510c39850e61664cf8c2c4a900
 prepared_at: 2026-10-12
@@ -97,7 +97,7 @@ focused GC, callback, randomized, and complexity evidence
 ### 3.1 Prepared-against state
 
 ```text
-repository:              aureat/phalcom-lang
+repository:              aureat/telos-lang
 branch:                  main
 revision:                73ea73f4622417510c39850e61664cf8c2c4a900
 revision message:        feat(LANG007): implement Product/Sum reflection and
@@ -117,18 +117,18 @@ The current `main` tip is one commit ahead of the P7 completion revision. The in
 3. The same master record fixes the principal gates: pairwise non-overlap, at most one point result, O(log n) point lookup, randomized reference-model agreement, and no forced redesign of numeric `Range`.
 4. `COLL006.C1-detailed-implementation-plan.md` names a persistent AVL tree as the preferred C1 baseline and requires one interval kernel rather than duplicating endpoint semantics inside `RangeMap`.
 5. `docs/specs/collection-families.md` currently specifies P6/P7 families through `Bijection<K,V>` and does **not** yet normatively define `Bound`, `Interval`, or `RangeMap`. Public P8 API/behavior therefore still needs an explicit normative update before production public selectors are frozen.
-6. `phalcom-core/core/universe/src/collections/range.ph` remains the existing numeric/progression/slicing `Range`. It uses numeric lower/upper bounds, integer stepping, sequence slicing, `first`/`last`/`size`, and progression indexing. It is not the P8 generic interval abstraction.
-7. `phalcom-core/core/universe/src/object/ordering.ph` defines the canonical four-state `Ordering` ADT: `Less`, `Equal`, `Greater`, `Unordered`.
-8. Binary `<=>` is bilateral. Compiler lowering in `phalcom-core/src/compiler/lib/expr.rs::compile_bilateral_binary` evaluates operands once, honors direct/reflected candidates, validates an `Ordering` result, and reverses reflected ordering where required.
-9. Semantic analysis in `phalcom-semantic/src/checker/expression.rs::apply_binary_operation_from_typed` resolves direct/reflected binary dispatch from available type evidence. Whether unconstrained generic `K` can directly express `a <=> b` is therefore a **T0 discriminator**, not an assumption.
+6. `telos-core/core/universe/src/collections/range.telos` remains the existing numeric/progression/slicing `Range`. It uses numeric lower/upper bounds, integer stepping, sequence slicing, `first`/`last`/`size`, and progression indexing. It is not the P8 generic interval abstraction.
+7. `telos-core/core/universe/src/object/ordering.telos` defines the canonical four-state `Ordering` ADT: `Less`, `Equal`, `Greater`, `Unordered`.
+8. Binary `<=>` is bilateral. Compiler lowering in `telos-core/src/compiler/lib/expr.rs::compile_bilateral_binary` evaluates operands once, honors direct/reflected candidates, validates an `Ordering` result, and reverses reflected ordering where required.
+9. Semantic analysis in `telos-semantic/src/checker/expression.rs::apply_binary_operation_from_typed` resolves direct/reflected binary dispatch from available type evidence. Whether unconstrained generic `K` can directly express `a <=> b` is therefore a **T0 discriminator**, not an assumption.
 10. P7 established `PersistentHashNode` as an immutable GC-visible heap node and a two-phase callback-safe persistent update architecture. That architecture is precedent for a native P8 fallback, but P8 must not modify or generalize the HAMT substrate.
 11. P7 preserves `std::mem::size_of::<Object>() == 48` by boxing large persistent/public payloads. P8 must retain the live execution-start `Object` size ceiling.
-12. `phalcom-native-surface/src/generated.rs` currently declares `GENERATED_PRIMITIVE_DECLARATION_COUNT = 488`.
+12. `telos-native-surface/src/generated.rs` currently declares `GENERATED_PRIMITIVE_DECLARATION_COUNT = 488`.
 13. TDR-0017 freezes the VM native primitive floor. P6 and P7 obtained exact amendments for their collection native bindings. P8 has no accepted native-floor amendment at the prepared-against revision.
 14. TDR-0094 is already allocated to the `primitive` declaration-classification decision. P8 must allocate the next free TDR number from the live decision registry if a new amendment is required; do not assume a number from this plan.
-15. `phalcom-native-meta/src/universe.rs`, `phalcom-semantic/src/core_surface/identity.rs`, `phalcom-core/src/universe/core_classes.rs`, and `phalcom-core/src/universe/invariants.rs` know about the current native collection families through Bag/Bijection but have no P8 RangeMap identity today.
-16. `phalcom-core/core/universe/src/collections/package.ph` exposes current collection modules through `.bijection`, `.tuple`, `.pack`, `.record`, `.range`, and `.bytes`; no P8 module exists.
-17. `phalcom-core/core/universe/src/errors/argument.ph` contains `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, `DuplicateKeyError`, and `BijectionConflictError`; the proposed P8 error vocabulary is not yet present.
+15. `telos-native-meta/src/universe.rs`, `telos-semantic/src/core_surface/identity.rs`, `telos-core/src/universe/core_classes.rs`, and `telos-core/src/universe/invariants.rs` know about the current native collection families through Bag/Bijection but have no P8 RangeMap identity today.
+16. `telos-core/core/universe/src/collections/.telos` exposes current collection modules through `.bijection`, `.tuple`, `.pack`, `.record`, `.range`, and `.bytes`; no P8 module exists.
+17. `telos-core/core/universe/src/errors/argument.telos` contains `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, `DuplicateKeyError`, and `BijectionConflictError`; the proposed P8 error vocabulary is not yet present.
 18. Ordinary `data`/sum-data support and the newly merged Product/Sum reflection work make a **source-first P8 representation materially more viable than it was in older planning snapshots**. P8 must prove this route before requesting native-floor expansion.
 
 > **Execution rule:** re-read every named live path before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
@@ -203,49 +203,49 @@ If any decision has been superseded or renumbered in the live tree, follow the c
 ### 4.4 Comparison and data semantics
 
 ```text
-phalcom-core/core/universe/src/object/ordering.ph
-phalcom-core/core/universe/src/object/object.ph
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-semantic/src/checker/expression.rs
+telos-core/core/universe/src/object/ordering.telos
+telos-core/core/universe/src/object/object.telos
+telos-core/src/compiler/lib/expr.rs
+telos-semantic/src/checker/expression.rs
 
 docs/internals/data-representation/03-data-classes-and-records.md
 docs/internals/data-representation/04-adt-enum-variants.md
-phalcom-core/src/vm/data.rs
+telos-core/src/vm/data.rs
 ```
 
 ### 4.5 Existing collection/runtime precedents
 
 ```text
-phalcom-core/core/universe/src/collections/range.ph
-phalcom-core/core/universe/src/collections/bag.ph
-phalcom-core/core/universe/src/collections/bijection.ph
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/core/universe/src/collections/range.telos
+telos-core/core/universe/src/collections/bag.telos
+telos-core/core/universe/src/collections/bijection.telos
+telos-core/core/universe/src/collections/.telos
 
-phalcom-core/src/heap/persistent_hash.rs
-phalcom-core/src/primitive/persistent_hash.rs
-phalcom-core/src/primitive/ordered_hash.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/primitive/mod.rs
+telos-core/src/heap/persistent_hash.rs
+telos-core/src/primitive/persistent_hash.rs
+telos-core/src/primitive/ordered_hash.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/heap/mod.rs
+telos-core/src/primitive/mod.rs
 
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-modules/src/builtin.rs
-phalcom-native-surface/src/generated.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/invariants.rs
+telos-modules/src/builtin.rs
+telos-native-surface/src/generated.rs
 ```
 
 ### 4.6 Existing test patterns
 
 ```text
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/collections/persistent_hash.rs
-phalcom-core/tests/core/collections/bag.rs
-phalcom-core/tests/core/collections/bijection.rs
-phalcom-core/tests/core/collections/contract.rs
+telos-core/tests/core/mod.rs
+telos-core/tests/core/collections/persistent_hash.rs
+telos-core/tests/core/collections/bag.rs
+telos-core/tests/core/collections/bijection.rs
+telos-core/tests/core/collections/contract.rs
 ```
 
 Do not restart a repository-wide exploration if these owners and the current handoff agree. Expand inspection only when a concrete discriminator requires it.
@@ -432,21 +432,21 @@ Callback errors thrown by user `<=>` or `==` must propagate unchanged.
 
 | Concept | Current owner/path | P8 use | Invariant |
 |---|---|---|---|
-| Canonical `Ordering` | `core/universe/src/object/ordering.ph` | endpoint/domain comparison | Four states including `Unordered`. |
+| Canonical `Ordering` | `core/universe/src/object/ordering.telos` | endpoint/domain comparison | Four states including `Unordered`. |
 | Bilateral compare lowering | `core/src/compiler/lib/expr.rs` | source `<=>` behavior | Direct/reflected semantics preserved; operands evaluated once. |
-| Binary semantic selection | `phalcom-semantic/src/checker/expression.rs` | generic comparison capability | Do not reconstruct dispatch in P8 runtime code. |
-| Numeric `Range` | `core/universe/src/collections/range.ph` | explicit non-owner/reference | Must remain progression/slicing abstraction. |
+| Binary semantic selection | `telos-semantic/src/checker/expression.rs` | generic comparison capability | Do not reconstruct dispatch in P8 runtime code. |
+| Numeric `Range` | `core/universe/src/collections/range.telos` | explicit non-owner/reference | Must remain progression/slicing abstraction. |
 | Data runtime | `core/src/vm/data.rs` + data representation docs | source-first Bound/Interval/node route | Ordinary data is GC-managed and nominal. |
 | Persistent HAMT precedent | `heap/persistent_hash.rs` | lifetime/path-copy precedent only | Do not merge ordered and hashed storage. |
 | Persistent callback preflight | `primitive/persistent_hash.rs` | native fallback pattern | User callbacks before callback-free commit. |
 | Mutable key callback engine | `primitive/ordered_hash.rs` | rooting/send precedent | No heap borrow across callback. |
 | Heap object enum | `heap/object.rs` | native fallback only | Preserve execution-start slot-size ceiling. |
 | GC tracing | `heap/trace.rs` | native fallback only | Every node edge exact and explicit. |
-| Universe metadata | `phalcom-native-meta/src/universe.rs` | only where canonical/native identity requires it | Do not bless source data mechanically. |
-| Core identity | `phalcom-semantic/src/core_surface/identity.rs` | only if semantic special handling is required | No gratuitous P8 special-casing. |
+| Universe metadata | `telos-native-meta/src/universe.rs` | only where canonical/native identity requires it | Do not bless source data mechanically. |
+| Core identity | `telos-semantic/src/core_surface/identity.rs` | only if semantic special handling is required | No gratuitous P8 special-casing. |
 | Native floor | TDR-0017 + amendments | native fallback gate | No binding before accepted amendment. |
-| P7 public collections | `bag.ph`, `bijection.ph` | source/native layering precedent | High-level behavior stays in source. |
-| Native census | `phalcom-native-surface/src/generated.rs` | fallback verification baseline | Prepared baseline 488; execution baseline must be recounted. |
+| P7 public collections | `bag.telos`, `bijection.telos` | source/native layering precedent | High-level behavior stays in source. |
+| Native census | `telos-native-surface/src/generated.rs` | fallback verification baseline | Prepared baseline 488; execution baseline must be recounted. |
 
 ---
 
@@ -882,22 +882,22 @@ These complement rules must be centralized in the interval kernel and reused by 
 Likely Route A files:
 
 ```text
-phalcom-core/core/universe/src/collections/interval.ph          # create
-phalcom-core/core/universe/src/collections/range_map.ph         # create
-phalcom-core/core/universe/src/collections/package.ph           # expose
-phalcom-core/core/universe/src/errors/argument.ph               # P8 errors if ratified
-phalcom-core/core/universe/src/errors/package.ph                # re-export
-phalcom-modules/src/builtin.rs                                  # builtin module registration if required
+telos-core/core/universe/src/collections/interval.telos          # create
+telos-core/core/universe/src/collections/range_map.telos         # create
+telos-core/core/universe/src/collections/.telos           # expose
+telos-core/core/universe/src/errors/argument.telos               # P8 errors if ratified
+telos-core/core/universe/src/errors/.telos                # re-export
+telos-modules/src/builtin.rs                                  # builtin module registration if required
 docs/specs/collection-families.md                               # normative P8 contract
 ```
 
 Potential metadata/identity files **only if the live source-loading/type system requires them**:
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/invariants.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/invariants.rs
 ```
 
 Do not add P8 types to these mechanically. Ordinary source `data` declarations should remain ordinary source declarations unless a real canonical/native consumer requires `UniverseKey`/core-class identity.
@@ -907,25 +907,25 @@ Do not add P8 types to these mechanically. Ordinary source `data` declarations s
 If and only if Route B is accepted:
 
 ```text
-phalcom-core/src/heap/persistent_ordered.rs                     # create
-phalcom-core/src/heap/range_map.rs                              # create if native wrapper needed
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/persistent_ordered.rs                     # create
+telos-core/src/heap/range_map.rs                              # create if native wrapper needed
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
 
-phalcom-core/src/primitive/persistent_ordered.rs                # create
-phalcom-core/src/primitive/range_map.rs                         # create
-phalcom-core/src/primitive/mod.rs
+telos-core/src/primitive/persistent_ordered.rs                # create
+telos-core/src/primitive/range_map.rs                         # create
+telos-core/src/primitive/mod.rs
 
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs                   # only if required
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs                   # only if required
+telos-core/src/universe/core_classes.rs
+telos-core/src/universe/invariants.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
 
-phalcom-native-surface/src/generated.rs                         # generated, never hand-edited
+telos-native-surface/src/generated.rs                         # generated, never hand-edited
 docs/decisions/accepted/<next-free>-...md                       # after consultation
 docs/decisions/README.md
 ```
@@ -933,11 +933,11 @@ docs/decisions/README.md
 ### 11.3 Expected tests
 
 ```text
-phalcom-core/tests/core/mod.rs                                  # register new modules
-phalcom-core/tests/core/collections/interval.rs                 # create
-phalcom-core/tests/core/collections/range_map.rs                # create
-phalcom-core/tests/core/collections/persistent_ordered.rs       # Route B or substrate-specific tests
-phalcom-core/tests/core/collections/contract.rs                 # only applicable cross-family contract additions
+telos-core/tests/core/mod.rs                                  # register new modules
+telos-core/tests/core/collections/interval.rs                 # create
+telos-core/tests/core/collections/range_map.rs                # create
+telos-core/tests/core/collections/persistent_ordered.rs       # Route B or substrate-specific tests
+telos-core/tests/core/collections/contract.rs                 # only applicable cross-family contract additions
 ```
 
 Potential semantic/compiler discriminator tests should live beside the existing binary/generic dispatch tests rather than creating a collection-private semantic framework.
@@ -1226,19 +1226,19 @@ T6  workspace/release only if concrete P8 evidence demands it
 At T0, discover current filters first:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core -- --list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic -- --list
 ```
 
 Then establish predecessor/current baseline with the smallest relevant lanes:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_persistent_hash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bag
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bijection
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_persistent_hash
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bag
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bijection
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections
 ```
 
 Adapt filter spellings to `-- --list`; do not treat historical filter names as sacred.
@@ -1262,17 +1262,17 @@ during local P8 construction. These do not discriminate endpoint/tree defects ef
 At final task gates, expected commands include:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_interval -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_interval -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map -- --nocapture
 
 # Route B only, or if a dedicated substrate test module exists:
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_persistent_ordered -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_persistent_ordered -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_gc -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_gc -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --all-targets
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --all-targets
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -1280,10 +1280,10 @@ git diff --check
 If Route B lands native bindings:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
-If P8 does not modify `phalcom-semantic`, the semantic all-target check is optional at final stabilization after T0 generic comparison probes pass.
+If P8 does not modify `telos-semantic`, the semantic all-target check is optional at final stabilization after T0 generic comparison probes pass.
 
 ---
 
@@ -1348,8 +1348,8 @@ All §4 required-read files, prioritizing:
 COLL006.C1-CHECKPOINT.md
 COLL006.C1.P7-handoff.md
 collection-families.md
-ordering.ph
-object.ph
+ordering.telos
+object.telos
 compiler/lib/expr.rs
 semantic/checker/expression.rs
 vm/data.rs
@@ -1358,7 +1358,7 @@ primitive/persistent_hash.rs
 0017-...
 0093-...
 docs/decisions/README.md
-phalcom-native-surface/src/generated.rs
+telos-native-surface/src/generated.rs
 ```
 
 ### Probes to add/run
@@ -1569,13 +1569,13 @@ Establish the only authority for endpoint and interval semantics before tree cod
 Recommended:
 
 ```text
-phalcom-core/core/universe/src/collections/interval.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-modules/src/builtin.rs                         # if required by live module registry
-phalcom-core/core/universe/src/errors/argument.ph      # ratified errors
-phalcom-core/core/universe/src/errors/package.ph
-phalcom-core/tests/core/collections/interval.rs
-phalcom-core/tests/core/mod.rs
+telos-core/core/universe/src/collections/interval.telos
+telos-core/core/universe/src/collections/.telos
+telos-modules/src/builtin.rs                         # if required by live module registry
+telos-core/core/universe/src/errors/argument.telos      # ratified errors
+telos-core/core/universe/src/errors/.telos
+telos-core/tests/core/collections/interval.rs
+telos-core/tests/core/mod.rs
 ```
 
 Touch native metadata/CoreDeclarationIds only if T0 proved a real source-loading/type-identity requirement.
@@ -1651,7 +1651,7 @@ after upper
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_interval -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_interval -- --nocapture
 ```
 
 Use actual discovered filter.
@@ -1690,7 +1690,7 @@ Create structurally shared balanced ordered storage with no RangeMap semantic sh
 Likely inside:
 
 ```text
-phalcom-core/core/universe/src/collections/range_map.ph
+telos-core/core/universe/src/collections/range_map.telos
 ```
 
 or a private adjacent source module if current package visibility supports it.
@@ -1802,14 +1802,14 @@ only after validating that the counter measures the intended comparisons. Prefer
 Route A:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map persistent_tree -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map persistent_tree -- --nocapture
 ```
 
 Route B:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib persistent_ordered
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_persistent_ordered -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib persistent_ordered
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_persistent_ordered -- --nocapture
 ```
 
 Adapt to live filters.
@@ -1847,8 +1847,8 @@ Publish the first complete persistent RangeMap core while enforcing the non-over
 Primary source:
 
 ```text
-phalcom-core/core/universe/src/collections/range_map.ph
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/core/universe/src/collections/range_map.telos
+telos-core/core/universe/src/collections/.telos
 ```
 
 Plus Route B native/identity files if approved.
@@ -1936,8 +1936,8 @@ unbounded adjacency where meaningful
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map strict_insert -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map lookup -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map strict_insert -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map lookup -- --nocapture
 ```
 
 ### Acceptance
@@ -2074,8 +2074,8 @@ Do not gate on wall-clock microbenchmarks.
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map remove -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map overlay -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map remove -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map overlay -- --nocapture
 ```
 
 ### Acceptance
@@ -2176,9 +2176,9 @@ Create at least two maps with identical logical coverage/value mapping built thr
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map normalization -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map equality -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map iteration -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map normalization -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map equality -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map iteration -- --nocapture
 ```
 
 ### Acceptance
@@ -2316,8 +2316,8 @@ temp-root recovery after callback error
 Focused GC/callback/property/perf filters only, then:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_interval -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_range_map -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_interval -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_range_map -- --nocapture
 ```
 
 ### Acceptance
@@ -2357,19 +2357,19 @@ Verify that P8 integrates with the current consolidated repository without regre
 Discover exact live filters, then run the directly affected set:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_collections -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bag -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_bijection -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_collections -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bag -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_bijection -- --nocapture
 
 # Current exact Range filter must be discovered from --list.
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core range -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core range -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core memory_gc -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core memory_gc -- --nocapture
 
 # If P8 touched or depends on semantic/data behavior in a way needing direct regression:
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::structural -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::structural -- --nocapture
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --all-targets
 cargo fmt --all -- --check
 git diff --check
 ```
@@ -2377,7 +2377,7 @@ git diff --check
 Route B additionally:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root . --check
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root . --check
 ```
 
 ### Do not automatically run

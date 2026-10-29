@@ -35,8 +35,8 @@ Introduce `universe.crypto` providing native host cryptographic foundations, and
 
 ## Verification Commands and Evidence
 
-- `cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact` (PASS)
-- `cargo test -p phalcom-modules --test nanoid_package` (PASS)
+- `cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact` (PASS)
+- `cargo test -p telos-modules --test nanoid_package` (PASS)
 - All sources in `packages/universe/src/crypto/`, `packages/nanoid/src/`, `packages/nanoid/tests/src/`, and `packages/nanoid/benchmarks/` parse with 0 syntax errors.
 
 ## Next Action

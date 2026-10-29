@@ -39,7 +39,7 @@
    `truncated`, `rounded`, `toIntExact`, `isInteger`, `isNaN`, `isFinite`, and `isInfinite` are the protocol.
    Narrowing returns exact `Int` through `BigInt` normalization; non-finite inputs raise.
    `rounded` ties away from zero. The eleven native bindings are Float-only; Int behavior is
-   derivable in `core.ph`.
+   derivable in `core.telos`.
 
 5. **Add `**` as right-associative power.** It is a normal overridable selector `**(_)`.
    Its grammar gives Python-compatible unary binding: `-2 ** 2` is `-(2 ** 2)` and
@@ -71,11 +71,11 @@
   arithmetic less predictable. JavaScript's collection behavior remains useful only internally:
   `Map` can retrieve a NaN key without redefining language equality.
 - Python's power precedence and negative-exponent result rule make algebraic expressions readable;
-  Python's permissive whitespace parsing does not. Phalcom chooses strict constructors so input
+  Python's permissive whitespace parsing does not. Telos chooses strict constructors so input
   validation has one grammar and one failure point.
 - Ruby's prefix-friendly `Integer` parsing is rejected: source literals already own radix
   prefixes; accepting them in strings would create a second, less visible literal grammar.
-- Dart's `~/` established a recognizable integer-division spelling. Phalcom retains it because
+- Dart's `~/` established a recognizable integer-division spelling. Telos retains it because
   `//` is a line comment and because PDR-0025 already assigns it floor-division semantics.
 
 ## Consequences and preclusions

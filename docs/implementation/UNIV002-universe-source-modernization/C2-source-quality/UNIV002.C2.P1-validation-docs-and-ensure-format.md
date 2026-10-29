@@ -14,7 +14,7 @@ base_revision: 8d168c0ec9ed0dc6024195bbe98c5875aef44841
 ## Objective
 
 Make a small Category A improvement to the stable shadow module
-`packages/universe/src/functional/validation.ph`: document four simple public
+`packages/universe/src/functional/validation.telos`: document four simple public
 operations and expand the compact conditional in `Validation.ensure`. Preserve
 all signatures, matching, branch order, callback counts, and behavior.
 
@@ -60,7 +60,7 @@ and handoff.
 
 ## Acceptance gate G1
 
-- Only the five listed functions in `functional/validation.ph` change.
+- Only the five listed functions in `functional/validation.telos` change.
 - Documentation matches the current implementation.
 - `ensure` retains the same match, condition, evaluation order, callback count,
   and values.

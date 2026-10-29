@@ -16,46 +16,46 @@ branch: main
 `LANG007.C4.P5` implements the normative compiler-derived structural capabilities (`Product`, `OrderedProduct`, `UnorderedProduct`, `Sum`), universal member projection, and domain-native reflection for products and sums without fabricating fake `TypeId`s or synthetic `ImplId`s.
 
 The implementation preserves the normative semantic layer separation:
-- Structural classification authority remains `phalcom-semantic/src/structural.rs`.
-- Canonical structural reflection definitions live in `phalcom-core/core/universe/src/reflection/structural.ph` and are re-exported in `reflection/package.ph`.
+- Structural classification authority remains `telos-semantic/src/structural.rs`.
+- Canonical structural reflection definitions live in `telos-core/core/universe/src/reflection/structural.telos` and are re-exported in `reflection/.telos`.
 - Generic conformance proving is handled entirely by `evaluate_conformance_goal` in `generic_evidence.rs` via `CompilerDerivedConformanceEvidence`.
-- Domain-neutral projection representations (`MemberProjection`, `MemberProjectionSubject`, `MemberDeclarationIdentity`, `MemberProjectionArgument`, `StaticMemberProjectionOutcome`) are housed in `phalcom-semantic/src/member_projection.rs`.
-- Universal evaluation of structural reflection members is centralized in `phalcom-semantic/src/structural_reflection.rs` through `StructuralReflectionProjector`.
+- Domain-neutral projection representations (`MemberProjection`, `MemberProjectionSubject`, `MemberDeclarationIdentity`, `MemberProjectionArgument`, `StaticMemberProjectionOutcome`) are housed in `telos-semantic/src/member_projection.rs`.
+- Universal evaluation of structural reflection members is centralized in `telos-semantic/src/structural_reflection.rs` through `StructuralReflectionProjector`.
 
 ---
 
 ## Tasks Completed
 
 ### Task 1: Extend TypeMemberDomain with Value-Type Domain and Adapter
-- Added `TypeMemberDomain::ValueType(TypeId)` in `phalcom-semantic/src/types/type_member.rs`.
+- Added `TypeMemberDomain::ValueType(TypeId)` in `telos-semantic/src/types/type_member.rs`.
 - Implemented total conversions to and from `StaticValueDomain`:
   - `StaticValueDomain::ValueType(ty)` <-> `TypeMemberDomain::ValueType(ty)`
   - Preserved standard kinds (`KindId::TYPE`, `KindId::RECORD_ROW`, etc.).
 - Verified by unit tests in `tests/semantic/foundations/static_domains.rs`.
 
 ### Task 2: Domain-Neutral Member Projection Representation
-- Implemented `MemberProjection`, `MemberProjectionSubject`, `MemberDeclarationIdentity`, `MemberProjectionArgument`, and `StaticMemberProjectionOutcome` in `phalcom-semantic/src/member_projection.rs`.
+- Implemented `MemberProjection`, `MemberProjectionSubject`, `MemberDeclarationIdentity`, `MemberProjectionArgument`, and `StaticMemberProjectionOutcome` in `telos-semantic/src/member_projection.rs`.
 - `StaticMemberProjectionOutcome` supports:
   - `ReducedValue(StaticValueRef)`: directly returns reduced static value store refs.
   - `Stuck(MemberProjection)`: preserves unresolved / stuck projections without fabricating fake types.
   - `Invalid(Box<str>)`: malformed domain or argument errors.
 
 ### Task 3: Trait Associated Type Requirement Result Domains
-- Extended AST `TraitMember` in `phalcom-ast/src/ast.rs` and parser in `phalcom-ast/src/parser.rs` to parse optional `: Domain` on `type Shape: ProductShape`.
-- Updated `TraitAssociatedTypeRequirement` in `phalcom-semantic/src/traits.rs` to retain `result_domain: StaticValueDomain`.
-- Added test coverage in `phalcom-ast/tests/trait_syntax.rs` and `phalcom-semantic/tests/semantic/capabilities/traits.rs`.
+- Extended AST `TraitMember` in `telos-ast/src/ast.rs` and parser in `telos-ast/src/parser.rs` to parse optional `: Domain` on `type Shape: ProductShape`.
+- Updated `TraitAssociatedTypeRequirement` in `telos-semantic/src/traits.rs` to retain `result_domain: StaticValueDomain`.
+- Added test coverage in `telos-ast/tests/trait_syntax.rs` and `telos-semantic/tests/semantic/capabilities/traits.rs`.
 
 ### Task 4: Author Canonical Structural Declarations in Universe
-- Authored `phalcom-core/core/universe/src/reflection/structural.ph`:
+- Authored `telos-core/core/universe/src/reflection/structural.telos`:
   - Sealed traits: `Product`, `OrderedProduct`, `UnorderedProduct`, `Sum`.
   - Intrinsic data declarations: `ProductKind`, `ProductShape`, `OrderedTail<Rest>`, `OrderedShape`, `Presence`, `FieldInfo`, `ProductField`, `UnorderedTail`, `UnorderedShape`, `FieldLookup`, `UnorderedShapeView`, `Variant`.
   - Re-exported all declarations in `universe.reflection`.
-- Added `StructuralUniverseIds` in `phalcom-semantic/src/core_surface/identity.rs`.
+- Added `StructuralUniverseIds` in `telos-semantic/src/core_surface/identity.rs`.
 
 ### Task 5: Generic Conformance Proof Authority for Structural Traits
 - Updated `evaluate_conformance_goal` in `generic_evidence.rs` to recognize canonical structural traits and query `StructuralClassifier`.
 - Proves structural conformance via `CompilerDerivedConformanceEvidence` without fabricating `ImplId`s.
-- Explicit source `impl`s targeting canonical structural traits are rejected with `DiagnosticCode::ConformanceCompilerDerivedTrait` in `phalcom-semantic/src/impls.rs`.
+- Explicit source `impl`s targeting canonical structural traits are rejected with `DiagnosticCode::ConformanceCompilerDerivedTrait` in `telos-semantic/src/impls.rs`.
 - Verified in `tests/semantic/capabilities/structural.rs`.
 
 ### Tasks 6–9: Structural Reflection Projector & Intrinsic Operations
@@ -63,7 +63,7 @@ The implementation preserves the normative semantic layer separation:
   - `UnorderedShapeLookup`: takes a key argument and returns `FieldLookup` (`Required`, `Optional`, `Absent`, `Unknown`).
   - `UnorderedShapeView`: returns `UnorderedShapeView` (`Field(first, rest)` or `Empty(tail)`).
   - `UnorderedShapeTail`: returns `UnorderedTail` (`Closed`, `Typed`, `Unconstrained`, `Parameter`, `Projection`).
-- Implemented `StructuralReflectionProjector` in `phalcom-semantic/src/structural_reflection.rs`:
+- Implemented `StructuralReflectionProjector` in `telos-semantic/src/structural_reflection.rs`:
   - `project_product_kind`: Ordered vs Unordered `ProductKind`.
   - `project_product_shape`: maps to `ProductShape::Ordered` / `Unordered`.
   - `project_ordered_product_member`: `OrderedShape`, `Entries`, `PositionalEntries`, `LabeledEntries`.
@@ -80,16 +80,16 @@ The implementation preserves the normative semantic layer separation:
 ## Verification Evidence
 
 1. **Compilation Check:**
-   - `RUSTFLAGS='' cargo check -p phalcom-semantic` passed with 0 errors and 0 warnings.
+   - `RUSTFLAGS='' cargo check -p telos-semantic` passed with 0 errors and 0 warnings.
 2. **AST / Parser Tests:**
-   - `cargo test -p phalcom-ast --test trait_syntax` passed (14/14 tests pass).
+   - `cargo test -p telos-ast --test trait_syntax` passed (14/14 tests pass).
 3. **Static Domains & Type Members:**
-   - `cargo test -p phalcom-semantic --test semantic foundations::static_domains` passed (5/5 tests pass).
-   - `cargo test -p phalcom-semantic --test semantic foundations::type_members` passed (14/14 tests pass).
+   - `cargo test -p telos-semantic --test semantic foundations::static_domains` passed (5/5 tests pass).
+   - `cargo test -p telos-semantic --test semantic foundations::type_members` passed (14/14 tests pass).
 4. **Structural Classification Tests:**
-   - `cargo test -p phalcom-semantic --test semantic foundations::structural_classification` passed (3/3 tests pass).
+   - `cargo test -p telos-semantic --test semantic foundations::structural_classification` passed (3/3 tests pass).
 5. **Structural Capabilities & Reflection (Gates G5, G6, G8, G9, G10):**
-   - `cargo test -p phalcom-semantic --test semantic capabilities::structural` passed (15 passed, 1 pre-existing baseline failure `contextual_product_components_propagate_to_nested_literals`).
+   - `cargo test -p telos-semantic --test semantic capabilities::structural` passed (15 passed, 1 pre-existing baseline failure `contextual_product_components_propagate_to_nested_literals`).
    - Covered gates:
      - G5: Compiler-derived structural matrix and rejection of explicit source impls.
      - G6: Ordered product reflection (`Product::Kind`, `Product::Shape`, `OrderedProduct::Entries`).

@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C4.P4
 supersedes: null
 prepared: 2026-09-15
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: e5152196d716ed70fc47d104a0fd789e602285db
 repository_baseline_commit: "docs: record C4 stress and certification evidence"
 intended_repository_path: docs/implementation/LANG005/LANG005.C5/LANG005.C5.P1-associated-type-declarations-and-binding-foundations-plan.md
@@ -29,7 +29,7 @@ next_plan: LANG005.C5.P2
 
 **Architecture:** C5.P1 extends the C4 semantic spine instead of replacing it. Trait property declarations elaborate to ordinary behavioral `TraitRequirementId`s; direct-field `via` declarations elaborate to ordinary getter/setter callable contributions; associated types receive a distinct trait-owned identity and conformance-dependent binding plan; exact associated bindings are materialized into the existing `ConformanceEvidence`. No new storage model, projection solver, generic trait-bound proof engine, or runtime conformance authority is introduced.
 
-**Tech stack:** Rust workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic`; `phalcom-core`; `phalcom-lsp`; canonical semantic DB/query/fingerprint infrastructure; existing C4 conformance/evidence architecture.
+**Tech stack:** Rust workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-core`; `telos-lsp`; canonical semantic DB/query/fingerprint infrastructure; existing C4 conformance/evidence architecture.
 
 **Normative specs / design authority:** `docs/specs/objects/traits.md`, current field/privacy rules under `docs/spec/current/classes.md` and `docs/spec/current/object-model.md`, C4 checkpoint/guidance/walkthrough/handoff, and the user-ratified C5 amendments recorded in this plan.
 
@@ -154,7 +154,7 @@ P1 is **not** accepted merely because the parser accepts `type Item` or `via`.
 Prepared against remote `main`:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   e5152196d716ed70fc47d104a0fd789e602285db
 commit:     docs: record C4 stress and certification evidence
@@ -221,53 +221,53 @@ relevant callable/selector/visibility specifications
 ## 4.4 Production code
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/selector.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/selector.rs
 
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/specialization.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/source_index/*
+telos-semantic/src/identity.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/specialization.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/source_index/*
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
-phalcom-core/src/compiler/attributes.rs only to understand existing synthesis boundaries
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
+telos-core/src/compiler/attributes.rs only to understand existing synthesis boundaries
 
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 live definition/hover navigation adapters
 ```
 
 ## 4.5 Test conventions
 
 ```text
-phalcom-semantic/tests/semantic/README.md
-phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md
-phalcom-core/tests/README.md
-phalcom-ast/tests/impl_syntax.rs
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/*
-phalcom-semantic/tests/semantic/integration/*
-phalcom-core/tests/core/language/traits_p3_closure.rs
+telos-semantic/tests/semantic/README.md
+telos-semantic/tests/semantic/COVERAGE_LEDGER.md
+telos-core/tests/README.md
+telos-ast/tests/impl_syntax.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/*
+telos-semantic/tests/semantic/integration/*
+telos-core/tests/core/language/traits_p3_closure.rs
 ```
 
 Avoid broad repository exploration after these reads unless a concrete implementation question requires it.
@@ -293,7 +293,7 @@ Use this precedence if sources disagree:
 
 The following are fixed:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -313,7 +313,7 @@ impl<T> Iterable for List<T> {
 
 This source:
 
-```phalcom
+```telos
 trait Counter {
   mut count: Int
 
@@ -325,7 +325,7 @@ trait Counter {
 
 means a property-shaped behavioral contract, equivalent in conformance obligations to:
 
-```phalcom
+```telos
 count -> Int
 count=(_: Int) -> ()
 ```
@@ -334,7 +334,7 @@ It does **not** mean the trait owns, injects, or requires a physical field slot.
 
 A read-only trait property:
 
-```phalcom
+```telos
 count: Int
 ```
 
@@ -346,7 +346,7 @@ No `StateRequirementId`, `TraitFieldId`, associated-state binding, target layout
 
 Direct field delegation is initially:
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
 
@@ -393,7 +393,7 @@ Local parameter bindings are not selector identity. For bodyless declarations, l
 
 The canonical generated setter requirement may therefore be shown as:
 
-```phalcom
+```telos
 count=(_: Int) -> ()
 ```
 
@@ -445,7 +445,7 @@ surface.
 
 | Concept | Current symbol/path | Owner | P1 invariant |
 |---|---|---|---|
-| source implementation provenance | `ImplId` / `phalcom-semantic/src/identity.rs` | semantic | one source identity remains shared by all exact applications |
+| source implementation provenance | `ImplId` / `telos-semantic/src/identity.rs` | semantic | one source identity remains shared by all exact applications |
 | trait application | `TraitRef` / `traits.rs` | semantic | associated binding lookup is against exact trait declaration/application |
 | behavioral obligation identity | `TraitRequirementId` / `traits.rs` | semantic | remains behavioral only |
 | trait contract surface | `TraitSurface` / `traits.rs` | semantic | extended with a separate associated-type table |
@@ -456,7 +456,7 @@ surface.
 | callable/field identity | `CallableId`, `FieldId` | semantic | `via` resolves canonical `FieldId`; synthesized accessors use ordinary callable identity |
 | field type/mutability | `FieldSemanticSignature` / `signature.rs` | semantic | canonical source for delegate type and setter legality |
 | trait dispatch | `TraitDispatch*` | semantic | does not learn a special property/via path |
-| semantic→core boundary | `phalcom-core/src/modules/semantic_lowering.rs` | core projection | receives already-authorized semantic facts only |
+| semantic→core boundary | `telos-core/src/modules/semantic_lowering.rs` | core projection | receives already-authorized semantic facts only |
 | runtime conformance | existing executable conformance plan/environment | core/runtime | no associated-type solving or `via` protocol added |
 
 ---
@@ -566,7 +566,7 @@ Exact names are mechanically flexible. The semantic categories are fixed.
 
 For a read-only property:
 
-```phalcom
+```telos
 value: T
 ```
 
@@ -579,7 +579,7 @@ CallableSemanticSignature: () -> T
 
 For a mutable property:
 
-```phalcom
+```telos
 mut value: T
 ```
 
@@ -723,7 +723,7 @@ pub struct ConformanceEvidence {
 
 Materialize each valid source `value_template` through the exact C4 conformance environment. Example:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -986,76 +986,76 @@ Do not use this plan to implement or redesign:
 ## 11.1 Expected source areas
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     heterogeneous TraitMember/ImplMember and delegation/property/associated nodes
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     contextual mut/via member grammar; trait associated/property members; impl associated/delegation members
 
-phalcom-ast/src/token.rs / lexer.rs
+telos-ast/src/token.rs / lexer.rs
     only if live parser convention requires a token rather than contextual identifiers
 
-phalcom-ast/src/selector.rs
+telos-ast/src/selector.rs
     only if delegation/property nodes need shared selector construction helpers
 
-phalcom-modules/*
+telos-modules/*
     exhaustive AST/interface/fingerprint walkers only; no module-level associated declaration IDs
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     AssociatedTypeRequirementId
 
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
     property elaboration; associated requirements; TraitSurface extension
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
     reuse FieldSemanticSignature; no duplicate field-type table
 
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     delegation contribution/witness integration; associated plan; exact evidence; completeness generalization
 
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/trait_dispatch.rs
     mechanical view extension if associated plans are exposed; no dispatch redesign
 
-phalcom-semantic/src/checker/declaration*.rs
+telos-semantic/src/checker/declaration*.rs
     field-backed delegation signature formation and class surface publication
 
-phalcom-semantic/src/types/annotation.rs / environment.rs / substitution.rs
+telos-semantic/src/types/annotation.rs / environment.rs / substitution.rs
     reuse ordinary RHS type formation and exact materialization; avoid TypeTerm projection edits
 
-phalcom-semantic/src/db/query.rs / fingerprint.rs
+telos-semantic/src/db/query.rs / fingerprint.rs
     product keys, fingerprints, dependencies, reuse
 
-phalcom-semantic/src/session.rs / snapshot.rs
+telos-semantic/src/session.rs / snapshot.rs
     publication/removal/lifecycle for associated plans
 
-phalcom-semantic/src/source_index/*
+telos-semantic/src/source_index/*
     associated declaration definitions; binding LHS references; generated source provenance
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     executable projection of semantically validated delegated accessors where required
 
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
     compile `via` as ordinary getter/setter behavior or consume equivalent lowered form
 
-phalcom-lsp/*
+telos-lsp/*
     only minimal source target/semantic token/definition exhaustiveness required by P1
 ```
 
 ## 11.2 Expected tests
 
 ```text
-phalcom-ast/tests/trait_syntax.rs                # create if no trait-focused file exists
-phalcom-ast/tests/impl_syntax.rs
-phalcom-ast/tests/lexer.rs                       # only if tokenization changes
+telos-ast/tests/trait_syntax.rs                # create if no trait-focused file exists
+telos-ast/tests/impl_syntax.rs
+telos-ast/tests/lexer.rs                       # only if tokenization changes
 
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/capabilities/associated_types.rs   # preferred new focused module
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/associated_types.rs    # preferred if module tree supports it
-phalcom-semantic/tests/semantic/integration/editor.rs or live equivalent
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/capabilities/associated_types.rs   # preferred new focused module
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/associated_types.rs    # preferred if module tree supports it
+telos-semantic/tests/semantic/integration/editor.rs or live equivalent
 
-phalcom-core/tests/core/language/traits_p3_closure.rs
+telos-core/tests/core/language/traits_p3_closure.rs
     extend with small P1 executable verticals, or create traits_c5_p1.rs if that keeps ownership clearer
 ```
 
@@ -1391,10 +1391,10 @@ C6 boundary: T: Trait proof and conditional conformance
 - [ ] Run only the C4-focused takeover checks:
 
 ```sh
-cargo check -p phalcom-ast -p phalcom-semantic
-cargo test -p phalcom-semantic --test semantic capabilities::traits
-cargo test -p phalcom-semantic --test semantic impls::queries
-cargo test -p phalcom-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
+cargo check -p telos-ast -p telos-semantic
+cargo test -p telos-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic impls::queries
+cargo test -p telos-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
 ```
 
 If a filter name drifted, find the live equivalent; do not broaden first.
@@ -1479,20 +1479,20 @@ Create lossless source representations for trait property requirements, associat
 **Modify:**
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs / lexer.rs only if contextual parsing is not viable
-phalcom-ast/src/selector.rs only for shared selector helpers
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs / lexer.rs only if contextual parsing is not viable
+telos-ast/src/selector.rs only for shared selector helpers
 all exhaustive AST walkers that must compile
 ```
 
 **Tests:**
 
 ```text
-Create: phalcom-ast/tests/trait_syntax.rs   # if no better live owner exists
-Modify: phalcom-ast/tests/impl_syntax.rs
-Modify: phalcom-ast/tests/parser.rs only for shared recovery regression
-Modify: phalcom-ast/tests/lexer.rs only if lexer changes
+Create: telos-ast/tests/trait_syntax.rs   # if no better live owner exists
+Modify: telos-ast/tests/impl_syntax.rs
+Modify: telos-ast/tests/parser.rs only for shared recovery regression
+Modify: telos-ast/tests/lexer.rs only if lexer changes
 ```
 
 ### Required implementation shape
@@ -1501,7 +1501,7 @@ Add mechanically equivalent source categories to Section 7.2.
 
 Grammar obligations:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -1533,7 +1533,7 @@ Parse `via` target as one direct field token, not an expression.
 
 Reject parser-level unsupported forms such as:
 
-```phalcom
+```telos
 count via state.count
 count via values[index]
 count via makeStorage()
@@ -1574,15 +1574,15 @@ C5P1-AST-10 non-field delegate syntax rejected
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-ast --test trait_syntax
-cargo test -p phalcom-ast --test impl_syntax
+cargo test -p telos-ast --test trait_syntax
+cargo test -p telos-ast --test impl_syntax
 ```
 
 If lexer changes:
 
 ```sh
-cargo test -p phalcom-ast --test lexer mut
-cargo test -p phalcom-ast --test lexer via
+cargo test -p telos-ast --test lexer mut
+cargo test -p telos-ast --test lexer via
 ```
 
 ### Tests explicitly deferred
@@ -1610,7 +1610,7 @@ After G1, record the durable source-member taxonomy and the compatibility decisi
 ### Commit
 
 ```sh
-git add phalcom-ast phalcom-modules phalcom-semantic phalcom-core phalcom-lsp
+git add telos-ast telos-modules telos-semantic telos-core telos-lsp
 git commit -m "lang005: parse associated and delegated trait members"
 ```
 
@@ -1646,21 +1646,21 @@ Resolve each delegation through the target's canonical field signature and publi
 **Read/modify:**
 
 ```text
-phalcom-semantic/src/identity.rs            # only if helper constructors are useful
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/surface.rs / dispatch owners as live tree requires
+telos-semantic/src/identity.rs            # only if helper constructors are useful
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/surface.rs / dispatch owners as live tree requires
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -1735,8 +1735,8 @@ conformance-local delegation is rejected without weakening C4 field/body ownersh
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::traits::delegat
-cargo test -p phalcom-semantic --test semantic impls::queries::delegat
+cargo test -p telos-semantic --test semantic capabilities::traits::delegat
+cargo test -p telos-semantic --test semantic impls::queries::delegat
 ```
 
 Use the live exact filter names.
@@ -1764,7 +1764,7 @@ After focused delegation tests, record direct-own-field lookup, no inheritance, 
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-ast/tests phalcom-semantic/tests
+git add telos-semantic telos-ast/tests telos-semantic/tests
 git commit -m "lang005: elaborate direct field access delegation"
 ```
 
@@ -1801,16 +1801,16 @@ Make property-shaped trait declarations first-class source syntax while preservi
 **Modify:**
 
 ```text
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/checker/declaration_signature.rs or focused property helper
-phalcom-semantic/src/diagnostic.rs if dedicated source-level message family is needed
-phalcom-semantic/src/source_index/* only enough to keep source declaration ranges coherent
+telos-semantic/src/traits.rs
+telos-semantic/src/checker/declaration_signature.rs or focused property helper
+telos-semantic/src/diagnostic.rs if dedicated source-level message family is needed
+telos-semantic/src/source_index/* only enough to keep source declaration ranges coherent
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
 ```
 
 ### Required implementation shape
@@ -1851,7 +1851,7 @@ This record is presentation/tooling provenance only. It is not a conformance obl
 
 Conflict examples must reuse `TraitMemberConflict` or a dedicated semantically equivalent diagnostic:
 
-```phalcom
+```telos
 trait T {
   mut value: Int
   value -> String
@@ -1884,8 +1884,8 @@ no trait field/storage/instance-layout product appears
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::traits::property
-cargo test -p phalcom-semantic --test semantic capabilities::traits::delegat
+cargo test -p telos-semantic --test semantic capabilities::traits::property
+cargo test -p telos-semantic --test semantic capabilities::traits::delegat
 ```
 
 ### Tests explicitly deferred
@@ -1911,7 +1911,7 @@ Record that trait field-shaped properties elaborate to ordinary behavioral requi
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-semantic/tests
+git add telos-semantic telos-semantic/tests
 git commit -m "lang005: elaborate trait property requirements"
 ```
 
@@ -1947,17 +1947,17 @@ Give `type Item` a stable trait-owned semantic identity and publish it separatel
 **Modify:**
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/lib.rs public re-exports as appropriate
-phalcom-semantic/src/db/fingerprint.rs initial TraitSurface hashing
+telos-semantic/src/identity.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/lib.rs public re-exports as appropriate
+telos-semantic/src/db/fingerprint.rs initial TraitSurface hashing
 exhaustive presentation/debug helpers
 ```
 
 **Tests:**
 
 ```text
-Create/modify phalcom-semantic/tests/semantic/capabilities/associated_types.rs
+Create/modify telos-semantic/tests/semantic/capabilities/associated_types.rs
 register module in capabilities/mod.rs and tests/semantic.rs tree as required
 ```
 
@@ -2017,8 +2017,8 @@ TraitSurface fingerprint changes when associated declaration shape changes
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::surface
-cargo test -p phalcom-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic capabilities::associated_types::surface
+cargo test -p telos-semantic --test semantic capabilities::traits
 ```
 
 ### Tests explicitly deferred
@@ -2043,7 +2043,7 @@ Record `AssociatedTypeRequirementId` and the separate TraitSurface associated-ty
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-semantic/tests
+git add telos-semantic telos-semantic/tests
 git commit -m "lang005: publish associated type requirements"
 ```
 
@@ -2080,21 +2080,21 @@ Resolve `type Item = RHS` against the exact trait surface under impl-local gener
 **Modify:**
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/types/annotation.rs only if an existing formation entry point must be exposed/reused
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/trait_dispatch.rs ConformanceSemanticView if the new plan is part of the borrowed semantic view
-phalcom-semantic/src/db/query.rs / product keys as required
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/types/annotation.rs only if an existing formation entry point must be exposed/reused
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/trait_dispatch.rs ConformanceSemanticView if the new plan is part of the borrowed semantic view
+telos-semantic/src/db/query.rs / product keys as required
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/associated_types.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/associated_types.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -2117,7 +2117,7 @@ AssociatedTypeBindingTemplate
 
 Example:
 
-```phalcom
+```telos
 impl<T> Iterable for List<T> {
   type Item = T
 }
@@ -2183,8 +2183,8 @@ same binding name in two different traits resolves by exact trait owner, not glo
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::binding
-cargo test -p phalcom-semantic --test semantic impls::queries::associated
+cargo test -p telos-semantic --test semantic capabilities::associated_types::binding
+cargo test -p telos-semantic --test semantic impls::queries::associated
 ```
 
 ### Tests explicitly deferred
@@ -2210,7 +2210,7 @@ Record source associated-binding plan ownership/identity and diagnostic families
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-semantic/tests
+git add telos-semantic telos-semantic/tests
 git commit -m "lang005: plan conformance associated type bindings"
 ```
 
@@ -2245,19 +2245,19 @@ Specialize source binding templates under exact conformance environments and mak
 **Modify:**
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs only for mechanical match/view propagation
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs only for mechanical match/view propagation
+telos-semantic/src/db/fingerprint.rs
 all exhaustive ConformanceCompleteness / RequirementFailure consumers
-phalcom-core semantic-lowering structs only if they copy the completeness/failure enum structurally
-phalcom-lsp/editor presentation consumers only if exhaustive
+telos-core semantic-lowering structs only if they copy the completeness/failure enum structurally
+telos-lsp/editor presentation consumers only if exhaustive
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/associated_types.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/associated_types.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -2300,7 +2300,7 @@ The exact binding map may contain only successfully materialized bindings. Missi
 
 Use one source conformance and assert one source `ImplId`:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -2346,9 +2346,9 @@ existing C4 complete/incomplete/default/witness tests remain semantically unchan
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::exact
-cargo test -p phalcom-semantic --test semantic impls::queries::conformance
-cargo test -p phalcom-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic capabilities::associated_types::exact
+cargo test -p telos-semantic --test semantic impls::queries::conformance
+cargo test -p telos-semantic --test semantic capabilities::traits
 ```
 
 ### Tests explicitly deferred
@@ -2374,7 +2374,7 @@ After G4, record exact associated binding evidence and the generalized conforman
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-core phalcom-lsp
+git add telos-semantic telos-core telos-lsp
 git commit -m "lang005: add associated bindings to conformance evidence"
 ```
 
@@ -2413,18 +2413,18 @@ Make every new P1 semantic product participate correctly in the existing increme
 **Modify:**
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
 semantic product/dependency key definitions
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
 module semantic shard/publication structures if new member AST shapes participate in structural fingerprints
 ```
 
 **Tests:**
 
 ```text
-Create or modify phalcom-semantic/tests/semantic/incremental/associated_types.rs
+Create or modify telos-semantic/tests/semantic/incremental/associated_types.rs
 existing incremental DB/session tests as direct owners require
 ```
 
@@ -2473,7 +2473,7 @@ Add the incremental scenarios already listed in this task under the live `tests/
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::associated_types
+cargo test -p telos-semantic --test semantic incremental::associated_types
 ```
 
 If the new tests live in existing DB/session modules, run the exact filters instead.
@@ -2481,7 +2481,7 @@ If the new tests live in existing DB/session modules, run the exact filters inst
 Then:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::db
+cargo test -p telos-semantic --test semantic incremental::db
 ```
 
 only if the new query/product keys touch DB reuse logic directly.
@@ -2509,7 +2509,7 @@ After G5, record fingerprint/dependency ownership, owner-complete removal rules,
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-semantic/tests
+git add telos-semantic telos-semantic/tests
 git commit -m "lang005: invalidate associated type and delegation products"
 ```
 
@@ -2544,18 +2544,18 @@ Make P1 identities navigable without implementing P2 projection UX.
 **Modify:**
 
 ```text
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/editor/* live definition/navigation adapter
-phalcom-semantic/src/presentation/* only if exhaustive target rendering requires it
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp definition/hover adapters only as required for associated declaration/binding LHS
+telos-semantic/src/source_index/*
+telos-semantic/src/editor/* live definition/navigation adapter
+telos-semantic/src/presentation/* only if exhaustive target rendering requires it
+telos-lsp/src/semantic_tokens.rs
+telos-lsp definition/hover adapters only as required for associated declaration/binding LHS
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/integration/editor.rs or live source-index test owner
-phalcom-lsp focused definition/semantic-token tests if existing
+telos-semantic/tests/semantic/integration/editor.rs or live source-index test owner
+telos-lsp focused definition/semantic-token tests if existing
 ```
 
 ### Required implementation shape
@@ -2570,7 +2570,7 @@ or extend the live target enum in the same identity-preserving manner.
 
 Index:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -2580,7 +2580,7 @@ as a definition target.
 
 Index:
 
-```phalcom
+```telos
 impl Iterable for Foo {
   type Item = Int
 }
@@ -2612,13 +2612,13 @@ no Self::Item projection completion/definition is added
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic integration::editor associated
+cargo test -p telos-semantic --test semantic integration::editor associated
 ```
 
 If LSP tests are touched:
 
 ```sh
-cargo test -p phalcom-lsp associated
+cargo test -p telos-lsp associated
 ```
 
 ### Tests explicitly deferred
@@ -2644,7 +2644,7 @@ Record the canonical source target/navigation seam for associated declarations a
 ### Commit
 
 ```sh
-git add phalcom-semantic phalcom-lsp
+git add telos-semantic telos-lsp
 git commit -m "lang005: index associated type declarations and bindings"
 ```
 
@@ -2679,9 +2679,9 @@ Complete the minimal executable delegation vertical while preserving semantic au
 **Modify as required by live architecture:**
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/impl_decl.rs
 shared AST-to-behavior synthesis helper if one canonical helper is needed
 ```
 
@@ -2690,21 +2690,21 @@ Do not modify VM dispatch/heap/class layout unless a compile error reveals a pur
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/traits_p3_closure.rs
-or create phalcom-core/tests/core/language/traits_c5_p1.rs and register it in the existing core test module tree
+telos-core/tests/core/language/traits_p3_closure.rs
+or create telos-core/tests/core/language/traits_c5_p1.rs and register it in the existing core test module tree
 ```
 
 ### Required implementation shape
 
 The executable semantics are exactly equivalent to handwritten accessors:
 
-```phalcom
+```telos
 count via _count
 ```
 
 behaves as:
 
-```phalcom
+```telos
 count -> FieldType {
   _count
 }
@@ -2712,13 +2712,13 @@ count -> FieldType {
 
 and:
 
-```phalcom
+```telos
 count=(_) via _count
 ```
 
 behaves as:
 
-```phalcom
+```telos
 count=(_ syntheticValue: FieldType) -> () {
   _count = syntheticValue
 }
@@ -2734,7 +2734,7 @@ No new bytecode is permitted. Reuse ordinary field load/store and method install
 
 1. **getter/read-write class delegation**
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
   mut count via _count
@@ -2752,7 +2752,7 @@ assert `result == 4`.
 
 2. **custom setter composition**
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
   count via _count
@@ -2769,7 +2769,7 @@ assert getter is delegated and custom setter executes.
 
 3. **trait property + via witness + default**
 
-```phalcom
+```telos
 trait CounterTrait {
   mut count: Int
   increment { count++ }
@@ -2791,7 +2791,7 @@ Conformance-local `via` is intentionally rejected by the T2 consultation
 amendment because conformance-owned bodies do not have target-class private
 field authority. Test the deterministic semantic diagnostic instead:
 
-```phalcom
+```telos
 impl CounterTrait for Counter {
   mut count via _count
 }
@@ -2814,7 +2814,7 @@ Add focused core regressions for getter-only, setter-only, read/write, custom-ac
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core language::traits_c5_p1
+cargo test -p telos-core --test core language::traits_c5_p1
 ```
 
 or exact named filters in `traits_p3_closure` if extending that file.
@@ -2822,7 +2822,7 @@ or exact named filters in `traits_p3_closure` if extending that file.
 Then run one existing C4 regression:
 
 ```sh
-cargo test -p phalcom-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
+cargo test -p telos-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
 ```
 
 ### Tests explicitly deferred
@@ -2848,7 +2848,7 @@ After G6, record that `via` executes through ordinary accessor lowering/bytecode
 ### Commit
 
 ```sh
-git add phalcom-core phalcom-semantic phalcom-core/tests
+git add telos-core telos-semantic telos-core/tests
 git commit -m "lang005: lower direct field accessor delegation"
 ```
 
@@ -2880,10 +2880,10 @@ All T1–T9 products.
 **Tests primarily:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/associated_types.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-core/tests/core/language/traits_c5_p1.rs or traits_p3_closure.rs
+telos-semantic/tests/semantic/capabilities/associated_types.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-core/tests/core/language/traits_c5_p1.rs or traits_p3_closure.rs
 semantic diagnostic golden owner if the repository uses one for these codes
 ```
 
@@ -2943,10 +2943,10 @@ Represent each negative/interaction matrix row as a focused regression in its ex
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types
-cargo test -p phalcom-semantic --test semantic capabilities::traits
-cargo test -p phalcom-semantic --test semantic impls::queries
-cargo test -p phalcom-core --test core language::traits_c5_p1
+cargo test -p telos-semantic --test semantic capabilities::associated_types
+cargo test -p telos-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic impls::queries
+cargo test -p telos-core --test core language::traits_c5_p1
 ```
 
 Use live equivalent module/filter if test organization differs.
@@ -2974,7 +2974,7 @@ Record the completed negative/interaction matrix and residual baseline failures;
 ### Commit
 
 ```sh
-git add phalcom-ast phalcom-semantic phalcom-core phalcom-lsp
+git add telos-ast telos-semantic telos-core telos-lsp
 git commit -m "test: close C5 P1 associated type interaction matrix"
 ```
 
@@ -3055,19 +3055,19 @@ The final focused stabilization commands are:
 Run affected crate checks first:
 
 ```sh
-cargo check -p phalcom-ast -p phalcom-modules -p phalcom-semantic -p phalcom-core -p phalcom-lsp
+cargo check -p telos-ast -p telos-modules -p telos-semantic -p telos-core -p telos-lsp
 ```
 
 Run focused suites:
 
 ```sh
-cargo test -p phalcom-ast --test trait_syntax
-cargo test -p phalcom-ast --test impl_syntax
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types
-cargo test -p phalcom-semantic --test semantic capabilities::traits
-cargo test -p phalcom-semantic --test semantic impls::queries
-cargo test -p phalcom-semantic --test semantic incremental::associated_types
-cargo test -p phalcom-core --test core language::traits_c5_p1
+cargo test -p telos-ast --test trait_syntax
+cargo test -p telos-ast --test impl_syntax
+cargo test -p telos-semantic --test semantic capabilities::associated_types
+cargo test -p telos-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic impls::queries
+cargo test -p telos-semantic --test semantic incremental::associated_types
+cargo test -p telos-core --test core language::traits_c5_p1
 ```
 
 Run only touched LSP module filters if LSP production code changed.
@@ -3080,7 +3080,7 @@ Search the diff for forbidden architecture:
 
 ```sh
 git diff --stat
-git diff -- phalcom-semantic/src/types/parameter.rs phalcom-core/src/vm.rs
+git diff -- telos-semantic/src/types/parameter.rs telos-core/src/vm.rs
 ```
 
 Then inspect for accidental introduction of concepts equivalent to:
@@ -3174,7 +3174,7 @@ It must tell P2 **not** to redesign these while adding `Self::Item` formation/no
 ### Commit
 
 ```sh
-git add docs/specs docs/implementation/LANG005/LANG005.C5 phalcom-ast phalcom-modules phalcom-semantic phalcom-core phalcom-lsp
+git add docs/specs docs/implementation/LANG005/LANG005.C5 telos-ast telos-modules telos-semantic telos-core telos-lsp
 git commit -m "docs: record C5 P1 associated type foundations"
 ```
 
@@ -3191,8 +3191,8 @@ Purpose: prove AST categories are lossless and do not break top-level aliases or
 Run:
 
 ```sh
-cargo test -p phalcom-ast --test trait_syntax
-cargo test -p phalcom-ast --test impl_syntax
+cargo test -p telos-ast --test trait_syntax
+cargo test -p telos-ast --test impl_syntax
 ```
 
 Expected: PASS.
@@ -3208,9 +3208,9 @@ Purpose: prove property requirements and direct-field delegation converge into o
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::traits::property
-cargo test -p phalcom-semantic --test semantic capabilities::traits::delegat
-cargo test -p phalcom-semantic --test semantic impls::queries::delegat
+cargo test -p telos-semantic --test semantic capabilities::traits::property
+cargo test -p telos-semantic --test semantic capabilities::traits::delegat
+cargo test -p telos-semantic --test semantic impls::queries::delegat
 ```
 
 Expected: PASS with no special property/via witness resolver.
@@ -3224,8 +3224,8 @@ Purpose: prove associated identity, TraitSurface publication, binding resolution
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::surface
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::binding
+cargo test -p telos-semantic --test semantic capabilities::associated_types::surface
+cargo test -p telos-semantic --test semantic capabilities::associated_types::binding
 ```
 
 Expected: PASS.
@@ -3239,8 +3239,8 @@ Purpose: prove one source generic conformance exact-specializes associated bindi
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types::exact
-cargo test -p phalcom-semantic --test semantic impls::queries::conformance
+cargo test -p telos-semantic --test semantic capabilities::associated_types::exact
+cargo test -p telos-semantic --test semantic impls::queries::conformance
 ```
 
 Expected: PASS; same source `ImplId`, different exact Item values.
@@ -3254,7 +3254,7 @@ Purpose: prove owner-complete invalidation/replacement and cold/incremental pari
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::associated_types
+cargo test -p telos-semantic --test semantic incremental::associated_types
 ```
 
 Expected: PASS.
@@ -3268,8 +3268,8 @@ Purpose: prove `via` executes as ordinary accessors and can satisfy property req
 Run:
 
 ```sh
-cargo test -p phalcom-core --test core language::traits_c5_p1
-cargo test -p phalcom-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
+cargo test -p telos-core --test core language::traits_c5_p1
+cargo test -p telos-core --test core language::traits_p3_closure::generic_source_conformance_executes_for_multiple_exact_targets
 ```
 
 Expected: PASS; no new runtime delegation/conformance solver.
@@ -3281,14 +3281,14 @@ Expected: PASS; no new runtime delegation/conformance solver.
 Run:
 
 ```sh
-cargo check -p phalcom-ast -p phalcom-modules -p phalcom-semantic -p phalcom-core -p phalcom-lsp
-cargo test -p phalcom-ast --test trait_syntax
-cargo test -p phalcom-ast --test impl_syntax
-cargo test -p phalcom-semantic --test semantic capabilities::associated_types
-cargo test -p phalcom-semantic --test semantic capabilities::traits
-cargo test -p phalcom-semantic --test semantic impls::queries
-cargo test -p phalcom-semantic --test semantic incremental::associated_types
-cargo test -p phalcom-core --test core language::traits_c5_p1
+cargo check -p telos-ast -p telos-modules -p telos-semantic -p telos-core -p telos-lsp
+cargo test -p telos-ast --test trait_syntax
+cargo test -p telos-ast --test impl_syntax
+cargo test -p telos-semantic --test semantic capabilities::associated_types
+cargo test -p telos-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic impls::queries
+cargo test -p telos-semantic --test semantic incremental::associated_types
+cargo test -p telos-core --test core language::traits_c5_p1
 ```
 
 Expected: all P1-focused checks PASS. If an exact module filename/filter differs, use the live equivalent and record it in the walkthrough.
@@ -3540,7 +3540,7 @@ T2/T3 and T4 are semantically independent after T1, but execute them in the list
 
 After P1, the repository should support all of the following as canonical semantic facts:
 
-```phalcom
+```telos
 trait Counter {
   mut count: Int
 }
@@ -3555,7 +3555,7 @@ impl Counter for CounterImpl {}
 
 with `count`/`count=(_)` satisfied through ordinary C4 requirements/witnesses, and:
 
-```phalcom
+```telos
 trait Iterable {
   type Item
 }
@@ -3576,7 +3576,7 @@ under the same source `ImplId`.
 
 What P1 must **not** yet make legal is type-level projection such as:
 
-```phalcom
+```telos
 Self::Item
 T::Item
 ```

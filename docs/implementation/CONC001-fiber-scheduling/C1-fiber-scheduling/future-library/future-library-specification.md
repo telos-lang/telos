@@ -40,7 +40,7 @@
 
 A `Future` represents a value that may not exist yet — a thin **state machine over
 `Fiber`**. It is a **library-level `InstanceObject`** — **no new `Value` arm** required
-([`value.rs`](../../../../phalcom-core/src/value.rs) already has `Instance`;
+([`value.rs`](../../../../telos-core/src/value.rs) already has `Instance`;
 [TDR-0026](../../../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md) §1). It needs
 exactly three things, **all of which depend on [[U-FIBER]](../../../../forge/units/U-FIBER/specification.md)**:
 
@@ -83,7 +83,7 @@ error(_)` | class | an already-`rejected` future | no |
 The `value`/`error`/`isReady`/`value` set is **scheduler-free** and could ship as a thin
 sub-slice before U-SCHED; everything else is gated on the scheduler (§4).
 
-```phalcom
+```telos
 let f = Future.async { slowComputation() }
 doOtherWork()
 let result = f.await          // suspends this fiber until f settles

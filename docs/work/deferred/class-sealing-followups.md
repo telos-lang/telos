@@ -33,7 +33,7 @@ All file:line references verified 2026-07-19 against `main`.
 Every super send probes a `HashMap` by class *name* to find the defining class, then reads its
 superclass:
 
-- `phalcom-core/src/vm/dispatch.rs:885`
+- `telos-core/src/vm/dispatch.rs:885`
 
 ```rust
 let parent = self.classes.get(&defining_sym).and_then(|&c| self.heap.class(c).superclass);
@@ -56,7 +56,7 @@ lowers to one closure *before* any `Bytecode::Class` executes, so a same-unit us
 `ClassId` at compile time. That is precisely why the site is name-baked today. Three routes:
 
 1. **Stamp at finalize.** Resolve name → `ClassId` once at `FinalizeClass`
-   (`phalcom-core/src/bytecode.rs:325`) and patch the chunk constant. Removes the probe
+   (`telos-core/src/bytecode.rs:325`) and patch the chunk constant. Removes the probe
    entirely.
 2. **One-entry site cache.** The defining class is fixed per call site, so the cache never
    misses after the first execution. Smallest change; keeps a branch.
@@ -84,16 +84,16 @@ obviously hot in the current benchmark set, and nothing here has been A/B'd.
 
 **Unlocked by:** 0065 rulings 3 and 4 (reserved kernel names, core-gated stub completion).
 
-Perf item H17's core.ph cursor probe was gated on "kernel-collection sealing." 0065 delivers the
+Perf item H17's core.telos cursor probe was gated on "kernel-collection sealing." 0065 delivers the
 precondition, but **not** in the shape the perf notes assume.
 
 What 0065 does **not** buy: deletion of the override-epoch guard machinery. `world_version`
-bumping (`phalcom-core/src/vm/dispatch.rs:927,930`) and the sacred-pristine flags
-(`Universe::note_method_installed`, `phalcom-core/src/universe/mod.rs:191-194`) are artifacts of
+bumping (`telos-core/src/vm/dispatch.rs:927,930`) and the sacred-pristine flags
+(`Universe::note_method_installed`, `telos-core/src/universe/mod.rs:191-194`) are artifacts of
 *any* runtime method install, not of reopening. Bootstrap still installs methods, and 0065's
 ruling 7 explicitly keeps a future reflection layer that will too. The guards stay.
 
-What it **does** buy: once core.ph has finished loading, no method can be installed on a kernel
+What it **does** buy: once core.telos has finished loading, no method can be installed on a kernel
 class from any source. Kernel class shape becomes statically known after a fixed point in
 startup. That — not guard removal — is the property the cursor probe needed.
 
@@ -104,7 +104,7 @@ because it already produced one wrong answer in this repo.
 
 ---
 
-## 3. Give `None` a `core.ph` body, and unify the sealing representation
+## 3. Give `None` a `core.telos` body, and unify the sealing representation
 
 **Status:** deliberately deferred by 0065 (user ruling, 2026-07-19). Unit B fixes the
 *blocker* (`DEFERRED` #17) and stops there; this item is everything downstream of that.
@@ -114,7 +114,7 @@ because it already produced one wrong answer in this repo.
 `Statement::Class` unconditionally emits `DefineGlobal` at the end of every class body. For
 every kernel class whose global already points at the class object that is a harmless no-op.
 `None`'s global is deliberately bound to the shared singleton **instance**, not the class
-(`phalcom-core/src/vm/bootstrap.rs:210-212`), so a `class None { ... }` body would rebind it to
+(`telos-core/src/vm/bootstrap.rs:210-212`), so a `class None { ... }` body would rebind it to
 the class and break every `x == None` downstream — `DEFERRED` #17.
 
 Unit B lands the guard: skip `DefineGlobal` when the current binding is not that same class
@@ -131,7 +131,7 @@ It takes a method call to surface.
 ### What is deferred (this item)
 
 **(a) The body itself.** Bootstrap already expects it. The `None` class row is inserted into
-`self.classes` (`bootstrap.rs:262-265`) for one stated purpose: so a core.ph skeleton "reopens
+`self.classes` (`bootstrap.rs:262-265`) for one stated purpose: so a core.telos skeleton "reopens
 this bootstrapped row instead of forging a fresh one that would clobber the `None` global."
 U-LIST dropped that skeleton and it was never restored. Under 0065 ruling 4 this is no longer
 "reopening" — it is ordinary **stub completion**, the same core-gated mechanism the other 22
@@ -141,9 +141,9 @@ kernel classes use.
 and `None` are sealed by a **native write** at `bootstrap.rs:214-229,266-269` rather than by
 `@sealed`, for exactly one reason the comment states outright:
 
-> because `None` has no `.ph` class reopen to carry the annotation
+> because `None` has no `.telos` class reopen to carry the annotation
 
-`Option` (`core.ph:474`) and `Some` (`core.ph:544`) already have bodies and could carry
+`Option` (`core.telos:474`) and `Some` (`core.telos:544`) already have bodies and could carry
 `@sealed` today. `None` is the sole holdout keeping the native-write path alive. Give it a body
 and #35's option B — attribute list as the single source, `VM::sealed_classes` derived from it,
 the union-read in `compiler/attributes.rs` collapsed back to one source — becomes reachable.
@@ -151,14 +151,14 @@ the union-read in `compiler/attributes.rs` collapsed back to one source — beco
 ### Why 0065 stopped short
 
 Adding the body drags TDR-0038's bootstrap ordering into a unit that otherwise does not touch
-it: `Nil`→`None` surfacing runs *during* bootstrap, **before** `.ph` decorators. #35 flags that
+it: `Nil`→`None` surfacing runs *during* bootstrap, **before** `.telos` decorators. #35 flags that
 as an open unknown, not as known-safe. Two questions must be answered before any code:
 
-1. Can `None` take a `.ph` body (or a native attach) without disturbing TDR-0038's `Option`
+1. Can `None` take a `.telos` body (or a native attach) without disturbing TDR-0038's `Option`
    bootstrap?
 2. ~~**Ownership.**~~ **RESOLVED 2026-07-19 — #35 overstates this; there is no hazard.**
    #35 predicted that bootstrap writes `sealed_classes[Option] = <bootstrap module>` while an
-   `@sealed` on core.ph's body would write core.ph's module — "same key, different value,
+   `@sealed` on core.telos's body would write core.telos's module — "same key, different value,
    last-writer-wins," changing *who may subclass* via the
    `sealed_in_module != self.module` check (`compiler/lib/class_decl.rs:366`).
 
@@ -166,7 +166,7 @@ as an open unknown, not as known-safe. Two questions must be answered before any
    (`vm/bootstrap.rs:175`); `run_core_module` fetches it back with
    `get_module_from_str(CORE_MODULE_NAME)` (`vm/bootstrap.rs:167`), which is a plain
    `self.modules.get(&sym).copied()` (`vm/api.rs:117`). So the compiler's `self.module` while
-   compiling core.ph *is* `m`. Both writers write the identical value; last-writer-wins is a
+   compiling core.telos *is* `m`. Both writers write the identical value; last-writer-wins is a
    no-op here.
 
    Unit A still re-keys `sealed_classes` on `(module, name)` — that is required for user
@@ -177,7 +177,7 @@ Not to be confused with the B-wide form (`@sealed class Option { @variant Some(v
 None }`), which needs its own decision: `@variant` generates `@data` classes with mutable
 fields, but `None` must stay a zero-allocation singleton (TDR-0038), and
 `Option#match(some:none:)` is already hand-rolled native
-(`phalcom-core/src/universe/primitives.rs:191-198`) precisely because it is the eliminator
+(`telos-core/src/universe/primitives.rs:191-198`) precisely because it is the eliminator
 `@variant` would generate.
 
 ---
@@ -186,7 +186,7 @@ fields, but `None` must stay a zero-allocation singleton (TDR-0038), and
 
 **Created by:** U-CLASSNS's re-key. Verified 2026-07-20 against `main`.
 
-`sealed_classes` is `HashMap<ClassKey, ObjRef>` (`phalcom-core/src/vm/mod.rs:296`). The key's
+`sealed_classes` is `HashMap<ClassKey, ObjRef>` (`telos-core/src/vm/mod.rs:296`). The key's
 `module` component and the value now carry the same information:
 
 - the compiler writes `self.module` as the value while compiling that class's own declaration
@@ -208,7 +208,7 @@ today — there is no friend-style seal-to-another-module form).
 
 **The gap:** that spec's §11 asked for two invariant tests to *pin* the redundancy —
 `key.module == value` for every row, and kernel sealing still resolving to the core module.
-**Neither landed.** `rg sealed_classes phalcom-core/tests/invariants.rs` returns nothing. So the
+**Neither landed.** `rg sealed_classes telos-core/tests/invariants.rs` returns nothing. So the
 equality holds by construction but is asserted nowhere, which means a future collapse has to
 re-derive it from the write sites instead of reading one test.
 
@@ -224,9 +224,9 @@ representation question is answered by that work instead.
 
 **Created by:** U-CLASSCLOSE's parser ban (TDR-0054 ruling 5). Verified 2026-07-20.
 
-`class.nested_declaration` is raised in exactly one place — `phalcom-ast/src/parser.rs:1638`,
+`class.nested_declaration` is raised in exactly one place — `telos-ast/src/parser.rs:1638`,
 reached from `parse_block_statements`. `rg "nested_declaration|NestedClass"` over
-`phalcom-core/src/compiler/` returns **nothing**: there is no compiler-side check.
+`telos-core/src/compiler/` returns **nothing**: there is no compiler-side check.
 
 That is correct for source, and it was the right call — `@variant` synthesizes sibling
 `Statement::Class` nodes as **Rust struct literals** (`compiler/attributes.rs`, the
@@ -236,7 +236,7 @@ not trip on `@variant`.
 
 **The gap:** synthesized class statements are therefore *trusted by construction*, and nothing
 enforces or records that trust. Today the set is closed and small — an exhaustive search finds
-**two** `Statement::Class` construction sites repo-wide (`phalcom-ast/src/parser.rs`'s
+**two** `Statement::Class` construction sites repo-wide (`telos-ast/src/parser.rs`'s
 `parse_class`, and `attributes.rs`'s `expand_variants`); everything else matches or destructures.
 A third synthesizer — a future desugaring, a macro, a REPL wrapper — would inherit that trust
 **silently**, with no test and no diagnostic to notice.
@@ -256,7 +256,7 @@ mechanical fix, which is why it is parked here rather than done.
 
 ---
 
-## 6. Kernel override coverage no longer exercises the `.ph` path — by design, and it is a real hole
+## 6. Kernel override coverage no longer exercises the `.telos` path — by design, and it is a real hole
 
 **Created by:** TDR-0054 itself. Recorded in
 [the implementation log §4.1](../logs/2026-07-20-u-classclose-two-issues-and-five-restored-tests.md);
@@ -265,19 +265,19 @@ repeated here because a log entry is not a tracked item.
 Five goldens reopened a **kernel** class from user source to flip an override-epoch flag or bust
 an inline cache (`Number#toString`, `Bool#and` ×2, `Block#whileTrue`, `Option#match`). Reopening a
 kernel class is precisely what TDR-0054 removes, so the fixtures could not survive. Coverage was
-restored in-crate — `phalcom-core/src/universe/mod.rs`'s `#[cfg(test)] mod tests`, five tests —
+restored in-crate — `telos-core/src/universe/mod.rs`'s `#[cfg(test)] mod tests`, five tests —
 driving the install path directly (`add_method` → `world_version` bump →
 `note_method_installed`, in that exact order, mirroring `Bytecode::Method`'s handler). This must
 live in-crate: `world_version` is `pub(crate)`.
 
 **What is not covered any more.** Those tests assert the *mechanism* using values fabricated in
-Rust. They do not exercise the compiler's own `.ph`-syntax-to-override path for a kernel class —
-which is now structurally unreachable from surface Phalcom, by design. Concretely: if
+Rust. They do not exercise the compiler's own `.telos`-syntax-to-override path for a kernel class —
+which is now structurally unreachable from surface Telos, by design. Concretely: if
 `Bytecode::Method`'s handler ever stops calling `add_method` / bumping `world_version` / calling
 `note_method_installed` **in that order**, the five in-crate tests would not catch it, because
 they perform that sequence themselves rather than going through the handler.
 
-The two `chunk.rs` inline-cache tests do exercise the real `.ph` compile path, but against a
+The two `chunk.rs` inline-cache tests do exercise the real `.telos` compile path, but against a
 **user** class — so they cover the handler for user classes only. The uncovered intersection is
 *the handler, on a kernel class*.
 
@@ -304,14 +304,14 @@ does not exist today. Worth scoping before anyone assumes kernel override is cov
 still reading "design only, zero code" for an already-landed unit.
 
 The VM side is done: class identity is `ClassKey { module: ObjRef, name: Symbol }` (grep
-`pub struct ClassKey` in `phalcom-core/src/vm/mod.rs`), and all four maps — `classes`,
+`pub struct ClassKey` in `telos-core/src/vm/mod.rs`), and all four maps — `classes`,
 `field_layouts`, `class_parents`, `sealed_classes` — are keyed on it. Two modules each declaring
 `class Point` are now two distinct classes.
 
 **The language server was not migrated.** `ClassMap` is still keyed by bare name:
 
 ```rust
-// phalcom-lsp/src/index.rs — grep `struct ClassMap`
+// telos-lsp/src/index.rs — grep `struct ClassMap`
 struct ClassMap {
     by_class: DashMap<String, Vec<ClassEntry>>,
 }
@@ -323,8 +323,8 @@ declaring the name. A user completing on `P.Point` is offered `Q.Point`'s member
 
 **This is not a re-key.** U-CLASSNS's implementation spec §8 is titled *"LSP — collapse, do not
 just re-key"*, and its §1.1 records that the LSP work is **entirely independent** of the VM work
-(`phalcom-lsp` has no VM dependency; zero sites in `phalcom-repl`, `phalcom-lsp`, `fuzz/`,
-`benchmarks/`, `phalcom-core/bin/`). So this can be picked up standalone, with no VM risk and no
+(`telos-lsp` has no VM dependency; zero sites in `telos-repl`, `telos-lsp`, `fuzz/`,
+`benchmarks/`, `telos-core/bin/`). So this can be picked up standalone, with no VM risk and no
 coordination with anything else in flight.
 
 **Scope, per that spec:** `Url` is the correct and only module proxy — the LSP never resolves
@@ -345,7 +345,7 @@ asymmetry — one half self-demonstrating, the other silent — is the reason a 
 name-keyed structure next to it. Filed 2026-07-20 as an open question, not a confirmed defect.
 
 `DefinitionMetaMap` is keyed by **selector alone** (`by_selector: DashMap<String,
-Vec<DefinitionInfo>>`, `phalcom-lsp/src/index.rs`), and each `DefinitionInfo` carries a bare
+Vec<DefinitionInfo>>`, `telos-lsp/src/index.rs`), and each `DefinitionInfo` carries a bare
 `class: String`. `hover.rs` reads that to render "`move(_,to)` — method on `Point`".
 
 Two files each declaring a `Point` with a `move(_,to)` therefore contribute two `DefinitionInfo`s

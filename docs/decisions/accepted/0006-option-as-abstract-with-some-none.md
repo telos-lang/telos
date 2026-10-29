@@ -5,7 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-11
-- Related: `docs/spec/current/values-and-absence.md` §3; [TDR-0004](./0004-boolean-as-abstract-bool-with-true-false.md); `phalcom-core/src/nil.rs`, `value.rs`
+- Related: `docs/spec/current/values-and-absence.md` §3; [TDR-0004](./0004-boolean-as-abstract-bool-with-true-false.md); `telos-core/src/nil.rs`, `value.rs`
 
 > **Amended 2026-08-11 by PDR-0033.** The `Option` / `Some` / `None` semantic
 > hierarchy remains, but `Some` and `None` are now immediate primitive values
@@ -14,7 +14,7 @@
 
 ## Context
 
-Phalcom has no surface `nil` (Invariant 4): the VM keeps a private `nil` for
+Telos has no surface `nil` (Invariant 4): the VM keeps a private `nil` for
 uninitialized slots, but user code expresses absence exclusively through `Option`.
 `values-and-absence.md` originally listed `Option` as a value type with a handful
 of combinators, leaving three things unsettled:

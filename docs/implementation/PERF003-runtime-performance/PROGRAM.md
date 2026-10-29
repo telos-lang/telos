@@ -25,7 +25,7 @@ Current C2 execution: `PERF003.C2.P8`, portable executable Universe image.
 P7's compiler artifact is complete and independently certified. P8 is
 `IN_PROGRESS / PARTIAL / FOCUSED_TESTED`. T1/T2 are implemented and
 focused-tested at the structural-staging boundary. T3 now has a partial
-core-owned validator and a passing `cargo check -p phalcom-core --lib` with
+core-owned validator and a passing `cargo check -p telos-core --lib` with
 `dead_code` warnings for the unintegrated validator. It does not yet mint
 runtime authority. Every opcode now has an explicit generated control-flow
 class, and reachable branch/fallthrough bounds are checked without a default

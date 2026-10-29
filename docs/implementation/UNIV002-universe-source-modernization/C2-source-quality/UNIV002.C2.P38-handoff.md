@@ -16,8 +16,8 @@ It replaced only the `NumericalEvaluationError` comment with the accepted
 bounded-numerical-evaluation convergence contract.
 
 The exact diff, scoped whitespace check, and committed-tree reconciliation
-passed. All 174 MOD1 `.ph` paths remain and 22 source hashes differ from
-baseline; `math/numerical_errors.ph` is recorded at
+passed. All 174 MOD1 `.telos` paths remain and 22 source hashes differ from
+baseline; `math/numerical_errors.telos` is recorded at
 `cd67b27aaa2b9a18215c663ee68f8caeb60738f1712e0eb35edd3128a99773d2`. Tests
 were not run. Shadow semantic linking remains unverified and runtime parity
 remains blocked. Continue with one bounded Category A candidate that avoids

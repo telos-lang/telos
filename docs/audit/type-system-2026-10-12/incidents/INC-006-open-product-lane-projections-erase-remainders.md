@@ -5,12 +5,12 @@
 **Severity:** None (no defect established)  
 **Confidence:** High that the originally alleged contradiction is unsupported  
 **Audit slice:** 03  
-**Repository:** `aureat/phalcom-lang`, `main` at `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`  
+**Repository:** `aureat/telos-lang`, `main` at `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`  
 **Historical note:** An initial, incomplete source review mistakenly characterized these helpers as whole-lane shape projections. This report supersedes that assessment and must not be counted in the defect register.
 
 ## Original observation (source-correct, interpretation incorrect)
 
-`phalcom-semantic/src/types/store.rs` implements `TypeStore::project_positionals` (~1233–1274), `project_labeled` (~1277–1319), and `project_complete` (~1322–1340) for `TypeData::Tuple` and `TypeData::Pack` by returning the known fixed positional and labeled entries as a `TypePack`/`LabeledTypePack`/`CompleteTypePack`. The anonymous remainder fields are not included in the projected fixed-entry pack. `types/projection.rs` exposes these results through intrinsic `TuplePositionals`, `TupleLabeled`, and `TupleEntries` normalization.
+`telos-semantic/src/types/store.rs` implements `TypeStore::project_positionals` (~1233–1274), `project_labeled` (~1277–1319), and `project_complete` (~1322–1340) for `TypeData::Tuple` and `TypeData::Pack` by returning the known fixed positional and labeled entries as a `TypePack`/`LabeledTypePack`/`CompleteTypePack`. The anonymous remainder fields are not included in the projected fixed-entry pack. `types/projection.rs` exposes these results through intrinsic `TuplePositionals`, `TupleLabeled`, and `TupleEntries` normalization.
 
 That behavior alone was initially suspected to erase canonical shape information, especially because reassembling `tuple_from_packs(project_positionals(X), project_labeled(X))` creates a closed Tuple even when `X` is open.
 

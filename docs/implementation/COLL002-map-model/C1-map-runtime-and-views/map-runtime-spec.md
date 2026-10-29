@@ -1,6 +1,6 @@
 # COLL002.C1 — Map runtime spec
 
-This implementation unit realizes Phalcom's ratified default `Map` semantics and the collection-literal boundary that can be implemented without importing the deferred typing, reflection, iterator, expansion, or full Set designs.
+This implementation unit realizes Telos's ratified default `Map` semantics and the collection-literal boundary that can be implemented without importing the deferred typing, reflection, iterator, expansion, or full Set designs.
 
 The semantic authority is the supplied `collections-next` specification set, especially `collection-literals-and-map-spec.md` and the Map-related rules in `collections-core-semantics-spec.md`. Repository-era `U-COLL`, `U-COLLTYPES`, `map-and-set.md`, and the existing collection contract are implementation history only where they disagree with the new specification.
 
@@ -12,9 +12,9 @@ The current repository is not a blank Map implementation. HEAD already contains:
 
 - native `Object::Map` / `MapObject` storage;
 - insertion-ordered `entries: Vec<(Value, Value, bucket)>` plus a hash-bucket index;
-- re-entrant Phalcom `hash` + `==` lookup with a mutation lock;
+- re-entrant Telos `hash` + `==` lookup with a mutation lock;
 - raw Map primitives for allocation, size, get, put, has, remove, key-at, and value-at;
-- a `.ph` `Map` facade with `at`, `[]`, mutation, equality, copied `keys`/`values`, and iteration;
+- a `.telos` `Map` facade with `at`, `[]`, mutation, equality, copied `keys`/`values`, and iteration;
 - parser support for the narrow `{ identifier: value }` Map form, currently desugared to repeated `Map.new().at(..., put: ...)` sends.
 
 Several of those shipped choices are now semantically obsolete and must be migrated rather than preserved:
@@ -36,7 +36,7 @@ The authoritative collection specification says:
 {a: b}      -> Map
 ```
 
-while the existing Phalcom language uses the same brace forms for zero-parameter block literals, including `{} ` and `{ expr }`. Those forms are syntactically identical. In particular, a context-independent parser cannot simultaneously make bare `{}` both an empty block and an empty Map, or `{x}` both a one-expression block and a singleton Set.
+while the existing Telos language uses the same brace forms for zero-parameter block literals, including `{} ` and `{ expr }`. Those forms are syntactically identical. In particular, a context-independent parser cannot simultaneously make bare `{}` both an empty block and an empty Map, or `{x}` both a one-expression block and a singleton Set.
 
 This is not a type-context problem and must not be hidden behind expected-type inference. It is a direct surface-grammar collision between two already-specified features.
 
@@ -56,7 +56,7 @@ Map runtime
     ordered dense entries
     hash bucket -> entry slots
     stable removal
-    re-entrant Phalcom hash/== lookup
+    re-entrant Telos hash/== lookup
 
   raw boundary
     get_    -> Option<V>
@@ -65,7 +65,7 @@ Map runtime
     has_    -> Bool
     keyAt_ / valueAt_ / size_
 
-  .ph public surface
+  .telos public surface
     get(key)                  -> Option<V>
     map[key]                  -> V or KeyError
     insert(value, for: key)   -> Option<V>
@@ -96,7 +96,7 @@ Artifact: `B.1-map-runtime-contract-migration.md`.
 
 Replace copied List projections with lightweight live views, add immutable semantic `Entry`, add the `entries` view, and implement explicit `Map.from(record: record)` using A.3 Record observers while preserving encounter order and semantic independence.
 
-Expected primitive-floor delta: **0**. The views and Entry are ordinary `.ph` classes over existing Map/Record raw observations.
+Expected primitive-floor delta: **0**. The views and Entry are ordinary `.telos` classes over existing Map/Record raw observations.
 
 Artifact: `B.2-map-views-entry-record-conversion.md`.
 

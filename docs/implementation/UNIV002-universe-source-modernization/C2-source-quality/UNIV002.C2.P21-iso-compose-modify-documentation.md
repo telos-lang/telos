@@ -39,13 +39,13 @@ close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: a66c51f84f50dc2476a36836cdd057e7849cb492
 predecessor: UNIV002.C2.P20
 ```
 
-`packages/universe/src/functional/optics.ph` has SHA-256
+`packages/universe/src/functional/optics.telos` has SHA-256
 `57f4a4b83a914259e7d4f77beb32fa25792b5f3d211eee7b7e19753db8b7e44e` at plan
 start. `compose` applies `self.convert` before `other.convert` in the forward
 callback and `other.restore` before `self.restore` in the backward callback.
@@ -59,7 +59,7 @@ drift as a stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P20 walkthrough and handoff.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/optics.ph`.
+- `packages/universe/src/functional/optics.telos`.
 - Live `git status --short` and the scoped source diff.
 
 ## 5. Normative authority
@@ -72,13 +72,13 @@ obligations. Do not claim those laws are proven by composition or modification.
 
 P1–P20 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P20 source commit `a66c51f84f50dc2476a36836cdd057e7849cb492`:
-174 `.ph` paths, no additions or removals, and eighteen changed hashes against
+174 `.telos` paths, no additions or removals, and eighteen changed hashes against
 MOD1. The shadow package remains non-production; source review does not
 establish linked semantic identity or runtime behavior.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Iso composition | `Iso.compose`, `functional/optics.ph` | Shadow Functional source | Forward order is `self` then `other`; restore order is `other` then `self`. |
+| Iso composition | `Iso.compose`, `functional/optics.telos` | Shadow Functional source | Forward order is `self` then `other`; restore order is `other` then `self`. |
 | Focus modification | `Iso.modify`, same module | Shadow Functional source | Convert, apply `f` to the focus, then restore a source value. |
 
 ## 7. Architecture
@@ -141,7 +141,7 @@ adjacent methods.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/optics.ph` — exactly three comment lines.
+- `packages/universe/src/functional/optics.telos` — exactly three comment lines.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh the existing
   optics hash and source revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P21 evidence.
@@ -195,7 +195,7 @@ Do not run Cargo tests. If executable code changes, stop and re-scope.
 
 Do not run tests for this comments-only change. Recompute the changed source
 hash and refresh the inventory overlay. Independently compare the complete
-live `.ph` path set and hashes with MOD1 before closing P21.
+live `.telos` path set and hashes with MOD1 before closing P21.
 
 ## 17. Baseline / unrelated failure policy
 
@@ -216,7 +216,7 @@ Confirm only the three planned comment lines changed and run scoped
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/optics.ph` hash and source-revision overlay for the 174
+Refresh the `functional/optics.telos` hash and source-revision overlay for the 174
 existing paths. Preserve unchanged baseline hashes and independently compare
 the path set and hashes. Do not reinterpret textual inventory heuristics as a
 new audit.

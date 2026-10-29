@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.generic-constructor-variance`
+# Telos Type Algebra Registry — `type.generic-constructor-variance`
 
 **Status:** Normative specification  
 **Registry families:** `type.generic`, `type.constructor`, `type.variance`  
@@ -21,7 +21,7 @@ Generic subtyping must be derived from constructor-declared variance. A subtype 
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0800)
 @name(type.constructor.application.identity)
 ConstructorApplicationIdentity<F, A> {

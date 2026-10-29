@@ -130,7 +130,7 @@ In a structured flow representation, this often means:
 normal: Option<FlowState>
 ```
 
-where `None` means no normal continuation. That pattern is CURRENT in Phalcom's LSP `StatementFlow`. It is an implementation representation of reachability—not a replacement for reasoning about all abrupt successors.
+where `None` means no normal continuation. That pattern is CURRENT in Telos's LSP `StatementFlow`. It is an implementation representation of reachability—not a replacement for reasoning about all abrupt successors.
 
 ## 5. Worklist solving
 
@@ -185,7 +185,7 @@ Use deterministic scheduling anyway:
 - widening points can otherwise produce schedule-dependent precision;
 - budget-limited analyses should degrade predictably.
 
-Phalcom's current callable worklist uses `VecDeque` plus a `BTreeSet` for deduplicated deterministic insertion order. Similar design is appropriate for CFG block worklists.
+Telos's current callable worklist uses `VecDeque` plus a `BTreeSet` for deduplicated deterministic insertion order. Similar design is appropriate for CFG block worklists.
 
 ## 7. Gen/kill bitvector frameworks
 
@@ -197,7 +197,7 @@ OUT[B] = GEN[B] ∪ (IN[B] - KILL[B])
 
 Examples include reaching definitions and variants of available expressions/liveness.
 
-Bitvector frameworks are still highly relevant for Phalcom when facts are sets of stable semantic IDs:
+Bitvector frameworks are still highly relevant for Telos when facts are sets of stable semantic IDs:
 
 - live bindings;
 - definitely assigned IDs;
@@ -267,7 +267,7 @@ false edge: Shape(x) = remove(Shape(x), {String})
 
 The refinement belongs to the branch edge, not globally to the condition expression. If the true branch returns, the false/normal edge may be the only state reaching the join and its refinement can survive.
 
-The current Phalcom structured flow already recognizes trusted `is`/`isExactly` tests and produces branch-specific state refinement. Future analyses should preserve the principle while deciding whether to centralize such control semantics in a CFG/HIR.
+The current Telos structured flow already recognizes trusted `is`/`isExactly` tests and produces branch-specific state refinement. Future analyses should preserve the principle while deciding whether to centralize such control semantics in a CFG/HIR.
 
 ## 11. Exceptional and abrupt control edges
 
@@ -292,7 +292,7 @@ If a resource must be closed, ignoring exceptional exits can falsely conclude th
 
 ## 12. Structured flow versus explicit CFG
 
-Phalcom's CURRENT LSP analysis uses structured statement flow, with a result that can carry normal state, returns, breaks, continues, throws, and a tail value. This is a reasonable design for a source-oriented advisory analyzer because control constructs are recognized during recursive traversal, source ranges remain direct, and malformed/incomplete source can be handled without a separate lowering pipeline.
+Telos's CURRENT LSP analysis uses structured statement flow, with a result that can carry normal state, returns, breaks, continues, throws, and a tail value. This is a reasonable design for a source-oriented advisory analyzer because control constructs are recognized during recursive traversal, source ranges remain direct, and malformed/incomplete source can be handled without a separate lowering pipeline.
 
 An explicit shared CFG becomes justified when several consumers need the same control facts or structured recursion becomes duplicated/fragile.
 
@@ -347,7 +347,7 @@ A CFG solver handles one callable unless extended with call/return edges. Whole-
 3. use specialized frameworks such as IFDS/IDE for suitable distributive problems;
 4. context-sensitive summary solving.
 
-Phalcom's dynamic dispatch and higher-order blocks make generic supergraph construction expensive and uncertain. Summary-based analysis is the practical default; see [interprocedural-analysis-and-call-graphs.md](interprocedural-analysis-and-call-graphs.md).
+Telos's dynamic dispatch and higher-order blocks make generic supergraph construction expensive and uncertain. Summary-based analysis is the practical default; see [interprocedural-analysis-and-call-graphs.md](interprocedural-analysis-and-call-graphs.md).
 
 ## 16. IFDS/IDE: use only when the problem fits
 
@@ -363,7 +363,7 @@ Poor candidate without reformulation:
 
 - rich unbounded interval/polyhedral domains;
 - arbitrary dynamic heap abstractions;
-- non-distributive joins of complex Phalcom `ValueShape` states.
+- non-distributive joins of complex Telos `ValueShape` states.
 
 Do not introduce IFDS because it is sophisticated. First prove the problem matches its assumptions.
 
@@ -388,7 +388,7 @@ For `continue`, the state goes to the loop's continuation/header point. For `bre
 
 A correct structured implementation must compute equivalent merges.
 
-## 18. Phalcom current flow mechanics
+## 18. Telos current flow mechanics
 
 At repository baseline `b5477b74…`, CURRENT LSP flow includes:
 

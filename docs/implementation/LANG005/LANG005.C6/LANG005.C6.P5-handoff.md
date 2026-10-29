@@ -16,7 +16,7 @@ prepared: 2026-09-18
 - **Status**: `COMPLETE` / `IMPLEMENTED` / `FOCUSED_TESTED`.
 - **All checklists satisfied**:
   - **T1–T5 (Part I)**: Canonical `for` semantic lane publication and compiler lowering; stateful `ListIterator<T>`; loop control (`break`/`continue`).
-  - **T6–T11 (Part II)**: Stateful iterators for `Bytes`, `Set<T>`, `Map<K, V>` (with labeled `(key: K, value: V)` items), Map key/value/entry views, string byte/codepoint views, bounded pipeline checks, and complete `iterator_laws.ph` combinator toolbox.
+  - **T6–T11 (Part II)**: Stateful iterators for `Bytes`, `Set<T>`, `Map<K, V>` (with labeled `(key: K, value: V)` items), Map key/value/entry views, string byte/codepoint views, bounded pipeline checks, and complete `iterator_laws.telos` combinator toolbox.
   - **T12–T15 (Part III)**:
     - Positional expansion `*` for non-Tuple/non-Unit targets lowered strictly through canonical `Iterable` evidence.
     - Inline implicit-Universe semantic support repaired to include actual conformance owners.
@@ -32,7 +32,7 @@ prepared: 2026-09-18
 
 ## 2. Established Architecture & Invariants for P6
 
-1. **Semantic Authority**: Conformance proofs, associated item projections, and iteration lane evidence are authored and published by `phalcom-semantic`.
+1. **Semantic Authority**: Conformance proofs, associated item projections, and iteration lane evidence are authored and published by `telos-semantic`.
 2. **Runtime Execution**: The VM executes pre-resolved `ForIterationLoweringSpec` / `PositionalExpansionLoweringSpec` without searching for conformance or checking selectors at runtime.
 3. **Collection Hierarchy**: `Object -> Collection (abstract) -> { List, Map, Set, Tuple, Range, Bytes }`. `Collection` carries no iteration selectors; only trait conformance to `Iterable` (`universe.collections.iterator_laws`) establishes iterability.
 4. **Positional Expansion**: `Unit` and `Tuple` use direct product-lane fast-paths in `try_append_tuple_positionals`; all other expansion targets evaluate through canonical stateful iterators.
@@ -42,13 +42,13 @@ prepared: 2026-09-18
 
 ## 3. Verified Gates & Evidence
 
-- `cargo test -p phalcom-semantic --test semantic capabilities::iteration` (6 passed)
-- `cargo test -p phalcom-semantic --test semantic capabilities::derived_conformance` (38 passed)
-- `cargo test -p phalcom-core --test core language::iteration` (13 passed)
-- `cargo test -p phalcom-core --test core language::derived_conformance` (11 passed)
-- `cargo test -p phalcom-core --test core core_outgoing_packs` (28 passed)
-- `cargo test -p phalcom-lsp` (84 passed)
-- Crate checks (`phalcom-semantic`, `phalcom-core`, `phalcom-modules`, `phalcom-native-meta`): all clean
+- `cargo test -p telos-semantic --test semantic capabilities::iteration` (6 passed)
+- `cargo test -p telos-semantic --test semantic capabilities::derived_conformance` (38 passed)
+- `cargo test -p telos-core --test core language::iteration` (13 passed)
+- `cargo test -p telos-core --test core language::derived_conformance` (11 passed)
+- `cargo test -p telos-core --test core core_outgoing_packs` (28 passed)
+- `cargo test -p telos-lsp` (84 passed)
+- Crate checks (`telos-semantic`, `telos-core`, `telos-modules`, `telos-native-meta`): all clean
 - Census: 0 legacy cursor hits across production sources
 - `git diff --check`: clean
 

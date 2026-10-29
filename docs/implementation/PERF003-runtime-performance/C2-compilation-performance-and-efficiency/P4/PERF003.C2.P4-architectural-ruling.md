@@ -21,7 +21,7 @@ This matches the checkpoint's current state: P4 is already recorded as `IN_PROGR
 
 ## 1. `ProductKind`: this is a classification bug, not a missing native class
 
-The decisive code is `phalcom-core/src/native/source.rs::index_program`.
+The decisive code is `telos-core/src/native/source.rs::index_program`.
 
 Today it effectively performs:
 
@@ -46,7 +46,7 @@ intrinsic data Presence { ... }
 
 Those declarations are semantically intentional. `StructuralReflectionProjector` constructs values of `ProductKind`, `ProductShape`, `UnorderedShape`, and the other structural domains. They are **compiler/semantic intrinsic data**, whereas the `Tuple`, `Record`, and `Pack` declarations are the special source facades for pre-existing runtime-native object classes.
 
-That distinction is also visible in `phalcom-native-meta/src/universe.rs`: `UniverseKey` is explicitly the catalog of canonical built-in **runtime classes**. It includes `Tuple`, `Record`, and `Pack`; it does not include `ProductKind`, `ProductShape`, `OrderedTail`, etc.
+That distinction is also visible in `telos-native-meta/src/universe.rs`: `UniverseKey` is explicitly the catalog of canonical built-in **runtime classes**. It includes `Tuple`, `Record`, and `Pack`; it does not include `ProductKind`, `ProductShape`, `OrderedTail`, etc.
 
 Therefore:
 
@@ -153,7 +153,7 @@ pub enum AnonymousRecordRemainder<T = TypeId> {
 }
 ```
 
-But `phalcom-type-meta` v12 erases information:
+But `telos-type-meta` v12 erases information:
 
 ```rust
 pub struct RecordFieldRef {
@@ -176,7 +176,7 @@ So there are actually **two related representation gaps**:
 
 A patch that only adds `key_type` to anonymous remainders would therefore leave heterogeneous fixed Record keys unrepresentable.
 
-The durable fix should introduce a stable Record-key representation in `phalcom-type-meta`, conceptually:
+The durable fix should introduce a stable Record-key representation in `telos-type-meta`, conceptually:
 
 ```rust
 pub enum RecordKeyRef {

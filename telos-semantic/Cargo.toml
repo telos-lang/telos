@@ -1,0 +1,56 @@
+[package]
+name = "telos-semantic"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+allocation-diagnostics = []
+perf-observability = ["dep:telos-observability"]
+test-timings = ["perf-observability"]
+
+[dependencies]
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
+telos-diagnostics = { path = "../telos-diagnostics" }
+telos-modules = { path = "../telos-modules" }
+telos-native-meta = { path = "../telos-native-meta" }
+telos-native-surface = { path = "../telos-native-surface" }
+telos-type-meta = { path = "../telos-type-meta" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+telos-doc = { path = "../telos-doc" }
+telos-observability = { path = "../telos-observability", optional = true }
+thiserror = { workspace = true }
+im = { workspace = true }
+num-bigint = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+#indexmap = { workspace = true }
+
+
+[dev-dependencies]
+tempfile = "3.17"
+telos-modules = { path = "../telos-modules", features = ["test-support"] }
+telos-observability = { path = "../telos-observability" }
+
+[[test]]
+name = "semantic"
+path = "tests/semantic.rs"
+
+[[test]]
+name = "session-indexer-match"
+path = "tests/session_indexer_match.rs"
+
+[[test]]
+name = "semantic-product-request"
+path = "tests/semantic_product_request.rs"
+
+[[test]]
+name = "module-static-binding-fingerprint"
+path = "tests/module_static_binding_fingerprint.rs"
+
+# Keep the test-only global allocator isolated from the parallel semantic suite.
+[[test]]
+name = "artifact-allocation"
+path = "tests/semantic/artifact_allocation.rs"

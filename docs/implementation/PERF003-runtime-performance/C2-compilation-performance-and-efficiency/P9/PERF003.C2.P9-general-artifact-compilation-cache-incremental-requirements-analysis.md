@@ -116,7 +116,7 @@ Do not flatten every imported dependency into a single enormous cloned snapshot.
 
 ## 4. Future Universe migration to `packages/universe`
 
-**Hard requirement:** design P9 around the *future* `packages/universe` package tree. The current embedded `phalcom-core/src/core/universe/` (or equivalent) is a transitional source-acquisition adapter, not part of artifact identity, required cache paths or public package ABI. Do not hardcode one physical directory, 40 source module list, 148 interface count, Git checkout root or Cargo workspace layout into production cache logic.
+**Hard requirement:** design P9 around the *future* `packages/universe` package tree. The current embedded `telos-core/src/core/universe/` (or equivalent) is a transitional source-acquisition adapter, not part of artifact identity, required cache paths or public package ABI. Do not hardcode one physical directory, 40 source module list, 148 interface count, Git checkout root or Cargo workspace layout into production cache logic.
 
 ### 4.1 Source discovery through a provider-independent package model
 
@@ -303,22 +303,22 @@ Proposed user-facing workflow (names shown as an **interface recommendation**, n
 
 ```bash
 # Canonical package root; toolchain-supplied universe cache can be reused.
-phalcom artifact build --package packages/universe --output universe.telosc
-phalcom artifact build --package packages/mylib --profile compiler
-phalcom artifact inspect path/to/package.telosc
-phalcom artifact verify path/to/package.telosc
-phalcom artifact cache status
-phalcom artifact cache prune
+telos artifact build --package packages/universe --output universe.telosc
+telos artifact build --package packages/mylib --profile compiler
+telos artifact inspect path/to/package.telosc
+telos artifact verify path/to/package.telosc
+telos artifact cache status
+telos artifact cache prune
 
 # P8 explicitly planned workflows remain supported.
-phalcom artifact build-universe --output universe.telosc
-phalcom --universe-artifact universe.telosc app.ph
+telos artifact build-universe --output universe.telosc
+telos --universe-artifact universe.telosc app.telos
 
 # Normal transparent mode should resolve the toolchain/manifest/cache artifact.
-phalcom app.ph
+telos app.telos
 ```
 
-A normal `phalcom app.ph` should take the fast artifact path automatically where compatible; no extra flags should be required for the common case. Keep opt-out and force-rebuild available for correctness diagnosis. Build logs default to quiet, with structured diagnostics for `HIT`, `MISS`, `INCOMPATIBLE`, `INVALID`, `REBUILT`, `SOURCE_UNAVAILABLE` and why; never report a cache hit before full validation.
+A normal `telos app.telos` should take the fast artifact path automatically where compatible; no extra flags should be required for the common case. Keep opt-out and force-rebuild available for correctness diagnosis. Build logs default to quiet, with structured diagnostics for `HIT`, `MISS`, `INCOMPATIBLE`, `INVALID`, `REBUILT`, `SOURCE_UNAVAILABLE` and why; never report a cache hit before full validation.
 
 The test runner is a major beneficiary: compile/test fixture source as small overlays on one immutable Universe image per process; share loaded package graphs across test cases; avoid repeatedly rebuilding all Universe semantics. Do not over-share mutable user workspace state or runtime VM heaps across independently specified tests. For test harnesses needing isolation, share immutable artifact bytes and create fresh semantic overlays/VMs. Parallel tests must avoid global bootstrap locks that serialize all tests after the first immutable image load.
 
@@ -417,14 +417,14 @@ The following are **references from attached artifacts**, not line-verified obse
 
 | Owner / file or symbol named in attachments | P9 audit question |
 |---|---|
-| `phalcom-compiler-artifact/src/{query.rs,metadata.rs,semantic/,executable/}` | Container/DTO extensibility, stable schemas, shareable sections, bounded validation, imported package refs |
-| `phalcom-semantic/src/{canonical_image.rs,snapshot.rs,artifact/,types/artifact.rs,static_value/}` | General loaded parent graph, fresh relocation, exact dependency/provenance, source-free compiler attachments |
-| `phalcom-core/src/modules/{canonical_artifact.rs,canonical_universe.rs,compile.rs}` | Existing Universe-specific builders, loader, `ProgramCompiler` injection and source-backed `OnceLock` bypass |
-| `phalcom-core/src/modules/{materialize.rs,builtin_materialize.rs}` | Runtime/module materialization and source provider coupling |
-| `phalcom-core/src/vm/bootstrap.rs`, `native/install.rs`, `interpret.rs` | Native ABI/fresh-VM initialization/later imports and source fallback elimination |
-| `phalcom-core/bin/phalcom/{main.rs,cli.rs}` | P8 commands, normal no-option compile path and default discovery seam |
-| `phalcom-type-meta/src/{bundle,encode,validate}.rs` | RuntimePublic schema compatibility, source-free metadata import and bounded decoding |
-| `phalcom-semantic/src/db/{key,product,fingerprint}.rs` | Stable query keys, replayable exact dependency evidence and no mutable canonical publication |
+| `telos-compiler-artifact/src/{query.rs,metadata.rs,semantic/,executable/}` | Container/DTO extensibility, stable schemas, shareable sections, bounded validation, imported package refs |
+| `telos-semantic/src/{canonical_image.rs,snapshot.rs,artifact/,types/artifact.rs,static_value/}` | General loaded parent graph, fresh relocation, exact dependency/provenance, source-free compiler attachments |
+| `telos-core/src/modules/{canonical_artifact.rs,canonical_universe.rs,compile.rs}` | Existing Universe-specific builders, loader, `ProgramCompiler` injection and source-backed `OnceLock` bypass |
+| `telos-core/src/modules/{materialize.rs,builtin_materialize.rs}` | Runtime/module materialization and source provider coupling |
+| `telos-core/src/vm/bootstrap.rs`, `native/install.rs`, `interpret.rs` | Native ABI/fresh-VM initialization/later imports and source fallback elimination |
+| `telos-core/bin/telos/{main.rs,cli.rs}` | P8 commands, normal no-option compile path and default discovery seam |
+| `telos-type-meta/src/{bundle,encode,validate}.rs` | RuntimePublic schema compatibility, source-free metadata import and bounded decoding |
+| `telos-semantic/src/db/{key,product,fingerprint}.rs` | Stable query keys, replayable exact dependency evidence and no mutable canonical publication |
 | `telos-observability` | Required stage counters and cardinality protections across automatic path |
 | `docs/specs/compiler-artifacts/telosc.md` | Normative generic artifact manifest, ABI, capability and storage extension |
 | Package source resolver, package manifest, test runner, LSP entry points | Discover exact code owners in live repository; **not established by attached plans** |

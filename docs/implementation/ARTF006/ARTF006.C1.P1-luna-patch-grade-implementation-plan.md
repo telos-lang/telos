@@ -65,7 +65,7 @@ The merged `main` retained a strong semantic type-graph foundation and a relativ
 Confirmed baseline symbols and locations:
 
 ```text
-phalcom-compiler-artifact/src/presentation.rs
+telos-compiler-artifact/src/presentation.rs
   PortableApiEntityRefV1                  ~683
   PortableApiSymbolKind
   PortableApiMember
@@ -73,18 +73,18 @@ phalcom-compiler-artifact/src/presentation.rs
   PortableApiRelationshipKind
   PresentationSectionV1                   ~1265
 
-phalcom-semantic/src/api_surface.rs
+telos-semantic/src/api_surface.rs
   build_api_surface(...)
   current declaration/member/signature/type-fact projection
   current FieldSignatureTable::iter_owner usage ~1921+
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
   CallableSemanticSignature               ~245
   FieldSemanticSignature                  ~666
   CallableSignatureTable
   FieldSignatureTable::iter_owner(...)
 
-phalcom-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/scope.rs
   SourceCallableKind                      ~12
   SourceDeclarationKind                   ~23
   FieldSourceInfo                         ~56
@@ -93,10 +93,10 @@ phalcom-semantic/src/source_index/scope.rs
   SourceBindingInfo                       ~108
   SourceScopeIndex                        ~146
 
-phalcom-semantic/src/db/product.rs
+telos-semantic/src/db/product.rs
   TypeMemberDeclarationProduct            ~29
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
   field_signatures                        ~364
   type_member_declarations                ~389
   static_definitions                      ~401
@@ -120,7 +120,7 @@ apps/telos-docs/src/components/docs/type-system.tsx
 apps/telos-docs/src/lib/graph.ts
 apps/telos-docs/src/lib/graph-layout.ts
 
-phalcom-core/tests/core/object_model/invariants.rs
+telos-core/tests/core/object_model/invariants.rs
   presentation_metaclass_edges_equal_the_runtime_metaclass_chain
   currently references removed PortableApiTargetV1
 ```
@@ -240,8 +240,8 @@ Remove stale references to pre-consolidation presentation types and establish th
 ## Primary files
 
 ```text
-phalcom-core/tests/core/object_model/invariants.rs
-phalcom-compiler-artifact/src/presentation.rs
+telos-core/tests/core/object_model/invariants.rs
+telos-compiler-artifact/src/presentation.rs
 docs/implementation/ARTF006/C1/CHECKPOINT.md
 docs/implementation/ARTF006/C1/STATUS.md
 ```
@@ -307,14 +307,14 @@ At P1.1, it is acceptable for semantic assertions to remain limited until P1.6, 
 
 ## Goal
 
-Make `phalcom-compiler-artifact` capable of transporting all semantic documentation entities and relationships without a second identity model.
+Make `telos-compiler-artifact` capable of transporting all semantic documentation entities and relationships without a second identity model.
 
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/presentation.rs
-phalcom-compiler-artifact/tests/presentation_test.rs
-phalcom-compiler-artifact/src/limits.rs        # only if presentation limits live here
+telos-compiler-artifact/src/presentation.rs
+telos-compiler-artifact/tests/presentation_test.rs
+telos-compiler-artifact/src/limits.rs        # only if presentation limits live here
 ```
 
 ---
@@ -826,7 +826,7 @@ Semantic truth is compiler-owned; the artifact validator ensures representationa
 
 # 8. P1.2 tests
 
-Rebuild `phalcom-compiler-artifact/tests/presentation_test.rs` around the rich schema.
+Rebuild `telos-compiler-artifact/tests/presentation_test.rs` around the rich schema.
 
 ## Required positive matrix
 
@@ -891,7 +891,7 @@ Canonical encoded bytes must be identical.
 ## Focused gate
 
 ```sh
-cargo test -p phalcom-compiler-artifact --test presentation_test
+cargo test -p telos-compiler-artifact --test presentation_test
 ```
 
 ---
@@ -907,13 +907,13 @@ Provide one compiler-owned projection from semantic types/names to structured pr
 Refactor:
 
 ```text
-phalcom-semantic/src/api_surface.rs
+telos-semantic/src/api_surface.rs
 ```
 
 Add:
 
 ```text
-phalcom-semantic/src/api_surface/
+telos-semantic/src/api_surface/
   mod.rs or private modules under api_surface.rs
   references.rs
   signature_presenter.rs
@@ -1107,7 +1107,7 @@ Dynamic
 Audit and align terminology with:
 
 ```text
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
 PublishedTypeAuthority
 ```
 
@@ -1157,13 +1157,13 @@ Make top-level presentation symbols match current Telos language semantics.
 ## Primary file
 
 ```text
-phalcom-semantic/src/api_surface.rs
+telos-semantic/src/api_surface.rs
 ```
 
 Prefer split helper module:
 
 ```text
-phalcom-semantic/src/api_surface/declarations.rs
+telos-semantic/src/api_surface/declarations.rs
 ```
 
 ---
@@ -1386,8 +1386,8 @@ Project every supported member category from canonical semantic products with no
 Add/refactor:
 
 ```text
-phalcom-semantic/src/api_surface/members.rs
-phalcom-semantic/src/api_surface.rs
+telos-semantic/src/api_surface/members.rs
+telos-semantic/src/api_surface.rs
 ```
 
 Recommended structure:
@@ -1743,9 +1743,9 @@ Make compiler relationships complete enough for declaration pages and the type-s
 ## Primary files
 
 ```text
-phalcom-semantic/src/api_surface/relationships.rs
-phalcom-semantic/src/api_surface.rs
-phalcom-core/tests/core/object_model/invariants.rs
+telos-semantic/src/api_surface/relationships.rs
+telos-semantic/src/api_surface.rs
+telos-core/tests/core/object_model/invariants.rs
 ```
 
 Use one relationship projector.
@@ -1805,7 +1805,7 @@ No other projection layer should independently synthesize the same edge families
 Runtime authority:
 
 ```text
-phalcom-core/src/vm/api.rs
+telos-core/src/vm/api.rs
 VM::create_class
 ```
 
@@ -1870,7 +1870,7 @@ The bundle later materializes the metaclass page view.
 Strengthen:
 
 ```text
-phalcom-core/tests/core/object_model/invariants.rs
+telos-core/tests/core/object_model/invariants.rs
 presentation_metaclass_edges_equal_the_runtime_metaclass_chain
 ```
 
@@ -2843,7 +2843,7 @@ Use the following progression.
 ## Stage 1 — artifact wire
 
 ```sh
-cargo test -p phalcom-compiler-artifact --test presentation_test
+cargo test -p telos-compiler-artifact --test presentation_test
 ```
 
 ## Stage 2 — semantic projection
@@ -2851,8 +2851,8 @@ cargo test -p phalcom-compiler-artifact --test presentation_test
 Confirm exact current filter names first, then run focused semantic tests, e.g.:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic documentation
-cargo test -p phalcom-semantic --test semantic api_surface
+cargo test -p telos-semantic --test semantic documentation
+cargo test -p telos-semantic --test semantic api_surface
 ```
 
 If the current harness uses different filters, use the actual discovered target names and record them in closeout.
@@ -2881,8 +2881,8 @@ After Rust implementation stabilizes:
 cargo fmt --check
 
 cargo clippy \
-  -p phalcom-compiler-artifact \
-  -p phalcom-semantic \
+  -p telos-compiler-artifact \
+  -p telos-semantic \
   -p telos-doc-site \
   -p telos-doc \
   --all-targets

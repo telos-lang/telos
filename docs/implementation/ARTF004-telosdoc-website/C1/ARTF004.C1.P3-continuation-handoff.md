@@ -67,7 +67,7 @@ complete.
   written and `telos doc check-site` passed. The generated Universe bundle
   still produces authored-prose unresolved warnings in the record-based static
   renderer.
-- `RUSTFLAGS='' cargo check -p phalcom-semantic -p telos-doc-site` passed after
+- `RUSTFLAGS='' cargo check -p telos-semantic -p telos-doc-site` passed after
   these changes. Existing React dependencies support typechecking and
   client/server compilation, but the static prerender does not complete because
   its crawler cannot connect to the local server.
@@ -104,8 +104,8 @@ complete.
   `RUSTFLAGS='' cargo test -p archon --lib universe_documentation_composition_uses_authority_and_renderer_key -- --nocapture`.
 - `target/debug/archon check --toolchain . --manifest-path target/universe-ordinary-name-check/Archon.toml` reported no errors for the ordinary `universe` package probe.
 - `cargo fmt -p archon -- --check` passed.
-- `RUSTFLAGS='' cargo test -p phalcom-modules --test manifest_authority ordinary_package_name_may_be_universe -- --nocapture` passed.
-- `RUSTFLAGS='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site` passed after adding stable signature targets.
+- `RUSTFLAGS='' cargo test -p telos-modules --test manifest_authority ordinary_package_name_may_be_universe -- --nocapture` passed.
+- `RUSTFLAGS='' cargo check -p telos-compiler-artifact -p telos-semantic -p telos-doc-site` passed after adding stable signature targets.
 - `RUSTFLAGS='' cargo build -p archon --bin archon` passed. The canonical Universe Archon check reported no errors.
 - `target/debug/telos universe build --state packages/universe/.telos --output artifacts/universe.telosc --fresh` completed; `target/debug/telos verify artifacts/universe.telosc` passed.
 - The Universe artifact bundle serialized stable signature target keys; the Rust-rendered site wrote 382 files and `target/debug/telos doc check-site target/artf004-c1-p3-universe-site` passed.
@@ -119,22 +119,22 @@ complete.
 ## Continuation verification (2026-10-27)
 
 - `pnpm typecheck` passed. `pnpm build` completed client and server builds and prerendered 11 fixture pages. The earlier local connection failure did not recur; its cause remains unclassified. Multi-package rendering and browser review remain unverified.
-- `RUSTFLAGS='' cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p phalcom-core -p phalcom-modules -p archon -p telos-doc-site` passed.
-- `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` passed all 7 tests after adding the missing member signature to the round-trip fixture.
-- `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic documentation::` ran 9 tests: 7 passed and 2 failed. The enum fixture expects declaration order, while `build_api_surface` sorts members by kind, side, anchor, and entity. The inheritance fixture checks the legacy `target` field; the superclass token now carries `target_entity`. Determine the intended ordering and update the tests or implementation against the plan without weakening the assertions.
-- The existing semantic artifact type graph in `phalcom-compiler-artifact/src/semantic/type_store.rs` covers canonical types, rows, packs, projections, and lambdas. Assess whether it can support source-free PRESENTATION signatures and presentation isolation before choosing the portable type-expression representation. No representation change was made.
+- `RUSTFLAGS='' cargo check -p telos-compiler-artifact -p telos-semantic -p telos-core -p telos-modules -p archon -p telos-doc-site` passed.
+- `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test presentation_test` passed all 7 tests after adding the missing member signature to the round-trip fixture.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic documentation::` ran 9 tests: 7 passed and 2 failed. The enum fixture expects declaration order, while `build_api_surface` sorts members by kind, side, anchor, and entity. The inheritance fixture checks the legacy `target` field; the superclass token now carries `target_entity`. Determine the intended ordering and update the tests or implementation against the plan without weakening the assertions.
+- The existing semantic artifact type graph in `telos-compiler-artifact/src/semantic/type_store.rs` covers canonical types, rows, packs, projections, and lambdas. Assess whether it can support source-free PRESENTATION signatures and presentation isolation before choosing the portable type-expression representation. No representation change was made.
 
 P3 remains `IN_PROGRESS` / `PARTIAL` / `FOCUSED_TESTED`; these results do not close its acceptance gates. The next work is to resolve the two semantic regressions, then complete the structured signature model and remaining handoff steps.
 
 ## Focused semantic stabilization (2026-10-27)
 
-The API projection now preserves enum variant declaration order while sorting other members by stable keys. The inheritance test checks stable declaration identities, and the callable signature expectation includes the authored local parameter name. `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic documentation::` passed all 9 tests. `pnpm test` passed all 7 frontend tests. These results supersede the two semantic failures recorded above.
+The API projection now preserves enum variant declaration order while sorting other members by stable keys. The inheritance test checks stable declaration identities, and the callable signature expectation includes the authored local parameter name. `RUSTFLAGS='' cargo test -p telos-semantic --test semantic documentation::` passed all 9 tests. `pnpm test` passed all 7 frontend tests. These results supersede the two semantic failures recorded above.
 
 The portable type-expression model, complete relationships and integrity validation, multi-package browser review, artifact regeneration, and Telogue baseline attribution remain open. The existing semantic type graph provides a possible reusable projection; its roots and dependencies must be assessed against presentation isolation and source-free publication before adoption. P3 remains `IN_PROGRESS` / `PARTIAL` / `FOCUSED_TESTED`.
 
 ## PRESENTATION integrity slice (2026-10-27)
 
-Encoding now sorts top-level API symbols, signatures, relationships, and records independently of their input order. Signature token order and declaration-ordered enum variants are preserved. The decoder checks that a relationship target with a retained local identity uses that symbol's route; external identities may be absent locally or share a readable route. A permutation regression and local/external target cases pass in `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` (7 tests).
+Encoding now sorts top-level API symbols, signatures, relationships, and records independently of their input order. Signature token order and declaration-ordered enum variants are preserved. The decoder checks that a relationship target with a retained local identity uses that symbol's route; external identities may be absent locally or share a readable route. A permutation regression and local/external target cases pass in `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test presentation_test` (7 tests).
 
 `RUSTFLAGS='' cargo test -p telos-doc-site --test acceptance` passed 38 tests; one measurement probe was ignored. The test fixture's duplicate target field was removed, and its stable-identity assertion was moved to the rich API fixture that publishes that identity.
 
@@ -143,7 +143,7 @@ These checks do not establish full owner and endpoint validation or the portable
 
 ## Project-admission continuation (2026-10-27)
 
-`RUSTFLAGS='' cargo test -p phalcom-core --test core modules_package_documentation::retained_documentation_loads_source_free_and_never_affects_other_sections` passed one test with source-free unlisted and admitted external signature targets and the `Ignore` policy. `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` passed seven tests, including rejection of session and source-artifact identities.
+`RUSTFLAGS='' cargo test -p telos-core --test core modules_package_documentation::retained_documentation_loads_source_free_and_never_affects_other_sections` passed one test with source-free unlisted and admitted external signature targets and the `Ignore` policy. `RUSTFLAGS='' cargo test -p telos-compiler-artifact --test presentation_test` passed seven tests, including rejection of session and source-artifact identities.
 
 Package projection adds presentation-discovered external projects to package identity inputs and the module world. If presentation alone discovers a project, retention could change non-presentation sections. The existing fixture does not exercise that condition. Establish the behavior with a discriminating test and resolve it before claiming retention isolation or completing graph closure. Structured signatures and the remaining P3 acceptance work are still open.
 

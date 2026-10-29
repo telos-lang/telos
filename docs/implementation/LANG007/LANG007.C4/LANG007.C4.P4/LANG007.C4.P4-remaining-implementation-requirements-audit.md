@@ -4,7 +4,7 @@
 **Checkpoint:** `LANG007.C4` — Structural Static Upgrade
 **Plan under audit:** `LANG007.C4.P4` — Generalized `FieldKey` and Unordered-Product Calculus
 **Audit purpose:** define the requirements for a **new implementation plan** that starts from the current committed/pushed P4 state, repairs architectural mistakes and incomplete seams, and carries P4 to a truthful completion.
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Live branch audited:** `fix/LANG007-a1-match-equality-authority`
 **Lifecycle anchor supplied by the current handoff/walkthrough:** `548c7a3629832b50c2d5bfd35529abc759de322e`
 **Audit date:** 2026-10-06
@@ -88,12 +88,12 @@ That status classification is credible and should be retained.
 The live branch contains only a small number of commits beyond current `main`; the unresolved branch-local code is concentrated primarily in:
 
 ```text
-phalcom-semantic/src/static_constant_demand.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_key.rs
+telos-semantic/src/static_constant_demand.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_key.rs
 ```
 
 This matters: the P4 problem is **not** that the entire FieldKey migration is unfinished. Most of the low-level vertical is already integrated. The current risk is concentrated in the new static-key/owner scheduling seam and the explicitly unstarted later slices.
@@ -744,11 +744,11 @@ The repository currently does the correct compatibility-floor behavior:
 
 That is coherent with the checkpoint architecture, which assigns final durable static metadata/schema work to P8.
 
-The old T8 plan nevertheless asks P4 to introduce a full lossless `FieldKeyRef` staging model in `phalcom-type-meta`.
+The old T8 plan nevertheless asks P4 to introduce a full lossless `FieldKeyRef` staging model in `telos-type-meta`.
 
 ### Audit ruling
 
-Do **not** make a `phalcom-type-meta` schema migration a prerequisite for P4 completion unless a concrete P4 consumer requires it.
+Do **not** make a `telos-type-meta` schema migration a prerequisite for P4 completion unless a concrete P4 consumer requires it.
 
 P4 must own:
 
@@ -1670,7 +1670,7 @@ The semantic DB already is the general query system.
 
 Use the RP0 owner matrix.
 
-## 11.3 Do not require final `phalcom-type-meta` heterogeneous schema
+## 11.3 Do not require final `telos-type-meta` heterogeneous schema
 
 P8 owns durable schema.
 

@@ -1,6 +1,6 @@
 # Semantic IR and Lowering
 
-Phalcom currently performs substantial live semantic analysis over the recovered AST
+Telos currently performs substantial live semantic analysis over the recovered AST
 with structured flow. Do not introduce a new IR because other compilers have one.
 Introduce it only when a class of semantic questions becomes simpler, safer, or more
 reusable after lowering.
@@ -129,7 +129,7 @@ well-formed IR.
 
 ## 7. Evaluation order
 
-Phalcom evaluation order is part of language semantics. Lower operands and argument
+Telos evaluation order is part of language semantics. Lower operands and argument
 packs in the exact observable order used by the runtime compiler.
 
 A lowering pass must preserve:
@@ -183,7 +183,7 @@ If SSA is introduced, preserve both.
 
 Example:
 
-```phalcom
+```telos
 let x = 1
 x = "s"
 use(x)

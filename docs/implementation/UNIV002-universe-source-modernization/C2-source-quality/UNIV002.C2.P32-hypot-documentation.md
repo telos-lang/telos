@@ -36,11 +36,11 @@ the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 4645c926365758f1c3127e2b4ff755cf97dd8fe5
 predecessor: UNIV002.C2.P31
-source: packages/universe/src/math/float_kernel.ph
+source: packages/universe/src/math/float_kernel.telos
 source SHA-256 at plan start: 80b2f309bbbb2619c8401a3ee017d5ccc1fb32a7c08c4f3ec9c2bdd49b57fce0
 
 The live declaration is `@class native hypot(_ x: Float, _ y: Float) -> Float`.
@@ -53,7 +53,7 @@ behavior. No method-level comment currently documents this contract.
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P31 walkthrough and handoff.
 - `docs/specs/numeric-math.md` §2.
-- `packages/universe/src/math/float_kernel.ph` and scoped status/diff.
+- `packages/universe/src/math/float_kernel.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
@@ -68,20 +68,20 @@ plan documents only that backend contract and does not amend the spec.
 P31 documented `IntegerMath.risingFactorial` without changing executable code
 or the `universe.math` owner. Shadow semantic linking and runtime acceptance
 remain unverified. The inventory records 174 MOD1 paths and 20 changed source
-hashes through P31's committed source tree. `math/float_kernel.ph` still
+hashes through P31's committed source tree. `math/float_kernel.telos` still
 matches its MOD1 hash. Separate uncommitted C3 crypto additions and the root
-`package.ph` edit remain outside this plan.
+`.telos` edit remain outside this plan.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Float native math | `FloatMathKernel` in `math/float_kernel.ph` | Shadow `universe.math` | Native unary/binary operations take and return `Float`. |
+| Float native math | `FloatMathKernel` in `math/float_kernel.telos` | Shadow `universe.math` | Native unary/binary operations take and return `Float`. |
 | Hypotenuse | `FloatMathKernel.hypot` | Same module/native surface | Follow the specified Float backend binary64 semantics. |
 
 ## 7. Architecture
 
 Add exactly this line immediately above the native declaration for `hypot`:
 
-```phalcom
+```telos
 /// Computes hypot(x, y) with the Float backend's binary64 semantics.
 ```
 
@@ -93,7 +93,7 @@ Do not change the native API or make runtime verification claims.
 ### Owns
 
 - One comment above `FloatMathKernel.hypot`'s native declaration.
-- P32 lifecycle evidence and the `math/float_kernel.ph` inventory hash refresh.
+- P32 lifecycle evidence and the `math/float_kernel.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -122,7 +122,7 @@ Do not change the native API or make runtime verification claims.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/float_kernel.ph` — exactly one comment.
+- `packages/universe/src/math/float_kernel.telos` — exactly one comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash/revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P32 evidence.
 - C2 checkpoint, plan metadata, walkthrough, and handoff.
@@ -171,8 +171,8 @@ source changes, stop and rescope.
 
 ## 16. Verification execution budget
 
-Do not run tests. Refresh the `math/float_kernel.ph` hash, independently
-compare the committed `.ph` path/hash set with the MOD1 baseline, and confirm
+Do not run tests. Refresh the `math/float_kernel.telos` hash, independently
+compare the committed `.telos` path/hash set with the MOD1 baseline, and confirm
 the overlay equals the changed-hash map at the source commit. Preserve
 heuristic columns as baseline-only. Concurrent uncommitted C3 files are
 excluded and must remain untouched.
@@ -201,7 +201,7 @@ Comparison against the MOD1 baseline at committed source revision
 `a351b6a7a286b14d5ece32928153cccd4474bcc0` confirmed 174 matching paths,
 no additions/removals, and 21 changed hashes; the inventory overlay matches
 that committed tree. Concurrent uncommitted C3 crypto additions and the
-`packages/universe/src/package.ph` edit were excluded from this plan's
+`packages/universe/src/.telos` edit were excluded from this plan's
 committed-tree comparison.
 
 ## 19. Checkpoint bookkeeping and completion artifacts

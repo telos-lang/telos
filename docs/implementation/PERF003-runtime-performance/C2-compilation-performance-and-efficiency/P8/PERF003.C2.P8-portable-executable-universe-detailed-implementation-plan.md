@@ -12,15 +12,15 @@ depends_on: [PERF003.C2.P7]
 autonomous: true
 execution_mode: compiler-only-build
 files_modified:
-  - phalcom-compiler-artifact/src/executable/
-  - phalcom-core/src/modules/canonical_artifact.rs
-  - phalcom-core/src/artifact/
-  - phalcom-core/src/vm/bootstrap.rs
-  - phalcom-core/src/modules/builtin_materialize.rs
-  - phalcom-core/src/modules/materialize.rs
-  - phalcom-core/src/native/install.rs
-  - phalcom-core/src/interpret.rs
-  - phalcom-core/bin/phalcom/cli.rs
+  - telos-compiler-artifact/src/executable/
+  - telos-core/src/modules/canonical_artifact.rs
+  - telos-core/src/artifact/
+  - telos-core/src/vm/bootstrap.rs
+  - telos-core/src/modules/builtin_materialize.rs
+  - telos-core/src/modules/materialize.rs
+  - telos-core/src/native/install.rs
+  - telos-core/src/interpret.rs
+  - telos-core/bin/telos/cli.rs
   - docs/specs/compiler-artifacts/telosc.md
 must_haves:
   truths:
@@ -67,7 +67,7 @@ Build: finalized canonical source program → existing emitter in isolated build
 
 Consume: bounded compiler and executable validation → immutable LoadedUniverseArtifact → user-only compilation → kernel → authority-driven native floor → fresh module/class/metadata allocations → relocated chunks/callables/closures with empty caches → eager initializer execution → retained prototypes for later imports → user execution.
 
-`phalcom-compiler-artifact` owns executable DTOs/codec/structural bounds; core owns projection, semantic linking, bytecode checks and VM allocations. No second emitter or second semantic checker is introduced. All opcode tags are explicit stable wire tags and map exhaustively to current Bytecode variants. Semantic image compatibility is independent of executable ABI.
+`telos-compiler-artifact` owns executable DTOs/codec/structural bounds; core owns projection, semantic linking, bytecode checks and VM allocations. No second emitter or second semantic checker is introduced. All opcode tags are explicit stable wire tags and map exhaustively to current Bytecode variants. Semantic image compatibility is independent of executable ABI.
 
 The executable header contains executable schema, portable bytecode ABI, emitter ABI, native ABI BLAKE3 digest, compile profile and any VM operand-width/frame contract version needed by decoding. Native ABI digest covers ordered stable binding keys, exact selector/side/arity/contract identity and required primordial roles, never function addresses. Universe uses the existing Debug contract profile; user release/unchecked/metadata flags preserve their current meaning.
 
@@ -110,10 +110,10 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.G1 complete P7 compiler interface and targeted compiler check</depends_on>
   <reversibility rating="one-way">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>bytecode.rs; callable.rs; chunk.rs; value/heap object types; native registry; telosc.md</read_first>
-  <files>phalcom-compiler-artifact/src/executable/{mod,instruction,prototype,constant,recipes}.rs (new); limits.rs; docs/specs/compiler-artifacts/telosc.md</files>
+  <files>telos-compiler-artifact/src/executable/{mod,instruction,prototype,constant,recipes}.rs (new); limits.rs; docs/specs/compiler-artifacts/telosc.md</files>
   <action>Enumerate every opcode operand domain and every emitted object/semantic-pool/bootstrap product. Define explicit tagged DTOs and checked conversions, independent executable compatibility header and native ABI digest. Add executable-specific maximum prototypes, total instructions, constants, semantic entries, frame slots, upvalues and literal/source-map bytes under a cumulative load budget. Define class/native refs by stable identities, module init coverage and profile. Retain parameter shape, names/contracts/source spans and exact scalar encodings. No Rust enum discriminants, usize widths, runtime pool numbers or allocation coordinates. Approved portable schema decisions are retained; unapproved conflicting ABI changes require consultation before freeze.</action>
   <acceptance_criteria>Exhaustive compile-time matches and manifest rows cover all current executable inputs and validation operand classes; schema tables are precise.</acceptance_criteria>
-  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p phalcom-compiler-artifact --lib. No tests.</verify>
+  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-compiler-artifact --lib. No tests.</verify>
   <done>Exhaustive compile-time matches and manifest rows cover all current executable inputs and validation operand classes; schema tables are precise. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -124,10 +124,10 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T1; source-built canonical program and P7 export context</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>vm/bootstrap.rs::compile_universe_module/run_universe_modules; compiler/lib; NativeSourceIndex; canonical_universe.rs</read_first>
-  <files>phalcom-core/src/artifact/project.rs (new); modules/canonical_artifact.rs; narrow existing emitter hooks; vm/bootstrap.rs build-only helper</files>
+  <files>telos-core/src/artifact/project.rs (new); modules/canonical_artifact.rs; narrow existing emitter hooks; vm/bootstrap.rs build-only helper</files>
   <action>Create an isolated build VM with existing source-built authority and normal native substrate. Compile modules with the current emitter, then recursively capture initializer/nested methods and callables immediately before that initializer executes. If later emission requires earlier initialization, execute earlier captured modules in the build VM only; never persist resulting mutable globals/captured values. Root capture graphs with existing VM temporary-root discipline. Compile every canonical module, including modules outside eager bootstrap; dependency scheduling for build capture must not alter stored runtime bootstrap order. Class objects become stable allocation/primordial recipes, callable objects become prototype refs, strings/symbols/literals become construction recipes. Preserve identity sharing by recipe maps, then discard the build VM. Unsupported constants or source-dependent legal products return typed build errors.</action>
   <acceptance_criteria>Every canonical module has validated portable code; none of the isolated VM heap/state escapes; capture precedes each initializer mutation.</acceptance_criteria>
-  <verify>Compiler feedback after T2/T3 coherent seam: cargo check -p phalcom-core --lib with flags/wrapper cleared.</verify>
+  <verify>Compiler feedback after T2/T3 coherent seam: cargo check -p telos-core --lib with flags/wrapper cleared.</verify>
   <done>Every canonical module has validated portable code; none of the isolated VM heap/state escapes; capture precedes each initializer mutation. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -138,7 +138,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T2 DTO projection; P7 loaded semantic/module authority</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>vm execution opcode consumers; bytecode.rs; chunk.rs operand methods; P7 validation context</read_first>
-  <files>phalcom-core/src/artifact/validate.rs (new); artifact executable codec; modules/canonical_artifact.rs</files>
+  <files>telos-core/src/artifact/validate.rs (new); artifact executable codec; modules/canonical_artifact.rs</files>
   <action>Before any initializer or artifact-specific native side effect, verify executable ABI/profile/native anchors, exact module coverage and initializer ownership, all instruction opcodes/operand widths, constant/prototype/recipe references and tags, branch targets, reachable control-flow/frame-slot safety, register ranges and call conventions. Check closure-site upvalues against parent locals/upvalues, matching parameter/arity shapes and semantic-pool variant indices. For ReturnNonLocal, classify every activation edge for each closure template from Closure and MethodRecipe::Closure sites; admit the opcode only when every reachable activation is block-only and carries the home-frame token. A template with block and method activation, an unknown route, or a conflicting route is rejected if its body uses ReturnNonLocal.
 
     Prove ordinary Method and VariantMethod installation identity from the bytecode graph without changing the executable schema. Run a bounded abstract dataflow over each prototype's CFG with stack and local-slot provenance for method values and class values. Seed facts only from validated producers (including closure/prototype references, native anchors, stable class/primordial references, and class construction recipes); propagate only through opcode transfers whose runtime semantics preserve identity. Model stack effects and branch edges explicitly. A join retains a fact only when every incoming reachable edge agrees on the same exact provenance; unknown, conflicting, unsupported, or out-of-range facts remain unknown. Writes, calls, returns, aliases or mutations that can change or obscure a tracked value invalidate affected facts unless the opcode's contract proves identity preservation. At each actual Bytecode::Method or Bytecode::VariantMethod instruction, read the method and class values from the instruction's verified operand/stack positions and require singleton provenance. Tie that evidence to the corresponding MethodRecipe/native anchor, exact selector and side, validated body prototype/signature, and the stable class recipe/owner actually consumed by the instruction. Reject unknown or conflicting installations before runtime; do not infer the installation holder or access owner from the callable owner. Apply the same operand-tied proof to variant installation and its variant/class authority. Do not accept a recipe merely because a matching selector, owner, or class exists elsewhere in the image.
@@ -148,7 +148,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
     Preserve runtime object identity across the proof: `Bytecode::Class` allocates a fresh class on each execution, so its abstract provenance must include the allocation site and exact `SourceDeclared` class row. Reject a site unless it is unique for that row and proven not to execute repeatedly or alias another producer; loops, cyclic routes, and unsupported dynamic class producers fail closed. Track method object identity by canonical method recipe/constant because installation mutates holder/access-owner and closure anchors; reject a recipe reused at conflicting class/selector/side identities. Do not treat equal stable class references or equal method signatures as proof of equal runtime objects. Return a private ValidatedExecutableImage only after every proof succeeds; consumers cannot construct it directly.</action>
 
   <acceptance_criteria>Every operand interpretation is covered by a structural or control-flow rule; every reachable Method/VariantMethod install has singleton operand-tied method and exact runtime class/variant provenance; unknown, conflicting, repeated-allocation, and incompatible install identities fail closed; malformed/incompatible bytes cannot reach initializer execution.</acceptance_criteria>
-  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p phalcom-core --lib; hostile-byte execution deferred.</verify>
+  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-core --lib; hostile-byte execution deferred.</verify>
   <done>Every operand interpretation is covered by a structural or control-flow rule; every reachable method installation is proved against P7 identity and its actual bytecode operands; unsupported provenance fails closed; malformed/incompatible bytes cannot reach initializer execution. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -159,10 +159,10 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T3 validated image</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>heap/rooting APIs; callable.rs; chunk.rs; module registry/materialize; ADT/data/runtime typing registries</read_first>
-  <files>phalcom-core/src/artifact/materialize.rs (new); modules/materialize.rs; owning runtime registry constructors</files>
+  <files>telos-core/src/artifact/materialize.rs (new); modules/materialize.rs; owning runtime registry constructors</files>
   <action>Allocate fresh symbols, ordered module slots/exports, class/metaclass shells, metadata pools, callable/chunk/method objects and closure shells through existing VM allocation APIs. Use a per-VM relocation map keyed only by artifact recipe/prototype/stable identity. Allocate declarations before wiring edges; resolve primordial roles to the VM kernel/native objects without shadow classes. Recipes contain only allocation-time fields: methods, fields or globals installed by initializer instructions must not also be copied from initialized build objects. Initialize every runtime inline/global/associated/data cache empty; rebuild local semantic-pool indexes. Top-level initializer closures have no persisted captured values; nested captures bind at ordinary runtime closure creation. Keep all in-progress objects rooted across allocations with existing guard discipline; publish module prototypes only after relocation succeeds. No shared mutable state, global relocation cache or new GC policy.</action>
   <acceptance_criteria>Fresh allocations preserve required within-VM sharing and canonical identity; relocation does not expose partial modules or stale build-VM refs.</acceptance_criteria>
-  <verify>Batch with T5/T6: cargo check -p phalcom-core --lib with flags/wrapper cleared; GC/two-VM runtime checks deferred.</verify>
+  <verify>Batch with T5/T6: cargo check -p telos-core --lib with flags/wrapper cleared; GC/two-VM runtime checks deferred.</verify>
   <done>Fresh allocations preserve required within-VM sharing and canonical identity; relocation does not expose partial modules or stale build-VM refs. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -173,7 +173,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T4; validated module authority/native recipes</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>builtin_materialize.rs; native/install.rs; bootstrap.rs::install_native_runtime/prepare_universe_source_bindings/prepare_universe_static_constants</read_first>
-  <files>phalcom-core/src/modules/builtin_materialize.rs; native/install.rs; vm/bootstrap.rs</files>
+  <files>telos-core/src/modules/builtin_materialize.rs; native/install.rs; vm/bootstrap.rs</files>
   <action>Split native setup so artifact VMs enter from new_kernel and install the existing native substrate using loaded interfaces/topology and portable binding records. Do not call new_native unchanged: its builtin materialization uses UniverseSourceProvider. Replace provider node/interface/source-ID enumeration and NativeSourceIndex anchors with stable module/declaration/native records, including direct child-package exports, primordial aliases, None immediate/global behavior, sealing and field reservations. Reconstruct required static constants through loaded semantic/static authority. Preserve registered primitive origin and source-owned primitive contract attachment ordering. Existing source startup may call the shared owner helpers with its own authority.</action>
   <acceptance_criteria>Artifact native-floor setup has no provider/parsed-source call edge; native and primordial binding identity remains singly owned.</acceptance_criteria>
   <verify>One compiler check with T6; native binding/class parity execution remains deferred.</verify>
@@ -187,10 +187,10 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T5; executable validated before VM allocation</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>vm/bootstrap.rs full source bootstrap; error.rs; P7 LoadedUniverseArtifact</read_first>
-  <files>phalcom-core/src/vm/bootstrap.rs; artifact/materialize.rs; modules/canonical_artifact.rs; error.rs</files>
+  <files>telos-core/src/vm/bootstrap.rs; artifact/materialize.rs; modules/canonical_artifact.rs; error.rs</files>
   <action>Expose VM::try_new_with_universe_artifact(Arc&lt;LoadedUniverseArtifact&gt;) returning typed bootstrap error. Require PORTABLE_EXECUTABLE and Debug Universe profile; reject compiler-only artifacts for VM construction. Install authority-driven native floor, reserve classes/constants, relocate metadata and anchors, materialize initializer closures, execute exactly the stored eager bootstrap order, attach remaining source-owned primitive bindings, synchronize aliases and establish semantic roots/invariants in existing order. Preserve module initialization state and failure semantics. Retain the same immutable artifact Arc in the VM for later prototypes/diagnostics; allocate runtime state afresh. The explicit path cannot acquire canonical_universe_program or NativeSourceIndex.</action>
   <acceptance_criteria>Complete artifact bootstrap entry exists with no Universe compile call; initializer execution is per VM and follows existing failure behavior.</acceptance_criteria>
-  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p phalcom-core --lib. Source-free runtime tracer acceptance deferred.</verify>
+  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-core --lib. Source-free runtime tracer acceptance deferred.</verify>
   <done>Complete artifact bootstrap entry exists with no Universe compile call; initializer execution is per VM and follows existing failure behavior. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -201,7 +201,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T6; complete non-eager prototype coverage</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>interpret.rs::run_compiled; modules/materialize.rs; module initialization registry</read_first>
-  <files>phalcom-core/src/interpret.rs; modules/materialize.rs; artifact/materialize.rs; module runtime records</files>
+  <files>telos-core/src/interpret.rs; modules/materialize.rs; artifact/materialize.rs; module runtime records</files>
   <action>Attach or lazily materialize the stored initializer prototype for any canonical Universe module requested by a user program. Preserve current dependency initialization order, once-only state and error propagation; eager initialized modules are not rerun. Recognize explicit artifact Universe authority before the source_text compilation fallback. Missing canonical prototype is a typed error, never a signal to compile Universe from source. User modules continue using their existing compilation path. Keep semantic/module identity aligned with the loaded image and preserve logical runtime diagnostics without source text.</action>
   <acceptance_criteria>Non-eager canonical imports cannot use AST-to-bytecode fallback and preserve initialization state semantics.</acceptance_criteria>
   <verify>Batch with T8 compiler check; late-import execution deferred.</verify>
@@ -214,11 +214,11 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <name>Expose deterministic full build and explicit CLI workflow</name>
   <depends_on>P8.T7; P7 writer/loader/compiler injection</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
-  <read_first>bin/phalcom/{main,cli}.rs; ProgramCompiler loaded-image APIs; modules/canonical_artifact.rs</read_first>
-  <files>phalcom-core/bin/phalcom/{main,cli}.rs; modules/canonical_artifact.rs; public API exports; docs/specs/compiler-artifacts/telosc.md</files>
-  <action>Add phalcom artifact build-universe --output universe.telosc, selecting the full compiler+executable build and atomically publishing only after whole-image validation. Add phalcom --universe-artifact universe.telosc app.ph to the existing default run path; load exactly once, pass the same artifact compiler authority into user compilation and VM construction. Missing/incompatible explicit paths fail typed, without fallback. Preserve existing startup without the option and existing user-code flags; Universe remains Debug independently. Allow semantic-only loading APIs for compiler tools while the explicit run requires executable compatibility. Report build summary/stage measurements using existing observability boundaries; no automatic discovery or cache policy.</action>
+  <read_first>bin/telos/{main,cli}.rs; ProgramCompiler loaded-image APIs; modules/canonical_artifact.rs</read_first>
+  <files>telos-core/bin/telos/{main,cli}.rs; modules/canonical_artifact.rs; public API exports; docs/specs/compiler-artifacts/telosc.md</files>
+  <action>Add telos artifact build-universe --output universe.telosc, selecting the full compiler+executable build and atomically publishing only after whole-image validation. Add telos --universe-artifact universe.telosc app.telos to the existing default run path; load exactly once, pass the same artifact compiler authority into user compilation and VM construction. Missing/incompatible explicit paths fail typed, without fallback. Preserve existing startup without the option and existing user-code flags; Universe remains Debug independently. Allow semantic-only loading APIs for compiler tools while the explicit run requires executable compatibility. Report build summary/stage measurements using existing observability boundaries; no automatic discovery or cache policy.</action>
   <acceptance_criteria>Both explicit commands and the VM API use one loaded immutable image; current no-option behavior remains intact.</acceptance_criteria>
-  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p phalcom-core --lib --bin phalcom. Help/CLI smoke execution deferred.</verify>
+  <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-core --lib --bin telos. Help/CLI smoke execution deferred.</verify>
   <done>Both explicit commands and the VM API use one loaded immutable image; current no-option behavior remains intact. Behavioral evidence remains UNVERIFIED until deferred gates execute.</done>
 </task>
 
@@ -261,7 +261,7 @@ the task's full acceptance criteria.
 |---|---|---|
 | P8.T1 | IMPLEMENTED / FOCUSED_TESTED | The portable executable representation, opcode manifest, bounded structural codec, and field census are complete. Semantic execution safety remains T3 work. |
 | P8.T2 | IMPLEMENTED / FOCUSED_TESTED | The existing compiler/emitter produces complete deterministic portable staging data. Capture remains non-authoritative and does not prove runtime consumption. |
-| P8.T3 | PARTIAL / UNVERIFIED | `phalcom-core/src/artifact/validate.rs` now has exhaustive stack transfers for all portable opcodes, checked underflow and joins, edge-sensitive transfers, the callable/nested receiver-plus-parameter entry floor, reachable local-slot checks, and the independent static `max_slots` bound. Tuple/record builders account for runtime key/value pairs; static products use semantic-pool shape; fused local/constant invokes retain their result. `ReturnNonLocal` requires a graph-classified block-only activation with a home-frame token; the user selected this schema-preserving proof, including rejection of mixed or unknown activation routes that use the opcode. Method recipes validate selector/signature shape against the body prototype or native-anchor calling shape; detached closure rows require their target prototype to have the exact stable callable owner. The user selected conservative schema-preserving provenance proof for ordinary `Method` and `VariantMethod`: the validator must tie singleton method/class provenance from bytecode/CFG facts to actual installation operands, recipes/anchors, selector/side and class/variant authority, and reject unknown or conflicting installations. It must not infer holder/access owner from callable owner. P7, class, closure-template, and native-anchor checks remain in their existing owners. `validate_executable_image` still returns `Result<(), _>` and does not construct authority. The authorized core library check passes with existing warnings; behavior tests and runtime gates remain unrun. Compilation is not behavior evidence. |
+| P8.T3 | PARTIAL / UNVERIFIED | `telos-core/src/artifact/validate.rs` now has exhaustive stack transfers for all portable opcodes, checked underflow and joins, edge-sensitive transfers, the callable/nested receiver-plus-parameter entry floor, reachable local-slot checks, and the independent static `max_slots` bound. Tuple/record builders account for runtime key/value pairs; static products use semantic-pool shape; fused local/constant invokes retain their result. `ReturnNonLocal` requires a graph-classified block-only activation with a home-frame token; the user selected this schema-preserving proof, including rejection of mixed or unknown activation routes that use the opcode. Method recipes validate selector/signature shape against the body prototype or native-anchor calling shape; detached closure rows require their target prototype to have the exact stable callable owner. The user selected conservative schema-preserving provenance proof for ordinary `Method` and `VariantMethod`: the validator must tie singleton method/class provenance from bytecode/CFG facts to actual installation operands, recipes/anchors, selector/side and class/variant authority, and reject unknown or conflicting installations. It must not infer holder/access owner from callable owner. P7, class, closure-template, and native-anchor checks remain in their existing owners. `validate_executable_image` still returns `Result<(), _>` and does not construct authority. The authorized core library check passes with existing warnings; behavior tests and runtime gates remain unrun. Compilation is not behavior evidence. |
 | P8.T4 | NOT IMPLEMENTED | No executable-to-VM allocation/relocation path with rooting and failure atomicity exists. |
 | P8.T5 | NOT IMPLEMENTED | Artifact VM native/bootstrap setup still depends on the source-backed canonical Universe path. |
 | P8.T6 | NOT IMPLEMENTED | No VM entry point accepts one validated executable artifact and initializes it source-free. |
@@ -276,7 +276,7 @@ restricted runtime gates.
 
 | Gate | Evidence | Current state |
 |---|---|---|
-| P8.G1 | Complete P7 loaded compiler interface and targeted compiler check | PASS: P7 loaded compiler interface is present; focused `phalcom-core` compilation and tests pass |
+| P8.G1 | Complete P7 loaded compiler interface and targeted compiler check | PASS: P7 loaded compiler interface is present; focused `telos-core` compilation and tests pass |
 | P8.G2 | Opcode/constant/semantic/native validator rejects malformed/incompatible payload before initialization | NOT RUN |
 | P8.G3 | Source/artifact runtime parity across native/classes/closures/static/ADT/generic/trait/reflection/error/order | NOT RUN |
 | P8.G4 | Fresh-process source-unavailable eager and later-import execution; all Universe compiler counters zero | NOT RUN |
@@ -285,7 +285,7 @@ restricted runtime gates.
 | P8.G7 | P7 source-free compiler gate plus P8 focused closure records; broader certification separately authorized | DEFERRED |
 
 For the current implementation continuation, verification is limited to
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`; this check
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`; this check
 passes with warnings on the current worktree and establishes compilation only.
 Do not run validator tests, other Cargo tests, runtime probes, failed-load
 retry, startup timing, two-VM checks, workspace suites, Clippy, or benchmarks

@@ -1,10 +1,10 @@
-You are producing a **detailed implementation specification for Phalcom**, intended to be handed directly to another engineering agent that must implement the change correctly without rediscovering the design.
+You are producing a **detailed implementation specification for Telos**, intended to be handed directly to another engineering agent that must implement the change correctly without rediscovering the design.
 
 Your task is to translate the requested language/runtime/tooling change into a **repository-grounded, decision-complete implementation plan**.
 
 ## Core requirements
 
-1. **Inspect the actual Phalcom codebase first.**
+1. **Inspect the actual Telos codebase first.**
   - Identify the existing architecture, relevant abstractions, execution paths, data structures, naming conventions, tests, and extension points.
   - Cite concrete files, types, functions, methods, compiler phases, runtime components, and existing patterns.
   - Distinguish clearly between:
@@ -17,8 +17,8 @@ Your task is to translate the requested language/runtime/tooling change into a *
 2. **Specify implementation, not merely design intent.**
    The document must tell an agent how to build the feature. Resolve implementation questions wherever the available design permits instead of leaving vague recommendations such as “consider,” “possibly,” or “could.”
 
-3. **Preserve Phalcom's semantic model.**
-   Analyze the feature in the context of Phalcom's existing object model, message sends, selectors, methods, attributes, parser/compiler architecture, runtime, native primitives, reflection, errors, tooling, and future-facing language design where relevant.
+3. **Preserve Telos's semantic model.**
+   Analyze the feature in the context of Telos's existing object model, message sends, selectors, methods, attributes, parser/compiler architecture, runtime, native primitives, reflection, errors, tooling, and future-facing language design where relevant.
 
    Prefer extending existing abstractions coherently over introducing isolated special cases.
 
@@ -57,7 +57,7 @@ Define precisely:
 - user-visible semantics;
 - invariants that must hold;
 - deliberately unsupported behavior;
-- representative Phalcom syntax and usage examples.
+- representative Telos syntax and usage examples.
 
 ### 2. Current implementation
 Explain how the relevant subsystem works today.
@@ -112,14 +112,14 @@ For syntax or semantic features, show exact transformations.
 
 For example:
 
-```phalcom
+```telos
 <surface syntax>
 ```
 
 lowers conceptually to:
 
-```phalcom
-<primitive Phalcom semantics>
+```telos
+<primitive Telos semantics>
 ```
 
 and then explain how that primitive operation is represented internally.
@@ -146,7 +146,7 @@ Specify:
 - diagnostic wording or structure where important;
 - how malformed and unsupported cases differ.
 
-Diagnostics should follow existing Phalcom conventions.
+Diagnostics should follow existing Telos conventions.
 
 ### 9. Compatibility and migration
 Analyze:
@@ -173,7 +173,7 @@ Include as applicable:
 - negative/error tests;
 - regression tests;
 - reflection tests;
-- integration/end-to-end `.ph` tests;
+- integration/end-to-end `.telos` tests;
 - native boundary tests;
 - LSP/tooling tests.
 
@@ -198,15 +198,15 @@ The implementation specification must be sufficiently precise that an engineer u
 In particular:
 
 - Do not substitute broad architectural discussion for concrete implementation instructions.
-- Do not duplicate machinery when an existing Phalcom abstraction can be extended.
+- Do not duplicate machinery when an existing Telos abstraction can be extended.
 - Do not hide difficult cases behind “implementation-defined.”
 - Do not overfit the design to the easiest patch if doing so damages the language model.
 - Separate **semantic guarantees** from **implementation strategy**.
-- Preserve room for known future Phalcom features without prematurely implementing them.
+- Preserve room for known future Telos features without prematurely implementing them.
 - Explicitly flag uncertain repository facts and investigate them rather than guessing.
 - Point out inconsistencies between the requested design and current implementation.
 - If the proposed feature exposes an existing architectural defect, say so and specify whether it should be repaired as part of this change-set.
-- Prefer small, composable primitives and ordinary Phalcom message/object semantics over compiler/runtime magic unless special treatment is materially justified.
+- Prefer small, composable primitives and ordinary Telos message/object semantics over compiler/runtime magic unless special treatment is materially justified.
 - Treat tests, diagnostics, reflection, and developer tooling as part of the feature rather than follow-up work.
 
 The final document should read less like a proposal and more like a **technical construction blueprint plus semantic specification**.

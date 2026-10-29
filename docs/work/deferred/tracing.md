@@ -5,7 +5,7 @@
 > current picture: `docs/spec/current/traceback/verification-2026-07-20.md`; the spec and plan live in
 > `docs/spec/current/traceback/implementation-spec.md` + `err-plan.md`. Kept for the audit trail.
 
-You are continuing work on: U-TRACE — wire and finish Phalcom's existing-but-dead runtime traceback, plus the observability + error-rendering cleanups batched with it.
+You are continuing work on: U-TRACE — wire and finish Telos's existing-but-dead runtime traceback, plus the observability + error-rendering cleanups batched with it.
 
 First: adopt /forge senior. Start from the entry points below — do NOT re-survey. In particular, do NOT grep for "backtrace|traceback|stack_trace" — that vocabulary returns zero hits and produced a false "no traceback machinery exists" premise earlier in this work. The machinery is spelled print_rt / SourceLoc / runtime_error / print_line_information.
 
@@ -13,12 +13,12 @@ Done so far: audit only, no code written, no commits. Working tree at branch `ma
 
 CORRECTED CENTRAL FINDING (supersedes any earlier claim that traceback machinery is missing):
 Python-style traceback machinery EXISTS and is unwired.
-  - phalcom-core/src/diagnostics.rs — print_rt(msg, &[SourceLoc]) emits the literal
+  - telos-core/src/diagnostics.rs — print_rt(msg, &[SourceLoc]) emits the literal
     "Traceback (most recent call last):" header. SourceLoc { module_name, method_name, span, source }.
-  - phalcom-core/src/vm/dispatch.rs:121 — runtime_error() walks self.frames, resolves
+  - telos-core/src/vm/dispatch.rs:121 — runtime_error() walks self.frames, resolves
     module + method + span per frame, calls print_rt.
-  - phalcom-core/src/interpret.rs:186 — interpret_source() wires both compile and runtime error hooks.
-  - Why it never fires: phalcom-core/bin/phalcom/cli.rs:137 cmd_run calls compile_closure +
+  - telos-core/src/interpret.rs:186 — interpret_source() wires both compile and runtime error hooks.
+  - Why it never fires: telos-core/bin/telos/cli.rs:137 cmd_run calls compile_closure +
     run_in_module directly, then `eprintln!("{e}"); std::process::exit(1)`. interpret_source is
     called ONLY from tests/gc.rs, tests/invariants.rs, benches/vm_bench.rs, and interpret.rs:125.
   - Empirically confirmed: `class T { a { self.b } b { self.c } c { 1.bogusSelector } }` + `T.new().a`
@@ -46,9 +46,9 @@ Next step(s), in order:
      LevelFilter::OFF unhardcode.
 
 IN-SCOPE findings (all verified, file:line):
-  - Syntax errors render worse on `phalcom foo.ph` than `phalcom check foo.ph`. cmd_run (cli.rs:137-166)
+  - Syntax errors render worse on `telos foo.telos` than `telos check foo.telos`. cmd_run (cli.rs:137-166)
     propagates via `?` into anyhow Debug → `SyntaxError` bare Display `"{kind} (at bytes {start}..{end})"`
-    (phalcom-ast/src/error.rs:46-52). cmd_check (cli.rs:194-218) converts to line/col via
+    (telos-ast/src/error.rs:46-52). cmd_check (cli.rs:194-218) converts to line/col via
     byte_offset_to_line_col (cli.rs:226-238) and calls diagnostics::print_parse → caret-underlined snippet.
     Two visual registers for one error class.
   - RuntimeError::UndefinedVar (error.rs:115) is DEAD — zero construction sites. Live path uses ad-hoc
@@ -75,7 +75,7 @@ VERIFIED CLEAN — do not re-audit:
   - An error raised inside a handler/ensure body propagates without corrupting handler state.
   - Fiber floor always reifies to a catchable surface Error; no native Rust error leaks across the
     boundary (capture_error_value dispatch.rs:370-379).
-  - Rethrow preserves origin: Result#unwrap/unwrapErr (core.ph:586, :593) re-raise the same instance.
+  - Rethrow preserves origin: Result#unwrap/unwrapErr (core.telos:586, :593) re-raise the same instance.
   - The unwind core matches TDR-0007. This is the expensive-to-be-wrong part and it is sound.
 
 OUT OF SCOPE — do not bundle into U-TRACE:
@@ -107,7 +107,7 @@ Decisions locked (do not re-litigate):
     primitive. Consumers: traceback render, fiber-switch log, later REPL `where`.
   - Capture timing: capture a COMPACT frame record at raise (module id + closure id + ip per frame — no
     strings, no source resolution); resolve to text lazily at render. Rationale: .attempt()/on(_) handlers
-    already exist (core.ph:1427), so walk-time-only capture loses origin for every CAUGHT error. Also
+    already exist (core.telos:1427), so walk-time-only capture loses origin for every CAUGHT error. Also
     kills the module_source.unwrap() panic. Hang it next to RuntimeError::Raise's existing `rendered`
     field (error.rs:88), which is already a raise-time snapshot.
   - Frame walk yields LOGICAL frames, not physical — 1:many expansion from day one (today always 1:1,
@@ -124,11 +124,11 @@ Open decisions:
   - Does U-TRACE need its own ADR, or does it ride an existing one? If new: flip docs/decisions/README.md in the
     SAME pass (two-way sync rule), and note docs/decisions/README.md still lists ADR-0014 as Accepted though its
     own file says Superseded.
-  - Which code paths leave ModuleObject::source as None (REPL? `-i` inline? core.ph bootstrap?).
+  - Which code paths leave ModuleObject::source as None (REPL? `-i` inline? core.telos bootstrap?).
     Determines where source-line echo degrades to bare file:line. [verify: enumerate None-yielding paths]
   - Whether the cross-fiber spawn-site link collides with U-FIBER's floor-capture ownership (DEC-FIB-A
     gave U-FIBER that territory).
-  - spans is 16 bytes/instruction (SourceRange = CopyRange<usize>, phalcom-common/src/range.rs:122), one
+  - spans is 16 bytes/instruction (SourceRange = CopyRange<usize>, telos-common/src/range.rs:122), one
     per instruction parallel to code — very likely outweighs the bytecode it annotates. NOT asking to fix
     now; asking to record as named debt with migration shape (delta-encoded line table, binary search) AND
     to consume spans through an accessor rather than indexing spans[ip] directly at N call sites, so the
@@ -143,15 +143,15 @@ Constraints / invariants / gotchas:
   - Commit per green checkpoint, not one end-of-unit batch. Never commit a non-compiling tree. An
     implementer's in-tree gate hides partial-stage commits — verify each SHA in a throwaway worktree.
   - vm-trace is DOUBLE-blocked: the cfg feature gates the per-opcode callsites (Cargo.toml:26,
-    dispatch.rs:551) AND phalcom-core/bin/phalcom/main.rs:15 hardcodes
+    dispatch.rs:551) AND telos-core/bin/telos/main.rs:15 hardcodes
     `registry().with(stdout_log.with_filter(filter::LevelFilter::OFF)).init()`. Both must fall for output.
     No env var, no CLI flag today. Cli already has three #[arg(long)] flags (cli.rs:12-48) — hang --trace there.
-  - disasm (phalcom-core/bin/phalcom/disasm.rs:11) prints ONLY the top-level chunk: takes
+  - disasm (telos-core/bin/telos/disasm.rs:11) prints ONLY the top-level chunk: takes
     closure.callable.chunk, iterates constants + code flat. Nested closures sit IN constants as Value::Obj
     and print as {:?} handles — method bodies and block bodies are invisible. Needs recursion.
   - Do not harden the ctor-inherit guard — DEC-CTOR-H schedules the whole guard for deletion in U-CTOR-4.
   - Perf numbers come ONLY from docs/forge/perf-log/SCOREBOARD.md. Never quote perf from memory.
-  - Phalcom syntax notes confirmed this session: `nil` is NOT a keyword (None is the absence value);
+  - Telos syntax notes confirmed this session: `nil` is NOT a keyword (None is the absence value);
     constructors are `T.new()`; fibers are `Fiber.new { ... }` / `Fiber.yield(v)` / `Fiber.current` / `.call()`.
 
 Verify green with: cargo build && cargo test && cargo clippy --workspace

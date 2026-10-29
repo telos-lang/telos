@@ -32,11 +32,11 @@ Deliverables:
    trailing period, selector signature shape, receiver via toString ≤40 cols).
 4. Internal-leak fixes: dispatch.rs:1009/:1012 + :956/:959/:984/:987 → typed #type errors,
    message like: cannot instantiate from 'Foo': it is a Number, not a class. Internal reserved
-   for real VM bugs, prefixed: internal error (this is a Phalcom bug, please report): …
+   for real VM bugs, prefixed: internal error (this is a Telos bug, please report): …
 5. Dead variant deletion: UndefinedVar, UnsupportedOperation, BinaryNotSupported,
    UnaryNotSupported, ZeroDivision (error.rs:96-128 area) — ZeroDivision's IEEE-754 rationale
    moves to a doc comment on number_div (primitive/number.rs:104-114).
-Write-set: phalcom-core/src/error.rs, src/vm/dispatch.rs, src/primitive/object.rs,
+Write-set: telos-core/src/error.rs, src/vm/dispatch.rs, src/primitive/object.rs,
 src/primitive/number.rs (doc only), src/diagnostics/suggest.rs (new) + mod.rs decl,
 compiler unknown-class site, tests/**.
 Tests: suggest table tests (metric/threshold/tie-suppression/determinism); one fixture per

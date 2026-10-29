@@ -1,11 +1,11 @@
 # `docs/analyses/`
 
-**Feasibility and comparison studies.** Each file answers one question of the form *"can Phalcom
-do X"* or *"should Phalcom borrow X from Y"*, grounded in both trees, and stops at an answer.
+**Feasibility and comparison studies.** Each file answers one question of the form *"can Telos
+do X"* or *"should Telos borrow X from Y"*, grounded in both trees, and stops at an answer.
 
 ## What belongs here
 
-- Studies of an external artifact against Phalcom's actual capability surface.
+- Studies of an external artifact against Telos's actual capability surface.
 - "What would this cost / what does it preclude" investigations that precede a decision.
 
 ## What does not
@@ -23,7 +23,7 @@ next artifact is a PDR, not a branch.
 
 ## Rules
 
-1. **Status line up front**, plus the Phalcom HEAD sha and the external artifact's version. A study
+1. **Status line up front**, plus the Telos HEAD sha and the external artifact's version. A study
    without a baseline is unfalsifiable a month later.
 2. **Citation discipline of [`../theory/00-provenance-and-citation-discipline.md`](../theory/00-provenance-and-citation-discipline.md)
    applies in full** — warrant tags (`[V]`/`[M]`/`[R]`/`[X]`/`[O]`) on every claim, and "verified"
@@ -36,7 +36,7 @@ next artifact is a PDR, not a branch.
 
 ## Index
 
-- [`hashbrown-in-phalcom.md`](hashbrown-in-phalcom.md) — could the SwissTable hash map be written
-  in Phalcom? No, twice: four missing capabilities today, and a constant-factor inversion that
+- [`hashbrown-in-telos.md`](hashbrown-in-telos.md) — could the SwissTable hash map be written
+  in Telos? No, twice: four missing capabilities today, and a constant-factor inversion that
   survives closing all four. Notes that ~half of hashbrown's complexity dissolves under a
   handle-arena GC, and that ratified-but-unbuilt TDR-0065 does **not** close the gap.

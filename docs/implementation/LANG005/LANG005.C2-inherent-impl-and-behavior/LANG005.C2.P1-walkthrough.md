@@ -26,7 +26,7 @@ applicability work are separate plans.
 
 - `DeclaredSurface`, `InherentImplContribution`, `InherentImplSet`, and the
   effective `DeclarationSurface` remain semantic products owned by
-  `phalcom-semantic`.
+  `telos-semantic`.
 - Accepted callable provenance is published in the immutable snapshot through
   `EffectiveCallableDefinition` and `callable_definitions`.
 - `CallableId.owner` is the target `DeclarationId`; `ImplId` is provenance and
@@ -46,21 +46,21 @@ applicability work are separate plans.
 
 ## Important files
 
-- `phalcom-semantic/src/impls.rs` — target resolution, contribution admission,
+- `telos-semantic/src/impls.rs` — target resolution, contribution admission,
   effective surfaces, conflicts, and callable provenance.
-- `phalcom-semantic/src/semantic_shard.rs` — impl signature/body incremental
+- `telos-semantic/src/semantic_shard.rs` — impl signature/body incremental
   fingerprints.
-- `phalcom-semantic/src/source_index/builder.rs` and `scope.rs` — canonical
+- `telos-semantic/src/source_index/builder.rs` and `scope.rs` — canonical
   target/member source indexing.
-- `phalcom-semantic/src/snapshot.rs` and
-  `phalcom-core/src/modules/semantic_lowering.rs` — immutable lowering
+- `telos-semantic/src/snapshot.rs` and
+  `telos-core/src/modules/semantic_lowering.rs` — immutable lowering
   authorization boundary.
-- `phalcom-core/src/compiler/lib/impl_decl.rs` — reusable behavior-member
+- `telos-core/src/compiler/lib/impl_decl.rs` — reusable behavior-member
   compiler and accepted-member installer.
-- `phalcom-core/src/compiler/lib/mod.rs`, `class_decl.rs`, `data_decl.rs`, and
+- `telos-core/src/compiler/lib/mod.rs`, `class_decl.rs`, `data_decl.rs`, and
   `enum_decl.rs` — pre-indexing and target compilation hooks.
-- `phalcom-lsp/src/semantic_tokens.rs` and
-  `phalcom-lsp/tests/impl_navigation.rs` — editor behavior.
+- `telos-lsp/src/semantic_tokens.rs` and
+  `telos-lsp/tests/impl_navigation.rs` — editor behavior.
 
 ## Diagnostics and rejection boundary
 
@@ -98,7 +98,7 @@ replacement.
 - `cargo fmt --all -- --check` is not clean in the shared checkout because of
   broad formatting drift across pre-existing work; it is not promoted to a
   release gate here.
-- The full `cargo test -p phalcom-core` invocation was interrupted while its
+- The full `cargo test -p telos-core` invocation was interrupted while its
   language-corpus target was still running. Its completed targets are not
   represented as a package-wide pass. Focused core corpus and required C1/ADT
   filters passed.

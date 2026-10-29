@@ -53,7 +53,7 @@ The complete cross-family return matrix is deferred. The generic eager transform
 
 ## 2. Repository behavior to replace
 
-Before this migration, `phalcom-core/core/core.ph` had these legacy behaviors:
+Before this migration, `telos-core/core/core.telos` had these legacy behaviors:
 
 - `Iterable#map(f)` returns `MapView.new(self,f)` lazily;
 - `filter(pred)` returns an eager List;
@@ -90,7 +90,7 @@ The `self.each` prohibition matters because historical Map overrides it. D.1 rem
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.map |value| { ... }
 ```
 
@@ -114,7 +114,7 @@ The output is materialized before the send returns. It must not be `MapView`, `I
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.filter |value| { ... }
 ```
 
@@ -132,7 +132,7 @@ Filtering is stable: retained values preserve source encounter order.
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.flatMap |value| { ... }
 ```
 
@@ -155,7 +155,7 @@ D.1 does not add boundedness analysis. A callback that returns an unbounded sour
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.each |value| { ... }
 ```
 
@@ -175,7 +175,7 @@ The callback's runtime return value is ignored. When optional typing can check t
 
 D.1 implements the two indexed variants explicitly named by the ratified specification:
 
-```phalcom
+```telos
 collection.map(indexed: |index, value| { ... })
 collection.each(indexed: |index, value| { ... })
 ```
@@ -207,7 +207,7 @@ Do not add `filter(indexed:)`, `flatMap(indexed:)`, or a generalized indexed mat
 
 Implement these selector shapes:
 
-```phalcom
+```telos
 collection.find(where: predicate)
 collection.index(where: predicate)
 collection.any(where: predicate)
@@ -310,7 +310,7 @@ The existing nullary `count` getter may remain if independently useful/current, 
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.fold(initial: accumulator, using: |acc, value| { ... })
 ```
 
@@ -321,7 +321,7 @@ Selector lane:
 labels in order: initial, using
 ```
 
-This is important under Phalcom's order-significant labeled selector identity. Do not implement `fold(using:initial:)` as an alias.
+This is important under Telos's order-significant labeled selector identity. Do not implement `fold(using:initial:)` as an alias.
 
 Algorithm:
 
@@ -340,7 +340,7 @@ No Result wrapping is introduced for callback failures.
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.reduce(using: |left, right| { ... })
 ```
 
@@ -407,7 +407,7 @@ Actions:
 
 1. replace `map` with §4's eager implementation;
 2. remove `where`, `skip`, and `take` from `Iterable`;
-3. remove `MapView`, `WhereView`, `SkipView`, and `TakeView` from `core.ph` if they have no remaining ratified caller;
+3. remove `MapView`, `WhereView`, `SkipView`, and `TakeView` from `core.telos` if they have no remaining ratified caller;
 4. migrate/delete U-SEQ tests that assert direct laziness;
 5. do not pre-design E's replacement classes in D.
 
@@ -417,7 +417,7 @@ Spec E will introduce the explicit iterator/pipeline receiver and may reuse impl
 
 After B.2, Map already has lightweight:
 
-```phalcom
+```telos
 map.keys
 map.values
 map.entries
@@ -429,7 +429,7 @@ Map should inherit the ordinary `Iterable#each(_)`, whose encountered value foll
 
 Users wanting key/value pairs traverse:
 
-```phalcom
+```telos
 map.entries.each |entry| { ... }
 ```
 
@@ -456,7 +456,7 @@ Every D.1 callback runs as ordinary language code.
 - no callback is retried;
 - no callback is invoked after a short-circuit result is known.
 
-Do not hold native heap borrows across callback execution. The intended implementation is `.ph`, so that hazard should not arise unless an implementer attempts an unnecessary native optimization.
+Do not hold native heap borrows across callback execution. The intended implementation is `.telos`, so that hazard should not arise unless an implementer attempts an unnecessary native optimization.
 
 Fiber-yield limitations of the current callable/native-frame machinery are pre-existing runtime work and are not solved by D.1.
 
@@ -566,8 +566,8 @@ TakeView
 
 Inspect:
 
-- `phalcom-core/core/core.ph`;
-- `phalcom-core/tests/lang/**`;
+- `telos-core/core/core.telos`;
+- `telos-core/tests/lang/**`;
 - `examples/**`;
 - `benchmarks/**`;
 - docs/examples that are executed by verification tooling.
@@ -581,17 +581,17 @@ Do not mechanically replace `.map(...).toList` without checking intent: after D.
 Likely:
 
 ```text
-phalcom-core/core/core.ph
-phalcom-core/tests/lang/**
+telos-core/core/core.telos
+telos-core/tests/lang/**
 examples/**               # migration as required
 benchmarks/**             # migration as required
-phalcom-core/tests/lang/MANIFEST.md or equivalent
+telos-core/tests/lang/MANIFEST.md or equivalent
 relevant current-spec/forge docs whose statements are superseded
 ```
 
 No `primitive/*.rs`, heap representation, bytecode, parser, or compiler changes are required by D.1 itself.
 
-If implementation HEAD has moved generic iteration behavior out of `core.ph`, follow the current architecture rather than forcing this old path.
+If implementation HEAD has moved generic iteration behavior out of `core.telos`, follow the current architecture rather than forcing this old path.
 
 ## 25. Primitive-floor accounting
 
@@ -603,7 +603,7 @@ Expected native primitive binding delta:
 
 All behavior is expressible through the existing iteration/call/List construction substrate.
 
-Do not native-optimize transform loops in this phase merely for speed. Native user-callback loops would enlarge re-entrant VM/fiber review surface and violate the repository's established preference to keep block-taking control in `.ph` unless inexpressible.
+Do not native-optimize transform loops in this phase merely for speed. Native user-callback loops would enlarge re-entrant VM/fiber review surface and violate the repository's established preference to keep block-taking control in `.telos` unless inexpressible.
 
 ## 26. Completion gate
 

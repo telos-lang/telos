@@ -11,9 +11,9 @@
 
 ## Contract and implementation
 
-**Reproducers:** [06-duplicate-queue.ph](evidence/probes/06-duplicate-queue.ph) uses manual scheduling plus Future settlement; [11-root-drive-stale.ph](evidence/probes/11-root-drive-stale.ph) uses automatic root drive. Both exit 70 before a healthy later task runs. See their `.stdout`, `.stderr`, and `.exit` siblings.
+**Reproducers:** [06-duplicate-queue.telos](evidence/probes/06-duplicate-queue.telos) uses manual scheduling plus Future settlement; [11-root-drive-stale.telos](evidence/probes/11-root-drive-stale.telos) uses automatic root drive. Both exit 70 before a healthy later task runs. See their `.stdout`, `.stderr`, and `.exit` siblings.
 
-```phalcom
+```telos
 const f = Fiber.new || { System.print("once"); 1 }
 System.schedule(f)
 System.schedule(f)
@@ -25,7 +25,7 @@ System.runScheduled()
 
 **Expected:** duplicate/stale wake requests must not abort unrelated scheduled work or resume a different suspension than they originally authorized. A clear rejection or stale-entry policy is needed.
 
-**Paths:** [enqueue 51–63](../../../phalcom-core/src/primitive/system.rs#L51), [dequeue 74–79](../../../phalcom-core/src/primitive/system.rs#L74), [manual pump 55–63](../../../phalcom-core/core/universe/src/concurrency/fiber.ph#L55), [automatic pump 700–703](../../../phalcom-core/src/vm/dispatch.rs#L700). None owns a queued-state reservation. `try` captures failure *inside a validly resumed Fiber*; it does not capture an error validating its own invocation. Root-await has the same dequeue/try sequence.
+**Paths:** [enqueue 51–63](../../../telos-core/src/primitive/system.rs#L51), [dequeue 74–79](../../../telos-core/src/primitive/system.rs#L74), [manual pump 55–63](../../../telos-core/core/universe/src/concurrency/fiber.telos#L55), [automatic pump 700–703](../../../telos-core/src/vm/dispatch.rs#L700). None owns a queued-state reservation. `try` captures failure *inside a validly resumed Fiber*; it does not capture an error validating its own invocation. Root-await has the same dequeue/try sequence.
 
 **Scope:** queue validation and wake-ownership policy; terminal filtering alone misses duplicates that encounter another Suspended state.
 

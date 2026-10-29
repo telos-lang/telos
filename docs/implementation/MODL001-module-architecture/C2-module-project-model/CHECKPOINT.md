@@ -162,7 +162,7 @@ Integrated native-floor bootstrap availability closure and related
 compiler/VM repairs were merged by PR #21 into `feat/consolidation-universe`
 at `57c7cb66`. The integrated source head `b1ee59f4` passed focused CI
 (https://github.com/aureat/phalcom-lang/actions/runs/38613486708):
-`phalcom-core` check; graph 5/5; linker 25/25; semantic phase evidence
+`telos-core` check; graph 5/5; linker 25/25; semantic phase evidence
 12/12; canonical bootstrap order 3/3; pattern scratch 3/3; negative
 post-bootstrap source-value proof 1/1; native-floor inventory 1/1; executable
 canonical Universe bootstrap plus user finalized linked read 1/1; and
@@ -191,7 +191,7 @@ linkage; the positive protocol/default-to-adapter fixture compiles and runs
 with result 23; the paired runtime cycle remains rejected; and two missing
 mapping tests fail closed without appending reads. The ordinary-user fixture
 was enabled by adding the missing `export List` to the active production
-Universe source at `phalcom-core/core/universe/src/collections/list.ph`.
+Universe source at `telos-core/core/universe/src/collections/list.telos`.
 
 Current focused results: core `mat_01_export_slots_populated` 1/1; positive
 protocol/default-to-adapter execution 1/1; paired runtime-cycle rejection
@@ -211,7 +211,7 @@ acceptance must not be reported as full P4 or workspace completion.
 On `ce8c6777`, the full semantic integration binary excluding only the
 separately-run stack regression completed with 2,123 passed, 94 failed, 23
 ignored, and 1 filtered out (946.52 seconds). The same 94 failures in
-`phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` reproduced. The excluded
+`telos-semantic/tests/semantic/COVERAGE_LEDGER.md` reproduced. The excluded
 `ordinary_float_horner_expression_is_stack_safe_without_realization` test was
 run by its fully qualified name and aborted when analysis overflowed its
 explicit 2 MiB thread stack. The `TypedExpression` size assertion also
@@ -344,7 +344,7 @@ semantic failure inventory and workspace test acceptance have not been recertifi
 
 Broader gate disposition: the workspace/all-target build passed. Clippy with
 `--workspace --all-targets -- -D warnings` is blocked by a baseline
-`clippy::useless_conversion` at `phalcom-semantic/src/generic_evidence.rs:901`.
+`clippy::useless_conversion` at `telos-semantic/src/generic_evidence.rs:901`.
 That file and the four formatting-blocked ADT test files are byte-for-byte
 unchanged from `324ee315`. No lint allowance or unrelated formatting repair was
 added. Full workspace tests and the post-correction semantic baseline recount

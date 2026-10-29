@@ -13,7 +13,7 @@ Task 19 changed documentation only. It does not commit or push anything.
 | Task | Evidence | Status |
 |---|---|---|
 | 0 | HEAD, dirty overlap, and the three serial baseline focused checks were recorded before implementation. Shared checkout intentionally retained. | Complete; baseline evidence only |
-| 1 | Explicit `TypeFormationOutcome` conversion and exhaustive consumers. `RUSTFLAGS='' cargo test -p phalcom-semantic type_annotations` passed in later gates. | Implemented; focused-tested |
+| 1 | Explicit `TypeFormationOutcome` conversion and exhaustive consumers. `RUSTFLAGS='' cargo test -p telos-semantic type_annotations` passed in later gates. | Implemented; focused-tested |
 | 2 | `KindResolution` propagates invalid syntax without `KindId::TYPE` recovery; recovered-invalid-kind regression covered by type-annotation tests. | Implemented; focused-tested |
 | 3 | `TypeLevelBinding` carries type forms versus record rows; row binders avoid `parameter_form`; ordinary row use is rejected. | Implemented; generic/type-annotation evidence |
 | 4 | Source type lambdas lower to scoped bound terms with capture-safe nesting/beta behavior; no whole-body `Free` shortcut remains. | Implemented; focused evidence |
@@ -38,19 +38,19 @@ Task 19 changed documentation only. It does not commit or push anything.
 Commands were run with `RUSTFLAGS=''` for Cargo because repository flag injection can select incompatible compiler flags.
 
 ```text
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-modules
 RUSTFLAGS='' cargo check --workspace
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic alias
-RUSTFLAGS='' cargo test -p phalcom-semantic type_form
-RUSTFLAGS='' cargo test -p phalcom-semantic type_annotations
-RUSTFLAGS='' cargo test -p phalcom-semantic workspace
-RUSTFLAGS='' cargo test -p phalcom-semantic incremental
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic contradictory_branch_does_not_publish_bindings_or_diagnostics
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic builtin_type_test_dispatch_does_not_require_source_signature_product
-RUSTFLAGS='' cargo test -p phalcom-semantic --lib checker::loop_analysis
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::corpus::compile_errors
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic alias
+RUSTFLAGS='' cargo test -p telos-semantic type_form
+RUSTFLAGS='' cargo test -p telos-semantic type_annotations
+RUSTFLAGS='' cargo test -p telos-semantic workspace
+RUSTFLAGS='' cargo test -p telos-semantic incremental
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic contradictory_branch_does_not_publish_bindings_or_diagnostics
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic builtin_type_test_dispatch_does_not_require_source_signature_product
+RUSTFLAGS='' cargo test -p telos-semantic --lib checker::loop_analysis
+RUSTFLAGS='' cargo test -p telos-core --test core language::corpus::compile_errors
 ```
 
 The scoped `rustfmt --edition 2024 --check` and `git diff --check` runs for touched SC-1 Rust/fixture files passed. Graphify was updated after the implementation changes and will be updated again after this ledger is added.
@@ -62,8 +62,8 @@ These failures are reproducible from the current shared checkout. They are recor
 | Gate | Reproduction and result | Classification |
 |---|---|---|
 | Full formatting | `cargo fmt --all -- --check` → failure with broad pre-existing formatting drift across core/AST/semantic files. | Outside Task 19; cannot safely rewrite unrelated dirty files. Scoped SC-1 formatting passes. |
-| Semantic package | `RUSTFLAGS='' cargo test -p phalcom-semantic` → 856 passed, 2 failed, 100 ignored after the residual fixes. The fail-fast, record-row, checker-smoke, and both SC-1 `for`-loop publication tests now pass; remaining failures are `semantic::foundations::expression_engine::test_keyword_argument_mismatch_detected` and `semantic::support::regressions::union_expectation_rejects_wrong_structural_members`. | Broad baseline/parallel semantic residuals; fail-fast, record-row, checker-smoke, and SC-1 flow publication failures are resolved. |
-| Publishability filter | `RUSTFLAGS='' cargo test -p phalcom-semantic publish` → 52 passed, 0 failed after classifying synthetic `Object.is`/`Object.is!` as bootstrap callables. A regression in `incremental::checker_dependencies` proves these built-in dispatch reads do not require source signature products. | Fixed in this residual unit; ordinary source callable dependencies remain query-owned. |
+| Semantic package | `RUSTFLAGS='' cargo test -p telos-semantic` → 856 passed, 2 failed, 100 ignored after the residual fixes. The fail-fast, record-row, checker-smoke, and both SC-1 `for`-loop publication tests now pass; remaining failures are `semantic::foundations::expression_engine::test_keyword_argument_mismatch_detected` and `semantic::support::regressions::union_expectation_rejects_wrong_structural_members`. | Broad baseline/parallel semantic residuals; fail-fast, record-row, checker-smoke, and SC-1 flow publication failures are resolved. |
+| Publishability filter | `RUSTFLAGS='' cargo test -p telos-semantic publish` → 52 passed, 0 failed after classifying synthetic `Object.is`/`Object.is!` as bootstrap callables. A regression in `incremental::checker_dependencies` proves these built-in dispatch reads do not require source signature products. | Fixed in this residual unit; ordinary source callable dependencies remain query-owned. |
 | Workspace tests | `RUSTFLAGS='' cargo test --workspace` → 365 passed, 34 failed, 33 ignored. Failures include core range/ADT, language corpus arithmetic/bindings/classes/collections/control-flow/functions/indexing/iteration/runtime/streams, missing golden examples, module-linking duplicate selector, standalone project reflection, and universe/core-new fixtures. | Broad pre-existing or parallel core/module/fixture failures; not introduced by Task 19. The focused sealed-superclass compile-error fixture was repaired and passed. |
 | Workspace clippy | `RUSTFLAGS='' cargo clippy --workspace --all-targets --all-features -- -D warnings` → SC-owned type-complexity/borrow issues were fixed; remaining lints are in unrelated semantic ADT tests and core match/module/VM files (`variants.rs`, `constructors.rs`, `exhaustiveness.rs`, `match_expr.rs`, `builtin_materialize.rs`, `semantic_lowering.rs`, `vm/adt.rs`). | Outside SC-1 Task 19; exact remaining locations preserved for follow-up. |
 | Workspace type metadata | Included in workspace failure: `type_metadata_invariants::reified_nominal_types_preserve_canonical_identity` fails `resolved_int.is_some()`. | Baseline/parallel identity setup failure; no Task 19 code path. |
@@ -72,7 +72,7 @@ These failures are reproducible from the current shared checkout. They are recor
 
 ### Residual debugging record
 
-- `checker::context::tests::fail_fast_policy_panics_only_after_recording_incident`: initial unit-test reproduction failed because the default Cranelift test binary could not catch this panic. The assertion was moved to the existing integration regression module: the parent verifies incident state before/after contained recording, then runs an ignored child process that exercises `FailFast` and checks the recorded incident in the panic payload. `RUSTFLAGS='' cargo test -p phalcom-semantic fail_fast_policy_panics_only_after_recording_incident -- --nocapture` now passes (one parent pass, one intentionally ignored child). Production behavior is unchanged.
+- `checker::context::tests::fail_fast_policy_panics_only_after_recording_incident`: initial unit-test reproduction failed because the default Cranelift test binary could not catch this panic. The assertion was moved to the existing integration regression module: the parent verifies incident state before/after contained recording, then runs an ignored child process that exercises `FailFast` and checks the recorded incident in the panic payload. `RUSTFLAGS='' cargo test -p telos-semantic fail_fast_policy_panics_only_after_recording_incident -- --nocapture` now passes (one parent pass, one intentionally ignored child). Production behavior is unchanged.
 - The two flow failures shared one semantic cause: synthetic `Object.is`/`Object.is!` dispatch was recorded as a source-owned callable-signature dependency even though its bootstrap surface has no source signature product. `is_builtin_type_test_callable` now excludes only those exact built-in selectors from query-product dependency recording; ordinary source callable dependencies remain unchanged. Both original flow tests and `builtin_type_test_dispatch_does_not_require_source_signature_product` pass.
 - `semantic::capabilities::flow_loops::break_and_continue_preserve_loop_exit_and_backedge_facts` and `loop_fixpoint_preserves_mutated_integer_and_abrupt_edges`: `for` dispatch inspected canonical `Iterable`, but body publication captured `DeclarationSurface(collections.iterable::Iterable)` even though it is immutable bootstrap input and has no revision-current source product. Canonical Universe declarations are now excluded from declaration-surface/callable-signature dependency capture while declaration-shell dependencies remain tracked. Both original loop tests and `for_loop_callable_body_publishes_with_bootstrap_iteration_protocol` pass; full package reached 856 passed, 2 failed.
 
@@ -81,13 +81,13 @@ These failures are reproducible from the current shared checkout. They are recor
 The following searches were run against the final implementation tree:
 
 ```text
-rg "KindSyntax::Invalid" phalcom-semantic/src/types/annotation.rs
-rg "tail: _" phalcom-semantic/src/types/annotation.rs
-rg "ScopedTypeData::Free\(body" phalcom-semantic/src/types
-rg "unwrap_or_else.*nominal" phalcom-semantic/src
-rg "resolve_type_parameter" phalcom-semantic/src
-rg "UnannotatedDeclaration" phalcom-semantic/src/types
-rg "Statement::TypeAlias" phalcom-modules phalcom-semantic
+rg "KindSyntax::Invalid" telos-semantic/src/types/annotation.rs
+rg "tail: _" telos-semantic/src/types/annotation.rs
+rg "ScopedTypeData::Free\(body" telos-semantic/src/types
+rg "unwrap_or_else.*nominal" telos-semantic/src
+rg "resolve_type_parameter" telos-semantic/src
+rg "UnannotatedDeclaration" telos-semantic/src/types
+rg "Statement::TypeAlias" telos-modules telos-semantic
 ```
 
 Results: invalid kind syntax has explicit invalid outcomes; no ignored tail, whole-body-free lambda, resolved-declaration nominal fabrication, or stale TypeId-only binding path remains. Remaining `resolve_type_parameter` and `UnannotatedDeclaration` references are legitimate compatibility/absence paths, not type-formation failure recovery. Type aliases occur in module interface/session/index paths. `Expr::TypeForm` calls dedicated type-form lowering and explicitly handles every outcome. `RecordRow` binders remain separate from `TypeData::Parameter`.
@@ -109,7 +109,7 @@ Each group needs its own focused tests and `git diff --check`. No unrelated `.co
 SC-1 must not be marked release-complete until all of these are resolved or explicitly waived by the owner:
 
 - full `cargo fmt --all -- --check` on a suitably separated tree;
-- full `RUSTFLAGS='' cargo test -p phalcom-semantic`;
+- full `RUSTFLAGS='' cargo test -p telos-semantic`;
 - full `RUSTFLAGS='' cargo test --workspace`;
 - CI-equivalent clippy with no unrelated lint residuals;
 - final publishability walk over all declaration, alias, callable, and generic products;

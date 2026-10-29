@@ -2,8 +2,8 @@
 
 ## Why library semantics belong here
 
-As Phalcom's standard library grows, semantic tooling will need trustworthy signatures/effects
-for operations whose implementation may be Phalcom, Rust, or mixed.
+As Telos's standard library grows, semantic tooling will need trustworthy signatures/effects
+for operations whose implementation may be Telos, Rust, or mixed.
 
 Do not solve this with scattered name checks such as:
 
@@ -15,7 +15,7 @@ Prefer source-backed declarations and centralized trusted native metadata.
 
 ## Core source
 
-Bundled `core.ph` is valuable semantic input because:
+Bundled `core.telos` is valuable semantic input because:
 
 - selectors/classes are visible exactly as users see them;
 - source ranges/docs can drive LSP;
@@ -122,17 +122,17 @@ Scheduler/fiber primitives should publish effect metadata:
 - callback execution context;
 - fiber-local state.
 
-This enables lints/proofs such as "blocking native operation on scheduler thread" if Phalcom
+This enables lints/proofs such as "blocking native operation on scheduler thread" if Telos
 chooses to provide them.
 
 ## FFI packages
 
-Mixed Rust/Phalcom package semantics need a trusted boundary.
+Mixed Rust/Telos package semantics need a trusted boundary.
 
 Metadata should eventually cover:
 
-- Phalcom-visible signature/type descriptors;
-- ownership/retention of Phalcom objects;
+- Telos-visible signature/type descriptors;
+- ownership/retention of Telos objects;
 - callback behavior;
 - error translation;
 - panic containment;
@@ -140,7 +140,7 @@ Metadata should eventually cover:
 - thread/fiber affinity;
 - unsafe/native trust level.
 
-Rust `Send`/`Sync` does not automatically become a Phalcom user-visible concept unless the
+Rust `Send`/`Sync` does not automatically become a Telos user-visible concept unless the
 language exposes it. Translate intentionally.
 
 ## Validation

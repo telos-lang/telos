@@ -3,7 +3,7 @@
 ## 1. Identity
 
 - Program/checkpoint/plan/task: ARTF001 / ARTF001.C1 / ARTF001.C1.P2.R4 / T3, stage E
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`
 - Branch and starting revision: `feat/artifact-universe-consolidation` at `3a72820e9`
 - Artifact: `/tmp/artf001-universe.telosc` (20,667,377 bytes)
 
@@ -41,13 +41,13 @@ with exact accounting:
 | Semantic import | 317,818,249 | 439,991,050 | +122,172,801 |
 
 The semantic import returns successfully, then fails the independent allocation
-assertion at `phalcom-core/tests/artifact_allocation.rs:166`. Later query and
+assertion at `telos-core/tests/artifact_allocation.rs:166`. Later query and
 publication stages, N/N-1, rollback, and retry were not reached.
 
 ## 6. Minimal reproduction
 
 ```sh
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
 ```
 
 Expected: semantic import observed bytes equal its ledger. Observed: 439,991,050
@@ -65,15 +65,15 @@ artifact-allocation test decodes V4 DTO before measuring stage E
   -> TypeStore, structural contracts, and static-value import
 ```
 
-- `phalcom-compiler-artifact/src/semantic/world.rs`: V4 validation calls
+- `telos-compiler-artifact/src/semantic/world.rs`: V4 validation calls
   `to_v3_for_validation`; that method collects new vectors, clones the other
   world families, and calls `CallableAnalysisRecordV2::to_v1`, which deep-clones
   each callable analysis record's owned collections.
-- `phalcom-semantic/src/artifact/import.rs`: semantic import invokes V4
+- `telos-semantic/src/artifact/import.rs`: semantic import invokes V4
   validation before reconstruction. `require_semantic_import_allocation_accounting`
   currently returns `Ok(())`, despite the surrounding comment saying unaccounted
   imports should be rejected.
-- `phalcom-core/tests/artifact_allocation.rs`: stage E independently measures
+- `telos-core/tests/artifact_allocation.rs`: stage E independently measures
   allocator requests around the semantic importer.
 
 ## 8. Scoped implementation state

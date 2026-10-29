@@ -1,11 +1,11 @@
-# Phalcom Collections — Spec F: Argument Packs, Expansion, and Rest Capture
+# Telos Collections — Spec F: Argument Packs, Expansion, and Rest Capture
 
 Status: historical roadmap bundle. F.1/F.2 active work is governed by their
 amended specifications and the pre-F.3 completion gate; this document's F.3
 rest-capture section remains future work. Do not read its legacy List-rest
 baseline or F.3 outcomes as current runtime behavior.
 
-Repository baseline re-checked for this plan: `aureat/phalcom-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths and old unit names below are anchors, not frozen line numbers.
+Repository baseline re-checked for this plan: `aureat/telos-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths and old unit names below are anchors, not frozen line numbers.
 
 ## Dependencies
 
@@ -131,11 +131,11 @@ Full user-definable expansion-capability protocols are deferred.
 
 `**` preserves source association order.
 
-This is not cosmetic because Phalcom selector identity includes the **ordered labeled argument sequence**.
+This is not cosmetic because Telos selector identity includes the **ordered labeled argument sequence**.
 
 For:
 
-```phalcom
+```telos
 target(**m)
 ```
 
@@ -176,7 +176,7 @@ and the ratified source-phase constraints.
 
 Carry multiple labeled trailing closures:
 
-```phalcom
+```telos
 request.send(url, timeout: 10)
     onError: { ... }
     onSuccess: { ... }
@@ -273,7 +273,7 @@ Do **not** route all calls through argument-pack allocation.
 
 These remain exactly the current compiler/VM path:
 
-```phalcom
+```telos
 obj.foo()
 obj.foo(a)
 obj.foo(a, b)
@@ -289,7 +289,7 @@ This protects the existing inline-cache and superinstruction hot path.
 
 ## Dynamic-pack examples
 
-```phalcom
+```telos
 const args = (1, 2)
 const opts = #{timeout: 10}
 
@@ -306,7 +306,7 @@ selector    = target(_,_,timeout)
 
 This:
 
-```phalcom
+```telos
 const first = (1, x: 2)
 const second = (3, y: 4)
 
@@ -328,7 +328,7 @@ The labels contributed by `***first` do not prevent the later source positional 
 
 All contributions share one duplicate check:
 
-```phalcom
+```telos
 target(x: 1, x: 2)
 target(**first, **second)
 target(***pack, x: 2)
@@ -345,7 +345,7 @@ Duplicate identity is Symbol identity after canonical interning, not source spel
 
 ## Computed labels
 
-```phalcom
+```telos
 target([labelExpr]: valueExpr)
 ```
 
@@ -369,7 +369,7 @@ Positional iterable expansion is an eager exhaustor because selector arity canno
 
 Therefore:
 
-```phalcom
+```telos
 target(*(0..))
 ```
 
@@ -377,13 +377,13 @@ is a compile error through E.3.
 
 This is legal:
 
-```phalcom
+```telos
 target(*((0..).iter.take(3)))
 ```
 
 Unknown boundedness remains legal:
 
-```phalcom
+```telos
 target(*someIterator)
 ```
 

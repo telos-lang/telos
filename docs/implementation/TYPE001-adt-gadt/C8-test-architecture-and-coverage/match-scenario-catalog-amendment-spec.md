@@ -1,20 +1,20 @@
 # TYPE001.C8 — Match scenario catalog review amendment
 ## Part 05.1 Code-Review Regression, Correctness, Diagnostic, Performance, and Tooling Coverage
 
-**Purpose:** Amend `phalcom-adt-comprehensive-testing-scenario-catalog.md` with targeted scenarios derived from the Part 05.1 code review. These scenarios exist specifically to prevent the reviewed defects from surviving, recurring, or being hidden by broader conformance tests.
+**Purpose:** Amend `telos-adt-comprehensive-testing-scenario-catalog.md` with targeted scenarios derived from the Part 05.1 code review. These scenarios exist specifically to prevent the reviewed defects from surviving, recurring, or being hidden by broader conformance tests.
 
 **Companion documents:**
-- `phalcom-adt-comprehensive-testing-implementation-plan.md`
-- `phalcom-adt-comprehensive-testing-scenario-catalog.md`
+- `telos-adt-comprehensive-testing-implementation-plan.md`
+- `telos-adt-comprehensive-testing-scenario-catalog.md`
 
 **Review areas covered:**
-- `phalcom-semantic/src/checker/pattern.rs`
-- `phalcom-semantic/src/checker/pattern_space.rs`
-- `phalcom-semantic/src/checker/gadt_proof.rs`
-- `phalcom-semantic/src/checker/exhaustiveness.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-ast/src/selector.rs`
-- `phalcom-lsp/src/inlay_hints.rs`
+- `telos-semantic/src/checker/pattern.rs`
+- `telos-semantic/src/checker/pattern_space.rs`
+- `telos-semantic/src/checker/gadt_proof.rs`
+- `telos-semantic/src/checker/exhaustiveness.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-ast/src/selector.rs`
+- `telos-lsp/src/inlay_hints.rs`
 
 **Status vocabulary:**
 - `RED-REVIEW`: expected to expose the reviewed bug until the implementation is fixed.
@@ -65,7 +65,7 @@ The execution agent must follow these rules:
 **Extends:** `MATCH-BIND-06`, `MATCH-DIAG-10`.
 
 **Fixture:**
-```phalcom
+```telos
 enum Either {
     @variant Left(_ value: Int) -> Either
     @variant Right(_ value: String) -> Either
@@ -105,7 +105,7 @@ class Test {
 **Extends:** `MATCH-BIND-05`.
 
 **Fixture:**
-```phalcom
+```telos
 match value {
     Either::Left(x) | Either::Right(x) => x
 }
@@ -126,7 +126,7 @@ match value {
 **State:** `ADD-REGRESSION`
 
 **Fixture:**
-```phalcom
+```telos
 enum Choice {
     @variant A(_ left: Int, right: String) -> Choice
     @variant B(_ left: Int, right: String) -> Choice
@@ -391,7 +391,7 @@ Then remove Bool arm:
 **State:** `ADD-REGRESSION`
 
 Example shape:
-```phalcom
+```telos
 enum PairExpr<A, B> {
     @variant Left(_ value: Int) -> PairExpr<Int, B>
     @variant Right(_ value: String) -> PairExpr<A, String>
@@ -470,7 +470,7 @@ Do not make source-text `rg` the only protection, but an architecture search can
 
 # 7. M1 Amendment — UTF-8-Safe LSP Inlay Hint Slicing
 
-These tests belong to `phalcom-lsp`, not the semantic ADT subtree, but the review finding must be captured in the testing program.
+These tests belong to `telos-lsp`, not the semantic ADT subtree, but the review finding must be captured in the testing program.
 
 ## REVIEW-M1-01 — Valid UTF-8 boundary works
 **State:** `ADD-REGRESSION`.
@@ -603,7 +603,7 @@ Assert kind comes from pattern/declaration semantics rather than a universal har
 ---
 
 ## REVIEW-M3-04 — Non-method callable variant kind
-**State:** `GATED` unless Phalcom currently supports declaring a variant whose callable selector kind is Subscript/operator/other non-method kind.
+**State:** `GATED` unless Telos currently supports declaring a variant whose callable selector kind is Subscript/operator/other non-method kind.
 
 When supported:
 - declare such a variant;
@@ -638,7 +638,7 @@ Use the repository's diagnostic presenter; do not assert semantic layer must its
 ## REVIEW-M4-02 — Missing payload variant renders wildcard payload
 **State:** `ADD-REGRESSION`.
 
-Missing `Option::Some(_)` should render recognizable Phalcom pattern syntax.
+Missing `Option::Some(_)` should render recognizable Telos pattern syntax.
 
 Assert structured witness retains exact `VariantId`; presentation maps it to source-level owner/base/shape.
 
@@ -648,7 +648,7 @@ Assert structured witness retains exact `VariantId`; presentation maps it to sou
 **State:** `ADD-REGRESSION`.
 
 For:
-```phalcom
+```telos
 @variant Error(_ code: Int, reason message: String)
 ```
 
@@ -706,7 +706,7 @@ A witness with only one field is structurally invalid.
 **State:** `ADD-REGRESSION`.
 
 Example enum:
-```phalcom
+```telos
 enum Pair {
     @variant Both(_ left: Bool, right: Bool) -> Pair
 }
@@ -766,7 +766,7 @@ The review notes uncertainty over whether manual removal is redundant or compens
 **State:** `STRENGTHEN`
 **Extends:** `MATCH-FLOW-09`.
 
-```phalcom
+```telos
 match value {
     Some(x) => x
     None => 0
@@ -808,7 +808,7 @@ This catches partial cleanup where symbol disappears but fact arena still contai
 ## REVIEW-M6-04 — Outer same-name binding is restored, not deleted
 **State:** `ADD-REGRESSION`.
 
-```phalcom
+```telos
 const x = "outer"
 
 match value {
@@ -950,7 +950,7 @@ Dog*
 
 # 15. Coverage-Ledger Amendments
 
-Add these review-derived rows or notes to `phalcom-semantic/tests/semantic/adts/COVERAGE.md`.
+Add these review-derived rows or notes to `telos-semantic/tests/semantic/adts/COVERAGE.md`.
 
 Recommended IDs:
 
@@ -988,7 +988,7 @@ Do not mark the broad law `READY` if its review regression remains red.
 
 # 16. Suggested Test Placement
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 ```text
 tests/semantic/adts/matching/
@@ -1024,7 +1024,7 @@ tests/semantic/adts/matching/
         REVIEW-X-03 semantic half
 ```
 
-## `phalcom-ast`
+## `telos-ast`
 
 ```text
 tests/match_syntax.rs
@@ -1034,7 +1034,7 @@ src/selector.rs unit tests or dedicated tests/selector_patterns.rs
     REVIEW-M3-01..03
 ```
 
-## `phalcom-lsp`
+## `telos-lsp`
 
 Place under the existing inlay-hint unit/integration module:
 
@@ -1042,7 +1042,7 @@ Place under the existing inlay-hint unit/integration module:
 REVIEW-M1-01..05
 ```
 
-## `phalcom-core` after two-binary consolidation
+## `telos-core` after two-binary consolidation
 
 ```text
 tests/language/compiler/lowering.rs

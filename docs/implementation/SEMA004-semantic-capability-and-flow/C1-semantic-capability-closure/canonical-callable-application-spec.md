@@ -3,7 +3,7 @@
 
 > **Status:** Technical implementation specification  
 > **Intended repository path:** `docs/impl/semantic/semantic-correctness/technical/02-canonical-callable-application-and-operation-semantics-implementation-spec.md`  
-> **Repository:** `aureat/phalcom-lang`  
+> **Repository:** `aureat/telos-lang`  
 > **Verified baseline:** `main` at `6ced2afd83ee89d2a09f45b8ba3821482abf3752` (`docs(spec): consolidate semantic analyzer specification`, 2026-08-26)  
 > **Program position:** Semantic Correctness Technical Specification 02 of 10  
 > **Preceded by:** Technical Specification 01 — Formal Knowledge, Required-Premise Composition, and Expression-Result Integrity  
@@ -14,7 +14,7 @@
 
 # 1. Purpose
 
-This specification establishes one canonical semantic application model for every Phalcom expression whose meaning is based on selecting and applying a callable contract.
+This specification establishes one canonical semantic application model for every Telos expression whose meaning is based on selecting and applying a callable contract.
 
 The current checker already has a comparatively rich ordinary method-call path:
 
@@ -79,7 +79,7 @@ The objective is not to add call features.
 
 The objective is:
 
-> Once Phalcom claims that an expression applies a callable contract, every syntax form must use the same semantic application law.
+> Once Telos claims that an expression applies a callable contract, every syntax form must use the same semantic application law.
 
 ---
 
@@ -121,7 +121,7 @@ The critical law is:
 
 Therefore:
 
-```phalcom
+```telos
 receiver.method(value)
 receiver + value
 receiver[index]
@@ -132,12 +132,12 @@ may construct different selectors, but once a callable signature is selected the
 
 Likewise:
 
-```phalcom
+```telos
 receiver.property = value
 receiver[index] = value
 ```
 
-use that same engine for the underlying setter/indexer call, then apply Phalcom's independent assignment-value rule:
+use that same engine for the underlying setter/indexer call, then apply Telos's independent assignment-value rule:
 
 ```text
 assignment expression result = Unit
@@ -272,7 +272,7 @@ This specification does not change VM/compiler runtime call semantics.
 File:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Current:
@@ -346,7 +346,7 @@ It never applies the selected parameter contract to the RHS.
 
 Canonical regression:
 
-```phalcom
+```telos
 1 + "hello"
 ```
 
@@ -457,14 +457,14 @@ A local binding that wins lexical resolution but is not `TypeData::Callable` can
 
 Thus:
 
-```phalcom
+```telos
 let x = 1
 x()
 ```
 
 can behave semantically like:
 
-```phalcom
+```telos
 x
 ```
 
@@ -562,7 +562,7 @@ callable result identity
 Primary implementation ownership remains:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
 ```
 
 Do not create parallel `operator_call`, `index_call`, or `setter_call` engines.
@@ -960,7 +960,7 @@ Do not convert relation outcome to boolean.
 
 Canonical example:
 
-```phalcom
+```telos
 1 + "x"
 ```
 
@@ -1479,7 +1479,7 @@ If lexical resolution finds a known non-callable value:
 
 Thus:
 
-```phalcom
+```telos
 let value = 1
 value()
 ```
@@ -1512,7 +1512,7 @@ Do not force type-form application through callable application unless the canon
 
 Constructor expressions such as:
 
-```phalcom
+```telos
 CellNum.new()
 ```
 
@@ -1551,7 +1551,7 @@ left then right
 
 Required:
 
-```phalcom
+```telos
 1 + "x"
 ```
 
@@ -1741,7 +1741,7 @@ The language independently establishes assignment value as Unit.
 
 Therefore:
 
-```phalcom
+```telos
 object.field = bad
 ```
 
@@ -2007,7 +2007,7 @@ No new production code may consume a type-only call projection.
 After migration:
 
 ```bash
-rg "promote_exact_return|exact_return_origin" phalcom-semantic/src
+rg "promote_exact_return|exact_return_origin" telos-semantic/src
 ```
 
 must show no `expression.rs` usage.
@@ -2262,7 +2262,7 @@ Do not redesign this in Part 02.
 Create:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
+telos-semantic/tests/semantic/foundations/canonical_call_application.rs
 ```
 
 Register:
@@ -2274,7 +2274,7 @@ mod canonical_call_application;
 in:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 Low-level target/argument-plan tests can remain in `checker/call.rs #[cfg(test)]`.
@@ -2447,32 +2447,32 @@ Any retained structural fast path must match canonical application in all observ
 Expected:
 
 ```text
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
     canonical application engine
 
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
     explicit resolved-dispatch target API
 
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
     syntax wrappers migrated
 
-phalcom-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/typed_expr.rs
     one CallCheckResult conversion if useful
 
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/diagnostic.rs
     call-shape / not-callable diagnostics
 
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
     iteration protocol canonical-call seam
 
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/mod.rs
     exports / legacy API cleanup
 ```
 
 Possible minimal change:
 
 ```text
-phalcom-semantic/src/dispatch.rs
+telos-semantic/src/dispatch.rs
 ```
 
 only if existing resolved-target visibility requires adjustment.
@@ -2480,14 +2480,14 @@ only if existing resolved-target visibility requires adjustment.
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
-phalcom-semantic/tests/semantic/foundations/mod.rs
+telos-semantic/tests/semantic/foundations/canonical_call_application.rs
+telos-semantic/tests/semantic/foundations/mod.rs
 ```
 
 Potential fixture enhancement:
 
 ```text
-phalcom-semantic/tests/semantic/support/fixture.rs
+telos-semantic/tests/semantic/support/fixture.rs
 ```
 
 ---
@@ -2609,7 +2609,7 @@ At completion:
 
 ```bash
 rg "promote_exact_return|exact_return_origin" \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 must show no production expression-layer use.
@@ -2667,21 +2667,21 @@ Implementation must pass at least:
 ```bash
 cargo fmt --check
 
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --lib
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::expression_engine
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 Then run repository workspace/CI-equivalent verification before merge.
@@ -2692,7 +2692,7 @@ This document does not claim those commands currently pass. They are acceptance 
 
 # 95. Correctness versus completeness boundary
 
-At the end of this specification Phalcom may still honestly publish:
+At the end of this specification Telos may still honestly publish:
 
 ```text
 Dynamic(DynamicRestPack)
@@ -2804,7 +2804,7 @@ expression value semantics
 
 # 98. Completion definition
 
-Technical Specification 02 is complete when Phalcom has one semantic answer to:
+Technical Specification 02 is complete when Telos has one semantic answer to:
 
 > What does it mean to apply this resolved callable contract to these argument expressions?
 

@@ -24,10 +24,10 @@ Every Install-tier decorator reduces to the same three missing primitives:
 reify a block as an installable method, invoke a reified method against a
 receiver, and install into a class's dictionary. `decorators/README.md` has
 carried this as open D-2 since ratification. Each passes ADR-0019's
-admission test — not for speed but inexpressibility: `.ph` code cannot
+admission test — not for speed but inexpressibility: `.telos` code cannot
 construct a `MethodObject`, cannot enter the dispatch path with an explicit
 method (bypassing lookup), and cannot write a method dictionary; all three
-read or write representation below the `.ph` boundary.
+read or write representation below the `.telos` boundary.
 
 ## Decision
 
@@ -43,7 +43,7 @@ read or write representation below the `.ph` boundary.
 
 The block's parameter list is `(recv, *args-per-selector)`. Inside the
 block, `self` remains **lexical** — whatever the block captured, per
-Phalcom's ordinary closure semantics.
+Telos's ordinary closure semantics.
 
 This corrects on.md's worked examples, which wrote
 `Method.fromBlock { args => … m.invokeOn(self, args) }` and needed `self`
@@ -53,7 +53,7 @@ form needs nothing and is strictly more expressive: in `Memoize.wrap(m)`,
 `self` is the attribute instance (giving `_cache` access for free — exactly
 what the example wants) while `recv` is the receiver:
 
-```phalcom
+```telos
 wrap(m) {
   return Method.fromBlock(m.selector) { recv, args =>
     _cache.at((recv, args)).orElse { Some.new(m.invokeOn(recv, args)) }.unwrap
@@ -102,13 +102,13 @@ API (method enumeration etc.) stays behind its own gate — this is the
 ## Consequences
 
 - Every Install decorator in [`behavioral.md`](../design/decorators/canonical/behavioral.md)
-  becomes pure `core.ph` library code; the hook-dispatch driver
+  becomes pure `core.telos` library code; the hook-dispatch driver
   (instantiate → `wrap` → `defineMethod`) is small compiler work over these
   primitives.
 - A wrapped method is an ordinary dictionary entry — inline-cacheable,
   ADR-0053's claim, now purchasable.
 - Floor grows by 3 under the ratchet; the census is the number of record.
-  The one-way door stands: these can never move back to `.ph`, so the
+  The one-way door stands: these can never move back to `.telos`, so the
   minimal §5 scope is the safety margin.
 
 ## What this precludes

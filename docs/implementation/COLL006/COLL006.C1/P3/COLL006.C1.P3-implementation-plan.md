@@ -25,7 +25,7 @@ P3 is complete at its bounded implementation scope. The walkthrough and handoff 
 
 ## Execution tasks
 
-- [x] T1: exact integer representation and durable metadata prerequisite. Owner: shared `phalcom-type-meta::StaticInt`, re-exported by semantics. Preserve normalization, full-width fingerprints, and metadata/reflection identity.
+- [x] T1: exact integer representation and durable metadata prerequisite. Owner: shared `telos-type-meta::StaticInt`, re-exported by semantics. Preserve normalization, full-width fingerprints, and metadata/reflection identity.
 - [ ] T2: complete and partial generic argument formation; intrinsic static-domain bootstrap. Positive concrete, signed/huge, symbolic, and mixed-hole tests pass. Wrong-kind/arity and wider scoped/static argument paths remain.
 - [ ] T3: source Vector identity, native metadata projection, nonnegative concrete extent formation.
 - [ ] T4: semantic Vector literals and cardinality; exact Tuple/Vector expansions; solved-only publication and family-correct explanations. Positive identity matrix and targeted negative/nonpublication cases pass; bounded symbolic identity copying and family explanations are implemented. Checker-local inference-owner publication is now partially implemented and has focused evidence; static/revision boundaries and wider negative coverage remain.
@@ -36,9 +36,9 @@ P3 is complete at its bounded implementation scope. The walkthrough and handoff 
 
 ## Verification gates
 
-G1: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006` plus exact-static-integer and static-domain inference tests.
+G1: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006` plus exact-static-integer and static-domain inference tests.
 
-G2: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array` and the registered Vector collection module.
+G2: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array` and the registered Vector collection module.
 
 G3: focused metadata/reflection, GC, and incremental tests for changed contracts; `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets`.
 

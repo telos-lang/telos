@@ -6,9 +6,9 @@
 
 A **callable reference** names behavior without performing that behavior.
 
-Phalcom writes a callable reference by prefixing a selector-bearing member form with `&`:
+Telos writes a callable reference by prefixing a selector-bearing member form with `&`:
 
-```phalcom
+```telos
 &object.render(_)
 &object.render(...)
 &object.render...
@@ -35,7 +35,7 @@ This specification defines reference construction. It does not define ordinary m
 
 The ordinary expression:
 
-```phalcom
+```telos
 object.render(value)
 ```
 
@@ -49,7 +49,7 @@ on `object`.
 
 The reference expression:
 
-```phalcom
+```telos
 &object.render(_)
 ```
 
@@ -57,7 +57,7 @@ does not perform `render(_)`. It produces a capability that retains the receiver
 
 Likewise:
 
-```phalcom
+```telos
 object.name
 ```
 
@@ -69,7 +69,7 @@ name
 
 whereas:
 
-```phalcom
+```telos
 &object.name
 ```
 
@@ -77,7 +77,7 @@ references that Getter.
 
 Similarly:
 
-```phalcom
+```telos
 object.name = value
 ```
 
@@ -89,7 +89,7 @@ name=(_)
 
 while:
 
-```phalcom
+```telos
 &object.name=(_)
 ```
 
@@ -97,7 +97,7 @@ references the exact Setter.
 
 The same relationship applies to subscript selectors:
 
-```phalcom
+```telos
 object[key, debug: true]
 &object[_, debug]
 
@@ -113,7 +113,7 @@ A callable reference does not erase the selector distinctions established by [Se
 
 These references are therefore distinct:
 
-```phalcom
+```telos
 &object.value
 &object.value()
 &object.value=(_)
@@ -133,13 +133,13 @@ The `&` operator does not infer a callable kind from arity and does not collapse
 
 Likewise:
 
-```phalcom
+```telos
 &object.value(...)
 ```
 
 is Method-pattern-shaped, while:
 
-```phalcom
+```telos
 &object.value...
 ```
 
@@ -151,7 +151,7 @@ The difference originates in selector semantics and is preserved by reference co
 
 A **bound reference** uses ordinary dot or subscript member syntax on a receiver expression:
 
-```phalcom
+```telos
 &object.render(_)
 &object.render...
 &object.name
@@ -164,13 +164,13 @@ The receiver expression is evaluated when the reference is constructed and the r
 
 For example:
 
-```phalcom
+```telos
 const renderer = &makeRenderer().render(_)
 ```
 
 evaluates:
 
-```phalcom
+```telos
 makeRenderer()
 ```
 
@@ -184,13 +184,13 @@ It does not defer `makeRenderer()` until the Family is later called.
 
 This applies equally when the receiver expression itself contains calls or other ordinary evaluation:
 
-```phalcom
+```telos
 &Router.new().route(_)
 ```
 
 means conceptually:
 
-```phalcom
+```telos
 const receiver = Router.new()
 const reference = &receiver.route(_)
 ```
@@ -208,13 +208,13 @@ A reference expression may contain an arbitrarily rich receiver expression befor
 
 In:
 
-```phalcom
+```telos
 &service.registry.current().route(_, debug)
 ```
 
 the receiver expression is:
 
-```phalcom
+```telos
 service.registry.current()
 ```
 
@@ -224,7 +224,7 @@ and the reference target is the final selector:
 route(_,debug)
 ```
 
-Everything before that final selector component is evaluated according to ordinary Phalcom expression semantics.
+Everything before that final selector component is evaluated according to ordinary Telos expression semantics.
 
 This rule allows references to compose naturally with ordinary member access without requiring parentheses around every receiver expression.
 
@@ -234,7 +234,7 @@ Constructing a bound reference does not send the referenced selector to the rece
 
 For example:
 
-```phalcom
+```telos
 const missing = &object.notDefined(_)
 ```
 
@@ -261,7 +261,7 @@ An **exact reference** names one exact selector.
 
 Examples:
 
-```phalcom
+```telos
 &object.name
 &object.name=(_)
 
@@ -281,7 +281,7 @@ Each selector is interpreted according to canonical selector identity.
 
 For example:
 
-```phalcom
+```telos
 &object.send(_, to)
 ```
 
@@ -295,7 +295,7 @@ It does not match every Method named `send`.
 
 Likewise:
 
-```phalcom
+```telos
 &object[_, debug]=(_)
 ```
 
@@ -320,7 +320,7 @@ A reference may name a selector pattern rather than one exact selector.
 
 Method-pattern examples:
 
-```phalcom
+```telos
 &object.render(...)
 &object.render(_, ...)
 &object.render(..., debug)
@@ -329,7 +329,7 @@ Method-pattern examples:
 
 Whole named-family references:
 
-```phalcom
+```telos
 &object.render...
 &object.value...
 &object.+...
@@ -337,13 +337,13 @@ Whole named-family references:
 
 Named accessor references:
 
-```phalcom
+```telos
 &object.value=
 ```
 
 Subscript-pattern references:
 
-```phalcom
+```telos
 &object[...]
 &object[_, ...]
 &object[..., debug]
@@ -361,7 +361,7 @@ A pattern reference does not enumerate the receiver's current Methods at constru
 
 For example:
 
-```phalcom
+```telos
 const routes = &router.route(...)
 ```
 
@@ -384,7 +384,7 @@ How that predicate is applied later belongs to [Families](families.md).
 
 A trailing `...` after a named base references the complete named selector family for that base:
 
-```phalcom
+```telos
 &object.value...
 ```
 
@@ -400,7 +400,7 @@ It does not include subscript selectors merely because the same receiver also de
 
 Whole-family syntax is different from a Method wildcard:
 
-```phalcom
+```telos
 &object.value...       // complete named base family
 &object.value(...)     // Method selectors only
 ```
@@ -413,7 +413,7 @@ Accessor-pattern syntax references accessor kinds without including Methods.
 
 For a named base:
 
-```phalcom
+```telos
 &object.value=
 ```
 
@@ -435,7 +435,7 @@ value(_)
 
 For the subscript base:
 
-```phalcom
+```telos
 &object[...]=
 ```
 
@@ -456,7 +456,7 @@ Operator Methods use the same `&` mechanism as other named Method selectors.
 
 Examples:
 
-```phalcom
+```telos
 &object.+(_)
 &object.+(from)
 &object.+(...)
@@ -467,13 +467,13 @@ An exact operator reference preserves Method identity.
 
 A binary operator expression such as:
 
-```phalcom
+```telos
 a + b
 ```
 
 may participate in bilateral operator semantics defined by [Dispatch](dispatch.md), but:
 
-```phalcom
+```telos
 &a.+(_)
 ```
 
@@ -483,7 +483,7 @@ is simply an exact reference to Method selector `+(_)`.
 
 A callable reference may use `::` to reference behavior associated with an owner:
 
-```phalcom
+```telos
 &Option::Some(_)
 &Option::Some(...)
 &Option::Some...
@@ -500,7 +500,7 @@ Associated reference syntax does not turn `::` into class-side message dispatch.
 
 For example:
 
-```phalcom
+```telos
 &Fiber.new()
 ```
 
@@ -508,7 +508,7 @@ is a bound reference to ordinary Method `new()` on the class object `Fiber`.
 
 By contrast:
 
-```phalcom
+```telos
 &Owner::member(_)
 ```
 
@@ -522,7 +522,7 @@ not a callable reference and is governed by [Type Members](../type-members.md).
 
 These forms are therefore not interchangeable:
 
-```phalcom
+```telos
 Owner::member
 &Owner::member
 Owner::member(...)
@@ -531,7 +531,7 @@ Owner::member(...)
 
 Bare:
 
-```phalcom
+```telos
 Owner::member
 ```
 
@@ -542,7 +542,7 @@ A callable reference requests the callable capability selected by the written se
 
 A direct invocation:
 
-```phalcom
+```telos
 Owner::member(...)
 ```
 
@@ -550,7 +550,7 @@ requests associated callable selection and invocation.
 
 A whole-family reference:
 
-```phalcom
+```telos
 &Owner::member...
 ```
 
@@ -560,13 +560,13 @@ Failure to resolve one surface must not be silently repaired by substituting ano
 
 In particular, the existence of a payload constructor:
 
-```phalcom
+```telos
 Option::Some(value)
 ```
 
 does not imply that bare:
 
-```phalcom
+```telos
 Option::Some
 ```
 
@@ -574,7 +574,7 @@ is a value.
 
 Likewise, bare associated value lookup does not implicitly produce:
 
-```phalcom
+```telos
 &Option::Some...
 ```
 
@@ -582,7 +582,7 @@ Likewise, bare associated value lookup does not implicitly produce:
 
 Where an associated declaration exposes a callable matching an exact selector, `&` may reference that exact member:
 
-```phalcom
+```telos
 &Option::Some(_)
 &Parser::parse(_, mode)
 ```
@@ -591,7 +591,7 @@ The capability retains the associated callable identity under the owner rather t
 
 For a variant payload constructor:
 
-```phalcom
+```telos
 data Option<T> {
   Some(_ value: T)
 }
@@ -599,7 +599,7 @@ data Option<T> {
 
 the expression:
 
-```phalcom
+```telos
 &Option::Some(_)
 ```
 
@@ -609,7 +609,7 @@ It does not construct a `Some` value until the resulting capability is activated
 
 A whole-family constructor reference remains available:
 
-```phalcom
+```telos
 &Option::Some...
 ```
 
@@ -621,7 +621,7 @@ A declaration may expose a canonical associated singleton value.
 
 For example, a singleton variant may support:
 
-```phalcom
+```telos
 Option::None
 ```
 
@@ -629,7 +629,7 @@ as the canonical singleton value.
 
 The callable reference:
 
-```phalcom
+```telos
 &Option::None
 ```
 
@@ -639,7 +639,7 @@ It references the exact Getter-shaped associated capability whose activation yie
 
 Thus:
 
-```phalcom
+```telos
 const noneValue = Option::None
 const noneCapability = &Option::None
 ```
@@ -652,7 +652,7 @@ The second is a Family capability.
 
 The corresponding Family may later be activated through its Getter API:
 
-```phalcom
+```telos
 noneCapability.get()
 noneCapability.value
 ```
@@ -661,7 +661,7 @@ as specified in [Families](families.md).
 
 The capability is not silently converted into a nullary Method call:
 
-```phalcom
+```telos
 noneCapability()
 ```
 
@@ -673,31 +673,31 @@ A nullary constructor and a singleton associated Getter remain different semanti
 
 If a declaration exposes a nullary constructor:
 
-```phalcom
+```telos
 Variants::Nullary()
 ```
 
 the exact constructor reference is Method-shaped:
 
-```phalcom
+```telos
 &Variants::Nullary()
 ```
 
 or the whole constructor family may be referenced:
 
-```phalcom
+```telos
 &Variants::Nullary...
 ```
 
 This does not by itself imply that:
 
-```phalcom
+```telos
 Variants::Nullary
 ```
 
 is an associated singleton value, nor that:
 
-```phalcom
+```telos
 &Variants::Nullary
 ```
 
@@ -705,7 +705,7 @@ is a valid Getter reference.
 
 Conversely, an associated singleton Getter such as:
 
-```phalcom
+```telos
 &Option::None
 ```
 
@@ -717,7 +717,7 @@ The associated declaration determines which surfaces exist.
 
 An associated reference may begin from a generic declaration or an applied owner where the type system permits associated lookup:
 
-```phalcom
+```telos
 &Option::Some...
 &Option<Int>::Some(_)
 ```
@@ -762,7 +762,7 @@ look up a Method object now
 
 For a bound exact reference:
 
-```phalcom
+```telos
 const render = &object.render(_)
 ```
 
@@ -770,7 +770,7 @@ the resulting value is a Family capability, not a `Method` reflection object and
 
 This distinction matters under behavior replacement:
 
-```phalcom
+```telos
 const render = &object.render(_)
 
 // render(_) implementation changes
@@ -782,7 +782,7 @@ The Family rules determine which implementation is selected on activation. Refer
 
 Likewise, a pattern reference:
 
-```phalcom
+```telos
 &object.render(...)
 ```
 
@@ -794,13 +794,13 @@ A callable reference is invalid when its target does not form a valid reference 
 
 Examples include invalid selector shape:
 
-```phalcom
+```telos
 &object.route(debug, _)
 ```
 
 or invalid setter form:
 
-```phalcom
+```telos
 &object.value=(_, _)
 ```
 
@@ -810,13 +810,13 @@ Reference syntax must not recover from such failures by changing selector kind.
 
 For example:
 
-```phalcom
+```telos
 &object.value
 ```
 
 must not be reinterpreted as:
 
-```phalcom
+```telos
 &object.value()
 ```
 
@@ -824,13 +824,13 @@ when no Getter exists.
 
 Likewise:
 
-```phalcom
+```telos
 &Owner::member
 ```
 
 must not silently become:
 
-```phalcom
+```telos
 &Owner::member...
 ```
 

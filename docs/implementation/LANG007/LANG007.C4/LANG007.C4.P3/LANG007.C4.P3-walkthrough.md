@@ -42,12 +42,12 @@ All tasks (T0–T9) and verification gates (G1–G4) are implemented, verified, 
 - Re-censused fixed-call fast paths; verified `static_calls_and_static_tuple_emit_no_pack_machinery` exists and passes.
 
 ### T1 — Core Semantic Pack Type
-- Implemented `TypeData::Pack` in `phalcom-semantic`:
+- Implemented `TypeData::Pack` in `telos-semantic`:
   - Ordered positional elements and Symbol-labeled elements.
   - Independent remainder states for positional and labeled lanes: `Closed`, `Typed(TypeId)`, and `Unconstrained`.
   - Type relation and subtyping for Pack: covariance over elements, remainder constraint satisfaction, lane isolation.
   - Formation from syntax: `Pack<*: T>`, `Pack<**: T>`, `Pack<***: T>`, `Pack<*: ...>`, `Pack<**: ...>`, `Pack<***: ...>`.
-- Intrinsic aliases in `core/universe/src/collections/pack.ph`:
+- Intrinsic aliases in `core/universe/src/collections/pack.telos`:
   - `PositionalPack<T>`, `LabeledPack<T>`, `CompletePack<T>`.
   - Maintained C3 `TypePack`, `LabeledTypePack`, and `CompleteTypePack` as kinded domains (resolved under `INC-P3-2`).
 
@@ -56,16 +56,16 @@ All tasks (T0–T9) and verification gates (G1–G4) are implemented, verified, 
   - Stored positional values (`Vec<StaticValueId>`) and labeled values (`Vec<(SymbolId, StaticValueId)>`).
   - Hashing, structural equality, and fingerprinting for static Packs.
   - Variadic parameter modes: positional Pack parameter, labeled Pack parameter, complete Pack parameter.
-  - Fingerprint invalidation: `StaticParameter.mode` is explicitly hashed in `static_definition_product_fingerprint` in `phalcom-semantic/src/db/fingerprint.rs`.
+  - Fingerprint invalidation: `StaticParameter.mode` is explicitly hashed in `static_definition_product_fingerprint` in `telos-semantic/src/db/fingerprint.rs`.
 
 ### T3 — Runtime Pack Primitive & Object
 - Immediate representation:
-  - Added `ValueTag::EmptyPack` (tag 12) in `phalcom-core/src/value/repr.rs` for `Pack()`. Zero allocation.
+  - Added `ValueTag::EmptyPack` (tag 12) in `telos-core/src/value/repr.rs` for `Pack()`. Zero allocation.
 - Heap representations:
   - `Object::PackRoot`: immutable root storage for positional values and labeled (Symbol, value) pairs.
   - `Object::PackSlice`: sub-slice referencing the original Pack root directly, with composed positional and labeled offsets/lengths; slice-of-slice chains are normalized away.
 - GC tracing: `ObjectTracer` traverses Pack root and Pack slice handles.
-- Slicing semantics (`phalcom-core/src/primitive/pack.rs`):
+- Slicing semantics (`telos-core/src/primitive/pack.rs`):
   - `pack_raw_positional_rest_slice`: slices positional lane while preserving visible labeled lane length (`lab_len`).
   - `pack_raw_labeled_rest_slice`: slices labeled lane while preserving visible positional lane length (`pos_len`).
 
@@ -96,7 +96,7 @@ All tasks (T0–T9) and verification gates (G1–G4) are implemented, verified, 
 
 ### T8 — Verification, Hardening & Specifications
 - T8.1: Audited exhaustive visitors and enum match arms across all crates.
-- T8.2: Added incremental test suite in `phalcom-semantic/tests/semantic/incremental/pack_types.rs` (4/4 tests pass).
+- T8.2: Added incremental test suite in `telos-semantic/tests/semantic/incremental/pack_types.rs` (4/4 tests pass).
 - T8.3: Validated metadata export round-trip with schema v4 scoped Pack nodes.
 - T8.4: Verified compatibility with C1–C3 and P2 suites.
 - T8.5: Gathered structural proof for fixed-call no-pack invariant.
@@ -116,23 +116,23 @@ All gates were executed serially:
 
 | Gate | Target / Test Suite | Executed Command | Result |
 |---|---|---|---|
-| **G1** | AST remainder syntax | `cargo test -p phalcom-ast pack_type_remainder` | 1 passed |
-| **G1** | Type-meta Pack roundtrip & schema v4 | `cargo test -p phalcom-type-meta pack` | 3 passed |
-| **G1** | Semantic Pack type foundations | `cargo test -p phalcom-semantic --test semantic foundations::pack_types` | 4 passed |
-| **G1** | Semantic static Pack storage | `cargo test -p phalcom-semantic --test semantic foundations::static_values_pack` | 1 passed |
-| **G1** | Static definitions & parameter modes | `cargo test -p phalcom-semantic --test semantic foundations::static_definitions` | 6 passed |
-| **G1** | Incremental Pack invalidation & warm/cold | `cargo test -p phalcom-semantic --test semantic incremental::pack_types` | 4 passed |
-| **G2** | Runtime Pack root/slice primitives | `cargo test -p phalcom-core --test core core_pack` | 5 passed |
-| **G2** | Pack GC root/slice tracing | `cargo test -p phalcom-core --test core memory_pack_gc` | 3 passed |
-| **G2** | Core Pack & rest integration | `cargo test -p phalcom-core --test core core_outgoing_packs_completion::p3_` | 11 passed |
-| **G3** | Fixed-call zero-pack proof | `cargo test -p phalcom-core --test core static_calls_and_static_tuple_emit_no_pack_machinery` | 1 passed |
-| **G4** | Affected crates build | `cargo check -p phalcom-ast -p phalcom-type-meta -p phalcom-semantic -p phalcom-core` | Clean (0 errors) |
-| **G4** | Type alias compatibility | `cargo test -p phalcom-semantic --test semantic type_alias` | 2 passed |
-| **G4** | ADT semantic suite | `cargo test -p phalcom-semantic --test semantic adts` | 318 passed (28 gated) |
-| **G4** | Structural static values | `cargo test -p phalcom-semantic --test semantic foundations::static_values_structural` | 1 passed |
-| **G4** | Static constants | `cargo test -p phalcom-semantic --test semantic static_constants` | 9 passed |
-| **G4** | Core ADT execution | `cargo test -p phalcom-core --test core language::algebraic_data` | 45 passed (19 gated) |
-| **G4** | Core static const execution | `cargo test -p phalcom-core --test core execution_static_const` | 9 passed |
+| **G1** | AST remainder syntax | `cargo test -p telos-ast pack_type_remainder` | 1 passed |
+| **G1** | Type-meta Pack roundtrip & schema v4 | `cargo test -p telos-type-meta pack` | 3 passed |
+| **G1** | Semantic Pack type foundations | `cargo test -p telos-semantic --test semantic foundations::pack_types` | 4 passed |
+| **G1** | Semantic static Pack storage | `cargo test -p telos-semantic --test semantic foundations::static_values_pack` | 1 passed |
+| **G1** | Static definitions & parameter modes | `cargo test -p telos-semantic --test semantic foundations::static_definitions` | 6 passed |
+| **G1** | Incremental Pack invalidation & warm/cold | `cargo test -p telos-semantic --test semantic incremental::pack_types` | 4 passed |
+| **G2** | Runtime Pack root/slice primitives | `cargo test -p telos-core --test core core_pack` | 5 passed |
+| **G2** | Pack GC root/slice tracing | `cargo test -p telos-core --test core memory_pack_gc` | 3 passed |
+| **G2** | Core Pack & rest integration | `cargo test -p telos-core --test core core_outgoing_packs_completion::p3_` | 11 passed |
+| **G3** | Fixed-call zero-pack proof | `cargo test -p telos-core --test core static_calls_and_static_tuple_emit_no_pack_machinery` | 1 passed |
+| **G4** | Affected crates build | `cargo check -p telos-ast -p telos-type-meta -p telos-semantic -p telos-core` | Clean (0 errors) |
+| **G4** | Type alias compatibility | `cargo test -p telos-semantic --test semantic type_alias` | 2 passed |
+| **G4** | ADT semantic suite | `cargo test -p telos-semantic --test semantic adts` | 318 passed (28 gated) |
+| **G4** | Structural static values | `cargo test -p telos-semantic --test semantic foundations::static_values_structural` | 1 passed |
+| **G4** | Static constants | `cargo test -p telos-semantic --test semantic static_constants` | 9 passed |
+| **G4** | Core ADT execution | `cargo test -p telos-core --test core language::algebraic_data` | 45 passed (19 gated) |
+| **G4** | Core static const execution | `cargo test -p telos-core --test core execution_static_const` | 9 passed |
 
 ---
 
@@ -145,7 +145,7 @@ All gates were executed serially:
 3. **Pack Rest Slice Lane Preservation Fix**:
    - `pack_raw_positional_rest_slice` and `pack_raw_labeled_rest_slice` previously zeroed the other lane's length when creating slice values. Fixed to preserve `lab_len` and `pos_len` respectively, ensuring slicing one lane does not drop the other.
 4. **StaticParameter Mode Fingerprint Invalidation**:
-   - Added `p.mode.hash(&mut hasher);` in `static_definition_product_fingerprint` in `phalcom-semantic/src/db/fingerprint.rs`.
+   - Added `p.mode.hash(&mut hasher);` in `static_definition_product_fingerprint` in `telos-semantic/src/db/fingerprint.rs`.
 
 ---
 

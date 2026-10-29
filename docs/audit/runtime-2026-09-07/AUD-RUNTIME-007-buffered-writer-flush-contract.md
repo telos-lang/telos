@@ -8,7 +8,7 @@ Severity: High for data correctness. **Confirmed by source control flow; not exe
 
 The [stream protocol](../../spec/current/stdlib/stream-protocol.md), §§2, 5.3 and 6, permits short writes, defines pending bytes as those not yet handed to the inner writer, and requires flush to make accepted bytes durable at the next layer.
 
-`core/universe/src/collections/bytes.ph::BufferedWriter.flush` copies the pending buffer into a chunk, calls `_inner.write(chunk)`, then accepts a `bytesWritten` callback parameter but never reads it. The callback sets `_len = 0` unconditionally and returns a fulfilled Future. `concurrency/fiber.ph::Future.then` passes the fulfilled value into the callback and flattens its result; it does not retry short writes.
+`core/universe/src/collections/bytes.telos::BufferedWriter.flush` copies the pending buffer into a chunk, calls `_inner.write(chunk)`, then accepts a `bytesWritten` callback parameter but never reads it. The callback sets `_len = 0` unconditionally and returns a fulfilled Future. `concurrency/fiber.telos::Future.then` passes the fulfilled value into the callback and flattens its result; it does not retry short writes.
 
 ## Concrete consequence derived from source
 
@@ -24,6 +24,6 @@ Preserve the useful dirty-close design: current close checks `_len` before closi
 
 ## Evidence and limitations
 
-Primary anchors: `bytes.ph` BufferedWriter at line 489, flush at line 528, close/finish immediately after; `fiber.ph::Future.then` at line 287. Existing `streams/buffered_stream.ph` and `buffered_writer_boundary.ph` wrap BytesWriter and inspect small successful writes. They were read, not run. No claim of complete test inventory, loader validation or source-level reproduction is made.
+Primary anchors: `bytes.telos` BufferedWriter at line 489, flush at line 528, close/finish immediately after; `fiber.telos::Future.then` at line 287. Existing `streams/buffered_stream.telos` and `buffered_writer_boundary.telos` wrap BytesWriter and inspect small successful writes. They were read, not run. No claim of complete test inventory, loader validation or source-level reproduction is made.
 
 Future verification: a deterministic short-writing in-memory sink, zero-progress sink, rejected write, nested buffered writers and clean flush. Check exact output bytes, retained suffix, pending count and inner flush calls. Resolve overlapping outstanding writes separately rather than assuming serialization.

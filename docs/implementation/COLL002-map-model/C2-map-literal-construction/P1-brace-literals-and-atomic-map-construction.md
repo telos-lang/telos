@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # COLL002.C2.P1 — brace literals and atomic map construction
 
-Scope: implementation work with a scoped grammar blocker. Requires B.1 and Spec A.3. B.3a (association Map literals) is dispatchable. B.3b (`{}` as empty Map and bare-brace Set literal completion) is blocked until Phalcom ratifies how those forms coexist with its existing brace block literals.
+Scope: implementation work with a scoped grammar blocker. Requires B.1 and Spec A.3. B.3a (association Map literals) is dispatchable. B.3b (`{}` as empty Map and bare-brace Set literal completion) is blocked until Telos ratifies how those forms coexist with its existing brace block literals.
 
 ## 1. Mission
 
@@ -22,7 +22,7 @@ Replace the legacy parser desugaring of Map literals into mutation-send chains w
 
 Required Map forms once implemented:
 
-```phalcom
+```telos
 {
     timeout: 10,
     retries: 3,
@@ -62,7 +62,7 @@ Remove `map_construction_chain` as the Map-literal execution architecture after 
 
 ## 3. Explicit Map literal AST
 
-Add a dedicated expression node in `phalcom-ast/src/ast.rs`, parallel in spirit to Spec A's explicit product AST rather than parser-desugared List syntax.
+Add a dedicated expression node in `telos-ast/src/ast.rs`, parallel in spirit to Spec A's explicit product AST rather than parser-desugared List syntax.
 
 Recommended conceptual shape:
 
@@ -115,7 +115,7 @@ Do not encode bare Map keys as `Symbol.new(String)` calls. The compiler should i
 
 Parse:
 
-```phalcom
+```telos
 { name: expr }
 ```
 
@@ -127,7 +127,7 @@ This means key `#name`, not String `"name"`.
 
 Parse:
 
-```phalcom
+```telos
 { [expr]: value }
 ```
 
@@ -137,13 +137,13 @@ The inner `expr` is an ordinary expression; the brackets are key-computation del
 
 Do not coerce the result. In particular:
 
-```phalcom
+```telos
 { timeout: 1 }
 ```
 
 and:
 
-```phalcom
+```telos
 { ["timeout"]: 1 }
 ```
 
@@ -159,7 +159,7 @@ Within an association-mode brace literal, every ordinary entry must be an associ
 
 The authoritative language permits:
 
-```phalcom
+```telos
 { **mapping, key: value }
 ```
 
@@ -221,7 +221,7 @@ MapLiteralInsertUnique
   ... | hiddenMap
 ```
 
-`MapLiteralInsertUnique` pops `value` and `key`, locates the key through B.1's shared Phalcom `hash` + `==` helper, rejects inadmissible/duplicate keys, inserts only if unique, and leaves the hidden Map handle in place.
+`MapLiteralInsertUnique` pops `value` and `key`, locates the key through B.1's shared Telos `hash` + `==` helper, rejects inadmissible/duplicate keys, inserts only if unique, and leaves the hidden Map handle in place.
 
 After the final entry:
 
@@ -236,7 +236,7 @@ FinishMapLiteral
 
 If key evaluation, value evaluation, hashing, equality, admission, or duplicate detection fails, normal VM unwind discards the hidden Map handle with the surrounding expression stack. The partially constructed object is unreachable GC garbage.
 
-No Phalcom code receives the builder Map itself, so mutation of the partial result cannot escape through ordinary user references. User key `hash`/`==` callbacks may execute language code, but they have no reference to the hidden literal Map unless the program obtains one through some unrelated global state.
+No Telos code receives the builder Map itself, so mutation of the partial result cannot escape through ordinary user references. User key `hash`/`==` callbacks may execute language code, but they have no reference to the hidden literal Map unless the program obtains one through some unrelated global state.
 
 Do not add a dedicated `Object::MapBuilder` heap arm or a Rust-only side stack: the ordinary Map handle plus bytecode stack discipline is enough.
 
@@ -245,7 +245,7 @@ Do not add a dedicated `Object::MapBuilder` heap arm or a Rust-only side stack: 
 Do not call public `map.insert` repeatedly from bytecode; that adds selector dispatch and would couple literal duplicate behavior to ordinary overwrite semantics. Refactor/reuse B.1's internal lookup/storage helper so both ordinary insertion and literal unique insertion share:
 
 - key admission;
-- Phalcom hash/equality;
+- Telos hash/equality;
 - reentrant borrow discipline;
 - ordered append storage.
 
@@ -259,7 +259,7 @@ This protocol is intentionally the seam Spec F needs. `**mapping` can later eval
 
 ### 6.1 Dynamic rule
 
-During `MapLiteralInsertUnique`, before inserting the association, use Phalcom key `hash` + `==` to detect whether an equivalent key is already present in the hidden literal Map.
+During `MapLiteralInsertUnique`, before inserting the association, use Telos key `hash` + `==` to detect whether an equivalent key is already present in the hidden literal Map.
 
 On duplicate, fail the literal immediately. Do not overwrite and do not evaluate later entries.
 
@@ -273,13 +273,13 @@ The compiler SHOULD reject duplicates when provable. Implement a useful conserva
 
 At minimum detect repeated canonical bare Symbol keys:
 
-```phalcom
+```telos
 { a: 1, a: 2 }
 ```
 
 and equivalent static Symbol spellings if B.3's accepted grammar can express them through computed Symbol literals:
 
-```phalcom
+```telos
 { a: 1, [#a]: 2 }
 ```
 
@@ -293,7 +293,7 @@ Never reject two general computed expressions merely because their source text i
 
 For:
 
-```phalcom
+```telos
 {
     [key1()]: value1(),
     [key2()]: value2(),
@@ -347,11 +347,11 @@ Set()     -> empty mutable Set
 
 and says classification is syntactic rather than type-contextual.
 
-### 9.2 Existing Phalcom conflict
+### 9.2 Existing Telos conflict
 
 HEAD also ratifies/uses braced blocks:
 
-```phalcom
+```telos
 {}
 { expr }
 {x => expr}
@@ -387,7 +387,7 @@ If the ratified syntax keeps `{elements}` as Set, construction may use the exist
 
 Once a brace is syntactically classified as a collection and entry mode is known:
 
-```phalcom
+```telos
 { a, b: c }
 { *values, key: value }
 ```
@@ -409,13 +409,13 @@ Responsibilities:
 - emit no Map value on failure;
 - keep source ranges for diagnostics attached to the offending key/entry.
 
-Update every exhaustive AST consumer outside `phalcom-core` that must compile after adding the node, including LSP walkers/indexing/semantic-token code if they match `Expr` exhaustively. Follow the repository's normal AST-extension audit rather than adding wildcard arms that hide future omissions.
+Update every exhaustive AST consumer outside `telos-core` that must compile after adding the node, including LSP walkers/indexing/semantic-token code if they match `Expr` exhaustively. Follow the repository's normal AST-extension audit rather than adding wildcard arms that hide future omissions.
 
 ## 12. Tests — B.3a
 
 ### 12.1 Bare Symbol key
 
-```phalcom
+```telos
 const m = { timeout: 10 }
 ```
 
@@ -425,7 +425,7 @@ asserts `m.get(#timeout)` present and `m.get("timeout")` absent.
 
 Test String, Number, Tuple, Record and runtime-returned keys:
 
-```phalcom
+```telos
 {
   ["timeout"]: 1,
   [42]: 2,
@@ -448,7 +448,7 @@ key1, value1, key2, value2, ...
 
 Use:
 
-```phalcom
+```telos
 {
   [keyA()]: valueA(),
   [sameAsA()]: valueB(),
@@ -464,7 +464,7 @@ Also test static `{a: 1, a: 2}` compile rejection.
 
 A literal duplicate fails, but:
 
-```phalcom
+```telos
 const m = { a: 1 }
 m[#a] = 2
 ```
@@ -519,16 +519,16 @@ Do not edit historical ADRs to pretend the collision never existed; supersede/st
 B.3a likely:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/... execution handler
-phalcom-core/bin/phalcom/disasm.rs or equivalent
-phalcom-core/src/primitive/map.rs or a shared internal Map helper module
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/... execution handler
+telos-core/bin/telos/disasm.rs or equivalent
+telos-core/src/primitive/map.rs or a shared internal Map helper module
 LSP/exhaustive AST consumers
-phalcom-ast/tests/...
-phalcom-core/tests/lang/collections/...
+telos-ast/tests/...
+telos-core/tests/lang/collections/...
 compiled-artifact/bytecode tests as applicable
 repository docs/status files
 ```

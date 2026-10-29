@@ -142,54 +142,54 @@ That is not merely stale metadata contradicted by a complete implementation else
 The current directory is:
 
 ```text
-phalcom-core/core/universe/src/time/
+telos-core/core/universe/src/time/
 ├── calendar/
-├── clock.ph
-├── duration.ph
-├── offset.ph
-├── package.ph
-└── timestamp.ph
+├── clock.telos
+├── duration.telos
+├── offset.telos
+├── .telos
+└── timestamp.telos
 ```
 
 The calendar subtree contains:
 
 ```text
-date.ph
-datetime.ph
-month.ph
-package.ph
-partial.ph
-period.ph
-time.ph
-weekday.ph
+date.telos
+datetime.telos
+month.telos
+.telos
+partial.telos
+period.telos
+time.telos
+weekday.telos
 ```
 
 What is absent is more important:
 
 ```text
 zone/
-timezone.ph
-zone_transition.ph
-resolution.ph
-zoned.ph
+timezone.telos
+zone_transition.telos
+resolution.telos
+zoned.telos
 
 text/
-iso8601.ph
-parsing.ph
+iso8601.telos
+parsing.telos
 
 testing/
-clocks.ph
+clocks.telos
 ```
 
-There is no alternative implementation elsewhere either. Repository-wide searches for the actual P2 declarations found `TimeZone`, `ZonedDateTime`, `LocalTimeResolution`, `transitionBefore`, `TimeZone.named`, etc. only in plans, guidance, checkpoints, and stale historical documents—not executable `.ph` source.
+There is no alternative implementation elsewhere either. Repository-wide searches for the actual P2 declarations found `TimeZone`, `ZonedDateTime`, `LocalTimeResolution`, `transitionBefore`, `TimeZone.named`, etc. only in plans, guidance, checkpoints, and stale historical documents—not executable `.telos` source.
 
 ---
 
 # 4. The public package surface proves P2 did not land
 
-Current `phalcom-core/core/universe/src/time/package.ph` is:
+Current `telos-core/core/universe/src/time/.telos` is:
 
-```phalcom
+```telos
 @!documentation("Time, duration, calendar, and monotonic clock utilities.")
 
 expose .clock
@@ -283,7 +283,7 @@ time.text
 
 The prelude publication, however, is correct. The Universe root imports only:
 
-```phalcom
+```telos
 from .time import (
   Duration,
   Timestamp
@@ -309,7 +309,7 @@ P2 required a mature backend, with Jiff as the first candidate.
 
 Current root `Cargo.toml` has no Jiff dependency.
 
-Current `phalcom-core/Cargo.toml` has no Jiff dependency.
+Current `telos-core/Cargo.toml` has no Jiff dependency.
 
 There is no equivalent timezone crate dependency visible either.
 
@@ -344,7 +344,7 @@ They are simply not implemented yet.
 
 Required:
 
-```phalcom
+```telos
 TimeZone.utc
 TimeZone.fixed(offset)
 TimeZone.named(identifier)
@@ -362,7 +362,7 @@ Live implementation: none.
 
 Required:
 
-```phalcom
+```telos
 data ZoneTransition(
   timestamp: Timestamp,
   offsetBefore: UtcOffset,
@@ -378,7 +378,7 @@ Live implementation: none.
 
 Required:
 
-```phalcom
+```telos
 enum LocalTimeResolution {
   Unique(value: ZonedDateTime)
   Ambiguous(earlier: ZonedDateTime, later: ZonedDateTime)
@@ -488,7 +488,7 @@ ZonedDateTime    2026-09-17T13:47:12.345678901+03:00[Europe/Istanbul]
 
 Current `Timestamp.toString` is still:
 
-```phalcom
+```telos
 toString -> String {
   "\(self.unixNanoseconds)ns"
 }
@@ -496,7 +496,7 @@ toString -> String {
 
 Current `Date.toString` is:
 
-```phalcom
+```telos
 toString -> String {
   "#{self.year}-#{self.month.number}-#{self.day}"
 }
@@ -535,7 +535,7 @@ invalid grammar tests
 
 P2 required deterministic testing capabilities conceptually equivalent to:
 
-```phalcom
+```telos
 from time.testing import ManualClock, ManualWallClock
 ```
 
@@ -559,7 +559,7 @@ That part deserves credit technically.
 
 Current:
 
-```phalcom
+```telos
 data Duration private(_ nanoseconds: Int)
 ```
 
@@ -584,7 +584,7 @@ That matches the plan.
 
 ## 8.2 `Measurement<T>` is ordinary generic data
 
-```phalcom
+```telos
 data Measurement<T>(_ value: T, _ duration: Duration)
 ```
 
@@ -598,7 +598,7 @@ Good.
 
 Current shape:
 
-```phalcom
+```telos
 class Clock {
   now -> Instant
 
@@ -637,7 +637,7 @@ This is the intended architecture.
 
 ## 8.4 System clock singleton ownership is correct
 
-```phalcom
+```telos
 class SystemClock is Clock {
   @class _instance
 
@@ -655,7 +655,7 @@ class SystemClock is Clock {
 
 and package publication:
 
-```phalcom
+```telos
 let clock = SystemClock.instance
 ```
 
@@ -669,7 +669,7 @@ Good.
 
 `Timestamp` is:
 
-```phalcom
+```telos
 data Timestamp private(_ unixNanoseconds: Int)
 ```
 
@@ -677,7 +677,7 @@ with signed arbitrary-precision integer canonical state.
 
 `WallClock` is its own capability:
 
-```phalcom
+```telos
 class WallClock {
   now -> Timestamp
 }
@@ -687,7 +687,7 @@ and `SystemWallClock` owns the host read.
 
 `Timestamp.now` correctly composes through the source-level canonical capability:
 
-```phalcom
+```telos
 @class
 now -> Timestamp { wallClock.now }
 ```
@@ -700,7 +700,7 @@ This is exactly the intended ownership split.
 
 ## 8.6 Civil values remain source code
 
-The current calendar code implements Gregorian rules in Phalcom source:
+The current calendar code implements Gregorian rules in Telos source:
 
 ```text
 Gregorian.isLeapYear
@@ -723,7 +723,7 @@ That is architecturally correct.
 
 Current bound:
 
-```phalcom
+```telos
 if value < -93_599 or value > 93_599 {
     ...
 }
@@ -830,7 +830,7 @@ Under the revised LANG006/C2 model, the irreducible temporal host observations a
 
 Everything else should remain source or ordinary Native library behavior.
 
-That is an excellent floor design because it asks Rust only for facts Phalcom cannot derive.
+That is an excellent floor design because it asks Rust only for facts Telos cannot derive.
 
 ---
 
@@ -846,7 +846,7 @@ SystemWallClock.class::unixNanoseconds
 in:
 
 ```text
-phalcom-core/src/primitive/time.rs
+telos-core/src/primitive/time.rs
 ```
 
 There is no system timezone discovery operation.
@@ -901,7 +901,7 @@ let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
 
 and source constructs:
 
-```phalcom
+```telos
 Timestamp.nanoseconds(SystemWallClock.unixNanoseconds)
 ```
 
@@ -938,7 +938,7 @@ The tests explicitly assert that neither operation still belongs to `System`.
 From:
 
 ```text
-phalcom-core/tests/core/native/contracts.rs
+telos-core/tests/core/native/contracts.rs
 ```
 
 the implementation checks that the old owner is absent.
@@ -961,20 +961,20 @@ The generated catalog consequently contains:
 
 ```rust
 // SystemClock.monotonicNanoseconds
-effects: ::phalcom_native_meta::EffectSpec::Pure,
+effects: ::telos_native_meta::EffectSpec::Pure,
 ```
 
 and:
 
 ```rust
 // SystemWallClock.unixNanoseconds
-effects: ::phalcom_native_meta::EffectSpec::Pure,
+effects: ::telos_native_meta::EffectSpec::Pure,
 ```
 
 at approximately:
 
 ```text
-phalcom-native-surface/src/generated.rs
+telos-native-surface/src/generated.rs
     11711
     11758
 ```
@@ -1012,14 +1012,14 @@ A pure call is ordinarily eligible to be treated as stable under stronger future
 
 For example, this transformation must **not** become valid:
 
-```phalcom
+```telos
 const a = SystemWallClock.unixNanoseconds
 const b = SystemWallClock.unixNanoseconds
 ```
 
 into conceptually:
 
-```phalcom
+```telos
 const a = SystemWallClock.unixNanoseconds
 const b = a
 ```
@@ -1050,7 +1050,7 @@ LANG006 deliberately separated:
 
 ```text
 ImplementationKind
-    Phalcom
+    Telos
     Native
     Foreign
 ```
@@ -1066,21 +1066,21 @@ metadata.
 
 The current source declarations are:
 
-```phalcom
+```telos
 @class
 internal native monotonicNanoseconds -> Int
 ```
 
 and:
 
-```phalcom
+```telos
 @class
 internal native unixNanoseconds -> Int
 ```
 
 There is no `@primitive`.
 
-Repository-wide search did not find authored `.ph` usages of `@primitive` at all.
+Repository-wide search did not find authored `.telos` usages of `@primitive` at all.
 
 That means the C2 rule:
 
@@ -1095,10 +1095,10 @@ has not actually been represented on these declarations.
 This distinction matters. The Rust attribute:
 
 ```rust
-#[phalcom_native_macros::primitive(...)]
+#[telos_native_macros::primitive(...)]
 ```
 
-is **not** the Phalcom `@primitive` metadata.
+is **not** the Telos `@primitive` metadata.
 
 Conflating those would reproduce exactly the LANG006 distinction we went to considerable effort to remove.
 
@@ -1228,12 +1228,12 @@ A useful expected-vs-live table is:
 | transition before | Native | **Missing** |
 | transition after | Native | **Missing** |
 | canonical zone identity, if backend needs it | Native | **Missing** |
-| calendar arithmetic | Phalcom | correctly source-owned |
-| fixed-offset arithmetic | Phalcom | correctly source-owned |
-| ambiguity policy | Phalcom | not implemented because P2 absent |
-| ZonedDateTime semantics | Phalcom | not implemented |
-| text parser | Phalcom | not implemented |
-| formatter | Phalcom | not implemented |
+| calendar arithmetic | Telos | correctly source-owned |
+| fixed-offset arithmetic | Telos | correctly source-owned |
+| ambiguity policy | Telos | not implemented because P2 absent |
+| ZonedDateTime semantics | Telos | not implemented |
+| text parser | Telos | not implemented |
+| formatter | Telos | not implemented |
 
 This is why I would not characterize the native surface as “nearly complete.” The P2 half of it is absent.
 
@@ -1381,11 +1381,11 @@ System.sleep(Duration)
 future.timeout(Duration)
 ```
 
-`System.sleep`'s Rust seam explicitly documents that the Phalcom wrapper supplies the signed nanoseconds after public validation.
+`System.sleep`'s Rust seam explicitly documents that the Telos wrapper supplies the signed nanoseconds after public validation.
 
 A current concurrency fixture uses:
 
-```phalcom
+```telos
 const t2 = cs.future.timeout(Duration.milliseconds(500))
 ```
 
@@ -1510,7 +1510,7 @@ monotonic observation
 wall-clock observation
 ```
 
-Everything derivable from them remains Phalcom source.
+Everything derivable from them remains Telos source.
 
 That is excellent boundary discipline.
 
@@ -1594,7 +1594,7 @@ SystemWallClock owns wall observation
 wallClock = canonical singleton
 Timestamp.now composes through wallClock
 
-Gregorian arithmetic = Phalcom source
+Gregorian arithmetic = Telos source
 Date/Time/DateTime = source values
 Period = months + days
 UtcOffset = signed seconds
@@ -1687,7 +1687,7 @@ Before doing timezone work, I would fix the host-read contracts.
 Conceptually:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     SystemClock,
     "monotonicNanoseconds",
     params = [],
@@ -1702,7 +1702,7 @@ Conceptually:
 and equivalently:
 
 ```rust
-#[phalcom_native_macros::primitive(
+#[telos_native_macros::primitive(
     SystemWallClock,
     "unixNanoseconds",
     params = [],
@@ -1716,7 +1716,7 @@ and equivalently:
 
 Then the corresponding source declarations should carry the ratified language metadata, using the canonical LANG006 authored form, conceptually:
 
-```phalcom
+```telos
 @class
 @primitive
 internal native monotonicNanoseconds -> Int
@@ -1724,7 +1724,7 @@ internal native monotonicNanoseconds -> Int
 
 and:
 
-```phalcom
+```telos
 @class
 @primitive
 internal native unixNanoseconds -> Int

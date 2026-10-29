@@ -12,7 +12,7 @@ Accepted (original text below, kept for history)
 
 ## Context
 
-Phalcom's benchmark suite (specifically `benchmarks/math/vectors.ph` and `stats.ph`) and Wren-compatibility porting notes require a postfix subscript syntax `xs[i]` and `xs[i] = v` for readable list and map indexing. However, we do not want to introduce new opcodes, new VM types, or separate sacred inline cached selectors for this syntax in the initial implementation.
+Telos's benchmark suite (specifically `benchmarks/math/vectors.telos` and `stats.telos`) and Wren-compatibility porting notes require a postfix subscript syntax `xs[i]` and `xs[i] = v` for readable list and map indexing. However, we do not want to introduce new opcodes, new VM types, or separate sacred inline cached selectors for this syntax in the initial implementation.
 
 ## Decision
 

@@ -29,32 +29,32 @@ temporary-probe seams were re-grounded before editing.
 
 ## Implemented authority chain
 
-- `phalcom-semantic/src/impls.rs::resolve_conformance_head` now preserves the
+- `telos-semantic/src/impls.rs::resolve_conformance_head` now preserves the
   complete applied exact-case target using `TypeStore::exact_case_type`, so an
   `impl` for `Result<Int>::Ok(_)` does not publish a generic `Result<T>` head.
-- `phalcom-semantic/src/trait_dispatch.rs` and the conformance index retain the
+- `telos-semantic/src/trait_dispatch.rs` and the conformance index retain the
   canonical source `ImplId`, exact target, exact `TraitRef`, evidence, and
   selection. Generic source conformances therefore specialize to multiple
   exact applications without minting per-application source identity.
-- `phalcom-semantic/src/dispatch.rs` and checker context/call/expression/
+- `telos-semantic/src/dispatch.rs` and checker context/call/expression/
   statement paths preserve non-proven trait terminals through ordinary
   analysis. `TraitDispatchTerminal` distinguishes incomplete, unknown,
   blocked, dynamic, cancelled, budget-exceeded, and internal-failure states;
   only proven selections publish a `TraitDispatchSite` or reach lowering.
-- `phalcom-semantic/src/session.rs` attaches the canonical conformance
+- `telos-semantic/src/session.rs` attaches the canonical conformance
   semantic view to formal top-level checking, closing the exact-case source
   expression path.
-- `phalcom-semantic/src/editor.rs` consumes the existing trait-dispatch index
+- `telos-semantic/src/editor.rs` consumes the existing trait-dispatch index
   and exact resolver for editor member projection. It preserves conformance
   callable identity and represents data-component witnesses as
   `EditorMemberTarget::DataComponent`; it does not introduce a second solver.
-- `phalcom-lsp/src/completion.rs` passes the complete `ReceiverAlternative`
+- `telos-lsp/src/completion.rs` passes the complete `ReceiverAlternative`
   through completion projection, retaining exact receiver type identity and
   exposing data-component fields.
-- `phalcom-core/src/modules/semantic_lowering.rs` resolves conformance-owned
+- `telos-core/src/modules/semantic_lowering.rs` resolves conformance-owned
   callable owners through canonical `ConformanceIndex` metadata instead of
   applying declaration-owner assumptions.
-- `phalcom-core/src/vm/associated.rs` retrieves detached conformance methods
+- `telos-core/src/vm/associated.rs` retrieves detached conformance methods
   from `detached_method_objects`; inherent class/metaclass lookup remains on
   the existing class dictionary path.
 

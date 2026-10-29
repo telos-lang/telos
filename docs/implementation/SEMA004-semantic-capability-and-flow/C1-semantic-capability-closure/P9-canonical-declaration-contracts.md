@@ -19,13 +19,13 @@ deferred_reason: null
 
 **Goal:** Implement Option B so canonical partial declaration contracts own callable/field type declarations, body analysis consumes them without provenance loss, advisory analysis is seeded from formal parameter facts, and editor/LSP type hints use one compiler-owned presentation path.
 
-**Architecture:** Add canonical parameter identity and declaration contract types, publish declaration contract sets as incremental DB products, project those products into dispatch, consume canonical callable contracts in formal body checking, attach parameter bindings by identity, refine advisory observations against formal baselines, and expose protocol-neutral type-hint products through `EditorSemanticQuery`. `phalcom-lsp` becomes a renderer of those products and removes AST-owned annotation suppression from the canonical path.
+**Architecture:** Add canonical parameter identity and declaration contract types, publish declaration contract sets as incremental DB products, project those products into dispatch, consume canonical callable contracts in formal body checking, attach parameter bindings by identity, refine advisory observations against formal baselines, and expose protocol-neutral type-hint products through `EditorSemanticQuery`. `telos-lsp` becomes a renderer of those products and removes AST-owned annotation suppression from the canonical path.
 
-**Tech Stack:** Rust 2024 workspace; `phalcom-ast`; `phalcom-common`; `phalcom-modules`; `phalcom-semantic`; `phalcom-lsp`; existing semantic DB/query/fingerprint infrastructure; `tower-lsp` only in the LSP crate.
+**Tech Stack:** Rust 2024 workspace; `telos-ast`; `telos-common`; `telos-modules`; `telos-semantic`; `telos-lsp`; existing semantic DB/query/fingerprint infrastructure; `tower-lsp` only in the LSP crate.
 
-**Spec:** `docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_tech_spec.md`
+**Spec:** `docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_tech_spec.md`
 
-**Grounded repository:** `aureat/phalcom-lang`  
+**Grounded repository:** `aureat/telos-lang`  
 **Grounded branch:** `main`  
 **Grounded HEAD:** `9b30ec324d4361128f285154fe236e25746df750`  
 **Grounded date:** 2026-08-28
@@ -33,7 +33,7 @@ deferred_reason: null
 ## Global Constraints
 
 - [ ] Treat `9b30ec324d4361128f285154fe236e25746df750` as the implementation baseline. If `main` advances, repeat Task 0's symbol/path inventory before applying edits.
-- [ ] `phalcom-semantic` remains the only semantic authority. Do not add inference or declaration-contract reconstruction to `phalcom-lsp`.
+- [ ] `telos-semantic` remains the only semantic authority. Do not add inference or declaration-contract reconstruction to `telos-lsp`.
 - [ ] Do not merge advisory facts into formal `TypeKnowledge` or checker acceptance.
 - [ ] Do not promote advisory field observations into formal field contracts in this plan.
 - [ ] Partial callable signatures must publish canonical `CallableSemanticSignature` products.
@@ -44,7 +44,7 @@ deferred_reason: null
 - [ ] Do not leave compatibility aliases/adapters without an explicit deletion step in this plan.
 - [ ] Preserve constructor class-side public identity versus instance-side body identity behavior.
 - [ ] Preserve the formal doctrine: source annotations may supply assumptions when formal value evidence is unavailable; proven incompatible formal evidence refutes the annotation.
-- [ ] Keep `tower_lsp`/LSP protocol types out of `phalcom-semantic`.
+- [ ] Keep `tower_lsp`/LSP protocol types out of `telos-semantic`.
 
 ---
 
@@ -52,84 +52,84 @@ deferred_reason: null
 
 At the grounded HEAD:
 
-- `phalcom-semantic/src/signature.rs` has complete-only `TypeTerm` parameter/return fields.
-- `phalcom-semantic/src/db/query.rs::semantic_signature_from_surface` refuses partial signatures.
-- `phalcom-semantic/src/checker/binding.rs::BindingContractOrigin` mixes source/provenance and declaration role.
-- `phalcom-semantic/src/checker/body.rs` obtains body parameter types from `SurfaceDispatchResolver` and passes `body_range` to every parameter binding.
-- `phalcom-semantic/src/source_index/scope.rs` stores positional `parameter_name_ranges` and booleans rather than parameter source records.
-- `phalcom-semantic/src/session.rs` imports/uses `AdvisoryParameterSlot` and seeds callable advisory bindings from caller contributions or `Unknown`.
-- `phalcom-lsp/src/inlay_hints.rs` owns `ExplicitAnnotationIndex` and recursively walks `Program` for hint suppression.
+- `telos-semantic/src/signature.rs` has complete-only `TypeTerm` parameter/return fields.
+- `telos-semantic/src/db/query.rs::semantic_signature_from_surface` refuses partial signatures.
+- `telos-semantic/src/checker/binding.rs::BindingContractOrigin` mixes source/provenance and declaration role.
+- `telos-semantic/src/checker/body.rs` obtains body parameter types from `SurfaceDispatchResolver` and passes `body_range` to every parameter binding.
+- `telos-semantic/src/source_index/scope.rs` stores positional `parameter_name_ranges` and booleans rather than parameter source records.
+- `telos-semantic/src/session.rs` imports/uses `AdvisoryParameterSlot` and seeds callable advisory bindings from caller contributions or `Unknown`.
+- `telos-lsp/src/inlay_hints.rs` owns `ExplicitAnnotationIndex` and recursively walks `Program` for hint suppression.
 
 ## Files to create
 
-- `docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_tech_spec.md`
-- `docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_implementation_plan.md`
-- `phalcom-semantic/src/contract.rs`
-- `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- `docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_tech_spec.md`
+- `docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_implementation_plan.md`
+- `telos-semantic/src/contract.rs`
+- `telos-semantic/tests/semantic/integration/contracts.rs`
 
 ## Files expected to modify
 
 Core model and publication:
 
-- `phalcom-semantic/src/identity.rs`
-- `phalcom-semantic/src/lib.rs`
-- `phalcom-semantic/src/signature.rs`
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/surface.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/identity.rs`
+- `telos-semantic/src/lib.rs`
+- `telos-semantic/src/signature.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/surface.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/session.rs`
 
 DB/query graph:
 
-- `phalcom-semantic/src/db/key.rs`
-- `phalcom-semantic/src/db/product.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/db/mod.rs`
+- `telos-semantic/src/db/key.rs`
+- `telos-semantic/src/db/product.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/db/mod.rs`
 
 Formal checking:
 
-- `phalcom-semantic/src/checker/analysis.rs`
-- `phalcom-semantic/src/checker/binding.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/incident.rs`
-- `phalcom-semantic/src/checker/body.rs`
-- `phalcom-semantic/src/checker/declaration.rs`
-- `phalcom-semantic/src/checker/flow/state.rs` if its stored contract type is named directly.
+- `telos-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/binding.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/incident.rs`
+- `telos-semantic/src/checker/body.rs`
+- `telos-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/flow/state.rs` if its stored contract type is named directly.
 
 Source identity:
 
-- `phalcom-semantic/src/source_index/scope.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/mod.rs`
+- `telos-semantic/src/source_index/scope.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/mod.rs`
 
 Advisory:
 
-- `phalcom-semantic/src/advisory/parameters.rs`
-- `phalcom-semantic/src/advisory/agreement.rs`
-- `phalcom-semantic/src/advisory/summary.rs`
-- `phalcom-semantic/src/advisory/solver.rs`
-- `phalcom-semantic/src/advisory/flow.rs`
-- `phalcom-semantic/src/advisory/query.rs`
-- `phalcom-semantic/src/advisory/workspace.rs`
-- `phalcom-semantic/src/advisory/mod.rs`
+- `telos-semantic/src/advisory/parameters.rs`
+- `telos-semantic/src/advisory/agreement.rs`
+- `telos-semantic/src/advisory/summary.rs`
+- `telos-semantic/src/advisory/solver.rs`
+- `telos-semantic/src/advisory/flow.rs`
+- `telos-semantic/src/advisory/query.rs`
+- `telos-semantic/src/advisory/workspace.rs`
+- `telos-semantic/src/advisory/mod.rs`
 
 Editor presentation:
 
-- `phalcom-semantic/src/editor.rs`
-- `phalcom-semantic/src/presentation.rs`
+- `telos-semantic/src/editor.rs`
+- `telos-semantic/src/presentation.rs`
 
 Tests:
 
-- `phalcom-semantic/tests/semantic/integration/mod.rs`
-- `phalcom-semantic/tests/semantic/integration/source_index.rs`
-- `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-- `phalcom-semantic/tests/semantic/integration/editor.rs`
-- `phalcom-semantic/tests/semantic/integration/presentation.rs`
-- `phalcom-semantic/tests/semantic/integration/workspace.rs`
-- `phalcom-lsp/src/inlay_hints.rs`
-- `phalcom-lsp/tests/stage6_inlay_hints.rs`
-- `phalcom-lsp/tests/professional_semantic_presentation.rs`
+- `telos-semantic/tests/semantic/integration/mod.rs`
+- `telos-semantic/tests/semantic/integration/source_index.rs`
+- `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+- `telos-semantic/tests/semantic/integration/editor.rs`
+- `telos-semantic/tests/semantic/integration/presentation.rs`
+- `telos-semantic/tests/semantic/integration/workspace.rs`
+- `telos-lsp/src/inlay_hints.rs`
+- `telos-lsp/tests/stage6_inlay_hints.rs`
+- `telos-lsp/tests/professional_semantic_presentation.rs`
 
 ---
 
@@ -138,11 +138,11 @@ Tests:
 **Purpose:** Pin the current failure modes before changing shared representations.
 
 **Files:**
-- Create: `docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_tech_spec.md`
-- Create: `docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_implementation_plan.md`
-- Create: `phalcom-semantic/tests/semantic/integration/contracts.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/mod.rs`
-- Modify: `phalcom-lsp/tests/stage6_inlay_hints.rs`
+- Create: `docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_tech_spec.md`
+- Create: `docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_implementation_plan.md`
+- Create: `telos-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/tests/semantic/integration/mod.rs`
+- Modify: `telos-lsp/tests/stage6_inlay_hints.rs`
 
 **Interfaces:**
 - Consumes: current `SemanticWorkspaceSession`, `SemanticSnapshot`, source index, advisory query API.
@@ -154,7 +154,7 @@ Copy the delivered technical spec and this plan verbatim. Record the grounded HE
 
 - [ ] **Step 2: Register the new semantic integration module.**
 
-In `phalcom-semantic/tests/semantic/integration/mod.rs`, add:
+In `telos-semantic/tests/semantic/integration/mod.rs`, add:
 
 ```rust
 mod contracts;
@@ -166,7 +166,7 @@ Do not remove existing integration modules.
 
 In `contracts.rs`, use the existing integration support pattern to analyze:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         unknownThing()
@@ -198,7 +198,7 @@ assert!(signature.return_contract.is_unknown());
 
 Add a fixture with:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         value
@@ -210,9 +210,9 @@ Locate the formal binding for `value` and the source binding for the parameter. 
 
 - [ ] **Step 5: Add LSP regression for annotated parameter duplication.**
 
-In `phalcom-lsp/tests/stage6_inlay_hints.rs`, add/extend a test with:
+In `telos-lsp/tests/stage6_inlay_hints.rs`, add/extend a test with:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         value
@@ -238,8 +238,8 @@ Also add an unannotated method parameter fixture and assert exactly one hint at 
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-lsp --test stage6_inlay_hints -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-lsp --test stage6_inlay_hints -- --nocapture
 ```
 
 Expected before implementation: at least the newly enabled target assertions fail for the known complete-signature/source/hint issues.
@@ -248,11 +248,11 @@ Expected before implementation: at least the newly enabled target assertions fai
 
 ```bash
 git add \
-  docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_tech_spec.md \
-  docs/impl/semantic/semantic-correctness/part-3/phalcom_canonical_declaration_contracts_implementation_plan.md \
-  phalcom-semantic/tests/semantic/integration/contracts.rs \
-  phalcom-semantic/tests/semantic/integration/mod.rs \
-  phalcom-lsp/tests/stage6_inlay_hints.rs
+  docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_tech_spec.md \
+  docs/impl/semantic/semantic-correctness/part-3/telos_canonical_declaration_contracts_implementation_plan.md \
+  telos-semantic/tests/semantic/integration/contracts.rs \
+  telos-semantic/tests/semantic/integration/mod.rs \
+  telos-lsp/tests/stage6_inlay_hints.rs
 git commit -m "test(semantic): characterize declaration contract gaps"
 ```
 
@@ -261,10 +261,10 @@ git commit -m "test(semantic): characterize declaration contract gaps"
 # Task 1 — Add canonical parameter identity and declaration contract types
 
 **Files:**
-- Create: `phalcom-semantic/src/contract.rs`
-- Modify: `phalcom-semantic/src/identity.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Create: `telos-semantic/src/contract.rs`
+- Modify: `telos-semantic/src/identity.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Produces:
@@ -386,8 +386,8 @@ Respect existing module/export ordering.
 - [ ] **Step 6: Run focused tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic contract --lib
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic contract --lib
 ```
 
 Expected: new identity/contract tests pass; characterization failures from later tasks remain.
@@ -395,10 +395,10 @@ Expected: new identity/contract tests pass; characterization failures from later
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/contract.rs \
-        phalcom-semantic/src/identity.rs \
-        phalcom-semantic/src/lib.rs \
-        phalcom-semantic/tests/semantic/integration/contracts.rs
+git add telos-semantic/src/contract.rs \
+        telos-semantic/src/identity.rs \
+        telos-semantic/src/lib.rs \
+        telos-semantic/tests/semantic/integration/contracts.rs
 git commit -m "feat(semantic): add canonical declaration contracts"
 ```
 
@@ -407,10 +407,10 @@ git commit -m "feat(semantic): add canonical declaration contracts"
 # Task 2 — Make canonical callable and field signatures partial
 
 **Files:**
-- Modify: `phalcom-semantic/src/signature.rs`
-- Modify: native/source signature construction call sites found by `rg "CallableParameterSemantic|CallableSemanticSignature|FieldSemanticSignature" phalcom-semantic -n`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/native_conformance.rs` where constructor signatures are asserted.
+- Modify: `telos-semantic/src/signature.rs`
+- Modify: native/source signature construction call sites found by `rg "CallableParameterSemantic|CallableSemanticSignature|FieldSemanticSignature" telos-semantic -n`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/tests/semantic/integration/native_conformance.rs` where constructor signatures are asserted.
 
 **Interfaces:**
 - Consumes: `CallableParameterId`, `TypeContract`.
@@ -555,7 +555,7 @@ Do not alter native selector identity/effects/raises/flow/lifecycle.
 Run:
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Replace semantic-signature accesses only. Do not change dispatch authority yet; Task 3 performs that cutover.
@@ -563,14 +563,14 @@ Replace semantic-signature accesses only. Do not change dispatch authority yet; 
 - [ ] **Step 8: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```bash
-git add phalcom-semantic/src/signature.rs phalcom-semantic/src phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/signature.rs telos-semantic/src telos-semantic/tests/semantic/integration
 git commit -m "refactor(semantic): represent partial callable contracts"
 ```
 
@@ -579,17 +579,17 @@ git commit -m "refactor(semantic): represent partial callable contracts"
 # Task 3 — Make declaration contracts the authority and dispatch a projection
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/dispatch.rs`
-- Modify: `phalcom-semantic/src/surface.rs`
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify: `phalcom-semantic/src/db/product.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/db/mod.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/dispatch.rs`
+- Modify: `telos-semantic/src/surface.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify: `telos-semantic/src/db/product.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/db/mod.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 **Interfaces:**
 - Produces:
@@ -602,7 +602,7 @@ git commit -m "refactor(semantic): represent partial callable contracts"
 
 Build a source declaration whose parameter is annotated but whose body keeps the return unresolved:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         unknownThing()
@@ -863,10 +863,10 @@ Add to `SurfaceDispatchResolver` a projection update accepting `&CallableSemanti
 - [ ] **Step 14: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::workspace -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::workspace -- --nocapture
+cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
+cargo check -p telos-semantic
 ```
 
 Expected: partial callable contract test passes.
@@ -874,7 +874,7 @@ Expected: partial callable contract test passes.
 - [ ] **Step 15: Commit.**
 
 ```bash
-git add phalcom-semantic/src phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src telos-semantic/tests/semantic/integration
 git commit -m "refactor(semantic): make declaration contracts canonical"
 ```
 
@@ -883,11 +883,11 @@ git commit -m "refactor(semantic): make declaration contracts canonical"
 # Task 4 — Publish exact parameter and annotation source metadata
 
 **Files:**
-- Modify: `phalcom-semantic/src/source_index/scope.rs`
-- Modify: `phalcom-semantic/src/source_index/builder.rs`
-- Modify: `phalcom-semantic/src/source_index/mod.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/source_index.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/src/source_index/scope.rs`
+- Modify: `telos-semantic/src/source_index/builder.rs`
+- Modify: `telos-semantic/src/source_index/mod.rs`
+- Modify: `telos-semantic/tests/semantic/integration/source_index.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Produces:
@@ -900,7 +900,7 @@ git commit -m "refactor(semantic): make declaration contracts canonical"
 
 For:
 
-```phalcom
+```telos
 class Probe {
     run(label value: String) -> Int {
         1
@@ -1019,16 +1019,16 @@ Do not turn pure range movement into an unnecessary semantic contract invalidati
 - [ ] **Step 10: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::source_index -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::source_index -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
 ```
 
 - [ ] **Step 11: Commit.**
 
 ```bash
-git add phalcom-semantic/src/source_index \
-        phalcom-semantic/tests/semantic/integration/source_index.rs \
-        phalcom-semantic/tests/semantic/integration/contracts.rs
+git add telos-semantic/src/source_index \
+        telos-semantic/tests/semantic/integration/source_index.rs \
+        telos-semantic/tests/semantic/integration/contracts.rs
 git commit -m "feat(semantic): attach exact parameter source metadata"
 ```
 
@@ -1037,13 +1037,13 @@ git commit -m "feat(semantic): attach exact parameter source metadata"
 # Task 5 — Make formal body entry consume canonical parameter contracts
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/binding.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/flow/state.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/src/checker/binding.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/flow/state.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Produces:
@@ -1055,7 +1055,7 @@ git commit -m "feat(semantic): attach exact parameter source metadata"
 
 For:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         value
@@ -1279,17 +1279,17 @@ Preserve setter/constructor special return handling.
 - [ ] **Step 13: Run focused and formal suites.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::compiler_capabilities -- --nocapture
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::compiler_capabilities -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 - [ ] **Step 14: Commit.**
 
 ```bash
-git add phalcom-semantic/src/checker \
-        phalcom-semantic/src/db/query.rs \
-        phalcom-semantic/tests/semantic/integration/contracts.rs
+git add telos-semantic/src/checker \
+        telos-semantic/src/db/query.rs \
+        telos-semantic/tests/semantic/integration/contracts.rs
 git commit -m "refactor(semantic): bind parameters from canonical contracts"
 ```
 
@@ -1298,11 +1298,11 @@ git commit -m "refactor(semantic): bind parameters from canonical contracts"
 # Task 6 — Attach parameter formal bindings by canonical identity
 
 **Files:**
-- Modify: `phalcom-semantic/src/source_index/mod.rs`
-- Modify: `phalcom-semantic/src/presentation.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/source_index.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/presentation.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/src/source_index/mod.rs`
+- Modify: `telos-semantic/src/presentation.rs`
+- Modify: `telos-semantic/tests/semantic/integration/source_index.rs`
+- Modify: `telos-semantic/tests/semantic/integration/presentation.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Consumes: `BindingRole::CallableParameter`, `CallableParameterSourceInfo`.
@@ -1312,7 +1312,7 @@ git commit -m "refactor(semantic): bind parameters from canonical contracts"
 
 After analyzing:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         value
@@ -1377,9 +1377,9 @@ Add a debug assertion that a `CallableParameter` reaching the generic fallback i
 - [ ] **Step 5: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::source_index -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::presentation -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::source_index -- --nocapture
+cargo test -p telos-semantic --test semantic integration::presentation -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
 ```
 
 Expected: no normal parameter attachment incident for the fixture.
@@ -1387,9 +1387,9 @@ Expected: no normal parameter attachment incident for the fixture.
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add phalcom-semantic/src/source_index/mod.rs \
-        phalcom-semantic/src/presentation.rs \
-        phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/source_index/mod.rs \
+        telos-semantic/src/presentation.rs \
+        telos-semantic/tests/semantic/integration
 git commit -m "fix(semantic): attach parameter facts by identity"
 ```
 
@@ -1398,16 +1398,16 @@ git commit -m "fix(semantic): attach parameter facts by identity"
 # Task 7 — Replace advisory parameter slots and add formal baselines
 
 **Files:**
-- Modify: `phalcom-semantic/src/advisory/parameters.rs`
-- Modify: `phalcom-semantic/src/advisory/summary.rs`
-- Modify: `phalcom-semantic/src/advisory/solver.rs`
-- Modify: `phalcom-semantic/src/advisory/flow.rs`
-- Modify: `phalcom-semantic/src/advisory/query.rs`
-- Modify: `phalcom-semantic/src/advisory/workspace.rs`
-- Modify: `phalcom-semantic/src/advisory/mod.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/src/advisory/parameters.rs`
+- Modify: `telos-semantic/src/advisory/summary.rs`
+- Modify: `telos-semantic/src/advisory/solver.rs`
+- Modify: `telos-semantic/src/advisory/flow.rs`
+- Modify: `telos-semantic/src/advisory/query.rs`
+- Modify: `telos-semantic/src/advisory/workspace.rs`
+- Modify: `telos-semantic/src/advisory/mod.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Produces:
@@ -1419,7 +1419,7 @@ git commit -m "fix(semantic): attach parameter facts by identity"
 
 Fixture A:
 
-```phalcom
+```telos
 class User {
     use(name: String) {
         name
@@ -1438,7 +1438,7 @@ effective = String
 
 Fixture B:
 
-```phalcom
+```telos
 class User {
     _name
 
@@ -1565,8 +1565,8 @@ and inspect `baseline`, `observed`, `effective`, and `agreement`.
 - [ ] **Step 8: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::advisory_analysis -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::advisory_analysis -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
 ```
 
 The no-caller `String` baseline and parameter-to-field `String` flow must now pass.
@@ -1574,9 +1574,9 @@ The no-caller `String` baseline and parameter-to-field `String` flow must now pa
 - [ ] **Step 9: Commit.**
 
 ```bash
-git add phalcom-semantic/src/advisory \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/advisory \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/integration
 git commit -m "feat(semantic): seed advisory parameters from formal facts"
 ```
 
@@ -1585,12 +1585,12 @@ git commit -m "feat(semantic): seed advisory parameters from formal facts"
 # Task 8 — Add hierarchy-aware advisory refinement and incompatibility containment
 
 **Files:**
-- Modify: `phalcom-semantic/src/advisory/agreement.rs`
-- Modify: `phalcom-semantic/src/advisory/parameters.rs`
-- Modify: `phalcom-semantic/src/advisory/solver.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/src/advisory/agreement.rs`
+- Modify: `telos-semantic/src/advisory/parameters.rs`
+- Modify: `telos-semantic/src/advisory/solver.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
 
 **Interfaces:**
 - Produces:
@@ -1602,7 +1602,7 @@ git commit -m "feat(semantic): seed advisory parameters from formal facts"
 
 Fixture:
 
-```phalcom
+```telos
 class Animal {}
 class Dog is Animal {}
 
@@ -1628,7 +1628,7 @@ assert_eq!(state.effective.shape, ValueShape::Instance(dog_id));
 
 Fixture:
 
-```phalcom
+```telos
 class Consumer {
     use(value: String) {
         value
@@ -1712,17 +1712,17 @@ Caller contributions may join to `Dog | Cat`. Run agreement against the joined o
 - [ ] **Step 7: Run advisory + formal suites.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::advisory_analysis -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic integration::advisory_analysis -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add phalcom-semantic/src/advisory \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/advisory \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/integration
 git commit -m "feat(semantic): refine advisory observations against contracts"
 ```
 
@@ -1731,12 +1731,12 @@ git commit -m "feat(semantic): refine advisory observations against contracts"
 # Task 9 — Publish canonical field signatures and preserve field advisory flow
 
 **Files:**
-- Modify: `phalcom-semantic/src/signature.rs`
-- Modify: `phalcom-semantic/src/snapshot.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/editor.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Modify: `telos-semantic/src/signature.rs`
+- Modify: `telos-semantic/src/snapshot.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/editor.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 **Interfaces:**
 - Produces: snapshot-level `FieldSignatureTable` populated from declaration contract sets.
@@ -1745,7 +1745,7 @@ git commit -m "feat(semantic): refine advisory observations against contracts"
 
 For:
 
-```phalcom
+```telos
 class User {
     _declared: String
     _observed
@@ -1795,17 +1795,17 @@ This distinction is a regression assertion.
 - [ ] **Step 6: Run tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::contracts -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::workspace -- --nocapture
+cargo test -p telos-semantic --test semantic integration::contracts -- --nocapture
+cargo test -p telos-semantic --test semantic integration::workspace -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/signature.rs \
-        phalcom-semantic/src/snapshot.rs \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/integration
+git add telos-semantic/src/signature.rs \
+        telos-semantic/src/snapshot.rs \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/integration
 git commit -m "feat(semantic): publish canonical field contracts"
 ```
 
@@ -1814,11 +1814,11 @@ git commit -m "feat(semantic): publish canonical field contracts"
 # Task 10 — Add one compiler-owned type-hint query
 
 **Files:**
-- Modify: `phalcom-semantic/src/editor.rs`
-- Modify: `phalcom-semantic/src/presentation.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/editor.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/presentation.rs`
+- Modify: `telos-semantic/src/editor.rs`
+- Modify: `telos-semantic/src/presentation.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/tests/semantic/integration/editor.rs`
+- Modify: `telos-semantic/tests/semantic/integration/presentation.rs`
 
 **Interfaces:**
 - Produces:
@@ -1830,7 +1830,7 @@ git commit -m "feat(semantic): publish canonical field contracts"
 
 Fixture:
 
-```phalcom
+```telos
 class Probe {
     _field
 
@@ -1935,30 +1935,30 @@ Add a test that calls `type_hints` using only snapshot/module/source range.
 - [ ] **Step 6: Run editor tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::editor -- --nocapture
-cargo test -p phalcom-semantic --test semantic integration::presentation -- --nocapture
+cargo test -p telos-semantic --test semantic integration::editor -- --nocapture
+cargo test -p telos-semantic --test semantic integration::presentation -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add phalcom-semantic/src/editor.rs \
-        phalcom-semantic/src/presentation.rs \
-        phalcom-semantic/src/lib.rs \
-        phalcom-semantic/tests/semantic/integration/editor.rs \
-        phalcom-semantic/tests/semantic/integration/presentation.rs
+git add telos-semantic/src/editor.rs \
+        telos-semantic/src/presentation.rs \
+        telos-semantic/src/lib.rs \
+        telos-semantic/tests/semantic/integration/editor.rs \
+        telos-semantic/tests/semantic/integration/presentation.rs
 git commit -m "feat(semantic): publish canonical editor type hints"
 ```
 
 ---
 
-# Task 11 — Cut `phalcom-lsp` inlay hints over to the editor query
+# Task 11 — Cut `telos-lsp` inlay hints over to the editor query
 
 **Files:**
-- Modify: `phalcom-lsp/src/inlay_hints.rs`
-- Modify: `phalcom-lsp/src/presentation.rs`
-- Modify: `phalcom-lsp/tests/stage6_inlay_hints.rs`
-- Modify: `phalcom-lsp/tests/professional_semantic_presentation.rs`
+- Modify: `telos-lsp/src/inlay_hints.rs`
+- Modify: `telos-lsp/src/presentation.rs`
+- Modify: `telos-lsp/tests/stage6_inlay_hints.rs`
+- Modify: `telos-lsp/tests/professional_semantic_presentation.rs`
 
 **Interfaces:**
 - Consumes: `EditorSemanticQuery::type_hints`.
@@ -2064,18 +2064,18 @@ This fixes the current formal `: T` return-label inconsistency.
 - [ ] **Step 7: Run LSP tests.**
 
 ```bash
-cargo test -p phalcom-lsp --test stage6_inlay_hints -- --nocapture
-cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture
-cargo check -p phalcom-lsp
+cargo test -p telos-lsp --test stage6_inlay_hints -- --nocapture
+cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture
+cargo check -p telos-lsp
 ```
 
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add phalcom-lsp/src/inlay_hints.rs \
-        phalcom-lsp/src/presentation.rs \
-        phalcom-lsp/tests/stage6_inlay_hints.rs \
-        phalcom-lsp/tests/professional_semantic_presentation.rs
+git add telos-lsp/src/inlay_hints.rs \
+        telos-lsp/src/presentation.rs \
+        telos-lsp/tests/stage6_inlay_hints.rs \
+        telos-lsp/tests/professional_semantic_presentation.rs
 git commit -m "refactor(lsp): render canonical semantic type hints"
 ```
 
@@ -2084,11 +2084,11 @@ git commit -m "refactor(lsp): render canonical semantic type hints"
 # Task 12 — Correct incremental dependencies and fingerprints
 
 **Files:**
-- Modify: `phalcom-semantic/src/db/key.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs`
-- Modify: `phalcom-semantic/src/db/query.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- Modify: `telos-semantic/src/db/key.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs`
+- Modify: `telos-semantic/src/db/query.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/tests/semantic/integration/workspace.rs`
 
 **Interfaces:**
 - Verifies contract edits invalidate the correct closure and no more.
@@ -2097,7 +2097,7 @@ git commit -m "refactor(lsp): render canonical semantic type hints"
 
 Revision 1:
 
-```phalcom
+```telos
 class Probe {
     run(value: String) {
         value
@@ -2107,7 +2107,7 @@ class Probe {
 
 Revision 2:
 
-```phalcom
+```telos
 class Probe {
     run(value: Int) {
         value
@@ -2157,16 +2157,16 @@ Deterministic ordering is required.
 - [ ] **Step 5: Run workspace/incremental tests.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic integration::workspace -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic integration::workspace -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add phalcom-semantic/src/db \
-        phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/integration/workspace.rs
+git add telos-semantic/src/db \
+        telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/integration/workspace.rs
 git commit -m "fix(semantic): track canonical contract dependencies"
 ```
 
@@ -2176,12 +2176,12 @@ git commit -m "fix(semantic): track canonical contract dependencies"
 
 **Files:**
 - Modify/Delete code in:
-  - `phalcom-semantic/src/db/query.rs`
-  - `phalcom-semantic/src/checker/body.rs`
-  - `phalcom-semantic/src/checker/context.rs`
-  - `phalcom-semantic/src/dispatch.rs`
-  - `phalcom-semantic/src/advisory/parameters.rs`
-  - `phalcom-lsp/src/inlay_hints.rs`
+  - `telos-semantic/src/db/query.rs`
+  - `telos-semantic/src/checker/body.rs`
+  - `telos-semantic/src/checker/context.rs`
+  - `telos-semantic/src/dispatch.rs`
+  - `telos-semantic/src/advisory/parameters.rs`
+  - `telos-lsp/src/inlay_hints.rs`
 
 **Interfaces:**
 - Removes transitional APIs after all consumers are migrated.
@@ -2193,7 +2193,7 @@ Run:
 ```bash
 rg \
   "semantic_signature_from_surface|BindingContractOrigin|AdvisoryParameterSlot|parameter_name_ranges|has_explicit_return_annotation|ExplicitAnnotationIndex" \
-  phalcom-semantic phalcom-lsp
+  telos-semantic telos-lsp
 ```
 
 Expected after cleanup: no production references to these symbols.
@@ -2209,7 +2209,7 @@ Replace such tests with canonical-contract→surface projection tests.
 Run:
 
 ```bash
-rg "has_complete_types" phalcom-semantic/src
+rg "has_complete_types" telos-semantic/src
 ```
 
 Any remaining use must be informational or a real consumer that does not gate `CallableSemanticSignature` existence/body dependencies.
@@ -2239,7 +2239,7 @@ cargo check --workspace
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add phalcom-semantic phalcom-lsp
+git add telos-semantic telos-lsp
 git commit -m "refactor(semantic): remove reverse declaration authority"
 ```
 
@@ -2248,11 +2248,11 @@ git commit -m "refactor(semantic): remove reverse declaration authority"
 # Task 14 — End-to-end regression matrix
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/integration/contracts.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/advisory_analysis.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/editor.rs`
-- Modify: `phalcom-lsp/tests/stage6_inlay_hints.rs`
-- Modify: `phalcom-lsp/tests/professional_semantic_presentation.rs`
+- Modify: `telos-semantic/tests/semantic/integration/contracts.rs`
+- Modify: `telos-semantic/tests/semantic/integration/advisory_analysis.rs`
+- Modify: `telos-semantic/tests/semantic/integration/editor.rs`
+- Modify: `telos-lsp/tests/stage6_inlay_hints.rs`
+- Modify: `telos-lsp/tests/professional_semantic_presentation.rs`
 
 **Interfaces:**
 - Validates every normative scenario in the spec.
@@ -2296,15 +2296,15 @@ Verify identity, contract basis, source metadata, body binding, advisory baselin
 - [ ] **Step 10: Run all targeted suites.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-lsp --test stage6_inlay_hints -- --nocapture
-cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-lsp --test stage6_inlay_hints -- --nocapture
+cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture
 ```
 
 - [ ] **Step 11: Commit.**
 
 ```bash
-git add phalcom-semantic/tests phalcom-lsp/tests
+git add telos-semantic/tests telos-lsp/tests
 git commit -m "test(semantic): cover canonical declaration evidence flow"
 ```
 
@@ -2314,7 +2314,7 @@ git commit -m "test(semantic): cover canonical declaration evidence flow"
 
 **Files:**
 - Modify: existing semantic/LSP architecture boundary tests if present.
-- Modify: `.agents/skills/phalcom-semantic-model/references/current-implementation-map.md` if that file still describes complete-only signatures or LSP annotation ownership.
+- Modify: `.agents/skills/telos-semantic-model/references/current-implementation-map.md` if that file still describes complete-only signatures or LSP annotation ownership.
 - Modify: Part 3 checklist only after code passes.
 
 - [ ] **Step 1: Verify prohibited symbols are gone.**
@@ -2322,7 +2322,7 @@ git commit -m "test(semantic): cover canonical declaration evidence flow"
 ```bash
 rg \
   "semantic_signature_from_surface|BindingContractOrigin|AdvisoryParameterSlot|ExplicitAnnotationIndex" \
-  phalcom-semantic phalcom-lsp
+  telos-semantic telos-lsp
 ```
 
 Expected: zero production hits.
@@ -2332,9 +2332,9 @@ Expected: zero production hits.
 Search:
 
 ```bash
-rg "CallableSemanticSignature" phalcom-semantic/src
-rg "DeclarationContracts" phalcom-semantic/src
-rg "get_callable\\(" phalcom-semantic/src/db phalcom-semantic/src/checker
+rg "CallableSemanticSignature" telos-semantic/src
+rg "DeclarationContracts" telos-semantic/src
+rg "get_callable\\(" telos-semantic/src/db telos-semantic/src/checker
 ```
 
 Review every remaining `DeclarationSurface::get_callable` use. Dispatch resolution is allowed. Canonical signature publication/body contract acquisition from surfaces is not.
@@ -2344,7 +2344,7 @@ Review every remaining `DeclarationSurface::get_callable` use. Dispatch resoluti
 ```bash
 rg \
   "collect_statement_annotations|collect_pattern_names|has_explicit_return_annotation|parameter_name_ranges" \
-  phalcom-lsp/src/inlay_hints.rs
+  telos-lsp/src/inlay_hints.rs
 ```
 
 Expected: zero canonical semantic-path hits; after legacy deletion, zero hits total.
@@ -2365,8 +2365,8 @@ cargo fmt --all -- --check
 - [ ] **Step 5: Run semantic crate suite.**
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-semantic --lib
 ```
 
 Expected: PASS.
@@ -2374,9 +2374,9 @@ Expected: PASS.
 - [ ] **Step 6: Run LSP focused suite.**
 
 ```bash
-cargo test -p phalcom-lsp --test stage6_inlay_hints
-cargo test -p phalcom-lsp --test professional_semantic_presentation
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo test -p telos-lsp --test stage6_inlay_hints
+cargo test -p telos-lsp --test professional_semantic_presentation
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 Expected: PASS.

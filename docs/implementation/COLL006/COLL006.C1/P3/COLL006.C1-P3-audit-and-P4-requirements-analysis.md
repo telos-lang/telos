@@ -2,7 +2,7 @@
 
 **Program:** COLL006  
 **Checkpoint:** COLL006.C1  
-**Audit target:** `aureat/phalcom-lang`, branch `feat/telos-collection-upgrade`  
+**Audit target:** `aureat/telos-lang`, branch `feat/telos-collection-upgrade`  
 **Audited live branch head:** `298084a44968402fc47d826ee9f99df1c9205e6a` — `feat(COLL006): stage sequence products by inference owner`  
 **Audit date:** 2026-10-08  
 **Status recommendation:** **P3 remains `IN_PROGRESS / PARTIAL`; P4 remains `PROPOSED / NOT_STARTED`**  
@@ -85,7 +85,7 @@ The supplied P3 handoff also explicitly leaves negative extent formation, genera
 The live branch is authoritative for implementation truth:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     feat/telos-collection-upgrade
 head:       298084a44968402fc47d826ee9f99df1c9205e6a
 ```
@@ -128,37 +128,37 @@ P4 must preserve assumptions consumed later by P5–P9.
 The audit sampled and cross-checked the main implementation boundaries:
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/checker/sequence_literal.rs
-phalcom-semantic/src/checker/sequence_publication.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/static_body.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/checker/sequence_literal.rs
+telos-semantic/src/checker/sequence_publication.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/static_body.rs
 
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_definition.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_definition.rs
 
-phalcom-core/core/universe/src/collections/array.ph
-phalcom-core/core/universe/src/collections/vector.ph
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/static_constant.rs
-phalcom-core/src/primitive/array.rs
-phalcom-core/src/primitive/vector.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/heap/array.rs
-phalcom-core/src/heap/vector.rs
+telos-core/core/universe/src/collections/array.telos
+telos-core/core/universe/src/collections/vector.telos
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/static_constant.rs
+telos-core/src/primitive/array.rs
+telos-core/src/primitive/vector.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/heap/array.rs
+telos-core/src/heap/vector.rs
 
-phalcom-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs
-phalcom-semantic/tests/semantic/foundations/coll006_c1_p3_publication.rs
-phalcom-core/tests/core/collections/vector.rs
+telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs
+telos-semantic/tests/semantic/foundations/coll006_c1_p3_publication.rs
+telos-core/tests/core/collections/vector.rs
 ```
 
 No fresh local Cargo execution is claimed by this audit. Command results quoted below are recorded repository evidence, not commands executed by this auditor.
@@ -238,14 +238,14 @@ Overlapping paths changed both upstream and on the collection branch include:
 
 ```text
 docs/implementation/COLL006/COLL006.C1/COLL006.C1-detailed-implementation-plan.md
-phalcom-ast/src/parser.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/value/render.rs
-phalcom-modules/src/builtin.rs
-phalcom-native-surface/src/generated.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/statement.rs
+telos-ast/src/parser.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/value/render.rs
+telos-modules/src/builtin.rs
+telos-native-surface/src/generated.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 These are not incidental P4 files. Parser semantics, phase-sensitive checking, static definitions, Universe exposure, native metadata, and repository migration are all P4-critical. A migration census against the unconverged branch is therefore provisional by definition.
@@ -415,7 +415,7 @@ The user's seven remaining items remain the correct closure structure. Their liv
 **Category:** type formation / canonical identity  
 **Requirement:** concrete negative `N` must be rejected whenever a closed Vector application becomes publishable.
 
-The core application path in `phalcom-semantic/src/types/store.rs::apply_static_form_with_arena` validates:
+The core application path in `telos-semantic/src/types/store.rs::apply_static_form_with_arena` validates:
 
 - origin kind;
 - application arity;
@@ -675,7 +675,7 @@ For example, if “all dependencies are fully captured before `stage`” is an i
 **Severity:** HIGH / P3 acceptance blocker  
 **Category:** public API typing
 
-Current `array.ph` begins:
+Current `array.telos` begins:
 
 ```telos
 native class Array<T> is Collection {
@@ -1243,11 +1243,11 @@ The implementation can prepare infrastructure before that document lands, but it
 At P4 start, re-read:
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-core/src/modules/static_constant.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/static_constant.rs
+telos-core/src/modules/static_constant.rs
 ```
 
 If upstream C4 work has already generalized structural materialization, reuse it.
@@ -1832,9 +1832,9 @@ This is a requirements map, not a frozen implementation plan.
 
 | Area | Likely owner/symbol |
 |---|---|
-| static value representation | `phalcom-semantic/src/static_value/store.rs` |
-| static materialization descriptor | `phalcom-semantic/src/materialization.rs` |
-| static evaluator bracket execution | `phalcom-semantic/src/static_eval/machine.rs` |
+| static value representation | `telos-semantic/src/static_value/store.rs` |
+| static materialization descriptor | `telos-semantic/src/materialization.rs` |
+| static evaluator bracket execution | `telos-semantic/src/static_eval/machine.rs` |
 | checked static sequence products | `CheckedStaticExpression::sequence_literals`, `CheckedStaticBody::sequence_literals` |
 | phase default | `checker/sequence_literal.rs::synthesize` |
 | static-expression extraction correctness | `checker/static_body.rs` |
@@ -1842,7 +1842,7 @@ This is a requirements map, not a frozen implementation plan.
 | frozen Array runtime | `heap/array.rs`, `primitive/array.rs` |
 | Vector materialization | `heap/vector.rs`, runtime static constant materializer |
 | backend descriptor projection | semantic lowering/static constant lowering |
-| runtime constant caching | `phalcom-core/src/modules/static_constant.rs` |
+| runtime constant caching | `telos-core/src/modules/static_constant.rs` |
 | native authored Array typing | must already be closed in P3 |
 | decisions | `docs/decisions/accepted/0025...`, `0028...` plus superseding record |
 | current syntax/collection specs | repository current-spec owners |
@@ -2077,7 +2077,7 @@ The correct strategy is to close product lifetime correctness first, then expand
 
 ## A.1 Current P3 bare default is still intentionally List
 
-`phalcom-semantic/src/checker/sequence_literal.rs`:
+`telos-semantic/src/checker/sequence_literal.rs`:
 
 ```rust
 let selected = match literal.head.as_ref().map(|head| head.arguments.len()) {
@@ -2105,13 +2105,13 @@ This is the live publication defect that `298084a` has not yet replaced.
 
 ## A.3 Static body extraction occurs before final expected solve
 
-`phalcom-semantic/src/checker/static_body.rs` currently collects `context.sequence_literals`, then later solves `ExpectedType::Inference`.
+`telos-semantic/src/checker/static_body.rs` currently collects `context.sequence_literals`, then later solves `ExpectedType::Inference`.
 
 This ordering must be reversed/transactional before P3 closure.
 
 ## A.4 Checked large Vector extent conversion is fail-closed
 
-`phalcom-core/src/modules/semantic_lowering.rs`:
+`telos-core/src/modules/semantic_lowering.rs`:
 
 ```rust
 expected_extent: literal.extent.and_then(|extent| match snapshot.store.get(extent) {
@@ -2124,7 +2124,7 @@ This appropriately separates exact semantic integer identity from host-addressab
 
 ## A.5 Compiler validates symbolic identity spread proof
 
-`phalcom-core/src/compiler/lib/expr.rs` verifies:
+`telos-core/src/compiler/lib/expr.rs` verifies:
 
 ```text
 proof result extent
@@ -2139,7 +2139,7 @@ This is a strong boundary worth preserving.
 
 ## A.6 Static evaluator has no bracket-literal case
 
-`phalcom-semantic/src/static_eval/machine.rs` handles primitive literals, tuples, records, checked constructors, static applications, etc., then rejects unmatched expressions as:
+`telos-semantic/src/static_eval/machine.rs` handles primitive literals, tuples, records, checked constructors, static applications, etc., then rejects unmatched expressions as:
 
 ```rust
 _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
@@ -2149,7 +2149,7 @@ P4 must add checked sequence execution here, not elsewhere.
 
 ## A.7 Runtime structural constants are currently rejected
 
-`phalcom-core/src/modules/static_constant.rs`:
+`telos-core/src/modules/static_constant.rs`:
 
 ```rust
 MaterializationDescriptor::DeferredStructural(_)

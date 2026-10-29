@@ -15,10 +15,10 @@ deferred_reason: null
 
 # LANG001.C3.P4 — sequence combinators and lazy views
 
-_Self-contained implementation plan for **one** implementer. **Reviewer OFF candidate** (pure `.ph`
+_Self-contained implementation plan for **one** implementer. **Reviewer OFF candidate** (pure `.telos`
 over an already-landed protocol, zero primitives, zero compiler/VM touch — same shape as U-STD, which
 ran reviewer-OFF) — confirm against the current reviewer roster policy at dispatch time; if any doubt,
-default reviewer ON since this unit reopens a kernel file (`core.ph`) live editors share. Green gate:
+default reviewer ON since this unit reopens a kernel file (`core.telos`) live editors share. Green gate:
 `./scripts/verify.sh` exits 0 + `cargo doc --workspace --no-deps` clean. Grounded in
 **[iteration.md](../../../spec/current/iteration.md) §5**, **[TDR-0029](../../../decisions/accepted/0029-iteration-protocol-cursor.md)**,
 **[collection-protocol.md](../../../spec/current/core/collection-protocol.md)**, and Wren's `Sequence` +
@@ -29,17 +29,17 @@ fork in the surface and is flagged, not picked.
 
 ## 1. Mission (one sentence)
 Extend the kernel `Iterable` root — landed by **U-ITERABLE** (hard precondition, §2) — with the
-Wren-`Sequence` combinator breadth Phalcom lacks (`all`/`any`/`count`/`count(_)`/`find`/`join`/`join(_)`/
+Wren-`Sequence` combinator breadth Telos lacks (`all`/`any`/`count`/`count(_)`/`find`/`join`/`join(_)`/
 `toList`) and four lazy view classes (`MapView`/`WhereView`/`SkipView`/`TakeView`) that let a pipeline
 like `coll.where(p).map(f).take(3)` allocate only small wrappers and materialize nothing until iterated —
-**all pure `.ph` over `iterate`/`iteratorValue`, zero new floor primitives, zero new opcode.**
+**all pure `.telos` over `iterate`/`iteratorValue`, zero new floor primitives, zero new opcode.**
 
 ## 2. Preconditions (verify on actual dispatch HEAD — do not assume; this unit does NOT run until these hold)
 - **U-ITERABLE landed — hard, non-negotiable precondition.** U-SEQ is a pure follow-on; it does not
   create `Iterable`, does not wire any class's `superclass`, and does not touch `universe.rs`. Before
   writing a line, confirm on HEAD:
-  1. `class Iterable` exists in `core.ph` and `List`/`Map`/`Set`/`Tuple`/`Range` all have `superclass ==
-     Iterable` (`graphify explain "Iterable"` / `grep -n "class Iterable" core.ph` / check `universe.rs`
+  1. `class Iterable` exists in `core.telos` and `List`/`Map`/`Set`/`Tuple`/`Range` all have `superclass ==
+     Iterable` (`graphify explain "Iterable"` / `grep -n "class Iterable" core.telos` / check `universe.rs`
      `CoreClasses` wiring).
   2. `Iterable` carries `each`/`map`/`filter`/`reduce`/`includes`/`isEmpty` (moved off `List` per
      U-ITERABLE's mission) — confirm these are **no longer** `List`-local (they should be inherited).
@@ -47,7 +47,7 @@ like `coll.where(p).map(f).take(3)` allocate only small wrappers and materialize
      iterating and the **`None` singleton** at exhaustion — **not** `Some(cursor)`/`None` (the
      pre-U-ITERABLE shape captured in ADR-0035 as originally ratified, and still visible in the current
      HEAD `List#iterate`/`Map#iterate`/`Set#iterate`/`Tuple#iterate`/`Range#iterate` bodies, e.g.
-     `phalcom-core/core/core.ph` L318–321, L482–485, L545–548, L595–598, L695–698 as of this grounding —
+     `telos-core/core/core.telos` L318–321, L482–485, L545–548, L595–598, L695–698 as of this grounding —
      **all five are expected to change shape under U-ITERABLE**; re-read them fresh, don't trust these
      line numbers). This is the single fact every view class body below depends on — if U-ITERABLE
      shipped a different cursor convention than "bare value / `None`", **stop and re-derive §3.3 from
@@ -56,9 +56,9 @@ like `coll.where(p).map(f).take(3)` allocate only small wrappers and materialize
      landed as an undocumented behavior change with no ADR delta, flag that as a gap for the orchestrator
      (not this unit's job to fix, but don't build silently on an undocumented contract).
 - **`for`/`break`/`continue` landed (U-ITER, confirmed landed at this grounding — `c35171a` "migrate
-  List#each off index size/at onto cursor protocol" and `for` desugar are in `core.ph`/`compiler/lib.rs`
+  List#each off index size/at onto cursor protocol" and `for` desugar are in `core.telos`/`compiler/lib.rs`
   already).** All combinators below are written over `for (x in self)`, never raw index math.
-- **`Tuple` landed (U-COLLTYPES Phase 2, confirmed in `core.ph` L581+).** `TakeView`'s cursor
+- **`Tuple` landed (U-COLLTYPES Phase 2, confirmed in `core.telos` L581+).** `TakeView`'s cursor
   representation (§3.3) needs the `(a, b)` literal and `Tuple#at(_)`.
 - **`Error`/`throw` landed (U-ERR, confirmed — `7c901cf` "throw/try/catch/on/ensure + Result/Ok/Err").**
   Guard clauses raise via `throw Error(msg)`. **`ArgumentError` is NOT yet landed** (U-CORE-6's as-built
@@ -67,11 +67,11 @@ like `coll.where(p).map(f).take(3)` allocate only small wrappers and materialize
   grounding). **Re-verify at dispatch time** — if `ArgumentError` has landed by then, use it (matches the
   mission's stated idiom); if not, use `Error` and leave a one-line `DEFERRED.md` pointer ("mechanical
   rename `Error`→`ArgumentError` once it lands, zero behavior diff beyond the raised class").
-- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.ph"` and
-  check concurrent `core.ph` editors (§4.1) — **do not co-schedule with U-ITERABLE itself** (same file,
+- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.telos"` and
+  check concurrent `core.telos` editors (§4.1) — **do not co-schedule with U-ITERABLE itself** (same file,
   hard sequence, not parallel).
 
-## 3. Design (realise iteration.md §5's promise — "combinators are `.ph` over the protocol" — for the
+## 3. Design (realise iteration.md §5's promise — "combinators are `.telos` over the protocol" — for the
 Wren-parity residual; do not re-litigate the protocol itself, that is ADR-0035/U-ITERABLE's job)
 
 ### 3.1 Combinator breadth — reopen `Iterable`, unconditional, unblocked by DEC-SEQ-A
@@ -79,8 +79,8 @@ Ported from `wren_core.wren` `Sequence` (L7–119), one contract for every confo
 `Set`, `Tuple`, `Range`, user iterables, and the view classes in §3.3 — all get these for free the
 moment `iterate`/`iteratorValue` exist):
 
-```phalcom
-// U-SEQ (iteration.md §5 extension): Wren `Sequence` breadth Phalcom lacked, ported to the bare-
+```telos
+// U-SEQ (iteration.md §5 extension): Wren `Sequence` breadth Telos lacked, ported to the bare-
 // cursor protocol. All written over `for (x in self)` — NOT `self.each { }` — so a per-class `each`
 // override with a different block arity (Map's `each(f)` is 2-arg: key+value) never leaks into these;
 // `for` always yields exactly one value per step (Map/Set's cursor yields the KEY, DEC-CT-E), which is
@@ -144,7 +144,7 @@ toList {
 }
 ```
 
-**Deliberately not ported** (scope-locked, do not add): Wren's `contains(element)` — Phalcom already has
+**Deliberately not ported** (scope-locked, do not add): Wren's `contains(element)` — Telos already has
 `includes(x)` (U-ITERABLE) doing the identical job; Wren's unseeded `reduce(f)` (aborts on empty) — the
 locked scope is the eight selectors above only, `reduce(_,_)` already exists (U-STD/U-ITERABLE). Adding
 either is scope creep for a future unit, not this one.
@@ -168,11 +168,11 @@ that hazard is specific to `break`/`continue`, not `return`.
 sugar-method name is gated by DEC-SEQ-A (§8). Each wraps a source `Iterable` (+ closure/count) and
 implements `iterate`/`iteratorValue` lazily over the bare-cursor contract (§2 item 3):
 
-```phalcom
-// Lazy view classes (Wren precedent, wren_core.wren L121-182), ported to Phalcom's bare-cursor
+```telos
+// Lazy view classes (Wren precedent, wren_core.wren L121-182), ported to Telos's bare-cursor
 // protocol. `extends Iterable` so every §3.1 combinator, `for`, and every other view work on a view
 // for free. PORTING NOTE (precedent-with-consequence): Wren's `while (iterator = seq.iterate(iterator))`
-// idiom is assignment-as-truthy-condition — does not port. Phalcom conditions must be a real `Bool`
+// idiom is assignment-as-truthy-condition — does not port. Telos conditions must be a real `Bool`
 // (ADR-0021, no truthiness; no assignment expressions), so every loop below is an explicit
 // `cur = self._source.iterate(cur); (cur == None).ifTrue { ... }` — a mechanical, not semantic, rewrite.
 // Cross-tag `==` (comparing a Number/other cursor value against the `None` singleton) is safe and
@@ -251,7 +251,7 @@ a semantic worth reproducing — **the fix is to make `iterate` a pure function 
 carrying the running "taken so far" count *inside the cursor* rather than in instance state, using the
 already-ratified `(a, b)` `Tuple` literal (ADR-0032) as the composite cursor:
 
-```phalcom
+```telos
 class TakeView is Iterable {
   @constructor
   new(source, count) {
@@ -307,7 +307,7 @@ Return contract as a named, deliberate deviation, not an oversight.
   `WhereView`, `f`/`pred` runs **later, incrementally, only for elements actually visited** by a
   subsequent `for`/`.toList`/combinator — and **never runs at all** if the resulting view is never
   iterated. This is exactly the well-known Wren/Python-generator surprise (`print` inside `.map` doesn't
-  fire until forced). Phalcom already has *block*-laziness precedent (`and`/`or`/`ifTrue` args are
+  fire until forced). Telos already has *block*-laziness precedent (`and`/`or`/`ifTrue` args are
   unevaluated until sent, control-flow.md §1 — "laziness falls out of the object model") but **not**
   *collection*-laziness precedent — this would be new user-observable surface behavior if DEC-SEQ-A
   picks (A). Document this explicitly in whichever DEC-SEQ-A branch ships; it is not a bug in any branch,
@@ -319,7 +319,7 @@ Return contract as a named, deliberate deviation, not an oversight.
   `construct`** (verified: `TakeView`'s fix in §3.4 is precisely what makes this true for all four).
   Multiple independent `for` loops over the *same* view instance, or nested views sharing a source, are
   therefore safe by construction — pin this with the repeatable-traversal golden (§7).
-- **No `Value`/dispatch/opcode change.** Every method above is `.ph` over existing sends (`for`, `.call`,
+- **No `Value`/dispatch/opcode change.** Every method above is `.telos` over existing sends (`for`, `.call`,
   `.at`, `.isA`, `==`/`!=`, arithmetic). Net floor delta: **0**. No ADR-0019 amendment.
 - **Precedent, explicitly bounded.** Wren's `Sequence`+view-class model is the direct precedent for
   *why* this stays small (one mixin + four wrapper classes cover the whole combinator surface); the cost
@@ -332,19 +332,19 @@ Return contract as a named, deliberate deviation, not an oversight.
 
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-core/core/core.ph` | reopen `Iterable` (§3.1) + four new view classes (§3.3/§3.4) + the DEC-SEQ-A sugar-method wiring (§8) | protocol |
-| `phalcom-core/tests/lang/sequence/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + the law-2 repeatability golden | tests |
+| `telos-core/core/core.telos` | reopen `Iterable` (§3.1) + four new view classes (§3.3/§3.4) + the DEC-SEQ-A sugar-method wiring (§8) | protocol |
+| `telos-core/tests/lang/sequence/` (**new label**) + `tests/lang/MANIFEST.md` | goldens + negatives + the law-2 repeatability golden | tests |
 
-**Deliberately NOT in scope:** `phalcom-ast/*`, `compiler/lib.rs`, `vm.rs`, `bytecode.rs`, `primitive/*`,
-`universe.rs`, `heap.rs`, `value.rs` — zero Rust touched, this is a `.ph`-only unit exactly like U-STD.
+**Deliberately NOT in scope:** `telos-ast/*`, `compiler/lib.rs`, `vm.rs`, `bytecode.rs`, `primitive/*`,
+`universe.rs`, `heap.rs`, `value.rs` — zero Rust touched, this is a `.telos`-only unit exactly like U-STD.
 Also **not** `iteration.md`/`catalog-delta.md`/`collection-protocol.md` themselves (spec docs — the
 orchestrator updates those against whichever DEC-SEQ-A branch is picked and this unit's as-built).
 
 ### 4.1 Write-set collision risk (flag, don't resolve)
-- **`phalcom-core/core/core.ph` — never two editors.** Hard-sequence after **U-ITERABLE** (same file,
+- **`telos-core/core/core.telos` — never two editors.** Hard-sequence after **U-ITERABLE** (same file,
   same class, direct dependency — not a parallelizable pair despite touching "the same layer"). Also
-  check for any other live `core.ph` unit at dispatch time (the U-CORE track has a history of concurrent
-  sessions on this file, memory: "core.ph is contended"); if one is in flight, wait, don't interleave.
+  check for any other live `core.telos` unit at dispatch time (the U-CORE track has a history of concurrent
+  sessions on this file, memory: "core.telos is contended"); if one is in flight, wait, don't interleave.
 - **`tests/lang/MANIFEST.md`** — shared ledger; append-only, last-writer-wins on the git level, but
   confirm no concurrent unit is mid-edit on it before committing (same discipline as every other unit
   touching it, e.g. U-ITER §4.1).
@@ -364,14 +364,14 @@ orchestrator updates those against whichever DEC-SEQ-A branch is picked and this
    conformance golden (§3.2). Green.
 
 ## 6. Mandatory rules
-- **Docs:** `///`-equivalent `.ph` doc comments on every new class/method, citing iteration.md §5 /
-  ADR-0035 / this plan, matching the density already in `core.ph`'s `List`/`Map`/`Set`/`Tuple`/`Range`
+- **Docs:** `///`-equivalent `.telos` doc comments on every new class/method, citing iteration.md §5 /
+  ADR-0035 / this plan, matching the density already in `core.telos`'s `List`/`Map`/`Set`/`Tuple`/`Range`
   blocks. `cargo doc --workspace --no-deps` unaffected (no Rust) but re-run for safety (zero new
   warnings expected).
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy (no Rust changed, but the gate still runs
   the full suite); no `unsafe` (moot, no Rust).
 - **Reviewer:** default ON per the file-sensitivity note in the header; downgrade to OFF only if the
-  live roster policy explicitly allows self-verified `.ph`-only units at dispatch time (U-STD's
+  live roster policy explicitly allows self-verified `.telos`-only units at dispatch time (U-STD's
   precedent).
 
 ## 7. Test strategy (the green gate must assert) — new `sequence` label
@@ -411,8 +411,8 @@ orchestrator updates those against whichever DEC-SEQ-A branch is picked and this
 
 | ID | Decision | Options | Architect recommendation |
 |---|---|---|---|
-| **DEC-SEQ-A** ✅ **RESOLVED (user, 2026-07-13): (A) lazy `map`/`where`/`skip`/`take`, breaking — run the migration audit below before merge; step 3 of §5 is now unblocked.** | **Eager-vs-lazy default for `map`/`filter`/the new `where`/`skip`/`take` sugar.** U-ITERABLE ships `map`/`filter` **eager** (return a `List`). Wren's `map`/`where` are **lazy** (return view sequences). | **(A)** `map` becomes lazy-by-default (returns `MapView`, **BREAKING** — `list.map(f)` no longer returns a `List`; any caller chaining a `List`-only selector on the result breaks, though the result `is Iterable` so `for`/every §3.1 combinator/`toList` still work); add `where(pred)`/`skip(n)`/`take(n)` as new lazy sugar; `filter` is left as-is (stays eager, untouched — Wren has no separate eager/lazy filter name, but Phalcom already has a landed eager `filter` selector this option does not touch). **(B)** keep `map`/`filter` eager exactly as U-ITERABLE shipped them (zero breakage); add distinctly-named lazy sugar `lazyMap(f)`/`where(pred)`/`skip(n)`/`take(n)` — fully additive. **(C)** keep everything eager; views exist only as explicit constructors (`MapView.new(coll, f)`) — zero sugar, zero risk, but defeats the fluent-pipeline ergonomics the mission asks for (`TakeView.new(WhereView.new(coll, p), f, 3)`-style nesting is not what `coll.where(p).map(f).take(3)` is for). | **(A)**, with a migration audit before merge: grep the tree (core.ph, examples/*.ph, every `.ph` test fixture) for `.map(` call sites and confirm none chain a `List`-only selector (`add`/`at(_,put:)`/`rawSet` etc.) directly off the result without an intervening `.toList`. If the audit finds zero such call sites (plausible — `map` is young, U-STD only landed it recently), (A) is a clean, low-risk breaking change that buys the idiomatic Wren-parity pipeline for free and matches the mission's explicit framing. If the audit finds real call sites, fall back to **(B)** rather than fixing them speculatively. **This is a real behavior fork the user must confirm — do not dispatch step 3 of §5 until they do.** |
-| **DEC-SEQ-B** (minor, low-stakes — pick a default if the user doesn't weigh in, but note the pick) | **View class naming** (`MapView`/`WhereView`/`SkipView`/`TakeView` vs. a `*Sequence` suffix mirroring Wren verbatim vs. a `*Cursor` suffix). | **(A)** `*View` (this plan's choice — reads as "a view over a source", avoids implying an allocated sequence/collection); **(B)** `*Sequence` (verbatim Wren naming, but Phalcom has no `Sequence` root class — `Iterable` is the root — so the family-name echo would be misleading); **(C)** `*Cursor`. | **(A)** — already used consistently in this plan; grepped clean (no existing `View`-suffixed class in `core.ph` or the specs at this grounding). Low-stakes; the implementer may rename mechanically if the user prefers otherwise, no design impact either way. |
+| **DEC-SEQ-A** ✅ **RESOLVED (user, 2026-07-13): (A) lazy `map`/`where`/`skip`/`take`, breaking — run the migration audit below before merge; step 3 of §5 is now unblocked.** | **Eager-vs-lazy default for `map`/`filter`/the new `where`/`skip`/`take` sugar.** U-ITERABLE ships `map`/`filter` **eager** (return a `List`). Wren's `map`/`where` are **lazy** (return view sequences). | **(A)** `map` becomes lazy-by-default (returns `MapView`, **BREAKING** — `list.map(f)` no longer returns a `List`; any caller chaining a `List`-only selector on the result breaks, though the result `is Iterable` so `for`/every §3.1 combinator/`toList` still work); add `where(pred)`/`skip(n)`/`take(n)` as new lazy sugar; `filter` is left as-is (stays eager, untouched — Wren has no separate eager/lazy filter name, but Telos already has a landed eager `filter` selector this option does not touch). **(B)** keep `map`/`filter` eager exactly as U-ITERABLE shipped them (zero breakage); add distinctly-named lazy sugar `lazyMap(f)`/`where(pred)`/`skip(n)`/`take(n)` — fully additive. **(C)** keep everything eager; views exist only as explicit constructors (`MapView.new(coll, f)`) — zero sugar, zero risk, but defeats the fluent-pipeline ergonomics the mission asks for (`TakeView.new(WhereView.new(coll, p), f, 3)`-style nesting is not what `coll.where(p).map(f).take(3)` is for). | **(A)**, with a migration audit before merge: grep the tree (core.telos, examples/*.telos, every `.telos` test fixture) for `.map(` call sites and confirm none chain a `List`-only selector (`add`/`at(_,put:)`/`rawSet` etc.) directly off the result without an intervening `.toList`. If the audit finds zero such call sites (plausible — `map` is young, U-STD only landed it recently), (A) is a clean, low-risk breaking change that buys the idiomatic Wren-parity pipeline for free and matches the mission's explicit framing. If the audit finds real call sites, fall back to **(B)** rather than fixing them speculatively. **This is a real behavior fork the user must confirm — do not dispatch step 3 of §5 until they do.** |
+| **DEC-SEQ-B** (minor, low-stakes — pick a default if the user doesn't weigh in, but note the pick) | **View class naming** (`MapView`/`WhereView`/`SkipView`/`TakeView` vs. a `*Sequence` suffix mirroring Wren verbatim vs. a `*Cursor` suffix). | **(A)** `*View` (this plan's choice — reads as "a view over a source", avoids implying an allocated sequence/collection); **(B)** `*Sequence` (verbatim Wren naming, but Telos has no `Sequence` root class — `Iterable` is the root — so the family-name echo would be misleading); **(C)** `*Cursor`. | **(A)** — already used consistently in this plan; grepped clean (no existing `View`-suffixed class in `core.telos` or the specs at this grounding). Low-stakes; the implementer may rename mechanically if the user prefers otherwise, no design impact either way. |
 | **DEC-SEQ-C** (tracks §2's precondition) | **`ArgumentError` vs `Error` in the two guard clauses (§3.3 `SkipView`/`TakeView` constructors).** | **(A)** use `ArgumentError` if landed by dispatch time; **(B)** use `Error` and leave a `DEFERRED.md` rename pointer. | Verify at dispatch time and pick automatically (not a real design fork — mechanical). Not user-blocking. |
 
 ## 9. Must-not-preclude check
@@ -421,11 +421,11 @@ orchestrator updates those against whichever DEC-SEQ-A branch is picked and this
   unit's views, not on top of them. The transitive `block_call` hazard (§ Rubric) is already the
   documented boundary; U-SEQ adds no new boundary.
 - **String conforming to `Iterable` later (byte/codepoint iteration, Wren's `String is Sequence`):** not
-  precluded — Phalcom's `String` doesn't implement `iterate`/`iteratorValue` yet (out of scope here); the
+  precluded — Telos's `String` doesn't implement `iterate`/`iteratorValue` yet (out of scope here); the
   moment a future unit adds them, `String` inherits every §3.1 combinator and can be wrapped by every
   §3.3 view "for free," exactly as the protocol promises. Nothing in this unit assumes only List-shaped
   sources.
-- **The Int/Float surface split (ADR-0024, ratified but not yet implemented — `core.ph` still has a
+- **The Int/Float surface split (ADR-0024, ratified but not yet implemented — `core.telos` still has a
   single flat `class Number {}` at this grounding):** not precluded — `SkipView`/`TakeView`'s guard
   clauses check `count.is(Number)` generically, not `Int` specifically (there is no surface `Int` class
   to check against yet). When the split lands, tightening the guard to `Int` is a strictly additive,

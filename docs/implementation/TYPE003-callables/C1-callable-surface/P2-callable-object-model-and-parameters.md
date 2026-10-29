@@ -14,8 +14,8 @@ deferred_reason: null
 ---
 # TYPE003.C1.P2 — callable object model and parameters
 
-**Project:** Phalcom
-**Repository:** `aureat/phalcom-lang`
+**Project:** Telos
+**Repository:** `aureat/telos-lang`
 **Scope:** Implementation-ready coding task-set
 **Execution:** Coding task 1 of 3; must complete before Task Set 3
 **Parallel work:** Task Set 1 documentation may run concurrently
@@ -81,37 +81,37 @@ Use the repository's existing sealed-class mechanism/invariants; do not invent a
 
 Named member:
 
-```phalcom
+```telos
 size => _size
 ```
 
 becomes:
 
-```phalcom
+```telos
 size { _size }
 ```
 
 Method:
 
-```phalcom
+```telos
 double(_ value) => value * 2
 ```
 
 becomes:
 
-```phalcom
+```telos
 double(_ value) { value * 2 }
 ```
 
 Legacy anonymous-arrow closures, if still present:
 
-```phalcom
+```telos
 value => value * 2
 ```
 
 become:
 
-```phalcom
+```telos
 |value| value * 2
 ```
 
@@ -121,8 +121,8 @@ or the braced equivalent.
 
 Use regex/search as a **candidate ledger**, especially for:
 
-- `.ph` files;
-- Rust test strings containing Phalcom source;
+- `.telos` files;
+- Rust test strings containing Telos source;
 - snapshots;
 - fixture text.
 
@@ -131,9 +131,9 @@ Do not run an unscoped repository-wide replacement because Rust match expression
 Recommended search categories:
 
 ```text
-*.ph
-phalcom-ast tests/snapshots
-phalcom-core tests
+*.telos
+telos-ast tests/snapshots
+telos-core tests
 embedded string literals in *.rs
 examples/benchmarks
 ```
@@ -162,7 +162,7 @@ Run parser + compiler + bootstrap tests before proceeding to the hierarchy/parse
 
 Canonical forms:
 
-```phalcom
+```telos
 || expression
 || { ... }
 
@@ -190,7 +190,7 @@ optional one terminal positional rest parameter
 
 Reject:
 
-```phalcom
+```telos
 |x, *tail, y| { ... }
 |*a, *b| { ... }
 |**labels| { ... }
@@ -207,7 +207,7 @@ Keep `||` as two existing `Pipe` tokens unless the current lexer already has a c
 
 Preserve bitwise OR:
 
-```phalcom
+```telos
 a | b
 ```
 
@@ -238,7 +238,7 @@ Ratified choice: a bare brace body following an eligible method-send expression 
 
 Examples:
 
-```phalcom
+```telos
 resource.withLock {
     work()
 }
@@ -246,7 +246,7 @@ resource.withLock {
 
 means:
 
-```phalcom
+```telos
 resource.withLock || {
     work()
 }
@@ -254,7 +254,7 @@ resource.withLock || {
 
 and:
 
-```phalcom
+```telos
 resource.withLock do: {
     work()
 }
@@ -262,7 +262,7 @@ resource.withLock do: {
 
 means:
 
-```phalcom
+```telos
 resource.withLock do: || {
     work()
 }
@@ -304,7 +304,7 @@ This is O(1) dispatch in the postfix parser before ordinary brace-primary parsin
 
 In this postfix-send context:
 
-```phalcom
+```telos
 obj.method { key: value }
 ```
 
@@ -312,7 +312,7 @@ means a trailing zero-argument Closure whose body contains the brace statements/
 
 If the programmer intends to pass a Map/Set value, parentheses disambiguate:
 
-```phalcom
+```telos
 obj.method({ key: value })
 ```
 
@@ -340,7 +340,7 @@ The parser must reject rather than silently attach a brace Closure to a syntheti
 
 Retain explicit trailing Closure syntax for parameterized closures:
 
-```phalcom
+```telos
 users.any where: |user| {
     user.active
 }
@@ -562,7 +562,7 @@ However:
 
 - no accepted named-member `=>`;
 - no accepted anonymous-arrow Closure syntax;
-- core/bootstrap `.ph` files compile after migration;
+- core/bootstrap `.telos` files compile after migration;
 - embedded test strings migrated.
 
 ### Closure parser
@@ -581,7 +581,7 @@ Reject invalid rest layouts.
 
 ### Bitwise OR
 
-```phalcom
+```telos
 a | b | c
 ```
 
@@ -591,14 +591,14 @@ must remain a bitwise expression.
 
 Accept:
 
-```phalcom
+```telos
 resource.withLock { ... }
 resource.withLock do: { ... }
 ```
 
 Ensure:
 
-```phalcom
+```telos
 obj.method({ key: value })
 ```
 

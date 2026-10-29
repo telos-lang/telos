@@ -16,20 +16,20 @@ Deliverables:
 3. Fiber cascade per-hop capture: inside the Call-mode cascade loop (dispatch.rs:341-370),
    capture each hop's link (fiber seq id + spawn site) BEFORE the :354-356 clears. Root-fiber
    exit path unchanged (frames stay live).
-4. Error surface fields (zero floor delta, pure .ph + capture_error_value):
-   core.ph Error gains _kind/_cause/_displaced + kind/cause getters + cause set on raise-from
-   idiom if one exists (check core.ph Error class ~:54-61); capture_error_value
+4. Error surface fields (zero floor delta, pure .telos + capture_error_value):
+   core.telos Error gains _kind/_cause/_displaced + kind/cause getters + cause set on raise-from
+   idiom if one exists (check core.telos Error class ~:54-61); capture_error_value
    (dispatch.rs:370-379 area) sets kind Symbol per IS §8.1 when wrapping native errors
    (incl. G0's new ConcurrentMutation → #concurrentMutation, DepthExceeded → #depthExceeded,
    Type → #type, DeadFrame → #deadFrame).
 5. ensure sets displaced on the cleanup error when cleanup supersedes a raising body
    (block_ensure, block.rs:303-352 — the cleanup_err-wins arm).
 6. Delete self.frames.clone() in runtime_error (dispatch.rs:123) if T1's walk hasn't already.
-Write-set: phalcom-core/src/primitive/block.rs, src/vm/dispatch.rs, src/error.rs,
-phalcom-core/core/core.ph, src/universe/primitives.rs (expect NO new binding — PDR-0010 says
-zero floor delta; kind/cause getters are .ph fields), tests/**.
-CAUTION: core.ph edits — new kernel-adjacent surface must not collide with install_core's
-add_class! expectations; Error is bootstrapped in Rust with five floor primitives (core.ph
+Write-set: telos-core/src/primitive/block.rs, src/vm/dispatch.rs, src/error.rs,
+telos-core/core/core.telos, src/universe/primitives.rs (expect NO new binding — PDR-0010 says
+zero floor delta; kind/cause getters are .telos fields), tests/**.
+CAUTION: core.telos edits — new kernel-adjacent surface must not collide with install_core's
+add_class! expectations; Error is bootstrapped in Rust with five floor primitives (core.telos
 comment ~:633) — read that section before touching.
 Tests: caught-error origin survives attempt() round-trip; e.kind == #range-shaped fixture;
 displaced set on ensure-supersession; cross-fiber chain fields; negative-control all.

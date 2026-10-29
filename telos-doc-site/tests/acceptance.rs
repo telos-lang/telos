@@ -4,14 +4,14 @@
 //! `PresentationSectionV1` values, so the suite runs in milliseconds and needs no
 //! compiled Universe.
 
-use phalcom_compiler_artifact::presentation::{
+use telos_compiler_artifact::presentation::{
     DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiGroupRoleV1,
     PortableApiMember, PortableApiMemberFlagsV1, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship,
     PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSuperclassOriginV1, PortableApiSymbol, PortableApiSymbolKind,
     PortableApiTokenRoleV1, PortableApiVisibility, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1,
     PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
 };
-use phalcom_type_meta::identity::{
+use telos_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -685,12 +685,12 @@ fn site_i2_hostile_documentation_yields_no_markup_or_unsafe_links() {
 #[test]
 fn site_i1_no_machine_local_paths() {
     let mut records = counter_records();
-    records[0].source_relative_path = Some("/Users/someone/secret/counter.ph".into());
-    records[1].source_relative_path = Some("src/counter.ph".into());
+    records[0].source_relative_path = Some("/Users/someone/secret/counter.telos".into());
+    records[1].source_relative_path = Some("src/counter.telos".into());
     let files = site(&section(records));
     for (path, body) in &files.files {
         let html = std::str::from_utf8(body).unwrap();
-        assert!(!html.contains("/Users/") && !html.contains("secret") && !html.contains("counter.ph"), "{path}");
+        assert!(!html.contains("/Users/") && !html.contains("secret") && !html.contains("counter.telos"), "{path}");
     }
 }
 
@@ -1565,7 +1565,7 @@ fn bundle_drops_signature_targets_it_cannot_resolve() {
 
 #[test]
 fn bundle_projects_rich_compiler_api_surface() {
-    use phalcom_compiler_artifact::presentation::PortableApiBinderOwnerV1;
+    use telos_compiler_artifact::presentation::PortableApiBinderOwnerV1;
     let declaration = declaration(&["counter"], &["Counter"]);
     let entity = api_declaration(&["counter"], &["Counter"]);
     let callable = api_callable(&declaration, StableDispatchSide::Instance, "count");
@@ -1888,12 +1888,12 @@ fn t6_pages_have_lang_unique_ids_no_empty_links_and_a_collapsible_sidebar() {
 
 #[test]
 fn bundle_retains_source_free_signature_graph_and_roots() {
-    use phalcom_compiler_artifact::presentation::{
+    use telos_compiler_artifact::presentation::{
         SignatureConstraintKindV1, SignatureConstraintTermV1, SignatureConstraintV1, SignatureDeclaredBasisV1, SignatureFactKnowledgeV1, SignatureGraphRefV1,
         SignatureParameterContractV1, SignatureParameterV1, SignatureRestModeV1, SignatureRootRoleV1, SignatureTypeFactV1, SignatureTypeRootV1,
         SignatureTypeStateV1, SignatureUnknownReasonV1,
     };
-    use phalcom_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeGraphV1, TypeV1};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeGraphV1, TypeV1};
     let owner = api_declaration(&["shapes"], &["Object"]);
     let mut section = api_section(Coverage::default(), vec![class_symbol("Object", None, &[])], vec![], vec![], vec![]);
     section.type_graph = Some(TypeGraphV1 {
@@ -1980,8 +1980,8 @@ fn bundle_retains_source_free_signature_graph_and_roots() {
         contract: SignatureParameterContractV1::Fixed,
     });
     let bytes = section.encode().unwrap();
-    let limits = phalcom_compiler_artifact::limits::ValidationLimits::default();
-    let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+    let limits = telos_compiler_artifact::limits::ValidationLimits::default();
+    let mut budget = telos_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
     let section = PresentationSectionV1::decode_with_allocation_budget(&bytes, &limits, &mut budget).unwrap();
     let input = SiteInput {
         package: PackageLabel {

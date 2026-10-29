@@ -1,4 +1,4 @@
-# Phalcom ADT/GADT + Associated Lookup
+# Telos ADT/GADT + Associated Lookup
 ## Part 3.5 — Part 3 Integration and Forward-Compatibility Verification Checklist
 
 **Status:** Implementation review gate / companion checklist  
@@ -100,7 +100,7 @@ Solver-local metavariables must remain solver-local.
 
 A useful negative test is conceptually:
 
-```phalcom
+```telos
 const some = Option::Some::(_)
 
 const a = some(1)
@@ -156,7 +156,7 @@ Check at least these shapes.
 
 ## 7.1 Owner-only generic
 
-```phalcom
+```telos
 class Box<T> {
     @class
     make(_ value: T) -> Box<T>
@@ -170,7 +170,7 @@ The associated schema depends on declaration parameter `T`.
 
 ## 7.2 Callable-local generic
 
-```phalcom
+```telos
 class Factory {
     @class
     make<T>(_ value: T) -> Box<T>
@@ -185,7 +185,7 @@ class Factory {
 
 ## 7.3 Owner plus callable-local generic
 
-```phalcom
+```telos
 class Factory<E> {
     @class
     make<T>(_ value: T) -> Result<Box<T>, E>
@@ -198,7 +198,7 @@ class Factory<E> {
 
 ## 7.4 Higher-kinded declaration parameter
 
-```phalcom
+```telos
 class Mapper<F: Type -> Type> { ... }
 ```
 
@@ -210,7 +210,7 @@ class Mapper<F: Type -> Type> { ... }
 
 Given:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -267,7 +267,7 @@ Verify:
 
 Future candidate source spellings documented by Part 3.5:
 
-```phalcom
+```telos
 Case<Option<Int>::None>
 Case<Option<Int>::None()>
 Case<Option<Int>::Some(_)>
@@ -313,14 +313,14 @@ without changing:
 
 Future universal syntax direction:
 
-```phalcom
+```telos
 forall<T> (T) -> Option<T>
 forall<T, E> (T, E) -> Result<Box<T>, E>
 ```
 
 Future family member schemes:
 
-```phalcom
+```telos
 Family<#{
     convert(_): forall<T> (T) -> Box<T>
     convert(_,or): forall<T, E> (T, E) -> Result<Box<T>, E>
@@ -344,7 +344,7 @@ Part 3 implementation must not depend on having source syntax for full family ty
 
 The preferred future source representation is still useful as a design constraint:
 
-```phalcom
+```telos
 Family<#{
     None: Case<Option<Int>::None>
     None(): () -> Case<Option<Int>::None()>

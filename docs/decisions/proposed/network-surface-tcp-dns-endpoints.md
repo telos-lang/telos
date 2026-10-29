@@ -42,7 +42,7 @@ mechanism (poller or pool) each operation rides.
 TcpStream   < Resource      // PDR-0005 §3, cited not re-ruled
 TcpListener < Resource
 Dns                          // static namespace, never instantiated
-IpAddr                       // immutable .ph value class over 4 or 16 octets
+IpAddr                       // immutable .telos value class over 4 or 16 octets
 Shutdown                     // three singletons: .read / .write / .both
 ```
 
@@ -82,7 +82,7 @@ that never happens, the same honesty that keeps `File#path` a plain `Path` and
   law and workers never see sockets).
 - **DNS rides the worker pool.** `getaddrinfo` is a blocking libc call with no pollable
   form; libuv resolves on its thread pool for the same reason it does file IO there. The
-  phase-1 completion pipeline (job → mpsc → safepoint drain → `.ph` pump settle) carries
+  phase-1 completion pipeline (job → mpsc → safepoint drain → `.telos` pump settle) carries
   it unchanged.
 
 Both reuse phase 1's registration registry, token generations, and pump seams. The network

@@ -24,7 +24,7 @@ service visits. An immutable Progression supplies those grids. Clipping a grid
 must preserve its anchor; an inspection between two visits must not be reported
 as colliding with a visit just because their hulls overlap.
 
-This is proposed Phalcom source and precise application pseudocode. Interval /
+This is proposed Telos source and precise application pseudocode. Interval /
 Progression APIs are not implemented yet. P1.T6 must turn this example into
 compiled source fixtures and record actual results. No snippet is presented as
 already runnable or runtime-verified.
@@ -81,7 +81,7 @@ would incorrectly erase its maintenance night 19.
 
 Representative proposed source types and conflict handler:
 
-```phalcom
+```telos
 from universe.intervals import (
     DateIntervals, DateDomain, Interval, IntervalRelation, IntervalPieces,
     IntervalView, DateProgressions, ProgressionIntervalRelation
@@ -140,7 +140,7 @@ For multiple blocks, operate on every remaining piece. The first successful
 match against one booking cannot determine room availability against all other
 bookings.
 
-```phalcom
+```telos
 class RoomAvailability {
     @class
     appendPieces(_ target: List<NightSpan>, _ pieces: IntervalPieces<Date, DateDomain>) {
@@ -263,7 +263,7 @@ the application can explain the room change without recomputing endpoint tests.
 
 Weekly arrival policy:
 
-```phalcom
+```telos
 from universe.time import Period
 
 let arrivalPolicy = DateProgressions.unbounded(
@@ -291,7 +291,7 @@ arrival policy; it does not alter the already quoted Oct 18 request retroactivel
 
 Inspection starts every two days, October 18, 20, and 22:
 
-```phalcom
+```telos
 let inspectionDates = DateProgressions.finite(
     start: Date.parse("2026-10-18"),
     step: Period.days(2),

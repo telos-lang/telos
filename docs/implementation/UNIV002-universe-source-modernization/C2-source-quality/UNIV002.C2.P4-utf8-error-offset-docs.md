@@ -14,7 +14,7 @@ base_revision: 8d168c0ec9ed0dc6024195bbe98c5875aef44841
 ## Objective
 
 Document the two public offset properties on `Utf8Error` in
-`packages/universe/src/text/errors.ph`.
+`packages/universe/src/text/errors.telos`.
 
 ## Fixed scope
 

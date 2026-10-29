@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C2
 follows: LANG007.C2.P3
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: 62a6082ab463387c812d558e5561508267ecc63c
 prepared: 2026-09-22
@@ -53,7 +53,7 @@ because an edit occurred.
 
 ## 1. Goal
 
-Implement one canonical algebraic declaration path for Phalcom runtime `data`
+Implement one canonical algebraic declaration path for Telos runtime `data`
 products and sums, preserve all existing runtime ADT/GADT/exact-case behavior under
 that path, and establish top-level `type data` nominal static domains with canonical
 compiler-owned static terms and no runtime inhabitants.
@@ -109,7 +109,7 @@ P1 is successful when all of the following are true:
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   62a6082ab463387c812d558e5561508267ecc63c
 subject:    feat(lang007): implement whole-pack inference, persistence, and close C2 (LANG007.C2.P3)
@@ -125,12 +125,12 @@ The following facts were verified while preparing this plan.
 The relevant top-level crates are:
 
 ```text
-phalcom-ast/
-phalcom-modules/
-phalcom-semantic/
-phalcom-type-meta/
-phalcom-core/
-phalcom-lsp/
+telos-ast/
+telos-modules/
+telos-semantic/
+telos-type-meta/
+telos-core/
+telos-lsp/
 docs/
 ```
 
@@ -156,7 +156,7 @@ C2 established and P1 must preserve:
 
 #### Current AST split
 
-`phalcom-ast/src/ast.rs` still contains:
+`telos-ast/src/ast.rs` still contains:
 
 ```rust
 Statement::Enum(EnumDef)
@@ -167,7 +167,7 @@ Statement::Data(DataDef)
 
 #### Current static term/kind substrate
 
-`phalcom-semantic/src/types/kind.rs` currently contains:
+`telos-semantic/src/types/kind.rs` currently contains:
 
 ```rust
 KindData::Type
@@ -180,11 +180,11 @@ KindData::Arrow { ... }
 
 There is no nominal static-domain form yet.
 
-`phalcom-semantic/src/types/id.rs` already documents `TypeId` as a canonical
+`telos-semantic/src/types/id.rs` already documents `TypeId` as a canonical
 store/snapshot-local identifier for type-level forms. `ProperTypeId` remains a
 validated wrapper requiring `KindId::TYPE`.
 
-`phalcom-semantic/src/types/store.rs` currently contains canonical non-proper pack
+`telos-semantic/src/types/store.rs` currently contains canonical non-proper pack
 terms in `TypeData`, while:
 
 ```rust
@@ -199,7 +199,7 @@ is still type-only at the argument-storage boundary. P1 must not generalize
 
 #### Current heterogeneous bounded seam
 
-`phalcom-semantic/src/types/type_member.rs` already has:
+`telos-semantic/src/types/type_member.rs` already has:
 
 ```rust
 TypeMemberDomain::{Kind(KindId), ConstInt, Type(TypeId)}
@@ -215,7 +215,7 @@ foundation, but must not perform P2's language-wide type-member/domain convergen
 Runtime products are owned by:
 
 ```text
-phalcom-semantic/src/data_semantics.rs
+telos-semantic/src/data_semantics.rs
 DataInfo
 DataShape::{Tuple, Record}
 DataSemanticTable
@@ -225,7 +225,7 @@ DataDeclarationProduct
 Runtime sums/GADTs are owned by:
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
 EnumInfo
 VariantInfo
 VariantShape
@@ -238,10 +238,10 @@ The enum path is mature and must be reused.
 
 #### Current runtime lowering
 
-`phalcom-core/src/compiler/lib/data_decl.rs` lowers runtime products using the data
+`telos-core/src/compiler/lib/data_decl.rs` lowers runtime products using the data
 runtime path.
 
-`phalcom-core/src/compiler/lib/enum_decl.rs` lowers runtime sums using the mature
+`telos-core/src/compiler/lib/enum_decl.rs` lowers runtime sums using the mature
 enum/variant runtime path, including exact-case behavior installation and specialized
 Option representation.
 
@@ -254,22 +254,22 @@ A live search found `Statement::Enum` / `Statement::Data` consumers in, among ot
 places:
 
 ```text
-phalcom-modules/src/interface.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-core/src/native/source.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-modules/src/interface.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-core/src/native/source.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 This is an expected migration surface. It is not permission to redesign all of those
@@ -325,8 +325,8 @@ docs/specs/type-members.md
 docs/specs/objects/impl.md
 the effective pattern/GADT specifications named by docs/specs/README.md
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
 ```
 
 Before each task, read only the exact source and tests named for that task plus directly
@@ -364,13 +364,13 @@ ownership
 
 P1 must preserve these exact source distinctions:
 
-```phalcom
+```telos
 data Token()
 ```
 
 is a zero-component product with one value.
 
-```phalcom
+```telos
 data Impossible {}
 ```
 
@@ -378,7 +378,7 @@ is an empty sum with no values.
 
 Likewise:
 
-```phalcom
+```telos
 data Example {
     Singleton
     Constructed()
@@ -392,7 +392,7 @@ contains two semantically distinct cases:
 
 Braced bodies are syntactically classified, not resolved by semantic lookup:
 
-```phalcom
+```telos
 data Person {
     name: String
     age: Int
@@ -401,7 +401,7 @@ data Person {
 
 is a record product, while:
 
-```phalcom
+```telos
 data State {
     Ready
     Failed(_ error: Error)
@@ -412,7 +412,7 @@ is a sum. Mixing root fields and cases is a dedicated error.
 
 Record-payload sum cases are valid:
 
-```phalcom
+```telos
 data Message {
     Request {
         method: Method
@@ -427,7 +427,7 @@ Runtime GADT result specialization keeps its existing semantics.
 
 `type data` uses the same algebraic shape model but introduces no runtime inhabitants:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -496,7 +496,7 @@ domain exposure, full LSP completion, and final `enum` removal belong to P2/P3.
 
 | Concept | Current symbol/path | Owner | P1 invariant |
 |---|---|---|---|
-| Canonical type-level term handle | `TypeId` — `phalcom-semantic/src/types/id.rs` | TypeStore | remains canonical for non-row static terms |
+| Canonical type-level term handle | `TypeId` — `telos-semantic/src/types/id.rs` | TypeStore | remains canonical for non-row static terms |
 | Proper-type proof | `ProperTypeId` | TypeStore/API boundaries | never weakened |
 | Kinds | `KindId` / `KindData` | TypeStore | extended, not replaced |
 | Record rows | `RecordRowId` / row arena | row subsystem | remains separate |
@@ -507,7 +507,7 @@ domain exposure, full LSP completion, and final `enum` removal belong to P2/P3.
 | Product lowering | `compile_data` / data lowering specs | compiler/runtime | may remain specialized |
 | Sum lowering | `compile_enum` / enum lowering specs | compiler/runtime | may remain specialized |
 | Type-member const Int | `ConstTerm::Int` | bounded type-member subsystem | compatibility facade; not a second language identity |
-| Metadata schema | schema v4 | `phalcom-type-meta` | explicit monotonic C3 transition |
+| Metadata schema | schema v4 | `telos-type-meta` | explicit monotonic C3 transition |
 | C2 pack substrate | C2 types/metadata/inference | semantic/type-meta | frozen and reused |
 
 ### 6.2 Inherited baseline failures
@@ -1013,84 +1013,84 @@ treat that as a scope/architecture escalation rather than quietly absorbing the 
 Parser/AST:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs             # only if compatibility/migration diagnostics require it
-phalcom-ast/src/lexer.rs             # only if token handling requires it
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs             # only if compatibility/migration diagnostics require it
+telos-ast/src/lexer.rs             # only if token handling requires it
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 Module/declaration extraction:
 
 ```text
-phalcom-modules/src/interface.rs
+telos-modules/src/interface.rs
 ```
 
 Semantic declaration authority:
 
 ```text
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/checker/data_declaration.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/checker/data_declaration.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Existing runtime-sum consumers that may require mechanical convergence:
 
 ```text
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/checker/coverage/**
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/checker/coverage/**
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/semantic_shard.rs
 ```
 
 Static-domain/type store:
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_member.rs       # adapter only if needed
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_member.rs       # adapter only if needed
 ```
 
 Metadata:
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/validate.rs
-phalcom-semantic/src/metadata/export.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/validate.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 Compiler/lowering:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/data_decl.rs
-phalcom-core/src/compiler/lib/enum_decl.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/native/source.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/data_decl.rs
+telos-core/src/compiler/lib/enum_decl.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/native/source.rs
 ```
 
 Tooling continuity only where AST convergence otherwise breaks existing consumers:
 
 ```text
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 P1 must not expand this into P3's full LSP feature work.
@@ -1098,27 +1098,27 @@ P1 must not expand this into P3's full LSP feature work.
 ### 11.2 Expected tests
 
 ```text
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/enum_syntax.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/enum_syntax.rs
 
-phalcom-semantic/tests/semantic/adts/data_declarations.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/variants.rs
-phalcom-semantic/tests/semantic/adts/exact_cases.rs
-phalcom-semantic/tests/semantic/adts/vertical_gadt.rs
-phalcom-semantic/tests/semantic/adts/matching/**
-phalcom-semantic/tests/semantic/foundations/kinds.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/incremental/adts.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs   # verify exact live path before use
+telos-semantic/tests/semantic/adts/data_declarations.rs
+telos-semantic/tests/semantic/adts/declarations.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/variants.rs
+telos-semantic/tests/semantic/adts/exact_cases.rs
+telos-semantic/tests/semantic/adts/vertical_gadt.rs
+telos-semantic/tests/semantic/adts/matching/**
+telos-semantic/tests/semantic/foundations/kinds.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/incremental/adts.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/type_store_revisions.rs
+telos-semantic/tests/semantic/integration/metadata.rs   # verify exact live path before use
 
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-core/tests/core/**
-phalcom-core/tests/native_adt_runtime.rs
+telos-core/tests/core/**
+telos-core/tests/native_adt_runtime.rs
 ```
 
 Prefer extending existing responsibility-owned modules over creating a parallel C3-only
@@ -1201,14 +1201,14 @@ The implementer may adapt without consultation:
 | Assumption | Verify in | If false |
 |---|---|---|
 | C3 directory is absent | `docs/implementation/LANG007/` | reuse existing C3 records rather than duplicating |
-| schema baseline is v4 | `phalcom-type-meta/src/header.rs` | adapt monotonic transition mechanically; consult if compatibility model changed |
-| `VariantId` remains declaration+selector identity | `phalcom-semantic/src/identity.rs` | STOP if identity semantics materially changed |
+| schema baseline is v4 | `telos-type-meta/src/header.rs` | adapt monotonic transition mechanically; consult if compatibility model changed |
+| `VariantId` remains declaration+selector identity | `telos-semantic/src/identity.rs` | STOP if identity semantics materially changed |
 | exact-case type still uses variant identity + enum/root type | TypeStore / ADT checker | adapt naming only; STOP if model changed |
 | current enum checker owns GADT case environment | `checker/enum_declaration.rs` | preserve live owner; STOP if authority moved |
-| runtime sum lowering still consumes semantic lowering specs | `phalcom-core/src/modules/semantic_lowering.rs`, compiler | adapt paths; STOP if compiler reconstructs semantics by design |
+| runtime sum lowering still consumes semantic lowering specs | `telos-core/src/modules/semantic_lowering.rs`, compiler | adapt paths; STOP if compiler reconstructs semantics by design |
 | existing type-member `ConstInt` is bounded compatibility seam | `types/type_member.rs` | bridge locally; STOP if it is now canonical language-wide const identity |
-| semantic test layout still follows current README | `phalcom-semantic/tests/semantic/README.md` | follow live convention mechanically |
-| core focused target still includes `language::algebraic_data` | `phalcom-core/tests/README.md`, test list | resolve current exact target before G4 |
+| semantic test layout still follows current README | `telos-semantic/tests/semantic/README.md` | follow live convention mechanically |
+| core focused target still includes `language::algebraic_data` | `telos-core/tests/README.md`, test list | resolve current exact target before G4 |
 
 ---
 
@@ -1367,9 +1367,9 @@ T5 — workspace/release verification
 
 ### 16.5 Only if evidence demands
 
-- full `phalcom-ast` crate tests;
+- full `telos-ast` crate tests;
 - full semantic integration binary;
-- full `phalcom-core --test core`;
+- full `telos-core --test core`;
 - broader metadata consumers;
 - LSP tests beyond compile/AST fallout.
 
@@ -1464,12 +1464,12 @@ P1-required product/sum shapes.
 AGENTS.md
 docs/implementation/LANG007/PROGRAM.md
 docs/implementation/LANG007/STATUS.md
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 **Modify/Create:**
@@ -1479,14 +1479,14 @@ docs/implementation/LANG007/PROGRAM.md
 docs/implementation/LANG007/STATUS.md
 docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
 
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/token.rs            # only if required
-phalcom-ast/src/lexer.rs            # only if required
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/token.rs            # only if required
+telos-ast/src/lexer.rs            # only if required
 
-phalcom-ast/tests/data_syntax.rs
-phalcom-ast/tests/enum_syntax.rs
-phalcom-ast/tests/parser.rs
+telos-ast/tests/data_syntax.rs
+telos-ast/tests/enum_syntax.rs
+telos-ast/tests/parser.rs
 ```
 
 ### Required implementation shape
@@ -1554,8 +1554,8 @@ mixed field/case body rejects
 Run only parser-focused targets:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
-cargo test -p phalcom-ast --test enum_syntax
+cargo test -p telos-ast --test data_syntax
+cargo test -p telos-ast --test enum_syntax
 ```
 
 If new cases are placed in `parser.rs`, run the exact new test filter after confirming
@@ -1620,27 +1620,27 @@ sum declaration checking to project from it without losing runtime ADT/GADT iden
 **Read/Modify:**
 
 ```text
-phalcom-semantic/src/data_semantics.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/checker/data_declaration.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/mod.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/data_semantics.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/checker/data_declaration.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/mod.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/adts/data_declarations.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
-phalcom-semantic/tests/semantic/adts/constructors.rs
-phalcom-semantic/tests/semantic/adts/variants.rs
-phalcom-semantic/tests/semantic/adts/exact_cases.rs
-phalcom-semantic/tests/semantic/adts/vertical_gadt.rs
+telos-semantic/tests/semantic/adts/data_declarations.rs
+telos-semantic/tests/semantic/adts/declarations.rs
+telos-semantic/tests/semantic/adts/constructors.rs
+telos-semantic/tests/semantic/adts/variants.rs
+telos-semantic/tests/semantic/adts/exact_cases.rs
+telos-semantic/tests/semantic/adts/vertical_gadt.rs
 ```
 
 ### Required implementation shape
@@ -1705,10 +1705,10 @@ value of this gate is proving compatibility, not rewriting test oracles.
 Use the semantic integration binary with the narrow existing responsibility modules:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo test -p phalcom-semantic --test semantic adts::declarations
-cargo test -p phalcom-semantic --test semantic adts::exact_cases
-cargo test -p phalcom-semantic --test semantic adts::vertical_gadt
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic adts::declarations
+cargo test -p telos-semantic --test semantic adts::exact_cases
+cargo test -p telos-semantic --test semantic adts::vertical_gadt
 ```
 
 Confirm each filter selects tests.
@@ -1770,28 +1770,28 @@ representations.
 Expected affected files include:
 
 ```text
-phalcom-modules/src/interface.rs
+telos-modules/src/interface.rs
 
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/core_surface/source.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/checker/coverage/**
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/core_surface/source.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/checker/coverage/**
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/data_decl.rs
-phalcom-core/src/compiler/lib/enum_decl.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/native/source.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/data_decl.rs
+telos-core/src/compiler/lib/enum_decl.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/native/source.rs
 
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 ### Required implementation shape
@@ -1833,7 +1833,7 @@ Cover CV-04, CV-05 runtime half, CV-17, and the runtime part of CV-18.
 Preserve/extend core algebraic data tests. Verify exact existing test names from:
 
 ```sh
-cargo test -p phalcom-core --test core -- --list
+cargo test -p telos-core --test core -- --list
 ```
 
 before selecting filters.
@@ -1841,16 +1841,16 @@ before selecting filters.
 ### Tests to run now
 
 Run the current focused algebraic-data compiler/runtime target documented by
-`phalcom-core/tests/README.md` if it still exists:
+`telos-core/tests/README.md` if it still exists:
 
 ```sh
-cargo test -p phalcom-core --test core language::algebraic_data
+cargo test -p telos-core --test core language::algebraic_data
 ```
 
 Also run:
 
 ```sh
-cargo test -p phalcom-core --test native_adt_runtime
+cargo test -p telos-core --test native_adt_runtime
 ```
 
 If the first filter has mechanically drifted, resolve the exact current filter with
@@ -1917,23 +1917,23 @@ validation, and hard runtime rejection.
 **Read/Modify:**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/kind.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/checker/**
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/kind.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/checker/**
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/foundations/kinds.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
-phalcom-semantic/tests/semantic/adts/data_declarations.rs
+telos-semantic/tests/semantic/foundations/kinds.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/tests/semantic/adts/data_declarations.rs
 ```
 
 Prefer adding type-data scenarios under the existing semantic responsibility tree
@@ -2006,9 +2006,9 @@ intrinsic data remains Runtime
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic foundations::kinds
-cargo test -p phalcom-semantic --test semantic foundations::type_model
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic foundations::kinds
+cargo test -p telos-semantic --test semantic foundations::type_model
+cargo test -p telos-semantic --test semantic adts::data_declarations
 ```
 
 Run only exact new filters beyond these if needed.
@@ -2073,22 +2073,22 @@ encoding.
 ### Files and symbols
 
 ```text
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/kind.rs
-phalcom-type-meta/src/type_node.rs
-phalcom-type-meta/src/declaration.rs
-phalcom-type-meta/src/validate.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/kind.rs
+telos-type-meta/src/type_node.rs
+telos-type-meta/src/declaration.rs
+telos-type-meta/src/validate.rs
 
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
 
-phalcom-type-meta/tests/schema_compat.rs
+telos-type-meta/tests/schema_compat.rs
 
-phalcom-semantic/tests/semantic/incremental/adts.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/type_store_revisions.rs
-phalcom-semantic/tests/semantic/integration/metadata.rs
+telos-semantic/tests/semantic/incremental/adts.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/type_store_revisions.rs
+telos-semantic/tests/semantic/integration/metadata.rs
 ```
 
 Verify the exact integration metadata path before editing.
@@ -2140,11 +2140,11 @@ Cover CV-03, CV-13, CV-14, and CV-15.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-type-meta --test schema_compat
-cargo test -p phalcom-semantic --test semantic incremental::adts
-cargo test -p phalcom-semantic --test semantic incremental::fingerprints
-cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions
-cargo test -p phalcom-semantic --test semantic integration::metadata
+cargo test -p telos-type-meta --test schema_compat
+cargo test -p telos-semantic --test semantic incremental::adts
+cargo test -p telos-semantic --test semantic incremental::fingerprints
+cargo test -p telos-semantic --test semantic incremental::type_store_revisions
+cargo test -p telos-semantic --test semantic integration::metadata
 ```
 
 Before the last command, confirm the live module/filter exists and selects tests.
@@ -2304,8 +2304,8 @@ Purpose: prove syntax and shape distinctions before semantic migration.
 Run:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
-cargo test -p phalcom-ast --test enum_syntax
+cargo test -p telos-ast --test data_syntax
+cargo test -p telos-ast --test enum_syntax
 ```
 
 Required evidence:
@@ -2332,12 +2332,12 @@ Purpose: prove canonical semantic authority without losing mature ADT/GADT behav
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo test -p phalcom-semantic --test semantic adts::declarations
-cargo test -p phalcom-semantic --test semantic adts::constructors
-cargo test -p phalcom-semantic --test semantic adts::variants
-cargo test -p phalcom-semantic --test semantic adts::exact_cases
-cargo test -p phalcom-semantic --test semantic adts::vertical_gadt
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic adts::declarations
+cargo test -p telos-semantic --test semantic adts::constructors
+cargo test -p telos-semantic --test semantic adts::variants
+cargo test -p telos-semantic --test semantic adts::exact_cases
+cargo test -p telos-semantic --test semantic adts::vertical_gadt
 ```
 
 Required evidence:
@@ -2361,9 +2361,9 @@ runtime-negative behavior.
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic foundations::kinds
-cargo test -p phalcom-semantic --test semantic foundations::type_model
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic foundations::kinds
+cargo test -p telos-semantic --test semantic foundations::type_model
+cargo test -p telos-semantic --test semantic adts::data_declarations
 ```
 
 Also run the exact new type-data regression filters created by T4.
@@ -2387,13 +2387,13 @@ Purpose: prove durable identity and cross-layer preservation without P2 scope cr
 Run:
 
 ```sh
-cargo test -p phalcom-type-meta --test schema_compat
-cargo test -p phalcom-semantic --test semantic incremental::adts
-cargo test -p phalcom-semantic --test semantic incremental::fingerprints
-cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions
-cargo test -p phalcom-semantic --test semantic integration::metadata
-cargo test -p phalcom-core --test core language::algebraic_data
-cargo test -p phalcom-core --test native_adt_runtime
+cargo test -p telos-type-meta --test schema_compat
+cargo test -p telos-semantic --test semantic incremental::adts
+cargo test -p telos-semantic --test semantic incremental::fingerprints
+cargo test -p telos-semantic --test semantic incremental::type_store_revisions
+cargo test -p telos-semantic --test semantic integration::metadata
+cargo test -p telos-core --test core language::algebraic_data
+cargo test -p telos-core --test native_adt_runtime
 ```
 
 Verify test filters select tests. If `language::algebraic_data` or
@@ -2418,20 +2418,20 @@ certification.
 Run the following owning suites serially:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
-cargo test -p phalcom-ast --test enum_syntax
+cargo test -p telos-ast --test data_syntax
+cargo test -p telos-ast --test enum_syntax
 
-cargo test -p phalcom-semantic --test semantic adts
-cargo test -p phalcom-semantic --test semantic foundations::kinds
-cargo test -p phalcom-semantic --test semantic foundations::type_model
-cargo test -p phalcom-semantic --test semantic incremental::adts
-cargo test -p phalcom-semantic --test semantic incremental::fingerprints
-cargo test -p phalcom-semantic --test semantic integration::metadata
+cargo test -p telos-semantic --test semantic adts
+cargo test -p telos-semantic --test semantic foundations::kinds
+cargo test -p telos-semantic --test semantic foundations::type_model
+cargo test -p telos-semantic --test semantic incremental::adts
+cargo test -p telos-semantic --test semantic incremental::fingerprints
+cargo test -p telos-semantic --test semantic integration::metadata
 
-cargo test -p phalcom-type-meta --test schema_compat
+cargo test -p telos-type-meta --test schema_compat
 
-cargo test -p phalcom-core --test core language::algebraic_data
-cargo test -p phalcom-core --test native_adt_runtime
+cargo test -p telos-core --test core language::algebraic_data
+cargo test -p telos-core --test native_adt_runtime
 ```
 
 Additionally run the directly affected C2 kind/type-model regressions if the live test

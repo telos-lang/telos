@@ -1,4 +1,4 @@
-# `docs/forge/` — the Phalcom forge working record
+# `docs/forge/` — the Telos forge working record
 
 This directory is the **planning-and-execution record** of the `/forge` method. Normative spec
 lives under [`../spec/`](../spec/) (current: `../spec/current/`); the per-unit **as-built** specs (the
@@ -8,10 +8,10 @@ translated, authoritative record of what landed) live under [`../spec/current/un
 
 | Phase | Roles | Output |
 |---|---|---|
-| **0 · Stabilize** | `phalcom-stabilizer` | green build + verification substrate |
-| **1 · Audit / Verify** | `phalcom-auditor`, `phalcom-verifier` | refuted-or-confirmed findings |
-| **2 · Plan** | `phalcom-architect` | dependency-ordered, spec-grounded unit work orders |
-| **3 · Implement / Review** | `phalcom-implementer`, `phalcom-reviewer` | landed units, each gated on a green verify |
+| **0 · Stabilize** | `telos-stabilizer` | green build + verification substrate |
+| **1 · Audit / Verify** | `telos-auditor`, `telos-verifier` | refuted-or-confirmed findings |
+| **2 · Plan** | `telos-architect` | dependency-ordered, spec-grounded unit work orders |
+| **3 · Implement / Review** | `telos-implementer`, `telos-reviewer` | landed units, each gated on a green verify |
 
 A green-build gate sits at every phase boundary. See the `forge` skill for the full method.
 

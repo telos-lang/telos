@@ -26,10 +26,10 @@ assignment result behavior. It did not touch semantic/AST sources.
 
 ## Changed files
 
-- `phalcom-core/src/method/object.rs` — validates structural selector arity and stack
+- `telos-core/src/method/object.rs` — validates structural selector arity and stack
   window boundaries; makes lane reads bounds-safe.
-- `phalcom-core/src/method/mod.rs` — extends invocation-layout invariant coverage.
-- `phalcom-core/src/vm/send.rs` — validates shared dispatch windows and selector kinds,
+- `telos-core/src/method/mod.rs` — extends invocation-layout invariant coverage.
+- `telos-core/src/vm/send.rs` — validates shared dispatch windows and selector kinds,
   removes setter-as-positional captured-method fallback, and adds exact/pattern Family,
   BoundMethodFamily, and captured-setter regression tests.
 - `docs/implementation/LANG004-associated-lookup-and-logical-paths/C1-associated-lookup/CHECKPOINT.md`
@@ -40,7 +40,7 @@ assignment result behavior. It did not touch semantic/AST sources.
 
 Focused PASS:
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core`
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core`
 - invocation layout unit test: 1 passed
 - captured setter invariant unit test: 1 passed
 - exact and pattern `Family.set(Tuple, value)` lane regression: passed

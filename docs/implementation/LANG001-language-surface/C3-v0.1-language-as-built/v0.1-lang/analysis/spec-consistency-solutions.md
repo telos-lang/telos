@@ -1,4 +1,4 @@
-# Phalcom Specification — Resolutions
+# Telos Specification — Resolutions
 
 Companion to [`spec-consistency-audit.md`](spec-consistency-audit.md). Every finding
 in that audit is resolved below with (a) a **decision** and (b) the **concrete

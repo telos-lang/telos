@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: LANG007.C4.P7
 - Task/Gate: P7.T3 / P7.G3
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `3f8cd713`
 - Current revision: `3f8cd713` (working tree contains in-progress P7 changes)
@@ -55,7 +55,7 @@ type Start: Type = Grow<Int>
 Command:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic static_recursive_evaluation
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic static_recursive_evaluation
 ```
 
 Observed output (abridged):

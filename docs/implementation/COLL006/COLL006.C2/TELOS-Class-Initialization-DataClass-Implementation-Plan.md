@@ -3,7 +3,7 @@
 **Detailed repository-grounded implementation plan**  
 **Status:** PROPOSED / NOT IMPLEMENTED  
 **Prepared:** 2026-10-11  
-**Repository:** [`aureat/phalcom-lang`](https://github.com/aureat/phalcom-lang) (the project is named Telos; repository paths still use `phalcom`)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang) (the project is named Telos; repository paths still use `telos`)  
 **Inspected reference:** default branch `main`, commit [`c2dd635ee34f2cef3e64e86c87a5e77992f29fa7`](https://github.com/aureat/phalcom-lang/commit/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7)  
 **Normative input:** attached *Telos Class-Side, Initialization, Data-Class, and Concise Member Syntax Specification*, sections 1–56 and invariants C1–C34.  
 **Audience:** advanced reasoning implementer agents, technical reviewer, semantic/compiler/runtime maintainers.  
@@ -34,7 +34,7 @@ No generic procedural derive framework, open-ended constructor escape analysis, 
 
 ### 0.3 Completion definition
 
-This program is finished only when: all C1–C34 invariants have tests; the full canonical Universe and maintained `.ph` corpus compile under the new surface; legacy `@class`, `@constructor`, `@construct`, `@data class`, and implicit construction `.new` routes are absent or emit deliberately specified migration diagnostics; the semantic snapshots and executable lowering agree; no old canonical `Class.new()` signature remains; and all mandated negative diagnostics and runtime proofs pass the certification matrix in §19.
+This program is finished only when: all C1–C34 invariants have tests; the full canonical Universe and maintained `.telos` corpus compile under the new surface; legacy `@class`, `@constructor`, `@construct`, `@data class`, and implicit construction `.new` routes are absent or emit deliberately specified migration diagnostics; the semantic snapshots and executable lowering agree; no old canonical `Class.new()` signature remains; and all mandated negative diagnostics and runtime proofs pass the certification matrix in §19.
 
 ---
 
@@ -44,19 +44,19 @@ Repository observations below were checked against the stated `main` commit usin
 
 | Subsystem | Observed current implementation | Required change |
 |---|---|---|
-| AST body | [`phalcom-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-ast/src/ast.rs#L2063), `MemberBody::{Declaration, Block}` | Add `Expression(Expr)` and update every exhaustive consumer. |
+| AST body | [`telos-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-ast/src/ast.rs#L2063), `MemberBody::{Declaration, Block}` | Add `Expression(Expr)` and update every exhaustive consumer. |
 | AST class/members | `ClassDef` ~L234, `ClassMember` ~L1696, `GetterDef` ~L2120 | Distinguish `data class`, explicit initializer source form, callable origin, cached getter, side-marker syntax. |
 | `via` AST | `DelegatedAccessorDef` ~L631 contains name, kind, target field, attributes | Preserve target-side `mut`, fused backing type/default, exposure mutability, visibility, source ranges. |
 | Member parser | [`parser.rs::parse_class_member`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-ast/src/parser.rs#L5945) | `Self` heads, `self(...)`, `init`, class-body `=`, `via`, new field disambiguation, `const`. |
 | Index parser | `parser.rs::parse_index_member` ~L6192 | Expression-bodied subscripts, unnamed assigned-value parameter → `value`, class-side `Self[...]`. |
 | Body parser | `parser.rs::parse_member_body` ~L6779 accepts block/declaration | Add explicit `= expr`, without conflating with setter-head `=`. |
 | Attribute parser | `parser.rs::parse_attribute` ~L5768 special-cases `@construct`, `@class`, `@data` | Bounded `@derive(Init)`; remove old attributes after migration, avoid `construct` keyword hack. |
-| Selectors | `phalcom-common/src/selector.rs` with `SelectorBase`/`SelectorSlot` | Reuse exactly; canonical selector notation `call(x, y)`, never colon-suffixed strings. |
-| Constructor authority | [`phalcom-semantic/src/signature.rs::ConstructorInitializationProduct`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/signature.rs#L248) ~L248–L290 | Reuse factory+initializer pair, canonical field mappings and fingerprints; evolve origin names. |
+| Selectors | `telos-common/src/selector.rs` with `SelectorBase`/`SelectorSlot` | Reuse exactly; canonical selector notation `call(x, y)`, never colon-suffixed strings. |
+| Constructor authority | [`telos-semantic/src/signature.rs::ConstructorInitializationProduct`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/signature.rs#L248) ~L248–L290 | Reuse factory+initializer pair, canonical field mappings and fingerprints; evolve origin names. |
 | Intrinsic `new` | [`declaration_signature.rs::canonical_core_class_new_signature`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/checker/declaration_signature.rs#L417) | Delete universal `Class.new()` semantic privilege at migration cutover. |
-| Super proof | `phalcom-semantic/src/checker/body.rs` ~L299 checks first `super.new(...)` | Resolve `super(...)` and named super factories via canonical products, not text `new`. |
+| Super proof | `telos-semantic/src/checker/body.rs` ~L299 checks first `super.new(...)` | Resolve `super(...)` and named super factories via canonical products, not text `new`. |
 | Field proof | [`checker/field_lifecycle.rs`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/checker/field_lifecycle.rs) | Retain definitely/maybe initialized field flow; layer receiver confinement, completion. |
-| Constructor lowering | [`phalcom-core/src/compiler/attributes.rs::lower_constructors`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/compiler/attributes.rs#L2794) | Keep verified allocate → hidden initializer → factory result; migrate selector/provenance/completion. |
+| Constructor lowering | [`telos-core/src/compiler/attributes.rs::lower_constructors`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/compiler/attributes.rs#L2794) | Keep verified allocate → hidden initializer → factory result; migrate selector/provenance/completion. |
 | Legacy `@data` | `attributes.rs::derive_data` ~L1854; `build_data_eq/hash/to_string/with` | **Replace**, do not merely rename: today uses raw field scans, peer getter calls, `None` omission, and `.new` reconstruction. |
 | Runtime allocator | [`primitive/class.rs::class_new_`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/primitive/class.rs#L175) actually binds internal `Class.allocate()` | Keep internal allocator and native/abstract refusal guards. Do **not** expose as normal construction. |
 | Class runtime | [`heap/class.rs::ClassObject`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/heap/class.rs#L25): methods, rest methods, instance/static slots | Attach/resolve runtime structural layout and cached getter state without new object kind. |
@@ -243,7 +243,7 @@ This should be executed as a **13-package ordered program**, with narrow paralle
 
 ### 6.1 Parser and AST changes
 
-**Owned anchors:** `phalcom-ast/src/{token,lexer,ast,parser,selector}.rs`, parser snapshots, LSP lexical highlighting later in P12.
+**Owned anchors:** `telos-ast/src/{token,lexer,ast,parser,selector}.rs`, parser snapshots, LSP lexical highlighting later in P12.
 
 1. Parse `data class C` into `Statement::Class(ClassDef { flavor: DataClass, ... })`, not `Statement::Data`. Keep `data Name(...)` on existing first-class immutable-data grammar; use lookahead to disambiguate.
 2. Parse `init Self(...) { ... }` and `init Self.name(...) { ... }` into an explicit initializer source AST. Reject authored `-> ReturnType` on `init`; admit contextual `init` only in declaration grammar unless lexing requires a minimal contextual token strategy.
@@ -279,7 +279,7 @@ Search all `match MemberBody`, `.statements()`, `.statements_mut()`, AST cloning
 
 ### 7.1 Semantic changes
 
-**Owned anchors:** `phalcom-semantic/src/checker/{expression,declaration,declaration_signature,call}.rs`, `semantic_shard.rs`, `source_index/builder.rs`, `phalcom-common/src/selector.rs` (read-only unless a genuine gap), `phalcom-core/src/compiler/lib/expr.rs`.
+**Owned anchors:** `telos-semantic/src/checker/{expression,declaration,declaration_signature,call}.rs`, `semantic_shard.rs`, `source_index/builder.rs`, `telos-common/src/selector.rs` (read-only unless a genuine gap), `telos-core/src/compiler/lib/expr.rs`.
 
 - Resolve a class expression (`Point`, expression-position `Self`) to its class object; `Point(...)`/`Self(...)` is an ordinary method application with selector base `call`. The current `synthesize_unqualified_call` has class-name special cases; normalize through the existing callable application path without inventing constructor bytecode.
 - Bind `Self` expression according to the lexical declaring class (including generic specialization); do not represent this as arbitrary `Var("Self")` or confuse with type-position `Self`/dispatch-side declaration head.
@@ -308,7 +308,7 @@ The repository still uses `Class.new()` heavily and the internal native allocato
 
 ### 8.1 Semantic signature formation
 
-**Owned anchors:** `phalcom-semantic/src/{signature,session}.rs`; `checker/{declaration_signature,body,expression,context}.rs`; `db/{fingerprint,query,product}.rs`; `phalcom-core/src/compiler/{attributes.rs,lib/class_decl.rs}`; `modules/semantic_lowering.rs`.
+**Owned anchors:** `telos-semantic/src/{signature,session}.rs`; `checker/{declaration_signature,body,expression,context}.rs`; `db/{fingerprint,query,product}.rs`; `telos-core/src/compiler/{attributes.rs,lib/class_decl.rs}`; `modules/semantic_lowering.rs`.
 
 1. Change `ConstructorOrigin::{Source,Construct,Data,DefaultOnly}` to `Source/DerivedFields/DataClassPrimary/DefaultOnly`, migrating persisted interfaces and tests safely.
 2. Register every `InitializerDef` using the existing `ConstructorInitializationProduct`; retain canonical factory `CallableId`, hidden initializer `CallableId`, `default_fields`, `parameter_fields`, and input fingerprints.
@@ -444,7 +444,7 @@ Assert exact `call(x, y)` selector, fields written once, opaque class remains id
 
 **Do not derive accessors, constructors, patterns, or structural methods before field/via relationships have become canonical semantic products.** This package is the architecture pivot of the upgrade.
 
-**Owned anchors:** `phalcom-ast/src/ast.rs::{FieldDef,DelegatedAccessorDef,ClassDef}`, field parsers; `phalcom-semantic/src/{field_key,identity,db,...}`, `checker/{declaration,declaration_signature,field_lifecycle}.rs`; source indexing. Add a dedicated `structural_class.rs` or similarly scoped semantic module rather than inflating an unrelated existing checker file.
+**Owned anchors:** `telos-ast/src/ast.rs::{FieldDef,DelegatedAccessorDef,ClassDef}`, field parsers; `telos-semantic/src/{field_key,identity,db,...}`, `checker/{declaration,declaration_signature,field_lifecycle}.rs`; source indexing. Add a dedicated `structural_class.rs` or similarly scoped semantic module rather than inflating an unrelated existing checker file.
 
 ### 11.2 Data model and phases
 
@@ -558,7 +558,7 @@ Assert `data class` instances are ordinary reference objects (`===` distinguisha
 
 ### 13.1 Extend existing pattern infrastructure
 
-**Owned anchors:** `phalcom-ast/src/ast.rs::{Pattern,VariantPattern,...}`, parser pattern atom resolution, `phalcom-semantic/src/checker/pattern.rs` and coverage/refutability, `phalcom-core/src/compiler/lib/patterns.rs`, advisory/source-index pattern walkers.
+**Owned anchors:** `telos-ast/src/ast.rs::{Pattern,VariantPattern,...}`, parser pattern atom resolution, `telos-semantic/src/checker/pattern.rs` and coverage/refutability, `telos-core/src/compiler/lib/patterns.rs`, advisory/source-index pattern walkers.
 
 The current AST already represents constructor-shaped variant patterns; share source grammar only where possible. Semantic resolution must produce a **distinct data-class nominal structural pattern product**, not lie that a class is an enum variant.
 
@@ -709,7 +709,7 @@ Document which rule is selected. Never assume `components.len() == physical slot
 
 `const zero -> Point = Point(...)` is **a getter selector** with an evaluation policy. It is **not** a module `const`, a compile-time static evaluator request, a field, or a new selector category. `GetterEvaluation::Cached` belongs in the verified callable signature/executable descriptor. Existing `StaticConstantId` / static evaluation / compile-time materialization must not be enlisted as its implementation.
 
-**Owned anchors:** getter AST/checker, `phalcom-core/src/method/{mod,object}.rs`, class/metaclass storage (or method-owned cache), `vm/{dispatch,send}.rs`, `heap/trace.rs`, class method replacement/world-version logic, runtime errors and LSP hover information.
+**Owned anchors:** getter AST/checker, `telos-core/src/method/{mod,object}.rs`, class/metaclass storage (or method-owned cache), `vm/{dispatch,send}.rs`, `heap/trace.rs`, class method replacement/world-version logic, runtime errors and LSP hover information.
 
 ### 16.2 Cache identity
 
@@ -766,7 +766,7 @@ Do this as a controlled, reviewable sequence with mechanical transformations onl
 3. Migrate compiler-generated helper source expressions: error construction in contracts, string interpolation, generated class APIs, attribute instantiation, enum/variant helper code, and all `build_data_*` successors.
 4. Migrate packages, examples, test fixtures and benchmarks. Separate source-authored construction from arbitrary `.new` methods using semantic/reference evidence, not blind `sed`.
 5. Replace `@construct → @derive(Init)` where the class is intended to stay opaque; replace `@data class → data class` only when new data-class invariants (including hash/copy/inheritance) can be satisfied.
-6. Migrate `.ph` docs, published syntax samples, parser highlighting, formatter snippets, reflection/docs generation, LSP completion, hover, semantic tokens, source index, rename, signature help, inlay hints, and workspace symbol presentation.
+6. Migrate `.telos` docs, published syntax samples, parser highlighting, formatter snippets, reflection/docs generation, LSP completion, hover, semantic tokens, source index, rename, signature help, inlay hints, and workspace symbol presentation.
 7. Remove the canonical `Class.new()` signature, runtime compatibility aliases with construction privilege, attribute-expander registrations, legacy constructor-name shortcuts, and source/semantic fallback probes **only after** the corpus is migrated and baseline gates are green.
 8. Search for remaining legacy semantic authorities (not merely syntax). Any retained compatibility must have a named owner, expiration gate, and negative test ensuring it cannot perform intrinsic construction in final mode.
 
@@ -876,10 +876,10 @@ After confirming workspace command names and harness registration on the impleme
 ```sh
 cargo fmt --all -- --check
 cargo check --workspace
-cargo test -p phalcom-ast
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-ast
+cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ./scripts/verify.sh
@@ -1137,16 +1137,16 @@ let result = scale(10)
 
 Before P1, read in order:
 
-1. `phalcom-ast/src/{lexer,token,ast,parser,selector}.rs` — class member grammar, pattern parser, `MemberBody`, `ClassMember`, `DelegatedAccessorDef`, parameter labels.
-2. `phalcom-common/src/selector.rs` — selector shape and encoder/decoder invariants.
-3. `phalcom-semantic/src/signature.rs` and `session.rs` — current constructor product creation, defaulting and query publication.
-4. `phalcom-semantic/src/checker/{declaration_signature,declaration,body,expression,context,field_lifecycle,pattern}.rs` — signature side, direct-super recognition, receiver field proof, nominal patterns.
-5. `phalcom-semantic/src/db/{fingerprint,query,product}.rs`, `semantic_shard.rs`, source index — stable identity and incremental correctness.
-6. `phalcom-core/src/compiler/attributes.rs`, `compiler/lib/{class_decl,expr,patterns}.rs` — synthesized constructors, legacy data behavior, default/parent ordering, body compilation.
-7. `phalcom-core/src/modules/semantic_lowering.rs` — checked products consumed by codegen.
-8. `phalcom-core/src/{primitive/class,primitive/object,heap/class,heap/trace,vm/dispatch,vm/send}.rs` — internal allocation, identity/hash, slot layout, rest dispatch, cache roots.
-9. Canonical `.ph` source under `phalcom-core/core/universe/` and current packages — actual migration and bootstrap shape.
-10. `phalcom-ast/tests`, `phalcom-semantic/tests/semantic`, `phalcom-core/tests/core`, `phalcom-lsp/tests` — harness conventions and regression boundaries.
+1. `telos-ast/src/{lexer,token,ast,parser,selector}.rs` — class member grammar, pattern parser, `MemberBody`, `ClassMember`, `DelegatedAccessorDef`, parameter labels.
+2. `telos-common/src/selector.rs` — selector shape and encoder/decoder invariants.
+3. `telos-semantic/src/signature.rs` and `session.rs` — current constructor product creation, defaulting and query publication.
+4. `telos-semantic/src/checker/{declaration_signature,declaration,body,expression,context,field_lifecycle,pattern}.rs` — signature side, direct-super recognition, receiver field proof, nominal patterns.
+5. `telos-semantic/src/db/{fingerprint,query,product}.rs`, `semantic_shard.rs`, source index — stable identity and incremental correctness.
+6. `telos-core/src/compiler/attributes.rs`, `compiler/lib/{class_decl,expr,patterns}.rs` — synthesized constructors, legacy data behavior, default/parent ordering, body compilation.
+7. `telos-core/src/modules/semantic_lowering.rs` — checked products consumed by codegen.
+8. `telos-core/src/{primitive/class,primitive/object,heap/class,heap/trace,vm/dispatch,vm/send}.rs` — internal allocation, identity/hash, slot layout, rest dispatch, cache roots.
+9. Canonical `.telos` source under `telos-core/core/universe/` and current packages — actual migration and bootstrap shape.
+10. `telos-ast/tests`, `telos-semantic/tests/semantic`, `telos-core/tests/core`, `telos-lsp/tests` — harness conventions and regression boundaries.
 
 ## Appendix B — explicit distinctions the implementation must preserve
 

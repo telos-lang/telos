@@ -42,8 +42,8 @@ session's live edits may be interleaved; touch only the unit's declared write-se
 
 Open a fresh session, paste the brief file's content verbatim, prepended with:
 
-> You are implementing one unit of Phalcom's traceback track. Repo:
-> /Users/altunhasanli/dev/phalcom/phalcom, work on `main` directly. Read the files the brief
+> You are implementing one unit of Telos's traceback track. Repo:
+> /Users/altunhasanli/dev/telos/telos, work on `main` directly. Read the files the brief
 > names BEFORE coding. Obey every GIT rule in the brief (pathspec commits only, never
 > `git add -a`, never `git checkout -b`; other sessions may have live edits — touch only your
 > write-set). Gate: cargo build && cargo test && cargo clippy --workspace. Rustdoc mandatory

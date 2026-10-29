@@ -2,7 +2,7 @@
 ## Receiver, Inheritance, and `Self` Generic Specialization
 
 **Status:** Repository-grounded implementation specification  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified source baseline:** `main` at `9b30ec324d4361128f285154fe236e25746df750`  
 **Implementation baseline:** must be re-pinned after the corrective single-semantic-world retirement lands  
 **Preceded by:** Technical Specification 03 — Generic Inference and Proof Integrity  
@@ -30,7 +30,7 @@ Technical 04 establishes the next missing law:
 
 For:
 
-```phalcom
+```telos
 class Maker<T> {
   wrap(_ value: T) -> Box<T> { ... }
 }
@@ -83,7 +83,7 @@ Maker<Cat>
 
 Likewise:
 
-```phalcom
+```telos
 class SelfNode {
   boxed() -> Box<Self> { ... }
 }
@@ -131,7 +131,7 @@ nested Self specialization
 
 Its source combines all of the required mechanisms:
 
-```phalcom
+```telos
 class Box<+T> { ... }
 
 class Maker<T> {
@@ -174,7 +174,7 @@ It must never implement substitution by matching parameter names such as `"T"`.
 
 For:
 
-```phalcom
+```telos
 class Box<T> {
   convert<T>(_ value: T) -> ...
 }
@@ -195,7 +195,7 @@ and the template contains the canonical specialized superclass type expression.
 
 For:
 
-```phalcom
+```telos
 class Child<T> is Parent<List<T>>
 ```
 
@@ -371,7 +371,7 @@ Current direct specialization handles callable parameter/return `TypeKnowledge`,
 
 Consider:
 
-```phalcom
+```telos
 class Holder<T> {
   select<U>(_ value: U) -> U
     where U <: T
@@ -474,7 +474,7 @@ constructors
 
 A generic field:
 
-```phalcom
+```telos
 class Cell<T> {
   _value: T
 }
@@ -490,7 +490,7 @@ Direct field access must consume the same receiver environment.
 
 For:
 
-```phalcom
+```telos
 Box<Cat>.new(cat)
 ```
 
@@ -520,13 +520,13 @@ This must be solved without creating a second constructor-specific generic infer
 
 Changing:
 
-```phalcom
+```telos
 class Child<T> is Parent<T>
 ```
 
 to:
 
-```phalcom
+```telos
 class Child<T> is Parent<List<T>>
 ```
 
@@ -603,12 +603,12 @@ Type arguments are not selector identity.
 
 ## 6. Canonical receiver-specialization product
 
-Introduce a protocol-independent specialization model inside `phalcom-semantic`.
+Introduce a protocol-independent specialization model inside `telos-semantic`.
 
 Recommended location:
 
 ```text
-phalcom-semantic/src/types/specialization.rs
+telos-semantic/src/types/specialization.rs
 ```
 
 Recommended core shape:
@@ -711,7 +711,7 @@ still exists.
 
 Consider:
 
-```phalcom
+```telos
 class Parent<A> {}
 
 class Middle<B> is Parent<List<B>> {}
@@ -856,7 +856,7 @@ because substitution is not new evidence.
 
 Suppose:
 
-```phalcom
+```telos
 class Container<T> {
   convert<U>(_ value: U) -> Pair<T, U>
     where U <: T
@@ -915,7 +915,7 @@ callable inference
 
 For:
 
-```phalcom
+```telos
 class Box<T> {
   value() -> T
 }
@@ -1042,7 +1042,7 @@ Field access needs the same owner-relative environment.
 
 For:
 
-```phalcom
+```telos
 class Parent<T> {
   _value: T
 }
@@ -1202,13 +1202,13 @@ Do not add session-local invalidation logic.
 
 An edit to:
 
-```phalcom
+```telos
 class Child<T> is Parent<T>
 ```
 
 must invalidate dependent inherited-member analysis if changed to:
 
-```phalcom
+```telos
 class Child<T> is Parent<List<T>>
 ```
 
@@ -1240,20 +1240,20 @@ Technical 04 adds no LSP semantic implementation.
 After the retirement:
 
 ```text
-phalcom-semantic
+telos-semantic
     computes specialized receiver facts
 
 SemanticSnapshot
     publishes resulting expression/call/binding facts
 
-phalcom-lsp
+telos-lsp
     renders them
 ```
 
 No generic-inheritance or `Self` substitution code belongs in:
 
 ```text
-phalcom-lsp
+telos-lsp
 ```
 
 This is why the single-world retirement is a hard execution prerequisite.
@@ -1337,5 +1337,5 @@ Technical 04 is complete when all of these are true:
 
 19. Technical 01–03 suites remain green.
 
-20. phalcom-lsp remains a consumer only; no 04 logic exists there.
+20. telos-lsp remains a consumer only; no 04 logic exists there.
 ```

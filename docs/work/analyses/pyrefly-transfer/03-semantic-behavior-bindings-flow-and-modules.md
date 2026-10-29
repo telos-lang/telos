@@ -21,15 +21,15 @@ Primary files:
 - [exports.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/export/exports.rs) — module export products.
 - [type_order.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/solver/type_order.rs) — semantic lookup boundary consumed by subset solving.
 
-Local Phalcom seams:
+Local Telos seams:
 
-- phalcom-semantic/src/identity.rs
-- phalcom-semantic/src/surface.rs
-- phalcom-semantic/src/dispatch.rs
-- phalcom-semantic/src/snapshot.rs
-- phalcom-lsp/src/semantic/flow.rs
-- phalcom-lsp/src/semantic/infer.rs
-- phalcom-lsp/src/semantic/module_graph.rs
+- telos-semantic/src/identity.rs
+- telos-semantic/src/surface.rs
+- telos-semantic/src/dispatch.rs
+- telos-semantic/src/snapshot.rs
+- telos-lsp/src/semantic/flow.rs
+- telos-lsp/src/semantic/infer.rs
+- telos-lsp/src/semantic/module_graph.rs
 
 ## Three semantic stages
 
@@ -67,7 +67,7 @@ anon @2      = statement result that has no named consumer
 export x     = exported reference to x@2
 ~~~
 
-The byte offset in Pyrefly's Python binding key disambiguates occurrences inside a source file. Phalcom should not make offsets the durable identity of a semantic entity. Use a stable BindingId or occurrence ID and retain ranges separately.
+The byte offset in Pyrefly's Python binding key disambiguates occurrences inside a source file. Telos should not make offsets the durable identity of a semantic entity. Use a stable BindingId or occurrence ID and retain ranges separately.
 
 ## Why define, use, anonymous, and export are separate
 
@@ -82,7 +82,7 @@ Each key category has a different consumer and invalidation behavior:
 
 A change to an expression result need not invalidate a declaration surface. An export consumer can depend on an export key rather than every internal expression.
 
-Phalcom should model its own categories:
+Telos should model its own categories:
 
 ~~~rust
 enum BindingKind {
@@ -100,7 +100,7 @@ enum BindingKind {
 }
 ~~~
 
-The set must follow Phalcom semantics, not Pyrefly naming.
+The set must follow Telos semantics, not Pyrefly naming.
 
 ## Scope lookup result
 
@@ -125,7 +125,7 @@ Initialization is not just a boolean:
 
 The binding stage records a deferred obligation instead of prematurely reporting a final error.
 
-Phalcom equivalent:
+Telos equivalent:
 
 ~~~rust
 struct BindingLookup {
@@ -183,7 +183,7 @@ promotion request
 
 After traversal and phi population, it creates the final binding. This avoids committing an incorrect first-use or forward-reference decision while control flow is incomplete.
 
-Phalcom needs a deferred-resolution list for:
+Telos needs a deferred-resolution list for:
 
 - patterns whose target type depends on the complete pattern;
 - closure captures whose flow version is created later;
@@ -206,7 +206,7 @@ partial inference variable
 
 This is not repeated union widening. It is a stateful inference policy with a defined pinning point.
 
-Phalcom must choose explicitly among:
+Telos must choose explicitly among:
 
 - annotation-driven inference;
 - first-use inference for literals/collections;
@@ -238,7 +238,7 @@ A narrowing operation records:
 - provenance;
 - dependency if the predicate relies on a callable or protocol fact.
 
-Phalcom must keep this separate from TypeStore descriptors. Flow type is a program-point fact; declared TypeId is a contract.
+Telos must keep this separate from TypeStore descriptors. Flow type is a program-point fact; declared TypeId is a contract.
 
 ## Expression binding behavior
 
@@ -306,7 +306,7 @@ The Exports stage computes what a module provides before solving all body facts.
 
 The export product is narrower than the full Answers product. A dependent module that only needs to know whether a name exists should not pay to solve the whole source module.
 
-Phalcom equivalent:
+Telos equivalent:
 
 ~~~rust
 struct ModuleExports {
@@ -349,7 +349,7 @@ metadata
 
 They should not collapse into one function-type node. A body-only edit can preserve the declaration surface while invalidating callable summaries. A superclass or member edit can invalidate consumers without changing the function body.
 
-Phalcom must preserve this separation for:
+Telos must preserve this separation for:
 
 - instance versus class-side declarations;
 - selector identity;
@@ -376,7 +376,7 @@ solve(key)
 
 The binding table is an executable semantic graph, not merely a diagnostic index.
 
-## Phalcom mapping
+## Telos mapping
 
 Use current infrastructure as a bridge:
 
@@ -394,17 +394,17 @@ Use current infrastructure as a bridge:
 
 Do not copy:
 
-- Python byte offsets as Phalcom binding identity;
+- Python byte offsets as Telos binding identity;
 - Python import execution assumptions;
 - Python protocol and attribute semantics;
-- Python first-use policies without a Phalcom typing decision;
+- Python first-use policies without a Telos typing decision;
 - collapse of NotFound, uninitialized, dynamic, and unresolved states;
 - flow shape as declared type;
 - annotations changing selector or runtime dispatch identity.
 
 ## Implementation sequence
 
-1. Define Phalcom binding key categories and owners.
+1. Define Telos binding key categories and owners.
 2. Add a binding table with typed indexes and source-origin metadata.
 3. Build explicit flow joins and recursive phi keys.
 4. Add deferred name-resolution records for forward, branch, and capture cases.
@@ -446,4 +446,4 @@ Record:
 
 ## Conclusion
 
-Pyrefly's semantic behavior is efficient because it performs expensive interpretation once during binding construction, stores compact references to the result, and lets the solver operate on an indexed equation graph. Phalcom should build the same kind of executable semantic graph, adapted to message sends, side-aware dispatch, closures, reflection, families, native contracts, and open-world behavior.
+Pyrefly's semantic behavior is efficient because it performs expensive interpretation once during binding construction, stores compact references to the result, and lets the solver operate on an indexed equation graph. Telos should build the same kind of executable semantic graph, adapted to message sends, side-aware dispatch, closures, reflection, families, native contracts, and open-world behavior.

@@ -1,14 +1,14 @@
-# Handoff — comprehensive, label-divided Phalcom test corpus
+# Handoff — comprehensive, label-divided Telos test corpus
 
 _Dispatch-ready prompt for one testing agent. Builds on the preliminary corpus already in
-`phalcom-core/tests/lang/` (flat `.ph` + `.expected` + `MANIFEST.md`, not yet wired to a harness).
+`telos-core/tests/lang/` (flat `.telos` + `.expected` + `MANIFEST.md`, not yet wired to a harness).
 This phase makes it **comprehensive**, covers **pending (not-yet-implemented) spec parts**, and
 **divides every test by a feature label so the suite runs feature-by-feature**._
 
 ---
 
 ## 0. Mission (one sentence)
-Turn the preliminary `.ph` corpus into a comprehensive, spec-anchored acceptance suite — organized
+Turn the preliminary `.telos` corpus into a comprehensive, spec-anchored acceptance suite — organized
 by feature **label**, wired into a Rust test harness that runs any single feature in isolation, with
 not-yet-built spec features present as **PENDING** tests that light up as the VM is built out.
 
@@ -21,13 +21,13 @@ not-yet-built spec features present as **PENDING** tests that light up as the VM
 - **Commits**: Conventional Commits, `test(lang): …` scope. Small, feature-scoped commits (one label
   or one coverage area per commit) so history reads feature-by-feature too. End every commit body with:
   `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
-- **Gate before you hand back**: `cargo test -p phalcom-core --test lang` green (PASS + NEGATIVE
+- **Gate before you hand back**: `cargo test -p telos-core --test lang` green (PASS + NEGATIVE
   lanes; PENDING is skipped), then `./scripts/verify.sh` green (nothing workspace-wide broke).
 - **Do not push**; the user controls `origin`.
 
 ## 2. Orientation — core behavior first (read before writing tests)
-Phalcom is a **class-based, Smalltalk-style** language compiled to bytecode on a stack VM (Rust
-workspace). Tests are `.ph` programs exercised **end-to-end through the CLI**, each paired with its
+Telos is a **class-based, Smalltalk-style** language compiled to bytecode on a stack VM (Rust
+workspace). Tests are `.telos` programs exercised **end-to-end through the CLI**, each paired with its
 expected stdout/exit.
 
 - **Source of truth = `docs/spec/`.** Base every expected result on the spec — never invent syntax or
@@ -37,8 +37,8 @@ expected stdout/exit.
   `concurrency.md`. Cross-check ratified decisions in `docs/decisions/0007`–`0016`.
 - **`docs/spec/implementation-status.md`** tells you what is built vs greenfield. The current tree is
   a **partial** VM — many spec-correct programs fail today. That is expected: they become PENDING.
-- **Calibrate current syntax empirically**: run `examples/core_new.ph`, `person2.ph`, `person.ph`,
-  `calculator.ph`, and skim the existing `phalcom-core/tests/lang/*.ph` for the header/comment style.
+- **Calibrate current syntax empirically**: run `examples/core_new.telos`, `person2.telos`, `person.telos`,
+  `calculator.telos`, and skim the existing `telos-core/tests/lang/*.telos` for the header/comment style.
 - **Determinism**: no timestamps, addresses, or unordered iteration in expected output.
 
 ### graphify (structure only — spec + CLI runs are your real references)
@@ -50,35 +50,35 @@ You will rarely need source — the spec defines expected behavior and the CLI d
 do add/rename anything structural, `graphify update . --no-cluster` after.
 
 ## 3. The label system + harness — THE core requirement
-**Label = feature area = one directory under `phalcom-core/tests/lang/<label>/`** and **one `#[test]`
-function** in a new harness file `phalcom-core/tests/lang.rs`. This gives feature-by-feature runs for
+**Label = feature area = one directory under `telos-core/tests/lang/<label>/`** and **one `#[test]`
+function** in a new harness file `telos-core/tests/lang.rs`. This gives feature-by-feature runs for
 free via cargo's name filter:
 
 ```
-cargo test -p phalcom-core --test lang arithmetic     # just the arithmetic feature
-cargo test -p phalcom-core --test lang classes        # just classes
-cargo test -p phalcom-core --test lang                 # whole suite (PENDING skipped)
-cargo test -p phalcom-core --test lang -- --ignored     # run the PENDING lanes to check progress
+cargo test -p telos-core --test lang arithmetic     # just the arithmetic feature
+cargo test -p telos-core --test lang classes        # just classes
+cargo test -p telos-core --test lang                 # whole suite (PENDING skipped)
+cargo test -p telos-core --test lang -- --ignored     # run the PENDING lanes to check progress
 ```
 
 ### Directory & status model
-- `tests/lang/<label>/*.ph` (+ sibling `.expected`) — **active** cases: must PASS (or clean-error for
+- `tests/lang/<label>/*.telos` (+ sibling `.expected`) — **active** cases: must PASS (or clean-error for
   negative labels). These gate.
-- `tests/lang/<label>/pending/*.ph` — **PENDING** target behavior for not-yet-built spec parts;
+- `tests/lang/<label>/pending/*.telos` — **PENDING** target behavior for not-yet-built spec parts;
   registered under an `#[ignore]`d test so it documents the target without breaking the gate. Runs
   with `--ignored` to track progress; the owning spine unit removes the `#[ignore]` when it lands.
 - **NEGATIVE** cases live in negative labels (`syntax-errors`, `runtime-errors`): they must exit
   **non-zero with a clean diagnostic — never a Rust panic**. A case that currently panics is a real
   bug: put it under `pending/` with a `// PANICS TODAY` note and record it in the manifest.
 
-### Harness skeleton (`phalcom-core/tests/lang.rs` — self-contained, NO new Cargo.toml deps)
-Resolve the CLI binary with `env!("CARGO_BIN_EXE_phalcom")` (do **not** touch `golden.rs`). One
+### Harness skeleton (`telos-core/tests/lang.rs` — self-contained, NO new Cargo.toml deps)
+Resolve the CLI binary with `env!("CARGO_BIN_EXE_telos")` (do **not** touch `golden.rs`). One
 support module + one fn per label:
 
 ```rust
 //! Language acceptance corpus. One #[test] per feature label; each globs
-//! tests/lang/<label>/*.ph and checks stdout+exit against the .expected sidecar.
-//! Run one feature: `cargo test -p phalcom-core --test lang <label>`.
+//! tests/lang/<label>/*.telos and checks stdout+exit against the .expected sidecar.
+//! Run one feature: `cargo test -p telos-core --test lang <label>`.
 mod support; // run_ph(path)->Output; check_pass(dir); check_negative(dir);
 
 #[test] fn lexical()      { support::check_pass("lexical"); }
@@ -102,19 +102,19 @@ mod support; // run_ph(path)->Output; check_pass(dir); check_negative(dir);
 #[test] #[ignore = "PENDING: System/IO — later"]          fn system()      { support::check_pending("system"); }
 ```
 
-`support` (in `tests/support/mod.rs`) must, for each `.ph` in a label dir: run the CLI, and
+`support` (in `tests/support/mod.rs`) must, for each `.telos` in a label dir: run the CLI, and
 - `check_pass`: assert exit 0 and stdout == the `.expected` sidecar (define a trailing-newline policy
   and apply it uniformly); a missing `.expected` is a hard error.
 - `check_negative`: assert exit ≠ 0, stdout/stderr contains the expected diagnostic substring (from a
   `.expected` note), and the output is **not** a Rust panic (`thread 'main' panicked` ⇒ fail).
 - `check_pending`: same as `check_pass` but this fn is only reached under `--ignored`; failures here
   are informational (they record how far the target is from reality).
-Aggregate per-file results and, on failure, print `label/case.ph` + a stdout diff so a red run
+Aggregate per-file results and, on failure, print `label/case.telos` + a stdout diff so a red run
 pinpoints the exact file.
 
 > Rationale for per-label fns over a file-discovery crate (`datatest-stable`/`libtest-mimic`): those
 > give per-file test names but require a `[dev-dependencies]` + `[[test]]` edit to
-> `phalcom-core/Cargo.toml` — which **U1 is actively rewriting**, so it would merge-conflict. The
+> `telos-core/Cargo.toml` — which **U1 is actively rewriting**, so it would merge-conflict. The
 > per-label harness needs zero Cargo.toml changes and still runs feature-by-feature. Once the spine
 > settles, an upgrade to per-file discovery is a clean follow-up (note it in `DEFERRED.md`).
 
@@ -142,12 +142,12 @@ exhaustive permutations. Each label anchors to a spec §; mark status per the mo
 | `syntax-errors` | (front end) | missing paren, unclosed string, **trailing-newline/EOF edges** → clean diagnostic | NEGATIVE |
 | `runtime-errors` | error-handling | message-not-understood, type errors, div-by-zero semantics → clean error | NEGATIVE |
 
-Absorb & reorganize the existing flat `tests/lang/*.ph` into these label dirs (don't duplicate);
+Absorb & reorganize the existing flat `tests/lang/*.telos` into these label dirs (don't duplicate);
 expand each to the coverage above.
 
 ## 5. Test file format (self-describing)
-Each `.ph` starts with a header using the language's line-comment syntax (confirm from
-`lexical-structure.md` / existing `tests/lang/comments_inline.ph`):
+Each `.telos` starts with a header using the language's line-comment syntax (confirm from
+`lexical-structure.md` / existing `tests/lang/comments_inline.telos`):
 ```
 <comment> test: <one line — what behavior this pins>
 <comment> spec: <file.md §> (+ ADR-#### if relevant)
@@ -161,9 +161,9 @@ Each `.ph` starts with a header using the language's line-comment syntax (confir
   live build and record the real baseline — the manifest is empirical, not aspirational.
 
 ## 6. Guardrails (write-set — heavy work is live on the spine)
-- **Only touch**: `phalcom-core/tests/lang/**`, new `phalcom-core/tests/lang.rs`, new
-  `phalcom-core/tests/support/mod.rs`, and (optionally) `scripts/test-lang.sh` wrapper.
-- **Do NOT modify**: `phalcom-core/src/**`, `phalcom-ast/**`, `phalcom-core/tests/golden.rs`,
+- **Only touch**: `telos-core/tests/lang/**`, new `telos-core/tests/lang.rs`, new
+  `telos-core/tests/support/mod.rs`, and (optionally) `scripts/test-lang.sh` wrapper.
+- **Do NOT modify**: `telos-core/src/**`, `telos-ast/**`, `telos-core/tests/golden.rs`,
   `tests/invariants.rs`, `tests/fixtures/**`, `../../../../../__unstructured__/spec/**`, `docs/decisions/**`, **`Cargo.toml`** (any).
   Reading them is fine.
 - If a test reveals a real VM bug (panic on valid input, wrong output), **do not fix it** — record it

@@ -11,7 +11,7 @@ verification: UNVERIFIED
 
 ## Acceptance objective
 
-Restore the `phalcom-core --test language-corpus` baseline by completing the
+Restore the `telos-core --test language-corpus` baseline by completing the
 architectural migrations identified by the checkpoint plan. The checkpoint is
 complete only when its required focused evidence and final corpus gate pass.
 

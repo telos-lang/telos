@@ -17,21 +17,21 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Use test-driven development for every behavioral expansion. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Reorganize Phalcom's semantic and core test infrastructure around stable language responsibilities, eliminate duplicate integration-test compilation, and establish comprehensive source-to-runtime coverage for enums, ADTs, GADTs, variants, associated families, match, exhaustiveness, proof refinement, semantic lowering, execution, GC, and incremental invalidation.
+**Goal:** Reorganize Telos's semantic and core test infrastructure around stable language responsibilities, eliminate duplicate integration-test compilation, and establish comprehensive source-to-runtime coverage for enums, ADTs, GADTs, variants, associated families, match, exhaustiveness, proof refinement, semantic lowering, execution, GC, and incremental invalidation.
 
-**Architecture:** `phalcom-semantic` remains the sole static semantic authority and keeps one integration-test binary rooted at `tests/semantic.rs`. `phalcom-core` is consolidated into two integration binaries, `language` and `core`, with source-facing language behavior separated from runtime/platform contracts. ADT tests use source-driven semantic oracles wherever possible, assert canonical semantic identities rather than only diagnostic absence, and pair static conformance with runtime/lowering tests where the feature crosses the executable boundary.
+**Architecture:** `telos-semantic` remains the sole static semantic authority and keeps one integration-test binary rooted at `tests/semantic.rs`. `telos-core` is consolidated into two integration binaries, `language` and `core`, with source-facing language behavior separated from runtime/platform contracts. ADT tests use source-driven semantic oracles wherever possible, assert canonical semantic identities rather than only diagnostic absence, and pair static conformance with runtime/lowering tests where the feature crosses the executable boundary.
 
-**Tech Stack:** Rust 2024, Cargo integration tests, `phalcom-ast`, `phalcom-semantic`, `phalcom-core`, `SemanticSnapshot`, `MatchResolution`, `PatternSpace`, `VariantId`, `VariantFamilyId`, `VariantFieldId`, semantic lowering, bytecode/disassembly assertions, VM execution, temporary project fixtures.
+**Tech Stack:** Rust 2024, Cargo integration tests, `telos-ast`, `telos-semantic`, `telos-core`, `SemanticSnapshot`, `MatchResolution`, `PatternSpace`, `VariantId`, `VariantFamilyId`, `VariantFieldId`, semantic lowering, bytecode/disassembly assertions, VM execution, temporary project fixtures.
 
 **Normative design inputs:**
 - `docs/impl/adt-gadt-associated-lookup/part-5.1/05.1-match-surface-pattern-semantics-exhaustiveness-gadt-proofs-technical-spec.md`
 - `docs/impl/adt-gadt-associated-lookup/part-5.1/05.1-match-surface-pattern-semantics-exhaustiveness-gadt-proofs-implementation-plan.md`
 - `docs/impl/adt-gadt-associated-lookup/part-5.2/05.2-executable-pattern-projection-match-lowering-shared-pattern-runtime-integration-technical-spec.md`
 - `docs/impl/adt-gadt-associated-lookup/part-5.2/05.2-executable-pattern-projection-match-lowering-shared-pattern-runtime-integration-implementation-plan.md`
-- Companion scenario specification: `phalcom-adt-comprehensive-testing-scenario-catalog.md`
+- Companion scenario specification: `telos-adt-comprehensive-testing-scenario-catalog.md`
 
 **Verified repository baseline while writing this plan:**
-- repository: `aureat/phalcom-lang`
+- repository: `aureat/telos-lang`
 - branch: `feat/adts`
 - HEAD: `72d6eca53944c588c653ad76e8b44056df9bef4d`
 - subject: `test: expose residual match semantic gaps`
@@ -40,7 +40,7 @@ deferred_reason: null
 
 ## Global Constraints
 
-- Preserve `phalcom-semantic` as the sole semantic authority.
+- Preserve `telos-semantic` as the sole semantic authority.
 - Do not add compiler/runtime source-name re-resolution to make tests easier.
 - Test organization names describe language/runtime responsibility, never implementation history (`part_*`, `stage*`, `spec03`, `F.*`, etc.).
 - Scenario count is the planning unit; Rust `#[test]` count is not a success metric.
@@ -63,20 +63,20 @@ deferred_reason: null
 The live semantic suite already uses one test binary:
 
 ```text
-phalcom-semantic/tests/semantic.rs
+telos-semantic/tests/semantic.rs
 ```
 
 with modules under:
 
 ```text
-phalcom-semantic/tests/semantic/
+telos-semantic/tests/semantic/
 ```
 
 The repository README establishes semantic-responsibility modules and focused execution such as:
 
 ```text
-cargo test -p phalcom-semantic --test semantic capabilities::generics
-cargo test -p phalcom-semantic --test semantic incremental::db
+cargo test -p telos-semantic --test semantic capabilities::generics
+cargo test -p telos-semantic --test semantic incremental::db
 ```
 
 Current ADT modules include:
@@ -102,7 +102,7 @@ The current organization is usable, but matching concerns are flat and several b
 
 ## 1.2 Core suite
 
-`phalcom-core/Cargo.toml` currently explicitly registers many integration binaries. ADT/associated coverage is spread across standalone binaries such as:
+`telos-core/Cargo.toml` currently explicitly registers many integration binaries. ADT/associated coverage is spread across standalone binaries such as:
 
 ```text
 adt_case_primitives
@@ -135,10 +135,10 @@ path = "tests/core.rs"
 
 # 2. Target Test Trees
 
-## 2.1 `phalcom-semantic`
+## 2.1 `telos-semantic`
 
 ```text
-phalcom-semantic/tests/
+telos-semantic/tests/
   semantic.rs
   semantic/
     mod.rs
@@ -199,10 +199,10 @@ phalcom-semantic/tests/
 - `incremental/*`: dependency/fingerprint/reuse laws.
 - `conformance.rs`: a small number of vertical source-driven scenarios only.
 
-## 2.2 `phalcom-core`
+## 2.2 `telos-core`
 
 ```text
-phalcom-core/tests/
+telos-core/tests/
   README.md
   language.rs
   core.rs
@@ -355,8 +355,8 @@ GC reachability where relevant
 # 4. Task 0 — Baseline, Inventory, and Failure Classification
 
 **Files:**
-- Create: `phalcom-semantic/tests/semantic/adts/COVERAGE.md`
-- Create: `phalcom-core/tests/README.md`
+- Create: `telos-semantic/tests/semantic/adts/COVERAGE.md`
+- Create: `telos-core/tests/README.md`
 - No production code changes.
 
 **Consumes:** current branch HEAD and existing test tree.
@@ -375,20 +375,20 @@ git log -1 --oneline
 - [ ] Enumerate semantic ADT tests:
 
 ```bash
-find phalcom-semantic/tests/semantic/adts -maxdepth 2 -type f -print | sort
+find telos-semantic/tests/semantic/adts -maxdepth 2 -type f -print | sort
 ```
 
 - [ ] Enumerate core tests and manifest test targets:
 
 ```bash
-find phalcom-core/tests -maxdepth 2 -type f -print | sort
-rg -n '^\[\[test\]\]|^name = |^path = ' phalcom-core/Cargo.toml
+find telos-core/tests -maxdepth 2 -type f -print | sort
+rg -n '^\[\[test\]\]|^name = |^path = ' telos-core/Cargo.toml
 ```
 
 - [ ] Run current focused semantic ADT suite:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts:: -- --nocapture
+cargo test -p telos-semantic --test semantic adts:: -- --nocapture
 ```
 
 - [ ] Run current ADT/core standalone targets that exist on this HEAD.
@@ -434,7 +434,7 @@ gadt_proofs.rs        -> matching/gadt_refinement.rs where elimination-specific
 - [ ] Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts:: -- --nocapture
+cargo test -p telos-semantic --test semantic adts:: -- --nocapture
 ```
 
 after each meaningful group.
@@ -446,7 +446,7 @@ after each meaningful group.
 # 6. Task 2 — Build ADT Semantic Test Support
 
 **Files:**
-- Create: `phalcom-semantic/tests/semantic/adts/support.rs`
+- Create: `telos-semantic/tests/semantic/adts/support.rs`
 - Modify: `semantic/adts/mod.rs`
 - Refactor a small number of existing tests to prove helper correctness.
 
@@ -504,7 +504,7 @@ Do not make stringified type presentation the only assertion path; provide canon
 Verification:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts:: -- --nocapture
+cargo test -p telos-semantic --test semantic adts:: -- --nocapture
 ```
 
 ---
@@ -533,11 +533,11 @@ Add all scenarios described there. For each scenario:
 Focused commands:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts::declarations -- --nocapture
-cargo test -p phalcom-semantic --test semantic adts::variants -- --nocapture
-cargo test -p phalcom-semantic --test semantic adts::constructors -- --nocapture
-cargo test -p phalcom-semantic --test semantic adts::exact_cases -- --nocapture
-cargo test -p phalcom-semantic --test semantic adts::generics -- --nocapture
+cargo test -p telos-semantic --test semantic adts::declarations -- --nocapture
+cargo test -p telos-semantic --test semantic adts::variants -- --nocapture
+cargo test -p telos-semantic --test semantic adts::constructors -- --nocapture
+cargo test -p telos-semantic --test semantic adts::exact_cases -- --nocapture
+cargo test -p telos-semantic --test semantic adts::generics -- --nocapture
 ```
 
 ---
@@ -588,7 +588,7 @@ Key negative laws:
 Focused command:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts::associated:: -- --nocapture
+cargo test -p telos-semantic --test semantic adts::associated:: -- --nocapture
 ```
 
 ---
@@ -689,7 +689,7 @@ This task is soundness-critical.
 
 For the canonical generic evaluator:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -775,10 +775,10 @@ Use the repository's existing incremental DB/test fixture model; do not create a
 
 ---
 
-# 18. Task 14 — Convert `phalcom-core` to Two Integration Binaries
+# 18. Task 14 — Convert `telos-core` to Two Integration Binaries
 
 **Files:**
-- Modify: `phalcom-core/Cargo.toml`
+- Modify: `telos-core/Cargo.toml`
 - Create:
   - `tests/language.rs`
   - `tests/core.rs`
@@ -971,9 +971,9 @@ Each core vertical test executes and inspects representative bytecode.
 # 24. Task 20 — Coverage Ledger and Documentation
 
 **Files:**
-- Update: `phalcom-semantic/tests/semantic/adts/COVERAGE.md`
-- Update: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` only where broad semantic slots are genuinely promoted.
-- Update: `phalcom-core/tests/README.md`.
+- Update: `telos-semantic/tests/semantic/adts/COVERAGE.md`
+- Update: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` only where broad semantic slots are genuinely promoted.
+- Update: `telos-core/tests/README.md`.
 
 `adts/COVERAGE.md` columns:
 
@@ -1003,7 +1003,7 @@ Use this order:
 ## 25.1 Parsing/surface
 
 If source fails to parse:
-- isolate with `phalcom-ast` parser tests;
+- isolate with `telos-ast` parser tests;
 - compare syntax with ratified 05.1 surface;
 - distinguish unsupported syntax from semantic failure.
 
@@ -1100,45 +1100,45 @@ Avoid commits that combine test-tree moves with semantic/runtime bug fixes.
 
 ```bash
 cargo fmt --all -- --check
-cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core
+cargo check -p telos-ast -p telos-semantic -p telos-core
 ```
 
 ## Semantic focused
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts:: -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental::adts -- --nocapture
-cargo test -p phalcom-semantic --test semantic incremental::match_analysis -- --nocapture
+cargo test -p telos-semantic --test semantic adts:: -- --nocapture
+cargo test -p telos-semantic --test semantic incremental::adts -- --nocapture
+cargo test -p telos-semantic --test semantic incremental::match_analysis -- --nocapture
 ```
 
 ## Semantic full
 
 ```bash
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-semantic --lib -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --lib -- --nocapture
 ```
 
 ## Core focused
 
 ```bash
-cargo test -p phalcom-core --test language language::algebraic_data:: -- --nocapture
-cargo test -p phalcom-core --test language language::compiler::lowering:: -- --nocapture
-cargo test -p phalcom-core --test core core::memory:: -- --nocapture
+cargo test -p telos-core --test language language::algebraic_data:: -- --nocapture
+cargo test -p telos-core --test language language::compiler::lowering:: -- --nocapture
+cargo test -p telos-core --test core core::memory:: -- --nocapture
 ```
 
 ## Core full
 
 ```bash
-cargo test -p phalcom-core --test language -- --nocapture
-cargo test -p phalcom-core --test core -- --nocapture
-cargo test -p phalcom-core --lib -- --nocapture
+cargo test -p telos-core --test language -- --nocapture
+cargo test -p telos-core --test core -- --nocapture
+cargo test -p telos-core --lib -- --nocapture
 ```
 
 ## Architecture searches
 
 ```bash
-rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' phalcom-core/src/compiler
-rg -n 'SelectorPattern::matches|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult' phalcom-core/src/compiler
+rg -n 'constructor == "Some"|constructor == "None"|emit_class_test\(value_slot, constructor' telos-core/src/compiler
+rg -n 'SelectorPattern::matches|CaseTypeEnvironment|PatternSpace|ExhaustivenessResult' telos-core/src/compiler
 ```
 
 Formal ADT pattern paths must not contain source-level semantic rediscovery.

@@ -17,9 +17,9 @@ representation identity same Rust allocation/index
 
 These can coincide, but relying on that coincidence creates brittle architecture.
 
-## 2. Current Phalcom IDs
+## 2. Current Telos IDs
 
-**CURRENT:** `phalcom-lsp/src/semantic/ids.rs` uses module-qualified structural IDs:
+**CURRENT:** `telos-lsp/src/semantic/ids.rs` uses module-qualified structural IDs:
 
 ```rust
 ModuleId(String)
@@ -76,7 +76,7 @@ An arena index is naturally generation-scoped. A module-qualified structural key
 
 Offsets are poor stable identity because insertions before a declaration move them. Names alone are poor identity because overload-like selector forms, scopes, class side, modules, and shadowing distinguish declarations.
 
-For top-level/class members, Phalcom's semantic key often already contains strong logical components: canonical module identity, class identity, canonical selector, dispatch side. For locals, lexical identity is inherently tied to a callable/body revision; renaming or structural edits may require remapping.
+For top-level/class members, Telos's semantic key often already contains strong logical components: canonical module identity, class identity, canonical selector, dispatch side. For locals, lexical identity is inherently tied to a callable/body revision; renaming or structural edits may require remapping.
 
 A stable-local remapping system can use fingerprints such as:
 
@@ -161,7 +161,7 @@ threading          lock/shard/single-writer policy
 normalization      whether different spellings map to same key
 ```
 
-Selector interning is particularly attractive because selector equality is semantically frequent. However, canonicalization must be delegated to Phalcom selector semantics; the interner must not invent normalization.
+Selector interning is particularly attractive because selector equality is semantically frequent. However, canonicalization must be delegated to Telos selector semantics; the interner must not invent normalization.
 
 ## 9. Semantic equality versus representation equality
 

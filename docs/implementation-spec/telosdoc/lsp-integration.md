@@ -16,8 +16,8 @@ The final authority rule is:
 Current files:
 
 ```text
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/backend.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/backend.rs
 ```
 
 The live tree currently contains:
@@ -85,7 +85,7 @@ No raw-source doc scan occurs after the canonical target is known.
 Extend the compiler-owned editor facade in:
 
 ```text
-phalcom-semantic/src/editor.rs
+telos-semantic/src/editor.rs
 ```
 
 with protocol-neutral documentation access.

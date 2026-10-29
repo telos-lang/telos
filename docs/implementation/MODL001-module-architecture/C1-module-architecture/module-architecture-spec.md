@@ -1,7 +1,7 @@
 # MODL001.C1 — Module architecture spec
 
 **Status:** Authoritative target architecture  
-**Scope:** `phalcom-modules`, `phalcom-semantic`, `phalcom-lsp`, compiler/LSP parity, incremental module analysis  
+**Scope:** `telos-modules`, `telos-semantic`, `telos-lsp`, compiler/LSP parity, incremental module analysis  
 **Primary audience:** compiler, semantic-analysis, module-system, and LSP implementers  
 **Normative language:** **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** are used in the RFC sense.  
 **Document role:** This document is the authoritative specification for module ownership, topology, linking, semantic projection, source provenance, incremental invalidation, caching, and LSP module behavior.
@@ -10,7 +10,7 @@
 
 ## 1. Purpose
 
-Phalcom requires one coherent module architecture shared by the compiler, semantic analyzer, LSP, and runtime-facing compilation pipeline.
+Telos requires one coherent module architecture shared by the compiler, semantic analyzer, LSP, and runtime-facing compilation pipeline.
 
 The module system is not merely a filesystem resolver. It defines:
 
@@ -70,12 +70,12 @@ filesystem / overlays / workspace discovery
        EditorSemanticQuery
                 │
                 ▼
-           phalcom-lsp
+           telos-lsp
 ```
 
 The central architectural rule is:
 
-> **Filesystem layout provides source candidates. It does not directly grant semantic accessibility. `package.ph` establishes package structure, `expose` establishes public child-path accessibility, `export` establishes public symbol accessibility, the linker establishes canonical cross-module identity, and the semantic layer projects that identity into language meaning and source provenance. The LSP only presents those products.**
+> **Filesystem layout provides source candidates. It does not directly grant semantic accessibility. `.telos` establishes package structure, `expose` establishes public child-path accessibility, `export` establishes public symbol accessibility, the linker establishes canonical cross-module identity, and the semantic layer projects that identity into language meaning and source provenance. The LSP only presents those products.**
 
 ---
 
@@ -100,13 +100,13 @@ Compiler analysis and LSP analysis of the same source universe MUST agree on:
 
 ### 2.2 Explicit packages
 
-A directory becomes a Phalcom package only through `package.ph`.
+A directory becomes a Telos package only through `.telos`.
 
 A directory MUST NOT become a package because:
 
 - it is an editor workspace folder;
-- it contains multiple `.ph` files;
-- it contains `main.ph`;
+- it contains multiple `.telos` files;
+- it contains `main.telos`;
 - it is the parent directory of a directly opened source file;
 - it was used as a convenient synthetic resolution root.
 
@@ -214,7 +214,7 @@ allow sibling resolution
 
 ### 4.3 Ownership classification order
 
-For a directly selected filesystem `.ph` file, classification is:
+For a directly selected filesystem `.telos` file, classification is:
 
 ```text
 1. enclosing persistent Project?
@@ -239,7 +239,7 @@ Therefore:
 
 ```text
 LSP WorkspaceScanState
-    → discovers candidate .ph files
+    → discovers candidate .telos files
     → ownership classifier determines semantic ownership
 ```
 
@@ -249,13 +249,13 @@ The scanner MUST NOT assign package semantics.
 
 ## 5. Package identity
 
-### 5.1 `package.ph` is authoritative
+### 5.1 `.telos` is authoritative
 
-`package.ph` is the only filesystem marker that creates a package namespace node.
+`.telos` is the only filesystem marker that creates a package namespace node.
 
 The following are not package markers:
 
-- `main.ph`;
+- `main.telos`;
 - directory existence;
 - editor workspace membership;
 - sibling source files;
@@ -267,7 +267,7 @@ A standalone package directory:
 
 ```text
 pkg/
-└── package.ph
+└── .telos
 ```
 
 is a valid package even if it is not directly executable.
@@ -276,11 +276,11 @@ A package is directly executable through the default package-entry convention on
 
 ```text
 pkg/
-├── package.ph
-└── main.ph
+├── .telos
+└── main.telos
 ```
 
-`main.ph` selects default execution. It does not create package identity.
+`main.telos` selects default execution. It does not create package identity.
 
 ### 5.3 Nested package continuity
 
@@ -292,16 +292,16 @@ Example:
 
 ```text
 foo/
-├── package.ph
-├── util.ph
+├── .telos
+├── util.telos
 └── tools/
-    ├── package.ph
-    └── run.ph
+    ├── .telos
+    └── run.telos
 ```
 
-`run.ph` is analyzed as a source inside the standalone package rooted at `foo`, with nested package `tools`.
+`run.telos` is analyzed as a source inside the standalone package rooted at `foo`, with nested package `tools`.
 
-A directory without `package.ph` does not become a nested package merely because it contains `.ph` files.
+A directory without `.telos` does not become a nested package merely because it contains `.telos` files.
 
 ### 5.4 Standalone module isolation
 
@@ -309,15 +309,15 @@ Given:
 
 ```text
 scratch/
-├── main.ph
-└── helper.ph
+├── main.telos
+└── helper.telos
 ```
 
-where no owning project or package exists, `main.ph` is a standalone module.
+where no owning project or package exists, `main.telos` is a standalone module.
 
-A relative sibling import from `main.ph` MUST be rejected.
+A relative sibling import from `main.telos` MUST be rejected.
 
-The existence of `helper.ph` is not sufficient authority to import it.
+The existence of `helper.telos` is not sufficient authority to import it.
 
 ---
 
@@ -541,7 +541,7 @@ Directory-level caching is encouraged because many sources share the same owners
 Ownership cache entries are invalidated by topology changes such as:
 
 - `project.toml` addition/removal/change;
-- `package.ph` addition/removal;
+- `.telos` addition/removal;
 - workspace root changes;
 - source moves across ownership boundaries.
 
@@ -555,7 +555,7 @@ The authoritative workspace topology SHOULD operate over:
 disk state + active source overlays
 ```
 
-This permits an unsaved `package.ph` to establish live package topology.
+This permits an unsaved `.telos` to establish live package topology.
 
 If live topology-changing marker overlays are temporarily unsupported, that limitation MUST be explicit and isolated at the source-provider boundary; LSP request code MUST NOT compensate through heuristic resolution.
 
@@ -749,7 +749,7 @@ This is the first major incremental boundary.
 
 ## 15. Resolver authority
 
-Only `phalcom-modules` may interpret `ImportPath`.
+Only `telos-modules` may interpret `ImportPath`.
 
 The canonical query is:
 
@@ -790,23 +790,23 @@ For:
 
 ```text
 dep/
-├── package.ph
+├── .telos
 └── a/
-    ├── package.ph
-    └── b.ph
+    ├── .telos
+    └── b.telos
 ```
 
 external import of `dep.a.b` requires public path edges:
 
-```phalcom
-// dep/package.ph
+```telos
+// dep/.telos
 expose .a
 ```
 
 and:
 
-```phalcom
-// dep/a/package.ph
+```telos
+// dep/a/.telos
 expose .b
 ```
 
@@ -889,7 +889,7 @@ Declarations are private by default.
 
 For:
 
-```phalcom
+```telos
 enum Either<L, R> {
     ...
 }
@@ -897,7 +897,7 @@ enum Either<L, R> {
 
 cross-module import is invalid unless the name is made public, typically through:
 
-```phalcom
+```telos
 export Either
 ```
 
@@ -905,7 +905,7 @@ Module-path resolution and symbol-link resolution are distinct products.
 
 Therefore:
 
-```phalcom
+```telos
 from .either import Either
 ```
 
@@ -942,20 +942,20 @@ A re-export is an interface edge, not a new declaration.
 
 Given:
 
-```phalcom
-// either.ph
+```telos
+// either.telos
 enum Either<L, R> { ... }
 export Either
 ```
 
 and:
 
-```phalcom
-// package.ph
+```telos
+// .telos
 export Either from .either
 ```
 
-a consumer importing `Either` from the package MUST receive the same canonical origin identity owned by `either.ph`.
+a consumer importing `Either` from the package MUST receive the same canonical origin identity owned by `either.telos`.
 
 Re-export chains MUST preserve canonical origin.
 
@@ -1073,7 +1073,7 @@ Propagation stops when downstream fingerprints stabilize.
 
 ## 29. One link engine, two consumption policies
 
-Phalcom needs two consumers:
+Telos needs two consumers:
 
 ```text
 strict closed-program compilation
@@ -1188,7 +1188,7 @@ canonical SemanticTargetId
 
 Thus:
 
-```phalcom
+```telos
 import .models as models
 ```
 
@@ -1291,7 +1291,7 @@ The index MUST cover:
 
 For:
 
-```phalcom
+```telos
 from .either import Either as E
 ```
 
@@ -1352,7 +1352,7 @@ The LSP MUST NOT infer this distinction from syntax.
 
 For:
 
-```phalcom
+```telos
 export Either
 ```
 
@@ -1360,7 +1360,7 @@ the `Either` token is a source reference to its actual namespace target.
 
 For a module-global value:
 
-```phalcom
+```telos
 const version = "1"
 export version
 ```
@@ -1373,7 +1373,7 @@ the export occurrence targets the module-binding identity, not a fabricated nomi
 
 For:
 
-```phalcom
+```telos
 export Either from .either
 ```
 
@@ -1395,7 +1395,7 @@ The re-export statement does not create a new declaration identity.
 
 For:
 
-```phalcom
+```telos
 expose .parser
 ```
 
@@ -1508,7 +1508,7 @@ LSP hover MUST NOT independently derive module identity from an import path.
 
 For:
 
-```phalcom
+```telos
 from .either import |
 ```
 
@@ -1650,7 +1650,7 @@ When exports change:
 
 Changing:
 
-```phalcom
+```telos
 expose .foo
 ```
 
@@ -1668,7 +1668,7 @@ Internal same-owner relative imports that do not depend on exposure SHOULD remai
 
 ---
 
-## 56. `package.ph` added/removed
+## 56. `.telos` added/removed
 
 Adding/removing a package marker is an ownership/topology identity change.
 
@@ -1930,17 +1930,17 @@ Source-authored module errors MUST retain precise item ranges.
 
 Examples:
 
-```phalcom
+```telos
 from .either import Missing
                     ^^^^^^^
 ```
 
-```phalcom
+```telos
 export Missing
        ^^^^^^^
 ```
 
-```phalcom
+```telos
 export Missing from .either
        ^^^^^^^
 ```
@@ -1955,7 +1955,7 @@ A failed import SHOULD create a blocked/unresolved local import binding product 
 
 For:
 
-```phalcom
+```telos
 from .either import Missing
 
 Missing.foo()
@@ -1969,9 +1969,9 @@ The checker SHOULD avoid emitting a cascade of unrelated unknown-name/receiver/i
 
 # Part XVI — Canonical API Responsibilities
 
-## 71. `phalcom-modules`
+## 71. `telos-modules`
 
-`phalcom-modules` owns:
+`telos-modules` owns:
 
 - `EntryOwnership`;
 - ownership classification;
@@ -1995,9 +1995,9 @@ It does not own language type inference or LSP protocol types.
 
 ---
 
-## 72. `phalcom-semantic`
+## 72. `telos-semantic`
 
-`phalcom-semantic` owns:
+`telos-semantic` owns:
 
 - semantic declaration identity;
 - module-global semantic target projection;
@@ -2014,9 +2014,9 @@ It MUST NOT perform filesystem module guessing.
 
 ---
 
-## 73. `phalcom-lsp`
+## 73. `telos-lsp`
 
-`phalcom-lsp` owns:
+`telos-lsp` owns:
 
 - URI/range/position conversion;
 - workspace candidate-file discovery scheduling;
@@ -2035,7 +2035,7 @@ It MUST NOT own:
 
 ---
 
-## 74. `phalcom-core`
+## 74. `telos-core`
 
 Strict compiler/runtime-facing module compilation consumes the same module topology/resolution/linking products.
 
@@ -2053,14 +2053,14 @@ Filesystem:
 
 ```text
 pkg/
-├── package.ph
-├── main.ph
-└── either.ph
+├── .telos
+├── main.telos
+└── either.telos
 ```
 
-`either.ph`:
+`either.telos`:
 
-```phalcom
+```telos
 enum Either<L, R> {
     ...
 }
@@ -2068,16 +2068,16 @@ enum Either<L, R> {
 export Either
 ```
 
-`main.ph`:
+`main.telos`:
 
-```phalcom
+```telos
 from .either import Either
 ```
 
 Required products:
 
 ```text
-main.ph ownership
+main.telos ownership
     → package-owned module
 
 .either
@@ -2105,7 +2105,7 @@ Go-to-definition on imported `Either` lands on the enum declaration.
 
 ## 76. Resolved module, private imported member
 
-`either.ph` defines but does not export `Either`.
+`either.telos` defines but does not export `Either`.
 
 Required behavior:
 
@@ -2120,7 +2120,7 @@ workspace
     → current Partial snapshot
 
 path navigation
-    → may navigate to either.ph
+    → may navigate to either.telos
 
 member navigation
     → no false successful declaration target
@@ -2136,22 +2136,22 @@ Filesystem:
 
 ```text
 scratch/
-├── main.ph
-└── either.ph
+├── main.telos
+└── either.telos
 ```
 
-No `package.ph`, no owning project.
+No `.telos`, no owning project.
 
-`main.ph`:
+`main.telos`:
 
-```phalcom
+```telos
 from .either import Either
 ```
 
 Required behavior:
 
 ```text
-main.ph
+main.telos
     → StandaloneModule
 
 relative import
@@ -2167,13 +2167,13 @@ The sibling file's physical existence is irrelevant.
 
 ## 78. Qualified private type
 
-```phalcom
+```telos
 import .models as models
 ```
 
-`models.ph`:
+`models.telos`:
 
-```phalcom
+```telos
 class Hidden {}
 class Public {}
 
@@ -2182,13 +2182,13 @@ export Public
 
 Required:
 
-```phalcom
+```telos
 let a: models.Public
 ```
 
 resolves.
 
-```phalcom
+```telos
 let b: models.Hidden
 ```
 
@@ -2200,22 +2200,22 @@ The semantic resolver MUST query linked exports and MUST NOT synthesize `Declara
 
 ## 79. Package façade
 
-`either.ph`:
+`either.telos`:
 
-```phalcom
+```telos
 enum Either<L, R> { ... }
 export Either
 ```
 
-`package.ph`:
+`.telos`:
 
-```phalcom
+```telos
 export Either from .either
 ```
 
 Consumer:
 
-```phalcom
+```telos
 from collection import Either
 ```
 
@@ -2231,16 +2231,16 @@ The package façade creates no new declaration identity.
 
 ## 80. Exported module-global value
 
-`constants.ph`:
+`constants.telos`:
 
-```phalcom
+```telos
 const pi = 3.14159
 export pi
 ```
 
 Consumer:
 
-```phalcom
+```telos
 from .constants import pi
 ```
 
@@ -2266,7 +2266,7 @@ Go-to-definition lands on the top-level binding declaration.
 
 Initial:
 
-```phalcom
+```telos
 export Either
 ```
 
@@ -2287,14 +2287,14 @@ Required next generation:
 
 ---
 
-## 82. Add `package.ph`
+## 82. Add `.telos`
 
 Initial:
 
 ```text
 x/
-├── a.ph
-└── b.ph
+├── a.telos
+└── b.telos
 ```
 
 Both are standalone modules.
@@ -2302,14 +2302,14 @@ Both are standalone modules.
 Add live/disk:
 
 ```text
-x/package.ph
+x/.telos
 ```
 
 Required:
 
 - topology fingerprint changes;
 - relevant ownership cache invalidates;
-- `a.ph` and `b.ph` are reclassified into package context as appropriate;
+- `a.telos` and `b.telos` are reclassified into package context as appropriate;
 - old standalone identities are retired;
 - new canonical package identities are published;
 - relative imports may now resolve;
@@ -2317,7 +2317,7 @@ Required:
 
 ---
 
-## 83. Remove `package.ph`
+## 83. Remove `.telos`
 
 The inverse transition MUST work without IDE restart.
 
@@ -2434,22 +2434,22 @@ Valid package fixture:
 
 ```text
 workspace/
-├── package.ph
-├── main.ph
-└── either.ph
+├── .telos
+├── main.telos
+└── either.telos
 ```
 
 Assert:
 
 ```text
-go-to-definition on .either → either.ph
+go-to-definition on .either → either.telos
 go-to-definition on imported Either → enum declaration
 go-to-definition on Either type use → same enum declaration
 hover uses canonical semantic target
 completion from .either lists public exports only
 ```
 
-Negative fixture without `package.ph` MUST reject sibling relative import.
+Negative fixture without `.telos` MUST reject sibling relative import.
 
 The LSP test suite MUST NOT ratify package-less sibling namespace behavior.
 
@@ -2615,7 +2615,7 @@ The architecture is conformant only when all of the following are true.
 ### Ownership
 
 - one authoritative ownership classifier exists;
-- `package.ph` is the only package marker;
+- `.telos` is the only package marker;
 - workspace roots do not create package identity;
 - standalone modules cannot import arbitrary siblings;
 - directly selected files inside standalone packages retain package ownership.
@@ -2670,7 +2670,7 @@ A source has one ownership context per workspace generation.
 
 ### MOD-PKG-1
 
-A filesystem directory has package semantics only through `package.ph`.
+A filesystem directory has package semantics only through `.telos`.
 
 ### MOD-ID-1
 
@@ -2744,7 +2744,7 @@ Strict compiler analysis and workspace/LSP analysis consume the same module owne
 
 # 106. Canonical Summary
 
-The Phalcom module architecture is a staged semantic pipeline:
+The Telos module architecture is a staged semantic pipeline:
 
 ```text
 source candidates
@@ -2796,4 +2796,4 @@ This produces the desired combination of:
 - cache correctness;
 - low interactive latency.
 
-That is the authoritative module architecture for Phalcom's LSP and semantic workspace.
+That is the authoritative module architecture for Telos's LSP and semantic workspace.

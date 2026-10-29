@@ -3,7 +3,7 @@
 
 **Status:** Technical specification / convergence architecture contract  
 **Series:** ADT/GADT + Associated Lookup, Part 6 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Planning repository branch inspected:** `feat/adts`  
 **Planning repository commit inspected:** `26166385f9c1bf35f6e9eb969385fc8a162f2f56`  
 **Commit subject:** `ci: apply and verify ordered match orchestration`  
@@ -14,7 +14,7 @@
 
 # 1. Executive Summary
 
-Parts 01–05 establish the language semantics and execution architecture for Phalcom ADTs, GADTs, associated variant families, exact-case types, and exhaustive matching. Part 06 finishes the architecture by removing transitional exceptions and making those semantics authoritative everywhere else in the implementation.
+Parts 01–05 establish the language semantics and execution architecture for Telos ADTs, GADTs, associated variant families, exact-case types, and exhaustive matching. Part 06 finishes the architecture by removing transitional exceptions and making those semantics authoritative everywhere else in the implementation.
 
 Part 06 is defined by one convergence rule:
 
@@ -149,7 +149,7 @@ If the landed tree has structurally equivalent renamed symbols, mechanically ada
 
 ## 4.1 Enum attributes already support `@native`
 
-`phalcom-ast/src/ast.rs` already provides:
+`telos-ast/src/ast.rs` already provides:
 
 ```rust
 pub struct EnumDef {
@@ -165,7 +165,7 @@ Therefore Part 06 does not introduce a new annotation grammar merely to mark cor
 
 ## 4.2 Canonical exact cases already exist
 
-`phalcom-semantic/src/types/store.rs` already contains:
+`telos-semantic/src/types/store.rs` already contains:
 
 ```rust
 TypeData::Applied { ... }
@@ -179,7 +179,7 @@ Part 06 strengthens how these exact cases are reflected, presented, persisted, a
 
 ## 4.3 Stable variant identities already exist
 
-`phalcom-semantic/src/identity.rs` already publishes:
+`telos-semantic/src/identity.rs` already publishes:
 
 ```text
 VariantId
@@ -192,21 +192,21 @@ VariantConstructorId
 
 ## 4.4 Source index is compiler-owned
 
-`phalcom-semantic/src/source_index/*` explicitly owns source identity and avoids LSP/protocol types. This is the correct location for pattern/family/field attachment.
+`telos-semantic/src/source_index/*` explicitly owns source identity and avoids LSP/protocol types. This is the correct location for pattern/family/field attachment.
 
 ## 4.5 Presentation is protocol-neutral
 
-`phalcom-semantic/src/presentation.rs::TypePresenter` is already the canonical pure type rendering seam. Part 06 extends this rather than formatting exact cases independently in LSP diagnostics/hover.
+`telos-semantic/src/presentation.rs::TypePresenter` is already the canonical pure type rendering seam. Part 06 extends this rather than formatting exact cases independently in LSP diagnostics/hover.
 
 ## 4.6 Option is physically immediate today
 
-`phalcom-core/src/value/option.rs` stores nested `Some` depth in `Value` metadata and exposes `option_case()` to peel exactly one layer. It does not allocate an ordinary ADT wrapper.
+`telos-core/src/value/option.rs` stores nested `Some` depth in `Value` metadata and exposes `option_case()` to peel exactly one layer. It does not allocate an ordinary ADT wrapper.
 
 Part 06 preserves this representation.
 
 ## 4.7 Runtime ADT case interface already exists
 
-`phalcom-core/src/vm/adt.rs` already owns:
+`telos-core/src/vm/adt.rs` already owns:
 
 ```text
 register enum/variant runtime descriptors
@@ -221,7 +221,7 @@ This is the general runtime interface native enum representations must implement
 
 ## 4.8 Semantic-to-codegen projection already exists
 
-`phalcom-core/src/modules/semantic_lowering.rs` already projects formal `SemanticSnapshot` products into immutable backend structures. Runtime reflection metadata should follow the same authority direction.
+`telos-core/src/modules/semantic_lowering.rs` already projects formal `SemanticSnapshot` products into immutable backend structures. Runtime reflection metadata should follow the same authority direction.
 
 ---
 
@@ -231,7 +231,7 @@ This is the general runtime interface native enum representations must implement
 
 The canonical intended source surface is:
 
-```phalcom
+```telos
 @native
 enum Option<T> {
     @variant Some(_ value: T)
@@ -395,7 +395,7 @@ Recommended flow:
 core source
     @native enum Option<T> ...
         ↓
-phalcom-ast EnumDef
+telos-ast EnumDef
         ↓
 core-surface extraction / native binding authorization
         ↓
@@ -421,7 +421,7 @@ Part 06 should validate that `@native` enum declarations correspond to an author
 
 A user module should not silently gain privileged VM behavior merely by spelling:
 
-```phalcom
+```telos
 @native enum Foo { ... }
 ```
 
@@ -631,7 +631,7 @@ Part 06 must preserve the checker architecture in which declaration contract and
 
 Required examples:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 ```
 
@@ -644,7 +644,7 @@ flow knowledge       = ExactCase(Some, Option<Int>)
 
 For mutable state:
 
-```phalcom
+```telos
 var x: Option<Int> = Option::Some(1)
 x = Option::None
 ```
@@ -653,7 +653,7 @@ flow knowledge changes while the formal type remains `Option<Int>`.
 
 For an API:
 
-```phalcom
+```telos
 fn get() -> Option<Int> { ... }
 ```
 
@@ -684,9 +684,9 @@ They may link to each other but are not interchangeable.
 Recommended module:
 
 ```text
-phalcom-semantic/src/reflection.rs
+telos-semantic/src/reflection.rs
 or
-phalcom-semantic/src/reflection/{mod,enum,types}.rs
+telos-semantic/src/reflection/{mod,enum,types}.rs
 ```
 
 Recommended conceptual products:
@@ -774,7 +774,7 @@ Part 06 must implement an ergonomic public reflection API, but the semantic dist
 
 Recommended initial surface:
 
-```phalcom
+```telos
 Option.variants
 Option.variantCount
 Option.variant(selector: #Some(_))
@@ -783,7 +783,7 @@ Option.variantFamily(named: #Some)
 
 Variant descriptor conceptually:
 
-```phalcom
+```telos
 variant.enum
 variant.selector
 variant.family
@@ -796,7 +796,7 @@ variant.caseClass
 
 Field descriptor:
 
-```phalcom
+```telos
 field.localName
 field.externalLabel
 field.type
@@ -804,7 +804,7 @@ field.type
 
 Exact-case type descriptor:
 
-```phalcom
+```telos
 exactCase.variant
 exactCase.enumType
 exactCase.fields
@@ -817,7 +817,7 @@ The implementation may adjust naming to existing reflection conventions. It must
 
 These remain program associated operations:
 
-```phalcom
+```telos
 Option::Some::(_)
 Option::Some::*
 ```
@@ -874,7 +874,7 @@ Part 06 therefore introduces a compact reflection projection, analogous to `Modu
 Recommended module:
 
 ```text
-phalcom-core/src/modules/reflection_metadata.rs
+telos-core/src/modules/reflection_metadata.rs
 ```
 
 Conceptual shape:
@@ -978,7 +978,7 @@ Contextual shorthand produces the exact same targets as qualification.
 
 For:
 
-```phalcom
+```telos
 Dog(x, ..., named: y)
 ```
 
@@ -998,19 +998,19 @@ Definition is a pure query over compiler-owned source identity.
 
 Required behavior:
 
-```phalcom
+```telos
 Some(x)
 ```
 
 on `Some` -> exact `@variant Some(...)` declaration.
 
-```phalcom
+```telos
 Animal::Dog*
 ```
 
 on `Dog` -> all variant declarations belonging to `Dog` family.
 
-```phalcom
+```telos
 Result::Error(_, reason: message)
 ```
 
@@ -1148,7 +1148,7 @@ Given a typed expression of a closed enum/GADT/closed union, semantic tooling ma
 
 Example:
 
-```phalcom
+```telos
 match result {
     Ok(value) => {
         
@@ -1210,7 +1210,7 @@ The LSP token emitter consumes AST/source-index semantic classifications.
 
 For:
 
-```phalcom
+```telos
 Result::Error(_, reason: message)
 ```
 
@@ -1273,13 +1273,13 @@ Part 06 performs an end-to-end consistency audit, not a new generic solver.
 
 For:
 
-```phalcom
+```telos
 Option<Int>::Some(1)
 ```
 
 and:
 
-```phalcom
+```telos
 const x: Option<Int> = ...
 match x {
     Some(v) => ...
@@ -1484,7 +1484,7 @@ so Part 06 does not accidentally ratify exact-case source annotation syntax thro
 Tests should converge on capability names:
 
 ```text
-phalcom-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/adts/
     declarations.rs
     constructors.rs
     associated_lookup.rs
@@ -1503,7 +1503,7 @@ phalcom-semantic/tests/semantic/adts/
     diagnostics.rs
     tooling.rs
 
-phalcom-core/tests/
+telos-core/tests/
     adt_runtime.rs
     adt_end_to_end.rs
     native_adt_runtime.rs
@@ -1512,7 +1512,7 @@ phalcom-core/tests/
     match_gadt_runtime.rs
     ...
 
-phalcom-lsp tests
+telos-lsp tests
     hover / definition / completion / rename /
     semantic tokens / code actions / diagnostics
 ```
@@ -1561,7 +1561,7 @@ Search classes include:
 ```text
 constructor == "Some"
 constructor == "None"
-variant lookup by display/source string in phalcom-core
+variant lookup by display/source string in telos-core
 match variant by .class
 LSP family/pattern resolution by AST spelling
 runtime GADT equality/proof state
@@ -1579,7 +1579,7 @@ Not every occurrence of strings `Some`/`None` is forbidden: core declaration/tes
 
 The final architecture proof should include:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1695,7 +1695,7 @@ Part 07 receives optimization/performance backlog only
 
 After Part 06, the phrase “native enum” must describe only where implementation comes from, never how language semantics are obtained.
 
-The final Phalcom architecture is:
+The final Telos architecture is:
 
 ```text
 semantic declaration/type/proof identity

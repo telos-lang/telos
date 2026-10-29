@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4
 - Plan: algebraic-literals-follow-on
 - Task/Gate: T5 assumed generic class-side realization receiver
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `feat/complex-math`
 - Starting revision: `fdbc2c41e807e2af9b80142c1a4ba91bea3a61bf`
 - Current revision: working tree at the starting revision with scoped, uncommitted algebraic-literal changes
@@ -49,7 +49,7 @@ No generic source acceptance probe was run in this continuation.
 ## 6. Minimal reproduction
 
 No source reproduction was run. The projection boundary is directly visible in
-`phalcom-core/src/modules/semantic_lowering.rs::project_contextual_realization`:
+`telos-core/src/modules/semantic_lowering.rs::project_contextual_realization`:
 an assumed capability is rejected before a lowering specification is created.
 
 Expected plan behavior: contextual basis/suffix realization inside a generic
@@ -59,15 +59,15 @@ object for its type parameter.
 ## 7. Relevant code path
 
 ```text
-phalcom-semantic/src/checker/algebraic_realization.rs::apply_contextual_realization
+telos-semantic/src/checker/algebraic_realization.rs::apply_contextual_realization
   -> publishes RealizationCapabilitySelection::Assumed
-phalcom-core/src/modules/semantic_lowering.rs::project_contextual_realization
+telos-core/src/modules/semantic_lowering.rs::project_contextual_realization
   -> rejects AssumedContextualRealizationReceiver
-phalcom-core/src/typing/environment.rs::RuntimeTypeEnvironment
+telos-core/src/typing/environment.rs::RuntimeTypeEnvironment
   -> stores StableTypeParameterRef -> RuntimeTypeRef
-phalcom-core/src/typing/conformance_environment.rs::RuntimeConformanceSlot
+telos-core/src/typing/conformance_environment.rs::RuntimeConformanceSlot
   -> stores method + type/conformance environment IDs
-phalcom-core/src/vm/dispatch.rs::invoke_trait_requirement
+telos-core/src/vm/dispatch.rs::invoke_trait_requirement
   -> consumes an explicit receiver from the operand stack
 ```
 
@@ -140,7 +140,7 @@ and structural or erased types fail closed. The subsequent
 `InvokeTraitRequirement` continues to consume the existing conformance slot,
 whose shape is unchanged.
 
-`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core` passed, scoped
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core` passed, scoped
 rustfmt passed, and `git diff --check` passed. No source-level tests were run,
 so this runtime path remains `PARTIAL / UNVERIFIED` until focused acceptance
 coverage is acquired.

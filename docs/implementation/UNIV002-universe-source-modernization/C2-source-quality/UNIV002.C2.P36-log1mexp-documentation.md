@@ -37,11 +37,11 @@ does not close the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 465ee0ce3bd1663c77976bb95f03e4521ab549ed
 predecessor: UNIV002.C2.P35
-source: packages/universe/src/math/reduction.ph
+source: packages/universe/src/math/reduction.telos
 source SHA-256 at plan start: 83b7ecddb142e4116306b712859b68b3c35dd48aeb22698529c15a07345ec62e
 
 The live implementation propagates NaN, returns NaN for positive input,
@@ -59,11 +59,11 @@ makes no new numerical promise.
 
 P35 changed only the neighboring `FloatReduction.logAddExp` comment. The
 shadow Universe remains non-production; semantic linking is unverified and
-runtime parity is blocked. The inventory contains 174 MOD1 `.ph` paths and
+runtime parity is blocked. The inventory contains 174 MOD1 `.telos` paths and
 21 changed hashes through P35.
 
 P36 owns only the comment above `FloatReduction.log1mexp` in
-`packages/universe/src/math/reduction.ph`, its inventory hash update, and its
+`packages/universe/src/math/reduction.telos`, its inventory hash update, and its
 lifecycle evidence. It does not own the algorithm, numeric spec, C9
 acceptance, or concurrent MODL001 P4, C3 crypto, and STDL002 time changes.
 
@@ -71,7 +71,7 @@ acceptance, or concurrent MODL001 P4, C3 crypto, and STDL002 time changes.
 
 Replace the existing comment with exactly:
 
-```phalcom
+```telos
 /// Computes log(1 - exp(x)) for x <= 0; x > 0 returns NaN.
 /// NaN propagates, zero returns negative infinity, and negative infinity returns zero.
 ```
@@ -97,9 +97,9 @@ the numeric spec.
 - **G1 — Scope and whitespace — PASS:** the committed diff contains only the
   planned comment replacement; scoped `git diff --check` passed.
 - **G2 — Inventory reconciliation — PASS:** the committed-tree comparison
-  retained 174 MOD1 `.ph` paths and the existing 21 changed-file overlay. The
+  retained 174 MOD1 `.telos` paths and the existing 21 changed-file overlay. The
   inventory is anchored to source commit
-  `0fb428dd36208dad578e53f090f0f68efbebeb0a`; `math/reduction.ph` has SHA-256
+  `0fb428dd36208dad578e53f090f0f68efbebeb0a`; `math/reduction.telos` has SHA-256
   `445f40fcedb9111c4a4eb052cfddb9940e1cb99b533cbe5b79a917415afb125f`.
   Heuristic columns remain baseline-only. No tests were run.
 

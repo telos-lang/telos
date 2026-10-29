@@ -1,6 +1,6 @@
 # Abstract Machines, Continuations, and Frames
 
-An abstract machine gives an executable mental model between high-level operational rules and Phalcom's stack bytecode VM. It is especially useful for closures, exceptions, `super`, non-local return, and fibers.
+An abstract machine gives an executable mental model between high-level operational rules and Telos's stack bytecode VM. It is especially useful for closures, exceptions, `super`, non-local return, and fibers.
 
 ## 1. CEK and CESK intuition
 
@@ -16,7 +16,7 @@ A CESK machine adds mutable storage:
 ⟨control, environment, store, continuation⟩
 ```
 
-For Phalcom, extend conceptually with modules and scheduler:
+For Telos, extend conceptually with modules and scheduler:
 
 ```text
 ⟨control, env, store, kont, modules, scheduler⟩
@@ -28,7 +28,7 @@ This is a semantic model, not a proposal to replace the bytecode VM.
 
 A continuation records the rest of computation. For:
 
-```phalcom
+```telos
 f(a(), b())
 ```
 
@@ -134,7 +134,7 @@ Suspension is not termination: suspended home frames remain live; completed ones
 
 ## 9. Stackful versus stackless implementation
 
-Phalcom can present stackful fiber semantics even if a future implementation transforms control into heap state machines. Semantic equivalence depends on observable control behavior, not physical stack representation.
+Telos can present stackful fiber semantics even if a future implementation transforms control into heap state machines. Semantic equivalence depends on observable control behavior, not physical stack representation.
 
 ## 10. Bytecode mapping
 
@@ -174,7 +174,7 @@ Native primitives can be modeled:
 NativeCall(receiver, args, world) -> Outcome × world'
 ```
 
-If native code can callback into Phalcom, throw, allocate, or yield, VM must preserve roots and control invariants across boundary.
+If native code can callback into Telos, throw, allocate, or yield, VM must preserve roots and control invariants across boundary.
 
 ## 13. Continuation marks and source metadata
 

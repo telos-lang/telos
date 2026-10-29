@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The `modules` crate supports workspace sessions that track source state and enable incremental updates without full project reloads. See [session.rs](../../../phalcom-modules/src/session.rs).
+The `modules` crate supports workspace sessions that track source state and enable incremental updates without full project reloads. See [session.rs](../../../telos-modules/src/session.rs).
 
 ## WorkspaceModuleSession
 
@@ -145,7 +145,7 @@ Sessions are the foundation for LSP servers:
 Example LSP flow:
 
 ```
-Client: open file /project/foo.ph
+Client: open file /project/foo.telos
 Server: create session, parse file
 Server: on_did_change → apply Update mutation → reparse → emit diagnostics
 Client: increment local generation, refresh UI

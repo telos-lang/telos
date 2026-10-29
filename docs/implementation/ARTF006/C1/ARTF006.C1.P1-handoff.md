@@ -59,9 +59,9 @@ failures; release certification is unrun. See the verification ledger in
   metaclass test-scope amendment.
 - Plan contract and acceptance matrix:
   `docs/implementation/ARTF006/ARTF006.C1.P1-luna-patch-grade-implementation-plan.md`.
-- Portable wire and validation: `phalcom-compiler-artifact/src/presentation.rs`.
-- Semantic projection: `phalcom-semantic/src/api_surface.rs` and
-  `phalcom-semantic/src/api_surface/`.
+- Portable wire and validation: `telos-compiler-artifact/src/presentation.rs`.
+- Semantic projection: `telos-semantic/src/api_surface.rs` and
+  `telos-semantic/src/api_surface/`.
 - Derived bundle and frontend schema: `telos-doc-site/src/bundle.rs` and
   `apps/telos-docs/src/schema/api-docs.ts`.
 - Real-Universe assertions:
@@ -70,7 +70,7 @@ failures; release certification is unrun. See the verification ledger in
 ## Verification limits
 
 Workspace format, all-target build, strict all-target Clippy, the full
-`phalcom-ast` package, and the focused interpolation recipe regression pass.
+`telos-ast` package, and the focused interpolation recipe regression pass.
 The broader workspace test run is incomplete; clean-predecessor checks confirm
 unrelated baseline failures. Release certification remains unrun.
 

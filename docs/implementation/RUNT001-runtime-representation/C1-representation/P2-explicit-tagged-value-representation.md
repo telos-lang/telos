@@ -16,7 +16,7 @@ deferred_reason: null
 
 **Scope:** Ratified
 **Repository baseline:** apply after Implementation Specification 1
-**Primary crate:** `phalcom-core`
+**Primary crate:** `telos-core`
 **Representation target:** exactly 16 bytes
 **NaN-boxing:** explicitly deferred; not part of this implementation
 
@@ -49,7 +49,7 @@ The new representation must preserve:
 - no reference counting;
 - no ownership inside `Value`;
 - GC precision;
-- existing Phalcom equality/hash/object-model semantics.
+- existing Telos equality/hash/object-model semantics.
 
 This is a physical representation change, not a surface-language change.
 
@@ -60,7 +60,7 @@ This is a physical representation change, not a surface-language change.
 The current representation at:
 
 ```text
-phalcom-core/src/value/mod.rs:41
+telos-core/src/value/mod.rs:41
 ```
 
 is a Rust enum with:
@@ -108,14 +108,14 @@ Read only:
 
 | File | Window |
 |---|---|
-| `phalcom-core/src/value/mod.rs` | lines 1–140, 185–520 |
-| `phalcom-core/src/value/option.rs` | entire file; it is small |
-| `phalcom-core/src/value/render.rs` | entire file |
-| `phalcom-core/src/value/boolean.rs` | entire file |
-| `phalcom-core/src/value/nil.rs` | entire file |
-| `phalcom-core/src/heap/mod.rs` | lines 45–85 |
-| `phalcom-core/src/compiler/lib/expr.rs` | lines 700–835 |
-| `phalcom-core/benches/vm_bench.rs` | lines 60–120 |
+| `telos-core/src/value/mod.rs` | lines 1–140, 185–520 |
+| `telos-core/src/value/option.rs` | entire file; it is small |
+| `telos-core/src/value/render.rs` | entire file |
+| `telos-core/src/value/boolean.rs` | entire file |
+| `telos-core/src/value/nil.rs` | entire file |
+| `telos-core/src/heap/mod.rs` | lines 45–85 |
+| `telos-core/src/compiler/lib/expr.rs` | lines 700–835 |
+| `telos-core/benches/vm_bench.rs` | lines 60–120 |
 | ADR/spec files listed in §18 | only the relevant representation sections |
 
 Do not initially inspect every primitive that matches `Value`.
@@ -126,7 +126,7 @@ After introducing the new representation, run:
 
 ```bash
 cargo check \
-  -p phalcom-core \
+  -p telos-core \
   --lib \
   --message-format short
 ```
@@ -146,10 +146,10 @@ If a complete file list is useful, generate silently:
 ```bash
 rg -l \
   'Value::(Nil|Unit|Bool|Int|Float|Symbol|Obj|None|Some[1-7])' \
-  phalcom-core/src \
-  phalcom-core/tests \
-  phalcom-core/benches \
-  > /tmp/phalcom-value-sites.txt
+  telos-core/src \
+  telos-core/tests \
+  telos-core/benches \
+  > /tmp/telos-value-sites.txt
 ```
 
 Do not paste that file into the model context.
@@ -167,7 +167,7 @@ Compact after:
 
 ---
 
-# 4. New file — `phalcom-core/src/value/repr.rs`
+# 4. New file — `telos-core/src/value/repr.rs`
 
 Create this file and make it the sole owner of physical `Value` layout.
 
@@ -192,7 +192,7 @@ pub(crate) enum ValueTag {
 
 These numeric values are an **internal VM representation contract**, not a serialized public format.
 
-Do not expose them to Phalcom source programs.
+Do not expose them to Telos source programs.
 
 ## 4.2 Value layout
 
@@ -364,7 +364,7 @@ No `Value` code may interpret index/generation bit positions.
 Target:
 
 ```text
-phalcom-core/src/heap/mod.rs:approximately 60–80
+telos-core/src/heap/mod.rs:approximately 60–80
 ```
 
 Import only the public slotmap key APIs needed for round-trip conversion.
@@ -406,7 +406,7 @@ assert heap lookup resolves same object
 
 Do not preserve enum-looking `Value::Int(...)` APIs through awkward non-snake-case associated functions.
 
-This is a representation migration and Phalcom is pre-stability. Adopt ordinary Rust APIs.
+This is a representation migration and Telos is pre-stability. Adopt ordinary Rust APIs.
 
 Required constructors:
 
@@ -516,7 +516,7 @@ repr.rs talks to bits.
 Target:
 
 ```text
-phalcom-core/src/value/option.rs
+telos-core/src/value/option.rs
 ```
 
 Delete `OptionPayload`.
@@ -664,7 +664,7 @@ This naturally handles arbitrary nesting.
 Target:
 
 ```text
-phalcom-core/src/error.rs:approximately 180–190
+telos-core/src/error.rs:approximately 180–190
 ```
 
 Change:
@@ -741,7 +741,7 @@ This keeps the collector precise without teaching GC about Option representation
 Remove the current enum declaration from approximately:
 
 ```text
-phalcom-core/src/value/mod.rs:41–82
+telos-core/src/value/mod.rs:41–82
 ```
 
 At module top:
@@ -810,7 +810,7 @@ not the base scalar type.
 
 # 14. Preserve representation-level `PartialEq`
 
-The old derived `PartialEq` had specific behavior distinct from Phalcom's language `value_eq`.
+The old derived `PartialEq` had specific behavior distinct from Telos's language `value_eq`.
 
 Implement `PartialEq` manually for the new struct.
 
@@ -888,12 +888,12 @@ assert_eq!(
 
 ---
 
-# 16. Preserve Phalcom language equality
+# 16. Preserve Telos language equality
 
 Target current implementation:
 
 ```text
-phalcom-core/src/value/mod.rs:approximately 300–430
+telos-core/src/value/mod.rs:approximately 300–430
 ```
 
 `value_eq` is not the same operation as host `PartialEq`.
@@ -952,7 +952,7 @@ That makes Option equality O(1) with respect to wrapper depth.
 Target:
 
 ```text
-phalcom-core/src/value/render.rs
+telos-core/src/value/render.rs
 ```
 
 Delete `OptionPayload` dependencies.
@@ -1124,19 +1124,19 @@ or a tag/accessor combination when a multi-arm switch is clearer.
 Representative high-value files likely requiring changes include:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/primitive/int.rs
-phalcom-core/src/primitive/float.rs
-phalcom-core/src/primitive/number.rs
-phalcom-core/src/primitive/boolean.rs
-phalcom-core/src/primitive/list.rs
-phalcom-core/src/primitive/map.rs
-phalcom-core/src/primitive/set.rs
-phalcom-core/src/primitive/tuple.rs
-phalcom-core/src/primitive/object.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/benches/vm_bench.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/primitive/int.rs
+telos-core/src/primitive/float.rs
+telos-core/src/primitive/number.rs
+telos-core/src/primitive/boolean.rs
+telos-core/src/primitive/list.rs
+telos-core/src/primitive/map.rs
+telos-core/src/primitive/set.rs
+telos-core/src/primitive/tuple.rs
+telos-core/src/primitive/object.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/benches/vm_bench.rs
 ```
 
 This is not permission to read all of them up front.
@@ -1147,7 +1147,7 @@ Open only compiler-reported windows.
 
 # 20. Benchmark-code migration
 
-Current `phalcom-core/benches/vm_bench.rs` checks:
+Current `telos-core/benches/vm_bench.rs` checks:
 
 ```rust
 Some(Value::Int(got))
@@ -1188,7 +1188,7 @@ This keeps benchmark correctness independent of physical representation.
 Place primary tests in:
 
 ```text
-phalcom-core/src/value/repr.rs
+telos-core/src/value/repr.rs
 ```
 
 under `#[cfg(test)]`.
@@ -1447,15 +1447,15 @@ Spec 3 measures whether the expected locality and memory wins actually occur.
 ### Representation unit tests
 
 ```bash
-cargo test -p phalcom-core --lib value::
+cargo test -p telos-core --lib value::
 ```
 
 ### Core compile/test
 
 ```bash
-cargo check -p phalcom-core --all-targets
+cargo check -p telos-core --all-targets
 
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 ### Full workspace

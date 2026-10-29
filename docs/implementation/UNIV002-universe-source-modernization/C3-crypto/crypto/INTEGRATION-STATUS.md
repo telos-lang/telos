@@ -11,8 +11,8 @@
 
 | Package | Source Path | Canonical Logical Namespace | Status |
 |---|---|---|---|
-| `universe.crypto` | `packages/universe/src/crypto/package.ph` | `universe.crypto` | SHADOW_AUTHORED |
-| `universe.crypto.random` | `packages/universe/src/crypto/random/package.ph` | `universe.crypto.random` | SHADOW_AUTHORED |
+| `universe.crypto` | `packages/universe/src/crypto/.telos` | `universe.crypto` | SHADOW_AUTHORED |
+| `universe.crypto.random` | `packages/universe/src/crypto/random/.telos` | `universe.crypto.random` | SHADOW_AUTHORED |
 | `nanoid` | `packages/nanoid/src/` | `nanoid` | STANDALONE_IMPLEMENTED |
 | `nanoid-tests` | `packages/nanoid/tests/src/` | `nanoid_tests` | TESTS_IMPLEMENTED |
 | `nanoid-benchmarks` | `packages/nanoid/benchmarks/` | — | BENCHMARKS_IMPLEMENTED |
@@ -40,10 +40,10 @@
 ## 3. Host Native Coupling
 
 - **Host Primitives Used:**
-  - `SecureRandom#rawFill(_ bytes: Bytes) -> Option<String>` in `phalcom-core/src/primitive/random.rs`
+  - `SecureRandom#rawFill(_ bytes: Bytes) -> Option<String>` in `telos-core/src/primitive/random.rs`
   - Backed by `getrandom = "0.3.3"`
 - **Native Class Registration:**
-  - `UniverseKey::SecureRandom` in `phalcom-native-meta/src/universe.rs`
+  - `UniverseKey::SecureRandom` in `telos-native-meta/src/universe.rs`
   - Canonical origin remains `universe.random.secure` until full Universe cutover.
 - **Zero Native Additions:** No new native Rust primitives were required; Tier 1 pure Telos implementation achieves complete functionality and performance bounds.
 
@@ -53,5 +53,5 @@
 
 1. Completion of active module architecture stabilization (`MODL001`).
 2. Migration of active Universe provider (`UniverseSourceProvider`) to load from `packages/universe/src/`.
-3. Updating native metadata mapping in `phalcom-native-meta` if `SecureRandom` canonical identity moves from `universe.random.secure` to `universe.crypto.random`.
+3. Updating native metadata mapping in `telos-native-meta` if `SecureRandom` canonical identity moves from `universe.random.secure` to `universe.crypto.random`.
 4. Compilation of `universe.telosc` cached bytecode image incorporating `universe.crypto`.

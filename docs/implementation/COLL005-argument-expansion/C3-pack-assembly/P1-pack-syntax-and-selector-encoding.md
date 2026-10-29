@@ -106,7 +106,7 @@ pub enum ExpansionMode {
 }
 ```
 
-Exact names may follow `phalcom-ast` conventions.
+Exact names may follow `telos-ast` conventions.
 
 Do not represent expansion using:
 
@@ -198,7 +198,7 @@ Only source syntax switches phase.
 
 Therefore this is valid:
 
-```phalcom
+```telos
 target(***first, x, ***second, label: y)
 ```
 
@@ -214,7 +214,7 @@ Do not preserve the older "complete expansion excludes split expansion" rule eit
 
 This is legal:
 
-```phalcom
+```telos
 target(*prefix, ***first, *middle, ***second, label: x, **tail)
 ```
 
@@ -228,7 +228,7 @@ What is prohibited is source-phase violation, not mixing expansion modes.
 
 After it:
 
-```phalcom
+```telos
 target(**a, b)       // syntax error
 target(**a, *b)      // syntax error
 target(**a, ***b)    // syntax error
@@ -236,7 +236,7 @@ target(**a, ***b)    // syntax error
 
 but this remains legal:
 
-```phalcom
+```telos
 target(**a, x: 1, **b)
 ```
 
@@ -266,7 +266,7 @@ Do not implicitly convert String to Symbol.
 
 Parse:
 
-```phalcom
+```telos
 [labelExpr]: valueExpr
 ```
 
@@ -282,7 +282,7 @@ Static type checking, if available later, may reject known non-Symbol values, bu
 
 Preserve the existing anonymous trailing block form if current HEAD supports it:
 
-```phalcom
+```telos
 target(a, b) { ... }
 ```
 
@@ -296,7 +296,7 @@ This syntax remains implementation-contingent as previously agreed: if keeping i
 
 Support one or more:
 
-```phalcom
+```telos
 request.send(url, timeout: 10)
     onError: { e => ... }
     onSuccess: { value => ... }
@@ -318,7 +318,7 @@ Trailing closures are evaluated where they occur lexically: after all earlier pa
 
 After A:
 
-```phalcom
+```telos
 (1, 2, label: 3)
 ```
 
@@ -326,7 +326,7 @@ has the same positional→labeled phase rule as a call.
 
 F extends Tuple construction with expansion:
 
-```phalcom
+```telos
 (1, *xs, ***pack, label: 3, **fields)
 ```
 
@@ -340,7 +340,7 @@ Because the existing U-INDEX parser deliberately reuses call-shaped arguments, k
 
 These are syntactically valid pack forms:
 
-```phalcom
+```telos
 obj[*indices]
 obj[***pack]
 obj[label: value, **more]

@@ -19,21 +19,21 @@ deferred_reason: null
 
 Goal: complete Part 3 of the single-world semantic takeover so one persistent compiler module/session lifecycle publishes one immutable semantic snapshot consumed by every semantic LSP feature, with practical IDE presentation and formally correct native fixed returns.
 
-Architecture: phalcom-modules owns project, source, module, overlay, linking, and module-query identity. phalcom-semantic owns one persistent SemanticWorkspaceSession, formal and advisory products, invalidation, source indexes, presentation views, and atomic immutable SemanticSnapshot publication. phalcom-lsp retains protocol adaptation, document buffering, syntax recovery, scheduling, rendering, and notifications; it performs no semantic analysis or semantic identity construction.
+Architecture: telos-modules owns project, source, module, overlay, linking, and module-query identity. telos-semantic owns one persistent SemanticWorkspaceSession, formal and advisory products, invalidation, source indexes, presentation views, and atomic immutable SemanticSnapshot publication. telos-lsp retains protocol adaptation, document buffering, syntax recovery, scheduling, rendering, and notifications; it performs no semantic analysis or semantic identity construction.
 
-Tech Stack: Rust 2024 workspace; phalcom-modules; phalcom-semantic; phalcom-core native metadata/runtime; phalcom-lsp; tower-lsp; cargo test; cargo check; cargo fmt; graphify.
+Tech Stack: Rust 2024 workspace; telos-modules; telos-semantic; telos-core native metadata/runtime; telos-lsp; tower-lsp; cargo test; cargo check; cargo fmt; graphify.
 
-Spec: docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md
+Spec: docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md
 
 ## Global Constraints
 
 - Parts 1 and 2 are hard prerequisites. Do not weaken their formal/advisory, identity, invalidation, or snapshot contracts to make Part 3 pass.
 - Part 3 is complete only when every one of the 90 gates in section 88 is evidenced.
-- phalcom-modules remains the sole authority for project identity, source identity, module resolution, linking, imports, exposure, and source overlays.
-- phalcom-semantic remains the sole formal/advisory semantic owner and retains one TypeStore across ordinary workspace revisions.
-- Every semantic LSP request pins exactly one Arc<phalcom_semantic::SemanticSnapshot> and uses it for the entire request.
+- telos-modules remains the sole authority for project identity, source identity, module resolution, linking, imports, exposure, and source overlays.
+- telos-semantic remains the sole formal/advisory semantic owner and retains one TypeStore across ordinary workspace revisions.
+- Every semantic LSP request pins exactly one Arc<telos_semantic::SemanticSnapshot> and uses it for the entire request.
 - Formal TypeKnowledge and advisory ValueShape remain separate; advisory facts cannot reject code, participate in proof, or replace established formal knowledge.
-- Ordinary IDE labels use canonical Phalcom type spelling. Production phalcom-lsp/src contains no advisory pseudo-type glyph, Confidence taxonomy, or Observed type/return boilerplate.
+- Ordinary IDE labels use canonical Telos type spelling. Production telos-lsp/src contains no advisory pseudo-type glyph, Confidence taxonomy, or Observed type/return boilerplate.
 - Semantic errors publish current semantic products. Cancellation, budget exhaustion, and stale candidates retain the last-known-good publication and never publish a partial candidate.
 - Compiler/module crates do not depend on tower_lsp::Url or other protocol DTOs.
 - Request handlers perform indexed immutable reads and rendering only. They do not load files, resolve modules from the filesystem, run formal analysis, run advisory solving, rebuild surfaces, or scan the workspace.
@@ -47,14 +47,14 @@ The checkout already contains a partial Part 3 slice. The first implementation a
 
 Current evidence:
 
-- phalcom-modules/src/session.rs already defines WorkspaceModuleSession, WorkspaceSourceMutation, WorkspaceSourceState, overlay precedence, source removal, and linked products.
-- phalcom-semantic/src/session.rs already retains WorkspaceModuleSession, SemanticDb, TypeStore, last snapshot, and last-known-good snapshot.
-- phalcom-semantic/src/snapshot.rs already publishes source, formal, advisory, module, diagnostic, and occurrence products.
-- phalcom-lsp/src/presentation.rs and initial professional_semantic_presentation tests already exist, but the renderer still exposes generic analyzer prose rather than the final contextual wording policy.
-- phalcom-core/src/primitive/system.rs and docs/spec/current/system.md currently show System.print returning Unit; native-contract tests and generic formal propagation still require live verification.
-- phalcom-lsp/src/analysis_service.rs still contains StaticWorkspaceIdentity, run_static_workspace_analysis, and engine.set_static_analysis.
-- phalcom-lsp/src/backend.rs still owns WorkspaceIndex and composes nested static_snapshot state.
-- phalcom-lsp/src/semantic/ still contains the duplicate semantic implementation.
+- telos-modules/src/session.rs already defines WorkspaceModuleSession, WorkspaceSourceMutation, WorkspaceSourceState, overlay precedence, source removal, and linked products.
+- telos-semantic/src/session.rs already retains WorkspaceModuleSession, SemanticDb, TypeStore, last snapshot, and last-known-good snapshot.
+- telos-semantic/src/snapshot.rs already publishes source, formal, advisory, module, diagnostic, and occurrence products.
+- telos-lsp/src/presentation.rs and initial professional_semantic_presentation tests already exist, but the renderer still exposes generic analyzer prose rather than the final contextual wording policy.
+- telos-core/src/primitive/system.rs and docs/spec/current/system.md currently show System.print returning Unit; native-contract tests and generic formal propagation still require live verification.
+- telos-lsp/src/analysis_service.rs still contains StaticWorkspaceIdentity, run_static_workspace_analysis, and engine.set_static_analysis.
+- telos-lsp/src/backend.rs still owns WorkspaceIndex and composes nested static_snapshot state.
+- telos-lsp/src/semantic/ still contains the duplicate semantic implementation.
 
 No current item is marked complete in the checklist solely because a symbol exists. Each gate needs focused evidence against the live checkout and the predecessor release gates.
 
@@ -62,19 +62,19 @@ No current item is marked complete in the checklist solely because a symbol exis
 
 Create or extend:
 
-- phalcom-modules/src/session.rs: persistent source/project/module lifecycle and module publication.
-- phalcom-semantic/src/session.rs: lifecycle-to-semantic update API, TypeStore reuse, publication effects, cancellation, and last-known-good handling.
-- phalcom-semantic/src/snapshot.rs and phalcom-semantic/src/presentation.rs: one coherent immutable world and bounded read-only presentation views.
-- phalcom-core/src/primitive/system.rs and docs/spec/current/system.md: canonical native contracts.
-- phalcom-lsp/src/analysis_service.rs: worker scheduling around one compiler session and one published snapshot.
-- phalcom-lsp/src/request_context.rs: one pinned snapshot plus source-revision match state.
-- phalcom-lsp/src/presentation.rs: pure protocol wording and label rendering.
-- phalcom-lsp/src/hover.rs, inlay_hints.rs, signature_help.rs, completion.rs, diagnostics.rs, import_completion.rs, semantic_tokens.rs: protocol consumers of compiler products.
+- telos-modules/src/session.rs: persistent source/project/module lifecycle and module publication.
+- telos-semantic/src/session.rs: lifecycle-to-semantic update API, TypeStore reuse, publication effects, cancellation, and last-known-good handling.
+- telos-semantic/src/snapshot.rs and telos-semantic/src/presentation.rs: one coherent immutable world and bounded read-only presentation views.
+- telos-core/src/primitive/system.rs and docs/spec/current/system.md: canonical native contracts.
+- telos-lsp/src/analysis_service.rs: worker scheduling around one compiler session and one published snapshot.
+- telos-lsp/src/request_context.rs: one pinned snapshot plus source-revision match state.
+- telos-lsp/src/presentation.rs: pure protocol wording and label rendering.
+- telos-lsp/src/hover.rs, inlay_hints.rs, signature_help.rs, completion.rs, diagnostics.rs, import_completion.rs, semantic_tokens.rs: protocol consumers of compiler products.
 
 Delete after replacement tests pass:
 
-- phalcom-lsp/src/semantic/* duplicate semantic authority.
-- phalcom-lsp/src/index.rs WorkspaceIndex semantic authority.
+- telos-lsp/src/semantic/* duplicate semantic authority.
+- telos-lsp/src/index.rs WorkspaceIndex semantic authority.
 - static workspace reconstruction and nested static_snapshot bridges.
 
 ## Execution order and review gates
@@ -97,26 +97,26 @@ Interfaces:
 Steps:
 
 - [ ] Confirm Part 1 and Part 2 release-gate state from live checklist/test evidence; do not infer completion from commit messages.
-- [ ] Run the narrow baseline tests for phalcom-modules, phalcom-semantic, phalcom-core native contracts, and registered phalcom-lsp presentation/single-world tests.
+- [ ] Run the narrow baseline tests for telos-modules, telos-semantic, telos-core native contracts, and registered telos-lsp presentation/single-world tests.
 - [ ] Record unrelated worktree changes and avoid overlapping ownership boundaries.
 - [ ] Stop implementation at any predecessor gate that is genuinely missing; report it as a dependency rather than recreating its semantic authority in LSP.
 
 Focused gate:
 
-    cargo test -p phalcom-modules
-    cargo test -p phalcom-semantic --test semantic
-    cargo test -p phalcom-core --test native_contracts
-    cargo test -p phalcom-lsp --test professional_semantic_presentation
-    cargo test -p phalcom-lsp --test single_world_cutover
+    cargo test -p telos-modules
+    cargo test -p telos-semantic --test semantic
+    cargo test -p telos-core --test native_contracts
+    cargo test -p telos-lsp --test professional_semantic_presentation
+    cargo test -p telos-lsp --test single_world_cutover
 
 ### Task 1: Lock professional presentation and native contract regressions
 
 Files:
 
-- Modify: phalcom-lsp/tests/professional_semantic_presentation.rs
-- Modify: phalcom-lsp/src/presentation.rs
-- Modify: phalcom-lsp/src/hover.rs, phalcom-lsp/src/inlay_hints.rs, phalcom-lsp/src/signature_help.rs
-- Modify: phalcom-core/tests/native_contracts.rs
+- Modify: telos-lsp/tests/professional_semantic_presentation.rs
+- Modify: telos-lsp/src/presentation.rs
+- Modify: telos-lsp/src/hover.rs, telos-lsp/src/inlay_hints.rs, telos-lsp/src/signature_help.rs
+- Modify: telos-core/tests/native_contracts.rs
 - Modify: docs/spec/current/system.md only when its live wording differs from the ratified Unit contract
 
 Interfaces:
@@ -129,24 +129,24 @@ Steps:
 - [ ] Add table-driven presentation cases for established, assumed, advisory-only, narrowed, generic-specialized, unknown, dynamic, and formal/advisory disagreement views.
 - [ ] Assert ordinary binding labels use colon syntax, return labels use arrow syntax, signature help has no glyph, and completion detail has no per-item epistemic decoration.
 - [x] Assert hover primary lines use canonical type spelling and only show evidence lines for materially useful context.
-- [x] Assert no production renderer emits the forbidden glyph, Confidence:, Observed type:, Observed return:, or repetitive inferred-by-Phalcom prose.
+- [x] Assert no production renderer emits the forbidden glyph, Confidence:, Observed type:, Observed return:, or repetitive inferred-by-Telos prose.
 - [x] Assert native metadata and runtime behavior agree for System.print returning Unit and System.gc returning None.
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture
-    cargo test -p phalcom-core --test native_contracts -- --nocapture
-    rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' phalcom-lsp/src
+    cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture
+    cargo test -p telos-core --test native_contracts -- --nocapture
+    rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' telos-lsp/src
 
 ### Task 2: Finish generic trusted fixed-return proving
 
 Files:
 
-- Modify: phalcom-semantic/src/types/native.rs
-- Modify: phalcom-semantic/src/checker/call.rs
-- Modify: phalcom-semantic/src/checker/body.rs
-- Create or extend: phalcom-semantic/tests/trusted_return_contracts.rs
-- Verify: phalcom-core/src/primitive/system.rs and docs/spec/current/system.md
+- Modify: telos-semantic/src/types/native.rs
+- Modify: telos-semantic/src/checker/call.rs
+- Modify: telos-semantic/src/checker/body.rs
+- Create or extend: telos-semantic/tests/trusted_return_contracts.rs
+- Verify: telos-core/src/primitive/system.rs and docs/spec/current/system.md
 
 Interfaces:
 
@@ -163,16 +163,16 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-semantic --test trusted_return_contracts -- --nocapture
-    cargo test -p phalcom-core --test native_contracts -- --nocapture
+    cargo test -p telos-semantic --test trusted_return_contracts -- --nocapture
+    cargo test -p telos-core --test native_contracts -- --nocapture
 
 ### Task 3: Complete persistent WorkspaceModuleSession lifecycle
 
 Files:
 
-- Extend: phalcom-modules/src/session.rs
-- Modify: phalcom-modules/src/lib.rs and phalcom-modules/src/source.rs only for session/provider integration
-- Create or extend: phalcom-modules/tests/workspace_session.rs
+- Extend: telos-modules/src/session.rs
+- Modify: telos-modules/src/lib.rs and telos-modules/src/source.rs only for session/provider integration
+- Create or extend: telos-modules/tests/workspace_session.rs
 
 Interfaces:
 
@@ -190,16 +190,16 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-modules --test workspace_session -- --nocapture
+    cargo test -p telos-modules --test workspace_session -- --nocapture
 
 ### Task 4: Publish one semantic workspace atom with effects
 
 Files:
 
-- Modify: phalcom-semantic/src/session.rs
-- Modify: phalcom-semantic/src/snapshot.rs
-- Modify: phalcom-semantic/src/db/fingerprint.rs and phalcom-semantic/src/db/key.rs when lifecycle fingerprints require new query keys
-- Create or extend: phalcom-semantic/tests/semantic_single_world.rs and phalcom-semantic/tests/type_store_revisions.rs
+- Modify: telos-semantic/src/session.rs
+- Modify: telos-semantic/src/snapshot.rs
+- Modify: telos-semantic/src/db/fingerprint.rs and telos-semantic/src/db/key.rs when lifecycle fingerprints require new query keys
+- Create or extend: telos-semantic/tests/semantic_single_world.rs and telos-semantic/tests/type_store_revisions.rs
 
 Interfaces:
 
@@ -236,16 +236,16 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-semantic --test semantic_single_world -- --nocapture
-    cargo test -p phalcom-semantic --test type_store_revisions -- --nocapture
+    cargo test -p telos-semantic --test semantic_single_world -- --nocapture
+    cargo test -p telos-semantic --test type_store_revisions -- --nocapture
 
 ### Task 5: Replace LSP static reconstruction with the compiler session
 
 Files:
 
-- Modify: phalcom-lsp/src/analysis_service.rs
-- Modify: phalcom-lsp/src/backend.rs only for worker/publication handle wiring
-- Modify: phalcom-lsp/src/workspace_scan.rs only for protocol-to-source event conversion
+- Modify: telos-lsp/src/analysis_service.rs
+- Modify: telos-lsp/src/backend.rs only for worker/publication handle wiring
+- Modify: telos-lsp/src/workspace_scan.rs only for protocol-to-source event conversion
 
 Interfaces:
 
@@ -262,21 +262,21 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture
-    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_static_snapshot|set_static_analysis' phalcom-lsp/src
+    cargo test -p telos-lsp --test single_world_cutover -- --nocapture
+    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_static_snapshot|set_static_analysis' telos-lsp/src
 
 ### Task 6: Pin one compiler snapshot per request and cut diagnostics
 
 Files:
 
-- Modify: phalcom-lsp/src/request_context.rs
-- Modify: phalcom-lsp/src/backend.rs
-- Modify: phalcom-lsp/src/diagnostics.rs
-- Extend: phalcom-lsp/tests/single_world_cutover.rs
+- Modify: telos-lsp/src/request_context.rs
+- Modify: telos-lsp/src/backend.rs
+- Modify: telos-lsp/src/diagnostics.rs
+- Extend: telos-lsp/tests/single_world_cutover.rs
 
 Interfaces:
 
-- Consumes: DocumentSnapshot, published Arc<phalcom_semantic::SemanticSnapshot>, canonical module/source registry, and compiler diagnostics.
+- Consumes: DocumentSnapshot, published Arc<telos_semantic::SemanticSnapshot>, canonical module/source registry, and compiler diagnostics.
 - Produces:
 
     pub enum SourceMatch {
@@ -287,8 +287,8 @@ Interfaces:
 
     pub struct RequestContext {
         pub document: DocumentSnapshot,
-        pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
-        pub module: Option<phalcom_modules::ModuleId>,
+        pub semantic: Arc<telos_semantic::SemanticSnapshot>,
+        pub module: Option<telos_modules::ModuleId>,
         pub source_match: SourceMatch,
     }
 
@@ -302,16 +302,16 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture
+    cargo test -p telos-lsp --test single_world_cutover -- --nocapture
 
 ### Task 7: Add compiler-owned presentation views and pure LSP renderer
 
 Files:
 
-- Extend: phalcom-semantic/src/presentation.rs and phalcom-semantic/src/snapshot.rs
-- Extend: phalcom-lsp/src/presentation.rs
-- Modify: phalcom-lsp/src/hover.rs
-- Extend: phalcom-lsp/tests/professional_semantic_presentation.rs
+- Extend: telos-semantic/src/presentation.rs and telos-semantic/src/snapshot.rs
+- Extend: telos-lsp/src/presentation.rs
+- Modify: telos-lsp/src/hover.rs
+- Extend: telos-lsp/tests/professional_semantic_presentation.rs
 
 Interfaces:
 
@@ -346,17 +346,17 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test professional_semantic_presentation -- --nocapture
-    cargo test -p phalcom-semantic --test semantic -- --nocapture
+    cargo test -p telos-lsp --test professional_semantic_presentation -- --nocapture
+    cargo test -p telos-semantic --test semantic -- --nocapture
 
 ### Task 8: Cut hover, inlay hints, and signature help
 
 Files:
 
-- Modify: phalcom-lsp/src/hover.rs
-- Modify: phalcom-lsp/src/inlay_hints.rs
-- Modify: phalcom-lsp/src/signature_help.rs
-- Extend: phalcom-lsp/tests/stage4_hover.rs, phalcom-lsp/tests/stage6_inlay_hints.rs, phalcom-lsp/tests/signature_help.rs
+- Modify: telos-lsp/src/hover.rs
+- Modify: telos-lsp/src/inlay_hints.rs
+- Modify: telos-lsp/src/signature_help.rs
+- Extend: telos-lsp/tests/stage4_hover.rs, telos-lsp/tests/stage6_inlay_hints.rs, telos-lsp/tests/signature_help.rs
 
 Interfaces:
 
@@ -373,17 +373,17 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test stage4_hover -- --nocapture
-    cargo test -p phalcom-lsp --test stage6_inlay_hints -- --nocapture
-    cargo test -p phalcom-lsp --test signature_help -- --nocapture
+    cargo test -p telos-lsp --test stage4_hover -- --nocapture
+    cargo test -p telos-lsp --test stage6_inlay_hints -- --nocapture
+    cargo test -p telos-lsp --test signature_help -- --nocapture
 
 ### Task 9: Cut completion to canonical compiler surfaces
 
 Files:
 
-- Modify: phalcom-lsp/src/completion.rs
-- Modify: phalcom-lsp/src/backend.rs
-- Extend: phalcom-lsp/tests/semantic_completion.rs and registered completion fixtures
+- Modify: telos-lsp/src/completion.rs
+- Modify: telos-lsp/src/backend.rs
+- Extend: telos-lsp/tests/semantic_completion.rs and registered completion fixtures
 
 Interfaces:
 
@@ -400,16 +400,16 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test semantic_completion -- --nocapture
-    cargo test -p phalcom-lsp --test stage3_completion -- --nocapture
+    cargo test -p telos-lsp --test semantic_completion -- --nocapture
+    cargo test -p telos-lsp --test stage3_completion -- --nocapture
 
 ### Task 10: Cut definitions, references, workspace symbols, and delete WorkspaceIndex
 
 Files:
 
-- Modify: phalcom-lsp/src/backend.rs
-- Delete after replacement tests: phalcom-lsp/src/index.rs
-- Extend: phalcom-lsp/tests/stage2_index.rs, phalcom-lsp/tests/module_navigation.rs, phalcom-lsp/tests/single_world_cutover.rs
+- Modify: telos-lsp/src/backend.rs
+- Delete after replacement tests: telos-lsp/src/index.rs
+- Extend: telos-lsp/tests/stage2_index.rs, telos-lsp/tests/module_navigation.rs, telos-lsp/tests/single_world_cutover.rs
 
 Interfaces:
 
@@ -426,17 +426,17 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test stage2_index -- --nocapture
-    cargo test -p phalcom-lsp --test module_navigation -- --nocapture
-    rg -n 'WorkspaceIndex|definition_info|symbols_matching|class_members|is_same_or_subclass' phalcom-lsp/src
+    cargo test -p telos-lsp --test stage2_index -- --nocapture
+    cargo test -p telos-lsp --test module_navigation -- --nocapture
+    rg -n 'WorkspaceIndex|definition_info|symbols_matching|class_members|is_same_or_subclass' telos-lsp/src
 
 ### Task 11: Cut module completion and core/native source navigation
 
 Files:
 
-- Modify: phalcom-lsp/src/import_completion.rs
-- Modify: phalcom-lsp/src/backend.rs
-- Extend: phalcom-lsp/tests/module_navigation.rs and core-startup tests
+- Modify: telos-lsp/src/import_completion.rs
+- Modify: telos-lsp/src/backend.rs
+- Extend: telos-lsp/tests/module_navigation.rs and core-startup tests
 
 Interfaces:
 
@@ -447,20 +447,20 @@ Steps:
 
 - [ ] Recover only the partially typed import path in LSP.
 - [x] Ask ModuleQueryFacade for roots, children, exports, and canonical module candidates.
-- [ ] Resolve native/core declaration locations from compiler provenance and use phalcom:// virtual content only as protocol adaptation.
+- [ ] Resolve native/core declaration locations from compiler provenance and use telos:// virtual content only as protocol adaptation.
 - [ ] Assert request handlers perform no filesystem module resolution or raw URI ModuleId construction.
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test module_navigation -- --nocapture
-    rg -n 'ModuleId::new\\(.*uri.*to_string|filesystem|read_to_string|canonicalize' phalcom-lsp/src/{backend.rs,import_completion.rs,hover.rs,completion.rs}
+    cargo test -p telos-lsp --test module_navigation -- --nocapture
+    rg -n 'ModuleId::new\\(.*uri.*to_string|filesystem|read_to_string|canonicalize' telos-lsp/src/{backend.rs,import_completion.rs,hover.rs,completion.rs}
 
 ### Task 12: Cut semantic-token role refinement
 
 Files:
 
-- Modify: phalcom-lsp/src/semantic_tokens.rs
-- Extend: phalcom-lsp/tests/semantic_tokens_current_syntax.rs and stage5 semantic-token tests
+- Modify: telos-lsp/src/semantic_tokens.rs
+- Extend: telos-lsp/tests/semantic_tokens_current_syntax.rs and stage5 semantic-token tests
 
 Interfaces:
 
@@ -476,39 +476,39 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-lsp --test semantic_tokens_current_syntax -- --nocapture
-    cargo test -p phalcom-lsp --test stage5_semantic_tokens -- --nocapture
+    cargo test -p telos-lsp --test semantic_tokens_current_syntax -- --nocapture
+    cargo test -p telos-lsp --test stage5_semantic_tokens -- --nocapture
 
 ### Task 13: Delete duplicate LSP semantic implementation
 
 Files:
 
-- Delete after parity: phalcom-lsp/src/semantic/analyzer.rs
-- Delete after parity: phalcom-lsp/src/semantic/callable.rs
-- Delete after parity: phalcom-lsp/src/semantic/dispatch.rs
-- Delete after parity: phalcom-lsp/src/semantic/engine.rs
-- Delete after parity: phalcom-lsp/src/semantic/facts.rs
-- Delete after parity: phalcom-lsp/src/semantic/flow.rs
-- Delete after parity: phalcom-lsp/src/semantic/ids.rs
-- Delete after parity: phalcom-lsp/src/semantic/infer.rs
-- Delete after parity: phalcom-lsp/src/semantic/invalidation.rs
-- Delete after parity: phalcom-lsp/src/semantic/module_graph.rs
-- Delete after parity: phalcom-lsp/src/semantic/occurrence.rs
-- Delete after parity: phalcom-lsp/src/semantic/query.rs
-- Delete after parity: phalcom-lsp/src/semantic/scope.rs
-- Delete after parity: phalcom-lsp/src/semantic/snapshot.rs
-- Delete after parity: phalcom-lsp/src/semantic/source.rs
-- Delete after parity: phalcom-lsp/src/semantic/surface.rs
-- Modify: phalcom-lsp/src/semantic/mod.rs and phalcom-lsp/src/lib.rs only to remove duplicate exports or retain a pure protocol re-export.
+- Delete after parity: telos-lsp/src/semantic/analyzer.rs
+- Delete after parity: telos-lsp/src/semantic/callable.rs
+- Delete after parity: telos-lsp/src/semantic/dispatch.rs
+- Delete after parity: telos-lsp/src/semantic/engine.rs
+- Delete after parity: telos-lsp/src/semantic/facts.rs
+- Delete after parity: telos-lsp/src/semantic/flow.rs
+- Delete after parity: telos-lsp/src/semantic/ids.rs
+- Delete after parity: telos-lsp/src/semantic/infer.rs
+- Delete after parity: telos-lsp/src/semantic/invalidation.rs
+- Delete after parity: telos-lsp/src/semantic/module_graph.rs
+- Delete after parity: telos-lsp/src/semantic/occurrence.rs
+- Delete after parity: telos-lsp/src/semantic/query.rs
+- Delete after parity: telos-lsp/src/semantic/scope.rs
+- Delete after parity: telos-lsp/src/semantic/snapshot.rs
+- Delete after parity: telos-lsp/src/semantic/source.rs
+- Delete after parity: telos-lsp/src/semantic/surface.rs
+- Modify: telos-lsp/src/semantic/mod.rs and telos-lsp/src/lib.rs only to remove duplicate exports or retain a pure protocol re-export.
 
 Interfaces:
 
 - Consumes: all replacement compiler/module imports and passing consumer tests.
-- Produces: no mutable or computed semantic authority under phalcom-lsp/src.
+- Produces: no mutable or computed semantic authority under telos-lsp/src.
 
 Steps:
 
-- [x] Run consumer tests and forbidden-symbol scans before deletion; capture the remaining references. Remaining references are the duplicate `SemanticEngine`, `WorkspaceIndex`, and `phalcom-lsp/src/semantic/*` adapter surface.
+- [x] Run consumer tests and forbidden-symbol scans before deletion; capture the remaining references. Remaining references are the duplicate `SemanticEngine`, `WorkspaceIndex`, and `telos-lsp/src/semantic/*` adapter surface.
 - [ ] Remove duplicate semantic definitions and directly import compiler/module identities, snapshots, views, and query facades.
 - [ ] Remove compatibility shims that still compute or cache formal/advisory semantics under a different name.
 - [ ] Keep only legitimate LSP concerns listed in spec section 63.
@@ -516,20 +516,20 @@ Steps:
 
 Focused gate:
 
-    rg -n 'struct SemanticEngine|struct SemanticDb|struct ValueShape|struct ScopeGraph|enum SemanticTarget|struct CallableId|struct ClassId|struct FieldId' phalcom-lsp/src
-    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_binding_presentation_at|formal_expression_presentation_at|WorkspaceIndex' phalcom-lsp/src
+    rg -n 'struct SemanticEngine|struct SemanticDb|struct ValueShape|struct ScopeGraph|enum SemanticTarget|struct CallableId|struct ClassId|struct FieldId' telos-lsp/src
+    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_binding_presentation_at|formal_expression_presentation_at|WorkspaceIndex' telos-lsp/src
 
 ### Task 14: Add lifecycle, parity, UX, and performance acceptance suites
 
 Files:
 
-- Extend: phalcom-modules/tests/workspace_session.rs
-- Create or extend: phalcom-semantic/tests/semantic_single_world.rs
-- Create or extend: phalcom-semantic/tests/type_store_revisions.rs
-- Extend: phalcom-lsp/tests/single_world_cutover.rs
-- Extend: phalcom-lsp/tests/performance.rs
+- Extend: telos-modules/tests/workspace_session.rs
+- Create or extend: telos-semantic/tests/semantic_single_world.rs
+- Create or extend: telos-semantic/tests/type_store_revisions.rs
+- Extend: telos-lsp/tests/single_world_cutover.rs
+- Extend: telos-lsp/tests/performance.rs
 - Extend: examples/ide-golden/ fixtures and registered LSP integration tests
-- Modify: phalcom-semantic/Cargo.toml and phalcom-lsp/Cargo.toml test registrations when autotests=false requires explicit entries
+- Modify: telos-semantic/Cargo.toml and telos-lsp/Cargo.toml test registrations when autotests=false requires explicit entries
 
 Interfaces:
 
@@ -547,17 +547,17 @@ Steps:
 
 Focused gate:
 
-    cargo test -p phalcom-modules --test workspace_session -- --nocapture
-    cargo test -p phalcom-semantic --test semantic_single_world -- --nocapture
-    cargo test -p phalcom-semantic --test type_store_revisions -- --nocapture
-    cargo test -p phalcom-lsp --test single_world_cutover -- --nocapture
-    cargo test -p phalcom-lsp --test performance -- --nocapture
+    cargo test -p telos-modules --test workspace_session -- --nocapture
+    cargo test -p telos-semantic --test semantic_single_world -- --nocapture
+    cargo test -p telos-semantic --test type_store_revisions -- --nocapture
+    cargo test -p telos-lsp --test single_world_cutover -- --nocapture
+    cargo test -p telos-lsp --test performance -- --nocapture
 
 ### Task 15: Remove obsolete bridge docs/tests and record final architecture
 
 Files:
 
-- Modify: phalcom-lsp/src/backend.rs, phalcom-lsp/src/analysis_service.rs, and feature-module comments.
+- Modify: telos-lsp/src/backend.rs, telos-lsp/src/analysis_service.rs, and feature-module comments.
 - Modify: architecture documentation that still describes WorkspaceIndex, LSP SemanticEngine, static_snapshot, or dual-world publication as current authority.
 - Port valuable behavioral coverage from deleted bridge tests to canonical compiler/snapshot tests before removal.
 
@@ -577,10 +577,10 @@ Focused gate:
 
     cargo fmt --check
     cargo check --workspace
-    cargo test -p phalcom-modules
-    cargo test -p phalcom-semantic
-    cargo test -p phalcom-core
-    cargo test -p phalcom-lsp
+    cargo test -p telos-modules
+    cargo test -p telos-semantic
+    cargo test -p telos-core
+    cargo test -p telos-lsp
     cargo clippy --workspace
 
 ## Continuation slice — compiler-first LSP request consumers
@@ -597,27 +597,27 @@ deleting duplicate authority before consumer parity is proven.
 
 Focused gates:
 
-    cargo test -p phalcom-lsp --test integration signature_help_recovers_incomplete_receiver_call
-    cargo test -p phalcom-lsp --test integration inlay
-    cargo test -p phalcom-lsp --test integration semantic_consistency::local_binding_definition_and_references_are_precise
-    cargo test -p phalcom-lsp --test integration stage2_index::goto_definition_and_workspace_symbol_resolve_across_files
-    cargo test -p phalcom-lsp --test module_navigation
+    cargo test -p telos-lsp --test integration signature_help_recovers_incomplete_receiver_call
+    cargo test -p telos-lsp --test integration inlay
+    cargo test -p telos-lsp --test integration semantic_consistency::local_binding_definition_and_references_are_precise
+    cargo test -p telos-lsp --test integration stage2_index::goto_definition_and_workspace_symbol_resolve_across_files
+    cargo test -p telos-lsp --test module_navigation
 
 ## Required audit commands
 
 Run after Task 13 and again before release:
 
-    rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' phalcom-lsp/src phalcom-lsp/tests
-    rg -n 'These .* inferred by Phalcom|inferred by Phalcom' phalcom-lsp/src
-    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_static_snapshot|formal_binding_presentation_at|formal_expression_presentation_at' phalcom-lsp/src
-    rg -n 'struct SemanticEngine|struct SemanticDb|struct ValueShape|struct ScopeGraph|enum SemanticTarget|struct CallableId|struct ClassId|struct FieldId' phalcom-lsp/src/semantic phalcom-lsp/src
-    rg -n 'ModuleId::new\\(.*uri.*to_string|build_module_surface|WorkspaceIndex' phalcom-lsp/src
-    rg -n 'System.*print|print\\(_\\)' phalcom-core/src/primitive/system.rs docs/spec/current/system.md
+    rg -n '≈|Observed type:|Observed return:|Confidence:|Inferred runtime value:' telos-lsp/src telos-lsp/tests
+    rg -n 'These .* inferred by Telos|inferred by Telos' telos-lsp/src
+    rg -n 'run_static_workspace_analysis|StaticWorkspaceIdentity|StaticWorkspacePublication|static_snapshot|formal_static_snapshot|formal_binding_presentation_at|formal_expression_presentation_at' telos-lsp/src
+    rg -n 'struct SemanticEngine|struct SemanticDb|struct ValueShape|struct ScopeGraph|enum SemanticTarget|struct CallableId|struct ClassId|struct FieldId' telos-lsp/src/semantic telos-lsp/src
+    rg -n 'ModuleId::new\\(.*uri.*to_string|build_module_surface|WorkspaceIndex' telos-lsp/src
+    rg -n 'System.*print|print\\(_\\)' telos-core/src/primitive/system.rs docs/spec/current/system.md
 
 Expected production results:
 
-- no forbidden UX strings under phalcom-lsp/src;
-- no duplicate semantic authority or static bridge symbols under phalcom-lsp/src;
+- no forbidden UX strings under telos-lsp/src;
+- no duplicate semantic authority or static bridge symbols under telos-lsp/src;
 - canonical System.print return metadata, runtime result, and docs all say Unit;
 - System.gc remains canonical None;
 - every residual match is either a negative test assertion or a reviewed protocol-only concern.

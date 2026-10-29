@@ -18,7 +18,7 @@ Scope: implementation work. Requires Spec A.3 and B.1 landed. Independent of Ran
 
 ## 1. Mission
 
-Replace the old total-`at` sequence contract with the ratified distinction between strict subscript access and safe lookup while preserving Phalcom's selector-based, user-overridable subscript dispatch.
+Replace the old total-`at` sequence contract with the ratified distinction between strict subscript access and safe lookup while preserving Telos's selector-based, user-overridable subscript dispatch.
 
 The end state for finite indexed sequences is:
 
@@ -57,7 +57,7 @@ Map keeps B.1 key semantics. A negative integer Map key is never an index.
 
 This phase also corrects the language-wide expression rule:
 
-```phalcom
+```telos
 const r = obj[index] = rhs
 ```
 
@@ -82,7 +82,7 @@ C.1 changes the core collection methods and the SetIndex result-preservation low
 Create one Rust helper module or one clearly shared helper location used by List, Tuple, and Bytes primitives. Recommended location:
 
 ```text
-phalcom-core/src/primitive/index.rs
+telos-core/src/primitive/index.rs
 ```
 
 or the closest existing primitive utility module if HEAD has gained one.
@@ -202,7 +202,7 @@ Apply identical coordinate normalization. A hit returns the octet Number; miss r
 
 Use the same negative index helper.
 
-The raw primitive may retain an internal runtime failure on normalized miss because the public `.ph` setter wrapper will preflight and raise the surface `IndexError`. The raw path must no longer reject all negative inputs merely for being negative.
+The raw primitive may retain an internal runtime failure on normalized miss because the public `.telos` setter wrapper will preflight and raise the surface `IndexError`. The raw path must no longer reject all negative inputs merely for being negative.
 
 On success, return canonical Unit after Spec A rather than the historical `None` no-payload convention.
 
@@ -227,7 +227,7 @@ Do not bake normalized-index details into selector identity or public API.
 
 ## 6. Public List safe/strict access
 
-Rewrite the List access portion of `phalcom-core/core/core.ph`.
+Rewrite the List access portion of `telos-core/core/core.telos`.
 
 ### 6.1 Internal validity check
 
@@ -236,17 +236,17 @@ Because raw `at_` returns the same surface `None` both for an invalid coordinate
 A safe pattern is:
 
 1. call `at_(index)` first — this validates that the current legacy representation is an integral Number and performs the raw lookup;
-2. compute the normalized coordinate in `.ph` from the now-validated numeric value and `size`;
+2. compute the normalized coordinate in `.telos` from the now-validated numeric value and `size`;
 3. determine whether the coordinate is in `0 <= j < size`;
 4. interpret the raw value according to that validity bit.
 
 Do not compare the raw returned value to `None` to decide presence.
 
-Factor the repeated `.ph` arithmetic into the smallest class-local helper if useful; do not introduce a new public collection hierarchy merely for this helper.
+Factor the repeated `.telos` arithmetic into the smallest class-local helper if useful; do not introduce a new public collection hierarchy merely for this helper.
 
 ### 6.2 Safe `get`
 
-```phalcom
+```telos
 list.get(index)
 ```
 
@@ -261,7 +261,7 @@ If the stored element is `None`, result is `Some(None)`.
 
 ### 6.3 Strict bracket read
 
-```phalcom
+```telos
 list[index]
 ```
 
@@ -273,7 +273,7 @@ No `Option` leaks through strict syntax.
 
 Define the distinct selector represented by:
 
-```phalcom
+```telos
 list[index, default: fallback]
 ```
 
@@ -291,7 +291,7 @@ get(_,orElse:)
 
 so an ordinary in-parentheses form works even if labeled trailing-closure syntax has not landed yet:
 
-```phalcom
+```telos
 list.get(index, orElse: { missing => ... })
 ```
 
@@ -328,7 +328,7 @@ An argument that is neither a valid index representation nor Symbol is a type/do
 
 Both numeric and Symbol domains participate in:
 
-```phalcom
+```telos
 tuple[key, default: fallback]
 tuple.get(key, orElse: block)
 ```
@@ -339,7 +339,7 @@ A label miss supplies the original Symbol to `orElse:`. An index miss supplies t
 
 Mirror List for:
 
-```phalcom
+```telos
 bytes[index]
 bytes.get(index)
 bytes[index, default: fallback]
@@ -355,7 +355,7 @@ Strict out-of-range reads/writes raise `IndexError` at the public boundary. Safe
 
 Do not run sequence normalization for Map.
 
-```phalcom
+```telos
 map[-1]
 ```
 
@@ -372,7 +372,7 @@ C.1 adds the shared lookup vocabulary:
 
 ### 9.1 Eager default
 
-```phalcom
+```telos
 map[key, default: fallback]
 ```
 
@@ -413,7 +413,7 @@ Do not alter equal-but-nonidentical stored-key retention policy.
 
 The source:
 
-```phalcom
+```telos
 obj[put: address] = value
 ```
 
@@ -463,13 +463,13 @@ The compiler must enforce assignment-expression semantics independently of metho
 
 A user may define:
 
-```phalcom
+```telos
 [i, put: v] { return #anything }
 ```
 
 and:
 
-```phalcom
+```telos
 const x = obj[i] = rhs
 ```
 
@@ -507,7 +507,7 @@ If receiver/argument/RHS evaluation, dispatch, or setter execution fails, the as
 
 Define a user setter that deliberately returns a distinguishable value and assert:
 
-```phalcom
+```telos
 let rhs = SomeObject.new()
 let result = receiver[index] = rhs
 result === rhs
@@ -574,7 +574,7 @@ Test duplicate `put:` rejection on setter syntax but legal getter `obj[put: x]` 
 
 Add a clearly marked ignored/pending test:
 
-```phalcom
+```telos
 list[1.0]
 ```
 

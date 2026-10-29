@@ -7,7 +7,7 @@
 --- docs/spec/current/object-model.md ---
 # Object Model
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 **Governing ADRs:**
 [TDR-0002](../../../decisions/accepted/0002-metaclass-tower-parallel-rule.md) (metaclass tower parallel rule) ·
@@ -105,7 +105,7 @@ Object references are `ObjRef` handles into the arena heap: [TDR-0008](../../../
 # Memory Management & Garbage Collection
 
 > Normative specification of object lifetime, reachability, and reclamation in
-> the Phalcom runtime. Realises [TDR-0008](../../../decisions/accepted/0008-handle-arena-heap.md)
+> the Telos runtime. Realises [TDR-0008](../../../decisions/accepted/0008-handle-arena-heap.md)
 > (the handle heap) and [TDR-0047](../../../decisions/accepted/0047-non-moving-mark-sweep-collector.md)
 > (the collector). The surface contract of `System.gc` lives in
 > [system.md](system.md) §`gc`; this document specifies what backs it.
@@ -201,13 +201,13 @@ its saved stack alone kept alive die with it.
 --- docs/spec/current/error-handling.md ---
 # Error Handling
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1.
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1.
 
 **Governing ADRs:**
 [TDR-0007](../../../decisions/accepted/0007-layered-exceptions-and-result.md) (layered exceptions + `Result`, terminating semantics) ·
 [TDR-0027](../../../decisions/accepted/0027-error-handling-surface-syntax.md) (surface syntax: `throw`/`try`/`catch`/`on`/`ensure`)
 
-Phalcom has **two** failure channels, layered rather than competing:
+Telos has **two** failure channels, layered rather than competing:
 
 - **Exceptions** — `throw` an [`Error`](object-model.md) and unwind the stack. For
   *exceptional* and cross-cutting failures: bugs, invariant violations, dead
@@ -223,7 +223,7 @@ flow. Cheap bridges (§5) mean code is never trapped in the wrong channel.
 
 ## 1. Raising: `throw`
 
-```phalcom
+```telos
 throw ArgumentError("age must be >= 0")
 ```
 
@@ -241,7 +241,7 @@ handlers (§2) and the `message` protocol depend on every thrown value being an
 Everything is a message ([Invariant 1](spec/README.md)), so the primitive is sends on a
 protected block — the same shape as control flow:
 
-```phalcom
+```telos
 { risky() }
   .on(TypeError) { e => recover(e) }   // Smalltalk on:do: — typed handler
   .on(RangeError) { e => fallback() }
@@ -258,7 +258,7 @@ protected block — the same shape as control flow:
 `try` / `on` / `catch` / `ensure` desugar directly to the block protocol
 ([TDR-0027](../../../decisions/accepted/0027-error-handling-surface-syntax.md)):
 
-```phalcom
+```telos
 try {
   risky()
 } on TypeError e {
@@ -284,7 +284,7 @@ and the `Fiber>>try` message keep working.
 
 ## 3. Terminating, not resumable
 
-A `throw` **always unwinds**. Phalcom does not adopt Smalltalk's resumable
+A `throw` **always unwinds**. Telos does not adopt Smalltalk's resumable
 conditions (`resume:`): keeping the raising frame alive plus a handler-return
 protocol is heavy, rarely used, and fights the frame-token unwinding already in
 the VM ([Blocks §5](blocks.md), [Functions §3](functions.md)). A handler runs

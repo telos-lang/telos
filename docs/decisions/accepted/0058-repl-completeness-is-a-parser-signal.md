@@ -26,7 +26,7 @@ else                                                          { Invalid }
 ```
 
 followed by: *"That is the whole rule. Do not add delimiter counting, and do not special-case
-strings."* `phalcom-repl/src/validator.rs:25-44` implements it verbatim.
+strings."* `telos-repl/src/validator.rs:25-44` implements it verbatim.
 
 This is the right architecture. It is Lisp's balanced-delimiter rule delegated to the parser:
 the completeness oracle is *the grammar itself*, not a second model of the grammar that can
@@ -47,8 +47,8 @@ incidental. `impl/04-continuation.md:34-37` says exactly this.
 `/* foo` behaves differently for a structural reason. An empty top-level statement list **is a
 grammatically complete parse**. The parser is not mid-construct, wants nothing, and emits no
 `UnrecognizedEof`. The only error produced is `LexicalError::UnterminatedBlockComment`
-(`phalcom-ast/src/token.rs:294`), lowered to `SyntaxErrorKind::UnterminatedComment`
-(`phalcom-ast/src/error.rs:158`) at the lowering site `phalcom-ast/src/parser.rs:146-147`. So
+(`telos-ast/src/token.rs:294`), lowered to `SyntaxErrorKind::UnterminatedComment`
+(`telos-ast/src/error.rs:158`) at the lowering site `telos-ast/src/parser.rs:146-147`. So
 `classify` falls through to `Invalid` and the REPL submits a buffer the user was still writing.
 
 So the asymmetry is not "strings are special-cased and comments were forgotten." It is that a
@@ -62,7 +62,7 @@ token the grammar can miss.
 ### 1. The parser's EOF-want remains the sole completeness oracle
 
 `classify` is not broadened, not given delimiter counting, and not given a second grammar
-model. `impl/04-continuation.md:25` stands unamended. `phalcom-repl/src/validator.rs` is not
+model. `impl/04-continuation.md:25` stands unamended. `telos-repl/src/validator.rs` is not
 modified by this record.
 
 ### 2. An unterminated lexical mode must co-emit `UnrecognizedEof`
@@ -71,7 +71,7 @@ When input ends inside a non-default lexer mode, the resulting diagnostic set mu
 specific lexical error **and** `SyntaxErrorKind::UnrecognizedEof`. The existing narrow rule then
 classifies the buffer `Incomplete` with no change to the validator.
 
-The natural site is the lexical-error lowering in `phalcom-ast/src/parser.rs:146-147`, which
+The natural site is the lexical-error lowering in `telos-ast/src/parser.rs:146-147`, which
 already maps `LexicalError::UnterminatedBlockComment` to `SyntaxErrorKind::UnterminatedComment`
 — it emits both kinds rather than one. Note this is *not* a change inside the lexer proper: the
 lexer's error vocabulary is unchanged, and only the lowering that feeds the parser's diagnostic
@@ -106,7 +106,7 @@ commit that adds the mode.
   definition rather than a `match` arm a new variant can silently miss.
 
 **What this precludes.** Committing to a single parser-signal oracle forecloses a
-mode-stack-aware validator of the Ruby `irb` kind. If Phalcom ever grows enough lexer modes
+mode-stack-aware validator of the Ruby `irb` kind. If Telos ever grows enough lexer modes
 that per-mode co-emission becomes unmanageable, reversing this needs a superseding PDR — and
 that reversal is a genuine redesign, because a mode-aware validator is a second model of the
 grammar with all the drift that implies.
@@ -124,7 +124,7 @@ grammar with all the drift that implies.
   latent misclassification, and error wording stops being editable without breaking the REPL.
 - **Expose lexer-mode state directly to `classify`.** Generalizes better than §2 and would
   scale to many modes without a per-mode obligation. Rejected today because it is precisely the
-  second oracle §D7 bans, and Phalcom has exactly one mode. Revisit via superseding PDR if the
+  second oracle §D7 bans, and Telos has exactly one mode. Revisit via superseding PDR if the
   mode count grows.
 - **Leave it.** Defensible — many REPLs cannot continue a block comment either, and the cost
   is one keystroke of annoyance. Rejected because the inconsistency with unterminated strings

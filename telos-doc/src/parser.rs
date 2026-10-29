@@ -6,7 +6,7 @@ use crate::example::{DocExampleMode, DocExampleSyntax};
 use crate::raw::{RawDocBlock, RawDocLine};
 use crate::reference::{DocReferenceSyntax, ReferenceTarget, parse_reference_target};
 use crate::syntax::{DocDocumentSyntax, DocMarkdownFragment};
-use phalcom_common::range::SourceRange;
+use telos_common::range::SourceRange;
 
 /// Result of parsing a documentation block.
 #[derive(Clone, Debug)]
@@ -435,8 +435,8 @@ fn parse_example_mode(info: &str) -> (Option<DocExampleMode>, String) {
         _ => None,
     };
 
-    // Normalize legacy 'phalcom' lang to 'telos'
-    let canonical_lang = if lang == "phalcom" { "telos" } else { lang };
+    // Normalize legacy 'telos' lang to 'telos'
+    let canonical_lang = if lang == "telos" { "telos" } else { lang };
     (mode, canonical_lang.to_string())
 }
 

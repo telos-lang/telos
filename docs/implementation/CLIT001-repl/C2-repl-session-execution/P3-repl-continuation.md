@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # CLIT001.C2.P3 — repl continuation
 
-**Phase B — branch-only. Touches `phalcom-repl/**` and nothing else.** First stage with
+**Phase B — branch-only. Touches `telos-repl/**` and nothing else.** First stage with
 zero conflict surface against the class work.
 
 ## 1. What already landed
@@ -24,7 +24,7 @@ The **parser half** shipped as `2fe6aba`. `Parser::error_here` routes `Token::Eo
 `UnrecognizedToken { token, expected }`. `class Foo {` now renders
 `Unexpected end of file. Expected "}"`.
 
-`phalcom-ast/tests/probe_continuation.rs` already asserts the full classification table
+`telos-ast/tests/probe_continuation.rs` already asserts the full classification table
 and is the reference implementation of the rule below — **read it before writing the
 validator**; the validator must agree with it exactly.
 
@@ -51,7 +51,7 @@ written as "the *first* error is `UnrecognizedEof`" does not. This is why the ru
 `any`, not `first`.
 
 Rejected (P1-repl-architecture.md §D7): delimiter counting (blind to `let x = 1 +`); Python's `codeop`
-compile-and-retry (exists only because CPython exposes no clean signal — Phalcom now
+compile-and-retry (exists only because CPython exposes no clean signal — Telos now
 has one).
 
 ## 3. The reedline `Validator`
@@ -61,7 +61,7 @@ submission, not per keystroke**. So the cost of a full parse here is irrelevant 
 §S6's hard real-time constraint — this is not on the input path.
 
 ```rust
-impl Validator for PhalcomValidator {
+impl Validator for TelosValidator {
     fn validate(&self, line: &str) -> ValidationResult {
         match classify(line) {
             Verdict::Incomplete => ValidationResult::Incomplete,
@@ -75,7 +75,7 @@ impl Validator for PhalcomValidator {
 sees the diagnostic. Holding it in the buffer waiting for input that cannot fix it is
 the trap §4 exists to prevent.
 
-Wire at `phalcom-repl/src/main.rs:196`, where `Reedline::create()` is chained
+Wire at `telos-repl/src/main.rs:196`, where `Reedline::create()` is chained
 (`.with_edit_mode`, `.with_completer`, `.with_highlighter`) — add `.with_validator`.
 
 ## 4. Escape hatches — a mis-detected `Incomplete` must never trap the user
@@ -89,7 +89,7 @@ Three, all required:
 - **Ctrl-C discards** the pending buffer and returns to a fresh primary prompt without
   exiting the REPL.
 - **`...` continuation prompt** so the state is visible. `PhPrompt`
-  (`phalcom-repl/src/main.rs:99`) already carries primary and continuation strings and
+  (`telos-repl/src/main.rs:99`) already carries primary and continuation strings and
   implements `reedline::Prompt` at `:119` — set the continuation indicator, do not build
   a second prompt type.
 
@@ -122,26 +122,26 @@ Classification is already covered by `probe_continuation.rs`. This stage adds:
 
 The first is the one that stops drift: two implementations of one rule, in two crates,
 will diverge unless something asserts they agree. If duplicating the table is awkward
-across the crate boundary, prefer exporting `classify` from `phalcom-ast` and having
+across the crate boundary, prefer exporting `classify` from `telos-ast` and having
 both call it — a shared implementation is better than a shared test.
 
 ## 7. Write-set
 
 | Path | Change |
 |---|---|
-| `phalcom-repl/src/main.rs` | `PhalcomValidator`; `.with_validator`; continuation indicator; Ctrl-C |
-| `phalcom-repl/src/repl.rs` | `\` joining before submission |
-| `phalcom-ast/src/parser.rs` | **only if** `classify` is exported for sharing (§6) |
+| `telos-repl/src/main.rs` | `TelosValidator`; `.with_validator`; continuation indicator; Ctrl-C |
+| `telos-repl/src/repl.rs` | `\` joining before submission |
+| `telos-ast/src/parser.rs` | **only if** `classify` is exported for sharing (§6) |
 
-**Conflict risk vs class work:** none for the `phalcom-repl` files. U-CLASSCLOSE touches
-`phalcom-ast/src/parser.rs` (nested-class rejection at `:1557-1559`) — if §6's shared
+**Conflict risk vs class work:** none for the `telos-repl` files. U-CLASSCLOSE touches
+`telos-ast/src/parser.rs` (nested-class rejection at `:1557-1559`) — if §6's shared
 `classify` is added, it goes at the error/classification region, far from that, but this
 is the one line of this stage that is not conflict-free. Prefer duplicating the rule over
 creating a `parser.rs` conflict if the class work is mid-flight.
 
 ## 8. Gate
 
-Workspace green. Manual: `cargo run -p phalcom-repl`, then type `class Foo {`, confirm
+Workspace green. Manual: `cargo run -p telos-repl`, then type `class Foo {`, confirm
 the `...` prompt appears, add `}`, confirm it evaluates; type `let x = )`, confirm it
 errors immediately rather than waiting; type `class Bar {` then a blank line, confirm it
 submits and reports.

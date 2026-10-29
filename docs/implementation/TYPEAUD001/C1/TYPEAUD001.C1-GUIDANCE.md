@@ -7,7 +7,7 @@ kind: checkpoint-guidance
 status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared: 2026-10-12
 prepared_against_revision: b00d75b3ac9f50d37cf9abfddfde00917e099031
@@ -70,12 +70,12 @@ TYPEAUD001/C1/
 
 Audit INC-007 and INC-011 (from audit report/handoff or supplied source)
 
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/{mod,state,dependency,query,scheduler}.rs
-phalcom-core/src/modules/{compile,compile_session,canonical_universe}.rs
-phalcom-lsp/src/{analysis_service,request_context}.rs
+telos-semantic/src/session.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/{mod,state,dependency,query,scheduler}.rs
+telos-core/src/modules/{compile,compile_session,canonical_universe}.rs
+telos-lsp/src/{analysis_service,request_context}.rs
 ```
 
 Verify the location of source/tests against live repository state; file offsets and private symbols may have drifted. Do not assume locally downloaded records have been committed to the repository.
@@ -89,7 +89,7 @@ git rev-parse origin/main
 git log -1 --oneline
 cat rust-toolchain.toml
 rg -n 'update_with_delta|update_with_budget_and_cancel_and_delta|update_module_workspace|apply_module_mutations|analyze_workspace' \
-  phalcom-semantic/src phalcom-core/src phalcom-lsp/src
+  telos-semantic/src telos-core/src telos-lsp/src
 ```
 
 Proceed from the verified live tree. Mechanical drift is adaptable; changed authority, identity, or architecture is a consultation trigger.

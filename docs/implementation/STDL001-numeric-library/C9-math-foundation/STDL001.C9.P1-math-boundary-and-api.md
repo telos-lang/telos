@@ -46,8 +46,8 @@ the proposed Float and stable-reduction operations on their canonical owners.
 ## Verification
 
 - Native surface generation completed with 427 declarations.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-modules -p phalcom-native-surface` passed.
-- Phalcom package/runtime acceptance and numerical behavior matrices were not
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-modules -p telos-native-surface` passed.
+- Telos package/runtime acceptance and numerical behavior matrices were not
   run. This plan is complete for the requested source edits, not for numerical
   certification.
 

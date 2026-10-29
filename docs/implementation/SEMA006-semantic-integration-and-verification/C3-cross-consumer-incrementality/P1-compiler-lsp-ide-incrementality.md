@@ -16,11 +16,11 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to execute this plan task-by-task. Use `superpowers:test-driven-development` for each implementation slice, `superpowers:systematic-debugging` for failures, and `superpowers:verification-before-completion` before declaring any task finished.
 
-**Goal:** Complete the compiler/LSP/VS Code semantic integration so Phalcom has one project/module authority, one canonical formal type-analysis authority, fast incremental workspace analysis, source-accurate diagnostics, formal-type-driven editor intelligence, module-aware completion/navigation, navigable builtin/core source, reliable analysis status and observability, and measurable performance guarantees.
+**Goal:** Complete the compiler/LSP/VS Code semantic integration so Telos has one project/module authority, one canonical formal type-analysis authority, fast incremental workspace analysis, source-accurate diagnostics, formal-type-driven editor intelligence, module-aware completion/navigation, navigable builtin/core source, reliable analysis status and observability, and measurable performance guarantees.
 
-**Architecture:** `phalcom-modules` remains the sole authority for project identity, logical modules, import resolution, package exposure, interfaces, exports, linking, and module dependency topology. `phalcom-semantic` remains the sole authority for formal type/kind semantics and evolves its already-present `db::SemanticDb` into the persistent incremental formal semantic database. `phalcom-lsp` remains a background-worker/query/presentation adapter: it owns no competing module resolver and no competing formal type system. Its existing advisory `ValueShape` engine remains optional editor evidence, never language truth. `phalcom-core` consumes analyzed snapshots and rejects invalid programs at the code-generation boundary. `tools/vsphalcom` presents status, logs, diagnostics, navigation and virtual builtin source without duplicating compiler logic.
+**Architecture:** `telos-modules` remains the sole authority for project identity, logical modules, import resolution, package exposure, interfaces, exports, linking, and module dependency topology. `telos-semantic` remains the sole authority for formal type/kind semantics and evolves its already-present `db::SemanticDb` into the persistent incremental formal semantic database. `telos-lsp` remains a background-worker/query/presentation adapter: it owns no competing module resolver and no competing formal type system. Its existing advisory `ValueShape` engine remains optional editor evidence, never language truth. `telos-core` consumes analyzed snapshots and rejects invalid programs at the code-generation boundary. `tools/vstelos` presents status, logs, diagnostics, navigation and virtual builtin source without duplicating compiler logic.
 
-**Tech stack:** Rust workspace; `phalcom-ast`; `phalcom-modules`; `phalcom-semantic`; `phalcom-core`; `phalcom-lsp`; `phalcom-native-*`; `phalcom-diagnostics`; `tower-lsp`; Tokio; immutable `Arc` publications; TypeScript; `vscode-languageclient`; VS Code Extension Host tests; existing `graphify` workflow.
+**Tech stack:** Rust workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-core`; `telos-lsp`; `telos-native-*`; `telos-diagnostics`; `tower-lsp`; Tokio; immutable `Arc` publications; TypeScript; `vscode-languageclient`; VS Code Extension Host tests; existing `graphify` workflow.
 
 **Repository baseline inspected:** `main` at `e37b38cf953f11de40bb868b164bb0f3bd383d91` (`fix(lsp): keep bundled core source access warning-free`), 2026-08-23.
 
@@ -29,22 +29,22 @@ deferred_reason: null
 **Recommended repository path for this plan:**
 
 ```text
-docs/superpowers/plans/2026-08-23-phalcom-compiler-lsp-ide-integration-incremental-semantics.md
+docs/superpowers/plans/2026-08-23-telos-compiler-lsp-ide-integration-incremental-semantics.md
 ```
 
 ---
 
 # 1. Executive summary
 
-Phalcom already has most of the difficult semantic pieces, but they are not yet assembled into one coherent compiler/IDE pipeline.
+Telos already has most of the difficult semantic pieces, but they are not yet assembled into one coherent compiler/IDE pipeline.
 
 The current repository has:
 
-- a real project/module system in `phalcom-modules`, including project manifests, dependency roots, relative imports, `std`/`universe`, package `expose` rules, interface extraction, linked exports, and module graphs;
-- a canonical type system in `phalcom-semantic`, including `TypeStore`, `TypeId`, `KindId`, two-axis denotation, type evidence, relation solving, declaration surfaces, callable signatures, formal analysis product types, and whole-workspace semantic analysis;
-- an embryonic incremental formal semantic database in `phalcom-semantic/src/db/` with revisions, typed query keys, reverse dependencies, scheduling, fingerprints, cancellation/budget concepts, and metrics;
+- a real project/module system in `telos-modules`, including project manifests, dependency roots, relative imports, `std`/`universe`, package `expose` rules, interface extraction, linked exports, and module graphs;
+- a canonical type system in `telos-semantic`, including `TypeStore`, `TypeId`, `KindId`, two-axis denotation, type evidence, relation solving, declaration surfaces, callable signatures, formal analysis product types, and whole-workspace semantic analysis;
+- an embryonic incremental formal semantic database in `telos-semantic/src/db/` with revisions, typed query keys, reverse dependencies, scheduling, fingerprints, cancellation/budget concepts, and metrics;
 - a mature asynchronous LSP worker with latest-wins edit coalescing, progressive scanning, immutable advisory publications, source-revision guards, body-local advisory invalidation, and query-path no-I/O goals;
-- an LSP static bridge that already runs `phalcom_semantic::analyze_workspace` and publishes real type mismatch diagnostics;
+- an LSP static bridge that already runs `telos_semantic::analyze_workspace` and publishes real type mismatch diagnostics;
 - a VS Code extension with status UI, an output channel, language-client lifecycle, inlay hints, hover, navigation and semantic tokens.
 
 The remaining problem is architectural duplication and incomplete bridges.
@@ -55,7 +55,7 @@ Today, the LSP has two semantic worlds:
 ADVISORY / EDITOR FLOW                    FORMAL / LANGUAGE TYPING
 ======================                    ========================
 
-phalcom-lsp::SemanticEngine               phalcom-semantic
+telos-lsp::SemanticEngine               telos-semantic
 ValueShape / InferredValue                TypeId / TypeKnowledge
 incremental callable worklist             whole-workspace rebuild
 fast immutable snapshots                  fresh TypeStore each rebuild
@@ -69,13 +69,13 @@ The target is not to merge these two domains into one type algebra. The target i
                          SOURCE / WORKSPACE
                                 │
                                 ▼
-                    phalcom-modules session
+                    telos-modules session
               project + modules + interfaces + links
                                 │
                ┌────────────────┴────────────────┐
                │                                 │
                ▼                                 ▼
-      phalcom-semantic DB                 advisory LSP engine
+      telos-semantic DB                 advisory LSP engine
        formal language truth              runtime-shape evidence
                │                                 │
                └────────────────┬────────────────┘
@@ -94,8 +94,8 @@ The target is not to merge these two domains into one type algebra. The target i
 The most important implementation decisions are:
 
 1. **Wave 4 is the formal flow substrate.** Do not build a second CFG or path-sensitive engine in the LSP.
-2. **`phalcom-modules` is the only module-resolution authority.** Remove semantic dependence on URI/path guessing in the advisory LSP graph.
-3. **The existing `phalcom-semantic::db::SemanticDb` becomes the incremental formal database.** Do not create a parallel incremental type database.
+2. **`telos-modules` is the only module-resolution authority.** Remove semantic dependence on URI/path guessing in the advisory LSP graph.
+3. **The existing `telos-semantic::db::SemanticDb` becomes the incremental formal database.** Do not create a parallel incremental type database.
 4. **A formal semantic workspace has a stable type-store identity across revisions.** Reusable formal products cannot safely cross fresh `TypeStore`s because `TypeId` is store-local.
 5. **Cold startup must not deep-flow-analyze the entire core universe.** Load the core declaration/member/native surface first; analyze core bodies lazily or when source editing requires it.
 6. **Formal editor presentation uses formal facts first.** Explicit annotations suppress inferred hints; formal `Known(T)` may produce type hints; advisory runtime shapes are visually and semantically distinct.
@@ -113,12 +113,12 @@ The most important implementation decisions are:
 The active Wave 4 implementation modifies at least:
 
 ```text
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/checker/flow/predicate.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/flow/transfer.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/tests/spec04_5_flow_graph.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/checker/flow/predicate.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/transfer.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/tests/spec04_5_flow_graph.rs
 ```
 
 It establishes:
@@ -143,7 +143,7 @@ The following tasks can be implemented while Wave 4 is still in flight because t
 - CLI rich diagnostic rendering;
 - source-module ownership repair outside files actively modified by Wave 4;
 - explicit-annotation inlay suppression;
-- canonical module workspace/query APIs in `phalcom-modules`;
+- canonical module workspace/query APIs in `telos-modules`;
 - import-path completion context classification;
 - core source navigation/virtual source protocol;
 - VS Code output/status/virtual-document plumbing;
@@ -166,17 +166,17 @@ Before Task 7 or later formal-flow tasks, run:
 ```bash
 git rev-parse HEAD
 git status --short
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test spec04_5_flow_graph
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test spec04_5_flow_graph
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 ```
 
 Then inspect the merged public APIs of:
 
 ```text
-phalcom-semantic/src/checker/flow/
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/flow/
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 The implementation agent may adapt names/signatures to the landed Wave 4 API, but MUST preserve the architectural contracts in this plan.
@@ -187,11 +187,11 @@ The implementation agent may adapt names/signatures to the landed Wave 4 API, bu
 
 ## 3.1 Compiler analysis currently conflates analysis completion with program validity
 
-`phalcom-core/src/modules/compile.rs` defines an excellent `AnalyzedProgram` product containing the linked program, formal semantic snapshot and parsed source units. However, `ProgramAnalyzer::analyze_entry_selection` currently checks `analysis.snapshot.has_errors()` and returns `ProgramCompileError::Semantic` before returning `AnalyzedProgram` in multiple paths.
+`telos-core/src/modules/compile.rs` defines an excellent `AnalyzedProgram` product containing the linked program, formal semantic snapshot and parsed source units. However, `ProgramAnalyzer::analyze_entry_selection` currently checks `analysis.snapshot.has_errors()` and returns `ProgramCompileError::Semantic` before returning `AnalyzedProgram` in multiple paths.
 
 This creates three problems:
 
-1. `phalcom check` loses the source map it needs for rich semantic rendering.
+1. `telos check` loses the source map it needs for rich semantic rendering.
 2. callers cannot inspect a successful semantic analysis that concluded the source is invalid;
 3. `ProgramCompiler::compile_analyzed` contains no independent semantic-error gate because it assumes analysis already rejected invalid programs.
 
@@ -207,7 +207,7 @@ A type mismatch is a successful semantic conclusion, not an analyzer infrastruct
 
 ## 3.2 Semantic diagnostics contain rich source data but source ownership is unsafe
 
-`phalcom-semantic/src/diagnostic.rs` already has:
+`telos-semantic/src/diagnostic.rs` already has:
 
 ```rust
 SemanticDiagnostic {
@@ -245,7 +245,7 @@ This is not merely cosmetic. It can corrupt:
 
 ## 3.3 LSP parser diagnostics are already strong
 
-The LSP uses the recovering `phalcom_ast::parse()` path and publishes all recovered syntax errors. Syntax and formal semantic diagnostics can coexist. Revision/generation/text guards prevent stale type errors from being applied to newer source.
+The LSP uses the recovering `telos_ast::parse()` path and publishes all recovered syntax errors. Syntax and formal semantic diagnostics can coexist. Revision/generation/text guards prevent stale type errors from being applied to newer source.
 
 This behavior must be preserved.
 
@@ -254,7 +254,7 @@ This behavior must be preserved.
 The LSP advisory snapshot contains:
 
 ```rust
-pub static_snapshot: Option<Arc<phalcom_semantic::SemanticSnapshot>>
+pub static_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>
 ```
 
 but `combined_diagnostics_for` is essentially the only formal consumer.
@@ -265,7 +265,7 @@ This is why an advisory inlay may render a type-looking `CellNum` even if the ca
 
 ## 3.5 Formal analysis product types exist but are not published
 
-`phalcom-semantic/src/checker/analysis.rs` already defines:
+`telos-semantic/src/checker/analysis.rs` already defines:
 
 ```text
 ExpressionAnalysis
@@ -288,7 +288,7 @@ Wave 4 provides the missing flow substrate that should populate these products.
 
 ## 3.6 The canonical formal workspace checker is non-incremental
 
-`phalcom-semantic::analyze_workspace` currently:
+`telos-semantic::analyze_workspace` currently:
 
 - creates a fresh `TypeStore`;
 - bootstraps the universe;
@@ -303,11 +303,11 @@ This happens whenever the LSP static bridge refreshes.
 
 Because `TypeId` is store-local and snapshot identity explicitly includes `TypeStoreId`, formal products cannot simply be cached in the LSP and reused across unrelated fresh stores.
 
-The incremental fix therefore belongs in `phalcom-semantic`, not only in `phalcom-lsp`.
+The incremental fix therefore belongs in `telos-semantic`, not only in `telos-lsp`.
 
 ## 3.7 The formal incremental database scaffolding already exists
 
-`phalcom-semantic/src/db/` already contains:
+`telos-semantic/src/db/` already contains:
 
 ```text
 SemanticDb
@@ -347,7 +347,7 @@ This must become the formal incremental substrate. Do not create a competing dat
 
 ## 3.8 LSP advisory analysis is genuinely incremental
 
-The advisory `phalcom-lsp::SemanticEngine` already classifies changes as:
+The advisory `telos-lsp::SemanticEngine` already classifies changes as:
 
 ```text
 BodyOnly
@@ -395,10 +395,10 @@ This is both a performance bottleneck and a failure-visibility bug.
 
 ## 3.11 The LSP has a second, weaker module-resolution model
 
-`phalcom-lsp/src/semantic/module_graph.rs` contains both:
+`telos-lsp/src/semantic/module_graph.rs` contains both:
 
 - a lightweight URI/path-based `ModuleGraph::update(...)`;
-- a `SharedModuleResolver` adapter over canonical `phalcom_modules::ModuleResolver`.
+- a `SharedModuleResolver` adapter over canonical `telos_modules::ModuleResolver`.
 
 Production advisory updates currently use the lightweight path.
 
@@ -406,9 +406,9 @@ This permits compiler/LSP disagreement over project roots, package exposure and 
 
 ## 3.12 Import-path completion is absent
 
-`phalcom-lsp/src/completion.rs::target_at_offset` recognizes a dot only as receiver/member syntax. It does not classify:
+`telos-lsp/src/completion.rs::target_at_offset` recognizes a dot only as receiver/member syntax. It does not classify:
 
-```phalcom
+```telos
 import geometry.|
 import .|
 import ..models.|
@@ -447,7 +447,7 @@ Core navigation is therefore blocked by presentation/identity mapping, not by la
 
 The advisory bundled core parser combines statements parsed independently from many builtin modules. Per-module source ranges can overlap when combined. This combined view is useful for a semantic surface but must not be the source-of-truth for definition locations.
 
-Builtin navigation must use module-specific canonical builtin source from `phalcom-modules::BuiltinProjectSourceProvider`, or a physical core file when available.
+Builtin navigation must use module-specific canonical builtin source from `telos-modules::BuiltinProjectSourceProvider`, or a physical core file when available.
 
 ## 3.18 Inlay hints ignore explicit annotations
 
@@ -465,7 +465,7 @@ IndexMethodDef.return_annotation
 
 Current inlay rendering does not suppress advisory hints when these annotations are present. This creates duplicated source such as:
 
-```phalcom
+```telos
 dividedBy(_ other : CellNum : CellNum)
 ```
 
@@ -485,25 +485,25 @@ The worker has `AnalysisEvent::Error` and `StaleBatchDiscarded`, and `StatusTrac
 - backend fabricates an error status with session/sequence zero rather than preserving worker status identity;
 - stale batch events are ignored;
 - the Output channel receives little structured analysis information;
-- timing logs are gated behind `PHALCOM_LSP_PERF=1`.
+- timing logs are gated behind `TELOS_LSP_PERF=1`.
 
 ---
 
 # 4. Normative architecture and decision register
 
-## DEC-INTEG-001 — `phalcom-modules` is the only module-resolution authority
+## DEC-INTEG-001 — `telos-modules` is the only module-resolution authority
 
 The LSP may retain an editor-oriented module graph for invalidation/query efficiency, but it must be populated from canonical module resolution results.
 
 No production semantic path may infer logical import meaning from URI string manipulation when a project-aware canonical `ModuleId` is available.
 
-## DEC-INTEG-002 — `phalcom-semantic` is the only formal type authority
+## DEC-INTEG-002 — `telos-semantic` is the only formal type authority
 
-`TypeId`, `KindId`, `TypeKnowledge`, assignability, formal flow, declaration typing and formal diagnostics live in `phalcom-semantic`.
+`TypeId`, `KindId`, `TypeKnowledge`, assignability, formal flow, declaration typing and formal diagnostics live in `telos-semantic`.
 
 The LSP must never translate `ValueShape` into a formal `TypeId` and treat the result as compiler truth.
 
-## DEC-INTEG-003 — existing `phalcom-semantic::db::SemanticDb` becomes the persistent formal database
+## DEC-INTEG-003 — existing `telos-semantic::db::SemanticDb` becomes the persistent formal database
 
 Extend the current database rather than introducing another query database.
 
@@ -564,7 +564,7 @@ formal:   : CellNum
 advisory: ≈ CellNum
 ```
 
-The advisory tooltip must explicitly say it is runtime-shape/editor evidence, not a Phalcom type judgment.
+The advisory tooltip must explicitly say it is runtime-shape/editor evidence, not a Telos type judgment.
 
 ## DEC-INTEG-009 — core startup is surface-first
 
@@ -606,7 +606,7 @@ Private/unexposed children must never appear.
 Definition resolution returns:
 
 1. a physical `file://` URI when canonical source exists on disk;
-2. otherwise a read-only virtual `phalcom://...` URI backed by the canonical builtin source provider.
+2. otherwise a read-only virtual `telos://...` URI backed by the canonical builtin source provider.
 
 Do not use the collapsed combined-core source as the range authority for virtual module definitions.
 
@@ -630,7 +630,7 @@ Session/sequence identity is owned by `StatusTracker`; the backend never fabrica
 
 ## DEC-INTEG-015 — errors and performance are observable without environment variables
 
-`PHALCOM_LSP_PERF=1` remains useful for detailed local timing, but normal users/developers can enable structured analysis logging through extension/server configuration.
+`TELOS_LSP_PERF=1` remains useful for detailed local timing, but normal users/developers can enable structured analysis logging through extension/server configuration.
 
 ## DEC-INTEG-016 — performance correctness is enforced structurally in CI
 
@@ -650,17 +650,17 @@ CI enforces work-size invariants using counters/fingerprints:
 There are two existing types with the same short name but different ownership:
 
 ```text
-phalcom_semantic::db::SemanticDb
+telos_semantic::db::SemanticDb
     compiler-owned formal incremental query database
 
-phalcom_lsp::semantic::SemanticDb
+telos_lsp::semantic::SemanticDb
     thread-safe immutable-publication handle for LSP requests
 ```
 
 At LSP boundaries import the formal database as:
 
 ```rust
-use phalcom_semantic::db::SemanticDb as FormalSemanticDb;
+use telos_semantic::db::SemanticDb as FormalSemanticDb;
 ```
 
 Do not merge these responsibilities. The LSP publication database remains a snapshot holder; `FormalSemanticDb` remains worker/session-owned mutable formal analysis state.
@@ -679,27 +679,27 @@ Do not merge these responsibilities. The LSP publication database remains a snap
                                    │ LSP
                                    ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                              phalcom-lsp                                    │
+│                              telos-lsp                                    │
 │                                                                             │
 │  Backend / RequestContext                                                   │
 │      │                                                                      │
 │      └── pins ONE immutable PublishedWorkspaceSnapshot                      │
 │              │                                                              │
 │              ├── module_index: Arc<ModuleWorkspaceSnapshot>                 │
-│              ├── formal: Arc<phalcom_semantic::SemanticSnapshot>            │
+│              ├── formal: Arc<telos_semantic::SemanticSnapshot>            │
 │              └── advisory: Arc<AdvisorySemanticSnapshot>                    │
 │                                                                             │
 │  AnalysisService worker — ONLY mutable LSP analysis owner                   │
 │      │                                                                      │
 │      ├── ModuleWorkspaceSession                                             │
-│      ├── phalcom_semantic::SemanticWorkspaceSession / SemanticDb            │
+│      ├── telos_semantic::SemanticWorkspaceSession / SemanticDb            │
 │      └── advisory SemanticEngine                                            │
 └──────────────────────────────────┬──────────────────────────────────────────┘
                                    │
               ┌────────────────────┴─────────────────────┐
               ▼                                          ▼
 ┌──────────────────────────────┐           ┌──────────────────────────────────┐
-│       phalcom-modules        │           │         phalcom-semantic         │
+│       telos-modules        │           │         telos-semantic         │
 │                              │           │                                  │
 │ ProjectUniverse              │           │ SemanticDb                       │
 │ source overlay/provider      │           │ stable TypeStore identity        │
@@ -713,7 +713,7 @@ Do not merge these responsibilities. The LSP publication database remains a snap
               └────────────────────┬─────────────────────┘
                                    ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                              phalcom-core                                   │
+│                              telos-core                                   │
 │                                                                             │
 │ ProgramAnalyzer -> AnalyzedProgram (may contain semantic errors)            │
 │ ProgramCompiler -> rejects semantic errors -> compiled artifacts / VM       │
@@ -723,152 +723,152 @@ Do not merge these responsibilities. The LSP publication database remains a snap
 
 ## 5.1 File and ownership map
 
-### `phalcom-modules` — canonical project/module authority
+### `telos-modules` — canonical project/module authority
 
 Create:
 
 ```text
-phalcom-modules/src/workspace.rs
-phalcom-modules/src/query.rs
-phalcom-modules/tests/workspace_session.rs
-phalcom-modules/tests/module_query.rs
-phalcom-modules/tests/performance_structure.rs
+telos-modules/src/workspace.rs
+telos-modules/src/query.rs
+telos-modules/tests/workspace_session.rs
+telos-modules/tests/module_query.rs
+telos-modules/tests/performance_structure.rs
 ```
 
 Modify:
 
 ```text
-phalcom-modules/src/lib.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/source.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
+telos-modules/src/lib.rs
+telos-modules/src/resolver.rs
+telos-modules/src/source.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
 ```
 
-### `phalcom-semantic` — canonical formal type/flow authority
+### `telos-semantic` — canonical formal type/flow authority
 
 Create:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/tests/callable_analysis.rs
-phalcom-semantic/tests/presentation.rs
-phalcom-semantic/tests/semantic_db_incremental.rs
-phalcom-semantic/tests/type_store_revisions.rs
-phalcom-semantic/tests/incremental_workspace.rs
-phalcom-semantic/tests/performance_structure.rs
+telos-semantic/src/session.rs
+telos-semantic/src/presentation.rs
+telos-semantic/tests/callable_analysis.rs
+telos-semantic/tests/presentation.rs
+telos-semantic/tests/semantic_db_incremental.rs
+telos-semantic/tests/type_store_revisions.rs
+telos-semantic/tests/incremental_workspace.rs
+telos-semantic/tests/performance_structure.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/src/lib.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/invalidation.rs
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/state.rs
-phalcom-semantic/src/db/dependency.rs
-phalcom-semantic/src/db/metrics.rs
-phalcom-semantic/src/db/scheduler.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/declaration.rs
+telos-semantic/src/lib.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/invalidation.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/state.rs
+telos-semantic/src/db/dependency.rs
+telos-semantic/src/db/metrics.rs
+telos-semantic/src/db/scheduler.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/declaration.rs
 ```
 
 After the Wave 4 merge, modify `checker/flow/*` only where publication/incremental integration requires consuming the landed flow products; do not redesign F1–F5.
 
-### `phalcom-core` — analysis/compilation boundary and CLI
+### `telos-core` — analysis/compilation boundary and CLI
 
 Modify:
 
 ```text
-phalcom-core/src/modules/compile.rs
-phalcom-core/bin/phalcom/cli.rs
-phalcom-core/tests/semantic_analysis.rs
-phalcom-core/tests/integration.rs
+telos-core/src/modules/compile.rs
+telos-core/bin/telos/cli.rs
+telos-core/tests/semantic_analysis.rs
+telos-core/tests/integration.rs
 ```
 
-### `phalcom-lsp` — worker, immutable query bridge and editor adapters
+### `telos-lsp` — worker, immutable query bridge and editor adapters
 
 Create:
 
 ```text
-phalcom-lsp/src/analysis_log.rs
-phalcom-lsp/src/import_completion.rs
-phalcom-lsp/src/virtual_source.rs
-phalcom-lsp/tests/analysis_logging.rs
-phalcom-lsp/tests/core_startup.rs
-phalcom-lsp/tests/formal_type_presentation.rs
-phalcom-lsp/tests/module_workspace_bridge.rs
-phalcom-lsp/tests/module_completion.rs
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/core_navigation.rs
-phalcom-lsp/tests/formal_incremental.rs
-phalcom-lsp/tests/project_startup.rs
-phalcom-lsp/tests/module_diagnostics.rs
-phalcom-lsp/tests/compiler_parity.rs
+telos-lsp/src/analysis_log.rs
+telos-lsp/src/import_completion.rs
+telos-lsp/src/virtual_source.rs
+telos-lsp/tests/analysis_logging.rs
+telos-lsp/tests/core_startup.rs
+telos-lsp/tests/formal_type_presentation.rs
+telos-lsp/tests/module_workspace_bridge.rs
+telos-lsp/tests/module_completion.rs
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/core_navigation.rs
+telos-lsp/tests/formal_incremental.rs
+telos-lsp/tests/project_startup.rs
+telos-lsp/tests/module_diagnostics.rs
+telos-lsp/tests/compiler_parity.rs
 ```
 
 Modify:
 
 ```text
-phalcom-lsp/src/analysis_service.rs
-phalcom-lsp/src/analysis_status.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/completion.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/inlay_hints.rs
-phalcom-lsp/src/perf.rs
-phalcom-lsp/src/request_context.rs
-phalcom-lsp/src/workspace_scan.rs
-phalcom-lsp/src/semantic/core_source.rs
-phalcom-lsp/src/semantic/engine.rs
-phalcom-lsp/src/semantic/invalidation.rs
-phalcom-lsp/src/semantic/module_graph.rs
-phalcom-lsp/src/semantic/occurrence.rs
-phalcom-lsp/src/semantic/snapshot.rs
-phalcom-lsp/tests/analysis_status.rs
-phalcom-lsp/tests/performance.rs
-phalcom-lsp/tests/stage6_inlay_hints.rs
-phalcom-lsp/tests/stage7_static_diagnostics.rs
-phalcom-lsp/tests/integration.rs
+telos-lsp/src/analysis_service.rs
+telos-lsp/src/analysis_status.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/completion.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/inlay_hints.rs
+telos-lsp/src/perf.rs
+telos-lsp/src/request_context.rs
+telos-lsp/src/workspace_scan.rs
+telos-lsp/src/semantic/core_source.rs
+telos-lsp/src/semantic/engine.rs
+telos-lsp/src/semantic/invalidation.rs
+telos-lsp/src/semantic/module_graph.rs
+telos-lsp/src/semantic/occurrence.rs
+telos-lsp/src/semantic/snapshot.rs
+telos-lsp/tests/analysis_status.rs
+telos-lsp/tests/performance.rs
+telos-lsp/tests/stage6_inlay_hints.rs
+telos-lsp/tests/stage7_static_diagnostics.rs
+telos-lsp/tests/integration.rs
 ```
 
-### `tools/vsphalcom` — VS Code presentation only
+### `tools/vstelos` — VS Code presentation only
 
 Create:
 
 ```text
-tools/vsphalcom/src/test/suite/analysisLog.test.ts
+tools/vstelos/src/test/suite/analysisLog.test.ts
 ```
 
 Modify:
 
 ```text
-tools/vsphalcom/src/analysisStatus.ts
-tools/vsphalcom/src/extension.ts
-tools/vsphalcom/package.json
-tools/vsphalcom/src/test/suite/analysisStatus.test.ts
-tools/vsphalcom/src/test/suite/lsp.e2e.test.ts
+tools/vstelos/src/analysisStatus.ts
+tools/vstelos/src/extension.ts
+tools/vstelos/package.json
+tools/vstelos/src/test/suite/analysisStatus.test.ts
+tools/vstelos/src/test/suite/lsp.e2e.test.ts
 ```
 
-The extension does not parse Phalcom imports/types or run compiler logic.
+The extension does not parse Telos imports/types or run compiler logic.
 
 ---
 
 # 6. Data ownership and lifecycle
 
-## 6.1 `phalcom-modules`: persistent module workspace
+## 6.1 `telos-modules`: persistent module workspace
 
 Create:
 
 ```text
-phalcom-modules/src/workspace.rs
+telos-modules/src/workspace.rs
 ```
 
 with an owning mutable session and immutable publication.
@@ -932,7 +932,7 @@ Add `ModuleResolver::with_cache(universe, source, &mut cache)` so short-lived re
 
 ## 6.2 Source overlay precedence
 
-The module workspace must support unsaved editor source without teaching `phalcom-modules` about VS Code URLs.
+The module workspace must support unsaved editor source without teaching `telos-modules` about VS Code URLs.
 
 Create a VM-free source overlay keyed by canonical module/source identity:
 
@@ -958,26 +958,26 @@ builtin provider
 
 No LSP request handler performs this resolution.
 
-## 6.3 `phalcom-semantic`: evolve the existing semantic DB
+## 6.3 `telos-semantic`: evolve the existing semantic DB
 
 Do not add a second query database.
 
 Extend:
 
 ```text
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/state.rs
-phalcom-semantic/src/db/dependency.rs
-phalcom-semantic/src/db/metrics.rs
-phalcom-semantic/src/db/scheduler.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/state.rs
+telos-semantic/src/db/dependency.rs
+telos-semantic/src/db/metrics.rs
+telos-semantic/src/db/scheduler.rs
 ```
 
 and add:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/presentation.rs
 ```
 
 The owning workspace facade is:
@@ -1019,7 +1019,7 @@ pub enum QueryValue {
     CallableAnalysis(Arc<CallableAnalysis>),
     ModuleDiagnostics(Arc<[SemanticDiagnostic]>),
     ModulePresentation(Arc<ModuleSemanticPresentation>),
-    Metadata(Arc<phalcom_type_meta::SemanticMetadataBundle>),
+    Metadata(Arc<telos_type_meta::SemanticMetadataBundle>),
 }
 ```
 
@@ -1088,7 +1088,7 @@ Do not force the LSP to reconstruct formal type sites from checker internals on 
 Create:
 
 ```text
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/presentation.rs
 ```
 
 The presentation layer is semantic, not LSP-specific. It converts canonical formal products into deterministic human-readable forms and source-indexed sites.
@@ -1177,8 +1177,8 @@ Recommended shape:
 pub struct PublishedWorkspaceSnapshot {
     pub generation: SemanticGeneration,
     pub advisory: Arc<AdvisorySemanticSnapshot>,
-    pub formal: Option<Arc<phalcom_semantic::SemanticSnapshot>>,
-    pub modules: Option<Arc<phalcom_modules::ModuleWorkspaceSnapshot>>,
+    pub formal: Option<Arc<telos_semantic::SemanticSnapshot>>,
+    pub modules: Option<Arc<telos_modules::ModuleWorkspaceSnapshot>>,
     pub documents: Arc<DocumentModuleMap>,
 }
 ```
@@ -1199,10 +1199,10 @@ If replacing the existing public `SemanticSnapshot` type would create excessive 
 
 **Files:**
 
-- inspect: `phalcom-semantic/src/checker/flow/*`
-- inspect: `phalcom-semantic/src/checker/statement.rs`
-- inspect: `phalcom-semantic/src/checker/analysis.rs`
-- inspect: `phalcom-semantic/src/checker/mod.rs`
+- inspect: `telos-semantic/src/checker/flow/*`
+- inspect: `telos-semantic/src/checker/statement.rs`
+- inspect: `telos-semantic/src/checker/analysis.rs`
+- inspect: `telos-semantic/src/checker/mod.rs`
 
 **Purpose:** prevent this integration wave from reintroducing old nominal iteration logic or creating a second flow engine.
 
@@ -1216,8 +1216,8 @@ If replacing the existing public `SemanticSnapshot` type would create excessive 
 **Verification:**
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test spec04_5_flow_graph
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test spec04_5_flow_graph
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 ```
 
 ---
@@ -1226,10 +1226,10 @@ RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
 
 **Files:**
 
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/analysis_status.rs`
-- modify: `phalcom-lsp/tests/analysis_status.rs`
-- modify: `tools/vsphalcom/src/test/suite/analysisStatus.test.ts` only if notification shape changes
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/analysis_status.rs`
+- modify: `telos-lsp/tests/analysis_status.rs`
+- modify: `tools/vstelos/src/test/suite/analysisStatus.test.ts` only if notification shape changes
 
 **Interfaces:**
 
@@ -1299,7 +1299,7 @@ Add tests for:
 **Verification:**
 
 ```bash
-cargo test -p phalcom-lsp --test integration analysis_status -- --nocapture
+cargo test -p telos-lsp --test integration analysis_status -- --nocapture
 ```
 
 ---
@@ -1308,16 +1308,16 @@ cargo test -p phalcom-lsp --test integration analysis_status -- --nocapture
 
 **Files:**
 
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/analysis_status.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-lsp/src/perf.rs`
-- create: `phalcom-lsp/src/analysis_log.rs`
-- create: `phalcom-lsp/tests/analysis_logging.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
-- modify: `tools/vsphalcom/src/extension.ts`
-- modify: `tools/vsphalcom/package.json`
-- create: `tools/vsphalcom/src/test/suite/analysisLog.test.ts`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/analysis_status.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-lsp/src/perf.rs`
+- create: `telos-lsp/src/analysis_log.rs`
+- create: `telos-lsp/tests/analysis_logging.rs`
+- modify: `telos-lsp/tests/integration.rs`
+- modify: `tools/vstelos/src/extension.ts`
+- modify: `tools/vstelos/package.json`
+- create: `tools/vstelos/src/test/suite/analysisLog.test.ts`
 
 ## Step 2.1 — Define a structured notification
 
@@ -1350,7 +1350,7 @@ pub struct AnalysisLogEvent {
 Custom notification:
 
 ```text
-phalcom/analysisLog
+telos/analysisLog
 ```
 
 Keep event names stable strings suitable for grep, e.g.:
@@ -1401,7 +1401,7 @@ Every branch that currently uses `continue`/`None` for project load, source load
 Add:
 
 ```json
-"phalcom.analysis.logLevel": {
+"telos.analysis.logLevel": {
   "type": "string",
   "enum": ["off", "summary", "verbose"],
   "default": "summary"
@@ -1410,7 +1410,7 @@ Add:
 
 Pass it in initialization options.
 
-The extension subscribes to `phalcom/analysisLog` and appends deterministic lines to the existing `Phalcom Language Server` output channel.
+The extension subscribes to `telos/analysisLog` and appends deterministic lines to the existing `Telos Language Server` output channel.
 
 Example:
 
@@ -1433,8 +1433,8 @@ Test:
 **Verification:**
 
 ```bash
-cargo test -p phalcom-lsp --test integration analysis_logging -- --nocapture
-cd tools/vsphalcom && npm test
+cargo test -p telos-lsp --test integration analysis_logging -- --nocapture
+cd tools/vstelos && npm test
 ```
 
 ---
@@ -1443,9 +1443,9 @@ cd tools/vsphalcom && npm test
 
 **Files:**
 
-- modify: `phalcom-core/src/modules/compile.rs`
-- modify: `phalcom-core/tests/semantic_analysis.rs`
-- modify: `phalcom-core/tests/integration.rs` if module registration is needed
+- modify: `telos-core/src/modules/compile.rs`
+- modify: `telos-core/tests/semantic_analysis.rs`
+- modify: `telos-core/tests/integration.rs` if module registration is needed
 
 ## Step 3.1 — Keep the existing RED analyzer test
 
@@ -1457,7 +1457,7 @@ analyzer_preserves_semantic_errors_in_snapshot
 
 with source:
 
-```phalcom
+```telos
 const count: String = 1
 ```
 
@@ -1484,7 +1484,7 @@ Add:
 
 ```rust
 impl ProgramSemanticDiagnostics {
-    pub fn from_snapshot(snapshot: &phalcom_semantic::SemanticSnapshot) -> Self
+    pub fn from_snapshot(snapshot: &telos_semantic::SemanticSnapshot) -> Self
 }
 ```
 
@@ -1527,7 +1527,7 @@ Also test:
 **Verification:**
 
 ```bash
-cargo test -p phalcom-core --test integration semantic_analysis -- --nocapture
+cargo test -p telos-core --test integration semantic_analysis -- --nocapture
 ```
 
 ---
@@ -1536,22 +1536,22 @@ cargo test -p phalcom-core --test integration semantic_analysis -- --nocapture
 
 **Files:**
 
-- modify: `phalcom-semantic/src/diagnostic.rs`
-- audit/modify: `phalcom-semantic/src/checker/*.rs`
-- audit/modify after Wave 4 merge: `phalcom-semantic/src/checker/flow/*.rs`
-- modify: `phalcom-semantic/src/workspace.rs`
-- modify: `phalcom-lsp/src/diagnostics.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-core/bin/phalcom/cli.rs`
-- create/modify tests in `phalcom-semantic/tests/identity_diagnostic_foundation.rs`
-- modify: `phalcom-lsp/tests/stage7_static_diagnostics.rs`
-- modify: `phalcom-core/tests/semantic_analysis.rs`
+- modify: `telos-semantic/src/diagnostic.rs`
+- audit/modify: `telos-semantic/src/checker/*.rs`
+- audit/modify after Wave 4 merge: `telos-semantic/src/checker/flow/*.rs`
+- modify: `telos-semantic/src/workspace.rs`
+- modify: `telos-lsp/src/diagnostics.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-core/bin/telos/cli.rs`
+- create/modify tests in `telos-semantic/tests/identity_diagnostic_foundation.rs`
+- modify: `telos-lsp/tests/stage7_static_diagnostics.rs`
+- modify: `telos-core/tests/semantic_analysis.rs`
 
 ## Step 4.1 — Write source-ownership regression test
 
 Given a synthetic/user module containing:
 
-```phalcom
+```telos
 const count: String = 1
 ```
 
@@ -1582,7 +1582,7 @@ Either remove `error(...)` / `warning(...)` entirely or make them test-only/priv
 Run:
 
 ```bash
-rg 'SemanticDiagnostic::(error|warning)\(' phalcom-semantic/src
+rg 'SemanticDiagnostic::(error|warning)\(' telos-semantic/src
 ```
 
 Convert every production call to an explicitly owned module.
@@ -1621,7 +1621,7 @@ Replace semantic use of generic `print_parse` with a semantic renderer that cons
 - primary/secondary labels;
 - notes/helps.
 
-At minimum, same-file labels use `SemanticDiagnostic::render`. Prefer a new multi-source renderer in `phalcom-diagnostics` for cross-file labels.
+At minimum, same-file labels use `SemanticDiagnostic::render`. Prefer a new multi-source renderer in `telos-diagnostics` for cross-file labels.
 
 Update stale CLI help that says check is syntax-only.
 
@@ -1651,8 +1651,8 @@ Use `serde::Serialize` structs rather than manual JSON string concatenation.
 ## Step 4.7 — Regression commands
 
 ```bash
-cargo run -p phalcom-core --bin phalcom -- check --source 'const count: String = 1'
-cargo run -p phalcom-core --bin phalcom -- check --format json --source 'const count: String = 1'
+cargo run -p telos-core --bin telos -- check --source 'const count: String = 1'
+cargo run -p telos-core --bin telos -- check --format json --source 'const count: String = 1'
 ```
 
 Expected text output includes source snippet and both `declared type` / `inferred type` labels.
@@ -1663,9 +1663,9 @@ Expected text output includes source snippet and both `declared type` / `inferre
 
 **Files:**
 
-- modify: `phalcom-lsp/src/inlay_hints.rs`
-- modify: `phalcom-lsp/tests/stage6_inlay_hints.rs`
-- modify: `phalcom-lsp/tests/inlay_hints.rs`
+- modify: `telos-lsp/src/inlay_hints.rs`
+- modify: `telos-lsp/tests/stage6_inlay_hints.rs`
+- modify: `telos-lsp/tests/inlay_hints.rs`
 
 This task is deliberately independent of formal-type presentation. Fix policy correctness first.
 
@@ -1673,7 +1673,7 @@ This task is deliberately independent of formal-type presentation. Fix policy co
 
 Cover:
 
-```phalcom
+```telos
 let x: Int = 1
 const y: String = "x"
 
@@ -1710,13 +1710,13 @@ Preferred long-term fix: add annotation-presence metadata to source surfaces/sco
 
 ## Step 5.3 — Keep `suppressObvious` independent
 
-`phalcom.inlayHints.suppressObvious` applies to unannotated obvious inference only. Explicit annotation suppression is unconditional while type inlays are enabled.
+`telos.inlayHints.suppressObvious` applies to unannotated obvious inference only. Explicit annotation suppression is unconditional while type inlays are enabled.
 
 **Verification:**
 
 ```bash
-cargo test -p phalcom-lsp --test integration stage6_inlay_hints -- --nocapture
-cargo test -p phalcom-lsp --test integration inlay_hints -- --nocapture
+cargo test -p telos-lsp --test integration stage6_inlay_hints -- --nocapture
+cargo test -p telos-lsp --test integration inlay_hints -- --nocapture
 ```
 
 ---
@@ -1725,14 +1725,14 @@ cargo test -p phalcom-lsp --test integration inlay_hints -- --nocapture
 
 **Files:**
 
-- modify: `phalcom-lsp/src/semantic/engine.rs` or its current owning module
-- modify: `phalcom-lsp/src/semantic/core_source.rs`
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/semantic/invalidation.rs`
-- modify: `phalcom-lsp/src/perf.rs`
-- create: `phalcom-lsp/tests/core_startup.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
-- modify: `phalcom-lsp/tests/performance.rs`
+- modify: `telos-lsp/src/semantic/engine.rs` or its current owning module
+- modify: `telos-lsp/src/semantic/core_source.rs`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/semantic/invalidation.rs`
+- modify: `telos-lsp/src/perf.rs`
+- create: `telos-lsp/tests/core_startup.rs`
+- modify: `telos-lsp/tests/integration.rs`
+- modify: `telos-lsp/tests/performance.rs`
 
 ## Step 6.1 — Add analysis policy
 
@@ -1813,13 +1813,13 @@ Do not make the exact developer-machine time a brittle CI assertion.
 
 **Files:**
 
-- modify: `phalcom-semantic/src/checker/analysis.rs`
-- modify: `phalcom-semantic/src/checker/declaration.rs`
-- modify: `phalcom-semantic/src/checker/mod.rs`
-- modify as required by landed API: `phalcom-semantic/src/checker/flow/*`
-- modify: `phalcom-semantic/src/workspace.rs`
-- modify: `phalcom-semantic/src/snapshot.rs`
-- create: `phalcom-semantic/tests/callable_analysis.rs`
+- modify: `telos-semantic/src/checker/analysis.rs`
+- modify: `telos-semantic/src/checker/declaration.rs`
+- modify: `telos-semantic/src/checker/mod.rs`
+- modify as required by landed API: `telos-semantic/src/checker/flow/*`
+- modify: `telos-semantic/src/workspace.rs`
+- modify: `telos-semantic/src/snapshot.rs`
+- create: `telos-semantic/tests/callable_analysis.rs`
 
 ## Step 7.1 — Define the callable analysis boundary
 
@@ -1860,7 +1860,7 @@ Whole-workspace analysis collects analyses for all checked callables in the curr
 
 For a method containing:
 
-```phalcom
+```telos
 let x = 42
 x
 ```
@@ -1877,7 +1877,7 @@ Add branch-refinement test using one Wave 4 predicate and mutation invalidation 
 **Verification:**
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test callable_analysis
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test callable_analysis
 ```
 
 ---
@@ -1888,11 +1888,11 @@ RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test callable_analysis
 
 **Files:**
 
-- create: `phalcom-semantic/src/presentation.rs`
-- modify: `phalcom-semantic/src/lib.rs`
-- modify: `phalcom-semantic/src/snapshot.rs`
-- modify: `phalcom-semantic/src/workspace.rs`
-- create: `phalcom-semantic/tests/presentation.rs`
+- create: `telos-semantic/src/presentation.rs`
+- modify: `telos-semantic/src/lib.rs`
+- modify: `telos-semantic/src/snapshot.rs`
+- modify: `telos-semantic/src/workspace.rs`
+- create: `telos-semantic/tests/presentation.rs`
 
 ## Step 8.1 — Type presenter tests first
 
@@ -1940,7 +1940,7 @@ pub fn presentation_for(&self, module: &ModuleId) -> Option<&ModuleSemanticPrese
 **Verification:**
 
 ```bash
-cargo test -p phalcom-semantic --test presentation
+cargo test -p telos-semantic --test presentation
 ```
 
 ---
@@ -1951,13 +1951,13 @@ cargo test -p phalcom-semantic --test presentation
 
 **Files:**
 
-- modify: `phalcom-lsp/src/inlay_hints.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-lsp/src/hover.rs`
-- modify: `phalcom-lsp/src/request_context.rs`
-- modify: `phalcom-lsp/tests/stage6_inlay_hints.rs`
-- create: `phalcom-lsp/tests/formal_type_presentation.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- modify: `telos-lsp/src/inlay_hints.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-lsp/src/hover.rs`
+- modify: `telos-lsp/src/request_context.rs`
+- modify: `telos-lsp/tests/stage6_inlay_hints.rs`
+- create: `telos-lsp/tests/formal_type_presentation.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 ## Step 9.1 — Formal snapshot revision guard
 
@@ -1992,13 +1992,13 @@ Tooltip:
 ```text
 Advisory runtime-shape inference
 Confidence: Exact/Flow/Heuristic
-Not a formal Phalcom type judgment.
+Not a formal Telos type judgment.
 ```
 
 Formal tooltip:
 
 ```text
-Formal Phalcom type: List<Int>
+Formal Telos type: List<Int>
 Evidence: Proven / ExactSyntax / Declared / TrustedNative
 ```
 
@@ -2024,13 +2024,13 @@ Test:
 
 **Files:**
 
-- create: `phalcom-modules/src/workspace.rs`
-- modify: `phalcom-modules/src/lib.rs`
-- modify: `phalcom-modules/src/resolver.rs`
-- modify: `phalcom-modules/src/source.rs`
-- modify: `phalcom-modules/src/interface.rs` to add deterministic interface fingerprint construction
-- modify: `phalcom-modules/src/linker.rs` only for incremental/public snapshot helpers
-- create: `phalcom-modules/tests/workspace_session.rs`
+- create: `telos-modules/src/workspace.rs`
+- modify: `telos-modules/src/lib.rs`
+- modify: `telos-modules/src/resolver.rs`
+- modify: `telos-modules/src/source.rs`
+- modify: `telos-modules/src/interface.rs` to add deterministic interface fingerprint construction
+- modify: `telos-modules/src/linker.rs` only for incremental/public snapshot helpers
+- create: `telos-modules/tests/workspace_session.rs`
 
 ## Step 10.1 — Project session construction test
 
@@ -2039,9 +2039,9 @@ Scratch project:
 ```text
 app/
   project.toml
-  src/package.ph
-  src/main.ph
-  src/models.ph
+  src/.telos
+  src/main.telos
+  src/models.telos
 ```
 
 Construct one session from `project.toml` and assert:
@@ -2120,8 +2120,8 @@ Add tests for:
 **Verification:**
 
 ```bash
-cargo test -p phalcom-modules --test workspace_session
-cargo test -p phalcom-modules
+cargo test -p telos-modules --test workspace_session
+cargo test -p telos-modules
 ```
 
 ---
@@ -2132,9 +2132,9 @@ cargo test -p phalcom-modules
 
 **Files:**
 
-- modify: `phalcom-modules/src/workspace.rs`
-- optionally create: `phalcom-modules/src/query.rs`
-- create: `phalcom-modules/tests/module_query.rs`
+- modify: `telos-modules/src/workspace.rs`
+- optionally create: `telos-modules/src/query.rs`
+- create: `telos-modules/tests/module_query.rs`
 
 ## Step 11.1 — Import root query
 
@@ -2216,13 +2216,13 @@ Assert `geometry.` candidates are exactly the exposed public children required b
 
 **Files:**
 
-- modify: `phalcom-lsp/src/completion.rs`
-- create: `phalcom-lsp/src/import_completion.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-lsp/src/request_context.rs`
-- modify: `phalcom-lsp/src/semantic/snapshot.rs` or replacement published snapshot
-- create: `phalcom-lsp/tests/module_completion.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- modify: `telos-lsp/src/completion.rs`
+- create: `telos-lsp/src/import_completion.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-lsp/src/request_context.rs`
+- modify: `telos-lsp/src/semantic/snapshot.rs` or replacement published snapshot
+- create: `telos-lsp/tests/module_completion.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 ## Step 12.1 — Context classifier
 
@@ -2254,7 +2254,7 @@ pub enum CompletionContext {
         partial: String,
     },
     ModuleMember {
-        module: phalcom_modules::ModuleId,
+        module: telos_modules::ModuleId,
         partial: String,
     },
 }
@@ -2266,12 +2266,12 @@ Member completion remains the current behavior.
 
 Import completion must work while the line is syntactically incomplete:
 
-```phalcom
+```telos
 import geometry.
 from geometry.point import (
 ```
 
-Implement a bounded lexer-assisted completion-context scanner over the current preamble statement: tokenize from the start of the current dependency declaration through the cursor with `phalcom_ast::Lexer`, preserve dot/identifier/parenthesis/comma tokens even when the declaration is incomplete, and classify the context without requiring a clean full-document parse.
+Implement a bounded lexer-assisted completion-context scanner over the current preamble statement: tokenize from the start of the current dependency declaration through the cursor with `telos_ast::Lexer`, preserve dot/identifier/parenthesis/comma tokens even when the declaration is incomplete, and classify the context without requiring a clean full-document parse.
 
 Do not reinterpret a dot inside an import path as object member access.
 
@@ -2306,7 +2306,7 @@ Keep `.` and add trigger characters that materially improve selective import lis
 
 Cover:
 
-```phalcom
+```telos
 import |
 import geo|
 import geometry.|
@@ -2328,18 +2328,18 @@ Assert private/unexposed paths do not appear.
 
 **Files:**
 
-- modify: `phalcom-lsp/src/semantic/occurrence.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-lsp/src/semantic/snapshot.rs`
-- create: `phalcom-lsp/tests/module_navigation.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- modify: `telos-lsp/src/semantic/occurrence.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-lsp/src/semantic/snapshot.rs`
+- create: `telos-lsp/tests/module_navigation.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 ## Step 13.1 — Add module target
 
 Add an occurrence target that holds canonical module identity through an LSP-safe bridge:
 
 ```rust
-SemanticTarget::Module(phalcom_modules::ModuleId)
+SemanticTarget::Module(telos_modules::ModuleId)
 ```
 
 If the advisory occurrence layer cannot directly use canonical IDs without undesirable type churn, use a stable wrapper that maps losslessly to canonical identity. Do not store only a guessed URI string.
@@ -2360,7 +2360,7 @@ Path segments should resolve to the closest canonical module/package represented
 
 Examples:
 
-```phalcom
+```telos
 import geometry.shapes.circle
        ^^^^^^^^ -> geometry project/package source
                 ^^^^^^ -> shapes package source
@@ -2389,13 +2389,13 @@ Add real JSON-RPC tests for definition into:
 
 **Files:**
 
-- modify: `phalcom-lsp/src/semantic/core_source.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- create: `phalcom-lsp/src/virtual_source.rs`
-- create: `phalcom-lsp/tests/core_navigation.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
-- modify: `tools/vsphalcom/src/extension.ts`
-- modify: `tools/vsphalcom/src/test/suite/lsp.e2e.test.ts`
+- modify: `telos-lsp/src/semantic/core_source.rs`
+- modify: `telos-lsp/src/backend.rs`
+- create: `telos-lsp/src/virtual_source.rs`
+- create: `telos-lsp/tests/core_navigation.rs`
+- modify: `telos-lsp/tests/integration.rs`
+- modify: `tools/vstelos/src/extension.ts`
+- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts`
 
 ## Step 14.1 — Source identity abstraction
 
@@ -2421,19 +2421,19 @@ Do not blindly map every collapsed `CORE_MODULE_URI` range to one package file i
 For bundled source, use deterministic URIs such as:
 
 ```text
-phalcom://universe/core/package.ph
-phalcom://universe/collections/list.ph
-phalcom://std/...
+telos://universe/core/.telos
+telos://universe/collections/list.telos
+telos://std/...
 ```
 
 Use this exact URI mapping from canonical `BuiltinProject + ModulePath + ModuleKind`:
 
 ```text
-root package:      phalcom://universe/package.ph
-module a.b:        phalcom://universe/a/b.ph
-package a.b:       phalcom://universe/a/b/package.ph
-std root package:  phalcom://std/package.ph
-std module a.b:    phalcom://std/a/b.ph
+root package:      telos://universe/.telos
+module a.b:        telos://universe/a/b.telos
+package a.b:       telos://universe/a/b/.telos
+std root package:  telos://std/.telos
+std module a.b:    telos://std/a/b.telos
 ```
 
 Construct these URIs from canonical components; never parse a display string back into module identity.
@@ -2443,20 +2443,20 @@ Construct these URIs from canonical components; never parse a display string bac
 Add:
 
 ```text
-phalcom/sourceText
+telos/sourceText
 ```
 
 Request:
 
 ```json
-{ "uri": "phalcom://universe/..." }
+{ "uri": "telos://universe/..." }
 ```
 
 Response:
 
 ```json
 {
-  "languageId": "phalcom",
+  "languageId": "telos",
   "text": "...",
   "readOnly": true
 }
@@ -2469,7 +2469,7 @@ The server serves source from the builtin provider; no external network/disk dep
 Register:
 
 ```ts
-workspace.registerTextDocumentContentProvider("phalcom", provider)
+workspace.registerTextDocumentContentProvider("telos", provider)
 ```
 
 Provider calls the custom LSP request and returns canonical source text.
@@ -2478,7 +2478,7 @@ Provider calls the custom LSP request and returns canonical source text.
 
 Remove the unconditional `CORE_MODULE_URI => None` behavior from class/member definition routing.
 
-For source-declared native members, navigate to the Phalcom declaration. Native Rust implementation navigation may be added later through `textDocument/implementation`; it is not required to make definition correct.
+For source-declared native members, navigate to the Telos declaration. Native Rust implementation navigation may be added later through `textDocument/implementation`; it is not required to make definition correct.
 
 ## Step 14.7 — Core Phaldoc
 
@@ -2502,15 +2502,15 @@ Test:
 
 **Files:**
 
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/semantic/snapshot.rs`
-- modify: `phalcom-lsp/src/semantic/engine.rs`
-- modify: `phalcom-lsp/src/semantic/module_graph.rs`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/semantic/snapshot.rs`
+- modify: `telos-lsp/src/semantic/engine.rs`
+- modify: `telos-lsp/src/semantic/module_graph.rs`
 - remove after migration: LSP-specific `StaticWorkspaceIdentity`
 - remove after migration: LSP-specific `StaticSourceProvider`
 - remove after migration: `run_static_workspace_analysis`
 - remove after migration: `refresh_static_workspace_analysis`
-- create: `phalcom-lsp/tests/module_workspace_bridge.rs`
+- create: `telos-lsp/tests/module_workspace_bridge.rs`
 
 ## Step 15.1 — Worker owns one `ModuleWorkspaceSession`
 
@@ -2567,22 +2567,22 @@ Assert:
 
 ---
 
-# Task 16 — Turn `phalcom-semantic::SemanticDb` into the active formal query database
+# Task 16 — Turn `telos-semantic::SemanticDb` into the active formal query database
 
 **Depends on:** Tasks 7, 10; Wave 4 merged.
 
 **Files:**
 
-- modify: `phalcom-semantic/src/db/mod.rs`
-- modify: `phalcom-semantic/src/db/key.rs`
-- modify: `phalcom-semantic/src/db/state.rs`
-- modify: `phalcom-semantic/src/db/dependency.rs`
-- modify: `phalcom-semantic/src/db/metrics.rs`
-- modify: `phalcom-semantic/src/db/scheduler.rs`
-- modify: `phalcom-semantic/src/invalidation.rs`
-- create: `phalcom-semantic/src/session.rs`
-- modify: `phalcom-semantic/src/lib.rs`
-- create: `phalcom-semantic/tests/semantic_db_incremental.rs`
+- modify: `telos-semantic/src/db/mod.rs`
+- modify: `telos-semantic/src/db/key.rs`
+- modify: `telos-semantic/src/db/state.rs`
+- modify: `telos-semantic/src/db/dependency.rs`
+- modify: `telos-semantic/src/db/metrics.rs`
+- modify: `telos-semantic/src/db/scheduler.rs`
+- modify: `telos-semantic/src/invalidation.rs`
+- create: `telos-semantic/src/session.rs`
+- modify: `telos-semantic/src/lib.rs`
+- create: `telos-semantic/tests/semantic_db_incremental.rs`
 
 ## Step 16.1 — Replace byte-erased query values
 
@@ -2682,12 +2682,12 @@ Test structural work, not only output:
 
 **Files:**
 
-- modify: `phalcom-semantic/src/types/store.rs`
-- modify: `phalcom-semantic/src/types/type_lambda.rs`
+- modify: `telos-semantic/src/types/store.rs`
+- modify: `telos-semantic/src/types/type_lambda.rs`
 - modify: row/type-parameter arenas as required
-- modify: `phalcom-semantic/src/db/mod.rs`
-- modify: `phalcom-semantic/src/snapshot.rs`
-- create: `phalcom-semantic/tests/type_store_revisions.rs`
+- modify: `telos-semantic/src/db/mod.rs`
+- modify: `telos-semantic/src/snapshot.rs`
+- create: `telos-semantic/tests/type_store_revisions.rs`
 
 ## Step 17.1 — Stable identity test
 
@@ -2730,14 +2730,14 @@ Independent compiler sessions may use different TypeStoreIds; only a single work
 
 **Files:**
 
-- modify: `phalcom-semantic/src/workspace.rs`
-- modify: `phalcom-semantic/src/session.rs`
-- modify: `phalcom-semantic/src/declarations.rs`
-- modify: `phalcom-semantic/src/dispatch.rs`
-- modify: `phalcom-semantic/src/signature.rs`
-- modify: `phalcom-semantic/src/resolver.rs`
-- modify: `phalcom-semantic/src/snapshot.rs`
-- create: `phalcom-semantic/tests/incremental_workspace.rs`
+- modify: `telos-semantic/src/workspace.rs`
+- modify: `telos-semantic/src/session.rs`
+- modify: `telos-semantic/src/declarations.rs`
+- modify: `telos-semantic/src/dispatch.rs`
+- modify: `telos-semantic/src/signature.rs`
+- modify: `telos-semantic/src/resolver.rs`
+- modify: `telos-semantic/src/snapshot.rs`
+- create: `telos-semantic/tests/incremental_workspace.rs`
 
 ## Step 18.1 — Refactor whole-workspace phases into reusable queries/products
 
@@ -2828,12 +2828,12 @@ Add counter/Arc identity tests for:
 
 **Files:**
 
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/semantic/snapshot.rs`
-- modify: `phalcom-lsp/src/backend.rs`
-- modify: `phalcom-lsp/src/perf.rs`
-- create: `phalcom-lsp/tests/formal_incremental.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/semantic/snapshot.rs`
+- modify: `telos-lsp/src/backend.rs`
+- modify: `telos-lsp/src/perf.rs`
+- create: `telos-lsp/tests/formal_incremental.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 ## Step 19.1 — Worker owns one formal session
 
@@ -2934,12 +2934,12 @@ A body-only literal edit in a private method should not reconstruct the project 
 
 **Files:**
 
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/workspace_scan.rs`
-- modify: `phalcom-lsp/src/analysis_status.rs`
-- modify: `phalcom-lsp/src/perf.rs`
-- create: `phalcom-lsp/tests/project_startup.rs`
-- modify: `phalcom-lsp/tests/performance.rs`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/workspace_scan.rs`
+- modify: `telos-lsp/src/analysis_status.rs`
+- modify: `telos-lsp/src/perf.rs`
+- create: `telos-lsp/tests/project_startup.rs`
+- modify: `telos-lsp/tests/performance.rs`
 
 ## Step 20.1 — Fast project manifest path
 
@@ -2958,7 +2958,7 @@ This avoids repeated upward project discovery per file.
 
 If no manifest exists, continue using progressive recursive discovery.
 
-Multi-root folders may contain a mixture of Phalcom Projects and loose modules.
+Multi-root folders may contain a mixture of Telos Projects and loose modules.
 
 ## Step 20.3 — Readiness stages
 
@@ -3000,12 +3000,12 @@ For a project-root workspace, assert:
 
 **Files:**
 
-- modify: `phalcom-semantic/src/diagnostic.rs` if additional codes are required
-- modify: `phalcom-modules/src/workspace.rs`
-- modify: `phalcom-lsp/src/analysis_service.rs`
-- modify: `phalcom-lsp/src/diagnostics.rs`
-- create: `phalcom-lsp/tests/module_diagnostics.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- modify: `telos-semantic/src/diagnostic.rs` if additional codes are required
+- modify: `telos-modules/src/workspace.rs`
+- modify: `telos-lsp/src/analysis_service.rs`
+- modify: `telos-lsp/src/diagnostics.rs`
+- create: `telos-lsp/tests/module_diagnostics.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 Existing stable codes already include:
 
@@ -3023,7 +3023,7 @@ Use them instead of silently dropping failures.
 
 For:
 
-```phalcom
+```telos
 import completely_nonexistent.foo
 ```
 
@@ -3053,12 +3053,12 @@ When the user creates/fixes the missing module/export, the diagnostic clears thr
 
 **Files:**
 
-- modify: `tools/vsphalcom/src/analysisStatus.ts`
-- modify: `tools/vsphalcom/src/extension.ts`
-- modify: `tools/vsphalcom/package.json`
-- modify: `tools/vsphalcom/src/test/suite/analysisStatus.test.ts`
-- modify: `tools/vsphalcom/src/test/suite/lsp.e2e.test.ts`
-- create: `tools/vsphalcom/src/test/suite/analysisLog.test.ts`
+- modify: `tools/vstelos/src/analysisStatus.ts`
+- modify: `tools/vstelos/src/extension.ts`
+- modify: `tools/vstelos/package.json`
+- modify: `tools/vstelos/src/test/suite/analysisStatus.test.ts`
+- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts`
+- create: `tools/vstelos/src/test/suite/analysisLog.test.ts`
 
 ## Step 22.1 — Status UX
 
@@ -3085,18 +3085,18 @@ The “Show Language Server Output” command remains the user entry point.
 
 ## Step 22.3 — Virtual builtin documents
 
-Register the `phalcom` content provider and route virtual source requests through the active language client.
+Register the `telos` content provider and route virtual source requests through the active language client.
 
-Read-only source should still receive Phalcom syntax highlighting because the returned URI/language document is Phalcom content.
+Read-only source should still receive Telos syntax highlighting because the returned URI/language document is Telos content.
 
 ## Step 22.4 — Configuration restart semantics
 
 Settings that require semantic-session rebuild:
 
 ```text
-phalcom.lsp.sysrootPath
-phalcom.analysis.mode
-phalcom.analysis.exclude
+telos.lsp.sysrootPath
+telos.analysis.mode
+telos.analysis.exclude
 ```
 
 should trigger a workspace analysis reconfiguration through `didChangeConfiguration`; they should not necessarily restart the whole language-server process.
@@ -3121,9 +3121,9 @@ Extension-host test:
 
 **Files:**
 
-- create: `phalcom-core/tests/compiler_lsp_parity.rs` or integrate under existing test harness
-- create: `phalcom-lsp/tests/compiler_parity.rs`
-- modify: `phalcom-lsp/tests/integration.rs`
+- create: `telos-core/tests/compiler_lsp_parity.rs` or integrate under existing test harness
+- create: `telos-lsp/tests/compiler_parity.rs`
+- modify: `telos-lsp/tests/integration.rs`
 
 Use shared fixture projects and assert that compiler and LSP agree on:
 
@@ -3148,11 +3148,11 @@ Add the hard invariant test:
 
 **Files:**
 
-- modify: `phalcom-lsp/src/perf.rs`
-- modify: `phalcom-lsp/tests/performance.rs`
-- create: `phalcom-semantic/tests/performance_structure.rs`
-- create: `phalcom-modules/tests/performance_structure.rs`
-- modify: `tools/vsphalcom/src/test/suite/lsp.e2e.test.ts` to cover responsiveness-visible behavior
+- modify: `telos-lsp/src/perf.rs`
+- modify: `telos-lsp/tests/performance.rs`
+- create: `telos-semantic/tests/performance_structure.rs`
+- create: `telos-modules/tests/performance_structure.rs`
+- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts` to cover responsiveness-visible behavior
 
 ## 24.1 Structural CI gates
 
@@ -3201,11 +3201,11 @@ Twenty edits within coalescing window:
 Run in `--release` on a documented reference development machine:
 
 ```bash
-cargo test -p phalcom-lsp --test integration \
+cargo test -p telos-lsp --test integration \
   performance::perf_local_and_workspace_convergence \
   --release -- --ignored --nocapture
 
-cargo test -p phalcom-lsp --test integration \
+cargo test -p telos-lsp --test integration \
   performance::perf_hover_during_progressive_scan \
   --release -- --ignored --nocapture
 ```
@@ -3382,17 +3382,17 @@ This prohibition applies specifically to the current `static_snapshot: Option<_>
 Syntax diagnostics:
 
 ```text
-source = phalcom
+source = telos
 ```
 
 Formal semantic diagnostics:
 
 ```text
-source = phalcom-typecheck
+source = telos-typecheck
 code = stable DiagnosticCode string
 ```
 
-Module/project semantic diagnostics may use the same formal source or a dedicated `phalcom-modules` source only if stable UX warrants it. Prefer one language diagnostic pipeline with stable codes.
+Module/project semantic diagnostics may use the same formal source or a dedicated `telos-modules` source only if stable UX warrants it. Prefer one language diagnostic pipeline with stable codes.
 
 Related information uses each label's real module URI.
 
@@ -3431,7 +3431,7 @@ universe
 
 After:
 
-```phalcom
+```telos
 import geometry.
 ```
 
@@ -3441,7 +3441,7 @@ only externally exposed children are offered for cross-project paths.
 
 After:
 
-```phalcom
+```telos
 import .
 import ..
 ```
@@ -3452,7 +3452,7 @@ candidates are computed from the current module/package path using canonical rel
 
 After:
 
-```phalcom
+```telos
 from geometry.point import (
 ```
 
@@ -3462,7 +3462,7 @@ suggest from the target `LinkedModuleInterface::exports`, including public re-ex
 
 Given:
 
-```phalcom
+```telos
 import geometry.point as point
 
 point.
@@ -3480,11 +3480,11 @@ Imported/re-exported values navigate to the declaration origin represented by li
 
 # 14. Formal/advisory editor contract
 
-Phalcom intentionally has useful runtime-shape inference in addition to the formal type system. Preserve that capability without confusing the user.
+Telos intentionally has useful runtime-shape inference in addition to the formal type system. Preserve that capability without confusing the user.
 
 Example:
 
-```phalcom
+```telos
 let x = somethingDynamic()
 ```
 
@@ -3637,34 +3637,34 @@ Do not delete old compatibility paths until replacement parity tests are green.
 ## 17.1 Semantic
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test spec04_5_flow_graph
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test spec04_5_flow_graph
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 ```
 
 ## 17.2 Modules
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 ```
 
 ## 17.3 Core/compiler
 
 ```bash
-cargo test -p phalcom-core --test integration -- --nocapture
-cargo test -p phalcom-core
+cargo test -p telos-core --test integration -- --nocapture
+cargo test -p telos-core
 ```
 
 ## 17.4 LSP
 
 ```bash
-RUST_MIN_STACK=8388608 cargo test -p phalcom-lsp --test integration -- --test-threads=2
-cargo test -p phalcom-lsp
+RUST_MIN_STACK=8388608 cargo test -p telos-lsp --test integration -- --test-threads=2
+cargo test -p telos-lsp
 ```
 
 ## 17.5 Extension
 
 ```bash
-cd tools/vsphalcom
+cd tools/vstelos
 npm test
 npm run package
 ```
@@ -3672,10 +3672,10 @@ npm run package
 ## 17.6 Manual compiler diagnostics
 
 ```bash
-cargo run -p phalcom-core --bin phalcom -- check \
+cargo run -p telos-core --bin telos -- check \
   --source 'const count: String = 1'
 
-cargo run -p phalcom-core --bin phalcom -- check \
+cargo run -p telos-core --bin telos -- check \
   --format json \
   --source 'const count: String = 1'
 ```
@@ -3683,11 +3683,11 @@ cargo run -p phalcom-core --bin phalcom -- check \
 ## 17.7 Performance
 
 ```bash
-cargo test -p phalcom-lsp --test integration \
+cargo test -p telos-lsp --test integration \
   performance::perf_local_and_workspace_convergence \
   --release -- --ignored --nocapture
 
-cargo test -p phalcom-lsp --test integration \
+cargo test -p telos-lsp --test integration \
   performance::perf_hover_during_progressive_scan \
   --release -- --ignored --nocapture
 ```
@@ -3695,7 +3695,7 @@ cargo test -p phalcom-lsp --test integration \
 Manual server tracing:
 
 ```bash
-PHALCOM_LSP_PERF=1 phalcom-lsp
+TELOS_LSP_PERF=1 telos-lsp
 ```
 
 ## 17.8 Repository architecture graph
@@ -3714,7 +3714,7 @@ This implementation program is complete only when all of the following are true.
 
 - `ProgramAnalyzer` returns invalid-but-analyzed snapshots.
 - `ProgramCompiler` rejects semantic errors before code generation.
-- `phalcom check` displays rich source-aware formal diagnostics.
+- `telos check` displays rich source-aware formal diagnostics.
 - JSON diagnostics are structured and contain ranges/labels.
 - compiler and LSP use canonical module semantics.
 
@@ -3819,7 +3819,7 @@ Mitigation: project source roots are the semantic source set for that Project. A
 
 # 21. Architectural outcome
 
-After completion, Phalcom should have the following end-to-end behavior.
+After completion, Telos should have the following end-to-end behavior.
 
 A user opens VS Code at:
 
@@ -3827,9 +3827,9 @@ A user opens VS Code at:
 my-app/
   project.toml
   src/
-    package.ph
-    main.ph
-    models.ph
+    .telos
+    main.telos
+    models.telos
 ```
 
 The server:
@@ -3839,15 +3839,15 @@ The server:
 3. loads core declaration/native surfaces without deep-solving thousands of core bodies;
 4. starts bounded source-root scanning;
 5. parses the open document immediately and publishes syntax diagnostics;
-6. links its import closure through canonical `phalcom-modules` semantics;
-7. incrementally updates formal `phalcom-semantic::SemanticDb` products;
+6. links its import closure through canonical `telos-modules` semantics;
+7. incrementally updates formal `telos-semantic::SemanticDb` products;
 8. publishes a coherent immutable workspace snapshot;
 9. returns Ready;
 10. serves hover/completion/definition/inlays from memory-only pinned snapshots.
 
 When the user types:
 
-```phalcom
+```telos
 import geometry.
 ```
 
@@ -3855,7 +3855,7 @@ completion comes from canonical package exposure and can never suggest `private_
 
 When the user writes:
 
-```phalcom
+```telos
 const count: String = 1
 ```
 
@@ -3863,7 +3863,7 @@ both CLI and VS Code report the same stable formal diagnostic code and source ra
 
 When the user writes:
 
-```phalcom
+```telos
 let count = 1
 ```
 
@@ -3881,6 +3881,6 @@ while an advisory-only runtime shape, when formal knowledge is unavailable, appe
 
 When the user invokes Go to Definition on `Int` or a source-declared builtin method, the editor opens the real physical core source if available, otherwise a read-only virtual canonical builtin source document.
 
-When the user changes one method body, Phalcom does not rebuild the universe, project graph, linker, type store and every module. It invalidates the changed callable/formal query, follows recorded semantic dependents only when the resulting product changes, atomically publishes the new revision, updates diagnostics/inlays that actually changed, and returns to Ready.
+When the user changes one method body, Telos does not rebuild the universe, project graph, linker, type store and every module. It invalidates the changed callable/formal query, follows recorded semantic dependents only when the resulting product changes, atomically publishes the new revision, updates diagnostics/inlays that actually changed, and returns to Ready.
 
-That is the required compiler/LSP/IDE integration boundary for Phalcom's type-system implementation to be considered complete and scalable.
+That is the required compiler/LSP/IDE integration boundary for Telos's type-system implementation to be considered complete and scalable.

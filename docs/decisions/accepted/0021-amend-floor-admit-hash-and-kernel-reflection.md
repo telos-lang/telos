@@ -18,27 +18,27 @@
 
 [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) fixed a permanent
 VM-blessed primitive floor at 73 bindings: everything at or below it is native
-Rust forever; everything above it is `.ph`. A method may move *up* (native →
-`.ph`) freely, but moving *down* (adding a new native binding) requires "a new
+Rust forever; everything above it is `.telos`. A method may move *up* (native →
+`.telos`) freely, but moving *down* (adding a new native binding) requires "a new
 superseding ADR that amends this list" — a deliberate one-way door, not an
 ordinary commit.
 
 The `docs/spec/current/core/` U-CORE-0 requirements pass (floor census, catalog delta,
 gating decisions) independently identified **four** capabilities that fail
 ADR-0019 §1's derivability test — each reads representation or identity below
-the `.ph` boundary that no existing floor primitive exposes:
+the `.telos` boundary that no existing floor primitive exposes:
 
 1. **`hash`** (U-CORE-1) — `Map`/`Set`'s key precondition; needs the heap
    handle, an `f64`'s bit pattern, a `String`'s bytes, or a `Symbol`'s interned
-   id, none of which `.ph` can read.
+   id, none of which `.telos` can read.
 2. **`Method` reflection** (U-CORE-3) — `Object#methodFor(_)`, `Method#bind(_)`,
    `Method#invokeOn(_,_)`, `Method#selector`, `Method#holder`; needs the
    resolved `MethodObject` handle and the closure/dispatch machinery.
 3. **`Number#toString`** (U-CORE-4) — the value-content stringify path; today
    `toString` is the inherited `Object` default (class name), and the native
-   digit-formatting logic lives below `.ph`.
+   digit-formatting logic lives below `.telos`.
 4. **`Error#message`/`raise`** (U-CORE-6) — `raise` initiates a stack unwind
-   (produces a `PhError` unwind payload no `.ph` construct can yield);
+   (produces a `PhError` unwind payload no `.telos` construct can yield);
    `message` is a native accessor mirroring `Message`'s existing accessor
    family.
 

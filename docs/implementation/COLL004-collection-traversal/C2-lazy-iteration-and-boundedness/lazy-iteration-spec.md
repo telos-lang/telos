@@ -2,7 +2,7 @@
 
 Status: implementation-spec bundle. This continues Specs A–D and implements the ratified boundary between eager concrete collection operations and explicit lazy iterator pipelines, together with conservative static boundedness analysis for eager exhaustors.
 
-The repository baseline re-checked while producing this plan is `aureat/phalcom-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths below are architectural anchors, not frozen line numbers.
+The repository baseline re-checked while producing this plan is `aureat/telos-lang` main at commit `5c73279157891ca8e2fc045db5e7dff683c0be5b`. Every implementation session MUST re-inspect actual HEAD before editing. Paths below are architectural anchors, not frozen line numbers.
 
 ## Dependencies
 
@@ -46,7 +46,7 @@ It does not invent the deferred cases.
 
 Introduce the explicit lazy receiver:
 
-```phalcom
+```telos
 source.iter
 ```
 
@@ -76,7 +76,7 @@ takeWhile(predicate)
 
 The pipeline is a reusable traversal descriptor, not a one-shot consumed cursor object. Construction does not execute mapping/filtering callbacks. Materialization and inherited terminal operations consume the pipeline.
 
-Recommended concrete stage classes are ordinary `.ph` classes and add zero native bindings.
+Recommended concrete stage classes are ordinary `.telos` classes and add zero native bindings.
 
 Expected primitive-floor delta: **0**.
 
@@ -86,7 +86,7 @@ Artifact: `E.1-explicit-iterator-pipeline.md`.
 
 Make C.2 Range values participate in the existing cursor protocol for the semantics already pinned:
 
-```phalcom
+```telos
 0..10
 0..=10
 0..
@@ -139,7 +139,7 @@ Reject an eager exhaustor only when its source is **provably Unbounded**. Unknow
 
 E.3 must expose the analysis as a reusable compiler service so F can reject:
 
-```phalcom
+```telos
 foo(*(0..))
 ```
 
@@ -191,13 +191,13 @@ After E.3:
 
 Range is still a bounds value, not the iterator object model itself.
 
-```phalcom
+```telos
 const r = 0..10
 ```
 
 creates a Range.
 
-```phalcom
+```telos
 const p = r.iter
 ```
 
@@ -205,7 +205,7 @@ creates an explicit lazy pipeline wrapper.
 
 Range can participate directly in ordinary iteration (`for`) and D's generic eager operations because it implements `iterate`/`iteratorValue`. The `.iter` boundary is what selects the lazy transformation overrides:
 
-```phalcom
+```telos
 r.map { ... }          // eager D transformation
 r.iter.map { ... }     // lazy E transformation
 ```

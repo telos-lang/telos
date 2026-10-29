@@ -38,7 +38,7 @@ primitive. None of these is a feature increment.
 
 ## Decision
 
-### 1. Phalcom exposes no shared-memory threads
+### 1. Telos exposes no shared-memory threads
 
 There is no `Thread` class, no `Mutex`, no `Atomic`, and no `spawn` that shares objects. In-process
 concurrency is **cooperative fibers on a single VM thread** (ADR-0030), and that is the whole
@@ -71,7 +71,7 @@ the VM* — reused verbatim. It is the same rule, and it earns its keep twice.
   queue crosses threads, and it carries plain data.
 - `VM::ready_queue` stays a plain `VecDeque<ObjRef>` and is only ever touched on the VM thread.
 - **The cost, named plainly:** no in-process CPU parallelism, ever, without isolates. A
-  CPU-bound Phalcom program uses one core. Lua and JavaScript both accepted this trade; Python
+  CPU-bound Telos program uses one core. Lua and JavaScript both accepted this trade; Python
   accepted the opposite and has spent over a decade undoing it (PEP 703).
 - `native_reentry_depth` (ADR-0030 §4) remains a single-threaded reentrancy guard and needs no
   atomic treatment.

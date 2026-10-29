@@ -1,7 +1,7 @@
 # Primitive contracts
 
 > Sources: native primitive metadata
-> Raw: [native metadata source snapshot](../raw/native-meta/2026-09-07-phalcom-native-meta.md)
+> Raw: [native metadata source snapshot](../raw/native-meta/2026-09-07-telos-native-meta.md)
 > Updated: 2026-09-08
 
 A primitive contract binds a stable key to dispatch side, visibility, stability, anchor policy, parameter/return/callable types, raises, effects, return flow, termination, lifecycle, ABI, intrinsic identity, trust, documentation, and conceptual text.

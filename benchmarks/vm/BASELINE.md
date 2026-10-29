@@ -8,19 +8,19 @@ measured, in-repo number, and gives every later tier (`U-HOTPATH`,
 
 **Reproduce everything in this file:** `benchmarks/vm/run.sh` (whole-process
 Skynet + micro-program execution gate + criterion) or
-`cargo bench -p phalcom-core --bench vm_bench` (criterion only).
+`cargo bench -p telos-core --bench vm_bench` (criterion only).
 
 All numbers below: macOS (Darwin, this repo's dev machine), release build
 (`cargo build -r`), **single run, not statistically rigorous** — the same
 caveat `benchmarks/wren-suite/README.md` already carries for its numbers.
-Wall-clock varied ~13.7–15.6 s for Phalcom Skynet across repeated runs on
+Wall-clock varied ~13.7–15.6 s for Telos Skynet across repeated runs on
 this machine (background load, page-fault/GC-adjacent noise); the criterion
 numbers below carry real confidence intervals (100 samples) and are the
 more trustworthy figures for regression-tripwire purposes.
 
-## 1. Skynet: Phalcom vs Wren vs CPython (whole-process)
+## 1. Skynet: Telos vs Wren vs CPython (whole-process)
 
-Skynet ([`benchmarks/concurrency/skynet.ph`](../concurrency/skynet.ph),
+Skynet ([`benchmarks/concurrency/skynet.telos`](../concurrency/skynet.telos),
 ported from [`skynet.wren`](../concurrency/skynet.wren)) spawns 1,111,111
 fibers in a depth-6, 10-way fan-out tree; `System.print`s the fixed checksum
 `499999500000`. Measured with `/usr/bin/time -l` (whole-process wall-clock +
@@ -29,7 +29,7 @@ measurement", not steady-state throughput).
 
 | Runtime | Wall-clock (real) | Peak RSS | Provenance |
 |---|---|---|---|
-| Phalcom (release) | **13.7–15.6 s** | **4.65–6.09 GB** | measured, this run, `target/release/phalcom` |
+| Telos (release) | **13.7–15.6 s** | **4.65–6.09 GB** | measured, this run, `target/release/telos` |
 | Wren (release, real fibers) | **0.68–0.79 s** | **~667 MB** | measured, this run, `~/dev/repos/wren/bin/wren_test` (local checkout build) |
 | CPython | not measured | not measured | Skynet's fiber-fan-out has no committed CPython port in this repo (would need a generator/coroutine translation); out of this unit's write-set (`benchmarks/vm/` + `benches/` only). See [DEC-BENCH-B](#dec-bench-b) — no number is invented. |
 
@@ -48,19 +48,19 @@ number (DEC-BENCH-B).
 
 ## 2. Criterion micro-benches (send / arith / fiber)
 
-`phalcom-core/benches/vm_bench.rs`, `cargo bench -p phalcom-core --bench
+`telos-core/benches/vm_bench.rs`, `cargo bench -p telos-core --bench
 vm_bench`. Each iteration runs one whole program
 (`Interpreter::new()` + `interpret_source`) to completion — bootstrap
-(`VM::new`'s `core.ph` recompile, Tier 5's target) is *not* isolated out,
+(`VM::new`'s `core.telos` recompile, Tier 5's target) is *not* isolated out,
 but is a small fraction of each program's total loop-bound time (confirmed:
-`bare_send.ph`/`arith_send.ph` each run 200,000 iterations; `fiber_spawn.ph`
+`bare_send.telos`/`arith_send.telos` each run 200,000 iterations; `fiber_spawn.telos`
 runs 20,000).
 
 | Benchmark | Program | Sends | Mean time | Per-send |
 |---|---|---|---|---|
-| `bare_send` | [`bare_send.ph`](bare_send.ph) — static, argument-free user-method send | 200,000 | **65.7 ms** | ~329 ns |
-| `arith_send` | [`arith_send.ph`](arith_send.ph) — primitive `1 + 2` send | 200,000 | **72.1 ms** | ~361 ns |
-| `fiber_spawn` | [`fiber_spawn.ph`](fiber_spawn.ph) — `Fiber.new{}` + `.call()` + `Fiber.yield` | 20,000 | **24.2 ms** | ~1.21 µs |
+| `bare_send` | [`bare_send.telos`](bare_send.telos) — static, argument-free user-method send | 200,000 | **65.7 ms** | ~329 ns |
+| `arith_send` | [`arith_send.telos`](arith_send.telos) — primitive `1 + 2` send | 200,000 | **72.1 ms** | ~361 ns |
+| `fiber_spawn` | [`fiber_spawn.telos`](fiber_spawn.telos) — `Fiber.new{}` + `.call()` + `Fiber.yield` | 20,000 | **24.2 ms** | ~1.21 µs |
 
 (Criterion CI: `bare_send` [64.6, 67.1] ms; `arith_send` [68.2, 77.7] ms;
 `fiber_spawn` [23.0, 25.9] ms, 100 samples each.)
@@ -79,7 +79,7 @@ rather than by these two programs alone.
 
 Captured with macOS's built-in sampling profiler (`sample <pid> <secs>`,
 1 ms interval) on two workloads: a 20,000,000-iteration extension of
-`arith_send.ph` (long enough for a stable 3 s sample) and Skynet itself
+`arith_send.telos` (long enough for a stable 3 s sample) and Skynet itself
 (sampled mid-run). Leaf-frame ("top of stack") tick counts, which
 approximate CPU-time share per mechanism.
 
@@ -126,7 +126,7 @@ probe) → unbounded heap**. This profile:
   phantom. `mach_absolute_time` alone is 18.3% of samples on the arithmetic
   loop; the malloc+free family is 20–28% on both workloads; the dispatch
   hash probe is a consistent 8–14%; the heap-arena insert is measurable and
-  directly explains Skynet's peak RSS gap (Phalcom 4.65 GB vs Wren's
+  directly explains Skynet's peak RSS gap (Telos 4.65 GB vs Wren's
   0.667 GB — the unbounded heap **is** the RSS story, even though its raw
   CPU-tick share is small: it's a memory-footprint cost, not primarily a
   cycle cost, which is exactly why a throughput-only harness would have
@@ -158,8 +158,8 @@ probe) → unbounded heap**. This profile:
 
 ## 5. Write-set / floor confirmation
 
-- No `phalcom-core/src/*.rs` runtime file touched. Confirmed: `git diff --stat`
-  against this unit's changes touches only `phalcom-core/Cargo.toml` (dev-dependency +
-  `[[bench]]` stanza), `phalcom-core/benches/vm_bench.rs` (new), and
+- No `telos-core/src/*.rs` runtime file touched. Confirmed: `git diff --stat`
+  against this unit's changes touches only `telos-core/Cargo.toml` (dev-dependency +
+  `[[bench]]` stanza), `telos-core/benches/vm_bench.rs` (new), and
   `benchmarks/vm/*` (new).
-- No golden `.ph` corpus change. Floor: **+0**.
+- No golden `.telos` corpus change. Floor: **+0**.

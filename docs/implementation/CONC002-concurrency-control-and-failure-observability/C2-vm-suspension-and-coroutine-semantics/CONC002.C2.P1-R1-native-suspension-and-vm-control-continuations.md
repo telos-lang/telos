@@ -208,7 +208,7 @@ Both running and parked root traversal must trace every retained Value/callable/
 
 Close open upvalues before truncating each actually abandoned stack segment. Do not close ancestor slots before cleanup that captures them runs.
 
-Capture callback caller authority at admission; do not reconstruct privilege from a later ambient native frame. Traces show logical Phalcom frames/control sites and Fiber boundaries, not stale primitive/native markers.
+Capture callback caller authority at admission; do not reconstruct privilege from a later ambient native frame. Traces show logical Telos frames/control sites and Fiber boundaries, not stale primitive/native markers.
 
 ## C7 readiness handoff — exact C2/C3 boundary
 
@@ -321,9 +321,9 @@ At minimum cover:
 Discover exact names first:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib -- --list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core -- --list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus -- --list
 ```
 
 Focused owners include `vm::control::tests`, native-control execution/depth/Family/reflection tests, new `concurrency_native_{protection,child,fallbacks,negative}` lanes, existing blocks/errors/control-flow/booleans/absence/option/concurrency lanes, GC and traceback/native-contract targets.
@@ -331,10 +331,10 @@ Focused owners include `vm::control::tests`, native-control execution/depth/Fami
 Final gate:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 cargo fmt --all -- --check
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets
@@ -347,10 +347,10 @@ If `fiber-pool`/`vm-trace` remain available, run one targeted control/trace comp
 ## Deletion/negative searches at C8
 
 ```sh
-rg -n 'block_call\(' phalcom-core/src
-rg -n 'send_dynamic\(|invoke_method_object\(|run_until\(' phalcom-core/src
-rg -n 'frames\.len\(\) > before|frames_before_cleanup|failed = resumer' phalcom-core/src/vm phalcom-core/src/primitive
-rg -n 'CannotYieldAcrossNativeFrame|native_reentry_depth|floor_depth' phalcom-core/src/primitive/fiber.rs phalcom-core/src/vm
+rg -n 'block_call\(' telos-core/src
+rg -n 'send_dynamic\(|invoke_method_object\(|run_until\(' telos-core/src
+rg -n 'frames\.len\(\) > before|frames_before_cleanup|failed = resumer' telos-core/src/vm telos-core/src/primitive
+rg -n 'CannotYieldAcrossNativeFrame|native_reentry_depth|floor_depth' telos-core/src/primitive/fiber.rs telos-core/src/vm
 ```
 
 Expected outcome: no migrated control path retains host recursion/outcome inference/eager ancestor cascade; residual host boundaries still have their safety guards and are listed explicitly.

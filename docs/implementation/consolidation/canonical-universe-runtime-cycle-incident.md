@@ -5,7 +5,7 @@ Status: canonical bootstrap blocker closed; MODL001.C2.P4 remains IN_PROGRESS / 
 ## Scope and required invariant
 
 Consolidation of integration `52838aa5`, main `a09de379` (already inherited), and
-collections `60e6a3db`. Worktree: `/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom`;
+collections `60e6a3db`. Worktree: `/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos`;
 branch: `feat/consolidation-universe`. PERF and concurrent enum repairs are excluded.
 
 MODL001.C2.P4 requires immutable finalized reads, every generated runtime owner
@@ -29,7 +29,7 @@ late insertion and relaxed cycle validation are prohibited.
 Reproducer (pinned toolchain; clear local flags):
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
 ```
 
 Completed result: 0 passed, 1 failed, 989 filtered, 140.05 seconds.
@@ -69,11 +69,11 @@ See `docs/workflow/shared-consultation-escalation-protocol.md`.
 
 Inspect only:
 
-- `phalcom-core/src/modules/canonical_universe.rs`: canonical staged candidate.
-- `phalcom-core/src/modules/compile.rs`: shared runtime metadata owner collector.
-- `phalcom-semantic/src/phase_evidence.rs`: generated requirement producers.
-- `phalcom-modules/src/linker.rs`: strict executable finalization.
-- `phalcom-core/src/vm/bootstrap.rs`: native-floor and source bootstrap boundary.
+- `telos-core/src/modules/canonical_universe.rs`: canonical staged candidate.
+- `telos-core/src/modules/compile.rs`: shared runtime metadata owner collector.
+- `telos-semantic/src/phase_evidence.rs`: generated requirement producers.
+- `telos-modules/src/linker.rs`: strict executable finalization.
+- `telos-core/src/vm/bootstrap.rs`: native-floor and source bootstrap boundary.
 - MODL001.C2 checkpoint/ruling and this integration record.
 
 The staged canonical candidate is saved for review; it is not accepted runtime
@@ -92,8 +92,8 @@ membership or a reserved slot. Finalized read slots remain allocated even if
 an availability proof removes their initialization edge.
 
 The continuation starts at `d203e71a` in this isolated worktree. Focused
-baselines passed: `phalcom-modules --test linker` (18/18) and
-`phalcom-semantic --test semantic integration::phase_evidence` (12/12). The
+baselines passed: `telos-modules --test linker` (18/18) and
+`telos-semantic --test semantic integration::phase_evidence` (12/12). The
 previous exact canonical bootstrap failure is the same-revision baseline
 recorded above; it has not been rerun. First implementation task is deterministic
 edge provenance/SCC reporting, with no classification change. Source migration
@@ -126,11 +126,11 @@ correction.
 
 Focused evidence:
 
-- `phalcom-modules --test linker`: 24/24; exact generated cycle path retains
+- `telos-modules --test linker`: 24/24; exact generated cycle path retains
   requirement provenance.
-- `phalcom-modules --test graph`: 5/5; sorted SCCs and deterministic cycle
+- `telos-modules --test graph`: 5/5; sorted SCCs and deterministic cycle
   path.
-- `phalcom-semantic --test semantic integration::phase_evidence`: 12/12.
+- `telos-semantic --test semantic integration::phase_evidence`: 12/12.
 - Native-floor inventory against a fresh native VM: 1/1, including canonical
   values/identities and negative checks for reserved source-only bindings.
 - Exact canonical bootstrap discriminator: 1/1 in 188.46s, including source

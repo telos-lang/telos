@@ -34,7 +34,7 @@ split exists for the same reason.
 
 ## Rulings
 
-1. **`Path` is a distinct immutable value class backed by octets, authored in `.ph` over
+1. **`Path` is a distinct immutable value class backed by octets, authored in `.telos` over
    `Bytes`.** Not a `String` (above); not a bare `Bytes` either — `Bytes` is mutable,
    identity-hashed, and has no path operations. `Path` wraps a `Bytes` it **owns
    exclusively**: construction copies in, `bytes` copies out, no reference the caller holds
@@ -45,7 +45,7 @@ split exists for the same reason.
    same argument `StringObject` uses for its cached hash. Immutable + value-hashed ⇒ a
    valid `Map`/`Set` key (collection-protocol law 4's immutable branch) — paths as keys is
    the common case and must work.
-3. **Path operations are lexical, `.ph`, and never touch the filesystem.** `join`,
+3. **Path operations are lexical, `.telos`, and never touch the filesystem.** `join`,
    `parent`, `fileName`, `extension`, `isAbsolute`, `components` are byte manipulation over
    the `Bytes` protocol; none can block, so none returns a `Future` (PDR-0004 §1's
    dividing line). Anything that must consult the real filesystem — resolving `..`,
@@ -54,7 +54,7 @@ split exists for the same reason.
 4. **Display is lossy, and honest about it: one new `Bytes` floor primitive,
    `utf8Lossy_`.** `Path#toString` must be total (`Object#toString` contract), but a path
    may not be UTF-8. Strict `utf8_` returns `None`; a *lossy* decode (invalid sequences →
-   U+FFFD, Rust's `from_utf8_lossy`) cannot be written in `.ph` — no primitive builds a
+   U+FFFD, Rust's `from_utf8_lossy`) cannot be written in `.telos` — no primitive builds a
    `String` from arbitrary octets — and is a no-user-code bulk operation, so it admits
    under PDR-0011 ruling 3's posture. Carried by **this** record (+1, on class `Bytes`)
    rather than by amending PDR-0011, so the two Proposed records stay independently

@@ -221,7 +221,7 @@ P4 owns the remaining certification state.
 P3 T0 re-grounding captured the live post-P2 baseline at
 `1fc1e8449e6dd77fc533455bcb056fe9b00290b9`. The semantic crate checks
 cleanly, while the first core/workspace check exposed the expected F01
-owner-boundary defect in `phalcom-core/src/modules/semantic_lowering.rs`:
+owner-boundary defect in `telos-core/src/modules/semantic_lowering.rs`:
 inherent projection matched only declaration- and variant-owned callables.
 T1 now quarantines `CallableOwnerId::Conformance` from that projection,
 removes the owner `Deref<Target = DeclarationId>` coercion, and migrates the
@@ -258,7 +258,7 @@ A collapsed `Applicable | NotApplicable | Blocked` model is insufficient for wit
 Planning baseline:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 20ad3f31b39b0fe1b1fdf028df4ac9579fcfd9ad
 commit: docs: pin lang005 checkpoint revision
@@ -357,7 +357,7 @@ A unique P1 candidate is **not** proof of conformance.
 
 The source forms:
 
-```phalcom
+```telos
 impl Target {
   ...
 }
@@ -393,7 +393,7 @@ runtime class method tables as semantic authority
 
 For:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
@@ -513,7 +513,7 @@ then run exact/generic head matching inside the bounded bucket.
 
 A generic source conformance:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 ```
 
@@ -545,7 +545,7 @@ target-owner precedence
 
 Therefore:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 impl Tagged for Value<Int> {}
 ```
@@ -564,7 +564,7 @@ Coherence must compare the full relationship domain, not only target domains.
 
 Example:
 
-```phalcom
+```telos
 impl<T> Converter<T> for Value<T> {}
 impl Converter<Int> for Value<String> {}
 ```
@@ -629,7 +629,7 @@ Data components retain `DataComponentId`; no synthetic getter `CallableId` is re
 
 A witness body written inside:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String { ... }
 }
@@ -716,7 +716,7 @@ C3 defaults are checked once against abstract `Self`.
 
 Example:
 
-```phalcom
+```telos
 trait Comparable<Rhs> {
   compare(_ other: Rhs) -> Ordering
 
@@ -869,7 +869,7 @@ surface separation
 
 The `Value<String>` / `Value<Int>` case is a primary regression:
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -942,7 +942,7 @@ The canonical LANG005 support `Iterable` uses associated types and therefore bec
 
 For C4, use a generic-parameter equivalent:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item
@@ -982,7 +982,7 @@ conformance
 
 A second fixture should use mutable receiver state:
 
-```phalcom
+```telos
 trait Iterator<Item> {
   next -> Option<Item>
 
@@ -1153,17 +1153,17 @@ The predecessor takeover map is now grounded in live symbols:
 
 ```text
 C3 trait declaration/surface authority:
-    phalcom-semantic/src/capabilities.rs
-    phalcom-semantic/src/checker/context.rs
-    phalcom-semantic/src/traits.rs
+    telos-semantic/src/capabilities.rs
+    telos-semantic/src/checker/context.rs
+    telos-semantic/src/traits.rs
 C2 inherent-impl applicability authority:
-    phalcom-semantic/src/impls.rs
+    telos-semantic/src/impls.rs
     InherentImplDomain
     check_impl_domain_applicability
     ImplApplicabilityResult
 C3 source/incremental products:
-    phalcom-semantic/src/source_index.rs
-    phalcom-semantic/src/incremental.rs
+    telos-semantic/src/source_index.rs
+    telos-semantic/src/incremental.rs
 ```
 
 The C2-F03 entry prerequisite is closed at the result boundary. Applicability
@@ -1178,11 +1178,11 @@ disproof.
 Focused evidence for the entry lock:
 
 ```text
-cargo test -p phalcom-ast --test integration impl_syntax
+cargo test -p telos-ast --test integration impl_syntax
     12 passed, 0 failed
-cargo test -p phalcom-semantic --test semantic impls
+cargo test -p telos-semantic --test semantic impls
     50 passed, 0 failed
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
     passed
 cargo fmt --all
     passed
@@ -1446,7 +1446,7 @@ Known baseline blockers are: the existing Universe
 call-entry failure; the existing incremental A7 cold/incremental presentation
 parity divergence; the existing two Universe Bool declaration-shell failures
 in `capabilities::traits`; the existing Iterable/outgoing-pack generic
-call-entry failures; pre-existing formatting drift in `phalcom-semantic/src/db/query.rs`
+call-entry failures; pre-existing formatting drift in `telos-semantic/src/db/query.rs`
 and `tests/semantic/associated/lookup.rs`; and pre-existing AST
 `large_enum_variant` Clippy violations. These remain outside the focused C4
 implementation boundary.

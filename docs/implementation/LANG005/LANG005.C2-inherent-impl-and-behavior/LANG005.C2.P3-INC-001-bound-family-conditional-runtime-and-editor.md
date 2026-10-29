@@ -6,7 +6,7 @@
 - Checkpoint: LANG005.C2
 - Plan: LANG005.C2.P3 constrained/specialized inherent-impl applicability
 - Task/Gate: T6 bound callable references, class-side execution, source tooling, and incrementality
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `986568da`
 - Current revision: `986568da` (working tree only; no commit)
@@ -95,19 +95,19 @@ EditorSemanticQuery::resolve_receiver_at
 
 Important owning files:
 
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/associated.rs`
-- `phalcom-semantic/src/dispatch.rs`
-- `phalcom-semantic/src/types/denotation.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/associated.rs`
-- `phalcom-core/src/chunk.rs`
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/vm/send.rs`
-- `phalcom-core/src/heap/object.rs`
-- `phalcom-core/src/heap/trace.rs`
-- `phalcom-semantic/src/editor.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/associated.rs`
+- `telos-semantic/src/dispatch.rs`
+- `telos-semantic/src/types/denotation.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/associated.rs`
+- `telos-core/src/chunk.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/heap/object.rs`
+- `telos-core/src/heap/trace.rs`
+- `telos-semantic/src/editor.rs`
 
 ## 8. Scoped implementation diff
 

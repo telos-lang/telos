@@ -31,14 +31,14 @@ Do **not** branch the whole unit. Split it:
 
 **Phase A — land the core-side surface on `main`, before or between the class units.**
 Stages 0–2 ([§01](01-wiring.md), [§02](02-session-and-cells.md), [§03](03-immutability.md))
-are the only parts touching `phalcom-core`. They are small, they are independently
+are the only parts touching `telos-core`. They are small, they are independently
 useful, and none of them conflicts with the class units *semantically* — the overlap is
 textual (same files, different regions) except for `dispatch.rs`, where U-REPL's need is
 a **visibility change only** and touches no line CLASSNS re-keys or CLASSCLOSE deletes.
 
 **Phase B — branch the rest.** Stages 3–6 ([§04](04-continuation.md),
 [§05](05-oracle-and-selectors.md), [§06](06-surface.md), [§07](07-commands.md)) touch
-`phalcom-repl/**` and nothing else. No class unit touches `phalcom-repl`. The branch is
+`telos-repl/**` and nothing else. No class unit touches `telos-repl`. The branch is
 then conflict-free by construction, not by careful merging.
 
 This inverts plan.md's stage order, which put the surface last. The reason is purely
@@ -57,8 +57,8 @@ working directory. Switching that directory's branch redirects other sessions' c
 onto your branch. This has bitten this repo before.
 
 ```sh
-git worktree add ../phalcom-urepl -b u-repl
-cd ../phalcom-urepl
+git worktree add ../telos-urepl -b u-repl
+cd ../telos-urepl
 git reset --hard main        # MANDATORY — see below
 ```
 
@@ -79,7 +79,7 @@ git fetch . main:main 2>/dev/null || true
 git rebase main
 ```
 
-For Phase B this is nearly always a no-op — `phalcom-repl/**` is untouched by the class
+For Phase B this is nearly always a no-op — `telos-repl/**` is untouched by the class
 work. If a Phase B rebase produces a conflict, something has gone wrong with the
 phase split; stop and re-read the write-set table above rather than resolving it.
 

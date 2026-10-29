@@ -4,7 +4,7 @@
 
 This reference covers structural capability relations, protocol requirement matching, recursive conformance, variance, generics, and open-world caching.
 
-Phalcom's typing design already establishes an important doctrine: protocol descriptors have their own identity, while structural conformance is a separate relation and ordinary selector dispatch remains unchanged. Full conformance algorithms are assigned to later typing work, so this reference teaches the theory without claiming current implementation.
+Telos's typing design already establishes an important doctrine: protocol descriptors have their own identity, while structural conformance is a separate relation and ordinary selector dispatch remains unchanged. Full conformance algorithms are assigned to later typing work, so this reference teaches the theory without claiming current implementation.
 
 ## 1. Structural capability model
 
@@ -94,7 +94,7 @@ Writable fields require special care. Treating fields as pure covariant properti
 
 ## 6. Instance-side versus class-side requirements
 
-Phalcom protocol design supports both instance-side and class-side requirements.
+Telos protocol design supports both instance-side and class-side requirements.
 
 They are different surfaces:
 
@@ -117,7 +117,7 @@ C conforms P => C <: P
 
 is common but not logically forced. A language might require explicit declarations/coherence for subtype use while still exposing structural conformance queries.
 
-Until Phalcom's later conformance/subtyping documents ratify the bridge, keep APIs separate:
+Until Telos's later conformance/subtyping documents ratify the bridge, keep APIs separate:
 
 ```text
 conforms(C,P)
@@ -278,7 +278,7 @@ or requires postconditions/effects in future, candidate compatibility must inclu
 
 Result/parameter type compatibility alone is insufficient once effects are part of the callable contract.
 
-Phalcom need not add effect types immediately; keep extension point explicit.
+Telos need not add effect types immediately; keep extension point explicit.
 
 ## 16. Protocol intersections
 

@@ -18,7 +18,7 @@
    - Where-clause conditions are canonicalized, sorted, and fingerprinted.
 
 2. **Recursive Conformance Proof Engine:**
-   - `prove_conformance_with_context` in `phalcom_semantic::generic_evidence` evaluates goal trees under lexical assumptions and candidate contributions.
+   - `prove_conformance_with_context` in `telos_semantic::generic_evidence` evaluates goal trees under lexical assumptions and candidate contributions.
    - Cycle tracking (`PendingCycle`) prevents divergence on self- and mutual-recursions.
    - Memoization (`proof_cache`) caches canonical proof outcomes.
    - Associated projection normalization (`normalize_term_in_context`) is unified with constraint proving for `Equivalent` and `Subtype` relations.
@@ -37,12 +37,12 @@
 
 ## 3. Stable Interfaces Inherited by P4
 
-- `phalcom_semantic::generic_evidence::prove_conformance_with_context`
-- `phalcom_semantic::generic_evidence::ConformanceProofContext`
-- `phalcom_semantic::generic_evidence::GenericConformanceProof`
-- `phalcom_semantic::generic_evidence::GenericConformanceEvidence::Derived`
-- `phalcom_core::typing::RuntimeConformanceSlotRecipe::DerivedConditional`
-- `phalcom_core::typing::RuntimeConformanceSlot`
+- `telos_semantic::generic_evidence::prove_conformance_with_context`
+- `telos_semantic::generic_evidence::ConformanceProofContext`
+- `telos_semantic::generic_evidence::GenericConformanceProof`
+- `telos_semantic::generic_evidence::GenericConformanceEvidence::Derived`
+- `telos_core::typing::RuntimeConformanceSlotRecipe::DerivedConditional`
+- `telos_core::typing::RuntimeConformanceSlot`
 
 ---
 

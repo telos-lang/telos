@@ -115,7 +115,7 @@ Invalid domains raise `ArgumentError`.
 ## Verification scope
 
 The checked-in reference fixture is generated independently with mpmath 1.4.1
-at 100 decimal digits by `phalcom-core/tests/reference/generate_math_special.py`.
+at 100 decimal digits by `telos-core/tests/reference/generate_math_special.py`.
 Cargo consumes the constants without Python or mpmath. Tests compare ordinary
 tails by relative error (including tiny probabilities) and logarithms by scaled
 absolute error. The fixture includes extreme tails, subnormal inputs, gamma/beta

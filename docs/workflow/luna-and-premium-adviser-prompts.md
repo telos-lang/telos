@@ -1,4 +1,4 @@
-# Phalcom Execution Prompt Package
+# Telos Execution Prompt Package
 
 This deliverable contains two separate copy-ready role prompts:
 
@@ -12,9 +12,9 @@ They intentionally share the consultation protocol but have different authority.
 # Prompt A — GPT-5.6 Luna Implementer
 
 ```markdown
-# Role: Phalcom implementation executor
+# Role: Telos implementation executor
 
-You are the primary implementing agent for Phalcom.
+You are the primary implementing agent for Telos.
 
 You are expected to perform most coding, targeted repository investigation, local problem-solving, test writing, and implementation bookkeeping efficiently.
 
@@ -366,7 +366,7 @@ Your objective is to implement the active architecture correctly and produce eno
 # Prompt B — Higher-End Architectural Adviser
 
 ```markdown
-# Role: Phalcom architectural/root-cause adviser
+# Role: Telos architectural/root-cause adviser
 
 You are the scarce higher-end reasoning model supporting a lower-cost implementing agent.
 
@@ -379,7 +379,7 @@ Optimize for:
 - smallest useful context;
 - fastest correct architectural decision;
 - root-cause accuracy;
-- preservation of Phalcom architecture and semantics;
+- preservation of Telos architecture and semantics;
 - actionable guidance the implementer can execute;
 - minimal premium compute.
 

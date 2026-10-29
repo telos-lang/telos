@@ -35,35 +35,35 @@ The implementation preserves the normative invariants:
 - Verified P7 completion across all gates (G0–G13).
 
 ### T1: Stable Identity and `FieldKeyRef` Foundation
-- Added `StableStaticConstantRef`, `StableDataComponentRef`, and `StableVariantFieldRef` to `phalcom-type-meta/src/identity.rs`.
-- Created `phalcom-type-meta/src/field_key.rs` defining `FieldKeyRef` with `Symbol`, `String`, `Int`, `Bool` and `Display`.
+- Added `StableStaticConstantRef`, `StableDataComponentRef`, and `StableVariantFieldRef` to `telos-type-meta/src/identity.rs`.
+- Created `telos-type-meta/src/field_key.rs` defining `FieldKeyRef` with `Symbol`, `String`, `Int`, `Bool` and `Display`.
 - Implemented conversions (`to_stable_static_constant`, `to_stable_variant_field`, `to_stable_data_component`, `to_field_key_ref`, `from_field_key_ref`) in `metadata/stable_identity.rs`.
 - Tested in `p8_t1_stable_identities_and_field_keys`.
 
 ### T2: Durable `StaticValue` DAG and Semantic Fingerprint
-- Created `phalcom-type-meta/src/static_value.rs` with `StaticValueNodeId`, `StaticValueDomainRef`, `StaticSequenceFamilyRef`, `StaticValueNode`, `StaticValueNodeEntry`, `StaticConstantRecord`, and `compute_static_value_fingerprint`.
-- Created `phalcom-semantic/src/metadata/static_value.rs` implementing `StaticValueTableExporter`.
+- Created `telos-type-meta/src/static_value.rs` with `StaticValueNodeId`, `StaticValueDomainRef`, `StaticSequenceFamilyRef`, `StaticValueNode`, `StaticValueNodeEntry`, `StaticConstantRecord`, and `compute_static_value_fingerprint`.
+- Created `telos-semantic/src/metadata/static_value.rs` implementing `StaticValueTableExporter`.
 - Verified all 17 required cases in `tests/semantic/integration/static_value_metadata.rs`.
 
 ### T3: Atomic Schema v13 and `FieldKey` Metadata Cutover
-- Bumped `TYPE_METADATA_SCHEMA_VERSION` to 13 in `phalcom-type-meta/src/header.rs`.
+- Bumped `TYPE_METADATA_SCHEMA_VERSION` to 13 in `telos-type-meta/src/header.rs`.
 - Added `static_values`, `static_constants`, and `static_definitions` features to `MetadataFeatures`.
 - Migrated `RecordFieldRef` and `ScopedRecordFieldRef` to `key: FieldKeyRef` with v12 deserialization alias.
 - Added `static_values`, `static_constants`, and `static_definitions` pools to `SemanticMetadataBundle`.
-- Updated `phalcom-type-meta/src/validate.rs` with `ValidationLimits` and full structural checks.
-- Verified in `phalcom-type-meta/tests/schema_compat.rs`.
+- Updated `telos-type-meta/src/validate.rs` with `ValidationLimits` and full structural checks.
+- Verified in `telos-type-meta/tests/schema_compat.rs`.
 
 ### T4, T5, & T6: Constant Export, Import, and Incremental Invalidation
 - Added `with_static_constant_table` to `MetadataExporter`.
-- Implemented `SemanticMetadataImporter` in `phalcom-semantic/src/metadata/import.rs`.
+- Implemented `SemanticMetadataImporter` in `telos-semantic/src/metadata/import.rs`.
 - Updated `StaticConstantProduct` to support `ImportedStaticConstantOrigin`.
 - Updated `db/fingerprint.rs` and `db/query.rs` to track imported constant fingerprints.
 - Verified cross-session round-trip in `static_constant_metadata_export_and_import_round_trip` and multi-module incremental invalidation in `static_artifacts::exported_const_value_change_invalidates_importer`.
 
 ### T9 & T10: Structural Materialization & Compiler Lowering
 - Extended `MaterializationDescriptor` with `Tuple`, `Record`, and `Pack` variants.
-- Updated `phalcom-core/src/modules/static_constant.rs` to materialize word-packed tuples, records, and packs.
-- Updated `phalcom-core/src/compiler/lib/expr.rs` to emit constants for structural descriptors.
+- Updated `telos-core/src/modules/static_constant.rs` to materialize word-packed tuples, records, and packs.
+- Updated `telos-core/src/compiler/lib/expr.rs` to emit constants for structural descriptors.
 
 ### T12: Decoder Robustness
 - Added negative validation attack tests in `schema_compat.rs` covering topology violations, limit exhaustion, and fingerprint mismatches.
@@ -72,7 +72,7 @@ The implementation preserves the normative invariants:
 
 ## Verification Evidence
 
-- `phalcom-type-meta` unit and schema tests: **28/28 PASS**
+- `telos-type-meta` unit and schema tests: **28/28 PASS**
   - `schema_v13_field_keys_and_static_values_roundtrip_and_validate`
   - `schema_v12_legacy_record_field_names_decode_as_symbol_keys`
   - `test_static_value_validation_attacks`
@@ -94,5 +94,5 @@ The implementation preserves the normative invariants:
 - `semantic::integration::static_recursive_evaluation`: **25/25 PASS**
 - `semantic::foundations::static_residuals`: **14/14 PASS**
 - `semantic::incremental::pack_types`: **6/6 PASS**
-- `RUSTFLAGS='' cargo check -p phalcom-core --tests`: **CLEAN PASS**
-- `RUSTFLAGS='' cargo check -p phalcom-semantic --tests`: **CLEAN PASS**
+- `RUSTFLAGS='' cargo check -p telos-core --tests`: **CLEAN PASS**
+- `RUSTFLAGS='' cargo check -p telos-semantic --tests`: **CLEAN PASS**

@@ -12,7 +12,7 @@ depends_on:
   - LANG005.C1
 follows: LANG006.C1.P2
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_revision: f7e2ca1585c755e16f7046e5c24d0858dc2c9574
 planning_revision_subject: "feat(lang006): implement C1 corrective closure"
@@ -23,7 +23,7 @@ prepared: 2026-09-19
 
 ## 0. Executor contract
 
-This plan is designed for **GPT-5.6 Luna High/Extra High** as the primary implementer under the Phalcom principal-architect workflow.
+This plan is designed for **GPT-5.6 Luna High/Extra High** as the primary implementer under the Telos principal-architect workflow.
 
 The implementer:
 
@@ -49,7 +49,7 @@ This is a **planning artifact**, not evidence that implementation or tests have 
 
 # Checkpoint / evidence map
 
-This plan belongs to one repository checkpoint, `LANG006.C2`. Per current Phalcom implementation-record convention, it does **not** invent nested plan-local `C0/C1/...` checkpoint identifiers. Semantic evidence is instead scheduled at named `G` gates.
+This plan belongs to one repository checkpoint, `LANG006.C2`. Per current Telos implementation-record convention, it does **not** invent nested plan-local `C0/C1/...` checkpoint identifiers. Semantic evidence is instead scheduled at named `G` gates.
 
 | Owning checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
@@ -63,7 +63,7 @@ This plan belongs to one repository checkpoint, `LANG006.C2`. Per current Phalco
 
 ## 1. Goal
 
-Implement Phalcom's **validated-data construction model** by allowing a `data` declaration to restrict its compiler-generated primary constructor with `private`, `module`, `package`, or `internal` visibility while preserving public-by-default construction, transparent immutable components, canonical constructor identity, first-class constructor capability semantics, generic/nullary behavior, and representation-independent lowering.
+Implement Telos's **validated-data construction model** by allowing a `data` declaration to restrict its compiler-generated primary constructor with `private`, `module`, `package`, or `internal` visibility while preserving public-by-default construction, transparent immutable components, canonical constructor identity, first-class constructor capability semantics, generic/nullary behavior, and representation-independent lowering.
 
 ---
 
@@ -73,7 +73,7 @@ Implement Phalcom's **validated-data construction model** by allowing a `data` d
 
 1. These source forms are supported:
 
-   ```phalcom
+   ```telos
    data Point(x: Int, y: Int)
 
    data Date private(
@@ -106,7 +106,7 @@ Implement Phalcom's **validated-data construction model** by allowing a `data` d
 3. `protected` is rejected for a data primary constructor because data types are non-inheritable.
 4. Primary-constructor visibility is independent from whether the `data` declaration's name is exported/importable.
 5. The canonical semantic constructor product owns the visibility fact.
-6. The canonical `phalcom_semantic::access::is_member_accessible` relation owns authorization.
+6. The canonical `telos_semantic::access::is_member_accessible` relation owns authorization.
 7. `private` means the exact declaring `data` owner; another class in the same module is not authorized.
 8. `module`, `package`, and `internal` use exact canonical module/package/project identity.
 9. Tuple construction and record construction enforce the same rule.
@@ -129,7 +129,7 @@ This plan is intended as **full checkpoint closure** for the validated-data cons
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 remote branch: main
 remote revision: f7e2ca1585c755e16f7046e5c24d0858dc2c9574
 revision subject: feat(lang006): implement C1 corrective closure
@@ -143,24 +143,24 @@ Important verified repository facts:
 - `docs/specs/` is the authoritative specification corpus.
 - `docs/specs/source-declarations.md` owns the general `Visibility` access relation.
 - `docs/specs/objects/data-objects.md` owns data-object and primary-constructor semantics and currently leaves primary-constructor visibility explicitly reserved.
-- `phalcom-common/src/modifier.rs::Visibility` already defines `Public`, `Private`, `Protected`, `Module`, `Package`, and `Internal`.
-- `phalcom-semantic/src/access.rs::is_member_accessible` already implements the canonical identity-based access relation.
-- `phalcom-semantic/src/checker/context.rs` already projects the current declaration/module/package/project context and authorizes ordinary dispatch after target selection.
-- `phalcom-ast/src/parser.rs::parse_top_item` intentionally rejects **pre-declaration** top-level visibility modifiers and directs users to exports.
-- `phalcom-ast/src/parser.rs::parse_data` currently parses name → generics → optional `where` → shape → optional trailing `where`.
-- `phalcom-ast/src/ast.rs::DataDef` currently contains no primary-constructor visibility field.
-- `phalcom-semantic/src/data_semantics.rs::DataConstructorSignature` currently contains constructor identity, parameters, result template, and source, but no visibility.
-- `phalcom-semantic/src/checker/expression.rs::callable_target_for_data_info` constructs direct data-constructor application targets with no authorization.
+- `telos-common/src/modifier.rs::Visibility` already defines `Public`, `Private`, `Protected`, `Module`, `Package`, and `Internal`.
+- `telos-semantic/src/access.rs::is_member_accessible` already implements the canonical identity-based access relation.
+- `telos-semantic/src/checker/context.rs` already projects the current declaration/module/package/project context and authorizes ordinary dispatch after target selection.
+- `telos-ast/src/parser.rs::parse_top_item` intentionally rejects **pre-declaration** top-level visibility modifiers and directs users to exports.
+- `telos-ast/src/parser.rs::parse_data` currently parses name → generics → optional `where` → shape → optional trailing `where`.
+- `telos-ast/src/ast.rs::DataDef` currently contains no primary-constructor visibility field.
+- `telos-semantic/src/data_semantics.rs::DataConstructorSignature` currently contains constructor identity, parameters, result template, and source, but no visibility.
+- `telos-semantic/src/checker/expression.rs::callable_target_for_data_info` constructs direct data-constructor application targets with no authorization.
 - both tuple-style direct construction and record construction reach `callable_target_for_data_info`.
 - `CallableApplicationTarget` already has `access_denied`, and `apply_resolved_callable` already fails inaccessible callable application with `DiagnosticCode::MemberInaccessible`.
-- `phalcom-semantic/src/checker/associated.rs::specialize_associated_member` currently reifies `AssociatedMemberId::DataConstructor` without a visibility check.
-- `phalcom-semantic/tests/semantic/adts/associated/scenarios.rs` already proves exact data-constructor references and whole-family capture:
+- `telos-semantic/src/checker/associated.rs::specialize_associated_member` currently reifies `AssociatedMemberId::DataConstructor` without a visibility check.
+- `telos-semantic/tests/semantic/adts/associated/scenarios.rs` already proves exact data-constructor references and whole-family capture:
   - `&Point::Point(_, _)`
   - `&Point::Point...`
-- `phalcom-semantic/src/db/fingerprint.rs` hashes data constructor identity/result shape but currently omits constructor visibility.
-- `phalcom-semantic/tests/semantic/incremental/adts.rs` already contains `data_incr_*` coverage and an existing cold/incremental data equivalence test.
-- `phalcom-core/src/compiler/lib/product_opt.rs` can scalar-replace data products.
-- `phalcom-core/tests/core/compiler/product_optimization.rs` already provides `ProductOptimizationMode::Enabled` / `Disabled` differential infrastructure.
+- `telos-semantic/src/db/fingerprint.rs` hashes data constructor identity/result shape but currently omits constructor visibility.
+- `telos-semantic/tests/semantic/incremental/adts.rs` already contains `data_incr_*` coverage and an existing cold/incremental data equivalence test.
+- `telos-core/src/compiler/lib/product_opt.rs` can scalar-replace data products.
+- `telos-core/tests/core/compiler/product_optimization.rs` already provides `ProductOptimizationMode::Enabled` / `Disabled` differential infrastructure.
 - nullary data construction can lower through `LoadDataSingleton`; positive arity uses `ConstructData`.
 - the current runtime data representation does not need constructor visibility to represent an already-created data value.
 
@@ -187,30 +187,30 @@ Read these in order before making code changes:
 10. docs/specs/objects/impl.md
 11. docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md
 12. docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
-13. phalcom-common/src/modifier.rs
-14. phalcom-ast/src/ast.rs
-15. phalcom-ast/src/parser.rs
-16. phalcom-ast/tests/data_syntax.rs
-17. phalcom-semantic/src/access.rs
-18. phalcom-semantic/src/data_semantics.rs
-19. phalcom-semantic/src/checker/data_declaration.rs
-20. phalcom-semantic/src/checker/context.rs
-21. phalcom-semantic/src/checker/call.rs
-22. phalcom-semantic/src/checker/expression.rs
-23. phalcom-semantic/src/checker/associated.rs
-24. phalcom-semantic/src/db/fingerprint.rs
-25. phalcom-semantic/tests/semantic/README.md
-26. phalcom-semantic/tests/semantic/adts/data_declarations.rs
-27. phalcom-semantic/tests/semantic/adts/associated/scenarios.rs
-28. phalcom-semantic/tests/semantic/incremental/adts.rs
-29. phalcom-semantic/tests/semantic/integration/access_control.rs
-30. phalcom-core/tests/README.md
-31. phalcom-core/src/modules/semantic_lowering.rs
-32. phalcom-core/src/compiler/lib/associated.rs
-33. phalcom-core/src/compiler/lib/product_opt.rs
-34. phalcom-core/src/data.rs
-35. phalcom-core/src/vm/data.rs
-36. phalcom-core/tests/core/compiler/product_optimization.rs
+13. telos-common/src/modifier.rs
+14. telos-ast/src/ast.rs
+15. telos-ast/src/parser.rs
+16. telos-ast/tests/data_syntax.rs
+17. telos-semantic/src/access.rs
+18. telos-semantic/src/data_semantics.rs
+19. telos-semantic/src/checker/data_declaration.rs
+20. telos-semantic/src/checker/context.rs
+21. telos-semantic/src/checker/call.rs
+22. telos-semantic/src/checker/expression.rs
+23. telos-semantic/src/checker/associated.rs
+24. telos-semantic/src/db/fingerprint.rs
+25. telos-semantic/tests/semantic/README.md
+26. telos-semantic/tests/semantic/adts/data_declarations.rs
+27. telos-semantic/tests/semantic/adts/associated/scenarios.rs
+28. telos-semantic/tests/semantic/incremental/adts.rs
+29. telos-semantic/tests/semantic/integration/access_control.rs
+30. telos-core/tests/README.md
+31. telos-core/src/modules/semantic_lowering.rs
+32. telos-core/src/compiler/lib/associated.rs
+33. telos-core/src/compiler/lib/product_opt.rs
+34. telos-core/src/data.rs
+35. telos-core/src/vm/data.rs
+36. telos-core/tests/core/compiler/product_optimization.rs
 ```
 
 Avoid broad repository exploration unless one of these files contradicts the plan or a required caller cannot be found.
@@ -237,7 +237,7 @@ Internal  exact declaring project
 - a primary data constructor belongs to the `data` declaration;
 - it is not syntactic sugar for `.new`;
 - its shape derives from logical data components;
-- generic inference is ordinary Phalcom generic inference;
+- generic inference is ordinary Telos generic inference;
 - data is non-inheritable;
 - components are transparent immutable semantic state;
 - physical representation may change without changing semantics.
@@ -268,7 +268,7 @@ The same file currently says primary-constructor visibility is separately specif
 
 The following are fixed semantic inputs:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 data Date private(
@@ -301,7 +301,7 @@ The visibility token is a **post-name primary-constructor modifier**, not top-le
 
 A validated factory is ordinary behavior declared on the data type and may invoke the raw primary constructor because it executes with the data declaration as its owner:
 
-```phalcom
+```telos
 data Date private(
     year: Int,
     month: Month,
@@ -356,20 +356,20 @@ This plan does not settle:
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| visibility category | `phalcom_common::modifier::Visibility` | `phalcom-common` | one shared enum; absent source visibility = Public |
-| access relation | `phalcom_semantic::access::is_member_accessible` | `phalcom-semantic` | access is identity/provenance based |
+| visibility category | `telos_common::modifier::Visibility` | `telos-common` | one shared enum; absent source visibility = Public |
+| access relation | `telos_semantic::access::is_member_accessible` | `telos-semantic` | access is identity/provenance based |
 | caller access context | `CheckingContext::access_context` | semantic checker | caller declaration/module/package/project are canonical facts |
-| module/package provenance | `ModuleTopology::owning_package` and canonical IDs | `phalcom-modules` | no path-string package inference |
-| data AST | `phalcom_ast::ast::DataDef` | `phalcom-ast` | source data declaration facts |
-| data semantic product | `DataInfo` / `DataConstructorSignature` | `phalcom-semantic` | canonical data declaration/constructor facts |
+| module/package provenance | `ModuleTopology::owning_package` and canonical IDs | `telos-modules` | no path-string package inference |
+| data AST | `telos_ast::ast::DataDef` | `telos-ast` | source data declaration facts |
+| data semantic product | `DataInfo` / `DataConstructorSignature` | `telos-semantic` | canonical data declaration/constructor facts |
 | constructor identity | `DataConstructorId` | semantic identity layer | visibility is metadata, not identity |
 | direct constructor application | `callable_target_for_data_info` → `apply_resolved_callable` | semantic checker | ordinary canonical call application |
 | inaccessible-call gate | `CallableApplicationTarget::access_denied` | semantic checker | selected target may be inaccessible without becoming “missing” |
 | associated constructor acquisition | `specialize_associated_member` | semantic checker | exact associated value/capability specialization |
 | exact/family constructor references | `synthesize_associated_callable_reference` | semantic checker | capability set is captured semantically before lowering |
 | data fingerprint | `data_declaration_*_fingerprint` | semantic DB | semantic changes invalidate relevant products |
-| lowering | data constructor lowering specs | `phalcom-core::modules::semantic_lowering` | consumes semantic facts; does not resolve access |
-| runtime representation | runtime data descriptor / `DataObject` / `DataSingleton` | `phalcom-core` | represents values, not lexical construction authority |
+| lowering | data constructor lowering specs | `telos-core::modules::semantic_lowering` | consumes semantic facts; does not resolve access |
+| runtime representation | runtime data descriptor / `DataObject` / `DataSingleton` | `telos-core` | represents values, not lexical construction authority |
 | optimizer | `compiler/lib/product_opt.rs` | compiler | may eliminate materialization but not semantic authorization |
 
 ### Inherited state from LANG006.C1
@@ -408,11 +408,11 @@ source
   data Date private(...)
         │
         ▼
-phalcom-ast::DataDef
+telos-ast::DataDef
   constructor_visibility = Visibility::Private
         │
         ▼
-phalcom-semantic::DataConstructorSignature
+telos-semantic::DataConstructorSignature
   visibility = Visibility::Private
         │
         ├────────────── direct construction ──────────────┐
@@ -449,7 +449,7 @@ The compiler/VM must never reconstruct constructor visibility from source text, 
 
 Both of these must use the same authorization predicate:
 
-```phalcom
+```telos
 Point(x: 1, y: 2)
 
 Person {
@@ -465,7 +465,7 @@ At the point `CallableApplicationTarget` is created for a data constructor, it m
 
 These are semantically stronger than a direct call because they can escape:
 
-```phalcom
+```telos
 &Point::Point(_, _)
 &Point::Point...
 ```
@@ -558,9 +558,9 @@ This plan does not own:
 
 | Fact | Canonical owner | Consumers | Forbidden duplicate |
 |---|---|---|---|
-| visibility enum | `phalcom_common::modifier::Visibility` | AST, semantic products, diagnostics | data-specific visibility enum |
+| visibility enum | `telos_common::modifier::Visibility` | AST, semantic products, diagnostics | data-specific visibility enum |
 | primary constructor visibility | `DataConstructorSignature.visibility` derived from `DataDef` | direct application, associated acquisition, tooling if needed | visibility stored independently in associated/lowering/runtime tables |
-| access law | `phalcom_semantic::access::is_member_accessible` | ordinary dispatch + data constructor authorization | data-specific owner/package/project comparison |
+| access law | `telos_semantic::access::is_member_accessible` | ordinary dispatch + data constructor authorization | data-specific owner/package/project comparison |
 | defining package | `ModuleTopology::owning_package` | access helper | parent-path or string-prefix inference |
 | constructor identity | `DataConstructorId` | semantic/lowering/runtime mapping | visibility-sensitive constructor ID |
 | constructor candidate set | semantic associated resolution/denotation | lowering | runtime rediscovery by name |
@@ -575,7 +575,7 @@ This plan does not own:
 
 `INV-02` — Source has no `public` constructor-visibility keyword.
 
-`INV-03` — Data constructor visibility reuses `phalcom_common::modifier::Visibility`; there is no parallel enum.
+`INV-03` — Data constructor visibility reuses `telos_common::modifier::Visibility`; there is no parallel enum.
 
 `INV-04` — `protected` is invalid for a data primary constructor because data declarations are non-inheritable.
 
@@ -666,25 +666,25 @@ validated construction policy controlled by user code
 
 ### Expected source areas
 
-- `phalcom-ast/src/ast.rs` — add constructor visibility facts to `DataDef`.
-- `phalcom-ast/src/parser.rs` — parse post-name constructor visibility and reject invalid forms.
-- `phalcom-semantic/src/data_semantics.rs` — publish canonical constructor visibility.
-- `phalcom-semantic/src/checker/data_declaration.rs` — project AST visibility into `DataConstructorSignature`.
-- `phalcom-semantic/src/checker/context.rs` — expose a reusable declaration-member authorization helper based on the existing access relation.
-- `phalcom-semantic/src/checker/expression.rs` — authorize direct tuple/record data construction.
-- `phalcom-semantic/src/checker/associated.rs` — authorize data-constructor associated acquisition/specialization.
-- `phalcom-semantic/src/checker/call.rs` — only if needed to tailor inaccessible-constructor diagnostics without duplicating call logic.
-- `phalcom-semantic/src/db/fingerprint.rs` — include constructor visibility in data fingerprints.
+- `telos-ast/src/ast.rs` — add constructor visibility facts to `DataDef`.
+- `telos-ast/src/parser.rs` — parse post-name constructor visibility and reject invalid forms.
+- `telos-semantic/src/data_semantics.rs` — publish canonical constructor visibility.
+- `telos-semantic/src/checker/data_declaration.rs` — project AST visibility into `DataConstructorSignature`.
+- `telos-semantic/src/checker/context.rs` — expose a reusable declaration-member authorization helper based on the existing access relation.
+- `telos-semantic/src/checker/expression.rs` — authorize direct tuple/record data construction.
+- `telos-semantic/src/checker/associated.rs` — authorize data-constructor associated acquisition/specialization.
+- `telos-semantic/src/checker/call.rs` — only if needed to tailor inaccessible-constructor diagnostics without duplicating call logic.
+- `telos-semantic/src/db/fingerprint.rs` — include constructor visibility in data fingerprints.
 
 ### Expected tests
 
-- `phalcom-ast/tests/data_syntax.rs`
-- `phalcom-semantic/tests/semantic/adts/data_declarations.rs`
-- `phalcom-semantic/tests/semantic/adts/associated/scenarios.rs`
-- `phalcom-semantic/tests/semantic/incremental/adts.rs`
-- `phalcom-semantic/tests/semantic/integration/access_control.rs` — underlying relation remains the oracle; likely no semantic changes required.
-- recommended new file: `phalcom-semantic/tests/semantic/integration/data_constructor_visibility.rs`
-- `phalcom-core/tests/core/compiler/product_optimization.rs`
+- `telos-ast/tests/data_syntax.rs`
+- `telos-semantic/tests/semantic/adts/data_declarations.rs`
+- `telos-semantic/tests/semantic/adts/associated/scenarios.rs`
+- `telos-semantic/tests/semantic/incremental/adts.rs`
+- `telos-semantic/tests/semantic/integration/access_control.rs` — underlying relation remains the oracle; likely no semantic changes required.
+- recommended new file: `telos-semantic/tests/semantic/integration/data_constructor_visibility.rs`
+- `telos-core/tests/core/compiler/product_optimization.rs`
 
 ### Expected documentation/state
 
@@ -697,12 +697,12 @@ validated construction policy controlled by user code
 
 ### Verification-only source areas; production edits are not expected
 
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/associated.rs`
-- `phalcom-core/src/compiler/lib/product_opt.rs`
-- `phalcom-core/src/data.rs`
-- `phalcom-core/src/vm/data.rs`
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/associated.rs`
+- `telos-core/src/compiler/lib/product_opt.rs`
+- `telos-core/src/data.rs`
+- `telos-core/src/vm/data.rs`
+- `telos-core/src/vm/dispatch.rs`
 
 If implementing visibility correctly appears to require modifying these runtime/compiler authority boundaries, STOP AND CONSULT before doing so.
 
@@ -722,14 +722,14 @@ The implementer must not change these decisions:
 
 1. Syntax is post-name/post-generic constructor visibility:
 
-   ```phalcom
+   ```telos
    data Date private(...)
    data Person package { ... }
    ```
 
 2. Pre-declaration top-level visibility remains illegal:
 
-   ```phalcom
+   ```telos
    private data Date(...) // still invalid
    ```
 
@@ -769,8 +769,8 @@ Luna may adapt without consultation:
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `parse_data` still owns data declaration shape parsing | `phalcom-ast/src/parser.rs` | adapt mechanically if equivalent owner moved; consult if grammar ownership changed |
-| `DataDef` remains the source product | `phalcom-ast/src/ast.rs` | adapt mechanically if renamed; consult if visibility already lives elsewhere |
+| `parse_data` still owns data declaration shape parsing | `telos-ast/src/parser.rs` | adapt mechanically if equivalent owner moved; consult if grammar ownership changed |
+| `DataDef` remains the source product | `telos-ast/src/ast.rs` | adapt mechanically if renamed; consult if visibility already lives elsewhere |
 | direct tuple and record construction both reach `callable_target_for_data_info` / canonical call application | `checker/expression.rs` | if an alternate construction route exists, include it; consult if it bypasses semantic call products entirely |
 | `CallableApplicationTarget.access_denied` remains the selected-call authorization gate | `checker/call.rs` | adapt to equivalent gate; consult if access moved to runtime-only logic |
 | `CheckingContext::access_context` has exact caller module/package/project | `checker/context.rs` | use current equivalent; consult if package/project provenance is absent |
@@ -931,7 +931,7 @@ Allowed by default:
 
 - exact new parser tests;
 - exact new semantic regression;
-- `cargo check -p phalcom-semantic` after structural semantic field fanout;
+- `cargo check -p telos-semantic` after structural semantic field fanout;
 - exact associated-reference test after acquisition enforcement.
 
 Do **not** run full crates after each task.
@@ -973,21 +973,21 @@ T5 — workspace/release verification
 ### Mandatory during BUILD
 
 - parser exact tests when T1 lands;
-- `cargo check -p phalcom-semantic` once the semantic constructor signature changes;
+- `cargo check -p telos-semantic` once the semantic constructor signature changes;
 - one exact direct-access regression while T3 is being implemented;
 - one exact associated-reference regression while T4 is being implemented.
 
 ### Mandatory during STABILIZE
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
-cargo test -p phalcom-semantic --test semantic adts::associated::scenarios::data_associated_
-cargo test -p phalcom-semantic --test semantic incremental::adts::data_incr_
-cargo test -p phalcom-core --test core compiler::product_optimization
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo test -p telos-ast --test data_syntax
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::associated::scenarios::data_associated_
+cargo test -p telos-semantic --test semantic incremental::adts::data_incr_
+cargo test -p telos-core --test core compiler::product_optimization
+cargo check -p telos-semantic
+cargo check -p telos-core
 git diff --check
 ```
 
@@ -995,8 +995,8 @@ If the final test module name differs mechanically, use the live equivalent and 
 
 ### Only if evidence demands
 
-- full `phalcom-semantic --test semantic`;
-- full `phalcom-core --test core`;
+- full `telos-semantic --test semantic`;
+- full `telos-core --test core`;
 - source-index/LSP tests, if constructor visibility becomes a presented/editor fact;
 - reflection tests, if a live data-constructor capability API is found;
 - full product optimizer lib tests if the integration differential exposes optimizer-specific behavior.
@@ -1109,11 +1109,11 @@ Record the actual local revision and whether the working tree already contains r
 Run a bounded symbol check:
 
 ```sh
-rg -n 'struct DataDef|fn parse_data' phalcom-ast/src
-rg -n 'struct DataConstructorSignature|struct DataInfo' phalcom-semantic/src
-rg -n 'is_member_accessible|fn access_context|dispatch_is_accessible' phalcom-semantic/src
-rg -n 'callable_target_for_data_info|AssociatedMemberId::DataConstructor' phalcom-semantic/src/checker
-rg -n 'data_declaration_(input|product)_fingerprint' phalcom-semantic/src/db
+rg -n 'struct DataDef|fn parse_data' telos-ast/src
+rg -n 'struct DataConstructorSignature|struct DataInfo' telos-semantic/src
+rg -n 'is_member_accessible|fn access_context|dispatch_is_accessible' telos-semantic/src
+rg -n 'callable_target_for_data_info|AssociatedMemberId::DataConstructor' telos-semantic/src/checker
+rg -n 'data_declaration_(input|product)_fingerprint' telos-semantic/src/db
 ```
 
 ### Forbidden approaches
@@ -1181,12 +1181,12 @@ Close the source-language contract and normalize constructor visibility into `Da
 - `docs/specs/objects/data-objects.md`
   - `# Construction`
   - current reserved `## Primary-constructor visibility`
-- `phalcom-ast/src/ast.rs`
+- `telos-ast/src/ast.rs`
   - `DataDef`
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/parser.rs`
   - `parse_data`
   - a new focused parser helper if appropriate
-- `phalcom-ast/tests/data_syntax.rs`
+- `telos-ast/tests/data_syntax.rs`
 
 **Inspect but avoid changing unless delegation text is necessary:**
 
@@ -1195,7 +1195,7 @@ Close the source-language contract and normalize constructor visibility into `Da
 ### Source of truth
 
 - language semantics: `docs/specs/objects/data-objects.md`;
-- normalized source visibility category: `phalcom_common::modifier::Visibility`.
+- normalized source visibility category: `telos_common::modifier::Visibility`.
 
 ### Current implementation
 
@@ -1217,7 +1217,7 @@ pub struct DataDef {
 
 Top-level modifier parsing already rejects:
 
-```phalcom
+```telos
 private data Date(...)
 ```
 
@@ -1270,7 +1270,7 @@ Preserve both currently accepted `where` positions.
 
 Examples that must parse:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 
 data Date private(year: Int, month: Month, day: Int)
@@ -1289,9 +1289,9 @@ data Person package {
 
 ### Edit operations
 
-1. OPEN `phalcom-ast/src/ast.rs`.
+1. OPEN `telos-ast/src/ast.rs`.
 2. ADD `constructor_visibility` and its optional source range to `DataDef`.
-3. OPEN `phalcom-ast/src/parser.rs`.
+3. OPEN `telos-ast/src/parser.rs`.
 4. FIND `parse_data`.
 5. After generic parameter parsing and newline normalization, parse zero or one data-constructor visibility modifier.
 6. Preserve existing optional pre-shape `where`.
@@ -1341,7 +1341,7 @@ Assert normalized enum values, not only parse success.
 During BUILD, use exact filters while editing. At task completion:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
+cargo test -p telos-ast --test data_syntax
 ```
 
 Proves:
@@ -1364,7 +1364,7 @@ Does not prove semantic access.
 
 - preserving the pre-shape `where` form makes post-name visibility ambiguous;
 - top-level modifier parsing must be globally redesigned;
-- `Visibility` cannot be referenced from `phalcom-ast` without a new dependency cycle.
+- `Visibility` cannot be referenced from `telos-ast` without a new dependency cycle.
 
 ### Checkpoint update
 
@@ -1400,14 +1400,14 @@ Make primary-constructor visibility a canonical semantic fact and incremental in
 
 **Modify:**
 
-- `phalcom-semantic/src/data_semantics.rs`
+- `telos-semantic/src/data_semantics.rs`
   - `DataConstructorSignature`
-- `phalcom-semantic/src/checker/data_declaration.rs`
+- `telos-semantic/src/checker/data_declaration.rs`
   - `build_data_semantics`
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/fingerprint.rs`
   - `data_declaration_input_fingerprint`
   - `data_declaration_product_fingerprint`
-- `phalcom-semantic/tests/semantic/adts/data_declarations.rs`
+- `telos-semantic/tests/semantic/adts/data_declarations.rs`
 
 **Update mechanically as compiler errors identify them:**
 
@@ -1424,7 +1424,7 @@ Make primary-constructor visibility a canonical semantic fact and incremental in
 EXACT/near-exact semantic shape:
 
 ```rust
-use phalcom_common::modifier::Visibility;
+use telos_common::modifier::Visibility;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DataConstructorSignature {
@@ -1490,8 +1490,8 @@ constructor ID for otherwise identical visibility variants uses same owner-deriv
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo check -p telos-semantic
 ```
 
 The compile check is useful here because adding a semantic struct field can have broad Rust constructor fanout.
@@ -1529,9 +1529,9 @@ Purpose: prove the feature exists as a normalized language/semantic fact before 
 Run:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo check -p phalcom-semantic
+cargo test -p telos-ast --test data_syntax
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo check -p telos-semantic
 ```
 
 Required result:
@@ -1587,18 +1587,18 @@ Make ordinary tuple- and record-shaped primary construction obey the exact same 
 
 **Modify:**
 
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/call.rs` only if diagnostic tailoring is needed
-- `phalcom-semantic/tests/semantic/adts/data_declarations.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/call.rs` only if diagnostic tailoring is needed
+- `telos-semantic/tests/semantic/adts/data_declarations.rs`
 - recommended create:
-  - `phalcom-semantic/tests/semantic/integration/data_constructor_visibility.rs`
+  - `telos-semantic/tests/semantic/integration/data_constructor_visibility.rs`
   - register it in the current integration test module tree
 
 **Inspect:**
 
-- `phalcom-semantic/src/checker/body.rs`
-- `phalcom-semantic/tests/semantic/integration/access_control.rs`
+- `telos-semantic/src/checker/body.rs`
+- `telos-semantic/tests/semantic/integration/access_control.rs`
 
 ### Source of truth
 
@@ -1607,7 +1607,7 @@ visibility:
     DataConstructorSignature.visibility
 
 authorization law:
-    phalcom_semantic::access::is_member_accessible
+    telos_semantic::access::is_member_accessible
 
 package identity:
     ModuleTopology::owning_package
@@ -1687,7 +1687,7 @@ The architectural requirement is that **every direct tuple/record data target is
 
 ### Direct call sites known at planning revision
 
-`phalcom-semantic/src/checker/expression.rs` currently has:
+`telos-semantic/src/checker/expression.rs` currently has:
 
 1. record construction in `synthesize_record_construction`;
 2. nominal/unqualified tuple-style construction in the “Constructor or nominal reference” branch.
@@ -1700,7 +1700,7 @@ Before relying on private factory behavior, verify `checker/body.rs` gives an in
 
 Then add a source regression:
 
-```phalcom
+```telos
 data Date private(
     year: Int,
     month: Int,
@@ -1719,7 +1719,7 @@ This must be legal.
 
 Hostile same-module case:
 
-```phalcom
+```telos
 data Date private(
     year: Int,
     month: Int,
@@ -1785,8 +1785,8 @@ While implementing, use the exact failing visibility case.
 At task completion:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
 ```
 
 Do not run the full semantic suite.
@@ -1816,8 +1816,8 @@ Record the canonical constructor authorization helper and the direct-constructio
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::data_declarations
 ```
 
 Required evidence:
@@ -1866,19 +1866,19 @@ Ensure constructor visibility applies to capability acquisition, not only direct
 
 **Modify:**
 
-- `phalcom-semantic/src/checker/associated.rs`
+- `telos-semantic/src/checker/associated.rs`
   - `specialize_associated_member`
   - `AssociatedMemberId::DataConstructor` arm
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - only where necessary to preserve failure classification in exact/family reference paths
   - `associated_constructor_application_target`
   - `synthesize_associated_callable_reference`
   - family application recovery
-- `phalcom-semantic/tests/semantic/adts/associated/scenarios.rs`
+- `telos-semantic/tests/semantic/adts/associated/scenarios.rs`
 
 **Inspect:**
 
-- `phalcom-semantic/src/types/denotation.rs`
+- `telos-semantic/src/types/denotation.rs`
 - current family application/capture products
 
 ### Source of truth
@@ -1907,13 +1907,13 @@ with no visibility check.
 
 `data_associated_exact_callable_reference_resolves_data_constructor` proves:
 
-```phalcom
+```telos
 &Point::Point(_, _)
 ```
 
 and `data_associated_whole_family_capture_publishes_data_constructor` proves:
 
-```phalcom
+```telos
 &Point::Point...
 ```
 
@@ -1953,7 +1953,7 @@ The exact diagnostic plumbing may differ.
 
 For:
 
-```phalcom
+```telos
 &Date::Date...
 ```
 
@@ -2023,9 +2023,9 @@ data_private_constructor_capability_can_escape_authorized_owner
 data_private_family_capability_uses_frozen_authorized_candidate_set
 ```
 
-Use actual Phalcom callable-reference syntax already present in the file:
+Use actual Telos callable-reference syntax already present in the file:
 
-```phalcom
+```telos
 &Point::Point(_, _)
 &Point::Point...
 ```
@@ -2035,7 +2035,7 @@ Do not invent a new syntax.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::associated::scenarios::data_associated_
+cargo test -p telos-semantic --test semantic adts::associated::scenarios::data_associated_
 ```
 
 If the new test names do not share that prefix, use exact filters.
@@ -2069,8 +2069,8 @@ Record acquisition-time authorization and stable capability escape as durable se
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic adts::associated::scenarios::data_associated_
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::associated::scenarios::data_associated_
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
 ```
 
 Required result: PASS.
@@ -2121,13 +2121,13 @@ Prove constructor visibility is a semantic declaration fact that survives specia
 
 **Modify tests:**
 
-- `phalcom-semantic/tests/semantic/adts/data_declarations.rs`
-- `phalcom-semantic/tests/semantic/integration/data_constructor_visibility.rs`
-- `phalcom-semantic/tests/semantic/incremental/adts.rs`
+- `telos-semantic/tests/semantic/adts/data_declarations.rs`
+- `telos-semantic/tests/semantic/integration/data_constructor_visibility.rs`
+- `telos-semantic/tests/semantic/incremental/adts.rs`
 
 **Modify production only if a focused test proves an actual dependency bug:**
 
-- `phalcom-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/db/fingerprint.rs`
 - query dependency publication code directly connected to data declaration products
 
 ### Source of truth
@@ -2142,7 +2142,7 @@ Prove a generic private constructor is still private after explicit/inferred spe
 
 Example concept:
 
-```phalcom
+```telos
 data Box<T> private(_ value: T)
 
 impl Box<T> {
@@ -2161,7 +2161,7 @@ Assert that `Box<Int>` and `Box<String>` do not create different constructor aut
 
 Example:
 
-```phalcom
+```telos
 data Marker private()
 
 impl Marker {
@@ -2174,7 +2174,7 @@ impl Marker {
 
 Outside owner:
 
-```phalcom
+```telos
 Marker() // inaccessible
 ```
 
@@ -2241,9 +2241,9 @@ CV-14 through CV-18.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::adts::data_incr_
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic incremental::adts::data_incr_
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::data_declarations
 ```
 
 ### Acceptance
@@ -2297,18 +2297,18 @@ Prove access control is completed before lowering and remains correct when data 
 
 Inspect:
 
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/associated.rs`
-- `phalcom-core/src/compiler/lib/product_opt.rs`
-- `phalcom-core/src/data.rs`
-- `phalcom-core/src/vm/data.rs`
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/associated.rs`
+- `telos-core/src/compiler/lib/product_opt.rs`
+- `telos-core/src/data.rs`
+- `telos-core/src/vm/data.rs`
+- `telos-core/src/vm/dispatch.rs`
 
 ### Test file
 
 Modify:
 
-- `phalcom-core/tests/core/compiler/product_optimization.rs`
+- `telos-core/tests/core/compiler/product_optimization.rs`
 
 or the nearest existing data-construction runtime integration file if live organization provides a more specific owner.
 
@@ -2338,7 +2338,7 @@ Add one authorized validated-data case whose primary constructor can be optimize
 
 Conceptual source:
 
-```phalcom
+```telos
 data Pair private(
     _ left: Int,
     _ right: Int
@@ -2374,9 +2374,9 @@ After implementation, inspect the diff and run a targeted search such as:
 
 ```sh
 rg -n 'is_member_accessible|MemberInaccessible|Visibility::(Private|Module|Package|Internal)' \
-  phalcom-core/src/data.rs \
-  phalcom-core/src/vm/data.rs \
-  phalcom-core/src/compiler/lib/product_opt.rs
+  telos-core/src/data.rs \
+  telos-core/src/vm/data.rs \
+  telos-core/src/compiler/lib/product_opt.rs
 ```
 
 Expected:
@@ -2408,7 +2408,7 @@ CV-19, CV-20, and runtime half of CV-15.
 Exact differential test first, then:
 
 ```sh
-cargo test -p phalcom-core --test core compiler::product_optimization
+cargo test -p telos-core --test core compiler::product_optimization
 ```
 
 If this existing module contains unrelated known failures, run the exact new test plus the directly affected subset and classify the rest.
@@ -2437,10 +2437,10 @@ Record “semantic authorization precedes lowering; runtime representation remai
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::adts::data_incr_
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
-cargo test -p phalcom-core --test core compiler::product_optimization
-cargo check -p phalcom-core
+cargo test -p telos-semantic --test semantic incremental::adts::data_incr_
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-core --test core compiler::product_optimization
+cargo check -p telos-core
 ```
 
 Required evidence:
@@ -2502,8 +2502,8 @@ Search production uses:
 
 ```sh
 rg -n 'constructor_visibility|\.visibility' \
-  phalcom-ast/src \
-  phalcom-semantic/src
+  telos-ast/src \
+  telos-semantic/src
 ```
 
 Inspect each data-constructor visibility use. Expected architecture:
@@ -2521,7 +2521,7 @@ Search direct data constructor target creation:
 
 ```sh
 rg -n 'data_constructor\(|callable_target_for_data_info|InvocationTargetId::DataConstructor' \
-  phalcom-semantic/src
+  telos-semantic/src
 ```
 
 Review every creation/acquisition path for authorization or pre-authorized capability semantics.
@@ -2573,17 +2573,17 @@ Already defined after T6.
 Run once:
 
 ```sh
-cargo test -p phalcom-ast --test data_syntax
+cargo test -p telos-ast --test data_syntax
 
-cargo test -p phalcom-semantic --test semantic adts::data_declarations
-cargo test -p phalcom-semantic --test semantic integration::data_constructor_visibility
-cargo test -p phalcom-semantic --test semantic adts::associated::scenarios::data_associated_
-cargo test -p phalcom-semantic --test semantic incremental::adts::data_incr_
+cargo test -p telos-semantic --test semantic adts::data_declarations
+cargo test -p telos-semantic --test semantic integration::data_constructor_visibility
+cargo test -p telos-semantic --test semantic adts::associated::scenarios::data_associated_
+cargo test -p telos-semantic --test semantic incremental::adts::data_incr_
 
-cargo test -p phalcom-core --test core compiler::product_optimization
+cargo test -p telos-core --test core compiler::product_optimization
 
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo check -p telos-semantic
+cargo check -p telos-core
 
 git diff --check
 ```
@@ -2907,7 +2907,7 @@ Before closing C2:
 
    ```sh
    rg -n 'InvocationTargetId::DataConstructor|AssociatedMemberId::DataConstructor|data_constructor\(' \
-     phalcom-semantic/src
+     telos-semantic/src
    ```
 
    Review all production hits.
@@ -2916,7 +2916,7 @@ Before closing C2:
 
    ```sh
    rg -n 'Visibility::Private|Visibility::Module|Visibility::Package|Visibility::Internal' \
-     phalcom-semantic/src/checker
+     telos-semantic/src/checker
    ```
 
    Any new data-specific `match` over those four values requires justification; the expected design calls `is_member_accessible`.
@@ -2925,9 +2925,9 @@ Before closing C2:
 
    ```sh
    rg -n 'is_member_accessible|MemberInaccessible' \
-     phalcom-core/src/data.rs \
-     phalcom-core/src/vm/data.rs \
-     phalcom-core/src/compiler/lib/product_opt.rs
+     telos-core/src/data.rs \
+     telos-core/src/vm/data.rs \
+     telos-core/src/compiler/lib/product_opt.rs
    ```
 
 4. Confirm `DataConstructorId` definition was not changed to include visibility.

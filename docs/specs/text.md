@@ -73,7 +73,7 @@ The split, whitespace-split, and line sequences conform to the canonical `Iterab
 
 The scalar parsing APIs return typed results:
 
-```phalcom
+```telos
 Int.parse(text) -> Result<Int, IntParseError>
 Int.parse(text, radix: radix) -> Result<Int, IntParseError>
 Float.parse(text) -> Result<Float, FloatParseError>

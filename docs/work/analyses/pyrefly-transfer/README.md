@@ -1,15 +1,15 @@
-# Pyrefly transfer package for Phalcom
+# Pyrefly transfer package for Telos
 
-This package turns Pyrefly's implementation ideas into an implementation-ready direction for Phalcom's type checking, annotation, semantic analysis, and incremental tooling.
+This package turns Pyrefly's implementation ideas into an implementation-ready direction for Telos's type checking, annotation, semantic analysis, and incremental tooling.
 
 ## Documents
 
-- [Executive report](executive-report.md) — decision summary, efficiency model, architectural lessons, risks, and recommended Phalcom target state.
+- [Executive report](executive-report.md) — decision summary, efficiency model, architectural lessons, risks, and recommended Telos target state.
 - [Implementation breakdown](implementation-breakdown.md) — phased design, data structures, crate seams, tests, benchmarks, and acceptance gates.
 
 ## Deep implementation dossiers
 
-These files are the implementation-level companion set. They record concrete execution paths, state machines, data structures, cache keys, ownership, performance mechanisms, and Phalcom transfer rules.
+These files are the implementation-level companion set. They record concrete execution paths, state machines, data structures, cache keys, ownership, performance mechanisms, and Telos transfer rules.
 
 - [Constraint solving and fixed points](01-constraint-solving-and-fixed-points.md)
 - [Semantic architecture and execution model](02-semantic-architecture-and-execution-model.md)
@@ -21,7 +21,7 @@ These files are the implementation-level companion set. They record concrete exe
 - [Diagnostics, traces, and observability](08-diagnostics-traces-and-observability.md)
 - [Import resolution, environments, and module modeling](09-import-resolution-environments-and-module-modeling.md)
 - [Testing, benchmarking, and evidence architecture](10-testing-benchmarking-and-evidence-architecture.md)
-- [Phalcom transfer architecture and type philosophy](11-phalcom-transfer-architecture-and-type-philosophy.md)
+- [Telos transfer architecture and type philosophy](11-telos-transfer-architecture-and-type-philosophy.md)
 - [Phased implementation specification](12-phased-implementation-specification.md)
 
 ## Source snapshot
@@ -41,22 +41,22 @@ Pyrefly observations are pinned to commit [`43467e64e36550f232a18e89f24fda79b102
 - [Pyrefly speed and memory measurements](https://pyrefly.org/blog/speed-and-memory-comparison/)
 - [Pyrefly diagnostic invalidation improvements](https://pyrefly.org/blog/2026/02/06/performance-improvements/)
 
-The preliminary Phalcom material remains useful context:
+The preliminary Telos material remains useful context:
 
-- [`pyrefly_architecture_analysis_for_phalcom_document_1.md`](../pyrefly/pyrefly_architecture_analysis_for_phalcom_document_1.md)
-- [`pyrefly_architecture_analysis_for_phalcom_document_2.md`](../pyrefly/pyrefly_architecture_analysis_for_phalcom_document_2.md)
-- [`pyrefly_architecture_analysis_for_phalcom_document_3_expanded.md`](../pyrefly/pyrefly_architecture_analysis_for_phalcom_document_3_expanded.md)
+- [`pyrefly_architecture_analysis_for_telos_document_1.md`](../pyrefly/pyrefly_architecture_analysis_for_telos_document_1.md)
+- [`pyrefly_architecture_analysis_for_telos_document_2.md`](../pyrefly/pyrefly_architecture_analysis_for_telos_document_2.md)
+- [`pyrefly_architecture_analysis_for_telos_document_3_expanded.md`](../pyrefly/pyrefly_architecture_analysis_for_telos_document_3_expanded.md)
 
 ## Evidence labels
 
 - **OBSERVED / PYREFLY** — directly inspected in the pinned source or official Pyrefly documentation.
-- **CURRENT / PHALCOM** — present in the current checkout, including experimental or dirty work that is not yet accepted as shipped architecture.
-- **PROPOSED / PHALCOM** — transfer design or implementation recommendation.
+- **CURRENT / TELOS** — present in the current checkout, including experimental or dirty work that is not yet accepted as shipped architecture.
+- **PROPOSED / TELOS** — transfer design or implementation recommendation.
 - **DEFERRED / RISK** — deliberately excluded until semantics, measurements, or safety boundaries are established.
 
 ## Core thesis
 
-Pyrefly's speed is compositional. It combines cheap semantic identities, dense indexed tables, module-oriented work units, parallel execution, staged immutable publication, dependency-aware invalidation, canonical type operations, cycle-aware answer solving, and explicit complexity guardrails. Phalcom should transfer those seams and invariants rather than copy Python-specific type rules or source code.
+Pyrefly's speed is compositional. It combines cheap semantic identities, dense indexed tables, module-oriented work units, parallel execution, staged immutable publication, dependency-aware invalidation, canonical type operations, cycle-aware answer solving, and explicit complexity guardrails. Telos should transfer those seams and invariants rather than copy Python-specific type rules or source code.
 
 The target is a hybrid architecture:
 
@@ -70,4 +70,4 @@ source snapshot
     -> CLI diagnostics and LSP queries
 ```
 
-This package is a design and implementation handoff. It does not claim that the full target exists, and it does not modify Phalcom Rust code.
+This package is a design and implementation handoff. It does not claim that the full target exists, and it does not modify Telos Rust code.

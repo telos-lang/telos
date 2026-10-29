@@ -1,17 +1,17 @@
-   Compiling phalcom-semantic v0.1.0 (/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/dev/telos/telos/telos-semantic)
     Finished `test` profile [unoptimized] target(s) in 1.87s
-     Running tests/semantic.rs (target/debug/build/phalcom-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
+     Running tests/semantic.rs (target/debug/build/telos-semantic/98b72b9f0929153a/out/semantic-98b72b9f0929153a)
 
 running 5 tests
 
-thread 'semantic::foundations::audit_2026_09_09::repeated_union_obligation_is_not_recursion' (379133) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:25:5:
+thread 'semantic::foundations::audit_2026_09_09::repeated_union_obligation_is_not_recursion' (379133) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:25:5:
 independent equal obligations must both succeed
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-thread 'semantic::foundations::audit_2026_09_09::recursive_relation_charges_pair_budget' (379132) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:52:5:
+thread 'semantic::foundations::audit_2026_09_09::recursive_relation_charges_pair_budget' (379132) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:52:5:
 two distinct pairs exceed limit one: Proven { value: (), evidence: RelationEvidence { notes: [] } }, QueryBudget { max_steps: 10000, max_relation_pairs: 1, max_scc_iterations: 100, max_type_depth: 128, max_diagnostic_notes: 32, steps_taken: 3, pairs_checked: 1, scc_iterations_taken: 0 }
 
-thread 'semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass' (379129) panicked at phalcom-semantic/tests/semantic/foundations/audit_2026_09_09.rs:38:5:
+thread 'semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass' (379129) panicked at telos-semantic/tests/semantic/foundations/audit_2026_09_09.rs:38:5:
 assertion failed: is_subtype(&mut s, &h, applied, base)
 test semantic::foundations::audit_2026_09_09::applied_subclass_retains_nongeneric_superclass ... FAILED
 test semantic::foundations::audit_2026_09_09::recursive_relation_charges_pair_budget ... FAILED
@@ -29,4 +29,4 @@ failures:
 
 test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 1180 filtered out; finished in 0.77s
 
-error: test failed, to rerun pass `-p phalcom-semantic --test semantic`
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

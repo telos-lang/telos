@@ -9,7 +9,7 @@
 
 ## Context
 
-Fields in Phalcom are `_`-prefixed and **implicitly declared by assignment**: the
+Fields in Telos are `_`-prefixed and **implicitly declared by assignment**: the
 compiler collects the fields assigned anywhere in a class body and the spec fixes
 the layout at class-definition time ([Classes §2](../../spec/current/classes.md)). The spec
 also pins three properties that a field model must honor:

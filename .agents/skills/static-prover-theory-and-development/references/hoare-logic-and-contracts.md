@@ -54,7 +54,7 @@ find invariant `I` such that:
 
 Termination needs a decreasing variant/well-founded measure if total correctness is required.
 
-## Phalcom contracts
+## Telos contracts
 
 Conceptual mapping:
 
@@ -96,7 +96,7 @@ Contracts are module/callable summaries. They improve error locality and permit 
 
 ### State model
 
-For Phalcom, a Hoare state is richer than a map from local names to integers. A useful abstract state is:
+For Telos, a Hoare state is richer than a map from local names to integers. A useful abstract state is:
 
 ```text
 σ = (ρ, H, M, K, E)
@@ -179,7 +179,7 @@ Do not assume `Q` at entry. For recursion, recursive *calls* can use the candida
 ⟦old(e)⟧σ_entry = ⟦e⟧σ_entry
 ```
 
-If `e` reads heap state, the value is based on `H_entry`. If `e` itself can invoke user code, mutate, throw, or depend on nondeterminism, the language must either reject it in `old`, define snapshot evaluation at entry, or require purity evidence. Current Phalcom runtime weaving has only a conservative purity floor; a static prover should not confuse that syntactic restriction with a theorem of purity.
+If `e` reads heap state, the value is based on `H_entry`. If `e` itself can invoke user code, mutate, throw, or depend on nondeterminism, the language must either reject it in `old`, define snapshot evaluation at entry, or require purity evidence. Current Telos runtime weaving has only a conservative purity floor; a static prover should not confuse that syntactic restriction with a theorem of purity.
 
 ### Class invariants
 
@@ -211,7 +211,7 @@ In a conventional heap model, “does not modify” is justified by effect/frame
 
 ### Example with aliasing
 
-```phalcom
+```telos
 @ensures(other.value == old(other.value))
 update(other) {
   self.helper(other)
@@ -222,7 +222,7 @@ If `helper` may mutate `other`, the postcondition cannot be proved by observing 
 
 ### Contract inheritance
 
-If Phalcom chooses contracts on overridable members, dynamic dispatch needs a rule ensuring callers verified against a base contract remain safe under overrides. A conventional behavioral rule weakens preconditions and strengthens postconditions in overrides, with effects no broader than allowed by the public contract. Whether Phalcom adopts exact inheritance, explicit contract refinement, protocols, or another scheme is a language-design decision. The prover must enforce the ratified rule rather than infer one from syntax.
+If Telos chooses contracts on overridable members, dynamic dispatch needs a rule ensuring callers verified against a base contract remain safe under overrides. A conventional behavioral rule weakens preconditions and strengthens postconditions in overrides, with effects no broader than allowed by the public contract. Whether Telos adopts exact inheritance, explicit contract refinement, protocols, or another scheme is a language-design decision. The prover must enforce the ratified rule rather than infer one from syntax.
 
 ### Contracts versus runtime checks
 

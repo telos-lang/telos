@@ -11,17 +11,17 @@ Replace arity-only method dispatch with **label-encoded selector symbols**, so `
 A selector is an interned symbol encoding **name + argument labels** (Smalltalk-style): `add(_,_)`, `move(to,duration)`, `name=(_)`, `+(_)`, subscript `[_]`, variadic `sum(*)` are each their own selector. Because labels are baked into the symbol, lookup is one hashmap probe. Errored/failed sends now surface correctly (F1): a primitive error that was previously swallowed (e.g. `Point.new("abc")` → silent exit 0) now propagates.
 
 ## Implementation
-- **`phalcom-core/src/method.rs`** (the plan's "signature.rs" is a dead empty stub — the real code lives here):
+- **`telos-core/src/method.rs`** (the plan's "signature.rs" is a dead empty stub — the real code lives here):
   - `SignatureKind` — `Initializer(u8)`, `Method(u8)`, `Getter`, `Setter`, `SubscriptGet(u8)`, `SubscriptSet(u8)`, and (added by U9) `Variadic(u8)`.
   - `Signature { selector: Symbol, kind: SignatureKind, positional_arity: u8, variadic: bool }`; `Signature::new` derives `positional_arity` from the kind. The `variadic` flag and a reserved internal-binding capacity anticipate external≠internal parameter names (Q3) and variadics **without changing selector identity**.
   - `encode_selector(name, labels, kind) -> String` — the **single source of truth** for the canonical label-encoded selector string, shared by the compiler and every runtime selector builder (`perform`, dNU forwarding) so they cannot diverge (F8 was exactly a divergent encoder). `decode_selector` (U8) is its total inverse. `make_signature` wraps `encode_selector` for a base name + kind.
   - `MethodKind` — `Closure(ObjRef)` (bytecode) or `Primitive(PrimitiveFn)`; `MethodObject` bundles kind + `Signature` + holder class, all by `Copy` handle.
-- **`phalcom-ast` + `phalcom-core/src/compiler/lib.rs`** — AST/parser/compiler updated to lower method declarations and call sites to label-encoded selectors; binary operators lowered through the shared encoder.
-- **`phalcom-core/src/vm.rs`** — the `Bytecode::Invoke(arity, selector_idx)` handler keeps its selector-constant operand (the dot-send → `Invoke(selector_const)` shape is retained; only what the selector encodes changed). It resolves via `receiver.lookup_method(self, selector_sym)` (a single-probe walk over the class's `methods` dictionary up the hierarchy) → `call_method`; a miss falls through (U8 wired this to `forward_does_not_understand`). `ae16924` fixed the handler to thread `call_method`'s `Result` (F1) — errors are `?`-propagated, not discarded.
+- **`telos-ast` + `telos-core/src/compiler/lib.rs`** — AST/parser/compiler updated to lower method declarations and call sites to label-encoded selectors; binary operators lowered through the shared encoder.
+- **`telos-core/src/vm.rs`** — the `Bytecode::Invoke(arity, selector_idx)` handler keeps its selector-constant operand (the dot-send → `Invoke(selector_const)` shape is retained; only what the selector encodes changed). It resolves via `receiver.lookup_method(self, selector_sym)` (a single-probe walk over the class's `methods` dictionary up the hierarchy) → `call_method`; a miss falls through (U8 wired this to `forward_does_not_understand`). `ae16924` fixed the handler to thread `call_method`'s `Result` (F1) — errors are `?`-propagated, not discarded.
 - **IC-ready shape:** each call site is structured so a monomorphic cache slot (receiver `ClassId` → resolved method) can be added later, keyed by the stable class handle from [TDR-0008](../../../decisions/accepted/0008-handle-arena-heap.md). Population is deferred (see below).
 
 ## Invariants & tests
-- `phalcom-core/tests/lang.rs` gained coverage for the new selector model; the `tests/lang/` corpus was reorganized into labels (`arithmetic/`, `bindings/`, `dispatch/`, …) as part of this landing.
+- `telos-core/tests/lang.rs` gained coverage for the new selector model; the `tests/lang/` corpus was reorganized into labels (`arithmetic/`, `bindings/`, `dispatch/`, …) as part of this landing.
 - F7 corrected: `object`'s static `new()` now carries correct 0-arg metadata. F8 corrected: operator selectors no longer intern the malformed `">( _)"` stray-space encoding — one encoder, byte-identical at compile and run time.
 - Later units assert against this substrate: U8's `decode_selector` round-trip unit tests, and the floor-census / dispatch goldens.
 
@@ -32,6 +32,6 @@ A selector is an interned symbol encoding **name + argument labels** (Smalltalk-
 
 ## Sources
 - forge: [`u0-state.md`](../../archive/phase2/u0-state.md) (U3 ✅ ADR-0012), [`PHASE2-INDEX.md`](../../archive/phase2/PHASE2-INDEX.md).
-- code: `phalcom-core/src/method.rs` (`SignatureKind`, `Signature`, `encode_selector`/`decode_selector`, `make_signature`, `MethodObject`), `phalcom-core/src/vm.rs` (`Bytecode::Invoke` handler, `call_method`, `lookup_method`), `phalcom-core/src/compiler/lib.rs`, `phalcom-ast/src/{ast,parser}.rs`.
+- code: `telos-core/src/method.rs` (`SignatureKind`, `Signature`, `encode_selector`/`decode_selector`, `make_signature`, `MethodObject`), `telos-core/src/vm.rs` (`Bytecode::Invoke` handler, `call_method`, `lookup_method`), `telos-core/src/compiler/lib.rs`, `telos-ast/src/{ast,parser}.rs`.
 - ADRs: [TDR-0011](../../../decisions/accepted/0011-selector-signature-encoding-and-dispatch.md).
 - landing: `5758f3c`, `ae16924`, `845f2f9`.

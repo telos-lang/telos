@@ -7,7 +7,7 @@ All cold, warm, runtime, SlotMap, allocation, and source-denial measurements wer
 The committed measurement bundle and certification records were published at `99768ecfed6b5d0f33ac9b2a6239a5af07aeec96`.
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p phalcom-core --example perf_audit_p7
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p telos-core --example perf_audit_p7
 ./target/release/examples/perf_audit_p7 generate --out target/telos/universe/universe.telosc --json target/perf003-p7-audit/ARTIFACT.json
 ./target/release/examples/perf_audit_p7 run-cold-suite --artifact target/telos/universe/universe.telosc --samples 10 --csv target/perf003-p7-audit/RAW-COLD.csv
 ./target/release/examples/perf_audit_p7 run-warm-suite --artifact target/telos/universe/universe.telosc --repetitions 20 --csv target/perf003-p7-audit/RAW-WARM.csv
@@ -24,26 +24,26 @@ The warm command starts one child for source mode and one for artifact mode. Eac
 The listed focused suites passed. `RUSTFLAGS='' RUSTC_WRAPPER=''` was used for Cargo validation commands unless stated otherwise.
 
 ```sh
-cargo check --lib -p phalcom-type-meta -p phalcom-modules -p phalcom-semantic -p phalcom-core
-cargo test -p phalcom-compiler-artifact
-cargo test -p phalcom-modules --test topology --test query
-cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
-cargo test -p phalcom-semantic --lib artifact::
-cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
-cargo test -p phalcom-core --test core modules_canonical_artifact::
-cargo test -p phalcom-semantic --test session-indexer-match -- --nocapture
-cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
-cargo test -p phalcom-core --lib loaded_artifact_prepublication_failures_are_retryable -- --nocapture
-cargo test -p phalcom-semantic --lib canonical_image_ -- --nocapture
-cargo test -p phalcom-semantic --lib query_persistence_classification_is_fail_closed_for_nonstructural_products -- --nocapture
+cargo check --lib -p telos-type-meta -p telos-modules -p telos-semantic -p telos-core
+cargo test -p telos-compiler-artifact
+cargo test -p telos-modules --test topology --test query
+cargo test -p telos-semantic --test artifact-allocation -- --nocapture
+cargo test -p telos-semantic --lib artifact::
+cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
+cargo test -p telos-core --test core modules_canonical_artifact::
+cargo test -p telos-semantic --test session-indexer-match -- --nocapture
+cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
+cargo test -p telos-core --lib loaded_artifact_prepublication_failures_are_retryable -- --nocapture
+cargo test -p telos-semantic --lib canonical_image_ -- --nocapture
+cargo test -p telos-semantic --lib query_persistence_classification_is_fail_closed_for_nonstructural_products -- --nocapture
 ```
 
 Test-only R.G7 additions, tested at `c1524361b9606dc537671997fe5069f2aa66035b`:
 
 ```sh
-cargo test -p phalcom-compiler-artifact
-cargo test -p phalcom-modules --lib module_world_rejects_invalid_and_duplicate_module_import_identities -- --nocapture
-cargo test -p phalcom-semantic --lib type_graph_import_rejects_duplicate_relocated_type_identity -- --nocapture
+cargo test -p telos-compiler-artifact
+cargo test -p telos-modules --lib module_world_rejects_invalid_and_duplicate_module_import_identities -- --nocapture
+cargo test -p telos-semantic --lib type_graph_import_rejects_duplicate_relocated_type_identity -- --nocapture
 ```
 
 `cargo fmt --all -- --check` and `git diff --check` passed after the test additions.

@@ -76,7 +76,7 @@ The immediate successor, **P3**, may then implement the production exporter/root
 This plan was prepared from a repository audit pinned to:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     feat/artifact-universe-consolidation
 HEAD:       dc644bfb9fd20cf694eca48f0cedf817c7cc8f23
 subject:    test(artifact): cover callable-local P7 evidence graph staging
@@ -693,14 +693,14 @@ Imported canonical aliases must operate from imported alias products and depende
 Use these as references; do not copy monolithically:
 
 ```text
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/import/diagnostic.rs
-phalcom-semantic/src/artifact/import/explanation.rs
-phalcom-semantic/src/artifact/import/proof.rs
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/import/diagnostic.rs
+telos-semantic/src/artifact/import/explanation.rs
+telos-semantic/src/artifact/import/proof.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/artifact/manifest.rs
 selected loaded-publication logic from:
-    phalcom-semantic/src/canonical_image.rs
+    telos-semantic/src/canonical_image.rs
 ```
 
 Port/adapt specifically:
@@ -726,13 +726,13 @@ Port/adapt specifically:
 Do **not** port these as production code under this plan:
 
 ```text
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/export/proof.rs
-phalcom-semantic/src/artifact/export/explanation.rs
-phalcom-semantic/src/artifact/roots.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-core/src/modules/parity.rs
-phalcom-core/examples/perf_audit_p7.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/export/proof.rs
+telos-semantic/src/artifact/export/explanation.rs
+telos-semantic/src/artifact/roots.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-core/src/modules/parity.rs
+telos-core/examples/perf_audit_p7.rs
 ```
 
 Their algorithms remain useful references for later phases.
@@ -775,7 +775,7 @@ Do not claim completion.
 Recommended new module:
 
 ```text
-phalcom-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/manifest.rs
 ```
 
 The manifest should classify:
@@ -958,7 +958,7 @@ provenance.timing
 
 No current field may disappear in conversion.
 
-The family is semantically generated and therefore belongs under the semantic artifact ABI even though its native live types are owned by `phalcom-modules`.
+The family is semantically generated and therefore belongs under the semantic artifact ABI even though its native live types are owned by `telos-modules`.
 
 If implementation evidence proves an equally complete source-free derivation from other persisted products, record that ruling and use `DerivedOnLoad` instead. The current source implementation is not such a proof.
 
@@ -1055,7 +1055,7 @@ Missing facts:
 Recommended new module:
 
 ```text
-phalcom-semantic/src/artifact/declaration_import.rs
+telos-semantic/src/artifact/declaration_import.rs
 ```
 
 ## T2.1 Reconstruct native declaration table
@@ -1196,7 +1196,7 @@ No declaration/alias field is fabricated.
 Add one shared materializer, for example:
 
 ```text
-phalcom-semantic/src/artifact/evidence_materialize.rs
+telos-semantic/src/artifact/evidence_materialize.rs
 ```
 
 Conceptual responsibility:
@@ -1941,7 +1941,7 @@ There are no “future importer will handle this” reusable roots left at P2 cl
 Recommended new module:
 
 ```text
-phalcom-semantic/src/artifact/session_import.rs
+telos-semantic/src/artifact/session_import.rs
 ```
 
 Recommended private product:
@@ -2140,7 +2140,7 @@ Do not rely solely on an already-warm process counter.
 Create:
 
 ```text
-phalcom-semantic/tests/artifact_session_import_test.rs
+telos-semantic/tests/artifact_session_import_test.rs
 ```
 
 Required tests:
@@ -2413,28 +2413,28 @@ Run focused checks first.
 cargo fmt --all -- --check
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-semantic --lib
+cargo check -p telos-semantic --lib
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact
+cargo test -p telos-compiler-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic-artifact
+cargo test -p telos-semantic --test semantic-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_query_import_test
+cargo test -p telos-semantic --test artifact_query_import_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_session_import_test
+cargo test -p telos-semantic --test artifact_session_import_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_allocation_test
+cargo test -p telos-semantic --test artifact_allocation_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_hostile_import_test
+cargo test -p telos-semantic --test artifact_hostile_import_test
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib artifact::query_policy
+cargo test -p telos-semantic --lib artifact::query_policy
 
 git diff --check
 ```
@@ -2445,13 +2445,13 @@ Use the actual final test filenames if implementation chooses different names.
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test cli-smoke
+cargo test -p telos-core --test cli-smoke
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
 modules_parse_package::parse_project_compiles_from_declared_entry
 ```
 
@@ -2723,7 +2723,7 @@ Each slice should leave the branch buildable and focused-tested.
 
 # 14. File-level implementation map
 
-## `phalcom-compiler-artifact`
+## `telos-compiler-artifact`
 
 Expected changes:
 
@@ -2748,7 +2748,7 @@ src/header.rs / compatibility constants
 
 Do not move current semantic decisions into this crate.
 
-## `phalcom-modules`
+## `telos-modules`
 
 Expected focused helpers:
 
@@ -2766,7 +2766,7 @@ project/session ownership
 
 Do not broaden package resolution or create artifact-owned project authority.
 
-## `phalcom-semantic/src/artifact`
+## `telos-semantic/src/artifact`
 
 Current modules should be retained and completed.
 
@@ -2791,7 +2791,7 @@ session_import.rs
 
 The exact module count is not normative. Separation of authority is.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 Likely current-main integration points:
 
@@ -2821,23 +2821,23 @@ The plan should leave tests organized by boundary rather than one giant file.
 Recommended files:
 
 ```text
-phalcom-semantic/tests/artifact_native_authority_test.rs
-phalcom-semantic/tests/artifact_callable_import_test.rs
-phalcom-semantic/tests/artifact_query_import_test.rs
-phalcom-semantic/tests/artifact_session_import_test.rs
-phalcom-semantic/tests/artifact_allocation_test.rs
-phalcom-semantic/tests/artifact_hostile_import_test.rs
+telos-semantic/tests/artifact_native_authority_test.rs
+telos-semantic/tests/artifact_callable_import_test.rs
+telos-semantic/tests/artifact_query_import_test.rs
+telos-semantic/tests/artifact_session_import_test.rs
+telos-semantic/tests/artifact_allocation_test.rs
+telos-semantic/tests/artifact_hostile_import_test.rs
 ```
 
 Existing:
 
 ```text
-phalcom-semantic/tests/semantic_artifact_test.rs
+telos-semantic/tests/semantic_artifact_test.rs
 ```
 
 may retain focused integration fixtures, but avoid allowing it to become an unstructured thousands-line catch-all.
 
-Wire-only validation remains in `phalcom-compiler-artifact/tests/`.
+Wire-only validation remains in `telos-compiler-artifact/tests/`.
 
 ---
 
@@ -3007,7 +3007,7 @@ without redesigning the compiler's imported semantic architecture.
 - **Decision:** Retain `DeclarationShellV2.intrinsic_type_owner` as an `Option<IntrinsicRuntimeOwnerV1>` witness for compatibility with the current schema draft. It is redundant with `binding.runtime_owner`; validation requires exact equality. Its `Pack` case remains runtime-only and does not imply the independent seven-case `IntrinsicTypeOwnerV1::TypePack` row.
 - **Scope:** The seven-case intrinsic type-member authority remains represented only by standalone `intrinsic_type_owners` rows. Intrinsic static-domain authority remains represented only by standalone `intrinsic_static_domains` rows. These rows stay independent and may be shell-less.
 - **Schema impact:** V2/V4 remain unpublished on this branch, so no ABI bump is needed. If either schema has been emitted, version the affected structural and enclosing semantic artifact schemas before accepting bytes.
-- **Verification:** After the wire/export validation update, `cargo check -p phalcom-compiler-artifact --lib`, `cargo check -p phalcom-semantic --lib`, and `cargo check -p phalcom-core --lib` all passed. The semantic crate reported 68 warnings and core one unused-method warning. The handoff still prohibits running tests during this continuation; T1 and P2 remain open.
+- **Verification:** After the wire/export validation update, `cargo check -p telos-compiler-artifact --lib`, `cargo check -p telos-semantic --lib`, and `cargo check -p telos-core --lib` all passed. The semantic crate reported 68 warnings and core one unused-method warning. The handoff still prohibits running tests during this continuation; T1 and P2 remain open.
 
 # 22. Consultation ruling — Pack type-member authority (2026-10-20)
 

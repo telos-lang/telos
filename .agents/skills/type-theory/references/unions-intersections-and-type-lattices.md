@@ -27,7 +27,7 @@ Then:
 A <: B  roughly means [[A]] ⊆ [[B]]
 ```
 
-This intuition is powerful for algebraic laws, but actual Phalcom types also carry nominal/reflection structure. Do not erase named identities merely because their value sets coincide extensionally.
+This intuition is powerful for algebraic laws, but actual Telos types also carry nominal/reflection structure. Do not erase named identities merely because their value sets coincide extensionally.
 
 ## 2. Union rules
 
@@ -186,7 +186,7 @@ Possible policy:
 - semantic subsumption in a separate normalization/query layer with memoization;
 - avoid relying on open-world conformance to define permanent type identity.
 
-The exact Phalcom policy must preserve stable reflective equivalence.
+The exact Telos policy must preserve stable reflective equivalence.
 
 ## 9. Canonical ordering
 
@@ -303,7 +303,7 @@ but not every type language has a representable complement/difference type. Flow
 
 ## 14. `Never` as unreachable normal result
 
-Normative Phalcom core rules include:
+Normative Telos core rules include:
 
 ```text
 T | Never = T
@@ -335,7 +335,7 @@ T | Any ≡ Any
 T & Any ≡ T
 ```
 
-`Dynamic` is not ordinary top in Phalcom's normative core design. Do not apply these algebraic laws to `Dynamic` unless gradual-typing semantics define them.
+`Dynamic` is not ordinary top in Telos's normative core design. Do not apply these algebraic laws to `Dynamic` unless gradual-typing semantics define them.
 
 A gradual type system may have a separate precision lattice where `Dynamic` is least/most precise depending notation. Keep that order named separately.
 
@@ -357,11 +357,11 @@ Alternatives:
 - BDD-like/set-theoretic representation for a deliberately advanced type algebra;
 - relation procedures that reason structurally without global DNF/CNF.
 
-Do not choose an advanced set-theoretic representation before Phalcom needs it.
+Do not choose an advanced set-theoretic representation before Telos needs it.
 
 ## 17. Literal and singleton types
 
-If Phalcom later introduces literal types, unions can express finite sets:
+If Telos later introduces literal types, unions can express finite sets:
 
 ```text
 #red | #green | #blue
@@ -394,7 +394,7 @@ stable canonical syntax/type expression
 context-sensitive relation simplification
 ```
 
-unless Phalcom's semantic universe guarantees the relation is immutable for the lifetime of those IDs.
+unless Telos's semantic universe guarantees the relation is immutable for the lifetime of those IDs.
 
 ## 20. Testing obligations
 

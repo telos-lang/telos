@@ -29,10 +29,10 @@ Deliverables:
    on Cli.
 7. help: line slot exists but emits nothing until T6's suggest engine lands (leave a seam,
    don't stub a fake suggestion).
-Write-set: phalcom-core/src/diagnostics/traceback.rs (new) + mod.rs (deletions),
-src/vm/dispatch.rs (runtime_error body + native send context), bin/phalcom/cli.rs
+Write-set: telos-core/src/diagnostics/traceback.rs (new) + mod.rs (deletions),
+src/vm/dispatch.rs (runtime_error body + native send context), bin/telos/cli.rs
 (--trace-core), tests/**.
-Tests: JSON-fixture frame sequences — base case (shop.ph shape from catalog §1), recursion
+Tests: JSON-fixture frame sequences — base case (shop.telos shape from catalog §1), recursion
 collapse (DepthExceeded program), fiber chain (catalog §2 shape), native frame; two snapshot
 canaries (catalog §1 + §6) marked churn-prone; color-off invariance on the canaries;
 negative-control all. Existing negative-lane fixtures asserting old traceback text WILL move —

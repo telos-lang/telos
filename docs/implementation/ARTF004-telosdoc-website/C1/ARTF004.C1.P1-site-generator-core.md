@@ -82,7 +82,7 @@ Implements contract §3.
 
 **Steps.**
 
-1. Create the crate. Edition 2024. Dependencies: `phalcom-compiler-artifact`, `phalcom-type-meta`, `thiserror` (workspace-pinned), `pulldown-cmark = { version = "0.13.4", default-features = false }`. Add `pulldown-cmark` to root `[workspace.dependencies]` per the pinning convention. Confirm it resolves offline from the local registry cache; if it does not, stop and report rather than vendoring.
+1. Create the crate. Edition 2024. Dependencies: `telos-compiler-artifact`, `telos-type-meta`, `thiserror` (workspace-pinned), `pulldown-cmark = { version = "0.13.4", default-features = false }`. Add `pulldown-cmark` to root `[workspace.dependencies]` per the pinning convention. Confirm it resolves offline from the local registry cache; if it does not, stop and report rather than vendoring.
 2. `#![warn(missing_docs)]`, crate `//!` doc stating the layering and invariants.
 3. Move `module_label`, `declaration_label`, `side_separator`, `domain_label`, `owner_label`, `reference_label` into `label.rs` as `pub` with `///` docs and unit tests for each owner variant. `owner_label` returns a `OwnerKind` enum (not `&'static str`) with `as_str()`; `telos-cli` keeps its string output through `as_str()`.
 4. `telos-cli/src/doc.rs` imports from `telos-doc-site`. No renderer text changes.

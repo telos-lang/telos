@@ -1,16 +1,16 @@
-# Phalcom Single Semantic World — `phalcom-lsp` Retirement Implementation Plan
+# Telos Single Semantic World — `telos-lsp` Retirement Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Remove the entire alternative semantic implementation from `phalcom-lsp`, make one persistent `phalcom_semantic::SemanticWorkspaceSession` the only analyzer used by the editor, publish one canonical `Arc<phalcom_semantic::SemanticSnapshot>`, migrate every semantic LSP feature to canonical IDs/queries, delete legacy semantic fallbacks and `WorkspaceIndex`, and add mechanical gates that prevent a second semantic world from reappearing.
+**Goal:** Remove the entire alternative semantic implementation from `telos-lsp`, make one persistent `telos_semantic::SemanticWorkspaceSession` the only analyzer used by the editor, publish one canonical `Arc<telos_semantic::SemanticSnapshot>`, migrate every semantic LSP feature to canonical IDs/queries, delete legacy semantic fallbacks and `WorkspaceIndex`, and add mechanical gates that prevent a second semantic world from reappearing.
 
-**Architecture:** `phalcom-lsp` remains a protocol/source-buffer/scheduling/presentation crate. `phalcom-semantic` owns all language semantics and immutable semantic products. `phalcom-modules` owns project/module/source identity and source lifecycle. The LSP worker sends source mutations into the persistent canonical session, publishes a canonical immutable snapshot into a tiny LSP-owned publication cell, and request handlers pin that one snapshot for the lifetime of a request. Stale or unmapped editor text degrades to syntax-only assistance; it never invokes an alternative semantic analyzer.
+**Architecture:** `telos-lsp` remains a protocol/source-buffer/scheduling/presentation crate. `telos-semantic` owns all language semantics and immutable semantic products. `telos-modules` owns project/module/source identity and source lifecycle. The LSP worker sends source mutations into the persistent canonical session, publishes a canonical immutable snapshot into a tiny LSP-owned publication cell, and request handlers pin that one snapshot for the lifetime of a request. Stale or unmapped editor text degrades to syntax-only assistance; it never invokes an alternative semantic analyzer.
 
-**Tech Stack:** Rust 2024 workspace; `phalcom-ast`; `phalcom-common`; `phalcom-modules`; `phalcom-semantic`; `tower-lsp 0.20`; Tokio; existing semantic DB/query infrastructure and canonical source indexes.
+**Tech Stack:** Rust 2024 workspace; `telos-ast`; `telos-common`; `telos-modules`; `telos-semantic`; `tower-lsp 0.20`; Tokio; existing semantic DB/query infrastructure and canonical source indexes.
 
-**Spec:** `docs/impl/semantic/semantic-correctness/part-3/phalcom_lsp_semantic_retirement_tech_spec.md`
+**Spec:** `docs/impl/semantic/semantic-correctness/part-3/telos_lsp_semantic_retirement_tech_spec.md`
 
-**Grounded repository:** `aureat/phalcom-lang`  
+**Grounded repository:** `aureat/telos-lang`  
 **Grounded branch:** `main`  
 **Grounded HEAD:** `24919cd26019c6b5ffa72b069fa4692255ab0108`  
 **Grounded date:** 2026-08-27
@@ -19,9 +19,9 @@
 
 - [ ] Treat `24919cd26019c6b5ffa72b069fa4692255ab0108` as the implementation baseline for this plan. If `main` advances before implementation begins, re-run the inventory in Task 0 and amend paths/anchors before changing code.
 - [ ] Do not implement any Part 4 semantic feature while this plan is incomplete. Part 4 documents may remain in the repository, but implementation is blocked by this Part 3 closure gate.
-- [ ] Do not copy or move `phalcom-lsp/src/semantic/**` into `phalcom-semantic`. Missing canonical capability must be implemented against canonical identities/products.
-- [ ] Do not add compatibility type aliases such as `type CallableId = phalcom_semantic::CallableId` under an LSP `semantic` module. The legacy ownership namespace must disappear.
-- [ ] Do not introduce `tower_lsp` or `lsp_types` dependencies into `phalcom-semantic` or `phalcom-modules`.
+- [ ] Do not copy or move `telos-lsp/src/semantic/**` into `telos-semantic`. Missing canonical capability must be implemented against canonical identities/products.
+- [ ] Do not add compatibility type aliases such as `type CallableId = telos_semantic::CallableId` under an LSP `semantic` module. The legacy ownership namespace must disappear.
+- [ ] Do not introduce `tower_lsp` or `lsp_types` dependencies into `telos-semantic` or `telos-modules`.
 - [ ] Do not perform semantic inference in LSP request handlers. AST/lexer use in the LSP is allowed only for syntax recovery, cursor context, source annotation detection, snippets, lexical tokenization, and protocol presentation.
 - [ ] Preserve the latest-wins worker model, immutable snapshot publication, open-buffer priority, progressive workspace discovery, and nonblocking request behavior.
 - [ ] Every migration task follows TDD: add/adjust a focused test first, prove it fails for the intended reason, make the smallest implementation change, prove it passes, then run the relevant crate suite.
@@ -30,7 +30,7 @@
 - [ ] Preserve canonical semantic identity across ordinary edits: persistent `WorkspaceId`, `TypeStoreId`, module identity, and canonical declaration/callable/field identity must not be recreated merely because the editor buffer changed.
 - [ ] Do not preserve legacy public APIs solely because tests import them. Rewrite the tests to the target API.
 - [ ] `dashmap` remains an LSP dependency after retirement because `DocumentStore` still uses `DashMap`; do not remove it as part of semantic cleanup.
-- [ ] Remove the direct `phalcom-native-surface` dependency from `phalcom-lsp` only after the last direct import is removed. Canonical semantic/core crates may continue to depend on it.
+- [ ] Remove the direct `telos-native-surface` dependency from `telos-lsp` only after the last direct import is removed. Canonical semantic/core crates may continue to depend on it.
 - [ ] All final request-path filesystem reads and canonicalization operations must be zero. Filesystem discovery and worker-side source lifecycle are allowed; semantic queries must operate on published snapshot products.
 
 ---
@@ -39,7 +39,7 @@
 
 At the grounded HEAD, the migration is not hypothetical. Both worlds are actively present.
 
-`phalcom-lsp/src/analysis_service.rs` imports:
+`telos-lsp/src/analysis_service.rs` imports:
 
 ```rust
 use crate::semantic::{
@@ -63,12 +63,12 @@ let mut compiler_workspace_state = CompilerWorkspaceState::default();
 and the canonical workspace state contains a persistent:
 
 ```rust
-phalcom_semantic::SemanticWorkspaceSession
+telos_semantic::SemanticWorkspaceSession
 ```
 
 The update path still runs the legacy engine first, then refreshes the canonical workspace, attaches the canonical snapshot back to the legacy engine, and publishes the legacy wrapper.
 
-`phalcom-lsp/src/semantic/mod.rs` still defines the LSP-owned `SemanticDb`; `phalcom-lsp/src/semantic/snapshot.rs` still contains both legacy products and an optional compiler snapshot plus `canonical_callables`; `phalcom-lsp/src/request_context.rs` still pins both snapshots; `phalcom-lsp/src/backend.rs` still contains both legacy and canonical receiver/member/navigation paths; `phalcom-lsp/src/inlay_hints.rs` still consumes legacy file facts; and `phalcom-lsp/src/index.rs` remains a text-derived semantic compatibility index.
+`telos-lsp/src/semantic/mod.rs` still defines the LSP-owned `SemanticDb`; `telos-lsp/src/semantic/snapshot.rs` still contains both legacy products and an optional compiler snapshot plus `canonical_callables`; `telos-lsp/src/request_context.rs` still pins both snapshots; `telos-lsp/src/backend.rs` still contains both legacy and canonical receiver/member/navigation paths; `telos-lsp/src/inlay_hints.rs` still consumes legacy file facts; and `telos-lsp/src/index.rs` remains a text-derived semantic compatibility index.
 
 The implementation order below is designed around one rule:
 
@@ -82,115 +82,115 @@ That prevents a prolonged third transitional architecture.
 
 ## 2.1 Create
 
-- [ ] `docs/impl/semantic/semantic-correctness/part-3/phalcom_lsp_semantic_retirement_tech_spec.md`
+- [ ] `docs/impl/semantic/semantic-correctness/part-3/telos_lsp_semantic_retirement_tech_spec.md`
   - Install the accompanying technical specification in-repository.
-- [ ] `docs/impl/semantic/semantic-correctness/part-3/phalcom_lsp_semantic_retirement_implementation_plan.md`
+- [ ] `docs/impl/semantic/semantic-correctness/part-3/telos_lsp_semantic_retirement_implementation_plan.md`
   - Install this plan in-repository.
-- [ ] `phalcom-semantic/src/editor.rs`
+- [ ] `telos-semantic/src/editor.rs`
   - Canonical, protocol-independent IDE/query facade over one `SemanticSnapshot`.
-- [ ] `phalcom-lsp/src/publication.rs`
+- [ ] `telos-lsp/src/publication.rs`
   - Tiny immutable snapshot publication cell; no semantic algorithms.
-- [ ] `phalcom-lsp/src/core_documents.rs`
+- [ ] `telos-lsp/src/core_documents.rs`
   - LSP-only virtual/configured core document transport after semantic core construction is removed from the LSP.
-- [ ] `phalcom-semantic/tests/semantic/integration/editor.rs`
+- [ ] `telos-semantic/tests/semantic/integration/editor.rs`
   - Canonical editor-query integration tests.
-- [ ] `phalcom-lsp/tests/semantic_boundary.rs`
+- [ ] `telos-lsp/tests/semantic_boundary.rs`
   - Physical/dependency/forbidden-symbol architecture regression gate.
 
 ## 2.2 Modify
 
-- [ ] `phalcom-modules/src/session.rs`
+- [ ] `telos-modules/src/session.rs`
   - Add a heterogeneous transactional source-mutation batch API that relinks once.
-- [ ] `phalcom-modules/src/query.rs`
+- [ ] `telos-modules/src/query.rs`
   - Add immutable source-to-module provenance queries without filesystem work.
-- [ ] `phalcom-semantic/src/session.rs`
+- [ ] `telos-semantic/src/session.rs`
   - Add one semantic batch entry point and expose publication directly.
-- [ ] `phalcom-semantic/src/snapshot.rs`
+- [ ] `telos-semantic/src/snapshot.rs`
   - Publish reverse source provenance and `editor()` facade entry point.
-- [ ] `phalcom-semantic/src/source_index/scope.rs`
+- [ ] `telos-semantic/src/source_index/scope.rs`
   - Publish source declaration/member metadata needed by editor presentation.
-- [ ] `phalcom-semantic/src/source_index/builder.rs`
+- [ ] `telos-semantic/src/source_index/builder.rs`
   - Populate canonical declaration/callable/field source metadata during the existing AST source-index build.
-- [ ] `phalcom-semantic/src/source_index/mod.rs`
+- [ ] `telos-semantic/src/source_index/mod.rs`
   - Expose source metadata queries.
-- [ ] `phalcom-semantic/src/presentation.rs`
+- [ ] `telos-semantic/src/presentation.rs`
   - Add canonical advisory `ValueShape` rendering and callable/member presentation helpers that do not contain LSP types.
-- [ ] `phalcom-semantic/src/lib.rs`
+- [ ] `telos-semantic/src/lib.rs`
   - Export editor facade and new presentation/source metadata types.
-- [ ] `phalcom-semantic/tests/semantic/integration/mod.rs`
+- [ ] `telos-semantic/tests/semantic/integration/mod.rs`
   - Register `mod editor;`.
-- [ ] `phalcom-semantic/tests/semantic/integration/source_index.rs`
+- [ ] `telos-semantic/tests/semantic/integration/source_index.rs`
   - Add source metadata coverage to the existing canonical source-index test suite.
-- [ ] `phalcom-semantic/tests/semantic/integration/workspace.rs`
+- [ ] `telos-semantic/tests/semantic/integration/workspace.rs`
   - Add canonical batch publication/reuse tests where appropriate.
-- [ ] `phalcom-lsp/src/documents.rs`
-  - Replace legacy `FileRevision` with canonical `phalcom_modules::SourceRevision`.
-- [ ] `phalcom-lsp/src/analysis_service.rs`
+- [ ] `telos-lsp/src/documents.rs`
+  - Replace legacy `FileRevision` with canonical `telos_modules::SourceRevision`.
+- [ ] `telos-lsp/src/analysis_service.rs`
   - Remove `SemanticEngine`, legacy `SemanticDb`, old snapshot wrapper, old revision/generation types, canonical replay bridge, and legacy semantic counters.
-- [ ] `phalcom-lsp/src/request_context.rs`
+- [ ] `telos-lsp/src/request_context.rs`
   - Pin exactly one canonical semantic snapshot.
-- [ ] `phalcom-lsp/src/backend.rs`
+- [ ] `telos-lsp/src/backend.rs`
   - Remove dual-world fields/helpers/fallbacks; route semantic questions to canonical editor queries.
-- [ ] `phalcom-lsp/src/completion.rs`
+- [ ] `telos-lsp/src/completion.rs`
   - Delete legacy receiver model; use canonical editor facade.
-- [ ] `phalcom-lsp/src/hover.rs`
+- [ ] `telos-lsp/src/hover.rs`
   - Delete legacy semantic types and AST semantic-surface reconstruction; consume canonical source/member presentation.
-- [ ] `phalcom-lsp/src/signature_help.rs`
+- [ ] `telos-lsp/src/signature_help.rs`
   - Delete legacy renderer; consume canonical callable presentation; remove duplicate `ValueShape` renderer.
-- [ ] `phalcom-lsp/src/inlay_hints.rs`
+- [ ] `telos-lsp/src/inlay_hints.rs`
   - Replace legacy file/local facts with canonical source/formal/advisory queries.
-- [ ] `phalcom-lsp/src/semantic_tokens.rs`
+- [ ] `telos-lsp/src/semantic_tokens.rs`
   - Keep lexical pass, replace legacy semantic refinement with canonical occurrences/source sites.
-- [ ] `phalcom-lsp/src/diagnostics.rs`
+- [ ] `telos-lsp/src/diagnostics.rs`
   - Keep protocol conversion; make canonical diagnostics the only semantic input.
-- [ ] `phalcom-lsp/src/perf.rs`
+- [ ] `telos-lsp/src/perf.rs`
   - Remove counters that describe the deleted LSP analyzer; retain scheduler/protocol counters and report canonical semantic update stats separately.
-- [ ] `phalcom-lsp/src/lib.rs`
+- [ ] `telos-lsp/src/lib.rs`
   - Remove `pub mod semantic;` and stale module documentation; add `publication`/`core_documents` as appropriate.
-- [ ] `phalcom-lsp/Cargo.toml`
-  - Remove direct `phalcom-native-surface`; register new `semantic_boundary` test.
-- [ ] `phalcom-lsp/tests/single_world_cutover.rs`
+- [ ] `telos-lsp/Cargo.toml`
+  - Remove direct `telos-native-surface`; register new `semantic_boundary` test.
+- [ ] `telos-lsp/tests/single_world_cutover.rs`
   - Replace legacy DB-mediated publication test with direct publication/session test.
-- [ ] `phalcom-lsp/tests/integration.rs`
+- [ ] `telos-lsp/tests/integration.rs`
   - Update navigation/diagnostics/completion assertions to single-world behavior.
-- [ ] `phalcom-lsp/tests/core_startup.rs`
+- [ ] `telos-lsp/tests/core_startup.rs`
   - Prove canonical core semantics and LSP virtual-source transport independently.
-- [ ] `phalcom-lsp/tests/module_navigation.rs`
+- [ ] `telos-lsp/tests/module_navigation.rs`
   - Prove canonical source/module provenance drives closed-file navigation.
-- [ ] `phalcom-lsp/tests/professional_semantic_presentation.rs`
+- [ ] `telos-lsp/tests/professional_semantic_presentation.rs`
   - Prove hover/signature/inlay presentation consumes canonical facts.
-- [ ] `docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_implementation_checklist.md`
+- [ ] `docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_implementation_checklist.md`
   - Mark only genuinely completed closure items and link this phase.
 - [ ] `.agents/skills/semantic-analysis-development/references/current-architecture.md`
   - Remove dual-world descriptions after code cutover.
-- [ ] `.agents/skills/phalcom-semantic-model/references/current-implementation-map.md`
+- [ ] `.agents/skills/telos-semantic-model/references/current-implementation-map.md`
   - Update semantic ownership map.
-- [ ] `.agents/skills/phalcom-semantic-model/references/modules-and-incrementality.md`
+- [ ] `.agents/skills/telos-semantic-model/references/modules-and-incrementality.md`
   - Update canonical workspace/session and source lifecycle documentation.
 
 ## 2.3 Delete
 
 Delete the entire legacy semantic package after all consumers are cut over:
 
-- [ ] `phalcom-lsp/src/semantic/analyzer.rs`
-- [ ] `phalcom-lsp/src/semantic/callable.rs`
-- [ ] `phalcom-lsp/src/semantic/core_source.rs`
-- [ ] `phalcom-lsp/src/semantic/dispatch.rs`
-- [ ] `phalcom-lsp/src/semantic/engine.rs`
-- [ ] `phalcom-lsp/src/semantic/facts.rs`
-- [ ] `phalcom-lsp/src/semantic/flow.rs`
-- [ ] `phalcom-lsp/src/semantic/ids.rs`
-- [ ] `phalcom-lsp/src/semantic/infer.rs`
-- [ ] `phalcom-lsp/src/semantic/invalidation.rs`
-- [ ] `phalcom-lsp/src/semantic/module_graph.rs`
-- [ ] `phalcom-lsp/src/semantic/occurrence.rs`
-- [ ] `phalcom-lsp/src/semantic/query.rs`
-- [ ] `phalcom-lsp/src/semantic/scope.rs`
-- [ ] `phalcom-lsp/src/semantic/snapshot.rs`
-- [ ] `phalcom-lsp/src/semantic/source.rs`
-- [ ] `phalcom-lsp/src/semantic/surface.rs`
-- [ ] `phalcom-lsp/src/semantic/mod.rs`
-- [ ] `phalcom-lsp/src/index.rs`
+- [ ] `telos-lsp/src/semantic/analyzer.rs`
+- [ ] `telos-lsp/src/semantic/callable.rs`
+- [ ] `telos-lsp/src/semantic/core_source.rs`
+- [ ] `telos-lsp/src/semantic/dispatch.rs`
+- [ ] `telos-lsp/src/semantic/engine.rs`
+- [ ] `telos-lsp/src/semantic/facts.rs`
+- [ ] `telos-lsp/src/semantic/flow.rs`
+- [ ] `telos-lsp/src/semantic/ids.rs`
+- [ ] `telos-lsp/src/semantic/infer.rs`
+- [ ] `telos-lsp/src/semantic/invalidation.rs`
+- [ ] `telos-lsp/src/semantic/module_graph.rs`
+- [ ] `telos-lsp/src/semantic/occurrence.rs`
+- [ ] `telos-lsp/src/semantic/query.rs`
+- [ ] `telos-lsp/src/semantic/scope.rs`
+- [ ] `telos-lsp/src/semantic/snapshot.rs`
+- [ ] `telos-lsp/src/semantic/source.rs`
+- [ ] `telos-lsp/src/semantic/surface.rs`
+- [ ] `telos-lsp/src/semantic/mod.rs`
+- [ ] `telos-lsp/src/index.rs`
 
 ---
 
@@ -200,15 +200,15 @@ Delete the entire legacy semantic package after all consumers are cut over:
 
 **Files:**
 - Create the two Part 3 retirement docs.
-- Create `phalcom-lsp/tests/semantic_boundary.rs` initially as a characterization test.
-- Modify `phalcom-lsp/Cargo.toml` to register the new integration test because `autotests = false`.
+- Create `telos-lsp/tests/semantic_boundary.rs` initially as a characterization test.
+- Modify `telos-lsp/Cargo.toml` to register the new integration test because `autotests = false`.
 
 ### 3.1 Install the docs
 
 - [ ] Copy the technical spec to:
-  `docs/impl/semantic/semantic-correctness/part-3/phalcom_lsp_semantic_retirement_tech_spec.md`.
+  `docs/impl/semantic/semantic-correctness/part-3/telos_lsp_semantic_retirement_tech_spec.md`.
 - [ ] Copy this implementation plan to:
-  `docs/impl/semantic/semantic-correctness/part-3/phalcom_lsp_semantic_retirement_implementation_plan.md`.
+  `docs/impl/semantic/semantic-correctness/part-3/telos_lsp_semantic_retirement_implementation_plan.md`.
 - [ ] Add a short “Part 3 architectural closure” entry to the Part 3 checklist linking both files.
 - [ ] Explicitly record:
   `Grounded HEAD: 24919cd26019c6b5ffa72b069fa4692255ab0108`.
@@ -240,15 +240,15 @@ Also add dependency-source guards that can pass immediately:
 ```rust
 #[test]
 fn semantic_crate_has_no_lsp_dependency() {
-    let semantic_manifest = workspace_root().join("phalcom-semantic/Cargo.toml");
+    let semantic_manifest = workspace_root().join("telos-semantic/Cargo.toml");
     let text = fs::read_to_string(semantic_manifest).unwrap();
     assert!(!text.contains("tower-lsp"));
-    assert!(!text.contains("phalcom-lsp"));
+    assert!(!text.contains("telos-lsp"));
 }
 ```
 
 - [ ] Run:
-  `cargo test -p phalcom-lsp --test semantic_boundary semantic_crate_has_no_lsp_dependency`
+  `cargo test -p telos-lsp --test semantic_boundary semantic_crate_has_no_lsp_dependency`
 - [ ] Commit:
   `docs(lsp): establish single-world retirement closure gate`
 
@@ -259,7 +259,7 @@ fn semantic_crate_has_no_lsp_dependency() {
 **Purpose:** The LSP worker must be able to apply a coalesced heterogeneous batch without replaying the entire source catalog and without relinking once per mutation.
 
 **Files:**
-- Modify `phalcom-modules/src/session.rs`.
+- Modify `telos-modules/src/session.rs`.
 - Add tests in the existing `#[cfg(test)]` section of `session.rs` or the crate’s existing session tests.
 
 ## 4.1 Add the canonical batch mutation type
@@ -273,7 +273,7 @@ pub enum WorkspaceSourceBatchMutation {
         source: SourceLocation,
         text: Arc<str>,
         revision: SourceRevision,
-        recovered_program: Option<Arc<phalcom_ast::ast::Program>>,
+        recovered_program: Option<Arc<telos_ast::ast::Program>>,
     },
     RemoveOverlay {
         source: SourceId,
@@ -362,7 +362,7 @@ The rollback test must assert both `session.sources()` and `session.linked()` st
 - [ ] Run the new test and prove it fails before implementation.
 - [ ] Implement the batch.
 - [ ] Run:
-  `cargo test -p phalcom-modules`
+  `cargo test -p telos-modules`
 - [ ] Commit:
   `feat(modules): add transactional workspace source batches`
 
@@ -370,12 +370,12 @@ The rollback test must assert both `session.sources()` and `session.linked()` st
 
 # 5. Task 2 — Add One Semantic Batch Entry Point
 
-**Purpose:** A coalesced LSP batch must enter `phalcom-semantic` once and produce one `SemanticWorkspacePublication`.
+**Purpose:** A coalesced LSP batch must enter `telos-semantic` once and produce one `SemanticWorkspacePublication`.
 
 **Files:**
-- Modify `phalcom-semantic/src/session.rs`.
-- Modify `phalcom-semantic/src/lib.rs`.
-- Modify `phalcom-semantic/tests/semantic/integration/workspace.rs`.
+- Modify `telos-semantic/src/session.rs`.
+- Modify `telos-semantic/src/lib.rs`.
+- Modify `telos-semantic/tests/semantic/integration/workspace.rs`.
 
 ## 5.1 Add the API
 
@@ -387,7 +387,7 @@ pub fn apply_module_mutations<I>(
     mutations: I,
 ) -> Result<SemanticWorkspacePublication, WorkspaceModuleSessionError>
 where
-    I: IntoIterator<Item = phalcom_modules::WorkspaceSourceBatchMutation>,
+    I: IntoIterator<Item = telos_modules::WorkspaceSourceBatchMutation>,
 {
     let update = self.module_session.apply_batch(mutations)?;
     Ok(self.update_module_workspace(update))
@@ -414,13 +414,13 @@ N source mutations -> N link updates -> N semantic snapshots
 
 ## 5.2 Export the batch mutation type where appropriate
 
-Prefer re-exporting from `phalcom-modules`, not cloning it into semantic:
+Prefer re-exporting from `telos-modules`, not cloning it into semantic:
 
 ```rust
-pub use phalcom_modules::WorkspaceSourceBatchMutation;
+pub use telos_modules::WorkspaceSourceBatchMutation;
 ```
 
-only if that is consistent with the current `phalcom-semantic/src/lib.rs` re-export policy.
+only if that is consistent with the current `telos-semantic/src/lib.rs` re-export policy.
 
 ## 5.3 Tests
 
@@ -448,9 +448,9 @@ assert_eq!(second.snapshot.id.workspace(), first.snapshot.id.workspace());
 Use the actual `SnapshotId` accessors available at implementation time; do not add identity getters purely for a test if equality of constituent IDs is already exposed.
 
 - [ ] Run:
-  `cargo test -p phalcom-semantic --test semantic workspace`
+  `cargo test -p telos-semantic --test semantic workspace`
 - [ ] Run:
-  `cargo test -p phalcom-semantic`
+  `cargo test -p telos-semantic`
 - [ ] Commit:
   `feat(semantic): publish one snapshot per workspace batch`
 
@@ -461,8 +461,8 @@ Use the actual `SnapshotId` accessors available at implementation time; do not a
 **Purpose:** `RequestContext` and navigation must map LSP source documents to canonical `ModuleId` without legacy `DocumentModuleMap`, URI-as-module identity, request-time canonicalization, or filesystem reads.
 
 **Files:**
-- Modify `phalcom-semantic/src/snapshot.rs`.
-- Modify `phalcom-modules/src/query.rs`.
+- Modify `telos-semantic/src/snapshot.rs`.
+- Modify `telos-modules/src/query.rs`.
 - Modify semantic workspace/source-index tests.
 
 ## 6.1 Extend `ModuleQueryProducts`
@@ -476,7 +476,7 @@ pub sources: Arc<BTreeMap<ModuleId, SourceLocation>>,
 Add canonical reverse maps built once when the snapshot is created:
 
 ```rust
-pub source_modules: Arc<BTreeMap<phalcom_modules::SourceId, ModuleId>>,
+pub source_modules: Arc<BTreeMap<telos_modules::SourceId, ModuleId>>,
 pub display_path_modules: Arc<BTreeMap<PathBuf, ModuleId>>,
 ```
 
@@ -516,10 +516,10 @@ Update `SemanticSnapshot::module_queries()` to pass the new maps.
 
 ## 6.3 Add a snapshot convenience query
 
-In `phalcom-semantic/src/snapshot.rs`, add:
+In `telos-semantic/src/snapshot.rs`, add:
 
 ```rust
-pub fn module_for_source(&self, source: &phalcom_modules::SourceId) -> Option<&ModuleId> {
+pub fn module_for_source(&self, source: &telos_modules::SourceId) -> Option<&ModuleId> {
     self.module_products.source_modules.get(source)
 }
 ```
@@ -535,7 +535,7 @@ Optionally add `module_for_display_path` if request code benefits.
 - [ ] Assert lookup remains stable across an overlay edit.
 
 - [ ] Run:
-  `cargo test -p phalcom-semantic --test semantic workspace`
+  `cargo test -p telos-semantic --test semantic workspace`
 - [ ] Commit:
   `feat(semantic): publish reverse source provenance`
 
@@ -546,11 +546,11 @@ Optionally add `module_for_display_path` if request code benefits.
 **Purpose:** Hover, signature help, inlay hints, definition locations, and semantic tokens currently retain legacy AST/member surfaces partly because canonical source products do not expose enough source-member metadata.
 
 **Files:**
-- Modify `phalcom-semantic/src/source_index/scope.rs`.
-- Modify `phalcom-semantic/src/source_index/builder.rs`.
-- Modify `phalcom-semantic/src/source_index/mod.rs`.
-- Modify `phalcom-semantic/src/lib.rs`.
-- Modify `phalcom-semantic/tests/semantic/integration/source_index.rs`.
+- Modify `telos-semantic/src/source_index/scope.rs`.
+- Modify `telos-semantic/src/source_index/builder.rs`.
+- Modify `telos-semantic/src/source_index/mod.rs`.
+- Modify `telos-semantic/src/lib.rs`.
+- Modify `telos-semantic/tests/semantic/integration/source_index.rs`.
 
 ## 7.1 Add protocol-independent source metadata types
 
@@ -666,7 +666,7 @@ Assert kind and exact `name_range`/`declaration_range` from the parser.
 - [ ] Prove test fails before metadata exists.
 - [ ] Implement.
 - [ ] Run:
-  `cargo test -p phalcom-semantic --test semantic source_index`
+  `cargo test -p telos-semantic --test semantic source_index`
 - [ ] Commit:
   `feat(semantic): publish canonical source member metadata`
 
@@ -677,15 +677,15 @@ Assert kind and exact `name_range`/`declaration_range` from the parser.
 **Purpose:** LSP files should render LSP objects, not reimplement language-semantic shape/type interpretation.
 
 **Files:**
-- Modify `phalcom-semantic/src/presentation.rs`.
-- Modify `phalcom-semantic/src/lib.rs`.
-- Add tests in `phalcom-semantic/tests/semantic/integration/presentation.rs`.
+- Modify `telos-semantic/src/presentation.rs`.
+- Modify `telos-semantic/src/lib.rs`.
+- Add tests in `telos-semantic/tests/semantic/integration/presentation.rs`.
 
 ## 8.1 Move `ValueShape` text rendering out of the LSP
 
-`phalcom-lsp/src/signature_help.rs` currently contains `render_compiler_shape`.
+`telos-lsp/src/signature_help.rs` currently contains `render_compiler_shape`.
 
-Add to `phalcom-semantic/src/presentation.rs`:
+Add to `telos-semantic/src/presentation.rs`:
 
 ```rust
 pub struct AdvisoryPresenter;
@@ -734,7 +734,7 @@ Avoid a second “semantic surface”; this is a read-only rendering projection 
 - [ ] Move representative shape rendering expectations from LSP tests into semantic presentation tests.
 - [ ] Add known/formal/dynamic/unknown callable parameter/return presentation tests.
 - [ ] Run:
-  `cargo test -p phalcom-semantic --test semantic presentation`
+  `cargo test -p telos-semantic --test semantic presentation`
 - [ ] Commit:
   `refactor(semantic): centralize IDE-neutral semantic presentation`
 
@@ -742,14 +742,14 @@ Avoid a second “semantic surface”; this is a read-only rendering projection 
 
 # 9. Task 6 — Add the Canonical Editor Query Facade
 
-**Purpose:** `backend.rs`, `completion.rs`, and `hover.rs` currently stitch canonical facts together into request-time semantic algorithms. Centralize that reasoning once in `phalcom-semantic`.
+**Purpose:** `backend.rs`, `completion.rs`, and `hover.rs` currently stitch canonical facts together into request-time semantic algorithms. Centralize that reasoning once in `telos-semantic`.
 
 **Files:**
-- Create `phalcom-semantic/src/editor.rs`.
-- Modify `phalcom-semantic/src/lib.rs`.
-- Modify `phalcom-semantic/src/snapshot.rs`.
-- Create `phalcom-semantic/tests/semantic/integration/editor.rs`.
-- Modify `phalcom-semantic/tests/semantic/integration/mod.rs`.
+- Create `telos-semantic/src/editor.rs`.
+- Modify `telos-semantic/src/lib.rs`.
+- Modify `telos-semantic/src/snapshot.rs`.
+- Create `telos-semantic/tests/semantic/integration/editor.rs`.
+- Modify `telos-semantic/tests/semantic/integration/mod.rs`.
 
 ## 9.1 Define facade types
 
@@ -931,10 +931,10 @@ Cover at minimum:
 - [ ] unknown receiver returns `None`/empty rather than guessing.
 
 Run:
-`cargo test -p phalcom-semantic --test semantic editor`
+`cargo test -p telos-semantic --test semantic editor`
 
 Then:
-`cargo test -p phalcom-semantic`
+`cargo test -p telos-semantic`
 
 Commit:
 `feat(semantic): add canonical editor query facade`
@@ -943,25 +943,25 @@ Commit:
 
 # 10. Task 7 — Add the LSP Publication Cell and Migrate Revisions
 
-**Purpose:** Replace `phalcom_lsp::semantic::SemanticDb` publication duties before deleting its semantic duties.
+**Purpose:** Replace `telos_lsp::semantic::SemanticDb` publication duties before deleting its semantic duties.
 
 **Files:**
-- Create `phalcom-lsp/src/publication.rs`.
-- Modify `phalcom-lsp/src/lib.rs`.
-- Modify `phalcom-lsp/src/documents.rs`.
-- Begin modifying `phalcom-lsp/src/analysis_service.rs`.
+- Create `telos-lsp/src/publication.rs`.
+- Modify `telos-lsp/src/lib.rs`.
+- Modify `telos-lsp/src/documents.rs`.
+- Begin modifying `telos-lsp/src/analysis_service.rs`.
 - Modify tests that construct `FileRevision`.
 
 ## 10.1 Create publication cell
 
-`phalcom-lsp/src/publication.rs`:
+`telos-lsp/src/publication.rs`:
 
 ```rust
 use std::sync::{Arc, RwLock};
 
 #[derive(Default)]
 pub struct SemanticPublication {
-    current: RwLock<Option<Arc<phalcom_semantic::SemanticSnapshot>>>,
+    current: RwLock<Option<Arc<telos_semantic::SemanticSnapshot>>>,
 }
 
 impl SemanticPublication {
@@ -969,13 +969,13 @@ impl SemanticPublication {
         Self::default()
     }
 
-    pub fn load(&self) -> Option<Arc<phalcom_semantic::SemanticSnapshot>> {
+    pub fn load(&self) -> Option<Arc<telos_semantic::SemanticSnapshot>> {
         self.current.read().expect("semantic publication lock poisoned").clone()
     }
 
     pub fn publish(
         &self,
-        snapshot: Arc<phalcom_semantic::SemanticSnapshot>,
+        snapshot: Arc<telos_semantic::SemanticSnapshot>,
     ) {
         *self.current.write().expect("semantic publication lock poisoned") = Some(snapshot);
     }
@@ -1003,7 +1003,7 @@ use crate::semantic::FileRevision;
 with:
 
 ```rust
-use phalcom_modules::SourceRevision;
+use telos_modules::SourceRevision;
 ```
 
 Change `Document.revision`, `DocumentSnapshot.revision`, `open_or_update*`, and `bump_revision` to `SourceRevision`.
@@ -1044,7 +1044,7 @@ fn publication_cell_pins_exact_canonical_arc() {
 ```
 
 - [ ] Run:
-  `cargo test -p phalcom-lsp --test single_world_cutover`
+  `cargo test -p telos-lsp --test single_world_cutover`
 - [ ] Commit:
   `refactor(lsp): publish canonical semantic snapshots directly`
 
@@ -1054,7 +1054,7 @@ fn publication_cell_pins_exact_canonical_arc() {
 
 **Purpose:** Remove the most expensive architectural duplication: two semantic engines per edit.
 
-**Primary file:** `phalcom-lsp/src/analysis_service.rs`
+**Primary file:** `telos-lsp/src/analysis_service.rs`
 
 **Related files:** `backend.rs`, `perf.rs`, `single_world_cutover.rs`.
 
@@ -1100,7 +1100,7 @@ Replace with one persistent state:
 
 ```rust
 struct AnalysisWorkerState {
-    semantic: phalcom_semantic::SemanticWorkspaceSession,
+    semantic: telos_semantic::SemanticWorkspaceSession,
 }
 ```
 
@@ -1121,7 +1121,7 @@ Delete:
 Instead translate pending LSP work into:
 
 ```rust
-Vec<phalcom_modules::WorkspaceSourceBatchMutation>
+Vec<telos_modules::WorkspaceSourceBatchMutation>
 ```
 
 and call:
@@ -1182,7 +1182,7 @@ Workspace scan may discover files syntactically, but import identity/reachabilit
 
 ## 11.7 Publish effects from canonical publication
 
-Replace merged legacy/canonical effects with mapping solely from `phalcom_semantic::SemanticPublicationEffects`.
+Replace merged legacy/canonical effects with mapping solely from `telos_semantic::SemanticPublicationEffects`.
 
 LSP policy mapping should look conceptually like:
 
@@ -1219,7 +1219,7 @@ Rewrite `worker_reuses_compiler_snapshot_store_across_edits` in `single_world_cu
 
 Before:
 ```rust
-let db = Arc::new(phalcom_lsp::semantic::SemanticDb::new());
+let db = Arc::new(telos_lsp::semantic::SemanticDb::new());
 let (service, _events) = AnalysisService::new(db.clone());
 ...
 let first = db.compiler_snapshot().expect(...);
@@ -1250,7 +1250,7 @@ Assert:
 Add a counter/test hook proving the old flow/solver never runs—once `SemanticEngine` is gone this becomes structurally true.
 
 - [ ] Run:
-  `cargo test -p phalcom-lsp --test single_world_cutover`
+  `cargo test -p telos-lsp --test single_world_cutover`
 - [ ] Run analysis service/status/logging tests.
 - [ ] Commit:
   `refactor(lsp): route analysis worker through one semantic session`
@@ -1259,14 +1259,14 @@ Add a counter/test hook proving the old flow/solver never runs—once `SemanticE
 
 # 12. Task 9 — Separate Core Document Transport From Core Semantics
 
-**Purpose:** Delete `phalcom-lsp/src/semantic/core_source.rs` without losing virtual core-document UX.
+**Purpose:** Delete `telos-lsp/src/semantic/core_source.rs` without losing virtual core-document UX.
 
 **Files:**
-- Create `phalcom-lsp/src/core_documents.rs`.
+- Create `telos-lsp/src/core_documents.rs`.
 - Modify `backend.rs`.
 - Modify `core_startup.rs`.
 - Later delete `semantic/core_source.rs`.
-- Later remove `phalcom-native-surface` from LSP Cargo.
+- Later remove `telos-native-surface` from LSP Cargo.
 
 ## 12.1 Preserve only transport concerns
 
@@ -1275,7 +1275,7 @@ Move/rewrite only:
 - workspace physical canonical universe source discovery if still useful for opening source;
 - bundled virtual text generation;
 - physical URI bookkeeping;
-- `phalcom://` virtual document rendering/serving.
+- `telos://` virtual document rendering/serving.
 
 Do **not** move:
 - `build_core_surface`;
@@ -1287,7 +1287,7 @@ Do **not** move:
 
 ## 12.2 Canonical semantic core rule
 
-The authoritative core semantic universe is whatever `phalcom-semantic`/canonical module/core-surface infrastructure already publishes.
+The authoritative core semantic universe is whatever `telos-semantic`/canonical module/core-surface infrastructure already publishes.
 
 A configured LSP core path must not silently replace canonical semantics by rebuilding an LSP-only core surface.
 
@@ -1299,7 +1299,7 @@ Do not preserve semantic override behavior solely inside `core_documents.rs`.
 
 ## 12.3 Use canonical core presentation
 
-Where the LSP needs generated virtual core content, use canonical `phalcom_semantic::core_surface` presentation products (e.g. `ClassPresentation::render_virtual_source`) or canonical builtin source provider output. Do not read `phalcom_native_surface` directly.
+Where the LSP needs generated virtual core content, use canonical `telos_semantic::core_surface` presentation products (e.g. `ClassPresentation::render_virtual_source`) or canonical builtin source provider output. Do not read `telos_native_surface` directly.
 
 ## 12.4 Tests
 
@@ -1308,7 +1308,7 @@ Update `core_startup.rs` to prove separately:
 - [ ] completion/hover over core members uses canonical IDs;
 - [ ] virtual core URI rendering works without an LSP semantic DB;
 - [ ] configured physical source URI selection affects navigation/provenance only unless canonical semantic configuration explicitly says otherwise;
-- [ ] no direct `phalcom_native_surface` import exists in LSP source.
+- [ ] no direct `telos_native_surface` import exists in LSP source.
 
 Commit:
 `refactor(lsp): separate core document transport from semantics`
@@ -1319,7 +1319,7 @@ Commit:
 
 **Purpose:** Establish the request-level invariant before migrating individual handlers.
 
-**File:** `phalcom-lsp/src/request_context.rs`
+**File:** `telos-lsp/src/request_context.rs`
 
 ## 13.1 Replace the struct
 
@@ -1329,8 +1329,8 @@ Current dual-world shape must become:
 pub struct RequestContext {
     pub uri: Url,
     pub document: DocumentSnapshot,
-    pub semantic: Arc<phalcom_semantic::SemanticSnapshot>,
-    pub module: Option<phalcom_modules::ModuleId>,
+    pub semantic: Arc<telos_semantic::SemanticSnapshot>,
+    pub module: Option<telos_modules::ModuleId>,
     pub source_match: SourceMatch,
 }
 ```
@@ -1400,8 +1400,8 @@ Commit:
 **Purpose:** Remove the simplest semantic consumer first and establish the stale policy.
 
 **Files:**
-- `phalcom-lsp/src/diagnostics.rs`
-- `phalcom-lsp/src/backend.rs`
+- `telos-lsp/src/diagnostics.rs`
+- `telos-lsp/src/backend.rs`
 - diagnostics tests.
 
 ## 14.1 Simplify combined diagnostics
@@ -1416,7 +1416,7 @@ with:
 ```rust
 fn combined_diagnostics_for(
     documents: &DocumentStore,
-    semantic: Option<&phalcom_semantic::SemanticSnapshot>,
+    semantic: Option<&telos_semantic::SemanticSnapshot>,
     uri: &Url,
 ) -> Option<DiagnosticPublication>
 ```
@@ -1462,8 +1462,8 @@ Commit:
 **Purpose:** Remove identity translation and make canonical source identity the only navigation substrate.
 
 **Files:**
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-lsp/src/index.rs` consumers
+- `telos-lsp/src/backend.rs`
+- `telos-lsp/src/index.rs` consumers
 - `module_navigation.rs`
 - integration tests.
 
@@ -1486,7 +1486,7 @@ Create one LSP conversion helper:
 
 ```rust
 fn source_site_location(
-    snapshot: &phalcom_semantic::SemanticSnapshot,
+    snapshot: &telos_semantic::SemanticSnapshot,
     site: &SourceSiteId,
 ) -> Option<Location>
 ```
@@ -1536,7 +1536,7 @@ pub fn workspace_symbols(&self, query: &str) -> Vec<WorkspaceSymbolView>;
 
 if the existing source index cannot efficiently enumerate declarations/callables/fields.
 
-This query belongs in `phalcom-semantic::editor`, not in LSP.
+This query belongs in `telos-semantic::editor`, not in LSP.
 
 ## 15.7 Tests
 
@@ -1558,8 +1558,8 @@ Commit:
 # 16. Task 13 — Cut Completion Over and Delete LSP Receiver Semantics
 
 **Files:**
-- `phalcom-lsp/src/completion.rs`
-- `phalcom-lsp/src/backend.rs`
+- `telos-lsp/src/completion.rs`
+- `telos-lsp/src/backend.rs`
 - semantic editor tests and LSP completion tests.
 
 ## 16.1 Delete dual receiver types
@@ -1574,7 +1574,7 @@ CompilerResolvedReceiver
 Keep one LSP-side thin adapter only if needed for rendering, preferably use canonical:
 
 ```rust
-phalcom_semantic::ResolvedReceiver
+telos_semantic::ResolvedReceiver
 ```
 
 directly.
@@ -1648,9 +1648,9 @@ Commit:
 # 17. Task 14 — Cut Hover Over and Canonicalize Phaldoc Attachment
 
 **Files:**
-- `phalcom-lsp/src/hover.rs`
-- `phalcom-lsp/src/backend.rs`
-- `phalcom-semantic` source/presentation as needed
+- `telos-lsp/src/hover.rs`
+- `telos-lsp/src/backend.rs`
+- `telos-semantic` source/presentation as needed
 - `professional_semantic_presentation.rs`.
 
 ## 17.1 Remove legacy semantic imports
@@ -1731,7 +1731,7 @@ Commit:
 
 # 18. Task 15 — Cut Signature Help Over
 
-**File:** `phalcom-lsp/src/signature_help.rs` and backend signature-help handler.
+**File:** `telos-lsp/src/signature_help.rs` and backend signature-help handler.
 
 ## 18.1 Keep call-site syntax recovery
 
@@ -1769,7 +1769,7 @@ but change it to consume one canonical protocol-neutral callable presentation re
 Use:
 
 ```rust
-phalcom_semantic::AdvisoryPresenter::present_shape(...)
+telos_semantic::AdvisoryPresenter::present_shape(...)
 ```
 
 ## 18.4 Resolve callable canonically
@@ -1803,7 +1803,7 @@ Commit:
 **Purpose:** This is the largest feature-specific cutover because `inlay_hints.rs` still depends heavily on legacy file snapshots/local facts.
 
 **Files:**
-- `phalcom-lsp/src/inlay_hints.rs`
+- `telos-lsp/src/inlay_hints.rs`
 - semantic source metadata/editor/presentation tests
 - professional presentation tests.
 
@@ -1905,7 +1905,7 @@ Commit:
 
 # 20. Task 17 — Cut Semantic Tokens Over
 
-**File:** `phalcom-lsp/src/semantic_tokens.rs`
+**File:** `telos-lsp/src/semantic_tokens.rs`
 
 ## 20.1 Keep lexer pass
 
@@ -1961,7 +1961,7 @@ Commit:
 **Purpose:** Once navigation, hover, completion, workspace symbols, references, rename, and semantic tokens are canonical, the text-derived compatibility index has no legitimate semantic role.
 
 **Files:**
-- Delete `phalcom-lsp/src/index.rs`.
+- Delete `telos-lsp/src/index.rs`.
 - Modify `backend.rs`.
 - Modify `analysis_service.rs`.
 - Modify `lib.rs`.
@@ -2002,7 +2002,7 @@ Delete `src/index.rs`.
 Remove `pub mod index;` from `lib.rs`.
 
 Run:
-`rg "WorkspaceIndex|crate::index|DefinitionInfo|ClassMemberInfo" phalcom-lsp`
+`rg "WorkspaceIndex|crate::index|DefinitionInfo|ClassMemberInfo" telos-lsp`
 
 Expected: no production semantic references.
 
@@ -2013,7 +2013,7 @@ Commit:
 
 # 22. Task 19 — Remove Legacy Semantic Performance Counters
 
-**File:** `phalcom-lsp/src/perf.rs`
+**File:** `telos-lsp/src/perf.rs`
 
 ## 22.1 Keep LSP-owned counters
 
@@ -2049,7 +2049,7 @@ Update reset/snapshot/serialization/tests accordingly.
 When useful for logs, take metrics from:
 
 ```rust
-phalcom_semantic::SemanticUpdateStats
+telos_semantic::SemanticUpdateStats
 ```
 
 attached to each `SemanticWorkspacePublication`.
@@ -2061,7 +2061,7 @@ Commit:
 
 ---
 
-# 23. Task 20 — Physically Delete `phalcom-lsp/src/semantic/**`
+# 23. Task 20 — Physically Delete `telos-lsp/src/semantic/**`
 
 **Purpose:** The architecture is not complete until the alternate implementation is physically gone.
 
@@ -2070,7 +2070,7 @@ Commit:
 Before deletion:
 
 ```bash
-rg "crate::semantic|phalcom_lsp::semantic|SemanticDb|SemanticEngine|FileSemanticSnapshot|SemanticResolvedReceiver|canonical_callables|canonical_target_to_lsp" phalcom-lsp
+rg "crate::semantic|telos_lsp::semantic|SemanticDb|SemanticEngine|FileSemanticSnapshot|SemanticResolvedReceiver|canonical_callables|canonical_target_to_lsp" telos-lsp
 ```
 
 Every production reference must already be gone. Test references must have been migrated.
@@ -2078,11 +2078,11 @@ Every production reference must already be gone. Test references must have been 
 Also run:
 
 ```bash
-rg "ClassId|CallableId|FieldId|ScopeGraph|ValueShape|InferredValue|DispatchResolver|ModuleGraph" phalcom-lsp/src
+rg "ClassId|CallableId|FieldId|ScopeGraph|ValueShape|InferredValue|DispatchResolver|ModuleGraph" telos-lsp/src
 ```
 
 Interpret carefully:
-- canonical imports such as `phalcom_semantic::CallableId` are allowed;
+- canonical imports such as `telos_semantic::CallableId` are allowed;
 - locally defined semantic identity/engine types are not.
 
 ## 23.2 Delete all legacy files
@@ -2091,7 +2091,7 @@ Delete the full directory listed in §2.3.
 
 ## 23.3 Remove crate export
 
-In `phalcom-lsp/src/lib.rs`, delete:
+In `telos-lsp/src/lib.rs`, delete:
 
 ```rust
 pub mod semantic;
@@ -2108,13 +2108,13 @@ Rewrite crate docs:
 Run:
 
 ```bash
-rg "phalcom_native_surface|phalcom-native-surface" phalcom-lsp
+rg "telos_native_surface|telos-native-surface" telos-lsp
 ```
 
 If only `Cargo.toml` remains, delete:
 
 ```toml
-phalcom-native-surface = { path = "../phalcom-native-surface" }
+telos-native-surface = { path = "../telos-native-surface" }
 ```
 
 Do not remove semantic/native dependencies from canonical crates.
@@ -2128,8 +2128,8 @@ Do not remove `dashmap = "6.2.1"` because `documents.rs` still uses `DashMap`.
 Run:
 
 ```bash
-cargo check -p phalcom-lsp
-cargo test -p phalcom-lsp --test single_world_cutover
+cargo check -p telos-lsp
+cargo test -p telos-lsp --test single_world_cutover
 ```
 
 Any compilation failure referring to deleted semantic types is a real migration gap. Fix by using canonical APIs, not by restoring aliases.
@@ -2142,8 +2142,8 @@ Commit:
 # 24. Task 21 — Turn the Architecture Gate On
 
 **Files:**
-- `phalcom-lsp/tests/semantic_boundary.rs`
-- `phalcom-lsp/Cargo.toml`
+- `telos-lsp/tests/semantic_boundary.rs`
+- `telos-lsp/Cargo.toml`
 
 Remove the `#[ignore]` from the final boundary tests.
 
@@ -2158,7 +2158,7 @@ fn legacy_semantic_directory_does_not_exist() {
 
 ## 24.2 Forbidden local semantic definitions
 
-Read every `.rs` file under `phalcom-lsp/src` and reject definitions matching a narrow list:
+Read every `.rs` file under `telos-lsp/src` and reject definitions matching a narrow list:
 
 ```text
 struct SemanticDb
@@ -2179,13 +2179,13 @@ The gate should inspect definition syntax strings (`"struct SemanticEngine"`, et
 ## 24.3 Dependency gate
 
 Parse/read:
-- `phalcom-lsp/Cargo.toml`: must depend on `phalcom-semantic`.
-- `phalcom-semantic/Cargo.toml`: must not depend on `tower-lsp` or `phalcom-lsp`.
-- `phalcom-modules/Cargo.toml`: must not depend on `tower-lsp` or `phalcom-lsp`.
+- `telos-lsp/Cargo.toml`: must depend on `telos-semantic`.
+- `telos-semantic/Cargo.toml`: must not depend on `tower-lsp` or `telos-lsp`.
+- `telos-modules/Cargo.toml`: must not depend on `tower-lsp` or `telos-lsp`.
 
 ## 24.4 Direct native dependency gate
 
-Assert `phalcom-lsp/Cargo.toml` no longer includes `phalcom-native-surface`.
+Assert `telos-lsp/Cargo.toml` no longer includes `telos-native-surface`.
 
 ## 24.5 No legacy bridge names
 
@@ -2207,7 +2207,7 @@ Keep existing counters/tests and assert semantic requests do not increment:
 - `query_disk_reads`.
 
 Run:
-`cargo test -p phalcom-lsp --test semantic_boundary`
+`cargo test -p telos-lsp --test semantic_boundary`
 
 Commit:
 `test(lsp): enforce single semantic world`
@@ -2280,7 +2280,7 @@ fn ordinary_edits_reuse_type_store_and_module_identity() { ... }
 fn stale_source_never_invokes_semantic_fallback() { ... }
 ```
 
-There must be no construction of `phalcom_lsp::semantic::SemanticDb`.
+There must be no construction of `telos_lsp::semantic::SemanticDb`.
 
 Commit:
 `test(lsp): align tests with canonical semantic ownership`
@@ -2350,7 +2350,7 @@ Commit:
 
 This section gives direct “replace X with Y” anchors for the highest-risk files.
 
-## 27.1 `phalcom-lsp/src/analysis_service.rs`
+## 27.1 `telos-lsp/src/analysis_service.rs`
 
 ### Remove imports
 
@@ -2371,13 +2371,13 @@ use crate::semantic::{
 Add:
 
 ```rust
-use phalcom_modules::{
+use telos_modules::{
     SourceId,
     SourceLocation,
     SourceRevision,
     WorkspaceSourceBatchMutation,
 };
-use phalcom_semantic::{
+use telos_semantic::{
     SemanticPublicationEffects,
     SemanticUpdateStats,
     SemanticWorkspaceSession,
@@ -2385,7 +2385,7 @@ use phalcom_semantic::{
 use crate::publication::SemanticPublication;
 ```
 
-Keep `phalcom_ast::ast::Program` only for recovered parser programs supplied with live source mutations.
+Keep `telos_ast::ast::Program` only for recovered parser programs supplied with live source mutations.
 
 ### Replace `CachedSource`
 
@@ -2493,7 +2493,7 @@ emit(AnalysisEvent::Published {
 
 No nested snapshot. No semantic copy.
 
-## 27.2 `phalcom-lsp/src/request_context.rs`
+## 27.2 `telos-lsp/src/request_context.rs`
 
 Delete every reference to `crate::semantic`.
 
@@ -2501,8 +2501,8 @@ Target imports:
 
 ```rust
 use std::sync::Arc;
-use phalcom_modules::ModuleId;
-use phalcom_semantic::SemanticSnapshot;
+use telos_modules::ModuleId;
+use telos_semantic::SemanticSnapshot;
 use tower_lsp::lsp_types::Url;
 ```
 
@@ -2520,7 +2520,7 @@ pub struct RequestContext {
 
 No `compiler` field.
 
-## 27.3 `phalcom-lsp/src/backend.rs`
+## 27.3 `telos-lsp/src/backend.rs`
 
 ### Backend fields
 
@@ -2584,7 +2584,7 @@ Delete `legacy_hover_at` and old class/member conversion.
 
 Delete old member-surface path.
 
-## 27.4 `phalcom-lsp/src/completion.rs`
+## 27.4 `telos-lsp/src/completion.rs`
 
 Delete:
 
@@ -2597,7 +2597,7 @@ Do not replace them with an LSP-local copy. Import canonical `ResolvedReceiver`.
 
 Completion helpers should accept canonical `EditorMember` records and produce `CompletionItem`.
 
-## 27.5 `phalcom-lsp/src/signature_help.rs`
+## 27.5 `telos-lsp/src/signature_help.rs`
 
 Delete imports:
 
@@ -2613,7 +2613,7 @@ Delete the legacy renderer and local `render_compiler_shape`.
 
 Use canonical presentation primitives.
 
-## 27.6 `phalcom-lsp/src/inlay_hints.rs`
+## 27.6 `telos-lsp/src/inlay_hints.rs`
 
 Delete:
 
@@ -2638,7 +2638,7 @@ Use:
 - Task 4 source member info;
 - `AdvisoryPresenter`.
 
-## 27.7 `phalcom-lsp/src/semantic_tokens.rs`
+## 27.7 `telos-lsp/src/semantic_tokens.rs`
 
 Delete:
 
@@ -2648,7 +2648,7 @@ use crate::semantic::{SemanticDb, SemanticOccurrenceKind};
 
 Use canonical occurrence kinds.
 
-## 27.8 `phalcom-lsp/src/lib.rs`
+## 27.8 `telos-lsp/src/lib.rs`
 
 Delete:
 
@@ -2776,39 +2776,39 @@ Run from workspace root in this order.
 
 ```bash
 cargo fmt --all -- --check
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
-cargo check -p phalcom-lsp
+cargo check -p telos-modules
+cargo check -p telos-semantic
+cargo check -p telos-lsp
 ```
 
 ## 31.2 Focused canonical tests
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic --test semantic source_index
-cargo test -p phalcom-semantic --test semantic editor
-cargo test -p phalcom-semantic --test semantic presentation
-cargo test -p phalcom-semantic --test semantic workspace
+cargo test -p telos-modules
+cargo test -p telos-semantic --test semantic source_index
+cargo test -p telos-semantic --test semantic editor
+cargo test -p telos-semantic --test semantic presentation
+cargo test -p telos-semantic --test semantic workspace
 ```
 
 ## 31.3 Focused LSP tests
 
 ```bash
-cargo test -p phalcom-lsp --test single_world_cutover
-cargo test -p phalcom-lsp --test module_navigation
-cargo test -p phalcom-lsp --test professional_semantic_presentation
-cargo test -p phalcom-lsp --test core_startup
-cargo test -p phalcom-lsp --test integration
-cargo test -p phalcom-lsp --test analysis_status
-cargo test -p phalcom-lsp --test analysis_logging
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo test -p telos-lsp --test single_world_cutover
+cargo test -p telos-lsp --test module_navigation
+cargo test -p telos-lsp --test professional_semantic_presentation
+cargo test -p telos-lsp --test core_startup
+cargo test -p telos-lsp --test integration
+cargo test -p telos-lsp --test analysis_status
+cargo test -p telos-lsp --test analysis_logging
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 ## 31.4 Full crate/workspace verification
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-lsp
+cargo test -p telos-semantic
+cargo test -p telos-lsp
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -2820,19 +2820,19 @@ If the workspace intentionally has pre-existing unrelated clippy failures, recor
 All of these should return no forbidden production hits:
 
 ```bash
-test ! -d phalcom-lsp/src/semantic
+test ! -d telos-lsp/src/semantic
 
-rg "pub mod semantic;" phalcom-lsp/src
-rg "struct SemanticDb|struct SemanticEngine|enum ValueShape|struct ScopeGraph|struct ModuleGraph" phalcom-lsp/src
-rg "canonical_callables|canonical_target_to_lsp|CompilerResolvedReceiver|SemanticResolvedReceiver|legacy_hover_at" phalcom-lsp/src
-rg "phalcom_native_surface" phalcom-lsp/src
-rg "crate::semantic" phalcom-lsp/src
+rg "pub mod semantic;" telos-lsp/src
+rg "struct SemanticDb|struct SemanticEngine|enum ValueShape|struct ScopeGraph|struct ModuleGraph" telos-lsp/src
+rg "canonical_callables|canonical_target_to_lsp|CompilerResolvedReceiver|SemanticResolvedReceiver|legacy_hover_at" telos-lsp/src
+rg "telos_native_surface" telos-lsp/src
+rg "crate::semantic" telos-lsp/src
 ```
 
 Canonical type imports are allowed:
 
 ```bash
-rg "phalcom_semantic::(DeclarationId|CallableId|FieldId|SemanticTargetId|SourceSiteId)" phalcom-lsp/src
+rg "telos_semantic::(DeclarationId|CallableId|FieldId|SemanticTargetId|SourceSiteId)" telos-lsp/src
 ```
 
 Those are evidence of the desired one-way dependency.
@@ -2843,20 +2843,20 @@ Those are evidence of the desired one-way dependency.
 
 Do not declare this plan complete until every item below is true.
 
-- [ ] `phalcom-lsp/src/semantic/` does not exist.
-- [ ] `phalcom-lsp/src/index.rs` does not exist.
-- [ ] `phalcom-lsp` defines no language-semantic identity universe.
-- [ ] `phalcom-lsp` defines no semantic DB, semantic engine, flow engine, semantic dispatch resolver, semantic module graph, semantic fixed-point solver, or inferred-value lattice.
-- [ ] One persistent `phalcom_semantic::SemanticWorkspaceSession` is the only analyzer driven by `AnalysisService`.
+- [ ] `telos-lsp/src/semantic/` does not exist.
+- [ ] `telos-lsp/src/index.rs` does not exist.
+- [ ] `telos-lsp` defines no language-semantic identity universe.
+- [ ] `telos-lsp` defines no semantic DB, semantic engine, flow engine, semantic dispatch resolver, semantic module graph, semantic fixed-point solver, or inferred-value lattice.
+- [ ] One persistent `telos_semantic::SemanticWorkspaceSession` is the only analyzer driven by `AnalysisService`.
 - [ ] One coalesced source batch causes one canonical module rebuild/link boundary and one semantic publication.
-- [ ] `AnalysisService` publishes `Arc<phalcom_semantic::SemanticSnapshot>` directly.
+- [ ] `AnalysisService` publishes `Arc<telos_semantic::SemanticSnapshot>` directly.
 - [ ] The publication cell contains no query or semantic mutation API.
 - [ ] `RequestContext` pins exactly one canonical semantic snapshot.
 - [ ] Every semantic result within one request comes from that pinned snapshot ID.
 - [ ] Source/module mapping comes from canonical source provenance, not legacy URI/module maps.
-- [ ] `FileRevision` is gone from LSP; source lifecycle uses `phalcom_modules::SourceRevision`.
+- [ ] `FileRevision` is gone from LSP; source lifecycle uses `telos_modules::SourceRevision`.
 - [ ] Canonical source metadata exposes declaration/callable/field identity and source ranges needed by IDE presentation.
-- [ ] Receiver resolution is implemented in `phalcom-semantic`, not `backend.rs`.
+- [ ] Receiver resolution is implemented in `telos-semantic`, not `backend.rs`.
 - [ ] Hierarchy member lookup/visibility used by semantic completion is implemented in canonical editor queries.
 - [ ] Diagnostics use canonical semantic diagnostics only.
 - [ ] Definition/references/rename use canonical `SemanticTargetId`/source sites only.
@@ -2869,9 +2869,9 @@ Do not declare this plan complete until every item below is true.
 - [ ] No stale semantic request falls back to text-derived semantic identity.
 - [ ] Closed-file semantic navigation is served from the canonical workspace snapshot.
 - [ ] Core semantics are canonical; LSP core handling is transport/presentation only.
-- [ ] `phalcom-lsp` has no direct `phalcom-native-surface` dependency.
-- [ ] `phalcom-semantic` and `phalcom-modules` have no `tower-lsp` dependency.
-- [ ] Semantic correctness tests live in `phalcom-semantic`; LSP tests test protocol projection/scheduling/freshness.
+- [ ] `telos-lsp` has no direct `telos-native-surface` dependency.
+- [ ] `telos-semantic` and `telos-modules` have no `tower-lsp` dependency.
+- [ ] Semantic correctness tests live in `telos-semantic`; LSP tests test protocol projection/scheduling/freshness.
 - [ ] `semantic_boundary` is enabled and green.
 - [ ] Query-path disk reads and filesystem canonicalization remain zero.
 - [ ] TypeStore identity is reused across ordinary edits.
@@ -2922,13 +2922,13 @@ After this plan is complete, Part 4 starts from a materially simpler semantic ar
 source/editor mutation
         │
         ▼
-phalcom-modules
+telos-modules
   source/module lifecycle
   project identity
   linking
         │
         ▼
-phalcom-semantic
+telos-semantic
   SemanticWorkspaceSession
   canonical semantic DB
   one source index
@@ -2941,7 +2941,7 @@ phalcom-semantic
 Arc<SemanticSnapshot>
         │
         ▼
-phalcom-lsp
+telos-lsp
   publication/pinning
   syntax recovery
   protocol presentation

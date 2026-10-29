@@ -14,7 +14,7 @@ name. Focused numerical and package-client regressions have been added.
 This is not source acceptance or numerical certification. Current evidence and
 open blockers:
 
-- `RUSTFLAGS='' cargo check -p phalcom-core` passes after the module-export
+- `RUSTFLAGS='' cargo check -p telos-core` passes after the module-export
   Family gateway began forwarding the original call shape and generic recipe.
 - `audit_probes::math::public_statistics_family_applies_its_recipe_after_live_member_selection`
   reaches the real `stats.mean` Family method and obtains the positive result,
@@ -65,7 +65,7 @@ The sections below preserve the pre-consolidation implementation history.
 ## Continuation update — 2026-10-08
 
 The supplied projection-residual progress defect is corrected in
-`phalcom-semantic/src/checker/inference.rs`. Constraint normalization reports
+`telos-semantic/src/checker/inference.rs`. Constraint normalization reports
 rewrites as progress; canonical propagation owns proof retry and residual
 removal. Both the solver-level and local-binding source reproducer failed
 before the patch and pass afterward. Known-binding equality proof failure now
@@ -110,10 +110,10 @@ All original uncommitted work is preserved. No commit, push, or merge.
 
 The sections below retain the predecessor's implementation history.
 
-Worktree: `/Users/altunhasanli/.codex/worktrees/math-proposals/phalcom`.
+Worktree: `/Users/altunhasanli/.codex/worktrees/math-proposals/telos`.
 Base: c4db36bb, detached HEAD. Concurrent main checkout was not modified.
 Input proposals remain in the main checkout at
-`/Users/altunhasanli/dev/phalcom/phalcom/docs/math-proposals/`.
+`/Users/altunhasanli/dev/telos/telos/docs/math-proposals/`.
 
 ## Implemented numerical slices
 
@@ -132,7 +132,7 @@ Input proposals remain in the main checkout at
   Production and Cargo do not depend on Python/mpmath.
 
 Backend details, domains, bounds, algorithm references, and numerical limitations
-are in `phalcom-core/core/universe/src/math/special/README.md`.
+are in `telos-core/core/universe/src/math/special/README.md`.
 
 ## Verification acquired
 

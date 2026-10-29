@@ -6,13 +6,13 @@
 
 **Architecture:** Keep `FlowPredicate`, `FactSet`, `FlowState`, and the Part-3 control-region/branch executor. Replace the current `Option<AppliedFlowRefinement>` transfer contract with an explicit `PredicateTransfer` outcome and attach a small `PredicateAuthority` to extracted predicates. Trusted runtime type tests can supply new established evidence; negative filters and other narrowing operations preserve the authority of the premises they depend on. Contradictions terminate only when they conflict with established knowledge. Add a tiny `ConditionTruth` evaluator for literal booleans and negation; do not build a general constant evaluator.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `FlowPredicate`, `FlowState`, `TypeKnowledge`, `EvidenceStatus`, `TypeHierarchy`, `RelationOutcome`, Part-3 `checker/control.rs`, `TypedExpression.callable`, canonical `CallableId`, semantic capability/foundation tests, deterministic semantic fingerprints.
+**Tech Stack:** Rust, `telos-semantic`, `FlowPredicate`, `FlowState`, `TypeKnowledge`, `EvidenceStatus`, `TypeHierarchy`, `RelationOutcome`, Part-3 `checker/control.rs`, `TypedExpression.callable`, canonical `CallableId`, semantic capability/foundation tests, deterministic semantic fingerprints.
 
 **Spec:** This plan implements Part 4 of the ratified six-part typing-correctness architecture. It depends on Parts 1–3. In particular, Part 1 supplies evidence monotonicity, Part 3 supplies canonical branch execution and reachability, and this plan changes only the proof applied at those branch boundaries. Repository source is authoritative; the grounding revision below records the pre-Part-1/2/3 shape that must be re-resolved after those plans land.
 
 ## Repository grounding
 
-Freshly grounded against `aureat/phalcom-lang` `main` at:
+Freshly grounded against `aureat/telos-lang` `main` at:
 
 ```text
 24fc9fd98f3c3c534c4d52b613962a39b9374185
@@ -21,33 +21,33 @@ feat(semantic): add rich type diagnostics tests and polish presentation
 
 Current predicate/branch anchors at that revision:
 
-- `phalcom-semantic/src/checker/flow/predicate.rs`
+- `telos-semantic/src/checker/flow/predicate.rs`
   - `FlowPredicate` already models type tests, nil checks, equality, literal equality, ordered predicates, and truthiness;
   - `extract_predicate(...)` recognizes syntax by shape/spelling;
   - `extract_trusted_predicate(...)` performs canonical `Object#is`/`Object#is!` identity validation only for type-test predicates;
   - non-type-test predicates currently bypass semantic-identity validation.
-- `phalcom-semantic/src/checker/flow/transfer.rs`
+- `telos-semantic/src/checker/flow/transfer.rs`
   - `apply_predicate(...) -> Option<AppliedFlowRefinement>`;
   - positive `IsInstance` writes `Established` target/refined knowledge;
   - negative `IsNotInstance` union filtering writes `Established` residual knowledge regardless of prior status;
   - nil/equality filtering likewise writes established facts;
   - no explicit contradiction result exists.
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/context.rs`
   - `apply_flow_predicate(...)` assumes transfer either refined or did nothing;
   - it records `FlowRefinement` explanations but has no contradiction/unreachable path result.
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - branch execution currently asks `extract_trusted_predicate` for true/false paths;
   - Part 3 moves this orchestration to `checker/control.rs` and makes reachability canonical.
-- `phalcom-semantic/src/checker/flow/state.rs`
+- `telos-semantic/src/checker/flow/state.rs`
   - `mark_unreachable()` and reachable-only joins already exist;
   - this is the correct representation for a proven contradictory branch.
-- `phalcom-semantic/src/types/evidence.rs`
+- `telos-semantic/src/types/evidence.rs`
   - `TypeKnowledge::derive_known_type` and `map_type` preserve evidence status;
   - Part 1 adds/standardizes `EvidenceStatus::meet`.
-- `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
+- `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
   - already protects canonical type-test refinement and the rule that an overridden method named `is` cannot refine;
   - lacks authority-preservation and contradiction matrices.
-- `phalcom-semantic/tests/semantic/capabilities/authority.rs`
+- `telos-semantic/tests/semantic/capabilities/authority.rs`
   - already provides useful source-assumption vs established-evidence fixtures.
 
 The current transfer implementation is small and should remain small. This plan does not replace it with a theorem prover or a generic refinement calculus.
@@ -73,8 +73,8 @@ Before editing predicate code:
 ```sh
 git status --short
 git rev-parse HEAD
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 Expected: Part 3 GREEN.
@@ -193,7 +193,7 @@ The branch stays reachable. Do not keep `Assumed<Int>`, do not mark it unreachab
 
 ## Law P8 — Dynamic remains an explicit escape
 
-Do not silently convert `Dynamic` to established static knowledge in this part. Trusted predicates over `Dynamic` may be represented in `FactSet`, but current `TypeKnowledge` remains `Dynamic` unless/until Phalcom explicitly ratifies dynamic-to-static narrowing semantics.
+Do not silently convert `Dynamic` to established static knowledge in this part. Trusted predicates over `Dynamic` may be represented in `FactSet`, but current `TypeKnowledge` remains `Dynamic` unless/until Telos explicitly ratifies dynamic-to-static narrowing semantics.
 
 ## Law P9 — Method spelling is never proof
 
@@ -536,14 +536,14 @@ Task 7  Composition audit and final closure gate
 ```sh
 git status --short
 git rev-parse HEAD
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 - [ ] **Step 2: Locate all predicate producers/consumers.**
 
 ```sh
-rg "extract_predicate|extract_trusted_predicate|apply_predicate|apply_flow_predicate|FlowPredicate::" phalcom-semantic/src phalcom-semantic/tests
+rg "extract_predicate|extract_trusted_predicate|apply_predicate|apply_flow_predicate|FlowPredicate::" telos-semantic/src telos-semantic/tests
 ```
 
 Every formal producer must be accounted for by Task 4's trust audit.
@@ -557,11 +557,11 @@ Use the semantic/native surface code, not method spelling from a fixture. Record
 ## Task 1: Introduce explicit predicate authority and transfer outcomes
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/predicate.rs`
-- Modify: `phalcom-semantic/src/checker/flow/transfer.rs`
-- Modify: `phalcom-semantic/src/checker/flow/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` for compile migration only.
-- Test: create `phalcom-semantic/tests/semantic/foundations/predicate_transfer.rs` if the foundation harness supports direct construction; otherwise use module-local tests in `transfer.rs`.
+- Modify: `telos-semantic/src/checker/flow/predicate.rs`
+- Modify: `telos-semantic/src/checker/flow/transfer.rs`
+- Modify: `telos-semantic/src/checker/flow/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs` for compile migration only.
+- Test: create `telos-semantic/tests/semantic/foundations/predicate_transfer.rs` if the foundation harness supports direct construction; otherwise use module-local tests in `transfer.rs`.
 
 **Interfaces:**
 - Produces: `PredicateAuthority`, `TrustedFlowPredicate`, `PredicateTransfer`.
@@ -613,9 +613,9 @@ On `Contradiction`, mark `self.flow` unreachable. Do not mutate the binding to `
 - [ ] **Step 5: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic checker::flow -- --nocapture
-git add phalcom-semantic/src/checker/flow phalcom-semantic/src/checker/context.rs
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic checker::flow -- --nocapture
+git add telos-semantic/src/checker/flow telos-semantic/src/checker/context.rs
 git commit -m "refactor(semantic): make predicate authority and outcomes explicit"
 ```
 
@@ -624,7 +624,7 @@ git commit -m "refactor(semantic): make predicate authority and outcomes explici
 ## Task 2: Make positive canonical type tests establish only what the observation proves
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/transfer.rs`
+- Modify: `telos-semantic/src/checker/flow/transfer.rs`
 - Test: foundation predicate transfer tests.
 - Test: `tests/semantic/capabilities/flow_branches.rs`.
 
@@ -702,9 +702,9 @@ partial union match -> preserved prior status unless prior itself established
 - [ ] **Step 5: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic canonical_type_test_can_establish_exact_target_from_assumed_parameter -- --nocapture
-cargo test -p phalcom-semantic checker::flow::transfer -- --nocapture
-git add phalcom-semantic/src/checker/flow/transfer.rs phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+cargo test -p telos-semantic --test semantic canonical_type_test_can_establish_exact_target_from_assumed_parameter -- --nocapture
+cargo test -p telos-semantic checker::flow::transfer -- --nocapture
+git add telos-semantic/src/checker/flow/transfer.rs telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "fix(semantic): preserve proof authority in positive refinements"
 ```
 
@@ -713,8 +713,8 @@ git commit -m "fix(semantic): preserve proof authority in positive refinements"
 ## Task 3: Fix negative filtering and established-only contradiction pruning
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/transfer.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/flow/transfer.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
 - Test: foundation transfer tests.
 - Test: `tests/semantic/capabilities/flow_branches.rs`.
 
@@ -818,11 +818,11 @@ This is a proof test, not constant folding: the condition is runtime syntax, but
 - [ ] **Step 7: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic trusted_type_test_prunes_branch_contradicting_established_literal_type -- --nocapture
-cargo test -p phalcom-semantic checker::flow::transfer -- --nocapture
-git add phalcom-semantic/src/checker/flow/transfer.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+cargo test -p telos-semantic --test semantic trusted_type_test_prunes_branch_contradicting_established_literal_type -- --nocapture
+cargo test -p telos-semantic checker::flow::transfer -- --nocapture
+git add telos-semantic/src/checker/flow/transfer.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "fix(semantic): make negative refinements authority preserving"
 ```
 
@@ -831,7 +831,7 @@ git commit -m "fix(semantic): make negative refinements authority preserving"
 ## Task 4: Tighten predicate extraction so overloaded syntax cannot become formal proof
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/predicate.rs`
+- Modify: `telos-semantic/src/checker/flow/predicate.rs`
 - Test: `tests/semantic/capabilities/flow_branches.rs`
 - Test: foundation predicate tests as useful.
 
@@ -853,7 +853,7 @@ must remain GREEN throughout this task.
 
 Use parser-valid equality method override syntax from current language fixtures. The semantic requirement:
 
-```phalcom
+```telos
 class Liar {
   ==(_ other) -> Bool { true }
 }
@@ -904,14 +904,14 @@ for direct truthiness only where the language control semantics itself guarantee
 - [ ] **Step 6: Run trust regressions.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/flow/predicate.rs phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+git add telos-semantic/src/checker/flow/predicate.rs telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "fix(semantic): require canonical identity for branch predicates"
 ```
 
@@ -920,8 +920,8 @@ git commit -m "fix(semantic): require canonical identity for branch predicates"
 ## Task 5: Integrate predicate contradiction with Part-3 branch reachability
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/control.rs`
 - Modify: explanation code only if needed to remove hard-coded status.
 - Test: `tests/semantic/capabilities/flow_branches.rs`
 - Test: `tests/semantic/capabilities/control_regions.rs`.
@@ -981,7 +981,7 @@ class Probe {
     );
     let run = f.callable("Probe", "run", DispatchSide::Class);
     assert!(f.bindings_named(run, "impossible").is_empty());
-    assert!(f.diagnostics(phalcom_semantic::DiagnosticCode::UnresolvedName).is_empty());
+    assert!(f.diagnostics(telos_semantic::DiagnosticCode::UnresolvedName).is_empty());
     f.assert_binding_established(run, "observed", f.ty("String"));
 }
 ```
@@ -995,11 +995,11 @@ Any `BranchJoin` or `FlowRefinement` node must use the resulting evidence status
 - [ ] **Step 5: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic --test semantic control_regions -- --nocapture
-git add phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/control.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic control_regions -- --nocapture
+git add telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/control.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "feat(semantic): prune proven contradictory branches"
 ```
 
@@ -1008,7 +1008,7 @@ git commit -m "feat(semantic): prune proven contradictory branches"
 ## Task 6: Add literal boolean `ConditionTruth` pruning
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/control.rs`
+- Modify: `telos-semantic/src/checker/control.rs`
 - Test: `tests/semantic/capabilities/flow_branches.rs`
 - Test: `tests/semantic/capabilities/control_regions.rs` if nested exits are involved.
 
@@ -1053,7 +1053,7 @@ Do not add compound boolean folding.
 
 - [ ] **Step 3: Add dead-arm semantic side-effect test.**
 
-```phalcom
+```telos
 let x = if true {
   1
 } else {
@@ -1070,7 +1070,7 @@ no unresolved-name diagnostic from mystery()
 
 - [ ] **Step 4: Add callable-exit pruning test.**
 
-```phalcom
+```telos
 if false {
   return 1
 }
@@ -1105,9 +1105,9 @@ The condition expression itself must still be analyzed exactly once before pruni
 - [ ] **Step 7: Run and commit.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic if_true_uses_only_true_branch_value -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-git add phalcom-semantic/src/checker/control.rs phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+cargo test -p telos-semantic --test semantic if_true_uses_only_true_branch_value -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+git add telos-semantic/src/checker/control.rs telos-semantic/tests/semantic/capabilities/flow_branches.rs
 git commit -m "feat(semantic): prune literal boolean branches"
 ```
 
@@ -1172,7 +1172,7 @@ If the source syntax cannot directly annotate unions at that position, construct
 - [ ] **Step 4: Audit all established constructions in predicate code.**
 
 ```sh
-rg "TypeKnowledge::established" phalcom-semantic/src/checker/flow phalcom-semantic/src/checker/control.rs
+rg "TypeKnowledge::established" telos-semantic/src/checker/flow telos-semantic/src/checker/control.rs
 ```
 
 Every remaining construction must be classifiable as one of:
@@ -1188,7 +1188,7 @@ No negative filter may unconditionally construct established knowledge.
 - [ ] **Step 5: Audit formal predicate producers.**
 
 ```sh
-rg "extract_predicate|extract_trusted_predicate|TrustedFlowPredicate|FlowPredicate \{" phalcom-semantic/src/checker
+rg "extract_predicate|extract_trusted_predicate|TrustedFlowPredicate|FlowPredicate \{" telos-semantic/src/checker
 ```
 
 Expected: structured branch execution consumes only the trusted formal path. Raw syntax extraction is private/non-authoritative.
@@ -1203,16 +1203,16 @@ If branch reachability changes existing published `BodyExitFacts`, binding facts
 
 ```sh
 cargo fmt --all -- --check
-cargo test -p phalcom-semantic --test semantic -- --nocapture
-cargo test -p phalcom-semantic
-cargo clippy -p phalcom-semantic --all-targets -- -D warnings
+cargo test -p telos-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic
+cargo clippy -p telos-semantic --all-targets -- -D warnings
 ```
 
 - [ ] **Step 8: Commit final tests/docs.**
 
 ```sh
-git add phalcom-semantic/tests/semantic \
-        phalcom-semantic/src/db/fingerprint.rs
+git add telos-semantic/tests/semantic \
+        telos-semantic/src/db/fingerprint.rs
 git commit -m "test(semantic): close predicate proof invariants"
 ```
 

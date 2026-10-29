@@ -29,20 +29,20 @@ def reject(source: str, needle: str, where: str) -> None:
 
 def check_tests_first() -> None:
     required = [
-        "tests/strategies/primitives.ph",
-        "tests/strategies/combinators.ph",
-        "tests/strategies/collections.ph",
-        "tests/strategies/composite_recursive.ph",
-        "tests/strategies/registry.ph",
-        "tests/strategies/invalid_construction.ph",
-        "tests/strategies/deterministic_replay.ph",
+        "tests/strategies/primitives.telos",
+        "tests/strategies/combinators.telos",
+        "tests/strategies/collections.telos",
+        "tests/strategies/composite_recursive.telos",
+        "tests/strategies/registry.telos",
+        "tests/strategies/invalid_construction.telos",
+        "tests/strategies/deterministic_replay.telos",
     ]
     for path in required:
         source = read(path)
         require(source, "Phase 04", path)
         require(source, "System.print(\"PASS", path)
 
-    replay = read("tests/strategies/deterministic_replay.ph")
+    replay = read("tests/strategies/deterministic_replay.telos")
     for api in (
         "Gen.int", "Gen.bool", "Gen.float", "Gen.bytes", "Gen.text",
         "Gen.just", "Gen.sampledFrom", "Gen.oneOf", "Gen.option",
@@ -56,10 +56,10 @@ def check_tests_first() -> None:
 
 
 def check_strategy_protocol_and_combinators() -> None:
-    strategy = read("src/strategies/strategy.ph")
-    combinators = read("src/strategies/combinators.ph")
-    errors = read("src/core/errors.ph")
-    data = read("src/choices/data.ph")
+    strategy = read("src/strategies/strategy.telos")
+    combinators = read("src/strategies/combinators.telos")
+    errors = read("src/core/errors.telos")
+    data = read("src/choices/data.telos")
 
     require(strategy, "protocol Strategy<out T>", "strategy protocol")
     for signature in (
@@ -93,10 +93,10 @@ def check_strategy_protocol_and_combinators() -> None:
 
 
 def check_standard_strategies() -> None:
-    primitives = read("src/strategies/primitives.ph")
-    collections = read("src/strategies/collections.ph")
-    composite = read("src/strategies/composite.ph")
-    gen = read("src/strategies/gen.ph")
+    primitives = read("src/strategies/primitives.telos")
+    collections = read("src/strategies/collections.telos")
+    composite = read("src/strategies/composite.telos")
+    gen = read("src/strategies/gen.telos")
 
     for class_name in (
         "_IntStrategy",
@@ -148,9 +148,9 @@ def check_standard_strategies() -> None:
 
 
 def check_registry_and_facade() -> None:
-    registry = read("src/strategies/registry.ph")
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    registry = read("src/strategies/registry.telos")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
 
     require(registry, "class StrategyRegistry", "registry")
     require(registry, "standard -> StrategyRegistry", "registry defaults")
@@ -168,15 +168,15 @@ def check_registry_and_facade() -> None:
     phase_version = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not phase_version or int(phase_version.group(1)) < 4):
         raise AssertionError("manifest version: expected Phase 04 or later")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists():
         raise AssertionError("final release still contains the legacy adapter")
-    stateful = read("src/stateful/runner.ph")
+    stateful = read("src/stateful/runner.telos")
     require(stateful, "class _StatefulScenarioStrategy extends strategyCombinators.StrategyBase", "authoritative stateful strategy")
 
 
 def check_privacy_and_no_placeholders() -> None:
     public = {"Strategy", "StrategyBase", "Gen", "StrategyRegistry", "Draw", "arbitrary", "strategy"}
-    for path in sorted((ROOT / "src/strategies").glob("*.ph")):
+    for path in sorted((ROOT / "src/strategies").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 scaffold placeholder", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):

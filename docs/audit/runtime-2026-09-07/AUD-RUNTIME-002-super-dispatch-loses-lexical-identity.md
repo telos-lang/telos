@@ -19,11 +19,11 @@ Ordinary instances retain a stable generational class handle. REPL redefinition 
 
 ## Evidence
 
-- `phalcom-core/src/compiler/lib/scope.rs:61`, `compile_super_send`: emits defining class name; static sends encode `<Name>.class`.
-- `phalcom-core/src/vm/dispatch.rs:1469`, `SuperSend`: resolves `ClassKey { module, name }`, then reads that class's superclass.
+- `telos-core/src/compiler/lib/scope.rs:61`, `compile_super_send`: emits defining class name; static sends encode `<Name>.class`.
+- `telos-core/src/vm/dispatch.rs:1469`, `SuperSend`: resolves `ClassKey { module, name }`, then reads that class's superclass.
 - Dynamic-pack super path in `vm/dispatch.rs` near line 2350 repeats name-based anchoring.
-- `phalcom-core/src/compiler/lib/class_decl.rs:636`: REPL class definitions explicitly allocate fresh identities; old instances are not migrated.
-- `phalcom-core/src/vm/api.rs:57`, `create_class`: installs new class/metaclass handles into the registry.
+- `telos-core/src/compiler/lib/class_decl.rs:636`: REPL class definitions explicitly allocate fresh identities; old instances are not migrated.
+- `telos-core/src/vm/api.rs:57`, `create_class`: installs new class/metaclass handles into the registry.
 - [Executed probe](evidence/runtime_audit_probe.rs), [output](evidence/probe-output.txt): `SUPER before=Ok(1)` and `SUPER old_receiver_after_rebind=Ok(2)`.
 
 ## Runtime / Compilation Path
@@ -42,7 +42,7 @@ Normal lookup preserves old identity; super lookup switches to the replacement h
 
 First REPL cell:
 
-```phalcom
+```telos
 class A {
   @constructor
   new() {}
@@ -56,7 +56,7 @@ let b = B.new()
 
 Second cell:
 
-```phalcom
+```telos
 class C { value { 2 } }
 class B is C { value { super.value } }
 ```

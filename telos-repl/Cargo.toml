@@ -1,0 +1,31 @@
+[package]
+name = "telos-repl"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[[bin]]
+name = "telos-repl"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+telos-common = { path = "../telos-common" }
+unicode-segmentation = "1.12.0"
+reedline = "0.41.0"
+nu-ansi-term = "0.50.1"
+telos-core = { path = "../telos-core" }
+telos-ast = { path = "../telos-ast" }
+#telos-lsp = { path = "../telos-lsp" }
+
+[[test]]
+name = "repl_session_intelligence"
+path = "tests/repl_session_intelligence.rs"
+
+[[test]]
+name = "repl_import_bugs"
+path = "tests/repl_import_bugs.rs"
+
+[[test]]
+name = "repl_imports"
+path = "tests/repl_imports.rs"

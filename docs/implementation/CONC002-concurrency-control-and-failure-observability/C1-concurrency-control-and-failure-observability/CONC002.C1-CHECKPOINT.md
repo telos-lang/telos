@@ -24,7 +24,7 @@ The runtime remediation, detached-scheduler-failure observability, post-remediat
 | `CONC002.C1.P1` | Truthful Fiber lifecycle, scheduler admission, ticketed await parking/wake, durable terminal completion, Future terminal adoption, scheduler-authority closure | **COMPLETE** | `BASELINE_BLOCKED` | Landed C0–C5 concurrency control remediation; owned runtime evidence retained. |
 | `CONC002.C1.P2` | E010 detached scheduler-failure observability; Patch A module/REPL material remains historical companion context outside CONC002 ownership | **COMPLETE** | `FOCUSED_TESTED` | E010 failure channel landed and verified at safe root/scheduler boundaries. |
 | `CONC002.C1.P3` | Reconcile and recertify the post-P1/P2 current-main concurrency/type delta: `Future<T>`, map/then split, adoption, Unit identity, scheduler-yield refusal, scheduler entry validation and root-result retention | **COMPLETE** | `BASELINE_BLOCKED` | Combined runtime and type closure recertified on current main revision. |
-| `CONC002.C1.P4` | Pre-C2 stabilization: callable-domain/generic-pack capability, applied type-form/runtime identity prerequisites, bare-Fiber source census and specification handoff for final `Fiber<R>` work | **COMPLETE** | `VERIFIED` | Outcome B ratified; hostile protocol pinned (`concurrency_fiber_protocol_hostile.ph`); census and native re-entry handoff delivered to C2.P1-R1 / C2.P2. |
+| `CONC002.C1.P4` | Pre-C2 stabilization: callable-domain/generic-pack capability, applied type-form/runtime identity prerequisites, bare-Fiber source census and specification handoff for final `Fiber<R>` work | **COMPLETE** | `VERIFIED` | Outcome B ratified; hostile protocol pinned (`concurrency_fiber_protocol_hostile.telos`); census and native re-entry handoff delivered to C2.P1-R1 / C2.P2. |
 
 ---
 
@@ -89,9 +89,9 @@ Repository baseline inspected for this restructuring: `main` at `2db7e3780772e84
 
 | Gate | Evidence | Recorded Result |
 |---|---|---|
-| Baseline | `cargo build -p phalcom-core` with cleared flags | PASS |
+| Baseline | `cargo build -p telos-core` with cleared flags | PASS |
 | Baseline | language-corpus concurrency lane | PASS |
-| P1 C0 | `cargo check -p phalcom-core`; concurrency corpus | PASS |
+| P1 C0 | `cargo check -p telos-core`; concurrency corpus | PASS |
 | P1 C1 | scheduler admission/dequeue + concurrency corpus | PASS |
 | P1 C2 | scheduler wake-generation unit test + concurrency corpus | PASS |
 | P1 C3 | completion-observer unit test + concurrency corpus | PASS |
@@ -99,8 +99,8 @@ Repository baseline inspected for this restructuring: `main` at `2db7e3780772e84
 | P1 C5 | concurrency corpus, native floor census, complete `--test core`, complete language corpus | PASS |
 | Final | `cargo fmt --all -- --check` | PASS after scoped formatting |
 | Final | `cargo build --workspace --all-targets` | PASS |
-| Final | `cargo test -p phalcom-modules --all-targets` | PASS |
-| Final | `cargo clippy -p phalcom-modules --all-targets -- -D warnings` | PASS |
+| Final | `cargo test -p telos-modules --all-targets` | PASS |
+| Final | `cargo clippy -p telos-modules --all-targets -- -D warnings` | PASS |
 | Final | focused REPL import-bug target associated with historical Patch A | PASS, 6 tests |
 | Final | `cargo test --workspace --all-targets` | BASELINE-BLOCKED by 12 broader REPL builtin import/export cases; concurrency/core/modules/focused targets green |
 | Final | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
@@ -125,20 +125,20 @@ Executed on revision `2db7e3780772e847a178918ede239d91e0bcc5fd`:
 
 | Gate | Evidence / Command | Result | Detail |
 |---|---|---|---|
-| P3.1 | `cargo test -p phalcom-semantic --test semantic universe_future` | PASS | 2 tests passed: generic Future payload preservation through async/map/then/await, incompatible settlement/recovery rejection |
-| P3.1 | `cargo test -p phalcom-semantic --test semantic empty_tuple` | PASS | 2 tests passed: canonical Unit identity in type model and nested generic annotations |
-| P3.1 | `cargo test -p phalcom-semantic` | PASS | 1144 passed, 0 failed, 42 ignored |
-| P3.2 | `cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact` | PASS | 1 passed, 0 failed (41.52s, full multi-await/callback/adoption coverage) |
-| P3.2 | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (17.81s) |
-| P3.3 | `cargo test -p phalcom-core --lib dispatch::tests` | PASS | 4 passed: terminal observer detach/admit, failing observer unhandled work, root result survival |
-| P3.3 | `cargo test -p phalcom-core --lib scheduler_tests` | PASS | 2 passed: parked wake requires exact generation and is once-only, unhandled failure survives GC |
-| P3.4 | `cargo test -p phalcom-core --lib modules::canonical_semantics` | PASS | 3 passed: exact baseline lock enforced; zero concurrency diagnostics in `semantic-diagnostics-baseline.txt` |
+| P3.1 | `cargo test -p telos-semantic --test semantic universe_future` | PASS | 2 tests passed: generic Future payload preservation through async/map/then/await, incompatible settlement/recovery rejection |
+| P3.1 | `cargo test -p telos-semantic --test semantic empty_tuple` | PASS | 2 tests passed: canonical Unit identity in type model and nested generic annotations |
+| P3.1 | `cargo test -p telos-semantic` | PASS | 1144 passed, 0 failed, 42 ignored |
+| P3.2 | `cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact` | PASS | 1 passed, 0 failed (41.52s, full multi-await/callback/adoption coverage) |
+| P3.2 | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (17.81s) |
+| P3.3 | `cargo test -p telos-core --lib dispatch::tests` | PASS | 4 passed: terminal observer detach/admit, failing observer unhandled work, root result survival |
+| P3.3 | `cargo test -p telos-core --lib scheduler_tests` | PASS | 2 passed: parked wake requires exact generation and is once-only, unhandled failure survives GC |
+| P3.4 | `cargo test -p telos-core --lib modules::canonical_semantics` | PASS | 3 passed: exact baseline lock enforced; zero concurrency diagnostics in `semantic-diagnostics-baseline.txt` |
 | P3.5 | `cargo fmt --all -- --check` | PASS | Clean |
 | P3.5 | `cargo build --workspace --all-targets` | PASS | Clean build across all crates |
 | P3.5 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | Clean (fixed unnecessary usize casts in `generics.rs`) |
-| P3.5 | `cargo test -p phalcom-core --lib` | PASS | 110 passed, 0 failed |
-| P3.5 | `cargo test -p phalcom-core --test core` | PASS | 468 passed, 0 failed, 24 ignored (184.13s) |
-| P3.5 | `cargo test -p phalcom-modules` | PASS | All unit, integration, and doc tests passed |
+| P3.5 | `cargo test -p telos-core --lib` | PASS | 110 passed, 0 failed |
+| P3.5 | `cargo test -p telos-core --test core` | PASS | 468 passed, 0 failed, 24 ignored (184.13s) |
+| P3.5 | `cargo test -p telos-modules` | PASS | All unit, integration, and doc tests passed |
 | P3.5 | `cargo test --workspace --all-targets` | BASELINE_BLOCKED | Unrelated REPL import/export defect (12 failures in `repl_imports`) reproduces unchanged; 2 language-corpus non-concurrency baseline failures (`family`, `streams`). Concurrency products certified green. |
 
 ---
@@ -150,21 +150,21 @@ Executed on revision `2db7e3780772e847a178918ede239d91e0bcc5fd`:
 #### 5.3.1 Ratified Typing Decisions
 - **`Fiber<I, R>` and homogeneous `Fiber<Y, S, R>` formally rejected**: entry argument binding and suspended yield resume input occupy distinct protocol positions; distinct yield sites within a single fiber can yield and receive heterogeneous types.
 - **Lifetime-stable nominal target**: `Fiber<R>` (terminal success type only).
-- **Outcome B Ratified**: `phalcom-semantic`'s type system and AST type annotations do not support arbitrary parameter-pack abstraction (`(***P) -> R`), and there is no sound existential wildcard (`exists R. Fiber<R>`) for `Fiber.current` or heterogeneous scheduler queues without fabricating unsound covariance. Public `Fiber` remains non-generic in `fiber.ph` through C2.P1-R1 and C2.P2.
+- **Outcome B Ratified**: `telos-semantic`'s type system and AST type annotations do not support arbitrary parameter-pack abstraction (`(***P) -> R`), and there is no sound existential wildcard (`exists R. Fiber<R>`) for `Fiber.current` or heterogeneous scheduler queues without fabricating unsound covariance. Public `Fiber` remains non-generic in `fiber.telos` through C2.P1-R1 and C2.P2.
 - **Unrelated type-system/compiler gap**: Non-reference `Expr::TypeForm` lowering to `Bytecode::Nil` in `compiler/lib/expr.rs` is documented and moved to the owning compiler/type backlog.
 
 #### 5.3.2 Census of Bare `Fiber` Usages
 
 | Location | Form | Category | Final Treatment |
 |---|---|---|---|
-| `fiber.ph:8` | `System.schedule(_ fiber: Object) -> Fiber` | Erased runtime handle | Retain non-generic / existential handle |
-| `fiber.ph:10` | `System._$nextScheduled -> Option<Fiber>` | Internal scheduler handle | Retain erased handle |
-| `fiber.ph:18` | `System._$wake(_ fiber: Fiber, _ generation: Int) -> Bool` | Internal ticketed wake | Retain erased handle |
-| `fiber.ph:78` | `class Fiber is Object` | Canonical class declaration | Target `Fiber<R>` in C2.P2 when type system allows |
-| `fiber.ph:79` | `Fiber.new(_ body: Function) -> Fiber` | Constructor | `new<P, R>(_ body: (***P) -> R) -> Fiber<R>` in C2.P2 |
-| `fiber.ph:95` | `_$onComplete(_ observer: () -> Unit) -> Fiber` | Internal terminal observer | Retain erased handle |
-| `fiber.ph:103` | `Fiber.current -> Fiber` | Existential runtime handle | Requires wildcard / existential typing |
-| `fiber.ph:270` | `Future.runToTerminal<U>(...) -> Fiber` | Internal execution driver | `Fiber<U>` candidate |
+| `fiber.telos:8` | `System.schedule(_ fiber: Object) -> Fiber` | Erased runtime handle | Retain non-generic / existential handle |
+| `fiber.telos:10` | `System._$nextScheduled -> Option<Fiber>` | Internal scheduler handle | Retain erased handle |
+| `fiber.telos:18` | `System._$wake(_ fiber: Fiber, _ generation: Int) -> Bool` | Internal ticketed wake | Retain erased handle |
+| `fiber.telos:78` | `class Fiber is Object` | Canonical class declaration | Target `Fiber<R>` in C2.P2 when type system allows |
+| `fiber.telos:79` | `Fiber.new(_ body: Function) -> Fiber` | Constructor | `new<P, R>(_ body: (***P) -> R) -> Fiber<R>` in C2.P2 |
+| `fiber.telos:95` | `_$onComplete(_ observer: () -> Unit) -> Fiber` | Internal terminal observer | Retain erased handle |
+| `fiber.telos:103` | `Fiber.current -> Fiber` | Existential runtime handle | Requires wildcard / existential typing |
+| `fiber.telos:270` | `Future.runToTerminal<U>(...) -> Fiber` | Internal execution driver | `Fiber<U>` candidate |
 | `fiber.rs` | `Object::Fiber(FiberObject)` | Runtime heap object | Runtime identity distinct from type application |
 | `vm/` | `VM.current`, ready queue | Runtime scheduling queue | Heterogeneous runtime handles |
 
@@ -185,11 +185,11 @@ Executed on revision `2db7e3780772e847a178918ede239d91e0bcc5fd`:
 
 | Gate | Evidence / Command | Result | Detail |
 |---|---|---|---|
-| C1.1 | `concurrency_fiber_protocol_hostile.ph` in `language-corpus corpus::concurrency` | PASS | Proves entry vs resume input independence, heterogeneous multi-yield, and data vs failure distinction |
-| C2.1 | `cargo test -p phalcom-semantic --test semantic capabilities::generics` | PASS | 19 passed: includes `unsaturated_generic_constructors_are_cleanly_rejected_in_proper_type_positions` and `generic_callable_return_inference_requires_exact_parameter_domain` |
-| C2.2 | `cargo test -p phalcom-semantic` | PASS | 1146 passed, 0 failed, 42 ignored |
-| C3.1 | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (18.00s) |
-| C3.2 | `cargo test -p phalcom-core --lib` | PASS | 110 passed, 0 failed |
+| C1.1 | `concurrency_fiber_protocol_hostile.telos` in `language-corpus corpus::concurrency` | PASS | Proves entry vs resume input independence, heterogeneous multi-yield, and data vs failure distinction |
+| C2.1 | `cargo test -p telos-semantic --test semantic capabilities::generics` | PASS | 19 passed: includes `unsaturated_generic_constructors_are_cleanly_rejected_in_proper_type_positions` and `generic_callable_return_inference_requires_exact_parameter_domain` |
+| C2.2 | `cargo test -p telos-semantic` | PASS | 1146 passed, 0 failed, 42 ignored |
+| C3.1 | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (18.00s) |
+| C3.2 | `cargo test -p telos-core --lib` | PASS | 110 passed, 0 failed |
 | C4.1 | `cargo fmt --all -- --check` | PASS | Clean formatting |
 | C4.2 | `cargo build --workspace --all-targets` | PASS | Clean workspace build |
 | C4.3 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | Clean across workspace |
@@ -203,7 +203,7 @@ Checkpoint **CONC002.C1 is COMPLETE**:
 1. P1/P2/P3/P4 are all complete with verified evidence.
 2. P3's current-main recertification gate is green; unrelated baseline blockers are precisely classified.
 3. P4 has established the required prerequisites, ratified Outcome B, and frozen the public Fiber contract without inventing unsound Fiber typing.
-4. Canonical concurrency documentation and test fixtures describe the actual implementation (`concurrency_fiber_protocol_hostile.ph` passing).
+4. Canonical concurrency documentation and test fixtures describe the actual implementation (`concurrency_fiber_protocol_hostile.telos` passing).
 5. Native re-entry handoff and runtime invariants are delivered to `CONC002.C2.P1-R1`.
 
 Next resume action: **`CONC002.C2.P1-R1` (Native Suspension and VM Control Continuations)**.

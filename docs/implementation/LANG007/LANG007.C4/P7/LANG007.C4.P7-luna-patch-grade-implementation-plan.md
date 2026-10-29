@@ -74,7 +74,7 @@ P7 must **not** introduce a second checker, a second pattern resolver, a second 
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   3f8cd71358b5c5155ac0a92c7ab232e5a86c4fb6
 subject:    feat(LANG007.C4.P6): implement static control flow, structural iteration, and proof predicates
@@ -289,9 +289,9 @@ ProofPredicateKind
 Primary files:
 
 ```text
-phalcom-semantic/src/checker/proof_predicate.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/core_surface/**
+telos-semantic/src/checker/proof_predicate.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/core_surface/**
 ```
 
 Use canonical declaration identities returned by the normal resolver. Keep `proof_predicate_declaration(kind)` only if those declarations are actual canonical surface identities and resolution proves the expression denotes exactly one of them.
@@ -399,8 +399,8 @@ P7 depends on exact iteration semantics for source-defined structural algorithms
 Required correction in:
 
 ```text
-phalcom-semantic/src/checker/static_iteration.rs
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/static_iteration.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 For `FiniteExact(items)`:
@@ -746,7 +746,7 @@ The exact Rust spelling may vary, but implementation should converge on the foll
 Create:
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/residual.rs
 ```
 
 with store-qualified identity patterned after `StaticValueStore`:
@@ -877,7 +877,7 @@ Do not implement every illustrative enum case up front.
 Create:
 
 ```text
-phalcom-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/application.rs
 ```
 
 or keep the types in `residual.rs` if the module split would be artificial.
@@ -1237,14 +1237,14 @@ enum Stop {
 Audit and patch all exhaustive matches, at minimum:
 
 ```text
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/error.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/tests/**
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/error.rs
+telos-semantic/src/static_key.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/db/query.rs
+telos-semantic/tests/**
 ```
 
 `StaticKeyProjection::DeferredToP7` should be retired or renamed once a real residual exists.
@@ -1666,7 +1666,7 @@ Do not residualize selector spellings.
 Create a focused specialization module if it improves separation:
 
 ```text
-phalcom-semantic/src/static_eval/specialize.rs
+telos-semantic/src/static_eval/specialize.rs
 ```
 
 or keep it in `residual.rs` until complexity justifies a split.
@@ -2060,13 +2060,13 @@ Do not flatten them all into "could not evaluate".
 ```text
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/**
-phalcom-semantic/src/checker/proof_predicate.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/static_iteration.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/match_semantics.rs          # only if P4 FieldKey convergence lands here
-phalcom-semantic/tests/semantic/integration/**
+telos-semantic/src/checker/proof_predicate.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/static_iteration.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/match_semantics.rs          # only if P4 FieldKey convergence lands here
+telos-semantic/tests/semantic/integration/**
 ```
 
 ### Work
@@ -2117,13 +2117,13 @@ no semantic authority is fabricated as empty
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs          # new
-phalcom-semantic/src/static_eval/error.rs
-phalcom-semantic/src/static_eval/mod.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/tests/semantic/foundations/**        # residual-store unit tests
+telos-semantic/src/static_eval/residual.rs          # new
+telos-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/mod.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_key.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/tests/semantic/foundations/**        # residual-store unit tests
 ```
 
 ### Work
@@ -2154,10 +2154,10 @@ No bare `StaticEvalOutcome::Symbolic` or payload-less `Recursive` remains in pro
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/application.rs       # new
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/match_semantics.rs               # read/reuse only unless helper projection needed
-phalcom-semantic/src/generic_evidence.rs              # reuse APIs; avoid semantic duplication
+telos-semantic/src/static_eval/application.rs       # new
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/match_semantics.rs               # read/reuse only unless helper projection needed
+telos-semantic/src/generic_evidence.rs              # reuse APIs; avoid semantic duplication
 ```
 
 ### Work
@@ -2187,11 +2187,11 @@ No recursion/memo decision uses `StaticApplicationId` or declaration identity al
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/application.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/error.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs  # new preferred
-phalcom-semantic/tests/semantic/integration/mod.rs
+telos-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/error.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs  # new preferred
+telos-semantic/tests/semantic/integration/mod.rs
 ```
 
 ### Work
@@ -2226,9 +2226,9 @@ cycle inside untaken arm is never observed
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/application.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2262,11 +2262,11 @@ A repeated exact subproblem within one root evaluation is semantically evaluated
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/application.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_definition.rs             # only if stable parameter identity helper needed
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_definition.rs             # only if stable parameter identity helper needed
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2300,12 +2300,12 @@ P7 has a usable symbolic application model without general residual control flow
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/checker/proof_predicate.rs
-phalcom-semantic/src/member_projection.rs
-phalcom-semantic/src/structural_reflection.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/checker/proof_predicate.rs
+telos-semantic/src/member_projection.rs
+telos-semantic/src/structural_reflection.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2436,12 +2436,12 @@ amendment with three-way environment decomposition.
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/specialize.rs
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/application.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/tests/semantic/foundations/static_residuals.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/specialize.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/tests/semantic/foundations/static_residuals.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2485,9 +2485,9 @@ Status: PASS (FOCUSED_TESTED). Gates G7.A through G7.E pass with verified non-ze
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/specialize.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/specialize.rs
 ```
 
 ### Work
@@ -2528,11 +2528,11 @@ checked semantic branch representation is approved.
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/pattern.rs
-phalcom-semantic/src/static_eval/specialize.rs
-phalcom-semantic/src/match_semantics.rs                # consume canonical products
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/pattern.rs
+telos-semantic/src/static_eval/specialize.rs
+telos-semantic/src/match_semantics.rs                # consume canonical products
 ```
 
 ### Work
@@ -2577,14 +2577,14 @@ variant or source-site ID alone as a complete residual match implementation.
 ### Files
 
 ```text
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/specialize.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/static_iteration.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/specialize.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/static_iteration.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2690,11 +2690,11 @@ without intermediate collections. See
 ### Files
 
 ```text
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 ```
 
 ### Work
@@ -2726,12 +2726,12 @@ There is no unbounded residual-growth path hidden behind a generous step limit.
 ### Files
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/checker/static_body.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/static_key.rs
-phalcom-semantic/tests/semantic/integration/**
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/checker/static_body.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/static_key.rs
+telos-semantic/tests/semantic/integration/**
 ```
 
 ### Work
@@ -2776,10 +2776,10 @@ published symbolic product rather than returning an orphaned arena reference.
 ### Files
 
 ```text
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/static_eval/error.rs
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/tests/**
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/**
+telos-semantic/tests/**
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/LANG007.C4.P7-walkthrough.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/LANG007.C4.P7-handoff.md
@@ -3106,10 +3106,10 @@ Stop implementation and request architecture ruling if any occur.
 Preferred:
 
 ```text
-phalcom-semantic/src/static_eval/application.rs
-phalcom-semantic/src/static_eval/residual.rs
-phalcom-semantic/src/static_eval/specialize.rs
-phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs
+telos-semantic/src/static_eval/application.rs
+telos-semantic/src/static_eval/residual.rs
+telos-semantic/src/static_eval/specialize.rs
+telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs
 
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/LANG007.C4.P7-walkthrough.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/LANG007.C4.P7-handoff.md
@@ -3120,20 +3120,20 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P7/LANG007.C4.P7-handoff.md
 ## Primary modified files
 
 ```text
-phalcom-semantic/src/static_eval/mod.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/mod.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/error.rs
 
-phalcom-semantic/src/checker/proof_predicate.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/static_iteration.rs
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/proof_predicate.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/static_iteration.rs
+telos-semantic/src/checker/statement.rs
 
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/static_key.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/static_key.rs
 
-phalcom-semantic/tests/semantic/integration/mod.rs
+telos-semantic/tests/semantic/integration/mod.rs
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 ```
 
@@ -3142,10 +3142,10 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 Only if the owning prerequisite work is landed as part of the takeover gate:
 
 ```text
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/pattern.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 ```
 
 Do not broaden P7 into an unbounded pattern-language migration.
@@ -3157,15 +3157,15 @@ Do not broaden P7 into an unbounded pattern-language migration.
 Use repository workflow/BUILD MODE conventions. At minimum, focused implementation gates should include:
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-semantic
+RUSTFLAGS='' cargo check -p telos-semantic
 
-RUSTFLAGS='' cargo test -p phalcom-semantic \
+RUSTFLAGS='' cargo test -p telos-semantic \
   --test semantic integration::static_recursive_evaluation
 
-RUSTFLAGS='' cargo test -p phalcom-semantic \
+RUSTFLAGS='' cargo test -p telos-semantic \
   --test semantic integration::static_definition_bodies
 
-RUSTFLAGS='' cargo test -p phalcom-semantic \
+RUSTFLAGS='' cargo test -p telos-semantic \
   --test semantic adts::matching
 ```
 

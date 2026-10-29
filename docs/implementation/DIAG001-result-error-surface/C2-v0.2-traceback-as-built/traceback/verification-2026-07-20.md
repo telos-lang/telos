@@ -47,7 +47,7 @@ already defines).
 The question dissolved: since U-REPL §D2, **every compiled unit records its source** —
 `compile_closure_as` (`interpret.rs:146`) pushes the text into `ModuleObject::sources` and stamps
 the returned `source_id` into every chunk it compiles. File mode, `-i` inline, every REPL cell,
-and `core.ph` (bootstrap-compiled through the same path) all resolve. `create_module`
+and `core.telos` (bootstrap-compiled through the same path) all resolve. `create_module`
 (`api.rs:86-92`) seeds `sources` empty, but nothing runs code in a module without compiling into
 it first.
 
@@ -62,7 +62,7 @@ cleanup candidate, scheduled in the plan.
 
 Independent verifier reproduced both:
 
-- **Panic mode:** `panicked at phalcom-core/src/primitive/map.rs:80:51: slot from locate() is
+- **Panic mode:** `panicked at telos-core/src/primitive/map.rs:80:51: slot from locate() is
   live` — a raw `.expect()` unwrap, i.e. a **process abort uncatchable by `on(_)`**, one notch
   worse than the recorded "indexing panic" phrasing suggests.
 - **Silent-corruption mode:** key `C` vanishes, key `D`'s value silently becomes the value
@@ -72,7 +72,7 @@ Independent verifier reproduced both:
 The recorded trigger sketch needed corrections: `hash { 0 }` (getter, no parens), and a
 reentrancy guard flag — the naive sketch infinitely recurses into TDR-0060's native-reentrancy
 limit instead of reaching the stale slot. Repro files preserved in the session scratchpad
-(`repro4.ph` panic, `repro6.ph` corruption). Stays **out of U-TRACE**, ranked above it.
+(`repro4.telos` panic, `repro6.telos` corruption). Stays **out of U-TRACE**, ranked above it.
 
 ### d. Typed-catch reification — CONFIRMED
 
@@ -132,15 +132,15 @@ territory and U-TRACE-3 must edit it — not a design conflict.
   confirmed. E001 (GC ensure temp-root UAF) is fixed (`cdd2117`, `temp_roots` built). The
   sequencing hazard therefore reduces to E002 alone, and it sits exactly on the fiber-failure
   path the traceback will run on. Plan gates on it.
-- `bin/phalcom/main.rs:1` is `#![allow(warnings)]` and `disasm.rs` carries three allow's — the
+- `bin/telos/main.rs:1` is `#![allow(warnings)]` and `disasm.rs` carries three allow's — the
   observability unit inherits a hygiene debt in its write-set.
 - `vm-trace`'s cost is documented in-tree: 18.2% of arith wall-clock with subscribers OFF
-  (`phalcom-core/Cargo.toml:20-26`, citing perf-log 003) — the per-opcode `cfg` gate must stay.
+  (`telos-core/Cargo.toml:20-26`, citing perf-log 003) — the per-opcode `cfg` gate must stay.
 
 ## 4. What did NOT survive, in one list
 
 From the handoff's claims: defects a1 and a2 (already fixed), the `cmd_run` bypass (fixed), the
 empty `compiler_error` (fixed), the empirical no-traceback repro (now renders, differently
-wrong), the "module source is None in REPL/-i/core.ph" hypothesis (all three record source now),
+wrong), the "module source is None in REPL/-i/core.telos" hypothesis (all three record source now),
 the catalog's `floor` suggestion (no such selector), the capture-at-raise locked decision
 (superseded by Proposed TDR-0063 — pending ratification), and "@native is not built" (it is).

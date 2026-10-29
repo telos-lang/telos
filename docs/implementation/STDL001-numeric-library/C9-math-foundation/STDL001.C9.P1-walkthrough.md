@@ -21,12 +21,12 @@
 
 ## Evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-native-surface-gen -- --root .` — passed; generated 427 primitive records.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-modules -p phalcom-native-surface` — passed.
-- No Phalcom source package or numerical behavior test was run for this plan.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-native-surface-gen -- --root .` — passed; generated 427 primitive records.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-modules -p telos-native-surface` — passed.
+- No Telos source package or numerical behavior test was run for this plan.
 
 ## Status
 
 Implementation is complete for the requested boundary/API edit. Verification
 remains `UNVERIFIED` until the migrated package and new source APIs receive
-focused Phalcom acceptance.
+focused Telos acceptance.

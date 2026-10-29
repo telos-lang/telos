@@ -1,10 +1,10 @@
-# Phalcom semantic correctness audit — 2026-09-09
+# Telos semantic correctness audit — 2026-09-09
 
 ## Executive Summary
 
 The current analyzer is not safe to treat as an unconditional proof source for runtime types. Two accepted programs with no Dynamic escape return String through Int contracts. Seven confirmed findings are retained below. Existing tests passed before the adversarial probes: 1,138 semantic integration tests, 82 semantic unit tests, and 101 core typing integration tests.
 
-This is a retained investigation checkpoint, stopped at the user's request to conserve the usage window. It is not completion of every area of the supplied prompt. No implementation fixes, commits or release gates were performed. The [original prompt](evidence/original-audit-prompt.md) is preserved. Audited HEAD: `b84da68fededc4b9e5b6e4841f0e1cb74ffcf7ad`. Existing edits in `docs/spec/reflection/Untitled.md` and `examples/type-related.ph` are untouched.
+This is a retained investigation checkpoint, stopped at the user's request to conserve the usage window. It is not completion of every area of the supplied prompt. No implementation fixes, commits or release gates were performed. The [original prompt](evidence/original-audit-prompt.md) is preserved. Audited HEAD: `b84da68fededc4b9e5b6e4841f0e1cb74ffcf7ad`. Existing edits in `docs/spec/reflection/Untitled.md` and `examples/type-related.telos` are untouched.
 
 | ID | Severity | Finding |
 | --- | --- | --- |
@@ -86,13 +86,13 @@ No separate confirmed low-severity defect was promoted. Test and architecture li
 
 ## Soundness Proof-of-Concepts
 
-The exact source files are [override-return.ph](override-return.ph) and [captured-write.ph](captured-write.ph). Both passed semantic acceptance probes; the freshly Cargo-checked CLI executed them and printed `wrong` and `changed` respectively. Their declared outer return type is Int. Neither uses Dynamic. Their normative rejection assertions fail in the retained final probe, corroborating acceptance.
+The exact source files are [override-return.telos](override-return.telos) and [captured-write.telos](captured-write.telos). Both passed semantic acceptance probes; the freshly Cargo-checked CLI executed them and printed `wrong` and `changed` respectively. Their declared outer return type is Int. Neither uses Dynamic. Their normative rejection assertions fail in the retained final probe, corroborating acceptance.
 
 The closure case needs an `Int | String` contract: assigning String to an inferred Int local was correctly rejected in an earlier control. That failed candidate is not a finding.
 
 ## False-Rejection Cases
 
-```phalcom
+```telos
 class Probe {
   @class run() {
     let a: Unit = ()
@@ -138,7 +138,7 @@ The initial 9-test run was 1 passed / 8 failed. The added allocation permutation
 
 Exact Rust assertions are retained in [semantic_audit_probe.rs](evidence/semantic_audit_probe.rs), with reproduction instructions in the evidence index. They were temporarily registered in the existing semantic test tree and then removed, following the prior runtime audit's evidence workflow. They remain permanent audit artifacts, not newly enabled failing suite tests. No failing assertion was weakened to make a gate pass.
 
-During remediation, integrate valid invariant probes into `tests/semantic/foundations/` and source cases into the relevant capabilities modules. Assert exact binding/current evidence, selected callable and declaration invalidity in addition to diagnostic presence. Add a production-compiler test for applied construction under `phalcom-core/tests/core/typing_integration/`, using the existing full-Universe helper and semantic preflight. Runtime value-type assertions should accompany override and capture tests after static rejection/validation policy is implemented.
+During remediation, integrate valid invariant probes into `tests/semantic/foundations/` and source cases into the relevant capabilities modules. Assert exact binding/current evidence, selected callable and declaration invalidity in addition to diagnostic presence. Add a production-compiler test for applied construction under `telos-core/tests/core/typing_integration/`, using the existing full-Universe helper and semantic preflight. Runtime value-type assertions should accompany override and capture tests after static rejection/validation policy is implemented.
 
 Additional required matrix work: canonical Object/Any; Unknown versus Dynamic at each boundary; record and callable variance; exact enum/refined cases; recursive applied arguments; declared generic constraints; row lacks contradictions; shadowed callable versus declaration binders; Self override variance; imported-declaration and label-preserving permutations. Do not assume reordered selector labels are equivalent unless selector semantics establish that transformation.
 

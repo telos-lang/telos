@@ -192,8 +192,8 @@ without making raw source a compiler dependency.
 
 ## Explicit compilation and loading
 
-The implementation target is `phalcom artifact build-universe --output PATH`
-and `phalcom --universe-artifact PATH USER.ph`, backed by explicit build/write/load
+The implementation target is `telos artifact build-universe --output PATH`
+and `telos --universe-artifact PATH USER.telos`, backed by explicit build/write/load
 APIs and a fallible artifact-backed VM constructor. These entry points are not
 claimed implemented by this document. Explicit artifact errors must not silently
 fall back to source. Automatic discovery, caches, and distribution belong to P9.
@@ -215,7 +215,7 @@ Source spans use checked u64 byte offsets; no physical source path is required.
 Module kind tags are 0 (module) and 1 (package). Linked target tags are 0
 (module) and 1 (binding). Binding semantics tags are 0 (runtime plus mutability),
 1 (static constant), and 2 (declaration). The explicit codec field/tag tables
-are maintained in phalcom-compiler-artifact/src/module_world.rs.
+are maintained in telos-compiler-artifact/src/module_world.rs.
 
 Loading validates closed references, symbol ownership, unique layouts, matching
 public surfaces, package exposure, topology fingerprints, and runtime DAG/order.
@@ -230,7 +230,7 @@ u32 IDs address types, kinds, parameter versions, scoped nodes, lambdas, record
 rows, families, variants, static domains, and static constructors. Stable owners
 use explicit project/module/declaration/callable codecs; session project identity
 is nonpersistent. Node tags and fields are maintained explicitly in
-phalcom-compiler-artifact/src/semantic/type_store.rs.
+telos-compiler-artifact/src/semantic/type_store.rs.
 
 All native TypeData, KindData, and ScopedTypeData cases have explicit portable
 forms. Parameter arena versions and current owner-slot selection are different

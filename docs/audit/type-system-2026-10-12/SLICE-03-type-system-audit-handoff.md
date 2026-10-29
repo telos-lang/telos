@@ -1,7 +1,7 @@
 # Telos Type-System and Compiler Semantics Audit — Slice 03 Handoff
 
 **Assessment date:** 2026-10-12  
-**Repository:** `aureat/phalcom-lang` / `main`  
+**Repository:** `aureat/telos-lang` / `main`  
 **Current remote revision verified:** `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac` — GitHub comparison of that SHA with `main` returned `identical` (ahead 0, behind 0).  
 **Original reference revision:** `5942666901b387519c5cd502bed2611cf97b53c4`  
 **Authorization:** **Read-only audit.** No source/test changes, snapshot acceptance, commits, or pushes. Deliverables are Markdown files in the assistant artifact directory.  
@@ -11,7 +11,7 @@
 
 This bounded slice followed `SLICE-02-type-system-audit-handoff.md` by investigating:
 
-1. Canonical fixed-entry / lane projection behavior in `phalcom-semantic/src/types/store.rs`, the intrinsic projection normalizer, and type-level pack representation.
+1. Canonical fixed-entry / lane projection behavior in `telos-semantic/src/types/store.rs`, the intrinsic projection normalizer, and type-level pack representation.
 2. `SelfType`, direct and nested Dynamic, and checked versus unchecked `TypeView` specialization contracts.
 3. Snapshot fallback and publication status: `SemanticWorkspaceSession::{update,update_with_delta,update_with_budget_and_cancel}`, one-shot `analyze_workspace`, snapshot completeness, compiler entry points, and production Result-returning paths.
 4. Brief revisit of subtype union aggregation outcomes; full bounded tests remain pending.
@@ -43,11 +43,11 @@ This bounded slice followed `SLICE-02-type-system-audit-handoff.md` by investiga
 
 **Relevant source paths (current `main`):**
 
-- `phalcom-semantic/src/session.rs:922–960` — `update()` calls private `update_with_delta()`; the latter invokes a Result-bearing update, then `unwrap_or_else(|_| ...)`. If previous snapshot exists, it returns `last_known_good` without success/failure distinction. Otherwise, it manufactures a snapshot with base tables, an empty diagnostics map and empty callable-analysis map.
-- `phalcom-semantic/src/snapshot.rs:295–356` — `new_with_callable_analyses` initializes `status = SnapshotStatus::Complete`; `:869–873` — `has_errors()` checks only ordinary Error diagnostics.
-- `phalcom-semantic/src/workspace.rs:123–127` — one-shot `analyze_workspace` constructs a fresh session, runs `session.update(input)` and exposes only its `snapshot`.
-- `phalcom-core/src/modules/compile.rs:618,726` — inline/standalone analysis routes use `analyze_workspace` and place the result in `AnalyzedProgram.semantic`.
-- `phalcom-core/src/modules/compile.rs:827–831` — `compile_analyzed` rejects only `semantic.has_errors()`.
+- `telos-semantic/src/session.rs:922–960` — `update()` calls private `update_with_delta()`; the latter invokes a Result-bearing update, then `unwrap_or_else(|_| ...)`. If previous snapshot exists, it returns `last_known_good` without success/failure distinction. Otherwise, it manufactures a snapshot with base tables, an empty diagnostics map and empty callable-analysis map.
+- `telos-semantic/src/snapshot.rs:295–356` — `new_with_callable_analyses` initializes `status = SnapshotStatus::Complete`; `:869–873` — `has_errors()` checks only ordinary Error diagnostics.
+- `telos-semantic/src/workspace.rs:123–127` — one-shot `analyze_workspace` constructs a fresh session, runs `session.update(input)` and exposes only its `snapshot`.
+- `telos-core/src/modules/compile.rs:618,726` — inline/standalone analysis routes use `analyze_workspace` and place the result in `AnalyzedProgram.semantic`.
+- `telos-core/src/modules/compile.rs:827–831` — `compile_analyzed` rejects only `semantic.has_errors()`.
 - **Excluded:** `compile.rs:797–805` uses `update_with_budget_and_cancel(...).map_err(ProgramCompileError::SemanticUpdate)?`; module update with cancellation returns `Result`. Do not assert they swallow failures.
 - Actual fallible query outcomes are propagated throughout the underlying update, e.g. `session.rs:1178–1185`, `:1224–1231`, `:2328–2336`.
 

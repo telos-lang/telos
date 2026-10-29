@@ -1,0 +1,26 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"let x = 1 // trailing comment\\nlet y = 2\")"
+---
+[
+    Let,
+    Identifier(
+        "x",
+    ),
+    Equal,
+    Int {
+        digits: "1",
+        radix: 10,
+    },
+    Newline,
+    Let,
+    Identifier(
+        "y",
+    ),
+    Equal,
+    Int {
+        digits: "2",
+        radix: 10,
+    },
+    Eof,
+]

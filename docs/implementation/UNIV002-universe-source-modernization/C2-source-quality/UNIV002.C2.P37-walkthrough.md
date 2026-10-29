@@ -15,7 +15,7 @@ verification: FOCUSED_TESTED
 
 Replaced the comment above `NumericalRangeError` with:
 
-```phalcom
+```telos
 /// Reports a valid argument or result outside the supported numeric range.
 ```
 
@@ -27,10 +27,10 @@ behavior changed.
 
 - Source commit: `b2dc59cc07394a85affb6f10159991247cfca8a3`.
 - Exact diff: one comment replacement in
-  `packages/universe/src/math/numerical_errors.ph`.
+  `packages/universe/src/math/numerical_errors.telos`.
 - Scoped `git diff --check` and committed `git show --check` passed. No tests
   were run.
-- All 174 MOD1 `.ph` paths remain. This change adds one file to the changed
+- All 174 MOD1 `.telos` paths remain. This change adds one file to the changed
   hash overlay, bringing the count to 22; the updated file hash is
   `92d91003d6830f6719220cca66a38c2e13f983ee0bbd73400666568342a7d4ab`.
 - No semantic, runtime, native, or production-cutover claim is made.

@@ -137,25 +137,25 @@ nanoid/
 ├── project.toml
 ├── README.md
 ├── src/
-│   ├── package.ph
-│   ├── alphabet.ph
-│   ├── generator.ph
-│   ├── id.ph
-│   ├── errors.ph
-│   └── main.ph
+│   ├── .telos
+│   ├── alphabet.telos
+│   ├── generator.telos
+│   ├── id.telos
+│   ├── errors.telos
+│   └── main.telos
 ├── tests/
 │   └── src/
-│       ├── basic-test.ph
-│       ├── alphabets-test.ph
-│       ├── boundaries-test.ph
-│       ├── distribution-test.ph
-│       ├── error-handling-test.ph
-│       └── typed-ids-test.ph
+│       ├── basic-test.telos
+│       ├── alphabets-test.telos
+│       ├── boundaries-test.telos
+│       ├── distribution-test.telos
+│       ├── error-handling-test.telos
+│       └── typed-ids-test.telos
 └── benchmarks/
-    ├── default.ph
-    ├── custom-alphabet.ph
-    ├── throughput.ph
-    └── batch.ph
+    ├── default.telos
+    ├── custom-alphabet.telos
+    ├── throughput.telos
+    └── batch.telos
 ```
 
 The implementation is small enough to examine directly, yet broad enough to establish practical design patterns.
@@ -164,7 +164,7 @@ The implementation is small enough to examine directly, yet broad enough to esta
 
 ### A. Immutable configuration values
 
-In `src/alphabet.ph`:
+In `src/alphabet.telos`:
 
 ```telos
 data Alphabet private(
@@ -183,7 +183,7 @@ The private constructor also allows `Alphabet` to guarantee invariants such as c
 
 ### B. Separation between generation configuration and resulting values
 
-In `src/generator.ph`:
+In `src/generator.telos`:
 
 ```telos
 class NanoIdGenerator {
@@ -284,7 +284,7 @@ Several details deserve attention.
 
 ### Problem 1: `Id<Tag>.wrap()` defeats identifier validation
 
-In `src/id.ph`:
+In `src/id.telos`:
 
 ```telos
 @classmethod
@@ -400,7 +400,7 @@ For UUIDv7, mutable generator state is useful only when an ordering guarantee st
 
 ### Problem 4: The supplied default alphabet has an apparent correctness defect
 
-`src/alphabet.ph` contains:
+`src/alphabet.telos` contains:
 
 ```telos
 @class
@@ -1970,46 +1970,46 @@ uuid/
 ├── README.md
 │
 ├── src/
-│   ├── package.ph
-│   ├── uuid.ph
-│   ├── version.ph
-│   ├── variant.ph
-│   ├── errors.ph
+│   ├── .telos
+│   ├── uuid.telos
+│   ├── version.telos
+│   ├── variant.telos
+│   ├── errors.telos
 │   │
-│   ├── parsing.ph
-│   ├── formatting.ph
-│   ├── bytes.ph
+│   ├── parsing.telos
+│   ├── formatting.telos
+│   ├── bytes.telos
 │   │
-│   ├── v4.ph
-│   ├── v5.ph
-│   ├── v7.ph
-│   ├── v7-generator.ph
+│   ├── v4.telos
+│   ├── v5.telos
+│   ├── v7.telos
+│   ├── v7-generator.telos
 │   │
-│   └── namespaces.ph
+│   └── namespaces.telos
 │
 ├── tests/
 │   ├── project.toml
 │   └── src/
-│       ├── package.ph
-│       ├── main.ph
-│       ├── representation-test.ph
-│       ├── parsing-test.ph
-│       ├── formatting-test.ph
-│       ├── v4-test.ph
-│       ├── v5-test.ph
-│       ├── v7-test.ph
-│       ├── monotonic-test.ph
-│       ├── ordering-test.ph
-│       ├── hashing-test.ph
-│       ├── serialization-test.ph
-│       └── integration-test.ph
+│       ├── .telos
+│       ├── main.telos
+│       ├── representation-test.telos
+│       ├── parsing-test.telos
+│       ├── formatting-test.telos
+│       ├── v4-test.telos
+│       ├── v5-test.telos
+│       ├── v7-test.telos
+│       ├── monotonic-test.telos
+│       ├── ordering-test.telos
+│       ├── hashing-test.telos
+│       ├── serialization-test.telos
+│       └── integration-test.telos
 │
 └── benchmarks/
-    ├── v4.ph
-    ├── v7.ph
-    ├── parsing.ph
-    ├── formatting.ph
-    └── batch.ph
+    ├── v4.telos
+    ├── v7.telos
+    ├── parsing.telos
+    ├── formatting.telos
+    └── batch.telos
 ```
 
 The module layout intentionally separates the UUID value representation from construction algorithms.
@@ -2906,6 +2906,6 @@ Getting those right first ensures that UUIDv4, UUIDv5, UUIDv7, and future versio
 
 - [RFC 9562 — Universally Unique IDentifiers](https://www.rfc-editor.org/rfc/rfc9562.html) — Normative UUID layouts, versions, variants, generation requirements, and examples.
 - [Rust `uuid` crate documentation](https://docs.rs/uuid/latest/uuid/) — Mature API conventions for parsing, formatting, and interoperability.
-- Supplied `nanoid.zip` — Source-level review of `alphabet.ph`, `generator.ph`, `id.ph`, package exports, tests, and benchmarks.
+- Supplied `nanoid.zip` — Source-level review of `alphabet.telos`, `generator.telos`, `id.telos`, package exports, tests, and benchmarks.
 
 **Scope qualification:** This analysis incorporates the supplied Nano ID source and current standards documentation. It does not constitute a live repository audit of the Telos compiler, VM, universe, or the actual `universe.crypto` implementation. Exact API spelling, unsigned integer availability, optimized structural-value representation, and concurrency facilities remain to be verified before a patch-grade implementation plan is finalized.

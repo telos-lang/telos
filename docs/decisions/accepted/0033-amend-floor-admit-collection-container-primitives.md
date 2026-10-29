@@ -21,7 +21,7 @@ mirroring `List`'s `ListObject`) but deliberately scoped itself to representatio
 literals + the hashing contract, leaving the floor to a dedicated amendment (its
 Consequences: "each native arm's own raw primitives, admitted per-unit under the
 ADR-0019 amendment convention"). Each arm needs **raw storage primitives below the
-`.ph` boundary** — a `.ph` body cannot allocate or index a native hash table, a fixed
+`.telos` boundary** — a `.telos` body cannot allocate or index a native hash table, a fixed
 slice, or read raw bound fields — exactly as `List` needed five raw primitives
 ([TDR-0018](./0018-kernel-list-native-array-protocol.md)). `U-COLLTYPES/plan.md` DEC-CT-A
 enumerates the set; this ADR ratifies it.
@@ -29,7 +29,7 @@ enumerates the set; this ADR ratifies it.
 ## Decision
 
 **Amend [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) to admit the raw
-container primitives** (combinators stay `.ph`). Per class:
+container primitives** (combinators stay `.telos`). Per class:
 
 | Class | Raw primitives | Count |
 |---|---|---|
@@ -41,16 +41,16 @@ container primitives** (combinators stay `.ph`). Per class:
 Total **+21**, installed **per-phase** as each class lands (`floor-census.md` count
 **80 → 101**; Map+Set +14, Tuple +3, Range +4). Everything above these — `at`/`each`/
 `map`/`filter`/`reduce`/`==`/value-`hash` fold/`toList`/`keys`/`values`/`includes`/
-`first`/`last` and the `iterate(_)`/`iteratorValue(_)` protocol — is **`.ph`** over the
+`first`/`last` and the `iterate(_)`/`iteratorValue(_)` protocol — is **`.telos`** over the
 raw primitives + the U-CORE-5 contract.
 
 ## Consequences
 
 - **Unblocks U-COLLTYPES.** With the floor ratified, the four classes' public protocol
-  is pure `.ph` certified against the U-CORE-5 conformance harness.
+  is pure `.telos` certified against the U-CORE-5 conformance harness.
 - **Largest single amendment** (cf. `List`'s 5, `hash`'s 5) — justified: four distinct
   native containers, each with irreducible raw storage access.
-- **Key-hashing re-enters dispatch (load-bearing).** `Map`/`Set` must key by **Phalcom**
+- **Key-hashing re-enters dispatch (load-bearing).** `Map`/`Set` must key by **Telos**
   `hash`+`==` (not Rust's identity `Value: Hash`, which would wrongly identity-key
   value-hashable `Tuple`s), so `get_`/`put_`/`has_` re-enter VM dispatch on keys —
   the primitive must **re-resolve the `ObjRef` after each such send** (arena borrow
@@ -65,13 +65,13 @@ raw primitives + the U-CORE-5 contract.
 
 ## Alternatives considered
 
-- **`.ph`-over-`List`.** Rejected by [TDR-0028](./0028-collections-representation-and-literals.md)
-  — O(n) `Map`/`Set` lookup defeats the purpose; hashing in `.ph` is awkward.
+- **`.telos`-over-`List`.** Rejected by [TDR-0028](./0028-collections-representation-and-literals.md)
+  — O(n) `Map`/`Set` lookup defeats the purpose; hashing in `.telos` is awkward.
 - **Reuse `List`'s raw ops for all four.** Rejected — hash-table, fixed-slice, and
   bound-field storage are genuinely different shapes; forcing them through the array
   primitives would reintroduce O(n) or misrepresent the container.
 - **One generic container primitive.** Rejected — `Map`/`Set`/`Tuple`/`Range` have
   distinct storage and mutability; a single primitive would leak all four shapes.
-- **Defer `Range`'s raw fields (compute lazily in `.ph`).** Rejected — `Range` holds no
-  element store, but `start`/`end`/`inclusive` are raw reads a `.ph` body cannot
+- **Defer `Range`'s raw fields (compute lazily in `.telos`).** Rejected — `Range` holds no
+  element store, but `start`/`end`/`inclusive` are raw reads a `.telos` body cannot
   fabricate from nothing; 4 trivial accessors are cheaper than a workaround.

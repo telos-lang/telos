@@ -1,12 +1,12 @@
 # Migration from the Original Monolith
 
-The 0.1.0 release removes the historical `legacy/hypothesis-monolith.ph` source and both temporary compatibility modules. The package now has one implementation for each feature slice and one root façade.
+The 0.1.0 release removes the historical `legacy/hypothesis-monolith.telos` source and both temporary compatibility modules. The package now has one implementation for each feature slice and one root façade.
 
 ## Import the package façade
 
 Replace copied monolith declarations or private-module imports with root imports:
 
-```phalcom
+```telos
 import { Given, Gen, PropertySuite, PropertyRunner, Settings } from "hypothesis"
 ```
 
@@ -16,7 +16,7 @@ Do not import `_internal/legacy_adapter` or `_internal/phase01_surface`; those m
 
 The preferred release spelling is:
 
-```phalcom
+```telos
 @WithSettings(Settings.standard.examples(500))
 ```
 

@@ -14,28 +14,28 @@ The user subsequently requested: “commit and push until the consolidation tree
 
 ## Checkout and preservation
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`.
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`.
 - Branch: `feat/artifact-universe-consolidation`.
 - Starting HEAD and last fetched base: `48c47753b03aed6430abd13641668718d15643e1` (`fix(semantic): keep top-level module recheck import-only`). Source changes are now committed at `22a95bbb1` and `4807ecaf2`; the following documentation commit contains this handoff.
 - The worktree was clean before these changes. The source changes listed below are committed. Preserve the new executable directories when continuing.
-- The separate main checkout at `/Users/altunhasanli/dev/phalcom/phalcom` has an unrelated edit to `phalcom-semantic/src/db/fingerprint.rs`. Do not include or modify it.
+- The separate main checkout at `/Users/altunhasanli/dev/telos/telos` has an unrelated edit to `telos-semantic/src/db/fingerprint.rs`. Do not include or modify it.
 - Re-fetch and compare before eventual delivery: this branch has concurrent writers. Do not force-update or reset the dirty checkout.
 
 Changed source and records:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-semantic/src/session.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-semantic/tests/semantic/integration/canonical_image.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-core/tests/core/modules/canonical_artifact.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-core/src/lib.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-compiler-artifact/src/lib.rs`
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/CHECKPOINT.md`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-semantic/src/session.rs`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-semantic/tests/semantic/integration/canonical_image.rs`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-core/tests/core/modules/canonical_artifact.rs`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-core/src/lib.rs`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-compiler-artifact/src/lib.rs`
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/CHECKPOINT.md`
 - This handoff.
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md` (status frontmatter only).
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md` (status frontmatter only).
 
 New tracked source directories:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-compiler-artifact/src/executable/` — `mod.rs`, `instruction.rs`, `prototype.rs`, `constant.rs`.
-- `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/phalcom-core/src/artifact/` — `mod.rs`, `instruction.rs`, `project.rs`.
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-compiler-artifact/src/executable/` — `mod.rs`, `instruction.rs`, `prototype.rs`, `constant.rs`.
+- `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/telos-core/src/artifact/` — `mod.rs`, `instruction.rs`, `project.rs`.
 
 ## Implemented compiler-image corrections
 
@@ -75,20 +75,20 @@ In `canonical_image.rs`, removed the assumption that `publication.recomputed` co
 
 `fresh_process_target_runner` now checks three direct local revisions before package compilation, canonical rule `Arc` identity, zero locally owned canonical queries, canonical product origin, canonical exclusion from invalidation/recomputation, and current/validated required roots.
 
-It compiles both `packages/slotmap` (4 modules) and `packages/slotmap/tests/runtime` (8 modules) under `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`. It does **not** execute either program.
+It compiles both `packages/slotmap` (4 modules) and `packages/slotmap/tests/runtime` (8 modules) under `TELOS_DENY_SOURCE_BOOTSTRAP=1`. It does **not** execute either program.
 
 ## Completed validation
 
-All commands ran in `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact` with the pinned nightly.
+All commands ran in `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact` with the pinned nightly.
 
 | Command | Result | Evidence |
 | --- | --- | --- |
-| `PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_canonical_artifact::fresh_process_source_denied_artifact_compilation -- --exact --nocapture` | 1/1 PASS; test took 7.26s | `/tmp/artf001-source-denied-continuation.log` |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib required_root_dependency_closure_rejects_missing_and_stale_live_evidence -- --nocapture` | 1/1 PASS | `/tmp/artf001-root-closure.log` |
-| `target/debug/deps/phalcom_semantic-4af5dc78ce70d090 artifact::query_policy::tests --nocapture` | 6/6 PASS | Used the library test binary just built by the preceding command |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact --test artifact_query_import_test` | 20/20 and 4/4 PASS | `/tmp/artf001-artifact-gates.log` |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test round_trip_test` | 11/11 PASS | `/tmp/artf001-roundtrip-continuation.log` |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib` | PASS including the final prototype owner-string-cap correction; delivery check took 7.17s | `/tmp/artf001-delivery-check.log` |
+| `TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_canonical_artifact::fresh_process_source_denied_artifact_compilation -- --exact --nocapture` | 1/1 PASS; test took 7.26s | `/tmp/artf001-source-denied-continuation.log` |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib required_root_dependency_closure_rejects_missing_and_stale_live_evidence -- --nocapture` | 1/1 PASS | `/tmp/artf001-root-closure.log` |
+| `target/debug/deps/telos_semantic-4af5dc78ce70d090 artifact::query_policy::tests --nocapture` | 6/6 PASS | Used the library test binary just built by the preceding command |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact --test artifact_query_import_test` | 20/20 and 4/4 PASS | `/tmp/artf001-artifact-gates.log` |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test round_trip_test` | 11/11 PASS | `/tmp/artf001-roundtrip-continuation.log` |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib` | PASS including the final prototype owner-string-cap correction; delivery check took 7.17s | `/tmp/artf001-delivery-check.log` |
 | `git diff --check` | PASS at handoff capture | Scoped formatting also applied to new source files |
 
 The loaded saved artifact had 336 `DeclarationShell`, 4 `DeclarationSurface`, and 51 `CallableSignature` required roots. The source-denied gate checked those roots were current and validated, retained canonical rule identity across three revisions, and observed zero canonical source bootstrap.
@@ -98,7 +98,7 @@ Limits of this evidence:
 - The saved artifact was reused; this continuation did not build a fresh Universe artifact.
 - The final source-denied run preceded the later unconnected P8 DTO/projector additions. Session and regression changes have not changed since that PASS.
 - The final prototype owner-string-cap correction passed the delivery core library check. Its behavior has not been separately tested.
-- The ordinary `cargo test -p phalcom-semantic --test semantic ordinary_image_session -- --nocapture` selected 3 tests and compiled in 46.05s, but canonical source bootstrap then exceeded a minute. It was canceled to honor the user’s time limit; it is incomplete, not a PASS. See `/tmp/artf001-overlay-continuation.log`.
+- The ordinary `cargo test -p telos-semantic --test semantic ordinary_image_session -- --nocapture` selected 3 tests and compiled in 46.05s, but canonical source bootstrap then exceeded a minute. It was canceled to honor the user’s time limit; it is incomplete, not a PASS. See `/tmp/artf001-overlay-continuation.log`.
 - Image-backed rollback/fail-closed unit gates and the source-canonical required-root test were not rerun. No workspace, release, or Clippy certification was attempted.
 - The initial source-denied direct-update failure is fixed; `/tmp/artf001-source-denied-backtrace.log` records its causal stack for reference only.
 
@@ -108,9 +108,9 @@ R4 remains `IN_PROGRESS / PARTIAL / FOCUSED_TESTED`. Preserve earlier accepted T
 
 The existing approved plan is:
 
-`/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md`
+`/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md`
 
-Normative authority: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact/docs/specs/compiler-artifacts/telosc.md`, “Executable image” and “Explicit compilation and loading”. P8 frontmatter is now `IN_PROGRESS / PARTIAL / UNVERIFIED`.
+Normative authority: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact/docs/specs/compiler-artifacts/telosc.md`, “Executable image” and “Explicit compilation and loading”. P8 frontmatter is now `IN_PROGRESS / PARTIAL / UNVERIFIED`.
 
 Implemented infrastructure:
 

@@ -6,11 +6,11 @@
 
 ## Mission
 
-Ship the genuinely-remaining, unblocked, additive standard-library residual as **Option (B)** (per the user's ratification, U-STD-implementation-spec §0.1): the **Option + List combinator layer**, all pure `.ph` layered over the frozen floor. The plan's literal Object/Number/String/Symbol/System surface was ~90% already-landed or re-carved to future U-CORE-N units, so U-STD built only the combinator protocol. **Zero new native primitives; no `primitive/*.rs`, `universe.rs`, `vm.rs`, `bytecode.rs`, or `phalcom-ast/*` touched** — the sole edited runtime artifact is `phalcom-core/core/core.ph`.
+Ship the genuinely-remaining, unblocked, additive standard-library residual as **Option (B)** (per the user's ratification, U-STD-implementation-spec §0.1): the **Option + List combinator layer**, all pure `.telos` layered over the frozen floor. The plan's literal Object/Number/String/Symbol/System surface was ~90% already-landed or re-carved to future U-CORE-N units, so U-STD built only the combinator protocol. **Zero new native primitives; no `primitive/*.rs`, `universe.rs`, `vm.rs`, `bytecode.rs`, or `telos-ast/*` touched** — the sole edited runtime artifact is `telos-core/core/core.telos`.
 
 ## Surface / behavior
 
-```phalcom
+```telos
 // Option — over the native match(some:, none:) eliminator
 Some.new(3).map { v => v + 1 }          // Some(4)
 Some.new(3).flatMap { v => Some.new(v) } // Some(3)  (no re-wrap)
@@ -33,7 +33,7 @@ list.at(i, put: v)                       // wraps rawSet, returns self (chains)
 
 ## Implementation
 
-Single file — `phalcom-core/core/core.ph`:
+Single file — `telos-core/core/core.telos`:
 
 - **`Option` block** (over native `match(some:, none:)`): `map(f)` → `self.match(some: { v => Some.new(f.call(v)) }, none: { self })`; `flatMap(f)` → `some` arm calls `f.call(v)` directly; `filter(pred)` → `some` arm is a value-yielding `if (pred.call(v)) { self } else { None }`; `ifSome(f)` → `some` arm runs `f.call(v); self`; `unwrapOr(default)` → `some: { v => v }, none: { default }`. `pred` must return a real `Bool` (ADR-0021).
 - **`List` block** (over `each`/`add`/`rawSet`/`List.new`): `map`/`filter` allocate a fresh `List.new()` and `each`-append; `filter` uses `pred.call(x).ifTrue { … }` (result discarded); `reduce(init, f)` folds an accumulator via `each`; `includes(x)` uses `(e == x).ifTrue { … }` (`==` is an ordinary send); `isEmpty => self.size == 0`; `at(i, put:)` wraps `rawSet(i, put)` and returns `self`.
@@ -43,9 +43,9 @@ Single file — `phalcom-core/core/core.ph`:
 
 - **Zero new floor primitives** — census unchanged; Option B added no Rust, so `cargo doc --workspace --no-deps` produced no new warnings.
 - **New active `option` lang label:** `option_map_both_arms`, `option_filter`, `option_flatmap`, `option_ifsome_effect_and_passthrough` (each covers both arms). **New `list/` PASS cases:** `list_map_and_filter`, `list_reduce_sum`, `list_includes_and_isempty`, `list_at_put`.
-- **Goldens byte-identical:** `examples/core_new.ph`, `person2.ph`, `calculator.ph`, `tests/fixtures/golden/*` unchanged (methods only added).
-- **Discharged DEFERRED #25:** `blocks/pending/blocks_argument_to_method.ph` was rewritten off the real `List.reduce` (list built with `List.new()`/`add(_)`, no literal) and **promoted** to the active `blocks/blocks_argument_to_method.ph`; the empty `blocks/pending/` dir was kept so the ignored `blocks_pending` probe still finds a directory.
-- Full `phalcom-core` suite + goldens green.
+- **Goldens byte-identical:** `examples/core_new.telos`, `person2.telos`, `calculator.telos`, `tests/fixtures/golden/*` unchanged (methods only added).
+- **Discharged DEFERRED #25:** `blocks/pending/blocks_argument_to_method.telos` was rewritten off the real `List.reduce` (list built with `List.new()`/`add(_)`, no literal) and **promoted** to the active `blocks/blocks_argument_to_method.telos`; the empty `blocks/pending/` dir was kept so the ignored `blocks_pending` probe still finds a directory.
+- Full `telos-core` suite + goldens green.
 
 ## Deviations & deferrals
 
@@ -59,6 +59,6 @@ Single file — `phalcom-core/core/core.ph`:
 
 - ADRs: [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md), [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md), [TDR-0006](../../../../decisions/accepted/0006-option-as-abstract-with-some-none.md).
 - Spec: [values-and-absence.md](../../../spec/current/values-and-absence.md) §3.3; [catalog-delta.md](../../../spec/current/core/catalog-delta.md) §2.2 / §2.4.
-- Code: `phalcom-core/core/core.ph` (`Option` block L70–124, `List` block L142–212); tests `phalcom-core/tests/lang/option/*`, `phalcom-core/tests/lang/list/*`, `phalcom-core/tests/lang/blocks/blocks_argument_to_method.ph`.
+- Code: `telos-core/core/core.telos` (`Option` block L70–124, `List` block L142–212); tests `telos-core/tests/lang/option/*`, `telos-core/tests/lang/list/*`, `telos-core/tests/lang/blocks/blocks_argument_to_method.telos`.
 - Forge: [STATE.md](../../archive/phase2/u0-state.md) §"U-STD — LANDED". Per-unit planning record (`U-STD-implementation-spec.md`, `U-STD-plan.md`) folded into this spec; see git history.
 - Deferred: [deferred-work.md](../../../spec/current/deferred-work.md); [DEFERRED.md](../../DEFERRED.md) #6/#18/#19/#25/#28/#29.

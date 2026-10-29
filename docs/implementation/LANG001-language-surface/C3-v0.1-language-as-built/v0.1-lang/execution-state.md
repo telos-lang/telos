@@ -4,25 +4,25 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
 
 ## Green gate (last checked: 2026-07-11)
 - Single command: **`./scripts/verify.sh`** (build + test + clippy; `--fuzz`/`--miri` opt-in). Exit 0.
-  U4 pass verified the equivalent manually (`cargo build --workspace`, `cargo test -p phalcom-core`,
+  U4 pass verified the equivalent manually (`cargo build --workspace`, `cargo test -p telos-core`,
   `cargo doc --workspace --no-deps`, `cargo clippy --workspace`) — all clean; the strict `verify.sh`
   ceremony itself was not required this pass (handoff-authorized, mirrors U2).
-- Substrate: `phalcom-core/tests/golden.rs` (+fixtures), `phalcom-core/tests/invariants.rs` (10/10 passing — U2 landed the parallel-rule + Behavior-class targets, no `#[ignore]`d spec targets remain). `phalcom-core/tests/lang.rs`'s `blocks()` group is no longer `#[ignore]`d (U4).
-- Golden corpus: `examples/core_new.ph`, `examples/person2.ph`, `tests/fixtures/golden/{hello,arithmetic,blocks_map_reduce,blocks_escaping_counter}.ph`. (Other examples excluded — they trip the parser `todo!()` panic, see F9/F10.)
+- Substrate: `telos-core/tests/golden.rs` (+fixtures), `telos-core/tests/invariants.rs` (10/10 passing — U2 landed the parallel-rule + Behavior-class targets, no `#[ignore]`d spec targets remain). `telos-core/tests/lang.rs`'s `blocks()` group is no longer `#[ignore]`d (U4).
+- Golden corpus: `examples/core_new.telos`, `examples/person2.telos`, `tests/fixtures/golden/{hello,arithmetic,blocks_map_reduce,blocks_escaping_counter}.telos`. (Other examples excluded — they trip the parser `todo!()` panic, see F9/F10.)
 
 ## Phase log
 | Phase | Status | Notes |
 |---|---|---|
 | 0. Stabilize (build) | ✅ done | Tree already compiles; was red in prior sessions. |
-| 0. Stabilize (verify substrate) | ⏳ in progress | Golden `.ph` corpus + invariant harness + snapshot/fuzz lanes → one `verify` command. |
+| 0. Stabilize (verify substrate) | ⏳ in progress | Golden `.telos` corpus + invariant harness + snapshot/fuzz lanes → one `verify` command. |
 | 1a. Audit | ⏳ in progress | Lenses: object-model soundness, correctness-vs-spec (aligned surface), borrow/memory. |
 | 1b. Verify | ⬜ pending | Adversarial refutation of surviving findings. |
 | 2. Plan | ✅ done (2026-07-11) | **All 11 remaining units have dispatch-ready work orders** (`U2/U4/U5/U6/U7/U8/U9/U10/U11/U-LEX/U-STD-plan.md`), written by 6 parallel architects. Master map + open-decision register + new-ADR backlog → [`PHASE2-INDEX.md`](archive/phase2/PHASE2-INDEX.md). **6 OPEN DECISIONS (DEC-A…F) await the user** before their sub-features build. |
-| 3. Implement/Review | ⏳ in progress | U0 APPROVED (F9+F10). U-FE ✅, U3 ✅ (ADR-0012), U1 ✅ landed `6515ea3` — handle/arena heap + tagged Value (ADR-0009/0010). U2 ✅ landed — metaclass tower parallel rule + `Behavior` kernel + `verify_invariants()` (ADR-0002/0003); reviewer gate explicitly SKIPPED per user instruction, see `U2-progress.md` (archived; folded into the U2 as-built spec). **U4 ✅ landed (2026-07-11)** — first-class blocks/closures, Lua-style open/closed upvalues, frame-token infrastructure (ADR-0013/0006); an independent `phalcom-reviewer` pass caught the runtime being stubbed out on the first cut (block `call` unwired, upvalue opcodes unimplemented, a golden regression), which a follow-up pass closed — see below. **U5 ✅ landed (2026-07-11, `83c908a`)** — operators lowered to sends + sacred-selector inliner with override-epoch deopt guard (ADR-0018); reviewer gate OFF per policy (not load-bearing-hierarchy). **U6 ✅ landed (2026-07-11, `3bc6ede`/`5b239ab`/`318e752`/`51f56e4`)** — absence → Option, `let`/`var`, no surface `nil`, no-truthiness enforcement (ADR-0007/0014/**0021**); reviewer ON, BLOCKed once on inlined≠non-inlined body result, fixed in `51f56e4`, then PASSED. U5✅→U6✅. **U7 ✅ landed (2026-07-11, `f38e591`/`561f7e2`, in-tree, no worktree)** — fixed `Box<[Value]>` instance slot layout + `construct` initializer + class-side stored static fields (ADR-0011/ADR-0017); reviewer OFF per policy, self-verified on the green gate. See "U7 — LANDED" below. **ADR-0019/0020 ratified by the user (2026-07-11)**, clearing U-LIST-plan §0's gate. **U-LIST ✅ landed (2026-07-11, `c7c63fb`/`6fdf0c7`/`b2f7aec`, in-tree, no worktree)** — native `List` heap variant + floor primitives + `.ph` protocol; also fixed a pre-existing bug that made `core.ph` inert (see "U-LIST — LANDED" below). **U8 ✅ landed (2026-07-12, `b99ad22`/`806c9ea`, in-tree, no worktree)** — `doesNotUnderstand(_:)` miss forward + `Message` reification + `send_dynamic`/`perform`/`respondsTo` (ADR-0012); reviewer OFF per policy, self-verified on the green gate. See "U8 — LANDED" below. **U9 ✅ landed (2026-07-12, in-tree, no worktree, uncommitted at write time)** — rest parameters (`*name`), `SignatureKind::Variadic`/`(*)` selector encoding, VM call-prologue rest-arg collapse, derived-selector miss-path probe (messages-and-selectors.md §4); reviewer OFF per policy, self-verified on the green gate. See "U9 — LANDED" below. **U10 ✅ landed (2026-07-12, in-tree, no worktree)** — non-local `return` inside blocks (`Bytecode::ReturnNonLocal` + eager frame-token unwind + `DeadFrameError`), consuming U4's frame-token infra (ADR-0013, blocks.md §5); reviewer OFF per policy, self-verified on the green gate (corrected the spec's Primitive-arm guard — re-push, don't skip, since the drain check pops). See "U10 — LANDED" below. **U-STD ✅ landed (2026-07-12, in-tree, no worktree)** — Option (B) per user ratification: the `Option` (`map`/`flatMap`/`filter`/`ifSome`/`unwrapOr`) + `List` (`map`/`reduce`/`filter`/`includes`/`isEmpty`/`at(_:put:)`) combinator layer, all pure `.ph` over the frozen floor, zero new primitives (catalog-delta §2.2/§2.4); discharged the `core.ph` map/reduce/filter deferral + DEFERRED #25; reviewer OFF per policy, self-verified on the green gate. See "U-STD — LANDED" below. **U-LEX ✅ landed (2026-07-12, in-tree, no worktree)** — surface-syntax delta: block comments `/* … */`, numeric digit separators `1_000_000`, lexer-level newline suppression, `?.`/`??` coverage (U6-landed, fixture only), and `\(expr)` string interpolation (**ADR-0022**, user-ratified sigil override of the architect's `{expr}`); reviewer OFF per policy, self-verified on the green gate. See "U-LEX — LANDED" below. **U11 ✅ landed (2026-07-12, in-tree, no worktree)** — Bool tower: abstract `Bool` + concrete singleton subclasses `True`/`False` (ADR-0004); `Value::class` selects `True`/`False` by payload (`true.class == True`), the six sacred control selectors stay on `Bool` and are inherited (KEEP, D1); zero new floor primitives, no `Value` variant, goldens byte-identical; reviewer OFF per policy, self-verified. See "U11 — LANDED" below. **U-CORE-1 ✅ landed (2026-07-12, `03764e3`, in-tree, no worktree)** — kernel reflection: `Object#hash` (identity) + value-based `hash` overrides on `Number`/`String`/`Symbol`/`Bool`, `Behavior#name`/`Behavior#methods`, `Object#isA(_)` (pure `.ph`), `Method < Function` re-parent + load-order fix (ADR-0023, floor 73→80); stands up the R-INV-0.x invariant-harness substrate (census audit, parallel-rule loop extension incl. `True`/`False`, absence/fixed-slot boot checks) every later U-CORE unit extends; reviewer OFF per policy, self-verified on the green gate — see "U-CORE-1 — LANDED" below. **NEXT = U-CORE-3 (callables/Block/Method reflection — the iteration-method prereq); see [`PHASE3-INDEX.md`](PHASE3-INDEX.md) §5 for the full U-CORE-1..6 successor-track roster.** |
+| 3. Implement/Review | ⏳ in progress | U0 APPROVED (F9+F10). U-FE ✅, U3 ✅ (ADR-0012), U1 ✅ landed `6515ea3` — handle/arena heap + tagged Value (ADR-0009/0010). U2 ✅ landed — metaclass tower parallel rule + `Behavior` kernel + `verify_invariants()` (ADR-0002/0003); reviewer gate explicitly SKIPPED per user instruction, see `U2-progress.md` (archived; folded into the U2 as-built spec). **U4 ✅ landed (2026-07-11)** — first-class blocks/closures, Lua-style open/closed upvalues, frame-token infrastructure (ADR-0013/0006); an independent `telos-reviewer` pass caught the runtime being stubbed out on the first cut (block `call` unwired, upvalue opcodes unimplemented, a golden regression), which a follow-up pass closed — see below. **U5 ✅ landed (2026-07-11, `83c908a`)** — operators lowered to sends + sacred-selector inliner with override-epoch deopt guard (ADR-0018); reviewer gate OFF per policy (not load-bearing-hierarchy). **U6 ✅ landed (2026-07-11, `3bc6ede`/`5b239ab`/`318e752`/`51f56e4`)** — absence → Option, `let`/`var`, no surface `nil`, no-truthiness enforcement (ADR-0007/0014/**0021**); reviewer ON, BLOCKed once on inlined≠non-inlined body result, fixed in `51f56e4`, then PASSED. U5✅→U6✅. **U7 ✅ landed (2026-07-11, `f38e591`/`561f7e2`, in-tree, no worktree)** — fixed `Box<[Value]>` instance slot layout + `construct` initializer + class-side stored static fields (ADR-0011/ADR-0017); reviewer OFF per policy, self-verified on the green gate. See "U7 — LANDED" below. **ADR-0019/0020 ratified by the user (2026-07-11)**, clearing U-LIST-plan §0's gate. **U-LIST ✅ landed (2026-07-11, `c7c63fb`/`6fdf0c7`/`b2f7aec`, in-tree, no worktree)** — native `List` heap variant + floor primitives + `.telos` protocol; also fixed a pre-existing bug that made `core.telos` inert (see "U-LIST — LANDED" below). **U8 ✅ landed (2026-07-12, `b99ad22`/`806c9ea`, in-tree, no worktree)** — `doesNotUnderstand(_:)` miss forward + `Message` reification + `send_dynamic`/`perform`/`respondsTo` (ADR-0012); reviewer OFF per policy, self-verified on the green gate. See "U8 — LANDED" below. **U9 ✅ landed (2026-07-12, in-tree, no worktree, uncommitted at write time)** — rest parameters (`*name`), `SignatureKind::Variadic`/`(*)` selector encoding, VM call-prologue rest-arg collapse, derived-selector miss-path probe (messages-and-selectors.md §4); reviewer OFF per policy, self-verified on the green gate. See "U9 — LANDED" below. **U10 ✅ landed (2026-07-12, in-tree, no worktree)** — non-local `return` inside blocks (`Bytecode::ReturnNonLocal` + eager frame-token unwind + `DeadFrameError`), consuming U4's frame-token infra (ADR-0013, blocks.md §5); reviewer OFF per policy, self-verified on the green gate (corrected the spec's Primitive-arm guard — re-push, don't skip, since the drain check pops). See "U10 — LANDED" below. **U-STD ✅ landed (2026-07-12, in-tree, no worktree)** — Option (B) per user ratification: the `Option` (`map`/`flatMap`/`filter`/`ifSome`/`unwrapOr`) + `List` (`map`/`reduce`/`filter`/`includes`/`isEmpty`/`at(_:put:)`) combinator layer, all pure `.telos` over the frozen floor, zero new primitives (catalog-delta §2.2/§2.4); discharged the `core.telos` map/reduce/filter deferral + DEFERRED #25; reviewer OFF per policy, self-verified on the green gate. See "U-STD — LANDED" below. **U-LEX ✅ landed (2026-07-12, in-tree, no worktree)** — surface-syntax delta: block comments `/* … */`, numeric digit separators `1_000_000`, lexer-level newline suppression, `?.`/`??` coverage (U6-landed, fixture only), and `\(expr)` string interpolation (**ADR-0022**, user-ratified sigil override of the architect's `{expr}`); reviewer OFF per policy, self-verified on the green gate. See "U-LEX — LANDED" below. **U11 ✅ landed (2026-07-12, in-tree, no worktree)** — Bool tower: abstract `Bool` + concrete singleton subclasses `True`/`False` (ADR-0004); `Value::class` selects `True`/`False` by payload (`true.class == True`), the six sacred control selectors stay on `Bool` and are inherited (KEEP, D1); zero new floor primitives, no `Value` variant, goldens byte-identical; reviewer OFF per policy, self-verified. See "U11 — LANDED" below. **U-CORE-1 ✅ landed (2026-07-12, `03764e3`, in-tree, no worktree)** — kernel reflection: `Object#hash` (identity) + value-based `hash` overrides on `Number`/`String`/`Symbol`/`Bool`, `Behavior#name`/`Behavior#methods`, `Object#isA(_)` (pure `.telos`), `Method < Function` re-parent + load-order fix (ADR-0023, floor 73→80); stands up the R-INV-0.x invariant-harness substrate (census audit, parallel-rule loop extension incl. `True`/`False`, absence/fixed-slot boot checks) every later U-CORE unit extends; reviewer OFF per policy, self-verified on the green gate — see "U-CORE-1 — LANDED" below. **NEXT = U-CORE-3 (callables/Block/Method reflection — the iteration-method prereq); see [`PHASE3-INDEX.md`](PHASE3-INDEX.md) §5 for the full U-CORE-1..6 successor-track roster.** |
 
 ## U-LEX — LANDED ✅ (2026-07-12, in-tree on `main`, no worktree)
 - **Scope:** the five-part surface-syntax delta from U-LEX-implementation-spec.md, all in
-  `phalcom-ast` (+ `lexical` corpus). **`phalcom-core/src` and `core.ph` untouched.** New ADR: **ADR-0022**.
+  `telos-ast` (+ `lexical` corpus). **`telos-core/src` and `core.telos` untouched.** New ADR: **ADR-0022**.
 - **D1 — block comments `/* … */`.** Extended `skip_trivia` (now returns
   `Result<(), LexicalError>` — spec option (a), signature change threaded through the sole caller
   `next()`); flat/non-nesting. EOF before `*/` → new `LexicalError::UnterminatedBlockComment(open..pos)`,
@@ -58,8 +58,8 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   `toString` doesn't exist yet (blocked on U-CORE-4); `String.new(_)` is the working content-stringify
   today (DEFERRED #30). Promoted `pending/lexical_string_interpolation` (rewritten to `\(expr)`) + added
   multi-expr/escape PASS + two lexer snapshots.
-- **Green gate:** `./scripts/verify.sh` exit 0; `cargo doc --workspace --no-deps` no new `phalcom-ast`
-  warnings (the lone remaining warning is the pre-existing `phalcom-core` `some_new`→`wrap_some`, DEFERRED #26).
+- **Green gate:** `./scripts/verify.sh` exit 0; `cargo doc --workspace --no-deps` no new `telos-ast`
+  warnings (the lone remaining warning is the pre-existing `telos-core` `some_new`→`wrap_some`, DEFERRED #26).
   Reviewer OFF per policy — self-verified.
 - **New ADRs:** **ADR-0022** (string-interpolation `\(expr)` sigil). **DEFERRED:** #30 (desugar target),
   #31 (nested-string-in-interp edge), #32 (nested block comments / lone-`?` fold into #12).
@@ -72,8 +72,8 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   planning). **7 new floor primitives** (ADR-0023, floor **73 → 80**): `Object#hash` (identity
   digest of the heap handle) + value-based `hash` overrides on `Number`/`String`/`Symbol`/`Bool`;
   `Behavior#name` (shadows `Object#name`'s metaclass-name result for class receivers) and
-  `Behavior#methods` (own method-dictionary selectors). `Object#isA(_)` added to `core.ph` as pure
-  `.ph` — derivable over `class`/`==`/`superclass`, no floor addition. `Method < Function` re-parent
+  `Behavior#methods` (own method-dictionary selectors). `Object#isA(_)` added to `core.telos` as pure
+  `.telos` — derivable over `class`/`==`/`superclass`, no floor addition. `Method < Function` re-parent
   + load-order fix (decisions.md §4.1, ADR-0006) executed in `create_core_classes`.
 - **Invariant substrate stood up (R-INV-0.1…0.4)** — every later U-CORE unit extends this: a
   live-`VM::new()` census audit asserting the exact 80-binding `(class, selector)` set against
@@ -117,7 +117,7 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   primitive.
 - **Wiring:** `universe.rs` — `True`/`False` rows in `create_core_classes` (super `bool_class`) +
   two `CoreClasses` fields; `vm.rs::install_core` — `add_class!(true_class/false_class)` globals;
-  `primitive/mod.rs` — `ClassName::True/False` consts; `core.ph` — empty `class True {}` /
+  `primitive/mod.rs` — `ClassName::True/False` consts; `core.telos` — empty `class True {}` /
   `class False {}` reopens (surface-visibility parity; harmless no-ops — their globals name the
   class objects, not a singleton, unlike `None`).
 - **Untouched (spec-confirmed):** `boolean.rs`, `primitive/boolean.rs` (sacred primitives +
@@ -144,37 +144,37 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
 ## U-STD — LANDED ✅ (2026-07-12, in-tree on `main`, no worktree)
 - **Scope: Option (B) per user ratification** (U-STD-implementation-spec.md §0.1). The plan's literal
   Object/Number/String/Symbol/System surface was ~90% already-landed or re-carved to future
-  `U-CORE-N` units; U-STD built the genuinely-remaining, unblocked, additive `.ph` residual — the
+  `U-CORE-N` units; U-STD built the genuinely-remaining, unblocked, additive `.telos` residual — the
   **Option + List combinator layer** (§2.6). **Zero new native primitives; no `primitive/*.rs`,
-  `universe.rs`, `vm.rs`, `bytecode.rs`, or `phalcom-ast/*` touched.**
-- **`Option` combinators (core.ph `Option` block, over the native `match` eliminator;
+  `universe.rs`, `vm.rs`, `bytecode.rs`, or `telos-ast/*` touched.**
+- **`Option` combinators (core.telos `Option` block, over the native `match` eliminator;
   values-and-absence.md §3.3, catalog-delta §2.2):** `map(f)` (lift + re-wrap), `flatMap(f)`
   (monadic bind, no re-wrap), `filter(pred)` (`Some(v)` kept iff `pred(v)`, else `None`, via
   value-yielding `if/else`), `ifSome(f)` (effect + `self` passthrough, mirror of `ifNone`),
   `unwrapOr(default)` (eager extract).
-- **`List` combinators (core.ph `List` block, over `each`/`add`/`rawSet`/`List.new`;
+- **`List` combinators (core.telos `List` block, over `each`/`add`/`rawSet`/`List.new`;
   catalog-delta §2.4):** `map(f)`, `filter(pred)`, `reduce(init, f)`, `includes(x)`, `isEmpty`,
   `at(i, put:)`. **Selector spellings:** `reduce(_:_:)` — 2 positional args, the trailing block
   desugars to the 2nd (`l.reduce(0) { acc, x => acc + x }`); `at(_:put:)` — matches `rawSet`'s arity,
   labeled param named `put` (label == name), returns `self` for chaining. None of the combinators
   stringify an element (avoids the `toString`-message class-name trap, DEFERRED #19).
-- **Discharged the `List`-block header comment** (`core.ph`): the "do not add `map`/`reduce`/`filter`"
+- **Discharged the `List`-block header comment** (`core.telos`): the "do not add `map`/`reduce`/`filter`"
   deferral is now false; reworded to note those bodies live below and **only list-literal syntax**
   `[a, b, c]` remains deferred (DEFERRED #6/#28). **Did not add list-literal syntax.**
 - **Tests:** new active `option` lang label (`option_map_both_arms`, `option_filter`, `option_flatmap`,
   `option_ifsome_effect_and_passthrough`) + new `list/` PASS cases (`list_map_and_filter`,
   `list_reduce_sum`, `list_includes_and_isempty`, `list_at_put`). The `absence` label was **not**
   un-ignored (its `#[ignore]` reason is unrelated drift, §0.6); `system()`/`system_pending()` untouched.
-- **Discharged DEFERRED #25:** `blocks/pending/blocks_argument_to_method.ph` was rewritten off the
+- **Discharged DEFERRED #25:** `blocks/pending/blocks_argument_to_method.telos` was rewritten off the
   real `List.reduce` (list built with `List.new()`/`add(_)`, no literal) and **promoted** to the
-  active `blocks/blocks_argument_to_method.ph`; the empty `blocks/pending/` dir was kept on disk so the
+  active `blocks/blocks_argument_to_method.telos`; the empty `blocks/pending/` dir was kept on disk so the
   ignored `blocks_pending` probe still finds a directory.
-- **Goldens byte-identical:** `examples/core_new.ph`, `person2.ph`, `calculator.ph`, and
+- **Goldens byte-identical:** `examples/core_new.telos`, `person2.telos`, `calculator.telos`, and
   `tests/fixtures/golden/*` unchanged (methods added only).
-- **Green gate:** full `phalcom-core` suite + goldens green; `cargo doc --workspace --no-deps` no new
+- **Green gate:** full `telos-core` suite + goldens green; `cargo doc --workspace --no-deps` no new
   warnings (Option B added no Rust). Reviewer OFF per policy — self-verified.
 - **Working model:** in-tree on `main`, no worktree. **Hard stop:** did not begin U11/U-CORE-N.
-- **Note for the orchestrator:** U11 (Bool tower) also edits `core.ph` and was held back for U-STD —
+- **Note for the orchestrator:** U11 (Bool tower) also edits `core.telos` and was held back for U-STD —
   it is now unblocked. The forge-index vs. `../../../../__unstructured__/spec/core/` scope-taxonomy divergence is filed as
   DEFERRED #29 (resolved for this unit via Option B).
 
@@ -208,15 +208,15 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   its drain-pop exactly (no duplicate, no loss). Verified specifically on the multi-level
   `findNegative`/`each`-calling-`.call()` case (a single-level `{ return x }.call()` never crosses
   more than one `run_until` boundary and would not have caught this).
-- **Tests:** `blocks/blocks_non_local_return.ph` (multi-level `each` unwind → `-5`, PASS) and
-  `blocks/blocks_non_local_return_bare.ph` (value-less `return` in a block surfaces `<None instance>`,
-  PASS) — both cross a re-entrant `block_call`. `runtime-errors/runtime_non_local_return_dead_frame.ph`
+- **Tests:** `blocks/blocks_non_local_return.telos` (multi-level `each` unwind → `-5`, PASS) and
+  `blocks/blocks_non_local_return_bare.telos` (value-less `return` in a block surfaces `<None instance>`,
+  PASS) — both cross a re-entrant `block_call`. `runtime-errors/runtime_non_local_return_dead_frame.telos`
   (escaped block called after its home method returned → `DeadFrameError`, NEGATIVE).
-  `blocks/blocks_escape.ph` still passes byte-identical (upvalue promotion across the new unwind).
-- **Pending fixtures (U10-implementation-spec.md §0 pt4):** `pending/blocks_non_local_return.ph`
+  `blocks/blocks_escape.telos` still passes byte-identical (upvalue promotion across the new unwind).
+- **Pending fixtures (U10-implementation-spec.md §0 pt4):** `pending/blocks_non_local_return.telos`
   (`[3,-5,8]` list literal — doesn't parse) was rewritten off `List.new()`/`.add(_)` and **promoted**
-  to `blocks/blocks_non_local_return.ph`; the stale pending pair was deleted.
-  `pending/blocks_argument_to_method.ph` (`List.reduce(_)` — not in the kernel) stays pending with a
+  to `blocks/blocks_non_local_return.telos`; the stale pending pair was deleted.
+  `pending/blocks_argument_to_method.telos` (`List.reduce(_)` — not in the kernel) stays pending with a
   comment noting it is blocked on U-STD's `reduce`, **not** on U10 (DEFERRED #25).
 - **Green gate:** `./scripts/verify.sh` exit 0; `cargo doc --workspace --no-deps` clean (no new
   warnings — one pre-existing `option` `wrap_some` private-link warning is unrelated). Reviewer OFF
@@ -285,10 +285,10 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   same re-entrancy pattern as `block_call`, so it is callable from inside a primitive. Three
   consumers: `Object.perform(_:)` / `perform(_:_:)`, the dNU forward, and (deferred) a U9
   `SendDynamic` spread opcode.
-- **`Message` = Rust-built four-slot `InstanceObject`, no `.ph`.** `VM::new_message` constructs
+- **`Message` = Rust-built four-slot `InstanceObject`, no `.telos`.** `VM::new_message` constructs
   it directly (slots `selector`/`name`/`labels`/`args`); field count stamped in `VM::new`
   mirroring `Some` (a `class X {}` reopen never applies a compiler field layout to a
-  bootstrapped row, so a `.ph` `construct` would not work). Accessors are native getters on
+  bootstrapped row, so a `.telos` `construct` would not work). Accessors are native getters on
   `message_class`; `labels` uses `""` for a positional argument so `labels.size == args.size`.
 - **`method::decode_selector`** — the exact inverse of `encode_selector`, total (never panics;
   garbage → `Getter`), used for `Message` name/labels decomposition. 5 unit tests (round-trip
@@ -303,7 +303,7 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
 - **Deliberate scope calls (implementer, within handoff latitude):** (1) **no `Bytecode::SendDynamic`
   opcode this unit** — per BD-U8-2 nothing emits/decodes a spread call site yet, so a dead opcode
   with a guessed operand layout would be untestable and pre-empt U9's design; delivered the
-  `send_dynamic` *helper* instead, opcode deferred to U9 (DEFERRED #21). (2) **No `core.ph` edit** —
+  `send_dynamic` *helper* instead, opcode deferred to U9 (DEFERRED #21). (2) **No `core.telos` edit** —
   `doesNotUnderstand`/accessors are primitives and `add_class!` already registers the `Message`
   global, so the shared file stayed untouched (a subset of the plan's write-set). (3) dNU render
   format `"{receiver} does not understand '{selector}'"`.
@@ -325,33 +325,33 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
   are, positioned right after `Option`/`Some`/`None`.
 - **Five floor primitives (ADR-0019), not six.** `list_class_new` (public, backs `List.new()`),
   `list_raw_length`/`list_raw_at`/`list_raw_set`/`list_raw_push` (internal, `rawXxx`-named so
-  `.ph` can wrap them without recursing on the public selector). No separate "grow" primitive —
+  `.telos` can wrap them without recursing on the public selector). No separate "grow" primitive —
   `rawPush` relies on `Vec::push`'s own amortized doubling (implementer's call, pre-authorized by
-  the plan). `rawSet` is implemented and wired but **not** surfaced at the `.ph` layer this unit
+  the plan). `rawSet` is implemented and wired but **not** surfaced at the `.telos` layer this unit
   (no `at(_:put:)` yet — DEFERRED).
-- **`.ph` protocol in `core.ph`:** `size => self.rawLength`, `at(_:)` and `add(_:)` wrap the raw
-  primitives (`add` returns `self` for chaining), `each(_:)` is a `.ph` while-loop calling
+- **`.telos` protocol in `core.telos`:** `size => self.rawLength`, `at(_:)` and `add(_:)` wrap the raw
+  primitives (`add` returns `self` for chaining), `each(_:)` is a `.telos` while-loop calling
   `f.call(self.at(i))` (proves block-calling into `List` iteration works). **`toString` is a
-  native primitive, not `.ph`-defined** — deviation from the plan's suggested "each + concat"
+  native primitive, not `.telos`-defined** — deviation from the plan's suggested "each + concat"
   sketch, because no kernel primitive type has a general user-callable `.toString` yet (`Number`
-  has none), so building it in `.ph` would render every non-`String` element as `"<ClassName>"`
+  has none), so building it in `.telos` would render every non-`String` element as `"<ClassName>"`
   instead of its value. Recorded as a DEFERRED item: once `Number`/etc. get real `toString`
-  primitives, `List.toString` can move to `.ph` over `each`.
+  primitives, `List.toString` can move to `.telos` over `each`.
 - **Absence boundary.** `rawAt` returns `vm.none_value()` directly for an out-of-range index —
   never a panic, never the raw `Value::Nil` sentinel. A non-Number/negative/fractional/infinite
   index is `RuntimeError::Type` (reused, no new variant).
-- **Found and fixed a pre-existing, codebase-wide bug while landing this: `core.ph` was
+- **Found and fixed a pre-existing, codebase-wide bug while landing this: `core.telos` was
   registered as source (`VM::install_core`) but never actually compiled or executed** — not by
-  the CLI, not by the test harness — so every existing `.ph` class-reopen skeleton
+  the CLI, not by the test harness — so every existing `.telos` class-reopen skeleton
   (`Option`/`Some`/`String`/... ) was silently inert. `VM::new` now calls a new
   `VM::run_core_module()` right after `Universe::install_primitives`, which is what makes
-  `List`'s `.ph` protocol (and every other core-class reopen) actually take effect. This in turn
+  `List`'s `.telos` protocol (and every other core-class reopen) actually take effect. This in turn
   surfaced a second latent bug: `Statement::Class` unconditionally emits `DefineGlobal` at the
   end of every class body, reopen or not; for every other core class that's a no-op (the global
   already points at that class), but `None`'s global is deliberately bound to the shared
   singleton *instance* — so the (empty, purposeless) `class None {}` reopen was clobbering that
-  binding back to the class the instant `core.ph` ran. Fixed by dropping that empty reopen
-  (nothing was lost) and documenting the trap in `core.ph`; DEFERRED for whoever needs real
+  binding back to the class the instant `core.telos` ran. Fixed by dropping that empty reopen
+  (nothing was lost) and documenting the trap in `core.telos`; DEFERRED for whoever needs real
   `None` members later.
 - **Tests:** new `list` corpus label (4 PASS goldens: construction/add/size/at, absence-at-
   out-of-range, `each` sum, `toString` bracket rendering) + 1 NEGATIVE in the shared
@@ -373,7 +373,7 @@ _Orchestrator's live status board. Compact by design; detail lives in PLAN.md / 
 - **Read-before-write is a compile error.** A field read whose name is in no assignment set
   anywhere in the class is `CompilerError::ReadBeforeWrite` (catches the `_naem` typo class of
   bug). Golden: `compile_error_field_read_before_write`.
-- **`construct` initializer.** New `phalcom-ast` keyword; parses to
+- **`construct` initializer.** New `telos-ast` keyword; parses to
   `ClassMember::Construct(ConstructDef)`. Lowers to `SignatureKind::Initializer(arity)` — the
   selector kind `method.rs`/`encode_selector` already anticipated; no new selector kind, no
   change to selector encoding or method lookup (U3 untouched). Body: `NewInstance` alloc + bind
@@ -416,7 +416,7 @@ new()` installs
   `Option` (ADR-0007). `Some`/`None` under abstract `Option`; `None` is a single shared
   singleton (identity-comparable, zero-allocation), `Some` carries one `_value` field.
   Construction is the explicit static send `Some.new(x)` (deliberate deviation — **no bare
-  `Some(x)` call-construction syntax** in Phalcom). Sole eliminator is `match(some:none:)`
+  `Some(x)` call-construction syntax** in Telos). Sole eliminator is `match(some:none:)`
   (deviation — the keyword-labelled selector spelling, not a comma-form).
 - **`Bytecode::Nil` → `None` surfacing (Invariant 4).** The VM keeps a private raw `nil`
   sentinel for **allocator/storage only** (uninitialized slots); it never reaches user code.
@@ -430,7 +430,7 @@ new()` installs
   initializer reads as `None`. `let` reassignment and `let` with no initializer are compile
   errors; surface `nil` is a compile error.
 - **`??` / `?.` parser desugar (values-and-absence §3.4–3.5).** `a ?? b` and `opt?.foo`
-  desugar in `phalcom-ast` (short-circuiting), threaded into the precedence table.
+  desugar in `telos-ast` (short-circuiting), threaded into the precedence table.
 - **BD-U6-1 no-truthiness → Option A + new ADR-0021.** `Option`/`Some`/`None` never implement
   the boolean-branch protocol, so a non-`Bool` condition is a **hard runtime type error** (no
   coercion) via U5's `GuardBool` (ADR-0018). **Plus** the compiler rejects syntactically-literal
@@ -454,7 +454,7 @@ new()` installs
   primitives registered on `Number` (sub/mul/mod/div — IEEE-754 div allows `inf`/`NaN`, no error —
   /comparisons/negated), `Boolean` (and/or/not/ifTrue/ifFalse/ifTrue(_:ifFalse:)), `Block`
   (whileTrue), `Object` (generic `==`/`!=` via `value_eq`).
-- **Surface `if`/`while`** parse in `phalcom-ast` (`parse_if`/`parse_while`), desugaring to
+- **Surface `if`/`while`** parse in `telos-ast` (`parse_if`/`parse_while`), desugaring to
   `ifTrue(_:ifFalse:)` / `whileTrue(_:)` sends over block literals (DEC-E = "U5 owns", now realized).
 - **Layer 1 — sacred-selector inliner** (`compiler/inliner.rs`): recognizes literal-block sacred
   sends and emits guarded jump opcodes (`Jump`/`JumpIfFalse`/`Loop`/`GuardBool`/`GuardBlock`) —
@@ -464,11 +464,11 @@ new()` installs
   inliner too. **ADR-0018** records the design + four deliberate deviations (see below).
 - **Deliberate deviations from the U5 plan/spec (pre-authorized defaults):**
   (1) paired selector spelled `ifTrue(_:ifFalse:)` (keyword-labelled), not the spec's illustrative
-  comma-form `ifTrue(_)ifFalse(_)` — matches Phalcom's actual selector model (ADR-0012);
+  comma-form `ifTrue(_)ifFalse(_)` — matches Telos's actual selector model (ADR-0012);
   (2) jump offset width `i32`, not `i16` — inlining can grow a body past ±32 KB and silent
   truncation is a correctness bug;
   (3) **class reopening added** (`Statement::Class` attaches to an existing same-named global
-  instead of shadowing) — prerequisite to make sacred-override *testable* from surface Phalcom;
+  instead of shadowing) — prerequisite to make sacred-override *testable* from surface Telos;
   `install_core` now also registers kernel `Function`/`Block` as globals (were silently shadowed —
   the one real bug fixed this session);
   (4) `CallContext::Immediate` added — `Value::to_context` previously panicked invoking a
@@ -499,34 +499,34 @@ new()` installs
 - **Two-pass landing, independently reviewed mid-flight.** The first cut had the front end +
   type scaffolding right but the runtime was stubbed (`block.call` returned "not wired yet",
   `GetUpvalue`/`SetUpvalue` were `RuntimeError::Internal`, `Closure` never allocated a
-  `BlockObject`) and it silently regressed the `example_calculator` golden. A `phalcom-reviewer`
+  `BlockObject`) and it silently regressed the `example_calculator` golden. A `telos-reviewer`
   pass caught this and returned `request-changes`. The gaps were then closed in the same session:
   `block_call`/`block_call_with` now push a real `CallFrame` and re-enter `VM::run_until`;
-  `call`/`call(_:)`/`call(_:_:)`… registered per-arity (Phalcom dispatch keys on the arity-encoded
+  `call`/`call(_:)`/`call(_:_:)`… registered per-arity (Telos dispatch keys on the arity-encoded
   selector, not a variadic entry point); the golden regression and a compiler raw-pointer soundness
   concern the reviewer flagged had already been fixed in-flight; `blocks()` in `tests/lang.rs`
   un-pended with 6 real cases (capture/escape/shared-mutation/`call`/`arity`); 2 new block goldens
-  added (`blocks_map_reduce.ph`, `blocks_escaping_counter.ph`); 5 `cargo doc` warnings and 1 clippy
-  warning in new code fixed. Final state: `cargo build --workspace` / `cargo test -p phalcom-core`
+  added (`blocks_map_reduce.telos`, `blocks_escaping_counter.telos`); 5 `cargo doc` warnings and 1 clippy
+  warning in new code fixed. Final state: `cargo build --workspace` / `cargo test -p telos-core`
   / `cargo doc --workspace --no-deps` / `cargo clippy --workspace` all clean (one pre-existing,
   out-of-write-set clippy warning in `error.rs` left untouched).
 - **Working model:** in-tree on `main`, no worktree (handoff-authorized precedent from U2).
 
 ## U1 — LANDED ✅ (2026-07-11, `6515ea3`)
 - Migrated off `Rc<RefCell>`/`PhRef` → `slotmap`-backed `Heap` (Copy `ObjRef`/`ClassId`) + tagged `Value` (ADR-0009/0010). VM owns `Heap`; allocate-then-patch bootstrap; RefCell double-borrow panic surface removed. F2 preserved observationally (U2's job). DEFERRED #1 closed (LALRPOP gone from workspace). `verify.sh` green, goldens byte-identical, `cargo doc` clean.
-- **Working model that worked:** implemented in an isolated worktree `feat/u1-heap` off `main`, sliced across **4 fresh subagents** (never let one grind to huge context — see memory `subagent-context-handoff`), each committing a checkpoint + `U1-progress.md` handoff. Independent `phalcom-reviewer` BLOCKED on a `Symbol`/`Module` `==`/`!=` semantics regression (`value_eq` fell through to derived `PartialEq`); a scoped fresh fixer restored `main`'s semantics; re-verified + merged (squash) + worktree deleted.
+- **Working model that worked:** implemented in an isolated worktree `feat/u1-heap` off `main`, sliced across **4 fresh subagents** (never let one grind to huge context — see memory `subagent-context-handoff`), each committing a checkpoint + `U1-progress.md` handoff. Independent `telos-reviewer` BLOCKED on a `Symbol`/`Module` `==`/`!=` semantics regression (`value_eq` fell through to derived `PartialEq`); a scoped fresh fixer restored `main`'s semantics; re-verified + merged (squash) + worktree deleted.
 - **Reviewer-blessed deviation:** compiler allocates constants directly via `&mut VM` into the one VM-owned `Heap` (not the plan's heap-free descriptor approach) — sound for U1 (single heap, VM-lifetime handles); "true heap-free compiler" deferred.
 
 ## U-FE follow-ups (note for next session)
-- U-FE edited `phalcom-core/bin/phalcom/cli.rs` (1 line — the sole build blocker, migrating off the deleted `ProgramParser` to `parse_source`). Out of its declared write-set but reported; spot-check it.
-- DEFERRED #1: `phalcom-core` still carries `lalrpop-util` dep + dead `CompilerError::ParseError` + `From<lalrpop_util::ParseError>` — LALRPOP not yet gone from the *workspace* graph. **Folded into U1 §6.**
+- U-FE edited `telos-core/bin/telos/cli.rs` (1 line — the sole build blocker, migrating off the deleted `ProgramParser` to `parse_source`). Out of its declared write-set but reported; spot-check it.
+- DEFERRED #1: `telos-core` still carries `lalrpop-util` dep + dead `CompilerError::ParseError` + `From<lalrpop_util::ParseError>` — LALRPOP not yet gone from the *workspace* graph. **Folded into U1 §6.**
 - U-FE was NOT independently reviewed (session ended). It self-reports green + docs clean. Next session: quick review OR proceed (user confirmed parser/lexer finished).
 
 ## Parallelization decision (user, 2026-07-11): commit green base, then parallelize
 Sequence: **U-FE finishes → review → integrate → verify green → COMMIT WIP base on feat/classes → launch U1 (heap) in a clean worktree; 6 briefs + test corpus also move to isolated worktrees.** Committing fixes the stale-worktree-seeding tax (U0 had to hand-sync). Gating item = U-FE. After U1 lands, the core fans out into waves (U2 metaclass, U3 dispatch, …). U1 itself stays serial-first (everything depends on its Value/Heap types). Ask user before running the actual `git commit` (in-progress tree → one WIP commit).
 
 ## Front-end decision (user, 2026-07-11): drop LALRPOP, hand-write lexer+parser
-New unit **U-FE**: hand-rolled lexer + recursive-descent/Pratt parser in `phalcom-ast`, at parity with current grammar + F9/F10, removing lalrpop deps. Rationale → **ADR-0016** (authored by U-FE). Load-bearing → reviewed. Runs in-tree. U0's parser.lalrpop fix is discarded (parser deleted); U0's `SyntaxError`/`Display` (F9) + golden re-enablement salvaged. Later units (U4 blocks, U6 let/var, U7 construct, U-LEX surface) EXTEND this hand-written parser instead of a grammar file.
+New unit **U-FE**: hand-rolled lexer + recursive-descent/Pratt parser in `telos-ast`, at parity with current grammar + F9/F10, removing lalrpop deps. Rationale → **ADR-0016** (authored by U-FE). Load-bearing → reviewed. Runs in-tree. U0's parser.lalrpop fix is discarded (parser deleted); U0's `SyntaxError`/`Display` (F9) + golden re-enablement salvaged. Later units (U4 blocks, U6 let/var, U7 construct, U-LEX surface) EXTEND this hand-written parser instead of a grammar file.
 
 ## Review policy (user, 2026-07-11): review load-bearing units only
 Independent reviewer ON: **U1, U2, U3, U4, U6** (heap, metaclass tower, dispatch, blocks, absence — can corrupt the object model). Reviewer OFF (self-verify on green gate + `cargo doc`): U5, U7, U8, U-LEX, U-STD, U9, U10, U11, **U-CORE-1**. All units still gate on `./scripts/verify.sh` green + docs.
@@ -555,7 +555,7 @@ NOTE: ADR-0002's *Consequences* mention an `Rc`-based `PhRef::new_cyclic` cycle-
 ## Phase 3 execution order (from architect plan)
 Critical path is ~serial (U1–U7 all touch vm.rs/compiler/bytecode):
 `U0 front-end fix → [ADRs 0007+] → U1 heap → U2 metaclass tower+verify_invariants → U3 selector/Signature+Invoke → U4 blocks/closures → U5 control-flow-as-message → U6 absence→Option → U7 static fields+construct → Wave F fan-out (U8 dNU ‖ U-LEX ‖ U-STD; then U10) → Wave F+1 (U9 variadics ‖ U11 Bool)`.
-Parallelizable lanes only: `core.ph` (U-STD) + lexer/grammar (U-LEX). Everything on the VM spine is serialized.
+Parallelizable lanes only: `core.telos` (U-STD) + lexer/grammar (U-LEX). Everything on the VM spine is serialized.
 
 ## Plan-of-record (from docs/spec/implementation-status.md §"Recommended order")
 1. Selector redesign (#1) — critical path, everything depends on it.

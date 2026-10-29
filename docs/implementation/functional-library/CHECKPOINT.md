@@ -71,7 +71,7 @@ Passed:
 - Scoped patch whitespace check.
 
 The targeted Rust formatting check reports only the pre-existing long
-`collections` children list in `phalcom-modules/src/builtin.rs`, outside this
+`collections` children list in `telos-modules/src/builtin.rs`, outside this
 patch. It was preserved. Other checked Rust files had no reported differences.
 
 No source-language type-check/compile/run result was acquired. Convenience CLI
@@ -86,7 +86,7 @@ push was requested.
 
 ## Next action
 
-Read the library [README](../../../phalcom-core/core/universe/src/functional/README.md)
+Read the library [README](../../../telos-core/core/universe/src/functional/README.md)
 and run the `corpus::functional` corpus test as documented there. Classify failures
 against a clean predecessor if a canonical Universe baseline blocks execution.
 Do not weaken generic constraints, variant patterns, or expected outputs.

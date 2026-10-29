@@ -46,7 +46,7 @@ Prefer single-pass or bounded linear parsing.
 Extend:
 
 ```text
-phalcom-compiler-artifact/src/limits.rs
+telos-compiler-artifact/src/limits.rs
 ```
 
 with presentation-specific limits.

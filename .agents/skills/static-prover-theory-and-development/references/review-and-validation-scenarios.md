@@ -13,7 +13,7 @@
 - Dynamic/FFI/native boundaries are explicit.
 - Float semantics are not approximated as reals for exact proof.
 - SMT unknown/timeout never means Proven.
-- Solver model maps to actual Phalcom domains.
+- Solver model maps to actual Telos domains.
 - Cached proof has semantic/trust dependencies.
 - Runtime-check elimination uses only sound proven facts.
 - Native trusted contracts have conformance tests.
@@ -76,4 +76,4 @@ Expected: caller proof invalidated through contract dependency.
 
 Pressure: solver sets object class/function arbitrarily in a model unconstrained by runtime invariants.
 
-Expected: encoding must constrain models to Phalcom semantic domain before reporting source counterexample.
+Expected: encoding must constrain models to Telos semantic domain before reporting source counterexample.

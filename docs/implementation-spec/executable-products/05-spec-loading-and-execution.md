@@ -1,6 +1,6 @@
 # 05 — Spec: loading an artifact chain, materializing it, and running a product
 
-Crate: `phalcom-core` (`src/artifact/`, `src/modules/`, `src/vm/`).
+Crate: `telos-core` (`src/artifact/`, `src/modules/`, `src/vm/`).
 
 ## 1. Chain validation
 

@@ -24,14 +24,14 @@ shared Telos key-lookup and re-entry machinery across the runtime:
    - Enforces the strict rule that no live Heap borrow is held across user Telos
      equality or hash callbacks.
 
-2. **`MutableBag<T>` (`heap/mutable_bag.rs`, `primitive/mutable_bag.rs`, `collections/mutable_bag.ph`)**:
+2. **`MutableBag<T>` (`heap/mutable_bag.rs`, `primitive/mutable_bag.rs`, `collections/mutable_bag.telos`)**:
    - Backed by `MutableBagObject` storing `Vec<MutableBagEntry>` with entry indices
      and cached bucket hashes.
    - Maintains exact Telos Int multiplicities, ensuring `total == sum(counts)`.
    - Prunes entries on zero count; handles hash collisions and re-entrant mutations;
      exposes iterator with owner-retention.
 
-3. **`IndexedDict<K,V>` (`heap/indexed_dict.rs`, `primitive/indexed_dict.rs`, `collections/indexed_dict.ph`)**:
+3. **`IndexedDict<K,V>` (`heap/indexed_dict.rs`, `primitive/indexed_dict.rs`, `collections/indexed_dict.telos`)**:
    - Backed by `IndexedDictObject` storing entries in insertion/positional order
      via `Vec<IndexedDictEntry>` alongside a hash index mapping keys to entry indices.
    - Disentangles key lookup from positional access (`entryAt`, `keyAt`, `valueAt`).
@@ -41,7 +41,7 @@ shared Telos key-lookup and re-entry machinery across the runtime:
    - Obeys reentrant overwrite semantics where the outer write wins and commits
      its value while inner commits are not rolled back on outer failure.
 
-4. **`OrderedSet<T>` (`heap/ordered_set.rs`, `primitive/ordered_set.rs`, `collections/ordered_set.ph`)**:
+4. **`OrderedSet<T>` (`heap/ordered_set.rs`, `primitive/ordered_set.rs`, `collections/ordered_set.telos`)**:
    - Backed by `OrderedSetObject` maintaining insertion/positional order with
      uniqueness deduplication.
    - Positional ordering participates in equality; candidate collisions remain
@@ -52,7 +52,7 @@ shared Telos key-lookup and re-entry machinery across the runtime:
 5. **Native Floor (TDR-0092)**:
    - Registers exactly 29 approved native bindings: 9 for MutableBag, 10 for
      IndexedDict, and 10 for OrderedSet.
-   - Verified by `phalcom-native-surface-gen -- --root . --check` at exactly
+   - Verified by `telos-native-surface-gen -- --root . --check` at exactly
      458 catalog declarations.
 
 6. **Central Mutable-Key Admission**:
@@ -69,17 +69,17 @@ shared Telos key-lookup and re-entry machinery across the runtime:
 ### 2.1 Incident 1: Semantic Universe Hierarchy & Variant Expected Type
 - **Symptom**: `IndexedDict.insert(entry, at:) -> Result<Unit, Error>` failed
   type checking when constructing concrete error classes `DuplicateKeyError` and `IndexError`.
-- **Root Cause**: The immutable canonical Universe baseline in `phalcom-semantic`
+- **Root Cause**: The immutable canonical Universe baseline in `telos-semantic`
   omitted source-authored superclass edges (`is Error`), and generic variant
   constructors required expected-type seeding prior to payload expression analysis.
-- **Resolution**: Resolved in `phalcom-semantic` by sharing `resolve_source_class_superclass`
+- **Resolution**: Resolved in `telos-semantic` by sharing `resolve_source_class_superclass`
   between hierarchy queries and canonical baseline construction, and propagating
   variant-constructor expected types. Five hierarchy regressions and 15 generic
   application regressions pass.
 
 ### 2.2 Incident 2: `orderedCollision = false`
 - **Symptom**: The combined P6 contract test reported `orderedCollision = false`.
-- **Root Cause**: Test oracle defect in `phalcom-core/tests/core/collections/contract.rs`.
+- **Root Cause**: Test oracle defect in `telos-core/tests/core/collections/contract.rs`.
   Per normative specification (`docs/specs/collection-families.md` §4),
   `OrderedSet.at(_ index: Int) -> Option<T>`. The test compared `ordered.at(0) == first`,
   which evaluated `Option::Some(first) == first` (false).
@@ -104,16 +104,16 @@ All Cargo commands were executed with `RUSTFLAGS=''` and the pinned toolchain.
 
 | Gate | Subsystem / Test | Output / Result |
 |---|---|---|
-| Native Floor | `cargo run -p phalcom-native-surface-gen -- --root . --check` | 458 declarations, current & verified |
-| Semantic Hierarchy | `cargo test -p phalcom-semantic --test semantic foundations::canonical_universe_source_hierarchy` | 5 passed, 0 failed |
-| Semantic Generics | `cargo test -p phalcom-semantic --test semantic types::generic_application` | 15 passed, 0 failed |
-| P6 Combined Contracts | `cargo test -p phalcom-core --test core collections::contract::tests::p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts` | 21 assertions green, PASSED |
-| Key Admission Matrix | `cargo test -p phalcom-core --test core collections::contract::tests::p6_mutable_key_admission_matrix` | 50 rejections + Vector acceptance, PASSED |
-| IndexedDict (G4) | `cargo test -p phalcom-core --test core collections::indexed_dict` | 5 passed, 0 failed |
-| OrderedSet (G5) | `cargo test -p phalcom-core --test core collections::ordered_set` | 5 passed, 0 failed |
-| MutableBag (G3) | `cargo test -p phalcom-core --test core collections::mutable_bag` | 3 passed, 0 failed |
-| Core Collections Module | `cargo test -p phalcom-core --test core core_collections` | 15 passed, 0 failed |
-| Target Typecheck | `cargo check -p phalcom-core --all-targets` | 0 warnings, PASSED |
+| Native Floor | `cargo run -p telos-native-surface-gen -- --root . --check` | 458 declarations, current & verified |
+| Semantic Hierarchy | `cargo test -p telos-semantic --test semantic foundations::canonical_universe_source_hierarchy` | 5 passed, 0 failed |
+| Semantic Generics | `cargo test -p telos-semantic --test semantic types::generic_application` | 15 passed, 0 failed |
+| P6 Combined Contracts | `cargo test -p telos-core --test core collections::contract::tests::p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts` | 21 assertions green, PASSED |
+| Key Admission Matrix | `cargo test -p telos-core --test core collections::contract::tests::p6_mutable_key_admission_matrix` | 50 rejections + Vector acceptance, PASSED |
+| IndexedDict (G4) | `cargo test -p telos-core --test core collections::indexed_dict` | 5 passed, 0 failed |
+| OrderedSet (G5) | `cargo test -p telos-core --test core collections::ordered_set` | 5 passed, 0 failed |
+| MutableBag (G3) | `cargo test -p telos-core --test core collections::mutable_bag` | 3 passed, 0 failed |
+| Core Collections Module | `cargo test -p telos-core --test core core_collections` | 15 passed, 0 failed |
+| Target Typecheck | `cargo check -p telos-core --all-targets` | 0 warnings, PASSED |
 | Workspace Typecheck | `cargo check --workspace --all-targets` | exit code 0, PASSED |
 | Scoped Formatting / Diff | `git diff --check` | clean |
 

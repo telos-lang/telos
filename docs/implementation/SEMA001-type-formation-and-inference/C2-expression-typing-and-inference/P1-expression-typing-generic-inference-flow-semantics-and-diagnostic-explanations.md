@@ -18,11 +18,11 @@ deferred_reason: null
 **Date:** 2026-08-23
 **Scope:** Repository-grounded implementation work; intended to begin after the Spec 04 integration gate and to land before general Spec 05 verification
 **Authority:** executable-expression typing, bidirectional checking, semantic call resolution, ordinary method-generic inference, flow-sensitive type refinement, compiler-owned control-flow facts, type-derivation evidence, diagnostic causality, and semantic-diagnostic presentation contracts
-**Primary owner:** `phalcom-semantic`
-**Supporting owners:** `phalcom-lsp` for consumer migration and tooling presentation, `phalcom-core` for CLI/compiler diagnostic adaptation, a proposed VM-free `phalcom-diagnostics` crate for shared terminal presentation substrate
+**Primary owner:** `telos-semantic`
+**Supporting owners:** `telos-lsp` for consumer migration and tooling presentation, `telos-core` for CLI/compiler diagnostic adaptation, a proposed VM-free `telos-diagnostics` crate for shared terminal presentation substrate
 **Hard dependencies:** 01 — compiler-owned typing architecture; 01.5 — canonical generic type semantics; 04 — user-facing type syntax and lowering
 **Coordinates with:** 03.5 — canonical core/native semantic surface; 05 — effects, exits, contracts, termination, verification conditions, and proof
-**Repository snapshot inspected:** `aureat/phalcom-lang` `main` at `edbced8914b924f95f4dbc83508c93ca77cd36ce` (`extend runtime typing metadata and reflection`, 2026-08-22)
+**Repository snapshot inspected:** `aureat/telos-lang` `main` at `edbced8914b924f95f4dbc83508c93ca77cd36ce` (`extend runtime typing metadata and reflection`, 2026-08-22)
 **Source Spec 04 basis:** `04-user-facing-type-syntax-and-lowering-REVISED.md`, revision dated 2026-08-22
 **Non-goals:** redefining type syntax; changing selector identity or runtime dispatch; redefining canonical generic/type-lambda semantics; introducing overload-by-type dispatch; dependent types; general arithmetic theorem proving; effect inference; contract verification; termination proving; proof artifacts; a solver-backend commitment; changing ordinary runtime object layout; making LSP advisory shape inference compiler-authoritative
 
@@ -87,9 +87,9 @@ The current repository still interns `TypeData::Infer(InferVarId)` into `TypeSto
 
 The third central law is:
 
-> **Compiler-owned flow semantics live in `phalcom-semantic`.**
+> **Compiler-owned flow semantics live in `telos-semantic`.**
 
-The current LSP already contains a sophisticated advisory flow engine (`phalcom-lsp/src/semantic/flow.rs`, `infer.rs`, `facts.rs`). Its algorithms are valuable evidence and migration material, but its `ValueShape` model explicitly describes advisory runtime shapes rather than the language's canonical static types. 04.5 therefore adapts its proven flow algorithms while preventing a permanent second formal type checker.
+The current LSP already contains a sophisticated advisory flow engine (`telos-lsp/src/semantic/flow.rs`, `infer.rs`, `facts.rs`). Its algorithms are valuable evidence and migration material, but its `ValueShape` model explicitly describes advisory runtime shapes rather than the language's canonical static types. 04.5 therefore adapts its proven flow algorithms while preventing a permanent second formal type checker.
 
 ---
 
@@ -167,7 +167,7 @@ The runtime remains selector/object-model driven. Static semantics merely prove 
 
 ## 2. Current checker architecture
 
-At the inspected snapshot, `phalcom-semantic/src/checker/` contains:
+At the inspected snapshot, `telos-semantic/src/checker/` contains:
 
 ```text
 call.rs
@@ -196,7 +196,7 @@ This implementation is useful groundwork, but its ownership boundaries are too c
 
 ### 2.1 `CheckingContext` mixes lexical state, inference, dispatch, and diagnostics
 
-Current `phalcom-semantic/src/checker/context.rs` conceptually contains:
+Current `telos-semantic/src/checker/context.rs` conceptually contains:
 
 ```rust
 pub struct CheckingContext<'a> {
@@ -217,7 +217,7 @@ pub struct CheckingContext<'a> {
 }
 ```
 
-`LocalEnv` is keyed by `String`, even though `phalcom-semantic/src/identity.rs` already defines snapshot-local `BindingId`.
+`LocalEnv` is keyed by `String`, even though `telos-semantic/src/identity.rs` already defines snapshot-local `BindingId`.
 
 Target change:
 
@@ -324,7 +324,7 @@ However, receiver specialization and method-local inference are distinct semanti
 
 For:
 
-```phalcom
+```telos
 class Box<T> {
   map<U>(f: (T) -> U) -> Box<U> { ... }
 }
@@ -352,7 +352,7 @@ Current assignment handling:
 
 This cannot correctly represent:
 
-```phalcom
+```telos
 let x: Number = 1
 x = 2.0
 ```
@@ -424,7 +424,7 @@ Yet current body/call checking commonly branches only on `Refuted`.
 
 ### 2.10 `SemanticDb` is ready for callable-scoped products
 
-`phalcom-semantic/src/db/key.rs` already defines:
+`telos-semantic/src/db/key.rs` already defines:
 
 ```rust
 QueryKey::CallableBody(CallableId)
@@ -443,7 +443,7 @@ and `SemanticDb` already supports:
 
 ### 2.11 Workspace Phase H is still module-recursive
 
-`phalcom-semantic/src/workspace.rs` Phase H currently creates a `CheckingContext` per module and recursively walks all bodies.
+`telos-semantic/src/workspace.rs` Phase H currently creates a `CheckingContext` per module and recursively walks all bodies.
 
 The target is:
 
@@ -463,7 +463,7 @@ This makes incremental rechecking naturally callable-scoped.
 
 This is the largest convergence issue.
 
-`phalcom-lsp/src/semantic/flow.rs` already has:
+`telos-lsp/src/semantic/flow.rs` already has:
 
 ```rust
 FlowState
@@ -486,7 +486,7 @@ and implements:
 - assignment propagation;
 - call-event collection.
 
-`phalcom-lsp/src/semantic/infer.rs` adds:
+`telos-lsp/src/semantic/infer.rs` adds:
 
 - callable worklists;
 - parameter contribution propagation;
@@ -494,13 +494,13 @@ and implements:
 - cooperative cancellation;
 - dirty-callable solving.
 
-`phalcom-lsp/src/semantic/facts.rs` explicitly states that `ValueShape` is an **advisory runtime shape**, not a language type.
+`telos-lsp/src/semantic/facts.rs` explicitly states that `ValueShape` is an **advisory runtime shape**, not a language type.
 
 Therefore 04.5 adopts this rule:
 
 > **Take the flow algorithms; do not promote `ValueShape` into the formal type system.**
 
-Formal compiler facts move into `phalcom-semantic`. LSP `ValueShape` may remain only for genuinely tooling-specific runtime-shape intelligence that has no formal static-type counterpart.
+Formal compiler facts move into `telos-semantic`. LSP `ValueShape` may remain only for genuinely tooling-specific runtime-shape intelligence that has no formal static-type counterpart.
 
 ---
 
@@ -616,7 +616,7 @@ Dependent failures caused by an already-invalid expression do not become indepen
 
 ### LAW-EXPR-15 — LSP cannot overrule formal semantics
 
-LSP advisory shape inference may supplement presentation. It cannot claim a formal type, narrowing, call target, or generic solution that contradicts `phalcom-semantic`.
+LSP advisory shape inference may supplement presentation. It cannot claim a formal type, narrowing, call target, or generic solution that contradicts `telos-semantic`.
 
 ---
 
@@ -624,7 +624,7 @@ LSP advisory shape inference may supplement presentation. It cannot claim a form
 
 ## 4. Snapshot-local identities
 
-Add or finalize snapshot-local identities in `phalcom-semantic/src/identity.rs`.
+Add or finalize snapshot-local identities in `telos-semantic/src/identity.rs`.
 
 Representative shape:
 
@@ -807,7 +807,7 @@ Expected types come from:
 
 Example:
 
-```phalcom
+```telos
 let users: List<User> = []
 ```
 
@@ -823,7 +823,7 @@ No `TypeData::Infer` is needed.
 
 Unconstrained:
 
-```phalcom
+```telos
 let users = []
 ```
 
@@ -831,7 +831,7 @@ produces a solver-local element variable during analysis. If no later local evid
 
 The existing Phase-2 behavior:
 
-```phalcom
+```telos
 let xs = []
 xs.add(42)
 ```
@@ -842,7 +842,7 @@ must remain supported, but the evidence flows through a local inference session 
 
 For:
 
-```phalcom
+```telos
 users.map({ user => user.name })
 ```
 
@@ -883,7 +883,7 @@ Target:
 Create a dedicated module, recommended:
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
 ```
 
 with:
@@ -1054,7 +1054,7 @@ without first constructing an invalid canonical application.
 
 Spec 04 ratifies method generic declarations, but does not ratify a separate explicit call-site syntax such as:
 
-```phalcom
+```telos
 object.method<Int>(...)
 ```
 
@@ -1146,7 +1146,7 @@ receiver : Box<User>
 
 and:
 
-```phalcom
+```telos
 class Box<T> {
   get -> T
 }
@@ -1168,7 +1168,7 @@ No special string substitution is allowed.
 
 ## 7.4 Method inference example
 
-```phalcom
+```telos
 class List<T> {
   map<U>(transform: (T) -> U) -> List<U> { ... }
 }
@@ -1176,7 +1176,7 @@ class List<T> {
 
 Call:
 
-```phalcom
+```telos
 users.map({ user => user.name })
 ```
 
@@ -1216,13 +1216,13 @@ The explanation graph records each edge.
 
 For:
 
-```phalcom
+```telos
 empty<T>() -> List<T>
 ```
 
 and:
 
-```phalcom
+```telos
 let users: List<User> = empty()
 ```
 
@@ -1236,7 +1236,7 @@ under the applicable variance/equality inference rule, yielding `T := User`.
 
 Without an expected type:
 
-```phalcom
+```telos
 let x = empty()
 ```
 
@@ -1374,7 +1374,7 @@ Flow-sensitive typing, later effect analysis, exit analysis, termination, contra
 Recommended target module:
 
 ```text
-phalcom-semantic/src/checker/flow/
+telos-semantic/src/checker/flow/
     mod.rs
     graph.rs
     state.rs
@@ -1419,9 +1419,9 @@ pub enum FlowNodeKind {
 
 The exact AST reference representation depends on Spec-04 post-implementation AST identities.
 
-## 9.2 Preserve Phalcom's actual control semantics
+## 9.2 Preserve Telos's actual control semantics
 
-Phalcom control flow is message-oriented. The LSP flow engine already recognizes selectors such as:
+Telos control flow is message-oriented. The LSP flow engine already recognizes selectors such as:
 
 ```text
 ifTrue(_)
@@ -1442,7 +1442,7 @@ A staged bootstrap may use the existing selector vocabulary while 03.5 semantic 
 
 The existing LSP flow engine already tracks block effects/non-local returns. The formal compiler graph must preserve the language's real non-local return semantics.
 
-Do not simplify blocks into ordinary nested functions if Phalcom's runtime semantics differ.
+Do not simplify blocks into ordinary nested functions if Telos's runtime semantics differ.
 
 ---
 
@@ -1471,7 +1471,7 @@ pub struct BindingState {
 
 ## 10.1 Annotated mutable binding
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -1484,7 +1484,7 @@ current  = Int
 
 after:
 
-```phalcom
+```telos
 x = 2.0
 ```
 
@@ -1499,7 +1499,7 @@ A later narrowing may produce an even more specific `current` type without chang
 
 ## 10.2 Unannotated mutable binding
 
-```phalcom
+```telos
 let x = 1
 x = "hello"
 ```
@@ -1643,11 +1643,11 @@ Use deterministic ordering and canonical predicate normalization where straightf
 
 ## 12. Type tests
 
-The LSP currently refines `is` / `is!` tests. Formalize that behavior in `phalcom-semantic`.
+The LSP currently refines `is` / `is!` tests. Formalize that behavior in `telos-semantic`.
 
 For:
 
-```phalcom
+```telos
 value.is(String).ifTrue { ... }
 ```
 
@@ -1729,7 +1729,7 @@ true/false may yield equality/inequality facts if the operator semantics are com
 
 ## 12.4 Short-circuit Boolean control
 
-Phalcom's lazy Boolean primitives/intrinsics matter.
+Telos's lazy Boolean primitives/intrinsics matter.
 
 For `and`/`or` block-style control:
 
@@ -1783,7 +1783,7 @@ Unreachable paths do not weaken reachable facts.
 
 Example:
 
-```phalcom
+```telos
 amount.<= (0).ifTrue {
   return
 }
@@ -1829,7 +1829,7 @@ The existing LSP flow analyzer already:
 
 This is the correct algorithmic family.
 
-04.5 reimplements/adapts it in `phalcom-semantic` against canonical types and `QueryBudget`.
+04.5 reimplements/adapts it in `telos-semantic` against canonical types and `QueryBudget`.
 
 ## 14.1 No debug panic / release semantic divergence
 
@@ -1897,7 +1897,7 @@ A write to binding `x`:
 
 This avoids stale facts:
 
-```phalcom
+```telos
 if x > 0 {
     x = -1
     // x > 0 no longer valid
@@ -1959,7 +1959,7 @@ Examples:
 
 ### Derivation
 
-Applications of Phalcom's formal semantic/type rules establishing a judgment.
+Applications of Telos's formal semantic/type rules establishing a judgment.
 
 Examples:
 
@@ -2010,7 +2010,7 @@ These are ordinary type-system proofs/derivations.
 Recommended target:
 
 ```text
-phalcom-semantic/src/explain/
+telos-semantic/src/explain/
     mod.rs
     arena.rs
     node.rs
@@ -2287,7 +2287,7 @@ Spec-04 syntax migration fixes remain owned by 04, but 04.5 supplies the shared 
 ```text
 error[type.call.argument_mismatch]: incompatible argument
 
-   ╭─[users.ph:18:11]
+   ╭─[users.telos:18:11]
 18 │   users.add("Hasan")
    ·             ───┬───
    ·                ╰── found String
@@ -2311,7 +2311,7 @@ String <: User refuted
 ```text
 error[type.inference.underconstrained]: cannot infer T
 
-   ╭─[example.ph:7:14]
+   ╭─[example.telos:7:14]
  7 │   let result = empty()
    ·                ───┬──
    ·                   ╰── T has no constraining use
@@ -2325,7 +2325,7 @@ error[type.inference.underconstrained]: cannot infer T
 ```text
 error[type.member.unavailable]: `length` is not available on every possible receiver
 
-   ╭─[example.ph:18:7]
+   ╭─[example.telos:18:7]
 18 │   value.length
    ·         ──┬───
    ·           ╰── unavailable when value is Int
@@ -2338,7 +2338,7 @@ error[type.member.unavailable]: `length` is not available on every possible rece
 ```text
 error[type.assignment.mismatch]: incompatible assignment
 
-   ╭─[animals.ph:21:29]
+   ╭─[animals.telos:21:29]
 21 │   let animals: Cell<Animal> = dogs
    ·                ─────┬────    ──┬─
    ·                     │          ╰── Cell<Dog>
@@ -2355,7 +2355,7 @@ The default diagnostic is concise.
 A future/initial CLI option:
 
 ```text
-phalcom check --explain
+telos check --explain
 ```
 
 may render an explanation slice:
@@ -2380,7 +2380,7 @@ LSP may expose the same graph through hover/detail/code action without re-runnin
 
 ## 19. Preserve TDR-0067
 
-Phalcom has already ratified an in-house diagnostic renderer.
+Telos has already ratified an in-house diagnostic renderer.
 
 Do not add `miette` or another competing report framework.
 
@@ -2405,14 +2405,14 @@ plus roles for:
 
 04.5 extends this style to static semantic diagnostics.
 
-## 19.1 Proposed `phalcom-diagnostics` crate
+## 19.1 Proposed `telos-diagnostics` crate
 
-The reusable presentation substrate currently lives under `phalcom-core/src/diagnostics`, forcing VM-independent compiler/tooling code to avoid it.
+The reusable presentation substrate currently lives under `telos-core/src/diagnostics`, forcing VM-independent compiler/tooling code to avoid it.
 
 Introduce:
 
 ```text
-phalcom-diagnostics/
+telos-diagnostics/
     Cargo.toml
     src/
         lib.rs
@@ -2439,7 +2439,7 @@ LabelKind
 
 from core.
 
-Keep in `phalcom-core`:
+Keep in `telos-core`:
 
 ```text
 VM traceback walking
@@ -2448,12 +2448,12 @@ native-frame traceback construction
 runtime-only suggestions
 ```
 
-`phalcom-diagnostics` must not depend on `phalcom-core`.
+`telos-diagnostics` must not depend on `telos-core`.
 
 Preferred initial dependencies:
 
 ```text
-phalcom-common
+telos-common
 unicode-width
 ```
 
@@ -2491,7 +2491,7 @@ Machine-readable diagnostics should have their own stable structure.
 After 04.5:
 
 ```text
-phalcom-semantic
+telos-semantic
     formal compiler-authoritative types
     formal narrowing
     formal resolved call targets
@@ -2499,7 +2499,7 @@ phalcom-semantic
     formal diagnostics
     formal explanation graph
 
-phalcom-lsp
+telos-lsp
     consumes formal facts
     +
     may retain advisory runtime ValueShape intelligence
@@ -2535,7 +2535,7 @@ These facts may supplement, never override, formal typing.
 
 ## 20.3 LSP diagnostics
 
-Current `phalcom-lsp/src/diagnostics.rs` maps every semantic label using the caller's single URI.
+Current `telos-lsp/src/diagnostics.rs` maps every semantic label using the caller's single URI.
 
 That is insufficient once cross-module labels are first-class.
 
@@ -2714,7 +2714,7 @@ mutation invalidation boundaries
 
 Source:
 
-```phalcom
+```telos
 if amount > 0 {
     account.withdraw(amount)
 }
@@ -2731,7 +2731,7 @@ target: Account.withdraw(_)
 
 If `withdraw` has:
 
-```phalcom
+```telos
 @requires(amount <= balance)
 ```
 
@@ -2777,62 +2777,62 @@ This boundary prevents ordinary type checking from accidentally becoming depende
 
 | File | Current role | 04.5 change |
 |---|---|---|
-| `phalcom-semantic/src/checker/mod.rs` | Phase-2 checker exports | expose new body-analysis/bidirectional APIs; retain compatibility wrappers temporarily |
-| `phalcom-semantic/src/checker/context.rs` | mixed lexical/solver/dispatch state | split immutable body context from changing `FlowState`; remove global `LocalConstraintSolver` |
-| `phalcom-semantic/src/checker/typed_expr.rs` | type/constraint/provenance expression result | evolve into `ExpressionAnalysis` or compatibility wrapper |
-| `phalcom-semantic/src/checker/expression.rs` | 41KB synthesis engine | route through bidirectional analyzer; move control/flow-specific logic to flow modules |
-| `phalcom-semantic/src/checker/call.rs` | flat argument checking | canonical call resolution + receiver specialization + method inference |
-| `phalcom-semantic/src/checker/statement.rs` | lexical statement walk | flow-transfer integration; declared/current binding distinction |
-| `phalcom-semantic/src/checker/declaration.rs` | re-resolves signatures and checks bodies | consume Spec-04 published callable signatures; analyze by `CallableId`; remove tail double-synthesis |
-| `phalcom-semantic/src/checker/result.rs` | diagnostics-only report | compatibility adapter over richer body/callable products |
-| `phalcom-semantic/src/types/constraint.rs` | store-backed local inference solver | replace with session-local solver; later delete old solver |
-| `phalcom-semantic/src/types/store.rs` | canonical type store including `Infer` | remove `TypeData::Infer` and `TypeStore::infer` after migration |
-| `phalcom-semantic/src/types/environment.rs` | lazy specialization | reuse for receiver specialization; remove infer pass-through after store cleanup |
-| `phalcom-semantic/src/types/evidence.rs` | knowledge + string provenance | attach structured explanation refs; retain authority semantics |
-| `phalcom-semantic/src/types/relation.rs` | bounded subtype/assignability | preserve full outcomes/evidence; integrate explanation IDs; avoid `DUMMY` loss in diagnostics |
-| `phalcom-semantic/src/types/outcome.rs` | budgets/outcomes | reuse; structured relation evidence |
-| `phalcom-semantic/src/dispatch.rs` | selector → copied signature | return stable callable identity + semantic signature/view |
-| `phalcom-semantic/src/surface.rs` | declaration/member lookup maps | converge on canonical callable semantic signatures after Spec 04 |
-| `phalcom-semantic/src/identity.rs` | semantic IDs | add expression/flow/explanation IDs if not supplied by Spec 04 |
-| `phalcom-semantic/src/scope.rs` | minimal binding table | strengthen compiler-owned per-callable binding identity/scope mapping |
-| `phalcom-semantic/src/db/key.rs` | semantic query keys | keep `CallableBody`; add only justified top-level/body keys |
-| `phalcom-semantic/src/db/state.rs` | query outcomes | typed product integration if needed |
-| `phalcom-semantic/src/workspace.rs` | phases A–J, recursive Phase H | query-driven callable body analysis/publication |
-| `phalcom-semantic/src/snapshot.rs` | immutable type/surface/diagnostic snapshot | add formal callable/body analysis indexes |
-| `phalcom-semantic/src/diagnostic.rs` | flat structured semantic diagnostic | causes, note/help/fix/explanation support |
-| `phalcom-lsp/src/semantic/flow.rs` | advisory formal-like flow duplicate | migrate formal responsibilities to semantic; retain only tooling-only shape logic |
-| `phalcom-lsp/src/semantic/infer.rs` | advisory callable solver | reduce/remove formal duplicated solver after parity |
-| `phalcom-lsp/src/semantic/facts.rs` | `ValueShape` advisory facts | keep explicitly advisory; map formal facts from semantic |
-| `phalcom-lsp/src/diagnostics.rs` | semantic diagnostic → LSP | cross-module labels, fixes, explanation hooks |
-| `phalcom-core/src/modules/compile.rs` | semantic error wrapper | preserve source-backed structured diagnostics for pretty CLI rendering |
-| `phalcom-core/src/diagnostics/*` | shared style currently in VM crate | extract generic substrate to VM-free crate |
-| root `Cargo.toml` | workspace members | add `phalcom-diagnostics` |
-| `phalcom-core/Cargo.toml` | core deps | depend on `phalcom-diagnostics` |
-| `phalcom-lsp/Cargo.toml` | LSP deps | depend only if direct shared formatting helpers are genuinely needed; LSP normally consumes structured diagnostics |
+| `telos-semantic/src/checker/mod.rs` | Phase-2 checker exports | expose new body-analysis/bidirectional APIs; retain compatibility wrappers temporarily |
+| `telos-semantic/src/checker/context.rs` | mixed lexical/solver/dispatch state | split immutable body context from changing `FlowState`; remove global `LocalConstraintSolver` |
+| `telos-semantic/src/checker/typed_expr.rs` | type/constraint/provenance expression result | evolve into `ExpressionAnalysis` or compatibility wrapper |
+| `telos-semantic/src/checker/expression.rs` | 41KB synthesis engine | route through bidirectional analyzer; move control/flow-specific logic to flow modules |
+| `telos-semantic/src/checker/call.rs` | flat argument checking | canonical call resolution + receiver specialization + method inference |
+| `telos-semantic/src/checker/statement.rs` | lexical statement walk | flow-transfer integration; declared/current binding distinction |
+| `telos-semantic/src/checker/declaration.rs` | re-resolves signatures and checks bodies | consume Spec-04 published callable signatures; analyze by `CallableId`; remove tail double-synthesis |
+| `telos-semantic/src/checker/result.rs` | diagnostics-only report | compatibility adapter over richer body/callable products |
+| `telos-semantic/src/types/constraint.rs` | store-backed local inference solver | replace with session-local solver; later delete old solver |
+| `telos-semantic/src/types/store.rs` | canonical type store including `Infer` | remove `TypeData::Infer` and `TypeStore::infer` after migration |
+| `telos-semantic/src/types/environment.rs` | lazy specialization | reuse for receiver specialization; remove infer pass-through after store cleanup |
+| `telos-semantic/src/types/evidence.rs` | knowledge + string provenance | attach structured explanation refs; retain authority semantics |
+| `telos-semantic/src/types/relation.rs` | bounded subtype/assignability | preserve full outcomes/evidence; integrate explanation IDs; avoid `DUMMY` loss in diagnostics |
+| `telos-semantic/src/types/outcome.rs` | budgets/outcomes | reuse; structured relation evidence |
+| `telos-semantic/src/dispatch.rs` | selector → copied signature | return stable callable identity + semantic signature/view |
+| `telos-semantic/src/surface.rs` | declaration/member lookup maps | converge on canonical callable semantic signatures after Spec 04 |
+| `telos-semantic/src/identity.rs` | semantic IDs | add expression/flow/explanation IDs if not supplied by Spec 04 |
+| `telos-semantic/src/scope.rs` | minimal binding table | strengthen compiler-owned per-callable binding identity/scope mapping |
+| `telos-semantic/src/db/key.rs` | semantic query keys | keep `CallableBody`; add only justified top-level/body keys |
+| `telos-semantic/src/db/state.rs` | query outcomes | typed product integration if needed |
+| `telos-semantic/src/workspace.rs` | phases A–J, recursive Phase H | query-driven callable body analysis/publication |
+| `telos-semantic/src/snapshot.rs` | immutable type/surface/diagnostic snapshot | add formal callable/body analysis indexes |
+| `telos-semantic/src/diagnostic.rs` | flat structured semantic diagnostic | causes, note/help/fix/explanation support |
+| `telos-lsp/src/semantic/flow.rs` | advisory formal-like flow duplicate | migrate formal responsibilities to semantic; retain only tooling-only shape logic |
+| `telos-lsp/src/semantic/infer.rs` | advisory callable solver | reduce/remove formal duplicated solver after parity |
+| `telos-lsp/src/semantic/facts.rs` | `ValueShape` advisory facts | keep explicitly advisory; map formal facts from semantic |
+| `telos-lsp/src/diagnostics.rs` | semantic diagnostic → LSP | cross-module labels, fixes, explanation hooks |
+| `telos-core/src/modules/compile.rs` | semantic error wrapper | preserve source-backed structured diagnostics for pretty CLI rendering |
+| `telos-core/src/diagnostics/*` | shared style currently in VM crate | extract generic substrate to VM-free crate |
+| root `Cargo.toml` | workspace members | add `telos-diagnostics` |
+| `telos-core/Cargo.toml` | core deps | depend on `telos-diagnostics` |
+| `telos-lsp/Cargo.toml` | LSP deps | depend only if direct shared formatting helpers are genuinely needed; LSP normally consumes structured diagnostics |
 
 ### New files recommended
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/expected.rs
 
-phalcom-semantic/src/checker/flow/mod.rs
-phalcom-semantic/src/checker/flow/graph.rs
-phalcom-semantic/src/checker/flow/state.rs
-phalcom-semantic/src/checker/flow/predicate.rs
-phalcom-semantic/src/checker/flow/transfer.rs
+telos-semantic/src/checker/flow/mod.rs
+telos-semantic/src/checker/flow/graph.rs
+telos-semantic/src/checker/flow/state.rs
+telos-semantic/src/checker/flow/predicate.rs
+telos-semantic/src/checker/flow/transfer.rs
 
-phalcom-semantic/src/explain/mod.rs
-phalcom-semantic/src/explain/arena.rs
-phalcom-semantic/src/explain/node.rs
-phalcom-semantic/src/explain/slice.rs
+telos-semantic/src/explain/mod.rs
+telos-semantic/src/explain/arena.rs
+telos-semantic/src/explain/node.rs
+telos-semantic/src/explain/slice.rs
 
-phalcom-diagnostics/Cargo.toml
-phalcom-diagnostics/src/lib.rs
-phalcom-diagnostics/src/style.rs
-phalcom-diagnostics/src/snippet.rs
-phalcom-diagnostics/src/report.rs
+telos-diagnostics/Cargo.toml
+telos-diagnostics/src/lib.rs
+telos-diagnostics/src/style.rs
+telos-diagnostics/src/snippet.rs
+telos-diagnostics/src/report.rs
 ```
 
 Exact splitting may be adjusted after Spec-04 refactors land. The semantic ownership and dependency directions are normative.
@@ -2848,13 +2848,13 @@ Exact splitting may be adjusted after Spec-04 refactors land. The semantic owner
 ### Inspect
 
 - latest `main` commit;
-- `phalcom-ast/src/ast.rs`;
-- `phalcom-semantic/src/types/annotation.rs`;
-- `phalcom-semantic/src/declarations.rs`;
-- `phalcom-semantic/src/signature.rs`;
-- `phalcom-semantic/src/surface.rs`;
-- `phalcom-semantic/src/checker/declaration.rs`;
-- `phalcom-semantic/src/checker/call.rs`;
+- `telos-ast/src/ast.rs`;
+- `telos-semantic/src/types/annotation.rs`;
+- `telos-semantic/src/declarations.rs`;
+- `telos-semantic/src/signature.rs`;
+- `telos-semantic/src/surface.rs`;
+- `telos-semantic/src/checker/declaration.rs`;
+- `telos-semantic/src/checker/call.rs`;
 - Spec-04 tests.
 
 ### Verify before changing code
@@ -2880,9 +2880,9 @@ Exact splitting may be adjusted after Spec-04 refactors land. The semantic owner
 ### Baseline commands
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-lsp
-cargo test -p phalcom-core --lib
+cargo test -p telos-semantic
+cargo test -p telos-lsp
+cargo test -p telos-core --lib
 ```
 
 Run repository-registered integration targets required by touched code.
@@ -2898,7 +2898,7 @@ Run repository-registered integration targets required by touched code.
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_expression_analysis.rs
+telos-semantic/tests/spec04_5_expression_analysis.rs
 ```
 
 Test:
@@ -2949,7 +2949,7 @@ may remain as wrappers returning `.knowledge` during migration.
 
 Create cases:
 
-```phalcom
+```telos
 let x: Number = 1
 x = 2.0
 ```
@@ -2964,7 +2964,7 @@ no error
 
 Test:
 
-```phalcom
+```telos
 let x: Number = 1
 x = "text"
 ```
@@ -2973,7 +2973,7 @@ Expected one assignment error; current invalid state must not erase the declarat
 
 Test unannotated mutable branching:
 
-```phalcom
+```telos
 let x = 1
 condition.ifTrue { x = "text" }
 ```
@@ -3001,7 +3001,7 @@ Expected merge is bounded `Int | String` when both paths reachable.
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_inference_session.rs
+telos-semantic/tests/spec04_5_inference_session.rs
 ```
 
 Test:
@@ -3076,28 +3076,28 @@ publish(snapshot)
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_bidirectional.rs
+telos-semantic/tests/spec04_5_bidirectional.rs
 ```
 
 Cases:
 
-```phalcom
+```telos
 let xs: List<Int> = []
 ```
 
-```phalcom
+```telos
 let pair: (Int, String) = (1, "x")
 ```
 
 contextual block parameters and return:
 
-```phalcom
+```telos
 users.map({ user => user.name })
 ```
 
 explicit return context:
 
-```phalcom
+```telos
 method -> Number { 1 }
 ```
 
@@ -3133,26 +3133,26 @@ No empty collection or block parameter requires canonical infer types merely bec
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_generic_calls.rs
+telos-semantic/tests/spec04_5_generic_calls.rs
 ```
 
 Required cases:
 
-```phalcom
+```telos
 identity<T>(x: T) -> T
 identity(42)                  // Int
 ```
 
-```phalcom
+```telos
 empty<T>() -> List<T>
 let users: List<User> = empty() // T := User
 ```
 
-```phalcom
+```telos
 let x = empty()                // Underconstrained
 ```
 
-```phalcom
+```telos
 class Box<T> {
   map<U>(f: (T) -> U) -> Box<U>
 }
@@ -3239,7 +3239,7 @@ Avoid using `TypeId::DUMMY` for human diagnostic actual/expected types when dire
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_flow_graph.rs
+telos-semantic/tests/spec04_5_flow_graph.rs
 ```
 
 Verify:
@@ -3262,7 +3262,7 @@ Use source ranges and stable expression IDs.
 
 ### LSP reference
 
-Use `phalcom-lsp/src/semantic/flow.rs` as algorithmic reference, not a dependency. `phalcom-semantic` must not depend on `phalcom-lsp`.
+Use `telos-lsp/src/semantic/flow.rs` as algorithmic reference, not a dependency. `telos-semantic` must not depend on `telos-lsp`.
 
 ---
 
@@ -3273,7 +3273,7 @@ Use `phalcom-lsp/src/semantic/flow.rs` as algorithmic reference, not a dependenc
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_flow_refinement.rs
+telos-semantic/tests/spec04_5_flow_refinement.rs
 ```
 
 Cases:
@@ -3337,7 +3337,7 @@ No compiler flow loop can spin indefinitely or panic merely due to adversarial u
 
 At minimum:
 
-```phalcom
+```telos
 for x in List<Int> { ... }  // x : Int
 ```
 
@@ -3360,7 +3360,7 @@ For collection kinds whose iteration semantics are not yet published, produce `U
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_explanations.rs
+telos-semantic/tests/spec04_5_explanations.rs
 ```
 
 Verify derivation edges for:
@@ -3395,7 +3395,7 @@ Do not eagerly render strings during checking.
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_diagnostics.rs
+telos-semantic/tests/spec04_5_diagnostics.rs
 ```
 
 Test structure, not terminal bytes:
@@ -3448,7 +3448,7 @@ Move/copy tests for:
 ### Create
 
 ```text
-phalcom-diagnostics/
+telos-diagnostics/
 ```
 
 Add to workspace.
@@ -3494,17 +3494,17 @@ The CLI has access to:
 
 ### Implement
 
-Introduce a lightweight source-backed diagnostic bundle or semantic-failure adapter in `phalcom-core/src/modules/compile.rs`.
+Introduce a lightweight source-backed diagnostic bundle or semantic-failure adapter in `telos-core/src/modules/compile.rs`.
 
-Do not make terminal ANSI rendering part of `phalcom-semantic`.
+Do not make terminal ANSI rendering part of `telos-semantic`.
 
 ### Test
 
 Run a semantic type mismatch through:
 
 ```text
-phalcom check
-phalcom run/compile path where semantic errors reject compilation
+telos check
+telos run/compile path where semantic errors reject compilation
 ```
 
 and assert both use the same static diagnostic register.
@@ -3550,7 +3550,7 @@ No LSP feature may use advisory `ValueShape` as the authoritative answer for a f
 Create:
 
 ```text
-phalcom-semantic/tests/spec04_5_incremental.rs
+telos-semantic/tests/spec04_5_incremental.rs
 ```
 
 Test:
@@ -3586,9 +3586,9 @@ A local edit must not force unconditional whole-workspace body analysis.
 Required command family at completion:
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-lsp
-cargo test -p phalcom-core --lib
+cargo test -p telos-semantic
+cargo test -p telos-lsp
+cargo test -p telos-core --lib
 
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
@@ -3647,7 +3647,7 @@ Delete formal narrowing/call/type responsibility after parity. Retain only expli
 
 ### Core-local copies of `style.rs` / `caret.rs`
 
-Delete after `phalcom-diagnostics` extraction and runtime traceback parity.
+Delete after `telos-diagnostics` extraction and runtime traceback parity.
 
 ---
 
@@ -3800,7 +3800,7 @@ This is both a correctness and performance win.
 
 04.5 is complete only when all of the following are true:
 
-1. `phalcom-semantic` is authoritative for ordinary formal expression typing.
+1. `telos-semantic` is authoritative for ordinary formal expression typing.
 2. Bidirectional checking is used wherever expected context exists.
 3. Method-generic inference is one canonical reusable operation.
 4. Receiver specialization and method inference are distinct environments.
@@ -3852,7 +3852,7 @@ This is both a correctness and performance win.
 | `DEC-EXPR-09` | Initial explicit method type-argument call syntax is not invented here | Ratified deferral |
 | `DEC-EXPR-10` | Union send must be valid for every reachable arm | Ratified |
 | `DEC-EXPR-11` | Union call results join canonically | Ratified |
-| `DEC-FLOW-01` | Compiler-owned formal flow lives in `phalcom-semantic` | Ratified |
+| `DEC-FLOW-01` | Compiler-owned formal flow lives in `telos-semantic` | Ratified |
 | `DEC-FLOW-02` | LSP `ValueShape` remains advisory only | Ratified |
 | `DEC-FLOW-03` | Stable declared binding type differs from current flow type | Ratified |
 | `DEC-FLOW-04` | Unannotated mutable bindings are not frozen by first assignment | Ratified |
@@ -3865,7 +3865,7 @@ This is both a correctness and performance win.
 | `DEC-PROV-03` | General program proofs remain Spec 05 | Ratified |
 | `DEC-DIAG-01` | Analyzer owns why; renderer owns how | Ratified |
 | `DEC-DIAG-02` | Root-cause suppression is semantic | Ratified |
-| `DEC-DIAG-03` | Static diagnostics reuse Phalcom traceback visual language | Ratified |
+| `DEC-DIAG-03` | Static diagnostics reuse Telos traceback visual language | Ratified |
 | `DEC-DIAG-04` | Diagnostic renderer remains in-house; no miette | Existing PDR preserved |
 | `DEC-DB-01` | Callable body is initial incremental query granularity | Ratified |
 | `DEC-DB-02` | No per-expression global query explosion initially | Ratified |
@@ -3931,7 +3931,7 @@ E4 notes/help/fixes
 ### Commit group F — presentation
 
 ```text
-F1 phalcom-diagnostics extraction
+F1 telos-diagnostics extraction
 F2 semantic report renderer
 F3 core CLI semantic error rendering
 ```
@@ -4006,13 +4006,13 @@ The end state is intentionally unified:
 
 - one parser/lowering authority from 04;
 - one canonical type/generic calculus from 01.5;
-- one formal body analyzer in `phalcom-semantic`;
+- one formal body analyzer in `telos-semantic`;
 - one semantic explanation graph;
 - one structured diagnostic truth;
 - multiple presentation consumers;
 - one future handoff to advanced proof analysis.
 
-This is the point where Phalcom's typing architecture becomes not merely a checker that returns types, but a compiler-owned semantic intelligence layer capable of answering both:
+This is the point where Telos's typing architecture becomes not merely a checker that returns types, but a compiler-owned semantic intelligence layer capable of answering both:
 
 ```text
 What is this?
@@ -4024,7 +4024,7 @@ and:
 Why is it this?
 ```
 
-without changing the runtime semantics that make Phalcom Phalcom.
+without changing the runtime semantics that make Telos Telos.
 
 ---
 
@@ -4116,36 +4116,36 @@ This appendix records the implementation seams used to derive this plan. It is n
 
 ## C.1 Formal checker
 
-`phalcom-semantic/src/checker/mod.rs`
+`telos-semantic/src/checker/mod.rs`
 
 - exposes `check_program`;
 - pre-registers class surfaces;
 - creates one `CheckingContext`;
 - aggregates only `ctx.diagnostics` into `TypeCheckReport`.
 
-`phalcom-semantic/src/checker/context.rs`
+`telos-semantic/src/checker/context.rs`
 
 - `LocalEnv` is `HashMap<String, ValueSemanticFact>`;
 - `CheckingContext` owns `LocalConstraintSolver`;
 - `resolve_dispatch` already specializes applied receiver parameter/return types.
 
-`phalcom-semantic/src/checker/typed_expr.rs`
+`telos-semantic/src/checker/typed_expr.rs`
 
 - `TypedExpression` already combines type knowledge, denotation, dispatch lookup, constraints, and provenance.
 
-`phalcom-semantic/src/checker/call.rs`
+`telos-semantic/src/checker/call.rs`
 
 - `match_callable_arguments` synthesizes arguments independently;
 - checks only concrete parameter knowledge;
 - returns `signature.return_type` directly.
 
-`phalcom-semantic/src/checker/statement.rs`
+`telos-semantic/src/checker/statement.rs`
 
 - annotation/RHS assignability is checked on let declarations;
 - `For` currently binds lane variables as explicit dynamic escape;
 - many statement forms are not yet handled by the formal checker.
 
-`phalcom-semantic/src/checker/declaration.rs`
+`telos-semantic/src/checker/declaration.rs`
 
 - surface registration re-resolves annotations;
 - callable body checking re-binds parameters from syntax annotations;
@@ -4153,7 +4153,7 @@ This appendix records the implementation seams used to derive this plan. It is n
 
 ## C.2 Canonical generic/type substrate
 
-`phalcom-semantic/src/types/parameter.rs`
+`telos-semantic/src/types/parameter.rs`
 
 already contains:
 
@@ -4168,11 +4168,11 @@ TypeTerm
 
 including callable-owned parameters, variance, constraints, `Self`, and an inference term hook.
 
-`phalcom-semantic/src/types/environment.rs`
+`telos-semantic/src/types/environment.rs`
 
 already contains `TypeEnvironment`, `TypeView`, and specialized callable viewing machinery. This is the receiver-specialization substrate; 04.5 should extend it rather than copy it.
 
-`phalcom-semantic/src/types/store.rs`
+`telos-semantic/src/types/store.rs`
 
 already contains canonical:
 
@@ -4191,23 +4191,23 @@ and currently also `Infer`, which 04.5 removes from canonical publication.
 
 ## C.3 Relation/outcome substrate
 
-`phalcom-semantic/src/types/outcome.rs` already defines bounded outcomes, budgets, block reasons, and relation evidence.
+`telos-semantic/src/types/outcome.rs` already defines bounded outcomes, budgets, block reasons, and relation evidence.
 
-`phalcom-semantic/src/types/relation.rs` already handles nominal/applied variance, unions, generic superclass templates, tuples, records, callables, cycles, cancellation, and budgets.
+`telos-semantic/src/types/relation.rs` already handles nominal/applied variance, unions, generic superclass templates, tuples, records, callables, cycles, cancellation, and budgets.
 
 04.5 must not create a second subtype relation inside `InferenceSession`; the local solver generates/solves variable constraints and delegates fully concrete canonical relations to these APIs.
 
 ## C.4 Incremental database
 
-`phalcom-semantic/src/db/key.rs` already includes `CallableBody(CallableId)`.
+`telos-semantic/src/db/key.rs` already includes `CallableBody(CallableId)`.
 
-`phalcom-semantic/src/db/mod.rs` already enforces revision-safe publication and reverse dependency invalidation.
+`telos-semantic/src/db/mod.rs` already enforces revision-safe publication and reverse dependency invalidation.
 
-`phalcom-semantic/src/db/state.rs` already has non-success query states suitable for blocked/cancelled/budget-aware body analysis.
+`telos-semantic/src/db/state.rs` already has non-success query states suitable for blocked/cancelled/budget-aware body analysis.
 
 ## C.5 Snapshot/compiler boundary
 
-`phalcom-semantic/src/snapshot.rs` currently publishes:
+`telos-semantic/src/snapshot.rs` currently publishes:
 
 ```text
 store
@@ -4223,33 +4223,33 @@ status
 
 04.5 adds body/call/explanation products here rather than creating an LSP-only semantic snapshot.
 
-`phalcom-core/src/modules/compile.rs` already builds an `AnalyzedProgram` with an `Arc<SemanticSnapshot>`. Semantic errors are grouped as `ProgramSemanticDiagnostics`, but their `thiserror` presentation is not the rich source renderer. This is the CLI integration seam.
+`telos-core/src/modules/compile.rs` already builds an `AnalyzedProgram` with an `Arc<SemanticSnapshot>`. Semantic errors are grouped as `ProgramSemanticDiagnostics`, but their `thiserror` presentation is not the rich source renderer. This is the CLI integration seam.
 
 ## C.6 LSP duplicate/advisory analysis
 
-`phalcom-lsp/src/semantic/flow.rs` is already a large structured flow implementation.
+`telos-lsp/src/semantic/flow.rs` is already a large structured flow implementation.
 
 It has formal-looking concepts such as `FlowState` and `StatementFlow`, but its values come from `InferredValue`/`ValueShape`.
 
-`phalcom-lsp/src/semantic/facts.rs` explicitly describes `ValueShape` as advisory and not a language type. It also has bounded unions and provenance/confidence.
+`telos-lsp/src/semantic/facts.rs` explicitly describes `ValueShape` as advisory and not a language type. It also has bounded unions and provenance/confidence.
 
-`phalcom-lsp/src/semantic/infer.rs` already demonstrates a bounded, incremental, cancellation-aware callable worklist. Its scheduling ideas should be adapted into compiler-owned queries where useful.
+`telos-lsp/src/semantic/infer.rs` already demonstrates a bounded, incremental, cancellation-aware callable worklist. Its scheduling ideas should be adapted into compiler-owned queries where useful.
 
 The architectural conclusion is not “throw it away”; it is:
 
 ```text
-promote formal semantics to phalcom-semantic
-retain useful advisory tooling semantics in phalcom-lsp
+promote formal semantics to telos-semantic
+retain useful advisory tooling semantics in telos-lsp
 remove overlapping formal claims after parity
 ```
 
 ## C.7 Diagnostics renderer
 
-`phalcom-core/src/diagnostics/style.rs` is the single ANSI styling substrate and uses semantic roles.
+`telos-core/src/diagnostics/style.rs` is the single ANSI styling substrate and uses semantic roles.
 
-`phalcom-core/src/diagnostics/caret.rs` implements display-column-correct source snippets with primary/secondary labels, Unicode/ASCII glyphs, tab expansion, and width windowing.
+`telos-core/src/diagnostics/caret.rs` implements display-column-correct source snippets with primary/secondary labels, Unicode/ASCII glyphs, tab expansion, and width windowing.
 
-`phalcom-core/src/diagnostics/traceback.rs` uses that substrate for the runtime experience whose visual language 04.5 adopts.
+`telos-core/src/diagnostics/traceback.rs` uses that substrate for the runtime experience whose visual language 04.5 adopts.
 
 The accepted TDR-0067 requires the renderer to remain in-house and explicitly rejects reintroducing `miette` as a second presentation system.
 

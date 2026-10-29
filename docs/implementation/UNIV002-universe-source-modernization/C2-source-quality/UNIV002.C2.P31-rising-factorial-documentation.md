@@ -37,11 +37,11 @@ the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: a64f4725f5e9ca54cac13502e157f03d5f910389
 predecessor: UNIV002.C2.P30
-source: packages/universe/src/math/integer.ph
+source: packages/universe/src/math/integer.telos
 source SHA-256 at plan start: 5d22da47e388f8dbb9be814e7772588e1e1ab7dbd1d94947b9bd59d5bd5424b1
 
 The live method raises `ArgumentError` when either argument is negative,
@@ -55,7 +55,7 @@ and one for `k == 0`. No comment currently documents this method.
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P30 walkthrough and handoff.
 - `docs/specs/numeric-math.md`, “Integer algorithms”.
-- `packages/universe/src/math/integer.ph` and scoped status/diff.
+- `packages/universe/src/math/integer.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
@@ -72,18 +72,18 @@ P30 documented `IntegerMath.fallingFactorial` without changing executable code
 or the `universe.math` owner. Shadow semantic linking and runtime acceptance
 remain unverified. The inventory records 174 MOD1 paths and 20 changed source
 hashes through P30's committed source tree. Separate uncommitted C3 crypto
-additions and the root `package.ph` edit remain outside this plan.
+additions and the root `.telos` edit remain outside this plan.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Exact integer math | `IntegerMath` in `math/integer.ph` | Shadow `universe.math` | Keep exact `Int` algorithms in this module. |
+| Exact integer math | `IntegerMath` in `math/integer.telos` | Shadow `universe.math` | Keep exact `Int` algorithms in this module. |
 | Rising factorial | `IntegerMath.risingFactorial` | Same module | Exact rising product; negative arguments error; `k == 0` returns one. |
 
 ## 7. Architecture
 
 Add exactly this line immediately before `@class` for `risingFactorial`:
 
-```phalcom
+```telos
 /// Returns the exact rising product; negative arguments raise ArgumentError, and k == 0 returns one.
 ```
 
@@ -95,7 +95,7 @@ alter the numeric API or its accepted contract.
 ### Owns
 
 - One comment above `IntegerMath.risingFactorial`'s `@class` annotation.
-- P31 lifecycle evidence and the `math/integer.ph` inventory hash refresh.
+- P31 lifecycle evidence and the `math/integer.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -124,7 +124,7 @@ alter the numeric API or its accepted contract.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/integer.ph` — exactly one comment.
+- `packages/universe/src/math/integer.telos` — exactly one comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash/revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P31 evidence.
 - C2 checkpoint, plan metadata, walkthrough, and handoff.
@@ -174,8 +174,8 @@ source changes, stop and rescope.
 
 ## 16. Verification execution budget
 
-Do not run tests. Refresh the `math/integer.ph` hash, independently compare
-the committed `.ph` path/hash set with the MOD1 baseline, and confirm the
+Do not run tests. Refresh the `math/integer.telos` hash, independently compare
+the committed `.telos` path/hash set with the MOD1 baseline, and confirm the
 overlay equals the changed-hash map at the source commit. Preserve heuristic
 columns as baseline-only. Concurrent uncommitted C3 files are excluded and
 must remain untouched.
@@ -204,7 +204,7 @@ Comparison against the MOD1 baseline at committed source revision
 `4645c926365758f1c3127e2b4ff755cf97dd8fe5` confirmed 174 matching paths,
 no additions/removals, and 20 changed hashes; the inventory overlay matches
 that committed tree. Concurrent uncommitted C3 crypto additions and the
-`packages/universe/src/package.ph` edit were excluded from this plan's
+`packages/universe/src/.telos` edit were excluded from this plan's
 committed-tree comparison.
 
 ## 19. Checkpoint bookkeeping and completion artifacts

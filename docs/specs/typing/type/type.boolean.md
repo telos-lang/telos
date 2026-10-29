@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.boolean`
+# Telos Type Algebra Registry — `type.boolean`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.boolean`  
@@ -6,11 +6,11 @@
 
 ## Purpose
 
-This file defines `Bool` as Phalcom's canonical closed two-value proper type.
+This file defines `Bool` as Telos's canonical closed two-value proper type.
 
 Its only inhabitants are `true` and `false`. The exact types of those values form the complete finite decomposition of `Bool`.
 
-This specification uses the semantic exact-type notation `exact(true)` and `exact(false)`. If Phalcom later permits `true` and `false` directly in type position, that syntax must denote these exact types rather than introduce a second Boolean-case type system.
+This specification uses the semantic exact-type notation `exact(true)` and `exact(false)`. If Telos later permits `true` and `false` directly in type position, that syntax must denote these exact types rather than introduce a second Boolean-case type system.
 
 ## Domain and notation
 
@@ -22,7 +22,7 @@ This specification uses the semantic exact-type notation `exact(true)` and `exac
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0400)
 @name(type.boolean.kind)
 BoolKind {
@@ -191,7 +191,7 @@ The exact cases of `Bool` are precisely `exact(true)` and `exact(false)`.
 
 This is the canonical finite-domain statement. A later union specification may derive:
 
-```phalcom
+```telos
 Bool == exact(true) | exact(false)
 ```
 

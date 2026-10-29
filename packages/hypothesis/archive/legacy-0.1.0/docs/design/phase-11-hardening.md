@@ -41,4 +41,4 @@ All changes retain primitive choice order, semantic spans, immutable snapshots, 
 
 Phase 11 adds provider, strategy, shrink-pass, database, and reporter conformance fixtures; provider-equivalence integration coverage; regression cases for every corrected defect; five benchmark workloads; and a mutation verifier that proves the source gate rejects removed guarantees.
 
-When no `phalcom` executable is present, only source/static verification, mutation execution, archive integrity, and Python verifier behavior are observed. Runtime behavior and benchmark timing remain unobserved.
+When no `telos` executable is present, only source/static verification, mutation execution, archive integrity, and Python verifier behavior are observed. Runtime behavior and benchmark timing remain unobserved.

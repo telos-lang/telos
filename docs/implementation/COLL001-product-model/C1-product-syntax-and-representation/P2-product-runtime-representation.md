@@ -28,15 +28,15 @@ The normative sources are `collections-next/tuple-record-and-symbols-spec.md` §
 
 Verify HEAD before editing. At specification time:
 
-- `phalcom-core/src/value/mod.rs` defines the `Copy` tagged enum `Value::{Nil, Bool, Number, Symbol, Obj}`. `Nil` is a private sentinel, not a user value. Unit does not exist.
-- `phalcom-core/src/heap/tuple.rs` defines `TupleObject { elements: Box<[Value]> }` with `new`, `len`, `is_empty`, `get`, and `elements`.
-- `phalcom-core/src/heap/object.rs` has `Object::Tuple(TupleObject)` but no Record arm.
-- `phalcom-core/src/heap/mod.rs` exposes `alloc_tuple(Box<[Value]>)` and no Record allocator.
-- `phalcom-core/src/heap/accessors.rs` contains immutable Tuple accessors and deliberately no `tuple_mut`.
-- `phalcom-core/src/heap/trace.rs` exhaustively traces `Object` variants and currently walks `tuple.elements()`.
-- `phalcom-core/src/universe/core_classes.rs` creates native `Tuple` under `Iterable`; no `Unit` or `Record` class exists.
-- `phalcom-core/src/primitive/tuple.rs` provides the legacy `Tuple.fromList(_)`, `size_`, and `at_` floor bindings.
-- `phalcom-core/core/core.ph` defines the current positional-only Tuple behavior over those raw primitives.
+- `telos-core/src/value/mod.rs` defines the `Copy` tagged enum `Value::{Nil, Bool, Number, Symbol, Obj}`. `Nil` is a private sentinel, not a user value. Unit does not exist.
+- `telos-core/src/heap/tuple.rs` defines `TupleObject { elements: Box<[Value]> }` with `new`, `len`, `is_empty`, `get`, and `elements`.
+- `telos-core/src/heap/object.rs` has `Object::Tuple(TupleObject)` but no Record arm.
+- `telos-core/src/heap/mod.rs` exposes `alloc_tuple(Box<[Value]>)` and no Record allocator.
+- `telos-core/src/heap/accessors.rs` contains immutable Tuple accessors and deliberately no `tuple_mut`.
+- `telos-core/src/heap/trace.rs` exhaustively traces `Object` variants and currently walks `tuple.elements()`.
+- `telos-core/src/universe/core_classes.rs` creates native `Tuple` under `Iterable`; no `Unit` or `Record` class exists.
+- `telos-core/src/primitive/tuple.rs` provides the legacy `Tuple.fromList(_)`, `size_`, and `at_` floor bindings.
+- `telos-core/core/core.telos` defines the current positional-only Tuple behavior over those raw primitives.
 
 Run `./scripts/verify.sh` before edits and preserve a green gate after every representation slice.
 
@@ -66,11 +66,11 @@ This is the preferred representation for this repository because `Value` is alre
 Update every exhaustive `Value` match. At minimum audit:
 
 ```text
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/frame.rs / call-context handling as compilation requires
-phalcom-core/src/primitive/**
-phalcom-core/src/vm/**
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/frame.rs / call-context handling as compilation requires
+telos-core/src/primitive/**
+telos-core/src/vm/**
 ```
 
 Required behavior:
@@ -91,9 +91,9 @@ Add `unit_class` to `CoreClasses` and create `Unit` as a core class under `Objec
 
 Mark `Unit` as `native_repr` so generic instance allocation cannot manufacture fake Unit instances. Normal core-class global installation should expose the class object as `Unit`; the value is produced by syntax/construction, not by allocating an instance.
 
-Add a minimal `class Unit` reopen in `phalcom-core/core/core.ph` only where surface behavior is already required. Recommended safe definitions are:
+Add a minimal `class Unit` reopen in `telos-core/core/core.telos` only where surface behavior is already required. Recommended safe definitions are:
 
-```phalcom
+```telos
 class Unit {
   toString => "()"
   hash => 0
@@ -176,7 +176,7 @@ The method may `debug_assert!` structural preconditions but must not be the sema
 
 ### 5.1 Native positive-arity Record
 
-Add `phalcom-core/src/heap/record.rs` with a fixed immutable representation preserving encounter order:
+Add `telos-core/src/heap/record.rs` with a fixed immutable representation preserving encounter order:
 
 ```rust
 pub struct RecordObject {
@@ -220,10 +220,10 @@ Whichever representation is selected, add a regression test for `size_of::<Objec
 Update:
 
 ```text
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/trace.rs
 ```
 
 Export `RecordObject`, add `alloc_record_nonempty`, `record`, and `as_record`. There must be no `record_mut`.
@@ -234,7 +234,7 @@ Update test-only object-kind helpers and any other exhaustive `Object` matches s
 
 ## 6. Shared product finalization boundary
 
-Add one internal runtime construction module, recommended as `phalcom-core/src/product.rs`, instead of letting the compiler/VM allocate Tuple and Record objects directly in several places.
+Add one internal runtime construction module, recommended as `telos-core/src/product.rs`, instead of letting the compiler/VM allocate Tuple and Record objects directly in several places.
 
 Recommended APIs:
 
@@ -299,7 +299,7 @@ Do not add a Record constructor primitive in A.2. Record is not source-executabl
 
 ## 8. Core classes
 
-In `phalcom-core/src/universe/core_classes.rs`:
+In `telos-core/src/universe/core_classes.rs`:
 
 - create `Unit` under `Object`;
 - keep `Tuple` under its existing `Iterable` superclass because Tuple value iteration is ratified and already integrated with the repository's iterator substrate;
@@ -368,20 +368,20 @@ Add a GC reachability probe in which a Record is rooted and its child object sur
 Primary files:
 
 ```text
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/src/heap/tuple.rs
-phalcom-core/src/heap/record.rs                  # new
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/product.rs                      # recommended new internal module
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/tuple.rs              # adapt legacy bridge only
-phalcom-core/core/core.ph                         # minimal Unit reopen + Tuple compatibility fixes
-phalcom-core/tests/**
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/src/heap/tuple.rs
+telos-core/src/heap/record.rs                  # new
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/product.rs                      # recommended new internal module
+telos-core/src/universe/core_classes.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/tuple.rs              # adapt legacy bridge only
+telos-core/core/core.telos                         # minimal Unit reopen + Tuple compatibility fixes
+telos-core/tests/**
 ```
 
 Compile errors may expose additional exhaustive `Value`/`Object` matches. Fix those mechanically and include them in the implementation report. Do not change parser semantics in this phase except for a bug proven to block A.2.

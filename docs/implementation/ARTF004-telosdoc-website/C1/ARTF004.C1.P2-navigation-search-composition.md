@@ -147,7 +147,7 @@ Not verified: `file://` loading, keyboard-only navigation, screen readers, a rea
 
 ## T4 — Composition: dependencies and cross-package links
 
-**Prerequisite reading.** [artifact-loading-and-composition.md](../../../implementation-spec/telosdoc/artifact-loading-and-composition.md) and `phalcom_core::modules::load_artifact_presentation`.
+**Prerequisite reading.** [artifact-loading-and-composition.md](../../../implementation-spec/telosdoc/artifact-loading-and-composition.md) and `telos_core::modules::load_artifact_presentation`.
 
 **Steps.**
 
@@ -166,8 +166,8 @@ Not verified: `file://` loading, keyboard-only navigation, screen readers, a rea
 
 **Steps.**
 
-1. Server-side, token-class spans only (`<span class="tok-kw">…`), using the language's own lexer from `phalcom-ast` so keyword sets cannot drift from the language. If the lexer cannot tokenise a snippet (examples may be fragments), fall back to un-highlighted escaped text; never fail the page.
-2. Highlight only fences whose info word is `telos`, `phalcom`, or `ph`, or examples whose `language` is empty (the CLI's default is `phalcom`; reconcile and document the canonical name in the contract).
+1. Server-side, token-class spans only (`<span class="tok-kw">…`), using the language's own lexer from `telos-ast` so keyword sets cannot drift from the language. If the lexer cannot tokenise a snippet (examples may be fragments), fall back to un-highlighted escaped text; never fail the page.
+2. Highlight only fences whose info word is `telos`, `telos`, or `ph`, or examples whose `language` is empty (the CLI's default is `telos`; reconcile and document the canonical name in the contract).
 3. Class set and CSS for light/dark live in `assets/site.css`; no inline styles.
 4. Tests: token classes for keywords, strings, numbers, comments; escaping inside spans (`<`/`&` in strings); lexer failure falls back; output with spans stripped equals the escaped source (lossless).
 

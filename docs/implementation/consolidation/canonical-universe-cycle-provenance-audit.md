@@ -4,11 +4,11 @@ Status: BLOCKED / SOURCE-INSPECTED / NOT RUNTIME-VERIFIED. Branch `feat/consolid
 
 ## Verified source contracts
 
-1. `phalcom-semantic/src/phase_evidence.rs` emits `RuntimeDependencyRequirement` with either `read_target: Some(LinkedReadSpec)` or `read_target: None`. For example `push_declaration_read_requirement` emits a binding read; `push_callable_owner_requirement` emits an owner-only requirement. Neither carries a proof of native-floor availability.
-2. `phalcom-core/src/modules/compile.rs::runtime_metadata_type_requirements` traverses metadata type roots and emits owner-only requirements with `read_target: None`. This is a *graph-only* projection by design.
-3. `phalcom-modules/src/linker.rs::finalize_executable_with_requirements` adds a runtime dependency edge for **every** requirement, regardless of whether a read target exists, then performs strict SCC/DAG validation. The absence of a read target is not currently a reason to remove an initialization edge.
-4. `phalcom-core/src/modules/canonical_universe.rs` supplies both semantic-generated requirements and metadata owner requirements into that same finalizer.
-5. `phalcom-core/src/vm/bootstrap.rs` installs the native floor before it executes canonical Universe source initializers. Source-only classes are reserved ahead of source execution, but reserved slots do **not** prove that the corresponding value has been initialized.
+1. `telos-semantic/src/phase_evidence.rs` emits `RuntimeDependencyRequirement` with either `read_target: Some(LinkedReadSpec)` or `read_target: None`. For example `push_declaration_read_requirement` emits a binding read; `push_callable_owner_requirement` emits an owner-only requirement. Neither carries a proof of native-floor availability.
+2. `telos-core/src/modules/compile.rs::runtime_metadata_type_requirements` traverses metadata type roots and emits owner-only requirements with `read_target: None`. This is a *graph-only* projection by design.
+3. `telos-modules/src/linker.rs::finalize_executable_with_requirements` adds a runtime dependency edge for **every** requirement, regardless of whether a read target exists, then performs strict SCC/DAG validation. The absence of a read target is not currently a reason to remove an initialization edge.
+4. `telos-core/src/modules/canonical_universe.rs` supplies both semantic-generated requirements and metadata owner requirements into that same finalizer.
+5. `telos-core/src/vm/bootstrap.rs` installs the native floor before it executes canonical Universe source initializers. Source-only classes are reserved ahead of source execution, but reserved slots do **not** prove that the corresponding value has been initialized.
 
 ## Important distinction
 
@@ -26,7 +26,7 @@ Avoid these invalid shortcuts:
 
 1. Introduce diagnostic-only per-edge provenance for the *specific rejected SCC*, retaining `importer`, `dependency`, `range`, `reason`, and `read_target` (if present). Distinguish authored import, generated callable/pattern read, and metadata owner projection **at the producer**, not by guessing from `read_target`.
 2. Run the exact reproducer in the consolidation worktree:
-   `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture`.
+   `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture`.
    Capture a minimal actual cycle with the originating source spans and requirements.
 3. For each edge in that cycle, prove whether the target is (a) an initialized native-floor value, (b) a source-initializer-owned value, or (c) interface/metadata identity requiring no initialized runtime value. A preallocated uninitialized slot is not (a).
 4. Only after a proof exists, encode the classification in a typed, modules-owned contract. Keep read allocation orthogonal to initialization ordering. Do not use a blanket project-based exemption.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""opcode-cost.py — what does one Phalcom instruction cost?
+"""opcode-cost.py — what does one Telos instruction cost?
 
 Answers perf-log hole H3. Nothing else in the harness can: the dispatch loop is a
 single `match` in a single function, so `sample` attributes every opcode arm to
@@ -30,7 +30,7 @@ known count of a single opcode); this script makes that constructible by reporti
 exact per-opcode counts, but does not itself perform it.
 
 Wall-clock includes process start and bootstrap (~5 ms), which the instruction
-count also covers (bootstrap compiles and runs `core.ph`), so the two are measured
+count also covers (bootstrap compiles and runs `core.telos`), so the two are measured
 over the same interval.
 
 Usage:
@@ -40,10 +40,10 @@ Usage:
     PH_BIN=... PH_HIST_BIN=... benchmarks/vm/opcode-cost.py
 
 Build the two binaries first:
-    cargo build -r -p phalcom-core --bin phalcom
-    cp target/release/phalcom /tmp/ph-default
-    cargo build -r -p phalcom-core --bin phalcom --features opcode-histogram
-    cp target/release/phalcom /tmp/ph-hist
+    cargo build -r -p telos-core --bin telos
+    cp target/release/telos /tmp/ph-default
+    cargo build -r -p telos-core --bin telos --features opcode-histogram
+    cp target/release/telos /tmp/ph-hist
 """
 
 import os
@@ -54,24 +54,24 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PH_BIN = os.environ.get("PH_BIN", str(ROOT / "target/release/phalcom"))
+PH_BIN = os.environ.get("PH_BIN", str(ROOT / "target/release/telos"))
 PH_HIST_BIN = os.environ.get("PH_HIST_BIN", "/tmp/ph-hist")
 REPS = int(os.environ.get("REPS", "3"))
 
 # (label, path) — whole programs, so each carries bootstrap exactly once.
 DEFAULT_SET = [
-    ("bare_send", "benchmarks/vm/bare_send.ph"),
-    ("arith_send", "benchmarks/vm/arith_send.ph"),
-    ("rest_fallback_send", "benchmarks/vm/rest_fallback_send.ph"),
-    ("fiber_churn", "benchmarks/vm/fiber_churn.ph"),
-    ("bootstrap", "benchmarks/vm/bootstrap.ph"),
-    ("for", "benchmarks/wren-suite/for.ph"),
-    ("fib", "benchmarks/wren-suite/fib.ph"),
-    ("method_call", "benchmarks/wren-suite/method_call.ph"),
-    ("string_equals", "benchmarks/wren-suite/string_equals.ph"),
-    ("binary_trees", "benchmarks/wren-suite/binary_trees.ph"),
-    ("map_numeric", "benchmarks/wren-suite/map_numeric.ph"),
-    ("fibers", "benchmarks/wren-suite/fibers.ph"),
+    ("bare_send", "benchmarks/vm/bare_send.telos"),
+    ("arith_send", "benchmarks/vm/arith_send.telos"),
+    ("rest_fallback_send", "benchmarks/vm/rest_fallback_send.telos"),
+    ("fiber_churn", "benchmarks/vm/fiber_churn.telos"),
+    ("bootstrap", "benchmarks/vm/bootstrap.telos"),
+    ("for", "benchmarks/wren-suite/for.telos"),
+    ("fib", "benchmarks/wren-suite/fib.telos"),
+    ("method_call", "benchmarks/wren-suite/method_call.telos"),
+    ("string_equals", "benchmarks/wren-suite/string_equals.telos"),
+    ("binary_trees", "benchmarks/wren-suite/binary_trees.telos"),
+    ("map_numeric", "benchmarks/wren-suite/map_numeric.telos"),
+    ("fibers", "benchmarks/wren-suite/fibers.telos"),
 ]
 
 HIST_LINE = re.compile(r"^\s*(\w+)\s+(\d+)\s+([\d.]+)%$")
@@ -131,8 +131,8 @@ def main():
         mips = total / wall / 1e6
         top = ", ".join(f"{k} {v * 100 // total}%" for k, v in list(per.items())[:3])
         # A program that retires almost nothing spends its wall-clock somewhere
-        # other than the dispatch loop (bootstrap.ph: ~660 instructions, ~5ms of
-        # it compiling core.ph). Its ns/instr prices the *compiler*, not an
+        # other than the dispatch loop (bootstrap.telos: ~660 instructions, ~5ms of
+        # it compiling core.telos). Its ns/instr prices the *compiler*, not an
         # instruction, so it is reported and then excluded from the spread rather
         # than silently averaged in.
         compile_bound = total < 1_000_000

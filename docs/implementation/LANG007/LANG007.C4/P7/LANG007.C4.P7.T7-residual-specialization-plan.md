@@ -38,7 +38,7 @@ The implementer:
 
 ## 1. Goal
 
-Implement the session-local static residual specialization engine for `Parameter`, `Apply`, `Proof`, and `MemberProjection` residuals in `phalcom-semantic`, replacing flat-history environment capture with current-frame-anchored activation capture, strict substitution-aware supplied composition, and result-relevant application-key identity, ensuring exact parity with cold evaluation.
+Implement the session-local static residual specialization engine for `Parameter`, `Apply`, `Proof`, and `MemberProjection` residuals in `telos-semantic`, replacing flat-history environment capture with current-frame-anchored activation capture, strict substitution-aware supplied composition, and result-relevant application-key identity, ensuring exact parity with cold evaluation.
 
 ---
 
@@ -52,18 +52,18 @@ Completing T7 establishes the core operational capability of P7: taking an unred
 
 ## 3. Repository grounding
 
-- **Repository:** `aureat/phalcom-lang`
+- **Repository:** `aureat/telos-lang`
 - **Branch:** `main`
 - **Reviewed commit:** `5942666901b387519c5cd502bed2611cf97b53c4`
 - **WIP commit:** `792961f9e44d81bf79d7e4e98af6c8205a9a69c6`
 
 ### Verified repository facts
-1. `phalcom-semantic/src/static_eval/application.rs` defines `StaticSpecializationEnvironmentKey`, `StaticApplicationKey`, `StaticSpecializationArgument`, and `CanonicalStaticProofFact`. It contains a public constructor `new` that bypasses normalization.
-2. `phalcom-semantic/src/static_eval/machine.rs` contains `effective_specialization_environment` which incorrectly folds all `active_applications` using strict `merge`, causing recursive calls with different formal arguments (e.g. `Grow<T = Int>` -> `Grow<T = Next<Int>>`) to fail.
+1. `telos-semantic/src/static_eval/application.rs` defines `StaticSpecializationEnvironmentKey`, `StaticApplicationKey`, `StaticSpecializationArgument`, and `CanonicalStaticProofFact`. It contains a public constructor `new` that bypasses normalization.
+2. `telos-semantic/src/static_eval/machine.rs` contains `effective_specialization_environment` which incorrectly folds all `active_applications` using strict `merge`, causing recursive calls with different formal arguments (e.g. `Grow<T = Int>` -> `Grow<T = Next<Int>>`) to fail.
 3. `StaticEvaluator` maintains `active_branch_proofs: Vec<&'a BranchProofEnvironment>` and `saved_frames: Vec<SavedFrame<'a>>`. On `load_frame`, `active_branch_proofs` is reset to empty.
 4. `active_generic_evidence` and `resolve_type_term_bounded` in `machine.rs` consume canonical parameter bindings, `Equal`, and `Subtype` constraints, but ignore `local_bindings`, `local_equalities`, and `HasMember`.
 5. `StaticResidualStore::content_fingerprint` in `residual.rs` hashes raw `TypeId` and `StaticValueRef`, establishing store-lineage-local identity, not durable cross-store identity.
-6. `phalcom-semantic/src/db/fingerprint.rs` hashes `residual_ref.store_id().raw()` and `residual_ref.residual_id().raw()` for `StaticEvalOutcome::Symbolic`, which is an arena-identity placeholder governed by T12/P8.
+6. `telos-semantic/src/db/fingerprint.rs` hashes `residual_ref.store_id().raw()` and `residual_ref.residual_id().raw()` for `StaticEvalOutcome::Symbolic`, which is an arena-identity placeholder governed by T12/P8.
 
 > *Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.*
 
@@ -79,8 +79,8 @@ Completing T7 establishes the core operational capability of P7: taking an unred
 - `docs/implementation/LANG007/LANG007.C4/P7/LANG007.C4.P7-INC-002-member-projection-bridge.md`
 - `docs/implementation/LANG007/LANG007.C4/P7/LANG007.C4.P7-INC-003-residual-specialization-environment.md`
 - `docs/implementation/LANG007/LANG007.C4/P7/LANG007.C4.P7-luna-patch-grade-implementation-plan.md` (specifically §§6.3, 18.1, 21.3, T7)
-- Live source: `phalcom-semantic/src/static_eval/application.rs`, `machine.rs`, `residual.rs`
-- Live tests: `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`, `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- Live source: `telos-semantic/src/static_eval/application.rs`, `machine.rs`, `residual.rs`
+- Live tests: `telos-semantic/tests/semantic/foundations/static_residuals.rs`, `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ---
 
@@ -98,11 +98,11 @@ Completing T7 establishes the core operational capability of P7: taking an unred
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Environment Carrier | `StaticSpecializationEnvironmentKey` (`static_eval/application.rs`) | `phalcom-semantic` | Must be normalized by construction; holds argument bindings, type bindings, constraints. |
-| Application Key | `StaticApplicationKey` (`static_eval/application.rs`) | `phalcom-semantic` | Encodes definition, canonical explicit arguments, and result-relevant ambient environment. |
-| Residual Payloads | `StaticResidualData::Proof`, `StaticResidualData::MemberProjection` (`static_eval/residual.rs`) | `phalcom-semantic` | Carry normalized `StaticSpecializationEnvironmentKey` for self-sufficient escape. |
-| Evaluator Machine | `StaticEvaluator` (`static_eval/machine.rs`) | `phalcom-semantic` | Manages frame stack, local bindings, cycle detection, and memoization. |
-| Structural Projector | `StructuralReflectionProjector` (`member_projection/`) | `phalcom-semantic` | Authoritative evaluator for `MemberProjection`. |
+| Environment Carrier | `StaticSpecializationEnvironmentKey` (`static_eval/application.rs`) | `telos-semantic` | Must be normalized by construction; holds argument bindings, type bindings, constraints. |
+| Application Key | `StaticApplicationKey` (`static_eval/application.rs`) | `telos-semantic` | Encodes definition, canonical explicit arguments, and result-relevant ambient environment. |
+| Residual Payloads | `StaticResidualData::Proof`, `StaticResidualData::MemberProjection` (`static_eval/residual.rs`) | `telos-semantic` | Carry normalized `StaticSpecializationEnvironmentKey` for self-sufficient escape. |
+| Evaluator Machine | `StaticEvaluator` (`static_eval/machine.rs`) | `telos-semantic` | Manages frame stack, local bindings, cycle detection, and memoization. |
+| Structural Projector | `StructuralReflectionProjector` (`member_projection/`) | `telos-semantic` | Authoritative evaluator for `MemberProjection`. |
 
 ---
 
@@ -181,7 +181,7 @@ existing semantic authority
 
 ### Owns
 - Creation, normalization, and composition of specialization and application environments.
-- Residual specialization engine in `phalcom-semantic/src/static_eval/specialize.rs` for `Parameter`, `Apply`, `Proof`, and `MemberProjection`.
+- Residual specialization engine in `telos-semantic/src/static_eval/specialize.rs` for `Parameter`, `Apply`, `Proof`, and `MemberProjection`.
 - Alignment of evaluator proof consumption with application-key proof facts.
 - Store-lineage-local residual fingerprinting and documentation.
 
@@ -239,15 +239,15 @@ existing semantic authority
 ## 11. Expected impact map
 
 ### Expected source areas
-- `phalcom-semantic/src/static_eval/application.rs`: Environment normalization, private constructors, application-identity projection, error variants.
-- `phalcom-semantic/src/static_eval/machine.rs`: Explicit inherited environment state, current-frame anchored capture, branch proof projection, proof consumption alignment.
-- `phalcom-semantic/src/static_eval/residual.rs`: Residual payload documentation, fingerprint wording correction.
-- `phalcom-semantic/src/static_eval/specialize.rs` (new): Specialization engine for `Parameter`, `Apply`, `Proof`, and `MemberProjection`.
-- `phalcom-semantic/src/static_eval/mod.rs`: Module exports.
+- `telos-semantic/src/static_eval/application.rs`: Environment normalization, private constructors, application-identity projection, error variants.
+- `telos-semantic/src/static_eval/machine.rs`: Explicit inherited environment state, current-frame anchored capture, branch proof projection, proof consumption alignment.
+- `telos-semantic/src/static_eval/residual.rs`: Residual payload documentation, fingerprint wording correction.
+- `telos-semantic/src/static_eval/specialize.rs` (new): Specialization engine for `Parameter`, `Apply`, `Proof`, and `MemberProjection`.
+- `telos-semantic/src/static_eval/mod.rs`: Module exports.
 
 ### Expected tests
-- `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`: Normalization laws, fingerprint lineage tests, direct escape tests.
-- `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`: Activation shadowing, substitution-before-conflict, cold-exact parity, cancellation/budget.
+- `telos-semantic/tests/semantic/foundations/static_residuals.rs`: Normalization laws, fingerprint lineage tests, direct escape tests.
+- `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`: Activation shadowing, substitution-before-conflict, cold-exact parity, cancellation/budget.
 
 ### Expected documentation/state
 - `docs/implementation/LANG007/LANG007.C4/P7/LANG007.C4.P7-INC-003-residual-specialization-environment.md`
@@ -318,10 +318,10 @@ existing semantic authority
 
 ## 16. Verification execution budget
 
-- **BUILD MODE:** `RUSTFLAGS='' cargo check -p phalcom-semantic --tests`
+- **BUILD MODE:** `RUSTFLAGS='' cargo check -p telos-semantic --tests`
 - **STABILIZE MODE:**
-  - `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::static_residuals`
-  - `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::static_recursive_evaluation`
+  - `RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::static_residuals`
+  - `RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::static_recursive_evaluation`
 - **DO NOT RUN DURING BUILD:** Full workspace tests, full compiler/VM tests (`cargo test --workspace`).
 
 ---
@@ -341,8 +341,8 @@ existing semantic authority
 Make `StaticSpecializationEnvironmentKey` normalized by construction, eliminate the un-normalized `new` constructor bypass, make fields private or provide strict builders, and implement strict same-layer composition.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/application.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`
+- **Modify:** `telos-semantic/src/static_eval/application.rs`
+- **Tests:** `telos-semantic/tests/semantic/foundations/static_residuals.rs`
 
 ### Required shape
 - Remove or privatize `StaticSpecializationEnvironmentKey::new`.
@@ -362,8 +362,8 @@ Make `StaticSpecializationEnvironmentKey` normalized by construction, eliminate 
 Anchored environment capture on the current frame. Stop folding `active_applications`. Decouple application-key identity from activation-history argument bindings.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/application.rs`, `phalcom-semantic/src/static_eval/machine.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Modify:** `telos-semantic/src/static_eval/application.rs`, `telos-semantic/src/static_eval/machine.rs`
+- **Tests:** `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - Add `inherited_specialization_environment: StaticSpecializationEnvironmentKey` to `StaticEvaluator`.
@@ -386,8 +386,8 @@ Recursive definitions with changing arguments (`Grow<T = Int>` -> `Grow<T = Next
 Ensure branch parameter binding capture mirrors `resolve_type_term_bounded` (nearest active branch proof wins). Exclude unconsumed checker-local proof facts.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/application.rs`, `phalcom-semantic/src/static_eval/machine.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`
+- **Modify:** `telos-semantic/src/static_eval/application.rs`, `telos-semantic/src/static_eval/machine.rs`
+- **Tests:** `telos-semantic/tests/semantic/foundations/static_residuals.rs`
 
 ### Required shape
 - Update `from_branch_proofs` to iterate in reverse for parameter bindings (nearest-first wins).
@@ -405,8 +405,8 @@ Nested branch proofs with shadowed type parameters project the nearest binding i
 Ensure evaluator proof consumers consult the canonical inherited environment so that application identity and runtime proof evaluation agree.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/machine.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Modify:** `telos-semantic/src/static_eval/machine.rs`
+- **Tests:** `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - Teach `resolve_type_term_bounded` and `active_generic_evidence` to consult `inherited_specialization_environment` type bindings and proof facts.
@@ -423,8 +423,8 @@ Memoization test passes: same arguments with different inherited proof facts eva
 Implement composition of captured environment with supplied specialization, computing substitution closure before conflict checking.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/application.rs`, `phalcom-semantic/src/static_eval/specialize.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`
+- **Modify:** `telos-semantic/src/static_eval/application.rs`, `telos-semantic/src/static_eval/specialize.rs`
+- **Tests:** `telos-semantic/tests/semantic/foundations/static_residuals.rs`
 
 ### Required shape
 - Given captured context $E_{\text{cap}}$ and supplied context $E_{\text{sup}}$:
@@ -445,9 +445,9 @@ Transitive substitution cases (`T = Box<U>` with supplied `U = Int, T = Box<Int>
 Implement specialization for `StaticResidualData::Parameter` and `StaticResidualData::Apply`.
 
 ### Files
-- **Create:** `phalcom-semantic/src/static_eval/specialize.rs`
-- **Modify:** `phalcom-semantic/src/static_eval/mod.rs`, `phalcom-semantic/src/static_eval/machine.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Create:** `telos-semantic/src/static_eval/specialize.rs`
+- **Modify:** `telos-semantic/src/static_eval/mod.rs`, `telos-semantic/src/static_eval/machine.rs`
+- **Tests:** `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - `Parameter(P)`: Lookup exact binding in composed environment. Return `StaticEvalTerm::Kinded` or `Value`. If unmapped, retain normalized parameter residual.
@@ -464,8 +464,8 @@ Open applications specialized with concrete arguments reduce to exact values mat
 Implement specialization for `StaticResidualData::Proof`.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/specialize.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Modify:** `telos-semantic/src/static_eval/specialize.rs`
+- **Tests:** `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - Specialize goal propositions via composed environment.
@@ -483,8 +483,8 @@ Directly escaped `Proof` residual specializes cleanly after caller frame is popp
 Implement specialization for `StaticResidualData::MemberProjection`.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/specialize.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Modify:** `telos-semantic/src/static_eval/specialize.rs`
+- **Tests:** `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - Compose environment, substitute projection subject and arguments.
@@ -502,8 +502,8 @@ Directly escaped `Product::Shape<T>` residual specializes to exact shape value m
 Refine documentation and tests for residual fingerprints to accurately state store-lineage-local semantics. Record DB fingerprinting as a T12 boundary.
 
 ### Files
-- **Modify:** `phalcom-semantic/src/static_eval/residual.rs`
-- **Tests:** `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`
+- **Modify:** `telos-semantic/src/static_eval/residual.rs`
+- **Tests:** `telos-semantic/tests/semantic/foundations/static_residuals.rs`
 
 ### Required shape
 - Update `test_hash_independent_of_allocation_order` comments and assertion messages: prove allocation order independence for identical IDs within compatible lineages, not cross-lineage semantic equality.
@@ -520,7 +520,7 @@ Tests pass with accurate assertions reflecting store-lineage-local identity.
 Certify full T7 acceptance against the 14 mandatory test areas.
 
 ### Files
-- **Tests:** `phalcom-semantic/tests/semantic/foundations/static_residuals.rs`, `phalcom-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
+- **Tests:** `telos-semantic/tests/semantic/foundations/static_residuals.rs`, `telos-semantic/tests/semantic/integration/static_recursive_evaluation.rs`
 
 ### Required shape
 - Run discriminating test suite covering all CV items (CV-ENV-01 through CV-RES-01).
@@ -536,35 +536,35 @@ All focused tests pass. Gate G7 is promoted to `COMPLETE / IMPLEMENTED / FOCUSED
 ## G7.A — Environment Normalization Gate
 Run:
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::static_residuals::specialization_environment_normalization
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::static_residuals::specialization_environment_normalization
 ```
 Status: PASS (1 passed; 0 failed). Order independence, symmetry, duplicate coalescing, and idempotence confirmed.
 
 ## G7.B — Activation Shadowing & Recursion Gate
 Run:
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::static_recursive_evaluation::recursive_activation_shadowing
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::static_recursive_evaluation::recursive_activation_shadowing
 ```
 Status: PASS (1 passed; 0 failed). Deep recursion captures correct frame bindings without collision; unrelated bindings preserved; cycle and memo identity verified.
 
 ## G7.C — Substitution Before Conflict Gate
 Run:
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic foundations::static_residuals::substitution_before_conflict
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic foundations::static_residuals::substitution_before_conflict
 ```
 Status: PASS (1 passed; 0 failed). Transitive substitutions compose without false conflicts, and genuine contradictions fail closed.
 
 ## G7.D — Direct Escape & Parity Gate
 Run:
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::static_recursive_evaluation::direct_residual_escape_and_parity
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::static_recursive_evaluation::direct_residual_escape_and_parity
 ```
 Status: PASS (1 passed; 0 failed). Escaped Proof and MemberProjection residuals specialize to identical cold-evaluation values; no-new-facts identity and idempotence confirmed.
 
 ## G7.E — Cancellation & Budget Gate
 Run:
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::static_recursive_evaluation::specialization_cancellation_and_budget
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::static_recursive_evaluation::specialization_cancellation_and_budget
 ```
 Status: PASS (1 passed; 0 failed). Pre-cancelled tokens and exhausted step budgets halt specialization cleanly without corrupted caching.
 

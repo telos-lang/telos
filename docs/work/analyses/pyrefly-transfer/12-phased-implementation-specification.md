@@ -1,8 +1,8 @@
-# Phalcom phased implementation specification
+# Telos phased implementation specification
 
 ## 1. Scope and purpose
 
-This is the execution specification for the Pyrefly-to-Phalcom transfer. It converts the preceding dossiers into nine ordered phases, numbered 0 through 8. Each phase has concrete repository seams, data structures, APIs, invariants, ownership rules, failure behavior, tests, benchmark work, migration risks, completion gates, and explicit non-goals.
+This is the execution specification for the Pyrefly-to-Telos transfer. It converts the preceding dossiers into nine ordered phases, numbered 0 through 8. Each phase has concrete repository seams, data structures, APIs, invariants, ownership rules, failure behavior, tests, benchmark work, migration risks, completion gates, and explicit non-goals.
 
 This document specifies architecture and work order. It does not claim that any phase is implemented.
 
@@ -10,21 +10,21 @@ This document specifies architecture and work order. It does not claim that any 
 
 **OBSERVED / PYREFLY** observations use /tmp/pyrefly-analysis-20260822 at commit 43467e64e36550f232a18e89f24fda79b1020b6.
 
-**CURRENT / PHALCOM** observations use the current checkout. The existing worker, semantic engine, snapshots, module resolver, graph products, diagnostics, and performance counters are described in dossiers 02, 05, 06, 07, 08, 09, and 11.
+**CURRENT / TELOS** observations use the current checkout. The existing worker, semantic engine, snapshots, module resolver, graph products, diagnostics, and performance counters are described in dossiers 02, 05, 06, 07, 08, 09, and 11.
 
-Primary Phalcom seams:
+Primary Telos seams:
 
-- phalcom-lsp/src/analysis_service.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/snapshot.rs
-- phalcom-lsp/src/semantic/query.rs
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-lsp/src/perf.rs
-- phalcom-semantic/src
-- phalcom-modules/src
-- phalcom-lsp/tests
-- phalcom-semantic/tests
-- phalcom-modules/tests
+- telos-lsp/src/analysis_service.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/snapshot.rs
+- telos-lsp/src/semantic/query.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-lsp/src/perf.rs
+- telos-semantic/src
+- telos-modules/src
+- telos-lsp/tests
+- telos-semantic/tests
+- telos-modules/tests
 
 Source mirror: [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://github.com/facebook/pyrefly/tree/43467e64e36550f232a18e89f24fda79b1020b6).
 
@@ -64,7 +64,7 @@ The transfer target combines:
 10. immutable generation snapshots;
 11. separate diagnostics, traces, and metrics.
 
-The target remains Phalcom-specific at expression semantics, selector dispatch, classes/metaclasses, native descriptors, reflection, dynamic values, and runtime behavior.
+The target remains Telos-specific at expression semantics, selector dispatch, classes/metaclasses, native descriptors, reflection, dynamic values, and runtime behavior.
 
 ## 5. Concrete data structures
 
@@ -207,7 +207,7 @@ Every phase must define:
 
 Semantic SCCs may converge. Runtime dependency cycles remain runtime errors where current module policy requires acyclicity.
 
-## 12. Phalcom mapping
+## 12. Telos mapping
 
 The phase map is:
 
@@ -235,9 +235,9 @@ The implementation must not copy:
 - closed-world selector dispatch;
 - full arena-interning claims without evidence;
 - parallel mutable solver state;
-- Pyrefly benchmark thresholds as Phalcom acceptance thresholds.
+- Pyrefly benchmark thresholds as Telos acceptance thresholds.
 
-## 14. Proposed Phalcom data structures
+## 14. Proposed Telos data structures
 
 Phase-specific structures are listed below. Names are provisional; invariants are binding.
 
@@ -262,19 +262,19 @@ TraceSnapshot
 
 The implementation should add small modules rather than enlarge one engine file:
 
-- phalcom-semantic/src/identity.rs
-- phalcom-semantic/src/bindings.rs
-- phalcom-semantic/src/flow.rs
-- phalcom-semantic/src/types/store.rs
-- phalcom-semantic/src/types/equality.rs
-- phalcom-semantic/src/relations.rs
-- phalcom-semantic/src/query.rs
-- phalcom-semantic/src/scc.rs
-- phalcom-semantic/src/publication.rs
-- phalcom-semantic/src/diagnostics.rs
-- phalcom-semantic/src/traces.rs
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-lsp/src/semantic/snapshot.rs
+- telos-semantic/src/identity.rs
+- telos-semantic/src/bindings.rs
+- telos-semantic/src/flow.rs
+- telos-semantic/src/types/store.rs
+- telos-semantic/src/types/equality.rs
+- telos-semantic/src/relations.rs
+- telos-semantic/src/query.rs
+- telos-semantic/src/scc.rs
+- telos-semantic/src/publication.rs
+- telos-semantic/src/diagnostics.rs
+- telos-semantic/src/traces.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-lsp/src/semantic/snapshot.rs
 
 Existing modules remain compatibility adapters until each replacement product passes its phase gate.
 
@@ -313,8 +313,8 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 - docs/work/analyses/pyrefly-transfer/README.md
 - docs/work/analyses/pyrefly-transfer/10-testing-benchmarking-and-evidence-architecture.md
-- phalcom-lsp/tests/performance.rs
-- optional benchmark fixture directory under phalcom-lsp/tests/fixtures
+- telos-lsp/tests/performance.rs
+- optional benchmark fixture directory under telos-lsp/tests/fixtures
 
 **Data structures and APIs.**
 
@@ -374,12 +374,12 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/identity.rs
-- phalcom-semantic/src/index.rs
-- phalcom-semantic/src/lib.rs
-- phalcom-lsp/src/semantic/query.rs
-- phalcom-lsp/src/semantic/snapshot.rs
-- phalcom-modules/src/id.rs or the current ModuleId owner
+- telos-semantic/src/identity.rs
+- telos-semantic/src/index.rs
+- telos-semantic/src/lib.rs
+- telos-lsp/src/semantic/query.rs
+- telos-lsp/src/semantic/snapshot.rs
+- telos-modules/src/id.rs or the current ModuleId owner
 
 **Data structures and APIs.**
 
@@ -438,17 +438,17 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 ### Phase 2 — Indexed bindings and flow versions
 
-**Objective.** Replace broad name/body scans with binding-keyed scope and flow products while preserving Phalcom control-flow semantics.
+**Objective.** Replace broad name/body scans with binding-keyed scope and flow products while preserving Telos control-flow semantics.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/bindings.rs
-- phalcom-semantic/src/scopes.rs
-- phalcom-semantic/src/flow.rs
-- phalcom-semantic/src/checker/context.rs
-- phalcom-semantic/src/checker/typed_expr.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/invalidation.rs
+- telos-semantic/src/bindings.rs
+- telos-semantic/src/scopes.rs
+- telos-semantic/src/flow.rs
+- telos-semantic/src/checker/context.rs
+- telos-semantic/src/checker/typed_expr.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/invalidation.rs
 
 **Data structures and APIs.**
 
@@ -516,12 +516,12 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/types/store.rs
-- phalcom-semantic/src/types/equality.rs
-- phalcom-semantic/src/types/canonicalize.rs
-- phalcom-semantic/src/types/mod.rs
+- telos-semantic/src/types/store.rs
+- telos-semantic/src/types/equality.rs
+- telos-semantic/src/types/canonicalize.rs
+- telos-semantic/src/types/mod.rs
 - existing type representation and TypeKnowledge modules
-- phalcom-semantic/src/checker/typed_expr.rs
+- telos-semantic/src/checker/typed_expr.rs
 
 **Data structures and APIs.**
 
@@ -590,11 +590,11 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/relations.rs
-- phalcom-semantic/src/constraints.rs
-- phalcom-semantic/src/solver.rs
-- phalcom-semantic/src/checker/context.rs
-- type relation tests under phalcom-semantic/tests
+- telos-semantic/src/relations.rs
+- telos-semantic/src/constraints.rs
+- telos-semantic/src/solver.rs
+- telos-semantic/src/checker/context.rs
+- type relation tests under telos-semantic/tests
 
 **Data structures and APIs.**
 
@@ -667,13 +667,13 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/query.rs
-- phalcom-semantic/src/query_cell.rs
-- phalcom-semantic/src/scc.rs
-- phalcom-semantic/src/publication.rs
-- phalcom-semantic/src/solver.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/snapshot.rs
+- telos-semantic/src/query.rs
+- telos-semantic/src/query_cell.rs
+- telos-semantic/src/scc.rs
+- telos-semantic/src/publication.rs
+- telos-semantic/src/solver.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/snapshot.rs
 
 **Data structures and APIs.**
 
@@ -751,13 +751,13 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-modules/src/interface.rs
-- phalcom-modules/src/resolver.rs
-- phalcom-modules/src/graph.rs
-- phalcom-lsp/src/semantic/module_graph.rs
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-semantic/src/module.rs or an equivalent semantic adapter
+- telos-modules/src/interface.rs
+- telos-modules/src/resolver.rs
+- telos-modules/src/graph.rs
+- telos-lsp/src/semantic/module_graph.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-semantic/src/module.rs or an equivalent semantic adapter
 
 **Data structures and APIs.**
 
@@ -832,15 +832,15 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-lsp/src/analysis_service.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/snapshot.rs
-- phalcom-lsp/src/semantic/query.rs
-- phalcom-lsp/src/diagnostics.rs
-- phalcom-lsp/src/backend.rs
-- phalcom-lsp/src/perf.rs
-- phalcom-semantic/src/diagnostic.rs
-- phalcom-semantic/src/checker/result.rs
+- telos-lsp/src/analysis_service.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/snapshot.rs
+- telos-lsp/src/semantic/query.rs
+- telos-lsp/src/diagnostics.rs
+- telos-lsp/src/backend.rs
+- telos-lsp/src/perf.rs
+- telos-semantic/src/diagnostic.rs
+- telos-semantic/src/checker/result.rs
 - new semantic diagnostic/trace product modules as needed
 
 **Data structures and APIs.**
@@ -920,11 +920,11 @@ Resolve each risk at the earliest phase that owns its invariant.
 
 **Files to create or modify.**
 
-- phalcom-semantic/src/retention.rs
-- phalcom-semantic/src/publication.rs
-- phalcom-lsp/src/analysis_service.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/perf.rs
+- telos-semantic/src/retention.rs
+- telos-semantic/src/publication.rs
+- telos-lsp/src/analysis_service.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/perf.rs
 - benchmark fixtures and optional dedicated benchmark crate
 - unsafe modules only if a separately reviewed optimization is accepted
 

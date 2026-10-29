@@ -286,13 +286,13 @@ checker.
 
 ------------------------------------------------------------------------
 
-# 9. Architecture extracted for Phalcom
+# 9. Architecture extracted for Telos
 
 The main lesson is not "copy Python typing."
 
 The transferable architecture is:
 
-                   Phalcom Semantic Database
+                   Telos Semantic Database
 
     Source
      |
@@ -408,6 +408,6 @@ The important architecture is:
 
     Separate type inference layer
 
-For Phalcom, this suggests that the semantic engine should be designed
+For Telos, this suggests that the semantic engine should be designed
 before the complete type checker. The type system becomes a consumer of
 a stable semantic universe.

@@ -15,7 +15,7 @@ prepared: 2026-09-22
 
 ## 1. Executive Summary
 
-`LANG007.C1.P3` is the checkpoint-closing plan for `LANG007.C1`. It establishes the authoritative as-built architecture baseline for Phalcom's compiler-assisted type-level structural operations, validates cross-layer vertical integration, adds dedicated identity, metadata, incremental cold-parity, and structural composition test suites, audits the runtime-negative and deferred-surface boundaries, re-baselines the future LANG007 roadmap, and successfully closes the `LANG007.C1` checkpoint as `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`.
+`LANG007.C1.P3` is the checkpoint-closing plan for `LANG007.C1`. It establishes the authoritative as-built architecture baseline for Telos's compiler-assisted type-level structural operations, validates cross-layer vertical integration, adds dedicated identity, metadata, incremental cold-parity, and structural composition test suites, audits the runtime-negative and deferred-surface boundaries, re-baselines the future LANG007 roadmap, and successfully closes the `LANG007.C1` checkpoint as `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`.
 
 ## 2. Invariant-to-Evidence Acceptance Matrix (CV-01 .. CV-28)
 
@@ -41,7 +41,7 @@ prepared: 2026-09-22
 | `CV-18` | Source alias identity | INV-23 | `test_alias_identity_subscript_and_at_converge` | `PASS` |
 | `CV-19` | Source domain distinction | INV-08, INV-23 | `test_domain_identity_map_members_remain_distinct` | `PASS` |
 | `CV-20` | Intrinsic boundary | INV-24, INV-25 | `parser::parses_intrinsic_declarations`, `parser::intrinsic_attribute_is_not_builtin`, `native_conformance` | `PASS` |
-| `CV-21` | No VM execution | INV-26, INV-27 | Static architecture review of `phalcom-core` compiler / lowering / native | `PASS` |
+| `CV-21` | No VM execution | INV-26, INV-27 | Static architecture review of `telos-core` compiler / lowering / native | `PASS` |
 | `CV-22` | Union boundary | INV-17 | `foundations::type_annotations::lowers_union_and_rejects_unsaturated_or_invalid_applications` | `PASS` |
 | `CV-23` | Deferred surface audit | INV-28, INV-29 | Negative AST/semantic search | `PASS` |
 | `CV-24` | Duplicate authority audit | INV-02, INV-05, INV-30 | Singularity audit across type store, member registry, projection normalizer | `PASS` |
@@ -52,7 +52,7 @@ prepared: 2026-09-22
 
 ## 3. Test Modules Added / Updated
 
-1. **`phalcom-semantic/tests/semantic/integration/type_member_closure.rs`** (NEW):
+1. **`telos-semantic/tests/semantic/integration/type_member_closure.rs`** (NEW):
    - `test_alias_identity_subscript_and_at_converge`: Verifies `T[I]` and `T::At<I>` produce the identical `TypeMemberSelector::Subscript` selector, resolve to `IntrinsicTypeOperation::TupleAt`, and normalize to the exact same canonical type for positive and negative indices.
    - `test_domain_identity_map_members_remain_distinct`: Verifies that same-spelled `Map` on `Tuple`, `Record`, `TypePack`, `LabeledTypePack`, and `RecordRow` resolve to 5 distinct `IntrinsicTypeOperation` variants.
    - `test_associated_type_compatibility_preserves_trait_projections`: Proves that trait associated projections retain distinct `TypeData::AssociatedProjection` representation and serialize to `TypeNode::AssociatedProjection`.
@@ -63,7 +63,7 @@ prepared: 2026-09-22
    - `test_stable_metadata_export_for_packs_and_projections`: Proves `TypePack` and `LabeledTypePack` export to valid metadata bundles and yield deterministic fingerprints across separate store instances.
    - `test_moderate_density_tuple_indexing_and_mapping`: Proves 64-element Tuple direct O(1) indexing and O(n) Map traversal.
 
-2. **`phalcom-semantic/tests/semantic/incremental/type_members.rs`** (NEW):
+2. **`telos-semantic/tests/semantic/incremental/type_members.rs`** (NEW):
    - `test_incremental_tuple_at_edit_matches_cold_session`: Proves that modifying an `At` index from `0` to `1` in an incremental workspace session produces identical formatted return types and diagnostic states as a cold rebuild.
    - `test_incremental_tuple_map_edit_matches_cold_session`: Proves that modifying a structural `Map` constructor from `List` to `Option` produces identical final states between incremental and cold sessions.
 
@@ -71,16 +71,16 @@ prepared: 2026-09-22
 
 | Suite | Command | Result |
 |---|---|---|
-| AST intrinsic parsing | `cargo test -p phalcom-ast --test integration intrinsic` | `3 passed` |
-| Semantic type members | `cargo test -p phalcom-semantic --test semantic foundations::type_members` | `6 passed` |
-| Semantic type annotations | `cargo test -p phalcom-semantic --test semantic foundations::type_annotations` | `40 passed` |
-| Record row inference | `cargo test -p phalcom-semantic --test semantic foundations::record_row_inference` | `3 passed` |
-| Generic application | `cargo test -p phalcom-semantic --test semantic foundations::generic_application` | `9 passed` |
-| Metadata integration | `cargo test -p phalcom-semantic --test semantic integration::metadata` | `14 passed` |
-| Native conformance | `cargo test -p phalcom-semantic --test semantic integration::native_conformance` | `3 passed` |
-| Type member closure | `cargo test -p phalcom-semantic --test semantic integration::type_member_closure` | `9 passed` |
-| Incremental type members | `cargo test -p phalcom-semantic --test semantic incremental::type_members` | `2 passed` |
-| Crate checks | `cargo check -p phalcom-ast -p phalcom-type-meta -p phalcom-semantic -p phalcom-core` | `Clean` |
+| AST intrinsic parsing | `cargo test -p telos-ast --test integration intrinsic` | `3 passed` |
+| Semantic type members | `cargo test -p telos-semantic --test semantic foundations::type_members` | `6 passed` |
+| Semantic type annotations | `cargo test -p telos-semantic --test semantic foundations::type_annotations` | `40 passed` |
+| Record row inference | `cargo test -p telos-semantic --test semantic foundations::record_row_inference` | `3 passed` |
+| Generic application | `cargo test -p telos-semantic --test semantic foundations::generic_application` | `9 passed` |
+| Metadata integration | `cargo test -p telos-semantic --test semantic integration::metadata` | `14 passed` |
+| Native conformance | `cargo test -p telos-semantic --test semantic integration::native_conformance` | `3 passed` |
+| Type member closure | `cargo test -p telos-semantic --test semantic integration::type_member_closure` | `9 passed` |
+| Incremental type members | `cargo test -p telos-semantic --test semantic incremental::type_members` | `2 passed` |
+| Crate checks | `cargo check -p telos-ast -p telos-type-meta -p telos-semantic -p telos-core` | `Clean` |
 | Formatting & diff check | `cargo fmt --all -- --check && git diff --check` | `Clean` |
 
 ## 5. Checkpoint Closure Outcome

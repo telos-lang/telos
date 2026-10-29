@@ -21,7 +21,7 @@ Step 5.5 repaired the semantic database substrate: dependency-visible declaratio
 
 After inspecting the current repository, however, I think there is a missing architectural stage between those two plans:
 
-> **Phalcom now needs a semantic-completeness phase: make the formal analyzer closed over the language it claims to analyze.**
+> **Telos now needs a semantic-completeness phase: make the formal analyzer closed over the language it claims to analyze.**
 
 The incremental engine is becoming sophisticated faster than the semantic checker is becoming comprehensive. At the moment, it is possible to have a perfectly correct incremental dependency DAG that incrementally caches an `Unknown` produced because some AST construct was never analyzed.
 
@@ -53,7 +53,7 @@ _ => {}
 
 after explicitly handling only `Let`, `Return`, expression statements, `Throw`, `Class`, and `For`. That means parsed statement forms such as type aliases and control-flow statements can simply pass through the formal analyzer without an explicit semantic decision.
 
-That is dangerous for Phalcom in particular because of the checker philosophy you have now established:
+That is dangerous for Telos in particular because of the checker philosophy you have now established:
 
 > If the checker can prove something, its result is authoritative. If it cannot prove something, developer evidence may be accepted subject to consistency.
 
@@ -269,7 +269,7 @@ The statement checker likewise binds only `Pattern::Name` for ordinary bindings 
 
 So syntax such as conceptually:
 
-```phalcom
+```telos
 const (x, y) = (1, "hello")
 ```
 
@@ -319,13 +319,13 @@ More importantly for Step 5.5, aliases need dependency-visible semantic identity
 
 If:
 
-```phalcom
+```telos
 type Id = Int
 ```
 
 changes to:
 
-```phalcom
+```telos
 type Id = String
 ```
 
@@ -375,7 +375,7 @@ That is fine for:
 <T: Type>
 ```
 
-but not for Phalcom's planned:
+but not for Telos's planned:
 
 ```text
 <F: Type -> Type>
@@ -532,7 +532,7 @@ method-local lookup
 
 If a class method does:
 
-```phalcom
+```telos
 const DEFAULT_LIMIT = 50
 
 class Worker {
@@ -712,7 +712,7 @@ But modify the Composition 1 test so it does not merely test “something appear
 
 For the fixture:
 
-```phalcom
+```telos
 class CellNum {
   @constructor
   new(_ raw: Int) { ... }
@@ -902,7 +902,7 @@ The product must preserve exact identifier token ranges, not whole declaration r
 
 Required tests should include:
 
-```phalcom
+```telos
 const (x, y) = (1, "s")
 ```
 
@@ -918,11 +918,11 @@ y range = exact y token
 
 Then add nested and negative cases:
 
-```phalcom
+```telos
 const ((x, y), z) = ((1, "s"), true)
 ```
 
-and incompatible arity/shape tests according to Phalcom's pattern semantics.
+and incompatible arity/shape tests according to Telos's pattern semantics.
 
 ---
 
@@ -995,7 +995,7 @@ LinkedInterface / export identity
 
 as appropriate.
 
-This gives Phalcom proper formal handling of what its bytecode compiler already treats as a real module namespace.
+This gives Telos proper formal handling of what its bytecode compiler already treats as a real module namespace.
 
 ---
 
@@ -1034,7 +1034,7 @@ Every failing call needs a specific call-resolution result and diagnostic.
 
 At minimum:
 
-```phalcom
+```telos
 @class
 identity<T>(_ value: T) -> T {
   value
@@ -1050,7 +1050,7 @@ identity("x") : String
 
 Then test bidirectional inference:
 
-```phalcom
+```telos
 const x: Int = Generic.make()
 ```
 
@@ -1162,7 +1162,7 @@ A current example illustrates why this matters.
 
 Universe source says:
 
-```phalcom
+```telos
 @native /(_ other: Number) -> Number
 ```
 
@@ -1206,14 +1206,14 @@ SemanticWorkspaceSession
     owns ProjectUniverse lifetime
     owns overlay provider
     owns semantic revision
-    invokes phalcom-modules
+    invokes telos-modules
     owns SemanticDb
 ```
 
 while:
 
 ```text
-phalcom-modules
+telos-modules
     remains sole authority for module semantics
 ```
 
@@ -1337,7 +1337,7 @@ A declaration signature containing `Self` can display:
 
 At a specialized call site:
 
-```phalcom
+```telos
 Derived.new()
 ```
 
@@ -1640,7 +1640,7 @@ Not a complete internal proof trace, but enough observable evidence to catch bad
 
 For:
 
-```phalcom
+```telos
 const x = Derived.new()
 ```
 
@@ -1665,7 +1665,7 @@ dependencies:
 
 Likewise:
 
-```phalcom
+```telos
 const x: Int = CellNum.of(42)
 ```
 
@@ -1699,7 +1699,7 @@ I would specifically avoid these directions right now:
 
 3. **Do not jump straight from Step 6 to performance tuning.** A fast cache of incomplete semantics is not useful.
 
-4. **Do not make “test passes” mean “no diagnostic.”** This is actively unsafe under Phalcom's epistemic relation model.
+4. **Do not make “test passes” mean “no diagnostic.”** This is actively unsafe under Telos's epistemic relation model.
 
 5. **Do not add another semantic authority for aliases, globals, primitives, or module values.** Extend the query/product vocabulary.
 

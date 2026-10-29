@@ -1,9 +1,9 @@
-# Phalcom VM Products
+# Telos VM Products
 
 **Status:** Draft 0.1 — authoritative implementation-internals specification  
 **Specification domain:** `specs/vm/`  
-**Implementation:** Phalcom reference runtime (`phalcom-core`)  
-**Repository evidence baseline:** `aureat/phalcom-lang@1fc1e8449e6dd77fc533455bcb056fe9b00290b9`  
+**Implementation:** Telos reference runtime (`telos-core`)  
+**Repository evidence baseline:** `aureat/telos-lang@1fc1e8449e6dd77fc533455bcb056fe9b00290b9`  
 **Companion specifications:** `values-and-objects.md`, `bytecodes.md`, `execution-model.md`  
 **Language-level companions:** ADT/GADT, tuple/record, generic-type, pattern-matching, and data-declaration specifications
 
@@ -11,7 +11,7 @@
 
 ## 1. Scope
 
-This document specifies the **product model** of the Phalcom reference virtual machine.
+This document specifies the **product model** of the Telos reference virtual machine.
 
 In this specification, *product* is an implementation term for an immutable collection of logically indexed components whose values may be represented, stored, projected, traced, scalar-replaced, and reified through a common runtime substrate. The product machinery underlies multiple language categories without collapsing those categories into one semantic type.
 
@@ -125,7 +125,7 @@ Examples include:
 
 ## 3. Product and sum categories
 
-Phalcom uses one product substrate across several language-level categories, but those categories remain semantically distinct.
+Telos uses one product substrate across several language-level categories, but those categories remain semantically distinct.
 
 The canonical taxonomy is:
 
@@ -267,13 +267,13 @@ Tuple label order is semantic.
 
 For example:
 
-```phalcom
+```telos
 (x: 1, y: 2)
 ```
 
 and:
 
-```phalcom
+```telos
 (y: 2, x: 1)
 ```
 
@@ -781,7 +781,7 @@ Tuple component order is semantically significant.
 
 The empty Tuple:
 
-```phalcom
+```telos
 ()
 ```
 
@@ -864,7 +864,7 @@ For tuples, ordered label presentation is part of shape.
 
 Therefore:
 
-```phalcom
+```telos
 (x: 1, y: 2) === (y: 2, x: 1)
 ```
 
@@ -890,7 +890,7 @@ This duality is fundamental.
 
 The empty Record product:
 
-```phalcom
+```telos
 {}
 ```
 
@@ -930,7 +930,7 @@ The storage is arranged in logical coordinate order rather than necessarily in s
 
 For a source Record such as:
 
-```phalcom
+```telos
 { name: "A", age: 24 }
 ```
 
@@ -971,7 +971,7 @@ Presentation order does not affect Record exact sameness.
 
 Thus:
 
-```phalcom
+```telos
 { name: "A", age: 24 } === { age: 24, name: "A" }
 ```
 
@@ -1224,13 +1224,13 @@ This distinction is semantic and MUST be preserved.
 
 A singleton variant:
 
-```phalcom
+```telos
 None
 ```
 
 is not equivalent to an explicit zero-argument constructor:
 
-```phalcom
+```telos
 Empty()
 ```
 
@@ -1314,7 +1314,7 @@ A generalized algebraic data type extends ordinary enum semantics by attaching a
 
 For example:
 
-```phalcom
+```telos
 data Expr<T> {
     IntLit(_ value: Int) -> Expr<Int>
     BoolLit(_ value: Bool) -> Expr<Bool>
@@ -1376,7 +1376,7 @@ Payload slot layout is determined from payload component types, not from the fac
 
 For example:
 
-```phalcom
+```telos
 IntLit(_ value: Int) -> Expr<Int>
 ```
 
@@ -1746,7 +1746,7 @@ descriptor + ProductStorage + heap object
 
 For example:
 
-```phalcom
+```telos
 const p = Point.new(x: 1, y: 2)
 consume(p.x + p.y)
 ```
@@ -1905,7 +1905,7 @@ Scalar replacement, flattening, sharing, and rematerialization MUST preserve all
 ## 83. Core product subsystem
 
 ```text
-phalcom-core/src/product/
+telos-core/src/product/
     mod.rs
     layout.rs
     storage.rs
@@ -1932,9 +1932,9 @@ Responsibilities:
 ## 84. Nominal data subsystem
 
 ```text
-phalcom-core/src/data.rs
-phalcom-core/src/heap/data.rs
-phalcom-core/src/vm/data.rs
+telos-core/src/data.rs
+telos-core/src/heap/data.rs
+telos-core/src/vm/data.rs
 ```
 
 Responsibilities include:
@@ -1952,10 +1952,10 @@ Responsibilities include:
 ## 85. ADT subsystem
 
 ```text
-phalcom-core/src/adt.rs
-phalcom-core/src/heap/adt.rs
-phalcom-core/src/vm/adt.rs
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-core/src/adt.rs
+telos-core/src/heap/adt.rs
+telos-core/src/vm/adt.rs
+telos-semantic/src/checker/gadt_proof.rs
 ```
 
 Responsibilities include:
@@ -1973,7 +1973,7 @@ Responsibilities include:
 ## 86. Compiler product optimization
 
 ```text
-phalcom-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/lib/product_opt.rs
 ```
 
 The compiler product plan records representation-aware optimization decisions, virtual product shapes, and ephemeral projections.
@@ -2084,4 +2084,4 @@ virtual scalar-replaced products
 
 The resulting system has one physical product substrate without conflating language categories.
 
-That separation is the defining architectural property of Phalcom's product model.
+That separation is the defining architectural property of Telos's product model.

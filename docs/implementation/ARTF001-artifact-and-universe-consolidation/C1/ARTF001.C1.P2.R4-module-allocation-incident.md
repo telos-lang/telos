@@ -8,7 +8,7 @@
 
 - Program/checkpoint/plan: ARTF001 / ARTF001.C1 / ARTF001.C1.P2.R4
 - Task: R4.T3, exact allocation stage C
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`
 - Branch: `feat/artifact-universe-consolidation`
 - HEAD: `3a72820e9`
 
@@ -37,10 +37,10 @@ The artifact is saved at `/tmp/artf001-universe.telosc` (20,667,377 bytes). Quer
 ## 6. Minimal reproduction
 
 ```sh
-PHALCOM_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture --test-threads=1
+TELOS_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-universe.telosc RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation -- --nocapture --test-threads=1
 ```
 
-This was the original module-stage reproduction. It now passes the module and type-graph comparisons; the current failure is the semantic-import comparison at `phalcom-core/tests/artifact_allocation.rs:166`.
+This was the original module-stage reproduction. It now passes the module and type-graph comparisons; the current failure is the semantic-import comparison at `telos-core/tests/artifact_allocation.rs:166`.
 
 ## 7. Relevant code path
 
@@ -52,10 +52,10 @@ load_module_world_with_allocation_budget
   -> publish CanonicalExternalModuleWorld
 ```
 
-- `phalcom-modules/src/compiler_artifact.rs`: artifact materialization now uses budget-aware frozen maps and sets.
-- `phalcom-modules/src/graph.rs`: imported graph rows use frozen base storage with mutable overlays for edits.
-- `phalcom-modules/src/authority.rs`: existing `ModuleAuthorityMap` and `ModuleAuthoritySet` support mutable source storage and frozen budgeted storage.
-- `phalcom-modules/src/identity.rs`: budgeted module-identity cloning.
+- `telos-modules/src/compiler_artifact.rs`: artifact materialization now uses budget-aware frozen maps and sets.
+- `telos-modules/src/graph.rs`: imported graph rows use frozen base storage with mutable overlays for edits.
+- `telos-modules/src/authority.rs`: existing `ModuleAuthorityMap` and `ModuleAuthoritySet` support mutable source storage and frozen budgeted storage.
+- `telos-modules/src/identity.rs`: budgeted module-identity cloning.
 
 ## 8. Scoped implementation diff
 
@@ -91,7 +91,7 @@ Before correction, fingerprinting, validation, or helper conversions were possib
 ## 12. Attempts already made
 
 - Replaced `ModuleComponent::from_identifier` with `from_owned_identifier` in `ModuleId::clone_with_allocation_budget`. Prediction: remove the second string allocation while preserving identity. Result: observed module-stage bytes fell by 87,702; a substantial mismatch remains.
-- Restored budget-aware frozen construction for retained maps, sets, and graph rows; kept local edits in graph overlays; and moved `Arc<ProjectUniverse>` construction inside the child budget. Result: module stage exact at 1,138,500 bytes, type-graph import exact at 1,393,544 bytes, `cargo check -p phalcom-modules` passed, and graph tests passed 7/7.
+- Restored budget-aware frozen construction for retained maps, sets, and graph rows; kept local edits in graph overlays; and moved `Arc<ProjectUniverse>` construction inside the child budget. Result: module stage exact at 1,138,500 bytes, type-graph import exact at 1,393,544 bytes, `cargo check -p telos-modules` passed, and graph tests passed 7/7.
 
 ## 13. Why local authority is insufficient
 

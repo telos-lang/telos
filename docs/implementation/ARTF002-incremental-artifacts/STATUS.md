@@ -27,7 +27,7 @@ Recorded in this pass:
   racy-mtime protocol, incremental build engine skeleton with 14-step protocol and failpoint
   crash injection, and tests IC-01, IC-11, IC-16..IC-19.
 - Stream S3 landed: Universe development loop on the incremental engine with `telos universe ensure`
-  and `telos universe build`, `phalcom-core` artifact store engine integration, preflight runner hooks
+  and `telos universe build`, `telos-core` artifact store engine integration, preflight runner hooks
   in `test.sh` and `verify.sh`, and tests UIC-01, UIC-06, UIC-07, UIC-08.
 
 ## Checkpoint ledger

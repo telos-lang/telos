@@ -1,8 +1,8 @@
-# Phalcom Integrated Runtime Architecture Audit
+# Telos Integrated Runtime Architecture Audit
 
 ## 1. Objective
 
-Perform a deep, implementation-driven audit of Phalcom's runtime execution architecture.
+Perform a deep, implementation-driven audit of Telos's runtime execution architecture.
 
 This is an integrated audit of:
 
@@ -59,7 +59,7 @@ Treat this as one architecture.
 
 # 2. Primary Audit Goal
 
-Determine whether Phalcom's runtime foundation is:
+Determine whether Telos's runtime foundation is:
 
 - correct;
 - internally coherent;
@@ -104,7 +104,7 @@ Do not recommend rewrites merely because another architecture is fashionable or 
 
 Evaluate every recommendation against:
 
-- Phalcom's current language model;
+- Telos's current language model;
 - existing implementation constraints;
 - runtime performance;
 - implementation complexity;
@@ -122,51 +122,51 @@ Before forming major architectural conclusions, reconstruct representative execu
 
 At minimum investigate operations equivalent to:
 
-```phalcom
+```telos
 42
 ```
 
-```phalcom
+```telos
 object.foo
 ```
 
-```phalcom
+```telos
 object.foo()
 ```
 
-```phalcom
+```telos
 object.foo(x)
 ```
 
-```phalcom
+```telos
 object.foo(label: x)
 ```
 
-```phalcom
+```telos
 Class.foo(x)
 ```
 
-```phalcom
+```telos
 Foo.new(...)
 ```
 
-```phalcom
+```telos
 a + b
 ```
 
-```phalcom
+```telos
 if condition { ... }
 ```
 
-```phalcom
+```telos
 while condition { ... }
 ```
 
-```phalcom
+```telos
 closure.call(x)
 ```
 
-```phalcom
+```telos
 return value
 ```
 
@@ -719,12 +719,12 @@ Evaluate:
 - ownership;
 - lifetime;
 - panics;
-- conversion between native Rust values and Phalcom `Value`;
+- conversion between native Rust values and Telos `Value`;
 - stack discipline;
 - native method lookup;
 - native constructor behavior.
 
-Look for cases where native code can violate invariants impossible in ordinary Phalcom bytecode.
+Look for cases where native code can violate invariants impossible in ordinary Telos bytecode.
 
 ---
 
@@ -990,7 +990,7 @@ Where integer widths define limits, explicitly test boundary values.
 
 # 5.27 Future Runtime Reification Compatibility
 
-Phalcom may increasingly preserve selected type information into runtime.
+Telos may increasingly preserve selected type information into runtime.
 
 Audit current assumptions for compatibility with:
 
@@ -1645,7 +1645,7 @@ That includes compiler lowering only to the extent that lowering defines the byt
 
 The most valuable output is not the number of issues found.
 
-The goal is to establish a trustworthy model of Phalcom's actual runtime architecture and identify the relatively small number of underlying decisions that most strongly determine:
+The goal is to establish a trustworthy model of Telos's actual runtime architecture and identify the relatively small number of underlying decisions that most strongly determine:
 
 - correctness;
 - execution cost;

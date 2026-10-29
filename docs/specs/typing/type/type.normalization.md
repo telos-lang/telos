@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.normalization`
+# Telos Type Algebra Registry — `type.normalization`
 
 **Status:** Normative implementation-facing specification  
 **Registry family:** `type.normalization`  
@@ -22,7 +22,7 @@ Normalization is not the definition of semantic identity. Some semantically equi
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0950)
 @name(type.normalization.identity-preserving)
 NormalizationPreservesIdentity<T> {
@@ -166,7 +166,7 @@ NormalizationNeedNotDistribute<A, B, C> {
 }
 ```
 
-```phalcom
+```telos
 @id(T0970)
 @name(type.normalization.subtype-semantic-consistency)
 NormalizationSubtypeSemanticConsistency<A, B> {
@@ -330,7 +330,7 @@ Commutative operator normalization cannot depend on source operand order.
 
 The following implication is valid only for a fragment whose normalizer is declared complete:
 
-```phalcom
+```telos
 if canonicalizable(A)
     and canonicalizable(B)
     and normalize(A) structurallyEquals normalize(B)

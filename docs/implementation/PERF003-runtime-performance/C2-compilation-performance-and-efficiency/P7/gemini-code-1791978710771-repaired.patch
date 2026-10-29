@@ -1,19 +1,19 @@
-diff --git a/phalcom-core/src/modules/canonical_artifact.rs b/phalcom-core/src/modules/canonical_artifact.rs
+diff --git a/telos-core/src/modules/canonical_artifact.rs b/telos-core/src/modules/canonical_artifact.rs
 new file mode 100644
 --- /dev/null
-+++ b/phalcom-core/src/modules/canonical_artifact.rs
++++ b/telos-core/src/modules/canonical_artifact.rs
 @@ -0,0 +1,150 @@
 +//! Deterministic `universe.telosc` builder, atomic writer, and source-free loader (`PERF003.C2.P7.T10/T11/T12`).
 +
 +use crate::modules::compile::{
 +    CompiledProgram, EntrySelection, ProgramCompilationOptions, ProgramCompileError, ProgramCompiler,
 +};
-+use phalcom_compiler_artifact::metadata::{
++use telos_compiler_artifact::metadata::{
 +    validate_and_charge_metadata_preflight, MetadataPreflightLimits, MetadataSectionError,
 +    MetadataSectionV1,
 +};
-+use phalcom_semantic::canonical_image::{CanonicalImageError, CanonicalUniverseFormalImage};
-+use phalcom_type_meta::SemanticMetadataBundle;
++use telos_semantic::canonical_image::{CanonicalImageError, CanonicalUniverseFormalImage};
++use telos_type_meta::SemanticMetadataBundle;
 +use std::fs::{self, File};
 +use std::io::Write;
 +use std::path::Path;

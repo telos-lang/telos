@@ -28,7 +28,7 @@ broad certification: not established
 
 The C4.1 walkthrough records focused commands including:
 
-- `cargo check -p phalcom-semantic`;
+- `cargo check -p telos-semantic`;
 - semantic `impls::bodies`;
 - semantic `impls::signatures`;
 - record-row foundation tests;
@@ -78,12 +78,12 @@ the reproduction and scope.
 ### Focused semantic gate
 
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::gadt_refinement
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching::exhaustiveness
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::bodies
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::signatures
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::traits
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::gadt_refinement
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching::exhaustiveness
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::bodies
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::signatures
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::traits
 ```
 
 Confirm each selector runs at least one test.
@@ -112,8 +112,8 @@ record them as incomplete rather than implying release certification.
 
 - Compare local commands with `.github/workflows/ci.yml` and
   `rust-toolchain.toml`.
-- Consult `phalcom-semantic/tests/semantic/README.md` for test ownership.
-- Consult `phalcom-core/tests/README.md` for semantic versus compiler/runtime
+- Consult `telos-semantic/tests/semantic/README.md` for test ownership.
+- Consult `telos-core/tests/README.md` for semantic versus compiler/runtime
   responsibility.
 - Update `../LANG007.C4.P4.R1-walkthrough.md` and the checkpoint state only with
   completed evidence.

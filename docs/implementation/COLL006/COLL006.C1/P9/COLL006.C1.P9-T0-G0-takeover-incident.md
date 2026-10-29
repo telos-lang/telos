@@ -6,7 +6,7 @@
 - Checkpoint: `COLL006.C1`
 - Plan: `COLL006.C1.P9`
 - Task/Gate: T0 / G0
-- Repository: `aureat/phalcom-lang`
+- Repository: `aureat/telos-lang`
 - Branch: `feat/telos-collections`
 - Starting revision: `06017339c36d4f8b06016b1d89aa9d2996673de9`
 - Revision at incident creation: same as starting revision; subsequent P8 continuation is recorded in section 15.
@@ -35,15 +35,15 @@ The required `modules_parse_package` command on the corrected branch fails becau
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package
 ```
 
-Feature-branch result after the two P8 corrections: 0/4 Rust tests pass; 9/12 runtime fixtures pass; the three failing fixtures report `_items` already initialized in `packages/parse/src/source/list-source.ph:33`.
+Feature-branch result after the two P8 corrections: 0/4 Rust tests pass; 9/12 runtime fixtures pass; the three failing fixtures report `_items` already initialized in `packages/parse/src/source/list-source.telos:33`.
 
 Focused RangeMap check:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core core_range_map::range_map_construction_and_lookup -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core core_range_map::range_map_construction_and_lookup -- --nocapture
 ```
 
 Result: 1 passed.
@@ -52,16 +52,16 @@ Result: 1 passed.
 
 ```text
 modules_parse_package fixtures
-  -> Phalcom CLI / canonical Universe bootstrap
+  -> Telos CLI / canonical Universe bootstrap
   -> universe:collections.range_map
   -> RangeMap source declarations
 ```
 
-The masked P5 residual is in `packages/parse/tests/runtime/src/core/source-test.ph` and the associated invocation fallback in `phalcom-core/src/compiler/lib/associated.rs`. The current observed fixture failure occurs earlier in `packages/parse/src/source/list-source.ph`.
+The masked P5 residual is in `packages/parse/tests/runtime/src/core/source-test.telos` and the associated invocation fallback in `telos-core/src/compiler/lib/associated.rs`. The current observed fixture failure occurs earlier in `packages/parse/src/source/list-source.telos`.
 
 ## 8. Scoped implementation diff
 
-Only `phalcom-core/core/universe/src/collections/range_map.ph` changed in source: rename the private node class and its references; remove one duplicate class-side factory. No fields became mutable, no new native binding was added, and P9 API work has not begun.
+Only `telos-core/core/universe/src/collections/range_map.telos` changed in source: rename the private node class and its references; remove one duplicate class-side factory. No fields became mutable, no new native binding was added, and P9 API work has not begun.
 
 ## 9. Evidence
 
@@ -98,7 +98,7 @@ focused GC/callback/randomized/complexity evidence; P9 T8–T10 cover only part
 of that surface and rely on P8's canonical model and seeds. The missing P8
 evidence therefore remains a P8-owned prerequisite.
 
-The recommendation came from a read-only `phalcom-architect` consultation
+The recommendation came from a read-only `telos-architect` consultation
 against this incident packet and the live P8/P9 plans. P9 production work
 remains stopped at G0. The checkpoint records the ruling under
 `COLL006.C1.A12`; active work returns to P8 T7/G7.

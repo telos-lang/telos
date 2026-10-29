@@ -2,9 +2,9 @@
 
 use crate::inspect::container::package_strings;
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_compiler_artifact::module_world::ModuleKindV1;
-use phalcom_diagnostics::primitives::{FieldList, Table, TableCell, TableColumn, TreeNode, TreeView};
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_compiler_artifact::module_world::ModuleKindV1;
+use telos_diagnostics::primitives::{FieldList, Table, TableCell, TableColumn, TreeNode, TreeView};
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

@@ -6,7 +6,7 @@ Date: 2026-10-27
 
 For one full-Universe core test, a strict-valid `universe.telosc` artifact reduced test execution from 175.42 seconds to a median of 3.34 seconds. Median command wall time fell from 175.84 seconds to 3.84 seconds, a 45.8× improvement for this case. A fresh artifact build took 144.75 seconds; including one artifact test, setup plus test took 148.59 seconds, 27.25 seconds less than one source-mode run.
 
-The artifact helps core tests that create a full VM. It does not accelerate tests in `phalcom-semantic`, which run through the semantic crate without bootstrapping a core VM. Focused semantic filters were already quick once the current crate had compiled.
+The artifact helps core tests that create a full VM. It does not accelerate tests in `telos-semantic`, which run through the semantic crate without bootstrapping a core VM. Focused semantic filters were already quick once the current crate had compiled.
 
 ## Setup
 
@@ -15,7 +15,7 @@ The artifact helps core tests that create a full VM. It does not accelerate test
 - Toolchain: `rustc 1.99.0-nightly (1a98b1e13 2026-08-07)` and matching Cargo nightly.
 - Commands used the test profile and `RUSTFLAGS=''`, consistent with the repository's focused-test examples.
 - The checked-in artifact was about 30 MiB. Strict loading rejected it because its state manifest had a different compiler producer fingerprint. The failure occurred before the test program ran. I left that artifact and `packages/universe/.telos` unchanged.
-- For the valid comparison, I built a fresh artifact and state manifest under `/tmp/phalcom-universe-perf.9oZtIG`. Strict artifact validation passed there.
+- For the valid comparison, I built a fresh artifact and state manifest under `/tmp/telos-universe-perf.9oZtIG`. Strict artifact validation passed there.
 
 The cold build reported `Cold(Forced)`, 177 source modules added and 177 executable modules rebuilt. Total command wall time was 144.75 seconds. The build's reported phase times were parse 75.84 ms, link 124.08 s, semantic 123.82 s, lower 3.55 s, encode 9.75 s, and validate 3.08 s. Link and semantic phase times overlap and should not be summed as total wall time.
 
@@ -34,13 +34,13 @@ The cold build reported `Cold(Forced)`, 177 source modules added and 177 executa
 
 The core test was `adt_run_01_singleton_execution_and_variant_identity`. It creates a full VM and runs a small source program. The three artifact runs were separate Cargo invocations, so each loaded and validated the artifact in a new test process.
 
-The semantic commands were `cargo test -p phalcom-semantic --test semantic api_surface` and `cargo test -p phalcom-semantic --test semantic incremental::db`. The cross-layer codec command was `cargo test -p phalcom-compiler-artifact --test presentation_test`.
+The semantic commands were `cargo test -p telos-semantic --test semantic api_surface` and `cargo test -p telos-semantic --test semantic incremental::db`. The cross-layer codec command was `cargo test -p telos-compiler-artifact --test presentation_test`.
 
 ## What the measurements show
 
 1. A valid artifact removes most of the per-process source-Universe bootstrap cost for this core test: median test time was 3.34 seconds versus 175.42 seconds. The result is about 52.5× faster inside the test harness.
 2. Artifact preparation is expensive but pays back quickly for full-VM test loops. The measured 144.75-second cold build is less than the 172.08 seconds saved by one source-versus-artifact test run. Later matching core runs save about 172 seconds each in this example.
-3. Semantic-only work should use `phalcom-semantic` filters. The artifact does not participate in those tests. The first API-surface command paid 18.35 seconds to compile the changed crate; a warm 14-test incremental filter took 0.27 seconds end to end.
+3. Semantic-only work should use `telos-semantic` filters. The artifact does not participate in those tests. The first API-surface command paid 18.35 seconds to compile the changed crate; a warm 14-test incremental filter took 0.27 seconds end to end.
 4. The artifact does not remove Rust compilation. The first core command also spent 21.48 seconds compiling the current core target before the strict freshness failure.
 5. Freshness must be visible in the agent loop. The repository config allows a stale artifact to be rebuilt in place unless strict mode is enabled. A focused core test can therefore hide a large refresh cost and alter the tracked artifact. Use strict mode for feedback runs, then rebuild deliberately in an isolated path or at a planned artifact refresh point.
 
@@ -49,8 +49,8 @@ The semantic commands were `cargo test -p phalcom-semantic --test semantic api_s
 For a semantic-only change, select the narrow semantic module filter:
 
 ```
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::db
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic api_surface
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::db
 ```
 
 For core tests that do not need source-authored Universe behavior, use the lowest VM bootstrap tier that covers the assertion (`kernel_vm()` or `native_vm()`). Those tests avoid both source compilation and artifact loading.
@@ -58,12 +58,12 @@ For core tests that do not need source-authored Universe behavior, use the lowes
 For a compiler or runtime change that needs full-Universe behavior, first make an artifact from the current checkout in temporary storage:
 
 ```
-PERF_DIR=$(mktemp -d /tmp/phalcom-universe-perf.XXXXXX)
-PHALCOM_UNIVERSE_ARTIFACT='' RUSTFLAGS='' cargo run -p telos-cli -- universe build --state "$PERF_DIR/state" --output "$PERF_DIR/universe.telosc" --fresh --explain
-PHALCOM_UNIVERSE_ARTIFACT="$PERF_DIR/universe.telosc" \
-PHALCOM_UNIVERSE_STATE="$PERF_DIR/state" \
-PHALCOM_UNIVERSE_ARTIFACT_STRICT=1 RUSTFLAGS='' \
-cargo test -p phalcom-core --test core <focused-filter>
+PERF_DIR=$(mktemp -d /tmp/telos-universe-perf.XXXXXX)
+TELOS_UNIVERSE_ARTIFACT='' RUSTFLAGS='' cargo run -p telos-cli -- universe build --state "$PERF_DIR/state" --output "$PERF_DIR/universe.telosc" --fresh --explain
+TELOS_UNIVERSE_ARTIFACT="$PERF_DIR/universe.telosc" \
+TELOS_UNIVERSE_STATE="$PERF_DIR/state" \
+TELOS_UNIVERSE_ARTIFACT_STRICT=1 RUSTFLAGS='' \
+cargo test -p telos-core --test core <focused-filter>
 ```
 
 Keep the filter narrow while fixing the issue. Refresh the artifact once when the changes require it, not as part of every semantic-only test. The checked-in artifact's current producer mismatch means the default path is not strict-valid for this checkout.

@@ -1,18 +1,18 @@
-# 07 — Phalcom Typing Platform: Consolidated Implementation Plan and Decision Register
+# 07 — Telos Typing Platform: Consolidated Implementation Plan and Decision Register
 
 **Date:** 2026-08-23
 **Revision:** repository-rebased execution map after Specs 01, 01.5, 02, 02.5, 03, 03.5, 04, 04.5, revised 05, and revised 06
-**Status:** Ratified execution plan; implementation-state observations are rebased against `aureat/phalcom-lang@dd89c2f6f2021b0458e2a03e5bcb5ac5c0e7a3e2` (`main`, `docs(typing): reorganize advanced typing analysis`, 2026-08-23)
+**Status:** Ratified execution plan; implementation-state observations are rebased against `aureat/telos-lang@dd89c2f6f2021b0458e2a03e5bcb5ac5c0e7a3e2` (`main`, `docs(typing): reorganize advanced typing analysis`, 2026-08-23)
 **Authority:** implementation sequencing, dependency gates, migration/compatibility policy, deletion criteria, repository ownership, cross-crate integration, conformance, performance validation, rollout, risk register, decision register, and completion criteria
 **Does not own:** type-system semantics already ratified by Specs 01–06; runtime object-model semantics; selector identity; parser grammar beyond implementation sequencing; proof-backend semantics beyond the gates owned by Spec 05
-**Primary owners:** `phalcom-semantic`, `phalcom-modules`, `phalcom-ast`, `phalcom-native-meta`, `phalcom-native-decl`, `phalcom-native-macros`, `phalcom-native-surface`, `phalcom-type-meta`, `phalcom-core`, `phalcom-lsp`
+**Primary owners:** `telos-semantic`, `telos-modules`, `telos-ast`, `telos-native-meta`, `telos-native-decl`, `telos-native-macros`, `telos-native-surface`, `telos-type-meta`, `telos-core`, `telos-lsp`
 **Evidence policy:** repository source is authoritative for current implementation state. Attached Specs 01–06 are authoritative for ratified architecture. No build, test, benchmark, REPL, or CI success is claimed in this revision unless explicitly identified as executed evidence. At the inspected `main` commit, no fresh verification run was performed for this document.
 
 ---
 
 # 0. Revision contract
 
-This document replaces the previous **07 — Consolidated Implementation Plan and Decision Register** as the execution map for completing the Phalcom typing platform.
+This document replaces the previous **07 — Consolidated Implementation Plan and Decision Register** as the execution map for completing the Telos typing platform.
 
 It does **not** replace or reinterpret the semantics owned by earlier normative specifications. Its job is narrower:
 
@@ -30,11 +30,11 @@ This revision rebases the program around the live architecture rather than prese
 | Previous assumption | Current decision |
 |---|---|
 | Specs 02/03 metadata and reflection are future phases | Core durable metadata, artifact carriage, runtime typing registry, lazy reification, reflection classes/capabilities, and much of the public API exist. Remaining work is correctness, semantic parity, profile hardening, and advanced-section integration. |
-| Source type parsing is reference-only | Current `phalcom-ast` parses the broad Spec-04 type-form grammar, generic binders, kinds, `where`, records, type lambdas, aliases, and value-space type forms. Parser existence is not semantic-publication completion. |
+| Source type parsing is reference-only | Current `telos-ast` parses the broad Spec-04 type-form grammar, generic binders, kinds, `where`, records, type lambdas, aliases, and value-space type forms. Parser existence is not semantic-publication completion. |
 | Generic substrate lacks variance, `Self`, type lambdas, record-row kind, or result-rich relations | These are materially present in the canonical semantic substrate. Their source publication and executable-checker integration remain incomplete. |
 | Relation migration begins from a boolean-only kernel | `RelationOutcome`, budgets, cancellation, variance-aware applied relations, and generic supertype traversal exist. Compatibility booleans and incomplete consumers remain. |
-| `SemanticDb` does not exist | A real `phalcom-semantic/src/db/` scaffold exists, including query keys, states, dependency recording, reverse invalidation, scheduler, metrics, budgets, and `CallableBody` key. It is not yet the active workspace/body-analysis engine. |
-| Native semantic surface is handwritten | The generated `NATIVE_SURFACES` architecture and normalized `phalcom-native-decl` pipeline have landed. Legacy `NATIVE_MEMBERS`, dual runtime installation, and LSP compatibility paths still exist. |
+| `SemanticDb` does not exist | A real `telos-semantic/src/db/` scaffold exists, including query keys, states, dependency recording, reverse invalidation, scheduler, metrics, budgets, and `CallableBody` key. It is not yet the active workspace/body-analysis engine. |
+| Native semantic surface is handwritten | The generated `NATIVE_SURFACES` architecture and normalized `telos-native-decl` pipeline have landed. Legacy `NATIVE_MEMBERS`, dual runtime installation, and LSP compatibility paths still exist. |
 | Prenex kind polymorphism is a ratified ordinary-generic requirement | Superseded by revised Spec 05 and Spec 06. Explicit arrow kinds and type lambdas are the ordinary HKT foundation. Public kind polymorphism is optional, deferred, and gated. |
 | Finite exact-set generic constraints/default type arguments are part of the initial generic plan | Superseded. Initial canonical constraints are signature-owned `Subtype` and `Equivalent`; finite exact-set constraints and generic defaults remain deferred. |
 | Effects/exits/termination/proofs may be staged as one advanced state | Superseded. Revised Spec 05 requires independent semantic products. |
@@ -96,7 +96,7 @@ forbidden action:
 The repository baseline for this revision is:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 commit:     dd89c2f6f2021b0458e2a03e5bcb5ac5c0e7a3e2
 message:    docs(typing): reorganize advanced typing analysis
@@ -156,7 +156,7 @@ Every workstream in this plan is blocked if it violates any of the following.
 5. **Temporary solver state is not canonical semantic state.** In particular, `InferVarId != TypeId` in the final architecture.
 6. **Runtime reflection observes semantic facts; it does not define them.**
 7. **Source/native/generated/intrinsic methods share one ordinary callable-typing algorithm.** Implementation provenance does not define a second checker.
-8. **Formal flow semantics live in `phalcom-semantic`.** LSP `ValueShape` remains advisory.
+8. **Formal flow semantics live in `telos-semantic`.** LSP `ValueShape` remains advisory.
 9. **Runtime contracts are runtime guards, not static proofs.**
 10. **Proof trust is explicit.** Backend success alone does not imply trusted `Proven`.
 11. **Return type, effects, exits, termination, contracts, and proof status remain orthogonal products.**
@@ -183,7 +183,7 @@ DEFERRED               intentionally outside the critical path
 
 | Subsystem | Status | Repository evidence | Required conclusion |
 |---|---|---|---|
-| Store-local `TypeId`/`KindId`, `TypeStoreId`, `ProperTypeId` | **PARTIAL** | `phalcom-semantic/src/types/{id.rs,store.rs}` | Identity boundary exists; some proper-child construction is still protected only by `debug_assert!`, so release-safety hardening remains. |
+| Store-local `TypeId`/`KindId`, `TypeStoreId`, `ProperTypeId` | **PARTIAL** | `telos-semantic/src/types/{id.rs,store.rs}` | Identity boundary exists; some proper-child construction is still protected only by `debug_assert!`, so release-safety hardening remains. |
 | Kinds (`Type`, `RecordRow`, arrow) | **IMPLEMENTED substrate** | `types/kind.rs`, `TypeStore::new` | Canonical kind domain exists. Runtime projection is not yet metadata-driven. |
 | Generic parameters owner/index, variance, constraints | **IMPLEMENTED substrate** | `types/parameter.rs` | Canonical data model is substantially aligned with 01.5. Source declaration publication is incomplete. |
 | Type lambdas | **PARTIAL** | `types/type_lambda.rs`, parser AST, metadata exporter | Canonical scoped lambda machinery exists; source lowering does not yet bind lambda parameters capture-safely. |
@@ -193,33 +193,33 @@ DEFERRED               intentionally outside the critical path
 | `TypeData::Infer` | **COMPATIBILITY debt** | `types/store.rs`, checker/constraint | Still canonicalized in production paths; must be deleted after inference migration. |
 | `LocalConstraintSolver` | **COMPATIBILITY debt** | `types/constraint.rs` | Store-coupled boolean solver remains in active checker paths. |
 | Bounded relation result algebra | **PARTIAL** | `types/relation.rs` | Rich outcomes/budgets/cancellation exist; boolean wrappers and incomplete consumers remain. |
-| Canonical callable signature table | **PARTIAL** | `phalcom-semantic/src/signature.rs` | Native surfaces use it; source callables are still chiefly represented by legacy concrete signatures. |
+| Canonical callable signature table | **PARTIAL** | `telos-semantic/src/signature.rs` | Native surfaces use it; source callables are still chiefly represented by legacy concrete signatures. |
 | Legacy concrete callable surfaces | **COMPATIBILITY debt** | `dispatch.rs`, `surface.rs`, `checker/declaration.rs` | Duplicated signature/return maps and cloned signatures remain. |
 | Expression checker | **PARTIAL legacy** | `checker/{context,expression,call,statement}.rs` | Synthesis-heavy, monolithic, no formal bidirectional API, no canonical method-generic inference, no causal analysis graph. |
 | Formal flow state | **NOT IMPLEMENTED** | compiler checker lacks persistent FlowState | Branch result unions exist, but not path-state semantics. |
-| LSP advisory flow/inference | **IMPLEMENTED advisory** | `phalcom-lsp/src/semantic/{flow,infer,facts}.rs` | Useful algorithms; cannot remain formal authority. |
+| LSP advisory flow/inference | **IMPLEMENTED advisory** | `telos-lsp/src/semantic/{flow,infer,facts}.rs` | Useful algorithms; cannot remain formal authority. |
 | Stable AST expression identity | **NOT IMPLEMENTED** | no `ExpressionId`/`LocalExpressionId` in current AST/semantic body products | 04.5 should introduce body-local deterministic expression IDs. |
 | `for` element typing | **INCORRECT/COMPATIBILITY** | `checker/statement.rs` | Formal checker assigns `Dynamic(ExplicitEscape)`; must derive from `iterate(_)` / `iteratorValue(_)`. |
-| Spec-04 parser/AST | **IMPLEMENTED broadly** | `phalcom-ast/src/{ast.rs,parser.rs}` | Syntax is ahead of semantic publication. |
+| Spec-04 parser/AST | **IMPLEMENTED broadly** | `telos-ast/src/{ast.rs,parser.rs}` | Syntax is ahead of semantic publication. |
 | Explicit annotation outcome algebra | **PARTIAL** | `types/annotation.rs` | Invalid/kind/application failures still collapse to coarse `Unknown` states; `KindSyntax::Invalid` can recover as `Type`. |
 | Source generic declaration publication | **NOT COMPLETE** | `workspace.rs` source predeclaration | Source classes are predeclared monomorphically with `generic_signature: None`, `supertype_template: None`. |
 | Open record-row semantics | **PARTIAL substrate / BLOCKED** | `KindData::RecordRow`, type-meta `OpenRecord`; `TypeData::Record` closed only | Row kind/schema exist; canonical row term/solver/tail semantics from Spec 05 do not. |
 | Transparent aliases semantic publication | **PARTIAL** | AST/compiler no-op exists | Runtime correctly emits no code, but semantic declaration/expansion/cycle ownership is incomplete. |
 | Type-form values | **PARTIAL** | AST `Expr::TypeForm` | Checker currently falls through generic unchecked-expression path; formal semantic/runtime materialization integration incomplete. |
-| `SemanticDb` substrate | **PARTIAL** | `phalcom-semantic/src/db/` | Query keys/states/dependencies/reverse invalidation/scheduler exist; one-shot workspace analyzer does not run through it. |
+| `SemanticDb` substrate | **PARTIAL** | `telos-semantic/src/db/` | Query keys/states/dependencies/reverse invalidation/scheduler exist; one-shot workspace analyzer does not run through it. |
 | Callable-body query | **SCAFFOLD** | `QueryKey::CallableBody(CallableId)` | No authoritative `CallableAnalysis` product yet. |
 | Immutable semantic snapshot | **PARTIAL** | `snapshot.rs` | Snapshot exists; publication/module-state integration is not yet the final DB-owned model. |
 | Module/source-owned diagnostics | **PARTIAL** | `diagnostic.rs` | Source span can carry module, but common checker helper defaults ownership to core and many diagnostics lack causes/notes/fixes. |
 | Partial workspace failure publication | **NOT COMPLETE** | LSP `run_static_workspace_analysis` | Project/interface/import/link failures are often skipped; runtime-cycle failure drops publication rather than emitting structured failure. |
-| Durable indexed metadata | **IMPLEMENTED core** | `phalcom-type-meta`, `semantic/metadata/export.rs` | Versioned graph, fingerprints, kinds, lambdas, signatures, `Self`, open-record schema exist; advanced sections and remaining semantic parity still gated. |
-| Runtime typing registry/reification | **IMPLEMENTED core** | `phalcom-core/src/typing/*` | Architecture matches Specs 02/03; relation and kind-projection correctness gaps remain. |
-| Runtime `Behavior#kind` projection | **INCORRECT** | `phalcom-core/src/primitive/typing.rs::behavior_kind` | Hard-coded arity recognizes List/Set/Map only; Option/Some and other generic declarations misproject. |
+| Durable indexed metadata | **IMPLEMENTED core** | `telos-type-meta`, `semantic/metadata/export.rs` | Versioned graph, fingerprints, kinds, lambdas, signatures, `Self`, open-record schema exist; advanced sections and remaining semantic parity still gated. |
+| Runtime typing registry/reification | **IMPLEMENTED core** | `telos-core/src/typing/*` | Architecture matches Specs 02/03; relation and kind-projection correctness gaps remain. |
+| Runtime `Behavior#kind` projection | **INCORRECT** | `telos-core/src/primitive/typing.rs::behavior_kind` | Hard-coded arity recognizes List/Set/Map only; Option/Some and other generic declarations misproject. |
 | Public runtime relation selectors | **INCORRECT placeholder** | `typing_context_subtype/assignable/consistent/conforms` | Currently collapse to equivalence; must project canonical relation semantics or report honest unavailability. |
 | Public `applyKind` | **ABSENT by design** | primitive registration | Preserve absence; `FunctionKind` is observational. |
-| Native canonical surface | **IMPLEMENTED formal core / PARTIAL migration** | `phalcom-native-decl`, `phalcom-native-surface/generated.rs`, `NATIVE_SURFACES` | Formal generated surface is real. Compatibility `NATIVE_MEMBERS` and dual runtime installation remain. |
-| Native textual type syntax | **COMPATIBILITY front end** | `phalcom-type-syntax/src/lib.rs::TypeExpr` still includes `Unknown` and a smaller symbolic grammar | Keep separate native parser, but canonical lowering must translate opacity explicitly and converge below parsing; it must not make `TypeExpr::Unknown` a canonical semantic type. |
-| Native normalized declaration IR | **IMPLEMENTED** | `phalcom-native-decl/src/normalized.rs::NormalizedPrimitiveDecl` | Correct VM-free authoring normalization seam shared by macro/generator; extend rather than fork when native syntax gains later canonical forms. |
-| Native runtime descriptor installer | **PARTIAL migration** | `phalcom-core/src/native/*`, `VM::new_with_native_install_mode` | Descriptor path exists; default `Dual` and legacy floor remain until census equality. |
+| Native canonical surface | **IMPLEMENTED formal core / PARTIAL migration** | `telos-native-decl`, `telos-native-surface/generated.rs`, `NATIVE_SURFACES` | Formal generated surface is real. Compatibility `NATIVE_MEMBERS` and dual runtime installation remain. |
+| Native textual type syntax | **COMPATIBILITY front end** | `telos-type-syntax/src/lib.rs::TypeExpr` still includes `Unknown` and a smaller symbolic grammar | Keep separate native parser, but canonical lowering must translate opacity explicitly and converge below parsing; it must not make `TypeExpr::Unknown` a canonical semantic type. |
+| Native normalized declaration IR | **IMPLEMENTED** | `telos-native-decl/src/normalized.rs::NormalizedPrimitiveDecl` | Correct VM-free authoring normalization seam shared by macro/generator; extend rather than fork when native syntax gains later canonical forms. |
+| Native runtime descriptor installer | **PARTIAL migration** | `telos-core/src/native/*`, `VM::new_with_native_install_mode` | Descriptor path exists; default `Dual` and legacy floor remain until census equality. |
 | Source/native shared call checking | **NOT COMPLETE** | native canonical signatures vs source legacy surfaces | Must converge on `CallableId` + canonical signature/view. |
 | Compiler-owned effects | **NOT IMPLEMENTED** | native `EffectSpec` exists only as declaration input | Spec 05 workstream C remains. |
 | Compiler-owned exits | **NOT IMPLEMENTED** | native `RaisesSpec`/`ReturnFlowSpec` inputs | Spec 05 workstream D remains. |
@@ -227,7 +227,7 @@ DEFERRED               intentionally outside the critical path
 | Canonical static contract IR | **NOT IMPLEMENTED** | runtime guard weaving exists in core | Spec 05 workstream F remains. |
 | Verification conditions | **NOT IMPLEMENTED** | no VC IR/generator | Spec 05 workstream G remains. |
 | Proof backend/trust/artifacts | **NOT IMPLEMENTED** | metadata extension seams only | Spec 05 workstream H remains. |
-| Shared VM-free diagnostics renderer | **NOT IMPLEMENTED** | no `phalcom-diagnostics` crate on current main | 04.5 D2 remains. |
+| Shared VM-free diagnostics renderer | **NOT IMPLEMENTED** | no `telos-diagnostics` crate on current main | 04.5 D2 remains. |
 
 ---
 
@@ -339,11 +339,11 @@ This workstream should land before large checker migration because it removes fa
 **Primary files.**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/checker/typed_expr.rs
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/checker/typed_expr.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 **Implementation.**
@@ -365,8 +365,8 @@ phalcom-semantic/src/metadata/export.rs
 **Verification commands.**
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-semantic --release
+cargo test -p telos-semantic
+cargo test -p telos-semantic --release
 ```
 
 ## R0.2 Complete relation API migration
@@ -378,9 +378,9 @@ cargo test -p phalcom-semantic --release
 **Primary files.**
 
 ```text
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/{expression.rs,statement.rs,call.rs,context.rs}
-phalcom-semantic/src/types/constraint.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/{expression.rs,statement.rs,call.rs,context.rs}
+telos-semantic/src/types/constraint.rs
 ```
 
 **Implementation.**
@@ -412,10 +412,10 @@ InternalFailure
 **Primary files.**
 
 ```text
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/checker/*
-phalcom-semantic/src/workspace.rs
-phalcom-lsp/src/analysis_service.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/checker/*
+telos-semantic/src/workspace.rs
+telos-lsp/src/analysis_service.rs
 ```
 
 **Implementation.**
@@ -430,7 +430,7 @@ phalcom-lsp/src/analysis_service.rs
 
 **Goal.** `Behavior#kind` must project canonical declaration metadata rather than re-author generic arity by class name.
 
-**Current defect.** In `phalcom-core/src/primitive/typing.rs`, `behavior_kind` and `behavior_remaining_count` special-case:
+**Current defect.** In `telos-core/src/primitive/typing.rs`, `behavior_kind` and `behavior_remaining_count` special-case:
 
 ```text
 List -> 1
@@ -444,11 +444,11 @@ This makes `Option.kind` and `Some.kind` reflect `Type` despite semantic metadat
 **Primary files.**
 
 ```text
-phalcom-core/src/primitive/typing.rs
-phalcom-core/src/typing/{registry.rs,inspect.rs,reify.rs}
-phalcom-native-meta/src/universe.rs
-phalcom-type-meta/src/{kind.rs,declaration.rs,generic.rs}
-phalcom-core/tests/spec03_reflection.rs
+telos-core/src/primitive/typing.rs
+telos-core/src/typing/{registry.rs,inspect.rs,reify.rs}
+telos-native-meta/src/universe.rs
+telos-type-meta/src/{kind.rs,declaration.rs,generic.rs}
+telos-core/tests/spec03_reflection.rs
 ```
 
 **Implementation.**
@@ -483,20 +483,20 @@ Also test every other generic declaration in `UNIVERSE_TYPE_FORMS` / canonical d
 **Primary files.**
 
 ```text
-phalcom-core/src/primitive/typing.rs
-phalcom-core/src/typing/inspect.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/reflection/*           # if/when canonical query facade is materialized
+telos-core/src/primitive/typing.rs
+telos-core/src/typing/inspect.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/reflection/*           # if/when canonical query facade is materialized
 ```
 
 **Implementation rule.** Runtime projection must consume the canonical semantic relation semantics. Acceptable implementation choices are:
 
-- a VM-independent relation evaluator over validated metadata that is behaviorally proven against `phalcom-semantic`; or
+- a VM-independent relation evaluator over validated metadata that is behaviorally proven against `telos-semantic`; or
 - a shared lower-level relation crate/facade consumed by both compiler and runtime metadata reflection.
 
 Unacceptable:
 
-- copying another relation calculus into `phalcom-core`;
+- copying another relation calculus into `telos-core`;
 - returning `RelationRejected` when the operation is merely unavailable;
 - continuing to label equivalence as subtype/assignability/consistency.
 
@@ -512,27 +512,27 @@ The parser is no longer the primary blocker. The blocker is getting parsed decla
 
 | Gate | Current `main` status | Evidence | Remaining completion gate |
 |---|---|---|---|
-| **S1 core type-form parser** | **Implemented broadly** | `phalcom-ast/src/parser.rs::{parse_type_annotation,parse_type_form,parse_type_lambda,...}`; AST variants exist | Run/maintain registered parser corpus; remove any grammar compatibility behavior only through explicit migration decision. |
-| **S2 explicit lowering outcomes** | **Partial** | `phalcom-semantic/src/types/annotation.rs::TypeFormResolution` is still Known/Dynamic/Unknown | Introduce distinct missing/unresolved/invalid/blocked/cancel/budget/internal outcomes; invalid syntax/kind/application must not become `UnannotatedDeclaration`; invalid kind syntax must not become `Type`. |
+| **S1 core type-form parser** | **Implemented broadly** | `telos-ast/src/parser.rs::{parse_type_annotation,parse_type_form,parse_type_lambda,...}`; AST variants exist | Run/maintain registered parser corpus; remove any grammar compatibility behavior only through explicit migration decision. |
+| **S2 explicit lowering outcomes** | **Partial** | `telos-semantic/src/types/annotation.rs::TypeFormResolution` is still Known/Dynamic/Unknown | Introduce distinct missing/unresolved/invalid/blocked/cancel/budget/internal outcomes; invalid syntax/kind/application must not become `UnannotatedDeclaration`; invalid kind syntax must not become `Type`. |
 | **S3 generic binders/kinds** | **Syntax + substrate implemented; publication incomplete** | Class/method AST binders; `resolve_generic_signature`; canonical parameter model | `workspace.rs` must publish source declaration/method generic signatures and constructor kinds before body checking. |
 | **S4 `where` constraints** | **Syntax + lowering helper present; publication incomplete** | AST `WhereClauseSyntax`, `GenericConstraint::{Subtype,Equivalent}`, `resolve_generic_signature` | Class/method/alias signatures must retain constraints in canonical tables; body/call checker consumes them, not reparses. |
 | **S5 type lambdas** | **Partial** | parser + `type_lambda.rs` scoped arena + metadata schema | Source lowering must resolve lambda binders into bound scoped nodes, prove alpha/capture safety, and stop encoding the resolved body as an unbound `Free` term. |
 | **S6 generic superclass / `Self`** | **Partial** | AST superclass is type form; canonical `Self`; relation template support | Source declaration publication sets `supertype_template`; `Self` resolves with owner/side; generic inherited lookup specializes correctly. |
 | **S7 aliases / rows** | **Partial / row-blocked** | `Statement::TypeAlias`; row syntax; `KindData::RecordRow`; metadata OpenRecord | Alias declaration/expansion/cycle semantics must publish. Row tail cannot be enabled semantically until Spec-05 row domain/solver lands; current annotation lowering must stop silently dropping the tail. |
 | **S8 type-form values** | **Partial** | AST `Expr::TypeForm` | Formal checker must synthesize value/denotation semantics; compiler artifact/runtime root bridge must materialize only when needed; checker wildcard must not return generic unchecked state. |
-| **S9 native/source convergence** | **Advanced partial** | generated `NATIVE_SURFACES`, canonical native signature import, `phalcom-native-decl` | Source callables must enter the same `CallableSignatureTable`; legacy `NATIVE_MEMBERS`/dual installer/LSP native compatibility paths retire after parity. |
+| **S9 native/source convergence** | **Advanced partial** | generated `NATIVE_SURFACES`, canonical native signature import, `telos-native-decl` | Source callables must enter the same `CallableSignatureTable`; legacy `NATIVE_MEMBERS`/dual installer/LSP native compatibility paths retire after parity. |
 
 ## 6.2 S04-A — publish source generic declaration signatures
 
 **Primary files.**
 
 ```text
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-modules/src/interface.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/parameter.rs
+telos-modules/src/interface.rs
 ```
 
 **Current defect.** Source class predeclaration creates a nominal form with `KindId::TYPE`, `generic_signature: None`, and `supertype_template: None` regardless of parsed class binders.
@@ -577,11 +577,11 @@ No body query may be required to discover the declaration's generic interface.
 **Primary files.**
 
 ```text
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/workspace.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/workspace.rs
 ```
 
 **Required data.**
@@ -664,7 +664,7 @@ semantic denotation of canonical form
 
 **Tests.**
 
-```phalcom
+```telos
 const t = List<Int>
 const f = <T> =>> Result<T, Error>
 ```
@@ -714,13 +714,13 @@ ordinary call checker
 ## 7.2 Primary files
 
 ```text
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
 ```
 
 ## 7.3 Migration stages
@@ -777,7 +777,7 @@ The DB infrastructure is present; the missing work is making it the execution ow
 
 ## 8.1 Current state
 
-`phalcom-semantic/src/db/` already provides:
+`telos-semantic/src/db/` already provides:
 
 ```text
 QueryKey
@@ -914,7 +914,7 @@ This section consumes 04.5; it does not redesign it.
 **Create.**
 
 ```text
-phalcom-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/analysis.rs
 ```
 
 **Target concepts.**
@@ -953,7 +953,7 @@ BindingState {
 
 Required semantics:
 
-```phalcom
+```telos
 let x = 1
 x = "hello"
 ```
@@ -968,7 +968,7 @@ No implicit permanent `Int` annotation exists.
 
 At a branch join:
 
-```phalcom
+```telos
 let x = 1
 if condition { x = "hello" }
 ```
@@ -979,7 +979,7 @@ x.current = Int | String
 
 For an explicit annotation:
 
-```phalcom
+```telos
 let x: Number = 1
 x = 2.0
 ```
@@ -994,7 +994,7 @@ current fact: Int -> Float
 **Create.**
 
 ```text
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
 ```
 
 **Target state.**
@@ -1038,7 +1038,7 @@ must show no legitimate production semantic use before deleting the old variants
 **Create.**
 
 ```text
-phalcom-semantic/src/checker/expected.rs
+telos-semantic/src/checker/expected.rs
 ```
 
 Target entry points:
@@ -1113,7 +1113,7 @@ Only `Refuted` produces an ordinary type contradiction. Other terminal states pr
 
 ## 10.1 F1 — flow graph
 
-Create compiler-owned flow graph/CFG products in `phalcom-semantic` from callable bodies. Preserve actual Phalcom control semantics, including:
+Create compiler-owned flow graph/CFG products in `telos-semantic` from callable bodies. Preserve actual Telos control semantics, including:
 
 - normal branch edges;
 - short-circuit sends/control forms as represented after parser lowering;
@@ -1186,7 +1186,7 @@ No hidden `Iterable<T>` primitive and no `.each` special rule.
 
 If the formal surface cannot establish the element type, return `Unknown`/blocked reason. Use `Dynamic` only if the receiver or protocol crosses an explicit dynamic boundary.
 
-**Conformance test.** Compare formal element inference with the compiler/runtime lowering protocol in `phalcom-core/src/compiler/lib/expr.rs` and `for` lowering code.
+**Conformance test.** Compare formal element inference with the compiler/runtime lowering protocol in `telos-core/src/compiler/lib/expr.rs` and `for` lowering code.
 
 ---
 
@@ -1263,7 +1263,7 @@ Rendering is a projection. The normal view uses the smallest useful slice; `--ex
 Create, after behavior-preserving tests:
 
 ```text
-phalcom-diagnostics/
+telos-diagnostics/
   src/style.rs
   src/snippet.rs
   src/labels.rs
@@ -1276,7 +1276,7 @@ Move/adapt the mature core traceback visual primitives rather than introducing `
 
 1. golden/structural tests around current runtime traceback/caret behavior;
 2. extract VM-independent text/style/snippet substrate;
-3. adapt `phalcom-core` runtime traceback through it;
+3. adapt `telos-core` runtime traceback through it;
 4. add semantic report rendering;
 5. route CLI static diagnostics through the shared substrate;
 6. delete core-local duplicated style/caret implementation only after parity.
@@ -1377,7 +1377,7 @@ This is a migration architecture, not the final formal ownership model.
 
 ## 13.4 Deletion criterion
 
-No language-validity decision or formal type/narrowing rule exists only in `phalcom-lsp/src/semantic/flow.rs`, `infer.rs`, or `facts.rs`.
+No language-validity decision or formal type/narrowing rule exists only in `telos-lsp/src/semantic/flow.rs`, `infer.rs`, or `facts.rs`.
 
 `run_static_workspace_analysis` no longer independently rebuilds the formal project/link/analyze pipeline. It becomes an adapter to compiler DB inputs or is deleted.
 
@@ -1392,28 +1392,28 @@ The following target pieces are real:
 ```text
 #[primitive(...)] authoring metadata
       ↓
-phalcom-native-decl normalized declarations
+telos-native-decl normalized declarations
       ↓
-phalcom-native-surface-gen
+telos-native-surface-gen
       ↓
 checked-in/generated NATIVE_SURFACES
       ↓
-phalcom-semantic native signature import
+telos-semantic native signature import
 ```
 
 The runtime descriptor registry `PRIMITIVES` also exists.
 
 The migration is not complete because:
 
-- `phalcom-native-surface::NATIVE_MEMBERS` remains a compatibility inventory;
-- `phalcom-lsp/src/semantic/core_source.rs` still references it;
+- `telos-native-surface::NATIVE_MEMBERS` remains a compatibility inventory;
+- `telos-lsp/src/semantic/core_source.rs` still references it;
 - `VM::new()` defaults to `NativeInstallMode::Dual`;
 - `Universe::install_primitives` remains the compatibility floor when descriptor census is incomplete;
 - `spec03_5_census` reports set differences but does not yet require exact equality.
 
 ## 14.2 N1 — convert census to a deletion gate
 
-Strengthen `phalcom-core/tests/spec03_5_census.rs` in stages:
+Strengthen `telos-core/tests/spec03_5_census.rs` in stages:
 
 1. generated surface keys are unique/canonical;
 2. descriptor keys are unique/canonical;
@@ -1499,12 +1499,12 @@ Spec 05 is implemented only after the ordinary body/query substrate it consumes 
 **Create/extend.**
 
 ```text
-phalcom-semantic/src/rows/*        # exact module split may follow Spec 05
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-type-meta/*
+telos-semantic/src/rows/*        # exact module split may follow Spec 05
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/metadata/export.rs
+telos-type-meta/*
 ```
 
 Target concepts:
@@ -1629,7 +1629,7 @@ Nothing in this table is deleted because the new architecture “looks cleaner.�
 | repeated source annotation lowering in body checker | consume published signatures | until S04 publication complete | no body query re-resolves declaration signature syntax |
 | eager `TypeSubstitution` hot-path specialization | `TypeEnvironment`/views | materialization helper may remain | no hot lookup/hover/call repeatedly rebuilds trees |
 | coarse `TypeFormResolution::{Known,Dynamic,Unknown}` | explicit lowering outcome algebra | adapter during parser migration | invalid written forms never become unannotated unknown |
-| native `phalcom-type-syntax::TypeExpr::Unknown` as if it were a semantic type | explicit native opacity/missing/invalid status at lowering boundary | parser compatibility may decode it | canonical/native surface output never interns or exports it as a proper type form |
+| native `telos-type-syntax::TypeExpr::Unknown` as if it were a semantic type | explicit native opacity/missing/invalid status at lowering boundary | parser compatibility may decode it | canonical/native surface output never interns or exports it as a proper type form |
 | `KindSyntax::Invalid -> Type` recovery | explicit invalid result | none after migration | negative tests prove no successful publication |
 | row tail ignored in annotation lowering | blocked or real row term | immediate repair | no open-row syntax silently becomes closed record |
 | one-shot `analyze_workspace` as independent engine | DB-backed cold driver/wrapper | until compiler/CLI migrated | all formal entrypoints call same query functions |
@@ -1641,7 +1641,7 @@ Nothing in this table is deleted because the new architecture “looks cleaner.�
 | `NativeInstallMode::Dual` default | descriptor-only default | after census gate | dual path unnecessary; remove when no migration consumer |
 | hard-coded `Behavior#kind` arity | metadata-driven projection | immediate bug-fix window | generic declaration reflection matrix passes |
 | runtime subtype/assignability/consistency/conformance = equivalence | canonical relation projection | temporary honest-unavailable allowed | differential semantic relation corpus passes |
-| recursive `CompiledTypeRef` transitional export, if still consumed | indexed metadata graph only at durable boundary | until all consumers use `phalcom-type-meta` | no artifact/reflection consumer requires recursive adapter |
+| recursive `CompiledTypeRef` transitional export, if still consumed | indexed metadata graph only at durable boundary | until all consumers use `telos-type-meta` | no artifact/reflection consumer requires recursive adapter |
 | core-local diagnostic style/caret implementation | shared VM-free substrate | until runtime rendering parity | runtime traceback goldens + semantic report tests pass |
 | runtime contract closure identity as only contract representation | canonical `ContractId` + separate runtime closure projection | until Spec05 contract IR lands | runtime behavior unchanged; static proof identity stable |
 
@@ -1649,7 +1649,7 @@ Nothing in this table is deleted because the new architecture “looks cleaner.�
 
 # 18. Repository ownership map
 
-## 18.1 `phalcom-ast`
+## 18.1 `telos-ast`
 
 Owns:
 
@@ -1665,7 +1665,7 @@ Must not own:
 - relation rules;
 - formal flow facts.
 
-## 18.2 `phalcom-modules`
+## 18.2 `telos-modules`
 
 Owns:
 
@@ -1678,7 +1678,7 @@ Owns:
 
 Must publish failures rather than let LSP reinterpret invalid projects as standalone modules.
 
-## 18.3 `phalcom-semantic`
+## 18.3 `telos-semantic`
 
 Owns:
 
@@ -1693,7 +1693,7 @@ Owns:
 
 No VM objects or runtime heap handles enter this crate.
 
-## 18.4 `phalcom-native-decl`, `phalcom-native-meta`, `phalcom-native-macros`, `phalcom-native-surface`
+## 18.4 `telos-native-decl`, `telos-native-meta`, `telos-native-macros`, `telos-native-surface`
 
 Own respectively:
 
@@ -1704,11 +1704,11 @@ Own respectively:
 
 There must be one authored native declaration, not parallel hand-maintained semantic tables.
 
-## 18.5 `phalcom-type-meta`
+## 18.5 `telos-type-meta`
 
 Owns durable, store-independent metadata and validation. It transports semantics; it does not solve/check them.
 
-## 18.6 `phalcom-core`
+## 18.6 `telos-core`
 
 Owns:
 
@@ -1722,7 +1722,7 @@ Owns:
 
 It does not own a second static subtype checker by semantic authority.
 
-## 18.7 `phalcom-lsp`
+## 18.7 `telos-lsp`
 
 Owns:
 
@@ -1982,13 +1982,13 @@ Required:
 Current useful test anchors include:
 
 ```text
-phalcom-semantic/tests/metadata_export.rs
-phalcom-semantic/tests/core_surface_conformance.rs
-phalcom-semantic/tests/db.rs
-phalcom-type-meta/tests/schema_compat.rs
-phalcom-core/tests/spec03_reflection.rs
-phalcom-core/tests/spec03_5_conformance.rs
-phalcom-core/tests/spec03_5_census.rs
+telos-semantic/tests/metadata_export.rs
+telos-semantic/tests/core_surface_conformance.rs
+telos-semantic/tests/db.rs
+telos-type-meta/tests/schema_compat.rs
+telos-core/tests/spec03_reflection.rs
+telos-core/tests/spec03_5_conformance.rs
+telos-core/tests/spec03_5_census.rs
 ```
 
 These are test-intent anchors, not freshly executed evidence in this document.
@@ -2040,18 +2040,18 @@ These are required commands to run at the relevant completion gates, not claims 
 ```bash
 cargo fmt --check
 cargo check --workspace
-cargo test -p phalcom-ast
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-native-decl
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-core --test spec03_reflection
-cargo test -p phalcom-core --test spec03_5_conformance
-cargo test -p phalcom-core --test spec03_5_census
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-ast
+cargo test -p telos-modules
+cargo test -p telos-semantic
+cargo test -p telos-type-meta
+cargo test -p telos-native-decl
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-core --test spec03_reflection
+cargo test -p telos-core --test spec03_5_conformance
+cargo test -p telos-core --test spec03_5_census
+cargo test -p telos-core
+cargo test -p telos-lsp
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -2128,7 +2128,7 @@ Rejected
 | DEC-07-BIDIRECTIONAL | Expected types participate in local inference | **Ratified** | 04.5 | High | E4/E5 |
 | DEC-07-CALL-ORDER | receiver specialization precedes method-local inference; environments stay distinct | **Ratified** | 01.5/04.5 | High | E5 |
 | DEC-07-MUTABLE-FLOW | unannotated mutable first value is current flow fact, not hidden annotation | **Ratified** | 04.5/06 | High | E2/F |
-| DEC-07-FLOW-OWNER | formal flow lives in `phalcom-semantic`; LSP ValueShape advisory | **Ratified** | 01/04.5 | High | L |
+| DEC-07-FLOW-OWNER | formal flow lives in `telos-semantic`; LSP ValueShape advisory | **Ratified** | 01/04.5 | High | L |
 | DEC-07-FOR-PROTOCOL | `for` element typing follows `iterate(_)` / `iteratorValue(_)` | **Ratified** | 04.5 | Medium | F5 |
 | DEC-07-FLOW-PROOF-BOUNDARY | 04.5 records direct facts; Spec 05 proves general implications | **Ratified** | 04.5/05 | High | F/X/Spec05 |
 | DEC-07-EXPLANATION | semantic derivations use structured explanation graph; rendering slices it | **Ratified** | 04.5 | Medium | X/D |
@@ -2288,7 +2288,7 @@ The phrase “typing platform complete” should be split into two explicit mile
 
 ## 25.1 Foundation-complete: ready for ordinary feature development
 
-Phalcom may move from foundation-building into ordinary language/type-feature development when **all** of the following are true:
+Telos may move from foundation-building into ordinary language/type-feature development when **all** of the following are true:
 
 1. canonical type/kind/generic forms are publishable and release-safe;
 2. source generic declarations, methods, `where`, type lambdas, `Self`, generic supertypes, aliases, and type-form values lower into the canonical semantic model;
@@ -2298,10 +2298,10 @@ Phalcom may move from foundation-building into ordinary language/type-feature de
 6. generic call inference is local, bounded, expected-result-aware, and explicit about underconstraint/ambiguity;
 7. formal flow is compiler-owned and models declared/current binding state, joins, loops, mutation invalidation, and protocol-derived iteration;
 8. expression/call/flow conclusions retain structured derivation evidence;
-9. diagnostics are causal, structured, source-owned, and rendered through the shared Phalcom visual substrate;
+9. diagnostics are causal, structured, source-owned, and rendered through the shared Telos visual substrate;
 10. `SemanticDb` actively owns declaration/body products, dependency tracking, invalidation, cancellation, and atomic publication;
 11. body-only edits do not unconditionally reanalyze the whole workspace;
-12. compiler, `phalcom check`, REPL, and LSP consume the same formal semantic products;
+12. compiler, `telos check`, REPL, and LSP consume the same formal semantic products;
 13. LSP `ValueShape` is explicitly advisory and no longer owns duplicate formal type rules;
 14. native surface has one formal authored/generated authority and the legacy runtime installer has been removed after exact parity;
 15. runtime type reflection projects canonical kinds/relations correctly, including `Option.kind`, and no public `applyKind` has been invented;
@@ -2352,7 +2352,7 @@ remove canonical inference variables
     ↓
 replace legacy call checking with bidirectional generic call resolution
     ↓
-move formal flow into phalcom-semantic
+move formal flow into telos-semantic
     ↓
 attach explanations and causal diagnostics
     ↓
@@ -2387,4 +2387,4 @@ more static information
     ⇒ different dispatch semantics
 ```
 
-That is the completion criterion for Phalcom's typing platform: one precise, incremental, explainable semantic intelligence layer over the existing message-oriented runtime—not a second execution model.
+That is the completion criterion for Telos's typing platform: one precise, incremental, explainable semantic intelligence layer over the existing message-oriented runtime—not a second execution model.

@@ -1,7 +1,7 @@
 # Missing Empty Bootstrap Surface Product
 
 - Date: 2026-09-16
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Status: Fixed locally and focused-tested; not committed
 - Affected checkpoint: `LANG005.C5`
 

@@ -2,7 +2,7 @@
 
 ## Sequential reasoning boundary
 
-If Phalcom fibers are single-threaded/cooperative, code between yield points may be reasoned about sequentially with respect to other fibers—subject to callbacks/native concurrency.
+If Telos fibers are single-threaded/cooperative, code between yield points may be reasoned about sequentially with respect to other fibers—subject to callbacks/native concurrency.
 
 Proof model must know which operations may yield.
 
@@ -34,7 +34,7 @@ If runtime later supports OS-thread parallelism, cooperative assumptions are inv
 
 ## Advanced logics
 
-Rely-guarantee, concurrent separation logic and temporal logic are appropriate only when Phalcom actually needs concurrent shared-memory proof. Do not implement them preemptively.
+Rely-guarantee, concurrent separation logic and temporal logic are appropriate only when Telos actually needs concurrent shared-memory proof. Do not implement them preemptively.
 
 ## Blocking FFI
 
@@ -72,4 +72,4 @@ or if synchronization/ownership guarantees preservation.
 
 ### Future memory model boundary
 
-If Phalcom adds true parallel shared-memory execution, the prover cannot merely “havoc more.” Data-race semantics, atomics, synchronization, and memory ordering become part of the language model. Safety proofs may require rely/guarantee or separation-based concurrency logic. Record cooperative assumptions explicitly so future runtime changes invalidate incompatible proof modes.
+If Telos adds true parallel shared-memory execution, the prover cannot merely “havoc more.” Data-race semantics, atomics, synchronization, and memory ordering become part of the language model. Safety proofs may require rely/guarantee or separation-based concurrency logic. Record cooperative assumptions explicitly so future runtime changes invalidate incompatible proof modes.

@@ -16,12 +16,12 @@ Make `while let PAT = expr { ... }` (and the parallel `if let` form) compile and
 execute correctly for all pattern shapes, including inside generic Universe code,
 so idiomatic `while let Option::Some(v) = iterator.next` replaces the
 `let mut step: T = ...; while step.isSome { match step ... }` workaround across
-`functional/folds.ph` and friends.
+`functional/folds.telos` and friends.
 
 ## Root causes (established, evidence in P1 session)
 
 1. **VM operand-stack leak** — `compile_while_let`
-   (`phalcom-core/src/compiler/lib/expr.rs`) emitted `SetLocal(value_slot)`
+   (`telos-core/src/compiler/lib/expr.rs`) emitted `SetLocal(value_slot)`
    without a following `Bytecode::Pop` inside the loop. `SetLocal` copies the
    stack top without popping, so every iteration leaked one scrutinee onto the
    VM stack. Consequences: `ReleaseScratchLocal` (`stack.remove(idx)`) removed
@@ -49,8 +49,8 @@ so idiomatic `while let Option::Some(v) = iterator.next` replaces the
    (it inspects `match_resolutions` only) — the workaround existed because the
    rewritten `match step` form *was* gated. Grammar also offered no way to
    annotate the scrutinee.
-4. **Fixture blind spot** — `control_flow_while_let.ph` contains a plain
-   `while (i < 3)` loop (misnamed); `control_flow_if_let_while_let.ph` exercises
+4. **Fixture blind spot** — `control_flow_while_let.telos` contains a plain
+   `while (i < 3)` loop (misnamed); `control_flow_if_let_while_let.telos` exercises
    the real forms and is picked up by corpus directory scan
    (`corpus::control_flow` → `check_pass("control-flow")`), so MANIFEST row
    counts never reflected it. A focused golden test is being added.
@@ -75,14 +75,14 @@ so idiomatic `while let Option::Some(v) = iterator.next` replaces the
 
 ## Related fixes riding along (same working tree, this branch)
 
-- `interval.ph` `subtract`: `rems.at(0)` → `rems.rawAt(0)` — `Array.at` returns
+- `interval.telos` `subtract`: `rems.at(0)` → `rems.rawAt(0)` — `Array.at` returns
   union `T | None` which triggered a generic-inference conflict at variant
   payloads; size is pre-checked so `rawAt` is exact.
-- `functional/{chain,folds,effects,journal}.ph` (both `core/universe` and
+- `functional/{chain,folds,effects,journal}.telos` (both `core/universe` and
   `packages/universe` twins): explicit accumulator annotations
   (`let mut result: Chain<T> = Chain<T>::Empty` etc.) to unblock coverage
-  proofs; `folds.ph` already uses idiomatic `while let` on this branch.
-- Fixture `control_flow_if_let_while_let.ph` rewritten to qualified
+  proofs; `folds.telos` already uses idiomatic `while let` on this branch.
+- Fixture `control_flow_if_let_while_let.telos` rewritten to qualified
   `Option::Some/None` + typed `next -> Option<Int>` methods + new annotated
   `while let ... : Option<Int>` section; sidecar `.expected` extended;
   focused golden test added in `tests/core/language/golden.rs`.
@@ -93,7 +93,7 @@ so idiomatic `while let Option::Some(v) = iterator.next` replaces the
 - `fixture_control_flow_if_let_while_let` golden test: PASS (~155s debug) —
   the primary acceptance discriminator; the pre-fix 120s hang is gone.
 - `language-corpus corpus::control_flow_while_break_continue`: PASS.
-- `language-corpus corpus::control_flow`: FAIL on `control_flow_for.ph`
+- `language-corpus corpus::control_flow`: FAIL on `control_flow_for.telos`
   ("missing required canonical for-iteration lowering spec") — **BASELINE_BLOCKED,
   not caused by this patch**: at clean HEAD the same suite dies earlier
   (Universe bootstrap failure in `functional.chain`); this patch fixes the
@@ -113,9 +113,9 @@ so idiomatic `while let Option::Some(v) = iterator.next` replaces the
 - Collections worktree (`.worktrees/collections`, branch `feat/telos-collections`)
   carries an earlier parallel version of these fixes plus two fixes not yet on
   this branch: `expose .capabilities ...` lines in both
-  `numbers/package.ph` files (unblocks `universe.numbers.capabilities` import)
+  `numbers/.telos` files (unblocks `universe.numbers.capabilities` import)
   and the `is_legacy_symbol_key_domain` union-domain acceptance in
-  `phalcom-semantic/src/metadata/export.rs` (unblocks
+  `telos-semantic/src/metadata/export.rs` (unblocks
   `NonExportableRecordKeyDomain`). Port if the corresponding failures appear
   here; they were observed in that worktree, not yet on this branch.
 - MANIFEST.md control-flow row count refresh (3 → 14 files actually scanned) —

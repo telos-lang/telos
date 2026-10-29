@@ -7,11 +7,11 @@
 --- docs/spec/current/concurrency.md ---
 # Fibers & Futures
 
-Part of the [Phalcom Language Specification](spec/README.md). Status: Draft 0.1. The
+Part of the [Telos Language Specification](spec/README.md). Status: Draft 0.1. The
 surface and execution model are ratified by
 [TDR-0026](../../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md).
 
-Concurrency in Phalcom is **cooperative and single-threaded**, built on one
+Concurrency in Telos is **cooperative and single-threaded**, built on one
 primitive — the `Fiber` — with `Future` as the ergonomic layer over it. Both are
 ordinary heap classes ([Object Model §4](object-model.md)); both take a
 [`Function`](functions.md) as their unit of suspendable work.
@@ -60,7 +60,7 @@ fiber runs.
 a named one — you cannot yield another fiber. This mirrors the receiver-less
 nature of "suspend me."
 
-```phalcom
+```telos
 let counter = Fiber.new {
   let n = 0
   while (true) { Fiber.yield(n); n = n + 1 }
@@ -79,10 +79,10 @@ Control transfer is symmetric and explicit: `call` pushes onto the resumer chain
 **Landed** (U-FIBER, [TDR-0026](../../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md)).
 No `Value::Fiber` arm — `Object::Fiber(FiberObject)` is a heap arena variant
 reached through `Value::Obj(ObjRef)`, exactly as native `List` is
-([`heap.rs`](../../../phalcom-core/src/heap.rs) `FiberObject`/`Object::Fiber`).
+([`heap.rs`](../../../telos-core/src/heap.rs) `FiberObject`/`Object::Fiber`).
 There is **no `Yield` opcode** — `Fiber.yield` is an ordinary class-side
 primitive send (a deliberate, sanctioned deviation from the original design
-sketch, D-FIB-7; see [`primitive/fiber.rs`](../../../phalcom-core/src/primitive/fiber.rs)).
+sketch, D-FIB-7; see [`primitive/fiber.rs`](../../../telos-core/src/primitive/fiber.rs)).
 The four points below are realized:
 
 1. `FiberObject` owns `stack: Vec<Value>`, `frames: Vec<CallFrame>`,
@@ -108,7 +108,7 @@ The four points below are realized:
 > [TDR-0056](../../../decisions/accepted/0056-io-is-future-shaped-reactor-owned.md) §1–§5 and
 > [TDR-0055](../../../decisions/accepted/0055-no-user-visible-threads-fibers-and-isolates.md) §3 —
 > both **Accepted**, so rule 5 does not block this document. This is a *machinery* spec:
-> its consumer is the implementer, not the `.ph` programmer; the only user-visible selector
+> its consumer is the implementer, not the `.telos` programmer; the only user-visible selector
 > it adds is `System.sleep(_)` (§6, ruled in substance by TDR-0057 §5).
 > **Floor delta: +3** (`System.sleep_(_,_)` and the two pump seams
 > `System.nextCompletion_` / `System.parkForCompletion_(_)` — the U-SCHED
@@ -122,7 +122,7 @@ The four points below are realized:
 > programs).
 >
 > **Owner:** unassigned. Precondition met: E004 fixed (`f479189`) — fibers genuinely park
-> (`tests/lang/concurrency/concurrency_future_await_suspends.ph`).
+> (`tests/lang/concurrency/concurrency_future_await_suspends.telos`).
 
 ## 1. Role and the two mechanisms
 
@@ -135,7 +135,7 @@ Split by what the kernel can actually poll (TDR-0057 §3):
 | Sockets, pipes, TTYs, timers, signals | one poller (`epoll`/`kqueue`/IOCP), single-threaded | genuinely pollable; a waiting fiber costs nothing |
 | Filesystem operations | bounded worker pool running blocking syscalls | `epoll` reports regular files always-ready; async file IO does not exist at the OS level — libuv's thread pool is the proof, not a shortcut |
 
-Both are invisible from `.ph`: user code sees only `Future`s.
+Both are invisible from `.telos`: user code sees only `Future`s.
 
 ## 2. Thread discipline — the absolute law
 
@@ -144,7 +144,7 @@ reviewed against:
 
 1. **Workers receive owned plain data** (`PathBuf` built from `Path` bytes, `Vec<u8>`,
    scalars) **and return owned plain data.** No `Value`, no `ObjRef`, no heap access, no
-   allocation into the Phalcom heap — enforced structurally: the job and completion enums
+   allocation into the Telos heap — enforced structurally: the job and completion enums
    contain only plain-data types, so a violation is a compile error, not a review catch.
 2. **Completions cross back on one MPSC channel**, plain data only.
 3. **Only the VM thread mints handles, settles `Future`s, and touches
@@ -182,7 +182,7 @@ submit -> park -> complete -> drain (safepoint) -> settle -> ready
 ## 4. The pump and the liveness law
 
 The scheduler currently has one completion source: the ready queue, drained by
-`System.runScheduled` (`core.ph:1317`) over the `system_schedule`/`system_next_scheduled`
+`System.runScheduled` (`core.telos:1317`) over the `system_schedule`/`system_next_scheduled`
 seam (`primitive/system.rs:56`/`:70`), with the VM's root-drive pump behind it. This
 machinery adds a second source, and TDR-0057 names the resulting failure mode the
 sharpest in the decision:
@@ -210,7 +210,7 @@ This law is the **first test written** (§10), before any consumer exists.
 > (Consequences — cancellation named unavoidable),
 > [TDR-0057](../../../decisions/accepted/0057-resources-are-disposable-handles-not-finalized.md)
 > §5 (leak-report composition), TDR-0027 / C-FUT-3 (settle-once no-op, the load-bearing
-> shipped fact — `core.ph` `class Future`, `settleValue`'s settle-once comment).
+> shipped fact — `core.telos` `class Future`, `settleValue`'s settle-once comment).
 > **Floor delta: +1** (`System.cancelRegistration_(_)`, `NEW_CANCEL`) — the U-SCHED
 > seam-precedent shape; census at impl time under
 > [TDR-0064](../../../decisions/accepted/0064-numeric-tower-implementation-and-floor-amendment.md)
@@ -246,18 +246,18 @@ Future#isCancelled -> Bool
 - `isCancelled` distinguishes rejected-by-cancel from rejected-by-failure without
   inspecting the error; producers use it for cooperative early exit (§4).
 - Awaiting a cancelled future **raises** the `CancelledError` — the existing rejected
-  arm of `await` (`core.ph`); `catch(_)`/`on` observe it like any error. No new
+  arm of `await` (`core.telos`); `catch(_)`/`on` observe it like any error. No new
   channel, no third state.
-- `CancelledError < Error`, pure `.ph`, no natives — the dedicated-class kind mechanism
+- `CancelledError < Error`, pure `.telos`, no natives — the dedicated-class kind mechanism
   until traceback T3/T6 land the `kind` carrier.
 
-## 3. The cancel algorithm — ordinary `.ph`, one native
+## 3. The cancel algorithm — ordinary `.telos`, one native
 
-```phalcom
+```telos
 cancel() {
   if (self.isReady) { return false }
   System.cancelRegistration_(self)      // release; Bool ignored here — no-registration futures cancel too
-  self.settleError(CancelledError.new)  // ordinary .ph settlement; waiters drain normally
+  self.settleError(CancelledError.new)  // ordinary .telos settlement; waiters drain normally
   _cancelled = true
   return true
 }
@@ -266,7 +266,7 @@ cancel() {
 Order is normative: **release before settle** (a waiter resumed by the settlement must
 not observe a still-armed registration), settle before flagging (nothing between them
 can run — single VM thread, no re-entry in this sequence). Natives never settle
-anything: `cancelRegistration_` only releases; the settlement above is `.ph` — the
+anything: `cancelRegistration_` only releases; the settlement above is `.telos` — the
 [`../../forge/units/U-REACTOR/implementation-spec.md`](../../forge/units/U-REACTOR/implementation-spec.md) §1 architecture holds with zero exceptions.
 
 ## 4. Late settlement, and non-IO futures
@@ -276,10 +276,10 @@ Two defenses, **both mandatory** (PDR-0017 ruling 4):
 1. **Drain-side**: a completion whose token generation is stale drops at the safepoint
    fill (reactor law 7) — the normal path, no minting wasted.
 2. **Settle-side**: a completion that entered the pending buffer *before* the
-   generation bump is past defense 1; its `.ph` settlement lands on the settled future
+   generation bump is past defense 1; its `.telos` settlement lands on the settled future
    and hits C-FUT-3's shipped no-op. Benign by construction, not by review.
 
-Corollary: cancelling a `Future.async` result (or any `.ph`-settled future) stops
+Corollary: cancelling a `Future.async` result (or any `.telos`-settled future) stops
 nothing — the driver fiber runs to completion, its `settleValue` drops. Renunciation is
 uniform across IO and non-IO futures. A producer that wants to stop early polls
 `future.isCancelled` at its own checkpoints; that is the entire cooperative story, and

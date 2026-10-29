@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added documentation to `Utf8Error.validUpTo` and `Utf8Error.errorLength` in
-`packages/universe/src/text/errors.ph`.
+`packages/universe/src/text/errors.telos`.
 
 ## Review and evidence
 

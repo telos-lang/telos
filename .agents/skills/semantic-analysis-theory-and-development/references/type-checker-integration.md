@@ -2,7 +2,7 @@
 
 ## 1. Shared semantic substrate, separate type domain
 
-The future checker should reuse semantic identities, scope/name resolution, normalized calls, CFG/program points, module surfaces, call dependencies, effects, and provenance. It should **not** reinterpret current `ValueShape` as the Phalcom type language.
+The future checker should reuse semantic identities, scope/name resolution, normalized calls, CFG/program points, module surfaces, call dependencies, effects, and provenance. It should **not** reinterpret current `ValueShape` as the Telos type language.
 
 The bridge is:
 
@@ -44,7 +44,7 @@ A future bidirectional checker may use:
 
 Example:
 
-```phalcom
+```telos
 let x = source()
 if x is String {
   x.length()
@@ -96,7 +96,7 @@ true edge:  Γ[x] := Γ[x] ∩ String
 false edge: Γ[x] := Γ[x] \ String   // only if type algebra supports sound subtraction
 ```
 
-The exact operators belong to Phalcom type theory. Semantic analysis supplies the branch predicate identity and program point.
+The exact operators belong to Telos type theory. Semantic analysis supplies the branch predicate identity and program point.
 
 Captured mutation can invalidate refinements. If a closure/native/dynamic send may mutate captured `x`, a checker must kill or weaken facts according to effect/alias rules.
 

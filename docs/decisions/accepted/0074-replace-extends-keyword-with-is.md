@@ -9,7 +9,7 @@
 
 ## Context
 
-Phalcom previously used `extends` as a contextual keyword in class header declarations (`class Sub is Super`). The keyword `extends` was only recognized immediately after a class identifier, remaining an ordinary identifier elsewhere.
+Telos previously used `extends` as a contextual keyword in class header declarations (`class Sub is Super`). The keyword `extends` was only recognized immediately after a class identifier, remaining an ordinary identifier elsewhere.
 
 The language already uses `is` as a reserved keyword (`Token::Is`) for type-test expression queries (`x is Type`). Replacing `extends` with `is` simplifies the keyword set, unifies type/class relationships under `is`, and removes `extends` from the language entirely.
 

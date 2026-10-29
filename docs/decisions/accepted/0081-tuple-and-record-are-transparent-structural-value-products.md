@@ -6,15 +6,15 @@
 - Status: Accepted
 - Date: 2026-09-13
 - Supersedes: none
-- Amends: PDR-0035 (extends value-semantic optimization freedom to anonymous structural products); `docs/spec/collections-next/tuple-record-and-symbols-spec.md`; `docs/spec/typing/phalcom-tuples-records-sets-maps-spec.md`; `docs/implementation/LANG003-language-semantics/C1-language-semantics/language-semantics-spec.md`
+- Amends: PDR-0035 (extends value-semantic optimization freedom to anonymous structural products); `docs/spec/collections-next/tuple-record-and-symbols-spec.md`; `docs/spec/typing/telos-tuples-records-sets-maps-spec.md`; `docs/implementation/LANG003-language-semantics/C1-language-semantics/language-semantics-spec.md`
 - Related: LANG005.C1 (P1, P2, P3); PDR-0035 (`data` is a nominal transparent immutable value product); ADR-0010 (`Value` representation); ADR-0050 (precise tracing); SEMA005 runtime typing metadata and reflection
-- Repository evidence revision: `aureat/phalcom-lang@d8b823e857b4054420cc070cda9d6b030f151391`
+- Repository evidence revision: `aureat/telos-lang@d8b823e857b4054420cc070cda9d6b030f151391`
 
 ## Context
 
 PDR-0035 established nominal `data` declarations as transparent immutable value products with semantic value identity rather than allocation identity. This allowed `data` values to be scalar-replaced, nested-flattened, packed with native-width slots, rematerialized on demand, or shared without exposing their backing allocation (`ObjRef`, heap address, or allocation count) to language semantics.
 
-Historically, Phalcom's anonymous `Tuple` and `Record` products were represented as native heap objects (`TupleObject` and `RecordObject`) carrying per-instance `Box<[Value]>` component arrays and per-instance `Box<[Symbol]>` label arrays. Furthermore, language-level sameness `===` for heap objects was originally defined in LANG003 as exact backing object/`ObjRef` identity.
+Historically, Telos's anonymous `Tuple` and `Record` products were represented as native heap objects (`TupleObject` and `RecordObject`) carrying per-instance `Box<[Value]>` component arrays and per-instance `Box<[Symbol]>` label arrays. Furthermore, language-level sameness `===` for heap objects was originally defined in LANG003 as exact backing object/`ObjRef` identity.
 
 This created an architectural tension:
 1. Anonymous structural products (`(...)`, `#{...}`) had the same logical immutability and value nature as `data`, but were permanently bound to heap allocation identity.

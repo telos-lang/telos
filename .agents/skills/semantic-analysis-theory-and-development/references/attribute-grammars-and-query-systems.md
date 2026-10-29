@@ -2,7 +2,7 @@
 
 ## 1. Why this theory matters
 
-Semantic analysis is a dependency problem: facts about one node depend on inherited context and other computed facts. Attribute grammars and incremental query systems provide useful mental models, but Phalcom should adopt their principles selectively rather than forcing the codebase into a specific framework.
+Semantic analysis is a dependency problem: facts about one node depend on inherited context and other computed facts. Attribute grammars and incremental query systems provide useful mental models, but Telos should adopt their principles selectively rather than forcing the codebase into a specific framework.
 
 ## 2. Inherited and synthesized attributes
 

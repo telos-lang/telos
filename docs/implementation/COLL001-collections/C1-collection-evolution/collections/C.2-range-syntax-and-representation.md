@@ -4,9 +4,9 @@ Status: implementation specification. Requires A.2 for canonical Unit convention
 
 ## 1. Mission
 
-Replace Phalcom's obsolete inactive Range design with the ratified Range-as-bounds model:
+Replace Telos's obsolete inactive Range design with the ratified Range-as-bounds model:
 
-```phalcom
+```telos
 a..b    // lower-inclusive, upper-exclusive
 a..=b   // lower-inclusive, upper-inclusive
 a..      // lower only
@@ -38,7 +38,7 @@ a..b   -> inclusive
 a...b  -> exclusive
 ```
 
-`Range.class::new(start,end,inclusive)` is a public native primitive, while `.ph` Range methods derive size/iteration/hash/equality from those three mandatory fields.
+`Range.class::new(start,end,inclusive)` is a public native primitive, while `.telos` Range methods derive size/iteration/hash/equality from those three mandatory fields.
 
 Every part of that semantic convention conflicts with the new specification:
 
@@ -151,7 +151,7 @@ One-sided forms evaluate only the present endpoint.
 
 Reject unparenthesized second Range operators:
 
-```phalcom
+```telos
 1..2..3
 1..=2..3
 1..2..=3
@@ -176,7 +176,7 @@ Use the smallest reversible parser layer that satisfies the ratified constraints
 
 Pin tests only for normative relationships:
 
-```phalcom
+```telos
 a + 1 .. b * 2
 // endpoints are (a + 1), (b * 2)
 
@@ -249,7 +249,7 @@ Add `size_of::<Object>()` regression/measurement if prior A work already establi
 
 ## 7. Range bound primitive surface
 
-The core `.ph` layer cannot inspect a native RangeObject. Keep the smallest native observations needed by C.3 and future E.
+The core `.telos` layer cannot inspect a native RangeObject. Keep the smallest native observations needed by C.3 and future E.
 
 Recommended public-to-core raw observers:
 
@@ -261,7 +261,7 @@ upperInclusive_    -> Bool
 
 `lower_`/`upper_` must return explicit Option, not raw “value or None”, because an explicitly present endpoint may itself be the surface None value:
 
-```phalcom
+```telos
 None..x
 ```
 
@@ -327,9 +327,9 @@ Update every bytecode bookkeeping site:
 - VM dispatch;
 - tests/snapshots.
 
-## 10. Existing `.ph` Range methods: remove obsolete semantic assumptions
+## 10. Existing `.telos` Range methods: remove obsolete semantic assumptions
 
-Audit `class Range` in `phalcom-core/core/core.ph`.
+Audit `class Range` in `telos-core/core/core.telos`.
 
 Current methods assume two mandatory numeric endpoints and the old inclusion flag. They cannot remain unchanged.
 
@@ -382,7 +382,7 @@ Progression = stepped traversal
 
 and names:
 
-```phalcom
+```telos
 range.by(step)
 ```
 

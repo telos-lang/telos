@@ -17,11 +17,11 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement Phalcom's statically total `match` expression and formal recursive pattern semantics through stable `phalcom-semantic` match-resolution products, including wildcard, or-patterns, selector/family variant patterns, unions, exhaustiveness, and GADT branch proofs.
+**Goal:** Implement Telos's statically total `match` expression and formal recursive pattern semantics through stable `telos-semantic` match-resolution products, including wildcard, or-patterns, selector/family variant patterns, unions, exhaustiveness, and GADT branch proofs.
 
-**Architecture:** `phalcom-ast` owns syntax only. `phalcom-semantic` resolves every variant/family pattern to exact semantic candidates, constructs a value-space model independent of ordinary `TypeId` narrowing, solves GADT compatibility, computes usefulness/residual coverage, proves totality, and publishes a `MatchResolutionIndex` on each `CallableAnalysis`. Part 05.1 does not modify executable lowering in `phalcom-core`; Part 05.2 consumes the published products and realizes them with Part-04 runtime primitives.
+**Architecture:** `telos-ast` owns syntax only. `telos-semantic` resolves every variant/family pattern to exact semantic candidates, constructs a value-space model independent of ordinary `TypeId` narrowing, solves GADT compatibility, computes usefulness/residual coverage, proves totality, and publishes a `MatchResolutionIndex` on each `CallableAnalysis`. Part 05.1 does not modify executable lowering in `telos-core`; Part 05.2 consumes the published products and realizes them with Part-04 runtime primitives.
 
-**Tech Stack:** Rust 2024, `phalcom-ast` hand-written lexer/parser, `phalcom-common::selector::{Selector, SelectorPattern}`, `phalcom-semantic`, canonical `TypeStore`, `CaseTypeEnvironment`, semantic explanation DAG, Cargo integration tests.
+**Tech Stack:** Rust 2024, `telos-ast` hand-written lexer/parser, `telos-common::selector::{Selector, SelectorPattern}`, `telos-semantic`, canonical `TypeStore`, `CaseTypeEnvironment`, semantic explanation DAG, Cargo integration tests.
 
 **Spec:** `docs/implementation/type/TYPE001-adt-gadt/C6-match-semantics-and-pattern-projection/match-semantics-exhaustiveness-and-gadt-proofs-spec.md`
 
@@ -43,8 +43,8 @@ deferred_reason: null
 - Inaccessible reachable variants still participate in exhaustiveness. Construction visibility does not control matching.
 - `PatternSpace`/coverage state is semantic proof machinery and must not be forced into ordinary `FlowState`/`TypeId` when precision would be lost.
 - The existing `SelectorPattern::matches` implementation is the authority for selector-gap compatibility. Do not implement a second selector matcher in match code.
-- `phalcom-semantic` remains the sole static semantic authority. Part 05.2 must be able to lower from 5.1 products without source-name or family rediscovery.
-- Do not edit `phalcom-core` execution/lowering as part of Part 05.1.
+- `telos-semantic` remains the sole static semantic authority. Part 05.2 must be able to lower from 5.1 products without source-name or family rediscovery.
+- Do not edit `telos-core` execution/lowering as part of Part 05.1.
 - Guards remain deferred.
 
 ---
@@ -53,54 +53,54 @@ deferred_reason: null
 
 ### Front end
 
-- Modify `phalcom-ast/src/token.rs` — add `Match` and `FatArrow` tokens.
-- Modify `phalcom-ast/src/lexer.rs` — scan `match` and longest-match `=>>` / `=>` / `=`.
-- Modify `phalcom-ast/src/ast.rs` — add `Expr::Match`, `MatchExpr`, `MatchArm`, `Pattern::Wildcard`, `Pattern::Or`, and rich `VariantPattern` syntax.
-- Modify `phalcom-ast/src/parser.rs` — parse match expressions and recursive pattern alternatives; parse qualified/contextual exact, selector-gap, and whole-family variant patterns.
-- Modify `phalcom-ast/src/selector.rs` — add syntax-to-`Selector` / `SelectorPattern` projection helpers for variant patterns; keep canonical selector validation centralized.
-- Create `phalcom-ast/tests/match_syntax.rs` — match expression and arm grammar.
-- Create `phalcom-ast/tests/match_patterns.rs` — wildcard/or/variant family/selector pattern grammar.
-- Extend `phalcom-ast/tests/lexer.rs` — keyword and `=>` tokenization.
+- Modify `telos-ast/src/token.rs` — add `Match` and `FatArrow` tokens.
+- Modify `telos-ast/src/lexer.rs` — scan `match` and longest-match `=>>` / `=>` / `=`.
+- Modify `telos-ast/src/ast.rs` — add `Expr::Match`, `MatchExpr`, `MatchArm`, `Pattern::Wildcard`, `Pattern::Or`, and rich `VariantPattern` syntax.
+- Modify `telos-ast/src/parser.rs` — parse match expressions and recursive pattern alternatives; parse qualified/contextual exact, selector-gap, and whole-family variant patterns.
+- Modify `telos-ast/src/selector.rs` — add syntax-to-`Selector` / `SelectorPattern` projection helpers for variant patterns; keep canonical selector validation centralized.
+- Create `telos-ast/tests/match_syntax.rs` — match expression and arm grammar.
+- Create `telos-ast/tests/match_patterns.rs` — wildcard/or/variant family/selector pattern grammar.
+- Extend `telos-ast/tests/lexer.rs` — keyword and `=>` tokenization.
 
 ### Semantic public products
 
-- Create `phalcom-semantic/src/match_semantics.rs` — public immutable match/pattern resolution types consumed by tests, future source tooling, and Part 05.2.
-- Modify `phalcom-semantic/src/lib.rs` — export match semantic products.
-- Modify `phalcom-semantic/src/checker/analysis.rs` — add `match_resolutions` to `CallableAnalysis`.
-- Modify `phalcom-semantic/src/checker/context.rs` — own/publish a mutable `MatchResolutionIndex` and record match semantic dependencies.
-- Modify `phalcom-semantic/src/checker/body.rs` (or the concrete callable publication seam found during preflight) — move the completed match index into `CallableAnalysis` and include it in product fingerprinting.
+- Create `telos-semantic/src/match_semantics.rs` — public immutable match/pattern resolution types consumed by tests, future source tooling, and Part 05.2.
+- Modify `telos-semantic/src/lib.rs` — export match semantic products.
+- Modify `telos-semantic/src/checker/analysis.rs` — add `match_resolutions` to `CallableAnalysis`.
+- Modify `telos-semantic/src/checker/context.rs` — own/publish a mutable `MatchResolutionIndex` and record match semantic dependencies.
+- Modify `telos-semantic/src/checker/body.rs` (or the concrete callable publication seam found during preflight) — move the completed match index into `CallableAnalysis` and include it in product fingerprinting.
 
 ### Semantic analysis implementation
 
-- Create `phalcom-semantic/src/checker/pattern_space.rs` — internal value-space representation, normalization, intersection, subtraction, summary/witness conversion.
-- Create `phalcom-semantic/src/checker/gadt_match.rs` — scrutinee/case compatibility solver and branch-proof join/intersection utilities.
-- Create `phalcom-semantic/src/checker/pattern.rs` — recursive pattern resolution, selector/family candidate formation, contextual shorthand, visibility, field projection, bindings, nested analysis, and or-pattern environment joins.
-- Create `phalcom-semantic/src/checker/exhaustiveness.rs` — ordered usefulness/redundancy/exhaustiveness analysis over `PatternSpace`.
-- Create `phalcom-semantic/src/checker/match_expr.rs` — orchestration for `Expr::Match`, branch flow/type analysis, result joining, and semantic product publication.
-- Modify `phalcom-semantic/src/checker/mod.rs` — register the new checker modules.
-- Modify `phalcom-semantic/src/checker/expression.rs` — delegate `Expr::Match` to `match_expr`, remove any need for match-specific ad-hoc binding code.
-- Modify `phalcom-semantic/src/diagnostic.rs` — add match/pattern diagnostic codes.
-- Modify `phalcom-semantic/src/explain.rs` (or the current explanation-step definition file discovered at execution preflight) — add structured match proof/exhaustiveness explanation nodes.
+- Create `telos-semantic/src/checker/pattern_space.rs` — internal value-space representation, normalization, intersection, subtraction, summary/witness conversion.
+- Create `telos-semantic/src/checker/gadt_match.rs` — scrutinee/case compatibility solver and branch-proof join/intersection utilities.
+- Create `telos-semantic/src/checker/pattern.rs` — recursive pattern resolution, selector/family candidate formation, contextual shorthand, visibility, field projection, bindings, nested analysis, and or-pattern environment joins.
+- Create `telos-semantic/src/checker/exhaustiveness.rs` — ordered usefulness/redundancy/exhaustiveness analysis over `PatternSpace`.
+- Create `telos-semantic/src/checker/match_expr.rs` — orchestration for `Expr::Match`, branch flow/type analysis, result joining, and semantic product publication.
+- Modify `telos-semantic/src/checker/mod.rs` — register the new checker modules.
+- Modify `telos-semantic/src/checker/expression.rs` — delegate `Expr::Match` to `match_expr`, remove any need for match-specific ad-hoc binding code.
+- Modify `telos-semantic/src/diagnostic.rs` — add match/pattern diagnostic codes.
+- Modify `telos-semantic/src/explain.rs` (or the current explanation-step definition file discovered at execution preflight) — add structured match proof/exhaustiveness explanation nodes.
 
 ### Semantic tests
 
-- Create `phalcom-semantic/tests/semantic/adts/match_basic.rs`.
-- Create `phalcom-semantic/tests/semantic/adts/match_families.rs`.
-- Create `phalcom-semantic/tests/semantic/adts/match_unions.rs`.
-- Create `phalcom-semantic/tests/semantic/adts/match_gadts.rs`.
-- Create `phalcom-semantic/tests/semantic/adts/match_or_patterns.rs`.
-- Create `phalcom-semantic/tests/semantic/adts/match_diagnostics.rs`.
-- Modify `phalcom-semantic/tests/semantic/adts/mod.rs` — register all new semantic modules.
-- Extend `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` only after implementation tests exist, recording actual 5.1 coverage rather than promises.
+- Create `telos-semantic/tests/semantic/adts/match_basic.rs`.
+- Create `telos-semantic/tests/semantic/adts/match_families.rs`.
+- Create `telos-semantic/tests/semantic/adts/match_unions.rs`.
+- Create `telos-semantic/tests/semantic/adts/match_gadts.rs`.
+- Create `telos-semantic/tests/semantic/adts/match_or_patterns.rs`.
+- Create `telos-semantic/tests/semantic/adts/match_diagnostics.rs`.
+- Modify `telos-semantic/tests/semantic/adts/mod.rs` — register all new semantic modules.
+- Extend `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` only after implementation tests exist, recording actual 5.1 coverage rather than promises.
 
 ---
 
 ### Task 1: Add `match` and `=>` lexical surface
 
 **Files:**
-- Modify: `phalcom-ast/src/token.rs`
-- Modify: `phalcom-ast/src/lexer.rs`
-- Test: `phalcom-ast/tests/lexer.rs`
+- Modify: `telos-ast/src/token.rs`
+- Modify: `telos-ast/src/lexer.rs`
+- Test: `telos-ast/tests/lexer.rs`
 
 **Interfaces:**
 - Consumes: existing `Lexer::scan_identifier`, `Lexer::scan_operator`, `Token::TypeLambdaArrow` behavior.
@@ -124,12 +124,12 @@ fn fat_arrow_does_not_steal_type_lambda_arrow() {
 }
 ```
 
-Use the existing test helper names in `phalcom-ast/tests/lexer.rs`; preserve the assertions but adapt only helper spelling if required.
+Use the existing test helper names in `telos-ast/tests/lexer.rs`; preserve the assertions but adapt only helper spelling if required.
 
 - [ ] **Step 2: Run the focused lexer target and record the expected failure.**
 
 ```text
-cargo test -p phalcom-ast --test lexer match_keyword_and_fat_arrow -- --nocapture
+cargo test -p telos-ast --test lexer match_keyword_and_fat_arrow -- --nocapture
 ```
 
 Expected current failure: `match` lexes as `Identifier("match")` and `=>` is not a dedicated token.
@@ -170,7 +170,7 @@ Preserve existing ordering for all unrelated operators.
 - [ ] **Step 7: Run lexer tests.**
 
 ```text
-cargo test -p phalcom-ast --test lexer -- --nocapture
+cargo test -p telos-ast --test lexer -- --nocapture
 ```
 
 Expected: PASS.
@@ -178,7 +178,7 @@ Expected: PASS.
 - [ ] **Step 8: Commit.**
 
 ```text
-git add phalcom-ast/src/token.rs phalcom-ast/src/lexer.rs phalcom-ast/tests/lexer.rs
+git add telos-ast/src/token.rs telos-ast/src/lexer.rs telos-ast/tests/lexer.rs
 git commit -m "feat: add match lexical surface"
 ```
 
@@ -187,10 +187,10 @@ git commit -m "feat: add match lexical surface"
 ### Task 2: Introduce match and rich recursive pattern AST
 
 **Files:**
-- Modify: `phalcom-ast/src/ast.rs`
-- Modify: `phalcom-ast/src/parser.rs` — mechanically adapt existing pattern construction to the richer `Pattern::Variant` payload so `phalcom-ast` remains compilable; do not add the new match grammar yet.
-- Create: `phalcom-ast/tests/match_syntax.rs`
-- Create: `phalcom-ast/tests/match_patterns.rs`
+- Modify: `telos-ast/src/ast.rs`
+- Modify: `telos-ast/src/parser.rs` — mechanically adapt existing pattern construction to the richer `Pattern::Variant` payload so `telos-ast` remains compilable; do not add the new match grammar yet.
+- Create: `telos-ast/tests/match_syntax.rs`
+- Create: `telos-ast/tests/match_patterns.rs`
 
 **Interfaces:**
 - Consumes: existing `Expr`, `Pattern`, `StaticSymbolRef`, `SourceRange`.
@@ -316,15 +316,15 @@ This is a compatibility bridge only. Task 3 replaces/extends the grammar with qu
 - [ ] **Step 6: Run the local AST compile gate.**
 
 ```text
-cargo check -p phalcom-ast
+cargo check -p telos-ast
 ```
 
-Expected: PASS. Part 05.1 does not require `phalcom-core` to compile yet; downstream exhaustive matches over `Expr`/`Pattern` are explicitly a Part-05.2 staging boundary and are inspected only in Task 14.
+Expected: PASS. Part 05.1 does not require `telos-core` to compile yet; downstream exhaustive matches over `Expr`/`Pattern` are explicitly a Part-05.2 staging boundary and are inspected only in Task 14.
 
 - [ ] **Step 7: Commit the compilable AST model.**
 
 ```text
-git add phalcom-ast/src/ast.rs phalcom-ast/src/parser.rs phalcom-ast/tests/match_syntax.rs phalcom-ast/tests/match_patterns.rs
+git add telos-ast/src/ast.rs telos-ast/src/parser.rs telos-ast/tests/match_syntax.rs telos-ast/tests/match_patterns.rs
 git commit -m "feat: model match and recursive variant patterns"
 ```
 
@@ -333,11 +333,11 @@ git commit -m "feat: model match and recursive variant patterns"
 ### Task 3: Parse match expressions, wildcard, or-patterns, exact variants, selector gaps, and whole families
 
 **Files:**
-- Modify: `phalcom-ast/src/parser.rs`
-- Modify: `phalcom-ast/src/selector.rs`
-- Test: `phalcom-ast/tests/match_syntax.rs`
-- Test: `phalcom-ast/tests/match_patterns.rs`
-- Extend: `phalcom-ast/tests/family_selector_syntax.rs` — add exact tests for the shared `SelectorPattern` projection used by match-family syntax
+- Modify: `telos-ast/src/parser.rs`
+- Modify: `telos-ast/src/selector.rs`
+- Test: `telos-ast/tests/match_syntax.rs`
+- Test: `telos-ast/tests/match_patterns.rs`
+- Extend: `telos-ast/tests/family_selector_syntax.rs` — add exact tests for the shared `SelectorPattern` projection used by match-family syntax
 
 **Interfaces:**
 - Consumes: Task-2 AST; `Token::Match`, `Token::FatArrow`, `Token::Underscore`, `Token::Pipe`, `Token::DotDotDot`, `Token::Asterisk`, `Token::ColonColon`.
@@ -347,7 +347,7 @@ git commit -m "feat: model match and recursive variant patterns"
 
 Use these source fixtures:
 
-```phalcom
+```telos
 const value = match result {
     Result::Ok(x) => x
     Result::Error(_, reason: message) => {
@@ -356,7 +356,7 @@ const value = match result {
 }
 ```
 
-```phalcom
+```telos
 match animal {
     Animal::Dog* => 1
     Animal::Cat(...) => 2
@@ -365,7 +365,7 @@ match animal {
 }
 ```
 
-```phalcom
+```telos
 match value {
     Some(Ok(x) | Cached(x)) => x
     Some(Error(_)) => 0
@@ -450,7 +450,7 @@ Inside a callable variant pattern, split source arguments into `prefix`, `gap`, 
 
 Examples accepted:
 
-```phalcom
+```telos
 Dog(...)
 Dog(x, ...)
 Dog(..., named: y)
@@ -461,7 +461,7 @@ Dog(x, ..., named: y)
 
 Do not reinterpret ordinary expression multiplication. Pattern grammar owns the suffix after a parsed variant base.
 
-- [ ] **Step 10: Add selector projection helpers in `phalcom-ast/src/selector.rs`.**
+- [ ] **Step 10: Add selector projection helpers in `telos-ast/src/selector.rs`.**
 
 Implement helpers with concrete contracts:
 
@@ -476,15 +476,15 @@ The exact helper accepts `Singleton` and `ExactCall`; the pattern helper accepts
 - [ ] **Step 11: Run parser tests.**
 
 ```text
-cargo test -p phalcom-ast --test match_syntax --test match_patterns --test family_selector_syntax -- --nocapture
+cargo test -p telos-ast --test match_syntax --test match_patterns --test family_selector_syntax -- --nocapture
 ```
 
 Expected: PASS.
 
-- [ ] **Step 12: Run the complete `phalcom-ast` suite.**
+- [ ] **Step 12: Run the complete `telos-ast` suite.**
 
 ```text
-cargo test -p phalcom-ast -- --nocapture
+cargo test -p telos-ast -- --nocapture
 ```
 
 Expected: PASS. If downstream workspace crates fail because their exhaustive `Pattern` matches do not yet support the new AST, classify that separately; do not change core lowering in 5.1.
@@ -492,7 +492,7 @@ Expected: PASS. If downstream workspace crates fail because their exhaustive `Pa
 - [ ] **Step 13: Commit.**
 
 ```text
-git add phalcom-ast/src/parser.rs phalcom-ast/src/selector.rs phalcom-ast/tests/match_syntax.rs phalcom-ast/tests/match_patterns.rs phalcom-ast/tests/family_selector_syntax.rs
+git add telos-ast/src/parser.rs telos-ast/src/selector.rs telos-ast/tests/match_syntax.rs telos-ast/tests/match_patterns.rs telos-ast/tests/family_selector_syntax.rs
 git commit -m "feat: parse match selector and family patterns"
 ```
 
@@ -501,14 +501,14 @@ git commit -m "feat: parse match selector and family patterns"
 ### Task 4: Publish the formal match semantic product model
 
 **Files:**
-- Create: `phalcom-semantic/src/match_semantics.rs`
-- Modify: `phalcom-semantic/src/lib.rs`
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs` or the current callable-publication function found at execution preflight
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Create: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/mod.rs`
+- Create: `telos-semantic/src/match_semantics.rs`
+- Modify: `telos-semantic/src/lib.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/body.rs` or the current callable-publication function found at execution preflight
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Create: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Modify: `telos-semantic/tests/semantic/adts/mod.rs`
 
 **Interfaces:**
 - Consumes: `ExpressionId`, `BindingId`, `VariantId`, `VariantFamilyId`, `VariantFieldId`, `DeclarationId`, `TypeKnowledge`, `TypeId`, `Selector`, `SelectorPattern`, `CaseTypeEnvironment`.
@@ -633,7 +633,7 @@ The fingerprint must change if exact candidate sets, branch proof/binding produc
 - [ ] **Step 8: Run semantic compile and the new empty/publication test.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_basic -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_basic -- --nocapture
 ```
 
 At this stage the parser exists but match analysis may still report a controlled blocked/unimplemented semantic status. The product container itself must publish without panics.
@@ -641,7 +641,7 @@ At this stage the parser exists but match analysis may still report a controlled
 - [ ] **Step 9: Commit.**
 
 ```text
-git add phalcom-semantic/src/match_semantics.rs phalcom-semantic/src/lib.rs phalcom-semantic/src/checker/analysis.rs phalcom-semantic/src/checker/context.rs phalcom-semantic/src/checker/body.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/tests/semantic/adts/match_basic.rs phalcom-semantic/tests/semantic/adts/mod.rs
+git add telos-semantic/src/match_semantics.rs telos-semantic/src/lib.rs telos-semantic/src/checker/analysis.rs telos-semantic/src/checker/context.rs telos-semantic/src/checker/body.rs telos-semantic/src/checker/mod.rs telos-semantic/tests/semantic/adts/match_basic.rs telos-semantic/tests/semantic/adts/mod.rs
 git commit -m "feat: publish formal match semantic products"
 ```
 
@@ -650,11 +650,11 @@ git commit -m "feat: publish formal match semantic products"
 ### Task 5: Build canonical `PatternSpace` from semantic types
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/pattern_space.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Create: `phalcom-semantic/tests/semantic/adts/match_unions.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/mod.rs`
+- Create: `telos-semantic/src/checker/pattern_space.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Create: `telos-semantic/tests/semantic/adts/match_unions.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Modify: `telos-semantic/tests/semantic/adts/mod.rs`
 
 **Interfaces:**
 - Consumes: `TypeStore`, `TypeData::{ExactCase, Union, Tuple, Nominal, Applied}`, `EnumSemanticTable`, `VariantInfo`, GADT compatibility callback introduced in Task 7.
@@ -742,13 +742,13 @@ Any type whose complete value partition is not supported becomes `Opaque(ty)`.
 - [ ] **Step 9: Run focused tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_unions adts::match_basic -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_unions adts::match_basic -- --nocapture
 ```
 
 - [ ] **Step 10: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/pattern_space.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/tests/semantic/adts/match_unions.rs phalcom-semantic/tests/semantic/adts/match_basic.rs phalcom-semantic/tests/semantic/adts/mod.rs
+git add telos-semantic/src/checker/pattern_space.rs telos-semantic/src/checker/mod.rs telos-semantic/tests/semantic/adts/match_unions.rs telos-semantic/tests/semantic/adts/match_basic.rs telos-semantic/tests/semantic/adts/mod.rs
 git commit -m "feat: model semantic pattern value spaces"
 ```
 
@@ -757,14 +757,14 @@ git commit -m "feat: model semantic pattern value spaces"
 ### Task 6: Resolve variant families, selectors, labels, contextual shorthand, and visibility
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Inspect/reuse: `phalcom-semantic/src/checker/associated.rs`
-- Inspect/reuse: `phalcom-semantic/src/surface.rs`
-- Inspect/reuse: `phalcom-semantic/src/enum_semantics.rs`
-- Create: `phalcom-semantic/tests/semantic/adts/match_families.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_diagnostics.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/mod.rs`
+- Create: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Inspect/reuse: `telos-semantic/src/checker/associated.rs`
+- Inspect/reuse: `telos-semantic/src/surface.rs`
+- Inspect/reuse: `telos-semantic/src/enum_semantics.rs`
+- Create: `telos-semantic/tests/semantic/adts/match_families.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_diagnostics.rs`
+- Modify: `telos-semantic/tests/semantic/adts/mod.rs`
 
 **Interfaces:**
 - Consumes: AST `VariantPattern`; `EnumSemanticTable`; `VariantInfo`; `VariantFamilyId`; `Selector` / `SelectorPattern`; declaration/type owner resolution; `VariantVisibility`.
@@ -774,7 +774,7 @@ git commit -m "feat: model semantic pattern value spaces"
 
 Declare one base family containing:
 
-```phalcom
+```telos
 @variant Dog
 @variant Dog()
 @variant Dog(_ name: String)
@@ -802,7 +802,7 @@ Assert `Result::Error(_, reason: message)` selects only the exact selector whose
 
 For scrutinee `Option<Int>`, assert:
 
-```phalcom
+```telos
 Some(x)
 None
 ```
@@ -811,7 +811,7 @@ resolve to `Option` variants.
 
 For a union where two owners expose compatible `Error(_)`, assert bare `Error(e)` produces an ambiguity diagnostic and no arbitrary global choice.
 
-- [ ] **Step 4: Implement exact selector projection using `phalcom-ast::selector` helpers.**
+- [ ] **Step 4: Implement exact selector projection using `telos-ast::selector` helpers.**
 
 Do not construct selector strings manually.
 
@@ -848,13 +848,13 @@ A pure wildcard child `_` does not expose its field value. A name binding or nes
 - [ ] **Step 10: Run family/context tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_families adts::match_diagnostics -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_families adts::match_diagnostics -- --nocapture
 ```
 
 - [ ] **Step 11: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/pattern.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/tests/semantic/adts/match_families.rs phalcom-semantic/tests/semantic/adts/match_diagnostics.rs phalcom-semantic/tests/semantic/adts/mod.rs
+git add telos-semantic/src/checker/pattern.rs telos-semantic/src/checker/mod.rs telos-semantic/tests/semantic/adts/match_families.rs telos-semantic/tests/semantic/adts/match_diagnostics.rs telos-semantic/tests/semantic/adts/mod.rs
 git commit -m "feat: resolve variant selector and family patterns"
 ```
 
@@ -863,14 +863,14 @@ git commit -m "feat: resolve variant selector and family patterns"
 ### Task 7: Implement GADT match compatibility and branch proof environments
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/gadt_match.rs`
-- Modify: `phalcom-semantic/src/checker/pattern_space.rs`
-- Modify: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Reuse: `phalcom-semantic/src/types/case_environment.rs`
-- Reuse: `phalcom-semantic/src/types/substitution.rs`
-- Create: `phalcom-semantic/tests/semantic/adts/match_gadts.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/mod.rs`
+- Create: `telos-semantic/src/checker/gadt_match.rs`
+- Modify: `telos-semantic/src/checker/pattern_space.rs`
+- Modify: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Reuse: `telos-semantic/src/types/case_environment.rs`
+- Reuse: `telos-semantic/src/types/substitution.rs`
+- Create: `telos-semantic/tests/semantic/adts/match_gadts.rs`
+- Modify: `telos-semantic/tests/semantic/adts/mod.rs`
 
 **Interfaces:**
 - Consumes: scrutinee applied enum specialization, `VariantInfo::{result_type_template, exact_case_template, case_environment}`, `TypeStore`, `TypeSubstitution`.
@@ -880,7 +880,7 @@ git commit -m "feat: resolve variant selector and family patterns"
 
 Use:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -959,7 +959,7 @@ For `Expr::Int(x) | Expr::Bool(x)`, assert branch binding `x` joins but `T = Int
 - [ ] **Step 8: Run GADT gates.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::gadt_cases adts::match_gadts -- --nocapture
+cargo test -p telos-semantic --test semantic adts::gadt_cases adts::match_gadts -- --nocapture
 ```
 
 Expected: PASS, including existing declaration-level GADT tests.
@@ -967,7 +967,7 @@ Expected: PASS, including existing declaration-level GADT tests.
 - [ ] **Step 9: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/gadt_match.rs phalcom-semantic/src/checker/pattern_space.rs phalcom-semantic/src/checker/pattern.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/tests/semantic/adts/match_gadts.rs phalcom-semantic/tests/semantic/adts/mod.rs
+git add telos-semantic/src/checker/gadt_match.rs telos-semantic/src/checker/pattern_space.rs telos-semantic/src/checker/pattern.rs telos-semantic/src/checker/mod.rs telos-semantic/tests/semantic/adts/match_gadts.rs telos-semantic/tests/semantic/adts/mod.rs
 git commit -m "feat: prove GADT case reachability in match"
 ```
 
@@ -976,12 +976,12 @@ git commit -m "feat: prove GADT case reachability in match"
 ### Task 8: Implement recursive pattern analysis, nested projections, wildcard, and binding joins
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/pattern_space.rs`
-- Create: `phalcom-semantic/tests/semantic/adts/match_or_patterns.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_gadts.rs`
-- Modify: `phalcom-semantic/tests/semantic/adts/mod.rs`
+- Modify: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/pattern_space.rs`
+- Create: `telos-semantic/tests/semantic/adts/match_or_patterns.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_gadts.rs`
+- Modify: `telos-semantic/tests/semantic/adts/mod.rs`
 
 **Interfaces:**
 - Consumes: expected `PatternSpace`, resolved variant candidates, candidate field semantic types, GADT proof environments.
@@ -1047,7 +1047,7 @@ proof = common_branch_proof(alternative.proof)
 
 Test:
 
-```phalcom
+```telos
 Result::Ok(x) | Result::Error(e) => ...
 ```
 
@@ -1064,13 +1064,13 @@ For `Option<Result<Int, Error>>`, assert `Some(Ok(x))` resolves `Some` from `Opt
 - [ ] **Step 11: Run focused tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_basic adts::match_or_patterns adts::match_gadts -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_basic adts::match_or_patterns adts::match_gadts -- --nocapture
 ```
 
 - [ ] **Step 12: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/pattern.rs phalcom-semantic/src/checker/pattern_space.rs phalcom-semantic/tests/semantic/adts/match_basic.rs phalcom-semantic/tests/semantic/adts/match_or_patterns.rs phalcom-semantic/tests/semantic/adts/match_gadts.rs phalcom-semantic/tests/semantic/adts/mod.rs
+git add telos-semantic/src/checker/pattern.rs telos-semantic/src/checker/pattern_space.rs telos-semantic/tests/semantic/adts/match_basic.rs telos-semantic/tests/semantic/adts/match_or_patterns.rs telos-semantic/tests/semantic/adts/match_gadts.rs telos-semantic/tests/semantic/adts/mod.rs
 git commit -m "feat: analyze recursive and or patterns"
 ```
 
@@ -1079,13 +1079,13 @@ git commit -m "feat: analyze recursive and or patterns"
 ### Task 9: Implement structural space intersection, subtraction, usefulness, and witnesses
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/pattern_space.rs`
-- Create: `phalcom-semantic/src/checker/exhaustiveness.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_families.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_or_patterns.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_unions.rs`
+- Modify: `telos-semantic/src/checker/pattern_space.rs`
+- Create: `telos-semantic/src/checker/exhaustiveness.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_families.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_or_patterns.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_unions.rs`
 
 **Interfaces:**
 - Consumes: normalized initial space and each analyzed pattern's matched space.
@@ -1159,7 +1159,7 @@ Prefer exact variant/nested variant witnesses; fall back to `CoverageWitness::Op
 
 Assert:
 
-```phalcom
+```telos
 Animal::Dog* => ...
 Animal::Dog(name) => ...
 ```
@@ -1177,13 +1177,13 @@ Assert an exact-case union does not widen to the enclosing enum while subtractin
 - [ ] **Step 11: Run focused semantic tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_basic adts::match_families adts::match_or_patterns adts::match_unions -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_basic adts::match_families adts::match_or_patterns adts::match_unions -- --nocapture
 ```
 
 - [ ] **Step 12: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/pattern_space.rs phalcom-semantic/src/checker/exhaustiveness.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/tests/semantic/adts/match_basic.rs phalcom-semantic/tests/semantic/adts/match_families.rs phalcom-semantic/tests/semantic/adts/match_or_patterns.rs phalcom-semantic/tests/semantic/adts/match_unions.rs
+git add telos-semantic/src/checker/pattern_space.rs telos-semantic/src/checker/exhaustiveness.rs telos-semantic/src/checker/mod.rs telos-semantic/tests/semantic/adts/match_basic.rs telos-semantic/tests/semantic/adts/match_families.rs telos-semantic/tests/semantic/adts/match_or_patterns.rs telos-semantic/tests/semantic/adts/match_unions.rs
 git commit -m "feat: prove pattern usefulness and residual coverage"
 ```
 
@@ -1192,13 +1192,13 @@ git commit -m "feat: prove pattern usefulness and residual coverage"
 ### Task 10: Analyze `Expr::Match`, prove totality, type branches, and join flow
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/match_expr.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only for scoped proof/binding helpers required by branch analysis
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_unions.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_gadts.rs`
+- Create: `telos-semantic/src/checker/match_expr.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only for scoped proof/binding helpers required by branch analysis
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_unions.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_gadts.rs`
 
 **Interfaces:**
 - Consumes: `analyze_pattern`, `PatternSpace`, usefulness/subtraction, existing `ExpectedType`, `TypedExpression`, `FlowState` join machinery.
@@ -1215,7 +1215,7 @@ one branch Never/abrupt -> other branch type
 all branches Never -> Never
 ```
 
-Use actual Phalcom source and inspect the match expression's published `ExpressionAnalysis.knowledge`.
+Use actual Telos source and inspect the match expression's published `ExpressionAnalysis.knowledge`.
 
 - [ ] **Step 2: Add static-totality tests.**
 
@@ -1288,13 +1288,13 @@ Do not desugar to `IfLet`, ordinary sends, or blocks.
 - [ ] **Step 8: Run focused tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_basic adts::match_unions adts::match_gadts -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_basic adts::match_unions adts::match_gadts -- --nocapture
 ```
 
 - [ ] **Step 9: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/match_expr.rs phalcom-semantic/src/checker/expression.rs phalcom-semantic/src/checker/mod.rs phalcom-semantic/src/checker/context.rs phalcom-semantic/tests/semantic/adts/match_basic.rs phalcom-semantic/tests/semantic/adts/match_unions.rs phalcom-semantic/tests/semantic/adts/match_gadts.rs
+git add telos-semantic/src/checker/match_expr.rs telos-semantic/src/checker/expression.rs telos-semantic/src/checker/mod.rs telos-semantic/src/checker/context.rs telos-semantic/tests/semantic/adts/match_basic.rs telos-semantic/tests/semantic/adts/match_unions.rs telos-semantic/tests/semantic/adts/match_gadts.rs
 git commit -m "feat: analyze total match expressions"
 ```
 
@@ -1303,13 +1303,13 @@ git commit -m "feat: analyze total match expressions"
 ### Task 11: Add structured match diagnostics and proof explanations
 
 **Files:**
-- Modify: `phalcom-semantic/src/diagnostic.rs`
-- Modify: `phalcom-semantic/src/explain.rs` or current explanation-step module
-- Modify: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/exhaustiveness.rs`
-- Modify: `phalcom-semantic/src/checker/gadt_match.rs`
-- Modify: `phalcom-semantic/src/checker/match_expr.rs`
-- Create/extend: `phalcom-semantic/tests/semantic/adts/match_diagnostics.rs`
+- Modify: `telos-semantic/src/diagnostic.rs`
+- Modify: `telos-semantic/src/explain.rs` or current explanation-step module
+- Modify: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/exhaustiveness.rs`
+- Modify: `telos-semantic/src/checker/gadt_match.rs`
+- Modify: `telos-semantic/src/checker/match_expr.rs`
+- Create/extend: `telos-semantic/tests/semantic/adts/match_diagnostics.rs`
 
 **Interfaces:**
 - Consumes: pattern resolution failures, GADT contradictions, usefulness, coverage witnesses, explanation arena.
@@ -1383,13 +1383,13 @@ Construct a case whose type relation intentionally reaches an analysis-blocked b
 - [ ] **Step 7: Run diagnostics tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_diagnostics adts::match_gadts -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_diagnostics adts::match_gadts -- --nocapture
 ```
 
 - [ ] **Step 8: Commit.**
 
 ```text
-git add phalcom-semantic/src/diagnostic.rs phalcom-semantic/src/explain.rs phalcom-semantic/src/checker/pattern.rs phalcom-semantic/src/checker/exhaustiveness.rs phalcom-semantic/src/checker/gadt_match.rs phalcom-semantic/src/checker/match_expr.rs phalcom-semantic/tests/semantic/adts/match_diagnostics.rs
+git add telos-semantic/src/diagnostic.rs telos-semantic/src/explain.rs telos-semantic/src/checker/pattern.rs telos-semantic/src/checker/exhaustiveness.rs telos-semantic/src/checker/gadt_match.rs telos-semantic/src/checker/match_expr.rs telos-semantic/tests/semantic/adts/match_diagnostics.rs
 git commit -m "feat: explain match exhaustiveness and GADT proofs"
 ```
 
@@ -1398,10 +1398,10 @@ git commit -m "feat: explain match exhaustiveness and GADT proofs"
 ### Task 12: Complete structural coverage policy and conservative open-domain behavior
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/pattern_space.rs`
-- Modify: `phalcom-semantic/src/checker/pattern.rs`
-- Modify: `phalcom-semantic/src/checker/exhaustiveness.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
+- Modify: `telos-semantic/src/checker/pattern_space.rs`
+- Modify: `telos-semantic/src/checker/pattern.rs`
+- Modify: `telos-semantic/src/checker/exhaustiveness.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
 - Extend: existing tuple/list semantic tests under the current `foundations`/`integration` test modules if they are the established home
 
 **Interfaces:**
@@ -1429,7 +1429,7 @@ Current `Pattern::List { elements, rest }` already distinguishes an exact-length
 
 This must be sufficient to prove the standard total partition:
 
-```phalcom
+```telos
 match xs {
     [] => empty()
     [head, *tail] => nonEmpty(head, tail)
@@ -1451,7 +1451,7 @@ over an unsound `Empty` result.
 - [ ] **Step 5: Run semantic structure tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 If the full semantic test binary is large, first run the exact modules touched, then run the complete binary before commit.
@@ -1459,7 +1459,7 @@ If the full semantic test binary is large, first run the exact modules touched, 
 - [ ] **Step 6: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/pattern_space.rs phalcom-semantic/src/checker/pattern.rs phalcom-semantic/src/checker/exhaustiveness.rs phalcom-semantic/tests/semantic
+git add telos-semantic/src/checker/pattern_space.rs telos-semantic/src/checker/pattern.rs telos-semantic/src/checker/exhaustiveness.rs telos-semantic/tests/semantic
 git commit -m "feat: make structural match coverage conservative"
 ```
 
@@ -1468,10 +1468,10 @@ git commit -m "feat: make structural match coverage conservative"
 ### Task 13: Verify semantic dependency invalidation and match product fingerprints
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/db/fingerprint.rs` — extend `callable_body_product_fingerprint` with match-resolution semantics
-- Create: `phalcom-semantic/tests/semantic/incremental/match.rs`
-- Modify: `phalcom-semantic/tests/semantic/incremental/mod.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/db/fingerprint.rs` — extend `callable_body_product_fingerprint` with match-resolution semantics
+- Create: `telos-semantic/tests/semantic/incremental/match.rs`
+- Modify: `telos-semantic/tests/semantic/incremental/mod.rs`
 
 **Interfaces:**
 - Consumes: `MatchResolutionIndex`, enum/family dependency reads, semantic DB product fingerprinting.
@@ -1522,13 +1522,13 @@ Candidate identities, branch proof/binding types, usefulness, and exhaustiveness
 - [ ] **Step 6: Run incremental tests.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic incremental::match -- --nocapture
+cargo test -p telos-semantic --test semantic incremental::match -- --nocapture
 ```
 
 - [ ] **Step 7: Commit.**
 
 ```text
-git add phalcom-semantic/src/checker/analysis.rs phalcom-semantic/src/checker/context.rs phalcom-semantic/src/db phalcom-semantic/tests/semantic/incremental
+git add telos-semantic/src/checker/analysis.rs telos-semantic/src/checker/context.rs telos-semantic/src/db telos-semantic/tests/semantic/incremental
 git commit -m "test: invalidate match proofs on semantic changes"
 ```
 
@@ -1537,14 +1537,14 @@ git commit -m "test: invalidate match proofs on semantic changes"
 ### Task 14: Final Part 05.1 conformance suite and 5.2 handoff verification
 
 **Files:**
-- Extend: `phalcom-semantic/tests/semantic/adts/match_basic.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_families.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_unions.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_gadts.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_or_patterns.rs`
-- Extend: `phalcom-semantic/tests/semantic/adts/match_diagnostics.rs`
-- Modify: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`
-- Inspect only: `phalcom-core/src/compiler/lib/patterns.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_basic.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_families.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_unions.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_gadts.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_or_patterns.rs`
+- Extend: `telos-semantic/tests/semantic/adts/match_diagnostics.rs`
+- Modify: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md`
+- Inspect only: `telos-core/src/compiler/lib/patterns.rs`
 - Inspect only: Part-04 runtime primitive tests
 
 **Interfaces:**
@@ -1555,7 +1555,7 @@ git commit -m "test: invalidate match proofs on semantic changes"
 
 Use a source combining:
 
-```phalcom
+```telos
 // conceptual shape
 match value {
     Some(Ok(x) | Cached(x)) => x
@@ -1584,7 +1584,7 @@ The test should demonstrate that a future compiler needs no source-name lookup.
 
 For:
 
-```phalcom
+```telos
 Animal::Dog(name, ..., named: age)
 ```
 
@@ -1612,15 +1612,15 @@ non-exhaustive opaque domain
 - [ ] **Step 4: Run all Part-05.1 parser gates.**
 
 ```text
-cargo test -p phalcom-ast --test lexer --test match_syntax --test match_patterns --test family_selector_syntax -- --nocapture
+cargo test -p telos-ast --test lexer --test match_syntax --test match_patterns --test family_selector_syntax -- --nocapture
 ```
 
 Expected: PASS.
 
-- [ ] **Step 5: Run complete `phalcom-ast`.**
+- [ ] **Step 5: Run complete `telos-ast`.**
 
 ```text
-cargo test -p phalcom-ast -- --nocapture
+cargo test -p telos-ast -- --nocapture
 ```
 
 Expected: PASS.
@@ -1628,7 +1628,7 @@ Expected: PASS.
 - [ ] **Step 6: Run all Part-05.1 semantic modules.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic adts::match_basic adts::match_families adts::match_unions adts::match_gadts adts::match_or_patterns adts::match_diagnostics -- --nocapture
+cargo test -p telos-semantic --test semantic adts::match_basic adts::match_families adts::match_unions adts::match_gadts adts::match_or_patterns adts::match_diagnostics -- --nocapture
 ```
 
 Expected: PASS.
@@ -1636,7 +1636,7 @@ Expected: PASS.
 - [ ] **Step 7: Run the complete semantic test binary.**
 
 ```text
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 Expected: PASS, except any repository-preexisting failures must be explicitly classified with evidence and must not be caused by 5.1 changes.
@@ -1644,7 +1644,7 @@ Expected: PASS, except any repository-preexisting failures must be explicitly cl
 - [ ] **Step 8: Run semantic library/unit tests.**
 
 ```text
-cargo test -p phalcom-semantic --lib -- --nocapture
+cargo test -p telos-semantic --lib -- --nocapture
 ```
 
 Expected: PASS.
@@ -1653,14 +1653,14 @@ Expected: PASS.
 
 ```text
 cargo fmt --all -- --check
-cargo check -p phalcom-ast -p phalcom-semantic
+cargo check -p telos-ast -p telos-semantic
 ```
 
 Expected: PASS.
 
 - [ ] **Step 10: Inspect, but do not repair, Part-05.2 compiler staging failures.**
 
-Run the narrowest compile/test command that exposes downstream exhaustive AST matches. Confirm failures are attributable to `phalcom-core` still expecting the old `Pattern::Variant`/lack of `Expr::Match` and record them in the 5.2 handoff. Do not add legacy source re-resolution to make core compile prematurely.
+Run the narrowest compile/test command that exposes downstream exhaustive AST matches. Confirm failures are attributable to `telos-core` still expecting the old `Pattern::Variant`/lack of `Expr::Match` and record them in the 5.2 handoff. Do not add legacy source re-resolution to make core compile prematurely.
 
 - [ ] **Step 11: Update the semantic coverage ledger with verified facts only.**
 
@@ -1669,7 +1669,7 @@ Record actual passing source/parser/semantic cases, exact test commands, and any
 - [ ] **Step 12: Commit the conformance gate.**
 
 ```text
-git add phalcom-ast phalcom-semantic
+git add telos-ast telos-semantic
 git commit -m "test: complete Part 5.1 match semantics conformance"
 ```
 
@@ -1711,7 +1711,7 @@ Before declaring Part 05.1 complete, verify all items below from repository stat
 - [ ] the composite handoff test proves Part 05.2 can lower without source-name lookup.
 - [ ] no runtime GADT proof state was introduced.
 - [ ] no user-level `MatchError` was introduced.
-- [ ] no `phalcom-core` execution semantics were implemented as part of 5.1.
+- [ ] no `telos-core` execution semantics were implemented as part of 5.1.
 
 ---
 

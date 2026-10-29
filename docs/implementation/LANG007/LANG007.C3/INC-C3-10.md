@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P2`
 - Task/Gate: T5/T7 static-term aliases and all-annotation availability; G3/G4
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `1c9985b6d449d8680667a91651ea64b2808c44ca`
 - Current revision: same HEAD, with an uncommitted P2 working diff
@@ -49,14 +49,14 @@ lane passes after the unrelated canonical Universe parser repair.
 
 ## 6. Minimal reproduction
 
-```phalcom
+```telos
 type data Shape { Scalar }
 data Tensor<T: Type, S: Shape>()
 type V: Type = Tensor<Int, Shape::Scalar>
 ```
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic \
   incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis -- --nocapture
 ```
 
@@ -81,7 +81,7 @@ expression::resolve_static_domain_case (separate expression consumer)
 ## 8. Scoped implementation diff
 
 The P2 working diff already contains the Alias/Header/Member graph and retained
-reverse invalidation. This session repaired `fiber.ph` parsing, updated stale
+reverse invalidation. This session repaired `fiber.telos` parsing, updated stale
 semantic test constructors, and added the failing alias/header regression.
 No static-case publication or annotation-selection code has been changed.
 

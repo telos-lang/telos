@@ -1,6 +1,6 @@
 //! Generates compile-time producer fingerprints for each compiler family.
 
-use phalcom_compiler_artifact::digest::ArtifactHasher;
+use telos_compiler_artifact::digest::ArtifactHasher;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

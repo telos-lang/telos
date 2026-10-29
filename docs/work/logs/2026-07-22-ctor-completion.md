@@ -15,7 +15,7 @@ Closed U-CTOR planning, diagnostic, and documentation debt without altering cons
 
 ## 2. Key Code and Document Changes
 
-### Core (`phalcom-core`)
+### Core (`telos-core`)
 - `compiler/lib/error.rs`: Added `CompilerError::DuplicateSelector` (`class.duplicate_selector`) and `CompilerError::DuplicateField` (`class.duplicate_field`).
 - `compiler/lib/class_decl.rs`: Updated duplicate scan pass to emit distinct diagnostic contracts; removed stale `ConstructStaticCollision` compiler comment.
 - `vm/dispatch.rs`: Updated `compiler_error` mapping to render spans for both duplicate variants.

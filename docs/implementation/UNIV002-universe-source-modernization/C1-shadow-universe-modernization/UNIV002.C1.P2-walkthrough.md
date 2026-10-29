@@ -18,10 +18,10 @@ or production ownership changes.
 
 ## Files changed
 
-- `packages/universe/src/functional/chain.ph`
-- `packages/universe/src/collections/list.ph`
-- `packages/universe/src/collections/array.ph`
-- `packages/universe/src/collections/vector.ph`
+- `packages/universe/src/functional/chain.telos`
+- `packages/universe/src/collections/list.telos`
+- `packages/universe/src/collections/array.telos`
+- `packages/universe/src/collections/vector.telos`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`
 - `packages/universe/docs/modernization/STATUS.md`
 - `docs/implementation/UNIV002-universe-source-modernization/STATUS.md`
@@ -46,7 +46,7 @@ or production ownership changes.
 ## Validation performed
 
 - Exact command:
-  `RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
+  `RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
 - Result: **1 passed, 0 failed, 0 ignored**. This parses shadow sources and
   validates unlinked interface/module shape. It does not typecheck method
   bodies, prove match exhaustiveness, link canonical shadow identities, or run

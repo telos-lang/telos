@@ -1,6 +1,6 @@
 # Public API
 
-Hypothesis for Phalcom 0.1.0 exposes the following names from the root `hypothesis` module. This file is the normative export inventory used by the release verifier.
+Hypothesis for Telos 0.1.0 exposes the following names from the root `hypothesis` module. This file is the normative export inventory used by the release verifier.
 
 ## Property metadata and execution
 

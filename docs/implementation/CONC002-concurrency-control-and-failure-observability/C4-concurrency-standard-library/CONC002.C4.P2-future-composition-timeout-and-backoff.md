@@ -46,7 +46,7 @@ Do not block aggregation on the poller PDR/C3.P2.
 
 ## 2. Future.all
 
-```phalcom
+```telos
 Future.all<T>(_ inputs: List<Future<T>>) -> Future<List<T>>
 ```
 
@@ -75,7 +75,7 @@ O(n) state and O(1) work per completion, aside from final ordered assembly.
 
 ## 3. Future.allSettled
 
-```phalcom
+```telos
 Future.allSettled<T>(
   _ inputs: List<Future<T>>
 ) -> Future<List<Result<T, Error>>>
@@ -92,7 +92,7 @@ Requirements:
 
 ## 4. Future.race
 
-```phalcom
+```telos
 Future.race<T>(_ inputs: List<Future<T>>) -> Future<T>
 ```
 
@@ -138,7 +138,7 @@ Do not build a global dependency graph.
 
 Requires C3.P1 `System.sleep`.
 
-```phalcom
+```telos
 future.timeout(_ duration: Duration) -> Future<T>
 ```
 
@@ -179,7 +179,7 @@ System.sleep(Duration.milliseconds(delay)).await
 
 Preferred result:
 
-```phalcom
+```telos
 waitBefore(_ attempt: Int) -> Unit
 ```
 
@@ -257,24 +257,24 @@ Use fake C3 clock/event injection, not wall-clock sleep assertions.
 Focused:
 
 ```bash
-cargo test -p phalcom-semantic <future_aggregation_type_tests>
-cargo test -p phalcom-core --test language-corpus <future_aggregation_lane>
-cargo test -p phalcom-core --lib <future_registration_coordinator_tests>
+cargo test -p telos-semantic <future_aggregation_type_tests>
+cargo test -p telos-core --test language-corpus <future_aggregation_lane>
+cargo test -p telos-core --lib <future_registration_coordinator_tests>
 ```
 
 With C3.P1:
 
 ```bash
-cargo test -p phalcom-core --test language-corpus <future_timeout_lane>
-cargo test -p phalcom-core --test language-corpus <backoff_time_lane>
+cargo test -p telos-core --test language-corpus <future_timeout_lane>
+cargo test -p telos-core --test language-corpus <backoff_time_lane>
 ```
 
 Then:
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --test language-corpus corpus::concurrency
-cargo test -p phalcom-core --test core
+cargo test -p telos-semantic
+cargo test -p telos-core --test language-corpus corpus::concurrency
+cargo test -p telos-core --test core
 cargo check --workspace --all-targets
 cargo fmt --all -- --check
 ```

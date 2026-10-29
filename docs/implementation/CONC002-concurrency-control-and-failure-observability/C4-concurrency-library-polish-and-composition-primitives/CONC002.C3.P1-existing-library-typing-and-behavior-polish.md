@@ -21,7 +21,7 @@ This plan is bounded library work, not full concurrency-library implementation.
 ## Source baseline and authority
 
 Inspected 2026-09-12 in the shared dirty checkout. The existing package comprises
-`phalcom-core/core/universe/src/concurrency/{fiber.ph,package.ph}`. Its source
+`telos-core/core/universe/src/concurrency/{fiber.telos,.telos}`. Its source
 contains invariant Future<T> and typed async/map/then/catch/recoverWith/flatten,
 but Fiber remains erased, Future uses string state and mixed waiter storage,
 OffBehavior carries a Dynamic payload, and timed Backoff raises as unimplemented.
@@ -64,7 +64,7 @@ its typed Fiber and timed Backoff integration gates are complete.
   a source-adjacent API table. Include existing aliases and native declarations;
   use the actual package import rather than assuming all definitions remain in
   one file. Keep inferred pending/error Future constructors context-sensitive.
-- [ ] Extend `phalcom-semantic/tests/semantic/capabilities/generics.rs` beside
+- [ ] Extend `telos-semantic/tests/semantic/capabilities/generics.rs` beside
   `universe_future_preserves_payload_types_through_async_map_then_and_await`.
   Assert canonical TypeIds for payload, nested Future and Unit, not printed names.
   Add rejected incompatible setters/callbacks and invariant Future assignment.
@@ -243,7 +243,7 @@ constructors, Unit-returning Tracer methods, and existing decorator-independent 
   bootstrap ordering and the semantic test's current single-file include together.
   Prefer a shared source loader if several tests need the split package.
 - [ ] Place formal type assertions in semantic capabilities/foundations, source
-  behavior in `phalcom-core/tests/fixtures/language/concurrency/` with paired
+  behavior in `telos-core/tests/fixtures/language/concurrency/` with paired
   expected files, and private wake/GC transitions in the existing runtime test owner.
   Use full Universe bootstrap for source behavior. Do not create an extra Cargo
   integration target for each new fixture.

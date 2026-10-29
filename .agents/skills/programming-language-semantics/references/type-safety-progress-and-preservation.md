@@ -1,6 +1,6 @@
 # Type Safety, Progress, and Preservation
 
-Progress and preservation connect static typing to dynamic semantics. Phalcom is dynamic-first, so any theorem must be scoped to a checked subset/mode rather than claimed for all source programs.
+Progress and preservation connect static typing to dynamic semantics. Telos is dynamic-first, so any theorem must be scoped to a checked subset/mode rather than claimed for all source programs.
 
 ## 1. Classic theorems
 
@@ -43,7 +43,7 @@ if v : Bool then v has one of runtime boolean forms permitted by semantics
 if v : callable type then v supports compatible call behavior or declared dynamic boundary
 ```
 
-Phalcom complicates canonical forms with class inheritance, protocols, metaclasses, dynamic descriptors, and future gradual types. Define interpretations carefully.
+Telos complicates canonical forms with class inheritance, protocols, metaclasses, dynamic descriptors, and future gradual types. Define interpretations carefully.
 
 ## 4. Substitution lemma
 
@@ -80,7 +80,7 @@ wellFormedHeap(Σ,H)
 
 and after step obtain extended `Σ'`/`H'` preserving invariants. Allocation grows heap; mutation must respect allowed contracts.
 
-## 7. Dynamic-first Phalcom theorem shape
+## 7. Dynamic-first Telos theorem shape
 
 A plausible scoped claim is:
 
@@ -154,7 +154,7 @@ This exposes hidden assumptions before formal proof.
 
 ## 16. Competency checks
 
-1. Why is `MessageNotUnderstood` not automatically type-safety violation in untyped Phalcom?
+1. Why is `MessageNotUnderstood` not automatically type-safety violation in untyped Telos?
 2. What does preservation mean when result has subtype of expected type?
 3. Why can reflection invalidate progress-like guarantees?
 4. Which lemma supports function application preservation?

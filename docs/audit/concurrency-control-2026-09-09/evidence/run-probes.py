@@ -28,18 +28,18 @@ def record(stem, result):
         failed |= not matches
 
 if args.state:
-    libraries = list((root / 'target/debug/deps').glob('libphalcom_core-*.rlib'))
+    libraries = list((root / 'target/debug/deps').glob('libtelos_core-*.rlib'))
     if not libraries:
-        raise SystemExit('Build phalcom-core with the pinned toolchain first.')
+        raise SystemExit('Build telos-core with the pinned toolchain first.')
     library = max(libraries, key=lambda p: p.stat().st_mtime)
-    with tempfile.TemporaryDirectory(prefix='phalcom-concurrency-audit-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='telos-concurrency-audit-') as temporary:
         executable = Path(temporary) / 'state-probe'
         subprocess.run(['rustup', 'run', 'nightly-2026-07-10', 'rustc', '--edition=2024',
                         str(probes / '10-state-inspection.rs'), '-L', f'dependency={root / "target/debug/deps"}',
-                        '--extern', f'phalcom_core={library}', '-o', str(executable)], cwd=root, check=True, timeout=60)
+                        '--extern', f'telos_core={library}', '-o', str(executable)], cwd=root, check=True, timeout=60)
         record('10-state-inspection', subprocess.run([str(executable)], cwd=root, capture_output=True, text=True, timeout=60))
 else:
-    files = sorted(probes.glob('*.ph'))
+    files = sorted(probes.glob('*.telos'))
     if args.only:
         known = {p.stem for p in files}
         missing = set(args.only) - known
@@ -47,6 +47,6 @@ else:
             raise SystemExit(f'Unknown probes: {sorted(missing)}')
         files = [p for p in files if p.stem in args.only]
     for source in files:
-        record(source.stem, subprocess.run([str(root / 'target/debug/phalcom'), '--plain', str(source)],
+        record(source.stem, subprocess.run([str(root / 'target/debug/telos'), '--plain', str(source)],
                                           cwd=root, capture_output=True, text=True, timeout=60))
 raise SystemExit(1 if failed else 0)

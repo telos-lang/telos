@@ -17,7 +17,7 @@ worktree: .worktrees/lang007-c4-p4-r1-stdlib
 
 This handoff documents the completed implementation state for `LANG007.C4.P11-P13-string-char-remediation-implementation-plan.md`.
 
-- **Repository:** `aureat/phalcom-lang`
+- **Repository:** `aureat/telos-lang`
 - **Active Branch:** `main`
 - **Delivered Revision:** `112396d1`
 - **Status:** `COMPLETE / COMPLETE / FOCUSED_TESTED`
@@ -34,8 +34,8 @@ histories (`e0de68b2` and `617d99f5`). See the
 ## 2. Established Architecture & Invariants
 
 1. **Semantic Pattern Authority**:
-   - `phalcom-semantic` owns all pattern analysis and publishes canonical `PatternSiteResolutionIndex` for non-match control patterns (`if let`, `while let`, `for`).
-   - `phalcom-core` consumes `ModuleLoweringSemantics::pattern_sites` and executes patterns through staged `PatternExecutionFrame` and `ExecutablePattern`.
+   - `telos-semantic` owns all pattern analysis and publishes canonical `PatternSiteResolutionIndex` for non-match control patterns (`if let`, `while let`, `for`).
+   - `telos-core` consumes `ModuleLoweringSemantics::pattern_sites` and executes patterns through staged `PatternExecutionFrame` and `ExecutablePattern`.
    - Raw-AST refutable pattern compilation helpers in `Compiler` have been retired.
    - `compile_match_expr` requires attached semantic `MatchLoweringSpec` and fails closed with `MissingMatchLoweringSemantics` if missing. Fallback pattern synthesis is eliminated.
    - `DeclarationPatternRefutable` semantic diagnostic is emitted for refutable patterns in `let` / `var` destructuring.
@@ -57,7 +57,7 @@ histories (`e0de68b2` and `617d99f5`). See the
    - String manipulation methods (`split`, `indexOf`, `contains`, `replace`, `trim`) return typed collections (`List<String>`, `String`, etc.).
 
 5. **Surface Generation**:
-   - `phalcom-native-surface-gen` includes 399 primitive declarations covering both math and char/string primitives. Verified clean with `--check`.
+   - `telos-native-surface-gen` includes 399 primitive declarations covering both math and char/string primitives. Verified clean with `--check`.
 
 ---
 
@@ -67,24 +67,24 @@ The focused verification suite for this plan:
 
 ```sh
 # Char tests (runtime, primitives, Unicode pin, identity, pattern matching)
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::chars
+RUSTFLAGS='' cargo test -p telos-core --test core language::chars
 
 # AST lexer & parser tests
-RUSTFLAGS='' cargo test -p phalcom-ast --test integration character_literal
+RUSTFLAGS='' cargo test -p telos-ast --test integration character_literal
 
 # Semantic ADT matching & pattern destructuring
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic adts::matching
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::patterns
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic adts::matching
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::patterns
 
 # Module parity and math integration
-RUSTFLAGS='' cargo test -p phalcom-core --test core parity
+RUSTFLAGS='' cargo test -p telos-core --test core parity
 
 # Language corpus strings negative tests
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::strings_negative
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::strings_negative
 
 # Workspace compilation and native surface check
 RUSTFLAGS='' cargo check --workspace
-RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --check
+RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --check
 ```
 
 ---

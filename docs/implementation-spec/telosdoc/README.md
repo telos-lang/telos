@@ -1,7 +1,7 @@
 # Telosdoc Implementation Specification
 
 **Status:** Proposed implementation specification  
-**Baseline:** `aureat/phalcom-lang` `main` at `ada585065dbb560620b2b0d75ccdca951203d45a`
+**Baseline:** `aureat/telos-lang` `main` at `ada585065dbb560620b2b0d75ccdca951203d45a`
 
 This directory translates the normative Telosdoc specification in:
 
@@ -138,7 +138,7 @@ TLD-I10 stripping PRESENTATION is execution-inert
 Current tree already provides:
 
 ```text
-phalcom-ast lexer trivia
+telos-ast lexer trivia
 SourceScopeIndex
 CallableParameterId
 SemanticSnapshot

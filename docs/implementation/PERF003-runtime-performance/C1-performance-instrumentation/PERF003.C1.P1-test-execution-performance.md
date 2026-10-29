@@ -10,7 +10,7 @@ verification: BASELINE_BLOCKED
 depends_on: []
 follows: null
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-10-05
 prepared_against_revision: 5a5bf8b2
 title: "Test-execution performance: instrumentation, semantic baseline reuse, compilation session reuse, and bootstrapped runtime image"
@@ -26,7 +26,7 @@ patch-grade implementation work package.
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   5a5bf8b2  (feat(lang007): complete C4 P2)
 ```
@@ -84,7 +84,7 @@ It is *not* checkpoint closure. Its deliverables are:
    targets; `corpus::blocks` baseline classification).
 3. A process-shared canonical semantic Universe baseline
    (`CanonicalUniverseSemanticBaseline`) that eliminates per-session Universe
-   reconstruction in `phalcom-semantic`.
+   reconstruction in `telos-semantic`.
 4. A persistent `ProgramCompilationSession` that eliminates full session
    teardown between corpus fixtures.
 5. A purpose-built `BootstrappedRuntimeImage` that eliminates per-fixture
@@ -101,16 +101,16 @@ Prepared against revision `5a5bf8b2` (HEAD of `main` on 2026-10-05).
 
 Verified facts:
 
-- `phalcom-core/Cargo.toml` declares exactly three `[[test]]` targets:
+- `telos-core/Cargo.toml` declares exactly three `[[test]]` targets:
   `core`, `language-corpus`, `cli-smoke`. `autotests = false`.
 - `scripts/test.sh` currently maps the `core-integration`, `lang`, and
   `invariants` lanes to `--test integration`, `--test lang`, and
   `--test invariants` respectively — all three are **stale names** that do not
   match any declared target (T0 fixes these).
 - `CANONICAL_UNIVERSE_PROGRAM: OnceLock<...>` exists in
-  `phalcom-core/src/modules/canonical_universe.rs`. The runtime side of
+  `telos-core/src/modules/canonical_universe.rs`. The runtime side of
   Universe compilation is **already** process-shared.
-- `SemanticWorkspaceSession::new()` in `phalcom-semantic/src/session.rs`
+- `SemanticWorkspaceSession::new()` in `telos-semantic/src/session.rs`
   calls `with_universe_source_provider()` which **rebuilds** the canonical
   semantic Universe products from scratch on every call. This is the dominant
   test-time cost on the semantic side.
@@ -133,14 +133,14 @@ Verified facts:
 ```text
 - AGENTS.md
 - docs/implementation/PERF003-runtime-performance/C1-performance-instrumentation/CHECKPOINT.md
-- phalcom-core/src/modules/canonical_universe.rs
-- phalcom-core/src/vm/bootstrap.rs
-- phalcom-semantic/src/session.rs
-- phalcom-semantic/src/types/store.rs   (TypeStore, TypeStoreId)
-- phalcom-core/tests/language_corpus/mod.rs
-- phalcom-core/Cargo.toml
+- telos-core/src/modules/canonical_universe.rs
+- telos-core/src/vm/bootstrap.rs
+- telos-semantic/src/session.rs
+- telos-semantic/src/types/store.rs   (TypeStore, TypeStoreId)
+- telos-core/tests/language_corpus/mod.rs
+- telos-core/Cargo.toml
 - scripts/test.sh
-- docs/implementation/SEMA006-semantic-integration-and-verification/C5-vm-bootstrap-tiering/phalcom-vm-bootstrap-tiering-technical-spec.md
+- docs/implementation/SEMA006-semantic-integration-and-verification/C5-vm-bootstrap-tiering/telos-vm-bootstrap-tiering-technical-spec.md
 ```
 
 ---
@@ -166,11 +166,11 @@ is prior art for the runtime side and must not be contradicted.
 
 | Concept | Current symbol/path | Invariant |
 |---|---|---|
-| Process-shared compiler product | `CanonicalUniverseProgram` / `canonical_universe_program()` in `phalcom-core/src/modules/canonical_universe.rs` | Already `OnceLock`; must remain so |
-| Semantic session construction | `SemanticWorkspaceSession::new()` / `with_universe_source_provider()` in `phalcom-semantic/src/session.rs` | Creates cold Universe every call; T4 changes this |
-| TypeStore ID | `TypeStoreId(u64)` in `phalcom-semantic/src/types/id.rs` | Used in `SemanticSnapshotId` and `StoreQualifiedTypeId`; must not regress |
-| VM full bootstrap | `VM::new()` in `phalcom-core/src/vm/bootstrap.rs` | Remains the production path; T7 adds image-based path alongside it |
-| Corpus test harness | `phalcom-core/tests/language_corpus/mod.rs` | One test per corpus group; T6/T8 change compilation reuse |
+| Process-shared compiler product | `CanonicalUniverseProgram` / `canonical_universe_program()` in `telos-core/src/modules/canonical_universe.rs` | Already `OnceLock`; must remain so |
+| Semantic session construction | `SemanticWorkspaceSession::new()` / `with_universe_source_provider()` in `telos-semantic/src/session.rs` | Creates cold Universe every call; T4 changes this |
+| TypeStore ID | `TypeStoreId(u64)` in `telos-semantic/src/types/id.rs` | Used in `SemanticSnapshotId` and `StoreQualifiedTypeId`; must not regress |
+| VM full bootstrap | `VM::new()` in `telos-core/src/vm/bootstrap.rs` | Remains the production path; T7 adds image-based path alongside it |
+| Corpus test harness | `telos-core/tests/language_corpus/mod.rs` | One test per corpus group; T6/T8 change compilation reuse |
 | `scripts/test.sh` | `scripts/test.sh` | T0 fixes stale target names |
 
 ---
@@ -219,20 +219,20 @@ observable semantics.
 #### T0.1 — Fix stale `scripts/test.sh` lanes
 
 The `core-integration`, `lang`, and `invariants` lanes reference test target
-names that do not exist in `phalcom-core/Cargo.toml`.
+names that do not exist in `telos-core/Cargo.toml`.
 
 Current (stale):
 
 ```bash
 core-integration)
-    cargo test -p phalcom-core --test integration "$@" ;;
+    cargo test -p telos-core --test integration "$@" ;;
 lang)
-    cargo test -p phalcom-core --test lang "$@" ;;
+    cargo test -p telos-core --test lang "$@" ;;
 invariants)
-    cargo test -p phalcom-core --test invariants "$@" ;;
+    cargo test -p telos-core --test invariants "$@" ;;
 ```
 
-Correct target names from `phalcom-core/Cargo.toml`:
+Correct target names from `telos-core/Cargo.toml`:
 
 | Lane | Correct target | Notes |
 |---|---|---|
@@ -244,28 +244,28 @@ Update `scripts/test.sh`:
 
 ```bash
 core-integration)
-    cargo test -p phalcom-core --test core "$@" ;;
+    cargo test -p telos-core --test core "$@" ;;
 lang)
     label="${1:-}"; [[ -n "$label" ]] && shift
     if [[ -n "$label" ]]; then
-        cargo test -p phalcom-core --test language-corpus "corpus::$label" "$@"
+        cargo test -p telos-core --test language-corpus "corpus::$label" "$@"
     else
-        cargo test -p phalcom-core --test language-corpus "$@"
+        cargo test -p telos-core --test language-corpus "$@"
     fi ;;
 invariants)
-    cargo test -p phalcom-core --test core invariants "$@" ;;
+    cargo test -p telos-core --test core invariants "$@" ;;
 ```
 
 Also update the usage/help block to match.
 
-Validate with `cargo test -p phalcom-core --test language-corpus corpus::blocks -- --exact --nocapture 2>&1 | head -30` (do not run the full suite).
+Validate with `cargo test -p telos-core --test language-corpus corpus::blocks -- --exact --nocapture 2>&1 | head -30` (do not run the full suite).
 
 #### T0.2 — Classify `corpus::blocks`
 
 Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::blocks \
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::blocks \
     -- --exact --nocapture 2>&1 | head -80
 ```
 
@@ -285,7 +285,7 @@ Do not attempt repair in T0. Record the disposition.
 ### T1 — Instrumentation layer
 
 **Scope:** Add opt-in per-phase timing and construction counters behind
-`#[cfg(feature = "test-timings")]` and/or `PHALCOM_TEST_TIMINGS=1` at
+`#[cfg(feature = "test-timings")]` and/or `TELOS_TEST_TIMINGS=1` at
 runtime.
 
 This task must be done before T4–T8 so that before/after measurements are
@@ -293,10 +293,10 @@ available.
 
 #### T1.1 — Construction counters
 
-Add global atomic counters in `phalcom-semantic` and `phalcom-core`:
+Add global atomic counters in `telos-semantic` and `telos-core`:
 
 ```rust
-// phalcom-semantic/src/instrumentation.rs  (new file)
+// telos-semantic/src/instrumentation.rs  (new file)
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub static SEMANTIC_BASELINE_BUILDS: AtomicUsize = AtomicUsize::new(0);
@@ -314,7 +314,7 @@ pub fn reset_semantic_counters() {
 }
 ```
 
-Parallel counters in `phalcom-core`:
+Parallel counters in `telos-core`:
 
 ```rust
 pub static FULL_VM_BOOTSTRAPS: AtomicUsize = AtomicUsize::new(0);
@@ -336,7 +336,7 @@ so release builds pay zero cost.
 #### T1.2 — Per-phase timing struct
 
 ```rust
-// phalcom-core/src/test_support/timing.rs  (new, cfg-gated)
+// telos-core/src/test_support/timing.rs  (new, cfg-gated)
 #[cfg(any(test, feature = "test-timings"))]
 #[derive(Debug, Default)]
 pub struct FixtureTiming {
@@ -355,7 +355,7 @@ pub struct FixtureTiming {
 }
 ```
 
-Print per-fixture timing when `PHALCOM_TEST_TIMINGS=1` is set at runtime.
+Print per-fixture timing when `TELOS_TEST_TIMINGS=1` is set at runtime.
 Do not use `println!` unconditionally; gate behind the env check.
 
 #### T1.3 — Structural counter assertions
@@ -364,7 +364,7 @@ Add two focused tests (not in the language corpus, in `core` or `semantic`
 unit tests) that assert counter behavior once baselines are shared:
 
 ```rust
-// After T4 lands, in phalcom-semantic/tests/semantic.rs
+// After T4 lands, in telos-semantic/tests/semantic.rs
 #[test]
 fn ten_sessions_share_one_baseline_build() {
     reset_semantic_counters();
@@ -377,7 +377,7 @@ fn ten_sessions_share_one_baseline_build() {
 ```
 
 ```rust
-// After T7 lands, in phalcom-core/tests/core/...
+// After T7 lands, in telos-core/tests/core/...
 #[test]
 fn image_instances_do_not_recompile_universe() {
     reset_core_counters();
@@ -402,20 +402,20 @@ and `#[ignore]`d.
 
 ---
 
-### T2 — Cache `canonical_universe_linked_program` in `phalcom-semantic`
+### T2 — Cache `canonical_universe_linked_program` in `telos-semantic`
 
 **Scope:** A smaller standalone win that is a prerequisite for T4.
 
-Currently `phalcom-semantic/src/session.rs` calls into module/link machinery
+Currently `telos-semantic/src/session.rs` calls into module/link machinery
 to build a fresh `LinkedProgram` for every new semantic session. This is
 separate from (and does not benefit from) the `CanonicalUniverseProgram`
-`OnceLock` in `phalcom-core`, because the semantic crate does its own
+`OnceLock` in `telos-core`, because the semantic crate does its own
 discovery and linking.
 
-Add a process-level cache in `phalcom-semantic`:
+Add a process-level cache in `telos-semantic`:
 
 ```rust
-// phalcom-semantic/src/session.rs  (or a new canonical_baseline.rs)
+// telos-semantic/src/session.rs  (or a new canonical_baseline.rs)
 
 static CANONICAL_LINKED_UNIVERSE: OnceLock<Arc<LinkedProgram>> = OnceLock::new();
 
@@ -450,7 +450,7 @@ already have one. Adding it is the only required API change.
 `Arc` pointer (or equivalent identity check). Also run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::db
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::db
 ```
 
 Must remain green.
@@ -518,7 +518,7 @@ pub struct TypeStore {
 Decision: implement lineage only if LANG007.C4.P3 or later explicitly requires
 store-qualified lineage checks. Do not add it speculatively.
 
-**Verification (T3):** Add a unit test in `phalcom-semantic`:
+**Verification (T3):** Add a unit test in `telos-semantic`:
 
 ```rust
 #[test]
@@ -550,7 +550,7 @@ This is the highest-value single task in the plan.
 #### T4.1 — Define the baseline struct
 
 ```rust
-// phalcom-semantic/src/canonical_baseline.rs  (new)
+// telos-semantic/src/canonical_baseline.rs  (new)
 
 pub struct CanonicalUniverseSemanticBaseline {
     linked:   Arc<LinkedProgram>,
@@ -690,10 +690,10 @@ remain independent and uncached.
 **Verification (T4):**
 
 1. Enable T1's previously-`#[ignore]`d counter assertion for semantic baseline.
-2. Run the full `phalcom-semantic` test suite:
+2. Run the full `telos-semantic` test suite:
 
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic
+   RUSTFLAGS='' cargo test -p telos-semantic --test semantic
    ```
 
    All previously-passing tests must pass. Record before/after wall-clock time.
@@ -701,7 +701,7 @@ remain independent and uncached.
 3. Run one focused corpus lane:
 
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::blocks \
+   RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::blocks \
        -- --exact
    ```
 
@@ -721,7 +721,7 @@ fixture-level source mutation per step.
 #### T5.1 — API definition
 
 ```rust
-// phalcom-core/src/compile/session.rs  (new, or phalcom-modules equivalent)
+// telos-core/src/compile/session.rs  (new, or telos-modules equivalent)
 
 pub struct ProgramCompilationSession {
     module_session:    WorkspaceModuleSession,
@@ -783,7 +783,7 @@ This test must be added before T5 is considered complete.
 
 #### T5.4 — Corpus harness integration
 
-In `phalcom-core/tests/language_corpus/mod.rs`, convert each corpus group
+In `telos-core/tests/language_corpus/mod.rs`, convert each corpus group
 from:
 
 ```rust
@@ -820,8 +820,8 @@ The performance change is purely in setup cost.
 2. Run:
 
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::blocks
-   RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::classes
+   RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::blocks
+   RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::classes
    ```
 
    All previously-passing fixtures must remain green.
@@ -835,7 +835,7 @@ improvement measured.
 ### T6 — Re-audit `core` tests for VM tier
 
 **Scope:** Low-risk, medium-value. Re-examine all direct `VM::new()` calls
-in `phalcom-core/tests/` and classify them by minimum required tier.
+in `telos-core/tests/` and classify them by minimum required tier.
 
 The existing tier constructors:
 
@@ -851,12 +851,12 @@ Classification rule:
 |---|---|
 | Heap/value/product/layout only | `VM::new_kernel()` |
 | Primitive/native class behavior | `VM::new_native()` |
-| `.ph` Universe methods / reflection / canonical values | `VM::new()` |
+| `.telos` Universe methods / reflection / canonical values | `VM::new()` |
 
 Grep the test tree:
 
 ```bash
-rg -n "VM::new\b" phalcom-core/tests/
+rg -n "VM::new\b" telos-core/tests/
 ```
 
 For each hit, assess the minimum tier. Replace with the cheaper constructor
@@ -868,7 +868,7 @@ semantics. An incorrect downgrade will produce a semantically invalid test.
 **Verification (T6):**
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test core
 ```
 
 Must remain green. Record how many `VM::new()` calls were downgraded and
@@ -888,7 +888,7 @@ This is the most invasive task. It must follow G1 (T4) and G2 (T5).
 `Heap` is not currently `Clone`. Introduce:
 
 ```rust
-// phalcom-core/src/vm/heap.rs  (or adjacent)
+// telos-core/src/vm/heap.rs  (or adjacent)
 
 pub(crate) struct HeapImage {
     // Deep copy of bootstrap-phase heap contents.
@@ -945,7 +945,7 @@ DO NOT include in image:
 ```
 
 The exact field mapping is **VERIFY-FIRST**: read `VM`'s field list in
-`phalcom-core/src/vm/` and classify each field into the correct bucket.
+`telos-core/src/vm/` and classify each field into the correct bucket.
 
 #### T7.3 — `BootstrappedRuntimeImage` struct
 
@@ -988,7 +988,7 @@ impl VM {
 #### T7.5 — Process-shared image singleton
 
 ```rust
-// phalcom-core/src/test_support/  (or vm/image.rs)
+// telos-core/src/test_support/  (or vm/image.rs)
 
 static TEST_VM_IMAGE: OnceLock<BootstrappedRuntimeImage> = OnceLock::new();
 
@@ -1038,8 +1038,8 @@ Existing outcome assertions are unchanged.
 3. Run:
 
    ```bash
-   RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::blocks
-   RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus corpus::classes
+   RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::blocks
+   RUSTFLAGS='' cargo test -p telos-core --test language-corpus corpus::classes
    ```
 
    All previously-passing fixtures must remain green.
@@ -1058,10 +1058,10 @@ record results in CHECKPOINT.md, and update PERF003.C1 plan status.
 Run with timing enabled:
 
 ```bash
-PHALCOM_TEST_TIMINGS=1 RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic \
+TELOS_TEST_TIMINGS=1 RUSTFLAGS='' cargo test -p telos-semantic --test semantic \
     2>&1 | tail -20
 
-PHALCOM_TEST_TIMINGS=1 RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus \
+TELOS_TEST_TIMINGS=1 RUSTFLAGS='' cargo test -p telos-core --test language-corpus \
     2>&1 | tail -20
 ```
 
@@ -1069,7 +1069,7 @@ Record:
 
 ```text
 Before / After comparison:
-  phalcom-semantic test wall-clock time
+  telos-semantic test wall-clock time
   corpus::classes time
   corpus::blocks time
   corpus::collections time
@@ -1099,22 +1099,22 @@ Update `PERF003.C1-CHECKPOINT.md` with evidence.
 Tests R3/R4 fixture pair:
 
 ```telos
-// fixture_a.ph
+// fixture_a.telos
 class Secret {}
 ```
 
 ```telos
-// fixture_b.ph
+// fixture_b.telos
 let x: Secret = ...   // must reject: Secret not defined
 ```
 
 ```telos
-// fixture_a2.ph
+// fixture_a2.telos
 let value = 1
 ```
 
 ```telos
-// fixture_b2.ph
+// fixture_b2.telos
 System.print(value)   // must reject: value not in scope
 ```
 
@@ -1130,12 +1130,12 @@ Do not run the workspace suite after every task.
 |---|---|
 | T0.1 (script fix) | `scripts/test.sh lang blocks -- --exact` |
 | T0.2 (blocks classify) | One-shot corpus::blocks run, read output, stop |
-| T1 (instrumentation) | `cargo check -p phalcom-semantic -p phalcom-core` |
-| T2 (linked program cache) | `cargo test -p phalcom-semantic --test semantic incremental::db` |
+| T1 (instrumentation) | `cargo check -p telos-semantic -p telos-core` |
+| T2 (linked program cache) | `cargo test -p telos-semantic --test semantic incremental::db` |
 | T3 (TypeStore fork) | Focused unit test for R6 |
-| T4 (baseline) | `cargo test -p phalcom-semantic --test semantic` (full phalcom-semantic suite) |
+| T4 (baseline) | `cargo test -p telos-semantic --test semantic` (full telos-semantic suite) |
 | T5 (compilation session) | R3, R4 tests + `corpus::blocks` + `corpus::classes` |
-| T6 (VM tier audit) | `cargo test -p phalcom-core --test core` |
+| T6 (VM tier audit) | `cargo test -p telos-core --test core` |
 | T7 (runtime image) | R5, R2 tests + `corpus::blocks` + `corpus::classes` |
 | T8 (measurement) | Broader timing run across key lanes |
 
@@ -1171,12 +1171,12 @@ Use `docs/workflow/shared-consultation-escalation-protocol.md`.
 
 | Topic | Deferred to |
 |---|---|
-| Per-fixture corpus test trials (one `Trial` per `.ph` file using `libtest-mimic`) | PERF003.C1.P2 |
+| Per-fixture corpus test trials (one `Trial` per `.telos` file using `libtest-mimic`) | PERF003.C1.P2 |
 | Arc-overlay (`Arc<DeclarationTypeTable>` + workspace overlay) to eliminate baseline map cloning | PERF003.C1.P2 |
 | Portable/relocatable compiled Universe artifacts | PERF003.C2 (proposed) |
 | Production CLI startup improvement | PERF003.C2 (proposed) |
 | Concurrency tuning (`--test-threads=N` benchmarking) | After P1 lands |
-| Repair of P2-sensitive inherited `phalcom-semantic` failures | LANG007.C4.P3 scope |
+| Repair of P2-sensitive inherited `telos-semantic` failures | LANG007.C4.P3 scope |
 
 ---
 
@@ -1185,12 +1185,12 @@ Use `docs/workflow/shared-consultation-escalation-protocol.md`.
 Before this plan is complete:
 
 - [ ] All gates (G0, G1, G2, G3) are passed with recorded evidence.
-- [ ] `scripts/test.sh` target names match `phalcom-core/Cargo.toml`.
+- [ ] `scripts/test.sh` target names match `telos-core/Cargo.toml`.
 - [ ] `corpus::blocks` disposition is recorded in CHECKPOINT.md.
 - [ ] Counter assertions (R1, R2) pass.
 - [ ] Isolation assertions (R3, R4, R5) pass.
 - [ ] `TypeStore` fork test (R6) passes.
-- [ ] `phalcom-semantic` test suite: no new failures.
+- [ ] `telos-semantic` test suite: no new failures.
 - [ ] Language corpus: no new failures in `corpus::blocks`, `corpus::classes`.
 - [ ] Wall-clock timing improvement measured and recorded.
 - [ ] PERF003.C1-CHECKPOINT.md updated with verification evidence.

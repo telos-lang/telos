@@ -18,7 +18,7 @@ deferred_reason: null
 ## Execution scope
 
 **Prepared:** 2026-09-06  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Plan B implementation baseline:** `a2b86fb4ce35657780623ad7c532d8b1d1178839`  
 **Baseline commit:** `perf(plan-a): complete semantic incrementality patch slice`  
 **Predecessor:** Plan A — Incrementality, Dependency Precision, and Semantic Propagation  
@@ -114,22 +114,22 @@ This is one commit ahead of the earlier Plan-B requirements-analysis baseline `6
 The final Plan-A patch touched the semantic/module incrementality path, including:
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/tests/semantic/incremental/a7_performance.rs
+telos-modules/src/session.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/tests/semantic/incremental/a7_performance.rs
 ```
 
 It did **not** remove the Plan-B bottlenecks in:
 
 ```text
-phalcom-semantic/src/source_index/
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/editor.rs
-phalcom-lsp/src/backend.rs
+telos-semantic/src/source_index/
+telos-semantic/src/presentation.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/editor.rs
+telos-lsp/src/backend.rs
 ```
 
 ## 2.1 Plan-A mechanisms Plan B must consume, not reproduce
@@ -290,7 +290,7 @@ target → semantic/upstream references
 
 For:
 
-```phalcom
+```telos
 from shapes import Circle as Local
 Local.new()
 ```
@@ -388,7 +388,7 @@ Files:
 
 ```text
 Cargo.toml
-phalcom-semantic/Cargo.toml
+telos-semantic/Cargo.toml
 ```
 
 Requirements:
@@ -418,7 +418,7 @@ If dependency policy rejects `im`, implement an equivalent persistent ordered-ma
 Add:
 
 ```text
-phalcom-semantic/src/source_index/reference.rs
+telos-semantic/src/source_index/reference.rs
 ```
 
 Conceptual shape:
@@ -568,7 +568,7 @@ SourceSemanticIndex::rebuild_target_occurrences()
 Add:
 
 ```text
-phalcom-semantic/src/source_index/symbol.rs
+telos-semantic/src/source_index/symbol.rs
 ```
 
 Suggested protocol-neutral types:
@@ -634,7 +634,7 @@ Recommended implementation:
 
 ## 7.8 `ModuleFormalProjection`
 
-Refactor `phalcom-semantic/src/presentation.rs`:
+Refactor `telos-semantic/src/presentation.rs`:
 
 ```rust
 #[derive(Clone, Debug, Default)]
@@ -714,7 +714,7 @@ pub import_sites_by_module:
 Thread it through:
 
 ```text
-phalcom-semantic/src/workspace.rs
+telos-semantic/src/workspace.rs
 SemanticWorkspaceInput
 ```
 
@@ -762,7 +762,7 @@ Exact representation may differ, but context construction for module M must be p
 
 For:
 
-```phalcom
+```telos
 import a.b.c
 ```
 
@@ -888,19 +888,19 @@ a2b86fb4ce35657780623ad7c532d8b1d1178839
 Read/verify:
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/editor.rs
-phalcom-lsp/src/backend.rs
+telos-modules/src/session.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/editor.rs
+telos-lsp/src/backend.rs
 
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
-phalcom-semantic/tests/semantic/incremental/a7_performance.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
-phalcom-lsp/tests/module_navigation.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/incremental/a7_performance.rs
+telos-lsp/tests/imported_binding_resolution.rs
+telos-lsp/tests/module_navigation.rs
 ```
 
 ## Tasks
@@ -917,22 +917,22 @@ phalcom-lsp/tests/module_navigation.rs
 - [ ] Run imported-binding and module-navigation LSP tests.
 - [ ] Add:
   ```text
-  phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+  telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
   ```
 - [ ] Register it in:
   ```text
-  phalcom-semantic/tests/semantic/incremental/mod.rs
+  telos-semantic/tests/semantic/incremental/mod.rs
   ```
 
 ## Verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic source_index
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic imported_resolution
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic a7_performance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic source_index
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic imported_resolution
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic a7_performance
 
-RUSTFLAGS='' cargo test -p phalcom-lsp --test imported_binding_resolution
-RUSTFLAGS='' cargo test -p phalcom-lsp --test module_navigation
+RUSTFLAGS='' cargo test -p telos-lsp --test imported_binding_resolution
+RUSTFLAGS='' cargo test -p telos-lsp --test module_navigation
 ```
 
 ## Completion criterion
@@ -956,12 +956,12 @@ test(plan-b): establish editor indexing baseline
 
 ```text
 Cargo.toml
-phalcom-semantic/Cargo.toml
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/Cargo.toml
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Tasks
@@ -1033,13 +1033,13 @@ perf(source-index): add persistent module roots
 ## Files
 
 ```text
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/reference.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/reference.rs
+telos-semantic/src/editor.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
 ```
 
 ## Tasks
@@ -1060,7 +1060,7 @@ phalcom-semantic/tests/semantic/integration/imported_resolution.rs
 
 Test:
 
-```phalcom
+```telos
 method(x) {
   let y = x
   let f = |x| x + y
@@ -1096,7 +1096,7 @@ Test:
 
 For:
 
-```phalcom
+```telos
 from provider import Item as Local
 Local.make()
 ```
@@ -1137,12 +1137,12 @@ feat(source-index): add module-owned reference contributions
 ## Files
 
 ```text
-phalcom-semantic/src/source_index/reference.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/source_index/reference.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/editor.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Replacement algorithm
@@ -1277,16 +1277,16 @@ perf(source-index): delta-maintain reverse target indexes
 ## Files
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
+telos-modules/src/session.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/imported_binding_resolution.rs
 ```
 
 ## Tasks
@@ -1323,7 +1323,7 @@ Explicitly test `Remote as Local`.
 
 Start unresolved:
 
-```phalcom
+```telos
 from missing import Thing
 Thing
 ```
@@ -1365,11 +1365,11 @@ feat(source-index): project exact import-site prefix provenance
 ## Files
 
 ```text
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
 ```
 
 ## 16.1 Type-reference coverage
@@ -1480,12 +1480,12 @@ fix(source-index): close occurrence coverage gaps
 ## Files
 
 ```text
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/tests/semantic/integration/presentation.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/editor.rs
+telos-semantic/tests/semantic/integration/presentation.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Tasks
@@ -1578,15 +1578,15 @@ perf(presentation): retain module formal projection shards
 ## Files
 
 ```text
-phalcom-semantic/src/source_index/symbol.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/session.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/perf.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
-phalcom-lsp/tests/plan_b_indexing.rs
-phalcom-lsp/Cargo.toml
+telos-semantic/src/source_index/symbol.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/session.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/perf.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-lsp/tests/plan_b_indexing.rs
+telos-lsp/Cargo.toml
 ```
 
 ## Tasks
@@ -1647,12 +1647,12 @@ perf(editor): add incremental workspace symbol index
 ## Files
 
 ```text
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/source_index/reference.rs
-phalcom-semantic/tests/semantic/integration/editor.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/source_index/reference.rs
+telos-semantic/tests/semantic/integration/editor.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Reference domain API
@@ -1781,12 +1781,12 @@ refactor(editor): cut definitions and references to exact indexes
 ## Files
 
 ```text
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/line_index.rs
-phalcom-lsp/src/perf.rs
-phalcom-lsp/tests/imported_binding_resolution.rs
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/plan_b_indexing.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/line_index.rs
+telos-lsp/src/perf.rs
+telos-lsp/tests/imported_binding_resolution.rs
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/plan_b_indexing.rs
 ```
 
 ## 20.1 Definition/reference location mapper
@@ -1999,7 +1999,7 @@ go-to-definition → upstream definition
 
 For:
 
-```phalcom
+```telos
 from a import Foo as Bar
 Bar.make()
 Bar.new()
@@ -2360,9 +2360,9 @@ If extra module→semantic metadata is required, expose a retained Plan-A index 
 
 - add persistent ordered collection dependency.
 
-## `phalcom-modules`
+## `telos-modules`
 
-### `phalcom-modules/src/session.rs`
+### `telos-modules/src/session.rs`
 
 Plan-B-only boundary work:
 
@@ -2370,17 +2370,17 @@ Plan-B-only boundary work:
 
 Do not change resolution/linking algorithms.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
-### `phalcom-semantic/Cargo.toml`
+### `telos-semantic/Cargo.toml`
 
 - consume persistent-map dependency.
 
-### `phalcom-semantic/src/workspace.rs`
+### `telos-semantic/src/workspace.rs`
 
 - carry exact importer→site product into semantic input.
 
-### `phalcom-semantic/src/source_index/mod.rs`
+### `telos-semantic/src/source_index/mod.rs`
 
 Major changes:
 
@@ -2391,7 +2391,7 @@ Major changes:
 - private representation;
 - remove global reverse rebuild.
 
-### `phalcom-semantic/src/source_index/reference.rs` — new
+### `telos-semantic/src/source_index/reference.rs` — new
 
 Own:
 
@@ -2400,7 +2400,7 @@ Own:
 - `ReferenceIndex`;
 - deterministic replacement algorithms.
 
-### `phalcom-semantic/src/source_index/symbol.rs` — new
+### `telos-semantic/src/source_index/symbol.rs` — new
 
 Own:
 
@@ -2408,31 +2408,31 @@ Own:
 - module symbol contributions;
 - persistent symbol search index.
 
-### `phalcom-semantic/src/source_index/builder.rs`
+### `telos-semantic/src/source_index/builder.rs`
 
 - module-local context;
 - exact import-site consumption;
 - enum/type-reference coverage;
 - no broad workspace context construction.
 
-### `phalcom-semantic/src/source_index/occurrence.rs`
+### `telos-semantic/src/source_index/occurrence.rs`
 
 - exact import prefix targets;
 - occurrence coverage;
 - no candidate-set guessing;
 - remove duplicate reverse index storage after cutover.
 
-### `phalcom-semantic/src/source_index/scope.rs`
+### `telos-semantic/src/source_index/scope.rs`
 
 - richer helper accessors/provenance needed by contribution construction.
 
-### `phalcom-semantic/src/presentation.rs`
+### `telos-semantic/src/presentation.rs`
 
 - `ModuleFormalProjection`;
 - persistent formal roots;
 - exact replace/retire.
 
-### `phalcom-semantic/src/session.rs`
+### `telos-semantic/src/session.rs`
 
 Central Plan-B orchestration:
 
@@ -2446,32 +2446,32 @@ Central Plan-B orchestration:
 - publish exact stats;
 - assemble snapshot without hidden global rebuild.
 
-### `phalcom-semantic/src/snapshot.rs`
+### `telos-semantic/src/snapshot.rs`
 
 - attach already-built source/formal products;
 - preserve immutable query API;
 - remove hidden all-callable projection rebuild.
 
-### `phalcom-semantic/src/editor.rs`
+### `telos-semantic/src/editor.rs`
 
 - direct definition/reference lookup;
 - lexical/semantic reference domain;
 - workspace-symbol query;
 - rename-ready dual-target view.
 
-## `phalcom-lsp`
+## `telos-lsp`
 
-### `phalcom-lsp/src/backend.rs`
+### `telos-lsp/src/backend.rs`
 
 - workspace symbol cutover;
 - grouped source-location conversion;
 - exact compiler queries only.
 
-### `phalcom-lsp/src/perf.rs`
+### `telos-lsp/src/perf.rs`
 
 - Plan-B request work counters.
 
-### `phalcom-lsp/Cargo.toml`
+### `telos-lsp/Cargo.toml`
 
 - register Plan-B integration test target.
 
@@ -2482,27 +2482,27 @@ Central Plan-B orchestration:
 ## Extend semantic integration
 
 ```text
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/integration/source_index.rs
     occurrence coverage
     enum type references
     field writes
     import prefixes
     module contribution semantics
 
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
     alias lexical vs semantic relations
 
-phalcom-semantic/tests/semantic/integration/editor.rs
+telos-semantic/tests/semantic/integration/editor.rs
     indexed query behavior
 
-phalcom-semantic/tests/semantic/integration/presentation.rs
+telos-semantic/tests/semantic/integration/presentation.rs
     formal range rebasing
 ```
 
 ## New incremental suite
 
 ```text
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 Own:
@@ -2522,14 +2522,14 @@ PB-12
 ## Existing LSP compatibility gates
 
 ```text
-phalcom-lsp/tests/imported_binding_resolution.rs
-phalcom-lsp/tests/module_navigation.rs
+telos-lsp/tests/imported_binding_resolution.rs
+telos-lsp/tests/module_navigation.rs
 ```
 
 ## New LSP Plan-B suite
 
 ```text
-phalcom-lsp/tests/plan_b_indexing.rs
+telos-lsp/tests/plan_b_indexing.rs
 ```
 
 Own:
@@ -2569,11 +2569,11 @@ Keep checkpoints independently reviewable unless repository workflow explicitly 
 ## Focused semantic
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic source_index
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic imported_resolution
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic editor
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic presentation
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic plan_b_indexing
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic source_index
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic imported_resolution
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic editor
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic presentation
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic plan_b_indexing
 ```
 
 If `plan_b_indexing` is a module inside the `semantic` integration target, use exact test filters rather than a separate test target.
@@ -2581,7 +2581,7 @@ If `plan_b_indexing` is a module inside the `semantic` integration target, use e
 ## Module boundary
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-modules
 ```
 
 Especially after B4.
@@ -2589,24 +2589,24 @@ Especially after B4.
 ## LSP focused
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-lsp --test imported_binding_resolution
-RUSTFLAGS='' cargo test -p phalcom-lsp --test module_navigation
-RUSTFLAGS='' cargo test -p phalcom-lsp --test plan_b_indexing
+RUSTFLAGS='' cargo test -p telos-lsp --test imported_binding_resolution
+RUSTFLAGS='' cargo test -p telos-lsp --test module_navigation
+RUSTFLAGS='' cargo test -p telos-lsp --test plan_b_indexing
 ```
 
 ## Full release candidates
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-modules
-RUSTFLAGS='' cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-modules
+RUSTFLAGS='' cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-lsp
 ```
 
 ## Compile
 
 ```bash
-RUSTFLAGS='' cargo check -p phalcom-semantic
-RUSTFLAGS='' cargo check -p phalcom-lsp
+RUSTFLAGS='' cargo check -p telos-semantic
+RUSTFLAGS='' cargo check -p telos-lsp
 ```
 
 ## Plan-A regression gates
@@ -2620,10 +2620,10 @@ Run the exact PA-9/PA-10/product-stability tests retained by the current reposit
 Before declaring Plan B complete:
 
 ```bash
-rg 'rebuild_target_occurrences' phalcom-semantic/src
-rg 'previous\.modules\.clone\(\)' phalcom-semantic/src
-rg 'source_index.*modules.*values\(\)' phalcom-lsp/src
-rg 'from_callable_analyses_with_source_index' phalcom-semantic/src
+rg 'rebuild_target_occurrences' telos-semantic/src
+rg 'previous\.modules\.clone\(\)' telos-semantic/src
+rg 'source_index.*modules.*values\(\)' telos-lsp/src
+rg 'from_callable_analyses_with_source_index' telos-semantic/src
 ```
 
 Expected production status:
@@ -2637,9 +2637,9 @@ Also audit broad loops:
 
 ```bash
 rg 'for .* in .*modules|for .* in .*sources|values\(\)|retain\(' \
-  phalcom-semantic/src/source_index \
-  phalcom-semantic/src/presentation.rs \
-  phalcom-lsp/src/backend.rs
+  telos-semantic/src/source_index \
+  telos-semantic/src/presentation.rs \
+  telos-lsp/src/backend.rs
 ```
 
 Every broad traversal must be classified as one of:
@@ -2901,4 +2901,4 @@ Plan B
     exact editor + index publication incrementality
 ```
 
-At that point an ordinary Phalcom edit no longer carries a hidden workspace-sized source/reference/presentation tax.
+At that point an ordinary Telos edit no longer carries a hidden workspace-sized source/reference/presentation tax.

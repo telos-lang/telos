@@ -1,4 +1,4 @@
-# Phalcom Implementation Record & Work-Lifecycle Convention
+# Telos Implementation Record & Work-Lifecycle Convention
 
 > Status: proposed canonical workflow contract  
 > Intended location: `docs/implementation/` (either as an expansion of `README.md` or as a normative companion referenced by it)  
@@ -9,7 +9,7 @@
 
 ## 1. Purpose
 
-`docs/implementation/` is the durable execution memory for Phalcom implementation work.
+`docs/implementation/` is the durable execution memory for Telos implementation work.
 
 Its records must allow a fresh architect, implementer, adviser, or reviewer to answer—without reconstructing prior sessions:
 

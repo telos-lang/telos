@@ -1,6 +1,6 @@
 # Telos Collections Expansion — Repository-Grounded Requirements Analysis
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Branch inspected:** `main`  
 **Revision inspected:** `e0de68b2e6394cc28a21dc3ca6cf0dae7c7963f4`  
 **Date:** 2026-10-07  
@@ -44,7 +44,7 @@ The most important repository-grounded conclusions are:
 
 7. **`Set<T>` is already insertion-ordered and indexable.** It has `rawAt`/`at` by insertion position while equality remains set-like and order-insensitive. Therefore the proposed `SetList<T>` is justified only if it adds **sequence-semantic order**: positional insertion/removal/move, efficient `indexOf`, and order-sensitive equality. Without those stronger semantics, it duplicates `Set`.
 
-8. **A mapping `Entry` concept already exists, but it is not yet the right canonical abstraction.** `map.ph` contains a nongeneric `Entry` class whose fields are declared `mut`, despite its documentation calling it immutable; map iteration currently yields labeled tuples `(key: K, value: V)` instead. The modern architecture should introduce/upgrade to a generic immutable value:
+8. **A mapping `Entry` concept already exists, but it is not yet the right canonical abstraction.** `map.telos` contains a nongeneric `Entry` class whose fields are declared `mut`, despite its documentation calling it immutable; map iteration currently yields labeled tuples `(key: K, value: V)` instead. The modern architecture should introduce/upgrade to a generic immutable value:
    ```telos
    data Entry<K, V>(
      _ key: K,
@@ -154,29 +154,29 @@ The analysis is grounded primarily in the following live sources.
 
 | Area | Repository source |
 |---|---|
-| Universe identities | `phalcom-native-meta/src/universe.rs` |
-| Kernel class bootstrap | `phalcom-core/src/universe/core_classes.rs` |
-| Heap object variants | `phalcom-core/src/heap/object.rs` |
-| List representation | `phalcom-core/src/heap/list.rs` |
-| Map/Set representation | `phalcom-core/src/heap/map.rs` |
-| Range representation | `phalcom-core/src/heap/range.rs` |
-| Tuple representation | `phalcom-core/src/heap/tuple.rs` |
-| Collection superclass | `phalcom-core/core/universe/src/collections/collection.ph` |
-| List surface | `phalcom-core/core/universe/src/collections/list.ph` |
-| Map surface | `phalcom-core/core/universe/src/collections/map.ph` |
-| Set surface | `phalcom-core/core/universe/src/collections/set.ph` |
-| Range surface | `phalcom-core/core/universe/src/collections/range.ph` |
-| Bytes surface | `phalcom-core/core/universe/src/collections/bytes.ph` |
-| Iterator/Iterable laws | `phalcom-core/core/universe/src/collections/iterator_laws.ph` |
-| Root equality/hash/comparison | `phalcom-core/core/universe/src/object/object.ph` |
-| Collection contract tests | `phalcom-core/tests/core/collections/contract.rs` |
+| Universe identities | `telos-native-meta/src/universe.rs` |
+| Kernel class bootstrap | `telos-core/src/universe/core_classes.rs` |
+| Heap object variants | `telos-core/src/heap/object.rs` |
+| List representation | `telos-core/src/heap/list.rs` |
+| Map/Set representation | `telos-core/src/heap/map.rs` |
+| Range representation | `telos-core/src/heap/range.rs` |
+| Tuple representation | `telos-core/src/heap/tuple.rs` |
+| Collection superclass | `telos-core/core/universe/src/collections/collection.telos` |
+| List surface | `telos-core/core/universe/src/collections/list.telos` |
+| Map surface | `telos-core/core/universe/src/collections/map.telos` |
+| Set surface | `telos-core/core/universe/src/collections/set.telos` |
+| Range surface | `telos-core/core/universe/src/collections/range.telos` |
+| Bytes surface | `telos-core/core/universe/src/collections/bytes.telos` |
+| Iterator/Iterable laws | `telos-core/core/universe/src/collections/iterator_laws.telos` |
+| Root equality/hash/comparison | `telos-core/core/universe/src/object/object.telos` |
+| Collection contract tests | `telos-core/tests/core/collections/contract.rs` |
 | Constructor decision | `docs/decisions/accepted/0051-constructors-are-ordinary-class-side-methods.md` |
 | Current binding/static decision | `docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md` |
 | Data value semantics | `docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md` |
 | Type/static domains | `docs/specs/type-level-domains.md` |
 | Existing literal decisions | `docs/decisions/accepted/0025-list-literal-syntax.md`, `docs/decisions/accepted/0028-collections-representation-and-literals.md` |
-| Static value arena | `phalcom-semantic/src/static_value/store.rs` |
-| Static materialization | `phalcom-semantic/src/materialization.rs` |
+| Static value arena | `telos-semantic/src/static_value/store.rs` |
+| Static materialization | `telos-semantic/src/materialization.rs` |
 | C4 lifecycle state | `docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md` |
 | P14 immutable-sequence proposal | `docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4.R1/LANG007.C4.P4.R1-stdlib-parse-telos-follow-on-plan.md` |
 
@@ -226,12 +226,12 @@ Any new **kernel/native** collection identity must update the canonical Universe
 For a native collection this normally implies synchronized changes across:
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/<type>.rs
-phalcom-core/src/primitive/<type>.rs
-phalcom-core/core/universe/src/collections/<type>.ph
+telos-native-meta/src/universe.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/<type>.rs
+telos-core/src/primitive/<type>.rs
+telos-core/core/universe/src/collections/<type>.telos
 native surface metadata / generated surface
 VM bootstrap / tracing / rendering / exhaustive object matches
 collection contract tests
@@ -442,7 +442,7 @@ and also:
 call(...)
 ```
 
-`examples/symbolic/src/base.ph` contains a live example:
+`examples/symbolic/src/base.telos` contains a live example:
 
 ```telos
 class Var is Expr {
@@ -511,7 +511,7 @@ rather than new argument grammar.
 
 ### Existing `Entry` cleanup
 
-`map.ph` already contains:
+`map.telos` already contains:
 
 ```telos
 class Entry {
@@ -620,7 +620,7 @@ Do not discover this limitation halfway through native Array implementation.
 The canonical file is:
 
 ```text
-phalcom-core/core/universe/src/collections/iterator_laws.ph
+telos-core/core/universe/src/collections/iterator_laws.telos
 ```
 
 `Iterator` has associated:
@@ -1391,7 +1391,7 @@ Cons:
 
 ### Recommendation
 
-Use a **native backing descriptor with a thin `.ph` public protocol** for v1, matching the established native-collection pattern.
+Use a **native backing descriptor with a thin `.telos` public protocol** for v1, matching the established native-collection pattern.
 
 ---
 
@@ -2240,10 +2240,10 @@ Do not proliferate errors for conditions already represented canonically by `Opt
 |---|---|---|
 | `Entry<K,V>` | source `data` | immutable transparent value; no native storage need |
 | `Interval<T>` | source `data` + methods | immutable descriptor; behavior in Telos |
-| `Array<T,N>` | native backing + `.ph` protocol | fixed mutable Value storage, static extent invariant |
-| `Vector<T>` | native backing + `.ph` protocol | immutable homogeneous storage; replaces P14 snapshot type |
-| `Slice<T>` | native view descriptor + `.ph` protocol | zero-copy multi-backing O(1) view |
-| `Buffer<T>` | native backing + `.ph` protocol | capacity/init-prefix semantics |
+| `Array<T,N>` | native backing + `.telos` protocol | fixed mutable Value storage, static extent invariant |
+| `Vector<T>` | native backing + `.telos` protocol | immutable homogeneous storage; replaces P14 snapshot type |
+| `Slice<T>` | native view descriptor + `.telos` protocol | zero-copy multi-backing O(1) view |
+| `Buffer<T>` | native backing + `.telos` protocol | capacity/init-prefix semantics |
 | persistent hash map | VM-internal Rust structure | structural sharing + reentrant Telos hash/equality |
 | `Bag<T>` | native/source façade over persistent hash storage | persistent multiset |
 | `MutableBag<T>` | source or native façade over current Map | current Map already supplies mutable hashing |
@@ -2309,7 +2309,7 @@ rawPush
 freeze bridge
 ```
 
-Persistent Bag/RangeMap/Bijection should expose only the raw operations needed to access/update their persistent representation; algebraic combinators stay in `.ph` when efficiently expressible.
+Persistent Bag/RangeMap/Bijection should expose only the raw operations needed to access/update their persistent representation; algebraic combinators stay in `.telos` when efficiently expressible.
 
 Do not add one primitive for every convenience method.
 
@@ -2385,7 +2385,7 @@ These targets should be testable through representation-aware focused tests/benc
 
 ## 24.1 Existing harness reuse
 
-`phalcom-core/tests/core/collections/contract.rs` already checks important collection laws.
+`telos-core/tests/core/collections/contract.rs` already checks important collection laws.
 
 Extend or factor it rather than creating unrelated test styles.
 
@@ -2758,32 +2758,32 @@ This should remain outside core collection storage implementation.
 The exact write set depends on which types receive native representation, but likely files include:
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/<new collection>.rs
-phalcom-core/src/primitive/<new collection>.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/native/install.rs
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-core/core/universe/src/collections/<new collection>.ph
-phalcom-core/core/universe/src/errors/argument.ph
-phalcom-native-surface-gen/...
-phalcom-native-surface/...
-phalcom-core/tests/core/collections/contract.rs
-phalcom-core/tests/fixtures/language/collections/...
+telos-native-meta/src/universe.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/<new collection>.rs
+telos-core/src/primitive/<new collection>.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/native/install.rs
+telos-core/core/universe/src/collections/.telos
+telos-core/core/universe/src/collections/<new collection>.telos
+telos-core/core/universe/src/errors/argument.telos
+telos-native-surface-gen/...
+telos-native-surface/...
+telos-core/tests/core/collections/contract.rs
+telos-core/tests/fixtures/language/collections/...
 ```
 
 Static support additionally touches likely authorities such as:
 
 ```text
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_eval/...
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/metadata/...
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_eval/...
+telos-semantic/src/materialization.rs
+telos-semantic/src/metadata/...
+telos-core/src/modules/semantic_lowering.rs
 compiler/runtime constant materialization paths
 ```
 

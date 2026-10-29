@@ -16,11 +16,11 @@ deferred_reason: null
 # SEMA001.C7.P1 — type system completion
 
 **Record:** implementation plan; lifecycle is recorded in the front matter.
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Baseline:** remote `main` at `e17f2733f98cb20e2a8ead5794d75ca647a950ce`  
 **Prepared:** 2026-09-04  
 **Local working-tree status:** unavailable in this planning session; repository tools exposed the remote repository state only. The implementing agent must perform the drift/baseline check described in C0 before editing.  
-**Related specification:** `phalcom-type-system-completion-technical-spec.md`
+**Related specification:** `telos-type-system-completion-technical-spec.md`
 
 ---
 
@@ -67,7 +67,7 @@ The most important architectural constraint is:
 Remote repository evidence was inspected at:
 
 ```text
-aureat/phalcom-lang
+aureat/telos-lang
 e17f2733f98cb20e2a8ead5794d75ca647a950ce
 ```
 
@@ -82,7 +82,7 @@ Before C0 begins, the implementing agent must record those facts in the implemen
 ## 2.2 Primary current evidence anchors
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     EnumDef
     VariantDecl
     GenericParameterSyntax
@@ -91,87 +91,87 @@ phalcom-ast/src/ast.rs
     SetterDef
     IndexMethodDef
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     parse_generic_parameters
     parse_where_clause
     class/enum member parsing
     variant parsing
 
-phalcom-ast/src/selector.rs
+telos-ast/src/selector.rs
     setter/index/variant selector formation
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     VariantId
     VariantConstructorId
     CallableOwnerId
     CallableId
     InvocationTargetId
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
     TypeParameterOwner
     GenericSignature
     GenericSignature::validate_publishable
 
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/declaration_signature.rs
     callable_id_for_syntax
     resolve_callable_local_generics
     merge_constructor_generic_signatures
     declaration_type_level_bindings_for_side
 
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
     generic callable application / expected-result path
 
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
     InferenceSession and inference terms
 
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
     VariantConstructorSignature
     VariantInfo
     EnumInfo
 
-phalcom-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/checker/enum_declaration.rs
     build_enum_semantics and variant products
 
-phalcom-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_environment.rs
     CaseTypeEnvironment
 
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/gadt_proof.rs
     solve_gadt_branch_proof
     equality unification
 
-phalcom-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/exhaustiveness.rs
     exact-case/pattern-space integration
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     TypeData::Applied
     TypeData::ExactCase
 
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/instantiation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/instantiation.rs
 
-phalcom-semantic/src/types/family.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/types/family.rs
+telos-semantic/src/checker/associated.rs
 
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/metadata/export.rs
 
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
     TypeNode::Applied
 
-phalcom-core/src/typing/reify.rs
+telos-core/src/typing/reify.rs
     applied type descriptor reification
 ```
 
 ## 2.3 Existing evidence that must remain green
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
-phalcom-semantic/tests/semantic/capabilities/getters.rs
-phalcom-semantic/tests/semantic/adts/
-phalcom-semantic/tests/semantic/families/
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/capabilities/getters.rs
+telos-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/families/
+telos-semantic/tests/semantic/incremental/
 ```
 
 The committed SC-4/4.5 state records generic getter parser/semantic tests as passing. That historical evidence is useful but must not be treated as a substitute for rerunning the focused baseline in C0.
@@ -320,23 +320,23 @@ Why this is a checkpoint:
 The implementation program changes the shared generic application boundary. Before touching it, the implementing agent needs one reproducible baseline proving that current getter semantics are real and that the constructor merge issue is understood in the active checkout. This prevents later failures from being misclassified as new regressions.
 
 Entry conditions:
-- repository is buildable enough to run focused `phalcom-ast`/`phalcom-semantic` tests;
+- repository is buildable enough to run focused `telos-ast`/`telos-semantic` tests;
 - companion technical specification is available;
 - no implementation edits from this program have begun.
 
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/declaration_signature.rs` — constructor signature composition and getter generics;
-- `phalcom-semantic/src/types/parameter.rs` — publication ownership invariant;
-- `phalcom-semantic/src/metadata/export.rs` — generic signature export;
-- `phalcom-semantic/tests/semantic/capabilities/getters.rs`;
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`;
-- `phalcom-ast/tests/` getter/parser tests.
+- `telos-semantic/src/checker/declaration_signature.rs` — constructor signature composition and getter generics;
+- `telos-semantic/src/types/parameter.rs` — publication ownership invariant;
+- `telos-semantic/src/metadata/export.rs` — generic signature export;
+- `telos-semantic/tests/semantic/capabilities/getters.rs`;
+- `telos-semantic/tests/semantic/integration/metadata.rs`;
+- `telos-ast/tests/` getter/parser tests.
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-semantic/src/checker/call.rs`;
-- `phalcom-semantic/tests/semantic/foundations/generic_application.rs`.
+- `telos-semantic/src/checker/call.rs`;
+- `telos-semantic/tests/semantic/foundations/generic_application.rs`.
 
 Out of scope for this checkpoint:
 - setter/index parser changes;
@@ -361,13 +361,13 @@ Hostile cases:
 Required evidence:
 
 1. `git status --short && git branch --show-current && git rev-parse HEAD` — records local branch, HEAD, and working-tree state. If the execution environment lacks git metadata, record that limitation.
-2. `cargo test -p phalcom-ast --test integration getter -- --nocapture` — proves the active parser accepts the current generic-getter surface and preserves getter grammar.
-3. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::getters -- --nocapture` — proves current generic getter semantics.
-4. `cargo test -p phalcom-semantic --test semantic semantic::foundations::generic_application -- --nocapture` — proves expected-result and bound/defaulting generic laws before shared changes.
+2. `cargo test -p telos-ast --test integration getter -- --nocapture` — proves the active parser accepts the current generic-getter surface and preserves getter grammar.
+3. `cargo test -p telos-semantic --test semantic semantic::capabilities::getters -- --nocapture` — proves current generic getter semantics.
+4. `cargo test -p telos-semantic --test semantic semantic::foundations::generic_application -- --nocapture` — proves expected-result and bound/defaulting generic laws before shared changes.
 5. Focused metadata regression added or identified in `semantic::integration::metadata` that attempts to export the generic-constructor callable signature on a generic declaration. It should either reproduce the ownership-invalid current shape or prove the active checkout has already repaired it.
 
 Do not run yet:
-- `cargo test -p phalcom-semantic --test semantic` — deferred until C10 because C0 changes no semantics;
+- `cargo test -p telos-semantic --test semantic` — deferred until C10 because C0 changes no semantics;
 - workspace tests — Final Gate.
 
 Escalate immediately if:
@@ -402,9 +402,9 @@ Owned files and symbols:
 - implementation state file only.
 
 Inspect before editing:
-- `phalcom-semantic/src/checker/declaration_signature.rs::merge_constructor_generic_signatures`;
-- `phalcom-semantic/src/types/parameter.rs::GenericSignature::validate_publishable`;
-- `phalcom-semantic/src/checker/declaration_signature.rs::resolve_callable_local_generics`.
+- `telos-semantic/src/checker/declaration_signature.rs::merge_constructor_generic_signatures`;
+- `telos-semantic/src/types/parameter.rs::GenericSignature::validate_publishable`;
+- `telos-semantic/src/checker/declaration_signature.rs::resolve_callable_local_generics`.
 
 Do not inspect unless evidence forces expansion:
 - VM/runtime;
@@ -453,8 +453,8 @@ Risk:
 
 Owned files and symbols:
 - no production edits expected;
-- `phalcom-semantic/tests/semantic/capabilities/getters.rs` — baseline authority;
-- `phalcom-ast` getter parser tests — syntax authority.
+- `telos-semantic/tests/semantic/capabilities/getters.rs` — baseline authority;
+- `telos-ast` getter parser tests — syntax authority.
 
 Inspect before editing:
 - `GetterDef` fields;
@@ -486,10 +486,10 @@ Risk:
 - Implementation fanout: multi-file only if active code already diverged
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/declaration_signature.rs::merge_constructor_generic_signatures`;
-- `phalcom-semantic/src/types/parameter.rs::GenericSignature::validate_publishable`;
-- `phalcom-semantic/src/metadata/export.rs::export_generic_signature`;
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`.
+- `telos-semantic/src/checker/declaration_signature.rs::merge_constructor_generic_signatures`;
+- `telos-semantic/src/types/parameter.rs::GenericSignature::validate_publishable`;
+- `telos-semantic/src/metadata/export.rs::export_generic_signature`;
+- `telos-semantic/tests/semantic/integration/metadata.rs`.
 
 Inspect before editing:
 - how `CallableSemanticSignature.generics` is exported;
@@ -548,18 +548,18 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/declaration_signature.rs`;
-- `phalcom-semantic/src/checker/call.rs`;
-- `phalcom-semantic/src/checker/inference.rs`;
-- `phalcom-semantic/src/checker/context.rs` if domain access belongs there;
-- `phalcom-semantic/src/signature.rs` / canonical callable signature product;
-- `phalcom-semantic/src/metadata/export.rs`;
+- `telos-semantic/src/checker/declaration_signature.rs`;
+- `telos-semantic/src/checker/call.rs`;
+- `telos-semantic/src/checker/inference.rs`;
+- `telos-semantic/src/checker/context.rs` if domain access belongs there;
+- `telos-semantic/src/signature.rs` / canonical callable signature product;
+- `telos-semantic/src/metadata/export.rs`;
 - relevant generic constructor tests.
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-semantic/src/dispatch.rs`;
-- `phalcom-semantic/src/checker/expression.rs`;
-- `phalcom-semantic/src/types/substitution.rs`;
+- `telos-semantic/src/dispatch.rs`;
+- `telos-semantic/src/checker/expression.rs`;
+- `telos-semantic/src/types/substitution.rs`;
 - explanation/trace products.
 
 Out of scope for this checkpoint:
@@ -594,10 +594,10 @@ Hostile cases:
 Required evidence:
 1. focused generic-constructor regression module — proves declaration and callable substitutions specialize simultaneously;
 2. metadata regression — proves canonical constructor signature exports successfully and owner validation remains enabled;
-3. `cargo test -p phalcom-semantic --test semantic semantic::foundations::generic_application -- --nocapture` — proves shared application solver behavior remains sound;
-4. `cargo test -p phalcom-semantic --test semantic semantic::foundations::receiver_specialization -- --nocapture` — proves declaration/callable receiver composition remains correct;
-5. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::getters -- --nocapture` — proves C1 did not regress an existing callable-local zero-arg surface;
-6. negative search: `rg 'merge_constructor_generic_signatures' phalcom-semantic` must return zero production occurrences after migration.
+3. `cargo test -p telos-semantic --test semantic semantic::foundations::generic_application -- --nocapture` — proves shared application solver behavior remains sound;
+4. `cargo test -p telos-semantic --test semantic semantic::foundations::receiver_specialization -- --nocapture` — proves declaration/callable receiver composition remains correct;
+5. `cargo test -p telos-semantic --test semantic semantic::capabilities::getters -- --nocapture` — proves C1 did not regress an existing callable-local zero-arg surface;
+6. negative search: `rg 'merge_constructor_generic_signatures' telos-semantic` must return zero production occurrences after migration.
 
 Do not run yet:
 - all ADT tests — C5/C7;
@@ -636,7 +636,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/declaration_signature.rs::semantic_signature_for_syntax` or current signature builder;
+- `telos-semantic/src/checker/declaration_signature.rs::semantic_signature_for_syntax` or current signature builder;
 - `merge_constructor_generic_signatures`;
 - `CallableSemanticSignature.generics`.
 
@@ -675,11 +675,11 @@ Target implementation:
 `CallableSemanticSignature.generics` contains only constructor-local binders. Declaration generics are composed later at application time.
 
 Edit operations:
-1. OPEN `phalcom-semantic/src/checker/declaration_signature.rs`.
+1. OPEN `telos-semantic/src/checker/declaration_signature.rs`.
 2. FIND the post-match constructor block beginning with the comment describing instantiation of declaration owner + constructor-local binders.
 3. REMOVE the assignment that merges declaration generics into `generics`.
 4. REMOVE `merge_constructor_generic_signatures` once all callers are migrated.
-5. SEARCH `rg 'merge_constructor_generic_signatures|\.generics' phalcom-semantic/src` and inspect constructor-sensitive consumers.
+5. SEARCH `rg 'merge_constructor_generic_signatures|\.generics' telos-semantic/src` and inspect constructor-sensitive consumers.
 6. CLEAN imports/comments that describe the merged signature as canonical.
 
 Code instructions:
@@ -696,7 +696,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 Reason: removal may expose callers that incorrectly depended on merged signature shape.
 
@@ -715,8 +715,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/call.rs` — application authority;
-- `phalcom-semantic/src/checker/inference.rs` — solver input;
+- `telos-semantic/src/checker/call.rs` — application authority;
+- `telos-semantic/src/checker/inference.rs` — solver input;
 - optionally a small new internal type in the checker/application layer.
 
 Inspect before editing:
@@ -916,14 +916,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/ast.rs` — `SetterDef`, `IndexMethodDef`;
-- `phalcom-ast/src/parser.rs` — member header parsing;
-- `phalcom-ast/src/selector.rs` — identity confirmation only;
-- `phalcom-semantic/src/checker/declaration_signature.rs` — setter/index signature arms;
-- `phalcom-semantic/src/source_index/builder.rs` — synthesized source callable/binding indexing;
-- `phalcom-semantic/src/db/fingerprint.rs` — semantic source fingerprints;
-- `phalcom-core/src/compiler/attributes.rs` — generated `@set` accessor construction;
-- `phalcom-semantic/tests/semantic/capabilities/`.
+- `telos-ast/src/ast.rs` — `SetterDef`, `IndexMethodDef`;
+- `telos-ast/src/parser.rs` — member header parsing;
+- `telos-ast/src/selector.rs` — identity confirmation only;
+- `telos-semantic/src/checker/declaration_signature.rs` — setter/index signature arms;
+- `telos-semantic/src/source_index/builder.rs` — synthesized source callable/binding indexing;
+- `telos-semantic/src/db/fingerprint.rs` — semantic source fingerprints;
+- `telos-core/src/compiler/attributes.rs` — generated `@set` accessor construction;
+- `telos-semantic/tests/semantic/capabilities/`.
 
 Secondary — inspect only if evidence requires it:
 - enum behavior member parsing, because setters/indexers also appear in `EnumBehaviorMember`;
@@ -960,13 +960,13 @@ Hostile cases:
 
 Required evidence:
 1. parser-focused tests for generic setter/index getter/index setter headers and `where` clauses;
-2. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::setters -- --nocapture` after adding `setters.rs` — proves RHS-driven local inference and constraints;
-3. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::index_generics -- --nocapture` — proves key/receiver/RHS/expected-result interactions and selector stability;
-4. `cargo test -p phalcom-semantic --test semantic semantic::foundations::canonical_call_application -- --nocapture` — proves assignment/index call application still follows canonical expression semantics;
-5. focused compiler attribute test or `cargo test -p phalcom-core --test core` filtered to generated accessor tests if existing tests exist — proves new AST fields do not break `@set` synthesis.
+2. `cargo test -p telos-semantic --test semantic semantic::capabilities::setters -- --nocapture` after adding `setters.rs` — proves RHS-driven local inference and constraints;
+3. `cargo test -p telos-semantic --test semantic semantic::capabilities::index_generics -- --nocapture` — proves key/receiver/RHS/expected-result interactions and selector stability;
+4. `cargo test -p telos-semantic --test semantic semantic::foundations::canonical_call_application -- --nocapture` — proves assignment/index call application still follows canonical expression semantics;
+5. focused compiler attribute test or `cargo test -p telos-core --test core` filtered to generated accessor tests if existing tests exist — proves new AST fields do not break `@set` synthesis.
 
 Do not run yet:
-- full `phalcom-semantic` suite — C10;
+- full `telos-semantic` suite — C10;
 - ADT suite — C5/C7;
 - workspace — Final Gate.
 
@@ -1002,8 +1002,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs::SetterDef`;
-- `phalcom-ast/src/parser.rs` setter member-header branch;
+- `telos-ast/src/ast.rs::SetterDef`;
+- `telos-ast/src/parser.rs` setter member-header branch;
 - AST parser tests.
 
 Inspect before editing:
@@ -1040,10 +1040,10 @@ Target implementation:
 Setter header carries the same reusable generic syntax nodes as methods/getters.
 
 Edit operations:
-1. OPEN `phalcom-ast/src/ast.rs`.
+1. OPEN `telos-ast/src/ast.rs`.
 2. FIND `pub struct SetterDef`.
 3. ADD the two generic fields adjacent to declaration/header metadata, following `GetterDef` conventions.
-4. OPEN `phalcom-ast/src/parser.rs`.
+4. OPEN `telos-ast/src/parser.rs`.
 5. FIND the branch constructing `ClassMember::Setter(SetterDef { ... })`.
 6. REUSE `parse_generic_parameters(...)` and `parse_where_clause()` rather than duplicating grammar.
 7. UPDATE every `SetterDef {` constructor using `rg 'SetterDef \{'` across the repository.
@@ -1069,7 +1069,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-ast -p phalcom-core
+cargo check -p telos-ast -p telos-core
 ```
 Reason: finds all struct-literal fanout after adding fields, including attribute-generated accessors.
 
@@ -1088,9 +1088,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs::IndexMethodDef`;
-- `phalcom-ast/src/parser.rs` index member parsing;
-- `phalcom-ast/src/selector.rs` inspect-only identity authority.
+- `telos-ast/src/ast.rs::IndexMethodDef`;
+- `telos-ast/src/parser.rs` index member parsing;
+- `telos-ast/src/selector.rs` inspect-only identity authority.
 
 Inspect before editing:
 - exact index getter/setter grammar;
@@ -1110,9 +1110,9 @@ Must not:
 - create generic-specific index selector kinds.
 
 Edit operations:
-1. OPEN `phalcom-ast/src/ast.rs` and FIND `IndexMethodDef`.
+1. OPEN `telos-ast/src/ast.rs` and FIND `IndexMethodDef`.
 2. ADD generic binder and `where` fields.
-3. OPEN `phalcom-ast/src/parser.rs` and FIND index member parser/construction.
+3. OPEN `telos-ast/src/parser.rs` and FIND index member parser/construction.
 4. REUSE callable generic binder parser.
 5. UPDATE every `IndexMethodDef {` struct literal.
 6. ASSERT via parser/selector test that `[]`/`[]=` selector identity is unchanged between generic/non-generic declarations with identical labels.
@@ -1144,7 +1144,7 @@ Risk:
 - Implementation fanout: local/multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/declaration_signature.rs` setter arm;
+- `telos-semantic/src/checker/declaration_signature.rs` setter arm;
 - `resolve_callable_local_generics`;
 - setter parameter `parameter_fact` path.
 
@@ -1274,9 +1274,9 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/selector.rs`;
-- `phalcom-semantic/src/checker/declaration_signature.rs::callable_id_for_syntax`;
-- `phalcom-semantic/src/source_index/builder.rs::visit_member` and index branch;
+- `telos-ast/src/selector.rs`;
+- `telos-semantic/src/checker/declaration_signature.rs::callable_id_for_syntax`;
+- `telos-semantic/src/source_index/builder.rs::visit_member` and index branch;
 - LSP selector wrappers only if compiler errors require updates.
 
 Source of truth:
@@ -1305,7 +1305,7 @@ Risk:
 - Implementation fanout: local
 
 Owned files and symbols:
-- `phalcom-semantic/src/db/fingerprint.rs` member hashing;
+- `telos-semantic/src/db/fingerprint.rs` member hashing;
 - `capabilities/mod.rs` new test modules.
 
 Inspect before editing:
@@ -1351,15 +1351,15 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/declaration_signature.rs::declaration_type_level_bindings_for_side`;
-- `phalcom-semantic/src/checker/declaration.rs` member/field signature formation;
+- `telos-semantic/src/checker/declaration_signature.rs::declaration_type_level_bindings_for_side`;
+- `telos-semantic/src/checker/declaration.rs` member/field signature formation;
 - receiver/member specialization code in `checker/call.rs`, `dispatch.rs`, `associated.rs` as confirmed by drift check;
 - semantic expression/application publication product;
 - Family bound target representation;
 - semantic tests for receiver specialization/fields/Families.
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-core/src/modules/semantic_lowering.rs` to ensure the applied receiver can be carried forward without implementing runtime storage;
+- `telos-core/src/modules/semantic_lowering.rs` to ensure the applied receiver can be carried forward without implementing runtime storage;
 - metadata presentation if class-side specialized signatures are published there.
 
 Out of scope for this checkpoint:
@@ -1396,7 +1396,7 @@ Hostile cases:
 
 Required evidence:
 1. focused new `semantic::integration::applied_class_side` tests — proves specialization/underconstraint/identity;
-2. `cargo test -p phalcom-semantic --test semantic semantic::foundations::receiver_specialization -- --nocapture` — preserves existing receiver rules;
+2. `cargo test -p telos-semantic --test semantic semantic::foundations::receiver_specialization -- --nocapture` — preserves existing receiver rules;
 3. generic constructor tests from C1 — prove inferred and explicit receiver convergence;
 4. focused Family invocation tests if bound applied class-side capture exists/gets added;
 5. a semantic publication assertion that the resolved invocation product exposes canonical `Box<Int>` rather than only bare `Box`.
@@ -1439,8 +1439,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/declaration_signature.rs::declaration_type_level_bindings_for_side`;
-- `phalcom-semantic/src/checker/declaration.rs` field/member formation callers.
+- `telos-semantic/src/checker/declaration_signature.rs::declaration_type_level_bindings_for_side`;
+- `telos-semantic/src/checker/declaration.rs` field/member formation callers.
 
 Inspect before editing:
 - all callers of `declaration_type_level_bindings_for_side`;
@@ -1616,8 +1616,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/types/family.rs`;
-- `phalcom-semantic/src/checker/associated.rs`;
+- `telos-semantic/src/types/family.rs`;
+- `telos-semantic/src/checker/associated.rs`;
 - Family invocation tests.
 
 Inspect before editing:
@@ -1652,14 +1652,14 @@ Risk:
 - Implementation fanout: test-only
 
 Owned files and symbols:
-- proposed `phalcom-semantic/tests/semantic/integration/applied_class_side.rs`;
+- proposed `telos-semantic/tests/semantic/integration/applied_class_side.rs`;
 - `integration/mod.rs`.
 
 Source of truth:
 - semantic snapshot callable/field/application facts.
 
 Required cases:
-```phalcom
+```telos
 class Box<T> {
   @class
   const _instances: List<Box<T>>
@@ -1707,19 +1707,19 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/ast.rs::VariantDecl`;
-- `phalcom-ast/src/parser.rs` variant declaration parser;
-- `phalcom-ast/src/selector.rs` variant selector formation;
-- `phalcom-semantic/src/identity.rs` — existing `CallableOwnerId::Variant`, optional helper only;
-- `phalcom-semantic/src/enum_semantics.rs::VariantConstructorSignature`, `VariantInfo`;
-- `phalcom-semantic/src/checker/enum_declaration.rs::build_enum_semantics` and local helpers;
-- `phalcom-semantic/src/types/annotation.rs` generic signature resolver;
-- `phalcom-semantic/src/db/fingerprint.rs` enum/variant contract hashing;
+- `telos-ast/src/ast.rs::VariantDecl`;
+- `telos-ast/src/parser.rs` variant declaration parser;
+- `telos-ast/src/selector.rs` variant selector formation;
+- `telos-semantic/src/identity.rs` — existing `CallableOwnerId::Variant`, optional helper only;
+- `telos-semantic/src/enum_semantics.rs::VariantConstructorSignature`, `VariantInfo`;
+- `telos-semantic/src/checker/enum_declaration.rs::build_enum_semantics` and local helpers;
+- `telos-semantic/src/types/annotation.rs` generic signature resolver;
+- `telos-semantic/src/db/fingerprint.rs` enum/variant contract hashing;
 - ADT declaration/generic tests.
 
 Secondary — inspect only if evidence requires it:
-- `phalcom-semantic/src/checker/declaration_signature.rs::callable_id_for_syntax` for identity conventions;
-- `phalcom-semantic/src/db/query.rs` variant-owned callable query lookup;
+- `telos-semantic/src/checker/declaration_signature.rs::callable_id_for_syntax` for identity conventions;
+- `telos-semantic/src/db/query.rs` variant-owned callable query lookup;
 - metadata exporter if enum variant signatures are exported through another product.
 
 Out of scope for this checkpoint:
@@ -1752,7 +1752,7 @@ Hostile cases:
 
 Required evidence:
 1. parser tests for `@variant V<T>(...)`, `where`, result annotations, and invalid binder forms;
-2. `cargo test -p phalcom-semantic --test semantic semantic::adts::declarations -- --nocapture` — preserves existing enum declaration laws;
+2. `cargo test -p telos-semantic --test semantic semantic::adts::declarations -- --nocapture` — preserves existing enum declaration laws;
 3. focused additions in `semantic::adts::generics` — prove variant-local owner identity, nested scope resolution, and constraints;
 4. metadata/fingerprint test — prove local signature is durable and owner-valid;
 5. identity assertion — exact `VariantId`/selector unchanged by generic binder syntax.
@@ -1794,7 +1794,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs::VariantDecl`;
+- `telos-ast/src/ast.rs::VariantDecl`;
 - all `VariantDecl {` constructors.
 
 Inspect before editing:
@@ -1814,7 +1814,7 @@ Must not:
 - encode them in payload `ParameterDef`s.
 
 Edit operations:
-1. OPEN `phalcom-ast/src/ast.rs`.
+1. OPEN `telos-ast/src/ast.rs`.
 2. FIND `pub struct VariantDecl`.
 3. ADD generic/where fields near name/header data before payload/result.
 4. SEARCH `rg 'VariantDecl \{'` repository-wide.
@@ -1826,7 +1826,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core
+cargo check -p telos-ast -p telos-semantic -p telos-core
 ```
 Reason: AST struct-literal fanout can span compiler transformations/tests.
 
@@ -1842,7 +1842,7 @@ Risk:
 - Implementation fanout: local
 
 Owned files and symbols:
-- `phalcom-ast/src/parser.rs` variant parser;
+- `telos-ast/src/parser.rs` variant parser;
 - parser tests.
 
 Inspect before editing:
@@ -1888,7 +1888,7 @@ Risk:
 - Implementation fanout: local/multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/identity.rs::CallableId`, `CallableOwnerId`, `VariantId`;
+- `telos-semantic/src/identity.rs::CallableId`, `CallableOwnerId`, `VariantId`;
 - `enum_declaration.rs` constructor signature construction.
 
 Inspect before editing:
@@ -1951,7 +1951,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/enum_declaration.rs`;
+- `telos-semantic/src/checker/enum_declaration.rs`;
 - `types::annotation::resolve_generic_signature`;
 - `TypeFormationSite` construction for variants.
 
@@ -2025,7 +2025,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
+- `telos-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
 - constructors in `enum_declaration.rs`;
 - all readers of `VariantConstructorSignature`.
 
@@ -2078,8 +2078,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/db/fingerprint.rs` enum/variant source hashing;
-- `phalcom-semantic/src/metadata/export.rs` if variant constructor signature export exists;
+- `telos-semantic/src/db/fingerprint.rs` enum/variant source hashing;
+- `telos-semantic/src/metadata/export.rs` if variant constructor signature export exists;
 - ADT generic tests.
 
 Inspect before editing:
@@ -2125,10 +2125,10 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/associated.rs` — variant family resolution/application;
+- `telos-semantic/src/checker/associated.rs` — variant family resolution/application;
 - variant constructor invocation path in `checker/expression.rs` / `checker/call.rs` as discovered by drift check;
-- `phalcom-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
-- `phalcom-semantic/src/types/family.rs`;
+- `telos-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
+- `telos-semantic/src/types/family.rs`;
 - ADT constructor/generic/associated/Family tests.
 
 Secondary — inspect only if evidence requires it:
@@ -2164,10 +2164,10 @@ Hostile cases:
 - captured generic variant Family can be invoked at different instantiations if Family semantics permit repeated use.
 
 Required evidence:
-1. `cargo test -p phalcom-semantic --test semantic semantic::adts::constructors -- --nocapture` — existing constructor behavior remains green;
+1. `cargo test -p telos-semantic --test semantic semantic::adts::constructors -- --nocapture` — existing constructor behavior remains green;
 2. focused `semantic::adts::generics` additions — generic variant argument/expected result/bounds/owner domains;
-3. `cargo test -p phalcom-semantic --test semantic semantic::adts::associated -- --nocapture` — associated family resolution remains canonical;
-4. `cargo test -p phalcom-semantic --test semantic semantic::families -- --nocapture` or the repository's focused Family invocation modules — generic target retention/application;
+3. `cargo test -p telos-semantic --test semantic semantic::adts::associated -- --nocapture` — associated family resolution remains canonical;
+4. `cargo test -p telos-semantic --test semantic semantic::families -- --nocapture` or the repository's focused Family invocation modules — generic target retention/application;
 5. identity assertion that `VariantConstructorId` is unchanged across `U=Int` / `U=String` calls.
 
 Do not run yet:
@@ -2369,7 +2369,7 @@ Risk:
 - Implementation fanout: test-only
 
 Owned files and symbols:
-- `phalcom-semantic/tests/semantic/adts/generics.rs`;
+- `telos-semantic/tests/semantic/adts/generics.rs`;
 - Family tests if separate.
 
 Required cases:
@@ -2409,7 +2409,7 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/types/` scoped/local type representation discovered during Task 35;
+- `telos-semantic/src/types/` scoped/local type representation discovered during Task 35;
 - `types/type_lambda.rs` / scoped type arena if suitable;
 - `checker/inference.rs` only where inference terms need a rigid leaf;
 - `types/relation.rs`;
@@ -2458,7 +2458,7 @@ Required evidence:
 3. composite free-rigid walker tests;
 4. metadata publication rejection test;
 5. alpha-normalization/equivalence helper test;
-6. `cargo test -p phalcom-semantic --lib checker::inference::tests:: -- --nocapture` — proves flexible inference baseline remains green if inference internals changed.
+6. `cargo test -p telos-semantic --lib checker::inference::tests:: -- --nocapture` — proves flexible inference baseline remains green if inference internals changed.
 
 Do not run yet:
 - ADT matching tests — C7;
@@ -2498,7 +2498,7 @@ Risk:
 - Implementation fanout: investigate-before-edit
 
 Owned files and symbols:
-- `phalcom-semantic/src/types/type_lambda.rs` and scoped type arena;
+- `telos-semantic/src/types/type_lambda.rs` and scoped type arena;
 - `types/id.rs` scoped IDs;
 - `checker/inference.rs::InferenceTerm`;
 - `types/store.rs::TypeData`;
@@ -2612,7 +2612,7 @@ Must not:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 Reason: exhaustive Rust matches provide useful migration evidence after adding a new local type variant.
 
@@ -2769,16 +2769,16 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/types/case_environment.rs` — existing declaration-index equation authority;
+- `telos-semantic/src/types/case_environment.rs` — existing declaration-index equation authority;
 - new `types/case_instantiation.rs` or checker-local equivalent if justified;
-- `phalcom-semantic/src/checker/gadt_proof.rs`;
-- pattern matching code under `phalcom-semantic/src/checker/` discovered by drift check;
-- `phalcom-semantic/src/checker/exhaustiveness.rs`;
-- `phalcom-semantic/src/checker/pattern_space.rs`;
-- `phalcom-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
-- `phalcom-semantic/tests/semantic/adts/matching.rs`;
-- `phalcom-semantic/tests/semantic/adts/vertical_gadt.rs`;
-- `phalcom-semantic/tests/semantic/adts/generics.rs`.
+- `telos-semantic/src/checker/gadt_proof.rs`;
+- pattern matching code under `telos-semantic/src/checker/` discovered by drift check;
+- `telos-semantic/src/checker/exhaustiveness.rs`;
+- `telos-semantic/src/checker/pattern_space.rs`;
+- `telos-semantic/src/enum_semantics.rs::VariantConstructorSignature`;
+- `telos-semantic/tests/semantic/adts/matching.rs`;
+- `telos-semantic/tests/semantic/adts/vertical_gadt.rs`;
+- `telos-semantic/tests/semantic/adts/generics.rs`.
 
 Secondary — inspect only if evidence requires it:
 - flow/refinement modules that consume branch proofs;
@@ -2819,13 +2819,13 @@ Hostile cases:
 - impossible indexed case remains impossible.
 
 Required evidence:
-1. `cargo test -p phalcom-semantic --test semantic semantic::adts::vertical_gadt -- --nocapture` — preserves/extends indexed GADT core;
-2. `cargo test -p phalcom-semantic --test semantic semantic::adts::matching -- --nocapture` — proves branch integration/exhaustiveness;
+1. `cargo test -p telos-semantic --test semantic semantic::adts::vertical_gadt -- --nocapture` — preserves/extends indexed GADT core;
+2. `cargo test -p telos-semantic --test semantic semantic::adts::matching -- --nocapture` — proves branch integration/exhaustiveness;
 3. focused additions in `semantic::adts::generics` for shared/fresh local existentials;
 4. internal assertion/test that one binder maps to one rigid in `CaseInstantiation`;
 5. hostile test that unrelated matches do not share a rigid;
 6. hostile test that rigid is not solved to make a branch succeed;
-7. `cargo test -p phalcom-semantic --test semantic semantic::adts::exact_cases -- --nocapture` only if C7 changes exact-case proof code transitively; otherwise defer to C8.
+7. `cargo test -p telos-semantic --test semantic semantic::adts::exact_cases -- --nocapture` only if C7 changes exact-case proof code transitively; otherwise defer to C8.
 
 Do not run yet:
 - full ADT suite until C8;
@@ -2994,7 +2994,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/gadt_proof.rs::solve_gadt_branch_proof`;
+- `telos-semantic/src/checker/gadt_proof.rs::solve_gadt_branch_proof`;
 - equality normalization/unification helper;
 - local type relation API from C6.
 
@@ -3203,9 +3203,9 @@ Hostile cases:
 Required evidence:
 1. new `semantic::adts::existentials` test module with direct/wrapper/assignment/call/widening cases;
 2. closure capture hostile test in the same module or callable-publication suite;
-3. `cargo test -p phalcom-semantic --test semantic semantic::adts::exact_cases -- --nocapture` — exact-case canonical behavior + hidden local reconstruction;
-4. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::flow_branches -- --nocapture` if branch join/publication code changed;
-5. `cargo test -p phalcom-semantic --test semantic semantic::capabilities::callable_publication -- --nocapture` if closure capture code changed;
+3. `cargo test -p telos-semantic --test semantic semantic::adts::exact_cases -- --nocapture` — exact-case canonical behavior + hidden local reconstruction;
+4. `cargo test -p telos-semantic --test semantic semantic::capabilities::flow_branches -- --nocapture` if branch join/publication code changed;
+5. `cargo test -p telos-semantic --test semantic semantic::capabilities::callable_publication -- --nocapture` if closure capture code changed;
 6. metadata export negative test for escaped rigid as defense-in-depth.
 
 Do not run yet:
@@ -3440,7 +3440,7 @@ Risk:
 - Implementation fanout: test/diagnostic
 
 Owned files and symbols:
-- `phalcom-semantic/src/diagnostic.rs` diagnostic code registry;
+- `telos-semantic/src/diagnostic.rs` diagnostic code registry;
 - new ADT existential test module.
 
 Inspect before editing:
@@ -3490,13 +3490,13 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-native-meta` generic/native surface schema;
-- `phalcom-native-surface`;
-- `phalcom-native-surface-gen`;
-- `phalcom-semantic/src/types/native.rs` or current native registration/import module;
-- `phalcom-semantic/src/metadata/export.rs`;
-- `phalcom-type-meta/src/generic.rs` / callable metadata records;
-- `phalcom-core/src/compiler/attributes.rs` generated getter/setter/index construction;
+- `telos-native-meta` generic/native surface schema;
+- `telos-native-surface`;
+- `telos-native-surface-gen`;
+- `telos-semantic/src/types/native.rs` or current native registration/import module;
+- `telos-semantic/src/metadata/export.rs`;
+- `telos-type-meta/src/generic.rs` / callable metadata records;
+- `telos-core/src/compiler/attributes.rs` generated getter/setter/index construction;
 - native/core ADT semantic tests;
 - metadata integration tests.
 
@@ -3537,10 +3537,10 @@ Hostile cases:
 
 Required evidence:
 1. focused native metadata/import unit tests — generic binder ownership and constraint lowering;
-2. `cargo test -p phalcom-semantic --test semantic semantic::adts::native_core -- --nocapture` if native ADT path changed;
+2. `cargo test -p telos-semantic --test semantic semantic::adts::native_core -- --nocapture` if native ADT path changed;
 3. source/native generic callable parity semantic tests;
-4. `cargo test -p phalcom-semantic --test semantic semantic::integration::metadata -- --nocapture` — generic signatures export/validate;
-5. focused `phalcom-core` attribute/generated accessor tests after AST field changes;
+4. `cargo test -p telos-semantic --test semantic semantic::integration::metadata -- --nocapture` — generic signatures export/validate;
+5. focused `telos-core` attribute/generated accessor tests after AST field changes;
 6. native catalog fingerprint test proving generic contract edit changes structural fingerprint if that schema participates in cache identity.
 
 Do not run yet:
@@ -3579,13 +3579,13 @@ Risk:
 - Implementation fanout: cross-crate
 
 Owned files and symbols:
-- `phalcom-native-meta` callable/surface record;
-- `phalcom-native-surface-gen` extraction/generation;
+- `telos-native-meta` callable/surface record;
+- `telos-native-surface-gen` extraction/generation;
 - catalog fingerprinting.
 
 Inspect before editing:
 - exact current `NativeSurfaceRecord` / callable metadata fields;
-- whether generic type syntax is already representable by `phalcom-type-syntax`;
+- whether generic type syntax is already representable by `telos-type-syntax`;
 - schema/version compatibility policy;
 - how native parameter/result type expressions are currently lowered.
 
@@ -3698,7 +3698,7 @@ Risk:
 - Implementation fanout: multi-file mechanical
 
 Owned files and symbols:
-- `phalcom-core/src/compiler/attributes.rs`;
+- `telos-core/src/compiler/attributes.rs`;
 - any compiler macro/derivation constructing `SetterDef`, `IndexMethodDef`, `VariantDecl`.
 
 Inspect before editing:
@@ -3719,7 +3719,7 @@ Testing classification:
 
 Optional compile checkpoint:
 ```bash
-cargo check -p phalcom-core --all-targets
+cargo check -p telos-core --all-targets
 ```
 Reason: exhaustive struct-literal migration and generated compiler code compilation.
 
@@ -3735,8 +3735,8 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/metadata/export.rs`;
-- `phalcom-type-meta/src/generic.rs`;
+- `telos-semantic/src/metadata/export.rs`;
+- `telos-type-meta/src/generic.rs`;
 - callable/enum metadata records;
 - stable callable identity conversion for `CallableOwnerId::Variant`.
 
@@ -3805,7 +3805,7 @@ Tasks:
 
 Why this is a checkpoint:
 
-Every preceding checkpoint can be locally correct while still violating Phalcom's established cold/incremental publication guarantees. C10 certifies the final semantic products under edits and then runs the broad affected-crate suites once, after all shared changes have landed.
+Every preceding checkpoint can be locally correct while still violating Telos's established cold/incremental publication guarantees. C10 certifies the final semantic products under edits and then runs the broad affected-crate suites once, after all shared changes have landed.
 
 Entry conditions:
 - C0–C9 COMPLETE;
@@ -3815,11 +3815,11 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/db/fingerprint.rs`;
+- `telos-semantic/src/db/fingerprint.rs`;
 - query/dependency registration modules affected by declaration/callable/variant products;
-- `phalcom-semantic/tests/semantic/incremental/`;
+- `telos-semantic/tests/semantic/incremental/`;
 - semantic test module registry;
-- protected `phalcom-core` monad/Either/ADT tests;
+- protected `telos-core` monad/Either/ADT tests;
 - documentation/state files.
 
 Secondary — inspect only if evidence requires it:
@@ -3859,11 +3859,11 @@ Required evidence:
 1. focused new incremental tests for callable local binders/constraints;
 2. focused new incremental tests for generic variant declaration/construction/matching;
 3. cold-vs-incremental structural comparison of branch existential result/proof using alpha-equivalent local binders;
-4. `cargo test -p phalcom-semantic --test semantic semantic::incremental -- --nocapture` — all incremental semantic tests;
-5. `cargo test -p phalcom-semantic --test semantic semantic::adts -- --nocapture` — full ADT semantic suite once after C8–C10 integration;
-6. `cargo test -p phalcom-semantic --test semantic semantic::families -- --nocapture` — Family integration;
-7. `cargo test -p phalcom-semantic --test semantic` — full semantic package integration;
-8. `cargo test -p phalcom-core --test core monads:: -- --nocapture` and `cargo test -p phalcom-core --test core either:: -- --nocapture` — protected generic/ADT core behavior if still present under these names;
+4. `cargo test -p telos-semantic --test semantic semantic::incremental -- --nocapture` — all incremental semantic tests;
+5. `cargo test -p telos-semantic --test semantic semantic::adts -- --nocapture` — full ADT semantic suite once after C8–C10 integration;
+6. `cargo test -p telos-semantic --test semantic semantic::families -- --nocapture` — Family integration;
+7. `cargo test -p telos-semantic --test semantic` — full semantic package integration;
+8. `cargo test -p telos-core --test core monads:: -- --nocapture` and `cargo test -p telos-core --test core either:: -- --nocapture` — protected generic/ADT core behavior if still present under these names;
 9. targeted core typing/reflection tests if metadata schema changed.
 
 Do not run yet:
@@ -3901,7 +3901,7 @@ Risk:
 - Implementation fanout: local/multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/db/fingerprint.rs`;
+- `telos-semantic/src/db/fingerprint.rs`;
 - declaration/interface fingerprint helpers.
 
 Inspect before editing:
@@ -3944,7 +3944,7 @@ Risk:
 - Implementation fanout: test-only / dependency fix if failure
 
 Owned files and symbols:
-- `phalcom-semantic/tests/semantic/incremental/` appropriate module.
+- `telos-semantic/tests/semantic/incremental/` appropriate module.
 
 Source of truth:
 - canonical callable signature fingerprint/dependency edge.
@@ -4037,12 +4037,12 @@ Owned files and symbols:
 
 Verification order:
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::adts -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::families -- --nocapture
-cargo test -p phalcom-semantic --test semantic semantic::incremental -- --nocapture
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-core --test core monads:: -- --nocapture
-cargo test -p phalcom-core --test core either:: -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::adts -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::families -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::incremental -- --nocapture
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-core --test core monads:: -- --nocapture
+cargo test -p telos-core --test core either:: -- --nocapture
 ```
 
 Each failure enters the failure protocol in §11 before changing code.
@@ -4217,7 +4217,7 @@ workspace delivery gate
 ## 9.3 What key commands prove
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Proves:
@@ -4228,21 +4228,21 @@ Does not prove:
 - generic ownership/inference semantics.
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::foundations::generic_application -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::foundations::generic_application -- --nocapture
 ```
 
 Proves:
 - expected-result generic inference and bound/defaulting laws remain correct.
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::adts::vertical_gadt -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::adts::vertical_gadt -- --nocapture
 ```
 
 Proves:
 - focused indexed GADT semantics, including new existential cases added there.
 
 ```bash
-cargo test -p phalcom-semantic --test semantic semantic::incremental -- --nocapture
+cargo test -p telos-semantic --test semantic semantic::incremental -- --nocapture
 ```
 
 Proves:
@@ -4259,7 +4259,7 @@ These searches are part of migration evidence.
 ## After C1
 
 ```bash
-rg 'merge_constructor_generic_signatures' phalcom-semantic
+rg 'merge_constructor_generic_signatures' telos-semantic
 ```
 
 Expected:
@@ -4269,7 +4269,7 @@ Expected:
 ## After C2
 
 ```bash
-rg 'CallableSyntaxRef::Setter|CallableSyntaxRef::Index' phalcom-semantic/src/checker/declaration_signature.rs
+rg 'CallableSyntaxRef::Setter|CallableSyntaxRef::Index' telos-semantic/src/checker/declaration_signature.rs
 ```
 
 Manual expected result:
@@ -4279,14 +4279,14 @@ Manual expected result:
 ## After C4
 
 ```bash
-rg 'TypeParameterOwner::Variant' phalcom-semantic phalcom-type-meta phalcom-native-meta
+rg 'TypeParameterOwner::Variant' telos-semantic telos-type-meta telos-native-meta
 ```
 
 Expected:
 - zero production hits. Variant locals use `TypeParameterOwner::Callable`.
 
 ```bash
-rg 'generic variant.*unsupported|variant-local.*unsupported' phalcom-ast phalcom-semantic docs
+rg 'generic variant.*unsupported|variant-local.*unsupported' telos-ast telos-semantic docs
 ```
 
 Expected:
@@ -4296,7 +4296,7 @@ Expected:
 ## After C6/C8
 
 ```bash
-rg 'TypeData::Rigid|GadtSkolem' phalcom-semantic/src
+rg 'TypeData::Rigid|GadtSkolem' telos-semantic/src
 ```
 
 Expected:
@@ -4306,7 +4306,7 @@ Expected:
 ## Final
 
 ```bash
-rg 'generic parameters.*getter.*unsupported|generic-on-getter' docs phalcom-ast phalcom-semantic
+rg 'generic parameters.*getter.*unsupported|generic-on-getter' docs telos-ast telos-semantic
 ```
 
 Expected:
@@ -4314,7 +4314,7 @@ Expected:
 - no production prohibition remains.
 
 ```bash
-rg 'Type\.currentApplication|currentApplication' docs/impl/semantic phalcom-semantic phalcom-core
+rg 'Type\.currentApplication|currentApplication' docs/impl/semantic telos-semantic telos-core
 ```
 
 Expected:
@@ -4486,9 +4486,9 @@ Proves:
 If not already encompassed/reliable under the workspace command, explicitly retain the C10 protected commands:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-core --test core monads:: -- --nocapture
-cargo test -p phalcom-core --test core either:: -- --nocapture
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-core --test core monads:: -- --nocapture
+cargo test -p telos-core --test core either:: -- --nocapture
 ```
 
 Do not rerun them after the workspace gate if the exact same binaries/tests were already executed successfully and no code changed afterward; record evidence reuse instead.
@@ -4500,21 +4500,21 @@ Do not rerun them after the workspace gate if the exact same binaries/tests were
 Run after Final Broad Gates, with no code changes afterward unless a gate fails.
 
 ```bash
-rg 'merge_constructor_generic_signatures' phalcom-semantic
+rg 'merge_constructor_generic_signatures' telos-semantic
 ```
 
 Expected:
 - zero production hits.
 
 ```bash
-rg 'TypeParameterOwner::Variant' phalcom-semantic phalcom-type-meta phalcom-native-meta
+rg 'TypeParameterOwner::Variant' telos-semantic telos-type-meta telos-native-meta
 ```
 
 Expected:
 - zero production hits.
 
 ```bash
-rg 'generic parameters.*getter.*unsupported|generic getter.*unsupported' phalcom-ast phalcom-semantic docs
+rg 'generic parameters.*getter.*unsupported|generic getter.*unsupported' telos-ast telos-semantic docs
 ```
 
 Expected:
@@ -4522,7 +4522,7 @@ Expected:
 - archived historical references explicitly marked superseded are acceptable.
 
 ```bash
-rg 'constructor.*GenericSignature.*merge|merged.*constructor.*generic' phalcom-semantic/src docs/impl/semantic
+rg 'constructor.*GenericSignature.*merge|merged.*constructor.*generic' telos-semantic/src docs/impl/semantic
 ```
 
 Expected:
@@ -4530,7 +4530,7 @@ Expected:
 - historical evidence may remain only in archived implementation history.
 
 ```bash
-rg 'Type\.currentApplication|currentApplication' phalcom-semantic phalcom-core docs/impl/semantic
+rg 'Type\.currentApplication|currentApplication' telos-semantic telos-core docs/impl/semantic
 ```
 
 Expected:
@@ -4538,14 +4538,14 @@ Expected:
 - every remaining hit is reviewed and justified as historical/reflection documentation or unrelated existing API.
 
 ```bash
-rg 'VariantConstructorSignature' phalcom-semantic/src
+rg 'VariantConstructorSignature' telos-semantic/src
 ```
 
 Manual gate:
 - all construction/elimination paths consume the canonical generic signature product rather than reparsing variant syntax.
 
 ```bash
-rg 'RigidTypeVariableId|RigidScopeId' phalcom-semantic/src
+rg 'RigidTypeVariableId|RigidScopeId' telos-semantic/src
 ```
 
 Manual gate:

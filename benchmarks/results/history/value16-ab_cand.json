@@ -9,7 +9,7 @@
     "dirty": true
   },
   "build": {
-    "binary_path": "target/release/phalcom",
+    "binary_path": "target/release/telos",
     "binary_size_bytes": 5040400,
     "profile": "release",
     "target_triple": "aarch64-apple-darwin",
@@ -63,7 +63,7 @@
   "cases": [
     {
       "id": "vm/bare_send",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/vm/bare_send.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/vm/bare_send.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -316,7 +316,7 @@
     },
     {
       "id": "vm/arith_send",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/vm/arith_send.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/vm/arith_send.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -569,7 +569,7 @@
     },
     {
       "id": "vm/rest_fallback_send",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/vm/rest_fallback_send.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/vm/rest_fallback_send.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -822,7 +822,7 @@
     },
     {
       "id": "vm/fiber_spawn",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/vm/fiber_spawn.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/vm/fiber_spawn.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -1075,7 +1075,7 @@
     },
     {
       "id": "wren/for",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/wren-suite/for.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/wren-suite/for.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -1328,7 +1328,7 @@
     },
     {
       "id": "wren/map_numeric",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/wren-suite/map_numeric.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/wren-suite/map_numeric.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -1581,7 +1581,7 @@
     },
     {
       "id": "wren/fib",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/wren-suite/fib.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/wren-suite/fib.telos",
       "verification_result": "ok",
       "samples": [
         {
@@ -1834,7 +1834,7 @@
     },
     {
       "id": "concurrency/skynet",
-      "path": "/Users/altunhasanli/dev/phalcom/phalcom/benchmarks/concurrency/skynet.ph",
+      "path": "/Users/altunhasanli/dev/telos/telos/benchmarks/concurrency/skynet.telos",
       "verification_result": "ok",
       "samples": [
         {

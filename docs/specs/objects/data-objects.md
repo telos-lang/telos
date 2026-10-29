@@ -28,7 +28,7 @@ See [Type-Level Domains](../type-level-domains.md) for static-domain semantics,
 [Type Members](../type-members.md) for identity and associated namespace rules,
 and [Implementation Declarations](impl.md) for placement.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -37,7 +37,7 @@ data Point(
 
 A value such as:
 
-```phalcom
+```telos
 Point(
   x: 10,
   y: 20,
@@ -46,7 +46,7 @@ Point(
 
 is a **data object**.
 
-Data objects participate in the ordinary Phalcom object model. They may have behavior, participate in generic abstraction, conform to traits, cross `Dynamic` boundaries, and be observed through reflection.
+Data objects participate in the ordinary Telos object model. They may have behavior, participate in generic abstraction, conform to traits, cross `Dynamic` boundaries, and be observed through reflection.
 
 Their objecthood does not imply an observable allocation identity.
 
@@ -76,7 +76,7 @@ open class hierarchy.
 
 A **data declaration** is a declaration introduced by the `data` keyword.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -92,7 +92,7 @@ braced record-shaped form. Both forms introduce the same semantic category of
 nominal data object. A sum-shaped data declaration uses a braced case body; its
 case constructors and exact-case behavior follow the closed-sum rules.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -104,11 +104,11 @@ data Person {
 }
 ```
 
-The parenthesized form follows Phalcom's ordinary tuple-shaped argument conventions, including positional and labeled lanes. The braced form follows the language's record-shaped component and construction conventions. Neither form implies a stable memory layout.
+The parenthesized form follows Telos's ordinary tuple-shaped argument conventions, including positional and labeled lanes. The braced form follows the language's record-shaped component and construction conventions. Neither form implies a stable memory layout.
 
 Generic data declarations introduce families of exact applied data object types:
 
-```phalcom
+```telos
 data Box<T>(
   value: T,
 )
@@ -126,7 +126,7 @@ The shorter term **data value** may be used where no ambiguity arises.
 
 A **data component** is one of the semantic constituent values declared by a data declaration.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -169,7 +169,7 @@ A program may know that a `Point` consists of `x` and `y` without being able to 
 
 Every data declaration introduces a distinct nominal type identity.
 
-```phalcom
+```telos
 data Position(
   x: Int,
   y: Int,
@@ -203,7 +203,7 @@ A nominal data object is likewise not interchangeable with an anonymous Tuple or
 
 The complete semantic instance state of a data object consists exactly of the components declared by its `data` declaration.
 
-```phalcom
+```telos
 data User(
   id: Int,
   name: String,
@@ -247,7 +247,7 @@ A component may occupy property-like member syntax while retaining component ide
 
 A declaration establishes a logical component order.
 
-```phalcom
+```telos
 data Pair(
   first: Int,
   second: Int,
@@ -273,7 +273,7 @@ Data objects are **shallowly immutable**.
 
 Once construction has completed, none of their component bindings may be replaced.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -286,7 +286,7 @@ An operation that attempts to replace `p.x` with another value is invalid.
 
 Immutability does not recursively freeze objects referenced by components.
 
-```phalcom
+```telos
 data Wrapper(
   value: MutableThing,
 )
@@ -337,7 +337,7 @@ Inheritance, inherent behavior, and conformance are distinct mechanisms.
 
 For:
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -346,7 +346,7 @@ data Point(
 
 construction may be written:
 
-```phalcom
+```telos
 Point(
   x: 10,
   y: 20,
@@ -355,7 +355,7 @@ Point(
 
 The language does not define this as syntactic sugar for:
 
-```phalcom
+```telos
 Point.new(...)
 ```
 
@@ -363,9 +363,9 @@ A separately declared behavior named `new`, if permitted elsewhere by the langua
 
 ## Constructor shape follows the declaration
 
-Constructor arguments are matched against logical components according to ordinary Phalcom argument-shape rules.
+Constructor arguments are matched against logical components according to ordinary Telos argument-shape rules.
 
-```phalcom
+```telos
 data Pair<A, B>(
   _ first: A,
   _ second: B,
@@ -374,7 +374,7 @@ data Pair<A, B>(
 
 uses the positional shape established by its declaration.
 
-```phalcom
+```telos
 data Point<T>(
   x: T,
   y: T,
@@ -390,7 +390,7 @@ The constructor's calling convention derives from semantic component structure, 
 A data declaration may restrict the visibility of its compiler-generated primary
 constructor with a post-name constructor modifier:
 
-```phalcom
+```telos
 data Point(x: Int, y: Int)
 data Date private(year: Int, month: Month, day: Int)
 data Token module(kind: TokenKind, span: Span)
@@ -422,7 +422,7 @@ Tuple-shaped and record-shaped construction use the same rule. A data
 declaration may place its generic constraint in either currently accepted
 position, but the canonical spelling is the trailing form:
 
-```phalcom
+```telos
 data Box<T> private(_ value: T) where T <: Object
 data Box<T> private() where T <: Object
 ```
@@ -441,7 +441,7 @@ that capability does not repeat lexical visibility lookup.
 
 Braced data declarations use the corresponding record-shaped construction form:
 
-```phalcom
+```telos
 data Person {
   name: String
   age: Int
@@ -453,7 +453,7 @@ const person = Person {
 }
 ```
 
-Primary construction participates in ordinary Phalcom generic inference. When generic arguments are omitted and can be inferred from the constructor arguments and surrounding type context, construction determines the same exact applied type that an explicit generic application would denote.
+Primary construction participates in ordinary Telos generic inference. When generic arguments are omitted and can be inferred from the constructor arguments and surrounding type context, construction determines the same exact applied type that an explicit generic application would denote.
 
 ## Evaluation order remains source order
 
@@ -461,7 +461,7 @@ Constructor argument expressions execute according to source evaluation order.
 
 Consider:
 
-```phalcom
+```telos
 Pair(
   second: side2(),
   first: side1(),
@@ -495,9 +495,9 @@ physical storage order
 
 # Generic Data Objects
 
-Data declarations participate in the ordinary Phalcom generic type system.
+Data declarations participate in the ordinary Telos generic type system.
 
-```phalcom
+```telos
 data Pair<A, B>(
   _ first: A,
   _ second: B,
@@ -513,13 +513,13 @@ Pair<String, Int>
 
 are distinct exact applied types.
 
-Generic inference and constraints follow the general Phalcom type system rather than a data-specific generic mechanism.
+Generic inference and constraints follow the general Telos type system rather than a data-specific generic mechanism.
 
 ## Every generic argument participates in exact type identity
 
 All generic arguments are semantically significant, including arguments that do not influence any component type.
 
-```phalcom
+```telos
 data Id<Kind>(
   _ raw: Int,
 )
@@ -552,7 +552,7 @@ physical layout identity
 
 A data declaration may contain no components.
 
-```phalcom
+```telos
 data Signal<State>()
 ```
 
@@ -560,7 +560,7 @@ For each exact applied nullary data object type, exactly one semantic value exis
 
 Therefore:
 
-```phalcom
+```telos
 Signal<Connected>() === Signal<Connected>()
 ```
 
@@ -568,7 +568,7 @@ is true.
 
 But:
 
-```phalcom
+```telos
 Signal<Connected>() === Signal<Disconnected>()
 ```
 
@@ -590,7 +590,7 @@ An implementation may use an immediate representation, canonical descriptor, can
 
 Data object types may receive inherent behavior through `impl`.
 
-```phalcom
+```telos
 data Point(
   x: Int,
   y: Int,
@@ -643,7 +643,7 @@ A component is not a synthesized callable, but its property selector occupies th
 
 Therefore:
 
-```phalcom
+```telos
 data Point(
   x: Int,
 )
@@ -687,7 +687,7 @@ physical component offsets
 
 > **Allocation-independence invariant**
 >
-> No valid Phalcom program may distinguish otherwise equivalent data objects solely from differences in backing allocation.
+> No valid Telos program may distinguish otherwise equivalent data objects solely from differences in backing allocation.
 
 ## `===` is structural over an exact nominal type
 
@@ -698,7 +698,7 @@ Two data objects are `===` exactly when:
 
 Thus:
 
-```phalcom
+```telos
 Point(x: 1, y: 2) === Point(x: 1, y: 2)
 ```
 
@@ -706,7 +706,7 @@ is true whenever the corresponding component values are recursively `===`, even 
 
 Generic identity participates in exactness.
 
-```phalcom
+```telos
 data Id<Kind>(
   _ raw: Int,
 )
@@ -714,7 +714,7 @@ data Id<Kind>(
 
 means:
 
-```phalcom
+```telos
 Id<User>(42) === Id<Order>(42)
 ```
 
@@ -758,7 +758,7 @@ For example, boxing one value while scalar-replacing another cannot itself affec
 
 Data objects preserve exact applied type information wherever that exact type is semantically established and later becomes runtime-observable.
 
-```phalcom
+```telos
 fn make<T>(_ x: T) -> Dynamic {
   Point<T>(
     x: x,
@@ -795,7 +795,7 @@ Point<Dynamic>
 
 The same rule applies to phantom generic arguments.
 
-```phalcom
+```telos
 data Id<Kind>(
   _ raw: Int,
 )
@@ -828,13 +828,13 @@ Runtime inspection cannot retroactively redefine the semantic type of an existin
 
 Conversion to `Dynamic` does not erase the exact runtime semantic type of a data object where that type is known.
 
-```phalcom
+```telos
 const value: Dynamic = Id<User>(42)
 ```
 
 must remain distinguishable, through facilities capable of observing exact type, from:
 
-```phalcom
+```telos
 const value: Dynamic = Id<Order>(42)
 ```
 
@@ -920,7 +920,7 @@ Unless a separate specification explicitly establishes an ABI or representation 
 
 Optimized and materialized execution of a data object must be observationally equivalent.
 
-```phalcom
+```telos
 const p = Point(
   x: calculateX(),
   y: calculateY(),

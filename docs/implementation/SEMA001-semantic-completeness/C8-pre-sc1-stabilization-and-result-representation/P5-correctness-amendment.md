@@ -1,4 +1,4 @@
-# Phalcom SC-1 Correctness Amendment Plan
+# Telos SC-1 Correctness Amendment Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Treat this document as an amendment: when it conflicts with either historical correctness plan, this document wins for the current implementation sequence.
 
@@ -6,12 +6,12 @@
 
 **Architecture:** Preserve canonical source-owned `ModuleId` / `DeclarationId` / `VariantId` identity as the semantic authority. Make module interfaces and source declarations authoritative before runtime/native overlays, make runtime realization consume canonical identity instead of source spelling, and postpone behavior-preserving baseline extraction until the corrected behavior is proven. Cross-layer correctness is accepted only when semantic, module, runtime, reflection, and durable-metadata identities agree.
 
-**Tech stack:** Rust; `phalcom-modules`; `phalcom-semantic`; `phalcom-core`; `phalcom-native-meta`; `phalcom-type-meta`; canonical Universe `.ph` source; existing unified test targets.
+**Tech stack:** Rust; `telos-modules`; `telos-semantic`; `telos-core`; `telos-native-meta`; `telos-type-meta`; canonical Universe `.telos` source; existing unified test targets.
 
 **Amends:**
 
-- `docs/impl/semantic/semantic-completeness/sc-1/phalcom-pre-sc1-stabilization-patch-grade-implementation-plan.md`
-- `docs/impl/semantic/semantic-completeness/sc-1/phalcom-post-universe-review-correctness-remediation-plan.md`
+- `docs/impl/semantic/semantic-completeness/sc-1/telos-pre-sc1-stabilization-patch-grade-implementation-plan.md`
+- `docs/impl/semantic/semantic-completeness/sc-1/telos-post-universe-review-correctness-remediation-plan.md`
 
 **Historical evidence reviewed:**
 
@@ -66,14 +66,14 @@ docs: add build benchmark follow-up guide
 
 The relevant production-source audit was originally grounded while `main` was at `5a1dee0db6e4e60554159be3eef34c5cf3eb701a`. Before finalization, `main` advanced by three commits to the SHA above: one CI-only commit and two documentation-only commits. No production source inspected for the correctness findings changed in that delta, so the source dispositions below remain grounded against the current public tip while the intervening toolchain change remains explicitly out of scope.
 
-The requested local checkout path was not available to the planning environment after repository handoff was declined, so local branch identity, uncommitted changes, and local-only graphify output could not be independently observed here. **Before implementation, the executor must re-run the preflight above in `/Users/altunhasanli/dev/phalcom/phalcom`; if local HEAD differs from the audited commit, re-ground every named symbol before editing.**
+The requested local checkout path was not available to the planning environment after repository handoff was declined, so local branch identity, uncommitted changes, and local-only graphify output could not be independently observed here. **Before implementation, the executor must re-run the preflight above in `/Users/altunhasanli/dev/telos/telos`; if local HEAD differs from the audited commit, re-ground every named symbol before editing.**
 
 `../../../../AGENTS-old.md` requires graphify-first navigation when the knowledge graph is present. The accessible repository snapshot did not expose `graphify-out/`. On the real checkout, run the repository's graphify query first if `graphify-out/` exists, then use the source paths in this amendment as targeted follow-up navigation.
 
 The exact requested amendment filename was not present on the audited public `main`. If the local checkout already contains it, do **not** overwrite it; use a variant such as:
 
 ```text
-phalcom-sc1-correctness-amendment-plan-current-head.md
+telos-sc1-correctness-amendment-plan-current-head.md
 ```
 
 and record the collision in the commit/implementation notes.
@@ -98,7 +98,7 @@ A finding can be implemented without being release-complete. A green focused tes
 
 ## 1.2 Current semantic-gate evidence
 
-The current `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` records:
+The current `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` records:
 
 ```text
 56 READY
@@ -126,7 +126,7 @@ The forced-ignored failures include parser/fixture prerequisites, broader semant
 
 Historical commands must not be copied blindly.
 
-`phalcom-semantic` has `autotests = false` and one registered integration target:
+`telos-semantic` has `autotests = false` and one registered integration target:
 
 ```toml
 [[test]]
@@ -137,10 +137,10 @@ path = "tests/semantic.rs"
 Therefore semantic focused tests are run through:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic <filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic <filter> -- --nocapture
 ```
 
-`phalcom-core` also has `autotests = false` and one registered integration target:
+`telos-core` also has `autotests = false` and one registered integration target:
 
 ```toml
 [[test]]
@@ -151,16 +151,16 @@ path = "tests/core/mod.rs"
 `tests/core/mod.rs` includes `../native_adt_runtime.rs`, so `native_adt_runtime.rs` is live test code, but **not** an independent Cargo test target. The historical command:
 
 ```text
-cargo test -p phalcom-core --test native_adt_runtime
+cargo test -p telos-core --test native_adt_runtime
 ```
 
 is obsolete. Use:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core native_adt_runtime -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core native_adt_runtime -- --nocapture
 ```
 
-`phalcom-modules` uses normal integration-test discovery. Current registered test files include at least:
+`telos-modules` uses normal integration-test discovery. Current registered test files include at least:
 
 ```text
 builtin_catalog.rs
@@ -190,7 +190,7 @@ Several SC-1 findings in the original review are no longer implementation tasks.
 Two additional tasks that the pre-SC-1 plan still described as open have also moved:
 
 - ordinary record annotation lowering now detects a non-empty tail and returns `TypeFormationInvalid::UnsupportedOpenRecordTail` instead of erasing the tail;
-- `phalcom-modules::InterfaceBuilder` now handles `Statement::TypeAlias` in declaration pass 1, and `phalcom-semantic::SemanticWorkspaceSession` has alias tables/lowering paths.
+- `telos-modules::InterfaceBuilder` now handles `Statement::TypeAlias` in declaration pass 1, and `telos-semantic::SemanticWorkspaceSession` has alias tables/lowering paths.
 
 Alias release coverage remains gated in the ledger, so “alias module declaration exists” is **implemented**, while “all alias publication/dependency/invalidation laws are release-complete” is **not yet proven**.
 
@@ -199,9 +199,9 @@ Alias release coverage remains gated in the ledger, so “alias module declarati
 # 2. Architectural invariants for every amendment slice
 
 1. **Names locate identities; identities determine semantics.** Once a symbol has a `ModuleId`, `DeclarationId`, `VariantId`, `ClassId`, or stable declaration identity, no later layer may reconstruct its meaning from a leaf spelling.
-2. `phalcom-modules` is the authority for package/module/import/export/exposure identity.
-3. `phalcom-semantic` is the authority for language declaration/type/kind/ADT identity.
-4. Universe `.ph` source owns ordinary language declarations and their generic/type contracts.
+2. `telos-modules` is the authority for package/module/import/export/exposure identity.
+3. `telos-semantic` is the authority for language declaration/type/kind/ADT identity.
+4. Universe `.telos` source owns ordinary language declarations and their generic/type contracts.
 5. Native metadata attaches implementation/bootstrap facts to source-owned declarations; it is not a second declaration authority.
 6. Runtime-support-only classes may exist, but they must not leak into ordinary lexical type lookup merely because runtime bootstrap needs them.
 7. For every canonical nominal declaration, runtime realization is a function:
@@ -239,7 +239,7 @@ Alias release coverage remains gated in the ledger, so “alias module declarati
 | F-10 | native/source conformance does not prove source/module identity | **retain with revised implementation** | `_resolver` and `_current_module` remain unused in `core_surface/conformance.rs`; this is an authority bug, not merely dead-parameter cleanup. |
 | F-11 | no reusable `UniverseSemanticBaseline` | **defer** | Still absent, but extraction is not a correctness prerequisite. Extract only after source/native/runtime behavior is corrected and proven. |
 | F-12 | native source association uses leaf names | **retain with revised implementation** | `native/source.rs` still uses `UniverseKey::from_name`. Current runtime also has post-resolution name-based paths in `VM::resolve_builtin_class_name`, `vm/associated.rs`, `modules/materialize.rs`, and `modules/context.rs`. |
-| F-13 | legacy `core` / `std` stable-metadata fixtures | **retain unchanged** | Current reflection/type-metadata fixtures still model canonical Phalcom identities as `core` / `std`. Production Universe identity is `universe`. |
+| F-13 | legacy `core` / `std` stable-metadata fixtures | **retain unchanged** | Current reflection/type-metadata fixtures still model canonical Telos identities as `core` / `std`. Production Universe identity is `universe`. |
 | legacy-core sentinel | checker excludes `universe.core` from query ownership | **retain unchanged** | `checker/context.rs::is_query_owned_module` still contains the legacy compatibility exclusion. |
 | SC1-01 | missing explicit formation outcome algebra | **already resolved** | Current semantic type formation has explicit terminal outcomes. Regression-only. |
 | SC1-02 | invalid kinds recover to `Type` | **already resolved** | Current lowering has `InvalidKindSyntax`; no reimplementation. |
@@ -252,7 +252,7 @@ Alias release coverage remains gated in the ledger, so “alias module declarati
 | B-01 | current build/CI blocker | **out of scope** | Toolchain/CI work explicitly excluded. |
 | C-01 | canonical `Result` / `Ordering` can receive duplicate runtime roots | **retain with revised implementation** | General ADT root allocation remains fresh; typing materialization uses primordial classes. Registry early return does not detect root conflicts. |
 | C-02 | semantic prelude leaks runtime/internal declarations | **retain with revised implementation** | Resolver still has synthetic prelude-module lookup plus unconditional Universe-key fallback. |
-| C-03 | canonical `Option<T>` signatures unsound/overly Dynamic | **retain with revised implementation** | Current `option.ph` still has Dynamic/unsound signatures. |
+| C-03 | canonical `Option<T>` signatures unsound/overly Dynamic | **retain with revised implementation** | Current `option.telos` still has Dynamic/unsound signatures. |
 | H-01 | Universe module resolution bypasses normal exposure/relative rules | **retain with revised implementation** | Both absolute exposure and relative Universe resolution remain split. |
 | H-02 | bootstrap executes entire Universe corpus | **split** | Correctness requirement: derive initialization from canonical dependency graph. Performance/laziness requirement: defer; current root imports nearly the whole catalog, so closure-from-root alone gives little meaningful laziness. |
 | H-03 | fallback match lowering guesses builtins by spelling | **retain with revised implementation** | `match_expr.rs` still maps `Some/None`, `Ok/Error/Err`, and Ordering spellings to canonical owners. |
@@ -283,7 +283,7 @@ Every historical task is assigned one of the exact amendment dispositions requir
 | Task 9 — qualified type resolution | **retain with revised implementation** | Traverse every component or fail closed; never reinterpret `root.a.Leaf` as `root.Leaf`. |
 | Task 10 — source/native conformance | **retain with revised implementation** | Convert it into a true source/interface/semantic/runtime identity proof; unused parameters are evidence of the missing authority. |
 | Task 11 — native source indexing by full owner identity | **retain with revised implementation** | Expand to all current post-resolution runtime class lookups that still use leaf names. |
-| Task 12 — stale `core` / `std` metadata fixtures | **retain unchanged** | Fixture correctness only; keep generic schema-compat namespaces when intentionally non-Phalcom. |
+| Task 12 — stale `core` / `std` metadata fixtures | **retain unchanged** | Fixture correctness only; keep generic schema-compat namespaces when intentionally non-Telos. |
 | Task 13 — dead legacy-`core` semantic dependency exclusion | **retain unchanged** | Remove after a query-dependency regression proves no live canonical module depends on it. |
 | Task 14 — reject open record tails | **already resolved** | Current lowering rejects unsupported tails instead of erasing them; retain regression coverage only. |
 | Task 15 — type aliases as module declarations | **already resolved** | `InterfaceBuilder` now collects `Statement::TypeAlias`; remaining alias release coverage stays in the owning SC-1 plan. |
@@ -323,12 +323,12 @@ Every historical task is assigned one of the exact amendment dispositions requir
 
 **Current behavior:**
 
-`phalcom-modules/src/builtin_interface.rs::BuiltinInterfaceBuilder::build_from_parsed` still modifies ordinary source-derived interfaces in two identity-affecting ways:
+`telos-modules/src/builtin_interface.rs::BuiltinInterfaceBuilder::build_from_parsed` still modifies ordinary source-derived interfaces in two identity-affecting ways:
 
 1. Universe root overlays exported native catalog bindings by manufacturing a local declaration when the root source does not own one;
 2. non-root Universe modules automatically export every declaration, even when ordinary source export semantics would not.
 
-Separately, `phalcom-semantic/src/session.rs::SemanticWorkspaceSession::with_workspace` still begins ordinary Universe type authority from `bootstrap_universe_declarations(...)`, then parses source later to augment the model.
+Separately, `telos-semantic/src/session.rs::SemanticWorkspaceSession::with_workspace` still begins ordinary Universe type authority from `bootstrap_universe_declarations(...)`, then parses source later to augment the model.
 
 **Invariant violated:**
 
@@ -344,16 +344,16 @@ and ordinary source declarations must be derived from source, not silently inven
 
 - `InterfaceBuilder::build` over actual Universe source;
 - source-owned `DeclarationId` from `ModuleId + declaration name`;
-- canonical Universe `.ph` declarations and their generic syntax.
+- canonical Universe `.telos` declarations and their generic syntax.
 
 **Affected files and symbols:**
 
-- `phalcom-modules/src/builtin_interface.rs::BuiltinInterfaceBuilder::build_from_parsed`
-- `phalcom-modules/src/interface.rs::UnlinkedExportTarget`
-- `phalcom-modules/src/linker.rs::LinkContext::resolve_export`
-- `phalcom-semantic/src/session.rs::SemanticWorkspaceSession::with_workspace`
-- `phalcom-semantic/src/declarations.rs::bootstrap_universe_declarations`
-- `phalcom-core/core/universe/src/package.ph`
+- `telos-modules/src/builtin_interface.rs::BuiltinInterfaceBuilder::build_from_parsed`
+- `telos-modules/src/interface.rs::UnlinkedExportTarget`
+- `telos-modules/src/linker.rs::LinkContext::resolve_export`
+- `telos-semantic/src/session.rs::SemanticWorkspaceSession::with_workspace`
+- `telos-semantic/src/declarations.rs::bootstrap_universe_declarations`
+- `telos-core/core/universe/src/.telos`
 
 **Dependency ordering:** First implementation slice. C-02, C-01 conformance, native identity cleanup, and late baseline extraction depend on this authority being unambiguous.
 
@@ -417,13 +417,13 @@ runtime dispatch / pattern matching
 
 **Affected files and symbols:**
 
-- `phalcom-core/src/vm/adt.rs::{class_binding_for_enum,allocate_general_enum_classes,register_enum_from_spec}`
-- `phalcom-core/src/adt.rs::RuntimeAdtRegistry::register_enum_with_representation`
-- `phalcom-core/src/modules/semantic_lowering.rs::lower_enum`
-- `phalcom-core/src/modules/materialize.rs` semantic metadata registration
-- `phalcom-core/src/vm/api.rs`
-- `phalcom-core/src/vm/associated.rs::resolve_declaration_class`
-- `phalcom-core/tests/native_adt_runtime.rs` (included by registered `core` target)
+- `telos-core/src/vm/adt.rs::{class_binding_for_enum,allocate_general_enum_classes,register_enum_from_spec}`
+- `telos-core/src/adt.rs::RuntimeAdtRegistry::register_enum_with_representation`
+- `telos-core/src/modules/semantic_lowering.rs::lower_enum`
+- `telos-core/src/modules/materialize.rs` semantic metadata registration
+- `telos-core/src/vm/api.rs`
+- `telos-core/src/vm/associated.rs::resolve_declaration_class`
+- `telos-core/tests/native_adt_runtime.rs` (included by registered `core` target)
 
 **Dependency ordering:** Source declaration identity (A-01) first. Runtime physical `Result` representation is explicitly not a dependency.
 
@@ -473,10 +473,10 @@ The final lookup ignores explicit `prelude` policy and can expose runtime-suppor
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/src/resolver.rs::LinkedTypeResolver`
-- `phalcom-semantic/src/session.rs::SemanticWorkspaceSession`
+- `telos-semantic/src/resolver.rs::LinkedTypeResolver`
+- `telos-semantic/src/session.rs::SemanticWorkspaceSession`
 - source-index/editor visible-symbol construction
-- `phalcom-native-meta::UNIVERSE_BINDINGS`
+- `telos-native-meta::UNIVERSE_BINDINGS`
 
 **Dependency ordering:** After A-01; before Option semantic validation and broad editor/semantic gates.
 
@@ -515,7 +515,7 @@ Then explicitly import an exported non-prelude declaration and prove it resolves
 
 **Severity:** Critical
 
-**Current behavior:** Current `option.ph` still declares Dynamic or unsound surfaces including:
+**Current behavior:** Current `option.telos` still declares Dynamic or unsound surfaces including:
 
 ```text
 match(some: Dynamic, none: Dynamic) -> Dynamic
@@ -530,11 +530,11 @@ okOr<E>(_ err) -> Result<T, E>
 
 **Invariant violated:** A public generic source signature must describe every runtime return value and parameter relationship.
 
-**Authoritative source of truth:** `phalcom-core/core/universe/src/option/option.ph` validated through the normal semantic pipeline.
+**Authoritative source of truth:** `telos-core/core/universe/src/option/option.telos` validated through the normal semantic pipeline.
 
 **Affected files and symbols:**
 
-- `phalcom-core/core/universe/src/option/option.ph`
+- `telos-core/core/universe/src/option/option.telos`
 - semantic callable-signature publication/conformance tests
 - native Option surface descriptors only if a native signature actually exists for the affected method
 
@@ -542,7 +542,7 @@ okOr<E>(_ err) -> Result<T, E>
 
 **Required implementation slice:** Adopt source-level contracts equivalent to:
 
-```phalcom
+```telos
 match<R>(some: (value: T) -> R, none: () -> R) -> R
 map<U>(_ f: (value: T) -> U) -> Option<U>
 flatMap<U>(_ f: (value: T) -> Option<U>) -> Option<U>
@@ -553,7 +553,7 @@ okOr<E>(_ err: E) -> Result<T, E>
 
 `orElse` must be re-grounded against its current runtime/source behavior; if it is lazy fallback, the intended form is:
 
-```phalcom
+```telos
 orElse(_ f: () -> Option<T>) -> Option<T>
 ```
 
@@ -587,7 +587,7 @@ Do not introduce a new heterogeneous `unwrapOr` bound design in this amendment.
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/src/resolver.rs::LinkedTypeResolver::resolve_type_name`
+- `telos-semantic/src/resolver.rs::LinkedTypeResolver::resolve_type_name`
 - linked module/export query products
 - semantic imported-resolution tests
 
@@ -609,7 +609,7 @@ Do not introduce a new heterogeneous `unwrapOr` bound design in this amendment.
 
 **Acceptance condition:** No semantic resolution path drops user-written qualification components.
 
-**Regression risks:** breaking valid aliases; introducing another namespace traversal outside `phalcom-modules`; under-recording incremental dependencies.
+**Regression risks:** breaking valid aliases; introducing another namespace traversal outside `telos-modules`; under-recording incremental dependencies.
 
 ---
 
@@ -617,7 +617,7 @@ Do not introduce a new heterogeneous `unwrapOr` bound design in this amendment.
 
 **Severity:** High
 
-**Current behavior:** `phalcom-core/src/compiler/lib/match_expr.rs` fallback still guesses canonical ADT identity from spelling:
+**Current behavior:** `telos-core/src/compiler/lib/match_expr.rs` fallback still guesses canonical ADT identity from spelling:
 
 ```text
 Some / None -> Option
@@ -639,8 +639,8 @@ Current ignored semantic tests also record genuine missing ambiguity/visibility 
 
 **Affected files and symbols:**
 
-- `phalcom-core/src/compiler/lib/match_expr.rs::compile_match_expr`
-- `phalcom-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/lib/match_expr.rs::compile_match_expr`
+- `telos-core/src/compiler/lib/error.rs`
 - semantic match resolution/diagnostics
 - canonical Result source/fixtures
 
@@ -690,12 +690,12 @@ The original “user-defined `List`” source regression is incorrectly scoped o
 
 **Affected files and symbols:**
 
-- `phalcom-core/src/native/source.rs`
-- `phalcom-core/src/vm/api.rs::resolve_builtin_class_name`
-- `phalcom-core/src/vm/associated.rs::resolve_declaration_class`
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/modules/context.rs`
-- `phalcom-core/src/typing/inspect.rs::class_constructor_arity`
+- `telos-core/src/native/source.rs`
+- `telos-core/src/vm/api.rs::resolve_builtin_class_name`
+- `telos-core/src/vm/associated.rs::resolve_declaration_class`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/modules/context.rs`
+- `telos-core/src/typing/inspect.rs::class_constructor_arity`
 
 **Dependency ordering:** A-01 and C-01 first; native/source conformance can then validate the new identity seam.
 
@@ -739,7 +739,7 @@ The original “user-defined `List`” source regression is incorrectly scoped o
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/src/core_surface/conformance.rs::validate_native_surface_conformance`
+- `telos-semantic/src/core_surface/conformance.rs::validate_native_surface_conformance`
 - canonical Universe source declaration catalog from A-01
 - native surface registration/import
 - runtime class correspondence from C-01 / ID-01
@@ -784,17 +784,17 @@ Runtime-support-only rows must use an explicit exemption/category rather than be
 
 - Absolute `ImportRootTarget::Universe` provider lookup returns before ordinary package `expose` traversal.
 - Relative import logic has a `ResolvedProjectId`-specific importer requirement, so `ProjectIdentity::Universe` cannot use the ordinary relative path path.
-- `phalcom-core/src/native/source.rs` contains a separate `universe_dependency_target` resolver for bootstrap dependencies.
+- `telos-core/src/native/source.rs` contains a separate `universe_dependency_target` resolver for bootstrap dependencies.
 
 **Invariant violated:** Universe has a special source provider, not special language import semantics.
 
-**Authoritative source of truth:** `phalcom-modules::ModuleResolver` and source-derived package interfaces.
+**Authoritative source of truth:** `telos-modules::ModuleResolver` and source-derived package interfaces.
 
 **Affected files and symbols:**
 
-- `phalcom-modules/src/resolver.rs::ModuleResolver::resolve_import_with_trace`
+- `telos-modules/src/resolver.rs::ModuleResolver::resolve_import_with_trace`
 - package surface/exposure helpers
-- `phalcom-core/src/native/source.rs::universe_dependency_target` and initialization dependency construction
+- `telos-core/src/native/source.rs::universe_dependency_target` and initialization dependency construction
 - Universe provider/interface loading
 
 **Dependency ordering:** A-01 first; bootstrap graph work consumes this slice.
@@ -826,7 +826,7 @@ Runtime-support-only rows must use an explicit exemption/category rather than be
 
 **Severity:** High
 
-**Current behavior:** `phalcom-semantic/src/metadata/stable_identity.rs` still converts:
+**Current behavior:** `telos-semantic/src/metadata/stable_identity.rs` still converts:
 
 ```text
 ProjectIdentity::Resolved(id)
@@ -841,7 +841,7 @@ source_fingerprint = ZERO
 
 `metadata/export.rs` calls free conversion functions without resolved-project/source revision context.
 
-Current `phalcom-modules` already has the right identity substrate:
+Current `telos-modules` already has the right identity substrate:
 
 - `ResolvedProject.source_identity: ProjectSourceIdentity`
 - `ProjectUniverse::get_project`
@@ -856,10 +856,10 @@ but the metadata export path does not propagate it.
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/src/metadata/stable_identity.rs`
-- `phalcom-semantic/src/metadata/export.rs`
-- `phalcom-modules/src/project.rs::ResolvedProject / ProjectUniverse`
-- `phalcom-modules/src/identity.rs::{StableProjectKey,ProjectRevisionFingerprint}`
+- `telos-semantic/src/metadata/stable_identity.rs`
+- `telos-semantic/src/metadata/export.rs`
+- `telos-modules/src/project.rs::ResolvedProject / ProjectUniverse`
+- `telos-modules/src/identity.rs::{StableProjectKey,ProjectRevisionFingerprint}`
 - semantic snapshot/source fingerprint products
 
 **Dependency ordering:** Module/source authority first; may be implemented after MATCH-01 but before broad reflection certification.
@@ -891,7 +891,7 @@ but the metadata export path does not propagate it.
 
 **Severity:** Medium
 
-**Current behavior:** `phalcom-core/src/modules/builtin_materialize.rs` assigns `module.package = parent` to nested Universe packages and ordinary modules alike. Ordinary materialization treats a package's language-visible `__package__` as the package itself.
+**Current behavior:** `telos-core/src/modules/builtin_materialize.rs` assigns `module.package = parent` to nested Universe packages and ordinary modules alike. Ordinary materialization treats a package's language-visible `__package__` as the package itself.
 
 **Invariant violated:** the same `ModuleKind` has the same lexical `__package__` semantics regardless of source provider.
 
@@ -899,9 +899,9 @@ but the metadata export path does not propagate it.
 
 **Affected files and symbols:**
 
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- ordinary `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/tests/core/modules/universe.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- ordinary `telos-core/src/modules/materialize.rs`
+- `telos-core/tests/core/modules/universe.rs`
 
 **Dependency ordering:** After MOD-01 source/module topology is stable.
 
@@ -925,7 +925,7 @@ Compare object identity, not names.
 
 **Severity:** Medium correctness; deferred performance objective
 
-**Current behavior:** `NativeSourceIndex::initialization_order()` topologically sorts the complete indexed Universe unit set, and `VM::run_universe_modules()` executes that order. The root Universe `package.ph` currently imports/exports most top-level catalog areas, including object, scalar, errors, callable, option, concurrency, collections, reflection, I/O, filesystem/path, text/regex/json, math/random/time/process/net/concurrent/testing.
+**Current behavior:** `NativeSourceIndex::initialization_order()` topologically sorts the complete indexed Universe unit set, and `VM::run_universe_modules()` executes that order. The root Universe `.telos` currently imports/exports most top-level catalog areas, including object, scalar, errors, callable, option, concurrency, collections, reflection, I/O, filesystem/path, text/regex/json, math/random/time/process/net/concurrent/testing.
 
 **Invariant violated:** discovery and execution should be separate products, and execution dependencies should come from canonical module resolution.
 
@@ -933,9 +933,9 @@ Compare object identity, not names.
 
 **Affected files and symbols:**
 
-- `phalcom-core/src/native/source.rs::{initialization_order,dependency construction}`
-- `phalcom-core/src/vm/bootstrap.rs::run_universe_modules`
-- `phalcom-core/core/universe/src/package.ph`
+- `telos-core/src/native/source.rs::{initialization_order,dependency construction}`
+- `telos-core/src/vm/bootstrap.rs::run_universe_modules`
+- `telos-core/core/universe/src/.telos`
 
 **Dependency ordering:** MOD-01 first.
 
@@ -943,7 +943,7 @@ Compare object identity, not names.
 
 1. Separate complete source catalog/index from executable initialization set/order.
 2. Compute execution order from canonical module dependency edges.
-3. Measure/record the root-reachable closure under the current `package.ph` before claiming startup laziness.
+3. Measure/record the root-reachable closure under the current `.telos` before claiming startup laziness.
 4. If the root closure is nearly the full catalog, **do not redesign root imports in this amendment**. Record meaningful laziness as a deferred library/bootstrap-topology task.
 5. Preserve deterministic topological ordering and cycle diagnostics.
 
@@ -962,7 +962,7 @@ Compare object identity, not names.
 **Current behavior:**
 
 - `checker/context.rs::is_query_owned_module` excludes a one-component Universe path named `core` from query ownership;
-- reflection/type-metadata fixtures still contain canonical-Phalcom examples using `StableProjectRef::Builtin { namespace: "core" | "std" }`.
+- reflection/type-metadata fixtures still contain canonical-Telos examples using `StableProjectRef::Builtin { namespace: "core" | "std" }`.
 
 **Invariant violated:** retired compatibility identities must not remain in canonical correctness tests or dependency ownership unless a deliberate compatibility feature still consumes them.
 
@@ -970,17 +970,17 @@ Compare object identity, not names.
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/src/checker/context.rs::is_query_owned_module`
-- `phalcom-core/tests/core/reflection/reflection.rs`
-- `phalcom-core/tests/core/reflection/type_metadata.rs`
+- `telos-semantic/src/checker/context.rs::is_query_owned_module`
+- `telos-core/tests/core/reflection/reflection.rs`
+- `telos-core/tests/core/reflection/type_metadata.rs`
 
 **Dependency ordering:** After source authority and metadata identity changes.
 
 **Required implementation slice:**
 
 1. Prove no canonical live semantic module requires the `universe.core` query-ownership exception, then delete it.
-2. Change canonical Phalcom reflection fixtures to `universe` identity.
-3. Keep intentionally generic schema-compat fixture namespaces if they are testing wire format rather than Phalcom canonical identity.
+2. Change canonical Telos reflection fixtures to `universe` identity.
+3. Keep intentionally generic schema-compat fixture namespaces if they are testing wire format rather than Telos canonical identity.
 
 **Focused validation:** query dependency capture for Universe module; reflection/stable-metadata round-trip using `universe`; grep for production `core`/`std` identity reconstruction.
 
@@ -1002,8 +1002,8 @@ Compare object identity, not names.
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/tests/semantic/foundations/expression_engine.rs::test_keyword_argument_mismatch_detected`
-- `phalcom-semantic/src/checker/call.rs` argument-to-formal validation path using `ctx.apply_assignability(..., DiagnosticCode::ArgumentMismatch, ...)`
+- `telos-semantic/tests/semantic/foundations/expression_engine.rs::test_keyword_argument_mismatch_detected`
+- `telos-semantic/src/checker/call.rs` argument-to-formal validation path using `ctx.apply_assignability(..., DiagnosticCode::ArgumentMismatch, ...)`
 - selector/argument binding helpers called by that path
 
 **Dependency ordering:** Independent of Universe identity. Treat as a known baseline failure; repair before the final full semantic gate. It may be implemented early if file ownership does not conflict.
@@ -1030,7 +1030,7 @@ Compare object identity, not names.
 
 **Affected files and symbols:**
 
-- `phalcom-semantic/tests/semantic/support/regressions.rs::union_expectation_rejects_wrong_structural_members`
+- `telos-semantic/tests/semantic/support/regressions.rs::union_expectation_rejects_wrong_structural_members`
 - the assertion/oracle helper invoked by that test
 - existing child-process fail-fast regression support in the same semantic test suite, if the child-process route is selected
 
@@ -1097,13 +1097,13 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-modules/src/interface.rs`
-- `phalcom-modules/src/builtin_interface.rs`
-- `phalcom-modules/src/linker.rs`
+- `telos-modules/src/interface.rs`
+- `telos-modules/src/builtin_interface.rs`
+- `telos-modules/src/linker.rs`
 - add/factor module-layer Universe source declaration catalog in the established module structure
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/declarations.rs`
-- `phalcom-semantic/src/core_surface/conformance.rs` semantic half
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/declarations.rs`
+- `telos-semantic/src/core_surface/conformance.rs` semantic half
 
 - [ ] Write failing module tests proving root aliases preserve actual owner and non-root Universe does not gain implicit exports.
 - [ ] Add canonical declaration export target and linker preservation.
@@ -1111,7 +1111,7 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 - [ ] Build ordinary Universe declaration/generic shells from source.
 - [ ] Keep runtime-support-only metadata in a distinct bootstrap/native attachment path.
 - [ ] Make source/native declaration owner/kind/generic mismatch a conformance failure.
-- [ ] Run focused module tests, then full `phalcom-modules` gate.
+- [ ] Run focused module tests, then full `telos-modules` gate.
 
 **Slice acceptance:** linked source owner and semantic `DeclarationId` agree for canonical Universe declarations before moving on.
 
@@ -1123,14 +1123,14 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-core/src/vm/adt.rs`
-- `phalcom-core/src/adt.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/vm/api.rs`
-- `phalcom-core/src/vm/associated.rs`
-- `phalcom-core/tests/native_adt_runtime.rs`
-- relevant reflection tests under `phalcom-core/tests/core/reflection/`
+- `telos-core/src/vm/adt.rs`
+- `telos-core/src/adt.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/vm/api.rs`
+- `telos-core/src/vm/associated.rs`
+- `telos-core/tests/native_adt_runtime.rs`
+- relevant reflection tests under `telos-core/tests/core/reflection/`
 
 - [ ] Write failing canonical root identity tests for Option/Result/Ordering under the registered `core` target.
 - [ ] Write a conflicting duplicate registry registration test.
@@ -1151,11 +1151,11 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-semantic/src/prelude.rs` or the repository-appropriate new module
-- `phalcom-semantic/src/resolver.rs`
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/prelude.rs` or the repository-appropriate new module
+- `telos-semantic/src/resolver.rs`
+- `telos-semantic/src/session.rs`
 - semantic editor/source-index visibility path
-- `phalcom-core/core/universe/src/option/option.ph`
+- `telos-core/core/universe/src/option/option.telos`
 - semantic native/source conformance tests
 
 - [ ] Add prelude positive/negative tests first.
@@ -1163,7 +1163,7 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 - [ ] Remove synthetic/fallback prelude reconstruction.
 - [ ] Reuse the same map in editor visible symbols.
 - [ ] Add semantic call-site tests for the intended Option generic contracts.
-- [ ] Change `option.ph` contracts only after the tests express the desired typing.
+- [ ] Change `option.telos` contracts only after the tests express the desired typing.
 - [ ] Run focused semantic prelude/Option tests and native conformance.
 
 **Slice acceptance:** non-prelude runtime/internal names cannot leak bare, and every canonical Option signature is sound through actual semantic analysis.
@@ -1176,10 +1176,10 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-semantic/src/resolver.rs`
+- `telos-semantic/src/resolver.rs`
 - semantic match resolution/diagnostics
-- `phalcom-core/src/compiler/lib/match_expr.rs`
-- `phalcom-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/lib/match_expr.rs`
+- `telos-core/src/compiler/lib/error.rs`
 - canonical Result-model fixtures that still use `Err`
 
 - [ ] Add a deep-qualification leaf-collision negative test.
@@ -1200,17 +1200,17 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-core/src/native/source.rs`
-- `phalcom-core/src/vm/api.rs`
-- `phalcom-core/src/vm/associated.rs`
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/modules/context.rs`
-- `phalcom-core/src/typing/inspect.rs`
-- `phalcom-semantic/src/core_surface/conformance.rs`
-- `phalcom-semantic/src/metadata/stable_identity.rs`
-- `phalcom-semantic/src/metadata/export.rs`
-- `phalcom-modules/src/project.rs`
-- `phalcom-modules/src/identity.rs`
+- `telos-core/src/native/source.rs`
+- `telos-core/src/vm/api.rs`
+- `telos-core/src/vm/associated.rs`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/modules/context.rs`
+- `telos-core/src/typing/inspect.rs`
+- `telos-semantic/src/core_surface/conformance.rs`
+- `telos-semantic/src/metadata/stable_identity.rs`
+- `telos-semantic/src/metadata/export.rs`
+- `telos-modules/src/project.rs`
+- `telos-modules/src/identity.rs`
 
 - [ ] Add wrong-owner native source association test.
 - [ ] Add generic arity test that does not violate reserved kernel-name rules.
@@ -1230,11 +1230,11 @@ The order below is normative. Do not hide prerequisites inside later tasks.
 
 **Files:**
 
-- `phalcom-modules/src/resolver.rs`
-- `phalcom-core/src/native/source.rs`
-- `phalcom-core/src/vm/bootstrap.rs`
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-semantic/src/checker/context.rs`
+- `telos-modules/src/resolver.rs`
+- `telos-core/src/native/source.rs`
+- `telos-core/src/vm/bootstrap.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-semantic/src/checker/context.rs`
 - reflection/type metadata fixtures
 
 - [ ] Add Universe exposure and relative-import tests.
@@ -1288,8 +1288,8 @@ Do not move to baseline extraction until these gates are clean for the amendment
 
 **Files:**
 
-- create `phalcom-semantic/src/universe_baseline.rs` or the repository-appropriate equivalent
-- `phalcom-semantic/src/session.rs`
+- create `telos-semantic/src/universe_baseline.rs` or the repository-appropriate equivalent
+- `telos-semantic/src/session.rs`
 - incremental/workspace tests
 
 This is a **behavior-preserving extraction**, not another semantic redesign.
@@ -1323,23 +1323,23 @@ A focused test that passes without first demonstrating the historical/current fa
 
 ## 7.2 Re-grounded focused commands
 
-### `phalcom-modules`
+### `telos-modules`
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test builtin_catalog -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test interface_extraction -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test integration -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test identity_foundation -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test package_info_semantics -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test builtin_catalog -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test interface_extraction -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test integration -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test identity_foundation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test package_info_semantics -- --nocapture
 ```
 
-### `phalcom-semantic`
+### `telos-semantic`
 
 All focused semantic tests run through the registered `semantic` target:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic <filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic <filter> -- --nocapture
 ```
 
 Required filters/scenarios after their slices exist:
@@ -1361,12 +1361,12 @@ authority_boundaries
 
 Do not invent a separate `--test metadata` or `--test native_conformance`; those modules live under the unified `semantic` target unless Cargo registration changes before implementation.
 
-### `phalcom-core`
+### `telos-core`
 
 All integration filters run through the registered `core` target:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core <filter> -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core <filter> -- --nocapture
 ```
 
 Required filters/scenarios:
@@ -1389,9 +1389,9 @@ Do not use `--test native_adt_runtime`; it is included by `tests/core/mod.rs` ra
 After focused tests for a slice:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core -- --nocapture
 ```
 
 At the full correctness boundary:
@@ -1502,7 +1502,7 @@ After the relevant slices, inspect every hit rather than blindly requiring zero 
 ### Semantic prelude fallback
 
 ```bash
-rg -n 'UniverseKey::from_name\(root\)|prelude_module' phalcom-semantic/src
+rg -n 'UniverseKey::from_name\(root\)|prelude_module' telos-semantic/src
 ```
 
 Expected: no lexical-prelude reconstruction path.
@@ -1510,7 +1510,7 @@ Expected: no lexical-prelude reconstruction path.
 ### Match builtin spelling semantics
 
 ```bash
-rg -n 'v\.base == "(Some|None|Ok|Error|Err|Less|Equal|Greater|Unordered)"|"Err"\s*=>.*Result' phalcom-core/src/compiler
+rg -n 'v\.base == "(Some|None|Ok|Error|Err|Less|Equal|Greater|Unordered)"|"Err"\s*=>.*Result' telos-core/src/compiler
 ```
 
 Expected: no semantic owner/variant construction by spelling.
@@ -1518,7 +1518,7 @@ Expected: no semantic owner/variant construction by spelling.
 ### Durable metadata
 
 ```bash
-rg -n 'res_id\.to_string\(\)|source_fingerprint:\s*Fingerprint128::ZERO' phalcom-semantic/src/metadata
+rg -n 'res_id\.to_string\(\)|source_fingerprint:\s*Fingerprint128::ZERO' telos-semantic/src/metadata
 ```
 
 Expected: no resolved-project durable identity path.
@@ -1527,10 +1527,10 @@ Expected: no resolved-project durable identity path.
 
 ```bash
 rg -n 'resolve_builtin_class_name|UniverseKey::from_name' \
-  phalcom-core/src/native \
-  phalcom-core/src/vm \
-  phalcom-core/src/modules \
-  phalcom-core/src/typing
+  telos-core/src/native \
+  telos-core/src/vm \
+  telos-core/src/modules \
+  telos-core/src/typing
 ```
 
 Every remaining hit must be classified. Pre-resolution source/catalog lookup may be legitimate; a resolved `DeclarationId`/`SymbolId` consumer falling back to a leaf name is not.
@@ -1539,9 +1539,9 @@ Every remaining hit must be classified. Pre-resolution source/catalog lookup may
 
 ```bash
 rg -n 'namespace:\s*"core"|namespace:\s*"std"|components\[0\].as_str\(\) == "core"' \
-  phalcom-core/tests/core/reflection \
-  phalcom-semantic/src \
-  phalcom-core/src
+  telos-core/tests/core/reflection \
+  telos-semantic/src \
+  telos-core/src
 ```
 
 Remaining hits must be explicit schema-compat/legacy rejection, not current identity.
@@ -1549,9 +1549,9 @@ Remaining hits must be explicit schema-compat/legacy rejection, not current iden
 ### Already-resolved SC-1 regressions
 
 ```bash
-rg -n 'tail:\s*_' phalcom-semantic/src/types
-rg -n 'KindSyntax::Invalid.*KindId::TYPE' phalcom-semantic/src
-rg -n 'ScopedTypeData::Free\(body' phalcom-semantic/src/types
+rg -n 'tail:\s*_' telos-semantic/src/types
+rg -n 'KindSyntax::Invalid.*KindId::TYPE' telos-semantic/src
+rg -n 'ScopedTypeData::Free\(body' telos-semantic/src/types
 ```
 
 Expected: no reintroduction of historical shortcuts.
@@ -1615,10 +1615,10 @@ This is an implementation constraint, not permission to redesign `TypeStore` in 
 1. repository `../../../../AGENTS-old.md`;
 2. this amendment;
 3. `sc-blockers-1.md` and `sc-blockers-2.md` as historical evidence;
-4. `phalcom-pre-sc1-stabilization-patch-grade-implementation-plan.md`;
-5. `phalcom-post-universe-review-correctness-remediation-plan.md`;
+4. `telos-pre-sc1-stabilization-patch-grade-implementation-plan.md`;
+5. `telos-post-universe-review-correctness-remediation-plan.md`;
 6. `SC-1-type-formation-kinds-generics-technical-spec.md` for the type-formation laws that are already implemented and must not regress;
-7. current `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md`.
+7. current `telos-semantic/tests/semantic/COVERAGE_LEDGER.md`.
 
 **Do not use the lightweight Result representation plan for this implementation.** The physical representation work is a separate future program.
 
@@ -1633,31 +1633,31 @@ Do not revive historical Tasks 14/15 (open-record-tail rejection / alias declara
 Start with:
 
 ```text
-phalcom-modules/src/builtin_interface.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/resolver.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/resolver.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/core_surface/conformance.rs
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/adt.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/native/source.rs
-phalcom-core/src/vm/api.rs
-phalcom-core/src/vm/associated.rs
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/compiler/lib/match_expr.rs
-phalcom-semantic/src/metadata/stable_identity.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-modules/src/project.rs
-phalcom-modules/src/identity.rs
-phalcom-core/src/modules/builtin_materialize.rs
-phalcom-core/core/universe/src/option/option.ph
-phalcom-core/core/universe/src/package.ph
-phalcom-semantic/src/checker/context.rs
+telos-modules/src/builtin_interface.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
+telos-modules/src/resolver.rs
+telos-semantic/src/session.rs
+telos-semantic/src/resolver.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/core_surface/conformance.rs
+telos-core/src/vm/adt.rs
+telos-core/src/adt.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/native/source.rs
+telos-core/src/vm/api.rs
+telos-core/src/vm/associated.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/compiler/lib/match_expr.rs
+telos-semantic/src/metadata/stable_identity.rs
+telos-semantic/src/metadata/export.rs
+telos-modules/src/project.rs
+telos-modules/src/identity.rs
+telos-core/src/modules/builtin_materialize.rs
+telos-core/core/universe/src/option/option.telos
+telos-core/core/universe/src/.telos
+telos-semantic/src/checker/context.rs
 ```
 
 ## 9.4 Prohibited scope expansion
@@ -1682,13 +1682,13 @@ Do not:
 After local preflight/graphify and before any implementation edit, run the module authority baseline first:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test builtin_catalog -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test builtin_catalog -- --nocapture
 ```
 
 Then capture the current semantic active gate so known failures are fixed in place rather than misattributed later:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 Do not move on without recording exact results.
@@ -1730,7 +1730,7 @@ For Slice 9 baseline extraction, evidence must include before/after structural s
 - [ ] Current active semantic-gate failures missing from the historical plans are included.
 - [ ] Current ignored failures are classified and unrelated ones are not smuggled into scope.
 - [ ] All test commands use currently registered test targets.
-- [ ] `phalcom-core/tests/native_adt_runtime.rs` is invoked through `--test core`, not as a nonexistent independent target.
+- [ ] `telos-core/tests/native_adt_runtime.rs` is invoked through `--test core`, not as a nonexistent independent target.
 - [ ] Baseline extraction is last and behavior-preserving.
 - [ ] No retained blocker can be accepted solely from a registry-local or focused-only test.
 

@@ -1,1 +1,1 @@
-Dependency resolution error: internal error (this is a Phalcom bug, please report): selective import resolution failed: module builtin:universe:errors.unsupported does not export 'Unsupported'
+Dependency resolution error: internal error (this is a Telos bug, please report): selective import resolution failed: module builtin:universe:errors.unsupported does not export 'Unsupported'

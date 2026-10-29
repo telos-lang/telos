@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This reference gives the algebraic foundations for tuple/record/product types, variants/sums, unit, bottom, `Option`, and `Result`. It is especially relevant to Phalcom because tuples have structured lanes, `Option` is the intended explicit absence mechanism, and the normative core type lattice assigns precise meaning to `Never`, `()`, `Any`, and `Dynamic`.
+This reference gives the algebraic foundations for tuple/record/product types, variants/sums, unit, bottom, `Option`, and `Result`. It is especially relevant to Telos because tuples have structured lanes, `Option` is the intended explicit absence mechanism, and the normative core type lattice assigns precise meaning to `Never`, `()`, `Any`, and `Dynamic`.
 
 ## 1. Product types
 
@@ -59,7 +59,7 @@ A1 <: B1 ... An <: Bn
 (A1,...,An) <: (B1,...,Bn)
 ```
 
-Arity must match unless Phalcom defines tuple width subtyping explicitly.
+Arity must match unless Telos defines tuple width subtyping explicitly.
 
 ## 3. Records as labeled products
 
@@ -89,11 +89,11 @@ For immutable/read-only structural records, a record with more fields can often 
 
 Field types can vary covariantly only for read-only fields. Writable fields introduce contravariant input and generally force invariance.
 
-Do not apply naïve covariant structural record rules to mutable Phalcom fields.
+Do not apply naïve covariant structural record rules to mutable Telos fields.
 
-## 4. Phalcom tuple positional/labeled lanes
+## 4. Telos tuple positional/labeled lanes
 
-If a Phalcom tuple carries a positional lane plus a labeled lane, model its type as a richer product shape:
+If a Telos tuple carries a positional lane plus a labeled lane, model its type as a richer product shape:
 
 ```text
 TupleType {
@@ -212,7 +212,7 @@ Product identity up to isomorphism:
 A × Unit ≅ A
 ```
 
-Phalcom's normative core design identifies unit with the exact empty tuple:
+Telos's normative core design identifies unit with the exact empty tuple:
 
 ```text
 value: ()
@@ -232,7 +232,7 @@ Bottom has no inhabitants:
 |Never| = 0
 ```
 
-and normative Phalcom core design specifies:
+and normative Telos core design specifies:
 
 ```text
 Never <: T
@@ -249,7 +249,7 @@ A + Never ≅ A
 A × Never ≅ Never
 ```
 
-Phalcom also normatively specifies type-normalization identities:
+Telos also normatively specifies type-normalization identities:
 
 ```text
 T | Never = T
@@ -266,7 +266,7 @@ Canonical tagged sum:
 Option<T> = Some(T) | None
 ```
 
-Phalcom's normative core design models `None` as the nullary alternative and gives unconstrained `None` the principal type:
+Telos's normative core design models `None` as the nullary alternative and gives unconstrained `None` the principal type:
 
 ```text
 Option<Never>
@@ -374,7 +374,7 @@ can represent a function taking a pair. A surface function taking two arguments:
 
 need not allocate a tuple at runtime.
 
-Phalcom callable parameter domains can be tuple-shaped semantically while compiler/VM use direct stack slots/packs.
+Telos callable parameter domains can be tuple-shaped semantically while compiler/VM use direct stack slots/packs.
 
 Do not infer runtime allocation from type-theoretic product representation.
 

@@ -2,10 +2,10 @@
 # BRANCH=perf/universe-characterization
 
 running 1 test
-[TIMING] booleans/bool_and_or_return_operand.ph - io: 66.958µs, parse: 46.75µs, discovery+link: 306.417µs, semantic_session_init: 200.550959ms, semantic_update: 1.367339833s, user_projection: 19.950084ms, canonical_universe_product: 0ns, kernel+native: 0ns, universe_vm_compile: 0ns, universe_initializers: 0ns, user_execution: 0ns
+[TIMING] booleans/bool_and_or_return_operand.telos - io: 66.958µs, parse: 46.75µs, discovery+link: 306.417µs, semantic_session_init: 200.550959ms, semantic_update: 1.367339833s, user_projection: 19.950084ms, canonical_universe_product: 0ns, kernel+native: 0ns, universe_vm_compile: 0ns, universe_initializers: 0ns, user_execution: 0ns
 
-thread 'corpus::booleans' (29576911) panicked at phalcom-core/tests/language_corpus/../support/mod.rs:364:5:
-booleans/bool_and_or_return_operand.ph failed: program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain
+thread 'corpus::booleans' (29576911) panicked at telos-core/tests/language_corpus/../support/mod.rs:364:5:
+booleans/bool_and_or_return_operand.telos failed: program compile failure: io error: metadata export error: legacy metadata cannot represent a Record remainder outside the Symbol key domain
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 test corpus::booleans ... FAILED
 

@@ -115,7 +115,7 @@ This tracks **allocator-requested bytes**, not RSS, allocator usable capacity, l
 ## 1.1 Current branch
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: perf/universe-characterization
 HEAD: d26de3a2789e9f6dd6829f7d71388fa4fcc801c6
 commit: feat(perf): add callable query owner identity
@@ -147,7 +147,7 @@ PATCH3 must preserve PATCH0.
 
 ## 2.1 `AllocationBudget`
 
-`phalcom-type-meta/src/allocation.rs` already defines the correct basic semantics:
+`telos-type-meta/src/allocation.rs` already defines the correct basic semantics:
 
 ```rust
 pub struct AllocationBudget {
@@ -756,19 +756,19 @@ Verify target names before execution:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-type-meta \
+cargo test -p telos-type-meta \
   --test allocation_budgeted_map -- --test-threads=1
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact \
+cargo test -p telos-compiler-artifact \
   --test container_allocation_test -- --test-threads=1
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact \
+cargo test -p telos-compiler-artifact \
   --test query_allocation_test -- --test-threads=1
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic \
+cargo test -p telos-semantic \
   --test artifact-allocation -- --test-threads=1
 ```
 
@@ -781,7 +781,7 @@ Zero selected tests is failure to establish evidence.
 File:
 
 ```text
-phalcom-type-meta/src/allocation.rs
+telos-type-meta/src/allocation.rs
 ```
 
 Likely missing helper categories:
@@ -862,8 +862,8 @@ ArtifactError::Allocation(error)
 at minimum in:
 
 ```text
-phalcom-modules/src/compiler_artifact.rs
-phalcom-compiler-artifact/src/semantic/world.rs
+telos-modules/src/compiler_artifact.rs
+telos-compiler-artifact/src/semantic/world.rs
 ```
 
 Preserve current typed query-decoder behavior.
@@ -2392,28 +2392,28 @@ decision required
 Recommended:
 
 ```text
-phalcom-type-meta/tests/allocation_budgeted_map.rs
+telos-type-meta/tests/allocation_budgeted_map.rs
     primitive/helper exactness
 
-phalcom-compiler-artifact/tests/container_allocation_test.rs
+telos-compiler-artifact/tests/container_allocation_test.rs
     container
 
-phalcom-compiler-artifact/tests/query_allocation_test.rs
+telos-compiler-artifact/tests/query_allocation_test.rs
     query DTO
 
-phalcom-modules/tests/artifact_materialization_allocation.rs
+telos-modules/tests/artifact_materialization_allocation.rs
     full module native materialization
 
-phalcom-semantic/tests/semantic/artifact_allocation.rs
+telos-semantic/tests/semantic/artifact_allocation.rs
     validator/frozen helper proof
 
-phalcom-semantic/tests/artifact_type_import_allocation.rs
+telos-semantic/tests/artifact_type_import_allocation.rs
     isolated TypeStore import if necessary
 
-phalcom-semantic/tests/artifact_query_reconstruction_allocation.rs
+telos-semantic/tests/artifact_query_reconstruction_allocation.rs
     complete query native reconstruction
 
-phalcom-core/tests/core/modules/canonical_artifact_allocation.rs
+telos-core/tests/core/modules/canonical_artifact_allocation.rs
     whole load
 ```
 

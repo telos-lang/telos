@@ -5,14 +5,14 @@
 **Confidence:** High for source-level defect; behavioral end-to-end reachability is not yet reproduced  
 **Status:** Source-confirmed semantic transformation defect; execution fixture pending  
 **Audit slice:** 2026-10-12, continuation / canonical materialization  
-**Repository:** `aureat/phalcom-lang`, live `main` at or after `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac` (reference baseline `5942666901b387519c5cd502bed2611cf97b53c4`)
+**Repository:** `aureat/telos-lang`, live `main` at or after `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac` (reference baseline `5942666901b387519c5cd502bed2611cf97b53c4`)
 
 ## 1. Owners and affected consumers
 
-- **Semantic owner:** `phalcom-semantic/src/types/environment.rs`, `materialize_view`, lines 213–223, invoked by `TypeView::materialize` around lines 95–108.
-- **Independent affected owner:** `phalcom-semantic/src/types/instantiation.rs`, `materialize_type_inner`, lines 172–184, invoked by `materialize_type` around lines 60–67 and `TypeView::materialize_checked` around lines 120–123.
-- **Canonical formation authority:** `phalcom-semantic/src/types/store.rs`, `TypeStore::tuple` and `TypeStore::open_tuple`, lines 1057–1097.
-- **Control implementation:** `phalcom-semantic/src/types/substitution.rs`, `try_apply_with_arena`, lines 134–155, and `apply_with_arena`, lines 289–306, preserve and specialize both remainders correctly; both `Pack` branches likewise preserve them.
+- **Semantic owner:** `telos-semantic/src/types/environment.rs`, `materialize_view`, lines 213–223, invoked by `TypeView::materialize` around lines 95–108.
+- **Independent affected owner:** `telos-semantic/src/types/instantiation.rs`, `materialize_type_inner`, lines 172–184, invoked by `materialize_type` around lines 60–67 and `TypeView::materialize_checked` around lines 120–123.
+- **Canonical formation authority:** `telos-semantic/src/types/store.rs`, `TypeStore::tuple` and `TypeStore::open_tuple`, lines 1057–1097.
+- **Control implementation:** `telos-semantic/src/types/substitution.rs`, `try_apply_with_arena`, lines 134–155, and `apply_with_arena`, lines 289–306, preserve and specialize both remainders correctly; both `Pack` branches likewise preserve them.
 - **Known usage sites:** `TypeView::materialize` appears in signature projection, checker expression/constructor elaboration, trait witness/callable specialization, implementation-member views, and inheritance projections. Specific source-level reachability from a user-written open Tuple must still be isolated.
 
 ## 2. Authoritative contract

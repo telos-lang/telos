@@ -6,7 +6,7 @@ U-BENCH numbers, not hypothesis.
 ## F1 — Measured baseline supersedes the oral 29×
 
 U-BENCH Tier 0 (`benchmarks/vm/BASELINE.md`) measured Skynet at **~19–20× Wren
-wall-clock, ~7–9× RSS** (Phalcom 13.7–15.6 s / 4.65–6.09 GB vs local `wren_test`
+wall-clock, ~7–9× RSS** (Telos 13.7–15.6 s / 4.65–6.09 GB vs local `wren_test`
 0.68–0.79 s / ~667 MB). The oral "~29×" (TDR-0049 context) is revised **down** to a
 measured ~19–20×.
 
@@ -148,7 +148,7 @@ only genuine cross-check: an error in either instrument surfaces as disagreement
   one function, so `sample` books every opcode arm to `run_until_inner` — 27–35% of
   ticks, unattributed (§4). The counter is the only instrument that can price the
   loop, and it must be off by default for the same reason `vm-trace` is (003).
-- **`bootstrap.ph` is compile-bound, and the histogram proves it**: ~660 instructions
+- **`bootstrap.telos` is compile-bound, and the histogram proves it**: ~660 instructions
   against ~5 ms of wall. Its ns/instr is 1000× the others because it prices the
   *compiler*. Excluded from the spread — and a standing reminder that a whole-process
   row is not automatically an execution measurement.
@@ -159,8 +159,8 @@ only genuine cross-check: an error in either instrument surfaces as disagreement
 
 ## F13 — bootstrap went 5 ms → 180 ms: the `ifTrue` inliner is exponential in nest depth
 
-Every Phalcom process pays a **fixed +175 ms** at `debadfa` → `3b2dd97`
-(U-STRING's core rework). Bootstrap (`VM::new`, which recompiles `core.ph`)
+Every Telos process pays a **fixed +175 ms** at `debadfa` → `3b2dd97`
+(U-STRING's core rework). Bootstrap (`VM::new`, which recompiles `core.telos`)
 measured on `System.print(1)`, whole-process:
 
 | | user |
@@ -174,7 +174,7 @@ regression at all — it is a **constant**, and it fooled a percentage-based rea
 because the benchmarks run for ~0.9 s. `bare_send` touches no strings, which is what
 gave it away.
 
-**Mechanism — a compiler bug, not a string bug.** `core.ph`'s new `codePointAt(i)`
+**Mechanism — a compiler bug, not a string bug.** `core.telos`'s new `codePointAt(i)`
 is a 32-`ifTrue` nest (UTF-8 continuation-byte decode), ~14 levels deep. Compiling
 that **one method** costs ~200 ms (0.42 s vs the 0.215 s bootstrap baseline). Compile
 time doubles per nesting level with **source length held linear**:
@@ -185,7 +185,7 @@ time doubles per nesting level with **source length held linear**:
 
 (First attempt at this table put the nested body in *both* arms, making the *source*
 exponential — it "confirmed" the hypothesis and proved nothing. The table above nests
-only the `ifFalse` arm, which is the shape `core.ph` actually has.)
+only the `ifFalse` arm, which is the shape `core.telos` actually has.)
 
 The `ifTrue`/`ifFalse` inliner (`compiler/inliner.rs`) evidently duplicates its
 continuation into each arm, so nested conditionals multiply rather than add: 2^depth
@@ -193,14 +193,14 @@ compiled code from depth-linear source.
 
 **Consequences:**
 - **A 20-line source method can hang the compiler.** Depth 20 is 2.8 s; depth ~26 is
-  minutes. This is reachable by ordinary user code, not just `core.ph` — and
+  minutes. This is reachable by ordinary user code, not just `core.telos` — and
   [the two-armed `ifTrue(_, ifFalse:_)` surface is locked by decision](../../adr/), so
   deep nesting is the *idiomatic* way to write a multi-way conditional today. The
   language's own conditional form is a compiler-blowup hazard.
 - **This is the cheapest large win available.** Bootstrap is on every process,
   including every one of the ~200 golden tests and every criterion iteration (each
   bench iteration runs `Interpreter::new`). Fixing the inliner returns ~175 ms per
-  process and makes Tier 5 (bootstrap) largely moot at current `core.ph` size.
+  process and makes Tier 5 (bootstrap) largely moot at current `core.telos` size.
 - **It landed unnoticed because nothing measures bootstrap.** `run.sh`'s gate asks
   "did it run", the criterion benches amortize bootstrap inside a 0.9 s program, and
   the wren-suite table is single-run. A 35× bootstrap regression passed all three.
@@ -218,7 +218,7 @@ compiled code from depth-linear source.
 > **The open language question below was resolved by probe, not by ruling — no
 > ruling was needed.** The guard preserves current semantics exactly, so "make
 > shadowing illegal" would have been a semantics change bought for one integer
-> compare. Measured at `2997d0b`, all 672 `.ph` files scanned:
+> compare. Measured at `2997d0b`, all 672 `.telos` files scanned:
 >
 > - **`var X = …` shadowing a core name is the only stale case**, and it occurs in
 >   **0 real files**. All 4 core-name collisions in the tree (`class Bool` ×2,
@@ -331,13 +331,13 @@ the collections being skipped were freeing nothing anyway.
 F5 rebuilt-and-reverted the fiber-stack pool as a **null result** and left the door
 open: "would only pay off under **high fiber turnover** … revisit only with such a
 benchmark." The code was later rebuilt behind the off-by-default `fiber-pool`
-Cargo feature (`phalcom-core/Cargo.toml`, U-GC step 5), with the flag's own comment
+Cargo feature (`telos-core/Cargo.toml`, U-GC step 5), with the flag's own comment
 recording it as "measured net negative … kept so the experiment can be re-run."
 
 **It has now been re-run against the workload F5 asked for** — and the flag's
 comment is right for a reason nobody has written down: it is not a wash.
 
-`benchmarks/vm/fiber_churn.ph` (new — spawn → run to `Done` → drop, in a loop) is
+`benchmarks/vm/fiber_churn.telos` (new — spawn → run to `Done` → drop, in a loop) is
 the high-turnover probe F5 said was missing. Skynet spawns 1.1M fibers and lets
 them *live*; it hits the pool's only recycle site (the `Done` path in
 `vm/dispatch.rs`) once per fiber with no reuse pressure. `fiber_churn` hits it every
@@ -460,10 +460,10 @@ caught the moment the destructure was written, before any test ran.
 - Generalises past GC: a spec table written from a design rather than from the code
   drifts silently under concurrent unit work. Cheap to re-derive, expensive to trust.
 
-## F8 — the first object Phalcom ever reclaimed was leaked at bootstrap
+## F8 — the first object Telos ever reclaimed was leaked at bootstrap
 
 Writing the step-2 tests surfaced this: a freshly bootstrapped `VM` is **not
-garbage-free**. `core.ph`'s top-level `Closure` is unreachable the moment bootstrap
+garbage-free**. `core.telos`'s top-level `Closure` is unreachable the moment bootstrap
 returns — the core `ModuleObject::closure` field is already `None`, and a full
 reverse-scan over the arena (every live object traced, asking who points at it)
 finds **zero holders**. It has been leaking since TDR-0008 deferred reclamation, and
@@ -484,7 +484,7 @@ Harmless in itself (one closure per process). It matters for two reasons:
 ## F7 — `size_of::<Object>()` grew to 280 B; Win A is six variants, not "the driver"
 
 TDR-0048 measured 256 B. HEAD 2026-07-14 measures **280 B**
-(`cargo +nightly rustc -p phalcom-core --lib -- -Zprint-type-sizes`), because
+(`cargo +nightly rustc -p telos-core --lib -- -Zprint-type-sizes`), because
 `ClassObject` gained `attributes: Vec<Value>` (+24 B) + `attributes_frozen` under
 U-ANNOT. `ClassObject` alone *is* the 280 B, and the `SlotMap` sizes every slot to it —
 so every 32 B string and 16 B tuple pays 280 B on the hot `heap.get` path.
@@ -513,7 +513,7 @@ Cut [003](003-vm-trace-feature-gate.md) closed F1's Tier 1 candidate. F1's *size
 estimate held (18.3% predicted, 18.2% measured on the A/B), but both natural
 explanations of *why* were falsified — and each would have produced a worse fix.
 
-**Refuted #1 — "it's a subscriber misconfiguration."** `bin/phalcom/main.rs:15` reads
+**Refuted #1 — "it's a subscriber misconfiguration."** `bin/telos/main.rs:15` reads
 `registry().with(layer.with_filter(LevelFilter::OFF))`. The tidy story: the registry's
 default `register_callsite` returns `Interest::always()`, the filtered layer returns
 `never`, so the callsite resolves to **`sometimes`** and every opcode pays a dynamic
@@ -551,7 +551,7 @@ chunk pointer out of the dispatch loop"), which has been on the list since cut
 repay. F14's correction: the debt is not "a chunk pointer". It is the entire
 read-decode step, and the hoist is worth multiples of what lever 4 implies.
 
-Read [`vm/dispatch.rs:390–431`](../../../phalcom-core/src/vm/dispatch.rs). **Per
+Read [`vm/dispatch.rs:390–431`](../../../telos-core/src/vm/dispatch.rs). **Per
 opcode**, every iteration of `run_until_inner` does:
 
 | # | Work | Cost |
@@ -564,7 +564,7 @@ opcode**, every iteration of `run_until_inner` does:
 | 6 | arm body: `self.heap.closure(closure_id)` **again** | `Constant`, `Closure`, `Invoke` each redo #3 |
 
 Wren hoists `ip`, `stack`, `frame`, `fn->code` and `fn->constants` into C locals via
-`LOAD_FRAME()`/`STORE_FRAME()` and reloads them **only on call/return**. Phalcom
+`LOAD_FRAME()`/`STORE_FRAME()` and reloads them **only on call/return**. Telos
 re-derives all of it from `self` on every single opcode.
 
 **This — not method lookup — is where 174 ns/send vs Wren's ~47 ns lives.** U-IC
@@ -635,7 +635,7 @@ ceiling of loop surgery, and it does not reach Wren's dispatch cost.
 `tests/invariants.rs` (run, recorded, reverted — not committed). Wren side read from
 the local source mirror at `~/dev/repos/wren`, not from memory:
 
-| | Phalcom | Wren | Ratio | Wren source |
+| | Telos | Wren | Ratio | Wren source |
 |---|---|---|---|---|
 | `Value` | **16 B** (tagged enum) | **8 B** | **2.0×** | `wren_value.h:123` `typedef uint64_t Value`; `wren_common.h:28` `WREN_NAN_TAGGING` defaults to **1** |
 | `CallFrame` | **96 B** | **24 B** | **4.0×** | `wren_value.h:283–296` — exactly 3 pointers (`ip`, `closure`, `stackStart`) |
@@ -654,11 +654,11 @@ fine; **the bytes are in the two `Vec`s.**
 **The blocker nobody had named.** NaN-boxing is deferred *behind the enum API* by
 [TDR-0009](../decisions/accepted/0009-tagged-value-enum.md), and `Value::as_obj` is
 documented as the GC's sole seam precisely so the rewrite touches one function
-([`value/mod.rs:37`](../../../phalcom-core/src/value/mod.rs)) — the runway is
+([`value/mod.rs:37`](../../../telos-core/src/value/mod.rs)) — the runway is
 deliberately prepared. But a NaN payload holds ~48–51 bits, and **`ObjRef` is a full
 64** (`slotmap::new_key_type!` ⇒ `KeyData` = `u32` index + `u32` version). It does not
 fit. Wren gets away with 48 by boxing a **raw pointer** (`wren_value.h:848`:
-`SIGN_BIT | QNAN | (uint64_t)(uintptr_t)(obj)`); Phalcom's handle-arena
+`SIGN_BIT | QNAN | (uint64_t)(uintptr_t)(obj)`); Telos's handle-arena
 ([TDR-0008](../decisions/accepted/0008-handle-arena-heap.md)) deliberately is not a
 pointer.
 
@@ -763,7 +763,7 @@ the GC schedule shifts (cf. **H14**).
   (~2 minutes) predicted it before any code was written. F14's S1–S4 estimates are
   the same species of number and none of them has been re-derived at HEAD either.
 
-## F23 — `for`'s cost is a `.ph` call chain, and a `core.ph` cut is immune to F21's arm tax
+## F23 — `for`'s cost is a `.telos` call chain, and a `core.telos` cut is immune to F21's arm tax
 
 **Counts measured at `e66af34` (cut 008). Wall-clock NOT measured** — `ab-guarded.py`
 refused (`load1=5.30`, max 1.5, exit 3) and no number was taken. Counts are
@@ -777,26 +777,26 @@ deterministic, so they stand independently of machine load; the timing is owed
 [TDR-0041](../decisions/accepted/0041-amend-iteration-bare-cursor-sentinel-and-iterable-root.md)).
 `List` defines neither `iterate` nor `size`'s caller, so per element:
 
-| step | `.ph` frames |
+| step | `.telos` frames |
 |---|---|
-| `Iterable.iterate(cursor)` (`core.ph:649`) — inherited, generic | 1, **plus `self.size` → `List.size => self.length_` (`core.ph:780`)** = 2 |
-| `List.iteratorValue(cursor) => self.at(cursor)` (`core.ph:801`) | 1, **plus `List.at(i) { return self.at_(i) }` (`core.ph:782`)** = 2 |
+| `Iterable.iterate(cursor)` (`core.telos:649`) — inherited, generic | 1, **plus `self.size` → `List.size => self.length_` (`core.telos:780`)** = 2 |
+| `List.iteratorValue(cursor) => self.at(cursor)` (`core.telos:801`) | 1, **plus `List.at(i) { return self.at_(i) }` (`core.telos:782`)** = 2 |
 
-**Four `.ph` frames per element**, two of which are pure forwarding wrappers over a
+**Four `.telos` frames per element**, two of which are pure forwarding wrappers over a
 floor primitive. Wren's `List.iterate`/`iteratorValue` are **both primitives** — zero
 frames. `for` is the suite's worst row at **10.7×** (SCOREBOARD §1).
 
 ### The probe, and that its prediction was met exactly
 
 Give `List` its own cursor protocol that skips both wrappers (`self.length_` inside
-`iterate`, `self.at_` in `iteratorValue`) — **`core.ph` only, no Rust touched**:
+`iterate`, `self.at_` in `iteratorValue`) — **`core.telos` only, no Rust touched**:
 
 | | base `e66af34` | probe | Δ |
 |---|---|---|---|
-| `for.ph` instructions retired | 59,000,705 | **53,000,704** | **−6,000,001 (−10.2%)** |
-| `Return` (i.e. `.ph` frames pushed) | 5,000,004 | **3,000,003** | **−2,000,001** |
+| `for.telos` instructions retired | 59,000,705 | **53,000,704** | **−6,000,001 (−10.2%)** |
+| `Return` (i.e. `.telos` frames pushed) | 5,000,004 | **3,000,003** | **−2,000,001** |
 | stdout | `499999500000` | `499999500000` | identical |
-| `cargo test -p phalcom-core --test lang` | — | 46 passed, 0 failed | green |
+| `cargo test -p telos-core --test lang` | — | 46 passed, 0 failed | green |
 
 **−2,000,001 frames is exactly 2 per element over 1M elements** — the predicted number
 to the digit, the third instrument in this log to hit its own forecast
@@ -810,11 +810,11 @@ sign error waiting to happen.
 
 ### Why this matters beyond `for` — the seam nobody has worked
 
-**Cuts 001–009 are every one of them Rust/VM cuts.** Not one has touched `core.ph`'s
+**Cuts 001–009 are every one of them Rust/VM cuts.** Not one has touched `core.telos`'s
 call chains. That seam is both unexplored *and* structurally exempt from the effect
 that stalled the VM work list:
 [F21](#f21--an-arms-code-is-paid-by-every-program-not-the-ones-that-execute-it)'s ~5%
-tax is paid for adding **code to `run_until_inner`**, and a `core.ph` change leaves the
+tax is paid for adding **code to `run_until_inner`**, and a `core.telos` change leaves the
 dispatch loop **byte-identical**. [H16](SCOREBOARD.md#6-open-holes--what-is-empty-and-how-to-fill-it)
 gates every remaining fusion; **it does not gate this.** The work list was declared
 blocked on H16 — that is true of fusions, and was over-generalised to "perf work".
@@ -824,15 +824,15 @@ primitive directly in `iteratorValue`:
 
 | class | `iteratorValue` |
 |---|---|
-| `Map` (`core.ph:928`) | `=> self.keyAt_(cursor)` |
-| `Set` (`core.ph:978`) | `=> self.at_(cursor)` |
-| `Tuple` (`core.ph:1019`) | `=> self.at_(cursor)` |
-| `Range` (`core.ph:1110`) | `=> self.start_ + cursor` |
-| **`List` (`core.ph:801`)** | **`=> self.at(cursor)`** ← the only `.ph` hop |
+| `Map` (`core.telos:928`) | `=> self.keyAt_(cursor)` |
+| `Set` (`core.telos:978`) | `=> self.at_(cursor)` |
+| `Tuple` (`core.telos:1019`) | `=> self.at_(cursor)` |
+| `Range` (`core.telos:1110`) | `=> self.start_ + cursor` |
+| **`List` (`core.telos:801`)** | **`=> self.at(cursor)`** ← the only `.telos` hop |
 
 So that half is a **consistency fix with four precedents in the same file**, not a new
 design position. The `iterate` half is the wider one: `Iterable.iterate` calls
-`self.size` **per element**, and `size` is a `.ph` wrapper over a native on every
+`self.size` **per element**, and `size` is a `.telos` wrapper over a native on every
 collection — so that frame is paid by *all* iteration in the language, not just `List`.
 
 ### What blocks it, and the resolution already in tree
@@ -851,7 +851,7 @@ semantic change, and P2 forbids smuggling it in as a perf edit.
 
 ## F22 — `CALL_0..16`'s "one live thread" is dead: the opcodes were never its mechanism
 
-Closes the single item [F20](#f20--wrens-load_local_08--call_016-fix-a-cost-phalcom-does-not-have)
+Closes the single item [F20](#f20--wrens-load_local_08--call_016-fix-a-cost-telos-does-not-have)
 left open. **No benchmark was needed, and the one attempted was void** (see the
 machine-load hazard below, and [instruments §Standing traps](instruments.md#standing-traps-each-cost-real-time)).
 
@@ -874,8 +874,8 @@ For arity to be a compile-time constant *where the buffer is built*, it must tra
 | Hop | Signature | Arity is |
 |---|---|---|
 | dispatch arm | `Bytecode::Invoke(arity, ..)` | a constant **only under `CALL_n`** |
-| [`VM::invoke_at`](../../../phalcom-core/src/vm/dispatch.rs) | `fn invoke_at(&mut self, callable: &Callable, cache_ip: usize, arity: u8, selector_idx: u16)` | a **runtime `u8` parameter** |
-| [`VM::call_method`](../../../phalcom-core/src/vm/send.rs) | `fn call_method(&mut self, callee: &Value, method: ObjRef, arity: usize, source_range: SourceRange)` | a **runtime `usize` parameter** |
+| [`VM::invoke_at`](../../../telos-core/src/vm/dispatch.rs) | `fn invoke_at(&mut self, callable: &Callable, cache_ip: usize, arity: u8, selector_idx: u16)` | a **runtime `u8` parameter** |
+| [`VM::call_method`](../../../telos-core/src/vm/send.rs) | `fn call_method(&mut self, callee: &Value, method: ObjRef, arity: usize, source_range: SourceRange)` | a **runtime `usize` parameter** |
 
 Neither hop is const-generic, and `invoke_at` carries **no inline attribute** with
 **3 call sites** (`Invoke`, `InvokeLocal`, `InvokeConst`). Seventeen arms passing
@@ -916,7 +916,7 @@ generalizes this: layout is worth ~5% and exceeds every candidate's ceiling.
 ### What is NOT established — the arg-buffer init's price (open)
 
 The third leg would have been *"and the payoff is zero anyway."* **It is unmeasured.**
-The premise is real and still true at HEAD ([send.rs](../../../phalcom-core/src/vm/send.rs)):
+The premise is real and still true at HEAD ([send.rs](../../../telos-core/src/vm/send.rs)):
 
 ```rust
 const INLINE_ARGS: usize = 8;
@@ -1012,11 +1012,11 @@ was right and still insufficient**: `pairs × 3.3 ns ÷ wall` prices what a fusi
 the gain, never a prediction of the net.** Every fusion sized before 009 was sized with
 the second half of the ledger missing.
 
-## F20 — Wren's `LOAD_LOCAL_0..8` / `CALL_0..16` fix a cost Phalcom does not have
+## F20 — Wren's `LOAD_LOCAL_0..8` / `CALL_0..16` fix a cost Telos does not have
 
 **Asked directly: would operand-specialized opcodes (`LOAD_LOCAL_0`…`LOAD_LOCAL_8`,
 `CALL_0`…`CALL_16`) help?** **No — and this one is decidable by reading two files,
-without a benchmark.** They are a **byte-stream** optimization. Phalcom is not a byte
+without a benchmark.** They are a **byte-stream** optimization. Telos is not a byte
 stream.
 
 **What they buy in Wren** (source now vendored at `resources/wren`, moved `ec3b6af`):
@@ -1036,11 +1036,11 @@ load plus an `ip` increment. `CALL_0..16` is the same trick for arity
 (`numArgs = instruction - CODE_CALL_0 + 1`, `wren_vm.c:1000`); it still does
 `READ_SHORT()` for the selector. **The saving is one operand fetch, nothing else.**
 
-**Why Phalcom cannot collect it.** `Bytecode` is a fixed-width **8 B tagged enum**
+**Why Telos cannot collect it.** `Bytecode` is a fixed-width **8 B tagged enum**
 (F15: 8× Wren's 1 B + operands), so `let opcode = callable.chunk.code[ip]` loads the
 opcode **and its operands** in one 8 B load. The arm's `Bytecode::GetLocal(slot) =>`
 extracts `slot` by shift/mask **from a register**. There is **no `READ_BYTE` in this
-VM** — the operand is already free, which is exactly what Phalcom bought with those
+VM** — the operand is already free, which is exactly what Telos bought with those
 8 bytes. `LOAD_LOCAL_0` would remove a load that is not performed.
 
 **The ceiling, derived from measured numbers rather than argued** (this is the check
@@ -1086,8 +1086,8 @@ effect, not a dispatch or fetch effect — so **F19 cannot size it** and H13's o
 
 **The transferable point.** *Do not port an optimization; port its mechanism.* Wren's
 opcode list is the output of a byte-stream design, and half of it is scaffolding
-against `READ_BYTE()`. Phalcom already paid for that with 8 B/instruction. **The real
-Wren-vs-Phalcom encoding question is the opposite one**: our 8 B costs **8× the code
+against `READ_BYTE()`. Telos already paid for that with 8 B/instruction. **The real
+Wren-vs-Telos encoding question is the opposite one**: our 8 B costs **8× the code
 footprint**, i.e. icache — which is a `Bytecode`-shrinking question ([F15](#f15--value-is-2-wrens-and-objref-blocks-nan-boxing)'s
 neighbourhood), and shrinking it would *add* the operand fetches this finding says we
 are currently glad not to pay. That trade is unmeasured and is a real hole; operand
@@ -1177,7 +1177,7 @@ Asked directly whether superinstructions would help. **No — defer**, three rea
 order of force:
 
 1. **They would pay for a bug, not a cost.** Superinstructions amortize dispatch
-   overhead across fused opcodes. Phalcom's per-opcode overhead *is* large — but
+   overhead across fused opcodes. Telos's per-opcode overhead *is* large — but
    because of [F14](#f14--the-dispatch-loop-re-derives-every-frame-field-on-every-opcode)'s
    re-derivation, not because dispatch is inherently expensive. Fusing opcodes to
    amortize an artificially costly fetch buys a workaround for something S1 deletes.
@@ -1191,7 +1191,7 @@ order of force:
 
    ~~**But this reason survives, narrowed.**~~ **RETIRED (this commit)** — the pair
    counter is built (`opcode_stats::PAIRS`, `--features opcode-histogram`), so the
-   pairs **can** now be chosen. `for.ph`'s ranked candidates:
+   pairs **can** now be chosen. `for.telos`'s ranked candidates:
 
    | fusion candidate | count | share of all instructions retired |
    |---|---|---|

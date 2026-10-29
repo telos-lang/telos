@@ -47,7 +47,7 @@ Whether the internal byte accessor's successful result agrees with its declared 
 - `primitive/string.rs::string_raw_byte_at` declares `(Int) -> Option<Int>` in native metadata, returns bare `Value::int` for an in-bounds byte, and returns None otherwise.
 - `universe/primitives.rs` registers the internal byte accessor.
 - `primitive/option.rs::wrap_some` explicitly adds a Some layer in the runtime representation.
-- The active-looking library file was located at `phalcom-core/core/universe/src/scalar/string.ph`. Search results show the declaration `_$byteAt(_ index: Int) -> Option<Int>` and calls inside `codePointAt` and nearby helpers.
+- The active-looking library file was located at `telos-core/core/universe/src/scalar/string.telos`. Search results show the declaration `_$byteAt(_ index: Int) -> Option<Int>` and calls inside `codePointAt` and nearby helpers.
 - Those caller bodies and the bootstrap loading path were not yet read. Their actual unwrapping, arithmetic and error behavior remain unknown.
 - Historical review comments in string.rs describe earlier failures. They are not current evidence; nearby corpus comments indicate some earlier string failures were fixed.
 

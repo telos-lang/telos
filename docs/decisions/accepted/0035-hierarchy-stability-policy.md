@@ -28,7 +28,7 @@ the metaclass tower (ADR-0002) can rely on instead of leaving unstated:
 - **Q4 — hierarchy mutability.** May a class's `superclass` be reassigned at
   runtime (Smalltalk: `Circle.superclass = Shape` is legal), or is it fixed
   after definition (Wren: no)?
-- **Q10 — traits / mixins / multiple inheritance.** Does Phalcom stay single
+- **Q10 — traits / mixins / multiple inheritance.** Does Telos stay single
   inheritance, or gain some form of composition beyond one `superclass`?
 
 Both questions were **BLOCKED-ON-DECISION** in the U13 work order
@@ -43,8 +43,8 @@ Q4's decision (DEC-U13a) was **already shipped** as [TDR — Methods are open; s
 sealed" is exactly DEC-U13a=A. This ADR does not re-litigate that design; it
 ratifies it as the U13 unit's answer to Q4 and adds the U13 test coverage
 (`sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants` in
-[`tests/invariants.rs`](../../phalcom-core/tests/invariants.rs) and the
-`runtime-errors/runtime_error_superclass_reparent_rejected.ph` golden). Q10
+[`tests/invariants.rs`](../../telos-core/tests/invariants.rs) and the
+`runtime-errors/runtime_error_superclass_reparent_rejected.telos` golden). Q10
 (DEC-U13b) had no dedicated ADR before this one — only the inline ruling in
 `open-questions.md` — so this ADR is Q10's primary citation.
 
@@ -52,22 +52,22 @@ ratifies it as the U13 unit's answer to Q4 and adds the U13 test coverage
 
 **DEC-U13a — sealed after definition (Wren-style), methods stay open.**
 A class's `superclass` is fixed at class creation
-([`ClassObject::superclass`](../../phalcom-core/src/class.rs)). Any attempt to
+([`ClassObject::superclass`](../../telos-core/src/class.rs)). Any attempt to
 reassign it at runtime — the `Behavior::superclass=(_)` primitive,
-[`class_set_superclass`](../../../phalcom-core/src/primitive/class.rs) — is
-rejected with [`RuntimeError::InvalidSetSuper`](../../../phalcom-core/src/error.rs)
+[`class_set_superclass`](../../../telos-core/src/primitive/class.rs) — is
+rejected with [`RuntimeError::InvalidSetSuper`](../../../telos-core/src/error.rs)
 ("Can't set superclass of a class"), a clean, catchable, typed error, never a
 panic and never a partial mutation. **Method reopening is unaffected**: a
 class may still have methods added or replaced after its first definition
 (the override-epoch mechanism, [TDR-0016](./0016-sacred-selector-inliner-and-override-guard.md)),
 because that axis costs nothing and does not touch slot layout.
 
-```phalcom
+```telos
 class Circle is Shape { }
 Circle.superclass = Rectangle   // ERROR: Can't set superclass of a class
 ```
 
-**DEC-U13b — single inheritance only, traits/mixins deferred.** Phalcom keeps
+**DEC-U13b — single inheritance only, traits/mixins deferred.** Telos keeps
 exactly one `superclass` per class with `Object` as the tower root
 (`ClassObject::superclass: Option<ClassId>` — the type itself forecloses
 multiple superclasses; there is no surface grammar for `class C with T1, T2`
@@ -123,12 +123,12 @@ and none is added by this ADR). Traits/mixins/full multiple inheritance are
 
 ## Test coverage
 
-- `phalcom-core/tests/invariants.rs::sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants` —
+- `telos-core/tests/invariants.rs::sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants` —
   a direct Rust-level call to `class_set_superclass` on a user class asserts
   (a) the typed `RuntimeError::InvalidSetSuper`, (b) the class graph is
   byte-for-byte unchanged (`Dog.superclass` still `Animal`), and (c)
   `verify_invariants()` still passes *after* the rejected mutation.
-- `phalcom-core/tests/lang/runtime-errors/runtime_error_superclass_reparent_rejected.ph` —
+- `telos-core/tests/lang/runtime-errors/runtime_error_superclass_reparent_rejected.telos` —
   an end-to-end CLI golden: a surface `B.superclass = Object` send exits
   non-zero with `Can't set superclass of a class`, never a panic.
 - Existing tower regression coverage (`metaclass_superclass_parallels_instance_superclass`,

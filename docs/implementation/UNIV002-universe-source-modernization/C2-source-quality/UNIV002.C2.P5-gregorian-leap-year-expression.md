@@ -36,13 +36,13 @@ not close the checkpoint or establish linked semantics/runtime parity.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 7e41d1a5fd1db4678ea2c1d8347bbe4c5c1c5706
 relevant predecessor: UNIV002.C2.P4
 ```
 
-The shadow parser/unlinked-interface test loads all `.ph` modules under
+The shadow parser/unlinked-interface test loads all `.telos` modules under
 `packages/universe/src`. It does not typecheck bodies, link canonical
 identities, or execute the shadow package. Re-read named live files before
 editing; adapt only mechanical drift.
@@ -55,10 +55,10 @@ editing; adapt only mechanical drift.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P4-walkthrough.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P4-handoff.md`
 - `packages/universe/docs/modernization/GUIDELINES.md`
-- `packages/universe/src/time/calendar/month.ph`
+- `packages/universe/src/time/calendar/month.telos`
 - `docs/implementation/time.md` §15
 - `docs/specs/README.md` and `docs/specs/numeric-types.md`
-- `phalcom-modules/tests/universe_shadow_sources.rs`
+- `telos-modules/tests/universe_shadow_sources.rs`
 
 ## 5. Normative authority
 
@@ -83,7 +83,7 @@ slice has no ADT, module ownership, or identity dependency.
 ## 7. Architecture and ownership
 
 The change stays inside the existing `Gregorian.isLeapYear` source method in
-`packages/universe/src/time/calendar/month.ph`. There is no provider,
+`packages/universe/src/time/calendar/month.telos`. There is no provider,
 bootstrap, native registration, compiler, VM, semantic-authority, or runtime
 representation change.
 
@@ -125,7 +125,7 @@ representation change.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/time/calendar/month.ph` — one expression rewrite.
+- `packages/universe/src/time/calendar/month.telos` — one expression rewrite.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/` — lifecycle records.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` and `STATUS.md` — evidence and next action.
 
@@ -182,8 +182,8 @@ Any nontrivial semantic contradiction stops this slice.
 During BUILD, run only:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus booleans
+RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus booleans
 git diff --check
 ```
 
@@ -198,7 +198,7 @@ semantic and runtime limitations explicitly.
 ## 17. Baseline / unrelated failure policy
 
 Classify any failure by causal relationship. A failure in the active shadow
-source test is active work. Unrelated `phalcom-semantic` edits/failures belong
+source test is active work. Unrelated `telos-semantic` edits/failures belong
 to concurrent MODL001 P4 work and must remain untouched.
 
 ## T1 — Rewrite the leap-year predicate

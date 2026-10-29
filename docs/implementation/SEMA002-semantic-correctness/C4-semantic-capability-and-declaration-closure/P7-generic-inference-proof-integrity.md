@@ -1,4 +1,4 @@
-# Phalcom Generic Inference and Proof Integrity Implementation Plan
+# Telos Generic Inference and Proof Integrity Implementation Plan
 
 > **For agentic workers:** Implement this plan task-by-task using RED → minimal implementation → focused GREEN verification → commit. Do not fold Technical Specification 04 receiver/class specialization into this work.
 
@@ -6,11 +6,11 @@
 
 **Architecture:** Keep `checker/inference.rs` as the owner of solver-local inference terms, substitutions, relation solving, support and new proof-state tracking. Keep `checker/call.rs` as the owner of generic callable application and publication. Reuse Technical 02's `ArgumentBindingPlan`; do not create a new binder. Reuse `types/evidence.rs` reason-join policy; do not create a second Unknown/Dynamic precedence table. Reuse `CheckingContext::CheckerControl` for solver budget/cancellation and `InternalSemanticIncidentKind::InferenceInvariantViolation` for internal solver failures.
 
-**Tech stack:** Rust 2024, Cargo workspace, `phalcom-semantic`, semantic integration binary `tests/semantic.rs`, existing `Fixture` harness.
+**Tech stack:** Rust 2024, Cargo workspace, `telos-semantic`, semantic integration binary `tests/semantic.rs`, existing `Fixture` harness.
 
-**Spec:** `docs/impl/semantic/semantic-correctness/part-4/phalcom-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
+**Spec:** `docs/impl/semantic/semantic-correctness/part-4/telos-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
 
-**Verified baseline:** `aureat/phalcom-lang` `main` at `4599dad282c014669f39e5f42d382e48f89aca9b`.
+**Verified baseline:** `aureat/telos-lang` `main` at `4599dad282c014669f39e5f42d382e48f89aca9b`.
 
 ---
 
@@ -30,7 +30,7 @@
 - Do not weaken existing tests to match current behavior.
 - Every task ends with focused tests and a reviewable commit.
 - Use the repository's existing semantic test entry point:
-  `cargo test -p phalcom-semantic --test semantic <test-filter>`.
+  `cargo test -p telos-semantic --test semantic <test-filter>`.
 - Current hosted CI has unrelated toolchain/runner problems. Local/fresh command evidence remains required; document infrastructure failures rather than calling them semantic failures.
 
 ---
@@ -40,18 +40,18 @@
 ## Files to inspect
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/incident.rs
-phalcom-semantic/src/types/evidence.rs
-phalcom-semantic/src/types/outcome.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/tests/semantic/foundations/inference.rs
-phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/incident.rs
+telos-semantic/src/types/evidence.rs
+telos-semantic/src/types/outcome.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/tests/semantic/foundations/inference.rs
+telos-semantic/tests/semantic/foundations/canonical_call_application.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
 ```
 
 ## Verify Technical 02 API exists
@@ -61,7 +61,7 @@ Run:
 ```bash
 rg -n \
   'CallableApplicationTarget|ArgumentBindingPlan|bind_static_arguments|apply_resolved_callable' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 ```
 
 Expected: all anchors exist.
@@ -69,7 +69,7 @@ Expected: all anchors exist.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 ```
 
@@ -80,10 +80,10 @@ Expected: PASS before Technical 03 changes.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 ```
 
@@ -141,8 +141,8 @@ Task 14  Full regression matrix and closure gate
 # 4. Task 1 — Add RED call-level proof-integrity regressions
 
 **Files:**
-- Create: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/mod.rs`
+- Create: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/mod.rs`
 
 **Consumes:**
 - `Fixture`
@@ -206,7 +206,7 @@ class Probe {
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   unresolved_required_generic_premise_prevents_known_dependent_result
 ```
 
@@ -340,9 +340,9 @@ test(semantic): add generic proof integrity regressions
 # 5. Task 2 — Add `InferenceProofState` and shared reason-meet policy
 
 **Files:**
-- Modify: `phalcom-semantic/src/types/evidence.rs`
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/inference.rs`
 
 **Consumes:**
 - `UnknownReason`
@@ -361,8 +361,8 @@ In `foundations/inference.rs`, add:
 ```rust
 #[test]
 fn inference_proof_state_preserves_unknown_over_known_support() {
-    use phalcom_semantic::checker::inference::InferenceProofState;
-    use phalcom_semantic::types::evidence::UnknownReason;
+    use telos_semantic::checker::inference::InferenceProofState;
+    use telos_semantic::types::evidence::UnknownReason;
 
     let state = InferenceProofState::Established.meet(
         InferenceProofState::Unknown(
@@ -391,7 +391,7 @@ Unknown(A) + Unknown(B) -> deterministic exact joined reason
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -453,7 +453,7 @@ Do not attach `TypeId` to this enum.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -470,8 +470,8 @@ feat(semantic): add generic inference proof-state domain
 # 6. Task 3 — Record required inference premises and representative proof state
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/inference.rs`
 
 **Produces:**
 
@@ -672,7 +672,7 @@ Add tests:
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -689,9 +689,9 @@ feat(semantic): track required generic proof premises
 # 7. Task 4 — Reuse Technical 02 `ArgumentBindingPlan` in generic application
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/canonical_call_application.rs` only if a shared binder test belongs there
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/canonical_call_application.rs` only if a shared binder test belongs there
 
 **Consumes:**
 - `bind_static_arguments(...)`
@@ -800,10 +800,10 @@ then:
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   generic_shape_failure_does_not_partial_specialize_return
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 ```
 
@@ -820,8 +820,8 @@ refactor(semantic): use canonical binding plan for generic calls
 # 8. Task 5 — Propagate generic argument status, causality, Unknown, and Dynamic honestly
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
 
 ## Step 5.1 — Mirror non-generic dependency capture
 
@@ -905,13 +905,13 @@ Do not invent a canonical type for Unknown/Dynamic.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   unresolved_required_generic_premise_prevents_known_dependent_result
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   unresolved_generic_premise_blocks_call_without_erasing_fixed_return
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   dynamic_generic_premise_produces_dynamic_dependent_result
 ```
 
@@ -928,9 +928,9 @@ fix(semantic): preserve unavailable generic argument premises
 # 9. Task 6 — Separate value/declaration solving from expected-result selection
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/generics.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/generics.rs`
 
 ## Step 6.1 — Preserve explicit two-phase solving
 
@@ -1029,10 +1029,10 @@ if current end-state reason policy is reached directly.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   expected_context_cannot_fabricate_missing_generic_return
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   expected_result_cannot_upgrade_unresolved_generic_premise
 ```
 
@@ -1066,10 +1066,10 @@ refactor(semantic): separate generic value proof from contextual selection
 # 10. Task 7 — Publish generic returns from proof state, not substitution alone
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/capabilities/generics.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/capabilities/generics.rs`
 
 ## Step 7.1 — Add one result-publication helper
 
@@ -1142,16 +1142,16 @@ and record Blocked status when the return itself remains statically unprovable.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   unresolved_required_generic_premise_prevents_known_dependent_result
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   expected_result_cannot_upgrade_unresolved_generic_premise
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   dynamic_generic_premise_produces_dynamic_dependent_result
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 ```
 
@@ -1181,9 +1181,9 @@ fix(semantic): publish generic returns from complete proof state
 # 11. Task 8 — Restrict terminal fallback and prove fixed-result independence
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs`
 
 ## Step 8.1 — Refactor `terminal_generic_return`
 
@@ -1253,7 +1253,7 @@ Adjust exact syntax only if current parser requires the `where` clause on the sa
 
 Add a parallel callable:
 
-```phalcom
+```telos
 constrainedFixed<T>(_ value: T) -> Int
 where T <: Allowed
 ```
@@ -1272,7 +1272,7 @@ status = Invalid
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   invalid_receiver_premise_produces_real_suppression
 ```
 
@@ -1289,8 +1289,8 @@ fix(semantic): restrict generic terminal result fallback
 # 12. Task 9 — Preserve directed `Var <: Var` relations and make solving order-stable
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/inference.rs`
 
 **Produces:**
 
@@ -1427,10 +1427,10 @@ The `where T <: U` relation is a contract, not value evidence.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   variable_subtype_constraint_is_not_strengthened_to_equivalence
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -1447,10 +1447,10 @@ fix(semantic): preserve directed inference subtype relations
 # 13. Task 10 — Wire generic solving to shared cancellation and query budget
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/inference.rs`
 
 **Consumes:**
 - `CheckerControl`
@@ -1585,10 +1585,10 @@ so first and expected-context solve share the same query budget/cancellation sta
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   inference_solver_observes_cancellation
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   inference_solver_observes_budget_exhaustion
 ```
 
@@ -1605,10 +1605,10 @@ feat(semantic): bound generic inference by checker control
 # 14. Task 11 — Route inference invariant failures to analyzer incidents
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/inference.rs`
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/inference.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/src/checker/inference.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/inference.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
 
 ## Step 11.1 — Add explicit internal outcome
 
@@ -1691,10 +1691,10 @@ If integration tests cannot construct malformed metadata without unsafe/public A
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   inference
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -1709,10 +1709,10 @@ fix(semantic): classify inference invariant failures internally
 # 15. Task 12 — Improve generic conflict provenance and diagnostic targeting
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs` only if a read-only expression-range accessor is needed
-- Modify: `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/context.rs` only if a read-only expression-range accessor is needed
+- Modify: `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/semantic_correctness_regressions.rs`
 
 ## Step 12.1 — Keep real `InferenceConflict`
 
@@ -1804,7 +1804,7 @@ fix(semantic): preserve generic conflict provenance
 # 16. Task 13 — Delete duplicate/legacy generic application shortcuts and audit structure
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/call.rs`
 - Modify: any test file needed to keep public behavior covered
 
 ## Step 13.1 — Remove legacy non-generic branch inside generic helper
@@ -1848,7 +1848,7 @@ Run:
 ```bash
 rg -n \
   'positional_idx|position\(\|p\|.*external_label' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 ```
 
 Expected: no generic production argument binder.
@@ -1858,7 +1858,7 @@ Run:
 ```bash
 rg -n \
   'knowledge\.ty\(\)' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 ```
 
 Review every match. Any generic argument constraint insertion must be preceded by full required-premise recording.
@@ -1868,8 +1868,8 @@ Run:
 ```bash
 rg -n \
   'ExpectedResult' \
-  phalcom-semantic/src/checker/inference.rs \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/inference.rs \
+  telos-semantic/src/checker/call.rs
 ```
 
 Verify there is no support/proof seeding from expected context.
@@ -1879,7 +1879,7 @@ Run:
 ```bash
 rg -n \
   'Subtype|unify_terms' \
-  phalcom-semantic/src/checker/inference.rs
+  telos-semantic/src/checker/inference.rs
 ```
 
 Verify unresolved `Var <: Var` does not alias.
@@ -1889,7 +1889,7 @@ Run:
 ```bash
 rg -n \
   'terminal_generic_return' \
-  phalcom-semantic/src/checker/call.rs
+  telos-semantic/src/checker/call.rs
 ```
 
 Review each fallback source.
@@ -1899,16 +1899,16 @@ Review each fallback source.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_inference_proof_integrity
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 ```
 
@@ -1925,7 +1925,7 @@ refactor(semantic): remove legacy generic inference shortcuts
 # 17. Task 14 — Full regression matrix and closure gate
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` if this repository ledger is actively maintained for landed semantic coverage
+- Modify: `telos-semantic/tests/semantic/COVERAGE_LEDGER.md` if this repository ledger is actively maintained for landed semantic coverage
 - Create: `docs/work/logs/YYYY-MM-DD-technical-03-slice-stable.md` only after fresh verification
 - No production changes unless a failing regression reveals a Technical 03 correctness defect
 
@@ -1934,7 +1934,7 @@ refactor(semantic): remove legacy generic inference shortcuts
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::inference
 ```
 
@@ -1945,7 +1945,7 @@ Expected: all PASS.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::generic_inference_proof_integrity
 ```
 
@@ -1956,7 +1956,7 @@ Expected: all PASS.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::capabilities::generics
 ```
 
@@ -1967,7 +1967,7 @@ Expected: all PASS.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::canonical_call_application
 ```
 
@@ -1980,7 +1980,7 @@ Generic repair must not reopen call-path divergence.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::semantic_correctness_regressions
 ```
 
@@ -1991,7 +1991,7 @@ Expected: all PASS, subject only to separately documented tests intentionally ow
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   semantic::foundations::bidirectional_calls
 ```
 
@@ -2002,7 +2002,7 @@ Expected: PASS.
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic
 ```
 
 Expected: no new Technical 03 failures.
@@ -2014,7 +2014,7 @@ If the previously documented unrelated imported-identity failure remains, record
 Run:
 
 ```bash
-cargo test -p phalcom-semantic --lib
+cargo test -p telos-semantic --lib
 ```
 
 Expected: PASS.
@@ -2139,7 +2139,7 @@ If code shape makes these impossible to express, the abstraction is too weak.
 
 For:
 
-```phalcom
+```telos
 identity<T>(missing) -> T
 ```
 
@@ -2149,7 +2149,7 @@ under expected `Int`, the analyzer may select `T = Int` for contextual explorati
 
 For:
 
-```phalcom
+```telos
 fixed<T>(value: T) -> Int
 ```
 

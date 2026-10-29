@@ -1,4 +1,4 @@
-# Phalcom Language Specification — Characters
+# Telos Language Specification — Characters
 
 ## Scope
 

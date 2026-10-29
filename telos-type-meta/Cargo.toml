@@ -1,0 +1,14 @@
+[package]
+name = "telos-type-meta"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+telos-type-meta-derive = { path = "../telos-type-meta-derive" }
+#telos-common = { path = "../telos-common" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+num-bigint = { workspace = true }
+
+[dev-dependencies]

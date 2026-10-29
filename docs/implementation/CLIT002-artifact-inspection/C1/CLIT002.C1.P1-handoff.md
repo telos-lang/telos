@@ -12,7 +12,7 @@ verification: FOCUSED_TESTED
 **Date:** 2026-10-27  
 **Branch:** `feat/telos-inspect`  
 **Anchor revision:** `38291f4d3e933215c9943e71df1ef1bac5ef59b0` (plus uncommitted feature changes)  
-**Repository:** `/Users/altunhasanli/dev/phalcom/phalcom`  
+**Repository:** `/Users/altunhasanli/dev/telos/telos`  
 
 Read [CHECKPOINT.md](CHECKPOINT.md) first for durable state and [CLIT002.C1.P1-walkthrough.md](CLIT002.C1.P1-walkthrough.md) for completed implementation evidence.
 
@@ -21,7 +21,7 @@ Read [CHECKPOINT.md](CHECKPOINT.md) first for durable state and [CLIT002.C1.P1-w
 ## 1. Scope & Status
 
 The `telos inspect` observability interface has been fully implemented across all 28 subcommands:
-- Terminal presentation primitives in `phalcom-diagnostics` (`Table`, `TreeView`, `FieldList`, `MeterBar`, visual roles, formatting helpers).
+- Terminal presentation primitives in `telos-diagnostics` (`Table`, `TreeView`, `FieldList`, `MeterBar`, visual roles, formatting helpers).
 - Lazy section decoder `ArtifactLoader` in `telos-cli/src/inspect/loader.rs` supporting forward-compatible multi-schema `ModuleWorld` loading via `ModuleWorldV5::decode_any_with_allocation_budget`.
 - Command engines implemented across 12 inspection modules (`container`, `compatibility`, `module`, `symbol`, `semantic`, `query`, `metadata`, `presentation`, `source_maps`, `executable`, `diff`, `check`).
 - Stable JSON envelope `telos.artifact-inspection/v1` implemented in `telos-cli/src/inspect/protocol.rs`.
@@ -37,8 +37,8 @@ Checkpoint `CLIT002.C1` and Plan `CLIT002.C1.P1` are **COMPLETE**.
 ## 2. Completed Prerequisites
 
 1. **Phase 1 (Formatting & Grammar):**
-   - Visual roles and glyphs in `phalcom-diagnostics/src/style.rs`.
-   - Layout primitives in `phalcom-diagnostics/src/primitives.rs`.
+   - Visual roles and glyphs in `telos-diagnostics/src/style.rs`.
+   - Layout primitives in `telos-diagnostics/src/primitives.rs`.
    - Argument parsing in `telos-cli/src/cli.rs` with default fallback to `summary`.
    - Error code conventions in `telos-cli/src/error.rs`.
 2. **Phase 2–11 (Inspection Engines):**
@@ -47,16 +47,16 @@ Checkpoint `CLIT002.C1` and Plan `CLIT002.C1.P1` are **COMPLETE**.
    - All 28 subcommand engines implemented and wired into `telos-cli/src/inspect/mod.rs`.
 3. **Driver Regression:**
    - `telos-cli/tests/driver.rs` verified and passing (5/5 tests green).
-   - `phalcom-diagnostics/tests/primitives.rs` verified and passing (7/7 tests green).
+   - `telos-diagnostics/tests/primitives.rs` verified and passing (7/7 tests green).
 
 ---
 
 ## 3. Stable Interface & Takeover Map
 
-### Formatting & Presentation Layer (`phalcom-diagnostics`)
-- `phalcom_diagnostics::style::Role`: Semantic visual roles (`Valid`, `Changed`, `Unchecked`, `Invalid`, `Identity`, `Secondary`, `PrimaryName`, `Heading`).
-- `phalcom_diagnostics::style::GlyphSet`: Unicode and ASCII glyph pairs for markers.
-- `phalcom_diagnostics::primitives`:
+### Formatting & Presentation Layer (`telos-diagnostics`)
+- `telos_diagnostics::style::Role`: Semantic visual roles (`Valid`, `Changed`, `Unchecked`, `Invalid`, `Identity`, `Secondary`, `PrimaryName`, `Heading`).
+- `telos_diagnostics::style::GlyphSet`: Unicode and ASCII glyph pairs for markers.
+- `telos_diagnostics::primitives`:
   - `Table`, `TableColumn`, `TableCell`, `Alignment`: Auto-width terminal tables.
   - `TreeView`, `TreeNode`: Hierarchical tree rendering.
   - `FieldList`: Aligned key-value pairs and framed boxed cards.
@@ -85,7 +85,7 @@ Checkpoint `CLIT002.C1` and Plan `CLIT002.C1.P1` are **COMPLETE**.
 2. **Lazy Demand-Driven Decoding:**
    Subcommands only decode sections they actually need (e.g. `header` only reads container view; `modules` only decodes `ModuleWorldV3`).
 3. **Dual-View Rendering:**
-   Every subcommand has a structured data representation, a human-readable renderer using `phalcom-diagnostics`, and a JSON renderer emitting `InspectionEnvelope<T>`.
+   Every subcommand has a structured data representation, a human-readable renderer using `telos-diagnostics`, and a JSON renderer emitting `InspectionEnvelope<T>`.
 
 ---
 
@@ -98,7 +98,7 @@ Checkpoint `CLIT002.C1` and Plan `CLIT002.C1.P1` are **COMPLETE**.
 3. **JSON Envelope Schema:**
    The `schema` string must remain `"telos.artifact-inspection/v1"`.
 4. **Third-Party Formatting Dependencies:**
-   No third-party terminal formatting crates (e.g., `comfy-table`, `colored`, etc.) are allowed. All terminal styling must go through `phalcom-diagnostics`.
+   No third-party terminal formatting crates (e.g., `comfy-table`, `colored`, etc.) are allowed. All terminal styling must go through `telos-diagnostics`.
 
 ---
 
@@ -164,7 +164,7 @@ Checkpoint `CLIT002.C1` and Plan `CLIT002.C1.P1` are **COMPLETE**.
 cargo check -p telos-cli
 
 # 2. Run diagnostics primitives tests
-cargo test -p phalcom-diagnostics --test primitives
+cargo test -p telos-diagnostics --test primitives
 
 # 3. Run driver integration tests
 cargo test -p telos-cli --test driver
@@ -181,4 +181,4 @@ target/debug/telos inspect artifacts/universe.telosc check
 
 - **Do NOT re-explore all subcommands:** All 28 subcommand engines are already written and compiling in `telos-cli/src/inspect/*.rs`.
 - **Do NOT redesign `ExitClass`:** Keep the existing 1, 2, 3, 4, 5, 6, 70 exit codes.
-- **Do NOT run full workspace tests (`cargo test --workspace`):** Full workspace test takes a long time and has unrelated tests. Use targeted crate tests (`-p telos-cli`, `-p phalcom-diagnostics`).
+- **Do NOT run full workspace tests (`cargo test --workspace`):** Full workspace test takes a long time and has unrelated tests. Use targeted crate tests (`-p telos-cli`, `-p telos-diagnostics`).

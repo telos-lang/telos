@@ -16,7 +16,7 @@ application rules.
 Associated types are trait-owned type requirements whose concrete meaning is supplied by a
 conformance.
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -25,7 +25,7 @@ trait Iterator {
 
 A conformance supplies a binding for the associated declaration:
 
-```phalcom
+```telos
 class SequenceIterator<T> {}
 
 impl<T> Iterator for SequenceIterator<T> {
@@ -114,7 +114,7 @@ Associated types introduce three distinct semantic categories.
 
 A trait member of the form:
 
-```phalcom
+```telos
 trait Container {
   type Item
 }
@@ -137,7 +137,7 @@ It is a trait-owned type requirement.
 
 A conformance member of the form:
 
-```phalcom
+```telos
 impl<T> Container for Box<T> {
   type Item = T
 }
@@ -155,7 +155,7 @@ trait context.
 
 The associated specialization of the contextual projection form is:
 
-```phalcom
+```telos
 Self::Item
 ```
 
@@ -176,7 +176,7 @@ and conformance evidence for associated members.
 
 Associated declaration identity is nominal and trait-owned.
 
-```phalcom
+```telos
 trait Collection {
   type Item
 }
@@ -207,7 +207,7 @@ It does not derive from:
 Two traits may independently declare associated types with the same name. One trait may not declare
 the same associated name twice.
 
-```phalcom
+```telos
 trait Invalid {
   type Item
   type Item
@@ -231,7 +231,7 @@ conformance. The initial associated-type surface may declare an explicit
 result domain but does not bind member-local parameters. Associated declarations
 remain trait-owned requirements, not inherent or domain-native members.
 
-```phalcom
+```telos
 trait Source {
   type Item
 }
@@ -243,7 +243,7 @@ result domain in the conformance's type environment. For the unannotated
 
 Examples include:
 
-```phalcom
+```telos
 type Item = Int
 type Item = T
 type Item = List<T>
@@ -258,7 +258,7 @@ domain-native type members.
 
 Ordinary trait generic parameters and associated types remain different mechanisms:
 
-```phalcom
+```telos
 trait Converter<Target> {
   type Error
   convert -> Target
@@ -287,14 +287,14 @@ Trait member source order does not determine associated projection validity.
 
 These declarations have the same contract:
 
-```phalcom
+```telos
 trait A {
   type Item
   value -> Self::Item
 }
 ```
 
-```phalcom
+```telos
 trait B {
   value -> Self::Item
   type Item
@@ -314,13 +314,13 @@ The complete trait surface determines whether `Item` exists.
 
 A conformance binds an associated declaration with:
 
-```phalcom
+```telos
 type Name = Type
 ```
 
 For example:
 
-```phalcom
+```telos
 trait Container {
   type Item
 }
@@ -344,7 +344,7 @@ Both conformances bind the same declaration, `Container::Item`, to different ass
 The left-hand side of a binding resolves only against associated declarations of the trait reference
 being conformed to.
 
-```phalcom
+```telos
 trait Collection {
   type Item
 }
@@ -365,7 +365,7 @@ elsewhere.
 
 An unknown binding is invalid:
 
-```phalcom
+```telos
 impl Collection for Buffer {
   type Element = Byte
 }
@@ -377,7 +377,7 @@ when `Collection` declares no associated type named `Element`.
 
 The right-hand side is formed in the ordinary lexical and generic environment of the conformance.
 
-```phalcom
+```telos
 class Box<T> {}
 
 impl<T> Container for Box<T> {
@@ -409,7 +409,7 @@ This does not create multiple source conformance declarations.
 Associated requirements participate in the same conformance-validity decision as behavioral
 requirements.
 
-```phalcom
+```telos
 trait PairLike {
   type Left
   type Right
@@ -421,7 +421,7 @@ trait PairLike {
 
 This conformance is incomplete:
 
-```phalcom
+```telos
 impl PairLike for PairBox {
   type Left = Int
 
@@ -456,7 +456,7 @@ obligations are valid.
 
 This specification owns the contextual projection form:
 
-```phalcom
+```telos
 Self::Item
 ```
 
@@ -469,7 +469,7 @@ The two primary contexts are:
 
 Inside a trait:
 
-```phalcom
+```telos
 trait Collection {
   type Item
   first -> Self::Item
@@ -480,7 +480,7 @@ trait Collection {
 
 Inside a conformance:
 
-```phalcom
+```telos
 class Box<T> {}
 
 impl<T> Collection for Box<T> {
@@ -523,7 +523,7 @@ associated declaration identity
 
 This matters when multiple trait applications or multiple traits expose the same associated name.
 
-```phalcom
+```telos
 trait A {
   type Item
 }
@@ -539,7 +539,7 @@ unless language rules independently prove an equivalence between their resulting
 
 For generic traits, the trait application is part of the context:
 
-```phalcom
+```telos
 trait Converter<Target> {
   type Error
 }
@@ -565,7 +565,7 @@ evidence.
 
 Inside an abstract trait:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
   next -> Option<Self::Item>
@@ -599,7 +599,7 @@ participate in that domain's canonical structure.
 
 They may appear inside applied, tuple, record, callable, union, or other type structure:
 
-```phalcom
+```telos
 Option<Self::Item>
 List<Self::Item>
 (Self::Item, Self::Item)
@@ -628,7 +628,7 @@ question.
 
 Normalization preserves unrelated type structure. If:
 
-```phalcom
+```telos
 trait EntrySource {
   type Key
   type Value
@@ -646,7 +646,7 @@ Value = User
 
 then the normalized result is:
 
-```phalcom
+```telos
 (key: String, value: User)
 ```
 
@@ -663,7 +663,7 @@ Associated normalization has three principal semantic contexts.
 In an abstract trait contract, associated projections remain symbolic unless another
 already-established proposition determines them.
 
-```phalcom
+```telos
 trait IdentityCell {
   type Item
 
@@ -683,7 +683,7 @@ evidence environment.
 
 While checking a source conformance, projections use that conformance's own binding plan.
 
-```phalcom
+```telos
 trait Collection {
   type Item
   first -> Self::Item
@@ -731,7 +731,7 @@ normalization consumes that evidence.
 
 For:
 
-```phalcom
+```telos
 impl<T> Container for Box<T> {
   type Item = T
 }
@@ -761,7 +761,7 @@ associated names.
 
 Associated bindings may depend on sibling associated declarations.
 
-```phalcom
+```telos
 trait Shape {
   type Element
   type Sequence
@@ -789,7 +789,7 @@ Recursive associated bindings are invalid.
 
 Direct recursion:
 
-```phalcom
+```telos
 trait Cyclic {
   type A
 }
@@ -801,7 +801,7 @@ impl Cyclic for X {
 
 Indirect recursion:
 
-```phalcom
+```telos
 trait Cyclic {
   type A
   type B
@@ -815,7 +815,7 @@ impl Cyclic for X {
 
 Recursion remains invalid when hidden inside surrounding type structure:
 
-```phalcom
+```telos
 trait Recursive {
   type Item
 }
@@ -836,7 +836,7 @@ impl Recursive for X {
 
 Trait behavioral requirements may mention associated projections.
 
-```phalcom
+```telos
 trait Cell {
   type Item
 
@@ -847,7 +847,7 @@ trait Cell {
 
 For:
 
-```phalcom
+```telos
 class IntCell {
   read -> Int { 42 }
   write(_ value: Int) -> () { () }
@@ -879,7 +879,7 @@ expressed in terms of `Self::Item`.
 
 A behavioral witness must be compatible with the associated-specialized requirement.
 
-```phalcom
+```telos
 class BadCell {
   read -> String { "wrong" }
 }
@@ -895,7 +895,7 @@ is invalid because `read -> String` does not satisfy the specialized requirement
 
 A conformance-defined witness may itself use contextual projections:
 
-```phalcom
+```telos
 class StoredCell {}
 
 impl Cell for StoredCell {
@@ -918,7 +918,7 @@ distinct parts of one conformance.
 
 A trait default may be checked against symbolic associated projections:
 
-```phalcom
+```telos
 trait IdentityCell {
   type Item
 
@@ -943,7 +943,7 @@ Selecting a default does not convert it into an inherent member of the target.
 An exact case of a closed-sum `data` declaration may be a conformance subject where the trait and
 closed-sum specifications permit it.
 
-```phalcom
+```telos
 data Result<T> {
   Ok(_ value: T)
   Error(_ message: String)
@@ -983,25 +983,25 @@ trait/conformance context.
 
 That specification owns forms such as:
 
-```phalcom
+```telos
 where T |= Iterator
 ```
 
-```phalcom
+```telos
 T::Item
 ```
 
-```phalcom
+```telos
 <T as Iterator>::Item
 ```
 
-```phalcom
+```telos
 where T::Item == Element
 ```
 
 and associated specialization inside a conformance requirement:
 
-```phalcom
+```telos
 where T |= Iterator<Item = Element>
 ```
 
@@ -1129,7 +1129,7 @@ The following are not introduced solely by this trait/conformance specialization
 
 This is not defined:
 
-```phalcom
+```telos
 trait T {
   type Item = Int
 }

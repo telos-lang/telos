@@ -499,7 +499,7 @@ slotmap
 similarity
 ```
 
-The first audit notes a concrete fixture discrepancy: `packages/similarity/project.toml` declares `similarity.main`, while the inspected source layout did not contain the corresponding `main.ph`.
+The first audit notes a concrete fixture discrepancy: `packages/similarity/project.toml` declares `similarity.main`, while the inspected source layout did not contain the corresponding `main.telos`.
 
 Resolve this as a **fixture/package-layout decision**, not by weakening artifact semantics.
 

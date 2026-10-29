@@ -18,8 +18,8 @@ P1 is `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`. The repository `HEAD` is
 through `479f8fb82fa58730fb2c40c2652b5e07016549ec`, with scoped uncommitted
 changes in:
 
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/tests/semantic/foundations/type_members.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/tests/semantic/foundations/type_members.rs`
 
 Do not discard or reset these changes. The untracked P2 plan and lifecycle
 records are intentional continuation artifacts.
@@ -40,18 +40,18 @@ records are intentional continuation artifacts.
 ## Stable takeover map
 
 - Canonical member identity and intrinsic registry:
-  `phalcom-semantic/src/types/type_member.rs`.
+  `telos-semantic/src/types/type_member.rs`.
 - Projection evaluator and symbolic fallback:
-  `phalcom-semantic/src/types/projection.rs`.
+  `telos-semantic/src/types/projection.rs`.
 - Source formation and argument validation:
-  `phalcom-semantic/src/types/annotation.rs`.
-- Canonical forms and kinds: `phalcom-semantic/src/types/{kind,id,store}.rs`.
+  `telos-semantic/src/types/annotation.rs`.
+- Canonical forms and kinds: `telos-semantic/src/types/{kind,id,store}.rs`.
 - Substitution/inference preservation:
-  `phalcom-semantic/src/{checker/gadt_proof.rs,checker/inference.rs,checker/row_inference.rs,types/substitution.rs}`.
-- Stable metadata: `phalcom-semantic/src/metadata/export.rs` and
-  `phalcom-type-meta/src/{kind,type_node,validate}.rs`.
+  `telos-semantic/src/{checker/gadt_proof.rs,checker/inference.rs,checker/row_inference.rs,types/substitution.rs}`.
+- Stable metadata: `telos-semantic/src/metadata/export.rs` and
+  `telos-type-meta/src/{kind,type_node,validate}.rs`.
 - Universe anchors:
-  `phalcom-core/core/universe/src/collections/{tuple,record}.ph`.
+  `telos-core/core/universe/src/collections/{tuple,record}.telos`.
 
 ## Invariants not to redesign
 
@@ -89,7 +89,7 @@ keyword and `@intrinsic` is retired as a source/builtin attribute; internal
 
 ```sh
 git status --short --branch
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_members -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_members -- --nocapture
 ```
 
 Then perform only P2's named `@intrinsic`/`intrinsic` authority census and

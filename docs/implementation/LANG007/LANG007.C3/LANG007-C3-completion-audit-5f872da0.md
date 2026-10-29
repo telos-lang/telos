@@ -1,6 +1,6 @@
 # LANG007.C3 Completion Audit — Revision `5f872da0`
 
-**Project:** Phalcom  
+**Project:** Telos  
 **Audit target:** `main` / `5f872da09c33c54c46d1b10c1ec6d763b1fd2506`  
 **Commit subject:** `fix(semantic): refresh inferred conformance plans`  
 **Audit date:** 2026-09-29  
@@ -11,7 +11,7 @@
 
 ## 1. Executive conclusion
 
-The C3 implementation is technically substantial and several of its hardest architectural decisions are now implemented in a disciplined way. In particular, Phalcom has a coherent canonical carrier for non-row static terms, a separate `RecordRowId` domain, explicit heterogeneous static arguments, first-class pack kinds, source-backed intrinsic structural facades, a non-injective projection solver that now retains residual proof obligations, correct source-aware complete-pack reassembly, increasingly strong Tuple/Record intrinsic projections, guarded/derived trait-dispatch evidence, and a canonical callable-signature authority that now publishes inferred trait-default results without introducing a second result owner.
+The C3 implementation is technically substantial and several of its hardest architectural decisions are now implemented in a disciplined way. In particular, Telos has a coherent canonical carrier for non-row static terms, a separate `RecordRowId` domain, explicit heterogeneous static arguments, first-class pack kinds, source-backed intrinsic structural facades, a non-injective projection solver that now retains residual proof obligations, correct source-aware complete-pack reassembly, increasingly strong Tuple/Record intrinsic projections, guarded/derived trait-dispatch evidence, and a canonical callable-signature authority that now publishes inferred trait-default results without introducing a second result owner.
 
 Those are meaningful achievements. They do **not**, however, justify closing C3.
 
@@ -60,16 +60,16 @@ The most urgent architectural decision is not about the new inferred-result mach
 This audit reconciled four classes of evidence rather than trusting any one lifecycle document:
 
 1. **Current repository implementation at `5f872da0`.**
-   - `phalcom-semantic/src/types/relation.rs`
-   - `phalcom-semantic/src/types/store.rs`
-   - `phalcom-semantic/src/checker/inference.rs`
-   - `phalcom-semantic/src/session.rs`
-   - `phalcom-semantic/src/signature.rs`
-   - `phalcom-semantic/src/db/fingerprint.rs`
-   - `phalcom-semantic/src/impls.rs`
-   - `phalcom-semantic/src/trait_dispatch.rs`
-   - `phalcom-semantic/src/traits.rs`
-   - AST type syntax in `phalcom-ast/src/ast.rs`
+   - `telos-semantic/src/types/relation.rs`
+   - `telos-semantic/src/types/store.rs`
+   - `telos-semantic/src/checker/inference.rs`
+   - `telos-semantic/src/session.rs`
+   - `telos-semantic/src/signature.rs`
+   - `telos-semantic/src/db/fingerprint.rs`
+   - `telos-semantic/src/impls.rs`
+   - `telos-semantic/src/trait_dispatch.rs`
+   - `telos-semantic/src/traits.rs`
+   - AST type syntax in `telos-ast/src/ast.rs`
    - Universe Tuple, Record, Iterator, and Iterable source
    - representative semantic, incremental, core, and typing-integration tests.
 
@@ -184,7 +184,7 @@ Its intended law is effectively:
 
 The live compiler implements something else.
 
-`phalcom-semantic/src/types/relation.rs::check_record_row_subtype` compares every field required by the super-row and then, when the super-row tail is `Closed`, returns success without rejecting extra source fields.
+`telos-semantic/src/types/relation.rs::check_record_row_subtype` compares every field required by the super-row and then, when the super-row tail is `Closed`, returns success without rejecting extra source fields.
 
 In simplified form:
 
@@ -430,7 +430,7 @@ This is particularly important because the result refresh function already perfo
 
 The natural chain:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -487,7 +487,7 @@ This means two implementations that expose the same semantic return type can pro
 
 For example:
 
-```phalcom
+```telos
 // version A
 value() { "text" }
 
@@ -905,7 +905,7 @@ This is exactly why optionality cannot be bolted onto the existing field map wit
 
 The canonical architecture is sound:
 
-```phalcom
+```telos
 trait Iterable {
     type Item
     type Iterator
@@ -920,7 +920,7 @@ trait Iterator {
 
 and the blanket law:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -938,7 +938,7 @@ The T13 work also successfully moved ordinary trait dispatch to consume canonica
 
 Current source:
 
-```phalcom
+```telos
 class ChainIterator<I, J> {
   _first: I
   _second: J
@@ -993,7 +993,7 @@ The negative must fail at semantic contract formation/application, not at runtim
 
 Current source still contains:
 
-```phalcom
+```telos
 impl<I, S> Iterator for FlatMapIterator<I, S> {
   type Item = Dynamic
 }
@@ -1027,9 +1027,9 @@ Leaving these as `Dynamic` is not merely lower IDE quality. It breaks trait-asso
 
 ## 9.4 `Iterable.toMap` consumes an extra element
 
-Current source at `iterator_laws.ph`:
+Current source at `iterator_laws.telos`:
 
-```phalcom
+```telos
 toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
   let result = Map<Dynamic, Dynamic>.new()
 
@@ -1048,7 +1048,7 @@ toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
 
 The final line inside the loop:
 
-```phalcom
+```telos
 step = it.next
 ```
 
@@ -1056,7 +1056,7 @@ is not used by the `while let` condition.
 
 On the next iteration, the condition evaluates:
 
-```phalcom
+```telos
 it.next
 ```
 
@@ -1080,13 +1080,13 @@ while `b` and `d` are consumed by the unused assignment.
 
 This is a deterministic source-level correctness defect.
 
-The active `eager_operations.ph` fixture expects a two-entry list to create a map of size two. However, the aggregate collections gate currently stops earlier at the `TakeIterator.toList` path, demonstrating why aggregate ordering is not sufficient coverage.
+The active `eager_operations.telos` fixture expects a two-entry list to create a map of size two. However, the aggregate collections gate currently stops earlier at the `TakeIterator.toList` path, demonstrating why aggregate ordering is not sufficient coverage.
 
 ### Required repair/test
 
 Delete the extra read:
 
-```phalcom
+```telos
 while let Some(entry) = it.next {
     ...
 }
@@ -1098,7 +1098,7 @@ and run a dedicated exact selector with at least 3–4 entries so a double-advan
 
 Once R1 T4/T5 are complete, the natural chain should be reinstated:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -1854,7 +1854,7 @@ Do not add a general widening/fixpoint merely to make it pass.
 
 Run the exact R1 discriminator:
 
-```phalcom
+```telos
 (0..).iter.take(10).toList
 ```
 
@@ -1922,7 +1922,7 @@ rather than flattening them.
 
 If explicit openness is ratified:
 
-```phalcom
+```telos
 let exact: { id: Int } = { id: 1 }                       // pass
 let tooWide: { id: Int } = { id: 1, name: "a" }         // reject
 
@@ -1945,7 +1945,7 @@ Test positional, labeled, complete, and unconstrained remainders independently.
 
 ## 20.4 Iterator chain soundness
 
-```phalcom
+```telos
 const ints = ...
 const strings = ...
 
@@ -2072,7 +2072,7 @@ There is no open remainder relation matching the late spec.
 
 Current defect:
 
-```phalcom
+```telos
 while let Some(entry) = it.next {
     ...
     step = it.next // extra advance
@@ -2083,7 +2083,7 @@ while let Some(entry) = it.next {
 
 Current unsound contract:
 
-```phalcom
+```telos
 impl<I, J> Iterator for ChainIterator<I, J> {
     type Item = <I as Iterator>::Item
 }
@@ -2095,7 +2095,7 @@ without a `J::Item == I::Item` guarantee.
 
 Current source includes:
 
-```phalcom
+```telos
 FlatMapIterator::Item = Dynamic
 FlattenIterator::Item = Dynamic
 StrictZipIterator::Item = Dynamic

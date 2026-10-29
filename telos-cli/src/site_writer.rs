@@ -321,7 +321,7 @@ fn resolve(from: &str, reference: &str) -> (Option<String>, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PresentationSectionV1};
+    use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PresentationSectionV1};
     use telos_doc_site::{PackageLabel, SiteInput, SiteLimits};
 
     fn site() -> SiteFiles {

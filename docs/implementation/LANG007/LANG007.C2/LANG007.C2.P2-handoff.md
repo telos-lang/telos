@@ -24,7 +24,7 @@
 
 4. **Checked Rewriting & Persistence:**
    - `TypeSubstitution::try_apply` and `materialize_type` recursively handle `CallableFromPacks`, `TupleFromPacks`, concat terms, and lane projections without suppressing duplicate label errors.
-   - `TypeNode::CallableFromPacks` persisted in `phalcom-type-meta` with structural fingerprinting and validation.
+   - `TypeNode::CallableFromPacks` persisted in `telos-type-meta` with structural fingerprinting and validation.
 
 ## Takeover Instructions for P3
 

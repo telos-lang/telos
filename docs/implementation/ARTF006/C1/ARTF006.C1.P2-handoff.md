@@ -27,7 +27,7 @@ All three stabilization objectives have been implemented and verified with focus
 
 ## 3. Scoped Changes by Layer
 
-### `phalcom-core`
+### `telos-core`
 - `src/artifact/materialize.rs`: Bind detached callable metadata during artifact materialization.
 - `src/artifact/semantic.rs`: Project template type recipes with parameter owner preservation.
 - `src/compiler/lib/impl_decl.rs`: Bind detached callable metadata during source compilation.
@@ -36,7 +36,7 @@ All three stabilization objectives have been implemented and verified with focus
 - `src/typing/side_table.rs`: Add `MethodSemanticIndex::insert_if_consistent`.
 - `tests/core/audit_probes/algebraic_literals.rs`: Test generic assumed receiver realization from artifact and source bootstrap.
 
-### `phalcom-semantic`
+### `telos-semantic`
 - `src/api_surface.rs` & `src/api_surface/signature_presenter.rs`: Stable presentation constraint ordering and per-use binder name preservation.
 - `src/artifact/export.rs` & `src/artifact/roots.rs`: Register enum variants and exact cases in source order under `CanonicalRootFamilyTag::EnumContract`.
 - `src/artifact/import.rs`: Budget `DocumentationIndex` allocation; use uncached fingerprinting during derived conformance rule import.
@@ -55,19 +55,19 @@ Commands to re-verify the active unit:
 
 ```sh
 # Gate G1: Generic realization (artifact and source bootstrap)
-RUSTFLAGS='' cargo test -p phalcom-core --test core generic_assumed_receiver_realizes_exact_complex_types
+RUSTFLAGS='' cargo test -p telos-core --test core generic_assumed_receiver_realizes_exact_complex_types
 
 # Gate G2: Semantic import allocation exactness & N-1
-RUSTFLAGS='' cargo test -p phalcom-core --features allocation-diagnostics --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one
+RUSTFLAGS='' cargo test -p telos-core --features allocation-diagnostics --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one
 
 # Gate G3: S4 incremental warm/cold byte parity
-RUSTFLAGS='' cargo test -p phalcom-core --lib s4_universe_warm_modes_match_cold
+RUSTFLAGS='' cargo test -p telos-core --lib s4_universe_warm_modes_match_cold
 
 # Universe artifact freshness
-RUSTFLAGS='' cargo test -p phalcom-core --test core committed_universe_artifact_is_current
+RUSTFLAGS='' cargo test -p telos-core --test core committed_universe_artifact_is_current
 
 # Workspace crates compilation check
-RUSTFLAGS='' cargo check -p phalcom-core -p phalcom-semantic -p phalcom-modules
+RUSTFLAGS='' cargo check -p telos-core -p telos-semantic -p telos-modules
 ```
 
 ---

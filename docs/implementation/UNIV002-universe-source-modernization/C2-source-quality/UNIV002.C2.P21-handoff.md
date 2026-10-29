@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P21 source commit: `cb385f1ecccacc38e4746e3b47d4ce5a943387e3`.
-- Source changed: `packages/universe/src/functional/optics.ph`, three comments.
-- Inventory reconciliation is current through P21: 174 `.ph` paths, no
+- Source changed: `packages/universe/src/functional/optics.telos`, three comments.
+- Inventory reconciliation is current through P21: 174 `.telos` paths, no
   additions/removals, and eighteen changed hashes against MOD1.
 
 ## Inherited architecture and exclusions
@@ -25,7 +25,7 @@ verification: FOCUSED_TESTED
   plus normative-spec amendment, but remain gated on architect guidance in
   the dedicated identity plan.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work. Preserve active
+  `concurrency/fiber.telos` outside C2 source-quality work. Preserve active
   MODL001 P4 files and lifecycle records; do not stage or commit them as
   UNIV002.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending the
@@ -45,7 +45,7 @@ verification: FOCUSED_TESTED
 
 ## Next plan
 
-P22 adds three comments in `functional/optics.ph`: `Optional.set` replaces a
+P22 adds three comments in `functional/optics.telos`: `Optional.set` replaces a
 present focus and preserves the source when absent; `Optional.modify`
 transforms/replaces a present focus and preserves the source when absent;
 `Prism.modify` transforms/reinjects a selected payload and preserves an

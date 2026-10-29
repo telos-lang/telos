@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Buffer.capacity` in
-`packages/universe/src/collections/buffer.ph`:
+`packages/universe/src/collections/buffer.telos`:
 
 ```telos
 /// Returns the maximum number of elements this buffer can hold.
@@ -36,7 +36,7 @@ comment does not claim that the buffer resizes dynamically.
 - No tests were run because this is a comments-only change.
 - Independent inventory comparison found 174 source paths with no additions
   or removals. Twelve current source hashes differ from MOD1, and the
-  `collections/buffer.ph` hash is recorded in `INVENTORY.md`.
+  `collections/buffer.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

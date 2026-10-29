@@ -1,7 +1,7 @@
 # T7-AUD-004 — Unvalidated proof facts treated as authoritative evidence
 
 ---
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 reviewed_revision: 608c8c6cd3346556f3bbc98f0713a6df6e0a72ac
 date: 2026-10-12
@@ -28,9 +28,9 @@ The public normalized specialization environment accepts canonical-shaped equali
 
 ## Live implementation anchors
 
-- [`phalcom-semantic/src/static_eval/application.rs:109-244`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L109-L244)
-- [`phalcom-semantic/src/static_eval/application.rs:465-494`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L465-L494)
-- [`phalcom-semantic/src/static_eval/machine.rs:3225-3285`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L3225-L3285)
+- [`telos-semantic/src/static_eval/application.rs:109-244`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L109-L244)
+- [`telos-semantic/src/static_eval/application.rs:465-494`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L465-L494)
+- [`telos-semantic/src/static_eval/machine.rs:3225-3285`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L3225-L3285)
 
 ## Architectural repair requirements
 

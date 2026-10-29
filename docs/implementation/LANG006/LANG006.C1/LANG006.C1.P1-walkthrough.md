@@ -23,8 +23,8 @@ pre-existing drift.
 
 ## Architecture implemented
 
-- `phalcom_common::modifier::Visibility` is the shared visibility product;
-  `ImplementationKind` is the shared Phalcom/native/foreign product.
+- `telos_common::modifier::Visibility` is the shared visibility product;
+  `ImplementationKind` is the shared Telos/native/foreign product.
 - Source modifiers normalize once. Selector and field spelling no longer
   derives visibility or implementation origin.
 - Runtime native descriptors carry Universe declaration origin, so internal
@@ -37,20 +37,20 @@ pre-existing drift.
 
 ## Main implementation surfaces
 
-- `phalcom-ast`: retired authored implementation token/AST variants removed;
+- `telos-ast`: retired authored implementation token/AST variants removed;
   `_$` is rejected as invalid source, ordinary fields/selectors remain ordinary,
   standardized dunders remain available, and legacy modifier attributes no
   longer parse as built-in semantic attributes.
-- `phalcom-core`: structured visibility drives compilation and access checks;
+- `telos-core`: structured visibility drives compilation and access checks;
   native source members are declaration anchors; native installation preserves
   Universe origin; selector-prefix authority, legacy attribute expanders, and
   old compiler error variants were removed.
-- `phalcom-semantic`: native source/conformance/presentation products consume
+- `telos-semantic`: native source/conformance/presentation products consume
   `ImplementationKind` and structured visibility.
-- `phalcom-native-decl` and generated native surface: ordinary selector names
+- `telos-native-decl` and generated native surface: ordinary selector names
   and exact visibility metadata are preserved; the generated surface contains
   334 primitive records.
-- `phalcom-lsp`: seven declaration keywords are tokenized as keywords,
+- `telos-lsp`: seven declaration keywords are tokenized as keywords,
   completion uses canonical access context, and hover presents structured
   visibility plus implementation origin.
 - Universe source: all canonical legacy modifier attributes and `_$` selectors
@@ -77,7 +77,7 @@ ordinary source `Internal` members. No new dunder semantics were introduced.
 
 | CV | Evidence | Result |
 | --- | --- | --- |
-| CV-01 | `cargo test -p phalcom-ast --lib` | PASS, 52 tests |
+| CV-01 | `cargo test -p telos-ast --lib` | PASS, 52 tests |
 | CV-02 | `parser::tests::lang006_declaration_modifiers_and_ast_storage` | PASS |
 | CV-03 | `parser::tests::lang006_modifier_negative_diagnostics` | PASS |
 | CV-04 | AST modifier storage, Universe field census, explicit source migration | PASS focused |
@@ -93,7 +93,7 @@ ordinary source `Internal` members. No new dunder semantics were introduced.
 | CV-14 | AST foreign body/target negative diagnostics | PASS |
 | CV-15 | Reflection census plus standardized dunder source/runtime preservation | PASS focused |
 | CV-16 | `compiler_declaration_dispatch::ordinary_source_rejects_retired_selector_namespace` | PASS (`Invalid token`) |
-| CV-17 | `cargo test -p phalcom-lsp --lib` | PASS, 72 tests |
+| CV-17 | `cargo test -p telos-lsp --lib` | PASS, 72 tests |
 | CV-18 | Incremental semantic surface remains compiled; dedicated cache parity not rerun | DEFERRED |
 | CV-19 | Canonical source/native/reflection census tests | PASS |
 | CV-20 | Affected crates and workspace all-target compile | PASS; standalone ownership fixture deferred |
@@ -101,18 +101,18 @@ ordinary source `Internal` members. No new dunder semantics were introduced.
 Additional completed checks:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-common -p phalcom-ast -p phalcom-modules -p phalcom-semantic -p phalcom-native-meta -p phalcom-native-surface -p phalcom-core -p phalcom-lsp
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-common -p telos-ast -p telos-modules -p telos-semantic -p telos-native-meta -p telos-native-surface -p telos-core -p telos-lsp
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace --all-targets
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-native-decl --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-native-decl --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance -- --nocapture
 git diff --check
 ```
 
 ## Baseline/deferred issues
 
-- `phalcom-semantic` incremental caller identity assertion failed in an
+- `telos-semantic` incremental caller identity assertion failed in an
   unrelated query test; the source has no relevant modifier/native change.
-- `phalcom-core` VM walk ordering test failed because `fold(initial,using)` is
+- `telos-core` VM walk ordering test failed because `fold(initial,using)` is
   not understood by the existing runtime path; it is outside the migration
   surface.
 - `cargo fmt --all -- --check` reports repository-wide pre-existing formatting

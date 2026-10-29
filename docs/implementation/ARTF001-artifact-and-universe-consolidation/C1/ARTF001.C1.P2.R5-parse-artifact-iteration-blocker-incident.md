@@ -43,13 +43,13 @@ and print `[49, 50, 51, 52]` / `21`.
 | `@class` method, `<Int>[*items]` with `items: Array<Int>` param | **FAIL** SuppressedDependency |
 | `for` over `Slice<Int>` in method | **FAIL** SuppressedDependency |
 | `for` over `DenseSlotMap` (SlotMap package type) in top level | PASS (SlotMap gate passes) |
-| `ListSource` ctor `<T>[*items]` only (`parse/src/source/list-source.ph`) | **FAIL** — isolates Parse to this line |
+| `ListSource` ctor `<T>[*items]` only (`parse/src/source/list-source.telos`) | **FAIL** — isolates Parse to this line |
 | `ListSource` `size`/`at` only | PASS |
 
 Parse bisect (artifact base): `core` alone PASS; `core` + `run` PASS; `core` +
-`source` FAIL; `core` + `text-source.ph` PASS; `core` + `list-source.ph` FAIL.
-`text.ph` needs `source` to resolve, so it was not run alone. Parse `main.ph` content is irrelevant: even a
-`System.print("hello")` main fails when `list-source.ph` is in the package,
+`source` FAIL; `core` + `text-source.telos` PASS; `core` + `list-source.telos` FAIL.
+`text.telos` needs `source` to resolve, so it was not run alone. Parse `main.telos` content is irrelevant: even a
+`System.print("hello")` main fails when `list-source.telos` is in the package,
 because package-owned modules are all compiled.
 
 ## Exact dependency identified
@@ -59,7 +59,7 @@ probe logged these dependency keys as not current in the artifact-backed
 database:
 
 ```
-ConformanceDispatch(ImplId { module: Universe collections.list, local: ImplLocalId(2) })   <- the List iteration impl (list.ph `impl<T> CanonicalIterable for List<T>`), expected, not independently confirmed
+ConformanceDispatch(ImplId { module: Universe collections.list, local: ImplLocalId(2) })   <- the List iteration impl (list.telos `impl<T> CanonicalIterable for List<T>`), expected, not independently confirmed
 LinkedName(main, "Int")                                                                    <- likely benign, unverified
 CallableSignature(Probe.run, Method, side Class)                                           <- self signature, present in the passing probe too; likely benign
 ```
@@ -71,12 +71,12 @@ passes, so the canonical image does produce this impl's dependency.
 
 - Producer: Universe artifact export of the conformance view
   (`witness_plans`, `derived_conformance_rules`, exported via
-  `phalcom-semantic/src/artifact/export.rs` and imported in
-  `phalcom-semantic/src/artifact/import.rs`).
+  `telos-semantic/src/artifact/export.rs` and imported in
+  `telos-semantic/src/artifact/import.rs`).
 - Consumer: artifact-backed `SemanticDb`. Callable analyses record
   `SemanticDependency::ConformanceDispatch(impl)` and revalidate dependencies with
   `db.is_dependency_current(&QueryKey::ConformanceDispatch(impl))`
-  (`phalcom-semantic/src/db/mod.rs`, `db/query.rs` call sites around 1499, 1577,
+  (`telos-semantic/src/db/mod.rs`, `db/query.rs` call sites around 1499, 1577,
   1594, 1824, 1856). `is_dependency_current` consults only materialized database
   products, so an imported impl that exists only as a conformance-view fingerprint
   reads as not current. The check the view does have (`fingerprint_for`) is used
@@ -123,7 +123,7 @@ A2 semantic check:          PASS
 A3 core check:              PASS (warnings only)
 G3 Universe census:         NOT RUN (no existing census entry point; static evidence
                             `native metadata -> Map` / `native __metadata__ -> Map`
-                            at phalcom-core/core/universe/src/reflection/module.ph:21,28
+                            at telos-core/core/universe/src/reflection/module.telos:21,28
                             suggests the retained bare-Map diagnostics remain)
 slotmap full package gate:  PASS (3:05, fresh-process source-denied child, output parity)
 parse source compile:       PASS (parse_project_compiles_from_declared_entry)
@@ -178,7 +178,7 @@ Change:
 Persistence ruling (applied, not a deviation): no independent OpenWorld
 `ConformanceDispatch` fingerprint row is serialized on the wire. The manifest
 disposition stays `OmittedOpenWorld / IntentionallyOmitted`, and the evidence
-validator in `phalcom-semantic/src/query.rs` (the `dependency evidence is outside
+validator in `telos-semantic/src/query.rs` (the `dependency evidence is outside
 the current persistence policy` check, ~line 1015) stays strict. The exact
 fingerprint is re-derived from the validated final semantic aggregate after
 artifact load. The earlier serialized-mismatch proof (proof 3) is replaced by
@@ -200,7 +200,7 @@ Gates after the fix:
 parse_full_package_executes_after_source_removal (exact, source-free child, parity, zero bootstrap): PASS (182 s)
 slotmap_full_package_executes_after_source_removal_and_rejects_hostile_dependencies: PASS
 slotmap_full_package_bytes_are_stable_across_processes_and_checkout_paths: PASS
-workspace --no-run: PASS (before this change; this change is confined to phalcom-semantic internals)
+workspace --no-run: PASS (before this change; this change is confined to telos-semantic internals)
 ```
 
 Parse discriminator scope: one source-backed workload (`parse.main` smoke entries:
@@ -214,7 +214,7 @@ matrix, or a Parse determinism gate. Those remain not run.
 Decision received: option A, full scope. Witness and associated-type plan
 fingerprints are computed from a portable digest of the structure their arena
 ids denote, so a source-generation value and a loaded-generation value for the
-same impl agree. The digest lives in `phalcom-semantic/src/conformance_identity.rs`
+same impl agree. The digest lives in `telos-semantic/src/conformance_identity.rs`
 (crate-private). Scope is limited to witness and associated-type plan
 fingerprints.
 
@@ -265,7 +265,7 @@ was built fresh by this code, path `scratchpad/universe-new.telosc`, sha256
 | 4. SlotMap full package (2 tests) | PASS (188 s) |
 | 5. `modules_canonical_artifact` filter | 23/23 PASS (553 s) |
 
-Semantic lib (`cargo test -p phalcom-semantic --lib`): 383 pass, 7 fail.
+Semantic lib (`cargo test -p telos-semantic --lib`): 383 pass, 7 fail.
 
 - `canonical_image::negative_fact_tests::list_get_returns_inferred_anonymous_variant_union_contract` and
   `canonical_image::tests::loaded_formal_image_final_arc_failure_does_not_commit_and_retry_succeeds`
@@ -299,5 +299,5 @@ G3 Universe semantic diagnostic census; the three pre-existing failing core
 selectors; allocation exact-N / N-1 / rollback / retry; lower-crate skipped
 targets; CI at final revision. `CHECKPOINT.md` stays IN_PROGRESS / PARTIAL.
 
-The renamed reconstruction test in `phalcom-core/tests/core/modules/package_acceptance.rs`
+The renamed reconstruction test in `telos-core/tests/core/modules/package_acceptance.rs`
 now passes. Both it and this addendum remain uncommitted.

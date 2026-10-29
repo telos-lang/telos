@@ -9,8 +9,8 @@ Provenance is mixed and marked per claim: **[tree]** = verified against the work
 2026-07-19, **[memory]** = recorded at the time by claude-mem and *not* re-verified.
 
 > **Working-tree caveat.** The field-grammar dispatch described in item 1 is **not in
-> `HEAD`** — `phalcom-ast/src/parser.rs` is dirty (55 insertions) from a concurrent session
-> mid-U-BINDINGS. `git show HEAD:phalcom-ast/src/parser.rs` does not contain
+> `HEAD`** — `telos-ast/src/parser.rs` is dirty (55 insertions) from a concurrent session
+> mid-U-BINDINGS. `git show HEAD:telos-ast/src/parser.rs` does not contain
 > `field.no_mutable_keyword`. Re-diff before acting; the line numbers below will move.
 
 ---
@@ -28,12 +28,12 @@ field_decl := { attribute } [ "const" ] IDENT_leading_underscore [ "=" expr ]
 
 Attributes precede the optional `const` (spec line 354), so both forms parse:
 
-```phalcom
+```telos
 @get _label              // mutable field, no keyword
 @get @set const _x = 1   // immutable field with default
 ```
 
-Dispatch in `parse_class_member` (`phalcom-ast/src/parser.rs:1264-1290` **[tree]**):
+Dispatch in `parse_class_member` (`telos-ast/src/parser.rs:1264-1290` **[tree]**):
 `Token::Const` → field; `Token::Let` → **hard error** `field.no_mutable_keyword`
 ("mutable fields take no keyword; write `_name` instead of `let _name`"); a leading-`_`
 identifier with lookahead ∈ {newline, `}`, EOF, `=`} → field. There is no third form.
@@ -41,14 +41,14 @@ identifier with lookahead ∈ {newline, `}`, EOF, `=`} → field. There is no th
 ### What this breaks
 
 - **`@get var label` is gone.** The pre-U-BINDINGS fixture form **[memory]** no longer
-  exists; `class_attribute_construct_get_set.ph` is already migrated to `@get _label`
+  exists; `class_attribute_construct_get_set.telos` is already migrated to `@get _label`
   **[tree]**. The spec counts **16** corpus `var _x` sites needing the keyword dropped and
   calls it "the only hard case" (implementation-spec line 160). `let _x` at field position
   is **0** occurrences, so that error path is a guard, not a migration.
 - **`FieldDef.mutable` flips its source.** `parse_field_decl` now sets `mutable: !is_const`
   (`parser.rs:1196` **[tree]**). Anything still reasoning "`var` ⇒ mutable, `let` ⇒
   immutable" is inverted — including prose in older unit plans.
-- Two of the 16 sites are in `benchmarks/annotations/showcase.ph:69,71` (`@get @set var _x`)
+- Two of the 16 sites are in `benchmarks/annotations/showcase.telos:69,71` (`@get @set var _x`)
   — the showcase is a decorator demo, so it is also documentation.
 
 ### The hazard: nothing owns `@set` on a `const` field
@@ -63,7 +63,7 @@ from `@set` unconditionally. U-BINDINGS §5 makes a `const` write outside a cons
    user never wrote, or
 2. the check misses derived members and `const` is silently violated through the accessor.
 
-The spec asks for a fixture `field_attributes_before_const.ph` — `@get @set const _x = 1`
+The spec asks for a fixture `field_attributes_before_const.telos` — `@get @set const _x = 1`
 (§9, line 544) — but only to *prove the attribute-before-`const` parse*. It does not say
 what the derived setter should do. That is the gap.
 
@@ -103,7 +103,7 @@ flagged out of scope then and **never tracked since** — it appears in neither
 
 A `@construct`-derived constructor labels every parameter, so:
 
-```phalcom
+```telos
 Point.new(x: 3, y: 4)   // works
 Point.new(3, 4)         // fails — no positional form
 ```

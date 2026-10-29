@@ -33,7 +33,7 @@ owner identity, and descriptor registries were not changed.
 
 ## Regression coverage
 
-`phalcom-core/tests/core/audit_probes/algebraic_literals.rs` covers retained
+`telos-core/tests/core/audit_probes/algebraic_literals.rs` covers retained
 Quaternion `complexPart` exact `Complex<Int>` identity, a neutral generic
 covering-impl tuple, a nested generic call, outer generic forwarding for
 `Int` and `Float`, unrelated covering-impl binder noncollision, and semantic
@@ -45,25 +45,25 @@ Forced-GC exact type display is asserted for tuple and data values.
 Passed:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast -p phalcom-semantic -p phalcom-core -p phalcom-lsp --message-format=short
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast -p telos-semantic -p telos-core -p telos-lsp --message-format=short
   passed
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::covering_impl -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::algebraic_literals::covering_impl -- --nocapture
   3 passed
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::covering_impl_nested_generic_call_preserves_exact_applied_identity -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::algebraic_literals::covering_impl_nested_generic_call_preserves_exact_applied_identity -- --nocapture
   1 passed
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::covering_impl_forwarded_type_arguments_reify_in_both_coordinates -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::algebraic_literals::covering_impl_forwarded_type_arguments_reify_in_both_coordinates -- --nocapture
   1 passed
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::algebraic_literals::quaternion_complex_part_preserves_exact_applied_identity -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::algebraic_literals::quaternion_complex_part_preserves_exact_applied_identity -- --nocapture
   1 passed
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation -- --nocapture
   1 passed
 
-rustfmt --edition 2024 --check phalcom-core/src/modules/compile.rs phalcom-core/tests/core/audit_probes/algebraic_literals.rs
+rustfmt --edition 2024 --check telos-core/src/modules/compile.rs telos-core/tests/core/audit_probes/algebraic_literals.rs
   passed
 ```
 

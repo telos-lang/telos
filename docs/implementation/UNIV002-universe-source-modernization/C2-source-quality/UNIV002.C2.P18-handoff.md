@@ -10,11 +10,11 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P18 source commit: `2423d7dbdd845d853dc5696c77e4fa2971924550`.
-- Source changed: `packages/universe/src/functional/arrow.ph`, two comments.
-- Inventory reconciliation is current through P18: 174 `.ph` paths, no
+- Source changed: `packages/universe/src/functional/arrow.telos`, two comments.
+- Inventory reconciliation is current through P18: 174 `.telos` paths, no
   additions/removals, and seventeen changed hashes against MOD1.
 
 ## Inherited architecture and exclusions
@@ -25,7 +25,7 @@ verification: FOCUSED_TESTED
   normative-spec amendment, but wait for architect guidance in the dedicated
   identity plan before changing identity-bearing source or specifications.
 - Keep `collections/iteration/**`, `reflection/**`, and
-  `concurrency/fiber.ph` outside C2 source-quality work. Preserve active MODL001
+  `concurrency/fiber.telos` outside C2 source-quality work. Preserve active MODL001
   P4 files and lifecycle records; do not stage or commit them as UNIV002.
 - `PackageAuthor` and `PackageRequirement` remain `HIGH / DEFER` pending their
   constructor, identity, cache, GC, reflection, and host-conversion audit.
@@ -45,7 +45,7 @@ verification: FOCUSED_TESTED
 ## Next plan
 
 `UNIV002.C2.P19` adds Category A comments above `Arrow.dimap` and
-`Arrow.second` in `packages/universe/src/functional/arrow.ph`. The first
+`Arrow.second` in `packages/universe/src/functional/arrow.telos`. The first
 applies `before`, then this arrow, then `after`; the second applies this arrow
 to the second tuple component and preserves the first. Describe only those
 direct mappings.

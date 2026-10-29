@@ -4,8 +4,8 @@ Date: 2026-08-27
 
 Scope: Generic inference proof integrity, following:
 
-- `docs/impl/semantic/semantic-correctness/part-4/phalcom-semantic-correctness-technical-03-implementation-plan.md`
-- `docs/impl/semantic/semantic-correctness/part-4/phalcom-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
+- `docs/impl/semantic/semantic-correctness/part-4/telos-semantic-correctness-technical-03-implementation-plan.md`
+- `docs/impl/semantic/semantic-correctness/part-4/telos-semantic-correctness-technical-03-generic-inference-proof-integrity-spec.md`
 
 ## Outcome
 
@@ -47,18 +47,18 @@ The end-to-end path is:
 
 ## Main implementation surfaces
 
-- `phalcom-semantic/src/checker/inference.rs`: proof state, required premises,
+- `telos-semantic/src/checker/inference.rs`: proof state, required premises,
   directed subtype propagation, control checks, origin retention, and internal
   failure outcome.
-- `phalcom-semantic/src/checker/call.rs`: one-pass generic argument analysis,
+- `telos-semantic/src/checker/call.rs`: one-pass generic argument analysis,
   proof-aware publication, fixed-return fallback, and failing-argument range
   selection.
-- `phalcom-semantic/src/checker/context.rs`: solver control delegation and
+- `telos-semantic/src/checker/context.rs`: solver control delegation and
   call-status capture.
-- `phalcom-semantic/src/types/evidence.rs`: shared deterministic reason joins.
-- `phalcom-semantic/tests/semantic/foundations/inference.rs`: 17 focused
+- `telos-semantic/src/types/evidence.rs`: shared deterministic reason joins.
+- `telos-semantic/tests/semantic/foundations/inference.rs`: 17 focused
   inference tests.
-- `phalcom-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`:
+- `telos-semantic/tests/semantic/foundations/generic_inference_proof_integrity.rs`:
   8 generic proof-integrity regression tests.
 
 ## Verification
@@ -83,7 +83,7 @@ The end-to-end path is:
    the exported declaration identity. This predates Technical 03 and is not
    in the changed implementation surface.
 2. Repository-wide formatting remains blocked by unrelated formatting in
-   `phalcom-modules/src/linker.rs` and `phalcom-modules/src/session.rs`.
+   `telos-modules/src/linker.rs` and `telos-modules/src/session.rs`.
 3. Workspace strict Clippy remains blocked by existing generated native-surface
    `clippy::deref_addrof` findings. Semantic-only strict Clippy also retains
    existing lint debt outside the Technical 03 surfaces.

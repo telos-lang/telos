@@ -1,49 +1,49 @@
 [workspace]
 members = [
-    "phalcom-ast",
-    "phalcom-common",
-    "phalcom-type-syntax",
-    "phalcom-native-meta",
-    "phalcom-native-decl",
-    "phalcom-native-macros",
-    "phalcom-native-surface",
-    "phalcom-native-surface-gen",
-    "phalcom-core",
-    "phalcom-repl",
-    "phalcom-lsp",
-    "phalcom-modules",
-    "phalcom-semantic",
-    "phalcom-test-support",
-    "phalcom-diagnostics",
-    "phalcom-type-meta",
-    "phalcom-type-meta-derive",
-    "phalcom-compiler-artifact",
+    "telos-ast",
+    "telos-common",
+    "telos-type-syntax",
+    "telos-native-meta",
+    "telos-native-decl",
+    "telos-native-macros",
+    "telos-native-surface",
+    "telos-native-surface-gen",
+    "telos-core",
+    "telos-repl",
+    "telos-lsp",
+    "telos-modules",
+    "telos-semantic",
+    "telos-test-support",
+    "telos-diagnostics",
+    "telos-type-meta",
+    "telos-type-meta-derive",
+    "telos-compiler-artifact",
     "telos-observability",
     "telos-cli",
     "telos-doc",
     "telos-doc-site",
     "telos-producer-fingerprint",
-    "phalcom-toolchain-info",
+    "telos-toolchain-info",
     "tools/xtask",
     "archon",
 ]
 resolver = "2"
 default-members = [
-    "phalcom-ast",
-    "phalcom-common",
-    "phalcom-type-syntax",
-    "phalcom-native-meta",
-    "phalcom-native-macros",
-    "phalcom-native-surface",
-    "phalcom-core",
-    "phalcom-repl",
-    "phalcom-lsp",
-    "phalcom-modules",
-    "phalcom-semantic",
-    "phalcom-diagnostics",
-    "phalcom-type-meta",
-    "phalcom-type-meta-derive",
-    "phalcom-compiler-artifact",
+    "telos-ast",
+    "telos-common",
+    "telos-type-syntax",
+    "telos-native-meta",
+    "telos-native-macros",
+    "telos-native-surface",
+    "telos-core",
+    "telos-repl",
+    "telos-lsp",
+    "telos-modules",
+    "telos-semantic",
+    "telos-diagnostics",
+    "telos-type-meta",
+    "telos-type-meta-derive",
+    "telos-compiler-artifact",
     "telos-observability",
     "telos-cli",
     "telos-doc",
@@ -80,16 +80,16 @@ opt-level = 3
 # (26 MB). Unoptimized, the artifact codec and stable-identity crates make that
 # load take seconds; they change rarely, so optimizing them costs little rebuild
 # time and keeps per-process Universe bootstrap cheap.
-[profile.dev.package.phalcom-compiler-artifact]
+[profile.dev.package.telos-compiler-artifact]
 opt-level = 3
 
-[profile.dev.package.phalcom-type-meta]
+[profile.dev.package.telos-type-meta]
 opt-level = 3
 
-[profile.test.package.phalcom-compiler-artifact]
+[profile.test.package.telos-compiler-artifact]
 opt-level = 3
 
-[profile.test.package.phalcom-type-meta]
+[profile.test.package.telos-type-meta]
 opt-level = 3
 
 [profile.release]
@@ -118,8 +118,8 @@ jiff = { version = "0.2.37", features = ["tzdb-bundle-always"] }
 once_cell = "1.21.3"
 anyhow = "1.0.98"
 # Display-width measurement for the diagnostics caret renderer (IS §1, §3.4).
-# Already pulled transitively via `reedline` in `phalcom-repl`; pinned here so
-# `phalcom-core` can depend on the same version deliberately. PDR-0014.
+# Already pulled transitively via `reedline` in `telos-repl`; pinned here so
+# `telos-core` can depend on the same version deliberately. PDR-0014.
 unicode-width = "0.2.1"
 num-bigint = "0.4"
 linkme = "0.3"

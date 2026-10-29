@@ -16,7 +16,7 @@ branch: main
 
 This handoff documents the completed, verified, and merged state for the Telos Text Model substrate (`LANG007.C4.P12–P16`).
 
-- **Repository:** `aureat/phalcom-lang`
+- **Repository:** `aureat/telos-lang`
 - **Active Branch:** `main`
 - **Consolidated Revision:** `11084cd9` (`merge: consolidate Telos text model implementation`)
 - **Status:** `COMPLETE / COMPLETE / FOCUSED_TESTED`
@@ -46,30 +46,30 @@ The entire text model across all 10 planned tasks has been implemented, tested, 
    - `String.fromUtf8` / `String.fromUtf8Lossy` and typed target parsers `Int.parse`, `Float.parse`, `Bool.parse` return standard `Result` types with corresponding error variants in `universe.text`.
 
 5. **Native Surface Authority**:
-   - 411 native primitive declarations registered in `phalcom-native-surface/src/generated.rs`. Verified clean with `cargo run -p phalcom-native-surface-gen -- --root . --check`.
+   - 411 native primitive declarations registered in `telos-native-surface/src/generated.rs`. Verified clean with `cargo run -p telos-native-surface-gen -- --root . --check`.
 
 ---
 
 ## 3. Key Files & Exports
 
 - **Universe Scalar Modules:**
-  - `phalcom-core/core/universe/src/scalar/string_index.ph` (`StringIndex`)
-  - `phalcom-core/core/universe/src/scalar/string.ph` (String core operations, slice, search, trim, split, join)
-  - `phalcom-core/core/universe/src/scalar/char.ph` (`Char.repr`, casing, `TextPattern` conformance)
-  - `phalcom-core/core/universe/src/scalar/number.ph` (`Int.parse`, `Float.parse`, `Int.toString(radix:)`)
-  - `phalcom-core/core/universe/src/scalar/bool.ph` (`Bool.parse`)
+  - `telos-core/core/universe/src/scalar/string_index.telos` (`StringIndex`)
+  - `telos-core/core/universe/src/scalar/string.telos` (String core operations, slice, search, trim, split, join)
+  - `telos-core/core/universe/src/scalar/char.telos` (`Char.repr`, casing, `TextPattern` conformance)
+  - `telos-core/core/universe/src/scalar/number.telos` (`Int.parse`, `Float.parse`, `Int.toString(radix:)`)
+  - `telos-core/core/universe/src/scalar/bool.telos` (`Bool.parse`)
 - **Universe Text Modules (`universe.text`):**
-  - `phalcom-core/core/universe/src/text/substring.ph` (`Substring`, `Split`, `SplitWhitespace`, `Lines`)
-  - `phalcom-core/core/universe/src/text/traits.ph` (`Text`)
-  - `phalcom-core/core/universe/src/text/patterns.ph` (`TextPattern`)
-  - `phalcom-core/core/universe/src/text/builder.ph` (`StringBuilder`)
-  - `phalcom-core/core/universe/src/text/writer.ph` (`TextWriter`)
-  - `phalcom-core/core/universe/src/text/cursor.ph` (`TextCursor`)
-  - `phalcom-core/core/universe/src/text/line_map.ph` (`LineMap`, `SourceLocation`)
-  - `phalcom-core/core/universe/src/text/errors.ph` (`Utf8Error`, `IntParseError`, `FloatParseError`, `BoolParseError`)
+  - `telos-core/core/universe/src/text/substring.telos` (`Substring`, `Split`, `SplitWhitespace`, `Lines`)
+  - `telos-core/core/universe/src/text/traits.telos` (`Text`)
+  - `telos-core/core/universe/src/text/patterns.telos` (`TextPattern`)
+  - `telos-core/core/universe/src/text/builder.telos` (`StringBuilder`)
+  - `telos-core/core/universe/src/text/writer.telos` (`TextWriter`)
+  - `telos-core/core/universe/src/text/cursor.telos` (`TextCursor`)
+  - `telos-core/core/universe/src/text/line_map.telos` (`LineMap`, `SourceLocation`)
+  - `telos-core/core/universe/src/text/errors.telos` (`Utf8Error`, `IntParseError`, `FloatParseError`, `BoolParseError`)
 - **Runtime Native Primitives:**
-  - `phalcom-core/src/primitive/string.rs` (`rawEquals`, `rawFindSlice`, `rawRFindSlice`, `rawJoin`)
-  - `phalcom-core/src/primitive/int.rs` (`rawToStringRadix`, `rawParse`)
-  - `phalcom-core/src/primitive/number.rs` (`rawParse`)
+  - `telos-core/src/primitive/string.rs` (`rawEquals`, `rawFindSlice`, `rawRFindSlice`, `rawJoin`)
+  - `telos-core/src/primitive/int.rs` (`rawToStringRadix`, `rawParse`)
+  - `telos-core/src/primitive/number.rs` (`rawParse`)
 - **Tests:**
-  - `phalcom-core/tests/core/language/strings_text_model.rs` (E2E integration suite)
+  - `telos-core/tests/core/language/strings_text_model.rs` (E2E integration suite)

@@ -147,8 +147,8 @@ Run the exact source-backed semantic tests that assert Future constructor/combin
 ### Gate P3.2 — concurrency positive/negative corpus
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact
 ```
 
 Required cases must cover multi-await async, late failure, callback scheduling parity, nested Future mapping/adoption, direct self-adoption rejection, scheduler entry validation, scheduled-yield refusal, root-result retention and E010 compatibility.
@@ -172,9 +172,9 @@ Run once after focused gates:
 
 ```sh
 cargo fmt --all -- --check
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -193,19 +193,19 @@ Evidence freshly executed on revision `2db7e3780772e847a178918ede239d91e0bcc5fd`
 
 | Gate | Scope | Command / Target | Result | Detail |
 |---|---|---|---|---|
-| **P3.1** | Generic `Future<T>` and `Unit` semantics | `cargo test -p phalcom-semantic --test semantic universe_future` | PASS | 2 passed (payload type preservation + incompatible settlement/recovery rejection) |
-| **P3.1** | Canonical Unit identity | `cargo test -p phalcom-semantic --test semantic empty_tuple` | PASS | 2 passed (type model + nested generic annotations) |
-| **P3.1** | Full semantic suite | `cargo test -p phalcom-semantic` | PASS | 1144 passed, 0 failed, 42 ignored (171.28s) |
-| **P3.2** | Concurrency positive corpus | `cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact` | PASS | 1 passed, 0 failed (41.52s, full multi-await/callback/adoption coverage) |
-| **P3.2** | Concurrency negative corpus | `cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (17.81s) |
-| **P3.3** | Runtime completion observer | `cargo test -p phalcom-core --lib dispatch::tests` | PASS | 4 passed (terminal observer detach/admit, failing observer unhandled work, root result survival) |
-| **P3.3** | Monotonic park wake generation | `cargo test -p phalcom-core --lib scheduler_tests` | PASS | 2 passed (parked wake requires exact generation and is once-only, unhandled failure survives GC) |
-| **P3.4** | Canonical Universe diagnostics | `cargo test -p phalcom-core --lib modules::canonical_semantics` | PASS | 3 passed (baseline lock active; 0 concurrency diagnostics in `semantic-diagnostics-baseline.txt`) |
-| **P3.5** | Core unit tests | `cargo test -p phalcom-core --lib` | PASS | 110 passed, 0 failed |
-| **P3.5** | Core integration suite | `cargo test -p phalcom-core --test core` | PASS | 468 passed, 0 failed, 24 ignored (184.13s) |
+| **P3.1** | Generic `Future<T>` and `Unit` semantics | `cargo test -p telos-semantic --test semantic universe_future` | PASS | 2 passed (payload type preservation + incompatible settlement/recovery rejection) |
+| **P3.1** | Canonical Unit identity | `cargo test -p telos-semantic --test semantic empty_tuple` | PASS | 2 passed (type model + nested generic annotations) |
+| **P3.1** | Full semantic suite | `cargo test -p telos-semantic` | PASS | 1144 passed, 0 failed, 42 ignored (171.28s) |
+| **P3.2** | Concurrency positive corpus | `cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact` | PASS | 1 passed, 0 failed (41.52s, full multi-await/callback/adoption coverage) |
+| **P3.2** | Concurrency negative corpus | `cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact` | PASS | 1 passed, 0 failed (17.81s) |
+| **P3.3** | Runtime completion observer | `cargo test -p telos-core --lib dispatch::tests` | PASS | 4 passed (terminal observer detach/admit, failing observer unhandled work, root result survival) |
+| **P3.3** | Monotonic park wake generation | `cargo test -p telos-core --lib scheduler_tests` | PASS | 2 passed (parked wake requires exact generation and is once-only, unhandled failure survives GC) |
+| **P3.4** | Canonical Universe diagnostics | `cargo test -p telos-core --lib modules::canonical_semantics` | PASS | 3 passed (baseline lock active; 0 concurrency diagnostics in `semantic-diagnostics-baseline.txt`) |
+| **P3.5** | Core unit tests | `cargo test -p telos-core --lib` | PASS | 110 passed, 0 failed |
+| **P3.5** | Core integration suite | `cargo test -p telos-core --test core` | PASS | 468 passed, 0 failed, 24 ignored (184.13s) |
 | **P3.5** | Code formatting | `cargo fmt --all -- --check` | PASS | Clean |
 | **P3.5** | Workspace build | `cargo build --workspace --all-targets` | PASS | Clean across all crates |
 | **P3.5** | Workspace lints | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | Clean (unnecessary cast in test probe corrected) |
-| **P3.5** | Modules suite | `cargo test -p phalcom-modules` | PASS | All unit, integration, and doc tests green |
+| **P3.5** | Modules suite | `cargo test -p telos-modules` | PASS | All unit, integration, and doc tests green |
 | **P3.5** | Workspace delivery audit | `cargo test --workspace --all-targets` | BASELINE_BLOCKED | REPL import/export defect (12 failures in `repl_imports`) reproduces unchanged; 2 language-corpus non-concurrency baseline failures (`family`, `streams`). Concurrency products certified green. |
 

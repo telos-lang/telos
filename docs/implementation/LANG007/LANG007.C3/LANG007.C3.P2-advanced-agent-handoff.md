@@ -17,7 +17,7 @@ implemented and focused-tested. Continue with the still-open T4 and T8 gates, th
 - Do not redesign the already-ratified T6 source placement: class-body associated
   `type data`, and runtime-data associated `type data` in an unguarded inherent `impl`
   in the owner's module.
-- Preserve the six staged `phalcom-core/core/future/*` renames and the untracked
+- Preserve the six staged `telos-core/core/future/*` renames and the untracked
   `docs/implementation/STDL002-standard-library-buildout/C2-time-complete/STDL002.C2-post-closure-implementation-audit-2026-09-23.md`.
   Do not modify them; preserve every other existing staged/unstaged/untracked path
   unless its relationship to P2 is established first.
@@ -39,7 +39,7 @@ implemented and focused-tested. Continue with the still-open T4 and T8 gates, th
 - Current P2 edits for this slice also touch the P2 plan, `INC-C3-10.md`, AST kind
   parsing, static-case query products, algebraic builders, resolver/snapshot, and focused
   parser/semantic tests. Earlier P2 edits remain in their recorded paths.
-  Preserve the six staged `phalcom-core/core/future/*` renames and the untracked STDL002
+  Preserve the six staged `telos-core/core/future/*` renames and the untracked STDL002
   audit listed above. Check fresh status before editing; do not stage broadly.
 
 ### Remaining work, ordered by risk
@@ -81,7 +81,7 @@ still required, and full-graph edge reconstruction remains a performance concern
 
 ## Highest-risk open issue — T7 phase/dependency graph
 
-The current implementation in `phalcom-semantic/src/session.rs` now has `Alias`,
+The current implementation in `telos-semantic/src/session.rs` now has `Alias`,
 `Header`, and `Member` nodes. It builds `AssociatedSurface` from stable declaration
 shells before checked signatures, and signature fingerprints no longer participate in
 the surface product fingerprint. Selected projections depend on both the owner surface
@@ -103,7 +103,7 @@ The current diff compiles; focused tests were not run against it.
 
 Current verification update (2026-09-23): the existing `incremental::type_members`
 lane passes 12/12 after test-fixture updates and a separate canonical Universe
-`fiber.ph` parser repair. A new source alias regression for
+`fiber.telos` parser repair. A new source alias regression for
 `type V: Type = Tensor<Int, Shape::Scalar>` fails in cold analysis before graph
 invalidation can be tested. `resolve_type_form` treats its zero-payload
 `ExactEnumCase` as a contextual trait-associated projection, producing
@@ -160,7 +160,7 @@ stable `StaticCaseId`, and keeps `TypeOnlyRuntimeValue` for illegal runtime use.
 `CallableSourceAttachment` consumes that product; it does not resolve by spelling.
 Focused nominal-case, metadata, ADT incremental, and imported-provider tests passed in
 a clean verification worktree at the recorded HEAD. In the shared checkout those same
-tests are masked by the unrelated dirty `fiber.ph` parser failure; preserve and classify
+tests are masked by the unrelated dirty `fiber.telos` parser failure; preserve and classify
 that edit as D unless investigation changes its relationship to P2.
 
 ## Evidence and validation
@@ -168,13 +168,13 @@ that edit as D unless investigation changes its relationship to P2.
 - Historical focused result before the graph-invalidation correction:
 
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::type_members -- --nocapture
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::type_members -- --nocapture
   ```
 
   Result: 12 selected, all passed.
 - The current correction has only compile evidence so far. A later focused test
   attempt was blocked before selecting tests by the unrelated canonical Universe
-  parser failure in `core/universe/src/concurrency/fiber.ph`. Do not treat that as
+  parser failure in `core/universe/src/concurrency/fiber.telos`. Do not treat that as
   evidence for the current diff.
 - Also passed earlier in this P2 work (verify current tree before relying on these as
   fresh evidence): focused `adts::associated::lookup`, static-domain inference,

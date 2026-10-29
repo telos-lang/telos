@@ -25,29 +25,29 @@ This snapshot supersedes state-specific descriptions later in this document that
 
 ### Latest focused evidence at the code anchor
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::type_import` — PASS, 4/4.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::static_import` — PASS, 2/2.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact_query_import_test` — PASS, 4/4.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::query_policy` — PASS, 5/5.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact` — PASS, 5/5.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::type_import` — PASS, 4/4.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::static_import` — PASS, 2/2.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact_query_import_test` — PASS, 4/4.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::query_policy` — PASS, 5/5.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact` — PASS, 5/5.
 
 These focused results do not certify P2 or the workspace. The latest implementation details and the complete remaining-work sequence are recorded in `CHECKPOINT.md` and `ARTF001-C1-P2-R2-plan.md`.
 
 ### Current findings and restart path
 
-- `phalcom-semantic/src/artifact/mod.rs`: `ArtifactImportTransaction::stage_payload_with_digest` validates the payload, obtains exact package authority from the caller's graph/resolver, builds `StableOwnerCatalog`, relocates type/static data and primary structural aggregates, validates query-owner authority, then retains the rest of `SemanticWorldV3` and `QueryImageV3` as wire DTOs. `commit()` returns `ImportedCompilerImage`; it does not install products in `SemanticDb` or a session.
-- `phalcom-semantic/src/artifact/identity.rs`: `StableOwnerCatalog` is the common owner authority. Internal module owners must match a full module row. External owners must be exactly allowlisted and resolve in the supplied persistent project graph. Session owners fail closed. Keep using this catalog; do not add a parallel identity map.
-- `phalcom-semantic/src/artifact/type_import.rs`, `static_import.rs`, and `semantic_import.rs`: type and static-value rows relocate into current-main stores; structural data, enum, and variant records reconstruct into native tables. Their owners use the same catalog. Declaration shells, hierarchy/aliases, enum requirements, callable/conformance/proof products, and operational products remain unimplemented.
-- `phalcom-semantic/src/artifact/query_policy.rs` and `query_import.rs`: policy classification and root-location gating are implemented. `QueryKey::from_portable_owner` converts identities only where the portable owner is complete. It intentionally rejects lossy GenericConformance propositions, TraitDispatchBucket targets, AttributeArgument context, and StaticCaseSignature domain identity. Keep these paths fail-closed until the wire identity carries enough information.
-- `phalcom-compiler-artifact/src/query.rs`: `QueryImageV3::validate_product_references` checks transport references and row bounds. T3 still must tie each root to the exact live product owner, recompute current input/product fingerprints, reconstruct and validate dependency edges, prove freshness/closure/acyclicity, and publish only policy-eligible roots.
-- A bounded T3 starting slice is DataDeclaration and EnumDeclaration. The semantic rows and native structural tables exist; current query evaluators in `phalcom-semantic/src/db/query.rs` recompute the canonical fingerprints in `db/fingerprint.rs` and publish with no dependencies. Use these helpers as the authority, verify the wire row references/owner before constructing each typed product, and do not infer that other families share this simple dependency contract.
-- `phalcom-semantic/src/db/mod.rs` already has `SemanticDb::publish_product_ready`; use the one current-main database. `phalcom-semantic/src/session.rs` has no imported-generation constructor: normal `with_workspace()` calls `canonical_universe_semantic_baseline().instantiate(workspace)`, and the session owns many coupled tables, stores, overlays, and snapshots. Treat T4 as a cross-layer design gate. If a correct source-free constructor requires changing ownership or publication contracts, use `docs/workflow/shared-consultation-escalation-protocol.md` before implementing a workaround.
+- `telos-semantic/src/artifact/mod.rs`: `ArtifactImportTransaction::stage_payload_with_digest` validates the payload, obtains exact package authority from the caller's graph/resolver, builds `StableOwnerCatalog`, relocates type/static data and primary structural aggregates, validates query-owner authority, then retains the rest of `SemanticWorldV3` and `QueryImageV3` as wire DTOs. `commit()` returns `ImportedCompilerImage`; it does not install products in `SemanticDb` or a session.
+- `telos-semantic/src/artifact/identity.rs`: `StableOwnerCatalog` is the common owner authority. Internal module owners must match a full module row. External owners must be exactly allowlisted and resolve in the supplied persistent project graph. Session owners fail closed. Keep using this catalog; do not add a parallel identity map.
+- `telos-semantic/src/artifact/type_import.rs`, `static_import.rs`, and `semantic_import.rs`: type and static-value rows relocate into current-main stores; structural data, enum, and variant records reconstruct into native tables. Their owners use the same catalog. Declaration shells, hierarchy/aliases, enum requirements, callable/conformance/proof products, and operational products remain unimplemented.
+- `telos-semantic/src/artifact/query_policy.rs` and `query_import.rs`: policy classification and root-location gating are implemented. `QueryKey::from_portable_owner` converts identities only where the portable owner is complete. It intentionally rejects lossy GenericConformance propositions, TraitDispatchBucket targets, AttributeArgument context, and StaticCaseSignature domain identity. Keep these paths fail-closed until the wire identity carries enough information.
+- `telos-compiler-artifact/src/query.rs`: `QueryImageV3::validate_product_references` checks transport references and row bounds. T3 still must tie each root to the exact live product owner, recompute current input/product fingerprints, reconstruct and validate dependency edges, prove freshness/closure/acyclicity, and publish only policy-eligible roots.
+- A bounded T3 starting slice is DataDeclaration and EnumDeclaration. The semantic rows and native structural tables exist; current query evaluators in `telos-semantic/src/db/query.rs` recompute the canonical fingerprints in `db/fingerprint.rs` and publish with no dependencies. Use these helpers as the authority, verify the wire row references/owner before constructing each typed product, and do not infer that other families share this simple dependency contract.
+- `telos-semantic/src/db/mod.rs` already has `SemanticDb::publish_product_ready`; use the one current-main database. `telos-semantic/src/session.rs` has no imported-generation constructor: normal `with_workspace()` calls `canonical_universe_semantic_baseline().instantiate(workspace)`, and the session owns many coupled tables, stores, overlays, and snapshots. Treat T4 as a cross-layer design gate. If a correct source-free constructor requires changing ownership or publication contracts, use `docs/workflow/shared-consultation-escalation-protocol.md` before implementing a workaround.
 - Allocation evidence is narrower than the target contract. The semantic artifact N/N−1/retry check measures `AllocationBudget` reservations for import after decode; it is not allocator-requested bytes for decode, reconstruction, index retention, and session publication.
 - No failure from the latest focused R2 checks is recorded. The predecessor baseline file documents six unrelated failures reproduced on `origin/main` at `39334961` (including `builtin_catalog` fixtures and semantic checker/invalidation fixtures). Do not rerun or repair them for this task without a causal reason; the full workspace was not recertified during this slice.
 
 ### Ordered continuation
 
-1. Start in `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact`; inspect `git status --short --branch`, `git log -1`, and the origin tracking branch. Stay on `feat/artifact-universe-consolidation`; make commits directly there and push to `origin/feat/artifact-universe-consolidation`. Do not create a branch.
+1. Start in `/Users/altunhasanli/dev/telos/telos/.worktrees/artifact`; inspect `git status --short --branch`, `git log -1`, and the origin tracking branch. Stay on `feat/artifact-universe-consolidation`; make commits directly there and push to `origin/feat/artifact-universe-consolidation`. Do not create a branch.
 2. Read this snapshot, `CHECKPOINT.md`, the current P2 plan, and only the source files listed above. The old P2 handoff/walkthrough describe the original `ea136a0b` state and are historical.
 3. Continue T3: reconstruct a minimal supported typed product slice, starting with data/enum declarations if live row shapes still match this snapshot; recompute canonical fingerprints and validate root owner, product row, policy, and dependencies before staging. Add focused semantic artifact query import coverage. Preserve fail-closed behavior for unrepresentable owners.
 4. Only after typed query import is sound, design T4 around the existing `SemanticWorkspaceSession`, `SemanticDb`, and `SemanticSnapshot`; test source-free construction, graph retention, overlays, invalidation, and rollback. Escalate architecture changes before editing.
@@ -60,7 +60,7 @@ These focused results do not certify P2 or the workspace. The latest implementat
 - **Status:** `IN_PROGRESS`
 - **Completion:** `PARTIAL`
 - **Verification:** `FOCUSED_TESTED`
-- **Repository:** `aureat/phalcom-lang`
+- **Repository:** `aureat/telos-lang`
 - **Branch:** `feat/artifact-universe-consolidation`
 - **Original plan baseline revision:** `9f0d2f66af0196739dc562b0df19f140576ec861`
 - **Upstream main anchor:** `39334961e61cc3b9e251d03bcd348bceb50abbc6`
@@ -170,13 +170,13 @@ This section records the original plan baseline. Use the current continuation sn
 
 The starting commit `9f0d2f66` contains:
 
-- `phalcom-compiler-artifact` binary framing, codecs, digests, sections, and bounded transport DTOs.
+- `telos-compiler-artifact` binary framing, codecs, digests, sections, and bounded transport DTOs.
 - `ModuleWorldV1` and its current Universe-specific loader.
 - `SemanticWorldV3` transport structures.
 - `QueryImageV2` with query product-row references, input/product fingerprints, and dependency evidence.
 - Exhaustive mapping of all 46 current semantic query kinds to portable query kinds.
 - Explicit query transport dispositions.
-- Durable metadata transport through `phalcom-type-meta`.
+- Durable metadata transport through `telos-type-meta`.
 - Budget-aware metadata decoding and validation infrastructure.
 - Initial artifact import transaction infrastructure.
 - Compatibility validation including `query_fingerprint_abi`.
@@ -185,11 +185,11 @@ Current reported passing results:
 
 | Existing check | Recorded result |
 |---|---|
-| `cargo test -p phalcom-type-meta` | 30 passed |
-| `cargo test -p phalcom-compiler-artifact` | 86 passed |
-| `cargo test -p phalcom-semantic --test semantic-artifact` | 3 passed |
-| `cargo test -p phalcom-semantic --lib artifact::query_policy` | 2 passed |
-| `cargo test -p phalcom-core --test cli-smoke` | 3 passed |
+| `cargo test -p telos-type-meta` | 30 passed |
+| `cargo test -p telos-compiler-artifact` | 86 passed |
+| `cargo test -p telos-semantic --test semantic-artifact` | 3 passed |
+| `cargo test -p telos-semantic --lib artifact::query_policy` | 2 passed |
+| `cargo test -p telos-core --test cli-smoke` | 3 passed |
 | SlotMap runtime program | PASS |
 | Parse package focused integration | PASS |
 | `cargo fmt --all -- --check` | PASS |
@@ -265,7 +265,7 @@ StableModuleRef {
 
 Neither module paths nor textual owner strings alone are sufficient for identity.
 
-Use the current `phalcom-type-meta` stable identity ontology.
+Use the current `telos-type-meta` stable identity ontology.
 
 Never replace it with a second artifact-specific identity system.
 
@@ -363,7 +363,7 @@ It must also avoid indirectly initializing the source-backed canonical baseline 
 
 ## INV-10 — Production Universe remains unchanged during P2
 
-`phalcom-core/core/universe` remains the production source authority for P2.
+`telos-core/core/universe` remains the production source authority for P2.
 
 The future `packages/universe` cutover belongs to P5.
 
@@ -391,11 +391,11 @@ Implement the following responsibilities in their owning crates.
 
 | Crate | Responsibility |
 |---|---|
-| `phalcom-type-meta` | Canonical stable identities, durable metadata, budgeted decoding and validation |
-| `phalcom-compiler-artifact` | Wire schemas, section validation, referential-integrity prechecks, fingerprints, bounded decoding |
-| `phalcom-modules` | Current-main linked module-world projection/reconstruction and module identity relocation |
-| `phalcom-semantic` | Live type/static relocation, semantic product reconstruction, query persistence policy, session/database publication |
-| `phalcom-core` | Higher-level artifact production and downstream compilation integration in P3/P4 |
+| `telos-type-meta` | Canonical stable identities, durable metadata, budgeted decoding and validation |
+| `telos-compiler-artifact` | Wire schemas, section validation, referential-integrity prechecks, fingerprints, bounded decoding |
+| `telos-modules` | Current-main linked module-world projection/reconstruction and module identity relocation |
+| `telos-semantic` | Live type/static relocation, semantic product reconstruction, query persistence policy, session/database publication |
+| `telos-core` | Higher-level artifact production and downstream compilation integration in P3/P4 |
 
 Do not move semantic decision-making into the wire crate merely because it has access to serialized rows.
 
@@ -412,16 +412,16 @@ The wire crate may validate transport contracts; the semantic crate must validat
 
 Primary files:
 
-- `phalcom-compiler-artifact/src/module_world.rs`
-- `phalcom-compiler-artifact/src/query.rs`
-- `phalcom-compiler-artifact/src/payload.rs`
-- `phalcom-compiler-artifact/src/container.rs`
-- `phalcom-compiler-artifact/src/header.rs`
-- `phalcom-compiler-artifact/src/identity.rs`
-- `phalcom-modules/src/compiler_artifact.rs`
-- `phalcom-modules/src/identity.rs`
-- `phalcom-semantic/src/artifact/mod.rs`
-- `phalcom-semantic/src/db/key.rs`
+- `telos-compiler-artifact/src/module_world.rs`
+- `telos-compiler-artifact/src/query.rs`
+- `telos-compiler-artifact/src/payload.rs`
+- `telos-compiler-artifact/src/container.rs`
+- `telos-compiler-artifact/src/header.rs`
+- `telos-compiler-artifact/src/identity.rs`
+- `telos-modules/src/compiler_artifact.rs`
+- `telos-modules/src/identity.rs`
+- `telos-semantic/src/artifact/mod.rs`
+- `telos-semantic/src/db/key.rs`
 
 ## Required schema
 
@@ -497,7 +497,7 @@ Every root and dependency owner must resolve through the same identity catalog.
 - Query root owner matches the owner of its referenced product row.
 - Dependency keys and aggregate owners are validated using the same identity rules.
 
-Do not broaden `phalcom-modules` runtime support for unrelated projects merely to pass the new identity tests. If the supported P2 profile is Universe-specific, preserve that profile boundary while making its wire ownership model correct and future-extensible.
+Do not broaden `telos-modules` runtime support for unrelated projects merely to pass the new identity tests. If the supported P2 profile is Universe-specific, preserve that profile boundary while making its wire ownership model correct and future-extensible.
 
 ## Schema and ABI requirements
 
@@ -519,7 +519,7 @@ Its existing lossy mapping must not be used as a canonical validation or reversi
 
 Create or extend:
 
-`phalcom-compiler-artifact/tests/project_qualified_identity_test.rs`
+`telos-compiler-artifact/tests/project_qualified_identity_test.rs`
 
 Include:
 
@@ -549,19 +549,19 @@ legacy_query_schema_rejected
 
 Primary:
 
-- `phalcom-semantic/src/artifact/mod.rs`
-- New focused modules under `phalcom-semantic/src/artifact/`
-- `phalcom-semantic/src/types/store/`
-- `phalcom-semantic/src/static_value/`
-- `phalcom-semantic/src/snapshot.rs`
+- `telos-semantic/src/artifact/mod.rs`
+- New focused modules under `telos-semantic/src/artifact/`
+- `telos-semantic/src/types/store/`
+- `telos-semantic/src/static_value/`
+- `telos-semantic/src/snapshot.rs`
 
 Reference:
 
-- `phalcom-compiler-artifact/src/semantic/world.rs`
-- `phalcom-compiler-artifact/src/semantic/type_store.rs`
-- `phalcom-compiler-artifact/src/semantic/static_value.rs`
-- `phalcom-compiler-artifact/src/semantic/world/proof.rs`
-- `phalcom-compiler-artifact/src/semantic/world/explanation.rs`
+- `telos-compiler-artifact/src/semantic/world.rs`
+- `telos-compiler-artifact/src/semantic/type_store.rs`
+- `telos-compiler-artifact/src/semantic/static_value.rs`
+- `telos-compiler-artifact/src/semantic/world/proof.rs`
+- `telos-compiler-artifact/src/semantic/world/explanation.rs`
 
 ## Required architecture
 
@@ -570,7 +570,7 @@ Introduce private reconstruction components with explicit responsibilities.
 Suggested organization:
 
 ```text
-phalcom-semantic/src/artifact/
+telos-semantic/src/artifact/
     mod.rs
     identity.rs
     relocate.rs
@@ -658,7 +658,7 @@ The completed imported authority must expose reconstructed current-main products
 
 Create:
 
-`phalcom-semantic/tests/artifact_reconstruction_test.rs`
+`telos-semantic/tests/artifact_reconstruction_test.rs`
 
 Required test cases:
 
@@ -688,13 +688,13 @@ Use nontrivial fixtures including nested generic types, structural record/tuple 
 
 ## Implementation targets
 
-- `phalcom-semantic/src/artifact/query_policy.rs`
-- `phalcom-semantic/src/db/key.rs`
-- `phalcom-semantic/src/db/product.rs`
-- `phalcom-semantic/src/db/state.rs`
-- `phalcom-semantic/src/db/dependency.rs`
-- `phalcom-semantic/src/db/mod.rs`
-- `phalcom-compiler-artifact/src/query.rs`
+- `telos-semantic/src/artifact/query_policy.rs`
+- `telos-semantic/src/db/key.rs`
+- `telos-semantic/src/db/product.rs`
+- `telos-semantic/src/db/state.rs`
+- `telos-semantic/src/db/dependency.rs`
+- `telos-semantic/src/db/mod.rs`
+- `telos-compiler-artifact/src/query.rs`
 
 ## Architectural decision
 
@@ -801,7 +801,7 @@ Do not add a second query cache beside `SemanticDb`.
 
 Create:
 
-`phalcom-semantic/tests/artifact_query_import_test.rs`
+`telos-semantic/tests/artifact_query_import_test.rs`
 
 Required tests:
 
@@ -833,11 +833,11 @@ local_overlay_preserves_immutable_canonical_products
 
 ## Implementation targets
 
-- `phalcom-semantic/src/session.rs`
-- `phalcom-semantic/src/snapshot.rs`
-- `phalcom-semantic/src/canonical_baseline.rs`
-- `phalcom-semantic/src/db/mod.rs`
-- `phalcom-semantic/src/artifact/mod.rs`
+- `telos-semantic/src/session.rs`
+- `telos-semantic/src/snapshot.rs`
+- `telos-semantic/src/canonical_baseline.rs`
+- `telos-semantic/src/db/mod.rs`
+- `telos-semantic/src/artifact/mod.rs`
 - New artifact session-integration module
 
 ## Required architecture
@@ -950,7 +950,7 @@ For artifact-backed construction, the first three counters must be zero within t
 
 Create:
 
-`phalcom-semantic/tests/artifact_session_import_test.rs`
+`telos-semantic/tests/artifact_session_import_test.rs`
 
 Required tests:
 
@@ -985,16 +985,16 @@ Require a meaningful representative canonical fixture. Empty products or a singl
 
 ## Implementation targets
 
-- `phalcom-type-meta/src/allocation.rs`
-- `phalcom-type-meta/src/budgeted.rs`
-- `phalcom-type-meta/src/encode.rs`
-- `phalcom-type-meta/src/validate.rs`
-- `phalcom-compiler-artifact/src/container.rs`
-- `phalcom-compiler-artifact/src/module_world.rs`
-- `phalcom-compiler-artifact/src/query.rs`
-- `phalcom-compiler-artifact/src/payload.rs`
-- `phalcom-semantic/src/artifact/`
-- `phalcom-semantic/src/db/`
+- `telos-type-meta/src/allocation.rs`
+- `telos-type-meta/src/budgeted.rs`
+- `telos-type-meta/src/encode.rs`
+- `telos-type-meta/src/validate.rs`
+- `telos-compiler-artifact/src/container.rs`
+- `telos-compiler-artifact/src/module_world.rs`
+- `telos-compiler-artifact/src/query.rs`
+- `telos-compiler-artifact/src/payload.rs`
+- `telos-semantic/src/artifact/`
+- `telos-semantic/src/db/`
 
 ## Required whole-load boundary
 
@@ -1049,7 +1049,7 @@ Other allocation paths must receive the same treatment.
 
 ## Metadata decoder hardening
 
-The new `phalcom-type-meta-derive` decoder must be audited against current-schema Serde behavior.
+The new `telos-type-meta-derive` decoder must be audited against current-schema Serde behavior.
 
 In particular:
 
@@ -1099,7 +1099,7 @@ Do not claim exact allocation certification using a reservation ledger alone.
 
 Create:
 
-`phalcom-semantic/tests/artifact_allocation_test.rs`
+`telos-semantic/tests/artifact_allocation_test.rs`
 
 Required tests:
 
@@ -1122,7 +1122,7 @@ Add differentiated allocation-failure injection at decode, reconstruction, depen
 
 Create or extend:
 
-`phalcom-type-meta/tests/metadata_budgeted_equivalence_test.rs`
+`telos-type-meta/tests/metadata_budgeted_equivalence_test.rs`
 
 Required tests:
 
@@ -1146,9 +1146,9 @@ budgeted_decoder_exhaustion_is_atomic
 
 Create or extend:
 
-`phalcom-compiler-artifact/tests/hostile_matrix_test.rs`
+`telos-compiler-artifact/tests/hostile_matrix_test.rs`
 
-`phalcom-compiler-artifact/tests/query_owner_integrity_test.rs`
+`telos-compiler-artifact/tests/query_owner_integrity_test.rs`
 
 Required rejection matrix:
 
@@ -1191,7 +1191,7 @@ Use the normal public decoding/import path wherever possible.
 Execute from the integration worktree:
 
 ```bash
-cd /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/artifact-universe-consolidation
+cd /Users/altunhasanli/dev/telos/telos/.worktrees/artifact-universe-consolidation
 
 git status --short
 git rev-parse HEAD
@@ -1231,9 +1231,9 @@ No compiler-error suppression or exclusion of changed targets is acceptable.
 ## Gate B — Artifact and metadata substrate
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 ```
 
 Required:
@@ -1250,9 +1250,9 @@ The existing starting baselines are 30 and 86 passing tests respectively. The co
 ## Gate C — Semantic artifact tests
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic-artifact
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::query_policy
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::query_policy
 ```
 
 Required:
@@ -1271,13 +1271,13 @@ Existing tests must be updated if their old assumptions conflict with the strict
 The implementer must add the named test targets before running these commands:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test project_qualified_identity_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test project_qualified_identity_test
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test query_owner_integrity_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test query_owner_integrity_test
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact_reconstruction_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact_reconstruction_test
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact_query_import_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact_query_import_test
 ```
 
 Required:
@@ -1293,11 +1293,11 @@ exit status = 0
 ## Gate E — New session and allocation tests
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact_session_import_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact_session_import_test
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact_allocation_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact_allocation_test
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test metadata_budgeted_equivalence_test
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test metadata_budgeted_equivalence_test
 ```
 
 Required:
@@ -1317,11 +1317,11 @@ Additionally, record measured N and observed allocator figures. A green test wit
 These tests are relatively expensive. Execute after the focused artifact/semantic tests have passed, not after every edit.
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_parse_package::parse_project_compiles_from_declared_entry
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_parse_package::parse_project_compiles_from_declared_entry
 ```
 
 Required CLI smoke result:
@@ -1366,7 +1366,7 @@ Required:
 - Clippy passes, or any pre-existing independent failure is captured precisely with baseline and evidence; no silent omission.
 - Formatting and diff checks pass.
 
-Existing known historical failures in the broader `phalcom-modules` and `phalcom-semantic` test baselines must not be silently treated as P2 regressions or silently excused if their behavior changes.
+Existing known historical failures in the broader `telos-modules` and `telos-semantic` test baselines must not be silently treated as P2 regressions or silently excused if their behavior changes.
 
 If broader tests are run, classify failures as `BASELINE_CURRENT_MAIN`, `INTRODUCED_BY_P2`, or `UNDETERMINED`, with evidence.
 

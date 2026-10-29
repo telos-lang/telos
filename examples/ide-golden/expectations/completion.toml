@@ -1,6 +1,6 @@
 [[case]]
 id = "completion.parcel.instance"
-file = "src/lab/completion.ph"
+file = "src/lab/completion.telos"
 anchor = "completion.parcel"
 cursor = "insertion"
 required = ["id", "destination", "weight"]
@@ -8,7 +8,7 @@ forbidden = ["new(_)"]
 
 [[case]]
 id = "completion.units.path"
-file = "src/lab/modules.ph"
+file = "src/lab/modules.telos"
 anchor = "completion.units.path"
 cursor = "insertion"
 required = ["distance", "weight"]
@@ -17,7 +17,7 @@ comparison = "exact-module-children"
 
 [[case]]
 id = "completion.geo.path"
-file = "src/lab/modules.ph"
+file = "src/lab/modules.telos"
 anchor = "completion.geo.path"
 cursor = "insertion"
 required = ["point", "route"]

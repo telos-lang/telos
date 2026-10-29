@@ -1,33 +1,33 @@
-# Phalcom Fibers, Futures, Scheduling, and Failure Semantics — Repository Audit
+# Telos Fibers, Futures, Scheduling, and Failure Semantics — Repository Audit
 
-I inspected the current concurrency specification, accepted architectural decisions, `FiberObject`, native fiber primitives, VM scheduling state, `System` scheduling primitives, the pure-Phalcom `Future` implementation, error-handling semantics, reactor/cancellation designs, implementation plans, historical failure investigations, and current regression status in `aureat/phalcom-lang`.
+I inspected the current concurrency specification, accepted architectural decisions, `FiberObject`, native fiber primitives, VM scheduling state, `System` scheduling primitives, the pure-Telos `Future` implementation, error-handling semantics, reactor/cancellation designs, implementation plans, historical failure investigations, and current regression status in `aureat/telos-lang`.
 
-The most important conclusion is that **Phalcom already has considerably more concurrency machinery than our previous discussion assumed**. Its Fiber is not a placeholder. It is an implemented, independently suspendable VM execution stack with resume/yield semantics, dynamic resumer chains, failure containment, scheduler integration through Futures, tracing support, and explicit parked state.
+The most important conclusion is that **Telos already has considerably more concurrency machinery than our previous discussion assumed**. Its Fiber is not a placeholder. It is an implemented, independently suspendable VM execution stack with resume/yield semantics, dynamic resumer chains, failure containment, scheduler integration through Futures, tracing support, and explicit parked state.
 
 But it is also important not to overstate what exists:
 
-> **Today's Phalcom has a low-level coroutine runtime plus a small cooperative scheduler. It does not yet have a complete concurrency runtime.**
+> **Today's Telos has a low-level coroutine runtime plus a small cooperative scheduler. It does not yet have a complete concurrency runtime.**
 
-In particular, it has no structured ownership tree, no scheduler-level park/wake abstraction, no Fiber cancellation, no cancellation propagation, no supervisor model, no implemented reactor, no fairness/preemption guarantees, no general wait/select machinery, and no parallel execution of Phalcom objects.
+In particular, it has no structured ownership tree, no scheduler-level park/wake abstraction, no Fiber cancellation, no cancellation propagation, no supervisor model, no implemented reactor, no fairness/preemption guarantees, no general wait/select machinery, and no parallel execution of Telos objects.
 
 There is also one major architectural finding that changes part of my previous recommendation:
 
-> **M:N shared-memory multi-core Fibers are incompatible with Phalcom's currently accepted architecture.**
+> **M:N shared-memory multi-core Fibers are incompatible with Telos's currently accepted architecture.**
 
-TDR-0056 deliberately commits each VM to one thread and one heap owner, with parallelism—if Phalcom gets it—going through isolates rather than shared-memory threads. That is not a minor scheduler choice; it protects the current heap, GC, `ObjRef`, `Value`, and primitive ABI.
+TDR-0056 deliberately commits each VM to one thread and one heap owner, with parallelism—if Telos gets it—going through isolates rather than shared-memory threads. That is not a minor scheduler choice; it protects the current heap, GC, `ObjRef`, `Value`, and primitive ABI.
 
 So I would now divide the future design into two layers:
 
-1. **Near/mid-term Phalcom:** extremely capable single-threaded structured Fiber concurrency.
-2. **Parallel Phalcom:** multiple isolated VMs running those schedulers concurrently, rather than multiple worker threads concurrently touching one object graph.
+1. **Near/mid-term Telos:** extremely capable single-threaded structured Fiber concurrency.
+2. **Parallel Telos:** multiple isolated VMs running those schedulers concurrently, rather than multiple worker threads concurrently touching one object graph.
 
-That actually fits Phalcom's existing architecture extremely well.
+That actually fits Telos's existing architecture extremely well.
 
 ---
 
 # 1. Executive classification
 
-| Question | Current Phalcom |
+| Question | Current Telos |
 |---|---|
 | Is `Fiber` implemented? | **Yes** |
 | Does every Fiber preserve an independent call stack? | **Yes, a VM call stack** |
@@ -37,7 +37,7 @@ That actually fits Phalcom's existing architecture extremely well.
 | Yield operation? | **`Fiber.yield(...)`** |
 | Bidirectional resume/yield values? | **Yes** |
 | Ruby-style `transfer`? | **No** |
-| Can arbitrary Phalcom calls be suspended? | Mostly |
+| Can arbitrary Telos calls be suspended? | Mostly |
 | Can suspension cross native Rust callbacks? | **No** — `CannotYieldAcrossNativeFrame` |
 | Is the root itself a Fiber? | **Yes** |
 | Is raw `Fiber` scheduler-owned? | **No** |
@@ -56,7 +56,7 @@ That actually fits Phalcom's existing architecture extremely well.
 | Reactor/event poller? | **Specified, not implemented** |
 | I/O-aware scheduler? | **Planned, not landed** |
 | Preemption? | **No** |
-| Multiple Phalcom Fibers in parallel? | **No, intentionally** |
+| Multiple Telos Fibers in parallel? | **No, intentionally** |
 | Shared-memory threads? | **Explicitly rejected** |
 | Planned parallelism model | **Isolates, if implemented** |
 
@@ -68,7 +68,7 @@ The current concurrency specification itself is explicit: concurrency is **coope
 
 The runtime representation is quite good.
 
-`phalcom-core/src/heap/fiber.rs` defines:
+`telos-core/src/heap/fiber.rs` defines:
 
 ```rust
 pub enum FiberStatus {
@@ -136,11 +136,11 @@ That is a strong foundation for future concurrency work.
 
 The exact answer needs a distinction because the repository itself uses “stackful” in two senses.
 
-## At the Phalcom VM level: yes
+## At the Telos VM level: yes
 
 Suppose:
 
-```phalcom
+```telos
 a() {
     b()
 }
@@ -165,7 +165,7 @@ a
 
 The caller does not have to manually rewrite `a`, `b`, and `c` into continuation objects.
 
-The Fiber owns an actual `Vec<CallFrame>` representing its suspended Phalcom call stack. So from the language programmer's perspective, this is a **stackful/direct-style coroutine**.
+The Fiber owns an actual `Vec<CallFrame>` representing its suspended Telos call stack. So from the language programmer's perspective, this is a **stackful/direct-style coroutine**.
 
 That is the important semantic property.
 
@@ -175,7 +175,7 @@ TDR-0027 calls the current implementation “Lua-5.1 style” and explicitly rej
 
 That causes the current restriction:
 
-```phalcom
+```telos
 Fiber.new {
     for (x in list) {
         Fiber.yield(x)
@@ -183,11 +183,11 @@ Fiber.new {
 }
 ```
 
-works because `for` lowers to Phalcom VM control flow.
+works because `for` lowers to Telos VM control flow.
 
 But:
 
-```phalcom
+```telos
 Fiber.new {
     list.each |x| {
         Fiber.yield(x)
@@ -205,11 +205,11 @@ because the native implementation of `each` has called the user block through a 
 
 So the precise classification should be:
 
-> **Phalcom Fibers are VM-stackful, native-stackless coroutines.**
+> **Telos Fibers are VM-stackful, native-stackless coroutines.**
 
 Or:
 
-> **They preserve arbitrary Phalcom call stacks, but not arbitrary native implementation stacks.**
+> **They preserve arbitrary Telos call stacks, but not arbitrary native implementation stacks.**
 
 That is probably the most accurate terminology.
 
@@ -221,7 +221,7 @@ TDR-0027 explicitly characterizes the design as a restricted Lua-5.1-style model
 
 The public mechanics are:
 
-```phalcom
+```telos
 let f = Fiber.new {
     let x = Fiber.yield("first")
     Fiber.yield(x)
@@ -255,13 +255,13 @@ That is substantially more coroutine-like than Go goroutines, Java virtual threa
 
 ---
 
-# 5. `call` is Phalcom's `resume`
+# 5. `call` is Telos's `resume`
 
 There is no selector literally named `resume`.
 
 Instead:
 
-```phalcom
+```telos
 fiber.call()
 fiber.call(value)
 ```
@@ -270,7 +270,7 @@ are resume.
 
 And:
 
-```phalcom
+```telos
 fiber.try()
 fiber.try(value)
 ```
@@ -314,7 +314,7 @@ That distinction becomes central when we discuss structured concurrency.
 
 Ruby distinguishes `resume/yield` from certain forms of Fiber-to-Fiber transfer.
 
-Phalcom doesn't expose that.
+Telos doesn't expose that.
 
 The only normal control graph is:
 
@@ -345,7 +345,7 @@ B.yield → A
 
 There is no operation equivalent to:
 
-```phalcom
+```telos
 someUnrelatedFiber.transfer(...)
 ```
 
@@ -353,7 +353,7 @@ that abandons the current resumer relation and directly hands execution elsewher
 
 I would keep it that way for concurrency.
 
-A general `transfer` is useful for exotic coroutine/control-flow abstractions, but it works against structured lifetime reasoning. If Phalcom eventually exposes a distinct low-level `Coroutine`, `transfer` can be reconsidered there.
+A general `transfer` is useful for exotic coroutine/control-flow abstractions, but it works against structured lifetime reasoning. If Telos eventually exposes a distinct low-level `Coroutine`, `transfer` can be reconsidered there.
 
 ---
 
@@ -482,7 +482,7 @@ return fiber;
 
 while:
 
-```phalcom
+```telos
 System.nextScheduled
 ```
 
@@ -490,7 +490,7 @@ pops the next one.
 
 The library-side scheduler drain is:
 
-```phalcom
+```telos
 @class
 runScheduled() {
     let next = System.nextScheduled
@@ -505,7 +505,7 @@ runScheduled() {
 
 The deliberate `try()` is significant: one scheduled Fiber's uncaught error is captured instead of terminating scheduler processing for unrelated scheduled work.
 
-So Phalcom definitely already has a scheduler.
+So Telos definitely already has a scheduler.
 
 But this is still much closer to:
 
@@ -531,7 +531,7 @@ This produced a visible semantic asymmetry in `Future.await`.
 
 A normal non-root Fiber can do:
 
-```phalcom
+```telos
 _waiters._$push(Fiber.current)
 Fiber.yield(None)
 ```
@@ -542,7 +542,7 @@ But the root Fiber has no resumer.
 
 So root `await` instead does:
 
-```phalcom
+```telos
 while (not self.isReady) {
     const next = System.nextScheduled
 
@@ -579,7 +579,7 @@ Those are not the same operation.
 
 Current `Future.await` implements scheduler waiting with coroutine yielding:
 
-```phalcom
+```telos
 _waiters._$push(Fiber.current)
 Fiber.yield(None)
 ```
@@ -631,13 +631,13 @@ This is the biggest *mechanical* gap in the current scheduler.
 
 ---
 
-# 12. Current `Future` is entirely implemented in Phalcom
+# 12. Current `Future` is entirely implemented in Telos
 
 This part is elegant and worth preserving.
 
-`Future` is not a new VM object variant. Its state is ordinary Phalcom state:
+`Future` is not a new VM object variant. Its state is ordinary Telos state:
 
-```phalcom
+```telos
 _state
 _value
 _waiters
@@ -653,7 +653,7 @@ rejected
 
 Construction:
 
-```phalcom
+```telos
 class Future {
     @constructor
     new() {
@@ -666,7 +666,7 @@ class Future {
 
 Settlement is settle-once:
 
-```phalcom
+```telos
 settleValue(_ v) {
     if (self.isReady) {
         return self
@@ -690,7 +690,7 @@ VM primitive:
 small native seam:
     ready queue
 
-Phalcom:
+Telos:
     Future
 ```
 
@@ -702,7 +702,7 @@ I would retain that philosophy.
 
 Current code is roughly:
 
-```phalcom
+```telos
 @class
 async(_ action) {
     const f = Future.new()
@@ -775,13 +775,13 @@ Closure
 
 A Fiber comes from:
 
-```phalcom
+```telos
 future.await
 ```
 
 A closure comes from:
 
-```phalcom
+```telos
 future.then(...)
 future.map(...)
 future.catch(...)
@@ -789,7 +789,7 @@ future.catch(...)
 
 When Future settles:
 
-```phalcom
+```telos
 drain() {
     _waiters.each |w| {
         const dead = w.isA(Fiber) and w.isDone
@@ -842,7 +842,7 @@ This is a real semantic rough edge.
 
 If Future has already settled, the current implementation can execute the continuation immediately:
 
-```phalcom
+```telos
 if (self.isReady) {
     if (_state == "fulfilled") {
         return Future.flatten(f.call(_value))
@@ -854,7 +854,7 @@ But if it is pending when `then` is registered, the continuation is put into `_w
 
 So:
 
-```phalcom
+```telos
 f.then(handler)
 ```
 
@@ -879,7 +879,7 @@ I would normalize this.
 Either:
 
 - continuations are always scheduled; or
-- Phalcom de-emphasizes Future combinators and uses direct Fiber waiting as the normal style.
+- Telos de-emphasizes Future combinators and uses direct Fiber waiting as the normal style.
 
 I prefer the latter plus **always-scheduled** continuation callbacks for consistency.
 
@@ -893,7 +893,7 @@ The nuanced answer is:
 
 A raw Fiber:
 
-```phalcom
+```telos
 const f = Fiber.new || { ... }
 f.call()
 ```
@@ -902,7 +902,7 @@ requires no scheduler at all.
 
 The scheduler is layered over Fibers using:
 
-```phalcom
+```telos
 System.schedule(...)
 System.nextScheduled
 System.runScheduled()
@@ -1011,7 +1011,7 @@ So `resumer` cannot simply be renamed `parent`.
 
 Consider:
 
-```phalcom
+```telos
 const a = Future.async || { operationA() }
 const b = Future.async || { operationB() }
 
@@ -1031,7 +1031,7 @@ Those are exactly the questions structured concurrency answers.
 
 The target should instead impose:
 
-```phalcom
+```telos
 Fiber.scoped |scope| {
     const a = scope.spawn || { operationA() }
     const b = scope.spawn || { operationB() }
@@ -1052,7 +1052,7 @@ That property does not exist today.
 
 This is one area where I would change relatively little.
 
-Phalcom has two failure channels:
+Telos has two failure channels:
 
 ```text
 exceptional failure → Error / throw
@@ -1067,7 +1067,7 @@ The spec explicitly says `ensure` participates in all unwind paths, including th
 
 Inside a Fiber:
 
-```phalcom
+```telos
 const f = Fiber.new || {
     try {
         risky()
@@ -1136,7 +1136,7 @@ This is an unusually nice low-level coroutine API.
 
 Conceptually:
 
-```phalcom
+```telos
 let child = Fiber.new || {
     throw Error.new("boom")
 }
@@ -1172,7 +1172,7 @@ That distinction matters.
 
 With:
 
-```phalcom
+```telos
 const child = Fiber.new || {
     throw Error.new("boom")
 }
@@ -1385,7 +1385,7 @@ That strongly supports the earlier recommendation:
 
 Current:
 
-```phalcom
+```telos
 Fiber.abort(value)
 ```
 
@@ -1393,7 +1393,7 @@ is implemented as a fiber-floor raise.
 
 The primitive itself accepts a generic `Value`, whereas normal `throw` is specified as only accepting `Error` subclasses.
 
-That gives Phalcom two subtly different failure surfaces:
+That gives Telos two subtly different failure surfaces:
 
 ```text
 throw Error
@@ -1425,7 +1425,7 @@ No concurrency subsystem should use `Fiber.abort` as cancellation.
 
 Current `Future.async` uses:
 
-```phalcom
+```telos
 const fib = Fiber.new(action)
 const res = fib.try()
 
@@ -1455,7 +1455,7 @@ Future = rejected(error)
 
 Then `Future.await` does:
 
-```phalcom
+```telos
 if (_state == "rejected") {
     return _value.raise()
 }
@@ -1504,7 +1504,7 @@ Outcome<T>
 
 Then:
 
-```phalcom
+```telos
 fiber.join
 ```
 
@@ -1516,7 +1516,7 @@ Outcome<T>
 
 whereas:
 
-```phalcom
+```telos
 fiber.value
 ```
 
@@ -1530,7 +1530,7 @@ Cancelled(r) → report target cancellation
 
 Similarly:
 
-```phalcom
+```telos
 future.wait
 future.value
 future.peek
@@ -1560,7 +1560,7 @@ A scheduler-managed Fiber normally should not be “resumed” by random applica
 
 This:
 
-```phalcom
+```telos
 fiber.call()
 ```
 
@@ -1605,7 +1605,7 @@ There is a cancellation design in the repository, but it is still **Proposed**.
 
 PDR-0017 proposes:
 
-```phalcom
+```telos
 Future#cancel
 Future#isCancelled
 ```
@@ -1650,7 +1650,7 @@ Both Alice and Bob possess `F`.
 
 If:
 
-```phalcom
+```telos
 F.cancel()
 ```
 
@@ -1836,10 +1836,10 @@ M Fibers
   ↓
 N worker OS threads
   ↓
-shared Phalcom object graph
+shared Telos object graph
 ```
 
-That does **not** fit current Phalcom.
+That does **not** fit current Telos.
 
 TDR-0056 explicitly says:
 
@@ -1851,7 +1851,7 @@ TDR-0056 explicitly says:
 - no `Mutex`;
 - no `Atomic`;
 - no shared-object `spawn`;
-- runtime worker threads may not touch Phalcom Values or objects;
+- runtime worker threads may not touch Telos Values or objects;
 - future CPU parallelism should use isolates.
 
 Changing that would require reworking:
@@ -1883,7 +1883,7 @@ I would not do it.
 
 # 38. Better target: M:N at the isolate level, not Fiber level
 
-Phalcom can still obtain multi-core parallelism later:
+Telos can still obtain multi-core parallelism later:
 
 ```text
                          Process
@@ -1915,7 +1915,7 @@ Between isolates:
 copy / transfer / serialization / immutable payload
 ```
 
-That has a lot of attractive properties for Phalcom.
+That has a lot of attractive properties for Telos.
 
 It preserves the simple object model while still allowing CPU parallelism.
 
@@ -1923,7 +1923,7 @@ It preserves the simple object model while still allowing CPU parallelism.
 
 # 39. Cooperative scheduling remains a separate question from parallelism
 
-Even on one OS thread, Phalcom could eventually add **preemptive Fiber time slicing**.
+Even on one OS thread, Telos could eventually add **preemptive Fiber time slicing**.
 
 Today:
 
@@ -1937,7 +1937,7 @@ Fiber runs until:
 
 A CPU loop:
 
-```phalcom
+```telos
 while (true) {
     crunch()
 }
@@ -1975,7 +1975,7 @@ I would defer it until there is evidence CPU starvation is a practical problem.
 
 # 40. Full comparison: current model vs proposed target
 
-| Area | Current Phalcom | Recommended mature model | Gap |
+| Area | Current Telos | Recommended mature model | Gap |
 |---|---|---|---|
 | Execution representation | Independent VM stacks | Same | Very small |
 | Native stack capture | No | Prefer no | None |
@@ -2050,7 +2050,7 @@ Correct.
 
 Also correct as a low-level mechanism.
 
-## Pure-Phalcom Future
+## Pure-Telos Future
 
 A good object-model choice.
 
@@ -2062,7 +2062,7 @@ Good architectural discipline.
 
 Strong future cancellation substrate.
 
-## Single-thread ownership of Phalcom heap
+## Single-thread ownership of Telos heap
 
 Given the existing runtime, this is a very rational choice.
 
@@ -2114,7 +2114,7 @@ The reactor document improves this considerably, but it is not yet the actual ge
 
 ---
 
-# 43. The architecture I would now recommend for Phalcom
+# 43. The architecture I would now recommend for Telos
 
 Taking the actual repository into account, I would revise the target to this:
 
@@ -2192,7 +2192,7 @@ ready_queue
 
 Then `Future.await` becomes conceptually:
 
-```phalcom
+```telos
 await {
     if (not self.isReady) {
         self.registerWaiter(Fiber.current)
@@ -2205,7 +2205,7 @@ await {
 
 No:
 
-```phalcom
+```telos
 Fiber.current.isRoot
 ```
 
@@ -2256,7 +2256,7 @@ This is the central semantic addition.
 
 Conceptually:
 
-```phalcom
+```telos
 Fiber.scoped |scope| {
     const user = scope.spawn || {
         users.find(id)
@@ -2384,7 +2384,7 @@ It remains useful.
 
 For a manual coroutine:
 
-```phalcom
+```telos
 fiber.try()
 ```
 
@@ -2394,7 +2394,7 @@ means:
 
 For structured concurrency:
 
-```phalcom
+```telos
 fiber.join
 ```
 
@@ -2421,7 +2421,7 @@ I would now make cancellation completely scope-oriented.
 
 Something like:
 
-```phalcom
+```telos
 Cancellation.withTimeout(2.seconds) || {
     Fiber.scoped |scope| {
         ...
@@ -2431,7 +2431,7 @@ Cancellation.withTimeout(2.seconds) || {
 
 or:
 
-```phalcom
+```telos
 scope.cancel()
 ```
 
@@ -2463,9 +2463,9 @@ The E002 history is a good reminder of why teardown cannot be hand-waved.
 
 # 51. Cancellation should not be `Error`
 
-Phalcom's normal handler:
+Telos's normal handler:
 
-```phalcom
+```telos
 catch e {
     ...
 }
@@ -2554,7 +2554,7 @@ I would simplify Future considerably.
 
 Today:
 
-```phalcom
+```telos
 Future.async || { ... }
 ```
 
@@ -2571,13 +2571,13 @@ Future should eventually become:
 
 Execution comes from:
 
-```phalcom
+```telos
 scope.spawn
 ```
 
 For example:
 
-```phalcom
+```telos
 const worker = scope.spawn || {
     compute()
 }
@@ -2606,9 +2606,9 @@ It does not need to be the central concurrency API.
 
 The previous architecture proposed `Promise<T>` as a low-level write capability.
 
-Looking at Phalcom's current design, I would now keep that decision open.
+Looking at Telos's current design, I would now keep that decision open.
 
-Because Future is deliberately pure `.ph`, reactor-native operations can receive the Future object and have VM-side completion machinery eventually invoke settlement on the VM thread.
+Because Future is deliberately pure `.telos`, reactor-native operations can receive the Future object and have VM-side completion machinery eventually invoke settlement on the VM thread.
 
 If the implementation can retain capability integrity without exposing public settlement methods, a public Promise may be unnecessary.
 
@@ -2619,7 +2619,7 @@ result observer
 producer completion authority
 ```
 
-but Phalcom need not expose both as general user types.
+but Telos need not expose both as general user types.
 
 ---
 
@@ -2685,11 +2685,11 @@ This is substantially more robust.
 
 # 57. Channels fit the current single-threaded architecture extremely well
 
-One correction from my previous model: because Phalcom does not have shared-memory parallel Fibers inside one VM, it does not need Mutexes/Atomics as normal concurrency primitives.
+One correction from my previous model: because Telos does not have shared-memory parallel Fibers inside one VM, it does not need Mutexes/Atomics as normal concurrency primitives.
 
 Channels, however, remain extremely valuable:
 
-```phalcom
+```telos
 const ch = Channel.new()
 
 Fiber.scoped |scope| {
@@ -2714,17 +2714,17 @@ A zero-capacity rendezvous channel is still a compelling default.
 
 ---
 
-# 58. Mutexes are probably unnecessary inside a Phalcom VM
+# 58. Mutexes are probably unnecessary inside a Telos VM
 
 This is an important change from my previous broad proposal.
 
-With exactly one Fiber executing Phalcom bytecode at a time, ordinary code between suspension points is not concurrently executed.
+With exactly one Fiber executing Telos bytecode at a time, ordinary code between suspension points is not concurrently executed.
 
 There are no parallel writers.
 
 So a traditional shared-memory mutex solves very little.
 
-What Phalcom may eventually need instead are semantic synchronization objects such as:
+What Telos may eventually need instead are semantic synchronization objects such as:
 
 ```text
 Semaphore
@@ -2742,11 +2742,11 @@ That is a substantial simplification.
 
 ---
 
-# 59. The current single-thread model gives Phalcom a very useful atomicity property
+# 59. The current single-thread model gives Telos a very useful atomicity property
 
 Today:
 
-```phalcom
+```telos
 balance = balance - amount
 ledger.add(entry)
 ```
@@ -2762,7 +2762,7 @@ this region cannot suspend
 ⇒ it is atomic with respect to other Fibers in this isolate
 ```
 
-That is a beautiful language-level consequence of Phalcom's chosen concurrency architecture.
+That is a beautiful language-level consequence of Telos's chosen concurrency architecture.
 
 It may be worth preserving rather than chasing shared-memory parallelism.
 
@@ -2770,7 +2770,7 @@ It may be worth preserving rather than chasing shared-memory parallelism.
 
 # 60. Suspension effects become even more valuable in this actual model
 
-Current Phalcom has an implicit semantic divide:
+Current Telos has an implicit semantic divide:
 
 ```text
 non-suspending method
@@ -2806,11 +2806,11 @@ I would still pursue ADR-0033's general direction.
 
 Not by adding native stacks.
 
-Instead, continue de-recursing native callbacks so Phalcom code is driven through VM frames rather than nested Rust `run_until` calls.
+Instead, continue de-recursing native callbacks so Telos code is driven through VM frames rather than nested Rust `run_until` calls.
 
 Eventually:
 
-```phalcom
+```telos
 list.each |x| {
     future.await
 }
@@ -2820,7 +2820,7 @@ should be legal.
 
 So should:
 
-```phalcom
+```telos
 try {
     future.await
 } ensure {
@@ -2882,7 +2882,7 @@ The root remains a Fiber, but the scheduler becomes its execution host.
 
 Then:
 
-```phalcom
+```telos
 future.await
 ```
 
@@ -2896,7 +2896,7 @@ Delete root-specific Future pumping.
 
 Add:
 
-```phalcom
+```telos
 Fiber.scoped
 scope.spawn
 ```
@@ -2936,7 +2936,7 @@ timeout
 shield
 ```
 
-or the Phalcom-equivalent names.
+or the Telos-equivalent names.
 
 Do not ratify `Future#cancel` as producer authority.
 
@@ -2980,13 +2980,13 @@ with atomic cancellation/commit semantics.
 
 Move execution creation toward:
 
-```phalcom
+```telos
 scope.spawn
 ```
 
 rather than:
 
-```phalcom
+```telos
 Future.async
 ```
 
@@ -2998,7 +2998,7 @@ Make continuation timing consistent.
 
 ## Phase 10 — Testing and observability
 
-Phalcom already records useful Fiber sequence IDs and spawn locations.
+Telos already records useful Fiber sequence IDs and spawn locations.
 
 Extend this into:
 
@@ -3045,7 +3045,7 @@ This preserves all the accepted heap/GC assumptions.
 
 # 63. Proposed final conceptual architecture
 
-I would now formulate Phalcom concurrency as five layers.
+I would now formulate Telos concurrency as five layers.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
@@ -3125,7 +3125,7 @@ That is very good news for the future design.
 
 If I had to summarize the repository in one sentence, it would be:
 
-> **Phalcom has already implemented a Lua-style VM coroutine and then built a small Future scheduler over it; the next architectural step is to turn that substrate into scheduler-owned structured Fibers rather than extending the coroutine protocol itself into a concurrency framework.**
+> **Telos has already implemented a Lua-style VM coroutine and then built a small Future scheduler over it; the next architectural step is to turn that substrate into scheduler-owned structured Fibers rather than extending the coroutine protocol itself into a concurrency framework.**
 
 That means I would resist adding things like:
 
@@ -3156,7 +3156,7 @@ Supervisor
 
 # 66. One repository hygiene issue
 
-`docs/guide/concurrency.md` is stale: it still says that Fiber and Future do not run yet, whereas the current spec and actual `heap/fiber.rs`, `primitive/fiber.rs`, `core.ph`, and scheduler primitives clearly show that both Fiber and Future slices have landed.
+`docs/guide/concurrency.md` is stale: it still says that Fiber and Future do not run yet, whereas the current spec and actual `heap/fiber.rs`, `primitive/fiber.rs`, `core.telos`, and scheduler primitives clearly show that both Fiber and Future slices have landed.
 
 That should be corrected because concurrency semantics are now substantial enough that an outdated guide will actively mislead contributors.
 
@@ -3166,9 +3166,9 @@ That should be corrected because concurrency semantics are now substantial enoug
 
 The answer to your original questions is therefore:
 
-**Is current Phalcom Fiber stackful?**
+**Is current Telos Fiber stackful?**
 
-Yes in the important language sense: it owns and preserves an arbitrary Phalcom VM call stack. No in the native-stack-switching sense: it cannot preserve arbitrary Rust frames. The repository deliberately chose this restricted Lua-like architecture.
+Yes in the important language sense: it owns and preserves an arbitrary Telos VM call stack. No in the native-stack-switching sense: it cannot preserve arbitrary Rust frames. The repository deliberately chose this restricted Lua-like architecture.
 
 **Is it coroutine-like?**
 
@@ -3192,7 +3192,7 @@ No. There is no scope ownership, child tree, structured cancellation, scope join
 
 **How do errors work today?**
 
-Within a Fiber, ordinary Phalcom terminating error semantics apply, including `catch`/`on` and `ensure`. If the error reaches the Fiber floor, the Fiber becomes `Failed` and captures the error. A `call`-resumed failure propagates along the resumer chain; a `try`-resumed failure becomes a value. Future drivers translate Fiber failure into Future rejection; `await` re-raises that rejection in the waiting Fiber. Root uncaught failure exits the execution because root has no resumer.
+Within a Fiber, ordinary Telos terminating error semantics apply, including `catch`/`on` and `ensure`. If the error reaches the Fiber floor, the Fiber becomes `Failed` and captures the error. A `call`-resumed failure propagates along the resumer chain; a `try`-resumed failure becomes a value. Future drivers translate Fiber failure into Future rejection; `await` re-raises that rejection in the waiting Fiber. Root uncaught failure exits the execution because root has no resumer.
 
 **How should errors work eventually?**
 
@@ -3204,6 +3204,6 @@ No. It is a useful result abstraction and the implementation is nicely lightweig
 
 **Should we pursue the M:N shared-memory scheduler I previously proposed?**
 
-Not under the current Phalcom architecture. The accepted single-owner heap design makes that a VM rewrite rather than a scheduler upgrade. Structured single-threaded Fibers plus parallel isolates is the more coherent path.
+Not under the current Telos architecture. The accepted single-owner heap design makes that a VM rewrite rather than a scheduler upgrade. Structured single-threaded Fibers plus parallel isolates is the more coherent path.
 
 The most consequential next design exercise is therefore not “design more Fiber methods.” It is to define the exact boundary between **Coroutine and concurrent Fiber**, and then specify **`FiberScope`, scheduler `park/wake`, `Outcome`, cancellation unwinding, and scope failure algebra** together. Those five decisions determine almost everything else—and the existing VM is already surprisingly well-positioned to support them.

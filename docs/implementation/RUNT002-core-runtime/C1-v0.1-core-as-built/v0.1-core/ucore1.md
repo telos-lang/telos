@@ -8,7 +8,7 @@
 >
 > **Baseline:** current HEAD `de03f26`; the `docs/spec/core` census/catalog are
 > re-baselined at `0f84232` (last code-affecting commit `0da64d6`; folds
-> U8/U9/U-LEX/U-STD/U11 — all docs/`.ph`/compiler-only, **no new floor
+> U8/U9/U-LEX/U-STD/U11 — all docs/`.telos`/compiler-only, **no new floor
 > bindings**). **Pre-unit floor: 73 bindings.** **Floor delta: +7** → **80**
 > (see §2.2; authorized by the now-Accepted **ADR-0023**).
 >
@@ -40,10 +40,10 @@
 - **U8 reflective surface**: `perform`/`respondsTo`/`doesNotUnderstand` + the
   `Message` class (floor-census §2.1/§2.14). U-CORE-1 does **not** touch these.
 - **U4/U10 blocks + non-local `return`** (`Bytecode::ReturnNonLocal`): needed for
-  the `.ph` `isA(_)` body (§3.3).
+  the `.telos` `isA(_)` body (§3.3).
 - **`List` floor** (ADR-0020): `Behavior#methods` returns a `List` (§3.2).
 - **U-CORE-2 landed** (`0da64d6`): `Bool#ifTrue`/`ifFalse` return a well-formed
-  `Option`; the sacred inliner `Some`-lifts via `WrapSome`. The `.ph` `isA(_)`
+  `Option`; the sacred inliner `Some`-lifts via `WrapSome`. The `.telos` `isA(_)`
   body uses `ifTrue` in **statement (pop) position**, so its `Some`-lift is
   elided — but the body must not assume `ifTrue` returns a raw value (§3.3 note).
 
@@ -52,7 +52,7 @@
 1. **`Object#hash`** (identity) + value-based `hash` overrides on the immediates
    `Number` / `String` / `Symbol` / `Bool` — **native** (decisions.md Q1). Adds an
    **ADR-0019 amendment** (§2.2).
-2. **`Object#isA(_)`** — **`.ph`, derived over the existing floor** (`class`,
+2. **`Object#isA(_)`** — **`.telos`, derived over the existing floor** (`class`,
    `superclass`, `==`); **no** floor addition, **no** ADR (§2.1, §3.3).
 3. **`Behavior#name` + `Behavior#methods`** (own method-dictionary enumeration) —
    **native** (underivable); folded into the same ADR-0019 amendment (§2.2, §3.2).
@@ -90,7 +90,7 @@ singletons (the old U11) remain a **separate** later unit and are untouched here
 | `Number`/`String`/`Symbol`/`Bool` `hash` | ❌ **absent** | — |
 | `Object#isA(_)` | ❌ **absent** | `metaclass/pending/metaclass_is_a` fails: `3.is(Number)` → dNU `isA(_:)` |
 | `Behavior#name` (class's **own** name) | ❌ **wrong today** | `Object#name` (`object_name`, `object.rs` L23) returns `receiver.class(vm).name` → for a class receiver `C` this is the **metaclass** name `"C class"`, not `"C"` |
-| `Behavior#methods` (method-dict enum) | ❌ **absent** | no accessor to `ClassObject.methods` (`class.rs` L34) from `.ph` |
+| `Behavior#methods` (method-dict enum) | ❌ **absent** | no accessor to `ClassObject.methods` (`class.rs` L34) from `.telos` |
 | `Method` superclass | ⚠️ **wrong** | `make_core_class(heap, "Method", object_class, …)` → `Method < Object` (`universe.rs` L147); ADR-0006 requires `Method < Function` |
 | Immediate-hash substrate | ✅ reusable | `StringObject::calculate_hash`/cached `hash()` (`string.rs` L35/L54); `Symbol.0` (`interner.rs` L10); `ObjRef` is a `slotmap` key → `.data().as_ffi()` |
 | Census audit (73 bindings) | ❌ **absent** | floor-census §7: "until it exists, counts are a manual checksum" |
@@ -98,20 +98,20 @@ singletons (the old U11) remain a **separate** later unit and are untouched here
 | Absence / fixed-slot at boot | ❌ **corpus only** | not in `verify_invariants` |
 
 **Reading.** Everything `isA(_)` needs is already floor; everything `hash`/`name`/
-`methods` needs sits **below** the `.ph` boundary (handle bits, `f64` value,
+`methods` needs sits **below** the `.telos` boundary (handle bits, `f64` value,
 string bytes, interned id, the `methods` map, a class's own name). That split is
 the spine of §2.
 
 ---
 
-## §2. The native-vs-`.ph` split
+## §2. The native-vs-`.telos` split
 
 > **ADR-0019 rule (non-negotiable):** the floor is frozen; the default answer to
 > "add a primitive" is **no**. A capability goes native **only** if it fails the
-> §1 derivability test (touches representation/identity below `.ph`). Every native
-> addition below is justified against that test; every derivable one is `.ph`.
+> §1 derivability test (touches representation/identity below `.telos`). Every native
+> addition below is justified against that test; every derivable one is `.telos`.
 
-### 2.1 `isA(_)` → `.ph` (NO floor addition, NO ADR)
+### 2.1 `isA(_)` → `.telos` (NO floor addition, NO ADR)
 
 `isA(cls)` walks the receiver's class/superclass chain testing class identity.
 Its three ingredients are **all already floor**:
@@ -123,26 +123,26 @@ Its three ingredients are **all already floor**:
 | `c.superclass` (class → super or `None`) | `class_superclass` on `Behavior` | §2.2 |
 | loop / conditional | sacred `Block#whileTrue`, `Bool#ifTrue`; U10 non-local `return` | §2.6/§2.10 |
 
-**Ruling — `isA(_)` is derivable and lives in `core.ph`.** It passes ADR-0019 §1
-(no representation access below `.ph`) and the R-BOOT-2 self-hosting layering rule
+**Ruling — `isA(_)` is derivable and lives in `core.telos`.** It passes ADR-0019 §1
+(no representation access below `.telos`) and the R-BOOT-2 self-hosting layering rule
 (bootstrap-phases §5): its body sends only category-(a) native floor selectors, so
-it resolves wherever it sits in `core.ph`. This is the **clean win** the brief
+it resolves wherever it sits in `core.telos`. This is the **clean win** the brief
 calls out: the reflection primitive the roadmap most expects to be native is, in
-Phalcom, ordinary `.ph`. Body in §3.3.
+Telos, ordinary `.telos`. Body in §3.3.
 
 ### 2.2 `hash` + `Behavior` reflection → native (ADR-0019 AMENDMENT)
 
-Each fails the derivability test — it reads data `.ph` cannot reach:
+Each fails the derivability test — it reads data `.telos` cannot reach:
 
-| New primitive | Side | Class | Native fn | Reads (below `.ph`) | Why underivable |
+| New primitive | Side | Class | Native fn | Reads (below `.telos`) | Why underivable |
 |---|---|---|---|---|---|
 | `hash` | inst | `Object` | `object_hash` | the `ObjRef` handle | no floor primitive exposes the handle |
-| `hash` | inst | `Number` | `number_hash` | the `f64` **value** | no int type / bit access in `.ph` |
+| `hash` | inst | `Number` | `number_hash` | the `f64` **value** | no int type / bit access in `.telos` |
 | `hash` | inst | `String` | `string_hash` | the cached content hash / bytes | `String` floor is `+`/`new` only |
-| `hash` | inst | `Symbol` | `symbol_hash` | the interned id `Symbol.0` | only `toString`/`new` in `.ph` |
-| `hash` | inst | `Bool` | `bool_hash` | the boolean value | no `.ph` bool→number without `hash` |
-| `name` | inst | `Behavior` | `behavior_name` | the class's **own** `ClassObject.name` | `Object#name` gives the *metaclass* name; no `.ph` string slicing to recover `"C"` from `"C class"` |
-| `methods` | inst | `Behavior` | `behavior_methods` | the `ClassObject.methods` map | no `.ph` accessor to the method dictionary |
+| `hash` | inst | `Symbol` | `symbol_hash` | the interned id `Symbol.0` | only `toString`/`new` in `.telos` |
+| `hash` | inst | `Bool` | `bool_hash` | the boolean value | no `.telos` bool→number without `hash` |
+| `name` | inst | `Behavior` | `behavior_name` | the class's **own** `ClassObject.name` | `Object#name` gives the *metaclass* name; no `.telos` string slicing to recover `"C"` from `"C class"` |
+| `methods` | inst | `Behavior` | `behavior_methods` | the `ClassObject.methods` map | no `.telos` accessor to the method dictionary |
 
 **7 new `(class, selector)` bindings, 7 new distinct native fns.** Floor:
 **73 → 80**; distinct fns 57 → 64; floor-carrying classes unchanged at **16**
@@ -180,11 +180,11 @@ floor amendment). Its draft text is preserved in §2.3. `floor-census.md` §1.1/
 > method-dictionary selectors).
 >
 > **Justification (ADR-0019 §1 derivability test).** Each reads representation or
-> identity below the `.ph` boundary — the `ObjRef` handle, an `f64` value's
+> identity below the `.telos` boundary — the `ObjRef` handle, an `f64` value's
 > digest, a `String`'s bytes, a `Symbol`'s interned id, a class's stored name, and
 > the method-dictionary map — none of which any existing floor primitive exposes
-> to Phalcom. `isA(_)`, by contrast, is derivable over `class`/`superclass`/`==`
-> and stays in `core.ph`.
+> to Telos. `isA(_)`, by contrast, is derivable over `class`/`superclass`/`==`
+> and stays in `core.telos`.
 >
 > **Constraints.** (a) `a == b ⇒ a.hash == b.hash` (R-INV-1.3): `String#hash`
 > therefore digests **content**, not the handle; identity classes hash by handle.
@@ -198,7 +198,7 @@ floor amendment). Its draft text is preserved in §2.3. `floor-census.md` §1.1/
 
 ---
 
-## §3. Concrete Rust primitives and `.ph` bodies
+## §3. Concrete Rust primitives and `.telos` bodies
 
 All native fns follow the existing signature `fn(&mut VM, &Value, &[Value]) ->
 PhResult<Value>` and are installed via `primitive!` / `primitive_static!`
@@ -329,11 +329,11 @@ census §2.14) is likewise unaffected. **`methods` returns the interned selector
 symbols** (the `_:`-encoded form, floor-census §1.2); a prettier surface and
 inherited/`allMethods` walking are U-STD (§0.3).
 
-### 3.3 `isA(_)` in `core.ph`
+### 3.3 `isA(_)` in `core.telos`
 
-Add to the `Object` reopen (`core.ph` L1, currently `class Object {}`):
+Add to the `Object` reopen (`core.telos` L1, currently `class Object {}`):
 
-```phalcom
+```telos
 class Object {
   // Is-kind-of test: true iff `cls` is the receiver's class or an ancestor of
   // it (object-model.md §8). Derived purely over the floor — class/==/superclass
@@ -354,7 +354,7 @@ class Object {
 **Layering (R-BOOT-2, bootstrap-phases §5).** Body sends `class`, `==`/`!=`,
 `superclass`, `while`, `ifTrue`, `return` — all category-(a) native floor (Phase
 F), plus the `None` **global** (bound Phase D, `install_core`). It depends on no
-later-defined `core.ph` class, so it is acyclic at any position; place it first
+later-defined `core.telos` class, so it is acyclic at any position; place it first
 (the `Object` reopen already leads the file).
 
 **Design notes.**
@@ -367,7 +367,7 @@ later-defined `core.ph` class, so it is acyclic at any position; place it first
   through-sacred-inliner interaction surfaces — the acceptance fixture §6.1 pins
   the behavior either way): accumulate into a local instead of early-returning —
   `var r = false; while (c != None) { (c == cls).ifTrue { r = true }; c = c.superclass }; return r`.
-  This mirrors the proven mutate-a-loop-local pattern in `List#each` (`core.ph`
+  This mirrors the proven mutate-a-loop-local pattern in `List#each` (`core.telos`
   L138).
 - **Immediate receivers work**: `3.class` = `Number` via `object_class`
   (`value.rs::class` handles immediates), then the walk `Number → Object → None`.
@@ -482,17 +482,17 @@ bump to 80 in lockstep with the primitive installs so the bump is deliberate.
 
 - **Direct flip (retire):** `git mv metaclass/pending/metaclass_is_a.* metaclass/`
   — `3.is(Number)`/`3.is(String)` (already-`.expected`ed `true`/`false`) goes
-  green on `.ph` `isA(_)` in **plain syntax**. This is the clean acceptance
+  green on `.telos` `isA(_)` in **plain syntax**. This is the clean acceptance
   fixture (pending-retirement §4).
 - **New unit-local fixtures** (already-supported syntax; the real acceptance bar,
   per pending-retirement §4's "set your own bar, not a lexer-gated one"):
-  - `metaclass/metaclass_is_a_object_root.ph` → `System.print(3.is(Object))` ⇒
+  - `metaclass/metaclass_is_a_object_root.telos` → `System.print(3.is(Object))` ⇒
     `true`.
-  - `reflection/hash_stable.ph` → `System.print(3.hash == 3.hash)` ⇒ `true`.
-  - `reflection/hash_distinct.ph` → `System.print(3.hash == 4.hash)` ⇒ `false`.
-  - `reflection/hash_string_content.ph` → `System.print("ab".hash == "ab".hash)`
+  - `reflection/hash_stable.telos` → `System.print(3.hash == 3.hash)` ⇒ `true`.
+  - `reflection/hash_distinct.telos` → `System.print(3.hash == 4.hash)` ⇒ `false`.
+  - `reflection/hash_string_content.telos` → `System.print("ab".hash == "ab".hash)`
     ⇒ `true`.
-  - `reflection/behavior_name.ph` → `System.print(Number.name)` ⇒ `Number`.
+  - `reflection/behavior_name.telos` → `System.print(Number.name)` ⇒ `Number`.
 
 ### 6.2 Pending flips (quote pending-retirement §4)
 
@@ -507,7 +507,7 @@ U-CORE-3, not on this unit (pending-retirement §3).
 
 ### 6.3 Golden / corpus / snapshot
 
-- **Golden corpus** (`tests/lang/`): the §6.1 fixtures, each `.ph` + `.expected`.
+- **Golden corpus** (`tests/lang/`): the §6.1 fixtures, each `.telos` + `.expected`.
 - **Invariant corpus** (`tests/invariants.rs`): R-INV-0.1 (census set/count),
   1.2–1.6 as above. Model the audit's class enumeration on the existing
   `core_classes_have_correct_metaclass_and_superclass` sweep (`invariants.rs`
@@ -522,7 +522,7 @@ U-CORE-3, not on this unit (pending-retirement §3).
 
 ### 6.4 Regression watch (run the full corpus)
 
-- No existing `.ph` corpus/example fixture sends `.name` to a **class** receiver
+- No existing `.telos` corpus/example fixture sends `.name` to a **class** receiver
   (`.name` is only ever sent to user instances / `Message`), so `Behavior#name`
   is purely additive — but the implementer must run the full corpus to confirm.
 - `Behavior#name` fixes `.name` on classes **only**; `C.toString` still yields
@@ -534,8 +534,8 @@ U-CORE-3, not on this unit (pending-retirement §3).
 
 | §4 Int/Float split | **Cleared.** `Number#hash` digests the **mathematical value** (integral values → their integer), so a future `Integer 2` and `Float 2.0` hash equal (open-Q2). `isA(_)` walks the class chain, so `2.is(Number)` stays `true` when `Number` becomes an abstract root over `Integer`/`Float` (they slot under it). `Object#hash` (identity) is value-representation-agnostic. |
 |---|---|
-| **§1 Value openness / concurrency** | **Cleared.** `isA(_)` is `.ph` (no closed `Value` match). `object_hash` routes non-`Obj` receivers through a `Value`-level helper with a catch-all, so adding a `Value::Fiber` arm needs no edit to `object_hash`; a `Fiber` class would inherit `Object#hash` and respond to `isA(_)` with no primitive change. `behavior_*` read the tower, not a global stack. |
-| **§3 Modules / imports** | **Cleared.** New names land on the **core module**: `isA(_)` via `core.ph` (a core-module reopen); `hash`/`name`/`methods` as primitives on tower classes reached through method lookup — **not** an ad-hoc flat global-by-raw-string table. A future `import` (open-Q8) can re-scope them without a breaking change. |
+| **§1 Value openness / concurrency** | **Cleared.** `isA(_)` is `.telos` (no closed `Value` match). `object_hash` routes non-`Obj` receivers through a `Value`-level helper with a catch-all, so adding a `Value::Fiber` arm needs no edit to `object_hash`; a `Fiber` class would inherit `Object#hash` and respond to `isA(_)` with no primitive change. `behavior_*` read the tower, not a global stack. |
+| **§3 Modules / imports** | **Cleared.** New names land on the **core module**: `isA(_)` via `core.telos` (a core-module reopen); `hash`/`name`/`methods` as primitives on tower classes reached through method lookup — **not** an ad-hoc flat global-by-raw-string table. A future `import` (open-Q8) can re-scope them without a breaking change. |
 
 No item in the plan trips a hazard in forward-compat §1/§3/§4.
 
@@ -554,12 +554,12 @@ No item in the plan trips a hazard in forward-compat §1/§3/§4.
 
 ### 8.2 Write-set (files this unit may modify)
 
-`phalcom-core/src/universe.rs` (7 `primitive!` installs + Method re-parent/load
+`telos-core/src/universe.rs` (7 `primitive!` installs + Method re-parent/load
 order + `verify_invariants` extension — **shared with U-CORE-3; sequence, do not
-parallelize**) · `phalcom-core/src/primitive/{object,class,number,string,symbol,
-boolean}.rs` (the native fns) · `phalcom-core/src/primitive/mod.rs` (`hash_code`)
-· `phalcom-core/core/core.ph` (`Object#isA`) · `phalcom-core/src/vm.rs` (SD-1 boot
-check only) · `phalcom-core/tests/invariants.rs` + `phalcom-core/tests/lang/**`
+parallelize**) · `telos-core/src/primitive/{object,class,number,string,symbol,
+boolean}.rs` (the native fns) · `telos-core/src/primitive/mod.rs` (`hash_code`)
+· `telos-core/core/core.telos` (`Object#isA`) · `telos-core/src/vm.rs` (SD-1 boot
+check only) · `telos-core/tests/invariants.rs` + `telos-core/tests/lang/**`
 (new/retired fixtures) · **docs applied in lockstep by the implementer**: the census
 delta in `../../../../__unstructured__/spec/current/core/floor-census.md` (73 → 80) — [TDR-0021](../../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md) is already Accepted, so there is no ADR to draft.
 

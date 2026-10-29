@@ -39,12 +39,12 @@ All three checkpoint plans are fully completed:
 Future plans and checkpoints must reuse the following established C1 substrate:
 
 1. **Domain System:** `TypePack`, `LabeledTypePack`, and `RecordRow` are distinct domains. `TypePack` and `LabeledTypePack` are kinded terms stored in `TypeStore` via `TypeData::TypePack` and `TypeData::LabeledTypePack`.
-2. **Type-Member Registry:** `TypeMemberSignature`, `TypeMemberSelector`, and `lookup_intrinsic_type_operation` in `phalcom-semantic/src/types/type_member.rs`.
+2. **Type-Member Registry:** `TypeMemberSignature`, `TypeMemberSelector`, and `lookup_intrinsic_type_operation` in `telos-semantic/src/types/type_member.rs`.
 3. **Subscript Alias Convergence:** `T[I]` and `T::At<I>` parse/lower to `TypeMemberSelector::Subscript` and normalize to `TupleAt`.
 4. **Symbolic Projections:** `TypeLevelProjection` in `TypeData::TypeMemberProjection` preserves unreduced abstract operations.
 5. **Structural Operations:** `Positionals`, `Labeled`, integer `At` (including negative indexing), and `Map<F>` over `Tuple`, `Record`, `TypePack`, `LabeledTypePack`, and `RecordRow` (with open-row mapped tails).
 6. **Zero-Product Law:** `Tuple([], []) ≡ Unit`; `Record({})` is a distinct static Record type.
-7. **Metadata Persistence:** `KindNode::TypePack`, `KindNode::LabeledTypePack`, `TypeNode::TypePack`, `TypeNode::LabeledTypePack`, `TypeNode::TypeMemberProjection` in `phalcom-type-meta`.
+7. **Metadata Persistence:** `KindNode::TypePack`, `KindNode::LabeledTypePack`, `TypeNode::TypePack`, `TypeNode::LabeledTypePack`, `TypeNode::TypeMemberProjection` in `telos-type-meta`.
 8. **Inference / Solver Separation:** Ephemeral solver variables (`InferVarId`, `RecordRowVarId`) never enter canonical type store, metadata, or snapshots.
 9. **Zero-VM Runtime Contract:** Type members normalize strictly at compile time. No type-member VM bytecodes, no runtime projection solver, and no runtime pack/row objects exist.
 
@@ -69,7 +69,7 @@ Both are pre-existing trait dependency baselines outside LANG007.
 
 ```sh
 git status --short
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::type_member_closure
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::type_member_closure
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental::type_members
 ```

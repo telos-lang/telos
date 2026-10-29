@@ -1,6 +1,6 @@
 # Baseline digests (slice 0, VER-R1)
 
-Recorded 2026-10-23 at anchor `62ddc6acd` by `cargo run -p phalcom-core --example artifact_baseline_digests` (debug build).
+Recorded 2026-10-23 at anchor `62ddc6acd` by `cargo run -p telos-core --example artifact_baseline_digests` (debug build).
 
 **VER-R1 is defined per section, not per whole artifact**: the METADATA section is not deterministic across processes (see `incident-metadata-nondeterminism.md`). Module world, semantic world and query image are, and these digests must not change when the Universe builder is touched.
 

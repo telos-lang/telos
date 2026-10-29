@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C4.P4 (adjacent stdlib-math corrective work)
 - Plan: `stdlib-math-luna-patch-grade-implementation-plan.md`
 - Task/Gate: T9.5 — negative numeric type cases
-- Repository: aureat/phalcom-lang
+- Repository: aureat/telos-lang
 - Branch: `stdlib-random-math`
 - Starting revision: `9742d085580a98fee8822e1c66026d179ddd772e`
 - Current revision at incident closure: `06e37110` plus the current T9 member-body continuation changes
@@ -49,7 +49,7 @@ compiles `math.sqrt(4)`.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   universe_math_exports_exact_families_and_rejects_non_matching_numeric_arguments \
   -- --nocapture
 ```
@@ -60,7 +60,7 @@ The test fails at the first negative source case because compilation returns a
 ## 7. Relevant code path
 
 ```text
-universe.math/package.ph::sqrt
+universe.math/.telos::sqrt
   -> &FloatMathKernel.sqrt(_)
   -> semantic callable/call checking
   -> ProgramCompiler::compile_entry_selection
@@ -79,9 +79,9 @@ tests and math corpus pass.
 
 ## 9. Evidence
 
-- `RUSTFLAGS='' cargo check -p phalcom-core`: PASS.
+- `RUSTFLAGS='' cargo check -p telos-core`: PASS.
 - Focused exported-constant getter, re-export/GC, and hidden-child tests: PASS.
-- `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus math -- --nocapture`: PASS (1 selected).
+- `RUSTFLAGS='' cargo test -p telos-core --test language-corpus math -- --nocapture`: PASS (1 selected).
 - The T9 test observes `sqrt`, `atan2`, `log`, and `gcd` as exact
   `Family` values with selectors `sqrt(_)`, `atan2(_,_)`,
   `log(_,base)`, and `gcd(_,_)`.

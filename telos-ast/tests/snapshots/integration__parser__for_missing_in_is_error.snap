@@ -1,0 +1,5 @@
+---
+source: telos-ast/tests/parser.rs
+expression: "parse(\"for x xs { }\")"
+---
+Err: SyntaxError { kind: UnrecognizedToken { token: "xs", expected: ["\"in\""] }, range: 6..8 }

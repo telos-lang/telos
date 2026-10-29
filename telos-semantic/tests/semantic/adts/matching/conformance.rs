@@ -1,0 +1,180 @@
+use std::sync::Arc;
+
+use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
+use telos_semantic::analyze_single_module;
+
+fn test_module() -> ModuleId {
+    ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root())
+}
+
+#[test]
+fn match_matrix_simple_and_generic_enums() {
+    let source = r#"
+data Status {
+    Active -> Status
+    Inactive -> Status
+    Pending -> Status
+}
+
+data Result<T, E> {
+    Ok(_ value: T) -> Result<T, E>
+    Err(_ error: E) -> Result<T, E>
+}
+
+class Test {
+    statusWeight(_ s: Status) {
+        match s {
+            Status::Active => 1
+            Status::Inactive => 2
+            Status::Pending => 3
+        }
+    }
+
+    unwrapOr(_ res: Result<Int, String>, _ defaultVal: Int) {
+        match res {
+            Result::Ok(val) => val
+            Result::Err(err) => defaultVal
+        }
+    }
+}
+"#;
+    let module = test_module();
+    let parsed = telos_ast::parse_source(source, 0).expect("should parse cleanly");
+    let analysis = analyze_single_module(module, Arc::from(source), Arc::new(parsed)).expect("semantic test analysis should succeed");
+
+    assert!(
+        analysis.snapshot.diagnostics.values().all(|d| d.is_empty()),
+        "matrix simple and generic enums pass without diagnostics"
+    );
+}
+
+#[test]
+fn match_matrix_multi_type_parameter_gadts() {
+    let source = r#"
+data Equal<A, B> {
+    Refl -> Equal<A, A>
+}
+
+data Expr<T> {
+    LitInt(_ v: Int) -> Expr<Int>
+    LitBool(_ b: Bool) -> Expr<Bool>
+    Add(_ left: Expr<Int>, right: Expr<Int>) -> Expr<Int>
+}
+
+class Test {
+    evalInt(_ e: Expr<Int>) {
+        match e {
+            Expr::LitInt(v) => v
+            Expr::Add(left, right: r) => 42
+        }
+    }
+}
+"#;
+    let module = test_module();
+    let parsed = telos_ast::parse_source(source, 0).expect("should parse cleanly");
+    let analysis = analyze_single_module(module, Arc::from(source), Arc::new(parsed)).expect("semantic test analysis should succeed");
+
+    assert!(
+        analysis.snapshot.diagnostics.values().all(|d| d.is_empty()),
+        "multi-parameter GADTs omit refuted cases correctly"
+    );
+}
+
+#[test]
+fn match_matrix_tuples_nested_or_and_wildcard_catch_alls() {
+    let source = r#"
+data Color {
+    Red -> Color
+    Green -> Color
+    Blue -> Color
+}
+
+class Test {
+    blend(_ pair: (Color, Color)) {
+        match pair {
+            (Color::Red, Color::Red) => 1
+            (Color::Green | Color::Blue, Color::Red) => 2
+            (Color::Red, Color::Green | Color::Blue) => 3
+            _ => 4
+        }
+    }
+}
+"#;
+    let module = test_module();
+    let parsed = telos_ast::parse_source(source, 0).expect("should parse cleanly");
+    let analysis = analyze_single_module(module, Arc::from(source), Arc::new(parsed)).expect("semantic test analysis should succeed");
+
+    assert!(
+        analysis.snapshot.diagnostics.values().all(|d| d.is_empty()),
+        "tuples, nested or-patterns, and wildcards pass cleanly"
+    );
+}
+
+#[test]
+fn match_matrix_selector_patterns_with_gaps_and_labels() {
+    let source = r#"
+data Command {
+    Move(_ x: Int, y: Int, speed: Int) -> Command
+    Stop -> Command
+}
+
+class Test {
+    inspect(_ cmd: Command) {
+        match cmd {
+            Command::Stop => 0
+            Command::Move(x, ..., speed: s) => x
+        }
+    }
+}
+"#;
+    let module = test_module();
+    let parsed = telos_ast::parse_source(source, 0).expect("should parse cleanly");
+    let analysis = analyze_single_module(module, Arc::from(source), Arc::new(parsed)).expect("semantic test analysis should succeed");
+
+    assert!(
+        analysis.snapshot.diagnostics.values().all(|d| d.is_empty()),
+        "selector patterns with gaps and labels pass cleanly"
+    );
+}
+
+#[test]
+fn review_x_01_malformed_pattern_cannot_prove_false_exhaustiveness() {
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::Missing => 1 } } }\n");
+    assert!(
+        !case
+            .only_match()
+            .resolution()
+            .exhaustiveness
+            .eq(&telos_semantic::match_semantics::ExhaustivenessResult::Proven)
+    );
+}
+
+#[test]
+fn review_x_02_invalid_semantic_match_never_reaches_lowering() {
+    let case = super::super::support::analyze_adt("data Choice { A }\nclass Test { run(_ value: Choice) { match value { Choice::Missing => 1 } } }\n");
+    assert!(
+        case.diagnostics()
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved)
+    );
+}
+
+#[test]
+fn review_x_03_gadt_theorem_remains_present_in_semantic_match_product() {
+    let case = super::super::support::analyze_adt(
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run<T>(_ value: Expr<T>) -> T { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
+    );
+    let handle = case.only_match();
+    assert!(handle.resolution().arms.iter().all(|arm| !arm.proof.is_empty()));
+}
+
+#[test]
+fn review_x_04_witness_structure_is_separate_from_presentation() {
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n");
+    let diagnostic = case.diagnostic(telos_semantic::diagnostic::DiagnosticCode::MatchNonExhaustive);
+    assert!(matches!(
+        case.only_match().resolution().exhaustiveness,
+        telos_semantic::match_semantics::ExhaustivenessResult::Missing(_)
+    ));
+    let presented = telos_semantic::DiagnosticPresenter::new(&case.analysis.snapshot).present(diagnostic, telos_semantic::DiagnosticDetail::Compact);
+    assert_eq!(presented.code, telos_semantic::diagnostic::DiagnosticCode::MatchNonExhaustive);
+}

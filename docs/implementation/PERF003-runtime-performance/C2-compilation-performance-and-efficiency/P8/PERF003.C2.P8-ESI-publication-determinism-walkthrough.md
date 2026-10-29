@@ -51,9 +51,9 @@ approved semantic-order/publication split.
 
 ## Evidence
 
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`: PASS.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test executable_image_codec_test`: PASS, 9 tests.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib artifact::semantic:: -- --nocapture`: PASS, 4 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`: PASS.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test executable_image_codec_test`: PASS, 9 tests.
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib artifact::semantic:: -- --nocapture`: PASS, 4 tests.
 - The focused canonical capture integration test passed in two independent
   processes. Both emitted 4,999,601 bytes with digest
   `c2af943406376eae636979f1223ea58895db3265a2d43dcf48c5da759267efea`; each

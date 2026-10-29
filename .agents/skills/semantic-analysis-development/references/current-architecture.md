@@ -4,9 +4,9 @@ This is a repository-orientation map, not a frozen API or a language specificati
 
 ## Architectural invariant
 
-`phalcom-semantic` is the only implementation of Phalcom static semantics.
+`telos-semantic` is the only implementation of Telos static semantics.
 
-`phalcom-lsp` is a protocol, source-buffer, scheduling, workspace-discovery, and presentation adapter. It must not own an alternative semantic database, scope graph, module graph, dispatch engine, type/value inference engine, or import resolver.
+`telos-lsp` is a protocol, source-buffer, scheduling, workspace-discovery, and presentation adapter. It must not own an alternative semantic database, scope graph, module graph, dispatch engine, type/value inference engine, or import resolver.
 
 The canonical direction is:
 
@@ -14,13 +14,13 @@ The canonical direction is:
 source / recovered AST
         |
         v
-phalcom-modules
+telos-modules
   project + source + module identity
   overlays + module lifecycle
   import/link products
         |
         v
-phalcom-semantic
+telos-semantic
   SemanticWorkspaceSession
   SemanticDb + TypeStore
   declarations + surfaces + hierarchy + dispatch
@@ -30,7 +30,7 @@ phalcom-semantic
   immutable SemanticSnapshot
         |
         v
-phalcom-lsp
+telos-lsp
   worker scheduling + publication
   RequestContext pins document + snapshot
   editor query facade -> protocol rendering
@@ -40,7 +40,7 @@ A change that introduces a second path around this flow needs explicit architect
 
 ## Front-end boundary
 
-Semantic analysis consumes `phalcom_ast` programs/source ranges. LSP may retain recovered syntax for source-buffer operations and cursor recovery, but it does not independently interpret that syntax into semantic identity or type facts.
+Semantic analysis consumes `telos_ast` programs/source ranges. LSP may retain recovered syntax for source-buffer operations and cursor recovery, but it does not independently interpret that syntax into semantic identity or type facts.
 
 Important source concepts remain distinct:
 
@@ -54,9 +54,9 @@ snapshot identity
 
 Do not collapse these into one counter or use a text revision as proof that a semantic product is current.
 
-## Module and source ownership: `phalcom-modules`
+## Module and source ownership: `telos-modules`
 
-`phalcom-modules::WorkspaceModuleSession` is the persistent owner of project/source/module lifecycle and linking.
+`telos-modules::WorkspaceModuleSession` is the persistent owner of project/source/module lifecycle and linking.
 
 It retains:
 
@@ -72,7 +72,7 @@ Source clients submit `WorkspaceSourceMutation` / `WorkspaceSourceBatchMutation`
 
 Do not re-resolve imports from request URIs or filesystem spelling in an editor feature.
 
-## Canonical semantic session: `phalcom-semantic/src/session.rs`
+## Canonical semantic session: `telos-semantic/src/session.rs`
 
 `SemanticWorkspaceSession` owns the stateful compiler semantic world across revisions.
 
@@ -99,7 +99,7 @@ The LSP worker must call this owner rather than reproducing its update transacti
 
 ## Canonical identities
 
-Compiler identities live in `phalcom-semantic::identity` and module identities in `phalcom-modules`.
+Compiler identities live in `telos-semantic::identity` and module identities in `telos-modules`.
 
 Important identity families include:
 
@@ -124,7 +124,7 @@ Imported bindings are an important example:
 - once linking establishes an exported declaration, the import occurrence targets that external canonical declaration;
 - the local import token is a reference to the external target, not the target's definition site.
 
-## Immutable publication: `phalcom-semantic/src/snapshot.rs`
+## Immutable publication: `telos-semantic/src/snapshot.rs`
 
 `SemanticSnapshot` is the coherent read boundary. It retains compiler-owned products such as:
 
@@ -153,7 +153,7 @@ A request must observe one snapshot, never a mixture of generations.
 
 ## Source index and occurrences
 
-`phalcom-semantic::source_index` owns lexical source structure, bindings, source sites, occurrences, and canonical semantic targets.
+`telos-semantic::source_index` owns lexical source structure, bindings, source sites, occurrences, and canonical semantic targets.
 
 This is the semantic substrate for navigation/refactoring. Do not replace it with text matching in LSP code.
 
@@ -167,7 +167,7 @@ whether that source site is the canonical definition of that target
 
 That distinction is essential for imports, aliases, inherited callables, generated/native source, and future re-exports.
 
-## Editor query boundary: `phalcom-semantic/src/editor.rs`
+## Editor query boundary: `telos-semantic/src/editor.rs`
 
 `EditorSemanticQuery` is the protocol-neutral compiler-owned facade for editor semantics.
 
@@ -201,11 +201,11 @@ The correctness criterion is semantic equivalence with clean recomputation for o
 
 LSP scheduling may debounce/coalesce work, but scheduling policy must not become semantic invalidation logic.
 
-## LSP worker boundary: `phalcom-lsp/src/analysis_service.rs`
+## LSP worker boundary: `telos-lsp/src/analysis_service.rs`
 
 `AnalysisService` owns protocol-side scheduling only.
 
-Its worker owns one `CompilerWorkspaceState`, whose semantic state is exactly one `phalcom_semantic::SemanticWorkspaceSession`. The worker:
+Its worker owns one `CompilerWorkspaceState`, whose semantic state is exactly one `telos_semantic::SemanticWorkspaceSession`. The worker:
 
 1. coalesces source updates/removals/disk refreshes;
 2. performs bounded workspace discovery;
@@ -218,19 +218,19 @@ It must not implement import resolution, semantic generations, dispatch, typing,
 
 Filesystem access belongs to worker-side source discovery/refresh, not request-time semantic queries.
 
-## LSP publication boundary: `phalcom-lsp/src/publication.rs`
+## LSP publication boundary: `telos-lsp/src/publication.rs`
 
 `SemanticPublication` is intentionally a tiny cell containing only:
 
 ```text
-Option<Arc<phalcom_semantic::SemanticSnapshot>>
+Option<Arc<telos_semantic::SemanticSnapshot>>
 ```
 
 It has no semantic lookup, mutation, invalidation, or identity-translation behavior. Existing requests can retain an older `Arc` while later requests observe a newer publication.
 
 This is publication plumbing, not an LSP semantic database.
 
-## Request coherence: `phalcom-lsp/src/request_context.rs`
+## Request coherence: `telos-lsp/src/request_context.rs`
 
 Every feature request pins:
 
@@ -262,8 +262,8 @@ The dividing line is authority: syntax can identify *what the user is pointing a
 Do not reintroduce any of the following under new names:
 
 ```text
-phalcom-lsp/src/semantic/
-phalcom-lsp/src/index.rs as semantic truth
+telos-lsp/src/semantic/
+telos-lsp/src/index.rs as semantic truth
 LSP SemanticDb / SemanticEngine
 LSP ScopeGraph / ModuleGraph
 LSP dispatch or type/value inference
@@ -283,13 +283,13 @@ Current high-value anchors include:
 
 ```sh
 cargo fmt --all -- --check
-cargo check -p phalcom-semantic
-cargo check -p phalcom-modules
-cargo check -p phalcom-lsp --lib
-cargo test -p phalcom-semantic
-cargo test -p phalcom-modules
-cargo test -p phalcom-lsp
-cargo test -p phalcom-lsp --test semantic_boundary
+cargo check -p telos-semantic
+cargo check -p telos-modules
+cargo check -p telos-lsp --lib
+cargo test -p telos-semantic
+cargo test -p telos-modules
+cargo test -p telos-lsp
+cargo test -p telos-lsp --test semantic_boundary
 ```
 
 For module/import editor work, also run the focused `module_navigation` and `imported_binding_resolution` tests.

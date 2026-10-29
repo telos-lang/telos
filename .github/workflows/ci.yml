@@ -16,9 +16,9 @@ env:
   RUSTFLAGS: ""
   RUSTC_WRAPPER: ""
   # A stale committed artifacts/universe.telosc must fail CI, not be rebuilt.
-  PHALCOM_UNIVERSE_ARTIFACT_STRICT: "1"
+  TELOS_UNIVERSE_ARTIFACT_STRICT: "1"
   # CI builds embed Universe source; live mode is for local development.
-  PHALCOM_UNIVERSE_SOURCE: "embedded"
+  TELOS_UNIVERSE_SOURCE: "embedded"
 
 jobs:
   test:
@@ -42,7 +42,7 @@ jobs:
           --config 'build.rustc-wrapper=""'
           test --workspace --all-targets
 
-  vsphalcom:
+  vstelos:
     name: VS Code extension E2E
     runs-on: ubuntu-latest
     steps:
@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tools/vsphalcom/package-lock.json
+          cache-dependency-path: tools/vstelos/package-lock.json
       # The packaged extension runs an optimized LSP binary. In Debug, the
       # canonical Universe bootstrap can dominate the VS Code E2E runtime,
       # obscuring editor behavior behind compiler startup time.
@@ -64,19 +64,19 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          build --release -p phalcom-lsp
+          build --release -p telos-lsp
       - name: Expose built language server to extension-host test process
         run: |
-          test -x "$GITHUB_WORKSPACE/target/release/phalcom-lsp"
+          test -x "$GITHUB_WORKSPACE/target/release/telos-lsp"
           echo "$GITHUB_WORKSPACE/target/release" >> "$GITHUB_PATH"
       - name: Install extension dependencies
-        run: npm ci --prefix tools/vsphalcom
+        run: npm ci --prefix tools/vstelos
       - name: Install virtual display
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb
       - name: Run VS Code extension-host tests
-        run: xvfb-run -a npm --prefix tools/vsphalcom test
+        run: xvfb-run -a npm --prefix tools/vstelos test
 
   fmt:
     name: Rustfmt
@@ -102,7 +102,7 @@ jobs:
       - run: cargo +nightly-2026-07-10 clippy --workspace --all-targets -- -D warnings
 
   miri:
-    name: Miri (phalcom-ast)
+    name: Miri (telos-ast)
     runs-on: ubuntu-latest
     env:
       MIRIFLAGS: -Zmiri-disable-isolation
@@ -116,4 +116,4 @@ jobs:
       # Snapshot integration tests invoke cargo through insta, which Miri cannot
       # emulate (socketpair/process spawning). The AST unit lane still covers
       # lexer/parser behavior under Miri without crossing that harness boundary.
-      - run: cargo +nightly-2026-07-10 miri test -p phalcom-ast --lib
+      - run: cargo +nightly-2026-07-10 miri test -p telos-ast --lib

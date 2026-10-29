@@ -11,7 +11,7 @@
 > force: `Bytes` is a fixed-length mutable native octet buffer backed by `Box<[u8]>`,
 > represented by `Object::Bytes`, reached through ordinary `Value::Obj`, traced as a
 > no-op, rejected as a mutable `Map`/`Set` key, and surfaced through the existing
-> `.ph` protocol.
+> `.telos` protocol.
 >
 > **No new public surface is introduced by this revision.**
 
@@ -221,7 +221,7 @@ chunk count * chunk size
 
 No arithmetic used for indexing or allocation may rely on release-mode integer wrapping.
 
-`.ph` composition such as `Bytes#concat` MUST surface a language-level failure if its aggregate
+`.telos` composition such as `Bytes#concat` MUST surface a language-level failure if its aggregate
 size cannot be represented or allocated.
 
 ## 6. `zeroize`: tighten implementation and wording
@@ -340,13 +340,13 @@ No path may write a non-octet into the backing buffer.
 
 ## 9. Error channel
 
-The revision does not change the existing native/.ph layering rule:
+The revision does not change the existing native/.telos layering rule:
 
 - malformed arguments are contract/type failures;
 - out-of-range writes are hard contract failures;
 - out-of-range reads remain total and return `None`;
 - allocation refusal is a language/runtime failure, not process abort;
-- no native primitive constructs `.ph` `Result` wrappers unless that is already the floor
+- no native primitive constructs `.telos` `Result` wrappers unless that is already the floor
   convention for the operation.
 
 The exact allocation-error class/kind MUST follow the project's existing error taxonomy at
@@ -354,14 +354,14 @@ implementation time.
 
 ## 10. File-by-file changes
 
-### 10.1 `phalcom-core/src/primitive/list.rs` or shared numeric helper module
+### 10.1 `telos-core/src/primitive/list.rs` or shared numeric helper module
 
 Harden the shared index conversion so host conversion is checked.
 
 If changing `expect_index` would alter unrelated shipped semantics, introduce a new checked helper
 and migrate Bytes first; then file the shared collection migration separately.
 
-### 10.2 `phalcom-core/src/heap/bytes.rs`
+### 10.2 `telos-core/src/heap/bytes.rs`
 
 Change zeroed allocation to a fallible construction API.
 
@@ -389,7 +389,7 @@ pub fn zeroize(&mut self)
 
 using the accepted audited mechanism.
 
-### 10.3 `phalcom-core/src/primitive/bytes.rs`
+### 10.3 `telos-core/src/primitive/bytes.rs`
 
 Update:
 
@@ -401,13 +401,13 @@ Update:
 
 Retain checked arithmetic in `copyInto_`.
 
-### 10.4 `phalcom-core/core/core.ph`
+### 10.4 `telos-core/core/core.telos`
 
 No general Bytes redesign.
 
 If a dedicated secure-zero primitive is added:
 
-```phalcom
+```telos
 zeroize {
   self.zeroize_
   return self

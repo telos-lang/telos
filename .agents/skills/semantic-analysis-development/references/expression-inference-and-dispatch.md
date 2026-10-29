@@ -81,7 +81,7 @@ when boundedness/contents are not statically knowable.
 
 ## Operators
 
-If operators are messages in Phalcom semantics, infer through selector/dispatch rather than
+If operators are messages in Telos semantics, infer through selector/dispatch rather than
 hardcoding a second operator type table, except for exact language/compiler-special forms
 whose semantics are normatively guaranteed.
 

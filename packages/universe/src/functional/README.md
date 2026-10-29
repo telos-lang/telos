@@ -4,11 +4,11 @@
 configuration environments, immutable updates, and independent validation.
 Import the types explicitly:
 
-```phalcom
+```telos
 from universe.functional import State, StateStep, Reader, Lens, Validation
 ```
 
-All implementations are source-authored Phalcom. They use nominal immutable
+All implementations are source-authored Telos. They use nominal immutable
 data products or sums, ordinary generics, typed callbacks, and matching. They
 add no native primitives, implicit globals, scheduler policy, or compiler rules.
 
@@ -19,7 +19,7 @@ add no native primitives, implicit globals, scheduler policy, or compiler rules.
 each `run(initial)` starts a fresh execution. `eval` and `exec` each run the
 transition once, so use `run` when both outputs are needed.
 
-```phalcom
+```telos
 let nextId = State<Int, Int>.new(|next| {
   StateStep<Int, Int>(state: next + 1, value: next)
 })
@@ -58,7 +58,7 @@ global storage.
 `modify` reads once, transforms once, and replaces once. `compose` combines
 nested focuses. For example:
 
-```phalcom
+```telos
 data Settings(_ retries: Int, _ endpoint: String)
 let retries = Lens<Settings, Int>.new(
   get: |settings| { settings.retries },
@@ -155,7 +155,7 @@ order-preserving flatMap. Identity carries exactly one value.
 Effects.map, lift2, apply, flatten, traverse, and sequence preserve the chosen
 F family. For example:
 
-```phalcom
+```telos
 from universe.functional import Chain, Effects, OptionContext
 let source = Chain<Int>::Empty.prepend(2).prepend(1)
 let result = Effects.traverse<Option, OptionContext, Chain<Int>, Int, Int>(
@@ -231,5 +231,5 @@ state ordering, environments, validation, and Option/Result composition. Run the
 acceptance gate before treating these APIs as behavior-certified:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::functional -- --exact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::functional -- --exact
 ```

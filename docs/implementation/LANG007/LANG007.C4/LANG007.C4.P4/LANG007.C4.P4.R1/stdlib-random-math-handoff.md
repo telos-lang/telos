@@ -53,7 +53,7 @@ was subsequently delivered in `3ab77b6e`. The implementation is
 `IN_PROGRESS / PARTIAL / UNVERIFIED`; its last recorded focused discriminator
 fails because module-qualified constant getter dispatch attempts to call the
 resolved Float (`3.141592653589793 does not understand 'call'` at
-`main.ph:4:17`). No tests were run during delivery. Review the
+`main.telos:4:17`). No tests were run during delivery. Review the
 [`implementation handoff`](stdlib-random-math-implementation-handoff.md) for
 the full code audit, exact ownership risks, and next focused gates. The guide
 remains unverified, and this work does not alter existing C4/P4/R1 statuses.

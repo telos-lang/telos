@@ -15,13 +15,13 @@
 > Needs nothing shipped beyond HEAD; its integration tests use raw jobs, not `File`.
 > Read [`bytes.md`](bytes.md) §7 first. Anchors as of `a86b8bc`.
 
-## 1. The one architectural move: natives never call `.ph`
+## 1. The one architectural move: natives never call `.telos`
 
-`Future` is pure `.ph` (`core.ph` `class Future`: `_state`/`_waiters`,
+`Future` is pure `.telos` (`core.telos` `class Future`: `_state`/`_waiters`,
 `settleValue`/`settleError`, settle-once). The reactor therefore **never settles a
 future from Rust**. Completions surface through a native *pop seam* and settlement is
-ordinary `.ph` code in the pump — the same shape the scheduler already has
-(`System.runScheduled`, `core.ph`, draining `System.nextScheduled`,
+ordinary `.telos` code in the pump — the same shape the scheduler already has
+(`System.runScheduled`, `core.telos`, draining `System.nextScheduled`,
 `primitive/system.rs:70`). This realizes reactor.md law 2 ("settlement only at the
 drain, on the VM thread") with zero native re-entry into the interpreter.
 
@@ -29,13 +29,13 @@ drain, on the VM thread") with zero native re-entry into the interpreter.
 worker/timer ──Completion(plain data)──▶ mpsc ──▶ [VM: pending buffer, filled at safepoint]
                                                         │ System.nextCompletion_   (native pop)
                                                         ▼
-                              .ph pump: future.settleValue(v) / settleError(e)
+                              .telos pump: future.settleValue(v) / settleError(e)
                                         → waiters requeue via existing scheduler
 ```
 
 ## 2. File-by-file
 
-### 2.1 `phalcom-core/src/reactor.rs` — new
+### 2.1 `telos-core/src/reactor.rs` — new
 
 ```rust
 /// Work shipped to a pool thread. PLAIN DATA ONLY (PDR-0003 §3 / PDR-0004 §4):
@@ -51,10 +51,10 @@ pub enum Payload { Unit, Count(u64), Buffer(Vec<u8>), Text(String) }
   `FrameToken`/resource-table discipline (`frame.rs:19`), own registry here.
 - **Registration registry** `token -> ObjRef /* the pending Future instance */`.
   Unlike U-RESOURCE's table this one **holds `ObjRef`s and is a GC root**
-  (reactor.md law 5): a parked fiber is reachable only through its future's `.ph`
+  (reactor.md law 5): a parked fiber is reachable only through its future's `.telos`
   `_waiters` list, so rooting the future roots the fiber. Wire the registry into the
   collector's root enumeration next to the existing VM roots; the gc suite's
-  fiber-reachability tests (`../../../../../phalcom-core/tests/gc.rs`) are the pattern, and a new
+  fiber-reachability tests (`../../../../../telos-core/tests/gc.rs`) are the pattern, and a new
   M-row test asserts a registered future + parked fiber survive `System.gc` with no
   other reference.
 - **Pool**: lazily spawned, bounded at a `const WORKERS: usize = 4` with a doc comment
@@ -74,7 +74,7 @@ pub enum Payload { Unit, Count(u64), Buffer(Vec<u8>), Text(String) }
 `service_gc_safepoint` (`vm/dispatch.rs:540`) is the single existing back-edge hook;
 extend that site (same function or a sibling called next to it) to `try_recv`-drain the
 mpsc into a VM-side `pending_completions: VecDeque<Completion>` — bounded batch, no
-blocking, no interpreter re-entry, no allocation into the Phalcom heap. Stale tokens
+blocking, no interpreter re-entry, no allocation into the Telos heap. Stale tokens
 (generation mismatch — cancelled/superseded) are dropped **here** (law 7); live ones
 stay queued for the pop seam.
 
@@ -82,25 +82,25 @@ stay queued for the pop seam.
 
 | Rust fn | Binding | Behavior |
 |---|---|---|
-| `system_sleep` | `System.sleep_(_)` | validated integral-ms `Number` (reuse `expect_index`'s shape); allocate token, push `(Instant::now() + ms, token)` on the heap, register the future the `.ph` wrapper passes… **no** — see below: returns a fresh token `Number`; the `.ph` layer owns the future |
+| `system_sleep` | `System.sleep_(_)` | validated integral-ms `Number` (reuse `expect_index`'s shape); allocate token, push `(Instant::now() + ms, token)` on the heap, register the future the `.telos` wrapper passes… **no** — see below: returns a fresh token `Number`; the `.telos` layer owns the future |
 | `system_next_completion` | `System.nextCompletion_` | pop one pending completion; returns `None` when empty, else a 3-slot `Tuple` `(futureRef, payloadValue, isError)` minted **here, on the VM thread** — the only place plain data becomes `Value`s (PDR-0004 §4) |
 | `system_park_for_completion` | `System.parkForCompletion_(_)` | with runnables absent (caller's responsibility): if **no** registration and no timer pending → return `None` immediately (the pump's exit signal — reactor.md §4's three-way conjunction, third clause); else block in `recv_timeout(min(next timer, arg ms))`, fill the pending buffer, return `true` |
 
 **Registration split, precisely:** a native that *starts* an operation (here only
 `sleep_`; U-FS's `open_`/`read_`/… later) allocates the token, submits the job or
-timer, and must associate `token -> Future`. The future is created in `.ph` (it is a
-`.ph` instance). So the pattern every IO native follows:
-`.ph` creates `Future.new()`, calls the native with it as an argument, native registers
+timer, and must associate `token -> Future`. The future is created in `.telos` (it is a
+`.telos` instance). So the pattern every IO native follows:
+`.telos` creates `Future.new()`, calls the native with it as an argument, native registers
 `token -> that ObjRef` and submits. `sleep_(ms, future)` — two args, then. Rule:
 **every reactor-registering native takes the pending future as its last argument.**
 (Amend the floor spelling to `System.sleep_(_,_)`.)
 
-### 2.4 The `.ph` pump — core.ph
+### 2.4 The `.telos` pump — core.telos
 
-Extend the existing drain (`System.runScheduled`, `core.ph`; root-drive at exit +
+Extend the existing drain (`System.runScheduled`, `core.telos`; root-drive at exit +
 root-fiber `await` both already loop it — C-FUT-2):
 
-```phalcom
+```telos
 static runScheduled() {
   while (true) {
     // 1. existing: drain ready fibers via nextScheduled
@@ -117,7 +117,7 @@ static runScheduled() {
 }
 ```
 
-Settlement runs here as ordinary `.ph`; `Future#drain` requeues waiters through the
+Settlement runs here as ordinary `.telos`; `Future#drain` requeues waiters through the
 existing scheduler — no new resume mechanism. `System.sleep(ms)` wrapper: validate
 (raise on negative/fractional), `const f = Future.new()`, `System.sleep_(ms, f)`,
 return `f`.
@@ -140,7 +140,7 @@ equivalent hazard: an unrooted registered future is a use-after-collect at settl
 2. Safepoint fill (§2.2) — behavior-neutral while nothing registers; full suite green.
 3. GC root wiring + the M-row gc test.
 4. Seams (§2.3) + census. Boot green.
-5. `.ph` pump extension + `System.sleep` (§2.4).
+5. `.telos` pump extension + `System.sleep` (§2.4).
 6. **Liveness test first**, then the rest of §4. Clean-worktree verify.
 
 ## 4. Test plan
@@ -156,7 +156,7 @@ variants stand in; the socket-echo row moves to the network unit):
 | settle-once / stale token | double completion for one token settles once; a deregistered token's completion is dropped at the safepoint fill |
 | timer ordering | two sleeps settle in deadline order regardless of registration order; `sleep(0)` settles on the next pump round |
 | monotonic posture | documented-only (wall-clock fakes are not std-reachable); the heap keys on `Instant` — assert by construction in a unit test comparing tokens after an artificial `Instant` offset |
-| GC ⊗ parked fiber | registered future + parked fiber with no `.ph` reference survive forced `System.gc`, then settle and resume correctly |
+| GC ⊗ parked fiber | registered future + parked fiber with no `.telos` reference survive forced `System.gc`, then settle and resume correctly |
 | plain-data boundary | the compile-time Send/no-Value assertions (§2.1) |
 | negative | `System.sleep(-1)` and `System.sleep(1.5)` raise; `sleep` on… (root-fiber await of a pending future is the C-FUT-2 drive path, positive not negative) |
 

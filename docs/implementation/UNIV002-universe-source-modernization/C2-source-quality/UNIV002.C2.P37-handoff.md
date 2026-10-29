@@ -17,8 +17,8 @@ that the error reports a valid argument or result outside the supported
 numeric range.
 
 The exact diff, scoped whitespace check, and committed-tree reconciliation
-passed. All 174 MOD1 `.ph` paths remain; the changed-file overlay now contains
-22 hashes, including `math/numerical_errors.ph` at
+passed. All 174 MOD1 `.telos` paths remain; the changed-file overlay now contains
+22 hashes, including `math/numerical_errors.telos` at
 `92d91003d6830f6719220cca66a38c2e13f983ee0bbd73400666568342a7d4ab`. Tests
 were not run. Shadow semantic linking remains unverified and runtime parity
 remains blocked. Continue with one bounded Category A candidate that avoids

@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/types/relation.rs:205–247` (`check_subtype_bounded`, `check_subtype_impl`); `phalcom-semantic/src/types/outcome.rs:62–91` (budget dimensions/defaults).
+`telos-semantic/src/types/relation.rs:205–247` (`check_subtype_bounded`, `check_subtype_impl`); `telos-semantic/src/types/outcome.rs:62–91` (budget dimensions/defaults).
 
 ## Observed behavior
 

@@ -5,15 +5,15 @@
 **Confidence:** High for the path-specific lost-delta logic; runtime failure/retry probe pending\
 **Status:** SOURCE-CONFIRMED conditional invariant violation; user-facing trigger and current caller coverage unverified\
 **Audit:** Telos type-system audit, Slice 05, 2026-10-12\
-**Repository:** `aureat/phalcom-lang` / `main` at `0651b762ac2a0c5cb1a1abd38d01c14e3afe8297`\
+**Repository:** `aureat/telos-lang` / `main` at `0651b762ac2a0c5cb1a1abd38d01c14e3afe8297`\
 **Class:** incremental invalidation integrity / failed-publication atomicity\
-**Scope:** `phalcom-semantic/src/session.rs` (module workspace update API, pending semantic delta, fingerprint shortcuts).
+**Scope:** `telos-semantic/src/session.rs` (module workspace update API, pending semantic delta, fingerprint shortcuts).
 
 ## 1. Distinction from INC-007
 
 INC-007 reports that `SemanticWorkspaceSession::update_with_delta` hides failed semantic updates by returning a success-shaped fallback snapshot. This incident isolates a *separate state transition defect*: the **infallible module-workspace entrypoint discards the set of source changes that must be replayed on a subsequent successful semantic update**. Even if callers recognize a stale snapshot, the next incremental calculation can use the wrong invalidation scope.
 
-Do not infer that all editor/compiler call paths use this entrypoint. The compiler's `phalcom-core/src/modules/compile_session.rs` uses the stricter `update_module_workspace_with_cancel` variant, which preserves a failed delta. The infallible method is public and source-reachable by API; direct production callers were not established from current code search.
+Do not infer that all editor/compiler call paths use this entrypoint. The compiler's `telos-core/src/modules/compile_session.rs` uses the stricter `update_module_workspace_with_cancel` variant, which preserves a failed delta. The infallible method is public and source-reachable by API; direct production callers were not established from current code search.
 
 ## 2. Source-level evidence
 

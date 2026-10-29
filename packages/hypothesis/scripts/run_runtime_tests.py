@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Hypothesis .ph runtime tests in isolated Phalcom processes."""
+"""Run Hypothesis .telos runtime tests in isolated Telos processes."""
 from __future__ import annotations
 
 import argparse
@@ -41,27 +41,27 @@ def find_executable(requested: str | None) -> Path:
     if requested:
         resolved = resolve_executable(requested)
         if resolved is None:
-            raise ValueError(f"Phalcom executable is not runnable: {requested}")
+            raise ValueError(f"Telos executable is not runnable: {requested}")
         return resolved
 
-    configured = os.environ.get("PHALCOM_BIN")
+    configured = os.environ.get("TELOS_BIN")
     if configured:
         resolved = resolve_executable(configured)
         if resolved is None:
-            raise ValueError(f"PHALCOM_BIN is not runnable: {configured}")
+            raise ValueError(f"TELOS_BIN is not runnable: {configured}")
         return resolved
 
-    repository_binary = PACKAGE_ROOT.parents[1] / "target" / "debug" / "phalcom"
+    repository_binary = PACKAGE_ROOT.parents[1] / "target" / "debug" / "telos"
     if repository_binary.is_file() and os.access(repository_binary, os.X_OK):
         return repository_binary.resolve()
 
-    on_path = shutil.which("phalcom")
+    on_path = shutil.which("telos")
     if on_path:
         return Path(on_path).resolve()
 
     raise ValueError(
-        "Phalcom was not found; pass --phalcom, set PHALCOM_BIN, build "
-        "target/debug/phalcom, or put phalcom on PATH"
+        "Telos was not found; pass --telos, set TELOS_BIN, build "
+        "target/debug/telos, or put telos on PATH"
     )
 
 
@@ -72,7 +72,7 @@ def test_name(path: Path) -> str:
         parts = parts[1:]
     filename = parts[-1]
     if not filename.endswith("-test"):
-        raise ValueError(f"runtime test filename must end in -test.ph: {path}")
+        raise ValueError(f"runtime test filename must end in -test.telos: {path}")
     parts[-1] = filename.removesuffix("-test")
     parts = [part.replace("-", "_") for part in parts]
     return ".".join(parts)
@@ -100,7 +100,7 @@ def blocked_probe_tokens(path: Path) -> list[str]:
 
 def collect_tests(inputs: list[Path]) -> list[Path]:
     if not inputs:
-        return sorted(SOURCE_ROOT.rglob("*-test.ph"))
+        return sorted(SOURCE_ROOT.rglob("*-test.telos"))
 
     collected: set[Path] = set()
     for item in inputs:
@@ -111,11 +111,11 @@ def collect_tests(inputs: list[Path]) -> list[Path]:
         if not path.is_relative_to(SOURCE_ROOT.resolve()):
             raise ValueError(f"test path must be inside {SOURCE_ROOT}: {item}")
         if path.is_dir():
-            collected.update(path.rglob("*-test.ph"))
-        elif path.is_file() and path.name.endswith("-test.ph"):
+            collected.update(path.rglob("*-test.telos"))
+        elif path.is_file() and path.name.endswith("-test.telos"):
             collected.add(path)
         else:
-            raise ValueError(f"expected a *-test.ph file or directory: {item}")
+            raise ValueError(f"expected a *-test.telos file or directory: {item}")
 
     return sorted(collected)
 
@@ -153,7 +153,7 @@ def run_one(executable: Path, fixture: Path, timeout: int) -> bool:
         report_output("stderr", captured_text(error.stderr))
         return False
     except OSError as error:
-        print(f"FAIL {name}: could not start Phalcom: {error}", flush=True)
+        print(f"FAIL {name}: could not start Telos: {error}", flush=True)
         return False
 
     if completed.returncode == 0 and marker in completed.stdout.splitlines():
@@ -187,7 +187,7 @@ def probe_blocked(executable: Path, fixture: Path, timeout: int) -> str:
         report_output("stderr", captured_text(error.stderr))
         return "changed"
     except OSError as error:
-        print(f"BLOCKER CHANGED {name}: could not start Phalcom: {error}", flush=True)
+        print(f"BLOCKER CHANGED {name}: could not start Telos: {error}", flush=True)
         return "changed"
 
     output = completed.stdout + "\n" + completed.stderr
@@ -217,9 +217,9 @@ def probe_blocked(executable: Path, fixture: Path, timeout: int) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--phalcom",
+        "--telos",
         metavar="PATH",
-        help="Phalcom executable (then PHALCOM_BIN, target/debug/phalcom, PATH)",
+        help="Telos executable (then TELOS_BIN, target/debug/telos, PATH)",
     )
     parser.add_argument(
         "--timeout",
@@ -263,7 +263,7 @@ def main() -> int:
         for fixture in fixtures
     )
     try:
-        executable = find_executable(args.phalcom) if needs_executable else None
+        executable = find_executable(args.telos) if needs_executable else None
     except ValueError as error:
         parser.error(str(error))
 

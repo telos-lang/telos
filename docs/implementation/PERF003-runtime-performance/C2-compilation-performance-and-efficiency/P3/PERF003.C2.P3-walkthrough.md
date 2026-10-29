@@ -18,7 +18,7 @@ Committed code at `c34f9c3f`.
 
 ## 2. Inferred-Result Settlement & Dependency Edges
 
-- Global inferred-result rescans are replaced by deterministic affected-result/SCC worklist propagation in `phalcom-semantic/src/session.rs`.
+- Global inferred-result rescans are replaced by deterministic affected-result/SCC worklist propagation in `telos-semantic/src/session.rs`.
 - Downstream callable-result consumers are scheduled only when published result contracts actually change.
 - Recomputed callable bodies re-record their observed dependencies via `callable_analysis_dependencies` rather than inheriting stale edge sets.
 - Regression passed: `semantic::incremental::callable_dependencies::inferred_return_refresh_preserves_stable_products_and_counts_final_disposition_once` (1 selected, 43.24 s).
@@ -52,8 +52,8 @@ Committed code at `c34f9c3f`.
 
 ## 6. Verification Status
 
-- `RUSTFLAGS='' cargo check -p phalcom-semantic`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-modules`: PASS
+- `RUSTFLAGS='' cargo check -p telos-semantic`: PASS
+- `RUSTFLAGS='' cargo check -p telos-core --features perf-observability`: PASS
+- `RUSTFLAGS='' cargo check -p telos-modules`: PASS
 - `git diff --check`: PASS (clean)
 - Broader parity, rollback, runtime/compiler, and performance benchmark suites remain deliberately deferred in BUILD MODE.

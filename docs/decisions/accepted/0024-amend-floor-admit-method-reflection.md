@@ -38,15 +38,15 @@ U-CORE-1 has since landed, installing `hash` (+ `Behavior#name`/`methods`) and
 moving the census 73 → 80. U-CORE-3 now lands the second slice: the `Method`
 reflection surface. Per its as-built specification
 (`../../forge/units/U-CORE-3/ucore3.md` §2.1–§2.6), every capability in this
-surface reads representation **below** the `.ph` boundary — the ADR-0019 §1
-derivability test — so none of it can be expressed as ordinary `core.ph`:
+surface reads representation **below** the `.telos` boundary — the ADR-0019 §1
+derivability test — so none of it can be expressed as ordinary `core.telos`:
 
-| Capability | Why not `.ph` |
+| Capability | Why not `.telos` |
 |---|---|
-| `Object#methodFor(_)` | Needs the resolved `MethodObject` handle via `Value::lookup_method` — no `.ph` primitive exposes it (`respondsTo(_)` returns only a `Bool`). |
-| `Method#invokeOn(_,_)` | Needs to run a **specific, already-resolved** `MethodObject` against an explicit receiver through the VM's closure/dispatch machinery (`call_method`/`run_until`) — no `.ph` handle reaches that machinery. |
-| `Method#bind(_)` | The `.ph`-expressible form (`{ *args => self.invokeOn(receiver, args) }`) requires variadic block literals, which do not exist yet (`BlockExpr.params` carries no `is_rest`); no fixed-arity `.ph` form is general over an arbitrary method's arity. |
-| `Method#selector`, `Method#holder` | Read `MethodObject.signature.selector` / `.holder` directly — fields not exposed to `.ph`. |
+| `Object#methodFor(_)` | Needs the resolved `MethodObject` handle via `Value::lookup_method` — no `.telos` primitive exposes it (`respondsTo(_)` returns only a `Bool`). |
+| `Method#invokeOn(_,_)` | Needs to run a **specific, already-resolved** `MethodObject` against an explicit receiver through the VM's closure/dispatch machinery (`call_method`/`run_until`) — no `.telos` handle reaches that machinery. |
+| `Method#bind(_)` | The `.telos`-expressible form (`{ *args => self.invokeOn(receiver, args) }`) requires variadic block literals, which do not exist yet (`BlockExpr.params` carries no `is_rest`); no fixed-arity `.telos` form is general over an arbitrary method's arity. |
+| `Method#selector`, `Method#holder` | Read `MethodObject.signature.selector` / `.holder` directly — fields not exposed to `.telos`. |
 
 As with ADR-0023's other three slices, this ADR is the **per-unit landing
 record** for the `Method`-reflection slice: it performs the actual amendment
@@ -69,7 +69,7 @@ add the **`Method` reflection surface** — 5 new floor bindings:
    resolves for a given selector `Symbol` on the receiver, returning it as a
    bare `Method` value (or the shared `None` singleton on a miss, ADR-0007).
    Justified because it reads the resolved handle `Value::lookup_method`
-   produces, which no floor primitive currently surfaces to `.ph`.
+   produces, which no floor primitive currently surfaces to `.telos`.
 2. **`Method#invokeOn(_,_)`** — applies the reified method to an explicit
    receiver and argument list by driving the VM's closure/dispatch machinery
    directly (`call_method` + a re-entrant `run_until`), without re-dispatching
@@ -79,8 +79,8 @@ add the **`Method` reflection surface** — 5 new floor bindings:
 3. **`Method#bind(_)`** — closes a reified method over a receiver, returning a
    value that `isA(Function)`, reads as a `Block` (ADR-0006), and responds to
    `call` by delegating to the same `invokeOn` engine. Justified because the
-   ADR-0006 `.ph` form for this is blocked on variadic block literals (§0.2 of
-   the as-built spec); no fixed-arity `.ph` form generalizes over arbitrary
+   ADR-0006 `.telos` form for this is blocked on variadic block literals (§0.2 of
+   the as-built spec); no fixed-arity `.telos` form generalizes over arbitrary
    method arity.
 4. **`Method#selector`** — the interned selector `Symbol`, read directly off
    `MethodObject.signature.selector`.
@@ -162,7 +162,7 @@ still get re-baselined, under their own units' landing.
   in ADR-0019 an accurate, citable statement of what is *actually* native
   today, not merely what has been pre-authorized.
 - **Defer `bind` to a later unit, once variadic block literals land, and
-  express it as `.ph`** (`{ *args => self.invokeOn(receiver, args) }`), landing
+  express it as `.telos`** (`{ *args => self.invokeOn(receiver, args) }`), landing
   only `methodFor`/`invokeOn`/`selector`/`holder` here. Considered and
   rejected in the as-built spec (§2.3, SD-3.1): the native `BoundMethod` arm is
   small (~40 lines across three exhaustive-match files), keeps the reflection

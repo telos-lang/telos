@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observed static verification for Phase 03 when no Phalcom executable exists."""
+"""Observed static verification for Phase 03 when no Telos executable exists."""
 
 from __future__ import annotations
 
@@ -25,62 +25,62 @@ def require(source: str, needle: str, where: str) -> None:
 
 def check_tests_first() -> None:
     expected = {
-        "tests/choices/choice_variants.ph",
-        "tests/choices/buffer_freeze.ph",
-        "tests/choices/span_tree.ph",
-        "tests/choices/generate_replay.ph",
-        "tests/choices/overrun.ph",
+        "tests/choices/choice_variants.telos",
+        "tests/choices/buffer_freeze.telos",
+        "tests/choices/span_tree.telos",
+        "tests/choices/generate_replay.telos",
+        "tests/choices/overrun.telos",
     }
     missing = sorted(path for path in expected if not (ROOT / path).is_file())
     if missing:
         fail("missing Phase 03 tests: " + ", ".join(missing))
 
-    variants = read("tests/choices/choice_variants.ph")
+    variants = read("tests/choices/choice_variants.telos")
     for token in ("Choice.integer", "Choice.boolean", "Choice.index", "Choice.bytes", "ChoiceRequest.integer", "ChoiceRequest.bytes"):
         require(variants, token, "choice variants test")
     require(variants, "shrinkTarget", "choice request test")
     require(variants, "attempt().isErr", "choice contract test")
 
-    freeze = read("tests/choices/buffer_freeze.ph")
+    freeze = read("tests/choices/buffer_freeze.telos")
     require(freeze, "const frozen = choices.freeze", "buffer freeze test")
     require(freeze, "exposed.add(", "deep freeze test")
 
-    spans = read("tests/choices/span_tree.ph")
+    spans = read("tests/choices/span_tree.telos")
     require(spans, "withSpan(label: #composite", "span tree test")
     require(spans, "Some.new(0)", "span parent test")
 
-    replay = read("tests/choices/generate_replay.ph")
+    replay = read("tests/choices/generate_replay.telos")
     require(replay, "DrawData.generate", "generate replay test")
     require(replay, "DrawData.replay", "generate replay test")
     require(replay, "Assert.equal(generatedExample, replayedExample)", "normalized replay test")
 
-    overrun = read("tests/choices/overrun.ph")
+    overrun = read("tests/choices/overrun.telos")
     require(overrun, "status.overrun", "overrun test")
     require(overrun, "Assert.isFalse(status.failed)", "overrun classification test")
 
 
 def check_choice_model() -> None:
-    manifest = read("phalcom.toml")
+    manifest = read("telos.toml")
     match = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not match or int(match.group(1)) < 3):
-        fail("phalcom.toml: expected Phase 03 or later package version")
+        fail("telos.toml: expected Phase 03 or later package version")
 
-    choice = read("src/choices/choice.ph")
-    request = read("src/choices/request.ph")
-    span = read("src/choices/span.ph")
-    example = read("src/choices/example.ph")
-    buffer = read("src/choices/buffer.ph")
+    choice = read("src/choices/choice.telos")
+    request = read("src/choices/request.telos")
+    span = read("src/choices/span.telos")
+    example = read("src/choices/example.telos")
+    buffer = read("src/choices/buffer.telos")
 
     for path, source in {
-        "choice.ph": choice,
-        "request.ph": request,
-        "span.ph": span,
-        "example.ph": example,
+        "choice.telos": choice,
+        "request.telos": request,
+        "span.telos": span,
+        "example.telos": example,
     }.items():
         require(source, "@data", path)
         require(source, "@immutable", path)
 
-    for path, source in (("choice.ph", choice), ("request.ph", request)):
+    for path, source in (("choice.telos", choice), ("request.telos", request)):
         require(source, "@sealed", path)
         for variant in ("Integer", "Boolean", "Index", "Bytes"):
             require(source, f"@variant {variant}", path)
@@ -91,25 +91,25 @@ def check_choice_model() -> None:
     require(choice, "withValue", "choice replacement compatibility")
     require(choice, "class _ChoiceBytes", "byte choice copies")
     if choice.count("_ChoiceBytes.copy") < 4:
-        fail("choice.ph: byte values and targets are not copied at API boundaries")
+        fail("choice.telos: byte values and targets are not copied at API boundaries")
 
     if request.count("@requires") < 8:
-        fail("request.ph: expected contracts for bounds, sizes, and shrink targets")
+        fail("request.telos: expected contracts for bounds, sizes, and shrink targets")
     for factory in ("integer(", "boolean(", "index(", "bytes("):
         require(request, factory, "choice request factories")
     require(request, "shrinkTarget", "choice request API")
 
     for field in ("_id: Int", "_label: Symbol", "_start: Int", "_end: Int", "_parent: Option<Int>", "_discardable: Bool"):
-        require(span, field, "span.ph")
+        require(span, field, "span.telos")
     require(span, "@requires(start <= end)", "span bounds")
 
     for field in ("_choiceValues: List<Choice>", "_spanValues: List<Span>", "_generationSize: Int"):
-        require(example, field, "example.ph")
+        require(example, field, "example.telos")
     for method in ("empty -> Example", "choices -> List<Choice>", "spans -> List<Span>", "signature", "replace(", "prefix("):
         require(example, method, "example compatibility")
 
-    require(buffer, "class ChoiceBuffer", "buffer.ph")
-    require(buffer, "class _OpenSpan", "buffer.ph")
+    require(buffer, "class ChoiceBuffer", "buffer.telos")
+    require(buffer, "class _OpenSpan", "buffer.telos")
     require(buffer, "withSpan(", "buffer span API")
     require(buffer, "}.ensure {", "buffer span cleanup")
     require(buffer, "freeze -> Example", "buffer freeze")
@@ -118,9 +118,9 @@ def check_choice_model() -> None:
 
 
 def check_providers_and_replay() -> None:
-    provider = read("src/choices/provider.ph")
-    data = read("src/choices/data.ph")
-    errors = read("src/core/errors.ph")
+    provider = read("src/choices/provider.telos")
+    data = read("src/choices/data.telos")
+    errors = read("src/core/errors.telos")
 
     require(provider, "protocol ChoiceProvider", "provider protocol")
     require(provider, "choose(request: ChoiceRequest) -> Choice", "provider protocol")
@@ -155,7 +155,7 @@ def check_providers_and_replay() -> None:
 
 
 def check_adapter_integration() -> None:
-    facade = read("src/hypothesis.ph")
+    facade = read("src/hypothesis.telos")
     for module_import in (
         'import choiceModel from "choices/choice"',
         'import exampleModel from "choices/example"',
@@ -168,9 +168,9 @@ def check_adapter_integration() -> None:
         "const DrawData = choiceData.DrawData",
     ):
         require(facade, alias, "root facade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists():
         fail("final release still contains the legacy adapter")
-    evaluator = read("src/engine/evaluator.ph")
+    evaluator = read("src/engine/evaluator.telos")
     require(evaluator, "Example.empty", "authoritative explicit example")
     require(evaluator, "DrawData.generate", "authoritative generation")
     require(evaluator, "DrawData.replay", "authoritative replay")

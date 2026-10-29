@@ -19,13 +19,13 @@ semver = { version = "1", features = ["serde"] }
 serde = { workspace = true }
 thiserror = "2.0.12"
 toml = { workspace = true }
-phalcom-core = { path = "../phalcom-core" }
-phalcom-diagnostics = { path = "../phalcom-diagnostics" }
-phalcom-semantic = { path = "../phalcom-semantic" }
-phalcom-common = { path = "../phalcom-common" }
-phalcom-modules = { path = "../phalcom-modules" }
-phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
-phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
+telos-core = { path = "../telos-core" }
+telos-diagnostics = { path = "../telos-diagnostics" }
+telos-semantic = { path = "../telos-semantic" }
+telos-common = { path = "../telos-common" }
+telos-modules = { path = "../telos-modules" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+telos-toolchain-info = { path = "../telos-toolchain-info" }
 telos-cli = { path = "../telos-cli" }
 telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
@@ -33,7 +33,7 @@ blake3 = { workspace = true }
 fs2 = "0.4.3"
 
 [build-dependencies]
-phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
+telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [dev-dependencies]
 tempfile = "3"

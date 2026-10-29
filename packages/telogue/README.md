@@ -187,8 +187,8 @@ introspection, indexing, delayed constraints, and a Prolog source parser.
 From the repository root, once the compiler builds:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/telogue
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/telogue/tests/runtime
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/telogue
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/telogue/tests/runtime
 ```
 
 The runtime fixture includes resolution, recursion, occurs checks, control,

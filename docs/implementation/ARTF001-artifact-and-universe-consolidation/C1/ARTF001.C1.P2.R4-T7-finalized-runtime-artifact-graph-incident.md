@@ -88,8 +88,8 @@ Adviser ruling: persist the finalizer's exact canonical requirement list in
 artifact export. Do not exempt `MetadataTypeOwner` witnesses from exact
 matching; a producer/product label is not independent authority to omit an
 eager edge. The active plan now includes this amendment. The small
-round-trip/tampering discriminator passes 1/1, and `phalcom-semantic` and
-`phalcom-core` library checks pass. The exact SlotMap parity run after the
+round-trip/tampering discriminator passes 1/1, and `telos-semantic` and
+`telos-core` library checks pass. The exact SlotMap parity run after the
 correction then failed during artifact construction, before load or comparison,
 with `CanonicalImage(IncompletePublication("limit exceeded: duplicate runtime dependency requirement"))`.
 The exact duplicate rows have not yet been identified. Preserve duplicate-
@@ -160,7 +160,7 @@ new native duplicate guard rejected a separate obligation:
 ```text
 importer: resolved SlotMap project / main
 dependency: universe.scalar.string
-range: 670..682 in packages/slotmap/src/main.ph (`propositions` in the for loop)
+range: 670..682 in packages/slotmap/src/main.telos (`propositions` in the for loop)
 reason: RuntimeDeclarationReference
 read_target: None
 target: Binding(universe.scalar.string::String)
@@ -187,7 +187,7 @@ The phase-evidence producer now coalesces exact duplicate `ConformanceTypeOwner`
 rows at that owner boundary. Its focused regression passes, including a
 different binding at the same span. A fresh source-mode SlotMap test no longer
 fails during finalization and reaches VM execution, but then fails at
-`main.ph:29` with `specialized call: selected method has no canonical runtime
+`main.telos:29` with `specialized call: selected method has no canonical runtime
 callable metadata`. No other collision rows were printed. This runtime failure
 is recorded separately from obligation uniqueness; strict source/artifact
 parity has not yet been rerun after the correction.

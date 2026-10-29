@@ -10,11 +10,11 @@
 
 ## Context
 
-Two manifest formats coexisted: the legacy `project.toml` read by the module loader, language server and `phalcom` CLI, and `Archon.toml` read by `archon`. Names were additionally required to be kebab-case on disk, and the module world of a test, example or bench target was derived as `<namespace>_tests`, `<namespace>_examples` or `<namespace>_benches`. Nested `project.toml` files under `tests/` and `examples/` were separate projects that merely happened to sit inside a package.
+Two manifest formats coexisted: the legacy `project.toml` read by the module loader, language server and `telos` CLI, and `Archon.toml` read by `archon`. Names were additionally required to be kebab-case on disk, and the module world of a test, example or bench target was derived as `<namespace>_tests`, `<namespace>_examples` or `<namespace>_benches`. Nested `project.toml` files under `tests/` and `examples/` were separate projects that merely happened to sit inside a package.
 
 ## Decision
 
-1. **One manifest.** `Archon.toml` is the only manifest. Its schema lives in `phalcom-modules` and is shared by every tool. `project.toml` is removed from the compiler, tooling, fixtures and packages.
+1. **One manifest.** `Archon.toml` is the only manifest. Its schema lives in `telos-modules` and is shared by every tool. `project.toml` is removed from the compiler, tooling, fixtures and packages.
 2. **Physical names normalize.** Module, package, project and published-package names may use any spelling that normalizes to an identifier: `-`, space and `_` become `_`, camel case is split and lowercased, any other character or a leading digit is an error. Two spellings in one directory that normalize alike are a hard error.
 3. **Package identity is the normalized name.** `parse-tools`, `parse_tools` and `ParseTools` are one package. The written spelling is kept for display only.
 4. **`namespace` is required** in `Archon.toml`. Without a manifest (standalone package, single file, REPL) it is generated from the directory or file name, unless a driver flag supplies one.

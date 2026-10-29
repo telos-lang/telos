@@ -1,9 +1,9 @@
-# Phalcom Unified Typing Integration — Composite Record/Row Amendment
+# Telos Unified Typing Integration — Composite Record/Row Amendment
 ## Repository-Grounded, Checkpoint-Driven, Patch-Grade Implementation Plan
 
 > **For agentic workers:** implement checkpoint-by-checkpoint. Use the existing `typing_integration` package as the only integration-test authority; do not create a parallel test universe.
 
-**Program goal:** extend the existing `phalcom-core/tests/core/typing_integration` system so structural Records and row polymorphism participate in the same complex typing programs as `Either`, ordinary generics, higher-order functions, type lambdas/HKTs, `Monad<F>`, `MonadAlgorithms`, nested `List<T>` applications, and—once the existing Expression/GADT elimination prerequisite is green—`Expression<F,T>` GADTs.
+**Program goal:** extend the existing `telos-core/tests/core/typing_integration` system so structural Records and row polymorphism participate in the same complex typing programs as `Either`, ordinary generics, higher-order functions, type lambdas/HKTs, `Monad<F>`, `MonadAlgorithms`, nested `List<T>` applications, and—once the existing Expression/GADT elimination prerequisite is green—`Expression<F,T>` GADTs.
 
 This amendment does **not** replace the isolated `typing_integration::rows` suite. The isolated row suite remains the diagnostic ownership layer for user-level row calculus. This amendment adds a second layer: composite programs that prove row typing composes with independent typing mechanisms.
 
@@ -11,7 +11,7 @@ This amendment does **not** replace the isolated `typing_integration::rows` suit
 
 # 1. Repository Baseline
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Exact remote HEAD:** `e932aac4e21a5b346e719ede5a24f94e7b924ab3`  
 **HEAD subject:** `feat(semantic): complete SC-4.8 typing integration`  
@@ -19,7 +19,7 @@ This amendment does **not** replace the isolated `typing_integration::rows` suit
 
 Relevant repository facts at this revision:
 
-- `phalcom-core/tests/core/typing_integration/mod.rs` already owns:
+- `telos-core/tests/core/typing_integration/mod.rs` already owns:
   - `support`
   - `either`
   - `monads`
@@ -28,13 +28,13 @@ Relevant repository facts at this revision:
   - `rows`
 - `typing_integration/support.rs` is the one shared fixture/source-composition authority.
 - `support.rs` currently composes:
-  - `sources/either.ph`
-  - `sources/monads.ph`
-  - `sources/integration_probes.ph`
-  - `sources/expression.ph`
+  - `sources/either.telos`
+  - `sources/monads.telos`
+  - `sources/integration_probes.telos`
+  - `sources/expression.telos`
   - Expression semantic/runtime probes
-  - `sources/rows/core.ph`
-  - `sources/rows/calculus.ph`
+  - `sources/rows/core.telos`
+  - `sources/rows/calculus.telos`
 - `support.rs::Ty` currently models only:
   - `Nominal`
   - `Applied`
@@ -43,15 +43,15 @@ Relevant repository facts at this revision:
   - `Fixture::assert_closed_record`
   - `Fixture::assert_open_record`
   - `Fixture::assert_record_row_parameter`
-- `sources/either.ph` is the single canonical user-level `Either<L,R>` definition.
-- `sources/monads.ph` is the single canonical source for:
+- `sources/either.telos` is the single canonical user-level `Either<L,R>` definition.
+- `sources/monads.telos` is the single canonical source for:
   - `Functor<F>`
   - `Applicative<F>`
   - `Monad<F>`
   - `EitherMonad<E>`
   - `StringEitherMonad`
   - `MonadAlgorithms`
-- `sources/rows/core.ph` is the single reusable row-calculus source and currently exposes:
+- `sources/rows/core.telos` is the single reusable row-calculus source and currently exposes:
   - `preserve`
   - `preserveValue`
   - `annotate`
@@ -218,7 +218,7 @@ Forbidden competing authority:
 ## Source of truth: generic ADT
 
 ```text
-sources/either.ph
+sources/either.telos
 ```
 
 Consumers:
@@ -236,7 +236,7 @@ Forbidden competing authority:
 ## Source of truth: HKT/Monad hierarchy
 
 ```text
-sources/monads.ph
+sources/monads.telos
 ```
 
 Consumers:
@@ -257,7 +257,7 @@ The tests must prove that the **existing** generic algorithms accept structural 
 ## Source of truth: row-polymorphic transformation
 
 ```text
-sources/rows/core.ph
+sources/rows/core.telos
 ```
 
 Consumers:
@@ -269,12 +269,12 @@ Consumers:
 
 Forbidden competing authority:
 
-- a copied `annotate`/`tagged` implementation in `row_integration_probes.ph`.
+- a copied `annotate`/`tagged` implementation in `row_integration_probes.telos`.
 
 ## Source of truth: GADT model
 
 ```text
-sources/expression.ph
+sources/expression.telos
 ```
 
 Consumers:
@@ -310,7 +310,7 @@ Do not take these shortcuts.
 
 Bad:
 
-```phalcom
+```telos
 class InputRow {
     const value: Int
     const name: String
@@ -321,13 +321,13 @@ The test exists specifically to prove `TypeData::Record` composes with ADTs/HKTs
 
 ## Do not duplicate `Either`
 
-A composite test must use `sources/either.ph`.
+A composite test must use `sources/either.telos`.
 
 ## Do not add Record-specific Monad algorithms
 
 Bad:
 
-```phalcom
+```telos
 RowMonadAlgorithms.bindRecord(...)
 ```
 
@@ -360,7 +360,7 @@ A composite test failure is an incident. Trace whether it exposes:
 - a fixture defect;
 - a still-unimplemented semantic prerequisite.
 
-Crossing from `phalcom-core/tests/...` into production code requires a separately diagnosed product incident.
+Crossing from `telos-core/tests/...` into production code requires a separately diagnosed product incident.
 
 ---
 
@@ -369,25 +369,25 @@ Crossing from `phalcom-core/tests/...` into production code requires a separatel
 Target additions:
 
 ```text
-phalcom-core/tests/core/typing_integration/
+telos-core/tests/core/typing_integration/
 ├── mod.rs
 ├── support.rs
 ├── integration.rs
 ├── row_integration.rs                  # NEW: non-GADT composite row tests
 │
 ├── sources/
-│   ├── either.ph
-│   ├── monads.ph
-│   ├── integration_probes.ph
-│   ├── expression.ph
+│   ├── either.telos
+│   ├── monads.telos
+│   ├── integration_probes.telos
+│   ├── expression.telos
 │   ├── ...
 │   ├── rows/
-│   │   └── core.ph                     # existing sole row helper source
+│   │   └── core.telos                     # existing sole row helper source
 │   │
-│   ├── row_integration_probes.ph       # NEW
-│   ├── row_integration_invalid.ph      # NEW, or split if diagnostics demand
-│   ├── expression_row_probes.ph        # NEW, gated
-│   └── expression_row_runtime_probes.ph# OPTIONAL/GATED, see C5
+│   ├── row_integration_probes.telos       # NEW
+│   ├── row_integration_invalid.telos      # NEW, or split if diagnostics demand
+│   ├── expression_row_probes.telos        # NEW, gated
+│   └── expression_row_runtime_probes.telos# OPTIONAL/GATED, see C5
 │
 └── expression/
     ├── mod.rs
@@ -432,7 +432,7 @@ InputRecord =
 
 Inside `Either.map`, invoke:
 
-```phalcom
+```telos
 RowCalculus.annotate(record, |value| { value > 0 })
 ```
 
@@ -458,7 +458,7 @@ OutputRecord =
 
 Call:
 
-```phalcom
+```telos
 RowCalculus.preserveValue(
     #{
         value: someEither,
@@ -543,7 +543,7 @@ The test must assert the nested `List` element is the exact `OutputRecord` TypeI
 
 Add a test helper source such as:
 
-```phalcom
+```telos
 class CompositeRowInference {
     @class
     make<E, T, R: RecordRow>() -> Either<E, #{ value: T, | R }> {
@@ -554,7 +554,7 @@ class CompositeRowInference {
 
 Then:
 
-```phalcom
+```telos
 let result:
     Either<
         String,
@@ -587,7 +587,7 @@ Either<String, #{ name: String, tag: String }>
 
 and map with:
 
-```phalcom
+```telos
 |record| { RowCalculus.tagged(record) }
 ```
 
@@ -745,15 +745,15 @@ The current remote repository has advanced from the original row-integration com
 ## Working set
 
 Primary:
-- `phalcom-core/tests/core/typing_integration/mod.rs`
+- `telos-core/tests/core/typing_integration/mod.rs`
 - `support.rs`
 - `integration.rs`
 - `rows/`
 - `expression/`
-- `sources/either.ph`
-- `sources/monads.ph`
-- `sources/rows/core.ph`
-- `sources/expression.ph`
+- `sources/either.telos`
+- `sources/monads.telos`
+- `sources/rows/core.telos`
+- `sources/expression.telos`
 - `docs/impl/semantic/typing-integration/typing-integration-implementation-state.md`
 
 Secondary:
@@ -775,9 +775,9 @@ git branch --show-current
 git rev-parse HEAD
 git status --short
 git log -8 --oneline -- \
-  phalcom-core/tests/core/typing_integration \
-  phalcom-semantic/src/checker/row_inference.rs \
-  phalcom-semantic/src/checker/call.rs
+  telos-core/tests/core/typing_integration \
+  telos-semantic/src/checker/row_inference.rs \
+  telos-semantic/src/checker/call.rs
 ```
 
 Record whether local HEAD equals:
@@ -789,28 +789,28 @@ e932aac4e21a5b346e719ede5a24f94e7b924ab3
 Then:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::rows:: -- --nocapture
 ```
 
 Proves isolated row integration remains green.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::either:: -- --nocapture
 ```
 
 Proves canonical Either foundation.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::monads:: -- --nocapture
 ```
 
 Proves HKT/Monad foundation.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::integration:: -- --nocapture
 ```
 
@@ -819,7 +819,7 @@ Proves existing scalar cross-feature integration.
 Finally:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression:: -- --nocapture
 ```
 
@@ -938,7 +938,7 @@ Out of scope:
 ## Required evidence
 
 ```bash
-cargo check -p phalcom-core --test core
+cargo check -p telos-core --test core
 ```
 
 Proves test helper/module API compiles.
@@ -951,7 +951,7 @@ Inspect:
 
 ```bash
 rg -n 'ROWS_CORE_SOURCE|ROW_INTEGRATION' \
-  phalcom-core/tests/core/typing_integration/support.rs
+  telos-core/tests/core/typing_integration/support.rs
 ```
 
 Required:
@@ -987,19 +987,19 @@ Risk:
 - Implementation fanout: local
 
 Owned file:
-`phalcom-core/tests/core/typing_integration/support.rs`
+`telos-core/tests/core/typing_integration/support.rs`
 
 Add constants:
 
 ```rust
 const ROW_INTEGRATION_PROBES: &str =
-    include_str!("sources/row_integration_probes.ph");
+    include_str!("sources/row_integration_probes.telos");
 
 const ROW_INTEGRATION_INVALID: &str =
-    include_str!("sources/row_integration_invalid.ph");
+    include_str!("sources/row_integration_invalid.telos");
 
 const EXPRESSION_ROW_PROBES: &str =
-    include_str!("sources/expression_row_probes.ph");
+    include_str!("sources/expression_row_probes.telos");
 ```
 
 Add builders:
@@ -1150,11 +1150,11 @@ It deliberately does not involve Monad/HKT yet, making failures easy to attribut
 ## Working set
 
 Primary:
-- new `sources/row_integration_probes.ph`
-- new `sources/row_integration_invalid.ph`
+- new `sources/row_integration_probes.telos`
+- new `sources/row_integration_invalid.telos`
 - new `row_integration.rs`
-- existing `sources/either.ph`
-- existing `sources/rows/core.ph`
+- existing `sources/either.telos`
+- existing `sources/rows/core.telos`
 
 Secondary:
 - `support.rs` only if assertions genuinely need a missing generic helper.
@@ -1185,7 +1185,7 @@ Mandatory:
 ## Required evidence
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::row_integration::direct_either_ \
   -- --nocapture
 ```
@@ -1193,14 +1193,14 @@ RUSTFLAGS='' cargo test -p phalcom-core --test core \
 Then:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::row_integration:: -- --nocapture
 ```
 
 Regression:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::either:: -- --nocapture
 ```
 
@@ -1214,7 +1214,7 @@ RUSTFLAGS='' cargo test -p phalcom-core --test core \
 
 - direct `Either.map` with scalar payload still works but Record payload returns `Unknown`;
 - a row error becomes only `GenericInferenceConflict`;
-- test requires changes outside `phalcom-core/tests`.
+- test requires changes outside `telos-core/tests`.
 
 ## Checkpoint completion
 
@@ -1247,12 +1247,12 @@ Risk:
 - Implementation fanout: multi-file test
 
 Owned files:
-- `sources/row_integration_probes.ph`
+- `sources/row_integration_probes.telos`
 - `row_integration.rs`
 
 Add source class:
 
-```phalcom
+```telos
 class RowEitherIntegrationProbe {
     @class
     mapRecord(
@@ -1324,7 +1324,7 @@ Risk:
 
 Source shape:
 
-```phalcom
+```telos
 class RowNestedAdtProbe {
     @class
     preserveNested(
@@ -1383,7 +1383,7 @@ Risk:
 
 Source:
 
-```phalcom
+```telos
 class RowEitherInvalidProbe {
     @class
     collision(
@@ -1437,10 +1437,10 @@ This is the main non-GADT flagship layer. It adds the constructor kind/type-lamb
 ## Working set
 
 Primary:
-- `row_integration_probes.ph`
-- `row_integration_invalid.ph`
+- `row_integration_probes.telos`
+- `row_integration_invalid.telos`
 - `row_integration.rs`
-- existing `sources/monads.ph`
+- existing `sources/monads.telos`
 - `support.rs`
 
 Out of scope:
@@ -1465,21 +1465,21 @@ After C3:
 Focused tests by exact names, then:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::row_integration:: -- --nocapture
 ```
 
 Regress:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::monads:: -- --nocapture
 ```
 
 and:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::integration:: -- --nocapture
 ```
 
@@ -1515,7 +1515,7 @@ Risk:
 
 Source:
 
-```phalcom
+```telos
 class RowMonadIntegrationProbe {
     @class
     bindRecord(
@@ -1654,7 +1654,7 @@ Risk:
 
 Positive source:
 
-```phalcom
+```telos
 @classmethod
 traverseRecords(
     _ monad: StringEitherMonad,
@@ -1734,7 +1734,7 @@ Expected-result inference is a separate semantic risk from argument-driven infer
 ## Working set
 
 Primary:
-- `row_integration_probes.ph`
+- `row_integration_probes.telos`
 - `row_integration.rs`
 
 Secondary:
@@ -1788,7 +1788,7 @@ Risk:
 
 Add:
 
-```phalcom
+```telos
 class CompositeRowInference {
     @class
     make<E, T, R: RecordRow>()
@@ -1809,7 +1809,7 @@ Do not add arguments that would accidentally solve the same variables.
 
 Positive:
 
-```phalcom
+```telos
 let contextual:
     Either<
         String,
@@ -1839,7 +1839,7 @@ The row solution is inferred from the canonical materialized Record.
 
 Negative:
 
-```phalcom
+```telos
 let unresolved = CompositeRowInference.make()
 ```
 
@@ -1879,7 +1879,7 @@ It must not be used to diagnose an already failing scalar Expression implementat
 Mandatory:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression:: -- --nocapture
 ```
 
@@ -1900,8 +1900,8 @@ C0–C4 may still be complete.
 Primary:
 - `expression/mod.rs`
 - new `expression/rows.rs`
-- `sources/expression.ph`
-- new `sources/expression_row_probes.ph`
+- `sources/expression.telos`
+- new `sources/expression_row_probes.telos`
 - `support.rs`
 
 Secondary:
@@ -1925,7 +1925,7 @@ Scalar prerequisite first.
 Then:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression::rows:: -- --nocapture
 ```
 
@@ -1980,9 +1980,9 @@ Risk:
 - Semantic: HIGH
 - Implementation fanout: multi-file test/source
 
-Add `expression_row_probes.ph` with a probe shaped approximately as:
+Add `expression_row_probes.telos` with a probe shaped approximately as:
 
-```phalcom
+```telos
 class ExpressionRowProbe {
     @class
     mapAndEvaluate(
@@ -2215,7 +2215,7 @@ expression/rows.rs
     GADT + Record composition, when prerequisite is green
 ```
 
-State that `sources/rows/core.ph` is the single reusable row helper source.
+State that `sources/rows/core.telos` is the single reusable row helper source.
 
 ### implementation state
 
@@ -2242,27 +2242,27 @@ Do not create another state file.
 
 ```bash
 rg -n '^\s*enum Either<L, R>' \
-  phalcom-core/tests/core/typing_integration
+  telos-core/tests/core/typing_integration
 ```
 
 Expected:
-one canonical source declaration in `sources/either.ph`.
+one canonical source declaration in `sources/either.telos`.
 
 ## One reusable RowCalculus
 
 ```bash
 rg -n '^\s*class RowCalculus\b' \
-  phalcom-core/tests/core/typing_integration
+  telos-core/tests/core/typing_integration
 ```
 
 Expected:
-one source declaration in `sources/rows/core.ph`.
+one source declaration in `sources/rows/core.telos`.
 
 ## No row-specific Monad hierarchy
 
 ```bash
 rg -n 'class .*Row.*Monad|class RowMonad|bindRecord<|traverseRecord<' \
-  phalcom-core/tests/core/typing_integration/sources
+  telos-core/tests/core/typing_integration/sources
 ```
 
 Inspect every hit.
@@ -2274,7 +2274,7 @@ Probe method names such as `bindRecord` are allowed; new algorithm definitions a
 ## No second support file
 
 ```bash
-find phalcom-core/tests/core/typing_integration \
+find telos-core/tests/core/typing_integration \
   -path '*row*' -name support.rs -print
 ```
 
@@ -2284,7 +2284,7 @@ Expected zero hits.
 
 ```bash
 rg -n 'RecordRowSolver|RecordRowVarId|GenericApplicationSession' \
-  phalcom-core/tests/core/typing_integration
+  telos-core/tests/core/typing_integration
 ```
 
 Expected zero production-test references.
@@ -2295,7 +2295,7 @@ Inspect:
 
 ```bash
 rg -n 'fn (either|monad|expression).*source|ROWS_CORE_SOURCE' \
-  phalcom-core/tests/core/typing_integration/support.rs
+  telos-core/tests/core/typing_integration/support.rs
 ```
 
 Required:
@@ -2303,7 +2303,7 @@ basic Either/Monad/Expression builders do not load row sources.
 
 ## No nominal Record workaround
 
-Inspect new `.ph` files for payload declarations.
+Inspect new `.telos` files for payload declarations.
 
 The positive composite payloads must use:
 
@@ -2322,7 +2322,7 @@ Use smallest-first evidence.
 ## C2 direct ADT/row
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::row_integration::direct_either_ \
   -- --nocapture
 ```
@@ -2332,23 +2332,23 @@ RUSTFLAGS='' cargo test -p phalcom-core --test core \
 Run exact bind/traverse tests, then:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::row_integration:: -- --nocapture
 ```
 
 ## Focused foundations
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::rows:: -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::either:: -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::monads:: -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::integration:: -- --nocapture
 ```
 
@@ -2357,17 +2357,17 @@ RUSTFLAGS='' cargo test -p phalcom-core --test core \
 Only once scalar Expression is green:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression::rows:: -- --nocapture
 
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration::expression:: -- --nocapture
 ```
 
 ## Full package
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   typing_integration:: -- --nocapture
 ```
 
@@ -2378,7 +2378,7 @@ Interpretation:
 ## Core target
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test core
 ```
 
 ## Format
@@ -2509,15 +2509,15 @@ PLAN DRIFT
 Default:
 
 ```text
-phalcom-core/tests/core/typing_integration/**
+telos-core/tests/core/typing_integration/**
 docs/impl/semantic/typing-integration/**
 ```
 
 Crossing into:
 
 ```text
-phalcom-semantic/src/**
-phalcom-ast/**
+telos-semantic/src/**
+telos-ast/**
 compiler
 VM
 ```
@@ -2538,7 +2538,7 @@ After every checkpoint record:
 - CRI-02: ...
 
 ### Decisions
-- CRD-01: `sources/rows/core.ph` remains the one row helper authority.
+- CRD-01: `sources/rows/core.telos` remains the one row helper authority.
 - CRD-02: composite builders load rows explicitly.
 - CRD-03: GADT composite work is gated on scalar Expression green.
 
@@ -2580,7 +2580,7 @@ Established:
     Record A/B while independently solving constructor F.
 
 Changed:
-    sources/row_integration_probes.ph
+    sources/row_integration_probes.telos
     row_integration.rs
 
 Evidence:
@@ -2697,7 +2697,7 @@ The **non-GADT composite row amendment** is complete only when:
 - [ ] existing Monad suite remains green;
 - [ ] existing scalar integration remains green;
 - [ ] no duplicate Either/Monad/RowCalculus source exists;
-- [ ] no row solver API leaks into `phalcom-core` tests;
+- [ ] no row solver API leaks into `telos-core` tests;
 - [ ] `LAWS.md`, README, and state file are updated.
 
 The **full composite row amendment including GADT** is complete only when all of the above are true **and**:

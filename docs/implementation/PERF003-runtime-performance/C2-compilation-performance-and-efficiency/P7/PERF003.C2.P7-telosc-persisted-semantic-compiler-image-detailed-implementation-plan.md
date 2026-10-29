@@ -4,7 +4,7 @@
 **Program:** `PERF003`  
 **Checkpoint:** `PERF003.C2`  
 **Normalized plan:** `PERF003.C2.P7`  
-**Repository:** `aureat/phalcom-lang` (`phalcom`)  
+**Repository:** `aureat/telos-lang` (`telos`)  
 **Target branch:** `perf/universe-characterization`  
 **Planning baseline audited:** `92dfde0bbe4932e8543c1228fc3bd564476f4d8f`  
 **Predecessors:** `PERF003.C2.P5` — Canonical Publication + Persistent Image Boundary; `PERF003.C2.P6` — User-Only Backend / Local Complexity Closure  
@@ -315,27 +315,27 @@ P6 final structural counter baseline
 Then perform a **bounded predecessor delta audit** only over the P7-facing boundaries:
 
 ```text
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/*
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/static_value/*
-phalcom-semantic semantic aggregate owners modified by P5/P6
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/*
+telos-semantic/src/types/store.rs
+telos-semantic/src/static_value/*
+telos-semantic semantic aggregate owners modified by P5/P6
 
-phalcom-modules/src/canonical_products.rs
-phalcom-modules/src/session.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/package_info.rs
+telos-modules/src/canonical_products.rs
+telos-modules/src/session.rs
+telos-modules/src/resolver.rs
+telos-modules/src/linker.rs
+telos-modules/src/package_info.rs
 
-phalcom-core/src/modules/canonical_universe.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core metadata composition path
+telos-core/src/modules/canonical_universe.rs
+telos-core/src/modules/compile.rs
+telos-core metadata composition path
 
-phalcom-type-meta/src/header.rs
-phalcom-type-meta/src/identity.rs
-phalcom-type-meta/src/bundle.rs
+telos-type-meta/src/header.rs
+telos-type-meta/src/identity.rs
+telos-type-meta/src/bundle.rs
 ```
 
 Do not repeat P1–P6 architectural investigations unless current source invalidates an explicit predecessor contract in this plan.
@@ -436,7 +436,7 @@ P7 closes only when the repository contains all of the following.
 A new compiler-artifact boundary, preferably:
 
 ```text
-phalcom-compiler-artifact/
+telos-compiler-artifact/
 ```
 
 owning:
@@ -462,11 +462,11 @@ reserved EXECUTABLE section identity
 ## 3.2 Projection deliverables
 
 ```text
-phalcom-modules
+telos-modules
     source compiler objects → MODULE_WORLD
     MODULE_WORLD → source-free external canonical module authority
 
-phalcom-semantic
+telos-semantic
     TypeStore ↔ portable type graph
     StaticValueStore ↔ portable static-value graph
     semantic primary aggregates ↔ SEMANTIC_WORLD
@@ -474,7 +474,7 @@ phalcom-semantic
     reconstructed current-process query fingerprints/dependencies
     loaded canonical image construction
 
-phalcom-core
+telos-core
     canonical semantic image + canonical metadata composition
     explicit artifact writer
     explicit artifact loader
@@ -558,7 +558,7 @@ Do not expose raw `u32` as an ambiguous cross-table ID.
 
 ## INV-P7-04 — Stable semantic ownership uses stable refs
 
-Reuse the existing stable semantic identity vocabulary from `phalcom-type-meta` where semantically equivalent:
+Reuse the existing stable semantic identity vocabulary from `telos-type-meta` where semantically equivalent:
 
 ```text
 StableProjectRef
@@ -599,7 +599,7 @@ Do not serialize every in-memory secondary index merely because it exists. Persi
 
 `canonical_query_persistence(kind)` remains the semantic eligibility authority. P7 may further decide whether an eligible family is present in the selected artifact capability profile, but it must not maintain an independent contradictory classification of open-world/session-local query semantics.
 
-## INV-P7-09 — Canonical metadata remains `phalcom-type-meta`
+## INV-P7-09 — Canonical metadata remains `telos-type-meta`
 
 The `METADATA` section stores the existing `SemanticMetadataBundle` model or its explicitly versioned binary representation. Do not create a second compiler metadata schema.
 
@@ -665,29 +665,29 @@ Do not make the current `canonical_universe_formal_image()` silently search arbi
 Create a new workspace crate unless predecessor implementation establishes an equivalent dedicated wire crate:
 
 ```text
-phalcom-compiler-artifact
+telos-compiler-artifact
 ```
 
 Preferred dependency direction:
 
 ```text
-phalcom-type-meta
+telos-type-meta
         │
         ▼
-phalcom-compiler-artifact
+telos-compiler-artifact
         │
         ├───────────────┐
         ▼               ▼
-phalcom-modules    phalcom-semantic
+telos-modules    telos-semantic
         │               │
         └───────┬───────┘
                 ▼
-           phalcom-core
+           telos-core
 ```
 
-The precise Cargo graph may require the artifact crate to depend only on lower-level common/stable identity crates while `phalcom-modules` and `phalcom-semantic` own conversion implementations. Preserve the no-cycle invariant even if the arrows above need a concrete adjustment.
+The precise Cargo graph may require the artifact crate to depend only on lower-level common/stable identity crates while `telos-modules` and `telos-semantic` own conversion implementations. Preserve the no-cycle invariant even if the arrows above need a concrete adjustment.
 
-## 5.1 `phalcom-compiler-artifact` owns
+## 5.1 `telos-compiler-artifact` owns
 
 ```text
 wire primitives
@@ -715,7 +715,7 @@ RuntimeTypingRegistry
 VM
 ```
 
-## 5.2 `phalcom-modules` owns
+## 5.2 `telos-modules` owns
 
 ```text
 ModuleId / interface / linked-product projection into MODULE_WORLD
@@ -725,7 +725,7 @@ module-world import validation
 WorkspaceModuleSession / resolver consumption of external canonical authority
 ```
 
-## 5.3 `phalcom-semantic` owns
+## 5.3 `telos-semantic` owns
 
 ```text
 TypeStore artifact projection/import
@@ -737,7 +737,7 @@ QUERY_IMAGE projection/import
 CanonicalUniverseFormalImage construction from loaded authorities
 ```
 
-## 5.4 `phalcom-core` owns
+## 5.4 `telos-core` owns
 
 ```text
 formal semantic image + canonical metadata composition
@@ -750,7 +750,7 @@ fresh-process source-free compiler proof
 This preserves the P5 layering rule:
 
 ```text
-phalcom-semantic ─X→ phalcom-core
+telos-semantic ─X→ telos-core
 ```
 
 ---
@@ -893,7 +893,7 @@ P7 must not persist current `Chunk`, `Callable`, `Value`, live closures, heap ob
 
 ## 7.1 Distinguish semantic fingerprints from artifact integrity
 
-Existing `phalcom-type-meta::Fingerprint128` and compiler `InputFingerprint`/`ProductFingerprint` remain semantic/internal fingerprints.
+Existing `telos-type-meta::Fingerprint128` and compiler `InputFingerprint`/`ProductFingerprint` remain semantic/internal fingerprints.
 
 Introduce a separate:
 
@@ -1080,8 +1080,8 @@ docs/implementation/PERF003-runtime-performance/
     PERF003.C2.P6-handoff.md
     PERF003.C2.P7-walkthrough.md
 
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/snapshot.rs
 P5/P6 aggregate owners
 ```
 
@@ -1123,7 +1123,7 @@ There is no unclassified compiler-required `SemanticSnapshot`/canonical-image au
 
 ---
 
-# 11. P7.T1 — Introduce `phalcom-compiler-artifact` and container v2
+# 11. P7.T1 — Introduce `telos-compiler-artifact` and container v2
 
 ## Purpose
 
@@ -1133,16 +1133,16 @@ Land the wire boundary independently of semantic content.
 
 ```text
 Cargo.toml
-phalcom-compiler-artifact/Cargo.toml
-phalcom-compiler-artifact/src/lib.rs
-phalcom-compiler-artifact/src/container.rs
-phalcom-compiler-artifact/src/header.rs
-phalcom-compiler-artifact/src/section.rs
-phalcom-compiler-artifact/src/digest.rs
-phalcom-compiler-artifact/src/codec.rs
-phalcom-compiler-artifact/src/limits.rs
-phalcom-compiler-artifact/src/error.rs
-phalcom-compiler-artifact/src/identity.rs
+telos-compiler-artifact/Cargo.toml
+telos-compiler-artifact/src/lib.rs
+telos-compiler-artifact/src/container.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/section.rs
+telos-compiler-artifact/src/digest.rs
+telos-compiler-artifact/src/codec.rs
+telos-compiler-artifact/src/limits.rs
+telos-compiler-artifact/src/error.rs
+telos-compiler-artifact/src/identity.rs
 ```
 
 Names may adapt, but keep container/codec/DTO concerns separate enough for review.
@@ -1233,12 +1233,12 @@ Create the cross-process identity layer before semantic graphs depend on it.
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/identity.rs
-phalcom-compiler-artifact/src/header.rs
-phalcom-compiler-artifact/src/digest.rs
-phalcom-type-meta/src/identity.rs          // only if a missing stable identity is proven
-phalcom-modules/src/package_info.rs        // mapping helpers only
-phalcom-semantic/src/canonical_image.rs
+telos-compiler-artifact/src/identity.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/digest.rs
+telos-type-meta/src/identity.rs          // only if a missing stable identity is proven
+telos-modules/src/package_info.rs        // mapping helpers only
+telos-semantic/src/canonical_image.rs
 ```
 
 ## T2.A — Portable package identity
@@ -1324,13 +1324,13 @@ This cannot be the artifact-loaded dependency model.
 ## Primary files
 
 ```text
-phalcom-modules/src/canonical_products.rs
-phalcom-modules/src/session.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/linker.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/session.rs
-phalcom-core/src/modules/canonical_universe.rs
+telos-modules/src/canonical_products.rs
+telos-modules/src/session.rs
+telos-modules/src/resolver.rs
+telos-modules/src/linker.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/session.rs
+telos-core/src/modules/canonical_universe.rs
 ```
 
 ## T3.A — Introduce source-free module authority
@@ -1414,13 +1414,13 @@ Persist everything local module discovery/linking needs from canonical Universe 
 ## DTO ownership
 
 ```text
-phalcom-compiler-artifact/src/module_world.rs
+telos-compiler-artifact/src/module_world.rs
 ```
 
 Conversion ownership:
 
 ```text
-phalcom-modules/src/compiler_artifact.rs
+telos-modules/src/compiler_artifact.rs
 ```
 
 or equivalent module-local file.
@@ -1506,9 +1506,9 @@ Recreate canonical type/kind semantics in a fresh process without persisting `Ty
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/semantic/type_store.rs
-phalcom-semantic/src/types/artifact.rs          // preferred conversion owner
-phalcom-semantic/src/types/store.rs             // narrow import/export APIs only
+telos-compiler-artifact/src/semantic/type_store.rs
+telos-semantic/src/types/artifact.rs          // preferred conversion owner
+telos-semantic/src/types/store.rs             // narrow import/export APIs only
 ```
 
 ## T5.A — Artifact-local IDs
@@ -1610,9 +1610,9 @@ Recreate canonical static compile-time values in a fresh store lineage.
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/semantic/static_value.rs
-phalcom-semantic/src/static_value/artifact.rs
-phalcom-semantic/src/static_value/store.rs
+telos-compiler-artifact/src/semantic/static_value.rs
+telos-semantic/src/static_value/artifact.rs
+telos-semantic/src/static_value/store.rs
 ```
 
 ## Required DTO families
@@ -1705,12 +1705,12 @@ Names are illustrative.
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/semantic/mod.rs
-phalcom-compiler-artifact/src/semantic/*.rs
-phalcom-semantic/src/artifact/mod.rs
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/snapshot.rs          // constructors/read APIs only
+telos-compiler-artifact/src/semantic/mod.rs
+telos-compiler-artifact/src/semantic/*.rs
+telos-semantic/src/artifact/mod.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/snapshot.rs          // constructors/read APIs only
 aggregate owner files as needed for bulk construction
 ```
 
@@ -1945,12 +1945,12 @@ Load immutable reusable canonical query roots without persisting `SemanticDb` st
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/query.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/artifact/query.rs
+telos-compiler-artifact/src/query.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/artifact/query.rs
 ```
 
 ## T9.A — Eligibility
@@ -2054,9 +2054,9 @@ Transport P4/P5 canonical metadata exactly once as part of `universe.telosc`.
 ## Primary files
 
 ```text
-phalcom-compiler-artifact/src/metadata.rs
-phalcom-type-meta/*                // existing schema/validator reused
-phalcom-core canonical compiler-image composition owner
+telos-compiler-artifact/src/metadata.rs
+telos-type-meta/*                // existing schema/validator reused
+telos-core canonical compiler-image composition owner
 ```
 
 ## T10.A — Use existing authority
@@ -2127,11 +2127,11 @@ Produce `universe.telosc` from the finalized source-built canonical compiler ima
 ## Primary file ownership
 
 ```text
-phalcom-core/src/modules/canonical_artifact.rs       // preferred orchestration
+telos-core/src/modules/canonical_artifact.rs       // preferred orchestration
 or a narrowly named equivalent
 ```
 
-Keep generic container encoding in `phalcom-compiler-artifact`.
+Keep generic container encoding in `telos-compiler-artifact`.
 
 ## T11.A — Writer input
 
@@ -2220,10 +2220,10 @@ Create a fresh-process compiler authority without invoking canonical source cons
 ## Primary files
 
 ```text
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-modules/src compiler-artifact import owner
+telos-core/src/modules/canonical_artifact.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/canonical_image.rs
+telos-modules/src compiler-artifact import owner
 ```
 
 ## T12.A — Loader result
@@ -2525,11 +2525,11 @@ Do not choose a weak percentage target before measuring the first correct binary
 Use actual repository test names after implementation and verify nonzero selected tests. Minimum crate checks:
 
 ```sh
-cargo check -p phalcom-compiler-artifact
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
-cargo check -p phalcom-type-meta
-cargo check -p phalcom-core --features perf-observability
+cargo check -p telos-compiler-artifact
+cargo check -p telos-modules
+cargo check -p telos-semantic
+cargo check -p telos-type-meta
+cargo check -p telos-core --features perf-observability
 cargo check -p telos-observability
 
 cargo fmt --all -- --check
@@ -2607,68 +2607,68 @@ The exact write set must be re-bound at T0, but the implementation should expect
 
 ```text
 Cargo.toml
-phalcom-compiler-artifact/Cargo.toml
-phalcom-compiler-artifact/src/lib.rs
-phalcom-compiler-artifact/src/container.rs
-phalcom-compiler-artifact/src/header.rs
-phalcom-compiler-artifact/src/section.rs
-phalcom-compiler-artifact/src/codec.rs
-phalcom-compiler-artifact/src/digest.rs
-phalcom-compiler-artifact/src/limits.rs
-phalcom-compiler-artifact/src/error.rs
-phalcom-compiler-artifact/src/identity.rs
-phalcom-compiler-artifact/src/module_world.rs
-phalcom-compiler-artifact/src/semantic/*
-phalcom-compiler-artifact/src/query.rs
-phalcom-compiler-artifact/src/metadata.rs
-phalcom-compiler-artifact/tests/*
+telos-compiler-artifact/Cargo.toml
+telos-compiler-artifact/src/lib.rs
+telos-compiler-artifact/src/container.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/section.rs
+telos-compiler-artifact/src/codec.rs
+telos-compiler-artifact/src/digest.rs
+telos-compiler-artifact/src/limits.rs
+telos-compiler-artifact/src/error.rs
+telos-compiler-artifact/src/identity.rs
+telos-compiler-artifact/src/module_world.rs
+telos-compiler-artifact/src/semantic/*
+telos-compiler-artifact/src/query.rs
+telos-compiler-artifact/src/metadata.rs
+telos-compiler-artifact/tests/*
 ```
 
-## 26.2 `phalcom-modules`
+## 26.2 `telos-modules`
 
 ```text
-phalcom-modules/Cargo.toml
-phalcom-modules/src/canonical_products.rs
-phalcom-modules/src/session.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/package_info.rs
-phalcom-modules/src/compiler_artifact.rs      // likely new
+telos-modules/Cargo.toml
+telos-modules/src/canonical_products.rs
+telos-modules/src/session.rs
+telos-modules/src/resolver.rs
+telos-modules/src/linker.rs
+telos-modules/src/package_info.rs
+telos-modules/src/compiler_artifact.rs      // likely new
 module-focused tests
 ```
 
-## 26.3 `phalcom-semantic`
+## 26.3 `telos-semantic`
 
 ```text
-phalcom-semantic/Cargo.toml
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/artifact.rs        // likely new
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/static_value/artifact.rs // likely new
-phalcom-semantic/src/artifact/mod.rs           // likely new
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/query.rs
+telos-semantic/Cargo.toml
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/artifact.rs        // likely new
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/artifact.rs // likely new
+telos-semantic/src/artifact/mod.rs           // likely new
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/query.rs
 aggregate owner files requiring validated bulk constructors
 semantic integration tests
 ```
 
-## 26.4 `phalcom-core`
+## 26.4 `telos-core`
 
 ```text
-phalcom-core/Cargo.toml
-phalcom-core/src/modules/mod.rs
-phalcom-core/src/modules/canonical_artifact.rs   // likely new
-phalcom-core/src/modules/canonical_universe.rs   // preserve P8-facing source path
-phalcom-core/src/modules/compile.rs              // explicit loaded-image injection only if needed
-phalcom-core/tests/core/*
+telos-core/Cargo.toml
+telos-core/src/modules/mod.rs
+telos-core/src/modules/canonical_artifact.rs   // likely new
+telos-core/src/modules/canonical_universe.rs   // preserve P8-facing source path
+telos-core/src/modules/compile.rs              // explicit loaded-image injection only if needed
+telos-core/tests/core/*
 possibly a dedicated child-process integration test binary/fixture
 ```
 
-## 26.5 `phalcom-type-meta`
+## 26.5 `telos-type-meta`
 
 Prefer no semantic redesign. Touch only for:
 
@@ -2795,7 +2795,7 @@ impls                      StableImplRef order
 artifact-local arena nodes explicit ID order
 query roots                stable portable QueryKey order
 query dependencies         stable key order
-metadata                   existing phalcom-type-meta deterministic order
+metadata                   existing telos-type-meta deterministic order
 section directory          SectionKind order
 ```
 

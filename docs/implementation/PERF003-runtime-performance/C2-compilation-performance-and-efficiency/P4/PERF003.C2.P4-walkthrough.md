@@ -13,14 +13,14 @@ next-action and failing-fixture statements where its newer evidence applies.
 ## 1. Executive Summary
 
 This increment implements the core semantic foundations of **PERF003.C2.P4** ("Profile/Root-Driven Metadata Reachability Architecture"):
-1. **Metadata Reachability Engine (`P4.T2`, `P4.T3`)**: Implemented `MetadataRootSet`, `MetadataRetentionRequest`, `MetadataReachabilityClosure`, `ReachabilityMetrics`, and `compute_reachability_closure(...)` in `phalcom-semantic/src/metadata/reachability.rs`.
+1. **Metadata Reachability Engine (`P4.T2`, `P4.T3`)**: Implemented `MetadataRootSet`, `MetadataRetentionRequest`, `MetadataReachabilityClosure`, `ReachabilityMetrics`, and `compute_reachability_closure(...)` in `telos-semantic/src/metadata/reachability.rs`.
 2. **Declaration-Owner Indexing (`P4.T4`)**: Added secondary index maps to `CallableSignatureTable` and `FieldSignatureTable` to eliminate $O(\text{declarations} \times \text{all callables})$ whole-table owner scans.
 3. **Canonical Authority Elision (`P4.T3`, `P4.T6`)**: Enforced the invariant that canonical Universe entities (`module_id.project.is_universe()`) are never duplicated into ordinary user bundles; their nominal references remain cross-pool pointers to the canonical pool.
 4. **Observability Metrics (`P4.T10`)**: Added 14 new `PerfCounter` variants in `telos-observability/src/metric.rs` tracking metadata roots, traversed dependencies, retained entities, elisions, and lookups.
 
 ---
 
-## 2. Declaration-Owner Indexing (`phalcom-semantic/src/signature.rs`)
+## 2. Declaration-Owner Indexing (`telos-semantic/src/signature.rs`)
 
 Previously, associating callables and fields with their enclosing declarations required scanning every entry in `CallableSignatureTable` and `FieldSignatureTable` for each declaration.
 
@@ -39,7 +39,7 @@ Previously, associating callables and fields with their enclosing declarations r
 
 ---
 
-## 3. Metadata Reachability Engine (`phalcom-semantic/src/metadata/reachability.rs`)
+## 3. Metadata Reachability Engine (`telos-semantic/src/metadata/reachability.rs`)
 
 Implemented the reachability closure traversal that replaces aggregate semantic table dumps with focused, profile-bounded slices:
 
@@ -83,12 +83,12 @@ Added 14 `PerfCounter` variants:
 ## 5. Verification Evidence
 
 1. `cargo check -p telos-observability`: PASS (clean).
-2. `cargo check -p phalcom-semantic`: PASS (clean).
-3. `cargo test -p phalcom-semantic --lib signature::tests`:
+2. `cargo check -p telos-semantic`: PASS (clean).
+3. `cargo test -p telos-semantic --lib signature::tests`:
    - `signature::tests::callable_owner_index_tracks_membership_removal_and_cloning`: PASS
    - `signature::tests::field_owner_index_tracks_membership_removal_and_cloning`: PASS
    - Total 6 passed, 0 failed.
-4. `cargo test -p phalcom-semantic --lib metadata::reachability::tests`:
+4. `cargo test -p telos-semantic --lib metadata::reachability::tests`:
    - `metadata::reachability::tests::metadata_root_set_tracks_cardinalities`: PASS
    - `metadata::reachability::tests::reachability_closure_minimal_vs_public_retention`: PASS
    - `metadata::reachability::tests::reachability_closure_elides_canonical_authorities`: PASS
@@ -101,7 +101,7 @@ Added 14 `PerfCounter` variants:
 1. **`P4.T1`**: Plumbing implemented in the 2026-10-13 continuation; retained-session end-to-end gate remains blocked.
 2. **`P4.T5`**: Cut `MetadataExporter::build_bundle` over to `compute_reachability_closure` and closure-scoped entity iteration.
 3. **`P4.T6`**: Enforce canonical metadata partitioning in compiler lowering (only canonical bootstrap exports Universe entities).
-4. **`P4.T7` & `P4.T8`**: Add stable identity indexes (`StableDeclarationRef`, `StableCallableRef`, `StableFieldRef`) to `RuntimeTypingRegistry` and update `phalcom-core/src/typing/inspect.rs` to eliminate same-pool reflection assumptions.
+4. **`P4.T7` & `P4.T8`**: Add stable identity indexes (`StableDeclarationRef`, `StableCallableRef`, `StableFieldRef`) to `RuntimeTypingRegistry` and update `telos-core/src/typing/inspect.rs` to eliminate same-pool reflection assumptions.
 5. **`P4.T9`**: Record canonical interface fingerprint compatibility descriptor in `CompiledProgram` and validate upon materialization.
 6. **`P4.T11`**: Run focused compiler and reflection regression suites.
 
@@ -129,9 +129,9 @@ Completed evidence:
 | Check | Result |
 |---|---|
 | New regression before implementation | Compilation rejected missing options/API; one fixture assertion was mechanically corrected to use the published source-index API |
-| `RUSTFLAGS='' cargo check -p phalcom-core --features perf-observability` | PASS, 18.99 s |
-| `RUSTFLAGS='' cargo test -p phalcom-core --lib empty_projection_preserves_explicit_metadata_profile` | PASS, 1 selected, 0.01 s execution |
-| `RUSTFLAGS='' cargo test -p phalcom-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication` | FAIL, 1 selected, 41.58 s; legacy non-Symbol Record remainder export |
+| `RUSTFLAGS='' cargo check -p telos-core --features perf-observability` | PASS, 18.99 s |
+| `RUSTFLAGS='' cargo test -p telos-core --lib empty_projection_preserves_explicit_metadata_profile` | PASS, 1 selected, 0.01 s execution |
+| `RUSTFLAGS='' cargo test -p telos-core --lib metadata_profile_is_explicit_and_independent_of_semantic_publication` | FAIL, 1 selected, 41.58 s; legacy non-Symbol Record remainder export |
 | Exact `modules::canonical_universe::tests::canonical_universe_program_is_process_singleton` | FAIL, 1 selected, 0.05 s; ProductKind source-index rejection before projection |
 | Scoped rustfmt check | Own formatting corrected; predecessor `compile_session.rs` line wrapping remains outside this patch |
 | `git diff --check` | PASS |
@@ -221,7 +221,7 @@ native contracts, semantic projection or RuntimePublic metadata export.
 
 ### PR-B investigation at stop
 
-No `phalcom-type-meta` source, schema version, codec, validation, runtime identity
+No `telos-type-meta` source, schema version, codec, validation, runtime identity
 or reflection representation was changed. Schema remains v12. Investigation
 confirmed the producer is JSON serde-based (`encode.rs`), advertises schemas
 1–12, and currently represents fixed fields by Symbol-only `name` and anonymous
@@ -256,7 +256,7 @@ incident diagnosis or change the accepted T1 defaults.
 ## 9. Full Implementation and Certification
 
 ### PR-B Schema v13 and Contextual Normalization
-- Bumped schema version to 13 in `phalcom-type-meta`.
+- Bumped schema version to 13 in `telos-type-meta`.
 - Introduced `RecordKeyRef` (`Symbol`, `String`, `Int`, `Bool`) supporting heterogeneous Record keys.
 - Extended `AnonymousRecordRemainderRef` and `ScopedAnonymousRecordRemainderRef` with explicit `key_type` and `value_type`.
 - Implemented contextual legacy decoding in `legacy_record.rs`: legacy bundles require loader-supplied canonical Symbol identity to insert canonical Symbol nodes, relocate all node IDs, and preserve legacy provenance (`legacy_fingerprint_schema_version = Some(12)`).
@@ -286,17 +286,17 @@ incident diagnosis or change the accepted T1 defaults.
 
 | Gate | Command / Test Filter | Result |
 |---|---|---|
-| Schema v13 & legacy decode | `cargo test -p phalcom-type-meta --test schema_compat` | PASS (23 passed, 0.01 s) |
-| Runtime typing identity | `cargo test -p phalcom-core --lib typing::identity::tests` | PASS (8 passed, 0.00 s) |
-| Complete typing suite | `cargo test -p phalcom-core --lib typing::` | PASS (13 passed, 0.00 s) |
-| Reachability closure | `cargo test -p phalcom-semantic --lib metadata::reachability::tests` | PASS (4 passed, 0.03 s) |
-| Record export & fingerprints | `cargo test -p phalcom-semantic --test semantic record_metadata_` | PASS (4 passed, 0.01 s) |
-| Retained alias remainder | `cargo test -p phalcom-semantic --test semantic retained_public_fixed_fields_alias_keeps_heterogeneous_remainder` | PASS (1 passed, 0.00 s) |
-| Canonical compiler singleton | `cargo test -p phalcom-core --lib modules::canonical_universe::tests` | PASS (6 passed, 41.09 s) |
-| Module compilation options | `cargo test -p phalcom-core --lib modules::compile::tests` | PASS (3 passed, 40.36 s) |
-| Metadata compatibility | `cargo test -p phalcom-core --lib modules::materialize::tests` | PASS (1 passed, 0.00 s) |
-| Metadata row display | `cargo test -p phalcom-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail` | PASS (1 passed, 0.01 s) |
-| Core observability build | `cargo check -p phalcom-core --features perf-observability` | PASS (clean) |
-| Semantic build check | `cargo check -p phalcom-semantic` | PASS (clean) |
-| Type-meta formatting | `cargo fmt --package phalcom-type-meta -- --check` | PASS (clean) |
+| Schema v13 & legacy decode | `cargo test -p telos-type-meta --test schema_compat` | PASS (23 passed, 0.01 s) |
+| Runtime typing identity | `cargo test -p telos-core --lib typing::identity::tests` | PASS (8 passed, 0.00 s) |
+| Complete typing suite | `cargo test -p telos-core --lib typing::` | PASS (13 passed, 0.00 s) |
+| Reachability closure | `cargo test -p telos-semantic --lib metadata::reachability::tests` | PASS (4 passed, 0.03 s) |
+| Record export & fingerprints | `cargo test -p telos-semantic --test semantic record_metadata_` | PASS (4 passed, 0.01 s) |
+| Retained alias remainder | `cargo test -p telos-semantic --test semantic retained_public_fixed_fields_alias_keeps_heterogeneous_remainder` | PASS (1 passed, 0.00 s) |
+| Canonical compiler singleton | `cargo test -p telos-core --lib modules::canonical_universe::tests` | PASS (6 passed, 41.09 s) |
+| Module compilation options | `cargo test -p telos-core --lib modules::compile::tests` | PASS (3 passed, 40.36 s) |
+| Metadata compatibility | `cargo test -p telos-core --lib modules::materialize::tests` | PASS (1 passed, 0.00 s) |
+| Metadata row display | `cargo test -p telos-core --test core applied_record_row_metadata_display_preserves_field_types_and_tail` | PASS (1 passed, 0.01 s) |
+| Core observability build | `cargo check -p telos-core --features perf-observability` | PASS (clean) |
+| Semantic build check | `cargo check -p telos-semantic` | PASS (clean) |
+| Type-meta formatting | `cargo fmt --package telos-type-meta -- --check` | PASS (clean) |
 | Whitespace hygiene | `git diff --check` | PASS (clean) |

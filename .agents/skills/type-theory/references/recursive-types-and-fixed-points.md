@@ -51,7 +51,7 @@ unfold : μX.F(X) -> F(μX.F(X))
 
 Nominal OO types often avoid exposing either model directly: class/ADT declaration identity acts as a recursion boundary.
 
-Phalcom should only expose explicit `μ`-style types if a real language use case requires them.
+Telos should only expose explicit `μ`-style types if a real language use case requires them.
 
 ## 3. Nominal recursion
 
@@ -140,7 +140,7 @@ Some recursive type systems require `F` to be contractive: recursive variable oc
 
 The exact condition depends on the type algebra, especially with negation, intersections, and contravariance.
 
-For first Phalcom recursive constructs, prefer nominal/ADT/protocol boundaries with simple guardedness over exposing unrestricted equi-recursive aliases.
+For first Telos recursive constructs, prefer nominal/ADT/protocol boundaries with simple guardedness over exposing unrestricted equi-recursive aliases.
 
 ## 8. Recursive subtyping
 

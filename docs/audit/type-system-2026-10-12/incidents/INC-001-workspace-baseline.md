@@ -5,8 +5,8 @@ Severity: P2 (baseline/release evidence blocker; no confirmed type-system defect
 Confidence: High  
 Status: Baseline / unrelated to active type-system audit implementation  
 
-Subsystem: `phalcom-ast` parser and snapshot test fixtures  
-Owning file: `phalcom-ast/tests/parser.rs`; AST snapshot fixtures  
+Subsystem: `telos-ast` parser and snapshot test fixtures  
+Owning file: `telos-ast/tests/parser.rs`; AST snapshot fixtures  
 Owning function: `parser::record_pattern_remainder_is_terminal_and_map_patterns_are_explicit`  
 Affected consumers: Workspace test certification and parser/type-syntax integration evidence  
 
@@ -39,7 +39,7 @@ wrote six `.snap.new` files.
 
 For the parser behavior, the existing test named above is the minimal
 reproducer. For the snapshot state, run the six affected tests in
-`phalcom-ast/tests/parser.rs` or rerun the workspace test.
+`telos-ast/tests/parser.rs` or rerun the workspace test.
 
 ## Reproduction command
 

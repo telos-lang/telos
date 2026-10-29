@@ -17,14 +17,14 @@ next_plan: null
 planning_baseline_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 planning_baseline_commit: "feat(lang005): continue P5 iterator surface"
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 ---
 
 # Checkpoint Record — LANG006.C1 Declaration Modifiers, Access Domains, Native/Foreign Boundaries, and Universe Surface Normalization
 
 ## 1. Checkpoint purpose and authority
 
-`LANG006.C1` is the first checkpoint of the new `LANG006` language-change package. It standardizes declaration modifiers and access control so Phalcom no longer encodes ordinary visibility or implementation origin through Universe-specific identifier spellings and compiler privilege conventions.
+`LANG006.C1` is the first checkpoint of the new `LANG006` language-change package. It standardizes declaration modifiers and access control so Telos no longer encodes ordinary visibility or implementation origin through Universe-specific identifier spellings and compiler privilege conventions.
 
 This checkpoint is the planning authority for the completed corrective plans
 `LANG006.C1.P2` and `LANG006.C1.P3`; the P1 record remains the historical
@@ -48,7 +48,7 @@ The package's central rule is:
 
 The canonical target therefore looks like:
 
-```phalcom
+```telos
 native class Buffer {
   private _storage: Bytes
   module _cursor: Int
@@ -67,7 +67,7 @@ native class Buffer {
 
 rather than:
 
-```phalcom
+```telos
 @native
 class Buffer {
   __storage
@@ -80,7 +80,7 @@ The checkpoint does **not** attempt to make Universe completely ordinary. Univer
 
 The governing architectural sentence is:
 
-> **Universe may retain special bootstrap provenance, but ordinary visibility, selector identity, field identity, typing, and native declaration syntax must obey the same language rules as other Phalcom Projects.**
+> **Universe may retain special bootstrap provenance, but ordinary visibility, selector identity, field identity, typing, and native declaration syntax must obey the same language rules as other Telos Projects.**
 
 ---
 
@@ -90,7 +90,7 @@ The following decisions are fixed inputs to planning.
 
 ### 2.1 New keywords
 
-Phalcom gains these reserved keywords:
+Telos gains these reserved keywords:
 
 ```text
 native
@@ -108,7 +108,7 @@ There is **no `public` keyword**.
 
 ### 2.2 New built-in attributes
 
-Phalcom gains these built-in attributes:
+Telos gains these built-in attributes:
 
 ```text
 @intrinsic
@@ -145,13 +145,13 @@ There is no alternate spelling.
 
 Thus:
 
-```phalcom
+```telos
 foo() { ... }
 ```
 
 and:
 
-```phalcom
+```telos
 native foo() -> Int
 ```
 
@@ -159,7 +159,7 @@ are public declarations.
 
 The language does not accept:
 
-```phalcom
+```telos
 public foo()
 ```
 
@@ -185,13 +185,13 @@ Current internal methods must be classified and migrated to ordinary selector na
 
 Example:
 
-```phalcom
+```telos
 @internal @native _$byteAt(_ index: Int) -> Option<Int>
 ```
 
 becomes conceptually:
 
-```phalcom
+```telos
 internal native byteAt(_ index: Int) -> Option<Int>
 ```
 
@@ -203,13 +203,13 @@ The general `__name` implementation-field convention is retired.
 
 A field such as:
 
-```phalcom
+```telos
 __internalField
 ```
 
 becomes an ordinary `_field` with explicit visibility:
 
-```phalcom
+```telos
 internal _internalField
 ```
 
@@ -270,7 +270,7 @@ An ordinary callable selector remains an ordinary selector regardless of visibil
 
 For example:
 
-```phalcom
+```telos
 internal native byteAt(_ index: Int) -> Option<Int>
 ```
 
@@ -292,7 +292,7 @@ Native/foreign implementation kind is not part of selector identity.
 
 Similarly, a field:
 
-```phalcom
+```telos
 internal _state
 ```
 
@@ -318,12 +318,12 @@ There is no surface `Public` modifier.
 The normalized implementation-kind model is conceptually:
 
 ```text
-Phalcom
+Telos
 Native
 Foreign
 ```
 
-A declaration with no implementation-kind keyword is `Phalcom`.
+A declaration with no implementation-kind keyword is `Telos`.
 
 ### 3.4 Metadata classification
 
@@ -361,7 +361,7 @@ The intended access-control relations are identity-based and lexical, not spelli
 
 `private` retains the existing lexical-class rule.
 
-```phalcom
+```telos
 private helper() { ... }
 ```
 
@@ -401,7 +401,7 @@ C1 does not introduce a second top-level declaration-visibility system. Top-leve
 
 Thus:
 
-```phalcom
+```telos
 module helper()
 ```
 
@@ -439,13 +439,13 @@ caller.project_id == declaration.project_id
 
 is the core relation.
 
-This makes `internal` a normal language capability for any Phalcom Project, not a Universe privilege.
+This makes `internal` a normal language capability for any Telos Project, not a Universe privilege.
 
 ---
 
 ## 5. Internal domains outside normal Projects
 
-Phalcom already supports source that does not belong to a normal resolved Project.
+Telos already supports source that does not belong to a normal resolved Project.
 
 C1 therefore must not define `internal` as "same ProjectId or unusable".
 
@@ -492,13 +492,13 @@ Therefore every existing `_field` in the affected source corpus must be audited.
 
 Where current behavior must remain private, migration must make it explicit:
 
-```phalcom
+```telos
 private _state
 ```
 
 Where collaboration requires a broader implementation boundary, use:
 
-```phalcom
+```telos
 module _state
 package _state
 internal _state
@@ -546,7 +546,7 @@ declaration
 
 Example:
 
-```phalcom
+```telos
 @primitive
 @intrinsic
 internal native suspend(_ value: Dynamic) -> Dynamic
@@ -560,7 +560,7 @@ A declaration may contain at most one visibility modifier.
 
 Reject:
 
-```phalcom
+```telos
 private protected foo()
 module package foo()
 internal private foo()
@@ -570,7 +570,7 @@ A declaration may contain at most one implementation-kind modifier.
 
 Reject:
 
-```phalcom
+```telos
 native foreign foo()
 foreign native foo()
 ```
@@ -579,13 +579,13 @@ foreign native foo()
 
 The parser/formatter should converge on:
 
-```phalcom
+```telos
 internal native foo()
 ```
 
 rather than:
 
-```phalcom
+```telos
 native internal foo()
 ```
 
@@ -595,7 +595,7 @@ The P1 header may decide whether noncanonical order is a parser error or accepte
 
 C1 does **not** use:
 
-```phalcom
+```telos
 internal class Foo
 package class Foo
 module class Foo
@@ -648,13 +648,13 @@ If crate boundaries require mirrored enums, conversions must be exhaustive and t
 
 Normative meaning:
 
-> A native declaration is a Phalcom declaration whose implementation or runtime representation is supplied by a Phalcom native implementation provider rather than by the declaration's ordinary Phalcom body.
+> A native declaration is a Telos declaration whose implementation or runtime representation is supplied by a Telos native implementation provider rather than by the declaration's ordinary Telos body.
 
 ### 9.1 Native is not visibility
 
 All of these are conceptually distinct:
 
-```phalcom
+```telos
 native foo() -> Int
 private native foo() -> Int
 protected native foo() -> Int
@@ -669,11 +669,11 @@ Native implementation code must not receive blanket internal authority.
 
 For a callable:
 
-```phalcom
+```telos
 native decode(_ bytes: Bytes) -> Image
 ```
 
-the source signature remains the Phalcom semantic contract.
+the source signature remains the Telos semantic contract.
 
 The declaration participates in:
 
@@ -695,13 +695,13 @@ A body that looks executable but is guaranteed not to execute is not a stable la
 
 Therefore the target source is:
 
-```phalcom
+```telos
 native decode(_ bytes: Bytes) -> Image
 ```
 
 not:
 
-```phalcom
+```telos
 native decode(_ bytes: Bytes) -> Image {
   ...
 }
@@ -713,7 +713,7 @@ Existing historical `@native` reference-bodied declarations must be migrated del
 
 C1 must preserve native-backed canonical Universe identities and allow the language to express implementation-backed type declarations such as:
 
-```phalcom
+```telos
 native class String is Object {
   ...
 }
@@ -725,7 +725,7 @@ A native class does not make every body inside it native.
 
 Example:
 
-```phalcom
+```telos
 native class String is Object {
   internal native byteCount -> Int
 
@@ -735,13 +735,13 @@ native class String is Object {
 }
 ```
 
-`size` is ordinary Phalcom implementation.
+`size` is ordinary Telos implementation.
 
 ### 9.5 Native outside Universe
 
 The keyword `native` is **not Universe-only**.
 
-It is intended as a general Phalcom declaration mechanism for mixed Phalcom/native projects.
+It is intended as a general Telos declaration mechanism for mixed Telos/native projects.
 
 C1 must therefore avoid hard-coding:
 
@@ -763,12 +763,12 @@ Normative distinction:
 
 ```text
 native
-    Phalcom owns the declaration;
+    Telos owns the declaration;
     native extension/provider code supplies implementation.
 
 foreign
-    the referenced declaration/entity originates outside Phalcom;
-    Phalcom describes an interoperability boundary.
+    the referenced declaration/entity originates outside Telos;
+    Telos describes an interoperability boundary.
 ```
 
 Native and foreign are mutually exclusive.
@@ -948,7 +948,7 @@ Method/reflection objects
 
 These typically become:
 
-```phalcom
+```telos
 internal native foo(...)
 ```
 
@@ -956,11 +956,11 @@ or a narrower visibility based on actual call sites.
 
 ### 13.2 Source-defined implementation helper
 
-Some `_$` members are implemented fully in `.ph`.
+Some `_$` members are implemented fully in `.telos`.
 
 These become ordinary source methods/getters such as:
 
-```phalcom
+```telos
 private foo(...)
 module foo(...)
 package foo(...)
@@ -1007,7 +1007,7 @@ plus explicit visibility.
 
 Examples:
 
-```phalcom
+```telos
 private _state
 module _cursor
 package _cache
@@ -1032,7 +1032,7 @@ until migration is complete.
 Planning is grounded against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   e0a77646c56f8b1a7e7692993d378d43bf3fc424
 commit:     feat(lang005): continue P5 iterator surface
@@ -1045,7 +1045,7 @@ Verified current facts include the following.
 
 ### 15.1 Lexer/AST namespaces are explicit
 
-`phalcom-ast` currently distinguishes:
+`telos-ast` currently distinguishes:
 
 ```text
 Identifier
@@ -1060,7 +1060,7 @@ Therefore C1 is not merely a semantic rename. It changes lexical and AST structu
 
 ### 15.2 Semantic visibility is incomplete for C1
 
-`phalcom-semantic/src/surface.rs` currently models:
+`telos-semantic/src/surface.rs` currently models:
 
 ```text
 Public
@@ -1075,7 +1075,7 @@ The current comment still describes Internal as core/privileged visibility.
 
 ### 15.3 Runtime visibility is likewise incomplete
 
-`phalcom-core/src/method/mod.rs` has the same four-case model.
+`telos-core/src/method/mod.rs` has the same four-case model.
 
 Runtime send authorization currently treats `Internal` through caller privilege rather than a Project/domain identity relation.
 
@@ -1095,8 +1095,8 @@ native metadata visibility
 This logic appears across:
 
 ```text
-phalcom-core compiler lowering
-phalcom-semantic declaration checking
+telos-core compiler lowering
+telos-semantic declaration checking
 trait/property handling
 delegation handling
 editor access checks
@@ -1232,7 +1232,7 @@ Native code has no bytecode frame, so existing native execution context remains 
 
 C1 should evolve it rather than bypass it.
 
-A native implementation must execute with authority derived from the Phalcom declaration it implements.
+A native implementation must execute with authority derived from the Telos declaration it implements.
 
 It must **not**:
 
@@ -1273,7 +1273,7 @@ native descriptor
 verified structural binding
 ```
 
-The source declaration remains authoritative for the Phalcom-facing type/signature.
+The source declaration remains authoritative for the Telos-facing type/signature.
 
 The provider metadata remains authoritative for implementation binding facts.
 
@@ -1337,7 +1337,7 @@ visibility:
     internal
 
 implementationKind:
-    phalcom
+    telos
     native
     foreign
 ```
@@ -1406,7 +1406,7 @@ pattern bindings
 type parameters
 ```
 
-The header must explicitly establish Phalcom's keyword-as-selector/property-name rule for these tokens.
+The header must explicitly establish Telos's keyword-as-selector/property-name rule for these tokens.
 
 The parser already has precedent for some keywords remaining usable in property-name contexts. C1 must make that intentional rather than accidental.
 
@@ -1589,7 +1589,7 @@ with precise migration behavior.
 
 Cover the canonical combinations:
 
-```phalcom
+```telos
 foo()
 
 private foo()
@@ -1891,7 +1891,7 @@ C1 must not accidentally remove or reinterpret standardized `__name__` protocols
 
 ### C1-I11 — Foreign is distinct from native
 
-The semantic model must not collapse foreign declarations into native declarations merely because both lack ordinary Phalcom bodies.
+The semantic model must not collapse foreign declarations into native declarations merely because both lack ordinary Telos bodies.
 
 ### C1-I12 — Export semantics stay orthogonal
 
@@ -1911,7 +1911,7 @@ A partial migration could produce:
 typechecks but fails at runtime
 hidden in completion but callable dynamically
 works directly but fails through method reference
-works from Phalcom but fails in native implementation
+works from Telos but fails in native implementation
 source says one visibility while descriptor installs another
 ```
 
@@ -2047,7 +2047,7 @@ Final canonical order remains visibility before implementation kind.
 
 ### 32.4 Shared enum placement
 
-Need resolve whether `Visibility` and `ImplementationKind` live in `phalcom-common` or use explicit mirrored AST/semantic/runtime enums due crate dependency constraints.
+Need resolve whether `Visibility` and `ImplementationKind` live in `telos-common` or use explicit mirrored AST/semantic/runtime enums due crate dependency constraints.
 
 No string-based model is permitted.
 
@@ -2074,9 +2074,9 @@ This prevents accidental source breakage beyond intentional reservation.
 
 ## 33. Expected completion state
 
-At C1 completion, canonical Phalcom should support source such as:
+At C1 completion, canonical Telos should support source such as:
 
-```phalcom
+```telos
 native class Buffer {
   private _storage: Bytes
   module _cursor: Int
@@ -2123,11 +2123,11 @@ rawCapacity
     @primitive/@intrinsic legal because this declaration is in canonical Universe
 
 normalizeIndex
-    ordinary Phalcom method
+    ordinary Telos method
     package visibility
 
 at
-    ordinary public Phalcom method
+    ordinary public Telos method
     public because no visibility modifier exists
 ```
 
@@ -2231,7 +2231,7 @@ bounded `Foreign`, and tooling/specification parity.
 
 Durable interfaces established in the current worktree:
 
-- `phalcom-semantic::access` publishes declaration and caller module/package/
+- `telos-semantic::access` publishes declaration and caller module/package/
   project provenance from canonical module topology; editor and checker paths
   share the same access relation and no longer reconstruct package identity
   from paths.
@@ -2244,7 +2244,7 @@ Durable interfaces established in the current worktree:
   parameter shape/types, and return types through semantic products. The
   comparison treats erased/dynamic metadata as non-conflicting and preserves
   receiver-flow and setter semantics explicitly.
-- `phalcom-common::ImplementationKind` is the language category; the old
+- `telos-common::ImplementationKind` is the language category; the old
   native-meta axis is now `ImplementationProvenance`. `Foreign` is retained
   through semantic/presentation products and fails at an explicit unsupported
   binding boundary.

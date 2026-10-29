@@ -15,8 +15,8 @@ fn new_creates_binary_package_by_default() {
 
     assert!(pkg_path.join("Archon.toml").is_file());
     assert!(pkg_path.join(".gitignore").is_file());
-    assert!(pkg_path.join("src/package.ph").is_file());
-    assert!(pkg_path.join("src/main.ph").is_file());
+    assert!(pkg_path.join("src/.telos").is_file());
+    assert!(pkg_path.join("src/main.telos").is_file());
 
     let manifest_content = fs::read_to_string(pkg_path.join("Archon.toml")).expect("read manifest");
     assert!(manifest_content.contains("name = \"my_app\""));
@@ -38,10 +38,10 @@ fn new_creates_library_package_with_lib_flag() {
 
     assert!(pkg_path.join("Archon.toml").is_file());
     assert!(pkg_path.join(".gitignore").is_file());
-    assert!(pkg_path.join("src/package.ph").is_file());
-    assert!(pkg_path.join("src/lib.ph").is_file());
-    assert!(pkg_path.join("tests/package.ph").is_file());
-    assert!(pkg_path.join("tests/smoke.ph").is_file());
+    assert!(pkg_path.join("src/.telos").is_file());
+    assert!(pkg_path.join("src/lib.telos").is_file());
+    assert!(pkg_path.join("tests/.telos").is_file());
+    assert!(pkg_path.join("tests/smoke.telos").is_file());
 
     let manifest_content = fs::read_to_string(pkg_path.join("Archon.toml")).expect("read manifest");
     assert!(manifest_content.contains("name = \"my_lib\""));
@@ -100,8 +100,8 @@ fn init_initializes_empty_directory() {
 
     assert!(pkg_path.join("Archon.toml").is_file());
     assert!(pkg_path.join(".gitignore").is_file());
-    assert!(pkg_path.join("src/package.ph").is_file());
-    assert!(pkg_path.join("src/main.ph").is_file());
+    assert!(pkg_path.join("src/.telos").is_file());
+    assert!(pkg_path.join("src/main.telos").is_file());
 }
 
 #[test]
@@ -111,12 +111,12 @@ fn init_preserves_existing_main_ph_and_infers_bin() {
     let src_dir = pkg_path.join("src");
     fs::create_dir_all(&src_dir).expect("create src");
     let custom_main = "public fn main() -> Int {\n    42\n}\n";
-    fs::write(src_dir.join("main.ph"), custom_main).expect("write main");
+    fs::write(src_dir.join("main.telos"), custom_main).expect("write main");
 
     let code = run_archon(&["init", pkg_path.to_str().unwrap()]);
     assert_eq!(code, 0);
 
-    assert_eq!(fs::read_to_string(src_dir.join("main.ph")).unwrap(), custom_main);
+    assert_eq!(fs::read_to_string(src_dir.join("main.telos")).unwrap(), custom_main);
     assert!(pkg_path.join("Archon.toml").is_file());
     let manifest = fs::read_to_string(pkg_path.join("Archon.toml")).unwrap();
     assert!(manifest.contains("[[bin]]"));
@@ -129,12 +129,12 @@ fn init_preserves_existing_lib_ph_and_infers_lib() {
     let src_dir = pkg_path.join("src");
     fs::create_dir_all(&src_dir).expect("create src");
     let custom_lib = "public fn compute() -> Int {\n    100\n}\n";
-    fs::write(src_dir.join("lib.ph"), custom_lib).expect("write lib");
+    fs::write(src_dir.join("lib.telos"), custom_lib).expect("write lib");
 
     let code = run_archon(&["init", pkg_path.to_str().unwrap()]);
     assert_eq!(code, 0);
 
-    assert_eq!(fs::read_to_string(src_dir.join("lib.ph")).unwrap(), custom_lib);
+    assert_eq!(fs::read_to_string(src_dir.join("lib.telos")).unwrap(), custom_lib);
     let manifest = fs::read_to_string(pkg_path.join("Archon.toml")).unwrap();
     assert!(manifest.contains("[lib]"));
 }

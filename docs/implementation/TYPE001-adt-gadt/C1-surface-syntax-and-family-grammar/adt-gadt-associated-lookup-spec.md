@@ -2,20 +2,20 @@
 
 **Status:** Ratified language-design baseline  
 **Scope:** First-class nominal algebraic data types (`enum`), variant constructors, exact case types, pattern refinement, exhaustiveness, and generalized algebraic data types (GADTs)  
-**Audience:** Phalcom compiler, semantic analyzer, parser, diagnostics, LSP, runtime, standard-library, and tooling implementers  
+**Audience:** Telos compiler, semantic analyzer, parser, diagnostics, LSP, runtime, standard-library, and tooling implementers  
 **Normative intent:** This document specifies language semantics. Runtime layout optimizations are permitted but, unless explicitly stated otherwise, are not semantic guarantees.
 
 ---
 
 ## 1. Summary
 
-Phalcom introduces first-class algebraic data types through `enum`.
+Telos introduces first-class algebraic data types through `enum`.
 
-An `enum` is a **nominal, closed sum type**. Each `@variant` declaration contributes one case to that sum. Every variant has a constructor shape described using Phalcom's ordinary positional/labeled parameter syntax, and every payload-bearing variant induces a specialized callable **variant constructor**.
+An `enum` is a **nominal, closed sum type**. Each `@variant` declaration contributes one case to that sum. Every variant has a constructor shape described using Telos's ordinary positional/labeled parameter syntax, and every payload-bearing variant induces a specialized callable **variant constructor**.
 
 Example:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(const _ value: T) {
         unwrap -> T {
@@ -50,7 +50,7 @@ This declaration introduces:
 - exact-case behavior such as `Option.Some<T>.unwrap`;
 - class-side behavior such as `Option.fromNullable`.
 
-Phalcom remains governed by its uniform semantic object model:
+Telos remains governed by its uniform semantic object model:
 
 > **Everything is an object semantically; objecthood does not require a uniform physical object representation.**
 
@@ -58,7 +58,7 @@ An enum value is therefore an object in the language semantics even if the compi
 
 GADTs extend the same model. A variant may explicitly state a more specific result type:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(const _ value: Int) -> Expr<Int>
     @variant Bool(const _ value: Bool) -> Expr<Bool>
@@ -77,7 +77,7 @@ enum Expr<T> {
 
 Matching an `Expr<T>` against `Int` proves `T = Int`; matching against `Bool` proves `T = Bool`; matching against `Equal<U>` introduces the constructor's local type variable `U` and proves that the scrutinee result index is `Bool`.
 
-ADTs and GADTs are therefore integrated directly into Phalcom's proof-oriented semantic model.
+ADTs and GADTs are therefore integrated directly into Telos's proof-oriented semantic model.
 
 ---
 
@@ -87,17 +87,17 @@ This design has the following goals.
 
 ## 2.1 Native algebraic modeling
 
-Phalcom must support closed nominal sums directly instead of encoding them indirectly through sealed class hierarchies, structural unions, or compiler conventions.
+Telos must support closed nominal sums directly instead of encoding them indirectly through sealed class hierarchies, structural unions, or compiler conventions.
 
-## 2.2 Preserve Phalcom's object semantics
+## 2.2 Preserve Telos's object semantics
 
-Enum values, variant values, variant constructors, and enum type objects must participate naturally in Phalcom's object/message/type system.
+Enum values, variant values, variant constructors, and enum type objects must participate naturally in Telos's object/message/type system.
 
 ADTs must not form a separate "functional language island".
 
-## 2.3 Preserve Phalcom selector regularity
+## 2.3 Preserve Telos selector regularity
 
-Variant constructors use the same positional/labeled invocation vocabulary as ordinary Phalcom callables.
+Variant constructors use the same positional/labeled invocation vocabulary as ordinary Telos callables.
 
 Selector shape is part of variant identity.
 
@@ -131,7 +131,7 @@ The first design does **not** require the following features.
 
 Out-of-line:
 
-```phalcom
+```telos
 extension Option<T> {
     ...
 }
@@ -139,7 +139,7 @@ extension Option<T> {
 
 and:
 
-```phalcom
+```telos
 extension Option.Some<T> {
     ...
 }
@@ -151,7 +151,7 @@ are deferred.
 
 The following is not part of the current design:
 
-```phalcom
+```telos
 enum Option<T> {
     ...
 }
@@ -171,7 +171,7 @@ Third-party modules do not add variants to an existing enum.
 
 ## 3.4 Implicit promotion of case methods
 
-If every current variant happens to define the same selector, Phalcom does not infer an enum-wide method automatically.
+If every current variant happens to define the same selector, Telos does not infer an enum-wide method automatically.
 
 ## 3.5 Mandatory advanced layout optimization
 
@@ -185,7 +185,7 @@ Niche optimization, pointer tagging, payload indirection, scalar replacement, un
 
 An algebraic data type is a type assembled from sums and products.
 
-A Phalcom enum is a **nominal closed sum of variant payload products**.
+A Telos enum is a **nominal closed sum of variant payload products**.
 
 ## 4.2 Product
 
@@ -193,13 +193,13 @@ A product combines multiple values simultaneously.
 
 Examples include:
 
-```phalcom
+```telos
 (Int, String)
 ```
 
 and a record such as:
 
-```phalcom
+```telos
 #{name: String, age: Int}
 ```
 
@@ -241,7 +241,7 @@ Every enum case induces a semantic exact-case/refinement type.
 
 For:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -297,7 +297,7 @@ Traits/typeclasses are orthogonal. They describe behavior/capabilities rather th
 
 The canonical syntax is:
 
-```phalcom
+```telos
 enum Name<GenericParameters> {
     @variant VariantA(...)
     @variant VariantB(...)
@@ -315,7 +315,7 @@ enum Name<GenericParameters> {
 
 A variant may have an exact-case body:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(const _ value: T) {
         unwrap -> T {
@@ -329,7 +329,7 @@ enum Option<T> {
 
 A variant may explicitly state a GADT result type:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(const _ value: Int) -> Expr<Int>
 }
@@ -385,7 +385,7 @@ The parser must not infer variant status from capitalization.
 
 Example:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -428,7 +428,7 @@ Variant identity is selector-shaped.
 
 For:
 
-```phalcom
+```telos
 enum Value<T> {
     @variant Some(_ value: T)
 
@@ -474,7 +474,7 @@ The following do **not** participate in variant identity:
 
 Therefore this is invalid:
 
-```phalcom
+```telos
 enum Invalid {
     @variant Value(_ value: Int)
     @variant Value(_ value: String)
@@ -485,7 +485,7 @@ Both declarations have the same selector identity.
 
 Likewise:
 
-```phalcom
+```telos
 enum Invalid {
     @variant Value(_ value: Int)
     @variant Value(const _ value: Int)
@@ -498,11 +498,11 @@ is a duplicate variant.
 
 # 10. Variant parameter products
 
-Variant constructor parameters use Phalcom's ordinary positional/labeled parameter syntax.
+Variant constructor parameters use Telos's ordinary positional/labeled parameter syntax.
 
 Example:
 
-```phalcom
+```telos
 @variant Move(
     _ item: Item,
     from source: Position,
@@ -520,7 +520,7 @@ This declaration contains two related shapes.
 
 Usage:
 
-```phalcom
+```telos
 Move(
     item,
     from: oldPosition,
@@ -564,7 +564,7 @@ The following forms are supported conceptually.
 
 ## 11.1 Positional
 
-```phalcom
+```telos
 _ value: T
 ```
 
@@ -578,7 +578,7 @@ type: T
 
 ## 11.2 Labeled shorthand
 
-```phalcom
+```telos
 index: Int
 ```
 
@@ -592,13 +592,13 @@ type: Int
 
 Construction:
 
-```phalcom
+```telos
 Entry("key", index: 3)
 ```
 
 ## 11.3 Distinct external and internal names
 
-```phalcom
+```telos
 at index: Int
 ```
 
@@ -612,13 +612,13 @@ type: Int
 
 Construction:
 
-```phalcom
+```telos
 Entry("key", at: 3)
 ```
 
 Inside exact-case behavior, the stored member is:
 
-```phalcom
+```telos
 index
 ```
 
@@ -628,13 +628,13 @@ not `at`.
 
 # 12. Positional/labeled ordering
 
-Variant constructor shapes should obey the same positional/labeled ordering rules as other Phalcom callable/product shapes.
+Variant constructor shapes should obey the same positional/labeled ordering rules as other Telos callable/product shapes.
 
 Positional parameters precede labeled parameters.
 
 Valid:
 
-```phalcom
+```telos
 @variant Entry(
     _ key: String,
     _ value: Object,
@@ -645,7 +645,7 @@ Valid:
 
 Invalid:
 
-```phalcom
+```telos
 @variant Entry(
     _ key: String,
     index: Int,
@@ -664,7 +664,7 @@ This rule preserves one regular product-shape model across:
 
 # 13. Mutability and `const`
 
-Current Phalcom semantics remain unchanged.
+Current Telos semantics remain unchanged.
 
 `const` means that the corresponding binding/storage location is immutable.
 
@@ -676,7 +676,7 @@ The compiler may nevertheless evaluate any expression at compile time when it ca
 
 A variant field may be marked `const`.
 
-```phalcom
+```telos
 @variant Point(
     _ x: Int,
     const _ y: Int,
@@ -712,14 +712,14 @@ A nullary variant denotes a value, not a mandatory zero-argument function call.
 
 Canonical:
 
-```phalcom
+```telos
 Option.None
 CompanyKind.LLC
 ```
 
 Not canonical:
 
-```phalcom
+```telos
 Option.None()
 CompanyKind.LLC()
 ```
@@ -736,7 +736,7 @@ Generic nullary cases may be statically polymorphic.
 
 For example:
 
-```phalcom
+```telos
 const a: Option<Int> = Option.None
 const b: Option<String> = Option.None
 ```
@@ -751,7 +751,7 @@ A payload-bearing variant induces a specialized callable constructor.
 
 For:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -782,7 +782,7 @@ Variant constructors should be first-class where ordinary callable values are ac
 
 Example:
 
-```phalcom
+```telos
 values.map(Option.Some)
 ```
 
@@ -828,7 +828,7 @@ Variant construction is a canonical algebraic injection.
 
 For:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -853,7 +853,7 @@ Custom behavior belongs in ordinary methods.
 
 Example:
 
-```phalcom
+```telos
 enum EmailAddress {
     @variant Valid(const _ value: String)
 
@@ -876,7 +876,7 @@ enum EmailAddress {
 
 # 18. Private variant constructors
 
-Phalcom supports the semantic capability to make variant construction less visible than the case itself.
+Telos supports the semantic capability to make variant construction less visible than the case itself.
 
 The model must distinguish at least:
 
@@ -892,7 +892,7 @@ These must not be collapsed into one boolean if doing so prevents:
 
 Example surface syntax may initially use an existing visibility annotation:
 
-```phalcom
+```telos
 enum EmailAddress {
     @private @variant Valid(const _ value: String)
 
@@ -913,7 +913,7 @@ A fully hidden case affects public exhaustiveness and API abstraction and should
 
 Ordinary methods declared directly in the enum body belong to the enclosing enum type.
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -942,7 +942,7 @@ Option.None<T> <: Option<T>
 
 Thus both are valid:
 
-```phalcom
+```telos
 Option.Some(10).isSome
 Option.None.isSome
 ```
@@ -953,9 +953,9 @@ This does not imply virtual inheritance dispatch.
 
 # 20. Class-side enum methods
 
-`@class` retains its ordinary Phalcom meaning.
+`@class` retains its ordinary Telos meaning.
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -969,7 +969,7 @@ enum Option<T> {
 
 Usage:
 
-```phalcom
+```telos
 Option.fromNullable(value)
 ```
 
@@ -983,7 +983,7 @@ The fact that enum values may have compact algebraic representation does not rem
 
 A variant declaration may contain methods specific to the exact case.
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(const _ value: T) {
         unwrap -> T {
@@ -1005,7 +1005,7 @@ The method does not belong to `Option<T>` generally.
 
 Therefore:
 
-```phalcom
+```telos
 const value: Option<Int> = ...
 value.unwrap
 ```
@@ -1014,7 +1014,7 @@ is rejected unless the semantic analyzer has established that `value` is `Option
 
 After refinement:
 
-```phalcom
+```telos
 if let Some(_) = value {
     value.unwrap
 }
@@ -1024,11 +1024,11 @@ the call is valid.
 
 ## 21.1 Field lookup inside variant methods
 
-Internal field names are available as members/bindings according to normal Phalcom receiver/member rules.
+Internal field names are available as members/bindings according to normal Telos receiver/member rules.
 
 For:
 
-```phalcom
+```telos
 @variant Move(
     _ item: Item,
     from source: Position,
@@ -1054,11 +1054,11 @@ External labels `from` and `to` are constructor-interface names, not payload-mem
 
 If every case defines:
 
-```phalcom
+```telos
 area -> Float
 ```
 
-Phalcom does not automatically make `area` callable on the enclosing enum type.
+Telos does not automatically make `area` callable on the enclosing enum type.
 
 An explicit future closed-dispatch/abstract-contract feature may provide this behavior, but it is deferred.
 
@@ -1070,7 +1070,7 @@ Every variant induces an exact nominal case/refinement type.
 
 Given:
 
-```phalcom
+```telos
 enum Result<T, E> {
     @variant Ok(_ value: T)
     @variant Err(_ error: E)
@@ -1120,7 +1120,7 @@ It is not ordinary method dispatch.
 
 For:
 
-```phalcom
+```telos
 match option {
     Some(value) => ...
     None => ...
@@ -1153,7 +1153,7 @@ Expr.Int
 
 Inside contexts where the expected/scrutinee enum type is known, the language may permit contextual short names:
 
-```phalcom
+```telos
 match option {
     Some(value) => ...
     None => ...
@@ -1167,7 +1167,7 @@ A reasonable semantic rule is:
 - in pattern position, use the scrutinee's known enum family to resolve short variant names;
 - in construction expressions, use explicit qualification unless an expected enum type or explicit import/opening makes short resolution unambiguous.
 
-The exact name-resolution surface may reuse Phalcom's existing namespace/import mechanisms.
+The exact name-resolution surface may reuse Telos's existing namespace/import mechanisms.
 
 ---
 
@@ -1177,7 +1177,7 @@ Pattern syntax should mirror the constructor's invocation shape rather than the 
 
 For:
 
-```phalcom
+```telos
 @variant Move(
     _ item: Item,
     from source: Position,
@@ -1187,13 +1187,13 @@ For:
 
 construction is:
 
-```phalcom
+```telos
 Move(item, from: a, to: b)
 ```
 
 and a corresponding pattern is conceptually:
 
-```phalcom
+```telos
 Move(item, from: source, to: destination)
 ```
 
@@ -1211,7 +1211,7 @@ Therefore a match over an enum can be proven exhaustive from the declared case s
 
 Example:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -1244,11 +1244,11 @@ It should eventually operate over finite/known spaces such as:
 
 # 27. Unions versus enums
 
-Phalcom's union type operator remains distinct from enum.
+Telos's union type operator remains distinct from enum.
 
 Example:
 
-```phalcom
+```telos
 @data
 class Person {
     const name: String
@@ -1268,13 +1268,13 @@ type Entity = Person | Company
 
 However:
 
-```phalcom
+```telos
 type Entity = Person | Company
 ```
 
 is not semantically equivalent to:
 
-```phalcom
+```telos
 enum Entity {
     @variant Person(...)
     @variant Company(...)
@@ -1318,7 +1318,7 @@ where `Σ` is a finite tagged sum.
 
 Example:
 
-```phalcom
+```telos
 enum Example<T, U> {
     @variant Some(_ x: T)
     @variant Some(_ x: T, _ y: U)
@@ -1352,7 +1352,7 @@ This is a semantic/algebraic model, not a mandatory ABI.
 
 A variant may explicitly state a result type.
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(const _ value: Int) -> Expr<Int>
     @variant Bool(const _ value: Bool) -> Expr<Bool>
@@ -1428,7 +1428,7 @@ That avoids implementing GADTs as an unrelated feature layered on top of a field
 
 Suppose:
 
-```phalcom
+```telos
 evaluate<T>(_ expression: Expr<T>) -> T {
     match expression {
         Int(value) => value
@@ -1549,7 +1549,7 @@ GADT implementations must distinguish construction-time and match-time interpret
 
 For:
 
-```phalcom
+```telos
 @variant Equal<U>(
     _ left: Expr<U>,
     _ right: Expr<U>
@@ -1580,7 +1580,7 @@ A variant's explicit GADT result must belong to the enclosing enum type family.
 
 For:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
 }
@@ -1590,7 +1590,7 @@ the result is valid.
 
 A declaration such as:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Invalid(_ value: Int) -> String
 }
@@ -1600,7 +1600,7 @@ must be rejected because it does not construct the owning nominal sum family.
 
 More complex indexed results may be permitted when they are valid instances of the enclosing family.
 
-The exact normalization/equality rules should follow Phalcom's general type equivalence/proof system.
+The exact normalization/equality rules should follow Telos's general type equivalence/proof system.
 
 ---
 
@@ -1612,7 +1612,7 @@ A constructor whose result cannot unify with the scrutinee index is impossible a
 
 Example:
 
-```phalcom
+```telos
 const expr: Expr<Int> = ...
 ```
 
@@ -1620,7 +1620,7 @@ A `Bool` constructor whose result is `Expr<Bool>` is not a possible inhabitant o
 
 Therefore:
 
-```phalcom
+```telos
 match expr {
     Int(value) => ...
     Add(left, right) => ...
@@ -1636,7 +1636,7 @@ This requires the exhaustiveness engine to query constructor result compatibilit
 
 # 35. Pattern evidence is formal proof evidence
 
-Phalcom's semantic checker treats successfully established constructor facts as formal evidence.
+Telos's semantic checker treats successfully established constructor facts as formal evidence.
 
 If the checker can prove from the scrutinee and constructor result that:
 
@@ -1648,7 +1648,7 @@ that equality is authoritative within the branch.
 
 Developer annotations that contradict established evidence must be rejected.
 
-This follows Phalcom's broader semantic principle:
+This follows Telos's broader semantic principle:
 
 > When the checker can prove a fact, contradictory developer claims are errors. Developer annotations are useful as evidence when the checker cannot otherwise prove a fact, subject to consistency checking.
 
@@ -1658,7 +1658,7 @@ GADT pattern evidence therefore integrates with the same proof/evidence infrastr
 
 # 36. Everything is an object semantically
 
-Enums do not weaken Phalcom's universal object model.
+Enums do not weaken Telos's universal object model.
 
 Every enum runtime value is a semantic object.
 
@@ -1683,7 +1683,7 @@ An enum value participates in the same language-level facilities as other values
 
 The normative principle is:
 
-> **Everything is an object in Phalcom semantically; object semantics do not prescribe physical object representation.**
+> **Everything is an object in Telos semantically; object semantics do not prescribe physical object representation.**
 
 ---
 
@@ -1693,7 +1693,7 @@ Semantic objecthood must remain distinct from observable reference identity.
 
 A value such as:
 
-```phalcom
+```telos
 Option.Some(10)
 ```
 
@@ -1706,7 +1706,7 @@ does not automatically require:
 
 Two equal enum values may be represented as copied value bits without a meaningful heap-identity question.
 
-Ordinary reference-oriented classes may still have observable identity according to Phalcom's broader object model.
+Ordinary reference-oriented classes may still have observable identity according to Telos's broader object model.
 
 This distinction is important for efficient algebraic values.
 
@@ -1714,7 +1714,7 @@ This distinction is important for efficient algebraic values.
 
 # 38. Runtime type objects
 
-An enum has an associated runtime/type object analogous to other nominal Phalcom types.
+An enum has an associated runtime/type object analogous to other nominal Telos types.
 
 Conceptually:
 
@@ -1732,7 +1732,7 @@ Option.None
     associated nullary case value
 ```
 
-The precise generic reflection model is governed by Phalcom's broader type-object design.
+The precise generic reflection model is governed by Telos's broader type-object design.
 
 ADTs should not introduce a parallel runtime metatype system.
 
@@ -1778,7 +1778,7 @@ An enum value does not inherently carry:
 
 For example:
 
-```phalcom
+```telos
 enum CompanyKind {
     @variant LLC
     @variant Ltd
@@ -1788,11 +1788,11 @@ enum CompanyKind {
 
 may be physically represented by a small integer.
 
-It remains a semantic object capable of ordinary Phalcom behavior.
+It remains a semantic object capable of ordinary Telos behavior.
 
 Similarly:
 
-```phalcom
+```telos
 Option.Some(10).isSome
 ```
 
@@ -1808,7 +1808,7 @@ A GADT result index is static proof information unless runtime semantics require
 
 For:
 
-```phalcom
+```telos
 @variant Int(_ value: Int) -> Expr<Int>
 ```
 
@@ -1834,7 +1834,7 @@ Runtime type or trait evidence may be required after type erasure.
 
 Example:
 
-```phalcom
+```telos
 enum Printable {
     @variant Value<T>(_ value: T)
     where T: Show
@@ -1873,7 +1873,7 @@ Recursive ADTs are supported semantically.
 
 Example:
 
-```phalcom
+```telos
 enum Tree<T> {
     @variant Empty
 
@@ -1943,7 +1943,7 @@ Important diagnostic categories include:
 
 ## 47.1 Duplicate selector-shaped variant
 
-```phalcom
+```telos
 @variant Value(_ x: Int)
 @variant Value(_ x: String)
 ```
@@ -1957,7 +1957,7 @@ variant identity is determined by selector shape, not payload type
 
 ## 47.2 Invalid GADT result family
 
-```phalcom
+```telos
 @variant Broken(_ value: Int) -> String
 ```
 
@@ -1975,7 +1975,7 @@ When a constructor result is incompatible with the scrutinee index, report the e
 
 For:
 
-```phalcom
+```telos
 value: Option<Int>
 value.unwrap
 ```
@@ -2001,7 +2001,7 @@ When a constructor-local hidden type escapes its branch, diagnostics should iden
 
 # 48. Explanation/evidence integration
 
-Phalcom's semantic explanation graph should be capable of recording ADT/GADT reasoning.
+Telos's semantic explanation graph should be capable of recording ADT/GADT reasoning.
 
 Useful evidence nodes include:
 
@@ -2052,7 +2052,7 @@ Exact formatting is presentation policy.
 
 Given:
 
-```phalcom
+```telos
 value: Option<Int>
 ```
 
@@ -2060,7 +2060,7 @@ completion should show enum-wide members.
 
 Inside:
 
-```phalcom
+```telos
 if let Some(_) = value {
     value.
 }
@@ -2108,7 +2108,7 @@ A variant constructor is an associated declaration that is callable.
 
 This allows:
 
-```phalcom
+```telos
 Option.Some
 ```
 
@@ -2126,7 +2126,7 @@ to be a first-class callable without claiming that `Some` is an ordinary `@class
 
 Example:
 
-```phalcom
+```telos
 @data
 class Person {
     const name: String
@@ -2138,7 +2138,7 @@ is a nominal product.
 
 A variant:
 
-```phalcom
+```telos
 enum Entity {
     @variant Person(
         const name: String,
@@ -2173,7 +2173,7 @@ Enum construction is particularly suitable for constant evaluation because varia
 
 For example:
 
-```phalcom
+```telos
 const x = Option.Some(10)
 ```
 
@@ -2205,13 +2205,13 @@ Different selector-shaped variants with the same base name are different cases.
 
 For example:
 
-```phalcom
+```telos
 Some(1)
 ```
 
 and:
 
-```phalcom
+```telos
 Some(1, 2)
 ```
 
@@ -2235,7 +2235,7 @@ Selector-shaped overloads require an unambiguous serialized case identifier.
 
 # 56. Control-flow invalidation and mutable payloads
 
-Because current Phalcom permits mutable fields, exact-case and payload facts must obey the existing mutation/effect invalidation model.
+Because current Telos permits mutable fields, exact-case and payload facts must obey the existing mutation/effect invalidation model.
 
 However, changing an individual mutable payload field does not change the variant identity.
 
@@ -2257,13 +2257,13 @@ This distinction is especially important for proof reuse.
 
 Given a mutable binding:
 
-```phalcom
+```telos
 let state: State = State.Waiting
 ```
 
 assignment may replace the entire value:
 
-```phalcom
+```telos
 state = State.Running(...)
 ```
 
@@ -2293,7 +2293,7 @@ The following are strong implementation recommendations, not surface syntax guar
 
 ## 59.1 Keep semantic authority in the semantic layer
 
-`phalcom-semantic` should own:
+`telos-semantic` should own:
 
 - enum declaration resolution;
 - variant identities;
@@ -2336,7 +2336,7 @@ Do not hard-code a separate enum-only checker if a general finite-space coverage
 
 # 60. Suggested semantic structures
 
-The exact codebase design should be adapted to existing Phalcom types, but conceptually the semantic system needs equivalents of:
+The exact codebase design should be adapted to existing Telos types, but conceptually the semantic system needs equivalents of:
 
 ```rust
 struct EnumDecl {
@@ -2431,7 +2431,7 @@ and constructor has result:
 D<R>
 ```
 
-then the branch is possible only if `D<S>` and `D<R>` can be made consistent under Phalcom's type equality/unification/proof rules.
+then the branch is possible only if `D<S>` and `D<R>` can be made consistent under Telos's type equality/unification/proof rules.
 
 Any resulting equalities become branch evidence.
 
@@ -2449,7 +2449,7 @@ An impossible case does not count as a required uncovered case for exhaustivenes
 
 ## 62.1 Option
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(const _ value: T) {
         unwrap -> T {
@@ -2470,7 +2470,7 @@ enum Option<T> {
 
 ## 62.2 Result
 
-```phalcom
+```telos
 enum Result<T, E> {
     @variant Ok(const _ value: T) {
         unwrap -> T {
@@ -2495,7 +2495,7 @@ enum Result<T, E> {
 
 ## 62.3 Selector-shaped variants
 
-```phalcom
+```telos
 enum Lookup<T> {
     @variant Found(const _ value: T)
 
@@ -2524,7 +2524,7 @@ Missing
 
 ## 62.4 Exact-case method
 
-```phalcom
+```telos
 const result: Result<Int, Error> = ...
 
 match result {
@@ -2540,7 +2540,7 @@ match result {
 
 ## 62.5 GADT
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(const _ value: Int) -> Expr<Int>
     @variant Bool(const _ value: Bool) -> Expr<Bool>
@@ -2565,7 +2565,7 @@ enum Expr<T> {
 
 Evaluator:
 
-```phalcom
+```telos
 evaluate<T>(_ expression: Expr<T>) -> T {
     match expression {
         Int(value) => value
@@ -2706,7 +2706,7 @@ Out-of-line behavior attachment.
 
 Using:
 
-```phalcom
+```telos
 class ExistingEnum<T> {
     ...
 }
@@ -2718,7 +2718,7 @@ to attach behavior to an existing enum.
 
 For example:
 
-```phalcom
+```telos
 enum Option<T>
 
 @variant Option.Some<T>(_ value: T)
@@ -2732,7 +2732,7 @@ Third-party variant contribution.
 
 A future feature may allow:
 
-```phalcom
+```telos
 enum Shape {
     area -> Float
 
@@ -2780,7 +2780,7 @@ The following decisions are ratified.
 12. Internal names control stored/member names.
 13. Labeled shorthand uses one name as both external and internal.
 14. Positional fields precede labeled fields.
-15. Current Phalcom `const` semantics remain immutable-binding/storage semantics.
+15. Current Telos `const` semantics remain immutable-binding/storage semantics.
 16. `const` may annotate variant payload fields.
 17. The compiler may constant-evaluate enum construction when possible.
 18. Variant case identity/discriminant does not mutate in place.
@@ -2901,7 +2901,7 @@ The following examples should eventually pass semantic tests.
 
 ## 71.1 Basic construction
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -2913,7 +2913,7 @@ const b: Option<Int> = Option.None
 
 ## 71.2 Overloaded selector-shaped cases
 
-```phalcom
+```telos
 enum E {
     @variant V(_ x: Int)
     @variant V(_ x: Int, _ y: Int)
@@ -2925,7 +2925,7 @@ All three are distinct.
 
 ## 71.3 Duplicate selector rejection
 
-```phalcom
+```telos
 enum E {
     @variant V(_ x: Int)
     @variant V(_ x: String)
@@ -2936,7 +2936,7 @@ Must fail.
 
 ## 71.4 Exact case method refinement
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T) {
         unwrap -> T { value }
@@ -2958,7 +2958,7 @@ Outside the refinement, `value.unwrap` must fail.
 
 ## 71.5 External/internal label mapping
 
-```phalcom
+```telos
 enum Change {
     @variant Move(
         _ value: Int,
@@ -2978,7 +2978,7 @@ Must bind fields `value`, `source`, and `destination`.
 
 ## 71.6 GADT return proof
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -3002,7 +3002,7 @@ For `Expr<Int>`, a `Bool` constructor is impossible and should not be required f
 
 # 72. Final semantic statement
 
-Phalcom ADTs are **nominal algebraic objects**.
+Telos ADTs are **nominal algebraic objects**.
 
 An `enum` declares a closed nominal sum. Each `@variant` declares an associated exact case whose selector-shaped constructor injects a tuple-shaped payload product into that sum. Variants may define exact-case behavior; the enum may define behavior available across the entire sum and class-side behavior on its associated type object. Pattern matching eliminates the sum, refines receivers to exact case types, and contributes formal proof evidence to the semantic analyzer.
 

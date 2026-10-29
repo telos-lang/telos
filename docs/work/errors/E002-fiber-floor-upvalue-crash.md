@@ -1,6 +1,6 @@
 # E002 · Fiber-floor failure capture drops the live stack without closing open upvalues
 
-- **Status:** FIXED — `a265684` (2026-07-20). `run_until`'s fiber-floor `Err` arm now closes the originating fiber's live open upvalues (`close_upvalues_from(0)`, against the still-live `VM::stack`, before any switch repoints it) and each intermediate `Call`-mode resumer's parked open upvalues (new fiber-scoped `close_fiber_upvalues_from`, against that resumer's own parked `FiberObject::stack`) before either is cleared. Regression coverage: `tests/lang/concurrency/concurrency_fiber_floor_upvalue_close.ph` (originating fiber) and `concurrency_fiber_floor_upvalue_close_cascade.ph` (intermediate `Call`-mode resumer); both confirmed to panic on the pre-fix tree and pass post-fix.
+- **Status:** FIXED — `a265684` (2026-07-20). `run_until`'s fiber-floor `Err` arm now closes the originating fiber's live open upvalues (`close_upvalues_from(0)`, against the still-live `VM::stack`, before any switch repoints it) and each intermediate `Call`-mode resumer's parked open upvalues (new fiber-scoped `close_fiber_upvalues_from`, against that resumer's own parked `FiberObject::stack`) before either is cleared. Regression coverage: `tests/lang/concurrency/concurrency_fiber_floor_upvalue_close.telos` (originating fiber) and `concurrency_fiber_floor_upvalue_close_cascade.telos` (intermediate `Call`-mode resumer); both confirmed to panic on the pre-fix tree and pass post-fix.
 - **Severity:** blocker — deterministic crash (`index out of bounds` panic)
 - **Subsystem:** fibers / upvalue lifecycle
 - **Related:** [E001](E001-gc-ensure-temp-root-uaf.md) (same family — value held live across a boundary the scan misses); seam DEC-FIB-A (U-FIBER owns fiber-floor capture)
@@ -8,9 +8,9 @@
 ## Defect
 
 When a fiber fails uncaught, the fiber-floor `Err` arm of `run_until`
-(`phalcom-core/src/vm/dispatch.rs` ~L290-338) discards the failed fiber's live
+(`telos-core/src/vm/dispatch.rs` ~L290-338) discards the failed fiber's live
 `frames` / `stack` / `open_upvalues` — via `load_live_from`
-(`phalcom-core/src/primitive/fiber.rs:55-57`) — **without closing the open
+(`telos-core/src/primitive/fiber.rs:55-57`) — **without closing the open
 upvalues first**.
 
 A block that captured a fiber local and escaped (e.g. to a module global) is left
@@ -20,9 +20,9 @@ Calling that block later hits `GetUpvalue` → `heap.fiber(fiber).stack[slot]` a
 
 ## Reproduction
 
-Panics under `target/debug/phalcom`:
+Panics under `target/debug/telos`:
 
-```phalcom
+```telos
 let leak = { 0 }
 let b = Fiber.new {
   let x = 42

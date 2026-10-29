@@ -14,7 +14,7 @@ Closure creation is explicit through Closure literal syntax or another syntactic
 
 Canonical Closure forms include:
 
-```phalcom
+```telos
 || { body }
 
 |value| { body }
@@ -50,7 +50,7 @@ This distinction prevents lexical grouping from being conflated with first-class
 
 Where the grammar admits contextual trailing Closure syntax:
 
-```phalcom
+```telos
 resource.withLock {
   work()
 }
@@ -62,7 +62,7 @@ It does not make every brace expression a Closure.
 
 Explicit parameterized trailing Closures may likewise be written where the grammar permits:
 
-```phalcom
+```telos
 users.any where: |user| {
   user.active
 }
@@ -74,7 +74,7 @@ A member send may be followed by several labeled trailing Closure arguments.
 Each subsequent labeled Closure appears on its own line, optionally separated by
 a comma, and the entire sequence is parsed as a single call:
 
-```phalcom
+```telos
 r.packOrElse
     name: |rec| {
         expr1(rec)
@@ -89,7 +89,7 @@ r.packOrElse
 
 This is syntactically equivalent to the parenthesized form:
 
-```phalcom
+```telos
 r.packOrElse(name: |rec| { expr1(rec) }, age: |_| { expr2 }, address: |rec| { expr3(rec) })
 ```
 
@@ -102,7 +102,7 @@ packOrElse(name, age, address)
 A bare positional trailing Closure (no label) may appear first, followed by any
 number of labeled trailing Closures:
 
-```phalcom
+```telos
 predicate.ifTrue || { 1 }
     ifFalse: || { 2 }
 ```
@@ -114,7 +114,7 @@ arguments in that sequence must also be labeled.
 
 A trailing Closure may use a single expression body without curly braces:
 
-```phalcom
+```telos
 users.map |user| user.fullName
 
 users.iterator
@@ -125,7 +125,7 @@ users.iterator
 
 These desugar to standard parenthesized calls:
 
-```phalcom
+```telos
 users.map(|user| user.fullName)
 users.iterator
   .filter(|user| user.followers > 1_000_000)
@@ -139,7 +139,7 @@ An expression-body trailing Closure is bounded by the first physical newline
 following the body expression. A method send on the subsequent line (`.group by:...`)
 always attaches to the outer call chain, never to the inner closure body:
 
-```phalcom
+```telos
 // `.filter` and `.map` chain on the outer iterator, not inside `filter`'s body:
 users.iterator
   .filter |user| user.followers > 1_000_000
@@ -155,7 +155,7 @@ closure precedence.
 In an ambiguous expression where bitwise OR is intended immediately after such a
 member send, the member expression must be parenthesized:
 
-```phalcom
+```telos
 (obj.flags) | READ | WRITE    // bitwise OR: (obj.flags | READ) | WRITE
 obj.flags | READ | WRITE      // trailing closure call: obj.flags(|READ| WRITE)
 flags | READ | WRITE          // non-member send: ordinary bitwise OR
@@ -167,7 +167,7 @@ Expression-body trailing Closures are single-level: inside an unbraced body,
 trailing closures are disabled so that inner `|` is parsed as bitwise OR.
 For nested closures inside a body, use parenthesized closures or a braced block:
 
-```phalcom
+```telos
 // Nested inner closure via parentheses:
 groups.map |group| group.members.filter(|m| m.active)
 
@@ -202,7 +202,7 @@ fixed parameters after *rest
 
 Examples:
 
-```phalcom
+```telos
 || { ... }
 |x| { ... }
 |x, y| { ... }
@@ -214,21 +214,21 @@ Examples:
 A Closure parameter may be named `_` to indicate that its value is received but
 not used in the body:
 
-```phalcom
+```telos
 |_| { expr }
 ```
 
 Multiple parameters may independently use `_`; duplicate `_` names do not
 constitute a redeclaration conflict:
 
-```phalcom
+```telos
 |_, _| { expr }
 ```
 
 The same convention applies to the positional rest parameter (the only rest form
 Closures support):
 
-```phalcom
+```telos
 |*_| { expr }
 ```
 
@@ -276,7 +276,7 @@ When a Closure is created in an execution context with a current `self`, the Clo
 
 For example:
 
-```phalcom
+```telos
 class Box {
   callback() {
     || { self }
@@ -314,7 +314,7 @@ After binding, the Closure executes in its captured lexical environment.
 
 `return` inside a Closure is local to that Closure activation.
 
-```phalcom
+```telos
 const f = || {
   return 10
 }
@@ -330,7 +330,7 @@ It does not return from the Method or Closure that created `f`.
 
 Bare:
 
-```phalcom
+```telos
 return
 ```
 

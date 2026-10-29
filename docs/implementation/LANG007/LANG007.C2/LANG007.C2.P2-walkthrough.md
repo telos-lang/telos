@@ -32,24 +32,24 @@ Plan `LANG007.C2.P2` implemented the source-level variadic generic binding, appl
 
 6. **Checked Rewriting & Stable Metadata:**
    - Extended `TypeSubstitution::try_apply` and `materialize_type_inner` to recurse through `CallableFromPacks` and all C2 terms, preserving duplicate label invalidation.
-   - Added `TypeNode::CallableFromPacks` in `phalcom-type-meta` with topological validation and structural fingerprinting.
-   - Updated runtime metadata display in `phalcom-core`.
+   - Added `TypeNode::CallableFromPacks` in `telos-type-meta` with topological validation and structural fingerprinting.
+   - Updated runtime metadata display in `telos-core`.
 
 ## Verification Evidence
 
 - `cargo fmt --all -- --check`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-ast`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-type-meta`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-semantic`: PASS
-- `RUSTFLAGS='' cargo check -p phalcom-core`: PASS
-- `cargo test -p phalcom-ast`: PASS (53 unit tests, 258 integration tests, 12 trait syntax tests)
-- `cargo test -p phalcom-type-meta`: PASS (6 schema compat tests)
-- `cargo test -p phalcom-semantic --test semantic callable_domain`: PASS (3 tests)
-- `cargo test -p phalcom-semantic --test semantic capabilities::aliases`: PASS (7 tests)
-- `cargo test -p phalcom-semantic --test semantic foundations::type_annotations`: PASS (45 tests)
-- `cargo test -p phalcom-semantic --test semantic foundations::substitution`: PASS (4 tests)
-- `cargo test -p phalcom-semantic --test semantic foundations::type_model`: PASS (17 tests)
-- `cargo test -p phalcom-semantic --test semantic incremental::fingerprints`: PASS (34 tests)
-- `cargo test -p phalcom-semantic --test semantic integration::metadata`: PASS (16 tests)
-- `cargo test -p phalcom-semantic --test semantic integration::imported_resolution`: PASS (10 tests)
-- `cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions`: PASS (15 tests)
+- `RUSTFLAGS='' cargo check -p telos-ast`: PASS
+- `RUSTFLAGS='' cargo check -p telos-type-meta`: PASS
+- `RUSTFLAGS='' cargo check -p telos-semantic`: PASS
+- `RUSTFLAGS='' cargo check -p telos-core`: PASS
+- `cargo test -p telos-ast`: PASS (53 unit tests, 258 integration tests, 12 trait syntax tests)
+- `cargo test -p telos-type-meta`: PASS (6 schema compat tests)
+- `cargo test -p telos-semantic --test semantic callable_domain`: PASS (3 tests)
+- `cargo test -p telos-semantic --test semantic capabilities::aliases`: PASS (7 tests)
+- `cargo test -p telos-semantic --test semantic foundations::type_annotations`: PASS (45 tests)
+- `cargo test -p telos-semantic --test semantic foundations::substitution`: PASS (4 tests)
+- `cargo test -p telos-semantic --test semantic foundations::type_model`: PASS (17 tests)
+- `cargo test -p telos-semantic --test semantic incremental::fingerprints`: PASS (34 tests)
+- `cargo test -p telos-semantic --test semantic integration::metadata`: PASS (16 tests)
+- `cargo test -p telos-semantic --test semantic integration::imported_resolution`: PASS (10 tests)
+- `cargo test -p telos-semantic --test semantic incremental::type_store_revisions`: PASS (15 tests)

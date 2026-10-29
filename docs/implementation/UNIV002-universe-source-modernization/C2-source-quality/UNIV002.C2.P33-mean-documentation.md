@@ -36,11 +36,11 @@ does not close the checkpoint.
 
 Prepared against:
 
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: a351b6a7a286b14d5ece32928153cccd4474bcc0
 predecessor: UNIV002.C2.P32
-source: packages/universe/src/math/reduction.ph
+source: packages/universe/src/math/reduction.telos
 source SHA-256 at plan start: cee5648eb971d0546f46ef49e5ec9e7bd6e1c210f8321cd61cc7c395a29310d6
 
 The live method delegates to `meanOption`, returns the produced value, and
@@ -55,7 +55,7 @@ changing the implementation.
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P32 walkthrough and handoff.
 - `docs/specs/numeric-math.md` §3.
-- `packages/universe/src/math/reduction.ph` and scoped status/diff.
+- `packages/universe/src/math/reduction.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
@@ -71,20 +71,20 @@ makes no new promise about evaluation order or numerical details.
 P32 documented the native `FloatMathKernel.hypot` declaration without changing
 executable code or ownership. Shadow semantic linking and runtime acceptance
 remain unverified. The inventory records 174 MOD1 paths and 21 changed hashes
-through P32's committed source tree. `math/reduction.ph` is already among the
+through P32's committed source tree. `math/reduction.telos` is already among the
 changed files due to P24. Separate uncommitted C3 crypto additions and the
-root `package.ph` edit remain outside this plan.
+root `.telos` edit remain outside this plan.
 
 | Concept | Current symbol/path | Owner | Invariant |
 |---|---|---|---|
-| Float reductions | `FloatReduction` in `math/reduction.ph` | Shadow `universe.math` | Consume a finite Float input stream according to the numeric contract. |
+| Float reductions | `FloatReduction` in `math/reduction.telos` | Shadow `universe.math` | Consume a finite Float input stream according to the numeric contract. |
 | Mean | `FloatReduction.mean` | Same module | Finite-Float mean; empty input raises `ArgumentError`. |
 
 ## 7. Architecture
 
 Replace the current comment immediately above `@class` for `mean` with exactly:
 
-```phalcom
+```telos
 /// Computes the mean of finite Float values; empty input raises ArgumentError.
 ```
 
@@ -96,7 +96,7 @@ Do not alter the numerical API or its accepted contract.
 ### Owns
 
 - Replacement of one comment above `FloatReduction.mean`'s `@class` annotation.
-- P33 lifecycle evidence and the `math/reduction.ph` inventory hash refresh.
+- P33 lifecycle evidence and the `math/reduction.telos` inventory hash refresh.
 
 ### Does not own
 
@@ -127,7 +127,7 @@ Do not alter the numerical API or its accepted contract.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/math/reduction.ph` — exactly one comment replacement.
+- `packages/universe/src/math/reduction.telos` — exactly one comment replacement.
 - `packages/universe/docs/modernization/INVENTORY.md` — current hash/revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P33 evidence.
 - C2 checkpoint, plan metadata, walkthrough, and handoff.
@@ -177,8 +177,8 @@ source changes, stop and rescope.
 
 ## 16. Verification execution budget
 
-Do not run tests. Refresh the `math/reduction.ph` hash, independently compare
-the committed `.ph` path/hash set with the MOD1 baseline, and confirm the
+Do not run tests. Refresh the `math/reduction.telos` hash, independently compare
+the committed `.telos` path/hash set with the MOD1 baseline, and confirm the
 overlay equals the changed-hash map at the source commit. Preserve heuristic
 columns as baseline-only. Concurrent uncommitted C3 files are excluded and
 must remain untouched.
@@ -205,7 +205,7 @@ scoped `git diff --check`.
 
 The comment-only change was committed at `e013305787c37873a08bbf24ba57150e60109b41`.
 The committed-tree comparison retained all 174 MOD1 paths and the existing
-21 changed-file overlay; `math/reduction.ph` now records SHA-256
+21 changed-file overlay; `math/reduction.telos` now records SHA-256
 `1115408774517e2a4a6b788f73ee403a001bbc1a734b1ad87a5436f2403532a4`.
 The exact committed diff and scoped whitespace check passed. Heuristic
 inventory columns remain baseline-only. No tests were run.

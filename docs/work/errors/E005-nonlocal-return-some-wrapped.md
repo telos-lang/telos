@@ -1,13 +1,13 @@
 # E005 · A non-local `return` through `bool_if_true`/`bool_if_false` comes back `Some`-wrapped
 
-- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/phalcom`, isolated by two controls)
+- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, isolated by two controls)
 - **Severity:** major — silent wrong answer, no error, reachable from ordinary code with no override anywhere
 - **Subsystem:** primitive ABI / non-local return × the sacred-selector inliner's fallback path
-- **Related:** contradicts `phalcom-core/src/compiler/inliner.rs:22-26` and `:224-229`, which assert the inlined and non-inlined paths are observationally identical. Narrative: [`docs/learn/vm/sacred-inliner.md`](../learn/vm/sacred-inliner.md).
+- **Related:** contradicts `telos-core/src/compiler/inliner.rs:22-26` and `:224-229`, which assert the inlined and non-inlined paths are observationally identical. Narrative: [`docs/learn/vm/sacred-inliner.md`](../learn/vm/sacred-inliner.md).
 
 ## Defect
 
-`bool_if_true` (`phalcom-core/src/primitive/boolean.rs:127-134`):
+`bool_if_true` (`telos-core/src/primitive/boolean.rs:127-134`):
 
 ```rust
 pub fn bool_if_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -36,15 +36,15 @@ construction, the path a genuine `GuardBool` deopt would take, so an override wo
 
 ## Reproduction
 
-Under `target/debug/phalcom`:
+Under `target/debug/telos`:
 
-```phalcom
+```telos
 // A — inlined (literal block): correct
 class A { test() { (true).ifTrue { return "A" }; return "B" } }
 System.print(A.new().test())          // -> A
 ```
 
-```phalcom
+```telos
 // B — NOT inlined (block in a variable): WRONG
 class A { test() { let b = { return "A" }; (true).ifTrue(b); return "B" } }
 System.print(A.new().test())          // -> Some(A)     <-- expected A
@@ -52,7 +52,7 @@ System.print(A.new().test())          // -> Some(A)     <-- expected A
 
 **Controls:**
 
-```phalcom
+```telos
 // C — direct block call, same non-local return: correct.
 //     Isolates block_call itself as NOT the cause.
 class A { test() { let b = { return "A" }; b.call(); return "B" } }
@@ -84,7 +84,7 @@ a pure refactor and the module doc promises the paths are identical.
 
 The five golden fixtures that once exercised the override/deopt path end-to-end were rewritten
 in-crate when classes were closed (`universe/mod.rs:228-238`), and hand-install methods rather than
-running Phalcom source — so none of them runs a `return` through the fallback either.
+running Telos source — so none of them runs a `return` through the fallback either.
 
 ## Fix direction (NOT implemented / NOT verified)
 

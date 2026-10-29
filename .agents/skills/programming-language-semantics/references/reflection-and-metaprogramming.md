@@ -85,7 +85,7 @@ live query view
 delayed receiver dispatch pattern
 ```
 
-Phalcom's `MethodFamily` and `Family` intentionally differ; preserve that distinction.
+Telos's `MethodFamily` and `Family` intentionally differ; preserve that distinction.
 
 ## 8. Metadata retention
 

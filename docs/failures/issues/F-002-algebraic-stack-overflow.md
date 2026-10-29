@@ -18,7 +18,7 @@ The process exits with SIGABRT (`TEST_EXIT=101`). Because the whole test binary 
 
 `semantic::capabilities::algebraic_realization::ordinary_float_horner_expression_is_stack_safe_without_realization`
 
-File: `phalcom-semantic/tests/semantic/capabilities/algebraic_realization.rs`, lines around 340–380.
+File: `telos-semantic/tests/semantic/capabilities/algebraic_realization.rs`, lines around 340–380.
 
 What it does:
 - Builds a right-nested Horner expression with 63 levels: `expression = format!("{coefficient}.0 + x * ({expression})")` for coefficients 63 down to 1.
@@ -30,7 +30,7 @@ The test is a stack-budget regression guard. The overflow means the guard is cur
 ## Reproduction
 
 ```bash
-cargo test -j 4 -p phalcom-semantic --test semantic -- --exact semantic::capabilities::algebraic_realization::ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=1
+cargo test -j 4 -p telos-semantic --test semantic -- --exact semantic::capabilities::algebraic_realization::ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=1
 ```
 
 Debug profile. The overflow happens in the analysis thread, not the parse thread.
@@ -57,7 +57,7 @@ Interpretation: the overflow does not come from the F-005 change to `session.rs`
 ## Not yet established
 
 - Pure baseline at `cb6f3bf6b` (with no other changes from this session). The baseline semantic run used `--skip` for this test, so it did not check it. The two runs above differ only in `session.rs`. Every other commit from this session is present in both. A pure-baseline run is cheap: build the worktree at `cb6f3bf6b` and run only this test.
-- Which frame grows. Candidate call chain: the analysis entry point in `phalcom-semantic/src/workspace.rs` and the expression checker (`phalcom-semantic/src/checker/expression.rs`). Not measured.
+- Which frame grows. Candidate call chain: the analysis entry point in `telos-semantic/src/workspace.rs` and the expression checker (`telos-semantic/src/checker/expression.rs`). Not measured.
 
 ## Next steps
 

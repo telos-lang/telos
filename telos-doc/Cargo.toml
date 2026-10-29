@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-phalcom-common = { path = "../phalcom-common" }
-phalcom-ast = { path = "../phalcom-ast" }
+telos-common = { path = "../telos-common" }
+telos-ast = { path = "../telos-ast" }
 thiserror = "2"
 
 [dev-dependencies]

@@ -4,16 +4,16 @@
 > [TDR-0065](../../../decisions/accepted/0065-path-is-bytes-backed-filesystem-surface.md)
 > rulings 1-5; surface contract [`../stdlib/filesystem.md`](../../spec/current/stdlib/filesystem.md) §2-§3.
 > **Needs U-BYTES (✅ shipped).** No reactor, no resource table, no syscalls — this is a
-> **pure `.ph` unit**: zero floor primitives, zero Rust files, no ADR-0019 traffic
+> **pure `.telos` unit**: zero floor primitives, zero Rust files, no ADR-0019 traffic
 > (`utf8Lossy_` already shipped with U-BYTES).
 > Read [`bytes.md`](bytes.md) §7 before starting; obligation 1 (`add_class!`) does NOT
-> apply here — `Path`/`OpenMode` are ordinary `.ph`-declared classes, not bootstrapped
+> apply here — `Path`/`OpenMode` are ordinary `.telos`-declared classes, not bootstrapped
 > kernel rows, precisely because they need no native bindings.
 > Anchors verified 2026-07-20 on `9f8a08a`.
 
 ## 1. Shape
 
-Two `.ph` classes in `phalcom-core/core/core.ph`, placed after the `class Bytes` block.
+Two `.telos` classes in `telos-core/core/core.telos`, placed after the `class Bytes` block.
 `Path` is an immutable value object over an exclusively-owned `Bytes`; `OpenMode` is
 four named mode values. Everything is derivation over the shipped `Bytes` protocol.
 
@@ -21,7 +21,7 @@ four named mode values. Everything is derivation over the shipped `Bytes` protoc
 
 ### 2.1 Construction and ownership (PDR-0013 ruling 1)
 
-```phalcom
+```telos
 class Path {
   @constructor
   of(s) {
@@ -42,11 +42,11 @@ class Path {
 ```
 
 - Argument validation raises `ArgumentError` (`throw ArgumentError.new(...)`, the
-  `core.ph` house idiom — see `Bytes#set`).
+  `core.telos` house idiom — see `Bytes#set`).
 - `bytes` accessor copies OUT the same way (`_bytes.slice(0, _bytes.size)`).
 - **No selector ever hands `_bytes` to a caller and no selector ever mutates it.** This
   is a written contract enforced by review + the aliasing harness row (§5), the
-  ADR-0052 posture — Phalcom has no `private`.
+  ADR-0052 posture — Telos has no `private`.
 
 ### 2.2 Value semantics (ruling 2)
 
@@ -54,9 +54,9 @@ class Path {
   `(_hash == other.hash) and (_bytes == other.bytes)`. The `other.bytes` copy per
   comparison is accepted: paths are short, and hash-first keeps the common unequal
   case O(1). (`Bytes#==` does the structural walk.) `!=` routes through `==`
-  (`return not (self == other)` — the `List#!=` decoupling rule, `core.ph`).
+  (`return not (self == other)` — the `List#!=` decoupling rule, `core.telos`).
 - `hash => _hash` — cached at construction, sound because of §2.1. Compute with
-  `Range#hash`'s exact shape (`core.ph`, `acc = (acc * 31 + byte) % 999999937` over
+  `Range#hash`'s exact shape (`core.telos`, `acc = (acc * 31 + byte) % 999999937` over
   `_bytes`), as a `static contentHash(bytes)` helper.
 - Immutable + value-hashed ⇒ a valid `Map`/`Set` key (collection-protocol law 4's
   immutable branch) — harness row asserts a `Path` keys a `Map` and two equal-content
@@ -89,11 +89,11 @@ a `String` where a `Path` is due is a **type error**).
 
 Four mode values with **value identity**: `read` / `write` / `append` / `readWrite`
 (spellings ratified in PDR-0005 §7). The tree's static-accessor precedent
-(`Tracer.stdout => Tracer.new()`, `core.ph`) returns a fresh instance per call —
-`.ph` classes have no static-field memo — so mode identity must not be pointer
+(`Tracer.stdout => Tracer.new()`, `core.telos`) returns a fresh instance per call —
+`.telos` classes have no static-field memo — so mode identity must not be pointer
 identity:
 
-```phalcom
+```telos
 class OpenMode {
   @constructor
   named_(n) { _name = n }
@@ -115,11 +115,11 @@ matches on `name` at the native boundary.
 ## 4. Ordering
 
 1. `class OpenMode` (self-contained), then `class Path`, both after `class Bytes` in
-   core.ph. Boot green after each (`cargo run -p phalcom-core --bin phalcom` on a
+   core.telos. Boot green after each (`cargo run -p telos-core --bin telos` on a
    smoke file).
 2. Golden lanes (§5). Clean-worktree verify.
 
-Single file touched (`core.ph`) plus tests — stage and `git commit -- ` exactly those.
+Single file touched (`core.telos`) plus tests — stage and `git commit -- ` exactly those.
 
 ## 5. Test plan — golden lanes `path/` + `path/negative/`
 

@@ -1,4 +1,4 @@
-# Phalcom Universe Package — Architecture and Semantic Contract
+# Telos Universe Package — Architecture and Semantic Contract
 
 - **Status:** Authoritative design specification
 - **Scope:** Builtin package identity, source ownership, module/package semantics, prelude policy,
@@ -9,14 +9,14 @@
 
 ## 1. Purpose
 
-Phalcom has one canonical builtin package:
+Telos has one canonical builtin package:
 
-```phalcom
+```telos
 universe
 ```
 
 `universe` contains the language/runtime substrate and everything distributed as part of the default
-Phalcom platform. It is not a compatibility namespace, a synthetic compiler module, or a
+Telos platform. It is not a compatibility namespace, a synthetic compiler module, or a
 presentation-only facade. It is a real package in the module graph, composed of real packages and
 modules with real source units, declarations, exports, source locations, runtime module objects, and
 reflection identities.
@@ -39,9 +39,9 @@ owned by [Runtime Typing Reflection](typing/runtime-reflection.md).
 
 This specification defines the approved canonical architecture. The module and declaration examples below describe the **TARGET** identity unless explicitly marked **CURRENT**. A TARGET identity may already be the CURRENT owner (see the table below); where it is not, the CURRENT owner is the one in the table. They do not claim that every target path is already authored.
 
-The builtin Universe is authored in `packages/universe/src/`. `phalcom-modules/build.rs` validates `packages/universe/Archon.toml` against the shared builtin package descriptor and derives the module catalog and embedded-source lookup from that source tree. This is the only source authority for `UniverseSourceProvider`, source bootstrap, and native-key source paths. `ProjectIdentity::Universe` remains the builtin identity; loading the manifest through the ordinary filesystem project loader still produces a resolved filesystem project, not the builtin.
+The builtin Universe is authored in `packages/universe/src/`. `telos-modules/build.rs` validates `packages/universe/Archon.toml` against the shared builtin package descriptor and derives the module catalog and embedded-source lookup from that source tree. This is the only source authority for `UniverseSourceProvider`, source bootstrap, and native-key source paths. `ProjectIdentity::Universe` remains the builtin identity; loading the manifest through the ordinary filesystem project loader still produces a resolved filesystem project, not the builtin.
 
-The obsolete source package at `phalcom-core/core/universe/` has been retired and must remain absent. Do not restore, mirror, or route production code through that path. The distinct Rust runtime substrate at `phalcom-core/src/universe/` remains in use. Older implementation and migration records may mention the retired path as historical evidence; current authority notes in those records supersede their staged-tree instructions.
+The obsolete source package at `telos-core/core/universe/` has been retired and must remain absent. Do not restore, mirror, or route production code through that path. The distinct Rust runtime substrate at `telos-core/src/universe/` remains in use. Older implementation and migration records may mention the retired path as historical evidence; current authority notes in those records supersede their staged-tree instructions.
 
 | Declaration | CURRENT owner (`packages/universe/src`) | TARGET canonical owner | Status |
 |---|---|---|---|
@@ -89,7 +89,7 @@ Universe
 ├── math / random / time
 ├── process / networking
 ├── testing
-└── other facilities shipped by Phalcom
+└── other facilities shipped by Telos
 ```
 
 Universe membership is independent of other policies.
@@ -101,7 +101,7 @@ Universe membership is independent of other policies.
 | **Native** | Has VM/compiler/runtime-assisted implementation |
 | **Prelude** | May be referred to without explicit import |
 | **Eager** | Must be initialized during ordinary bootstrap |
-| **Source-owned** | Has an authored canonical `.ph` declaration |
+| **Source-owned** | Has an authored canonical `.telos` declaration |
 | **Runtime-support** | Exists for runtime behavior but is not necessarily a source-visible declaration |
 
 For example:
@@ -272,25 +272,25 @@ Universe is composed of authored packages/modules. A representative topology is:
 
 ```text
 universe/
-├── package.ph
+├── .telos
 ├── object/
-│   ├── package.ph
-│   ├── object.ph
-│   ├── behavior.ph
-│   ├── class.ph
-│   ├── metaclass.ph
-│   └── ordering.ph
+│   ├── .telos
+│   ├── object.telos
+│   ├── behavior.telos
+│   ├── class.telos
+│   ├── metaclass.telos
+│   └── ordering.telos
 ├── scalar/
-│   ├── package.ph
-│   ├── number.ph
-│   ├── string.ph
-│   ├── bool.ph
-│   └── symbol.ph
+│   ├── .telos
+│   ├── number.telos
+│   ├── string.telos
+│   ├── bool.telos
+│   └── symbol.telos
 ├── callable/
 ├── option/
 ├── errors/
 ├── collections/
-├── system.ph
+├── system.telos
 ├── concurrency/
 ├── diagnostics/
 ├── features/
@@ -316,16 +316,16 @@ authored source unit.
 Canonical virtual URIs use the module graph directly:
 
 ```text
-phalcom://universe/
-phalcom://universe/object/object
-phalcom://universe/scalar/number
-phalcom://universe/scalar/int
-phalcom://universe/scalar/float
-phalcom://universe/scalar/unit
-phalcom://universe/option
-phalcom://universe/result
-phalcom://universe/collections/list
-phalcom://universe/json
+telos://universe/
+telos://universe/object/object
+telos://universe/scalar/number
+telos://universe/scalar/int
+telos://universe/scalar/float
+telos://universe/scalar/unit
+telos://universe/option
+telos://universe/result
+telos://universe/collections/list
+telos://universe/json
 ```
 
 The module system owns the mapping:
@@ -339,7 +339,7 @@ LSP/editor code must consume that codec rather than reimplementing it.
 A physical sysroot override may substitute physical source files for bundled source, but only the
 source location changes. Semantic identity remains the same.
 
-There must be no aggregate synthetic source document equivalent to `phalcom://core` that
+There must be no aggregate synthetic source document equivalent to `telos://core` that
 concatenates all
 builtins into one pseudo-module. Such a document destroys exact module ownership, package structure,
 import provenance, source navigation, and reflection fidelity.
@@ -348,13 +348,13 @@ import provenance, source navigation, and reflection fidelity.
 
 ## 5. Package, import, export, and `expose` semantics
 
-Universe participates in the ordinary Phalcom module/package model.
+Universe participates in the ordinary Telos module/package model.
 
 ### 5.1 Imports
 
 Examples:
 
-```phalcom
+```telos
 import universe.json
 import universe.collections.list
 import universe.reflection.typing
@@ -362,13 +362,13 @@ import universe.reflection.typing
 
 Selective import:
 
-```phalcom
+```telos
 from universe.collections.list import List
 ```
 
 Alias:
 
-```phalcom
+```telos
 import universe.json as json
 ```
 
@@ -455,7 +455,7 @@ PreludeBindings {
 
 Thus:
 
-```phalcom
+```telos
 const x: Int = 42
 ```
 
@@ -477,7 +477,7 @@ At minimum:
 
 Therefore local shadowing remains valid:
 
-```phalcom
+```telos
 class Int {
 }
 
@@ -595,7 +595,7 @@ Universe declarations use the same formal type system as user declarations.
 
 For example:
 
-```phalcom
+```telos
 data Option<T> { ... }
 data Result<T, E> { ... }
 class List<T> { ... }
@@ -625,13 +625,13 @@ must themselves be semantically valid.
 
 For example, a method equivalent to:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U
 ```
 
 is invalid if one branch can return unrelated `T` without a constraint relating `T` and `U`.
 
-The Universe therefore consumes Phalcom's own type system. It has no privileged escape hatch from
+The Universe therefore consumes Telos's own type system. It has no privileged escape hatch from
 it.
 
 ---
@@ -729,7 +729,7 @@ A representative bootstrap sequence is:
 ```
 
 Universe source executes in the runtime module object corresponding to its canonical `ModuleId`. For
-example, `scalar/number.ph` executes in `universe:scalar.number`, not in the root package and not in
+example, `scalar/number.telos` executes in `universe:scalar.number`, not in the root package and not in
 a hidden `core` module.
 
 ### 10.1 One nominal runtime root
@@ -869,7 +869,7 @@ The current module object.
 
 ### `__package__`
 
-The package context defined by Phalcom's ordinary module/package semantics. Equivalent Universe and
+The package context defined by Telos's ordinary module/package semantics. Equivalent Universe and
 user package/module shapes must behave consistently.
 
 ### `__root__`
@@ -878,7 +878,7 @@ The Universe root package for Universe modules.
 
 ### `__project__`
 
-Universe is toolchain-owned rather than a user's development project. Unless Phalcom explicitly
+Universe is toolchain-owned rather than a user's development project. Unless Telos explicitly
 defines a reflective project object for Universe, ordinary development-project semantics must not be
 fabricated.
 
@@ -903,7 +903,7 @@ For example, the reflection of `Int` must identify:
 ```text
 declaration: universe.scalar.int::Int
 module:      universe.scalar.int
-source:      phalcom://universe/scalar/int
+source:      telos://universe/scalar/int
 ```
 
 A reflection of `Result<T,E>` preserves its closed-sum identity, generic parameters, exact module,
@@ -939,31 +939,31 @@ Tooling consumes module and semantic products; it must not create its own builti
 
 For:
 
-```phalcom
+```telos
 const x: Int = 42
 ```
 
 definition navigation targets the authored `Int` declaration in:
 
 ```text
-phalcom://universe/scalar/int
+telos://universe/scalar/int
 ```
 
 For:
 
-```phalcom
+```telos
 from universe.collections.list import List
 ```
 
 `List` navigates to the canonical `class List<T>` declaration in:
 
 ```text
-phalcom://universe/collections/list
+telos://universe/collections/list
 ```
 
 Module aliases have module targets:
 
-```phalcom
+```telos
 import universe.json as json
 ```
 
@@ -978,19 +978,19 @@ same declaration must present equivalent type/declaration identity.
 
 Completion uses the same module/interface products as compilation:
 
-```phalcom
+```telos
 import |
 ```
 
 includes `universe` plus valid project/dependency roots.
 
-```phalcom
+```telos
 import universe.|
 ```
 
 shows externally available children.
 
-```phalcom
+```telos
 import universe.collections.|
 ```
 
@@ -1002,7 +1002,7 @@ shows valid exposed children.
 
 Import/export syntax should retain semantic targets at useful granularity. For:
 
-```phalcom
+```telos
 import universe.collections.list
 ```
 
@@ -1091,7 +1091,7 @@ A conforming implementation preserves all of the following.
 
 | ID | Invariant |
 |---|---|
-| **U-1** | Phalcom has exactly one builtin package identity: Universe. |
+| **U-1** | Telos has exactly one builtin package identity: Universe. |
 | **U-2** | Every source-visible builtin declaration is owned by its authored Universe module. |
 | **U-3** | No production semantic/runtime/tooling path uses a hidden `core` module as declaration authority. |
 | **U-4** | Former standard-library facilities have Universe ownership; there is no independent `std` identity. |
@@ -1166,7 +1166,7 @@ specified as part of the language.
 
 ### Prelude type
 
-```phalcom
+```telos
 const x: Int = 42
 ```
 
@@ -1174,13 +1174,13 @@ Required:
 
 ```text
 Declaration: universe.scalar.int::Int
-Source:      phalcom://universe/scalar/int
+Source:      telos://universe/scalar/int
 Runtime:     canonical Int ClassId
 ```
 
 ### Explicit import
 
-```phalcom
+```telos
 from universe.collections.list import List
 const xs: List<Int> = ...
 ```
@@ -1196,7 +1196,7 @@ If `List` is also prelude-visible, both routes denote the same declaration.
 
 ### Local shadowing
 
-```phalcom
+```telos
 class Int {
 }
 
@@ -1207,7 +1207,7 @@ Required: `Int` denotes the local declaration.
 
 ### Module alias
 
-```phalcom
+```telos
 import universe.json as json
 ```
 
@@ -1215,7 +1215,7 @@ Required: `json` has a module semantic target for `universe.json`.
 
 ### User homonym
 
-```phalcom
+```telos
 data Result {
     Ok(_ value: Int)
     Failure(_ message: String)
@@ -1233,7 +1233,7 @@ Matching/construction use resolved `VariantId`, never spelling alone.
 
 ### Native ADT storage
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(42)
 ```
 
@@ -1293,7 +1293,7 @@ migration/aliasing scheme says otherwise.
 
 ## 21. Summary
 
-Phalcom's Universe is not merely "the standard library under one name." It is the canonical builtin
+Telos's Universe is not merely "the standard library under one name." It is the canonical builtin
 module graph shared by every layer of the implementation.
 
 ```text

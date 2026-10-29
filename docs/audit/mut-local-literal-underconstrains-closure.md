@@ -1,6 +1,6 @@
 # An unannotated `let mut` local read after an opaque call carried no type, so a closure returning it under-constrained its generic call
 
-**Status:** fixed in `reconcile_binding_contract_for_opaque_current` (`phalcom-semantic/src/checker/binding.rs`). `packages/parse/tests/clients/dsl-test.ph` no longer annotates its `let mut` locals.
+**Status:** fixed in `reconcile_binding_contract_for_opaque_current` (`telos-semantic/src/checker/binding.rs`). `packages/parse/tests/clients/dsl-test.telos` no longer annotates its `let mut` locals.
 
 ## Symptom
 

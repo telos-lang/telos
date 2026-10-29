@@ -3,7 +3,7 @@
 
 **Status:** Technical specification  
 **Series:** ADT/GADT + Associated Lookup, Part 2 of 6  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified `main` baseline:** `1892bcff51f75dd2f3df2a0661b03371250d4090`  
 **Baseline commit:** `docs(semantic): record correctness plans and authority audit`  
 **Intended repository path:** `docs/impl/adt-gadt-associated-lookup/part-2/02-declaration-model-family-reservation-variant-identity-exact-case-types-contracts-technical-spec.md`
@@ -12,7 +12,7 @@
 
 # 1. Executive Summary
 
-Part 1 establishes syntax and AST identity for `enum`, `@variant`, and the new associated-lookup grammar. Part 2 establishes what those declarations *mean* to `phalcom-semantic`.
+Part 1 establishes syntax and AST identity for `enum`, `@variant`, and the new associated-lookup grammar. Part 2 establishes what those declarations *mean* to `telos-semantic`.
 
 The central requirement is that enum cases become first-class static semantic entities without being misrepresented as ordinary methods, synthetic source classes, runtime discriminants, or heavyweight boxed values.
 
@@ -67,7 +67,7 @@ AssociatedSurface
     └── inherited behavioral family reservations only
 ```
 
-`phalcom-semantic` remains the only static semantic authority.
+`telos-semantic` remains the only static semantic authority.
 
 ---
 
@@ -77,7 +77,7 @@ AssociatedSurface
 
 This specification follows the project handoff and the decisions ratified in the conversation. In particular, it incorporates the accepted correction that:
 
-```phalcom
+```telos
 @variant None
 @variant None()
 ```
@@ -116,7 +116,7 @@ This section records the implementation facts that materially constrain Part 2.
 
 ## 3.1 Stable declaration and callable identity
 
-`phalcom-semantic/src/identity.rs` currently defines:
+`telos-semantic/src/identity.rs` currently defines:
 
 ```rust
 pub struct CallableId {
@@ -132,9 +132,9 @@ This confirms that the current `CallableId` is a behavioral method identity, not
 
 ## 3.2 Canonical type store
 
-`phalcom-semantic/src/types/id.rs` defines `TypeId(pub u32)` as a store/snapshot-local canonical handle.
+`telos-semantic/src/types/id.rs` defines `TypeId(pub u32)` as a store/snapshot-local canonical handle.
 
-`phalcom-semantic/src/types/store.rs` hash-conses `(TypeData, KindId)` and currently contains:
+`telos-semantic/src/types/store.rs` hash-conses `(TypeData, KindId)` and currently contains:
 
 ```text
 Never
@@ -166,7 +166,7 @@ machinery. Part 2 must extend this type universe rather than build a second enum
 
 ## 3.3 Declaration type metadata
 
-`phalcom-semantic/src/declarations.rs` publishes:
+`telos-semantic/src/declarations.rs` publishes:
 
 ```rust
 DeclarationTypeInfo {
@@ -185,13 +185,13 @@ This is the correct home for the enum root's ordinary nominal type form, but it 
 
 ## 3.4 Generic equality infrastructure already exists
 
-`phalcom-semantic/src/types/parameter.rs` already has:
+`telos-semantic/src/types/parameter.rs` already has:
 
 ```rust
 GenericConstraint::Equivalent { left, right }
 ```
 
-and `phalcom-semantic/src/types/constraint.rs` has:
+and `telos-semantic/src/types/constraint.rs` has:
 
 ```rust
 TypeConstraint::Equal(TypeId, TypeId)
@@ -225,9 +225,9 @@ without synthesizing a fake source class declaration for every exact case.
 
 ## 3.7 Current dispatch surface is behavioral
 
-`phalcom-semantic/src/surface.rs` publishes instance and class behavioral surfaces.
+`telos-semantic/src/surface.rs` publishes instance and class behavioral surfaces.
 
-`phalcom-semantic/src/dispatch.rs` resolves ordinary message-send behavior from those surfaces.
+`telos-semantic/src/dispatch.rs` resolves ordinary message-send behavior from those surfaces.
 
 This is *not* an associated-declaration namespace. Associated family publication must be a separate semantic surface.
 
@@ -241,7 +241,7 @@ Part 2 should follow the same rule:
 
 ## 3.9 Incremental semantic publication pipeline
 
-`phalcom-semantic/src/session.rs` currently:
+`telos-semantic/src/session.rs` currently:
 
 1. refreshes parsed/unlinked products;
 2. predeclares source declarations;
@@ -258,7 +258,7 @@ Part 2 must insert enum roots into this pipeline, not create an independent chec
 
 ## 3.10 The module layer already anticipates ADTs
 
-`phalcom-modules/src/declaration.rs` already contains:
+`telos-modules/src/declaration.rs` already contains:
 
 ```rust
 pub enum DeclarationKind {
@@ -273,13 +273,13 @@ This is a strong existing seam. New enum roots should predeclare as `Declaration
 
 ## 3.11 Module interfaces currently omit enum declarations
 
-`phalcom-modules/src/interface.rs::InterfaceBuilder::build` currently collects top-level classes and bindings, but not enums.
+`telos-modules/src/interface.rs::InterfaceBuilder::build` currently collects top-level classes and bindings, but not enums.
 
 Part 2 must make enum roots ordinary immutable module declarations so imports, exports, and linked type resolution can find them.
 
 ## 3.12 Existing contracts module means Design by Contract
 
-`phalcom-semantic/src/contracts/spec.rs` models `@requires`, `@ensures`, and `@invariant`.
+`telos-semantic/src/contracts/spec.rs` models `@requires`, `@ensures`, and `@invariant`.
 
 Therefore closed-enum signature obligations must not be introduced under a generic Rust module called `contracts`. This specification uses **enum requirements** / **case obligations**.
 
@@ -312,7 +312,7 @@ Part 2 must establish all of the following.
 15. Variant visibility has separate name/match, construction, and payload axes.
 16. Enum/variant products participate in incremental DB publication and immutable snapshots.
 17. No exact-case design choice requires heavyweight runtime boxing.
-18. No Part 2 implementation creates a second semantic authority in `phalcom-lsp`.
+18. No Part 2 implementation creates a second semantic authority in `telos-lsp`.
 
 ---
 
@@ -356,7 +356,7 @@ DeclarationId
 
 Example:
 
-```phalcom
+```telos
 enum Expr<T> { ... }
 ```
 
@@ -386,7 +386,7 @@ The selector is the *complete exact selector*.
 
 Therefore:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -465,7 +465,7 @@ Index, not local field spelling, is the stable field identity because selector s
 
 Example:
 
-```phalcom
+```telos
 @variant Error(_ value: Int, reason message: String)
 ```
 
@@ -486,7 +486,7 @@ Only constructor-shaped variants have this identity.
 
 Bare singleton:
 
-```phalcom
+```telos
 @variant None
 ```
 
@@ -494,7 +494,7 @@ has no `VariantConstructorId`.
 
 Zero-argument constructor:
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -772,7 +772,7 @@ contextual widening = optional consumer policy
 Introduce a focused semantic module, recommended:
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
 ```
 
 Avoid `contracts.rs` naming and avoid tying this to runtime layout.
@@ -863,7 +863,7 @@ This distinction is normative.
 
 ## 12.1 Bare singleton
 
-```phalcom
+```telos
 @variant None
 ```
 
@@ -882,7 +882,7 @@ Part 4 decides its physical representation.
 
 ## 12.2 Explicit zero-argument constructor
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -901,7 +901,7 @@ Identity-sensitive runtime semantics are Part 4, but Part 2 must preserve the co
 
 ## 12.3 Payload constructor
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -918,7 +918,7 @@ constructor = Some(...)
 
 All may coexist:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -976,7 +976,7 @@ Do not publish a singleton as a zero-arg constructor.
 
 For:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
 }
@@ -992,7 +992,7 @@ as `result_type_template`.
 
 For a non-generic enum:
 
-```phalcom
+```telos
 enum Direction {
     @variant North
 }
@@ -1012,7 +1012,7 @@ The default result must be produced using the normal canonical generic applicati
 
 Consider:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1039,7 +1039,7 @@ An explicit variant result must:
 
 Reject:
 
-```phalcom
+```telos
 @variant Bad(...) -> Option<Int>
 ```
 
@@ -1047,7 +1047,7 @@ inside `Expr`.
 
 Reject an unsaturated generic result:
 
-```phalcom
+```telos
 @variant Bad(...) -> Expr
 ```
 
@@ -1135,7 +1135,7 @@ The equality environment explains what may be assumed in the lexical generic dec
 
 For:
 
-```phalcom
+```telos
 @variant Int(_ value: Int) -> Expr<Int>
 ```
 
@@ -1281,7 +1281,7 @@ Enum root behavior has two categories.
 
 Example:
 
-```phalcom
+```telos
 enum Shape {
     describe -> String {
         "shape"
@@ -1299,7 +1299,7 @@ Every exact case inherits it unless it supplies a compatible override.
 
 Example:
 
-```phalcom
+```telos
 enum Shape {
     area -> Float
 
@@ -1336,7 +1336,7 @@ Singleton cases and zero-argument constructor cases are equally concrete cases a
 Use a dedicated module such as:
 
 ```text
-phalcom-semantic/src/enum_requirements.rs
+telos-semantic/src/enum_requirements.rs
 ```
 
 Define:
@@ -1388,7 +1388,7 @@ This avoids a dependency cycle in which structural `EnumDeclarationProduct` woul
 
 Given:
 
-```phalcom
+```telos
 enum Expr<T> {
     eval -> T
 
@@ -1661,7 +1661,7 @@ even if members are:
 
 Variant:
 
-```phalcom
+```telos
 @variant None
 @variant None()
 @variant None(_ value: Int)
@@ -1727,7 +1727,7 @@ exists, and contains only:
 
 then:
 
-```phalcom
+```telos
 Option::Some
 ```
 
@@ -1737,7 +1737,7 @@ Part 3 must report missing exact getter for that use.
 
 Whole family remains:
 
-```phalcom
+```telos
 Option::Some::*
 ```
 
@@ -1772,7 +1772,7 @@ The model must exist now even though every future source spelling is not settled
 
 To realize the ratified "private variant constructors can match but cannot construct" requirement:
 
-```phalcom
+```telos
 @private
 @variant Hidden(_ value: Int)
 ```
@@ -1820,7 +1820,7 @@ Protocols/traits/conformance are a separate concern and are not introduced here.
 
 Part 1 adds `Statement::Enum`.
 
-Part 2 must update `phalcom-modules::InterfaceBuilder` so an enum name is collected as an immutable declaration exactly like a class name for module namespace/import/export purposes.
+Part 2 must update `telos-modules::InterfaceBuilder` so an enum name is collected as an immutable declaration exactly like a class name for module namespace/import/export purposes.
 
 `SemanticWorkspaceSession` predeclaration must create:
 
@@ -2178,14 +2178,14 @@ Adding `TypeData::ExactCase` requires an exhaustive repository audit.
 At minimum verify and update:
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 and every other `match TypeData` site found by repository search.
@@ -2211,7 +2211,7 @@ Inside case-local behavior, `Self` should denote the exact case type template, n
 
 For:
 
-```phalcom
+```telos
 @variant Int(_ value: Int) -> Expr<Int> {
     clone -> Self { ... }
 }
@@ -2258,7 +2258,7 @@ without changing the fact that `::` lookup itself is not message dispatch.
 
 ## 46.1 Ordinary generic ADT
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -2304,7 +2304,7 @@ ExactCase(Some, Option<Int>)
 
 ## 46.2 Singleton and empty-object factory
 
-```phalcom
+```telos
 enum Marker {
     @variant Canonical
     @variant Fresh()
@@ -2323,7 +2323,7 @@ They are not interchangeable.
 
 ## 46.3 Same-base family
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -2345,7 +2345,7 @@ No duplicate error.
 
 ## 46.4 GADT
 
-```phalcom
+```telos
 enum Expr<T> {
     eval -> T
 
@@ -2374,7 +2374,7 @@ specialized requirement:
 
 ## 46.5 Multi-parameter equality
 
-```phalcom
+```telos
 enum Equal<A, B> {
     @variant Refl(_ value: A) -> Equal<A, A>
 }
@@ -2390,7 +2390,7 @@ The case environment keeps `A` lexical and rewrites `B` to `A`.
 
 ## 46.6 Illegal wrong result owner
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Bad(_ value: Int) -> Option<Int>
 }
@@ -2402,7 +2402,7 @@ Rejected before exact-case publication.
 
 Conceptually:
 
-```phalcom
+```telos
 enum Response {
     @variant Error(_ reason: String)
 
@@ -2664,7 +2664,7 @@ Part 2 is not complete without tests covering all of the following.
 
 Part 2 is complete when all of the following are true.
 
-1. `phalcom-semantic` can publish an immutable `EnumInfo` for every valid enum.
+1. `telos-semantic` can publish an immutable `EnumInfo` for every valid enum.
 2. Every variant has a stable `VariantId`.
 3. Every variant has a stable family identity.
 4. `@variant None` and `@variant None()` remain distinct.
@@ -2690,7 +2690,7 @@ Part 2 is complete when all of the following are true.
 24. Enum roots are module declarations and `DeclarationKind::Adt` shells.
 25. Exact variant names participate in source indexing.
 26. Enum/associated semantic products participate in DB fingerprinting and snapshots.
-27. No new semantic resolver exists in `phalcom-lsp`.
+27. No new semantic resolver exists in `telos-lsp`.
 28. No runtime layout/boxing decision is hard-coded.
 29. Workspace tests, focused semantic tests, formatting, and clippy pass, or unrelated baseline failures are separately documented.
 

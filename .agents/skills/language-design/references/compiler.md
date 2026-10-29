@@ -1,6 +1,6 @@
 # Compiler Design
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing the compiler pipeline — parsing/AST, name resolution, desugaring, IR choice, passes, codegen, incremental/error-recovery.
 
 ## Contents

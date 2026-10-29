@@ -38,12 +38,12 @@ Either behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: bb2d55a2d2571121f6b710dea88acf8a6f930703
 ```
 
-At plan start, `packages/universe/src/functional/either.ph` has SHA-256
+At plan start, `packages/universe/src/functional/either.telos` has SHA-256
 `4ea073b9ec44ab2f26ac6381d377266284867060c5007a031dc58bb878368824` and is
 unmodified. `mapLeft` matches the `Either::Left` variant, applies
 `f.call(value)` only there, and returns an unchanged `Either::Right(value)` for
@@ -65,7 +65,7 @@ Treat source-contract or ownership drift as a stop condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P14-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/either.ph`.
+- `packages/universe/src/functional/either.telos`.
 
 ## 5. Normative authority
 
@@ -78,8 +78,8 @@ or add callback-count, purity, exception, or evaluation-timing guarantees.
 
 P1–P14 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P14 source commit
-`cb6ceb0ebe53cdded4e57effddc4c91665dde403`: 174 `.ph` paths, no additions or
-removals, sixteen changed hashes. `functional/either.ph` already differs from
+`cb6ceb0ebe53cdded4e57effddc4c91665dde403`: 174 `.telos` paths, no additions or
+removals, sixteen changed hashes. `functional/either.telos` already differs from
 MOD1; P15 refreshes its existing overlay row rather than adding a changed path.
 The shadow package remains non-production; source review does not establish
 linked semantic identity or runtime behavior.
@@ -87,7 +87,7 @@ linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `mapLeft<A>(_ f: (L) -> A) -> Either<A, R>`
-in `packages/universe/src/functional/either.ph`. The method continues to map
+in `packages/universe/src/functional/either.telos`. The method continues to map
 only a Left payload and to pass a Right payload through unchanged. No module
 path, imports, source/native mapping, representation, signature, or behavior
 change is authorized.
@@ -129,7 +129,7 @@ change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/either.ph` — one method comment.
+- `packages/universe/src/functional/either.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — existing changed-file
   hash and source revision refresh.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P15 evidence.
@@ -153,7 +153,7 @@ change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `mapLeft` still maps Left and passes Right through unchanged | Live `either.ph` | Stop and revise the plan before editing |
+| `mapLeft` still maps Left and passes Right through unchanged | Live `either.telos` | Stop and revise the plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers
@@ -179,7 +179,7 @@ and re-scope rather than expanding this plan.
 
 Do not run Cargo tests for this comments-only change. Recompute the changed
 source hash and refresh the inventory overlay after implementation. Independently
-compare the complete live `.ph` path set and hashes with MOD1 before closing
+compare the complete live `.telos` path set and hashes with MOD1 before closing
 P15.
 
 ## 17. Baseline / unrelated failure policy
@@ -201,7 +201,7 @@ Confirm only the planned comment changed and run scoped `git diff --check`.
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/either.ph` hash and source-revision overlay for the
+Refresh the `functional/either.telos` hash and source-revision overlay for the
 174 existing paths, preserve unchanged baseline hashes, and independently
 compare the path set and hashes. Do not reinterpret textual inventory
 heuristics as a new audit.

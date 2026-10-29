@@ -32,20 +32,20 @@ The implementation establishes a comprehensive text substrate across five core l
 - Updated mutable accumulator variable `let mut byteSum = 0` in `canonical_bytes_and_string_views_iterate_their_stateful_surfaces` in `iteration.rs` to satisfy semantic immutability enforcement.
 
 ### Task 2: StringIndex, Counts, Casing, and Scalar Indexing (`b80af4cd`)
-- Added `scalar/string_index.ph` declaring `class StringIndex(byteOffset: Int, charOffset: Int)`.
+- Added `scalar/string_index.telos` declaring `class StringIndex(byteOffset: Int, charOffset: Int)`.
 - Added `byteCount`, `charCount`, `isCharBoundary(byteOffset:)`, `indexAt(charOffset:)`, `scalarIndex(byteOffset:)`, and `indexOffset(index, offsetBy:)` on `String`.
 - Added `simpleLowercase` and `simpleUppercase` on `Char` and `String`.
 - Implemented `Char.repr` and `String.repr` for escape inspection.
 
 ### Task 3: Zero-Copy Views & Range Slicing (`649e9cac`)
-- Created `text/substring.ph` defining `class Substring(string: String, startByte: Int, endByte: Int)`.
+- Created `text/substring.telos` defining `class Substring(string: String, startByte: Int, endByte: Int)`.
 - Implemented range slicing `slice(start, end)` on `String` returning `Substring`.
 - Implemented `text[start..end]` subscript overload via `slice(range.start, range.end)`.
 - Added symmetric equality between `String` and `Substring`.
 
 ### Task 4: Text and TextPattern Protocols (`60fd8c51`)
-- Created `text/traits.ph` defining `trait Text` with associated types and core inspection methods.
-- Created `text/patterns.ph` defining `trait TextPattern` with `matchAt(text, start) -> Option<Int>`.
+- Created `text/traits.telos` defining `trait Text` with associated types and core inspection methods.
+- Created `text/patterns.telos` defining `trait TextPattern` with `matchAt(text, start) -> Option<Int>`.
 - Conformed `Char`, `String`, and `Substring` to `Text` and `TextPattern`.
 
 ### Task 5: Search, Trim, and Strip Operations (`958b71bd`)
@@ -69,16 +69,16 @@ The implementation establishes a comprehensive text substrate across five core l
 - Created `class LineMap` with binary search coordinate resolution yielding `SourceLocation(line: Int, column: Int)`.
 
 ### Task 9: UTF-8 Conversions, Typed Target Parsing, and Radix Formatting (`af16bf52`)
-- Created `text/errors.ph` defining `Utf8Error`, `IntParseError`, `FloatParseError`, and `BoolParseError`.
+- Created `text/errors.telos` defining `Utf8Error`, `IntParseError`, `FloatParseError`, and `BoolParseError`.
 - Implemented `String.fromUtf8(bytes)` and `String.fromUtf8Lossy(bytes)`.
 - Implemented typed parsing `Int.parse(text, radix:)`, `Float.parse(text)`, and `Bool.parse(text)` returning `Result<T, E>`.
 - Implemented `Int.toString(radix:)` with radix validation `2..=36` using native `BigInt::to_str_radix`.
 
 ### Task 10: Universe Packaging & Acceptance Integration (`93cb6e07`)
-- Wired all text modules into `UNIVERSE_NODES` in `phalcom-modules/src/builtin.rs`.
-- Re-exported all text facilities under `universe.text` (`text/package.ph`) and root `universe` (`package.ph`).
+- Wired all text modules into `UNIVERSE_NODES` in `telos-modules/src/builtin.rs`.
+- Re-exported all text facilities under `universe.text` (`text/.telos`) and root `universe` (`.telos`).
 - Added debug display rendering for `Substring` in `value/render.rs`.
-- Authored comprehensive end-to-end integration test suite in `phalcom-core/tests/core/language/strings_text_model.rs`.
+- Authored comprehensive end-to-end integration test suite in `telos-core/tests/core/language/strings_text_model.rs`.
 
 ---
 
@@ -87,24 +87,24 @@ The implementation establishes a comprehensive text substrate across five core l
 All verification commands executed during implementation and consolidation:
 
 1. **Text Model Integration Suite:**
-   `RUSTFLAGS='' cargo test -p phalcom-core --test core language::strings_text_model`
+   `RUSTFLAGS='' cargo test -p telos-core --test core language::strings_text_model`
    - **Result:** `PASS` (8/8 tests passed in 84.92s)
    - Tested: `string_index_and_counts`, `substring_slicing`, `text_pattern_matching`, `search_trim_strip`, `lazy_splitting_and_lines`, `string_builder_and_writer`, `text_cursor_and_line_map`, `parsing_and_formatting`.
 
 2. **Scalar Char & Unicode Pin Suite:**
-   `RUSTFLAGS='' cargo test -p phalcom-core --test core language::chars`
+   `RUSTFLAGS='' cargo test -p telos-core --test core language::chars`
    - **Result:** `PASS` (11/11 tests passed)
 
 3. **String Language Suite:**
-   `RUSTFLAGS='' cargo test -p phalcom-core --test core string`
+   `RUSTFLAGS='' cargo test -p telos-core --test core string`
    - **Result:** `PASS` (22/22 tests passed)
 
 4. **Native Surface Contracts:**
-   `RUSTFLAGS='' cargo test -p phalcom-core --test core contracts`
+   `RUSTFLAGS='' cargo test -p telos-core --test core contracts`
    - **Result:** `PASS` (16/16 tests passed)
 
 5. **Native Surface Drift Check:**
-   `RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check`
+   `RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check`
    - **Result:** `PASS` (411 primitive declarations confirmed current)
 
 6. **Workspace Rustfmt Check:**

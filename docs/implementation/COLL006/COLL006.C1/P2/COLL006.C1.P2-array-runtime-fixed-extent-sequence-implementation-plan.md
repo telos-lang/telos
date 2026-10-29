@@ -8,7 +8,7 @@ title: "Array<T> Runtime Fixed-Extent Sequence"
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 audited_revision: 61c8734f752c8ffc252b6d4d4ba378c2bfe2b2b1
 audited_at: 2026-10-08
@@ -76,7 +76,7 @@ The implementation should therefore be reasoned about as a **semantic/runtime in
 The plan was frozen against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 61c8734f752c8ffc252b6d4d4ba378c2bfe2b2b1
 commit: fix: repair random resource and bootstrap blockers and record continuation
@@ -700,17 +700,17 @@ Make Array a canonical source-owned generic family before literal/runtime machin
 ## Primary files/symbols to reverify
 
 ```text
-phalcom-core/core/universe/src/collections/array.ph               # new
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-modules/src/builtin.rs
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/native/source.rs                                # if still current
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-semantic/src/types/store.rs                              # only helper additions if needed
-phalcom-semantic/tests/semantic/adts/native_core.rs
-phalcom-semantic/tests/semantic/foundations/declarations.rs
-phalcom-semantic/tests/semantic/foundations/type_members.rs
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
+telos-core/core/universe/src/collections/array.telos               # new
+telos-core/core/universe/src/collections/.telos
+telos-modules/src/builtin.rs
+telos-native-meta/src/universe.rs
+telos-core/src/native/source.rs                                # if still current
+telos-semantic/src/core_surface/identity.rs
+telos-semantic/src/types/store.rs                              # only helper additions if needed
+telos-semantic/tests/semantic/adts/native_core.rs
+telos-semantic/tests/semantic/foundations/declarations.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
 ```
 
 ## Required implementation
@@ -774,15 +774,15 @@ Make the VM represent an Array with fixed slot count and correct class identity.
 ## Primary files
 
 ```text
-phalcom-core/src/heap/array.rs                                  # new
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
-phalcom-core/tests/core/object_model/invariants.rs
+telos-core/src/heap/array.rs                                  # new
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
+telos-core/tests/core/object_model/invariants.rs
 docs/specs/vm/values-and-objects.md
 ```
 
@@ -856,9 +856,9 @@ G2 floor authorization is resolved.
 ## Primary files
 
 ```text
-phalcom-core/src/primitive/array.rs                             # new
-phalcom-core/src/primitive/mod.rs
-phalcom-core/core/universe/src/collections/array.ph
+telos-core/src/primitive/array.rs                             # new
+telos-core/src/primitive/mod.rs
+telos-core/core/universe/src/collections/array.telos
 native surface generated/verification outputs
 native source tests
 floor census tests
@@ -923,7 +923,7 @@ Make Array a usable typed collection through source-defined behavior while keepi
 ## Primary file
 
 ```text
-phalcom-core/core/universe/src/collections/array.ph
+telos-core/core/universe/src/collections/array.telos
 ```
 
 Related: iterator laws and collection contract tests.
@@ -985,7 +985,7 @@ Preserve the existing collection equality/hash law.
 ## Primary file
 
 ```text
-phalcom-core/src/primitive/mod.rs
+telos-core/src/primitive/mod.rs
 ```
 
 and Map/Set tests.
@@ -1023,11 +1023,11 @@ P1 landed and T1 canonical Array identity exists.
 Expected, subject to P1 landing shape:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/fingerprint.rs
+telos-core/src/modules/semantic_lowering.rs
 P1 sequence literal modules/types if factored separately
 semantic tests
 ```
@@ -1108,10 +1108,10 @@ Compile a checked fixed Array literal directly to final Array storage.
 Expected:
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/semantic_lowering.rs
 docs/specs/vm/bytecodes.md
 docs/work/analyses/bytecodes.md
 disassembly tests
@@ -1168,14 +1168,14 @@ Support runtime-sized spreads while preserving fixed published Array extent.
 Expected:
 
 ```text
-phalcom-core/src/heap/<private_builder>.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/heap/<private_builder>.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/vm/dispatch.rs
 P1 positional expansion lowering helpers
 disassembly/runtime/GC tests
 ```
@@ -1349,43 +1349,43 @@ This is an audit guide, not a mandatory exact write set. Reverify after P1 lands
 ## Canonical identity / semantic
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-semantic/src/types/store.rs                       # only if helper required
-phalcom-semantic/src/checker/expected.rs                  # P1 extension seam
-phalcom-semantic/src/checker/expression.rs                # P1 sequence resolver
-phalcom-semantic/src/checker/analysis.rs                  # product family if required
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/tests/...
+telos-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-semantic/src/types/store.rs                       # only if helper required
+telos-semantic/src/checker/expected.rs                  # P1 extension seam
+telos-semantic/src/checker/expression.rs                # P1 sequence resolver
+telos-semantic/src/checker/analysis.rs                  # product family if required
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/tests/...
 ```
 
 ## Universe source/modules
 
 ```text
-phalcom-core/core/universe/src/collections/array.ph
-phalcom-core/core/universe/src/collections/package.ph
-phalcom-modules/src/builtin.rs
-phalcom-core/src/native/source.rs
+telos-core/core/universe/src/collections/array.telos
+telos-core/core/universe/src/collections/.telos
+telos-modules/src/builtin.rs
+telos-core/src/native/source.rs
 ```
 
 ## Runtime class/storage
 
 ```text
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/heap/array.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/heap/array.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
 ```
 
 ## Native storage floor
 
 ```text
-phalcom-core/src/primitive/array.rs
-phalcom-core/src/primitive/mod.rs
+telos-core/src/primitive/array.rs
+telos-core/src/primitive/mod.rs
 generated native surface / descriptor files
 floor census tests
 ```
@@ -1393,19 +1393,19 @@ floor census tests
 ## Compiler/lowering
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
 private builder object files
 ```
 
 ## Tests/docs
 
 ```text
-phalcom-core/tests/core/collections/contract.rs
-phalcom-core/tests/core/object_model/invariants.rs
-phalcom-core/tests/core/collections/...
+telos-core/tests/core/collections/contract.rs
+telos-core/tests/core/object_model/invariants.rs
+telos-core/tests/core/collections/...
 semantic sequence-literal tests
 GC tests
 disassembly tests

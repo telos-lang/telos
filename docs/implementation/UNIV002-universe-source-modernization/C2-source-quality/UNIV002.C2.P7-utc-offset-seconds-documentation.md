@@ -36,15 +36,15 @@ checkpoint or alter timezone behavior.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 146be31eb76c2c9649fa30f627a2819d02a1041e
 ```
 
-`packages/universe/src/time/offset.ph` is unchanged from the reconciled source
+`packages/universe/src/time/offset.telos` is unchanged from the reconciled source
 inventory through P6. The method checks `value < -93_599 or value > 93_599`
 and raises `ArgumentError` when either condition holds. The shadow source tree
-has 174 `.ph` paths. Refresh the inventory hash overlay after the source edit.
+has 174 `.telos` paths. Refresh the inventory hash overlay after the source edit.
 
 Re-read the live source and relevant fixture before editing. Adapt mechanical
 details locally; treat architectural or observable-contract drift as a stop
@@ -56,8 +56,8 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P6-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/time/offset.ph`.
-- `phalcom-core/tests/fixtures/language/time/utc_offset.ph`.
+- `packages/universe/src/time/offset.telos`.
+- `telos-core/tests/fixtures/language/time/utc_offset.telos`.
 
 ## 5. Normative authority
 
@@ -76,7 +76,7 @@ P6 and must be refreshed for this source edit.
 ## 7. Architecture and ownership
 
 The comment belongs immediately before the `@class` annotation for
-`UtcOffset.seconds` in `packages/universe/src/time/offset.ph`, matching the
+`UtcOffset.seconds` in `packages/universe/src/time/offset.telos`, matching the
 existing declaration-documentation convention. The existing method remains the sole
 owner of construction and range validation. No provider, linker, runtime,
 production source, or canonical identity changes are authorized.
@@ -118,7 +118,7 @@ production source, or canonical identity changes are authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/time/offset.ph` — one method comment.
+- `packages/universe/src/time/offset.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — refresh changed source
   hash and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P7 evidence.
@@ -143,8 +143,8 @@ production source, or canonical identity changes are authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| Method still checks the stated inclusive bounds | Live `offset.ph` | Stop and revise plan before editing |
-| Method raises `ArgumentError` for out-of-range input | Live `offset.ph` | Omit the exception claim and report drift |
+| Method still checks the stated inclusive bounds | Live `offset.telos` | Stop and revise plan before editing |
+| Method raises `ArgumentError` for out-of-range input | Live `offset.telos` | Omit the exception claim and report drift |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers
@@ -202,9 +202,9 @@ signature, and module path are unchanged. Review confirmed the documented
 whole-second input, inclusive range, and `ArgumentError` path match the live
 source. Scoped `git diff --check` passed. An independent source inventory
 comparison found 174 paths with no additions or removals and 11 hashes changed
-from MOD1 (the ten already reconciled through P6 plus `time/offset.ph`). The
+from MOD1 (the ten already reconciled through P6 plus `time/offset.telos`). The
 P7 source commit is `58e2a31ec8d6823cb10d68e07def0d53cb62f94f`; the current
-`time/offset.ph` SHA-256 is
+`time/offset.telos` SHA-256 is
 `224103f85df73b206edc3bf065f90d12262cbd4624084206804127938ef9564a`.
 No tests were run for this comments-only edit. Shadow semantic status remains
 `UNVERIFIED`; shadow runtime parity remains `BLOCKED`.

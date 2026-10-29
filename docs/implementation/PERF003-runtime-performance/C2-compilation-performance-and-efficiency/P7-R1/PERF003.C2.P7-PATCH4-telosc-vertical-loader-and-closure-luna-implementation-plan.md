@@ -72,11 +72,11 @@ Bring P7 to the point where a real compiler artifact (`universe.telosc`) exists,
 - **Target branch:** `perf/universe-characterization`
 - **Head commit:** `2e914b6c8905130780abb675db3401e592214c78`
 - **Verified live facts:**
-  1. The canonical artifact end-to-end test lives in `phalcom-core/tests/core/modules/canonical_artifact.rs` (`build_and_load_universe_telosc_compiles_source_free_inline_user_entry`).
+  1. The canonical artifact end-to-end test lives in `telos-core/tests/core/modules/canonical_artifact.rs` (`build_and_load_universe_telosc_compiles_source_free_inline_user_entry`).
   2. The current first blocker in `build_universe_telosc` is a referential integrity validation error during semantic export:
      `referential integrity error: declaration dispatch callable has no canonical semantic signature: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: option.option }, name: "Option" }), selector: Selector { base: Named("match"), kind: Method, slots: [Label("some"), Label("none")] }, side: Instance }`.
-  3. Causal root: `Option.match(some,none)` is declared in `option.ph` as `native match<R>(some: (T) -> R, none: () -> R) -> R`. Because `Option` is an enum root (`is_enum_root = true`), `phalcom-semantic/src/impls.rs:6834` treated it as `is_requirement = true` due to `!syntax.has_body()`, ignoring `syntax.implementation() == ImplementationKind::Native`. This prevented publication to `callable_signatures` and `callable_definitions`, while emitting spurious `EnumRequirementMissing` diagnostics for `Some` and `None`.
-  4. The portable semantic models for callables, expressions, explanations, diagnostics, and proof graphs are merged in `phalcom-compiler-artifact` and `phalcom-semantic`.
+  3. Causal root: `Option.match(some,none)` is declared in `option.telos` as `native match<R>(some: (T) -> R, none: () -> R) -> R`. Because `Option` is an enum root (`is_enum_root = true`), `telos-semantic/src/impls.rs:6834` treated it as `is_requirement = true` due to `!syntax.has_body()`, ignoring `syntax.implementation() == ImplementationKind::Native`. This prevented publication to `callable_signatures` and `callable_definitions`, while emitting spurious `EnumRequirementMissing` diagnostics for `Some` and `None`.
+  4. The portable semantic models for callables, expressions, explanations, diagnostics, and proof graphs are merged in `telos-compiler-artifact` and `telos-semantic`.
   5. The semantic validation and import path remains guarded by `UnaccountedBoundary` until exact cumulative allocation accounting is closed.
 
 ---
@@ -89,10 +89,10 @@ Bring P7 to the point where a real compiler artifact (`universe.telosc`) exists,
 - docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7 Consolidated Patch Program — Part I_ Architecture, Contracts, and Callable Authority.md
 - docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7 Consolidated Patch Program — Part II_ Semantic Owners, Exact Allocation, and Query Reconstruction.md
 - docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7 Consolidated Patch Program — Part III_ Container, Loaded Image, and P7 Closure.md
-- phalcom-core/tests/core/modules/canonical_artifact.rs
-- phalcom-semantic/src/artifact/export.rs
-- phalcom-semantic/src/artifact/import.rs
-- phalcom-core/src/modules/canonical_artifact.rs
+- telos-core/tests/core/modules/canonical_artifact.rs
+- telos-semantic/src/artifact/export.rs
+- telos-semantic/src/artifact/import.rs
+- telos-core/src/modules/canonical_artifact.rs
 ```
 
 ---
@@ -100,7 +100,7 @@ Bring P7 to the point where a real compiler artifact (`universe.telosc`) exists,
 ## 5. Normative authority
 
 - Accepted decisions on `Option`: `docs/decisions/accepted/0006-option-as-abstract-with-some-none.md`, `docs/decisions/accepted/0037-option-bootstrap-formalization-and-defer-niche-encoding.md`.
-- Accepted native dispatch surface: `phalcom-native-surface/src/generated.rs` (`Option::match(some,none)`).
+- Accepted native dispatch surface: `telos-native-surface/src/generated.rs` (`Option::match(some,none)`).
 - Telosc container specification: `docs/specs/container-format.md` / `telosc` format v1.
 - Inherent impl & enum requirement semantics: `docs/specs/enums-and-adts.md`.
 
@@ -150,18 +150,18 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 1 (Step 1): Repair Inherent Native Enum Method Analysis & Complete Export
 
-- **Owner:** `phalcom-semantic/src/impls.rs`, `phalcom-semantic/src/checker/enum_behavior.rs`
+- **Owner:** `telos-semantic/src/impls.rs`, `telos-semantic/src/checker/enum_behavior.rs`
 - **Issue:** Inherent native methods declared on enum roots (such as `Option.match(some,none)`) are mistakenly classified as variant requirements (`is_requirement = true`) because `!syntax.has_body()`.
 - **Invariants:**
   - An inherent method with `syntax.implementation() == ImplementationKind::Native` is an inherent native method, not an unfulfilled variant requirement.
-  - Native surface anchoring for ABI-erased primitives must recognize valid declarations registered in `phalcom_native_surface`, including `UniverseKey::Option`.
+  - Native surface anchoring for ABI-erased primitives must recognize valid declarations registered in `telos_native_surface`, including `UniverseKey::Option`.
   - The canonical signature and definition must be published to `callable_signatures` and `callable_definitions`.
   - `check_enum_requirements` must not emit `EnumRequirementMissing` for inherent native methods.
-- **Verification:** Run `cargo test -p phalcom-core --test core modules_canonical_artifact::build_and_load_universe_telosc_compiles_source_free_inline_user_entry`. Assert that `build_universe_telosc` completes and emits an artifact without panicking at export preflight/referential validation.
+- **Verification:** Run `cargo test -p telos-core --test core modules_canonical_artifact::build_and_load_universe_telosc_compiles_source_free_inline_user_entry`. Assert that `build_universe_telosc` completes and emits an artifact without panicking at export preflight/referential validation.
 
 ### Task 2 (Step 2): Bitwise Determinism of `build_universe_telosc`
 
-- **Owner:** `phalcom-compiler-artifact`, `phalcom-semantic/src/artifact/export.rs`
+- **Owner:** `telos-compiler-artifact`, `telos-semantic/src/artifact/export.rs`
 - **Invariants:**
   - All serialized structures (sections, directory, maps, sets, strings) must be ordered deterministically.
   - Section digests and container header digest must match across runs.
@@ -169,7 +169,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 3 (Step 3): Close Exact Cumulative Allocation Accounting
 
-- **Owner:** `phalcom-compiler-artifact/src/semantic/`, `phalcom-semantic/src/artifact/import.rs`, `phalcom-type-meta/src/allocation.rs`
+- **Owner:** `telos-compiler-artifact/src/semantic/`, `telos-semantic/src/artifact/import.rs`, `telos-type-meta/src/allocation.rs`
 - **Invariants:**
   - Remove `UnaccountedBoundary` from `SemanticWorld` validation and import.
   - Every native vector, sorted map, `Arc`, and heap string allocated during `import_semantic_world` and `TypeStore::import_type_graph` must be debited against the cumulative `AllocationBudget`.
@@ -179,7 +179,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 4 (Step 4): Reconstruct Compiler-Required `ModuleQueryProducts`
 
-- **Owner:** `phalcom-core/src/modules/canonical_artifact.rs`, `phalcom-semantic/src/canonical_image.rs`
+- **Owner:** `telos-core/src/modules/canonical_artifact.rs`, `telos-semantic/src/canonical_image.rs`
 - **Invariants:**
   - Reconstruct `ModuleQueryProducts` (interfaces, declaration lists, dispatch surfaces, exports) from validated module and semantic authority.
   - Do not synthesize dummy/placeholder facts.
@@ -187,7 +187,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 5 (Step 5): Finalize & Promote Loaded Snapshot to Source-Free Complete
 
-- **Owner:** `phalcom-semantic/src/snapshot.rs`, `phalcom-semantic/src/canonical_image.rs`
+- **Owner:** `telos-semantic/src/snapshot.rs`, `telos-semantic/src/canonical_image.rs`
 - **Invariants:**
   - `snapshot.is_source_free_artifact_complete()` must strictly verify the existence and integrity of all required tables (surfaces, signatures, definitions, witness plans, etc.).
   - Sources must be empty (`sources().is_empty()`).
@@ -196,7 +196,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 6 (Step 6): Reconstruct and Validate Query Image and Dependency Fingerprints
 
-- **Owner:** `phalcom-compiler-artifact/src/query_image.rs`, `phalcom-core/src/modules/canonical_artifact.rs`
+- **Owner:** `telos-compiler-artifact/src/query_image.rs`, `telos-core/src/modules/canonical_artifact.rs`
 - **Invariants:**
   - Deserialized query products must match computed semantic fingerprints.
   - Enforce ABI compatibility checks.
@@ -204,14 +204,14 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 7 (Step 7): Make `load_universe_telosc()` Succeed
 
-- **Owner:** `phalcom-core/src/modules/canonical_artifact.rs`
+- **Owner:** `telos-core/src/modules/canonical_artifact.rs`
 - **Invariants:**
   - `load_universe_telosc(&path, &limits)` and `load_universe_telosc_from_bytes(&bytes, &limits)` return `Ok(LoadedUniverseArtifact)`.
 - **Verification:** End-to-end assertions in `canonical_artifact.rs` pass up to user compilation.
 
 ### Task 8 (Step 8): Make `write_universe_telosc()` Succeed Through Mandatory Self-Load
 
-- **Owner:** `phalcom-core/src/modules/canonical_artifact.rs`
+- **Owner:** `telos-core/src/modules/canonical_artifact.rs`
 - **Invariants:**
   - Write atomically via temporary file and rename.
   - Self-load written file and validate before returning `Ok(())`.
@@ -219,7 +219,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 9 (Step 9): Compile Novel Dependent User Entry/Package Against Loaded Image
 
-- **Owner:** `phalcom-core/src/modules/compile.rs`
+- **Owner:** `telos-core/src/modules/compile.rs`
 - **Invariants:**
   - Compiling an inline snippet (`EntrySelection::Inline("print(42);".into())`) or a dependent package against `loaded` succeeds.
   - Universe source provider is not queried; all symbols resolve via loaded artifact.
@@ -227,7 +227,7 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 ### Task 10 (Step 10): Strengthen to Fresh-Process / Source-Denied Discriminator
 
-- **Owner:** `phalcom-core/tests/core/modules/canonical_artifact.rs`
+- **Owner:** `telos-core/tests/core/modules/canonical_artifact.rs`
 - **Invariants:**
   - Subprocess A builds and writes `universe.telosc` to a temp directory.
   - Subprocess B runs with no access to Universe sources (isolated environment or denial flags), loads `universe.telosc`, and compiles a non-trivial user program exercising Universe types (`Option`, `List`, `String`).
@@ -239,11 +239,11 @@ Step 10: Strengthen to a fresh-process/source-denied discriminator
 
 | Gate | Scope | Command | Acceptance Standard |
 |---|---|---|---|
-| **G1** | Export & Determinism | `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `build_universe_telosc` succeeds; 2nd build is byte-identical |
-| **G2** | Exact Allocation | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact` | All budget/exact-fit/N-1 tests pass without `UnaccountedBoundary` |
-| **G3** | Source-Free Snapshot | `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `is_source_free_artifact_complete()` returns true; `sources().is_empty()` |
-| **G4** | User Compilation | `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `compile_user_entry` succeeds |
-| **G5** | Fresh Process / Source Denial | New test in `phalcom-core/tests/core/modules/canonical_artifact.rs` | Independent process compiles user program with sources denied |
+| **G1** | Export & Determinism | `RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `build_universe_telosc` succeeds; 2nd build is byte-identical |
+| **G2** | Exact Allocation | `RUSTFLAGS='' cargo test -p telos-compiler-artifact` | All budget/exact-fit/N-1 tests pass without `UnaccountedBoundary` |
+| **G3** | Source-Free Snapshot | `RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `is_source_free_artifact_complete()` returns true; `sources().is_empty()` |
+| **G4** | User Compilation | `RUSTFLAGS='' cargo test -p telos-core --test core modules_canonical_artifact::build_and_load_universe_telosc` | `compile_user_entry` succeeds |
+| **G5** | Fresh Process / Source Denial | New test in `telos-core/tests/core/modules/canonical_artifact.rs` | Independent process compiles user program with sources denied |
 
 ---
 

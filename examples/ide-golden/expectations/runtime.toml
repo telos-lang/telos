@@ -1,5 +1,5 @@
 exit_code = 0
-stdout = """Phalcom IDE Golden
+stdout = """Telos IDE Golden
 parcel: PKG-001
 origin: (0, 0)
 destination: (3, 4)

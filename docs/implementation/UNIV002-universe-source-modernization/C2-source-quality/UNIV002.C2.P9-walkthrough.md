@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added one documentation comment immediately above `Bag.count` in
-`packages/universe/src/collections/bag.ph`:
+`packages/universe/src/collections/bag.telos`:
 
 ```telos
 /// Returns the number of occurrences of the supplied value in this bag.
@@ -38,7 +38,7 @@ rules.
 - No tests were run because no executable source changed.
 - Independent inventory reconciliation confirmed 174 source paths with no
   additions or removals. Thirteen current source hashes differ from MOD1; the
-  `collections/bag.ph` hash is recorded in `INVENTORY.md`.
+  `collections/bag.telos` hash is recorded in `INVENTORY.md`.
 - Shadow semantic linking remains `UNVERIFIED`; shadow runtime parity remains
   `BLOCKED`.
 

@@ -36,12 +36,12 @@ but `huge === expected` false for independently produced 10^100 components.
 ## 6. Minimal reproduction
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core audit_probes::complex::complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core audit_probes::complex::complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints -- --exact --nocapture
 ```
 
 Relevant input:
 
-```phalcom
+```telos
 let actual = Complex(10 ** 50, 0) ** 2
 let expected = Complex(10 ** 100, 0)
 let numeric = actual == expected

@@ -1,8 +1,8 @@
-# Phalcom Updated Language Semantics — Implementation Specification
+# Telos Updated Language Semantics — Implementation Specification
 
 > **Status:** implementation work order / consolidated language change-set
-> **Target:** current `aureat/phalcom-lang` `main` baseline, inspected 2026-08-21
-> **Audience:** a Phalcom implementation agent working across `phalcom-ast`, `phalcom-core`, the universe package, tests, documentation, and `phalcom-lsp`
+> **Target:** current `aureat/telos-lang` `main` baseline, inspected 2026-08-21
+> **Audience:** a Telos implementation agent working across `telos-ast`, `telos-core`, the universe package, tests, documentation, and `telos-lsp`
 > **Scope:** ratified/favored iteration and destructuring syntax; bilateral cooperative operators; `Ordering` and `<=>`; non-overridable sameness `===`; chained relational expressions; `matches`; `Ellipsis` / `...`; `understands`; `if let` / `while let`; corresponding LSP and runtime semantics
 >
 > **Dispatch note:** repository line numbers will move. This document intentionally keys implementation work to **paths, concrete types, functions, selectors, and current code shapes**. Re-confirm exact line numbers against HEAD before editing.
@@ -11,7 +11,7 @@
 
 # 0. Executive contract
 
-This change-set must leave Phalcom with a small number of reusable semantic mechanisms rather than one-off syntax implementations.
+This change-set must leave Telos with a small number of reusable semantic mechanisms rather than one-off syntax implementations.
 
 The core rules are:
 
@@ -42,30 +42,30 @@ The implementation must begin by re-reading the following current files. They ar
 
 | Area | Current source of truth | Existing shape that matters |
 |---|---|---|
-| Token alphabet | `phalcom-ast/src/token.rs` | `Token::{EqualEqual,BangEqual,Less,LessEqual,Greater,GreaterEqual,DotDotDot,At,In,Is,...}`; `DotDotDot` already exists; `matches`/`understands` do not need global keyword tokens |
-| Lexer | `phalcom-ast/src/lexer.rs` | longest-operator scanning must recognize `===` and `<=>` before their shorter prefixes |
-| AST | `phalcom-ast/src/ast.rs` | `BinaryOp`; `Pattern::{Name,Tuple,List}`; `ForStatement { binding, binding_range, iter, body, range }`; selector-pattern AST already exists |
-| Parser | `phalcom-ast/src/parser.rs` | `parse_binary`; `parse_pattern`; `parse_binding`; `parse_for`; existing `if`/`while` parse/desugar paths; selector-spec parser |
-| Binary lowering | `phalcom-core/src/compiler/lib/expr.rs` | current `Expr::Binary` path states that ordinary binary operators lower to sends; this becomes a classification rather than a universal rule |
-| Pattern lowering | `phalcom-core/src/compiler/lib/patterns.rs` | `compile_pattern_bind_top_of_stack`, `compile_pattern_bind_from_slot`, `emit_pattern_arity_check`; initializer is already evaluated once |
-| Loop lowering | `phalcom-core/src/compiler/lib/loops.rs` | `compile_for` uses cursor protocol, synthetic locals, jump loop, per-iteration `CloseUpvalue`, and no body `block_call` |
-| Loop state | `phalcom-core/src/compiler/lib/state.rs` | `LoopContext` / function nesting must remain valid after generalized loop patterns |
-| Bytecode | `phalcom-core/src/bytecode.rs` | ordinary `Invoke(u8,u16)` plus jump opcodes; BYTECODE_NAMES/index tables must stay synchronized when adding opcodes |
-| VM dispatch | `phalcom-core/src/vm/dispatch.rs` | exact lookup, call-frame entry, inline-cache path, compiler-internal invoke handling |
-| Dynamic/rest send | `phalcom-core/src/vm/send.rs` | `lookup_rest_method`; useful for `understands`, but bilateral protocol candidates should remain exact fixed-arity selectors |
-| Value/class lookup | `phalcom-core/src/value/mod.rs` | `Value::class`, `Value::lookup_method`, `Value::value_eq`; add exact sameness separately rather than changing equality |
-| Numeric ops | `phalcom-core/src/primitive/number.rs` | current arithmetic/comparison functions use `promote_pair` and raise a type error for non-number operands; bilateral migration must turn operand-domain refusal into `unsupported` without swallowing real numeric failures |
-| Selector model | `phalcom-common/src/selector.rs` | rich `Selector`/`SelectorPattern`; `SelectorPattern::matches` already implements structural matching |
-| Runtime selector pattern | `phalcom-core/src/heap/selector_pattern.rs` | `SelectorPatternObject` already contains rich and compiled runtime pattern forms |
-| Selector surface | `phalcom-core/core/universe/src/reflection/selector.ph` | exact selector surface class exists, while exact `#...` literals currently lower to `Symbol`; account for this in `matches`/`understands` |
-| Object surface | `phalcom-core/core/universe/src/object/object.ph` | current `Object` defines `is` / `is!`; add derived comparison defaults and equality-pattern fallback here when possible |
-| Iterables | `phalcom-core/core/universe/src/collections/iterable.ph` | cursor protocol is `iterate(_)` / `iteratorValue(_)`; generic transforms already operate directly on it |
-| Universe organization | `phalcom-core/core/universe/src/package.ph` and subpackage `package.ph` files | new Ordering/Ellipsis/reflection pieces must be exposed through the package graph |
-| `unsupported` | `phalcom-core/core/universe/src/errors/unsupported.ph` | existing manually singletonized `Unsupported`; do not replace it with an exception or native sentinel |
-| Core class bootstrap | `phalcom-core/src/universe/core_classes.rs` | native heap variants require an actual class ID; `SelectorPatternObject` currently maps through the object model and may need a dedicated class |
-| GC roots | `phalcom-core/src/vm/gc.rs` | any VM-retained late-bound core singleton must be traced/rooted |
-| LSP dispatch | `phalcom-lsp/src/semantic/dispatch.rs`, `infer.rs`, `flow.rs`, `scope.rs`, `occurrence.rs`, `surface.rs`, `index.rs` | operator dispatch, pattern definitions/scopes, flow narrowing, selector references, and semantic tokens must be updated together |
-| Language corpus | `phalcom-core/tests/lang/`, `phalcom-core/tests/lang/MANIFEST.md`; `phalcom-ast/tests/{lexer,parser}.rs` | add positive/negative/runtime/AST coverage instead of only unit tests |
+| Token alphabet | `telos-ast/src/token.rs` | `Token::{EqualEqual,BangEqual,Less,LessEqual,Greater,GreaterEqual,DotDotDot,At,In,Is,...}`; `DotDotDot` already exists; `matches`/`understands` do not need global keyword tokens |
+| Lexer | `telos-ast/src/lexer.rs` | longest-operator scanning must recognize `===` and `<=>` before their shorter prefixes |
+| AST | `telos-ast/src/ast.rs` | `BinaryOp`; `Pattern::{Name,Tuple,List}`; `ForStatement { binding, binding_range, iter, body, range }`; selector-pattern AST already exists |
+| Parser | `telos-ast/src/parser.rs` | `parse_binary`; `parse_pattern`; `parse_binding`; `parse_for`; existing `if`/`while` parse/desugar paths; selector-spec parser |
+| Binary lowering | `telos-core/src/compiler/lib/expr.rs` | current `Expr::Binary` path states that ordinary binary operators lower to sends; this becomes a classification rather than a universal rule |
+| Pattern lowering | `telos-core/src/compiler/lib/patterns.rs` | `compile_pattern_bind_top_of_stack`, `compile_pattern_bind_from_slot`, `emit_pattern_arity_check`; initializer is already evaluated once |
+| Loop lowering | `telos-core/src/compiler/lib/loops.rs` | `compile_for` uses cursor protocol, synthetic locals, jump loop, per-iteration `CloseUpvalue`, and no body `block_call` |
+| Loop state | `telos-core/src/compiler/lib/state.rs` | `LoopContext` / function nesting must remain valid after generalized loop patterns |
+| Bytecode | `telos-core/src/bytecode.rs` | ordinary `Invoke(u8,u16)` plus jump opcodes; BYTECODE_NAMES/index tables must stay synchronized when adding opcodes |
+| VM dispatch | `telos-core/src/vm/dispatch.rs` | exact lookup, call-frame entry, inline-cache path, compiler-internal invoke handling |
+| Dynamic/rest send | `telos-core/src/vm/send.rs` | `lookup_rest_method`; useful for `understands`, but bilateral protocol candidates should remain exact fixed-arity selectors |
+| Value/class lookup | `telos-core/src/value/mod.rs` | `Value::class`, `Value::lookup_method`, `Value::value_eq`; add exact sameness separately rather than changing equality |
+| Numeric ops | `telos-core/src/primitive/number.rs` | current arithmetic/comparison functions use `promote_pair` and raise a type error for non-number operands; bilateral migration must turn operand-domain refusal into `unsupported` without swallowing real numeric failures |
+| Selector model | `telos-common/src/selector.rs` | rich `Selector`/`SelectorPattern`; `SelectorPattern::matches` already implements structural matching |
+| Runtime selector pattern | `telos-core/src/heap/selector_pattern.rs` | `SelectorPatternObject` already contains rich and compiled runtime pattern forms |
+| Selector surface | `telos-core/core/universe/src/reflection/selector.telos` | exact selector surface class exists, while exact `#...` literals currently lower to `Symbol`; account for this in `matches`/`understands` |
+| Object surface | `telos-core/core/universe/src/object/object.telos` | current `Object` defines `is` / `is!`; add derived comparison defaults and equality-pattern fallback here when possible |
+| Iterables | `telos-core/core/universe/src/collections/iterable.telos` | cursor protocol is `iterate(_)` / `iteratorValue(_)`; generic transforms already operate directly on it |
+| Universe organization | `telos-core/core/universe/src/.telos` and subpackage `.telos` files | new Ordering/Ellipsis/reflection pieces must be exposed through the package graph |
+| `unsupported` | `telos-core/core/universe/src/errors/unsupported.telos` | existing manually singletonized `Unsupported`; do not replace it with an exception or native sentinel |
+| Core class bootstrap | `telos-core/src/universe/core_classes.rs` | native heap variants require an actual class ID; `SelectorPatternObject` currently maps through the object model and may need a dedicated class |
+| GC roots | `telos-core/src/vm/gc.rs` | any VM-retained late-bound core singleton must be traced/rooted |
+| LSP dispatch | `telos-lsp/src/semantic/dispatch.rs`, `infer.rs`, `flow.rs`, `scope.rs`, `occurrence.rs`, `surface.rs`, `index.rs` | operator dispatch, pattern definitions/scopes, flow narrowing, selector references, and semantic tokens must be updated together |
+| Language corpus | `telos-core/tests/lang/`, `telos-core/tests/lang/MANIFEST.md`; `telos-ast/tests/{lexer,parser}.rs` | add positive/negative/runtime/AST coverage instead of only unit tests |
 
 Two existing implementation details are load-bearing and must survive:
 
@@ -104,9 +104,9 @@ Implement `===` before `Ordering`, because the canonical Ordering implementation
 
 Add a token such as `Token::TripleEqual`.
 
-In `phalcom-ast/src/lexer.rs`, recognize `===` before `==` and `=`. Add lexer snapshots for:
+In `telos-ast/src/lexer.rs`, recognize `===` before `==` and `=`. Add lexer snapshots for:
 
-```phalcom
+```telos
 x === y
 #===(_)
 ```
@@ -119,7 +119,7 @@ Add `BinaryOp::Same` (or a better project-consistent name). Do not add `!==`.
 
 `===` asks whether two values are the **same runtime value/object**, not whether they are equal under `==`.
 
-Implement a dedicated helper in `phalcom-core/src/value/mod.rs`, e.g.:
+Implement a dedicated helper in `telos-core/src/value/mod.rs`, e.g.:
 
 ```rust
 pub fn same_as(&self, other: &Value) -> bool
@@ -144,7 +144,7 @@ Do not modify `Value::value_eq`; `==` and `===` are intentionally different.
 
 Expose an `Object::===(_)` native method for reflection/direct sends, but make the selector semantic/sacred:
 
-```phalcom
+```telos
 obj === other
 obj.===(other)
 ```
@@ -155,7 +155,7 @@ Reuse the existing mechanism that protects compiler/LSP-guaranteed `is` / `is!` 
 
 A class declaration that attempts:
 
-```phalcom
+```telos
 class Bad {
   ===(_ other) { true }
 }
@@ -185,13 +185,13 @@ This is the architectural foundation for `<=>` and mixed-type arithmetic.
 
 For a bilateral arithmetic/bitwise operator `OP`:
 
-```phalcom
+```telos
 lhs OP rhs
 ```
 
 has two possible protocol candidates:
 
-```phalcom
+```telos
 lhs.OP(rhs)          // direct candidate
 rhs.OP(from: lhs)    // reflected candidate
 ```
@@ -210,7 +210,7 @@ lhs / rhs
   reflected: rhs./(from: lhs)   // means lhs / rhs
 ```
 
-Use Phalcom's ordinary labeled-selector identity. Do not introduce Python-style hidden `__radd__` names.
+Use Telos's ordinary labeled-selector identity. Do not introduce Python-style hidden `__radd__` names.
 
 Required direct/reflected pairs:
 
@@ -231,7 +231,7 @@ Required direct/reflected pairs:
 
 A raw direct message send does **not** recursively trigger bilateral dispatch:
 
-```phalcom
+```telos
 a.+(b)           // raw protocol call; may return unsupported
 a + b            // complete operator resolution
 b.+(from: a)     // raw reflected protocol call
@@ -239,7 +239,7 @@ b.+(from: a)     // raw reflected protocol call
 
 ## B.2 `unsupported` versus errors
 
-The existing canonical singleton from `core/universe/src/errors/unsupported.ph` is the cooperative decline value.
+The existing canonical singleton from `core/universe/src/errors/unsupported.telos` is the cooperative decline value.
 
 Protocol candidate outcomes:
 
@@ -260,7 +260,7 @@ A missing candidate method is semantically equivalent to a decline, but **must b
 
 Direct protocol sends may expose it:
 
-```phalcom
+```telos
 a.+(b) == unsupported
 ```
 
@@ -368,7 +368,7 @@ Candidate invocation uses ordinary call frames and ordinary user bytecode/native
 
 ## B.5 VM-rooted `unsupported`
 
-Bilateral dispatch and built-in primitives need an identity-safe reference to the canonical `.ph` singleton without converting `Unsupported` into a native immediate.
+Bilateral dispatch and built-in primitives need an identity-safe reference to the canonical `.telos` singleton without converting `Unsupported` into a native immediate.
 
 Add a late-bound semantic-root structure to the universe/VM, conceptually:
 
@@ -380,11 +380,11 @@ struct SemanticRoots {
 }
 ```
 
-Populate these only after the corresponding universe `.ph` modules/classes have executed. Do not allocate replacement instances in Rust.
+Populate these only after the corresponding universe `.telos` modules/classes have executed. Do not allocate replacement instances in Rust.
 
 Requirements:
 
-- `unsupported` must be the exact value exported by `errors/unsupported.ph`;
+- `unsupported` must be the exact value exported by `errors/unsupported.telos`;
 - trace/root any heap `ObjRef` stored here in `vm/gc.rs`;
 - add `universe/invariants.rs` assertions after initialization;
 - initialization failure is a bootstrap error, never silently replaced by `None`;
@@ -453,11 +453,11 @@ Until `@data` / zero-payload `@variant` semantics provide canonical unit variant
 
 Create:
 
-`phalcom-core/core/universe/src/scalar/ordering.ph`
+`telos-core/core/universe/src/scalar/ordering.telos`
 
 Recommended definition:
 
-```phalcom
+```telos
 @sealed
 class Ordering {
   @get _kind
@@ -536,7 +536,7 @@ export Ordering
 
 Required behavior:
 
-```phalcom
+```telos
 Ordering.less === Ordering.less      // true
 Ordering.less == Ordering.less       // true
 Ordering.less is Ordering            // true
@@ -548,7 +548,7 @@ System.print(Ordering.less)           // Ordering.less
 
 Do not use `@variant Less()` yet. Current `@variant` expansion creates ordinary sibling classes/instances, not canonical unit values.
 
-Expose `ordering.ph` from `scalar/package.ph` and ensure the universe/prelude makes `Ordering` available consistently with the other scalar core classes.
+Expose `ordering.telos` from `scalar/.telos` and ensure the universe/prelude makes `Ordering` available consistently with the other scalar core classes.
 
 ## C.2 Meaning of the four values
 
@@ -575,7 +575,7 @@ Ordering.unordered
 
 A user-defined natural ordering is written once:
 
-```phalcom
+```telos
 class Version {
   compare(_ other) {
     if other is! Version {
@@ -622,7 +622,7 @@ Use the same subtype-priority rule as Task Set B, based on the RHS `compare(_)` 
 
 When the RHS candidate succeeds, validate it as an Ordering and return:
 
-```phalcom
+```telos
 result.reverse
 ```
 
@@ -636,9 +636,9 @@ Do not accept `unsupported` as the final operator result.
 
 ## C.5 Numeric `compare`
 
-For the first implementation, it is acceptable—and less bootstrap-sensitive—to define `Number.compare(_)` in `scalar/number.ph` over the existing numeric `<`, `>`, `==` primitives:
+For the first implementation, it is acceptable—and less bootstrap-sensitive—to define `Number.compare(_)` in `scalar/number.telos` over the existing numeric `<`, `>`, `==` primitives:
 
-```phalcom
+```telos
 compare(_ other) {
   if (other is Number).not {
     return unsupported
@@ -659,7 +659,7 @@ Later, a native `Number::compare(_)` may eliminate repeated numeric conversion/c
 
 Do not remove existing specialized `< <= > >=` implementations in this change-set. Instead add default methods on `Object` (or the narrowest common ordering root if the project already has one) so a class that implements only `compare(_)` automatically participates in ordinary relational operators:
 
-```phalcom
+```telos
 <(_ other) {
   (self <=> other) === Ordering.less
 }
@@ -689,13 +689,13 @@ Existing Number/native overrides remain fast and compatible. A later dedicated o
 
 Adopt Python-style chained relation semantics.
 
-```phalcom
+```telos
 0 <= x < 10
 ```
 
 is semantically equivalent to:
 
-```phalcom
+```telos
 0 <= x and x < 10
 ```
 
@@ -731,13 +731,13 @@ A single relational operation may remain an ordinary `BinaryExpr`.
 
 Reject an unparenthesized construction such as:
 
-```phalcom
+```telos
 a <=> b < c
 ```
 
 rather than silently interpreting an `Ordering` as the next relational operand. Require explicit grouping if the user intentionally compares the `<=>` result:
 
-```phalcom
+```telos
 (a <=> b) === Ordering.less
 ```
 
@@ -745,7 +745,7 @@ rather than silently interpreting an `Ordering` as the next relational operand. 
 
 For:
 
-```phalcom
+```telos
 a() < b() <= c() === d()
 ```
 
@@ -772,7 +772,7 @@ Do not globally reserve these words in the lexer. Parse `Token::Identifier("matc
 
 This preserves ordinary method/property names:
 
-```phalcom
+```telos
 pattern.matches(value)
 object.understands(selector)
 ```
@@ -789,13 +789,13 @@ The LSP semantic-token layer should still classify their infix occurrences as op
 
 Ratified lowering:
 
-```phalcom
+```telos
 candidate matches pattern
 ```
 
 means:
 
-```phalcom
+```telos
 pattern.matches(candidate)
 ```
 
@@ -807,7 +807,7 @@ The method is ordinary and overridable.
 
 Add a literal-pattern fallback to `Object`:
 
-```phalcom
+```telos
 matches(_ candidate) {
   self == candidate
 }
@@ -823,7 +823,7 @@ Current repository facts:
 
 - exact `#foo(_)` selector literals lower to interned `Symbol` values;
 - structural selector patterns such as `#foo...` already materialize `heap::SelectorPatternObject`;
-- `phalcom-common::selector::SelectorPattern::matches` already implements the rich structural predicate.
+- `telos-common::selector::SelectorPattern::matches` already implements the rich structural predicate.
 
 Give runtime selector-pattern objects a proper surface class rather than leaving them indistinguishable from generic Object dispatch.
 
@@ -831,7 +831,7 @@ Recommended changes:
 
 1. bootstrap a `SelectorPattern` class in `universe/core_classes.rs` alongside other native-representation classes;
 2. map `Object::SelectorPattern(_)` to `selector_pattern_class` in `Value::class`;
-3. add `core/universe/src/reflection/selector-pattern.ph` as the surface reopen/stub and expose it from `reflection/package.ph`;
+3. add `core/universe/src/reflection/selector-pattern.telos` as the surface reopen/stub and expose it from `reflection/.telos`;
 4. install native `SelectorPattern::matches(_)` in the primitive registration path.
 
 Native behavior:
@@ -844,13 +844,13 @@ non-selector/non-decodable candidate -> false
 
 Required example:
 
-```phalcom
+```telos
 #+(_) matches #+...       // true
 #+(_, _) matches #+...    // true
 #-(_) matches #+...       // false
 ```
 
-Reuse `phalcom-common/src/selector.rs`; do not write a second punctuation matcher in the primitive.
+Reuse `telos-common/src/selector.rs`; do not write a second punctuation matcher in the primitive.
 
 Keep `#name...` / internal-gap selector syntax exactly as the already-landed selector-pattern parser defines it. This unit adds the operator/method bridge, not another selector-pattern grammar.
 
@@ -864,11 +864,11 @@ Create a sealed singleton class using the same current pattern as `Unsupported`.
 
 Suggested location:
 
-`phalcom-core/core/universe/src/object/ellipsis.ph`
+`telos-core/core/universe/src/object/ellipsis.telos`
 
 Suggested implementation:
 
-```phalcom
+```telos
 @sealed
 class Ellipsis {
   @class _instance
@@ -905,13 +905,13 @@ export Ellipsis
 export ellipsis
 ```
 
-Expose the module from `object/package.ph`.
+Expose the module from `object/.telos`.
 
 ## F.2 Parser context
 
 `Token::DotDotDot` already exists. Add ordinary primary-expression handling:
 
-```phalcom
+```telos
 let marker = ...
 [1, 2, ...]
 foo(...)
@@ -925,7 +925,7 @@ Compile the expression to the canonical VM-rooted `ellipsis` singleton captured 
 
 Required:
 
-```phalcom
+```telos
 ... === Ellipsis.instance
 ```
 
@@ -947,13 +947,13 @@ Document and test this parser-context distinction now so the runtime object does
 
 Ratified surface:
 
-```phalcom
+```telos
 object understands selector
 ```
 
 lowers to:
 
-```phalcom
+```telos
 object.understands(selector)
 ```
 
@@ -977,7 +977,7 @@ The method remains overridable so a future explicit interception/proxy class can
 
 ## G.2 Examples
 
-```phalcom
+```telos
 console understands #print(_)
 object understands selector
 ```
@@ -1024,7 +1024,7 @@ Map {
 
 Use the existing concrete aggregate delimiters in pattern position:
 
-```phalcom
+```telos
 // tuple
 let (x, y) = pair
 
@@ -1054,7 +1054,7 @@ Record/map patterns are **open** with respect to extra fields/keys: every specif
 
 A variant pattern is spelled with parentheses, including zero-payload variants:
 
-```phalcom
+```telos
 Some(value)
 None()
 Ok(value)
@@ -1156,7 +1156,7 @@ Introduce a dedicated `PatternMatchError < Error` if it can be added without boo
 
 Reject duplicate leaf bindings inside one pattern, including across nested pieces and across parallel `for` lanes:
 
-```phalcom
+```telos
 let (x, x) = pair                 // error
 for x in xs, x in ys {}           // error
 for (x, y) in pairs, y in ys {}   // error
@@ -1182,7 +1182,7 @@ while-let:
 
 Examples:
 
-```phalcom
+```telos
 if let Some(user) = findUser(id) {
   use(user)
 }
@@ -1262,7 +1262,7 @@ Pattern-bound closures must get per-iteration snapshots just like the current `f
 
 Canonical forms:
 
-```phalcom
+```telos
 if condition {
   ...
 }
@@ -1278,7 +1278,7 @@ for item in items {
 
 Parentheses remain legal when they are themselves an expression/pattern:
 
-```phalcom
+```telos
 if (a or b) { ... }
 for (x, y) in pairs { ... }
 ```
@@ -1335,7 +1335,7 @@ for-lane:
 
 Surface spelling is the existing word/punctuation token sequence for `at`:
 
-```phalcom
+```telos
 for item at index in items {}
 ```
 
@@ -1343,7 +1343,7 @@ The lexer already has `Token::At` for `@`; **do not confuse the decorator punctu
 
 Canonical examples:
 
-```phalcom
+```telos
 for item in items {}
 for item at i in items {}
 for (key, value) in entries {}
@@ -1379,7 +1379,7 @@ Alternative starts belong to explicit iterable APIs, not more loop grammar.
 
 Two or more lanes advance in lockstep and are semantically equivalent to zipping the iterables and destructuring the produced tuple:
 
-```phalcom
+```telos
 for x in xs, y in ys {
   body
 }
@@ -1387,7 +1387,7 @@ for x in xs, y in ys {
 
 is equivalent to:
 
-```phalcom
+```telos
 for (x, y) in (xs, ys).zipped {
   body
 }
@@ -1399,7 +1399,7 @@ Evaluate every lane's iterable expression exactly once, **left-to-right**, befor
 
 Nested loops remain nested/Cartesian/dependent:
 
-```phalcom
+```telos
 for x in xs {
   for y in ys {
     ...
@@ -1460,7 +1460,7 @@ Create the pattern slots before the loop, mark them immutable to user assignment
 
 This is essential for:
 
-```phalcom
+```telos
 for (x, y) in pairs {
   closures.append(|| { (x, y) })
 }
@@ -1478,7 +1478,7 @@ These are not merely compiler concepts; they are ordinary first-class iterable t
 
 Add to `Iterable`:
 
-```phalcom
+```telos
 indexed { IndexedIterable.new(self) }
 ```
 
@@ -1507,13 +1507,13 @@ iteratorValue((c, i)):
 
 Thus:
 
-```phalcom
+```telos
 for item at i in items {}
 ```
 
 is semantically equivalent to:
 
-```phalcom
+```telos
 for (i, item) in items.indexed {}
 ```
 
@@ -1521,7 +1521,7 @@ for (i, item) in items.indexed {}
 
 Add `.zipped` to `Tuple`, not to arbitrary `Iterable`:
 
-```phalcom
+```telos
 (xs, ys).zipped
 (xs, ys, zs).zipped
 ```
@@ -1540,14 +1540,14 @@ Strict length behavior must exactly match K.5.
 
 For every loop sugar test, include an explicit operation twin:
 
-```phalcom
+```telos
 for x in xs, y in ys { ... }
 for (x, y) in (xs, ys).zipped { ... }
 ```
 
 and:
 
-```phalcom
+```telos
 for x at i in xs { ... }
 for (i, x) in xs.indexed { ... }
 ```
@@ -1669,7 +1669,7 @@ Do not report synthetic local/compiler-helper ranges to users.
 
 ## 17.1 Semantic roots
 
-Add late-bound roots only for objects that are semantically canonical but defined in `.ph`:
+Add late-bound roots only for objects that are semantically canonical but defined in `.telos`:
 
 ```text
 unsupported
@@ -1687,19 +1687,19 @@ Because `Object::SelectorPattern` is a native heap representation, it needs a st
 
 ## 17.3 No new native representation for Ordering/Ellipsis
 
-Both remain ordinary `InstanceObject` values created by their `.ph` singleton classes. VM roots are references to those existing values/classes, not alternate native representations.
+Both remain ordinary `InstanceObject` values created by their `.telos` singleton classes. VM roots are references to those existing values/classes, not alternate native representations.
 
 ---
 
 # 18. LSP obligations
 
-This change-set is incomplete until `phalcom-lsp` models the same semantics.
+This change-set is incomplete until `telos-lsp` models the same semantics.
 
 ## 18.1 AST/source indexing
 
 Update all exhaustive AST visitors in at least:
 
-- `phalcom-lsp/src/index.rs`;
+- `telos-lsp/src/index.rs`;
 - `semantic/analyzer.rs`;
 - `semantic/occurrence.rs`;
 - `semantic/scope.rs`;
@@ -1723,7 +1723,7 @@ Every pattern leaf is a definition occurrence.
 
 When variant identity is known:
 
-```phalcom
+```telos
 if let Some(user) = maybeUser { ... }
 ```
 
@@ -1749,7 +1749,7 @@ Dispatch/hover for a bilateral operator should surface both possible protocol se
 
 Contextual `matches`, `understands`, and `at` in a for-lane should be highlighted as syntax/operator words while the same spelling in:
 
-```phalcom
+```telos
 obj.matches(x)
 obj.understands(sel)
 ```
@@ -1766,7 +1766,7 @@ Do not treat parser snapshots alone as sufficient. Add compiler/runtime/LSP test
 
 Positive:
 
-```phalcom
+```telos
 1 === 1
 1 === 1.0            // false
 None === None
@@ -1776,7 +1776,7 @@ Ordering.less === Ordering.less
 
 Heap identity:
 
-```phalcom
+```telos
 let a = "x" + ""
 let b = "x" + ""
 System.print(a == b)   // true
@@ -1826,7 +1826,7 @@ Numeric:
 
 Instrument side effects/counters:
 
-```phalcom
+```telos
 low() < middle() <= high()
 ```
 
@@ -1886,7 +1886,7 @@ Tuple/list existing cases remain green plus:
 
 Basic:
 
-```phalcom
+```telos
 for x in xs {}
 for (x, y) in pairs {}
 for x at i in xs {}
@@ -1894,7 +1894,7 @@ for x at i in xs {}
 
 Parallel:
 
-```phalcom
+```telos
 for x in xs, y in ys {}
 for x at i in xs, y in ys {}
 for x at i in xs, y at j in ys {}
@@ -1953,7 +1953,7 @@ Use this order to keep intermediate commits buildable and reviewable.
 
 1. add `===`, `<=>` tokens and lexer coverage;
 2. add AST operator/node shapes (`Same`, `Compare`, comparison chain, new patterns, new for lanes, if-let/while-let, Ellipsis);
-3. update AST visitors/tests until `phalcom-ast` is green.
+3. update AST visitors/tests until `telos-ast` is green.
 
 ## Phase 2 — `===`
 
@@ -1976,7 +1976,7 @@ Do not add `<=>` until this substrate is independently green.
 
 ## Phase 4 — Ordering / `<=>`
 
-1. `ordering.ph` + exports;
+1. `ordering.telos` + exports;
 2. late-bound Ordering class root;
 3. `<=>` parse/lowering/validation/reverse;
 4. `Number.compare`;
@@ -2072,8 +2072,8 @@ The work is complete only when all of the following are true:
 2. `cargo clippy --workspace --all-targets` passes under repository policy.
 3. `cargo doc --workspace --no-deps` passes if it is part of current gate.
 4. `./scripts/verify.sh` or current canonical repository verification script passes.
-5. `phalcom-ast` lexer/parser snapshot tests cover every new syntax token/path.
-6. `phalcom-core/tests/lang/MANIFEST.md` includes dedicated corpus coverage for comparison/bilateral, patterns, and iteration additions.
+5. `telos-ast` lexer/parser snapshot tests cover every new syntax token/path.
+6. `telos-core/tests/lang/MANIFEST.md` includes dedicated corpus coverage for comparison/bilateral, patterns, and iteration additions.
 7. Runtime tests prove direct/reflected ordering, subtype precedence, unsupported/error distinction, and no duplicate candidate calls.
 8. Runtime tests prove `Ordering` singleton semantics and invalid compare return rejection.
 9. Runtime tests prove `===` differs from `==` and cannot be overridden.
@@ -2090,7 +2090,7 @@ The work is complete only when all of the following are true:
 
 The finished language should support the following coherently.
 
-```phalcom
+```telos
 // Basic iteration + pattern binding
 for item in items {
   consume(item)

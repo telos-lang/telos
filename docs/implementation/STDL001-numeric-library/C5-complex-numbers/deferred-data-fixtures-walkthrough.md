@@ -9,7 +9,7 @@ The user requested continuation of `deferred-data-fixtures-handoff.md`.
 All four deferred tests now pass. The complete `language::data_e2e` acceptance
 gate passed: 32 selected tests, zero failures, zero ignored.
 
-Eight declarations changed in `phalcom-core/tests/core/language/data_e2e.rs`.
+Eight declarations changed in `telos-core/tests/core/language/data_e2e.rs`.
 Every assertion remains intact. No production code changed.
 
 ## Causes and corrections
@@ -38,12 +38,12 @@ Each command below selected exactly one test. All four failed before correction
 with the recorded diagnostic, then passed with the original assertions.
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::data_record_evaluates_arguments_in_source_order -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::data_source_order_with_exception_proves_evaluation_semantics -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e::p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable -- --exact --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::data_e2e -- --nocapture --test-threads=1
-rustfmt --check --config skip_children=true phalcom-core/tests/core/language/data_e2e.rs
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::data_record_evaluates_arguments_in_source_order -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::data_source_order_with_exception_proves_evaluation_semantics -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e::p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::data_e2e -- --nocapture --test-threads=1
+rustfmt --check --config skip_children=true telos-core/tests/core/language/data_e2e.rs
 git diff --check
 ```
 

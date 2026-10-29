@@ -1,6 +1,6 @@
 # Bytecode VM & Execution
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing bytecode format, call frames, method-lookup caching, inlining/deopt, upvalue closing, value representation, GC interaction, or dispatch fast-paths.
 
 ## Contents

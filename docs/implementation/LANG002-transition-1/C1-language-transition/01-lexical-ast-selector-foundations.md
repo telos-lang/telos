@@ -1,6 +1,6 @@
 # Task 1 — Lexical Namespaces, AST Foundations, and Selector Kinds
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Baseline inspected:** `main` at `c406977666aa5d9d05d3dbf9a78e7c55b39d0b98`
 > **Dependency:** none
 > **Must finish before:** Tasks 2–6
@@ -10,7 +10,7 @@
 
 ## 1. Purpose and scope
 
-This task lays the structural foundation for the language-surface convergence. Do not migrate `core.ph` broadly in this task. Do not enable implicit `self` yet. Do not implement `@private` or `@protected` semantics yet. Do not rename all internal primitives yet. The goal is to make the lexer, AST, selector model, and method metadata capable of representing the final design so later tasks can change behavior without inventing ad-hoc compatibility structures.
+This task lays the structural foundation for the language-surface convergence. Do not migrate `core.telos` broadly in this task. Do not enable implicit `self` yet. Do not implement `@private` or `@protected` semantics yet. Do not rename all internal primitives yet. The goal is to make the lexer, AST, selector model, and method metadata capable of representing the final design so later tasks can change behavior without inventing ad-hoc compatibility structures.
 
 The final namespace model that every later task relies on is:
 
@@ -47,30 +47,30 @@ The current repository instead has a single identifier token that includes under
 Edit these files:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/attributes.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-core/src/method/mod.rs
+telos-core/src/method/object.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/attributes.rs
 ```
 
 Likely tests to update or extend:
 
 ```text
-phalcom-ast/tests/lexer.rs
-phalcom-ast/src/parser.rs                  # parser unit tests if colocated
-phalcom-core/src/method/mod.rs             # selector encode/decode unit tests
-phalcom-core/src/compiler/...              # existing compiler unit tests
+telos-ast/tests/lexer.rs
+telos-ast/src/parser.rs                  # parser unit tests if colocated
+telos-core/src/method/mod.rs             # selector encode/decode unit tests
+telos-core/src/compiler/...              # existing compiler unit tests
 ```
 
 Before editing, locate exact nearby tests:
 
 ```bash
-rg -n "decode_inverts_encode|Subscript|SelectorSymbol|Identifier\\(" phalcom-ast phalcom-core
-rg -n "#\\[test\\]" phalcom-ast/src/parser.rs phalcom-ast/tests phalcom-core/src/method
+rg -n "decode_inverts_encode|Subscript|SelectorSymbol|Identifier\\(" telos-ast telos-core
+rg -n "#\\[test\\]" telos-ast/src/parser.rs telos-ast/tests telos-core/src/method
 ```
 
 Do not create a parallel selector encoder or a second parser implementation. Extend the existing canonical paths.
@@ -81,7 +81,7 @@ Do not create a parallel selector encoder or a second parser implementation. Ext
 
 ### 3.1 Replace prefix ambiguity with token identity
 
-In `phalcom-ast/src/token.rs`, add explicit token variants for the namespaces.
+In `telos-ast/src/token.rs`, add explicit token variants for the namespaces.
 
 Target shape:
 
@@ -111,7 +111,7 @@ Keep the complete spelling in the string payload, e.g. `"_items"` rather than `"
 
 ### 3.2 Lexer rules
 
-In `phalcom-ast/src/lexer.rs`, make underscore scanning deterministic.
+In `telos-ast/src/lexer.rs`, make underscore scanning deterministic.
 
 Required classification:
 
@@ -146,7 +146,7 @@ Do **not** remove `Token::Static` in Task 1. Task 6 performs the final `static` 
 
 ### 4.1 Preserve semantic namespace in expressions
 
-Inspect the current `Expr` enum in `phalcom-ast/src/ast.rs`. It already contains `Expr::Field`. Keep that for `_name`.
+Inspect the current `Expr` enum in `telos-ast/src/ast.rs`. It already contains `Expr::Field`. Keep that for `_name`.
 
 Add a distinct expression form for implementation fields unless the existing `Expr::Field` can safely carry a field-kind enum without large churn.
 
@@ -231,7 +231,7 @@ The selector label is fixed `put`, so the AST parameter's local binding should b
 
 ### 4.4 Add future visibility representation now
 
-Add a compiler/runtime-neutral visibility enum in an appropriate shared location. If `phalcom-ast` should remain syntax-only, put the final runtime enum in `phalcom-core` and store visibility annotations in member attributes until expansion. If the compiler already lowers builtin attributes before member compilation, do not duplicate visibility in the parse AST unnecessarily.
+Add a compiler/runtime-neutral visibility enum in an appropriate shared location. If `telos-ast` should remain syntax-only, put the final runtime enum in `telos-core` and store visibility annotations in member attributes until expansion. If the compiler already lowers builtin attributes before member compilation, do not duplicate visibility in the parse AST unnecessarily.
 
 The runtime representation required by Task 4 is:
 
@@ -253,7 +253,7 @@ Add this to the method/runtime layer now so `MethodObject` can carry it. Initial
 
 ### 5.1 Replace ambiguous `Subscript`
 
-In `phalcom-core/src/method/mod.rs`, replace:
+In `telos-core/src/method/mod.rs`, replace:
 
 ```rust
 SignatureKind::Subscript(u8)
@@ -282,7 +282,7 @@ A `SubscriptSet(2)` invocation receives three runtime argument values: two index
 Update every exhaustive `match SignatureKind` in the workspace. Find them with:
 
 ```bash
-rg -n "SignatureKind::Subscript|match .*SignatureKind|SignatureKind::Setter" phalcom-core phalcom-ast phalcom-lsp tools
+rg -n "SignatureKind::Subscript|match .*SignatureKind|SignatureKind::Setter" telos-core telos-ast telos-lsp tools
 ```
 
 ### 5.2 Change ordinary setter encoding
@@ -345,7 +345,7 @@ If `decode_selector` is used elsewhere under the assumption that Setter yields `
 
 ### 5.5 Round-trip tests
 
-Add direct unit tests in `phalcom-core/src/method/mod.rs`.
+Add direct unit tests in `telos-core/src/method/mod.rs`.
 
 Required cases:
 
@@ -379,7 +379,7 @@ Also retain operator/setter disambiguation tests such as `==(_)` not being parse
 
 ## 6. MethodObject metadata foundation
 
-In `phalcom-core/src/method/object.rs`, extend `MethodObject` with visibility/access fields required by Task 4.
+In `telos-core/src/method/object.rs`, extend `MethodObject` with visibility/access fields required by Task 4.
 
 Target shape:
 
@@ -410,7 +410,7 @@ Do not enforce visibility in Task 1. The purpose is to make all construction pat
 Search every explicit `MethodObject { ... }` initializer:
 
 ```bash
-rg -n "MethodObject\s*\{" phalcom-core
+rg -n "MethodObject\s*\{" telos-core
 ```
 
 Update all of them.
@@ -435,12 +435,12 @@ Temporary parser compatibility rules allowed in Task 1:
 
 ## 8. Field compiler preparation
 
-In `phalcom-core/src/compiler/lib/class_decl.rs`, identify all places that infer member kind from string prefix.
+In `telos-core/src/compiler/lib/class_decl.rs`, identify all places that infer member kind from string prefix.
 
 Search:
 
 ```bash
-rg -n "starts_with\('_'\)|starts_with\(\"_\"\)|strip_prefix\('_'\)|strip_prefix\(\"_\"\)" phalcom-core/src/compiler
+rg -n "starts_with\('_'\)|starts_with\(\"_\"\)|strip_prefix\('_'\)|strip_prefix\(\"_\"\)" telos-core/src/compiler
 ```
 
 Do not necessarily remove all field-layout inference in Task 1, because repository source still uses transitional forms. Add comments or helper functions so Task 5/Task 6 can remove them cleanly.
@@ -451,7 +451,7 @@ If an AST field-kind enum was added, update direct field read/write compilation 
 
 ## 9. Attribute registry preparation
 
-In `phalcom-ast/src/ast.rs`, add builtin attribute names if the enum is the canonical parser/compiler registry:
+In `telos-ast/src/ast.rs`, add builtin attribute names if the enum is the canonical parser/compiler registry:
 
 ```rust
 BuiltinAttr::Private,
@@ -465,7 +465,7 @@ BuiltinAttr::name()
 BuiltinAttr::parse()
 ```
 
-In `phalcom-core/src/compiler/attributes.rs`, register legality stubs if necessary so parsing these attributes does not produce `attr.unknown`. Do not implement final access semantics yet. If the current attribute pipeline requires an expander, create a minimal expander that records/retains the attribute and lets Task 4 consume it. Do not silently discard it.
+In `telos-core/src/compiler/attributes.rs`, register legality stubs if necessary so parsing these attributes does not produce `attr.unknown`. Do not implement final access semantics yet. If the current attribute pipeline requires an expander, create a minimal expander that records/retains the attribute and lets Task 4 consume it. Do not silently discard it.
 
 ---
 
@@ -474,8 +474,8 @@ In `phalcom-core/src/compiler/attributes.rs`, register legality stubs if necessa
 Run targeted tests first:
 
 ```bash
-cargo test -p phalcom-ast
-cargo test -p phalcom-core method::
+cargo test -p telos-ast
+cargo test -p telos-core method::
 ```
 
 Then:
@@ -510,7 +510,7 @@ Task 1 is complete only when all of the following are true:
 - [ ] `MethodObject` carries visibility and lexical access-owner metadata with behavior-neutral defaults.
 - [ ] `@private` and `@protected` are recognized names, but no access-control behavior is claimed yet.
 - [ ] Existing workspace tests pass or any unavoidable transitional parser failures are explicitly migrated and documented.
-- [ ] No broad `core.ph` migration has been mixed into this foundational task.
+- [ ] No broad `core.telos` migration has been mixed into this foundational task.
 
 ---
 

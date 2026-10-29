@@ -1,9 +1,9 @@
-# Plan 2 — Expand `phalcom-semantic` Toward ~150 Focused Semantic-Completeness Tests
+# Plan 2 — Expand `telos-semantic` Toward ~150 Focused Semantic-Completeness Tests
 
 > **Fixture syntax invariant:** Every program in this plan uses canonical pipe-block syntax: `|x| { ... }` for statement bodies and `|x| value` for expression bodies; use `|| { ... }` / `|| value` for zero parameters. New fixtures must follow the same rule.
 
-**Project:** Phalcom  
-**Crate:** `phalcom-semantic`  
+**Project:** Telos  
+**Crate:** `telos-semantic`  
 **Repository snapshot:** `main` at `c3b82e4b88469ef9fc79aa65a03e0bed95dc908d`  
 **Purpose:** expand source-level semantic integration coverage after Plan 1 supplies deep oracles.  
 **Target:** approximately 150 focused semantic scenarios, plus the separate ten golden fixtures in Plan 3.
@@ -508,13 +508,13 @@ reflected canonical type == checker canonical type
 reflection metadata never changes selector identity/layout/allocation
 ```
 
-# 5. Ready complex Phalcom program catalog
+# 5. Ready complex Telos program catalog
 
 These programs are intended to be copied into fixtures after parser validation at the implementation commit. They are deliberately multi-mechanism. Use one program for several focused laws rather than copying it blindly for every assertion.
 
 ### P01 — Broad contract preserves precision
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 
@@ -537,7 +537,7 @@ class Probe {
 
 ### P02 — Refutation and recovery
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 
@@ -560,7 +560,7 @@ class Probe {
 
 ### P03 — Receiver-derived generic substitution
 
-```phalcom
+```telos
 class Box<T> {
   _value: T
   @constructor new(_ value: T) { _value = value }
@@ -587,7 +587,7 @@ class Probe {
 
 ### P04 — Class generic versus method generic shadowing
 
-```phalcom
+```telos
 class Envelope<T> {
   _stored: T
   @constructor new(_ value: T) { _stored = value }
@@ -618,7 +618,7 @@ class Probe {
 
 ### P05 — Generic bound success and failure
 
-```phalcom
+```telos
 class NumericBox<T> where T <: Number {
   _value: T
   @constructor new(_ value: T) { _value = value }
@@ -645,7 +645,7 @@ class Probe {
 
 ### P06 — Covariance under a broad contract
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 
@@ -675,7 +675,7 @@ class Probe {
 
 ### P07 — Type lambda and canonical application
 
-```phalcom
+```telos
 class Box<T> {
   _value: T
   @constructor new(_ value: T) { _value = value }
@@ -704,7 +704,7 @@ class Probe {
 
 ### P08 — Nested generic structural result
 
-```phalcom
+```telos
 class Pairer {
   @class
   pair<A, B>(_ a: A, _ b: B) -> (A, B) {
@@ -731,7 +731,7 @@ class Probe {
 
 ### P09 — Branch union under broad declaration
 
-```phalcom
+```telos
 class Animal {}
 class Cat is Animal { @constructor new() {} }
 class Dog is Animal { @constructor new() {} }
@@ -758,7 +758,7 @@ class Probe {
 
 ### P10 — Abrupt branch exits
 
-```phalcom
+```telos
 class Probe {
   @class
   choose(_ returnEarly: Bool, _ throwEarly: Bool) {
@@ -787,7 +787,7 @@ class Probe {
 
 ### P11 — Loop fixed-point semantics
 
-```phalcom
+```telos
 class Probe {
   @class
   run(_ keepGoing: Bool, _ chooseText: Bool) {
@@ -815,7 +815,7 @@ class Probe {
 
 ### P12 — break / continue flow
 
-```phalcom
+```telos
 class Probe {
   @class
   run(_ skip: Bool) {
@@ -844,7 +844,7 @@ class Probe {
 
 ### P13 — Custom iterable generic protocol
 
-```phalcom
+```telos
 class Weird<A, B> {
   iteratorValue(_ cursor: Int) -> B {
     mystery()
@@ -870,7 +870,7 @@ class Probe {
 
 ### P14 — Exact Family through a binding
 
-```phalcom
+```telos
 class Formatter {
   render(_ value: Int) -> String { "rendered" }
 }
@@ -893,7 +893,7 @@ class Probe {
 
 ### P15 — Pattern Family with overloaded shapes
 
-```phalcom
+```telos
 class Formatter {
   render() -> String { "zero" }
   render(_ value: Int) -> String { "one" }
@@ -920,7 +920,7 @@ class Probe {
 
 ### P16 — Exact Family wrong-shape recovery
 
-```phalcom
+```telos
 class Formatter {
   render(value: Int) -> String { "ok" }
 }
@@ -945,7 +945,7 @@ class Probe {
 
 ### P17 — Contextual closure typing
 
-```phalcom
+```telos
 class Apply {
   @class
   twice(_ value: Int, with transform: (Int) -> Int) -> Int {
@@ -971,7 +971,7 @@ class Probe {
 
 ### P18 — Capture without speculative execution
 
-```phalcom
+```telos
 class Probe {
   @class
   run() {
@@ -995,7 +995,7 @@ class Probe {
 
 ### P19 — Callable publication chain
 
-```phalcom
+```telos
 class C {
   @class build() { (1, "x") }
 }
@@ -1023,7 +1023,7 @@ class Probe {
 
 ### P20 — Recursive publication honesty
 
-```phalcom
+```telos
 class Probe {
   @class first() { second() }
   @class second() { third() }
@@ -1046,7 +1046,7 @@ class Probe {
 
 ### P21 — Generic alias + tuple
 
-```phalcom
+```telos
 type NamedPair<T> = (String, T)
 
 class Factory {
@@ -1074,7 +1074,7 @@ class Probe {
 
 ### P22 — Generic inheritance substitution
 
-```phalcom
+```telos
 class Sequence<T> {
   first() -> T { mystery() }
 }
@@ -1098,7 +1098,7 @@ class Probe {
 
 ### P23 — Nested Self specialization
 
-```phalcom
+```telos
 class Box<T> {
   _value: T
   @constructor new(_ value: T) { _value = value }
@@ -1132,7 +1132,7 @@ class Probe {
 
 ### P24 — Record + generic + branch composition
 
-```phalcom
+```telos
 class Envelope<T> {
   @class
   make(_ value: T) -> #{value: T, ok: Bool} {
@@ -1197,13 +1197,13 @@ After Plan 4:
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic --test semantic --no-run
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-semantic --test semantic capabilities::generics
-cargo test -p phalcom-semantic --test semantic capabilities::method_families
-cargo test -p phalcom-semantic --test semantic capabilities::flow_branches
-cargo test -p phalcom-semantic --test semantic integration::workspace
-cargo clippy -p phalcom-semantic --tests -- -D warnings
+cargo test -p telos-semantic --test semantic --no-run
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-semantic --test semantic capabilities::generics
+cargo test -p telos-semantic --test semantic capabilities::method_families
+cargo test -p telos-semantic --test semantic capabilities::flow_branches
+cargo test -p telos-semantic --test semantic integration::workspace
+cargo clippy -p telos-semantic --tests -- -D warnings
 ```
 
 # 9. Acceptance criteria
@@ -1214,7 +1214,7 @@ Plan 2 is complete when:
 - all 106 slots are mapped to a test or explicitly GATED/STAGED with a concrete prerequisite;
 - every major area has a granular sub-feature list;
 - method families, kinds, lambdas, constraints, variance, Self, aliases, fields, modules and epistemic states have meaningful breadth;
-- complex Phalcom programs exercise composition;
+- complex Telos programs exercise composition;
 - positive, negative, causal and recovery laws are asserted;
 - unsupported syntax is never mislabeled as a checker regression;
 - lower-level algebra and source integration remain distinct;

@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Completed the bounded Category A edit in
-`packages/universe/src/functional/either.ph`. Added behavior-accurate docs to
+`packages/universe/src/functional/either.telos`. Added behavior-accurate docs to
 `fold`, `isLeft`, `isRight`, `left`, and `right`; expanded the compact matches
 in `isLeft`, `left`, and `right` without changing their arms.
 
@@ -23,7 +23,7 @@ in `isLeft`, `left`, and `right` without changing their arms.
   arm. `isRight` remains the inverse of `isLeft`; each accessor retains its
   existing `Some` and `None` branch.
 - Exact command:
-  `RUSTFLAGS='' cargo test -p phalcom-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
+  `RUSTFLAGS='' cargo test -p telos-modules --test universe_shadow_sources universe_shadow_sources_parse_and_have_valid_unlinked_interfaces -- --exact`
 - Result: **1 passed, 0 failed, 0 ignored**. This checks parsing and unlinked
   interface/module shape only; it does not typecheck bodies, link canonical
   identities, or execute shadow code.

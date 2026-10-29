@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-Interfaces capture module-level declarations, exports, and imports. They are extracted from parsed source before linking. See [interface.rs](../../../phalcom-modules/src/interface.rs).
+Interfaces capture module-level declarations, exports, and imports. They are extracted from parsed source before linking. See [interface.rs](../../../telos-modules/src/interface.rs).
 
 ## UnlinkedModuleInterface
 
@@ -53,9 +53,9 @@ pub enum UnlinkedExportTarget {
 }
 ```
 
-Example exports in Phalcom:
+Example exports in Telos:
 
-```phalcom
+```telos
 "Export a local binding"
 export const helper.
 
@@ -154,9 +154,9 @@ When module `foo::bar` imports from `foo::bar::baz::internal`:
 
 This hierarchical validation prevents accidental exposure of internal modules.
 
-## Example: Phalcom module interface
+## Example: Telos module interface
 
-```phalcom
+```telos
 "Core utilities module"
 
 "Public helper function"

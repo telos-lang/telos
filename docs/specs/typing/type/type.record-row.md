@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.record-row`
+# Telos Type Algebra Registry — `type.record-row`
 
 **Status:** Normative specification
 **Registry families:** `type.record`, `type.row`
@@ -41,7 +41,7 @@ The laws below use `Lookup<K>` and `FieldLookup` instead.
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0700)
 @name(type.record.kind)
 RecordKind<***Fields> {

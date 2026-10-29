@@ -3,7 +3,7 @@
 ## Surface Syntax, Parser, AST, and Selector/Family Grammar
 
 **Status:** Proposed implementation specification — Part 1 of 6  
-**Baseline repository:** `aureat/phalcom-lang`  
+**Baseline repository:** `aureat/telos-lang`  
 **Baseline branch:** `main`  
 **Baseline commit:** `1892bcff51f75dd2f3df2a0661b03371250d4090`  
 **Baseline commit subject:** `docs(semantic): record correctness plans and authority audit`  
@@ -14,7 +14,7 @@
 
 # 1. Scope
 
-This specification establishes the **front-end language contract** required by the ratified Phalcom enum/ADT/GADT and associated-lookup model. It defines the syntax, parser behavior, AST boundaries, selector-shape normalization rules, source ranges, syntax diagnostics, and migration rules needed before declaration identity, typing, runtime representation, or `match` elimination can be implemented soundly.
+This specification establishes the **front-end language contract** required by the ratified Telos enum/ADT/GADT and associated-lookup model. It defines the syntax, parser behavior, AST boundaries, selector-shape normalization rules, source ranges, syntax diagnostics, and migration rules needed before declaration identity, typing, runtime representation, or `match` elimination can be implemented soundly.
 
 Part 1 deliberately stops at the boundary between syntax and semantics. It must make the parsed program say the right thing without pretending that the existing method-family runtime already implements the new meaning of `::`.
 
@@ -53,24 +53,24 @@ If the unavailable design documents are later supplied and contradict a non-rati
 
 At baseline commit `1892bcff...`, the relevant front-end is concentrated in:
 
-- `phalcom-ast/src/token.rs`
-- `phalcom-ast/src/lexer.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/selector.rs`
-- `phalcom-ast/src/error.rs`
-- `phalcom-common/src/selector.rs`
-- `phalcom-ast/tests/family_selector_syntax.rs`
-- `phalcom-ast/tests/lexer.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/token.rs`
+- `telos-ast/src/lexer.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/selector.rs`
+- `telos-ast/src/error.rs`
+- `telos-common/src/selector.rs`
+- `telos-ast/tests/family_selector_syntax.rs`
+- `telos-ast/tests/lexer.rs`
+- `telos-ast/tests/parser.rs`
 
 The parser is hand-written recursive descent plus Pratt/postfix parsing. `Parser::parse_call` owns postfix `.` and `::` expression grammar. This is a good architectural location for the new associated syntax; no parser generator or parallel grammar should be introduced.
 
 ## 3.2 `enum` does not currently exist
 
-`phalcom-ast/src/token.rs` has a `Class` token and the lexer maps `"class"` to it, but there is no `Enum` token. `enum` therefore lexes as an ordinary identifier.
+`telos-ast/src/token.rs` has a `Class` token and the lexer maps `"class"` to it, but there is no `Enum` token. `enum` therefore lexes as an ordinary identifier.
 
-`phalcom-ast/src/ast.rs::Statement` contains `Class`, `TypeAlias`, `Let`, `Return`, expression statements, loops, throws, and exports, but no `Enum` declaration node.
+`telos-ast/src/ast.rs::Statement` contains `Class`, `TypeAlias`, `Let`, `Return`, expression statements, loops, throws, and exports, but no `Enum` declaration node.
 
 `Parser::parse_top_item` and parser synchronization similarly have no enum branch.
 
@@ -78,7 +78,7 @@ The parser is hand-written recursive descent plus Pratt/postfix parsing. `Parser
 
 ## 3.3 Current `@variant` is a legacy sealed-class macro surface
 
-`phalcom-ast/src/ast.rs` currently defines:
+`telos-ast/src/ast.rs` currently defines:
 
 ```rust
 pub enum ClassMember {
@@ -95,21 +95,21 @@ The current `VariantDef` is documented as a `@variant Name(label1:, label2:, ...
 
 `Parser::parse_class_body` recognizes a pending `@variant` attribute and diverts to the legacy `parse_variant_decl`. That parser requires colon-bearing field-label syntax such as:
 
-```phalcom
+```telos
 @variant Circle(radius:)
 ```
 
 This is not the new enum variant grammar.
 
-`phalcom-core/src/compiler/lib/class_decl.rs` states that `compiler::attributes::expand_variants` strips these nodes before ordinary class compilation. `ClassMember::Variant` is treated as unreachable after expansion.
+`telos-core/src/compiler/lib/class_decl.rs` states that `compiler::attributes::expand_variants` strips these nodes before ordinary class compilation. `ClassMember::Variant` is treated as unreachable after expansion.
 
-`phalcom-semantic/src/checker/declaration.rs::register_class_surface` explicitly ignores `ClassMember::Variant(_)`.
+`telos-semantic/src/checker/declaration.rs::register_class_surface` explicitly ignores `ClassMember::Variant(_)`.
 
 **Consequence:** the legacy node is not a partially complete implementation of the ratified enum model. It is a different architecture. The new parser must create a dedicated `EnumDef`/`VariantDecl` AST. The old sealed-class expansion can remain temporarily as dead compatibility machinery, but new enum syntax must never flow through it.
 
 ## 3.4 Structural selector identity is already largely correct
 
-`phalcom-common/src/selector.rs` is reusable and should remain the shared selector identity layer.
+`telos-common/src/selector.rs` is reusable and should remain the shared selector identity layer.
 
 Current types include:
 
@@ -151,7 +151,7 @@ External labels are represented as `SelectorSlot::Label("reason")`; **no colon i
 
 ## 3.5 Current `::` is a method-reference/family operator
 
-`phalcom-ast/src/ast.rs` currently exposes:
+`telos-ast/src/ast.rs` currently exposes:
 
 ```rust
 Expr::MethodRef(Box<MethodRefExpr>)
@@ -171,9 +171,9 @@ pub struct MethodRefExpr {
 
 The comments and compatibility enum `MethodRefKind` describe `::` as a bound method-family reference. `Parser::parse_call` consumes `::`, calls `parse_selector_spec_after_colon_colon`, and constructs this node.
 
-The current test `phalcom-ast/tests/family_selector_syntax.rs` proves the old grammar:
+The current test `telos-ast/tests/family_selector_syntax.rs` proves the old grammar:
 
-```phalcom
+```telos
 receiver::name       // current exact getter selector spec
 receiver::name()     // current exact zero-argument selector spec
 receiver::name(_)    // current exact unary selector spec
@@ -182,7 +182,7 @@ receiver::name...    // current family/pattern form
 
 That is materially incompatible with the ratified grammar, where:
 
-```phalcom
+```telos
 receiver::name          // exact getter-shaped associated lookup
 receiver::name()        // direct associated-family invocation, zero arguments
 receiver::name::()      // exact zero-argument member reference
@@ -198,7 +198,7 @@ The AST also contains `SelectorSpecSyntax`, `ExactSelectorSyntax`, `SelectorPatt
 
 Current tests intentionally preserve forms such as:
 
-```phalcom
+```telos
 #name
 #name()
 #name(_)
@@ -214,12 +214,12 @@ The ratified family syntax does not require deleting the reflection-oriented sel
 
 `Parser::parse_call` currently parses:
 
-```phalcom
+```telos
 receiver.name
 receiver.name(args)
 ```
 
-into property/message-send AST forms. `phalcom-core/src/compiler/lib/expr.rs` lowers property reads and method calls through ordinary `Bytecode::Invoke` / dynamic-pack dispatch. The VM path performs method lookup, inherited behavior lookup, rest-family routing, and `doesNotUnderstand` fallback.
+into property/message-send AST forms. `telos-core/src/compiler/lib/expr.rs` lowers property reads and method calls through ordinary `Bytecode::Invoke` / dynamic-pack dispatch. The VM path performs method lookup, inherited behavior lookup, rest-family routing, and `doesNotUnderstand` fallback.
 
 That is exactly the behavioral machinery that `.` should continue to use.
 
@@ -227,7 +227,7 @@ That is exactly the behavioral machinery that `.` should continue to use.
 
 ## 3.8 Existing runtime family machinery must not define new `::` semantics
 
-`phalcom-core/src/bytecode.rs` defines:
+`telos-core/src/bytecode.rs` defines:
 
 ```rust
 Bytecode::MakeFamily {
@@ -238,9 +238,9 @@ Bytecode::MakeFamily {
 
 Its documentation says it builds a bound `::` **method-reference Family** and deliberately defers future invocation to the existing dispatcher.
 
-`phalcom-core/src/compiler/lib/expr.rs` lowers `Expr::MethodRef` to `MakeFamily`. It also has `immediate_exact_method_ref_selector`, an optimization that can bypass Family materialization for a narrow immediately-called exact-method case.
+`telos-core/src/compiler/lib/expr.rs` lowers `Expr::MethodRef` to `MakeFamily`. It also has `immediate_exact_method_ref_selector`, an optimization that can bypass Family materialization for a narrow immediately-called exact-method case.
 
-The VM's method path (`phalcom-core/src/vm/dispatch.rs`) performs exact lookup, rest-family lookup, and dNU fallback.
+The VM's method path (`telos-core/src/vm/dispatch.rs`) performs exact lookup, rest-family lookup, and dNU fallback.
 
 The ratified associated lookup model expressly forbids defining `::` this way:
 
@@ -253,7 +253,7 @@ The ratified associated lookup model expressly forbids defining `::` this way:
 
 ## 3.9 Current `match` foundation is absent, but pattern infrastructure exists
 
-There is no dedicated `MatchExpr`, `Expr::Match`, or `Statement::Match` at this baseline. However, `phalcom-ast::ast::Pattern` already supports destructuring and refutable use by constructs such as `if let` / `while let`.
+There is no dedicated `MatchExpr`, `Expr::Match`, or `Statement::Match` at this baseline. However, `telos-ast::ast::Pattern` already supports destructuring and refutable use by constructs such as `if let` / `while let`.
 
 **Consequence:** Part 1 does not invent a general `match` grammar. Part 5 will introduce the minimum sound match foundation while reusing existing pattern infrastructure. The new enum AST must be compatible with that later work.
 
@@ -347,7 +347,7 @@ Those are deliberately assigned to Parts 2–6.
 
 The parser must continue to interpret:
 
-```phalcom
+```telos
 object.name
 object.print("hello")
 System.print("hello")
@@ -384,7 +384,7 @@ No parser fallback from associated syntax to dot/message-send syntax is permitte
 
 Normative v1 shape:
 
-```phalcom
+```telos
 enum Option<T> {
     ...
 }
@@ -405,7 +405,7 @@ No source-level superclass clause is accepted in v1. The runtime/semantic superc
 
 Variants require `@variant`:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -418,7 +418,7 @@ A bare declaration-looking identifier in an enum body must not be guessed to be 
 
 Payload-bearing variants reuse the ordinary parameter grammar:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 
 @variant EmailAddress(
@@ -437,7 +437,7 @@ This gives the parser existing support for:
 
 The selector shape ignores local binding names and type annotations. For example:
 
-```phalcom
+```telos
 @variant Error(_ error: E, reason: String)
 ```
 
@@ -453,7 +453,7 @@ with no colon punctuation in the selector label identity.
 
 A singleton variant omits payload parentheses:
 
-```phalcom
+```telos
 @variant None
 ```
 
@@ -465,7 +465,7 @@ Its exact selector is getter-shaped:
 
 Part 1 recommends rejecting:
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -477,7 +477,7 @@ This is an explicit assumption pending unavailable attachment verification, but 
 
 The grammar permits multiple variants sharing a base name so long as complete selector shapes differ:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None(_ value: Int)
@@ -486,7 +486,7 @@ enum Example {
 
 and:
 
-```phalcom
+```telos
 enum Response {
     @variant Error(_ message: String)
     @variant Error(_ code: Int, reason: String)
@@ -499,7 +499,7 @@ Part 1 only preserves the shapes. Duplicate exact selector detection and incompa
 
 Assumed syntax, because the attachment that would verify it is unavailable:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -523,7 +523,7 @@ The AST must preserve the result annotation exactly as a `TypeAnnotation`. It mu
 
 Payload variants and singleton variants may have case-specific behavior:
 
-```phalcom
+```telos
 enum Shape {
     @variant Circle(_ radius: Float) {
         area -> Float {
@@ -539,7 +539,7 @@ Variant bodies contain behavior members, not nested variants.
 
 Existing `MemberBody::Declaration` is reused for signature-only declarations:
 
-```phalcom
+```telos
 enum Shape {
     area -> Float
 
@@ -551,7 +551,7 @@ enum Shape {
 
 A bodyful enum-root method/getter remains ordinary shared/default behavior syntax:
 
-```phalcom
+```telos
 enum Shape {
     describe -> String {
         ...
@@ -580,7 +580,7 @@ This is a non-ratified assumption pending attachment verification. The AST shoul
 
 The initial grammar should reject rest parameters in variant payloads:
 
-```phalcom
+```telos
 @variant X(*values: Int)       // reject in v1
 @variant X(**named: Int)       // reject in v1
 @variant X(***pack: Dynamic)   // reject in v1
@@ -687,7 +687,7 @@ The contained `MethodDef`, `GetterDef`, `SetterDef`, and `IndexMethodDef` remain
 
 ## 10.1 Exact getter-shaped lookup
 
-```phalcom
+```telos
 owner::name
 ```
 
@@ -701,7 +701,7 @@ It does **not** mean whole family.
 
 Examples:
 
-```phalcom
+```telos
 Option::None
 Math::pi
 ```
@@ -710,7 +710,7 @@ Semantic category resolution comes later. The parser only records exact getter-s
 
 ## 10.2 Explicit getter alias
 
-```phalcom
+```telos
 owner::name::
 ```
 
@@ -720,7 +720,7 @@ The AST must preserve whether the trailing `::` was written for source tooling, 
 
 ## 10.3 Whole family
 
-```phalcom
+```telos
 owner::name::*
 ```
 
@@ -728,7 +728,7 @@ reifies the whole reserved base-name family.
 
 Examples:
 
-```phalcom
+```telos
 System::print::*
 Option::Some::*
 Response::Error::*
@@ -738,7 +738,7 @@ The family syntax is not a selector pattern and must not normalize to `SelectorP
 
 ## 10.4 Direct associated-family invocation
 
-```phalcom
+```telos
 owner::name(arguments)
 ```
 
@@ -746,7 +746,7 @@ is a distinct syntactic operation: associated-family invocation.
 
 Examples:
 
-```phalcom
+```telos
 Option::Some(42)
 Response::Error("failed")
 EmailRepresentation::EmailAddress("jsmith", host: "gmail")
@@ -770,7 +770,7 @@ without mandatory family object materialization.
 
 A second `::` enters residual exact-selector syntax:
 
-```phalcom
+```telos
 owner::name::()
 owner::name::(_)
 owner::name::(_, reason)
@@ -781,7 +781,7 @@ These expressions reify exact members and do not invoke them.
 
 Examples:
 
-```phalcom
+```telos
 const unaryError = Response::Error::(_)
 const someConstructor = Option::Some::(_)
 const zeroArg = Service::start::()
@@ -790,13 +790,13 @@ const setter = Configuration::name::=(put)
 
 The canonical immediate call remains the short associated invocation:
 
-```phalcom
+```telos
 Response::Error("failed")
 ```
 
 If an exact reference is deliberately reified first, ordinary callable application may be used on the completed expression:
 
-```phalcom
+```telos
 (Response::Error::(_))("failed")
 ```
 
@@ -808,7 +808,7 @@ No special incomplete-narrowing invocation spelling is introduced.
 
 The grammar must preserve:
 
-```phalcom
+```telos
 Response::name       // exact #name
 Response::name::     // exact #name, explicit alias
 Response::name::()   // exact #name()
@@ -821,7 +821,7 @@ No parser normalization may collapse these.
 
 Because a family expression is first-class, ordinary callable postfix syntax may follow the completed family expression:
 
-```phalcom
+```telos
 Response::Error::*("failed")
 ```
 
@@ -834,7 +834,7 @@ then ordinary callable invocation on that completed expression
 
 It is intentionally different in AST from:
 
-```phalcom
+```telos
 Response::Error("failed")
 ```
 
@@ -844,14 +844,14 @@ which is direct `AssociatedInvokeExpr`.
 
 Operator exact references use native operator selector grammar and do not add a second narrowing layer:
 
-```phalcom
+```telos
 Response::+
 Response::+(_)
 ```
 
 Do not require:
 
-```phalcom
+```telos
 Response::+::(_)
 ```
 
@@ -861,7 +861,7 @@ The parser should continue to use the existing operator-selector arity rules whe
 
 Subscript exact references likewise use their native bracket grammar:
 
-```phalcom
+```telos
 Response::[x]
 Response::[x, y]
 Response::[x]=(put)
@@ -875,7 +875,7 @@ The names written in positional placeholder positions establish selector arity; 
 
 These old forms are not canonical associated family syntax:
 
-```phalcom
+```telos
 owner::name...
 owner::name(...)
 owner::name(_, ..., foo)
@@ -885,7 +885,7 @@ They must be rejected after `::` with targeted migration guidance to `::*` where
 
 The independent `#` selector-pattern language may continue to accept:
 
-```phalcom
+```telos
 #name...
 #name(_, ..., foo)
 ```
@@ -896,7 +896,7 @@ for reflection/pattern matching over selectors.
 
 The existing rejection of:
 
-```phalcom
+```telos
 owner::#name
 owner::#name(_)
 ```
@@ -991,7 +991,7 @@ Exact field names can be adjusted during implementation to fit existing AST conv
 
 Representing:
 
-```phalcom
+```telos
 Response::Error("failed")
 ```
 
@@ -1065,7 +1065,7 @@ This removes the current ambiguity.
 
 When the parser sees:
 
-```phalcom
+```telos
 owner::name(_)
 ```
 
@@ -1081,7 +1081,7 @@ The same principle applies to other selector-only syntax encountered in direct-c
 
 Once an associated lookup expression is complete, existing callable postfix parsing applies:
 
-```phalcom
+```telos
 (Response::Error::(_))("failed")
 Response::Error::*("failed")
 ```
@@ -1092,7 +1092,7 @@ No special “invoke exact reference” syntax is added.
 
 # 13. Selector normalization rules
 
-## 13.1 Keep `phalcom-common::selector` canonical
+## 13.1 Keep `telos-common::selector` canonical
 
 All exact member shapes eventually normalize to the existing `Selector` type.
 
@@ -1109,7 +1109,7 @@ Examples:
 
 ## 13.2 Variant selector-shape helper
 
-Part 1 should add a structural helper in `phalcom-ast/src/selector.rs` for new `VariantDecl` values. It does not allocate a `VariantId`; it only derives the exact selector shape later consumed by Part 2.
+Part 1 should add a structural helper in `telos-ast/src/selector.rs` for new `VariantDecl` values. It does not allocate a `VariantId`; it only derives the exact selector shape later consumed by Part 2.
 
 **Compile-oriented proposed code:**
 
@@ -1280,7 +1280,7 @@ This is preferable to silently compiling the wrong semantics.
 
 Part 1 necessarily touches consumers that exhaustively match AST variants, but it must not move semantic authority into them.
 
-## 18.1 `phalcom-semantic`
+## 18.1 `telos-semantic`
 
 Update exhaustive traversals in the semantic crate to understand that enum/associated nodes exist. Until Part 2/3:
 
@@ -1293,13 +1293,13 @@ Source-index traversal may record raw source occurrences/ranges, but semantic ta
 
 Likely baseline consumers include:
 
-- `phalcom-semantic/src/checker/declaration.rs`
-- `phalcom-semantic/src/advisory/analyzer.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/advisory/analyzer.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
 - database fingerprint/traversal code that exhaustively matches `Statement`, `ClassMember`, or `Expr`.
 
-## 18.2 `phalcom-core`
+## 18.2 `telos-core`
 
 Update AST exhaustive matches so the workspace compiles. The compiler must fail explicitly on enum/associated nodes until their semantic/lowering parts land. It must not route them into:
 
@@ -1307,7 +1307,7 @@ Update AST exhaustive matches so the workspace compiles. The compiler must fail 
 - `Bytecode::Invoke` as if `::` were dot;
 - `Bytecode::MakeFamily` as if associated lookup were a method family.
 
-## 18.3 `phalcom-lsp`
+## 18.3 `telos-lsp`
 
 Only structural/exhaustive AST compatibility is required in this six-part core series. Full enum/associated hover, go-to-definition, completion, semantic tokens, and source-index presentation are deferred to the future LSP workstream.
 
@@ -1321,7 +1321,7 @@ Any Part 1 LSP changes must consume AST/semantic data rather than create a secon
 
 Add coverage proving:
 
-```phalcom
+```telos
 enum
 ```
 
@@ -1331,7 +1331,7 @@ lexes as the dedicated keyword while names such as `enumerate` remain identifier
 
 At minimum:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -1349,7 +1349,7 @@ Verify:
 
 GADT fixture:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1358,7 +1358,7 @@ enum Expr<T> {
 
 Overloaded family fixture:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None(_ value: Int)
@@ -1367,7 +1367,7 @@ enum Example {
 
 Contract/body fixture:
 
-```phalcom
+```telos
 enum Shape {
     area -> Float
 
@@ -1379,11 +1379,11 @@ enum Shape {
 
 ## 19.3 Associated syntax tests
 
-Rewrite `phalcom-ast/tests/family_selector_syntax.rs` around the new grammar.
+Rewrite `telos-ast/tests/family_selector_syntax.rs` around the new grammar.
 
 Positive cases:
 
-```phalcom
+```telos
 receiver::name
 receiver::name::
 receiver::name::*
@@ -1404,7 +1404,7 @@ receiver::name::*(1)
 
 Negative/migration cases:
 
-```phalcom
+```telos
 receiver::#name
 receiver::name...
 receiver::name(...)
@@ -1470,7 +1470,7 @@ This is an intentionally breaking syntax migration.
 
 The legacy sealed-class arm:
 
-```phalcom
+```telos
 @sealed
 class Shape {
     @variant Circle(radius:)
@@ -1479,7 +1479,7 @@ class Shape {
 
 is not silently translated to the new enum model. New source is explicit:
 
-```phalcom
+```telos
 enum Shape {
     @variant Circle(_ radius: Float)
 }
@@ -1552,7 +1552,7 @@ The existing `MakeFamily` path is tempting because it already produces callable 
 
 ## 22.3 Duplicate selector representations
 
-Creating an enum-specific selector string format would fork `phalcom-common::selector`.
+Creating an enum-specific selector string format would fork `telos-common::selector`.
 
 **Mitigation:** derive variant/member shapes through the existing `Selector` and `SelectorSlot` types; owner stays separate.
 
@@ -1650,7 +1650,7 @@ Part 1 is accepted when all of the following observable conditions hold against 
 - [ ] selector labels normalize without colon punctuation.
 - [ ] new associated syntax cannot silently emit `Bytecode::MakeFamily` in Part 1.
 - [ ] all changed AST consumers compile without introducing a second semantic resolver.
-- [ ] focused `phalcom-ast` tests pass.
+- [ ] focused `telos-ast` tests pass.
 - [ ] `cargo fmt --check` passes.
 - [ ] the workspace test suite is run and any unrelated pre-existing failures are recorded rather than hidden.
 

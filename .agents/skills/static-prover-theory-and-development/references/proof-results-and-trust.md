@@ -131,7 +131,7 @@ For `Disproven`, evidence includes a model/witness plus path feasibility informa
 
 ### Soundness versus completeness
 
-A prover is **sound** for a class of obligations if every reported `Proven` obligation is valid in the modeled Phalcom semantics. It is **complete** if every valid obligation in that class can eventually be proved. Production static provers routinely sacrifice completeness while protecting soundness.
+A prover is **sound** for a class of obligations if every reported `Proven` obligation is valid in the modeled Telos semantics. It is **complete** if every valid obligation in that class can eventually be proved. Production static provers routinely sacrifice completeness while protecting soundness.
 
 That implies:
 

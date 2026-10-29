@@ -10,7 +10,7 @@ verification: FOCUSED_TESTED
 depends_on:
   - LANG007.C3.P3
 follows: LANG007.C3.P3
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-09-25
 title: "Intrinsic Semantic Application and Runtime Owner Corrective Closure"
 ---
@@ -99,9 +99,9 @@ projections and all fixed invariants are evidenced.
 
 Baseline before edits:
 
-- `cargo test -p phalcom-semantic --test semantic semantic::foundations::declarations`
+- `cargo test -p telos-semantic --test semantic semantic::foundations::declarations`
   — 7 passed.
-- `cargo test -p phalcom-semantic --test semantic semantic::foundations::type_annotations`
+- `cargo test -p telos-semantic --test semantic semantic::foundations::type_annotations`
   — 51 passed.
 
 Focused verification after implementation:
@@ -134,13 +134,13 @@ their existing canonical representations and identities.
 
 Focused gates passed:
 
-- `cargo test -p phalcom-semantic --test semantic semantic::foundations::declarations` — 8 passed.
-- `cargo test -p phalcom-semantic --test semantic semantic::foundations::type_annotations` — 51 passed.
-- `cargo test -p phalcom-semantic --lib intrinsic_tuple_native_import_uses_runtime_owner_projection` — 1 passed.
-- `cargo test -p phalcom-semantic --test semantic semantic::incremental::fingerprints` — 34 passed.
-- `cargo test -p phalcom-semantic --test semantic semantic::integration::type_member_closure` — 10 passed.
-- `cargo test -p phalcom-semantic --test semantic semantic::incremental::type_members` — 24 passed.
-- `cargo test -p phalcom-core --test core intrinsic_unit_facade_reuses_the_preinstalled_runtime_class` — 1 passed.
+- `cargo test -p telos-semantic --test semantic semantic::foundations::declarations` — 8 passed.
+- `cargo test -p telos-semantic --test semantic semantic::foundations::type_annotations` — 51 passed.
+- `cargo test -p telos-semantic --lib intrinsic_tuple_native_import_uses_runtime_owner_projection` — 1 passed.
+- `cargo test -p telos-semantic --test semantic semantic::incremental::fingerprints` — 34 passed.
+- `cargo test -p telos-semantic --test semantic semantic::integration::type_member_closure` — 10 passed.
+- `cargo test -p telos-semantic --test semantic semantic::incremental::type_members` — 24 passed.
+- `cargo test -p telos-core --test core intrinsic_unit_facade_reuses_the_preinstalled_runtime_class` — 1 passed.
 
 The core Unit test initially exposed projection loss when an ordinary
 declaration shell refreshed an existing intrinsic entry. `DeclarationTypeTable`

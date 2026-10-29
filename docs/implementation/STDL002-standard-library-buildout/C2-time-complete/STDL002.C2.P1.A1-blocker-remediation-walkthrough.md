@@ -62,16 +62,16 @@ All commands used cleared local compiler flags and ran serially.
 
 | Scope | Result |
 |---|---|
-| `cargo test -p phalcom-core --test core modules_universe -- --nocapture` | PASS — 20/20 |
-| `cargo test -p phalcom-core --test language-corpus corpus::time -- --exact --nocapture` | PASS — 1/1 |
-| `cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --exact --nocapture` | PASS — 1/1 |
-| `cargo test -p phalcom-semantic --test semantic capabilities::time -- --nocapture` | PASS — 2/2 |
-| `cargo test -p phalcom-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --exact --nocapture` | PASS — 1/1 |
-| `cargo test -p phalcom-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture` | PASS |
-| `cargo test -p phalcom-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture` | PASS |
-| `cargo check -p phalcom-core` | PASS |
-| `cargo check -p phalcom-semantic` | PASS |
-| `cargo check -p phalcom-modules` | PASS |
+| `cargo test -p telos-core --test core modules_universe -- --nocapture` | PASS — 20/20 |
+| `cargo test -p telos-core --test language-corpus corpus::time -- --exact --nocapture` | PASS — 1/1 |
+| `cargo test -p telos-core --test language-corpus corpus::time_negative -- --exact --nocapture` | PASS — 1/1 |
+| `cargo test -p telos-semantic --test semantic capabilities::time -- --nocapture` | PASS — 2/2 |
+| `cargo test -p telos-core --test core modules_universe::standalone_universe_calendar_package_exports_civil_types -- --exact --nocapture` | PASS — 1/1 |
+| `cargo test -p telos-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture` | PASS |
+| `cargo test -p telos-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture` | PASS |
+| `cargo check -p telos-core` | PASS |
+| `cargo check -p telos-semantic` | PASS |
+| `cargo check -p telos-modules` | PASS |
 | `cargo fmt --all -- --check` | PASS |
 | `git diff --check` | PASS |
 
@@ -79,7 +79,7 @@ All commands used cleared local compiler flags and ran serially.
 
 - `UtcOffset` bound selection remains P1 VERIFY-FIRST; no source or guessed
   range was added.
-- The focused `phalcom-modules --test builtin_catalog` run had one unrelated
+- The focused `telos-modules --test builtin_catalog` run had one unrelated
   D-class baseline failure: `bcat_08_root_alias_does_not_create_synthetic_declaration`
   could not resolve `universe.collections.iterator_laws`. Eight of nine tests
   passed; this is deferred to collections/catalog ownership.
@@ -104,7 +104,7 @@ the maximum historically observed civil offset. Its symmetric endpoints make
 negation total while preserving whole-second precision.
 
 The implementation adds ordinary validated `data UtcOffset private(_ seconds:
-Int)` in `time/offset.ph`, with `utc`, `seconds(_)`, `hours(_)`, `negated`,
+Int)` in `time/offset.telos`, with `utc`, `seconds(_)`, `hours(_)`, `negated`,
 comparison, equality, and hash behavior. The module is registered in the
 canonical Universe graph/provider and exported by `universe.time`. No
 compiler, VM, native, or timezone-specific behavior was added.
@@ -117,15 +117,15 @@ files so the full `universe.time` package remains semantic-clean.
 Focused continuation evidence:
 
 ```text
-PASS cargo test -p phalcom-core --test language-corpus corpus::time -- --exact --nocapture
-PASS cargo test -p phalcom-core --test language-corpus corpus::time_negative -- --exact --nocapture
-PASS cargo test -p phalcom-semantic --test semantic capabilities::time -- --nocapture
-PASS cargo test -p phalcom-core --test core modules_universe -- --nocapture (21/21)
-PASS cargo test -p phalcom-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture
-PASS cargo test -p phalcom-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture
-PASS cargo check -p phalcom-core
-PASS cargo check -p phalcom-semantic
-PASS cargo check -p phalcom-modules
+PASS cargo test -p telos-core --test language-corpus corpus::time -- --exact --nocapture
+PASS cargo test -p telos-core --test language-corpus corpus::time_negative -- --exact --nocapture
+PASS cargo test -p telos-semantic --test semantic capabilities::time -- --nocapture
+PASS cargo test -p telos-core --test core modules_universe -- --nocapture (21/21)
+PASS cargo test -p telos-core --test core reflection_census::physical_universe_corpus_matches_catalog -- --exact --nocapture
+PASS cargo test -p telos-core --test core reflection_census::package_exposures_match_catalog_children -- --exact --nocapture
+PASS cargo check -p telos-core
+PASS cargo check -p telos-semantic
+PASS cargo check -p telos-modules
 PASS cargo fmt --all -- --check
 PASS git diff --check
 ```

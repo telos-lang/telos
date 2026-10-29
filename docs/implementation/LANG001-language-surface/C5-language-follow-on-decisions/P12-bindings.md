@@ -33,7 +33,7 @@ investigation behind L-3.
 Every precondition in `err-plan.md` was re-verified against the tree at `de49d3a` on 2026-07-19
 before this spec was written. **Concurrent sessions moved `main` to `a65d499` during
 authoring** (three commits: learn Doc 6, a testing spec, a course tracker) — none touch
-`phalcom-ast/src`, `phalcom-core/src/compiler/`, or `core.ph`, so every anchor below still
+`telos-ast/src`, `telos-core/src/compiler/`, or `core.telos`, so every anchor below still
 holds, but recount the codemod figures (§0 P3) before starting. A **locked** worktree also
 exists at `.claude/worktrees/repl-cell-model` (branch `worktree-repl-cell-model`, `301044e`)
 — a live session; do not touch it, and exclude it from every corpus scan or the counts
@@ -51,12 +51,12 @@ the codemod strategy, and the definition of the green gate. **Read §1 before §
 
 | # | Claim | Verdict | Evidence |
 |---|---|---|---|
-| P1 | `let`/`var` are keywords; no `Token::Const` | ✅ holds | `phalcom-ast/src/lexer.rs:262-263`; `Token::Let`/`Token::Var` at `phalcom-ast/src/token.rs:32,39` |
-| P2 | `const` unused in the corpus | ✅ holds | exactly 1 hit, and it is inside a *comment* — `tools/vsphalcom/manual-test/01-syntax-highlighting.ph:6` calls `const` a "dead keyword" |
+| P1 | `let`/`var` are keywords; no `Token::Const` | ✅ holds | `telos-ast/src/lexer.rs:262-263`; `Token::Let`/`Token::Var` at `telos-ast/src/token.rs:32,39` |
+| P2 | `const` unused in the corpus | ✅ holds | exactly 1 hit, and it is inside a *comment* — `tools/vstelos/manual-test/01-syntax-highlighting.telos:6` calls `const` a "dead keyword" |
 | P3 | 352 `var` / 728 `let` across 395 files | ⚠️ **drifted** | now **360 `var` / 743 `let` / 401 files**. Recount before the codemod; do not reuse the plan's figures |
 | P4 | `let` on a field is unenforced | ✅ **reproduced** | the `clobber` probe prints `99`, no error, exactly as `err-plan.md` predicts |
 | P5 | `let x` (no init) rejected; `var x` reads `None` | ✅ holds | both probed; exact messages in §2.3 |
-| P6 | `FieldDef.mutable` comes from `let`/`var` | ✅ holds | `phalcom-ast/src/ast.rs:300-303`; set at `parser.rs:1154` |
+| P6 | `FieldDef.mutable` comes from `let`/`var` | ✅ holds | `telos-ast/src/ast.rs:300-303`; set at `parser.rs:1154` |
 | P7 | fields are implicitly declared by assignment | ✅ holds | a class with zero field declarations compiles and runs |
 
 `err-plan.md` calls P4 and P7 load-bearing. Both hold, so §3 of the plan is neither
@@ -75,7 +75,7 @@ already-done nor under-specified. **But P4's motivating defect has zero live ins
 > and `getter_decl` requires a `method_body` (`=>` or a block). A `FIELD` token alone in a
 > class body can only be a field declaration.
 
-**No `FIELD` token exists.** `phalcom-ast/src/token.rs` has no `Field` variant at all.
+**No `FIELD` token exists.** `telos-ast/src/token.rs` has no `Field` variant at all.
 Field names are ordinary `Token::Identifier`s that happen to start with `_`; the
 leading-underscore convention is applied *downstream* (`parse_primary` routes a leading-`_`
 identifier to `Expr::Field`), not by the lexer.
@@ -85,7 +85,7 @@ See §4.
 
 ### 1.2 `_x = e` at class-body position is already a valid production — and it crashes
 
-This is the sharpest finding. `parse_class_member` (`phalcom-ast/src/parser.rs:1269-1282`)
+This is the sharpest finding. `parse_class_member` (`telos-ast/src/parser.rs:1269-1282`)
 contains:
 
 ```rust
@@ -124,7 +124,7 @@ overcounts by ~157× because it catches `_name = name` *statements* inside const
 bodies):
 
 ```
-phalcom-core/tests/lang/classes/class_static_field_shared_state.ph:9:  static _count = 0
+telos-core/tests/lang/classes/class_static_field_shared_state.telos:9:  static _count = 0
 ```
 
 That one site is the `static` form, which works and must keep working. The broken
@@ -141,16 +141,16 @@ later renames `static` to `@class`, and that is not this unit's business.
 It cannot be. Two compiler diagnostics name the keywords in user-facing text:
 
 ```
-phalcom-core/src/compiler/lib/error.rs:26
+telos-core/src/compiler/lib/error.rs:26
   "Cannot reassign immutable `let` binding '{0}'; declare it with `var` to allow mutation."
-phalcom-core/src/compiler/lib/error.rs:36
+telos-core/src/compiler/lib/error.rs:36
   "`let` binding '{0}' requires an initializer; use `var {0}` for an uninitialized binding."
 ```
 
 Both must be reworded, and one golden pins the text:
 
 ```
-phalcom-core/tests/lang/compile-errors/compile_error_let_reassignment.expected
+telos-core/tests/lang/compile-errors/compile_error_let_reassignment.expected
   Cannot reassign immutable `let` binding
 ```
 
@@ -202,11 +202,11 @@ ADR-0014 status flip as work to do. **All of it is already done**, verified 2026
 | `docs/decisions/STATUS.md:44` | already `Superseded by 0064` |
 
 **This is a status/reality gap running the opposite direction from the usual one.** The
-normal Phalcom failure is an ADR left Proposed after the code shipped (0028/0036/0037/0040,
+normal Telos failure is an ADR left Proposed after the code shipped (0028/0036/0037/0040,
 and 0056 today). Here the *spec* is ahead of the *code*: anyone reading
 `../../../__unstructured__/spec/current/syntax/` today will conclude `let`/`const` is implemented. It is not — the
 lexer still has `Token::Var` and no `Token::Const`. Until U-BINDINGS lands, the v0.2 syntax
-spec is not a description of Phalcom.
+spec is not a description of Telos.
 
 Two consequences for this unit:
 
@@ -247,12 +247,12 @@ prevented.
 | `Token::Let` | retained, **meaning inverted** — now mutable |
 | `Token::Var` | **deleted** at the end of step 2 (see §8 for why not step 1); `"var"` then lexes as `Token::Identifier` |
 
-`phalcom-ast/src/lexer.rs:262-263` is the keyword-table site. P2 confirms `const` is not
+`telos-ast/src/lexer.rs:262-263` is the keyword-table site. P2 confirms `const` is not
 in use as an identifier anywhere, so adding it as a keyword breaks nothing.
 
 ### 2.2 AST
 
-`phalcom-ast/src/ast.rs`:
+`telos-ast/src/ast.rs`:
 
 - `BindingKind` keeps its two variants. **Rename them** — `Let`/`Var` → `Mutable`/`Immutable`
   (or `Let`/`Const`), because leaving a variant named `Var` after `var` is deleted is a
@@ -338,7 +338,7 @@ field_decl := { attribute } [ "const" ] IDENT_leading_underscore [ "=" expr ]
 ### 4.1 How to disambiguate without a `FIELD` token
 
 Per §1.1 there is no lexical marker. `parse_class_member`
-(`phalcom-ast/src/parser.rs:1234`) must decide between a field declaration and a
+(`telos-ast/src/parser.rs:1234`) must decide between a field declaration and a
 getter/method on lookahead. The rule:
 
 > At class-body position, an identifier with a leading `_` that is **not** followed by
@@ -359,7 +359,7 @@ unconditionally — that advance becomes conditional on a `const` having been se
 
 ### 4.2 What must not regress
 
-- `static _x = e` keeps working (the one corpus site, `class_static_field_shared_state.ph:9`).
+- `static _x = e` keeps working (the one corpus site, `class_static_field_shared_state.telos:9`).
   This is the **only** leading-underscore class-body form that functions at `de49d3a`.
 - Rule 5 requires the lookahead to *not* be `=>`/`{`, so `_x => 5` and `_x { … }` still
   route to the getter path. Per §1.2 that path is already broken for underscore names, so
@@ -376,11 +376,11 @@ unconditionally — that advance becomes conditional on a `const` having been se
 
 > A write to a `const` field outside a constructor body is `field.const_write`.
 
-Keyed on **which member the write appears in**. No flow analysis — Phalcom has none, by
+Keyed on **which member the write appears in**. No flow analysis — Telos has none, by
 ADR-0052's precedent.
 
 **Gap in the plan:** it says "the compiler knows the enclosing member". It does not.
-`Compiler` (`phalcom-core/src/compiler/lib/mod.rs:39-80`) carries `module`,
+`Compiler` (`telos-core/src/compiler/lib/mod.rs:39-80`) carries `module`,
 `immutable_globals`, `current_class`, `is_static_context`, `loop_contexts`,
 `deopt_fallback_depth` — there is **no** current-member-kind field. One must be added,
 modelled directly on `is_static_context` (`mod.rs:55`):
@@ -432,25 +432,25 @@ Every `var _x` in the corpus, verified 2026-07-19 to be class-body field declara
 at class-body indentation, several carrying attributes). Each becomes bare `_x`:
 
 ```
-benchmarks/annotations/showcase.ph:69          @get @set var _x
-benchmarks/annotations/showcase.ph:71          @get @set var _y
-benchmarks/annotations/showcase.ph:114         @observable var _items
-phalcom-core/core/core.ph:1641                 var _targets
-phalcom-core/core/core.ph:1642                 var _tier
-phalcom-core/tests/lang/compile-errors/attr_missing_hook.ph:9                  var _cache
-phalcom-core/tests/lang/compile-errors/annotation_data_eq_hash_collision.ph:9  var _cents
-phalcom-core/tests/lang/decorators/decorators_attribute_retention.ph:12        var _name
-phalcom-core/tests/lang/decorators/decorators_attribute_retention.ph:19        var _label
-phalcom-core/tests/lang/runtime-errors/runtime_attribute_store_frozen.ph:10    var _name
-phalcom-core/tests/lang/errors/annotation_data_derive_full.ph:11               var _cents
-phalcom-core/tests/lang/errors/annotation_data_derive_full.ph:12               var _currency
-phalcom-core/tests/lang/errors/annotation_construct_own_fields.ph:9            var _x
-phalcom-core/tests/lang/errors/annotation_construct_own_fields.ph:10           var _y
-phalcom-core/tests/lang/errors/annotation_data_with_shallow_copy.ph:12         var _items
-phalcom-core/tests/lang/errors/annotation_data_with_shallow_copy.ph:13         var _owner
+benchmarks/annotations/showcase.telos:69          @get @set var _x
+benchmarks/annotations/showcase.telos:71          @get @set var _y
+benchmarks/annotations/showcase.telos:114         @observable var _items
+telos-core/core/core.telos:1641                 var _targets
+telos-core/core/core.telos:1642                 var _tier
+telos-core/tests/lang/compile-errors/attr_missing_hook.telos:9                  var _cache
+telos-core/tests/lang/compile-errors/annotation_data_eq_hash_collision.telos:9  var _cents
+telos-core/tests/lang/decorators/decorators_attribute_retention.telos:12        var _name
+telos-core/tests/lang/decorators/decorators_attribute_retention.telos:19        var _label
+telos-core/tests/lang/runtime-errors/runtime_attribute_store_frozen.telos:10    var _name
+telos-core/tests/lang/errors/annotation_data_derive_full.telos:11               var _cents
+telos-core/tests/lang/errors/annotation_data_derive_full.telos:12               var _currency
+telos-core/tests/lang/errors/annotation_construct_own_fields.telos:9            var _x
+telos-core/tests/lang/errors/annotation_construct_own_fields.telos:10           var _y
+telos-core/tests/lang/errors/annotation_data_with_shallow_copy.telos:12         var _items
+telos-core/tests/lang/errors/annotation_data_with_shallow_copy.telos:13         var _owner
 ```
 
-Note the concentration: 11 of 16 are annotation/decorator fixtures, and `core.ph:1641-1642`
+Note the concentration: 11 of 16 are annotation/decorator fixtures, and `core.telos:1641-1642`
 is the `On` attribute class. The `@get @set var _x` and `@observable var _items` forms are
 the ones that prove attributes-before-`const` parses (§4.2).
 
@@ -465,34 +465,34 @@ after. One pre-registered exception (§1.3). Anything else that moves is a regre
 
 | File | Change |
 |---|---|
-| `phalcom-ast/src/token.rs` | `Token::Const` in; `Token::Var` out (step 2) |
-| `phalcom-ast/src/lexer.rs:262-263` | keyword table: add `"const"`, drop `"var"` (step 2) |
-| `phalcom-ast/src/ast.rs:296-303,405-437` | `BindingKind` variant rename + doc rewrite; `FieldDef.mutable` doc; `LetBinding` doc |
-| `phalcom-ast/src/parser.rs:675` | `parse_binding`: `const`-without-initializer rejection; `BindingKind` mapping flip |
-| `phalcom-ast/src/parser.rs:1153` | `parse_field_decl`: conditional keyword advance, `const` handling |
-| `phalcom-ast/src/parser.rs:1234-1282` | `parse_class_member`: new dispatch (§4.1); delete the non-static `_x = e` getter branch |
-| `phalcom-core/src/compiler/lib/mod.rs:39-80` | add `in_constructor: bool` |
-| `phalcom-core/src/compiler/lib/class_decl.rs:104,242,597` | set/clear `in_constructor` at all three `Construct` sites |
-| `phalcom-core/src/compiler/lib/expr.rs:329,333` | `field.const_write` check at `SetField` emission |
-| `phalcom-core/src/compiler/lib/error.rs:22-36` | rewrite two diagnostics, add three |
-| `phalcom-core/core/core.ph:1641-1642` | codemod (field sites) + 111 blanket sites |
-| corpus `.ph` ×401 files | the codemod, 1087 sites |
-| `phalcom-lsp/src/semantic_tokens.rs:157-158` | keyword-classification arm: drop `Token::Var`, add `Token::Const` |
-| `phalcom-lsp/src/hover.rs:125-130` | `KEYWORD_DOCS`: delete the `var` entry; **the `let` blurb is now backwards** (says immutable) — rewrite as mutable; add a `const` entry |
-| `phalcom-lsp/src/hover.rs:185-186` | `keyword_spelling`: drop `Token::Var`, add `Token::Const` |
-| `phalcom-lsp/src/hover.rs:605` | coverage test list: `"var"` → `"const"` |
-| `phalcom-lsp/src/hover.rs:703-709` | test `phaldoc_attaches_to_a_top_level_var_binding` uses `var total = 0` — rename + respell, or split into mutable/immutable cases |
-| `phalcom-lsp/src/{backend,completion,index,hover}.rs` | doc-comment prose naming the old pair — `backend.rs:256,258,326`, `completion.rs:91,294`, `index.rs:463,470`, `hover.rs:53-58,393,397,429` |
-| **`phalcom-core/bin/gen-core-table/main.rs:44-47`** | `KEYWORDS` array — **the generator, and the real source of truth**. Has `var`, is missing `let` entirely. Edit here, then regenerate |
-| `tools/vsphalcom/src/generated/core-table.json:2-20` | regenerated output of the above — do not hand-edit |
-| `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json:121` | TextMate keyword regex: drop `var`, add `let`/`const` (`let` is absent today — pre-existing highlighting gap this fixes) |
-| `tools/vsphalcom/manual-test/01-syntax-highlighting.ph` | lines 35,41-43,49-50,56-57,63,93 use `var`; line 88 keyword-coverage comment; line 6 calls `const` a dead keyword |
-| `tools/vsphalcom/manual-test/03-diagnostics-error.ph:5,13` | `let x = ;` broken-initializer fixture + its comment |
-| `tools/vsphalcom/manual-test/CHECKLIST.md:34-36,56,58` | **asserts `const` must NOT be colored** ("dead 2023 keyword") — now exactly backwards |
-| **`phalcom-repl/src/common.rs:11-14`** | `KEYWORDS` — has `let`, missing `var`; add `const`. Feeds the completer *and* `highlighter.rs:19` |
-| `phalcom-repl/src/completer.rs:113` | duplicate of the above array (its own comment admits the dupe) |
-| `phalcom-repl/src/rustyline/completer.rs:73` | **third** independent copy, doesn't import `common::KEYWORDS` |
-| `fuzz/phalcom.dict:8,80` | `"let"` entries stay valid; add `"const"` |
+| `telos-ast/src/token.rs` | `Token::Const` in; `Token::Var` out (step 2) |
+| `telos-ast/src/lexer.rs:262-263` | keyword table: add `"const"`, drop `"var"` (step 2) |
+| `telos-ast/src/ast.rs:296-303,405-437` | `BindingKind` variant rename + doc rewrite; `FieldDef.mutable` doc; `LetBinding` doc |
+| `telos-ast/src/parser.rs:675` | `parse_binding`: `const`-without-initializer rejection; `BindingKind` mapping flip |
+| `telos-ast/src/parser.rs:1153` | `parse_field_decl`: conditional keyword advance, `const` handling |
+| `telos-ast/src/parser.rs:1234-1282` | `parse_class_member`: new dispatch (§4.1); delete the non-static `_x = e` getter branch |
+| `telos-core/src/compiler/lib/mod.rs:39-80` | add `in_constructor: bool` |
+| `telos-core/src/compiler/lib/class_decl.rs:104,242,597` | set/clear `in_constructor` at all three `Construct` sites |
+| `telos-core/src/compiler/lib/expr.rs:329,333` | `field.const_write` check at `SetField` emission |
+| `telos-core/src/compiler/lib/error.rs:22-36` | rewrite two diagnostics, add three |
+| `telos-core/core/core.telos:1641-1642` | codemod (field sites) + 111 blanket sites |
+| corpus `.telos` ×401 files | the codemod, 1087 sites |
+| `telos-lsp/src/semantic_tokens.rs:157-158` | keyword-classification arm: drop `Token::Var`, add `Token::Const` |
+| `telos-lsp/src/hover.rs:125-130` | `KEYWORD_DOCS`: delete the `var` entry; **the `let` blurb is now backwards** (says immutable) — rewrite as mutable; add a `const` entry |
+| `telos-lsp/src/hover.rs:185-186` | `keyword_spelling`: drop `Token::Var`, add `Token::Const` |
+| `telos-lsp/src/hover.rs:605` | coverage test list: `"var"` → `"const"` |
+| `telos-lsp/src/hover.rs:703-709` | test `phaldoc_attaches_to_a_top_level_var_binding` uses `var total = 0` — rename + respell, or split into mutable/immutable cases |
+| `telos-lsp/src/{backend,completion,index,hover}.rs` | doc-comment prose naming the old pair — `backend.rs:256,258,326`, `completion.rs:91,294`, `index.rs:463,470`, `hover.rs:53-58,393,397,429` |
+| **`telos-core/bin/gen-core-table/main.rs:44-47`** | `KEYWORDS` array — **the generator, and the real source of truth**. Has `var`, is missing `let` entirely. Edit here, then regenerate |
+| `tools/vstelos/src/generated/core-table.json:2-20` | regenerated output of the above — do not hand-edit |
+| `tools/vstelos/syntaxes/telos.tmLanguage.json:121` | TextMate keyword regex: drop `var`, add `let`/`const` (`let` is absent today — pre-existing highlighting gap this fixes) |
+| `tools/vstelos/manual-test/01-syntax-highlighting.telos` | lines 35,41-43,49-50,56-57,63,93 use `var`; line 88 keyword-coverage comment; line 6 calls `const` a dead keyword |
+| `tools/vstelos/manual-test/03-diagnostics-error.telos:5,13` | `let x = ;` broken-initializer fixture + its comment |
+| `tools/vstelos/manual-test/CHECKLIST.md:34-36,56,58` | **asserts `const` must NOT be colored** ("dead 2023 keyword") — now exactly backwards |
+| **`telos-repl/src/common.rs:11-14`** | `KEYWORDS` — has `let`, missing `var`; add `const`. Feeds the completer *and* `highlighter.rs:19` |
+| `telos-repl/src/completer.rs:113` | duplicate of the above array (its own comment admits the dupe) |
+| `telos-repl/src/rustyline/completer.rs:73` | **third** independent copy, doesn't import `common::KEYWORDS` |
+| `fuzz/telos.dict:8,80` | `"let"` entries stay valid; add `"const"` |
 | `../../../__unstructured__/spec/current/syntax/{grammar,lexical,statements-and-declarations}.md`, `classes.md` | ⚠️ **already migrated (§1.5) — verify only, do not rewrite** |
 | `docs/decisions/accepted/0014-*.md`, `docs/decisions/STATUS.md` | ⚠️ **already flipped (§1.5) — no action** |
 | `docs/decisions/README.md:57` | ADR-0014 row still says Accepted; **ADR-0064 has no row at all** (§1.6) |
@@ -526,7 +526,7 @@ Not "docs" as `err-plan.md` framed it — the syntax spec and the ADR-0014 flip 
 (§1.5). What actually remains:
 
 - **Keyword lists in four independent copies.** `gen-core-table/main.rs:44-47` (regenerate
-  `core-table.json` after), the tmLanguage regex, and `phalcom-repl`'s three duplicated
+  `core-table.json` after), the tmLanguage regex, and `telos-repl`'s three duplicated
   arrays. None of them currently agree with each other — `let` is missing from the grammar
   and the generator, `var` is missing from the repl. This unit is the natural moment to
   collapse the duplication, but that is a judgment call, not a requirement.
@@ -547,49 +547,49 @@ sessions: commit narrow paths directly on `main`, do **not** branch, and never `
 
 **Positive lane** (`tests/lang/bindings/`):
 
-- `bindings_let_mutable.ph` — `let x = 1  x = 2` → `2`
-- `bindings_let_uninit_reads_none.ph` — `let x` → `None` (ADR-0007 carried over)
-- `bindings_const_immutable.ph` — `const x = 1`, read it
-- `bindings_const_destructure.ph` — `const (a, b) = (1, 2)` (pattern rules unchanged)
-- `bindings_let_destructure_mutable.ph` — `let (a, b) = (1, 2)` then reassign `a`
-- `field_mutable_no_keyword.ph` — bare `_x` declaration + mutation
-- `field_mutable_with_default.ph` — `_x = 10` (the form that replaces the deleted getter branch)
-- `field_const_declared_default.ph` — `const _x = 10`
-- `field_const_written_in_ctor.ph` — `const _id` + `@constructor
+- `bindings_let_mutable.telos` — `let x = 1  x = 2` → `2`
+- `bindings_let_uninit_reads_none.telos` — `let x` → `None` (ADR-0007 carried over)
+- `bindings_const_immutable.telos` — `const x = 1`, read it
+- `bindings_const_destructure.telos` — `const (a, b) = (1, 2)` (pattern rules unchanged)
+- `bindings_let_destructure_mutable.telos` — `let (a, b) = (1, 2)` then reassign `a`
+- `field_mutable_no_keyword.telos` — bare `_x` declaration + mutation
+- `field_mutable_with_default.telos` — `_x = 10` (the form that replaces the deleted getter branch)
+- `field_const_declared_default.telos` — `const _x = 10`
+- `field_const_written_in_ctor.telos` — `const _id` + `@constructor
 new(v) { _id = v }`
-- `field_attributes_before_const.ph` — `@get @set const _x = 1` (proves §4.2, unblocks U-CTOR)
+- `field_attributes_before_const.telos` — `@get @set const _x = 1` (proves §4.2, unblocks U-CTOR)
 
 Do **not** write a `_x => 5`-is-still-a-getter fixture — that form is broken at `de49d3a`
 (§1.2) and such a fixture would be red on arrival.
 
 **Negative lane** (`tests/lang/compile-errors/`):
 
-- `binding_const_no_initializer.ph` — `const x` → `binding.const_requires_initializer`
-- `binding_const_reassigned.ph` — `const x = 1  x = 2`
-- `field_const_write_outside_ctor.ph` — **the P4 defect** — `clobber(v) { _n = v }` on `const _n` → `field.const_write`
-- `field_let_keyword_rejected.ph` — `let _x` → `field.no_mutable_keyword`
-- `binding_const_redeclared_same_scope.ph` — `const x = 1` · `const x = 2` → `binding.redeclared` (**L-3**)
-- `binding_const_redeclare_as_let_rejected.ph` — `const x = 1` · `let x = 2` → `binding.redeclared`; immutability is not releasable (**L-3**)
-- `binding_const_captured_write_rejected.ph` — the §12B.4 upvalue hole: a block writing a captured `const` → `AssignToImmutable`. **Closes DEFERRED #13** — strike that entry when this goes green
+- `binding_const_no_initializer.telos` — `const x` → `binding.const_requires_initializer`
+- `binding_const_reassigned.telos` — `const x = 1  x = 2`
+- `field_const_write_outside_ctor.telos` — **the P4 defect** — `clobber(v) { _n = v }` on `const _n` → `field.const_write`
+- `field_let_keyword_rejected.telos` — `let _x` → `field.no_mutable_keyword`
+- `binding_const_redeclared_same_scope.telos` — `const x = 1` · `const x = 2` → `binding.redeclared` (**L-3**)
+- `binding_const_redeclare_as_let_rejected.telos` — `const x = 1` · `let x = 2` → `binding.redeclared`; immutability is not releasable (**L-3**)
+- `binding_const_captured_write_rejected.telos` — the §12B.4 upvalue hole: a block writing a captured `const` → `AssignToImmutable`. **Closes DEFERRED #13** — strike that entry when this goes green
 
 **Must stay green (shadowing is legal and specified):**
 
-- `binding_let_shadow_inner_block.ph`, `binding_let_shadow_in_loop_body.ph` — existing
+- `binding_let_shadow_inner_block.telos`, `binding_let_shadow_in_loop_body.telos` — existing
   fixtures. L-3 bans *same-scope* redeclaration only; nested shadowing is untouched. If
   either reddens, the same-name check was keyed on name instead of name-at-depth.
 
 **Positive control:**
 
-- `binding_var_is_not_a_keyword.ph` — `let var = 1` must now parse; `var` is an ordinary identifier
+- `binding_var_is_not_a_keyword.telos` — `let var = 1` must now parse; `var` is an ordinary identifier
 
 **Specified-sharp-edge lane:**
 
-- `field_const_never_assigned_reads_none.ph` — a `const _id` no constructor assigns, reached
+- `field_const_never_assigned_reads_none.telos` — a `const _id` no constructor assigns, reached
   via the bare allocator → `None`. Pins ADR-0064 §3's second accepted gap as *intended*.
 
 **Regression guard for §1.2:**
 
-- `class_static_field_shared_state.ph` (existing) must stay green — it is the only corpus
+- `class_static_field_shared_state.telos` (existing) must stay green — it is the only corpus
   user of `static _x = e`.
 
 **Fixtures must be proven wired.** The harness runs one test per *lane*, iterating the
@@ -637,10 +637,10 @@ enforcement it does not currently specify. An implementer may not reopen them.
 | **L-3** | **`const` is enforced on every path**, not just direct assignment: assignment, reassignment through a captured upvalue, and same-scope redeclaration are all errors. See §12B for the four paths and which are currently unguarded. |
 | ~~**L-4**~~ | ~~Duplicate field declarations are an error.~~ **WITHDRAWN 2026-07-19 — owned by [TDR-0053](../../../decisions/accepted/0053-classes-are-closed.md) instead.** Its decision item 2 already rules redefinition within a module a compile error, explicitly covering "a duplicate member within one body — a field or a method", with the diagnostic `X is already defined` carrying both spans. Two units had independently ruled the same thing on the same day with conflicting diagnostic names. **U-BINDINGS does not implement this**; do not add a duplicate-field check here. Corpus cost is zero either way (a brace-depth scan finds 0 duplicate field declarations), so nothing is lost by deferring it to 0065's unit. |
 | **L-6** | **All implicit bindings are immutable.** Method parameters, block parameters, and the `for` loop variable may not be reassigned. Today params are mutable and the loop variable is not, with nothing declaring or documenting the split. **Corpus cost: zero** — an AST-shaped scan finds **0** methods that assign to their own parameter. Fills the gap ADR-0064 §167-168 explicitly left open (`const` on parameters "not spent on any other position"). To vary a parameter, declare a local from it. `add_local`'s synthetic receiver/parameter slots (`scope.rs:114`) must stop passing `is_mutable: true`. |
-| **L-7** | **The ~30 stale spec files are in scope** (resolves the former §12.5). The same single-pass rewrite covers `.md` and `.ph`. Includes the three contradictions below, which are *not* mere spelling drift: `open-questions.md` Q1 (`:28-33`, `:202`) still states the pre-ADR-0064 mapping as RESOLVED with **zero** references to ADR-0064 — a reader following Q1 alone writes both keywords wrong; `deferred-work.md` frames its live re-opening concern in `var` terms; `values-and-absence.md:8` cites ADR-0014 as governing **via a broken relative path** (`../../adr/0014-…`, missing `accepted/`) with no supersession note. |
+| **L-7** | **The ~30 stale spec files are in scope** (resolves the former §12.5). The same single-pass rewrite covers `.md` and `.telos`. Includes the three contradictions below, which are *not* mere spelling drift: `open-questions.md` Q1 (`:28-33`, `:202`) still states the pre-ADR-0064 mapping as RESOLVED with **zero** references to ADR-0064 — a reader following Q1 alone writes both keywords wrong; `deferred-work.md` frames its live re-opening concern in `var` terms; `values-and-absence.md:8` cites ADR-0014 as governing **via a broken relative path** (`../../adr/0014-…`, missing `accepted/`) with no supersession note. |
 | **L-8** | **Field names must begin with `_` + a letter.** `class Z { var foo = 1 }` is accepted today and declares an **unreachable slot** — verified: `foo` in a method body resolves as a variable, giving `Undefined variable 'foo'`, while the declaration silently consumes a slot. The new grammar (§4.1 rule 5) closes this by construction, but only if the leading-`_` requirement is *enforced* rather than conventional. This is ADR-0061's field-name tightening, ratified 2026-07-19 **scoped to field position** — bare `_` remains a legal *binding* name, so the 13 corpus `let _ = …` throwaway reads are untouched. Enforce the rule in `parse_field_decl`, **not** in the lexer or `parse_primary`, or the scoping is lost. |
 | **L-9** | **Destructuring scratch locals get unique names** — `$destructure` becomes per-claim unique (e.g. depth- or counter-indexed), so **L-5 ships with no `$`-prefix exemption**. Chosen over reclaiming the slots, which is deferred to [`docs/deferred/destructuring-scratch-slots.md`](../../../deferred/destructuring-scratch-slots.md). Rationale: the scratch names are **write-only** (`patterns.rs` never resolves them; `compile_pattern_bind_from_slot` takes an explicit `value_slot`), so the rename is semantically inert — while reclamation touches slot-allocation order, which this unit is *already* rewriting for L-3/L-5. **Nesting makes a single reusable slot impossible**: `let ((a, b), c) = …` holds two scratches at once, because the `Pattern::Tuple` arm re-enters itself while the outer scratch is still live. The generator must therefore produce a fresh name per claim, not per statement. |
-| **L-5** | **Same-scope redeclaration is an error for `let` as well as `const`** (user ruling, 2026-07-19, resolving §12A.1). One name, one declaration, per scope. Nested-scope shadowing stays legal. **Corpus cost: one fixture** — `ic_global_cache_shadow_invalidates.ph:34`'s third case (idempotent re-declare) must be restructured; see §12A.1. This also deletes the global-vs-local divergence in §12B by construction: if a name cannot be redeclared, the two mechanisms can no longer disagree about what a redeclaration means. |
+| **L-5** | **Same-scope redeclaration is an error for `let` as well as `const`** (user ruling, 2026-07-19, resolving §12A.1). One name, one declaration, per scope. Nested-scope shadowing stays legal. **Corpus cost: one fixture** — `ic_global_cache_shadow_invalidates.telos:34`'s third case (idempotent re-declare) must be restructured; see §12A.1. This also deletes the global-vs-local divergence in §12B by construction: if a name cannot be redeclared, the two mechanisms can no longer disagree about what a redeclaration means. |
 
 ### 12A.1 One sub-case the evidence decides differently
 
@@ -648,7 +648,7 @@ L-3 bans same-scope redeclaration of **`const`**. Whether to also ban it for mut
 is a separate question, and the corpus answers it with exactly two data points:
 
 **Site 1 — deliberate, and it is mutable.**
-`phalcom-core/tests/lang/ic/ic_global_cache_shadow_invalidates.ph:34`, `var List = 7`
+`telos-core/tests/lang/ic/ic_global_cache_shadow_invalidates.telos:34`, `var List = 7`
 (→ `let List = 7` after the rename). Its own comment specifies the semantics under test:
 
 > Re-declaration returns the existing slot (declare is idempotent), so this is a plain
@@ -659,7 +659,7 @@ This is one of three cases that fixture uses to exercise global-cache invalidati
 redeclaration deletes the third case.
 
 **Site 2 — accidental, and it is immutable.**
-`phalcom-core/tests/lang/iteration/new_capabilities_goldens.ph:38-39`, `let r = …` twice
+`telos-core/tests/lang/iteration/new_capabilities_goldens.telos:38-39`, `let r = …` twice
 (→ `const r` after the rename). The intervening comment is unedited authoring
 debris — "*Wait, is inclusive true start and end inclusive? Let's check…*" — with a
 first attempt left in place above the corrected line. **This is precisely the bug L-3
@@ -675,7 +675,7 @@ across scopes: at global scope it reuses the slot (idempotent write), at local s
 means two different things depending on where it appears. Keeping it legal would mean
 *specifying* that divergence; banning it deletes the divergence by construction.
 
-Consequence to schedule: `ic_global_cache_shadow_invalidates.ph`'s third case must be
+Consequence to schedule: `ic_global_cache_shadow_invalidates.telos`'s third case must be
 restructured. Its first two cases (fresh-slot declare, plain assignment) are unaffected.
 The idempotent-declare path still exists in the VM — it simply becomes unreachable from
 same-scope source, so the case moves to a compile-error fixture or is dropped.
@@ -738,7 +738,7 @@ but it is a second reason the local path needs the same-name check L-3 requires 
 
 The upvalue hole is real and reproduces:
 
-```phalcom
+```telos
 class M {
   run {
     let a = 1
@@ -771,8 +771,8 @@ Four changes, all in the compiler, none in the codemod:
 2. **Reject same-scope redeclaration.** Globals: on the second `DefineGlobal` for a name in
    the same module scope. Locals: `add_local` checks `func.locals` for the same name at
    `func.scope_depth` before pushing. **Nested-scope shadowing must stay legal** — it is
-   specified and covered by `binding_let_shadow_inner_block.ph` and
-   `binding_let_shadow_in_loop_body.ph`, both of which pass today and must keep passing.
+   specified and covered by `binding_let_shadow_inner_block.telos` and
+   `binding_let_shadow_in_loop_body.telos`, both of which pass today and must keep passing.
 3. **Guard the upvalue path** (`expr.rs:293-298`), closing DEFERRED #13.
 
 Diagnostics to add: `binding.redeclared`, plus reusing
@@ -789,7 +789,7 @@ under its own Related set.
 > fix here would be dead code"). The fix is **not** dead code, and #17 does not close. Under
 > 0065 the defect dissolves only as a *user-reachable* bug — ruling 3 reserves kernel names, so
 > nobody outside core can write `class None`. It **survives as a bootstrap task**:
-> `vm/bootstrap.rs:262-265` inserts the `None` class row expressly so `core.ph` **can** complete
+> `vm/bootstrap.rs:262-265` inserts the `None` class row expressly so `core.telos` **can** complete
 > that stub, and ruling 4 sanctions exactly that. The guard is the prerequisite for `None` ever
 > carrying members or `@sealed` (`DEFERRED` #35). Ownership is now explicit:
 > [`U-CLASSCLOSE`](../U-CLASSCLOSE/plan.md) §3.5 lands it, because that unit already edits the
@@ -812,7 +812,7 @@ under its own Related set.
 
 **One interaction survives into this unit.** L-5 rejects same-scope redeclaration at the
 `DefineGlobal` site. Until 0065 lands, class reopening still exists and a reopen must **not**
-be treated as a redeclaration — `core.ph` completes kernel stubs through that path and
+be treated as a redeclaration — `core.telos` completes kernel stubs through that path and
 bootstrap fails immediately otherwise. Note that stub completion and true reopen are already
 distinct branches (`class_decl.rs:332` vs `:308`, discriminated by a `field_layouts` miss vs
 hit), so the exemption has a precise predicate rather than needing a heuristic.
@@ -857,7 +857,7 @@ hit), so the exemption has a precise predicate rather than needing a heuristic.
 
 6. **Keyword lists are duplicated four ways and already disagree.** `let` is missing from
    the tmLanguage grammar and from `gen-core-table`; `var` is missing from all three
-   `phalcom-repl` copies. So Phalcom's own editor tooling has never highlighted the full
+   `telos-repl` copies. So Telos's own editor tooling has never highlighted the full
    keyword set correctly. This unit must touch all four regardless; whether to also
    de-duplicate them into one source is a separate, optional cleanup.
 </content>

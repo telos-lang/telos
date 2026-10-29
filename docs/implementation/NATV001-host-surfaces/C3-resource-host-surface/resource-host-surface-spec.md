@@ -15,9 +15,9 @@ The Resource layer MUST provide all of the following properties simultaneously:
 1. **Explicit close.** Resource lifetime is ended by `close`, never by a heap-object finalizer.
 2. **Idempotent close.** Closing the same still-identifiable resource more than once succeeds and performs the native close action at most once.
 3. **Stale-handle protection.** Reuse of a resource-table slot cannot make an old object operate on a newly allocated resource.
-4. **No GC-visible native ownership.** The resource table MUST NOT contain Phalcom `Value`s, heap object references, or other GC roots.
+4. **No GC-visible native ownership.** The resource table MUST NOT contain Telos `Value`s, heap object references, or other GC roots.
 5. **Leak visibility.** Open resources remaining at orderly VM shutdown are reported deterministically; strict mode turns an otherwise successful run into failure.
-6. **Diagnostic attribution.** Resource-open, explicit-close, and attempted-use diagnostics identify user code rather than wrapper code in `core.ph`.
+6. **Diagnostic attribution.** Resource-open, explicit-close, and attempted-use diagnostics identify user code rather than wrapper code in `core.telos`.
 7. **Downstream composability.** Streams may use managed Resource rows immediately. FS/reactor integration must use a distinct external-resource adoption seam and must define pending-operation ownership before external handles are added.
 
 The design intentionally follows the durable cross-language convergence seen in Python context managers, Java `AutoCloseable`/try-with-resources, Lua to-be-closed variables, Node's move away from GC-driven file closure, and Rust's explicit ownership model: deterministic cleanup is a correctness mechanism; GC cleanup is, at most, a diagnostic fallback and MUST NOT be required for correctness.
@@ -68,7 +68,7 @@ The bootstrap field count for `Resource` MUST be exactly `1`. Subclass-declared 
 
 The hidden handle slot is runtime infrastructure, not a source-declared user field:
 
-- `.ph` subclasses MUST NOT declare `_handle` themselves;
+- `.telos` subclasses MUST NOT declare `_handle` themselves;
 - ordinary field access MUST NOT be required to read or write it;
 - Resource primitives read/write slot `0` directly through the existing instance-layout machinery;
 - reflective field enumeration, if it only exposes source-visible fields today, MUST NOT begin exposing this hidden slot as a new language feature.
@@ -77,7 +77,7 @@ At minimum, the invariant suite MUST prove the actual stream subclasses continue
 
 ## 4. Handle encoding
 
-Phalcom currently stores the Resource handle in a `Number`, so the encoding MUST remain inside the exact integer range of IEEE-754 binary64.
+Telos currently stores the Resource handle in a `Number`, so the encoding MUST remain inside the exact integer range of IEEE-754 binary64.
 
 ### 4.1 Bit layout
 
@@ -353,7 +353,7 @@ validate receiver and argument
 
 No fallible language-level work may occur after the table row has been committed but before the object's slot has been written. If table allocation fails, the receiver remains unattached and no live row remains behind.
 
-For managed `.ph` constructors, `self.attach_(...)` MUST be the final potentially failing acquisition action. Constructors SHOULD perform all validation and ordinary field initialization first, then attach, then return.
+For managed `.telos` constructors, `self.attach_(...)` MUST be the final potentially failing acquisition action. Constructors SHOULD perform all validation and ordinary field initialization first, then attach, then return.
 
 ### 8.2 `Resource#isClosed_`
 
@@ -385,12 +385,12 @@ slot None           -> raise UseAfterCloseError(reason = closed/unattached)
 
 Managed stream operations such as `read`, `write`, `flush`, or equivalent lifecycle-sensitive methods MUST call `ensureOpen_` rather than manually branching on `isClosed`.
 
-### 8.4 `.ph` wrappers
+### 8.4 `.telos` wrappers
 
-The language-level Resource API remains shaped in `.ph`:
+The language-level Resource API remains shaped in `.telos`:
 
-```phalcom
-// Pseudocode; adapt to current core.ph syntax.
+```telos
+// Pseudocode; adapt to current core.telos syntax.
 close {
     const failure = self.close_
     if failure == None {
@@ -463,13 +463,13 @@ For `malformed`, diagnostics guarantee the attempted-use site and a statement th
 
 ## 10. User-source attribution
 
-The immediate primitive caller is often `core.ph`; reporting that frame would produce poor diagnostics. Resource therefore requires one shared VM helper conceptually equivalent to:
+The immediate primitive caller is often `core.telos`; reporting that frame would produce poor diagnostics. Resource therefore requires one shared VM helper conceptually equivalent to:
 
 ```rust
 fn first_user_source_range(&self) -> Option<SourceRange>;
 ```
 
-It walks outward from the current native call and returns the first source frame not belonging to the installed core/runtime module. The implementation MUST use module/frame identity where available; it MUST NOT rely on brittle filename substring matching such as `path.contains("core.ph")`.
+It walks outward from the current native call and returns the first source frame not belonging to the installed core/runtime module. The implementation MUST use module/frame identity where available; it MUST NOT rely on brittle filename substring matching such as `path.contains("core.telos")`.
 
 The helper is used consistently for:
 
@@ -581,7 +581,7 @@ The exact primitive/API for adoption belongs to U-FS/U-REACTOR and is not expose
 
 Apply the v2 lifecycle to the current equivalents of the original U-RESOURCE integration points.
 
-### 14.1 `phalcom-core/src/resource.rs`
+### 14.1 `telos-core/src/resource.rs`
 
 Replace the old boolean-row table with:
 
@@ -593,9 +593,9 @@ Replace the old boolean-row table with:
 - dedicated `close`, `is_closed`, `ensure_open`, `leak_snapshot`, and `drain` operations;
 - test-only native close probe.
 
-Keep the module structurally free of Phalcom `Value`/heap reference fields.
+Keep the module structurally free of Telos `Value`/heap reference fields.
 
-### 14.2 `phalcom-core/src/primitive/resource.rs`
+### 14.2 `telos-core/src/primitive/resource.rs`
 
 Replace `Resource.register_(_)` with `Resource#attach_(_)` and install `ensureOpen_`.
 
@@ -605,7 +605,7 @@ The primitive module is responsible for:
 - translating valid packed `Number` values to `ResourceHandle`;
 - capturing user source locations;
 - mapping `ResourceAccessError` to `UseAfterCloseError` diagnostics;
-- preserving the existing bare-native / `.ph`-wrapper convention.
+- preserving the existing bare-native / `.telos`-wrapper convention.
 
 ### 14.3 Core classes and bootstrap
 
@@ -619,11 +619,11 @@ The primitive module is responsible for:
 
 Stamp `Resource.field_count = 1` before any Resource subclass layout is frozen.
 
-### 14.4 `core.ph`
+### 14.4 `core.telos`
 
 Update wrappers and managed constructors:
 
-```phalcom
+```telos
 // Old
 _handle = Resource.register_("BytesReader")
 
@@ -635,7 +635,7 @@ The subclass does not declare `_handle`.
 
 Operational methods use:
 
-```phalcom
+```telos
 self.ensureOpen_
 ```
 
@@ -665,7 +665,7 @@ The following are merge-gating invariants:
 8. A stale handle can never resolve to the new occupant.
 9. `isClosed` is total and non-throwing for handle-state corruption.
 10. Operability checks use `ensureOpen_` and raise `UseAfterCloseError` for closed/stale/malformed state.
-11. The table contains no Phalcom heap roots.
+11. The table contains no Telos heap roots.
 12. `System.leakReport` does not mutate lifecycle state.
 13. Leak output is deterministic by allocation serial.
 14. Shutdown leak rendering occurs before drain and goes to `stderr`.
@@ -729,7 +729,7 @@ Implement in this order so each layer can be verified before the next depends on
 4. **Bootstrap field stamp and invariants** — `Resource.field_count = 1`, `UseAfterCloseError`, all class/binding rows.
 5. **Primitive migration** — remove `register_`, add `attach_` and `ensureOpen_`, update census to six primitives.
 6. **User-frame attribution helper** — shared VM helper plus diagnostic tests.
-7. **`.ph` wrappers and managed constructor migration** — Streams included.
+7. **`.telos` wrappers and managed constructor migration** — Streams included.
 8. **Command-runner leak/shutdown migration** — stderr, deterministic snapshot, strict exit semantics, drain ordering.
 9. **Golden and integration tests** — complete `resource-v2-test-spec.md`.
 10. **Clean-worktree verification** — full build, tests, invariants/census, clippy/standard repository verification gate.
@@ -764,5 +764,5 @@ Resource v2 is complete only when:
 - leak diagnostics identify user code;
 - default leaks are visible on `stderr` without changing successful exit status;
 - strict leaks produce a non-zero status without replacing a pre-existing primary error;
-- no production ResourceTable type contains a Phalcom heap root;
+- no production ResourceTable type contains a Telos heap root;
 - no external FS/reactor behavior is smuggled into this unit.

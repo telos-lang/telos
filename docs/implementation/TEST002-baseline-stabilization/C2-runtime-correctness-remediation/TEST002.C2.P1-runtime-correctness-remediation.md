@@ -42,8 +42,8 @@ update the checkpoint before proceeding.
 
 `AUD-RUNTIME-006` was the first active cluster and is now implemented and
 focused-tested. Its owners are
-`phalcom-core/src/primitive/number.rs`,
-`phalcom-core/src/primitive/float.rs`, and the focused numeric tests. The
+`telos-core/src/primitive/number.rs`,
+`telos-core/src/primitive/float.rs`, and the focused numeric tests. The
 accepted authority is `docs/spec/library/numbers/numeric-tower.md` and
 `docs/spec/library/numbers/float-protocol.md`.
 

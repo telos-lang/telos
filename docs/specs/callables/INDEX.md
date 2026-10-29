@@ -1,6 +1,6 @@
 # Callables
 
-This directory contains the normative specification of Phalcom's callable model.
+This directory contains the normative specification of Telos's callable model.
 
 Each semantic fact has one primary owner. Other callable documents should reference that owner rather than restating the same rule in slightly different language.
 
@@ -62,13 +62,13 @@ BoundMethodFamily
 
 Application syntax is an open protocol:
 
-```phalcom
+```telos
 value(arguments)
 ```
 
 performs the corresponding:
 
-```phalcom
+```telos
 value.call(arguments)
 ```
 

@@ -1,6 +1,6 @@
 # Spec A — Product Foundations
 
-This implementation unit establishes the structural product substrate required by the rest of Phalcom collections: Symbol-capable labels, canonical Unit, two-lane Tuple, immutable Symbol-field Record, zero-product normalization, and direct product construction. It deliberately excludes typing/reflection and later collection behavior such as slicing, Map conversion, and expansion.
+This implementation unit establishes the structural product substrate required by the rest of Telos collections: Symbol-capable labels, canonical Unit, two-lane Tuple, immutable Symbol-field Record, zero-product normalization, and direct product construction. It deliberately excludes typing/reflection and later collection behavior such as slicing, Map conversion, and expansion.
 
 The semantic authority is the supplied `collections-next` specification set. The repository's older `U-COLL`/`U-COLLTYPES` plans describe legacy implementation choices and are useful only for locating existing code.
 
@@ -50,7 +50,7 @@ The following remain explicitly outside Spec A: generic collection indexing/slic
 
 ## Repository verification gate
 
-Each implementer should re-read HEAD before editing because Phalcom is evolving quickly. The mandatory final gate for every subphase is:
+Each implementer should re-read HEAD before editing because Telos is evolving quickly. The mandatory final gate for every subphase is:
 
 ```sh
 ./scripts/verify.sh --full

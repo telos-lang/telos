@@ -9,7 +9,7 @@ completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 plan: LANG005.C5.P2
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 starting_revision: 3a2dcbd49fa7548337b52e9562cab4f8582741e4
 ---
 
@@ -79,10 +79,10 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-associated-projection-formation-normalization-and-evidence-hardening-plan.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-walkthrough.md
 docs/specs/objects/traits.md
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/
+telos-semantic/src/types/projection.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/
 ```
 
 ## 7. Next plan and first checks

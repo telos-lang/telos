@@ -28,8 +28,8 @@ core::build_canonical_universe_program
 
 The explicit foundation constructor does not call the image cache. Session
 `last_snapshot` and `last_known_good` begin empty. Neither receives the image's
-snapshot. `phalcom-semantic` depends on `phalcom-modules` and native metadata /
-surface crates, not `phalcom-core`. The image constructor does not call runtime
+snapshot. `telos-semantic` depends on `telos-modules` and native metadata /
+surface crates, not `telos-core`. The image constructor does not call runtime
 or compiler projection. Reentry is detected before acquiring the initializer
 mutex; failures leave the cache empty and retryable.
 

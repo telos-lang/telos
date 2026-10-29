@@ -6,7 +6,7 @@ Confidence: High
 Status: Confirmed by source/specification contradiction; direct regression fixture is deferred because the audit is read-only  
 
 Subsystem: Canonical type relations / structural tuple typing  
-Owning file: `phalcom-semantic/src/types/relation.rs`  
+Owning file: `telos-semantic/src/types/relation.rs`  
 Owning function: `check_subtype_impl`  
 Affected consumers: Assignability, callable/argument compatibility, generic constraints, declaration checking, reflection-facing type relations, and any compiler product that relies on tuple subtype results  
 
@@ -90,7 +90,7 @@ matching predicts that it will instead return `true`.
 ## Reproduction command
 
 No repository test was added or modified because the audit is read-only. The
-owning focused test target is `phalcom-semantic/tests/semantic` and a direct
+owning focused test target is `telos-semantic/tests/semantic` and a direct
 unit fixture in `types::relation`; execution is required for final behavioral
 confirmation after an authorized regression fixture exists.
 

@@ -3,8 +3,8 @@
 //! Aligned with `docs/implementation-spec/toolchain/registry-backend.md` and
 //! `docs/specs/toolchain/local-registry.md`.
 
-use phalcom_modules::identity::ModuleComponent;
-pub use phalcom_modules::manifest::PackageName;
+use telos_modules::identity::ModuleComponent;
+pub use telos_modules::manifest::PackageName;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;

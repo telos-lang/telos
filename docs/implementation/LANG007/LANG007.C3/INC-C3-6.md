@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T7 — source type-member projections in all declaration annotations
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `db6529f215357702944fa0367351155f95ab7b9b`
 - Current revision: `db6529f215357702944fa0367351155f95ab7b9b` (working tree contains the focused test and incident/checkpoint updates)
@@ -65,7 +65,7 @@ alias and a member signature is handled, or whether such a cycle is admissible.
 Command:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic source_type_member_projection_is_available_in_field_annotations -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic source_type_member_projection_is_available_in_field_annotations -- --nocapture
 ```
 
 Field repro, alias repro, and generic-header repros now select one test and pass. The
@@ -75,7 +75,7 @@ The mixed alias/member cycle repro selects one test and confirms one
 
 Fixture:
 
-```phalcom
+```telos
 class Geometry {
   type Wrap<T: Type>: Type
 }
@@ -86,7 +86,7 @@ class Consumer<T: Type> {
 
 Additional same-module phase-order probe (failed; not retained as a regression):
 
-```phalcom
+```telos
 type data Shape { Scalar }
 data Tensor<T: Type, S: Shape>()
 type V: Type = Tensor<Int, Shape::Scalar>
@@ -95,7 +95,7 @@ type V: Type = Tensor<Int, Shape::Scalar>
 Command:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic source_alias_preserves_nominal_static_case_in_heterogeneous_application -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic source_alias_preserves_nominal_static_case_in_heterogeneous_application -- --nocapture
 ```
 
 Observed diagnostic: `AnnotationUnresolved: unresolved type Tensor` at the alias

@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C4.P1
 follows: LANG007.C4.P1
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 prepared: 2026-10-04
 prepared_against_revision: c2a938c7c195b1098891ecf0cd6940e89e32ee17
 title: "Static Value Model, Static Definitions, Evaluator Foundation, and Closed const"
@@ -21,7 +21,7 @@ title: "Static Value Model, Static Definitions, Evaluator Foundation, and Closed
 
 ## Luna Patch-Grade Implementation Plan
 
-This plan converts the ratified C4.P2 requirements into an implementation-ready work package for Telos / `aureat/phalcom-lang`.
+This plan converts the ratified C4.P2 requirements into an implementation-ready work package for Telos / `aureat/telos-lang`.
 
 Planning re-verified the repository before fixing this plan:
 
@@ -35,7 +35,7 @@ There is no post-analysis source drift from the baseline audited by the supplied
 
 There is a documentation-state distinction to preserve. The supplied checkpoint/P1 walkthrough contain later P1 evidence than the repository-committed copies at the same source revision, but both supplied and committed state still agree on the material fact: **P1 is not administratively closed**. P2 implementation must not begin until P1 G2/T11 closure is complete and the checkpoint names P2 as active.
 
-This plan follows `docs/workflow/luna-patch-grade-plan-schema.md` and the Phalcom Implementation Record & Work-Lifecycle Convention.
+This plan follows `docs/workflow/luna-patch-grade-plan-schema.md` and the Telos Implementation Record & Work-Lifecycle Convention.
 
 ---
 
@@ -51,7 +51,7 @@ Required behavior:
 - treat semantics as the authority for static identity, values, dependencies, evaluation and materialization descriptions;
 - reuse C3 kinded/static-term semantics rather than duplicating them;
 - keep ordinary compile-time values out of `TypeData` unless they already are genuine C3 static terms;
-- keep `phalcom_core::Value`, `ObjRef`, VM `Symbol`, heap addresses and runtime object identity out of semantic `StaticValue`;
+- keep `telos_core::Value`, `ObjRef`, VM `Symbol`, heap addresses and runtime object identity out of semantic `StaticValue`;
 - preserve P1's rule that `const` has no ordinary runtime slot and its initializer is not emitted as runtime code;
 - use ordinary semantic call/operator resolution before deciding whether an operation is statically executable;
 - authorize static operations by exact semantic identity, never by selector/operator spelling;
@@ -224,7 +224,7 @@ AST type-member parameter/result syntax distinguishes kind-like and const-type-l
 
 #### Exact Int support already exists in the workspace
 
-The workspace already uses `num-bigint = 0.4`. Runtime Int is small `i64` plus heap `Object::LargeInt(BigInt)`. `phalcom-semantic` may depend directly on workspace `num-bigint`, but must not depend on `phalcom-core`.
+The workspace already uses `num-bigint = 0.4`. Runtime Int is small `i64` plus heap `Object::LargeInt(BigInt)`. `telos-semantic` may depend directly on workspace `num-bigint`, but must not depend on `telos-core`.
 
 #### Constant pools are GC trace edges
 
@@ -270,9 +270,9 @@ metadata stability
 Inspect live source:
 
 ```text
-phalcom-ast/src/{ast.rs,parser.rs,token.rs,lexer.rs}
+telos-ast/src/{ast.rs,parser.rs,token.rs,lexer.rs}
 
-phalcom-semantic/src/
+telos-semantic/src/
   {lib.rs,session.rs,snapshot.rs,semantic_shard.rs,declarations.rs,type_alias.rs,identity.rs}
   core_surface/identity.rs
   source_index/**
@@ -282,9 +282,9 @@ phalcom-semantic/src/
   types/{store.rs,kind.rs,annotation.rs,parameter.rs,type_member.rs,denotation.rs,outcome.rs,relation.rs,substitution.rs,type_lambda.rs,row.rs}
   {static_data.rs,static_case.rs,data_semantics.rs,enum_semantics.rs,algebraic_semantics.rs}
 
-phalcom-modules/src/{interface.rs,linker.rs,graph.rs,source.rs}
+telos-modules/src/{interface.rs,linker.rs,graph.rs,source.rs}
 
-phalcom-core/src/
+telos-core/src/
   modules/{semantic_lowering.rs,compile.rs,linkage.rs}
   compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
   {chunk.rs,bytecode.rs}
@@ -294,7 +294,7 @@ phalcom-core/src/
   vm/**
   primitive/{number.rs,int.rs}
 
-phalcom-type-meta/src/{header.rs,bundle.rs}
+telos-type-meta/src/{header.rs,bundle.rs}
 ```
 
 ---
@@ -909,27 +909,27 @@ It also does not own arbitrary compile-time I/O, time, randomness, network, file
 Expected new semantic modules, exact private decomposition flexible:
 
 ```text
-phalcom-semantic/src/static_domain.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_value/**
-phalcom-semantic/src/static_intrinsic.rs
-phalcom-semantic/src/static_eval/**
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/materialization.rs
+telos-semantic/src/static_domain.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_value/**
+telos-semantic/src/static_intrinsic.rs
+telos-semantic/src/static_eval/**
+telos-semantic/src/static_constant.rs
+telos-semantic/src/materialization.rs
 ```
 
 Expected integration:
 
 ```text
-phalcom-ast/src/{ast.rs,parser.rs}
-phalcom-semantic/src/{lib.rs,session.rs,snapshot.rs,semantic_shard.rs,declarations.rs,type_alias.rs}
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/checker/{analysis.rs,body.rs,statement.rs,expression.rs,context.rs,call.rs}
-phalcom-semantic/src/db/{key.rs,product.rs,query.rs,state.rs,fingerprint.rs}
-phalcom-semantic/src/types/{annotation.rs,parameter.rs,type_member.rs,outcome.rs,store.rs}
-phalcom-semantic/src/{data_semantics.rs,enum_semantics.rs,algebraic_semantics.rs}
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
+telos-ast/src/{ast.rs,parser.rs}
+telos-semantic/src/{lib.rs,session.rs,snapshot.rs,semantic_shard.rs,declarations.rs,type_alias.rs}
+telos-semantic/src/source_index/**
+telos-semantic/src/checker/{analysis.rs,body.rs,statement.rs,expression.rs,context.rs,call.rs}
+telos-semantic/src/db/{key.rs,product.rs,query.rs,state.rs,fingerprint.rs}
+telos-semantic/src/types/{annotation.rs,parameter.rs,type_member.rs,outcome.rs,store.rs}
+telos-semantic/src/{data_semantics.rs,enum_semantics.rs,algebraic_semantics.rs}
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
 ```
 
 Metadata schema evolution remains P8 unless P2 uncovers a genuine existing-schema correctness dependency.
@@ -1046,11 +1046,11 @@ Do not accumulate evaluator special cases.
 **BUILD MODE** — smallest focused selector:
 
 ```sh
-cargo test -p phalcom-ast <focused>
-cargo test -p phalcom-semantic --test semantic <focused>
-cargo test -p phalcom-core --test core <focused>
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo test -p telos-ast <focused>
+cargo test -p telos-semantic --test semantic <focused>
+cargo test -p telos-core --test core <focused>
+cargo check -p telos-semantic
+cargo check -p telos-core
 ```
 
 **STABILIZE MODE** — coherent P2 suites after a vertical lands.
@@ -1167,8 +1167,8 @@ current main
 
 ```text
 docs/implementation/LANG007/LANG007.C4/**
-phalcom-ast/src/{ast.rs,parser.rs}
-phalcom-semantic/src/{semantic_shard.rs,type_alias.rs,session.rs}
+telos-ast/src/{ast.rs,parser.rs}
+telos-semantic/src/{semantic_shard.rs,type_alias.rs,session.rs}
 ```
 
 ## Required procedure
@@ -1176,9 +1176,9 @@ phalcom-semantic/src/{semantic_shard.rs,type_alias.rs,session.rs}
 Run bounded searches equivalent to:
 
 ```sh
-rg -n '^\s*(native\s+|foreign\s+)?type\s+' --glob '*.ph'
-rg -n 'TypeAliasDef|Statement::TypeAlias|alias_sources' phalcom-* docs/implementation/LANG007
-rg -n '=\s*\{' --glob '*.ph'
+rg -n '^\s*(native\s+|foreign\s+)?type\s+' --glob '*.telos'
+rg -n 'TypeAliasDef|Statement::TypeAlias|alias_sources' telos-* docs/implementation/LANG007
+rg -n '=\s*\{' --glob '*.telos'
 ```
 
 Record:
@@ -1248,11 +1248,11 @@ type-member adapter seam
 ## Expected write set
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-semantic/src/static_domain.rs              # preferred new module
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/lib.rs
+telos-ast/src/ast.rs
+telos-semantic/src/static_domain.rs              # preferred new module
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/lib.rs
 ```
 
 ## Required implementation
@@ -1356,11 +1356,11 @@ generalized source traversal
 ## Expected write set
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast parser tests
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/source_index/{builder.rs,occurrence.rs,...}
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast parser tests
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/source_index/{builder.rs,occurrence.rs,...}
 ```
 
 plus mechanical exhaustive-match consumers found by T0.
@@ -1480,7 +1480,7 @@ invalid/malformed recovery
 
 ## Verification now
 
-Focused parser tests, then `cargo check -p phalcom-semantic` after mechanical exhaustive-match updates.
+Focused parser tests, then `cargo check -p telos-semantic` after mechanical exhaustive-match updates.
 
 ## Acceptance
 
@@ -1534,15 +1534,15 @@ TypeAliasInfo projection for compatible Type definitions
 ## Expected write set
 
 ```text
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/type_alias.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/db/{key.rs,product.rs,query.rs,fingerprint.rs}
-phalcom-semantic/src/types/{annotation.rs,parameter.rs}
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/type_alias.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/db/{key.rs,product.rs,query.rs,fingerprint.rs}
+telos-semantic/src/types/{annotation.rs,parameter.rs}
+telos-semantic/src/snapshot.rs
+telos-semantic/src/lib.rs
 ```
 
 ## Required implementation
@@ -1681,11 +1681,11 @@ content fingerprint helpers
 ## Expected write set
 
 ```text
-phalcom-semantic/Cargo.toml
-phalcom-semantic/src/static_value/{mod.rs,store.rs,numeric.rs,...}
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/Cargo.toml
+telos-semantic/src/static_value/{mod.rs,store.rs,numeric.rs,...}
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/lib.rs
 ```
 
 ## Required implementation
@@ -1807,9 +1807,9 @@ pure structural constructors
 ## Expected write set
 
 ```text
-phalcom-semantic/src/static_value/**
-phalcom-semantic/src/{data_semantics.rs,enum_semantics.rs,algebraic_semantics.rs}
-phalcom-semantic/src/types/store.rs      # only canonical lookup helpers if necessary
+telos-semantic/src/static_value/**
+telos-semantic/src/{data_semantics.rs,enum_semantics.rs,algebraic_semantics.rs}
+telos-semantic/src/types/store.rs      # only canonical lookup helpers if necessary
 ```
 
 ## Required implementation
@@ -1867,7 +1867,7 @@ Record DAG/exact VariantId invariants. T5 execution record (2026-10-04):
 - `static_value_type` derives structural Tuple/Record types through `TypeStore`
   and checks canonical Data/Enum products. `check_value_type` calls existing
   assignability machinery.
-- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::static_values_structural -- --nocapture`
+- `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::static_values_structural -- --nocapture`
   selected 1 test and passed.
 - The paired-TypeStore-only `domain_of` method reports that structural values
   need semantic products. Structural type-domain callers must use
@@ -1918,13 +1918,13 @@ phase/result-domain diagnostics
 ## Expected write set
 
 ```text
-phalcom-semantic/src/static_intrinsic.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/checker/static_body.rs        # or equivalent
-phalcom-semantic/src/db/{key.rs,product.rs,query.rs,fingerprint.rs,mod.rs}
-phalcom-semantic/src/checker/{analysis.rs,body.rs,statement.rs,expression.rs,context.rs,call.rs}
-phalcom-semantic/src/core_surface/identity.rs       # registry bootstrap helpers only if needed
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/static_intrinsic.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/checker/static_body.rs        # or equivalent
+telos-semantic/src/db/{key.rs,product.rs,query.rs,fingerprint.rs,mod.rs}
+telos-semantic/src/checker/{analysis.rs,body.rs,statement.rs,expression.rs,context.rs,call.rs}
+telos-semantic/src/core_surface/identity.rs       # registry bootstrap helpers only if needed
+telos-semantic/src/diagnostic.rs
 ```
 
 ## Required implementation
@@ -2106,7 +2106,7 @@ T6 has started; the current implementation slice is not task completion:
   suppression. A focused `foundations::binding_init::read_after_assignment_is_proven`
   test passed 1/1 after expression analysis began retaining the exact local
   `BindingId`; the focused incremental fingerprint regression passed 1/1 for
-  identity-sensitive product hashing; `cargo check -p phalcom-semantic`
+  identity-sensitive product hashing; `cargo check -p telos-semantic`
   completed.
 - **T6 remains IN_PROGRESS / PARTIAL**. The exact registry and standalone
   ordinary-checker body analyzer exist. `ModuleStaticBindingIndex` now carries
@@ -2190,10 +2190,10 @@ if / and / or execution
 ## Expected new module tree
 
 ```text
-phalcom-semantic/src/static_eval/mod.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/static_eval/frame.rs
-phalcom-semantic/src/static_eval/error.rs
+telos-semantic/src/static_eval/mod.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/static_eval/frame.rs
+telos-semantic/src/static_eval/error.rs
 ```
 
 Exact decomposition is flexible.
@@ -2343,7 +2343,7 @@ Record evaluator frame/control seam and exact P2 supported subset.
 
 ### T7 progress update — evaluator foundation slice
 
-The new `phalcom-semantic/src/static_eval/` module currently has an explicit
+The new `telos-semantic/src/static_eval/` module currently has an explicit
 work queue for primitive literals, checked parameter reads, checked local-slot
 reads/initialization, ordered expression-only lexical blocks, `if`, lazy
 `and`/`or`, and exact-authorized integer `Number.+`. Integer literal
@@ -2529,14 +2529,14 @@ snapshot/query accessors
 ## Expected write set
 
 ```text
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/{key.rs,product.rs,query.rs,state.rs,fingerprint.rs}
-phalcom-semantic/src/checker/analysis.rs         # SemanticDependency additions
-phalcom-semantic/src/source_index/**
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/{key.rs,product.rs,query.rs,state.rs,fingerprint.rs}
+telos-semantic/src/checker/analysis.rs         # SemanticDependency additions
+telos-semantic/src/source_index/**
+telos-semantic/src/diagnostic.rs
 ```
 
 ## Required implementation
@@ -2696,15 +2696,15 @@ LargeInt GC-rooting regression
 ## Expected write set
 
 ```text
-phalcom-semantic/src/materialization.rs
-phalcom-semantic/src/static_constant.rs
+telos-semantic/src/materialization.rs
+telos-semantic/src/static_constant.rs
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
-phalcom-core/src/chunk.rs                         # helper only if needed
-phalcom-core/tests/core/compiler/static_const.rs
-phalcom-core/tests/core/execution/static_const.rs
-phalcom-core/src/heap/trace.rs                   # read/verify; edit only if a test proves a defect
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/{mod.rs,expr.rs,scope.rs,error.rs}
+telos-core/src/chunk.rs                         # helper only if needed
+telos-core/tests/core/compiler/static_const.rs
+telos-core/tests/core/execution/static_const.rs
+telos-core/src/heap/trace.rs                   # read/verify; edit only if a test proves a defect
 ```
 
 ## Required implementation
@@ -3057,18 +3057,18 @@ After focused gates, run package suites based on actual touch set.
 Minimum expected:
 
 ```sh
-cargo test -p phalcom-ast
-cargo test -p phalcom-semantic
-cargo test -p phalcom-modules
-cargo test -p phalcom-core
+cargo test -p telos-ast
+cargo test -p telos-semantic
+cargo test -p telos-modules
+cargo test -p telos-core
 ```
 
 Also run when touched/transitively exposed:
 
 ```sh
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-lsp
-cargo test -p phalcom-repl
+cargo test -p telos-type-meta
+cargo test -p telos-lsp
+cargo test -p telos-repl
 ```
 
 Run serially if required by repository/P1 gate convention.
@@ -3771,8 +3771,8 @@ second checker or resolution authority. The constant-owned product carries
 checked body facts, dependencies, evaluation outcome, and targeted source
 fingerprint.
 
-Amend the write set to include `phalcom-semantic/src/module_bindings.rs` and
-`phalcom-semantic/src/static_constant.rs` alongside the listed DB/session/
+Amend the write set to include `telos-semantic/src/module_bindings.rs` and
+`telos-semantic/src/static_constant.rs` alongside the listed DB/session/
 snapshot files. Required discriminator: for two constants in one module,
 changing one initializer invalidates only its `StaticConstant(SymbolId)` result
 while reusing the other; assert checked reads preserve stable `SymbolId`s.

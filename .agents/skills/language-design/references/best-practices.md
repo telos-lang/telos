@@ -1,6 +1,6 @@
 # Design Best Practices
 
-> Generic wisdom layer of the `language-design` skill — principles with real exemplars/violations, not tutorials. Phalcom's committed choices: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic wisdom layer of the `language-design` skill — principles with real exemplars/violations, not tutorials. Telos's committed choices: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** making a judgment call about consistency, ergonomics, surface syntax, evolution/compat, or "is this a good design".
 
 ## Contents
@@ -135,7 +135,7 @@ A written spec plus conformance tests prevents implementation-defined drift.
 | exemplar: fully formalized static + dynamic semantics | Standard ML | proofs about the language, not just about programs |
 | violation: "the implementation is the spec" | early PHP/Perl | behavior = whatever the C code did; bugs became load-bearing |
 
-**Apply.** Write the semantics down before optimizing the implementation; treat the spec + golden corpus as the oracle the VM must match. → overlay: `../../../../docs/__unstructured__/spec/current/*` + ADRs are the source of truth; `verify_invariants()` and a golden `.ph` corpus enforce them against the runtime.
+**Apply.** Write the semantics down before optimizing the implementation; treat the spec + golden corpus as the oracle the VM must match. → overlay: `../../../../docs/__unstructured__/spec/current/*` + ADRs are the source of truth; `verify_invariants()` and a golden `.telos` corpus enforce them against the runtime.
 
 ## Sequence: correctness → clarity → speed, safe by construction
 Order the work correctness-first; build safety in rather than bolting it on — but don't foreclose optimization.
@@ -150,4 +150,4 @@ Order the work correctness-first; build safety in rather than bolting it on — 
 ## Implementation hygiene (for a Rust bytecode VM)
 - Full rustdoc on public items; `cargo doc` clean — see project `rust-documentation-guidelines`.
 - Idiom & ownership discipline — invoke the `rust-best-practices` skill; borrow-model soundness over cloning.
-- Test substrate — golden `.ph` corpus + snapshot + property/fuzz + miri lanes; invoke `rust-testing`, `rust-sanitizers-miri`, `fuzzing-*` skills. Do NOT duplicate their content — point to them.
+- Test substrate — golden `.telos` corpus + snapshot + property/fuzz + miri lanes; invoke `rust-testing`, `rust-sanitizers-miri`, `fuzzing-*` skills. Do NOT duplicate their content — point to them.

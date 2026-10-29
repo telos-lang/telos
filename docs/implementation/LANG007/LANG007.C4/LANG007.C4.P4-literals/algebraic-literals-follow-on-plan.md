@@ -156,7 +156,7 @@ cycles as proof; no language rule change is needed.
 F4 is amended into two serial implementation slices:
 
 1. **Semantic publication:** keep witness resolution and associated-projection
-   normalization in `phalcom-semantic::impls`; expose the normalized
+   normalization in `telos-semantic::impls`; expose the normalized
    instantiated trait-contract obligations there. Prove them in
    `generic_evidence` with the existing `ConformanceProofContext`, memo, and
    cycle handling. Add a canonical `GenericConformance` query/dependency

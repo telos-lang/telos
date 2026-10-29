@@ -101,7 +101,7 @@ Simplification reduces solver time and diagnostic noise.
 
 ### Continuation-parametric WP
 
-Classic `wp(C,Q)` assumes one normal continuation. Phalcom benefits from continuation-parametric WP:
+Classic `wp(C,Q)` assumes one normal continuation. Telos benefits from continuation-parametric WP:
 
 ```text
 WP[C](K) : Proposition
@@ -160,7 +160,7 @@ If evaluating `b` can have effects or throw, first lower the evaluation semantic
 
 Consider:
 
-```phalcom
+```telos
 if account.isOpen { ... }
 ```
 
@@ -268,7 +268,7 @@ The implementation may not formally prove this theorem initially, but tests and 
 
 ### Worked example
 
-```phalcom
+```telos
 @requires(x >= 0)
 @ensures(result >= 1)
 f(x) {

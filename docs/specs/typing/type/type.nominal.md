@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.nominal`
+# Telos Type Algebra Registry — `type.nominal`
 
 **Status:** Normative specification  
 **Registry family:** `type.nominal`  
@@ -25,7 +25,7 @@ Unless stated otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0750)
 @name(type.nominal.kind)
 NominalTypeKind<A> {

@@ -20,11 +20,11 @@ synchronization.
 
 ## Stable takeover map
 
-- `phalcom_ast::ast::DataDef` owns normalized primary-constructor visibility;
+- `telos_ast::ast::DataDef` owns normalized primary-constructor visibility;
   `parse_data` accepts both existing `where` placements and the canonical
   trailing form.
 - `DataConstructorSignature.visibility` in
-  `phalcom-semantic/src/data_semantics.rs` is the semantic source of truth.
+  `telos-semantic/src/data_semantics.rs` is the semantic source of truth.
 - `CheckingContext::declaration_member_is_accessible` and
   `data_constructor_is_accessible` consume the shared
   `is_member_accessible` relation and canonical topology provenance.

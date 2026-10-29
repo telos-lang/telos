@@ -20,21 +20,21 @@ Scope: implementation complete; acceptance is the permanent retirement verificat
 
 ## Architectural result
 
-`phalcom-semantic` is the sole implementation of Phalcom static semantics.
+`telos-semantic` is the sole implementation of Telos static semantics.
 
-`phalcom-lsp` is now a protocol, live-source, scheduling, workspace-discovery, publication, and presentation layer. It does not own a parallel semantic database, type/value inference engine, scope graph, module graph, dispatch resolver, or import resolver.
+`telos-lsp` is now a protocol, live-source, scheduling, workspace-discovery, publication, and presentation layer. It does not own a parallel semantic database, type/value inference engine, scope graph, module graph, dispatch resolver, or import resolver.
 
 The canonical data flow is:
 
 ```text
-phalcom-ast
+telos-ast
     -> recovered source products
-phalcom-modules
+telos-modules
     -> project/source/module identity + linking
-phalcom-semantic::SemanticWorkspaceSession
+telos-semantic::SemanticWorkspaceSession
     -> canonical semantic products
-    -> Arc<phalcom_semantic::SemanticSnapshot>
-phalcom-lsp::SemanticPublication
+    -> Arc<telos_semantic::SemanticSnapshot>
+telos-lsp::SemanticPublication
     -> RequestContext
     -> compiler-owned editor queries
     -> LSP protocol rendering
@@ -44,8 +44,8 @@ phalcom-lsp::SemanticPublication
 
 The retirement removed or prohibited the former parallel semantic architecture, including:
 
-- `phalcom-lsp/src/semantic/` as a semantic implementation;
-- `phalcom-lsp/src/index.rs` as parallel semantic truth;
+- `telos-lsp/src/semantic/` as a semantic implementation;
+- `telos-lsp/src/index.rs` as parallel semantic truth;
 - LSP-owned semantic database/engine types;
 - LSP-owned scope/module graph and dispatch implementations;
 - compiler-to-LSP canonical identity translation bridges;
@@ -53,15 +53,15 @@ The retirement removed or prohibited the former parallel semantic architecture, 
 - syntax-fabricated definition/reference identity;
 - the final `references` fallback that treated an import token as a semantic answer when canonical compiler references were unavailable.
 
-`phalcom-lsp/tests/semantic_boundary.rs` mechanically rejects representative forms of these regressions.
+`telos-lsp/tests/semantic_boundary.rs` mechanically rejects representative forms of these regressions.
 
 ## Canonical worker and publication model
 
-`phalcom-lsp/src/analysis_service.rs` owns scheduling around one persistent `phalcom_semantic::SemanticWorkspaceSession`.
+`telos-lsp/src/analysis_service.rs` owns scheduling around one persistent `telos_semantic::SemanticWorkspaceSession`.
 
 The worker may discover/refresh source files, coalesce revisions, construct `WorkspaceSourceBatchMutation` values, and call the semantic session. The compiler/module layers own project/module identity, import linking, invalidation, typing, dispatch, inference, and semantic generation.
 
-`phalcom-lsp/src/publication.rs` contains only the current immutable `Arc<SemanticSnapshot>` publication. It is not a semantic database.
+`telos-lsp/src/publication.rs` contains only the current immutable `Arc<SemanticSnapshot>` publication. It is not a semantic database.
 
 Each `RequestContext` pins one live `DocumentSnapshot` and one immutable compiler snapshot and classifies source coherence as `Exact`, `Stale`, or `Unmapped`. Semantic requests fail closed when canonical source products cannot be trusted rather than rebuilding semantics inside the request handler.
 
@@ -71,17 +71,17 @@ The retirement exposed and repaired an important cross-module identity bug.
 
 For:
 
-```phalcom
-// shapes.ph
+```telos
+// shapes.telos
 class Circle {}
 export Circle
 
-// main.ph
+// main.telos
 from .shapes import Circle
 let circle = Circle
 ```
 
-both the imported name in the import declaration and the later `Circle` use carry the canonical exported declaration identity from `shapes.ph`.
+both the imported name in the import declaration and the later `Circle` use carry the canonical exported declaration identity from `shapes.telos`.
 
 Consequences:
 
@@ -105,25 +105,25 @@ LSP module-path navigation consumes those products. It does not infer module ide
 
 ## Test ownership
 
-`phalcom-lsp` intentionally has `autotests = false`. The semantic-boundary suite now verifies that every top-level `tests/*.rs` file is either an explicit Cargo test target or included by the registered integration harness. This prevents future semantic/LSP regressions from existing in the tree without ever running.
+`telos-lsp` intentionally has `autotests = false`. The semantic-boundary suite now verifies that every top-level `tests/*.rs` file is either an explicit Cargo test target or included by the registered integration harness. This prevents future semantic/LSP regressions from existing in the tree without ever running.
 
 ## Durable regression anchors
 
 The retirement is guarded across all three layers.
 
-### `phalcom-semantic`
+### `telos-semantic`
 
 - imported binding use resolves to the exported declaration rather than the local import site;
 - imported class identity participates in expression type inference with declaring-module identity;
 - editor definition sites exclude a local import declaration when the target is external;
 - relative import alias/path/provenance are published by immutable module query products.
 
-### `phalcom-modules`
+### `telos-modules`
 
 - a standalone importer survives while a relative sibling is unresolved and is repaired when the sibling is discovered;
 - module/linker tests enforce explicit export/import identity and canonical resolution.
 
-### `phalcom-lsp`
+### `telos-lsp`
 
 - `module_navigation` verifies canonical relative-module and selective-export navigation;
 - `imported_binding_resolution` verifies cross-module imported declaration/use navigation and compiler-owned unresolved import bindings;
@@ -136,12 +136,12 @@ The merge candidate must pass `.github/workflows/lsp-retirement-final-verificati
 ```text
 cargo fmt --all -- --check
 git diff --check
-compile phalcom-semantic / phalcom-modules / phalcom-lsp
+compile telos-semantic / telos-modules / telos-lsp
 core callable compatibility tests
-full phalcom-semantic suite
-full phalcom-modules suite
+full telos-semantic suite
+full telos-modules suite
 focused canonical module-navigation regression
-full phalcom-lsp suite
+full telos-lsp suite
 explicit semantic-authority boundary suite
 ```
 
@@ -149,6 +149,6 @@ A green build alone is not sufficient closure. The semantic, module, LSP, and ar
 
 ## Post-retirement rule
 
-When an editor feature needs information that is semantic in nature, add or extend a protocol-neutral compiler-owned product/query in `phalcom-semantic` or `phalcom-modules`, publish it in the immutable snapshot, and adapt it in `phalcom-lsp`.
+When an editor feature needs information that is semantic in nature, add or extend a protocol-neutral compiler-owned product/query in `telos-semantic` or `telos-modules`, publish it in the immutable snapshot, and adapt it in `telos-lsp`.
 
 Do not restore an LSP-local semantic fallback because a compiler query is temporarily incomplete. Missing compiler coverage is a compiler semantic task, not permission for a second semantic world.

@@ -9,7 +9,7 @@ status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision: af2d0aec4e9a7fe2a4b6d02cc9a6b573f6ab62d8
 ---
 
@@ -71,10 +71,10 @@ This walkthrough documents the completed implementation and verification of all 
 - **Compile-Time Call-Site Discharge (`INV-20`, `INV-29`)**: Handled `GenericConstraint::Equivalent` in `checker/call.rs` (`discharge_generic_conformance_obligations`), proving equality at compile time via identity, caller lexical evidence (`are_equivalent`), or generic projection normalization, with zero runtime recipe slots.
 
 ### Task T7: Durable Stable Metadata & Cross-Module Export
-- **Stable Requirement Identity**: Added `StableAssociatedTypeRequirementRef { owner, index }` in `phalcom-type-meta/src/generic.rs`.
-- **Projection Type Node**: Added `TypeNode::AssociatedProjection { subject, trait_application, requirement }` in `phalcom-type-meta/src/type_node.rs`.
-- **Metadata Validation**: In `phalcom-type-meta/src/validate.rs`, validated topological ordering and verified requirement owner consistency (`requirement.owner == trait_application.declaration`).
-- **Exporter Integration**: Updated `MetadataExporter` in `phalcom-semantic/src/metadata/export.rs` to serialize `TypeData::AssociatedProjection` to `TypeNode::AssociatedProjection` with deterministic structural fingerprinting (`tag 13`).
+- **Stable Requirement Identity**: Added `StableAssociatedTypeRequirementRef { owner, index }` in `telos-type-meta/src/generic.rs`.
+- **Projection Type Node**: Added `TypeNode::AssociatedProjection { subject, trait_application, requirement }` in `telos-type-meta/src/type_node.rs`.
+- **Metadata Validation**: In `telos-type-meta/src/validate.rs`, validated topological ordering and verified requirement owner consistency (`requirement.owner == trait_application.declaration`).
+- **Exporter Integration**: Updated `MetadataExporter` in `telos-semantic/src/metadata/export.rs` to serialize `TypeData::AssociatedProjection` to `TypeNode::AssociatedProjection` with deterministic structural fingerprinting (`tag 13`).
 
 ### Task T8: Source Index, Editor/LSP, & Incremental Semantics
 - **Occurrence Resolution**: Mapped associated projection tokens (`I::Item`, `<I as Iterator>::Item`, `Iterator<Item = T>`) to `AssociatedTypeRequirementId` targets in `source_index/builder.rs` and `session.rs`.
@@ -83,7 +83,7 @@ This walkthrough documents the completed implementation and verification of all 
 
 ### Task T9: Callable Reference Audit & Runtime Boundary Closure
 - **Runtime Boundary (`INV-37`)**: Confirmed 0 runtime associated dictionary structures, 0 projection slot recipes, and 0 runtime projection search bytecodes.
-- **Inspect Support**: Updated `phalcom-core::typing::inspect` to format `TypeNode::AssociatedProjection`.
+- **Inspect Support**: Updated `telos-core::typing::inspect` to format `TypeNode::AssociatedProjection`.
 
 ### Task T10: Stabilization Gates & Durable Records
 - Executed and certified gates G1–G5.
@@ -94,31 +94,31 @@ This walkthrough documents the completed implementation and verification of all 
 
 | Subsystem | File | Summary of Changes |
 |---|---|---|
-| `phalcom-ast` | `src/ast.rs` | Added `TraitRequirementSyntax`, `AssociatedSpecializationSyntax`, `GenericConstraintSyntax::KindFact`, `TypeAnnotationExpr::QualifiedAssociatedTypeProjection` |
-| `phalcom-ast` | `src/parser.rs` | Parser support for associated requirements, specialized bounds, kind facts, and qualified/contextual projections |
-| `phalcom-ast` | `tests/trait_syntax.rs` | AST parsing unit tests for new syntax |
-| `phalcom-type-meta` | `src/generic.rs` | Added `StableAssociatedTypeRequirementRef` |
-| `phalcom-type-meta` | `src/type_node.rs` | Added `TypeNode::AssociatedProjection` |
-| `phalcom-type-meta` | `src/validate.rs` | Validation for `TypeNode::AssociatedProjection` topological ordering and owner consistency |
-| `phalcom-semantic` | `src/generic_evidence.rs` | `try_from_constraints`, `try_compose`, `GenericEquivalenceProof`, `equivalences` graph |
-| `phalcom-semantic` | `src/types/annotation.rs` | Staged `resolve_generic_signature`, contextual projection resolution, associated specialization elaboration |
-| `phalcom-semantic` | `src/types/projection.rs` | `ProjectionNormalizationMode::Generic` and evidence-aware normalization |
-| `phalcom-semantic` | `src/checker/declaration_signature.rs` | `compose_signature_evidence`, formation of projection-bearing parameters/return types |
-| `phalcom-semantic` | `src/checker/context.rs` | Bounded 16-iteration associated projection inference fixed-point loop |
-| `phalcom-semantic` | `src/checker/inference.rs` | `InferenceTerm::AssociatedProjection`, projection-aware variable binding/unification/subtyping, and `extract_and_normalize_projections` |
-| `phalcom-semantic` | `src/checker/call.rs` | Call-site compile-time equality obligation discharge (`GenericConstraint::Equivalent`) |
-| `phalcom-semantic` | `src/checker/row_inference.rs` | Projection term traversal in row inference |
-| `phalcom-semantic` | `src/metadata/export.rs` | Export `TypeData::AssociatedProjection` to `TypeNode::AssociatedProjection` with structural fingerprinting |
-| `phalcom-semantic` | `src/source_index/builder.rs` | Source occurrence mapping for associated projections |
-| `phalcom-semantic` | `src/impls.rs` | Trait header and conformance query alignments |
-| `phalcom-semantic` | `src/session.rs` | Generic evidence initialization and projection target collection |
-| `phalcom-core` | `src/modules/compile.rs` | Indexed callee recipes by semantic `u16` slot index |
-| `phalcom-core` | `src/modules/semantic_lowering.rs` | Layout error propagation during lowering |
-| `phalcom-core` | `src/typing/conformance_environment.rs` | Runtime conformance environment interning & reuse |
-| `phalcom-core` | `src/typing/inspect.rs` | Display formatting for `TypeNode::AssociatedProjection` |
-| `phalcom-semantic` | `tests/semantic/capabilities/generic_associated_constraints.rs` | 10 dedicated P2 capability integration tests |
-| `phalcom-semantic` | `tests/semantic/capabilities/generic_conformance.rs` | 15 generic conformance capability tests |
-| `phalcom-core` | `tests/core/language/generic_conformance.rs` | Core execution tests for generic conformance |
+| `telos-ast` | `src/ast.rs` | Added `TraitRequirementSyntax`, `AssociatedSpecializationSyntax`, `GenericConstraintSyntax::KindFact`, `TypeAnnotationExpr::QualifiedAssociatedTypeProjection` |
+| `telos-ast` | `src/parser.rs` | Parser support for associated requirements, specialized bounds, kind facts, and qualified/contextual projections |
+| `telos-ast` | `tests/trait_syntax.rs` | AST parsing unit tests for new syntax |
+| `telos-type-meta` | `src/generic.rs` | Added `StableAssociatedTypeRequirementRef` |
+| `telos-type-meta` | `src/type_node.rs` | Added `TypeNode::AssociatedProjection` |
+| `telos-type-meta` | `src/validate.rs` | Validation for `TypeNode::AssociatedProjection` topological ordering and owner consistency |
+| `telos-semantic` | `src/generic_evidence.rs` | `try_from_constraints`, `try_compose`, `GenericEquivalenceProof`, `equivalences` graph |
+| `telos-semantic` | `src/types/annotation.rs` | Staged `resolve_generic_signature`, contextual projection resolution, associated specialization elaboration |
+| `telos-semantic` | `src/types/projection.rs` | `ProjectionNormalizationMode::Generic` and evidence-aware normalization |
+| `telos-semantic` | `src/checker/declaration_signature.rs` | `compose_signature_evidence`, formation of projection-bearing parameters/return types |
+| `telos-semantic` | `src/checker/context.rs` | Bounded 16-iteration associated projection inference fixed-point loop |
+| `telos-semantic` | `src/checker/inference.rs` | `InferenceTerm::AssociatedProjection`, projection-aware variable binding/unification/subtyping, and `extract_and_normalize_projections` |
+| `telos-semantic` | `src/checker/call.rs` | Call-site compile-time equality obligation discharge (`GenericConstraint::Equivalent`) |
+| `telos-semantic` | `src/checker/row_inference.rs` | Projection term traversal in row inference |
+| `telos-semantic` | `src/metadata/export.rs` | Export `TypeData::AssociatedProjection` to `TypeNode::AssociatedProjection` with structural fingerprinting |
+| `telos-semantic` | `src/source_index/builder.rs` | Source occurrence mapping for associated projections |
+| `telos-semantic` | `src/impls.rs` | Trait header and conformance query alignments |
+| `telos-semantic` | `src/session.rs` | Generic evidence initialization and projection target collection |
+| `telos-core` | `src/modules/compile.rs` | Indexed callee recipes by semantic `u16` slot index |
+| `telos-core` | `src/modules/semantic_lowering.rs` | Layout error propagation during lowering |
+| `telos-core` | `src/typing/conformance_environment.rs` | Runtime conformance environment interning & reuse |
+| `telos-core` | `src/typing/inspect.rs` | Display formatting for `TypeNode::AssociatedProjection` |
+| `telos-semantic` | `tests/semantic/capabilities/generic_associated_constraints.rs` | 10 dedicated P2 capability integration tests |
+| `telos-semantic` | `tests/semantic/capabilities/generic_conformance.rs` | 15 generic conformance capability tests |
+| `telos-core` | `tests/core/language/generic_conformance.rs` | Core execution tests for generic conformance |
 
 ---
 
@@ -126,13 +126,13 @@ This walkthrough documents the completed implementation and verification of all 
 
 ### Gate 1: P1 Substrate Integrity Gate
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_conformance
 ```
 **Result**: 15 passed, 0 failed.
 
 ### Gate 2: Generic Associated Constraints Suite
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generic_associated_constraints
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic capabilities::generic_associated_constraints
 ```
 **Result**: 10 passed, 0 failed.
 - `associated_specialization_elaborates_to_conforms_and_equivalent`: PASS
@@ -148,19 +148,19 @@ RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic capabilities::generi
 
 ### Gate 3: Core Conformance Execution Gate
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core language::generic_conformance -- --skip exact_enum_case
+RUSTFLAGS='' cargo test -p telos-core --test core language::generic_conformance -- --skip exact_enum_case
 ```
 **Result**: 7 passed, 0 failed (2 ignored for later T5 owner/receiver evidence composition).
 
 ### Gate 4: AST Suite
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-ast
+RUSTFLAGS='' cargo test -p telos-ast
 ```
 **Result**: 261 passed, 0 failed.
 
 ### Gate 5: Crate Check
 ```sh
-RUSTFLAGS='' cargo check -p phalcom-semantic -p phalcom-core -p phalcom-type-meta
+RUSTFLAGS='' cargo check -p telos-semantic -p telos-core -p telos-type-meta
 ```
 **Result**: 0 errors, clean build.
 

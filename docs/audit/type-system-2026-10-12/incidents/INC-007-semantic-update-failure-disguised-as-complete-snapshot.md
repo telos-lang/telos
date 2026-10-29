@@ -5,16 +5,16 @@
 **Confidence:** High for the fallback/consumer control flow; trigger frequency and executable exploitability unverified  
 **Status:** Source-confirmed conditional failure-containment defect; forced-failure and end-to-end reproduction pending  
 **Audit slice:** 03 — incremental snapshot / failure publication  
-**Repository:** `aureat/phalcom-lang`, `main` revision `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`, verified against `main`  
+**Repository:** `aureat/telos-lang`, `main` revision `608c8c6cd3346556f3bbc98f0713a6df6e0a72ac`, verified against `main`  
 **Classification:** D — failure containment, E — semantic consistency; possible A/C effects **not** claimed  
 **Invariant focus:** T1, T5, T7, T8, T9.
 
 ## Ownership and production consumer
 
-- `phalcom-semantic/src/session.rs`: `SemanticWorkspaceSession::update` (923–925), private `update_with_delta` (927–960), and fallible `update_with_budget_and_cancel` (963–969).
-- `phalcom-semantic/src/workspace.rs`: `analyze_workspace` (123–127) constructs a **new** session and invokes `session.update(input)`; only the returned snapshot is exposed in `SemanticAnalysis`.
-- `phalcom-semantic/src/snapshot.rs`: `SnapshotStatus::{Complete, Partial}` (around 128–145), `new_with_callable_analyses` (295–356) initializes `status: Complete`; `has_errors` (869–873) checks only diagnostics for severity Error.
-- `phalcom-core/src/modules/compile.rs`: concrete `analyze_workspace` consumers at lines ~618 and ~726 store its result in `AnalyzedProgram.semantic`; `ProgramCompiler::compile_analyzed` at ~827–831 rejects `has_errors()` but not a missing formal publication.
+- `telos-semantic/src/session.rs`: `SemanticWorkspaceSession::update` (923–925), private `update_with_delta` (927–960), and fallible `update_with_budget_and_cancel` (963–969).
+- `telos-semantic/src/workspace.rs`: `analyze_workspace` (123–127) constructs a **new** session and invokes `session.update(input)`; only the returned snapshot is exposed in `SemanticAnalysis`.
+- `telos-semantic/src/snapshot.rs`: `SnapshotStatus::{Complete, Partial}` (around 128–145), `new_with_callable_analyses` (295–356) initializes `status: Complete`; `has_errors` (869–873) checks only diagnostics for severity Error.
+- `telos-core/src/modules/compile.rs`: concrete `analyze_workspace` consumers at lines ~618 and ~726 store its result in `AnalyzedProgram.semantic`; `ProgramCompiler::compile_analyzed` at ~827–831 rejects `has_errors()` but not a missing formal publication.
 - **Important unaffected-by-this-exact-fallback route:** `ProgramAnalyzer::discover_and_analyze` at ~797–805 calls `update_with_budget_and_cancel` and maps `Err` into `ProgramCompileError::SemanticUpdate`; `SemanticWorkspaceSession::update_module_workspace_with_cancel` similarly returns `Result` explicitly. This incident is **not** a claim that the normal project compilation entry path always swallows failures.
 
 ## Contract

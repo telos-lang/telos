@@ -22,7 +22,7 @@ Satisfiability Modulo Theories combines boolean structure with theories such as:
 
 ## Choose semantic theory deliberately
 
-Phalcom `Int` is specified as exact/unbounded at the surface direction, so mathematical integers are a natural proof theory for `Int`, not fixed-width bit-vectors—unless proving a particular VM representation operation.
+Telos `Int` is specified as exact/unbounded at the surface direction, so mathematical integers are a natural proof theory for `Int`, not fixed-width bit-vectors—unless proving a particular VM representation operation.
 
 `Float` requires IEEE-754 floating-point theory if exact semantics matter. Treating floats as reals is unsound for NaN, infinities, rounding and signed zero.
 
@@ -40,11 +40,11 @@ Option/Result/sealed ADTs map naturally to SMT datatype constructors/testers/sel
 
 ## Arrays/maps
 
-SMT arrays model total functional maps, not necessarily Phalcom mutable `Map` semantics directly. Heap/map mutation needs store/select encoding plus alias/effect model.
+SMT arrays model total functional maps, not necessarily Telos mutable `Map` semantics directly. Heap/map mutation needs store/select encoding plus alias/effect model.
 
 ## Strings
 
-SMT string theories can solve many length/concat/contains constraints but may return unknown/slow on complex regex/Unicode properties. Phalcom `String` is UTF-8 runtime text; prove semantic Unicode-level claims only with an encoding that matches API semantics.
+SMT string theories can solve many length/concat/contains constraints but may return unknown/slow on complex regex/Unicode properties. Telos `String` is UTF-8 runtime text; prove semantic Unicode-level claims only with an encoding that matches API semantics.
 
 ## Solver result
 
@@ -84,7 +84,7 @@ Quantifier-free linear arithmetic is robust; quantified nonlinear heap/string fo
 
 ### Language-level versus representation-level proof
 
-The same Phalcom operation can require different theories depending on the question:
+The same Telos operation can require different theories depending on the question:
 
 ```text
 Question: does language Int addition preserve x+1>x for x>=0?
@@ -118,7 +118,7 @@ EUF is useful when only congruence matters:
 x = y => f(x) = f(y)
 ```
 
-But using an uninterpreted function for a Phalcom method silently assumes purity/determinism and ignores heap/effects unless the function is parameterized by state:
+But using an uninterpreted function for a Telos method silently assumes purity/determinism and ignores heap/effects unless the function is parameterized by state:
 
 ```text
 f(H, receiver, args) -> (result, H')
@@ -148,11 +148,11 @@ isSome(Some(v))
 value(Some(v)) = v
 ```
 
-If Phalcom's object model allows reflective construction that violates a sealed ADT abstraction, the solver model must instead encode the actual invariant or rely on a trusted abstraction boundary.
+If Telos's object model allows reflective construction that violates a sealed ADT abstraction, the solver model must instead encode the actual invariant or rely on a trusted abstraction boundary.
 
 ### Strings and Unicode
 
-Runtime UTF-8 storage is representation; public String operations may be defined over Unicode scalar values, grapheme clusters, bytes, or code units depending on API. Solver string theory commonly reasons about Unicode code points or implementation-defined units, not necessarily Phalcom's exact API semantics. Each modeled operation needs a semantic contract matching its unit.
+Runtime UTF-8 storage is representation; public String operations may be defined over Unicode scalar values, grapheme clusters, bytes, or code units depending on API. Solver string theory commonly reasons about Unicode code points or implementation-defined units, not necessarily Telos's exact API semantics. Each modeled operation needs a semantic contract matching its unit.
 
 For example, proving byte offsets with a character-length theory is a category error.
 
@@ -190,5 +190,5 @@ A timeout is semantically `Unknown`, but operationally it should include theory/
 - Is the fragment decidable/robust or heuristic?
 - Does any approximation allow false `Proven`?
 - Are quantifiers avoidable through summaries or instantiation?
-- Are String units aligned with Phalcom semantics?
+- Are String units aligned with Telos semantics?
 - Are solver failures isolated from compiler correctness?

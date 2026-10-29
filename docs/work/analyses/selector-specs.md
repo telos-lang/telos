@@ -1,4 +1,4 @@
-I investigated the repository structure and the existing selector implementation before writing this specification. The current design already has an important foundation: Phalcom’s selector specification treats exact selectors as symbolic values and reserves selector patterns as a distinct runtime concept. The repository currently implements `SelectorPatternObject` as a VM heap object with a compiled matcher representation (`phalcom-core/src/heap/selector_pattern.rs`) and exposes matching through the primitive bridge (`phalcom-core/src/primitive/selector_pattern.rs`). The current behavior diverges from the desired model because selector-pattern-shaped literals are promoted eagerly into objects while exact selector literals remain symbols. The change below normalizes both paths.
+I investigated the repository structure and the existing selector implementation before writing this specification. The current design already has an important foundation: Telos’s selector specification treats exact selectors as symbolic values and reserves selector patterns as a distinct runtime concept. The repository currently implements `SelectorPatternObject` as a VM heap object with a compiled matcher representation (`telos-core/src/heap/selector_pattern.rs`) and exposes matching through the primitive bridge (`telos-core/src/primitive/selector_pattern.rs`). The current behavior diverges from the desired model because selector-pattern-shaped literals are promoted eagerly into objects while exact selector literals remain symbols. The change below normalizes both paths.
 
 The existing selector specification already states the intended semantic direction: exact selectors are represented through symbols, selector-aware consumers interpret them, and patterns are different because they represent a set of selectors rather than one selector.
 
@@ -10,7 +10,7 @@ The existing selector specification already states the intended semantic directi
 
 Change selector literal semantics so that:
 
-```phalcom
+```telos
 #foo
 #foo()
 #foo(_)
@@ -23,27 +23,27 @@ No selector-shaped literal should automatically allocate a `Selector` object.
 
 Selector objects are explicitly constructed:
 
-```phalcom
+```telos
 Selector(#foo(_))
 ```
 
 which semantically means:
 
-```phalcom
+```telos
 Selector.call(#foo(_))
 ```
 
-because classes are callable objects in Phalcom.
+because classes are callable objects in Telos.
 
 Selector patterns become explicit:
 
-```phalcom
+```telos
 SelectorPattern(#foo(_, ...))
 ```
 
 which semantically means:
 
-```phalcom
+```telos
 SelectorPattern.call(#foo(_, ...))
 ```
 
@@ -51,7 +51,7 @@ The implicit constructor call is the normal user-facing API.
 
 Explicit constructors remain available for atomic construction or native/runtime use cases:
 
-```phalcom
+```telos
 Selector.from(#foo(_))
 SelectorPattern.from(#foo(_, ...))
 ```
@@ -73,7 +73,7 @@ The following rules become mandatory:
 
 The following is forbidden:
 
-```phalcom
+```telos
 #foo(...)
 ```
 
@@ -93,7 +93,7 @@ The current architecture already separates:
 source selector syntax
         |
         v
-phalcom_common selector representation
+telos_common selector representation
         |
         v
 runtime selector pattern object
@@ -105,7 +105,7 @@ matcher
 The runtime pattern implementation exists in:
 
 ```
-phalcom-core/src/heap/selector_pattern.rs
+telos-core/src/heap/selector_pattern.rs
 ```
 
 The current runtime object contains:
@@ -181,7 +181,7 @@ Reason:
 
 Example:
 
-```phalcom
+```telos
 metadata[#foo(_)] = documentation
 ```
 
@@ -193,13 +193,13 @@ must remain possible.
 
 Chosen:
 
-```phalcom
+```telos
 Selector(#foo(_))
 ```
 
 Rejected:
 
-```phalcom
+```telos
 #foo(_)
 ```
 
@@ -284,7 +284,7 @@ struct SelectorShape {
 
 Example:
 
-```phalcom
+```telos
 #foo(_,bar,...)
 ```
 
@@ -311,7 +311,7 @@ No runtime SelectorPattern allocation happens.
 
 The Selector class receives:
 
-```phalcom
+```telos
 Selector.call(symbol)
 ```
 
@@ -397,13 +397,13 @@ LoadSymbol
 
 The compiler must not distinguish:
 
-```phalcom
+```telos
 #foo(_)
 ```
 
 and:
 
-```phalcom
+```telos
 #foo(...)
 ```
 
@@ -425,7 +425,7 @@ from literal syntax.
 
 Required bytecode behavior:
 
-```phalcom
+```telos
 #foo(...)
 ```
 
@@ -437,7 +437,7 @@ CONSTANT_SYMBOL foo(...)
 
 Then:
 
-```phalcom
+```telos
 SelectorPattern(#foo(...))
 ```
 
@@ -458,7 +458,7 @@ which follows ordinary object semantics.
 
 Example:
 
-```phalcom
+```telos
 for item in items {
     handlers.match(#foo(...))
 }
@@ -487,7 +487,7 @@ pointer reuse
 
 Only:
 
-```phalcom
+```telos
 SelectorPattern(#foo(...))
 ```
 
@@ -508,7 +508,7 @@ Symbol {
 
 Then:
 
-```phalcom
+```telos
 SelectorPattern(#foo(...))
 ```
 
@@ -547,7 +547,7 @@ Selector object
 
 Example:
 
-```phalcom
+```telos
 #foo(_).is_selector
 ```
 
@@ -555,7 +555,7 @@ should not exist.
 
 Instead:
 
-```phalcom
+```telos
 Selector(#foo(_))
 ```
 
@@ -563,7 +563,7 @@ has selector behavior.
 
 Recommended APIs:
 
-```phalcom
+```telos
 symbol.selector?
 symbol.selector_pattern?
 ```
@@ -578,7 +578,7 @@ may exist as introspection helpers.
 
 Example:
 
-```phalcom
+```telos
 Selector(#foo(...))
 ```
 
@@ -595,7 +595,7 @@ Use SelectorPattern instead.
 
 Example:
 
-```phalcom
+```telos
 SelectorPattern(#foo(_))
 ```
 
@@ -612,7 +612,7 @@ Received exact selector.
 
 Example:
 
-```phalcom
+```telos
 Selector(123)
 ```
 
@@ -630,7 +630,7 @@ Expected Symbol, received Int.
 
 Verify:
 
-```phalcom
+```telos
 #foo(...)
 ```
 
@@ -653,7 +653,7 @@ SelectorPatternObject
 
 Add:
 
-```phalcom
+```telos
 Selector(#foo(_))
 ```
 
@@ -665,7 +665,7 @@ Selector object
 
 ---
 
-```phalcom
+```telos
 SelectorPattern(#foo(...))
 ```
 
@@ -681,7 +681,7 @@ SelectorPattern object
 
 Verify:
 
-```phalcom
+```telos
 #foo(...) == #foo(...)
 ```
 
@@ -714,7 +714,7 @@ Verify no heap growth.
 Existing selector pattern matching tests in:
 
 ```
-phalcom-core/src/heap/selector_pattern.rs
+telos-core/src/heap/selector_pattern.rs
 ```
 
 remain valid.
@@ -761,7 +761,7 @@ literal -> Symbol
 
 Add:
 
-```phalcom
+```telos
 Selector.call(_)
 SelectorPattern.call(_)
 ```
@@ -826,4 +826,4 @@ Implementation is complete when:
 - [ ] Reflection distinguishes symbolic representation from selector objects.
 - [ ] Tests verify semantic identity and allocation behavior.
 
-The existing `SelectorPatternObject` implementation is therefore not removed; it becomes the **materialized runtime form** produced only when the user explicitly requests selector-pattern semantics. This keeps Phalcom’s object model consistent: syntax creates values, and messages create richer semantic objects.
+The existing `SelectorPatternObject` implementation is therefore not removed; it becomes the **materialized runtime form** produced only when the user explicitly requests selector-pattern semantics. This keeps Telos’s object model consistent: syntax creates values, and messages create richer semantic objects.

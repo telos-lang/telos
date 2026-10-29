@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/checker/expression.rs:1823–1882` (`synthesize_tuple_literal`); `phalcom-semantic/src/types/store.rs:509–513` (`tuple`); `phalcom-semantic/src/types/annotation.rs:828,863` (Unit annotations).
+`telos-semantic/src/checker/expression.rs:1823–1882` (`synthesize_tuple_literal`); `telos-semantic/src/types/store.rs:509–513` (`tuple`); `telos-semantic/src/types/annotation.rs:828,863` (Unit annotations).
 
 ## Observed behavior
 

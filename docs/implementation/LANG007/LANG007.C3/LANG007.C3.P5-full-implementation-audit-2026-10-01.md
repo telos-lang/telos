@@ -1,6 +1,6 @@
 # LANG007.C3.P5 Full Implementation Audit
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Audited repository revision:** `e4418ae7364f202f74116b30b58f66496381a860`  
 **Last production-code revision in the audited P5 sequence:** `f7ddedf62840573fdfb4e9f19507cbcea2b573ee`  
 **Audit date:** 2026-10-01  
@@ -215,7 +215,7 @@ An optional source declaration does not establish presence.
 
 In both structural relation paths, the implementation first finds a same-name source member and then checks only its value type.
 
-For Records, `phalcom-semantic/src/types/relation.rs::check_record_row_subtype` does:
+For Records, `telos-semantic/src/types/relation.rs::check_record_row_subtype` does:
 
 ```text
 if matching source field exists:
@@ -280,7 +280,7 @@ optional_source_refutes_optional_target_when_value_type_incompatible
 
 ### Current implementation: checked instantiation
 
-In `phalcom-semantic/src/types/instantiation.rs`, `materialize_type_inner` handles `TypeData::Tuple` by materializing the element types and rebuilding with:
+In `telos-semantic/src/types/instantiation.rs`, `materialize_type_inner` handles `TypeData::Tuple` by materializing the element types and rebuilding with:
 
 ```rust
 store.tuple(...)
@@ -302,7 +302,7 @@ are silently discarded.
 
 ### Current implementation: lazy `TypeView`
 
-`phalcom-semantic/src/types/environment.rs::materialize_view` repeats the same mistake:
+`telos-semantic/src/types/environment.rs::materialize_view` repeats the same mistake:
 
 ```text
 TypeData::Tuple
@@ -314,9 +314,9 @@ Again, both remainder lanes are closed.
 
 ### Contrast with the correct path
 
-`phalcom-semantic/src/types/substitution.rs` correctly reconstructs a Tuple with `store.open_tuple(...)` and recursively substitutes typed remainder element types.
+`telos-semantic/src/types/substitution.rs` correctly reconstructs a Tuple with `store.open_tuple(...)` and recursively substitutes typed remainder element types.
 
-`phalcom-semantic/src/types/projection.rs` likewise explicitly carries both Tuple remainders through normalization.
+`telos-semantic/src/types/projection.rs` likewise explicitly carries both Tuple remainders through normalization.
 
 The repository therefore has **three semantic reconstruction paths with different behavior**.
 
@@ -381,7 +381,7 @@ to:
 
 ### Lazy TypeView
 
-`phalcom-semantic/src/types/environment.rs::materialize_view` materializes Record field types but passes the row tail through unchanged.
+`telos-semantic/src/types/environment.rs::materialize_view` materializes Record field types but passes the row tail through unchanged.
 
 That is wrong for at least:
 
@@ -870,7 +870,7 @@ Do not reconstruct proof in the VM.
 
 ### Current implementation
 
-`phalcom-core/src/typing/environment.rs::instantiate_type_ref` recursively instantiates metadata forms such as:
+`telos-core/src/typing/environment.rs::instantiate_type_ref` recursively instantiates metadata forms such as:
 
 - Parameter;
 - Applied;
@@ -988,7 +988,7 @@ Extend `RuntimeRecordField` and `RuntimeRecordRow` so runtime reflection retains
 **Class:** SOURCE-PROVEN  
 **Subsystem:** reflection/presentation
 
-Examples from `phalcom-core/src/typing/inspect.rs`:
+Examples from `telos-core/src/typing/inspect.rs`:
 
 1. Optional OpenTuple labeled element is rendered after the type, effectively like:
 
@@ -1081,8 +1081,8 @@ The actual new metadata tests cover:
 
 A search of both:
 
-- `phalcom-type-meta/tests/schema_compat.rs`;
-- `phalcom-semantic/tests/semantic/integration/metadata.rs`;
+- `telos-type-meta/tests/schema_compat.rs`;
+- `telos-semantic/tests/semantic/integration/metadata.rs`;
 
 shows no direct `DynamicType` / `List<Dynamic>` metadata test.
 
@@ -1839,7 +1839,7 @@ The safest correction order follows dependency ownership rather than commit hist
 
 Files:
 
-- `phalcom-semantic/src/types/relation.rs`
+- `telos-semantic/src/types/relation.rs`
 
 Work:
 
@@ -1902,8 +1902,8 @@ Either implement the P5 general rule or explicitly narrow the specification.
 
 Files:
 
-- `phalcom-semantic/src/surface.rs`
-- `phalcom-semantic/src/dispatch.rs`
+- `telos-semantic/src/surface.rs`
+- `telos-semantic/src/dispatch.rs`
 
 Work:
 
@@ -1916,8 +1916,8 @@ Work:
 
 Files:
 
-- `phalcom-core/src/vm/send.rs`
-- `phalcom-core/src/vm/dispatch.rs` if call signature changes
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/vm/dispatch.rs` if call signature changes
 
 Work:
 
@@ -1930,7 +1930,7 @@ Work:
 
 Files:
 
-- `phalcom-core/src/typing/overlay.rs`
+- `telos-core/src/typing/overlay.rs`
 - `typing/environment.rs`
 - `typing/inspect.rs`
 - reflection tests
@@ -2067,7 +2067,7 @@ P5 should not be accepted until all of these statements are true.
 
 # 18. Final disposition
 
-`LANG007.C3.P5` has made substantial architectural progress. The implementation correctly moved Phalcom toward:
+`LANG007.C3.P5` has made substantial architectural progress. The implementation correctly moved Telos toward:
 
 - explicit structural exactness/openness;
 - first-class presence;

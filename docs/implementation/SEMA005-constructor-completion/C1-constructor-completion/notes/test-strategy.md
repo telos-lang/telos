@@ -4,7 +4,7 @@
 - Date: 2026-07-11
 - Depends on: [annotations-core.md](../../../../spec/design/experimental/annotations-core.md), [legality-grammar.md](legality-grammar.md), [decorator model](../../../../spec/current/decorators/README.md) (five-tier model — adds Install/Dispatch/Runtime failure modes below), [@On](../../../../spec/current/decorators/on.md) (attribute-as-class — adds tier-inference and `@AttributeUsage` failure modes below)
 - Resolves: process gaps — no test plan, no diagnostics catalog (repo conventions)
-- Related: docs/forge/test-corpus-plan.md, `Universe::verify_invariants`, ADR-0016 (multi-error diagnostics), [TDR-0042](../../../../decisions/accepted/0042-invariant-reentrancy-scope-and-layout-confined-decorator-state.md) (invariant re-entrancy fix — adds the `contracts_invariant_cross_receiver.ph` case below)
+- Related: docs/forge/test-corpus-plan.md, `Universe::verify_invariants`, ADR-0016 (multi-error diagnostics), [TDR-0042](../../../../decisions/accepted/0042-invariant-reentrancy-scope-and-layout-confined-decorator-state.md) (invariant re-entrancy fix — adds the `contracts_invariant_cross_receiver.telos` case below)
 
 > **Catalog currency note.** This doc predates `decorators.md` and
 > `attribute-classes.md` by one day; the diagnostics catalog below has been
@@ -15,7 +15,7 @@
 
 ## Context
 
-Every unit in this repo is gated by a golden `.ph` corpus + snapshot tests +
+Every unit in this repo is gated by a golden `.telos` corpus + snapshot tests +
 `verify_invariants()`. The annotation ADRs describe behavior but name no tests
 and no diagnostics — they are not yet implementable to the project's standard.
 
@@ -25,7 +25,7 @@ and no diagnostics — they are not yet implementable to the project's standard.
 
 The expander pass (annotations-core.md) is a `ClassDef -> ClassDef` transform, so
 its primary test surface is **AST snapshots** (insta), mirroring
-`phalcom-ast/tests/snapshots/`. For each attribute, a fixture pairs the annotated
+`telos-ast/tests/snapshots/`. For each attribute, a fixture pairs the annotated
 source with the expected desugared members:
 
 | Snapshot | Asserts |
@@ -37,29 +37,29 @@ source with the expected desugared members:
 | `expand__construct_params` | fields → labeled params → assignments; super-chaining |
 | `expand__get_set_pair` | `@get`/`@set` derive the accessor selectors |
 
-### Golden `.ph` behavior corpus
+### Golden `.telos` behavior corpus
 
-Runtime `.ph` cases under the forge corpus, one green + one red per feature:
+Runtime `.telos` cases under the forge corpus, one green + one red per feature:
 
 | Case | Expect |
 |------|--------|
-| `contracts_precondition_pass.ph` | body runs, returns normally |
-| `contracts_precondition_fail.ph` | raises `PreconditionError`, message names the selector |
-| `contracts_postcondition_old.ph` | `old(_balance)` reflects pre-state |
-| `contracts_invariant_reentrancy.ph` | nested public send does **not** re-trip invariant (contract-semantics) |
-| `contracts_release_stripped.ph` | in `release` mode, `@ensures` does not fire |
-| `contracts_unchecked_metadata_stripped.ph` | in `unchecked` mode, reflectable predicate metadata is absent (not just guards) |
-| `contracts_invariant_cross_receiver.ph` | object `A`'s public method calling object `B`'s public method still checks `B`'s own `@invariant` (ADR-0052 regression case) |
-| `contracts_invariant_survives_throw.ph` | a thrown error inside an `@invariant`-checked call does not leave the re-entrancy guard permanently inflated (ADR-0052) |
-| `construct_subclass_super.ph` | `Dog.new(name:, breed:)` sets both slots |
-| `construct_subclass_hand_written_parent.ph` | `@construct` subclass of a hand-written single-constructor parent infers the super-signature correctly (F fix: no longer requires the parent to also use `@construct`) |
-| `construct_subclass_ambiguous_super.ph` | `@construct` subclass of a superclass with two overloaded `new` selectors is a `construct.super_ambiguous` compile error |
-| `annotation_unknown_error.ph` | `@typo` is a compile error, not ignored |
-| `decorator_computed_no_leak.ph` | a receiver decorated with `@computed` is collectible once otherwise unreferenced (ADR-0052 — Layout, not Install, storage) |
-| `decorator_memoize_per_receiver.ph` | `@memoize` on a stateful method returns distinct results for two different receivers called with equal args |
-| `attribute_tier_ambiguous_error.ph` | a user `Attribute` subclass implementing two hook selectors without `@tier` is a compile error |
-| `attribute_usage_violation_error.ph` | an attribute applied outside its `@AttributeUsage` target set is a compile error |
-| `attribute_compile_tier_forbidden.ph` | a user `Attribute` subclass whose only hook is `expand(_)`/`finalizeLayout(_)` is a compile error (Compile/Layout stay builtin-owned) |
+| `contracts_precondition_pass.telos` | body runs, returns normally |
+| `contracts_precondition_fail.telos` | raises `PreconditionError`, message names the selector |
+| `contracts_postcondition_old.telos` | `old(_balance)` reflects pre-state |
+| `contracts_invariant_reentrancy.telos` | nested public send does **not** re-trip invariant (contract-semantics) |
+| `contracts_release_stripped.telos` | in `release` mode, `@ensures` does not fire |
+| `contracts_unchecked_metadata_stripped.telos` | in `unchecked` mode, reflectable predicate metadata is absent (not just guards) |
+| `contracts_invariant_cross_receiver.telos` | object `A`'s public method calling object `B`'s public method still checks `B`'s own `@invariant` (ADR-0052 regression case) |
+| `contracts_invariant_survives_throw.telos` | a thrown error inside an `@invariant`-checked call does not leave the re-entrancy guard permanently inflated (ADR-0052) |
+| `construct_subclass_super.telos` | `Dog.new(name:, breed:)` sets both slots |
+| `construct_subclass_hand_written_parent.telos` | `@construct` subclass of a hand-written single-constructor parent infers the super-signature correctly (F fix: no longer requires the parent to also use `@construct`) |
+| `construct_subclass_ambiguous_super.telos` | `@construct` subclass of a superclass with two overloaded `new` selectors is a `construct.super_ambiguous` compile error |
+| `annotation_unknown_error.telos` | `@typo` is a compile error, not ignored |
+| `decorator_computed_no_leak.telos` | a receiver decorated with `@computed` is collectible once otherwise unreferenced (ADR-0052 — Layout, not Install, storage) |
+| `decorator_memoize_per_receiver.telos` | `@memoize` on a stateful method returns distinct results for two different receivers called with equal args |
+| `attribute_tier_ambiguous_error.telos` | a user `Attribute` subclass implementing two hook selectors without `@tier` is a compile error |
+| `attribute_usage_violation_error.telos` | an attribute applied outside its `@AttributeUsage` target set is a compile error |
+| `attribute_compile_tier_forbidden.telos` | a user `Attribute` subclass whose only hook is `expand(_)`/`finalizeLayout(_)` is a compile error (Compile/Layout stay builtin-owned) |
 
 ### Diagnostics catalog (miette)
 
@@ -90,7 +90,7 @@ discipline (ADR-0002) applied to the annotation layer.
 
 - The AST-snapshot surface means most annotation logic is testable **without
   running the VM**, keeping the feedback loop fast and matching how
-  `phalcom-ast` is already tested.
+  `telos-ast` is already tested.
 - The diagnostics catalog is the contract between the parser/expander and the
   multi-error recovery machinery (ADR-0016) — every listed code must recover, not
   panic.

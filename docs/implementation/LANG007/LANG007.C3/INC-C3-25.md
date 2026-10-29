@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P4.R1
 - Task/Gate: T5 / CV-08 — incremental direct-result SCC classification
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `1823ac4f9084ccf34d77b01cc463ca5181ce3fe2`
 - Current revision: `cb68cb35` (with the scoped CV-08/CV-25 implementation and test diff)
@@ -58,7 +58,7 @@ unseeded direct cycle.
 Exact command:
 
 ```sh
-RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic direct_result_cycle_diagnostics_track_incremental_edges_and_match_cold_analysis -- --nocapture
+RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic direct_result_cycle_diagnostics_track_incremental_edges_and_match_cold_analysis -- --nocapture
 ```
 
 Selected 1 test; failed 1. Stage B facts showed:
@@ -96,15 +96,15 @@ checker::body / checker::statement
 
 Relevant files/symbols:
 
-- `phalcom-semantic/src/checker/analysis.rs`: `NormalReturnFact` and the
+- `telos-semantic/src/checker/analysis.rs`: `NormalReturnFact` and the
   root-call syntax guard.
-- `phalcom-semantic/src/checker/body.rs` and `checker/statement.rs`: tail and
+- `telos-semantic/src/checker/body.rs` and `checker/statement.rs`: tail and
   explicit-return fact construction.
-- `phalcom-semantic/src/db/fingerprint.rs`: `hash_normal_return_fact`.
-- `phalcom-semantic/src/session.rs`: `refresh_inferred_callable_results` and
+- `telos-semantic/src/db/fingerprint.rs`: `hash_normal_return_fact`.
+- `telos-semantic/src/session.rs`: `refresh_inferred_callable_results` and
   post-refresh `refresh_unresolved_callable_result_cycle_diagnostics`.
-- `phalcom-semantic/src/diagnostic.rs`: `DiagnosticCode::CallableResultCycle`.
-- `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs`:
+- `telos-semantic/src/diagnostic.rs`: `DiagnosticCode::CallableResultCycle`.
+- `telos-semantic/tests/semantic/incremental/callable_dependencies.rs`:
   incremental add/remove and cold-parity discriminator.
 
 ## 8. Scoped implementation diff
@@ -232,16 +232,16 @@ Both B and C match cold analysis.
 Focused commands selected/passed 1/1 each under
 `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER=''`:
 
-- `cargo test -p phalcom-semantic --test semantic direct_result_cycle_diagnostics_track_incremental_edges_and_match_cold_analysis -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic direct_unseeded_result_cycle_is_reported_deterministically_without_fabricating_a_type -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic recursive_inference_fails_honestly_without_inventing_unit_or_nominal_type -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic non_result_recursive_calls_do_not_form_callable_result_cycles -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic explicit_recursive_publication_uses_declared_result -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic explicit_mutual_recursive_publication_uses_declared_results -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic generic_result_stays_ready_when_an_untyped_formal_adds_no_constraint -- --nocapture`
-- `cargo test -p phalcom-semantic --test semantic generic_call_preserves_a_genuine_blocker_in_an_untyped_formal_argument -- --nocapture`
-- `cargo test -p phalcom-core --test core iterator_take_publishes_known_constructor_result_with_untyped_count_formal -- --nocapture`
-- `cargo check -p phalcom-semantic`
+- `cargo test -p telos-semantic --test semantic direct_result_cycle_diagnostics_track_incremental_edges_and_match_cold_analysis -- --nocapture`
+- `cargo test -p telos-semantic --test semantic direct_unseeded_result_cycle_is_reported_deterministically_without_fabricating_a_type -- --nocapture`
+- `cargo test -p telos-semantic --test semantic recursive_inference_fails_honestly_without_inventing_unit_or_nominal_type -- --nocapture`
+- `cargo test -p telos-semantic --test semantic non_result_recursive_calls_do_not_form_callable_result_cycles -- --nocapture`
+- `cargo test -p telos-semantic --test semantic explicit_recursive_publication_uses_declared_result -- --nocapture`
+- `cargo test -p telos-semantic --test semantic explicit_mutual_recursive_publication_uses_declared_results -- --nocapture`
+- `cargo test -p telos-semantic --test semantic generic_result_stays_ready_when_an_untyped_formal_adds_no_constraint -- --nocapture`
+- `cargo test -p telos-semantic --test semantic generic_call_preserves_a_genuine_blocker_in_an_untyped_formal_argument -- --nocapture`
+- `cargo test -p telos-core --test core iterator_take_publishes_known_constructor_result_with_untyped_count_formal -- --nocapture`
+- `cargo check -p telos-semantic`
 
 The invalid-`n` runtime behavior remains BASELINE_BLOCKED / unverified: the prior
 `corpus::iterator_negative` selector and direct fixture invocations stop before

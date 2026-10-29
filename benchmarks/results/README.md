@@ -1,6 +1,6 @@
 # Benchmark Results Store
 
-This directory contains durable performance history and baseline indexes for the Phalcom VM.
+This directory contains durable performance history and baseline indexes for the Telos VM.
 
 - `baselines.json` maps named baselines (e.g. `main`) to specific run IDs in `history/`.
 - `history/` stores committed `BenchmarkRun` JSON records.

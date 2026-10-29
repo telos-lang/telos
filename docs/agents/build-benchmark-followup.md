@@ -21,10 +21,10 @@ scripts/bench-rustc-threads.sh 2 4 6
 ```
 
 The rustc-thread script normally fixes Cargo to one job. Set
-`PHALCOM_CARGO_JOBS` only when testing a selected combination:
+`TELOS_CARGO_JOBS` only when testing a selected combination:
 
 ```bash
-PHALCOM_CARGO_JOBS=4 scripts/bench-rustc-threads.sh 2 4 6
+TELOS_CARGO_JOBS=4 scripts/bench-rustc-threads.sh 2 4 6
 ```
 
 Do not run two benchmark scripts at the same time. Concurrent builds distort

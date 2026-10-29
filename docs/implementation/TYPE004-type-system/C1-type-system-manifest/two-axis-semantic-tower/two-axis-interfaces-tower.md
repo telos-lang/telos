@@ -56,7 +56,7 @@ That is the foundation from which I would derive essentially every remaining dec
 
 These should become language invariants rather than implementation preferences.
 
-1. **Every observable Phalcom entity is a value and participates in the object model.** Some values are represented immediately by the VM and some by heap objects; representation does not change semantics.
+1. **Every observable Telos entity is a value and participates in the object model.** Some values are represented immediately by the VM and some by heap objects; representation does not change semantics.
 
 2. **Classes are runtime behavioral objects, not synonymous with types.** A class object may additionally denote a nominal type or type constructor.
 
@@ -74,7 +74,7 @@ These should become language invariants rather than implementation preferences.
 
 9. **Canonical semantic identity is structural and independent of presentation strings.**
 
-10. **Type-level computation remains intentionally smaller than arbitrary Phalcom computation until dependent typing is explicitly chosen.**
+10. **Type-level computation remains intentionally smaller than arbitrary Telos computation until dependent typing is explicitly chosen.**
 
 Those ten rules eliminate a remarkable number of future traps.
 
@@ -197,7 +197,7 @@ But I would stop far earlier than modern GHC initially.
 
 Specifically, do not copy `DataKinds` yet. GHC can promote ordinary datatype constructors into the kind/type level, which is powerful but moves directly toward dependent type-level programming.
 
-Phalcom should first become excellent at:
+Telos should first become excellent at:
 
 ```text
 Type
@@ -284,7 +284,7 @@ It works within Scala's type hierarchy.
 
 I would not reproduce that encoding.
 
-Phalcom should prefer:
+Telos should prefer:
 
 ```text
 kind schemes
@@ -300,7 +300,7 @@ special supertype representing every kind
 
 Why?
 
-Because Phalcom has already cleanly separated:
+Because Telos has already cleanly separated:
 
 ```text
 subtyping:
@@ -320,7 +320,7 @@ Take Scala's ergonomics, not that representation.
 
 The most natural surface syntax is still:
 
-```phalcom
+```telos
 class Box<T> {
 }
 ```
@@ -333,7 +333,7 @@ T :: Type
 
 Therefore:
 
-```phalcom
+```telos
 class Box<T>
 ```
 
@@ -345,7 +345,7 @@ Box :: Type -> Type
 
 Variance should use the already-ratified syntax:
 
-```phalcom
+```telos
 class Producer<+T> {
 }
 
@@ -374,14 +374,14 @@ It is compact, mathematically recognizable, and mirrors Scala's useful declarati
 
 For a higher-kinded parameter I recommend:
 
-```phalcom
+```telos
 class Transformer<F: Type -> Type> {
 }
 ```
 
 and:
 
-```phalcom
+```telos
 class Higher<H: (Type -> Type) -> Type> {
 }
 ```
@@ -390,7 +390,7 @@ This uses `:` contextually as “classified by.”
 
 That produces a nice conceptual symmetry:
 
-```phalcom
+```telos
 value: Int
 ```
 
@@ -402,7 +402,7 @@ value is classified by type Int
 
 whereas:
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
@@ -431,13 +431,13 @@ I prefer that economy.
 
 Once:
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
 means kind ascription, do not also make:
 
-```phalcom
+```telos
 T: Number
 ```
 
@@ -449,7 +449,7 @@ I recommend putting semantic constraints in `where` clauses.
 
 Conceptually:
 
-```phalcom
+```telos
 class Sorted<T>
   where T <: Comparable {
 }
@@ -457,7 +457,7 @@ class Sorted<T>
 
 and perhaps protocol constraints:
 
-```phalcom
+```telos
 class Encoder<T>
   where T conforms Serializable {
 }
@@ -492,7 +492,7 @@ This is a proposal, not something I would silently bake into the implementation 
 
 I would allow:
 
-```phalcom
+```telos
 class Box<+T>
 ```
 
@@ -504,7 +504,7 @@ T :: Type
 
 but initially reject:
 
-```phalcom
+```telos
 class Wrapper<+F: Type -> Type>
 ```
 
@@ -522,7 +522,7 @@ We can later introduce higher-order variance only if there is a concrete use cas
 
 A declaration saying:
 
-```phalcom
+```telos
 class Producer<+T>
 ```
 
@@ -570,7 +570,7 @@ List<B>
 
 as value types.
 
-That distinction matters because Phalcom's class side is a different runtime receiver.
+That distinction matters because Telos's class side is a different runtime receiver.
 
 ---
 
@@ -580,13 +580,13 @@ This is a refinement I strongly recommend.
 
 Surface syntax:
 
-```phalcom
+```telos
 Map<String, Int>
 ```
 
 should conceptually lower to repeated unary application:
 
-```phalcom
+```telos
 Map.<>(String).<>(Int)
 ```
 
@@ -634,7 +634,7 @@ internally for performance.
 
 Semantically it is equivalent to left-to-right unary application.
 
-This fits Phalcom unusually well.
+This fits Telos unusually well.
 
 ---
 
@@ -642,7 +642,7 @@ This fits Phalcom unusually well.
 
 I still recommend that `<...>` correspond conceptually to a genuine operation:
 
-```phalcom
+```telos
 List<Int>
 
 ≈
@@ -654,7 +654,7 @@ But `<>(_)` should be non-overridable for type-denoting values.
 
 Otherwise a user could make:
 
-```phalcom
+```telos
 List.<>(Int)
 ```
 
@@ -685,7 +685,7 @@ That keeps one language without making the type checker an interpreter for arbit
 
 I recommend eventually permitting:
 
-```phalcom
+```telos
 Map<String>
 ```
 
@@ -701,7 +701,7 @@ It simply cannot be used where a proper value type is required.
 
 Thus:
 
-```phalcom
+```telos
 const x: Map<String>
 ```
 
@@ -732,7 +732,7 @@ eligibility to classify a runtime value
 
 # 14. Type lambdas: support them, but delay choosing syntax
 
-Phalcom eventually needs anonymous type constructors.
+Telos eventually needs anonymous type constructors.
 
 For example:
 
@@ -753,7 +753,7 @@ Scala 3 demonstrates the practical utility of making these explicit; its spellin
 ```
 
 
-There are several plausible Phalcom spellings:
+There are several plausible Telos spellings:
 
 | Option | Example | Assessment |
 |---|---|---|
@@ -775,7 +775,7 @@ TypeLambda {
 
 with the restriction that type lambdas may close over type-level bindings, not arbitrary runtime values.
 
-Otherwise Phalcom crosses from HKTs into dependent typing.
+Otherwise Telos crosses from HKTs into dependent typing.
 
 ---
 
@@ -785,12 +785,12 @@ This deserves a hard boundary.
 
 “One language” should not mean:
 
-```phalcom
+```telos
 const x = readNetwork()
 type T = if x { Int } else { String }
 ```
 
-and therefore the compiler must execute arbitrary Phalcom to discover `T`.
+and therefore the compiler must execute arbitrary Telos to discover `T`.
 
 That creates:
 
@@ -804,7 +804,7 @@ nondeterministic builds
 
 The unification principle should instead be:
 
-> Type-level forms use the same semantic entities and object-facing operations as ordinary Phalcom values, but static normalization is restricted to a trusted, terminating type-form calculus.
+> Type-level forms use the same semantic entities and object-facing operations as ordinary Telos values, but static normalization is restricted to a trusted, terminating type-form calculus.
 
 Initially that calculus is:
 
@@ -822,7 +822,7 @@ eventually type lambdas
 
 No arbitrary message send.
 
-That is how Phalcom can remain unified without becoming accidentally dependent.
+That is how Telos can remain unified without becoming accidentally dependent.
 
 ---
 
@@ -949,7 +949,7 @@ That keeps `TypeStore` deterministic and cheap.
 
 This distinction should remain absolute.
 
-```phalcom
+```telos
 List<Int>
 ```
 
@@ -975,11 +975,11 @@ List<Int>.origin === List
 
 and all runtime instance behavior still belongs to `List`.
 
-This is one of the most important places where Phalcom can improve on languages that blur parameterized typing objects with runtime class machinery.
+This is one of the most important places where Telos can improve on languages that blur parameterized typing objects with runtime class machinery.
 
 Python, for example, explicitly represents `list[int]` as a `GenericAlias` object whose `__origin__` is `list` and whose `__args__` are the supplied parameters; it is not itself a class.
 
-Phalcom should preserve that useful separation while improving canonicalization and kind semantics.
+Telos should preserve that useful separation while improving canonicalization and kind semantics.
 
 ---
 
@@ -989,14 +989,14 @@ This is a tempting feature I recommend rejecting.
 
 One might want:
 
-```phalcom
+```telos
 List<Int>.new()
 List<Int>.empty()
 ```
 
 to magically forward to:
 
-```phalcom
+```telos
 List.new()
 List.empty()
 ```
@@ -1045,7 +1045,7 @@ for the resulting instance without changing runtime dispatch.
 
 Another trap to avoid:
 
-```phalcom
+```telos
 x is List<Int>
 ```
 
@@ -1053,11 +1053,11 @@ looks attractive.
 
 But ordinary runtime list instances do not carry `Int`.
 
-Therefore Phalcom must not pretend it can dynamically prove this.
+Therefore Telos must not pretend it can dynamically prove this.
 
 A runtime test:
 
-```phalcom
+```telos
 x is List
 ```
 
@@ -1065,7 +1065,7 @@ can use runtime class behavior.
 
 A runtime test:
 
-```phalcom
+```telos
 x is List<Int>
 ```
 
@@ -1084,7 +1084,7 @@ I recommend the last two depending context: the static checker may use known sem
 
 Do not add a universal:
 
-```phalcom
+```telos
 TypeForm.matches(value)
 ```
 
@@ -1168,7 +1168,7 @@ rather than pretending an unsolved row is a proper `TypeData::Infer`.
 
 I recommend eventually choosing:
 
-```phalcom
+```telos
 #{name: String, ...R}
 ```
 
@@ -1182,7 +1182,7 @@ Alternatives:
 | `#{name: String \| R}` | Mathematically concise | Confusable with union |
 | `#{name: String, ..R}` | Familiar from row languages | New token convention |
 
-`...R` is the strongest Phalcom choice because the semantic meaning really is “the rest of this structural record.”
+`...R` is the strongest Telos choice because the semantic meaning really is “the rest of this structural record.”
 
 ---
 
@@ -1274,7 +1274,7 @@ than create one abstraction whose laws we haven't fully designed.
 
 OCaml is a useful lesson here more generally: its module/functor subsystem remains deliberately distinct from ordinary type constructors; not every abstraction benefits from being collapsed into one generic mechanism. OCaml functors are module-to-module functions, not Haskell functors or higher-kinded types.
 
-Phalcom should preserve that discipline.
+Telos should preserve that discipline.
 
 ---
 
@@ -1282,13 +1282,13 @@ Phalcom should preserve that discipline.
 
 Freeze this:
 
-```phalcom
+```telos
 1
 ```
 
 is `Int`.
 
-```phalcom
+```telos
 1.0
 ```
 
@@ -1296,7 +1296,7 @@ is `Float`.
 
 No expected type may silently reinterpret:
 
-```phalcom
+```telos
 const x: Float = 1
 ```
 
@@ -1306,7 +1306,7 @@ If accepted at all, this must involve an explicit conversion rule that is visibl
 
 Otherwise:
 
-```phalcom
+```telos
 1.class
 ```
 
@@ -1318,7 +1318,7 @@ Haskell intentionally goes the other direction: numeric literals can be overload
 
 That is useful for Haskell's semantics.
 
-It is not a good fit for Phalcom's reflective object identity.
+It is not a good fit for Telos's reflective object identity.
 
 ---
 
@@ -1389,9 +1389,9 @@ Int <: Float
 
 merely because arithmetic can mix them.
 
-If Phalcom wants:
+If Telos wants:
 
-```phalcom
+```telos
 1 + 2.5
 ```
 
@@ -1417,7 +1417,7 @@ There is no hidden conversion relation masquerading as inheritance.
 
 # 28. Functor and Monad should not be language primitives
 
-Phalcom should support them brilliantly without knowing what they are.
+Telos should support them brilliantly without knowing what they are.
 
 A `Functor` or `Monad` is a generic abstraction over a constructor such as:
 
@@ -1438,7 +1438,7 @@ Monad<F>
 
 using ordinary protocol/constraint machinery.
 
-Haskell's `Constraint` kind is a useful conceptual model: it separates things that classify values (`Type`) from things that act as constraints. GHC also documents why unrestricted constraint machinery can cause type checking to loop, which is precisely why Phalcom should not immediately turn every predicate into unrestricted type-level computation.
+Haskell's `Constraint` kind is a useful conceptual model: it separates things that classify values (`Type`) from things that act as constraints. GHC also documents why unrestricted constraint machinery can cause type checking to loop, which is precisely why Telos should not immediately turn every predicate into unrestricted type-level computation.
 
 My preferred eventual direction is:
 
@@ -1456,7 +1456,7 @@ First settle protocol/constraint semantics.
 
 # 29. Haskell typeclasses are not the only way to model Functor/Monad
 
-This is important for Phalcom.
+This is important for Telos.
 
 We should not reflexively copy:
 
@@ -1465,7 +1465,7 @@ class Functor f where ...
 class Monad m where ...
 ```
 
-because Phalcom already has:
+because Telos already has:
 
 ```text
 classes
@@ -1480,7 +1480,7 @@ The right representation may be a protocol/constraint over a type-form parameter
 
 Conceptually:
 
-```phalcom
+```telos
 // illustrative, not ratified syntax
 
 @protocol
@@ -1520,7 +1520,7 @@ That should be library-level abstraction.
 
 OCaml's module system is extremely powerful precisely because it provides another level of abstraction. Module expressions evaluate to modules, and functors map modules to modules.
 
-The lesson for Phalcom is:
+The lesson for Telos is:
 
 ```text
 type constructors
@@ -1532,7 +1532,7 @@ modules
 do not collapse them
 ```
 
-Phalcom should have genuine HKTs and genuine modules.
+Telos should have genuine HKTs and genuine modules.
 
 Neither should simulate the other.
 
@@ -1542,7 +1542,7 @@ Neither should simulate the other.
 
 I would not add `do` merely because Monad becomes expressible.
 
-If a later ergonomic feature is desirable, it should desugar through ordinary operations and perhaps leverage Phalcom's attribute/macro machinery.
+If a later ergonomic feature is desirable, it should desugar through ordinary operations and perhaps leverage Telos's attribute/macro machinery.
 
 The type system's job is:
 
@@ -1665,11 +1665,11 @@ Do not attempt to encode all of that into the return type.
 
 # 34. Totality should probably be an attribute/contract property
 
-If we eventually expose source syntax, an attribute fits Phalcom better than modifying selector or callable-type syntax.
+If we eventually expose source syntax, an attribute fits Telos better than modifying selector or callable-type syntax.
 
 Possible spelling:
 
-```phalcom
+```telos
 @total
 foo(...) {
 }
@@ -1677,7 +1677,7 @@ foo(...) {
 
 or:
 
-```phalcom
+```telos
 @terminates
 foo(...) {
 }
@@ -1803,7 +1803,7 @@ not merely the text of the VC.
 
 A runtime/tooling value might expose:
 
-```phalcom
+```telos
 proof.status
 proof.assumptions
 proof.backend
@@ -1848,7 +1848,7 @@ proof normalization
 
 is a completely different scale of language commitment.
 
-Nothing about Phalcom's current contract/proof aspirations requires it.
+Nothing about Telos's current contract/proof aspirations requires it.
 
 Keep the architecture open enough that a future proof-term system is not impossible.
 
@@ -1943,7 +1943,7 @@ as reflected kind values satisfy `KindForm`.
 
 This allows reflective APIs such as:
 
-```phalcom
+```telos
 inspectType(t: TypeForm) {
     t.kind
 }
@@ -1978,7 +1978,7 @@ unless a future dependent/universe design genuinely needs it.
 
 The reflected runtime object:
 
-```phalcom
+```telos
 Type
 ```
 
@@ -2020,7 +2020,7 @@ I would aim for an API approximately like this conceptually.
 
 For every `TypeForm`:
 
-```phalcom
+```telos
 t.kind
 t.proper
 t.equivalentTo(other)
@@ -2030,14 +2030,14 @@ t.display
 
 For declaration-originating forms:
 
-```phalcom
+```telos
 t.declaration
 t.genericParameters
 ```
 
 For applied forms:
 
-```phalcom
+```telos
 t.origin
 t.arguments
 t.remainingParameters
@@ -2045,33 +2045,33 @@ t.remainingParameters
 
 For unions:
 
-```phalcom
+```telos
 t.members
 ```
 
 For tuples:
 
-```phalcom
+```telos
 t.elements
 ```
 
 For records:
 
-```phalcom
+```telos
 t.fields
 t.rowTail
 ```
 
 For callables:
 
-```phalcom
+```telos
 t.parameters
 t.returnType
 ```
 
 For a generic parameter descriptor:
 
-```phalcom
+```telos
 p.name
 p.owner
 p.index
@@ -2090,7 +2090,7 @@ The semantic distinctions matter more than the naming.
 
 Python's generic aliases expose `__origin__`, `__args__`, and `__parameters__`, which is a good baseline introspection model.
 
-Phalcom should improve the naming clarity.
+Telos should improve the naming clarity.
 
 For:
 
@@ -2130,7 +2130,7 @@ This distinction becomes extremely useful for partial application and reflection
 
 I would provide:
 
-```phalcom
+```telos
 T.equivalentTo(U)
 T.subtypeOf(U)
 ```
@@ -2139,7 +2139,7 @@ rather than forcing users to infer semantics from runtime object equality.
 
 Separately, I recommend canonical descriptor reification, so identical type forms evaluate to the same live descriptor object where possible:
 
-```phalcom
+```telos
 List<Int> === List<Int>
 ```
 
@@ -2147,7 +2147,7 @@ can then naturally be true.
 
 Nominal forms already have this property:
 
-```phalcom
+```telos
 Int === Int
 ```
 
@@ -2163,7 +2163,7 @@ Semantic equivalence must nevertheless remain a defined relation independent of 
 
 There should be no public:
 
-```phalcom
+```telos
 AppliedType.new(...)
 UnionType.new(...)
 FunctionKind.new(...)
@@ -2278,7 +2278,7 @@ runtime:
     allocates List<Int> descriptor only when observed
 ```
 
-That matches Phalcom's philosophy very well:
+That matches Telos's philosophy very well:
 
 > compute and allocate reflective machinery only when observation requires it.
 
@@ -2300,7 +2300,7 @@ This is an API trap.
 
 If:
 
-```phalcom
+```telos
 xs.class
 ```
 
@@ -2312,7 +2312,7 @@ List
 
 users may expect:
 
-```phalcom
+```telos
 xs.type
 ```
 
@@ -2328,7 +2328,7 @@ I recommend no universal runtime `.type`.
 
 Keep:
 
-```phalcom
+```telos
 x.class
 ```
 
@@ -2409,7 +2409,7 @@ This is where the Pyrefly-inspired semantic-query architecture becomes valuable.
 
 For a class reference:
 
-```phalcom
+```telos
 List
 ```
 
@@ -2430,7 +2430,7 @@ kind:
 
 For:
 
-```phalcom
+```telos
 List<Int>
 ```
 
@@ -2454,7 +2454,7 @@ kind:
 
 For an ordinary variable:
 
-```phalcom
+```telos
 xs
 ```
 
@@ -2493,14 +2493,14 @@ kindScheme
 
 For monomorphic:
 
-```phalcom
+```telos
 List.kind
 // Type -> Type
 ```
 
 For polymorphic:
 
-```phalcom
+```telos
 Proxy.kindScheme
 // forall k. k -> Type
 ```
@@ -2661,7 +2661,7 @@ not:
 A -> B -> C
 ```
 
-This preserves normal function-type mathematics while avoiding confusion with Phalcom's selector arity.
+This preserves normal function-type mathematics while avoiding confusion with Telos's selector arity.
 
 Kinds likewise present right-associatively:
 
@@ -2679,7 +2679,7 @@ A callable descriptor should expose actual parameter structure rather than prete
 
 Conceptually:
 
-```phalcom
+```telos
 sig.parameters
 sig.returnType
 ```
@@ -2693,7 +2693,7 @@ type
 rest?
 ```
 
-because Phalcom selectors have positional/named/arity semantics.
+because Telos selectors have positional/named/arity semantics.
 
 Type metadata remains outside selector identity.
 
@@ -2729,7 +2729,7 @@ This is non-negotiable under the already accepted constraints.
 
 I would actually defer explicit call-site method type arguments until there is a concrete need, because syntax like:
 
-```phalcom
+```telos
 obj.map<Int>(...)
 ```
 
@@ -2774,7 +2774,7 @@ rather than exposing implementation vocabulary.
 
 If a genuine need for first-class metatype annotations appears later, design them separately.
 
-Swift and Scala both show how quickly explicit metatype/type-object syntax becomes its own subsystem. Phalcom can postpone that.
+Swift and Scala both show how quickly explicit metatype/type-object syntax becomes its own subsystem. Telos can postpone that.
 
 ---
 
@@ -2782,7 +2782,7 @@ Swift and Scala both show how quickly explicit metatype/type-object syntax becom
 
 Once runtime reflection exists, this is useful:
 
-```phalcom
+```telos
 inspect(t: TypeForm) {
     t.kind
 }
@@ -2815,7 +2815,7 @@ That is precisely why renaming the old `Type` protocol was important.
 
 For example:
 
-```phalcom
+```telos
 inspectKind(k: KindForm) {
 }
 ```
@@ -2843,7 +2843,7 @@ One word can refer to runtime behavior; another to mathematical role.
 
 Dynamic reflective application:
 
-```phalcom
+```telos
 List.<>(42)
 ```
 
@@ -2851,7 +2851,7 @@ should fail because `42` is not a TypeForm.
 
 Dynamic:
 
-```phalcom
+```telos
 List.<>(List)
 ```
 
@@ -2958,7 +2958,7 @@ constant folding
 
 provided runtime observable semantics remain unchanged.
 
-Given your explicit constraint, I would not let type specialization alter Phalcom's language-level allocation, class identity, object layout, or selector behavior.
+Given your explicit constraint, I would not let type specialization alter Telos's language-level allocation, class identity, object layout, or selector behavior.
 
 Backend optimizations remain implementation artifacts.
 
@@ -2966,7 +2966,7 @@ Backend optimizations remain implementation artifacts.
 
 # 67. Type-based multimethods remain a separate opt-in abstraction
 
-Phalcom may eventually support things like the previously discussed `@typecase`.
+Telos may eventually support things like the previously discussed `@typecase`.
 
 That should not cause the ordinary method system to become type-dispatched.
 
@@ -3094,7 +3094,7 @@ F
 
 inside:
 
-```phalcom
+```telos
 class Transformer<F: Type -> Type>
 ```
 
@@ -3248,7 +3248,7 @@ not a type inhabited by runtime values
 ```
 
 
-Phalcom may eventually benefit from:
+Telos may eventually benefit from:
 
 ```text
 Type
@@ -3286,7 +3286,7 @@ Otherwise constraints can remain checker predicates.
 
 GHC's historical `TypeInType` direction deliberately blurred types and kinds and has since been deprecated as a feature umbrella; modern GHC keeps the underlying richer kind system while distinguishing the extensions involved.
 
-Phalcom does not need that complexity.
+Telos does not need that complexity.
 
 Keep:
 
@@ -3359,7 +3359,7 @@ Notice what is absent:
 
 ```text
 arbitrary values inside types
-arbitrary Phalcom method execution
+arbitrary Telos method execution
 runtime classes masquerading as type algebra
 solver metavariables in exported semantics
 ```
@@ -3446,13 +3446,13 @@ These laws are small enough that users can reason about the system without memor
 
 # 79. Lessons I would explicitly take from other languages
 
-Haskell gives us the best basic kind calculus and demonstrates that kind polymorphism can make abstractions substantially more reusable. It also demonstrates how quickly promotion, type families, `ConstraintKinds`, dependent features and unrestricted type-level evaluation make the system significantly harder to reason about. Phalcom should take `Type`, arrow kinds, inference and prenex polymorphism, while postponing the rest.
+Haskell gives us the best basic kind calculus and demonstrates that kind polymorphism can make abstractions substantially more reusable. It also demonstrates how quickly promotion, type families, `ConstraintKinds`, dependent features and unrestricted type-level evaluation make the system significantly harder to reason about. Telos should take `Type`, arrow kinds, inference and prenex polymorphism, while postponing the rest.
 
-Scala 3 demonstrates that HKTs can coexist with an OO language and that explicit type lambdas are worth having. Its `[X] =>>` syntax solves a real problem. Its `AnyKind` mechanism is useful but tied deeply to Scala's subtype system; Phalcom can implement cleaner explicit kind schemes instead.
+Scala 3 demonstrates that HKTs can coexist with an OO language and that explicit type lambdas are worth having. Its `[X] =>>` syntax solves a real problem. Its `AnyKind` mechanism is useful but tied deeply to Scala's subtype system; Telos can implement cleaner explicit kind schemes instead.
 
-OCaml demonstrates the value of not collapsing every abstraction into ordinary types. Modules, module types and functors form a distinct abstraction layer, and first-class modules allow controlled reification where needed. Phalcom should preserve its own module system independently from HKTs.
+OCaml demonstrates the value of not collapsing every abstraction into ordinary types. Modules, module types and functors form a distinct abstraction layer, and first-class modules allow controlled reification where needed. Telos should preserve its own module system independently from HKTs.
 
-Python demonstrates an attractive reflective property: parameterized generic expressions are actual values with inspectable origin/arguments, and they are not themselves classes. Phalcom should take that ergonomic idea but use canonical semantic identity, real kinds, explicit partial application and a stronger static/runtime boundary.
+Python demonstrates an attractive reflective property: parameterized generic expressions are actual values with inspectable origin/arguments, and they are not themselves classes. Telos should take that ergonomic idea but use canonical semantic identity, real kinds, explicit partial application and a stronger static/runtime boundary.
 
 ---
 
@@ -3511,10 +3511,10 @@ Most of the mathematical architecture is strong enough to treat as settled. The 
 | `List<Int>.new()` forwarding | no automatic class-side forwarding |
 | Runtime semantic kind-of-kind | no |
 | Kind polymorphism | prenex, inferred initially |
-| Type-level arbitrary Phalcom execution | no |
+| Type-level arbitrary Telos execution | no |
 
 The overarching principle connecting all of these is:
 
-> **Phalcom should make semantic structure first-class without making runtime behavior type-directed.**
+> **Telos should make semantic structure first-class without making runtime behavior type-directed.**
 
 That is the balance I would protect above everything else. It gives you Haskell's mathematical type algebra, Scala's OO/HKT coexistence, Python's reflective accessibility, and Smalltalk's object uniformity—without inheriting the worst complexity of any of them.

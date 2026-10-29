@@ -1,8 +1,8 @@
 # Heap, Alias, and Escape Analysis
 
-Lexical dataflow is comparatively easy because a `BindingId` can identify one source-level storage binding. Heap reasoning is harder because many expressions may designate the same runtime object, one abstract object can represent many concrete allocations, fields can be mutated through aliases, closures turn locals into heap-like cells, and native code can retain or mutate references outside the visible Phalcom body.
+Lexical dataflow is comparatively easy because a `BindingId` can identify one source-level storage binding. Heap reasoning is harder because many expressions may designate the same runtime object, one abstract object can represent many concrete allocations, fields can be mutated through aliases, closures turn locals into heap-like cells, and native code can retain or mutate references outside the visible Telos body.
 
-This reference gives the minimum theory and engineering discipline needed before Phalcom adds field-sensitive heap reasoning, escape-driven optimization, concurrency ownership facts, or proofs that rely on absence of aliases. Do not introduce a heavyweight points-to engine merely because such analyses exist; the current semantic engine should remain local/summary-oriented until a real consumer needs heap precision.
+This reference gives the minimum theory and engineering discipline needed before Telos adds field-sensitive heap reasoning, escape-driven optimization, concurrency ownership facts, or proofs that rely on absence of aliases. Do not introduce a heavyweight points-to engine merely because such analyses exist; the current semantic engine should remain local/summary-oriented until a real consumer needs heap precision.
 
 ## 1. Concrete heap model
 
@@ -275,7 +275,7 @@ If either closure escapes, the cell escapes to at least the same lifetime/scope.
 
 ## 11. Receiver-local field syntax versus alias semantics
 
-Phalcom may restrict how source code names fields, e.g. receiver-local access. Such syntax can simplify *which fields code can directly name*, but it does not automatically remove aliases to the receiver object. A method invoked on an alias still mutates the same object.
+Telos may restrict how source code names fields, e.g. receiver-local access. Such syntax can simplify *which fields code can directly name*, but it does not automatically remove aliases to the receiver object. A method invoked on an alias still mutates the same object.
 
 Therefore keep separate:
 
@@ -311,7 +311,7 @@ Reach# = transitive closure through abstract heap
 H# := H# restricted to Reach#
 ```
 
-This can improve both precision and memory use because stale merged heap nodes stop contaminating joins. It is advanced; only add it when Phalcom has a heap abstraction rich enough to benefit.
+This can improve both precision and memory use because stale merged heap nodes stop contaminating joins. It is advanced; only add it when Telos has a heap abstraction rich enough to benefit.
 
 ## 14. Flow sensitivity and heap versions
 
@@ -324,7 +324,7 @@ region/effect summaries
 field-specific version counters
 ```
 
-For current Phalcom semantic analysis, effect summaries plus conservative field facts are likely cheaper than full MemorySSA. Introduce a reusable heap IR only when optimizer/prover consumers repeatedly need the same alias-sensitive semantics.
+For current Telos semantic analysis, effect summaries plus conservative field facts are likely cheaper than full MemorySSA. Introduce a reusable heap IR only when optimizer/prover consumers repeatedly need the same alias-sensitive semantics.
 
 ## 15. Interprocedural points-to analysis
 
@@ -335,7 +335,7 @@ Classic choices include:
 - flow-sensitive points-to: more precise, more expensive;
 - object/context sensitivity: separates calling/allocation contexts.
 
-Do not cargo-cult one algorithm. Ask which Phalcom property requires it. For example:
+Do not cargo-cult one algorithm. Ask which Telos property requires it. For example:
 
 - completion rarely needs whole-program points-to;
 - escape-driven optimizer might start with intraprocedural + summary escape;
@@ -358,9 +358,9 @@ shares backing buffer/storage?
 thread/fiber escape?
 ```
 
-Without such a contract, passing a mutable Phalcom object can make it escape and invalidate heap facts reachable from it.
+Without such a contract, passing a mutable Telos object can make it escape and invalidate heap facts reachable from it.
 
-A native function returning an existing backing buffer alias must not be modeled as fresh merely because the wrapper constructs a new Phalcom-level object.
+A native function returning an existing backing buffer alias must not be modeled as fresh merely because the wrapper constructs a new Telos-level object.
 
 ## 17. Runtime GC reachability is not static alias analysis
 
@@ -379,7 +379,7 @@ escape analysis
 
 They may share concepts such as roots and reachability but solve different problems. Static analysis must not infer non-aliasing from the runtime GC handle representation alone.
 
-## 18. Current Phalcom position
+## 18. Current Telos position
 
 The inspected LSP semantic engine currently tracks source field evidence and lexical/captured-flow facts but does not expose a general points-to heap domain. That is reasonable for its present advisory use cases. **RECOMMENDATION:** preserve this separation until a concrete optimizer/prover/concurrency feature needs alias precision. When that time comes, bridge existing `BindingId`, `FieldId`, `CallableId`, source provenance, and effect summaries into a dedicated heap domain rather than storing pseudo-heap facts inside `ValueShape`.
 

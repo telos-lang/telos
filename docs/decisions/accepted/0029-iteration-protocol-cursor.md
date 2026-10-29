@@ -50,7 +50,7 @@ earlier `for ≡ coll.each{…}` sketch. `for` lowers to the cursor loop *rather
 `.each` precisely so that **`break` and `continue` work**: they are loop-control
 jumps in the desugared `while`, which a block passed to `.each` could not express
 (a non-local `return` is not `break`). `.each`/`.map`/`filter`/`reduce` remain
-`.ph` combinators over the same protocol, for the full-traversal case.
+`.telos` combinators over the same protocol, for the full-traversal case.
 
 ### 3. `break` / `continue` are loop-control jumps (direct lowering)
 
@@ -89,7 +89,7 @@ whereas a cursor-based or inlined-`while` producer suspends freely.
   and user types conform by implementing `iterate`/`iteratorValue`; all combinators
   fall out.
 - **Zero allocation, zero new floor.** The cursor is a value; the protocol is
-  `.ph`/sends over each type's existing surface.
+  `.telos`/sends over each type's existing surface.
 - **`break`/`continue` compose** because `for` lowers to `while`.
 - **Owners.** U-LEX (`for`/`break`/`continue` surface); U-STD (`each`/`map`/`filter`/`reduce`
   defaults over the protocol). `List` provides the reference implementation.

@@ -2,7 +2,7 @@
 
 Date: 2026-08-26
 
-Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+Repository: `/Users/altunhasanli/dev/telos/telos`
 
 Branch: `main`
 
@@ -20,8 +20,8 @@ This report records why Parts 1, 2, and 3 were not completed despite substantial
 
 The authoritative requirements remain the Part 3 specification and checklist:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom/docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md`
-- `/Users/altunhasanli/dev/phalcom/phalcom/docs/impl/semantic/semantic-correctness/part-3/phalcom_semantic_correctness_single_world_takeover_part3_implementation_checklist.md`
+- `/Users/altunhasanli/dev/telos/telos/docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_persistent_workspace_lsp_cutover_professional_ide_spec.md`
+- `/Users/altunhasanli/dev/telos/telos/docs/impl/semantic/semantic-correctness/part-3/telos_semantic_correctness_single_world_takeover_part3_implementation_checklist.md`
 
 ## Executive summary
 
@@ -47,13 +47,13 @@ The following areas received implementation work and focused validation during t
 Evidence from the final lifecycle slice:
 
 ```text
-cargo test -p phalcom-lsp --test integration workspace_semantics -- --nocapture
+cargo test -p telos-lsp --test integration workspace_semantics -- --nocapture
 11 passed, 0 failed
 
-cargo test -p phalcom-modules --test workspace_session -- --nocapture
+cargo test -p telos-modules --test workspace_session -- --nocapture
 6 passed, 0 failed
 
-cargo check -p phalcom-lsp -p phalcom-modules
+cargo check -p telos-lsp -p telos-modules
 passed
 ```
 
@@ -73,7 +73,7 @@ The LSP already had a mature worker-backed semantic implementation, while the co
 
 This was more complicated than replacing one function call. Each request family had separate fallback behavior, identity mapping, and coverage gaps. A locally correct completion or hover path could still leave an authority violation elsewhere.
 
-The Part 3 specification also requires removing the duplicate semantic implementation after compiler coverage exists. That architectural deletion was not finished. The duplicate `/Users/altunhasanli/dev/phalcom/phalcom/phalcom-lsp/src/semantic` implementation remained, and its continued existence kept the single-world release claim open.
+The Part 3 specification also requires removing the duplicate semantic implementation after compiler coverage exists. That architectural deletion was not finished. The duplicate `/Users/altunhasanli/dev/telos/telos/telos-lsp/src/semantic` implementation remained, and its continued existence kept the single-world release claim open.
 
 ### 2. Canonical cross-module identity was easy to get almost right
 
@@ -91,7 +91,7 @@ The fix belonged in compiler-owned resolution. A presentation-layer disambiguati
 The targeted regression eventually passed:
 
 ```text
-cargo test -p phalcom-lsp --test integration \
+cargo test -p telos-lsp --test integration \
   workspace_semantics::same_named_classes_in_different_modules_keep_distinct_identity \
   -- --nocapture
 ```
@@ -112,7 +112,7 @@ The compiler's advisory fixed-point logic passed its local semantic regressions,
 - `Provider.Service.new()` could not resolve to an instance;
 - later forwarding calls lost the return-shape evidence.
 
-The cause was a design assumption in `/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/advisory/analyzer.rs`: `Expr::GetProperty` analyzed its object and then relied on callable-range resolution. Top-level expressions have no callable formal attachment, so this path could not resolve a module member.
+The cause was a design assumption in `/Users/altunhasanli/dev/telos/telos/telos-semantic/src/advisory/analyzer.rs`: `Expr::GetProperty` analyzed its object and then relied on callable-range resolution. Top-level expressions have no callable formal attachment, so this path could not resolve a module member.
 
 The required correction was compiler-owned module-member resolution using linked exports and compiler surfaces. It could not fabricate a declaration from spelling, query the filesystem, or consult a legacy LSP index. Once this projection was supplied to advisory analysis, the workspace propagation tests passed.
 
@@ -173,7 +173,7 @@ After canonical URI removal was corrected, the test still failed. The more subtl
 
 The sequence was:
 
-1. `source_catalog` correctly removed `renamed-provider.ph`.
+1. `source_catalog` correctly removed `renamed-provider.telos`.
 2. `WorkspaceModuleSession::remove_source` removed the source/module mapping and overlay.
 3. The consumer still imported `.renamed_provider`.
 4. The next rebuild attempted to resolve that import.
@@ -292,9 +292,9 @@ The repository requires graph updates after code changes. `graphify update . --n
 
 The worktree was heavily dirty. The explicit constraint was to preserve unrelated staged, unstaged, deleted, and untracked changes. At the end, these parallel files remained untouched:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom/examples/ide-golden/src/main.ph`
-- `/Users/altunhasanli/dev/phalcom/phalcom/examples/ide-golden/src/comprehensive/`
-- `/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/tests/semantic/capabilities/callable_publication_capabilities.rs`
+- `/Users/altunhasanli/dev/telos/telos/examples/ide-golden/src/main.telos`
+- `/Users/altunhasanli/dev/telos/telos/examples/ide-golden/src/comprehensive/`
+- `/Users/altunhasanli/dev/telos/telos/telos-semantic/tests/semantic/capabilities/callable_publication_capabilities.rs`
 
 Only owned lifecycle files were staged and committed. This was the correct safety decision, but it means the shared worktree could not be made literally clean without violating scope.
 
@@ -370,15 +370,15 @@ Verified in the final slice:
 - watched-file rename/delete compiler identity regression: passed;
 - full workspace-semantic target: 11 passed;
 - module workspace-session target: 6 passed;
-- `cargo check -p phalcom-lsp -p phalcom-modules`: passed;
+- `cargo check -p telos-lsp -p telos-modules`: passed;
 - graphify update: completed;
 - temporary diagnostic logging: removed.
 
 Still present by design because they belong to parallel work:
 
-- `/Users/altunhasanli/dev/phalcom/phalcom/examples/ide-golden/src/main.ph`
-- `/Users/altunhasanli/dev/phalcom/phalcom/examples/ide-golden/src/comprehensive/`
-- `/Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/tests/semantic/capabilities/callable_publication_capabilities.rs`
+- `/Users/altunhasanli/dev/telos/telos/examples/ide-golden/src/main.telos`
+- `/Users/altunhasanli/dev/telos/telos/examples/ide-golden/src/comprehensive/`
+- `/Users/altunhasanli/dev/telos/telos/telos-semantic/tests/semantic/capabilities/callable_publication_capabilities.rs`
 
 The repository is therefore pushed at the latest owned commit, but the shared worktree is not literally clean and Parts 1–3 are not release-complete.
 

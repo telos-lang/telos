@@ -8,7 +8,7 @@ kind: requirements-analysis
 status: PROPOSED
 completion: NOT_STARTED
 verification: UNVERIFIED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 repository_revision_audited: 5a5bf8b218c2fbcfd785bfa41bb4eb7fec21c521
 analysis_date: 2026-10-05
@@ -19,7 +19,7 @@ next_plan_target: LANG007.C4.P3
 # LANG007.C4.P3 — First-class Pack and Call/Rest Convergence
 ## Detailed Implementation Requirements Analysis and Planning Basis
 
-**Project:** Telos / `aureat/phalcom-lang`
+**Project:** Telos / `aureat/telos-lang`
 **Checkpoint:** `LANG007.C4` — Structural Static Upgrade
 **Plan under analysis:** `LANG007.C4.P3` — First-class Pack and call/rest convergence
 **Repository baseline audited:** `main @ 5a5bf8b218c2fbcfd785bfa41bb4eb7fec21c521`
@@ -159,11 +159,11 @@ C1–C3 implementation records are also relevant wherever they define canonical 
 The current repository audit traced at least the following paths:
 
 ```text
-phalcom-ast/src/
+telos-ast/src/
     ast.rs
     parser.rs
 
-phalcom-semantic/src/
+telos-semantic/src/
     static_value/{mod.rs,store.rs}
     static_definition.rs
     static_eval/**
@@ -173,7 +173,7 @@ phalcom-semantic/src/
            instantiation.rs,type_lambda.rs,projection.rs}
     metadata/**
 
-phalcom-core/src/
+telos-core/src/
     heap/{object.rs,tuple.rs,pack_builder.rs,trace.rs,mod.rs,accessors.rs}
     product/{mod.rs,shape.rs,storage.rs,layout.rs,view.rs}
     parameters.rs
@@ -185,14 +185,14 @@ phalcom-core/src/
     value/{mod.rs,repr.rs,render.rs}
     universe/{core_classes.rs,primitives.rs}
 
-phalcom-core/core/universe/src/collections/
-    tuple.ph
-    record.ph
+telos-core/core/universe/src/collections/
+    tuple.telos
+    record.telos
 
-phalcom-native-meta/src/universe.rs
-phalcom-type-meta/src/**
+telos-native-meta/src/universe.rs
+telos-type-meta/src/**
 
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
 This analysis distinguishes requirements derived from C4 records from live repository facts. Where the live implementation mechanically differs from prose examples, the current repository wins unless doing so would violate an explicitly ratified C4 invariant.
@@ -546,7 +546,7 @@ Do not add implicit `Tuple <: Pack` or `Pack <: Tuple` merely to reuse implement
 
 ## 6.1 AST already has the correct three-lane transport model
 
-`phalcom-ast/src/ast.rs` already contains:
+`telos-ast/src/ast.rs` already contains:
 
 ```rust
 pub enum ExpansionMode {
@@ -726,7 +726,7 @@ This is one of the most important implementation distinctions in P3.
 
 ## 6.9 Fixed calls already have a no-builder test seam
 
-`phalcom-core/tests/core/collections/outgoing_packs_completion.rs` already asserts that a fixed call emits none of the dynamic pack-building bytecodes.
+`telos-core/tests/core/collections/outgoing_packs_completion.rs` already asserts that a fixed call emits none of the dynamic pack-building bytecodes.
 
 P3 should strengthen rather than replace that test. The fixed-call no-allocation property should become an explicit acceptance gate and microbenchmark.
 
@@ -1532,7 +1532,7 @@ Do not reinterpret `**args: ConfigArgs` to mean whole-Pack typing; that would co
 
 ## 14.3 Runtime ParameterShape remains call-binding authority
 
-`phalcom-core/src/parameters.rs` and `phalcom-core/src/method/mod.rs` already carry normalized fixed/rest call shape.
+`telos-core/src/parameters.rs` and `telos-core/src/method/mod.rs` already carry normalized fixed/rest call shape.
 
 P3 should extend their value-materialization behavior, not add a Pack-specific selector parser or duplicate call-shape model.
 
@@ -2312,12 +2312,12 @@ and method/closure/Fiber parity.
 Focused suites across:
 
 ```text
-phalcom-ast
-phalcom-semantic
-phalcom-modules (if metadata/interface touched)
-phalcom-core
-phalcom-type-meta (if Pack ordinary type node added)
-phalcom-lsp (if source AST/token presentation changed)
+telos-ast
+telos-semantic
+telos-modules (if metadata/interface touched)
+telos-core
+telos-type-meta (if Pack ordinary type node added)
+telos-lsp (if source AST/token presentation changed)
 ```
 
 plus C1–C3 pack regressions and P2 static suites.
@@ -2385,13 +2385,13 @@ This is a targeting map, not a promise that every listed file must change.
 ## AST/parser
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     generic application anonymous Pack remainder syntax
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     parse *:T / **:T / ***:T in Pack type application contexts
 
-phalcom-ast/tests/parser.rs
+telos-ast/tests/parser.rs
 ```
 
 Existing `ExpansionMode`, `RestMode`, and `PackItem` should be reused.
@@ -2399,78 +2399,78 @@ Existing `ExpansionMode`, `RestMode`, and `PackItem` should be reused.
 ## Semantic types
 
 ```text
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     proper Pack type / symbolic Pack-from-lanes representation
 
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/annotation.rs
     Pack application/remainder lowering
 
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/checker/inference.rs
     visitor/normalization/relation integration
 ```
 
 ## Static semantics
 
 ```text
-phalcom-semantic/src/static_value/{mod.rs,store.rs}
+telos-semantic/src/static_value/{mod.rs,store.rs}
     StaticValue::Pack + backing/slice
 
-phalcom-semantic/src/static_definition.rs
+telos-semantic/src/static_definition.rs
     retain parameter mode
 
-phalcom-semantic/src/checker/{expression.rs,static_body.rs}
+telos-semantic/src/checker/{expression.rs,static_body.rs}
     checked Pack construction/value variadic application
 
-phalcom-semantic/src/static_eval/**
+telos-semantic/src/static_eval/**
     Pack build/spread/view/application capture
 
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
     parameter mode / Pack content fingerprints
 ```
 
 ## Declarations/Universe identity
 
 ```text
-phalcom-semantic/src/declarations.rs
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/core/universe/src/collections/pack.ph  // likely new
+telos-semantic/src/declarations.rs
+telos-native-meta/src/universe.rs
+telos-core/src/universe/core_classes.rs
+telos-core/core/universe/src/collections/pack.telos  // likely new
 ```
 
 ## Runtime storage
 
 ```text
-phalcom-core/src/heap/pack.rs           // likely new PackObject
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/product/{shape.rs,layout.rs,storage.rs,mod.rs,view.rs}
-phalcom-core/src/value/{repr.rs,mod.rs,render.rs}
+telos-core/src/heap/pack.rs           // likely new PackObject
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/product/{shape.rs,layout.rs,storage.rs,mod.rs,view.rs}
+telos-core/src/value/{repr.rs,mod.rs,render.rs}
 ```
 
 ## Call/rest/compiler
 
 ```text
-phalcom-core/src/heap/pack_builder.rs
-phalcom-core/src/parameters.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/{mod.rs,expr.rs}
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/{block.rs,fiber.rs}
+telos-core/src/heap/pack_builder.rs
+telos-core/src/parameters.rs
+telos-core/src/method/mod.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/{mod.rs,expr.rs}
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/{block.rs,fiber.rs}
 ```
 
 ## Metadata if required
 
 ```text
-phalcom-type-meta/src/{type_node.rs,scoped_type.rs,validate.rs,...}
-phalcom-semantic/src/metadata/**
+telos-type-meta/src/{type_node.rs,scoped_type.rs,validate.rs,...}
+telos-semantic/src/metadata/**
 ```
 
 Do not add durable StaticPack value metadata in P3 merely because Pack type metadata changes.

@@ -16,7 +16,7 @@ deferred_reason: null
 # LSPX001.C1.P1 — callable semantics lsp review
 ## Architecture Review, Code Review, Correctness Audit, and Verification Report
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Scope:** callable semantic analysis, canonical declaration knowledge, call typing, source attachment, semantic presentation, editor semantic queries, LSP integration, IDE behavior, incremental correctness, and verification infrastructure.
 
 ---
@@ -27,9 +27,9 @@ The callable architecture is moving in the correct direction and has improved su
 
 The strongest architectural decision is now clear and mostly enforced:
 
-> `phalcom-semantic` owns semantic truth; editor and LSP layers consume protocol-neutral semantic products rather than independently reconstructing language semantics.
+> `telos-semantic` owns semantic truth; editor and LSP layers consume protocol-neutral semantic products rather than independently reconstructing language semantics.
 
-That is the correct foundation for Phalcom, especially given the language's planned support for callable families, typed dispatch, multidispatch, refinement, ADTs/GADTs, exact variant types, generics, and advisory inference.
+That is the correct foundation for Telos, especially given the language's planned support for callable families, typed dispatch, multidispatch, refinement, ADTs/GADTs, exact variant types, generics, and advisory inference.
 
 Important migrations that are already complete or substantially complete include:
 
@@ -84,7 +84,7 @@ protocol-neutral presentation
 LSP protocol rendering
 ```
 
-`phalcom-semantic` should be the sole semantic authority for declaration identity, callable identity, parameter identity, declared types, inferred body-result types, generic specialization, overload/family resolution, member lookup, accessibility, receiver resolution, effective dispatch, formal proof, advisory knowledge, source attachment, and editor-facing semantic facts.
+`telos-semantic` should be the sole semantic authority for declaration identity, callable identity, parameter identity, declared types, inferred body-result types, generic specialization, overload/family resolution, member lookup, accessibility, receiver resolution, effective dispatch, formal proof, advisory knowledge, source attachment, and editor-facing semantic facts.
 
 The LSP must not maintain a competing semantic model.
 
@@ -110,7 +110,7 @@ A declared return annotation is a contract/premise. The inferred body result is 
 
 # 3. Strong Design Decisions
 
-## 3.1 `phalcom-semantic` as the sole semantic authority
+## 3.1 `telos-semantic` as the sole semantic authority
 
 The move away from a separate LSP semantic engine is exactly right.
 
@@ -118,7 +118,7 @@ The desired invariant should be:
 
 > If the IDE knows a semantic fact, the compiler semantic layer must be able to explain where that fact came from.
 
-This matters particularly for Phalcom because duplicating rules for callable families, refinement, typed dispatch, GADTs, specialization, and associated families inside an LSP would become unmaintainable.
+This matters particularly for Telos because duplicating rules for callable families, refinement, typed dispatch, GADTs, specialization, and associated families inside an LSP would become unmaintainable.
 
 ## 3.2 Canonical callable and field signature tables
 
@@ -152,7 +152,7 @@ is therefore the correct architecture and should become the only supported seman
 
 ## 3.4 Compiler-owned callable presentation
 
-Moving callable presentation into `phalcom-semantic` is correct.
+Moving callable presentation into `telos-semantic` is correct.
 
 The LSP should consume a semantic product conceptually like:
 
@@ -184,7 +184,7 @@ Recording whether a declaration has an explicit annotation during indexing/seman
 
 For example:
 
-```phalcom
+```telos
 const x = ...
 const y: Foo = ...
 ```
@@ -209,7 +209,7 @@ A self-relative formal type is meaningful semantic knowledge. Mapping it to `Unk
 
 For example:
 
-```phalcom
+```telos
 class Builder {
     clone() -> Self
 }
@@ -277,7 +277,7 @@ Missing source information should only affect source-oriented metadata such as r
 
 A naive editor implementation that merges own members with base members and deduplicates names is not equivalent to effective semantic dispatch.
 
-Phalcom members may represent overloads, family members, typed-dispatch candidates, overrides, hidden members, or specializations.
+Telos members may represent overloads, family members, typed-dispatch candidates, overrides, hidden members, or specializations.
 
 Failure modes include:
 
@@ -386,7 +386,7 @@ Prefer semantically explicit APIs and types.
 
 For:
 
-```phalcom
+```telos
 fn f() -> Animal {
     Dog()
 }
@@ -405,7 +405,7 @@ The internal model must preserve both even if a particular editor presentation c
 
 ## 6.3 Native/intrinsic callables need full canonical signatures
 
-Native callables should not become semantically second-class merely because they have no Phalcom body.
+Native callables should not become semantically second-class merely because they have no Telos body.
 
 They still need canonical identity, parameter IDs, labels, arity/rest information, generic parameters, formal types, result type, visibility, callable kind, and documentation metadata where available.
 
@@ -449,7 +449,7 @@ A likely future problem is cache-key design. A declaration presentation can be k
 
 # 8. Callable Families and Overloads
 
-Phalcom's callable-family model is richer than the ordinary LSP assumption:
+Telos's callable-family model is richer than the ordinary LSP assumption:
 
 ```text
 name -> overload list
@@ -526,7 +526,7 @@ Hover is a strong test of whether the architecture is truly canonical.
 
 The desired eventual output can support full signatures such as:
 
-```phalcom
+```telos
 method(
     _ param1: Type1,
     _ param2: Type2,
@@ -557,7 +557,7 @@ Completion is the IDE feature most likely to accidentally recreate a semantic en
 
 For:
 
-```phalcom
+```telos
 receiver.<cursor>
 ```
 
@@ -682,7 +682,7 @@ declared    -> inferred
 family      -> arbitrary member
 ```
 
-Phalcom may eventually benefit from distinct presentation modes for declaration, specialized call-site, hover, diagnostic, and reflection views, backed by shared lower-level type presentation.
+Telos may eventually benefit from distinct presentation modes for declaration, specialized call-site, hover, diagnostic, and reflection views, backed by shared lower-level type presentation.
 
 ---
 
@@ -796,7 +796,7 @@ Premature widening will degrade hover, branch-local completion, pattern-refined 
 
 # 23. Future Risk: Family Identity vs Selected Member Identity
 
-Phalcom increasingly treats callable families as first-class values/concepts.
+Telos increasingly treats callable families as first-class values/concepts.
 
 IDE queries therefore need to distinguish:
 
@@ -816,7 +816,7 @@ A single concrete `CallableId` may not be sufficient for every editor semantic t
 
 For:
 
-```phalcom
+```telos
 const f = object.method
 ```
 
@@ -830,7 +830,7 @@ Hover and call typing must preserve that distinction, especially for receiver-de
 
 # 25. Closures and Callable Symmetry
 
-Phalcom's increasingly uniform model of functions, methods, constructors, variant constructors, closures, callable families, and bound callable families is a strength.
+Telos's increasingly uniform model of functions, methods, constructors, variant constructors, closures, callable families, and bound callable families is a strength.
 
 The editor/type infrastructure should exploit that symmetry rather than develop separate presentation and typing pipelines for each callable category.
 
@@ -852,7 +852,7 @@ The LSP should not infer call-shape compatibility from visible parameter counts.
 
 # 27. `Unknown` vs `Dynamic`
 
-Phalcom should preserve the distinction:
+Telos should preserve the distinction:
 
 ```text
 Unknown != Dynamic
@@ -868,7 +868,7 @@ Collapsing them in callable analysis or presentation makes diagnostics and edito
 
 # 28. Diagnostics and Callable Proof Explanations
 
-Callable resolution should connect to Phalcom's structured explanation architecture.
+Callable resolution should connect to Telos's structured explanation architecture.
 
 A failed call should eventually be able to explain candidate-by-candidate rejection:
 
@@ -1045,11 +1045,11 @@ Important regressions include:
 Some invariants are important enough to test mechanically:
 
 ```text
-phalcom-lsp must not import checker internals
+telos-lsp must not import checker internals
 ```
 
 ```text
-phalcom-lsp must not traverse AST to derive semantic type annotations
+telos-lsp must not traverse AST to derive semantic type annotations
 ```
 
 ```text
@@ -1080,11 +1080,11 @@ A credible callable/LSP completeness claim should require at least:
 cargo +stable fmt --all -- --check
 git diff --check
 
-RUSTFLAGS="" cargo +stable check -p phalcom-semantic
-RUSTFLAGS="" cargo +stable test -p phalcom-semantic
+RUSTFLAGS="" cargo +stable check -p telos-semantic
+RUSTFLAGS="" cargo +stable test -p telos-semantic
 
-RUSTFLAGS="" cargo +stable check -p phalcom-lsp
-RUSTFLAGS="" cargo +stable test -p phalcom-lsp --test integration
+RUSTFLAGS="" cargo +stable check -p telos-lsp
+RUSTFLAGS="" cargo +stable test -p telos-lsp --test integration
 
 RUSTFLAGS="" cargo +stable check --workspace --all-targets
 RUSTFLAGS="" cargo +stable test --workspace
@@ -1159,4 +1159,4 @@ The most important invariant for the next phase is:
 
 > The editor must never know less precisely what a semantic fact means merely because it is being presented to an IDE, and it must never invent a semantic fact that the compiler itself did not produce.
 
-If that invariant is enforced, the current callable infrastructure is a strong base for the more advanced callable-family, typed-dispatch, ADT/GADT, refinement, and higher-kinded features planned for Phalcom.
+If that invariant is enforced, the current callable infrastructure is a strong base for the more advanced callable-family, typed-dispatch, ADT/GADT, refinement, and higher-kinded features planned for Telos.

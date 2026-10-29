@@ -1,15 +1,15 @@
 # Independent review of U-GC's heap/vm spine diff — the sign-off the plan always mandated
 
 - Date: 2026-07-20
-- Reviewed: `git diff 7480d75~1..94b6bbf -- phalcom-core/src/heap phalcom-core/src/vm
-  phalcom-core/src/value` (Win A boxing, `trace_object`, `Heap::collect`, `System.gc`, safepoint
+- Reviewed: `git diff 7480d75~1..94b6bbf -- telos-core/src/heap telos-core/src/vm
+  telos-core/src/value` (Win A boxing, `trace_object`, `Heap::collect`, `System.gc`, safepoint
   latch) plus `cdd2117` (`temp_roots` push/pop escape hatch, paired fix)
 - Reviewed against: [U-GC plan.md](../forge/units/U-GC/plan.md) §3/Rubric/§7/§10,
   [TDR-0047](../../decisions/accepted/0047-non-moving-mark-sweep-collector.md),
   [memory-management.md](../spec/current/memory-management.md) §1–§7
 - Reviewer: done in-conversation, no subagent — the collector was already landed and green on
   `main`; this is the missing independent adversarial pass the plan's own text required
-  ("Reviewer ON — hand the diff to `phalcom-reviewer`; do not self-approve") but that, on the
+  ("Reviewer ON — hand the diff to `telos-reviewer`; do not self-approve") but that, on the
   evidence, never actually ran before the code merged
 - **Verdict: APPROVE.** No BLOCK-level finding. One follow-up worth a DEFERRED entry (§9 below).
 
@@ -20,7 +20,7 @@
 | 1 | **M1 non-moving** — no compaction, `SlotMap` keys stable across a collect | **PASS** | `heap/mod.rs::collect` sweeps via `self.objects.retain(\|id, _\| marked.contains_key(id))` — retained keys are untouched, nothing moves |
 | 2 | **M3 root set matches spec §2.1** — including the two historically-missed roots, `sealed_classes`/`checking` | **PASS** | `vm/gc.rs::collect_roots`'s exhaustive destructure lists both; `out.extend(sealed_classes.values().copied())` and `out.extend(checking.iter().copied())` |
 | 3 | **Edge table (§2.3) complete**, especially the two historically-missed edges `Block.closure` / `Upvalue::Open.fiber` | **PASS** | `heap/trace.rs`: `Object::Block(block) => push(block.closure)`; `Upvalue::Open { fiber, .. } => push(*fiber)` |
-| 4 | **M4 no finalization** — zero `impl Drop` on the object graph | **PASS** | `rg "impl Drop" phalcom-core/src/{heap,vm,value}` → zero hits |
+| 4 | **M4 no finalization** — zero `impl Drop` on the object graph | **PASS** | `rg "impl Drop" telos-core/src/{heap,vm,value}` → zero hits |
 | 5 | **M5 kernel cycle** — `Metaclass`-instance-of-itself doesn't trap the marker, never swept | **PASS** | `collect`'s worklist only pushes on `marked.insert(id, ()).is_none()` — an already-marked node is never re-pushed, so a self-referential cycle terminates. `universe.each_handle` roots the kernel unconditionally |
 | 6 | **Safepoint discipline** — `alloc` only latches, collection only at the dispatch back-edge | **PASS** | `Heap::insert`: `if len >= next_gc { gc_pending = true }` with an explicit `// LATCH ONLY — never collect here` comment; `dispatch.rs` calls `self.service_gc_safepoint()` once, at the top of the loop body before the frame is read |
 | 7 | **Deep-graph safety** — worklist-based mark, not native recursion | **PASS** | `let mut gray: Vec<ObjRef>` + `while let Some(id) = gray.pop()` in `Heap::collect` |

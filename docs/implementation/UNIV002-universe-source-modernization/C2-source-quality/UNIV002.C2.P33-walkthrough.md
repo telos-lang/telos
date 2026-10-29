@@ -15,7 +15,7 @@ verification: FOCUSED_TESTED
 
 Replaced the summary comment above `FloatReduction.mean` with:
 
-```phalcom
+```telos
 /// Computes the mean of finite Float values; empty input raises ArgumentError.
 ```
 
@@ -27,11 +27,11 @@ behavior changed.
 
 - Source commit: `e013305787c37873a08bbf24ba57150e60109b41`
 - Exact committed source diff: one comment replacement in
-  `packages/universe/src/math/reduction.ph`.
+  `packages/universe/src/math/reduction.telos`.
 - `git show --check` and scoped `git diff --check` passed.
 - Independent committed-tree reconciliation confirmed 174 source paths, no
   additions or removals, and 21 files changed from MOD1. The inventory hash
-  for `math/reduction.ph` is
+  for `math/reduction.telos` is
   `1115408774517e2a4a6b788f73ee403a001bbc1a734b1ad87a5436f2403532a4`.
 - No tests were run; no semantic, runtime, native, or production-cutover
   claim is made.

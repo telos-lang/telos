@@ -20,17 +20,17 @@ This handoff records the established interfaces, invariants, and instructions fo
 1. [C4 Checkpoint Record](LANG007.C4-CHECKPOINT.md) for checkpoint-wide authority and ledger.
 2. [P5 Implementation Plan](LANG007.C4.P5-implementation-plan.md) for the architecture and task breakdown.
 3. [P5 Walkthrough](LANG007.C4.P5-walkthrough.md) for verification evidence and changes made.
-4. Normative structural reflection declarations in `phalcom-core/core/universe/src/reflection/structural.ph`.
+4. Normative structural reflection declarations in `telos-core/core/universe/src/reflection/structural.telos`.
 
 ## Established Takeover Interfaces and Invariants
 
 1. **Lower Structural Authority:**
-   - `phalcom-semantic/src/structural.rs` remains the canonical classifier for `StructuralClassification` (`OrderedProduct`, `UnorderedProduct`, `Sum`).
+   - `telos-semantic/src/structural.rs` remains the canonical classifier for `StructuralClassification` (`OrderedProduct`, `UnorderedProduct`, `Sum`).
    - Nominal data with named fields classify as `UnorderedProduct(UnorderedProductForm::Data { owner })`.
    - Nominal data with positional/empty fields classify as `OrderedProduct(OrderedProductForm::Data { owner })`.
 
 2. **Domain-Neutral Member Projection:**
-   - Located in `phalcom-semantic/src/member_projection.rs`.
+   - Located in `telos-semantic/src/member_projection.rs`.
    - `StaticMemberProjectionOutcome` cleanly distinguishes `ReducedValue(StaticValueRef)` from `Stuck(MemberProjection)` and `Invalid(Box<str>)`.
    - Evaluator does not fabricate fake `TypeId`s in `TypeStore` for values or reflection terms.
 
@@ -40,7 +40,7 @@ This handoff records the established interfaces, invariants, and instructions fo
    - Explicit user `impl`s targeting canonical structural traits are sealed and rejected with `DiagnosticCode::ConformanceCompilerDerivedTrait`.
 
 4. **Universal Structural Reflection Projector:**
-   - Centralized in `phalcom-semantic/src/structural_reflection.rs` (`StructuralReflectionProjector`).
+   - Centralized in `telos-semantic/src/structural_reflection.rs` (`StructuralReflectionProjector`).
    - Evaluates:
      - `Product::Kind`: returns `ProductKind::Ordered` or `ProductKind::Unordered`.
      - `Product::Shape`: returns `ProductShape::Ordered(...)` or `ProductShape::Unordered(...)`.

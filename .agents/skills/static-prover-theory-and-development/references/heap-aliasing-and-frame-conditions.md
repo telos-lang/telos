@@ -44,7 +44,7 @@ User syntax need not expose `modifies` immediately; compiler can infer conservat
 
 ## Aliasing
 
-If `other === self`, writing `other.field` affects `self.field`. Source restrictions on receiver-local field access can simplify ordinary Phalcom code, but calls may mutate receiver/arguments indirectly.
+If `other === self`, writing `other.field` affects `self.field`. Source restrictions on receiver-local field access can simplify ordinary Telos code, but calls may mutate receiver/arguments indirectly.
 
 ## `old` values
 
@@ -66,7 +66,7 @@ Without effect contracts, assume passed mutable objects/buffers may change. This
 
 ## Separation logic
 
-For sophisticated heap reasoning, separation logic expresses disjoint ownership and local reasoning. It is valuable if Phalcom later adopts ownership/capability concepts, but is probably beyond a first prover unless heap contracts demand it.
+For sophisticated heap reasoning, separation logic expresses disjoint ownership and local reasoning. It is valuable if Telos later adopts ownership/capability concepts, but is probably beyond a first prover unless heap contracts demand it.
 
 ---
 
@@ -167,7 +167,7 @@ If semantic analysis proves an object is freshly allocated and does not escape, 
 
 ### Callbacks and reentrancy
 
-A call that invokes user code can mutate shared/aliased objects even if the immediate native primitive itself writes nothing. Effects must be transitive and include callbacks. FFI summary `pure` is unsound if it calls back into arbitrary Phalcom.
+A call that invokes user code can mutate shared/aliased objects even if the immediate native primitive itself writes nothing. Effects must be transitive and include callbacks. FFI summary `pure` is unsound if it calls back into arbitrary Telos.
 
 ### Separation logic boundary
 
@@ -177,7 +177,7 @@ Separation logic's separating conjunction:
 P * Q
 ```
 
-asserts ownership of disjoint heap portions, enabling local frame reasoning. It is powerful when ownership/disjointness is first-class. Without language support, aliasing and dynamic object graphs may make annotations burdensome. A first Phalcom prover can use effect regions + alias analysis and revisit separation logic if heap proofs dominate.
+asserts ownership of disjoint heap portions, enabling local frame reasoning. It is powerful when ownership/disjointness is first-class. Without language support, aliasing and dynamic object graphs may make annotations burdensome. A first Telos prover can use effect regions + alias analysis and revisit separation logic if heap proofs dominate.
 
 ### Tests
 

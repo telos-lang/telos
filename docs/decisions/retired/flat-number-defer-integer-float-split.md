@@ -12,7 +12,7 @@
 > This ADR's own §"Related" lists ADR-0012/ADR-0009 only and never mentions ADR-0024
 > or ADR-0005, and its Consequences anticipated "a later split arrives as an additive
 > amendment ADR (superseding this one)" without knowing one already existed. The user
-> has now ruled directly: **the split (ADR-0024) is Phalcom's committed numeric
+> has now ruled directly: **the split (ADR-0024) is Telos's committed numeric
 > surface.** `DEC-U12 = A` below is reversed. The code (`class Number {}`, flat) has
 > not yet been updated to match ADR-0024 — this is unbuilt, not merely undocumented.
 - Related: [TDR-0011](../accepted/0011-selector-signature-encoding-and-dispatch.md)
@@ -25,7 +25,7 @@
 
 ## Context
 
-[U12](../forge/units/U12/plan.md) asks whether Phalcom's numeric surface should
+[U12](../forge/units/U12/plan.md) asks whether Telos's numeric surface should
 stay a **single flat `Number`** (one class, `f64`-backed, as the tree ships
 today) or split now into a `Integer` / `Float` (or a wider numeric tower)
 hierarchy with distinct representations and promotion rules.
@@ -45,7 +45,7 @@ most programs.
 pre-release, per the standing delegated-decision protocol).
 
 - No runtime change lands with this unit. `Number` remains the sole numeric
-  class, `f64`-backed, exactly as bootstrapped in `core.ph`.
+  class, `f64`-backed, exactly as bootstrapped in `core.telos`.
 - The split is **not precluded.** The handle heap (ADR-0009) and the
   signature-keyed dispatch (ADR-0012) both leave a future `Integer`/`Float`
   representation — including a tagged small-int or boxed bignum — implementable

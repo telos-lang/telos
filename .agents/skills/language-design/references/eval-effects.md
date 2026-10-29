@@ -1,6 +1,6 @@
 # Evaluation Strategy & Effects
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** designing/critiquing evaluation order, laziness/strictness, purity, or an effect system (monads / algebraic effects).
 
 ## Contents
@@ -112,5 +112,5 @@
 **Impl.** all four are delimited continuations under different names: a handler captures the stack slice from `perform` to the handler; resuming zero times = exception, once = async/generator, many = backtracking. → errors.md · concurrency.md
 **Hazard — effect handlers ⊗ resource cleanup / multi-shot resumption (CROWN JEWEL).** A handler that resumes a captured continuation *twice* re-runs everything after the `perform` — including code already past an `ensure`/`finally`, or a continuation that escapes and resumes after its resource scope closed. One-shot restriction (OCaml 5) or linear continuations tame it; unrestricted multi-shot ⊗ `defer`/`Drop`/`ensure` gives double-cleanup or use-after-free. Ties errors.md cleanup ordering and closures-control non-local-return. → overlay
 
-## Phalcom anchor
+## Telos anchor
 Control flow is **blocks (thunks) sent as messages** — explicit call-by-need *for control only*: `and:`/`or:`/`ifTrue:` are lazy because the argument block isn't evaluated until sent `call`/`value`, and the compiler inlines these sacred selectors (Axis 4 hazard). Everything else is **strict call-by-sharing** (Axis 1) over object references. There is **no effect system**: effects are untracked/ambient (Axis 6, row 1) — no purity guarantee, so no free memoization/reordering (Axis 5 hazard applies to any future optimizer). An effect system would buy composable, typed control (unify exceptions + non-local return + future async as one handler mechanism, Axis 8) but costs a static effect discipline that a dynamic message-send language has no place to record — every send would need an effect row the runtime can't check, so it stays ambient by design. → overlay

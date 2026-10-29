@@ -7,7 +7,7 @@
 - Amends: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) for `@intrinsic` source attribute status; [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md) for source declaration syntax and native-type-member phrasing
 - Depends on: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md), [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md)
 - Related: LANG007.C1; `docs/specs/source-declarations.md`; `docs/specs/type-members.md`; `docs/specs/universe.md`
-- Repository evidence revision: `aureat/phalcom-lang@33ee08f2`
+- Repository evidence revision: `aureat/telos-lang@33ee08f2`
 
 ## Context
 
@@ -19,7 +19,7 @@ However, treating compiler-intrinsic declarations as `@intrinsic` attributes or 
 
 1. `intrinsic` is a first-class lexical source keyword and declaration modifier.
 2. Lexing and parsing normalize the modifier into `ImplementationKind::Intrinsic`. The four canonical implementation categories are:
-   - `Phalcom`: ordinary source-language implementation body;
+   - `Telos`: ordinary source-language implementation body;
    - `Native`: host/native runtime binding;
    - `Foreign`: bounded foreign interface binding;
    - `Intrinsic`: implementation provided directly by canonical compiler/semantic intrinsic semantics.

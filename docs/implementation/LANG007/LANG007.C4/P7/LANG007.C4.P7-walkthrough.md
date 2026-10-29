@@ -13,7 +13,7 @@ branch: main
 
 ## Summary
 
-`LANG007.C4.P7` implements recursive generic static computation, bounded application memoization, normalized static residual generation, and incremental symbolic product fingerprinting in `phalcom-semantic`. It satisfies the requirements of LANG007.C4 without runtime Iterator dispatch in the static evaluator, without quadratic Pack-lane copying, and without inventing an evaluator-local type checker.
+`LANG007.C4.P7` implements recursive generic static computation, bounded application memoization, normalized static residual generation, and incremental symbolic product fingerprinting in `telos-semantic`. It satisfies the requirements of LANG007.C4 without runtime Iterator dispatch in the static evaluator, without quadratic Pack-lane copying, and without inventing an evaluator-local type checker.
 
 Key accomplishments:
 - **Bounded Application Memoization & Cycle Detection (T3, T4):** `StaticApplicationKey` normalizes static definitions, values, residuals, and branch proofs. `StaticApplicationMemo` caches exact subproblems and detects direct/mutual recursion (`StaticCycle`), formatting cycle provenance paths with `↻`.
@@ -36,12 +36,12 @@ Key accomplishments:
 ## Tasks Completed
 
 ### T3 & T4: Bounded Application Memoization & Cycle Detection
-- Implemented `StaticApplicationKey` and `StaticApplicationMemo` in `phalcom-semantic/src/static_eval/application.rs`.
+- Implemented `StaticApplicationKey` and `StaticApplicationMemo` in `telos-semantic/src/static_eval/application.rs`.
 - Tracks exact cycles (`StaticCycle`) across direct and mutual recursions with deterministic markers.
 - Charged step and traversal budgets to prevent runaway recursion.
 
 ### T5: Static Residual Store
-- Implemented `StaticResidualStore` in `phalcom-semantic/src/static_eval/residual.rs`.
+- Implemented `StaticResidualStore` in `telos-semantic/src/static_eval/residual.rs`.
 - Defined `StaticResidualData` variants and store-safe validation logic.
 - Implemented interning with structural hashing and trusted branch contexts.
 
@@ -50,7 +50,7 @@ Key accomplishments:
 - Integrated proof goals (`Equivalent`, `Subtype`, `Conforms`) with active branch assumptions and bounded relation solvers.
 
 ### T7: Residual Specialization Engine
-- Implemented `specialize_residual` in `phalcom-semantic/src/static_eval/specialize.rs` across Gates G7.A–G7.E.
+- Implemented `specialize_residual` in `telos-semantic/src/static_eval/specialize.rs` across Gates G7.A–G7.E.
 - Substituted proof goals and parameters, maintaining provenance and validating specialized domains.
 
 ### T8 & T9: Conditional and Match Residuals
@@ -69,9 +69,9 @@ Key accomplishments:
 - Charged node allocations and variable-size payloads; verified prompt cancellation handling.
 
 ### T12: Incremental Parity & Cross-Session Product Fingerprints
-- Implemented `phalcom-semantic/src/db/static_fingerprint.rs` for stable content hashing (`INC-005`).
+- Implemented `telos-semantic/src/db/static_fingerprint.rs` for stable content hashing (`INC-005`).
 - Retained owning residual store on `StaticConstantProduct` and `StaticDefinitionProduct`.
-- Added generalized `FieldKey` Record metadata export in `phalcom-semantic/src/metadata/export.rs`.
+- Added generalized `FieldKey` Record metadata export in `telos-semantic/src/metadata/export.rs`.
 
 ### T13: Diagnostics, Performance Certification, and Lifecycle Closure
 - Confirmed fail-closed `StaticEvalError` and `StaticEvalOutcome` mappings.
@@ -105,4 +105,4 @@ All tests pass cleanly:
 - `semantic::incremental::pack_types`: **6/6 PASS**
 - `semantic::foundations::static_constants`: **31/31 PASS**
 - `semantic::foundations::static_values_pack`: **1/1 PASS**
-- `RUSTFLAGS='' cargo check -p phalcom-core --tests`: **CLEAN PASS**
+- `RUSTFLAGS='' cargo check -p telos-core --tests`: **CLEAN PASS**

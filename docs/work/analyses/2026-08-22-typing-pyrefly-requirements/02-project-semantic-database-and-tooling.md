@@ -3,26 +3,26 @@
 **Status:** Draft implementation specification<br>
 **Depends on:** Specification 01’s persistent type identities, type-constructor descriptors, relation contracts, and annotation-lowering interface<br>
 **Enables:** project/package checking, import-aware typing, incremental reuse, CLI correctness, LSP static diagnostics, and a compiler/LSP single type source of truth<br>
-**Primary owners:** `phalcom-modules`, `phalcom-semantic`, `phalcom-core`, `phalcom-lsp`<br>
+**Primary owners:** `telos-modules`, `telos-semantic`, `telos-core`, `telos-lsp`<br>
 **Non-goal:** parallelizing all semantic queries or replacing current LSP `ValueShape` analysis
 
 ## 1. Problem statement
 
-Phalcom has two partial semantic worlds which must converge without erasing their distinct roles.
+Telos has two partial semantic worlds which must converge without erasing their distinct roles.
 
-The compiler already discovers packages/modules, creates unlinked/linked interfaces, and separates semantic from runtime dependency graphs. Project, package, and owned-module entry selections use that discovery/linking path; inline and standalone selections also run local semantic type checking ([`compile_entry_selection`](../../../../phalcom-core/src/modules/compile.rs#L125-L450)). The linked interfaces only carry declaration/import/export linkage ([`interface.rs`](../../../../phalcom-modules/src/interface.rs)); they do not expose resolved type parameter descriptors, superclass/protocol headers, generic member surfaces, or diagnostic ownership. Therefore a body checker cannot resolve imported types or members from a stable header environment.
+The compiler already discovers packages/modules, creates unlinked/linked interfaces, and separates semantic from runtime dependency graphs. Project, package, and owned-module entry selections use that discovery/linking path; inline and standalone selections also run local semantic type checking ([`compile_entry_selection`](../../../../telos-core/src/modules/compile.rs#L125-L450)). The linked interfaces only carry declaration/import/export linkage ([`interface.rs`](../../../../telos-modules/src/interface.rs)); they do not expose resolved type parameter descriptors, superclass/protocol headers, generic member surfaces, or diagnostic ownership. Therefore a body checker cannot resolve imported types or members from a stable header environment.
 
-The present `run_semantic_typecheck` creates a new store, a local parent map, a string resolver, and a checker for one parsed program ([`compile.rs`](../../../../phalcom-core/src/modules/compile.rs#L513-L552)). It uses `ModuleId::core()` for the checked source. Its facts cannot be reused by a project compiler or editor, cannot be invalidated by a changed interface, and cannot represent a module cycle honestly.
+The present `run_semantic_typecheck` creates a new store, a local parent map, a string resolver, and a checker for one parsed program ([`compile.rs`](../../../../telos-core/src/modules/compile.rs#L513-L552)). It uses `ModuleId::core()` for the checked source. Its facts cannot be reused by a project compiler or editor, cannot be invalidated by a changed interface, and cannot represent a module cycle honestly.
 
-The LSP has a semantic-diagnostic adapter but publishes only syntax errors ([adapter](../../../../phalcom-lsp/src/diagnostics.rs#L35-L74), [publication](../../../../phalcom-lsp/src/backend.rs#L298-L315)). Its `ValueShape` system should stay because it already powers editor completion/hover/inlays and implements bounded/cancellable advisory analysis. It is explicitly not Phalcom’s static type system ([`ValueShape`](../../../../phalcom-lsp/src/semantic/facts.rs)); publishing it as static typing would create the prohibited editor-only checker.
+The LSP has a semantic-diagnostic adapter but publishes only syntax errors ([adapter](../../../../telos-lsp/src/diagnostics.rs#L35-L74), [publication](../../../../telos-lsp/src/backend.rs#L298-L315)). Its `ValueShape` system should stay because it already powers editor completion/hover/inlays and implements bounded/cancellable advisory analysis. It is explicitly not Telos’s static type system ([`ValueShape`](../../../../telos-lsp/src/semantic/facts.rs)); publishing it as static typing would create the prohibited editor-only checker.
 
 This specification builds one revisioned semantic database that turns linked module structure into typed interface and body products, then publishes immutable snapshots for compiler, CLI, LSP, and later proof consumers.
 
 ## 2. Architectural constraints
 
-1. **One formal type checker.** `phalcom-semantic` owns static type facts. Neither CLI nor LSP may recreate relation, generic, or flow rules in an adapter.
+1. **One formal type checker.** `telos-semantic` owns static type facts. Neither CLI nor LSP may recreate relation, generic, or flow rules in an adapter.
 2. **Headers before bodies.** Types named across modules, superclass/protocol declarations, and member signatures must be available from typed interface headers even if bodies form recursive semantic SCCs.
-3. **Runtime and semantic cycle policy stay distinct.** `SemanticGraph` already models type/superclass/protocol/constraint/ADT relationships independently from runtime edges ([`graph.rs`](../../../../phalcom-modules/src/graph.rs)). Type-header SCCs may be legal where runtime initialization cycles are not.
+3. **Runtime and semantic cycle policy stay distinct.** `SemanticGraph` already models type/superclass/protocol/constraint/ADT relationships independently from runtime edges ([`graph.rs`](../../../../telos-modules/src/graph.rs)). Type-header SCCs may be legal where runtime initialization cycles are not.
 4. **No stale or partial publication.** A snapshot is an immutable coherent product for one source/interface revision set. A cancelled or cyclic query never overwrites a prior coherent answer with partial data.
 5. **Incremental by recorded dependencies, not filename guesses.** Every semantic read records a stable dependency key. Changes invalidate reverse dependents of the semantic fact which changed.
 6. **Safe concurrency first.** Start with a project worker that owns mutable query state and produces `Arc` immutable snapshots. Do not introduce shared mutable solver internals, `unsafe` answer slots, or global compilation locks as the default design.
@@ -80,7 +80,7 @@ Interfaces must export only facts whose meaning does not depend on an unchecked 
 
 ### 3.3 Immutable snapshot
 
-The skeletal semantic snapshot currently stores sources/type store/surfaces/dispatch and a generation ([`snapshot.rs`](../../../../phalcom-semantic/src/snapshot.rs)). Replace it incrementally with a product whose access APIs make coherence visible:
+The skeletal semantic snapshot currently stores sources/type store/surfaces/dispatch and a generation ([`snapshot.rs`](../../../../telos-semantic/src/snapshot.rs)). Replace it incrementally with a product whose access APIs make coherence visible:
 
 ```rust
 struct SemanticTypeSnapshot {
@@ -147,7 +147,7 @@ Initial implementation may use a single project-worker `RefCell`/owned map becau
 
 ### 4.3 Dependencies and invalidation
 
-Expand the existing declaration-fingerprint invalidation shell ([`invalidation.rs`](../../../../phalcom-semantic/src/invalidation.rs)) into dependency records such as:
+Expand the existing declaration-fingerprint invalidation shell ([`invalidation.rs`](../../../../telos-semantic/src/invalidation.rs)) into dependency records such as:
 
 ```text
 SourceText(SourceId, SourceRevision)
@@ -187,7 +187,7 @@ struct TypecheckRequest {
 
 Every target is resolved through the same source/module catalog. Inline source receives an explicit generated virtual module identity and no implicit access to project imports unless a project context is supplied. A file belonging to a project becomes its actual module, while a standalone file becomes a deterministic standalone module identity. Passing a directory either selects a documented `Project`/`Package` target or produces a targeted usage diagnostic; it must not fall through to a raw file-read failure.
 
-`phalcom check` help must stop claiming syntax-only behavior. If syntax-only parsing remains valuable, expose it as `phalcom parse`, a clearly named `--syntax-only` flag, or a separate compiler operation; do not overload type-check command wording.
+`telos check` help must stop claiming syntax-only behavior. If syntax-only parsing remains valuable, expose it as `telos parse`, a clearly named `--syntax-only` flag, or a separate compiler operation; do not overload type-check command wording.
 
 ### 5.2 Modes and diagnostics
 
@@ -199,7 +199,7 @@ Every target is resolved through the same source/module catalog. Inline source r
 | `check` | Report static contradictions proved by authoritative facts; preserve dynamic/unknown boundaries according to evidence policy. | First production target. |
 | `strict` | Elevate selected missing/blocked/dynamic-boundary obligations decided by spec. | Experimental until matrix and corpus exist. |
 
-Diagnostics require stable codes, source range, module identity, severity, labels, evidence notes, and a snapshot/source revision. JSON output is a stable schema containing diagnostic source (`parser`, `phalcom-typecheck`, future `phalcom-proof`), `code`, `uri/module`, ranges, related locations, and an optional machine-readable blocker. Output order is stable by URI/range/code. CLI exit status must be documented: successful analysis with warnings differs from type errors; internal/cancelled analysis differs from user program errors.
+Diagnostics require stable codes, source range, module identity, severity, labels, evidence notes, and a snapshot/source revision. JSON output is a stable schema containing diagnostic source (`parser`, `telos-typecheck`, future `telos-proof`), `code`, `uri/module`, ranges, related locations, and an optional machine-readable blocker. Output order is stable by URI/range/code. CLI exit status must be documented: successful analysis with warnings differs from type errors; internal/cancelled analysis differs from user program errors.
 
 ## 6. LSP integration contract
 
@@ -211,7 +211,7 @@ For each document version, publication does the following atomically from the ba
 
 1. Build parser diagnostics from that exact syntax revision.
 2. Obtain type diagnostics from the compatible formal snapshot projection.
-3. Convert semantic diagnostics through the existing adapter, retaining source `phalcom-typecheck`.
+3. Convert semantic diagnostics through the existing adapter, retaining source `telos-typecheck`.
 4. Merge/deduplicate by stable diagnostic identity, sort deterministically, and publish a complete replacement set for the URI/version.
 5. Drop stale worker results; never append a late type error to a newer syntax result.
 
@@ -221,7 +221,7 @@ The existing `ValueShape` analysis continues to publish completion/hover/inlay d
 
 Once diagnostics are coherent, hover and go-to-definition may show a formal type only with evidence/source revision and a clear rendering of `Unknown`, `Dynamic`, and blocked states. Avoid representing “no type result yet” as `Dynamic`. Inlay hints may combine a formal type fact and runtime-shape hint only if their labels identify their provenance; otherwise the UI falsely implies one system proved both.
 
-Manual LSP acceptance must include rebuilding the server, configuring the extension’s server path, invoking **Phalcom: Restart Language Server**, checking the output panel, opening a multi-module fixture, editing an exported signature, and confirming stale diagnostics disappear after a fast follow-up edit. The current syntax diagnostic integration test is necessary but insufficient.
+Manual LSP acceptance must include rebuilding the server, configuring the extension’s server path, invoking **Telos: Restart Language Server**, checking the output panel, opening a multi-module fixture, editing an exported signature, and confirming stale diagnostics disappear after a fast follow-up edit. The current syntax diagnostic integration test is necessary but insufficient.
 
 ## 7. Implementation sequence
 
@@ -248,7 +248,7 @@ Manual LSP acceptance must include rebuilding the server, configuring the extens
 - Publish formal diagnostic projections in LSP, version-gated and merged with syntax diagnostics.
 - Preserve `ValueShape` as a separate input/output product. Add an explicit test proving LSP type diagnostics came from a compiler snapshot by comparing codes/ranges/revision metadata.
 
-**Exit criterion:** `phalcom check` and the editor report the same static mismatch for a checked module graph, and both clear it after the same edit.
+**Exit criterion:** `telos check` and the editor report the same static mismatch for a checked module graph, and both clear it after the same edit.
 
 ### Phase 4 — controlled performance evolution
 
@@ -276,7 +276,7 @@ Tests must include a deliberately poisoned project: one module with an invalid a
 
 **Take directly:** modular semantic products, compact IDs/tables, staged immutable snapshot publication, precise query dependency recording, explicit cycle/cancellation state, SCC-aware batching, and observable incremental metrics. The transfer’s implementation breakdown gives a compatible phased database path ([implementation breakdown](../pyrefly-transfer/implementation-breakdown.md)); its later phased specification emphasizes no partial answer publication and measured parallelism ([phased specification](../pyrefly-transfer/12-phased-implementation-specification.md)).
 
-**Adapt:** model interfaces on `phalcom-modules` rather than Python import/module rules. Key callable/member queries by Phalcom `CallableId`/`FieldId`, selector, and class/instance side. Preserve semantic versus runtime graph split. Reuse the LSP engine’s cancellation/worklist experience but make compiler snapshots the authority for formal diagnostics.
+**Adapt:** model interfaces on `telos-modules` rather than Python import/module rules. Key callable/member queries by Telos `CallableId`/`FieldId`, selector, and class/instance side. Preserve semantic versus runtime graph split. Reuse the LSP engine’s cancellation/worklist experience but make compiler snapshots the authority for formal diagnostics.
 
 **Reject:** a Python-style global import fallback, heuristic `Any` for failed imports, an editor-only type DB, shared mutable unsafe answer cells, locking an entire workspace while a type query runs, and unmeasured “blazing fast” claims. Correct coherent snapshots precede aggressive parallelism.
 

@@ -2,7 +2,7 @@
 
 A `trait` declaration introduces a nominal reusable behavioral contract. A trait owns requirements, defaults, and associated type declarations, but it does not own or inject instance representation.
 
-```phalcom
+```telos
 trait Printable {
   toString -> String
 }
@@ -10,7 +10,7 @@ trait Printable {
 
 A target satisfies a trait through an explicit conformance declaration:
 
-```phalcom
+```telos
 impl Printable for User {
   ...
 }
@@ -45,7 +45,7 @@ conformance
 
 Every trait declaration introduces distinct nominal trait identity.
 
-```phalcom
+```telos
 trait Printable {
   toString -> String
 }
@@ -100,7 +100,7 @@ A trait declaration also does not, by itself, define a first-class runtime exist
 
 A behavioral trait member declared without an implementation body is a **trait requirement**.
 
-```phalcom
+```telos
 trait Printable {
   toString -> String
 }
@@ -117,7 +117,7 @@ A conformance must satisfy the requirement with a compatible witness or an appli
 Behavioral requirements may be instance-side or class-side. A class-side
 requirement is marked with the ordinary `@class` member attribute:
 
-```phalcom
+```telos
 trait Zero {
   @class zero -> Self
 }
@@ -172,7 +172,7 @@ The requirement does not become an alias for the witness.
 
 A behavioral trait member declared with a body provides a **trait default**.
 
-```phalcom
+```telos
 trait Describable {
   describe -> String {
     self.toString
@@ -206,7 +206,7 @@ selection of default
 
 Within a trait, `Self` denotes the conforming subject type.
 
-```phalcom
+```telos
 trait Cloneable {
   clone -> Self
 }
@@ -238,7 +238,7 @@ A compatible witness may be:
 
 For example:
 
-```phalcom
+```telos
 data User(
   name: String,
 )
@@ -269,7 +269,7 @@ witness and selector rules.
 The initial `via` form supplies a class or inherent-implementation witness for
 those ordinary accessors by naming one directly declared field:
 
-```phalcom
+```telos
 class Counter {
   mut _count: Int
   mut count via _count
@@ -294,7 +294,7 @@ rules.
 
 # Selector Identity
 
-Trait behavioral requirements use the ordinary Phalcom selector model.
+Trait behavioral requirements use the ordinary Telos selector model.
 
 Selector identity is determined by the language-defined combination of:
 
@@ -319,7 +319,7 @@ The same selector rules apply when matching a requirement to a witness.
 
 A trait may declare an **associated type** whose concrete binding depends on conformance.
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 }
@@ -329,7 +329,7 @@ The associated type declaration is owned by the trait and has stable identity ac
 
 A conformance binds that declaration:
 
-```phalcom
+```telos
 impl<T> Iterator for List<T> {
   type Item = T
   ...
@@ -364,7 +364,7 @@ The unannotated declaration/binding surface remains a plain trait-owned type
 requirement with result domain `Type`, no default, no member-local parameters,
 and no additional trait-bound syntax:
 
-```phalcom
+```telos
 trait Iterator {
   type Item
 }
@@ -422,7 +422,7 @@ associated-type specifications rather than duplicated by this chapter.
 
 A conformance declaration has the form:
 
-```phalcom
+```telos
 impl TraitReference for Target {
   ...
 }
@@ -463,7 +463,7 @@ Conformance is explicit.
 
 Possessing structurally matching members does not, by itself, make a target conform to a trait.
 
-```phalcom
+```telos
 class User {
   toString -> String { ... }
 }
@@ -518,7 +518,7 @@ A conformance is established to an exact **trait reference**, not merely to a ba
 
 For a generic trait:
 
-```phalcom
+```telos
 trait Converter<Target> {
   convert -> Target
 }
@@ -580,7 +580,7 @@ If the target's effective inherent behavior contains exactly one compatible memb
 
 Example:
 
-```phalcom
+```telos
 class User {
   toString -> String {
     ...
@@ -599,7 +599,7 @@ Becoming a witness does not change the callable's inherent identity.
 
 A conformance may declare a concrete witness body using the requirement's ordinary member shape:
 
-```phalcom
+```telos
 impl Printable for User {
   toString -> String {
     ...
@@ -667,13 +667,13 @@ Trait behavior selected by an applicable conformance participates in ordinary di
 
 For a receiver whose static type and conformance evidence establish `Printable`, an applicable `toString` requirement may be called using ordinary instance syntax:
 
-```phalcom
+```telos
 object.toString
 ```
 
 and referenced through the ordinary instance callable-reference syntax where callable shape requires it:
 
-```phalcom
+```telos
 &object.method(_)
 ```
 
@@ -731,7 +731,7 @@ Requirements with the same selector but incompatible types remain separate oblig
 
 A conformance declaration may introduce its own generic parameters:
 
-```phalcom
+```telos
 impl<T> Printable for List<T> {
   ...
 }
@@ -757,7 +757,7 @@ List<T> conforms to Printable
 T conforms to Printable
 ```
 
-The source-level constraint clause uses Phalcom's ordinary generic constraint language.
+The source-level constraint clause uses Telos's ordinary generic constraint language.
 
 A conditional conformance is applicable to an exact target only when its constraints are proven.
 

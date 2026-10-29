@@ -15,8 +15,8 @@ deferred_reason: null
 # RUNT001.C1.P1 — compact error transport
 
 **Scope:** Ratified
-**Repository baseline:** `aureat/phalcom-lang@f0e51699060d31722c68b282a2d2e9a5b3260dfe`
-**Primary crates:** `phalcom-core`, `phalcom-lsp`, `phalcom-modules`
+**Repository baseline:** `aureat/telos-lang@f0e51699060d31722c68b282a2d2e9a5b3260dfe`
+**Primary crates:** `telos-core`, `telos-lsp`, `telos-modules`
 **Depends on:** none
 **Must complete before:** 16-byte `Value` migration
 
@@ -32,7 +32,7 @@ It has five architectural goals:
 4. Remove avoidable cloning of `PhError` and module-failure trees at diagnostic boundaries.
 5. Eliminate the remaining LSP/modules Clippy warnings through semantic refactors rather than lint suppression.
 
-This specification does **not** change Phalcom language semantics.
+This specification does **not** change Telos language semantics.
 
 ---
 
@@ -89,7 +89,7 @@ Spec 2 should reduce them further because `Value` itself becomes 16 bytes.
 
 ### 2.3 Family pattern matching uses interned Symbols on the successful VM path
 
-`phalcom_common::selector::{Selector, SelectorPattern}` remain the rich semantic representation for:
+`telos_common::selector::{Selector, SelectorPattern}` remain the rich semantic representation for:
 
 - parser/compiler normalization;
 - LSP;
@@ -99,11 +99,11 @@ Spec 2 should reduce them further because `Value` itself becomes 16 bytes.
 
 The VM gets a separate compiled pattern representation whose named base and labeled slots are interned `Symbol`s.
 
-Do not mutate `phalcom-common` into a VM-specific representation.
+Do not mutate `telos-common` into a VM-specific representation.
 
 ### 2.4 Rich selector reconstruction occurs only when it is actually needed
 
-A successful Family-pattern call must not construct a `phalcom_common::selector::Selector` merely to test the shape.
+A successful Family-pattern call must not construct a `telos_common::selector::Selector` merely to test the shape.
 
 A mismatch may construct/clone rich selector data because it is already on an exceptional path.
 
@@ -141,20 +141,20 @@ Read only these windows before writing code:
 
 | File | Initial lines/symbols |
 |---|---|
-| `phalcom-core/src/error.rs` | lines 1–35, 135–225 |
-| `phalcom-core/src/heap/object.rs` | lines 125–205 |
-| `phalcom-core/src/compiler/lib/expr.rs` | lines 775–795 |
-| `phalcom-core/src/vm/send.rs` | lines 900–965 |
-| `phalcom-common/src/selector.rs` | `SelectorPattern::matches`, approximately lines 250–315 |
-| `phalcom-core/src/compiler/inliner.rs` | lines 120–205 |
-| `phalcom-core/src/compiler/lib/expr.rs` | lines 500–535 |
-| `phalcom-core/src/interpret.rs` | lines 115–150 |
-| `phalcom-core/src/vm/dispatch.rs` | lines 495–530 |
-| `phalcom-core/src/modules/registry.rs` | lines 1–55 |
-| `phalcom-core/src/modules/initialize.rs` | lines 1–105 |
-| `phalcom-lsp/src/analysis_service.rs` | lines 540–825 and 850–1050 |
+| `telos-core/src/error.rs` | lines 1–35, 135–225 |
+| `telos-core/src/heap/object.rs` | lines 125–205 |
+| `telos-core/src/compiler/lib/expr.rs` | lines 775–795 |
+| `telos-core/src/vm/send.rs` | lines 900–965 |
+| `telos-common/src/selector.rs` | `SelectorPattern::matches`, approximately lines 250–315 |
+| `telos-core/src/compiler/inliner.rs` | lines 120–205 |
+| `telos-core/src/compiler/lib/expr.rs` | lines 500–535 |
+| `telos-core/src/interpret.rs` | lines 115–150 |
+| `telos-core/src/vm/dispatch.rs` | lines 495–530 |
+| `telos-core/src/modules/registry.rs` | lines 1–55 |
+| `telos-core/src/modules/initialize.rs` | lines 1–105 |
+| `telos-lsp/src/analysis_service.rs` | lines 540–825 and 850–1050 |
 | the exact LSP lint windows listed in §10 | only those windows |
-| `phalcom-modules/tests/repair_regressions.rs` | only the nine warned lines |
+| `telos-modules/tests/repair_regressions.rs` | only the nine warned lines |
 
 Do not read complete 1,000+ line source files.
 
@@ -163,7 +163,7 @@ Do not read complete 1,000+ line source files.
 Once an API is changed, use:
 
 ```bash
-cargo check -p phalcom-core --all-targets --message-format short
+cargo check -p telos-core --all-targets --message-format short
 ```
 
 or the corresponding target crate.
@@ -181,7 +181,7 @@ Do not respond to one compiler error by reading the entire containing file.
 If a search is required, prefer:
 
 ```bash
-rg -l 'PATTERN' path/... > /tmp/phalcom-sites.txt
+rg -l 'PATTERN' path/... > /tmp/telos-sites.txt
 ```
 
 over dumping hundreds of matching lines into the agent context.
@@ -212,7 +212,7 @@ Discard exploratory reasoning and source excerpts already translated into code.
 
 ## Current state
 
-`phalcom-core/src/error.rs:149` currently defines:
+`telos-core/src/error.rs:149` currently defines:
 
 ```rust
 SelectorPatternMismatch {
@@ -227,7 +227,7 @@ This one variant is the principal reason `RuntimeError`, `PhError`, and hundreds
 
 ## Required replacement
 
-In `phalcom-core/src/error.rs`, immediately before `RuntimeError`, add:
+In `telos-core/src/error.rs`, immediately before `RuntimeError`, add:
 
 ```rust
 #[derive(Debug, Clone)]
@@ -306,7 +306,7 @@ The whole diagnostic is cold. Boxing the entire context:
 
 # 5. Task B — Add representation-size regression tests
 
-Add a `#[cfg(test)]` module near the bottom of `phalcom-core/src/error.rs`.
+Add a `#[cfg(test)]` module near the bottom of `telos-core/src/error.rs`.
 
 The first test must fail on the current pre-change representation and pass after Task A:
 
@@ -341,7 +341,7 @@ Do not assert an exact byte count in this spec. Exact `repr(Rust)` enum sizes ar
 Create:
 
 ```text
-phalcom-core/src/heap/selector_pattern.rs
+telos-core/src/heap/selector_pattern.rs
 ```
 
 Move the runtime `SelectorPatternObject` definition out of `heap/object.rs` into this file.
@@ -351,7 +351,7 @@ Move the runtime `SelectorPatternObject` definition out of `heap/object.rs` into
 Use:
 
 ```rust
-use phalcom_common::selector::{
+use telos_common::selector::{
     SelectorBase,
     SelectorKind,
     SelectorKindPattern,
@@ -464,7 +464,7 @@ The compiler already has mutable access to both the VM interner and heap at patt
 Current construction is in:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs:775–790
+telos-core/src/compiler/lib/expr.rs:775–790
 ```
 
 The existing code contains:
@@ -507,7 +507,7 @@ until Spec 2 changes `Value` constructors.
 After this change, run:
 
 ```bash
-cargo check -p phalcom-core --lib --message-format short
+cargo check -p telos-core --lib --message-format short
 ```
 
 If another direct `SelectorPatternObject { pattern }` construction exists, open only that compiler-reported window and convert it to `SelectorPatternObject::compile`.
@@ -518,7 +518,7 @@ Do not repository-scan first.
 
 # 8. Task E — Implement allocation-free runtime matching
 
-`phalcom-common/src/selector.rs`'s `SelectorPattern::matches` is the semantic oracle.
+`telos-common/src/selector.rs`'s `SelectorPattern::matches` is the semantic oracle.
 
 The runtime matcher must be equivalent to it.
 
@@ -629,7 +629,7 @@ Do not accidentally pass the setter's assigned value as a structural positional 
 Target:
 
 ```text
-phalcom-core/src/vm/send.rs:approximately 915–958
+telos-core/src/vm/send.rs:approximately 915–958
 ```
 
 The existing path currently:
@@ -729,7 +729,7 @@ A later measured optimization may introduce direct structured selector interning
 Add unit tests in:
 
 ```text
-phalcom-core/src/heap/selector_pattern.rs
+telos-core/src/heap/selector_pattern.rs
 ```
 
 Test at least:
@@ -792,7 +792,7 @@ Intern a label requiring selector escaping and verify Symbol matching is indepen
 Current warning:
 
 ```text
-phalcom-core/src/compiler/inliner.rs:138
+telos-core/src/compiler/inliner.rs:138
 ```
 
 Current API:
@@ -859,7 +859,7 @@ and do not clone the node.
 Target:
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs:approximately 505–535
+telos-core/src/compiler/lib/expr.rs:approximately 505–535
 ```
 
 Replace:
@@ -904,7 +904,7 @@ The semantic behavior must be unchanged.
 Target:
 
 ```text
-phalcom-core/src/vm/dispatch.rs:503
+telos-core/src/vm/dispatch.rs:503
 ```
 
 Add:
@@ -961,7 +961,7 @@ Its existing body already pattern-matches through `&err`, so this is semanticall
 Target:
 
 ```text
-phalcom-core/src/interpret.rs:133–143
+telos-core/src/interpret.rs:133–143
 ```
 
 Replace combinator-based clone reporting with explicit ownership:
@@ -999,7 +999,7 @@ This is preferable to clever combinators because the ownership flow is explicit.
 Current:
 
 ```text
-phalcom-core/src/modules/registry.rs:18–27
+telos-core/src/modules/registry.rs:18–27
 ```
 
 uses recursive `Box` ownership and derives `Clone`.
@@ -1109,10 +1109,10 @@ The architectural improvement required here is eliminating known deep-clone path
 Current Clippy warnings:
 
 ```text
-phalcom-lsp/src/analysis_service.rs:866
+telos-lsp/src/analysis_service.rs:866
 refresh_disk_sources(... 9 args ...)
 
-phalcom-lsp/src/analysis_service.rs:934
+telos-lsp/src/analysis_service.rs:934
 process_scan_batch(... 10 args ...)
 ```
 
@@ -1400,20 +1400,20 @@ Do not silently interpret every typo as `Local`.
 Move test modules to the physical end of:
 
 ```text
-phalcom-lsp/src/semantic/engine.rs
-phalcom-lsp/src/semantic/invalidation.rs
+telos-lsp/src/semantic/engine.rs
+telos-lsp/src/semantic/invalidation.rs
 ```
 
 rather than moving production functions below them.
 
 ---
 
-# 16. Task M — `phalcom-modules` unit struct construction
+# 16. Task M — `telos-modules` unit struct construction
 
 In:
 
 ```text
-phalcom-modules/tests/repair_regressions.rs
+telos-modules/tests/repair_regressions.rs
 ```
 
 replace all nine warned occurrences:
@@ -1457,9 +1457,9 @@ Use the following progression.
 ```bash
 cargo fmt --all -- --check
 
-cargo test -p phalcom-core --lib
-cargo test -p phalcom-core --test integration
-cargo test -p phalcom-core --test invariants
+cargo test -p telos-core --lib
+cargo test -p telos-core --test integration
+cargo test -p telos-core --test invariants
 ```
 
 Run focused Family selector tests if they have a separate test target or filter.
@@ -1468,7 +1468,7 @@ Then:
 
 ```bash
 cargo clippy \
-  -p phalcom-core \
+  -p telos-core \
   --all-targets \
   --all-features \
   -- \
@@ -1478,10 +1478,10 @@ cargo clippy \
 ### LSP
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 
 cargo clippy \
-  -p phalcom-lsp \
+  -p telos-lsp \
   --all-targets \
   --all-features \
   -- \
@@ -1491,10 +1491,10 @@ cargo clippy \
 ### Modules
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 
 cargo clippy \
-  -p phalcom-modules \
+  -p telos-modules \
   --all-targets \
   --all-features \
   -- \

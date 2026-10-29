@@ -6,7 +6,7 @@
 - Program: LANG007
 - Checkpoint: LANG007.C3
 - Related plan: LANG007.C3.P4 T13; accepted implementation scope is the separate companion plan LANG007.C3.P4.R1, not a T13 amendment
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `5b629c8f5f04b275cafa7726bb3f4ce5a60e5173`
 - Ruling received against current `main`: `9cc5e40de9895c19d4cccbd8382c6e723b426eb9`
@@ -41,7 +41,7 @@ Historical pre-ruling command (not rerun for this packet):
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test core \
+  cargo test -p telos-core --test core \
   unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence -- --nocapture
 ```
 
@@ -59,11 +59,11 @@ Iterable.iter { self.iterator }
 
 Relevant live files/symbols already inspected for INC-C3-20:
 
-- `phalcom-core/core/universe/src/collections/iterator_laws.ph`: `Iterator::take`, `Iterable::iterator`, `Iterable::iter`, `Iterable::toList`, and the guarded blanket `Iterable` implementation.
-- `phalcom-semantic/src/trait_dispatch.rs::resolve_trait_evidenced_candidates` and its canonical `query_generic_conformance_proof` path.
-- `phalcom-semantic/src/checker/context.rs`: publication of `TraitDispatchSite::Evidenced`.
-- `phalcom-core/src/modules/semantic_lowering.rs`: projection of already-selected evidence; no proof search.
-- `phalcom-core/src/compiler/lib/expr.rs` and `phalcom-core/src/vm/dispatch.rs`: existing selected-default lowering/dispatch, not changed for this issue.
+- `telos-core/core/universe/src/collections/iterator_laws.telos`: `Iterator::take`, `Iterable::iterator`, `Iterable::iter`, `Iterable::toList`, and the guarded blanket `Iterable` implementation.
+- `telos-semantic/src/trait_dispatch.rs::resolve_trait_evidenced_candidates` and its canonical `query_generic_conformance_proof` path.
+- `telos-semantic/src/checker/context.rs`: publication of `TraitDispatchSite::Evidenced`.
+- `telos-core/src/modules/semantic_lowering.rs`: projection of already-selected evidence; no proof search.
+- `telos-core/src/compiler/lib/expr.rs` and `telos-core/src/vm/dispatch.rs`: existing selected-default lowering/dispatch, not changed for this issue.
 
 See INC-C3-20 §§5–14 for the detailed source-range, product, and attempt record; this packet does not claim a fresh source audit.
 
@@ -75,7 +75,7 @@ None. This is a decision packet only. The earlier T13 focused-matrix changes are
 
 - INC-C3-20 recorded the historical failing natural-chain selector and the `Unknown(UnannotatedDeclaration)` products.
 - The known-receiver positive and ineligible-receiver negative selectors each passed 1/1; the ordinary trait-lowering Exact/Derived preservation selector passed 1/1.
-- Explicit `cargo check -p phalcom-semantic` and `cargo check -p phalcom-core` passed with an existing dead-code warning.
+- Explicit `cargo check -p telos-semantic` and `cargo check -p telos-core` passed with an existing dead-code warning.
 - The current checkpoint records the §13 focused matrix as satisfied, but G5 collection aggregates are unpassed/uncertified and G6 is incomplete.
 - No tests or source changes were made for INC-C3-21.
 

@@ -9,7 +9,7 @@ title: "Product/Sum Reflection and Compiler-Derived Structural Capabilities"
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared_against_revision: c02e74757e5f7ebcd6a58debcd157936a475b009
 prepared: 2026-10-11
@@ -67,7 +67,7 @@ A source edit alone is not completion evidence. Each task has explicit focused g
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   c02e74757e5f7ebcd6a58debcd157936a475b009
 date:       2026-10-11
@@ -99,7 +99,7 @@ P10 has already delivered the correct lower-level structural substrate for order
 Live file:
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
 ```
 
 The file explicitly states that it is below public capability/reflection and uses exact semantic types and declaration products.
@@ -190,7 +190,7 @@ as parallel systems.
 Live file:
 
 ```text
-phalcom-semantic/src/types/type_member.rs
+telos-semantic/src/types/type_member.rs
 ```
 
 Current model:
@@ -213,7 +213,7 @@ pub enum StaticValueDomain {
 in:
 
 ```text
-phalcom-semantic/src/static_domain.rs
+telos-semantic/src/static_domain.rs
 ```
 
 The current adapter intentionally returns `None` for `ValueType`.
@@ -257,7 +257,7 @@ That means the syntax model anticipates static value-domain parameters, but sema
 
 This directly blocks:
 
-```phalcom
+```telos
 impl UnorderedShape {
     intrinsic type Lookup<K: FieldKey>: FieldLookup
 }
@@ -371,7 +371,7 @@ kind: KindId::TYPE
 
 The AST parser currently accepts only:
 
-```phalcom
+```telos
 type Item
 ```
 
@@ -387,7 +387,7 @@ This contradicts the current normative associated-type/type-member specification
 
 P5's canonical traits need:
 
-```phalcom
+```telos
 type Kind: ProductKind
 type Shape: ProductShape
 type OrderedShape: OrderedShape
@@ -456,7 +456,7 @@ P5 cannot model these by generating fake source impls.
 Current direct proof authority:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
     ConformanceProofContext
     evaluate_conformance_goal
     prove_conformance_with_context
@@ -498,16 +498,16 @@ P5 will need to provide the lower structural authorities to this context in a bo
 Live references to `GenericConformanceEvidence::*` occur across:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/checker/algebraic_realization.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/checker/algebraic_realization.rs
+telos-semantic/src/db/fingerprint.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 plus semantic/core tests.
@@ -521,7 +521,7 @@ P5 must audit every exhaustive match. Structural evidence has no source witness 
 Live:
 
 ```text
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
 ```
 
 contains:
@@ -550,7 +550,7 @@ pub fn lookup_unordered_field(
 
 This is the authority P5 must reuse for public:
 
-```phalcom
+```telos
 UnorderedShape::Lookup<K>
 ```
 
@@ -592,8 +592,8 @@ Reduced P5 reflection should be ordinary immutable Telos data.
 Current:
 
 ```text
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-native-meta/src/universe.rs
+telos-semantic/src/core_surface/identity.rs
+telos-native-meta/src/universe.rs
 ```
 
 provide:
@@ -650,7 +650,7 @@ P5 must deliver the following public semantic model.
 
 ## 3.1 Product capabilities
 
-```phalcom
+```telos
 trait Product {
     type Kind: ProductKind
     type Shape: ProductShape
@@ -686,7 +686,7 @@ No inheritance relationship is required between the traits.
 
 ## 3.2 Product reflection data
 
-```phalcom
+```telos
 intrinsic data ProductKind {
     Ordered
     Unordered
@@ -702,7 +702,7 @@ intrinsic data ProductShape {
 
 ## 3.3 Ordered structural data
 
-```phalcom
+```telos
 intrinsic data OrderedTail<Rest> {
     Closed
     Typed(_ valueType: Type)
@@ -727,7 +727,7 @@ intrinsic data OrderedShape(
 
 ## 3.4 Unordered structural data
 
-```phalcom
+```telos
 intrinsic data Presence {
     Required
     Optional
@@ -782,7 +782,7 @@ impl UnorderedShape {
 
 ## 3.5 Sum capability/reflection
 
-```phalcom
+```telos
 trait Sum {
     type Variants: Variants
 }
@@ -809,7 +809,7 @@ This table is normative for implementation decisions.
 
 | Semantic fact | Existing owner P5 must use |
 |---|---|
-| Product/Sum category | `StructuralClassifier` in `phalcom-semantic/src/structural.rs` |
+| Product/Sum category | `StructuralClassifier` in `telos-semantic/src/structural.rs` |
 | ordered entries/tails | `OrderedProductStructure` |
 | nominal product shape | `DataInfo`, `materialize_data_product_shape` |
 | Sum declaration | `EnumInfo` |
@@ -825,7 +825,7 @@ This table is normative for implementation decisions.
 | static domain | `StaticValueDomain` |
 | kinded symbolic projection | existing TypeStore `TypeLevelProjection` |
 | reduced static reflection value | `StaticValueStore` |
-| runtime physical product layout | existing `phalcom-core` product runtime; **not semantic source** |
+| runtime physical product layout | existing `telos-core` product runtime; **not semantic source** |
 | durable static metadata/materialization | P8, not P5 |
 
 Hard rules:
@@ -1236,19 +1236,19 @@ Proceed only if:
 ## Primary files
 
 ```text
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/static_domain.rs
-phalcom-semantic/src/checker/type_member_declaration.rs
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/static_domain.rs
+telos-semantic/src/checker/type_member_declaration.rs
+telos-semantic/src/types/annotation.rs
 ```
 
 Likely affected tests:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/static_domains.rs
-phalcom-semantic/tests/semantic/foundations/type_members.rs
-phalcom-semantic/tests/semantic/incremental/type_members.rs
-phalcom-semantic/tests/semantic/integration/type_member_closure.rs
+telos-semantic/tests/semantic/foundations/static_domains.rs
+telos-semantic/tests/semantic/foundations/type_members.rs
+telos-semantic/tests/semantic/incremental/type_members.rs
+telos-semantic/tests/semantic/integration/type_member_closure.rs
 ```
 
 ## Changes
@@ -1383,20 +1383,20 @@ and existing `TypeLevelProjection` is stored inside TypeStore.
 ## Primary files
 
 ```text
-phalcom-semantic/src/types/type_member.rs
-phalcom-semantic/src/types/projection.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/instantiation.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/types/type_member.rs
+telos-semantic/src/types/projection.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/instantiation.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/checker/gadt_proof.rs
 ```
 
 Potential new module:
 
 ```text
-phalcom-semantic/src/member_projection.rs
+telos-semantic/src/member_projection.rs
 ```
 
 ## T2.1 Introduce domain-neutral argument identity
@@ -1486,7 +1486,7 @@ Reuse existing reason types where possible.
 
 When parsing/lowering:
 
-```phalcom
+```telos
 UnorderedShape::Lookup<#x>
 ```
 
@@ -1529,11 +1529,11 @@ The semantic projection layer is domain-neutral while TypeStore remains the owne
 ## Primary files
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/source_index/*
-phalcom-lsp/* only where current AST exhaustiveness requires it
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/source_index/*
+telos-lsp/* only where current AST exhaustiveness requires it
 ```
 
 ## T3.1 Extend AST
@@ -1567,7 +1567,7 @@ Use the same static-domain grammar already used by general type-member declarati
 
 Accept:
 
-```phalcom
+```telos
 type Item
 type Shape: ProductShape
 type Variants: Variants
@@ -1581,7 +1581,7 @@ unannotated associated declaration defaults to Kind(Type)
 
 Continue to reject associated defaults unless separately specified:
 
-```phalcom
+```telos
 type Item = Int
 ```
 
@@ -1674,7 +1674,7 @@ The canonical trait surface can truthfully represent every P5 associated member 
 Preferred package:
 
 ```text
-phalcom-core/core/universe/src/reflection/structural.ph
+telos-core/core/universe/src/reflection/structural.telos
 ```
 
 or a small structural subpackage if the source becomes too large.
@@ -1684,10 +1684,10 @@ T0 may adjust exact file placement to current Universe conventions, but all decl
 ## Primary infrastructure
 
 ```text
-phalcom-core/core/universe/src/reflection/package.ph
-phalcom-modules/src/builtin.rs
-phalcom-native-meta/src/universe.rs      (only if these declarations require UniverseKey/native anchor identity)
-phalcom-semantic/src/core_surface/identity.rs
+telos-core/core/universe/src/reflection/.telos
+telos-modules/src/builtin.rs
+telos-native-meta/src/universe.rs      (only if these declarations require UniverseKey/native anchor identity)
+telos-semantic/src/core_surface/identity.rs
 ```
 
 ## T4.1 Add public declarations
@@ -1696,7 +1696,7 @@ Add the declarations from §3.
 
 Where an alias can be source-defined, keep it source-defined:
 
-```phalcom
+```telos
 type Variants = PositionalPack<Variant>
 type VariantNames = PositionalPack<Symbol>
 type FixedFields = ...
@@ -1747,7 +1747,7 @@ for physical module discovery.
 Update authored:
 
 ```text
-reflection/package.ph
+reflection/.telos
 ```
 
 for exposure.
@@ -1781,22 +1781,22 @@ P5 compiler logic can receive exact canonical structural declaration IDs with ze
 ## Primary files
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Consumers to audit:
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/checker/algebraic_realization.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/checker/algebraic_realization.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ## T5.1 Add structural evidence provenance
@@ -1966,9 +1966,9 @@ All structural capabilities are proved through `GenericConformanceProof` and no 
 ## Primary files
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
 new/existing structural reflection projector module
-phalcom-semantic/src/static_value/store.rs (reuse; avoid structural changes)
+telos-semantic/src/static_value/store.rs (reuse; avoid structural changes)
 trait-associated projection normalization path
 ```
 
@@ -1977,7 +1977,7 @@ trait-associated projection normalization path
 Recommended owner:
 
 ```text
-phalcom-semantic/src/structural_reflection.rs
+telos-semantic/src/structural_reflection.rs
 ```
 
 Conceptually:
@@ -2116,14 +2116,14 @@ If P4 changed a structural API named in this plan, adapt P5 to the final P4 owne
 ## Primary file
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
 ```
 
 Potential supporting files only if P4 lacks a clean decomposition helper:
 
 ```text
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/relation.rs
 ```
 
 Do not create a second row model.
@@ -2445,7 +2445,7 @@ This task prevents P5 from being “closed examples only”.
 
 Example:
 
-```phalcom
+```telos
 fn f<T>()
 where T |= Product
 {
@@ -2645,7 +2645,7 @@ Run in this order.
 ### Gate A — AST/domain foundation
 
 ```text
-phalcom-ast trait syntax tests
+telos-ast trait syntax tests
 static_domains
 type_members
 type_member_closure
@@ -2701,10 +2701,10 @@ At minimum:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check \
-  -p phalcom-ast \
-  -p phalcom-semantic \
-  -p phalcom-core \
-  -p phalcom-lsp
+  -p telos-ast \
+  -p telos-semantic \
+  -p telos-core \
+  -p telos-lsp
 ```
 
 Use only crates actually touched if live workspace policy calls for narrower checks.
@@ -2791,36 +2791,36 @@ That is P8. Stop and define the boundary rather than serializing arena-local IDs
 ## Preserve as canonical lower authority
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
     StructuralClassifier
     OrderedProductForm
     OrderedProductStructure
     SumStructure
 
-phalcom-semantic/src/data_semantics.rs
+telos-semantic/src/data_semantics.rs
     DataInfo
     DataShape
     materialize_data_product_shape
 
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
     EnumInfo
     VariantInfo
     VariantFamilyId
     VariantId
 
-phalcom-semantic/src/reflection.rs
+telos-semantic/src/reflection.rs
     VariantReflection
     ExactCaseTypeReflection
 
-phalcom-semantic/src/field_key.rs
+telos-semantic/src/field_key.rs
     FieldKey
     FieldKey::canonical_cmp
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
     UnorderedFieldLookup
     lookup_unordered_field
 
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/store.rs
     intern_data
     intern_variant
     intern_record
@@ -2830,45 +2830,45 @@ phalcom-semantic/src/static_value/store.rs
 ## Generalize
 
 ```text
-phalcom-semantic/src/types/type_member.rs
+telos-semantic/src/types/type_member.rs
     TypeMemberDomain
     TypeMemberArgument / projection abstraction
     TypeMemberApplicationError
 
-phalcom-semantic/src/static_domain.rs
+telos-semantic/src/static_domain.rs
     conversion with member domains
 
-phalcom-semantic/src/checker/type_member_declaration.rs
+telos-semantic/src/checker/type_member_declaration.rs
     ConstType parameter lowering
     Type result-domain lowering
 
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     AssociatedTypeDeclaration result domain
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     parse_associated_type_declaration
 
-phalcom-semantic/src/traits.rs
+telos-semantic/src/traits.rs
     TraitAssociatedTypeRequirement
     build_trait_surface
 
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
     associated result carrier as needed
     canonical structural trait source-impl rejection
 
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
     CompilerDerived evidence
     proof context structural authority
     evaluate_conformance_goal
 
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
     structural evidence fingerprint
 ```
 
 ## Extend after P4 barrier
 
 ```text
-phalcom-semantic/src/structural.rs
+telos-semantic/src/structural.rs
     UnorderedProductForm
     UnorderedProductStructure
 ```
@@ -2876,13 +2876,13 @@ phalcom-semantic/src/structural.rs
 ## Add likely new semantic module
 
 ```text
-phalcom-semantic/src/structural_reflection.rs
+telos-semantic/src/structural_reflection.rs
 ```
 
 ## Add Universe source
 
 ```text
-phalcom-core/core/universe/src/reflection/structural.ph
+telos-core/core/universe/src/reflection/structural.telos
 ```
 
 or final T0-chosen equivalent.
@@ -2890,22 +2890,22 @@ or final T0-chosen equivalent.
 ## Register canonical topology/identity
 
 ```text
-phalcom-core/core/universe/src/reflection/package.ph
-phalcom-modules/src/builtin.rs
-phalcom-semantic/src/core_surface/identity.rs
-phalcom-native-meta/src/universe.rs only if native anchor registration is truly required
+telos-core/core/universe/src/reflection/.telos
+telos-modules/src/builtin.rs
+telos-semantic/src/core_surface/identity.rs
+telos-native-meta/src/universe.rs only if native anchor registration is truly required
 ```
 
 ## Audit new evidence consumers
 
 ```text
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/iteration.rs
-phalcom-semantic/src/checker/algebraic_realization.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/iteration.rs
+telos-semantic/src/checker/algebraic_realization.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 ---
@@ -2917,7 +2917,7 @@ phalcom-core/src/modules/semantic_lowering.rs
 Recommended:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/
+telos-semantic/tests/semantic/foundations/
     structural_capabilities.rs
     structural_member_domains.rs
     structural_reflection_values.rs
@@ -2930,7 +2930,7 @@ Keep existing P10 lower tests intact.
 Recommended:
 
 ```text
-phalcom-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/adts/
     product_reflection_public.rs
     sum_reflection_public.rs
 ```
@@ -2940,7 +2940,7 @@ phalcom-semantic/tests/semantic/adts/
 Extend:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
 ```
 
 for:
@@ -2958,7 +2958,7 @@ same-name user trait isolation
 Recommended:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/incremental/
     structural_reflection.rs
 ```
 

@@ -20,7 +20,7 @@ deferred_reason: null
 > | Step | State | Commit |
 > |---|---|---|
 > | 0 — regenerate roots + edge table | **done** | `f0a8a1d` |
-> | 1 — Win A (280 B → 40 B; `for.ph` −43%, `skynet` −34%) | **done** | `7480d75` |
+> | 1 — Win A (280 B → 40 B; `for.telos` −43%, `skynet` −34%) | **done** | `7480d75` |
 > | 2 — collector behind `force_gc` + 6 GC tests | **done** | `e9fdd96` |
 > | 3–5 | **TODO** → [`IMPL-SPEC-steps-3-5.md`](IMPL-SPEC-steps-3-5.md) | — |
 >
@@ -40,8 +40,8 @@ deferred_reason: null
 > §3.4 is retained below for provenance only.
 
 _Self-contained implementation plan for **one** implementer. Runtime/heap unit — no surface, no parser,
-no `core.ph` protocol. **Reviewer ON** (touches spine files `heap.rs`, `vm.rs`) — hand the diff to
-`phalcom-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
+no `core.telos` protocol. **Reviewer ON** (touches spine files `heap.rs`, `vm.rs`) — hand the diff to
+`telos-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean. Grounded in **[TDR-0047](../../../decisions/accepted/0047-non-moving-mark-sweep-collector.md)**
 and normative **[memory-management.md](../../../spec/current/memory-management.md) §1–§7**. Governing ADR:
 ADR-0050 (Proposed — ratify before merge, or land behind the flag; see §8 DEC-GC-A)._
@@ -50,7 +50,7 @@ ADR-0050 (Proposed — ratify before merge, or land behind the flag; see §8 DEC
 > → `retain`/`SecondaryMap` available), **zero `impl Drop`** on the object graph, `size_of::<Object>()` =
 > **256 B measured**, roots fully reified (`VM::stack`/`frames` are owned `Vec`s), fibers carry
 > heap-resident `Vec` stacks (no native stack). Does **not** edit `docs/forge/PHASE2-INDEX.md`,
-> `docs/forge/STATE.md`, `system.md`, or `core.ph` — all shared/concurrent files.
+> `docs/forge/STATE.md`, `system.md`, or `core.telos` — all shared/concurrent files.
 >
 > **Re-verified against HEAD 2026-07-14 (step 0) — five drifts, read before touching code:**
 >
@@ -79,11 +79,11 @@ ADR-0050 (Proposed — ratify before merge, or land behind the flag; see §8 DEC
 > (`VM::stack`/`frames`/`current`/`open_upvalues` are `pub(crate)` owned `Vec`s on `VM`) ✓ · fibers carry
 > no native stack ✓ · `cargo build` clean ✓ · `ClassId` is a type alias for `ObjRef` ✓ (one handle type).
 
-> **Empirical motivation** ([`benchmarks/wren-suite/for.ph`](../../../../benchmarks/wren-suite/for.ph),
+> **Empirical motivation** ([`benchmarks/wren-suite/for.telos`](../../../../benchmarks/wren-suite/for.telos),
 > measured 2026-07-13, release build): a `for (x in list)` loop over a 1M-element `List` costs **~11-12s**
 > regardless of loop body (empty-increment and `sum +=` both land there) — isolated by bisection against
 > `list.add(i)` ×1M alone (0.42s, fine) and a plain scalar `while`-sum ×1M with no `List` (0.34s, fine). Root
-> cause: `List#iterate(cursor)` ([core.ph:313](../../../../phalcom-core/core/core.ph)) allocates a fresh
+> cause: `List#iterate(cursor)` ([core.telos:313](../../../../telos-core/core/core.telos)) allocates a fresh
 > `Option`/`Some` instance (2+ heap objects) plus 2 block-call closures **every step**, and with **no GC at
 > all today**, every one of those 1M throwaway objects is retained forever — `sample`-profiling this run
 > showed 56-77% *system* time (allocator/mmap pressure), not CPU, vs. `build_only`'s clean 93% CPU. This is
@@ -96,7 +96,7 @@ ADR-0050 (Proposed — ratify before merge, or land behind the flag; see §8 DEC
 > `open_upvalues` (every `Value` and closure the fiber ever touched) for the *life of the process* once
 > created, `Done`/`Failed` or not (U-FIBER's own §Rubric flagged this pre-emptively: "keep fiber stacks
 > inside the arena object... lets a future collector reach them" — the collector is this unit). A
-> `benchmarks/wren-suite/fibers.ph`-shaped workload (100k short-lived fibers) leaks 100k full stacks with
+> `benchmarks/wren-suite/fibers.telos`-shaped workload (100k short-lived fibers) leaks 100k full stacks with
 > zero reuse (see U-GC §3.7 Win B) — one `Fiber.new` in a loop is a more direct GC-urgency demonstration
 > than the `for`-loop's incidental `Option`-churn above. A related, now-fixed correctness gap in the same
 > area: the fiber-floor failure cascade (`vm.rs` `run_until`) used to clear only a `Failed` intermediate
@@ -109,7 +109,7 @@ ADR-0050 (Proposed — ratify before merge, or land behind the flag; see §8 DEC
 ---
 
 ## 1. Mission (one sentence)
-Land Phalcom's first real reclamation — a **non-moving, precise, stop-the-world mark-sweep** collector on
+Land Telos's first real reclamation — a **non-moving, precise, stop-the-world mark-sweep** collector on
 the existing `SlotMap` heap ([memory-management.md §3](../../../__unstructured__/spec/current/memory-management.md)), wire
 `System.gc` to it, discharge the **safepoint / temp-root** obligation for native code (§4, the only way the
 collector can lose a live object), and ship the two orthogonal, independently-green memory wins — **`Box`
@@ -119,8 +119,8 @@ the `ObjRef`/`ClassId`/`Value` surface** and **no `unsafe`**.
 ## 2. Preconditions (verify on actual HEAD — do not assume)
 - **ADR-0009 heap is the substrate** — `Heap { objects: SlotMap<ObjRef, Object> }`; confirm `alloc`/`get`/
   `get_mut`/`retain` are the only slot mutators and that no code caches a `&Object` across an `alloc`.
-- **`slotmap = "1"`** in `phalcom-core/Cargo.toml` → `SlotMap::retain` and `SecondaryMap` exist. Confirm.
-- **Zero `impl Drop`** on any object-graph type (`rg "impl Drop" phalcom-core/src` → empty). If a `Drop`
+- **`slotmap = "1"`** in `telos-core/Cargo.toml` → `SlotMap::retain` and `SecondaryMap` exist. Confirm.
+- **Zero `impl Drop`** on any object-graph type (`rg "impl Drop" telos-core/src` → empty). If a `Drop`
   has appeared, **stop** — Invariant M4 (no finalization) is violated and the design must be revisited.
 - **Roots reified** — `VM::stack: Vec<Value>`, `VM::frames: Vec<CallFrame>`, `VM::open_upvalues`,
   `VM::current`, `VM::modules`/`main_module`/`last_imported_module`, `VM::classes`, `VM::universe`. Confirm
@@ -199,7 +199,7 @@ list predates the measurement.
 Fully behind the enum; touches only the variant decl + its constructors/accessors. **No collector
 dependency — land it as the first commit for a standalone measurable win**, then re-measure
 `size_of::<Object>()` and record the number in the return contract. Re-measure with
-`cargo +nightly rustc -p phalcom-core --lib -- -Zprint-type-sizes` (the method used for the ladder).
+`cargo +nightly rustc -p telos-core --lib -- -Zprint-type-sizes` (the method used for the ladder).
 
 ### 3.7 Companion win B — fiber-stack pool ([spec §7](../../../__unstructured__/spec/current/memory-management.md), **independent**)
 Pool and reuse `FiberObject::stack`/`frames` `Vec`s across fiber deaths instead of fresh-allocating per
@@ -210,10 +210,10 @@ Optional within this unit — split to a follow-on if the write-set gets hot (§
 ### 3.8 Decorators / attributes — no GC-specific machinery, one forward obligation
 Established in step 0 (2026-07-14). **Landed:** the Compile tier (`@construct`/`@get`/`@set`/`@data`/
 `@sealed`/`@variant`, contracts) + M-ATTR-ROOT retention/reflection (`Attribute`/`On` at
-[core.ph:1008](../../../../phalcom-core/core/core.ph), the `attributes` stores on `Class`/`Method`/`Module`,
+[core.telos:1008](../../../../telos-core/core/core.telos), the `attributes` stores on `Class`/`Method`/`Module`,
 `Behavior#attributes`). **Absent:** the Install (`wrap(_)`), Dispatch (`resolveMissing`), Runtime
 (`aroundSend`/`Invocation`), and Layout (`finalizeLayout`) tiers — grep for all four across
-`phalcom-core/src` returns zero.
+`telos-core/src` returns zero.
 
 For the collector this means:
 
@@ -258,17 +258,17 @@ that discipline — not a decorator-aware tracer — is the defence.
 ## 4. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-core/src/heap.rs` **(SPINE — reviewer ON)** | `SecondaryMap` marks; `trace_object`; `Heap::collect` (mark+`retain`); alloc size-accrual + `gc_pending` latch; `Box`-ing the fat `Object` variants + accessor fixups | collector + repr |
-| `phalcom-core/src/vm.rs` **(SPINE — reviewer ON)** | `Roots::each_handle` (root enumeration §2.1); `temp_roots` + push/pop; safepoint service of `gc_pending` at the loop back-edge | roots + safepoint |
-| `phalcom-core/src/value.rs` | `Value::as_obj()` accessor (the NaN-box seam) if absent | seam |
-| `phalcom-core/src/primitive/system.rs` | wire the `gc` primitive to `Heap::collect` → `None` | System.gc |
-| `phalcom-core/src/primitive/*.rs` (audited subset only) | `push_temp_root`/`pop_temp_root` at the handle-across-re-entrant-send sites found in §3.4 | temp roots |
-| `phalcom-core/src/primitive/fiber.rs` (+ `vm.rs`) | fiber-stack pool return-on-death (win B) | pool |
-| `phalcom-core/tests/` (**new `gc` label** or Rust integration tests) | mark/sweep, kernel-liveness, deep-chain, cycle-collected, temp-root stress, `System.gc`, `size_of` regression | all |
+| `telos-core/src/heap.rs` **(SPINE — reviewer ON)** | `SecondaryMap` marks; `trace_object`; `Heap::collect` (mark+`retain`); alloc size-accrual + `gc_pending` latch; `Box`-ing the fat `Object` variants + accessor fixups | collector + repr |
+| `telos-core/src/vm.rs` **(SPINE — reviewer ON)** | `Roots::each_handle` (root enumeration §2.1); `temp_roots` + push/pop; safepoint service of `gc_pending` at the loop back-edge | roots + safepoint |
+| `telos-core/src/value.rs` | `Value::as_obj()` accessor (the NaN-box seam) if absent | seam |
+| `telos-core/src/primitive/system.rs` | wire the `gc` primitive to `Heap::collect` → `None` | System.gc |
+| `telos-core/src/primitive/*.rs` (audited subset only) | `push_temp_root`/`pop_temp_root` at the handle-across-re-entrant-send sites found in §3.4 | temp roots |
+| `telos-core/src/primitive/fiber.rs` (+ `vm.rs`) | fiber-stack pool return-on-death (win B) | pool |
+| `telos-core/tests/` (**new `gc` label** or Rust integration tests) | mark/sweep, kernel-liveness, deep-chain, cycle-collected, temp-root stress, `System.gc`, `size_of` regression | all |
 
 **Deliberately NOT in scope:** any `Value` tag change / NaN-boxing (deferred, ADR-0010); write barriers;
-generational/incremental/compacting collection (spec §7 open); `bytecode.rs`, `compiler/`, `phalcom-ast`,
-`core.ph` (no surface, no protocol); `PHASE2-INDEX.md`/`u0-state.md`/`system.md` (shared files — the reviewer
+generational/incremental/compacting collection (spec §7 open); `bytecode.rs`, `compiler/`, `telos-ast`,
+`core.telos` (no surface, no protocol); `PHASE2-INDEX.md`/`u0-state.md`/`system.md` (shared files — the reviewer
 or a separate doc-sync commit updates the ledger, never this unit's code diff).
 
 ### 4.1 Write-set collision risk (flag, don't resolve)
@@ -293,7 +293,7 @@ or a separate doc-sync commit updates the ledger, never this unit's code diff).
    `Roots::each_handle`. Drive it from a **test-only** `vm.force_gc()` — no automatic triggering yet.
    Goldens: allocate-then-drop-root frees; a cycle is collected; the kernel survives; a deep chain
    collects without stack overflow. Green.
-4. **`System.gc`.** Wire the `gc` primitive to `force_gc`; `.ph` test that `System.gc` returns `None` and a
+4. **`System.gc`.** Wire the `gc` primitive to `force_gc`; `.telos` test that `System.gc` returns `None` and a
    dropped object count drops. Green.
 5. **Safepoint automation + temp-root audit.** `gc_pending` latch in `alloc`; service at the loop back-edge;
    `temp_roots` + the §3.4 audited push/pop scopes; the **temp-root stress test** (forced GC across a
@@ -309,7 +309,7 @@ Each step is a self-verifiable commit; never commit a non-compiling tree.
   memory-management.md §. `cargo doc --workspace --no-deps` adds no warnings.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; **no `unsafe`** (the collector is safe Rust
   — this is a hard design constraint, ADR-0009/ADR-0050). Follow `rust-best-practices`.
-- **Reviewer ON** (spine files) — `phalcom-reviewer` gates the diff; the writer never self-approves. Also
+- **Reviewer ON** (spine files) — `telos-reviewer` gates the diff; the writer never self-approves. Also
   run the `rust-sanitizers-miri` lane over the collector (no UB in the mark/sweep worklist).
 
 ## 7. Test strategy (the green gate must assert) — new `gc` label / integration tests
@@ -329,8 +329,8 @@ Each step is a self-verifiable commit; never commit a non-compiling tree.
 - **`System.gc` (PASS):** returns `None`; observable free after dropping references.
 - **`size_of::<Object>()` regression (PASS):** assert the post-`Box` size is at/below a pinned bound (e.g.
   `<= 48`), so a future fat un-boxed variant is caught.
-- **Allocation-churn workload (PASS — the `for.ph` motivating case, see Provenance above):** run
-  [`benchmarks/wren-suite/for.ph`](../../../../benchmarks/wren-suite/for.ph) (or the isolated `for`-over-1M-
+- **Allocation-churn workload (PASS — the `for.telos` motivating case, see Provenance above):** run
+  [`benchmarks/wren-suite/for.telos`](../../../../benchmarks/wren-suite/for.telos) (or the isolated `for`-over-1M-
   `List` loop it bisects to) with automatic collection enabled; assert wall time drops materially from the
   pre-GC ~11-12s baseline and live-object count stays bounded across the loop instead of growing linearly
   with iteration count — proves the collector actually reclaims per-step `Option`/`Some` churn from
@@ -362,7 +362,7 @@ Each step is a self-verifiable commit; never commit a non-compiling tree.
 - **`superclass=` (Q4):** not precluded — stop-the-world collection needs no barrier, so runtime hierarchy
   mutation stays implementable.
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 The `Object` variants boxed + **before/after `size_of::<Object>()`** (measured) · the `trace_object` edge
 coverage vs [spec §2.3](../../../__unstructured__/spec/current/memory-management.md) (confirm every variant's handles/Values
 visited) · the exact `Roots::each_handle` root set vs [spec §2.1](../../../__unstructured__/spec/current/memory-management.md)

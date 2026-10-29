@@ -7,15 +7,15 @@
 - Amends: none
 - Depends on: [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md)
 - Related: LANG007; associated types; `docs/specs/type-members.md`; `docs/specs/associated-types.md`
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
-Phalcom already has trait-associated types.
+Telos already has trait-associated types.
 
 An associated declaration such as:
 
-```phalcom
+```telos
 trait Iterator {
     type Item
 }
@@ -27,7 +27,7 @@ LANG007 needs a broader type-level member concept.
 
 Examples include:
 
-```phalcom
+```telos
 (Int, String)::Positionals
 (Int, String)::At<1>
 (Int, String)::Map<Option>
@@ -46,7 +46,7 @@ It would be possible to implement each operation as a one-off compiler node or b
 
 ## Decision
 
-### 1. Phalcom has a general semantic category of type member
+### 1. Telos has a general semantic category of type member
 
 A `TypeMember` is a declaration/domain-owned type-level member whose application produces a type-level result.
 
@@ -81,7 +81,7 @@ Likewise, a trait-associated member named `Map` does not become the intrinsic st
 
 A type member may declare parameters such as:
 
-```phalcom
+```telos
 F: Type -> Type
 I: Int
 ```
@@ -168,7 +168,7 @@ A `Stuck` projection is well formed but lacks enough concrete information to red
 
 Examples:
 
-```phalcom
+```telos
 P::Map<Option>
 T::At<I>
 ```
@@ -179,7 +179,7 @@ An `Invalid` projection has enough information to prove the operation is not leg
 
 Examples include:
 
-```phalcom
+```telos
 (Int, String)::Map<Int>
 (Int, String)::At<100>
 ```
@@ -220,7 +220,7 @@ LANG007 requires parameterized domain-native members.
 
 It does not by this decision legalize:
 
-```phalcom
+```telos
 trait X {
     type Family<T>
 }
@@ -236,7 +236,7 @@ A member is available because the subject's semantic domain establishes applicab
 
 A generic:
 
-```phalcom
+```telos
 T: Type
 ```
 
@@ -244,7 +244,7 @@ does not automatically have every structural member.
 
 A generic:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
@@ -256,7 +256,7 @@ No arbitrary "inherent wins" or name-only precedence rule is introduced.
 
 ## Consequences
 
-Phalcom gains one reusable type-level member model for structural operations without misclassifying them as runtime methods or trait associated types.
+Telos gains one reusable type-level member model for structural operations without misclassifying them as runtime methods or trait associated types.
 
 Non-`Type` results can be represented without faking proper types.
 

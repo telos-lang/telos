@@ -5,7 +5,7 @@ The repair commit is substantive. Several earlier defects are genuinely fixed. B
 | Previous audit finding | Latest status | Assessment |
 |---|---|---|
 | Real project could collide with core project `0` | Fixed | Real projects now start above reserved ID 0 |
-| Root `package.ph` confinement hole | Fixed in code | Regression test does not actually exercise an escape |
+| Root `.telos` confinement hole | Fixed in code | Regression test does not actually exercise an escape |
 | Same physical source can obtain multiple ModuleIds | Fixed | Reverse `SourceId → ModuleId` tracking added |
 | `export Foo` before declaration failed | Fixed | Interface collection is now multi-pass |
 | Import/body declaration collisions | Fixed | Unified namespace catches this case |
@@ -76,7 +76,7 @@ That also explains why qualified semantic declaration references are not operati
 
 So something as fundamental as:
 
-```phalcom
+```telos
 import .base
 
 class Child is base.Shape {
@@ -116,7 +116,7 @@ assert_eq!(resolved.id, ModuleId::core());
 
 proves only resolver recognition. It does not prove:
 
-```phalcom
+```telos
 import core
 ```
 
@@ -124,7 +124,7 @@ can be compiled and linked.
 
 There is another bug in the same resolver branch: it returns the core `SourceUnit` immediately and does not reject additional path segments. Thus logically distinct input such as:
 
-```phalcom
+```telos
 import core.foo
 ```
 
@@ -136,7 +136,7 @@ The LSP has the same missing abstraction: `SharedModuleResolver` attempts to tur
 
 ## BLOCKER — LSP production analysis is still using the old URI/filesystem resolver
 
-The latest LSP code contains a good `SharedModuleResolver` adapter around `phalcom_modules::ModuleResolver`. It also has a `DocumentModuleMap` that can map editor URIs to semantic module identities.
+The latest LSP code contains a good `SharedModuleResolver` adapter around `telos_modules::ModuleResolver`. It also has a `DocumentModuleMap` that can map editor URIs to semantic module identities.
 
 But that is not the path used by `SemanticEngine`.
 
@@ -163,7 +163,7 @@ if dot_count == 0 {
 
 So absolute imports such as:
 
-```phalcom
+```telos
 import geometry.point
 import math.vector
 ```
@@ -178,7 +178,7 @@ This is a Part-II completion blocker. The semantic worker needs a project/univer
 
 ## HIGH — standalone-file and standalone-package ownership semantics remain wrong
 
-Part I is very explicit here: a standalone module gets one execution-local identity, core/builtin visibility, and **no sibling imports**. A standalone package is instead discovered from a contiguous hierarchy of directories containing `package.ph`.
+Part I is very explicit here: a standalone module gets one execution-local identity, core/builtin visibility, and **no sibling imports**. A standalone package is instead discovered from a contiguous hierarchy of directories containing `.telos`.
 
 There is now an `EntryOwnership` enum in the source subsystem, which is the right abstraction. But the execution path is not using it.
 
@@ -201,23 +201,23 @@ Thus:
 
 ```text
 scratch/
-├── app.ph
-└── helper.ph
+├── app.telos
+└── helper.telos
 ```
 
-can acquire project-like sibling resolution even though the specification expressly says standalone `app.ph` does not get `helper.ph` merely because it sits next to it.
+can acquire project-like sibling resolution even though the specification expressly says standalone `app.telos` does not get `helper.telos` merely because it sits next to it.
 
 Likewise a directly executed source inside:
 
 ```text
 foo/
-├── package.ph
+├── .telos
 └── tools/
-    ├── package.ph
-    └── run.ph
+    ├── .telos
+    └── run.telos
 ```
 
-is not classified by the contiguous `package.ph` ownership rule when selected as a file. It falls into the synthetic-file path.
+is not classified by the contiguous `.telos` ownership rule when selected as a file. It falls into the synthetic-file path.
 
 `EntryOwnership` should become the single pre-compilation classifier rather than remaining an unused description of the desired states.
 
@@ -294,7 +294,7 @@ resolved graph identity
 
 The implementation continues to use:
 
-```phalcom
+```telos
 @! documentation(...)
 ```
 
@@ -308,7 +308,7 @@ matches!(name, "expose_policy" | "package_root")
 
 The implementation spec instead introduced explicit header targets:
 
-```phalcom
+```telos
 @module.documentation(...)
 @package.documentation(...)
 ```
@@ -350,12 +350,12 @@ For one-shot compilation that is fine. For LSP/project sessions:
 ```text
 resolve missing foo
 → cache ModuleNotFound
-→ user creates foo.ph
+→ user creates foo.telos
 ```
 
 must have a defined invalidation path.
 
-The existing abstraction does not encode a source generation or keyed invalidation contract. Given how much work has already gone into Phalcom's incremental LSP invalidation, I would make this explicit now rather than relying on callers remembering to discard the entire provider.
+The existing abstraction does not encode a source generation or keyed invalidation contract. Given how much work has already gone into Telos's incremental LSP invalidation, I would make this explicit now rather than relying on callers remembering to discard the entire provider.
 
 The portability checks from Part I—especially case-fold-equivalent module names—also still appear absent.
 
@@ -363,7 +363,7 @@ The portability checks from Part I—especially case-fold-equivalent module name
 
 The repair tests are useful and clearly targeted at the earlier review. But several are weaker than their names suggest.
 
-`test_confinement_violation_for_root_package` creates a completely valid ordinary root package; it does not symlink `package.ph` outside the source root, so it would not catch a regression that removed the confinement check again. `test_distinct_synthetic_modules_have_distinct_identities` compares `"mod1"` and `"mod2"` rather than two independent synthetic modules with the same display name, and does not test `"core"`. `test_import_core_resolves_reserved_root` stops at resolver output rather than compiling a project using that import.
+`test_confinement_violation_for_root_package` creates a completely valid ordinary root package; it does not symlink `.telos` outside the source root, so it would not catch a regression that removed the confinement check again. `test_distinct_synthetic_modules_have_distinct_identities` compares `"mod1"` and `"mod2"` rather than two independent synthetic modules with the same display name, and does not test `"core"`. `test_import_core_resolves_reserved_root` stops at resolver output rather than compiling a project using that import.
 
 The current suite also needs end-to-end negative or positive coverage for standalone sibling rejection, standalone-package file ownership, duplicate body declarations at the interface layer, two independently compiled programs entering one VM, qualified cross-module superclass resolution, a legal semantic SCC, and LSP absolute/dependency-alias resolution through the shared resolver.
 

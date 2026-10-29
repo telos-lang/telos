@@ -19,12 +19,12 @@
    - Non-inline waiter wake: waking an authorization queues the Fiber for subsequent executor rounds without immediate inline execution.
 
 2. **C3 Reactor & Progress Runtime**:
-   - Generational token registry (`ReactorToken(slot, generation)` in `phalcom-core/src/reactor/registry.rs`).
+   - Generational token registry (`ReactorToken(slot, generation)` in `telos-core/src/reactor/registry.rs`).
    - Thread-isolated `WorkerPool` and monotonic `TimerQueue`.
    - `Poller` (`mio`-backed) with cross-thread `Waker` and unified blocking wait in `Reactor::idle_wait`.
    - VM settlement helpers: `VM::settle_future` calls canonical `Future#settleValue` / `Future#settleError` methods on the VM thread.
 
-3. **Current `Future<T>` State in Universe (`core/universe/src/concurrency/fiber.ph`)**:
+3. **Current `Future<T>` State in Universe (`core/universe/src/concurrency/fiber.telos`)**:
    - Invariant generic `Future<T>`.
    - Public surface: `async`, `map`, `then`, `catch`, `recoverWith`, `flatten`, `await`, `settleValue`, `settleError`.
    - Current debt: Internal string comparisons (`"pending"`, `"fulfilled"`, `"rejected"`), mixed waiter storage (closures vs tuples), lack of detachable subscriptions, lack of producer capability wrapper (`CompletionSource<T>`), and unvalidated `Backoff` policy.
@@ -43,7 +43,7 @@ Transform `Future<T>` into a precise, typed, maintainable library substrate with
      ```
      (or `Option<Result<T, Error>>` if private ADT enum support requires it).
    - Single internal settlement transition:
-     ```phalcom
+     ```telos
      _$trySettle(_ outcome: Result<T, Error>) -> Bool
      ```
    - Settle-once invariant: first settlement installs outcome and detaches registrations; subsequent calls return `false` / no-op.
@@ -66,7 +66,7 @@ Transform `Future<T>` into a precise, typed, maintainable library substrate with
 
 5. **F5: `CompletionSource<T>`**:
    - Introduce `CompletionSource<T>` with:
-     ```phalcom
+     ```telos
      class CompletionSource<T> {
        future -> Future<T>
        tryResolve(_ value: T) -> Bool
@@ -92,13 +92,13 @@ Transform `Future<T>` into a precise, typed, maintainable library substrate with
 1. **Verify Clean Baseline**:
    ```sh
    git status --short
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib reactor
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib reactor
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency
    ```
 
 2. **Source Inspection & Rebase (F0)**:
-   - Review `core/universe/src/concurrency/fiber.ph` (`Future<T>`, `Backoff`).
-   - Check `phalcom-core/src/vm/mod.rs` (`VM::settle_future`, `VM::create_pending_future`).
+   - Review `core/universe/src/concurrency/fiber.telos` (`Future<T>`, `Backoff`).
+   - Check `telos-core/src/vm/mod.rs` (`VM::settle_future`, `VM::create_pending_future`).
 
 3. **Execution Sequence**:
    - Step 1 (F1): Refactor `Future` state representation to typed `Result`/ADT and implement `_$trySettle`.

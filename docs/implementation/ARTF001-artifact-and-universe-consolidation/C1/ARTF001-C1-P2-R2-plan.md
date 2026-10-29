@@ -19,10 +19,10 @@ Continue on `feat/artifact-universe-consolidation` and push to `origin/feat/arti
 
 | Suite | Command | Result |
 |---|---|---|
-| `phalcom-type-meta` lib | `cargo test -p phalcom-type-meta` | 0 passed (no lib tests yet) |
-| `phalcom-compiler-artifact` all | `cargo test -p phalcom-compiler-artifact` | **86 passed** |
-| `phalcom-semantic --test semantic-artifact` | as specified | **3 passed** |
-| `phalcom-semantic --lib artifact::query_policy` | as specified | **2 passed** |
+| `telos-type-meta` lib | `cargo test -p telos-type-meta` | 0 passed (no lib tests yet) |
+| `telos-compiler-artifact` all | `cargo test -p telos-compiler-artifact` | **86 passed** |
+| `telos-semantic --test semantic-artifact` | as specified | **3 passed** |
+| `telos-semantic --lib artifact::query_policy` | as specified | **2 passed** |
 
 ---
 
@@ -37,7 +37,7 @@ Continue on `feat/artifact-universe-consolidation` and push to `origin/feat/arti
 - `ArtifactImportTransaction` — transactional staging with allocation budget
 - `AllocationBudget` — hierarchical child budgets with commit/rollback
 - `SemanticDb` — full transaction, rollback, publish_product_ready, invalidate
-- `StableProjectRef` / `StableModuleRef` / all stable identity types in `phalcom-type-meta`
+- `StableProjectRef` / `StableModuleRef` / all stable identity types in `telos-type-meta`
 - `CanonicalCompatibilityIdentity` with ABI version fields
 - `load_module_world_with_allocation_budget` — reconstructs `CanonicalExternalModuleWorld`
 
@@ -76,13 +76,13 @@ This work only binds imported stable owners to existing workspace graph identiti
 ### T1: Project-qualified module and query schemas
 
 **Files to change:**
-- `phalcom-compiler-artifact/src/module_world.rs` — add `ModuleWorldV2`, `ModuleV2` with `StableModuleRef`
-- `phalcom-compiler-artifact/src/query.rs` — add `QueryImageV3`, typed `PortableQueryOwnerKeyV1` enum
-- `phalcom-compiler-artifact/src/identity.rs` — audit/fix `TeloscPackageIdentity::from(&StableProjectRef)` lossy conversion
-- `phalcom-compiler-artifact/src/header.rs` — bump ABI version constants
-- `phalcom-modules/src/compiler_artifact.rs` — update `project_module_world` and `load_module_world_inner` for V2
-- `phalcom-semantic/src/artifact/mod.rs` — update imports for V2/V3
-- New test: `phalcom-compiler-artifact/tests/project_qualified_identity_test.rs`
+- `telos-compiler-artifact/src/module_world.rs` — add `ModuleWorldV2`, `ModuleV2` with `StableModuleRef`
+- `telos-compiler-artifact/src/query.rs` — add `QueryImageV3`, typed `PortableQueryOwnerKeyV1` enum
+- `telos-compiler-artifact/src/identity.rs` — audit/fix `TeloscPackageIdentity::from(&StableProjectRef)` lossy conversion
+- `telos-compiler-artifact/src/header.rs` — bump ABI version constants
+- `telos-modules/src/compiler_artifact.rs` — update `project_module_world` and `load_module_world_inner` for V2
+- `telos-semantic/src/artifact/mod.rs` — update imports for V2/V3
+- New test: `telos-compiler-artifact/tests/project_qualified_identity_test.rs`
 
 **Key decisions:**
 - `ModuleWorldV2` adds `external_projects: Vec<StableProjectRef>` and each `ModuleV2` carries `identity: StableModuleRef`
@@ -94,14 +94,14 @@ This work only binds imported stable owners to existing workspace graph identiti
 ### T2: Semantic reconstruction
 
 **Files to change/add:**
-- `phalcom-semantic/src/artifact/identity.rs` (new) — owner catalog validation
-- `phalcom-semantic/src/artifact/relocate.rs` (new) — stable-to-local relocation maps
-- `phalcom-semantic/src/artifact/semantic_import.rs` (new) — type/static reconstruction
-- `phalcom-semantic/src/metadata/import.rs` — resolve stable owners through the supplied workspace catalog; remove URI-only matching and synthetic `Session` fallback from the artifact import path
-- `phalcom-modules/src/project.rs` — register and resolve complete persistent `StableProjectRef::Package` bindings in `ProjectUniverse`, rejecting conflicts and stale targets
-- `phalcom-modules/src/compiler_artifact.rs` — pass the caller's workspace project catalog into module-world reconstruction
-- `phalcom-compiler-artifact/src/semantic/type_store.rs` — expose reconstruction helpers
-- New test: `phalcom-semantic/tests/artifact_reconstruction_test.rs`
+- `telos-semantic/src/artifact/identity.rs` (new) — owner catalog validation
+- `telos-semantic/src/artifact/relocate.rs` (new) — stable-to-local relocation maps
+- `telos-semantic/src/artifact/semantic_import.rs` (new) — type/static reconstruction
+- `telos-semantic/src/metadata/import.rs` — resolve stable owners through the supplied workspace catalog; remove URI-only matching and synthetic `Session` fallback from the artifact import path
+- `telos-modules/src/project.rs` — register and resolve complete persistent `StableProjectRef::Package` bindings in `ProjectUniverse`, rejecting conflicts and stale targets
+- `telos-modules/src/compiler_artifact.rs` — pass the caller's workspace project catalog into module-world reconstruction
+- `telos-compiler-artifact/src/semantic/type_store.rs` — expose reconstruction helpers
+- New test: `telos-semantic/tests/artifact_reconstruction_test.rs`
 
 **Strategy:** Reconstruct module and semantic owners using the exact workspace catalog passed into import, then rebuild semantic products into current-main stores. Do not assume Universe-only support: preserve R1's exact allowlisted persistent external-owner contract. `RepresentedByModuleWorld` families are reconstructed from `CanonicalExternalModuleWorld`; `RepresentedBySemanticWorld` families are reconstructed from semantic rows. All resulting objects use existing current-main IDs and types.
 
@@ -120,18 +120,18 @@ This work only binds imported stable owners to existing workspace graph identiti
 ### T3: Query product reconstruction and persistence policy
 
 **Files to change/add:**
-- `phalcom-semantic/src/artifact/query_import.rs` (new) — typed key conversion, reuse eligibility
-- `phalcom-semantic/src/artifact/query_policy.rs` — extend with `QueryReuseEligibility`
-- `phalcom-semantic/src/db/key.rs` — add `QueryKey::from_portable_owner`
-- New test: `phalcom-semantic/tests/artifact_query_import_test.rs`
+- `telos-semantic/src/artifact/query_import.rs` (new) — typed key conversion, reuse eligibility
+- `telos-semantic/src/artifact/query_policy.rs` — extend with `QueryReuseEligibility`
+- `telos-semantic/src/db/key.rs` — add `QueryKey::from_portable_owner`
+- New test: `telos-semantic/tests/artifact_query_import_test.rs`
 
 ### T4: Session construction and atomic publication
 
 **Files to change/add:**
-- `phalcom-semantic/src/artifact/session_import.rs` (new) — `ValidatedImportedCanonicalGeneration`
-- `phalcom-semantic/src/session.rs` — add `from_imported_canonical()` constructor
-- `phalcom-semantic/src/artifact/mod.rs` — wire through publication path
-- New test: `phalcom-semantic/tests/artifact_session_import_test.rs`
+- `telos-semantic/src/artifact/session_import.rs` (new) — `ValidatedImportedCanonicalGeneration`
+- `telos-semantic/src/session.rs` — add `from_imported_canonical()` constructor
+- `telos-semantic/src/artifact/mod.rs` — wire through publication path
+- New test: `telos-semantic/tests/artifact_session_import_test.rs`
 
 **Additional T4 acceptance conditions:**
 
@@ -144,16 +144,16 @@ This work only binds imported stable owners to existing workspace graph identiti
 ### T5: Whole-load allocation accounting
 
 **Files to change:**
-- `phalcom-compiler-artifact/src/module_world.rs` — replace unmetered `BTreeSet` in `validate()`
-- `phalcom-type-meta/src/allocation.rs` — verify propagation paths
+- `telos-compiler-artifact/src/module_world.rs` — replace unmetered `BTreeSet` in `validate()`
+- `telos-type-meta/src/allocation.rs` — verify propagation paths
 - Extend existing allocation tests
-- New test: `phalcom-semantic/tests/artifact_allocation_test.rs`
-- New test: `phalcom-type-meta/tests/metadata_budgeted_equivalence_test.rs`
+- New test: `telos-semantic/tests/artifact_allocation_test.rs`
+- New test: `telos-type-meta/tests/metadata_budgeted_equivalence_test.rs`
 
 ### T6: Hostile compatibility tests
 
-- Extend `phalcom-compiler-artifact/tests/hostile_matrix_test.rs`
-- New test: `phalcom-compiler-artifact/tests/query_owner_integrity_test.rs`
+- Extend `telos-compiler-artifact/tests/hostile_matrix_test.rs`
+- New test: `telos-compiler-artifact/tests/query_owner_integrity_test.rs`
 
 ---
 
@@ -180,7 +180,7 @@ This work only binds imported stable owners to existing workspace graph identiti
 - [ ] T5: Gate E allocation tests pass
 - [ ] T6: Hostile matrix complete
 - [ ] Gate A: fmt + compile clean
-- [ ] Gate B: phalcom-type-meta + phalcom-compiler-artifact
+- [ ] Gate B: telos-type-meta + telos-compiler-artifact
 - [ ] Gate C: semantic-artifact + query_policy
 - [ ] Gate F: CLI smoke + SlotMap + Parse
 - [ ] Gate G: workspace build + clippy

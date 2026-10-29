@@ -12,7 +12,7 @@ depends_on:
 follows: null
 supersedes: null
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 planning_commit: "feat(lang005): continue P5 iterator surface"
@@ -25,11 +25,11 @@ body_artifact: LANG006.C1.P1-BODY.md
 > **P1 shared header / executor authority.**  
 > This file is the complete shared execution context for `LANG006.C1.P1`. The separate `LANG006.C1.P1-BODY.md` contains the ordered patch-grade implementation tasks. Luna must read this header first, treat every `FIXED` rule and numbered invariant as binding, and use the body only as the ordered execution schedule. If the live repository materially contradicts this header, STOP AND CONSULT rather than silently redesigning the package.
 
-**Goal:** Replace Phalcom's legacy visibility/implementation-name conventions with first-class declaration modifiers and identity-based access domains; introduce `native`, `foreign`, `private`, `protected`, `module`, `package`, and `internal` as real keywords; retain public as the implicit default with no `public` keyword; migrate Universe away from `@native` / `@private` / `@protected` / `@internal`, `_$selector`, and general `__implementationField` conventions; preserve canonical dunder protocols and independent Universe provenance; and establish one cross-stack visibility/implementation source of truth spanning AST, semantic analysis, compiler/runtime dispatch, native metadata, reflection, and tooling.
+**Goal:** Replace Telos's legacy visibility/implementation-name conventions with first-class declaration modifiers and identity-based access domains; introduce `native`, `foreign`, `private`, `protected`, `module`, `package`, and `internal` as real keywords; retain public as the implicit default with no `public` keyword; migrate Universe away from `@native` / `@private` / `@protected` / `@internal`, `_$selector`, and general `__implementationField` conventions; preserve canonical dunder protocols and independent Universe provenance; and establish one cross-stack visibility/implementation source of truth spanning AST, semantic analysis, compiler/runtime dispatch, native metadata, reflection, and tooling.
 
-**Architecture:** Source syntax normalizes once into shared `Visibility` and `ImplementationKind` facts. Semantic declarations carry canonical module/package/project provenance. Runtime methods carry compact declaration-origin authority instead of a blanket `internal: bool`. Native implementations execute with the authority of the Phalcom declaration they implement. Universe remains special only through explicit bootstrap provenance (`ProjectIdentity::Universe` / `is_universe`), not through selector spelling or an all-purpose internal privilege. `@primitive` and `@intrinsic` remain metadata-only built-in attributes, authorable only in canonical Universe source.
+**Architecture:** Source syntax normalizes once into shared `Visibility` and `ImplementationKind` facts. Semantic declarations carry canonical module/package/project provenance. Runtime methods carry compact declaration-origin authority instead of a blanket `internal: bool`. Native implementations execute with the authority of the Telos declaration they implement. Universe remains special only through explicit bootstrap provenance (`ProjectIdentity::Universe` / `is_universe`), not through selector spelling or an all-purpose internal privilege. `@primitive` and `@intrinsic` remain metadata-only built-in attributes, authorable only in canonical Universe source.
 
-**Tech stack:** Rust workspace (`phalcom-common`, `phalcom-ast`, `phalcom-modules`, `phalcom-semantic`, `phalcom-native-meta`, `phalcom-native-surface`, `phalcom-native-macros`, `phalcom-core`, `phalcom-lsp`), Phalcom Universe `.ph` sources, native descriptor/bootstrap verification, compiler/bytecode/VM access control, source indexing/reflection/tooling, focused Cargo tests.
+**Tech stack:** Rust workspace (`telos-common`, `telos-ast`, `telos-modules`, `telos-semantic`, `telos-native-meta`, `telos-native-surface`, `telos-native-macros`, `telos-core`, `telos-lsp`), Telos Universe `.telos` sources, native descriptor/bootstrap verification, compiler/bytecode/VM access control, source indexing/reflection/tooling, focused Cargo tests.
 
 **Checkpoint authority:** `LANG006.C1-CHECKPOINT.md`
 
@@ -99,7 +99,7 @@ LSP/reflection/spec/tooling parity
 
 The minimum canonical source shape is:
 
-```phalcom
+```telos
 native class Buffer {
   private _storage: Bytes
   module _cursor: Int
@@ -147,12 +147,12 @@ rawCapacity
 normalizeIndex
     selector identity = normalizeIndex(_)
     visibility = Package
-    implementation kind = Phalcom
+    implementation kind = Telos
 
 at
     selector identity = at(_)
     visibility = Public
-    implementation kind = Phalcom
+    implementation kind = Telos
 ```
 
 No source spelling may imply hidden access or implementation kind after normalization.
@@ -164,7 +164,7 @@ No source spelling may imply hidden access or implementation kind after normaliz
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   e0a77646c56f8b1a7e7692993d378d43bf3fc424
 commit:     feat(lang005): continue P5 iterator surface
@@ -200,7 +200,7 @@ The planning pass verified these live architectural facts.
 
 ### 3.1 Lexical/AST legacy namespaces are explicit
 
-`phalcom-ast` currently distinguishes ordinary/source/implementation namespaces including:
+`telos-ast` currently distinguishes ordinary/source/implementation namespaces including:
 
 ```text
 Identifier
@@ -265,7 +265,7 @@ P1 must preserve those where primordial identity requires them while ensuring th
 
 ### 3.7 Module/project identity is structural
 
-`phalcom-modules` already has canonical:
+`telos-modules` already has canonical:
 
 ```text
 ProjectIdentity::{Universe, Resolved, Synthetic}
@@ -279,7 +279,7 @@ and entry ownership distinguishes Project, standalone Package, standalone Module
 
 ### 3.8 Package objects are package source units
 
-The module architecture already treats a Package as the canonical `package.ph` module/object for that package.
+The module architecture already treats a Package as the canonical `.telos` module/object for that package.
 
 P1 therefore does **not** need a second textual package namespace. Exact package access can use the canonical owning package module identity.
 
@@ -342,54 +342,54 @@ Standardized dunder protocol rules are not superseded.
 At minimum re-read:
 
 ```text
-phalcom-common/
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-common/
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-modules/src/identity.rs
-phalcom-modules/src/source.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/session.rs
+telos-modules/src/identity.rs
+telos-modules/src/source.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
+telos-modules/src/session.rs
 module topology/package-owner helpers
 
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/source_index/builder.rs
 semantic access-context / hierarchy helpers
 semantic fingerprints/metadata where member visibility is serialized
 
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/native/source.rs
-phalcom-core/src/native/descriptor.rs
-phalcom-core/src/native/verify.rs
-phalcom-core/src/native/install.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/primitive/
-phalcom-core/src/modules/
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/method/mod.rs
+telos-core/src/method/object.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/native/source.rs
+telos-core/src/native/descriptor.rs
+telos-core/src/native/verify.rs
+telos-core/src/native/install.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/primitive/
+telos-core/src/modules/
 
-phalcom-native-meta/
-phalcom-native-surface/
-phalcom-native-macros/
+telos-native-meta/
+telos-native-surface/
+telos-native-macros/
 
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp/editor/navigation/completion paths
+telos-lsp/src/semantic_tokens.rs
+telos-lsp/editor/navigation/completion paths
 
-phalcom-core/core/universe/src/
-tools/phalcom*.json
+telos-core/core/universe/src/
+tools/telos*.json
 ```
 
 ### 4.5 Focused test conventions
@@ -399,11 +399,11 @@ Rediscover live tests with `cargo test ... -- --list` and `rg`.
 Expected owners include:
 
 ```text
-phalcom-ast/tests/
-phalcom-modules/tests/
-phalcom-semantic/tests/semantic/
-phalcom-core/tests/core/
-phalcom-lsp/tests/
+telos-ast/tests/
+telos-modules/tests/
+telos-semantic/tests/semantic/
+telos-core/tests/core/
+telos-lsp/tests/
 native metadata/macro crate tests
 Universe source/bootstrap tests
 ```
@@ -432,7 +432,7 @@ foreign
 
 Public is the semantic default.
 
-```phalcom
+```telos
 foo() { ... }             // Public
 native foo() -> Int       // Public + Native
 ```
@@ -487,9 +487,9 @@ Internal => is_universe
 
 ## 6. Shared canonical model
 
-### 6.1 FIXED: canonical enums live in `phalcom-common`
+### 6.1 FIXED: canonical enums live in `telos-common`
 
-P1 will introduce the shared low-level semantic categories in `phalcom-common`:
+P1 will introduce the shared low-level semantic categories in `telos-common`:
 
 ```rust
 pub enum Visibility {
@@ -502,19 +502,19 @@ pub enum Visibility {
 }
 
 pub enum ImplementationKind {
-    Phalcom,
+    Telos,
     Native,
     Foreign,
 }
 ```
 
-Exact naming/module placement inside `phalcom-common` is mechanically flexible, but the ownership decision is fixed.
+Exact naming/module placement inside `telos-common` is mechanically flexible, but the ownership decision is fixed.
 
 Rationale:
 
-- `phalcom-ast` already depends on `phalcom-common`;
+- `telos-ast` already depends on `telos-common`;
 - semantic/core consumers can depend on the same neutral definitions;
-- `phalcom-native-meta` can add a low-level dependency on `phalcom-common` rather than maintaining a lossy parallel visibility enum;
+- `telos-native-meta` can add a low-level dependency on `telos-common` rather than maintaining a lossy parallel visibility enum;
 - this removes cross-consumer drift and conversion-by-string.
 
 Do **not** create independent canonical semantic visibility enums in AST, semantic, core, and native-meta.
@@ -543,7 +543,7 @@ Visibility::Public
 Absence of source implementation syntax lowers to:
 
 ```rust
-ImplementationKind::Phalcom
+ImplementationKind::Telos
 ```
 
 ### 6.3 Source ordering
@@ -559,7 +559,7 @@ declaration-core
 
 Example:
 
-```phalcom
+```telos
 @primitive
 @intrinsic
 internal native suspend(_ value: Dynamic) -> Dynamic
@@ -569,7 +569,7 @@ internal native suspend(_ value: Dynamic) -> Dynamic
 
 Reject noncanonical permutations such as:
 
-```phalcom
+```telos
 native internal foo()
 ```
 
@@ -625,17 +625,17 @@ Any compatibility calculation that needs "at least as accessible as" must compar
 
 ### 7.4 Package identity
 
-**FIXED:** package identity is the canonical `ModuleId` of the owning `package.ph` package source unit.
+**FIXED:** package identity is the canonical `ModuleId` of the owning `.telos` package source unit.
 
 For a Project root package, the root package module is its package identity.
 
-For a nested package, that nested `package.ph` module is the identity.
+For a nested package, that nested `.telos` module is the identity.
 
 For an ordinary module, its owning package is the nearest logical package ancestor already established by the module topology/source ownership model.
 
 No path-string or filesystem-prefix comparison is permitted in access checks.
 
-If the live module layer does not currently publish an owning-package query, P1 may add one to `phalcom-modules`; it must derive from canonical module topology/source ownership, not ad-hoc filesystem probing in semantic/core consumers.
+If the live module layer does not currently publish an owning-package query, P1 may add one to `telos-modules`; it must derive from canonical module topology/source ownership, not ad-hoc filesystem probing in semantic/core consumers.
 
 ### 7.5 Internal-domain identity
 
@@ -669,7 +669,7 @@ rules.
 
 C1 does not introduce:
 
-```phalcom
+```telos
 internal class Foo
 package class Foo
 module class Foo
@@ -747,7 +747,7 @@ No invocation path may remain a loophole that authorizes `Internal` through a bo
 
 ### 8.4 Native method context
 
-`NativeMethodContext` must derive authority from the Phalcom declaration implemented by the native function.
+`NativeMethodContext` must derive authority from the Telos declaration implemented by the native function.
 
 It must not use:
 
@@ -806,7 +806,7 @@ C  preserve current behavior; do not broaden during C1
 
 ### 9.1 Trait visibility compatibility
 
-Current Phalcom already has trait-member visibility behavior/tests for `private`, `protected`, and legacy `internal`.
+Current Telos already has trait-member visibility behavior/tests for `private`, `protected`, and legacy `internal`.
 
 P1 must migrate that existing capability to keyword-backed normalized visibility rather than deleting it.
 
@@ -836,7 +836,7 @@ This boundary prevents C1 from becoming a redesign of trait witness visibility.
 
 ### 10.1 Definition
 
-> A `native` declaration is a Phalcom-owned declaration whose implementation or runtime representation is supplied by a Phalcom native implementation provider rather than by an ordinary executable Phalcom body.
+> A `native` declaration is a Telos-owned declaration whose implementation or runtime representation is supplied by a Telos native implementation provider rather than by an ordinary executable Telos body.
 
 ### 10.2 Native is general, not Universe-only
 
@@ -850,7 +850,7 @@ That implementation limitation must surface as an explicit native-provider/bindi
 
 Canonical native callable declarations are bodyless.
 
-```phalcom
+```telos
 native decode(_ bytes: Bytes) -> Image
 ```
 
@@ -862,9 +862,9 @@ Historical `@native` reference bodies are migrated; they do not justify preservi
 
 `native class` and `native enum` are legal and replace current class/enum `@native` presentation declarations.
 
-A native type declaration may contain ordinary Phalcom behavior.
+A native type declaration may contain ordinary Telos behavior.
 
-```phalcom
+```telos
 native class String is Object {
   internal native byteCount -> Int
 
@@ -906,7 +906,7 @@ Internal
 
 into one native-internal bucket.
 
-`phalcom-native-meta` should depend on/reuse the shared common visibility type unless live crate architecture proves a cycle. If a dependency cycle unexpectedly appears, STOP AND CONSULT before creating another canonical enum.
+`telos-native-meta` should depend on/reuse the shared common visibility type unless live crate architecture proves a cycle. If a dependency cycle unexpectedly appears, STOP AND CONSULT before creating another canonical enum.
 
 ---
 
@@ -914,7 +914,7 @@ into one native-internal bucket.
 
 ### 11.1 Definition
 
-> A `foreign` declaration describes a callable whose implementation identity originates outside the Phalcom runtime/native-extension model and is reached through an interoperability boundary.
+> A `foreign` declaration describes a callable whose implementation identity originates outside the Telos runtime/native-extension model and is reached through an interoperability boundary.
 
 It is distinct from `native`.
 
@@ -1113,7 +1113,7 @@ Because C1 makes absent visibility `Public`, all existing ordinary `_field` decl
 
 Any field that relied on old implicit-private behavior must gain:
 
-```phalcom
+```telos
 private _field
 ```
 
@@ -1133,7 +1133,7 @@ They are not ordinary local/parameter/type/member declaration identifiers in amb
 
 ### 14.2 Selector/property contexts
 
-Follow Phalcom's established contextual keyword-as-property policy where syntax is already unambiguous.
+Follow Telos's established contextual keyword-as-property policy where syntax is already unambiguous.
 
 Specifically, it is acceptable for the parser's property/selector production to consume these keyword tokens after an explicit selector introducer such as `.` / `#` / callable-reference syntax if the live parser already uses this model for other keywords.
 
@@ -1163,12 +1163,12 @@ does not become a visibility keyword.
 
 | Fact | Canonical owner after P1 | Consumers | Forbidden duplicate |
 |---|---|---|---|
-| visibility category | `phalcom-common::Visibility` | AST, semantic, core, native-meta, LSP | local independent enums / strings |
-| implementation kind | `phalcom-common::ImplementationKind` | AST, semantic, compiler, native/foreign paths, LSP | `@native` scan / booleans |
+| visibility category | `telos-common::Visibility` | AST, semantic, core, native-meta, LSP | local independent enums / strings |
+| implementation kind | `telos-common::ImplementationKind` | AST, semantic, compiler, native/foreign paths, LSP | `@native` scan / booleans |
 | source modifier spans | AST declaration modifier metadata | diagnostics/tooling | rescanning source text |
 | lexical class authority | semantic declaration → runtime `access_owner` | semantic/runtime access checks | caller-name inference |
 | defining module | canonical `ModuleId`; runtime module handle | semantic/runtime/module visibility | source path identity |
-| owning package | canonical owning `package.ph` `ModuleId`; runtime package object handle | package visibility | path-prefix ancestry |
+| owning package | canonical owning `.telos` `ModuleId`; runtime package object handle | package visibility | path-prefix ancestry |
 | internal owner | canonical `ProjectIdentity` | internal visibility | `is_universe` / privilege bool |
 | Universe provenance | `ProjectIdentity::Universe` / `is_universe()` | bootstrap, Universe-only attrs/protocols | project name checks |
 | native binding identity | declaration identity + dispatch side + selector | source/native verifier/installer | Rust symbol name / `_$` prefix |
@@ -1207,7 +1207,7 @@ Changing a member from public to internal/package/module/private/protected does 
 
 ### INV-07 — Package access is exact package identity
 
-`package` uses the owning canonical `package.ph` module/package object identity. Child/parent/sibling packages are not equal.
+`package` uses the owning canonical `.telos` module/package object identity. Child/parent/sibling packages are not equal.
 
 ### INV-08 — Internal access is project-owner identity
 
@@ -1241,9 +1241,9 @@ Legality is checked by canonical Universe project identity.
 
 General `__field` retirement must not mutate standardized `__name__` protocol semantics.
 
-### INV-16 — Native source signatures remain Phalcom contracts
+### INV-16 — Native source signatures remain Telos contracts
 
-Native ABI representation never replaces the Phalcom signature/type contract.
+Native ABI representation never replaces the Telos signature/type contract.
 
 ### INV-17 — Runtime access is hot-path structural
 
@@ -1268,77 +1268,77 @@ A statically inaccessible member cannot become accessible through dynamic, cache
 ### 17.1 Shared model
 
 ```text
-phalcom-common/
+telos-common/
     shared Visibility / ImplementationKind
 ```
 
 ### 17.2 Front end
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/
 ```
 
 ### 17.3 Module/package ownership
 
 ```text
-phalcom-modules/src/identity.rs
-phalcom-modules/src/source.rs
+telos-modules/src/identity.rs
+telos-modules/src/source.rs
 topology/interface/session helpers publishing owning-package identity
-phalcom-modules/tests/
+telos-modules/tests/
 ```
 
 ### 17.4 Semantic model
 
 ```text
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/editor.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/source_index/builder.rs
 metadata/fingerprint products that retain visibility/implementation kind
 semantic access context
-phalcom-semantic/tests/semantic/
+telos-semantic/tests/semantic/
 ```
 
 ### 17.5 Compiler/runtime
 
 ```text
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/method/mod.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/
-phalcom-core/tests/core/
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/method/mod.rs
+telos-core/src/method/object.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/
+telos-core/tests/core/
 ```
 
 ### 17.6 Native stack
 
 ```text
-phalcom-native-meta/
-phalcom-native-surface/
-phalcom-native-macros/
-phalcom-core/src/native/source.rs
-phalcom-core/src/native/descriptor.rs
-phalcom-core/src/native/verify.rs
-phalcom-core/src/native/install.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/primitive/
+telos-native-meta/
+telos-native-surface/
+telos-native-macros/
+telos-core/src/native/source.rs
+telos-core/src/native/descriptor.rs
+telos-core/src/native/verify.rs
+telos-core/src/native/install.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/primitive/
 ```
 
 ### 17.7 Universe source
 
 ```text
-phalcom-core/core/universe/src/**/*.ph
+telos-core/core/universe/src/**/*.telos
 ```
 
 including a classified migration of:
@@ -1355,8 +1355,8 @@ legacy general __fields
 ### 17.8 Tooling/specification
 
 ```text
-phalcom-lsp/
-tools/phalcom*.json
+telos-lsp/
+tools/telos*.json
 current normative language specs
 new/superseding decision record
 LANG006 checkpoint/walkthrough/handoff
@@ -1381,10 +1381,10 @@ The implementer must not change:
 3. public as default visibility;
 4. the six-case semantic visibility set;
 5. exact Module/package/Project identity semantics;
-6. package identity as the owning canonical `package.ph` package;
+6. package identity as the owning canonical `.telos` package;
 7. `ProjectIdentity` as the intended internal-domain owner;
-8. the `phalcom-common` shared enum ownership direction;
-9. `Phalcom` / `Native` / `Foreign` implementation kinds;
+8. the `telos-common` shared enum ownership direction;
+9. `Telos` / `Native` / `Foreign` implementation kinds;
 10. bodyless native/foreign callable target syntax;
 11. general `native` availability outside Universe;
 12. metadata-only `@primitive` / `@intrinsic`;
@@ -1416,8 +1416,8 @@ The implementer may adapt:
 
 | Assumption | Verify in | If false |
 |---|---|---|
-| `phalcom-common` can be depended on by `phalcom-native-meta` without cycle | Cargo manifests/dependency graph | STOP AND CONSULT before duplicating canonical enums |
-| standalone Package modules share a stable `ProjectIdentity` suitable for `internal` | `phalcom-modules` ownership/session tests | STOP AND CONSULT; do not invent consumer-local domain IDs |
+| `telos-common` can be depended on by `telos-native-meta` without cycle | Cargo manifests/dependency graph | STOP AND CONSULT before duplicating canonical enums |
+| standalone Package modules share a stable `ProjectIdentity` suitable for `internal` | `telos-modules` ownership/session tests | STOP AND CONSULT; do not invent consumer-local domain IDs |
 | owning package module can be derived canonically from existing topology | module topology/interface/session | add one canonical owner query if mechanical; consult if topology semantics must change |
 | current trait visibility includes private/protected/internal | semantic trait tests/live code | preserve live supported subset; consult if checkpoint assumption is materially false |
 | native class/enum presentation remains required by Universe | native source census | adapt mechanically if some category disappeared |
@@ -1582,10 +1582,10 @@ Do not run the whole workspace between body tasks.
 After one cross-layer vertical is connected, run the focused owning integration slices:
 
 ```text
-phalcom-ast
-phalcom-modules ownership/package slice
-phalcom-semantic visibility/access slice
-phalcom-core language/runtime access slice
+telos-ast
+telos-modules ownership/package slice
+telos-semantic visibility/access slice
+telos-core language/runtime access slice
 native metadata/source verification slice
 ```
 

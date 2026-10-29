@@ -1,0 +1,801 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "Telos",
+	"patterns": [
+		{
+			"include": "#telos.comment"
+		},
+		{
+			"include": "#telos.string"
+		},
+		{
+			"include": "#telos.symbol"
+		},
+		{
+			"include": "#telos.methodref"
+		},
+		{
+			"include": "#telos.attribute"
+		},
+		{
+			"include": "#telos.option-operator"
+		},
+		{
+			"include": "#telos.index-bracket"
+		},
+		{
+			"include": "#telos.number"
+		},
+		{
+			"include": "#telos.module"
+		},
+		{
+			"include": "#telos.type-declaration"
+		},
+		{
+			"include": "#telos.class-declaration"
+		},
+		{
+			"include": "#telos.where-clause"
+		},
+		{
+			"include": "#telos.type-lambda"
+		},
+		{
+			"include": "#telos.generic-callable-declaration"
+		},
+		{
+			"include": "#telos.callable-declaration"
+		},
+		{
+			"include": "#telos.generic-call"
+		},
+		{
+			"include": "#telos.trailing-closure-call"
+		},
+		{
+			"include": "#telos.type-parameter-application"
+		},
+		{
+			"include": "#telos.type-application"
+		},
+		{
+			"include": "#telos.type-builtin"
+		},
+		{
+			"include": "#telos.type-parameter-reference"
+		},
+		{
+			"include": "#telos.closure"
+		},
+		{
+			"include": "#telos.member-selector"
+		},
+		{
+			"include": "#telos.keyword"
+		},
+		{
+			"include": "#telos.field"
+		},
+		{
+			"include": "#variables"
+		}
+	],
+	"repository": {
+		"telos.comment": {
+			"patterns": [
+				{
+					"name": "comment.block.documentation.telos",
+					"match": "(^|(?<=\\s))//[/!].*$"
+				},
+				{
+					"name": "comment.line.double-slash.telos",
+					"match": "//.*$"
+				},
+				{
+					"name": "comment.block.telos",
+					"begin": "/\\*",
+					"end": "\\*/"
+				}
+			]
+		},
+		"telos.string": {
+			"name": "string.quoted.double.telos",
+			"begin": "\"",
+			"end": "\"",
+			"patterns": [
+				{
+					"include": "#telos.interpolation"
+				},
+				{
+					"name": "constant.character.escape.telos",
+					"match": "\\\\."
+				}
+			]
+		},
+		"telos.interpolation": {
+			"name": "meta.embedded.line.telos",
+			"begin": "\\\\\\(",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.embedded.begin.telos"
+				}
+			},
+			"end": "\\)",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.embedded.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.interpolation.round"
+				},
+				{
+					"include": "#telos.symbol"
+				},
+				{
+					"include": "#telos.methodref"
+				},
+				{
+					"include": "#telos.attribute"
+				},
+				{
+					"include": "#telos.option-operator"
+				},
+				{
+					"include": "#telos.number"
+				},
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.generic-call"
+				},
+				{
+					"include": "#telos.trailing-closure-call"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.closure"
+				},
+				{
+					"include": "#telos.member-selector"
+				},
+				{
+					"include": "#telos.keyword"
+				},
+				{
+					"include": "#telos.field"
+				},
+				{
+					"include": "#variables"
+				}
+			]
+		},
+		"telos.interpolation.round": {
+			"name": "meta.embedded.line.telos",
+			"begin": "\\(",
+			"end": "\\)",
+			"patterns": [
+				{
+					"include": "#telos.interpolation.round"
+				},
+				{
+					"include": "#telos.symbol"
+				},
+				{
+					"include": "#telos.methodref"
+				},
+				{
+					"include": "#telos.attribute"
+				},
+				{
+					"include": "#telos.option-operator"
+				},
+				{
+					"include": "#telos.number"
+				},
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.generic-call"
+				},
+				{
+					"include": "#telos.trailing-closure-call"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.closure"
+				},
+				{
+					"include": "#telos.member-selector"
+				},
+				{
+					"include": "#telos.keyword"
+				},
+				{
+					"include": "#telos.field"
+				},
+				{
+					"include": "#variables"
+				}
+			]
+		},
+		"telos.symbol": {
+			"patterns": [
+				{
+					"name": "constant.other.symbol.telos",
+					"match": "#[a-zA-Z_][a-zA-Z0-9_]*(=(\\([^)]*\\))?|\\([^)]*\\))?"
+				},
+				{
+					"name": "constant.other.symbol.telos",
+					"match": "#(\\*{1,3}|~/|<<|>>|==|!=|<=|>=|\\?\\.|\\?\\?|\\.\\.\\.|\\+|-|/|%|&|\\||\\^|~|<|>|!|\\?)"
+				}
+			]
+		},
+		"telos.methodref": {
+			"name": "keyword.operator.methodref.telos",
+			"match": "::\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*|\\*{1,3}|~/|<<|>>|==|!=|<=|>=|\\+|-|/|%|&|\\||\\^|~|<|>|\\[[^\\]]*\\])(?:=(?:\\([^)]*\\)|\\.\\.\\.)|\\([^)]*\\)|\\.\\.\\.)?"
+		},
+		"telos.module": {
+			"patterns": [
+				{
+					"begin": "\\b(from|import|export|expose)\\b",
+					"beginCaptures": {
+						"0": {
+							"name": "keyword.control.telos"
+						}
+					},
+					"end": "(?=\\r?$)",
+					"patterns": [
+						{
+							"name": "keyword.control.telos",
+							"match": "\\b(from|import|export|expose|as)\\b"
+						},
+						{
+							"name": "entity.name.namespace.telos",
+							"match": "(?<![a-zA-Z0-9_])(?:(?:\\.{1,3})(?:[a-zA-Z_][a-zA-Z0-9_]*(?:\\.[a-zA-Z_][a-zA-Z0-9_]*)*)?|(?:[a-zA-Z_][a-zA-Z0-9_]*\\.)+[a-zA-Z_][a-zA-Z0-9_]*)"
+						},
+						{
+							"include": "#variables"
+						}
+					]
+				}
+			]
+		},
+		"telos.type-declaration": {
+			"patterns": [
+				{
+					"comment": "Generic type alias declaration, e.g. type Evidence<T> = ...",
+					"begin": "\\b(type)\\s+([A-Z][a-zA-Z0-9_]*)\\s*(<)",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.declaration.telos"
+						},
+						"2": {
+							"name": "entity.name.type.alias.telos"
+						},
+						"3": {
+							"name": "punctuation.definition.generic.begin.telos"
+						}
+					},
+					"end": ">",
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.generic.end.telos"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#telos.generic-parameter-declaration"
+						}
+					]
+				},
+				{
+					"comment": "Non-generic type alias declaration.",
+					"match": "\\b(type)\\s+([A-Z][a-zA-Z0-9_]*)",
+					"captures": {
+						"1": {
+							"name": "keyword.declaration.telos"
+						},
+						"2": {
+							"name": "entity.name.type.alias.telos"
+						}
+					}
+				}
+			]
+		},
+		"telos.class-declaration": {
+			"patterns": [
+				{
+					"comment": "Generic class declaration, including variance markers in the generic binder.",
+					"begin": "\\b(class)\\s+([A-Z][a-zA-Z0-9_]*)\\s*(<)",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.declaration.telos"
+						},
+						"2": {
+							"name": "entity.name.type.class.telos"
+						},
+						"3": {
+							"name": "punctuation.definition.generic.begin.telos"
+						}
+					},
+					"end": ">",
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.generic.end.telos"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#telos.generic-parameter-declaration"
+						}
+					]
+				},
+				{
+					"comment": "Non-generic class declaration.",
+					"match": "\\b(class)\\s+([A-Z][a-zA-Z0-9_]*)",
+					"captures": {
+						"1": {
+							"name": "keyword.declaration.telos"
+						},
+						"2": {
+							"name": "entity.name.type.class.telos"
+						}
+					}
+				}
+			]
+		},
+		"telos.generic-parameter-declaration": {
+			"patterns": [
+				{
+					"name": "storage.modifier.variance.telos",
+					"match": "[+-](?=[A-Z][a-zA-Z0-9_]*\\b)"
+				},
+				{
+					"name": "entity.name.type.parameter.telos",
+					"match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
+				},
+				{
+					"name": "punctuation.separator.generic.telos",
+					"match": ","
+				}
+			]
+		},
+		"telos.type-lambda": {
+			"name": "meta.type.lambda.telos",
+			"begin": "(<)(?=[+-]?[A-Z][a-zA-Z0-9_]*(?:\\s*,\\s*[+-]?[A-Z][a-zA-Z0-9_]*)*\\s*>\\s*=>>)",
+			"beginCaptures": {
+				"1": {
+					"name": "punctuation.definition.type-parameters.begin.telos"
+				}
+			},
+			"end": ">",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.type-parameters.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.generic-parameter-declaration"
+				}
+			]
+		},
+		"telos.where-clause": {
+			"name": "meta.type.constraints.telos",
+			"begin": "\\b(where)\\b",
+			"beginCaptures": {
+				"1": {
+					"name": "keyword.control.constraint.telos"
+				}
+			},
+			"end": "(?=\\{)|(?=\\r?$)",
+			"patterns": [
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.type-operator"
+				},
+				{
+					"name": "punctuation.separator.constraint.telos",
+					"match": "[:,]"
+				}
+			]
+		},
+		"telos.generic-callable-declaration": {
+			"comment": "Generic function/method declaration head such as map<B>(...) -> ... { . The same-line lookahead prevents generic calls from being mistaken for declarations.",
+			"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(<)(?=[^\\r\\n{]*>[^\\r\\n{]*\\{)",
+			"beginCaptures": {
+				"1": {
+					"name": "entity.name.function.telos"
+				},
+				"2": {
+					"name": "punctuation.definition.generic.begin.telos"
+				}
+			},
+			"end": ">",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.generic.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.generic-parameter-declaration"
+				}
+			]
+		},
+		"telos.callable-declaration": {
+			"patterns": [
+				{
+					"comment": "Named function/method declaration with an ordinary parameter list and optional return type.",
+					"name": "entity.name.function.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{]+)?\\s*\\{)"
+				},
+				{
+					"comment": "Operator method declaration.",
+					"name": "entity.name.function.telos",
+					"match": "(?<![a-zA-Z0-9_])(?:\\+\\+|--|==|!=|<=|>=|<<|>>|\\*\\*\\*|\\*\\*|~/|\\?\\?|\\?\\.|\\+|-|\\*|/|%|<|>|&|\\||\\^|~)(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{]+)?\\s*\\{)"
+				},
+				{
+					"comment": "Indexer method declaration.",
+					"name": "entity.name.function.telos",
+					"match": "\\[(?=[^\\]]*\\]\\s*(?:=\\s*\\(\\s*put\\b)?\\s*\\{)[^\\]]*\\]"
+				}
+			]
+		},
+		"telos.generic-call": {
+			"comment": "Generic call or message send, including ordinary and trailing-closure forms: map<Int>(...), .map<Int>(...), map<Int> |x| {...}, .map<Int> |x| {...}.",
+			"name": "meta.function-call.generic.telos",
+			"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)(<)(?=[^\\r\\n>]*>\\s*(?:\\(|\\|))",
+			"beginCaptures": {
+				"1": {
+					"name": "entity.name.function.telos"
+				},
+				"2": {
+					"name": "punctuation.definition.generic.begin.telos"
+				}
+			},
+			"end": ">(?=\\s*(?:\\(|\\|))",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.generic.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.type-operator"
+				},
+				{
+					"name": "punctuation.separator.generic.telos",
+					"match": ","
+				}
+			]
+		},
+		"telos.trailing-closure-call": {
+			"comment": "Bare call using trailing-closure syntax: flatMap |value| { ... }. Dot-prefixed forms are also covered by telos.member-selector.",
+			"name": "entity.name.function.telos",
+			"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b(?=\\s*\\|\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*(?:\\s*,\\s*[a-zA-Z_][a-zA-Z0-9_]*)*)?\\s*\\|\\s*\\{)"
+		},
+		"telos.type-parameter-application": {
+			"comment": "Lexical heuristic for higher-kinded type parameter application such as F<A>. The semantic token provider should make this authoritative.",
+			"name": "meta.type.application.parameter.telos",
+			"begin": "\\b([A-Z])(<)",
+			"beginCaptures": {
+				"1": {
+					"name": "entity.name.type.parameter.telos"
+				},
+				"2": {
+					"name": "punctuation.definition.generic.begin.telos"
+				}
+			},
+			"end": ">",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.generic.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.type-operator"
+				},
+				{
+					"name": "punctuation.separator.generic.telos",
+					"match": ","
+				}
+			]
+		},
+		"telos.type-application": {
+			"comment": "Recursive generic type application such as Result<List<Evidence<T>>, Failure>.",
+			"name": "meta.type.application.telos",
+			"begin": "\\b([A-Z][a-zA-Z0-9_]*)(<)",
+			"beginCaptures": {
+				"1": {
+					"name": "entity.name.type.telos"
+				},
+				"2": {
+					"name": "punctuation.definition.generic.begin.telos"
+				}
+			},
+			"end": ">",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.generic.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#telos.type-lambda"
+				},
+				{
+					"include": "#telos.type-parameter-application"
+				},
+				{
+					"include": "#telos.type-application"
+				},
+				{
+					"include": "#telos.type-builtin"
+				},
+				{
+					"include": "#telos.type-parameter-reference"
+				},
+				{
+					"include": "#telos.type-operator"
+				},
+				{
+					"name": "punctuation.separator.generic.telos",
+					"match": ","
+				}
+			]
+		},
+		"telos.type-builtin": {
+			"name": "support.type.builtin.telos",
+			"match": "\\b(Type|Self|Any|Never|Unit|Int|Float|String|Bool|Symbol|None)\\b"
+		},
+		"telos.type-parameter-reference": {
+			"comment": "Conservative lexical heuristic for conventional one-letter generic parameters. Semantic highlighting should recognize arbitrary declared type-parameter names.",
+			"name": "entity.name.type.parameter.telos",
+			"match": "\\b[A-Z]\\b"
+		},
+		"telos.closure": {
+			"comment": "Closure binder such as |value| { ... } or |left, right| { ... }. The lookahead avoids confusing union-type bars with closure delimiters.",
+			"name": "meta.function.closure.telos",
+			"begin": "\\|(?=\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*(?:\\s*,\\s*[a-zA-Z_][a-zA-Z0-9_]*)*)?\\s*\\|\\s*\\{)",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.definition.parameters.begin.telos"
+				}
+			},
+			"end": "\\|(?=\\s*\\{)",
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.parameters.end.telos"
+				}
+			},
+			"patterns": [
+				{
+					"name": "variable.parameter.function.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b"
+				},
+				{
+					"name": "punctuation.separator.parameter.telos",
+					"match": ","
+				}
+			]
+		},
+		"telos.member-selector": {
+			"comment": "Every dot-prefixed identifier is a message selector in Telos. Getter sends, setter syntax, ordinary calls, and trailing-closure sends therefore receive the same callable scope.",
+			"name": "entity.name.function.telos",
+			"match": "(?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*\\b"
+		},
+		"telos.attribute": {
+			"patterns": [
+				{
+					"comment": "Declaration/construction annotations intentionally share the keyword visual family with let, const, type, and class.",
+					"name": "keyword.declaration.annotation.telos",
+					"match": "@(class|sealed|constructor|construct)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.visibility.telos",
+					"match": "@(private|protected|public)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.contract.telos",
+					"match": "@(total|requires|ensures|invariant)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.accessor.telos",
+					"match": "@(get|set)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.structure.telos",
+					"match": "@(data|variant)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.implementation.telos",
+					"match": "@(native|ignore)\\b"
+				},
+				{
+					"name": "storage.modifier.annotation.event.telos",
+					"match": "@On\\b"
+				},
+				{
+					"name": "entity.name.tag.attribute.telos",
+					"match": "@[a-zA-Z_][a-zA-Z0-9_]*"
+				}
+			]
+		},
+		"telos.option-operator": {
+			"name": "keyword.operator.option.telos",
+			"match": "\\?\\.|\\?\\?"
+		},
+		"telos.index-bracket": {
+			"name": "punctuation.definition.index.telos",
+			"match": "\\[|\\]"
+		},
+		"telos.number": {
+			"name": "constant.numeric.telos",
+			"match": "\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?\\b"
+		},
+		"telos.type-operator": {
+			"patterns": [
+				{
+					"name": "keyword.operator.type.lambda.telos",
+					"match": "=>>"
+				},
+				{
+					"name": "keyword.operator.type.function.telos",
+					"match": "->"
+				},
+				{
+					"name": "keyword.operator.type.union.telos",
+					"match": "\\|"
+				},
+				{
+					"name": "keyword.operator.type.intersection.telos",
+					"match": "&"
+				}
+			]
+		},
+		"telos.keyword": {
+			"patterns": [
+				{
+					"comment": "Declaration keywords. The Telos theme should color these the same as keyword.declaration.annotation.telos.",
+					"name": "keyword.declaration.telos",
+					"match": "\\b(let|const|type|class)\\b"
+				},
+				{
+					"name": "keyword.control.telos",
+					"match": "\\b(try|catch|on|ensure|throw|break|continue|match|return|while|for|if|else|import|from|export|expose)\\b"
+				},
+				{
+					"name": "keyword.operator.word.telos",
+					"match": "\\b(and|or|not|in|as|is|matches|understands)\\b"
+				},
+				{
+					"name": "constant.language.boolean.telos",
+					"match": "\\b(true|false)\\b"
+				},
+				{
+					"name": "variable.language.telos",
+					"match": "\\b(self|super)\\b"
+				},
+				{
+					"name": "keyword.operator.type.lambda.telos",
+					"match": "=>>"
+				},
+				{
+					"name": "keyword.operator.type.function.telos",
+					"match": "->"
+				},
+				{
+					"name": "keyword.operator.telos",
+					"match": "===|<=>|\\.\\.\\.|\\+\\+|--|\\+|-|\\*|/|%|==|!=|<=|>=|<|>|=>|=|\\+=|-=|/=|\\*=|%="
+				}
+			]
+		},
+		"telos.field": {
+			"name": "variable.other.field.telos",
+			"match": "\\b_[a-zA-Z][a-zA-Z0-9_]*\\b"
+		},
+		"variables": {
+			"patterns": [
+				{
+					"comment": "Capitalized identifier fallback. It may denote a class, alias, or another named type; semantic highlighting can refine it.",
+					"name": "entity.name.type.telos",
+					"match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
+				},
+				{
+					"comment": "Bare generic call with parentheses or trailing closure.",
+					"name": "entity.name.function.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b(?=\\s*<[^>\\r\\n]*>\\s*(?:\\(|\\|))"
+				},
+				{
+					"comment": "Bare ordinary call with parentheses.",
+					"name": "entity.name.function.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b(?=\\s*\\()"
+				},
+				{
+					"comment": "Bare call using trailing-closure syntax.",
+					"name": "entity.name.function.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b(?=\\s*\\|\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*(?:\\s*,\\s*[a-zA-Z_][a-zA-Z0-9_]*)*)?\\s*\\|\\s*\\{)"
+				},
+				{
+					"comment": "Ordinary lexical identifier. Bare implicit-receiver getter sends cannot be distinguished reliably from locals by TextMate; semantic highlighting should refine them.",
+					"name": "variable.other.readwrite.telos",
+					"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b"
+				}
+			]
+		}
+	},
+	"scopeName": "source.telos"
+}

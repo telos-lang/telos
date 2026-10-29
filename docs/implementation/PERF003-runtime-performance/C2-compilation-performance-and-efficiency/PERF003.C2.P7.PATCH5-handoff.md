@@ -16,15 +16,15 @@ execution_agent: Luna
 
 ## 1. Operating Environment & Worktree Anchor
 
-- **Repository Root:** `/Users/altunhasanli/dev/phalcom/phalcom`
-- **Active Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+- **Repository Root:** `/Users/altunhasanli/dev/telos/telos`
+- **Active Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 - **Active Branch:** `perf/universe-characterization`
 - **Plan Document:** `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/PERF003.C2.P7.PATCH5-Luna-Patch-Grade-Implementation-Plan.md`
 - **Target Subsystems:**
-  - `phalcom-type-meta` (exact layout math and budgeting)
-  - `phalcom-modules` (module-world loaded authority & frozen ordered storage)
-  - `phalcom-semantic` (TypeStore, StaticValueStore, semantic owner closure, query image)
-  - `phalcom-core` (whole-artifact counting allocator discriminator & publication)
+  - `telos-type-meta` (exact layout math and budgeting)
+  - `telos-modules` (module-world loaded authority & frozen ordered storage)
+  - `telos-semantic` (TypeStore, StaticValueStore, semantic owner closure, query image)
+  - `telos-core` (whole-artifact counting allocator discriminator & publication)
   - `packages/slotmap` (compiler parity discriminator)
 
 ---
@@ -35,22 +35,22 @@ This patch closes exact cumulative allocation accounting for the loaded compiler
 
 - **Overall Progress:** ~50% complete.
 - **Wave 0 (Proof Harness & Exact Helpers):** **COMPLETE (T0, T1)**
-  - Dedicated counting allocator test target created in `phalcom-core/tests/artifact_allocation.rs`.
-  - Exact layout helpers added to `phalcom-type-meta/src/allocation.rs` (`boxed_slice`, `arc_slice`, `arc_str`, `vector`, `string`, `boxed_str`, `arc`).
-  - Unit tests verified in `phalcom-type-meta/tests/allocation_helpers.rs` (`delta = 0`).
+  - Dedicated counting allocator test target created in `telos-core/tests/artifact_allocation.rs`.
+  - Exact layout helpers added to `telos-type-meta/src/allocation.rs` (`boxed_slice`, `arc_slice`, `arc_str`, `vector`, `string`, `boxed_str`, `arc`).
+  - Unit tests verified in `telos-type-meta/tests/allocation_helpers.rs` (`delta = 0`).
 - **Wave 1 (Module-World Authority):** **COMPLETE (T2, T3)**
-  - `ModuleAuthorityMap<K, V>` and `ModuleAuthoritySet<T>` implemented in `phalcom-modules/src/authority.rs`.
+  - `ModuleAuthorityMap<K, V>` and `ModuleAuthoritySet<T>` implemented in `telos-modules/src/authority.rs`.
   - Replaced native maps/sets with frozen budgeted sorted arrays for all loaded module authority.
   - Runtime dependency graph ordering preserved to match linked topological order.
   - Artifact loads module world cleanly without unbudgeted allocations.
 - **Wave 2 (Semantic Store & Owner Closure):** **IN PROGRESS (~80% done)**
   - Added `Ord, PartialOrd` derives to all underlying semantic type data and static value structs (`KindData`, `RecordRowData`, `FamilyType`, `ScopedTypeData`, `TypeLambdaData`, `TypeData`, `StaticValueData`, etc.).
-  - Implemented `FrozenTypeLambdaPrefix` in `phalcom-semantic/src/types/type_lambda.rs`.
-  - Implemented `FrozenTypeStorePrefix` in `phalcom-semantic/src/types/store.rs` along with `TypeStore::from_frozen(...)` and layered lookups.
-  - Implemented `TypeStore::import_type_graph_with_allocation_budget` in `phalcom-semantic/src/types/artifact.rs` (T4 Complete).
-  - Implemented `FrozenStaticValuePrefix` in `phalcom-semantic/src/static_value/store.rs` and dense boxed slice relocations in `phalcom-semantic/src/static_value/artifact.rs` (T5 Complete).
-  - Cleaned up test and fixture consumers; verified `cargo check --lib -p phalcom-type-meta -p phalcom-modules -p phalcom-semantic -p phalcom-core` compiles clean.
-  - Verified `cargo test -p phalcom-semantic --test artifact-allocation` passes.
+  - Implemented `FrozenTypeLambdaPrefix` in `telos-semantic/src/types/type_lambda.rs`.
+  - Implemented `FrozenTypeStorePrefix` in `telos-semantic/src/types/store.rs` along with `TypeStore::from_frozen(...)` and layered lookups.
+  - Implemented `TypeStore::import_type_graph_with_allocation_budget` in `telos-semantic/src/types/artifact.rs` (T4 Complete).
+  - Implemented `FrozenStaticValuePrefix` in `telos-semantic/src/static_value/store.rs` and dense boxed slice relocations in `telos-semantic/src/static_value/artifact.rs` (T5 Complete).
+  - Cleaned up test and fixture consumers; verified `cargo check --lib -p telos-type-meta -p telos-modules -p telos-semantic -p telos-core` compiles clean.
+  - Verified `cargo test -p telos-semantic --test artifact-allocation` passes.
   - Ready to wire `validate_and_import_semantic_world_inner` (T6).
 
 ---
@@ -61,19 +61,19 @@ The following interfaces and types are established in the live tree and must be 
 
 | Symbol / Type | Location | Purpose |
 |---|---|---|
-| `AllocationBudget::boxed_slice` | `phalcom-type-meta/src/allocation.rs` | Allocates `Box<[T]>` with exact layout accounting |
-| `AllocationBudget::arc_slice` | `phalcom-type-meta/src/allocation.rs` | Allocates `Arc<[T]>` with exact layout accounting |
-| `AllocationBudget::arc_str` | `phalcom-type-meta/src/allocation.rs` | Allocates `Arc<str>` with exact layout accounting |
-| `ModuleAuthorityMap<K, V>` | `phalcom-modules/src/authority.rs` | Dual-backing map: `Source(BTreeMap)` / `Frozen(Arc<BudgetedSortedMap>)` |
-| `ModuleAuthoritySet<T>` | `phalcom-modules/src/authority.rs` | Dual-backing set: `Source(BTreeSet)` / `Frozen(Arc<BudgetedSortedSet>)` |
-| `FrozenTypeStorePrefix` | `phalcom-semantic/src/types/store.rs` | Contiguous frozen prefix storing artifact-loaded type graph |
-| `TypeStore::from_frozen` | `phalcom-semantic/src/types/store.rs` | Wraps frozen prefix with mutable `im::Vector`/`im::HashMap` overlay for user sessions |
-| `FrozenTypeLambdaPrefix` | `phalcom-semantic/src/types/type_lambda.rs` | Contiguous frozen prefix for scoped types and type lambdas |
-| `TypeLambdaArena::from_frozen`| `phalcom-semantic/src/types/type_lambda.rs` | Wraps frozen lambda prefix for user sessions |
-| `FrozenStaticValuePrefix` | `phalcom-semantic/src/static_value/store.rs` | Contiguous frozen prefix for static values, symbols, and records |
-| `StaticValueStore::from_frozen` | `phalcom-semantic/src/static_value/store.rs` | Wraps frozen static value prefix for user sessions |
-| `import_static_value_graph_with_allocation_budget` | `phalcom-semantic/src/static_value/artifact.rs` | Imports static value graph with exact layout accounting into dense frozen prefix |
-| `load_universe_telosc_from_bytes_with_allocation_summary` | `phalcom-core/src/modules/canonical_artifact.rs` | Measures ledger-requested bytes `N` for discovery |
+| `AllocationBudget::boxed_slice` | `telos-type-meta/src/allocation.rs` | Allocates `Box<[T]>` with exact layout accounting |
+| `AllocationBudget::arc_slice` | `telos-type-meta/src/allocation.rs` | Allocates `Arc<[T]>` with exact layout accounting |
+| `AllocationBudget::arc_str` | `telos-type-meta/src/allocation.rs` | Allocates `Arc<str>` with exact layout accounting |
+| `ModuleAuthorityMap<K, V>` | `telos-modules/src/authority.rs` | Dual-backing map: `Source(BTreeMap)` / `Frozen(Arc<BudgetedSortedMap>)` |
+| `ModuleAuthoritySet<T>` | `telos-modules/src/authority.rs` | Dual-backing set: `Source(BTreeSet)` / `Frozen(Arc<BudgetedSortedSet>)` |
+| `FrozenTypeStorePrefix` | `telos-semantic/src/types/store.rs` | Contiguous frozen prefix storing artifact-loaded type graph |
+| `TypeStore::from_frozen` | `telos-semantic/src/types/store.rs` | Wraps frozen prefix with mutable `im::Vector`/`im::HashMap` overlay for user sessions |
+| `FrozenTypeLambdaPrefix` | `telos-semantic/src/types/type_lambda.rs` | Contiguous frozen prefix for scoped types and type lambdas |
+| `TypeLambdaArena::from_frozen`| `telos-semantic/src/types/type_lambda.rs` | Wraps frozen lambda prefix for user sessions |
+| `FrozenStaticValuePrefix` | `telos-semantic/src/static_value/store.rs` | Contiguous frozen prefix for static values, symbols, and records |
+| `StaticValueStore::from_frozen` | `telos-semantic/src/static_value/store.rs` | Wraps frozen static value prefix for user sessions |
+| `import_static_value_graph_with_allocation_budget` | `telos-semantic/src/static_value/artifact.rs` | Imports static value graph with exact layout accounting into dense frozen prefix |
+| `load_universe_telosc_from_bytes_with_allocation_summary` | `telos-core/src/modules/canonical_artifact.rs` | Measures ledger-requested bytes `N` for discovery |
 
 ---
 
@@ -96,15 +96,15 @@ The following interfaces and types are established in the live tree and must be 
 ## 5. Immediate Next Steps (Priority Order)
 
 ### Step 1: Implement T6 (Semantic Owner Closure)
-- **File:** `phalcom-semantic/src/artifact/import.rs`
+- **File:** `telos-semantic/src/artifact/import.rs`
 - **Actions:**
   1. Thread `allocations` to `TypeStore::import_type_graph_with_allocation_budget` and `import_static_value_graph_with_allocation_budget` in `validate_and_import_semantic_world_inner`.
   2. Remove `require_semantic_import_allocation_accounting()` placeholder.
   3. Ensure all remaining semantic world tables (callable signatures, trait surfaces, dispatch resolver, field signatures) use frozen budgeted storage.
-  4. Run `RUSTFLAGS='' cargo check -p phalcom-semantic --lib`.
+  4. Run `RUSTFLAGS='' cargo check -p telos-semantic --lib`.
 
 ### Step 4: Implement Wave 3 (T7 & T8 — Query Image & Publication)
-- **Files:** `phalcom-semantic/src/artifact/query.rs`, `phalcom-semantic/src/canonical_image.rs`
+- **Files:** `telos-semantic/src/artifact/query.rs`, `telos-semantic/src/canonical_image.rs`
 - **Actions:**
   1. Thread `AllocationBudget` through `reconstruct_query_image_with_allocation_budget` and `product_and_fingerprints`.
   2. Charge final `Arc<SemanticProduct>`, `ResolvedImportsProduct`, and query entry sorted arrays.
@@ -112,21 +112,21 @@ The following interfaces and types are established in the live tree and must be 
 
 ### Step 5: Wave 4 & 5 (T9–T12 — Verification, Parity & Audit Evidence)
 - **Actions:**
-  1. Run `cargo test -p phalcom-core --test artifact_allocation -- --nocapture`. Verify `delta = 0` between ledger requested bytes and counting allocator requested bytes.
-  2. In `packages/slotmap`, update syntax (`for entry in ...`) and rename test files to kebab-case (`basic-test.ph`, `dense-test.ph`).
-  3. Update `phalcom-core/examples/perf_audit_p7.rs` (CSV escaping, BLAKE3-256 terminology, fresh-process RSS measurement).
+  1. Run `cargo test -p telos-core --test artifact_allocation -- --nocapture`. Verify `delta = 0` between ledger requested bytes and counting allocator requested bytes.
+  2. In `packages/slotmap`, update syntax (`for entry in ...`) and rename test files to kebab-case (`basic-test.telos`, `dense-test.telos`).
+  3. Update `telos-core/examples/perf_audit_p7.rs` (CSV escaping, BLAKE3-256 terminology, fresh-process RSS measurement).
   4. Produce `PERF003.C2.P7.PATCH5-walkthrough.md`.
 
 ---
 
 ## 6. Known Repository Drift & Notes for Tests
 
-- **Legacy Test Fixtures:** In `phalcom-semantic/tests/semantic.rs`, integration test fixtures directly construct `LinkedModule` struct literals with raw `BTreeMap` fields. `From<BTreeMap<K, V>> for ModuleAuthorityMap<K, V>` or test helper adaptations can be added if broader legacy test suites are run. For BUILD mode, follow the plan:
+- **Legacy Test Fixtures:** In `telos-semantic/tests/semantic.rs`, integration test fixtures directly construct `LinkedModule` struct literals with raw `BTreeMap` fields. `From<BTreeMap<K, V>> for ModuleAuthorityMap<K, V>` or test helper adaptations can be added if broader legacy test suites are run. For BUILD mode, follow the plan:
   ```sh
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact_allocation
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+  RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact_allocation
   ```
 
 ---
@@ -135,8 +135,8 @@ The following interfaces and types are established in the live tree and must be 
 
 1. `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/PERF003.C2.P7.PATCH5-Luna-Patch-Grade-Implementation-Plan.md`
 2. `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-materialization-architecture-ruling-2026-10-15.md`
-3. `phalcom-type-meta/src/allocation.rs`
-4. `phalcom-modules/src/authority.rs`
-5. `phalcom-semantic/src/types/store.rs`
-6. `phalcom-semantic/src/types/type_lambda.rs`
-7. `phalcom-core/tests/artifact_allocation.rs`
+3. `telos-type-meta/src/allocation.rs`
+4. `telos-modules/src/authority.rs`
+5. `telos-semantic/src/types/store.rs`
+6. `telos-semantic/src/types/type_lambda.rs`
+7. `telos-core/tests/artifact_allocation.rs`

@@ -30,35 +30,35 @@ def verifier(root: Path) -> int:
 
     def check_contract_files() -> None:
         required = {
-            "tests/conformance/provider.ph",
-            "tests/conformance/strategy.ph",
-            "tests/conformance/shrink_pass.ph",
-            "tests/conformance/database.ph",
-            "tests/conformance/reporter.ph",
-            "tests/integration/provider_equivalence.ph",
-            "tests/regression/duplicate_shrink_candidates.ph",
-            "tests/regression/span_stack_linear.ph",
-            "tests/regression/database_merge_on_write.ph",
-            "tests/regression/database_signature_roundtrip.ph",
-            "tests/regression/reporter_failure_boundary.ph",
-            "benchmarks/primitive_generation.ph",
-            "benchmarks/nested_lists.ph",
-            "benchmarks/replay.ph",
-            "benchmarks/integer_shrinking.ph",
-            "benchmarks/stateful_shrinking.ph",
+            "tests/conformance/provider.telos",
+            "tests/conformance/strategy.telos",
+            "tests/conformance/shrink_pass.telos",
+            "tests/conformance/database.telos",
+            "tests/conformance/reporter.telos",
+            "tests/integration/provider_equivalence.telos",
+            "tests/regression/duplicate_shrink_candidates.telos",
+            "tests/regression/span_stack_linear.telos",
+            "tests/regression/database_merge_on_write.telos",
+            "tests/regression/database_signature_roundtrip.telos",
+            "tests/regression/reporter_failure_boundary.telos",
+            "benchmarks/primitive_generation.telos",
+            "benchmarks/nested_lists.telos",
+            "benchmarks/replay.telos",
+            "benchmarks/integer_shrinking.telos",
+            "benchmarks/stateful_shrinking.telos",
             "benchmarks/README.md",
             "scripts/verify_phase11_mutations.py",
         }
         missing = sorted(path for path in required if not (root / path).is_file())
         if missing:
             raise AssertionError("missing Phase 11 contracts: " + ", ".join(missing))
-        require(read("tests/integration/provider_equivalence.ph"), "systemData.example.choices", "provider equivalence")
-        require(read("tests/regression/duplicate_shrink_candidates.ph"), "DuplicatePass", "shrink regression")
-        require(read("tests/regression/database_signature_roundtrip.ph"), "record.signature", "database signature regression")
+        require(read("tests/integration/provider_equivalence.telos"), "systemData.example.choices", "provider equivalence")
+        require(read("tests/regression/duplicate_shrink_candidates.telos"), "DuplicatePass", "shrink regression")
+        require(read("tests/regression/database_signature_roundtrip.telos"), "record.signature", "database signature regression")
         require(read("benchmarks/README.md"), "No benchmark timing is simulated", "benchmark boundary")
 
     def check_providers() -> None:
-        source = read("src/choices/provider.ph")
+        source = read("src/choices/provider.telos")
         for marker in (
             "protocol ChoiceProvider",
             "protocol ChoiceProviderFactory",
@@ -71,19 +71,19 @@ def verifier(root: Path) -> int:
             "_ScriptedProviderExhausted",
         ):
             require(source, marker, "choice providers")
-        data = read("src/choices/data.ph")
+        data = read("src/choices/data.telos")
         require(data, "generate(provider: ChoiceProvider", "DrawData provider overload")
-        engine = read("src/engine/engine.ph")
+        engine = read("src/engine/engine.telos")
         require(engine, "resolvedChoiceProviderFactory", "engine provider factory")
         require(engine, "factory.create", "fresh provider per example")
-        settings = read("src/core/settings.ph")
+        settings = read("src/core/settings.telos")
         require(settings, "choiceProvider(factory: ChoiceProviderFactory)", "settings provider factory")
 
     def check_strategy_and_shrink_extensions() -> None:
-        strategy = read("src/strategies/strategy.ph")
-        combinators = read("src/strategies/combinators.ph")
-        shrinker = read("src/engine/shrinker.ph")
-        shrink_pass = read("src/engine/shrink_pass.ph")
+        strategy = read("src/strategies/strategy.telos")
+        combinators = read("src/strategies/combinators.telos")
+        shrinker = read("src/engine/shrinker.telos")
+        shrink_pass = read("src/engine/shrink_pass.telos")
         require(strategy, "protocol Strategy<out T>", "strategy protocol")
         require(combinators, "class StrategyBase<T>", "public strategy base")
         require(shrink_pass, "protocol ShrinkPass", "shrink-pass protocol")
@@ -93,10 +93,10 @@ def verifier(root: Path) -> int:
         reject(combinators, "class _StrategyBase<T>", "retired private strategy base")
 
     def check_database_and_reporter_hardening() -> None:
-        directory = read("src/database/directory.ph")
-        reporter = read("src/reporting/reporter.ph")
-        engine = read("src/engine/engine.ph")
-        errors = read("src/core/errors.ph")
+        directory = read("src/database/directory.telos")
+        reporter = read("src/reporting/reporter.telos")
+        engine = read("src/engine/engine.telos")
+        errors = read("src/core/errors.telos")
         for marker in (
             "class _DirectoryLockTable",
             "withPathLock",
@@ -114,11 +114,11 @@ def verifier(root: Path) -> int:
         require(reporter, "for reporter in _reporters", "composite forwarding")
 
     def check_performance_fixes() -> None:
-        buffer = read("src/choices/buffer.ph")
-        data = read("src/choices/data.ph")
-        example = read("src/choices/example.ph")
-        database = read("src/database/database.ph")
-        codec = read("src/database/codec.ph")
+        buffer = read("src/choices/buffer.telos")
+        data = read("src/choices/data.telos")
+        example = read("src/choices/example.telos")
+        database = read("src/database/database.telos")
+        codec = read("src/database/codec.telos")
         require(buffer, "_openSpans.removeAt(_openSpans.size - 1)", "span stack pop")
         require(buffer, "_closedSpans.at(id, put: Some.new(closed))", "linear span ordering")
         require(data, "_labelStack.removeAt(_labelStack.size - 1)", "label stack pop")
@@ -129,10 +129,10 @@ def verifier(root: Path) -> int:
         reject(buffer, "while id < _nextSpanId {\n      for span in _spans", "quadratic span ordering")
 
     def check_public_api_docs_version() -> None:
-        facade = read("src/hypothesis.ph")
+        facade = read("src/hypothesis.telos")
         docs = read("docs/extension-api.md")
         design = read("docs/design/phase-11-hardening.md")
-        manifest = read("phalcom.toml")
+        manifest = read("telos.toml")
         for marker in (
             "const ChoiceProvider =",
             "const ChoiceProviderFactory =",
@@ -160,16 +160,16 @@ def verifier(root: Path) -> int:
 
     def check_imports_privacy_and_placeholders() -> None:
         missing: list[str] = []
-        for path in sorted((root / "src").rglob("*.ph")):
+        for path in sorted((root / "src").rglob("*.telos")):
             source = path.read_text(encoding="utf-8")
             for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-                if not (root / "src" / f"{module}.ph").exists():
+                if not (root / "src" / f"{module}.telos").exists():
                     missing.append(f"{path.relative_to(root)} -> {module}")
         if missing:
             raise AssertionError("missing internal imports: " + ", ".join(missing))
         reject(read("docs/extension-api.md"), "remain Phase 11 work", "stale Phase 11 deferral")
         reject(read("README.md"), "remain Phase 11 work", "stale README deferral")
-        reject(read("src/hypothesis.ph"), "Stable root façade for the Phase 10 package", "stale facade phase")
+        reject(read("src/hypothesis.telos"), "Stable root façade for the Phase 10 package", "stale facade phase")
 
     checks = [
         ("Phase 11 contracts exist", check_contract_files),

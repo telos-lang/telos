@@ -1,10 +1,10 @@
-# Phalcom Lightweight Native `Result<T, E>` Representation — Patch-Grade Implementation Plan
+# Telos Lightweight Native `Result<T, E>` Representation — Patch-Grade Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace heap-allocated `General` storage for canonical `Result::Ok` / `Result::Error` unary cases with a shared lightweight unary-wrapper representation in Phalcom's existing 16-byte `Value`, while preserving canonical semantic identity, mixed-wrapper order, pattern matching, `.class`, equality/hash behavior, GC correctness, and transparent overflow through a spill object.
+**Goal:** Replace heap-allocated `General` storage for canonical `Result::Ok` / `Result::Error` unary cases with a shared lightweight unary-wrapper representation in Telos's existing 16-byte `Value`, while preserving canonical semantic identity, mixed-wrapper order, pattern matching, `.class`, equality/hash behavior, GC correctness, and transparent overflow through a spill object.
 
-**Dependency:** Execute only after `phalcom-post-universe-review-correctness-remediation-plan.md` is complete through its full verification gate. In particular:
+**Dependency:** Execute only after `telos-post-universe-review-correctness-remediation-plan.md` is complete through its full verification gate. In particular:
 
 - canonical `Result` and `Ordering` must already reuse their one authoritative runtime root `ClassId`;
 - compiler match lowering must already be semantic-ID-driven rather than spelling-driven;
@@ -63,32 +63,32 @@ A user enum named `Result`, `Ok`, or `Error` must never receive this native stor
 The files touched by this feature occupy distinct layers:
 
 ```text
-phalcom-semantic
+telos-semantic
     canonical enum + VariantId semantics
     NO Value bit knowledge
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     projects canonical semantic identities into backend storage policy
 
-phalcom-core/src/adt.rs
+telos-core/src/adt.rs
     VM/runtime descriptors for enum and variant identities + storage policy
 
-phalcom-core/src/value/repr.rs
+telos-core/src/value/repr.rs
     16-byte physical Value encoding; pure, allocation-free bit operations
 
-phalcom-core/src/value/option.rs
+telos-core/src/value/option.rs
     Option convenience API; migrate off Some-depth assumptions
 
-phalcom-core/src/heap/adt.rs
+telos-core/src/heap/adt.rs
     heap payloads for ordinary ADT cases and wrapper spill nodes
 
-phalcom-core/src/heap/object.rs
+telos-core/src/heap/object.rs
     Object enum
 
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/trace.rs
     precise GC outgoing-edge declaration
 
-phalcom-core/src/vm/adt.rs
+telos-core/src/vm/adt.rs
     storage-aware construction, inspection, payload extraction, case class
 ```
 
@@ -108,7 +108,7 @@ NativeUnaryWrapperKind
     2-bit physical wrapper code carried by Value
 ```
 
-Do not put `NativeUnaryWrapperKind` into `phalcom-semantic`.
+Do not put `NativeUnaryWrapperKind` into `telos-semantic`.
 
 ---
 
@@ -138,17 +138,17 @@ The implementation is complete only when all of the following are true.
 
 ## Task 1: Add representation-budget tests before changing `Value`
 
-**Why this layer owns the fix:** `phalcom-core/src/value/repr.rs` is the only layer that should know exact metadata bit ranges. Tests here protect the 16-byte ABI and the reserved region before other runtime code begins depending on the new wrapper API.
+**Why this layer owns the fix:** `telos-core/src/value/repr.rs` is the only layer that should know exact metadata bit ranges. Tests here protect the 16-byte ABI and the reserved region before other runtime code begins depending on the new wrapper API.
 
 **Files:**
 
-- Modify: `phalcom-core/src/value/repr.rs`
+- Modify: `telos-core/src/value/repr.rs`
 
 ### Steps
 
 - [ ] **Step 1: Locate the current metadata constants.**
 
-Open `phalcom-core/src/value/repr.rs` and find:
+Open `telos-core/src/value/repr.rs` and find:
 
 ```rust
 const TAG_MASK: u64 = 0xff;
@@ -185,7 +185,7 @@ Do not weaken or cfg-gate this test.
 - [ ] **Step 4: Run only Value representation tests.**
 
 ```bash
-cargo +stable test -p phalcom-core value::repr::tests
+cargo +stable test -p telos-core value::repr::tests
 ```
 
 Expected before any implementation change: pass.
@@ -202,11 +202,11 @@ test(value): pin metadata budget before native unary wrappers
 
 ## Task 2: Add the runtime variant-storage policy types
 
-**Why this layer owns the fix:** `phalcom-core/src/adt.rs` already owns runtime descriptors. Storage is a property of a runtime variant descriptor, not a semantic type and not a raw `Value` tag.
+**Why this layer owns the fix:** `telos-core/src/adt.rs` already owns runtime descriptors. Storage is a property of a runtime variant descriptor, not a semantic type and not a raw `Value` tag.
 
 **Files:**
 
-- Modify: `phalcom-core/src/adt.rs`
+- Modify: `telos-core/src/adt.rs`
 
 ### Steps
 
@@ -309,7 +309,7 @@ storage,
 
 between `payload_arity` and `behavior_class`.
 
-- [ ] **Step 5: Update the current call site in `phalcom-core/src/vm/adt.rs` temporarily with behavior-preserving storage.**
+- [ ] **Step 5: Update the current call site in `telos-core/src/vm/adt.rs` temporarily with behavior-preserving storage.**
 
 At the `register_variant(...)` call, pass:
 
@@ -333,10 +333,10 @@ Then pass `storage` immediately after `payload_arity`.
 
 This is a temporary bridge. A later task moves the policy into semantic lowering so VM registration stops inferring it from enum representation.
 
-- [ ] **Step 6: Compile only `phalcom-core`.**
+- [ ] **Step 6: Compile only `telos-core`.**
 
 ```bash
-cargo +stable check -p phalcom-core
+cargo +stable check -p telos-core
 ```
 
 Fix only missing new-argument compile errors. Do not change constructor behavior yet.
@@ -357,7 +357,7 @@ refactor(adt): add per-variant runtime storage policy
 
 **Files:**
 
-- Modify: `phalcom-core/src/value/repr.rs`
+- Modify: `telos-core/src/value/repr.rs`
 
 ### Steps
 
@@ -574,7 +574,7 @@ Because ordinary constructors currently keep reserved bits zero, create a test-o
 - [ ] **Step 11: Run the narrow representation suite.**
 
 ```bash
-cargo +stable test -p phalcom-core value::repr::tests
+cargo +stable test -p telos-core value::repr::tests
 ```
 
 At this point Option tests may fail because `option.rs` still refers to deleted depth helpers. That is expected until Task 4; if `cargo test` cannot compile because of those references, proceed immediately to Task 4 before committing Tasks 3+4 as one atomic commit.
@@ -587,7 +587,7 @@ At this point Option tests may fail because `option.rs` still refers to deleted 
 
 **Files:**
 
-- Modify: `phalcom-core/src/value/option.rs`
+- Modify: `telos-core/src/value/option.rs`
 
 ### Steps
 
@@ -651,7 +651,7 @@ Ok(Some(x)).is_some() == false
 Run first:
 
 ```bash
-rg -n 'option_depth\(' phalcom-core
+rg -n 'option_depth\(' telos-core
 ```
 
 If all callers are tests, delete the public method and replace test assertions with repeated peeling. Do not retain a public “depth” API that cannot count through heap spills without `VM` access.
@@ -707,7 +707,7 @@ Delete tests asserting arbitrary `u32` nesting. Add a test that 16 wrappers fit 
 - [ ] **Step 9: Compile to discover production `wrap_some()` callers.**
 
 ```bash
-cargo +stable check -p phalcom-core
+cargo +stable check -p telos-core
 ```
 
 Do not patch callers ad hoc. Task 7 introduces the total VM-aware API and then migrates them systematically.
@@ -728,10 +728,10 @@ refactor(value): replace Some depth with generic unary wrapper cells
 
 **Files:**
 
-- Modify: `phalcom-core/src/heap/adt.rs`
-- Modify: `phalcom-core/src/heap/mod.rs`
-- Modify: `phalcom-core/src/heap/object.rs`
-- Modify: `phalcom-core/src/heap/trace.rs`
+- Modify: `telos-core/src/heap/adt.rs`
+- Modify: `telos-core/src/heap/mod.rs`
+- Modify: `telos-core/src/heap/object.rs`
+- Modify: `telos-core/src/heap/trace.rs`
 
 ### Steps
 
@@ -765,7 +765,7 @@ impl NativeWrapperSpillObject {
 }
 ```
 
-If `repr` is private to the `value` module and this import does not compile, re-export `NativeUnaryWrapperKind` and `INLINE_NATIVE_WRAPPER_CAPACITY` as `pub(crate)` from `phalcom-core/src/value/mod.rs`; do **not** make them `pub` outside the crate.
+If `repr` is private to the `value` module and this import does not compile, re-export `NativeUnaryWrapperKind` and `INLINE_NATIVE_WRAPPER_CAPACITY` as `pub(crate)` from `telos-core/src/value/mod.rs`; do **not** make them `pub` outside the crate.
 
 - [ ] **Step 2: Export the spill type from `heap/mod.rs`.**
 
@@ -832,7 +832,7 @@ Some(Object::NativeWrapperSpill(_)) => "NativeWrapperSpill",
 - [ ] **Step 7: Compile to locate any other exhaustive `Object` matches.**
 
 ```bash
-cargo +stable check -p phalcom-core
+cargo +stable check -p telos-core
 ```
 
 Because `Object` matching is deliberately exhaustive, the compiler is the checklist. Add a `NativeWrapperSpill` arm to every error location. For inspection/debug formatters, represent it as an internal object; never claim its surface class is a user class.
@@ -857,7 +857,7 @@ feat(value): add GC-traced native wrapper spill object
 
 **Files:**
 
-- Modify: `phalcom-core/src/adt.rs` or `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/adt.rs` or `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -893,7 +893,7 @@ The reverse runtime map will come from `RuntimeAdtRegistry` in Task 10.
 - [ ] **Step 3: Run:**
 
 ```bash
-cargo +stable check -p phalcom-core
+cargo +stable check -p telos-core
 ```
 
 ---
@@ -904,7 +904,7 @@ cargo +stable check -p phalcom-core
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Representation rule
 
@@ -1049,8 +1049,8 @@ This forces nested spill chunks. The final payload must still round-trip.
 - [ ] **Step 7: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core native_wrapper
-cargo +stable check -p phalcom-core
+cargo +stable test -p telos-core native_wrapper
+cargo +stable check -p telos-core
 ```
 
 **Commit:**
@@ -1069,9 +1069,9 @@ feat(value): add transparent native unary wrapper spill path
 
 **Files:** determined by search; known reviewed hits include:
 
-- `phalcom-core/src/modules/builtin_materialize.rs`
-- `phalcom-core/src/modules/materialize.rs`
-- `phalcom-core/src/vm/adt.rs`
+- `telos-core/src/modules/builtin_materialize.rs`
+- `telos-core/src/modules/materialize.rs`
+- `telos-core/src/vm/adt.rs`
 - other primitive/runtime files returned by the search
 
 ### Steps
@@ -1081,7 +1081,7 @@ feat(value): add transparent native unary wrapper spill path
 Run:
 
 ```bash
-rg -n '\.wrap_some\(\)' phalcom-core/src phalcom-core/tests
+rg -n '\.wrap_some\(\)' telos-core/src telos-core/tests
 ```
 
 Save the list in the task notes before editing.
@@ -1140,7 +1140,7 @@ Keep only `try_wrap_some_inline` for low-level unit tests, or delete even that c
 - [ ] **Step 5: Search again.**
 
 ```bash
-rg -n '\.wrap_some\(\)' phalcom-core/src
+rg -n '\.wrap_some\(\)' telos-core/src
 ```
 
 Expected: zero production hits.
@@ -1148,8 +1148,8 @@ Expected: zero production hits.
 - [ ] **Step 6: Run:**
 
 ```bash
-cargo +stable check -p phalcom-core
-cargo +stable test -p phalcom-core option
+cargo +stable check -p telos-core
+cargo +stable test -p telos-core option
 ```
 
 ---
@@ -1160,7 +1160,7 @@ cargo +stable test -p phalcom-core option
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 - Modify: Option native primitive implementation(s) found by search
 - Modify: any runtime consumers of `option_case()`
 
@@ -1188,7 +1188,7 @@ pub(crate) fn option_case(&self, value: Value) -> crate::value::option::OptionCa
 - [ ] **Step 2: Inventory direct `option_case()` / `is_some()` runtime uses.**
 
 ```bash
-rg -n 'option_case\(|is_some\(\)|is_option\(\)' phalcom-core/src
+rg -n 'option_case\(|is_some\(\)|is_option\(\)' telos-core/src
 ```
 
 Classify each call:
@@ -1217,8 +1217,8 @@ and return the inner `Value` from the generic unwrap helper.
 - [ ] **Step 6: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core option
-cargo +stable test -p phalcom-core --test native_adt_runtime
+cargo +stable test -p telos-core option
+cargo +stable test -p telos-core --test native_adt_runtime
 ```
 
 **Commit:**
@@ -1237,8 +1237,8 @@ refactor(option): route construction and peeling through native wrapper runtime
 
 **Files:**
 
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
-- Modify: tests constructing `VariantLoweringSpec` manually, especially `phalcom-core/tests/native_adt_runtime.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
+- Modify: tests constructing `VariantLoweringSpec` manually, especially `telos-core/tests/native_adt_runtime.rs`
 
 ### Steps
 
@@ -1276,7 +1276,7 @@ fn runtime_variant_storage(
     shape: VariantShape,
     payload_arity: usize,
 ) -> crate::adt::RuntimeVariantStorage {
-    let ids = phalcom_semantic::core_surface::CoreDeclarationIds::default();
+    let ids = telos_semantic::core_surface::CoreDeclarationIds::default();
 
     if ids.is_option(owner) {
         if variant.selector.base.as_named() == Some("Some")
@@ -1374,8 +1374,8 @@ DeclarationId::new(ModuleId::universe_root(), "Option".into())
 Replace it with:
 
 ```rust
-phalcom_semantic::core_surface::universe_declaration(
-    phalcom_native_meta::UniverseKey::Option,
+telos_semantic::core_surface::universe_declaration(
+    telos_native_meta::UniverseKey::Option,
 )
 ```
 
@@ -1388,8 +1388,8 @@ Create a user enum named `Result` with unary `Ok`/`Error`. Assert both projected
 - [ ] **Step 8: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core semantic_lowering
-cargo +stable check -p phalcom-core
+cargo +stable test -p telos-core semantic_lowering
+cargo +stable check -p telos-core
 ```
 
 **Commit:**
@@ -1404,7 +1404,7 @@ feat(lowering): authorize native unary storage by canonical VariantId
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -1436,7 +1436,7 @@ Do not delete it yet. It still controls root/case binding behavior for Option at
 - [ ] **Step 4: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
+cargo +stable test -p telos-core --test native_adt_runtime
 ```
 
 ---
@@ -1449,8 +1449,8 @@ cargo +stable test -p phalcom-core --test native_adt_runtime
 
 **Files:**
 
-- Modify: `phalcom-core/src/adt.rs`
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -1544,7 +1544,7 @@ Assert duplicate binding of the same native kind is rejected and querying a boun
 - [ ] **Step 7: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core adt
+cargo +stable test -p telos-core adt
 ```
 
 **Commit:**
@@ -1563,7 +1563,7 @@ refactor(adt): generalize native storage runtime variant registry
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -1644,7 +1644,7 @@ Construct a user enum named `Result` with the same variant names but `storage: G
 - [ ] **Step 7: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
+cargo +stable test -p telos-core --test native_adt_runtime
 ```
 
 **Commit:**
@@ -1661,7 +1661,7 @@ feat(result): construct canonical Result with native unary wrappers
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -1720,7 +1720,7 @@ Assert the first outer runtime variant is Option::Some and the second is Result:
 
 **Files:**
 
-- Modify: `phalcom-core/src/vm/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
 
 ### Steps
 
@@ -1781,8 +1781,8 @@ Use helper construction to place 17+ wrappers around a scalar and peel them one 
 - [ ] **Step 6: Run:**
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
-cargo +stable test -p phalcom-core adt
+cargo +stable test -p telos-core --test native_adt_runtime
+cargo +stable test -p telos-core adt
 ```
 
 **Commit:**
@@ -1801,8 +1801,8 @@ refactor(adt): make case inspection storage-independent
 
 **Files:**
 
-- Primary: `phalcom-core/src/vm/adt.rs`
-- Inspect/modify if necessary: `phalcom-core/src/value/class.rs`
+- Primary: `telos-core/src/vm/adt.rs`
+- Inspect/modify if necessary: `telos-core/src/value/class.rs`
 - Search all `case_behavior_class`, `runtime_variant_of`, `Value::class` call sites
 
 ### Steps
@@ -1825,7 +1825,7 @@ Do not add `Some`/`Ok`/`Error` bit checks here.
 - [ ] **Step 2: Search direct Option-class special cases.**
 
 ```bash
-rg -n 'some_class|none_class|option_class|case_behavior_class|runtime_variant_of' phalcom-core/src
+rg -n 'some_class|none_class|option_class|case_behavior_class|runtime_variant_of' telos-core/src
 ```
 
 For each value-class path, ensure native Result values reach `case_behavior_class` before falling back to the base scalar/object class.
@@ -1855,13 +1855,13 @@ Re-run the C-01 cross-registry identity tests from the correctness plan. This fe
 
 ## Task 17: Keep Rust bit identity separate from language value equality
 
-**Why this layer owns the fix:** independently allocated spill nodes have different `ObjRef`s. Therefore Rust `Value::PartialEq` cannot by itself represent logical ADT equality across spills without heap access. Phalcom language equality already has a method/VM semantic layer; keep the distinction explicit.
+**Why this layer owns the fix:** independently allocated spill nodes have different `ObjRef`s. Therefore Rust `Value::PartialEq` cannot by itself represent logical ADT equality across spills without heap access. Telos language equality already has a method/VM semantic layer; keep the distinction explicit.
 
 **Files:**
 
-- Inspect: `phalcom-core/src/value/repr.rs`
+- Inspect: `telos-core/src/value/repr.rs`
 - Inspect/modify: runtime equality/hash dispatch implementation
-- Verify source methods: `option.ph`, `result.ph`
+- Verify source methods: `option.telos`, `result.telos`
 
 ### Steps
 
@@ -1907,7 +1907,7 @@ Ok(Error(1)) != Error(Ok(1))
 **Files:**
 
 - Modify/add tests in existing GC test module(s)
-- Already modified: `phalcom-core/src/heap/trace.rs`
+- Already modified: `telos-core/src/heap/trace.rs`
 
 ### Steps
 
@@ -1928,13 +1928,13 @@ This proves `NativeWrapperSpill.payload` recursively traces the next spill objec
 - [ ] **Step 4: Run with GC stress if supported.**
 
 ```bash
-PHALCOM_GC_STRESS=1 cargo +stable test -p phalcom-core native_wrapper
+TELOS_GC_STRESS=1 cargo +stable test -p telos-core native_wrapper
 ```
 
 - [ ] **Step 5: Run the ordinary GC suite.**
 
 ```bash
-cargo +stable test -p phalcom-core gc
+cargo +stable test -p telos-core gc
 ```
 
 **Commit:**
@@ -1951,9 +1951,9 @@ test(gc): prove native wrapper spill reachability
 
 **Files:**
 
-- Modify: `phalcom-core/src/value/repr.rs`
-- Modify: `phalcom-core/src/value/option.rs`
-- Modify: `phalcom-core/src/error.rs` if `OptionNestingLimit` becomes unused
+- Modify: `telos-core/src/value/repr.rs`
+- Modify: `telos-core/src/value/option.rs`
+- Modify: `telos-core/src/error.rs` if `OptionNestingLimit` becomes unused
 - Modify tests/docs mentioning Some depth
 
 ### Steps
@@ -1995,16 +1995,16 @@ Expected production result: zero hits for all deleted depth symbols.
 
 **Files:**
 
-- Modify: `phalcom-core/src/adt.rs`
-- Modify: `phalcom-core/src/vm/adt.rs`
-- Modify: `phalcom-core/src/modules/semantic_lowering.rs`
+- Modify: `telos-core/src/adt.rs`
+- Modify: `telos-core/src/vm/adt.rs`
+- Modify: `telos-core/src/modules/semantic_lowering.rs`
 
 ### Steps
 
 - [ ] **Step 1: Search remaining uses.**
 
 ```bash
-rg -n 'RuntimeAdtRepresentation|NativeOption' phalcom-core/src phalcom-core/tests
+rg -n 'RuntimeAdtRepresentation|NativeOption' telos-core/src telos-core/tests
 ```
 
 - [ ] **Step 2: Classify each use.**
@@ -2038,11 +2038,11 @@ Result's native values are already represented through per-variant storage.
 
 # Phase P — Full regression matrix
 
-## Task 21: Expand `phalcom-core/tests/native_adt_runtime.rs`
+## Task 21: Expand `telos-core/tests/native_adt_runtime.rs`
 
 **Files:**
 
-- Modify: `phalcom-core/tests/native_adt_runtime.rs`
+- Modify: `telos-core/tests/native_adt_runtime.rs`
 
 ### Required tests
 
@@ -2075,8 +2075,8 @@ DeclarationId::new(ModuleId::universe_root(), "Result".into())
 Use:
 
 ```rust
-phalcom_semantic::core_surface::universe_declaration(
-    phalcom_native_meta::UniverseKey::Result,
+telos_semantic::core_surface::universe_declaration(
+    telos_native_meta::UniverseKey::Result,
 )
 ```
 
@@ -2099,40 +2099,40 @@ cargo +stable fmt --all -- --check
 - [ ] **Core check:**
 
 ```bash
-cargo +stable check -p phalcom-core
+cargo +stable check -p telos-core
 ```
 
 - [ ] **Value unit tests:**
 
 ```bash
-cargo +stable test -p phalcom-core value
+cargo +stable test -p telos-core value
 ```
 
 - [ ] **Native ADT runtime integration:**
 
 ```bash
-cargo +stable test -p phalcom-core --test native_adt_runtime
+cargo +stable test -p telos-core --test native_adt_runtime
 ```
 
 - [ ] **ADT runtime/compiler tests:**
 
 ```bash
-cargo +stable test -p phalcom-core adt
-cargo +stable test -p phalcom-core match
+cargo +stable test -p telos-core adt
+cargo +stable test -p telos-core match
 ```
 
 - [ ] **Semantic ADT tests:**
 
 ```bash
-cargo +stable test -p phalcom-semantic adt
-cargo +stable test -p phalcom-semantic generic
+cargo +stable test -p telos-semantic adt
+cargo +stable test -p telos-semantic generic
 ```
 
 - [ ] **GC tests:**
 
 ```bash
-cargo +stable test -p phalcom-core gc
-PHALCOM_GC_STRESS=1 cargo +stable test -p phalcom-core --test native_adt_runtime
+cargo +stable test -p telos-core gc
+TELOS_GC_STRESS=1 cargo +stable test -p telos-core --test native_adt_runtime
 ```
 
 - [ ] **Workspace:**
@@ -2150,7 +2150,7 @@ cargo +stable clippy --workspace --all-targets -- -D warnings
 - [ ] **Zero-hit obsolete representation search:**
 
 ```bash
-rg -n 'some_depth_raw|with_some_depth|without_some_wrappers|DEPTH_SHIFT|DEPTH_MASK|MAX_OPTION_NESTING|OptionNestingLimit' phalcom-core/src
+rg -n 'some_depth_raw|with_some_depth|without_some_wrappers|DEPTH_SHIFT|DEPTH_MASK|MAX_OPTION_NESTING|OptionNestingLimit' telos-core/src
 ```
 
 Expected: zero hits.
@@ -2159,8 +2159,8 @@ Expected: zero hits.
 
 ```bash
 rg -n 'owner\.name\s*==\s*"(Option|Result)"|"Ok"\s*=>|"Error"\s*=>' \
-  phalcom-core/src/vm \
-  phalcom-core/src/adt.rs
+  telos-core/src/vm \
+  telos-core/src/adt.rs
 ```
 
 Expected: no name-based authorization of native storage. Exact selector names may exist **inside semantic lowering only after the canonical owner identity has already been established**.

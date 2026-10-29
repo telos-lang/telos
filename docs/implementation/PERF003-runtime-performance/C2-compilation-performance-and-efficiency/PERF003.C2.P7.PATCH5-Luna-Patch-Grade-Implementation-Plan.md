@@ -44,11 +44,11 @@ The patch has three outcomes:
 
 This plan supersedes any narrower interpretation that the remaining allocation defect exists only in `CanonicalUniverseFormalImage::from_loaded_artifact`. Repository inspection shows the live gap is broader:
 
-- `phalcom-modules/src/compiler_artifact.rs` still constructs native map/set authority and deeply cloned identities outside the ledger.
-- `phalcom-semantic/src/types/artifact.rs::TypeStore::import_type_graph` has no allocation-budget parameter and reconstructs persistent arenas/interning indexes through allocator-owning structures.
-- `phalcom-semantic/src/static_value/artifact.rs::import_static_value_graph` has no allocation-budget parameter and uses persistent arenas/interners plus native maps/vectors.
-- `phalcom-semantic/src/artifact/import.rs` explicitly says semantic materialization still contains unaccounted allocation boundaries, while `require_semantic_import_allocation_accounting()` currently returns `Ok(())`.
-- `phalcom-semantic/src/artifact/query.rs` passes a ledger around outer scratch but reconstructs many products, maps, `Arc`s, identities, and dependency owners outside it.
+- `telos-modules/src/compiler_artifact.rs` still constructs native map/set authority and deeply cloned identities outside the ledger.
+- `telos-semantic/src/types/artifact.rs::TypeStore::import_type_graph` has no allocation-budget parameter and reconstructs persistent arenas/interning indexes through allocator-owning structures.
+- `telos-semantic/src/static_value/artifact.rs::import_static_value_graph` has no allocation-budget parameter and uses persistent arenas/interners plus native maps/vectors.
+- `telos-semantic/src/artifact/import.rs` explicitly says semantic materialization still contains unaccounted allocation boundaries, while `require_semantic_import_allocation_accounting()` currently returns `Ok(())`.
+- `telos-semantic/src/artifact/query.rs` passes a ledger around outer scratch but reconstructs many products, maps, `Arc`s, identities, and dependency owners outside it.
 - final `ModuleQueryProducts`, `SemanticSnapshot`, and `CanonicalUniverseFormalImage` publication still allocates outside the ledger.
 
 Therefore PATCH5 is a **full loaded-compiler allocation closure**, not merely a three-`Arc` fix.
@@ -65,20 +65,20 @@ Before editing code, read:
 2. `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-map-accounting-incident-2026-10-15.md`
 3. `docs/perf003-p7-audit/FINDINGS.md`
 4. `docs/perf003-p7-audit/MEMORY.md`
-5. `phalcom-type-meta/src/allocation.rs`
-6. `phalcom-semantic/src/checker/analysis_map.rs`
-7. `phalcom-semantic/src/checker/analysis_set.rs`
-8. `phalcom-semantic/src/checker/analysis.rs` around `CallableAnalysisTable::from_budgeted_entries`
-9. `phalcom-modules/src/compiler_artifact.rs`
-10. `phalcom-semantic/src/types/artifact.rs` around `TypeStore::import_type_graph`
-11. `phalcom-semantic/src/static_value/artifact.rs` around `import_static_value_graph`
-12. `phalcom-semantic/src/artifact/import.rs` around `validate_and_import_semantic_world_with_allocation_budget`
-13. `phalcom-semantic/src/artifact/query.rs`
-14. `phalcom-semantic/src/canonical_image.rs::from_loaded_artifact`
-15. `phalcom-semantic/src/snapshot.rs::ModuleQueryProducts`
-16. `phalcom-core/src/modules/canonical_artifact.rs`
-17. `phalcom-semantic/tests/semantic/artifact_allocation.rs`
-18. `phalcom-core/examples/perf_audit_p7.rs`
+5. `telos-type-meta/src/allocation.rs`
+6. `telos-semantic/src/checker/analysis_map.rs`
+7. `telos-semantic/src/checker/analysis_set.rs`
+8. `telos-semantic/src/checker/analysis.rs` around `CallableAnalysisTable::from_budgeted_entries`
+9. `telos-modules/src/compiler_artifact.rs`
+10. `telos-semantic/src/types/artifact.rs` around `TypeStore::import_type_graph`
+11. `telos-semantic/src/static_value/artifact.rs` around `import_static_value_graph`
+12. `telos-semantic/src/artifact/import.rs` around `validate_and_import_semantic_world_with_allocation_budget`
+13. `telos-semantic/src/artifact/query.rs`
+14. `telos-semantic/src/canonical_image.rs::from_loaded_artifact`
+15. `telos-semantic/src/snapshot.rs::ModuleQueryProducts`
+16. `telos-core/src/modules/canonical_artifact.rs`
+17. `telos-semantic/tests/semantic/artifact_allocation.rs`
+18. `telos-core/examples/perf_audit_p7.rs`
 
 Do not start implementation until the allocation ruling is understood. It is already decided architecture, not an open design question.
 
@@ -179,10 +179,10 @@ Do not switch branches.
 Run sequentially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib --example perf_audit_p7
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib --example perf_audit_p7
 ```
 
 Record any baseline warning/error separately. Do not fix unrelated warnings.
@@ -219,8 +219,8 @@ Create an **independent allocator-observed test** for the complete in-memory `.t
 Likely:
 
 ```text
-phalcom-core/Cargo.toml
-phalcom-core/tests/artifact_allocation.rs        # new isolated test target
+telos-core/Cargo.toml
+telos-core/tests/artifact_allocation.rs        # new isolated test target
 ```
 
 Name may differ, but keep the counting global allocator isolated from parallel suites.
@@ -230,7 +230,7 @@ Name may differ, but keep the counting global allocator isolated from parallel s
 Copy the measurement discipline—not the specific fixtures—from:
 
 ```text
-phalcom-semantic/tests/semantic/artifact_allocation.rs
+telos-semantic/tests/semantic/artifact_allocation.rs
 ```
 
 That test already:
@@ -319,10 +319,10 @@ Use existing allocation primitives consistently and add only missing exact conve
 ### Read first
 
 ```text
-phalcom-type-meta/src/allocation.rs
-phalcom-semantic/src/artifact/import.rs::budgeted_arc_slice
-phalcom-semantic/src/checker/analysis_map.rs
-phalcom-semantic/src/checker/analysis_set.rs
+telos-type-meta/src/allocation.rs
+telos-semantic/src/artifact/import.rs::budgeted_arc_slice
+telos-semantic/src/checker/analysis_map.rs
+telos-semantic/src/checker/analysis_set.rs
 ```
 
 ### Existing primitives to reuse
@@ -433,9 +433,9 @@ The current `load_module_world_with_allocation_budget` name is stronger than its
 Primary:
 
 ```text
-phalcom-modules/src/compiler_artifact.rs
-phalcom-modules/src/identity.rs
-phalcom-modules/src/interface.rs
+telos-modules/src/compiler_artifact.rs
+telos-modules/src/identity.rs
+telos-modules/src/interface.rs
 ```
 
 Only touch additional module files when directly required by the loaded representation.
@@ -488,13 +488,13 @@ An independent allocator probe around module-world materialization must no longe
 Expected:
 
 ```text
-phalcom-modules/src/canonical_products.rs
-phalcom-modules/src/compiler_artifact.rs
-phalcom-modules/src/query.rs
-phalcom-modules/src/topology.rs
-phalcom-modules/src/graph.rs
-phalcom-modules/src/linker.rs            # only if LinkedProgram owner shape requires it
-phalcom-semantic/src/snapshot.rs         # read adapter integration only if necessary
+telos-modules/src/canonical_products.rs
+telos-modules/src/compiler_artifact.rs
+telos-modules/src/query.rs
+telos-modules/src/topology.rs
+telos-modules/src/graph.rs
+telos-modules/src/linker.rs            # only if LinkedProgram owner shape requires it
+telos-semantic/src/snapshot.rs         # read adapter integration only if necessary
 ```
 
 Do not globally rewrite module source processing.
@@ -619,8 +619,8 @@ Add module-level tests proving:
 Run sequentially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
 ```
 
 Then module-focused tests only.
@@ -642,9 +642,9 @@ This is the largest wave. Keep each task causal and reviewable.
 Primary:
 
 ```text
-phalcom-semantic/src/types/artifact.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
+telos-semantic/src/types/artifact.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
 ```
 
 Additional type files only for directly reachable imported owners.
@@ -761,8 +761,8 @@ If preserving efficient post-load `TypeStore` extension requires changing the ca
 Primary:
 
 ```text
-phalcom-semantic/src/static_value/artifact.rs
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/static_value/artifact.rs
+telos-semantic/src/static_value/store.rs
 ```
 
 ### Current problem
@@ -842,22 +842,22 @@ If a third-party type such as `BigInt` cannot expose a fallible/exact allocation
 Primary:
 
 ```text
-phalcom-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/import.rs
 ```
 
 Likely owner modules as required:
 
 ```text
-phalcom-semantic/src/parent_map.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/associated.rs
-phalcom-semantic/src/static_definition.rs
-phalcom-semantic/src/static_constant.rs
-phalcom-semantic/src/module_bindings.rs
-phalcom-semantic/src/derived_conformance.rs
+telos-semantic/src/parent_map.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/associated.rs
+telos-semantic/src/static_definition.rs
+telos-semantic/src/static_constant.rs
+telos-semantic/src/module_bindings.rs
+telos-semantic/src/derived_conformance.rs
 ```
 
 Do not touch all of these automatically; touch only an owner that allocates during artifact import.
@@ -972,8 +972,8 @@ source/imported semantic family parity remains unchanged
 ### Gate
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
 ```
 
 Do not proceed to query/finalization while semantic import still has known independent allocator delta.
@@ -987,9 +987,9 @@ Do not proceed to query/finalization while semantic import still has known indep
 ### Files
 
 ```text
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/db/query.rs or owning query-image module as required
-phalcom-semantic/src/module_product.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/db/query.rs or owning query-image module as required
+telos-semantic/src/module_product.rs
 ```
 
 ### Current gaps
@@ -1067,10 +1067,10 @@ Run query-focused semantic tests plus `artifact-allocation`.
 ### Files
 
 ```text
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-modules/src/query.rs             # only if common read adapter not already done in T3
+telos-semantic/src/snapshot.rs
+telos-semantic/src/canonical_image.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-modules/src/query.rs             # only if common read adapter not already done in T3
 ```
 
 ### Current finalization gap
@@ -1234,11 +1234,11 @@ Both are failures of the requested-byte contract.
 ### Files
 
 ```text
-packages/slotmap/src/main.ph
-packages/slotmap/tests/runtime/src/basic_test.ph      # rename
-packages/slotmap/tests/runtime/src/dense_test.ph      # rename
-packages/slotmap/tests/runtime/src/main.ph            # only if logical imports require update
-phalcom-core/examples/perf_audit_p7.rs
+packages/slotmap/src/main.telos
+packages/slotmap/tests/runtime/src/basic_test.telos      # rename
+packages/slotmap/tests/runtime/src/dense_test.telos      # rename
+packages/slotmap/tests/runtime/src/main.telos            # only if logical imports require update
+telos-core/examples/perf_audit_p7.rs
 ```
 
 ### Fixture corrections
@@ -1258,8 +1258,8 @@ for entry in propositions {
 2. Rename:
 
 ```text
-basic_test.ph -> basic-test.ph
-dense_test.ph -> dense-test.ph
+basic_test.telos -> basic-test.telos
+dense_test.telos -> dense-test.telos
 ```
 
 3. Do **not** automatically rename logical imports.
@@ -1320,7 +1320,7 @@ Do not require execution. `VM::new()` / `ProductKind` is P8 scope.
 ### File
 
 ```text
-phalcom-core/examples/perf_audit_p7.rs
+telos-core/examples/perf_audit_p7.rs
 ```
 
 ### T11.1 — Valid CSV
@@ -1510,7 +1510,7 @@ Add a PATCH5 implementation/walkthrough record under the existing P7 implementat
 ### Build release harness
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p phalcom-core --example perf_audit_p7
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p telos-core --example perf_audit_p7
 ```
 
 ### Generate artifact
@@ -1528,19 +1528,19 @@ Use the final harness commands recorded in `COMMANDS.md`; adjust names for any n
 Sequentially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --test artifact-allocation -- --nocapture
+  -p telos-semantic --test artifact-allocation -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-semantic --lib artifact::
+  -p telos-semantic --lib artifact::
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test artifact-allocation -- --nocapture
+  -p telos-core --test artifact-allocation -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test \
-  -p phalcom-core --test core modules_canonical_artifact::
+  -p telos-core --test core modules_canonical_artifact::
 ```
 
 Run module-query parity tests corresponding to any changed module read adapter. Use the repository's registered test target rather than inventing a command if `autotests=false`.
@@ -1581,7 +1581,7 @@ The exact diff may be smaller, but Luna should expect the following ownership ar
 ## Foundation
 
 ```text
-phalcom-type-meta/src/allocation.rs
+telos-type-meta/src/allocation.rs
 ```
 
 Only if a missing exact owner/conversion helper is needed. Do not redesign it unnecessarily.
@@ -1589,13 +1589,13 @@ Only if a missing exact owner/conversion helper is needed. Do not redesign it un
 ## Module world
 
 ```text
-phalcom-modules/src/compiler_artifact.rs
-phalcom-modules/src/canonical_products.rs
-phalcom-modules/src/query.rs
-phalcom-modules/src/topology.rs
-phalcom-modules/src/graph.rs
-phalcom-modules/src/identity.rs
-phalcom-modules/src/interface.rs
+telos-modules/src/compiler_artifact.rs
+telos-modules/src/canonical_products.rs
+telos-modules/src/query.rs
+telos-modules/src/topology.rs
+telos-modules/src/graph.rs
+telos-modules/src/identity.rs
+telos-modules/src/interface.rs
 ```
 
 Potentially linker owner structs if their maps are retained by the artifact.
@@ -1603,17 +1603,17 @@ Potentially linker owner structs if their maps are retained by the artifact.
 ## Semantic stores
 
 ```text
-phalcom-semantic/src/types/artifact.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/static_value/artifact.rs
-phalcom-semantic/src/static_value/store.rs
+telos-semantic/src/types/artifact.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/static_value/artifact.rs
+telos-semantic/src/static_value/store.rs
 ```
 
 ## Semantic owner import
 
 ```text
-phalcom-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/import.rs
 ```
 
 Plus exact owner modules only where a Source/Frozen storage seam must be added.
@@ -1621,29 +1621,29 @@ Plus exact owner modules only where a Source/Frozen storage seam must be added.
 ## Query/finalization
 
 ```text
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-core/src/modules/canonical_artifact.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/canonical_image.rs
+telos-core/src/modules/canonical_artifact.rs
 ```
 
 ## Tests/harness
 
 ```text
-phalcom-core/Cargo.toml
-phalcom-core/tests/artifact_allocation.rs
-phalcom-semantic/tests/semantic/artifact_allocation.rs
-phalcom-core/tests/core/modules/canonical_artifact.rs
-phalcom-core/examples/perf_audit_p7.rs
+telos-core/Cargo.toml
+telos-core/tests/artifact_allocation.rs
+telos-semantic/tests/semantic/artifact_allocation.rs
+telos-core/tests/core/modules/canonical_artifact.rs
+telos-core/examples/perf_audit_p7.rs
 ```
 
 ## Fixture
 
 ```text
-packages/slotmap/src/main.ph
-packages/slotmap/tests/runtime/src/basic-test.ph
-packages/slotmap/tests/runtime/src/dense-test.ph
-packages/slotmap/tests/runtime/src/main.ph    # only if required
+packages/slotmap/src/main.telos
+packages/slotmap/tests/runtime/src/basic-test.telos
+packages/slotmap/tests/runtime/src/dense-test.telos
+packages/slotmap/tests/runtime/src/main.telos    # only if required
 ```
 
 ## Evidence
@@ -1789,8 +1789,8 @@ that returns unconditional success while known unaccounted allocations remain.
 ## After Wave 0
 
 ```sh
-cargo check -p phalcom-type-meta --lib
-cargo check -p phalcom-core --test artifact-allocation
+cargo check -p telos-type-meta --lib
+cargo check -p telos-core --test artifact-allocation
 ```
 
 The full-load equality test may still fail at this stage; record the delta.
@@ -1798,8 +1798,8 @@ The full-load equality test may still fail at this stage; record the delta.
 ## After Wave 1
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
 ```
 
 Run module allocation/query parity discriminators.
@@ -1807,8 +1807,8 @@ Run module allocation/query parity discriminators.
 ## After Wave 2
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
 ```
 
 The semantic-world independent allocator delta must be zero before continuing.
@@ -1816,8 +1816,8 @@ The semantic-world independent allocator delta must be zero before continuing.
 ## After Wave 3
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib --example perf_audit_p7
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib --example perf_audit_p7
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact-allocation -- --nocapture
 ```
 
 Full-load equality must pass.

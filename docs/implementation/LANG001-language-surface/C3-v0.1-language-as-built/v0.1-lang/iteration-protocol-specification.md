@@ -100,10 +100,10 @@ iff it answers two ordinary selectors:
 ### 2.2 The reference iterable — `List` (ADR-0020, ADR-0035 §Consequences)
 
 `List` is the reference implementation. Its cursor is the integer index; the two
-selectors are written **purely in `.ph` over the existing `size`/`at(_)` floor**, adding
+selectors are written **purely in `.telos` over the existing `size`/`at(_)` floor**, adding
 **zero** primitives:
 
-```phalcom
+```telos
 iterate(cursor) {
   let next = cursor.map { c => c + 1 }.unwrapOr(0)   // None → 0; Some(i) → i+1
   return (next < self.size).ifTrue { Some(next) }.ifNone { None }
@@ -119,9 +119,9 @@ surface in the implementation-spec §3.1.)
 A user type opts into `for` — and, once the U-STD follow-on lands, every combinator —
 by defining the two selectors. The canonical example (from
 [`iteration.md`](../../../spec/current/iteration.md) §1) drives `for` through nothing but
-its own two `.ph` methods:
+its own two `.telos` methods:
 
-```phalcom
+```telos
 class Countdown {
   @constructor
   from(n:) { _n = n }
@@ -145,7 +145,7 @@ for (x in Countdown.from(n: 3)) { System.print(x) }   // 3 2 1 0
 `for (x in coll) { body }` is defined to mean, evaluating `coll` **exactly once** into a
 fresh temporary:
 
-```phalcom
+```telos
 let _coll = coll                 // evaluate the iterable expression once
 var _c   = _coll.iterate(None)
 while (_c.isSome) {
@@ -307,7 +307,7 @@ The cursor protocol needs **no** `Fiber` (ADR-0035 §5). But the *reason* `for` 
 an inlined `while` rather than to `.each` is precisely to serve the restricted-yield
 model of the (later) `Fiber` unit:
 
-```phalcom
+```telos
 Fiber.new { for (x in coll) { Fiber.yield(x) } }   // ✅ suspends freely — inlined while
 Fiber.new { coll.each { x => Fiber.yield(x) } }    // ✗ CannotYieldAcrossNativeFrame
 ```
@@ -332,9 +332,9 @@ cross-unit fixture that graduates when [[U-FIBER]](../U-FIBER/specification.md) 
 
 Both mechanisms are **correct in parallel**. `for` is the **loop-control** form
 (supports `break`/`continue`); `.each` is the **full-traversal** form (no early exit).
-Today the combinators sit on `size`/`at` directly (core.ph); ADR-0035 §5 wants them
-rewritten as `.ph` defaults over `iterate`/`iteratorValue`. **That migration is
-explicitly a U-STD follow-on (DEC-ITER-A), not part of U-ITER** — U-ITER's only `core.ph`
+Today the combinators sit on `size`/`at` directly (core.telos); ADR-0035 §5 wants them
+rewritten as `.telos` defaults over `iterate`/`iteratorValue`. **That migration is
+explicitly a U-STD follow-on (DEC-ITER-A), not part of U-ITER** — U-ITER's only `core.telos`
 edit is adding `List#iterate`/`iteratorValue`. Until the follow-on lands, `.each` etc.
 keep their current definitions and remain fully functional.
 
@@ -351,14 +351,14 @@ reference.
 
 ### 8.1 `List` traversal, order and empty case
 
-```phalcom
+```telos
 for (x in [10, 20, 30]) { System.print(x) }   // 10 20 30
 for (x in []) { System.print("never") }        // (no output; body runs 0 times)
 ```
 
 ### 8.2 `break` and `continue`
 
-```phalcom
+```telos
 for (x in xs) {
   if (x < 0)   { continue }     // skip negatives → re-runs iterate for the next x
   if (x > 100) { break }        // stop at the first > 100
@@ -368,7 +368,7 @@ for (x in xs) {
 
 ### 8.3 Nested loops — innermost binding
 
-```phalcom
+```telos
 for (row in rows) {
   for (cell in row) {
     if (cell.isBlank) { continue }   // continues the INNER loop only
@@ -381,12 +381,12 @@ for (row in rows) {
 ### 8.4 User iterable driving `for` (non-`List` proof)
 
 See `Countdown` (§2.3): `for (x in Countdown.from(n: 3))` prints `3 2 1 0`, driven purely
-through the two `.ph` selectors — proving `iterate`/`iteratorValue` stay non-inlined and
+through the two `.telos` selectors — proving `iterate`/`iteratorValue` stay non-inlined and
 overridable (§5).
 
 ### 8.5 `for` as a fiber generator (graduates with U-FIBER)
 
-```phalcom
+```telos
 let g = Fiber.new { for (x in [1, 2, 3]) { Fiber.yield(x) } }
 g.call()   // 1
 g.call()   // 2
@@ -403,7 +403,7 @@ g.call()   // 3
 | **C-ITER-2** | `for` over `[]` runs the body zero times. | golden |
 | **C-ITER-3** | The iterable expression is evaluated **once** (side-effecting-receiver golden). | golden |
 | **C-ITER-4** | A `for` chunk's taken path emits `Jump`/`Loop` + `iterate`/`iteratorValue`/`isSome` sends and **no `call(_)`/`block_call`** (the §7.1 guard). | disasm golden |
-| **C-ITER-5** | `Countdown` (§2.3) drives `for` purely via its two `.ph` selectors — `iterate`/`iteratorValue` are not inlined. | golden |
+| **C-ITER-5** | `Countdown` (§2.3) drives `for` purely via its two `.telos` selectors — `iterate`/`iteratorValue` are not inlined. | golden |
 | **C-ITER-6** | In nested loops, `break`/`continue` bind to the **innermost** loop. | golden |
 | **C-ITER-7** | `break`/`continue` outside any loop is a **compile error** with a clear span. | negative |
 | **C-ITER-8** | *(PENDING → graduates with [[U-FIBER]](../U-FIBER/specification.md))* `Fiber.new { for (x in [1,2,3]) { Fiber.yield(x) } }` suspends and yields `1,2,3`. | pending golden |

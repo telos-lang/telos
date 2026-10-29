@@ -1,4 +1,4 @@
-# Phalcom Shared Escalation & Consultation Protocol
+# Telos Shared Escalation & Consultation Protocol
 
 > Purpose: stable interchange protocol between an implementation agent and a scarce higher-end architectural adviser.  
 > Goal: make consultations rare, mandatory when genuinely needed, compact, evidence-rich, and decision-oriented.

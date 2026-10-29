@@ -11,10 +11,10 @@
 
 ## 1. Work Breakdown
 
-- **Task T1: Shared Terminal Presentation Primitives (`phalcom-diagnostics`)**
+- **Task T1: Shared Terminal Presentation Primitives (`telos-diagnostics`)**
   - Add visual roles and glyph markers to `style.rs`.
   - Implement reusable layout primitives in `primitives.rs`: `Table`, `TreeView`, `FieldList`, `MeterBar`, `format_bytes`, `format_digest`, `truncate_width`.
-  - Add unit tests in `phalcom-diagnostics/tests/primitives.rs`.
+  - Add unit tests in `telos-diagnostics/tests/primitives.rs`.
   - *Status:* COMPLETED.
 
 - **Task T2: CLI Command Grammar & Exit Status Protocol (`telos-cli`)**

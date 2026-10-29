@@ -45,35 +45,35 @@ pub struct ProducerCrateEntry {
 /// Authoritative manifest of all production workspace crates in the compiler.
 pub const PRODUCER_INPUTS: &[ProducerCrateEntry] = &[
     ProducerCrateEntry {
-        name: "phalcom-ast",
+        name: "telos-ast",
         impact: ProducerImpact::FRONTEND,
     },
     ProducerCrateEntry {
-        name: "phalcom-type-syntax",
+        name: "telos-type-syntax",
         impact: ProducerImpact::FRONTEND,
     },
     ProducerCrateEntry {
-        name: "phalcom-modules",
+        name: "telos-modules",
         impact: ProducerImpact::FRONTEND,
     },
     ProducerCrateEntry {
-        name: "phalcom-semantic",
+        name: "telos-semantic",
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
-        name: "phalcom-type-meta",
+        name: "telos-type-meta",
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
-        name: "phalcom-type-meta-derive",
+        name: "telos-type-meta-derive",
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
-        name: "phalcom-native-decl",
+        name: "telos-native-decl",
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
-        name: "phalcom-native-meta",
+        name: "telos-native-meta",
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
@@ -81,27 +81,27 @@ pub const PRODUCER_INPUTS: &[ProducerCrateEntry] = &[
         impact: ProducerImpact::SEMANTIC,
     },
     ProducerCrateEntry {
-        name: "phalcom-native-surface",
+        name: "telos-native-surface",
         impact: ProducerImpact(ProducerImpact::SEMANTIC.0 | ProducerImpact::LOWERING.0),
     },
     ProducerCrateEntry {
-        name: "phalcom-core",
+        name: "telos-core",
         impact: ProducerImpact::LOWERING,
     },
     ProducerCrateEntry {
-        name: "phalcom-native-macros",
+        name: "telos-native-macros",
         impact: ProducerImpact::LOWERING,
     },
     ProducerCrateEntry {
-        name: "phalcom-compiler-artifact",
+        name: "telos-compiler-artifact",
         impact: ProducerImpact::CONTAINER,
     },
     ProducerCrateEntry {
-        name: "phalcom-common",
+        name: "telos-common",
         impact: ProducerImpact::SHARED,
     },
     ProducerCrateEntry {
-        name: "phalcom-diagnostics",
+        name: "telos-diagnostics",
         impact: ProducerImpact::SHARED,
     },
     ProducerCrateEntry {

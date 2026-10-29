@@ -4,7 +4,7 @@
 
 - Program / checkpoint / plan: LANG007 / LANG007.C4 / LANG007.C4.P7
 - Task / gate: T12 / G12
-- Repository / branch: `aureat/phalcom-lang` / `main`
+- Repository / branch: `aureat/telos-lang` / `main`
 - Starting revision: `dbcdcd13`; observed continuation revision: `cb8a068c` plus scoped working-tree changes.
 
 ## 2. Escalation trigger
@@ -40,8 +40,8 @@ still hash raw `TypeId` and `StaticValueRef` from the source lineage.
 
 ## 6. Minimal reproduction
 
-Read the `Symbolic` arm at `phalcom-semantic/src/db/fingerprint.rs:3087` and
-the publication call in `phalcom-semantic/src/db/query.rs:1400`. Constructing
+Read the `Symbolic` arm at `telos-semantic/src/db/fingerprint.rs:3087` and
+the publication call in `telos-semantic/src/db/query.rs:1400`. Constructing
 the same normalized residual in independently created stores changes the
 store-qualified ID. Expected: a published semantic fingerprint is stable or
 publication of that symbolic outcome is deferred; observed: the hash includes

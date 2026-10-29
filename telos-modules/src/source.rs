@@ -1,0 +1,741 @@
+//! Source provider abstraction and filesystem implementation.
+
+use crate::error::{ModuleResolutionError, SourceError};
+use crate::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId, SourceId, SourceLocation};
+use crate::layout::{PACKAGE_ROOT_FILE, PhysicalSourceComponentKind, SourceFileRole, map_relative_source_path, module_component_for_source_file};
+use crate::project::ResolvedProject;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+type ResolutionCacheKey = (u64, ResolvedProjectId, ModulePath);
+type ResolutionCacheValue = Result<SourceUnit, ModuleResolutionError>;
+type ResolutionCache = HashMap<ResolutionCacheKey, ResolutionCacheValue>;
+
+/// Ownership classification of an entry before compilation/linking.
+///
+/// This classification is authoritative across the compiler, semantic workspace,
+/// and LSP. A directory is only a package when its .telos source file exists.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EntryOwnership {
+    ProjectOwned { project: ResolvedProjectId },
+    StandalonePackageOwned { package_root: PathBuf },
+    StandaloneModule { file: PathBuf },
+    Inline { synthetic: crate::identity::SyntheticProjectId },
+}
+
+/// Canonicalizes a path, resolving symlinks. If `path` does not exist on disk
+/// (e.g., an in-memory buffer overlay for an unsaved file), canonicalizes its
+/// nearest existing parent directory and appends the remaining relative path.
+pub fn canonicalize_path(path: &Path) -> PathBuf {
+    if let Ok(c) = path.canonicalize() {
+        return c;
+    }
+    let mut current = path;
+    let mut suffixes = Vec::new();
+    while let Some(parent) = current.parent() {
+        if let Some(file_name) = current.file_name() {
+            suffixes.push(file_name);
+        }
+        if let Ok(canon_parent) = parent.canonicalize() {
+            let mut result = canon_parent;
+            for suffix in suffixes.into_iter().rev() {
+                result.push(suffix);
+            }
+            return result;
+        }
+        current = parent;
+    }
+    path.to_path_buf()
+}
+
+/// Authoritative classification of an entry source before compilation/linking.
+///
+/// Precedence order:
+/// 1. Enclosing persistent Project (with `Archon.toml`) -> `ProjectOwned`
+/// 2. Enclosing standalone Package hierarchy (with .telos) -> `StandalonePackageOwned`
+/// 3. Otherwise -> `StandaloneModule`
+pub fn classify_entry_ownership(source_path: &Path, universe: &mut crate::project::ProjectUniverse) -> Result<EntryOwnership, crate::error::ProjectError> {
+    let canonical = canonicalize_path(source_path);
+
+    if let Some(project_root) = crate::project::discover_owning_project(&canonical)? {
+        let project_id = universe.load_root(&project_root)?;
+        return Ok(EntryOwnership::ProjectOwned { project: project_id });
+    }
+
+    if let Some(package_root) = crate::project::discover_standalone_package_root(&canonical) {
+        return Ok(EntryOwnership::StandalonePackageOwned { package_root });
+    }
+
+    Ok(EntryOwnership::StandaloneModule { file: canonical })
+}
+
+/// Module kind: an ordinary .telos file or a package-root source.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ModuleKind {
+    /// An ordinary .telos source file.
+    Module,
+    /// A .telos package-root source.
+    Package,
+}
+
+impl ModuleKind {
+    /// Whether the unit has package semantics (root source, exposure, children).
+    pub const fn is_package(self) -> bool {
+        matches!(self, Self::Package)
+    }
+
+    /// Backwards-compatible alias for `is_package`.
+    pub const fn is_package_like(self) -> bool {
+        self.is_package()
+    }
+}
+
+/// A located source unit ready for reading and parsing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceUnit {
+    pub id: ModuleId,
+    pub kind: ModuleKind,
+    pub source: SourceLocation,
+}
+
+/// Retained parsed module source artifact preventing redundant reparsing.
+#[derive(Clone, Debug)]
+pub struct ParsedModuleUnit {
+    pub id: ModuleId,
+    pub kind: ModuleKind,
+    pub source: Option<SourceLocation>,
+    pub text: Arc<str>,
+    pub program: Arc<telos_ast::ast::Program>,
+}
+
+impl ParsedModuleUnit {
+    pub fn new(id: ModuleId, kind: ModuleKind, source: Option<SourceLocation>, text: Arc<str>, program: Arc<telos_ast::ast::Program>) -> Self {
+        Self {
+            id,
+            kind,
+            source,
+            text,
+            program,
+        }
+    }
+}
+
+/// An in-memory overlay source artifact for open editor buffers.
+#[derive(Clone, Debug)]
+pub struct SourceOverlay {
+    pub id: ModuleId,
+    pub kind: ModuleKind,
+    pub source: SourceLocation,
+    pub text: Arc<str>,
+}
+
+impl SourceOverlay {
+    pub fn new(id: ModuleId, kind: ModuleKind, source: SourceLocation, text: Arc<str>) -> Self {
+        Self { id, kind, source, text }
+    }
+}
+
+/// Overlay-capable source provider layering in-memory documents over a base provider.
+#[derive(Debug)]
+pub struct OverlaySourceProvider<P> {
+    base: P,
+    overlays_by_module: std::sync::RwLock<std::collections::BTreeMap<ModuleId, SourceOverlay>>,
+    overlays_by_source: std::sync::RwLock<std::collections::BTreeMap<SourceId, ModuleId>>,
+}
+
+impl<P> OverlaySourceProvider<P> {
+    pub fn new(base: P) -> Self {
+        Self {
+            base,
+            overlays_by_module: std::sync::RwLock::new(std::collections::BTreeMap::new()),
+            overlays_by_source: std::sync::RwLock::new(std::collections::BTreeMap::new()),
+        }
+    }
+
+    pub fn set_overlay(&self, overlay: SourceOverlay) {
+        let mut by_mod = self.overlays_by_module.write().unwrap();
+        let mut by_src = self.overlays_by_source.write().unwrap();
+        by_src.insert(overlay.source.source_id.clone(), overlay.id.clone());
+        by_mod.insert(overlay.id.clone(), overlay);
+    }
+
+    pub fn remove_overlay(&self, module: &ModuleId) {
+        let mut by_mod = self.overlays_by_module.write().unwrap();
+        let mut by_src = self.overlays_by_source.write().unwrap();
+        if let Some(overlay) = by_mod.remove(module) {
+            by_src.remove(&overlay.source.source_id);
+        }
+    }
+
+    pub fn clear_overlays(&self) {
+        let mut by_mod = self.overlays_by_module.write().unwrap();
+        let mut by_src = self.overlays_by_source.write().unwrap();
+        by_mod.clear();
+        by_src.clear();
+    }
+
+    pub fn base(&self) -> &P {
+        &self.base
+    }
+}
+
+impl<P: SourceProvider> SourceProvider for OverlaySourceProvider<P> {
+    fn locate(&self, project: &ResolvedProject, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError> {
+        let candidate_id = ModuleId::resolved(project.id, path.clone());
+        {
+            let by_mod = self.overlays_by_module.read().unwrap();
+            if let Some(overlay) = by_mod.get(&candidate_id) {
+                return Ok(SourceUnit {
+                    id: overlay.id.clone(),
+                    kind: overlay.kind,
+                    source: overlay.source.clone(),
+                });
+            }
+        }
+        self.base.locate(project, path)
+    }
+
+    fn read(&self, source: &SourceId) -> Result<Arc<str>, SourceError> {
+        {
+            let by_src = self.overlays_by_source.read().unwrap();
+            if let Some(mod_id) = by_src.get(source) {
+                let by_mod = self.overlays_by_module.read().unwrap();
+                if let Some(overlay) = by_mod.get(mod_id) {
+                    return Ok(overlay.text.clone());
+                }
+            }
+        }
+        self.base.read(source)
+    }
+
+    fn read_uncached(&self, source: &SourceId) -> Result<Arc<str>, SourceError> {
+        {
+            let by_src = self.overlays_by_source.read().unwrap();
+            if let Some(mod_id) = by_src.get(source) {
+                let by_mod = self.overlays_by_module.read().unwrap();
+                if let Some(overlay) = by_mod.get(mod_id) {
+                    return Ok(overlay.text.clone());
+                }
+            }
+        }
+        self.base.read_uncached(source)
+    }
+}
+
+/// Trait abstracting source location and reading.
+pub trait SourceProvider {
+    fn locate(&self, project: &ResolvedProject, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError>;
+
+    fn read(&self, source: &SourceId) -> Result<Arc<str>, SourceError>;
+
+    /// Reads source content without consulting a provider cache.
+    ///
+    /// Transactional staging uses this operation when a pending mutation has
+    /// invalidated a source. The default preserves the behavior of providers
+    /// that do not maintain a cache.
+    fn read_uncached(&self, source: &SourceId) -> Result<Arc<str>, SourceError> {
+        self.read(source)
+    }
+}
+
+/// Kind of filesystem entry discovered in a directory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirEntryKind {
+    File,
+    Directory,
+}
+
+/// Cached snapshot of directory contents and marker files for fast candidate probes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectorySnapshot {
+    pub dir_path: PathBuf,
+    pub entries: HashMap<String, DirEntryKind>,
+    /// Physical spellings of ordinary .telos module files, by logical component.
+    pub module_files: HashMap<ModuleComponent, Vec<String>>,
+    /// Physical spellings of subdirectories, by logical component.
+    pub module_directories: HashMap<ModuleComponent, Vec<String>>,
+    pub package_marker_present: bool,
+    pub project_marker_present: bool,
+}
+
+impl DirectorySnapshot {
+    pub fn read_from_disk(dir: &Path) -> Result<Self, SourceError> {
+        let mut entries = HashMap::new();
+        let read_dir = match std::fs::read_dir(dir) {
+            Ok(rd) => rd,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    dir_path: dir.to_path_buf(),
+                    entries,
+                    module_files: HashMap::new(),
+                    module_directories: HashMap::new(),
+                    package_marker_present: false,
+                    project_marker_present: false,
+                });
+            }
+            Err(err) => return Err(SourceError::Io(err.to_string())),
+        };
+
+        for entry in read_dir {
+            let entry = entry.map_err(|e| SourceError::Io(e.to_string()))?;
+            let file_name = entry.file_name().to_string_lossy().to_string();
+            let file_type = entry.file_type().map_err(|e| SourceError::Io(e.to_string()))?;
+            let kind = if file_type.is_dir() {
+                DirEntryKind::Directory
+            } else if file_type.is_file() {
+                DirEntryKind::File
+            } else if file_type.is_symlink() {
+                if let Ok(meta) = std::fs::metadata(entry.path()) {
+                    if meta.is_dir() { DirEntryKind::Directory } else { DirEntryKind::File }
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            };
+            entries.insert(file_name, kind);
+        }
+
+        let package_marker_present = entries.get(PACKAGE_ROOT_FILE) == Some(&DirEntryKind::File);
+        let project_marker_present = entries.get(crate::manifest::MANIFEST_FILE_NAME) == Some(&DirEntryKind::File);
+
+        // Entries whose names cannot become identifiers are not module candidates.
+        let mut module_files: HashMap<ModuleComponent, Vec<String>> = HashMap::new();
+        let mut module_directories: HashMap<ModuleComponent, Vec<String>> = HashMap::new();
+        for (name, kind) in &entries {
+            match kind {
+                DirEntryKind::File => match module_component_for_source_file(name) {
+                    Ok(Some(component)) => module_files.entry(component).or_default().push(name.clone()),
+                    Ok(None) => {}
+                    Err(error) => return Err(SourceError::Io(error.to_string())),
+                },
+                DirEntryKind::Directory => {
+                    if let Ok(component) = ModuleComponent::from_physical(name) {
+                        module_directories.entry(component).or_default().push(name.clone());
+                    }
+                }
+            }
+        }
+        for spellings in module_files.values_mut().chain(module_directories.values_mut()) {
+            spellings.sort();
+        }
+
+        Ok(Self {
+            dir_path: dir.to_path_buf(),
+            entries,
+            module_files,
+            module_directories,
+            package_marker_present,
+            project_marker_present,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+struct FilesystemCacheState {
+    resolution: Mutex<ResolutionCache>,
+    source_cache: Mutex<HashMap<(u64, SourceId), Arc<str>>>,
+    source_id_to_module: Mutex<HashMap<(u64, SourceId), ModuleId>>,
+    directory_cache: Mutex<HashMap<(u64, PathBuf), Arc<DirectorySnapshot>>>,
+    resolution_hits: AtomicU64,
+    resolution_misses: AtomicU64,
+}
+
+/// Filesystem source provider with resolution caching and physical-name normalization.
+#[derive(Clone, Debug)]
+pub struct FilesystemSourceProvider {
+    generation: Arc<AtomicU64>,
+    cache: Arc<FilesystemCacheState>,
+}
+
+impl Default for FilesystemSourceProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FilesystemSourceProvider {
+    pub fn new() -> Self {
+        Self {
+            generation: Arc::new(AtomicU64::new(0)),
+            cache: Arc::new(FilesystemCacheState::default()),
+        }
+    }
+
+    /// Starts a new resolver generation and clears every generation-scoped cache.
+    pub fn clear_cache(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.cache.resolution.lock().unwrap().clear();
+        self.cache.source_cache.lock().unwrap().clear();
+        self.cache.source_id_to_module.lock().unwrap().clear();
+        self.cache.directory_cache.lock().unwrap().clear();
+    }
+
+    /// Granularly invalidates cached source content for a single source.
+    pub fn invalidate_source_content(&self, source: &SourceId) {
+        let generation = self.generation();
+        self.cache.source_cache.lock().unwrap().remove(&(generation, source.clone()));
+    }
+
+    /// Invalidates topology resolution caches when directory structure or file presence changes.
+    pub fn invalidate_topology(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.cache.resolution.lock().unwrap().clear();
+        self.cache.directory_cache.lock().unwrap().clear();
+    }
+
+    /// Granularly invalidates a directory snapshot.
+    pub fn invalidate_directory(&self, dir: &Path) {
+        let generation = self.generation();
+        self.cache.directory_cache.lock().unwrap().remove(&(generation, dir.to_path_buf()));
+    }
+
+    /// Obtains a cached directory snapshot, reading the directory from disk if unpopulated.
+    pub fn get_directory_snapshot(&self, dir: &Path) -> Result<Arc<DirectorySnapshot>, SourceError> {
+        let generation = self.generation();
+        let key = (generation, dir.to_path_buf());
+        {
+            let cache = self.cache.directory_cache.lock().unwrap();
+            if let Some(snap) = cache.get(&key) {
+                return Ok(snap.clone());
+            }
+        }
+        let snapshot = Arc::new(DirectorySnapshot::read_from_disk(dir)?);
+        let mut cache = self.cache.directory_cache.lock().unwrap();
+        cache.insert(key, snapshot.clone());
+        Ok(snapshot)
+    }
+
+    /// Purges a source identity mapping.
+    pub fn purge_source_identity(&self, source: &SourceId) {
+        let generation = self.generation();
+        self.cache.source_id_to_module.lock().unwrap().remove(&(generation, source.clone()));
+        self.cache.source_cache.lock().unwrap().remove(&(generation, source.clone()));
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    /// Returns cumulative resolution-cache hit/miss counters.
+    pub fn resolution_metrics(&self) -> (u64, u64) {
+        (
+            self.cache.resolution_hits.load(Ordering::Relaxed),
+            self.cache.resolution_misses.load(Ordering::Relaxed),
+        )
+    }
+
+    fn locate_internal(&self, project: &ResolvedProject, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError> {
+        let components = path.components();
+        let mut current_dir = project.source_root.clone();
+
+        // 1. Root package case: [] -> <source-root>/.telos
+        if components.is_empty() {
+            let root_snapshot = self.get_directory_snapshot(&current_dir).map_err(ModuleResolutionError::Source)?;
+            if root_snapshot.package_marker_present {
+                let pkg_file = current_dir.join(PACKAGE_ROOT_FILE);
+                let canonical = pkg_file.canonicalize().map_err(|e| SourceError::Io(e.to_string()))?;
+
+                // Confinement check: canonical path must start with project source root
+                if !canonical.starts_with(&project.source_root) {
+                    return Err(ModuleResolutionError::ImportOutsideSourceRoot(canonical, project.source_root.clone()));
+                }
+
+                let module_id = ModuleId {
+                    project: project.id.into(),
+                    path: path.clone(),
+                };
+                let source_id = SourceId(canonical.to_string_lossy().into());
+
+                {
+                    let mut rev_map = self.cache.source_id_to_module.lock().unwrap();
+                    let key = (self.generation(), source_id.clone());
+                    if let Some(existing_mod) = rev_map.get(&key) {
+                        if existing_mod != &module_id {
+                            return Err(ModuleResolutionError::DuplicateSourceIdentity(format!(
+                                "source {} maps to both {} and {}",
+                                canonical.display(),
+                                existing_mod,
+                                module_id
+                            )));
+                        }
+                    } else {
+                        rev_map.insert(key, module_id.clone());
+                    }
+                }
+
+                return Ok(SourceUnit {
+                    id: module_id,
+                    kind: ModuleKind::Package,
+                    source: SourceLocation {
+                        source_id,
+                        display_path: pkg_file,
+                    },
+                });
+            } else {
+                return Err(ModuleResolutionError::PackageNotFoundError(format!("{}:<root>", project.name)));
+            }
+        }
+
+        // 2. Intermediate components: all must be package directories containing .telos
+        for comp in &components[..components.len() - 1] {
+            let (dir_path, _is_kebab) = self.find_directory(&current_dir, comp)?;
+            let snapshot = self.get_directory_snapshot(&dir_path).map_err(ModuleResolutionError::Source)?;
+
+            // Check for nested project boundary: an `Archon.toml` in this subdir that is not the project root
+            if dir_path != project.root_dir && snapshot.project_marker_present {
+                return Err(ModuleResolutionError::NestedProjectBoundary(dir_path));
+            }
+
+            if !snapshot.package_marker_present {
+                return Err(ModuleResolutionError::PackageNotFoundError(format!(
+                    "Directory '{}' is missing {}",
+                    dir_path.display(),
+                    PACKAGE_ROOT_FILE
+                )));
+            }
+            current_dir = dir_path;
+        }
+
+        // 3. Final component: can be <comp>.telos (Module) or <comp>/.telos (Package)
+        let last_comp = components.last().unwrap();
+        let (file_candidate, dir_candidate) = self.find_final_candidates(&current_dir, last_comp)?;
+
+        let has_file = file_candidate.is_some();
+        let has_dir_pkg = if let Some(dir_path) = &dir_candidate {
+            self.get_directory_snapshot(dir_path).map(|s| s.package_marker_present).unwrap_or(false)
+        } else {
+            false
+        };
+
+        if has_file && has_dir_pkg {
+            return Err(ModuleResolutionError::AmbiguousModule {
+                name: last_comp.as_str().to_string(),
+                module_path: file_candidate.unwrap(),
+                package_path: dir_candidate.unwrap().join(PACKAGE_ROOT_FILE),
+            });
+        }
+
+        if has_file {
+            let file_path = file_candidate.unwrap();
+            let canonical = file_path.canonicalize().map_err(|e| SourceError::Io(e.to_string()))?;
+
+            // Confinement check: canonical path must start with project source root
+            if !canonical.starts_with(&project.source_root) {
+                return Err(ModuleResolutionError::ImportOutsideSourceRoot(canonical, project.source_root.clone()));
+            }
+
+            let module_id = ModuleId {
+                project: project.id.into(),
+                path: path.clone(),
+            };
+            let source_id = SourceId(canonical.to_string_lossy().into());
+
+            {
+                let generation = self.generation.load(Ordering::Relaxed);
+                let mut rev_map = self.cache.source_id_to_module.lock().unwrap();
+                if let Some(existing_mod) = rev_map.get(&(generation, source_id.clone())) {
+                    if existing_mod != &module_id {
+                        return Err(ModuleResolutionError::DuplicateSourceIdentity(format!(
+                            "source {} maps to both {} and {}",
+                            canonical.display(),
+                            existing_mod,
+                            module_id
+                        )));
+                    }
+                } else {
+                    rev_map.insert((generation, source_id.clone()), module_id.clone());
+                }
+            }
+
+            return Ok(SourceUnit {
+                id: module_id,
+                kind: ModuleKind::Module,
+                source: SourceLocation {
+                    source_id,
+                    display_path: file_path,
+                },
+            });
+        }
+
+        if has_dir_pkg {
+            let dir_path = dir_candidate.unwrap();
+            let dir_snapshot = self.get_directory_snapshot(&dir_path).map_err(ModuleResolutionError::Source)?;
+            if dir_path != project.root_dir && dir_snapshot.project_marker_present {
+                return Err(ModuleResolutionError::NestedProjectBoundary(dir_path));
+            }
+
+            let pkg_file = dir_path.join(PACKAGE_ROOT_FILE);
+            let canonical = pkg_file.canonicalize().map_err(|e| SourceError::Io(e.to_string()))?;
+
+            if !canonical.starts_with(&project.source_root) {
+                return Err(ModuleResolutionError::ImportOutsideSourceRoot(canonical, project.source_root.clone()));
+            }
+
+            let module_id = ModuleId {
+                project: project.id.into(),
+                path: path.clone(),
+            };
+            let source_id = SourceId(canonical.to_string_lossy().into());
+
+            {
+                let generation = self.generation.load(Ordering::Relaxed);
+                let mut rev_map = self.cache.source_id_to_module.lock().unwrap();
+                if let Some(existing_mod) = rev_map.get(&(generation, source_id.clone())) {
+                    if existing_mod != &module_id {
+                        return Err(ModuleResolutionError::DuplicateSourceIdentity(format!(
+                            "source {} maps to both {} and {}",
+                            canonical.display(),
+                            existing_mod,
+                            module_id
+                        )));
+                    }
+                } else {
+                    rev_map.insert((generation, source_id.clone()), module_id.clone());
+                }
+            }
+
+            return Ok(SourceUnit {
+                id: module_id,
+                kind: ModuleKind::Package,
+                source: SourceLocation {
+                    source_id,
+                    display_path: pkg_file,
+                },
+            });
+        }
+
+        Err(ModuleResolutionError::ModuleNotFound(format!("{}.{}", project.namespace, path)))
+    }
+
+    /// Finds the directory whose physical name normalizes to `comp`.
+    fn find_directory(&self, parent: &Path, comp: &ModuleComponent) -> Result<(PathBuf, bool), ModuleResolutionError> {
+        let snapshot = self.get_directory_snapshot(parent).map_err(ModuleResolutionError::Source)?;
+        match unique_spelling(parent, comp, snapshot.module_directories.get(comp))? {
+            Some(name) => Ok((parent.join(name), true)),
+            None => Err(ModuleResolutionError::PackageNotFoundError(format!(
+                "Component '{}' directory not found in {}",
+                comp,
+                parent.display()
+            ))),
+        }
+    }
+
+    /// Finds the module file and package directory candidates whose physical names normalize to `comp`.
+    fn find_final_candidates(&self, parent: &Path, comp: &ModuleComponent) -> Result<(Option<PathBuf>, Option<PathBuf>), ModuleResolutionError> {
+        let snapshot = self.get_directory_snapshot(parent).map_err(ModuleResolutionError::Source)?;
+        let file = unique_spelling(parent, comp, snapshot.module_files.get(comp))?.map(|name| parent.join(name));
+        let dir = unique_spelling(parent, comp, snapshot.module_directories.get(comp))?.map(|name| parent.join(name));
+        Ok((file, dir))
+    }
+}
+
+/// The single physical spelling of `comp`, or a collision error when several
+/// spellings in `directory` normalize to it.
+fn unique_spelling<'a>(directory: &Path, comp: &ModuleComponent, spellings: Option<&'a Vec<String>>) -> Result<Option<&'a str>, ModuleResolutionError> {
+    match spellings.map(Vec::as_slice) {
+        None | Some([]) => Ok(None),
+        Some([only]) => Ok(Some(only)),
+        Some(several) => Err(ModuleResolutionError::PhysicalNameCollision {
+            directory: directory.to_path_buf(),
+            name: comp.to_string(),
+            spellings: several.to_vec(),
+        }),
+    }
+}
+
+impl SourceProvider for FilesystemSourceProvider {
+    fn locate(&self, project: &ResolvedProject, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError> {
+        let key = (self.generation(), project.id, path.clone());
+        {
+            let cache = self.cache.resolution.lock().unwrap();
+            if let Some(res) = cache.get(&key) {
+                self.cache.resolution_hits.fetch_add(1, Ordering::Relaxed);
+                return res.clone();
+            }
+        }
+
+        self.cache.resolution_misses.fetch_add(1, Ordering::Relaxed);
+        let result = self.locate_internal(project, path);
+        let mut cache = self.cache.resolution.lock().unwrap();
+        cache.insert(key, result.clone());
+        result
+    }
+
+    fn read(&self, source: &SourceId) -> Result<Arc<str>, SourceError> {
+        {
+            let cache = self.cache.source_cache.lock().unwrap();
+            if let Some(content) = cache.get(&(self.generation(), source.clone())) {
+                return Ok(content.clone());
+            }
+        }
+
+        let arc = self.read_uncached(source)?;
+        let mut cache = self.cache.source_cache.lock().unwrap();
+        cache.insert((self.generation(), source.clone()), arc.clone());
+        Ok(arc)
+    }
+
+    fn read_uncached(&self, source: &SourceId) -> Result<Arc<str>, SourceError> {
+        let path = Path::new(&*source.0);
+        let content = std::fs::read_to_string(path).map_err(|e| SourceError::Io(format!("Failed to read {}: {}", path.display(), e)))?;
+        Ok(Arc::from(content))
+    }
+}
+
+/// Canonical reverse physical-to-logical source path resolution.
+pub fn resolve_source_path(project: &ResolvedProject, path: &Path) -> Result<SourceUnit, ModuleResolutionError> {
+    let canonical_path = canonicalize_path(path);
+    let canonical_source_root = canonicalize_path(&project.source_root);
+
+    let relative = match canonical_path.strip_prefix(&canonical_source_root) {
+        Ok(r) => r,
+        Err(_) => return Err(ModuleResolutionError::ImportOutsideSourceRoot(canonical_path, canonical_source_root)),
+    };
+
+    // Check for a nested `Archon.toml` boundary between source root and path
+    let mut check_dir = canonical_path.parent();
+    while let Some(dir) = check_dir {
+        if dir == canonical_source_root {
+            break;
+        }
+        if dir.join(crate::manifest::MANIFEST_FILE_NAME).is_file() {
+            return Err(ModuleResolutionError::NestedProjectBoundary(dir.to_path_buf()));
+        }
+        check_dir = dir.parent();
+    }
+
+    let mapping = map_relative_source_path(relative).map_err(|error| ModuleResolutionError::InvalidModuleLayout(error.to_string()))?;
+    let mut directory = canonical_source_root.clone();
+    for component in &mapping.physical_components {
+        let snapshot = DirectorySnapshot::read_from_disk(&directory).map_err(ModuleResolutionError::Source)?;
+        match component.kind {
+            PhysicalSourceComponentKind::Directory => {
+                unique_spelling(&directory, &component.logical, snapshot.module_directories.get(&component.logical))?;
+                directory.push(&component.spelling);
+            }
+            PhysicalSourceComponentKind::File => {
+                unique_spelling(&directory, &component.logical, snapshot.module_files.get(&component.logical))?;
+            }
+        }
+    }
+
+    let kind = match mapping.role {
+        SourceFileRole::PackageRoot => ModuleKind::Package,
+        SourceFileRole::Main | SourceFileRole::Module => ModuleKind::Module,
+    };
+    let module_id = ModuleId::resolved(project.id, mapping.module_path);
+    let source_id = SourceId(canonical_path.to_string_lossy().into());
+    let source_location = SourceLocation {
+        source_id,
+        display_path: canonical_path,
+    };
+
+    Ok(SourceUnit {
+        id: module_id,
+        kind,
+        source: source_location,
+    })
+}

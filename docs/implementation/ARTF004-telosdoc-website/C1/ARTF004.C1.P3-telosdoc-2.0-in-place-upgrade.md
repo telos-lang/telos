@@ -32,7 +32,7 @@ The implementer:
 - must produce the required walkthrough and handoff upon completion.
 
 > [!IMPORTANT]
-> **In-Place Upgrade Contract**: `telos` is in active development with no external users. All schema modifications (`PRESENTATION` payload in `phalcom-compiler-artifact`, `ApiDocBundle` in `telos-doc-site`, and `apiDocBundleSchema` in `apps/telos-docs`) are **in-place upgrades**. Do not construct backward-compatibility v1/v2 fallback decoders, dual-schema migration shims, or parallel runtime version branches.
+> **In-Place Upgrade Contract**: `telos` is in active development with no external users. All schema modifications (`PRESENTATION` payload in `telos-compiler-artifact`, `ApiDocBundle` in `telos-doc-site`, and `apiDocBundleSchema` in `apps/telos-docs`) are **in-place upgrades**. Do not construct backward-compatibility v1/v2 fallback decoders, dual-schema migration shims, or parallel runtime version branches.
 
 ---
 
@@ -59,18 +59,18 @@ This plan serves as **full checkpoint closure** for `ARTF004.C1` and supersedes 
 ## 3. Repository grounding
 
 Prepared against:
-- **Repository**: `phalcom-lang`
+- **Repository**: `telos-lang`
 - **Branch**: `main`
 - **Revision**: `bb4c37db0` (HEAD)
 - **Predecessor Plans**: `ARTF004.C1.P1` (COMPLETE), `ARTF004.C1.P2` (PARTIAL, navigation complete, rest unstarted)
 
 ### Verified Repository Facts
-- `phalcom-modules/src/manifest.rs#L35`: `const RESERVED_NAMESPACES: [&str; 3] = ["core", "universe", "std"];` unconditionally rejects `packages/universe/Archon.toml` during `Manifest::load`, causing `archon check --manifest-path packages/universe/Archon.toml` to fail with `invalid package.namespace: universe is a reserved import root`.
+- `telos-modules/src/manifest.rs#L35`: `const RESERVED_NAMESPACES: [&str; 3] = ["core", "universe", "std"];` unconditionally rejects `packages/universe/Archon.toml` during `Manifest::load`, causing `archon check --manifest-path packages/universe/Archon.toml` to fail with `invalid package.namespace: universe is a reserved import root`.
 - `telos-doc-site/src/bundle.rs#L8-L10`: Explicitly notes `PRESENTATION records carry no type information... Documented implementation callables have no home in the schema yet`. Symbols are derived via `SiteModel::build(&input.section.records, ...)` which only inspects retained documentation comments.
 - `telos-doc-site/src/bundle.rs#L217`: Symbol kind is hardcoded to `"declaration"`.
 - `apps/telos-docs/src/schema/api-docs.ts#L4`: `SUPPORTED_SCHEMA = 1`, defines `spanSchema`, `memberSchema`, and `symbolSchema`.
-- `phalcom-compiler-artifact/src/presentation.rs#L22`: `PRESENTATION_SCHEMA_V1 = 1`, payload holds `DocumentationPayload` with `records: Vec<PortableDocumentationRecordV1>`.
-- `phalcom-core/src/modules/package_documentation.rs#L104`: `PackageDocumentation` only carries `section: PresentationSectionV1` and diagnostics.
+- `telos-compiler-artifact/src/presentation.rs#L22`: `PRESENTATION_SCHEMA_V1 = 1`, payload holds `DocumentationPayload` with `records: Vec<PortableDocumentationRecordV1>`.
+- `telos-core/src/modules/package_documentation.rs#L104`: `PackageDocumentation` only carries `section: PresentationSectionV1` and diagnostics.
 
 ---
 
@@ -84,8 +84,8 @@ Prepared against:
 - `docs/specs/telosdoc/artifact-retention.md`
 - `docs/specs/telosdoc/attachment-and-ownership.md`
 - `docs/implementation-spec/telosdoc/presentation-artifact.md` (implementation reference)
-- `phalcom-modules/src/manifest.rs`
-- `phalcom-compiler-artifact/src/presentation.rs`
+- `telos-modules/src/manifest.rs`
+- `telos-compiler-artifact/src/presentation.rs`
 - `telos-doc-site/src/bundle.rs`
 - `apps/telos-docs/src/schema/api-docs.ts`
 
@@ -98,9 +98,9 @@ Prepared against:
 | Documentation retention | `docs/specs/telosdoc/artifact-retention.md` | PRESENTATION is optional, lazy-decoded presentation data. Retention must not alter executable or semantic authority. |
 | Documentation ownership | `docs/specs/telosdoc/attachment-and-ownership.md` | Modules, declarations, members, and conformances attach to canonical semantic identities; display names are not identity. |
 | Portable presentation implementation reference | `docs/implementation-spec/telosdoc/presentation-artifact.md` | Proposed wire design reuses existing stable artifact identities; it remains subordinate to normative Telosdoc ownership and retention rules. |
-| Static Semantic Authority | `phalcom-semantic/src/` | Canonical type expressions, generic parameters, callable selectors, bounds, and conformances reside in the semantic layer. |
-| Toolchain & Universe | `phalcom-modules/src/toolchain.rs` | Universe is compiler-owned built-in infrastructure, not an unprivileged user package. |
-| Package Manifest | `phalcom-modules/src/manifest.rs` | Manifest syntax enforces single production module world; reserved namespaces must be protected against spoofing. |
+| Static Semantic Authority | `telos-semantic/src/` | Canonical type expressions, generic parameters, callable selectors, bounds, and conformances reside in the semantic layer. |
+| Toolchain & Universe | `telos-modules/src/toolchain.rs` | Universe is compiler-owned built-in infrastructure, not an unprivileged user package. |
+| Package Manifest | `telos-modules/src/manifest.rs` | Manifest syntax enforces single production module world; reserved namespaces must be protected against spoofing. |
 
 ---
 
@@ -110,11 +110,11 @@ Prepared against:
 
 | Concept | Current Symbol / Path | Owner | Invariant |
 |---|---|---|---|
-| Stable Declaration Identity | `StableDeclarationRef` | `phalcom-type-meta::identity` | Stable cross-module declaration identifier. |
-| Stable Callable Identity | `StableCallableRef` | `phalcom-type-meta::identity` | Dispatches by selector, owner, and side. |
-| Portable Documentation Owner | `PortableDocumentationOwnerV1` | `phalcom-compiler-artifact::presentation` | Wire representation of documentation target. |
-| Documentation Record | `PortableDocumentationRecordV1` | `phalcom-compiler-artifact::presentation` | Wire storage for doc prose, summaries, directives. |
-| Manifest File | `Manifest` / `ManifestFile` | `phalcom-modules::manifest` | Validated package declaration. |
+| Stable Declaration Identity | `StableDeclarationRef` | `telos-type-meta::identity` | Stable cross-module declaration identifier. |
+| Stable Callable Identity | `StableCallableRef` | `telos-type-meta::identity` | Dispatches by selector, owner, and side. |
+| Portable Documentation Owner | `PortableDocumentationOwnerV1` | `telos-compiler-artifact::presentation` | Wire representation of documentation target. |
+| Documentation Record | `PortableDocumentationRecordV1` | `telos-compiler-artifact::presentation` | Wire storage for doc prose, summaries, directives. |
+| Manifest File | `Manifest` / `ManifestFile` | `telos-modules::manifest` | Validated package declaration. |
 | Site Generator Bundle | `generate_bundle` | `telos-doc-site::bundle` | Pure projection of documentation records to bundle JSON. |
 | Web Application Schema | `ApiDocBundle` / `apiDocBundleSchema` | `apps/telos-docs/src/schema/api-docs.ts` | Zod schema validating input JSON for React viewer. |
 
@@ -128,7 +128,7 @@ The upgrade replaces documentation-driven symbol derivation with an integrated s
 
 ```mermaid
 flowchart TD
-    subgraph Compiler Semantics ["phalcom-semantic"]
+    subgraph Compiler Semantics ["telos-semantic"]
         SemDB["Semantic Database & AST"]
         DocIdx["DocumentationIndex (Authored Prose)"]
         ApiSur["ApiSurfaceIndex (Semantic Inventory & Signatures)"]
@@ -138,7 +138,7 @@ flowchart TD
         SemDB --> RelIdx
     end
 
-    subgraph Compiler Artifact ["phalcom-compiler-artifact"]
+    subgraph Compiler Artifact ["telos-compiler-artifact"]
         PresSec["PresentationSection (In-Place Upgrade)"]
         ApiSur --> PresSec
         DocIdx --> PresSec
@@ -166,15 +166,15 @@ flowchart TD
 
 ### Core Architecture Components
 
-1. **Manifest Privilege (`phalcom-modules::manifest`)**:
+1. **Manifest Privilege (`telos-modules::manifest`)**:
    Introduce a `ManifestAuthority` parameter to `Manifest::from_str_with_authority` / `Manifest::load_with_authority`. The compiler and Archon development mode pass `ManifestAuthority::CompilerBuiltin` when loading the canonical repository `packages/universe`, permitting `namespace = "universe"` while keeping ordinary user manifests strictly constrained.
 
-2. **Semantic API Surface (`phalcom-semantic::api_surface`)**:
+2. **Semantic API Surface (`telos-semantic::api_surface`)**:
    - `ApiSurfaceIndex`: Collects all eligible declarations (classes, traits, data types, enums, functions, type aliases, properties, associated types, variants) directly from the semantic database, regardless of whether doc comments are present.
    - `ApiSignature`: Rich structured signatures containing `ApiTypeExpr`, callable parameter labels, ownership modes, generic parameter kinds (including higher-kinded types), and constraint where clauses.
    - `ApiRelationshipIndex`: Explicit directed edges for `Inherits`, `ConformsTo`, `Refines`, `Overrides`, and `Implements`.
 
-3. **In-Place PRESENTATION Section Upgrade (`phalcom-compiler-artifact::presentation`)**:
+3. **In-Place PRESENTATION Section Upgrade (`telos-compiler-artifact::presentation`)**:
    Evolve `PresentationSection` in-place to contain:
    - `retention: DocumentationRetention`
    - `coverage: DocumentationCoverage` (denominator derived from `ApiSurfaceIndex`)
@@ -199,12 +199,12 @@ flowchart TD
 ## 8. Ownership boundaries
 
 ### Owns
-- Canonical inventory of all eligible public/internal API declarations in `phalcom-semantic`.
+- Canonical inventory of all eligible public/internal API declarations in `telos-semantic`.
 - Compiler-derived structured signatures and type expressions.
-- Portable binary wire format of API surface and documentation in `phalcom-compiler-artifact`.
+- Portable binary wire format of API surface and documentation in `telos-compiler-artifact`.
 - Projection of API surface, signatures, and relationships into JSON in `telos-doc-site`.
 - In-place Zod validation and React component hierarchy in `apps/telos-docs`.
-- Built-in manifest privilege validation in `phalcom-modules`.
+- Built-in manifest privilege validation in `telos-modules`.
 - Toolchain-level default documentation bundling in `archon`.
 
 ### Does not own
@@ -232,7 +232,7 @@ flowchart TD
 
 ## 10. Non-goals
 
-- **No backward compatibility v1 decoders**: Because Telos has no external users, maintaining legacy v1 decoding in `phalcom-compiler-artifact` or `telos-doc-site` is prohibited.
+- **No backward compatibility v1 decoders**: Because Telos has no external users, maintaining legacy v1 decoding in `telos-compiler-artifact` or `telos-doc-site` is prohibited.
 - **No dynamic documentation backend**: The documentation viewer must remain an offline-capable, static web application. No live server execution or Node.js runtime required for browsing.
 - **No speculative syntax highlighting in Shiki for signatures**: Signatures are rendered with typed React components from semantic tokens. Shiki is reserved for Markdown code examples.
 - **No semantic compatibility diffing (breaking vs non-breaking)**: Structural API comparison (`archon doc diff`) is deferred until Telos formalizes semantic versioning compatibility rules.
@@ -257,10 +257,10 @@ see [ARTF004.C1.P3-walkthrough.md](ARTF004.C1.P3-walkthrough.md) for evidence.
 
 ## 12. Verification gates
 
-- **G1, Universe manifest authority**: `cargo test -p phalcom-modules --test manifest_authority`. Passes, 7 tests, including spoofed-copy rejection.
-- **G2, semantic API inventory**: focused historical tests passed before the current type-span, label/rest, superclass, and alias-header changes; no test command was run for this continuation. `cargo check -p phalcom-semantic` passes.
-- **G3, presentation and bundle projection**: `cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site` passes. The fresh Universe artifact verifies; bundle generation reports 2,031 stable signature target keys and three stable semantic body references. No test command was run for this continuation. Frontend typechecking and client/server compilation pass; static prerender fails at its local crawler connection.
-- **G4, source-free artifact equivalence**: `cargo test -p phalcom-core --test core package_documentation`. Re-run on 2026-10-26; result recorded in the walkthrough.
+- **G1, Universe manifest authority**: `cargo test -p telos-modules --test manifest_authority`. Passes, 7 tests, including spoofed-copy rejection.
+- **G2, semantic API inventory**: focused historical tests passed before the current type-span, label/rest, superclass, and alias-header changes; no test command was run for this continuation. `cargo check -p telos-semantic` passes.
+- **G3, presentation and bundle projection**: `cargo check -p telos-compiler-artifact -p telos-semantic -p telos-doc-site` passes. The fresh Universe artifact verifies; bundle generation reports 2,031 stable signature target keys and three stable semantic body references. No test command was run for this continuation. Frontend typechecking and client/server compilation pass; static prerender fails at its local crawler connection.
+- **G4, source-free artifact equivalence**: `cargo test -p telos-core --test core package_documentation`. Re-run on 2026-10-26; result recorded in the walkthrough.
 - **G5, end-to-end Archon documentation**: prior focused Archon tests passed. A fresh Archon build and canonical Universe source check pass. The regenerated artifact passes container verification and the 382-file Rust site passes path/anchor checks; React collection rendering is still open.
 
 None of these gates covers the proposal's release gates (Section 16.5 of the proposal). Those remain open.

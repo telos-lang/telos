@@ -10,13 +10,13 @@ Database persistence, rich event reporting, targeting, JSON output, and stateful
 
 The authoritative property slice is:
 
-- `property/attributes.ph`: `Given`, `GivenArgs`, `Case`, and `WithSettings`;
-- `property/inference.ph`: reflected parameter descriptors and strategy resolution;
-- `property/target.ph`: method and block invocation targets;
-- `property/assertion.ph`: source-aware assertion errors and `Assert`;
-- `property/builder.ph`: `Property`, `PropertyBuilder<T...>`, and `PropertySuite`;
-- `property/discovery.ph`: `PropertyId`, discovered definitions, and metadata validation;
-- `property/runner.ph`: suite execution and named result values.
+- `property/attributes.telos`: `Given`, `GivenArgs`, `Case`, and `WithSettings`;
+- `property/inference.telos`: reflected parameter descriptors and strategy resolution;
+- `property/target.telos`: method and block invocation targets;
+- `property/assertion.telos`: source-aware assertion errors and `Assert`;
+- `property/builder.telos`: `Property`, `PropertyBuilder<T...>`, and `PropertySuite`;
+- `property/discovery.telos`: `PropertyId`, discovered definitions, and metadata validation;
+- `property/runner.telos`: suite execution and named result values.
 
 The root façade exports these modules directly. The compatibility adapter may import them for Phase 07–09 bridges, but it may not define a second property runner, attribute set, assertion implementation, or builder.
 

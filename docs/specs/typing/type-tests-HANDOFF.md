@@ -1,6 +1,6 @@
 # Type tests (`is`) — implementation handoff
 
-Status as of 2026-10-28, base `ff7d5312b`. Everything below is **uncommitted** in the main checkout. The tree does **not** compile yet: `phalcom-ast`, `phalcom-compiler-artifact`, and `phalcom-semantic` pass `cargo check`; `phalcom-core` fails (details in "Remaining work", step 1). Do not commit until `cargo check --workspace` is green.
+Status as of 2026-10-28, base `ff7d5312b`. Everything below is **uncommitted** in the main checkout. The tree does **not** compile yet: `telos-ast`, `telos-compiler-artifact`, and `telos-semantic` pass `cargo check`; `telos-core` fails (details in "Remaining work", step 1). Do not commit until `cargo check --workspace` is green.
 
 Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it together with the implementation).
 
@@ -8,7 +8,7 @@ Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it toget
 
 1. **Dedicated AST node.** `x is T` / `x is not T` parse to `Expr::TypeTest(TypeTestExpr { subject, target: TypeAnnotation, negated, op_range, range })`. The right side goes through `parse_type_form`, never `parse_binary`. `is not` is a flag on the node, not a wrapping `Unary(Not)`.
 2. **`is!` is rejected at parse time.** `x is! T` gives `SyntaxErrorKind::LegacyStrictTypeTest`, code `type-test.legacy-is-bang`. A chained `a is B is C` gives `SyntaxErrorKind::ChainedTypeTest`, code `type-test.chained`. The candidate-membership forms (`is in`, `is! in`, `is not in`, `is! not in`, i.e. `Expr::IsMembership`) are owned by a different spec and are left untouched.
-3. **Semantic product in a side table.** `phalcom-semantic/src/checker/type_test.rs` defines `TypeTestAnalysis`, `TypeTestClassification { ProvenTrue, ProvenFalse, Runtime(TypeTestRuntimeEvidence) }` and `TypeTestRuntimeEvidence::NominalAncestry { classes: Box<[DeclarationId]> }`. These are stored in `CheckingContext::type_tests` and then in `CallableAnalysis::type_tests`, both of type `TypeTestAnalysisIndex = AnalysisMap<ExpressionId, TypeTestAnalysis>`. This follows the `known_invalid_positional_expansions` pattern. Flow probes run in child contexts, so discarded speculation never reaches the index.
+3. **Semantic product in a side table.** `telos-semantic/src/checker/type_test.rs` defines `TypeTestAnalysis`, `TypeTestClassification { ProvenTrue, ProvenFalse, Runtime(TypeTestRuntimeEvidence) }` and `TypeTestRuntimeEvidence::NominalAncestry { classes: Box<[DeclarationId]> }`. These are stored in `CheckingContext::type_tests` and then in `CallableAnalysis::type_tests`, both of type `TypeTestAnalysisIndex = AnalysisMap<ExpressionId, TypeTestAnalysis>`. This follows the `known_invalid_positional_expansions` pattern. Flow probes run in child contexts, so discarded speculation never reaches the index.
 4. **Classification (spec §5–§6).**
    - The target is formed with `ctx.resolve_type_form`, and its kind must be `Type`.
    - A `Dynamic` target is an error: `type-test.dynamic-target`.
@@ -35,42 +35,42 @@ Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it toget
      - Union members are intersected member-wise.
    - `DerivedFilter` (equality) keeps its old conservative behaviour, except that it no longer contradicts without a disjointness proof.
 8. **Artifact transport.**
-   - New wire family `CallableTypeTestV1` plus `CallableTypeTestClassificationV1` in `phalcom-compiler-artifact/src/semantic/world.rs`. It is added to both callable-analysis record structs and covers the ordering, limit, row-count, and type validation.
-   - Export and import live in `phalcom-semantic/src/artifact/{export,import}.rs`.
+   - New wire family `CallableTypeTestV1` plus `CallableTypeTestClassificationV1` in `telos-compiler-artifact/src/semantic/world.rs`. It is added to both callable-analysis record structs and covers the ordering, limit, row-count, and type validation.
+   - Export and import live in `telos-semantic/src/artifact/{export,import}.rs`.
    - Type roots are in `roots.rs`. The incremental fingerprint is `hash_type_tests` in `db/fingerprint.rs`.
    - `artifacts/universe.telosc` will go stale; the artifact store rebuilds it automatically (see `.cargo/config.toml`).
 9. **Lowering.**
-   - `phalcom-core/src/modules/semantic_lowering.rs` has `TypeTestLoweringSpec { negated, operation }` with `TypeTestLoweringOperation::{Constant(bool), NominalAncestry { classes }}`.
+   - `telos-core/src/modules/semantic_lowering.rs` has `TypeTestLoweringSpec { negated, operation }` with `TypeTestLoweringOperation::{Constant(bool), NominalAncestry { classes }}`.
    - `ModuleLoweringSemantics::type_tests: BTreeMap<SourceRange, TypeTestLoweringSpec>` is filled by `project_type_test`, a pure representation change.
    - `ProjectionError::AmbiguousTypeTest` is raised when two specs at one range disagree.
    - `Constant` holds the observed result after negation.
-10. **Runtime engine.** `phalcom-core/src/typing/membership.rs::value_in_class_ancestry(vm, value, class)` walks the class chain with no dispatch. It is the single relation that compiled `is` (and later reflection) must share.
-11. **Legacy surface.** `Object.is` / `Object.is!` in `packages/universe/src/object/object.ph` and their bootstrap surfaces in `checker/context.rs` are kept as ordinary methods. They no longer grant refinement.
+10. **Runtime engine.** `telos-core/src/typing/membership.rs::value_in_class_ancestry(vm, value, class)` walks the class chain with no dispatch. It is the single relation that compiled `is` (and later reflection) must share.
+11. **Legacy surface.** `Object.is` / `Object.is!` in `packages/universe/src/object/object.telos` and their bootstrap surfaces in `checker/context.rs` are kept as ordinary methods. They no longer grant refinement.
 
 ## Remaining work (in order)
 
-1. **Get `phalcom-core` compiling.**
-   - Register `pub mod membership;` in `phalcom-core/src/typing/mod.rs`. Fix its import to `use crate::heap::ClassId;`; `crate::class::ClassId` is wrong.
+1. **Get `telos-core` compiling.**
+   - Register `pub mod membership;` in `telos-core/src/typing/mod.rs`. Fix its import to `use crate::heap::ClassId;`; `crate::class::ClassId` is wrong.
    - Add the opcode `TypeTestClasses { count: u16, negated: bool }`. Stack effect: `[subject, class_1..class_count]` becomes `Bool`. Touch these places:
-     - `phalcom-core/src/bytecode.rs`: name table entry, enum variant with docs, `index() => 128`, and `VARIANTS = 129`.
-     - `phalcom-compiler-artifact/src/executable/instruction.rs`: `129 => TypeTestClasses => Fallthrough { count: u16 => Count, negated: bool => Flag }`.
-     - `phalcom-core/src/artifact/instruction.rs`: both directions.
-     - `phalcom-core/src/artifact/validate.rs`: `require_stack_values(count + 1)` and `linear(count + 1, 1)`.
-     - `phalcom-core/src/vm/dispatch.rs`: pop the classes and the subject, push `Value` bool of any-match XOR `negated`. A non-class operand is `RuntimeError::Internal`.
+     - `telos-core/src/bytecode.rs`: name table entry, enum variant with docs, `index() => 128`, and `VARIANTS = 129`.
+     - `telos-compiler-artifact/src/executable/instruction.rs`: `129 => TypeTestClasses => Fallthrough { count: u16 => Count, negated: bool => Flag }`.
+     - `telos-core/src/artifact/instruction.rs`: both directions.
+     - `telos-core/src/artifact/validate.rs`: `require_stack_values(count + 1)` and `linear(count + 1, 1)`.
+     - `telos-core/src/vm/dispatch.rs`: pop the classes and the subject, push `Value` bool of any-match XOR `negated`. A non-class operand is `RuntimeError::Internal`.
      - Possibly opcode stats and disassembler matches as well; the compiler will point at them.
-   - In `phalcom-core/src/compiler/lib/expr.rs`, add an `Expr::TypeTest(test)` arm in `compile_non_binary_expr_want`:
+   - In `telos-core/src/compiler/lib/expr.rs`, add an `Expr::TypeTest(test)` arm in `compile_non_binary_expr_want`:
      - Look up `self.lowering()?.type_tests.get(&test.range)`. If lowering is present but the spec is missing, fail with a new `CompilerError::MissingTypeTestLowering(SourceRange)` in `compiler/lib/error.rs`.
      - `Constant(b)`: `compile_expr(subject)`, `Pop`, then `True` or `False`. The subject is still evaluated (spec §7).
      - `NominalAncestry`: `compile_expr(subject)`, then `emit_declaration_class_reference(decl, range)` for each class, then `TypeTestClasses`.
      - Never compile `test.target` as a value.
      - Decide what to do when no lowering exists at all. The recommendation is to error, not to fall back to `is` dispatch.
-   - In `phalcom-core/src/modules/compile.rs` (the runtime-requirement planner that currently builds `contextual_receiver_requirements`), add a `RuntimeDependencyRequirement` for each `NominalAncestry` class owned by another module. Use producer `RuntimeRequirementProducer::CompilerGeneratedRead` and model it on `contextual_receiver_read_requirement`. Without this, a finalized link can miss the class read.
+   - In `telos-core/src/modules/compile.rs` (the runtime-requirement planner that currently builds `contextual_receiver_requirements`), add a `RuntimeDependencyRequirement` for each `NominalAncestry` class owned by another module. Use producer `RuntimeRequirementProducer::CompilerGeneratedRead` and model it on `contextual_receiver_read_requirement`. Without this, a finalized link can miss the class read.
 2. **Fix the test-only struct literals.** `cargo check --workspace --tests` will flag every `CallableAnalysis { .. }` and `CallableAnalysisRecordV1/V2 { .. }` literal that now lacks `type_tests`. Known places:
-   - `phalcom-semantic/src/artifact/{export,import,roots,compatibility_tests}.rs`
-   - `phalcom-semantic/src/source_index/mod.rs`
-   - `phalcom-semantic/tests/semantic/**`
-   - `phalcom-compiler-artifact/tests/*`
-3. **Smoke tests**, using the `phalcom` CLI or a core test. Each case must hold:
+   - `telos-semantic/src/artifact/{export,import,roots,compatibility_tests}.rs`
+   - `telos-semantic/src/source_index/mod.rs`
+   - `telos-semantic/tests/semantic/**`
+   - `telos-compiler-artifact/tests/*`
+3. **Smoke tests**, using the `telos` CLI or a core test. Each case must hold:
    - `dog is Animal` returns true when `Dog` subclasses `Animal`.
    - A user class that overrides `is(_)` cannot change the result or the refinement.
    - `sideEffect() is Object` evaluates `sideEffect()` exactly once.
@@ -84,8 +84,8 @@ Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it toget
    - Tests that assert `Object.is` dispatch or `is!` semantics.
    - Golden files that pick up new always-true warnings.
    - Universe and telogue sources that use `is` against generic or unsaturated types; check `term.raw is LogicList` and `error is LogicResourceError`.
-   - Error fixtures belong in the negative lane (see memory `phalcom-golden-test-lanes`).
-   - Add parser tests to `phalcom-ast/tests/parser.rs`, replacing the old `MethodCall("is")` expectations.
+   - Error fixtures belong in the negative lane (see memory `telos-golden-test-lanes`).
+   - Add parser tests to `telos-ast/tests/parser.rs`, replacing the old `MethodCall("is")` expectations.
 5. **Source/artifact parity check.** Compile a module that uses `is` and round-trip it through `.telosc`; the lowering must be identical. The `universe.telosc` rebuild must succeed.
 6. **Spec and status updates.** Not done yet:
    - Add an implementation-status note to [type-tests.md](type-tests.md) listing what is supported and what is deferred.

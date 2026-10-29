@@ -17,7 +17,7 @@ deferred_reason: null
 Implements P1-repl-architecture.md **§D4**. Two binding sets, and a REPL exemption that relaxes both
 checks for prior-unit entries.
 
-**Phase A — lands on `main`.** This is the last stage touching `phalcom-core`.
+**Phase A — lands on `main`.** This is the last stage touching `telos-core`.
 
 ## 1. Why this is not optional
 
@@ -108,7 +108,7 @@ This is the single most important test in the unit.
 | `class_shadows_across_repl_cells` | cell 2's `class Foo` does not trip `class.already_defined` |
 
 The fourth is the one that catches an over-broad exemption: if the relaxation leaks into
-`File`, the REPL works and **every `.ph` file silently loses `const`**. Same source text
+`File`, the REPL works and **every `.telos` file silently loses `const`**. Same source text
 as the first test, different `UnitKind`, opposite expectation.
 
 The fifth guards ruling 3 of §4 and belongs here rather than in [§02](P1-repl-session-and-cells.md)
@@ -118,11 +118,11 @@ because it fails through the same map.
 
 | Path | Change |
 |---|---|
-| `phalcom-core/src/heap/module.rs` | `ModuleObject.global_bindings: HashMap<Symbol, bool>` + merge method |
-| `phalcom-core/src/compiler/lib/mod.rs` | consult module's set; merge on success |
-| `phalcom-core/src/compiler/lib/expr.rs` | `:303` const check consults both sets, honors `UnitKind` |
-| `phalcom-core/src/compiler/lib/scope.rs` | redeclaration ban consults both sets, honors `UnitKind` |
-| `phalcom-core/tests/` | the five tests above |
+| `telos-core/src/heap/module.rs` | `ModuleObject.global_bindings: HashMap<Symbol, bool>` + merge method |
+| `telos-core/src/compiler/lib/mod.rs` | consult module's set; merge on success |
+| `telos-core/src/compiler/lib/expr.rs` | `:303` const check consults both sets, honors `UnitKind` |
+| `telos-core/src/compiler/lib/scope.rs` | redeclaration ban consults both sets, honors `UnitKind` |
+| `telos-core/tests/` | the five tests above |
 
 **Conflict risk vs class work — the highest in the unit.** `expr.rs` is in U-CLASSNS's
 write-set (`field_layouts` reads at `:258`, `:316`); this stage edits `:303`, between

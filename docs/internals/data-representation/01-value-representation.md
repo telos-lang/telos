@@ -1,8 +1,8 @@
 # 01 — Value Representation
 
-**Source:** `phalcom-core/src/value/repr.rs`
+**Source:** `telos-core/src/value/repr.rs`
 
-Every runtime value in Phalcom is a uniform `Value` — exactly 16 bytes, two
+Every runtime value in Telos is a uniform `Value` — exactly 16 bytes, two
 64-bit words. There is no pointer-tagging, no NaN-boxing, no variant-sized
 payload. The representation is explicit, testable, and deliberate.
 
@@ -77,7 +77,7 @@ pub(crate) enum ValueTag {
 
 ## The `some_depth` field — zero-cost `Option<T>` nesting
 
-Phalcom represents `Option<T>` without heap allocation by storing a *nesting
+Telos represents `Option<T>` without heap allocation by storing a *nesting
 depth* in the `some_depth` field of `meta`.
 
 A plain value `v` has `some_depth == 0` and is treated as itself.

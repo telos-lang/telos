@@ -1,8 +1,8 @@
 //! Documentation comment normalization and block grouping.
 
 use crate::raw::{DocCommentKind, RawDocBlock, RawDocLine};
-use phalcom_ast::CommentTrivia;
-use phalcom_common::range::SourceRange;
+use telos_ast::CommentTrivia;
+use telos_common::range::SourceRange;
 
 /// Normalizes and groups a sequence of comment trivia from a source file into contiguous `RawDocBlock`s.
 ///

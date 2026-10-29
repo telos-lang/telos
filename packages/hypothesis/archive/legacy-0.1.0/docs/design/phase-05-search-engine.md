@@ -1,6 +1,6 @@
 # Phase 05 Search Engine and Structural Shrinker
 
-Checkpoint 05 moves property evaluation, phase ordering, shrinking, final replay verification, and `find` out of `_internal/legacy_adapter.ph` and into the authoritative `src/engine` slice.
+Checkpoint 05 moves property evaluation, phase ordering, shrinking, final replay verification, and `find` out of `_internal/legacy_adapter.telos` and into the authoritative `src/engine` slice.
 
 ## Ownership boundary
 
@@ -93,7 +93,7 @@ Expanded recursive strategies now open a discardable `#recursiveBranch` span aft
 
 `Failure.from` preserves an error-provided `failureOrigin` when available and otherwise retains the existing unknown source origin. The shrinker compares `Failure.sameOrigin`, never only the exception class or message.
 
-Full automatic traceback-frame extraction depends on the corresponding Phalcom reflection surface and could not be executed in this checkpoint environment. The engine contract is already source-origin-aware and tests use explicit origins to verify preservation.
+Full automatic traceback-frame extraction depends on the corresponding Telos reflection surface and could not be executed in this checkpoint environment. The engine contract is already source-origin-aware and tests use explicit origins to verify preservation.
 
 ## Compatibility bridge
 

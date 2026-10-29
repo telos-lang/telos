@@ -2,9 +2,9 @@
 
 ## 1. Scope and purpose
 
-This dossier isolates execution ownership, parallel work, publication safety, allocation lifetime, and eviction. It answers one transfer question: which concurrency and memory mechanisms make Pyrefly fast without making Phalcom's first semantic engine unsafe or nondeterministic?
+This dossier isolates execution ownership, parallel work, publication safety, allocation lifetime, and eviction. It answers one transfer question: which concurrency and memory mechanisms make Pyrefly fast without making Telos's first semantic engine unsafe or nondeterministic?
 
-The recommendation is conservative. Phalcom should first make one worker authoritative over mutable semantic state and publish immutable generations. Parallelism should enter at explicit module or query boundaries after counters prove that serialized analysis is the bottleneck. Pyrefly's low-level raw-pointer publication is a later optimization, not a starting contract.
+The recommendation is conservative. Telos should first make one worker authoritative over mutable semantic state and publish immutable generations. Parallelism should enter at explicit module or query boundaries after counters prove that serialized analysis is the bottleneck. Pyrefly's low-level raw-pointer publication is a later optimization, not a starting contract.
 
 ## 2. Evidence boundary and pinned source
 
@@ -18,8 +18,8 @@ The recommendation is conservative. Phalcom should first make one worker authori
 | Module compute guard, epochs, and eviction | pyrefly/lib/state/module.rs |
 | Staged products and ArcSwap publication | pyrefly/lib/state/steps.rs |
 | Retention policy and epoch loop | pyrefly/lib/state/state.rs |
-| Threaded worker, cancellation, and immutable snapshots | phalcom-lsp/src/analysis_service.rs, phalcom-lsp/src/semantic/engine.rs, phalcom-lsp/src/semantic/snapshot.rs |
-| Runtime counters and spans | phalcom-lsp/src/perf.rs |
+| Threaded worker, cancellation, and immutable snapshots | telos-lsp/src/analysis_service.rs, telos-lsp/src/semantic/engine.rs, telos-lsp/src/semantic/snapshot.rs |
+| Runtime counters and spans | telos-lsp/src/perf.rs |
 
 The GitHub source mirror is pinned at [Pyrefly commit 43467e64e36550f232a18e89f24fda79b1020b6](https://github.com/facebook/pyrefly/tree/43467e64e36550f232a18e89f24fda79b1020b6).
 
@@ -32,9 +32,9 @@ Pyrefly has two different parallelism layers:
 
 These layers are safe because mutable calculation state is guarded, readers acquire before reading, publication is one-way, SCC side effects remain private until commit, and module steps have explicit epochs and clean-state synchronization.
 
-Phalcom currently has a dedicated phalcom-lsp-analyzer worker. WorkerShared owns pending work, an epoch, cancellation state, and publication counters; SemanticEngine is mutable and worker-owned; SemanticSnapshot is immutable and read-only. This is already a viable lifecycle boundary.
+Telos currently has a dedicated telos-lsp-analyzer worker. WorkerShared owns pending work, an epoch, cancellation state, and publication counters; SemanticEngine is mutable and worker-owned; SemanticSnapshot is immutable and read-only. This is already a viable lifecycle boundary.
 
-**PROPOSED / PHALCOM:** keep worker ownership as the initial invariant. Add parallel module jobs only when each job consumes an immutable input snapshot, writes an isolated result, and commits through one deterministic owner. Do not introduce shared mutable type variables or shared UnsafeCell answer storage in the first implementation.
+**PROPOSED / TELOS:** keep worker ownership as the initial invariant. Add parallel module jobs only when each job consumes an immutable input snapshot, writes an isolated result, and commits through one deterministic owner. Do not introduce shared mutable type variables or shared UnsafeCell answer storage in the first implementation.
 
 ## 4. Pyrefly execution path
 
@@ -87,7 +87,7 @@ ModuleState retains:
 
 After a downstream step is complete, ModuleState can evict AST or answer products. Eviction is valid only because the retained product no longer requires the evicted representation.
 
-### Phalcom current structures
+### Telos current structures
 
 WorkerShared owns:
 
@@ -125,7 +125,7 @@ clean at epoch E
     -> evicted intermediate products
 ~~~
 
-### Phalcom batch
+### Telos batch
 
 ~~~text
 pending
@@ -167,7 +167,7 @@ Pyrefly separates:
 
 Cross-thread duplicate calculation is acceptable only where calculations are side-effect free until publication. Shared mutable solver variables would violate this assumption.
 
-### Phalcom first implementation
+### Telos first implementation
 
 Use this ownership rule:
 
@@ -200,7 +200,7 @@ Pyrefly uses Arc to share staged products, ArcSwap for atomic product replacemen
 
 The state.rs retention comments show that queue policy affects multi-gigabyte workloads. Retention is therefore a measured policy, not a cleanup detail.
 
-### Safe Phalcom baseline
+### Safe Telos baseline
 
 Start with:
 
@@ -257,13 +257,13 @@ Failure classes:
 - recursion: use SCC-local placeholders or a bounded unknown result;
 - cross-thread contention: duplicate only if calculation is pure until publication.
 
-Phalcom's worker already checks shutdown or epoch mismatch through a cancellation closure and emits StaleBatchDiscarded when a completed batch no longer matches current work. Extend this rule to every parallel job result.
+Telos's worker already checks shutdown or epoch mismatch through a cancellation closure and emits StaleBatchDiscarded when a completed batch no longer matches current work. Extend this rule to every parallel job result.
 
 Never use a lock wait as cycle handling. If ownership graph says A waits for B and B can wait for A, introduce SCC/cycle state or return a bounded placeholder.
 
-## 12. Phalcom mapping
+## 12. Telos mapping
 
-| Pyrefly mechanism | Phalcom mapping |
+| Pyrefly mechanism | Telos mapping |
 | --- | --- |
 | staged module products | SemanticState products plus SemanticSnapshot |
 | module epoch | worker epoch and source revisions |
@@ -284,12 +284,12 @@ Do not copy:
 - cross-thread duplicate solving with mutable shared type variables;
 - condvar waits as a substitute for cycle detection;
 - Python module import semantics;
-- Pyrefly retention thresholds or queue policy without Phalcom measurements;
+- Pyrefly retention thresholds or queue policy without Telos measurements;
 - implicit “first writer wins” where outputs depend on nondeterministic iteration;
 - global locks around all semantic queries;
 - a second mutable semantic engine per request thread.
 
-## 14. Proposed Phalcom data structures
+## 14. Proposed Telos data structures
 
 ~~~text
 AnalysisEpoch(u64)
@@ -315,14 +315,14 @@ Required invariants:
 
 Candidate seams:
 
-- phalcom-lsp/src/analysis_service.rs: scheduling, cancellation, join, publication;
-- phalcom-lsp/src/semantic/engine.rs: mutable worker-owned computation;
-- phalcom-lsp/src/semantic/snapshot.rs: immutable read product;
-- phalcom-lsp/src/semantic/query.rs: stamped query keys;
-- phalcom-semantic/src/query_cell.rs: future calculation cells, initially mutex-based;
-- phalcom-semantic/src/publication.rs: deterministic batch validation and commit;
-- phalcom-semantic/src/retention.rs: product lifetime and eviction policy;
-- phalcom-lsp/src/perf.rs: queue, contention, allocation, and stale-work metrics.
+- telos-lsp/src/analysis_service.rs: scheduling, cancellation, join, publication;
+- telos-lsp/src/semantic/engine.rs: mutable worker-owned computation;
+- telos-lsp/src/semantic/snapshot.rs: immutable read product;
+- telos-lsp/src/semantic/query.rs: stamped query keys;
+- telos-semantic/src/query_cell.rs: future calculation cells, initially mutex-based;
+- telos-semantic/src/publication.rs: deterministic batch validation and commit;
+- telos-semantic/src/retention.rs: product lifetime and eviction policy;
+- telos-lsp/src/perf.rs: queue, contention, allocation, and stale-work metrics.
 
 Suggested API shape:
 
@@ -361,7 +361,7 @@ Required tests:
 - duplicate work never publishes conflicting answers;
 - retained diagnostic facts match retained source revision.
 
-Use phalcom-lsp/tests/analysis_status.rs, performance.rs, workspace_semantics.rs, and semantic_consistency.rs as integration anchors. Add direct unit tests beside new ownership and publication modules.
+Use telos-lsp/tests/analysis_status.rs, performance.rs, workspace_semantics.rs, and semantic_consistency.rs as integration anchors. Add direct unit tests beside new ownership and publication modules.
 
 ## 18. Benchmarks and metrics
 
@@ -392,7 +392,7 @@ Record p50, p95, and maximum latency; averages hide stale-batch and contention s
 
 ## 19. Risks and open questions
 
-- Can Phalcom type queries be made pure enough for duplicate cross-thread calculation?
+- Can Telos type queries be made pure enough for duplicate cross-thread calculation?
 - Which products are safe to evict while LSP requests hold a snapshot?
 - Does BTreeMap iteration dominate snapshot cost compared with indexed storage?
 - How should native descriptors participate in job dependencies?
@@ -407,11 +407,11 @@ These remain **OPEN / UNVERIFIED** until benchmark evidence exists.
 
 - [x] Pyrefly worker/module/cell execution path identified.
 - [x] Atomic publication and SCC side-effect ownership separated.
-- [x] Current Phalcom worker and immutable snapshot boundary recorded.
+- [x] Current Telos worker and immutable snapshot boundary recorded.
 - [x] Safe first implementation keeps mutable semantic state worker-owned.
 - [x] Cache validity is stamped independently of Arc lifetime.
 - [x] Cancellation, stale results, recursion, and eviction have explicit policies.
 - [x] Parallelism is gated by measurements and deterministic join.
 - [x] Unsafe pointer publication is deferred.
-- [ ] Phalcom contention and allocation baselines measured.
+- [ ] Telos contention and allocation baselines measured.
 - [ ] Parallel job API implemented and stress-tested.

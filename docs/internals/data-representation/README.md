@@ -1,6 +1,6 @@
 # Data Types, Layouts, and Representation
 
-This folder documents how Phalcom implements data types end-to-end — from source
+This folder documents how Telos implements data types end-to-end — from source
 syntax through static semantics to bytes on the heap.
 
 ## Why read this
@@ -13,24 +13,24 @@ layers unlocks the whole VM.
 ## Architecture in one diagram
 
 ```
-Source (Phalcom)
+Source (Telos)
   │
   ├── Primitive literals  Int, Float, Bool, Symbol, Unit
   ├── data Foo(x, y)      record-shaped data class
   ├── enum Option<T> { … }  algebraic data type
   └── (a, b: c)           tuple / labeled product
         │
-        ▼  phalcom-ast
+        ▼  telos-ast
   AST nodes: DataDef, EnumDef, TupleExpr …
         │
-        ▼  phalcom-semantic
+        ▼  telos-semantic
   Static identities: DeclarationId, VariantId, DataComponentId
   Layout specs: ProductLayoutSpec
         │
-        ▼  phalcom-core / compiler
+        ▼  telos-core / compiler
   Bytecode: Data, FinalizeData, Tuple, AdtCase, MatchVariant …
         │
-        ▼  phalcom-core / vm + heap
+        ▼  telos-core / vm + heap
   Runtime registry, heap allocation, GC tracing
 ```
 
@@ -93,17 +93,17 @@ These live in the arena; the `Value` holds an `ObjRef` with tag `Obj`.
 
 | File | Purpose |
 |---|---|
-| `phalcom-core/src/value/repr.rs` | `Value`, `ValueTag`, bitfield layout |
-| `phalcom-core/src/product/layout.rs` | `ProductLayout`, `ProductSlotRepr`, `ProductComponentSpec` |
-| `phalcom-core/src/product/storage.rs` | `ProductStorage`: packing and unpacking |
-| `phalcom-core/src/product/mod.rs` | Product construction boundary, `finish_tuple` |
-| `phalcom-core/src/data.rs` | `RuntimeDataRegistry`, `RuntimeDataDescriptor` |
-| `phalcom-core/src/heap/data.rs` | `DataObject` (heap payload) |
-| `phalcom-core/src/vm/data.rs` | VM registration and getter synthesis |
-| `phalcom-core/src/adt.rs` | `RuntimeAdtRegistry`, variant/enum descriptors |
-| `phalcom-core/src/heap/adt.rs` | `AdtCaseObject` (heap payload) |
-| `phalcom-core/src/heap/tuple.rs` | `TupleObject` |
-| `phalcom-core/src/heap/object.rs` | `Object` enum — all heap variants |
+| `telos-core/src/value/repr.rs` | `Value`, `ValueTag`, bitfield layout |
+| `telos-core/src/product/layout.rs` | `ProductLayout`, `ProductSlotRepr`, `ProductComponentSpec` |
+| `telos-core/src/product/storage.rs` | `ProductStorage`: packing and unpacking |
+| `telos-core/src/product/mod.rs` | Product construction boundary, `finish_tuple` |
+| `telos-core/src/data.rs` | `RuntimeDataRegistry`, `RuntimeDataDescriptor` |
+| `telos-core/src/heap/data.rs` | `DataObject` (heap payload) |
+| `telos-core/src/vm/data.rs` | VM registration and getter synthesis |
+| `telos-core/src/adt.rs` | `RuntimeAdtRegistry`, variant/enum descriptors |
+| `telos-core/src/heap/adt.rs` | `AdtCaseObject` (heap payload) |
+| `telos-core/src/heap/tuple.rs` | `TupleObject` |
+| `telos-core/src/heap/object.rs` | `Object` enum — all heap variants |
 
 ## Relevant ADRs
 

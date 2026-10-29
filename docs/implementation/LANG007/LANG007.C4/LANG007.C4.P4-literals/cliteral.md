@@ -3,7 +3,7 @@
 
 **Design status:** Architectural proposal
 
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 
 **Inspected branch:** `main`
 
@@ -58,7 +58,7 @@ let f = j*i
 // Quaternion<Int>(0, 0, 0, -1)
 ```
 
-These examples describe **the proposed final semantics**, not functionality already verified in Phalcom.
+These examples describe **the proposed final semantics**, not functionality already verified in Telos.
 
 ### The decisions I would establish
 
@@ -85,7 +85,7 @@ These should use compatible inference mechanisms without being incorrectly colla
 
 ## 2. Repository constraints and architectural authority
 
-The existing Phalcom repository already establishes several design principles that this proposal must respect.
+The existing Telos repository already establishes several design principles that this proposal must respect.
 
 The repository's numeric architecture records identify the following characteristics:
 
@@ -811,7 +811,7 @@ The inspected implementation provides a very specific architectural constraint.
 
 In:
 
-[`phalcom-semantic/src/checker/expression.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/checker/expression.rs)
+[`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/checker/expression.rs)
 
 the current `synthesize_binary_expr` follows this general sequence:
 
@@ -886,7 +886,7 @@ The repository's [selector specification](https://github.com/aureat/phalcom-lang
 The current semantic analyzer also implements bilateral reflected arithmetic in:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 
 apply_binary_operation_from_typed
 reflected_binary_selector
@@ -1341,9 +1341,9 @@ The actual Rust representation should be selected according to existing AST conv
 
 The relevant implementation owners are:
 
-- [`phalcom-ast/src/token.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/token.rs)
-- [`phalcom-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/lexer.rs)
-- [`phalcom-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/parser.rs)
+- [`telos-ast/src/token.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/token.rs)
+- [`telos-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/lexer.rs)
+- [`telos-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/parser.rs)
 
 The lexer currently distinguishes `Token::Int` from `Token::Float`, while the parser and semantic analyzer preserve that distinction.
 
@@ -1465,7 +1465,7 @@ Should `2` be implicitly interpreted as `Float`?
 
 **For the first implementation, I recommend no.**
 
-Current Phalcom assigns an exact `Int` type to integer literals and explicitly avoids general implicit `Int`-to-`Float` conversion.
+Current Telos assigns an exact `Int` type to integer literals and explicitly avoids general implicit `Int`-to-`Float` conversion.
 
 Therefore:
 
@@ -1515,10 +1515,10 @@ The compiler should not implement two independent mathematical interpretations.
 The live package currently resides under:
 
 ```text
-phalcom-core/core/universe/src/math/
+telos-core/core/universe/src/math/
 ```
 
-Its `package.ph` exports constants and captured mathematical Families, backed by source-owned implementation modules.
+Its `.telos` exports constants and captured mathematical Families, backed by source-owned implementation modules.
 
 The current contents include the Float kernel, integer helpers, reductions, and special functions.
 
@@ -1527,25 +1527,25 @@ There is no `universe.numbers` directory in the inspected `main` tree, although 
 For this implementation, I recommend retaining `math` as the public API owner and adding separate source-owned components.
 
 ```text
-phalcom-core/core/universe/src/math/
+telos-core/core/universe/src/math/
 │
-├── package.ph
+├── .telos
 │
-├── algebra.ph
+├── algebra.telos
 │   ├── Basis<Axis>
 │   ├── scalar identity capabilities
 │   ├── RealEmbeddable
 │   ├── BasisRealizable
 │   └── shared conjugation/norm capabilities
 │
-├── complex.ph
+├── complex.telos
 │   ├── Complex<T>
 │   ├── complex constructors
 │   ├── arithmetic implementations
 │   ├── basis realization
 │   └── complex embedding helpers
 │
-├── quaternion.ph
+├── quaternion.telos
 │   ├── Quaternion<T>
 │   ├── quaternion constructors
 │   ├── Hamilton multiplication
@@ -1553,10 +1553,10 @@ phalcom-core/core/universe/src/math/
 │   ├── complex embeddings
 │   └── quaternion decomposition
 │
-├── float_kernel.ph
-├── integer.ph
-├── reduction.ph
-├── numerical_errors.ph
+├── float_kernel.telos
+├── integer.telos
+├── reduction.telos
+├── numerical_errors.telos
 │
 └── special/
 ```
@@ -2122,7 +2122,7 @@ enum RealizationKind {
 }
 ```
 
-These structures are **proposed**, not existing Phalcom declarations.
+These structures are **proposed**, not existing Telos declarations.
 
 The important information is:
 
@@ -2143,7 +2143,7 @@ The relevant existing components include:
 
 | Repository component | Proposed responsibility |
 |---|---|
-| `phalcom-semantic/src/checker/expression.rs` | Discover and type-check contextual algebraic expressions |
+| `telos-semantic/src/checker/expression.rs` | Discover and type-check contextual algebraic expressions |
 | `checker/expected.rs` | Supply expected target types |
 | `checker/inference.rs` | Solve relevant generic and associated-type constraints |
 | `checker/typed_expr.rs` | Carry local checked realization information |
@@ -2152,7 +2152,7 @@ The relevant existing components include:
 | `types/denotation.rs` | Represent any necessary distinction between ordinary values and contextual interpretations |
 | `module_bindings.rs` | Preserve imported binding identity and checked value facts |
 | `static_constant.rs` | Preserve canonical constant identity and static materialization |
-| `phalcom-core/src/compiler/lib/expr.rs` | Lower validated semantic realizations into ordinary executable operations |
+| `telos-core/src/compiler/lib/expr.rs` | Lower validated semantic realizations into ordinary executable operations |
 
 Not every file necessarily needs modification. These are the relevant ownership boundaries to investigate during implementation planning.
 
@@ -2332,7 +2332,7 @@ For example, a generic method may have a type parameter `A` satisfying the appro
 
 The compiler should preserve the unresolved realization obligation in its symbolic inference representation until sufficient evidence becomes available.
 
-This is especially relevant because Phalcom already has sophisticated machinery for associated types, conformance evidence, and generic specialization.
+This is especially relevant because Telos already has sophisticated machinery for associated types, conformance evidence, and generic specialization.
 
 The implementation should reuse that machinery instead of inventing an algebra-specific generic solver.
 

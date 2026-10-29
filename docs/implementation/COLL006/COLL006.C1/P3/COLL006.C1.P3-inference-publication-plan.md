@@ -260,9 +260,9 @@ Commands use the pinned toolchain and run serially. Confirm nonzero selected tes
 G1 — publication and directly affected semantic behavior:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::generic_inference_proof_integrity
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::record_row_inference
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::generic_inference_proof_integrity
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::record_row_inference
 ```
 
 Also run the exact new incremental parity selector and registry unit selector established by T2/T5; record full names/counts in the walkthrough. Do not represent uncreated selectors as executed evidence.
@@ -270,9 +270,9 @@ Also run the exact new incremental parity selector and registry unit selector es
 G2 — unchanged consumer integration, once after semantic stabilization:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_vector
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core core_array
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic -p phalcom-core --all-targets
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_vector
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core core_array
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic -p telos-core --all-targets
 ```
 
 Scoped formatting and diff whitespace review are mandatory. Do not run workspace tests/clippy, release benchmarks, broad corpus, native generation, or metadata suites reflexively: this supplement changes checker publication, not native surfaces or durable schemas. Existing P3-wide gates remain obligations of final P3 closure.

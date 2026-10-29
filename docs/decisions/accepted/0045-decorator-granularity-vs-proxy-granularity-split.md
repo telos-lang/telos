@@ -20,7 +20,7 @@
 
 ## Context
 
-Phalcom builds several interception features on **one substrate** —
+Telos builds several interception features on **one substrate** —
 `perform` + `doesNotUnderstand` + method wrapping ([method-lookup.md],
 [object-model.md]). Two libraries fall out of it and, written independently, ended
 up with **three colliding names**:

@@ -69,7 +69,7 @@ SuperSend(argc: u8, selector: u16, defining_class_name: u16)
   function), is a **compile error** — there is no defining class to anchor the
   walk, and `super` has no value on its own.
 
-This is a **VM-opcode addition, not a frozen-floor primitive** — the `.ph` floor
+This is a **VM-opcode addition, not a frozen-floor primitive** — the `.telos` floor
 census is unchanged ([TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) is not
 amended). Net delta: **+1 opcode, 0 floor primitives.**
 

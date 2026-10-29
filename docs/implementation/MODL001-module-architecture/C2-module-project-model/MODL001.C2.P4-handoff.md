@@ -7,7 +7,7 @@ kind: implementation-handoff
 status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
-repository: /Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom
+repository: /Users/altunhasanli/.codex/worktrees/universe-consolidation/telos
 branch: feat/consolidation-universe
 ---
 
@@ -33,7 +33,7 @@ source/interfaces
 ```
 
 Keep strict runtime-cycle rejection, existing import syntax, and crate ownership
-(`phalcom-modules` must not depend on `phalcom-semantic`). Preserve all
+(`telos-modules` must not depend on `telos-semantic`). Preserve all
 concurrent Universe, nanoid, and modernization edits. The user authorized
 committing and pushing the scoped consolidation implementation.
 
@@ -110,21 +110,21 @@ Object sources as recorded in the canonical bootstrap outcome below.
 Commands run in this continuation:
 
 ```text
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic integration::phase_evidence
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic integration::phase_evidence
   12 passed
-RUSTFLAGS='' cargo test -p phalcom-modules --test linker
+RUSTFLAGS='' cargo test -p telos-modules --test linker
   24 passed
-RUSTFLAGS='' cargo test -p phalcom-modules --test graph
+RUSTFLAGS='' cargo test -p telos-modules --test graph
   5 passed
-RUSTFLAGS='' cargo check -p phalcom-core
+RUSTFLAGS='' cargo check -p telos-core
   passed
-RUSTFLAGS='' cargo test -p phalcom-core --lib contextual_realization_receiver_projects_canonical_runtime_read
+RUSTFLAGS='' cargo test -p telos-core --lib contextual_realization_receiver_projects_canonical_runtime_read
   1 passed
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_linking::semantic_type_cycle_finalizes_without_runtime_import_slots -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core modules_linking::semantic_type_cycle_finalizes_without_runtime_import_slots -- --nocapture
   1 passed
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --nocapture
   1 passed
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected -- --nocapture
+RUSTFLAGS='' cargo test -p telos-core --test core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected -- --nocapture
   1 passed
 ```
 
@@ -166,13 +166,13 @@ correctly rejected; the corrected probe uses an existing exported binding.
 Focused verification completed:
 
 \`\`\`text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib native_floor_contract_matches_fresh_vm_values_and_excludes_source_only_slots -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib native_floor_contract_matches_fresh_vm_values_and_excludes_source_only_slots -- --nocapture
   1 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
   1 passed in 188.46s; includes None preservation, Option reopen identity, metadata installation, and a user selective import with a finalized linked read
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core object_model_invariants::isa_is_reflexive_and_superclass_closed -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core object_model_invariants::isa_is_reflexive_and_superclass_closed -- --exact --nocapture
   1 passed; includes None.is(Option) and None.is(Object)
-RUSTFLAGS='' cargo test -p phalcom-modules --test linker finalization_rejects_cycles_created_by_generated_runtime_requirements -- --exact
+RUSTFLAGS='' cargo test -p telos-modules --test linker finalization_rejects_cycles_created_by_generated_runtime_requirements -- --exact
   1 passed; genuine generated cycle remains rejected with deterministic provenance
 \`\`\`
 
@@ -184,7 +184,7 @@ Workspace/release certification was deferred.
 
 The advisory-defined consolidation scope is now functionally accepted on the
 current branch. The active production source provider reads
-`phalcom-core/core/universe/src/collections/list.ph`, whose `List` declaration
+`telos-core/core/universe/src/collections/list.telos`, whose `List` declaration
 was not exported even though `universe.collections.list.List` is documented
 and catalogued. Adding `export List` enabled the existing ordinary-user
 discriminator to import `List<Int>`, append 19 and 23, read both, and execute
@@ -202,19 +202,19 @@ unresolved, so no metadata architecture change is inferred.
 Current-tree focused results:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
   1 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --exact --nocapture
   1 passed; VM result 23
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected -- --exact --nocapture
   1 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib fails_closed_without_appending -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib fails_closed_without_appending -- --nocapture
   2 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker
   25 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test graph
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test graph
   5 passed
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::phase_evidence
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::phase_evidence
   12 passed
 ```
 
@@ -233,7 +233,7 @@ directly depends on it.
 The full semantic integration test binary, excluding only the separately-run
 stack regression, completed with 2,123 passed, 94 failed, 23 ignored, and 1
 filtered out. The named 94-failure inventory in
-`phalcom-semantic/tests/semantic/COVERAGE_LEDGER.md` reproduced. The 23
+`telos-semantic/tests/semantic/COVERAGE_LEDGER.md` reproduced. The 23
 ignored tests were not run. The separately selected
 `ordinary_float_horner_expression_is_stack_safe_without_realization` test
 overflowed its explicit 2 MiB analysis thread and aborted its test process
@@ -263,7 +263,7 @@ allocates the expected immutable linked-read slots for each mode. It passed
 along with the complete directly affected phase-evidence module:
 
 ```text
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::phase_evidence -- --nocapture
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::phase_evidence -- --nocapture
   18 passed; 0 failed
 ```
 
@@ -296,7 +296,7 @@ tables, the canonical binding slot, a finalized runtime edge, and dependency
 initialization order:
 
 ```text
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets -- --exact
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets -- --exact
   1 passed; 0 failed; 992 filtered out; 139.17s
 ```
 
@@ -306,7 +306,7 @@ entry's value-position import maps exactly to the canonical `A` binding and
 returns that class at runtime:
 
 ```text
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::semantic_type_cycle_finalizes_without_runtime_import_slots -- --exact --nocapture
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::semantic_type_cycle_finalizes_without_runtime_import_slots -- --exact --nocapture
   1 passed in 140.06s
 ```
 
@@ -322,7 +322,7 @@ adapter runtime edge is emitted. The default method still compiles and
 executes with result `23`:
 
 ```text
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --exact
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side -- --exact
   1 passed; 0 failed; 992 filtered out; 139.34s
 ```
 
@@ -368,7 +368,7 @@ remaining attribute/witness forms, conformance-cycle execution, comprehensive
 read audits, and broader incremental acceptance remain open. See the
 consolidation record for the complete stabilization evidence.
 
-Broader gate: `cargo test -p phalcom-core --test language-corpus -- arithmetic booleans --nocapture`
+Broader gate: `cargo test -p telos-core --test language-corpus -- arithmetic booleans --nocapture`
 selected two corpus groups and failed both (89.31s) before fixture execution:
 `finalized executable link has no runtime read for class System from universe:concurrency.fiber`.
 The retained fixture compiler still uses `ExecutableLinkedProgram::from_conservative_link`

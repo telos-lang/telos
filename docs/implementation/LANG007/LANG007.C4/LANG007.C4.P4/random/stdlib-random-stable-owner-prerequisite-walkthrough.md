@@ -16,9 +16,9 @@ CallableSignature reflection uses the latter and does not fabricate a nominal
 owner for an impl. Generic parameter fingerprints use the same discriminated
 callable encoding. No compiler evidence workaround was introduced.
 
-Changed production owners are `phalcom-type-meta/src/{identity,header,validate}.rs`,
-`phalcom-semantic/src/metadata/{stable_identity,export}.rs`, and
-`phalcom-core/src/primitive/typing.rs`. Direct construction sites in core tests
+Changed production owners are `telos-type-meta/src/{identity,header,validate}.rs`,
+`telos-semantic/src/metadata/{stable_identity,export}.rs`, and
+`telos-core/src/primitive/typing.rs`. Direct construction sites in core tests
 and VM test setup were migrated. `generic.rs` and runtime typing environment
 already embed `StableCallableRef` and required no parallel representation.
 

@@ -22,7 +22,7 @@ already states this hazard — copy its posture).
 
 ## 2. File-by-file
 
-### 2.1 `phalcom-core/src/resource.rs` — new
+### 2.1 `telos-core/src/resource.rs` — new
 
 ```rust
 /// A generation-tagged handle into [`VM::resources`] (PDR-0005 §4).
@@ -37,7 +37,7 @@ pub struct ResourceEntry {
 }
 ```
 
-- The generation-tag discipline is [`FrameToken`](../../../phalcom-core/src/frame.rs)'s
+- The generation-tag discipline is [`FrameToken`](../../../telos-core/src/frame.rs)'s
   (`frame.rs:19`, ADR-0013) — third use of the same idea (PDR-0005 Context). A stale
   handle (generation mismatch) is a **defined error**, never a reuse.
 - `ResourceKind` starts with a `Test` variant only (holds a `Vec<u8>` or unit) — enough
@@ -64,34 +64,34 @@ pub struct ResourceEntry {
   compare-and-swap-free update site, not two).
 - **Field stamp:** `Resource` is a bootstrapped row (`make_core_class` gives no field
   layout), so stamp `field_count = 1` in `VM::new` — the `Message` precedent
-  (`vm/bootstrap.rs:70` comment). A `.ph` subclass's own fields append after it
+  (`vm/bootstrap.rs:70` comment). A `.telos` subclass's own fields append after it
   (ADR-0011 frozen offsets via U-INH); §5 has a dedicated harness row proving a
   subclass with extra fields reads both correctly — **this is the unit's riskiest
   seam; test it before building anything on it.**
 - **`Resource.register_(_)` static native** (part of this unit's floor delta): takes a
   kind-name `String`, allocates a table row (capturing the call's source range as the
-  open site), returns the packed handle `Number`. This is how a `.ph` subclass
+  open site), returns the packed handle `Number`. This is how a `.telos` subclass
   constructor acquires its row (`_handle = Resource.register_("BytesWriter")` — field 0
   by declaration order). Without this seam, only Rust code could mint resources and
   U-STREAMS' in-memory `Resource`s (`BytesReader`/`BytesWriter`) couldn't exist.
-- Concrete kinds subclass in `.ph` (`File < Resource` later; `BytesReader`/`BytesWriter`
-  in U-STREAMS); this unit adds a test-only `.ph` subclass in the harness, not in
-  core.ph.
+- Concrete kinds subclass in `.telos` (`File < Resource` later; `BytesReader`/`BytesWriter`
+  in U-STREAMS); this unit adds a test-only `.telos` subclass in the harness, not in
+  core.telos.
 
-### 2.3 Native primitives — `phalcom-core/src/primitive/resource.rs` (new)
+### 2.3 Native primitives — `telos-core/src/primitive/resource.rs` (new)
 
 Conventions: `primitive/list.rs` / `primitive/bytes.rs` exactly (bare-or-`None` reads,
-type errors for contract violations, `.ph` lifts).
+type errors for contract violations, `.telos` lifts).
 
 | Rust fn | Binding | Behavior |
 |---|---|---|
 | `resource_register` | `Resource.register_(_)` static | allocate a row for the given kind name; return the packed handle `Number` (§2.2) |
 | `resource_raw_close` | `Resource#close_` | resolve handle: live → run kind-specific close, mark `closed`, bump generation, return `None`; already-closed → `None` (idempotent); stale generation → **raise** `UseAfterCloseError` |
 | `resource_raw_is_closed` | `Resource#isClosed_` | `Bool`; stale generation reports `true` (a swept-then-reopened slot must never read as open) |
-| `system_leak_report` | `System.leakReport_` | a `List` of `String`s (kind + open site rendered); `.ph` shapes richer rows later |
+| `system_leak_report` | `System.leakReport_` | a `List` of `String`s (kind + open site rendered); `.telos` shapes richer rows later |
 | `system_strict_resources` | `System.strictResources_(_)` | sets the `VM` flag; `Bool` argument, type error otherwise |
 
-`.ph` layer in core.ph: `Resource#close` lifts `close_`'s result into `Result`
+`.telos` layer in core.telos: `Resource#close` lifts `close_`'s result into `Result`
 (`Ok(None)` / `Err(e)`) — **synchronous, never a `Future`** (PDR-0005 §3b; PDR-0004 §1's
 scope note says *do not "restore consistency"* here); `Resource#isClosed => self.isClosed_`;
 `System.leakReport`, `System.strictResources(_)` wrappers.
@@ -122,7 +122,7 @@ condition is **not** this unit's (U-STREAMS adds it); leave the rendering extens
 2. Kernel classes (`Resource`, `UseAfterCloseError`) + all four registration sites
    (create / `CoreClasses` / verify row / `add_class!`). Boot green.
 3. Primitives + bindings + census (`NEW_RESOURCE`, class rows for both new classes).
-4. core.ph `.ph` layer + harness `.ph` subclass.
+4. core.telos `.telos` layer + harness `.telos` subclass.
 5. Golden lanes (§5). Clean-worktree verify.
 
 ## 4. What must NOT happen

@@ -69,14 +69,14 @@ implemented). Full spec coverage, build stays green.
 **Two real bugs to pin with regression tests (PASS lane asserting current buggy behavior
 is wrong → file as `pending/` that documents the intended behavior, plus a spawn-task):**
 - **Setter param name hardcoded** — `age=(value)` works, `name=(v)` throws
-  `Undefined variable 'v'` (`phalcom-ast/src/parser.rs:537-539`).
+  `Undefined variable 'v'` (`telos-ast/src/parser.rs:537-539`).
 - **Keyword-arg call ≠ any definable method** — `move(to: a, at: b)` builds selector
   `move(to:at:)`; no def can match it.
 
 ### 0.2 Test harness — the machinery (copy these patterns, don't invent)
 
-**`.ph` corpus (`phalcom-core/tests/lang/`)** — driven by `tests/support/mod.rs`:
-- Each case = a `<name>.ph` **plus a sibling `<name>.expected`** (`with_extension("expected")`).
+**`.telos` corpus (`telos-core/tests/lang/`)** — driven by `tests/support/mod.rs`:
+- Each case = a `<name>.telos` **plus a sibling `<name>.expected`** (`with_extension("expected")`).
 - `check_pass(label)` / `check_negative(label)` / `check_pending(label)` — the three lanes.
 - **PASS/PENDING** → stdout must match `.expected` **exactly** (one trailing `\n` tolerated).
 - **NEGATIVE** → process exits non-zero AND `stdout+stderr` **contains** the `.expected`
@@ -85,38 +85,38 @@ is wrong → file as `pending/` that documents the intended behavior, plus a spa
   referenced by a test MUST exist on disk (even if empty it needs the dir).
 - PENDING cases live in `lang/<label>/pending/`, still need `.expected`, and are gated by
   `#[ignore]` on the `#[test]` in `lang.rs`. Their `.expected` pins **current** behavior.
-- Wire a label in `phalcom-core/tests/lang.rs`:
+- Wire a label in `telos-core/tests/lang.rs`:
   - PASS: `#[test] fn foo() { support::check_pass("foo"); }`  (template: `lang.rs:13-16`)
   - NEG:  `check_negative("syntax-errors")`  (template: `lang.rs:49-57`)
   - PEND: `#[ignore = "reason"] … check_pending("foo")`  (template: `lang.rs:18-22`)
 
-**Golden examples (`phalcom-core/tests/golden.rs`)** — `assert_golden(path, expected_stdout)`
-with **inline** expected strings; covers `examples/*.ph` + `tests/fixtures/golden/*.ph`.
-Exact stdout, no trailing-newline trimming. `person3.ph`/`simple.ph` are excluded
+**Golden examples (`telos-core/tests/golden.rs`)** — `assert_golden(path, expected_stdout)`
+with **inline** expected strings; covers `examples/*.telos` + `tests/fixtures/golden/*.telos`.
+Exact stdout, no trailing-newline trimming. `person3.telos`/`simple.telos` are excluded
 (unsupported `construct`/`@construct`).
 
-**Object-model invariants (`phalcom-core/tests/invariants.rs`)** — in-process `VM` tests,
+**Object-model invariants (`telos-core/tests/invariants.rs`)** — in-process `VM` tests,
 no subprocess. 10 tests over the metaclass tower + `verify_invariants`. None ignored.
 
-**Lexer/parser snapshots (`phalcom-ast/tests/{lexer,parser}.rs`)** — **insta**.
+**Lexer/parser snapshots (`telos-ast/tests/{lexer,parser}.rs`)** — **insta**.
 `assert_debug_snapshot!(tokens(src))` / `assert_snapshot!(parse(src))`. Snapshots in
-`phalcom-ast/tests/snapshots/<file>__<fn>.snap`. Regenerate with
-`INSTA_UPDATE=always cargo test -p phalcom-ast`.
+`telos-ast/tests/snapshots/<file>__<fn>.snap`. Regenerate with
+`INSTA_UPDATE=always cargo test -p telos-ast`.
 
 **Run commands:**
 ```sh
-cargo test -p phalcom-core --test lang               # all lang labels
-cargo test -p phalcom-core --test lang arithmetic    # one label
-cargo test -p phalcom-core --test lang blocks -- --ignored   # a pending label
-cargo test -p phalcom-core --test golden
-cargo test -p phalcom-core --test invariants
-cargo test -p phalcom-ast                            # lexer + parser snapshots
-INSTA_UPDATE=always cargo test -p phalcom-ast        # bless snapshots
+cargo test -p telos-core --test lang               # all lang labels
+cargo test -p telos-core --test lang arithmetic    # one label
+cargo test -p telos-core --test lang blocks -- --ignored   # a pending label
+cargo test -p telos-core --test golden
+cargo test -p telos-core --test invariants
+cargo test -p telos-ast                            # lexer + parser snapshots
+INSTA_UPDATE=always cargo test -p telos-ast        # bless snapshots
 ```
 
 ### 0.3 Anti-patterns (guards for every phase)
 
-- ❌ Writing a `.ph` case without its `.expected` sibling → harness panics ("expected file
+- ❌ Writing a `.telos` case without its `.expected` sibling → harness panics ("expected file
   missing"). ✅ Always create both.
 - ❌ Referencing a new label dir that doesn't exist → `collect_cases` panics. ✅ `mkdir` the
   label dir (and `pending/` subdir) first.
@@ -157,7 +157,7 @@ Reference: subagent integration map located each site.
 
 ### 1c. Weave selectors.md into the suite
 - **Header** (selectors.md L1-6): rewrite to house style —
-  `Part of the [Phalcom Language Specification](README.md). Status: Draft 0.1.` +
+  `Part of the [Telos Language Specification](README.md). Status: Draft 0.1.` +
   `**Governing ADRs:** [ADR-0012](../../../adr/0012-…md)`. Drop the standalone `Supersedes:` line
   (ADR-0012 already owns that; it's now amended to comma form).
 - **README reading order** (L12-27): add a row **between Messages & Selectors and Classes**:
@@ -183,7 +183,7 @@ Reference: subagent integration map located each site.
   explicitly in the doc: either drop them from selectors.md §7 or record the re-opening. **Leave
   the resolved decisions intact** unless the user says otherwise.
 - **implementation-status.md**: fix selectors.md L248 "Parser (LALRPOP)" (LALRPOP is being
-  removed per ADR-0016; parser is hand-written / `phalcom-ast`). Add gap rows for `#`/`::`/`@`/
+  removed per ADR-0016; parser is hand-written / `telos-ast`). Add gap rows for `#`/`::`/`@`/
   Family/base-name-index.
 - **Verify checklist:** `grep -rn 'to:duration:\|add(_:_:)\|name=(_:)\|:name' docs/spec docs/adr`
   returns nothing (all comma form now); every `../../../__unstructured__/spec/*.md` header matches house style;
@@ -196,7 +196,7 @@ Reference: subagent integration map located each site.
 
 **PASS (active):** extend `lang/lexical/` — number literals (int-looking f64, float, negative),
 string literal, empty string, `true`/`false`, `nil` prints, inline + full-line comments,
-multi-statement separators. Add **lexer snapshot** tests in `phalcom-ast/tests/lexer.rs` for
+multi-statement separators. Add **lexer snapshot** tests in `telos-ast/tests/lexer.rs` for
 each token class (numbers with `%`, operators `< > <= >=` as tokens even if unimpl in VM,
 `#`/`::`/`@` sigils now that they're spec'd).
 **PENDING (`lang/lexical/pending/`, `lang/absence/pending/` — create the `absence` dir):**
@@ -205,8 +205,8 @@ field-token distinction, tuple/list/map/set literals, `#` symbol literal eval, O
 `None`, `var x` defaults, `nil` becoming non-surface. `.expected` pins today's error/output.
 - Un-ignore path: `lang.rs` already has `#[ignore] absence` — create `lang/absence/` +
   `pending/` so it doesn't panic; keep `#[ignore]`.
-- **Verify:** `cargo test -p phalcom-core --test lang lexical` green; `-- --ignored` runs
-  absence without panic; `cargo test -p phalcom-ast` snapshots blessed & committed.
+- **Verify:** `cargo test -p telos-core --test lang lexical` green; `-- --ignored` runs
+  absence without panic; `cargo test -p telos-ast` snapshots blessed & committed.
 
 ## Phase 3 — Object model & method lookup (`object-model.md`, `method-lookup.md`)
 
@@ -226,7 +226,7 @@ operator methods, getters/arrow-getters, `static`, instantiation, field read via
 non-`value` param name; keyword-arg call matching a definition. **PENDING:** labeled-arg method
 *definitions* (`move(to:, at:)`), rest `*p`, spread, `construct`, `@construct`/`@get`/`@set`,
 inheritance, `#` selector symbols, `::` families. Update `golden.rs` once `construct` lands to
-re-include `person3.ph`/`simple.ph`; for now leave excluded.
+re-include `person3.telos`/`simple.telos`; for now leave excluded.
 - **Anti-pattern guard:** do NOT add a labeled-def PASS case — it can't match today.
 - **Verify:** `lang messages`, `lang classes`, `golden` green; pending run under `--ignored`.
 - **Spawn follow-up tasks** for the two confirmed bugs (setter param, keyword-arg mismatch).
@@ -254,8 +254,8 @@ block literal + call, block-as-argument, non-local return, `Method.bind`/`method
 
 - Add one test (or documented case) per README invariant (1–6), mapping each to a concrete
   corpus case or invariant test; where an invariant isn't yet enforceable, a `pending/` target.
-- **Refresh `phalcom-core/tests/lang/MANIFEST.md`** — it's stale (references
-  `messages/send_system_new.ph`, wrong status counts). Regenerate the catalog to match the new
+- **Refresh `telos-core/tests/lang/MANIFEST.md`** — it's stale (references
+  `messages/send_system_new.telos`, wrong status counts). Regenerate the catalog to match the new
   on-disk tree; keep PASS/PENDING/NEGATIVE counts accurate.
 - Ensure every `#[ignore]`d label in `lang.rs` has a real dir (no `collect_cases` panic under
   `--ignored`): `absence`, `metaclass`, `functions`, `errors`, `system`, `concurrency`.
@@ -265,10 +265,10 @@ block literal + call, block-as-argument, non-local return, `Method.bind`/`method
 ## Final phase — Verification
 
 1. **Green gate:** `cargo build` and `cargo test` (all suites, default) are green.
-2. **Pending gate:** `cargo test -p phalcom-core --test lang -- --ignored` runs every pending
+2. **Pending gate:** `cargo test -p telos-core --test lang -- --ignored` runs every pending
    label with **no panics** (dirs exist, `.expected` present) — pending cases may "fail" only
    in the sense of being ignored; when un-ignored they assert today's behavior and pass.
-3. **Snapshot gate:** `cargo test -p phalcom-ast` green with all `.snap` committed.
+3. **Snapshot gate:** `cargo test -p telos-ast` green with all `.snap` committed.
 4. **Coverage audit:** every `../../../__unstructured__/spec/*.md` maps to at least one PASS case and/or one
    `pending/` spec-target. Produce a short coverage table (spec doc → suites → PASS/PENDING
    counts) at the top of the refreshed MANIFEST.

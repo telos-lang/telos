@@ -13,7 +13,7 @@
 ## 2. P1-R1 Accomplishments Inherited by P2
 
 1. **VM-Owned Control Continuations**:
-   - `ControlStack` and `ControlActivation` in `phalcom-core/src/vm/control.rs` are owned by `VM` (live) and `FiberObject` (parked), fully GC-traced.
+   - `ControlStack` and `ControlActivation` in `telos-core/src/vm/control.rs` are owned by `VM` (live) and `FiberObject` (parked), fully GC-traced.
    - `Block.on`, `Block.ensure`, `Block.whileTrue`, `Bool` lazy operators, and `Option.match` are converted to shape ABI and are suspension-transparent.
 2. **Unified Transfers**:
    - `step_control_transfer` routes `Transfer::Returned`, `Transfer::Raise`, and `Transfer::NonLocalReturn` iteratively.
@@ -37,7 +37,7 @@ P2 resolves the remaining execution-ownership and coroutine protocol separation:
    - When a manually consumed child parks on a pending `Future`, the parent turn does not abort or treat parking as a user return value; instead, the turn is suspended awaiting the child's executor completion.
 3. **No Stale Queue / Adoption Violations**:
    - Scheduler admission must not adopt an arbitrary yielded coroutine continuation with an invented operand.
-   - User `Fiber.yield` without a coroutine consumer remains strictly rejected (`concurrency_scheduled_yield_has_no_consumer.ph`).
+   - User `Fiber.yield` without a coroutine consumer remains strictly rejected (`concurrency_scheduled_yield_has_no_consumer.telos`).
 4. **Fiber Type and Surface Protocol**:
    - Resolve `Fiber<R>` surface typing and the `Fiber.abort` arbitrary-value vs `Error` declaration contract.
 
@@ -48,8 +48,8 @@ P2 resolves the remaining execution-ownership and coroutine protocol separation:
 1. **Verify Baseline State**:
    ```sh
    git status --short
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency -- --exact
-   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test language-corpus corpus::concurrency_negative -- --exact
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency -- --exact
+   RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test language-corpus corpus::concurrency_negative -- --exact
    ```
 2. **Review Plan**:
    Read `CONC002.C2.P2-coroutine-consumer-executor-separation-and-fiber-protocol.md` Sections 2–6.

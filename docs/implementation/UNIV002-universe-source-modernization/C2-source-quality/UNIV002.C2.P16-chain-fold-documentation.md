@@ -39,12 +39,12 @@ Chain behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 42ddd6e7894317f8b4c2edf4025fadb5b9388f8a
 ```
 
-At plan start, `packages/universe/src/functional/chain.ph` has SHA-256
+At plan start, `packages/universe/src/functional/chain.telos` has SHA-256
 `1636691049ea12c9bc32274beaa0dc04f1585c9846cea76114f2e74fe6cd4fad` and is
 unmodified. `fold(initial seed, using f)` starts its accumulator from `seed`,
 visits each linked `Chain::Link(head, rest)` in head-to-tail order, and returns
@@ -66,7 +66,7 @@ Treat source-contract or ownership drift as a stop condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P15-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/chain.ph`.
+- `packages/universe/src/functional/chain.telos`.
 
 ## 5. Normative authority
 
@@ -80,8 +80,8 @@ guarantees.
 
 P1–P15 are complete as recorded in the checkpoint. The source inventory is
 reconciled through P15 source commit
-`88a46e226ea2d899df654b85b8d526aa9b6da92c`: 174 `.ph` paths, no additions or
-removals, sixteen changed hashes. `functional/chain.ph` already differs from
+`88a46e226ea2d899df654b85b8d526aa9b6da92c`: 174 `.telos` paths, no additions or
+removals, sixteen changed hashes. `functional/chain.telos` already differs from
 MOD1; P16 refreshes its existing overlay row rather than adding a changed path.
 The shadow package remains non-production; source review does not establish
 linked semantic identity or runtime behavior.
@@ -89,7 +89,7 @@ linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `fold<R>(initial seed: R, using f:
-(R, T) -> R) -> R` in `packages/universe/src/functional/chain.ph`. The method
+(R, T) -> R) -> R` in `packages/universe/src/functional/chain.telos`. The method
 continues to initialize `result` from `seed` and to process each head before
 advancing to its tail. No module path, imports, source/native mapping,
 representation, signature, or behavior change is authorized.
@@ -131,7 +131,7 @@ representation, signature, or behavior change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/chain.ph` — one method comment.
+- `packages/universe/src/functional/chain.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — existing changed-file
   hash and source revision refresh.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P16 evidence.
@@ -156,7 +156,7 @@ representation, signature, or behavior change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `fold` still starts with `seed` and traverses each head before its tail | Live `chain.ph` | Stop and revise the plan before editing |
+| `fold` still starts with `seed` and traverses each head before its tail | Live `chain.telos` | Stop and revise the plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers
@@ -182,7 +182,7 @@ and re-scope rather than expanding this plan.
 
 Do not run Cargo tests for this comments-only change. Recompute the changed
 source hash and refresh the inventory overlay after implementation. Independently
-compare the complete live `.ph` path set and hashes with MOD1 before closing
+compare the complete live `.telos` path set and hashes with MOD1 before closing
 P16.
 
 ## 17. Baseline / unrelated failure policy
@@ -204,7 +204,7 @@ Confirm only the planned comment changed and run scoped `git diff --check`.
 
 ## G2 — Inventory reconciliation
 
-Refresh the `functional/chain.ph` hash and source-revision overlay for the
+Refresh the `functional/chain.telos` hash and source-revision overlay for the
 174 existing paths, preserve unchanged baseline hashes, and independently
 compare the path set and hashes. Do not reinterpret textual inventory
 heuristics as a new audit.

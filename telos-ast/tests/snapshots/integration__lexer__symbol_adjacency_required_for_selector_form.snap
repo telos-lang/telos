@@ -1,0 +1,20 @@
+---
+source: telos-ast/tests/lexer.rs
+expression: "tokens(\"#move (a, b)\")"
+---
+[
+    Hash,
+    Identifier(
+        "move",
+    ),
+    LParen,
+    Identifier(
+        "a",
+    ),
+    Comma,
+    Identifier(
+        "b",
+    ),
+    RParen,
+    Eof,
+]

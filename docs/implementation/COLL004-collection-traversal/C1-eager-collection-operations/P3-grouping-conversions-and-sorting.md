@@ -58,7 +58,7 @@ D.3 does not require Spec E's iterator stage objects. It consumes source eagerly
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.group(by: |value| { key })
 ```
 
@@ -121,7 +121,7 @@ If the key is inadmissible for Map hashing, propagate Map's ordinary key error. 
 
 Canonical selector:
 
-```phalcom
+```telos
 collection.partition(where: predicate)
 ```
 
@@ -158,7 +158,7 @@ The Tuple itself has arity 2 and therefore does not normalize to Unit.
 
 Canonical getter:
 
-```phalcom
+```telos
 iterable.toList
 ```
 
@@ -174,7 +174,7 @@ For a provably unbounded Range/Iterator, compile-time rejection belongs to E. D.
 
 Canonical getter:
 
-```phalcom
+```telos
 iterable.toSet
 ```
 
@@ -201,7 +201,7 @@ DuplicateKeyError<K>
 
 The generic parameter is conceptual until the type system can express it.
 
-If implementation HEAD does not already define it, add an ordinary `.ph` subclass of `Error`, following B/C's `KeyError`/`IndexError` pattern.
+If implementation HEAD does not already define it, add an ordinary `.telos` subclass of `Error`, following B/C's `KeyError`/`IndexError` pattern.
 
 The exact structured fields/rendering are deferred, but the object SHOULD retain the conflicting key when current Error construction permits without disproportionate new infrastructure.
 
@@ -211,7 +211,7 @@ Do not raise DuplicateKeyError from plain `toMap`; it is the `Err` payload.
 
 Canonical getter:
 
-```phalcom
+```telos
 entries.toMap
 ```
 
@@ -258,7 +258,7 @@ If the type system later statically restricts this method to `Iterable<Entry<...
 
 Canonical selector:
 
-```phalcom
+```telos
 entries.toMap(merging: |existing, incoming| { resolved })
 ```
 
@@ -307,7 +307,7 @@ B.2's `map.entries` yields Entry objects lazily by encounter slot.
 
 D.3 must make this round trip work:
 
-```phalcom
+```telos
 const copied = map.entries.toMap
 ```
 
@@ -321,7 +321,7 @@ Do not require Entry equality/hash/destructuring to implement this conversion; `
 
 The ratified collection document gives a direction for:
 
-```phalcom
+```telos
 users.associate(
     key: ...,
     value: ...,
@@ -338,7 +338,7 @@ A future spec can build it directly over the same duplicate-safe Map insertion s
 
 The ratified names are:
 
-```phalcom
+```telos
 collection.sorted
 collection.sorted(on: keyExtractor)
 collection.sorted(using: comparator)
@@ -376,7 +376,7 @@ Ordering
 
 but exact enum/variant case spelling/casing is delegated to global enum-style decisions.
 
-Current repository examples use PascalCase `@variant` names, but D.3 must not assume that automatically makes `Less.new()`/`Equal.new()`/`Greater.new()` the final public Ordering API, especially inside kernel `core.ph` bootstrap.
+Current repository examples use PascalCase `@variant` names, but D.3 must not assume that automatically makes `Less.new()`/`Equal.new()`/`Greater.new()` the final public Ordering API, especially inside kernel `core.telos` bootstrap.
 
 Ratify the user-visible production/matching spelling first.
 
@@ -419,7 +419,7 @@ Algorithmic complexity/performance can also evolve as long as callback evaluatio
 
 ## 14. Sorting implementation architecture after the gate
 
-Once §13 is resolved, prefer `.ph` control for callback-taking sort variants rather than a Rust primitive that repeatedly re-enters user comparators.
+Once §13 is resolved, prefer `.telos` control for callback-taking sort variants rather than a Rust primitive that repeatedly re-enters user comparators.
 
 A simple first implementation may:
 
@@ -569,15 +569,15 @@ Do not rewrite application-specific `groupBy` helpers if they intentionally retu
 Executable lane likely touches:
 
 ```text
-phalcom-core/core/core.ph
-phalcom-core/tests/lang/**
+telos-core/core/core.telos
+telos-core/tests/lang/**
 possibly current error class declarations/docs
 examples/** as migration requires
 ```
 
 No parser/compiler/heap/native primitive changes should be necessary for grouping/partition/conversions once A/B/D.1/D.2 are landed.
 
-Sorting, after its gate resolves, should still initially be `.ph`-only unless the separately ratified Ordering representation requires compiler support already absent on HEAD.
+Sorting, after its gate resolves, should still initially be `.telos`-only unless the separately ratified Ordering representation requires compiler support already absent on HEAD.
 
 ## 23. Primitive-floor accounting
 

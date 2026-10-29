@@ -15,9 +15,9 @@ deferred_reason: null
 
 # LANG004.C1.P1 — `&` callable references and `::` associated lookup
 
-## Phalcom `&` Callable References and `::` Associated Lookup — Patch-Grade Implementation Specification
+## Telos `&` Callable References and `::` Associated Lookup — Patch-Grade Implementation Specification
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Prepared against remote branch:** `main`  
 **Baseline HEAD:** `288da3f5da322dba60d0be9dfa4b52f5f1505d2f` (`chore(repo): fix formatting drift`, 2026-09-09)  
 **Repository visibility:** GitHub remote state was inspected. Local uncommitted working-tree state was not observable. Before implementation, compare the local checkout to this revision and apply the repository-drift procedure below if primary symbols have changed.
@@ -49,37 +49,37 @@ This specification deliberately does **not** redesign callable typing, generic i
 
 Associated invocation remains:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
 Associated family capture becomes:
 
-```phalcom
+```telos
 &Option::Some
 ```
 
 Singular associated reference becomes:
 
-```phalcom
+```telos
 &Option::Some(_)
 ```
 
 Bound method-family capture becomes:
 
-```phalcom
+```telos
 &object.method
 ```
 
 Singular bound method reference becomes:
 
-```phalcom
+```telos
 &object.method(_, _, debug)
 ```
 
 Existing selector-pattern forms remain valid under the new `&` introducer:
 
-```phalcom
+```telos
 &object.method(...)
 &object.method...
 &object.method(_, _, ...)
@@ -88,7 +88,7 @@ Existing selector-pattern forms remain valid under the new `&` introducer:
 
 The same selector-pattern machinery applies when the reference target is associated:
 
-```phalcom
+```telos
 &Owner::member(...)
 &Owner::member...
 &Owner::member(_, _, ...)
@@ -97,13 +97,13 @@ The same selector-pattern machinery applies when the reference target is associa
 
 A selected reference can itself be invoked explicitly:
 
-```phalcom
+```telos
 (&Option::Some(_))(42)
 ```
 
 The direct form remains preferred and semantically direct:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -113,7 +113,7 @@ A callable reference is selected by the callable's selector signature.
 
 Correct:
 
-```phalcom
+```telos
 &object.method(_, _, debug)
 &Option::Some(_, _, param)
 ```
@@ -122,7 +122,7 @@ The labels `debug` and `param` are selector lanes. They are not value patterns.
 
 Destructuring remains separate and unchanged:
 
-```phalcom
+```telos
 match status {
     Connected(host, agent, debug: _) => agent.dumpInfo()
     (_, _, param1: _, param2: _) => ...
@@ -137,7 +137,7 @@ Do not reuse destructuring syntax in callable-reference signatures.
 
 A class object remains an ordinary message receiver:
 
-```phalcom
+```telos
 Fiber.new {
     Fiber.yield(42)
 }
@@ -145,7 +145,7 @@ Fiber.new {
 
 Class-side method capture uses the same bound-reference syntax as any other receiver:
 
-```phalcom
+```telos
 &Fiber.new
 &Fiber.new(_)
 ```
@@ -156,7 +156,7 @@ Class-side method capture uses the same bound-reference syntax as any other rece
 
 The following current forms are obsolete after this program:
 
-```phalcom
+```telos
 object::method
 object::method::(_)
 object::method::*
@@ -180,7 +180,7 @@ Do not invent a new exact-getter capture spelling. Under the ratified surface, b
 
 Primary files:
 
-- `phalcom-ast/src/ast.rs`
+- `telos-ast/src/ast.rs`
   - `Expr::AssociatedLookup`
   - `Expr::AssociatedInvoke`
   - `AssociatedLookupExpr`
@@ -191,16 +191,16 @@ Primary files:
   - `SelectorSpecSyntax`
   - `MethodCallExpr`
   - `GetPropertyExpr`
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/parser.rs`
   - postfix handling for `Token::ColonColon`
   - ordinary `Token::Dot` member/method parsing
   - `parse_associated_suffix`
   - selector-spec parsing helpers
-- `phalcom-ast/src/error.rs`
+- `telos-ast/src/error.rs`
   - `AssociatedLegacyFamilyEllipsis`
   - `AssociatedExactShapeRequiresSecondSeparator`
-- `phalcom-ast/tests/family_selector_syntax.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/tests/family_selector_syntax.rs`
+- `telos-ast/tests/parser.rs`
 
 Current AST ownership is too broad: `AssociatedLookupExpr` currently represents both declaration-associated lookup and ordinary receiver-bound method-family/reference behavior. `AssociatedNamedMode` also encodes the now-retired second-`::` and `::*` syntax.
 
@@ -208,7 +208,7 @@ The lexer already has `Token::Ampersand` because `&` exists as an infix operator
 
 ## 1.2 Selector identity and pattern ownership
 
-Canonical selector identity is owned by `phalcom-common` selector types and existing parser normalization. Existing structural selector-pattern support already models:
+Canonical selector identity is owned by `telos-common` selector types and existing parser normalization. Existing structural selector-pattern support already models:
 
 - exact selector slots;
 - named labels as identity;
@@ -221,25 +221,25 @@ This program must reuse that machinery. It must not implement a second pattern m
 
 Primary files:
 
-- `phalcom-semantic/src/checker/associated.rs`
+- `telos-semantic/src/checker/associated.rs`
   - `AssociatedResolution`
   - `AssociatedResolutionKind`
   - `BehavioralFamilySpec`
   - `resolve_associated_owner`
   - `resolve_effective_associated_family`
   - `resolve_bound_behavioral_family`
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - `analyze_expression_inner`
   - `synthesize_associated_lookup`
   - `synthesize_associated_invoke`
-- `phalcom-semantic/src/types/denotation.rs`
+- `telos-semantic/src/types/denotation.rs`
   - `SemanticDenotation`
   - `AssociatedValueDenotation`
   - `CapturedBehavioralMember`
-- `phalcom-semantic/src/types/family.rs`
-- `phalcom-semantic/src/advisory/analyzer.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/types/family.rs`
+- `telos-semantic/src/advisory/analyzer.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
 
 Current semantic leakage to remove:
 
@@ -253,22 +253,22 @@ After this migration, associated semantic products must describe associated look
 
 Primary files:
 
-- `phalcom-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
   - `LoweringSiteKind`
   - `AssociatedLoweringSpec`
   - `ModuleLoweringSemantics`
   - `build_module_lowering_semantics`
   - `project_associated_resolution`
-- `phalcom-core/src/compiler/lib/associated.rs`
+- `telos-core/src/compiler/lib/associated.rs`
   - `compile_associated_lookup`
   - `compile_associated_invoke`
   - family-application compilation
 - ordinary expression compiler modules that currently compile `MethodCallExpr`/`GetPropertyExpr`
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/vm/dispatch.rs`
-- `phalcom-core/src/heap/*family*`
-- `phalcom-core/src/heap/associated.rs`
-- `phalcom-core/src/vm/associated.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/heap/*family*`
+- `telos-core/src/heap/associated.rs`
+- `telos-core/src/vm/associated.rs`
 
 The runtime already has a useful split:
 
@@ -282,9 +282,9 @@ The migration should preserve these runtime abstractions. The main change is whi
 
 AST visitors that must learn the new reference expression include:
 
-- `phalcom-semantic/src/advisory/analyzer.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/advisory/analyzer.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
 
 LSP must continue consuming compiler-owned semantic/source products. Do not add an LSP-only interpretation of `&` or `::`.
 
@@ -294,7 +294,7 @@ LSP must continue consuming compiler-owned semantic/source products. Do not add 
 
 | Concern | Source of truth | Derived consumers | Forbidden competing authority |
 |---|---|---|---|
-| Selector identity | canonical selector representation in `phalcom-common` | AST, semantic dispatch, runtime sends, reference selection | punctuation/string parsing in semantic/runtime code |
+| Selector identity | canonical selector representation in `telos-common` | AST, semantic dispatch, runtime sends, reference selection | punctuation/string parsing in semantic/runtime code |
 | Selector-pattern matching | existing selector-pattern representation and matcher | bound family capture, associated family filtering | a new `&`-specific matcher |
 | Associated member namespace | semantic associated surface for the declaration owner | checker, lowering, compiler | ordinary class method table |
 | Ordinary bound method behavior | ordinary dispatch lookup + behavioral `Family` machinery | reference checker, lowering, VM | `AssociatedResolutionKind` |
@@ -331,7 +331,7 @@ Do not:
 
 | Checkpoint | Tasks | Semantic boundary | Required evidence | Deferred evidence |
 |---|---:|---|---|---|
-| C0 | 1–4 | Parser/AST expresses `&` references independently from associated lookup, while preserving existing selector patterns | AST/parser focused tests; negative old-syntax tests; `cargo check -p phalcom-ast` | semantic/core suites |
+| C0 | 1–4 | Parser/AST expresses `&` references independently from associated lookup, while preserving existing selector patterns | AST/parser focused tests; negative old-syntax tests; `cargo check -p telos-ast` | semantic/core suites |
 | C1 | 5–8 | Semantic analyzer cleanly separates associated lookup from bound callable capture | semantic reference/associated regressions including hostile class-side and runtime-receiver cases | compiler/VM execution |
 | C2 | 9–12 | Lowering/compiler routes new semantic products into existing behavioral vs associated runtime machinery | lowering tests + core execution tests for exact/family/pattern capture | broad workspace |
 | C3 | 13–15 | Compiler-owned advisory/source-index/editor products understand the new AST and canonical targets | semantic source-index tests + targeted LSP navigation/token tests | fixture-wide migration |
@@ -361,14 +361,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/src/error.rs`
-- `phalcom-ast/tests/family_selector_syntax.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/src/error.rs`
+- `telos-ast/tests/family_selector_syntax.rs`
+- `telos-ast/tests/parser.rs`
 
 Secondary — inspect only if evidence requires it:
-- selector syntax helpers in `phalcom-common`;
+- selector syntax helpers in `telos-common`;
 - lexer precedence/token tests involving `&`.
 
 Out of scope:
@@ -411,13 +411,13 @@ Hostile cases:
 
 Required evidence:
 
-1. `cargo test -p phalcom-ast --test family_selector_syntax`
+1. `cargo test -p telos-ast --test family_selector_syntax`
    - proves exact/family/pattern reference grammar and retired forms.
 2. focused parser tests for `&` precedence and parenthesized reference invocation.
-3. `cargo check -p phalcom-ast`
+3. `cargo check -p telos-ast`
    - proves exhaustive AST caller updates inside the crate compile.
 4. negative search in production parser/AST:
-   - `rg 'AssociatedNamedMode::(Exact|Family)|second_separator_range|star_range' phalcom-ast`
+   - `rg 'AssociatedNamedMode::(Exact|Family)|second_separator_range|star_range' telos-ast`
    - expected: zero production hits after replacement, except intentionally retained historical docs outside production code.
 
 Do not run yet:
@@ -448,7 +448,7 @@ Risk:
 - Implementation fanout: multi-file / cross-crate
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs` — `Expr`, `AssociatedLookupExpr`, `AssociatedNamedMode`, selector syntax structures.
+- `telos-ast/src/ast.rs` — `Expr`, `AssociatedLookupExpr`, `AssociatedNamedMode`, selector syntax structures.
 
 Inspect before editing:
 - `Expr::AssociatedLookup`
@@ -520,7 +520,7 @@ Target implementation:
 - capture has an explicit AST identity; associated lookup remains associated-only.
 
 Edit operations:
-1. OPEN `phalcom-ast/src/ast.rs`.
+1. OPEN `telos-ast/src/ast.rs`.
 2. FIND `Expr` associated variants.
 3. ADD the callable-reference expression/target structures.
 4. UPDATE `Expr::range()` and all AST helpers.
@@ -544,8 +544,8 @@ Risk:
 - Implementation fanout: local parser with downstream AST fanout
 
 Owned files and symbols:
-- `phalcom-ast/src/parser.rs` — prefix expression parser, postfix loop, selector-spec parser.
-- `phalcom-ast/src/token.rs` only if expected-token rendering requires it.
+- `telos-ast/src/parser.rs` — prefix expression parser, postfix loop, selector-spec parser.
+- `telos-ast/src/token.rs` only if expected-token rendering requires it.
 
 Inspect before editing:
 - prefix/unary parser entry point;
@@ -579,7 +579,7 @@ Parser mechanics may require a more constrained target parser to avoid greedily 
 
 Required examples:
 
-```phalcom
+```telos
 &object.method
 &object.method(_)
 &object.method(_, _, debug)
@@ -622,8 +622,8 @@ Risk:
 - Implementation fanout: cross-crate because AST enums change
 
 Owned files and symbols:
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
 
 Current implementation:
 - `owner::name::*` selects a family;
@@ -658,9 +658,9 @@ Risk:
 - Implementation fanout: local
 
 Owned files and symbols:
-- `phalcom-ast/src/error.rs`
-- `phalcom-ast/tests/family_selector_syntax.rs`
-- `phalcom-ast/tests/parser.rs`
+- `telos-ast/src/error.rs`
+- `telos-ast/tests/family_selector_syntax.rs`
+- `telos-ast/tests/parser.rs`
 
 Changes:
 - retire diagnostics saying whole-family lookup uses `::*`;
@@ -702,14 +702,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/associated.rs`
-- `phalcom-semantic/src/types/denotation.rs`
-- `phalcom-semantic/src/types/family.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/associated.rs`
+- `telos-semantic/src/types/denotation.rs`
+- `telos-semantic/src/types/family.rs`
 - semantic tests covering associated reification/family application/bound families.
 
 Secondary:
-- `phalcom-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/call.rs`
 - dispatch resolution helpers.
 
 Out of scope:
@@ -744,10 +744,10 @@ Required evidence:
 1. focused semantic tests for exact associated constructor reference, whole associated family, bound exact reference, bound pattern family;
 2. hostile test proving `Fiber.new` remains ordinary class-side dispatch;
 3. hostile test proving runtime `x::method` no longer falls back to behavioral family;
-4. `cargo test -p phalcom-semantic <focused module>`;
-5. `cargo check -p phalcom-semantic`;
+4. `cargo test -p telos-semantic <focused module>`;
+5. `cargo check -p telos-semantic`;
 6. negative search:
-   - `rg 'BoundBehavioralFamily|BoundBehavioralInvoke' phalcom-semantic/src/checker phalcom-semantic/src/types`
+   - `rg 'BoundBehavioralFamily|BoundBehavioralInvoke' telos-semantic/src/checker telos-semantic/src/types`
    - expected: removed from associated resolution/denotation ownership; any retained names must be in the new dedicated reference product and justified.
 
 Do not run yet:
@@ -778,7 +778,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
 - new semantic reference product location chosen in this task.
 
 Implementation boundary:
@@ -819,8 +819,8 @@ Risk:
 - Implementation fanout: cross-crate downstream lowering impact
 
 Owned files and symbols:
-- `phalcom-semantic/src/checker/associated.rs`
-- `phalcom-semantic/src/types/denotation.rs`
+- `telos-semantic/src/checker/associated.rs`
+- `telos-semantic/src/types/denotation.rs`
 
 Changes:
 1. retain reusable `BehavioralFamilySpec` if it remains the correct selector/pattern value;
@@ -869,7 +869,7 @@ Risk:
 - Implementation fanout: multi-file
 
 Owned files and symbols:
-- family application analysis in `phalcom-semantic/src/checker/call.rs` / associated helpers;
+- family application analysis in `telos-semantic/src/checker/call.rs` / associated helpers;
 - `FamilyApplicationKind`;
 - family operation shapes and denotations.
 
@@ -906,16 +906,16 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-core/src/compiler/lib/associated.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/compiler/lib/associated.rs`
 - expression compiler dispatch for the new AST node
-- `phalcom-core/src/bytecode.rs`
-- `phalcom-core/src/vm/dispatch.rs`
+- `telos-core/src/bytecode.rs`
+- `telos-core/src/vm/dispatch.rs`
 
 Secondary:
-- `phalcom-core/src/heap/associated.rs`
+- `telos-core/src/heap/associated.rs`
 - behavioral family heap/accessor files
-- `phalcom-core/src/vm/associated.rs`
+- `telos-core/src/vm/associated.rs`
 
 Out of scope:
 - redesign of `Bytecode::MakeFamily`;
@@ -946,12 +946,12 @@ Hostile cases:
 - old `object::method` cannot reach `Bytecode::MakeFamily`.
 
 Required evidence:
-1. lowering tests in `phalcom-core/tests/core/language/compiler/lowering.rs` and/or `lowering_scenarios.rs`;
-2. associated reification tests in `phalcom-core/tests/core/language/algebraic_data/associated_reification.rs`;
+1. lowering tests in `telos-core/tests/core/language/compiler/lowering.rs` and/or `lowering_scenarios.rs`;
+2. associated reification tests in `telos-core/tests/core/language/algebraic_data/associated_reification.rs`;
 3. behavioral family runtime tests covering exact and pattern references;
 4. receiver-evaluated-once regression;
-5. `cargo test -p phalcom-core <focused test modules>`;
-6. `cargo check -p phalcom-core`;
+5. `cargo test -p telos-core <focused test modules>`;
+6. `cargo check -p telos-core`;
 7. negative search for `MakeBehavioralFamily` / `InvokeBoundBehavioral` in `AssociatedLoweringSpec`.
 
 Do not run yet:
@@ -1088,14 +1088,14 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-semantic/src/advisory/analyzer.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/source_index/*`
+- `telos-semantic/src/advisory/analyzer.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/source_index/*`
 - relevant LSP feature tests
 
 Secondary:
-- `phalcom-lsp/src/backend.rs`
+- `telos-lsp/src/backend.rs`
 - semantic token/hover/definition adapters only if source product shape changed.
 
 Out of scope:
@@ -1124,7 +1124,7 @@ Required evidence:
 1. focused semantic source-index tests;
 2. one LSP definition/reference integration test for associated reference;
 3. one LSP test for bound reference if the source product exposes an exact target;
-4. `cargo test -p phalcom-lsp <targeted tests>`;
+4. `cargo test -p telos-lsp <targeted tests>`;
 5. no new LSP resolver/helper that duplicates selector semantics.
 
 Do not run yet:
@@ -1157,7 +1157,7 @@ Edit operations:
 - remove obsolete `AssociatedNamedMode` branches.
 
 Testing classification:
-- no standalone test if C3 source/LSP tests exercise visitor completeness; use `cargo check -p phalcom-semantic` for exhaustive matches.
+- no standalone test if C3 source/LSP tests exercise visitor completeness; use `cargo check -p telos-semantic` for exhaustive matches.
 
 ## Task 14 — Migrate source indexing
 
@@ -1191,7 +1191,7 @@ Risk:
 - Implementation fanout: LSP adapter
 
 Inspect:
-- `phalcom-lsp/src/backend.rs`
+- `telos-lsp/src/backend.rs`
 - definition/reference handlers;
 - token classification that matches AST variants.
 
@@ -1204,7 +1204,7 @@ Must not:
 # 9. Checkpoint C4 — Repository-wide source migration
 
 Tasks:
-- Task 16 — Migrate production `.ph` sources and core Universe sources.
+- Task 16 — Migrate production `.telos` sources and core Universe sources.
 - Task 17 — Migrate fixtures and semantic/compiler/runtime test sources.
 - Task 18 — Migrate examples and current user-facing language documentation.
 - Task 19 — Delete obsolete syntax expectations and enforce negative gates.
@@ -1220,12 +1220,12 @@ Entry conditions:
 Working set:
 
 Primary:
-- `phalcom-core/core/**/*.ph`
-- `phalcom-core/tests/**/*.ph` and embedded Phalcom source strings
-- `phalcom-semantic/tests/**`
-- `phalcom-ast/tests/**`
-- `phalcom-lsp/tests/**` and embedded sources
-- `examples/**/*.ph`
+- `telos-core/core/**/*.telos`
+- `telos-core/tests/**/*.telos` and embedded Telos source strings
+- `telos-semantic/tests/**`
+- `telos-ast/tests/**`
+- `telos-lsp/tests/**` and embedded sources
+- `examples/**/*.telos`
 - current spec/guide documents describing selectors, families, associated lookup, ADTs.
 
 Secondary:
@@ -1256,10 +1256,10 @@ Hostile cases:
 Required evidence:
 1. targeted search inventory before edits, classifying every language-syntax occurrence rather than Rust `::*`;
 2. affected crate suites:
-   - `cargo test -p phalcom-ast`
-   - `cargo test -p phalcom-semantic`
-   - `cargo test -p phalcom-core`
-   - targeted `phalcom-lsp` tests
+   - `cargo test -p telos-ast`
+   - `cargo test -p telos-semantic`
+   - `cargo test -p telos-core`
+   - targeted `telos-lsp` tests
 3. representative CLI/example executions already used by the repository for Family/ADT examples;
 4. negative searches described below.
 
@@ -1279,7 +1279,7 @@ Checkpoint completion:
 - [ ] negative gates clean
 - [ ] no active incident remains
 
-## Task 16 — Migrate production Phalcom source
+## Task 16 — Migrate production Telos source
 
 Purpose:
 Use new capture syntax in executable library sources.
@@ -1312,7 +1312,7 @@ Required fixture matrix:
 
 ### Associated
 
-```phalcom
+```telos
 Option::Some(42)
 &Option::Some
 &Option::Some(_)
@@ -1323,7 +1323,7 @@ Option::Some(42)
 
 ### Bound
 
-```phalcom
+```telos
 &object.method
 &object.method(_)
 &object.method(_, _, debug)
@@ -1335,7 +1335,7 @@ Option::Some(42)
 
 ### Composition
 
-```phalcom
+```telos
 const Some = &Option::Some
 const ctor = &Option::Some(_)
 const bound = &object.method(_)
@@ -1348,7 +1348,7 @@ bound(value)
 
 ### Class-side boundary
 
-```phalcom
+```telos
 Fiber.new { ... }
 &Fiber.new
 &Fiber.new(_)
@@ -1356,7 +1356,7 @@ Fiber.new { ... }
 
 ### Pattern/destructuring non-regression
 
-```phalcom
+```telos
 match status {
     Connected(host, agent, debug: _) => agent.dumpInfo()
 }
@@ -1402,13 +1402,13 @@ Production-code negative gates:
 
 ```bash
 rg 'AssociatedLegacyFamilyEllipsis|AssociatedExactShapeRequiresSecondSeparator' \
-  phalcom-ast/src phalcom-semantic/src phalcom-core/src
+  telos-ast/src telos-semantic/src telos-core/src
 
 rg 'AssociatedNamedMode::Family|second_separator_range|star_range' \
-  phalcom-ast/src phalcom-semantic/src phalcom-core/src
+  telos-ast/src telos-semantic/src telos-core/src
 
 rg 'BoundBehavioralFamily|BoundBehavioralInvoke' \
-  phalcom-semantic/src/checker phalcom-core/src/modules
+  telos-semantic/src/checker telos-core/src/modules
 ```
 
 Expected result:
@@ -1418,10 +1418,10 @@ Source-syntax searches must be narrow enough not to match Rust glob imports:
 
 ```bash
 rg '::[A-Za-z_][A-Za-z0-9_]*::\*' \
-  phalcom-core/core examples phalcom-ast/tests phalcom-semantic/tests phalcom-core/tests phalcom-lsp/tests
+  telos-core/core examples telos-ast/tests telos-semantic/tests telos-core/tests telos-lsp/tests
 
 rg '::[A-Za-z_][A-Za-z0-9_]*::\(' \
-  phalcom-core/core examples phalcom-ast/tests phalcom-semantic/tests phalcom-core/tests phalcom-lsp/tests
+  telos-core/core examples telos-ast/tests telos-semantic/tests telos-core/tests telos-lsp/tests
 ```
 
 Expected:

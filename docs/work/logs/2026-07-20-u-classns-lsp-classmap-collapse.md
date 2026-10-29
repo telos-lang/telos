@@ -1,7 +1,7 @@
 # U-CLASSNS LSP half: `ClassMap` collapsed to `(Url, name)`, plus a regression the fixtures caught
 
 - Date: 2026-07-20
-- Scope: `phalcom-lsp` only — `index.rs`, `completion.rs`, one line of `backend.rs`
+- Scope: `telos-lsp` only — `index.rs`, `completion.rs`, one line of `backend.rs`
 - Realizes: [U-CLASSNS implementation-spec.md](../forge/units/U-CLASSNS/implementation-spec.md)
   §8 ("LSP — collapse, do not just re-key"), the last unbuilt piece of
   [TDR-0053](../../decisions/accepted/0053-classes-are-closed.md)
@@ -15,26 +15,26 @@
 Worth recording, because the tree was *not* quiet at the time.
 
 A concurrent session had an uncommitted in-flight refactor in the working tree —
-`phalcom-core/src/diagnostics.rs` → `diagnostics/mod.rs`, two new untracked modules, and a
+`telos-core/src/diagnostics.rs` → `diagnostics/mod.rs`, two new untracked modules, and a
 workspace `Cargo.toml` edit adding `unicode-width` and removing `miette`. Building the workspace
 would have meant building someone else's half-finished state and misattributing any red.
 
 It was safe anyway, for one reason that is worth stating precisely rather than assuming:
-**`phalcom-lsp` does not depend on `phalcom-core`.** Its `Cargo.toml` says so in a comment —
-"Front end only — no `phalcom-core`. See ADR-0056 §2" — and its only workspace deps are
-`phalcom-ast` and `phalcom-common`, neither of which the other session had touched. `miette`'s
+**`telos-lsp` does not depend on `telos-core`.** Its `Cargo.toml` says so in a comment —
+"Front end only — no `telos-core`. See ADR-0056 §2" — and its only workspace deps are
+`telos-ast` and `telos-common`, neither of which the other session had touched. `miette`'s
 removal turned out to reach nothing: zero references in any of the four crates' manifests.
 
 Checks actually run before the first edit:
 
-1. `phalcom-lsp/Cargo.toml` — confirmed no `phalcom-core` dependency.
-2. `git log -5 -- phalcom-lsp/` — last touch was `42aafce` (U-BINDINGS), several commits back. No
+1. `telos-lsp/Cargo.toml` — confirmed no `telos-core` dependency.
+2. `git log -5 -- telos-lsp/` — last touch was `42aafce` (U-BINDINGS), several commits back. No
    concurrent work in this crate.
-3. `cargo build -p phalcom-lsp` on their dirty tree — **green**, establishing a baseline that
+3. `cargo build -p telos-lsp` on their dirty tree — **green**, establishing a baseline that
    was not mine to break.
 
-So verification stayed scoped to `-p phalcom-lsp` throughout and never compiled `phalcom-core`.
-Staging was `git add phalcom-lsp/ docs/` — never `-a`.
+So verification stayed scoped to `-p telos-lsp` throughout and never compiled `telos-core`.
+Staging was `git add telos-lsp/ docs/` — never `-a`.
 
 ## 1. The change
 
@@ -62,11 +62,11 @@ this crate never resolves `import` (`Statement::Import` is a no-op in every walk
 Both were reachable in an ordinary two-file workspace and neither had a test.
 
 **Members unioned across files.** `members()` walked every entry under a name and de-duplicated
-first-seen-wins, so `p.<cursor>` in `a.ph` offered `b.ph`'s same-named class's members.
+first-seen-wins, so `p.<cursor>` in `a.telos` offered `b.telos`'s same-named class's members.
 
 **Parent read from the wrong file.** `parent()` was
 `entries.iter().find_map(|e| e.parent.clone())` — the *first entry that named any superclass*
-answered for every file. A parentless `Point` in `a.ph` inherited `b.ph`'s `Point extends Shape`.
+answered for every file. A parentless `Point` in `a.telos` inherited `b.telos`'s `Point extends Shape`.
 
 Add a third, found while writing the fixtures: `contains()` took only a name, so `has_class`
 returned `true` for a class declared in any open file, not the one being edited.
@@ -108,7 +108,7 @@ a doc comment, and only a fixture noticed it had been broken — twice, in oppos
 ## 4. Deliberate behavior change
 
 Cross-file inheritance completion stops working, and that is the fix rather than a regression.
-Previously `class Dog is Animal` in `a.ph` would pick up an `Animal` from `b.ph` — an
+Previously `class Dog is Animal` in `a.telos` would pick up an `Animal` from `b.telos` — an
 unrelated class — and offer its members. Under `(module, name)` identity those are two different
 classes, and the LSP cannot resolve the `import` that would make a real cross-module superclass
 nameable. So the walk stops at the file boundary and falls through to the builtin surface.
@@ -119,16 +119,16 @@ should not surprise anyone reading a bug report about it later.
 
 ## 5. Verification
 
-`cargo test -p phalcom-lsp`: **113 green across all targets, 0 failed** — 101 lib (95 before, +6)
+`cargo test -p telos-lsp`: **113 green across all targets, 0 failed** — 101 lib (95 before, +6)
 plus 12 in the integration targets.
 
-`cargo clippy -p phalcom-lsp`: **no warning in `phalcom-lsp`.** One warning is emitted in the
+`cargo clippy -p telos-lsp`: **no warning in `telos-lsp`.** One warning is emitted in the
 build, "useless conversion to the same type: `std::ops::Range<usize>`", and it is attributed to
-**`phalcom-ast`** — a crate this change does not touch, so it is pre-existing and inherited
+**`telos-ast`** — a crate this change does not touch, so it is pre-existing and inherited
 through the dependency. Stated this way deliberately: "clippy clean" would have been true of the
 crate and misleading about the build.
 
-`phalcom-core` was never built — see §0.
+`telos-core` was never built — see §0.
 
 **Negative control, run rather than asserted.** Six new fixtures claim to fail on the pre-collapse
 index. Claiming that is worthless, so it was checked: `ClassMap::{members,parent,contains}` were

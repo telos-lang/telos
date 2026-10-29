@@ -15,7 +15,7 @@ deferred_reason: null
 
 # TYPE001.C9.P1 — adt gadt completion remediation
 
-> **Repository:** `aureat/phalcom-lang`  
+> **Repository:** `aureat/telos-lang`  
 > **Verified baseline:** `main` @ `347ffedf94c570c18c5589ac1dbf98549f9224cb`  
 > **Baseline commit:** `feat: implement Part 06 core integration, reflection, and tooling for ADTs`  
 > **Includes landed work:** Parts 05.2 and 06  
@@ -52,7 +52,7 @@ These invariants are prerequisites for every task below. Code and tests should e
 
 The existing behavior remains valid:
 
-```phalcom
+```telos
 instance::bar
 instance::bar::(...)
 
@@ -65,7 +65,7 @@ Meaning:
 
 - the receiver expression is evaluated and captured;
 - exact selector or selector-family identity is statically known;
-- because Phalcom does not permit monkey-patching declaration membership, the compiler can statically determine the relevant declared candidate surface;
+- because Telos does not permit monkey-patching declaration membership, the compiler can statically determine the relevant declared candidate surface;
 - invocation remains bound to the captured receiver and follows ordinary behavioral dispatch semantics;
 - a class object is still a receiver; its ordinary behavior is the class-object behavior declared with `@class` on the corresponding class declaration.
 
@@ -75,7 +75,7 @@ Therefore `Foo::bar` is **not** syntax for “search the declaration `Foo` for a
 
 A class/type declaration may expose declaration-owned associated members. Enum variants are the first important associated-member category.
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -99,7 +99,7 @@ If a declaration exposes associated base `Some`, no behavior declared in that sa
 
 Illegal:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
 
@@ -154,7 +154,7 @@ parse
 
 Do not:
 
-- reconstruct semantic selectors from source strings in `phalcom-core`;
+- reconstruct semantic selectors from source strings in `telos-core`;
 - make `session.rs` a second independent AST-to-signature parser;
 - make the VM probe class/instance sides to guess semantic intent;
 - replace missing semantic types with arbitrary `Unit` or `Object` values;
@@ -166,14 +166,14 @@ Do not:
 
 | ID | Finding | Current status after 05.2/06 | Severity | Primary files |
 |---|---|---|---|---|
-| R-01 | Production closed-enum requirements wired with empty inputs | **Still present** | Critical | `phalcom-semantic/src/session.rs`, `enum_requirements.rs` |
+| R-01 | Production closed-enum requirements wired with empty inputs | **Still present** | Critical | `telos-semantic/src/session.rs`, `enum_requirements.rs` |
 | R-02 | Root/case enum behavior lacks canonical semantic publication | **Still present** | Critical | `checker/enum_declaration.rs`, `session.rs`, new `checker/enum_behavior.rs` |
-| R-03 | Core enum compiler only implements partial case behavior and no root behavior | **Still present** | Critical | `phalcom-core/src/compiler/lib/enum_decl.rs`, `class_decl.rs` |
-| R-04 | Case behavior attaches by selector base, not exact `VariantId` | **Still present** | Critical | `phalcom-core/src/compiler/lib/enum_decl.rs` |
-| R-05 | Standalone enum fallback synthesizes wrong selector labels | **Still present** | High | `phalcom-core/src/compiler/lib/enum_decl.rs` |
-| R-06 | Associated surface conflates variants and behavioral methods | **Still present** | Critical architecture | `phalcom-semantic/src/associated.rs`, `session.rs`, `checker/associated.rs` |
-| R-07 | Associated conflict emits diagnostic but still publishes mixed invalid family | **Still present** | High | `phalcom-semantic/src/associated.rs` |
-| R-08 | Associated resolver probes both class and instance dispatch sides | **Still present** | High | `phalcom-semantic/src/checker/associated.rs` |
+| R-03 | Core enum compiler only implements partial case behavior and no root behavior | **Still present** | Critical | `telos-core/src/compiler/lib/enum_decl.rs`, `class_decl.rs` |
+| R-04 | Case behavior attaches by selector base, not exact `VariantId` | **Still present** | Critical | `telos-core/src/compiler/lib/enum_decl.rs` |
+| R-05 | Standalone enum fallback synthesizes wrong selector labels | **Still present** | High | `telos-core/src/compiler/lib/enum_decl.rs` |
+| R-06 | Associated surface conflates variants and behavioral methods | **Still present** | Critical architecture | `telos-semantic/src/associated.rs`, `session.rs`, `checker/associated.rs` |
+| R-07 | Associated conflict emits diagnostic but still publishes mixed invalid family | **Still present** | High | `telos-semantic/src/associated.rs` |
+| R-08 | Associated resolver probes both class and instance dispatch sides | **Still present** | High | `telos-semantic/src/checker/associated.rs` |
 | R-09 | Unknown associated constructor parameter becomes `Unit`; behavioral unknown can become `Object` | **Still present** | High | `checker/associated.rs` |
 | R-10 | Record/map semantic patterns fall through to wildcard | **Still present** | Critical | `checker/pattern.rs` |
 | R-11 | Pattern-space algebra has no Record/Map representation | **Still present** | Critical | `checker/pattern_space.rs`, `match_semantics.rs` |
@@ -181,11 +181,11 @@ Do not:
 | R-13 | Closed-enum initial space silently drops missing variant metadata | **Still present** | High | `checker/exhaustiveness.rs` |
 | R-14 | GADT equality does not unify record rows | **Still present** | High | `checker/gadt_proof.rs`, `types/row.rs` |
 | R-15 | GADT substitution normalization uses 64-pass ceiling | **Still present** | Moderate/High | `checker/gadt_proof.rs` |
-| R-16 | Lowering missing enum variant metadata defaults to singleton | **Still present** | High | `phalcom-core/src/modules/semantic_lowering.rs` |
+| R-16 | Lowering missing enum variant metadata defaults to singleton | **Still present** | High | `telos-core/src/modules/semantic_lowering.rs` |
 | R-17 | Lowering missing pattern binding defaults to index 0 | **Still present after 05.2** | High | `semantic_lowering.rs` |
 | R-18 | Rest metadata erased in executable behavioral target | **Still present** | High | `semantic_lowering.rs` |
 | R-19 | Unchecked arity/slot/discriminant narrowing | **Still present** | Moderate/High | `semantic_lowering.rs`, `enum_decl.rs`, `vm/adt.rs` |
-| R-20 | VM declaration resolution can fall back by global leaf class name | **Still present** | High | `phalcom-core/src/vm/associated.rs` |
+| R-20 | VM declaration resolution can fall back by global leaf class name | **Still present** | High | `telos-core/src/vm/associated.rs` |
 | R-21 | VM “associated behavioral target” probes metaclass then class | **Still present; model is wrong** | High | `vm/associated.rs` |
 | R-22 | Part 05.2 match lowering/executable patterns | **Landed — preserve** | Gate | `semantic_lowering.rs`, `compiler/lib/match_expr.rs`, `patterns.rs` |
 | R-23 | Part 06 native core ADTs / reflection / tooling targets | **Landed — preserve** | Gate | core-surface/reflection/tooling files |
@@ -238,7 +238,7 @@ Task 13  Part 05.2 / Part 06 integration-preservation suite
 Task 14  Documentation, coverage ledger, full verification
 ```
 
-Do not start by patching `phalcom-core`. The semantic products must be corrected first so core can consume them mechanically.
+Do not start by patching `telos-core`. The semantic products must be corrected first so core can consume them mechanically.
 
 ---
 
@@ -350,24 +350,24 @@ Review false positives referring to Rust/internal storage separately.
 Create:
 
 ```text
-phalcom-semantic/src/checker/enum_behavior.rs
+telos-semantic/src/checker/enum_behavior.rs
 ```
 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/mod.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/identity.rs              # only if helper constructors are missing
-phalcom-semantic/src/signature.rs             # only if product grouping type belongs here
-phalcom-semantic/src/enum_requirements.rs      # product consumption only; avoid duplicate parsing
+telos-semantic/src/checker/mod.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/identity.rs              # only if helper constructors are missing
+telos-semantic/src/signature.rs             # only if product grouping type belongs here
+telos-semantic/src/enum_requirements.rs      # product consumption only; avoid duplicate parsing
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/behavior.rs
-phalcom-semantic/tests/semantic/adts/requirements.rs
+telos-semantic/tests/semantic/adts/behavior.rs
+telos-semantic/tests/semantic/adts/requirements.rs
 ```
 
 ## Design
@@ -503,20 +503,20 @@ Add direct builder tests:
 Modify:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/product.rs             # if new DB product required
-phalcom-semantic/src/db/query.rs               # if a dedicated query is appropriate
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/dispatch.rs               # only for projection helpers if needed
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/product.rs             # if new DB product required
+telos-semantic/src/db/query.rs               # if a dedicated query is appropriate
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/dispatch.rs               # only for projection helpers if needed
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/behavior.rs
-phalcom-semantic/tests/semantic/adts/requirements.rs
-phalcom-semantic/tests/semantic/adts/declarations.rs
+telos-semantic/tests/semantic/adts/behavior.rs
+telos-semantic/tests/semantic/adts/requirements.rs
+telos-semantic/tests/semantic/adts/declarations.rs
 ```
 
 ## 2.1 Build enum structure first, enum behavior second
@@ -621,17 +621,17 @@ A test must fail if `session.rs` ever goes back to passing empty requirements/ca
 Modify:
 
 ```text
-phalcom-semantic/src/checker/enum_behavior.rs
-phalcom-semantic/src/enum_requirements.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/surface.rs / dispatch.rs       # if override projection support required
+telos-semantic/src/checker/enum_behavior.rs
+telos-semantic/src/enum_requirements.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/surface.rs / dispatch.rs       # if override projection support required
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/behavior.rs
-phalcom-semantic/tests/semantic/adts/requirements.rs
+telos-semantic/tests/semantic/adts/behavior.rs
+telos-semantic/tests/semantic/adts/requirements.rs
 ```
 
 ## 3.1 Root bodyful behavior is inherited default behavior
@@ -663,7 +663,7 @@ If source grammar allows duplicate root members with identical selector, use exi
 
 Case behavior is instance-side only in v1. Reject:
 
-```phalcom
+```telos
 @variant Some(_ value: T) {
     @class
     make(...) { ... }
@@ -700,24 +700,24 @@ Reject before body query/core lowering. No empty closure should be synthesized f
 Modify substantially:
 
 ```text
-phalcom-semantic/src/associated.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/associated.rs
+telos-semantic/src/session.rs
+telos-semantic/src/checker/associated.rs
 ```
 
 Potential identity cleanup:
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/types/family.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/types/family.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/associated/declarations.rs
-phalcom-semantic/tests/semantic/adts/associated/resolution.rs
-phalcom-semantic/tests/semantic/adts/behavior.rs
+telos-semantic/tests/semantic/adts/associated/declarations.rs
+telos-semantic/tests/semantic/adts/associated/resolution.rs
+telos-semantic/tests/semantic/adts/behavior.rs
 ```
 
 Use the existing `associated/` test directory structure rather than adding a `part3_remediation.rs` file.
@@ -820,31 +820,31 @@ Invalid namespace state must never be published as valid.
 Semantic:
 
 ```text
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/types/denotation.rs
-phalcom-semantic/src/types/family.rs
-phalcom-semantic/src/match_semantics.rs              # only if target identity touches tooling products
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/types/denotation.rs
+telos-semantic/src/types/family.rs
+telos-semantic/src/match_semantics.rs              # only if target identity touches tooling products
 ```
 
 Core/lowering after semantic form is stable:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/vm/associated.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/vm/associated.rs
 # existing Family runtime/compiler files used by ordinary :: behavior
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/associated/resolution.rs
-phalcom-semantic/tests/semantic/adts/associated/families.rs
-phalcom-core/tests/core/language/families.rs         # or existing family test module
-phalcom-core/tests/core/language/adts.rs              # follow current module naming
+telos-semantic/tests/semantic/adts/associated/resolution.rs
+telos-semantic/tests/semantic/adts/associated/families.rs
+telos-core/tests/core/language/families.rs         # or existing family test module
+telos-core/tests/core/language/adts.rs              # follow current module naming
 ```
 
 ## 5.1 Introduce an explicit resolution category
@@ -884,7 +884,7 @@ Do not search instance/class dispatch surfaces inside the associated resolver.
 
 The following remain behavior-family forms when no associated base wins:
 
-```phalcom
+```telos
 instance::bar
 instance::bar::(...)
 Foo::bar
@@ -894,7 +894,7 @@ Foo::bar::()
 
 Associated families use the same selector-spec grammar once the associated base is chosen:
 
-```phalcom
+```telos
 Option::Some::(_)
 ```
 
@@ -965,17 +965,17 @@ Mixed/reservation:
 Modify:
 
 ```text
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/types/family.rs
-phalcom-semantic/src/declaration_type.rs
-phalcom-semantic/src/types/evidence.rs             # only if a helper is needed
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/types/family.rs
+telos-semantic/src/declaration_type.rs
+telos-semantic/src/types/evidence.rs             # only if a helper is needed
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/associated/generics.rs
-phalcom-semantic/tests/semantic/adts/associated/families.rs
+telos-semantic/tests/semantic/adts/associated/generics.rs
+telos-semantic/tests/semantic/adts/associated/families.rs
 ```
 
 ## 6.1 Constructor parameter specialization
@@ -1023,24 +1023,24 @@ The current code approximates equality by checking subtyping both directions. Pr
 Modify:
 
 ```text
-phalcom-semantic/src/checker/pattern.rs
-phalcom-semantic/src/checker/pattern_space.rs
-phalcom-semantic/src/match_semantics.rs
-phalcom-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/pattern.rs
+telos-semantic/src/checker/pattern_space.rs
+telos-semantic/src/match_semantics.rs
+telos-semantic/src/checker/exhaustiveness.rs
 ```
 
 Part 05.2 projection should mostly remain mechanical:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/record_patterns.rs
-phalcom-semantic/tests/semantic/adts/matching/map_patterns.rs
-phalcom-core/tests/core/language/matching.rs          # or current equivalent module
+telos-semantic/tests/semantic/adts/matching/record_patterns.rs
+telos-semantic/tests/semantic/adts/matching/map_patterns.rs
+telos-core/tests/core/language/matching.rs          # or current equivalent module
 ```
 
 ## 7.1 Make `resolve_pattern_with_mode` exhaustive
@@ -1147,17 +1147,17 @@ Map:
 Modify:
 
 ```text
-phalcom-semantic/src/checker/pattern_space.rs
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/match_semantics.rs
+telos-semantic/src/checker/pattern_space.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/match_semantics.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/adts/matching/gadt.rs
-phalcom-semantic/tests/semantic/adts/matching/exhaustiveness.rs
-phalcom-semantic/tests/semantic/adts/exact_cases.rs
+telos-semantic/tests/semantic/adts/matching/gadt.rs
+telos-semantic/tests/semantic/adts/matching/exhaustiveness.rs
+telos-semantic/tests/semantic/adts/exact_cases.rs
 ```
 
 ## 8.1 Extract a proof compatibility/merge API
@@ -1236,8 +1236,8 @@ This task has two tightly related correctness goals: finite-domain construction 
 ### Files
 
 ```text
-phalcom-semantic/src/checker/exhaustiveness.rs
-phalcom-semantic/src/checker/pattern_space.rs
+telos-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/pattern_space.rs
 ```
 
 ### Edits
@@ -1277,9 +1277,9 @@ with a conservative space based on actual type knowledge. Unknown field type mea
 ### Files
 
 ```text
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/types/row.rs
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/types/row.rs
+telos-semantic/src/types/substitution.rs
 ```
 
 ### Edits
@@ -1320,8 +1320,8 @@ If general row unification already exists elsewhere in the type system, reuse/ex
 ### Files
 
 ```text
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/types/substitution.rs
 ```
 
 ### Edits
@@ -1370,25 +1370,25 @@ Because binding already occurs-checks, a cycle is an internal invariant violatio
 Modify:
 
 ```text
-phalcom-core/src/compiler/lib/enum_decl.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/enum_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Potentially add a shared compiler helper module if `class_decl.rs` is too large:
 
 ```text
-phalcom-core/src/compiler/lib/member_compiler.rs
+telos-core/src/compiler/lib/member_compiler.rs
 ```
 
 Tests under current normalized architecture:
 
 ```text
-phalcom-core/tests/core/compiler/adts.rs
-phalcom-core/tests/core/execution/adts.rs
-phalcom-core/tests/core/language/adts.rs
+telos-core/tests/core/compiler/adts.rs
+telos-core/tests/core/execution/adts.rs
+telos-core/tests/core/language/adts.rs
 ```
 
 If those exact module files already exist, extend them rather than creating duplicates.
@@ -1404,7 +1404,7 @@ Delete:
 Compute canonical source variant selector using:
 
 ```rust
-phalcom_ast::selector::selector_from_variant(v)
+telos_ast::selector::selector_from_variant(v)
 ```
 
 then construct exact `VariantId(owner, selector)` and find that exact lowering spec.
@@ -1418,7 +1418,7 @@ In the no-semantic-lowering fallback, stop turning every local payload name into
 Use:
 
 ```rust
-let selector = phalcom_ast::selector::selector_from_variant(v);
+let selector = telos_ast::selector::selector_from_variant(v);
 ```
 
 This preserves:
@@ -1518,15 +1518,15 @@ for a case member that semantically requires a body.
 Modify:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 Tests:
 
 ```text
-phalcom-core/tests/core/compiler/semantic_lowering.rs
-phalcom-core/tests/core/compiler/adts.rs
+telos-core/tests/core/compiler/semantic_lowering.rs
+telos-core/tests/core/compiler/adts.rs
 ```
 
 ## 11.1 Missing enum variant metadata is an error
@@ -1659,19 +1659,19 @@ Do not rely on `HashMap` iteration order for emitted descriptors or bytecode sem
 Modify:
 
 ```text
-phalcom-core/src/vm/associated.rs
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/adt.rs
+telos-core/src/vm/associated.rs
+telos-core/src/vm/adt.rs
+telos-core/src/adt.rs
 # ordinary Family runtime module(s) used by existing :: implementation
 ```
 
 Tests:
 
 ```text
-phalcom-core/tests/core/execution/adts.rs
-phalcom-core/tests/core/execution/families.rs
-phalcom-core/tests/core/modules/declaration_identity.rs
-phalcom-core/tests/native_adt_runtime.rs
+telos-core/tests/core/execution/adts.rs
+telos-core/tests/core/execution/families.rs
+telos-core/tests/core/modules/declaration_identity.rs
+telos-core/tests/native_adt_runtime.rs
 ```
 
 ## 12.1 Remove global leaf-name declaration fallback
@@ -1774,28 +1774,28 @@ Hidden case behavior classes currently inherit enum root class. Keep that struct
 Extend existing semantic ADT test modules:
 
 ```text
-phalcom-semantic/tests/semantic/adts/native_core.rs
-phalcom-semantic/tests/semantic/adts/exact_cases.rs
-phalcom-semantic/tests/semantic/adts/matching/*
-phalcom-semantic/tests/semantic/adts/associated/*
-phalcom-semantic/tests/semantic/adts/behavior.rs
-phalcom-semantic/tests/semantic/adts/requirements.rs
+telos-semantic/tests/semantic/adts/native_core.rs
+telos-semantic/tests/semantic/adts/exact_cases.rs
+telos-semantic/tests/semantic/adts/matching/*
+telos-semantic/tests/semantic/adts/associated/*
+telos-semantic/tests/semantic/adts/behavior.rs
+telos-semantic/tests/semantic/adts/requirements.rs
 ```
 
 Extend normalized core test tree:
 
 ```text
-phalcom-core/tests/core/compiler/*
-phalcom-core/tests/core/execution/*
-phalcom-core/tests/core/language/*
-phalcom-core/tests/core/reflection/*
-phalcom-core/tests/native_adt_runtime.rs
+telos-core/tests/core/compiler/*
+telos-core/tests/core/execution/*
+telos-core/tests/core/language/*
+telos-core/tests/core/reflection/*
+telos-core/tests/native_adt_runtime.rs
 ```
 
 Extend tooling/LSP tests only where Part 06 target identities are consumed:
 
 ```text
-phalcom-lsp/... or current protocol-neutral tooling test modules
+telos-lsp/... or current protocol-neutral tooling test modules
 ```
 
 Do not create implementation-phase filenames such as `part6_remediation.rs`.
@@ -1804,7 +1804,7 @@ Do not create implementation-phase filenames such as `part6_remediation.rs`.
 
 Test source equivalent to:
 
-```phalcom
+```telos
 const x = Option::Some(42)
 const y = match x {
     Some(v) => v
@@ -1882,7 +1882,7 @@ Add runtime tests combining newly fixed semantic patterns with 05.2 lowering:
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/adts/COVERAGE.md
+telos-semantic/tests/semantic/adts/COVERAGE.md
 docs/spec/current/selectors.md
 docs/spec/adts.md
 relevant docs/impl/adt-gadt-associated-lookup/* completion/checklist docs
@@ -1915,13 +1915,13 @@ For every bug fixed in this remediation, point to at least one source-level/sess
 Run:
 
 ```bash
-rg -n 'AssociatedMemberId::Behavioral|AssociatedFamilyKind::Behavioral' phalcom-semantic phalcom-core
-rg -n 'associated behavioral|class-side associated method|static associated' docs phalcom-semantic phalcom-core
-rg -n 'filter_map\(.*variants|unwrap_or\(VariantShape::Singleton\)|unwrap_or\(0\).*binding' phalcom-semantic phalcom-core
-rg -n 'for _ in 0\.\.64' phalcom-semantic
-rg -n 'EnumBehaviorMember::Setter\(_\) \| EnumBehaviorMember::Index\(_\) => \{\}' phalcom-core
-rg -n 'selector\.base ==.*v\.name' phalcom-core
-rg -n 'payload\.parameters.*Label\(p\.name' phalcom-core
+rg -n 'AssociatedMemberId::Behavioral|AssociatedFamilyKind::Behavioral' telos-semantic telos-core
+rg -n 'associated behavioral|class-side associated method|static associated' docs telos-semantic telos-core
+rg -n 'filter_map\(.*variants|unwrap_or\(VariantShape::Singleton\)|unwrap_or\(0\).*binding' telos-semantic telos-core
+rg -n 'for _ in 0\.\.64' telos-semantic
+rg -n 'EnumBehaviorMember::Setter\(_\) \| EnumBehaviorMember::Index\(_\) => \{\}' telos-core
+rg -n 'selector\.base ==.*v\.name' telos-core
+rg -n 'payload\.parameters.*Label\(p\.name' telos-core
 ```
 
 Expected results after remediation:
@@ -1941,9 +1941,9 @@ Run from repository root:
 
 ```bash
 cargo fmt --all -- --check
-cargo test -p phalcom-ast
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core
+cargo test -p telos-ast
+cargo test -p telos-semantic
+cargo test -p telos-core
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -1957,13 +1957,13 @@ Do not claim a fixed test count. Report actual command results.
 Before the full workspace run, run focused suites after each task:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic adts
+cargo test -p telos-semantic --test semantic adts
 # adapt exact test filter to the current harness names
 
-cargo test -p phalcom-core adt
-cargo test -p phalcom-core match
-cargo test -p phalcom-core family
-cargo test -p phalcom-core reflection
+cargo test -p telos-core adt
+cargo test -p telos-core match
+cargo test -p telos-core family
+cargo test -p telos-core reflection
 ```
 
 Use the actual normalized test harness/module names on main.
@@ -1989,14 +1989,14 @@ This section is the implementation checklist by file.
 - Add legal/illegal `@class` examples.
 - Preserve Part 06 native/reflection section.
 
-## `phalcom-semantic/src/checker/declaration_signature.rs`
+## `telos-semantic/src/checker/declaration_signature.rs`
 
 - Extract syntax-independent callable signature construction helpers.
 - Keep it the single source-to-semantic callable boundary.
 - Reuse exact selector construction, generics, rest, annotations, source facts for enum behavior.
 - Avoid unchecked parameter-index narrowing if encountered (`index as u32` -> checked/invariant helper where practical).
 
-## `phalcom-semantic/src/checker/enum_behavior.rs` — new
+## `telos-semantic/src/checker/enum_behavior.rs` — new
 
 - Convert `EnumBehaviorMember` root/case syntax into canonical semantic signatures.
 - Classify root default vs root requirement.
@@ -2005,13 +2005,13 @@ This section is the implementation checklist by file.
 - Reject case declaration-only behavior.
 - Emit diagnostics and product consumed by session.
 
-## `phalcom-semantic/src/checker/enum_declaration.rs`
+## `telos-semantic/src/checker/enum_declaration.rs`
 
 - Keep structural variant metadata focus.
 - Harden `exact_case_type(...).unwrap_or_else(...)` if an explicit invariant/error path can be introduced without destabilizing APIs.
 - Avoid default-result fallbacks that silently change malformed GADT semantics; diagnostics may recover, but semantic products should record blocked/invalid state where the type system supports it.
 
-## `phalcom-semantic/src/session.rs`
+## `telos-semantic/src/session.rs`
 
 - Build enum structural product.
 - Build enum behavior product.
@@ -2023,14 +2023,14 @@ This section is the implementation checklist by file.
 - Build associated surfaces from explicit associated declarations only.
 - Prefer shared source-callable job iteration over duplicate class/enum loops.
 
-## `phalcom-semantic/src/enum_requirements.rs`
+## `telos-semantic/src/enum_requirements.rs`
 
 - Keep requirement checking focused on already canonical signatures.
 - Reuse common callable compatibility helpers if ordinary override checking exists.
 - Ensure GADT specialization is equality/substitution-correct.
 - Keep `Blocked` for incomplete semantic information rather than guessing types.
 
-## `phalcom-semantic/src/associated.rs`
+## `telos-semantic/src/associated.rs`
 
 - Remove ordinary behavior from associated member/family representation.
 - Associated surface contains genuine associated declarations only.
@@ -2038,7 +2038,7 @@ This section is the implementation checklist by file.
 - On conflict: diagnose and omit/poison, never publish mixed family.
 - Preserve grouping of same-base variant constructor shapes as one variant family.
 
-## `phalcom-semantic/src/checker/associated.rs`
+## `telos-semantic/src/checker/associated.rs`
 
 - Narrow to genuine associated member resolution/specialization.
 - Remove dispatch-surface scans over class + instance sides.
@@ -2047,20 +2047,20 @@ This section is the implementation checklist by file.
 - Reuse equality solver for GADT associated compatibility.
 - Let `::` expression resolver choose associated path first, ordinary bound-family path second.
 
-## `phalcom-semantic/src/types/family.rs`
+## `telos-semantic/src/types/family.rs`
 
 - Ensure behavioral Family type can express bound exact/pattern selector semantics independent of associated family.
 - If associated variant families also use `TypeData::Family`, encode family category/member kind explicitly enough that lowering cannot confuse method dispatch with variant construction.
 - Preserve rest/call-shape metadata.
 
-## `phalcom-semantic/src/checker/pattern.rs`
+## `telos-semantic/src/checker/pattern.rs`
 
 - Add explicit Record and Map resolution.
 - Remove wildcard catch-all.
 - Preserve typed child bindings.
 - Keep detached/shared binding machinery for or-patterns.
 
-## `phalcom-semantic/src/checker/pattern_space.rs`
+## `telos-semantic/src/checker/pattern_space.rs`
 
 - Add sound Record/Map refutable spaces or conservative predicate space.
 - Add exact-case + proof compatibility for Variant intersection/subtraction.
@@ -2068,27 +2068,27 @@ This section is the implementation checklist by file.
 - Extend `is_empty`, `normalize`, `intersect`, `subtract`, `summarize`.
 - Optional: replace O(n²) union dedup only after correctness changes; use ordered/hash canonical key if straightforward.
 
-## `phalcom-semantic/src/checker/exhaustiveness.rs`
+## `telos-semantic/src/checker/exhaustiveness.rs`
 
 - All-or-nothing enum variant metadata collection.
 - Unknown payload types become conservative spaces, not enum-type fallback.
 - Extend witness generation for Record/Map/predicate spaces.
 - Preserve exact-case fail-closed behavior.
 
-## `phalcom-semantic/src/checker/gadt_proof.rs`
+## `telos-semantic/src/checker/gadt_proof.rs`
 
 - Add reusable branch-proof merge/compatibility API.
 - Add row-aware `TypeData::Record` equality.
 - Replace fixed 64-pass substitution loop with graph normalization/cycle detection.
 - Keep equality semantics distinct from subtyping.
 
-## `phalcom-semantic/src/types/row.rs`
+## `telos-semantic/src/types/row.rs`
 
 - Expose/reuse canonical row equality/unification primitives if not already elsewhere.
 - Respect sorted unique fields and `RecordRowTail::{Closed, Parameter}`.
 - Enforce row-kind and occurs-check invariants.
 
-## `phalcom-core/src/modules/semantic_lowering.rs`
+## `telos-core/src/modules/semantic_lowering.rs`
 
 - Fail on missing variant metadata.
 - Fail on missing pattern binding.
@@ -2098,7 +2098,7 @@ This section is the implementation checklist by file.
 - Preserve Part 05.2 `MatchLoweringSpec` / `ExecutablePattern` architecture.
 - Keep deterministic output ordering.
 
-## `phalcom-core/src/compiler/lib/enum_decl.rs`
+## `telos-core/src/compiler/lib/enum_decl.rs`
 
 - Use `selector_from_variant` in standalone fallback.
 - Attach case behavior by exact `VariantId`.
@@ -2108,32 +2108,32 @@ This section is the implementation checklist by file.
 - Do not synthesize empty body for declaration-only member.
 - Checked slot/arity conversions.
 
-## `phalcom-core/src/compiler/lib/class_decl.rs`
+## `telos-core/src/compiler/lib/class_decl.rs`
 
 - Extract/reuse method-object/closure compilation helper needed by enum root/case behavior.
 - Keep installation target separate from compilation of callable body.
 - No language semantic changes to ordinary class behavior.
 
-## `phalcom-core/src/compiler/lib/associated.rs`
+## `telos-core/src/compiler/lib/associated.rs`
 
 - Compile associated variant/member operations only for the associated path.
 - Delegate behavioral `::` to ordinary Family compilation.
 - Ensure receiver capture is preserved for behavior.
 
-## `phalcom-core/src/vm/associated.rs`
+## `telos-core/src/vm/associated.rs`
 
 - Remove module-unqualified leaf-name fallback.
 - Remove metaclass/class probing used to simulate “associated behavior”.
 - Keep only runtime operations needed for genuine associated targets.
 
-## `phalcom-core/src/vm/adt.rs`
+## `telos-core/src/vm/adt.rs`
 
 - Checked discriminant/payload conversions.
 - Recognize native core ADTs by exact core declaration identity, not leaf name.
 - Preserve hidden case class -> enum root superclass relationship.
 - Preserve Part 05.2 variant test/payload primitives.
 
-## `phalcom-core/src/adt.rs`
+## `telos-core/src/adt.rs`
 
 - Preserve Part 06 `RuntimeAdtRepresentation` seam.
 - If registration APIs become fallible for checked bounds, propagate errors cleanly.
@@ -2313,17 +2313,17 @@ feat: implement Part 06 core integration, reflection, and tooling for ADTs
 
 The source audit explicitly included the newly landed Part 05.2/06 state. Current-main verification found, among other things:
 
-- `phalcom-semantic/src/session.rs` still calls `check_enum_requirements` with empty requirement and case-method inputs and publishes empty requirement arrays;
-- `phalcom-semantic/src/checker/associated.rs` still scans both `DispatchSide::Class` and `DispatchSide::Instance` while constructing an “associated” behavioral family;
-- `phalcom-semantic/src/associated.rs` still publishes a mixed invalid family after diagnosing variant/behavior category conflict;
-- `phalcom-semantic/src/checker/pattern.rs` still has a wildcard catch-all after handling wildcard/name/variant/or/tuple/list patterns;
-- `phalcom-core/src/modules/semantic_lowering.rs` now contains Part 05.2 `ExecutablePattern::{Record, Map}` and match projection, but still defaults missing enum variant metadata to singleton and missing pattern binding to index 0;
-- `phalcom-semantic/src/checker/pattern_space.rs` still has no Record/Map space and merges branch proof bindings by overwrite;
-- `phalcom-semantic/src/checker/exhaustiveness.rs` still uses `filter_map` when expanding a closed enum’s declared variants;
-- `phalcom-semantic/src/checker/gadt_proof.rs` still lacks `TypeData::Record` equality and still uses a 64-pass substitution fixpoint;
-- `phalcom-core/src/compiler/lib/enum_decl.rs` still attaches case behavior by selector base, reconstructs fallback variant selector labels from local parameter names, ignores setter/index case behavior, and does not compile root behavior;
-- `phalcom-core/src/vm/associated.rs` still has a global leaf-name class fallback and metaclass/class probing for “associated behavior”;
-- `phalcom-core/src/vm/adt.rs` preserves Part 06 native representation selection but currently identifies `Option`/`Result` by declaration leaf name and uses unchecked discriminant/payload narrowing.
+- `telos-semantic/src/session.rs` still calls `check_enum_requirements` with empty requirement and case-method inputs and publishes empty requirement arrays;
+- `telos-semantic/src/checker/associated.rs` still scans both `DispatchSide::Class` and `DispatchSide::Instance` while constructing an “associated” behavioral family;
+- `telos-semantic/src/associated.rs` still publishes a mixed invalid family after diagnosing variant/behavior category conflict;
+- `telos-semantic/src/checker/pattern.rs` still has a wildcard catch-all after handling wildcard/name/variant/or/tuple/list patterns;
+- `telos-core/src/modules/semantic_lowering.rs` now contains Part 05.2 `ExecutablePattern::{Record, Map}` and match projection, but still defaults missing enum variant metadata to singleton and missing pattern binding to index 0;
+- `telos-semantic/src/checker/pattern_space.rs` still has no Record/Map space and merges branch proof bindings by overwrite;
+- `telos-semantic/src/checker/exhaustiveness.rs` still uses `filter_map` when expanding a closed enum’s declared variants;
+- `telos-semantic/src/checker/gadt_proof.rs` still lacks `TypeData::Record` equality and still uses a 64-pass substitution fixpoint;
+- `telos-core/src/compiler/lib/enum_decl.rs` still attaches case behavior by selector base, reconstructs fallback variant selector labels from local parameter names, ignores setter/index case behavior, and does not compile root behavior;
+- `telos-core/src/vm/associated.rs` still has a global leaf-name class fallback and metaclass/class probing for “associated behavior”;
+- `telos-core/src/vm/adt.rs` preserves Part 06 native representation selection but currently identifies `Option`/`Result` by declaration leaf name and uses unchecked discriminant/payload narrowing.
 
 Local execution of the verification matrix was **not** performed during planning because the available container could not clone GitHub (network/DNS access was unavailable). The file-level findings above were verified through the connected GitHub repository API against the stated commit. The implementation worker must run the verification matrix in Task 14 on a real checkout before claiming completion.
 

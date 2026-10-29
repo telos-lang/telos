@@ -17,7 +17,7 @@ deferred_reason: null
 
 Scope: **PLANNED** (dispatch-ready). Single-writer on `vm.rs` + `value.rs` → **worktree-isolate**;
 serialize against any in-flight unit whose write-set touches `vm.rs`/`value.rs`
-([[phalcom-concurrent-session-hazards]]). Ports three Wren perf techniques judged *take-now* in the
+([[telos-concurrent-session-hazards]]). Ports three Wren perf techniques judged *take-now* in the
 2026-07-13 Wren analysis; the three v0.3 items (symbol-indexed table, micro-superinstructions,
 primitive in-place ABI) are registered in [DEFERRED.md](../../DEFERRED.md), not here.
 
@@ -28,7 +28,7 @@ behavior**. Three independent changes, all guarded by the existing golden corpus
 
 ## Spec anchor — none required (behavior-invariant optimization)
 No surface semantics change, so no spec § / ADR is amended (a new ADR is only owed when behavior
-changes — `documentation-and-adrs`). **The golden `.ph` corpus and `tests/invariants.rs` ARE the
+changes — `documentation-and-adrs`). **The golden `.telos` corpus and `tests/invariants.rs` ARE the
 anchor:** the unit is correct iff every existing golden stays byte-identical. Grounded in Wren
 precedent (`wren_vm.c` LOAD_FRAME/STORE_FRAME, `wren_vm.h` `wrenGetClassInline`) + the analysis above.
 
@@ -75,12 +75,12 @@ every `CODE_CALL`.
   compiler doesn't already reorder (LLVM may); keep the change only if it measures or is a wash.
 
 ## Write-set (STOP-and-report if outside)
-- `phalcom-core/src/vm.rs` — `run_until_inner` loop-local hoist, `Invoke` derived-selector probe,
+- `telos-core/src/vm.rs` — `run_until_inner` loop-local hoist, `Invoke` derived-selector probe,
   `call_method` (only if the hoist touches frame push/pop).
-- `phalcom-core/src/value.rs` — `Value::class` arm order; `lookup_method` init-fallback alloc removal.
-- `phalcom-core/src/class.rs` — **only if** Change 2 stores precomputed derived `Symbol`s on the
+- `telos-core/src/value.rs` — `Value::class` arm order; `lookup_method` init-fallback alloc removal.
+- `telos-core/src/class.rs` — **only if** Change 2 stores precomputed derived `Symbol`s on the
   class row (finalize-time). If it needs `universe.rs`/`heap.rs` beyond a field add → STOP-and-report.
-- `phalcom-core/tests/` — **no new goldens** (behavior-invariant); optionally a `criterion` dispatch
+- `telos-core/tests/` — **no new goldens** (behavior-invariant); optionally a `criterion` dispatch
   micro-bench if a bench harness exists (else skip, note it).
 - **Floor: +0** (no primitive, no surface change).
 
@@ -96,7 +96,7 @@ every `CODE_CALL`.
   Change 1 (riskiest, last).
 
 ## Reviewer
-ON — independent `phalcom-reviewer`; writer ≠ approver. Reviewer confirms: **no observable-behavior
+ON — independent `telos-reviewer`; writer ≠ approver. Reviewer confirms: **no observable-behavior
 change** (goldens byte-identical), the register-hoist re-syncs correctly on **every** frame
 transition (call / return / non-local return / fiber-switch — a stale hoisted `ip`/chunk after a
 fiber switch is the classic bug), no `unsafe` without justification, and the alloc-removal resolves

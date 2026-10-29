@@ -4,7 +4,7 @@
 
 This reference explains how ordinary types interact with path-sensitive propositions and contracts without collapsing the type checker into the prover.
 
-Phalcom's future `@requires`, `@ensures`, and invariants make this boundary important: a checker may know `x : Int`, flow analysis may know `x > 0`, and a prover may establish a stronger theorem. Those facts should cooperate while remaining distinct semantic domains.
+Telos's future `@requires`, `@ensures`, and invariants make this boundary important: a checker may know `x : Int`, flow analysis may know `x > 0`, and a prover may establish a stronger theorem. Those facts should cooperate while remaining distinct semantic domains.
 
 ## 1. Refinement type idea
 
@@ -22,7 +22,7 @@ Set interpretation:
 
 Formation requires `P` to be a meaningful proposition over values of `T` under the chosen logic.
 
-Phalcom need not expose full refinement-type syntax to exploit refinement facts internally.
+Telos need not expose full refinement-type syntax to exploit refinement facts internally.
 
 ## 2. Separate canonical type from proposition environment
 
@@ -223,11 +223,11 @@ P => Q
 
 This connects subtype checking to a theorem prover and can make type checking expensive/undecidable if predicates are unrestricted.
 
-Phalcom should adopt full refinement subtyping only with a carefully bounded logic/solver architecture.
+Telos should adopt full refinement subtyping only with a carefully bounded logic/solver architecture.
 
 ## 12. Decidability and budget
 
-General Phalcom code as predicates is undecidable. Options:
+General Telos code as predicates is undecidable. Options:
 
 - restricted decidable predicate language;
 - SMT-supported fragment;

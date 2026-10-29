@@ -85,11 +85,11 @@ These commands passed at the pushed P1 checkpoint or during the corresponding
 focused correction:
 
 ```text
-cargo test -p phalcom-core --test core native_surface_contracts::time_ -- --nocapture
-cargo test -p phalcom-core --test core modules_runtime::time_p1_ -- --nocapture
-cargo test -p phalcom-core --test language-corpus corpus::time -- --nocapture
-cargo test -p phalcom-core timezone --lib -- --nocapture
-cargo test -p phalcom-modules --test builtin_provider builtin_universe_provider_has_virtual_identity_and_exports -- --nocapture
+cargo test -p telos-core --test core native_surface_contracts::time_ -- --nocapture
+cargo test -p telos-core --test core modules_runtime::time_p1_ -- --nocapture
+cargo test -p telos-core --test language-corpus corpus::time -- --nocapture
+cargo test -p telos-core timezone --lib -- --nocapture
+cargo test -p telos-modules --test builtin_provider builtin_universe_provider_has_virtual_identity_and_exports -- --nocapture
 ```
 
 The timezone adapter unit lane passed four tests while the adapter was being
@@ -205,17 +205,17 @@ The following remain blockers to declaring all of C2 complete:
 The latest inline verification produced:
 
 ```text
-cargo check -p phalcom-core                              PASS
-cargo test -p phalcom-core timezone --lib               PASS (6 tests)
-cargo test -p phalcom-core core modules_runtime::time_p1_ PASS (3 tests)
-cargo test -p phalcom-core language-corpus corpus::time PASS (positive time corpus)
-cargo test -p phalcom-core language-corpus corpus::time_negative BLOCKED
+cargo check -p telos-core                              PASS
+cargo test -p telos-core timezone --lib               PASS (6 tests)
+cargo test -p telos-core core modules_runtime::time_p1_ PASS (3 tests)
+cargo test -p telos-core language-corpus corpus::time PASS (positive time corpus)
+cargo test -p telos-core language-corpus corpus::time_negative BLOCKED
 ```
 
 The negative-lane failure is specifically:
 
 ```text
-time/negative/duration_fractional.ph unexpectedly succeeded
+time/negative/duration_fractional.telos unexpectedly succeeded
 ```
 
 The core crate emits only a dead-code warning for the adapter generation

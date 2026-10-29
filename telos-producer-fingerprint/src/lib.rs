@@ -3,7 +3,7 @@
 pub mod manifest;
 pub use manifest::{PRODUCER_INPUTS, ProducerCrateEntry, ProducerImpact};
 
-use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;

@@ -1122,7 +1122,7 @@ But because it broadens the scope beyond the original covering-impl bug, its inc
 The repository walkthrough records successful focused runs including:
 
 ```text
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 impls::bodies          17 passed
 impls::signatures       4 passed
 record_rows_field_keys 14 passed

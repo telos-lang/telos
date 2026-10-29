@@ -91,7 +91,7 @@ The checkpoint's later continuation record also states that:
 Live branch inspected:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/artifact-universe-consolidation
 HEAD: aad6a88db904de04059ee9027240ab168b136c5c
 message: fix(artifact): complete P8 T3 validation groundwork
@@ -102,29 +102,29 @@ The attached checkpoint's active continuation state is older and still describes
 The live branch has since advanced through the P8 executable work. Those commits are not merely documentation-only. Between the P2 continuation and current `aad6a88db`, executable work also touched P2-owned or P2-certified files including:
 
 ```text
-phalcom-core/tests/artifact_allocation.rs
+telos-core/tests/artifact_allocation.rs
 
-phalcom-modules/src/project.rs
-phalcom-modules/src/resolver.rs
-phalcom-modules/src/topology.rs
-phalcom-modules/tests/package_authority.rs
+telos-modules/src/project.rs
+telos-modules/src/resolver.rs
+telos-modules/src/topology.rs
+telos-modules/tests/package_authority.rs
 
-phalcom-semantic/src/artifact/export.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/manifest.rs
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/artifact/query_policy.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/declarations.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/metadata/import.rs
-phalcom-semantic/src/prelude.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/static_eval/machine.rs
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/artifact/export.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/manifest.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/artifact/query_policy.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/declarations.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/import.rs
+telos-semantic/src/prelude.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/static_eval/machine.rs
+telos-semantic/src/types/store.rs
 
 multiple semantic artifact / canonical-image / fingerprint tests
 ```
@@ -259,7 +259,7 @@ fn artifact_backed_slotmap_runtime_tests_bootstrap_vm_with_generic_intrinsic_adt
         .expect("artifact compilation of slotmap runtime tests");
     assert_eq!(art_tests.modules.len(), 8);
 
-    let _vm = phalcom_core::vm::VM::new();
+    let _vm = telos_core::vm::VM::new();
 }
 ```
 
@@ -388,13 +388,13 @@ The closure task is:
 At current head:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 ```
 
 Also require the current header/schema hostile cases to reject incompatible tuples.
@@ -508,13 +508,13 @@ At minimum:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic-artifact -- --nocapture
+cargo test -p telos-semantic --test semantic-artifact -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_query_import_test -- --nocapture
+cargo test -p telos-semantic --test artifact_query_import_test -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact --test round_trip_test -- --nocapture
+cargo test -p telos-compiler-artifact --test round_trip_test -- --nocapture
 ```
 
 Also execute the current exact native semantic parity tests for:
@@ -628,9 +628,9 @@ If it fails:
 ### Current-head acceptance command
 
 ```sh
-PHALCOM_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-r4-close-universe.telosc \
+TELOS_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-r4-close-universe.telosc \
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --features allocation-diagnostics \
   --test artifact-allocation \
   -- --nocapture --test-threads=1
@@ -640,7 +640,7 @@ Then:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib \
+cargo test -p telos-core --lib \
   loaded_artifact_prepublication_failures_are_retryable \
   -- --nocapture
 ```
@@ -722,15 +722,15 @@ Required contract:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib artifact::query_policy -- --nocapture
+cargo test -p telos-semantic --lib artifact::query_policy -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
   required_root_dependency_closure_rejects_missing_and_stale_live_evidence \
   -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_query_import_test -- --nocapture
+cargo test -p telos-semantic --test artifact_query_import_test -- --nocapture
 ```
 
 Also run current tests proving:
@@ -878,7 +878,7 @@ Example:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic \
+cargo test -p telos-semantic --test semantic \
   ordinary_image_session \
   -- --nocapture
 ```
@@ -908,7 +908,7 @@ The live semantic artifact module still contains two conceptually different path
 ```text
 current DTOs
     ->
-phalcom-semantic::artifact::import
+telos-semantic::artifact::import
     ->
 current SemanticSnapshot
     ->
@@ -921,7 +921,7 @@ SemanticWorkspaceSession::from_image
 
 ## Parallel staging path
 
-`phalcom-semantic/src/artifact/mod.rs` still exposes:
+`telos-semantic/src/artifact/mod.rs` still exposes:
 
 ```rust
 pub struct ImportedCompilerImage {
@@ -1124,7 +1124,7 @@ atomically write it
 Child process starts without canonical Universe initialization:
 
 ```text
-set PHALCOM_DENY_SOURCE_BOOTSTRAP=1
+set TELOS_DENY_SOURCE_BOOTSTRAP=1
 load that exact artifact
 construct SemanticWorkspaceSession::from_image
 compile a novel inline program
@@ -1232,10 +1232,10 @@ Run:
 
 ```sh
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test cli-smoke
+cargo test -p telos-core --test cli-smoke
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 ```
 
 Also run the current focused package-parse compile regression.
@@ -1297,11 +1297,11 @@ Do not reuse an old baseline failure classification without current evidence.
 Required:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib
 ```
 
 If a full semantic/core suite is operationally prohibitive, the closure record may separate unrelated corpus timeouts from P2-owned partitions, but all P2-owned artifact/canonical/session tests must run.
@@ -1917,22 +1917,22 @@ First establish whether current `aad6a88db` still satisfies the already-implemen
 Run, in order:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-compiler-artifact
+cargo test -p telos-compiler-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic-artifact -- --nocapture
+cargo test -p telos-semantic --test semantic-artifact -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_query_import_test -- --nocapture
+cargo test -p telos-semantic --test artifact_query_import_test -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib artifact::query_policy -- --nocapture
+cargo test -p telos-semantic --lib artifact::query_policy -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib \
+cargo test -p telos-semantic --lib \
 required_root_dependency_closure_rejects_missing_and_stale_live_evidence \
 -- --nocapture
 ```

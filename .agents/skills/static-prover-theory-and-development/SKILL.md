@@ -1,21 +1,21 @@
 ---
 name: static-prover-theory-and-development
-description: Use when designing, specifying, implementing, reviewing, testing, or optimizing Phalcom static proving, contract verification, verification-condition generation, symbolic execution, proof IR, SMT/decision-procedure integration, loop or recursion reasoning, heap/frame reasoning, proof diagnostics, proof caching, trusted native summaries, or any feature that must distinguish proven, disproven, and unknown program properties.
-compatibility: Designed for Phalcom's Rust compiler/checker/semantic stack and future static-prover integration; assumes shared semantic identities, CFG/IR facts, optional correctness-participating typing, contracts, runtime metadata, diagnostics, modules, and native/FFI boundaries.
+description: Use when designing, specifying, implementing, reviewing, testing, or optimizing Telos static proving, contract verification, verification-condition generation, symbolic execution, proof IR, SMT/decision-procedure integration, loop or recursion reasoning, heap/frame reasoning, proof diagnostics, proof caching, trusted native summaries, or any feature that must distinguish proven, disproven, and unknown program properties.
+compatibility: Designed for Telos's Rust compiler/checker/semantic stack and future static-prover integration; assumes shared semantic identities, CFG/IR facts, optional correctness-participating typing, contracts, runtime metadata, diagnostics, modules, and native/FFI boundaries.
 ---
 
-# Static Prover Theory and Development for Phalcom
+# Static Prover Theory and Development for Telos
 
 ## Overview
 
-This skill equips an implementation agent to move from a Phalcom semantic property to a defensible proof result and back to a source-level explanation. Its central subject is not “using an SMT solver”; it is the construction of a sound verification pipeline whose assumptions correspond to actual Phalcom semantics.
+This skill equips an implementation agent to move from a Telos semantic property to a defensible proof result and back to a source-level explanation. Its central subject is not “using an SMT solver”; it is the construction of a sound verification pipeline whose assumptions correspond to actual Telos semantics.
 
-A static prover is one semantic consumer among many. It must consume the same semantic identities, control-flow model, type facts, effect summaries, dispatch rules, module revisions, and source provenance that support the compiler, checker, LSP, diagnostics, refactoring, and optimizer. Do not create a prover-only shadow language unless it is an explicitly verified lowering with a documented correspondence to Phalcom.
+A static prover is one semantic consumer among many. It must consume the same semantic identities, control-flow model, type facts, effect summaries, dispatch rules, module revisions, and source provenance that support the compiler, checker, LSP, diagnostics, refactoring, and optimizer. Do not create a prover-only shadow language unless it is an explicitly verified lowering with a documented correspondence to Telos.
 
 The essential pipeline is:
 
 ```text
-Phalcom source/specification
+Telos source/specification
         ↓
 shared parse + semantic identities
         ↓
@@ -45,16 +45,16 @@ Load neighboring skills rather than duplicating their intellectual ownership:
 - `programming-language-semantics` owns operational/denotational semantic technique and language-level control/evaluation laws.
 - `type-theory` owns general type relations, substitution, kinds, polymorphism, variance, recursive types, gradual typing theory, and formal typing machinery.
 - `static-analysis-and-abstract-interpretation` owns lattices, monotone frameworks, abstract domains, widening, interprocedural fixed points, and sound approximation.
-- `phalcom-semantic-model` owns Phalcom semantic identity, scopes, bindings, shared facts, provenance, and semantic-query architecture.
+- `telos-semantic-model` owns Telos semantic identity, scopes, bindings, shared facts, provenance, and semantic-query architecture.
 - `semantic-analysis-theory-and-development` owns reusable CFG/dataflow/call-summary construction rather than prover-specific reimplementation.
 - Future `type-checker-development` or equivalent owns the concrete checker algorithm; this skill consumes checker facts and verifies propositions over executions.
 - Rust/compiler-engineering skills own general arena, interning, ownership, and performance patterns. This skill specifies prover-specific invariants for those representations.
 
 This skill owns the bridge from those domains into proof obligations, proof trust, solver models, proof diagnostics, and proof-sensitive optimization/runtime policy.
 
-## Current Phalcom boundary
+## Current Telos boundary
 
-Repository inspection is mandatory before repository-specific work. As of the repository state inspected while this skill was deepened, Phalcom has implemented contract attributes such as `@requires` and `@ensures` as compiler AST-to-AST weaves with runtime checks. That is CURRENT behavior. A full static prover is FUTURE/PLANNED unless repository evidence encountered by the agent says otherwise.
+Repository inspection is mandatory before repository-specific work. As of the repository state inspected while this skill was deepened, Telos has implemented contract attributes such as `@requires` and `@ensures` as compiler AST-to-AST weaves with runtime checks. That is CURRENT behavior. A full static prover is FUTURE/PLANNED unless repository evidence encountered by the agent says otherwise.
 
 Important current observations to re-check rather than memorize blindly:
 
@@ -73,7 +73,7 @@ Use this skill when the task includes any of the following:
 - deciding whether a property is statically provable, runtime-checked, advisory, or uncheckable;
 - designing verification conditions, weakest preconditions, symbolic execution, or proof IR;
 - implementing proof handling for loops, recursion, exceptions, non-local return, dynamic sends, reflection, fibers, modules, native code, or FFI;
-- mapping Phalcom values/types/heaps to solver sorts and theories;
+- mapping Telos values/types/heaps to solver sorts and theories;
 - integrating abstract interpretation with theorem proving;
 - producing counterexamples and proof diagnostics;
 - designing proof cache keys, incremental invalidation, solver budgets, or deterministic parallel proving;
@@ -165,7 +165,7 @@ Continue(loop, heap)
 Suspend(effect, continuation, heap)
 ```
 
-The exact representation can differ, but implicit “fall-through-only” semantics are insufficient for Phalcom.
+The exact representation can differ, but implicit “fall-through-only” semantics are insufficient for Telos.
 
 ### 7. Generate obligations compositionally
 
@@ -185,7 +185,7 @@ For obligation `VC`, common SMT use asks about `¬VC`:
 
 ```text
 unsat    => Proven, assuming encoding and solver are trusted
-sat      => Disproven only if the model corresponds to a valid Phalcom state
+sat      => Disproven only if the model corresponds to a valid Telos state
 unknown  => Unknown(reason)
 error    => Unknown/backend failure, never compiler success
 ```
@@ -303,7 +303,7 @@ A source-position-only cache key is not sufficient.
 - Unrolling loops/recursion to a fixed depth and reporting `Proven`.
 - Modeling `Float` as mathematical real for exact runtime claims.
 - Collapsing timeout, ambiguity, unsupported theory, dynamic boundary, and missing invariant into one undifferentiated `Unknown`.
-- Reporting raw solver models that violate Phalcom runtime/class invariants.
+- Reporting raw solver models that violate Telos runtime/class invariants.
 - Caching proof solely by source text/body hash.
 - Letting third-party packages forge “trusted native” summaries.
 - Removing runtime checks based on type inference that is advisory or analysis-budget-limited.
@@ -324,7 +324,7 @@ Load only the references needed for the task, but load the intellectual engine b
 - [recursion-and-procedure-summaries.md](references/recursion-and-procedure-summaries.md) — modular recursion, SCCs, contracts, termination and recursive data.
 - [heap-aliasing-and-frame-conditions.md](references/heap-aliasing-and-frame-conditions.md) — heap SSA, aliasing, framing, old-state snapshots, collections, ownership/separation boundaries.
 - [exceptions-nonlocal-control-and-effects.md](references/exceptions-nonlocal-control-and-effects.md) — abrupt control, cleanup, callbacks, effect summaries.
-- [dynamic-dispatch-reflection-and-open-world-proof.md](references/dynamic-dispatch-reflection-and-open-world-proof.md) — Phalcom dispatch, reflection, class mutation, protocol contracts, closed/open-world proof.
+- [dynamic-dispatch-reflection-and-open-world-proof.md](references/dynamic-dispatch-reflection-and-open-world-proof.md) — Telos dispatch, reflection, class mutation, protocol contracts, closed/open-world proof.
 - [typing-gradual-boundaries-and-proofs.md](references/typing-gradual-boundaries-and-proofs.md) — checker facts, refinements, Dynamic/unknown distinctions, runtime type validation.
 - [modules-native-and-ffi-trust.md](references/modules-native-and-ffi-trust.md) — module initialization, native contracts, FFI effects, trust tiers and versioning.
 - [fibers-concurrency-and-proof-boundaries.md](references/fibers-concurrency-and-proof-boundaries.md) — suspension/interference, cooperative scheduling assumptions, future parallelism.
@@ -332,8 +332,8 @@ Load only the references needed for the task, but load the intellectual engine b
 - [prover-architecture-and-incrementality.md](references/prover-architecture-and-incrementality.md) — query architecture, dependencies, snapshots, cancellation/budgets, proof caching.
 - [proof-engineering-in-rust.md](references/proof-engineering-in-rust.md) — Rust IDs/arenas/terms, solver isolation, memory/performance, deterministic concurrency.
 - [testing-and-soundness.md](references/testing-and-soundness.md) — layered tests, negative/mutation/differential testing, fuzzing, incremental equivalence.
-- [phalcom-current-contracts-and-proof-integration.md](references/phalcom-current-contracts-and-proof-integration.md) — repository-grounded boundary between CURRENT runtime contract weaving and FUTURE static proof integration.
-- [phalcom-prover-roadmap.md](references/phalcom-prover-roadmap.md) — staged capability plan and prerequisites.
+- [telos-current-contracts-and-proof-integration.md](references/telos-current-contracts-and-proof-integration.md) — repository-grounded boundary between CURRENT runtime contract weaving and FUTURE static proof integration.
+- [telos-prover-roadmap.md](references/telos-prover-roadmap.md) — staged capability plan and prerequisites.
 - [comparative-provers-and-reading.md](references/comparative-provers-and-reading.md) — precedent matrix and what to study without cargo-culting.
 - [review-and-validation-scenarios.md](references/review-and-validation-scenarios.md) — pressure tests for agent/reviewer competence.
 
@@ -352,4 +352,4 @@ Before claiming a prover change correct, require evidence at the right levels:
 9. Trusted native contracts have executable conformance tests or another justified validation mechanism.
 10. Runtime-check removal and optimizer uses are tested under the exact execution mode whose assumptions were proved.
 
-A proof feature is incomplete if it only “gets unsat from the solver.” The implementation must establish that the generated formula means the intended Phalcom property, that its assumptions are justified, and that the result remains valid as the program and semantic environment evolve.
+A proof feature is incomplete if it only “gets unsat from the solver.” The implementation must establish that the generated formula means the intended Telos property, that its assumptions are justified, and that the result remains valid as the program and semantic environment evolve.

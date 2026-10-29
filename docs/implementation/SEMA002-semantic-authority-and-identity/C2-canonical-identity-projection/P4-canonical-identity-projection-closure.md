@@ -14,7 +14,7 @@ deferred_reason: null
 ---
 # SEMA002.C2.P4 — canonical identity projection checklist
 
-> Task tracker for `phalcom_semantic_correctness_single_world_takeover_part2_canonical_identity_projection_advisory_takeover_spec.md`.
+> Task tracker for `telos_semantic_correctness_single_world_takeover_part2_canonical_identity_projection_advisory_takeover_spec.md`.
 > Check an item only after implementation and focused verification pass. Live source overrides stale specification observations.
 
 ## Status key
@@ -37,7 +37,7 @@ deferred_reason: null
 - [x] Add compiler-owned `SourceOwner`, `SourceSite`, and `SemanticTargetId`.
 - [x] Test canonical declaration/callable/field identity across revisions.
 - [x] Test stale `SourceSiteRef` rejection across snapshots.
-- [x] Run focused source-index test and `cargo check -p phalcom-semantic`.
+- [x] Run focused source-index test and `cargo check -p telos-semantic`.
 
 ### Task 2 — Move lexical source identity into compiler ownership
 
@@ -116,7 +116,7 @@ deferred_reason: null
 
 ## Verification log
 
-- `VERIFIED`: Task 1 source-site identity tests passed (3/3); `cargo check -p phalcom-semantic`, `cargo fmt --all -- --check`, and scoped `git diff --check` passed.
+- `VERIFIED`: Task 1 source-site identity tests passed (3/3); `cargo check -p telos-semantic`, `cargo fmt --all -- --check`, and scoped `git diff --check` passed.
 - `VERIFIED`: Task 2 scope/source identity tests passed (5/5); compiler check and formatting passed.
 - `VERIFIED`: Task 3 interval/occurrence tests passed; AST-wide occurrence collection, selector target projection, compiler snapshot publication, reverse-target index, and large-index coverage passed.
 - `VERIFIED`: Formal source attachment and indexed formal projection tests passed; non-fatal attachment incidents and machine-readable formal readiness status are published; workspace, callable-dependency, product-stability, and presentation focused suites passed.
@@ -132,7 +132,7 @@ deferred_reason: null
 - `VERIFIED THIS SLICE`: Exact-source hover target presentation now selects compiler callable, declaration, and field identities/surfaces before protocol rendering; formal return and advisory return products remain compiler-owned. Exact-source parameter inlay hints resolve callable/slot identity from compiler source bindings and signatures before reading advisory products. Focused hover, workspace-semantic, semantic-consistency, inlay, and LSP check gates pass; lexical binding/member hover adapters and non-source inlay enumeration remain open.
 - `VERIFIED THIS SLICE`: Compiler-covered occurrence lookup now returns the compiler source-index occurrence even when its target is unresolved and carries only a bounded hint; the legacy LSP occurrence index is consulted only when compiler coverage is absent. Focused local binding/reference and cross-file definition tests pass; `git diff --check` passes for the owned files.
 - `VERIFIED THIS SLICE`: Compiler-covered reference lookup now returns the canonical reverse-target index when available and an empty result for unresolved compiler hints; legacy workspace-wide reference scans remain limited to unmapped compatibility requests. Focused local binding/reference and receiver-definition regressions pass.
-- `VERIFIED THIS SLICE`: Import/module completion now accepts the pinned compiler semantic snapshot and canonical importer module directly; exact-source requests use `ModuleQueryFacade`, while stale/unmapped requests return no semantic import result. Stage 3 completion and workspace semantic integration pass; `cargo check -p phalcom-lsp -p phalcom-modules` passes.
+- `VERIFIED THIS SLICE`: Import/module completion now accepts the pinned compiler semantic snapshot and canonical importer module directly; exact-source requests use `ModuleQueryFacade`, while stale/unmapped requests return no semantic import result. Stage 3 completion and workspace semantic integration pass; `cargo check -p telos-lsp -p telos-modules` passes.
 - `VERIFIED THIS SLICE`: Request-path filesystem audit found no semantic file reads in LSP handlers; `std::fs::read_to_string` remains confined to analysis-service worker scan/refresh functions. Focused hover, navigation, completion, inlay, token, and diagnostic gates remain green.
 - `VERIFIED THIS SLICE`: Request-path audit found no formal-analysis or advisory-solver invocation; handlers read immutable compiler products. Compatibility expression inference remains bounded to uncovered compiler expression sites, so duplicate authority deletion remains open.
 - `PENDING`: Tasks 10–12 remain partial because legacy LSP semantic compatibility ownership, standalone uncovered compiler expression sites, forbidden-pattern audit, and capability-suite closure are not complete.

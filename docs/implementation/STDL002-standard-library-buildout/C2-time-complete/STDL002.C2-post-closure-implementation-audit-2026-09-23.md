@@ -5,7 +5,7 @@ checkpoint: STDL002.C2
 kind: post-closure-implementation-audit
 status: FINAL
 prepared: 2026-09-23
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 audited_branch: main
 audited_head: 1c9985b6d449d8680667a91651ea64b2808c44ca
 integration_commit: 25a225e9d28317a8f6da90d7674ab30579920b09
@@ -30,7 +30,7 @@ The most consequential findings are:
 1. **Timezone object identity is backed by a collision-prone 64-bit hash.** A hash collision can make different zones compare equal and can cause an existing `TimeZone` object to begin resolving through another zone's backend handle after the collision overwrites the adapter map entry.
 2. **Named-zone canonical identity is incomplete.** The manually checked-in alias map covers only a small subset of IANA links, is case-sensitive, and is version-skewed with the bundled Jiff database. Equivalent accepted names can therefore compare unequal and serialize with noncanonical names.
 3. **Unnamed system zones lose rule semantics.** When Jiff discovers a real TZif/POSIX-rule zone without an IANA identifier, the adapter collapses the full rule set to the offset at the current instant, turning a potentially DST-aware zone into a fixed offset.
-4. **Native local civil resolution silently narrows/aliases large years.** `resolveNative` converts an arbitrary Phalcom `Int` year to `i64` and then uses unchecked `as i16`; values such as `65536` can wrap to year `0` and produce a valid but incorrect result instead of a backend-range error.
+4. **Native local civil resolution silently narrows/aliases large years.** `resolveNative` converts an arbitrary Telos `Int` year to `i64` and then uses unchecked `as i16`; values such as `65536` can wrap to year `0` and produce a valid but incorrect result instead of a backend-range error.
 5. **UTC and fixed-offset operations are unnecessarily limited by Jiff's finite timestamp/civil range.** P1's `Timestamp` and civil model are wider, but all zoned projection/resolution paths currently pass through Jiff even when UTC/fixed arithmetic can be done exactly in source/general integer arithmetic.
 6. **Canonical fractional formatting is wrong for nanoseconds with leading zeroes.** `Time.new(..., 1).toString` emits `.1`, which conventionally parses as 100,000,000 ns under the library's own parser rather than 1 ns. The same defect propagates to `DateTime`, `Timestamp`, and `ZonedDateTime` text.
 7. **Expanded/negative year canonical text is not implemented correctly.** `Date`/`Timestamp` formatting does not implement the P2 four-digit/signed-expanded year grammar, and `Date.parse` cannot parse a negative year because it naïvely splits on `-`.
@@ -69,24 +69,24 @@ The audit inspected the live equivalents of:
 ```text
 Cargo.toml
 Cargo.lock
-phalcom-core/Cargo.toml
+telos-core/Cargo.toml
 
-phalcom-core/core/universe/src/time/**
-phalcom-core/src/timezone.rs
-phalcom-core/src/iana_links.rs
-phalcom-core/src/primitive/time.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/vm/bootstrap.rs
+telos-core/core/universe/src/time/**
+telos-core/src/timezone.rs
+telos-core/src/iana_links.rs
+telos-core/src/primitive/time.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/gc.rs
+telos-core/src/vm/bootstrap.rs
 
-phalcom-native-surface/src/generated.rs
-phalcom-native-meta/src/universe.rs
+telos-native-surface/src/generated.rs
+telos-native-meta/src/universe.rs
 
-phalcom-core/tests/fixtures/language/time/**
-phalcom-core/tests/core/native/contracts.rs
-phalcom-core/tests/core/modules/runtime.rs
-phalcom-core/tests/core/reflection/type_metadata.rs
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-core/tests/fixtures/language/time/**
+telos-core/tests/core/native/contracts.rs
+telos-core/tests/core/modules/runtime.rs
+telos-core/tests/core/reflection/type_metadata.rs
+telos-semantic/tests/semantic/capabilities/time.rs
 
 docs/spec/current/core/floor-census.md
 docs/implementation/STDL002-standard-library-buildout/C2-time-complete/**
@@ -199,7 +199,7 @@ The bundled named-zone database is lazy. `utc()` and `fixed()` do not initialize
 
 `TimeZone` currently exposes:
 
-```phalcom
+```telos
 TimeZone.utc
 TimeZone.fixed(offset)
 TimeZone.named(identifier)
@@ -298,7 +298,7 @@ This section explicitly retires or updates the findings from the attached earlie
 
 | Previous finding | Current classification | Current evidence |
 |---|---|---|
-| B1 — P2 public source absent | **RESOLVED** | `timezone.ph`, `zone_transition.ph`, `resolution.ph`, `zoned.ph`, `testing/` now exist |
+| B1 — P2 public source absent | **RESOLVED** | `timezone.telos`, `zone_transition.telos`, `resolution.telos`, `zoned.telos`, `testing/` now exist |
 | B2 — timezone backend/dependency absent | **RESOLVED** | Jiff `0.2.37` + bundled tzdb landed |
 | B3 — VM/process tzdb snapshot/cache absent | **RESOLVED in architecture; verification incomplete** | VM owns lazy `TimeZoneAdapter`; named cache exists |
 | B4 — system timezone primitive absent | **PARTIALLY RESOLVED** | runtime/native operation exists, but required `@primitive` metadata/effect/floor inventory is still missing |
@@ -361,7 +361,7 @@ This report uses the following classes.
 
 **Classification:** BUG-HIGH / ARCH  
 **Status:** OPEN  
-**Primary code:** `phalcom-core/src/timezone.rs::{identity_hash, register_handle}`  
+**Primary code:** `telos-core/src/timezone.rs::{identity_hash, register_handle}`  
 **Affected public behavior:** `TimeZone.==`, `TimeZone.hash`, every native operation using the handle
 
 Current code derives the guest-visible identity from a 64-bit hash:
@@ -381,9 +381,9 @@ pub(crate) fn register_handle(&mut self, zone: ZoneHandle) -> i64 {
 }
 ```
 
-The Phalcom object stores only that `i64`; source equality is:
+The Telos object stores only that `i64`; source equality is:
 
-```phalcom
+```telos
 self.identityNative == other.identityNative
 ```
 
@@ -413,7 +413,7 @@ Add an adapter-level test that forces an artificial collision strategy or uses a
 
 **Classification:** BUG-HIGH  
 **Status:** OPEN  
-**Primary code:** `phalcom-core/src/timezone.rs::named`
+**Primary code:** `telos-core/src/timezone.rs::named`
 
 Jiff's `TimeZoneDatabase::get` is case-insensitive. The backend can accept a spelling such as:
 
@@ -463,7 +463,7 @@ All accepted spellings that denote the chosen canonical zone should converge to 
 
 **Classification:** BUG-HIGH / CHORE  
 **Status:** OPEN  
-**Primary code:** `phalcom-core/src/iana_links.rs`
+**Primary code:** `telos-core/src/iana_links.rs`
 
 The checked-in file claims:
 
@@ -510,7 +510,7 @@ Tests should sample aliases from every major `backward` section, not only `US/Ea
 
 **Classification:** BUG-HIGH / PORTABILITY  
 **Status:** OPEN  
-**Primary code:** `phalcom-core/src/timezone.rs::system`
+**Primary code:** `telos-core/src/timezone.rs::system`
 
 Current fallback:
 
@@ -526,7 +526,7 @@ Ok(self.fixed(offset))
 
 Jiff can discover a fully rule-bearing system timezone without an IANA identifier. A documented Unix case is `/etc/localtime` being a regular TZif file rather than a symlink. Jiff reads the TZif rules and can perform DST-safe arithmetic, but cannot name the zone.
 
-Phalcom currently discards that rule-bearing `TimeZone` and replaces it with one fixed offset sampled at the current instant.
+Telos currently discards that rule-bearing `TimeZone` and replaces it with one fixed offset sampled at the current instant.
 
 That means a system configured with an unnamed New-York-like TZif or POSIX DST rule can behave as:
 
@@ -540,7 +540,7 @@ This violates the goal that `TimeZone.system` return an ordinary stable zone val
 
 ### Required follow-up
 
-Add an adapter identity variant capable of retaining an unnamed but stable rule-bearing system zone, e.g. a VM-local opaque rule identity. Preserve the owned Jiff `TimeZone` rules for the lifetime of that Phalcom zone.
+Add an adapter identity variant capable of retaining an unnamed but stable rule-bearing system zone, e.g. a VM-local opaque rule identity. Preserve the owned Jiff `TimeZone` rules for the lifetime of that Telos zone.
 
 A fixed-offset fallback is appropriate only when the platform/backend genuinely provides only a fixed offset, not when a rule set is available but unnamed.
 
@@ -552,9 +552,9 @@ Also remove the unnecessary bundled-database initialization on the current fixed
 
 **Classification:** BUG-HIGH  
 **Status:** OPEN  
-**Primary code:** `phalcom-core/src/primitive/time.rs::timezone_resolve_native`
+**Primary code:** `telos-core/src/primitive/time.rs::timezone_resolve_native`
 
-The adapter first converts Phalcom integers to `i64`, then performs unchecked narrowing:
+The adapter first converts Telos integers to `i64`, then performs unchecked narrowing:
 
 ```rust
 let datetime = jiff::civil::DateTime::new(
@@ -568,7 +568,7 @@ let datetime = jiff::civil::DateTime::new(
 )
 ```
 
-Phalcom's P1 civil year is not represented as `i16`. An in-range `i64` value can wrap through `as i16` *before* Jiff checks its own `-9999..=9999` civil range. For example, a year congruent to `0` modulo 65536 can become year `0` and produce a valid but semantically unrelated timestamp.
+Telos's P1 civil year is not represented as `i16`. An in-range `i64` value can wrap through `as i16` *before* Jiff checks its own `-9999..=9999` civil range. For example, a year congruent to `0` modulo 65536 can become year `0` and produce a valid but semantically unrelated timestamp.
 
 This is worse than a range rejection: it can silently return the wrong instant.
 
@@ -589,7 +589,7 @@ Add boundary tests at:
 65536
 ```
 
-and representative huge Phalcom `Int` values.
+and representative huge Telos `Int` values.
 
 ---
 
@@ -603,7 +603,7 @@ P2 explicitly separated P1's arbitrary-precision `Timestamp`/civil domain from t
 
 Current implementation does not preserve that layering.
 
-Every offset/local/transition path begins by converting the Phalcom timestamp to `jiff::Timestamp`:
+Every offset/local/transition path begins by converting the Telos timestamp to `jiff::Timestamp`:
 
 ```rust
 let timestamp = timestamp_from_value(vm, &args[0])?;
@@ -637,11 +637,11 @@ This is a substantive unsatisfied library goal, not only a missing test.
 
 **Classification:** BUG-HIGH / SERIALIZATION  
 **Status:** OPEN  
-**Primary code:** `time/calendar/time.ph`, `time/timestamp.ph`
+**Primary code:** `time/calendar/time.telos`, `time/timestamp.telos`
 
 The P2 grammar requires exactly nine fractional digits whenever the nanosecond field is nonzero. Current formatting directly interpolates the integer:
 
-```phalcom
+```telos
 const fraction = if self.nanosecond == 0 { "" } else { ".\(self.nanosecond)" }
 ```
 
@@ -705,7 +705,7 @@ negative    -> '-' + absolute year padded to at least four digits
 
 Current `Date.toString` does:
 
-```phalcom
+```telos
 const yearText = "\(self.year)"
 ```
 
@@ -722,7 +722,7 @@ year 10000  -> 10000-01-01   (expected +10000-01-01)
 
 `Date.parse` is also incompatible with the planned grammar:
 
-```phalcom
+```telos
 const parts = text.split("-")
 ```
 
@@ -798,7 +798,7 @@ The current formatter can produce bracketed zoned text, but that text is not a s
 
 The live library can construct the same value manually:
 
-```phalcom
+```telos
 ZonedDateTime.from(timestamp, zone)
 ```
 
@@ -820,20 +820,20 @@ These are not necessary for semantic correctness, but their absence leaves the s
 
 Current package:
 
-```phalcom
-// time/testing/package.ph
+```telos
+// time/testing/.telos
 expose .clocks
 ```
 
 Current tests import:
 
-```phalcom
+```telos
 from universe.time.testing.clocks import ManualClock, ManualWallClock
 ```
 
 The intended public testing package was conceptually:
 
-```phalcom
+```telos
 from time.testing import ManualClock, ManualWallClock
 ```
 
@@ -852,13 +852,13 @@ Make `time.testing` re-export both classes while retaining `.clocks` as an inter
 
 `TimeZone` exposes:
 
-```phalcom
+```telos
 offsetSeconds(_ timestamp: Timestamp) -> Int
 ```
 
 This is used internally by:
 
-```phalcom
+```telos
 ZonedDateTime.offset -> UtcOffset
 ```
 
@@ -915,7 +915,7 @@ There is no fixed-zone zoned-format fixture, so this inconsistency is currently 
 
 Current parser finds the first `D` but never verifies that it is the final character:
 
-```phalcom
+```telos
 const dayEnd = text.indexOf("D")
 ...
 const dayText = text.slice(monthEnd + 1, dayEnd)
@@ -940,14 +940,14 @@ Add an exact-end check and negative fixtures for trailing bytes, duplicate desig
 
 The runtime host observation exists:
 
-```phalcom
+```telos
 @class
 internal native systemNative -> TimeZone
 ```
 
 but it lacks:
 
-```phalcom
+```telos
 @primitive
 ```
 
@@ -1095,7 +1095,7 @@ The defect is specifically that **UTC/fixed** routes currently share this bounde
 The year-cast defect is a symptom of the lack of one canonical conversion function:
 
 ```text
-Phalcom DateTime -> Result<jiff::civil::DateTime, BackendRangeError>
+Telos DateTime -> Result<jiff::civil::DateTime, BackendRangeError>
 ```
 
 All named-zone local-resolution entry points should go through a checked helper rather than direct casts inside the native provider.
@@ -1250,7 +1250,7 @@ This is architecturally correct: Rust/Jiff implementation does not make an opera
 
 ## 10.4 Public backend type leakage
 
-No Jiff type appears in the public Phalcom source surface. Native fact transport uses `Int`, `String`, and `List<Int>` and source materializes Phalcom values/enums.
+No Jiff type appears in the public Telos source surface. Native fact transport uses `Int`, `String`, and `List<Int>` and source materializes Telos values/enums.
 
 That core C2 ownership invariant is satisfied.
 
@@ -1305,7 +1305,7 @@ Current `TimeZone.system`:
 - performs discovery each call rather than returning a mutable singleton;
 - uses fallible Jiff system discovery rather than silently choosing UTC;
 - when an IANA name is available, resolves it through the VM's bundled named database, yielding stable rules for that returned object;
-- returns an ordinary Phalcom `TimeZone` object.
+- returns an ordinary Telos `TimeZone` object.
 
 Those are strong properties.
 
@@ -1392,7 +1392,7 @@ These are not all runtime bugs, but they were explicit C2 completion goals and r
 
 **Classification:** VERIFY / HIGH
 
-`phalcom-core/tests/core/modules/runtime.rs` contains P1 ordinary-package tests only. No final ordinary project fixture was found that:
+`telos-core/tests/core/modules/runtime.rs` contains P1 ordinary-package tests only. No final ordinary project fixture was found that:
 
 ```text
 imports TimeZone/ZonedDateTime normally
@@ -1472,7 +1472,7 @@ and verify no public `System.timeZone` seam exists.
 
 **Classification:** VERIFY / PORTABILITY
 
-No focused system timezone success/failure test was found. `timezone_now.ph` exercises `ZonedDateTime.now`, but only checks the returned type and is inherently environment dependent; it does not certify discovery semantics.
+No focused system timezone success/failure test was found. `timezone_now.telos` exercises `ZonedDateTime.now`, but only checks the returned type and is inherently environment dependent; it does not certify discovery semantics.
 
 Add a platform-controlled seam or process-level `TZ` fixtures where supported.
 
@@ -1565,7 +1565,7 @@ This does not prove current tests fail. It means the requested final certificati
 
 `ZonedDateTime` obtains local civil fields through:
 
-```phalcom
+```telos
 internal localParts -> List<Int> {
   self.timeZone.localNative(self.timestamp.unixNanoseconds)
 }
@@ -1575,7 +1575,7 @@ Each call allocates a guest `List` with seven integers.
 
 Then:
 
-```phalcom
+```telos
 dateTime -> DateTime { DateTime.new(self.date, self.time) }
 ```
 
@@ -1587,7 +1587,7 @@ This does not reopen the database, but it creates avoidable native dispatches an
 
 At source level, fetch `localParts` once per compound operation:
 
-```phalcom
+```telos
 const parts = self.localParts
 ```
 
@@ -1748,7 +1748,7 @@ nowIn
 inZone
 ```
 
-The P2 plan allowed adaptation to live syntax, so this is not automatically a defect. It is nevertheless worth stabilizing once Phalcom's final labeled-selector conventions are settled.
+The P2 plan allowed adaptation to live syntax, so this is not automatically a defect. It is nevertheless worth stabilizing once Telos's final labeled-selector conventions are settled.
 
 ## 17.5 Numeric projections from arbitrary-precision values
 
@@ -1995,7 +1995,7 @@ global test-clock replacement
 public System.now/System.timeZone facade
 ```
 
-Likewise, Jiff's finite named-zone/civil range is acceptable as an **interop boundary**. The defect is only where that finite range silently corrupts or unnecessarily narrows Phalcom's wider source domains.
+Likewise, Jiff's finite named-zone/civil range is acceptable as an **interop boundary**. The defect is only where that finite range silently corrupts or unnecessarily narrows Telos's wider source domains.
 
 ---
 
@@ -2151,7 +2151,7 @@ STDL002-AUD-037  P1 plan-body filename bookkeeping inconsistency
 
 # 25. Final assessment
 
-STDL002's closed implementation has achieved the most important architectural objective: Phalcom now has a coherent source-first temporal model spanning exact duration, monotonic clock domains, wall-clock timestamps, Gregorian civil values, fixed offsets, IANA named zones, ambiguity, zoned datetimes, current-time conveniences, deterministic test clocks, and a narrow Rust/Jiff rule backend without introducing temporal VM value kinds or public backend types.
+STDL002's closed implementation has achieved the most important architectural objective: Telos now has a coherent source-first temporal model spanning exact duration, monotonic clock domains, wall-clock timestamps, Gregorian civil values, fixed offsets, IANA named zones, ambiguity, zoned datetimes, current-time conveniences, deterministic test clocks, and a narrow Rust/Jiff rule backend without introducing temporal VM value kinds or public backend types.
 
 That is materially stronger than the earlier post-P2 audit reported, because that audit predated the integration commit.
 

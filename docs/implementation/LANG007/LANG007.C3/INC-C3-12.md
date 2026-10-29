@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P3`
 - Task/Gate: T4 / G4
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `518f66d19941eb24e379e60f64aa89df66643a8a`
 - Current revision: `518f66d19941eb24e379e60f64aa89df66643a8a` (working tree contains P3 T1–T3 work)
@@ -47,15 +47,15 @@ Expected for intrinsic Unit/Tuple/Record: bind and reuse their existing compiler
 ## 7. Relevant code path
 
 ```text
-phalcom-semantic/src/declarations.rs::bootstrap_universe_declarations
+telos-semantic/src/declarations.rs::bootstrap_universe_declarations
   -> registers static intrinsic facades; runtime Unit/Tuple/Record remain Classes
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
   -> skips only registered bodiless intrinsic static facades
-phalcom-core/src/compiler/lib/mod.rs::compile_statement
+telos-core/src/compiler/lib/mod.rs::compile_statement
   -> Statement::Data runtime product -> compile_data
-phalcom-core/src/compiler/lib/data_decl.rs::compile_data
+telos-core/src/compiler/lib/data_decl.rs::compile_data
   -> generic Data lowering and class global definition
-phalcom-core/src/native/source.rs::NativeSourceIndex::index_program
+telos-core/src/native/source.rs::NativeSourceIndex::index_program
   -> Class / sum-only owner presentation indexing
 ```
 

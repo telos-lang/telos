@@ -2,7 +2,7 @@
 
 **Status:** Ratified, implementation-ready
 **Authority:** Normative architecture after completed two-axis tower
-**Primary owners:** `phalcom-semantic` and `phalcom-modules`; consumer migrations in `phalcom-core` and `phalcom-lsp`
+**Primary owners:** `telos-semantic` and `telos-modules`; consumer migrations in `telos-core` and `telos-lsp`
 **Dependencies:** Completed Task 1–13 two-axis implementation; [program map](spec/README.md)
 **Produces:** bounded semantic relations, compiler-owned query database, stable identity boundary, partial-result diagnostics, immutable incrementally derived snapshots
 
@@ -12,10 +12,10 @@ This specification turns the current whole-workspace analyzer into the single in
 
 Crate ownership is normative:
 
-- `phalcom-modules`: stable project/module/source identities, parsed module products, interface construction, linking, reference/semantic/runtime graphs.
-- `phalcom-semantic`: type/kind store, declaration and callable typing, query scheduling, relations, constraint/flow/effect/proof facts, invalidation, diagnostics, immutable snapshots.
-- `phalcom-core`: entry selection, compile gate, semantic metadata export, bytecode/materialization, REPL sessions, runtime.
-- `phalcom-lsp`: source overlays, publication scheduling, protocol adaptation, advisory `ValueShape`; no independent formal type rules.
+- `telos-modules`: stable project/module/source identities, parsed module products, interface construction, linking, reference/semantic/runtime graphs.
+- `telos-semantic`: type/kind store, declaration and callable typing, query scheduling, relations, constraint/flow/effect/proof facts, invalidation, diagnostics, immutable snapshots.
+- `telos-core`: entry selection, compile gate, semantic metadata export, bytecode/materialization, REPL sessions, runtime.
+- `telos-lsp`: source overlays, publication scheduling, protocol adaptation, advisory `ValueShape`; no independent formal type rules.
 
 Non-goals:
 
@@ -31,21 +31,21 @@ Non-goals:
 
 | Finding | Evidence | Classification | Consequence |
 |---|---|---|---|
-| Type and kind IDs are explicitly store/snapshot-local | [`id.rs`](../../../../phalcom-semantic/src/types/id.rs#L3) | **Observed current implementation** | Raw IDs cannot key durable caches or public reflection. |
-| `TypeStore` densely interns types/kinds and records a kind for every type | [`store.rs`](../../../../phalcom-semantic/src/types/store.rs#L64) | **Observed current implementation** | Keep dense tables and canonicalization. |
-| Proper-type checks in tuple/record/callable construction are `debug_assert!` only | [`store.rs`](../../../../phalcom-semantic/src/types/store.rs#L312) | **Observed current implementation** | Release builds need checked construction or sealed trusted callers. |
-| `TypeKnowledge::known` accepts any raw `TypeId` without a store/kind check | [`evidence.rs`](../../../../phalcom-semantic/src/types/evidence.rs#L41) | **Observed current implementation** | The implemented ontology invariant is conventional, not API-enforced. Fix in Unit A1. |
-| Static type and denotation are independent fields | [`denotation.rs`](../../../../phalcom-semantic/src/types/denotation.rs#L6) | **Observed current implementation** | Preserve two-axis fact representation. |
-| Generic parameter IDs are interned from owner plus index | [`parameter.rs`](../../../../phalcom-semantic/src/types/parameter.rs#L6), [`store.rs`](../../../../phalcom-semantic/src/types/store.rs#L107) | **Observed current implementation** | Correct identity model; add variance/bounds without name-based identity. |
-| Workspace analysis creates a new `TypeStore` and performs phases in one function | [`workspace.rs`](../../../../phalcom-semantic/src/workspace.rs#L47) | **Observed current implementation** | Correct cold path; not the target incremental architecture. |
-| Immutable snapshot owns store, sources, surfaces, dispatch, declarations, hierarchy, diagnostics, and semantic graph | [`snapshot.rs`](../../../../phalcom-semantic/src/snapshot.rs#L17) | **Observed current implementation** | Good publication boundary; fields need stronger encapsulation and status/fingerprint tables. |
-| Semantic graph computes deterministic SCCs; runtime graph rejects cycles | [`graph.rs`](../../../../phalcom-modules/src/graph.rs#L194), [`graph.rs`](../../../../phalcom-modules/src/graph.rs#L251) | **Observed current implementation** | Reuse graph layers and SCC algorithm. Never bypass runtime-cycle error. |
-| Whole-workspace LSP path skips multiple failure classes and sorts modules after runtime-cycle error | [`analysis_service.rs`](../../../../phalcom-lsp/src/analysis_service.rs#L944) | **Observed current implementation** | This is a correctness/DX defect, not successful analysis. Replace with structured partial outcomes. |
-| Current semantic invalidation is only a fingerprint map | [`invalidation.rs`](../../../../phalcom-semantic/src/invalidation.rs#L6) | **Observed current implementation** | Move dependency recording/reverse invalidation into compiler-owned semantic DB. |
-| Advisory LSP already has source delta classification and reverse edges | [`invalidation.rs`](../../../../phalcom-lsp/src/semantic/invalidation.rs#L9), [`module_graph.rs`](../../../../phalcom-lsp/src/semantic/module_graph.rs#L96) | **Observed current implementation** | Transfer mechanics, not advisory semantics, into compiler DB. |
-| Compiler requires `AnalyzedProgram` before compilation | [`compile.rs`](../../../../phalcom-core/src/modules/compile.rs#L140), [`compile.rs`](../../../../phalcom-core/src/modules/compile.rs#L462) | **Observed current implementation** | Preserve one formal compile gate. |
-| LSP wraps the shared static snapshot while retaining advisory tables | [`snapshot.rs`](../../../../phalcom-lsp/src/semantic/snapshot.rs#L49) | **Observed current implementation** | Correct migration direction; delete LSP-owned static workspace builder after DB adoption. |
-| Fresh-store outputs compare structurally across generations | [`workspace.rs`](../../../../phalcom-semantic/tests/workspace.rs#L497) | **Observed test coverage** | Preserve structural determinism; internal numeric ID equality is not required across stores. |
+| Type and kind IDs are explicitly store/snapshot-local | [`id.rs`](../../../../telos-semantic/src/types/id.rs#L3) | **Observed current implementation** | Raw IDs cannot key durable caches or public reflection. |
+| `TypeStore` densely interns types/kinds and records a kind for every type | [`store.rs`](../../../../telos-semantic/src/types/store.rs#L64) | **Observed current implementation** | Keep dense tables and canonicalization. |
+| Proper-type checks in tuple/record/callable construction are `debug_assert!` only | [`store.rs`](../../../../telos-semantic/src/types/store.rs#L312) | **Observed current implementation** | Release builds need checked construction or sealed trusted callers. |
+| `TypeKnowledge::known` accepts any raw `TypeId` without a store/kind check | [`evidence.rs`](../../../../telos-semantic/src/types/evidence.rs#L41) | **Observed current implementation** | The implemented ontology invariant is conventional, not API-enforced. Fix in Unit A1. |
+| Static type and denotation are independent fields | [`denotation.rs`](../../../../telos-semantic/src/types/denotation.rs#L6) | **Observed current implementation** | Preserve two-axis fact representation. |
+| Generic parameter IDs are interned from owner plus index | [`parameter.rs`](../../../../telos-semantic/src/types/parameter.rs#L6), [`store.rs`](../../../../telos-semantic/src/types/store.rs#L107) | **Observed current implementation** | Correct identity model; add variance/bounds without name-based identity. |
+| Workspace analysis creates a new `TypeStore` and performs phases in one function | [`workspace.rs`](../../../../telos-semantic/src/workspace.rs#L47) | **Observed current implementation** | Correct cold path; not the target incremental architecture. |
+| Immutable snapshot owns store, sources, surfaces, dispatch, declarations, hierarchy, diagnostics, and semantic graph | [`snapshot.rs`](../../../../telos-semantic/src/snapshot.rs#L17) | **Observed current implementation** | Good publication boundary; fields need stronger encapsulation and status/fingerprint tables. |
+| Semantic graph computes deterministic SCCs; runtime graph rejects cycles | [`graph.rs`](../../../../telos-modules/src/graph.rs#L194), [`graph.rs`](../../../../telos-modules/src/graph.rs#L251) | **Observed current implementation** | Reuse graph layers and SCC algorithm. Never bypass runtime-cycle error. |
+| Whole-workspace LSP path skips multiple failure classes and sorts modules after runtime-cycle error | [`analysis_service.rs`](../../../../telos-lsp/src/analysis_service.rs#L944) | **Observed current implementation** | This is a correctness/DX defect, not successful analysis. Replace with structured partial outcomes. |
+| Current semantic invalidation is only a fingerprint map | [`invalidation.rs`](../../../../telos-semantic/src/invalidation.rs#L6) | **Observed current implementation** | Move dependency recording/reverse invalidation into compiler-owned semantic DB. |
+| Advisory LSP already has source delta classification and reverse edges | [`invalidation.rs`](../../../../telos-lsp/src/semantic/invalidation.rs#L9), [`module_graph.rs`](../../../../telos-lsp/src/semantic/module_graph.rs#L96) | **Observed current implementation** | Transfer mechanics, not advisory semantics, into compiler DB. |
+| Compiler requires `AnalyzedProgram` before compilation | [`compile.rs`](../../../../telos-core/src/modules/compile.rs#L140), [`compile.rs`](../../../../telos-core/src/modules/compile.rs#L462) | **Observed current implementation** | Preserve one formal compile gate. |
+| LSP wraps the shared static snapshot while retaining advisory tables | [`snapshot.rs`](../../../../telos-lsp/src/semantic/snapshot.rs#L49) | **Observed current implementation** | Correct migration direction; delete LSP-owned static workspace builder after DB adoption. |
+| Fresh-store outputs compare structurally across generations | [`workspace.rs`](../../../../telos-semantic/tests/workspace.rs#L497) | **Observed test coverage** | Preserve structural determinism; internal numeric ID equality is not required across stores. |
 
 ### 2.1 Implementation assessment
 
@@ -179,7 +179,7 @@ Ordinary callable correctness is partial. Future totality uses separate `Termina
 
 ### 4.1 Stable, store, and solver identities
 
-Add to `phalcom-semantic/src/identity.rs`:
+Add to `telos-semantic/src/identity.rs`:
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -207,7 +207,7 @@ pub struct SnapshotTypeRef {
 
 `TypeId` and `KindId` stay compact. Cross-snapshot/query-consumer APIs use paired handles or snapshot methods. `InferVarId`, future `KindVarId`, CFG block IDs, and query execution IDs remain solver/query-local.
 
-Add stable physical identities in `phalcom-modules/src/identity.rs`:
+Add stable physical identities in `telos-modules/src/identity.rs`:
 
 ```rust
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -250,7 +250,7 @@ Tuple, record, union, and callable constructors accept `ProperTypeId` children. 
 
 ### 4.3 Semantic database
 
-Create `phalcom-semantic/src/db/{mod.rs,key.rs,state.rs,dependency.rs,scheduler.rs,budget.rs}.rs`:
+Create `telos-semantic/src/db/{mod.rs,key.rs,state.rs,dependency.rs,scheduler.rs,budget.rs}.rs`:
 
 ```rust
 pub struct SemanticDb {
@@ -379,7 +379,7 @@ Internal fast predicates may return `bool` only after operands are validated, cy
 
 ### 4.6 Diagnostics contract
 
-Change [`DiagnosticLabel`](../../../../phalcom-semantic/src/diagnostic.rs#L55) and primary locations from bare ranges to owned spans:
+Change [`DiagnosticLabel`](../../../../telos-semantic/src/diagnostic.rs#L55) and primary locations from bare ranges to owned spans:
 
 ```rust
 pub struct SemanticSourceSpan {
@@ -428,7 +428,7 @@ Project/link errors must flow through the same JSON/LSP schema as type diagnosti
 
 ### 5.1 Revision update and invalidation
 
-1. Normalize source identity at the `phalcom-modules` boundary; resolve `StableProjectKey` and `StableModuleKey`.
+1. Normalize source identity at the `telos-modules` boundary; resolve `StableProjectKey` and `StableModuleKey`.
 2. Compare source content fingerprint. Ignore a byte-identical update except for client revision bookkeeping.
 3. Recompute `ParsedModule`; record parser outcome without deleting the previous published snapshot.
 4. Fingerprint imports and declaration/interface surface independently from bodies.
@@ -523,10 +523,10 @@ LSP keeps exact generation/revision/text guards already implemented. Static and 
 
 **Files:**
 
-- modify `phalcom-semantic/src/types/{id,store,evidence,relation}.rs`;
-- modify checker call sites under `phalcom-semantic/src/checker/`;
-- add `phalcom-semantic/src/types/outcome.rs`;
-- extend `phalcom-semantic/tests/{kinds,checker,substitution,denotation}.rs`.
+- modify `telos-semantic/src/types/{id,store,evidence,relation}.rs`;
+- modify checker call sites under `telos-semantic/src/checker/`;
+- add `telos-semantic/src/types/outcome.rs`;
+- extend `telos-semantic/tests/{kinds,checker,substitution,denotation}.rs`.
 
 Steps:
 
@@ -542,9 +542,9 @@ Deletion criteria: no public raw `known(TypeId, ...)`; no public semantic relati
 
 **Files:**
 
-- modify `phalcom-semantic/src/{diagnostic,identity,snapshot}.rs`;
-- modify `phalcom-modules/src/{identity,project}.rs`;
-- modify `phalcom-core/bin/phalcom/cli.rs` and `phalcom-lsp/src/diagnostics.rs` adapters;
+- modify `telos-semantic/src/{diagnostic,identity,snapshot}.rs`;
+- modify `telos-modules/src/{identity,project}.rs`;
+- modify `telos-core/bin/telos/cli.rs` and `telos-lsp/src/diagnostics.rs` adapters;
 - add cross-module related-information tests.
 
 Steps:
@@ -561,10 +561,10 @@ Deletion criteria: no placeholder/current-document URI for a cross-module label;
 
 **Files:**
 
-- create `phalcom-semantic/src/db/` modules listed in §4.3;
-- refactor `phalcom-semantic/src/workspace.rs` into cold orchestration over queries;
-- extend `phalcom-semantic/src/invalidation.rs`;
-- reuse `phalcom-modules/src/{source,interface,graph,linker,declaration}.rs` APIs.
+- create `telos-semantic/src/db/` modules listed in §4.3;
+- refactor `telos-semantic/src/workspace.rs` into cold orchestration over queries;
+- extend `telos-semantic/src/invalidation.rs`;
+- reuse `telos-modules/src/{source,interface,graph,linker,declaration}.rs` APIs.
 
 Steps:
 
@@ -580,9 +580,9 @@ Deletion criteria: current phase logic has one owner; no copied interface/link/c
 
 **Files:**
 
-- modify `phalcom-semantic/src/{snapshot,workspace,diagnostic}.rs`;
-- modify `phalcom-modules/src/{linker,graph,error}.rs` only where structured source ownership is missing;
-- modify `phalcom-lsp/src/analysis_service.rs`.
+- modify `telos-semantic/src/{snapshot,workspace,diagnostic}.rs`;
+- modify `telos-modules/src/{linker,graph,error}.rs` only where structured source ownership is missing;
+- modify `telos-lsp/src/analysis_service.rs`.
 
 Steps:
 
@@ -598,9 +598,9 @@ Deletion criteria: no failure-swallowing `if let Ok`/`let Ok(..) else { continue
 
 **Files:**
 
-- modify `phalcom-core/src/modules/compile.rs`;
-- modify REPL/session modules discovered from `phalcom-core` entry points;
-- modify `phalcom-lsp/src/{analysis_service,backend,diagnostics}.rs` and `phalcom-lsp/src/semantic/{engine,snapshot,mod}.rs`.
+- modify `telos-core/src/modules/compile.rs`;
+- modify REPL/session modules discovered from `telos-core` entry points;
+- modify `telos-lsp/src/{analysis_service,backend,diagnostics}.rs` and `telos-lsp/src/semantic/{engine,snapshot,mod}.rs`.
 
 Steps:
 
@@ -616,7 +616,7 @@ Deletion criteria: remove LSP-owned project loading, recursive import loading, l
 
 **Files:**
 
-- add `phalcom-semantic/src/db/metrics.rs`;
+- add `telos-semantic/src/db/metrics.rs`;
 - extend CLI/LSP performance harnesses;
 - add deterministic store-compaction tests.
 
@@ -731,8 +731,8 @@ Open language gates intentionally not solved here: row surface syntax, kind-poly
 
 ### Adapt
 
-**Pyrefly architectural transfer.** Query keys use Phalcom stable modules, declarations, callables, selectors, labels, side, `super`, native surface fingerprints, and semantic/runtime graph separation. Type queries must remain open for future kind schemes, rows, constraints, and proof artifacts.
+**Pyrefly architectural transfer.** Query keys use Telos stable modules, declarations, callables, selectors, labels, side, `super`, native surface fingerprints, and semantic/runtime graph separation. Type queries must remain open for future kind schemes, rows, constraints, and proof artifacts.
 
 ### Reject
 
-**Ratified/normative design.** Python `Any`/unknown/import/attribute/protocol/descriptor/overload rules; editor-owned formal semantics; unsafe raw-pointer publication; global solver state; unbounded fixed points; runtime selector or dispatch changes driven by types; performance targets copied without Phalcom measurements.
+**Ratified/normative design.** Python `Any`/unknown/import/attribute/protocol/descriptor/overload rules; editor-owned formal semantics; unsafe raw-pointer publication; global solver state; unbounded fixed points; runtime selector or dispatch changes driven by types; performance targets copied without Telos measurements.

@@ -6,7 +6,7 @@
 - Checkpoint: LANG007.C3
 - Plan: LANG007.C3.P2
 - Task/Gate: T7 — source type-member projections in all declaration annotations
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Starting revision: `7f976f57dc317e5cceccb00e15529eca684288cb`
 - Current revision: `7f976f57dc317e5cceccb00e15529eca684288cb` (before this report)
@@ -85,7 +85,7 @@ session::analyze
 ```
 
 Type formation is implemented by `resolve_type_member_projection` in
-`phalcom-semantic/src/types/annotation.rs`; source selection and signature
+`telos-semantic/src/types/annotation.rs`; source selection and signature
 retrieval are described by the T7 amendment in the P2 plan and INC-C3-3.
 
 ## 8. Scoped implementation diff

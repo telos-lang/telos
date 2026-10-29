@@ -19,7 +19,7 @@ Scope: **PLANNED** (dispatch-ready). Tier 2 of the performance strategy
 [TDR-0048](../../../decisions/accepted/0048-performance-strategy-measure-first-tiered-optimization.md)).
 Single-writer on `vm.rs` + `primitive/*` → **worktree-isolate**; serialize against
 `U-HOTPATH`, `U-IC`, `U-GC` (all single-write `vm.rs`)
-([[phalcom-concurrent-session-hazards]]). **Requires U-BENCH first** (P1 — the win
+([[telos-concurrent-session-hazards]]). **Requires U-BENCH first** (P1 — the win
 is an allocation cut whose size must be measured).
 
 ## Role
@@ -66,15 +66,15 @@ Wren primitives read/write `args[0]` in place and return a status; a hit drops
   the exact generic send** on any miss — non-Number operand, overridden operator,
   subclass receiver. The fast path must produce byte-identical results to the slow
   send on every input, including edge cases (`0.0`/`-0.0`, `NaN`, overflow —
-  Phalcom is flat-`f64`, [TDR — Flat `Number` now; defer the `Integer` / `Float` split](../../../decisions/retired/flat-number-defer-integer-float-split.md)).
+  Telos is flat-`f64`, [TDR — Flat `Number` now; defer the `Integer` / `Float` split](../../../decisions/retired/flat-number-defer-integer-float-split.md)).
 
 ## Write-set (STOP-and-report if outside)
-- `phalcom-core/src/vm.rs` — `call_method` `Primitive` arm (window + status
+- `telos-core/src/vm.rs` — `call_method` `Primitive` arm (window + status
   handling); the arithmetic fast-path emit/guard if it lives in the loop.
-- `phalcom-core/src/primitive/*.rs` — migrate each primitive to the window ABI.
+- `telos-core/src/primitive/*.rs` — migrate each primitive to the window ABI.
   This is the largest surface; keep the signature change mechanical.
-- `phalcom-core/src/primitive/number.rs` — the arithmetic fast-path bodies.
-- `phalcom-core/src/compiler/lib.rs` + `bytecode.rs` — **only if** Change 2 uses a
+- `telos-core/src/primitive/number.rs` — the arithmetic fast-path bodies.
+- `telos-core/src/compiler/lib.rs` + `bytecode.rs` — **only if** Change 2 uses a
   new superinstruction opcode (see DEC-PRIM-B); if so, opcode-budget check required.
 - **Floor: +0** (no new surface; existing primitives, faster ABI).
 
@@ -98,7 +98,7 @@ Wren primitives read/write `args[0]` in place and return a status; a hit drops
 
 ## Decisions to flag (DEC-PRIM)
 - **DEC-PRIM-A — status ABI shape.** `bool` (Wren-style, hit/miss) vs a richer
-  `enum PrimResult { Return, Call, Error }`. Recommend the enum — Phalcom primitives
+  `enum PrimResult { Return, Call, Error }`. Recommend the enum — Telos primitives
   can re-enter the interpreter (fiber ops) and raise typed errors, which a bare
   `bool` cannot express without side channels.
 - **DEC-PRIM-B — arithmetic fast path: superinstruction now vs fold into Tier 3

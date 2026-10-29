@@ -1,6 +1,6 @@
 # Fresh-Session Handoff Prompt — PERF003.C2 P1–P9 Through `universe.telosc`
 
-You are continuing the **Telos compiler/runtime performance program `PERF003`, checkpoint `PERF003.C2`** in repository **`aureat/phalcom-lang`** (also referred to locally as `phalcom`). This handoff is deliberately comprehensive. Its purpose is to prevent you from spending another session rediscovering architectural conclusions, already-audited source relationships, already-implemented work, and already-explained performance behavior.
+You are continuing the **Telos compiler/runtime performance program `PERF003`, checkpoint `PERF003.C2`** in repository **`aureat/telos-lang`** (also referred to locally as `telos`). This handoff is deliberately comprehensive. Its purpose is to prevent you from spending another session rediscovering architectural conclusions, already-audited source relationships, already-implemented work, and already-explained performance behavior.
 
 Your task in the fresh session is to **continue planning and then, when asked, produce implementation-grade requirements/plans for the remaining checkpoint packages from the currently-running P4 through P9**, ending in a fully compiled, cached canonical Universe artifact named:
 
@@ -21,8 +21,8 @@ Do not casually weaken that target to an in-process cache.
 ## Repository
 
 ```text
-GitHub: aureat/phalcom-lang
-working repository often called: phalcom
+GitHub: aureat/telos-lang
+working repository often called: telos
 branch: perf/universe-characterization
 ```
 
@@ -190,7 +190,7 @@ Canonical Universe dependencies are intended to be immutable external module pro
 Relevant owners include:
 
 ```text
-phalcom-modules
+telos-modules
   CanonicalModuleProducts
   UniverseSourceProvider
   WorkspaceModuleSession::with_external_modules
@@ -215,7 +215,7 @@ Canonical modules must not appear as ordinary local components merely because us
 Primary source:
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
 ```
 
 Important shape:
@@ -278,7 +278,7 @@ This source-built first construction is now the major cold-start bottleneck.
 Primary source:
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
 ```
 
 Current architecture:
@@ -417,7 +417,7 @@ The implementation plan already established these responsibilities.
 `MetadataProfile` exists in:
 
 ```text
-phalcom-type-meta/src/header.rs
+telos-type-meta/src/header.rs
 ```
 
 with:
@@ -431,7 +431,7 @@ Proof
 
 but historically the exporter behaved as a whole-world exporter and largely treated the profile as descriptive metadata.
 
-`phalcom-semantic/src/metadata/export.rs` had aggregate traversal and an O(declarations × callables) owner-discovery pattern.
+`telos-semantic/src/metadata/export.rs` had aggregate traversal and an O(declarations × callables) owner-discovery pattern.
 
 Normal compiler metadata also had incomplete RuntimePublic field handling.
 
@@ -477,10 +477,10 @@ Do not reinvent this.
 Relevant source:
 
 ```text
-phalcom-core/src/typing/handle.rs
-phalcom-core/src/typing/registry.rs
-phalcom-core/src/typing/loader.rs
-phalcom-core/src/typing/inspect.rs
+telos-core/src/typing/handle.rs
+telos-core/src/typing/registry.rs
+telos-core/src/typing/loader.rs
+telos-core/src/typing/inspect.rs
 ```
 
 Existing concepts include:
@@ -795,9 +795,9 @@ Even if semantic `CanonicalUniverseFormalImage` becomes persistent, the VM still
 Important source:
 
 ```text
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-core/src/interpret.rs
+telos-core/src/vm/bootstrap.rs
+telos-core/src/modules/materialize.rs
+telos-core/src/interpret.rs
 ```
 
 Universe bootstrap currently reaches:
@@ -1120,7 +1120,7 @@ This corresponds largely to the old Package E/current P5 backend work.
 Especially:
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 Whole aggregate scans currently/previously included patterns like:
@@ -1767,7 +1767,7 @@ The strongest architectural test is:
 ```text
 1. Build universe.telosc.
 
-2. Make Universe .ph source unavailable.
+2. Make Universe .telos source unavailable.
 
 3. Start a fresh compiler process.
 
@@ -1891,33 +1891,33 @@ Do not re-locate these from scratch unless source moved.
 ## Modules / linking
 
 ```text
-phalcom-modules/src/builtin.rs
+telos-modules/src/builtin.rs
   UniverseSourceProvider
 
-phalcom-modules/src/builtin_interface.rs
+telos-modules/src/builtin_interface.rs
   BuiltinInterfaceBuilder
   UniverseSourceDeclarationCatalog
 
-phalcom-modules/src/linker.rs
+telos-modules/src/linker.rs
   ModuleLinker
   with_external_modules
   LinkedProgram
 
-phalcom-modules/src/session.rs
+telos-modules/src/session.rs
   WorkspaceModuleSession
   WorkspaceModuleUpdate
 
-phalcom-modules/src/artifact.rs
+telos-modules/src/artifact.rs
   ResolvedPackageArtifact / package artifact boundary concepts
 
-phalcom-modules/src/package_info.rs
+telos-modules/src/package_info.rs
   PackageArtifactIdentity / PackageInfoDescriptor
 ```
 
 ## Semantic canonical image
 
 ```text
-phalcom-semantic/src/canonical_image.rs
+telos-semantic/src/canonical_image.rs
   CanonicalUniverseFormalImage
   canonical_universe_formal_image
   canonical_universe_formal_image_with_provider
@@ -1925,62 +1925,62 @@ phalcom-semantic/src/canonical_image.rs
   CanonicalSemanticWorldId
   validate_publication
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
   SemanticWorkspaceSession::new
   ::with_workspace
   ::from_image
   ::from_foundation_for_image
 
-phalcom-semantic/src/canonical_baseline.rs
+telos-semantic/src/canonical_baseline.rs
   CanonicalUniverseSemanticBaseline
 
-phalcom-semantic/src/db/mod.rs
+telos-semantic/src/db/mod.rs
   SemanticDb
   canonical read-through/origin
 
-phalcom-semantic/src/request.rs
+telos-semantic/src/request.rs
   SemanticProductRequest
   runtime_minimal
   full
   Default == full
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
   CallableSignatureTable
   module/owner indexes
 
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
   ConformanceIndex
   witness planning
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
   MetadataExporter
 ```
 
 ## Core compiler/program
 
 ```text
-phalcom-core/src/modules/compile_session.rs
+telos-core/src/modules/compile_session.rs
   ProgramCompilationSession::standalone
   compile_fixture
 
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
   ProgramCompiler
   CompiledProgram
   CompiledModule
   runtime metadata export roots
 
-phalcom-core/src/modules/canonical_universe.rs
+telos-core/src/modules/canonical_universe.rs
   CanonicalUniverseProgram
   canonical_universe_program
   build_canonical_universe_program
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
   aggregate backend scans / P6 targets
 
-phalcom-core/src/modules/artifact.rs
+telos-core/src/modules/artifact.rs
   ModuleMaterializationPlan and artifact-adjacent compiler DTOs
 
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/materialize.rs
   VM::materialize_program
   compile_program_module_closure
 ```
@@ -1988,13 +1988,13 @@ phalcom-core/src/modules/materialize.rs
 ## VM/bootstrap
 
 ```text
-phalcom-core/src/vm/bootstrap.rs
+telos-core/src/vm/bootstrap.rs
   canonical Universe bootstrap
   compile_universe_module
   UNIVERSE_AST_COMPILATIONS
   Universe initializer execution
 
-phalcom-core/src/interpret.rs
+telos-core/src/interpret.rs
   VM::run_compiled
   compile_closure_as_with_bindings
   compile_ast_as_with_bindings
@@ -2003,19 +2003,19 @@ phalcom-core/src/interpret.rs
 ## Runtime typing/metadata
 
 ```text
-phalcom-core/src/typing/handle.rs
+telos-core/src/typing/handle.rs
   MetadataPoolId
   RuntimeTypeRef
 
-phalcom-core/src/typing/registry.rs
+telos-core/src/typing/registry.rs
   RuntimeTypingRegistry
 
-phalcom-core/src/typing/loader.rs
+telos-core/src/typing/loader.rs
 
-phalcom-core/src/typing/inspect.rs
-phalcom-core/src/typing/reify.rs
-phalcom-core/src/typing/identity.rs
-phalcom-core/src/typing/environment.rs
+telos-core/src/typing/inspect.rs
+telos-core/src/typing/reify.rs
+telos-core/src/typing/identity.rs
+telos-core/src/typing/environment.rs
 ```
 
 ---

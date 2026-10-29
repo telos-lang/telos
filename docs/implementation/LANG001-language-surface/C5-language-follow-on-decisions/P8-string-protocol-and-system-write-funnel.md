@@ -17,12 +17,12 @@ deferred_reason: null
 
 _Self-contained implementation plan for **one** implementer. **Reviewer ON** (touches the
 FROZEN-FLOOR files `primitive/string.rs` + `primitive/system.rs`, the floor registration in
-`universe.rs`, and requires a new ADR-0019 amendment) — hand the diff to `phalcom-reviewer`;
+`universe.rs`, and requires a new ADR-0019 amendment) — hand the diff to `telos-reviewer`;
 never self-approve. **Worktree/serialization caution:** at plan time, `git status` shows an
-**in-flight, uncommitted session** touching `phalcom-ast/src/{ast,parser}.rs`,
-`phalcom-core/src/{bytecode,class,heap,value,vm}.rs`, `phalcom-core/src/compiler/lib.rs`,
-`phalcom-core/src/primitive/mod.rs`, `phalcom-core/src/universe.rs`, and a new
-`phalcom-core/src/primitive/family.rs` (looks like the U16/Family/`::`-call-router or
+**in-flight, uncommitted session** touching `telos-ast/src/{ast,parser}.rs`,
+`telos-core/src/{bytecode,class,heap,value,vm}.rs`, `telos-core/src/compiler/lib.rs`,
+`telos-core/src/primitive/mod.rs`, `telos-core/src/universe.rs`, and a new
+`telos-core/src/primitive/family.rs` (looks like the U16/Family/`::`-call-router or
 attribute-classes work). **This unit's `universe.rs` edit (registering 4 new primitives) MUST
 be serialized after that session commits — do not dispatch concurrently.** Green gate:
 `./scripts/verify.sh` exits 0 + `cargo doc --workspace --no-deps` clean. Grounded in
@@ -62,9 +62,9 @@ after ADR-0048 on HEAD) — the floor amendment for `String::rawByteCount`/`rawB
 - **`class Error` is bootstrapped with `_message` at fixed slot 0** and ships `@constructor
 new()`
   + `@constructor
-new(msg) { _message = msg }` (`core.ph` L23–44). **U-INH's inherited-constructor
+new(msg) { _message = msg }` (`core.telos` L23–44). **U-INH's inherited-constructor
   resolution is confirmed landed** (`docs/forge` memory: "inherited ctors DO resolve"), so a
-  **field-less** `.ph` subclass of `Error` needs **no** `construct` of its own — `ArgumentError.new("msg")`
+  **field-less** `.telos` subclass of `Error` needs **no** `construct` of its own — `ArgumentError.new("msg")`
   resolves to `Error`'s inherited `@constructor
 new(msg)`, which sets slot 0 correctly (ADR-0011:
   a subclass with zero declared fields does not shift the parent's slot layout). **Confirm this
@@ -97,17 +97,17 @@ new(msg) { super.new(msg) }`.
   validation (`*(count)`) checks `count % 1 == 0` (mirrors `list.rs::expect_index`'s
   `n.fract() != 0.0` pattern), not an `isInteger` message.
 - **No subscript/`[]` operator exists** in the AST/parser (confirmed: no `Subscript`/`Index`
-  node in `ast.rs`). Wren's `this[a...b]` / `this[i]` sugar has **no Phalcom equivalent** and
+  node in `ast.rs`). Wren's `this[a...b]` / `this[i]` sugar has **no Telos equivalent** and
   adding one is out of scope — this unit uses method-call spellings (`rawSlice(_,_)`,
   `codePointAt(_)`) throughout, never bracket sugar.
 - **`Iterable` root is NOT landed.** ADR-0048 (Accepted, 2026-07-13) specifies a kernel
   `Iterable` + the bare-cursor-sentinel amendment, and names its realizing unit
   **U-ITERABLE** — but `../U-ITERABLE/u23-iterable-plan.md` does not exist yet and
-  `class Iterable` is absent from `core.ph`. Confirmed: `List`'s landed `iterate`/`iteratorValue`
+  `class Iterable` is absent from `core.telos`. Confirmed: `List`'s landed `iterate`/`iteratorValue`
   still use the **pre-amendment** `Some`-wrapped ADR-0035 shape (`(next < self.size).ifTrue { next }`,
   one-armed), not ADR-0048's bare-cursor two-armed form — i.e. even `List` hasn't migrated yet.
   **Soft dependency, not a blocker:** per the task brief, this unit ships `codePoints`/`bytes` as
-  standalone `.ph` classes with their own `size`/`at(_)`/`each(_)` (§2.4) — useful today — and
+  standalone `.telos` classes with their own `size`/`at(_)`/`each(_)` (§2.4) — useful today — and
   defers `extends Iterable` wiring to whenever U-ITERABLE lands (§9).
 - **`System.print(_)` is native (`system_class_print`, `Method(1)`), registered and working**
   — confirmed the sole I/O floor primitive (`floor-census.md` §2.11: *"the sole I/O primitive"*).
@@ -118,14 +118,14 @@ new(msg) { super.new(msg) }`.
   (the *message*, `object_to_string`) renders a generic instance as `"<ClassName>"`, while
   `Value::to_string`'s fallback (`to_debug` → `instance.to_debug`) renders `"<ClassName instance>"`
   — **two different strings**. Also confirmed: `Map`/`Set`/`Tuple`/`Range` have **no** registered
-  `toString` **message** at all (only `List`/`Number`/`Symbol`/`Object` + the `.ph` `String`/`Bool`/
+  `toString` **message** at all (only `List`/`Number`/`Symbol`/`Object` + the `.telos` `String`/`Bool`/
   `Option`/`Result` do) — `Value::to_string` special-cases their native rendering directly,
   bypassing messages entirely, so a Map/Set/Tuple/Range sent `.toString` today falls through to
   `Object`'s `"<ClassName>"` default, **not** the nice `{k: v, ...}` format `System.print` shows.
   **This is why §2.5's funnel is additive (`write`/`writeObject_`), never a `print(_)` rewrite**
   — see §2.5's risk note for the full reasoning; do not "fix" this pre-existing message/render
   split in this unit, it is out of scope and named a follow-on (§9).
-- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.ph"`,
+- Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "core.telos"`,
   `graphify affected "universe.rs"`, `graphify affected "primitive/string.rs"` and confirm the
   in-flight session (above) has landed before touching `universe.rs`.
 
@@ -141,31 +141,31 @@ selectors that do not touch the 379-file-relied-upon `print(_)` path, and realiz
 `ArgumentError` throw sites establishing the `throw <X>Error.new(msg)` boundary-guard convention
 for future library code.
 
-## 2. Design (realise the Wren precedent onto Phalcom's substrate; do not re-litigate ADR-0019)
+## 2. Design (realise the Wren precedent onto Telos's substrate; do not re-litigate ADR-0019)
 
-### 2.0 The native/`.ph` split — headline table (the derivability audit, ADR-0019 §1 test applied per-primitive)
+### 2.0 The native/`.telos` split — headline table (the derivability audit, ADR-0019 §1 test applied per-primitive)
 
 | Capability | Native? | Why (irreducibility) |
 |---|---|---|
-| `rawByteCount` (instance, 0-arity) | ✅ native | Byte length of the underlying UTF-8 buffer — no `.ph` code can observe the buffer at all today (confirmed §0). |
+| `rawByteCount` (instance, 0-arity) | ✅ native | Byte length of the underlying UTF-8 buffer — no `.telos` code can observe the buffer at all today (confirmed §0). |
 | `rawByteAt(_)` (instance, 1-arity) | ✅ native | Raw byte read — same reason. Total: raw `Number` (0–255) on hit, the `None` singleton on OOB (mirrors `list_raw_at`'s pattern exactly, `list.rs` L61–79). |
-| `rawSlice(_, _)` (instance, 2-arity, byte range `[start, end)`) | ✅ native | **The one that must stay native even though it "just" copies bytes**: producing a new `StringObject` is **allocation** — there is no `.ph`-reachable way to construct a `String` from computed byte/codepoint data (the only constructor, `String.new(_)`, stringifies an *arbitrary value* via `Value::to_string`, e.g. `String.new(65)` → `"65"`, not `"A"`). This is exactly ADR-0019's own words: *"a string can't be sliced/indexed in pure `.ph` without a raw code-unit accessor."* Validates codepoint-boundary alignment (Rust `str::is_char_boundary`) and in-range indices; malformed input → `RuntimeError::Type` (low-level native contract violation, not a user-facing `ArgumentError` — see §2.2's boundary between the two). |
-| `codePointAt(_)` (instance, 1-arity, byte offset → Unicode scalar `Number`, or the `None` singleton if not a lead byte / OOB) | ❌ `.ph`, derived over `rawByteAt`/`rawByteCount` | **Deliberate deviation from Wren** (which nativizes `codePointAt_` for speed). UTF-8 lead-byte classification needs only numeric range tests (`b < 128`, `b < 224`, `b < 240` → 1/2/3/4-byte sequence) and continuation-byte value extraction needs only `%`/`/` (e.g. a 2-byte sequence's codepoint is `(b0 % 32) * 64 + (b1 % 64)` — mathematically identical to bit-masking for non-negative integer bytes, and `%`/`/` are already on the floor). **No bitwise op needed, confirmed §0.** Per ADR-0019 ("a smaller native surface is more auditable... accept slower hot paths"), this stays `.ph`. |
-| `indexOf(needle)` / `indexOf(needle, from)` | ❌ `.ph`, derived over `rawByteAt`/`rawByteCount` | A naive byte-scan substring search is fully expressible in `.ph` (`while` + comparisons). **Deliberate deviation from Wren** (which nativizes it, `wrenStringFind`, for `memcmp` speed) — accepted O(n·m) cost per ADR-0019's stated trade ("a smaller native surface... keeps the object model uniform"; the counter-move for hot-path cost is a future inline cache/JIT, not a floor grab). Flag as the unit's one performance risk (§ Risk). |
-| `isEmpty`, `size` (codepoint count) | ❌ `.ph` | Trivial derivations (`rawByteCount == 0`; a codepoint-stepping scan). |
-| `split`/`replace`/`trim`/`trimStart`/`trimEnd`/`*(count)` | ❌ `.ph` | Direct ports of the Wren bodies (L188–291), rewritten over `rawSlice`/`indexOf`/`codePointAt` instead of `this[a...b]`/native `iterate`/`iterateByte_` (no subscript sugar, no native cursor — see §2.3). |
+| `rawSlice(_, _)` (instance, 2-arity, byte range `[start, end)`) | ✅ native | **The one that must stay native even though it "just" copies bytes**: producing a new `StringObject` is **allocation** — there is no `.telos`-reachable way to construct a `String` from computed byte/codepoint data (the only constructor, `String.new(_)`, stringifies an *arbitrary value* via `Value::to_string`, e.g. `String.new(65)` → `"65"`, not `"A"`). This is exactly ADR-0019's own words: *"a string can't be sliced/indexed in pure `.telos` without a raw code-unit accessor."* Validates codepoint-boundary alignment (Rust `str::is_char_boundary`) and in-range indices; malformed input → `RuntimeError::Type` (low-level native contract violation, not a user-facing `ArgumentError` — see §2.2's boundary between the two). |
+| `codePointAt(_)` (instance, 1-arity, byte offset → Unicode scalar `Number`, or the `None` singleton if not a lead byte / OOB) | ❌ `.telos`, derived over `rawByteAt`/`rawByteCount` | **Deliberate deviation from Wren** (which nativizes `codePointAt_` for speed). UTF-8 lead-byte classification needs only numeric range tests (`b < 128`, `b < 224`, `b < 240` → 1/2/3/4-byte sequence) and continuation-byte value extraction needs only `%`/`/` (e.g. a 2-byte sequence's codepoint is `(b0 % 32) * 64 + (b1 % 64)` — mathematically identical to bit-masking for non-negative integer bytes, and `%`/`/` are already on the floor). **No bitwise op needed, confirmed §0.** Per ADR-0019 ("a smaller native surface is more auditable... accept slower hot paths"), this stays `.telos`. |
+| `indexOf(needle)` / `indexOf(needle, from)` | ❌ `.telos`, derived over `rawByteAt`/`rawByteCount` | A naive byte-scan substring search is fully expressible in `.telos` (`while` + comparisons). **Deliberate deviation from Wren** (which nativizes it, `wrenStringFind`, for `memcmp` speed) — accepted O(n·m) cost per ADR-0019's stated trade ("a smaller native surface... keeps the object model uniform"; the counter-move for hot-path cost is a future inline cache/JIT, not a floor grab). Flag as the unit's one performance risk (§ Risk). |
+| `isEmpty`, `size` (codepoint count) | ❌ `.telos` | Trivial derivations (`rawByteCount == 0`; a codepoint-stepping scan). |
+| `split`/`replace`/`trim`/`trimStart`/`trimEnd`/`*(count)` | ❌ `.telos` | Direct ports of the Wren bodies (L188–291), rewritten over `rawSlice`/`indexOf`/`codePointAt` instead of `this[a...b]`/native `iterate`/`iterateByte_` (no subscript sugar, no native cursor — see §2.3). |
 | `System::rawWrite(_)` (static, 1-arity) | ✅ native | Raw stdout write of an already-formed `String`, no newline, no formatting — the literal I/O act (ADR-0019 rule 6: *"System I/O — print and source-file read... native I/O primitive"*). Irreducible the same way `System.print`/file read are. |
-| `System::write(_)` / `writeObject_(_)` | ❌ `.ph`, derived over `rawWrite(_)` + the `toString` message + `isA(String)` | The funnel itself — pure control flow over already-native primitives (§2.5). |
+| `System::write(_)` / `writeObject_(_)` | ❌ `.telos`, derived over `rawWrite(_)` + the `toString` message + `isA(String)` | The funnel itself — pure control flow over already-native primitives (§2.5). |
 
 **Net floor delta: +4 bindings** (`String::rawByteCount`, `String::rawByteAt(_)`,
 `String::rawSlice(_,_)`, `System::rawWrite(_)`). Census **113 → 117**. **ADR-0019 amendment
 required** — claim **ADR-0049** at dispatch (`ls docs/decisions/` to reconfirm 0048 is still the
-latest). `ArgumentError`/`StringByteSequence`/`StringCodePointSequence`/the `System` `.ph`
-funnel methods are **zero-cost** (pure `.ph`, no registration, no fields beyond what `Error`
+latest). `ArgumentError`/`StringByteSequence`/`StringCodePointSequence`/the `System` `.telos`
+funnel methods are **zero-cost** (pure `.telos`, no registration, no fields beyond what `Error`
 already carries).
 
 ### 2.1 `codePointAt(_)` — the UTF-8 decode-by-arithmetic derivation (write this exactly; it is the unit's one subtle correctness point)
-```phalcom
+```telos
 class String {
   // ... existing toString ...
 
@@ -207,11 +207,11 @@ Implementer writes the full body; the shape above is load-bearing, the omitted a
 mechanical.)*
 
 ### 2.2 `ArgumentError` — the boundary-guard convention (error-handling.md §1)
-```phalcom
+```telos
 // Realizes the object-model.md §4 catalog row `ArgumentError < Error` — "Bad
 // argument value/arity." Zero fields, zero native code: the inherited
 // `Error.@constructor
-new(msg)` (core.ph L43) already gives `ArgumentError.new(msg)`
+new(msg)` (core.telos L43) already gives `ArgumentError.new(msg)`
 // a working 1-arg constructor (U-INH inherited-ctor resolution, confirmed §0).
 // `TypeError`/`RangeError` are the spec's siblings but have NO call site in
 // this unit (no indexed `String#at(_)` yet — catalog-delta.md's own "indexing
@@ -221,7 +221,7 @@ class ArgumentError is Error {}
 ```
 Every String argument guard in this unit follows one shape (mirrors Wren's `Fiber.abort`
 1:1, translated to the ratified `throw` surface, error-handling.md §1):
-```phalcom
+```telos
 (delimiter.is(String)).ifTrue({}, ifFalse: {
   throw ArgumentError.new("delimiter must be a String")
 })
@@ -233,8 +233,8 @@ delimiter (non-empty `String`), `replace`'s `from` (non-empty `String`)/`to` (`S
 
 ### 2.3 `split`/`replace`/`trim*`/`*` — direct ports over `rawSlice`/`indexOf`/`codePointAt` (Wren L188–291)
 Structure is a **1:1 port** of the cited Wren bodies with two substitutions: `this[a...b]` →
-`self.rawSlice(a, b)` (Phalcom has no subscript sugar, §0), and the codepoint-set membership
-test in `trim_` (`codePoints.contains(codePointAt_(start))`) → a small `.ph` linear scan over the
+`self.rawSlice(a, b)` (Telos has no subscript sugar, §0), and the codepoint-set membership
+test in `trim_` (`codePoints.contains(codePointAt_(start))`) → a small `.telos` linear scan over the
 `chars` argument's own `codePoints` sequence (§2.4) — no `List#contains` dependency (that's an
 `Iterable` combinator not yet landed generically for arbitrary iterables; a local scan is
 adequate for the tiny "whitespace charset" case). Reproduce Wren's exact loop shapes:
@@ -245,12 +245,12 @@ adequate for the tiny "whitespace charset" case). Reproduce Wren's exact loop sh
   trimStart, trimEnd)` private helper (Wren L246–279), rewritten over `codePointAt`/`leadByteLen_`
   for the start-scan and a **backward byte scan** for the end-scan (Wren scans backward one byte
   at a time via `codePointAt_`, which tolerates being called on a non-lead byte by returning `-1`
-  and stepping back one more; Phalcom's `codePointAt(_)` returns `None` in that case identically
+  and stepping back one more; Telos's `codePointAt(_)` returns `None` in that case identically
   — same backward-scan shape works unchanged).
 - `*(count)` — the accumulate-in-a-loop repeat (Wren L281–291), `count` guarded per §2.2.
 
 ### 2.4 `bytes`/`codePoints` — standalone sub-accessor classes, `Iterable`-ready but not `Iterable`-dependent (Wren L294–316; §0's soft dependency)
-```phalcom
+```telos
 class StringByteSequence {
   @constructor
   new(s) { _string = s }
@@ -307,7 +307,7 @@ layer — additive, not a rewrite (§9).
 
 **Risk-driven design call (read before implementing).** The literal Wren shape funnels **every**
 print/write path (including `print(_)`) through `writeObject_` (message-dispatch + guard).
-Doing that to Phalcom's *existing* `System.print(_)` is **not safe**: `print(_)` today renders
+Doing that to Telos's *existing* `System.print(_)` is **not safe**: `print(_)` today renders
 via the native `Value::to_string` switch (§0), which (a) special-cases `Map`/`Set`/`Tuple`/`Range`
 with a nice native format **no `toString` message currently produces** (none of those four
 classes have a registered `toString` selector at all — confirmed §0), and (b) renders a bare
@@ -322,11 +322,11 @@ scoped to the new entry points. Unifying `print(_)` onto the same funnel is name
 gated on first closing the `Map`/`Set`/`Tuple`/`Range`/instance `toString`-message gap (§9) —
 tracked, not silently dropped.
 
-```phalcom
+```telos
 class System {
   // (drop the vestigial 0-arity `static print() { }` stub at L732–734 —
   // dead code: the real `print(_)` is the native `Method(1)` primitive,
-  // a *different* selector by arity; the 0-arg `.ph` stub is never reached
+  // a *different* selector by arity; the 0-arg `.telos` stub is never reached
   // and is adopted debt cleaned up incidentally by this reopen.)
 
   static write(obj) {
@@ -372,7 +372,7 @@ exactly. `printErr(_)`/`readLine`/`clock`/`now`/`args`/`env`/`exit`/`gc`/`versio
 - **`ArgumentError` naming collision with the future native-`RuntimeError` reification.** The
   later unit that wraps `Arity`/`Type`/`RangeError`/`ZeroDivision` into surface classes **must
   bind to this unit's `ArgumentError` class**, not declare a second one — `class` redefinition
-  in `core.ph` is a reopen (additive), so a naive second `class ArgumentError is Error {}`
+  in `core.telos` is a reopen (additive), so a naive second `class ArgumentError is Error {}`
   is harmless but redundant; a conflicting field/construct would not be. Note in `core-classes.md`
   (or wherever that unit grounds itself) that `ArgumentError` already exists.
 - **Representation/dispatch impact:** none beyond the +4 floor bindings. No `Value` tag change
@@ -387,16 +387,16 @@ exactly. `printErr(_)`/`readLine`/`clock`/`now`/`args`/`env`/`exit`/`gc`/`versio
 ## 3. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-core/src/primitive/string.rs` **(FROZEN FLOOR — reviewer ON)** | `rawByteCount`, `rawByteAt(_)`, `rawSlice(_,_)` (§2.0) | floor |
-| `phalcom-core/src/primitive/system.rs` **(FROZEN FLOOR — reviewer ON)** | `rawWrite(_)` (§2.5) | floor |
-| `phalcom-core/src/universe.rs` **(SERIALIZE — see header)** | register the 4 new primitives; +4 floor census wiring | floor |
-| `phalcom-core/core/core.ph` **(never two editors — currently clean, re-verify before dispatch)** | `String` reopen (§2.1/§2.3/§2.4), `class ArgumentError is Error {}` (§2.2), `class StringByteSequence`/`StringCodePointSequence` (§2.4), `System` reopen (§2.5, incl. dropping the dead 0-arity `print()` stub) | protocol |
+| `telos-core/src/primitive/string.rs` **(FROZEN FLOOR — reviewer ON)** | `rawByteCount`, `rawByteAt(_)`, `rawSlice(_,_)` (§2.0) | floor |
+| `telos-core/src/primitive/system.rs` **(FROZEN FLOOR — reviewer ON)** | `rawWrite(_)` (§2.5) | floor |
+| `telos-core/src/universe.rs` **(SERIALIZE — see header)** | register the 4 new primitives; +4 floor census wiring | floor |
+| `telos-core/core/core.telos` **(never two editors — currently clean, re-verify before dispatch)** | `String` reopen (§2.1/§2.3/§2.4), `class ArgumentError is Error {}` (§2.2), `class StringByteSequence`/`StringCodePointSequence` (§2.4), `System` reopen (§2.5, incl. dropping the dead 0-arity `print()` stub) | protocol |
 | `docs/decisions/accepted/0049-amend-floor-admit-string-raw-byte-accessors.md` (**new**, claim number at dispatch) | ADR-0019 amendment landing-record for the +4 (mirrors ADR-0037/ADR-0038's per-unit pattern) | ADR |
 | `../../../__unstructured__/spec/current/core/floor-census.md` | §2.5 `String` rows (+3), §2.11 `System` rows (+1), §7 audit count 113→117 | ADR-lockstep |
 | `../../../__unstructured__/spec/current/core/core-classes.md` | `String` status row ("◐ partial" → the new interface list); note the `Iterable`-deferred `bytes`/`codePoints` shape | docs |
 | `../../../__unstructured__/spec/current/deferred-work.md` | flip the "U-STRING" row from "code unbuilt" to landed-summary; **add** new deferred rows: (a) `print(_)`/`writeObject_` funnel unification (§2.5's follow-on), (b) `String#at(_)` character indexing + `RangeError` (§2.2's follow-on), (c) `contains`/`startsWith`/`endsWith` over `indexOf` (§2.0's named-but-unshipped derivations), (d) `codePoints`/`bytes` → `extends Iterable` migration once U-ITERABLE lands | docs |
-| `phalcom-core/tests/invariants.rs` | bump `floor_census_matches_installed_bindings`'s asserted count 113→117 (§7 audit hook) | invariant |
-| `phalcom-core/tests/lang/strings/` (**new label**) + `phalcom-core/tests/lang/MANIFEST.md` | goldens + negatives (§6) | all |
+| `telos-core/tests/invariants.rs` | bump `floor_census_matches_installed_bindings`'s asserted count 113→117 (§7 audit hook) | invariant |
+| `telos-core/tests/lang/strings/` (**new label**) + `telos-core/tests/lang/MANIFEST.md` | goldens + negatives (§6) | all |
 
 **Deliberately NOT in scope:** `printErr(_)`/`readLine`/`clock`/`now`/`args`/`env`/`exit`/`gc`/
 `version` (system.md's own separately-planned steps); `String#at(_)` character indexing;
@@ -408,11 +408,11 @@ need their own native encode primitive — flag as a clean, small, separate foll
 wanted).
 
 ### 3.1 Write-set collision risk (flag, don't resolve)
-- **`phalcom-core/src/universe.rs`** — **live, uncommitted edits present at plan time** (see
+- **`telos-core/src/universe.rs`** — **live, uncommitted edits present at plan time** (see
   header). This unit's registration edit **must** land after that session commits. Re-run
   `git status`/`git diff --stat` immediately before dispatch to reconfirm.
-- **`phalcom-core/core/core.ph`** — the standing "never two editors" rule (`docs/forge/INDEX.md`
-  §2). Currently clean at plan time; reconfirm before dispatch — any concurrent `core.ph` editor
+- **`telos-core/core/core.telos`** — the standing "never two editors" rule (`docs/forge/INDEX.md`
+  §2). Currently clean at plan time; reconfirm before dispatch — any concurrent `core.telos` editor
   blocks this unit's protocol slice (though the floor-primitive slices in `primitive/string.rs`/
   `system.rs` are free of this and can land first).
 - **`primitive/mod.rs`** — also in the live uncommitted set; this unit does **not** need to edit
@@ -424,27 +424,27 @@ wanted).
 1. **`ArgumentError` + the inherited-ctor golden** — `class ArgumentError is Error {}`;
    golden: `ArgumentError.new("x").message == "x"`, `ArgumentError.new("x").is(Error)`,
    uncaught `throw ArgumentError.new("x")` renders/exits like any other `Error`. Green,
-   `core.ph`-only, zero Rust. *(Serialize vs any concurrent `core.ph` editor.)*
+   `core.telos`-only, zero Rust. *(Serialize vs any concurrent `core.telos` editor.)*
 2. **The 3 `String` raw primitives + ADR-0049** — `rawByteCount`/`rawByteAt(_)`/`rawSlice(_,_)`
    in `primitive/string.rs`, registered in `universe.rs`, the char-boundary-panic guard (Rubric),
    the ADR draft + `floor-census.md` bump landed **in the same change**. Green via direct native
-   calls (no `.ph` wrapper needed yet) — pin the char-boundary-safety golden here. *(Serialize
+   calls (no `.telos` wrapper needed yet) — pin the char-boundary-safety golden here. *(Serialize
    vs the in-flight `universe.rs` session — see §3.1.)*
-3. **`codePointAt(_)`/`leadByteLen_`/`isEmpty`/`size`/`indexOf`** — the `.ph` derivations (§2.1),
+3. **`codePointAt(_)`/`leadByteLen_`/`isEmpty`/`size`/`indexOf`** — the `.telos` derivations (§2.1),
    pinned against a mixed-width string (`"a€🎉"`) golden proving codepoint decode correctness
-   end to end. *(`core.ph`-only.)*
+   end to end. *(`core.telos`-only.)*
 4. **`split`/`replace`/`trim*`/`*(count)`** — the direct Wren ports (§2.3) + the six `ArgumentError`
    guard sites + goldens matching Wren's own semantics one-for-one (empty-delimiter guard,
    no-match round-trip, multi-match, trim with default vs custom charset, `*(0)`/`*(negative)`
-   guard). *(`core.ph`-only.)*
+   guard). *(`core.telos`-only.)*
 5. **`bytes`/`codePoints` sub-accessors** — `StringByteSequence`/`StringCodePointSequence` (§2.4),
    goldens for `.each`/`.size`/`.at(_)` on both, including the mixed-width-string codepoint walk.
-   *(`core.ph`-only.)*
-6. **`System.rawWrite(_)` + `write`/`writeObject_`** — the native primitive + the `.ph` funnel
+   *(`core.telos`-only.)*
+6. **`System.rawWrite(_)` + `write`/`writeObject_`** — the native primitive + the `.telos` funnel
    (§2.5), the dead-stub cleanup, the `[invalid toString]` golden (a class whose `toString`
    returns a non-`String`, e.g. a `Number`), and the **documented-divergence golden**
    (`System.print(aMap)` vs `System.write(aMap)` differ — Rubric). *(Serialize vs the
-   `universe.rs` session; `core.ph`-only for the `.ph` half.)*
+   `universe.rs` session; `core.telos`-only for the `.telos` half.)*
 
 Each step is a self-verifiable commit. Steps 3–5 have no Rust dependency and could reorder
 freely among themselves; step 2 must land before 3 (needs the raw primitives); step 6 is
@@ -456,7 +456,7 @@ independent of 1–5 and could run in parallel **once** `universe.rs` is free (�
   line, derivation note, `# Errors` section). `cargo doc --workspace --no-deps` adds no warnings.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; **no `unsafe`** (byte-boundary
   checks use `str::is_char_boundary`, a safe stdlib call, never manual UTF-8 pointer math).
-- **Reviewer ON** (frozen floor + ADR amendment) — `phalcom-reviewer` gates the diff; the writer
+- **Reviewer ON** (frozen floor + ADR amendment) — `telos-reviewer` gates the diff; the writer
   never self-approves.
 - **Floor discipline:** the ADR-0049 amendment + `floor-census.md` bump + `invariants.rs` count
   land in the **same change** as step 2 (mirrors ADR-0028/0037/0038/0039's per-unit pattern).
@@ -504,8 +504,8 @@ independent of 1–5 and could run in parallel **once** `universe.rs` is free (�
 | ID | Decision | Options | Architect recommendation |
 |---|---|---|---|
 | **DEC-STR-A** | **`System.print(_)` funnel unification.** Should this unit also flip `print(_)` onto the message-dispatch `writeObject_` path? | **(A)** leave `print(_)` untouched, ship `write`/`writeObject_` as new selectors only (this plan's choice); **(B)** flip `print(_)` too, and port `Map`/`Set`/`Tuple`/`Range` `toString` overrides in the same unit to avoid regressing them. | **(A)** — confirmed 379-file blast radius + a second confirmed wording divergence (`<X>` vs `<X instance>`) makes (B) a much larger, riskier unit than "String protocol." Ship (A) now; (B) is a clean, separable follow-on once the `toString`-message gap is closed on its own. |
-| **DEC-STR-B** | **`indexOf`/`contains`-family nativization.** Wren nativizes `indexOf`/`contains`/`startsWith`/`endsWith` for `memcmp` speed. Keep them native or `.ph`-derived? | **(A)** `.ph`-derived over `rawByteAt` (this plan's choice, §2.0); **(B)** nativize `indexOf` (still skip `contains`/`startsWith`/`endsWith`, derivable over it). | **(A)** — ADR-0019's stated philosophy (smaller floor, accept slower hot paths, fund an IC/JIT later if it matters) overrides raw Wren fidelity. Revisit only with a profiling-driven case, as its own ADR-0019 amendment. |
-| **DEC-STR-C** | **`ArgumentError` construction spelling.** error-handling.md §1's example is the bare-call `ArgumentError("msg")`; the landed surface only supports `ArgumentError.new("msg")` (DEC-ERR-B resolved (B), confirmed §0). | **(A)** use `.new(_)` throughout this unit, note the spec-example/landed-surface gap as pre-existing (not this unit's to fix); **(B)** generalize the bare-call construction sugar here to also cover `ArgumentError`. | **(A)** — generalizing `Name(args)` construction sugar is a `phalcom-ast`/`compiler/lib.rs` change explicitly named out of scope by U-ERR's own DEC-ERR-B follow-on note; doing it here would smuggle a spine-adjacent change into a library unit. |
+| **DEC-STR-B** | **`indexOf`/`contains`-family nativization.** Wren nativizes `indexOf`/`contains`/`startsWith`/`endsWith` for `memcmp` speed. Keep them native or `.telos`-derived? | **(A)** `.telos`-derived over `rawByteAt` (this plan's choice, §2.0); **(B)** nativize `indexOf` (still skip `contains`/`startsWith`/`endsWith`, derivable over it). | **(A)** — ADR-0019's stated philosophy (smaller floor, accept slower hot paths, fund an IC/JIT later if it matters) overrides raw Wren fidelity. Revisit only with a profiling-driven case, as its own ADR-0019 amendment. |
+| **DEC-STR-C** | **`ArgumentError` construction spelling.** error-handling.md §1's example is the bare-call `ArgumentError("msg")`; the landed surface only supports `ArgumentError.new("msg")` (DEC-ERR-B resolved (B), confirmed §0). | **(A)** use `.new(_)` throughout this unit, note the spec-example/landed-surface gap as pre-existing (not this unit's to fix); **(B)** generalize the bare-call construction sugar here to also cover `ArgumentError`. | **(A)** — generalizing `Name(args)` construction sugar is a `telos-ast`/`compiler/lib.rs` change explicitly named out of scope by U-ERR's own DEC-ERR-B follow-on note; doing it here would smuggle a spine-adjacent change into a library unit. |
 
 ## 8. Must-not-preclude check ([deferred-work.md](../../../__unstructured__/spec/current/deferred-work.md), ADR-0048)
 - **`Iterable` root (ADR-0048, U-ITERABLE):** actively *served*, not precluded —
@@ -524,17 +524,17 @@ independent of 1–5 and could run in parallel **once** `universe.rs` is free (�
   `RangeError` is deliberately reserved for that unit to introduce (§2.2), following this unit's
   `extends Error {}` pattern.
 - **A future `String.fromCodePoint`/`fromByte` constructor:** not precluded — would need its own
-  small native encode primitive (UTF-8 encode is not derivable in `.ph` for the same allocation
+  small native encode primitive (UTF-8 encode is not derivable in `.telos` for the same allocation
   reason `rawSlice` isn't), cleanly additive to the floor this unit already established.
 - **The `print`/`writeObject_` funnel unification (§2.5's named follow-on):** not precluded —
   `writeObject_` already exists in the exact shape `print(_)` would need to route through; the
   blocking precondition (`Map`/`Set`/`Tuple`/`Range`/instance `toString` parity) is named, not
   silently dropped, and is itself a small, independent, well-scoped unit.
 - **`contains(_)`/`startsWith(_)`/`endsWith(_)` (named-but-unshipped Wren parity, §0):** not
-  precluded — trivial one-line `.ph` derivations over `indexOf` once wanted; deliberately not
+  precluded — trivial one-line `.telos` derivations over `indexOf` once wanted; deliberately not
   added preemptively to keep this unit's surface exactly the locked scope.
 
-## 9. Return contract (report to `phalcom-reviewer`)
+## 9. Return contract (report to `telos-reviewer`)
 The exact native floor delta (+4: `String::rawByteCount`/`rawByteAt(_)`/`rawSlice(_,_)`,
 `System::rawWrite(_)`; census 113→117) + the ADR-0049 text and its ratification status ·
 confirmation the char-boundary-panic guard on `rawSlice` is a checked `RuntimeError::Type`, never
@@ -548,5 +548,5 @@ pinned** `print`-vs-`write` divergence golden (Rubric) · confirmation of the **
 corpus re-run** after step 6 (the load-bearing proof `print(_)` was never touched) · how
 DEC-STR-A/B/C were resolved · the `strings` corpus label + MANIFEST bump · the `floor-census.md`/
 `core-classes.md`/`deferred-work.md`/`invariants.rs` updates landed in lockstep with the ADR ·
-`verify.sh` + `cargo doc` tails · confirmation `universe.rs`/`core.ph` were free of concurrent
+`verify.sh` + `cargo doc` tails · confirmation `universe.rs`/`core.telos` were free of concurrent
 editors at the time each slice landed (§3.1).

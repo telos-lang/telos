@@ -529,7 +529,7 @@ Publication snapshot fails rather than mixing old/new bytes.
 Read first:
 
 ```text
-phalcom-modules/src/manifest.rs
+telos-modules/src/manifest.rs
 archon/src/discovery.rs
 archon/src/build.rs
 docs/specs/toolchain/package-model-and-manifest.md

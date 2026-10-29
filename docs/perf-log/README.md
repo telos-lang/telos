@@ -1,14 +1,14 @@
 # Performance log
 
 Running, measured record of optimization cuts and profiling findings for the
-Phalcom VM. One entry per landed cut; findings that reshape the plan live in
+Telos VM. One entry per landed cut; findings that reshape the plan live in
 [`findings.md`](findings.md).
 
 Governed by [`performance.md`](../../spec/current/performance.md) +
 [TDR-0048](../decisions/accepted/0048-performance-strategy-measure-first-tiered-optimization.md)
 (measure-first, tiered, behavior-invariant). Every entry cites a **before/after
 number from the U-BENCH harness** (`benchmarks/vm/`, criterion target
-`phalcom-core/benches/vm_bench.rs`) — no oral numbers (law P1). A cut lands only on
+`telos-core/benches/vm_bench.rs`) — no oral numbers (law P1). A cut lands only on
 a measured win + zero golden diff; an unproven optimization is reverted and
 recorded as a finding, not shipped.
 
@@ -18,7 +18,7 @@ recorded as a finding, not shipped.
 |---|---|
 | **`README.md`** (this) | **why** a cut landed; the ranked lever list; instrument *selection* |
 | [`SCOREBOARD.md`](SCOREBOARD.md) | **the numbers** — ×-vs-Wren (§1), RSS (§2), ns/op (§3), attribution (§4), timeline (§5), open holes (§6) |
-| [`findings.md`](findings.md) | **what was learned** — F1…F23, incl. refuted premises, one **overturned verdict** (F16), one **ceiling that was right and still insufficient** (F21), and one **seam no cut has worked** (F23, `core.ph` call chains) |
+| [`findings.md`](findings.md) | **what was learned** — F1…F23, incl. refuted premises, one **overturned verdict** (F16), one **ceiling that was right and still insufficient** (F21), and one **seam no cut has worked** (F23, `core.telos` call chains) |
 | [`instruments.md`](instruments.md) | **what measures what, at symbol level** — the bootstrap tripwire, the opcode histogram + pair counter, and the standing traps |
 | `00N-*.md` | one per landed cut: the cost, the code, the A/B, the caveats |
 | [`negative-presize-fiber-vecs.md`](negative-presize-fiber-vecs.md) | a **negative** result at cut-level detail, incl. the reverted diff verbatim (F5 lost its implementation by not doing this) |
@@ -28,7 +28,7 @@ recorded as a finding, not shipped.
 | # | Unit / tier | Cut | Measured | Golden diff | Commit |
 |---|-------------|-----|----------|-------------|--------|
 | [001](001-prim-abi-inline-args.md) | U-PRIM-ABI / Tier 2 | On-stack arg buffer replaces the per-send heap `Vec` in the primitive dispatch path | arith_send −41.5%, bare_send −33.8% | none | `37f31c9` |
-| [002](002-gc-win-a-box-fat-variants.md) | U-GC Win A / Tier 4 | Box the six fat `Object` variants — `size_of::<Object>()` 280 B → 40 B | `for.ph` −43% wall, `skynet` −34% wall (`sys` 2–4× less); RSS a wash; `bare_send` +5% | none | `7480d75` |
+| [002](002-gc-win-a-box-fat-variants.md) | U-GC Win A / Tier 4 | Box the six fat `Object` variants — `size_of::<Object>()` 280 B → 40 B | `for.telos` −43% wall, `skynet` −34% wall (`sys` 2–4× less); RSS a wash; `bare_send` +5% | none | `7480d75` |
 | [003](003-vm-trace-feature-gate.md) | U-TRACE / Tier 1 | `vm-trace` feature compiles the dispatch loop's per-opcode span + `debug!`s out by default | arith_send (5M, whole-process) −16.7%; Skynet ≈−1% on `user`, unresolvable on `real` | none | `1ef999b` |
 | [004](004-hotpath-rc-callable.md) | U-HOTPATH / Tier 2 | Share block-literal `Callable` via `Rc` instead of deep-cloning its `Chunk` per evaluation | Skynet −30% `user`, **−63% RSS** (3.73 → 1.37 GB), `sys` −94%; fiber_churn −16%. **Costs +5–7% on send-heavy programs** (`Rc` hop per instruction) — Change 1 (chunk hoist) is what repays it | none | `1531070` |
 | [004](004-hotpath-rc-callable.md) | U-HOTPATH / Tier 2 | Memoize the `Invoke` variadic probe's derived `name(*)` selector (kills a `format!` + re-intern per variadic call) | **variadic_send −28%** (1.00 → 0.72 s). Invisible to every other benchmark — the probe sits behind two misses and no other program reaches it | none | `debadfa` |
@@ -43,7 +43,7 @@ recorded as a finding, not shipped.
 
 | Candidate | Result | Why | Ref |
 |-----------|--------|-----|-----|
-| Fiber-stack pool (U-GC "Win B") | **negative — flag kept, stays OFF, do not use** | Rebuilt behind the off-by-default `fiber-pool` feature after F5's revert. Re-measured against the high-turnover workload F5 asked for (`fiber_churn.ph`): **+72–86% peak RSS**, linear at ~450 B/fiber, and +37% `user` at 1M fibers. Worse, not neutral. Owner ruled the flag stays for reconstructability; reviving it needs a new mechanism, not a re-run | [findings F10](findings.md#f10--the-fiber-pool-is-not-neutral-it-is-negative--and-f5-measured-the-wrong-workload), [F5](findings.md#f5--fiber-stack-pool-implemented-measured-reverted-null-result), `ad4a215` |
+| Fiber-stack pool (U-GC "Win B") | **negative — flag kept, stays OFF, do not use** | Rebuilt behind the off-by-default `fiber-pool` feature after F5's revert. Re-measured against the high-turnover workload F5 asked for (`fiber_churn.telos`): **+72–86% peak RSS**, linear at ~450 B/fiber, and +37% `user` at 1M fibers. Worse, not neutral. Owner ruled the flag stays for reconstructability; reviving it needs a new mechanism, not a re-run | [findings F10](findings.md#f10--the-fiber-pool-is-not-neutral-it-is-negative--and-f5-measured-the-wrong-workload), [F5](findings.md#f5--fiber-stack-pool-implemented-measured-reverted-null-result), `ad4a215` |
 | **Presize the fiber `stack`/`frames` `Vec`s (F3/H9 "Win B"-adjacent)** | **negative — built, measured, reverted** | Was ranked *est* −10–15% skynet and "highest gain-per-effort item on the whole list". The re-profile H9 asked for shows `memmove` at **3.0%**, not origin's 20.6% — the estimate was four cuts stale. Built anyway: **skynet +2.4% `user`**, **fiber_churn +20% `user` / +121% RSS**, fibers +12.5% / +23.2%. Same mechanism as the fiber pool (F10) from the other direction — eager per-fiber capacity retained on a shell that outlives its run | [negative-presize-fiber-vecs.md](negative-presize-fiber-vecs.md), [findings F18](findings.md#f18--presizing-the-fiber-vecs-is-negative-and-f3h9s-memmove-lever-is-spent-206--30) |
 | U-HOTPATH Change 3 (reorder `Value::class` arms) | dropped pre-landing | No measurable change; LLVM was already ordering the match | [004](004-hotpath-rc-callable.md) |
 | Escape-analysis of `Option` (`Some`) | not built — premise falsified | `List/Map.at` already zero-alloc (`None` singleton); discarded `Some` already elided | [findings F2](findings.md#f2--option-escape-optimization-premise-falsified) |
@@ -52,12 +52,12 @@ recorded as a finding, not shipped.
 
 Full write-ups in [`findings.md`](findings.md):
 
-- **F23** — **`for`'s cost is a `.ph` call chain, and a `core.ph` cut is immune to
-  F21's arm tax.** `for (x in list)` pushes **four `.ph` frames per element** — two of
+- **F23** — **`for`'s cost is a `.telos` call chain, and a `core.telos` cut is immune to
+  F21's arm tax.** `for (x in list)` pushes **four `.telos` frames per element** — two of
   them pure forwarding wrappers (`Iterable.iterate` → `self.size` → `length_`;
   `List.iteratorValue` → `self.at(_)` → `at_`) — where Wren's `iterate`/`iteratorValue`
-  are **both primitives**. A `core.ph`-only probe deletes **−6,000,001 instructions
-  (−10.2%)** and **−2,000,001 frames** from `for.ph` (exactly 2/element, prediction met
+  are **both primitives**. A `core.telos`-only probe deletes **−6,000,001 instructions
+  (−10.2%)** and **−2,000,001 frames** from `for.telos` (exactly 2/element, prediction met
   to the digit), stdout byte-identical, `--test lang` green. **Wall-clock not measured**
   — `ab-guarded.py` refused the box (**H17**). Two structural notes: **cuts 001–009 are
   every one of them Rust/VM cuts**, so this seam is unexplored *and* exempt from
@@ -89,7 +89,7 @@ Full write-ups in [`findings.md`](findings.md):
 - **F7** — `size_of::<Object>()` **grew 256 → 280 B** (`ClassObject.attributes`).
   Win A is **six** boxed variants, not "the driver"; **do not box `Instance`**
   (24 B, most-allocated). Target 280 → ~40 B, a 7× arena density win.
-- **F8** — a freshly bootstrapped `VM` is **not garbage-free**: `core.ph`'s top-level
+- **F8** — a freshly bootstrapped `VM` is **not garbage-free**: `core.telos`'s top-level
   `Closure` is unreachable the moment bootstrap returns, so the first collection on any
   VM legitimately sweeps one object. Surfaced by U-GC's step-2 tests.
 - **F17** — **an instruction costs ~10–13 ns** (~75–96 Minstr/s), and the **2.8× spread**
@@ -100,7 +100,7 @@ Full write-ups in [`findings.md`](findings.md):
   instructions/send → 170 ns/send vs criterion's ~174.
 - **F13** — **bootstrap regressed 5 ms → 180 ms** (`debadfa` → `3b2dd97`), a fixed tax on
   every process. Not a throughput regression: the `ifTrue` inliner is **exponential in
-  nest depth**, and `core.ph`'s new 14-deep `codePointAt` costs ~200 ms to compile *by
+  nest depth**, and `core.telos`'s new 14-deep `codePointAt` costs ~200 ms to compile *by
   itself*. A 20-line source method can hang the compiler for seconds. Nothing in the
   harness measures bootstrap, so a 35× regression passed every gate.
 - **F12** — **module globals are a SipHash `HashMap` probe per access** (`GetGlobal`/
@@ -156,9 +156,9 @@ Full write-ups in [`findings.md`](findings.md):
   1–2 do not need it. *Lesson: the thread survived because it named a benchmark as the
   blocker, so nobody read the two signatures that settle it — F16 reason 3's shape,
   again.*
-- **F20** — **Wren's `LOAD_LOCAL_0..8` / `CALL_0..16` fix a cost Phalcom does not have.**
+- **F20** — **Wren's `LOAD_LOCAL_0..8` / `CALL_0..16` fix a cost Telos does not have.**
   They delete a `READ_BYTE()` from Wren's **byte-stream** operand fetch
-  (`wren_vm.c:846,925`); Phalcom's `Bytecode` is a fixed 8 B enum, so the operand
+  (`wren_vm.c:846,925`); Telos's `Bytecode` is a fixed 8 B enum, so the operand
   arrives **in the same load as the opcode** and is extracted from a register. Ceiling
   derived from F19 rather than argued: a `GetLocal`'s entire body is **~0.3 ns**
   (3.6 marginal − 3.3 dispatch) *including the push these opcodes keep*, so the
@@ -205,7 +205,7 @@ measure the per-send pointer chase it *costs* and are blind to the per-allocatio
 arena growth it *removes*. The real workloads showed −34%/−43% where the
 micro-benches showed a regression.
 
-- **Representation / allocation changes** → `for.ph`, `skynet`, `/usr/bin/time -l`.
+- **Representation / allocation changes** → `for.telos`, `skynet`, `/usr/bin/time -l`.
   Watch `sys` time, not just wall.
 - **Dispatch / send-path changes** → criterion (`benchmarks/vm/`) — **except anything
   `tracing`-sensitive** (003). `benches/vm_bench.rs` drives `Interpreter` directly and
@@ -269,7 +269,7 @@ below is measured on a prototype, not hypothesized:
    per-callsite cache, **bare_send −17.9%**, fiber_spawn −20.1%, fiber_churn −21.4%,
    skynet −7.7% (**2.9× Wren**). The late-binding/shadowing question needed **no
    ruling**: the guard preserves current semantics exactly, and the shadowing it
-   guards against is reachable in **0 of 672** `.ph` files. See [F12](findings.md#f12--module-globals-are-a-siphash-probe-per-access-the-ic-does-not-cover-them).
+   guards against is reachable in **0 of 672** `.telos` files. See [F12](findings.md#f12--module-globals-are-a-siphash-probe-per-access-the-ic-does-not-cover-them).
 3. **Yield-adaptive GC threshold (F11).** **−10% skynet user, −10% fiber_churn, RSS
    better on both**, ~15 lines. Skynet is GC-bound and its collections free nothing.
 4. **U-HOTPATH Change 1 — hoist the *frame* out of the dispatch loop.** Not optional
@@ -342,7 +342,7 @@ Two gaps closed after the whole suite was re-measured at `debadfa`:
   mis-dispatches is fast and wrong; the old gate would have booked it as a win.
 - **The wren-suite comparison was verified by eye, once, and had gone stale by up to
   20×.** `benchmarks/vm/compare-wren.py` now runs each pair best-of-N and diffs
-  Phalcom's stdout against Wren's mechanically, exiting non-zero on any mismatch. It
-  immediately found `method_call.ph` failing to parse (`!x` — the surface moved to
+  Telos's stdout against Wren's mechanically, exiting non-zero on any mismatch. It
+  immediately found `method_call.telos` failing to parse (`!x` — the surface moved to
   `not x` under a later unit and the port was never updated), i.e. a suite row that
   had silently stopped being a benchmark at all.

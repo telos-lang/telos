@@ -16,10 +16,10 @@ remains executable for nested sends through root-typed payloads.
 
 ## Implementation
 
-- `phalcom-semantic/src/checker/context.rs` now checks the applicable exact
+- `telos-semantic/src/checker/context.rs` now checks the applicable exact
   case before returning ordinary enum-root dispatch results and publishes the
   existing `ConditionalDispatchSelection` product.
-- `phalcom-semantic/src/impls.rs` and `phalcom-semantic/src/editor.rs` apply
+- `telos-semantic/src/impls.rs` and `telos-semantic/src/editor.rs` apply
   the same exact-case overlay for receiver-effective lookup and preserve the
   case-owned callable identity.
 - `InherentImplContribution` and `ConditionalInherentMember` now preserve
@@ -27,7 +27,7 @@ remains executable for nested sends through root-typed payloads.
   domains for unconditional/covering implementations stay semantically
   indexed but remain eligible for `VariantMethod` installation; specialized
   or constrained domains remain conditional and isolated from shared classes.
-- `phalcom-core/src/modules/semantic_lowering.rs` consumes that semantic flag
+- `telos-core/src/modules/semantic_lowering.rs` consumes that semantic flag
   instead of treating every exact-case index entry as runtime-conditional.
 
 No VM applicability solver, new runtime dispatch registry, or alternate

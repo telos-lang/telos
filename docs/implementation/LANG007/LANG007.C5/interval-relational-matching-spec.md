@@ -56,7 +56,7 @@ does not override the effective `docs/specs/` owners.
 
 Three operations remain distinct:
 
-```phalcom
+```telos
 // Structural decomposition of one interval's public view:
 match window.view {
     IntervalView::Empty => ...
@@ -358,7 +358,7 @@ Proposed methods:
 
 Examples after implementation:
 
-```phalcom
+```telos
 let a = Range.new(1, 4, false)
 let b = Range.new(3, 6, false)
 match a.relate(b) {
@@ -376,16 +376,16 @@ boundary is checked and additive; old Range operations retain their contract.
 ## 9. Semantic and execution ownership
 
 ```text
-Universe .ph declarations and checked library method bodies
+Universe .telos declarations and checked library method bodies
        ↓ canonical declaration / generic / callable identities
-phalcom-semantic ordinary calls, case resolution, coverage, payload types
+telos-semantic ordinary calls, case resolution, coverage, payload types
        ↓ MatchLoweringSpec / ExecutablePattern
 compiler ordinary sends, variant tests, payload projections
        ↓ existing bytecode and VM data representation
 runtime source interval methods and closed-sum values
 ```
 
-The interval algorithm belongs to `universe.intervals`, implemented in `.ph`.
+The interval algorithm belongs to `universe.intervals`, implemented in `.telos`.
 The semantic layer owns all formal match/type facts but does not duplicate the
 runtime algebra in a hidden Rust classifier. Ordinary exhaustive sum coverage
 handles the eight set cases and the thirteen Allen cases; it need not solve
@@ -440,7 +440,7 @@ C5 avoids adding that protocol by returning ordinary closed data.
 already provide overlap, adjacency, intersection, and difference; its
 [range model](https://www.postgresql.org/docs/current/rangetypes.html)
 also distinguishes dense/discrete domains and canonicalization. Interval algebra
-itself is not novel. The intended Phalcom benefit is a coherent standard API that
+itself is not novel. The intended Telos benefit is a coherent standard API that
 returns typed algebraic evidence to ordinary exhaustive matching and composes
 with existing structural values, instead of application-specific endpoint chains.
 

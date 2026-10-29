@@ -11,7 +11,7 @@ verification: FOCUSED_TESTED
 ## Outcome
 
 Added a type-level comment above `ZoneTransition` in
-`packages/universe/src/time/zone_transition.ph`:
+`packages/universe/src/time/zone_transition.telos`:
 
 ```telos
 /// Records a transition timestamp and the offsets before and after it.

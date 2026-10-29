@@ -23,37 +23,37 @@
 
 | Symbol / Term | Canonical Path | Category | Role & Meaning | P9 Action |
 |---|---|---|---|---|
-| `TypePack` | `collections/tuple.ph`, `specs/type-level-domains.md` | B | Canonical C3 kinded positional sequence of proper types | Keep |
-| `LabeledTypePack` | `collections/tuple.ph`, `specs/type-level-domains.md` | B | Canonical C3 kinded ordered `(Symbol, Type)` lane | Keep |
-| `CompleteTypePack` | `collections/pack.ph`, `specs/type-level-domains.md` | B | Canonical C3 complete two-lane sequence anchor | Keep |
-| `RecordFields` | `collections/record.ph`, `specs/type-level-domains.md` | B | Contextual kinded binder domain for `Record<**Fs>` | Keep binder kind; retire reflection member |
-| `Pack` | `collections/pack.ph`, `specs/structural-products.md` | A | First-class ordinary Pack type with proper `TypeId` | Keep |
-| `PositionalPack<T>` | `collections/pack.ph`, `specs/type-level-domains.md` | A | Proper positional Pack specialization `Pack<*: T>` | Keep |
-| `LabeledPack<T>` | `collections/pack.ph`, `specs/type-level-domains.md` | A | Proper labeled Pack specialization `Pack<**: T>` | Keep |
-| `CompletePack<T>` | `collections/pack.ph`, `specs/type-level-domains.md` | A | Proper complete Pack specialization `Pack<***: T>` | Keep |
-| `PositionalPackView<T>` | `collections/pack.ph` | A | One-step positional Pack decomposition view | Keep |
-| `LabeledPackView<T>` | `collections/pack.ph` | A | One-step labeled Pack decomposition view | Keep |
-| `PositionalTypePackView` | `collections/pack.ph` | C | Dynamic-valued alias of `PositionalPackView<Dynamic>` | Keep as compatibility facade |
-| `LabeledTypePackView` | `collections/pack.ph` | C | Dynamic-valued alias of `LabeledPackView<Dynamic>` | Keep as compatibility facade |
-| `UnorderedProduct` | `reflection/structural.ph`, `specs/structural-products.md` | A | Public trait for unordered product types | Keep |
-| `UnorderedShape` | `reflection/structural.ph`, `specs/structural-products.md` | A | Normative reflection data for unordered product shapes | Keep |
-| `FieldKey` | `collections/record.ph`, `specs/structural-products.md` | A | Canonical heterogeneous key for Record fields (Symbol, String, Int, Bool) | Keep |
-| `FieldKeyRef` | `phalcom-type-meta/src/field_key.rs` | A | Stable wire representation of FieldKey in schema v13 | Keep |
-| `FieldInfo` | `reflection/structural.ph`, `specs/structural-products.md` | A | Component type and Presence metadata | Keep |
-| `Presence` | `reflection/structural.ph`, `specs/structural-products.md` | A | Required vs Optional structural presence | Keep |
-| `ProductField` | `reflection/structural.ph`, `specs/structural-products.md` | A | FieldKey + FieldInfo entry in UnorderedShape | Keep |
-| `UnorderedTail` | `reflection/structural.ph`, `specs/structural-products.md` | A | Closed, Typed, Unconstrained, Captured tail | Keep |
-| `FieldLookup` | `reflection/structural.ph`, `specs/structural-products.md` | A | Required, Optional, Absent, Unknown lookup outcome | Keep |
-| `UnorderedShapeView` | `reflection/structural.ph`, `specs/structural-products.md` | A | One-step decomposition of UnorderedShape | Keep |
-| `Product` | `reflection/structural.ph`, `specs/structural-products.md` | A | Base reflection trait for all product forms | Keep |
-| `OrderedProduct` | `reflection/structural.ph`, `specs/structural-products.md` | A | Reflection trait for Tuple and Pack | Keep |
-| `OrderedShape` | `reflection/structural.ph`, `specs/structural-products.md` | A | Reflected shape of ordered products | Keep |
-| `Sum` | `reflection/structural.ph`, `specs/structural-sums.md` | A | Reflection trait for Sum / Enum types | Keep |
-| `Variant` | `reflection/structural.ph`, `specs/structural-sums.md` | A | Individual reflected variant with Symbol name and shape | Keep |
-| `Variants` | `reflection/structural.ph`, `specs/structural-sums.md` | A | PositionalPack of Variant entries | Keep |
-| `VariantNames` | `reflection/structural.ph`, `specs/structural-sums.md` | A | PositionalPack of Symbol variant names | Keep |
-| `Record::Fields` | `collections/record.ph` | D | Obsolete public type-member facade | Retire public facade; use `UnorderedShape` |
-| `RecordFields::Map` | `collections/record.ph` | D | Obsolete public type-member mapping facade | Retire public facade; keep internal `RecordRowMap` |
-| `RecordRow` / `RecordRowId` | `phalcom-semantic/src/types/row.rs` | F | Internal solver row representation | Keep internal |
-| `RecordRowMap` | `phalcom-semantic/src/types/type_member.rs` | F | Internal solver operation | Keep internal |
+| `TypePack` | `collections/tuple.telos`, `specs/type-level-domains.md` | B | Canonical C3 kinded positional sequence of proper types | Keep |
+| `LabeledTypePack` | `collections/tuple.telos`, `specs/type-level-domains.md` | B | Canonical C3 kinded ordered `(Symbol, Type)` lane | Keep |
+| `CompleteTypePack` | `collections/pack.telos`, `specs/type-level-domains.md` | B | Canonical C3 complete two-lane sequence anchor | Keep |
+| `RecordFields` | `collections/record.telos`, `specs/type-level-domains.md` | B | Contextual kinded binder domain for `Record<**Fs>` | Keep binder kind; retire reflection member |
+| `Pack` | `collections/pack.telos`, `specs/structural-products.md` | A | First-class ordinary Pack type with proper `TypeId` | Keep |
+| `PositionalPack<T>` | `collections/pack.telos`, `specs/type-level-domains.md` | A | Proper positional Pack specialization `Pack<*: T>` | Keep |
+| `LabeledPack<T>` | `collections/pack.telos`, `specs/type-level-domains.md` | A | Proper labeled Pack specialization `Pack<**: T>` | Keep |
+| `CompletePack<T>` | `collections/pack.telos`, `specs/type-level-domains.md` | A | Proper complete Pack specialization `Pack<***: T>` | Keep |
+| `PositionalPackView<T>` | `collections/pack.telos` | A | One-step positional Pack decomposition view | Keep |
+| `LabeledPackView<T>` | `collections/pack.telos` | A | One-step labeled Pack decomposition view | Keep |
+| `PositionalTypePackView` | `collections/pack.telos` | C | Dynamic-valued alias of `PositionalPackView<Dynamic>` | Keep as compatibility facade |
+| `LabeledTypePackView` | `collections/pack.telos` | C | Dynamic-valued alias of `LabeledPackView<Dynamic>` | Keep as compatibility facade |
+| `UnorderedProduct` | `reflection/structural.telos`, `specs/structural-products.md` | A | Public trait for unordered product types | Keep |
+| `UnorderedShape` | `reflection/structural.telos`, `specs/structural-products.md` | A | Normative reflection data for unordered product shapes | Keep |
+| `FieldKey` | `collections/record.telos`, `specs/structural-products.md` | A | Canonical heterogeneous key for Record fields (Symbol, String, Int, Bool) | Keep |
+| `FieldKeyRef` | `telos-type-meta/src/field_key.rs` | A | Stable wire representation of FieldKey in schema v13 | Keep |
+| `FieldInfo` | `reflection/structural.telos`, `specs/structural-products.md` | A | Component type and Presence metadata | Keep |
+| `Presence` | `reflection/structural.telos`, `specs/structural-products.md` | A | Required vs Optional structural presence | Keep |
+| `ProductField` | `reflection/structural.telos`, `specs/structural-products.md` | A | FieldKey + FieldInfo entry in UnorderedShape | Keep |
+| `UnorderedTail` | `reflection/structural.telos`, `specs/structural-products.md` | A | Closed, Typed, Unconstrained, Captured tail | Keep |
+| `FieldLookup` | `reflection/structural.telos`, `specs/structural-products.md` | A | Required, Optional, Absent, Unknown lookup outcome | Keep |
+| `UnorderedShapeView` | `reflection/structural.telos`, `specs/structural-products.md` | A | One-step decomposition of UnorderedShape | Keep |
+| `Product` | `reflection/structural.telos`, `specs/structural-products.md` | A | Base reflection trait for all product forms | Keep |
+| `OrderedProduct` | `reflection/structural.telos`, `specs/structural-products.md` | A | Reflection trait for Tuple and Pack | Keep |
+| `OrderedShape` | `reflection/structural.telos`, `specs/structural-products.md` | A | Reflected shape of ordered products | Keep |
+| `Sum` | `reflection/structural.telos`, `specs/structural-sums.md` | A | Reflection trait for Sum / Enum types | Keep |
+| `Variant` | `reflection/structural.telos`, `specs/structural-sums.md` | A | Individual reflected variant with Symbol name and shape | Keep |
+| `Variants` | `reflection/structural.telos`, `specs/structural-sums.md` | A | PositionalPack of Variant entries | Keep |
+| `VariantNames` | `reflection/structural.telos`, `specs/structural-sums.md` | A | PositionalPack of Symbol variant names | Keep |
+| `Record::Fields` | `collections/record.telos` | D | Obsolete public type-member facade | Retire public facade; use `UnorderedShape` |
+| `RecordFields::Map` | `collections/record.telos` | D | Obsolete public type-member mapping facade | Retire public facade; keep internal `RecordRowMap` |
+| `RecordRow` / `RecordRowId` | `telos-semantic/src/types/row.rs` | F | Internal solver row representation | Keep internal |
+| `RecordRowMap` | `telos-semantic/src/types/type_member.rs` | F | Internal solver operation | Keep internal |
 | `let`, `let mut`, `const` | Language syntax | A | Canonical binding and phase model | Keep |

@@ -39,13 +39,13 @@ This fixture exists only to prove:
 - a close failure does not restore the row to `Open`;
 - drain does not re-close an already closed row.
 
-It MUST NOT become a production Phalcom capability.
+It MUST NOT become a production Telos capability.
 
 ### 2.2 User-level managed Resource fixture
 
-Use an existing in-memory Resource subclass after Streams migration where practical. If a dedicated fixture is still needed, define a test-only `.ph` subclass that:
+Use an existing in-memory Resource subclass after Streams migration where practical. If a dedicated fixture is still needed, define a test-only `.telos` subclass that:
 
-```phalcom
+```telos
 // Pseudocode; adapt to actual syntax.
 class TestResource < Resource {
     new() {
@@ -75,7 +75,7 @@ A pure in-process VM assertion is not sufficient for those cases.
 
 ## 3. Handle encoding unit tests
 
-Target: Resource handle helper tests in or adjacent to `phalcom-core/src/resource.rs`.
+Target: Resource handle helper tests in or adjacent to `telos-core/src/resource.rs`.
 
 ### R-HANDLE-001 — minimum handle
 
@@ -381,7 +381,7 @@ Expected drain order:
 C, B, A
 ```
 
-### R-TABLE-022 — production table contains no Phalcom heap roots
+### R-TABLE-022 — production table contains no Telos heap roots
 
 Add a structural/compiler-facing guard appropriate to the repository. At minimum, review/invariant coverage must ensure production Resource table types have no fields of `Value`, `ObjRef`, or equivalent GC-reference types.
 
@@ -528,7 +528,7 @@ Expected: raises `UseAfterCloseError` with stale semantic classification.
 
 Expected: raises `UseAfterCloseError` with malformed semantic classification.
 
-### R-PRIM-012 — `.ph` `close` result shape
+### R-PRIM-012 — `.telos` `close` result shape
 
 For an infallible managed resource:
 
@@ -547,17 +547,17 @@ The tests in this section MUST assert user source locations, not merely the erro
 
 User program:
 
-```phalcom
+```telos
 const r = TestResource.new()
 ```
 
-Expected leak/open diagnostic identifies the user program line that caused construction/acquisition, not the internal `self.attach_` line in `core.ph` or another installed core module.
+Expected leak/open diagnostic identifies the user program line that caused construction/acquisition, not the internal `self.attach_` line in `core.telos` or another installed core module.
 
 ### R-DIAG-002 — close site points to user close call
 
 User program:
 
-```phalcom
+```telos
 const r = TestResource.new()
 r.close
 r.touch()
@@ -609,7 +609,7 @@ Expected a stable repository-standard native/unknown location rather than panic 
 
 With no open resources:
 
-```phalcom
+```telos
 System.leakReport
 ```
 
@@ -645,7 +645,7 @@ Expected normal-mode exit behavior remains unchanged.
 
 ### R-LEAKAPI-007 — report uses user location
 
-Expected row names user acquisition site rather than `core.ph`.
+Expected row names user acquisition site rather than `core.telos`.
 
 ## 9. Process shutdown and strict-mode tests
 
@@ -753,7 +753,7 @@ Create explicit golden fixtures under the repository's current runtime-error tes
 
 ### R-GOLDEN-001 — operation after close
 
-```phalcom
+```telos
 const r = TestResource.new()
 r.close
 r.touch()
@@ -773,7 +773,7 @@ attempt: user location
 
 ### R-GOLDEN-002 — double close positive
 
-```phalcom
+```telos
 const r = TestResource.new()
 assert(r.close.ok)
 assert(r.close.ok)
@@ -936,13 +936,13 @@ After slot reuse, stale close A must leave live B in subsequent leak snapshot.
 Use the repository's current conventions, but keep the separation clear:
 
 ```text
-phalcom-core/src/resource.rs
+telos-core/src/resource.rs
     white-box encoding/table tests
 
-phalcom-core/src/primitive/resource.rs
+telos-core/src/primitive/resource.rs
     primitive argument/receiver mapping tests where local unit tests exist
 
-phalcom-core/tests/...
+telos-core/tests/...
     VM integration and golden language programs
 
 command-runner/process tests

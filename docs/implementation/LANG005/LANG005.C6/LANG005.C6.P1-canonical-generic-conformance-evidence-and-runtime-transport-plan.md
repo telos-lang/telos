@@ -12,7 +12,7 @@ depends_on:
 follows: LANG005.C5.P3
 supersedes: null
 prepared: 2026-09-16
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 ---
@@ -21,11 +21,11 @@ planning_revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 
 > **For Luna / agentic implementers:** Execute this plan task-by-task under the repository's Luna patch-grade workflow. Re-read the live tree before editing, adapt mechanical drift locally, and STOP AND CONSULT rather than changing any FIXED architecture below. Use sparse, discriminating BUILD tests. Do not reinterpret this plan as authorization to implement generic associated projections, conditional conformances, the production iterator migration, or the remainder of LANG005.C6.
 
-**Goal:** Establish one complete direct generic-conformance evidence vertical in Phalcom: source `where Subject |= TraitApplication` constraints become canonical generic propositions and lexical assumed evidence, generic bodies dispatch through that evidence, generic applications discharge direct obligations from exact or enclosing assumed evidence, compiler/runtime lowering transports deterministic requirement targets through the existing conformance-environment channel, and public generic contracts survive stable metadata, cross-module, incremental, reflection, and tooling boundaries without runtime proof search.
+**Goal:** Establish one complete direct generic-conformance evidence vertical in Telos: source `where Subject |= TraitApplication` constraints become canonical generic propositions and lexical assumed evidence, generic bodies dispatch through that evidence, generic applications discharge direct obligations from exact or enclosing assumed evidence, compiler/runtime lowering transports deterministic requirement targets through the existing conformance-environment channel, and public generic contracts survive stable metadata, cross-module, incremental, reflection, and tooling boundaries without runtime proof search.
 
 **Architecture:** Extend the existing `GenericSignature` / `GenericConstraint` authority with a general `Conforms(subject, TraitRef)` proposition and introduce one canonical semantic generic-evidence layer. Exact C4/C5 `ConformanceEvidence` remains exact source-proof authority; generic assumptions remain abstract evidence and never masquerade as `ImplId` or exact evidence. Semantic call specialization records whether each callee conformance obligation is discharged by exact evidence or forwarded caller evidence. Core lowering projects that decision into separate type and conformance call-entry recipes; the VM only copies/materializes already-selected method handles into the existing interned `RuntimeConformanceEnvironment` and continues to execute `InvokeTraitRequirement`.
 
-**Tech stack:** Rust workspace (`phalcom-ast`, `phalcom-semantic`, `phalcom-type-meta`, `phalcom-type-syntax`, `phalcom-native-meta`, `phalcom-core`, `phalcom-lsp`), semantic DB/incremental products, stable metadata, compiler/bytecode/VM integration, Phalcom source fixtures, Cargo integration tests.
+**Tech stack:** Rust workspace (`telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-type-syntax`, `telos-native-meta`, `telos-core`, `telos-lsp`), semantic DB/incremental products, stable metadata, compiler/bytecode/VM integration, Telos source fixtures, Cargo integration tests.
 
 **Primary specification:** `docs/specs/generic-constraints.md`
 
@@ -70,7 +70,7 @@ Implement the direct generic trait-conformance/evidence foundation required by a
 
 The minimum end-to-end user-visible success case is:
 
-```phalcom
+```telos
 trait Printable {
   print -> String
 }
@@ -97,7 +97,7 @@ The generic body is accepted because `T |= Printable` supplies assumed evidence.
 
 A second mandatory success case proves composition rather than only concrete specialization:
 
-```phalcom
+```telos
 class Forwarder {
   inner<T>(_ value: T) -> String
       where T |= Printable
@@ -167,7 +167,7 @@ The exact future numbering may be amended if repository evidence warrants it. Th
 Prepared against:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 relevant predecessor: LANG005.C5.P3
@@ -207,7 +207,7 @@ New C6 tests must use descriptive semantic names; do not reintroduce historical 
 11. `RuntimeTypeEnvironmentRegistry` and `RuntimeConformanceEnvironmentRegistry` are separate runtime authorities.
 12. associated-type hover still formats `` `Trait.Item` `` instead of `` `Trait::Item` ``.
 13. no `LANG005.C6/` implementation directory exists at the planning revision.
-14. semantic tests are now organized under the single `tests/semantic.rs` integration binary; core compiler/runtime tests live under `phalcom-core/tests/core/`.
+14. semantic tests are now organized under the single `tests/semantic.rs` integration binary; core compiler/runtime tests live under `telos-core/tests/core/`.
 
 > **Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.**
 
@@ -256,48 +256,48 @@ If a historical C5 record conflicts with the normative generic-constraints speci
 At minimum re-read:
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/source_index/builder.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/source_index/builder.rs
 
-phalcom-type-meta/src/generic.rs
-phalcom-type-syntax/src/lib.rs
-phalcom-native-meta/src/types.rs
+telos-type-meta/src/generic.rs
+telos-type-syntax/src/lib.rs
+telos-native-meta/src/types.rs
 
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/chunk.rs
-phalcom-core/src/compiler/
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/chunk.rs
+telos-core/src/compiler/
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
 
-phalcom-lsp/src/backend.rs
+telos-lsp/src/backend.rs
 
-phalcom-semantic/tests/semantic/README.md
-phalcom-core/tests/README.md
-phalcom-semantic/tests/semantic/capabilities/constraints.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs
-phalcom-core/tests/core/language/associated_traits.rs
-phalcom-core/tests/core/language/mod.rs
+telos-semantic/tests/semantic/README.md
+telos-core/tests/README.md
+telos-semantic/tests/semantic/capabilities/constraints.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/recomputation_metrics.rs
+telos-core/tests/core/language/associated_traits.rs
+telos-core/tests/core/language/mod.rs
 ```
 
 Use `rg`, exact symbol navigation, and `cargo test ... -- --list` to rediscover mechanically moved tests. Do not restart a broad repository audit.
@@ -323,7 +323,7 @@ Trait conformance is not subtyping, kinding, assignment, or structural method ma
 
 Generic parameter lists introduce parameters:
 
-```phalcom
+```telos
 <T, U, F>
 ```
 
@@ -331,7 +331,7 @@ Generic parameter lists introduce parameters:
 
 Do not introduce:
 
-```phalcom
+```telos
 <T: Printable>
 ```
 
@@ -339,7 +339,7 @@ as trait-bound syntax.
 
 ### 5.3 Same-subject conjunction
 
-```phalcom
+```telos
 where T |= Printable + Hashable
 ```
 
@@ -365,13 +365,13 @@ T::Item
 
 Standalone equivalence uses `==`:
 
-```phalcom
+```telos
 T::Item == A
 ```
 
 Single `=` is reserved for named associated specialization:
 
-```phalcom
+```telos
 T |= Iterator<Item = A>
 ```
 
@@ -397,7 +397,7 @@ BoundOnGenericParameter(parameter, trait)
 
 It must be representationally capable of:
 
-```phalcom
+```telos
 T |= Printable
 List<T> |= Printable
 F<T> |= Serializable
@@ -549,15 +549,15 @@ publish GenericSignature
 
 Thus these are semantically equal:
 
-```phalcom
+```telos
 where T |= A + B
 ```
 
-```phalcom
+```telos
 where T |= B + A
 ```
 
-```phalcom
+```telos
 where
     T |= A,
     T |= B
@@ -567,7 +567,7 @@ where
 
 If the live path remains additive, add:
 
-```phalcom
+```telos
 where F: (Type) -> Type
 ```
 
@@ -608,7 +608,7 @@ plus generic-evidence-owned application proof. Exact helper names may adapt.
 Recommended new semantic owner:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
 ```
 
 Conceptually:
@@ -641,7 +641,7 @@ Required semantics:
 
 A method sees owner plus callable generic propositions:
 
-```phalcom
+```telos
 class Box<T>
     where T |= Printable
 {
@@ -1024,38 +1024,38 @@ All paths are planning-revision expectations. Re-read before editing.
 ### 11.1 AST/parser
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/parser.rs
 ```
 
 ### 11.2 Semantic generic/evidence layer
 
 ```text
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/types/native.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/lib.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/types/native.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/lib.rs
 ```
 
 Recommended focused new owner:
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
 ```
 
 Use an existing better focused module only if it already owns exactly this responsibility.
@@ -1063,10 +1063,10 @@ Use an existing better focused module only if it already owns exactly this respo
 ### 11.3 Stable/native/runtime type metadata
 
 ```text
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/... live validation/import helpers
-phalcom-type-syntax/src/lib.rs
-phalcom-native-meta/src/types.rs
+telos-type-meta/src/generic.rs
+telos-type-meta/src/... live validation/import helpers
+telos-type-syntax/src/lib.rs
+telos-native-meta/src/types.rs
 ```
 
 Native-authored direct conformance constraints are VERIFY-FIRST. Exhaustive relation handling must be correct even if the native authoring surface remains deferred.
@@ -1074,41 +1074,41 @@ Native-authored direct conformance constraints are VERIFY-FIRST. Exhaustive rela
 ### 11.4 Core lowering/compiler/runtime
 
 ```text
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/chunk.rs
-phalcom-core/src/compiler/
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/frame.rs                         # only if call-entry plumbing requires
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/chunk.rs
+telos-core/src/compiler/
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/frame.rs                         # only if call-entry plumbing requires
 ```
 
 ### 11.5 Tooling
 
 ```text
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/semantic_tokens.rs               # if new token classification requires
-phalcom-lsp/tests/... live descriptive hover/navigation tests
+telos-lsp/src/backend.rs
+telos-lsp/src/semantic_tokens.rs               # if new token classification requires
+telos-lsp/tests/... live descriptive hover/navigation tests
 ```
 
 ### 11.6 Semantic tests
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/constraints.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/capabilities/mod.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/integration/
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs
+telos-semantic/tests/semantic/capabilities/constraints.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/capabilities/mod.rs
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/integration/
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/recomputation_metrics.rs
 ```
 
 Recommended new test module:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
 ```
 
 ### 11.7 Core tests
@@ -1116,8 +1116,8 @@ phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
 Recommended:
 
 ```text
-phalcom-core/tests/core/language/generic_conformance.rs
-phalcom-core/tests/core/language/mod.rs
+telos-core/tests/core/language/generic_conformance.rs
+telos-core/tests/core/language/mod.rs
 ```
 
 Use `associated_traits.rs` only for focused C5 regressions; do not turn it into a mixed historical C6 bucket.
@@ -1199,7 +1199,7 @@ Luna may adapt:
 | checker still has flat ambient constraints | `checker/context.rs`, `checker/body.rs` | migrate equivalent substrate; consult if another evidence authority exists |
 | `CallSpecialization` still carries only type bindings | `checker/analysis.rs` | extend live canonical product |
 | trait dispatch site still has only abstract/exact origins | `trait_dispatch.rs` | preserve live origins and add explicit generic-assumed origin |
-| stable metadata still lacks conformance | `phalcom-type-meta/src/generic.rs` | reuse any already-landed stable representation |
+| stable metadata still lacks conformance | `telos-type-meta/src/generic.rs` | reuse any already-landed stable representation |
 | runtime conformance env remains positional handles | core typing module | adapt mechanically; consult if identity/lifetime changed |
 | `InvokeTraitRequirement` can safely represent generic assumed slots | semantic lowering/compiler/VM | reuse; STOP/CONSULT if incompatible |
 | generic semantic product fingerprint still considers `constraint_shapes` | `db/fingerprint.rs` | preserve any already-fixed canonical identity |
@@ -1390,9 +1390,9 @@ Do not automatically climb after PASS.
 ### Mandatory during STABILIZE
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
-cargo test -p phalcom-semantic --test semantic capabilities::constraints
-cargo test -p phalcom-core --test core language::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::constraints
+cargo test -p telos-core --test core language::generic_conformance
 ```
 
 Also run the exact affected metadata/incremental/LSP modules named by the gates.
@@ -1400,11 +1400,11 @@ Also run the exact affected metadata/incremental/LSP modules named by the gates.
 ### Only if evidence demands
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::traits
-cargo test -p phalcom-semantic --test semantic impls::queries
-cargo test -p phalcom-core --test core language::associated_traits
-cargo test -p phalcom-core --test core
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic capabilities::traits
+cargo test -p telos-semantic --test semantic impls::queries
+cargo test -p telos-core --test core language::associated_traits
+cargo test -p telos-core --test core
+cargo test -p telos-semantic --test semantic
 ```
 
 ### Explicitly DO NOT RUN during BUILD
@@ -1511,32 +1511,32 @@ generic signature fingerprinting
 **Read/modify:**
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-semantic/src/types/parameter.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-semantic/src/types/parameter.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 **Audit/modify exhaustive consumers as needed:**
 
 ```text
-phalcom-semantic/src/types/native.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-type-syntax/src/lib.rs
-phalcom-native-meta/src/types.rs
+telos-semantic/src/types/native.rs
+telos-semantic/src/source_index/builder.rs
+telos-type-syntax/src/lib.rs
+telos-native-meta/src/types.rs
 ```
 
 **Tests:**
 
 ```text
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/capabilities/constraints.rs
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs  # create
-phalcom-semantic/tests/semantic/capabilities/mod.rs                  # register live module
+telos-ast/tests/lexer.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/capabilities/constraints.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs  # create
+telos-semantic/tests/semantic/capabilities/mod.rs                  # register live module
 ```
 
 ### Required implementation shape
@@ -1562,7 +1562,7 @@ Requirements:
 
 Add conformance syntax capable of preserving:
 
-```phalcom
+```telos
 subject |= Trait
 subject |= A + B
 subject |= Converts<X, Y>
@@ -1576,7 +1576,7 @@ Future associated specialization may need richer trait-bound argument syntax. If
 
 If live parser architecture confirms the additive path, add:
 
-```phalcom
+```telos
 where F: (Type) -> Type
 ```
 
@@ -1656,11 +1656,11 @@ Parser tests must assert actual AST structure rather than only parse success. Se
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-ast --test lexer lexes_conformance_constraint_operator
-cargo test -p phalcom-ast --test parser parses_direct_trait_conformance_constraint
-cargo test -p phalcom-ast --test parser parses_same_subject_trait_conjunction
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::canonical_direct_conformance_constraints_are_order_independent
-cargo test -p phalcom-semantic --test semantic capabilities::constraints::source_equivalence_and_lower_bound_constraints_control_calls
+cargo test -p telos-ast --test lexer lexes_conformance_constraint_operator
+cargo test -p telos-ast --test parser parses_direct_trait_conformance_constraint
+cargo test -p telos-ast --test parser parses_same_subject_trait_conjunction
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::canonical_direct_conformance_constraints_are_order_independent
+cargo test -p telos-semantic --test semantic capabilities::constraints::source_equivalence_and_lower_bound_constraints_control_calls
 ```
 
 Verify exact names with `-- --list` if path/module drift occurred.
@@ -1729,24 +1729,24 @@ TypeStore
 **Create (recommended):**
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
+telos-semantic/src/generic_evidence.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/lib.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/snapshot.rs            # if public snapshot proof entry point belongs here
+telos-semantic/src/lib.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/snapshot.rs            # if public snapshot proof entry point belongs here
 ```
 
 **Tests:**
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -1842,7 +1842,7 @@ At this task, assumed proof may use a unit-level evidence fixture; lexical popul
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::direct_conformance_proof_preserves_exact_and_terminal_outcomes
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::direct_conformance_proof_preserves_exact_and_terminal_outcomes
 ```
 
 Run focused `capabilities::traits`/`impls::queries` regressions only if the migrated `TraitRef` path requires them.
@@ -1909,19 +1909,19 @@ TraitSurfaceTable
 ### Files and symbols
 
 ```text
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/editor.rs                  # if it consumes ambient constraints
-phalcom-semantic/src/db/fingerprint.rs          # if layout/product becomes fingerprinted
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/editor.rs                  # if it consumes ambient constraints
+telos-semantic/src/db/fingerprint.rs          # if layout/product becomes fingerprinted
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
 ```
 
 ### Required implementation shape
@@ -1999,8 +1999,8 @@ CV-07 CV-08 CV-12 CV-17 CV-18 CV-34
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::owner_and_callable_conformance_assumptions_compose_lexically
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::generic_evidence_layout_is_order_independent_and_subject_sensitive
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::owner_and_callable_conformance_assumptions_compose_lexically
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::generic_evidence_layout_is_order_independent_and_subject_sensitive
 ```
 
 ### Tests explicitly deferred
@@ -2060,19 +2060,19 @@ ExpressionAnalysis trait dispatch product
 ### Files and symbols
 
 ```text
-phalcom-semantic/src/trait_dispatch.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/expression.rs       # if live lookup routes here
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/trait_dispatch.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/expression.rs       # if live lookup routes here
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/impls/queries.rs
 ```
 
 ### Required implementation shape
@@ -2124,9 +2124,9 @@ CV-09 CV-10 CV-11 CV-12 CV-19
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::trait_behavior_is_available_under_assumed_conformance
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::structural_method_coincidence_does_not_prove_generic_conformance
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::assumed_trait_selector_ambiguity_is_not_source_ordered
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::trait_behavior_is_available_under_assumed_conformance
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::structural_method_coincidence_does_not_prove_generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::assumed_trait_selector_ambiguity_is_not_source_ordered
 ```
 
 ### Tests explicitly deferred
@@ -2189,18 +2189,18 @@ callee generic evidence layout
 ### Files and symbols
 
 ```text
-phalcom-semantic/src/checker/call.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/generic_evidence.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/call.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/generic_evidence.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-semantic/tests/semantic/capabilities/constraints.rs
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-semantic/tests/semantic/capabilities/constraints.rs
 ```
 
 ### Required implementation shape
@@ -2248,7 +2248,7 @@ Compiler lowering must not decide which applies.
 
 Mandatory:
 
-```phalcom
+```telos
 class Forwarder {
   inner<T>(_ value: T) -> String
       where T |= Printable
@@ -2299,10 +2299,10 @@ CV-13 CV-14 CV-15 CV-16 CV-22 CV-31 CV-35 CV-36
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::conforming_concrete_argument_discharges_direct_bound
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::bounded_generic_caller_forwards_evidence_to_bounded_callee
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::dynamic_does_not_discharge_static_conformance_bound
-cargo test -p phalcom-semantic --test semantic capabilities::constraints::source_equivalence_and_lower_bound_constraints_control_calls
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::conforming_concrete_argument_discharges_direct_bound
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::bounded_generic_caller_forwards_evidence_to_bounded_callee
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::dynamic_does_not_discharge_static_conformance_bound
+cargo test -p telos-semantic --test semantic capabilities::constraints::source_equivalence_and_lower_bound_constraints_control_calls
 ```
 
 ### Tests explicitly deferred
@@ -2373,23 +2373,23 @@ detached method preparation
 **Modify as live call paths require:**
 
 ```text
-phalcom-core/src/typing/environment.rs
-phalcom-core/src/typing/conformance_environment.rs
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/chunk.rs
-phalcom-core/src/compiler/
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/frame.rs                         # only if call-entry plumbing requires
+telos-core/src/typing/environment.rs
+telos-core/src/typing/conformance_environment.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/compile.rs
+telos-core/src/chunk.rs
+telos-core/src/compiler/
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs
+telos-core/src/frame.rs                         # only if call-entry plumbing requires
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/core/language/generic_conformance.rs   # create
-phalcom-core/tests/core/language/mod.rs                   # register
-phalcom-core/tests/core/language/associated_traits.rs     # focused C5 regression only
+telos-core/tests/core/language/generic_conformance.rs   # create
+telos-core/tests/core/language/mod.rs                   # register
+telos-core/tests/core/language/associated_traits.rs     # focused C5 regression only
 ```
 
 ### Required implementation shape
@@ -2496,11 +2496,11 @@ Required runtime discriminators:
 After the coherent runtime slice is executable:
 
 ```sh
-cargo test -p phalcom-core --test core language::generic_conformance::generic_bound_executes_explicit_conformance_witness
-cargo test -p phalcom-core --test core language::generic_conformance::generic_bound_executes_selected_trait_default
-cargo test -p phalcom-core --test core language::generic_conformance::generic_to_generic_call_forwards_runtime_evidence
-cargo test -p phalcom-core --test core language::generic_conformance::same_trait_on_distinct_generic_subjects_uses_distinct_slots
-cargo test -p phalcom-core --test core language::generic_conformance::repeated_calls_reuse_conformance_environment
+cargo test -p telos-core --test core language::generic_conformance::generic_bound_executes_explicit_conformance_witness
+cargo test -p telos-core --test core language::generic_conformance::generic_bound_executes_selected_trait_default
+cargo test -p telos-core --test core language::generic_conformance::generic_to_generic_call_forwards_runtime_evidence
+cargo test -p telos-core --test core language::generic_conformance::same_trait_on_distinct_generic_subjects_uses_distinct_slots
+cargo test -p telos-core --test core language::generic_conformance::repeated_calls_reuse_conformance_environment
 ```
 
 ### Tests explicitly deferred
@@ -2566,23 +2566,23 @@ runtime typing generic-constraint inspection
 ### Files and symbols
 
 ```text
-phalcom-type-meta/src/generic.rs
-phalcom-type-meta/src/... live bundle/validation/import helpers
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/types/native.rs
-phalcom-type-syntax/src/lib.rs
-phalcom-native-meta/src/types.rs                 # audit/exhaustive support as required
-phalcom-core/src/typing/inspect.rs               # or live reflection owner
-phalcom-core/src/typing/registry.rs              # if live importer/inspection requires
+telos-type-meta/src/generic.rs
+telos-type-meta/src/... live bundle/validation/import helpers
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/types/native.rs
+telos-type-syntax/src/lib.rs
+telos-native-meta/src/types.rs                 # audit/exhaustive support as required
+telos-core/src/typing/inspect.rs               # or live reflection owner
+telos-core/src/typing/registry.rs              # if live importer/inspection requires
 ```
 
 Tests:
 
 ```text
 live semantic metadata/integration test module
-phalcom-semantic/tests/semantic/capabilities/generic_conformance.rs
-phalcom-core/tests/core/language/generic_conformance.rs
-relevant phalcom-type-meta tests
+telos-semantic/tests/semantic/capabilities/generic_conformance.rs
+telos-core/tests/core/language/generic_conformance.rs
+relevant telos-type-meta tests
 ```
 
 ### Required implementation shape
@@ -2617,7 +2617,7 @@ Validate referenced type nodes and stable declaration identity using existing me
 
 Do not add stable associated-projection type nodes solely for P1. P2 owns public constraints such as:
 
-```phalcom
+```telos
 I::Item == T
 ```
 
@@ -2680,8 +2680,8 @@ CV-23 CV-24 CV-25 CV-33
 Use live metadata test names discovered before editing, plus:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance::stable_metadata_preserves_direct_conformance_constraint
-cargo test -p phalcom-core --test core language::generic_conformance::cross_module_bounded_generic_call_executes_selected_evidence
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance::stable_metadata_preserves_direct_conformance_constraint
+cargo test -p telos-core --test core language::generic_conformance::cross_module_bounded_generic_call_executes_selected_evidence
 ```
 
 Run a focused type-meta target if the live crate has a direct metadata test target.
@@ -2742,21 +2742,21 @@ LSP semantic snapshot consumers
 ### Files and symbols
 
 ```text
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/editor.rs                  # if live navigation requires
-phalcom-semantic/src/session.rs                 # only if dependency publication requires
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/semantic_tokens.rs              # if token classification requires
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/editor.rs                  # if live navigation requires
+telos-semantic/src/session.rs                 # only if dependency publication requires
+telos-lsp/src/backend.rs
+telos-lsp/src/semantic_tokens.rs              # if token classification requires
 ```
 
 Tests:
 
 ```text
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/recomputation_metrics.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/recomputation_metrics.rs
 live semantic integration source-index/editor test module
-live phalcom-lsp hover/navigation tests
+live telos-lsp hover/navigation tests
 ```
 
 ### Required implementation shape
@@ -2779,13 +2779,13 @@ Do not broadly invalidate unrelated trait surfaces/conformances.
 
 Changing:
 
-```phalcom
+```telos
 where T |= A + B
 ```
 
 to:
 
-```phalcom
+```telos
 where T |= B + A
 ```
 
@@ -2807,7 +2807,7 @@ for statuses, canonical constraints, bound availability, and diagnostics.
 
 The trait identifier in:
 
-```phalcom
+```telos
 where T |= Printable
 ```
 
@@ -2854,11 +2854,11 @@ CV-08 CV-26 CV-27 CV-29 CV-30
 Use exact live test names; representative commands:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::fingerprints::generic_conformance_bound_reorder_preserves_semantic_fingerprint
-cargo test -p phalcom-semantic --test semantic incremental::recomputation_metrics::generic_conformance_change_invalidates_only_affected_products
-cargo test -p phalcom-semantic --test semantic integration::generic_conformance_source_index
-cargo test -p phalcom-lsp associated_type_hover_uses_colon_colon
-cargo test -p phalcom-lsp generic_conformance_bound_go_to_definition_uses_trait_identity
+cargo test -p telos-semantic --test semantic incremental::fingerprints::generic_conformance_bound_reorder_preserves_semantic_fingerprint
+cargo test -p telos-semantic --test semantic incremental::recomputation_metrics::generic_conformance_change_invalidates_only_affected_products
+cargo test -p telos-semantic --test semantic integration::generic_conformance_source_index
+cargo test -p telos-lsp associated_type_hover_uses_colon_colon
+cargo test -p telos-lsp generic_conformance_bound_go_to_definition_uses_trait_identity
 ```
 
 ### Tests explicitly deferred
@@ -2998,10 +2998,10 @@ Perform final P1 bookkeeping and set next action to C6.P2, not P2 code.
 Run:
 
 ```sh
-cargo test -p phalcom-ast --test lexer lexes_conformance_constraint_operator
-cargo test -p phalcom-ast --test parser parses_direct_trait_conformance_constraint
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
-cargo test -p phalcom-semantic --test semantic capabilities::constraints
+cargo test -p telos-ast --test lexer lexes_conformance_constraint_operator
+cargo test -p telos-ast --test parser parses_direct_trait_conformance_constraint
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::constraints
 ```
 
 Expected:
@@ -3025,7 +3025,7 @@ Do not broaden after PASS.
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance
 ```
 
 If exact trait resolver code changed materially, add only affected focused `impls::queries` tests.
@@ -3057,7 +3057,7 @@ terminal proof-state preservation
 Run:
 
 ```sh
-cargo test -p phalcom-core --test core language::generic_conformance
+cargo test -p telos-core --test core language::generic_conformance
 ```
 
 Expected:
@@ -3083,7 +3083,7 @@ If shared C4/C5 trait runtime code changed materially, run focused affected regr
 Run live focused metadata/integration tests plus:
 
 ```sh
-cargo test -p phalcom-core --test core language::generic_conformance::cross_module_bounded_generic_call_executes_selected_evidence
+cargo test -p telos-core --test core language::generic_conformance::cross_module_bounded_generic_call_executes_selected_evidence
 ```
 
 Expected:
@@ -3117,10 +3117,10 @@ associated :: hover
 Representative:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental::fingerprints
-cargo test -p phalcom-semantic --test semantic incremental::recomputation_metrics
-cargo test -p phalcom-lsp associated_type_hover_uses_colon_colon
-cargo test -p phalcom-lsp generic_conformance_bound_go_to_definition_uses_trait_identity
+cargo test -p telos-semantic --test semantic incremental::fingerprints
+cargo test -p telos-semantic --test semantic incremental::recomputation_metrics
+cargo test -p telos-lsp associated_type_hover_uses_colon_colon
+cargo test -p telos-lsp generic_conformance_bound_go_to_definition_uses_trait_identity
 ```
 
 Use narrower filters where available.
@@ -3132,9 +3132,9 @@ Use narrower filters where available.
 Mandatory:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities::generic_conformance
-cargo test -p phalcom-semantic --test semantic capabilities::constraints
-cargo test -p phalcom-core --test core language::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::generic_conformance
+cargo test -p telos-semantic --test semantic capabilities::constraints
+cargo test -p telos-core --test core language::generic_conformance
 ```
 
 Additionally run exact metadata/incremental/LSP tests modified by P1 and directly affected C4/C5 regression modules where shared code justifies it.
@@ -3585,7 +3585,7 @@ Final implementation may use equivalent repository-native types, but it must pre
 
 ## B.1 Concrete caller
 
-```phalcom
+```telos
 class Renderer {
   @class
   render<T>(_ value: T) -> String
@@ -3618,7 +3618,7 @@ generic body InvokeTraitRequirement(print-slot)
 
 ## B.2 Generic forwarding
 
-```phalcom
+```telos
 class Forwarder {
   inner<T>(_ value: T) -> String
       where T |= Printable
@@ -3659,7 +3659,7 @@ No exact source `impl` for abstract `T` is searched or invented.
 
 ## B.3 Same trait, different subjects
 
-```phalcom
+```telos
 class Combiner {
   both<T, U>(_ left: T, _ right: U)
       where
@@ -3727,7 +3727,7 @@ Printable.print -> slot 0
 
 ## D.1 Conditional-conformance overlap
 
-Current Phalcom rejects overlapping conformance heads and has no "most specific wins" specialization. P1 preserves that state. P3 must verify authoritative coherence before conditional heads are activated.
+Current Telos rejects overlapping conformance heads and has no "most specific wins" specialization. P1 preserves that state. P3 must verify authoritative coherence before conditional heads are activated.
 
 ## D.2 `Iterator => Iterable`
 

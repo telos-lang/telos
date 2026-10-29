@@ -52,9 +52,9 @@ unmeasured runtime/cache optimization.
 
 | Fact | Owner | Consumer |
 | --- | --- | --- |
-| Exact finite Float decoding | `phalcom-core/src/primitive/float.rs::float_to_rational` | exact numeric primitives |
-| Numeric primitive dispatch | `phalcom-core/src/primitive/number.rs` | native sends and language corpus |
-| Retained numeric probe | `phalcom-core/tests/core/audit_probes/numeric_contracts.rs` | C2 focused evidence |
+| Exact finite Float decoding | `telos-core/src/primitive/float.rs::float_to_rational` | exact numeric primitives |
+| Numeric primitive dispatch | `telos-core/src/primitive/number.rs` | native sends and language corpus |
+| Retained numeric probe | `telos-core/tests/core/audit_probes/numeric_contracts.rs` | C2 focused evidence |
 
 ## Verification ledger
 
@@ -143,7 +143,7 @@ fails with the trace edges removed and passes with the canonical edges restored.
 - AUD-RUNTIME-010 is implemented and focused-tested: bare `Int`/`None` is now
   published consistently by source, native metadata, generated surface, and
   runtime regressions.
-- AUD-RUNTIME-011 requires a `.ph` wrapper lifecycle repair; AUD-RUNTIME-012
+- AUD-RUNTIME-011 requires a `.telos` wrapper lifecycle repair; AUD-RUNTIME-012
   is classified as intentional stale-generation rejection under Resource-v2,
   with public evidence preserved and no source fix required unless the accepted
   stream contract is amended.

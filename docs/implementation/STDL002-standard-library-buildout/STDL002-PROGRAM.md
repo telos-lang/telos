@@ -16,7 +16,7 @@ verification: BASELINE_BLOCKED
 
 ## What this folder is
 
-The reasoning for *why* Phalcom needs a standard library, what a modern one contains, and
+The reasoning for *why* Telos needs a standard library, what a modern one contains, and
 what depends on what, lives in the exploration draft
 [`stdlib-catalog.md`](../../spec/design/drafts/stdlib-catalog.md) (Tier 0–6,
 open questions S-1…S-13). **That document is the argument. This folder is the program:**
@@ -170,16 +170,16 @@ biggest debuggability win per unit of work in the whole program.
    `@protocol` can be derived mechanically from them. Otherwise the decorator arrives to
    find a dozen classes that each almost conform.
 2. **No new floor primitives without the ADR-0019 test.** The floor is frozen and audited
-   at 125 bindings (`phalcom-core/tests/invariants.rs`). Everything here is a module or a
+   at 125 bindings (`telos-core/tests/invariants.rs`). Everything here is a module or a
    native-backed class, per ffi.md §5.1 — not a floor amendment.
-3. **Native storage, `.ph` protocol.** ADR-0020's pattern, which `List`/`Map`/`Set`/
+3. **Native storage, `.telos` protocol.** ADR-0020's pattern, which `List`/`Map`/`Set`/
    `Tuple`/`Range` already follow. A spec proposing a wholly-native class must say why.
 4. **Signatures in ADR-0012 selector form**, no default arguments (ADR-0043), predicates
    return real `Bool` (ADR-0021), sequences extend `Iterable` under the bare-cursor
    protocol (ADR-0048).
-5. **Trailing `_` marks the native binding**, `.ph` wrapper above it — U-NATIVE-MARKER.
+5. **Trailing `_` marks the native binding**, `.telos` wrapper above it — U-NATIVE-MARKER.
 6. **Every spec carries a test plan.** Items 4 and 7 additionally carry **ffi.md F-12**:
-   a forced collection inside a native→`.ph` callback, asserting the held handle survives.
+   a forced collection inside a native→`.telos` callback, asserting the held handle survives.
    Whichever lands first pays that cost once, for both.
 
 ---

@@ -45,7 +45,7 @@ cost-model question and not addressed by this ADR.
 
 ### 1. Ratify the Compile/Layout tier
 
-The following are accepted as the normative design for `@` in Phalcom,
+The following are accepted as the normative design for `@` in Telos,
 folding in the fixes already made to the drafts during review:
 
 - `annotations-core.md` — the derive-macro mechanism, four-layer change,

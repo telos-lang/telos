@@ -1,6 +1,6 @@
 # Incremental and Demand-Driven Analysis
 
-Incremental static analysis is not “cache the previous answer.” It is a semantic maintenance problem: identify what a source change can affect, retract stale contributions, recompute the dependent frontier to stability, and publish one coherent generation. For a live Phalcom editor, stale-but-plausible facts are correctness bugs.
+Incremental static analysis is not “cache the previous answer.” It is a semantic maintenance problem: identify what a source change can affect, retract stale contributions, recompute the dependent frontier to stability, and publish one coherent generation. For a live Telos editor, stale-but-plausible facts are correctness bugs.
 
 ## 1. Semantic incrementality
 
@@ -70,7 +70,7 @@ source position: current byte/range location
 
 Do not use source offset as durable semantic identity. A comment inserted before a method changes offsets without changing the method's identity or semantics.
 
-CURRENT Phalcom invalidation code explicitly fingerprints declarations without source ranges and compares callable source slices for body-only changes. Tests verify that range shifts do not mark an unchanged callable dirty. Preserve this semantic/source distinction.
+CURRENT Telos invalidation code explicitly fingerprints declarations without source ranges and compares callable source slices for body-only changes. Tests verify that range shifts do not mark an unchanged callable dirty. Preserve this semantic/source distinction.
 
 ## 4. Change classification
 
@@ -86,7 +86,7 @@ FileAddedRemoved
 CoreSurface
 ```
 
-This is CURRENT in Phalcom's LSP invalidation layer.
+This is CURRENT in Telos's LSP invalidation layer.
 
 ### Body-only edit
 
@@ -151,7 +151,7 @@ recompute only touched joins
 propagate only semantically changed joined facts
 ```
 
-CURRENT Phalcom `ParameterContributions` uses exactly this pattern with:
+CURRENT Telos `ParameterContributions` uses exactly this pattern with:
 
 - `by_slot`;
 - `slots_by_source` reverse index;
@@ -183,7 +183,7 @@ callable_dependencies: CallableId -> Set<CallableId>
 callable_dependents:   CallableId -> Set<CallableId>
 ```
 
-CURRENT Phalcom `SemanticState` stores both maps.
+CURRENT Telos `SemanticState` stores both maps.
 
 Whenever a callable's dependency set changes:
 
@@ -231,7 +231,7 @@ allocation identity
 nonsemantic provenance sample ordering
 ```
 
-CURRENT Phalcom tests explicitly verify an unchanged summary stops callable propagation and unrelated published `Arc` products remain pointer-reused.
+CURRENT Telos tests explicitly verify an unchanged summary stops callable propagation and unrelated published `Arc` products remain pointer-reused.
 
 ## 8. Immutable published snapshots
 
@@ -251,7 +251,7 @@ new module graph + old class surfaces
 half-replaced parameter contributions
 ```
 
-CURRENT Phalcom `SemanticEngine` builds mutable/candidate state and publishes `SemanticSnapshot` backed by `Arc` maps. Query paths operate on the immutable snapshot.
+CURRENT Telos `SemanticEngine` builds mutable/candidate state and publishes `SemanticSnapshot` backed by `Arc` maps. Query paths operate on the immutable snapshot.
 
 ### Generation coherence
 
@@ -261,7 +261,7 @@ Generation identity is provenance, not necessarily semantic equality. Two genera
 
 ## 9. Copy-on-write candidate state
 
-CURRENT Phalcom cancellation-aware updates clone the semantic engine state (cheaply sharing `Arc` products), apply mutations to a candidate, abandon the candidate if cancelled/stale, and commit it atomically only on success.
+CURRENT Telos cancellation-aware updates clone the semantic engine state (cheaply sharing `Arc` products), apply mutations to a candidate, abandon the candidate if cancelled/stale, and commit it atomically only on success.
 
 This pattern provides strong publication semantics:
 
@@ -302,7 +302,7 @@ keep last coherent published generation
 
 Do not publish “best effort so far” into the normal semantic snapshot unless the API explicitly represents partial/incomplete generations and consumers understand them.
 
-CURRENT Phalcom callable solver checks a cancellation callback between worklist items and source passes; the engine commits candidate state only after a final stale check.
+CURRENT Telos callable solver checks a cancellation callback between worklist items and source passes; the engine commits candidate state only after a final stale check.
 
 ## 11. Whole-file versus fine-grained incremental parsing
 
@@ -380,7 +380,7 @@ Costs:
 - migration complexity;
 - debugging hidden dependencies.
 
-Phalcom can evolve toward a query system incrementally. The current explicit engine already has coherent snapshots and dependency edges; do not rewrite it merely to adopt a fashionable framework.
+Telos can evolve toward a query system incrementally. The current explicit engine already has coherent snapshots and dependency edges; do not rewrite it merely to adopt a fashionable framework.
 
 ## 14. Cycles in queries
 
@@ -432,7 +432,7 @@ cost(edit) ≈ total workspace size
 
 for body-local edits whose public summary does not change.
 
-CURRENT Phalcom tests assert precise body frontier behavior: only a changed callable is visited when its summary does not affect unrelated callables; a changed summary propagates to the dependent caller but not an unrelated sibling.
+CURRENT Telos tests assert precise body frontier behavior: only a changed callable is visited when its summary does not affect unrelated callables; a changed summary propagates to the dependent caller but not an unrelated sibling.
 
 ## 16. Module-graph incrementality
 
@@ -450,7 +450,7 @@ Do not assume file path text alone is the module identity. Use the project's can
 
 For package registry/project evolution, module identity may later include package/version/project context. Keep analysis keys abstract enough to evolve.
 
-## 17. Current Phalcom source-delta classification
+## 17. Current Telos source-delta classification
 
 At baseline `b5477b74…`, `classify_source_delta`:
 
@@ -573,7 +573,7 @@ query latency
 cancellation rate and wasted work
 ```
 
-CURRENT Phalcom `PerfCounters` already covers many semantic-work and product-reuse dimensions. Keep performance changes evidence-based.
+CURRENT Telos `PerfCounters` already covers many semantic-work and product-reuse dimensions. Keep performance changes evidence-based.
 
 ## 23. Failure modes
 

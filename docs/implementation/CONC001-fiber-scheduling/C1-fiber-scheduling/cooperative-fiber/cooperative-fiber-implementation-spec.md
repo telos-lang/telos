@@ -1,6 +1,6 @@
 # U-FIBER — Implementation Spec: bare cooperative `Fiber` on the restricted re-entrant loop
 
-> **Status:** Normative work order for a `phalcom-implementer`. Realizes
+> **Status:** Normative work order for a `telos-implementer`. Realizes
 > [TDR-0026](../../../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md) §1–§7 and the
 > deepened [specification.md](specification.md) (which extends
 > [`concurrency.md`](../../../spec/current/concurrency.md) §1). `file:line` anchors were
@@ -8,8 +8,8 @@
 > sessions).
 >
 > **Baseline: grounded at HEAD `9d3b7e1`** (U-CORE track closed, floor **88**; graph
-> rebuilt 16:54). **Reviewer ON** (deep VM change) — hand the diff to `phalcom-reviewer`;
-> never self-approve. **Worktree isolation** (mutates `vm.rs`/`heap.rs`/`core.ph` while
+> rebuilt 16:54). **Reviewer ON** (deep VM change) — hand the diff to `telos-reviewer`;
+> never self-approve. **Worktree isolation** (mutates `vm.rs`/`heap.rs`/`core.telos` while
 > U-ITER and U-CORE units are live). Green gate: `./scripts/verify.sh` exits 0 **and**
 > `cargo doc --workspace --no-deps` clean; run the **miri** lane for the stack-swap
 > plumbing if U0 wired it.
@@ -85,7 +85,7 @@ all five hold on HEAD. **Return a one-paragraph verdict per row before any Phase
   Primitive-arm heuristic to replace: `vm.rs:442-469`.
 - **`block_call`** `primitive/block.rs:117` → the re-entrant `vm.run_until(base_frames)`
   `:153` (the native frame yield refuses to cross).
-- **Disasm** renders opcodes via `{:?}` Debug (`bin/phalcom/disasm.rs:18`) — **a new
+- **Disasm** renders opcodes via `{:?}` Debug (`bin/telos/disasm.rs:18`) — **a new
   `Yield` opcode needs NO disasm arm** (correction to plan §3, which listed a disasm arm).
 - **Bootstrap:** `add_class!` block `vm.rs:388-400`; `install_primitives` List/Error
   blocks `universe.rs:445-469`; `verify_invariants` field-count fences `universe.rs:615-625`.
@@ -100,7 +100,7 @@ all five hold on HEAD. **Return a one-paragraph verdict per row before any Phase
 | `Yield` opcode + handler; the restricted-yield guard | `bytecode.rs` + `vm.rs` |
 | `fiber_new`/`call`/`try`/`yield`/`current`/`abort` primitives + the fiber-floor capture (spec §5.1) | `primitive/fiber.rs` (**new**) |
 | `Fiber` class row + primitive registration + floor-census bump | `universe.rs` |
-| `class Fiber` surface wiring (class-side `yield`/`current`/`abort`) | `core.ph` |
+| `class Fiber` surface wiring (class-side `yield`/`current`/`abort`) | `core.telos` |
 | `CannotYieldAcrossNativeFrame` error | `error.rs` (new `RuntimeError` variant or a surface `< Error` class — D-FIB-1) |
 | goldens + invariants + graduate the U-ITER PENDING | `tests/lang/concurrency/`, `tests/invariants.rs`, `MANIFEST.md` |
 
@@ -108,19 +108,19 @@ all five hold on HEAD. **Return a one-paragraph verdict per row before any Phase
 
 ---
 
-## §2. The native/`.ph` split + exact insertion points
+## §2. The native/`.telos` split + exact insertion points
 
-**Decision: native `FiberObject` + primitives (mirroring `List`), thin `.ph` surface
+**Decision: native `FiberObject` + primitives (mirroring `List`), thin `.telos` surface
 wiring.** The switch machinery, per-fiber stacks, `Yield` opcode, and fiber-floor capture
-are native; `class Fiber`'s class-side selectors are `.ph` over the primitives.
+are native; `class Fiber`'s class-side selectors are `.telos` over the primitives.
 
-| Concern | Native (Rust) | `.ph` |
+| Concern | Native (Rust) | `.telos` |
 |---|---|---|
 | `Object::Fiber(FiberObject)` + struct | ✅ `heap.rs` | — |
 | `current: ObjRef`; stack/frame relocation; typed switch; `Yield` handler + guard | ✅ `vm.rs` | — |
 | `Yield` opcode | ✅ `bytecode.rs` (no disasm arm) | — |
 | `fiber_new`/`call`/`try`/`current`/`abort` + `Fiber.yield` + fiber-floor capture | ✅ `primitive/fiber.rs` (new) | — |
-| `class Fiber` name + class-side `yield`/`current`/`abort` wiring | — | ✅ `core.ph` |
+| `class Fiber` name + class-side `yield`/`current`/`abort` wiring | — | ✅ `core.telos` |
 | `CannotYieldAcrossNativeFrame` | ✅ `error.rs` (+ maybe a surface class, D-FIB-1) | optional reopen |
 
 ### Insertion points (exact — re-confirm at dispatch)
@@ -152,8 +152,8 @@ are native; `class Fiber`'s class-side selectors are `.ph` over the primitives.
    (append after the Error block, `universe.rs:469`); add `add_class!(fiber_class)` in
    `install_core` (`vm.rs:388-400`); add a `verify_invariants` parallel-rule check
    (`universe.rs:485`); **bump the floor census** (`floor-census.md`, no new ADR).
-8. **`core.ph`** — `class Fiber` reopen wiring class-side `yield(_)`/`current`/`abort(_)`
-   to the primitives. **Serialize against U-ITER (`List`) and every U-CORE `core.ph`
+8. **`core.telos`** — `class Fiber` reopen wiring class-side `yield(_)`/`current`/`abort(_)`
+   to the primitives. **Serialize against U-ITER (`List`) and every U-CORE `core.telos`
    editor** (§6 collision).
 9. **`error.rs`** — `CannotYieldAcrossNativeFrame` (D-FIB-1); if native `RuntimeError`, add
    a `#[error("…")]` variant; if a surface class, wire it like U-CORE-6's MNU.
@@ -261,7 +261,7 @@ fiber_abort(vm, _, [err]):                        # class-side; fails the curren
     return Err(RuntimeError::Raise { error: err, rendered: render(err) })   # caught at the fiber floor (§3.2)
 ```
 
-### 3.6 `class Fiber` in `core.ph`
+### 3.6 `class Fiber` in `core.telos`
 
 Thin wiring; class-side selectors route to the primitives (mirror how other kernel classes
 expose class-side methods). Keep it minimal — the mechanism is native.
@@ -362,8 +362,8 @@ non-`done`) fiber's stacks remain reachable arena roots (spec §7.3).
 
 - **`vm.rs` / `heap.rs`** — spine files; **worktree isolation** is mandated. Confirm no
   concurrent holder.
-- **`core.ph`** — never two editors; serialize `class Fiber` against U-ITER (`List`) and
-  every U-CORE `core.ph` unit.
+- **`core.telos`** — never two editors; serialize `class Fiber` against U-ITER (`List`) and
+  every U-CORE `core.telos` unit.
 
 ### Traceability
 
@@ -380,4 +380,4 @@ non-`done`) fiber's stacks remain reachable arena roots (spec §7.3).
 | `ReturnNonLocal` fiber-local unwind template | `vm.rs:1154-1205` |
 | ADR-0033 Deferred; U-FIBER builds only the switch | [TDR — Amend the fiber execution model — trampoline the bytecode block call-site](../../../../decisions/retired/amend-fiber-execution-trampolined-block-callsite.md) §Decision 4 |
 | `for`-generator seam | [[U-ITER]](../U-ITER/specification.md#fiber-generator-seam); [TDR-0029](../../../../decisions/accepted/0029-iteration-protocol-cursor.md) §5 |
-| disasm renders via `Debug` (no Yield arm) | `bin/phalcom/disasm.rs:18` |
+| disasm renders via `Debug` (no Yield arm) | `bin/telos/disasm.rs:18` |

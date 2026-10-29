@@ -43,7 +43,7 @@ the correction banner in §2.1 and
 
 **Closeout is still open** — see `UNITS-TRACKER.md` §U-GC: the `DEFERRED.md` M-RUNTIME temp-root
 note is unwritten, the miri lane is a `verify.sh` flag rather than a CI job, and no
-`phalcom-reviewer` sign-off exists on the `heap/`/`vm/` spine diff despite both this spec and
+`telos-reviewer` sign-off exists on the `heap/`/`vm/` spine diff despite both this spec and
 `err-plan.md` mandating one.
 
 DEC-GC-A is **resolved by the user: option A** — ADR-0050 is Accepted, collection ships **on by
@@ -65,7 +65,7 @@ VM::force_gc(&mut self) -> usize                      // unconditional collect
 ## 1. Step 3 — `System.gc`
 
 **Correction to `err-plan.md` §3.5:** it says `gc` is "currently a spec'd no-op stub." **It is not a
-stub — it does not exist.** `phalcom-core/src/primitive/system.rs` has no `gc` function and
+stub — it does not exist.** `telos-core/src/primitive/system.rs` has no `gc` function and
 `universe/primitives.rs` has no `gc` registration. Sending `System.gc` today raises
 `doesNotUnderstand`. This step *adds* the primitive; it does not rewire one.
 
@@ -74,7 +74,7 @@ returns `None`". Note `System`'s primitives are **static** (`System.gc`, not `aS
 
 ### 1.1 Write
 
-`phalcom-core/src/primitive/system.rs` — mirror the shape of the neighbouring
+`telos-core/src/primitive/system.rs` — mirror the shape of the neighbouring
 `system_next_scheduled`:
 
 ```rust
@@ -83,7 +83,7 @@ returns `None`". Note `System`'s primitives are **static** (`System.gc`, not `aS
 ///
 /// Runs **no finalizers**, performs **no compaction**, and changes **no handle**
 /// (Invariant M1) — a surviving object keeps its `ObjRef`. Deterministic and safe
-/// to call from `.ph` code: a primitive runs at a dispatch safepoint by
+/// to call from `.telos` code: a primitive runs at a dispatch safepoint by
 /// construction, where `VM::stack`/`frames` are the complete root truth
 /// ([memory-management.md §4](../../../docs/spec/current/memory-management.md)).
 ///
@@ -99,7 +99,7 @@ pub fn system_gc(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Va
 }
 ```
 
-`phalcom-core/src/universe/primitives.rs` — register beside the other `system_cls` statics
+`telos-core/src/universe/primitives.rs` — register beside the other `system_cls` statics
 (~line 249), and add `system_gc` to the `use crate::primitive::system::{…}` list at ~line 31:
 
 ```rust
@@ -119,16 +119,16 @@ buffer, not popped). `system_gc` allocates nothing and holds nothing. See §2.2.
 
 ### 1.3 Test
 
-Add to `phalcom-core/tests/gc.rs`, plus a golden `.ph` fixture if the lane has one for `System`:
+Add to `telos-core/tests/gc.rs`, plus a golden `.telos` fixture if the lane has one for `System`:
 
 - `System.gc` returns `None` — assert against `vm.none_value()`, i.e. handle-identity with the
   `none_singleton`, **not** a rendered string.
-- Observable free: from `.ph`, build unreachable garbage in a loop, call `System.gc`, assert
+- Observable free: from `.telos`, build unreachable garbage in a loop, call `System.gc`, assert
   `live_count` dropped. Drive via `interpret_source` and read `vm.heap.live_count()` around it.
 - `System.gc` twice in a row is a no-op the second time (idempotent; nothing left to sweep).
 
 **Baseline trap:** use the `settled_vm()` helper already in `tests/gc.rs`. A fresh VM is **not**
-garbage-free — `core.ph`'s top-level closure is unreachable the moment bootstrap returns, so the
+garbage-free — `core.telos`'s top-level closure is unreachable the moment bootstrap returns, so the
 first collection on any VM legitimately sweeps one object (finding F8). Four step-2 tests failed
 off-by-one on exactly this.
 
@@ -169,7 +169,7 @@ Method and evidence:
     compiling, and `closure` is written into `ModuleObject::closure` **and** into the pushed
     `CallFrame` before `run_until`.
   - `run` — top level, nothing held.
-- **Every function in `phalcom-core/src` containing both an allocation and a re-entrant call** —
+- **Every function in `telos-core/src` containing both an allocation and a re-entrant call** —
   exactly two in `primitive/` (`bool_if_true`, `bool_if_false`), and in both the allocation is
   `wrap_some` **after** `block_call(…)?` returns. Nothing is held across.
 
@@ -205,7 +205,7 @@ deliverable of this step. It is not hygiene; it is the whole reason the audit ca
 
 ### 2.3 Write
 
-**`phalcom-core/src/heap/mod.rs`** — add to `Heap`:
+**`telos-core/src/heap/mod.rs`** — add to `Heap`:
 
 ```rust
 pub struct Heap {
@@ -238,7 +238,7 @@ pub struct Heap {
 - `pub fn gc_pending(&self) -> bool`.
 - At the end of `collect`, retune: `self.next_gc = max(INITIAL_GC_THRESHOLD, (live as f64 * GC_GROW_FACTOR) as usize); self.gc_pending = false;`
 
-**`phalcom-core/src/vm/gc.rs`** — add:
+**`telos-core/src/vm/gc.rs`** — add:
 
 ```rust
 /// Services a latched `gc_pending` — **safepoint only**.
@@ -254,7 +254,7 @@ pub(crate) fn service_gc_safepoint(&mut self) {
 }
 ```
 
-**`phalcom-core/src/vm/dispatch.rs`** — service at the loop head of `run_until_inner`. The exact
+**`telos-core/src/vm/dispatch.rs`** — service at the loop head of `run_until_inner`. The exact
 insertion point is **immediately after** the `frames.len() <= base_frames` exit check and
 **before** `let frame = *self.frames.last().unwrap();` (currently ~line 384):
 
@@ -276,17 +276,17 @@ inner back-edge sees the outer frames' roots too. It is also correct across a fi
 loop head the mirror is coherent (`vm.current` and `vm.stack`/`frames` agree), because switches
 complete inside a primitive and set `switch_pending` before returning to the loop.
 
-### 2.4 Tests (add to `phalcom-core/tests/gc.rs`)
+### 2.4 Tests (add to `telos-core/tests/gc.rs`)
 
 1. **Invariant L — `alloc` never collects (THE test).** Allocate one unrooted object; keep its
    handle; then allocate `> INITIAL_GC_THRESHOLD` further objects (crossing the latch) **without
    running any bytecode**; assert the first object is **still alive** (`try_get(h).is_some()`) and
    `gc_pending()` is `true`. This encodes L directly: it fails the instant someone makes `alloc`
    collect. Name it so the failure is self-explaining, e.g. `alloc_latches_but_never_collects`.
-2. **The safepoint fires.** Run a `.ph` loop that churns unreachable objects past the threshold
+2. **The safepoint fires.** Run a `.telos` loop that churns unreachable objects past the threshold
    via `interpret_source`; assert `live_count()` stays **bounded** (does not grow linearly with
    iterations) and `gc_pending()` is `false` afterwards.
-3. **Bounded churn, real workload.** `benchmarks/wren-suite/for.ph` shape — a `for (x in list)`
+3. **Bounded churn, real workload.** `benchmarks/wren-suite/for.telos` shape — a `for (x in list)`
    over a large `List` allocates a `Some` per step (this is still true; Route B is unlanded).
    Assert live count is bounded across the loop instead of growing with iteration count. This is
    the proof the collector reclaims per-step `Option` churn, not just externally-rooted garbage.
@@ -307,12 +307,12 @@ complete inside a primitive and set `switch_pending` before returning to the loo
   subscript gap) and confirmed identical with the change stashed. Verify that, don't assume it.
 - **No `unsafe`.** Hard constraint (ADR-0009/0050).
 - Run the `rust-sanitizers-miri` lane over mark/sweep.
-- **Reviewer ON** (`vm/`, `heap/` are spine files) — `phalcom-reviewer` gates; do not self-approve.
+- **Reviewer ON** (`vm/`, `heap/` are spine files) — `telos-reviewer` gates; do not self-approve.
 
 ### 2.6 Perf check — expect a small regression, measure it honestly
 
 The safepoint adds one predictable branch per opcode. Measure `bare_send`/`arith_send`
-(`benchmarks/vm/`, criterion) **and** `for.ph`/`skynet` (`/usr/bin/time -l`, watch `sys`).
+(`benchmarks/vm/`, criterion) **and** `for.telos`/`skynet` (`/usr/bin/time -l`, watch `sys`).
 
 **Read the perf-log's method section first** (`docs/forge/perf-log/README.md`) — it exists because
 cut 002 was nearly abandoned on a criterion micro-bench that was measuring the wrong axis:
@@ -321,7 +321,7 @@ cut 002 was nearly abandoned on a criterion micro-bench that was measuring the w
   `p = 0.00` twice; the *same binary* against the *same saved baseline* reported +8.8% then +1.3%.
 - For effects under ~10%, use alternating same-session A/B and read the **sign across pairs**.
 - **Never run `cargo build` inside a measurement loop** — it contends with the bench.
-- The collector's real payoff is on allocation-heavy workloads (`for.ph`, `skynet`), where it
+- The collector's real payoff is on allocation-heavy workloads (`for.telos`, `skynet`), where it
   should now *win* on wall time by bounding the arena instead of growing it forever. Report both
   axes; do not suppress the micro-bench regression.
 
@@ -378,8 +378,8 @@ F5 made and it was right.
 
 Report: the `System.gc` registration (`SignatureKind` used) · the exact safepoint insertion point ·
 confirmation that **every** `alloc_*` helper routes through the single latching `insert` · the
-Invariant-L test and what it asserts · live-count-bounded results on the `.ph` churn loop and on
-`for.ph` · before/after `bare_send`/`arith_send` **and** `for.ph`/`skynet` wall+`sys` · the
+Invariant-L test and what it asserts · live-count-bounded results on the `.telos` churn loop and on
+`for.telos` · before/after `bare_send`/`arith_send` **and** `for.telos`/`skynet` wall+`sys` · the
 `verify_invariants` post-automatic-GC assert · confirmation of **no `unsafe`, no surface/`Value`/
 opcode change** · miri lane tail · the step-5 measurement and whether the pool shipped or produced
 a second null result · a `DEFERRED.md` pointer for M-RUNTIME temp-roots · and a note that

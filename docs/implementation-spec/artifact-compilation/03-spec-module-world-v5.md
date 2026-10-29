@@ -1,6 +1,6 @@
 # 03 — Spec: `ModuleWorldV5` (slice E)
 
-Crate: `phalcom-compiler-artifact` (`src/module_world.rs`). Loader changes
+Crate: `telos-compiler-artifact` (`src/module_world.rs`). Loader changes
 are in `06`.
 
 ## 1. Types
@@ -153,17 +153,17 @@ loader, `StableOwnerCatalog`, query reference validation).
 **MW5-M1.** Change consumer signatures from `&ModuleWorldV2` / `&ModuleWorldV4`
 to `&ModuleWorldV5`. Known consumers (re-locate with `rg "ModuleWorldV[234]"`):
 
-- `phalcom-modules/src/compiler_artifact.rs`: `stage_artifact_project_authorities`, `load_module_world*`, `load_module_world_inner`.
-- `phalcom-semantic/src/artifact/identity.rs`: `StableOwnerCatalog::new`.
+- `telos-modules/src/compiler_artifact.rs`: `stage_artifact_project_authorities`, `load_module_world*`, `load_module_world_inner`.
+- `telos-semantic/src/artifact/identity.rs`: `StableOwnerCatalog::new`.
 - `QueryImageV4::validate_product_references`.
-- `phalcom-semantic/src/artifact/export.rs`: `export_semantic_world_v4_scoped`,
+- `telos-semantic/src/artifact/export.rs`: `export_semantic_world_v4_scoped`,
   `export_query_image_v4_scoped` and their whole-image wrappers. These take
   `&ModuleWorldV2` today. Universe callers pass the lifted world.
 - `ModuleWorldV3::validate_execution_authority` (becomes a `ModuleWorldV5` method).
 - the semantic world import entry
   `validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget`.
-- `phalcom-core/src/modules/telosc_compiler_wire.rs`: `.module_world.previous.world` access paths.
-- the Universe loader in `phalcom-core/src/modules/canonical_artifact.rs`.
+- `telos-core/src/modules/telosc_compiler_wire.rs`: `.module_world.previous.world` access paths.
+- the Universe loader in `telos-core/src/modules/canonical_artifact.rs`.
 
 **MW5-M2.** A consumer that cannot handle an `External` arm yet MUST return a
 validation error ("external module references are not supported by
@@ -173,7 +173,7 @@ see `External`, so this is safe during migration.
 **MW5-M3.** Keep the V2/V3/V4 Rust types for decoding and for the Universe
 writer. Do not delete them in this program.
 
-## 6. Tests (crate-local, `phalcom-compiler-artifact`)
+## 6. Tests (crate-local, `telos-compiler-artifact`)
 
 | ID | Test |
 |---|---|

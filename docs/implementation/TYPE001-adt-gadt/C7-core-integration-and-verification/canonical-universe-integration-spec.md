@@ -1,7 +1,7 @@
 # TYPE001.C7 — Canonical universe integration spec
 
 **Status:** Proposed implementation specification  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Repository baseline:** `49d74f9a7d95f695c8ff38c954eca938e6fec16f` (`main`, inspected 2026-09-01)  
 **Scope:** Removal of the legacy `core` library model, removal of the separate `std` builtin package, canonicalization of the `universe` package across modules, semantics, compiler/runtime, reflection, and LSP/IDE features.
 
@@ -9,17 +9,17 @@
 
 ## 1. Purpose
 
-Phalcom currently contains three overlapping historical models of its shipped language environment:
+Telos currently contains three overlapping historical models of its shipped language environment:
 
 1. the old monolithic `core` module model;
 2. the newer modular builtin `universe` project;
 3. a separate builtin `std` project.
 
-The public module system has already moved significantly toward modular `universe`, but the semantic analyzer, VM bootstrap, runtime global lookup, native-surface merge, LSP source transport, and several compiler/query paths still manufacture or consume a synthetic `ModuleId::core()`. In parallel, `std` remains a second builtin identity even though its contents are intended to ship as part of the same Phalcom distribution.
+The public module system has already moved significantly toward modular `universe`, but the semantic analyzer, VM bootstrap, runtime global lookup, native-surface merge, LSP source transport, and several compiler/query paths still manufacture or consume a synthetic `ModuleId::core()`. In parallel, `std` remains a second builtin identity even though its contents are intended to ship as part of the same Telos distribution.
 
 This specification defines the end state:
 
-> **`universe` is the single toolchain-owned package containing the language/runtime substrate and everything Phalcom ships by default. Every source-visible Universe declaration has one canonical identity owned by its actual Universe source module. Prelude visibility, native implementation, primordial bootstrap status, eager initialization, and deep semantic analysis are independent properties.**
+> **`universe` is the single toolchain-owned package containing the language/runtime substrate and everything Telos ships by default. Every source-visible Universe declaration has one canonical identity owned by its actual Universe source module. Prelude visibility, native implementation, primordial bootstrap status, eager initialization, and deep semantic analysis are independent properties.**
 
 The principal correctness goal is not a vocabulary rename. It is identity convergence. A declaration such as `Int` must have one identity throughout the module system, type system, runtime, reflection, source index, hover, go-to-definition, completion, and persisted metadata.
 
@@ -29,7 +29,7 @@ The principal correctness goal is not a vocabulary rename. It is identity conver
 
 ### UNI-01 — One builtin package
 
-Phalcom has one toolchain-owned builtin package root:
+Telos has one toolchain-owned builtin package root:
 
 ```text
 universe
@@ -80,7 +80,7 @@ Native metadata identifies runtime implementation and bootstrap relationships. I
 
 ### UNI-05 — One module authority
 
-`phalcom-modules` is the only authority for:
+`telos-modules` is the only authority for:
 
 - project/package/module identity;
 - absolute and relative import roots;
@@ -91,11 +91,11 @@ Native metadata identifies runtime implementation and bootstrap relationships. I
 - module dependency graphs;
 - module/package source anchors.
 
-`phalcom-semantic`, `phalcom-core`, and `phalcom-lsp` consume those products and do not reconstruct module meaning.
+`telos-semantic`, `telos-core`, and `telos-lsp` consume those products and do not reconstruct module meaning.
 
 ### UNI-06 — One semantic authority
 
-`phalcom-semantic` is the sole authority for:
+`telos-semantic` is the sole authority for:
 
 - declaration identity;
 - formal types and kinds;
@@ -146,11 +146,11 @@ Reflection reports the same actual Universe module/declaration ownership used by
 
 ## 3. Definition of Universe
 
-`universe` is the complete toolchain-owned library environment distributed with Phalcom by default.
+`universe` is the complete toolchain-owned library environment distributed with Telos by default.
 
 Membership means:
 
-> “This module/library is owned, versioned, and shipped with the Phalcom toolchain.”
+> “This module/library is owned, versioned, and shipped with the Telos toolchain.”
 
 Membership does **not** mean:
 
@@ -178,7 +178,7 @@ These tiers are implementation/dependency classifications, not import roots.
 
 ### 4.1 Identity still models two builtin packages and a fake core module
 
-[`phalcom-modules/src/identity.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/identity.rs) currently defines:
+[`telos-modules/src/identity.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/identity.rs) currently defines:
 
 ```rust
 pub enum BuiltinPackage {
@@ -205,7 +205,7 @@ pub fn core() -> Self {
 
 ### 4.2 Builtin source topology is split
 
-[`phalcom-modules/src/builtin.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/builtin.rs) has `UNIVERSE_NODES` and a separate `STD_NODES`.
+[`telos-modules/src/builtin.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/builtin.rs) has `UNIVERSE_NODES` and a separate `STD_NODES`.
 
 `STD_NODES` currently owns facilities including:
 
@@ -229,17 +229,17 @@ These are to become children of Universe.
 
 ### 4.3 Project root tables inject both builtin roots
 
-[`phalcom-modules/src/project.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/project.rs) inserts both `universe` and `std` into every resolved project and standalone package import-root table.
+[`telos-modules/src/project.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/project.rs) inserts both `universe` and `std` into every resolved project and standalone package import-root table.
 
 ### 4.4 Resolver special-cases both names
 
-[`phalcom-modules/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/resolver.rs), `ModuleResolver::resolve_import_with_trace`, recognizes `universe` and `std` with bespoke branches and rejects `core`.
+[`telos-modules/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/resolver.rs), `ModuleResolver::resolve_import_with_trace`, recognizes `universe` and `std` with bespoke branches and rejects `core`.
 
 The builtin branch also bypasses the ordinary resolved-project external exposure traversal. Universe needs the same package-interface semantics as other external packages.
 
 ### 4.5 Semantic bootstrap invents core-owned declarations
 
-[`phalcom-semantic/src/session.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/session.rs), `SemanticWorkspaceSession::with_workspace`, currently calls:
+[`telos-semantic/src/session.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/session.rs), `SemanticWorkspaceSession::with_workspace`, currently calls:
 
 ```rust
 bootstrap_universe_declarations(
@@ -257,7 +257,7 @@ It also constructs a dummy `LinkedProgram` whose entry and initialization order 
 
 ### 4.6 Type resolution still contains a core fallback
 
-[`phalcom-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs) stores a `prelude_module: ModuleId`, builds a declaration under that module, and then separately retries:
+[`telos-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs) stores a `prelude_module: ModuleId`, builds a declaration under that module, and then separately retries:
 
 ```rust
 let core_decl =
@@ -268,7 +268,7 @@ This must be replaced by a name-to-canonical-target prelude map.
 
 ### 4.7 Native/source surface merge manufactures core identities
 
-[`phalcom-semantic/src/core_surface/merge.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/core_surface/merge.rs) turns a native owner name into:
+[`telos-semantic/src/core_surface/merge.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/core_surface/merge.rs) turns a native owner name into:
 
 ```rust
 DeclarationId::new(
@@ -287,7 +287,7 @@ This produces editor provenance for declarations that already have authored modu
 
 ### 4.9 VM bootstrap still reconstructs the old monolith
 
-[`phalcom-core/src/vm/bootstrap.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/vm/bootstrap.rs) performs:
+[`telos-core/src/vm/bootstrap.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/vm/bootstrap.rs) performs:
 
 ```rust
 vm.install_core();
@@ -317,16 +317,16 @@ Thus modular source files are flattened back into the old execution namespace.
 
 ### 4.10 Runtime materialization already contains the better model
 
-[`phalcom-core/src/modules/materialize.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/modules/materialize.rs) already allocates one `ModuleObject` per `CompiledModule`, establishes package/root ownership, materializes `LinkedReadSpec`, and builds export tables.
+[`telos-core/src/modules/materialize.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/modules/materialize.rs) already allocates one `ModuleObject` per `CompiledModule`, establishes package/root ownership, materializes `LinkedReadSpec`, and builds export tables.
 
 That path should become the model for Universe source execution as well.
 
 ### 4.11 LSP still reconstructs a synthetic core document
 
-[`phalcom-lsp/src/core_documents.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/core_documents.rs) declares:
+[`telos-lsp/src/core_documents.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/core_documents.rs) declares:
 
 ```rust
-pub const CORE_MODULE_URI: &str = "phalcom://core";
+pub const CORE_MODULE_URI: &str = "telos://core";
 ```
 
 and `canonical_universe_source()` concatenates all Universe modules into one string.
@@ -335,7 +335,7 @@ This file should be removed rather than renamed.
 
 ### 4.12 Completion is close, but incomplete
 
-[`phalcom-lsp/src/import_completion.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/import_completion.rs) already queries `ModuleQueryFacade`, distinguishes external and relative child completion, and uses linked public exports.
+[`telos-lsp/src/import_completion.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/import_completion.rs) already queries `ModuleQueryFacade`, distinguishes external and relative child completion, and uses linked public exports.
 
 However:
 
@@ -474,15 +474,15 @@ The provider is the source of canonical module IDs and virtual source IDs. No do
 
 ## 7. Canonical Universe URI codec
 
-Create one codec in `phalcom-modules`.
+Create one codec in `telos-modules`.
 
 Preferred URI spelling:
 
 ```text
-phalcom://universe/
-phalcom://universe/object
-phalcom://universe/object/object
-phalcom://universe/scalar/number
+telos://universe/
+telos://universe/object
+telos://universe/object/object
+telos://universe/scalar/number
 ```
 
 The root trailing slash is canonical because the root is a package document and it already matches provider `SourceId` behavior.
@@ -519,7 +519,7 @@ Universe package interfaces use the same `InterfaceBuilder` / builtin interface 
 
 For:
 
-```phalcom
+```telos
 import universe.collections.list
 ```
 
@@ -562,7 +562,7 @@ Suggested type:
 pub struct UniverseDeclarationCatalog {
     pub by_name: BTreeMap<Box<str>, DeclarationId>,
     pub by_native_key:
-        BTreeMap<phalcom_native_meta::UniverseKey, DeclarationId>,
+        BTreeMap<telos_native_meta::UniverseKey, DeclarationId>,
     pub source_sites:
         BTreeMap<DeclarationId, SourceSiteId>,
 }
@@ -610,7 +610,7 @@ Add a reusable compiler-owned shallow semantic baseline.
 Recommended location:
 
 ```text
-phalcom-semantic/src/universe/
+telos-semantic/src/universe/
     mod.rs
     catalog.rs
     baseline.rs
@@ -780,7 +780,7 @@ No synthetic local import site is created for a prelude occurrence. The occurren
 
 ## 13. `LinkedTypeResolver`
 
-Change [`phalcom-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs):
+Change [`telos-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs):
 
 From:
 
@@ -872,7 +872,7 @@ A normal user-source edit MUST NOT reparse/rebuild the baseline.
 
 This is required because:
 
-```phalcom
+```telos
 import universe.j|
 ```
 
@@ -890,7 +890,7 @@ The source index must give semantic identity to import/export/expose syntax.
 
 For:
 
-```phalcom
+```telos
 import universe.collections.list
 ```
 
@@ -911,7 +911,7 @@ list
 
 For:
 
-```phalcom
+```telos
 from universe.collections.list import List
 ```
 
@@ -923,7 +923,7 @@ The local import binding retains declaration metadata but is not a second defini
 
 For:
 
-```phalcom
+```telos
 from universe.collections.list import List as Vector
 ```
 
@@ -937,7 +937,7 @@ Export/re-export occurrences retain provenance while the semantic target stays t
 
 For:
 
-```phalcom
+```telos
 expose .collections
 ```
 
@@ -947,7 +947,7 @@ the child token targets the actual child package/module.
 
 For:
 
-```phalcom
+```telos
 export Foo
 ```
 
@@ -972,9 +972,9 @@ For declarations, the anchor is the declaration's exact source range.
 For modules/packages without explicit declaration syntax:
 
 - module anchor: start/preamble range of the module source;
-- package anchor: its `package.ph` source.
+- package anchor: its `.telos` source.
 
-`phalcom-modules` supplies module source identity; `phalcom-semantic` can supply semantic range anchors.
+`telos-modules` supplies module source identity; `telos-semantic` can supply semantic range anchors.
 
 ---
 
@@ -1065,15 +1065,15 @@ LSP Location
 
 #### Prelude
 
-```phalcom
+```telos
 const x: Int = 42
 ```
 
-`Int` -> exact `Int` declaration in `phalcom://universe/scalar/number`.
+`Int` -> exact `Int` declaration in `telos://universe/scalar/number`.
 
 #### Explicit import
 
-```phalcom
+```telos
 from universe.collections.list import List
 ```
 
@@ -1083,7 +1083,7 @@ from universe.collections.list import List
 
 Uses of `Vector` in:
 
-```phalcom
+```telos
 from universe.collections.list import List as Vector
 ```
 
@@ -1091,7 +1091,7 @@ from universe.collections.list import List as Vector
 
 #### Module alias
 
-```phalcom
+```telos
 import universe.json as json
 ```
 
@@ -1107,13 +1107,13 @@ Child token -> child package/module.
 
 #### Source-authored native member
 
-A source `@native` method navigates to its Phalcom source declaration. Rust implementation source is implementation provenance, not language definition.
+A source `@native` method navigates to its Telos source declaration. Rust implementation source is implementation provenance, not language definition.
 
 ---
 
 ## 21. Hover
 
-Hover must use `phalcom-semantic` formal products.
+Hover must use `telos-semantic` formal products.
 
 Examples:
 
@@ -1196,11 +1196,11 @@ Normal lexical completion includes prelude bindings after local/imported symbols
 
 ## 23. LSP source transport
 
-Delete `phalcom-lsp/src/core_documents.rs`.
+Delete `telos-lsp/src/core_documents.rs`.
 
 Do not create `universe_documents.rs` that concatenates sources.
 
-`phalcom/sourceText` or equivalent virtual-source requests resolve an exact `phalcom://universe/...` URI to an exact canonical `ModuleId`, then return that module's source from:
+`telos/sourceText` or equivalent virtual-source requests resolve an exact `telos://universe/...` URI to an exact canonical `ModuleId`, then return that module's source from:
 
 1. the semantic snapshot/source catalog; or
 2. the canonical Universe source provider.
@@ -1211,7 +1211,7 @@ No request path returns a monolithic aggregate document.
 
 ## 24. Physical sysroot override
 
-If a configurable source override remains, configure a **Universe source root**, not one `core.ph` or `package.ph`.
+If a configurable source override remains, configure a **Universe source root**, not one `core.telos` or `.telos`.
 
 Bundled and physical Universe sources map to the same module IDs.
 
@@ -1219,10 +1219,10 @@ For example:
 
 ```text
 bundled:
-  phalcom://universe/collections/list
+  telos://universe/collections/list
 
 development checkout:
-  .../universe/src/collections/list.ph
+  .../universe/src/collections/list.telos
 ```
 
 both denote the same `ModuleId::universe(...)`.
@@ -1386,8 +1386,8 @@ Whole-Universe deep analysis is a validation/development mode, not an editor col
 The historical path:
 
 ```text
-phalcom-core/core/universe/
-phalcom-core/core/std/
+telos-core/core/universe/
+telos-core/core/std/
 ```
 
 should be removed.
@@ -1395,11 +1395,11 @@ should be removed.
 Recommended final layout:
 
 ```text
-phalcom-core/
+telos-core/
     builtins/
         universe/
             src/
-                package.ph
+                .telos
                 object/
                 scalar/
                 collections/
@@ -1409,7 +1409,7 @@ phalcom-core/
                 ...
 ```
 
-The Rust crate name `phalcom-core` is unrelated to the legacy source-library module and does not need renaming.
+The Rust crate name `telos-core` is unrelated to the legacy source-library module and does not need renaming.
 
 ---
 
@@ -1479,7 +1479,7 @@ After a compatibility window, even the dedicated diagnostic can be removed in fa
 - `export` completion;
 - `expose` completion;
 - source text for exact Universe URI;
-- no `phalcom://core`.
+- no `telos://core`.
 
 ### Runtime
 
@@ -1513,8 +1513,8 @@ render_canonical_core_source
 install_core
 core_module(
 prelude_names
-phalcom://core
-phalcom://std
+telos://core
+telos://std
 builtin_std
 STD_NODES
 ```
@@ -1529,7 +1529,7 @@ Historical documentation may retain those strings when describing history.
 
 ### 36.1 Prelude
 
-```phalcom
+```telos
 const age: Int = 42
 ```
 
@@ -1545,7 +1545,7 @@ Int occurrence
 
 ### 36.2 Explicit import
 
-```phalcom
+```telos
 from universe.collections.list import List
 const values: List<Int> = []
 ```
@@ -1561,13 +1561,13 @@ No core ID participates.
 
 ### 36.3 Former std module
 
-```phalcom
+```telos
 import universe.json
 ```
 
 works.
 
-```phalcom
+```telos
 import std.json
 ```
 
@@ -1575,7 +1575,7 @@ does not resolve.
 
 ### 36.4 Expose
 
-```phalcom
+```telos
 expose .parser
 ```
 
@@ -1596,8 +1596,8 @@ expose .parser
 | UNI-D07 | Module/IDE discovery does not enlarge runtime initialization reachability. |
 | UNI-D08 | Native metadata maps to source declarations; it does not own semantic identity. |
 | UNI-D09 | Actual Universe source replaces generated aggregate core presentation source. |
-| UNI-D10 | `phalcom-modules` owns URI/path/import/export/expose resolution. |
-| UNI-D11 | `phalcom-semantic` owns target/type/presentation queries consumed by LSP. |
+| UNI-D10 | `telos-modules` owns URI/path/import/export/expose resolution. |
+| UNI-D11 | `telos-semantic` owns target/type/presentation queries consumed by LSP. |
 | UNI-D12 | Runtime prelude ultimately uses explicit canonical linked reads, not core fallback. |
 | UNI-D13 | Physical sysroot and bundled source share identical module identities. |
 | UNI-D14 | Old core/std persisted identities require explicit invalidation/migration. |

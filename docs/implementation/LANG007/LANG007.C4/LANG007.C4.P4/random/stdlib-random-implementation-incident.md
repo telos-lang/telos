@@ -21,7 +21,7 @@ public secure-caller regressions pass. Release expression-owner stack repair
 passed optimized syntax startup. Reactor idle-poll repair passed all 16 reactor
 tests. Final core-lib selection: 20 PASS / 1 FAIL / 147 filtered, 28.74 seconds.
 Retained publication repair remains PARTIAL: expanded actual-fixture replacement
-fails at `phalcom-semantic/src/session.rs:6169`, where an accepted inherent
+fails at `telos-semantic/src/session.rs:6169`, where an accepted inherent
 callable lacks a canonical signature. Preserve the failing regression and the
 invariant. The earlier simple four-step retained sequence passed.
 
@@ -88,7 +88,7 @@ random implementation cannot safely repair with a local workaround.
 
 **Observed:** the accepted plan requires source-authored `Xoshiro256PlusPlus`
 state mutation to appear in ordinary source effect inference. The owning
-`phalcom-semantic/src/effects/infer.rs::infer_intraprocedural_effects` initializes
+`telos-semantic/src/effects/infer.rs::infer_intraprocedural_effects` initializes
 `current_effects` to `EffectSet::EMPTY`, checks only expression status/opacity,
 and returns that empty set for every ready callable. It does not inspect
 `ExpressionAnalysis.binding_write`, field writes, or call dependencies. The
@@ -119,7 +119,7 @@ source-identity checks remain required and are covered.
 `SecureRandom.system.bytes(10 ** 100)` returns the controlled
 `Bytes.new` index error `Expected a non-negative integer index, got object`
 before host fill. This covers counts not representable as immediate host
-indices. However, `phalcom-core/src/primitive/bytes.rs::bytes_class_new` calls
+indices. However, `telos-core/src/primitive/bytes.rs::bytes_class_new` calls
 `expect_index` and then `BytesObject::new_zeroed`; the latter uses
 `vec![0u8; len]` without consulting a byte-allocation limit or using a fallible
 reservation path. `NumericPolicy.max_numeric_allocation_bytes` applies to
@@ -140,9 +140,9 @@ No large representable allocation was attempted.
 
 ### Release benchmark bootstrap
 
-**Observed:** `RUSTFLAGS='' cargo build --release -p phalcom-core --bin phalcom`
-completed. Running either the new `next_u64.ph` benchmark or the existing small
-random syntax fixture with `target/release/phalcom` fails before entry-source
+**Observed:** `RUSTFLAGS='' cargo build --release -p telos-core --bin telos`
+completed. Running either the new `next_u64.telos` benchmark or the existing small
+random syntax fixture with `target/release/telos` fails before entry-source
 analysis, twice, while compiling `universe:callable.function`:
 
 ```text
@@ -191,9 +191,9 @@ was introduced. Existing method identity validation applies to the recipe.
 
 Completed gates:
 
-- `RUSTFLAGS='' cargo check -p phalcom-core`: PASS.
+- `RUSTFLAGS='' cargo check -p telos-core`: PASS.
 - Original `--test language-corpus random -- --nocapture`: PASS, 1 selected,
-  unchanged `random_syntax.ph` and expected result.
+  unchanged `random_syntax.telos` and expected result.
 - `--test core language::traits -- --nocapture`: PASS, 16 selected.
 - Semantic `generic_trait_call_publishes_selected`: PASS, 1 selected.
 - Semantic `generic_trait_witness_binding_transport`: PASS, 1 selected;
@@ -257,7 +257,7 @@ owner. Synthetic test construction sites were migrated.
 
 Completed evidence:
 
-- `RUSTFLAGS='' cargo check -p phalcom-core`: PASS after repair.
+- `RUSTFLAGS='' cargo check -p telos-core`: PASS after repair.
 - Semantic lib filter `stable_callable_owners`: PASS, 1 selected.
 - Semantic lib filter `callable_parameter_owner_fingerprints`: PASS, 1 selected.
 - Semantic integration filter `generic_conformance_stable_callable`: PASS,
@@ -282,7 +282,7 @@ generic evidence layout error: missing runtime conformance recipe for semantic
 slot 0 at call to Conformance(impl#4).sample(using)
 ```
 
-Observed command: `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus random -- --nocapture`,
+Observed command: `RUSTFLAGS='' cargo test -p telos-core --test language-corpus random -- --nocapture`,
 one selected test, FAIL.
 
 The compiler builds the callee's generic evidence environment from its method
@@ -340,13 +340,13 @@ special cases or Dynamic erosion are allowed.
 
 ## Observed and reproducer
 
-`RUSTFLAGS='' cargo check -p phalcom-core` passed before edits.
-Added `tests/fixtures/language/random/random_syntax.ph` and its expected output,
+`RUSTFLAGS='' cargo check -p telos-core` passed before edits.
+Added `tests/fixtures/language/random/random_syntax.telos` and its expected output,
 with a focused `corpus::random` registration. This minimal syntax probe uses a
 trait default generic choose method, associated Output, a private data
 constructor, and ordinary conformance implementations.
 
-`RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus random -- --nocapture`
+`RUSTFLAGS='' cargo test -p telos-core --test language-corpus random -- --nocapture`
 selects one test and panics before runtime:
 
 ```text
@@ -365,7 +365,7 @@ CallableOwnerId::declaration
 
 ## Causal hypothesis and evidence
 
-`phalcom-semantic/src/identity.rs:292-315` intentionally distinguishes
+`telos-semantic/src/identity.rs:292-315` intentionally distinguishes
 Conformance(ImplId) from Declaration and rejects requesting its declaration
 owner. `metadata/stable_identity.rs:64-66` unconditionally requests that owner
 when projecting a stable callable. The probe exposes a general stable-identity

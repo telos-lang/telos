@@ -1,6 +1,6 @@
-# Phalcom Knowledge Base
+# Telos Knowledge Base
 
-A concept-oriented map of Phalcom's language, semantic, execution, tooling, and evidence boundaries. Package names remain in source provenance; article names follow the future decomposition.
+A concept-oriented map of Telos's language, semantic, execution, tooling, and evidence boundaries. Package names remain in source provenance; article names follow the future decomposition.
 
 ## Language
 

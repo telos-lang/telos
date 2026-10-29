@@ -1,7 +1,7 @@
 # 03 — Spec: the linked executable section (schema 2)
 
-Crates: `phalcom-compiler-artifact` (`src/executable/`) for wire and
-structural validation; `phalcom-core` (`src/artifact/`) for semantic
+Crates: `telos-compiler-artifact` (`src/executable/`) for wire and
+structural validation; `telos-core` (`src/artifact/`) for semantic
 validation and capture.
 
 ## 1. Wire
@@ -92,8 +92,8 @@ schema 2 defers the check to chain validation (XM-V3).
 
 **XS-W6. Source maps.** `logical_uri` for a package module MUST NOT
 contain a host path. Add `package_module_uri(identity, module)` next to
-`universe_module_uri` in `phalcom-modules/src/identity.rs`, producing
-`phalcom://package/<package>/<version>/<module path>`. Line tables are
+`universe_module_uri` in `telos-modules/src/identity.rs`, producing
+`telos://package/<package>/<version>/<module path>`. Line tables are
 copied from the package source at build time; the source text itself is
 not stored.
 
@@ -104,7 +104,7 @@ Universe executable section in `build_full_universe_telosc`. The four ARTC
 sections are unchanged.
 
 **XS-W8. Decode.** `ExecutableSection::decode` (new, in
-`phalcom-compiler-artifact/src/executable/`) reads the schema word and
+`telos-compiler-artifact/src/executable/`) reads the schema word and
 dispatches: 1 → `ExecutableImageV1::decode`, 2 → `ExecutableImageV2::decode`,
 anything else → `CodecError`. Both decoders charge the existing
 `AllocationBudget`. `ExecutableImageLimitsV1` gains caps for each import
@@ -113,7 +113,7 @@ vector and for `dependencies`.
 ## 2. Validation
 
 Structural checks (codec crate, no runtime authority) are `XS-V1`…`XS-V3`.
-Semantic checks (`phalcom-core`, `validate_linked_executable_image`, new
+Semantic checks (`telos-core`, `validate_linked_executable_image`, new
 sibling of `validate_executable_image`) are `XS-V4`…`XS-V12`. All run before
 any heap allocation for the artifact (XL-I6).
 

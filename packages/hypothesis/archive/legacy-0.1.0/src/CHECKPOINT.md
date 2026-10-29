@@ -1,10 +1,10 @@
-# Final Checkpoint — Hypothesis for Phalcom 0.1.0
+# Final Checkpoint — Hypothesis for Telos 0.1.0
 
 ## Status
 
 The release-complete package is finished at the source/static-verification level.
 
-Hypothesis for Phalcom now provides one authoritative implementation for:
+Hypothesis for Telos now provides one authoritative implementation for:
 
 - typed primitive choices, semantic spans, immutable examples, generation, and replay;
 - typed strategies, combinators, collections, composite draws, recursion, and reflected derivation;
@@ -18,13 +18,13 @@ The 0.1.0 release removes:
 
 ```text
 legacy/
-src/_internal/legacy_adapter.ph
-src/_internal/phase01_surface.ph
+src/_internal/legacy_adapter.telos
+src/_internal/phase01_surface.telos
 scripts/migrate_phase01.py
 tests/legacy/
 ```
 
-The broad-v1 acceptance fixture is preserved as `tests/integration/broad_v1_migration.ph`. Compatibility names remain direct root aliases to authoritative modules; no compatibility implementation path remains.
+The broad-v1 acceptance fixture is preserved as `tests/integration/broad_v1_migration.telos`. Compatibility names remain direct root aliases to authoritative modules; no compatibility implementation path remains.
 
 ## Locked architecture
 
@@ -46,16 +46,16 @@ Phase 12 does not alter this model. It finalizes package ownership, documentatio
 
 ## Public façade
 
-`src/hypothesis.ph` imports only authoritative feature modules. Its 67 exports exactly match:
+`src/hypothesis.telos` imports only authoritative feature modules. Its 67 exports exactly match:
 
 ```text
 docs/public-api.md
-tests/integration/package_loads.ph
+tests/integration/package_loads.telos
 ```
 
 Broad-v1 compatibility aliases are direct:
 
-```phalcom
+```telos
 const Check = propertyAttributes.WithSettings
 const CheckConfig = coreSettings.Settings
 const RuleBasedStateMachine = statefulMachine.StateMachine
@@ -96,7 +96,7 @@ No placeholder implementations found.
 All public façade imports resolved.
 ```
 
-In this summary, “tests” means the observed Python source/static verification gates. No `phalcom` executable was installed in the checkpoint environment, so the required `phalcom test --all` command, `.ph` fixture execution, executable examples, installed-package runtime comparison, real cross-process persistence, and benchmark timings remain unobserved.
+In this summary, “tests” means the observed Python source/static verification gates. No `telos` executable was installed in the checkpoint environment, so the required `telos test --all` command, `.telos` fixture execution, executable examples, installed-package runtime comparison, real cross-process persistence, and benchmark timings remain unobserved.
 
 ## Source audit
 
@@ -107,7 +107,7 @@ Manifest entries: 220
 Unexpected Phase 11 baseline files missing: 0
 Intentional historical removals: 5
 Missing internal imports: 0
-Imbalanced active Phalcom files: 0
+Imbalanced active Telos files: 0
 Retired syntax files: 0
 Placeholder implementation files: 0
 Python cache artifacts: 0
@@ -115,7 +115,7 @@ Root façade exports: 67
 Façade/import-fixture agreement: exact
 Façade/public-document agreement: exact
 Executable example files: 7
-Phalcom executable: not installed
+Telos executable: not installed
 ```
 
 The five intentional removals are the historical monolith, the two temporary adapter modules, the obsolete migration generator, and the old legacy test path. The broad-v1 fixture was moved rather than discarded.
@@ -127,7 +127,7 @@ The release gate performs two complete passes. Each pass runs:
 1. the Phase 11 mutation verifier;
 2. every Phase 01–12 verifier in order.
 
-`SHA256SUMS` covers every project file except itself. The final `phalcom-hypothesis-complete.zip` is extracted into a separate directory, then subjected to:
+`SHA256SUMS` covers every project file except itself. The final `telos-hypothesis-complete.zip` is extracted into a separate directory, then subjected to:
 
 - ZIP integrity verification;
 - `sha256sum -c SHA256SUMS`;
@@ -140,7 +140,7 @@ The archive SHA-256 is reported externally after final construction because an a
 ## Release artifact
 
 ```text
-phalcom-hypothesis-complete.zip
+telos-hypothesis-complete.zip
 ```
 
 This is the final full-package checkpoint. There is no subsequent planned implementation phase.

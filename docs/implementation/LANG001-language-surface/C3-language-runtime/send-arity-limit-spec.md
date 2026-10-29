@@ -89,11 +89,11 @@ truncated to `u8`.
 
 ## Likely change points
 
-- `phalcom-core/src/compiler/lib/error.rs`: structured oversized-arity error
-- `phalcom-core/src/compiler/lib/expr.rs`: ordinary, super, index, set-index,
+- `telos-core/src/compiler/lib/error.rs`: structured oversized-arity error
+- `telos-core/src/compiler/lib/expr.rs`: ordinary, super, index, set-index,
   pinned-selector lowering
-- `phalcom-core/src/compiler/lib/class_decl.rs`: declared signature arities
-- `phalcom-core/src/compiler/attributes.rs`: generated declared signatures
+- `telos-core/src/compiler/lib/class_decl.rs`: declared signature arities
+- `telos-core/src/compiler/attributes.rs`: generated declared signatures
 
 Do not leave raw `as u8` conversions where an AST-sourced parameter or argument
 count reaches `SignatureKind`, `Invoke`, or `SuperSend`.

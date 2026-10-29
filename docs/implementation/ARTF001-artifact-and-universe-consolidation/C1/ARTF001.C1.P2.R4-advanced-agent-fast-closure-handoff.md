@@ -31,7 +31,7 @@ Your job is to make the largest possible reduction in the remaining `ARTF001.C1.
 The branch is currently:
 
 ```text
-repo:   aureat/phalcom-lang
+repo:   aureat/telos-lang
 branch: feat/artifact-universe-consolidation
 HEAD:   aad6a88db904de04059ee9027240ab168b136c5c
 commit: fix(artifact): complete P8 T3 validation groundwork
@@ -51,9 +51,9 @@ Unless a command is already warm and demonstrably completes in seconds, **do not
 
 ```bash
 cargo test --workspace --no-run
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --lib
-cargo test -p phalcom-core --test artifact-allocation
+cargo test -p telos-semantic
+cargo test -p telos-core --lib
+cargo test -p telos-core --test artifact-allocation
 cargo run ... packages/slotmap/tests/runtime
 ```
 
@@ -75,9 +75,9 @@ rg -n 'publish_query_products_into_empty_db'
 rg -n 'stage_payload|stage_payload_with_digest'
 rg -n 'TrustedPackageResolver|stage_artifact_project_authorities'
 rg -n 'artifact_backed_slotmap_runtime_tests_bootstrap_vm_with_generic_intrinsic_adts'
-rg -n 'run_compiled\(' phalcom-core
-rg -n 'ordinary_image_session_' phalcom-semantic/tests
-rg -n 'from_image\(' phalcom-semantic/src phalcom-semantic/tests
+rg -n 'run_compiled\(' telos-core
+rg -n 'ordinary_image_session_' telos-semantic/tests
+rg -n 'from_image\(' telos-semantic/src telos-semantic/tests
 ```
 
 Use direct source inspection and static reasoning.
@@ -156,7 +156,7 @@ Do not rewrite these systems because the final exit tests have not yet been reru
 
 The main implementation gap is **T6**.
 
-`phalcom-semantic/src/artifact/mod.rs` still says, in effect:
+`telos-semantic/src/artifact/mod.rs` still says, in effect:
 
 ```text
 Certified-P7 portable producer/importer pipeline = canonical candidate
@@ -220,7 +220,7 @@ rg -n 'publish_query_products_into_empty_db|stage_payload_with_digest|stage_payl
   --glob '*.rs' \
   --glob '!target/**'
 
-rg -n 'Imported[A-Z][A-Za-z]+Authority' phalcom-semantic phalcom-core phalcom-modules
+rg -n 'Imported[A-Z][A-Za-z]+Authority' telos-semantic telos-core telos-modules
 ```
 
 Classify every caller as:
@@ -266,10 +266,10 @@ SemanticWorkspaceSession::from_image
 The canonical implementation is the existing P7/current path under:
 
 ```text
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-core/src/modules/canonical_artifact.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/canonical_image.rs
+telos-core/src/modules/canonical_artifact.rs
 ```
 
 `ArtifactImportTransaction` may survive only as:
@@ -409,7 +409,7 @@ This should be a very small patch and gives substantial closure value.
 Current live test:
 
 ```text
-phalcom-core/tests/core/modules/canonical_artifact.rs
+telos-core/tests/core/modules/canonical_artifact.rs
 
 artifact_backed_slotmap_runtime_tests_bootstrap_vm_with_generic_intrinsic_adts
 ```
@@ -420,7 +420,7 @@ currently does approximately:
 let art_tests = loaded.compile_user_entry(entry)?;
 assert_eq!(art_tests.modules.len(), 8);
 
-let _vm = phalcom_core::vm::VM::new();
+let _vm = telos_core::vm::VM::new();
 ```
 
 That does **not** prove runtime compatibility.
@@ -436,12 +436,12 @@ let art_tests = loaded
 
 assert_eq!(art_tests.modules.len(), 8);
 
-let mut vm = phalcom_core::vm::VM::new();
+let mut vm = telos_core::vm::VM::new();
 vm.run_compiled(&art_tests)
     .expect("ordinary VM must execute program compiled from artifact-backed canonical authority");
 ```
 
-Use the real current `VM::run_compiled(&CompiledProgram)` signature in `phalcom-core/src/interpret.rs`.
+Use the real current `VM::run_compiled(&CompiledProgram)` signature in `telos-core/src/interpret.rs`.
 
 If existing test support captures stdout/result, reuse it and assert the normal SlotMap runtime completion output.
 
@@ -494,10 +494,10 @@ Inspect the current implementation and existing tests statically.
 Key files:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/tests/semantic/integration/canonical_image.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/tests/semantic/integration/canonical_image.rs
 ```
 
 Existing high-value tests already include:
@@ -699,34 +699,34 @@ Do not start a long build in the last minute.
 ## T6
 
 ```text
-phalcom-semantic/src/artifact/mod.rs
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/artifact/identity.rs
-phalcom-semantic/src/artifact/query_import.rs
-phalcom-semantic/src/artifact/query_product_import.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-modules/src/project.rs
-phalcom-modules/src/compiler_artifact.rs
+telos-semantic/src/artifact/mod.rs
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/artifact/identity.rs
+telos-semantic/src/artifact/query_import.rs
+telos-semantic/src/artifact/query_product_import.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-modules/src/project.rs
+telos-modules/src/compiler_artifact.rs
 ```
 
 ## T5
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/db/mod.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/tests/semantic/integration/canonical_image.rs
+telos-semantic/src/session.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/query.rs
+telos-semantic/tests/semantic/integration/canonical_image.rs
 ```
 
 ## T7 runtime compatibility
 
 ```text
-phalcom-core/tests/core/modules/canonical_artifact.rs
-phalcom-core/src/interpret.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/tests/support/vm.rs
+telos-core/tests/core/modules/canonical_artifact.rs
+telos-core/src/interpret.rs
+telos-core/src/modules/compile.rs
+telos-core/tests/support/vm.rs
 ```
 
 ---
@@ -799,18 +799,18 @@ After implementation is complete, the next agent/session should run these in ord
 ## Cheap/current semantic truth
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-
-RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test semantic-artifact -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --test artifact_query_import_test -- --nocapture
+cargo test -p telos-semantic --test semantic-artifact -- --nocapture
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-semantic --lib artifact::query_policy -- --nocapture
+cargo test -p telos-semantic --test artifact_query_import_test -- --nocapture
+
+RUSTFLAGS='' RUSTC_WRAPPER='' \
+cargo test -p telos-semantic --lib artifact::query_policy -- --nocapture
 ```
 
 ## T5 ordinary session
@@ -829,9 +829,9 @@ plus image-backed rollback/fail-closed.
 ## T3 current-head exact accounting
 
 ```bash
-PHALCOM_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-r4-close-universe.telosc \
+TELOS_SAVE_UNIVERSE_TELOSC_FOR_TEST=/tmp/artf001-r4-close-universe.telosc \
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core \
+cargo test -p telos-core \
   --features allocation-diagnostics \
   --test artifact-allocation \
   -- --nocapture --test-threads=1
@@ -841,7 +841,7 @@ Then:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib \
+cargo test -p telos-core --lib \
   loaded_artifact_prepublication_failures_are_retryable \
   -- --nocapture
 ```
@@ -864,10 +864,10 @@ artifact_backed_compiler_output_runs_on_ordinary_vm
 Then source regressions:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 
 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 ```
 
 ## T8
@@ -877,11 +877,11 @@ Only after the above:
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --no-run
 
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib
 ```
 
 ---

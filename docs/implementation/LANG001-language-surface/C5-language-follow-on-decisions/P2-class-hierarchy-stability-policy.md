@@ -15,7 +15,7 @@ deferred_reason: Awaiting the hierarchy-stability decisions DEC-U13a and DEC-U13
 
 # LANG001.C5.P2 — class hierarchy stability policy
 
-_Self-contained plan for **one** `phalcom-implementer` agent. Grounds in open-questions **Q4**
+_Self-contained plan for **one** `telos-implementer` agent. Grounds in open-questions **Q4**
 (hierarchy mutability, [open-questions.md](../spec/open-questions.md#L52)) and **Q10** (traits /
 mixins / multiple inheritance, [open-questions.md](../spec/open-questions.md#L76)), plus
 [object-model.md §1.5 / §2 / §5](../spec/object-model.md), **ADR-0002** (metaclass tower parallel
@@ -32,7 +32,7 @@ IC-invalidation prototype)._
 
 ## 0. Mission (one sentence)
 Ratify and enforce a single policy for the shape of the class graph — (a) whether a class's
-`superclass` may be reassigned at runtime, and (b) whether Phalcom gains traits/mixins/multiple
+`superclass` may be reassigned at runtime, and (b) whether Telos gains traits/mixins/multiple
 inheritance — so that the inline-cache design (ADR-0012, IC-ready), the fixed slot layout
 (ADR-0011), and the metaclass tower (ADR-0002) can state an explicit invariant instead of an
 unstated assumption.
@@ -59,18 +59,18 @@ unstated assumption.
 ## 3. Confirmed write-set (validate with `graphify affected "ClassObject"` on HEAD)
 | File | Why |
 |---|---|
-| `phalcom-core/src/class.rs` | The stability flag on `ClassObject`; finalization gate; (if traits ruled) the trait-flatten step. **Contended with U16** (base_names) — serialize. |
-| `phalcom-core/src/primitive/class.rs` (or `object.rs`) | `superclass=(_)` primitive: reject (sealed) or perform-and-invalidate (mutable). |
-| `phalcom-core/src/vm.rs` | Only if mutability ruled: bump the override epoch / invalidate ICs on a hierarchy change. **Contended** — serialize. |
-| `phalcom-core/tests/invariants.rs` | Assert the policy: sealing rejects `superclass=`, or mutation preserves invariants. |
-| `phalcom-core/core/core.ph` | Only if traits ruled: trait-composition surface. Otherwise untouched. |
+| `telos-core/src/class.rs` | The stability flag on `ClassObject`; finalization gate; (if traits ruled) the trait-flatten step. **Contended with U16** (base_names) — serialize. |
+| `telos-core/src/primitive/class.rs` (or `object.rs`) | `superclass=(_)` primitive: reject (sealed) or perform-and-invalidate (mutable). |
+| `telos-core/src/vm.rs` | Only if mutability ruled: bump the override epoch / invalidate ICs on a hierarchy change. **Contended** — serialize. |
+| `telos-core/tests/invariants.rs` | Assert the policy: sealing rejects `superclass=`, or mutation preserves invariants. |
+| `telos-core/core/core.telos` | Only if traits ruled: trait-composition surface. Otherwise untouched. |
 | `docs/decisions/00XX-hierarchy-stability.md` | New ADR (Q4+Q10) — provisional number, grab next-free. |
 | `docs/spec/object-model.md §1.5/§5`, `open-questions.md` Q4/Q10 | Flip to RESOLVED with the ruling. |
 
 **Disjointness:** in the recommended (conservative) form this unit does **not** touch
-`phalcom-ast` or `compiler/lib.rs` heavily (enforcement is runtime + invariant tests), so it can
-**run in parallel** with a `phalcom-ast`/compiler-bound unit. Only the permissive traits branch
-(surface syntax `class C with T`) pulls in `phalcom-ast`.
+`telos-ast` or `compiler/lib.rs` heavily (enforcement is runtime + invariant tests), so it can
+**run in parallel** with a `telos-ast`/compiler-bound unit. Only the permissive traits branch
+(surface syntax `class C with T`) pulls in `telos-ast`.
 
 ## 4. Design decisions
 

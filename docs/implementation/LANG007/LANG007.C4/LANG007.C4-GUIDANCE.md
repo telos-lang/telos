@@ -299,7 +299,7 @@ Exact representation may differ.
 Forbidden canonical representation:
 
 ```text
-phalcom_core::Value
+telos_core::Value
 ObjRef
 VM heap object
 runtime allocation identity

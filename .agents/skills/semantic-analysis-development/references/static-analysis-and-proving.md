@@ -84,12 +84,12 @@ x in [a, b]
 
 Transfer arithmetic conservatively; widen loops. Useful for bounds/preconditions without SMT.
 
-Be careful with Phalcom numeric tower, overflow semantics and dynamic operator dispatch. Only use
+Be careful with Telos numeric tower, overflow semantics and dynamic operator dispatch. Only use
 native arithmetic laws when the type/operation is known to obey them.
 
 ## Option/Result analysis
 
-Phalcom's direction toward explicit `Option`/`Result` handling makes these high-value analyses.
+Telos's direction toward explicit `Option`/`Result` handling makes these high-value analyses.
 
 Potential facts:
 

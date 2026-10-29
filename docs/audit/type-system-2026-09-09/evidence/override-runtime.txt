@@ -1,3 +1,3 @@
     Finished `dev` profile [unoptimized] target(s) in 0.17s
-     Running `target/debug/phalcom docs/audit/type-system-2026-09-09/override-return.ph`
+     Running `target/debug/telos docs/audit/type-system-2026-09-09/override-return.telos`
 wrong

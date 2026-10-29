@@ -8,7 +8,7 @@
 **Verification:** FOCUSED_TESTED
 **Date:** 2026-10-13
 **Branch:** `perf/universe-characterization`
-**Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+**Worktree:** `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 **Source revision:** `7c9bd6d7` (continuation over `9143262b`).
 **Delivery:** source committed; lifecycle records accompany it on `perf/universe-characterization`.
 

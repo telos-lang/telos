@@ -17,7 +17,7 @@ deferred_reason: null
 ## Execution scope
 
 **Scope:** Proposed  
-**Scope:** `phalcom-core --test language-corpus` baseline remediation  
+**Scope:** `telos-core --test language-corpus` baseline remediation  
 **Baseline:** 37 passed, 24 failed, 4 ignored  
 **Primary objective:** Restore the language corpus by completing architectural migrations already underway rather than reinstating obsolete global-name fallback behavior.
 
@@ -25,7 +25,7 @@ deferred_reason: null
 
 # 1. Purpose
 
-This plan repairs the 24 current `phalcom-core --test language-corpus` failures as an integrated runtime/compiler-lowering/semantic remediation program.
+This plan repairs the 24 current `telos-core --test language-corpus` failures as an integrated runtime/compiler-lowering/semantic remediation program.
 
 The failures are not 24 independent defects. They cluster around a small number of architectural seams:
 
@@ -189,18 +189,18 @@ Create a stable before-state and enough focused regression coverage that later c
 
 Expected primary targets:
 
-- `phalcom-core/tests/language_corpus.rs` or equivalent corpus harness
-- `phalcom-core/tests/fixtures/language/**`
-- focused tests under `phalcom-core/tests/core/**`
-- relevant semantic tests under `phalcom-semantic/tests/**`
+- `telos-core/tests/language_corpus.rs` or equivalent corpus harness
+- `telos-core/tests/fixtures/language/**`
+- focused tests under `telos-core/tests/core/**`
+- relevant semantic tests under `telos-semantic/tests/**`
 
 ## Tasks
 
 1. Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' cargo test -p telos-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus
 ```
 
 2. Record the exact 24 failing corpus groups and preserve stderr/stdout for representative first failures.
@@ -242,20 +242,20 @@ Remove the largest root cause: canonical runtime/prelude names still lowering th
 
 Investigate and modify as applicable:
 
-- `phalcom-core/src/interpret.rs`
+- `telos-core/src/interpret.rs`
   - `attach_prelude_bindings`
   - compile-entry binding preparation
-- `phalcom-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/expr.rs`
   - ordinary unqualified-name lowering
-- `phalcom-core/src/compiler/lib/patterns.rs`
+- `telos-core/src/compiler/lib/patterns.rs`
   - compiler-generated collection/list helpers
-- `phalcom-core/src/compiler/lib/loops.rs`
+- `telos-core/src/compiler/lib/loops.rs`
   - synthesized error paths
-- `phalcom-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
   - synthesized canonical class/error references if present
 - other compiler lowering sites found by:
   ```bash
-  rg -n 'GetGlobal|intern\("(ArgumentError|IndexError|DuplicateKeyError|MessageNotUnderstood|Error|List|Closure|Family|Future|True)"' phalcom-core/src/compiler
+  rg -n 'GetGlobal|intern\("(ArgumentError|IndexError|DuplicateKeyError|MessageNotUnderstood|Error|List|Closure|Family|Future|True)"' telos-core/src/compiler
   ```
 - executable semantic/binding structures used by `GetLinked`
 - module linked-read construction/materialization
@@ -300,7 +300,7 @@ Do not model prelude as a magic global fallback.
 
 Confirm lexical shadowing remains correct:
 
-```phalcom
+```telos
 let List = 42
 // later local references resolve to this lexical declaration
 ```
@@ -363,13 +363,13 @@ This checkpoint should repair or materially advance:
 ## C1 verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus bindings
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus booleans
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus bytes_negative
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus collections
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus functions
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus streams
+RUSTFLAGS='' cargo test -p telos-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus bindings
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus booleans
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus bytes_negative
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus collections
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus functions
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus streams
 ```
 
 Run the full corpus before closing the checkpoint and record which failures remain.
@@ -396,13 +396,13 @@ Remove spelling-based fallback and make variant globals resolve through canonica
 Likely areas:
 
 - semantic prelude/core-surface binding construction
-- `phalcom-semantic` name resolution
+- `telos-semantic` name resolution
 - enum/variant declaration identity structures
 - compiler pattern lowering
 - executable variant lowering metadata
 - any fallback helper such as `synthesize_fallback_pattern`
 - ADT registration/lowering in:
-  - `phalcom-core/src/vm/adt.rs`
+  - `telos-core/src/vm/adt.rs`
   - executable semantic target tables
 - tests for `Option`, `Result`, and `Ordering`
 
@@ -459,10 +459,10 @@ Do not special-case the corpus fixture; fix resolution ordering.
 Run focused semantic and core ADT tests plus:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus compile_errors
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus errors
-RUSTFLAGS='' cargo test -p phalcom-core --test core option
-RUSTFLAGS='' cargo test -p phalcom-semantic
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus compile_errors
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus errors
+RUSTFLAGS='' cargo test -p telos-core --test core option
+RUSTFLAGS='' cargo test -p telos-semantic
 ```
 
 ## C2 rejection criteria
@@ -483,12 +483,12 @@ Repair relational behavior and diagnostic rendering after the migration from an 
 
 ## Primary repository targets
 
-- `phalcom-core/core/universe/src/object/object.ph`
-- `phalcom-core/core/universe/src/object/ordering.ph`
-- `phalcom-core/src/primitive/number.rs`
+- `telos-core/core/universe/src/object/object.telos`
+- `telos-core/core/universe/src/object/ordering.telos`
+- `telos-core/src/primitive/number.rs`
   - `ordering_value`
   - `number_compare`
-- `phalcom-core/src/value/render.rs`
+- `telos-core/src/value/render.rs`
 - ADT singleton rendering/class tests
 
 ## Tasks
@@ -497,7 +497,7 @@ Repair relational behavior and diagnostic rendering after the migration from an 
 
 Current stale shape:
 
-```phalcom
+```telos
 <(_ other) { (self <=> other).kind === #less }
 ```
 
@@ -505,7 +505,7 @@ Replace with direct ADT case semantics.
 
 Preferred form:
 
-```phalcom
+```telos
 <(_ other) {
   match (self <=> other) {
     Less => true
@@ -558,8 +558,8 @@ Test:
 ## C3 verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus arithmetic
-RUSTFLAGS='' cargo test -p phalcom-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus arithmetic
+RUSTFLAGS='' cargo test -p telos-core --test core
 ```
 
 ---
@@ -572,7 +572,7 @@ Close the known semantic gap where `TypeData::Union` cannot participate in ordin
 
 ## Primary repository targets
 
-- `phalcom-semantic/src/checker/call.rs`
+- `telos-semantic/src/checker/call.rs`
 - receiver decomposition utilities
 - dispatch surface / declaration lookup helpers
 - type join/union canonicalization
@@ -620,8 +620,8 @@ Add tests for:
 ## C4 verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus control_flow
+RUSTFLAGS='' cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus control_flow
 ```
 
 ## C4 rejection criteria
@@ -644,7 +644,7 @@ Fix the upstream type-resolution bug that causes valid superclass syntax to reac
 
 Investigate:
 
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
 - superclass annotation resolution
 - declaration type information construction
 - `TypeStore` nominal form vs nominal type helpers
@@ -678,7 +678,7 @@ Determine whether the resolver is incorrectly producing one of:
 
 For a nongeneric superclass:
 
-```phalcom
+```telos
 class Child is Parent { ... }
 ```
 
@@ -686,7 +686,7 @@ class Child is Parent { ... }
 
 For generic parents:
 
-```phalcom
+```telos
 class Child<T> is Parent<T> { ... }
 ```
 
@@ -713,8 +713,8 @@ Add/confirm:
 ## C5 verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus classes
+RUSTFLAGS='' cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus classes
 ```
 
 ---
@@ -730,8 +730,8 @@ Restore late-bound Family semantics without weakening static associated resoluti
 Likely:
 
 - AST associated lookup representation
-- `phalcom-semantic` associated resolution
-- `phalcom-core/src/compiler/lib/expr.rs`
+- `telos-semantic` associated resolution
+- `telos-core/src/compiler/lib/expr.rs`
   - family application lowering
   - associated lookup lowering
 - executable associated target metadata
@@ -744,7 +744,7 @@ Likely:
 
 Examples:
 
-```phalcom
+```telos
 Option::Some
 Ordering::Less
 SomeClass::someStaticAssociatedMember
@@ -761,7 +761,7 @@ Requirements:
 
 Example:
 
-```phalcom
+```telos
 const f = Foo.new()
 const g = f::typo
 System.print(g.get())
@@ -807,9 +807,9 @@ Preserve/add:
 ## C6 verification
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus family
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus family_negative
-RUSTFLAGS='' cargo test -p phalcom-semantic
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus family
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus family_negative
+RUSTFLAGS='' cargo test -p telos-semantic
 ```
 
 ---
@@ -822,7 +822,7 @@ Stop the corpus from requiring obsolete dynamic core-global fallback behavior.
 
 ## Primary repository targets
 
-- `phalcom-core/tests/fixtures/language/ic/ic_global_cache_shadow_invalidates.ph`
+- `telos-core/tests/fixtures/language/ic/ic_global_cache_shadow_invalidates.telos`
 - corresponding `.expected`
 - global/linked-read cache tests
 - possibly `Chunk` cache tests if coverage is missing
@@ -856,7 +856,7 @@ A later lexical/module declaration with the same spelling must not retroactively
 
 Keep a separate fixture for real module-global caching:
 
-```phalcom
+```telos
 let x = 1
 
 class C {
@@ -896,11 +896,11 @@ Prove that the remediation restores the corpus without architectural backsliding
 Run:
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus
-RUSTFLAGS='' cargo test -p phalcom-core
-RUSTFLAGS='' cargo test -p phalcom-semantic
-RUSTFLAGS='' cargo test -p phalcom-modules
+RUSTFLAGS='' cargo test -p telos-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus
+RUSTFLAGS='' cargo test -p telos-core
+RUSTFLAGS='' cargo test -p telos-semantic
+RUSTFLAGS='' cargo test -p telos-modules
 ```
 
 Then, if practical for the branch:
@@ -914,10 +914,10 @@ RUSTFLAGS='' cargo test --workspace --all-targets
 Minimum target:
 
 ```text
-phalcom-core --test core
+telos-core --test core
   0 failed
 
-phalcom-core --test language-corpus
+telos-core --test language-corpus
   0 failed
 ```
 
@@ -928,9 +928,9 @@ Ignored tests may remain only if they were already intentionally ignored and are
 Run and review:
 
 ```bash
-rg -n 'Bytecode::GetGlobal' phalcom-core/src/compiler
-rg -n 'synthesize_fallback_pattern|Some.*None.*Ok.*Err|Less.*Equal.*Greater.*Unordered' phalcom-core phalcom-semantic
-rg -n '\.kind === #less|\.kind === #equal|\.kind === #greater' phalcom-core/core
+rg -n 'Bytecode::GetGlobal' telos-core/src/compiler
+rg -n 'synthesize_fallback_pattern|Some.*None.*Ok.*Err|Less.*Equal.*Greater.*Unordered' telos-core telos-semantic
+rg -n '\.kind === #less|\.kind === #equal|\.kind === #greater' telos-core/core
 ```
 
 Expected outcome:
@@ -1120,8 +1120,8 @@ A reviewer should reject the implementation unless all answers below are "yes".
 
 This remediation is complete only when all of the following are true:
 
-1. `phalcom-core --test core` has zero failures.
-2. `phalcom-core --test language-corpus` has zero failures.
+1. `telos-core --test core` has zero failures.
+2. `telos-core --test language-corpus` has zero failures.
 3. Canonical prelude references no longer rely on runtime core-global fallback.
 4. Compiler-synthesized errors/runtime facilities lower through canonical linked binding identity.
 5. Prelude-visible ADT variants carry canonical `VariantId` from resolution through execution.

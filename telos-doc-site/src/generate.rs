@@ -11,7 +11,7 @@ use crate::path::SitePath;
 use crate::placement::PageKey;
 use crate::route::Router;
 use crate::search;
-use phalcom_compiler_artifact::presentation::PresentationSectionV1;
+use telos_compiler_artifact::presentation::PresentationSectionV1;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The stylesheet, written verbatim to `assets/site.css`.

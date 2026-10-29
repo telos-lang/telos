@@ -32,7 +32,7 @@ must be able to initialize the parent. Rule:
   correctness — it only restricted *which already-known signatures* the
   subclass could read.
 
-```phalcom
+```telos
 class Animal {@constructor new(name:) { _name = name } }   // hand-written parent
 @construct class Dog : Animal { var _breed }
 // Dog.new(name:, breed:)  ⇒  super.new(name); _breed = breed
@@ -87,7 +87,7 @@ param reads as `None` (classes.md §2 / open-Q1) until assigned.
   defaulted field changes the param list, so the R3 field-order-is-API caveat
   (annotations-construct.md) extends to defaults.
 - `@construct` is now usable on the *first* subclass of any hand-written
-  `core.ph` kernel class with a single constructor selector, removing the
+  `core.telos` kernel class with a single constructor selector, removing the
   Draft 0.1 blocker that otherwise made `@construct` unusable on day one for
   the common case of extending an unannotated base class.
 

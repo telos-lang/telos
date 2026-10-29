@@ -388,9 +388,9 @@ branch has its own tag and cannot masquerade as closed-channel None.
 
 ## Packaging and delivery gates
 
-Keep existing concurrency imports working. Extract `future.ph` and new
-`completion.ph`, `combinators.ph`, `time.ph`, `task.ph`, `channel.ph` only when
-their unit lands; expose through `concurrency/package.ph`. Avoid a cosmetic split
+Keep existing concurrency imports working. Extract `future.telos` and new
+`completion.telos`, `combinators.telos`, `time.telos`, `task.telos`, `channel.telos` only when
+their unit lands; expose through `concurrency/.telos`. Avoid a cosmetic split
 before bootstrap dependency order and cyclic imports are understood. Internal
 registration/control capabilities must not become public exports.
 

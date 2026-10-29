@@ -33,7 +33,7 @@ plan.
   crate checks for core/modules/native-meta/native-surface. `git diff --check`
   and targeted `rustfmt --check` on changed Rust files pass.
 - T7/T8 focused numeric coverage was added in
-  `phalcom-core/tests/core/audit_probes/math.rs`. The probe suite passed 11/11 and
+  `telos-core/tests/core/audit_probes/math.rs`. The probe suite passed 11/11 and
   verifies the six hard-coded Float constant bit patterns against both the
   documented literals and the standard-library binary64 constants, all 24
   Float descriptor registrations and purity metadata, same-platform host
@@ -50,17 +50,17 @@ Final T12 evidence acquired on `de9b1657` plus the numeric tests:
 |---|---|---|
 | A | `git diff --check`; targeted `rustfmt --edition 2024 --check` on the two test files | PASS |
 | A | `cargo fmt --all -- --check` | FAIL, inherited workspace formatting drift |
-| B | `RUSTFLAGS='' cargo check -p phalcom-core`, `-p phalcom-modules`, `-p phalcom-native-meta`, `-p phalcom-native-surface` | All PASS |
-| C | `RUSTFLAGS='' cargo test -p phalcom-core --test core exported_static_constant_materializes_for_selected_and_module_reads -- --nocapture` | PASS, 1 |
+| B | `RUSTFLAGS='' cargo check -p telos-core`, `-p telos-modules`, `-p telos-native-meta`, `-p telos-native-surface` | All PASS |
+| C | `RUSTFLAGS='' cargo test -p telos-core --test core exported_static_constant_materializes_for_selected_and_module_reads -- --nocapture` | PASS, 1 |
 | C | Same harness, `exported_static_constants_keep_canonical_identity_across_reexports_and_gc` | PASS, 1 |
-| D | `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus math -- --nocapture` | PASS, 1; four fixtures |
-| E | `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_ -- --nocapture` | 54 PASS, 6 FAIL; classified below |
-| F | `RUSTFLAGS='' cargo run -p phalcom-native-surface-gen -- --root . --check` | PASS, 383 declarations; generated artifact unchanged |
-| F | `RUSTFLAGS='' cargo test -p phalcom-core --lib native:: -- --nocapture` | PASS, 11 |
+| D | `RUSTFLAGS='' cargo test -p telos-core --test language-corpus math -- --nocapture` | PASS, 1; four fixtures |
+| E | `RUSTFLAGS='' cargo test -p telos-core --test core modules_ -- --nocapture` | 54 PASS, 6 FAIL; classified below |
+| F | `RUSTFLAGS='' cargo run -p telos-native-surface-gen -- --root . --check` | PASS, 383 declarations; generated artifact unchanged |
+| F | `RUSTFLAGS='' cargo test -p telos-core --lib native:: -- --nocapture` | PASS, 11 |
 | G | Core `universe_math_exports_exact_families_and_rejects_non_matching_numeric_arguments` and `universe_math_implementation_children_are_not_exposed` | PASS, 1 each |
-| G | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic families::invocation -- --nocapture` | PASS, 11; includes warm/cold provider mutation |
-| H | `RUSTFLAGS='' cargo test -p phalcom-core` | 160 PASS, 3 FAIL in library tests; Cargo stops before integration targets |
-| T7/T8 | `RUSTFLAGS='' cargo test -p phalcom-core --test core audit_probes::math -- --nocapture` | PASS, 11 |
+| G | `RUSTFLAGS='' cargo test -p telos-semantic --test semantic families::invocation -- --nocapture` | PASS, 11; includes warm/cold provider mutation |
+| H | `RUSTFLAGS='' cargo test -p telos-core` | 160 PASS, 3 FAIL in library tests; Cargo stops before integration targets |
+| T7/T8 | `RUSTFLAGS='' cargo test -p telos-core --test core audit_probes::math -- --nocapture` | PASS, 11 |
 
 The numeric tests add 617 Float backend-equivalence cases (21 unary kernels
 times 19 IEEE/finite inputs, 81 pairs each for atan2/hypot, and 56 log/base
@@ -83,7 +83,7 @@ continuation: five fixture cases call non-callable exported values
 They do not import math. All module linking/parity/math tests passed. No
 production source or existing test expectations were changed to address them.
 
-- `RUSTFLAGS='' cargo test -p phalcom-core` ran 163 library tests: 160 passed
+- `RUSTFLAGS='' cargo test -p telos-core` ran 163 library tests: 160 passed
   and three failed in unrelated existing areas: Option-match override routing
   (`universe::tests::kernel_option_match_override_reroutes_every_combinator`),
   captured setter shape validation

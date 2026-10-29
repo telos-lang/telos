@@ -10,13 +10,13 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P32 source commit: `a351b6a7a286b14d5ece32928153cccd4474bcc0`.
 - Source: one comment above native `FloatMathKernel.hypot` in
-  `packages/universe/src/math/float_kernel.ph`.
-- Inventory: 174 MOD1 `.ph` paths and 21 changed hashes reconciled through
-  P32's committed source tree; `float_kernel.ph` is recorded in
+  `packages/universe/src/math/float_kernel.telos`.
+- Inventory: 174 MOD1 `.telos` paths and 21 changed hashes reconciled through
+  P32's committed source tree; `float_kernel.telos` is recorded in
   `packages/universe/docs/modernization/INVENTORY.md`.
 
 ## Inherited decisions and limits
@@ -30,7 +30,7 @@ verification: FOCUSED_TESTED
   Option/Result/Unit identity in separate architect-guided work.
 - Preserve concurrent MODL001 P4 and UNIV002 C3 crypto work. The current
   worktree has uncommitted C3 crypto source additions and a
-  `packages/universe/src/package.ph` edit; neither is part of P32.
+  `packages/universe/src/.telos` edit; neither is part of P32.
 - Shadow linking remains unverified and runtime parity remains blocked.
   STDL001.C9.P1 source/runtime acceptance remains unverified.
 
@@ -46,6 +46,6 @@ Option identity, C3 crypto, and MODL001 P4.
 
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/specs/numeric-math.md` §2–3
-- `packages/universe/src/math/reduction.ph`
+- `packages/universe/src/math/reduction.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

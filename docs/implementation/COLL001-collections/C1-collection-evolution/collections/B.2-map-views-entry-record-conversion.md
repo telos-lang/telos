@@ -6,7 +6,7 @@ Status: implementation specification. Requires B.1 and Spec A.3 landed. This pha
 
 Replace eager copied Map projections with lightweight ordered views, introduce the immutable semantic `Entry` value exposed by `map.entries`, and implement the explicit Record-to-Map conversion:
 
-```phalcom
+```telos
 Map.from(record: record)
 ```
 
@@ -42,7 +42,7 @@ entries: Entry(K0,V0), Entry(K1,V1), Entry(K2,V2)
 
 `Entry` exposes:
 
-```phalcom
+```telos
 entry.key
 entry.value
 ```
@@ -74,11 +74,11 @@ Record::valueAt_(i)
 
 Those operations are exactly enough for `Map.from(record:)`. Do not add a Record-to-Map native conversion primitive.
 
-The existing `Iterable` class already supplies cursor iteration from `size` plus `iteratorValue(cursor)`, so the simplest view design can remain pure `.ph` and reuse that protocol.
+The existing `Iterable` class already supplies cursor iteration from `size` plus `iteratorValue(cursor)`, so the simplest view design can remain pure `.telos` and reuse that protocol.
 
-## 4. Implement views as ordinary `.ph` classes
+## 4. Implement views as ordinary `.telos` classes
 
-Prefer ordinary heap instances authored in `phalcom-core/core/core.ph` rather than adding `Object::MapKeysView`, `Object::MapValuesView`, or `Object::Entry` native variants.
+Prefer ordinary heap instances authored in `telos-core/core/core.telos` rather than adding `Object::MapKeysView`, `Object::MapValuesView`, or `Object::Entry` native variants.
 
 Suggested classes:
 
@@ -109,7 +109,7 @@ for no underivable state. Do not do that.
 
 Conceptual implementation:
 
-```phalcom
+```telos
 class MapKeysView is Iterable {
   @constructor
   new(map) { _map = map }
@@ -130,7 +130,7 @@ The view itself must not provide Map mutation methods.
 
 Same structure, with:
 
-```phalcom
+```telos
 iteratorValue(cursor) => _map.valueAt_(cursor)
 ```
 
@@ -142,9 +142,9 @@ A stored `None` is yielded as the ordinary surface `None` value; view traversal 
 
 ### 7.1 Entry
 
-Implement as an ordinary immutable-by-surface `.ph` value:
+Implement as an ordinary immutable-by-surface `.telos` value:
 
-```phalcom
+```telos
 class Entry {
   @constructor
   new(key, value) {
@@ -165,7 +165,7 @@ Do not decide `Entry#==`, `Entry#hash`, tuple equivalence, printing format, or d
 
 Conceptually:
 
-```phalcom
+```telos
 class MapEntriesView is Iterable {
   @constructor
   new(map) { _map = map }
@@ -187,7 +187,7 @@ A later optimization may reuse entry cursors or another representation if it rem
 
 Replace current copied List implementations with view allocation:
 
-```phalcom
+```telos
 keys    => MapKeysView.new(self)
 values  => MapValuesView.new(self)
 entries => MapEntriesView.new(self)
@@ -203,11 +203,11 @@ Do not retain hidden copied-List compatibility behind these names. Code that tru
 
 Install class-side:
 
-```phalcom
+```telos
 Map.from(record: record)
 ```
 
-on the native `Map` row through the normal `core.ph` stub-completion mechanism.
+on the native `Map` row through the normal `core.telos` stub-completion mechanism.
 
 This is a labeled selector. `record:` is an ordinary identifier label and requires no additional parser rule beyond existing label support.
 
@@ -217,7 +217,7 @@ The argument must be a Record value. If it is not, raise `ArgumentError` (or the
 
 Remember that `#{}` is Unit after Spec A, not an observable zero-field Record object. Therefore:
 
-```phalcom
+```telos
 Map.from(record: #{})
 ```
 
@@ -254,7 +254,7 @@ Avoid converting labels to Strings and back; the Record already stores canonical
 
 The result must be independently mutable:
 
-```phalcom
+```telos
 const r = #{ name: "Ada" }
 const m = Map.from(record: r)
 m[#name] = "Grace"
@@ -333,16 +333,16 @@ Do not add List-specific methods to the view classes to avoid updating stale cal
 Likely:
 
 ```text
-phalcom-core/core/core.ph
-phalcom-core/tests/lang/collections/...
-phalcom-core/tests/... Map runtime/view tests
+telos-core/core/core.telos
+telos-core/tests/lang/collections/...
+telos-core/tests/... Map runtime/view tests
 examples/benchmarks that assumed keys/values are Lists
 relevant docs/status files required by repository process
 ```
 
 No new native file, heap variant, bytecode, or primitive is expected.
 
-If implementation discovers that ordinary `.ph` classes cannot retain a native Map through fields, that is a bug in ordinary object/GC behavior to fix at the appropriate abstraction, not a reason to make view objects native.
+If implementation discovers that ordinary `.telos` classes cannot retain a native Map through fields, that is a bug in ordinary object/GC behavior to fix at the appropriate abstraction, not a reason to make view objects native.
 
 ## 14. Explicit non-goals
 

@@ -16,21 +16,21 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.5.41", features = ["derive"] }
 thiserror = "2.0.12"
-phalcom-core = { path = "../phalcom-core" }
-phalcom-diagnostics = { path = "../phalcom-diagnostics" }
-phalcom-semantic = { path = "../phalcom-semantic" }
-phalcom-modules = { path = "../phalcom-modules" }
-phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
-phalcom-repl = { path = "../phalcom-repl" }
+telos-core = { path = "../telos-core" }
+telos-diagnostics = { path = "../telos-diagnostics" }
+telos-semantic = { path = "../telos-semantic" }
+telos-modules = { path = "../telos-modules" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+telos-repl = { path = "../telos-repl" }
 telos-doc-site = { path = "../telos-doc-site" }
-phalcom-type-meta = { path = "../phalcom-type-meta" }
+telos-type-meta = { path = "../telos-type-meta" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
-phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
+telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [build-dependencies]
-phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
+telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [dev-dependencies]
 tempfile = "3"

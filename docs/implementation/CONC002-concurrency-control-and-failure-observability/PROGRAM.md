@@ -9,7 +9,7 @@ verification: BASELINE_BLOCKED
 
 # CONC002 — Cooperative concurrency correctness and evolution
 
-CONC002 owns Phalcom's staged concurrency correction and evolution.
+CONC002 owns Telos's staged concurrency correction and evolution.
 
 ## Checkpoints
 

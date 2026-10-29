@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document explains the concrete type data structures and normalization paths that keep Pyrefly's type operations tractable. It covers representation, allocation seams, semantic equality, recursive comparison, union simplification, complexity caps, and the exact transfer implications for Phalcom.
+This document explains the concrete type data structures and normalization paths that keep Pyrefly's type operations tractable. It covers representation, allocation seams, semantic equality, recursive comparison, union simplification, complexity caps, and the exact transfer implications for Telos.
 
 The key finding is that canonicalization is layered. Pyrefly does not rely on one global intern table that makes every type pointer-unique. It combines ordinary structural representation, semantic equality contexts, recursive comparison memoization, simplification, and explicit complexity limits.
 
@@ -18,12 +18,12 @@ Primary files:
 - [simplify.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/crates/pyrefly_types/src/simplify.rs) — union/intersection flattening, deduplication, literal collapse, width caps.
 - [annotation.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/crates/pyrefly_types/src/annotation.rs) — annotation-facing type construction.
 
-Local Phalcom seams:
+Local Telos seams:
 
-- phalcom-semantic/src/types/id.rs
-- phalcom-semantic/src/types/store.rs
-- phalcom-semantic/src/types/relation.rs
-- phalcom-semantic/src/types/evidence.rs
+- telos-semantic/src/types/id.rs
+- telos-semantic/src/types/store.rs
+- telos-semantic/src/types/relation.rs
+- telos-semantic/src/types/evidence.rs
 - docs/spec/typing/01-core-type-lattice-and-unit.md
 - docs/spec/typing/02-type-expression-foundation.md
 
@@ -56,9 +56,9 @@ The current heap provides:
 
 This distinction matters. It is incorrect to describe the pinned Pyrefly as already having a universal TypeId arena. The efficiency transfer is the seam and the ownership discipline, not a fictional completed arena.
 
-### Phalcom starting point
+### Telos starting point
 
-Phalcom already has a TypeId and TypeStore with:
+Telos already has a TypeId and TypeStore with:
 
 - TypeData variants;
 - Vec<TypeData> storage;
@@ -101,7 +101,7 @@ TypeParameterId:
     binder-aware generic parameter identity
 
 DeclarationId:
-    Phalcom declaration identity
+    Telos declaration identity
 
 Runtime class identity:
     object-model identity used by dispatch/allocation
@@ -132,7 +132,7 @@ TypeEq is needed when equality depends on semantic context:
 
 The same type can therefore be structurally unequal while semantically equivalent under a valid context.
 
-Phalcom must expose separate APIs:
+Telos must expose separate APIs:
 
 ~~~rust
 fn structural_equal(left: TypeId, right: TypeId) -> bool;
@@ -182,7 +182,7 @@ equal(A, B)
 
 The memoization pair must belong to the comparison context. Do not put temporary recursive assumptions into a global cache whose lifetime exceeds the type relation query.
 
-Phalcom should include the relation policy in the context:
+Telos should include the relation policy in the context:
 
 ~~~rust
 enum EqualityState {
@@ -216,7 +216,7 @@ Pyrefly's union simplifier performs several stages:
 
 The ordering is important. Flattening before sorting makes nested unions canonical. Sorting before deduplication makes duplicates adjacent. Collapsing after simplification avoids retaining a one-member wrapper.
 
-Phalcom TypeStore already performs the core flat-union steps. It needs explicit laws and additional policy boundaries.
+Telos TypeStore already performs the core flat-union steps. It needs explicit laws and additional policy boundaries.
 
 ## Complexity caps are semantic policy
 
@@ -228,7 +228,7 @@ Pyrefly caps union complexity:
 - recursive type-argument truncation;
 - other solver/type-depth budgets.
 
-When a union remains too wide after simplification, Pyrefly widens to an implicit Any. That is a practical Python checker policy. Phalcom must not copy the value blindly.
+When a union remains too wide after simplification, Pyrefly widens to an implicit Any. That is a practical Python checker policy. Telos must not copy the value blindly.
 
 The important transfer is:
 
@@ -240,7 +240,7 @@ canonicalization
   -> prevent unbounded memory/time
 ~~~
 
-Recommended Phalcom result:
+Recommended Telos result:
 
 ~~~rust
 enum NormalizedType {
@@ -269,7 +269,7 @@ The general lesson is not “implement all intersections now.” It is:
 - avoid a pass that creates a form the next pass assumes cannot appear;
 - keep fallback behavior explicit.
 
-Phalcom should add intersections only after its lattice and conformance rules are normative.
+Telos should add intersections only after its lattice and conformance rules are normative.
 
 ## Recursive type-argument truncation
 
@@ -304,7 +304,7 @@ annotation syntax
 
 Do not let a normalizer invoke arbitrary user code. Annotation normalization must operate on descriptors and trusted metadata.
 
-Phalcom's current SimpleTypeResolver handles a subset and defers generic applications, tuples, and callable forms. The next implementation should route all accepted forms through TypeStore normalization and return explicit unsupported/unknown diagnostics for the rest.
+Telos's current SimpleTypeResolver handles a subset and defers generic applications, tuples, and callable forms. The next implementation should route all accepted forms through TypeStore normalization and return explicit unsupported/unknown diagnostics for the rest.
 
 ## Canonicalization cache keys
 
@@ -337,7 +337,7 @@ Canonicalization improves performance through:
 
 The trade-off is that sorting and deep normalization also cost time. Measure canonicalization hits and member widths. Do not normalize every temporary solver term eagerly if demand-driven finalization is cheaper.
 
-## Phalcom implementation design
+## Telos implementation design
 
 ### TypeStore boundary
 
@@ -410,4 +410,4 @@ Record:
 
 ## Transfer conclusion
 
-Pyrefly's type efficiency comes from multiple small canonical forms and explicit complexity policies. Phalcom already has a TypeId/TypeStore base. The correct transfer is to strengthen ownership, semantic equality, normalization laws, recursive guards, and measurement without pretending that Pyrefly's current TypeHeap is already a finished arena or that Python's Any widening is Phalcom's type philosophy.
+Pyrefly's type efficiency comes from multiple small canonical forms and explicit complexity policies. Telos already has a TypeId/TypeStore base. The correct transfer is to strengthen ownership, semantic equality, normalization laws, recursive guards, and measurement without pretending that Pyrefly's current TypeHeap is already a finished arena or that Python's Any widening is Telos's type philosophy.

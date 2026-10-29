@@ -50,7 +50,7 @@ the investigation.
 ## 1. Resume coordinates
 
 - Worktree:
-  `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+  `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 - Branch: `perf/universe-characterization`
 - Inherited starting revision: `3ca30fca`
 - Preserve all unrelated modified and untracked work. Do not reset, clean,
@@ -77,29 +77,29 @@ inherited unless the live source directly contradicts them.
 
 At capture time, tracked modifications were present in:
 
-- `phalcom-compiler-artifact/src/semantic/type_store.rs`
-- `phalcom-semantic/src/lib.rs`
-- `phalcom-semantic/src/types/artifact.rs`
+- `telos-compiler-artifact/src/semantic/type_store.rs`
+- `telos-semantic/src/lib.rs`
+- `telos-semantic/src/types/artifact.rs`
 
 Untracked implementation files included:
 
-- `phalcom-compiler-artifact/src/metadata.rs`
-- `phalcom-compiler-artifact/src/query.rs`
-- `phalcom-compiler-artifact/src/semantic/aggregates.rs`
-- `phalcom-compiler-artifact/src/semantic/static_value.rs`
-- `phalcom-core/src/modules/canonical_artifact.rs`
-- `phalcom-semantic/src/artifact/`
+- `telos-compiler-artifact/src/metadata.rs`
+- `telos-compiler-artifact/src/query.rs`
+- `telos-compiler-artifact/src/semantic/aggregates.rs`
+- `telos-compiler-artifact/src/semantic/static_value.rs`
+- `telos-core/src/modules/canonical_artifact.rs`
+- `telos-semantic/src/artifact/`
 
 The modified type-export implementation and artifact manifest previously passed:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
 ```
 
 That result does **not** compile or validate the current static-value and
-aggregate sketches. `phalcom-compiler-artifact/src/semantic/mod.rs` exports only
+aggregate sketches. `telos-compiler-artifact/src/semantic/mod.rs` exports only
 `type_store`; it does not yet export `static_value` or `aggregates`.
-`phalcom-compiler-artifact/src/lib.rs` likewise does not export the untracked
+`telos-compiler-artifact/src/lib.rs` likewise does not export the untracked
 `metadata.rs` or `query.rs`. The latest replacement of `static_value.rs`
 happened after the last successful check and remains unverified.
 
@@ -126,7 +126,7 @@ The inherited module boundary is already established:
   have not passed behavioral, determinism, or source-free acceptance gates.
 
 The type graph currently exposes a guarded `TypeExportContext` in
-`phalcom-semantic/src/types/artifact.rs`. Its intended writer-side use is:
+`telos-semantic/src/types/artifact.rs`. Its intended writer-side use is:
 
 1. Construct exactly one context with `TypeExportContext::new(type_store)`.
 2. Let every artifact section register its native type-related roots against
@@ -270,7 +270,7 @@ declared indexes, and pack backing/slices. It is not accepted implementation:
 
 First make the DTO codec a coherent, bounded artifact-crate unit. Then add
 semantic-owned projection/import beside `StaticValueStore`; do not put semantic
-knowledge into `phalcom-compiler-artifact`.
+knowledge into `telos-compiler-artifact`.
 
 ## 7. T7.B compiler attachments are required
 
@@ -387,7 +387,7 @@ without falling back to dependency source.
 ### P7.T9: restore the eligible query image
 
 - Use the exhaustive query-kind disposition in
-  `phalcom-semantic/src/artifact/manifest.rs` as a census, not as proof of a
+  `telos-semantic/src/artifact/manifest.rs` as a census, not as proof of a
   complete loader.
 - Persist reusable roots and required dependency evidence.
 - Omit parsed-module, source-dependent, open-world, and non-compiler products as
@@ -429,8 +429,8 @@ cross-header checks, and loader/writer integration are complete.
 - Keep current-process provenance outside portable identity.
 - Fail closed; do not silently rebuild missing dependency authority from source.
 
-The untracked `phalcom-core/src/modules/canonical_artifact.rs` is not integrated
-through `phalcom-core/src/modules/mod.rs` and is not evidence of T11/T12
+The untracked `telos-core/src/modules/canonical_artifact.rs` is not integrated
+through `telos-core/src/modules/mod.rs` and is not evidence of T11/T12
 completion.
 
 ### P7.T13-T15: acceptance and lifecycle
@@ -503,9 +503,9 @@ actually reachable. Run Cargo commands serially.
 Expected coherent compiler checks from the active execution plan include:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-lsp --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-lsp --lib
 ```
 
 Do not run all three reflexively after each edit. Select the owning crate at a
@@ -535,7 +535,7 @@ Resume at the smallest coherent T7.A/T6 transport seam:
 
 1. Preserve the current T0/T5 type-export edits and inspect their scoped diff;
    do not redesign them.
-2. Export only `semantic::static_value` in `phalcom-compiler-artifact` and run the
+2. Export only `semantic::static_value` in `telos-compiler-artifact` and run the
    artifact-crate compiler check so the current DTO sketch receives real
    compiler feedback.
 3. Correct only mechanical codec/module issues found by that check.

@@ -12,7 +12,7 @@ blocker. Pending-approval/no-source-change statements below refer to preflight.
 - Checkpoint: PERF003.C2.
 - Plan: PERF003.C2.P7.
 - Task/Gate: T11/T12 preflight; prerequisite completeness in T7.B–T10.
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`.
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`.
 - Branch: `perf/universe-characterization`.
 - Starting/current revision: `64a9b65e1d6de8b386b3181b7b4d68789099c1b8`, with inherited dirty prerequisite work.
 - Date: 2026-10-14.
@@ -51,13 +51,13 @@ introduced by this continuation. T11/T12 have not been implemented here.
 From the worktree, inspect the exact boundaries:
 
 ```sh
-rg -n canonical_artifact phalcom-core/src/modules/mod.rs
-rg -n 'compile_entry_selection_with.*image' phalcom-core/src/modules/compile.rs
-sed -n '22,34p' phalcom-compiler-artifact/src/semantic/world.rs
-sed -n '631,718p' phalcom-semantic/src/artifact/import.rs
-sed -n '773,787p' phalcom-semantic/src/snapshot.rs
-sed -n '660,671p' phalcom-semantic/src/artifact/export.rs
-sed -n '726,795p' phalcom-semantic/src/artifact/export.rs
+rg -n canonical_artifact telos-core/src/modules/mod.rs
+rg -n 'compile_entry_selection_with.*image' telos-core/src/modules/compile.rs
+sed -n '22,34p' telos-compiler-artifact/src/semantic/world.rs
+sed -n '631,718p' telos-semantic/src/artifact/import.rs
+sed -n '773,787p' telos-semantic/src/snapshot.rs
+sed -n '660,671p' telos-semantic/src/artifact/export.rs
+sed -n '726,795p' telos-semantic/src/artifact/export.rs
 ```
 
 Observed: the first two searches return no matches. The semantic importer
@@ -118,9 +118,9 @@ Completed serial checks in this continuation:
 
 | Check | Result | Evidence boundary |
 | --- | --- | --- |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact` | PASS, 10 container tests | Existing container integrity/bounds/determinism; no complete semantic image proof |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_model::artifact_parameter_type` | PASS, 3 selected | Parameter-kind round trip and two malformed-domain rejections |
-| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core -p phalcom-lsp --lib` | PASS | Declared libraries only; inherited LSP unused import warning |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact` | PASS, 10 container tests | Existing container integrity/bounds/determinism; no complete semantic image proof |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_model::artifact_parameter_type` | PASS, 3 selected | Parameter-kind round trip and two malformed-domain rejections |
+| `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core -p telos-lsp --lib` | PASS | Declared libraries only; inherited LSP unused import warning |
 | `git diff --check` | PASS before record edits | Whitespace check; repeated after records |
 
 The semantic test target also reports an inherited unused `TypeHierarchy`
@@ -230,7 +230,7 @@ estimate was not implemented: `validate.rs` formats each parameter owner,
 retains copies in `param_set`/`param_map`, and builds other cloned identity
 indexes. Token counts do not bound variable-length copies by that estimate.
 
-Accepted correction direction: an owning `phalcom-type-meta` budgeted direct
+Accepted correction direction: an owning `telos-type-meta` budgeted direct
 current-schema decoder, accounting for collection/string allocations before
 construction and bounded/borrowed or charged validator scratch indexes. Keep
 legacy normalization separate. Future tests must include long owner strings,

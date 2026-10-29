@@ -21,7 +21,7 @@ else
   job_counts=(1 2 4 6 8)
 fi
 
-bench_root="${PHALCOM_BENCH_ROOT:-$PWD/target/bench-build-jobs-$(date +%Y%m%d-%H%M%S)}"
+bench_root="${TELOS_BENCH_ROOT:-$PWD/target/bench-build-jobs-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$bench_root"
 
 printf 'Cold build benchmark: Cargo jobs=%s\n' "${job_counts[*]}"

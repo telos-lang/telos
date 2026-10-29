@@ -94,7 +94,7 @@ verification: FOCUSED_TESTED
 Planning was grounded against the remote repository:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   6743b02725a11923cb1a4efdab9c39f87bb8f8c6
 subject:    fix(semantic): repair generic subtype projection
@@ -160,9 +160,9 @@ The following facts were verified while preparing this plan.
 
 #### Compiler representation
 
-- `phalcom-core/src/chunk.rs::Chunk::add_constant` pushes first and narrows `(len - 1) as u16`.
+- `telos-core/src/chunk.rs::Chunk::add_constant` pushes first and narrows `(len - 1) as u16`.
 - `ExecutableSemanticPool` in the same file already uses checked `u16::try_from(...)` before publication and provides the preferred local architectural precedent.
-- `phalcom-core/src/compiler/lib/mod.rs::emit_global_reference` still contains both unchecked `binding.0 as u16` and `u16::try_from(index).unwrap_or(u16::MAX)`.
+- `telos-core/src/compiler/lib/mod.rs::emit_global_reference` still contains both unchecked `binding.0 as u16` and `u16::try_from(index).unwrap_or(u16::MAX)`.
 - `class_decl.rs`, `loops.rs`, `patterns.rs`, `expr.rs`, and `product_opt.rs` still contain executable `usize -> u16/u8` narrowing.
 - `jumps.rs` narrows instruction positions to `i32` before computing relative offsets.
 
@@ -191,7 +191,7 @@ The following facts were verified while preparing this plan.
 
 #### Execution teardown
 
-- `VM::run_in_module` lives in `phalcom-core/src/interpret.rs` and begins with raw `frames.clear(); stack.clear()`.
+- `VM::run_in_module` lives in `telos-core/src/interpret.rs` and begins with raw `frames.clear(); stack.clear()`.
 - `VM::unwind_cell` already delegates to `unwind_to(0, 0)`.
 - `VM::unwind_to` closes open upvalues before truncating frame and value-stack storage.
 
@@ -221,7 +221,7 @@ The following facts were verified while preparing this plan.
 
 #### Streams
 
-- `core/universe/src/collections/bytes.ph` assigns `_handle = Resource.register(...)` in all managed Resource subclasses.
+- `core/universe/src/collections/bytes.telos` assigns `_handle = Resource.register(...)` in all managed Resource subclasses.
 - `BufferedWriter.flush` performs one inner write, sets `_len = 0` before settlement, ignores the accepted count, and does not call `inner.flush`.
 - existing stream fixtures already cover basic buffering, `finish`, boundary writes, dirty close, and synchronous flush rejection.
 - the language-corpus test target supports focused `streams` execution.
@@ -299,17 +299,17 @@ These documents are currently proposal-shaped implementation records, not automa
 ### Test conventions
 
 ```text
-phalcom-core/tests/README.md
-phalcom-core/tests/core/audit_probes/runtime_invariants.rs
-phalcom-core/tests/core/execution/depth_limits.rs
-phalcom-core/tests/core/execution/send_arity.rs
-phalcom-core/tests/core/repl/session.rs
-phalcom-core/tests/core/memory/gc.rs
-phalcom-core/tests/core/observability/super_disassembly.rs
-phalcom-core/tests/core/observability/traceback.rs
-phalcom-core/tests/core/language/numeric_values.rs
-phalcom-core/tests/core/language/numeric_diagnostics.rs
-phalcom-core/tests/fixtures/language/streams/
+telos-core/tests/README.md
+telos-core/tests/core/audit_probes/runtime_invariants.rs
+telos-core/tests/core/execution/depth_limits.rs
+telos-core/tests/core/execution/send_arity.rs
+telos-core/tests/core/repl/session.rs
+telos-core/tests/core/memory/gc.rs
+telos-core/tests/core/observability/super_disassembly.rs
+telos-core/tests/core/observability/traceback.rs
+telos-core/tests/core/language/numeric_values.rs
+telos-core/tests/core/language/numeric_diagnostics.rs
+telos-core/tests/fixtures/language/streams/
 ```
 
 Avoid broad repository exploration unless evidence from these reads contradicts the plan.
@@ -392,7 +392,7 @@ If a newer accepted specification reverses this rule at execution time, STOP AND
 | Canonical unwind | `VM::unwind_to` | VM control | closes upvalues before frame/stack truncate |
 | Caught trace transport | `RuntimeError::Raise.traceback` / `FrameRecord` | runtime diagnostics | records use Symbols, not ObjRefs |
 | Exact Float decoder | `primitive::float::float_to_rational` | numeric runtime | finite Float represented value can be recovered exactly |
-| Resource table | `ResourceTable` | VM resource runtime | table contains no Phalcom heap roots |
+| Resource table | `ResourceTable` | VM resource runtime | table contains no Telos heap roots |
 | Resource slot | `Resource.field_count = 1` | bootstrap/runtime | inherited slot 0 already exists |
 | Buffered pending state | `BufferedWriter._buf/_len` | stream wrapper | accepted-but-not-handed-off bytes belong to wrapper |
 | Audit probes | `tests/core/audit_probes/runtime_invariants.rs` | TEST evidence | retained ignored probes are migration inputs, not permanent test architecture |
@@ -634,13 +634,13 @@ Generation changes on reuse, never on close, and never wraps.
 
 Managed acquisition becomes transactional instance attachment:
 
-```phalcom
+```telos
 self.attach("BytesWriter") // exact internal selector spelling: verify live convention
 ```
 
 rather than:
 
-```phalcom
+```telos
 _handle = Resource.register("BytesWriter")
 ```
 
@@ -842,36 +842,36 @@ Do not expand the plan into:
 ### 11.1 Expected compiler/runtime source
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/scope.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/jumps.rs
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/heap/closure.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/frame.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/api.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/control.rs
-phalcom-core/src/interpret.rs
-phalcom-core/src/error.rs
-phalcom-core/src/diagnostics/traceback.rs
-phalcom-core/src/primitive/number.rs
-phalcom-core/src/primitive/float.rs
-phalcom-core/src/resource.rs
-phalcom-core/src/primitive/resource.rs
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-core/core/universe/src/collections/bytes.ph
+telos-core/src/chunk.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/scope.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/jumps.rs
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/heap/closure.rs
+telos-core/src/heap/trace.rs
+telos-core/src/frame.rs
+telos-core/src/method/object.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/api.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/control.rs
+telos-core/src/interpret.rs
+telos-core/src/error.rs
+telos-core/src/diagnostics/traceback.rs
+telos-core/src/primitive/number.rs
+telos-core/src/primitive/float.rs
+telos-core/src/resource.rs
+telos-core/src/primitive/resource.rs
+telos-core/src/vm/bootstrap.rs
+telos-core/src/universe/invariants.rs
+telos-core/core/universe/src/collections/bytes.telos
 ```
 
 `vm/data.rs`, `vm/adt.rs`, native descriptor installation, disassembly, or generated Method installation may require mechanical updates where they construct `ClosureObject`, Method metadata, or primitive rows.
@@ -879,19 +879,19 @@ phalcom-core/core/universe/src/collections/bytes.ph
 ### 11.2 Expected tests
 
 ```text
-phalcom-core/tests/core/audit_probes/runtime_invariants.rs
-phalcom-core/tests/core/mod.rs
-phalcom-core/tests/core/compiler/*
-phalcom-core/tests/core/repl/session.rs
-phalcom-core/tests/core/memory/gc.rs
-phalcom-core/tests/core/execution/depth_limits.rs
-phalcom-core/tests/core/execution/send_arity.rs
-phalcom-core/tests/core/execution/repair_regressions.rs
-phalcom-core/tests/core/observability/super_disassembly.rs
-phalcom-core/tests/core/observability/traceback.rs
-phalcom-core/tests/core/language/numeric_values.rs
-phalcom-core/tests/core/language/numeric_diagnostics.rs
-phalcom-core/tests/fixtures/language/streams/*
+telos-core/tests/core/audit_probes/runtime_invariants.rs
+telos-core/tests/core/mod.rs
+telos-core/tests/core/compiler/*
+telos-core/tests/core/repl/session.rs
+telos-core/tests/core/memory/gc.rs
+telos-core/tests/core/execution/depth_limits.rs
+telos-core/tests/core/execution/send_arity.rs
+telos-core/tests/core/execution/repair_regressions.rs
+telos-core/tests/core/observability/super_disassembly.rs
+telos-core/tests/core/observability/traceback.rs
+telos-core/tests/core/language/numeric_values.rs
+telos-core/tests/core/language/numeric_diagnostics.rs
+telos-core/tests/fixtures/language/streams/*
 ```
 
 Private GC/frame tests may correctly live as `#[cfg(test)]` unit tests inside runtime modules when `pub(crate)` authority fields cannot be reached from integration tests. Prefer that over widening production visibility.
@@ -976,7 +976,7 @@ Luna may adapt without consultation:
 | ordinary Int->Float conversion has one reusable checked path or can be factored from `number.rs` | numeric primitives | create one canonical helper; do not duplicate conversion rules |
 | Resource bootstrap still has field_count=1 plus `_handle` field slot | `vm/bootstrap.rs` | retain hidden slot requirement; adapt mechanics |
 | native primitive installation is descriptor-driven | native install + census tests | update current descriptor authority; do not resurrect obsolete `NEW_RESOURCE` machinery |
-| Future supplies enough continuation/error composition for a nonblocking drain | live Future `.ph` class | adapt with existing continuation API; consult if error cleanup cannot be expressed without blocking |
+| Future supplies enough continuation/error composition for a nonblocking drain | live Future `.telos` class | adapt with existing continuation API; consult if error cleanup cannot be expressed without blocking |
 | stream fixtures are selected by `language-corpus streams` | test target | adapt exact command mechanically |
 
 ---
@@ -1127,7 +1127,7 @@ Do not add redundant tests for every preparatory edit. Each coverage obligation 
 
 Use only T0/T1 evidence that discriminates the current task.
 
-Do not run whole `phalcom-core` or workspace tests after every task.
+Do not run whole `telos-core` or workspace tests after every task.
 
 #### STABILIZE MODE
 
@@ -1144,7 +1144,7 @@ T0 — exact reproducer/new regression
 T1 — directly affected feature tests
 T2 — owning subsystem/module suite
 T3 — adjacent cross-layer integration
-T4 — broad phalcom-core verification
+T4 — broad telos-core verification
 T5 — workspace/release verification
 ```
 
@@ -1350,30 +1350,30 @@ Eliminate unchecked executable narrowing by making the producer that mints each 
 **Primary:**
 
 ```text
-phalcom-core/src/chunk.rs                         Chunk::add_constant
-phalcom-core/src/compiler/lib/error.rs            CompilerError + checked helpers
-phalcom-core/src/compiler/lib/scope.rs            Compiler::add_local
-phalcom-core/src/compiler/lib/mod.rs              constant/global/link emission
-phalcom-core/src/compiler/lib/class_decl.rs       field/rest layout
-phalcom-core/src/compiler/lib/jumps.rs            jump patch/loop offsets
+telos-core/src/chunk.rs                         Chunk::add_constant
+telos-core/src/compiler/lib/error.rs            CompilerError + checked helpers
+telos-core/src/compiler/lib/scope.rs            Compiler::add_local
+telos-core/src/compiler/lib/mod.rs              constant/global/link emission
+telos-core/src/compiler/lib/class_decl.rs       field/rest layout
+telos-core/src/compiler/lib/jumps.rs            jump patch/loop offsets
 ```
 
 **Exhaustive producer inventory:**
 
 ```text
-phalcom-core/src/compiler/lib/loops.rs
-phalcom-core/src/compiler/lib/patterns.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/product_opt.rs
-phalcom-core/src/compiler/
+telos-core/src/compiler/lib/loops.rs
+telos-core/src/compiler/lib/patterns.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/product_opt.rs
+telos-core/src/compiler/
 ```
 
 **Tests:**
 
 ```text
-phalcom-core/tests/core/audit_probes/runtime_invariants.rs
-phalcom-core/tests/core/compiler/
-phalcom-core/tests/core/mod.rs
+telos-core/tests/core/audit_probes/runtime_invariants.rs
+telos-core/tests/core/compiler/
+telos-core/tests/core/mod.rs
 ```
 
 ### Inspect before editing
@@ -1382,7 +1382,7 @@ Run:
 
 ```sh
 rg -n 'as u16|as u8|as i32|unwrap_or\(u16::MAX\)|try_from' \
-  phalcom-core/src/chunk.rs phalcom-core/src/compiler
+  telos-core/src/chunk.rs telos-core/src/compiler
 ```
 
 Classify every hit that contributes to executable meaning:
@@ -1543,7 +1543,7 @@ Do not cast both endpoints to `i32` and subtract.
 After implementation:
 
 ```sh
-rg -n 'unwrap_or\(u16::MAX\)' phalcom-core/src/compiler phalcom-core/src/chunk.rs
+rg -n 'unwrap_or\(u16::MAX\)' telos-core/src/compiler telos-core/src/chunk.rs
 ```
 
 Expected: zero production hits.
@@ -1575,9 +1575,9 @@ Coverage: `CV-OP-01..03`.
 During BUILD:
 
 ```sh
-cargo test -p phalcom-core chunk_constant_pool
-cargo test -p phalcom-core --test core compiler_operand
-cargo check -p phalcom-core --lib
+cargo test -p telos-core chunk_constant_pool
+cargo test -p telos-core --test core compiler_operand
+cargo check -p telos-core --lib
 ```
 
 Adapt filters to actual new test names.
@@ -1635,25 +1635,25 @@ Make lexical `super` depend on the Method definition's stable runtime behavior i
 ### Files and symbols
 
 ```text
-phalcom-core/src/heap/closure.rs                 ClosureObject
-phalcom-core/src/bytecode.rs                     SuperSend / SuperSendPack
-phalcom-core/src/compiler/lib/scope.rs            compile_super_send
-phalcom-core/src/vm/dispatch.rs                  Bytecode::Method / Closure / SuperSend*
-phalcom-core/src/vm/data.rs                      generated closure construction if present
-phalcom-core/src/vm/adt.rs                       generated closure construction if present
-phalcom-core/src/method/object.rs                Method holder semantics
-phalcom-core/src/diagnostics/disassembly*        bytecode display if applicable
-phalcom-core/tests/core/repl/session.rs
-phalcom-core/tests/core/observability/super_disassembly.rs
-phalcom-core/tests/core/collections/outgoing_packs_completion.rs
+telos-core/src/heap/closure.rs                 ClosureObject
+telos-core/src/bytecode.rs                     SuperSend / SuperSendPack
+telos-core/src/compiler/lib/scope.rs            compile_super_send
+telos-core/src/vm/dispatch.rs                  Bytecode::Method / Closure / SuperSend*
+telos-core/src/vm/data.rs                      generated closure construction if present
+telos-core/src/vm/adt.rs                       generated closure construction if present
+telos-core/src/method/object.rs                Method holder semantics
+telos-core/src/diagnostics/disassembly*        bytecode display if applicable
+telos-core/tests/core/repl/session.rs
+telos-core/tests/core/observability/super_disassembly.rs
+telos-core/tests/core/collections/outgoing_packs_completion.rs
 docs/specs/vm/bytecodes.md
 ```
 
 Search all:
 
 ```sh
-rg -n 'ClosureObject \{' phalcom-core/src
-rg -n 'SuperSend|SuperSendPack|defining_class' phalcom-core/src phalcom-core/tests docs/specs/vm
+rg -n 'ClosureObject \{' telos-core/src
+rg -n 'SuperSend|SuperSendPack|defining_class' telos-core/src telos-core/tests docs/specs/vm
 ```
 
 ### Source of truth
@@ -1782,9 +1782,9 @@ Update disassembly expectations for operand removal.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core repl_session
-cargo test -p phalcom-core --test core observability_super_disassembly
-cargo test -p phalcom-core --test core outgoing_packs_completion
+cargo test -p telos-core --test core repl_session
+cargo test -p telos-core --test core observability_super_disassembly
+cargo test -p telos-core --test core outgoing_packs_completion
 ```
 
 Use exact new test filters during BUILD; run these module filters only at the end of T3.
@@ -1836,12 +1836,12 @@ Trace every strong lexical/access/layout identity retained by a live closure, Me
 ### Files and symbols
 
 ```text
-phalcom-core/src/heap/trace.rs                   Object::Closure / Object::Method / trace_frame
-phalcom-core/src/heap/closure.rs                 ClosureObject fields
-phalcom-core/src/method/object.rs                MethodObject fields
-phalcom-core/src/frame.rs                        CallFrame / ForeignReceiverGuard
-phalcom-core/tests/core/memory/gc.rs
-phalcom-core/tests/core/audit_probes/runtime_invariants.rs
+telos-core/src/heap/trace.rs                   Object::Closure / Object::Method / trace_frame
+telos-core/src/heap/closure.rs                 ClosureObject fields
+telos-core/src/method/object.rs                MethodObject fields
+telos-core/src/frame.rs                        CallFrame / ForeignReceiverGuard
+telos-core/tests/core/memory/gc.rs
+telos-core/tests/core/audit_probes/runtime_invariants.rs
 ```
 
 Private-field GC tests may be added inside `heap/trace.rs` or another in-crate `#[cfg(test)]` module.
@@ -1939,9 +1939,9 @@ Add distinct evidence for `super_anchor`, `MethodObject.access_owner`, closure f
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core memory_gc
-cargo test -p phalcom-core gc_lexical_owner
-cargo test -p phalcom-core super_anchor_gc
+cargo test -p telos-core --test core memory_gc
+cargo test -p telos-core gc_lexical_owner
+cargo test -p telos-core super_anchor_gc
 ```
 
 Adapt filters to actual test names.
@@ -1994,12 +1994,12 @@ Make public call admission atomic and bound actual nested Rust native activation
 ### Files and symbols
 
 ```text
-phalcom-core/src/vm/mod.rs                    VM fields, NativeMethodContext, constants
-phalcom-core/src/vm/send.rs                   send_dynamic, call_method_legacy, shape activation
-phalcom-core/src/vm/api.rs                    check_native_reentry + new activation check helper
-phalcom-core/tests/core/execution/send_arity.rs
-phalcom-core/tests/core/execution/depth_limits.rs
-phalcom-core/tests/core/audit_probes/runtime_invariants.rs
+telos-core/src/vm/mod.rs                    VM fields, NativeMethodContext, constants
+telos-core/src/vm/send.rs                   send_dynamic, call_method_legacy, shape activation
+telos-core/src/vm/api.rs                    check_native_reentry + new activation check helper
+telos-core/tests/core/execution/send_arity.rs
+telos-core/tests/core/execution/depth_limits.rs
+telos-core/tests/core/audit_probes/runtime_invariants.rs
 ```
 
 ### Source of truth
@@ -2096,8 +2096,8 @@ Coverage `CV-NAT-01..05`.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core execution_send_arity
-cargo test -p phalcom-core --test core execution_depth_limits
+cargo test -p telos-core --test core execution_send_arity
+cargo test -p telos-core --test core execution_depth_limits
 ```
 
 Add one exact private activation test if integration visibility cannot prove state restoration.
@@ -2145,11 +2145,11 @@ Prevent stale open upvalues from aliasing future raw module runs while preservin
 ### Files and symbols
 
 ```text
-phalcom-core/src/interpret.rs                    VM::run_in_module
-phalcom-core/src/vm/dispatch.rs                  VM::unwind_to
-phalcom-core/src/vm/api.rs                       unwind_cell comments
-phalcom-core/tests/core/execution/repair_regressions.rs
-phalcom-core/tests/core/repl/session.rs
+telos-core/src/interpret.rs                    VM::run_in_module
+telos-core/src/vm/dispatch.rs                  VM::unwind_to
+telos-core/src/vm/api.rs                       unwind_cell comments
+telos-core/tests/core/execution/repair_regressions.rs
+telos-core/tests/core/repl/session.rs
 ```
 
 ### Required implementation shape
@@ -2206,8 +2206,8 @@ Also assert existing traceback behavior for an uncaught raw-run failure remains 
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core repair_regressions raw_run
-cargo test -p phalcom-core --test core repl_session open_upvalue_hygiene
+cargo test -p telos-core --test core repair_regressions raw_run
+cargo test -p telos-core --test core repl_session open_upvalue_hygiene
 ```
 
 ### Acceptance
@@ -2259,15 +2259,15 @@ Remove singleton native diagnostic state and make nested native traceback identi
 ### Files and symbols
 
 ```text
-phalcom-core/src/vm/mod.rs                        NativeMethodContext / VM fields
-phalcom-core/src/vm/send.rs                       legacy + shape primitive exits
-phalcom-core/src/error.rs                         PhError / FrameRecord
-phalcom-core/src/vm/control.rs                    first on-boundary capture
-phalcom-core/src/vm/dispatch.rs                   fiber-floor/root failure conversion
-phalcom-core/src/vm/api.rs                        capture helpers if appropriate
-phalcom-core/src/diagnostics/traceback.rs          human + JSON rendering
-phalcom-core/tests/core/observability/traceback.rs
-phalcom-core/tests/core/execution/depth_limits.rs  ABI/re-entry interactions as needed
+telos-core/src/vm/mod.rs                        NativeMethodContext / VM fields
+telos-core/src/vm/send.rs                       legacy + shape primitive exits
+telos-core/src/error.rs                         PhError / FrameRecord
+telos-core/src/vm/control.rs                    first on-boundary capture
+telos-core/src/vm/dispatch.rs                   fiber-floor/root failure conversion
+telos-core/src/vm/api.rs                        capture helpers if appropriate
+telos-core/src/diagnostics/traceback.rs          human + JSON rendering
+telos-core/tests/core/observability/traceback.rs
+telos-core/tests/core/execution/depth_limits.rs  ABI/re-entry interactions as needed
 ```
 
 ### Inspect before editing
@@ -2441,8 +2441,8 @@ Test both human and JSON rendering for at least one nested case.
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core observability_traceback native
-cargo test -p phalcom-core --test core execution_depth_limits
+cargo test -p telos-core --test core observability_traceback native
+cargo test -p telos-core --test core execution_depth_limits
 ```
 
 Add an exact unit/control test for transport preservation if CLI rendering alone would not distinguish propagated vs replaced failures.
@@ -2504,11 +2504,11 @@ Replace lossy convenience promotion in the audited operations with operation-spe
 ### Files and symbols
 
 ```text
-phalcom-core/src/primitive/number.rs            promote_pair / number_floor_div / number_mod
-phalcom-core/src/primitive/float.rs             float_to_rational + exact rounding helper
-phalcom-core/src/value/*                        inspect only for normalization/policy
-phalcom-core/tests/core/language/numeric_values.rs
-phalcom-core/tests/core/language/numeric_diagnostics.rs
+telos-core/src/primitive/number.rs            promote_pair / number_floor_div / number_mod
+telos-core/src/primitive/float.rs             float_to_rational + exact rounding helper
+telos-core/src/value/*                        inspect only for normalization/policy
+telos-core/tests/core/language/numeric_values.rs
+telos-core/tests/core/language/numeric_diagnostics.rs
 ```
 
 ### Source of truth
@@ -2651,9 +2651,9 @@ Add pure rounding-helper bit-pattern tests around:
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core --test core numeric_values
-cargo test -p phalcom-core --test core numeric_diagnostics
-cargo test -p phalcom-core dyadic
+cargo test -p telos-core --test core numeric_values
+cargo test -p telos-core --test core numeric_diagnostics
+cargo test -p telos-core dyadic
 ```
 
 Adapt the last filter to the helper test name.
@@ -2707,8 +2707,8 @@ Replace lossy 64-bit numeric transport and wrapping table reuse with exact manag
 ### Files and symbols
 
 ```text
-phalcom-core/src/resource.rs                 ResourceHandle / ResourceTable / ResourceKind
-phalcom-core/src/primitive/resource.rs       consumers in preparation for T10
+telos-core/src/resource.rs                 ResourceHandle / ResourceTable / ResourceKind
+telos-core/src/primitive/resource.rs       consumers in preparation for T10
 ```
 
 Inspect all `ResourceKind`, `ResourceTable::{open,resolve,close,is_closed,drain,leaks*}` consumers before editing.
@@ -2853,7 +2853,7 @@ A test-only smaller capacity/generation helper is acceptable if production const
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core resource::tests
+cargo test -p telos-core resource::tests
 ```
 
 Do not run stream corpus yet; T10/T11 have intentionally incomplete integration.
@@ -2908,13 +2908,13 @@ Make Resource identity runtime infrastructure rather than a source-managed `_han
 ### Files and symbols
 
 ```text
-phalcom-core/src/vm/bootstrap.rs
-phalcom-core/src/primitive/resource.rs
-phalcom-core/src/universe/invariants.rs
-phalcom-core/src/native/* or descriptor census owner
-phalcom-core/core/universe/src/collections/bytes.ph
-phalcom-core/tests/core/object_model/invariants.rs
-phalcom-core/tests/fixtures/language/streams/
+telos-core/src/vm/bootstrap.rs
+telos-core/src/primitive/resource.rs
+telos-core/src/universe/invariants.rs
+telos-core/src/native/* or descriptor census owner
+telos-core/core/universe/src/collections/bytes.telos
+telos-core/tests/core/object_model/invariants.rs
+telos-core/tests/fixtures/language/streams/
 ```
 
 ### Source of truth
@@ -3029,13 +3029,13 @@ Do **not** resurrect a stale hand-written `NEW_RESOURCE` constant merely because
 
 ```sh
 rg -n 'Resource\.register|resource_register|_handle\s*=' \
-  phalcom-core/src phalcom-core/core/universe/src phalcom-core/tests
+  telos-core/src telos-core/core/universe/src telos-core/tests
 ```
 
 Expected: no production managed Resource acquisition through old mechanism. Test text may mention old spelling only if explicitly asserting rejection/removal.
 
 ```sh
-rg -n 'wrapping_add' phalcom-core/src/resource.rs
+rg -n 'wrapping_add' telos-core/src/resource.rs
 ```
 
 Expected: zero.
@@ -3066,9 +3066,9 @@ Add:
 ### Tests to run now
 
 ```sh
-cargo test -p phalcom-core resource::tests
-cargo test -p phalcom-core --test core object_model_invariants
-cargo test -p phalcom-core --test core reflection_census
+cargo test -p telos-core resource::tests
+cargo test -p telos-core --test core object_model_invariants
+cargo test -p telos-core --test core reflection_census
 ```
 
 Use current exact invariant/census module names.
@@ -3101,7 +3101,7 @@ Implement the selected Streams-v2 BufferedWriter state machine while preserving 
 ### Risk
 
 - Semantic: HIGH
-- Implementation fanout: Universe `.ph` stream classes + fixtures
+- Implementation fanout: Universe `.telos` stream classes + fixtures
 
 ### Preconditions
 
@@ -3126,9 +3126,9 @@ Implement the selected Streams-v2 BufferedWriter state machine while preserving 
 ### Files and symbols
 
 ```text
-phalcom-core/core/universe/src/collections/bytes.ph
-phalcom-core/tests/fixtures/language/streams/
-phalcom-core/tests/core/language/corpus.rs or current language-corpus registration
+telos-core/core/universe/src/collections/bytes.telos
+telos-core/tests/fixtures/language/streams/
+telos-core/tests/core/language/corpus.rs or current language-corpus registration
 ```
 
 Inspect current `Future.then`, `Future.catch`, rejection constructors, and error propagation before editing. Reuse them; do not create native stream primitives.
@@ -3143,7 +3143,7 @@ Inspect current `Future.then`, `Future.catch`, rejection constructors, and error
 
 Add:
 
-```phalcom
+```telos
 _busy = false
 ```
 
@@ -3199,9 +3199,9 @@ Do not resend an accepted prefix.
 
 #### D. Structural Writer result validation
 
-Add pure `.ph` error classes if not already present:
+Add pure `.telos` error classes if not already present:
 
-```phalcom
+```telos
 class ConcurrentOperationError is Error {}
 class StreamProtocolError is Error {}
 class WriteZeroError is Error {}
@@ -3310,7 +3310,7 @@ C2.P1 does **not** require the full Streams-v2 BufferedReader overlap/refill red
 
 Coverage `CV-STR-01..07`.
 
-Build deterministic `.ph` test writers:
+Build deterministic `.telos` test writers:
 
 1. **Scripted short writer** accepts counts `2, 1, 2` for `ABCDE`; final bytes exactly `ABCDE`.
 2. zero-progress writer returns 0 on nonempty write; flush rejects and pending bytes remain.
@@ -3332,7 +3332,7 @@ During BUILD, run exact new fixture filters if available.
 At the task boundary:
 
 ```sh
-cargo test -p phalcom-core --test language-corpus streams
+cargo test -p telos-core --test language-corpus streams
 ```
 
 ### Acceptance
@@ -3468,7 +3468,7 @@ Prove `INV-01` before later runtime work depends on newly emitted bytecode.
 Run the focused new tests from T2, then:
 
 ```sh
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 ```
 
 and the targeted compiler/core regression module.
@@ -3497,11 +3497,11 @@ Prove T3/T4 together; stable identity without lifetime is incomplete.
 Run:
 
 ```sh
-cargo test -p phalcom-core --test core repl_session
-cargo test -p phalcom-core --test core observability_super_disassembly
-cargo test -p phalcom-core --test core outgoing_packs_completion
-cargo test -p phalcom-core --test core memory_gc
-cargo test -p phalcom-core super_anchor_gc
+cargo test -p telos-core --test core repl_session
+cargo test -p telos-core --test core observability_super_disassembly
+cargo test -p telos-core --test core outgoing_packs_completion
+cargo test -p telos-core --test core memory_gc
+cargo test -p telos-core super_anchor_gc
 ```
 
 Adapt test filters to live module names.
@@ -3517,9 +3517,9 @@ Negative search:
 
 ```sh
 rg -n 'defining_class|defining_idx|"<Name>\.class"|ClassKey' \
-  phalcom-core/src/compiler/lib/scope.rs \
-  phalcom-core/src/vm/dispatch.rs \
-  phalcom-core/src/bytecode.rs
+  telos-core/src/compiler/lib/scope.rs \
+  telos-core/src/vm/dispatch.rs \
+  telos-core/src/bytecode.rs
 ```
 
 Expected: no production name-reconstruction authority for `super`. `ClassKey` may remain for unrelated class registry behavior.
@@ -3535,10 +3535,10 @@ Prove `INV-05..08` as one control-boundary gate.
 Run:
 
 ```sh
-cargo test -p phalcom-core --test core execution_send_arity
-cargo test -p phalcom-core --test core execution_depth_limits
-cargo test -p phalcom-core --test core repair_regressions raw_run
-cargo test -p phalcom-core --test core observability_traceback native
+cargo test -p telos-core --test core execution_send_arity
+cargo test -p telos-core --test core execution_depth_limits
+cargo test -p telos-core --test core repair_regressions raw_run
+cargo test -p telos-core --test core observability_traceback native
 ```
 
 Also run directly affected fiber-floor/yield tests located during T5.
@@ -3555,7 +3555,7 @@ Required proof:
 Negative search:
 
 ```sh
-rg -n 'native_selector|native_class' phalcom-core/src
+rg -n 'native_selector|native_class' telos-core/src
 ```
 
 Expected: zero production uses after T7.
@@ -3571,8 +3571,8 @@ Prove `INV-09` against both value and diagnostic behavior.
 Run:
 
 ```sh
-cargo test -p phalcom-core --test core numeric_values
-cargo test -p phalcom-core --test core numeric_diagnostics
+cargo test -p telos-core --test core numeric_values
+cargo test -p telos-core --test core numeric_diagnostics
 ```
 
 Run the exact dyadic-rounding unit-test filter if it is not included.
@@ -3599,9 +3599,9 @@ Prove `INV-11` before BufferedWriter relies on the new lifecycle.
 Run:
 
 ```sh
-cargo test -p phalcom-core resource::tests
-cargo test -p phalcom-core --test core object_model_invariants
-cargo test -p phalcom-core --test core reflection_census
+cargo test -p telos-core resource::tests
+cargo test -p telos-core --test core object_model_invariants
+cargo test -p telos-core --test core reflection_census
 ```
 
 Use the current census module filter if mechanically renamed.
@@ -3629,7 +3629,7 @@ Prove `INV-10` over the integrated Resource-v2 surface.
 Run:
 
 ```sh
-cargo test -p phalcom-core --test language-corpus streams
+cargo test -p telos-core --test language-corpus streams
 ```
 
 If new stream tests are core integration rather than corpus fixtures, add only their focused target.
@@ -3659,11 +3659,11 @@ Prove package-level compatibility after all runtime corrections without automati
 Run:
 
 ```sh
-cargo fmt -p phalcom-core -- --check
-cargo check -p phalcom-core --all-targets
-cargo test -p phalcom-core --lib
-cargo test -p phalcom-core --test core
-cargo test -p phalcom-core --test language-corpus streams
+cargo fmt -p telos-core -- --check
+cargo check -p telos-core --all-targets
+cargo test -p telos-core --lib
+cargo test -p telos-core --test core
+cargo test -p telos-core --test language-corpus streams
 ```
 
 If `cargo fmt -p` is unsupported by the live toolchain, use the repository's narrow equivalent. Do not auto-format unrelated modified files.
@@ -3671,7 +3671,7 @@ If `cargo fmt -p` is unsupported by the live toolchain, use the repository's nar
 Optional only if Resource shutdown/CLI code was actually changed:
 
 ```sh
-cargo test -p phalcom-core --test cli-smoke
+cargo test -p telos-core --test cli-smoke
 ```
 
 Do **not** automatically run workspace test/clippy. Those are CERTIFY-mode gates.
@@ -3840,7 +3840,7 @@ Run after T12 changes.
 ### 25.1 No saturation in compiler executable producers
 
 ```sh
-rg -n 'unwrap_or\(u16::MAX\)' phalcom-core/src/compiler phalcom-core/src/chunk.rs
+rg -n 'unwrap_or\(u16::MAX\)' telos-core/src/compiler telos-core/src/chunk.rs
 ```
 
 Expected: zero.
@@ -3849,9 +3849,9 @@ Expected: zero.
 
 ```sh
 rg -n 'defining_class|defining_idx' \
-  phalcom-core/src/bytecode.rs \
-  phalcom-core/src/compiler \
-  phalcom-core/src/vm/dispatch.rs \
+  telos-core/src/bytecode.rs \
+  telos-core/src/compiler \
+  telos-core/src/vm/dispatch.rs \
   docs/specs/vm/bytecodes.md
 ```
 
@@ -3862,7 +3862,7 @@ Any unrelated historical identifier must be justified in walkthrough.
 ### 25.3 Ambient native singleton removed
 
 ```sh
-rg -n 'native_selector|native_class' phalcom-core/src
+rg -n 'native_selector|native_class' telos-core/src
 ```
 
 Expected: zero production references.
@@ -3870,7 +3870,7 @@ Expected: zero production references.
 ### 25.4 Raw fresh-run clear removed
 
 ```sh
-rg -n 'frames\.clear\(\)|stack\.clear\(\)' phalcom-core/src/interpret.rs
+rg -n 'frames\.clear\(\)|stack\.clear\(\)' telos-core/src/interpret.rs
 ```
 
 Expected: no raw clear in `run_in_module`.
@@ -3879,8 +3879,8 @@ Expected: no raw clear in `run_in_module`.
 
 ```sh
 rg -n 'Resource\.register|resource_register|_handle\s*=' \
-  phalcom-core/src \
-  phalcom-core/core/universe/src
+  telos-core/src \
+  telos-core/core/universe/src
 ```
 
 Expected: zero production acquisition/source-handle assignments.
@@ -3888,7 +3888,7 @@ Expected: zero production acquisition/source-handle assignments.
 ### 25.6 Resource generation does not wrap
 
 ```sh
-rg -n 'wrapping_add' phalcom-core/src/resource.rs
+rg -n 'wrapping_add' telos-core/src/resource.rs
 ```
 
 Expected: zero generation/serial wrap.
@@ -3900,7 +3900,7 @@ Inspect `number_mod` directly. A broad `%` search will legitimately find BigInt/
 ### 25.8 Remaining narrow casts classified
 
 ```sh
-rg -n 'as u16|as u8|as i32' phalcom-core/src/chunk.rs phalcom-core/src/compiler
+rg -n 'as u16|as u8|as i32' telos-core/src/chunk.rs telos-core/src/compiler
 ```
 
 Expected: every executable-semantic hit is either:

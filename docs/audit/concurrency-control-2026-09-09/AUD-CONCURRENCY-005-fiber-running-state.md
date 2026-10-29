@@ -17,7 +17,7 @@
 
 **Expected:** either Running uniquely denotes CPU execution, or a distinct active/waiting state explicitly represents the ancestor's ownership and non-resumability. Current field documentation and candidate single-Running invariant are false.
 
-**Path/root cause:** `fiber_resume` at [440–466](../../../phalcom-core/src/primitive/fiber.rs#L440) stores the caller but never changes its status; `store_live_into` only transfers buffers. This preserves ancestor non-reentrancy incidentally through Running rejection.
+**Path/root cause:** `fiber_resume` at [440–466](../../../telos-core/src/primitive/fiber.rs#L440) stores the caller but never changes its status; `store_live_into` only transfers buffers. This preserves ancestor non-reentrancy incidentally through Running rejection.
 
 **Scope:** runtime state representation. **Do not repair by blindly setting caller Suspended:** that would permit resuming an active ancestor and replacing its child-call continuation while the child still owns it. Single execution itself is preserved by `VM.current`.
 

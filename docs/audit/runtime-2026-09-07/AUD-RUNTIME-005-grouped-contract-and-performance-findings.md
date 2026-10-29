@@ -10,7 +10,7 @@ These smaller findings share a document, not necessarily a root cause. They do n
 - Priority: Before accepting external/cached bytecode or adding more rewriting passes
 - Runtime impact: Invalid chunks can panic instead of producing a controlled VM error.
 
-`Chunk` exposes `code`, `constants`, spans and parallel caches publicly (`phalcom-core/src/chunk.rs:150`). `add_instruction` maintains their parallel lengths, but direct mutation bypasses that invariant. `run_until_inner` directly indexes `code[ip]` (`vm/dispatch.rs:1155`); `invoke_at` assumes the receiver window, selector constant type and cache slot are valid (`:987`). Upvalue operations similarly trust indices. The executed probe replaced a compiled closure's chunk with an empty chunk and caught an index panic.
+`Chunk` exposes `code`, `constants`, spans and parallel caches publicly (`telos-core/src/chunk.rs:150`). `add_instruction` maintains their parallel lengths, but direct mutation bypasses that invariant. `run_until_inner` directly indexes `code[ip]` (`vm/dispatch.rs:1155`); `invoke_at` assumes the receiver window, selector constant type and cache slot are valid (`:987`). Upvalue operations similarly trust indices. The executed probe replaced a compiled closure's chunk with an empty chunk and caught an index panic.
 
 This demonstrates lack of validation for malformed internal input, not a source-language exploit or memory unsafety. Generational arena checks and Rust bounds checks prevent unchecked memory access in these paths. Source narrowing in [001](AUD-RUNTIME-001-unchecked-operand-narrowing.md) is more urgent because it violates these assumptions through compilation itself.
 

@@ -58,7 +58,7 @@ Compile packages/universe from source
 
 | Property | State as of 2026-10-17 | Evidence confidence |
 |---|---|---|
-| Repository | `aureat/phalcom-lang` | GitHub source read |
+| Repository | `aureat/telos-lang` | GitHub source read |
 | Branch | `perf/universe-characterization` | GitHub branch read |
 | Remote HEAD | `9cbba391a4482052dec476b327619c957a028b19` | Verified |
 | Previous implementation | `c09ee934ff05db2a9f36f977cc6c5e0abfbac9ee` | Verified commit |
@@ -80,7 +80,7 @@ Primary references:
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-materialization-architecture-ruling-2026-10-15.md`
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-map-accounting-incident-2026-10-15.md`
 - `docs/perf003-p7-audit/{REPORT,FINDINGS,FAILURES,MEMORY,COMMANDS,ENVIRONMENT}.md`
-- `phalcom-core/src/modules/canonical_artifact.rs`
+- `telos-core/src/modules/canonical_artifact.rs`
 
 ### 0.3 Mandatory requirements and their gates
 
@@ -231,23 +231,23 @@ No `EXECUTABLE` section, VM bytecode/prototype serialization, `VM::try_new_with_
 
 | Gap | Live source site | Required correction |
 |---|---|---|
-| Ineffective accounting guard returns `Ok(())` | `phalcom-semantic/src/artifact/import.rs::require_semantic_import_allocation_accounting` | Remove after actual closure; don't pretend it enforces an invariant |
+| Ineffective accounting guard returns `Ok(())` | `telos-semantic/src/artifact/import.rs::require_semantic_import_allocation_accounting` | Remove after actual closure; don't pretend it enforces an invariant |
 | Non-budget type import in active semantic path | `validate_and_import_semantic_world_inner` -> `TypeStore::import_type_graph` | Switch to implemented budget-aware frozen prefix import |
 | Non-budget static import in active semantic path | `validate_and_import_semantic_world_inner` -> `import_static_value_graph` | Switch to implemented budget-aware static prefix import with budgeted closure adapters |
-| Structural contracts and many semantic owner families | `phalcom-semantic/src/artifact/import.rs` | Audit/transitively budget each retained owner and scratch |
-| JSON owner decoding, `format!`, `DeserializeOwned` | `phalcom-semantic/src/artifact/query.rs::decode_owner` | Borrowed/bounded decoding + budgeted identity materialization, same wire ABI |
-| No budget passed into `product_and_fingerprints` | `phalcom-semantic/src/artifact/query.rs` | Budget nested products, clones, Arc wrappers, native maps and owned strings |
+| Structural contracts and many semantic owner families | `telos-semantic/src/artifact/import.rs` | Audit/transitively budget each retained owner and scratch |
+| JSON owner decoding, `format!`, `DeserializeOwned` | `telos-semantic/src/artifact/query.rs::decode_owner` | Borrowed/bounded decoding + budgeted identity materialization, same wire ABI |
+| No budget passed into `product_and_fingerprints` | `telos-semantic/src/artifact/query.rs` | Budget nested products, clones, Arc wrappers, native maps and owned strings |
 | Native query entry/fingerprint maps | `reconstruct_query_image_inner` | Frozen budgeted ordered storage/read adapters |
 | Native query census and extra BTreeSet DAG validation | `CanonicalSemanticQueryImage::from_loaded_artifact_entries` | Budget/source-frozen backing, reuse budgeted graph validation, no repeated opaque scratch |
-| Deep module product duplication | `phalcom-semantic/src/snapshot.rs::ModuleQueryProducts::from_external_modules` | Reference canonical module authority or build minimal frozen indexes |
+| Deep module product duplication | `telos-semantic/src/snapshot.rs::ModuleQueryProducts::from_external_modules` | Reference canonical module authority or build minimal frozen indexes |
 | Unbudgeted formal image construction | `CanonicalUniverseFormalImage::from_loaded_artifact` | Add budgeted artifact constructor and atomic publication |
-| Core loader calls old publication | `phalcom-core/src/modules/canonical_artifact.rs` | Pass whole-load transaction through finalization |
+| Core loader calls old publication | `telos-core/src/modules/canonical_artifact.rs` | Pass whole-load transaction through finalization |
 | String-producing errors in charged path | Core/import/query `e.to_string()`, `format!`, `into()` | Preserve typed nonallocating exhaustion; budget other error ownership if allocates |
-| Conditional independent equality | `phalcom-core/tests/artifact_allocation.rs` | Unconditional equality assertion |
+| Conditional independent equality | `telos-core/tests/artifact_allocation.rs` | Unconditional equality assertion |
 | `N-1` accepts any error | Same | Require typed allocation exhaustion |
 | SlotMap `for` syntax and physical test filenames | `packages/slotmap/...` | Minimal source-valid fixture repairs |
-| Harness checks identical errors instead of successful packages | `phalcom-core/examples/perf_audit_p7.rs::cmd_slotmap_eval` | Require both `Ok`, then compare stable compilation observables |
-| Harness CSV/determinism/RSS/reporting gaps | `phalcom-core/examples/perf_audit_p7.rs` | Fix and regenerate evidence against final revision |
+| Harness checks identical errors instead of successful packages | `telos-core/examples/perf_audit_p7.rs::cmd_slotmap_eval` | Require both `Ok`, then compare stable compilation observables |
+| Harness CSV/determinism/RSS/reporting gaps | `telos-core/examples/perf_audit_p7.rs` | Fix and regenerate evidence against final revision |
 
 This table is **not** a complete transitive allocation ledger. T1–T3 must classify every reachable owned allocation in the complete successful load path. Existing T0–T5 infrastructure should be preserved, reviewed, and reused rather than replaced wholesale.
 
@@ -289,7 +289,7 @@ For every task provide: changed files, short causal explanation, exact commands 
 ### R.T0.1 Inspect Git state without silently rewriting history
 
 ```bash
-cd /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization
+cd /Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization
 
 git fetch origin
 git branch --show-current
@@ -307,20 +307,20 @@ Run sequentially and capture logs:
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --lib \
-  -p phalcom-type-meta -p phalcom-modules -p phalcom-semantic -p phalcom-core
+  -p telos-type-meta -p telos-modules -p telos-semantic -p telos-core
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test allocation_helpers
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test topology --test query
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test allocation_helpers
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test topology --test query
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
 STRICT_ALLOCATION_GATE=1 RUSTFLAGS='' RUSTC_WRAPPER='' \
-  cargo test -p phalcom-core --test artifact_allocation -- --nocapture --test-threads=1
+  cargo test -p telos-core --test artifact_allocation -- --nocapture --test-threads=1
 ```
 
 If a target name is not registered under a crate's `Cargo.toml` (for example because `autotests=false`), discover the real target and record the corrected command. Do not quietly skip coverage.
 
 ### R.T0.3 Capture current package/compiler and artifact behavior
 
-- Record `target/debug/phalcom packages/slotmap` source-backed result where supported.
+- Record `target/debug/telos packages/slotmap` source-backed result where supported.
 - Run or create a programmatic source/artifact compile comparison using `LoadedUniverseArtifact::compile_user_entry`.
 - Record whether failures are package syntax, discovery, semantic, source-independent compiler, artifact-specific, or VM bootstrap.
 - Execute original harness `allocation-check`, `source-denial-check`, and `slotmap-eval` where buildable; document their proof limitations explicitly.
@@ -344,13 +344,13 @@ If a target name is not registered under a crate's `Cargo.toml` (for example bec
 **Primary files:**
 
 ```text
-phalcom-semantic/src/artifact/import.rs
-phalcom-semantic/src/types/artifact.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/type_lambda.rs
-phalcom-semantic/src/static_value/artifact.rs
-phalcom-semantic/src/static_value/store.rs
-phalcom-semantic/src/snapshot.rs    # only if reached by import/materialization
+telos-semantic/src/artifact/import.rs
+telos-semantic/src/types/artifact.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/type_lambda.rs
+telos-semantic/src/static_value/artifact.rs
+telos-semantic/src/static_value/store.rs
+telos-semantic/src/snapshot.rs    # only if reached by import/materialization
 ```
 
 Touch owner modules (`parent_map`, `signature`, `traits`, `dispatch`, `impls`, `associated`, `static_definition`, `static_constant`, `module_bindings`, `derived_conformance`) only when reachable from artifact import. Do not refactor unrelated source compilation structures.
@@ -445,9 +445,9 @@ Add a **complete semantic-world import** independent allocator discriminator, no
 **Suggested commands:**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::
 ```
 
 Add and run the new complete-semantic-import target as needed; do not claim the current callable-flow/query-scratch test provides that coverage.
@@ -465,10 +465,10 @@ Add and run the new complete-semantic-import target as needed; do not claim the 
 **Primary files:**
 
 ```text
-phalcom-semantic/src/artifact/query.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-semantic/src/module_product.rs
-phalcom-semantic/src/db/product.rs and query-read owners, only as needed
+telos-semantic/src/artifact/query.rs
+telos-semantic/src/canonical_image.rs
+telos-semantic/src/module_product.rs
+telos-semantic/src/db/product.rs and query-read owners, only as needed
 ```
 
 ### R.T2.1 Make portable query-owner decoding allocation-transparent
@@ -530,7 +530,7 @@ Keep independent validation of relocated dependency identities and the observed 
 | Read parity Source vs Frozen | Same order/get/len/fingerprint |
 | Scratch complexity | Bounded DFS/worklist; no per-leaf full rescan |
 
-Use `phalcom-semantic --lib artifact::`, query-focused tests and the semantic allocator test; add a complete reconstruction discriminator as a new isolated test if current tests cover only closure-validation scratch.
+Use `telos-semantic --lib artifact::`, query-focused tests and the semantic allocator test; add a complete reconstruction discriminator as a new isolated test if current tests cover only closure-validation scratch.
 
 ### Gate R.G2
 
@@ -545,9 +545,9 @@ Use `phalcom-semantic --lib artifact::`, query-focused tests and the semantic al
 **Primary files:**
 
 ```text
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/canonical_image.rs
-phalcom-core/src/modules/canonical_artifact.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/canonical_image.rs
+telos-core/src/modules/canonical_artifact.rs
 ```
 
 ### R.T3.1 Stop duplicating loaded module authority
@@ -570,7 +570,7 @@ Name flexible; preserve source-built constructors. Charge only actual new alloca
 
 ### R.T3.3 Thread the exact parent transaction through core
 
-In `phalcom-core/src/modules/canonical_artifact.rs`, the current path loads module/semantic/query sections with the caller budget, then invokes unbudgeted `CanonicalUniverseFormalImage::from_loaded_artifact`. Replace this last call with the new budgeted constructor. Preserve metadata decoding/publication, `Arc<LoadedUniverseArtifact>` debit, stage timing semantics and header/capability validation.
+In `telos-core/src/modules/canonical_artifact.rs`, the current path loads module/semantic/query sections with the caller budget, then invokes unbudgeted `CanonicalUniverseFormalImage::from_loaded_artifact`. Replace this last call with the new budgeted constructor. Preserve metadata decoding/publication, `Arc<LoadedUniverseArtifact>` debit, stage timing semantics and header/capability validation.
 
 Preserve the `LoadedUniverseArtifact` public compile APIs and compiler-only capabilities.
 
@@ -601,11 +601,11 @@ Construct failure discriminators after: module import; semantic import; query im
 **Primary files:**
 
 ```text
-phalcom-core/tests/artifact_allocation.rs
-phalcom-core/src/modules/canonical_artifact.rs
-phalcom-type-meta/src/allocation.rs
-phalcom-compiler-artifact/tests/container_allocation_test.rs
-phalcom-compiler-artifact/tests/query_allocation_test.rs
+telos-core/tests/artifact_allocation.rs
+telos-core/src/modules/canonical_artifact.rs
+telos-type-meta/src/allocation.rs
+telos-compiler-artifact/tests/container_allocation_test.rs
+telos-compiler-artifact/tests/query_allocation_test.rs
 ```
 
 ### R.T4.1 Unconditional independent allocator assertion
@@ -641,10 +641,10 @@ For successful loads require independent byte equality. For allocation failures 
 ### Gate R.G4 and commands
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-type-meta --test allocation_helpers
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact_allocation -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-type-meta --test allocation_helpers
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact_allocation -- --nocapture --test-threads=1
 ```
 
 **PASS iff** on a complete real artifact:
@@ -670,17 +670,17 @@ Do not tolerate any nonzero delta or suppress an assertion to advance the checkp
 **Primary files:**
 
 ```text
-packages/slotmap/src/main.ph
-packages/slotmap/tests/runtime/src/basic_test.ph  # rename physical file only as needed
-packages/slotmap/tests/runtime/src/dense_test.ph  # rename physical file only as needed
-packages/slotmap/tests/runtime/src/main.ph        # only for proven resolver adjustments
-phalcom-core/examples/perf_audit_p7.rs
-phalcom-core/tests/                         # programmatic parity test target
+packages/slotmap/src/main.telos
+packages/slotmap/tests/runtime/src/basic_test.telos  # rename physical file only as needed
+packages/slotmap/tests/runtime/src/dense_test.telos  # rename physical file only as needed
+packages/slotmap/tests/runtime/src/main.telos        # only for proven resolver adjustments
+telos-core/examples/perf_audit_p7.rs
+telos-core/tests/                         # programmatic parity test target
 ```
 
 ### R.T5.1 Normalize proven fixture errors only
 
-Change `for (entry in propositions)` to valid `for entry in propositions` if still present. Rename `basic_test.ph` / `dense_test.ph` to `basic-test.ph` / `dense-test.ph` to meet physical naming convention. Verify logical module import mapping before touching import names. Preserve tests and package API/semantics.
+Change `for (entry in propositions)` to valid `for entry in propositions` if still present. Rename `basic_test.telos` / `dense_test.telos` to `basic-test.telos` / `dense-test.telos` to meet physical naming convention. Verify logical module import mapping before touching import names. Preserve tests and package API/semantics.
 
 If a new failure exposes inference, constructor accessibility, coverage, callable resolution or formal match-lowering defects, identify owner; do not rewrite the package to hide a compiler bug. VM `ProductKind` bootstrap is not part of this compiler parity gate.
 
@@ -745,7 +745,7 @@ A shared baseline compiler defect may permit **documented allocation-hardening c
 
 **Priority:** P1, may proceed mechanically in parallel. **Dependencies for final measurement:** R.G4, R.G5. **Gate:** `R.G6`.
 
-**Primary:** `phalcom-core/examples/perf_audit_p7.rs`.
+**Primary:** `telos-core/examples/perf_audit_p7.rs`.
 
 ### R.T6.1 CSV and child-process integrity
 
@@ -775,7 +775,7 @@ Generate from raw data: sample count, successes, failures, min, mean, median, p9
 Rebuild release harness and regenerate:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p phalcom-core --example perf_audit_p7
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p telos-core --example perf_audit_p7
 ./target/release/examples/perf_audit_p7 generate \
   --out target/telos/universe/universe.telosc \
   --json target/perf003-p7-audit/ARTIFACT.json
@@ -847,13 +847,13 @@ Preserve all pre-existing corruption and compatibility tests. Add focused tests 
 
 ```bash
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --lib \
-  -p phalcom-type-meta -p phalcom-modules -p phalcom-semantic -p phalcom-core
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test topology --test query
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test artifact-allocation -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact_allocation -- --nocapture --test-threads=1
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_canonical_artifact::
+  -p telos-type-meta -p telos-modules -p telos-semantic -p telos-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test topology --test query
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test artifact-allocation -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact_allocation -- --nocapture --test-threads=1
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_canonical_artifact::
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --no-run
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace
 ```

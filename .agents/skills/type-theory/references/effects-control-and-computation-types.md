@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Type theory often begins with pure expressions `A -> B`, but Phalcom execution includes throwing, non-local returns from blocks, mutable captures, fibers/yielding, process termination, IO, and dynamic reflection. These are **computation effects**, not ordinary result payloads.
+Type theory often begins with pure expressions `A -> B`, but Telos execution includes throwing, non-local returns from blocks, mutable captures, fibers/yielding, process termination, IO, and dynamic reflection. These are **computation effects**, not ordinary result payloads.
 
 This reference prevents value types such as `Result<T,E>` from being used as a dumping ground for control semantics.
 
@@ -33,7 +33,7 @@ Conceptual typing can separate:
 
 where `T` is normal result and `ε` is an effect/control summary.
 
-Phalcom need not expose effect syntax publicly to benefit from this separation internally.
+Telos need not expose effect syntax publicly to benefit from this separation internally.
 
 ## 2. `Never` describes no normal result, not every effect
 
@@ -83,11 +83,11 @@ Effect subtyping often uses set inclusion:
 
 A replacement function that throws fewer effects is safer than one that throws additional unchecked effects if effects are part of contract.
 
-Phalcom may choose unchecked exceptions and not expose exception effects in callable type equality. Static prover/analysis can still track them as summaries.
+Telos may choose unchecked exceptions and not expose exception effects in callable type equality. Static prover/analysis can still track them as summaries.
 
 ## 5. Non-local return from blocks
 
-Smalltalk-inspired blocks can have non-local return semantics depending on Phalcom design.
+Smalltalk-inspired blocks can have non-local return semantics depending on Telos design.
 
 A block body:
 
@@ -160,7 +160,7 @@ Do not encode `MayYield` as union in result type.
 
 ## 8. Async/future result versus effect
 
-If future Phalcom API returns `Future<T>`, that is a value type representing delayed result.
+If future Telos API returns `Future<T>`, that is a value type representing delayed result.
 
 Creating/awaiting future may additionally have suspension effects.
 
@@ -202,7 +202,7 @@ Effect-polymorphic type concept:
 map : ((A -> B ! ε), List<A>) -> List<B> ! ε
 ```
 
-This is powerful but adds inference complexity. Phalcom can initially keep effects as semantic summaries rather than user-visible type parameters.
+This is powerful but adds inference complexity. Telos can initially keep effects as semantic summaries rather than user-visible type parameters.
 
 ## 11. Effect ordering
 

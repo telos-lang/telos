@@ -5,7 +5,7 @@
 > freezes previously underspecified separator/empty-path behavior, and defines `OpenMode`
 > semantics sufficiently for U-FS to implement host flags without inventing policy.
 >
-> **No native primitives are added.** `Path` and `OpenMode` remain pure `.ph` classes.
+> **No native primitives are added.** `Path` and `OpenMode` remain pure `.telos` classes.
 
 ## 1. Scope
 
@@ -34,7 +34,7 @@ This patch changes only:
 The current implementation trims trailing `/` bytes from the receiver and then unconditionally
 inserts one separator before appending the right-hand path:
 
-```phalcom
+```telos
 let recv = _bytes
 let recvLen = recv.size
 while ((recvLen > 0) and (recv.at(recvLen - 1) == 47)) {
@@ -48,7 +48,7 @@ return Path.ofBytes(combined)
 
 For an empty receiver:
 
-```phalcom
+```telos
 Path.of("").join(Path.of("a"))
 ```
 
@@ -136,7 +136,7 @@ For operations that derive a root result, the canonical root spelling is:
 /
 ```
 
-Phalcom deliberately does not expose POSIX's implementation-defined special handling of a
+Telos deliberately does not expose POSIX's implementation-defined special handling of a
 leading `//`.
 
 This keeps the language deterministic and portable to future non-Unix backends.
@@ -253,7 +253,7 @@ The implementation MAY optimize equality later to compare internal bytes without
 
 The shipped class currently uses an internal name constructor:
 
-```phalcom
+```telos
 class OpenMode {
   @constructor
   named_(n) { _name = n }
@@ -323,7 +323,7 @@ write-only
 
 `File.create(path)` SHOULD be exactly equivalent to:
 
-```phalcom
+```telos
 File.openWith(path, mode: OpenMode.write)
 ```
 
@@ -354,7 +354,7 @@ read + write
 
 This is intentionally analogous to conventional `r+`, not `w+`.
 
-If Phalcom later needs a create/truncate read-write mode, it must receive a distinct explicit
+If Telos later needs a create/truncate read-write mode, it must receive a distinct explicit
 `OpenMode` value rather than overloading `readWrite`.
 
 ## 12. Filesystem-boundary validation
@@ -386,13 +386,13 @@ worker job is queued.
 
 ## 13. File-by-file patch
 
-### 13.1 `phalcom-core/core/core.ph`
+### 13.1 `telos-core/core/core.telos`
 
 Patch `Path#join` to handle empty operands before separator insertion.
 
 Recommended shape:
 
-```phalcom
+```telos
 join(other) {
   if (not other.is(Path)) {
     throw ArgumentError.new("Path#join: argument must be a Path")
@@ -420,7 +420,7 @@ join(other) {
 Avoid repeatedly calling `other.bytes` if that accessor performs a defensive copy. Capture it
 once:
 
-```phalcom
+```telos
 const otherBytes = other.bytes
 ```
 
@@ -464,7 +464,7 @@ does not mutate the Path.
 
 ## 15. OpenMode tests
 
-Required `.ph` tests:
+Required `.telos` tests:
 
 ```text
 OpenMode.read == OpenMode.read

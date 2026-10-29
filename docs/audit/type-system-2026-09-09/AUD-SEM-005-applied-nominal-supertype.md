@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/types/relation.rs:306–393` (nominal/applied arms), `:485–488` (Object fallback and refutation); `phalcom-semantic/src/checker/inference.rs:2500` delegates concrete subtyping.
+`telos-semantic/src/types/relation.rs:306–393` (nominal/applied arms), `:485–488` (Object fallback and refutation); `telos-semantic/src/checker/inference.rs:2500` delegates concrete subtyping.
 
 ## Observed behavior
 

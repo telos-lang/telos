@@ -28,7 +28,7 @@ decision's premises.
 every source-level `let`/`const` binding at module scope **and `import … as Name`**", and
 rejects a duplicate at `:181-182` with `CompilerError::BindingRedeclared`. Verified live:
 
-```phalcom
+```telos
 import "m1" as P
 import "m2" as P
 // Error: 'P' is already declared in this scope; use assignment, or declare it in a
@@ -46,7 +46,7 @@ never calling `declare_global`. The exemption is deliberate and documented
 
 > **Class names are not tracked here.** `Statement::Class` emits its own `DefineGlobal` directly
 > (`class_decl.rs`) without going through `declare_global`, so class (re)declaration —
-> **including a kernel stub completion reopen, `core.ph`'s bootstrap path** — never interacts
+> **including a kernel stub completion reopen, `core.telos`'s bootstrap path** — never interacts
 > with this map (§12C of the U-BINDINGS spec).
 
 The exemption exists *only* to let reopening and stub completion survive L-5. 0065 removes
@@ -57,13 +57,13 @@ reopening and gives stub completion its own opcode, so the reason expires with t
 Classes are now the only module-level name-introducing form outside the check. Both orderings
 pass silently — verified live:
 
-```phalcom
+```telos
 import "m1" as Point        // then
 class Point { who => "local" }
 // → prints "local". The class won; the import binding is gone. No error.
 ```
 
-```phalcom
+```telos
 class Point { who => "local" }   // then
 import "m1" as Point
 // → <module m1> does not understand 'new()'
@@ -109,7 +109,7 @@ where U-CLASSNS §3.4 stores it.
 > does any other.** `use miette` / `miette::` appears in **zero** `.rs` files in the repo, despite
 > miette being a declared workspace dependency and named in `CLAUDE.md`'s conventions;
 > `CompilerError` derives `thiserror::Error` only. Worse, compile-error spans are not rendered
-> *at all* today: `cmd_run` (`bin/phalcom/cli.rs:160`) `?`-propagates the error through
+> *at all* today: `cmd_run` (`bin/telos/cli.rs:160`) `?`-propagates the error through
 > `anyhow::Result` to `main`, which prints its `Display` text and nothing else — so the
 > `SourceRange` on the five existing single-span variants is carried and dropped. The hand-rolled
 > `color_print` renderer in `diagnostics.rs` is reachable only for *parse* errors, via
@@ -158,7 +158,7 @@ is reported by the import side as `binding.redeclared` with no work from us, and
   documents an exemption this decision removes. Update it in the same pass, per the standing
   two-way-sync habit.
 - **Duplicate-member detection got easier, independently.** `ClassMember::Field(FieldDef)` is now
-  a first-class AST variant (`phalcom-ast/src/ast.rs:200`), so a duplicate-field check is an
+  a first-class AST variant (`telos-ast/src/ast.rs:200`), so a duplicate-field check is an
   iteration over members rather than untangling the old `_x = e` getter-shaped production.
   U-BINDINGS withdrew its own L-4 in favour of this unit (`81c8dc2`) and found zero duplicate
   field declarations in the corpus, so the check ships with no migration cost.

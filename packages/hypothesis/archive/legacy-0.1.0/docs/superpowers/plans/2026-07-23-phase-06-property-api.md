@@ -6,7 +6,7 @@
 
 **Architecture:** Passive attributes and reflection produce immutable property definitions. Recursive strategy inference resolves parameter types, invocation targets adapt methods and blocks, and both reflective suites and fluent builders delegate to `SearchEngine` without duplicating search or shrinking.
 
-**Tech Stack:** Typed Phalcom source, Python 3 static/source verifiers, ZIP checkpoint packaging, SHA-256 manifest verification.
+**Tech Stack:** Typed Telos source, Python 3 static/source verifiers, ZIP checkpoint packaging, SHA-256 manifest verification.
 
 ## Global Constraints
 
@@ -14,22 +14,22 @@
 - Write Phase 06 fixtures and verifier before production implementation and observe the intended red state.
 - Keep type annotations reflective and non-enforcing.
 - Do not implement Phase 07 reporting/targeting, Phase 08 persistence, or Phase 09 stateful expansion.
-- Use current Phalcom syntax and `_`-prefix implementation-only top-level names.
-- Record static verification separately from unavailable Phalcom runtime verification.
+- Use current Telos syntax and `_`-prefix implementation-only top-level names.
+- Record static verification separately from unavailable Telos runtime verification.
 
 ---
 
 ### Task 1: Phase 06 red fixtures and verifier
 
 **Files:**
-- Create: `tests/property/inferred_given.ph`
-- Create: `tests/property/inference_error.ph`
-- Create: `tests/property/explicit_arity.ph`
-- Create: `tests/property/named_overrides.ph`
-- Create: `tests/property/explicit_case_names.ph`
-- Create: `tests/property/builder_api.ph`
-- Create: `tests/property/assertion_origins.ph`
-- Create: `tests/property/runner_output.ph`
+- Create: `tests/property/inferred_given.telos`
+- Create: `tests/property/inference_error.telos`
+- Create: `tests/property/explicit_arity.telos`
+- Create: `tests/property/named_overrides.telos`
+- Create: `tests/property/explicit_case_names.telos`
+- Create: `tests/property/builder_api.telos`
+- Create: `tests/property/assertion_origins.telos`
+- Create: `tests/property/runner_output.telos`
 - Create: `scripts/verify_phase06.py`
 
 **Interfaces:**
@@ -43,10 +43,10 @@
 ### Task 2: Attributes and recursive strategy inference
 
 **Files:**
-- Modify: `src/property/attributes.ph`
-- Modify: `src/property/inference.ph`
-- Modify: `src/strategies/registry.ph`
-- Modify: `src/core/errors.ph`
+- Modify: `src/property/attributes.telos`
+- Modify: `src/property/inference.telos`
+- Modify: `src/strategies/registry.telos`
+- Modify: `src/core/errors.telos`
 
 **Interfaces:**
 - Produces: `Given`, `GivenArgs`, `GivenMode`, `Case`, `WithSettings`, `_ReflectedParameter`, and `_StrategyInference.resolve`.
@@ -59,9 +59,9 @@
 ### Task 3: Invocation targets and source-aware assertions
 
 **Files:**
-- Modify: `src/property/target.ph`
-- Modify: `src/property/assertion.ph`
-- Modify: `src/core/failure.ph`
+- Modify: `src/property/target.telos`
+- Modify: `src/property/assertion.telos`
+- Modify: `src/core/failure.telos`
 
 **Interfaces:**
 - Produces: `_InvocationTarget`, `_MethodTarget`, `_BlockTarget`, `_PropertyAssertionError`, `Assert`, and caller-derived `FailureOrigin` values.
@@ -74,7 +74,7 @@
 ### Task 4: Builder and property context API
 
 **Files:**
-- Modify: `src/property/builder.ph`
+- Modify: `src/property/builder.telos`
 
 **Interfaces:**
 - Produces: `Property`, `PropertyBuilder<T...>`, and `PropertySuite`.
@@ -88,9 +88,9 @@
 ### Task 5: Reflective discovery and runner
 
 **Files:**
-- Modify: `src/property/discovery.ph`
-- Modify: `src/property/runner.ph`
-- Modify: `src/engine/specification.ph`
+- Modify: `src/property/discovery.telos`
+- Modify: `src/property/runner.telos`
+- Modify: `src/engine/specification.telos`
 
 **Interfaces:**
 - Produces: `PropertyId`, `PropertyDefinition`, `PropertyDiscovery`, `PropertyRun`, `PropertySuiteResult`, and `PropertyRunner`.
@@ -104,10 +104,10 @@
 ### Task 6: Façade and compatibility migration
 
 **Files:**
-- Modify: `src/hypothesis.ph`
-- Modify: `src/_internal/legacy_adapter.ph`
-- Modify: `src/_internal/phase01_surface.ph`
-- Modify: `tests/integration/current_acceptance.ph`
+- Modify: `src/hypothesis.telos`
+- Modify: `src/_internal/legacy_adapter.telos`
+- Modify: `src/_internal/phase01_surface.telos`
+- Modify: `tests/integration/current_acceptance.telos`
 
 **Interfaces:**
 - Produces: canonical root exports and compatibility aliases `Check`, `CheckConfig`, `PropertyReporter`, and later-phase stateful names.
@@ -126,11 +126,11 @@
 - Modify: `CHANGELOG.md`
 - Modify: `CHECKPOINT.md`
 - Modify: `TEST-RESULTS.md`
-- Modify: `phalcom.toml`
+- Modify: `telos.toml`
 - Regenerate: `SHA256SUMS`
 
 **Interfaces:**
-- Produces: `phalcom-hypothesis-phase-06-property-api.zip` and checkpoint reports naming Phase 07 next.
+- Produces: `telos-hypothesis-phase-06-property-api.zip` and checkpoint reports naming Phase 07 next.
 
 - [ ] Document canonical bare/explicit/override `@Given` forms and builder usage.
 - [ ] Record the observed red state and fresh green verification outputs.

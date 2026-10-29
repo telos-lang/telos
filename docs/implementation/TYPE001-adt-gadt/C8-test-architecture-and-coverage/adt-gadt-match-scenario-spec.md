@@ -1,6 +1,6 @@
 # TYPE001.C8 — Adt gadt match scenario catalog
 
-**Purpose:** This document is the executable specification for the scenarios referenced by `phalcom-adt-comprehensive-testing-implementation-plan.md`. Each scenario describes what to build, why it exists, what information must be asserted, expected failure behavior, and what to inspect when it fails.
+**Purpose:** This document is the executable specification for the scenarios referenced by `telos-adt-comprehensive-testing-implementation-plan.md`. Each scenario describes what to build, why it exists, what information must be asserted, expected failure behavior, and what to inspect when it fails.
 
 **Repository baseline while written:** `feat/adts@72d6eca53944c588c653ad76e8b44056df9bef4d`.
 
@@ -29,7 +29,7 @@ For each scenario:
 **State:** ADD or strengthen existing `declarations.rs`.
 
 **Program:**
-```phalcom
+```telos
 enum Status {
     @variant Active -> Status
     @variant Inactive -> Status
@@ -50,7 +50,7 @@ enum Status {
 **Debug:** dump enum table owner and selector map. If IDs differ by accidentally synthesized hidden-class owner, this is an identity-layer bug.
 
 ## ADT-DECL-02 — Generic enum parameter ownership
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T) -> Option<T>
     @variant None -> Option<T>
@@ -72,7 +72,7 @@ Use `Expr<T>` with `Int -> Expr<Int>` and `Bool -> Expr<Bool>`.
 Assert each `VariantInfo.result_type_template` and `CaseTypeEnvironment`.
 
 ## ADT-DECL-05 — Same base, distinct selector declarations
-```phalcom
+```telos
 enum Animal {
     @variant Dog
     @variant Dog()
@@ -199,7 +199,7 @@ A transparent alias over exact cases resolves to same canonical union as direct 
 For `Expr::Int`, assert declaration-owned equality binding `T = Int`.
 
 ## ADT-GADT-02 — Multi-parameter equality
-```phalcom
+```telos
 enum Equal<A,B> {
     @variant Refl -> Equal<A,A>
 }
@@ -299,7 +299,7 @@ Passing/storing family value must not grant inaccessible members.
 # M1 — Match Resolution Scenarios
 
 ## MATCH-RES-01 — Wildcard root
-```phalcom
+```telos
 match x { _ => 1 }
 ```
 Assert resolution recorded, wildcard pattern, initial/reachable/final residual relationship, proven totality.
@@ -545,7 +545,7 @@ Pattern variant not in static union.
 
 ## MATCH-GADT-01 — Generic evaluator reachability
 Current HEAD includes source regression:
-```phalcom
+```telos
 eval<T>(e: Expr<T>) -> T {
     match e {
         Expr::Int(x) => x
@@ -922,7 +922,7 @@ Include `Dog`, `Dog()`, `Dog(_)`, `Dog(named:)`.
 **Core:** each runtime value routes to correct match arm; singleton/nullary stay distinct.
 
 ## ADT-VERT-04 — Nested Option<Result>
-```phalcom
+```telos
 match value {
     Some(Ok(x) | Cached(x)) => x
     Some(Error(_, reason: message)) => recover(message)

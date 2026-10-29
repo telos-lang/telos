@@ -15,7 +15,7 @@ prepared: 2026-09-22
 
 ## 0. Status, authority, and intent
 
-This document specifies the proposed language semantics for **LANG007.C3 — Type Data and Unified Algebraic Static Domains** and analyzes the implementation requirements necessary to realize them in Phalcom.
+This document specifies the proposed language semantics for **LANG007.C3 — Type Data and Unified Algebraic Static Domains** and analyzes the implementation requirements necessary to realize them in Telos.
 
 It incorporates the following accepted design direction:
 
@@ -37,7 +37,7 @@ Until accepted and merged into the authoritative specification corpus, this docu
 
 ## 1. Purpose
 
-Phalcom has one algebraic declaration language with two phases:
+Telos has one algebraic declaration language with two phases:
 
 ```text
 data
@@ -75,7 +75,7 @@ algebraic shape
     Sum
 
 implementation provenance
-    Phalcom
+    Telos
     Native
     Intrinsic
     other implementation kinds defined elsewhere
@@ -105,7 +105,7 @@ A **product declaration** has exactly one representation shape. Its complete con
 
 Examples:
 
-```phalcom
+```telos
 data Point(
     _ x: Int,
     _ y: Int
@@ -123,7 +123,7 @@ A **sum declaration** has a closed set of named cases. Each case may be a single
 
 Example:
 
-```phalcom
+```telos
 data Option<T: Type> {
     None
     Some(_ value: T)
@@ -194,7 +194,7 @@ trait
 
 `data` defines runtime values and their exact nominal algebraic type.
 
-```phalcom
+```telos
 data Point(_ x: Int, _ y: Int)
 
 data Option<T: Type> {
@@ -216,7 +216,7 @@ Runtime `data` values:
 
 `type data` defines type-system-only terms.
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -236,7 +236,7 @@ A `type data` declaration:
 
 Example:
 
-```phalcom
+```telos
 data Tensor<Element: Type, S: Shape>
 
 type A = Tensor<Float, Shape::Vector(3)>
@@ -244,7 +244,7 @@ type A = Tensor<Float, Shape::Vector(3)>
 
 A runtime binding such as the following is invalid solely by virtue of `Shape` being type-only:
 
-```phalcom
+```telos
 let shape: Shape = Shape::Vector(3)
 ```
 
@@ -254,7 +254,7 @@ let shape: Shape = Shape::Vector(3)
 
 Example conceptual Universe declarations:
 
-```phalcom
+```telos
 intrinsic data Unit()
 intrinsic data Tuple<***Es>
 intrinsic data Record<R: RecordRow>
@@ -268,7 +268,7 @@ intrinsic data Record<R: RecordRow>
 
 Examples:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -314,7 +314,7 @@ SumCase
 
 ### 4.1 Tuple-shaped product
 
-```phalcom
+```telos
 data Pair<A: Type, B: Type>(
     _ first: A,
     _ second: B
@@ -323,15 +323,15 @@ data Pair<A: Type, B: Type>(
 
 The declaration has one primary constructor:
 
-```phalcom
+```telos
 Pair(1, "x")
 ```
 
-The constructor shape follows ordinary Phalcom argument-lane rules.
+The constructor shape follows ordinary Telos argument-lane rules.
 
 ### 4.2 Record-shaped product
 
-```phalcom
+```telos
 data Person {
     name: String
     age: Int
@@ -340,7 +340,7 @@ data Person {
 
 Construction is record-shaped:
 
-```phalcom
+```telos
 Person {
     name: "Ada",
     age: 37,
@@ -349,7 +349,7 @@ Person {
 
 ### 4.3 Singleton sum
 
-```phalcom
+```telos
 data Weekday {
     Monday
     Tuesday
@@ -361,7 +361,7 @@ Each bare case denotes one canonical singleton case value per exact applicable r
 
 Associated access uses `::`:
 
-```phalcom
+```telos
 Weekday::Monday
 ```
 
@@ -369,7 +369,7 @@ Weekday::Monday
 
 A comma-separated body is shorthand for bare singleton cases:
 
-```phalcom
+```telos
 data Weekday {
     Monday, Tuesday, Wednesday
 }
@@ -377,7 +377,7 @@ data Weekday {
 
 is semantically identical to:
 
-```phalcom
+```telos
 data Weekday {
     Monday
     Tuesday
@@ -389,7 +389,7 @@ Comma separation does not introduce a distinct enum category.
 
 ### 4.5 Tuple-payload sum case
 
-```phalcom
+```telos
 data Option<T: Type> {
     None
     Some(_ value: T)
@@ -398,7 +398,7 @@ data Option<T: Type> {
 
 Construction:
 
-```phalcom
+```telos
 Option<Int>::Some(42)
 Option<Int>::None
 ```
@@ -407,7 +407,7 @@ Option<Int>::None
 
 Record-shaped payloads are permitted:
 
-```phalcom
+```telos
 data Message {
     Request {
         method: Method
@@ -425,7 +425,7 @@ data Message {
 
 Construction is associated and record-shaped:
 
-```phalcom
+```telos
 Message::Request {
     method: .Get,
     path: "/users",
@@ -436,7 +436,7 @@ Message::Request {
 
 A bare singleton and an explicit zero-argument constructor remain semantically distinct:
 
-```phalcom
+```telos
 data Example {
     Singleton
     Constructed()
@@ -445,7 +445,7 @@ data Example {
 
 Their associated surfaces differ:
 
-```phalcom
+```telos
 Example::Singleton
 Example::Constructed()
 ```
@@ -456,7 +456,7 @@ An implementation must not collapse `Constructed()` into the singleton form mere
 
 A case may specialize the result of its enclosing generic sum:
 
-```phalcom
+```telos
 data Expr<T: Type> {
     Int(_ value: Int) -> Expr<Int>
     Bool(_ value: Bool) -> Expr<Bool>
@@ -484,7 +484,7 @@ A braced algebraic declaration body must be unambiguously either a record produc
 
 A body containing root component declarations of the form:
 
-```phalcom
+```telos
 name: TypeExpression
 ```
 
@@ -494,7 +494,7 @@ A body containing case declarations is a sum.
 
 Mixing product components and sum cases at the same declaration level is invalid:
 
-```phalcom
+```telos
 data Invalid {
     value: Int
     None
@@ -507,13 +507,13 @@ The parser/checker must issue a dedicated mixed-algebraic-body diagnostic rather
 
 The two empty forms have intentionally different algebraic meanings.
 
-```phalcom
+```telos
 data Token()
 ```
 
 is the zero-component product and has exactly one semantic value per exact applied runtime type.
 
-```phalcom
+```telos
 data Impossible {}
 ```
 
@@ -521,7 +521,7 @@ is an empty sum and has no inhabitants.
 
 The same algebraic distinction applies to `type data`:
 
-```phalcom
+```telos
 type data StaticUnit()
 type data StaticNever {}
 ```
@@ -543,7 +543,7 @@ Algebraic declaration bodies define representation-bearing algebra only. Ordinar
 
 Valid:
 
-```phalcom
+```telos
 data Shape {
     Circle(_ radius: Float)
     Rectangle(_ width: Float, _ height: Float)
@@ -556,7 +556,7 @@ impl Shape {
 
 Case-specific behavior remains exact-case behavior:
 
-```phalcom
+```telos
 impl Shape::Circle(_) {
     area -> Float {
         3.14159 * radius * radius
@@ -576,7 +576,7 @@ A `type data` declaration may receive **type-level/static behavior** where the g
 
 Example:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 
 impl TypePack {
@@ -594,7 +594,7 @@ Bodyful user-defined arbitrary compile-time methods are not introduced by this s
 
 Every algebraic declaration has declaration identity independent of its shape.
 
-```phalcom
+```telos
 data Position(_ x: Int, _ y: Int)
 data Velocity(_ x: Int, _ y: Int)
 ```
@@ -603,7 +603,7 @@ remain different runtime types.
 
 Likewise:
 
-```phalcom
+```telos
 type data Width(_ value: Int)
 type data Height(_ value: Int)
 ```
@@ -647,7 +647,7 @@ No `impl`, import, runtime action, reflection operation, or later declaration ma
 
 Case identity is nominal and declaration-owned.
 
-```phalcom
+```telos
 data Token {
     Identifier(_ text: String)
     Keyword(_ text: String)
@@ -701,7 +701,7 @@ No `type data` term is a runtime program value merely because its syntax resembl
 
 The following are static terms:
 
-```phalcom
+```telos
 Shape::Scalar
 Shape::Vector(3)
 ```
@@ -725,7 +725,7 @@ They do not imply:
 
 A product-shaped `type data` declaration has one static constructor corresponding to its product shape.
 
-```phalcom
+```telos
 type data Coordinate(
     _ x: Int,
     _ y: Int
@@ -734,7 +734,7 @@ type data Coordinate(
 
 A canonical term may be written:
 
-```phalcom
+```telos
 Coordinate(3, 4)
 ```
 
@@ -742,7 +742,7 @@ only in a static/type-system context.
 
 Record-shaped form is analogous:
 
-```phalcom
+```telos
 type data Field {
     name: Symbol
     ty: Type
@@ -755,7 +755,7 @@ with static formation using the declaration's record construction syntax.
 
 A singleton case:
 
-```phalcom
+```telos
 type data Endian {
     Little
     Big
@@ -764,14 +764,14 @@ type data Endian {
 
 forms canonical static terms:
 
-```phalcom
+```telos
 Endian::Little
 Endian::Big
 ```
 
 Payload cases form canonical static applications:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(_ size: Int)
@@ -817,7 +817,7 @@ A declaration requiring a payload domain with no canonical static-term semantics
 
 Conceptually invalid:
 
-```phalcom
+```telos
 type data Invalid {
     Open(_ file: File)
 }
@@ -831,7 +831,7 @@ This failure belongs to the declaration or payload contract, not to arbitrary la
 
 A generic `type data` declaration may use case result specialization:
 
-```phalcom
+```telos
 type data StaticExpr<T: Type> {
     Int(_ value: Int) -> StaticExpr<Int>
     Bool(_ value: Bool) -> StaticExpr<Bool>
@@ -850,7 +850,7 @@ This specification does not require arbitrary user-defined static pattern evalua
 
 A generic/static binder:
 
-```phalcom
+```telos
 X: D
 ```
 
@@ -860,7 +860,7 @@ means:
 
 Examples:
 
-```phalcom
+```telos
 T: Type
 N: Int
 S: Shape
@@ -876,7 +876,7 @@ The colon classifies the binder's static domain. It does not imply trait conform
 
 Every `type data D` declaration makes `D` usable as a static parameter domain.
 
-```phalcom
+```telos
 type data Endian {
     Little
     Big
@@ -894,7 +894,7 @@ is valid.
 
 Declaring:
 
-```phalcom
+```telos
 data Point(_ x: Int, _ y: Int)
 ```
 
@@ -917,13 +917,13 @@ CompletePack
 
 Conceptually:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
 is one ordinary static parameter whose domain is `TypePack`.
 
-```phalcom
+```telos
 *Ts
 ```
 
@@ -939,7 +939,7 @@ Generic applications must be capable of carrying canonical static terms from the
 
 Examples:
 
-```phalcom
+```telos
 Tensor<Float, Shape::Vector(3)>
 Integer<32, Endian::Big>
 ```
@@ -970,7 +970,7 @@ An implementation may optimize these categories internally but must preserve one
 
 The general type-member model already permits results outside `Type`. This enhancement makes the surface model explicit:
 
-```phalcom
+```telos
 type First: Type
 type Positionals: TypePack
 type Entries: TupleEntries
@@ -983,13 +983,13 @@ A `type` declaration computes or denotes one static term in its declared result 
 
 Where static aliases/definitions are permitted, the canonical explicit form is:
 
-```phalcom
+```telos
 type Name: Domain = StaticExpression
 ```
 
 Examples:
 
-```phalcom
+```telos
 type DefaultShape: Shape = Shape::Scalar
 type P: TypePack = T::Positionals
 ```
@@ -1000,7 +1000,7 @@ Existing unannotated type aliases continue to mean proper-type aliases where the
 
 A declaration such as:
 
-```phalcom
+```telos
 intrinsic type Positionals: TypePack
 ```
 
@@ -1019,7 +1019,7 @@ means:
 
 A nominal owner may declare an associated type-data domain:
 
-```phalcom
+```telos
 class Parser {
     type data State {
         Start
@@ -1037,7 +1037,7 @@ Parser::State
 
 Its cases are associated members of that domain:
 
-```phalcom
+```telos
 Parser::State::Start
 Parser::State::Done
 ```
@@ -1048,7 +1048,7 @@ Associated type-data declarations and associated static terms participate in the
 
 Example:
 
-```phalcom
+```telos
 class C {
     type data State {
         Empty
@@ -1098,7 +1098,7 @@ An associated `type data` declaration inside a generic owner forms an associated
 
 Conceptually:
 
-```phalcom
+```telos
 class Container<T: Type> {
     type data State {
         Empty
@@ -1142,7 +1142,7 @@ Name resolution must never choose by source order.
 
 This checkpoint does **not** require a trait requirement form in which a conformance supplies an entire `type data` domain:
 
-```phalcom
+```telos
 trait StateMachine {
     type data State
 }
@@ -1160,7 +1160,7 @@ Ordinary trait-associated `type` requirements remain governed by the existing as
 
 The following all use the same semantic lookup framework:
 
-```phalcom
+```telos
 Option::Some
 Option::None
 
@@ -1199,7 +1199,7 @@ The standard Universe should be able to expose compiler-owned structural domains
 
 The canonical public model is:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -1255,7 +1255,7 @@ The existing internal canonical `CompleteTypePack` representation may realize th
 
 Compiler-owned static-domain operations may be declared using ordinary type-member syntax:
 
-```phalcom
+```telos
 impl TypePack {
     intrinsic type Map<F: Type -> Type>: TypePack
 }
@@ -1287,7 +1287,7 @@ The Universe may expose compiler-owned runtime structural products as `intrinsic
 
 Conceptually:
 
-```phalcom
+```telos
 intrinsic data Unit()
 ```
 
@@ -1303,7 +1303,7 @@ The canonical zero Tuple product remains:
 
 Conceptually:
 
-```phalcom
+```telos
 intrinsic data Tuple<***Es>
 ```
 
@@ -1311,7 +1311,7 @@ where `***Es` is the complete two-lane static shape associated with the exact Tu
 
 Its type-level surface may include:
 
-```phalcom
+```telos
 impl Tuple<***Es> {
     intrinsic type Entries: TupleEntries
     intrinsic type Positionals: TypePack
@@ -1323,7 +1323,7 @@ impl Tuple<***Es> {
 
 For:
 
-```phalcom
+```telos
 type T = (Int, String, name: Symbol)
 ```
 
@@ -1345,13 +1345,13 @@ The existing C2 complete-pack and projection machinery remains the normalization
 
 Conceptually:
 
-```phalcom
+```telos
 intrinsic data Record<R: RecordRow>
 ```
 
 with:
 
-```phalcom
+```telos
 impl Record<R> {
     intrinsic type Row: RecordRow
     intrinsic type Map<F: Type -> Type>: Type
@@ -1374,7 +1374,7 @@ Ordinary standard-library closed sums should use `data` unless their semantic fo
 
 Examples:
 
-```phalcom
+```telos
 data Option<T: Type> {
     None
     Some(_ value: T)
@@ -1410,7 +1410,7 @@ It is not an ordinary method.
 
 A payload case has a declaration-owned associated constructor family.
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -1420,7 +1420,7 @@ Case constructors are not ordinary associated methods.
 
 A bare case is an associated singleton value:
 
-```phalcom
+```telos
 Option::None
 ```
 
@@ -1440,7 +1440,7 @@ Existing product primary-constructor visibility rules continue to apply to runti
 
 Example:
 
-```phalcom
+```telos
 data Date private(
     year: Int,
     month: Month,
@@ -1795,7 +1795,7 @@ The live repository already contains several mature but currently separate syste
 The current implementation has dedicated data structures and lowering paths including:
 
 ```text
-phalcom_ast::ast::DataDef
+telos_ast::ast::DataDef
 DataDeclarationProduct
 DataInfo / DataShape
 DataConstructorId
@@ -1824,7 +1824,7 @@ These are valuable product semantics but the “not an enum” language conflict
 The implementation has:
 
 ```text
-phalcom_ast::ast::EnumDef
+telos_ast::ast::EnumDef
 VariantDecl / VariantId
 EnumDeclarationProduct
 exact-case semantics
@@ -1862,7 +1862,7 @@ C3 requires nominal user-defined static domains and therefore cannot encode ever
 
 Existing examples include:
 
-```phalcom
+```telos
 intrinsic type Positionals: TypePack
 intrinsic type Labeled: LabeledTypePack
 intrinsic type At<I: Int>: Type
@@ -2052,7 +2052,7 @@ The key requirement is that semantic consumers do not need to rediscover whether
 
 The parser must preserve enough syntax to distinguish:
 
-```phalcom
+```telos
 data Person {
     name: String
 }
@@ -2060,7 +2060,7 @@ data Person {
 
 from:
 
-```phalcom
+```telos
 data State {
     Ready
 }
@@ -2612,7 +2612,7 @@ P2 should integrate type data into generic/type-member semantics.
 
 At P2 completion:
 
-```phalcom
+```telos
 type data Shape {
     Scalar
     Vector(Int)
@@ -2644,7 +2644,7 @@ P3 should expose the built-in structural model using the new language facilities
 
 Canonical Universe surface equivalent to:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries
@@ -2657,7 +2657,7 @@ intrinsic data Record<R: RecordRow>
 
 plus type-level members:
 
-```phalcom
+```telos
 impl Tuple<***Es> {
     intrinsic type Entries: TupleEntries
     intrinsic type Positionals: TypePack
@@ -2785,7 +2785,7 @@ RecordRow
 
 and generic/static binders are uniformly domain-classified:
 
-```phalcom
+```telos
 T: Type
 N: Int
 S: Shape
@@ -2796,7 +2796,7 @@ R: RecordRow
 
 Associated lookup remains one system:
 
-```phalcom
+```telos
 Option::Some
 Parser::State
 Parser::State::Done
@@ -2806,7 +2806,7 @@ Parser::State::Done
 
 Compiler-owned structural semantics become expressible in the same public language:
 
-```phalcom
+```telos
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data TupleEntries

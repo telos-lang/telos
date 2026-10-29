@@ -40,7 +40,7 @@ change what the unit costs:
 1. **The lexer destroys the discriminant.** `Token::Number(f64)` (`lexer.rs:217`) — `1` and
    `1.0` are the same token before the parser ever runs. The old U12 plan
    (`docs/forge/units/U12/plan.md:38-44`) posed exactly this precondition, could not answer it,
-   and scheduled around both branches hoping to stay compiler-side. It cannot. `phalcom-ast`
+   and scheduled around both branches hoping to stay compiler-side. It cannot. `telos-ast`
    is in the write set.
 2. **The audited floor is 137**, verified by running `floor_census_matches_installed_bindings`
    green in a clean detached worktree at `8b4465c` — not read off a document. Two records
@@ -101,7 +101,7 @@ this record.** Argue with ADR-0024 if you want them changed.
 
 4. **Bind `num-bigint`; pin it in the root `[workspace.dependencies]`.** Do not hand-roll.
    Two corrections to how this was framed when commissioned:
-   - It is **not** phalcom-core's first runtime dependency — the crate already carries
+   - It is **not** telos-core's first runtime dependency — the crate already carries
      `indexmap`, `slotmap`, `rand`, `lazy_static`, `clap`, `anyhow`, `color-print`, `thiserror`,
      `tracing`. The true and narrower claim: it is the first dependency that participates in
      **user-visible value semantics**, so it is the first whose behaviour is part of the
@@ -120,7 +120,7 @@ this record.** Argue with ADR-0024 if you want them changed.
 5. **Split the token; do not tag it.** `Token::Int(i64)` and `Token::Float(f64)`, not
    `Token::Number(f64, is_float: bool)`. The payload types genuinely differ: an integer literal
    must not round-trip through `f64`, which is the exactness ADR-0024 exists to deliver.
-   `phalcom-ast` enters the write set as a consequence — the branch U12's plan hoped to avoid.
+   `telos-ast` enters the write set as a consequence — the branch U12's plan hoped to avoid.
 
 6. **An integer literal too large for `i64` lexes as `Token::BigInt(String)`** and is parsed to
    a `BigInt` constant in the compiler. `Int` is unbounded, so `99999999999999999999` is a
@@ -191,7 +191,7 @@ this record.** Argue with ADR-0024 if you want them changed.
 
 14. **`send_hash` must accept `Value::Int`.** `primitive/mod.rs:338-348` matches
     `Value::Number` and errors on anything else, and `Map`/`Set` hash their keys by **sending
-    the Phalcom `hash` selector** through it (`primitive/map.rs:55`; the module doc at
+    the Telos `hash` selector** through it (`primitive/map.rs:55`; the module doc at
     `map.rs:12-15` calls it "the re-entrant key-hash crux"). The moment `hash` returns an `Int`,
     every `Map` and `Set` insertion fails. A user-defined `hash` returning an integral `Float`
     is accepted for compatibility; non-integral is an error.
@@ -204,7 +204,7 @@ this record.** Argue with ADR-0024 if you want them changed.
     the mask exists.
 
 16. **`impl Hash for Value` must stay coherent even though no consumer was found.** A search
-    for `HashMap<Value`, `HashSet<Value`, and `ConstKey` across `phalcom-core/src` returned
+    for `HashMap<Value`, `HashSet<Value`, and `ConstKey` across `telos-core/src` returned
     **nothing**. That is reported as a failed search, **not** as a finding that the impl is
     dead. This repo has already shipped a use-after-free because an audit concluded "zero sites
     need this" from a predicate too narrow to see them. Keep it coherent; if an implementer
@@ -218,7 +218,7 @@ this record.** Argue with ADR-0024 if you want them changed.
     comparison, so the flag would stay `true` and the `value/render.rs:110` fast path would keep
     skipping dispatch — **the user's override would be silently ignored**. That is a
     correctness bug, not a missed optimization. Two flags: `int_tostring_pristine` and
-    `float_tostring_pristine`, both snapshotted in the post-`core.ph` reset.
+    `float_tostring_pristine`, both snapshotted in the post-`core.telos` reset.
 
 18. **`Number.new` is re-homed, not deleted.** `Number` becomes abstract, so
     `Number.class::new()`/`new(_)` cannot survive; they become `Int.new()`/`Int.new(_)` and
@@ -283,7 +283,7 @@ this record.** Argue with ADR-0024 if you want them changed.
     ruling 3 reserves "the name set enumerated in `add_class!`". `Int` and `Float` get
     `add_class!` rows, so they become reserved automatically once PDR-0001 ships; this record's
     only obligation is the rows. PDR-0001 ruling 4 (stub completion gated on the core module) is
-    the *sanctioned* path for layering `.ph` protocol onto Rust-installed kernel classes, which
+    the *sanctioned* path for layering `.telos` protocol onto Rust-installed kernel classes, which
     is exactly what `Int`/`Float` do. **Ordering is free in both directions** and neither
     blocks the other.
 
@@ -307,7 +307,7 @@ this record.** Argue with ADR-0024 if you want them changed.
     - **DEC-PRIM-B** (the guarded arithmetic fast path) was deferred from U-PRIM-ABI to U-IC —
       the on-stack arg buffer alone won ~41% on `arith_send` (`docs/forge/UNITS-TRACKER.md:129`).
     - **U-IC then dropped it.** `U-IC/implementation-spec.md:16` records Change 3 as DROPPED:
-      the Wren technique targets a `u8` bytestream and Phalcom's `Bytecode` is a `Copy` enum
+      the Wren technique targets a `u8` bytestream and Telos's `Bytecode` is a `Copy` enum
       with inline operands, so "it is a no-op here".
 
     So the arithmetic fast path is not merely unbuilt — **it has no owning unit at all**, while
@@ -327,7 +327,7 @@ this record.** Argue with ADR-0024 if you want them changed.
   user-visible consequence, forced by ADR-0024 §5 rather than chosen here.
 - **`6 / 2` is `3.0`.** ADR-0024's deliberate cost; `~/` is the tool when an `Int` is wanted.
 - **The numeric floor doubles** (ruling 20). Ratified with this record.
-- **`phalcom-ast` enters the write set** (ruling 5) — this is no longer the compiler-side unit
+- **`telos-ast` enters the write set** (ruling 5) — this is no longer the compiler-side unit
   U12's plan hoped for.
 - **Arithmetic gets slower before it gets faster.** Two arms and a promotion lattice replace
   one `f64` op on a hot path with no fast path yet (ruling 24). Expect a measurable
@@ -366,7 +366,7 @@ relitigated. New to this record:
 | **Q-3** | ~~Ratify the amendment in ruling 20?~~ | **Resolved — PDR-0012 accepted 2026-07-20:** the 137 → 153 amendment is granted. |
 | **Q-4** | Does the constant pool's GC rooting cover a compile-time-minted `LargeInt` `ObjRef` (ruling 6)? **Not verified.** | Verify before the primitives phase; root it if not. |
 | **Q-5** | Should `expect_index`'s transitional `Float` arm carry a machine-checkable tripwire rather than only a doc comment (ruling 23)? | A doc comment naming the follow-on is probably enough; a tripwire is cheap insurance against the arm becoming permanent. |
-| **Q-6** | `phalcom-core`'s dependency pinning is split between workspace and crate-literal, with `thiserror` in both (ruling 4). Normalize? | Separately — unrelated to the tower, and bundling it hides a real cleanup inside a semantics change. |
+| **Q-6** | `telos-core`'s dependency pinning is split between workspace and crate-literal, with `thiserror` in both (ruling 4). Normalize? | Separately — unrelated to the tower, and bundling it hides a real cleanup inside a semantics change. |
 
 > **Q-1 and Q-2 are discharged by [TDR-0069](./0069-numeric-tower-residue-rulings.md)** (Accepted,
 > ratified 2026-07-21): `~/` is total over the tower and returns `Int` (the stated exception to
@@ -376,7 +376,7 @@ relitigated. New to this record:
 
 ## Verified vs assumed
 
-**Verified at `8b4465c`, with `file:line`:** the single `Value::Number` arm; `core.ph:82`'s flat
+**Verified at `8b4465c`, with `file:line`:** the single `Value::Number` arm; `core.telos:82`'s flat
 `class Number {}`; the total absence of `~/` from the token set; the number-literal grammar
 (no hex, no exponent) and the **loss of the int/float discriminant at lex time**; `Number`'s
 12 instance + 2 static bindings; the floor count **137** (test run green in a clean detached
@@ -384,7 +384,7 @@ worktree, not read off a doc) and both stale records; the inliner's control-flow
 set; every collateral site in ruling 13/14/15/17; `Map`/`Set` hashing via the `hash` **send**;
 `patterns.rs`'s four minted constants; U12's adopted-debt `TODO` still present at
 `number.rs:34`; PDR-0001's rulings 3 and 4 and its unimplemented status; `core_class_rows`'s 29
-rows; phalcom-core's existing dependency list; DEC-PRIM-B's deferral to U-IC **and U-IC's
+rows; telos-core's existing dependency list; DEC-PRIM-B's deferral to U-IC **and U-IC's
 subsequent drop of it**; PDR-0011's 137 baseline and its `137 → 143`.
 
 **Assumed, not verified:** that `//` is genuinely unavailable as the line-comment token (taken

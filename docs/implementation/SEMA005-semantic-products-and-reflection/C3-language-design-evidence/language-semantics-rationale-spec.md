@@ -2,10 +2,10 @@
 
 **Date:** 2026-08-23
 **Revision:** post-Spec-01.5 canonical generic calculus; post-Spec-03.5 canonical native surface; post-Spec-04 source syntax; incorporates the reviewed 04.5 expression/inference/flow decisions and revised Spec 05
-**Status:** Ratified engineering decision audit. Precedents explain decisions; they do not override normative Phalcom semantics or turn current implementation accidents into language rules.
+**Status:** Ratified engineering decision audit. Precedents explain decisions; they do not override normative Telos semantics or turn current implementation accidents into language rules.
 **Authority:** rationale for decisions owned normatively by Specs 01, 01.5, 02, 03, 03.5, 04, reviewed 04.5 decisions, and revised 05. This document explains *why* those choices fit together. It does not create a parallel semantic specification.
-**Primary owners:** language design, `phalcom-semantic`, compiler/runtime boundary in `phalcom-core`, metadata/reflection, `phalcom-lsp`, native semantic surface infrastructure, future proof platform
-**Repository snapshot used for current-state observations:** `aureat/phalcom-lang@dd89c2f6f2021b0458e2a03e5bcb5ac5c0e7a3e2` (`main`, 2026-08-23)
+**Primary owners:** language design, `telos-semantic`, compiler/runtime boundary in `telos-core`, metadata/reflection, `telos-lsp`, native semantic surface infrastructure, future proof platform
+**Repository snapshot used for current-state observations:** `aureat/telos-lang@dd89c2f6f2021b0458e2a03e5bcb5ac5c0e7a3e2` (`main`, 2026-08-23)
 **Verification note:** repository files on `main` were inspected. No fresh local build, REPL run, or test run is claimed by this document. The working checkout supplied for review contains dirty semantic changes that currently prevent a clean fresh REPL build, so runtime observations below are source/test-grounded rather than represented as newly executed behavior.
 **Non-goals:** language survey for its own sake; compatibility promise with another language; implementation work plan; proof-backend selection; runtime object-model rewrite; new syntax; inventing semantics to explain current bugs
 
@@ -30,7 +30,7 @@ That distinction is especially important for runtime reflection. A semantic fact
 | Solver metavariables may live as canonical `TypeData::Infer` nodes | Rejected. `InferVarId != TypeId`; inference variables are query/session-local and must disappear before publication. |
 | A monolithic mutable checker context is merely an implementation style | Rejected. Analysis environment, path-sensitive flow state, and inference-session state have different ownership/lifetimes and should be separate. |
 | First inferred value of an unannotated mutable local can act as an implicit permanent annotation | Rejected. It is path-local flow knowledge. Sequential assignment replaces current knowledge; control-flow joins may form unions. |
-| LSP flow analysis may remain an independent formal checker | Rejected. `phalcom-semantic` owns formal flow; LSP flow/shape logic becomes advisory during migration. |
+| LSP flow analysis may remain an independent formal checker | Rejected. `telos-semantic` owns formal flow; LSP flow/shape logic becomes advisory during migration. |
 | `for` needs a type-system-only iteration element rule | Rejected. Static typing follows the same `iterate(_)` / `iteratorValue(_)` protocol used by runtime/compiler lowering. |
 | Source and native methods can use separate call-typing paths | Rejected. Implementation provenance differs; callable semantic typing does not. |
 | Hand-maintained native semantic tables are an acceptable permanent source | Rejected. Generated canonical native surface is formal authority; legacy runtime installation may remain temporarily for migration only. |
@@ -98,17 +98,17 @@ Those belong to their owning implementation/specification work.
 
 Every comparison in this document answers nine questions:
 
-1. **Problem** — what design pressure exists in Phalcom?
+1. **Problem** — what design pressure exists in Telos?
 2. **Alternatives** — what plausible choices could be made?
 3. **Precedent** — what did another language or implementation demonstrate?
-4. **Phalcom decision** — what is actually selected?
+4. **Telos decision** — what is actually selected?
 5. **Take** — which mechanism or lesson transfers directly?
-6. **Adapt** — what must change to fit Phalcom's object/runtime model?
+6. **Adapt** — what must change to fit Telos's object/runtime model?
 7. **Reject** — which attractive mechanism is intentionally not imported?
 8. **Operational consequence** — what does the decision imply for runtime, compiler, LSP, metadata, diagnostics, and proof?
 9. **Failure avoided** — what class of accidental complexity or unsoundness is excluded?
 
-Precedent is evidence, not authority. A mature language may prove that a mechanism is viable without proving that its surrounding semantics fit Phalcom.
+Precedent is evidence, not authority. A mature language may prove that a mechanism is viable without proving that its surrounding semantics fit Telos.
 
 ## 1.1 Evidence categories
 
@@ -120,7 +120,7 @@ This audit uses four categories deliberately:
 
 **Observed test requirement.** A test states a semantic invariant expected by the repository. A test is evidence of intended behavior, not proof that all runtime projections currently satisfy it.
 
-**Architectural transfer.** A mechanism learned from another implementation—especially Pyrefly—adapted to Phalcom rather than copied semantically.
+**Architectural transfer.** A mechanism learned from another implementation—especially Pyrefly—adapted to Telos rather than copied semantically.
 
 ## 1.2 Repository defects are not precedents
 
@@ -142,7 +142,7 @@ The bug is evidence for the architecture, not part of the architecture.
 
 ---
 
-# 2. Protected Phalcom invariants
+# 2. Protected Telos invariants
 
 Any mechanism borrowed from another language must survive these invariants.
 
@@ -289,7 +289,7 @@ This is a projection bug.
 
 ### Rationale consequence
 
-Generic arity/kind must not be re-authored in `phalcom-core` runtime reflection.
+Generic arity/kind must not be re-authored in `telos-core` runtime reflection.
 
 Correct architecture:
 
@@ -329,7 +329,7 @@ List.kind
 
 It does **not** imply:
 
-```phalcom
+```telos
 const k = Type -> Type
 ```
 
@@ -455,7 +455,7 @@ This is a useful general lesson: migration duplication is tolerable when authori
 
 ## Problem
 
-Phalcom needs:
+Telos needs:
 
 - generic type constructors;
 - higher-kinded parameters;
@@ -490,7 +490,7 @@ ML/Haskell traditions establish important facts:
 
 They also show that global inference and powerful type-level computation can become architectural commitments rather than isolated features.
 
-## Phalcom decision
+## Telos decision
 
 **Ratified/normative design.**
 
@@ -504,13 +504,13 @@ Type -> Type -> Type
 
 and source type lambdas:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
 Higher-kinded parameters are explicit:
 
-```phalcom
+```telos
 class Functor<F: Type -> Type> { ... }
 ```
 
@@ -522,11 +522,11 @@ Public kind polymorphism is **not** required for this system and remains gated i
 
 Do not say:
 
-> Phalcom's ordinary HKT foundation uses prenex kind schemes.
+> Telos's ordinary HKT foundation uses prenex kind schemes.
 
 Say:
 
-> Phalcom's ordinary HKT foundation uses explicit monomorphic arrow kinds and type lambdas. Optional future kind polymorphism may quantify over kinds after a separate ratification gate.
+> Telos's ordinary HKT foundation uses explicit monomorphic arrow kinds and type lambdas. Optional future kind polymorphism may quantify over kinds after a separate ratification gate.
 
 ## Take
 
@@ -578,7 +578,7 @@ No runtime `applyKind` or standalone arrow-kind constructor is required.
 
 ## Failure avoided
 
-Phalcom obtains HKT expressiveness without committing every typing operation to:
+Telos obtains HKT expressiveness without committing every typing operation to:
 
 - global generalization;
 - runtime type-level evaluation;
@@ -592,7 +592,7 @@ Phalcom obtains HKT expressiveness without committing every typing operation to:
 
 ## Problem
 
-Phalcom wants concise variance and higher-kinded abstractions while preserving a message-oriented runtime whose dispatch meaning is not silently altered by static inference.
+Telos wants concise variance and higher-kinded abstractions while preserving a message-oriented runtime whose dispatch meaning is not silently altered by static inference.
 
 ## Alternatives
 
@@ -620,11 +620,11 @@ It also demonstrates the complexity that emerges when:
 
 interact.
 
-## Phalcom decision
+## Telos decision
 
 Use:
 
-```phalcom
+```telos
 +T
 -T
 T
@@ -634,19 +634,19 @@ on nominal declaration parameters.
 
 Use explicit constructor kinds:
 
-```phalcom
+```telos
 F: Type -> Type
 ```
 
 Use type lambdas:
 
-```phalcom
+```telos
 <T> =>> Result<T, Error>
 ```
 
 Use `where` for constraints:
 
-```phalcom
+```telos
 where T <: Number
 where T == U
 where Number <: T
@@ -654,7 +654,7 @@ where Number <: T
 
 Reject:
 
-```phalcom
+```telos
 F<_>
 ```
 
@@ -670,7 +670,7 @@ as a second HKT notation.
 
 ## Adapt
 
-Phalcom's `where` constraints are signature-owned semantic relations, not per-parameter bags.
+Telos's `where` constraints are signature-owned semantic relations, not per-parameter bags.
 
 The source surface does not import Scala's ambient contextual resolution.
 
@@ -706,7 +706,7 @@ type inference
 
 ## Failure avoided
 
-Generic expressiveness cannot silently fork Phalcom into two call semantics: one for typed code and another for ordinary message sends.
+Generic expressiveness cannot silently fork Telos into two call semantics: one for typed code and another for ordinary message sends.
 
 ---
 
@@ -735,7 +735,7 @@ OCaml demonstrates:
 - importance of occurs checks;
 - value/generalization restrictions around effects and mutation.
 
-## Phalcom decision
+## Telos decision
 
 Revised Spec 05 owns a distinct:
 
@@ -801,7 +801,7 @@ interchangeable merely because each happens to be labeled.
 
 ## Problem
 
-Phalcom needs rigorous identity and proof boundaries without adopting Rust's runtime or borrow semantics.
+Telos needs rigorous identity and proof boundaries without adopting Rust's runtime or borrow semantics.
 
 ## Alternatives
 
@@ -827,7 +827,7 @@ Rust demonstrates the implementation value of:
 
 It also demonstrates how monomorphization and ownership semantics are broader language commitments that should not be copied accidentally.
 
-## Phalcom decision
+## Telos decision
 
 Stable generic binders use semantic owner + index.
 
@@ -873,13 +873,13 @@ A proof that uses assumptions is still a proof *under those assumptions*; “ass
 
 ## Adapt
 
-Phalcom generic specialization remains semantic metadata, not runtime class monomorphization.
+Telos generic specialization remains semantic metadata, not runtime class monomorphization.
 
 ## Reject
 
-- Rust borrow checking as the default Phalcom effect model;
+- Rust borrow checking as the default Telos effect model;
 - specialized runtime class identity for generic instantiations;
-- trait coherence/orphan rules before Phalcom protocol/coherence semantics exist;
+- trait coherence/orphan rules before Telos protocol/coherence semantics exist;
 - inference variables interned as publishable canonical type nodes;
 - backend success silently granting proof authority.
 
@@ -909,7 +909,7 @@ No ephemeral solver variable can escape merely because it happened to occupy the
 
 ## Problem
 
-Phalcom's runtime tradition is message-oriented and live. Static analysis should add knowledge without rewriting that runtime into a conventional nominally statically typed language.
+Telos's runtime tradition is message-oriented and live. Static analysis should add knowledge without rewriting that runtime into a conventional nominally statically typed language.
 
 This pressure is especially visible for mutable locals.
 
@@ -917,7 +917,7 @@ This pressure is especially visible for mutable locals.
 
 Given:
 
-```phalcom
+```telos
 let x = 1
 x = "hello"
 ```
@@ -929,13 +929,13 @@ possible semantics include:
 3. treat the current path fact as changing from `Int` to `String`;
 4. treat all unannotated mutable locals as `Dynamic`.
 
-## Phalcom decision
+## Telos decision
 
 Use flow knowledge, not hidden declaration.
 
 Straight line:
 
-```phalcom
+```telos
 let x = 1
 // x : Int here
 
@@ -945,7 +945,7 @@ x = "hello"
 
 At a join:
 
-```phalcom
+```telos
 let x = 1
 
 if condition {
@@ -958,7 +958,7 @@ use(x)
 
 An explicit annotation is different:
 
-```phalcom
+```telos
 let x: Number = 1
 ```
 
@@ -980,7 +980,7 @@ Flow-sensitive static knowledge can coexist with that runtime.
 
 ## Adapt
 
-Phalcom adds path-sensitive compiler knowledge on top:
+Telos adds path-sensitive compiler knowledge on top:
 
 ```text
 binding declaration constraint
@@ -1032,7 +1032,7 @@ C# shows richer runtime generic metadata and specialized runtime machinery.
 
 Swift shows careful distinction among values, types, metatypes, and runtime metadata.
 
-## Phalcom decision
+## Telos decision
 
 Ordinary objects carry no mandatory per-instance generic token.
 
@@ -1054,7 +1054,7 @@ Synthetic forms use descriptors only when explicitly reflected/materialized.
 
 ## Adapt
 
-Phalcom keeps:
+Telos keeps:
 
 ```text
 value.class
@@ -1116,7 +1116,7 @@ TypeScript demonstrates the practical value of:
 
 It also demonstrates trade-offs from an intentionally permissive `any` and compatibility-oriented design.
 
-## Phalcom decision
+## Telos decision
 
 Keep separate:
 
@@ -1173,7 +1173,7 @@ A timeout, opaque native, or missing annotation cannot silently validate an othe
 
 ## Problem
 
-Phalcom needs a fast incremental analyzer for:
+Telos needs a fast incremental analyzer for:
 
 - whole projects;
 - recursive definitions;
@@ -1201,9 +1201,9 @@ The Pyrefly transfer analysis provides implementation evidence around:
 - observability;
 - differential incremental testing.
 
-## Phalcom decision
+## Telos decision
 
-Transfer those execution ideas into `phalcom-semantic`.
+Transfer those execution ideas into `telos-semantic`.
 
 Do not transfer:
 
@@ -1260,10 +1260,10 @@ The target is not to throw that work away blindly.
 Migration rule:
 
 ```text
-phalcom-semantic:
+telos-semantic:
     formal flow truth
 
-phalcom-lsp:
+telos-lsp:
     request scheduling
     rendering
     advisory shape heuristics
@@ -1324,7 +1324,7 @@ Performance architecture improves without importing a second language's type sem
 
 ## Problem
 
-Phalcom wants useful static effect summaries for:
+Telos wants useful static effect summaries for:
 
 - mutation;
 - I/O;
@@ -1350,7 +1350,7 @@ Effect systems across ML-family languages and modern research languages demonstr
 
 They also demonstrate that effect polymorphism/handlers are a language feature in their own right, not merely a nicer internal set representation.
 
-## Phalcom decision
+## Telos decision
 
 Start with an explicit, bounded effect-summary domain as revised Spec 05 specifies.
 
@@ -1400,7 +1400,7 @@ A convenient summary field cannot become a false proof about termination or cont
 
 ## Problem
 
-Phalcom contracts should support both runtime enforcement and static verification without transforming ordinary Phalcom APIs into a dependent proof language.
+Telos contracts should support both runtime enforcement and static verification without transforming ordinary Telos APIs into a dependent proof language.
 
 ## Alternatives
 
@@ -1427,7 +1427,7 @@ Refinement/proof systems demonstrate:
 
 They also show how quickly proof terms/dependent types reshape the entire language.
 
-## Phalcom decision
+## Telos decision
 
 One source contract gets one canonical semantic identity and two consumers:
 
@@ -1474,7 +1474,7 @@ Assumptions are recorded independently.
 
 ## Adapt
 
-Phalcom proofs are side products keyed to ordinary callable/declaration identities.
+Telos proofs are side products keyed to ordinary callable/declaration identities.
 
 They do not become dispatch inputs or runtime class identity.
 
@@ -1495,13 +1495,13 @@ The verification platform can grow independently of the core object model and ca
 
 # 14. Direct alternative decisions
 
-This section is the fast audit surface. Each decision names the tempting alternative and why Phalcom chooses otherwise.
+This section is the fast audit surface. Each decision names the tempting alternative and why Telos chooses otherwise.
 
 ## 14.1 `Type` atomic kind versus `Type :: Type`
 
 **Decision:** `Type` is an atomic kind. `Type.kind` is not introduced to create a self-classifying universe.
 
-**Reason:** `Type :: Type` collapses a useful stratification and creates normalization/consistency obligations Phalcom does not need.
+**Reason:** `Type :: Type` collapses a useful stratification and creates normalization/consistency obligations Telos does not need.
 
 **Runtime implication:** the runtime `Type` singleton being an object does not imply static `Type :: Type`.
 
@@ -1671,7 +1671,7 @@ The same path applies to source and native callables.
 
 ## 14.13 LSP formal checker versus compiler-owned formal flow
 
-**Decision:** `phalcom-semantic` is formal authority.
+**Decision:** `telos-semantic` is formal authority.
 
 LSP may keep advisory facts during migration.
 
@@ -1881,7 +1881,7 @@ joins combine reachable facts
         ↓
 loops compute bounded fixed point
         ↓
-formal facts published by phalcom-semantic
+formal facts published by telos-semantic
         ↓
 LSP presents the same facts
 ```
@@ -2160,7 +2160,7 @@ If so, is that cost measured and justified?
 ## 19.2 Adapt
 
 - ML/Haskell inference -> local declared-surface inference;
-- Haskell/Scala HKTs -> explicit Phalcom arrow kinds/type lambdas without mandatory kind polymorphism;
+- Haskell/Scala HKTs -> explicit Telos arrow kinds/type lambdas without mandatory kind polymorphism;
 - Scala variance -> `+T`/`-T` without ambient implicits;
 - OCaml rows -> distinct `RecordRow` domain;
 - Rust identity/trust discipline -> without borrow semantics or monomorphized runtime classes;
@@ -2199,9 +2199,9 @@ If so, is that cost measured and justified?
 
 ---
 
-# 20. Phalcom typing philosophy
+# 20. Telos typing philosophy
 
-Phalcom typing is **compiler-owned, flow-sensitive knowledge about a live message-oriented runtime**.
+Telos typing is **compiler-owned, flow-sensitive knowledge about a live message-oriented runtime**.
 
 That sentence has several precise consequences.
 
@@ -2240,7 +2240,7 @@ Option :: Type -> Type
 
 remains the semantic requirement even while current `Behavior#kind` incorrectly reflects `Option` as `Type`.
 
-Effects, exits, termination, contracts, and proof evidence remain separate from return typing and from one another. This lets Phalcom state useful facts precisely:
+Effects, exits, termination, contracts, and proof evidence remain separate from return typing and from one another. This lets Telos state useful facts precisely:
 
 ```text
 a total function may perform I/O
@@ -2250,7 +2250,7 @@ a runtime-checked contract may remain statically unproven
 a proof may be valid only under explicit assumptions
 ```
 
-Finally, the runtime remains recognizably Phalcom:
+Finally, the runtime remains recognizably Telos:
 
 ```text
 objects
@@ -2264,11 +2264,11 @@ reflection
 
 Typing adds increasingly precise answers about that system without replacing it.
 
-The long-term objective is therefore not “make Phalcom statically typed” in the sense of building a second, closed-world language over the runtime.
+The long-term objective is therefore not “make Telos statically typed” in the sense of building a second, closed-world language over the runtime.
 
 It is:
 
-> **make Phalcom's runtime semantics increasingly knowable, checkable, explainable, reflectable, and provable—without allowing the mechanisms used to know those semantics to redefine them.**
+> **make Telos's runtime semantics increasingly knowable, checkable, explainable, reflectable, and provable—without allowing the mechanisms used to know those semantics to redefine them.**
 
 ---
 
@@ -2284,7 +2284,7 @@ This revision was produced from:
 
 ## 21.1 Current repository anchors
 
-### `phalcom-core/src/primitive/typing.rs::behavior_kind`
+### `telos-core/src/primitive/typing.rs::behavior_kind`
 
 Observed current implementation hard-codes:
 
@@ -2296,7 +2296,7 @@ _ => 0,
 
 This is insufficient and causes the current `Option.kind` defect.
 
-### `phalcom-semantic/tests/declaration_types.rs`
+### `telos-semantic/tests/declaration_types.rs`
 
 Observed test requirement explicitly requires:
 
@@ -2307,13 +2307,13 @@ Some   :: Type -> Type
 
 This is the semantic requirement.
 
-### `phalcom-core/src/primitive/typing.rs::reify_kind`
+### `telos-core/src/primitive/typing.rs::reify_kind`
 
 Observed current runtime reification chooses between the atomic `Type` class and `FunctionKind` for arrow-kind values.
 
 This supports reflected arrow kinds without implying standalone runtime arrow-kind construction.
 
-### `phalcom-core/src/primitive/typing.rs::install`
+### `telos-core/src/primitive/typing.rs::install`
 
 Observed live `TypingContext` registration includes `apply(...)` for type-form application but does not expose `applyKind`.
 
@@ -2346,7 +2346,7 @@ An implementation or later specification remains aligned with this rationale onl
 5. `BodyAnalysisContext`, `FlowState`, and `InferenceSession` remain conceptually separate even if compatibility wrappers temporarily exist.
 6. Unannotated mutable bindings use flow knowledge, not hidden inferred declarations.
 7. Sequential assignments replace current path knowledge; unions arise from joins, not from historical accumulation on a single path.
-8. Formal flow lives in `phalcom-semantic`; LSP advisory logic cannot independently reject programs.
+8. Formal flow lives in `telos-semantic`; LSP advisory logic cannot independently reject programs.
 9. `for` element typing follows `iterate(_)` / `iteratorValue(_)`.
 10. Missing static iteration precision produces `Unknown`, not fabricated `Dynamic`.
 11. Source and native callables use the same semantic call-resolution/inference algorithm.

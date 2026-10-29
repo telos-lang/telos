@@ -39,16 +39,16 @@ ambiguous or unclassified entries.
 
 ## T11 continuation
 
-`phalcom-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs`
+`telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs`
 now exercises static Array content edits, annotation removal, Vector extent
 changes, `const`/`let` phase transitions, invalid-to-valid-to-invalid
 publication, and Vector spread source loss of exactness. It compares cold and
 incremental semantic results and diagnostics, rejects stale values/descriptors,
 checks changed content fingerprints, and verifies unrelated constant reuse.
 
-`phalcom-core/tests/core/collections/vector.rs` adds a checked explicit Vector
+`telos-core/tests/core/collections/vector.rs` adds a checked explicit Vector
 fixture proving ordered, exactly-once evaluation and the zero-extent case.
-`phalcom-core/tests/core/modules/parity.rs` now adds a second consumer of the
+`telos-core/tests/core/modules/parity.rs` now adds a second consumer of the
 re-exported constants and asserts it shares the source owner. Existing module,
 static-constant VM unit, and Array tests cover canonical ownership, forced GC,
 frozen aliases, ordinary Array mutation, runtime source order, and the
@@ -60,15 +60,15 @@ All commands below ran with `RUSTFLAGS='' RUSTC_WRAPPER=''`:
 
 | Command/filter | Result |
 |---|---|
-| `cargo test -p phalcom-semantic --test semantic coll006` | 51 passed |
-| `cargo test -p phalcom-semantic --test semantic static_sequence` | 10 passed |
-| `cargo test -p phalcom-semantic --test semantic incremental::coll006_c1_p3_publication` | 3 passed |
-| `cargo test -p phalcom-semantic --test semantic static_constants` | 21 passed, 3 inherited D4 failures |
-| `cargo test -p phalcom-core --test core core_array` | 11 passed |
-| `cargo test -p phalcom-core --test core core_vector` | 9 passed |
-| `cargo test -p phalcom-core --test core static_const` | 23 passed |
-| `cargo test -p phalcom-core --test core modules_parity` | 8 passed |
-| `cargo run -p phalcom-native-surface-gen -- --root . --check` | 417 declarations current |
+| `cargo test -p telos-semantic --test semantic coll006` | 51 passed |
+| `cargo test -p telos-semantic --test semantic static_sequence` | 10 passed |
+| `cargo test -p telos-semantic --test semantic incremental::coll006_c1_p3_publication` | 3 passed |
+| `cargo test -p telos-semantic --test semantic static_constants` | 21 passed, 3 inherited D4 failures |
+| `cargo test -p telos-core --test core core_array` | 11 passed |
+| `cargo test -p telos-core --test core core_vector` | 9 passed |
+| `cargo test -p telos-core --test core static_const` | 23 passed |
+| `cargo test -p telos-core --test core modules_parity` | 8 passed |
+| `cargo run -p telos-native-surface-gen -- --root . --check` | 417 declarations current |
 | `cargo check --workspace --all-targets` | passed |
 | `git diff --check` | passed |
 
@@ -117,7 +117,7 @@ Follow-up focused evidence: semantic `coll006` 54 passed; `static_sequence` 10;
 the multi-hop and deep-descriptor tests passed; core Vector 9, Array 11,
 `static_const` 24, and `modules_parity` 8 passed; failed-materialization retry
 passed; targeted module-owner and nested-Array tests passed under
-`PHALCOM_GC_STRESS=1`; workspace all-target `cargo check` passed; native surface
+`TELOS_GC_STRESS=1`; workspace all-target `cargo check` passed; native surface
 check reported 417 declarations current. Semantic `static_constants` remains
 21 passed with the same three inherited D4 computed-Record-key
 `RecordKeyNotStatic` failures. The exact results and residual classification

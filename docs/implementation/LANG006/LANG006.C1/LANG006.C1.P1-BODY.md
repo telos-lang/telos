@@ -13,7 +13,7 @@ depends_on:
 follows: null
 supersedes: null
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: e0a77646c56f8b1a7e7692993d378d43bf3fc424
 header_artifact: LANG006.C1.P1-HEADER.md
@@ -109,7 +109,7 @@ semantic/core visibility still lacks Module/Package
 native context still has old internal privilege or compatible live replacement
 native descriptor visibility is narrower/lossy or compatible live replacement
 ProjectIdentity + ModuleId remain canonical ownership types
-Package remains a canonical package.ph module/object
+Package remains a canonical .telos module/object
 ```
 
 If any is architecturally false, apply the header's VERIFY-FIRST/STOP rule before editing.
@@ -122,17 +122,17 @@ Use broad and then context-specific searches, e.g.:
 
 ```sh
 rg -n '\b(native|internal|private|protected|module|package|foreign)\b' \
-  --glob '*.ph' --glob '*.rs' --glob '*.md'
+  --glob '*.telos' --glob '*.rs' --glob '*.md'
 ```
 
 Then inspect actual source/test collisions rather than treating comments/docs as code.
 
-Record any existing Phalcom declaration/local/parameter/selector names using these words.
+Record any existing Telos declaration/local/parameter/selector names using these words.
 
 Special regression:
 
 ```sh
-rg -n '\bpublic\b' --glob '*.ph'
+rg -n '\bpublic\b' --glob '*.telos'
 ```
 
 Confirm `public` remains ordinary user spelling and is not being reserved by this work.
@@ -143,8 +143,8 @@ Search at minimum:
 
 ```sh
 rg -n '@(native|private|protected|internal)\b' \
-  phalcom-core phalcom-ast phalcom-semantic phalcom-lsp \
-  phalcom-native-* docs/spec docs/specs tools
+  telos-core telos-ast telos-semantic telos-lsp \
+  telos-native-* docs/spec docs/specs tools
 ```
 
 Classify results as:
@@ -173,7 +173,7 @@ For every canonical declaration, create a local migration table with:
 owner
 old selector
 declaration location
-implementation = Phalcom / native
+implementation = Telos / native
 known call/reference sites
 scope of callers
 classification = A / B / C / D
@@ -192,8 +192,8 @@ Search authored field/declaration positions, not every dunder mention:
 
 ```sh
 rg -n '__[A-Za-z_][A-Za-z0-9_]*' \
-  phalcom-core/core/universe \
-  phalcom-ast phalcom-semantic phalcom-core
+  telos-core/core/universe \
+  telos-ast telos-semantic telos-core
 ```
 
 Separate:
@@ -243,11 +243,11 @@ Record every place that independently derives visibility.
 Discover live test targets:
 
 ```sh
-cargo test -p phalcom-ast -- --list
-cargo test -p phalcom-modules -- --list
-cargo test -p phalcom-semantic --test semantic -- --list
-cargo test -p phalcom-core --test core -- --list
-cargo test -p phalcom-lsp -- --list
+cargo test -p telos-ast -- --list
+cargo test -p telos-modules -- --list
+cargo test -p telos-semantic --test semantic -- --list
+cargo test -p telos-core --test core -- --list
+cargo test -p telos-lsp -- --list
 ```
 
 Do not run all tests yet.
@@ -337,21 +337,21 @@ CV-02
 ## Expected source areas
 
 ```text
-phalcom-common/src/
-phalcom-common/src/lib.rs
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast parser helpers only as needed to keep compile green
-phalcom-ast tests/snapshots
-Cargo manifests if phalcom-common re-exports/modules change
+telos-common/src/
+telos-common/src/lib.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast parser helpers only as needed to keep compile green
+telos-ast tests/snapshots
+Cargo manifests if telos-common re-exports/modules change
 ```
 
 ## Required edits
 
 ### T1.1 Add canonical shared modifier enums
 
-In `phalcom-common`, add the canonical definitions equivalent to:
+In `telos-common`, add the canonical definitions equivalent to:
 
 ```rust
 enum Visibility {
@@ -364,7 +364,7 @@ enum Visibility {
 }
 
 enum ImplementationKind {
-    Phalcom,
+    Telos,
     Native,
     Foreign,
 }
@@ -374,7 +374,7 @@ Requirements:
 
 - derive only semantically safe traits;
 - `Default` may map `Visibility -> Public`;
-- `Default` may map `ImplementationKind -> Phalcom`;
+- `Default` may map `ImplementationKind -> Telos`;
 - do **not** rely on `Ord`/numeric rank for accessibility semantics;
 - export through a stable common module.
 
@@ -455,9 +455,9 @@ explicit selector/property parsing can still consume keyword spelling where inte
 BUILD commands:
 
 ```sh
-cargo test -p phalcom-ast <new_keyword_or_modifier_filter>
-cargo check -p phalcom-ast
-cargo check -p phalcom-common
+cargo test -p telos-ast <new_keyword_or_modifier_filter>
+cargo check -p telos-ast
+cargo check -p telos-common
 ```
 
 Use exact live filter names.
@@ -520,10 +520,10 @@ CV-16
 ## Expected source areas
 
 ```text
-phalcom-ast/src/parser.rs
-phalcom-ast/src/ast.rs
-phalcom-ast attribute parsing/registry
-phalcom-core/src/compiler/attributes.rs
+telos-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast attribute parsing/registry
+telos-core/src/compiler/attributes.rs
 semantic/compiler validation paths with ModuleId available
 diagnostic definitions
 AST/compiler focused tests
@@ -545,7 +545,7 @@ member/declaration core
 It must:
 
 - default absent visibility to `Public`;
-- default absent implementation kind to `Phalcom`;
+- default absent implementation kind to `Telos`;
 - preserve written source ranges;
 - reject multiple visibility modifiers;
 - reject both `native` and `foreign`;
@@ -578,7 +578,7 @@ Preserve existing private/protected/internal trait behavior where header require
 For callable behavior:
 
 ```text
-ImplementationKind::Phalcom
+ImplementationKind::Telos
     follows ordinary body/requirement rules
 
 ImplementationKind::Native
@@ -653,7 +653,7 @@ use modifier/attribute ranges rather than whole-declaration fallback where infra
 
 Parser/AST cases:
 
-```phalcom
+```telos
 foo()
 private foo()
 protected foo()
@@ -674,7 +674,7 @@ native enum E {}
 
 Negative cases:
 
-```phalcom
+```telos
 public foo()
 private protected foo()
 module package foo()
@@ -698,10 +698,10 @@ metadata does not mutate modifiers
 BUILD commands:
 
 ```sh
-cargo test -p phalcom-ast <modifier_parser_filter>
-cargo test -p phalcom-core <attribute_validation_filter>
-cargo check -p phalcom-ast
-cargo check -p phalcom-core
+cargo test -p telos-ast <modifier_parser_filter>
+cargo test -p telos-core <attribute_validation_filter>
+cargo check -p telos-ast
+cargo check -p telos-core
 ```
 
 Use a semantic/compiler fixture for canonical Universe identity; do not attempt to prove Universe-only legality with parser-only tests.
@@ -761,11 +761,11 @@ CV-20
 ## Expected source areas
 
 ```text
-phalcom-modules/src/identity.rs
-phalcom-modules/src/source.rs
-phalcom-modules topology/interface/linker/session owner helpers
-phalcom-modules tests
-phalcom-semantic declaration/source ownership products
+telos-modules/src/identity.rs
+telos-modules/src/source.rs
+telos-modules topology/interface/linker/session owner helpers
+telos-modules tests
+telos-semantic declaration/source ownership products
 ```
 
 ## Required edits
@@ -799,7 +799,7 @@ It must derive from logical module/package topology.
 Rules:
 
 ```text
-package.ph module owns itself
+.telos module owns itself
 ordinary module resolves to nearest owning package
 project root module/package resolves to root package
 nested package has its own identity
@@ -819,7 +819,7 @@ ProjectIdentity
 
 Use canonical module-layer products.
 
-Do not duplicate package discovery in `phalcom-semantic`.
+Do not duplicate package discovery in `telos-semantic`.
 
 ### T3.4 Fingerprint/incremental provenance where necessary
 
@@ -846,9 +846,9 @@ standalone package ownership is stable/canonical
 BUILD:
 
 ```sh
-cargo test -p phalcom-modules <ownership_or_package_filter>
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
+cargo test -p telos-modules <ownership_or_package_filter>
+cargo check -p telos-modules
+cargo check -p telos-semantic
 ```
 
 ## Gate G3 — exact access provenance is available
@@ -909,12 +909,12 @@ CV-08
 ## Expected source areas
 
 ```text
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/editor.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/editor.rs
 semantic access-context helpers
 source index/fingerprint metadata
 semantic tests
@@ -1080,9 +1080,9 @@ module/package/internal field scopes work
 BUILD:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic <new_visibility_filter>
-cargo test -p phalcom-semantic --test semantic <existing_trait_visibility_filter>
-cargo check -p phalcom-semantic
+cargo test -p telos-semantic --test semantic <new_visibility_filter>
+cargo test -p telos-semantic --test semantic <existing_trait_visibility_filter>
+cargo check -p telos-semantic
 ```
 
 ## Gate G4 — static access semantics are canonical
@@ -1142,12 +1142,12 @@ CV-18
 ## Expected source areas
 
 ```text
-phalcom-core/src/method/mod.rs
-phalcom-core/src/method/object.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/modules/
+telos-core/src/method/mod.rs
+telos-core/src/method/object.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/modules/
 compiler method-install/lowering code
 reflection/dynamic invocation helpers
 bound/method-reference invocation paths
@@ -1301,9 +1301,9 @@ native does not inherit unrelated caller private/internal authority
 BUILD:
 
 ```sh
-cargo test -p phalcom-core --test core <member_visibility_filter>
-cargo test -p phalcom-core --test core <native_access_filter>
-cargo check -p phalcom-core
+cargo test -p telos-core --test core <member_visibility_filter>
+cargo test -p telos-core --test core <native_access_filter>
+cargo check -p telos-core
 ```
 
 ## Gate G5 — runtime invocation parity
@@ -1363,15 +1363,15 @@ CV-12
 ## Expected source areas
 
 ```text
-phalcom-native-meta/
-phalcom-native-surface/
-phalcom-native-macros/
-phalcom-core/src/native/source.rs
-phalcom-core/src/native/descriptor.rs
-phalcom-core/src/native/verify.rs
-phalcom-core/src/native/install.rs
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/primitive/
+telos-native-meta/
+telos-native-surface/
+telos-native-macros/
+telos-core/src/native/source.rs
+telos-core/src/native/descriptor.rs
+telos-core/src/native/verify.rs
+telos-core/src/native/install.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/primitive/
 native/core-table generators
 native tests
 ```
@@ -1502,10 +1502,10 @@ source signature mismatch remains caught
 BUILD:
 
 ```sh
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-core --test core <native_source_or_descriptor_filter>
-cargo check -p phalcom-core
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-core --test core <native_source_or_descriptor_filter>
+cargo check -p telos-core
 ```
 
 Add macro-crate tests if exact crate has tests.
@@ -1560,8 +1560,8 @@ CV-14
 
 ```text
 AST semantic conversion paths
-phalcom-semantic member/source metadata
-phalcom-core compiler/lowering declaration handling
+telos-semantic member/source metadata
+telos-core compiler/lowering declaration handling
 source index / reflection metadata if applicable
 focused tests
 ```
@@ -1629,9 +1629,9 @@ lowering/unbound compile emits explicit foreign diagnostic
 BUILD:
 
 ```sh
-cargo test -p phalcom-ast <foreign_filter>
-cargo test -p phalcom-semantic --test semantic <foreign_filter>
-cargo test -p phalcom-core --test core <foreign_filter>
+cargo test -p telos-ast <foreign_filter>
+cargo test -p telos-semantic --test semantic <foreign_filter>
+cargo test -p telos-core --test core <foreign_filter>
 ```
 
 ## Gate G7 — foreign is a real but bounded category
@@ -1666,7 +1666,7 @@ Those are not P1 work.
 
 ## Objective
 
-Transform Universe into canonical new Phalcom syntax while preserving bootstrap behavior and using actual caller scope to choose visibility. This is the main source migration and must consume the T0 census rather than perform blind prefix removal.
+Transform Universe into canonical new Telos syntax while preserving bootstrap behavior and using actual caller scope to choose visibility. This is the main source migration and must consume the T0 census rather than perform blind prefix removal.
 
 ## Preconditions / authority
 
@@ -1692,7 +1692,7 @@ CV-19
 ## Expected source areas
 
 ```text
-phalcom-core/core/universe/src/**/*.ph
+telos-core/core/universe/src/**/*.telos
 corresponding native primitive/descriptor registrations
 Universe source/bootstrap fixtures
 current normative source-facing examples
@@ -1715,20 +1715,20 @@ Do this only after T6 ensures descriptors consume the new model.
 
 Examples:
 
-```phalcom
+```telos
 @native
 class String ...
 ```
 
 becomes:
 
-```phalcom
+```telos
 native class String ...
 ```
 
 and:
 
-```phalcom
+```telos
 @internal
 @native
 _$foo(...)
@@ -1736,7 +1736,7 @@ _$foo(...)
 
 becomes a census-selected ordinary selector form such as:
 
-```phalcom
+```telos
 internal native foo(...)
 ```
 
@@ -1759,7 +1759,7 @@ Do not automatically choose `internal`.
 
 Prefer names that describe operation semantics rather than implementation status.
 
-### T8.3 Migrate `_$` class B — Phalcom source helpers
+### T8.3 Migrate `_$` class B — Telos source helpers
 
 For each class-B row:
 
@@ -1810,7 +1810,7 @@ plus explicit visibility from actual use.
 
 Examples:
 
-```phalcom
+```telos
 private _foo
 module _foo
 package _foo
@@ -1827,7 +1827,7 @@ Audit ordinary Universe `_field`s that relied on the old implicit-private field 
 
 Add explicit:
 
-```phalcom
+```telos
 private
 ```
 
@@ -1923,14 +1923,14 @@ Universe bootstrap completes
 BUILD per cluster:
 
 ```sh
-cargo test -p phalcom-core --test core <cluster_filter>
+cargo test -p telos-core --test core <cluster_filter>
 ```
 
 Then at end of T8:
 
 ```sh
-cargo test -p phalcom-core --test core <universe_bootstrap_filter>
-cargo test -p phalcom-semantic --test semantic <universe_surface_filter>
+cargo test -p telos-core --test core <universe_bootstrap_filter>
+cargo test -p telos-semantic --test semantic <universe_surface_filter>
 ```
 
 ## Gate G8 — Universe speaks canonical syntax
@@ -1989,7 +1989,7 @@ CV-16
 ## Expected source areas
 
 ```text
-phalcom-ast token/lexer/AST/parser legacy categories
+telos-ast token/lexer/AST/parser legacy categories
 semantic starts_with / attribute scans
 core compiler visibility scans
 native source scans
@@ -2101,17 +2101,17 @@ standardized __name__ protocol still parses/executes
 Run:
 
 ```sh
-cargo test -p phalcom-ast <legacy_syntax_filter>
-cargo test -p phalcom-semantic --test semantic <legacy_syntax_filter>
-cargo test -p phalcom-core --test core <legacy_syntax_filter>
+cargo test -p telos-ast <legacy_syntax_filter>
+cargo test -p telos-semantic --test semantic <legacy_syntax_filter>
+cargo test -p telos-core --test core <legacy_syntax_filter>
 ```
 
 Run repository code census:
 
 ```sh
 rg -n 'starts_with\("_\\$"\)|ImplementationSelectorIdentifier|ImplementationFieldIdentifier'
-rg -n '@(native|private|protected|internal)\b' phalcom-core/core/universe/src
-rg -n '_\$[A-Za-z_]' phalcom-core/core/universe/src
+rg -n '@(native|private|protected|internal)\b' telos-core/core/universe/src
+rg -n '_\$[A-Za-z_]' telos-core/core/universe/src
 ```
 
 Expected results must be zero or explicitly documented targeted-diagnostic/test references.
@@ -2160,10 +2160,10 @@ CV-17
 ## Expected source areas
 
 ```text
-phalcom-lsp/src/semantic_tokens.rs
-phalcom-lsp hover/completion/navigation/source-index consumers
+telos-lsp/src/semantic_tokens.rs
+telos-lsp hover/completion/navigation/source-index consumers
 reflection descriptor/string presentation
-tools/phalcom.tmLanguage*.json
+tools/telos.tmLanguage*.json
 current docs/spec + docs/specs
 decision index / new decision record
 LANG006 docs
@@ -2230,7 +2230,7 @@ Protected
 Module
 Package
 Internal
-Phalcom
+Telos
 Native
 Foreign
 ```
@@ -2291,14 +2291,14 @@ If a historical document is still linked as current authority, update the index/
 LSP:
 
 ```sh
-cargo test -p phalcom-lsp <semantic_token_filter>
-cargo test -p phalcom-lsp <completion_or_navigation_filter>
+cargo test -p telos-lsp <semantic_token_filter>
+cargo test -p telos-lsp <completion_or_navigation_filter>
 ```
 
 Reflection/core if applicable:
 
 ```sh
-cargo test -p phalcom-core --test core <reflection_visibility_filter>
+cargo test -p telos-core --test core <reflection_visibility_filter>
 ```
 
 Docs/tooling validation:
@@ -2357,14 +2357,14 @@ header §§21–30
 Run:
 
 ```sh
-cargo check -p phalcom-common
-cargo check -p phalcom-ast
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
-cargo check -p phalcom-native-meta
-cargo check -p phalcom-native-surface
-cargo check -p phalcom-core
-cargo check -p phalcom-lsp
+cargo check -p telos-common
+cargo check -p telos-ast
+cargo check -p telos-modules
+cargo check -p telos-semantic
+cargo check -p telos-native-meta
+cargo check -p telos-native-surface
+cargo check -p telos-core
+cargo check -p telos-lsp
 ```
 
 Adapt exact package names if a crate was renamed.
@@ -2407,13 +2407,13 @@ The walkthrough should map each CV ID to a concrete command/test name and result
 If focused evidence is green, run the affected package suites once:
 
 ```sh
-cargo test -p phalcom-ast
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-native-meta
-cargo test -p phalcom-native-surface
-cargo test -p phalcom-core --test core
-cargo test -p phalcom-lsp
+cargo test -p telos-ast
+cargo test -p telos-modules
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-native-meta
+cargo test -p telos-native-surface
+cargo test -p telos-core --test core
+cargo test -p telos-lsp
 ```
 
 If any suite is known to contain unrelated baseline failures:
@@ -2430,22 +2430,22 @@ Run targeted searches.
 Canonical source should have no old modifier syntax:
 
 ```sh
-rg -n '@(native|private|protected|internal)\b' phalcom-core/core/universe/src
-rg -n '_\$[A-Za-z_][A-Za-z0-9_]*' phalcom-core/core/universe/src
+rg -n '@(native|private|protected|internal)\b' telos-core/core/universe/src
+rg -n '_\$[A-Za-z_][A-Za-z0-9_]*' telos-core/core/universe/src
 ```
 
 Search code for semantic inference:
 
 ```sh
 rg -n 'starts_with\("_\\$"\)|ImplementationSelectorIdentifier|ImplementationFieldIdentifier' \
-  phalcom-ast phalcom-semantic phalcom-core phalcom-native-*
+  telos-ast telos-semantic telos-core telos-native-*
 ```
 
 Search privilege transport:
 
 ```sh
 rg -n 'caller_internal|internal:\s*bool|current_has_internal_privilege' \
-  phalcom-core phalcom-semantic
+  telos-core telos-semantic
 ```
 
 Every remaining result must be one of:
@@ -2464,8 +2464,8 @@ No ordinary access authority may remain.
 Confirm canonical source actually exercises:
 
 ```sh
-rg -n '\b(private|protected|module|package|internal)\b' phalcom-core/core/universe/src
-rg -n '\bnative\b' phalcom-core/core/universe/src
+rg -n '\b(private|protected|module|package|internal)\b' telos-core/core/universe/src
+rg -n '\bnative\b' telos-core/core/universe/src
 ```
 
 Confirm `@primitive/@intrinsic` only appear where deliberately added and Universe-only.

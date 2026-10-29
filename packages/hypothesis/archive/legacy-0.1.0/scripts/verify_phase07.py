@@ -24,13 +24,13 @@ def reject(source: str, needle: str, where: str) -> None:
 
 def check_tests_and_goldens() -> None:
     required = {
-        "tests/reporting/event_ordering.ph",
-        "tests/reporting/failure_notes.ph",
-        "tests/reporting/event_statistics.ph",
-        "tests/reporting/health_and_flaky.ph",
-        "tests/reporting/json_schema.ph",
-        "tests/reporting/reproduction_token.ph",
-        "tests/reporting/targeting_removed.ph",
+        "tests/reporting/event_ordering.telos",
+        "tests/reporting/failure_notes.telos",
+        "tests/reporting/event_statistics.telos",
+        "tests/reporting/health_and_flaky.telos",
+        "tests/reporting/json_schema.telos",
+        "tests/reporting/reproduction_token.telos",
+        "tests/reporting/targeting_removed.telos",
         "tests/golden/reporting/pass.txt",
         "tests/golden/reporting/failure.txt",
         "tests/golden/reporting/health.txt",
@@ -40,16 +40,16 @@ def check_tests_and_goldens() -> None:
     missing = sorted(path for path in required if not (ROOT / path).is_file())
     if missing:
         raise AssertionError("missing Phase 07 tests/goldens: " + ", ".join(missing))
-    require(read("tests/reporting/event_ordering.ph"), "RecordingReporter", "event ordering test")
-    require(read("tests/reporting/failure_notes.ph"), "Property.note", "failure notes test")
-    require(read("tests/reporting/event_statistics.ph"), "Property.classify", "event statistics test")
-    require(read("tests/reporting/reproduction_token.ph"), "Reproduction.replay", "reproduction test")
-    require(read("tests/reporting/targeting_removed.ph"), "respondsTo(#target)", "targeting decision test")
+    require(read("tests/reporting/event_ordering.telos"), "RecordingReporter", "event ordering test")
+    require(read("tests/reporting/failure_notes.telos"), "Property.note", "failure notes test")
+    require(read("tests/reporting/event_statistics.telos"), "Property.classify", "event statistics test")
+    require(read("tests/reporting/reproduction_token.telos"), "Reproduction.replay", "reproduction test")
+    require(read("tests/reporting/targeting_removed.telos"), "respondsTo(#target)", "targeting decision test")
 
 
 def check_event_model() -> None:
-    event = read("src/reporting/event.ph")
-    reporter = read("src/reporting/reporter.ph")
+    event = read("src/reporting/event.telos")
+    reporter = read("src/reporting/reporter.telos")
     for marker in ("@data", "@immutable", "@sealed", "class ReportEvent"):
         require(event, marker, "report event")
     for variant in (
@@ -67,11 +67,11 @@ def check_event_model() -> None:
 
 
 def check_observations() -> None:
-    builder = read("src/property/builder.ph")
-    context = read("src/core/context.ph")
-    failure = read("src/core/failure.ph")
-    statistics = read("src/core/statistics.ph")
-    evaluator = read("src/engine/evaluator.ph")
+    builder = read("src/property/builder.telos")
+    context = read("src/core/context.telos")
+    failure = read("src/core/failure.telos")
+    statistics = read("src/core/statistics.telos")
+    evaluator = read("src/engine/evaluator.telos")
     require(builder, "Property.current.note(value)", "Property.note")
     require(builder, "Property.current.event(label)", "Property.event")
     require(builder, "if condition {", "Property.classify")
@@ -85,9 +85,9 @@ def check_observations() -> None:
 
 
 def check_engine_delivery() -> None:
-    engine = read("src/engine/engine.ph")
-    shrinker = read("src/engine/shrinker.ph")
-    runner = read("src/property/runner.ph")
+    engine = read("src/engine/engine.telos")
+    shrinker = read("src/engine/shrinker.telos")
+    runner = read("src/property/runner.telos")
     require(engine, 'import reportingEvent from "reporting/event"', "engine event import")
     require(engine, 'import reportingReporter from "reporting/reporter"', "engine reporter import")
     require(engine, "check(spec: Any, reporter: Any)", "reporter-aware engine")
@@ -107,12 +107,12 @@ def check_engine_delivery() -> None:
 
 
 def check_reproduction() -> None:
-    source = read("src/reporting/reproduction.ph")
+    source = read("src/reporting/reproduction.telos")
     for marker in ("@data", "@immutable", "class ReproductionToken"):
         require(source, marker, "reproduction token")
     for field in ("_propertyId", "_example: Example", "_settings: Settings", "_text: String"):
         require(source, field, "reproduction token")
-    require(source, '"phalcom-hypothesis:v1:"', "token version")
+    require(source, '"telos-hypothesis:v1:"', "token version")
     require(source, "class Reproduction", "reproduction service")
     require(source, "Phase.Reuse", "reuse-only replay")
     require(source, "SearchEngine.new().check", "authoritative replay")
@@ -121,8 +121,8 @@ def check_reproduction() -> None:
 
 
 def check_renderers() -> None:
-    console = read("src/reporting/console.ph")
-    json = read("src/reporting/json.ph")
+    console = read("src/reporting/console.telos")
+    json = read("src/reporting/json.telos")
     require(console, "class ConsoleReporter", "console reporter")
     for text in ("Falsifying example:", "Notes:", "Observations:", "HEALTH CHECK", "FLAKY", "Reproduce:"):
         require(console, text, "console reporter")
@@ -137,8 +137,8 @@ def check_renderers() -> None:
 
 
 def check_facade_and_migration() -> None:
-    facade = read("src/hypothesis.ph")
-    manifest = read("phalcom.toml")
+    facade = read("src/hypothesis.telos")
+    manifest = read("telos.toml")
     for module in (
         'import reportingEvent from "reporting/event"',
         'import reportingReporter from "reporting/reporter"',
@@ -156,7 +156,7 @@ def check_facade_and_migration() -> None:
         "const ReproductionToken = reportingReproduction.ReproductionToken",
     ):
         require(facade, alias, "reporting façade")
-    if (ROOT / "src/_internal/legacy_adapter.ph").exists() or (ROOT / "src/_internal/phase01_surface.ph").exists():
+    if (ROOT / "src/_internal/legacy_adapter.telos").exists() or (ROOT / "src/_internal/phase01_surface.telos").exists():
         raise AssertionError("final release still contains compatibility implementation modules")
     version = re.search(r'version = "0\.1\.0-phase\.(\d+)"', manifest)
     if 'version = "0.1.0"' not in manifest and (not version or int(version.group(1)) < 7):
@@ -168,17 +168,17 @@ def check_imports_privacy_and_placeholders() -> None:
         "CompositeReporter", "ConsoleReporter", "PropertyReporter",
         "JsonReporter", "ReproductionToken", "Reproduction",
     }
-    for path in sorted((ROOT / "src/reporting").glob("*.ph")):
+    for path in sorted((ROOT / "src/reporting").glob("*.telos")):
         source = path.read_text(encoding="utf-8")
         reject(source, "Phase 01 module boundary", str(path.relative_to(ROOT)))
         for class_name in re.findall(r"(?m)^class\s+([A-Za-z_][A-Za-z0-9_]*)", source):
             if class_name not in public and not class_name.startswith("_"):
                 raise AssertionError(f"internal reporting class is not private-prefixed: {class_name}")
     missing: list[str] = []
-    for path in sorted((ROOT / "src").rglob("*.ph")):
+    for path in sorted((ROOT / "src").rglob("*.telos")):
         source = path.read_text(encoding="utf-8")
         for module in re.findall(r'(?m)^import\s+[^\n]+\s+from\s+"([^"]+)"', source):
-            target = ROOT / "src" / f"{module}.ph"
+            target = ROOT / "src" / f"{module}.telos"
             if not target.exists():
                 missing.append(f"{path.relative_to(ROOT)} -> {module}")
     if missing:

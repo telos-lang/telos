@@ -21,13 +21,13 @@ deferred_reason: null
 
 **Goal:** Land the ratified `enum`/`@variant` front-end and the new `::` associated lookup/family grammar without implementing semantic resolution or routing the syntax through the legacy method-family runtime.
 
-**Architecture:** Extend the existing hand-written `phalcom-ast` lexer/parser and shared structural selector model. Add dedicated enum/variant and associated lookup/invocation AST nodes, preserve ordinary dot sends unchanged, and update downstream exhaustive AST consumers only enough to compile safely. New associated forms intentionally receive explicit compiler staging errors until Parts 2–4 provide semantic resolution and lowering.
+**Architecture:** Extend the existing hand-written `telos-ast` lexer/parser and shared structural selector model. Add dedicated enum/variant and associated lookup/invocation AST nodes, preserve ordinary dot sends unchanged, and update downstream exhaustive AST consumers only enough to compile safely. New associated forms intentionally receive explicit compiler staging errors until Parts 2–4 provide semantic resolution and lowering.
 
-**Tech stack:** Rust workspace, `phalcom-ast`, `phalcom-common`, `phalcom-semantic`, `phalcom-core`, `phalcom-lsp`, existing parser snapshot/unit tests.
+**Tech stack:** Rust workspace, `telos-ast`, `telos-common`, `telos-semantic`, `telos-core`, `telos-lsp`, existing parser snapshot/unit tests.
 
 **Spec:** `docs/implementation/type/TYPE001-adt-gadt/C1-surface-syntax-and-family-grammar/surface-syntax-parser-ast-selector-family-grammar-spec.md`
 
-**Baseline:** `aureat/phalcom-lang` `main` at `1892bcff51f75dd2f3df2a0661b03371250d4090`.
+**Baseline:** `aureat/telos-lang` `main` at `1892bcff51f75dd2f3df2a0661b03371250d4090`.
 
 **Canonical plan path:** `docs/implementation/type/TYPE001-adt-gadt/C1-surface-syntax-and-family-grammar/P1-surface-syntax-parser-ast-selector-family-grammar.md`
 
@@ -48,8 +48,8 @@ Every task in this plan inherits these constraints:
 9. Operator/subscript exact references use their native selector grammar without redundant second narrowing.
 10. Singleton variants are getter-shaped and are not rewritten into zero-argument constructors.
 11. New variants are not ordinary methods and must not be published as `ClassMember::Method` or routed through class-side method dispatch.
-12. `phalcom-semantic` remains the sole static semantic authority. Part 1 does not add semantic resolution to `phalcom-lsp`.
-13. Existing `phalcom-common::selector::{Selector, SelectorKind, SelectorSlot, SelectorPattern}` remains the canonical structural selector model unless a concrete failing test proves an incompatibility.
+12. `telos-semantic` remains the sole static semantic authority. Part 1 does not add semantic resolution to `telos-lsp`.
+13. Existing `telos-common::selector::{Selector, SelectorKind, SelectorSlot, SelectorPattern}` remains the canonical structural selector model unless a concrete failing test proves an incompatibility.
 14. Do not remove `Bytecode::MakeFamily` or redesign runtime family representation in Part 1; make it unreachable from the new parser syntax instead.
 15. Do not implement `match` in this part.
 16. Do not mutate built-in `Option`/`Some`/`None` integration in this part.
@@ -62,31 +62,31 @@ Every task in this plan inherits these constraints:
 ## Files that definitely change
 
 ```text
-phalcom-ast/src/token.rs
-phalcom-ast/src/lexer.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/src/selector.rs
-phalcom-ast/src/error.rs
-phalcom-ast/tests/lexer.rs
-phalcom-ast/tests/parser.rs
-phalcom-ast/tests/family_selector_syntax.rs
+telos-ast/src/token.rs
+telos-ast/src/lexer.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/src/selector.rs
+telos-ast/src/error.rs
+telos-ast/tests/lexer.rs
+telos-ast/tests/parser.rs
+telos-ast/tests/family_selector_syntax.rs
 ```
 
 ## Files likely to change because they exhaustively consume the AST
 
 ```text
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/error.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-lsp/src/selectors.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/error.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/db/fingerprint.rs
+telos-lsp/src/selectors.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 The executing agent must let Rust exhaustiveness errors identify additional consumers rather than guessing and preemptively restructuring unrelated modules.
@@ -94,7 +94,7 @@ The executing agent must let Rust exhaustiveness errors identify additional cons
 ## New focused test file
 
 ```text
-phalcom-ast/tests/enum_syntax.rs
+telos-ast/tests/enum_syntax.rs
 ```
 
 ## Documentation updated in this part
@@ -133,7 +133,7 @@ Tests + active selector docs
 Workspace verification
 ```
 
-Do not start by changing `phalcom-core` runtime family code. The front-end contract must be explicit first.
+Do not start by changing `telos-core` runtime family code. The front-end contract must be explicit first.
 
 ---
 
@@ -141,9 +141,9 @@ Do not start by changing `phalcom-core` runtime family code. The front-end contr
 
 **Files**
 
-- Modify: `phalcom-ast/src/token.rs`
-- Modify: `phalcom-ast/src/lexer.rs`
-- Test: `phalcom-ast/tests/lexer.rs`
+- Modify: `telos-ast/src/token.rs`
+- Modify: `telos-ast/src/lexer.rs`
+- Test: `telos-ast/tests/lexer.rs`
 
 **Existing symbols**
 
@@ -177,19 +177,19 @@ fn enum_is_a_keyword_but_enum_prefixed_names_are_identifiers() {
 }
 ```
 
-Adapt to the existing `phalcom-ast/tests/lexer.rs` helper names rather than introducing a second test harness.
+Adapt to the existing `telos-ast/tests/lexer.rs` helper names rather than introducing a second test harness.
 
 - [ ] **Step 2: Run the focused lexer test and confirm failure**
 
 ```bash
-cargo test -p phalcom-ast --test lexer enum_is_a_keyword_but_enum_prefixed_names_are_identifiers
+cargo test -p telos-ast --test lexer enum_is_a_keyword_but_enum_prefixed_names_are_identifiers
 ```
 
 Expected failure before implementation: `enum` is tokenized as `Identifier("enum")` or `Token::Enum` does not compile.
 
 - [ ] **Step 3: Extend `Token`**
 
-In `phalcom-ast/src/token.rs`, add `Enum` next to declaration keywords such as `Class`/`TypeKw`. Update `Display`/token-text/exhaustive token helpers in the same file if compilation identifies them.
+In `telos-ast/src/token.rs`, add `Enum` next to declaration keywords such as `Class`/`TypeKw`. Update `Display`/token-text/exhaustive token helpers in the same file if compilation identifies them.
 
 - [ ] **Step 4: Extend `Lexer::scan_identifier`**
 
@@ -206,7 +206,7 @@ Do not create context-sensitive lexing for `@variant`; attributes remain parsed 
 - [ ] **Step 5: Re-run lexer tests**
 
 ```bash
-cargo test -p phalcom-ast --test lexer
+cargo test -p telos-ast --test lexer
 ```
 
 **Acceptance criteria**
@@ -221,8 +221,8 @@ cargo test -p phalcom-ast --test lexer
 
 **Files**
 
-- Modify: `phalcom-ast/src/ast.rs`
-- Test: create `phalcom-ast/tests/enum_syntax.rs` initially as compile-shape scaffolding
+- Modify: `telos-ast/src/ast.rs`
+- Test: create `telos-ast/tests/enum_syntax.rs` initially as compile-shape scaffolding
 
 **Existing symbols**
 
@@ -353,7 +353,7 @@ The new parser added in Task 3 must never create it.
 - New enum source has a dedicated AST home.
 - `VariantDecl` can represent singleton, payload, GADT result annotation, and case body without synthetic class nodes.
 - Existing method/getter/setter/index AST types are reused for behavior/contracts.
-- No runtime or semantic ID types are added to `phalcom-ast`.
+- No runtime or semantic ID types are added to `telos-ast`.
 
 ---
 
@@ -361,10 +361,10 @@ The new parser added in Task 3 must never create it.
 
 **Files**
 
-- Modify: `phalcom-ast/src/parser.rs`
-- Modify: `phalcom-ast/src/error.rs`
-- Test: `phalcom-ast/tests/enum_syntax.rs`
-- Test: `phalcom-ast/tests/parser.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Modify: `telos-ast/src/error.rs`
+- Test: `telos-ast/tests/enum_syntax.rs`
+- Test: `telos-ast/tests/parser.rs`
 
 **Existing symbols**
 
@@ -473,7 +473,7 @@ When it is absent, call `parse_enum_behavior_member`.
 
 For:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -515,7 +515,7 @@ If `{` follows, parse only `EnumBehaviorMember` entries. Reject nested `@variant
 
 Verify a fixture like:
 
-```phalcom
+```telos
 enum Shape {
     area -> Float
     @variant Circle(_ radius: Float) {
@@ -535,8 +535,8 @@ Do not silently create the new enum node from a class body.
 **Verification**
 
 ```bash
-cargo test -p phalcom-ast --test enum_syntax
-cargo test -p phalcom-ast --test parser
+cargo test -p telos-ast --test enum_syntax
+cargo test -p telos-ast --test parser
 ```
 
 **Acceptance criteria**
@@ -552,9 +552,9 @@ cargo test -p phalcom-ast --test parser
 
 **Files**
 
-- Modify: `phalcom-ast/src/ast.rs`
-- Modify: `phalcom-ast/src/parser.rs`
-- Test: `phalcom-ast/tests/family_selector_syntax.rs`
+- Modify: `telos-ast/src/ast.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Test: `telos-ast/tests/family_selector_syntax.rs`
 
 **Existing symbols**
 
@@ -589,7 +589,7 @@ Add range dispatch in `Expr::range()` or equivalent exhaustive match.
 
 Add tests proving:
 
-```phalcom
+```telos
 receiver::name
 receiver::name::*
 receiver::name(1)
@@ -639,8 +639,8 @@ If the branch cannot compile until downstream edits are made, keep it temporaril
 
 **Files**
 
-- Modify: `phalcom-ast/src/parser.rs`
-- Rewrite: `phalcom-ast/tests/family_selector_syntax.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Rewrite: `telos-ast/tests/family_selector_syntax.rs`
 
 **Existing symbols**
 
@@ -717,7 +717,7 @@ Do not feed the result into `SelectorPatternSyntax`.
 
 Examples:
 
-```phalcom
+```telos
 owner::name::()
 owner::name::(_)
 owner::name::(_, reason)
@@ -729,7 +729,7 @@ Reuse selector-slot syntax, not expression arguments. The slots normalize to `Se
 
 Support:
 
-```phalcom
+```telos
 owner::name::=(put)
 ```
 
@@ -741,7 +741,7 @@ Reject variants of the source that attempt to rename the fixed `put` role unless
 
 For:
 
-```phalcom
+```telos
 owner::name()
 owner::name(1)
 owner::name(1, reason: "failed")
@@ -761,7 +761,7 @@ Do not globally change underscore expression rules.
 
 Explicitly reject:
 
-```phalcom
+```telos
 owner::name...
 owner::name(...)
 owner::name(_, ..., label)
@@ -773,7 +773,7 @@ with `AssociatedLegacyFamilyEllipsis` or the exact-shape migration error as appr
 
 Test:
 
-```phalcom
+```telos
 Response::Error::*("failed")
 (Response::Error::(_))("failed")
 ```
@@ -785,7 +785,7 @@ There is no parser special case that fuses an incompletely narrowed exact member
 **Verification**
 
 ```bash
-cargo test -p phalcom-ast --test family_selector_syntax
+cargo test -p telos-ast --test family_selector_syntax
 ```
 
 ---
@@ -794,9 +794,9 @@ cargo test -p phalcom-ast --test family_selector_syntax
 
 **Files**
 
-- Modify: `phalcom-ast/src/parser.rs`
-- Modify: `phalcom-ast/src/ast.rs` if a dedicated source syntax wrapper is needed
-- Test: `phalcom-ast/tests/family_selector_syntax.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Modify: `telos-ast/src/ast.rs` if a dedicated source syntax wrapper is needed
+- Test: `telos-ast/tests/family_selector_syntax.rs`
 
 **Existing reusable architecture**
 
@@ -823,7 +823,7 @@ Normalize according to the repository's existing operator-selector arity convent
 
 Reject or avoid generating grammar for:
 
-```phalcom
+```telos
 Response::+::(_)
 ```
 
@@ -831,7 +831,7 @@ unless it is independently meaningful under another ratified rule. Part 1 must n
 
 - [ ] **Step 3: Add failing subscript reference tests**
 
-```phalcom
+```telos
 Response::[x]
 Response::[x, y]
 Response::[x]=(put)
@@ -847,7 +847,7 @@ Inside associated exact-reference context, bracket contents describe selector sh
 
 Regression-test that:
 
-```phalcom
+```telos
 array[x]
 array[x] = value
 ```
@@ -866,9 +866,9 @@ still produce ordinary `Index`/`SetIndex` expressions.
 
 **Files**
 
-- Modify: `phalcom-ast/src/selector.rs`
-- Test: `phalcom-ast/tests/enum_syntax.rs`
-- Test: `phalcom-common` selector tests only if a common-selector bug is discovered
+- Modify: `telos-ast/src/selector.rs`
+- Test: `telos-ast/tests/enum_syntax.rs`
+- Test: `telos-common` selector tests only if a common-selector bug is discovered
 
 **Existing symbols**
 
@@ -932,7 +932,7 @@ encode() == "Error(_,reason)"
 
 Parse:
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None(_ value: Int)
@@ -964,11 +964,11 @@ Do not extend `selector_from_member` to accept `VariantDecl`; it only accepts `C
 
 **Files**
 
-- Modify: `phalcom-ast/src/error.rs`
-- Modify: `phalcom-ast/src/parser.rs`
-- Test: `phalcom-ast/tests/parser.rs`
-- Test: `phalcom-ast/tests/family_selector_syntax.rs`
-- Test: `phalcom-ast/tests/enum_syntax.rs`
+- Modify: `telos-ast/src/error.rs`
+- Modify: `telos-ast/src/parser.rs`
+- Test: `telos-ast/tests/parser.rs`
+- Test: `telos-ast/tests/family_selector_syntax.rs`
+- Test: `telos-ast/tests/enum_syntax.rs`
 
 **Existing symbols**
 
@@ -1038,15 +1038,15 @@ Do not convert every malformed enum/associated input into a bespoke error. Prese
 
 ---
 
-# 12. Task 9 — Migrate `phalcom-core` away from old parser-produced `MethodRefExpr` semantics
+# 12. Task 9 — Migrate `telos-core` away from old parser-produced `MethodRefExpr` semantics
 
 **Files**
 
-- Modify: `phalcom-core/src/compiler/lib/expr.rs`
-- Modify: `phalcom-core/src/compiler/lib/mod.rs`
-- Modify: `phalcom-core/src/compiler/lib/error.rs`
-- Do **not** modify runtime semantics in `phalcom-core/src/vm/dispatch.rs` in this task
-- Do **not** repurpose `phalcom-core/src/bytecode.rs::Bytecode::MakeFamily`
+- Modify: `telos-core/src/compiler/lib/expr.rs`
+- Modify: `telos-core/src/compiler/lib/mod.rs`
+- Modify: `telos-core/src/compiler/lib/error.rs`
+- Do **not** modify runtime semantics in `telos-core/src/vm/dispatch.rs` in this task
+- Do **not** repurpose `telos-core/src/bytecode.rs::Bytecode::MakeFamily`
 
 **Existing symbols**
 
@@ -1054,7 +1054,7 @@ Do not convert every malformed enum/associated input into a bespoke error. Prese
 - `Compiler::immediate_exact_method_ref_selector`
 - `Bytecode::MakeFamily`
 - `CompilerError`
-- statement compilation in `phalcom-core/src/compiler/lib/mod.rs`
+- statement compilation in `telos-core/src/compiler/lib/mod.rs`
 
 **Produces staging errors**
 
@@ -1066,7 +1066,7 @@ CompilerError::AssociatedInvokeNotLoweredYet(SourceRange)
 
 - [ ] **Step 1: Add explicit compiler staging errors**
 
-In `phalcom-core/src/compiler/lib/error.rs` add:
+In `telos-core/src/compiler/lib/error.rs` add:
 
 ```rust
 #[error("enum lowering is not implemented until the ADT/GADT semantic/runtime parts land")]
@@ -1083,7 +1083,7 @@ These errors are temporary architecture guards, not user-facing final enum diagn
 
 - [ ] **Step 2: Make `Statement::Enum` fail explicitly in bytecode compilation**
 
-In the existing statement compilation match in `phalcom-core/src/compiler/lib/mod.rs`, add:
+In the existing statement compilation match in `telos-core/src/compiler/lib/mod.rs`, add:
 
 ```rust
 Statement::Enum(enum_def) => {
@@ -1124,13 +1124,13 @@ If `MakeFamily` still has non-source internal tests, leave the opcode/runtime im
 
 Add/modify compiler tests to assert:
 
-```phalcom
+```telos
 enum E { @variant X }
 ```
 
 returns `EnumNotLoweredYet`, and:
 
-```phalcom
+```telos
 E::X
 E::X(1)
 ```
@@ -1140,7 +1140,7 @@ return the associated staging errors rather than dNU/family runtime errors.
 **Verification**
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 **Acceptance criteria**
@@ -1151,34 +1151,34 @@ cargo test -p phalcom-core
 
 ---
 
-# 13. Task 10 — Update `phalcom-semantic` exhaustive AST consumers without adding enum semantics yet
+# 13. Task 10 — Update `telos-semantic` exhaustive AST consumers without adding enum semantics yet
 
 **Files**
 
 Inspect and modify as compilation requires, beginning with:
 
 ```text
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/advisory/analyzer.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/advisory/analyzer.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 **Existing facts**
 
 - `checker/declaration.rs::register_class_surface` ignores legacy `ClassMember::Variant`.
 - source-index/advisory code currently matches `Expr::MethodRef`.
-- `phalcom-semantic` is the single static semantic authority.
+- `telos-semantic` is the single static semantic authority.
 
 **Goal of this task**
 
 Restore compilation and source traversal for new AST nodes **without** implementing Part 2/3 semantic publication/resolution early.
 
-- [ ] **Step 1: Compile `phalcom-semantic` to enumerate exhaustive-match breakage**
+- [ ] **Step 1: Compile `telos-semantic` to enumerate exhaustive-match breakage**
 
 ```bash
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Capture the exact compiler errors and edit only reported AST consumers plus clearly coupled traversal helpers.
@@ -1219,7 +1219,7 @@ Once all semantic consumers compile against associated nodes, remove references 
 **Verification**
 
 ```bash
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 **Acceptance criteria**
@@ -1238,31 +1238,31 @@ cargo test -p phalcom-semantic
 Begin with baseline matches in:
 
 ```text
-phalcom-lsp/src/selectors.rs
-phalcom-lsp/src/hover.rs
-phalcom-lsp/src/semantic_tokens.rs
+telos-lsp/src/selectors.rs
+telos-lsp/src/hover.rs
+telos-lsp/src/semantic_tokens.rs
 ```
 
 **Existing symbols**
 
-- `phalcom-lsp/src/selectors.rs::selector_spec_from_ast`
+- `telos-lsp/src/selectors.rs::selector_spec_from_ast`
 - `class_member_selector`
-- structural selector reexports from `phalcom_ast::selector`
+- structural selector reexports from `telos_ast::selector`
 - hover/semantic-token exhaustive matches over `ClassMember`/`Expr`
 
 - [ ] **Step 1: Run an LSP compile to discover exact AST breakage**
 
 ```bash
-cargo check -p phalcom-lsp
+cargo check -p telos-lsp
 ```
 
 - [ ] **Step 2: Remove MethodRef-only imports/branches**
 
 Replace any direct `MethodRefExpr` traversal with the new associated expression shapes.
 
-- [ ] **Step 3: Do not implement associated lookup in `phalcom-lsp/src/selectors.rs`**
+- [ ] **Step 3: Do not implement associated lookup in `telos-lsp/src/selectors.rs`**
 
-The selector utility may normalize syntax to a structural `Selector`, but it must not decide whether a base name denotes a method family, variant family, nested type, or another associated declaration. That decision belongs to `phalcom-semantic` in Part 3.
+The selector utility may normalize syntax to a structural `Selector`, but it must not decide whether a base name denotes a method family, variant family, nested type, or another associated declaration. That decision belongs to `telos-semantic` in Part 3.
 
 - [ ] **Step 4: Keep enum semantic tokens conservative**
 
@@ -1271,7 +1271,7 @@ If semantic token code must recognize the `enum` keyword/name to avoid a crash, 
 - [ ] **Step 5: Run LSP tests**
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 ```
 
 **Acceptance criteria**
@@ -1286,15 +1286,15 @@ cargo test -p phalcom-lsp
 
 **Files**
 
-- Rewrite: `phalcom-ast/tests/family_selector_syntax.rs`
-- Extend: `phalcom-ast/tests/enum_syntax.rs`
-- Extend: `phalcom-ast/tests/parser.rs`
+- Rewrite: `telos-ast/tests/family_selector_syntax.rs`
+- Extend: `telos-ast/tests/enum_syntax.rs`
+- Extend: `telos-ast/tests/parser.rs`
 
 **Existing test debt**
 
 `family_selector_syntax.rs` currently asserts the superseded model:
 
-```phalcom
+```telos
 receiver::name()
 receiver::name(_)
 receiver::name...
@@ -1349,7 +1349,7 @@ Each should either hit the intended targeted diagnostic or a deliberate generic 
 
 Retain/refine the existing test that these still parse:
 
-```phalcom
+```telos
 #name
 #name()
 #name(_)
@@ -1372,7 +1372,7 @@ still parse into ordinary dot send/property AST, not associated nodes.
 
 For:
 
-```phalcom
+```telos
 enum Response<E> {
     @variant Error(_ error: E)
     @variant Error(_ error: E, reason: String)
@@ -1391,9 +1391,9 @@ No assertion may contain `reason:` or a dot-form variant name.
 **Verification**
 
 ```bash
-cargo test -p phalcom-ast --test family_selector_syntax
-cargo test -p phalcom-ast --test enum_syntax
-cargo test -p phalcom-ast --test parser
+cargo test -p telos-ast --test family_selector_syntax
+cargo test -p telos-ast --test enum_syntax
+cargo test -p telos-ast --test parser
 ```
 
 ---
@@ -1422,7 +1422,7 @@ Preserve documentation that remains true:
 
 Document exactly:
 
-```phalcom
+```telos
 owner::name
 owner::name::
 owner::name::*
@@ -1472,16 +1472,16 @@ cargo fmt --all -- --check
 - [ ] **Step 2: Run front-end tests**
 
 ```bash
-cargo test -p phalcom-common
-cargo test -p phalcom-ast
+cargo test -p telos-common
+cargo test -p telos-ast
 ```
 
 - [ ] **Step 3: Run affected downstream crates**
 
 ```bash
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-semantic
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 - [ ] **Step 4: Run the workspace**
@@ -1505,10 +1505,10 @@ If the baseline is not clippy-clean, record pre-existing diagnostics separately 
 Run repository searches such as:
 
 ```bash
-rg '::[^\n]*\.\.\.' phalcom-ast docs/spec
-rg 'MethodRefExpr|MethodRefKind' phalcom-ast phalcom-core phalcom-semantic phalcom-lsp
-rg 'ClassMember::Variant' phalcom-ast phalcom-core phalcom-semantic phalcom-lsp
-rg '@variant .*:' phalcom-ast docs/spec
+rg '::[^\n]*\.\.\.' telos-ast docs/spec
+rg 'MethodRefExpr|MethodRefKind' telos-ast telos-core telos-semantic telos-lsp
+rg 'ClassMember::Variant' telos-ast telos-core telos-semantic telos-lsp
+rg '@variant .*:' telos-ast docs/spec
 ```
 
 Interpret results carefully:
@@ -1522,7 +1522,7 @@ Interpret results carefully:
 
 Use existing test helpers rather than adding a debug-only binary. Verify these exact examples one final time:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -1558,7 +1558,7 @@ These examples are implementation contracts for reviewers.
 
 Source:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant None
 }
@@ -1592,7 +1592,7 @@ Selector(kind = Getter, base = "None", slots = [])
 
 Source:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
 }
@@ -1625,7 +1625,7 @@ Some(_)
 
 Source:
 
-```phalcom
+```telos
 @variant Error(_ error: E, reason: String)
 ```
 
@@ -1645,7 +1645,7 @@ colon-bearing selector-label identity
 
 Source:
 
-```phalcom
+```telos
 Option::None
 ```
 
@@ -1667,7 +1667,7 @@ No family object is implied by this AST.
 
 Source:
 
-```phalcom
+```telos
 Option::Some(42)
 ```
 
@@ -1687,7 +1687,7 @@ It must not be encoded as `call(AssociatedLookup(Getter "Some"), 42)`.
 
 Source:
 
-```phalcom
+```telos
 Option::Some::(_)
 ```
 
@@ -1709,7 +1709,7 @@ Expr::AssociatedLookup {
 
 Source:
 
-```phalcom
+```telos
 Option::Some::*
 ```
 

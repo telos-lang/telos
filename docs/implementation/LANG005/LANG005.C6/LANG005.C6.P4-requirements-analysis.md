@@ -11,7 +11,7 @@ verification: REPOSITORY_AND_REFERENCE_RESEARCHED
 depends_on:
   - LANG005.C6.P3
 prepared: 2026-09-17
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_branch: main
 planning_revision: 2da270877ee34693357784d9e2077f63da721802
 planning_revision_subject: "feat(lang): implement conditional conformance proof evidence"
@@ -187,7 +187,7 @@ proof-free VM
 
 The intended source declaration is equivalent to:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -260,7 +260,7 @@ P4 should preserve C4.
 
 ## 1.5 Why not use supertraits?
 
-Current Phalcom specifications explicitly do not define trait inheritance / supertraits as a language mechanism.
+Current Telos specifications explicitly do not define trait inheritance / supertraits as a language mechanism.
 
 Adding:
 
@@ -644,7 +644,7 @@ The current associated declaration is still structurally plain.
 
 P4 should not activate:
 
-```phalcom
+```telos
 type Iterator |= Iterator
 ```
 
@@ -688,7 +688,7 @@ Otherwise keep it for P5 / runtime maintenance.
 
 P4's canonical semantic trait remains:
 
-```phalcom
+```telos
 trait Iterator {
     type Item
 
@@ -720,7 +720,7 @@ iterator does not reset
 
 The conceptual surface remains:
 
-```phalcom
+```telos
 trait Iterable {
     type Item
     type Iterator
@@ -745,7 +745,7 @@ Self::Item
 
 The preferred generic-contract spelling is:
 
-```phalcom
+```telos
 trait Iterable
     where
         Self::Iterator |= Iterator,
@@ -898,7 +898,7 @@ A source conformance that cannot satisfy the trait contract is invalid/incomplet
 
 If a generic body has:
 
-```phalcom
+```telos
 where T |= Iterable
 ```
 
@@ -936,7 +936,7 @@ trait fact in environment
 trait-declared constraints become available
 ```
 
-Phalcom should retain its own evidence model and proof terminal states, but the logical shape is sound.
+Telos should retain its own evidence model and proof terminal states, but the logical shape is sound.
 
 ---
 
@@ -944,7 +944,7 @@ Phalcom should retain its own evidence model and proof terminal states, but the 
 
 Chalk may use coinductive well-formedness in recursive trait relationships.
 
-Phalcom P3 explicitly chose:
+Telos P3 explicitly chose:
 
 ```text
 cycle != proof
@@ -968,7 +968,7 @@ unless another already-proven base fact closes the cycle.
 
 P4 needs a source-level, first-class declaration equivalent to:
 
-```phalcom
+```telos
 impl<I> Iterable for I
     where I |= Iterator
 {
@@ -1088,7 +1088,7 @@ source module
 
 P4 should not accidentally authorize:
 
-```phalcom
+```telos
 impl<T> Printable for T {}
 ```
 
@@ -1281,7 +1281,7 @@ X |= Iterator
 
 and source also declares:
 
-```phalcom
+```telos
 impl Iterable for X {
     ...
 }
@@ -1390,9 +1390,9 @@ Implemented(consequent)
 where-clause goals
 ```
 
-That is conceptually the right model for Phalcom's derived rule.
+That is conceptually the right model for Telos's derived rule.
 
-However, Phalcom should not import Rust's specialization, negative impl, auto-trait, or full compatible-world machinery into P4.
+However, Telos should not import Rust's specialization, negative impl, auto-trait, or full compatible-world machinery into P4.
 
 ---
 
@@ -1597,7 +1597,7 @@ The `Iterable` trait contract must reject an invalid explicit conformance.
 
 Example:
 
-```phalcom
+```telos
 class BadIterator {}
 
 class BadIterableIterator {}
@@ -1642,7 +1642,7 @@ Not runtime.
 
 A generic method:
 
-```phalcom
+```telos
 class Use {
     @class
     consume<T>(_ value: T)
@@ -1792,7 +1792,7 @@ RuntimeConformanceEnvironment
 
 even though the method body is simply:
 
-```phalcom
+```telos
 self
 ```
 
@@ -1823,7 +1823,7 @@ The current production Universe is not yet the target architecture.
 
 The current Universe still has:
 
-```phalcom
+```telos
 @native
 class Iterable<T> is Object {
     iterate(_ cursor) { ... }
@@ -2039,7 +2039,7 @@ P4 should keep the first version intentionally narrow.
 
 Equivalent to:
 
-```phalcom
+```telos
 impl<T> Consequent for T
     where T |= Antecedent
 {
@@ -2086,7 +2086,7 @@ structural conformance
 
 Ordinary nominal generic conformance remains:
 
-```phalcom
+```telos
 impl<T> Printable for Box<T>
 ```
 
@@ -2400,7 +2400,7 @@ IntoIter = I
 into_iter returns self
 ```
 
-This is almost exactly Phalcom's target theorem.
+This is almost exactly Telos's target theorem.
 
 Takeaway:
 
@@ -2423,7 +2423,7 @@ parameter-environment assumptions
 
 and selecting an impl may produce nested obligations from its where-clause.
 
-Takeaway for Phalcom:
+Takeaway for Telos:
 
 ```text
 P3 ConformanceProofContext
@@ -2460,7 +2460,7 @@ It also treats associated equality and trait where-clauses as logical goals/impl
 
 Takeaway:
 
-> A Phalcom guarded derived conformance is best understood as a canonical proof rule / program clause that P3's prover consumes.
+> A Telos guarded derived conformance is best understood as a canonical proof rule / program clause that P3's prover consumes.
 
 This supports keeping it distinct from exact nominal target identity.
 
@@ -2519,14 +2519,14 @@ Its memoized subset cache collapses repeated `(subject, protocol)` work.
 
 It also has tests warning that provisional/coinductive successes must not leak after an outer branch fails.
 
-Takeaway for Phalcom:
+Takeaway for Telos:
 
 ```text
 memoization is structural correctness/performance infrastructure
 not optional optimization
 ```
 
-Phalcom's cycle semantics differ:
+Telos's cycle semantics differ:
 
 ```text
 cycle is blocked, not coinductive success
@@ -2548,7 +2548,7 @@ keep relation identities canonical
 avoid uncontrolled recursive materialization
 ```
 
-Its protocol system is structural and therefore not an authority for Phalcom's nominal conformance semantics.
+Its protocol system is structural and therefore not an authority for Telos's nominal conformance semantics.
 
 ---
 
@@ -3246,7 +3246,7 @@ whose subject is universally quantified
 and whose result is complete evidence.
 ```
 
-The best fit with Phalcom's existing architecture is a **guarded derived-conformance rule**:
+The best fit with Telos's existing architecture is a **guarded derived-conformance rule**:
 
 ```text
 source:
@@ -3304,7 +3304,7 @@ That is the semantic foundation P5 needs.
 
 # 44. External reference bibliography
 
-The following sources informed the design comparison. They are references, not Phalcom authorities.
+The following sources informed the design comparison. They are references, not Telos authorities.
 
 ## Rust
 

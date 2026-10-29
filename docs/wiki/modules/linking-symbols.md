@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The `modules` crate assigns global symbol identities to module-level bindings and constructs module-level layout tables. See [linker.rs](../../../phalcom-modules/src/linker.rs).
+The `modules` crate assigns global symbol identities to module-level bindings and constructs module-level layout tables. See [linker.rs](../../../telos-modules/src/linker.rs).
 
 ## SymbolId
 
@@ -170,11 +170,11 @@ pub struct LinkedProgram {
 
 Ready for semantic analysis, type checking, or compilation.
 
-## Example: Linking a Phalcom module
+## Example: Linking a Telos module
 
 Source:
 
-```phalcom
+```telos
 const version = "1.0".
 
 fn greet(name) { "Hello, " + name. }.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Compare the exact phalcom-core failure set against the Plan-A entry baseline
+# Compare the exact telos-core failure set against the Plan-A entry baseline
 # without touching the caller's worktree. Each integration target is run on
 # both revisions so PASS, FAIL, and TIMEOUT/HANG remain distinguishable.
 
@@ -35,7 +35,7 @@ git -C "$REPO_ROOT" worktree add --detach "$BASELINE_ROOT" "$BASELINE_COMMIT" >/
 TARGETS="$(
     cd "$REPO_ROOT" || exit 1
     cargo metadata --no-deps --format-version 1 |
-        python3 -c 'import json, sys; data=json.load(sys.stdin); package=next(p for p in data["packages"] if p["name"] == "phalcom-core"); print("lib"); print("\n".join(target["name"] for target in package["targets"] if "test" in target["kind"]))'
+        python3 -c 'import json, sys; data=json.load(sys.stdin); package=next(p for p in data["packages"] if p["name"] == "telos-core"); print("lib"); print("\n".join(target["name"] for target in package["targets"] if "test" in target["kind"]))'
 )"
 
 run_with_timeout() {
@@ -72,7 +72,7 @@ run_target() {
     local rc
 
     mkdir -p "$cargo_target"
-    local -a cargo_args=( -p phalcom-core )
+    local -a cargo_args=( -p telos-core )
     if [[ "$target" == "lib" ]]; then
         cargo_args+=( --lib -- )
     else
@@ -110,7 +110,7 @@ enumerate_target_tests() {
     local binary
 
     if [[ "$target" == "lib" ]]; then
-        binary="$(find "$cargo_target/debug/deps" -type f -perm -111 -name 'phalcom_core-*' -print -quit 2>/dev/null)"
+        binary="$(find "$cargo_target/debug/deps" -type f -perm -111 -name 'telos_core-*' -print -quit 2>/dev/null)"
     else
         binary="$(find "$cargo_target/debug" -type f -perm -111 -name "$target-*" -print -quit 2>/dev/null)"
     fi
@@ -118,13 +118,13 @@ enumerate_target_tests() {
         (
             cd "$root" || exit 1
             if [[ "$target" == "lib" ]]; then
-                RUSTFLAGS='' CARGO_TARGET_DIR="$cargo_target" cargo test -p phalcom-core --lib --no-run
+                RUSTFLAGS='' CARGO_TARGET_DIR="$cargo_target" cargo test -p telos-core --lib --no-run
             else
-                RUSTFLAGS='' CARGO_TARGET_DIR="$cargo_target" cargo test -p phalcom-core --test "$target" --no-run
+                RUSTFLAGS='' CARGO_TARGET_DIR="$cargo_target" cargo test -p telos-core --test "$target" --no-run
             fi
         ) >/dev/null 2>&1
         if [[ "$target" == "lib" ]]; then
-            binary="$(find "$cargo_target/debug/deps" -type f -perm -111 -name 'phalcom_core-*' -print -quit 2>/dev/null)"
+            binary="$(find "$cargo_target/debug/deps" -type f -perm -111 -name 'telos_core-*' -print -quit 2>/dev/null)"
         else
             binary="$(find "$cargo_target/debug" -type f -perm -111 -name "$target-*" -print -quit 2>/dev/null)"
         fi
@@ -189,7 +189,7 @@ declare -a BASELINE_INCIDENT_FILES=()
 declare -a CURRENT_INCIDENT_FILES=()
 declare -a TARGET_NAMES=()
 
-echo "Plan-A phalcom-core baseline comparison"
+echo "Plan-A telos-core baseline comparison"
 echo "baseline commit: $BASELINE_COMMIT"
 echo "targets:"
 for target in $TARGETS; do

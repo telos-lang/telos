@@ -55,21 +55,21 @@ The successor plan (`COLL006.C1.P9` — Whole-C1 Convergence, API Consistency, `
 
 1. **Native Catalog and Floor (Floor Preserved)**:
    - Zero new native bindings added (Route A, source-first persistent AVL in Telos).
-   - Native surface count remains exactly **488 declarations** (`cargo run -p phalcom-native-surface-gen -- --root . --check`).
+   - Native surface count remains exactly **488 declarations** (`cargo run -p telos-native-surface-gen -- --root . --check`).
    - `Object` heap slot size remains **48 bytes**.
 
-2. **Generic Interval Domain Foundation (`interval.ph`)**:
+2. **Generic Interval Domain Foundation (`interval.telos`)**:
    - `Bound<T>` with variants `Unbounded`, `Included(_ endpoint: T)`, `Excluded(_ endpoint: T)`.
    - `Interval<T>(_ lower: Bound<T>, _ upper: Bound<T>)` with factory constructors (`closed`, `open`, `halfOpenRight`, `halfOpenLeft`, `atLeast`, `greaterThan`, `atMost`, `lessThan`, `all`, `singleton`).
    - Canonical boundary algebra kernel: `compareDomain`, `compareLower`, `compareUpper`, `isValid`, `isEmpty`, `contains`, `overlaps`, `intersection`, `touchesWithoutGap`, `unionIfContiguous`, `remaindersAfterRemoval`, `toString`.
    - Wired in `prelude.rs` as `Bound` and `Interval`.
 
-3. **Error Hierarchy (`argument.ph`, `package.ph`, `prelude.rs`)**:
+3. **Error Hierarchy (`argument.telos`, `.telos`, `prelude.rs`)**:
    - `InvalidIntervalError is ArgumentError`
    - `RangeOverlapError is ArgumentError`
    - Registered in prelude for unqualified access.
 
-4. **Persistent Ordered Substrate & `RangeMap<K, V>` (`range_map.ph`)**:
+4. **Persistent Ordered Substrate & `RangeMap<K, V>` (`range_map.telos`)**:
    - `RangeMapNode<K, V>`: internal immutable persistent AVL tree node with pure rotations, rebalancing, and $O(\log n)$ point lookup.
    - `RangeMap<K, V> is Collection`:
      - Immutable mapping from pairwise-disjoint intervals to values.
@@ -79,11 +79,11 @@ The successor plan (`COLL006.C1.P9` — Whole-C1 Convergence, API Consistency, `
      - Canonical normalization at mutation boundaries; `entries` and the iterator traverse the already-normalized in-order tree.
      - Extensional equality (`==`) and deterministic hash fold (`hash`).
      - Lazy iterator (`RangeMapIterator<K, V>`).
-   - Registered in `collections/package.ph`, `phalcom-modules/src/builtin.rs`, and canonical `prelude.rs`.
+   - Registered in `collections/.telos`, `telos-modules/src/builtin.rs`, and canonical `prelude.rs`.
 
 5. **Test Suites**:
-   - `phalcom-core/tests/core/collections/interval.rs`: capability probes and Bound/Interval unit tests.
-   - `phalcom-core/tests/core/collections/range_map.rs`: 8 test suites covering construction, strict insertion, unbounded point lookup, coverage removal, overlay, coalescing, equality/hash, and iteration.
+   - `telos-core/tests/core/collections/interval.rs`: capability probes and Bound/Interval unit tests.
+   - `telos-core/tests/core/collections/range_map.rs`: 8 test suites covering construction, strict insertion, unbounded point lookup, coverage removal, overlay, coalescing, equality/hash, and iteration.
 
 ---
 

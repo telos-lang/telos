@@ -1,0 +1,14 @@
+[package]
+name = "telos-test-support"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+telos-common = { path = "../telos-common" }
+serde = { workspace = true }
+toml = { workspace = true }
+tempfile = "3"
+
+[dev-dependencies]
+telos-ast = { path = "../telos-ast" }

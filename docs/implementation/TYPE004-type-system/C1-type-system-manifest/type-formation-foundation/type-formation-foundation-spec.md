@@ -1,11 +1,11 @@
-# Phalcom First Functional Typing System
+# Telos First Functional Typing System
 ## Repository-Grounded Detailed Implementation Specification
 
 **Status:** Implementation specification / engineering handoff
-**Repository:** `aureat/phalcom-lang`
+**Repository:** `aureat/telos-lang`
 **Repository investigation date:** 2026-08-22
 **Repository snapshot investigated:** current `main` exposed by the connected GitHub repository during this investigation; blob results were rooted around commit `13e5cb20842d8f71a0c45947f0ad037f1c823a00`
-**Primary milestone:** first functional source-level static typing layer integrated with compiler semantics and the LSP, while preserving Phalcom's dynamic runtime semantics
+**Primary milestone:** first functional source-level static typing layer integrated with compiler semantics and the LSP, while preserving Telos's dynamic runtime semantics
 **Runtime type-contract enforcement:** explicitly deferred from this milestone
 **Generic declarations / higher-kinded typing / full reflective type-object runtime:** architecturally prepared, not required for the first completion gate unless a later section explicitly says otherwise
 
@@ -29,15 +29,15 @@ This specification distinguishes three categories of information:
 2. **Previously proposed typing design** — design documents/examples that exist in the repository but are not current implementation.
 3. **Normative implementation decisions in this document** — the architecture to implement now.
 
-Do not treat `examples/phalcom-typing/` or `docs/spec/typing/` as evidence that the corresponding type system is already implemented. Those trees are design/prototype material. Current compiler, AST, LSP, module, and native-metadata code is the implementation baseline.
+Do not treat `examples/telos-typing/` or `docs/spec/typing/` as evidence that the corresponding type system is already implemented. Those trees are design/prototype material. Current compiler, AST, LSP, module, and native-metadata code is the implementation baseline.
 
 ---
 
 # 1. Milestone objective
 
-Implement Phalcom's first functional static typing layer such that the following source is understood semantically:
+Implement Telos's first functional static typing layer such that the following source is understood semantically:
 
-```phalcom
+```telos
 const count: Int = 1
 
 class User {
@@ -56,7 +56,7 @@ class User {
 
 and a provable contradiction such as:
 
-```phalcom
+```telos
 const count: String = 1
 ```
 
@@ -64,7 +64,7 @@ is reported consistently by the language semantic checker and by the LSP.
 
 The milestone must establish the reusable architecture for later support of:
 
-```phalcom
+```telos
 List<Int>
 Map<String, User>
 A | B
@@ -91,11 +91,11 @@ The runtime remains dynamically executing. Type information does not become part
 
 The implementation must preserve the following language principles.
 
-## 2.1 One Phalcom semantic universe
+## 2.1 One Telos semantic universe
 
-Phalcom must not grow a TypeScript-like second language with unrelated semantics.
+Telos must not grow a TypeScript-like second language with unrelated semantics.
 
-A class object that denotes a type in an annotation is still conceptually the same Phalcom class object. Future synthetic type descriptors are ordinary language-visible semantic objects. The compiler is permitted to represent these objects as canonical IDs, interned nodes, compact metadata, lazy descriptors, or other optimized forms until observation requires materialization.
+A class object that denotes a type in an annotation is still conceptually the same Telos class object. Future synthetic type descriptors are ordinary language-visible semantic objects. The compiler is permitted to represent these objects as canonical IDs, interned nodes, compact metadata, lazy descriptors, or other optimized forms until observation requires materialization.
 
 The invariant is:
 
@@ -123,7 +123,7 @@ If the compiler can prove that these conflict, it reports a contradiction. It do
 
 Example:
 
-```phalcom
+```telos
 const value: String = 1
 ```
 
@@ -193,7 +193,7 @@ Types never alter selector identity in this milestone.
 
 For:
 
-```phalcom
+```telos
 foo(x: Int)
 foo(x: String)
 ```
@@ -213,16 +213,16 @@ The implementation agent must begin from these facts rather than rediscovering t
 Current workspace members include:
 
 ```text
-phalcom-ast
-phalcom-common
-phalcom-type-syntax
-phalcom-native-meta
-phalcom-native-macros
-phalcom-native-surface
-phalcom-core
-phalcom-repl
-phalcom-lsp
-phalcom-modules
+telos-ast
+telos-common
+telos-type-syntax
+telos-native-meta
+telos-native-macros
+telos-native-surface
+telos-core
+telos-repl
+telos-lsp
+telos-modules
 ```
 
 A new VM-free semantic crate can be added without creating a dependency cycle.
@@ -230,32 +230,32 @@ A new VM-free semantic crate can be added without creating a dependency cycle.
 Recommended dependency direction:
 
 ```text
-phalcom-common
+telos-common
       ^
       |
-phalcom-ast
+telos-ast
       ^
       |
-phalcom-modules ---- phalcom-native-meta
+telos-modules ---- telos-native-meta
       \                 /
        \               /
         v             v
-         phalcom-semantic
+         telos-semantic
            ^        ^
            |        |
-     phalcom-core  phalcom-lsp
+     telos-core  telos-lsp
 ```
 
-`phalcom-lsp` must remain independent of `phalcom-core`.
+`telos-lsp` must remain independent of `telos-core`.
 
-## 3.2 `phalcom-modules` already owns canonical project/module identities
+## 3.2 `telos-modules` already owns canonical project/module identities
 
 Do not invent a new canonical module identity in the type checker.
 
 Reuse:
 
 ```rust
-phalcom_modules::ModuleId
+telos_modules::ModuleId
 ```
 
 The module system also already defines:
@@ -284,7 +284,7 @@ This is the correct foundation for language-wide declaration identity.
 
 ## 3.3 The module system already has a semantic graph
 
-`phalcom-modules/src/graph.rs` separates:
+`telos-modules/src/graph.rs` separates:
 
 ```text
 reference dependencies
@@ -308,7 +308,7 @@ Type resolution and type-interface dependency tracking must use this graph inste
 
 ## 3.4 The LSP already has mature semantic inference
 
-`phalcom-lsp/src/semantic/facts.rs` explicitly describes `ValueShape` as:
+`telos-lsp/src/semantic/facts.rs` explicitly describes `ValueShape` as:
 
 > Advisory runtime value shape. This is deliberately not a language type.
 
@@ -358,13 +358,13 @@ This machinery must be reused or extracted, not replaced.
 
 ## 3.5 The LSP already retains parsed ASTs
 
-`phalcom-lsp/src/semantic/snapshot.rs` has:
+`telos-lsp/src/semantic/snapshot.rs` has:
 
 ```rust
 pub struct FileSourceSnapshot {
     pub module: ModuleId,
     pub text: Arc<str>,
-    pub program: Arc<phalcom_ast::ast::Program>,
+    pub program: Arc<telos_ast::ast::Program>,
     pub surface: ModuleSurface,
     pub scopes: ScopeGraph,
     pub callables: BTreeMap<CallableId, MemberAstRef>,
@@ -393,7 +393,7 @@ all consume the same `Arc<Program>`.
 
 ## 3.7 Native metadata is richer than the current LSP native surface
 
-`phalcom-native-meta` already contains structured metadata:
+`telos-native-meta` already contains structured metadata:
 
 ```rust
 TypeExprSpec
@@ -414,9 +414,9 @@ including:
 
 The current LSP native surface mainly consumes `NativeReturnShape`, which is much less expressive.
 
-The future canonical checker must normalize `phalcom-native-meta` into the shared type store. `NativeReturnShape` remains useful as a cheap advisory shape summary, not as the normative type contract.
+The future canonical checker must normalize `telos-native-meta` into the shared type store. `NativeReturnShape` remains useful as a cheap advisory shape summary, not as the normative type contract.
 
-## 3.8 `phalcom-type-syntax` is a native-metadata syntax parser
+## 3.8 `telos-type-syntax` is a native-metadata syntax parser
 
 Its module documentation explicitly describes it as symbolic type/callable syntax for native metadata.
 
@@ -428,16 +428,16 @@ It may remain:
 
 ```text
 native metadata text
-    -> phalcom-type-syntax
-    -> phalcom-native-meta
+    -> telos-type-syntax
+    -> telos-native-meta
     -> shared semantic normalization
 ```
 
-while source annotations use the normal Phalcom lexer/parser.
+while source annotations use the normal Telos lexer/parser.
 
 ## 3.9 Current typing design examples are not current implementation
 
-The repository contains substantial future typing designs and example `.ph` files. They are useful requirements input, but they are not evidence of compiler support.
+The repository contains substantial future typing designs and example `.telos` files. They are useful requirements input, but they are not evidence of compiler support.
 
 Do not make implementation decisions based on the assumption that `Type`, `Protocol`, `AppliedType`, generic signatures, or reflective type application already exist in the runtime.
 
@@ -463,29 +463,29 @@ The static type checker is a separate semantic concern.
 
 The previous blueprint is directionally correct but must be amended as follows.
 
-## 4.1 Do not make `phalcom-semantic` own `ModuleId`
+## 4.1 Do not make `telos-semantic` own `ModuleId`
 
-`ModuleId` already has a canonical owner: `phalcom-modules`.
+`ModuleId` already has a canonical owner: `telos-modules`.
 
-`phalcom-semantic` should re-export or consume it.
+`telos-semantic` should re-export or consume it.
 
 ## 4.2 Prefer `DeclarationId` over inventing another nominal class key
 
 The canonical nominal type identity should ultimately be based on:
 
 ```rust
-phalcom_modules::DeclarationId
+telos_modules::DeclarationId
 ```
 
 not the LSP's URI-backed `ClassId`.
 
 The LSP's current `ClassId` is an adapter-era identity and should be migrated gradually.
 
-## 4.3 Do not use `phalcom-type-syntax::TypeExpr` directly in source AST
+## 4.3 Do not use `telos-type-syntax::TypeExpr` directly in source AST
 
-Source annotations need exact `SourceRange`s and normal Phalcom static-reference semantics.
+Source annotations need exact `SourceRange`s and normal Telos static-reference semantics.
 
-Create source annotation nodes in `phalcom-ast`.
+Create source annotation nodes in `telos-ast`.
 
 ## 4.4 Do not model provenance inside `TypeId`
 
@@ -551,7 +551,7 @@ The first completion gate MUST include:
 14. compiler integration before bytecode lowering;
 15. parse-once program ingestion for project compilation;
 16. incremental invalidation that recognizes annotation edits as declaration-surface edits;
-17. normalization of usable native type contracts from `phalcom-native-meta`;
+17. normalization of usable native type contracts from `telos-native-meta`;
 18. tests proving compiler/LSP consistency.
 
 The milestone MUST NOT require:
@@ -573,12 +573,12 @@ Those are explicitly deferred.
 
 ---
 
-# 6. New crate: `phalcom-semantic`
+# 6. New crate: `telos-semantic`
 
 Create:
 
 ```text
-phalcom-semantic/
+telos-semantic/
   Cargo.toml
   src/
     lib.rs
@@ -623,11 +623,11 @@ Recommended:
 
 ```toml
 [dependencies]
-phalcom-ast = { path = "../phalcom-ast" }
-phalcom-common = { path = "../phalcom-common" }
-phalcom-modules = { path = "../phalcom-modules" }
-phalcom-native-meta = { path = "../phalcom-native-meta" }
-phalcom-native-surface = { path = "../phalcom-native-surface" } # only if needed for transition
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
+telos-modules = { path = "../telos-modules" }
+telos-native-meta = { path = "../telos-native-meta" }
+telos-native-surface = { path = "../telos-native-surface" } # only if needed for transition
 thiserror = { workspace = true }
 serde = { workspace = true } # only if diagnostics/snapshots require it
 ```
@@ -635,7 +635,7 @@ serde = { workspace = true } # only if diagnostics/snapshots require it
 The crate MUST NOT depend on:
 
 ```text
-phalcom-core
+telos-core
 tower-lsp
 tokio
 VM heap types
@@ -648,14 +648,14 @@ ClassKey
 Add:
 
 ```toml
-phalcom-semantic = { path = "../phalcom-semantic" }
+telos-semantic = { path = "../telos-semantic" }
 ```
 
 to:
 
 ```text
-phalcom-core
-phalcom-lsp
+telos-core
+telos-lsp
 ```
 
 Eventually remove duplicated LSP semantic models as extraction progresses.
@@ -673,11 +673,11 @@ Recommended shape:
 ```rust
 #[derive(Clone)]
 pub struct ParsedSourceUnit {
-    pub module: phalcom_modules::ModuleId,
-    pub kind: phalcom_modules::ModuleKind,
-    pub source: Option<phalcom_modules::SourceLocation>,
+    pub module: telos_modules::ModuleId,
+    pub kind: telos_modules::ModuleKind,
+    pub source: Option<telos_modules::SourceLocation>,
     pub text: Arc<str>,
-    pub program: Arc<phalcom_ast::ast::Program>,
+    pub program: Arc<telos_ast::ast::Program>,
 }
 ```
 
@@ -763,7 +763,7 @@ The milestone must not regress REPL behavior.
 Canonical:
 
 ```rust
-pub use phalcom_modules::ModuleId;
+pub use telos_modules::ModuleId;
 ```
 
 Do not introduce another semantic `ModuleId`.
@@ -773,7 +773,7 @@ Do not introduce another semantic `ModuleId`.
 Canonical nominal declarations use:
 
 ```rust
-pub use phalcom_modules::DeclarationId;
+pub use telos_modules::DeclarationId;
 ```
 
 ## 8.3 Dispatch side
@@ -797,7 +797,7 @@ Define:
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CallableId {
     pub owner: DeclarationId,
-    pub selector: phalcom_common::selector::Selector,
+    pub selector: telos_common::selector::Selector,
     pub side: DispatchSide,
 }
 ```
@@ -838,12 +838,12 @@ Cross-generation caches use declaration/module identity plus source generation/f
 
 ## 8.7 LSP migration
 
-`phalcom-lsp/src/semantic/ids.rs` currently contains a legacy URI-backed `ModuleId(String)` and a newer semantic document mapping.
+`telos-lsp/src/semantic/ids.rs` currently contains a legacy URI-backed `ModuleId(String)` and a newer semantic document mapping.
 
 Migration order:
 
 1. keep `DocumentModuleMap` as an editor boundary;
-2. store `phalcom_modules::ModuleId` inside shared semantic state;
+2. store `telos_modules::ModuleId` inside shared semantic state;
 3. adapt URI -> semantic module before querying;
 4. replace LSP `ClassId` with shared declaration identity;
 5. replace LSP callable/field IDs;
@@ -857,7 +857,7 @@ Do not do a flag-day rewrite unless tests prove it is lower risk.
 
 ## 9.1 New source type nodes
 
-Add to `phalcom-ast/src/ast.rs`.
+Add to `telos-ast/src/ast.rs`.
 
 Recommended:
 
@@ -1015,7 +1015,7 @@ Typed closure parameters are deferred.
 
 This must be documented in diagnostics/tooling so users are not led to expect:
 
-```phalcom
+```telos
 |x: Int| { ... }
 ```
 
@@ -1066,7 +1066,7 @@ TYPE_REF :=
 
 Examples:
 
-```phalcom
+```telos
 Int
 String
 User
@@ -1076,13 +1076,13 @@ Never
 Dynamic
 ```
 
-The parser uses the ordinary Phalcom token stream.
+The parser uses the ordinary Telos token stream.
 
 ## 10.2 Binding declarations
 
 Required:
 
-```phalcom
+```telos
 const value: Int = 1
 let value: Int = expression
 ```
@@ -1103,7 +1103,7 @@ Annotation parse point: immediately after `parse_pattern()` and before `=`.
 
 Required:
 
-```phalcom
+```telos
 _name: String
 _name: String = "default"
 const _id: Int
@@ -1126,7 +1126,7 @@ Annotation parse point: after field identifier, before `=`.
 
 Required forms:
 
-```phalcom
+```telos
 run(value: Int)
 run(_ value: Int)
 run(label value: Int)
@@ -1141,7 +1141,7 @@ Today `parse_selector_params()` rejects a colon immediately following the first 
 
 With typing, this source:
 
-```phalcom
+```telos
 run(value: Int)
 ```
 
@@ -1161,7 +1161,7 @@ Exact cases:
 
 Input:
 
-```phalcom
+```telos
 value: Int
 ```
 
@@ -1177,7 +1177,7 @@ annotation = Some(Int)
 
 Input:
 
-```phalcom
+```telos
 to value: String
 ```
 
@@ -1193,7 +1193,7 @@ annotation = Some(String)
 
 Input:
 
-```phalcom
+```telos
 _ value: Int
 ```
 
@@ -1215,7 +1215,7 @@ The annotation describes the semantic parameter binding according to future rest
 
 Required:
 
-```phalcom
+```telos
 name=(put value: String) {
     ...
 }
@@ -1227,7 +1227,7 @@ Update the setter-specific parser path that currently constructs `ParameterDef` 
 
 Required:
 
-```phalcom
+```telos
 [_ key]=(put value: String) {
     ...
 }
@@ -1239,7 +1239,7 @@ Update the index-setter-specific manual `ParameterDef` construction.
 
 Required:
 
-```phalcom
+```telos
 run() -> Int {
     ...
 }
@@ -1286,7 +1286,7 @@ Do not silently ignore a written annotation.
 
 The parser may accept:
 
-```phalcom
+```telos
 let (a, b): Pair = value
 ```
 
@@ -1304,7 +1304,7 @@ Do not guess that the annotation applies independently to every bound name.
 
 Current variant syntax uses:
 
-```phalcom
+```telos
 @variant Name(foo:, bar:)
 ```
 
@@ -1316,7 +1316,7 @@ Do not change variant parsing in this milestone.
 
 Reserve, but do not claim first-milestone support unless implemented end-to-end:
 
-```phalcom
+```telos
 List<Int>
 Int | String
 (Int, String) -> Bool
@@ -1695,7 +1695,7 @@ Ordinary local value bindings do not become statically evaluable type expression
 
 For:
 
-```phalcom
+```telos
 class User { ... }
 const user: User = ...
 ```
@@ -1712,7 +1712,7 @@ TypeData::Nominal {
 
 For:
 
-```phalcom
+```telos
 from accounts import User
 const user: User = ...
 ```
@@ -1725,7 +1725,7 @@ Do not create a nominal type for the local alias spelling itself.
 
 For:
 
-```phalcom
+```telos
 import accounts
 const user: accounts.User = ...
 ```
@@ -1774,7 +1774,7 @@ type.annotation.unresolved_name
 
 Example:
 
-```phalcom
+```telos
 const value: DoesNotExist = ...
 ```
 
@@ -1789,7 +1789,7 @@ The program must not silently continue by treating that annotation as `Dynamic`.
 Use:
 
 ```text
-phalcom-native-meta
+telos-native-meta
 ```
 
 for normative native type metadata.
@@ -1871,7 +1871,7 @@ may provide stronger flow knowledge than an absent type expression.
 
 ## 15.5 `NativeReturnShape`
 
-Keep current `phalcom-native-surface::NativeReturnShape` for migration and cheap advisory inference.
+Keep current `telos-native-surface::NativeReturnShape` for migration and cheap advisory inference.
 
 Long term it should be generated or derived from richer metadata where possible to prevent drift.
 
@@ -1995,7 +1995,7 @@ Later variance metadata changes this relation without changing API shape.
 
 ## 16.8 Object/top relationship
 
-If all ordinary Phalcom runtime values are semantically instances beneath `Object`, nominal ancestry may naturally make:
+If all ordinary Telos runtime values are semantically instances beneath `Object`, nominal ancestry may naturally make:
 
 ```text
 T <: Object
@@ -2422,7 +2422,7 @@ Also produce true/false branch refinements where target is a statically resolved
 
 For:
 
-```phalcom
+```telos
 const x: T = expr
 ```
 
@@ -2444,7 +2444,7 @@ Current runtime semantics make uninitialized `let` read the surface absence valu
 
 Therefore:
 
-```phalcom
+```telos
 let x: Int
 ```
 
@@ -2537,7 +2537,7 @@ The type checker must reuse it.
 
 ## 21.2 Migration target
 
-Move/extract the VM-free flow engine into `phalcom-semantic`.
+Move/extract the VM-free flow engine into `telos-semantic`.
 
 A practical intermediate state can keep both advisory and typed facts in one traversal:
 
@@ -2560,7 +2560,7 @@ Assignment may refine current exact value knowledge but cannot replace the decla
 
 Example:
 
-```phalcom
+```telos
 let x: Number = 1
 x = 1.5
 ```
@@ -2571,7 +2571,7 @@ Current value may be `Float`; declared contract remains `Number`.
 
 Trusted test:
 
-```phalcom
+```telos
 if x.is(User) {
     ...
 }
@@ -2705,7 +2705,7 @@ Dynamic packs (`...`, computed labels) prevent complete static mapping. Do not g
 
 For:
 
-```phalcom
+```telos
 run() -> String {
     return 1
 }
@@ -2735,7 +2735,7 @@ If a body can fall through without a value and runtime returns absence/None, inc
 
 A declaration:
 
-```phalcom
+```telos
 run() -> String {
 }
 ```
@@ -2758,7 +2758,7 @@ and the body is valid for any declared result.
 
 ## 25.1 Declaration initializer
 
-```phalcom
+```telos
 _count: Int = 0
 ```
 
@@ -2798,7 +2798,7 @@ Do not freeze the first observed type as a permanent field contract.
 
 When assignment target resolves to a binding with declared annotation:
 
-```phalcom
+```telos
 let x: Number = 1
 x = "bad"
 ```
@@ -2833,7 +2833,7 @@ Explicit type annotation boundary.
 
 Example:
 
-```phalcom
+```telos
 let payload: Dynamic = external()
 ```
 
@@ -2845,7 +2845,7 @@ Do not report receiver-member absence based on Dynamic.
 
 Internal only in this milestone.
 
-Do not expose an `Unknown` runtime type object merely because `phalcom-type-syntax` has a native metadata token named `Unknown`.
+Do not expose an `Unknown` runtime type object merely because `telos-type-syntax` has a native metadata token named `Unknown`.
 
 ## 27.4 Unit
 
@@ -2903,7 +2903,7 @@ pub struct SemanticModuleInterface {
 }
 ```
 
-For the first milestone, this can live in `phalcom-semantic` and be built from linked module interfaces plus source surfaces.
+For the first milestone, this can live in `telos-semantic` and be built from linked module interfaces plus source surfaces.
 
 ## 28.3 Type dependency edges
 
@@ -3070,7 +3070,7 @@ type.constructor.explicit_return
 
 Example:
 
-```phalcom
+```telos
 const x: String = 1
 ```
 
@@ -3188,14 +3188,14 @@ Those modes retain current contract-weaving meaning.
 
 If a future option disables semantic checking for experimentation, it must be a separately named option and is not part of this milestone.
 
-## 32.4 `phalcom check`
+## 32.4 `telos check`
 
 Today this command is syntax-only.
 
 Upgrade path:
 
 ```text
-phalcom check
+telos check
   -> parse
   -> module resolution/linking where context exists
   -> semantic checking
@@ -3366,7 +3366,7 @@ Do not wrap ordinary runtime values to carry generic/type annotations.
 
 A value annotated:
 
-```phalcom
+```telos
 const values: List = ...
 ```
 
@@ -3441,16 +3441,16 @@ This section is normative enough to execute directly.
 Add:
 
 ```text
-phalcom-semantic
+telos-semantic
 ```
 
 to workspace members/default members.
 
-## 37.2 `phalcom-semantic/Cargo.toml`
+## 37.2 `telos-semantic/Cargo.toml`
 
 Create VM-free dependencies as described in §6.
 
-## 37.3 `phalcom-ast/src/ast.rs`
+## 37.3 `telos-ast/src/ast.rs`
 
 Add `TypeAnnotation` and first source type-reference representation.
 
@@ -3468,7 +3468,7 @@ IndexMethodDef
 
 Update derives only where valid.
 
-## 37.4 `phalcom-ast/src/parser.rs`
+## 37.4 `telos-ast/src/parser.rs`
 
 Implement helper:
 
@@ -3491,23 +3491,23 @@ method/getter/member return parsing
 
 Preserve error recovery.
 
-## 37.5 `phalcom-ast/tests/...`
+## 37.5 `telos-ast/tests/...`
 
 Add parser/snapshot fixtures for every supported annotation position and error condition.
 
-## 37.6 `phalcom-modules/src/resolver.rs`
+## 37.6 `telos-modules/src/resolver.rs`
 
 Add parsed-source caching/API.
 
 Avoid dropping `Arc<Program>` after interface build.
 
-## 37.7 `phalcom-modules/src/interface.rs`
+## 37.7 `telos-modules/src/interface.rs`
 
 Where required, enrich declaration interface metadata with declaration kind/type-surface references or provide a semantic-layer builder that can consume source surfaces after linking.
 
 Do not move checker logic into this crate.
 
-## 37.8 `phalcom-modules/src/linker.rs`
+## 37.8 `telos-modules/src/linker.rs`
 
 Add/extend declaration-reference resolution if needed:
 
@@ -3519,29 +3519,29 @@ returning canonical declaration identity.
 
 Do not overload value `SymbolId` if declaration kind validation matters.
 
-## 37.9 `phalcom-modules/src/graph.rs`
+## 37.9 `telos-modules/src/graph.rs`
 
 Use existing `TypeReference` edges.
 
 No new parallel graph.
 
-## 37.10 `phalcom-semantic/src/types/store.rs`
+## 37.10 `telos-semantic/src/types/store.rs`
 
 Implement TypeStore, interning, special IDs, kind lookup.
 
-## 37.11 `phalcom-semantic/src/types/relation.rs`
+## 37.11 `telos-semantic/src/types/relation.rs`
 
 Implement relation kernel.
 
-## 37.12 `phalcom-semantic/src/types/evidence.rs`
+## 37.12 `telos-semantic/src/types/evidence.rs`
 
 Implement knowledge/evidence separation.
 
-## 37.13 `phalcom-semantic/src/types/annotation.rs`
+## 37.13 `telos-semantic/src/types/annotation.rs`
 
 Implement source annotation resolution.
 
-## 37.14 `phalcom-semantic/src/types/native.rs`
+## 37.14 `telos-semantic/src/types/native.rs`
 
 Normalize native metadata.
 
@@ -3550,7 +3550,7 @@ Normalize native metadata.
 Move or adapt VM-free modules from:
 
 ```text
-phalcom-lsp/src/semantic/facts.rs
+telos-lsp/src/semantic/facts.rs
 callable.rs
 scope.rs
 dispatch.rs
@@ -3575,25 +3575,25 @@ editor formatting
 
 The implementation may initially re-export moved types to minimize churn.
 
-## 37.16 `phalcom-lsp/src/semantic/invalidation.rs`
+## 37.16 `telos-lsp/src/semantic/invalidation.rs`
 
 Extend declaration fingerprints with type annotations.
 
 Eventually move core invalidation model to shared crate.
 
-## 37.17 `phalcom-lsp/src/hover.rs`
+## 37.17 `telos-lsp/src/hover.rs`
 
 Consume declared/checked types in addition to advisory shapes.
 
-## 37.18 `phalcom-lsp/src/inlay_hints.rs`
+## 37.18 `telos-lsp/src/inlay_hints.rs`
 
 Suppress hints redundant with written annotations.
 
-## 37.19 `phalcom-lsp/src/diagnostics.rs`
+## 37.19 `telos-lsp/src/diagnostics.rs`
 
 Accept shared semantic diagnostics in addition to parser errors.
 
-## 37.20 `phalcom-core/src/modules/compile.rs`
+## 37.20 `telos-core/src/modules/compile.rs`
 
 Retain parsed programs in `CompiledModule`.
 
@@ -3607,19 +3607,19 @@ Semantic(Vec<SemanticDiagnostic>)
 
 or a report object.
 
-## 37.21 `phalcom-core/src/interpret.rs`
+## 37.21 `telos-core/src/interpret.rs`
 
 Use retained AST for compiled programs.
 
 Keep source-parsing entry points for REPL/legacy convenience.
 
-## 37.22 `phalcom-core/src/compiler/lib/mod.rs`
+## 37.22 `telos-core/src/compiler/lib/mod.rs`
 
 Add AST-based compile entry if required.
 
 Do not embed the checker into bytecode emission.
 
-## 37.23 `phalcom-core/src/compiler/attributes.rs`
+## 37.23 `telos-core/src/compiler/attributes.rs`
 
 Update every synthesized AST struct literal for new annotation fields.
 
@@ -3627,13 +3627,13 @@ Where a generated member semantically inherits a field annotation, do so only if
 
 Otherwise set `None`.
 
-## 37.24 `phalcom-core/src/compiler/lib/class_decl.rs`
+## 37.24 `telos-core/src/compiler/lib/class_decl.rs`
 
 Update struct literals/helpers.
 
 No type-specific dispatch changes.
 
-## 37.25 `phalcom-core/bin/phalcom/cli.rs`
+## 37.25 `telos-core/bin/telos/cli.rs`
 
 Upgrade `check` only after semantic checker pipeline is available.
 
@@ -3663,7 +3663,7 @@ No source syntax yet.
 
 ```sh
 cargo check --workspace
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 ```
 
 ## Phase B — source annotation AST
@@ -3779,7 +3779,7 @@ Measure, fix regressions, finalize fingerprints and snapshot reuse.
 
 Must cover:
 
-```phalcom
+```telos
 const x: Int = 1
 let x: Int = 1
 _name: String
@@ -3821,7 +3821,7 @@ Negative:
 
 Local class:
 
-```phalcom
+```telos
 class User {}
 const u: User = ...
 ```
@@ -3856,13 +3856,13 @@ Unknown/Dynamic result tests.
 
 Valid:
 
-```phalcom
+```telos
 const x: Int = 1
 ```
 
 Invalid:
 
-```phalcom
+```telos
 const x: String = 1
 ```
 
@@ -3971,7 +3971,7 @@ Instrument parser calls for project compile and assert no second bytecode-loweri
 
 Source:
 
-```phalcom
+```telos
 const port: String = 8080
 ```
 
@@ -3979,7 +3979,7 @@ Expected:
 
 ```text
 error[type.binding.initializer_mismatch]: initializer for `port` is not assignable to declared type `String`
-  --> file.ph:1:22
+  --> file.telos:1:22
    |
  1 | const port: String = 8080
    |             ------   ^^^^ has type Int
@@ -3991,7 +3991,7 @@ Exact renderer formatting may follow current diagnostic style.
 
 ## 40.2 Argument
 
-```phalcom
+```telos
 send(port: Int) { ... }
 
 send("8080")
@@ -4008,7 +4008,7 @@ selector: send(port)
 
 ## 40.3 Return
 
-```phalcom
+```telos
 port() -> Int {
   "8080"
 }
@@ -4020,7 +4020,7 @@ Secondary: `Int`.
 
 ## 40.4 Unknown
 
-```phalcom
+```telos
 const user: User = plugin.load()
 ```
 
@@ -4095,7 +4095,7 @@ A later design may choose explicit type lambdas/partial application.
 
 Future declaration syntax is intended to use unary-style markers:
 
-```phalcom
+```telos
 class Producer<+T>
 class Consumer<-T>
 class Cell<T>
@@ -4192,14 +4192,14 @@ Mitigation:
 
 Mitigation:
 
-- converge on `phalcom_modules::ModuleId` + `DeclarationId`;
+- converge on `telos_modules::ModuleId` + `DeclarationId`;
 - URI identity stays at editor boundary.
 
 ## Risk 6 — native type truth remains duplicated
 
 Mitigation:
 
-- normalize `phalcom-native-meta`;
+- normalize `telos-native-meta`;
 - treat `NativeReturnShape` as transition/advisory.
 
 ## Risk 7 — attribute-generated APIs differ between compiler and tooling
@@ -4213,7 +4213,7 @@ Mitigation:
 
 Mitigation:
 
-- use ordinary Phalcom lexer;
+- use ordinary Telos lexer;
 - source annotation syntax lowers to ordinary type-denoting semantic entities;
 - restrict static evaluation by phase/effect, not unrelated semantics.
 
@@ -4240,7 +4240,7 @@ The first functional typing milestone is complete only when all of these are tru
 
 ## Identity
 
-- [ ] shared checker uses `phalcom_modules::ModuleId`;
+- [ ] shared checker uses `telos_modules::ModuleId`;
 - [ ] nominal identities derive from canonical declaration identity;
 - [ ] LSP URI keys are not canonical language identities.
 
@@ -4295,7 +4295,7 @@ The first functional typing milestone is complete only when all of these are tru
 ## Tests
 
 - [ ] `cargo check --workspace`;
-- [ ] new `phalcom-semantic` unit tests;
+- [ ] new `telos-semantic` unit tests;
 - [ ] AST/parser tests;
 - [ ] module/linker type-resolution tests;
 - [ ] checker tests;
@@ -4361,7 +4361,7 @@ After this milestone, recommended order is:
 
 The engineering team should use this invariant to reject tempting shortcuts:
 
-> Phalcom has one dynamic object/message language. Static typing is a canonical semantic analysis of that language, not a parallel erased type language. Source annotations state intent; static inference supplies evidence; proven contradictions are errors; uncertainty remains explicit; runtime execution remains dynamically dispatched unless a separate language feature explicitly changes it.
+> Telos has one dynamic object/message language. Static typing is a canonical semantic analysis of that language, not a parallel erased type language. Source annotations state intent; static inference supplies evidence; proven contradictions are errors; uncertainty remains explicit; runtime execution remains dynamically dispatched unless a separate language feature explicitly changes it.
 
 A correct implementation therefore has:
 

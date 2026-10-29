@@ -36,12 +36,12 @@ Reader behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 033945a9645c3066ef9f4d93b27eda24fd04557f
 ```
 
-`packages/universe/src/functional/reader.ph` is clean at plan start with
+`packages/universe/src/functional/reader.telos` is clean at plan start with
 SHA-256
 `53e1ccb0137ab2c8ecb6f5508a856d21498b881c592d07afd78c0df8e9d74465`.
 `map` returns `Reader<R, U>`; its deferred closure runs the original Reader
@@ -60,7 +60,7 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P10-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/reader.ph`.
+- `packages/universe/src/functional/reader.telos`.
 
 ## 5. Normative authority
 
@@ -82,7 +82,7 @@ source review does not establish linked semantic identity or runtime behavior.
 
 The comment belongs immediately above
 `map<U>(_ f: (T) -> U) -> Reader<R, U>` in
-`packages/universe/src/functional/reader.ph`. `Reader.map` remains a deferred
+`packages/universe/src/functional/reader.telos`. `Reader.map` remains a deferred
 source wrapper; `self.run(environment)` and `f.call(...)` remain the
 implementation. No module path, source/native mapping, representation,
 signature, or behavior change is authorized.
@@ -124,7 +124,7 @@ signature, or behavior change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/reader.ph` — one method comment.
+- `packages/universe/src/functional/reader.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P11 evidence.
@@ -147,7 +147,7 @@ signature, or behavior change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `map` still creates a Reader closure that calls the original Reader with the same environment and transforms its result | Live `reader.ph` | Stop and revise plan before editing |
+| `map` still creates a Reader closure that calls the original Reader with the same environment and transforms its result | Live `reader.telos` | Stop and revise plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers

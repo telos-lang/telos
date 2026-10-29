@@ -1,4 +1,4 @@
-# Phalcom Semantic Capability Gap Closure Report
+# Telos Semantic Capability Gap Closure Report
 
 Date: 2026-08-27
 
@@ -55,7 +55,7 @@ Category results:
 Technical 03 generics: 19 passed
 capabilities:          128 passed
 incremental:            87 passed
-phalcom-semantic lib:   38 passed
+telos-semantic lib:   38 passed
 full semantic target:  468 passed, 12 intentional ignored
 ```
 
@@ -66,16 +66,16 @@ their tests still passed.
 Additional gates passed:
 
 ```text
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 cargo fmt --all -- --check
 git diff --check
 ```
 
 ## Baseline failure
 
-`cargo clippy -p phalcom-semantic --all-targets -- -D warnings` remains red on
+`cargo clippy -p telos-semantic --all-targets -- -D warnings` remains red on
 the pre-existing generated native surface: 259 `clippy::deref_addrof`
-diagnostics in `phalcom-native-surface/src/generated.rs`. This is outside the
+diagnostics in `telos-native-surface/src/generated.rs`. This is outside the
 semantic gap changes and was not absorbed into this closure.
 
 ## Ledgers and remaining gaps

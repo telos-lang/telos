@@ -8,7 +8,7 @@
 //! untouched, so structured results are never recovered by scraping free-form
 //! output.
 
-use phalcom_core::vm::RuntimeOutput;
+use telos_core::vm::RuntimeOutput;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 

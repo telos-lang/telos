@@ -5,7 +5,7 @@ kind: implementation-status
 status: IN_PROGRESS
 completion: PARTIAL
 verification: BASELINE_BLOCKED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared: 2026-10-12
 prepared_against_revision: b00d75b3ac9f50d37cf9abfddfde00917e099031

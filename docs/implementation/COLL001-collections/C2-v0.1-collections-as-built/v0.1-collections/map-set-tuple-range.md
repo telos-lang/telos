@@ -1,10 +1,10 @@
 # U-COLLTYPES — Work order: the native collection runtime classes `Map` / `Set` / `Tuple` / `Range`
 
 _Self-contained implementation plan for **one** implementer (dispatched as four **serialized** phases —
-they share the spine files `heap.rs`/`universe.rs`/`core.ph`, so they cannot fan out in parallel; see §4.1).
+they share the spine files `heap.rs`/`universe.rs`/`core.telos`, so they cannot fan out in parallel; see §4.1).
 **Reviewer ON** (deep VM change — new arena arms + a scoped floor amendment) — hand every phase diff to
-`phalcom-reviewer`; never self-approve. **Worktree isolation** (mutates `heap.rs`/`universe.rs`/`core.ph`
-while U-ITER, U-FIBER, and the U-CORE `core.ph` track are live). Green gate: `./scripts/verify.sh` exits 0 +
+`telos-reviewer`; never self-approve. **Worktree isolation** (mutates `heap.rs`/`universe.rs`/`core.telos`
+while U-ITER, U-FIBER, and the U-CORE `core.telos` track are live). Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean, **per phase**. Grounded in
 **[TDR-0028](../../../../decisions/accepted/0028-collections-representation-and-literals.md)** (native heap arms, hashing
 contract, §1 representation table), **[map-and-set.md](../../../spec/current/stdlib/map-and-set.md)**,
@@ -48,14 +48,14 @@ following must land:
 - an **omnibus note** appended to the ADR-0023-style amendment register covering the same set.
 
 The raw-primitive census (the amendment's payload), justified per ADR-0019 §1's **derivability test** — each
-reads heap/hash-table representation no existing `.ph`-visible primitive exposes:
+reads heap/hash-table representation no existing `.telos`-visible primitive exposes:
 
 | Class | Raw floor primitives (native, internal `raw*`) | Why underivable (ADR-0019 §1) |
 |---|---|---|
-| `Map` | `Map.class::new()`; `rawSize`; `rawGet(_)`; `rawPut(_,_)`; `rawHas(_)`; `rawRemove(_)`; `rawKeyAt(_)`; `rawValueAt(_)` (**8**) | a hash table keyed by the key's **Phalcom** `hash`+`==`; `.ph` cannot build a hash index (no bucket storage, no handle access), and O(n) `.ph`-over-`List` is the rejected alternative (ADR-0032 §Alternatives). |
+| `Map` | `Map.class::new()`; `rawSize`; `rawGet(_)`; `rawPut(_,_)`; `rawHas(_)`; `rawRemove(_)`; `rawKeyAt(_)`; `rawValueAt(_)` (**8**) | a hash table keyed by the key's **Telos** `hash`+`==`; `.telos` cannot build a hash index (no bucket storage, no handle access), and O(n) `.telos`-over-`List` is the rejected alternative (ADR-0032 §Alternatives). |
 | `Set` | `Set.class::new()`; `rawSize`; `rawAdd(_)`; `rawHas(_)`; `rawRemove(_)`; `rawAt(_)` (**6**) | same hash-set representation; may **share the Map backing helper** (a set is a keys-only ordered hash map). |
-| `Tuple` | `Tuple.class::fromList(_)`; `rawSize`; `rawAt(_)` (**3**) | a fixed-length immutable `Value` slice — allocation + length + indexed slice read below the `.ph` boundary. `hash`/`==`/`each` stay `.ph` (DEC-CT-D). |
-| `Range` | `Range.class::new(_,_,_)`; `rawStart`; `rawEnd`; `rawInclusive` (**4**) | three native fields; everything else (`each`/`size`/`includes`/`first`/`last`/`toList`/`iterate`) is `.ph` over these getters + `Number` arithmetic (laziness ⇒ no element storage). |
+| `Tuple` | `Tuple.class::fromList(_)`; `rawSize`; `rawAt(_)` (**3**) | a fixed-length immutable `Value` slice — allocation + length + indexed slice read below the `.telos` boundary. `hash`/`==`/`each` stay `.telos` (DEC-CT-D). |
+| `Range` | `Range.class::new(_,_,_)`; `rawStart`; `rawEnd`; `rawInclusive` (**4**) | three native fields; everything else (`each`/`size`/`includes`/`first`/`last`/`toList`/`iterate`) is `.telos` over these getters + `Number` arithmetic (laziness ⇒ no element storage). |
 
 **Net floor delta:** **+21 installed bindings** (8+6+3+4), all **new distinct fns** except where `Set` reuses
 `Map`'s backing helper (the *Rust helper* is shared; the *bindings* are distinct). This is **larger than
@@ -74,7 +74,7 @@ Build the four native collection runtime classes as arena arms —
 `Object::Map`/`Object::Set`/`Object::Tuple`/`Object::Range` over the handle heap
 ([TDR-0008](../../../../decisions/accepted/0008-handle-arena-heap.md)), mirroring `List`'s `ListObject`
 ([TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md)) — each with a **thin native raw-primitive
-floor** and its **public protocol authored in `.ph`**, such that all four pass the **U-CORE-5 conformance
+floor** and its **public protocol authored in `.telos`**, such that all four pass the **U-CORE-5 conformance
 harness** and the Q5 mutability/hashability contract holds: `Map`/`Set` are **mutable ⇒ identity `hash`, not
 valid keys**; `Tuple`/`Range` are **immutable ⇒ value `hash`, valid keys**.
 
@@ -104,36 +104,36 @@ valid keys**; `Tuple`/`Range` are **immutable ⇒ value `hash`, valid keys**.
   landed (U-FIBER Phase 0 cites "the just-landed U-CORE-6 unwind"), enforce; the core classes ship regardless.
 - **Iteration contract (ADR-0035 / iteration.md)** — each class implements `iterate(_)`/`iteratorValue(_)`
   (§3.5) to be `for`-/`each`-iterable. The **U-ITER** surface (`for`) may not have landed yet; this unit
-  ships the two selectors regardless (they are ordinary `.ph` methods over the raw primitives, independent
+  ships the two selectors regardless (they are ordinary `.telos` methods over the raw primitives, independent
   of the `for` lowering).
 - Baseline `./scripts/verify.sh` green before the first edit. Re-run `graphify affected "heap.rs"`,
-  `graphify affected "universe.rs"`, `graphify affected "core.ph"` and **check the concurrent U-ITER /
-  U-FIBER / U-CORE `core.ph` editors** (§4.1) — worktree isolation is mandatory.
+  `graphify affected "universe.rs"`, `graphify affected "core.telos"` and **check the concurrent U-ITER /
+  U-FIBER / U-CORE `core.telos` editors** (§4.1) — worktree isolation is mandatory.
 
 ## 3. Design (ordered phases — realise the specs; do not re-litigate the model)
 
 > Per [TDR-0018](../../../../decisions/accepted/0018-kernel-list-native-array-protocol.md) each collection "its own unit,"
-> these **could** dispatch as four sub-units — but they share `heap.rs`/`universe.rs`/`core.ph`, so they
+> these **could** dispatch as four sub-units — but they share `heap.rs`/`universe.rs`/`core.telos`, so they
 > **serialize** as ordered phases behind one worktree. All four instantiate the **same U-CORE-5 harness**.
-> The native-vs-`.ph` split is fixed by ADR-0032 §1: **native arm + raw primitives, `.ph` protocol +
-> combinators**. Follow the `List` shape exactly (`list.rs` + `primitive/list.rs` + `core.ph` L163).
+> The native-vs-`.telos` split is fixed by ADR-0032 §1: **native arm + raw primitives, `.telos` protocol +
+> combinators**. Follow the `List` shape exactly (`list.rs` + `primitive/list.rs` + `core.telos` L163).
 
 ### Phase 1 — `Map` + `Set` (the hash collections; the deepest diff — land first)
 
 **Arms.** New `src/map.rs` `MapObject` and `src/set.rs` `SetObject` (or one shared `src/hashcoll.rs`), added as
 `Object::Map(MapObject)` / `Object::Set(SetObject)` in `heap.rs` (mirroring `Object::List`). Backing store:
 an **insertion-ordered** entry vector `Vec<(Value, Value)>` (Set: `Vec<Value>`) **plus** a
-`HashMap<i64, SmallVec<usize>>` index from the key's **Phalcom hash** (a `Number`, truncated to `i64`) to
+`HashMap<i64, SmallVec<usize>>` index from the key's **Telos hash** (a `Number`, truncated to `i64`) to
 entry indices. Insertion order gives the protocol's **deterministic iteration** law (map-and-set.md §2:
 "stable within a run"); the index gives O(1) lookup. `alloc_map`/`map`/`map_mut`/`as_map` + `expect_map`
 follow the `List` accessor set (`heap.rs` L152/323/335/343; `primitive/mod.rs` L224).
 
 **Raw primitives (§0 gate).** `Map`: `new`, `rawSize`, `rawGet(_)`, `rawPut(_,_)`, `rawHas(_)`,
 `rawRemove(_)`, `rawKeyAt(_)`, `rawValueAt(_)`. `Set`: `new`, `rawSize`, `rawAdd(_)`, `rawHas(_)`,
-`rawRemove(_)`, `rawAt(_)`. Internal (`raw*`), wrapped by `.ph`.
+`rawRemove(_)`, `rawAt(_)`. Internal (`raw*`), wrapped by `.telos`.
 
 **The key-hashing crux (§Rubric — the load-bearing subtlety).** "Keyed by `hash`+`==`"
-([TDR-0028](../../../../decisions/accepted/0028-collections-representation-and-literals.md)) means **Phalcom** `hash`/`==`,
+([TDR-0028](../../../../decisions/accepted/0028-collections-representation-and-literals.md)) means **Telos** `hash`/`==`,
 not Rust's `Value: Hash`/`value_eq` (`value.rs` L245/314 — those give **identity** for `Value::Obj`, which is
 **wrong** for a value-keyed `Tuple`). So `rawGet`/`rawPut`/`rawHas`/`rawRemove` must **re-enter the VM**:
 send `hash` to the key to get its bucket, and send `==` to disambiguate collisions. Two hard constraints:
@@ -146,11 +146,11 @@ send `hash` to the key to get its bucket, and send `==` to disambiguate collisio
   collection (`List`/`Map`/`Set`) — their identity `hash` is inconsistent with structural `==`
   (collection-protocol L48–52). Enforced by a raised `Error` (needs U-CORE-6).
 
-**`.ph` protocol (`core.ph`, new `class Map` / `class Set`).** Per map-and-set.md §2/§3:
+**`.telos` protocol (`core.telos`, new `class Map` / `class Set`).** Per map-and-set.md §2/§3:
 `Map`: `at(_)`→`rawGet` (returns `Some`/`None`), `at(_,put:)`→`rawPut` (returns `self`), `size`→`rawSize`,
 `includes(_)`→`rawHas`, `remove(_)`→`rawRemove` (returns `self`), `keys`/`values` (a `List` in iteration
 order, over `rawKeyAt`/`rawValueAt`+`rawSize`), `each(_)` (2-arg `{ k, v => }` over `rawKeyAt`/`rawValueAt`),
-`==(_)` (structural: same key set, pairwise-`==` values — `.ph`, guarded by `isA(Map)`), `!=(_)` (routes
+`==(_)` (structural: same key set, pairwise-`==` values — `.telos`, guarded by `isA(Map)`), `!=(_)` (routes
 through `==`, the §1.3-U-CORE-5 `==`⊗`!=` decoupling hazard). `Set`: `add(_)`, `includes(_)`, `size`,
 `remove(_)`, `each(_)` (1-arg), `==(_)` (same members, order-independent), `!=(_)`.
 
@@ -169,15 +169,15 @@ structural, not merely convention — tuple-and-range.md §1: "mutation selector
 construction path until the `(a,b)` literal lands in U-COLL), `rawSize`, `rawAt(_)` (`Some`/`None`, total,
 mirroring `list_raw_at`). **No mutation primitive.**
 
-**`.ph` protocol (`core.ph`, new `class Tuple`).** `at(_)`→`rawAt`, `size`→`rawSize`, `each(_)` (1-arg over
+**`.telos` protocol (`core.telos`, new `class Tuple`).** `at(_)`→`rawAt`, `size`→`rawSize`, `each(_)` (1-arg over
 `rawAt`+`rawSize`), `==(_)` (structural, `isA(Tuple)`-guarded, index-wise), `!=(_)`, `hash` (**value hash**,
-DEC-CT-D — recommended `.ph` fold over `rawAt`+element `.hash`, order-sensitive combine). `iterate`/
+DEC-CT-D — recommended `.telos` fold over `rawAt`+element `.hash`, order-sensitive combine). `iterate`/
 `iteratorValue` as an integer cursor (identical shape to `List`'s, §3.5).
 
 **Hashing (DEC-CT-D).** Value hash = order-sensitive combine of `element.hash`
-(collection-protocol H2). Recommended: a **`.ph` fold** (`hash => …reduce over rawAt with acc = acc*31 +
+(collection-protocol H2). Recommended: a **`.telos` fold** (`hash => …reduce over rawAt with acc = acc*31 +
 element.hash…`) — **zero new floor**, and it inherits element hashes so it is automatically Int/Float-split
-safe (§5, forward-compat §4). Fallback if `.ph` `Number` arithmetic proves too weak for a good combine: a
+safe (§5, forward-compat §4). Fallback if `.telos` `Number` arithmetic proves too weak for a good combine: a
 native `tuple_hash` primitive (a scoped **+1** on the §0 amendment). Consistency law: `A == B ⇒ A.hash ==
 B.hash` (R-INV-1.3) — the fold satisfies it because it is a deterministic function of element hashes, and
 `Tuple#==` compares those same elements.
@@ -190,21 +190,21 @@ element buffer** — laziness, tuple-and-range.md §2 RG-2), `Object::Range(Rang
 
 **Raw primitives (§0 gate).** `Range.class::new(start, end, inclusive)` (until the `..`/`...` sigils
 activate in U-COLL — reserved-inactive per ADR-0032 §3.3, **committed convention `a..b` inclusive / `a...b`
-exclusive**), `rawStart`, `rawEnd`, `rawInclusive`. **That is the whole floor** — everything else is `.ph`.
+exclusive**), `rawStart`, `rawEnd`, `rawInclusive`. **That is the whole floor** — everything else is `.telos`.
 
-**`.ph` protocol (`core.ph`, new `class Range`).** All lazy, over the three getters + `Number` arithmetic:
+**`.telos` protocol (`core.telos`, new `class Range`).** All lazy, over the three getters + `Number` arithmetic:
 `size` (`inclusive ? end-start+1 : end-start`, clamped ≥ 0), `includes(_)` (`start <= n && (inclusive ? n <=
 end : n < end)`), `first`→`rawStart`, `last` (`inclusive ? end : end-1`), `each(_)` (**generates** `a, a+1,
 …`; no allocation), `toList` (materialize into a `List` via `each`+`add` — the explicit escape hatch),
 `==(_)` (structural over the generated sequence, or normalized `start`/`end`/`inclusive`; `isA(Range)`-guarded),
-`!=(_)`, `hash` (**value hash**, `.ph` fold over `rawStart`/`rawEnd`/`rawInclusive` hashes — immutable ⇒
+`!=(_)`, `hash` (**value hash**, `.telos` fold over `rawStart`/`rawEnd`/`rawInclusive` hashes — immutable ⇒
 hashable). `iterate(cursor)`/`iteratorValue(cursor)`: cursor is an integer offset; `iteratorValue` = `start +
 cursor`; `iterate` advances while `cursor < size`. Laziness must hold for `Range.new(1, 1000000, true)`
 (§Test).
 
 ### 3.5 Iteration protocol (all four phases — ADR-0035 / iteration.md §1)
 
-Every class implements `iterate(_)`/`iteratorValue(_)` as **ordinary `.ph` sends** (not sacred, not inlined
+Every class implements `iterate(_)`/`iteratorValue(_)` as **ordinary `.telos` sends** (not sacred, not inlined
 — ADR-0035 §4), so `for`/`each`/`map`/`filter`/`reduce` fall out for free once U-ITER lands. The cursor is a
 **local** value (integer for `List`/`Tuple`/`Range`/ordered `Map`/`Set` via `rawKeyAt`/`rawAt`) — **never** a
 collection-global position (L7 stateless-iteration law; forward-compat §1 fiber-safety). For `Map`/`Set` the
@@ -218,7 +218,7 @@ cursor value yielded by `iteratorValue` is a design point: **DEC-CT-E** (recomme
   admitted. Handled by **rejection** at `rawPut`/`rawAdd` (DEC-CT-C), not by a value-hash override on mutable
   classes. Pin a negative test (mutable key → raised `Error`).
 - **native-frame ⊗ re-entrant key dispatch ⊗ Fiber (map-and-set.md / ADR-0030 §4).** `rawGet`/`rawPut`
-  re-enter Phalcom to send `hash`/`==` on keys. A key whose `hash`/`==` tries to `Fiber.yield` sits under a
+  re-enter Telos to send `hash`/`==` on keys. A key whose `hash`/`==` tries to `Fiber.yield` sits under a
   native `block_call`-equivalent frame → **`CannotYieldAcrossNativeFrame`** (correct, expected — document
   it; do not engineer around it). No native fiber stacks are introduced (ADR-0009/GC preserved).
 - **Borrow-model fragility (STANDING RISK).** The re-entrant `hash`/`==` sends inside the hash primitives
@@ -233,33 +233,33 @@ cursor value yielded by `iteratorValue` is a design point: **DEC-CT-E** (recomme
   `Value` `match` this unit touches must keep a `_ =>` arm so a future `Fiber`/numeric arm still compiles
   (`object_hash`'s defensive catch-all, `primitive/object.rs` L82, is the model).
 - **inline-cache ⊗ mutable-hierarchy:** N/A — no inline cache here; dispatch is ordinary method lookup.
-- **Precedent:** `List`'s native-arm/`.ph`-protocol split (ADR-0020) — the exact template. Rejected
-  alternative (`.ph`-over-`List` buckets: O(n) lookup, awkward `.ph` hashing) is in ADR-0032 §Alternatives —
+- **Precedent:** `List`'s native-arm/`.telos`-protocol split (ADR-0020) — the exact template. Rejected
+  alternative (`.telos`-over-`List` buckets: O(n) lookup, awkward `.telos` hashing) is in ADR-0032 §Alternatives —
   do not reopen.
 
 ## 4. Confirmed write-set (tight; **serialized** across phases — shared spine files)
 
 | File | Why | Phase |
 |---|---|---|
-| `phalcom-core/src/map.rs` + `src/set.rs` (**new**; or one `src/hashcoll.rs`) | `MapObject`/`SetObject` backing structs (ordered entries + hash index) | 1 |
-| `phalcom-core/src/tuple.rs` (**new**) | `TupleObject { Box<[Value]> }` | 2 |
-| `phalcom-core/src/range.rs` (**new**) | `RangeObject { start, end, inclusive }` | 3 |
-| `phalcom-core/src/heap.rs` **(SPINE)** | `Object::Map/Set/Tuple/Range` variants + `alloc_*`/`*`/`*_mut`/`as_*` accessors | 1,2,3 |
-| `phalcom-core/src/primitive/map.rs` + `set.rs` + `tuple.rs` + `range.rs` (**new**) | the raw floor primitives per class | 1,2,3 |
-| `phalcom-core/src/primitive/mod.rs` **(SPINE)** | `expect_map`/`expect_set`/`expect_tuple`/`expect_range` + `mod` decls | 1,2,3 |
-| `phalcom-core/src/lib.rs` (or `mod.rs`) **(SPINE)** | `mod map/set/tuple/range;` declarations | 1,2,3 |
-| `phalcom-core/src/universe.rs` **(SPINE)** | `make_core_class` for each + `Classes` fields + `install_primitives` + **floor-census bump** (§0) | 1,2,3 |
-| `phalcom-core/core/core.ph` **(SPINE — never two editors)** | `class Map`/`Set`/`Tuple`/`Range` `.ph` protocol | 1,2,3 |
-| `phalcom-core/tests/collections_contract.rs` | `build_map`/`build_set`/`build_tuple`/`build_range` + one `#[test]` each (extend U-CORE-5 harness) | 1,2,3 |
-| `phalcom-core/tests/lang/collections/` + `tests/lang.rs` | `.ph` golden corpus + per-class extras | 1,2,3 |
-| `phalcom-core/tests/invariants.rs` | R-INV-0.1 census bump (+21) + arm-registration invariant | 1,2,3 |
+| `telos-core/src/map.rs` + `src/set.rs` (**new**; or one `src/hashcoll.rs`) | `MapObject`/`SetObject` backing structs (ordered entries + hash index) | 1 |
+| `telos-core/src/tuple.rs` (**new**) | `TupleObject { Box<[Value]> }` | 2 |
+| `telos-core/src/range.rs` (**new**) | `RangeObject { start, end, inclusive }` | 3 |
+| `telos-core/src/heap.rs` **(SPINE)** | `Object::Map/Set/Tuple/Range` variants + `alloc_*`/`*`/`*_mut`/`as_*` accessors | 1,2,3 |
+| `telos-core/src/primitive/map.rs` + `set.rs` + `tuple.rs` + `range.rs` (**new**) | the raw floor primitives per class | 1,2,3 |
+| `telos-core/src/primitive/mod.rs` **(SPINE)** | `expect_map`/`expect_set`/`expect_tuple`/`expect_range` + `mod` decls | 1,2,3 |
+| `telos-core/src/lib.rs` (or `mod.rs`) **(SPINE)** | `mod map/set/tuple/range;` declarations | 1,2,3 |
+| `telos-core/src/universe.rs` **(SPINE)** | `make_core_class` for each + `Classes` fields + `install_primitives` + **floor-census bump** (§0) | 1,2,3 |
+| `telos-core/core/core.telos` **(SPINE — never two editors)** | `class Map`/`Set`/`Tuple`/`Range` `.telos` protocol | 1,2,3 |
+| `telos-core/tests/collections_contract.rs` | `build_map`/`build_set`/`build_tuple`/`build_range` + one `#[test]` each (extend U-CORE-5 harness) | 1,2,3 |
+| `telos-core/tests/lang/collections/` + `tests/lang.rs` | `.telos` golden corpus + per-class extras | 1,2,3 |
+| `telos-core/tests/invariants.rs` | R-INV-0.1 census bump (+21) + arm-registration invariant | 1,2,3 |
 | [TDR-0033](../../../../decisions/accepted/0033-amend-floor-admit-collection-container-primitives.md) (**Proposed, Phase 0**) | the §0 ADR-0019 amendment | 0 |
 
 **Deliberately NOT in scope:** any **literal** parser/lexer/compiler surface (`{k:v}`/`(a,b)`/`#{…}`/`..` —
 that is **U-COLL** / U-LEX, ADR-0032 §3); the `for`/`break`/`continue` lowering (**U-ITER**); `Fiber`
 machinery (**U-FIBER**); the combinator library beyond what falls out of the protocol (`map`/`filter`/`reduce`
-are the existing `.ph` U-STD defaults — they inherit onto each new class via the protocol, no rewrite here);
-`value.rs` `value_eq`/`Value: Hash` (**no change** — structural `==` is `.ph`, key hashing sends Phalcom
+are the existing `.telos` U-STD defaults — they inherit onto each new class via the protocol, no rewrite here);
+`value.rs` `value_eq`/`Value: Hash` (**no change** — structural `==` is `.telos`, key hashing sends Telos
 `hash`; listed to make the non-edit explicit).
 
 ### 4.1 Write-set collision risk (flag, don't resolve)
@@ -267,8 +267,8 @@ are the existing `.ph` U-STD defaults — they inherit onto each new class via t
   mutates `heap.rs` (`Object::Fiber`) and `universe.rs` — **serialize** against it (worktree isolation
   mandatory for both; whichever lands second rebases its arm additively — both are pure new `Object`
   variants, so the merge is additive, not conflicting, but must not be co-scheduled).
-- **`core.ph` — never two editors.** **U-ITER** (`List#iterate`), **U-FIBER** (`class Fiber`), and the
-  **U-CORE `core.ph` track** all edit `core.ph`. U-COLLTYPES's four new `class` blocks must **serialize**
+- **`core.telos` — never two editors.** **U-ITER** (`List#iterate`), **U-FIBER** (`class Fiber`), and the
+  **U-CORE `core.telos` track** all edit `core.telos`. U-COLLTYPES's four new `class` blocks must **serialize**
   against every one of them. The `src/*.rs` + `primitive/*.rs` new files are collision-free and can be
   written first.
 - **The four phases share every SPINE file** → they **cannot** parallelize with each other. Ordered:
@@ -277,16 +277,16 @@ are the existing `.ph` U-STD defaults — they inherit onto each new class via t
 ## 5. Build order (small, independently-green diffs)
 
 0. **Phase 0 gate** — ratify [TDR-0033](../../../../decisions/accepted/0033-amend-floor-admit-collection-container-primitives.md) (drafted, Proposed; DEC-CT-A). No code until it is Accepted.
-1. **Phase 1a — `Map`/`Set` arms + raw primitives (no `.ph`).** `MapObject`/`SetObject`, `Object::Map/Set`,
+1. **Phase 1a — `Map`/`Set` arms + raw primitives (no `.telos`).** `MapObject`/`SetObject`, `Object::Map/Set`,
    `alloc_*`/accessors, `expect_*`, the raw primitives, class registration + census bump. Rust-level unit
    tests on the raw primitives (put/get/has/remove/keyAt) directly. Green (existing suite untouched — pure
    additive arms).
-2. **Phase 1b — `Map`/`Set` `.ph` protocol + harness + goldens.** `class Map`/`Set` in `core.ph`;
+2. **Phase 1b — `Map`/`Set` `.telos` protocol + harness + goldens.** `class Map`/`Set` in `core.telos`;
    `build_map`/`build_set` + `#[test]`s in `collections_contract.rs`; `collections/` goldens; the
    mutable-key-rejection negative (DEC-CT-C). Green.
-3. **Phase 2 — `Tuple`.** Arm + 3 raw primitives + `class Tuple` `.ph` (incl. value-hash fold, DEC-CT-D) +
+3. **Phase 2 — `Tuple`.** Arm + 3 raw primitives + `class Tuple` `.telos` (incl. value-hash fold, DEC-CT-D) +
    `build_tuple` `#[test]` + value-hash-equality + immutability goldens. Green.
-4. **Phase 3 — `Range`.** Arm + 4 raw primitives + `class Range` `.ph` (lazy `each`/`size`/`includes`/
+4. **Phase 3 — `Range`.** Arm + 4 raw primitives + `class Range` `.telos` (lazy `each`/`size`/`includes`/
    `first`/`last`/`toList`) + `build_range` `#[test]` + inclusive/exclusive parity + large-range-laziness +
    `toList` round-trip goldens. Green.
 
@@ -300,7 +300,7 @@ Each phase is a self-verifiable commit; commit per green checkpoint (never a non
   goes through `&mut Heap` like every heap object — ADR-0020 "no borrow-panic surface"); **no `unsafe`**.
   Follow `rust-best-practices`; run `rust-sanitizers-miri` on the re-entrant hash primitives if the miri lane
   is wired.
-- **Reviewer ON**; **worktree isolation**. Every phase diff goes to `phalcom-reviewer`; the writer never
+- **Reviewer ON**; **worktree isolation**. Every phase diff goes to `telos-reviewer`; the writer never
   self-approves.
 
 ## 7. Test strategy (the green gate must assert) — `collections/` label + `collections_contract.rs` gate
@@ -340,7 +340,7 @@ Each phase is a self-verifiable commit; commit per green checkpoint (never a non
 | **DEC-CT-A** ⚠️ **ADR DRAFTED (Proposed) — the §0 gate** | The **ADR-0019 floor amendment** admitting the ~21 native container primitives. ADR-0032 authorizes the *pattern* but does not itself amend the floor. | Recommendation was (A) one standalone ADR over all four classes. | **Drafted as [TDR-0033](../../../../decisions/accepted/0033-amend-floor-admit-collection-container-primitives.md) (Proposed, +21, census 80→101 per-phase)**, enumerating all four classes' raw primitives. **Awaiting user ratification** — no Phase-1 code until Accepted. |
 | **DEC-CT-B** | `Map`/`Set` **shared backing** vs separate structs. | **(A)** `Set` reuses the `Map` ordered-hash helper (keys-only); **(B)** independent `SetObject`. | **(A)** — a set *is* a keys-only ordered hash map; sharing the helper halves the re-entrant-hash surface (one place for the borrow-model review). Distinct `Object` variants + distinct bindings, shared Rust helper. |
 | **DEC-CT-C** | **Enforce** mutable-key rejection now (needs U-CORE-6), or specify-only (U-CORE-5's deferral)? | **(A)** enforce: `rawPut`/`rawAdd` raise on a mutable-collection key; **(B)** leave identity-keyed (silently wrong per Q5). | **(A)** if U-CORE-6 is confirmed landed on HEAD — this unit is the *consumer* U-CORE-5 §2.4 deferred enforcement to. Ship the rejection + negative test. If U-CORE-6 is somehow not landed, degrade to (B) with a `DEFERRED.md` pointer and a `pending/` negative. |
-| **DEC-CT-D** | `Tuple`/`Range` value **hash**: `.ph` fold vs native primitive. | **(A)** `.ph` fold over element/field `.hash`; **(B)** native `tuple_hash`/`range_hash`. | **(A)** — zero extra floor, and it inherits element hashes so it survives the Int/Float split automatically (forward-compat §4). Fall back to **(B)** (a scoped +1/+1 on the §0 amendment) *only* if `.ph` `Number` arithmetic can't express a serviceable combine — verify on HEAD what bitwise/wrapping ops `Number` exposes before choosing. |
+| **DEC-CT-D** | `Tuple`/`Range` value **hash**: `.telos` fold vs native primitive. | **(A)** `.telos` fold over element/field `.hash`; **(B)** native `tuple_hash`/`range_hash`. | **(A)** — zero extra floor, and it inherits element hashes so it survives the Int/Float split automatically (forward-compat §4). Fall back to **(B)** (a scoped +1/+1 on the §0 amendment) *only* if `.telos` `Number` arithmetic can't express a serviceable combine — verify on HEAD what bitwise/wrapping ops `Number` exposes before choosing. |
 | **DEC-CT-E** | What `Map`/`Set` `iterate`/`iteratorValue` **yields** per step (`for (x in m)` binds `x` to…). | **(A)** keys (both); **(B)** `(k,v)` `Tuple` entries for `Map`; **(C)** values. | **(A)** — keys for both (Python-precedented for `Map`; the only sensible choice for `Set`); `Map#each(_)` stays the 2-arg `{ k, v => }` entry form (map-and-set.md §2). `(k,v)`-`Tuple` iteration can be added later additively via a `Map#entries` view — not precluded. |
 
 ## 9. Must-not-preclude check (forward-compat.md / ADR-0021 / ADR-0035)
@@ -367,27 +367,27 @@ Each phase is a self-verifiable commit; commit per green checkpoint (never a non
   `Range` inclusive/exclusive convention is honoured now (RG-1) so the `..`/`...` activation is not a fresh
   decision. ✅
 - **Combinators not precluded (ADR-0035 §5).** By implementing `iterate`/`iteratorValue` + `each`, every
-  class inherits `map`/`filter`/`reduce` from the existing U-STD `.ph` defaults the day U-ITER migrates them
+  class inherits `map`/`filter`/`reduce` from the existing U-STD `.telos` defaults the day U-ITER migrates them
   onto the protocol — no per-class combinator code here. ✅
 - **Moving/tracing GC (ADR-0009).** Backing stores live **inside** the arena `Object` (no native-memory side
   tables) → a future collector reaches every element/entry as an ordinary arena root. ✅
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 
 The §0 amendment ADR number + the ratified raw-primitive census per class · the four `Object::` arms + backing
 structs (confirmed **no new `Value` arm**) · the `Map`/`Set` re-entrant key-hash design + the borrow-model
 discipline proof (no borrow held across a send) · the mutable-key-rejection enforcement (DEC-CT-C) + its
 negative golden · `Tuple` immutability (`Box<[Value]>`, no mutation accessor) + the value-hash choice
-(DEC-CT-D: `.ph` fold or native, and why) + the `Tuple`-as-valid-`Map`-key round-trip · `Range` laziness proof
+(DEC-CT-D: `.telos` fold or native, and why) + the `Tuple`-as-valid-`Map`-key round-trip · `Range` laziness proof
 on `Range.new(1, 1000000, true)` + inclusive/exclusive parity + `toList` round-trip · all four `build_*`
 closures + `#[test]`s green against the **U-CORE-5 harness** · how DEC-CT-B/C/D/E resolved · the exact floor
 delta (**+21**, or +22/+23 if DEC-CT-D fell back to native) with the R-INV-0.1 census bump · confirmation
 **zero `unsafe` / zero `Rc`/`RefCell`** · worktree/serialization notes vs U-ITER, U-FIBER, and the U-CORE
-`core.ph` track · `verify.sh` + `cargo doc` (+ miri) tails per phase.
+`core.telos` track · `verify.sh` + `cargo doc` (+ miri) tails per phase.
 
 ## 11. As-built correction (post-review, 2026-07-12) — history-honesty amendment
 
-`phalcom-reviewer` returned **BLOCK** on the *commit record*, not the tree. The final HEAD
+`telos-reviewer` returned **BLOCK** on the *commit record*, not the tree. The final HEAD
 `10e1715` is **functionally correct, green, and sound** — every load-bearing check passed
 (re-entrant hash borrow model, Q5 hash contract, exhaustive `Object::` match arms, floor
 census 88→102→105→109 = +21 verified by the live `floor_census_matches_installed_bindings`
@@ -397,13 +397,13 @@ The defect is bisectability + a false commit message, isolated to the phase boun
 
 - **`2d140f0` ("Phase 2 — native Tuple")** added only `src/tuple.rs` + `src/primitive/tuple.rs`
   as **orphaned, unreferenced files** — no `mod tuple`, no `Object::Tuple` arm, no `universe.rs`
-  registration, no `core.ph` `class Tuple`, no census bump, no `build_tuple` test. Its commit
-  message claims a `.ph` class, an `invariants.rs` bump to 105, and passing `build_tuple` /
+  registration, no `core.telos` `class Tuple`, no census bump, no `build_tuple` test. Its commit
+  message claims a `.telos` class, an `invariants.rs` bump to 105, and passing `build_tuple` /
   `tuple_is_a_valid_map_key` tests — **none of which exist in that diff** (`git show
-  2d140f0:phalcom-core/tests/invariants.rs` still reads 102). Tuple is not a runtime class here.
+  2d140f0:telos-core/tests/invariants.rs` still reads 102). Tuple is not a runtime class here.
 - **`f934cf1` ("Phase 3 — native Range")** silently bundles **all** of Phase 2's missing spine
   wiring (both `Object::Tuple` and `Object::Range` in `heap.rs`; both classes in `universe.rs`
-  and `core.ph`; the `build_tuple`/`build_range`/tuple-hash/tuple-key tests; the whole census
+  and `core.telos`; the `build_tuple`/`build_range`/tuple-hash/tuple-key tests; the whole census
   jump to 105→109). One vm.rs hunk even labels a line "Phase 2" inside the Phase-3 commit.
 
 **Authoritative record:** the true "Phase 2 (Tuple) landed" state does **not** exist at

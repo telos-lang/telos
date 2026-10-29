@@ -224,7 +224,7 @@ version 2 removes callerB contribution:
 expected f.x = Int
 ```
 
-A monotone accumulator that only adds facts will incorrectly retain `String`. Current Phalcom `ParameterContributions` explicitly supports source replacement/removal; keep regression tests for it.
+A monotone accumulator that only adds facts will incorrectly retain `String`. Current Telos `ParameterContributions` explicitly supports source replacement/removal; keep regression tests for it.
 
 ## 11. Incremental equivalence is a first-class oracle
 

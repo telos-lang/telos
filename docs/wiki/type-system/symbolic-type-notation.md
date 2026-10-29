@@ -1,7 +1,7 @@
 # Symbolic type notation
 
-> Sources: `phalcom-type-syntax`
-> Raw: [type syntax source snapshot](../raw/type-system/2026-09-07-phalcom-type-syntax.md)
+> Sources: `telos-type-syntax`
+> Raw: [type syntax source snapshot](../raw/type-system/2026-09-07-telos-type-syntax.md)
 > Updated: 2026-09-08
 
 Symbolic type notation is the VM-free grammar used when native and tooling contracts need a type expression without running the program. It models unknown, never, self, named and universe-qualified types, parameters, applications, unions, tuples, and callable parameter groups.

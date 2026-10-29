@@ -65,7 +65,7 @@ matches cold analysis.
   rejection, ProperType/static-domain boundary, and named static-kind binder
   checks — pass.
 - Unit intrinsic facade reuses the existing runtime class — pass.
-- `cargo test -p phalcom-type-meta` — 14 passed.
+- `cargo test -p telos-type-meta` — 14 passed.
 - Static-domain source-index and LSP navigation/symbol/rename checks — pass.
 - `PATH=target/debug:$PATH npm run test:lsp:e2e` — 11 passed.
 - Universe bootstrap counts match starting revision `518f66d1`: 106 discovered,

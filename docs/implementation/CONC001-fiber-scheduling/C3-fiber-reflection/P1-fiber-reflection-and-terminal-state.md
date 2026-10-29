@@ -59,7 +59,7 @@ read `status`; if `Failed`, wrap `result` via the existing
 `wrap_some(vm, value) -> Value` helper (`primitive/nil.rs:47`, already used by
 `some_new`) and return `Some(error)`; otherwise return `vm.none_value()`
 (`None`, matching `Future#value`'s existing `(_state == "fulfilled")
-.ifTrue({ Some.new(_value) }, ifFalse: { None })` convention, `core.ph`).
+.ifTrue({ Some.new(_value) }, ifFalse: { None })` convention, `core.telos`).
 `result` already holds the surface `Error` value for a `Failed` fiber
 (`vm.rs` `capture_error_value`, landed) — no new capture path.
 
@@ -88,9 +88,9 @@ why they don't need U-SCHED: nothing here is a suspension point.
 
 | File | Why |
 |---|---|
-| `../../../../../phalcom-core/src/primitive/fiber.rs` | `fiber_is_done`, `fiber_error` — two new `pub fn`s, same shape as `fiber_current`/`fiber_abort` |
-| `phalcom-core/src/universe.rs` | register `isDone`/`error` as instance-side `Getter`s on `fiber_cls`; floor-census bump (+2) |
-| `../../../../../phalcom-core/tests/lang/concurrency` + `tests/lang/MANIFEST.md` | goldens (below); graduate `pending/concurrency_fiber_wren_is_done_and_error.ph` if present on HEAD (check — a prior session staged this fixture ahead of the unit existing) |
+| `../../../../../telos-core/src/primitive/fiber.rs` | `fiber_is_done`, `fiber_error` — two new `pub fn`s, same shape as `fiber_current`/`fiber_abort` |
+| `telos-core/src/universe.rs` | register `isDone`/`error` as instance-side `Getter`s on `fiber_cls`; floor-census bump (+2) |
+| `../../../../../telos-core/tests/lang/concurrency` + `tests/lang/MANIFEST.md` | goldens (below); graduate `pending/concurrency_fiber_wren_is_done_and_error.telos` if present on HEAD (check — a prior session staged this fixture ahead of the unit existing) |
 | `../C4-future-library/P1-future-library-and-await.md` | strike the Slice-B write-set rows this plan now owns; replace with a precondition note (§4 below has the exact edit) |
 | `../../../../spec/current/concurrency.md` | flip the `isDone`/`error` implementation-status note (§1 Implementation, already added) from "not yet landed" to landed, citing this unit's commit |
 
@@ -107,7 +107,7 @@ additive, no existing-primitive edits).
 Replace `../C4-future-library/P1-future-library-and-await.md` §5's Slice B write-set row:
 
 ```
-| `phalcom-core/src/primitive/fiber.rs` + `universe.rs` | add `Fiber#isDone` (Done|Failed) and `Fiber#error` (`Option<Error>`); register; floor-census bump |
+| `telos-core/src/primitive/fiber.rs` + `universe.rs` | add `Fiber#isDone` (Done|Failed) and `Fiber#error` (`Option<Error>`); register; floor-census bump |
 ```
 
 with:
@@ -151,8 +151,8 @@ decision.
 - **`error` is `Some(e)` once `Failed` (PASS):** matches the `Error` a
   concurrent `try()` would have delivered — assert the *same* captured
   instance (`==` identity), not a re-wrapped copy.
-- **Cross-check with an existing negative golden:** `fiber_call_finished_uncaught.ph`/
-  `fiber_try_finished_uncaught.ph` (landed, `tests/lang/concurrency/negative/`) already
+- **Cross-check with an existing negative golden:** `fiber_call_finished_uncaught.telos`/
+  `fiber_try_finished_uncaught.telos` (landed, `tests/lang/concurrency/negative/`) already
   drive a fiber to `Failed` — reuse that setup rather than inventing a new one.
 
 ## 7. Decisions (none open — this unit has no design fork)
@@ -181,9 +181,9 @@ follows suit.
 | No scheduler/suspension dependency | `primitive/fiber.rs` — neither accessor needs `native_reentry_depth`/`switch_pending`/`current` |
 | Coupling to DEC-FUT-SCHED was incidental, not load-bearing | `../C4-future-library/P1-future-library-and-await.md` §2 gap 1, §5 Slice B write-set, §7 build order step 4 |
 | `wrap_some` reuse precedent | `primitive/nil.rs:47` (`some_new`'s own helper) |
-| `Future#value`'s `Some`/`None` convention this mirrors | `core.ph` `class Future` `value =>` getter |
+| `Future#value`'s `Some`/`None` convention this mirrors | `core.telos` `class Future` `value =>` getter |
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 
 `fiber_is_done`/`fiber_error` added + registered · floor-census bump (+2,
 with the new total) · the `../C4-future-library/P1-future-library-and-await.md` companion edit applied (§4) ·

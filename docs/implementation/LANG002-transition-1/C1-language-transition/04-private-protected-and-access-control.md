@@ -1,6 +1,6 @@
 # Task 4 — `@private`, `@protected`, and Uniform Runtime Access Control
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Depends on:** Tasks 1–3
 > **Must finish before:** Tasks 5–6
 > **Primary objective:** Implement real class-private and class-family-private method visibility, enforced uniformly across ordinary dispatch, reflection, method references, bound methods, `super`, and inline-cache paths.
@@ -11,7 +11,7 @@
 
 The language now has explicit visibility instead of underscore-naming conventions.
 
-```phalcom
+```telos
 class A {
   @private
   secret() {
@@ -59,7 +59,7 @@ Access checks must use the class where the calling code was lexically defined.
 
 This is required for nested blocks:
 
-```phalcom
+```telos
 class A {
   @private
   secret() => 1
@@ -83,45 +83,45 @@ Do not authorize based only on `receiver.class`.
 AST/attributes:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-core/src/compiler/lib/class_decl.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/state.rs
+telos-ast/src/ast.rs
+telos-core/src/compiler/attributes.rs
+telos-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/state.rs
 ```
 
 Runtime method/frame metadata:
 
 ```text
-phalcom-core/src/method/object.rs
-phalcom-core/src/frame.rs
-phalcom-core/src/callable.rs                 # if closure metadata lives here
-phalcom-core/src/heap/...                     # closure/method structs if needed
+telos-core/src/method/object.rs
+telos-core/src/frame.rs
+telos-core/src/callable.rs                 # if closure metadata lives here
+telos-core/src/heap/...                     # closure/method structs if needed
 ```
 
 Dispatch/reflection:
 
 ```text
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/primitive/object.rs
-phalcom-core/src/primitive/method.rs
-phalcom-core/src/primitive/class.rs
-phalcom-core/src/heap/class.rs
-phalcom-core/src/value.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/primitive/object.rs
+telos-core/src/primitive/method.rs
+telos-core/src/primitive/class.rs
+telos-core/src/heap/class.rs
+telos-core/src/value.rs
 ```
 
 Inline cache:
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/chunk.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Search all method lookup/invocation paths:
 
 ```bash
-rg -n "lookup_method|call_method|send_dynamic|methodFor|respondsTo|perform|invokeOn|BoundMethod|MakeFamily|SuperSend|Bytecode::Invoke" phalcom-core/src
+rg -n "lookup_method|call_method|send_dynamic|methodFor|respondsTo|perform|invokeOn|BoundMethod|MakeFamily|SuperSend|Bytecode::Invoke" telos-core/src
 ```
 
 Every path must be considered. Do not fix only ordinary `Invoke`.
@@ -163,7 +163,7 @@ unless another existing decorator system deliberately permits broader targets. T
 
 Reject:
 
-```phalcom
+```telos
 @private
 @protected
 foo() {}
@@ -332,7 +332,7 @@ A selector can exist and still be inaccessible.
 
 For:
 
-```phalcom
+```telos
 a.secret()
 ```
 
@@ -391,7 +391,7 @@ A `super` send changes lookup start, not lexical access owner.
 
 Example:
 
-```phalcom
+```telos
 class Base {
   @protected
   helper() => 1
@@ -406,7 +406,7 @@ must succeed.
 
 Private:
 
-```phalcom
+```telos
 class Base {
   @private
   helper() => 1
@@ -433,13 +433,13 @@ Do not grant private access merely because `super` starts lookup in `Base`.
 
 Do not let a user bypass:
 
-```phalcom
+```telos
 obj.secret()
 ```
 
 by writing:
 
-```phalcom
+```telos
 obj.perform(#secret())
 ```
 
@@ -480,7 +480,7 @@ This may continue enumerating physical own selectors. Visibility is access contr
 Inspect:
 
 ```text
-phalcom-core/src/primitive/method.rs
+telos-core/src/primitive/method.rs
 ```
 
 A user must not obtain a `Method` object through a legal path and then call `invokeOn` to bypass visibility.
@@ -502,7 +502,7 @@ Open or pinned method references must respect access.
 
 Cases:
 
-```phalcom
+```telos
 obj::secret
 obj::#secret()
 ```
@@ -536,7 +536,7 @@ The exact test should target the real cache architecture, not a synthetic helper
 
 ### Private, same class
 
-```phalcom
+```telos
 class A {
   @private
   secret() => 7
@@ -549,7 +549,7 @@ class A {
 
 ### Private, explicit self
 
-```phalcom
+```telos
 own() => self.secret()
 ```
 
@@ -557,7 +557,7 @@ also succeeds.
 
 ### Private, external
 
-```phalcom
+```telos
 A.new().secret()
 ```
 
@@ -565,7 +565,7 @@ fails with private access error.
 
 ### Private, subclass
 
-```phalcom
+```telos
 class B is A {
   attempt() => secret()
 }
@@ -575,7 +575,7 @@ fails.
 
 ### Private, nested block
 
-```phalcom
+```telos
 class A {
   @private
   secret() => 7
@@ -653,16 +653,16 @@ Do not leak raw internal pointers/IDs.
 Search dispatch paths:
 
 ```bash
-rg -n "lookup_method|call_method|send_dynamic|respondsTo|methodFor|invokeOn|BoundMethod|MakeFamily|SuperSend|Invoke" phalcom-core/src
+rg -n "lookup_method|call_method|send_dynamic|respondsTo|methodFor|invokeOn|BoundMethod|MakeFamily|SuperSend|Invoke" telos-core/src
 ```
 
 Targeted tests:
 
 ```bash
-cargo test -p phalcom-core visibility
-cargo test -p phalcom-core method
-cargo test -p phalcom-core chunk
-cargo test -p phalcom-core universe
+cargo test -p telos-core visibility
+cargo test -p telos-core method
+cargo test -p telos-core chunk
+cargo test -p telos-core universe
 ```
 
 Full:

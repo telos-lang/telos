@@ -109,7 +109,7 @@ The guard assumes `closure_id` determines the callable. Checked at HEAD, all zer
 |---|---|
 | writes to a `ClosureObject`'s `.callable` field | **0** |
 | `heap.closure_mut` (no such accessor exists) | **0** |
-| `Rc::get_mut` / `Rc::make_mut` anywhere in `phalcom-core` | **0** |
+| `Rc::get_mut` / `Rc::make_mut` anywhere in `telos-core` | **0** |
 
 So a `Callable` is never mutated post-construction and a closure's callable is never
 reassigned — spec §7's reviewer condition ("nothing mutates a `Callable`
@@ -180,6 +180,6 @@ worth (*est* −10–15% → **+2.4%** measured, a sign error).
 
 ## Write-set
 
-- `phalcom-core/src/vm/dispatch.rs` — `use crate::callable::Callable`; `run_until_inner` hoist + guard; 19 arm sites.
+- `telos-core/src/vm/dispatch.rs` — `use crate::callable::Callable`; `run_until_inner` hoist + guard; 19 arm sites.
 
 No other file. No new goldens (behavior-invariant). Floor: +0. No `unsafe`.

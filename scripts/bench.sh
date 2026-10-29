@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Benchmark entry point for Phalcom's whole-process and micro-benchmark lanes.
+# Benchmark entry point for Telos's whole-process and micro-benchmark lanes.
 #
 # Usage:
 #   scripts/bench.sh vm [--skip-bench]
 #   scripts/bench.sh criterion [criterion filter]
-#   scripts/bench.sh perf [phalcom-perf args...]
+#   scripts/bench.sh perf [telos-perf args...]
 #   scripts/bench.sh wren [benchmark names...]
 #   scripts/bench.sh math [--strict] [files...]
 #   scripts/bench.sh one <path-to-ph-file>
@@ -19,9 +19,9 @@ Usage: scripts/bench.sh <lane> [args...]
   vm         release VM baseline: micro-programs, bootstrap, Skynet, Criterion
   criterion  Criterion VM micro-benches only
   perf       combined corpus + benchmarks timing report (subcommands: run, ab, compare, show, list, layout, baseline)
-  wren       output-verified Phalcom-vs-Wren timings
+  wren       output-verified Telos-vs-Wren timings
   math       math benchmark self-checks
-  one PATH   run one .ph benchmark with the release CLI
+  one PATH   run one .telos benchmark with the release CLI
 
 Examples:
   scripts/bench.sh vm --skip-bench
@@ -30,7 +30,7 @@ Examples:
   scripts/bench.sh perf layout
   scripts/bench.sh perf list
   scripts/bench.sh wren fib map_string
-  scripts/bench.sh one benchmarks/wren-suite/fib.ph
+  scripts/bench.sh one benchmarks/wren-suite/fib.telos
 USAGE
 }
 
@@ -47,19 +47,19 @@ case "$lane" in
     ./benchmarks/vm/run.sh "$@"
     ;;
   criterion)
-    cargo bench -p phalcom-core --features benchmarks --bench vm_bench -- "$@"
+    cargo bench -p telos-core --features benchmarks --bench vm_bench -- "$@"
     ;;
   perf)
     target_dir="${CARGO_TARGET_DIR:-$(cargo metadata --format-version 1 --no-deps 2>/dev/null | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4 || echo target)}"
-    cargo build --release -q -p phalcom-core --bin phalcom --bin phalcom-perf
+    cargo build --release -q -p telos-core --bin telos --bin telos-perf
     if [[ "$#" -eq 0 || "${1:-}" == -* ]]; then
-      exec "$target_dir/release/phalcom-perf" run "$@"
+      exec "$target_dir/release/telos-perf" run "$@"
     else
-      exec "$target_dir/release/phalcom-perf" "$@"
+      exec "$target_dir/release/telos-perf" "$@"
     fi
     ;;
   wren)
-    cargo build --release -q -p phalcom-core --bin phalcom
+    cargo build --release -q -p telos-core --bin telos
     python3 benchmarks/vm/compare-wren.py "$@"
     ;;
   math)
@@ -68,13 +68,13 @@ case "$lane" in
   one)
     path="${1:-}"
     if [[ -z "$path" || "$#" -ne 1 ]]; then
-      printf 'one requires exactly one .ph path\n' >&2
+      printf 'one requires exactly one .telos path\n' >&2
       usage >&2
       exit 2
     fi
     target_dir="${CARGO_TARGET_DIR:-target}"
-    cargo build --release -q -p phalcom-core --bin phalcom
-    exec "$target_dir/release/phalcom" "$path"
+    cargo build --release -q -p telos-core --bin telos
+    exec "$target_dir/release/telos" "$path"
     ;;
   *)
     printf 'unknown benchmark lane: %s\n\n' "$lane" >&2

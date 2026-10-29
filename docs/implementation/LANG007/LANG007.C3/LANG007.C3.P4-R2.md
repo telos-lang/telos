@@ -22,13 +22,13 @@ The following additional rulings are now adopted:
 5. Runtime `Applied` identity continues to represent heterogeneous arguments, including `RecordFields` arguments whose canonical semantic representation is `RecordRow` / `RecordRowId`.
 6. Product `data` receives one canonical associated constructor family named:
 
-   ```phalcom
+   ```telos
    ::Construct
    ```
 
 7. Direct construction remains ergonomic:
 
-   ```phalcom
+   ```telos
    Tagged(42)
    Tagged<Int>(42)
 
@@ -45,7 +45,7 @@ The following additional rulings are now adopted:
 
 8. The explicit associated constructor forms are:
 
-   ```phalcom
+   ```telos
    Tagged<Int>::Construct(42)
 
    Person<Int>::Construct(
@@ -56,7 +56,7 @@ The following additional rulings are now adopted:
 
 9. Canonical constructor references are:
 
-   ```phalcom
+   ```telos
    &Tagged<Int>::Construct(_)
 
    &Person<Int>::Construct(
@@ -67,7 +67,7 @@ The following additional rulings are now adopted:
 
 10. Ergonomic constructor-reference aliases are also supported:
 
-    ```phalcom
+    ```telos
     &Tagged<Int>(_)
 
     &Person<Int>(
@@ -80,13 +80,13 @@ The following additional rulings are now adopted:
 12. For record constructors, direct `{ ... }` construction remains label-oriented and may retain existing flexible field ordering. The `Construct(...)` callable shape and constructor references should initially use **source declaration order**. Do not add permutation-independent selector normalization merely for this feature.
 13. Selector references/specifications must begin accepting the clearer labeled-slot spelling:
 
-    ```phalcom
+    ```telos
     callable(_, name: _)
     ```
 
     while preserving the existing spelling:
 
-    ```phalcom
+    ```telos
     callable(_, name)
     ```
 
@@ -99,27 +99,27 @@ The following additional rulings are now adopted:
 14. Canonical/runtime selector encoding remains unchanged for compatibility. Do **not** migrate selector transport from `callable(_,name)` to `callable(_,name:_)`.
 15. A statically resolved data-family application such as:
 
-    ```phalcom
+    ```telos
     Tagged(42)
     ```
 
     always denotes primary data construction, even if the declaration has a class-side `call(_)`.
 16. Explicit ordinary behavior remains available through:
 
-    ```phalcom
+    ```telos
     Tagged.call(42)
     ```
 
 17. Once the type/class value is stored in an ordinary runtime variable, ordinary callable semantics apply:
 
-    ```phalcom
+    ```telos
     let factory = Tagged
     factory(42) // ordinary factory.call(42)
     ```
 
     By contrast:
 
-    ```phalcom
+    ```telos
     let factory = &Tagged(_)
     factory(42)
     ```
@@ -138,13 +138,13 @@ Do not reopen this naming/domain decision.
 
 The language-facing structural domain is:
 
-```phalcom
+```telos
 RecordFields
 ```
 
 For example:
 
-```phalcom
+```telos
 data MyRecord<**Fs: RecordFields> {
     **Fs
 }
@@ -172,7 +172,7 @@ runtime applied argument:
 
 A concrete source argument such as:
 
-```phalcom
+```telos
 **{ name: String, age: Int }
 ```
 
@@ -218,7 +218,7 @@ declaration identity
 
 For shape-generic data such as:
 
-```phalcom
+```telos
 data MyTuple<***Es: CompleteTypePack>(***Es)
 
 data MyRecord<**Fs: RecordFields> {
@@ -280,7 +280,7 @@ Do not collapse those domains merely to make constructor application easier.
 
 Construction such as:
 
-```phalcom
+```telos
 data MyRecord<**Fs: RecordFields> {
     **Fs
 }
@@ -300,7 +300,7 @@ That is different from a phantom parameter.
 
 Likewise:
 
-```phalcom
+```telos
 data PackBox<***Ps: CompleteTypePack>(***Ps)
 
 PackBox()
@@ -314,13 +314,13 @@ This remains valid.
 
 Consider:
 
-```phalcom
+```telos
 data Signal<State>()
 ```
 
 or:
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 ```
 
@@ -328,7 +328,7 @@ The parameter does not participate in the product shape.
 
 Therefore:
 
-```phalcom
+```telos
 Signal()
 PhantomRow()
 ```
@@ -424,7 +424,7 @@ Repository inspection establishes that the language already accepts all of the u
 
 The accepted `data` design already permits phantom type parameters:
 
-```phalcom
+```telos
 data Id<Kind>(_ raw: Int)
 ```
 
@@ -439,7 +439,7 @@ are distinct exact semantic types despite identical physical representation.
 
 The accepted `data` specification also explicitly permits:
 
-```phalcom
+```telos
 data Signal<State>()
 ```
 
@@ -447,7 +447,7 @@ and defines one semantic singleton per exact applied nullary data type.
 
 The existing runtime test suite already contains phantom generic data such as:
 
-```phalcom
+```telos
 data Tagged<T>(_ id: Int)
 
 let t1 = Tagged<Int>::Tagged(42)
@@ -460,7 +460,7 @@ The source specification also already says, in substance, that primary construct
 
 There are also existing class/generic precedents:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new() {}
@@ -472,7 +472,7 @@ let intBox: Box<Int> = Box.new()
 
 and:
 
-```phalcom
+```telos
 class Probe {
     @class
     make<T>() -> T {
@@ -490,7 +490,7 @@ The latter is already tested with context-selected result evidence marked `Assum
 
 Therefore the failure:
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 
 class Factory {
@@ -511,7 +511,7 @@ It is not a reason to weaken runtime exact-type rules.
 
 For:
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 
 class Factory {
@@ -623,7 +623,7 @@ The implementation should reuse the same generic application frame/constraint ma
 
 For P4 acceptance, the minimum required discriminators are:
 
-```phalcom
+```telos
 data Phantom<T>()
 
 let x: Phantom<Int> = Phantom()
@@ -631,7 +631,7 @@ let x: Phantom<Int> = Phantom()
 
 and:
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 
 make<T>() -> PhantomRow<**{ payload: T }> {
@@ -649,7 +649,7 @@ Context can determine an exact type without providing value-derived proof.
 
 Therefore:
 
-```phalcom
+```telos
 let x: Phantom<Int> = Phantom()
 ```
 
@@ -667,13 +667,13 @@ Assumed
 
 Similarly:
 
-```phalcom
+```telos
 PhantomRow()
 ```
 
 inside:
 
-```phalcom
+```telos
 -> PhantomRow<{ payload: T }>
 ```
 
@@ -698,7 +698,7 @@ Add explicit tests for the following.
 
 ### No context
 
-```phalcom
+```telos
 data Phantom<T>()
 
 let x = Phantom()
@@ -714,7 +714,7 @@ No arbitrary `T` is invented.
 
 ### No context — row phantom
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 
 let x = PhantomRow()
@@ -730,7 +730,7 @@ Do not infer `{}` merely because construction is nullary.
 
 ### Explicit specialization
 
-```phalcom
+```telos
 Phantom<Int>()
 PhantomRow<**{ payload: Int }>()
 ```
@@ -739,7 +739,7 @@ Expected exact specialized results.
 
 ### Context selection
 
-```phalcom
+```telos
 let x: Phantom<Int> = Phantom()
 ```
 
@@ -753,7 +753,7 @@ with context-derived evidence.
 
 ### Generic contextual row
 
-```phalcom
+```telos
 make<T>() -> PhantomRow<**{ payload: T }> {
     PhantomRow()
 }
@@ -1036,7 +1036,7 @@ No per-value generic argument array should be introduced.
 
 # 17. Runtime reification remains demand-driven
 
-Phalcom does not need to enumerate every possible generic specialization.
+Telos does not need to enumerate every possible generic specialization.
 
 The relevant cost is:
 
@@ -1060,7 +1060,7 @@ For nullary data, the runtime already has immediate singleton representation via
 
 Repeated:
 
-```phalcom
+```telos
 Signal<Int>()
 Signal<Int>()
 Signal<Int>()
@@ -1229,13 +1229,13 @@ Product-shaped runtime `data` owns one primary constructor.
 
 The canonical associated name is now:
 
-```phalcom
+```telos
 Construct
 ```
 
 Examples:
 
-```phalcom
+```telos
 Tagged<Int>::Construct(42)
 
 Person<Int>::Construct(
@@ -1270,25 +1270,25 @@ and `DataInfo::constructor_selector()` likewise uses the owner name.
 
 That is why existing tests use:
 
-```phalcom
+```telos
 &Point::Point(_, _)
 ```
 
 This should migrate to:
 
-```phalcom
+```telos
 &Point::Construct(_, _)
 ```
 
 and:
 
-```phalcom
+```telos
 Point::Construct(1, 2)
 ```
 
 The earlier provisional allowance of:
 
-```phalcom
+```telos
 Tagged<Int>::Tagged(42)
 ```
 
@@ -1296,20 +1296,20 @@ as a canonical long-term spelling is superseded.
 
 The canonical associated constructor is:
 
-```phalcom
+```telos
 Tagged<Int>::Construct(42)
 ```
 
 Direct construction remains:
 
-```phalcom
+```telos
 Tagged<Int>(42)
 Tagged(42)
 ```
 
 If compatibility with already-landed tests/source requires temporarily accepting:
 
-```phalcom
+```telos
 Tagged<Int>::Tagged(42)
 ```
 
@@ -1328,13 +1328,13 @@ Prefer eliminating the legacy spelling during this P4 migration if doing so is m
 
 For:
 
-```phalcom
+```telos
 data Tagged<T>(_ value: Int)
 ```
 
 these are equivalent constructor invocations:
 
-```phalcom
+```telos
 Tagged(42)
 
 Tagged<Int>(42)
@@ -1346,7 +1346,7 @@ subject to ordinary generic inference/specialization.
 
 For:
 
-```phalcom
+```telos
 data Person<T> {
     name: String
     payload: T
@@ -1355,7 +1355,7 @@ data Person<T> {
 
 these are equivalent:
 
-```phalcom
+```telos
 Person {
     name: "Ada",
     payload: 42,
@@ -1395,13 +1395,13 @@ Ordinary dot behavior remains a separate semantic plane unless existing namespac
 
 In particular:
 
-```phalcom
+```telos
 Tagged.Construct(...)
 ```
 
 and:
 
-```phalcom
+```telos
 Tagged::Construct(...)
 ```
 
@@ -1415,13 +1415,13 @@ The latter is the compiler-defined primary-constructor associated identity.
 
 Canonical:
 
-```phalcom
+```telos
 &Tagged<Int>::Construct(_)
 ```
 
 Ergonomic alias:
 
-```phalcom
+```telos
 &Tagged<Int>(_)
 ```
 
@@ -1429,7 +1429,7 @@ Both produce the same first-class constructor capability.
 
 Once captured:
 
-```phalcom
+```telos
 let factory = &Tagged<Int>(_)
 
 let x = factory(42)
@@ -1449,7 +1449,7 @@ Do not invent brace-shaped first-class callable syntax.
 
 Do **not** add:
 
-```phalcom
+```telos
 &Person<Int> {
     name: _,
     payload: _,
@@ -1458,7 +1458,7 @@ Do **not** add:
 
 or:
 
-```phalcom
+```telos
 &Person<Int>::Construct {
     name: _,
     payload: _,
@@ -1467,7 +1467,7 @@ or:
 
 The constructor is a callable and should use ordinary callable selector syntax:
 
-```phalcom
+```telos
 &Person<Int>::Construct(
     name: _,
     payload: _,
@@ -1476,7 +1476,7 @@ The constructor is a callable and should use ordinary callable selector syntax:
 
 with ergonomic alias:
 
-```phalcom
+```telos
 &Person<Int>(
     name: _,
     payload: _,
@@ -1485,7 +1485,7 @@ with ergonomic alias:
 
 Invocation is ordinary:
 
-```phalcom
+```telos
 let factory = &Person<Int>(
     name: _,
     payload: _,
@@ -1515,7 +1515,7 @@ first-class callable invocation
 
 For direct braced record construction:
 
-```phalcom
+```telos
 Person {
     payload: 42,
     name: "Ada",
@@ -1528,7 +1528,7 @@ Do not unnecessarily remove flexible record field ordering.
 
 For the callable constructor shape:
 
-```phalcom
+```telos
 Person::Construct(
     name: ...,
     payload: ...,
@@ -1537,7 +1537,7 @@ Person::Construct(
 
 and exact constructor references:
 
-```phalcom
+```telos
 &Person::Construct(
     name: _,
     payload: _,
@@ -1548,7 +1548,7 @@ use **source declaration order** for P4.
 
 Given:
 
-```phalcom
+```telos
 data Person {
     name: String
     payload: Int
@@ -1565,7 +1565,7 @@ not every permutation of those labels.
 
 Therefore this should be canonical:
 
-```phalcom
+```telos
 &Person::Construct(
     name: _,
     payload: _,
@@ -1574,7 +1574,7 @@ Therefore this should be canonical:
 
 Do not add, as part of this work, selector-equivalence machinery merely so that:
 
-```phalcom
+```telos
 &Person::Construct(
     payload: _,
     name: _,
@@ -1609,13 +1609,13 @@ No constructor-reference or `Construct` migration may weaken this invariant.
 
 The privileged form:
 
-```phalcom
+```telos
 Tagged(42)
 ```
 
 or:
 
-```phalcom
+```telos
 Tagged<Int>(42)
 ```
 
@@ -1625,7 +1625,7 @@ It is not ordinary `call` dispatch.
 
 Similarly:
 
-```phalcom
+```telos
 Person<Int> {
     ...
 }
@@ -1653,7 +1653,7 @@ ordinary runtime expression
 
 Suppose a type has user-authored class-side behavior:
 
-```phalcom
+```telos
 impl Tagged {
     @class
     call(_ value: Int) {
@@ -1664,7 +1664,7 @@ impl Tagged {
 
 Then:
 
-```phalcom
+```telos
 Tagged(42)
 ```
 
@@ -1676,7 +1676,7 @@ primary DataConstructorId(Tagged)
 
 and:
 
-```phalcom
+```telos
 Tagged<Int>(42)
 ```
 
@@ -1684,21 +1684,21 @@ still means exact specialized primary construction.
 
 To invoke the user-authored behavior:
 
-```phalcom
+```telos
 Tagged.call(42)
 Tagged<Int>.call(42)
 ```
 
 Use an explicit callable reference for that behavior:
 
-```phalcom
+```telos
 &Tagged.call(_)
 &Tagged<Int>.call(_)
 ```
 
 The constructor references remain:
 
-```phalcom
+```telos
 &Tagged(_)
 &Tagged<Int>(_)
 
@@ -1716,7 +1716,7 @@ The constructor shorthand is not contagious through runtime values.
 
 Example:
 
-```phalcom
+```telos
 let factory = Tagged
 factory(42)
 ```
@@ -1725,13 +1725,13 @@ Here `factory` is an ordinary runtime value.
 
 Therefore:
 
-```phalcom
+```telos
 factory(42)
 ```
 
 uses the ordinary callable protocol:
 
-```phalcom
+```telos
 factory.call(42)
 ```
 
@@ -1739,7 +1739,7 @@ if such behavior exists.
 
 By contrast:
 
-```phalcom
+```telos
 let factory = &Tagged(_)
 factory(42)
 ```
@@ -1773,7 +1773,7 @@ This representation remains authoritative.
 
 However, source selector/reference syntax must additionally accept:
 
-```phalcom
+```telos
 callable(_, name: _)
 ```
 
@@ -1781,7 +1781,7 @@ as a clearer spelling of the same labeled selector slot.
 
 Therefore:
 
-```phalcom
+```telos
 &object.callable(_, name)
 
 &object.callable(_, name: _)
@@ -1791,7 +1791,7 @@ must normalize identically.
 
 Likewise:
 
-```phalcom
+```telos
 &Person::Construct(name, payload)
 
 &Person::Construct(name: _, payload: _)
@@ -1807,7 +1807,7 @@ The new spelling is preferred for newly authored examples and documentation.
 
 The parser sugar:
 
-```phalcom
+```telos
 name: _
 ```
 
@@ -1894,7 +1894,7 @@ for source indexing/diagnostics where useful.
 
 Apply the same accepted spelling consistently to selector-spec surfaces that share this parser machinery:
 
-```phalcom
+```telos
 &object.foo(_, label: _)
 
 &Type::Construct(label: _)
@@ -1914,7 +1914,7 @@ Do not create a second independent selector parser solely for constructor refere
 
 The canonical explicit form:
 
-```phalcom
+```telos
 &Tagged<Int>::Construct(_)
 ```
 
@@ -1922,7 +1922,7 @@ can continue to use the existing associated callable-reference path.
 
 The ergonomic shorthand:
 
-```phalcom
+```telos
 &Tagged<Int>(_)
 ```
 
@@ -2044,13 +2044,13 @@ All constructor spellings must enforce the same primary-constructor visibility r
 
 If:
 
-```phalcom
+```telos
 data Secret private(_ value: Int)
 ```
 
 then all unauthorized forms must fail consistently:
 
-```phalcom
+```telos
 Secret(42)
 Secret::Construct(42)
 &Secret(_)
@@ -2067,7 +2067,7 @@ Do not rerun lexical access checks every time an already-authorized first-class 
 
 Once contextual constructor specialization is repaired, the original empty-layout discriminator becomes a strong T5 test:
 
-```phalcom
+```telos
 data PhantomRow<**Fs: RecordFields>()
 
 class Factory {
@@ -2157,7 +2157,7 @@ Add focused tests covering at least the following equivalences.
 
 ## Tuple-shaped direct construction
 
-```phalcom
+```telos
 data Tagged<T>(_ value: Int)
 
 let a = Tagged<Int>(42)
@@ -2168,7 +2168,7 @@ Prove same exact type/value semantics.
 
 Also preserve inferred:
 
-```phalcom
+```telos
 Tagged(42)
 ```
 
@@ -2176,7 +2176,7 @@ where inference is sufficient.
 
 ## Tuple constructor references
 
-```phalcom
+```telos
 let a = &Tagged<Int>::Construct(_)
 let b = &Tagged<Int>(_)
 
@@ -2188,7 +2188,7 @@ Prove equivalent constructor capability/results.
 
 ## Record direct construction
 
-```phalcom
+```telos
 data Person<T> {
     name: String
     payload: T
@@ -2209,7 +2209,7 @@ Prove equivalent exact type/product values.
 
 ## Record constructor references
 
-```phalcom
+```telos
 let a = &Person<Int>::Construct(
     name: _,
     payload: _,
@@ -2223,7 +2223,7 @@ let b = &Person<Int>(
 
 Invoke both through:
 
-```phalcom
+```telos
 a(name: "Ada", payload: 42)
 b(name: "Ada", payload: 42)
 ```
@@ -2240,7 +2240,7 @@ Test all shorthand and canonical forms against public/private/module/package/int
 
 Given a product `data` with ordinary class-side `call` behavior, prove:
 
-```phalcom
+```telos
 Tagged(42)
 ```
 
@@ -2248,7 +2248,7 @@ resolves to `DataConstructorId`.
 
 Prove:
 
-```phalcom
+```telos
 Tagged.call(42)
 ```
 
@@ -2256,7 +2256,7 @@ resolves to ordinary behavioral dispatch.
 
 Prove:
 
-```phalcom
+```telos
 &Tagged(_)
 ```
 
@@ -2264,7 +2264,7 @@ references the constructor.
 
 Prove:
 
-```phalcom
+```telos
 &Tagged.call(_)
 ```
 
@@ -2272,7 +2272,7 @@ references the behavior.
 
 If supported by the current object model, also prove:
 
-```phalcom
+```telos
 let factory = Tagged
 factory(42)
 ```
@@ -2287,14 +2287,14 @@ Do not special-case runtime variables based on constant propagation.
 
 These must normalize identically:
 
-```phalcom
+```telos
 &object.callable(_, name)
 &object.callable(_, name: _)
 ```
 
 Likewise:
 
-```phalcom
+```telos
 #callable(_, name)
 #callable(_, name: _)
 ```
@@ -2312,7 +2312,7 @@ and the same canonical selector encoding.
 
 Add pattern coverage where currently supported:
 
-```phalcom
+```telos
 &object.callable(_, ..., tail)
 &object.callable(_, ..., tail: _)
 ```
@@ -2321,7 +2321,7 @@ Do not change positional-before-labeled validation.
 
 The following should remain invalid if it violates existing selector ordering:
 
-```phalcom
+```telos
 callable(name: _, _)
 ```
 
@@ -2333,7 +2333,7 @@ unless a separately accepted selector-order redesign says otherwise.
 
 For this P4 work, do not add equivalence between:
 
-```phalcom
+```telos
 &Person::Construct(
     name: _,
     payload: _,
@@ -2342,7 +2342,7 @@ For this P4 work, do not add equivalence between:
 
 and:
 
-```phalcom
+```telos
 &Person::Construct(
     payload: _,
     name: _,
@@ -2353,7 +2353,7 @@ if doing so requires modifying selector identity or associated-family matching.
 
 Direct record construction may continue accepting arbitrary field ordering:
 
-```phalcom
+```telos
 Person {
     payload: 42,
     name: "Ada",
@@ -2370,7 +2370,7 @@ This distinction is acceptable and intentional.
 
 Explicitly out of scope:
 
-```phalcom
+```telos
 &Person {
     name: _,
     payload: _,
@@ -2386,7 +2386,7 @@ There is no need for a second syntax for first-class callable values.
 
 Use:
 
-```phalcom
+```telos
 &Person(
     name: _,
     payload: _,
@@ -2395,7 +2395,7 @@ Use:
 
 or:
 
-```phalcom
+```telos
 &Person::Construct(
     name: _,
     payload: _,
@@ -2404,7 +2404,7 @@ or:
 
 and ordinary:
 
-```phalcom
+```telos
 factory(...)
 ```
 
@@ -2476,7 +2476,7 @@ Preserve context-only proof strength as `Assumed`.
 
 Before touching runtime behavior further, prove at the semantic level:
 
-```phalcom
+```telos
 data Phantom<T>()
 
 let x: Phantom<Int> = Phantom()
@@ -2559,7 +2559,7 @@ Do not change `DataConstructorId`.
 
 Ensure tuple-shaped:
 
-```phalcom
+```telos
 Tagged<Int>(42)
 ```
 
@@ -2567,7 +2567,7 @@ directly resolves to the exact primary data constructor.
 
 Ensure record-shaped:
 
-```phalcom
+```telos
 Person<Int> {
     ...
 }
@@ -2583,7 +2583,7 @@ They should not dispatch through user-authored `call`.
 
 Support:
 
-```phalcom
+```telos
 &Tagged<Int>(_)
 
 &Person<Int>(
@@ -2594,7 +2594,7 @@ Support:
 
 Normalize them semantically to the same constructor capability as:
 
-```phalcom
+```telos
 &Tagged<Int>::Construct(_)
 
 &Person<Int>::Construct(
@@ -2615,7 +2615,7 @@ Extend the canonical selector-spec parser.
 
 Both:
 
-```phalcom
+```telos
 foo(_, label)
 foo(_, label: _)
 ```
@@ -2632,7 +2632,7 @@ Do not modify runtime selector encoding.
 
 Prove the distinction among:
 
-```phalcom
+```telos
 Tagged(...)
 Tagged::Construct(...)
 Tagged.call(...)
@@ -2798,7 +2798,7 @@ Do not reverse-infer subjects from non-injective result equality.
 
 Continue the planned migration toward the public spelling:
 
-```phalcom
+```telos
 RecordFields
 ```
 
@@ -2850,7 +2850,7 @@ completed Tuple/Record generic surfaces
 
 Do not leave implementation-era examples such as:
 
-```phalcom
+```telos
 Point::Point(...)
 ```
 
@@ -2873,7 +2873,7 @@ Do not serialize the source sugar as identity.
 
 The following source forms must resolve back to the same canonical target in source indexing/LSP:
 
-```phalcom
+```telos
 Tagged(...)
 Tagged<T>(...)
 Tagged<T>::Construct(...)

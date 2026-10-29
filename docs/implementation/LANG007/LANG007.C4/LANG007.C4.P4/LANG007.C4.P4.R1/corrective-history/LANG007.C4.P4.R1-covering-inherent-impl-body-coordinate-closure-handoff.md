@@ -316,7 +316,7 @@ specialize_signature_instance_self(...)
 in:
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
 ```
 
 That helper currently specializes:
@@ -418,7 +418,7 @@ Do **not** add another one-off implementation in `impls.rs`.
 There is already comparable logic in:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 CheckingContext::specialize_dispatch_signature(...)
 ```
 
@@ -567,7 +567,7 @@ Add a hostile shadowing regression for this.
 The recent patch fixed `materialize_type()` in:
 
 ```text
-phalcom-semantic/src/types/instantiation.rs
+telos-semantic/src/types/instantiation.rs
 ```
 
 so that covering substitution now recurses into:
@@ -599,7 +599,7 @@ Do not revert it.
 The new source-relative `Self` specialization relies on:
 
 ```text
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/substitution.rs
 specialize_self_type(...)
 ```
 
@@ -1234,7 +1234,7 @@ Do not depend only on high-level syntax for this.
 Add direct TypeStore/substitution tests in or near:
 
 ```text
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/substitution.rs
 ```
 
 or the relevant type-system test module.
@@ -1729,14 +1729,14 @@ Confirm the existing `Id<Tag>`, swapped generic, and bare-`Self` regressions cur
 Inspect:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 CheckingContext::specialize_dispatch_signature
 ```
 
 and:
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
 specialize_signature_instance_self
 ```
 

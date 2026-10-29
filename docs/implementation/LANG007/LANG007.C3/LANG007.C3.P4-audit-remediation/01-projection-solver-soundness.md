@@ -27,7 +27,7 @@ Pack `Positionals` / `Labeled` projections first attempt forward materialization
 
 ## Direct solver regressions
 
-Law-level tests were added in `phalcom-semantic/tests/semantic/foundations/inference.rs` for:
+Law-level tests were added in `telos-semantic/tests/semantic/foundations/inference.rs` for:
 
 - type-member projection non-injectivity;
 - associated projection non-injectivity;

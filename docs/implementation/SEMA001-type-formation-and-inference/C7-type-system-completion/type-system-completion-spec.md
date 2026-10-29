@@ -1,7 +1,7 @@
 # SEMA001.C7 — Type system completion spec
 
 **Status:** Proposed authoritative completion specification  
-**Repository baseline:** `aureat/phalcom-lang` remote `main` at `e17f2733f98cb20e2a8ead5794d75ca647a950ce`  
+**Repository baseline:** `aureat/telos-lang` remote `main` at `e17f2733f98cb20e2a8ead5794d75ca647a950ce`  
 **Prepared:** 2026-09-04  
 **Scope:** Callable-local generics, generic constructors/accessors/index members, variant-local generics, generic variant constructors, full GADT existential elimination, exact-case interaction, rank-1 Families, durable publication, incremental parity, and static semantics required for reified applied generic types with per-application class-side storage.
 
@@ -9,7 +9,7 @@
 
 ## 1. Purpose
 
-This specification closes the remaining planned gaps in Phalcom's static generic and GADT semantics without introducing a second generic calculus.
+This specification closes the remaining planned gaps in Telos's static generic and GADT semantics without introducing a second generic calculus.
 
 The governing architectural rule is:
 
@@ -93,7 +93,7 @@ Current code includes:
 Important current identity definitions are in:
 
 ```text
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
 ```
 
 `CallableOwnerId` already supports exact variants:
@@ -130,7 +130,7 @@ TypeTerm
 
 and publication validation rejects owner mismatch and solver-local inference variables.
 
-The key current invariant in `phalcom-semantic/src/types/parameter.rs` is:
+The key current invariant in `telos-semantic/src/types/parameter.rs` is:
 
 > A published `GenericSignature` owns a contiguous sequence of type parameters whose `TypeParameterData.owner` is exactly the signature owner.
 
@@ -153,10 +153,10 @@ The repository already supports:
 Representative current tests include:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
-phalcom-semantic/tests/semantic/capabilities/generics.rs
-phalcom-semantic/tests/semantic/capabilities/getters.rs
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/capabilities/generics.rs
+telos-semantic/tests/semantic/capabilities/getters.rs
 ```
 
 ### 2.4 Generic getters are already implemented
@@ -181,7 +181,7 @@ is stale relative to the investigated baseline.
 
 ### 2.5 Existing GADT support
 
-Phalcom already supports declaration-indexed GADT semantics.
+Telos already supports declaration-indexed GADT semantics.
 
 The central current product is:
 
@@ -195,15 +195,15 @@ pub struct CaseTypeEnvironment {
 in:
 
 ```text
-phalcom-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_environment.rs
 ```
 
 Current match/GADT machinery includes:
 
 ```text
-phalcom-semantic/src/checker/gadt_proof.rs
-phalcom-semantic/src/checker/exhaustiveness.rs
-phalcom-semantic/src/checker/pattern_space.rs
+telos-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/pattern_space.rs
 ```
 
 It already proves equalities such as:
@@ -251,7 +251,7 @@ A binder introduced by a generic type declaration.
 
 Example:
 
-```phalcom
+```telos
 class Box<T> { ... }
 ```
 
@@ -263,7 +263,7 @@ A binder introduced by a callable semantic declaration.
 
 Example:
 
-```phalcom
+```telos
 convert<U>(_ value: U) -> U { ... }
 ```
 
@@ -353,7 +353,7 @@ A new syntax-specific type-parameter owner is forbidden unless a future feature 
 
 Given:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new<U>(value: T, metadata: U) { ... }
@@ -492,7 +492,7 @@ bare `Box` is a type constructor, not the final proper receiver application repr
 
 Given:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new(value: T) { ... }
@@ -501,7 +501,7 @@ class Box<T> {
 
 then:
 
-```phalcom
+```telos
 Box.new(value: 10)
 ```
 
@@ -530,7 +530,7 @@ must conceptually perform:
 
 For:
 
-```phalcom
+```telos
 Box<Int>.new(value: 10)
 ```
 
@@ -574,7 +574,7 @@ Constructor-specific semantics are limited to:
 
 For:
 
-```phalcom
+```telos
 @constructor
 new<U>(...)
 ```
@@ -585,13 +585,13 @@ new<U>(...)
 
 For:
 
-```phalcom
+```telos
 Box.new(value: 10, metadata: "literal")
 ```
 
 with:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new<U>(value: T, metadata: U) { ... }
@@ -618,7 +618,7 @@ result:
 
 Example:
 
-```phalcom
+```telos
 @constructor
 new<U>(value: T, metadata: U)
 where U <: Serializable
@@ -645,7 +645,7 @@ Generic getters are already supported by the investigated repository; the follow
 
 Example:
 
-```phalcom
+```telos
 default<T> -> T
 where T <: Default
 {
@@ -661,7 +661,7 @@ Conceptual type:
 
 ### GET-02 — Expected result is valid inference evidence
 
-```phalcom
+```telos
 let value: Int = Factory.default
 ```
 
@@ -673,7 +673,7 @@ T = Int
 
 ### GET-03 — Context-free access remains underconstrained
 
-```phalcom
+```telos
 let value = Factory.default
 ```
 
@@ -703,7 +703,7 @@ A setter is not modeled as getter mutation.
 
 Illustrative syntax:
 
-```phalcom
+```telos
 value<T>=(newValue: T)
 where T <: Serializable
 {
@@ -717,7 +717,7 @@ The exact grammar remains an implementation/surface decision, but the semantics 
 
 For:
 
-```phalcom
+```telos
 object.value = 42
 ```
 
@@ -746,7 +746,7 @@ The canonical setter callable should use `Unit` as its language-level return unl
 
 Illustrative syntax:
 
-```phalcom
+```telos
 [_ field]<T>(field: Field<T>) -> T {
     ...
 }
@@ -764,7 +764,7 @@ expected result
 
 Example:
 
-```phalcom
+```telos
 class Store<T> {
     [_ key]<U>(key: Key<U>) -> Pair<T, U> {
         ...
@@ -774,7 +774,7 @@ class Store<T> {
 
 with:
 
-```phalcom
+```telos
 let store: Store<Int>
 let result = store[StringKey]
 ```
@@ -815,7 +815,7 @@ The current architecture already correctly treats index set as its own callable 
 
 For:
 
-```phalcom
+```telos
 record[AgeKey] = 42
 ```
 
@@ -829,7 +829,7 @@ both key and value may constrain the same local parameter.
 
 ### IDXS-03 — Conflicting evidence is an ordinary inference conflict
 
-```phalcom
+```telos
 record[AgeKey] = "wrong"
 ```
 
@@ -856,7 +856,7 @@ Legal model:
 
 Example:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Equal<U>(
         _ left: Expr<U>,
@@ -869,7 +869,7 @@ enum Expr<T> {
 
 ### VGEN-02 — Variant constructor callable identity
 
-Phalcom already supports `CallableOwnerId::Variant(VariantId)`.
+Telos already supports `CallableOwnerId::Variant(VariantId)`.
 
 A generic variant constructor shall use a deterministic callable identity derived from the exact `VariantId`, while retaining `VariantConstructorId` as the executable construction identity.
 
@@ -903,7 +903,7 @@ It does not replace `VariantConstructorId` in lowering/runtime construction.
 
 For:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Cast<U>(_ value: T, _ target: U) -> Expr<U>
 }
@@ -922,7 +922,7 @@ Local shadowing/duplicate-name rules follow the existing generic binder rules.
 
 Example:
 
-```phalcom
+```telos
 @variant Showable<U>(_ value: U)
 where U <: Show
 ```
@@ -945,13 +945,13 @@ Equal : ∀U. (Expr<U>, Expr<U>) -> Expr<Bool>
 
 For:
 
-```phalcom
+```telos
 @variant Literal<U>(_ value: U) -> Expr<U>
 ```
 
 then:
 
-```phalcom
+```telos
 Expr::Literal(42)
 ```
 
@@ -1074,7 +1074,7 @@ is observed after construction as containing an existentially hidden `U` unless 
 
 For:
 
-```phalcom
+```telos
 match expr {
     Equal(left, right) => ...
 }
@@ -1086,7 +1086,7 @@ create a new elimination scope and fresh rigid identities for the variant-local 
 
 Given:
 
-```phalcom
+```telos
 @variant Equal<U>(
     left: Expr<U>,
     right: Expr<U>
@@ -1127,7 +1127,7 @@ The binder-to-rigid substitution is allocated once and reused for:
 
 Example:
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Wrap<U>(_ value: U) -> Expr<List<U>>
 }
@@ -1228,7 +1228,7 @@ BranchProofEnvironment
 
 For:
 
-```phalcom
+```telos
 @variant Showable<U>(_ value: U)
 where U <: Show
 ```
@@ -1261,7 +1261,7 @@ General rule:
 
 > A type leaving scope `S` is invalid if its externally published type contains a rigid variable defined by `S`, unless an explicit existential packaging construct exists.
 
-Phalcom currently has no general first-class existential package.
+Telos currently has no general first-class existential package.
 
 ### EXI-02 — Escape checking is structural
 
@@ -1281,7 +1281,7 @@ other composite forms supported by the type kernel
 
 Example:
 
-```phalcom
+```telos
 match packed {
     Pack(value) => value
 }
@@ -1319,7 +1319,7 @@ then publishing the value as `Object` may be valid.
 
 A closure capturing a value typed by a branch-local rigid is effectively an existential package.
 
-Until Phalcom explicitly specifies existential closure packaging, such an escaping capture is rejected.
+Until Telos explicitly specifies existential closure packaging, such an escaping capture is rejected.
 
 ### EXI-08 — Durable metadata is a hard publication barrier
 
@@ -1345,7 +1345,7 @@ No branch-local rigid is stored in a global exact-case `TypeId`.
 
 Given:
 
-```phalcom
+```telos
 enum Packed {
     @variant Pack<U>(_ value: U)
 }
@@ -1417,7 +1417,7 @@ This section supersedes the older repository direction that ordinary class-side 
 
 For:
 
-```phalcom
+```telos
 class Box<T> { ... }
 ```
 
@@ -1433,7 +1433,7 @@ Box<String> :: Type
 
 Example:
 
-```phalcom
+```telos
 class Box<T> {
     @class
     const _instances: List<Box<T>>
@@ -1479,7 +1479,7 @@ The storage values are independent even when implementation code/layout is share
 
 If a raw class-side member's signature depends on `T`, then:
 
-```phalcom
+```telos
 Box.instances
 ```
 
@@ -1509,7 +1509,7 @@ use site:
 
 For:
 
-```phalcom
+```telos
 Box.new(value: 10)
 ```
 
@@ -1744,7 +1744,7 @@ existential escape
 
 For:
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new<U>(value: T) { ... }
@@ -1815,7 +1815,7 @@ This specification does not require monomorphization.
 
 ### 28.1 Constructor declaration + callable generics
 
-```phalcom
+```telos
 class Box<T> {
     @constructor
     new<U>(value: T, metadata: U) { }
@@ -1835,7 +1835,7 @@ result      -> Box<Int>
 
 ### 28.2 Generic getter
 
-```phalcom
+```telos
 class Factory {
     @class
     default<T> -> T { ... }
@@ -1852,7 +1852,7 @@ T -> Int
 
 ### 28.3 Generic setter
 
-```phalcom
+```telos
 object.value = 42
 ```
 
@@ -1865,7 +1865,7 @@ assignment result -> Unit
 
 ### 28.4 Generic index getter
 
-```phalcom
+```telos
 let x = store[StringKey]
 ```
 
@@ -1879,7 +1879,7 @@ result   -> Pair<Int, String>
 
 ### 28.5 Generic variant
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Literal<U>(_ value: U) -> Expr<U>
 }
@@ -1896,7 +1896,7 @@ x : Expr<Int>
 
 ### 28.6 Existential GADT branch
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Equal<U>(_ left: Expr<U>, _ right: Expr<U>) -> Expr<Bool>
 }
@@ -1904,7 +1904,7 @@ enum Expr<T> {
 
 Inside:
 
-```phalcom
+```telos
 match expr {
     Equal(left, right) => ...
 }
@@ -1928,7 +1928,7 @@ A test must fail if implementation rewrites declaration-owned `Box::T` to callab
 
 ### 29.2 Bound defaulting
 
-```phalcom
+```telos
 let x = Factory.default
 ```
 
@@ -1936,7 +1936,7 @@ must remain underconstrained even if `T <: Number`.
 
 ### 29.3 Index conflict
 
-```phalcom
+```telos
 record[AgeKey] = "wrong"
 ```
 
@@ -2043,102 +2043,102 @@ The type-system completion is semantically complete for this feature set only wh
 The implementation plan should treat the following current files/symbols as primary evidence anchors:
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     EnumDef
     VariantDecl
     GenericParameterSyntax
     WhereClauseSyntax
     GetterDef / SetterDef / IndexMethodDef
 
-phalcom-ast/src/parser.rs
+telos-ast/src/parser.rs
     generic binder parsing
     getter/setter/index member parsing
     enum/variant parsing
 
-phalcom-ast/src/selector.rs
+telos-ast/src/selector.rs
     selector_from_setter
     index/variant selector formation
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     VariantId
     VariantConstructorId
     CallableOwnerId
     CallableId
     InvocationTargetId
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
     TypeParameterOwner
     GenericSignature
     GenericSignature::validate_publishable
 
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/declaration_signature.rs
     resolve_callable_local_generics
     merge_constructor_generic_signatures
     declaration_type_level_bindings_for_side
     callable_id_for_syntax
 
-phalcom-semantic/src/checker/call.rs
+telos-semantic/src/checker/call.rs
     canonical generic application/inference path
 
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
     InferenceSession / term conversion / constraint solving
 
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
     VariantConstructorSignature
     VariantInfo
     EnumInfo
 
-phalcom-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/checker/enum_declaration.rs
     enum/variant semantic construction
 
-phalcom-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_environment.rs
     CaseTypeEnvironment
 
-phalcom-semantic/src/checker/gadt_proof.rs
+telos-semantic/src/checker/gadt_proof.rs
     solve_gadt_branch_proof
     equality unification
 
-phalcom-semantic/src/checker/exhaustiveness.rs
+telos-semantic/src/checker/exhaustiveness.rs
     exact-case/pattern-space integration
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     TypeData::Applied
     TypeData::ExactCase
 
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/instantiation.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/instantiation.rs
     canonical type materialization/substitution
 
-phalcom-semantic/src/types/family.rs
-phalcom-semantic/src/checker/associated.rs
+telos-semantic/src/types/family.rs
+telos-semantic/src/checker/associated.rs
     Family/associated target semantics
 
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/fingerprint.rs
     declaration/member semantic fingerprints
 
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/export.rs
     durable generic/type export
 
-phalcom-type-meta/src/type_node.rs
+telos-type-meta/src/type_node.rs
     TypeNode::Applied
 
-phalcom-core/src/typing/reify.rs
+telos-core/src/typing/reify.rs
     runtime semantic type descriptor reification
 
-phalcom-semantic/tests/semantic/foundations/generic_application.rs
-phalcom-semantic/tests/semantic/foundations/receiver_specialization.rs
-phalcom-semantic/tests/semantic/capabilities/getters.rs
-phalcom-semantic/tests/semantic/adts/
-phalcom-semantic/tests/semantic/families/
-phalcom-semantic/tests/semantic/incremental/
+telos-semantic/tests/semantic/foundations/generic_application.rs
+telos-semantic/tests/semantic/foundations/receiver_specialization.rs
+telos-semantic/tests/semantic/capabilities/getters.rs
+telos-semantic/tests/semantic/adts/
+telos-semantic/tests/semantic/families/
+telos-semantic/tests/semantic/incremental/
 ```
 
 ---
 
 ## 34. Final Architectural Statement
 
-The completed Phalcom model is:
+The completed Telos model is:
 
 > A gradual static type system with canonical type constructors/applications, owner-qualified declaration and callable generics, one rank-1 callable application calculus, one Family preservation mechanism, and an indexed-GADT proof system extended by scoped rigid variables for constructor-local existential elimination. Proper generic applications remain canonical/reifiable identities, and applied generic class-side state is semantically owned by the saturated application without requiring monomorphized code.
 

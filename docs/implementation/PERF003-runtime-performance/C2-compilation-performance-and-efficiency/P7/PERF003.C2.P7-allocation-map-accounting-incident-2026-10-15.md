@@ -29,7 +29,7 @@ UNVERIFIED.
 - Checkpoint: `PERF003.C2`
 - Plan: `PERF003.C2.P7`
 - Task/Gate: R1/R7 allocation coverage; shared-budget native materialization
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/perf-universe-characterization`
+- Repository: `/Users/altunhasanli/dev/telos/telos/.worktrees/perf-universe-characterization`
 - Branch: `perf/universe-characterization`
 - Starting revision: `b579164337aff4d170414eb4f8e7c32881063a80`
 - Current revision: `b579164337aff4d170414eb4f8e7c32881063a80` (working tree remains uncommitted)
@@ -55,7 +55,7 @@ bytes or claim that uncharged native work is bounded.
 
 ## 4. Expected architecture
 
-`phalcom-core` owns one `AllocationBudget` for the load and passes it through
+`telos-core` owns one `AllocationBudget` for the load and passes it through
 wire decoding, module materialization, semantic import, query reconstruction,
 metadata decoding, and publication. A child ledger bounds each section/stage
 and is committed only on success. Exact layouts for explicitly reserved
@@ -71,13 +71,13 @@ Exact charges have started for explicit module/query vectors, selected
 associated-authority vectors, and selected `Arc<T>` products. The following
 native ordered-map operations still allocate without ledger charges:
 
-- `phalcom-modules/src/compiler_artifact.rs::load_module_world_inner` builds
+- `telos-modules/src/compiler_artifact.rs::load_module_world_inner` builds
   `BTreeMap` state for interfaces, linked modules, topology nodes/children,
   exposed children, graph rows, and validation indexes.
-- `phalcom-semantic/src/artifact/query.rs::validate_query_image_closure` uses
+- `telos-semantic/src/artifact/query.rs::validate_query_image_closure` uses
   `BTreeSet` scratch; query reconstruction builds `BTreeMap` entries and
   fingerprints. Resolved-import product reconstruction also builds a map.
-- `phalcom-semantic/src/artifact/import.rs` starts with type-graph import and
+- `telos-semantic/src/artifact/import.rs` starts with type-graph import and
   later constructs `BTreeMap`/map-backed semantic authority and indexes.
 
 Other native allocations in the path also remain outside the ledger: the
@@ -114,14 +114,14 @@ bound.
 ## 7. Relevant code path
 
 ```text
-phalcom-core::load_universe_telosc_from_bytes_with_timings_and_budget
+telos-core::load_universe_telosc_from_bytes_with_timings_and_budget
   -> TeloscContainerView::parse (directory scratch remains uncharged)
   -> compiler-artifact section decoders (shared AllocationBudget)
-  -> phalcom-modules::load_module_world_with_allocation_budget
+  -> telos-modules::load_module_world_with_allocation_budget
        -> load_module_world_inner -> BTreeMap/BTreeSet-backed module products
-  -> phalcom-semantic::validate_and_import_semantic_world_with_allocation_budget
+  -> telos-semantic::validate_and_import_semantic_world_with_allocation_budget
        -> TypeStore::import_type_graph and semantic map-backed owners
-  -> phalcom-semantic::reconstruct_query_image_with_allocation_budget
+  -> telos-semantic::reconstruct_query_image_with_allocation_budget
        -> validate_query_image_closure (BTreeSet scratch)
        -> entries/fingerprints maps
   -> metadata decode and loaded-artifact publication
@@ -130,7 +130,7 @@ phalcom-core::load_universe_telosc_from_bytes_with_timings_and_budget
 
 ## 8. Scoped implementation diff
 
-- Added a direct `phalcom-type-meta` dependency to `phalcom-modules`.
+- Added a direct `telos-type-meta` dependency to `telos-modules`.
 - Added shared-budget wrapper APIs for module-world materialization, semantic
   world import, and query-image reconstruction; existing APIs remain thin local-
   budget wrappers.
@@ -141,27 +141,27 @@ phalcom-core::load_universe_telosc_from_bytes_with_timings_and_budget
 
 ## 9. Evidence
 
-- `phalcom-modules/src/compiler_artifact.rs`: shared wrapper at
+- `telos-modules/src/compiler_artifact.rs`: shared wrapper at
   `load_module_world_with_allocation_budget`; uncharged map construction begins
   at the module authority maps in `load_module_world_inner`.
-- `phalcom-semantic/src/artifact/import.rs`: shared wrapper at
+- `telos-semantic/src/artifact/import.rs`: shared wrapper at
   `validate_and_import_semantic_world_with_allocation_budget`; associated
   authority vectors and `Arc<T>` products have explicit charges, while its
   map-backed owners remain uncharged.
-- `phalcom-semantic/src/artifact/query.rs`: shared wrapper at
+- `telos-semantic/src/artifact/query.rs`: shared wrapper at
   `reconstruct_query_image_with_allocation_budget`; root/edge vectors and final
   `Arc<T>` have explicit charges, while closure scratch and output maps remain
   uncharged.
-- `phalcom-core/src/modules/canonical_artifact.rs`: passes the same transaction
+- `telos-core/src/modules/canonical_artifact.rs`: passes the same transaction
   to section decode, module materialization, semantic import, query decode and
   reconstruction, metadata decode, and final loaded-artifact publication.
   `TeloscContainerView::parse` and `CanonicalUniverseFormalImage::from_loaded_artifact`
   still allocate outside that ledger.
-- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib`.
-- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib`.
-- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib`.
-- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib artifact::import::tests::associated_authority_round_trips_through_type_relocation -- --exact --nocapture` — 1 selected, 1 passed.
-- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --test query_allocation_test -- --nocapture` — 1 selected, 1 passed.
+- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib`.
+- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib`.
+- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib`.
+- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib artifact::import::tests::associated_authority_round_trips_through_type_relocation -- --exact --nocapture` — 1 selected, 1 passed.
+- PASS: `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --test query_allocation_test -- --nocapture` — 1 selected, 1 passed.
 - A scoped `rustfmt --edition 2024 --check` over the touched Rust files reported
   formatting differences throughout these already-modified files, beyond this
   slice. No broad formatting was applied.

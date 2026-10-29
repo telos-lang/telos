@@ -6,20 +6,20 @@
 
 use crate::cli::{CompileArgs, Documentation, Emit, InputArgs, RunArgs, VerifyArgs};
 use crate::error::CliError;
-use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::digest::ArtifactDigest;
-use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
-use phalcom_core::compiler::attributes::CompileMode;
-use phalcom_core::modules::canonical_artifact::load_universe_telosc;
-use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes};
-use phalcom_core::toolchain::{
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::presentation::DocumentationRetentionV1;
+use telos_core::compiler::attributes::CompileMode;
+use telos_core::modules::canonical_artifact::load_universe_telosc;
+use telos_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes};
+use telos_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanProjectId, ProjectInputAuthority, RequestedTarget, ResolvedArtifactAuthority,
     ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority,
     ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental,
     check_package, document_package,
 };
-use phalcom_modules::{ModuleComponent, ModulePath};
+use telos_modules::{ModuleComponent, ModulePath};
 use std::path::{Path, PathBuf};
 
 /// Compatibility label of direct invocations. There is no installed toolchain
@@ -97,7 +97,7 @@ fn entry_path(entry: &str) -> Result<ModulePath, CliError> {
 /// Everything a command needs after its arguments were turned into authority.
 struct Prepared {
     plan: ValidatedBuildPlan,
-    universe: std::sync::Arc<phalcom_core::modules::canonical_artifact::LoadedUniverseArtifact>,
+    universe: std::sync::Arc<telos_core::modules::canonical_artifact::LoadedUniverseArtifact>,
     limits: ValidationLimits,
 }
 
@@ -299,12 +299,12 @@ pub struct DocDependency {
     /// Module namespace references are qualified with.
     pub namespace: String,
     /// Retained documentation; `None` when the artifact has no `PRESENTATION` section.
-    pub section: Option<phalcom_compiler_artifact::presentation::PresentationSectionV1>,
+    pub section: Option<telos_compiler_artifact::presentation::PresentationSectionV1>,
 }
 
 /// Loads `NAME@VERSION=FILE[#DIGEST]`, refusing a file whose digest differs from the named one.
 pub fn load_doc_dependency(spec: &str) -> Result<DocDependency, CliError> {
-    use phalcom_core::modules::{ArtifactPresentationPolicy, load_artifact_presentation};
+    use telos_core::modules::{ArtifactPresentationPolicy, load_artifact_presentation};
     let limits = ValidationLimits::default();
     let parsed = parse_artifact_spec(spec, &limits)?;
     let bytes = std::fs::read(&parsed.path).map_err(|error| CliError::io(format!("{}: {error}", parsed.path.display())))?;

@@ -6,7 +6,7 @@ Phase 08 provides typed in-memory and process-persistent databases for minimal f
 
 Every persisted property uses an immutable `DatabaseKey` containing:
 
-```phalcom
+```telos
 DatabaseKey.create(
   package: packageName,
   module: moduleName,
@@ -23,7 +23,7 @@ The directory filename uses a deterministic FNV-1a digest of the canonical key. 
 
 ## Protocol
 
-```phalcom
+```telos
 protocol ExampleDatabase {
   fetch(key: DatabaseKey) -> List<Example>
 
@@ -43,7 +43,7 @@ Database adapters are fail-soft. Missing, stale, corrupt, oversized, or otherwis
 
 ## Memory database
 
-```phalcom
+```telos
 const database = MemoryDatabase.new(maxEntries: 16)
 const settings = Settings.standard.database(database)
 ```
@@ -58,9 +58,9 @@ The memory database:
 
 ## Directory database
 
-```phalcom
+```telos
 const database = DirectoryDatabase.new(
-  root: ".phalcom-hypothesis/examples",
+  root: ".telos-hypothesis/examples",
   maxEntries: 16,
   maxFileBytes: 1048576
 )

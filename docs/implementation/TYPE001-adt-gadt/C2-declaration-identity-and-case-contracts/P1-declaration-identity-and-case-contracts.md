@@ -19,7 +19,7 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement this plan task-by-task. Use test-driven development for semantic behavior changes and `superpowers:verification-before-completion` before claiming completion.
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified planning baseline:** `1892bcff51f75dd2f3df2a0661b03371250d4090`  
 **Baseline commit:** `docs(semantic): record correctness plans and authority audit`  
 **Checkpoint:** `TYPE001.C2`
@@ -60,113 +60,113 @@ Do not implement Part 3 associated-expression resolution as part of this work.
 The plan is grounded in these verified current files/symbols.
 
 ```text
-phalcom-modules/src/declaration.rs
+telos-modules/src/declaration.rs
     DeclarationKind::Adt
     DeclarationShellTable
 
-phalcom-modules/src/interface.rs
+telos-modules/src/interface.rs
     InterfaceBuilder::build
     currently collects Statement::Class, not enum
 
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
     CallableId
     CallableParameterId
     FieldId
     SemanticTargetId
     SourceOwner
 
-phalcom-semantic/src/types/id.rs
+telos-semantic/src/types/id.rs
     TypeId
     ProperTypeId
     TypeParameterId
 
-phalcom-semantic/src/types/store.rs
+telos-semantic/src/types/store.rs
     TypeData
     TypeStore
     apply_type_form
     nominal_form
     nominal_type
 
-phalcom-semantic/src/declarations.rs
+telos-semantic/src/declarations.rs
     DeclarationTypeInfo
     DeclarationTypeTable
 
-phalcom-semantic/src/types/parameter.rs
+telos-semantic/src/types/parameter.rs
     TypeParameterOwner
     GenericConstraint
     GenericSignature
     TypeTerm
 
-phalcom-semantic/src/types/annotation.rs
+telos-semantic/src/types/annotation.rs
     resolve_type_form
     resolve_type_annotation
     resolve_generic_signature
 
-phalcom-semantic/src/types/environment.rs
+telos-semantic/src/types/environment.rs
     TypeEnvironment
     TypeView
 
-phalcom-semantic/src/types/substitution.rs
+telos-semantic/src/types/substitution.rs
     TypeSubstitution
     substitution_for_applied
 
-phalcom-semantic/src/types/relation.rs
+telos-semantic/src/types/relation.rs
     TypeHierarchy
     MapTypeHierarchy
     check_subtype_impl
 
-phalcom-semantic/src/surface.rs
+telos-semantic/src/surface.rs
     MemberSurface
     DeclarationSurface
 
-phalcom-semantic/src/dispatch.rs
+telos-semantic/src/dispatch.rs
     DispatchResolver
     SurfaceDispatchResolver
     CallableSignature
 
-phalcom-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/declaration_signature.rs
     callable_id_for_member
     semantic_signature_for_member
     project_semantic_signature
 
-phalcom-semantic/src/signature.rs
+telos-semantic/src/signature.rs
     CallableSemanticSignature
     CallableSignatureTable
 
-phalcom-semantic/src/checker/inference.rs
+telos-semantic/src/checker/inference.rs
     InferenceTerm
     InferenceSession
 
-phalcom-semantic/src/db/key.rs
+telos-semantic/src/db/key.rs
     QueryKey
 
-phalcom-semantic/src/db/product.rs
+telos-semantic/src/db/product.rs
     SemanticProduct
     DeclarationSurfaceProduct
 
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/db/query.rs
     query_declaration_shell
     query_declaration_surface
     query_callable_signature
 
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
     SemanticWorkspaceSession
     update_with_budget_and_cancel
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
     SemanticSnapshot
 
-phalcom-semantic/src/source_index/*
+telos-semantic/src/source_index/*
     SourceSemanticIndex
     SemanticTargetId integration
 
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/diagnostic.rs
     DiagnosticCode
 
-phalcom-semantic/src/presentation.rs
+telos-semantic/src/presentation.rs
     TypePresenter
 
-phalcom-semantic/src/contracts/spec.rs
+telos-semantic/src/contracts/spec.rs
     existing Design-by-Contract model; do not reuse name
 ```
 
@@ -177,9 +177,9 @@ phalcom-semantic/src/contracts/spec.rs
 **Files:**
 
 ```text
-phalcom-modules/src/interface.rs
-phalcom-modules/tests/... (existing interface test module/files)
-phalcom-semantic/src/session.rs
+telos-modules/src/interface.rs
+telos-modules/tests/... (existing interface test module/files)
+telos-semantic/src/session.rs
 ```
 
 ## Goal
@@ -190,7 +190,7 @@ Make an enum root visible to module namespace/linking exactly as a type declarat
 
 - [ ] Add a failing module-interface test:
 
-```phalcom
+```telos
 enum Option<T> {
     @variant Some(_ value: T)
     @variant None
@@ -203,7 +203,7 @@ Assert `Option` appears in the unlinked declaration namespace as immutable.
 
 - [ ] Add duplicate namespace test:
 
-```phalcom
+```telos
 class Result {}
 enum Result {}
 ```
@@ -268,8 +268,8 @@ DeclarationBlueprint {
 Run:
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic semantic::foundations::generics_core
+cargo test -p telos-modules
+cargo test -p telos-semantic semantic::foundations::generics_core
 ```
 
 ## Acceptance
@@ -286,7 +286,7 @@ cargo test -p phalcom-semantic semantic::foundations::generics_core
 **File:**
 
 ```text
-phalcom-semantic/src/identity.rs
+telos-semantic/src/identity.rs
 ```
 
 Add the minimum stable identity required before `CallableId` can own a case method:
@@ -314,17 +314,17 @@ Do not add a runtime discriminant here.
 **Files:**
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/presentation.rs
-phalcom-lsp/src/backend.rs            # mechanical compile adaptation only if needed
+telos-semantic/src/identity.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/*
+telos-semantic/src/presentation.rs
+telos-lsp/src/backend.rs            # mechanical compile adaptation only if needed
 other files found by rg
 ```
 
@@ -415,7 +415,7 @@ Run:
 
 ```bash
 rg -n '\.owner\.module|\.owner\.name|callable\.owner|signature\.owner' \
-  phalcom-semantic phalcom-lsp phalcom-core
+  telos-semantic telos-lsp telos-core
 ```
 
 - [ ] replace enclosing-module uses with `callable.module()`;
@@ -438,10 +438,10 @@ rg -n '\.owner\.module|\.owner\.name|callable\.owner|signature\.owner' \
 **Files:**
 
 ```text
-phalcom-semantic/src/types/id.rs
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/types/mod.rs
-phalcom-semantic/tests/semantic/foundations/type_model.rs
+telos-semantic/src/types/id.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/mod.rs
+telos-semantic/tests/semantic/foundations/type_model.rs
 ```
 
 ## Add compact ID
@@ -553,13 +553,13 @@ Also:
 **Files include, but are not limited to:**
 
 ```text
-phalcom-semantic/src/types/environment.rs
-phalcom-semantic/src/types/substitution.rs
-phalcom-semantic/src/types/relation.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/advisory/formal.rs
-phalcom-semantic/src/metadata/export.rs
+telos-semantic/src/types/environment.rs
+telos-semantic/src/types/substitution.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/advisory/formal.rs
+telos-semantic/src/metadata/export.rs
 ```
 
 ## Mandatory search
@@ -567,7 +567,7 @@ phalcom-semantic/src/metadata/export.rs
 Run:
 
 ```bash
-rg -n 'TypeData::|match .*store\.get|match .*TypeData' phalcom-semantic
+rg -n 'TypeData::|match .*store\.get|match .*TypeData' telos-semantic
 ```
 
 Create a temporary checklist of every exhaustive match.
@@ -669,13 +669,13 @@ Until Parts 4/6:
 **New file:**
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/lib.rs
+telos-semantic/src/lib.rs
 ```
 
 ## Implement identities/data
@@ -783,13 +783,13 @@ Add debug assertions and tests.
 **New file recommended:**
 
 ```text
-phalcom-semantic/src/types/case_environment.rs
+telos-semantic/src/types/case_environment.rs
 ```
 
 or:
 
 ```text
-phalcom-semantic/src/enum_semantics/gadt.rs
+telos-semantic/src/enum_semantics/gadt.rs
 ```
 
 Do not bury this in parser code.
@@ -888,9 +888,9 @@ Also test a non-GADT default result produces an empty environment.
 **New/modified:**
 
 ```text
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 ## Entry point
@@ -955,11 +955,11 @@ because that would collapse `None()` into `None`.
 **Files:**
 
 ```text
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/db/mod.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/mod.rs
 ```
 
 ## Query key
@@ -1036,7 +1036,7 @@ Add incremental unit tests.
 **File:**
 
 ```text
-phalcom-semantic/src/session.rs
+telos-semantic/src/session.rs
 ```
 
 ## Position in pipeline
@@ -1070,8 +1070,8 @@ Do not build enum semantics from request-time editor code.
 **Files:**
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/checker/enum_declaration.rs
 tests
 ```
 
@@ -1079,7 +1079,7 @@ tests
 
 Bare singleton:
 
-```phalcom
+```telos
 @variant None
 ```
 
@@ -1089,7 +1089,7 @@ constructor: None
 
 Zero arg:
 
-```phalcom
+```telos
 @variant None()
 ```
 
@@ -1104,7 +1104,7 @@ constructor: Some(
 
 Payload:
 
-```phalcom
+```telos
 @variant Some(_ value: T)
 ```
 
@@ -1129,10 +1129,10 @@ Do not add variant constructors to ordinary class-side `DeclarationSurface`.
 **Files:**
 
 ```text
-phalcom-semantic/src/checker/declaration_signature.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/signature.rs
-phalcom-semantic/src/db/query.rs
+telos-semantic/src/checker/declaration_signature.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/signature.rs
+telos-semantic/src/db/query.rs
 ```
 
 ## Refactor signature builder
@@ -1212,10 +1212,10 @@ Resolve annotations under case environment.
 **Files:**
 
 ```text
-phalcom-semantic/src/dispatch.rs
-phalcom-semantic/src/surface.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/dispatch.rs
+telos-semantic/src/surface.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
 tests/semantic/capabilities/dispatch_capabilities.rs
 ```
 
@@ -1295,19 +1295,19 @@ This remains **dot/message-send behavior**, not `::` associated resolution.
 **New file:**
 
 ```text
-phalcom-semantic/src/enum_requirements.rs
+telos-semantic/src/enum_requirements.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/diagnostic.rs
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/diagnostic.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
 ```
 
 ## Incremental product
@@ -1394,7 +1394,7 @@ If a case overrides bodyful root behavior, run the same compatibility check.
 
 Required:
 
-```phalcom
+```telos
 enum Expr<T> {
     eval -> T
 
@@ -1413,11 +1413,11 @@ must satisfy.
 **Files:**
 
 ```text
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/declaration.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/declaration.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/session.rs
 ```
 
 ## Context state
@@ -1491,17 +1491,17 @@ if `CallableAnalysis::SemanticDependency` is the current mechanism.
 **New file:**
 
 ```text
-phalcom-semantic/src/associated.rs
+telos-semantic/src/associated.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-semantic/src/db/key.rs
-phalcom-semantic/src/db/product.rs
-phalcom-semantic/src/db/query.rs
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
 ```
 
 ## Data
@@ -1606,9 +1606,9 @@ Create focused `associated_surface.rs` semantic tests:
 **Files:**
 
 ```text
-phalcom-semantic/src/enum_semantics.rs
-phalcom-semantic/src/checker/enum_declaration.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/enum_semantics.rs
+telos-semantic/src/checker/enum_declaration.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 ## Defaults
@@ -1655,12 +1655,12 @@ Part 3 will enforce construction visibility at associated invocation/reference s
 **Files:**
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 ## Identity
@@ -1696,9 +1696,9 @@ Do not add variant go-to-definition UI behavior here if that belongs to the late
 **Files:**
 
 ```text
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/session.rs
+telos-semantic/src/db/fingerprint.rs
 tests/semantic/integration/workspace.rs
 tests/semantic/incremental/*
 ```
@@ -1736,7 +1736,7 @@ pub fn associated_surface(&self, owner: &DeclarationId) -> Option<&AssociatedSur
 **File:**
 
 ```text
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 Add variants and string codes:
@@ -1786,10 +1786,10 @@ Add unit test that every new code has stable `as_str()` output if such coverage 
 **Files:**
 
 ```text
-phalcom-semantic/src/types/store.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/metadata/export.rs
-phalcom-semantic/src/advisory/formal.rs
+telos-semantic/src/types/store.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/advisory/formal.rs
 ```
 
 ## Exact type format
@@ -1821,12 +1821,12 @@ Add comments referencing Part 4/6 staging.
 Recommended new files:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/enum_identity.rs
-phalcom-semantic/tests/semantic/foundations/exact_case_types.rs
-phalcom-semantic/tests/semantic/capabilities/enum_declarations.rs
-phalcom-semantic/tests/semantic/capabilities/gadt_cases.rs
-phalcom-semantic/tests/semantic/capabilities/enum_requirements.rs
-phalcom-semantic/tests/semantic/capabilities/associated_surfaces.rs
+telos-semantic/tests/semantic/foundations/enum_identity.rs
+telos-semantic/tests/semantic/foundations/exact_case_types.rs
+telos-semantic/tests/semantic/capabilities/enum_declarations.rs
+telos-semantic/tests/semantic/capabilities/gadt_cases.rs
+telos-semantic/tests/semantic/capabilities/enum_requirements.rs
+telos-semantic/tests/semantic/capabilities/associated_surfaces.rs
 ```
 
 Wire into the existing semantic test module structure.
@@ -1835,7 +1835,7 @@ Wire into the existing semantic test module structure.
 
 ### Identity
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -1851,7 +1851,7 @@ Build `Option<Int>` twice, exact `Some` twice.
 
 ### GADT
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
 }
@@ -1861,7 +1861,7 @@ Assert result and equality.
 
 ### Multi-parameter
 
-```phalcom
+```telos
 enum Equal<A, B> {
     @variant Refl(_ value: A) -> Equal<A, A>
 }
@@ -1875,7 +1875,7 @@ Use a result that forces `T = List<T>` and assert diagnostic.
 
 ### Requirement
 
-```phalcom
+```telos
 enum Expr<T> {
     eval -> T
 
@@ -1906,8 +1906,8 @@ Use instance method with same base and assert no associated family conflict.
 **Files:**
 
 ```text
-phalcom-semantic/tests/semantic/incremental/fingerprints.rs
-phalcom-semantic/tests/semantic/incremental/query_ownership.rs
+telos-semantic/tests/semantic/incremental/fingerprints.rs
+telos-semantic/tests/semantic/incremental/query_ownership.rs
 ```
 
 or new dedicated enum incremental file.
@@ -1937,7 +1937,7 @@ or new dedicated enum incremental file.
 
 ```bash
 rg -n 'ClassMember::Variant|VariantDef|Sealed|expand.*variant|@variant' \
-  phalcom-core phalcom-semantic phalcom-ast
+  telos-core telos-semantic telos-ast
 ```
 
 ## Verify
@@ -1960,9 +1960,9 @@ Before broad verification:
 
 ```bash
 rg -n 'CallableId\s*\{|CallableId::new|\.owner\.module|\.owner\.name' .
-rg -n 'TypeData::' phalcom-semantic
-rg -n 'SemanticTargetId::' phalcom-semantic phalcom-lsp
-rg -n 'Statement::Class' phalcom-modules phalcom-semantic
+rg -n 'TypeData::' telos-semantic
+rg -n 'SemanticTargetId::' telos-semantic telos-lsp
+rg -n 'Statement::Class' telos-modules telos-semantic
 ```
 
 For each result:
@@ -1974,13 +1974,13 @@ For each result:
 Particularly inspect:
 
 ```text
-phalcom-semantic/src/checker
-phalcom-semantic/src/db
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/source_index
-phalcom-semantic/src/advisory
-phalcom-semantic/src/metadata
-phalcom-lsp/src/backend.rs
+telos-semantic/src/checker
+telos-semantic/src/db
+telos-semantic/src/presentation.rs
+telos-semantic/src/source_index
+telos-semantic/src/advisory
+telos-semantic/src/metadata
+telos-lsp/src/backend.rs
 ```
 
 ---
@@ -1999,18 +1999,18 @@ cargo fmt --all -- --check
 ## Module layer
 
 ```bash
-cargo test -p phalcom-modules
+cargo test -p telos-modules
 ```
 
 ## Semantic unit/foundation tests
 
 ```bash
-cargo test -p phalcom-semantic enum_identity
-cargo test -p phalcom-semantic exact_case
-cargo test -p phalcom-semantic enum_declarations
-cargo test -p phalcom-semantic gadt
-cargo test -p phalcom-semantic enum_requirements
-cargo test -p phalcom-semantic associated_surface
+cargo test -p telos-semantic enum_identity
+cargo test -p telos-semantic exact_case
+cargo test -p telos-semantic enum_declarations
+cargo test -p telos-semantic gadt
+cargo test -p telos-semantic enum_requirements
+cargo test -p telos-semantic associated_surface
 ```
 
 Adapt filters to actual test names.
@@ -2018,20 +2018,20 @@ Adapt filters to actual test names.
 ## Existing sensitive suites
 
 ```bash
-cargo test -p phalcom-semantic semantic::foundations::type_model
-cargo test -p phalcom-semantic semantic::foundations::generics_core
-cargo test -p phalcom-semantic semantic::foundations::substitution
-cargo test -p phalcom-semantic semantic::capabilities::dispatch_capabilities
-cargo test -p phalcom-semantic semantic::integration::source_index
-cargo test -p phalcom-semantic semantic::incremental::fingerprints
-cargo test -p phalcom-semantic semantic::incremental::query_ownership
+cargo test -p telos-semantic semantic::foundations::type_model
+cargo test -p telos-semantic semantic::foundations::generics_core
+cargo test -p telos-semantic semantic::foundations::substitution
+cargo test -p telos-semantic semantic::capabilities::dispatch_capabilities
+cargo test -p telos-semantic semantic::integration::source_index
+cargo test -p telos-semantic semantic::incremental::fingerprints
+cargo test -p telos-semantic semantic::incremental::query_ownership
 ```
 
 ## Dependent crates
 
 ```bash
-cargo test -p phalcom-core
-cargo test -p phalcom-lsp
+cargo test -p telos-core
+cargo test -p telos-lsp
 ```
 
 Part 2 must not implement new LSP semantics, but the crate must compile against identity changes.
@@ -2088,7 +2088,7 @@ Before reporting success, explicitly verify each statement.
 - [ ] class-side behavior does reserve associated family names.
 - [ ] inherited behavioral families reserve descendant associated names.
 - [ ] associated declarations do not inherit.
-- [ ] no new semantic resolver was added to `phalcom-lsp`.
+- [ ] no new semantic resolver was added to `telos-lsp`.
 - [ ] no runtime layout/boxing/discriminant behavior was fixed in Part 2.
 - [ ] new enum syntax does not use legacy sealed-class variant expansion.
 

@@ -10,8 +10,8 @@ use crate::cache::{CacheError, PackageSourceCache};
 use crate::graph::{GraphNode, ProjectGraph, ResolvedPackageSource};
 use crate::lockfile::{LockIndex, Lockfile, LockfileError};
 use crate::registry::{PackageRegistry, PackageReleaseCoordinate, RegistryError, RegistryId, RegistryManager, ReleaseMetadataV1, SourceDigest};
-use phalcom_modules::identity::ModuleComponent;
-use phalcom_modules::manifest::{DependencySpec, Manifest, PackageName};
+use telos_modules::identity::ModuleComponent;
+use telos_modules::manifest::{DependencySpec, Manifest, PackageName};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -647,8 +647,8 @@ mod tests {
     use crate::cache::{CacheMarker, PackageSourceCache, ReleaseCacheKey};
     use crate::lockfile::{LockedPackage, LockedRoot, Lockfile};
     use crate::registry::{RegistryId, SourceDigest};
-    use phalcom_core::toolchain::plan::PackageOrigin;
-    use phalcom_modules::manifest::PackageName;
+    use telos_core::toolchain::plan::PackageOrigin;
+    use telos_modules::manifest::PackageName;
     use std::fs;
 
     fn populate_cached_release(cache: &PackageSourceCache, pkg_str: &str, ver_str: &str) -> SourceDigest {

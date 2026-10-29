@@ -41,11 +41,11 @@ fn prod_01_every_production_dependency_classified() {
     let packages = metadata["packages"].as_array().expect("packages array");
     let resolve_nodes = metadata["resolve"]["nodes"].as_array().expect("resolve nodes");
 
-    // Find the package node for phalcom-core (the primary producer entry)
-    let core_pkg = packages.iter().find(|p| p["name"] == "phalcom-core").expect("phalcom-core package");
+    // Find the package node for telos-core (the primary producer entry)
+    let core_pkg = packages.iter().find(|p| p["name"] == "telos-core").expect("telos-core package");
     let core_id = core_pkg["id"].as_str().expect("core package id");
 
-    // Traverse the normal (non-dev) dependency closure of phalcom-core
+    // Traverse the normal (non-dev) dependency closure of telos-core
     let mut visited = HashSet::new();
     let mut to_visit = vec![core_id];
 
@@ -80,7 +80,7 @@ fn prod_01_every_production_dependency_classified() {
         let pkg_id = pkg["id"].as_str().unwrap();
         if visited.contains(pkg_id) {
             let manifest_path = pkg["manifest_path"].as_str().unwrap();
-            if manifest_path.contains("phalcom") || manifest_path.contains("telos") {
+            if manifest_path.contains("telos") || manifest_path.contains("telos") {
                 let name = pkg["name"].as_str().unwrap();
                 closure_workspace_crates.insert(name.to_string());
             }
@@ -100,13 +100,13 @@ fn prod_01_every_production_dependency_classified() {
     }
 
     // The producer families partition must cover all core dependencies
-    assert!(closure_workspace_crates.contains("phalcom-ast"));
-    assert!(closure_workspace_crates.contains("phalcom-modules"));
-    assert!(closure_workspace_crates.contains("phalcom-semantic"));
-    assert!(closure_workspace_crates.contains("phalcom-core"));
-    assert!(closure_workspace_crates.contains("phalcom-compiler-artifact"));
+    assert!(closure_workspace_crates.contains("telos-ast"));
+    assert!(closure_workspace_crates.contains("telos-modules"));
+    assert!(closure_workspace_crates.contains("telos-semantic"));
+    assert!(closure_workspace_crates.contains("telos-core"));
+    assert!(closure_workspace_crates.contains("telos-compiler-artifact"));
     assert!(closure_workspace_crates.contains("telos-doc"));
-    assert!(closure_workspace_crates.contains("phalcom-native-surface"));
+    assert!(closure_workspace_crates.contains("telos-native-surface"));
 }
 
 /// PROD-02: `telos-doc` source edit changes semantic producer identity.
@@ -136,7 +136,7 @@ fn prod_02_telos_doc_source_edit_changes_semantic_identity() {
     assert_ne!(initial, after_edit, "editing telos-doc source must change semantic producer identity");
 }
 
-/// PROD-03: `phalcom-native-surface` source edit changes semantic and lowering identity.
+/// PROD-03: `telos-native-surface` source edit changes semantic and lowering identity.
 #[test]
 fn prod_03_native_surface_edit_changes_semantic_and_lowering() {
     let ws = workspace_root();
@@ -144,12 +144,12 @@ fn prod_03_native_surface_edit_changes_semantic_and_lowering() {
     let lowering_crates = family_crates(ProducerFamily::Lowering);
 
     assert!(
-        semantic_crates.contains(&"phalcom-native-surface"),
-        "phalcom-native-surface must be in Semantic family"
+        semantic_crates.contains(&"telos-native-surface"),
+        "telos-native-surface must be in Semantic family"
     );
     assert!(
-        lowering_crates.contains(&"phalcom-native-surface"),
-        "phalcom-native-surface must be in Lowering family"
+        lowering_crates.contains(&"telos-native-surface"),
+        "telos-native-surface must be in Lowering family"
     );
 
     let lock = fs::read(ws.join("Cargo.lock")).unwrap_or_default();
@@ -167,19 +167,19 @@ fn prod_03_native_surface_edit_changes_semantic_and_lowering() {
     let initial_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let initial_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
-    // Edit a source file in phalcom-native-surface
-    fs::write(mock_ws.join("phalcom-native-surface/src/surface_change.rs"), "pub fn surface_change() {}").unwrap();
+    // Edit a source file in telos-native-surface
+    fs::write(mock_ws.join("telos-native-surface/src/surface_change.rs"), "pub fn surface_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
     assert_ne!(
         initial_semantic, new_semantic,
-        "phalcom-native-surface edit must change semantic producer identity"
+        "telos-native-surface edit must change semantic producer identity"
     );
     assert_ne!(
         initial_lowering, new_lowering,
-        "phalcom-native-surface edit must change lowering producer identity"
+        "telos-native-surface edit must change lowering producer identity"
     );
 }
 
@@ -205,13 +205,13 @@ fn prod_04_lowering_only_edit_preserves_semantic_identity() {
     let initial_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let initial_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
-    // Edit a lowering-only source file in phalcom-core
-    fs::write(mock_ws.join("phalcom-core/src/lowering_edit.rs"), "pub fn lowering_change() {}").unwrap();
+    // Edit a lowering-only source file in telos-core
+    fs::write(mock_ws.join("telos-core/src/lowering_edit.rs"), "pub fn lowering_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
-    assert_ne!(initial_lowering, new_lowering, "lowering fingerprint must change when phalcom-core is edited");
+    assert_ne!(initial_lowering, new_lowering, "lowering fingerprint must change when telos-core is edited");
     assert_eq!(
         initial_semantic, new_semantic,
         "semantic fingerprint must NOT change when lowering-only crate is edited"
@@ -247,8 +247,8 @@ fn prod_05_container_only_edit_preserves_semantic_and_lowering() {
     let initial_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
     let initial_container = compute_family_digest(mock_ws, &container_crates, &lock, &toolchain);
 
-    // Edit a container-only source file in phalcom-compiler-artifact
-    fs::write(mock_ws.join("phalcom-compiler-artifact/src/container_edit.rs"), "pub fn container_change() {}").unwrap();
+    // Edit a container-only source file in telos-compiler-artifact
+    fs::write(mock_ws.join("telos-compiler-artifact/src/container_edit.rs"), "pub fn container_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);

@@ -7,7 +7,7 @@
 - **Severity:** Blocker
 - **Status:** Confirmed architectural defect at `ee7e8ee7`
 - **First recorded in:** `../corrective-history/LANG007.C4.P4.R1-match-coverage-and-incremental-corrective-audit-24c25d5.md`, against the preceding C4.1 state
-- **Current owner:** `phalcom-semantic` checker and generic-evidence layers
+- **Current owner:** `telos-semantic` checker and generic-evidence layers
 
 This document describes a live defect. It is separate from the C4.1 `Self`
 coordinate fixes, which remain substantially correct.
@@ -15,7 +15,7 @@ coordinate fixes, which remain substantially correct.
 ## Issue
 
 Match synthesis still calls a private helper in
-`phalcom-semantic/src/checker/expression.rs`:
+`telos-semantic/src/checker/expression.rs`:
 
 ```rust
 fn apply_ambient_equalities(

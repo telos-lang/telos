@@ -17,11 +17,11 @@ package/project identity distribution/version/dependency context
 
 Conflating these makes static analysis execute code accidentally or makes runtime cycles look like harmless graph cycles.
 
-## 2. Current Phalcom anchor
+## 2. Current Telos anchor
 
 **CURRENT:** semantic `ModuleId` is currently URI-backed; class identities are module-qualified. The LSP semantic engine maintains a `ModuleGraph`, import edges, dependent closures, provider repair on file add/remove, and module-aware class resolution. This is appropriate for source analysis but should evolve with package/project semantics rather than assuming URI string is the permanent package identity model.
 
-The current runtime module loader is execution-oriented, while the draft optional typing architecture explicitly recommends a separate static module analysis loader. Preserve the distinction: checking a module graph must not require executing top-level Phalcom code.
+The current runtime module loader is execution-oriented, while the draft optional typing architecture explicitly recommends a separate static module analysis loader. Preserve the distinction: checking a module graph must not require executing top-level Telos code.
 
 ## 3. Resolution graph versus initialization graph
 
@@ -39,7 +39,7 @@ Questions differ:
 - Can names `B.x` and `A.y` be declared/indexed without executing either module?
 - Are their definitions available before top-level initialization?
 - If `x` reads `A.y` during initialization, what value/error occurs?
-- Does Phalcom permit cycles, reject them, or expose partially initialized modules?
+- Does Telos permit cycles, reject them, or expose partially initialized modules?
 
 A semantic module reference should therefore model declaration/interface availability separately from runtime initialized-value availability.
 
@@ -77,7 +77,7 @@ A missing package/provider should produce `Blocked/MissingDependency`, distinct 
 
 ## 6. Public surfaces and body dependencies
 
-A module should expose a compact semantic surface used by dependents: exported classes/functions/members/types/constants as Phalcom defines them. Body-only changes that do not alter the surface should ideally avoid rebuilding dependent scope/declaration indexes.
+A module should expose a compact semantic surface used by dependents: exported classes/functions/members/types/constants as Telos defines them. Body-only changes that do not alter the surface should ideally avoid rebuilding dependent scope/declaration indexes.
 
 However, interprocedural inference may still create body-level dependencies across modules. Therefore maintain at least two kinds of edges:
 
@@ -120,7 +120,7 @@ This is a **RECOMMENDATION**, not current design. Package semantics require thei
 
 ## 9. Core/native modules
 
-Core declarations may be source-authored, native, generated, or hybrid. The current semantic engine reserves `phalcom://core`. Future analysis should expose a coherent semantic surface for core/native APIs independent of whether implementation resides in Rust.
+Core declarations may be source-authored, native, generated, or hybrid. The current semantic engine reserves `telos://core`. Future analysis should expose a coherent semantic surface for core/native APIs independent of whether implementation resides in Rust.
 
 Native contracts should include semantic behavior needed by analysis; source identities for native declarations can be synthetic but stable. Do not force LSP/checker to instantiate a VM just to discover native members.
 

@@ -1,6 +1,6 @@
 # Lexing & Parsing
 
-> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Phalcom's committed choice on any axis here: see [../phalcom/overlay.md](../phalcom/overlay.md).
+> Generic design-space layer of the `language-design` skill — matrices + hazards, no textbook prose. Telos's committed choice on any axis here: see [../telos/overlay.md](../telos/overlay.md).
 > **Load when:** implementing/critiquing a lexer or parser — tokenization, parser-algorithm choice, precedence, error recovery, incremental/CST.
 
 ## Contents

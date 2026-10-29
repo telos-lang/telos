@@ -296,7 +296,7 @@ Verified here, and stronger than 010 claims:
 - Inside `run_until_inner`, **106 of 16,296 bytes differ**, and **every differing byte
   is at offset 1 or 2 of a 4-byte instruction word** — immediate fields, not opcodes.
   These are `adrp`/`add` immediates chasing `__cstring` addresses that shifted because
-  the embedded `core.ph` changed length.
+  the embedded `core.telos` changed length.
 
 **h17 runs base's exact machine code, at base's exact addresses, in base's exact
 register allocation.** It has no layout confound at all. It is the only arm in the batch
@@ -479,8 +479,8 @@ Validity, checked before use:
   differs.** Verified by normalized diff: the non-`adrp`, non-`nop` difference set is
   empty for p1 and is exactly one symbol-hash class for p2.
 - **Byte-identical stdout to base on all 8 `full` rows.** Verified.
-- Installed to `~/phalcom-perf-phaseA/`, added to `MANIFEST.sha256` (all **10** binaries
-  verify), provenance in `~/phalcom-perf-phaseA/BUILD-PROVENANCE.txt`.
+- Installed to `~/telos-perf-phaseA/`, added to `MANIFEST.sha256` (all **10** binaries
+  verify), provenance in `~/telos-perf-phaseA/BUILD-PROVENANCE.txt`.
 
 Build cost: two `cargo build -r`, already paid. Window cost: 2/6 of the run — **paid for
 by B7**.
@@ -506,7 +506,7 @@ only be sampled by changing the source, the flags, or the link — which is exac
 `base-p1`/`base-p2` do, and exactly what F21 never did.
 
 An unrelated but load-bearing artifact of the same exercise: a first attempt added a
-`#[unsafe(no_mangle)] #[inline(never)]` pad function to `phalcom-common`. It was
+`#[unsafe(no_mangle)] #[inline(never)]` pad function to `telos-common`. It was
 **dead-stripped** and the binary came out byte-identical to base. Source-level padding in
 a library crate does not work as a layout probe on macOS; use `RUSTFLAGS`.
 
@@ -574,7 +574,7 @@ the *expected* signature of M-align, not a surprise.
 the instruction count (F15/F18/F19). This is the batch's best-specified hypothesis.
 
 Strengthened by §5: h17 is **byte-identical machine code at identical addresses**, so
-`for` improving is attributable to the `.ph` cut and nothing else. It is the only arm in
+`for` improving is attributable to the `.telos` cut and nothing else. It is the only arm in
 the batch of which that is true.
 
 **Added, free:** h17's **seven non-`for` rows are a layout-matched base-vs-base noise
@@ -644,7 +644,7 @@ Rank = (expected effect × confidence) ÷ (window cost + landing cost).
 
 ## 9b. The spec side — H17's blocker is mis-stated
 
-Cuts 001–009 are all Rust. The `.ph` seam is priced for the first time by H17, and
+Cuts 001–009 are all Rust. The `.telos` seam is priced for the first time by H17, and
 010's framing of what H17 unlocks is **a false dilemma**, in the same shape as weaknesses
 #1 and #3.
 
@@ -657,7 +657,7 @@ repo already accepted, built, and shipped it.**
 Not "iteration". Precisely: **the deoptimization mechanism for a speculatively-direct
 cursor protocol on a kernel collection whose methods are, by committed policy, open.**
 
-### The hazard, and what Phalcom already committed to
+### The hazard, and what Telos already committed to
 
 The live hazard is **speculative optimization ⊗ late binding**: H17's `List.iterate`
 calls `self.length_` directly, so a user who reopens `List` to override `size` no longer
@@ -685,7 +685,7 @@ selector is installed on the kernel class — flagged from the `Bytecode::Method
 `GuardBool` deopts every inlined site back to a real send.
 
 **That is exactly H17's problem, already solved, for a different receiver family.**
-Phalcom has already ruled that speculating on kernel-class method identity is acceptable
+Telos has already ruled that speculating on kernel-class method identity is acceptable
 *provided the speculation is guarded by an override epoch and deopts to the real send*.
 H17 is the same ruling applied to `List`.
 
@@ -697,7 +697,7 @@ H17 is the same ruling applied to `List`.
 **Deopt without a hot-path guard (PLAUSIBLE, unverified — this is a design sketch, not a
 measurement).** H17 differs from TDR-0016 in one way that matters: TDR-0016 guards a
 *compile-time-known inlined site* with a `GuardBool` opcode, whereas H17's change is a
-`core.ph` method body. So the deopt need not be a per-iteration guard at all — when the
+`core.telos` method body. So the deopt need not be a per-iteration guard at all — when the
 epoch flips, **swap `List.iterate`/`List.iteratorValue`'s installed `Callable` back to
 the wrapper version**. A method-dictionary swap at override time costs the hot loop
 nothing, adds no opcode arm, and therefore pays no F21 tax whatever H18 concludes about
@@ -711,7 +711,7 @@ amends TDR-0030) before anyone writes it.
   **all** `List` iteration, **permanently, process-wide** — there is no re-optimization,
   exactly as `bool_sacred_pristine` has no path back to `true`. That is the price, and
   it is the price TDR-0016 already agreed to pay.
-- **It precludes per-site tiering.** A monotone `bool` is the wrong shape if Phalcom
+- **It precludes per-site tiering.** A monotone `bool` is the wrong shape if Telos
   ever wants tiered reopt or per-callsite deopt. Adopting it for `List` deepens a
   commitment to coarse, global, one-way invalidation. That is a real cost and it should
   be paid knowingly.
@@ -733,19 +733,19 @@ amends TDR-0030) before anyone writes it.
   when the object model can be reshaped at runtime, the implementation pays for it
   forever unless there is a guard.
 
-Phalcom already picked Java's answer once, in TDR-0016. **Picking it again for `List` is
+Telos already picked Java's answer once, in TDR-0016. **Picking it again for `List` is
 cheaper and less precluding than picking Ruby's problem's solution (sealing).**
 
 ### The generalisation is bigger than the arm — and it is the real prize
 
 010 notes it and then drops it: `Iterable.iterate` calls `self.size` **per element**, and
-`size` is a `.ph` wrapper over a native on **every** collection (TDR-0042 makes
+`size` is a `.telos` wrapper over a native on **every** collection (TDR-0042 makes
 `Iterable` the root). **Fixing `List` is one row; fixing `Iterable` is language-wide
 iteration.**
 
-The general lever is **native-alias / frame elision**: a `.ph` method whose body is
+The general lever is **native-alias / frame elision**: a `.telos` method whose body is
 *exactly* a forward to a native could compile to the native itself, so the frame push
-**disappears** rather than getting faster. `for` costs **4 `.ph` frames per element**, two
+**disappears** rather than getting faster. `for` costs **4 `.telos` frames per element**, two
 of them pure forwarding wrappers (F23) — this deletes a whole class of them at once.
 
 - **Axis:** the primitive/library boundary for kernel classes.
@@ -757,7 +757,7 @@ of them pure forwarding wrappers (F23) — this deletes a whole class of them at
   stack trace? Still answer reflection? If any answer is "no", it is a **spec change**
   and must be labelled one, not smuggled in as an optimization.
 
-**Do not start this until H18 reports.** If layout is a ±5% term, the `.ph` seam is the
+**Do not start this until H18 reports.** If layout is a ±5% term, the `.telos` seam is the
 *only* lever in the log currently measurable above the noise — which raises its priority
 further. If layout is ±0.5%, H17's `for` number is trustworthy on its own and sizes the
 whole tier. Either way H17 is the arm that decides it, which is why it is the headline.
@@ -805,18 +805,18 @@ Nightly *was* installed.
 and this was launched against the `h13b` worktree:
 
 ```sh
-MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p phalcom-core --test invariants
+MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p telos-core --test invariants
 ```
 
-(`-Zmiri-disable-isolation` is required because the VM reads `core.ph` from disk during
+(`-Zmiri-disable-isolation` is required because the VM reads `core.telos` from disk during
 bootstrap.)
 
 **Status: STOPPED at 51 minutes, INCOMPLETE — 8 of 42 tests passed, 0 failures, 0 UB,
 0 `Miri caught`, 0 unsupported operations.** Partial log preserved at
-`~/phalcom-perf-phaseA/miri-h13b-partial-8of42.log`. Killed deliberately: §11a shows the
+`~/telos-perf-phaseA/miri-h13b-partial-8of42.log`. Killed deliberately: §11a shows the
 remaining 34 tests cannot reach an arity the first 8 did not.
 
-Green under miri (each bootstraps all of `core.ph` through the probe's `unsafe`):
+Green under miri (each bootstraps all of `core.telos` through the probe's `unsafe`):
 
 ```
 behavior_class_exists_in_tower
@@ -865,7 +865,7 @@ Two consequences:
 - **`INLINE_ARGS = 8` is 2.7× oversized.** The buffer reserves 8 slots for a language
   whose widest primitive takes 3.
 
-**Empirical bound.** 61 `.ph` files (examples + fixtures + benchmarks),
+**Empirical bound.** 61 `.telos` files (examples + fixtures + benchmarks),
 **121,613,008 primitive sends**:
 
 | arity | calls | |

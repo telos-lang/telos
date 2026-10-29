@@ -19,7 +19,7 @@ Gates passed:
 - AT-UI-1: `wrap.ts` Wadler/Oppen wrapping algorithm passes golden tests (widths 120/80/50).
 - AT-UI-2/3/4: Syntax CSS tokens and role classes pass contrast (>= 4.5:1), non-error hue ([10, 55] excluded), and full role mapping.
 - AT-ASSOC-5: `SemanticTypePresenter` covers all 28 `TypeData` variants (3 unit tests).
-- AT-GRAPH-6 (wire half): relationship endpoints must be defined or in the reference table; roundtrip test in `phalcom-semantic/tests/semantic/documentation.rs`.
+- AT-GRAPH-6 (wire half): relationship endpoints must be defined or in the reference table; roundtrip test in `telos-semantic/tests/semantic/documentation.rs`.
 - AT-PRES-3 / AT-DET-1/2 on a built API surface: `exported_presentation_section_roundtrips_and_is_deterministic`.
 - AT-PRES-3/4/5/7/8: Presentation section wire encoding roundtrip, referential validation, stale artifact rejection, external projects collection, and old token retirement pass.
 

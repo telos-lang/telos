@@ -6,7 +6,7 @@
 - Checkpoint: `LANG007.C3`
 - Plan: `LANG007.C3.P2.R1`
 - Task/Gate: `T9`, `CL-35`, `CV-P2-21`
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Branch: `main`
 - Incident starting revision: `9c150747262275b34e52cb7b6642d7d3ceb4ad4d`
 - Current revision at ruling: `d24f7097be5cc5fa353309ea1ecbcaadea50e867`
@@ -52,7 +52,7 @@ TypeStore::apply_static_form
 
 Expected: no full accumulated-arena clone per beta reduction.
 
-Observed: the clone is explicit at `phalcom-semantic/src/types/store.rs` in
+Observed: the clone is explicit at `telos-semantic/src/types/store.rs` in
 `apply_static_form`.
 
 ## 7. Relevant code path
@@ -159,7 +159,7 @@ The four new regressions and existing lambda regression group pass as part of
 `foundations::type_annotations` (49/49): fresh captured nested lambda application,
 repeated full/partial canonical identity, checked wrong-kind restoration with existing
 IDs preserved, and nested-lambda free-capture specialization followed by application.
-Both former clone sites are absent; a source search over `phalcom-semantic/src/types`
+Both former clone sites are absent; a source search over `telos-semantic/src/types`
 finds no whole `TypeLambdaArena` clone.
 
 Final incident status:

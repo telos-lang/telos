@@ -17,17 +17,17 @@ deferred_reason: null
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Goal:** Close the five remaining semantic capability gaps—trusted branch refinement, higher-order closure invocation, formal field lifecycle facts, list/rest destructuring, and incremental callable reuse—and then remove the separate imported-binding identity failure without weakening Phalcom's formal evidence rules.
+**Goal:** Close the five remaining semantic capability gaps—trusted branch refinement, higher-order closure invocation, formal field lifecycle facts, list/rest destructuring, and incremental callable reuse—and then remove the separate imported-binding identity failure without weakening Telos's formal evidence rules.
 
 **Architecture:** Reuse existing semantic infrastructure rather than building parallel mechanisms. Branch refinement must wire the existing predicate/transfer engine into real branch execution; closure `.call()` must route into the post-Technical-03 canonical callable application engine; list/rest patterns must extend existing formal pattern decomposition; fields need a persistent contract plus path-sensitive current state and a lifecycle proof; incremental repair must preserve semantic-product stability through the inferred-return refresh phase rather than bypassing the DB's reuse laws.
 
-**Tech Stack:** Rust, `phalcom-semantic`, `TypeKnowledge`, `EvidenceStatus`, `FlowState`, `FlowPredicate`, `CallableApplicationTarget`, `SemanticWorkspaceSession`, semantic DB query/product fingerprints, `FieldId`, `CallableId`, `SourceScopeIndex`, Rust integration tests.
+**Tech Stack:** Rust, `telos-semantic`, `TypeKnowledge`, `EvidenceStatus`, `FlowState`, `FlowPredicate`, `CallableApplicationTarget`, `SemanticWorkspaceSession`, semantic DB query/product fingerprints, `FieldId`, `CallableId`, `SourceScopeIndex`, Rust integration tests.
 
-**Spec:** `docs/superpowers/plans/2026-08-24-semantic-complex-analysis-scenarios.md` (gap-producing scenarios), `docs/impl/semantic/semantic-correctness/part-4/phalcom-semantic-correctness-technical-02-canonical-callable-application-spec.md`, and the Technical Specification 03 — Generic Inference and Proof Integrity implementation currently in progress.
+**Spec:** `docs/superpowers/plans/2026-08-24-semantic-complex-analysis-scenarios.md` (gap-producing scenarios), `docs/impl/semantic/semantic-correctness/part-4/telos-semantic-correctness-technical-02-canonical-callable-application-spec.md`, and the Technical Specification 03 — Generic Inference and Proof Integrity implementation currently in progress.
 
 ## Repository grounding
 
-This plan was grounded against `aureat/phalcom-lang` `main` at:
+This plan was grounded against `aureat/telos-lang` `main` at:
 
 ```text
 1ffa7c1d12f637114eddeabefde72f76926b2a7c
@@ -38,27 +38,27 @@ The exact committed gap probes at this revision are:
 
 ```text
 RED
-phalcom-semantic/tests/semantic/capabilities/flow_branches.rs
+telos-semantic/tests/semantic/capabilities/flow_branches.rs
   refined_branch_with_abrupt_else_publishes_only_normal_value
 
 GATED
-phalcom-semantic/tests/semantic/capabilities/higher_order.rs
+telos-semantic/tests/semantic/capabilities/higher_order.rs
   higher_order_block_call_propagates_captured_result
 
 GATED
-phalcom-semantic/tests/semantic/capabilities/fields.rs
+telos-semantic/tests/semantic/capabilities/fields.rs
   field_facts_survive_constructor_and_general_writes
 
 GATED
-phalcom-semantic/tests/semantic/capabilities/patterns.rs
+telos-semantic/tests/semantic/capabilities/patterns.rs
   collection_and_destructure_facts_preserve_element_shapes
 
 RED
-phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
+telos-semantic/tests/semantic/incremental/callable_dependencies.rs
   dependency_edit_remove_readd_recomputes_affected_summary_deterministically
 
 SEPARATE EXISTING FAILURE
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
   imported_binding_use_resolves_to_exported_declaration_not_local_import_site
 ```
 
@@ -140,11 +140,11 @@ Tasks 1, 3, and 9 are logically independent after Task 0. Task 2 must use the me
 
 **Files:**
 - Read: merged Technical-03 spec and implementation plan.
-- Read: `phalcom-semantic/src/checker/call.rs`
-- Read: `phalcom-semantic/src/checker/inference.rs`
-- Read: `phalcom-semantic/src/checker/expression.rs`
-- Read: `phalcom-semantic/src/checker/context.rs`
-- Read: `phalcom-semantic/src/db/fingerprint.rs`
+- Read: `telos-semantic/src/checker/call.rs`
+- Read: `telos-semantic/src/checker/inference.rs`
+- Read: `telos-semantic/src/checker/expression.rs`
+- Read: `telos-semantic/src/checker/context.rs`
+- Read: `telos-semantic/src/db/fingerprint.rs`
 - Test: the six committed scenarios listed in Repository grounding.
 
 **Interfaces:**
@@ -168,7 +168,7 @@ Expected: no unrelated source edits are mixed into the gap-closure branch.
 Run the Technical-03 focused tests from its implementation plan, followed by:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic generics -- --nocapture
+cargo test -p telos-semantic --test semantic generics -- --nocapture
 ```
 
 Expected: Technical-03 generic proof-integrity coverage is GREEN. If it is not, this plan does not begin; fix Technical 03 on its own branch.
@@ -178,12 +178,12 @@ Expected: Technical-03 generic proof-integrity coverage is GREEN. If it is not, 
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
-cargo test -p phalcom-semantic --test semantic higher_order_block_call_propagates_captured_result -- --ignored --nocapture
-cargo test -p phalcom-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --ignored --nocapture
-cargo test -p phalcom-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --ignored --nocapture
-cargo test -p phalcom-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
-cargo test -p phalcom-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
+cargo test -p telos-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
+cargo test -p telos-semantic --test semantic higher_order_block_call_propagates_captured_result -- --ignored --nocapture
+cargo test -p telos-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --ignored --nocapture
+cargo test -p telos-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --ignored --nocapture
+cargo test -p telos-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
+cargo test -p telos-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
 ```
 
 Expected: capture the exact failure shapes. Do not update expected values to match current behavior.
@@ -231,11 +231,11 @@ The repository already contains `FlowPredicate`, `extract_predicate`, inversion,
 A second correctness issue must be fixed at the same time: the current positive `IsInstance` transfer can assign the target type unconditionally. A trusted branch transfer may narrow; it must not fabricate a type for an incompatible current fact.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/flow/predicate.rs`
-- Modify: `phalcom-semantic/src/checker/flow/transfer.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/flow_branches.rs`
-- Test: `phalcom-semantic/tests/semantic/foundations/flow_graph.rs`
+- Modify: `telos-semantic/src/checker/flow/predicate.rs`
+- Modify: `telos-semantic/src/checker/flow/transfer.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/flow_branches.rs`
+- Test: `telos-semantic/tests/semantic/foundations/flow_graph.rs`
 
 **Interfaces:**
 - Consumes:
@@ -283,7 +283,7 @@ class Probe {
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
+cargo test -p telos-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
 ```
 
 Expected: RED if syntactic extraction is wired without semantic trust; GREEN before wiring is also acceptable because no refinement is currently applied. Keep it as the future soundness guard.
@@ -344,7 +344,7 @@ otherwise
     -> keep current unchanged
 ```
 
-Do not mark an unrelated nominal path unreachable in this task; Phalcom does not yet expose a general formal disjointness proof sufficient for that transformation.
+Do not mark an unrelated nominal path unreachable in this task; Telos does not yet expose a general formal disjointness proof sufficient for that transformation.
 
 For negative `IsNotInstance`:
 
@@ -400,10 +400,10 @@ This proves the fact is refined at the use site, not only accidentally narrowed 
 - [x] **Step 6: Run focused branch suites.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
-cargo test -p phalcom-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_graph -- --nocapture
+cargo test -p telos-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
+cargo test -p telos-semantic --test semantic overridden_is_method_does_not_gain_builtin_refinement_authority -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic flow_graph -- --nocapture
 ```
 
 Expected: trusted `Object.is(Int)` narrows the positive branch to established `Int`; abrupt false path contributes no normal return; user overrides do not receive refinement authority.
@@ -411,11 +411,11 @@ Expected: trusted `Object.is(Int)` narrows the positive branch to established `I
 - [x] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/flow/predicate.rs \
-        phalcom-semantic/src/checker/flow/transfer.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/flow_branches.rs \
-        phalcom-semantic/tests/semantic/foundations/flow_graph.rs
+git add telos-semantic/src/checker/flow/predicate.rs \
+        telos-semantic/src/checker/flow/transfer.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/flow_branches.rs \
+        telos-semantic/tests/semantic/foundations/flow_graph.rs
 git commit -m "feat(semantic): apply trusted branch refinements"
 ```
 
@@ -426,9 +426,9 @@ git commit -m "feat(semantic): apply trusted branch refinements"
 Direct lexical invocation already recognizes `TypeData::Callable`; `increment.call()` currently falls through nominal dispatch. The fix is to unify the two syntactic forms at the callable-value target layer.
 
 **Files:**
-- Modify: post-Spec-03 `phalcom-semantic/src/checker/call.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/higher_order.rs`
+- Modify: post-Spec-03 `telos-semantic/src/checker/call.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/higher_order.rs`
 - Test: post-Spec-03 call/application foundation tests.
 
 **Interfaces:**
@@ -554,7 +554,7 @@ Do not weaken its expected `Int` normal return.
 
 Add a test proving a nominal class's `call()` method still resolves nominally:
 
-```phalcom
+```telos
 class Fun {
   call() -> String { "nominal" }
 }
@@ -565,8 +565,8 @@ The structural shortcut must not capture `Fun.call()`.
 - [x] **Step 7: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic higher_order -- --nocapture
-cargo test -p phalcom-semantic --test semantic call -- --nocapture
+cargo test -p telos-semantic --test semantic higher_order -- --nocapture
+cargo test -p telos-semantic --test semantic call -- --nocapture
 ```
 
 Expected: direct invocation and `.call()` share return knowledge, status, argument diagnostics, and post-Spec-03 proof authority.
@@ -574,9 +574,9 @@ Expected: direct invocation and `.call()` share return knowledge, status, argume
 - [x] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/call.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/tests/semantic/capabilities/higher_order.rs
+git add telos-semantic/src/checker/call.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/tests/semantic/capabilities/higher_order.rs
 git commit -m "feat(semantic): unify callable value invocation"
 ```
 
@@ -587,9 +587,9 @@ git commit -m "feat(semantic): unify callable value invocation"
 Source indexing already creates list and rest bindings. Formal binding currently supports only `Name` and `Tuple`, so this task extends the checker without changing parser or source identity.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/composition.rs`
-- Modify: `phalcom-semantic/src/checker/statement.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/patterns.rs`
+- Modify: `telos-semantic/src/checker/composition.rs`
+- Modify: `telos-semantic/src/checker/statement.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/patterns.rs`
 - Test: unit tests in `checker/composition.rs`
 
 **Interfaces:**
@@ -712,17 +712,17 @@ Use an unavailable list source and prove both `head` and `tail` preserve the sam
 - [x] **Step 7: Run focused tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --nocapture
-cargo test -p phalcom-semantic --test semantic patterns -- --nocapture
-cargo test -p phalcom-semantic checker::composition --lib -- --nocapture
+cargo test -p telos-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --nocapture
+cargo test -p telos-semantic --test semantic patterns -- --nocapture
+cargo test -p telos-semantic checker::composition --lib -- --nocapture
 ```
 
 - [x] **Step 8: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/composition.rs \
-        phalcom-semantic/src/checker/statement.rs \
-        phalcom-semantic/tests/semantic/capabilities/patterns.rs
+git add telos-semantic/src/checker/composition.rs \
+        telos-semantic/src/checker/statement.rs \
+        telos-semantic/tests/semantic/capabilities/patterns.rs
 git commit -m "feat(semantic): decompose list rest patterns formally"
 ```
 
@@ -733,9 +733,9 @@ git commit -m "feat(semantic): decompose list rest patterns formally"
 A field declaration's surface type is a persistent contract. It must not double as the current field fact. Introduce a separate flow state keyed by canonical `FieldId`.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/analysis.rs`
-- Modify: `phalcom-semantic/src/checker/flow/state.rs`
-- Modify: `phalcom-semantic/src/types/evidence.rs`
+- Modify: `telos-semantic/src/checker/analysis.rs`
+- Modify: `telos-semantic/src/checker/flow/state.rs`
+- Modify: `telos-semantic/src/types/evidence.rs`
 - Test: new low-level field-flow tests in `checker/flow/state.rs` or a focused foundations file.
 
 **Interfaces:**
@@ -856,17 +856,17 @@ This is required so field-semantic changes invalidate dependents correctly.
 - [x] **Step 6: Run unit/foundation tests.**
 
 ```sh
-cargo test -p phalcom-semantic checker::flow --lib -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow -- --nocapture
+cargo test -p telos-semantic checker::flow --lib -- --nocapture
+cargo test -p telos-semantic --test semantic flow -- --nocapture
 ```
 
 - [x] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/analysis.rs \
-        phalcom-semantic/src/checker/flow/state.rs \
-        phalcom-semantic/src/types/evidence.rs \
-        phalcom-semantic/src/db/fingerprint.rs
+git add telos-semantic/src/checker/analysis.rs \
+        telos-semantic/src/checker/flow/state.rs \
+        telos-semantic/src/types/evidence.rs \
+        telos-semantic/src/db/fingerprint.rs
 git commit -m "feat(semantic): add formal field flow state"
 ```
 
@@ -889,14 +889,14 @@ Established(contract_type, FieldLifecycle) read seed
 The declaration annotation remains Assumed/declared metadata; the established read fact is a separate proof product.
 
 **Files:**
-- Create: `phalcom-semantic/src/checker/field_lifecycle.rs`
-- Modify: `phalcom-semantic/src/checker/mod.rs`
-- Modify: `phalcom-semantic/src/checker/declaration.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/session.rs`
+- Create: `telos-semantic/src/checker/field_lifecycle.rs`
+- Modify: `telos-semantic/src/checker/mod.rs`
+- Modify: `telos-semantic/src/checker/declaration.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/session.rs`
 - Test: new field-lifecycle foundation tests
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 
 **Interfaces:**
 - Produces:
@@ -931,7 +931,7 @@ pub(crate) fn finalize_instance_field_lifecycle(
 
 Use:
 
-```phalcom
+```telos
 class Counter {
   _value: Int = 0
   read() -> Int { _value }
@@ -952,7 +952,7 @@ The proof comes from the checked initializer plus the field contract; do not mut
 
 Positive:
 
-```phalcom
+```telos
 class Cell {
   _value: Int
   @constructor new(_ value: Int) {
@@ -964,7 +964,7 @@ class Cell {
 
 Negative:
 
-```phalcom
+```telos
 class Cell {
   _value: Int
   @constructor new(_ flag: Bool, _ value: Int) {
@@ -1047,8 +1047,8 @@ This task is not a new "uninitialized field" diagnostic project. For `MaybeIniti
 - [x] **Step 8: Run focused lifecycle tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic field_lifecycle --lib -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic field_lifecycle --lib -- --nocapture
 ```
 
 The existing composed field test may still be ignored until Task 6 routes all reads/writes through the new state.
@@ -1056,12 +1056,12 @@ The existing composed field test may still be ignored until Task 6 routes all re
 - [x] **Step 9: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/field_lifecycle.rs \
-        phalcom-semantic/src/checker/mod.rs \
-        phalcom-semantic/src/checker/declaration.rs \
-        phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/session.rs
+git add telos-semantic/src/checker/field_lifecycle.rs \
+        telos-semantic/src/checker/mod.rs \
+        telos-semantic/src/checker/declaration.rs \
+        telos-semantic/src/checker/body.rs \
+        telos-semantic/src/checker/context.rs \
+        telos-semantic/src/session.rs
 git commit -m "feat(semantic): prove instance field lifecycle facts"
 ```
 
@@ -1072,10 +1072,10 @@ git commit -m "feat(semantic): prove instance field lifecycle facts"
 This task actually closes the field capability. Surface lookup remains the contract source; `FlowState.fields` becomes the current formal read/write source.
 
 **Files:**
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Modify: `phalcom-semantic/src/checker/expression.rs`
-- Modify: `phalcom-semantic/src/checker/body.rs`
-- Test: `phalcom-semantic/tests/semantic/capabilities/fields.rs`
+- Modify: `telos-semantic/src/checker/context.rs`
+- Modify: `telos-semantic/src/checker/expression.rs`
+- Modify: `telos-semantic/src/checker/body.rs`
+- Test: `telos-semantic/tests/semantic/capabilities/fields.rs`
 - Test: branch/flow field regressions added here.
 
 **Interfaces:**
@@ -1142,7 +1142,7 @@ At ordinary method entry, the lifecycle seed may establish the field contract as
 
 Use:
 
-```phalcom
+```telos
 class Counter {
   _value: Number = 0
 
@@ -1164,18 +1164,18 @@ Keep all existing established-read assertions.
 - [x] **Step 6: Run field plus branch regression suites.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --nocapture
-cargo test -p phalcom-semantic --test semantic fields -- --nocapture
-cargo test -p phalcom-semantic --test semantic flow_branches -- --nocapture
+cargo test -p telos-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --nocapture
+cargo test -p telos-semantic --test semantic fields -- --nocapture
+cargo test -p telos-semantic --test semantic flow_branches -- --nocapture
 ```
 
 - [x] **Step 7: Commit.**
 
 ```sh
-git add phalcom-semantic/src/checker/context.rs \
-        phalcom-semantic/src/checker/expression.rs \
-        phalcom-semantic/src/checker/body.rs \
-        phalcom-semantic/tests/semantic/capabilities/fields.rs
+git add telos-semantic/src/checker/context.rs \
+        telos-semantic/src/checker/expression.rs \
+        telos-semantic/src/checker/body.rs \
+        telos-semantic/tests/semantic/capabilities/fields.rs
 git commit -m "feat(semantic): publish formal field read write facts"
 ```
 
@@ -1196,8 +1196,8 @@ unless C actually consumes that return through a dependency cycle.
 Only consumers of a changed inferred return need reanalysis.
 
 **Files:**
-- Modify: `phalcom-semantic/src/session.rs`
-- Test: `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Test: `telos-semantic/tests/semantic/incremental/callable_dependencies.rs`
 - Test: existing callable-publication chain tests.
 
 **Interfaces:**
@@ -1215,7 +1215,7 @@ assert!(Arc::ptr_eq(&client_v1, &client_v2));
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
+cargo test -p telos-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
 ```
 
 Record the exact failing revision.
@@ -1282,15 +1282,15 @@ If the actual body expression fact contains literal value identity and therefore
 - [x] **Step 5: Run publication and incremental suites.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic callable_publication -- --nocapture
-cargo test -p phalcom-semantic --test semantic callable_dependencies -- --nocapture
+cargo test -p telos-semantic --test semantic callable_publication -- --nocapture
+cargo test -p telos-semantic --test semantic callable_dependencies -- --nocapture
 ```
 
 - [x] **Step 6: Commit.**
 
 ```sh
-git add phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
+git add telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/incremental/callable_dependencies.rs
 git commit -m "fix(semantic): preserve callable identity across inferred returns"
 ```
 
@@ -1301,9 +1301,9 @@ git commit -m "fix(semantic): preserve callable identity across inferred returns
 The first body-query pass can report "reused" and a later inferred-return refresh can reanalyze that same callable. Statistics must classify the callable by its final revision behavior.
 
 **Files:**
-- Modify: `phalcom-semantic/src/session.rs`
+- Modify: `telos-semantic/src/session.rs`
 - Modify: incremental stats type if it is defined outside `session.rs`
-- Test: `phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs`
+- Test: `telos-semantic/tests/semantic/incremental/callable_dependencies.rs`
 
 **Interfaces:**
 - Produces a per-callable final classification:
@@ -1376,13 +1376,13 @@ Each workspace revision starts a fresh disposition map. Removed callables must n
 - [x] **Step 5: Run the full incremental category.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 Then the exact scenario:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
+cargo test -p telos-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
 ```
 
 Expected: deterministic counters and pointer identity.
@@ -1390,8 +1390,8 @@ Expected: deterministic counters and pointer identity.
 - [x] **Step 6: Commit.**
 
 ```sh
-git add phalcom-semantic/src/session.rs \
-        phalcom-semantic/tests/semantic/incremental/callable_dependencies.rs
+git add telos-semantic/src/session.rs \
+        telos-semantic/tests/semantic/incremental/callable_dependencies.rs
 git commit -m "fix(semantic): report final callable reuse disposition"
 ```
 
@@ -1404,10 +1404,10 @@ This is not one of the five capability gaps, but it must be closed before claimi
 The source builder already attaches a canonical linked target to an import declaration site. `SourceScopeIndex::resolve_name` currently returns the lexical `Binding` before dereferencing that import target.
 
 **Files:**
-- Modify: `phalcom-semantic/src/source_index/scope.rs`
-- Review: `phalcom-semantic/src/source_index/builder.rs`
-- Review: `phalcom-semantic/src/source_index/occurrence.rs`
-- Test: `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
+- Modify: `telos-semantic/src/source_index/scope.rs`
+- Review: `telos-semantic/src/source_index/builder.rs`
+- Review: `telos-semantic/src/source_index/occurrence.rs`
+- Test: `telos-semantic/tests/semantic/integration/imported_resolution.rs`
 
 **Interfaces:**
 - Consumes: `SourceBindingKind::Import`, `SourceScopeIndex.targets`.
@@ -1418,7 +1418,7 @@ The source builder already attaches a canonical linked target to an import decla
 Run:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
+cargo test -p telos-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
 ```
 
 Expected before fix:
@@ -1447,7 +1447,7 @@ This preserves ordinary local binding identity while treating an imported alias 
 
 Test:
 
-```phalcom
+```telos
 from .shapes import Circle as C
 C
 ```
@@ -1461,15 +1461,15 @@ A module import that already has `SemanticTargetId::Module` must continue resolv
 - [x] **Step 5: Run source-index/integration tests.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic imported_resolution -- --nocapture
-cargo test -p phalcom-semantic --test semantic source_index -- --nocapture
+cargo test -p telos-semantic --test semantic imported_resolution -- --nocapture
+cargo test -p telos-semantic --test semantic source_index -- --nocapture
 ```
 
 - [x] **Step 6: Commit separately.**
 
 ```sh
-git add phalcom-semantic/src/source_index/scope.rs \
-        phalcom-semantic/tests/semantic/integration/imported_resolution.rs
+git add telos-semantic/src/source_index/scope.rs \
+        telos-semantic/tests/semantic/integration/imported_resolution.rs
 git commit -m "fix(semantic): preserve canonical imported target identity"
 ```
 
@@ -1491,7 +1491,7 @@ Search:
 
 ```sh
 rg -n 'higher_order_block_call_propagates_captured_result|field_facts_survive_constructor_and_general_writes|collection_and_destructure_facts_preserve_element_shapes' \
-  phalcom-semantic/tests/semantic
+  telos-semantic/tests/semantic
 ```
 
 Inspect each definition and confirm there is no `#[ignore]`.
@@ -1501,12 +1501,12 @@ Do not remove unrelated intentional ignores such as reflection simply to improve
 - [x] **Step 2: Run the six exact closure scenarios.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
-cargo test -p phalcom-semantic --test semantic higher_order_block_call_propagates_captured_result -- --nocapture
-cargo test -p phalcom-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --nocapture
-cargo test -p phalcom-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --nocapture
-cargo test -p phalcom-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
-cargo test -p phalcom-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
+cargo test -p telos-semantic --test semantic refined_branch_with_abrupt_else_publishes_only_normal_value -- --nocapture
+cargo test -p telos-semantic --test semantic higher_order_block_call_propagates_captured_result -- --nocapture
+cargo test -p telos-semantic --test semantic field_facts_survive_constructor_and_general_writes -- --nocapture
+cargo test -p telos-semantic --test semantic collection_and_destructure_facts_preserve_element_shapes -- --nocapture
+cargo test -p telos-semantic --test semantic dependency_edit_remove_readd_recomputes_affected_summary_deterministically -- --nocapture
+cargo test -p telos-semantic --test semantic imported_binding_use_resolves_to_exported_declaration_not_local_import_site -- --nocapture
 ```
 
 Expected: six PASS.
@@ -1530,7 +1530,7 @@ The higher-order callable task must not have reintroduced a pre-Spec-03 applicat
 - [x] **Step 4: Run capability category.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic capabilities -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities -- --nocapture
 ```
 
 Expected: the three formerly gated gap tests now execute normally. Any remaining ignored test must be documented as outside this plan.
@@ -1538,7 +1538,7 @@ Expected: the three formerly gated gap tests now execute normally. Any remaining
 - [x] **Step 5: Run incremental category.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic incremental -- --nocapture
+cargo test -p telos-semantic --test semantic incremental -- --nocapture
 ```
 
 Expected: pointer-stability and final recompute/reuse counts are deterministic.
@@ -1546,7 +1546,7 @@ Expected: pointer-stability and final recompute/reuse counts are deterministic.
 - [x] **Step 6: Run the full semantic target.**
 
 ```sh
-cargo test -p phalcom-semantic --test semantic -- --nocapture
+cargo test -p telos-semantic --test semantic -- --nocapture
 ```
 
 Expected: zero failures. Do not describe the plan as complete while the imported-resolution test or any newly introduced failure remains.
@@ -1557,7 +1557,7 @@ At minimum:
 
 ```sh
 cargo fmt --check
-cargo check -p phalcom-semantic
+cargo check -p telos-semantic
 ```
 
 Run the repository's established clippy/workspace commands only on a toolchain where the pinned components are actually available; do not misclassify hosted-runner/toolchain infrastructure failures as semantic regressions.

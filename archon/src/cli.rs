@@ -8,11 +8,11 @@ use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
 use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
-use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
-use phalcom_core::toolchain::BuildAction;
-use phalcom_core::vm::RuntimeOutput;
-use phalcom_diagnostics::style::{ColorMode, RenderConfig};
-use phalcom_semantic::DiagnosticDetail;
+use telos_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
+use telos_core::toolchain::BuildAction;
+use telos_core::vm::RuntimeOutput;
+use telos_diagnostics::style::{ColorMode, RenderConfig};
+use telos_semantic::DiagnosticDetail;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -26,25 +26,25 @@ use thiserror::Error;
 pub const TOOLCHAIN_ENV: &str = "ARCHON_TOOLCHAIN";
 
 fn version_report(verbose: bool) -> Result<String, String> {
-    let build = phalcom_toolchain_info::BuildMetadata {
-        built_at: env!("PHALCOM_BUILD_TIMESTAMP").into(),
-        source_revision: env!("PHALCOM_SOURCE_REVISION").into(),
-        host: env!("PHALCOM_BUILD_HOST").into(),
+    let build = telos_toolchain_info::BuildMetadata {
+        built_at: env!("TELOS_BUILD_TIMESTAMP").into(),
+        source_revision: env!("TELOS_SOURCE_REVISION").into(),
+        host: env!("TELOS_BUILD_HOST").into(),
     };
     let generation = if verbose {
         std::env::current_exe()
             .ok()
-            .map(|path| phalcom_toolchain_info::discover_generation_for_executable(&path))
+            .map(|path| telos_toolchain_info::discover_generation_for_executable(&path))
             .transpose()
             .map_err(|error| error.to_string())?
             .flatten()
     } else {
         None
     };
-    Ok(phalcom_toolchain_info::render_version_report(
+    Ok(telos_toolchain_info::render_version_report(
         "archon",
         env!("CARGO_PKG_VERSION"),
-        &phalcom_modules::builtin::universe_source_mode().to_string(),
+        &telos_modules::builtin::universe_source_mode().to_string(),
         &build,
         generation.as_ref(),
         verbose,
@@ -106,7 +106,7 @@ pub enum DiagnosticFormatArg {
 struct DiagnosticOptions {
     config: RenderConfig,
     detail: DiagnosticDetail,
-    format: phalcom_core::diagnostics::toolchain::DiagnosticFormat,
+    format: telos_core::diagnostics::toolchain::DiagnosticFormat,
 }
 
 /// Archon's commands.
@@ -659,8 +659,8 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
         config: RenderConfig::from_env(cli.color, cli.plain),
         detail: cli.diagnostic_detail.into(),
         format: match cli.diagnostic_format {
-            DiagnosticFormatArg::Text => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Text,
-            DiagnosticFormatArg::Json => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json,
+            DiagnosticFormatArg::Text => telos_core::diagnostics::toolchain::DiagnosticFormat::Text,
+            DiagnosticFormatArg::Json => telos_core::diagnostics::toolchain::DiagnosticFormat::Json,
         },
     };
     match dispatch(command, &diagnostic_options) {
@@ -673,7 +673,7 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
 }
 
 fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> String {
-    use phalcom_core::diagnostics::toolchain::{ToolchainDiagnosticContext, render_plan_execution_error};
+    use telos_core::diagnostics::toolchain::{ToolchainDiagnosticContext, render_plan_execution_error};
 
     match error {
         ArchonError::Build(BuildError::Compile { package, error }) => {
@@ -689,7 +689,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
         ArchonError::Build(BuildError::Cycle(cycle)) => {
             let diag = crate::diagnostics::ArchonDiagnostic::new("ARCHON-DEP-CYCLE", format!("dependency graph contains a cycle: {cycle}"));
             diag.render(
-                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
                 &options.config,
             )
         }
@@ -700,13 +700,13 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
             )
             .with_help("add `[lib]` to the dependency's Archon.toml so it can be imported");
             diag.render(
-                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
                 &options.config,
             )
         }
         ArchonError::Build(error) => render_archon_generic("toolchain.build.failed", &error.to_string(), options),
         ArchonError::Custom(diag) => diag.render(
-            matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+            matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
             &options.config,
         ),
         ArchonError::DepSpec(error) => {
@@ -733,7 +733,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                 other => ArchonDiagnostic::new(other.code(), other.to_string()),
             };
             diag.render(
-                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
                 &options.config,
             )
         }
@@ -755,7 +755,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                     .with_help("run 'archon init' to initialize a package here, or pass '--manifest-path <path>'"),
             };
             diag.render(
-                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
                 &options.config,
             )
         }
@@ -797,21 +797,21 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                 ScaffoldError::GitInitFailed(msg) => ArchonDiagnostic::new("ARCHON-INIT-GIT", format!("failed to initialize git repository: {msg}")),
             };
             diag.render(
-                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
                 &options.config,
             )
         }
     }
 }
 
-fn archon_phase(error: &phalcom_core::toolchain::PlanExecutionError) -> phalcom_core::diagnostics::toolchain::ToolchainPhase {
-    use phalcom_core::diagnostics::toolchain::ToolchainPhase;
-    use phalcom_core::error::PhError;
-    use phalcom_core::incremental::BuildError;
-    use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
-    use phalcom_core::modules::compile::ProgramCompileError;
-    use phalcom_core::modules::package_image::PackageCompilerImageError;
-    use phalcom_core::toolchain::PlanExecutionError;
+fn archon_phase(error: &telos_core::toolchain::PlanExecutionError) -> telos_core::diagnostics::toolchain::ToolchainPhase {
+    use telos_core::diagnostics::toolchain::ToolchainPhase;
+    use telos_core::error::PhError;
+    use telos_core::incremental::BuildError;
+    use telos_core::modules::canonical_artifact::TeloscArtifactError;
+    use telos_core::modules::compile::ProgramCompileError;
+    use telos_core::modules::package_image::PackageCompilerImageError;
+    use telos_core::toolchain::PlanExecutionError;
 
     let root = match error {
         PlanExecutionError::Build(error) | PlanExecutionError::Incremental(BuildError::Compilation(error)) => error,
@@ -827,7 +827,7 @@ fn archon_phase(error: &phalcom_core::toolchain::PlanExecutionError) -> phalcom_
     if let Some(error) = compile_error {
         return match error {
             ProgramCompileError::Semantic(_) => ToolchainPhase::Semantic,
-            ProgramCompileError::Parse(_) | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }) => ToolchainPhase::Parse,
+            ProgramCompileError::Parse(_) | ProgramCompileError::ModuleLoad(telos_modules::ModuleLoadError::Parse { .. }) => ToolchainPhase::Parse,
             ProgramCompileError::Link(_) => ToolchainPhase::Link,
             ProgramCompileError::Resolution(_) | ProgramCompileError::Project(_) | ProgramCompileError::Source(_) => ToolchainPhase::Resolve,
             _ => ToolchainPhase::Lower,
@@ -844,10 +844,10 @@ fn archon_phase(error: &phalcom_core::toolchain::PlanExecutionError) -> phalcom_
 
 fn render_archon_generic(code: &str, message: &str, options: &DiagnosticOptions) -> String {
     match options.format {
-        phalcom_core::diagnostics::toolchain::DiagnosticFormat::Text => {
-            phalcom_diagnostics::format_diagnostic(Some(code), phalcom_diagnostics::Severity::Error, message, &[], &[], &[], &options.config)
+        telos_core::diagnostics::toolchain::DiagnosticFormat::Text => {
+            telos_diagnostics::format_diagnostic(Some(code), telos_diagnostics::Severity::Error, message, &[], &[], &[], &options.config)
         }
-        phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json => format!(
+        telos_core::diagnostics::toolchain::DiagnosticFormat::Json => format!(
             "{}\n",
             serde_json::json!({
                 "severity": "error",
@@ -863,18 +863,18 @@ fn render_archon_generic(code: &str, message: &str, options: &DiagnosticOptions)
 }
 
 fn archon_error_exit_code(error: &ArchonError) -> u8 {
-    use phalcom_core::diagnostics::compiler::CompilerDiagnosticClass;
-    use phalcom_core::error::PhError;
-    use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
-    use phalcom_core::modules::compile::ProgramCompileError;
-    use phalcom_core::toolchain::PlanExecutionError;
+    use telos_core::diagnostics::compiler::CompilerDiagnosticClass;
+    use telos_core::error::PhError;
+    use telos_core::modules::canonical_artifact::TeloscArtifactError;
+    use telos_core::modules::compile::ProgramCompileError;
+    use telos_core::toolchain::PlanExecutionError;
 
     fn plan_code(error: &PlanExecutionError) -> u8 {
         let root = match error {
             PlanExecutionError::Build(error) => Some(error),
-            PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::Compilation(error)) => Some(error),
-            PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::Io(_))
-            | PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::State(_)) => return 74,
+            PlanExecutionError::Incremental(telos_core::incremental::BuildError::Compilation(error)) => Some(error),
+            PlanExecutionError::Incremental(telos_core::incremental::BuildError::Io(_))
+            | PlanExecutionError::Incremental(telos_core::incremental::BuildError::State(_)) => return 74,
             _ => return 1,
         };
         match root.expect("root error present") {
@@ -891,15 +891,15 @@ fn archon_error_exit_code(error: &ArchonError) -> u8 {
             TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(error)) => match error.as_ref() {
                 ProgramCompileError::Semantic(_)
                 | ProgramCompileError::Parse(_)
-                | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }) => 65,
+                | ProgramCompileError::ModuleLoad(telos_modules::ModuleLoadError::Parse { .. }) => 65,
                 _ => 1,
             },
-            TeloscArtifactError::PackageCompilerImage(phalcom_core::modules::package_image::PackageCompilerImageError::Compile(
+            TeloscArtifactError::PackageCompilerImage(telos_core::modules::package_image::PackageCompilerImageError::Compile(
                 ProgramCompileError::Semantic(_)
                 | ProgramCompileError::Parse(_)
-                | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }),
+                | ProgramCompileError::ModuleLoad(telos_modules::ModuleLoadError::Parse { .. }),
             )) => 65,
-            TeloscArtifactError::PackageCompilerImage(phalcom_core::modules::package_image::PackageCompilerImageError::Compile(_)) => 1,
+            TeloscArtifactError::PackageCompilerImage(telos_core::modules::package_image::PackageCompilerImageError::Compile(_)) => 1,
             TeloscArtifactError::ProgramExecution(PhError::Parse(_)) => 65,
             TeloscArtifactError::ExecutableValidation(_) | TeloscArtifactError::Artifact(_) => 65,
             _ => 1,
@@ -960,7 +960,7 @@ fn dispatch_new(args: NewArgs, options: &DiagnosticOptions) -> Result<(), Archon
         verbose: args.verbose,
     };
     let report = crate::scaffold::scaffold_package(&scaffold_opts)?;
-    if matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json) {
+    if matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json) {
         println!(
             "{}",
             serde_json::json!({
@@ -1019,7 +1019,7 @@ fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), Arch
         verbose: args.verbose,
     };
     let report = crate::scaffold::scaffold_package(&scaffold_opts)?;
-    if matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json) {
+    if matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json) {
         println!(
             "{}",
             serde_json::json!({
@@ -1066,7 +1066,7 @@ fn build_registry_manager(explicit_reg: Option<&Path>) -> Result<crate::registry
 fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
     use crate::discovery::locate_project;
-    use phalcom_modules::ManifestDocument;
+    use telos_modules::ManifestDocument;
 
     if args.rename.is_some() && (args.specs.len() > 1 || (args.specs.is_empty() && args.path.is_none())) {
         return Err(ArchonError::Run("--rename requires exactly one dependency request".into()));
@@ -1134,9 +1134,9 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
                     return Err(crate::dep_spec::DepSpecError::SelfDependency.into());
                 }
 
-                let target_manifest = phalcom_modules::manifest::Manifest::load_file(&target_manifest_path).map_err(|e| ArchonError::Manifest {
+                let target_manifest = telos_modules::manifest::Manifest::load_file(&target_manifest_path).map_err(|e| ArchonError::Manifest {
                     path: target_manifest_path.clone(),
-                    error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+                    error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
                 })?;
                 if target_manifest.lib.is_none() {
                     return Err(crate::dep_spec::DepSpecError::NoLibraryTarget(resolved_path).into());
@@ -1294,12 +1294,12 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
     if !args.quiet {
         for (alias, ver, path_or_req, section, outcome) in added_reports {
             match outcome {
-                phalcom_modules::MutationOutcome::Added { .. } | phalcom_modules::MutationOutcome::Updated { .. } => {
+                telos_modules::MutationOutcome::Added { .. } | telos_modules::MutationOutcome::Updated { .. } => {
                     println!("{:>12} {} v{} ({}) to {}", "Adding", alias, ver, path_or_req, section.table_name());
                     println!("{:>12} Archon.toml", "Updated");
                     println!("{:>12} Archon.lock", "Updated");
                 }
-                phalcom_modules::MutationOutcome::Unchanged { .. } => {
+                telos_modules::MutationOutcome::Unchanged { .. } => {
                     println!("{:>12} {} is already declared in [{}]", "Note", alias, section.table_name());
                 }
                 _ => {}
@@ -1313,8 +1313,8 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
 fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::diagnostics::{ArchonDiagnostic, suggest_closest_name};
     use crate::discovery::locate_project;
-    use phalcom_modules::ManifestDocument;
-    use phalcom_modules::identity::ModuleComponent;
+    use telos_modules::ManifestDocument;
+    use telos_modules::identity::ModuleComponent;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
@@ -1330,7 +1330,7 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
     for dep in &args.dependencies {
         let component = ModuleComponent::from_physical(dep).map_err(|e| ArchonError::Manifest {
             path: project.manifest_path.clone(),
-            error: phalcom_modules::manifest::ManifestError::Syntax(format!("`{dep}` is not a valid dependency name: {e}")),
+            error: telos_modules::manifest::ManifestError::Syntax(format!("`{dep}` is not a valid dependency name: {e}")),
         })?;
 
         let in_prod = doc.manifest().dependencies.contains_key(&component);
@@ -1520,9 +1520,9 @@ fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), A
     let reg_manager = build_registry_manager(args.registry.as_deref())?;
     let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
     })?;
     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
@@ -1571,9 +1571,9 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
     let reg_manager = build_registry_manager(args.registry.as_deref())?;
     let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
     })?;
     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
@@ -1593,7 +1593,7 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
             }
         }
         for (_alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
-            if let phalcom_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+            if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
                 unlock.insert(crate::registry::PackageName::new(package.as_str()));
             }
         }
@@ -1602,7 +1602,7 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
             let mut matched = false;
             for (alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
                 if alias.as_str() == name {
-                    if let phalcom_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                    if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
                         unlock.insert(crate::registry::PackageName::new(package.as_str()));
                         matched = true;
                     }
@@ -1666,9 +1666,9 @@ fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), Arc
     let reg_manager = build_registry_manager(args.registry.as_deref())?;
     let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
     })?;
     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
     let policy = crate::resolve::ResolvePolicy {
@@ -1889,13 +1889,13 @@ fn render_inverted_tree_text(
 
 fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::discovery::locate_project;
-    use phalcom_modules::manifest::Manifest;
+    use telos_modules::manifest::Manifest;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
     let manifest = Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
     })?;
 
     if args.json || args.format.as_deref() == Some("json") {
@@ -1944,10 +1944,10 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
         println!("Dependencies:");
         for (alias, spec) in &manifest.dependencies {
             match spec {
-                phalcom_modules::manifest::DependencySpec::Path { path } => {
+                telos_modules::manifest::DependencySpec::Path { path } => {
                     println!("  {} = {{ path = \"{}\" }}", alias.as_str(), path.display());
                 }
-                phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                telos_modules::manifest::DependencySpec::Registry { package, requirement } => {
                     println!("  {} = \"{} {}\"", alias.as_str(), package.as_str(), requirement);
                 }
             }
@@ -1957,10 +1957,10 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
         println!("Dev Dependencies:");
         for (alias, spec) in &manifest.dev_dependencies {
             match spec {
-                phalcom_modules::manifest::DependencySpec::Path { path } => {
+                telos_modules::manifest::DependencySpec::Path { path } => {
                     println!("  {} = {{ path = \"{}\" }}", alias.as_str(), path.display());
                 }
-                phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                telos_modules::manifest::DependencySpec::Registry { package, requirement } => {
                     println!("  {} = \"{} {}\"", alias.as_str(), package.as_str(), requirement);
                 }
             }
@@ -1980,18 +1980,18 @@ fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result
     let resolve_json: Option<serde_json::Value>;
 
     if args.no_deps {
-        let manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        let manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
             path: project.manifest_path.clone(),
-            error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+            error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
         })?;
         packages_json = vec![package_to_metadata_json(&manifest, &project.root_dir, &project.manifest_path)];
         resolve_json = None;
     } else {
         let reg_manager = build_registry_manager(None)?;
         let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
-        let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
             path: project.manifest_path.clone(),
-            error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+            error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
         })?;
         let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
         let policy = crate::resolve::ResolvePolicy {
@@ -2052,7 +2052,7 @@ fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result
     Ok(())
 }
 
-fn package_to_metadata_json(manifest: &phalcom_modules::manifest::Manifest, _root_dir: &Path, manifest_path: &Path) -> serde_json::Value {
+fn package_to_metadata_json(manifest: &telos_modules::manifest::Manifest, _root_dir: &Path, manifest_path: &Path) -> serde_json::Value {
     let mut targets = Vec::new();
     if let Some(lib_root) = &manifest.lib {
         targets.push(serde_json::json!({
@@ -2137,9 +2137,9 @@ fn open_session_with_details(
     let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
     let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
 
-    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
+    let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
         path: manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
     })?;
     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
@@ -2232,7 +2232,7 @@ fn doc_root(session: &Session, common: &ProjectCommon) -> PathBuf {
 }
 
 fn is_canonical_universe_manifest(root_manifest: &Path) -> bool {
-    phalcom_modules::manifest_authority_for(root_manifest) == phalcom_modules::ManifestAuthority::CompilerBuiltin
+    telos_modules::manifest_authority_for(root_manifest) == telos_modules::ManifestAuthority::CompilerBuiltin
 }
 
 fn should_include_toolchain_universe(root_manifest: &Path, no_universe: bool, bundles: &[serde_json::Value]) -> bool {
@@ -2240,7 +2240,7 @@ fn should_include_toolchain_universe(root_manifest: &Path, no_universe: bool, bu
         return false;
     }
     // The current renderer routes bundles by package name and version, so it cannot host two entries with the same route key.
-    let universe_version = phalcom_common::identity::BUILTIN_UNIVERSE.version;
+    let universe_version = telos_common::identity::BUILTIN_UNIVERSE.version;
     !bundles
         .iter()
         .any(|bundle| bundle["package"]["name"] == "universe" && bundle["package"]["version"] == universe_version)
@@ -2251,7 +2251,7 @@ fn build_canonical_universe_artifact(session: &Session) -> Result<PathBuf, Archo
     let artifact = session
         .output_dir
         .join(format!("{}-{}.telosc", root.manifest.package.name, root.manifest.package.version));
-    phalcom_core::modules::universe_artifact_store::build_universe_artifact(&root.root_dir.join(".telos"), &artifact, false, false)
+    telos_core::modules::universe_artifact_store::build_universe_artifact(&root.root_dir.join(".telos"), &artifact, false, false)
         .map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
     Ok(artifact)
 }
@@ -2341,16 +2341,16 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
 fn universe_bundle(session: &Session) -> Result<Option<serde_json::Value>, ArchonError> {
     let path = &session.toolchain.universe_authority.path;
     let bytes = std::fs::read(path).map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
-    let section = phalcom_core::modules::load_artifact_presentation(
+    let section = telos_core::modules::load_artifact_presentation(
         &bytes,
-        phalcom_core::modules::ArtifactPresentationPolicy::Documentation,
+        telos_core::modules::ArtifactPresentationPolicy::Documentation,
         &session.toolchain.limits,
     )
     .map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
     let Some(section) = section else {
         return Ok(None);
     };
-    let version = phalcom_common::identity::BUILTIN_UNIVERSE.version.to_owned();
+    let version = telos_common::identity::BUILTIN_UNIVERSE.version.to_owned();
     bundle_json("universe".into(), version, PackageDocumentation { section, diagnostics: vec![] }).map(Some)
 }
 
@@ -2583,7 +2583,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     if is_canonical_universe_manifest(&root_manifest) {
         match action {
             BuildAction::Check => {
-                phalcom_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
+                telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
                 println!("checked {} {}: no errors", manifest.package.name, manifest.package.version);
                 return Ok(());
             }
@@ -2730,7 +2730,7 @@ mod documentation_server_tests {
         let builtin_bundle = serde_json::json!({
             "package": {
                 "name": "universe",
-                "version": phalcom_common::identity::BUILTIN_UNIVERSE.version
+                "version": telos_common::identity::BUILTIN_UNIVERSE.version
             }
         });
 

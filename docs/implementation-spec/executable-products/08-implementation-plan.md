@@ -41,7 +41,7 @@ Gate: every question answered or turned into an incident. A BLOCKING-IF in
 
 ## Slice X1 — Wire
 
-Files: `phalcom-compiler-artifact/src/executable/` (new `linked.rs` or
+Files: `telos-compiler-artifact/src/executable/` (new `linked.rs` or
 extend `image.rs`), `limits.rs`, `digest.rs`, new `src/product.rs`.
 
 1. `ExecutableImageV2`, `ExecutableDependencyV2`, `ExecutableImportsV2`,
@@ -52,12 +52,12 @@ extend `image.rs`), `limits.rs`, `digest.rs`, new `src/product.rs`.
 3. Product wire `ExecutableProductV1` with `DOMAIN_PRODUCT` (XP-W1…W8),
    round-trip and tamper tests. **Commit.**
 
-Gate: codec tests green; `cargo test -p phalcom-compiler-artifact` green;
+Gate: codec tests green; `cargo test -p telos-compiler-artifact` green;
 Universe digests unchanged (VER-XR1).
 
 ## Slice X2 — Capture subject refactor
 
-Files: `phalcom-core/src/artifact/capture.rs`, `src/vm/bootstrap.rs`.
+Files: `telos-core/src/artifact/capture.rs`, `src/vm/bootstrap.rs`.
 
 Introduce the capture subject (XS-C1) and port the Universe path to it.
 No behaviour change.
@@ -66,8 +66,8 @@ Gate: VER-XR1 byte identity; VER-XR2 green. **Commit.**
 
 ## Slice X3 — Source-free package materialization primitives
 
-Files: `phalcom-core/src/modules/materialize.rs`, `src/artifact/materialize.rs`,
-`phalcom-modules` (runtime project registration).
+Files: `telos-core/src/modules/materialize.rs`, `src/artifact/materialize.rs`,
+`telos-modules` (runtime project registration).
 
 1. Factor `materialize_program` phases 1–2 into a source-free helper
    (XM-M3). **Commit.**
@@ -79,7 +79,7 @@ Gate: full `core` test target green (VER-XR4); VER-XR2 green.
 
 ## Slice X4 — Chain loading and validation
 
-Files: `phalcom-core/src/artifact/validate.rs` (or new `validate_linked.rs`),
+Files: `telos-core/src/artifact/validate.rs` (or new `validate_linked.rs`),
 `src/modules/` (new `LoadedArtifactChain`).
 
 1. `validate_linked_executable_image` (XS-V4…V12). **Commit.**
@@ -91,7 +91,7 @@ Gate: hostile cases LXH-1…LXH-16 green, each with its negative control.
 
 ## Slice X5 — Package capture and builder
 
-Files: `phalcom-core/src/modules/package_artifact.rs`,
+Files: `telos-core/src/modules/package_artifact.rs`,
 `src/artifact/capture.rs`.
 
 1. Capture VM and package capture (XS-C2…C6). **Commit.**
@@ -106,8 +106,8 @@ Gate: VER-X1 green.
 
 ## Slice X6 — Products and run
 
-Files: `phalcom-core/src/modules/` (product build/load/run API),
-test file `phalcom-core/tests/core/modules/executable_product.rs`.
+Files: `telos-core/src/modules/` (product build/load/run API),
+test file `telos-core/tests/core/modules/executable_product.rs`.
 
 1. Product construction (XP-C1…C4) and validation (XP-V1…V4). **Commit.**
 2. Run path (XR-1…XR-5) with the emission counter. **Commit.**
@@ -118,11 +118,11 @@ Gate: VER-X1…X6, VER-XR1…XR4, VER-XD1…XD3, LXH-1…22 green.
 
 ## Slice X7 — Minimal `telos` driver
 
-Files: `phalcom-core/Cargo.toml` (`[[bin]] name = "telos"`,
-`path = "bin/telos/main.rs"`), `phalcom-core/bin/telos/`.
+Files: `telos-core/Cargo.toml` (`[[bin]] name = "telos"`,
+`path = "bin/telos/main.rs"`), `telos-core/bin/telos/`.
 
 Subcommands XT-C1…C3, XT-R1…R4, XT-I1, with the exit classes of XT-R3.
-`phalcom` stays as it is. Add a CLI smoke test that runs the README
+`telos` stays as it is. Add a CLI smoke test that runs the README
 commands end to end in a temporary directory.
 
 Gate: CLI smoke test green. Update ARTF001 `CHECKPOINT.md` with a short

@@ -36,57 +36,57 @@ Outcomes achieved:
 
 ## 3. Architecture implemented
 
-- **Neutral Syntax (`phalcom-ast`):**
+- **Neutral Syntax (`telos-ast`):**
   - `Expr::BracketLiteral(Box<BracketLiteralExpr>)`
   - `BracketLiteralExpr` carries `head: Option<BracketLiteralHeadSyntax>`, `elements: Vec<BracketLiteralElement>`, and `range: SourceRange`.
   - `GenericArgumentSyntax::InferenceHole { range }`.
-- **Annotation Elaboration (`phalcom-semantic`):**
+- **Annotation Elaboration (`telos-semantic`):**
   - `AnnotationElaboration::Canonical(TypeId)` vs `AnnotationElaboration::Inference { context, frame, term, holes }`.
   - Destination binder's `KindId` directly governs the fresh inference variable's kind.
   - Solving via `solve_inference_in_frame` and materialization via `session.materialize(&term, store)`.
-- **Evaluation Phase (`phalcom-semantic`):**
+- **Evaluation Phase (`telos-semantic`):**
   - `EvaluationPhase::{Runtime, Static}` stored on `CheckingContext`.
   - Static entry points establish `EvaluationPhase::Static`.
-- **Semantic Product (`phalcom-semantic`):**
+- **Semantic Product (`telos-semantic`):**
   - `SequenceLiteralResolution` carries `family`, `result_type`, `element_type`, `extent`, and `construction`.
   - Recorded in `CheckingContext.sequence_literals` and published in `CallableAnalysis`, `CheckedStaticExpression`, and `CheckedStaticBody`.
   - Included in incremental product fingerprints in `db/fingerprint.rs`.
-- **Compiler Boundary (`phalcom-core`):**
+- **Compiler Boundary (`telos-core`):**
   - `ModuleLoweringSemantics.sequence_literals` maps `SourceRange -> SequenceLiteralLoweringSpec`.
   - Compiler matches `spec.family`, emitting `BuildList` / `BeginListLiteral` for `List`, and rejecting missing lowering with `CompilerError::MissingSequenceLiteralLowering`.
 
 ## 4. Important files changed
 
-- `phalcom-ast/src/ast.rs`
-- `phalcom-ast/src/parser.rs`
-- `phalcom-ast/src/bin/c4_migrate.rs`
-- `phalcom-semantic/src/checker/annotation_elaboration.rs` (new module)
-- `phalcom-semantic/src/checker/mod.rs`
-- `phalcom-semantic/src/checker/context.rs`
-- `phalcom-semantic/src/checker/analysis.rs`
-- `phalcom-semantic/src/checker/expected.rs`
-- `phalcom-semantic/src/checker/expression.rs`
-- `phalcom-semantic/src/checker/statement.rs`
-- `phalcom-semantic/src/checker/static_body.rs`
-- `phalcom-semantic/src/static_constant.rs`
-- `phalcom-semantic/src/static_constant_demand.rs`
-- `phalcom-semantic/src/static_definition.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/types/annotation.rs`
-- `phalcom-semantic/src/source_index/builder.rs`
-- `phalcom-semantic/src/source_index/occurrence.rs`
-- `phalcom-semantic/src/advisory/analyzer.rs`
-- `phalcom-semantic/src/static_eval/machine.rs`
-- `phalcom-semantic/src/static_key.rs`
-- `phalcom-semantic/src/impls.rs`
-- `phalcom-semantic/src/session.rs`
-- `phalcom-core/src/compiler/lib/expr.rs`
-- `phalcom-core/src/compiler/lib/error.rs`
-- `phalcom-core/src/compiler/attributes.rs`
-- `phalcom-core/src/compiler/boundedness.rs`
-- `phalcom-core/src/compiler/lib/product_opt.rs`
-- `phalcom-core/src/modules/semantic_lowering.rs`
-- `phalcom-lsp/src/semantic_tokens.rs`
+- `telos-ast/src/ast.rs`
+- `telos-ast/src/parser.rs`
+- `telos-ast/src/bin/c4_migrate.rs`
+- `telos-semantic/src/checker/annotation_elaboration.rs` (new module)
+- `telos-semantic/src/checker/mod.rs`
+- `telos-semantic/src/checker/context.rs`
+- `telos-semantic/src/checker/analysis.rs`
+- `telos-semantic/src/checker/expected.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/statement.rs`
+- `telos-semantic/src/checker/static_body.rs`
+- `telos-semantic/src/static_constant.rs`
+- `telos-semantic/src/static_constant_demand.rs`
+- `telos-semantic/src/static_definition.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/types/annotation.rs`
+- `telos-semantic/src/source_index/builder.rs`
+- `telos-semantic/src/source_index/occurrence.rs`
+- `telos-semantic/src/advisory/analyzer.rs`
+- `telos-semantic/src/static_eval/machine.rs`
+- `telos-semantic/src/static_key.rs`
+- `telos-semantic/src/impls.rs`
+- `telos-semantic/src/session.rs`
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/error.rs`
+- `telos-core/src/compiler/attributes.rs`
+- `telos-core/src/compiler/boundedness.rs`
+- `telos-core/src/compiler/lib/product_opt.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-lsp/src/semantic_tokens.rs`
 
 ## 5. Durable interfaces and invariants established
 
@@ -107,8 +107,8 @@ No escalation was triggered. All implementation work fell within the planned arc
 
 ## 8. Tests added
 
-- `phalcom-ast/src/parser.rs`: `bracket_literal_parses_explicit_heads_and_inference_holes`
-- `phalcom-semantic/tests/semantic/foundations/coll006_c1_p1_contextual_literals.rs`:
+- `telos-ast/src/parser.rs`: `bracket_literal_parses_explicit_heads_and_inference_holes`
+- `telos-semantic/tests/semantic/foundations/coll006_c1_p1_contextual_literals.rs`:
   - `test_list_hole_inference_solves_element_type`
   - `test_list_hole_empty_is_underconstrained`
   - `test_strict_type_formation_rejects_holes_in_declarations`

@@ -1,6 +1,6 @@
 # Closures, Non-local Control, and Exceptions
 
-Blocks and abrupt control are where informal semantics most often breaks. Phalcom's `Block` object can capture lexical state and a home activation, so it is richer than a plain function pointer.
+Blocks and abrupt control are where informal semantics most often breaks. Telos's `Block` object can capture lexical state and a home activation, so it is richer than a plain function pointer.
 
 ## 1. Closure semantic value
 
@@ -20,7 +20,7 @@ A VM may store upvalue handles, frame indices, heap cells, or copied immutable v
 
 Block literal evaluation creates closure/captures. It does **not** execute body.
 
-```phalcom
+```telos
 let x = 0
 const b = || { x = 1 }
 // x remains 0
@@ -72,7 +72,7 @@ If a block escapes and is invoked after home frame completed:
 homeFrame.liveness = Dead
 ```
 
-then non-local return cannot return through that frame. Phalcom's intended behavior is an explicit language error such as `DeadFrameError`, not host panic and not conversion to local return.
+then non-local return cannot return through that frame. Telos's intended behavior is an explicit language error such as `DeadFrameError`, not host panic and not conversion to local return.
 
 ## 7. Fiber boundary
 
@@ -102,7 +102,7 @@ On `Throw(v)`, unwind until applicable handler, executing cleanup as required.
 
 ## 10. Ensure/finally cleanup
 
-If Phalcom provides cleanup constructs, define outcome composition. Example policy shape:
+If Telos provides cleanup constructs, define outcome composition. Example policy shape:
 
 ```text
 body outcome      cleanup outcome     final outcome

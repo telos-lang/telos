@@ -1,6 +1,6 @@
 # Analysis: Multiline String Literals
 
-> **Resolution:** Accepted on 2026-08-15 via [TDR-0078](../../decisions/accepted/0078-multiline-string-text-blocks.md). Phalcom adopts triple-quoted `"""` text blocks with closing-delimiter-defined indentation margin and standard `\(expr)` interpolation.
+> **Resolution:** Accepted on 2026-08-15 via [TDR-0078](../../decisions/accepted/0078-multiline-string-text-blocks.md). Telos adopts triple-quoted `"""` text blocks with closing-delimiter-defined indentation margin and standard `\(expr)` interpolation.
 
 ## Allowing ordinary `"..."` strings to span lines
 
@@ -8,7 +8,7 @@
 
 **Minimal syntax.** There is only one interpreted-string form to learn:
 
-```phalcom
+```telos
 message = "Hello,
 world!"
 ```
@@ -29,7 +29,7 @@ Escapes, interpolation, type inference, and runtime representation remain identi
 
 With single-line strings:
 
-```phalcom
+```telos
 name = "Altun
 System.print(name)
 ```
@@ -38,7 +38,7 @@ The lexer can report an unterminated string at the end of the first line.
 
 With multiline ordinary strings, the lexer must continue looking:
 
-```phalcom
+```telos
 name = "Altun
 System.print(name)
 doSomething()
@@ -47,11 +47,11 @@ description = "
 
 A distant quote may accidentally terminate the string. The parser then reports bizarre downstream errors rather than the actual missing quote.
 
-This is especially important for Phalcom because interpolation already requires nested lexical awareness. Allowing unmarked multiline strings expands the recovery problem further.
+This is especially important for Telos because interpolation already requires nested lexical awareness. Allowing unmarked multiline strings expands the recovery problem further.
 
 **Code indentation silently becomes data.**
 
-```phalcom
+```telos
 message = "first line
            second line
            third line"
@@ -81,14 +81,14 @@ Once ordinary strings are multiline, these questions affect the basic string syn
 
 Moving this:
 
-```phalcom
+```telos
 message = "alpha
 beta"
 ```
 
 into a nested block may change its value:
 
-```phalcom
+```telos
 if condition {
     message = "alpha
     beta"
@@ -105,7 +105,7 @@ A formatter must either alter runtime content, leave visually broken indentation
 
 **Leading and trailing newline behavior becomes awkward.**
 
-```phalcom
+```telos
 text = "
 hello
 "
@@ -117,7 +117,7 @@ Does the value begin and end with a newline? Literal semantics say yes, but user
 
 For example:
 
-```phalcom
+```telos
 message = """
     Hello,
     world!
@@ -144,14 +144,14 @@ Trying to attach all these policies to ordinary strings makes the simplest strin
 
 **Formatting can remain semantics-preserving.** If indentation is derived from the closing delimiter, an entire block can be moved safely:
 
-```phalcom
+```telos
 message = """
     first
     second
     """
 ```
 
-```phalcom
+```telos
 if condition {
     message = """
         first
@@ -169,7 +169,7 @@ second
 
 **Better editor behavior.** Triple quotes are a strong synchronization point for syntax highlighting and lexical recovery.
 
-**Room for future specialization.** Phalcom could later add a raw multiline form without changing ordinary-string behavior.
+**Room for future specialization.** Telos could later add a raw multiline form without changing ordinary-string behavior.
 
 ### Arguments against
 
@@ -191,7 +191,7 @@ For documentation or generated source, this can be common.
 
 **Small multiline strings become slightly ceremonial.**
 
-```phalcom
+```telos
 value = """
     first
     second
@@ -200,7 +200,7 @@ value = """
 
 is heavier than simply allowing:
 
-```phalcom
+```telos
 value = "first
 second"
 ```
@@ -216,7 +216,7 @@ value = """
 
 The indentation is part of the value unless something such as `textwrap.dedent` is used. A separate delimiter without carefully specified block semantics only makes intent explicit; it does not make the content ergonomic.
 
-**Delimiter meaning may be less obvious than expected.** Does `"""` mean “multiline,” “raw,” “dedented,” or merely “a string terminated by three quotes”? Phalcom must state this precisely.
+**Delimiter meaning may be less obvious than expected.** Does `"""` mean “multiline,” “raw,” “dedented,” or merely “a string terminated by three quotes”? Telos must state this precisely.
 
 ## The real design decision
 
@@ -230,12 +230,12 @@ It is:
 
 For a general-purpose programming language, rejecting it is usually the stronger default. Explicit multiline syntax makes uncommon complexity visible and preserves sharp diagnostics for common code.
 
-## Recommended Phalcom design
+## Recommended Telos design
 
 Use `"..."` for single-line interpreted strings:
 
-```phalcom
-name = "Phalcom"
+```telos
+name = "Telos"
 message = "Hello, \(name)"
 newline = "first\nsecond"
 ```
@@ -244,11 +244,11 @@ A literal source newline before the closing quote should be an error.
 
 Use `"""..."""` as an interpreted multiline text block:
 
-```phalcom
+```telos
 message = """
     Hello, \(name).
 
-    Welcome to Phalcom.
+    Welcome to Telos.
     """
 ```
 
@@ -268,7 +268,7 @@ I would give it these semantics:
 
 Thus:
 
-```phalcom
+```telos
 message = """
     first
         second
@@ -288,9 +288,9 @@ This closing-delimiter rule is more predictable than “remove the smallest comm
 
 ## One useful compromise
 
-Phalcom could technically allow physical line continuation in ordinary strings while still rejecting literal newlines:
+Telos could technically allow physical line continuation in ordinary strings while still rejecting literal newlines:
 
-```phalcom
+```telos
 message = "This is a long \
            logical line"
 ```
@@ -303,4 +303,4 @@ I would only add this if long literal lines become a demonstrated problem. Impli
 
 Multiline ordinary quotes optimize for fewer delimiters. Dedicated multiline syntax optimizes for error detection, readable intent, stable formatting, and explicit whitespace semantics.
 
-For Phalcom, the second set of properties is more valuable. Use single-line `"..."` strings plus a carefully specified multiline block form. Avoid copying Python’s triple-quote behavior exactly; Python supplies a delimiter but leaves indentation management largely to libraries. Phalcom can make indentation-safe multiline strings a proper language feature.
+For Telos, the second set of properties is more valuable. Use single-line `"..."` strings plus a carefully specified multiline block form. Avoid copying Python’s triple-quote behavior exactly; Python supplies a delimiter but leaves indentation management largely to libraries. Telos can make indentation-safe multiline strings a proper language feature.

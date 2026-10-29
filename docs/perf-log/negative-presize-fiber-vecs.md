@@ -55,7 +55,7 @@ point in the preceding four cuts.
 ## Nail 2 — the probe (verbatim, so it is not lost)
 
 The constant probe that kills F3's 4→8→16 growth. Applied to
-`FiberObject::new_entry`, `phalcom-core/src/heap/fiber.rs:128-130`:
+`FiberObject::new_entry`, `telos-core/src/heap/fiber.rs:128-130`:
 
 ```diff
          #[cfg(not(feature = "fiber-pool"))]
@@ -80,7 +80,7 @@ A/B vs `5254586`, best-of-3, `/usr/bin/time -l`, output byte-identical both arms
 | `fibers` | 0.080 s | 0.090 s | **+12.5%** | 114 MB | 141 MB | **+23.2%** | `+++` |
 
 **Slower on all three, catastrophic on memory under turnover.** Every pair positive.
-Reverted (`git checkout -- phalcom-core/src/heap/fiber.rs`).
+Reverted (`git checkout -- telos-core/src/heap/fiber.rs`).
 
 ## Mechanism — this is F10's failure, reached from the other side
 

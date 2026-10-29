@@ -8,21 +8,21 @@
 - Supersedes: none
 - Amends: none
 - Related: LANG005.C1; PDR-0033 (immediate `Option` representation); ADR-0010 (`Value` representation); ADR-0050 (precise tracing); SEMA005 runtime typing metadata and reflection; legacy `@data` decorator specification
-- Repository evidence revision: `aureat/phalcom-lang@40910f65fed02edc03dbb1ada4a789da98451f1f` (`main`, remote repository state inspected 2026-09-12)
+- Repository evidence revision: `aureat/telos-lang@40910f65fed02edc03dbb1ada4a789da98451f1f` (`main`, remote repository state inspected 2026-09-12)
 
 ## Context
 
-Phalcom already has three nearby but semantically different product/object mechanisms:
+Telos already has three nearby but semantically different product/object mechanisms:
 
-1. ordinary class instances, represented by `phalcom-core/src/heap/instance.rs::InstanceObject`, carry a `ClassId` plus a fixed `Box<[Value]>` and initialize all instance slots to `Value::nil()` before mutation;
+1. ordinary class instances, represented by `telos-core/src/heap/instance.rs::InstanceObject`, carry a `ClassId` plus a fixed `Box<[Value]>` and initialize all instance slots to `Value::nil()` before mutation;
 2. anonymous tuples and records are immutable native heap products, represented by `TupleObject` and `RecordObject`, but both retain universal `Value` storage and carry labels in each materialized value (`TupleObject` for the labeled lane, `RecordObject` for every field);
 3. enum constructor cases are immutable products represented by `AdtCaseObject { variant: RuntimeVariantId, payload: Box<[Value]> }`, while nullary variants may use the immediate `AdtSingleton` `Value` tag.
 
 Those mechanisms are useful precedents but none is the semantic or physical definition of a named immutable value product.
 
-The compiler type system already has the correct high-level distinction. `phalcom-semantic/src/types/store.rs::TypeData` distinguishes `Nominal`, `Applied`, `ExactCase`, structural `Tuple`, and structural `Record` forms. A named data declaration therefore does not require a new structural type constructor: it is a nominal declaration whose applications use the existing `Nominal`/`Applied` calculus.
+The compiler type system already has the correct high-level distinction. `telos-semantic/src/types/store.rs::TypeData` distinguishes `Nominal`, `Applied`, `ExactCase`, structural `Tuple`, and structural `Record` forms. A named data declaration therefore does not require a new structural type constructor: it is a nominal declaration whose applications use the existing `Nominal`/`Applied` calculus.
 
-The runtime typing architecture also already separates nominal declaration identity from applied type descriptors. `phalcom-core/src/typing/reify.rs::reify_type_form` resolves a nominal form to the existing runtime class/behavior object while synthetic forms, including applications, are represented by weakly cached typing descriptors. The metadata specification explicitly rejects per-instance generic-token arrays and specialized runtime classes for every generic application.
+The runtime typing architecture also already separates nominal declaration identity from applied type descriptors. `telos-core/src/typing/reify.rs::reify_type_form` resolves a nominal form to the existing runtime class/behavior object while synthetic forms, including applications, are represented by weakly cached typing descriptors. The metadata specification explicitly rejects per-instance generic-token arrays and specialized runtime classes for every generic application.
 
 The runtime ADT implementation provides another important precedent: `VariantId`, `RuntimeVariantId`, and `CaseDiscriminant` are intentionally different identities. Semantic identity, VM-local descriptor identity, and physical layout identity are not interchangeable.
 
@@ -32,7 +32,7 @@ LANG005 introduces first-class `data` declarations and later introduces `impl` b
 
 ### 1. `data` is a distinct nominal declaration category
 
-Phalcom has the following semantic categories:
+Telos has the following semantic categories:
 
 ```text
 anonymous (...) / #{...}   structural transparent immutable products
@@ -48,7 +48,7 @@ A data declaration is not a class declaration, not an enum with one case, and no
 
 Examples:
 
-```phalcom
+```telos
 data Pair<A, B>(
   _ first: A,
   _ second: B,
@@ -76,9 +76,9 @@ data Signal<State>()
 
 ### 2. Data has tuple-shaped and record-shaped declaration forms
 
-The parenthesized form declares a named tuple product. It may contain the same positional and labeled lanes used by Phalcom's tuple/call selector model:
+The parenthesized form declares a named tuple product. It may contain the same positional and labeled lanes used by Telos's tuple/call selector model:
 
-```phalcom
+```telos
 data Pair<A, B>(
   _ first: A,
   _ second: B,
@@ -92,7 +92,7 @@ data Point<T>(
 
 The braced form declares a named record product:
 
-```phalcom
+```telos
 data Person {
   name: String
   age: Int
@@ -101,7 +101,7 @@ data Person {
 
 Construction follows the declared product shape:
 
-```phalcom
+```telos
 Pair(42, "hello")
 Point(x: 10, y: 20)
 Person { name: "Altun", age: 24 }
@@ -109,7 +109,7 @@ Person { name: "Altun", age: 24 }
 
 The canonical nullary spelling is the parenthesized form:
 
-```phalcom
+```telos
 data Signal<State>()
 ```
 
@@ -167,13 +167,13 @@ Tuple-shaped construction may reuse ordinary call syntax at the parser surface, 
 
 ### 6. Generic data applications retain exact nominal type identity
 
-Data uses Phalcom's existing generic binder, kind, constraint, substitution, and inference machinery.
+Data uses Telos's existing generic binder, kind, constraint, substitution, and inference machinery.
 
 No parallel data-specific generic calculus is introduced.
 
 Applied types remain distinct according to the canonical type system even when they have the same physical layout:
 
-```phalcom
+```telos
 data Id<Kind>(_ raw: Int)
 
 Id<User>   // distinct semantic applied type
@@ -188,7 +188,7 @@ Phantom type parameters therefore remain part of exact semantic and reflective t
 
 A nullary data declaration has product cardinality one for each exact applied type:
 
-```phalcom
+```telos
 data Signal<State>()
 
 Signal<Connected>()
@@ -199,7 +199,7 @@ Signal<Disconnected>()
 
 Repeated construction of the same exact nullary application denotes the same semantic singleton:
 
-```phalcom
+```telos
 Signal<Connected>() === Signal<Connected>()
 ```
 
@@ -265,7 +265,7 @@ Likewise, applying a generic data declaration does not create a separate runtime
 
 For a declaration such as:
 
-```phalcom
+```telos
 data Point<T>(x: T, y: T)
 ```
 
@@ -377,7 +377,7 @@ Opaque class instances retain their existing identity/value behavior according t
 
 ### 15. `data` is not the legacy `@data` decorator
 
-The existing `@data class` facility is a compatibility mechanism implemented in `phalcom-core/src/compiler/attributes.rs` by `DataExpander`/`derive_data`. It derives an ordinary class constructor, getters, equality, hash, string conversion, and update helpers over class fields.
+The existing `@data class` facility is a compatibility mechanism implemented in `telos-core/src/compiler/attributes.rs` by `DataExpander`/`derive_data`. It derives an ordinary class constructor, getters, equality, hash, string conversion, and update helpers over class fields.
 
 First-class `data` must not parse or lower through that expander.
 
@@ -393,7 +393,7 @@ A future explicit representation/ABI annotation may define such a contract, but 
 
 ## Consequences
 
-The immediate benefit is that Phalcom can give named immutable products a strong semantic identity without forcing them into the object representation used by classes.
+The immediate benefit is that Telos can give named immutable products a strong semantic identity without forcing them into the object representation used by classes.
 
 It also makes the optimization story compositional:
 
@@ -457,22 +457,22 @@ An implementation conforming to this record must, before claiming LANG005.C1 dat
 
 The following current files were inspected at the revision named in the header:
 
-- `phalcom-core/src/value/repr.rs` — 16-byte `Value`, `AdtSingleton`, reserved metadata bits, representation-level equality.
-- `phalcom-core/src/value/mod.rs` — `Value::class` and representation-level `same_as`.
-- `phalcom-core/src/heap/instance.rs` — class instance `ClassId + Box<[Value]>`, Nil initialization.
-- `phalcom-core/src/heap/tuple.rs` — immutable `Box<[Value]>` with per-tuple label suffix.
-- `phalcom-core/src/heap/record.rs` — immutable labeled `Box<[Value]>`.
-- `phalcom-core/src/heap/adt.rs` — `AdtCaseObject` payload as `Box<[Value]>`.
-- `phalcom-core/src/heap/object.rs` — boxed large heap variants and current ADT/typing arms.
-- `phalcom-core/src/heap/trace.rs` — exhaustive precise tracing discipline.
-- `phalcom-core/src/product.rs` — existing internal anonymous-product construction boundary.
-- `phalcom-core/src/adt.rs` — separate semantic/runtime/discriminant enum identities.
-- `phalcom-core/src/typing/reify.rs` — nominal class-object reuse and lazy synthetic type descriptors.
-- `phalcom-semantic/src/types/store.rs` — `Nominal`, `Applied`, `ExactCase`, `Tuple`, and `Record` canonical forms.
-- `phalcom-semantic/src/identity.rs` — stable declaration/callable/variant/field identities.
-- `phalcom-semantic/src/enum_semantics.rs` — enum/variant/field/constructor semantic products.
-- `phalcom-core/src/compiler/attributes.rs` — legacy `DataExpander`/`derive_data`.
-- `phalcom-ast/src/ast.rs` — no first-class `Data` declaration currently exists.
+- `telos-core/src/value/repr.rs` — 16-byte `Value`, `AdtSingleton`, reserved metadata bits, representation-level equality.
+- `telos-core/src/value/mod.rs` — `Value::class` and representation-level `same_as`.
+- `telos-core/src/heap/instance.rs` — class instance `ClassId + Box<[Value]>`, Nil initialization.
+- `telos-core/src/heap/tuple.rs` — immutable `Box<[Value]>` with per-tuple label suffix.
+- `telos-core/src/heap/record.rs` — immutable labeled `Box<[Value]>`.
+- `telos-core/src/heap/adt.rs` — `AdtCaseObject` payload as `Box<[Value]>`.
+- `telos-core/src/heap/object.rs` — boxed large heap variants and current ADT/typing arms.
+- `telos-core/src/heap/trace.rs` — exhaustive precise tracing discipline.
+- `telos-core/src/product.rs` — existing internal anonymous-product construction boundary.
+- `telos-core/src/adt.rs` — separate semantic/runtime/discriminant enum identities.
+- `telos-core/src/typing/reify.rs` — nominal class-object reuse and lazy synthetic type descriptors.
+- `telos-semantic/src/types/store.rs` — `Nominal`, `Applied`, `ExactCase`, `Tuple`, and `Record` canonical forms.
+- `telos-semantic/src/identity.rs` — stable declaration/callable/variant/field identities.
+- `telos-semantic/src/enum_semantics.rs` — enum/variant/field/constructor semantic products.
+- `telos-core/src/compiler/attributes.rs` — legacy `DataExpander`/`derive_data`.
+- `telos-ast/src/ast.rs` — no first-class `Data` declaration currently exists.
 
 ## Alternatives rejected
 
@@ -496,7 +496,7 @@ Rejected because a promise is insufficient once `===`, hashing, weak references,
 
 ### Create a runtime class/metaclass for every applied data type
 
-Rejected because Phalcom's metadata architecture already separates generic applications from nominal class rows. It would duplicate method tables, class-side state, hierarchy data, and reflection structures while preventing physically identical phantom specializations from sharing layouts.
+Rejected because Telos's metadata architecture already separates generic applications from nominal class rows. It would duplicate method tables, class-side state, hierarchy data, and reflection structures while preventing physically identical phantom specializations from sharing layouts.
 
 ### Erase phantom generic arguments from runtime identity
 

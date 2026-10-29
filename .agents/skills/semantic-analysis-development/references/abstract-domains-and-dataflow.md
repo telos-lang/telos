@@ -230,7 +230,7 @@ They can coincide mathematically in a specific domain but often have different d
 
 Consider an advisory local shape analysis:
 
-```phalcom
+```telos
 let x = 0
 while cond {
     if choose {
@@ -308,7 +308,7 @@ Correct monotone solvers should converge to the same semantic fixed point regard
 
 A path-insensitive join at every merge can lose useful correlations:
 
-```phalcom
+```telos
 if flag {
     x = 1
     y = "a"
@@ -403,4 +403,4 @@ Do not make provenance sampling or source-range movement trigger semantic re-enq
 - Does map absence have defined semantics?
 - Are path partitions bounded?
 - Can worklist order change semantic results under current caps?
-- Which current Phalcom facts are advisory and which future consumers require soundness?
+- Which current Telos facts are advisory and which future consumers require soundness?

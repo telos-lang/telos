@@ -11,16 +11,16 @@
 
 ## Contract and implementation
 
-**Reproducer:** first output of [01-coroutine.ph](evidence/probes/01-coroutine.ph).
+**Reproducer:** first output of [01-coroutine.telos](evidence/probes/01-coroutine.telos).
 
-```phalcom
+```telos
 const f = Fiber.new || { 1 }
 System.print(f.isRoot) // true, but f is a fresh non-root Fiber
 ```
 
 **Expected:** false for every non-root Fiber.
 
-**Path/root cause:** [fiber_is_root 295–298](../../../phalcom-core/src/primitive/fiber.rs#L295) tests `resumer.is_none()`, also true before first resume. Root identity and absence of a caller are different facts.
+**Path/root cause:** [fiber_is_root 295–298](../../../telos-core/src/primitive/fiber.rs#L295) tests `resumer.is_none()`, also true before first resume. Root identity and absence of a caller are different facts.
 
 **Scope:** local predicate defect. It does not currently make an executing ordinary Fiber take await's root branch: first resume has assigned its resumer before executing entry.
 

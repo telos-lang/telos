@@ -1,4 +1,4 @@
-# Phalcom Canonical Universe / ADT / Typing Integration — Code Review
+# Telos Canonical Universe / ADT / Typing Integration — Code Review
 
 **Reviewed baseline:** `main @ 1c78f5d23f11865dc5e3d55e15b6f9b48a927bcc`  
 **Review date:** 2026-09-01
@@ -7,7 +7,7 @@
 
 The migration has successfully removed a large amount of architectural debt.
 
-The strongest improvement is that **Universe is now a real, disjoint semantic project identity** rather than a special `core` module masquerading as an ordinary module. `ProjectIdentity::Universe`, `ModuleId::universe(...)`, canonical Universe module paths, and canonical `phalcom://universe/...` URIs now give the compiler, semantic analyzer, runtime, and LSP a much better identity substrate. `CoreDeclarationIds` also now derives declarations from exact `UniverseKey::source_path()` ownership rather than rebuilding everything under a synthetic core module. 
+The strongest improvement is that **Universe is now a real, disjoint semantic project identity** rather than a special `core` module masquerading as an ordinary module. `ProjectIdentity::Universe`, `ModuleId::universe(...)`, canonical Universe module paths, and canonical `telos://universe/...` URIs now give the compiler, semantic analyzer, runtime, and LSP a much better identity substrate. `CoreDeclarationIds` also now derives declarations from exact `UniverseKey::source_path()` ownership rather than rebuilding everything under a synthetic core module. 
 
 The ADT work is also significantly more coherent. `Option<T>`, `Result<T,E>`, and `Ordering` now have source-owned enum declarations; `Result` has strongly typed generic operations; generic ADT identities flow through `VariantId`; semantic lowering projects exact enum/variant metadata into backend-facing structures; and the VM has generic ADT registration, variant construction, payload access, matching support, and behavior classes.  
 
@@ -61,7 +61,7 @@ The CI jobs show:
 - `Rustfmt` — failed.
 - `VS Code extension E2E` — language-server build failed, therefore extension tests were skipped.
 - `Clippy` — failed.
-- `Miri (phalcom-ast)` — failed.
+- `Miri (telos-ast)` — failed.
 
 
 
@@ -182,22 +182,22 @@ That is the correct direction.
 
 Current `Result` includes proper generic signatures such as:
 
-```phalcom
+```telos
 match<R>(
     ok: (value: T) -> R,
     err: (error: E) -> R
 ) -> R
 ```
 
-```phalcom
+```telos
 map<U>(_ f: (value: T) -> U) -> Result<U, E>
 ```
 
-```phalcom
+```telos
 mapErr<F>(_ f: (error: E) -> F) -> Result<T, F>
 ```
 
-```phalcom
+```telos
 andThen<U>(
     _ f: (value: T) -> Result<U, E>
 ) -> Result<U, E>
@@ -205,12 +205,12 @@ andThen<U>(
 
 and constrained operations:
 
-```phalcom
+```telos
 flatten<U>() -> Result<U, E>
     where T == Result<U, E>
 ```
 
-```phalcom
+```telos
 transpose<U>() -> Option<Result<U, E>>
     where T == Option<U>
 ```
@@ -239,7 +239,7 @@ So `flatten`/`transpose` are not relying on a documentation-only constraint synt
 The LSP delegates canonical virtual-document parsing to:
 
 ```rust
-phalcom_modules::universe_module_from_uri(...)
+telos_modules::universe_module_from_uri(...)
 ```
 
 rather than maintaining another interpretation of Universe paths. 
@@ -534,7 +534,7 @@ Because `base_declarations` contains nearly every native Universe declaration, t
 
 Types such as:
 
-```phalcom
+```telos
 Nil
 Behavior
 Metaclass
@@ -598,7 +598,7 @@ Runtime support declarations can remain in an internal table for hierarchy/runti
 
 Negative:
 
-```phalcom
+```telos
 const x: Nil = ...
 ```
 
@@ -606,7 +606,7 @@ without an import should fail if `Nil` is non-prelude.
 
 Negative:
 
-```phalcom
+```telos
 const x: Some = ...
 const y: None = ...
 ```
@@ -615,7 +615,7 @@ should not resolve runtime behavior classes as nominal types.
 
 Positive:
 
-```phalcom
+```telos
 const x: Option<Int>
 const y: Result<Int, Error>
 ```
@@ -640,7 +640,7 @@ This is more than lost inference precision: at least two methods can make the st
 
 Current declaration:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U {
     match(
         some: |v| v,
@@ -655,7 +655,7 @@ There is no relationship between `T` and `U`.
 
 Consider:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(42)
 const y = x.unwrapOr<String>("missing")
 ```
@@ -676,20 +676,20 @@ That is a direct soundness violation.
 
 Possible sound declarations are:
 
-```phalcom
+```telos
 unwrapOr(_ default: T) -> T
 ```
 
 or:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U
     where T <: U
 ```
 
 or:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> T | U
 ```
 
@@ -701,7 +701,7 @@ The current one is not valid.
 
 Current:
 
-```phalcom
+```telos
 okOr<E>(_ err) -> Result<T, E>
 ```
 
@@ -709,7 +709,7 @@ okOr<E>(_ err) -> Result<T, E>
 
 `err` must be:
 
-```phalcom
+```telos
 _err: E
 ```
 
@@ -717,7 +717,7 @@ Otherwise the declared result can claim `Error<E>` while the runtime carries an 
 
 Correct:
 
-```phalcom
+```telos
 okOr<E>(_ err: E) -> Result<T, E>
 ```
 
@@ -725,20 +725,20 @@ okOr<E>(_ err: E) -> Result<T, E>
 
 Current:
 
-```phalcom
+```telos
 @native
 match(some: Dynamic, none: Dynamic) -> Dynamic
 ```
 
-```phalcom
+```telos
 map(_ f) -> Self | Option<Dynamic>
 ```
 
-```phalcom
+```telos
 flatMap(_ f) -> Self | Option<Dynamic>
 ```
 
-```phalcom
+```telos
 filter(_ pred) -> Self | Option<Dynamic>
 ```
 
@@ -746,14 +746,14 @@ filter(_ pred) -> Self | Option<Dynamic>
 
 Compare that with the new `Result` implementation:
 
-```phalcom
+```telos
 match<R>(
     ok: (value: T) -> R,
     err: (error: E) -> R
 ) -> R
 ```
 
-```phalcom
+```telos
 map<U>(_ f: (value: T) -> U) -> Result<U, E>
 ```
 
@@ -761,30 +761,30 @@ map<U>(_ f: (value: T) -> U) -> Result<U, E>
 
 Option should have equivalent quality:
 
-```phalcom
+```telos
 match<R>(
     some: (value: T) -> R,
     none: () -> R
 ) -> R
 ```
 
-```phalcom
+```telos
 map<U>(_ f: (value: T) -> U) -> Option<U>
 ```
 
-```phalcom
+```telos
 flatMap<U>(
     _ f: (value: T) -> Option<U>
 ) -> Option<U>
 ```
 
-```phalcom
+```telos
 filter(
     _ pred: (value: T) -> Bool
 ) -> Option<T>
 ```
 
-```phalcom
+```telos
 orElse(
     _ f: () -> Option<T>
 ) -> Option<T>
@@ -959,7 +959,7 @@ Its initialization ordering topologically sorts the entire set.
 
 The order is dependency-correct, but it is not dependency-**reachable**.
 
-In addition, the root `package.ph` explicitly imports all major top-level facilities.
+In addition, the root `.telos` explicitly imports all major top-level facilities.
 
 The result is effectively:
 
@@ -1054,7 +1054,7 @@ This is exactly the sort of semantic guess the new architecture should eliminate
 
 A user-defined enum can legally have the same conventional names:
 
-```phalcom
+```telos
 enum Result {
     @variant Ok(_ value: Int)
     @variant Error(_ reason: String)
@@ -1063,7 +1063,7 @@ enum Result {
 
 In fallback mode:
 
-```phalcom
+```telos
 match x {
     Ok(v) => ...
 }
@@ -1090,7 +1090,7 @@ Unordered
 
 The canonical source enum is:
 
-```phalcom
+```telos
 @variant Error(_ error: E)
 ```
 
@@ -1171,7 +1171,7 @@ let obj_ref =
 
 Therefore:
 
-```phalcom
+```telos
 Result::Ok(42)
 Result::Error(error)
 ```
@@ -1435,7 +1435,7 @@ with the comment:
 
 That means Universe source does not quite obey ordinary module visibility.
 
-If Phalcom's rule is public-by-default except `_`-private names, then blindly promoting every declaration risks exposing declarations that ordinary `InterfaceBuilder` intentionally kept private.
+If Telos's rule is public-by-default except `_`-private names, then blindly promoting every declaration risks exposing declarations that ordinary `InterfaceBuilder` intentionally kept private.
 
 More generally, this gives Universe two public-surface authorities:
 
@@ -1459,7 +1459,7 @@ I would limit native augmentation to exactly the declarations whose runtime/nati
 
 The canonical enum is now correctly:
 
-```phalcom
+```telos
 @variant Ok(_ value: T)
 @variant Error(_ error: E)
 ```
@@ -1773,7 +1773,7 @@ The test should round-trip rather than independently check each subsystem.
 
 The LSP side is in better shape than before.
 
-Most importantly, canonical URI interpretation is delegated to `phalcom-modules`. 
+Most importantly, canonical URI interpretation is delegated to `telos-modules`. 
 
 The primary remaining concern is not LSP implementation itself. It is **semantic divergence in the module query products it consumes**.
 
@@ -1857,7 +1857,7 @@ according to their actual prelude policy.
 
 At minimum:
 
-```phalcom
+```telos
 match<R>(
     some: (value: T) -> R,
     none: () -> R

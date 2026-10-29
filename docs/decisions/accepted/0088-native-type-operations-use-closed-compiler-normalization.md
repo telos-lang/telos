@@ -7,7 +7,7 @@
 - Amends: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) for native type-member implementation origin
 - Depends on: [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md), [TDR-0087](./0087-structural-map-is-shape-preserving.md)
 - Related: LANG007; compiler semantic normalization; Universe intrinsic metadata
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
@@ -25,7 +25,7 @@ and explicitly rejected deriving implementation semantics or authorization from 
 
 LANG007 introduces native type members such as the accepted equivalents of:
 
-```phalcom
+```telos
 @intrinsic
 native type Positionals: TypePack
 
@@ -87,7 +87,7 @@ native
 
 The common rule is:
 
-> The implementation is supplied by the Phalcom host implementation rather than a Phalcom source body, through the implementation mechanism appropriate to the declaration category.
+> The implementation is supplied by the Telos host implementation rather than a Telos source body, through the implementation mechanism appropriate to the declaration category.
 
 This is the narrow amendment to TDR-0082.
 
@@ -95,7 +95,7 @@ This is the narrow amendment to TDR-0082.
 
 A type-member projection such as:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
@@ -246,7 +246,7 @@ Universe source can still make builtin type operations discoverable and inspecta
 
 The compiler needs a dedicated semantic intrinsic registry/evaluator path keyed by canonical member identity.
 
-This decision deliberately limits metaprogramming power: LANG007 type computation is an explicitly closed calculus rather than arbitrary compile-time Phalcom execution.
+This decision deliberately limits metaprogramming power: LANG007 type computation is an explicitly closed calculus rather than arbitrary compile-time Telos execution.
 
 ## Rejected alternatives
 

@@ -24,10 +24,10 @@ endpoints are in `docs/specs/complex-numbers.md`.
 
 ## Takeover map
 
-- `numbers/complex.ph`: immutable data, capabilities, conditional operations,
+- `numbers/complex.telos`: immutable data, capabilities, conditional operations,
   exact IntegerPower witnesses.
-- `numbers/float_complex.ph`: scalar-pair scaling, division, signs and polar.
-- `math/complex/kernel.ph` and `package.ph`: principal numerical kernels/Family
+- `numbers/float_complex.telos`: scalar-pair scaling, division, signs and polar.
+- `math/complex/kernel.telos` and `.telos`: principal numerical kernels/Family
   facade; README and CPYTHON-LICENSE retain pinned adaptation provenance.
 - `typing/identity.rs`: complete metadata/overlay type graph equivalence using
   stable declarations and full arguments. Fingerprints alone never prove equality.

@@ -7,7 +7,7 @@
 - Amends: none
 - Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md)
 - Related: LANG007; Tuple/Record structural typing; higher-kinded type application
-- Repository evidence revision: `aureat/phalcom-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
+- Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context
 
@@ -15,31 +15,31 @@ LANG007 requires a structural type transformation that applies one unary type co
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
 should produce:
 
-```phalcom
+```telos
 (Option<Int>, Option<String>)
 ```
 
 and:
 
-```phalcom
+```telos
 #{name: String, age: Int}::Map<Option>
 ```
 
 should produce:
 
-```phalcom
+```telos
 #{name: Option<String>, age: Option<Int>}
 ```
 
 The same operation also needs to work over abstract structural domains:
 
-```phalcom
+```telos
 P::Map<Option> // P: TypePack
 R::Map<Option> // R: RecordRow
 ```
@@ -146,13 +146,13 @@ component order
 
 Examples:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
     ==
 (Option<Int>, Option<String>)
 ```
 
-```phalcom
+```telos
 (Int, name: String)::Map<Option>
     ==
 (Option<Int>, name: Option<String>)
@@ -232,7 +232,7 @@ Record key identity and openness are preserved.
 
 The following are well-formed even when the subject is not concrete:
 
-```phalcom
+```telos
 P::Map<Option>
 L::Map<Option>
 R::Map<Option>
@@ -252,13 +252,13 @@ Every payload transformation:
 F<T>
 ```
 
-uses Phalcom's ordinary kind-checked type application semantics.
+uses Telos's ordinary kind-checked type application semantics.
 
 `Map` does not own a second constructor-application engine.
 
 Therefore:
 
-```phalcom
+```telos
 (Int, String)::Map<Option>
 ```
 
@@ -270,7 +270,7 @@ Option : Type -> Type
 
 while:
 
-```phalcom
+```telos
 (Int, String)::Map<Int>
 ```
 

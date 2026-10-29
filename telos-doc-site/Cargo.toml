@@ -5,10 +5,10 @@ edition = "2024"
 description = "Static multi-page documentation site generated from Telosdoc PRESENTATION records."
 
 [dependencies]
-phalcom-ast = { path = "../phalcom-ast" }
-phalcom-common = { path = "../phalcom-common" }
-phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
-phalcom-type-meta = { path = "../phalcom-type-meta" }
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
+telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+telos-type-meta = { path = "../telos-type-meta" }
 telos-doc = { path = "../telos-doc" }
 thiserror = { workspace = true }
 pulldown-cmark = { workspace = true }

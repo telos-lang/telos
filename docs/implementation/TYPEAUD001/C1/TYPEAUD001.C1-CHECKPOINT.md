@@ -8,7 +8,7 @@ title: "Type-System Audit Remediation and Cross-Layer Certification"
 status: IN_PROGRESS
 completion: PARTIAL
 verification: BASELINE_BLOCKED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 prepared: 2026-10-12
 prepared_against_revision: b00d75b3ac9f50d37cf9abfddfde00917e099031
@@ -138,16 +138,16 @@ Do not move a target invariant into the **established implementation** ledger un
 
 | Domain | Existing interface / source owner | Planned consumer guarantee |
 |---|---|---|
-| Module source identity | `WorkspaceModuleSession`, `WorkspaceModuleUpdate` (`phalcom-modules`) | Newest accepted source persists through semantic failure |
+| Module source identity | `WorkspaceModuleSession`, `WorkspaceModuleUpdate` (`telos-modules`) | Newest accepted source persists through semantic failure |
 | Semantic generation | `SemanticWorkspaceSession`, `SemanticWorkspaceInput`, `SemanticWorkspaceUpdate` | Strict, transactionally committed semantic authority after P1 |
-| Query outcomes | `phalcom-semantic/src/db/state.rs::QueryOutcome` | Operational vs epistemic distinctions preserved |
-| Query caches/deps | `phalcom-semantic/src/db/{mod,dependency}.rs` | Candidate work cannot contaminate committed reuse |
+| Query outcomes | `telos-semantic/src/db/state.rs::QueryOutcome` | Operational vs epistemic distinctions preserved |
+| Query caches/deps | `telos-semantic/src/db/{mod,dependency}.rs` | Candidate work cannot contaminate committed reuse |
 | Snapshot | `Arc<SemanticSnapshot>`, `SnapshotStatus` | Explicit generation and successful completion |
-| Compiler | `phalcom-core/src/modules/{compile,compile_session,canonical_universe}.rs` | Only strict publication enters lowering |
-| LSP | `phalcom-lsp/src/analysis_service.rs` | Epoch-scoped request-visible publication, stale recovery only |
-| Subtype relation | `phalcom-semantic/src/types/{relation,outcome}.rs` | Quantified correctness and typed outcomes |
-| Type specialization | `phalcom-semantic/src/types/{environment,instantiation,substitution}.rs` | Lossless structural reconstruction |
-| Structural intrinsics | `phalcom-semantic/src/types/{projection,type_member}.rs` | Symbolic/closed/open operations reflect accepted specs |
+| Compiler | `telos-core/src/modules/{compile,compile_session,canonical_universe}.rs` | Only strict publication enters lowering |
+| LSP | `telos-lsp/src/analysis_service.rs` | Epoch-scoped request-visible publication, stale recovery only |
+| Subtype relation | `telos-semantic/src/types/{relation,outcome}.rs` | Quantified correctness and typed outcomes |
+| Type specialization | `telos-semantic/src/types/{environment,instantiation,substitution}.rs` | Lossless structural reconstruction |
+| Structural intrinsics | `telos-semantic/src/types/{projection,type_member}.rs` | Symbolic/closed/open operations reflect accepted specs |
 
 This is a takeover map, **not** a list of interfaces already corrected.
 
@@ -158,9 +158,9 @@ P1 G0 has executed. The current test results below are baseline/scope evidence o
 | Gate | Scope | Command/target | Result | Evidence / next action |
 |---|---|---|---|---|
 | C1 G0 | Toolchain, source/test baseline, source-path census | Determine at execution T0 | NOT_RUN | Record live HEAD, dirty tree, pinned toolchain and exact selected test counts |
-| P1 G0 | Baseline and scope | Pinned-toolchain semantic cancellation test; current INC-001 parser reproducer | PASS | `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic incremental::type_store_revisions::cancelled_update_preserves_last_known_good` — 1 passed, 2,159 filtered. `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' cargo test -p phalcom-ast parser::record_pattern_remainder_is_terminal_and_map_patterns_are_explicit` — 1 failed, 307 filtered; classified D/unrelated INC-001 baseline. Pinned nightly used because the directory override is later than `rust-toolchain.toml`. |
+| P1 G0 | Baseline and scope | Pinned-toolchain semantic cancellation test; current INC-001 parser reproducer | PASS | `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::type_store_revisions::cancelled_update_preserves_last_known_good` — 1 passed, 2,159 filtered. `RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' cargo test -p telos-ast parser::record_pattern_remainder_is_terminal_and_map_patterns_are_explicit` — 1 failed, 307 filtered; classified D/unrelated INC-001 baseline. Pinned nightly used because the directory override is later than `rust-toolchain.toml`. |
 | P1 T1 | Mutable-state/caller census and design decision | Source inspection + read-only architecture consultation | COMPLETE (design only) | Per-key DB journal and persistent interner roots adopted in plan amendment A1; no implementation or behavioral gate is implied |
-| P1 T2 | Failure oracles and publication authority | Pinned-toolchain semantic lib unit tests | RED ORACLES ESTABLISHED | `cargo test -p phalcom-semantic --lib session::publication_tests -- --list` selected 4 tests. The 4-test run failed at the intended pre-fix authority assertions; a focused repeat of `failed_module_update_retains_its_pending_semantic_delta` failed because both accepted modules were absent from pending state after repeated injected failures. Existing P1 G0 cancellation test passed (1 selected). These are pre-fix regressions, not green acceptance. |
+| P1 T2 | Failure oracles and publication authority | Pinned-toolchain semantic lib unit tests | RED ORACLES ESTABLISHED | `cargo test -p telos-semantic --lib session::publication_tests -- --list` selected 4 tests. The 4-test run failed at the intended pre-fix authority assertions; a focused repeat of `failed_module_update_retains_its_pending_semantic_delta` failed because both accepted modules were absent from pending state after repeated injected failures. Existing P1 G0 cancellation test passed (1 selected). These are pre-fix regressions, not green acceptance. |
 | P1 G1 | Authority API | Strict session/workspace/module APIs; semantic tests | FOCUSED PASS | Failures use typed results; the synthetic success fallback is removed. |
 | P1 G2 | Fresh failure | `session::publication_tests` | FOCUSED PASS | Fresh injected failure returns `Err` with no snapshot; operational failure categories remain distinct. |
 | P1 G3 | Transactional rollback | Publication, DB journal, persistent-root tests | FOCUSED PASS | 13 publication tests, 2 DB transaction tests, and 3 persistent-root tests pass, including candidate failpoints, provenance, and stable IDs. |
@@ -215,7 +215,7 @@ If another baseline failure is encountered, record observed command, reproductio
 |---|---|---|---|---|---|
 | 2026-10-12 | Program setup | Planning-only scope | Adopt provisional TYPEAUD001 C1 + five-plan architecture; do not claim code work | None | PLANNING DECISION; not an implementation consultation |
 | 2026-10-12 | TYPEAUD001.C1.P1.T1 / A1 | Retained snapshots share Arc roots; `Arc::make_mut` deep-clones arenas, and TypeStore mutates existing parameter provenance | Per-key SemanticDb undo journal plus persistent COW roots in TypeStore, TypeLambdaArena, and StaticValueStore; preserve store/numeric IDs and snapshot-local provenance | P1 plan A1; add CV-31 and extend T5/G3/G8 | ADOPTED; T1 complete |
-| 2026-10-12 | TYPEAUD001.C1.P1.T2 | Existing infallible routes swallow injected semantic failure and destructive pending-delta merge loses accepted changes | Four focused pre-fix assertions established; private failpoint does not expose a production API | T2 tests in `phalcom-semantic/src/session/publication_tests.rs` | RED ORACLES ESTABLISHED; proceed to T3 |
+| 2026-10-12 | TYPEAUD001.C1.P1.T2 | Existing infallible routes swallow injected semantic failure and destructive pending-delta merge loses accepted changes | Four focused pre-fix assertions established; private failpoint does not expose a production API | T2 tests in `telos-semantic/src/session/publication_tests.rs` | RED ORACLES ESTABLISHED; proceed to T3 |
 | 2026-10-12 | TYPEAUD001.C1.P1 implementation | Session/DB candidates mutate before final publication; strict callers depended on legacy infallible APIs | Adopted A1; implemented DB undo, persistent interner roots, strict result APIs, retry ledger, compiler/Universe/LSP propagation; no architecture change beyond A1 | Existing P1 amendment A1 | IMPLEMENTED; G6/G7/G8 evidence still incomplete |
 
 **Future escalation record format:** source excerpt and revision; observation, prediction and minimal discriminating test; affected owner/invariant; alternative approaches; required architect ruling; amendment and new gate. STOP on changes to source/module commit ownership, public formal authority, TypeStore identity, accepted specifications, or soundness-critical semantics. A triggered consultation is not self-waived.

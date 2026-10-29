@@ -8,7 +8,7 @@ title: "Extended Collections Foundation and First-Generation Collection Family"
 status: IN_PROGRESS
 completion: PARTIAL
 verification: FOCUSED_TESTED
-prepared_against_repository: aureat/phalcom-lang
+prepared_against_repository: aureat/telos-lang
 prepared_against_branch: main
 prepared_against_revision: ad1db231f5d866650e7ab169c377f28ffa602de9
 prepared: 2026-10-08
@@ -25,10 +25,10 @@ source_records:
 
 Current execution: P1/P2 are complete; P3 is partial and paused at a user-requested delivery. This document retains the original intended architecture and acceptance obligations. The checkpoint and P3 walkthrough/handoff own current state and executed evidence.
 
-This plan converts the accepted `COLL006.C1` lifecycle architecture into an executable implementation sequence grounded in the live Telos/Phalcom repository at:
+This plan converts the accepted `COLL006.C1` lifecycle architecture into an executable implementation sequence grounded in the live Telos/Telos repository at:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch:     main
 revision:   ad1db231f5d866650e7ab169c377f28ffa602de9
 ```
@@ -64,7 +64,7 @@ The implementation must therefore preserve the accepted C1 semantics while using
 
 1. **Vector dimension identity must use exact Telos static `Int`, not host-width `i64`/`usize`.** The live type store still represents `TypeData::ConstInt(i64)`, while C4's ordinary `StaticInt` is arbitrary precision. P3 must converge that representation at the shared static-domain boundary rather than invent a Vector-only dimension scalar.
 
-2. **Universe/native generic metadata must represent heterogeneous static-domain binders.** `phalcom-native-meta::KindSpec` currently models only `Type` and arrow kinds. `Vector<T,N>` requires a canonical `Type × Int -> Type` declaration shape without a Vector-specific arity/reflection hack.
+2. **Universe/native generic metadata must represent heterogeneous static-domain binders.** `telos-native-meta::KindSpec` currently models only `Type` and arrow kinds. `Vector<T,N>` requires a canonical `Type × Int -> Type` declaration shape without a Vector-specific arity/reflection hack.
 
 3. **Partial annotations are a checker-flow feature, not merely syntax.** `Statement::Let` resolves a full canonical annotation before the initializer is analyzed. `Array<_>` and `Vector<Int,_>` therefore require an inference-bearing annotation elaboration path whose variables remain solver-local until the initializer completes.
 
@@ -208,11 +208,11 @@ No parallel subsystem is permitted.
 
 | Concern | Live owner | Current state | C1 action |
 |---|---|---|---|
-| Literal AST | `phalcom-ast/src/ast.rs` | `Expr::ListLiteral(Box<ListLiteralExpr>)` | Rename/generalize to neutral sequence/bracket literal form |
-| Literal parsing | `phalcom-ast/src/parser.rs::parse_list_literal` | `[...]` parsed intrinsically as List literal | Preserve syntax, remove family ownership |
+| Literal AST | `telos-ast/src/ast.rs` | `Expr::ListLiteral(Box<ListLiteralExpr>)` | Rename/generalize to neutral sequence/bracket literal form |
+| Literal parsing | `telos-ast/src/parser.rs::parse_list_literal` | `[...]` parsed intrinsically as List literal | Preserve syntax, remove family ownership |
 | Explicit generic arguments | `GenericArgumentSyntax` | `Single`, `Expansion`, `Remainder`, `Value`; no hole | Add dedicated inference-hole case |
-| Binding annotation flow | `phalcom-semantic/src/checker/statement.rs::check_statement` | Full annotation resolved before initializer | Add inference-bearing annotation elaboration |
-| Literal synthesis | `phalcom-semantic/src/checker/expression.rs::synthesize_list_literal` | Hardcodes canonical List | Replace with semantic sequence resolution |
+| Binding annotation flow | `telos-semantic/src/checker/statement.rs::check_statement` | Full annotation resolved before initializer | Add inference-bearing annotation elaboration |
+| Literal synthesis | `telos-semantic/src/checker/expression.rs::synthesize_list_literal` | Hardcodes canonical List | Replace with semantic sequence resolution |
 | Expected types | `checker/expected.rs::ExpectedType` | Already has `Proper` and solver-local `Inference` | Reuse; generalize collection extraction |
 | Inference | `checker/inference.rs` | Kinded query-local inference variables already exist | Reuse exactly |
 
@@ -221,8 +221,8 @@ No parallel subsystem is permitted.
 | Concern | Live owner | Current state | C1 action |
 |---|---|---|---|
 | Body analysis products | `checker/context.rs`, `checker/analysis.rs::CallableAnalysis` | Publishes `for_iteration_lanes`, `positional_expansions`, etc. | Add checked sequence-literal resolution index |
-| Lowering projection | `phalcom-core/src/modules/semantic_lowering.rs::ModuleLoweringSemantics` | Carries checked iteration/expansion products | Add sequence-literal lowering specs |
-| Compiler literal codegen | `phalcom-core/src/compiler/lib/expr.rs` | `Expr::ListLiteral` directly selects List opcodes | Consume only semantic lowering resolution |
+| Lowering projection | `telos-core/src/modules/semantic_lowering.rs::ModuleLoweringSemantics` | Carries checked iteration/expansion products | Add sequence-literal lowering specs |
+| Compiler literal codegen | `telos-core/src/compiler/lib/expr.rs` | `Expr::ListLiteral` directly selects List opcodes | Consume only semantic lowering resolution |
 | Fixed literal opcode | `Bytecode::BuildList` | Allocates List directly | P2/P3 add direct target-family construction |
 | Spread literal opcodes | `BeginListLiteral` / `ListLiteralAppend` / `FinishListLiteral` | Mutable List is staging and final value | Replace target-specific staging for Array/Vector |
 
@@ -241,13 +241,13 @@ No parallel subsystem is permitted.
 
 | Concern | Live owner | Current state | C1 action |
 |---|---|---|---|
-| Builtin identities | `phalcom-native-meta/src/universe.rs::UniverseKey` | No Array/Vector/etc. | Add identities and source paths as each native family lands |
+| Builtin identities | `telos-native-meta/src/universe.rs::UniverseKey` | No Array/Vector/etc. | Add identities and source paths as each native family lands |
 | Generic builtin metadata | `UNIVERSE_TYPE_FORMS` | Type-only generic binders | Extend/converge for static-domain Vector N |
-| Metadata kind spec | `phalcom-native-meta/src/types.rs::KindSpec` | `Type` / `Arrow` only | Add canonical static-domain representation or replace legacy dependency |
-| Runtime reflection arity | `phalcom-core/src/typing/inspect.rs::class_constructor_arity` | Reads `UNIVERSE_TYPE_FORMS` | Ensure Vector reflection uses canonical metadata |
-| Runtime class slots | `phalcom-core/src/universe/core_classes.rs` | Existing Collection/List/Map/Set/etc. | Extend per native family |
-| Builtin source loading | `phalcom-modules/src/builtin.rs` | Explicit module-path includes | Register new collection source modules |
-| Public collections package | `core/universe/src/collections/package.ph` | Explicit `expose` list | Expose new source modules |
+| Metadata kind spec | `telos-native-meta/src/types.rs::KindSpec` | `Type` / `Arrow` only | Add canonical static-domain representation or replace legacy dependency |
+| Runtime reflection arity | `telos-core/src/typing/inspect.rs::class_constructor_arity` | Reads `UNIVERSE_TYPE_FORMS` | Ensure Vector reflection uses canonical metadata |
+| Runtime class slots | `telos-core/src/universe/core_classes.rs` | Existing Collection/List/Map/Set/etc. | Extend per native family |
+| Builtin source loading | `telos-modules/src/builtin.rs` | Explicit module-path includes | Register new collection source modules |
+| Public collections package | `core/universe/src/collections/.telos` | Explicit `expose` list | Expose new source modules |
 
 ## 3.5 Runtime representation and GC
 
@@ -321,7 +321,7 @@ as semantic identity.
 
 ### Trigger
 
-`phalcom-native-meta::KindSpec` cannot currently represent an `Int` static-domain generic binder.
+`telos-native-meta::KindSpec` cannot currently represent an `Int` static-domain generic binder.
 
 ### Decision
 
@@ -657,22 +657,22 @@ At P1 completion, old bare brackets still behave as List in compatibility mode u
 ## 8.2 Primary write set
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
 
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/expected.rs
-phalcom-semantic/src/checker/statement.rs
-phalcom-semantic/src/checker/inference.rs
-phalcom-semantic/src/types/annotation.rs
-phalcom-semantic/src/db/fingerprint.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expected.rs
+telos-semantic/src/checker/statement.rs
+telos-semantic/src/checker/inference.rs
+telos-semantic/src/types/annotation.rs
+telos-semantic/src/db/fingerprint.rs
 relevant semantic tests
 
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/compiler/lib/expr.rs
 compiler/lowering tests
 ```
 
@@ -964,20 +964,20 @@ It exposes no structural resize operation.
 Expected files include:
 
 ```text
-phalcom-native-meta/src/universe.rs
-phalcom-core/src/universe/core_classes.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/accessors.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/value/render.rs
+telos-native-meta/src/universe.rs
+telos-core/src/universe/core_classes.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/accessors.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/value/render.rs
 
-phalcom-core/src/heap/array.rs                    # new
-phalcom-core/src/primitive/array.rs               # new
-phalcom-core/core/universe/src/collections/array.ph # new
-phalcom-modules/src/builtin.rs
-phalcom-core/core/universe/src/collections/package.ph
+telos-core/src/heap/array.rs                    # new
+telos-core/src/primitive/array.rs               # new
+telos-core/core/universe/src/collections/array.telos # new
+telos-modules/src/builtin.rs
+telos-core/core/universe/src/collections/.telos
 
 semantic core IDs / source declaration binding as required
 compiler/bytecode/vm literal construction
@@ -1042,7 +1042,7 @@ No append/insert/remove/clear/replace-slice primitive.
 
 ### P2-T3 — Source API
 
-`array.ph` should implement ordinary source-level behavior over the minimal primitives:
+`array.telos` should implement ordinary source-level behavior over the minimal primitives:
 
 ```text
 size
@@ -1988,7 +1988,7 @@ Apply the policy to the known residuals as follows:
   result while present, but does not block P5 or transfer ownership to P4.
 - **P5 parser residuals:** recheck `R-PARSE-TEXT` and `R-PARSE-BYTES`, verify
   the owning parser-migration corrective work, and rerun
-  `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package`.
+  `RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package`.
   Compare remaining failures against contemporaneous main and apply the same
   residual policy. P5's approved G6.A/G6.B split establishes independent
   snapshot correctness; it does not waive the complete-package gate or permit
@@ -2000,7 +2000,7 @@ by the current CI lanes needed for parity. As of this plan amendment,
 sentinel, workspace build, workspace nextest suite, doctests, and Clippy for
 all targets. It does not cover every CI lane. The current CI also runs
 all-target workspace build/test, VS Code extension E2E, rustfmt, warning-denied
-Clippy on the pinned nightly, and Miri for `phalcom-ast`. Re-read
+Clippy on the pinned nightly, and Miri for `telos-ast`. Re-read
 `.github/workflows/ci.yml` and `scripts/verify.sh` at P9 and use their then-current
 commands and toolchains; do not treat this list as frozen build policy.
 
@@ -2025,8 +2025,8 @@ This is a starting map, not permission to edit blindly. Re-run repository search
 
 | Layer | Primary current owners | C1 use |
 |---|---|---|
-| AST | `phalcom-ast/src/ast.rs` | neutral literal, inference-hole syntax |
-| Parser | `phalcom-ast/src/parser.rs` | literal heads, hole grammar |
+| AST | `telos-ast/src/ast.rs` | neutral literal, inference-hole syntax |
+| Parser | `telos-ast/src/parser.rs` | literal heads, hole grammar |
 | Binding checking | `checker/statement.rs` | partial annotation solve-before-publication |
 | Expression checking | `checker/expression.rs` | sequence literal resolution |
 | Expected types | `checker/expected.rs` | family/element inference projections |
@@ -2044,16 +2044,16 @@ This is a starting map, not permission to edit blindly. Re-run repository search
 | GC | `core/src/heap/trace.rs` | exact edges |
 | Class mapping | `core/src/value/mod.rs` | runtime class identity |
 | Rendering | `core/src/value/render.rs` | raw/debug forms |
-| Universe IDs | `phalcom-native-meta/src/universe.rs` | canonical class identities |
-| Native type metadata | `phalcom-native-meta/src/types.rs` | static-domain generic binder |
+| Universe IDs | `telos-native-meta/src/universe.rs` | canonical class identities |
+| Native type metadata | `telos-native-meta/src/types.rs` | static-domain generic binder |
 | Core class slots | `core/src/universe/core_classes.rs` | native classes |
 | Runtime typing | `core/src/typing/inspect.rs` | applied reflection |
-| Source module loading | `phalcom-modules/src/builtin.rs` | new collection `.ph` modules |
-| Collection package | `core/universe/src/collections/package.ph` | public exposure |
-| Iterator law | `collections/iterator_laws.ph` | reused unchanged where possible |
-| List surface | `collections/list.ph` | migration/reference behavior |
-| Map surface | `collections/map.ph` | P6/P9 preservation/migration |
-| Set surface | `collections/set.ph` | P6 preservation |
+| Source module loading | `telos-modules/src/builtin.rs` | new collection `.telos` modules |
+| Collection package | `core/universe/src/collections/.telos` | public exposure |
+| Iterator law | `collections/iterator_laws.telos` | reused unchanged where possible |
+| List surface | `collections/list.telos` | migration/reference behavior |
+| Map surface | `collections/map.telos` | P6/P9 preservation/migration |
+| Set surface | `collections/set.telos` | P6 preservation |
 
 ---
 
@@ -2195,13 +2195,13 @@ Use the current repository's exact target names discovered by `-- --list` before
 Typical focused lanes:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic -- --list
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic -- --list
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core -- --list
 
-cargo check -p phalcom-ast
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo check -p telos-ast
+cargo check -p telos-semantic
+cargo check -p telos-core
 cargo fmt --all -- --check
 git diff --check
 ```

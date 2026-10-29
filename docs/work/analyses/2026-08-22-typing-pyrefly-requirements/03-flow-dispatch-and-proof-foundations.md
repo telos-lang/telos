@@ -3,14 +3,14 @@
 **Status:** Draft implementation specification<br>
 **Depends on:** Specification 01’s sound type kernel/relations and Specification 02’s typed module interfaces, query database, and immutable snapshots<br>
 **Enables:** full expression checking, inherited/class-side/generic dispatch, protocols, definite assignment, strict-mode obligations, and honest future static proving<br>
-**Primary owners:** `phalcom-semantic` checker/dispatch/CFG layers; module header surfaces; native descriptors; compiler diagnostics<br>
+**Primary owners:** `telos-semantic` checker/dispatch/CFG layers; module header surfaces; native descriptors; compiler diagnostics<br>
 **Non-goal:** claiming that `@requires`/`@ensures` are statically proven today, or implementing a complete theorem prover in the type checker
 
 ## 1. Problem statement
 
-The current expression engine demonstrates the right instinct—synthesize a local fact, preserve `Known`/`Unknown`/`Dynamic`, and reject only authoritative contradictions—but it is not yet a general typed expression system. `TypedExpression` carries constraints/provenance, yet regular synthesis does not collect and solve a unified constraint graph ([`expression.rs`](../../../../phalcom-semantic/src/checker/expression.rs)). `if let` and `while let` are checked as limited structured cases rather than CFG fixed points; assignments check compatibility without updating a flow environment; lists/maps/sets infer through special cases, and `List.add` directly binds an inference variable. Control flow does not establish definite assignment, reachability, recursive callable summaries, or a complete `Never` analysis.
+The current expression engine demonstrates the right instinct—synthesize a local fact, preserve `Known`/`Unknown`/`Dynamic`, and reject only authoritative contradictions—but it is not yet a general typed expression system. `TypedExpression` carries constraints/provenance, yet regular synthesis does not collect and solve a unified constraint graph ([`expression.rs`](../../../../telos-semantic/src/checker/expression.rs)). `if let` and `while let` are checked as limited structured cases rather than CFG fixed points; assignments check compatibility without updating a flow environment; lists/maps/sets infer through special cases, and `List.add` directly binds an inference variable. Control flow does not establish definite assignment, reachability, recursive callable summaries, or a complete `Never` analysis.
 
-Dispatch is exact registered-surface lookup. `CheckerContext` creates a local resolver and hardcoded native surface; applied types fall back to their origin, while inheritance, protocol, class-side, substituted generic members, reflective sends, and dynamic behavior are absent ([`context.rs`](../../../../phalcom-semantic/src/checker/context.rs)). The expression checker synthesizes `super` using `Object` as a static fallback rather than the actual lexical superclass lookup start ([`expression.rs`](../../../../phalcom-semantic/src/checker/expression.rs)). Missing dispatch often becomes `Unknown`, which conservatively avoids a false error but also makes a confirmed missing member indistinguishable from incomplete type evidence.
+Dispatch is exact registered-surface lookup. `CheckerContext` creates a local resolver and hardcoded native surface; applied types fall back to their origin, while inheritance, protocol, class-side, substituted generic members, reflective sends, and dynamic behavior are absent ([`context.rs`](../../../../telos-semantic/src/checker/context.rs)). The expression checker synthesizes `super` using `Object` as a static fallback rather than the actual lexical superclass lookup start ([`expression.rs`](../../../../telos-semantic/src/checker/expression.rs)). Missing dispatch often becomes `Unknown`, which conservatively avoids a false error but also makes a confirmed missing member indistinguishable from incomplete type evidence.
 
 The runtime contract decorators prove a related architectural point. `@requires` and `@ensures` are runtime-woven checks, with explicitly documented current limitations; no static verification engine consumes them. A later prover cannot safely be bolted onto local expression types. It needs the same typed CFG, dispatch/effect results, source/module identity, native/dynamic boundary classification, and result-state honesty required by a production type checker.
 
@@ -18,7 +18,7 @@ This specification turns current local checks into a bidirectional, flow-sensiti
 
 ## 2. Design invariants
 
-1. **Type checking follows Phalcom evaluation and message sends.** Static checking must model receiver evaluation, argument evaluation/order, selector labels, class/instance side, and `super` lookup start from the language semantics. It may not invent a Python-style attribute model.
+1. **Type checking follows Telos evaluation and message sends.** Static checking must model receiver evaluation, argument evaluation/order, selector labels, class/instance side, and `super` lookup start from the language semantics. It may not invent a Python-style attribute model.
 2. **Synthesis and checking are different judgments.** Expressions synthesize a type/evidence or are checked against an expected type. Expected types are propagated where they reduce ambiguity without discarding information.
 3. **Facts are flow-node and snapshot scoped.** A name string is not a binding identity. A flow fact identifies a binding, a CFG point, and the snapshot/query in which it was proven.
 4. **All bounded analysis has a terminal status.** Loop, recursion, constraint, dispatch, and proof queries end in solved/proved, contradiction, blocked/unknown reason, cancelled, or budget-exhausted state. No loop silently runs until it happens to converge.
@@ -189,7 +189,7 @@ For an authoritative known receiver type, dispatch proceeds in this order:
 2. Choose lookup start: receiver’s nominal/application surface for normal sends; lexical direct superclass of the enclosing class for `super`; class-object/metaclass surface for class-side sends; explicit boundary for reflective/dynamic sends.
 3. Search the declared surface, then instantiated inherited superclass surfaces using a substitution environment at each edge. Detect inheritance cycles using typed header graph state.
 4. Search protocol extension/default surfaces only when protocol design specifies their precedence and coherence rules. Do not add ad hoc “has same selector” structural fallback.
-5. Resolve candidates by Phalcom selector/call-shape rules. If overloads are introduced later, collect candidates and solve arguments/expected result with explicit ambiguity diagnostics; do not select first registration order.
+5. Resolve candidates by Telos selector/call-shape rules. If overloads are introduced later, collect candidates and solve arguments/expected result with explicit ambiguity diagnostics; do not select first registration order.
 6. Return one `DispatchResult` with origin path, substitution, and diagnostics/evidence.
 
 For `Dynamic`, opaque native, `perform`, reflective selector construction, and declared `doesNotUnderstand` paths, return `DynamicBoundary` with reason/capabilities. Strict mode can require an annotation, runtime contract, explicit cast/check, or trusted native declaration at that boundary. A normal known receiver and missing exact/inherited selector returns `Missing`, not generic `Unknown`; recovery may subsequently use unknown knowledge for continuation.
@@ -257,7 +257,7 @@ struct VerificationCondition {
 
 Only contract expressions with defined typed semantics lower into logical facts. A contract that calls dynamic/reflection/opaque native code, reads mutable aliasable state without frame knowledge, or exceeds resource limits returns `ProofResult::Unknown` with precise reason. Proof caching keys include callable body revision, typed headers, contract revision, effect/native model revision, solver configuration, and trust assumptions. Type snapshot revision alone is insufficient.
 
-The smallest initial proof service may prove simple local arithmetic/nullability/type-refinement obligations over pure expressions and return `Unknown` for every unsupported feature. It must report a model/witness only when the backend’s model maps to Phalcom semantics; otherwise use `Unknown`, not fabricated `Disproven`.
+The smallest initial proof service may prove simple local arithmetic/nullability/type-refinement obligations over pure expressions and return `Unknown` for every unsupported feature. It must report a model/witness only when the backend’s model maps to Telos semantics; otherwise use `Unknown`, not fabricated `Disproven`.
 
 ### 7.3 Relationship to gradual/dynamic code
 
@@ -324,9 +324,9 @@ Use small executable semantic examples alongside property/fuzz tests. Fuzzing mu
 
 **Take directly:** explicit query states; type-query demand/cycle handling; SCC worklists; stable summary comparison excluding volatile revision fields; cancellation propagation; bounded convergence; provenance-rich diagnostics; dependency-driven summary invalidation. Existing LSP analysis already demonstrates some of these operational ideas in `solve_workspace_callables`; formal typing should reuse the discipline, not the `ValueShape` domain.
 
-**Adapt:** use Phalcom CFG semantics, message sends, selector labels, class/metaclass side, inheritance, native surfaces, and explicit dynamic/reflection behavior. Let formal relation and dispatch queries feed worklists. Use an owned Rust worker and immutable snapshots, then measure SCC-local parallelism as specified by the transfer dossiers.
+**Adapt:** use Telos CFG semantics, message sends, selector labels, class/metaclass side, inheritance, native surfaces, and explicit dynamic/reflection behavior. Let formal relation and dispatch queries feed worklists. Use an owned Rust worker and immutable snapshots, then measure SCC-local parallelism as specified by the transfer dossiers.
 
-**Reject:** Python narrowing heuristics as language law, descriptor/attribute lookup as dispatch model, treating a missing member as generic unknown, acceptance of all dynamic code as proof-safe, unbounded recursive inference, and a single “type result” enum that erases unknown/dynamic/blocked/proof states. Reject a copied Python contract/prover expectation: Phalcom proofs must encode Phalcom effects and runtime semantics.
+**Reject:** Python narrowing heuristics as language law, descriptor/attribute lookup as dispatch model, treating a missing member as generic unknown, acceptance of all dynamic code as proof-safe, unbounded recursive inference, and a single “type result” enum that erases unknown/dynamic/blocked/proof states. Reject a copied Python contract/prover expectation: Telos proofs must encode Telos effects and runtime semantics.
 
 ## 11. What this must not preclude
 
@@ -338,6 +338,6 @@ Use small executable semantic examples alongside property/fuzz tests. Fuzzing mu
 
 ## 12. Risks and decisions required before implementation
 
-The largest technical risk is attempting inherited generic dispatch before substitutions, variance, type-parameter identity, and typed interface revisions are complete. That produces cache poisoning and erroneous member signatures. The largest semantic risk is assigning `Self`/constructor/class-side meaning by analogy rather than Phalcom’s class-object semantics. The largest user-experience risk is strict mode turning every current unknown into an error and thereby collapsing gradual adoption; strictness must operate on named obligations/evidence, not one catch-all diagnostic.
+The largest technical risk is attempting inherited generic dispatch before substitutions, variance, type-parameter identity, and typed interface revisions are complete. That produces cache poisoning and erroneous member signatures. The largest semantic risk is assigning `Self`/constructor/class-side meaning by analogy rather than Telos’s class-object semantics. The largest user-experience risk is strict mode turning every current unknown into an error and thereby collapsing gradual adoption; strictness must operate on named obligations/evidence, not one catch-all diagnostic.
 
 Before implementation, ratify: evaluation order/effect semantics relevant to sends and blocks; pattern and type-test refinement rules; `super` lookup semantics; `Self` and constructor return policy; protocol nominal/structural/coherence rules; mutation/alias capability model; first proof scope and trusted native/dynamic assumptions. If one is not decided, preserve a feature gate and `Unknown`/`Blocked` status with reason rather than smuggling a rule into checker control flow.

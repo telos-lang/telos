@@ -15,12 +15,12 @@ deferred_reason: Awaiting the Option representation decision DEC-U17 before disp
 
 # LANG001.C5.P6 — option bootstrap and niche encoding
 
-_Self-contained plan for **one** `phalcom-implementer` agent. Grounds in open-question **Q13**
+_Self-contained plan for **one** `telos-implementer` agent. Grounds in open-question **Q13**
 ([open-questions.md](../spec/open-questions.md#L92)) and [selectors.md §7 item 4], **ADR-0007**
 (abstract `Option` + `Some`/`None`), **ADR-0010** (tagged `Value` enum), and
 [values-and-absence.md §3](../spec/values-and-absence.md). **Grounding note (important):** U6/U-STD
 already landed `Option`/`Some`/`None`, and `None` is a **VM-blessed heap singleton**
-(`none_singleton`, `phalcom-core/src/value.rs` L268) — a zero-allocation, identity-comparable
+(`none_singleton`, `telos-core/src/value.rs` L268) — a zero-allocation, identity-comparable
 instance. Because the `None` class **has no instance fields**, the "fields default to `None`"
 bootstrap cycle that Q13 warns about **is already avoided**. So the *correctness* half of Q13 is
 resolved; what remains is (a) writing it down in an ADR and (b) deciding whether to
@@ -51,7 +51,7 @@ API as a speed item alongside NaN-boxing.
 - `graphify explain "None"` / `graphify explain "Option"` — confirm `none_singleton`, `none_class`,
   `some_class`, and how `Some(_value)` is constructed in Rust (`vm.rs`/`primitive`) and where
   `.class`/equality resolve `None`.
-- Confirm the "no fields on `None`" fact in `core.ph` / the class field-count wiring (like
+- Confirm the "no fields on `None`" fact in `core.telos` / the class field-count wiring (like
   `Message`'s `field_count = 4`, `None` should be `0`).
 
 ## 3. Confirmed write-set (validate with `graphify affected "none_singleton"` on HEAD)
@@ -59,14 +59,14 @@ API as a speed item alongside NaN-boxing.
 |---|---|
 | `docs/decisions/00XX-option-bootstrap-and-niche.md` | **Primary deliverable** — the ADR formalizing the blessed-singleton bootstrap + the niche decision. Provisional number, grab next-free. |
 | `../../../__unstructured__/spec/open-questions.md` Q13, `docs/spec/values-and-absence.md §3.1` | Flip Q13 to RESOLVED; document the bootstrap special-casing precisely. |
-| `phalcom-core/src/value.rs` | **Only if niche ruled in:** the representation change (e.g. `Value::None` immediate arm or a reserved niche) + `class()`/`value_eq`/`type_name`/`Hash`. **Contended (`value.rs` group with U12/U16)** — serialize. |
-| `phalcom-core/src/universe.rs`, `primitive/*` (option) | **Only if niche ruled in:** construct/compare `None` via the niche. |
-| `phalcom-core/core/core.ph` | **Only if niche ruled in:** confirm `None` field-count = 0. **Contended (additive)** — serialize. |
-| `phalcom-core/tests/invariants.rs` (+ fixtures) | Assert the bootstrap invariant (`None` no fields, zero-alloc, identity) regardless of representation. |
+| `telos-core/src/value.rs` | **Only if niche ruled in:** the representation change (e.g. `Value::None` immediate arm or a reserved niche) + `class()`/`value_eq`/`type_name`/`Hash`. **Contended (`value.rs` group with U12/U16)** — serialize. |
+| `telos-core/src/universe.rs`, `primitive/*` (option) | **Only if niche ruled in:** construct/compare `None` via the niche. |
+| `telos-core/core/core.telos` | **Only if niche ruled in:** confirm `None` field-count = 0. **Contended (additive)** — serialize. |
+| `telos-core/tests/invariants.rs` (+ fixtures) | Assert the bootstrap invariant (`None` no fields, zero-alloc, identity) regardless of representation. |
 
 **Disjointness:** the *recommended* (defer-niche) form of this unit is **docs + one invariant
 test** — it touches no contended Rust file and can run in **parallel with almost anything** (it is
-a good Wave-1 companion). The niche branch pulls in `value.rs`/`core.ph` and must serialize with
+a good Wave-1 companion). The niche branch pulls in `value.rs`/`core.telos` and must serialize with
 U12/U16.
 
 ## 4. Design decision — **soft flag (recommend, confirm if disagreed)**
@@ -102,7 +102,7 @@ niche without a profiling driver; if the user wants it, it becomes a `value.rs`-
   fixture asserting user code cannot obtain `nil`, and that `None.class` is the `None` class,
   distinct from any `nil` handling.
 - **If niche ruled:** all existing `Option` fixtures stay green; hash coherence for `Some` holds;
-  the representation change is invisible to `.ph` code.
+  the representation change is invisible to `.telos` code.
 
 ## 7. Forward-looking — must NOT preclude
 - **NaN-boxing (deferred, ADR-0010):** whatever is decided, `Option` stays *behind* the `Value`

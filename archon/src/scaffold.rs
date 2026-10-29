@@ -2,12 +2,13 @@
 //!
 //! Conforms to INV-S1, Patch P2.14, and Patch P2.15.
 
-use phalcom_modules::identity::ModuleComponent;
-use phalcom_modules::manifest::{MANIFEST_FILE_NAME, Manifest, PackageName};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use telos_common::source_layout::{MAIN_SOURCE_FILE, PACKAGE_ROOT_FILE, SOURCE_SUFFIX, SourceFileName, classify_source_file_name};
+use telos_modules::identity::ModuleComponent;
+use telos_modules::manifest::{MANIFEST_FILE_NAME, Manifest, PackageName};
 use thiserror::Error;
 
 const RESERVED_NAMESPACES: [&str; 3] = ["core", "universe", "std"];
@@ -268,15 +269,15 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
     }
 
     let src_dir = target_dir.join("src");
-    let has_existing_sources = src_dir.is_dir() && has_user_ph_files(&src_dir);
+    let has_existing_sources = src_dir.is_dir() && has_user_source_files(&src_dir);
 
     // Infer template if omitted
     let template = match options.template {
         Some(t) => t,
         None => {
-            if src_dir.join("main.ph").exists() {
+            if src_dir.join(MAIN_SOURCE_FILE).exists() {
                 PackageTemplateKind::Bin
-            } else if src_dir.join("lib.ph").exists() || has_existing_sources {
+            } else if src_dir.join(format!("lib{SOURCE_SUFFIX}")).exists() || has_existing_sources {
                 PackageTemplateKind::Lib
             } else {
                 PackageTemplateKind::Bin
@@ -304,32 +305,33 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
             newly_created_paths.push(src_dir.clone());
         }
 
-        // 3. package.ph
-        let pkg_ph = src_dir.join("package.ph");
+        // 3. Package-root source.
+        let pkg_ph = src_dir.join(PACKAGE_ROOT_FILE);
         if !pkg_ph.exists() {
             let expose_str = exposed_modules_in_dir(&src_dir, template);
             fs::write(&pkg_ph, format!("// {namespace} package root\n{expose_str}"))?;
-            created_files.push("src/package.ph".to_string());
+            created_files.push(format!("src/{PACKAGE_ROOT_FILE}"));
             newly_created_paths.push(pkg_ph);
         }
 
         // 4. Entry module
         match template {
             PackageTemplateKind::Bin => {
-                let main_ph = src_dir.join("main.ph");
-                // If explicit --bin or no existing sources, ensure main.ph exists
+                let main_ph = src_dir.join(MAIN_SOURCE_FILE);
+                // If explicit --bin or no existing sources, ensure the entry source exists.
                 if !main_ph.exists() {
                     fs::write(&main_ph, "System.print(\"Hello, world!\")\n")?;
-                    created_files.push("src/main.ph".to_string());
+                    created_files.push(format!("src/{MAIN_SOURCE_FILE}"));
                     newly_created_paths.push(main_ph);
                 }
             }
             PackageTemplateKind::Lib => {
-                let lib_ph = src_dir.join("lib.ph");
+                let lib_name = format!("lib{SOURCE_SUFFIX}");
+                let lib_ph = src_dir.join(&lib_name);
                 let mut created_lib = false;
                 if !lib_ph.exists() && !has_existing_sources {
                     fs::write(&lib_ph, "const VERSION: String = \"0.1.0\"\n\nexport VERSION\n")?;
-                    created_files.push("src/lib.ph".to_string());
+                    created_files.push(format!("src/{lib_name}"));
                     newly_created_paths.push(lib_ph);
                     created_lib = true;
                 }
@@ -340,14 +342,15 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
                     newly_created_paths.push(tests_dir.clone());
                 }
 
-                let tests_pkg_ph = tests_dir.join("package.ph");
+                let tests_pkg_ph = tests_dir.join(PACKAGE_ROOT_FILE);
                 if !tests_pkg_ph.exists() {
                     fs::write(&tests_pkg_ph, format!("// {namespace}_tests world root\nexpose .smoke\n"))?;
-                    created_files.push("tests/package.ph".to_string());
+                    created_files.push(format!("tests/{PACKAGE_ROOT_FILE}"));
                     newly_created_paths.push(tests_pkg_ph);
                 }
 
-                let smoke_ph = tests_dir.join("smoke.ph");
+                let smoke_name = format!("smoke{SOURCE_SUFFIX}");
+                let smoke_ph = tests_dir.join(&smoke_name);
                 if !smoke_ph.exists() {
                     let smoke_content = if created_lib {
                         // Fresh library: smoke test tests generated lib.VERSION
@@ -359,7 +362,7 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
                         "System.print(\"##archon-test\\tpass\\tsmoke\\tpackage\\t\")\n".to_string()
                     };
                     fs::write(&smoke_ph, smoke_content)?;
-                    created_files.push("tests/smoke.ph".to_string());
+                    created_files.push(format!("tests/{smoke_name}"));
                     newly_created_paths.push(smoke_ph);
                 }
             }
@@ -426,39 +429,41 @@ fn write_scaffold_files(root: &Path, template: PackageTemplateKind, name: &str, 
     let src_dir = root.join("src");
     fs::create_dir_all(&src_dir)?;
 
-    let package_ph = src_dir.join("package.ph");
+    let package_ph = src_dir.join(PACKAGE_ROOT_FILE);
     match template {
         PackageTemplateKind::Bin => {
             fs::write(package_ph, format!("// {namespace} package root\nexpose .main\n"))?;
-            created.push("src/package.ph".to_string());
+            created.push(format!("src/{PACKAGE_ROOT_FILE}"));
 
-            let main_ph = src_dir.join("main.ph");
+            let main_ph = src_dir.join(MAIN_SOURCE_FILE);
             fs::write(main_ph, "System.print(\"Hello, world!\")\n")?;
-            created.push("src/main.ph".to_string());
+            created.push(format!("src/{MAIN_SOURCE_FILE}"));
         }
         PackageTemplateKind::Lib => {
             fs::write(package_ph, format!("// {namespace} package root\nexpose .lib\n"))?;
-            created.push("src/package.ph".to_string());
+            created.push(format!("src/{PACKAGE_ROOT_FILE}"));
 
-            let lib_ph = src_dir.join("lib.ph");
+            let lib_name = format!("lib{SOURCE_SUFFIX}");
+            let lib_ph = src_dir.join(&lib_name);
             fs::write(lib_ph, "const VERSION: String = \"0.1.0\"\n\nexport VERSION\n")?;
-            created.push("src/lib.ph".to_string());
+            created.push(format!("src/{lib_name}"));
 
             let tests_dir = root.join("tests");
             fs::create_dir_all(&tests_dir)?;
 
-            let tests_pkg_ph = tests_dir.join("package.ph");
+            let tests_pkg_ph = tests_dir.join(PACKAGE_ROOT_FILE);
             fs::write(tests_pkg_ph, format!("// {namespace}_tests world root\nexpose .smoke\n"))?;
-            created.push("tests/package.ph".to_string());
+            created.push(format!("tests/{PACKAGE_ROOT_FILE}"));
 
-            let smoke_ph = tests_dir.join("smoke.ph");
+            let smoke_name = format!("smoke{SOURCE_SUFFIX}");
+            let smoke_ph = tests_dir.join(&smoke_name);
             fs::write(
                 smoke_ph,
                 format!(
                     "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  System.print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  System.print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
                 ),
             )?;
-            created.push("tests/smoke.ph".to_string());
+            created.push(format!("tests/{smoke_name}"));
         }
     }
 
@@ -502,12 +507,17 @@ fn exposed_modules_in_dir(dir: &Path, template: PackageTemplateKind) -> String {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("ph")
-                && path.file_name().and_then(|n| n.to_str()) != Some("package.ph")
-                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
-                && let Ok(comp) = ModuleComponent::from_physical(stem)
-            {
-                modules.push(format!("expose .{}\n", comp.as_str()));
+            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                let stem = match classify_source_file_name(name) {
+                    SourceFileName::Main => Some("main"),
+                    SourceFileName::Module(stem) => Some(stem),
+                    SourceFileName::PackageRoot | SourceFileName::ForbiddenPackageRoot(_) | SourceFileName::NotSource => None,
+                };
+                if let Some(stem) = stem
+                    && let Ok(comp) = ModuleComponent::from_physical(stem)
+                {
+                    modules.push(format!("expose .{}\n", comp.as_str()));
+                }
             }
         }
     }
@@ -523,14 +533,15 @@ fn exposed_modules_in_dir(dir: &Path, template: PackageTemplateKind) -> String {
     }
 }
 
-fn has_user_ph_files(dir: &Path) -> bool {
+fn has_user_source_files(dir: &Path) -> bool {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if let Some(ext) = path.extension() {
-                if ext == "ph" && path.file_name().and_then(|n| n.to_str()) != Some("package.ph") {
-                    return true;
-                }
+            if matches!(
+                path.file_name().and_then(|name| name.to_str()).map(classify_source_file_name),
+                Some(SourceFileName::Main | SourceFileName::Module(_))
+            ) {
+                return true;
             }
         }
     }

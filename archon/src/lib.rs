@@ -4,7 +4,7 @@
 //! that already-resolved world. Archon reads `Archon.toml`, discovers the
 //! project, selects the toolchain and target, resolves the dependency graph,
 //! and calls the compiler in-process with a
-//! [`phalcom_core::toolchain::ResolvedBuildPlan`]. It contains no compiler
+//! [`telos_core::toolchain::ResolvedBuildPlan`]. It contains no compiler
 //! semantics: every check, build, and run goes through the same plan executor
 //! the `telos` driver uses.
 

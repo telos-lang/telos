@@ -1,8 +1,8 @@
-# Phalcom Pre-SC-1 Stabilization and Semantic Baseline Repair
+# Telos Pre-SC-1 Stabilization and Semantic Baseline Repair
 
 > **For agentic workers:** execute this plan task-by-task. Use test-driven development. Do not batch unrelated tasks into one patch. Prefer one commit per task or per explicitly identified subtask.
 
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Verified baseline:** `main@1c78f5d23f11865dc5e3d55e15b6f9b48a927bcc`  
 **Verified:** 2026-09-01  
 **Primary goal:** remove the remaining split-brain Universe/module/type authorities and correctness defects before SC-1/SC-2 proceed, while preserving already-correct canonical typing, ADT, module-linking, and runtime bootstrap work.
@@ -22,7 +22,7 @@ The tasks are deliberately ordered by severity first and dependency second.
 | 5 | P0 / High | F-05 | Remove runtime generic-arity inference by class name |
 | 6 | P0 / High | F-06 | Repair unsound `Option<T>` contracts |
 | 7 | P1 / Medium-High | F-07 | Enforce `expose` traversal for Universe imports |
-| 8 | P1 / Medium-High | F-08 | Unify Universe dependency-path resolution with `phalcom-modules` |
+| 8 | P1 / Medium-High | F-08 | Unify Universe dependency-path resolution with `telos-modules` |
 | 9 | P1 / Medium | F-09 | Stop qualified type resolution from dropping path components |
 | 10 | P1 / Medium | F-10 | Strengthen source/native conformance into a cross-layer identity proof |
 | 11 | P2 / Medium | F-12 | Stop native source indexing from associating classes by leaf name |
@@ -34,7 +34,7 @@ The tasks are deliberately ordered by severity first and dependency second.
 
 ## Important re-verification correction
 
-The earlier code review identified several SC-1 gaps. On re-reading current `main` at the same verified SHA, the following are **already implemented** in `phalcom-semantic/src/types/annotation.rs` and must **not** be reimplemented:
+The earlier code review identified several SC-1 gaps. On re-reading current `main` at the same verified SHA, the following are **already implemented** in `telos-semantic/src/types/annotation.rs` and must **not** be reimplemented:
 
 - explicit `TypeFormationOutcome<T>`;
 - invalid kind syntax no longer becomes `KindId::TYPE`;
@@ -58,12 +58,12 @@ Do not overwrite the existing SC-1 implementation with older planned code.
 Every task in this plan must preserve these invariants.
 
 1. **Names locate identities; identities determine semantics.** After resolution, never infer type/module meaning from a leaf string.
-2. `phalcom-modules` is the authority for package/module/import/export identity.
-3. `phalcom-semantic` is the authority for declaration/type/kind/ADT identity.
+2. `telos-modules` is the authority for package/module/import/export identity.
+3. `telos-semantic` is the authority for declaration/type/kind/ADT identity.
 4. Native metadata attaches implementation/bootstrap facts to canonical semantic declarations; it does not invent ordinary language declarations.
 5. Runtime reflection must map back to canonical semantic/stable identities and must never infer type parameters from a display name.
 6. Universe membership, export visibility, prelude visibility, primordial status, native implementation, and eager runtime initialization are independent properties.
-7. The Universe source corpus is valid Phalcom source and should be statically self-consistent.
+7. The Universe source corpus is valid Telos source and should be statically self-consistent.
 8. `TypeId` remains store-relative; do not put process-global `TypeId`s into a shared baseline.
 9. Do not introduce a second import resolver for Universe.
 10. Do not force full Universe runtime reachability merely to make the Universe discoverable to semantic analysis/LSP.
@@ -92,12 +92,12 @@ If HEAD differs, inspect at minimum:
 ```bash
 git diff 1c78f5d23f11865dc5e3d55e15b6f9b48a927bcc..HEAD -- \
   Cargo.toml rust-toolchain.toml .github/workflows/ci.yml \
-  phalcom-modules/src \
-  phalcom-semantic/src \
-  phalcom-core/src/typing \
-  phalcom-core/src/native \
-  phalcom-core/core/universe/src/option \
-  phalcom-core/tests/core/reflection
+  telos-modules/src \
+  telos-semantic/src \
+  telos-core/src/typing \
+  telos-core/src/native \
+  telos-core/core/universe/src/option \
+  telos-core/tests/core/reflection
 ```
 
 Do not blindly paste code from this plan onto a newer implementation if a symbol has materially changed.
@@ -312,9 +312,9 @@ The root may expose a convenience alias, but it must never become the owner decl
 
 ## Architectural background
 
-The actual root source (`phalcom-core/core/universe/src/package.ph`) owns child package imports/exports only. A convenience binding like `universe.Int` should be an alias/export whose target is the source-owned declaration. Module export identity must survive re-exporting.
+The actual root source (`telos-core/core/universe/src/.telos`) owns child package imports/exports only. A convenience binding like `universe.Int` should be an alias/export whose target is the source-owned declaration. Module export identity must survive re-exporting.
 
-Introduce a module-layer source declaration catalog. This catalog is not a semantic type table; it maps toolchain-owned Universe source identities to `phalcom_modules::DeclarationId`.
+Introduce a module-layer source declaration catalog. This catalog is not a semantic type table; it maps toolchain-owned Universe source identities to `telos_modules::DeclarationId`.
 
 ## Current path through the code
 
@@ -334,17 +334,17 @@ SymbolId { module: universe_root, name: "Int" }   ← wrong owner
 
 ## Exact files
 
-- Create: `phalcom-modules/src/universe_catalog.rs`
-- Modify: `phalcom-modules/src/lib.rs`
-- Modify: `phalcom-modules/src/interface.rs`
-- Modify: `phalcom-modules/src/builtin_interface.rs`
-- Modify: `phalcom-modules/src/linker.rs`
-- Modify: `phalcom-modules/tests/builtin_catalog.rs`
-- Add or modify a linker integration test under `phalcom-modules/tests/` (prefer `linker.rs`/existing linker test file if present).
+- Create: `telos-modules/src/universe_catalog.rs`
+- Modify: `telos-modules/src/lib.rs`
+- Modify: `telos-modules/src/interface.rs`
+- Modify: `telos-modules/src/builtin_interface.rs`
+- Modify: `telos-modules/src/linker.rs`
+- Modify: `telos-modules/tests/builtin_catalog.rs`
+- Add or modify a linker integration test under `telos-modules/tests/` (prefer `linker.rs`/existing linker test file if present).
 
 ## Exact symbols / insert-replace locations
 
-### `phalcom-modules/src/interface.rs`
+### `telos-modules/src/interface.rs`
 
 Extend `UnlinkedExportTarget`.
 
@@ -365,7 +365,7 @@ CanonicalDeclaration(crate::declaration::DeclarationId),
 
 Insert this next to `Local`, before `ReExport`.
 
-### `phalcom-modules/src/universe_catalog.rs`
+### `telos-modules/src/universe_catalog.rs`
 
 Create `UniverseSourceDeclarationCatalog`.
 
@@ -378,7 +378,7 @@ The catalog should:
 - return its `DeclarationId`;
 - distinguish keys that intentionally have no independent top-level source declaration (`Some`, `None`) from missing declarations.
 
-### `phalcom-modules/src/builtin_interface.rs`
+### `telos-modules/src/builtin_interface.rs`
 
 Inside `BuiltinInterfaceBuilder::build_from_parsed`, replace the entire inner root branch:
 
@@ -393,7 +393,7 @@ if parsed.id.path.is_root() {
 
 with root **export alias construction only**. Do not mutate `iface.declarations` for these aliases.
 
-### `phalcom-modules/src/linker.rs`
+### `telos-modules/src/linker.rs`
 
 Inside `LinkContext::resolve_export`, extend the match on `surface.target`.
 
@@ -412,7 +412,7 @@ Before returning, verify the target interface/declaration exists when it is part
 
 ### Red test 2.1 — root has no synthetic `Int`
 
-In `phalcom-modules/tests/builtin_catalog.rs`, replace the semantics of `bcat_06_load_interface_root_exports_universe_bindings`.
+In `telos-modules/tests/builtin_catalog.rs`, replace the semantics of `bcat_06_load_interface_root_exports_universe_bindings`.
 
 Add:
 
@@ -508,10 +508,10 @@ A re-export is a reference to a declaration, not declaration duplication. The en
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-modules --test builtin_catalog
-cargo test -p phalcom-modules
-cargo check -p phalcom-semantic
-cargo check -p phalcom-core
+cargo test -p telos-modules --test builtin_catalog
+cargo test -p telos-modules
+cargo check -p telos-semantic
+cargo check -p telos-core
 ```
 
 ## Completion checklist
@@ -569,11 +569,11 @@ LinkedTypeResolver::resolve_type_name
 
 ## Exact files
 
-- Modify: `phalcom-modules/src/universe_catalog.rs`
-- Modify: `phalcom-semantic/src/resolver.rs`
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify/add: `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
-- Prefer adding a focused file `phalcom-semantic/tests/semantic/integration/universe_resolution.rs`, and register it in `integration/mod.rs` if that test tree uses explicit modules.
+- Modify: `telos-modules/src/universe_catalog.rs`
+- Modify: `telos-semantic/src/resolver.rs`
+- Modify: `telos-semantic/src/session.rs`
+- Modify/add: `telos-semantic/tests/semantic/integration/imported_resolution.rs`
+- Prefer adding a focused file `telos-semantic/tests/semantic/integration/universe_resolution.rs`, and register it in `integration/mod.rs` if that test tree uses explicit modules.
 
 ## Exact symbols / insert-replace locations
 
@@ -589,7 +589,7 @@ Populate only entries whose `UNIVERSE_BINDINGS` row has `prelude == true` and wh
 
 Do not include `Some`/`None` merely because runtime has special prelude handling unless the language specification explicitly says they are bare type names. They are variant surfaces, not ordinary top-level type declarations.
 
-### `phalcom-semantic/src/resolver.rs`
+### `telos-semantic/src/resolver.rs`
 
 Replace fields:
 
@@ -607,7 +607,7 @@ Remove imports:
 
 ```rust
 crate::core_surface::universe_declaration
-phalcom_native_meta::UniverseKey
+telos_native_meta::UniverseKey
 ```
 
 Replace constructor parameter `prelude_module` with the map.
@@ -712,9 +712,9 @@ Passing the map as `Arc<BTreeMap<...>>` makes the visibility policy immutable an
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic universe_resolution
-cargo test -p phalcom-semantic --test semantic imported_resolution
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic universe_resolution
+cargo test -p telos-semantic --test semantic imported_resolution
+cargo test -p telos-semantic
 ```
 
 ## Completion checklist
@@ -790,15 +790,15 @@ SemanticWorkspaceSession::with_workspace
 
 ## Exact files
 
-- Create: `phalcom-semantic/src/universe_baseline.rs`
-- Modify: `phalcom-semantic/src/lib.rs` or module declaration root
-- Modify: `phalcom-semantic/src/session.rs`
-- Modify: `phalcom-semantic/src/declarations.rs`
-- Modify: `phalcom-semantic/src/core_surface/conformance.rs` minimally now; fully in Task 10
-- Reuse: `phalcom-modules/src/universe_catalog.rs`
+- Create: `telos-semantic/src/universe_baseline.rs`
+- Modify: `telos-semantic/src/lib.rs` or module declaration root
+- Modify: `telos-semantic/src/session.rs`
+- Modify: `telos-semantic/src/declarations.rs`
+- Modify: `telos-semantic/src/core_surface/conformance.rs` minimally now; fully in Task 10
+- Reuse: `telos-modules/src/universe_catalog.rs`
 - Modify/add tests:
-  - `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
-  - `phalcom-semantic/tests/semantic/integration/native_conformance.rs`
+  - `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
+  - `telos-semantic/tests/semantic/integration/native_conformance.rs`
   - new `universe_baseline.rs` integration test if cleaner.
 
 ## Exact symbols / insert-replace locations
@@ -887,7 +887,7 @@ Before refactor, this test should demonstrate that the baseline is still derived
 
 Use a test fixture/helper that constructs a Universe parsed module containing:
 
-```phalcom
+```telos
 class SourceOnly<T> {}
 ```
 
@@ -974,7 +974,7 @@ Call `register_native_surfaces` against the source-derived declaration table.
 - Do not redesign exact enum cases.
 - Do not make `Some` or `None` top-level ordinary declarations.
 - Do not analyze every Universe body eagerly just to build a shallow baseline.
-- Do not move this source identity authority into `phalcom-core`.
+- Do not move this source identity authority into `telos-core`.
 
 ## Expected compiler/errors during staging
 
@@ -999,10 +999,10 @@ A process-global source blueprint can safely be `Arc`/`OnceLock` because its ide
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic authority_boundaries
-cargo test -p phalcom-semantic --test semantic native_conformance
-cargo test -p phalcom-semantic
-cargo test -p phalcom-modules
+cargo test -p telos-semantic --test semantic authority_boundaries
+cargo test -p telos-semantic --test semantic native_conformance
+cargo test -p telos-semantic
+cargo test -p telos-modules
 ```
 
 ## Completion checklist
@@ -1024,7 +1024,7 @@ cargo test -p phalcom-modules
 
 ## Why
 
-`phalcom-core/src/typing/inspect.rs::class_constructor_arity` compares `heap.class(class).name` against native Universe type-form names. A user class named `List`, `Map`, `Option`, `Result`, etc. can therefore acquire builtin generic arity in runtime reflection.
+`telos-core/src/typing/inspect.rs::class_constructor_arity` compares `heap.class(class).name` against native Universe type-form names. A user class named `List`, `Map`, `Option`, `Result`, etc. can therefore acquire builtin generic arity in runtime reflection.
 
 ## Architectural background
 
@@ -1049,12 +1049,12 @@ RuntimeOverlayTypeNode::Nominal { class }
 
 ## Exact files
 
-- Modify: `phalcom-core/src/typing/inspect.rs`
+- Modify: `telos-core/src/typing/inspect.rs`
 - Modify: runtime class/typing registry location that can map `ClassId` to stable declaration metadata. Inspect and choose the narrowest existing owner; likely:
-  - `phalcom-core/src/typing/registry.rs`
-  - and/or VM class registry in `phalcom-core/src/vm/*`
-- Modify: bootstrap registration in `phalcom-core/src/vm/bootstrap.rs`
-- Modify tests: `phalcom-core/tests/core/reflection/reflection.rs`
+  - `telos-core/src/typing/registry.rs`
+  - and/or VM class registry in `telos-core/src/vm/*`
+- Modify: bootstrap registration in `telos-core/src/vm/bootstrap.rs`
+- Modify tests: `telos-core/tests/core/reflection/reflection.rs`
 - Possibly add an internal unit test near `typing/inspect.rs`.
 
 ## Exact symbols / insert-replace locations
@@ -1088,9 +1088,9 @@ Update all `remaining_parameter_count` calls to pass the extra context/registry.
 
 ## Tests to add first
 
-In `phalcom-core/tests/core/reflection/reflection.rs`, add end-to-end programs:
+In `telos-core/tests/core/reflection/reflection.rs`, add end-to-end programs:
 
-```phalcom
+```telos
 class List {}
 class Map {}
 class Option {}
@@ -1101,7 +1101,7 @@ Reflect each class and assert `remainingParameterCount == 0`.
 
 Add:
 
-```phalcom
+```telos
 class List<A, B, C> {}
 ```
 
@@ -1155,9 +1155,9 @@ If you add a class-identity mapping to a registry struct, constructors/default i
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-core --test core reflection
-cargo test -p phalcom-core --test core object_model
-cargo test -p phalcom-core --test core
+cargo test -p telos-core --test core reflection
+cargo test -p telos-core --test core object_model
+cargo test -p telos-core --test core
 ```
 
 ## Completion checklist
@@ -1179,7 +1179,7 @@ cargo test -p phalcom-core --test core
 
 Current canonical source contains:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U {
   some: |v| v
   none: || default
@@ -1208,33 +1208,33 @@ Option<T>.unwrapOr<U>
 
 ## Exact files
 
-- Modify: `phalcom-core/core/universe/src/option/option.ph`
-- Add/modify Option tests under `phalcom-core/tests/core/` (use existing Option module if present).
-- Add semantic Universe-source contract test in `phalcom-semantic/tests/semantic/integration/native_conformance.rs` or a dedicated Universe source test.
+- Modify: `telos-core/core/universe/src/option/option.telos`
+- Add/modify Option tests under `telos-core/tests/core/` (use existing Option module if present).
+- Add semantic Universe-source contract test in `telos-semantic/tests/semantic/integration/native_conformance.rs` or a dedicated Universe source test.
 
 ## Exact symbols / insert-replace locations
 
-In `option.ph`, replace exactly:
+In `option.telos`, replace exactly:
 
-```phalcom
+```telos
 unwrapOr<U>(_ default: U) -> U
 ```
 
 with:
 
-```phalcom
+```telos
 unwrapOr(_ default: T) -> T
 ```
 
 Replace:
 
-```phalcom
+```telos
 okOr<E>(_ err) -> Result<T, E>
 ```
 
 with:
 
-```phalcom
+```telos
 okOr<E>(_ err: E) -> Result<T, E>
 ```
 
@@ -1246,7 +1246,7 @@ Add a semantic test proving heterogeneous fallback cannot masquerade as the fall
 
 Conceptual source:
 
-```phalcom
+```telos
 const x: Option<Int> = Option::Some(1)
 const y: String = x.unwrapOr("none")
 ```
@@ -1260,7 +1260,7 @@ Add runtime tests:
 
 ## Paste-ready code where safe
 
-```phalcom
+```telos
 unwrapOr(_ default: T) -> T {
   match(
     some: |v| v,
@@ -1290,7 +1290,7 @@ If existing tests assume heterogeneous defaults, they will fail and should be up
 
 ## Rust explanation
 
-No Rust implementation change is required for the Phalcom-level type rule, but the compiler's semantic metadata tests should treat the `.ph` signature as the authority.
+No Rust implementation change is required for the Telos-level type rule, but the compiler's semantic metadata tests should treat the `.telos` signature as the authority.
 
 ## Tests to add afterward
 
@@ -1301,9 +1301,9 @@ No Rust implementation change is required for the Phalcom-level type rule, but t
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-core --test core option
-cargo test -p phalcom-semantic --test semantic native_conformance
-cargo test -p phalcom-core --test core
+cargo test -p telos-core --test core option
+cargo test -p telos-semantic --test semantic native_conformance
+cargo test -p telos-core --test core
 ```
 
 ## Completion checklist
@@ -1347,8 +1347,8 @@ Universe import
 
 ## Exact files
 
-- Modify: `phalcom-modules/src/resolver.rs`
-- Add/modify tests under `phalcom-modules/tests/`
+- Modify: `telos-modules/src/resolver.rs`
+- Add/modify tests under `telos-modules/tests/`
 - Prefer a new `universe_exposure.rs` if not already present.
 
 ## Exact symbols / insert-replace locations
@@ -1416,7 +1416,7 @@ Do not check exposure on the child after entering it; that answers the wrong que
 
 ## What not to change
 
-- Do not use `UNIVERSE_NODES.children` as the visibility authority when authored `package.ph` `expose` syntax exists.
+- Do not use `UNIVERSE_NODES.children` as the visibility authority when authored `.telos` `expose` syntax exists.
 - Do not add hidden nodes to package source just to satisfy a test.
 - Do not make Universe imports resolved-project identities.
 
@@ -1438,9 +1438,9 @@ Separating pure traversal from provider-specific I/O avoids borrow complexity an
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-modules universe_exposure
-cargo test -p phalcom-modules resolver
-cargo test -p phalcom-modules
+cargo test -p telos-modules universe_exposure
+cargo test -p telos-modules resolver
+cargo test -p telos-modules
 ```
 
 ## Completion checklist
@@ -1453,18 +1453,18 @@ cargo test -p phalcom-modules
 
 ---
 
-# Task 8 — Unify Universe dependency-path resolution with `phalcom-modules`
+# Task 8 — Unify Universe dependency-path resolution with `telos-modules`
 
 **Closes:** F-08  
 **Severity:** P1 / Medium-High
 
 ## Why
 
-`phalcom-core/src/native/source.rs` contains a private `universe_dependency_target` that manually interprets import roots and relative dots. This duplicates module semantics and even clamps excessive parent traversal to root rather than reporting the resolver's `RelativeImportBeyondRoot` error.
+`telos-core/src/native/source.rs` contains a private `universe_dependency_target` that manually interprets import roots and relative dots. This duplicates module semantics and even clamps excessive parent traversal to root rather than reporting the resolver's `RelativeImportBeyondRoot` error.
 
 ## Architectural background
 
-Import syntax-to-`ModuleId` resolution belongs in `phalcom-modules`. Runtime/native source indexing may consume the result but must not reimplement it.
+Import syntax-to-`ModuleId` resolution belongs in `telos-modules`. Runtime/native source indexing may consume the result but must not reimplement it.
 
 ## Current path through the code
 
@@ -1478,16 +1478,16 @@ NativeSourceIndex::initialization_order
 
 ## Exact files
 
-- Modify: `phalcom-modules/src/resolver.rs`
-- Modify: `phalcom-modules/src/lib.rs` if a public helper is exported
-- Modify: `phalcom-core/src/native/source.rs`
+- Modify: `telos-modules/src/resolver.rs`
+- Modify: `telos-modules/src/lib.rs` if a public helper is exported
+- Modify: `telos-core/src/native/source.rs`
 - Add tests:
-  - `phalcom-modules/tests/` for pure path semantics;
-  - internal tests in `phalcom-core/src/native/source.rs` for initialization order.
+  - `telos-modules/tests/` for pure path semantics;
+  - internal tests in `telos-core/src/native/source.rs` for initialization order.
 
 ## Exact symbols / insert-replace locations
 
-In `phalcom-modules/src/resolver.rs`, extract a pure helper from the relative branch:
+In `telos-modules/src/resolver.rs`, extract a pure helper from the relative branch:
 
 ```rust
 pub fn resolve_logical_import_target(
@@ -1512,7 +1512,7 @@ For relative:
 
 Use this helper from `ModuleResolver` where applicable.
 
-In `phalcom-core/src/native/source.rs`, delete:
+In `telos-core/src/native/source.rs`, delete:
 
 ```rust
 fn universe_dependency_target(...)
@@ -1552,8 +1552,8 @@ in a loop; that silently changes invalid source into a different valid path.
 
 ## What not to change
 
-- Do not move runtime initialization ordering into `phalcom-modules` unless the existing graph abstraction is directly reusable.
-- Do not let `phalcom-core` parse import path semantics.
+- Do not move runtime initialization ordering into `telos-modules` unless the existing graph abstraction is directly reusable.
+- Do not let `telos-core` parse import path semantics.
 - Do not alter valid relative import meaning.
 
 ## Expected compiler/errors during staging
@@ -1575,9 +1575,9 @@ A pure path resolver is deterministic and easily unit tested. Source providers c
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-modules
-cargo test -p phalcom-core --lib native::source
-cargo test -p phalcom-core --test core
+cargo test -p telos-modules
+cargo test -p telos-core --lib native::source
+cargo test -p telos-core --test core
 ```
 
 ## Completion checklist
@@ -1616,8 +1616,8 @@ alias.A.B
 
 ## Exact files
 
-- Modify: `phalcom-semantic/src/resolver.rs`
-- Modify/add: `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
+- Modify: `telos-semantic/src/resolver.rs`
+- Modify/add: `telos-semantic/tests/semantic/integration/imported_resolution.rs`
 
 ## Exact symbols / insert-replace locations
 
@@ -1681,8 +1681,8 @@ The explicit length guard encodes the current resolver contract and removes a si
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic imported_resolution
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic imported_resolution
+cargo test -p telos-semantic
 ```
 
 ## Completion checklist
@@ -1733,11 +1733,11 @@ validate_native_surface_conformance
 
 ## Exact files
 
-- Modify: `phalcom-semantic/src/core_surface/conformance.rs`
-- Modify: `phalcom-semantic/tests/semantic/integration/native_conformance.rs`
-- Reuse: `phalcom-modules/src/universe_catalog.rs`
-- Reuse: `phalcom-semantic/src/universe_baseline.rs`
-- Possibly modify `phalcom-semantic/src/core_surface/mod.rs` exports.
+- Modify: `telos-semantic/src/core_surface/conformance.rs`
+- Modify: `telos-semantic/tests/semantic/integration/native_conformance.rs`
+- Reuse: `telos-modules/src/universe_catalog.rs`
+- Reuse: `telos-semantic/src/universe_baseline.rs`
+- Possibly modify `telos-semantic/src/core_surface/mod.rs` exports.
 
 ## Exact symbols / insert-replace locations
 
@@ -1837,9 +1837,9 @@ A typed failure enum makes invariants executable and prevents tests from dependi
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic native_conformance -- --nocapture
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --test core reflection
+cargo test -p telos-semantic --test semantic native_conformance -- --nocapture
+cargo test -p telos-semantic
+cargo test -p telos-core --test core reflection
 ```
 
 ## Completion checklist
@@ -1876,7 +1876,7 @@ parse class List in any Universe module
 
 ## Exact files
 
-- Modify: `phalcom-core/src/native/source.rs`
+- Modify: `telos-core/src/native/source.rs`
 - Modify internal tests in the same file.
 
 ## Exact symbols / insert-replace locations
@@ -1920,7 +1920,7 @@ fn universe_key_for_source_declaration(module: &ModuleId, name: &str) -> Option<
         key.source_path()
             .iter()
             .map(|component| {
-                phalcom_modules::ModuleComponent::from_identifier(component)
+                telos_modules::ModuleComponent::from_identifier(component)
                     .expect("canonical Universe component")
             })
             .collect::<Vec<_>>(),
@@ -1952,8 +1952,8 @@ The helper converts a potentially ambiguous human-readable name into an identity
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-core --lib native::source
-cargo test -p phalcom-core --test core
+cargo test -p telos-core --lib native::source
+cargo test -p telos-core --test core
 ```
 
 ## Completion checklist
@@ -1985,32 +1985,32 @@ but reflection tests still fabricate `"core"` and `"std"` builtin project identi
 
 ## Architectural background
 
-`StableProjectRef::Builtin` itself can remain generic for schema compatibility. The cleanup is about canonical Phalcom fixture data, not removing the enum variant.
+`StableProjectRef::Builtin` itself can remain generic for schema compatibility. The cleanup is about canonical Telos fixture data, not removing the enum variant.
 
 ## Current path through the code
 
 Stale fixtures:
 
-- `phalcom-core/tests/core/reflection/reflection.rs::test_module` → `"core"`
-- `phalcom-core/tests/core/reflection/type_metadata.rs` → `"std"`
+- `telos-core/tests/core/reflection/reflection.rs::test_module` → `"core"`
+- `telos-core/tests/core/reflection/type_metadata.rs` → `"std"`
 
 Production conversion:
 
-- `phalcom-semantic/src/metadata/stable_identity.rs::to_stable_project` → `"universe"`
-- `phalcom-core/src/modules/materialize.rs` uses `"universe"`.
+- `telos-semantic/src/metadata/stable_identity.rs::to_stable_project` → `"universe"`
+- `telos-core/src/modules/materialize.rs` uses `"universe"`.
 
 ## Exact files
 
-- Modify: `phalcom-core/tests/core/reflection/reflection.rs`
-- Modify: `phalcom-core/tests/core/reflection/type_metadata.rs`
-- Verify only: `phalcom-type-meta/tests/schema_compat.rs`
-- Verify only: `phalcom-semantic/src/metadata/stable_identity.rs`
+- Modify: `telos-core/tests/core/reflection/reflection.rs`
+- Modify: `telos-core/tests/core/reflection/type_metadata.rs`
+- Verify only: `telos-type-meta/tests/schema_compat.rs`
+- Verify only: `telos-semantic/src/metadata/stable_identity.rs`
 
 ## Exact symbols / insert-replace locations
 
 In `reflection.rs`, replace `test_module()` fixture's `"core"` namespace with `"universe"` and use a plausible canonical path for the synthetic test declaration.
 
-In `type_metadata.rs`, replace Phalcom-specific `"std"` fixtures with `"universe"`.
+In `type_metadata.rs`, replace Telos-specific `"std"` fixtures with `"universe"`.
 
 Do not alter schema-compat tests that intentionally use arbitrary `"test"` builtin namespaces.
 
@@ -2020,9 +2020,9 @@ A grep-based review is sufficient before patch:
 
 ```bash
 rg 'namespace:\s*"core"|namespace:\s*"std"' \
-  phalcom-core/tests/core/reflection \
-  phalcom-semantic \
-  phalcom-core/src
+  telos-core/tests/core/reflection \
+  telos-semantic \
+  telos-core/src
 ```
 
 The command should find the stale tests before patch.
@@ -2063,17 +2063,17 @@ and never `"core"`/`"std"`.
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-core --test core reflection
-cargo test -p phalcom-type-meta
+cargo test -p telos-core --test core reflection
+cargo test -p telos-type-meta
 rg 'namespace:\s*"core"|namespace:\s*"std"' \
-  phalcom-core/tests/core/reflection \
-  phalcom-semantic/src \
-  phalcom-core/src
+  telos-core/tests/core/reflection \
+  telos-semantic/src \
+  telos-core/src
 ```
 
 ## Completion checklist
 
-- [ ] Phalcom reflection fixtures use `universe`.
+- [ ] Telos reflection fixtures use `universe`.
 - [ ] Generic schema fixtures remain generic.
 - [ ] No production path emits `core`/`std` stable project identity.
 
@@ -2086,7 +2086,7 @@ rg 'namespace:\s*"core"|namespace:\s*"std"' \
 
 ## Why
 
-Current `phalcom-semantic/src/checker/context.rs` still contains:
+Current `telos-semantic/src/checker/context.rs` still contains:
 
 ```rust
 fn is_query_owned_module(module: &ModuleId) -> bool {
@@ -2109,8 +2109,8 @@ Real Universe modules are now ordinary canonical module identities for semantic 
 
 ## Exact files
 
-- Modify: `phalcom-semantic/src/checker/context.rs`
-- Add/modify: incremental dependency tests under `phalcom-semantic/tests/semantic/incremental/` or `foundations/authority_boundaries.rs`.
+- Modify: `telos-semantic/src/checker/context.rs`
+- Add/modify: incremental dependency tests under `telos-semantic/tests/semantic/incremental/` or `foundations/authority_boundaries.rs`.
 
 ## Exact symbols / insert-replace locations
 
@@ -2160,9 +2160,9 @@ Path-string sentinel logic is not type-safe authority. If a product category is 
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic incremental
-cargo test -p phalcom-semantic
-rg 'universe.*core|components\[0\].*core' phalcom-semantic/src
+cargo test -p telos-semantic --test semantic incremental
+cargo test -p telos-semantic
+rg 'universe.*core|components\[0\].*core' telos-semantic/src
 ```
 
 ## Completion checklist
@@ -2204,8 +2204,8 @@ SC-3 owns open-row solving. Before SC-3, the only sound SC-1 behavior is explici
 
 ## Exact files
 
-- Modify: `phalcom-semantic/src/types/annotation.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+- Modify: `telos-semantic/src/types/annotation.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 
 ## Exact symbols / insert-replace locations
 
@@ -2235,7 +2235,7 @@ Mirror the diagnostic/category already used by `lower_scoped_type_form`; do not 
 
 In `type_annotations.rs`, parse or construct:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
@@ -2290,8 +2290,8 @@ The AST carries information the semantic layer cannot yet represent in this path
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic type_annotations
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic type_annotations
+cargo test -p telos-semantic
 ```
 
 ## Completion checklist
@@ -2318,7 +2318,7 @@ Current semantic session code already:
 - stores alias forms;
 - publishes alias declaration shells.
 
-However, `phalcom-modules/src/interface.rs::InterfaceBuilder::build` Pass 1 still handles `Class`, `Enum`, and `Let`, not `Statement::TypeAlias`.
+However, `telos-modules/src/interface.rs::InterfaceBuilder::build` Pass 1 still handles `Class`, `Enum`, and `Let`, not `Statement::TypeAlias`.
 
 Therefore an alias can exist semantically inside a module but fail to participate correctly in:
 
@@ -2356,13 +2356,13 @@ cross-module alias is incomplete
 
 ## Exact files
 
-- Modify: `phalcom-modules/src/interface.rs`
-- Modify: `phalcom-modules/tests/` interface tests
-- Verify/modify: `phalcom-semantic/src/session.rs`
-- Verify/modify: `phalcom-semantic/src/resolver.rs`
+- Modify: `telos-modules/src/interface.rs`
+- Modify: `telos-modules/tests/` interface tests
+- Verify/modify: `telos-semantic/src/session.rs`
+- Verify/modify: `telos-semantic/src/resolver.rs`
 - Modify/add:
-  - `phalcom-semantic/tests/semantic/integration/imported_resolution.rs`
-  - `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
+  - `telos-semantic/tests/semantic/integration/imported_resolution.rs`
+  - `telos-semantic/tests/semantic/foundations/type_annotations.rs`
 - Verify DB products already used by `TypeDeclarationShell::Alias`; only add missing query plumbing if a test exposes it.
 
 ## Exact symbols / insert-replace locations
@@ -2389,7 +2389,7 @@ The verified current session already has alias lowering. Do not duplicate it. On
 
 Parse:
 
-```phalcom
+```telos
 type UserId = Int
 export UserId
 ```
@@ -2400,7 +2400,7 @@ Assert `InterfaceBuilder::build(...).declarations.contains_key("UserId")` and ex
 
 Test:
 
-```phalcom
+```telos
 class UserId {}
 type UserId = Int
 ```
@@ -2411,14 +2411,14 @@ and import/alias collisions. They must use the existing unified namespace duplic
 
 Module A:
 
-```phalcom
+```telos
 type UserId = Int
 export UserId
 ```
 
 Module B:
 
-```phalcom
+```telos
 from .a import UserId
 const x: UserId = 1
 ```
@@ -2431,7 +2431,7 @@ Assert:
 
 ### Red test 15.4 — generic alias
 
-```phalcom
+```telos
 type Boxed<T> = List<T>
 export Boxed
 ```
@@ -2493,10 +2493,10 @@ Keeping these separate prevents nominality leakage while supporting tooling.
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-modules interface
-cargo test -p phalcom-semantic --test semantic imported_resolution
-cargo test -p phalcom-semantic --test semantic type_annotations
-cargo test -p phalcom-semantic
+cargo test -p telos-modules interface
+cargo test -p telos-semantic --test semantic imported_resolution
+cargo test -p telos-semantic --test semantic type_annotations
+cargo test -p telos-semantic
 ```
 
 ## Completion checklist
@@ -2526,7 +2526,7 @@ Do not rewrite working machinery. Add focused tests that make its invariants non
 
 ## Current path through the code
 
-Verified current implementation in `phalcom-semantic/src/types/annotation.rs` includes:
+Verified current implementation in `telos-semantic/src/types/annotation.rs` includes:
 
 - `TypeFormationOutcome<T>`;
 - `TypeFormationInvalid::InvalidKindSyntax`;
@@ -2540,8 +2540,8 @@ Verified current implementation in `phalcom-semantic/src/types/annotation.rs` in
 
 ## Exact files
 
-- Modify: `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-- Modify: `phalcom-semantic/tests/semantic/foundations/authority_boundaries.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+- Modify: `telos-semantic/tests/semantic/foundations/authority_boundaries.rs`
 - Possibly modify: generic tests in `generics_core.rs`.
 
 ## Exact symbols / insert-replace locations
@@ -2590,9 +2590,9 @@ No additional production behavior beyond the listed certification matrix is requ
 ## Verification commands
 
 ```bash
-cargo test -p phalcom-semantic --test semantic type_annotations
-cargo test -p phalcom-semantic --test semantic authority_boundaries
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic --test semantic type_annotations
+cargo test -p telos-semantic --test semantic authority_boundaries
+cargo test -p telos-semantic
 ```
 
 ## Completion checklist
@@ -2608,13 +2608,13 @@ cargo test -p phalcom-semantic
 After Tasks 1–16, add a certification module, preferably:
 
 ```text
-phalcom-semantic/tests/semantic/integration/universe_identity.rs
+telos-semantic/tests/semantic/integration/universe_identity.rs
 ```
 
 and, for module-only rules:
 
 ```text
-phalcom-modules/tests/universe_identity.rs
+telos-modules/tests/universe_identity.rs
 ```
 
 The certification suite should prove these end-to-end equalities.
@@ -2693,7 +2693,7 @@ For every ordinary native Universe declaration:
 After implementation, the intended ownership should be:
 
 ```text
-phalcom-modules
+telos-modules
   UniverseSourceProvider
   UniverseSourceDeclarationCatalog
   InterfaceBuilder
@@ -2702,7 +2702,7 @@ phalcom-modules
   package expose semantics
   canonical root alias targets
 
-phalcom-semantic
+telos-semantic
   UniverseSourceBaseline consumption
   UniverseSemanticBaseline (store-local)
   canonical prelude type map
@@ -2710,7 +2710,7 @@ phalcom-semantic
   generics / aliases / ADTs / hierarchy
   native/source conformance
 
-phalcom-core
+telos-core
   primordial physical allocation
   runtime ModuleObject/ClassId
   native implementation execution
@@ -2729,29 +2729,29 @@ Run in this order so failures are localizable.
 ## 19.1 Module subsystem
 
 ```bash
-cargo check -p phalcom-modules
-cargo test -p phalcom-modules --test builtin_catalog
-cargo test -p phalcom-modules
+cargo check -p telos-modules
+cargo test -p telos-modules --test builtin_catalog
+cargo test -p telos-modules
 ```
 
 ## 19.2 Semantic subsystem
 
 ```bash
-cargo check -p phalcom-semantic
-cargo test -p phalcom-semantic --test semantic type_annotations
-cargo test -p phalcom-semantic --test semantic imported_resolution
-cargo test -p phalcom-semantic --test semantic native_conformance
-cargo test -p phalcom-semantic --test semantic authority_boundaries
-cargo test -p phalcom-semantic
+cargo check -p telos-semantic
+cargo test -p telos-semantic --test semantic type_annotations
+cargo test -p telos-semantic --test semantic imported_resolution
+cargo test -p telos-semantic --test semantic native_conformance
+cargo test -p telos-semantic --test semantic authority_boundaries
+cargo test -p telos-semantic
 ```
 
 ## 19.3 Runtime/reflection
 
 ```bash
-cargo check -p phalcom-core
-cargo test -p phalcom-core --test core reflection
-cargo test -p phalcom-core --test core modules
-cargo test -p phalcom-core --test core
+cargo check -p telos-core
+cargo test -p telos-core --test core reflection
+cargo test -p telos-core --test core modules
+cargo test -p telos-core --test core
 ```
 
 ## 19.4 Whole workspace
@@ -2767,18 +2767,18 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ```bash
 rg 'UniverseKey::from_name' \
-  phalcom-semantic/src \
-  phalcom-core/src \
-  phalcom-modules/src
+  telos-semantic/src \
+  telos-core/src \
+  telos-modules/src
 
 rg 'owner\.name\(\)\s*==|\.name\(\)\s*==' \
-  phalcom-core/src/typing \
-  phalcom-semantic/src
+  telos-core/src/typing \
+  telos-semantic/src
 
 rg 'namespace:\s*"core"|namespace:\s*"std"' \
-  phalcom-core/tests/core/reflection \
-  phalcom-semantic/src \
-  phalcom-core/src
+  telos-core/tests/core/reflection \
+  telos-semantic/src \
+  telos-core/src
 
 rg 'ModuleId::core|BuiltinPackage::Std|BuiltinPackage::Universe' .
 ```
@@ -2824,7 +2824,7 @@ Do not squash these until review is complete; the staged history makes regressio
 Do not declare the baseline ready for SC-1/SC-2 until all are true:
 
 - [ ] CI is green on the canonical pinned toolchain.
-- [ ] `phalcom-modules` never creates synthetic root declarations for canonical Universe classes/types.
+- [ ] `telos-modules` never creates synthetic root declarations for canonical Universe classes/types.
 - [ ] Root convenience exports preserve actual source-owner `SymbolId`.
 - [ ] semantic bare-type lookup uses an explicit prelude map.
 - [ ] non-prelude Universe declarations do not leak into bare type scope.
@@ -2848,9 +2848,9 @@ At that point the baseline has the intended architecture:
 ```text
 source
   ↓
-phalcom-modules canonical module/export identity
+telos-modules canonical module/export identity
   ↓
-phalcom-semantic canonical declaration/type identity
+telos-semantic canonical declaration/type identity
   ↓
 native implementation attachment + conformance
   ↓

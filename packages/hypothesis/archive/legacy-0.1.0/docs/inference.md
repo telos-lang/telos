@@ -8,7 +8,7 @@ The property layer supports exactly three forms.
 
 ### Fully inferred
 
-```phalcom
+```telos
 @Given
 property(value: Int, items: List<String>, point: Point) {
   ...
@@ -19,7 +19,7 @@ Every inferred parameter must have a reflected type annotation that the active `
 
 ### Fully explicit
 
-```phalcom
+```telos
 @Given(Gen.int, Gen.list(of: Gen.text))
 property(value: Int, items: List<String>) {
   ...
@@ -30,7 +30,7 @@ The strategy count must equal reflected parameter arity exactly.
 
 ### Named partial overrides
 
-```phalcom
+```telos
 @Given(
   GivenArgs.new()
     .for(#value, use: Gen.int(min: 1, max: 100))
@@ -56,7 +56,7 @@ Exact entries therefore always override automatic derivation. The compatibility 
 
 An annotated provider is installed explicitly:
 
-```phalcom
+```telos
 class DomainStrategies {
   @strategy(UserId)
   userIds() -> Strategy<UserId> {
@@ -94,7 +94,7 @@ Applied-type decomposition expects reflective descriptors exposing `origin` and 
 
 Automatic derivation is opt-in:
 
-```phalcom
+```telos
 @arbitrary
 @data
 @immutable
@@ -117,7 +117,7 @@ Ordinary classes without `@arbitrary` are never guessed. A derivable constructor
 
 An opt-in sealed hierarchy derives a stable `oneOf` over its reflected variants:
 
-```phalcom
+```telos
 @arbitrary
 @data
 @sealed
@@ -131,7 +131,7 @@ Variants are sorted by stable class name before strategy construction.
 
 Recursive sealed hierarchies are partitioned into terminal and recursive variants. Terminal variants form the base strategy; recursive variants are added through `Gen.recursive`, so generation size reaches a guaranteed terminal case at size zero.
 
-```phalcom
+```telos
 @arbitrary
 @data
 @sealed

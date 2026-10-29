@@ -23,16 +23,16 @@ Primary source files:
 - [calculation.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/crates/pyrefly_graph/src/calculation.rs) — lower-level cached calculation cell and same-thread cycle behavior.
 - [types.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/crates/pyrefly_types/src/types.rs) — Type::Var, type forms, and recursive type operations.
 
-Relevant local Phalcom seeds:
+Relevant local Telos seeds:
 
-- phalcom-semantic/src/types/constraint.rs
-- phalcom-semantic/src/types/relation.rs
-- phalcom-semantic/src/types/evidence.rs
-- phalcom-semantic/src/types/store.rs
-- phalcom-semantic/src/checker/
-- phalcom-lsp/src/semantic/infer.rs
+- telos-semantic/src/types/constraint.rs
+- telos-semantic/src/types/relation.rs
+- telos-semantic/src/types/evidence.rs
+- telos-semantic/src/types/store.rs
+- telos-semantic/src/checker/
+- telos-lsp/src/semantic/infer.rs
 
-All Phalcom statements below are recommendations unless marked CURRENT or EXPERIMENTAL.
+All Telos statements below are recommendations unless marked CURRENT or EXPERIMENTAL.
 
 ## The real execution path
 
@@ -76,9 +76,9 @@ This identity is cheaper than carrying AST nodes or names through the solver:
 
 The source architecture separates the key from the value. A use key may refer to another binding key; an export key may refer across a module boundary; an anonymous statement can be checked without retaining a result for later name lookup.
 
-### Phalcom transfer
+### Telos transfer
 
-Phalcom should introduce an equivalent identity with explicit ownership:
+Telos should introduce an equivalent identity with explicit ownership:
 
 ~~~rust
 struct CalcId {
@@ -118,7 +118,7 @@ The stack is not merely a recursion guard. A set can say that a cycle exists; th
 
 The reverse position map avoids scanning the entire stack for every recursive lookup. It turns a back-edge into an SCC segment cheaply. The map must be updated whenever frames are pushed, popped, or merged into an SCC.
 
-### Phalcom rule
+### Telos rule
 
 Do not implement recursion as one global depth counter. A depth limit cannot distinguish repeated non-recursive lookup, self-recursion, mutual recursion, SCC membership growth, or a query blocked on an external module. Use a per-solver stack and typed calculation IDs.
 
@@ -159,7 +159,7 @@ A node's answer and its errors/traces have different lifetime concerns:
 
 Pyrefly keeps these side effects attached to SCC-local node state until final commit. This avoids stale diagnostics from speculative or superseded calculations.
 
-Phalcom should use the same separation:
+Telos should use the same separation:
 
 ~~~rust
 struct PendingFact {
@@ -210,9 +210,9 @@ solve(x_after_loop)
 
 The placeholder has an owner and a relation to the recursive binding. It is not a global unknown value.
 
-### Phalcom representation
+### Telos representation
 
-Phalcom has InferVarId in its experimental type identity layer. Use it as a solver identity, not as a canonical persistent type:
+Telos has InferVarId in its experimental type identity layer. Use it as a solver identity, not as a canonical persistent type:
 
 ~~~rust
 enum RecursiveAnswer {
@@ -248,7 +248,7 @@ On a recursive read:
 
 Pyrefly does not publish every tentative answer to the global answer table. SCC-local state isolates provisional values until the fixed point is stable enough to commit. This prevents one member from observing a half-updated answer from another member.
 
-Phalcom equivalent:
+Telos equivalent:
 
 ~~~rust
 struct SccIteration {
@@ -284,9 +284,9 @@ else:
 
 At the pinned revision, the iterative SCC solver uses a maximum of five fixpoint iterations and ten demotion restarts. Exceeding the iteration limit reports a type error while committing the last approximate answers; exceeding the demotion limit is treated as an internal infinite-membership expansion failure.
 
-These are Pyrefly policies, not universal type-theory rules. Phalcom should distinguish semantic non-convergence, resource budget exhaustion, implementation invariant violation, and cancellation.
+These are Pyrefly policies, not universal type-theory rules. Telos should distinguish semantic non-convergence, resource budget exhaustion, implementation invariant violation, and cancellation.
 
-Recommended Phalcom result:
+Recommended Telos result:
 
 ~~~rust
 enum FixpointStatus {
@@ -315,7 +315,7 @@ CalcId
 
 The batch boundary prevents abandoned or intermediate calculations from leaking diagnostics. First-answer-wins behavior prevents duplicate stack frames from overwriting the canonical answer for one SCC member.
 
-Phalcom should publish a complete fact:
+Telos should publish a complete fact:
 
 ~~~rust
 struct CommittedFact {
@@ -371,7 +371,7 @@ candidate upper = meet(U1, U2, ...)
 
 Pyrefly also handles gradual types, callable residuals, quantified variables, partial containers, and special forms. It filters broad Any bounds when a more precise bound exists so Any does not contaminate every result.
 
-Phalcom must specify:
+Telos must specify:
 
 - whether lower-bound join is a type LUB or a separate inference operation;
 - whether Dynamic and Unknown are retained or filtered;
@@ -394,7 +394,7 @@ Overload pruning and quantified finishing need to ask whether a candidate works 
 
 Then it probes the candidate. A failed probe restores the complete snapshot. This is a transaction, not merely a clone of one substitution map.
 
-Phalcom call checking should expose the same semantic shape:
+Telos call checking should expose the same semantic shape:
 
 ~~~rust
 enum ProbeResult {
@@ -433,7 +433,7 @@ InProgress breaks recursive protocol and alias checks coinductively. Successful 
 
 This is a major efficiency mechanism. A recursion stack detects a cycle but still recomputes repeated pairs on sibling paths. A persistent query-local relation cache prevents exponential repetition while preserving rollback soundness.
 
-Phalcom rules:
+Telos rules:
 
 - query-local cache may contain recursive assumptions;
 - cross-query cache may contain only revision-stable, inference-variable-free relations;
@@ -446,7 +446,7 @@ A Type value does not contain enough information to determine every relation. Th
 
 TypeOrder is a narrow wrapper around the answer solver. The relation algorithm does not navigate module state directly.
 
-Phalcom equivalent:
+Telos equivalent:
 
 ~~~rust
 trait SemanticOrder {
@@ -459,13 +459,13 @@ trait SemanticOrder {
 }
 ~~~
 
-This boundary preserves Phalcom semantics: message sends, class/instance side, family selectors, reflection, native contracts, and open-world dispatch.
+This boundary preserves Telos semantics: message sends, class/instance side, family selectors, reflection, native contracts, and open-world dispatch.
 
 ## Termination and gas
 
 Pyrefly uses gas/budget checks in subset solving and additional limits around recursive type expansion and SCC iterations. The important mechanism is that expensive recursive work checks a budget at the semantic relation boundary.
 
-Phalcom should make budgets explicit:
+Telos should make budgets explicit:
 
 ~~~rust
 struct SolverBudget {
@@ -499,7 +499,7 @@ The performance chain is:
 
 Removing one boundary causes a recognizable failure: recomputation, stale answers, infinite recursion, memory growth, or unsound speculative state.
 
-## What Phalcom should transfer
+## What Telos should transfer
 
 ### Transfer directly as architecture
 
@@ -517,11 +517,11 @@ Removing one boundary causes a recognizable failure: recomputation, stale answer
 ### Adapt
 
 - Type::Var becomes InferVarId plus canonical TypeId;
-- Python binding keys become Phalcom definitions, uses, sends, members, and exports;
-- Python subset/protocol rules become Phalcom subtype, conformance, assignability, and dispatch relations;
-- Python Any fallback becomes Phalcom Dynamic/Unknown policy;
+- Python binding keys become Telos definitions, uses, sends, members, and exports;
+- Python subset/protocol rules become Telos subtype, conformance, assignability, and dispatch relations;
+- Python Any fallback becomes Telos Dynamic/Unknown policy;
 - Python module SCCs must include reflection, method mutation, family dispatch, and native contracts;
-- Python TypeOrder becomes a Phalcom semantic-order service over declaration surfaces and dispatch facts.
+- Python TypeOrder becomes a Telos semantic-order service over declaration surfaces and dispatch facts.
 
 ### Do not copy blindly
 
@@ -530,10 +530,10 @@ Removing one boundary causes a recognizable failure: recomputation, stale answer
 - Any as a universal completion state;
 - panic on demotion overflow;
 - byte offsets as durable identity;
-- unsafe publication before safe Phalcom reference tests exist;
+- unsafe publication before safe Telos reference tests exist;
 - fixed-point limits as language semantics.
 
-## Phalcom implementation sequence
+## Telos implementation sequence
 
 1. Add CalcId, QueryKey, and typed binding indexes.
 2. Extend TypeConstraint with origin, dependency, and relation metadata.
@@ -587,4 +587,4 @@ Metrics:
 
 ## Conclusion
 
-Pyrefly does not achieve speed from an abstract “clever constraint solver.” It controls the entire solver execution lifecycle: compact calculation identity, demand-driven work, stack-to-SCC conversion, placeholder semantics, warm fixed points, rollbackable speculative solving, relation memoization, bounded recursion, and atomic result publication. Phalcom should implement those mechanics as first-class semantic-engine structures.
+Pyrefly does not achieve speed from an abstract “clever constraint solver.” It controls the entire solver execution lifecycle: compact calculation identity, demand-driven work, stack-to-SCC conversion, placeholder semantics, warm fixed points, rollbackable speculative solving, relation memoization, bounded recursion, and atomic result publication. Telos should implement those mechanics as first-class semantic-engine structures.

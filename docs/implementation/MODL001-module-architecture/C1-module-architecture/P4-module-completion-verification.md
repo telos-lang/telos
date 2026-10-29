@@ -18,7 +18,7 @@ deferred_reason: null
 
 **Scope:** Ready for implementation  
 **Scope:** Complete Plan B without redesigning the already-landed architecture  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Audited baseline:** `94b9f14361333dfda06cd8abd792f672d12db06a` — `Repair ADT and Plan B semantic indexing tests`  
 **Preceding Plan B landing:** `018fbe2e9bb6578d2852cf77647eac1432635a6b` — `Implement Plan B semantic indexing and LSP integration`
 
@@ -26,7 +26,7 @@ deferred_reason: null
 
 # 1. Purpose
 
-This plan closes the remaining gaps in the Phalcom LSP Module Architecture Plan B implementation.
+This plan closes the remaining gaps in the Telos LSP Module Architecture Plan B implementation.
 
 The repository already contains the central Plan B architecture:
 
@@ -207,11 +207,11 @@ Convert Plan B's scan counters from inert fields into trustworthy deterministic 
 ## Primary files
 
 ```text
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/reference.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/reference.rs
+telos-semantic/src/session.rs
+telos-semantic/src/presentation.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Required changes
@@ -273,9 +273,9 @@ Make incremental source publication operate exclusively from exact rebuild/retir
 ## Primary files
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Required changes
@@ -347,14 +347,14 @@ Consume Plan A's retained importer-owned import-site products instead of scannin
 ## Primary files
 
 ```text
-phalcom-modules/src/session.rs
-phalcom-semantic/src/workspace.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
-phalcom-semantic/tests/semantic/integration/imported_resolution.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-modules/src/session.rs
+telos-semantic/src/workspace.rs
+telos-semantic/src/session.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/tests/semantic/integration/imported_resolution.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 ## Required changes
@@ -438,9 +438,9 @@ Remove the O(all callables) scan performed while rebuilding one module's formal 
 ## Primary files
 
 ```text
-phalcom-semantic/src/presentation.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/presentation.rs
+telos-semantic/src/session.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## Required changes
@@ -511,12 +511,12 @@ unrelated ModuleFormalProjection Arcs retained
 ## Primary files
 
 ```text
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/occurrence.rs
-phalcom-semantic/src/source_index/reference.rs
-phalcom-semantic/src/source_index/symbol.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
-phalcom-semantic/tests/semantic/incremental/plan_b_indexing.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/occurrence.rs
+telos-semantic/src/source_index/reference.rs
+telos-semantic/src/source_index/symbol.rs
+telos-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/tests/semantic/incremental/plan_b_indexing.rs
 ```
 
 ## C4.1 Remove duplicate occurrence reverse target map
@@ -595,11 +595,11 @@ with focused presentation-only tests.
 ## Primary files
 
 ```text
-phalcom-semantic/src/source_index/scope.rs
-phalcom-semantic/src/source_index/builder.rs
-phalcom-semantic/src/source_index/mod.rs
-phalcom-semantic/src/source_index/symbol.rs
-phalcom-semantic/tests/semantic/integration/source_index.rs
+telos-semantic/src/source_index/scope.rs
+telos-semantic/src/source_index/builder.rs
+telos-semantic/src/source_index/mod.rs
+telos-semantic/src/source_index/symbol.rs
+telos-semantic/tests/semantic/integration/source_index.rs
 ```
 
 ## C5.1 Preserve declaration kind
@@ -656,13 +656,13 @@ Add a table-driven coverage fixture for:
 ## Primary files
 
 ```text
-phalcom-lsp/src/perf.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/tests/plan_b_indexing.rs   # new
-phalcom-lsp/tests/imported_binding_resolution.rs
-phalcom-lsp/tests/module_navigation.rs
-phalcom-lsp/tests/performance.rs
+telos-lsp/src/perf.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/tests/plan_b_indexing.rs   # new
+telos-lsp/tests/imported_binding_resolution.rs
+telos-lsp/tests/module_navigation.rs
+telos-lsp/tests/performance.rs
 ```
 
 ## Required counters
@@ -721,7 +721,7 @@ Retain current related-module/current-document mapping. Never enumerate all sour
 
 ## New LSP acceptance suite
 
-Create `phalcom-lsp/tests/plan_b_indexing.rs` with:
+Create `telos-lsp/tests/plan_b_indexing.rs` with:
 
 1. imported-alias cross-file definition;
 2. lexical alias references;
@@ -862,13 +862,13 @@ PB-12 must fail if a broad discovery loop is reintroduced.
 Before completion, inspect:
 
 ```text
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/presentation.rs
-phalcom-lsp/src/backend.rs
-phalcom-lsp/src/diagnostics.rs
-phalcom-lsp/src/perf.rs
+telos-semantic/src/session.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/source_index/*
+telos-semantic/src/presentation.rs
+telos-lsp/src/backend.rs
+telos-lsp/src/diagnostics.rs
+telos-lsp/src/perf.rs
 ```
 
 Classify remaining broad operations such as:
@@ -915,7 +915,7 @@ docs(plan-b): record final completion evidence and residual broad-loop classific
 
 # 16. File-Level Checklist
 
-## `phalcom-semantic/src/source_index/mod.rs`
+## `telos-semantic/src/source_index/mod.rs`
 
 - [ ] document scan-counter semantics;
 - [ ] module-own attachment incidents;
@@ -923,39 +923,39 @@ docs(plan-b): record final completion evidence and residual broad-loop classific
 - [ ] preserve equal reference/symbol contribution Arcs;
 - [ ] remove duplicate reverse-index compatibility surface.
 
-## `phalcom-semantic/src/source_index/reference.rs`
+## `telos-semantic/src/source_index/reference.rs`
 
 - [ ] keep exact touched-target replacement;
 - [ ] true sorted set-delta counters;
 - [ ] equal-cardinality replacement test;
 - [ ] no full reference-index traversal.
 
-## `phalcom-semantic/src/source_index/occurrence.rs`
+## `telos-semantic/src/source_index/occurrence.rs`
 
 - [ ] remove `target_occurrences`;
 - [ ] retain exact `site -> target`;
 - [ ] retain prefix projection;
 - [ ] production missing import product fails closed.
 
-## `phalcom-semantic/src/source_index/scope.rs`
+## `telos-semantic/src/source_index/scope.rs`
 
 - [ ] add `SourceDeclarationKind`;
 - [ ] store kind in `DeclarationSourceInfo`.
 
-## `phalcom-semantic/src/source_index/builder.rs`
+## `telos-semantic/src/source_index/builder.rs`
 
 - [ ] populate declaration kind;
 - [ ] class index generic/`where` coverage;
 - [ ] retain enum coverage;
 - [ ] isolate compatibility import fallback.
 
-## `phalcom-semantic/src/workspace.rs`
+## `telos-semantic/src/workspace.rs`
 
 - [ ] add importer→site product;
 - [ ] builder/helper;
 - [ ] update constructors/tests.
 
-## `phalcom-semantic/src/session.rs`
+## `telos-semantic/src/session.rs`
 
 - [ ] exact `SourceIndexDelta`;
 - [ ] exact retirement set;
@@ -965,22 +965,22 @@ docs(plan-b): record final completion evidence and residual broad-loop classific
 - [ ] no formal reuse scan;
 - [ ] real work counters.
 
-## `phalcom-semantic/src/presentation.rs`
+## `telos-semantic/src/presentation.rs`
 
 - [ ] exact callable-ID projection;
 - [ ] cold path not O(modules × callables).
 
-## `phalcom-semantic/src/source_index/symbol.rs`
+## `telos-semantic/src/source_index/symbol.rs`
 
 - [ ] declaration-kind mapping.
 
-## `phalcom-lsp/src/perf.rs`
+## `telos-lsp/src/perf.rs`
 
 - [ ] five Plan-B counters;
 - [ ] reset/snapshot/serde;
 - [ ] unit tests.
 
-## `phalcom-lsp/src/backend.rs`
+## `telos-lsp/src/backend.rs`
 
 - [ ] request-local conversion instrumentation;
 - [ ] one mapper per request;
@@ -1003,7 +1003,7 @@ docs(plan-b): record final completion evidence and residual broad-loop classific
 
 ## LSP Plan-B tests
 
-- [ ] create `phalcom-lsp/tests/plan_b_indexing.rs`;
+- [ ] create `telos-lsp/tests/plan_b_indexing.rs`;
 - [ ] navigation/reference/alias/prefix;
 - [ ] symbol kinds;
 - [ ] reference conversion work;
@@ -1017,38 +1017,38 @@ docs(plan-b): record final completion evidence and residual broad-loop classific
 ## Focused semantic
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic plan_b_indexing
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic source_index
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic imported_resolution
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic plan_b_indexing
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic source_index
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic imported_resolution
 ```
 
 ## Full semantic
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic
+RUSTFLAGS='' cargo test -p telos-semantic
 ```
 
 ## Focused LSP
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-lsp --test plan_b_indexing
-RUSTFLAGS='' cargo test -p phalcom-lsp --test imported_binding_resolution
-RUSTFLAGS='' cargo test -p phalcom-lsp --test module_navigation
-RUSTFLAGS='' cargo test -p phalcom-lsp --test performance
+RUSTFLAGS='' cargo test -p telos-lsp --test plan_b_indexing
+RUSTFLAGS='' cargo test -p telos-lsp --test imported_binding_resolution
+RUSTFLAGS='' cargo test -p telos-lsp --test module_navigation
+RUSTFLAGS='' cargo test -p telos-lsp --test performance
 ```
 
 ## Full LSP
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-lsp
+RUSTFLAGS='' cargo test -p telos-lsp
 ```
 
 ## Core regressions
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core
-RUSTFLAGS='' cargo test -p phalcom-core --test cli-smoke
-RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus
+RUSTFLAGS='' cargo test -p telos-core --test core
+RUSTFLAGS='' cargo test -p telos-core --test cli-smoke
+RUSTFLAGS='' cargo test -p telos-core --test language-corpus
 ```
 
 ## Workspace

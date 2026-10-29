@@ -1,7 +1,7 @@
 # U-CORE-4 — Value classes: per-type `toString` (implementation spec)
 
 > **Status:** Normative implementation order. A dispatch-ready work order a
-> `phalcom-implementer` executes end to end. Adds the per-type `toString`
+> `telos-implementer` executes end to end. Adds the per-type `toString`
 > **message** overrides on the value types (`Number`, `String`, `Symbol`,
 > `Bool`, `Option`/`Some`/`None`) and makes the separate native
 > `Value::to_string` print-path **agree** with them (catalog-delta §4.4,
@@ -9,8 +9,8 @@
 > `object_name` / instance-`toString` home, ADR-0015) and **unblocks DEFERRED
 > #30** (the string-interpolation desugar's `String.new(_)` stand-in, ADR-0022):
 > once this unit lands a real content `toString`, `desugar_string_interp` in
-> `phalcom-ast/src/parser.rs` *can* switch its target to `expr.toString` — but
-> that switch is a separate follow-up in the `phalcom-ast` crate, outside this
+> `telos-ast/src/parser.rs` *can* switch its target to `expr.toString` — but
+> that switch is a separate follow-up in the `telos-ast` crate, outside this
 > unit's write-set (mirrors how this unit unblocks-but-does-not-perform the
 > `List#toString` move for DEFERRED #19 — see §0.2).
 >
@@ -41,7 +41,7 @@
 >   cites.
 > - **Anchor resolution (this pass):** every anchor previously tagged
 >   "⚠ may shift post-U-CORE-3; re-confirm at dispatch" has now been re-read
->   against the current tree (`git diff 39a1887 10ebd06 -- phalcom-core/src/
+>   against the current tree (`git diff 39a1887 10ebd06 -- telos-core/src/
 >   {value,universe}.rs` plus direct greps) and is stated below as a
 >   **resolved, exact line number** — the ⚠ tags are removed. `universe.rs`'s
 >   `Object#toString` bind site happens to be numerically **unchanged** (L250
@@ -53,8 +53,8 @@
 >   `object_name` fn this unit reads (L23–27) sits well before U-CORE-3's
 >   addition (`object_method_for`, appended after L153); confirmed
 >   byte-for-byte unchanged — no caveat needed.
-> - `core.ph` was **not** in U-CORE-3's write-set (confirmed via
->   `git diff 39a1887 10ebd06 --stat`, which lists no `core.ph` entry) — the
+> - `core.telos` was **not** in U-CORE-3's write-set (confirmed via
+>   `git diff 39a1887 10ebd06 --stat`, which lists no `core.telos` entry) — the
 >   `Option`/`String`/`Bool` reopen anchors (§0.1, §2.3, §1.3) are
 >   sanity-checked unchanged this pass (`class String {}` L25, `class Bool {}`
 >   L27, `class Option {` L70; no drift from any other concurrent edit).
@@ -74,10 +74,10 @@
 | Prereq | Why U-CORE-4 needs it | Where |
 |---|---|---|
 | `Option`/`Some`/`None` substrate + `match(some, none)` eliminator | `Option#toString` is derived over `match`; `None`/`Some` are the rendering targets | `primitive/nil.rs`; `universe.rs` L359–380 (Absence-substrate wiring; confirmed unchanged across U-CORE-3's landing — this block sits before U-CORE-3's Method-reflection additions at L382+) |
-| U-CORE-2 `Some`-lift + `Option` combinators (`0da64d6`) | `Option` reopen in `core.ph` already exists to hang `toString` on; `ifTrue { }` now yields `Some(None)` (a rendering case) | `core.ph` L70–124 (the `Option` reopen — now much larger than at this doc's original baseline: U-STD has since added `map`/`flatMap`/`filter`/`ifSome`/`unwrapOr` alongside the original `ifNone`/`orElse`/`isSome`/`isNone`); `primitive/boolean.rs` |
+| U-CORE-2 `Some`-lift + `Option` combinators (`0da64d6`) | `Option` reopen in `core.telos` already exists to hang `toString` on; `ifTrue { }` now yields `Some(None)` (a rendering case) | `core.telos` L70–124 (the `Option` reopen — now much larger than at this doc's original baseline: U-STD has since added `map`/`flatMap`/`filter`/`ifSome`/`unwrapOr` alongside the original `ifNone`/`orElse`/`isSome`/`isNone`); `primitive/boolean.rs` |
 | Native `List` + `list_to_string` (U-LIST, ADR-0020) | List is in the R-INV-4.1 consistency set; its message `toString` already exists — U-CORE-4 only aligns the print path to it | `primitive/list.rs` L135 (confirmed unchanged) |
 | The separate native `Value::to_string(vm)` print-path | The invariant partner U-CORE-4 must keep in agreement (decisions.md §4.4) | `value.rs` L153–164, confirmed post-U-CORE-3 (was L149–160 pre-landing; shifted +4 because U-CORE-3 added a `BoundMethod` arm earlier in `Value::class()`) |
-| Sacred-selector inliner (ADR-0018), `ifTrue(_, ifFalse)` fallback | `Bool#toString` is written in `.ph` over `ifTrue(_, ifFalse)` | `primitive/boolean.rs` L164 (`bool_if_true_if_false`; confirmed unchanged — `boolean.rs` is not in U-CORE-3's write-set) |
+| Sacred-selector inliner (ADR-0018), `ifTrue(_, ifFalse)` fallback | `Bool#toString` is written in `.telos` over `ifTrue(_, ifFalse)` | `primitive/boolean.rs` L164 (`bool_if_true_if_false`; confirmed unchanged — `boolean.rs` is not in U-CORE-3's write-set) |
 
 ### 0.2 Explicitly OUT of scope (do not build here)
 
@@ -89,16 +89,16 @@
   "reads representation → native" reasoning but were kept as separate units;
   U-CORE-4 does not revisit `hash`/`isA` (both already exist, both unaffected
   by this unit's design).
-- **Moving `List#toString` to `.ph`** — DEFERRED #19: once value types have real
-  `toString`, `list_to_string` can move to `.ph` over `each` + `String` concat.
+- **Moving `List#toString` to `.telos`** — DEFERRED #19: once value types have real
+  `toString`, `list_to_string` can move to `.telos` over `each` + `String` concat.
   U-CORE-4 **unblocks** that but does **not** do the move (it stays native this
   unit); the move is **U-STD**.
 - **Switching the string-interpolation desugar target** — DEFERRED #30:
-  `phalcom-ast/src/parser.rs::desugar_string_interp` currently wraps each
+  `telos-ast/src/parser.rs::desugar_string_interp` currently wraps each
   interpolated expression as `String.new(expr)` rather than `expr.toString`,
   precisely because no real content `toString` existed. U-CORE-4 **unblocks**
   the switch (the root cause — no value-type `toString` — is fixed by this
-  unit) but the switch itself lives in `phalcom-ast`, a different crate outside
+  unit) but the switch itself lives in `telos-ast`, a different crate outside
   this unit's write-set; treat it exactly like the #19 `List` move above — a
   follow-up, not part of this unit.
 - **`#…` selector-literal syntax and the human-`_`-form symbol decode** — **U-LEX**.
@@ -119,7 +119,7 @@
 **Re-confirmed live at `049c34e` (post-U-CORE-3).** `Object#toString` is still
 bound to the native `object_name` (`universe.rs` **L250** — numerically
 **unchanged** across U-CORE-3's landing, confirmed via
-`git diff 39a1887 10ebd06 -- phalcom-core/src/universe.rs`: U-CORE-3's own
+`git diff 39a1887 10ebd06 -- telos-core/src/universe.rs`: U-CORE-3's own
 additions to `install_primitives` land later, at L267–270 (`methodFor`) and
 L309–314 (Number block); this line was L230 at this doc's original baseline,
 drifted to L250 from earlier U-CORE-1/U8/U-LIST additions, and has now been
@@ -192,32 +192,32 @@ is **outside** the invariant's domain and may keep the message/print split
 | `Value::to_debug` (optional align) | `value.rs` L170–189 (Obj arm at L176–187, which now carries an extra `Object::BoundMethod(_) => "<bound method>"` line at L184, added by U-CORE-3) |
 | `Symbol::to_string` renderer | `interner.rs` L19–28 (confirmed stable — not touched by U-CORE-3) |
 | `symbol_tostring` message | `primitive/symbol.rs` L13–17 (confirmed stable) |
-| `core.ph` `Option` reopen (add `toString`) | `core.ph` L70–124 (stable; grew since baseline — see §0.1) |
-| `core.ph` `String` / `Bool` reopens | `core.ph` L25 (`class String {}`), L27 (`class Bool {}`) — both still bare one-line bodies, stable |
+| `core.telos` `Option` reopen (add `toString`) | `core.telos` L70–124 (stable; grew since baseline — see §0.1) |
+| `core.telos` `String` / `Bool` reopens | `core.telos` L25 (`class String {}`), L27 (`class Bool {}`) — both still bare one-line bodies, stable |
 | `none_class` / `some_class` ids, `none_singleton` | `universe.rs` L168–175 (creation, unchanged), L211–213 (`CoreClasses` literal, unchanged), L685–696 (struct fields — shifted from the doc's prior L675–686 by U-CORE-3's Method-reflection primitives block (L382–388) and its `verify_invariants` `Block`/`Function` superclass check, both landing earlier in the file) |
 | `string_add` (both operands must be `String`) | `primitive/string.rs` L34–38 (confirmed stable — `string.rs` not touched by U-CORE-3) |
 
 ---
 
-## 2. The native-vs-`.ph` split + exact insertion points
+## 2. The native-vs-`.telos` split + exact insertion points
 
 Guiding rule (ADR-0019 §1): **the default answer to "add a primitive" is NO.** A
 `toString` override earns a native binding **only** if it must read a
-representation the `.ph` floor cannot reach (the same test that made `hash`
+representation the `.telos` floor cannot reach (the same test that made `hash`
 native, decisions.md Q1). Under that test:
 
 | Type | `toString` home | Why |
 |---|---|---|
-| `Number` | **native** (new floor binding) | f64 → decimal is unreachable in `.ph` (no `.ph` number→string path); DEFERRED #19 confirms this exactly |
+| `Number` | **native** (new floor binding) | f64 → decimal is unreachable in `.telos` (no `.telos` number→string path); DEFERRED #19 confirms this exactly |
 | `Object` (default) | **native** (re-home existing binding) | must read the class name / discriminate a class receiver (ADR-0015); already a native binding |
 | `Symbol` | **native** (`symbol_tostring` already exists) | reads the interned text; reconcile with print path (§2.4) |
-| `String` | **`.ph`** (`=> self`) | a string's display *is* itself — no representation read |
-| `Bool` | **`.ph`** over `ifTrue(_, ifFalse)` | derivable over an existing sacred selector |
-| `Option`/`Some`/`None` | **`.ph`** over `match` | derivable over the `match` eliminator; respects inner `v.toString` |
+| `String` | **`.telos`** (`=> self`) | a string's display *is* itself — no representation read |
+| `Bool` | **`.telos`** over `ifTrue(_, ifFalse)` | derivable over an existing sacred selector |
+| `Option`/`Some`/`None` | **`.telos`** over `match` | derivable over the `match` eliminator; respects inner `v.toString` |
 | `List` | **already native** (`list_to_string`) — only **print path** aligned | message exists; U-CORE-4 makes `Value::to_string` agree |
 
 Net floor change: **exactly one new binding** — `Number#toString`. This is an
-**ADR-0019 amendment** (§6.1). Everything else is a `.ph` addition, a re-home of
+**ADR-0019 amendment** (§6.1). Everything else is a `.telos` addition, a re-home of
 an existing native binding, or a native-renderer change (not a bound selector).
 
 ### 2.1 Native — `Object#toString` re-home (ADR-0015 / DEFERRED F4)
@@ -268,7 +268,7 @@ primitive!(vm, object_cls, "toString", SignatureKind::Getter, object_to_string);
 
 ### 2.2 Native — `Number#toString` (the one new floor binding)
 
-`Number` cannot render its own value in `.ph`. Add a native primitive that
+`Number` cannot render its own value in `.telos`. Add a native primitive that
 delegates to the existing renderer so it is *identical* to the print path by
 construction. Put a general helper in `primitive/number.rs` (or a shared
 `primitive/mod.rs`), but **bind it only on `Number`**:
@@ -277,7 +277,7 @@ construction. Put a general helper in `primitive/number.rs` (or a shared
 /// Signature: `Number::toString` — the numeric value as a decimal string.
 /// Delegates to the shared native renderer so `n.toString` is byte-identical to
 /// `System.print(n)` (R-INV-4.1). Reads the f64 representation — unreachable in
-/// `.ph`, hence a floor primitive (ADR-0019 amendment; cf. `hash`, decisions.md Q1).
+/// `.telos`, hence a floor primitive (ADR-0019 amendment; cf. `hash`, decisions.md Q1).
 pub fn number_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let text = receiver.to_string(vm); // immutable borrow ends before the alloc below
     Ok(vm.alloc_string_value(text))
@@ -311,19 +311,19 @@ primitive!(vm, number_cls, "toString", SignatureKind::Getter, number_to_string);
 > `number_cls` and `hash` immediately before editing in case another unit's
 > concurrent work has since shifted the block again.
 
-### 2.3 `.ph` — `Option#toString` (covers `Some` **and** `None`)
+### 2.3 `.telos` — `Option#toString` (covers `Some` **and** `None`)
 
 One method on the abstract `Option` class, derived over `match`. `Some` and
 `None` inherit it — **no `Some`/`None` primitive, and no `class None {}` reopen**
-(the `DefineGlobal`-clobber hazard, `core.ph` L60–68, stays intact).
+(the `DefineGlobal`-clobber hazard, `core.telos` L60–68, stays intact).
 
-`core.ph` — add inside the existing `Option { … }` reopen, now **L70–124**
+`core.telos` — add inside the existing `Option { … }` reopen, now **L70–124**
 (grew since baseline — U-STD's `map`/`flatMap`/`filter`/`ifSome`/`unwrapOr`
 were added after the original `ifNone`/`orElse`/`isSome`/`isNone` quartet;
-`core.ph` is **not** touched by the concurrent U-CORE-3 session, so this range
+`core.telos` is **not** touched by the concurrent U-CORE-3 session, so this range
 is stable):
 
-```phalcom
+```telos
 class Option {
   // ... existing ifNone / orElse / isSome / isNone / map / flatMap / filter /
   // ifSome / unwrapOr (U-STD; all landed since this unit's original baseline,
@@ -430,19 +430,19 @@ Value::Obj(id) => match vm.heap.get(*id) {
 | 4 | `universe.rs` (Number block, L297–314, insert after `hash` at L312) | bind `Number#toString` → `number_to_string` | **+1 floor binding** (ADR-0019 amendment) |
 | 5 | `value.rs` (L159–162, confirmed post-U-CORE-3) | extend `Value::to_string` Obj arm: `None`/`Some`/`List` (§2.5) | native renderer (no binding) |
 | 6 | `interner.rs` L20–23 (stable) + `primitive/symbol.rs` L13 (stable) | unify symbol rendering onto one helper, `#`-form (§2.4, BD-CORE4-2) | native renderer + existing binding semantics |
-| 7 | `core.ph` `Option` reopen (L70–124, stable) | add `toString => self.match(...)` (§2.3) | `.ph` |
-| 8 | `core.ph` `String` reopen (L25, stable) | add `toString => self` | `.ph` |
-| 9 | `core.ph` `Bool` reopen (L27, stable) | add `toString { return self.ifTrue({ "true" }, ifFalse: { "false" }) }` | `.ph` |
+| 7 | `core.telos` `Option` reopen (L70–124, stable) | add `toString => self.match(...)` (§2.3) | `.telos` |
+| 8 | `core.telos` `String` reopen (L25, stable) | add `toString => self` | `.telos` |
+| 9 | `core.telos` `Bool` reopen (L27, stable) | add `toString { return self.ifTrue({ "true" }, ifFalse: { "false" }) }` | `.telos` |
 | 10 | 9 green `.expected` files (§4.3) | update `<None instance>`/`<Some instance>` → new render | golden re-pin |
 | 11 | `dispatch_message_shape.expected` | line 1 → `#move(to:duration:)` (BD-CORE4-2 A only) | golden re-pin |
-| 12 | 3 pending fixtures (§4.2) | `git mv` into active lane (confirmed on disk at `tests/lang/{absence,bindings}/pending/*.ph`) | retirement |
+| 12 | 3 pending fixtures (§4.2) | `git mv` into active lane (confirmed on disk at `tests/lang/{absence,bindings}/pending/*.telos`) | retirement |
 | 13 | new unit-local fixtures (§4.1) | add (new `tests/lang/values/` dir — confirmed does not yet exist) | golden |
 | 14 | `tests/invariants.rs` | add R-INV-4.1–4.4 (§4.4) | corpus |
 | 15 | `floor-census.md` | count **85 → 86**; §2.1/§2.4 edits (§6.1) — *census doc, done by implementer; re-diff before editing in case another unit lands first* | doc |
 
-> **`.ph` `Bool#toString` syntax is proven.** The labeled call
+> **`.telos` `Bool#toString` syntax is proven.** The labeled call
 > `(3 > 2).ifTrue({ "yes" }, ifFalse: { "no" })` is a live green fixture
-> (`control-flow/control_flow_send_equivalence.ph` L9), so
+> (`control-flow/control_flow_send_equivalence.telos` L9), so
 > `self.ifTrue({ "true" }, ifFalse: { "false" })` parses and returns the raw
 > branch value (R-INV-2.3: the paired form is not `Some`-lifted). Adding a
 > **non-sacred** `toString` to `Bool` does **not** flip `bool_sacred_pristine`
@@ -468,8 +468,8 @@ unless noted:
 |---|---|---|---|
 | `value_number_tostring` | `System.print(42.toString)` | `42` | Number message |
 | `value_number_tostring_frac` | `System.print((3 / 2).toString)` | `1.5` | non-integer f64 render |
-| `value_string_tostring` | `System.print("hi".toString)` | `hi` | String `.ph` `=> self` |
-| `value_bool_tostring` | `System.print(true.toString)` then `false.toString` | `true`⏎`false` | Bool `.ph` |
+| `value_string_tostring` | `System.print("hi".toString)` | `hi` | String `.telos` `=> self` |
+| `value_bool_tostring` | `System.print(true.toString)` then `false.toString` | `true`⏎`false` | Bool `.telos` |
 | `value_none_tostring` | `System.print(None.toString)` | `None` | None via `Option#toString` (message path, distinct from the print-path fixture in §4.2) |
 | `value_some_tostring` | `System.print(Some.new(42).toString)` | `Some(42)` | Some via `Some.new` (no U-LEX) |
 | `value_some_print` | `System.print(Some.new(42))` | `Some(42)` | print path agrees with message |
@@ -572,7 +572,7 @@ of `forward-compat.md` (section numbers re-confirmed unchanged this pass).
   binding. **PASS.** (Do **not** add a concrete-f64-only `toString` that a
   `Float` subclass could not override.)
 - **§3 Modules / imports.** Every new name is added through `install_primitives`
-  and the `core.ph` core-module reopen — i.e. "the core module's exports,
+  and the `core.telos` core-module reopen — i.e. "the core module's exports,
   auto-imported" (decisions.md Q4). No primitive resolves a global by raw string.
   A future `import` can re-scope `toString` like any core name. **PASS.**
 - **§1 Value openness (touched incidentally by §2.5).** The `Value::to_string`
@@ -584,11 +584,11 @@ of `forward-compat.md` (section numbers re-confirmed unchanged this pass).
   `"Some(<Foo instance>)"` via native print (inner `to_debug`). R-INV-4.1's domain
   is the **value types**, which agree; richer user-type consistency in the print
   path is **U-STD** (and the ultimate fix is moving `List`/`Some` rendering fully
-  to `.ph` once value `toString`s exist — DEFERRED #19). Not a preclusion.
+  to `.telos` once value `toString`s exist — DEFERRED #19). Not a preclusion.
 - **String-interpolation desugar (DEFERRED #30).** This unit's `Value::to_string`
   content-render for `Number`/`String`/`Bool` was already correct before this
   unit (only the *message* `toString` was wrong); what this unit adds is the
-  **message** parity. `desugar_string_interp` (`phalcom-ast/src/parser.rs`)
+  **message** parity. `desugar_string_interp` (`telos-ast/src/parser.rs`)
   targeting `String.new(expr)` already renders correctly today via
   `Value::to_string` — switching it to `expr.toString` post-U-CORE-4 is a
   pure surface change (both now agree), not a behavior fix. Not a preclusion.
@@ -617,10 +617,10 @@ trusting this document.
 
 > *Amends ADR-0019.* Add to the frozen floor: **`Number#toString`** (the numeric
 > value as a decimal string). Justification: rendering an `f64` as text reads the
-> numeric representation below the `.ph` boundary — no `.ph` number→string path
+> numeric representation below the `.telos` boundary — no `.telos` number→string path
 > exists (DEFERRED #19; same derivability failure as `hash`, decisions.md Q1).
 > `String#toString` (`=> self`), `Bool#toString` (over `ifTrue(_, ifFalse)`), and
-> `Option#toString` (over `match`) are **derivable and stay in `core.ph`** — not
+> `Option#toString` (over `match`) are **derivable and stay in `core.telos`** — not
 > added to the floor. `Object#toString` is **re-homed** from `object_name` to a
 > new `object_to_string` (ADR-0015 `"<ClassName>"` default + class-own-name; F4
 > fix): the `(Object, toString)` binding already exists, so this changes the fn
@@ -668,7 +668,7 @@ rows for the non-Symbol value types land regardless of this ruling; Symbol can
 follow immediately after under whichever form is chosen.
 
 > There are no other open sub-decisions. `Object#toString` = `"<ClassName>"` /
-> class-own-name is **ruled by ADR-0015** (not open); the native/`.ph` split is
+> class-own-name is **ruled by ADR-0015** (not open); the native/`.telos` split is
 > ruled by ADR-0019's derivability test; `None`/`Some` renderings are pinned by
 > R-INV-4.3.
 
@@ -678,18 +678,18 @@ follow immediately after under whichever form is chosen.
 |---|---|
 | U-CORE-4 owns per-type `toString`; keep print-path separate but agreeing | [`decisions.md`](../../../forge/units/U-CORE-0/decision-register.md) §4.4; [`catalog-delta.md`](../../../spec/current/core/catalog-delta.md) §4.4 |
 | Resolves DEFERRED F4 (`object_name`/instance-`toString` home) | decisions.md §4.4; [`DEFERRED.md`](../../DEFERRED.md) #4; [TDR-0013](../../../../decisions/accepted/0013-object-default-tostring.md) |
-| Unblocks DEFERRED #30 (interpolation desugar's `String.new(_)` stand-in) — desugar-target switch is a `phalcom-ast` follow-up, out of this unit's write-set | [`DEFERRED.md`](../../DEFERRED.md) #30; ADR-0022 |
+| Unblocks DEFERRED #30 (interpolation desugar's `String.new(_)` stand-in) — desugar-target switch is a `telos-ast` follow-up, out of this unit's write-set | [`DEFERRED.md`](../../DEFERRED.md) #30; ADR-0022 |
 | `"<ClassName>"` instance default; class `toString` = own name | [TDR-0013](../../../../decisions/accepted/0013-object-default-tostring.md) |
 | `Object#toString` aliases `object_name` today (the divergence) | `universe.rs` L250 (confirmed stable post-U-CORE-3); `primitive/object.rs` L23 |
 | Print path = native `Value::to_string`; renders `None`/`Some`/`List` via `to_debug` | `primitive/system.rs` L15; `value.rs` L153–164 (confirmed post-U-CORE-3) |
 | Symbol paths disagree (`Symbol("…")` vs bare) | `interner.rs` L20–23; `primitive/symbol.rs` L13 |
-| `Number#toString` must be native; not `.ph`-derivable | [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md) §1; DEFERRED #19; decisions.md Q1 |
+| `Number#toString` must be native; not `.telos`-derivable | [TDR-0017](../../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md) §1; DEFERRED #19; decisions.md Q1 |
 | ADR-0019 amendment precedent (already amended twice since this unit's draft) | [TDR-0021](../../../../decisions/accepted/0021-amend-floor-admit-hash-and-kernel-reflection.md); [TDR-0024](../../../../decisions/accepted/0024-amend-floor-admit-method-reflection.md) |
 | `Some`/`None` `toString` derivable over `match` | [`values-and-absence.md`](../../../spec/current/values-and-absence.md) §3.2; `primitive/nil.rs` `option_match` |
-| `Bool#toString` `.ph` syntax proven; non-sacred (no deopt) | `control-flow/control_flow_send_equivalence.ph` L9; floor-census §5 |
+| `Bool#toString` `.telos` syntax proven; non-sacred (no deopt) | `control-flow/control_flow_send_equivalence.telos` L9; floor-census §5 |
 | Direct flips + gated flips | [`pending-retirement.md`](../../../spec/current/core/pending-retirement.md) §4 |
 | Green fixtures pinning `<None instance>`/`<Some instance>` to re-pin | corpus audit (§4.3), fixture headers ("pins today's substrate output") |
 | R-INV-4.1–4.4 (all corpus) | [`invariant-requirements.md`](../../../spec/current/core/invariant-requirements.md) §4 |
 | int/float-safe `toString`; names → core module | [`forward-compat.md`](../../../spec/current/core/forward-compat.md) §4, §3, §5 |
-| `List#toString` → `.ph` is a later move (unblocked, not done here) | [`DEFERRED.md`](../../DEFERRED.md) #19; catalog-delta §2.4 (U-STD) |
+| `List#toString` → `.telos` is a later move (unblocked, not done here) | [`DEFERRED.md`](../../DEFERRED.md) #19; catalog-delta §2.4 (U-STD) |
 | Universal `toString` on `Object`, overridable everywhere | [`object-model.md`](../../../spec/current/object-model.md) §4, §8 |

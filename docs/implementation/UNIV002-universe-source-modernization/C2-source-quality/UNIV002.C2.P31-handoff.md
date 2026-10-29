@@ -10,13 +10,13 @@ verification: FOCUSED_TESTED
 
 ## State anchor
 
-- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`
+- Worktree: `/Users/altunhasanli/dev/telos/telos/.worktrees/collections`
 - Branch: `feat/telos-collections`
 - P31 source commit: `4645c926365758f1c3127e2b4ff755cf97dd8fe5`.
 - Source: one comment above `IntegerMath.risingFactorial` in
-  `packages/universe/src/math/integer.ph`.
-- Inventory: 174 MOD1 `.ph` paths and 20 changed hashes reconciled through
-  P31's committed source tree; `math/integer.ph` is recorded in
+  `packages/universe/src/math/integer.telos`.
+- Inventory: 174 MOD1 `.telos` paths and 20 changed hashes reconciled through
+  P31's committed source tree; `math/integer.telos` is recorded in
   `packages/universe/docs/modernization/INVENTORY.md`.
 
 ## Inherited decisions and limits
@@ -31,7 +31,7 @@ verification: FOCUSED_TESTED
   Option/Result/Unit identity in separate architect-guided work.
 - Preserve concurrent MODL001 P4 and UNIV002 C3 crypto work. The current
   worktree has uncommitted C3 crypto source additions and a
-  `packages/universe/src/package.ph` edit; neither is part of P31.
+  `packages/universe/src/.telos` edit; neither is part of P31.
 - Shadow linking remains unverified and runtime parity remains blocked.
   STDL001.C9.P1 source/runtime acceptance remains unverified.
 
@@ -47,6 +47,6 @@ of Option identity, C3 crypto, and MODL001 P4.
 
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/specs/numeric-math.md`
-- `packages/universe/src/math/float_kernel.ph`
+- `packages/universe/src/math/float_kernel.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

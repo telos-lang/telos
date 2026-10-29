@@ -127,7 +127,7 @@ Do not re-open the old “port all useful P7 commits” question.
 
 ## 1.2 Current production artifact lifecycle
 
-Current `phalcom-core/src/modules/canonical_artifact.rs` already uses:
+Current `telos-core/src/modules/canonical_artifact.rs` already uses:
 
 ```text
 MODULE_WORLD_SCHEMA_V2
@@ -225,7 +225,7 @@ This ruling is closed for P2.
 
 ## 1.4 Current ordinary session bridge exists
 
-Current `phalcom-semantic/src/session.rs` provides:
+Current `telos-semantic/src/session.rs` provides:
 
 ```rust
 pub fn from_image(
@@ -262,7 +262,7 @@ The expected direction is to certify and complete `from_image`, not replace it.
 
 ## 1.5 Current parallel staging pipeline still exists
 
-`phalcom-semantic/src/artifact/mod.rs` still contains:
+`telos-semantic/src/artifact/mod.rs` still contains:
 
 ```text
 ArtifactImportTransaction
@@ -832,7 +832,7 @@ Ensure the current artifact truthfully labels its schema/ABI contract and that a
 
 ## T1.1 Replace stale core ABI literals
 
-At R4 plan creation, `phalcom-core/src/modules/canonical_artifact.rs` wrote and validated old literals:
+At R4 plan creation, `telos-core/src/modules/canonical_artifact.rs` wrote and validated old literals:
 
 ```text
 module_semantic_abi = 1
@@ -906,7 +906,7 @@ reconstruct_query_image_v4_with_allocation_budget(...)
 
 Do not keep a V3/V1 census merely because it is easier to account.
 
-## T1.3 Port `phalcom-core/tests/artifact_allocation.rs`
+## T1.3 Port `telos-core/tests/artifact_allocation.rs`
 
 Remove stale assumptions that the real artifact semantic section is `SemanticWorldV3`.
 
@@ -953,20 +953,20 @@ unless the specific invariant is only upper-bound enforcement.
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 ```
 
 Then:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact_allocation --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact_allocation --no-run
 ```
 
 If test compilation fails, classify failures:
@@ -984,7 +984,7 @@ Do not run expensive whole-Artifact tests until these targets compile.
 Required:
 
 ```bash
-cargo test -p phalcom-compiler-artifact
+cargo test -p telos-compiler-artifact
 ```
 
 plus focused core header incompatibility tests.
@@ -1282,7 +1282,7 @@ matching record ID, and validated `StableOwnerCatalog` owner; they do not requir
 or synthesize a nominal shell. A conflicting nominal shell is rejected by the
 semantic-world exclusivity invariant.
 
-Package remains a source semantic repair: `reflection/package-object.ph`
+Package remains a source semantic repair: `reflection/package-object.telos`
 explicitly imports sibling `Module`; do not widen the canonical prelude. When a
 successful generation omits a blocked nominal declaration, permanently retire
 its `DeclarationShell` query with dependent state. Immediately before query
@@ -2048,7 +2048,7 @@ This task is intentionally after lifecycle/session certification so working P7 b
 
 ## T6.1 Create a salvage/disposition ledger
 
-Classify every relevant module under `phalcom-semantic/src/artifact/`, especially current pre-merge modular importers.
+Classify every relevant module under `telos-semantic/src/artifact/`, especially current pre-merge modular importers.
 
 Use exactly one final disposition:
 
@@ -2241,7 +2241,7 @@ Use explicit instrumentation/denial rather than inference from timing.
 
 ## T7.2 Positive compiler parity
 
-Use existing `phalcom-core/src/modules/parity.rs`.
+Use existing `telos-core/src/modules/parity.rs`.
 
 Compare source-backed vs artifact-backed:
 
@@ -2404,7 +2404,7 @@ Do not compare unstable file-system presentation fields if parity helpers delibe
 Required source-mode regression:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 ```
 
 Required artifact-backed equivalent must compile and execute the same runtime workload through the artifact-loaded canonical base.
@@ -2422,7 +2422,7 @@ Also run artifact-backed compilation if the current test harness permits the sam
 Run:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 ```
 
 This protects ordinary source-mode behavior from artifact consolidation regressions.
@@ -2485,14 +2485,14 @@ The repository has changed materially since that evidence.
 At minimum:
 
 ```bash
-cargo test -p phalcom-type-meta
-cargo test -p phalcom-compiler-artifact
-cargo test -p phalcom-modules
-cargo test -p phalcom-semantic
-cargo test -p phalcom-core --lib
+cargo test -p telos-type-meta
+cargo test -p telos-compiler-artifact
+cargo test -p telos-modules
+cargo test -p telos-semantic
+cargo test -p telos-core --lib
 ```
 
-If full `phalcom-semantic` or `phalcom-core` suites are prohibitively slow, R4 still requires their relevant complete artifact/canonical/session partitions plus a recorded reason for any deferred unrelated corpus suite.
+If full `telos-semantic` or `telos-core` suites are prohibitively slow, R4 still requires their relevant complete artifact/canonical/session partitions plus a recorded reason for any deferred unrelated corpus suite.
 
 ## T8.3 Freeze current schema/ABI contract
 
@@ -2710,26 +2710,26 @@ The implementer should keep this matrix current and execute commands at the spec
 ## Compile gates
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-type-meta --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-compiler-artifact --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-modules --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic --lib
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-type-meta --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-compiler-artifact --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-modules --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic --lib
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --lib
 ```
 
 ## Test-target compile gates
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-compiler-artifact --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --lib --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib --no-run
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test artifact_allocation --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-compiler-artifact --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --lib --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib --no-run
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test artifact_allocation --no-run
 ```
 
 ## Artifact transport
 
 ```bash
-cargo test -p phalcom-compiler-artifact
+cargo test -p telos-compiler-artifact
 ```
 
 ## Canonical image/query
@@ -2746,25 +2746,25 @@ canonical image freeze / dependency closure
 ## Core allocation
 
 ```bash
-cargo test -p phalcom-core --test artifact_allocation -- --nocapture --test-threads=1
+cargo test -p telos-core --test artifact_allocation -- --nocapture --test-threads=1
 ```
 
 ## Core failpoint retry
 
 ```bash
-cargo test -p phalcom-core --lib loaded_artifact_prepublication_failures_are_retryable -- --nocapture
+cargo test -p telos-core --lib loaded_artifact_prepublication_failures_are_retryable -- --nocapture
 ```
 
 ## CLI smoke
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test cli-smoke
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test cli-smoke
 ```
 
 ## SlotMap source regression
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p phalcom-core --bin phalcom -- packages/slotmap/tests/runtime
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo run -p telos-core --bin telos -- packages/slotmap/tests/runtime
 ```
 
 ## Broad compile
@@ -2977,7 +2977,7 @@ product origin
 
 This is a starting map, not permission for broad edits.
 
-## `phalcom-compiler-artifact`
+## `telos-compiler-artifact`
 
 Likely focused files:
 
@@ -2999,7 +2999,7 @@ transport/validation only
 no current semantic decision logic
 ```
 
-## `phalcom-semantic/src/artifact`
+## `telos-semantic/src/artifact`
 
 Canonical P7/current path:
 
@@ -3051,7 +3051,7 @@ witness_import.rs
 
 Do not mechanically preserve or delete based on file age. Classify by final authority.
 
-## `phalcom-semantic`
+## `telos-semantic`
 
 Key integration:
 
@@ -3073,7 +3073,7 @@ checker/analysis/*
 
 Avoid unrelated semantic rewrites.
 
-## `phalcom-modules`
+## `telos-modules`
 
 Likely:
 
@@ -3086,7 +3086,7 @@ source import ordinal helpers
 
 Do not create artifact-owned project identity.
 
-## `phalcom-core`
+## `telos-core`
 
 Key files:
 
@@ -3508,7 +3508,7 @@ The focused discriminator must inspect the lowered default-body requirement
 slot (55 for this fixture), prove that runtime materialization places the
 exact selected `Array.iterator` target at both slot 29 and slot 55, preserve a
 generic forwarded call through slot 29, and show that a missing target still
-fails closed. Then run the exact `iterator_skip_take_takewhile.ph` CLI gate.
+fails closed. Then run the exact `iterator_skip_take_takewhile.telos` CLI gate.
 This is a compiler/runtime layout contract amendment within T7; do not close
 T7 or P2.R4 until its focused runtime and artifact-backed acceptance passes.
 

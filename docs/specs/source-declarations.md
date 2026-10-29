@@ -24,7 +24,7 @@ The authored order is canonical: visibility precedes implementation, and
 `native`. The normalized products remain orthogonal after parsing, but
 noncanonical source permutations are rejected.
 
-```phalcom
+```telos
 native class Buffer {
   private mut _storage: Bytes
   module mut _cursor: Int
@@ -64,7 +64,7 @@ categories:
 | --- | --- |
 | no visibility modifier | `Public` |
 | `private`, `protected`, `module`, `package`, `internal` | corresponding visibility |
-| no implementation modifier | `Phalcom` |
+| no implementation modifier | `Telos` |
 | `native`, `foreign`, `intrinsic` | corresponding implementation kind |
 | `primitive` | independent primitive classification flag |
 
@@ -90,7 +90,7 @@ ordinary authorization. Universe provenance remains an independent fact for
 bootstrap, primordial identities, and Universe-only metadata legality.
 
 The same relation governs direct, cached, dynamic, reflective, and native
-invocation. Native execution inherits the authority of the Phalcom declaration
+invocation. Native execution inherits the authority of the Telos declaration
 it implements; a native implementation does not receive blanket internal
 privilege.
 
@@ -116,7 +116,7 @@ existing protocol semantics.
 ## 5. Native, foreign, and intrinsic declarations
 
 `native` identifies a declaration whose live implementation is supplied by the
-host Phalcom runtime/VM or native primitive subsystem rather than by a Phalcom
+host Telos runtime/VM or native primitive subsystem rather than by a Telos
 source body. The host subsystem depends on the declaration category, and the
 source/native descriptor must agree on the declaration's identity,
 signature/domain, visibility, and owner provenance. It does not itself grant
@@ -134,7 +134,7 @@ category that admits intrinsic implementation.
 
 For intrinsic type members:
 
-```phalcom
+```telos
 intrinsic type Map<F: Type -> Type>: Type
 ```
 
@@ -181,7 +181,7 @@ structured products above. They may present:
 
 ```text
 visibility: public | private | protected | module | package | internal
-implementation: phalcom | native | foreign | intrinsic
+implementation: telos | native | foreign | intrinsic
 primitive: true | false
 ```
 

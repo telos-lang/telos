@@ -38,7 +38,7 @@ resurrection. C# shipped finalizers *and* still needed `IDisposable`, which is w
 actually use. Every language that took release-on-collect ended up with explicit disposal as
 well, having paid for both.
 
-Phalcom also has the mechanism already, twice: frame tokens (ADR-0013) and the generational
+Telos also has the mechanism already, twice: frame tokens (ADR-0013) and the generational
 `SlotMap` that makes a stale handle a **defined panic rather than undefined behavior**. A
 resource table is that same idea a third time.
 
@@ -56,7 +56,7 @@ server holds a listening socket for its whole life, and a scope-only design cann
 ### 3. `Resource` is a real root class; the other IO axes are duck-typed
 
 `File` needs to be readable, writable, seekable **and** closeable — four axes against one `extends`
-slot (U-INH single inheritance; Phalcom has no traits or mixins). Only one axis gets reified, and
+slot (U-INH single inheritance; Telos has no traits or mixins). Only one axis gets reified, and
 it is closeability:
 
 ```
@@ -109,12 +109,12 @@ It is **synchronous**, and does not return a `Future`. Four precedents point the
 - **Lua** has `__gc` finalizers and *still* added to-be-closed variables (`local f <close>`,
   `__close`) in 5.4 — synchronous, scope-exit — because `__gc` timing is unpredictable.
 - **Wren**, the nearest sibling: a foreign class's `finalize` runs during GC and may not call back
-  into the VM at all. A GC-time hook in a Phalcom-shaped VM likewise could not run `.ph` code,
+  into the VM at all. A GC-time hook in a Telos-shaped VM likewise could not run `.telos` code,
   allocate, or re-enter the interpreter — so it could never await, settle a `Future`, or reach the
   reactor.
 
 Two cleanups were being conflated. **Safety-net** cleanup cannot be asynchronous in any of these
-languages; **explicit** cleanup can. Phalcom has no safety net by §1, so async `close` would break
+languages; **explicit** cleanup can. Telos has no safety net by §1, so async `close` would break
 nothing — but all four made synchronous scoped cleanup the *primary* mechanism, and async variants
 are additions bolted alongside.
 
@@ -142,7 +142,7 @@ again, and a close that cannot report a failed flush loses data silently.
 
 ### 4. A generation-tagged resource table in the VM
 
-The OS handle lives in a VM-side table, not in the Phalcom object. The object holds a
+The OS handle lives in a VM-side table, not in the Telos object. The object holds a
 generation-tagged index. Disposal bumps the generation.
 
 Consequences that make this the load-bearing choice:
@@ -169,7 +169,7 @@ set `strictResources(true)`.
 
 No dedicated syntax for now. Scoped cleanup is written with the existing `ensure`:
 
-```phalcom
+```telos
 const f = File.open("a.txt").await
 { f.readAll.await } .ensure { f.close.await }
 ```
@@ -285,7 +285,7 @@ Selector spellings follow [TDR-0011](./0011-selector-signature-encoding-and-disp
 (comma form; `openWith(_, mode:)` is one selector with a labelled second parameter) and
 [TDR-0036](./0036-no-default-arguments-keep-selector-identity-pristine.md) (no default
 arguments — `open`/`create`/`openWith` are three selectors, not one with defaults). Native
-primitives carry the trailing `_` marker (`close_`, `read_`, `write_`) with the `.ph` surface above
+primitives carry the trailing `_` marker (`close_`, `read_`, `write_`) with the `.telos` surface above
 them, per U-NATIVE-MARKER.
 
 `File#path` is deliberately **not** a `Future`: it is cached at open time and cannot block. 0068 §1

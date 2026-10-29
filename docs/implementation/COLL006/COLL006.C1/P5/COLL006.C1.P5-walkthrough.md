@@ -33,7 +33,7 @@ The user supplied and approved disposition 2, splitting G6.A P5-owned acceptance
 from G6.B full-package certification. The P5 plan, checkpoint, historical
 consultation resolution, P9 obligations, and parse docs now reflect that ruling.
 
-`core/list-source-snapshot-test.ph` imports no TextSource or parse.text module.
+`core/list-source-snapshot-test.telos` imports no TextSource or parse.text module.
 It tests empty/singleton/populated sources, separately observable append,
 replacement, and middle-removal isolation, Cursor boundaries/offsets, satisfy
 and select success/rejection, prefix parsing, ordered complete input, and
@@ -65,7 +65,7 @@ All Cargo commands used `RUSTFLAGS=''` and the pinned toolchain.
 
 | Command/filter | Result |
 |---|---|
-| `cargo run -p phalcom-core --bin phalcom -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.ph` | normal exit, exact PASS marker |
+| `cargo run -p telos-core --bin telos -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.telos` | normal exit, exact PASS marker |
 | core `parse_list_source_snapshot` | 2 passed |
 | core lib `heap::buffer::tests` | 5 passed (includes reservation reuse) |
 | core lib `heap::slice::tests` | 5 passed |
@@ -137,12 +137,12 @@ Verification on this follow-up:
 
 | Command/filter | Result |
 |---|---|
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections` | 13 passed, including `map_key_overwrite_and_remove_idempotence` |
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package` | 4 Rust tests selected: 3 passed, 1 failed; 11 of 12 runtime fixtures passed |
+| `RUSTFLAGS='' cargo test -p telos-core --test core core_collections` | 13 passed, including `map_key_overwrite_and_remove_idempotence` |
+| `RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package` | 4 Rust tests selected: 3 passed, 1 failed; 11 of 12 runtime fixtures passed |
 
 The original project compile errors from the String/Substring and
 `Option<Int>`/`Int` mismatches are cleared. The remaining package failure is in
-`packages/parse/tests/runtime/src/core/source-test.ph`, in the token-backed
+`packages/parse/tests/runtime/src/core/source-test.telos`, in the token-backed
 Cursor `current`/`advance` assertions involving `Option<Token>`. The compiler
 reports `associated family invocation lowering is not implemented until
 associated semantic resolution lands` from the associated-invocation lowering
@@ -164,11 +164,11 @@ this closeout. The final package gate and its runtime corpus now pass:
 
 | Evidence | Result |
 |---|---|
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package -- --nocapture` | 4/4 Rust integration checks passed |
+| `RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package -- --nocapture` | 4/4 Rust integration checks passed |
 | Runtime fixture corpus selected by the package gate | 13/13 fixtures passed, including Mini-TOML and token-backed Cursor coverage |
-| `cargo test -p phalcom-ast --test integration interpolated_string_synthetic_getters_use_outer_range` | 1 passed |
-| `RUSTFLAGS='' cargo test -p phalcom-core --test core interpolation_of_generic_data_projections_matches_with_product_optimization_modes -- --nocapture` | Passed |
-| `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic generic_immutable_field_accepts_a_call_valued_constructor_write -- --nocapture` | Passed |
+| `cargo test -p telos-ast --test integration interpolated_string_synthetic_getters_use_outer_range` | 1 passed |
+| `RUSTFLAGS='' cargo test -p telos-core --test core interpolation_of_generic_data_projections_matches_with_product_optimization_modes -- --nocapture` | Passed |
+| `RUSTFLAGS='' cargo test -p telos-semantic --test semantic generic_immutable_field_accepts_a_call_valued_constructor_write -- --nocapture` | Passed |
 
 The package corpus exercises recursive typed Mini-TOML parser composition,
 generic `select<U>`, `Cursor<ListSource<Token>>::current`, exact nested

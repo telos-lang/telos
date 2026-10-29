@@ -12,7 +12,7 @@ verification: FOCUSED_TESTED
 
 Added the Category A comment “Returns the nonnegative greatest common
 divisor; gcd(0, 0) is zero.” immediately above IntegerMath.gcd’s @class
-annotation in packages/universe/src/math/integer.ph. No executable source,
+annotation in packages/universe/src/math/integer.telos. No executable source,
 signature, declaration, import, or owner changed.
 
 ## Evidence
@@ -24,7 +24,7 @@ signature, declaration, import, or owner changed.
   no additions or removals, 20 changed source hashes, and an exact match
   between the current overlay and live changed-hash map.
 - Source commit: 3529334b9f7d10c172159b14acd224bf1abfd409.
-- math/integer.ph SHA-256:
+- math/integer.telos SHA-256:
   b8676ffb44da904bd038ee4db4bb796eb56b7e96daee09f0751c2100b7c0bfe9.
 
 ## Decisions and residual work

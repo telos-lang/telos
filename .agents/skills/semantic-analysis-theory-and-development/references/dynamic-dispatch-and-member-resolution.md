@@ -17,7 +17,7 @@ A useful decomposition is:
 
 Static analysis may know only an abstract receiver set, so it computes a set of possible step-5 targets. It must not add types to selector identity merely to make resolution easier.
 
-## 2. Current Phalcom anchor
+## 2. Current Telos anchor
 
 **CURRENT:** current semantic `CallableId` contains owner `ClassId`, canonical selector string, and `DispatchSide::{Instance, Class}`. Semantic queries include receiver member lookup, completion members, ancestry tests, callable summaries, and inferred receiver expression facts. Current typing architecture analysis explicitly recommends that future type annotations remain non-dispatching and not alter selector identity.
 
@@ -38,11 +38,11 @@ If `R#` is unbounded/dynamic, return a dynamic candidate state rather than an em
 
 ## 4. Instance side, class side, and metaclasses
 
-Phalcom is class-based with class-side behavior. Do not treat `Foo` and an instance of `Foo` as the same receiver domain.
+Telos is class-based with class-side behavior. Do not treat `Foo` and an instance of `Foo` as the same receiver domain.
 
 ```text
 Instance(Foo)   -> instance-side lookup
-ClassObject(Foo)-> class-side/metaclass lookup according to Phalcom model
+ClassObject(Foo)-> class-side/metaclass lookup according to Telos model
 ```
 
 If metaclass inheritance differs from ordinary class inheritance, static lookup must model that exactly. A convenience “static methods HashMap” that skips metaclass semantics can make completion appear correct while reflection/super/runtime dispatch disagrees.
@@ -78,7 +78,7 @@ This preserves better diagnostics and refactoring behavior.
 
 ## 7. Method families, partial selectors, and packs
 
-Phalcom-specific selector semantics can include open method families or call-site label completion. **CURRENT:** `ValueShape::Family { receiver, base }` exists to retain an open method family until call-site selector information is known.
+Telos-specific selector semantics can include open method families or call-site label completion. **CURRENT:** `ValueShape::Family { receiver, base }` exists to retain an open method family until call-site selector information is known.
 
 Keep the distinction between:
 

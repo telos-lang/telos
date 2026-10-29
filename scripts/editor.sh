@@ -7,9 +7,9 @@ usage() {
 Usage: scripts/editor.sh <lane>
 
 Lanes:
-  lsp         Run all phalcom-lsp unit + integration tests
-  vsphalcom   Build phalcom-lsp, then run VS Code extension-host tests
-  all         Run lsp then vsphalcom
+  lsp         Run all telos-lsp unit + integration tests
+  vstelos   Build telos-lsp, then run VS Code extension-host tests
+  all         Run lsp then vstelos
   vsix        Build/package the VS Code extension as an installable VSIX
 USAGE
 }
@@ -17,19 +17,19 @@ USAGE
 lane="${1:-}"
 case "$lane" in
   lsp)
-    cargo test -p phalcom-lsp
+    cargo test -p telos-lsp
     ;;
-  vsphalcom)
-    cargo build -p phalcom-lsp
-    npm --prefix tools/vsphalcom test
+  vstelos)
+    cargo build -p telos-lsp
+    npm --prefix tools/vstelos test
     ;;
   all)
-    cargo test -p phalcom-lsp
-    cargo build -p phalcom-lsp
-    npm --prefix tools/vsphalcom test
+    cargo test -p telos-lsp
+    cargo build -p telos-lsp
+    npm --prefix tools/vstelos test
     ;;
   vsix)
-    npm --prefix tools/vsphalcom run vsix
+    npm --prefix tools/vstelos run vsix
     ;;
   -h|--help|"")
     usage

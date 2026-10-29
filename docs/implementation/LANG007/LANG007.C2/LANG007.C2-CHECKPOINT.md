@@ -7,7 +7,7 @@ kind: checkpoint-record
 status: COMPLETE
 completion: IMPLEMENTED
 verification: FOCUSED_TESTED
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 requirements_baseline_revision: 1a1e5ab022c84ad979a28994a5a135121baaaeaa
 requirements_baseline_subject: "feat(lang007): continue C2 universe implementation"
@@ -70,8 +70,8 @@ next_plan: LANG007.C2.P2
 | Gate | Scope | Result |
 |---|---|---|
 | G1-G4 focused semantic regressions | `foundations::{type_model,generics_core,substitution,generic_application}` | PASS: 16, 8, 4, and 10 selected tests |
-| G5 metadata and C1 closure | `integration::{metadata,type_member_closure}` and `phalcom-type-meta` | PASS: 16, 9, and 6 tests |
-| Affected crate checks | `phalcom-type-meta`, `phalcom-semantic`, `phalcom-core` | PASS |
+| G5 metadata and C1 closure | `integration::{metadata,type_member_closure}` and `telos-type-meta` | PASS: 16, 9, and 6 tests |
+| Affected crate checks | `telos-type-meta`, `telos-semantic`, `telos-core` | PASS |
 | Hygiene | `cargo fmt --all -- --check`, `git diff --check` | PASS |
 
 ### Deferred verification
@@ -141,7 +141,7 @@ P2 must elaborate source `*` / `**` / `***` directly into P1 canonical terms. It
 - Schema v4 requires explicit aligned parameter modes for emitted lambdas; schema v1-v3 bundles interpret missing mode vectors as all `Single` and reject v4 scoped pack/mode features.
 - Public variadic aliases (such as `type AddHead<*Ts> = (Int, *Ts)`) encode, decode, and validate structurally without loss of lane or mode identity.
 - Structural and interface fingerprints are proven sensitive to lambda parameter modes.
-- Gate G2 verified: `phalcom-type-meta` (`schema_compat`: 8 tests) and `phalcom-semantic` (`integration::metadata`: 18 tests) PASS.
+- Gate G2 verified: `telos-type-meta` (`schema_compat`: 8 tests) and `telos-semantic` (`integration::metadata`: 18 tests) PASS.
 
 ### G1 whole-pack inference closure established (LANG007.C2.P3)
 
@@ -261,7 +261,7 @@ Third, a live-source implementation detail may drift mechanically from a plan. M
 
 # 3. Bounded C2 acceptance objective
 
-`LANG007.C2` is accepted when Phalcom can statically represent, bind, project, compose, forward, expand, substitute, persist, and incrementally re-evaluate variable-length **positional**, **labeled**, and **complete two-lane type packs** using the already-ratified `*` / `**` / `***` algebra, while preserving C1's canonical structural type model and keeping type-level computation out of the VM.
+`LANG007.C2` is accepted when Telos can statically represent, bind, project, compose, forward, expand, substitute, persist, and incrementally re-evaluate variable-length **positional**, **labeled**, and **complete two-lane type packs** using the already-ratified `*` / `**` / `***` algebra, while preserving C1's canonical structural type model and keeping type-level computation out of the VM.
 
 The end-to-end C2 vertical is:
 
@@ -365,7 +365,7 @@ The surrounding grammar changes whether the operation means **capture**, **expan
 
 Therefore:
 
-```phalcom
+```telos
 *P
 **P
 ***P
@@ -390,7 +390,7 @@ unless a future explicit language decision changes the ratified algebra.
 
 `...` is outside this algebra. C2 must not recognize either of the following as generic/type-pack syntax:
 
-```phalcom
+```telos
 ...P
 <...Ts>
 ```
@@ -462,7 +462,7 @@ Absent such an existing exact abstraction, a new complete-pack kind is the archi
 
 Adding an internal complete-pack kind does **not** automatically ratify a public source spelling such as:
 
-```phalcom
+```telos
 P: CompleteTypePack
 ```
 
@@ -474,13 +474,13 @@ The current `KindSyntax` exposes `Type`, `RecordRow`, `TypePack`, and `LabeledTy
 
 C2 must encode the distinction between:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
 and:
 
-```phalcom
+```telos
 *P
 ```
 
@@ -528,7 +528,7 @@ name + kind + variance
 
 C2 must include binder mode in that semantic identity/versioning decision. Otherwise these two public interfaces:
 
-```phalcom
+```telos
 class C<P: TypePack> {}
 class C<*P> {}
 ```
@@ -575,7 +575,7 @@ At minimum C2 must enforce:
 
 Canonical positive shapes include:
 
-```phalcom
+```telos
 class A<T> {}
 class B<T, *Ts> {}
 class C<T, **Ls> {}
@@ -860,13 +860,13 @@ Source arity is not canonical semantic arity.
 
 For:
 
-```phalcom
+```telos
 class C<T, *Ts> {}
 ```
 
 and source:
 
-```phalcom
+```telos
 C<Int, String, Bool>
 ```
 
@@ -887,7 +887,7 @@ This preserves the existing `TypeData::Applied`, arrow-kind application, `Generi
 
 For:
 
-```phalcom
+```telos
 class C<T, ***P> {}
 ```
 
@@ -905,13 +905,13 @@ No `VariadicAppliedType` is permitted.
 
 Variadic binders can capture zero elements. Therefore:
 
-```phalcom
+```telos
 class V<*Ts> {}
 ```
 
 must distinguish:
 
-```phalcom
+```telos
 V      // unsaturated constructor
 V<>    // saturated specialization with Ts = []
 ```
@@ -942,7 +942,7 @@ C2 must make type Tuple formation consume lane-aware expansion entries while pre
 
 Examples:
 
-```phalcom
+```telos
 (*P,)
 (**L,)
 (***Q,)
@@ -984,7 +984,7 @@ Tuple expansion must preserve:
 
 The ratified callable-domain specs make the static forms:
 
-```phalcom
+```telos
 (*P,) -> R
 (**L,) -> R
 (***Q,) -> R
@@ -1156,25 +1156,25 @@ formatted source strings as canonical identity
 
 Public-interface fingerprint examples that must differ:
 
-```phalcom
+```telos
 P: TypePack
 ```
 
 vs:
 
-```phalcom
+```telos
 *P
 ```
 
 and:
 
-```phalcom
+```telos
 *P
 ```
 
 vs:
 
-```phalcom
+```telos
 ***P
 ```
 
@@ -1223,7 +1223,7 @@ C2 must not use a whole-workspace invalidation/reset as the normal way to make t
 
 A binder such as:
 
-```phalcom
+```telos
 class C<*Ts> {}
 ```
 
@@ -1357,9 +1357,9 @@ The following live areas are expected C2 owners. Exact helper names may drift, b
 
 | Layer | Live path / symbol | C2 requirement |
 |---|---|---|
-| tokenization | `phalcom-ast/src/token.rs` — `Asterisk`, `DoubleAsterisk`, `TripleAsterisk`, `DotDotDot` | reuse tokens; do not make `...` a pack token |
-| shared lane mode | `phalcom-ast/src/ast.rs` — `ExpansionMode` | reuse/generalize for expansion syntax where semantically identical |
-| runtime rest mode | `phalcom-ast/src/ast.rs` — `RestMode` | do not conflate runtime capture ownership with generic binder semantics accidentally |
+| tokenization | `telos-ast/src/token.rs` — `Asterisk`, `DoubleAsterisk`, `TripleAsterisk`, `DotDotDot` | reuse tokens; do not make `...` a pack token |
+| shared lane mode | `telos-ast/src/ast.rs` — `ExpansionMode` | reuse/generalize for expansion syntax where semantically identical |
+| runtime rest mode | `telos-ast/src/ast.rs` — `RestMode` | do not conflate runtime capture ownership with generic binder semantics accidentally |
 | generic binder AST | `GenericParameterSyntax` | add/represent binder mode and operator span |
 | kind syntax | `KindSyntax` | internal complete kind need not imply public syntax; add only if ratified |
 | generic application AST | `TypeAnnotationExpr::Application` | replace flat argument assumption with lane-aware item representation |
@@ -1376,11 +1376,11 @@ The following live areas are expected C2 owners. Exact helper names may drift, b
 | materialization | `types/instantiation.rs` | same; retain `GenericInstantiation` authority |
 | inference | `checker/inference.rs`, `checker/row_inference.rs` | whole-pack kinded inference only; no decomposition solver |
 | projection | `types/projection.rs` | reuse C1 Tuple projections and normalization outcome discipline |
-| metadata schema | `phalcom-type-meta/src/{kind,type_node,generic}.rs` | stable nodes + binder mode |
-| metadata export | `phalcom-semantic/src/metadata/export.rs` | export/fingerprint/validate new durable forms |
-| source index | `phalcom-semantic/src/source_index/*` | parameter/operator references preserve one canonical target |
+| metadata schema | `telos-type-meta/src/{kind,type_node,generic}.rs` | stable nodes + binder mode |
+| metadata export | `telos-semantic/src/metadata/export.rs` | export/fingerprint/validate new durable forms |
+| source index | `telos-semantic/src/source_index/*` | parameter/operator references preserve one canonical target |
 | incremental products | semantic snapshot/invalidation/fingerprint paths | cold/incremental parity |
-| tests | `phalcom-ast/tests`, `phalcom-semantic/tests` | focused syntax, semantics, metadata, incremental, negative coverage |
+| tests | `telos-ast/tests`, `telos-semantic/tests` | focused syntax, semantics, metadata, incremental, negative coverage |
 
 ---
 

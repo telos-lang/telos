@@ -26,14 +26,14 @@ Primary files:
 - [state.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/pyrefly/lib/state/state.rs) — dependency graph, epochs, dirty propagation, and recheck loop.
 - [calculation.rs](https://github.com/facebook/pyrefly/blob/43467e64e36550f232a18e89f24fda79b1020b6b/crates/pyrefly_graph/src/calculation.rs) — cached calculation cell.
 
-Phalcom mapping points:
+Telos mapping points:
 
-- phalcom-semantic/src/snapshot.rs
-- phalcom-lsp/src/semantic/engine.rs
-- phalcom-lsp/src/semantic/invalidation.rs
-- phalcom-lsp/src/semantic/infer.rs
-- phalcom-semantic/src/surface.rs
-- phalcom-semantic/src/identity.rs
+- telos-semantic/src/snapshot.rs
+- telos-lsp/src/semantic/engine.rs
+- telos-lsp/src/semantic/invalidation.rs
+- telos-lsp/src/semantic/infer.rs
+- telos-semantic/src/surface.rs
+- telos-semantic/src/identity.rs
 
 ## Architecture choice: module unit plus demand-driven internals
 
@@ -208,7 +208,7 @@ debug/report mode:
 
 This is a core memory optimization. The system does not retain every intermediate representation for every module forever.
 
-Phalcom should add retention policy to semantic products. LSP features must not accidentally pin the full AST, binding table, and solver for the entire workspace.
+Telos should add retention policy to semantic products. LSP features must not accidentally pin the full AST, binding table, and solver for the entire workspace.
 
 ## Demand fast path
 
@@ -247,7 +247,7 @@ The module choice reduces:
 
 It also creates natural parallel work units. The trade-off is that an unchanged identifier inside a rebuilt module may be recalculated. Pyrefly accepts that cost because Rust execution and compact representation make full module solving cheap enough.
 
-Phalcom target:
+Telos target:
 
 ~~~text
 project scheduling:
@@ -263,7 +263,7 @@ published:
     immutable semantic generation
 ~~~
 
-## Phalcom target structures
+## Telos target structures
 
 Introduce an explicit stage model:
 
@@ -308,7 +308,7 @@ struct SemanticSnapshot {
 
 The worker builds candidates privately, checks cancellation, freezes Arcs, then publishes a complete generation.
 
-## Current Phalcom bridge
+## Current Telos bridge
 
 CURRENT or EXPERIMENTAL infrastructure already includes:
 
@@ -325,8 +325,8 @@ The missing architectural step is to make semantic products and their stage/revi
 
 Recommended migration:
 
-1. Move neutral source/module products from LSP into phalcom-semantic.
-2. Keep LSP request scheduling and worker ownership in phalcom-lsp.
+1. Move neutral source/module products from LSP into telos-semantic.
+2. Keep LSP request scheduling and worker ownership in telos-lsp.
 3. Make the checker read immutable products.
 4. Add query-local mutable solver state over a snapshot.
 5. Publish complete facts into a new generation.
@@ -384,4 +384,4 @@ source-to-publication latency
 
 ## Conclusion
 
-Pyrefly's semantic architecture is fast because it is executable state management: staged products, atomic publication, one writer per module, lock-free reads, demand scheduling, revision-aware invalidation, memory eviction, and epoch stabilization. Phalcom needs those concrete rules, not only the phrase “incremental semantic analysis.”
+Pyrefly's semantic architecture is fast because it is executable state management: staged products, atomic publication, one writer per module, lock-free reads, demand scheduling, revision-aware invalidation, memory eviction, and epoch stabilization. Telos needs those concrete rules, not only the phrase “incremental semantic analysis.”

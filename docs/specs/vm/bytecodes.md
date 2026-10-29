@@ -1,15 +1,15 @@
-# Phalcom Bytecode Specification
+# Telos Bytecode Specification
 
 **Status:** Draft 0.1 — normative VM instruction-set specification  
-**Specification layer:** Phalcom VM and Internals  
-**Implementation baseline:** `aureat/phalcom-lang`, `main`, repository state observed at commit `3d4d1a855337738eb86a056721e8c52f1cf3c18b`  
-**Primary implementation references:** `phalcom-core/src/bytecode.rs`, `phalcom-core/src/chunk.rs`, `phalcom-core/src/vm/dispatch.rs`
+**Specification layer:** Telos VM and Internals  
+**Implementation baseline:** `aureat/telos-lang`, `main`, repository state observed at commit `3d4d1a855337738eb86a056721e8c52f1cf3c18b`  
+**Primary implementation references:** `telos-core/src/bytecode.rs`, `telos-core/src/chunk.rs`, `telos-core/src/vm/dispatch.rs`
 
 ---
 
 ## 1. Scope
 
-This document specifies the canonical logical bytecode instruction set executed by the Phalcom virtual machine.
+This document specifies the canonical logical bytecode instruction set executed by the Telos virtual machine.
 
 It defines:
 
@@ -18,7 +18,7 @@ It defines:
 - instruction-pointer and control-transfer semantics;
 - the value-stack discipline;
 - constant, metadata, and executable-semantic references;
-- the meaning of every instruction in the current Phalcom instruction set;
+- the meaning of every instruction in the current Telos instruction set;
 - ordinary completion, abrupt completion, and non-local control transfer;
 - bytecode validity requirements;
 - source-location requirements;
@@ -27,7 +27,7 @@ It defines:
 
 This document does **not** define a portable serialized bytecode file format. The reference VM currently represents bytecode as a typed instruction vector, not as a byte stream. A future serialized representation may be standardized separately without changing the logical instruction semantics defined here.
 
-The source-language specification remains authoritative for source-level observable semantics. This document is authoritative for the canonical Phalcom VM instruction language and for the behavior of conforming implementations that claim compatibility with that instruction language.
+The source-language specification remains authoritative for source-level observable semantics. This document is authoritative for the canonical Telos VM instruction language and for the behavior of conforming implementations that claim compatibility with that instruction language.
 
 ---
 
@@ -43,11 +43,11 @@ A statement marked **Compiler note** describes lowering performed by the referen
 
 ## 3. Specification layers
 
-Phalcom distinguishes three semantic layers.
+Telos distinguishes three semantic layers.
 
 | Layer | Authority | Responsibility |
 |---|---|---|
-| Source-language semantics | Normative | Defines observable meaning of Phalcom programs |
+| Source-language semantics | Normative | Defines observable meaning of Telos programs |
 | VM and bytecode semantics | Normative for the canonical VM | Defines executable units, machine transitions, instruction behavior, and VM invariants |
 | Reference implementation internals | Descriptive unless explicitly promoted | Defines Rust data structures, caches, allocation strategies, optimizer choices, and engineering details |
 
@@ -343,9 +343,9 @@ uses an instruction operand or semantic descriptor to determine the number and o
 
 ## 10. Surface absence and the private nil sentinel
 
-Phalcom source-level absence is `None`.
+Telos source-level absence is `None`.
 
-The VM may internally use a private nil/sentinel value for unread or uninitialized storage, but that private sentinel MUST NOT become observable as a Phalcom value.
+The VM may internally use a private nil/sentinel value for unread or uninitialized storage, but that private sentinel MUST NOT become observable as a Telos value.
 
 The instruction named `Nil` is historical VM nomenclature. Its normative effect is:
 
@@ -384,7 +384,7 @@ The reference implementation currently uses compact integer types, predominantly
 
 ## 12. Selector and argument conventions
 
-Phalcom selectors encode callable identity, including labeled argument structure.
+Telos selectors encode callable identity, including labeled argument structure.
 
 An `arity` operand counts values supplied by the static call sequence, but selector identity is not reducible to arity.
 
@@ -916,7 +916,7 @@ A conforming verifier or trusted-bytecode boundary SHOULD restrict this instruct
 
 # 18. Callable references, families, and associated invocation
 
-Phalcom distinguishes exact callable identity from callable families.
+Telos distinguishes exact callable identity from callable families.
 
 A family may represent all selector members matching a family specification rather than one already-resolved selector.
 
@@ -950,7 +950,7 @@ Invokes a compiler-resolved associated callable target using statically supplied
 
 The target is referenced through executable-semantic metadata.
 
-This instruction is valid only for associated-callable forms supported by Phalcom's associated lookup model.
+This instruction is valid only for associated-callable forms supported by Telos's associated lookup model.
 
 ---
 
@@ -1056,7 +1056,7 @@ invocation. See [Class Instance Fields and Construction](../objects/classes.md).
 
 Pushes the private initialization marker used to seed a source binding or
 immutable field slot that has not yet been initialized. The result is VM
-storage state, not a Phalcom value; it MUST NOT cross a guest-visible read or
+storage state, not a Telos value; it MUST NOT cross a guest-visible read or
 return boundary.
 
 ---
@@ -1235,7 +1235,7 @@ The resulting range MUST implement the language-defined range semantics independ
 
 An **argument pack** is a VM construction object used when a call cannot be fully represented by a simple static `arity` plus exact selector at compile time.
 
-It contains logically separate positional and labeled lanes and enough state to enforce Phalcom's argument-expansion rules.
+It contains logically separate positional and labeled lanes and enough state to enforce Telos's argument-expansion rules.
 
 The construction protocol is compiler-owned.
 
@@ -1591,7 +1591,7 @@ Family/pattern matching is a separate operation and MUST be represented as such.
 
 ## 31. Message-not-understood behavior
 
-Ordinary invocation lookup failure follows Phalcom's message-not-understood protocol.
+Ordinary invocation lookup failure follows Telos's message-not-understood protocol.
 
 Instructions whose contract explicitly performs a **probe**—for example bilateral `TryInvokeExact`—MAY return an internal unsupported state rather than immediately enter message-not-understood handling.
 
@@ -1703,9 +1703,9 @@ A conforming producer MUST NOT generate such sequences.
 
 ## 40. Malformed bytecode behavior
 
-The canonical Phalcom compiler produces trusted bytecode.
+The canonical Telos compiler produces trusted bytecode.
 
-If Phalcom later accepts bytecode from disk, plugins, network sources, or third-party compilers, the consumer MUST validate untrusted bytecode before execution or enforce equivalent safety dynamically.
+If Telos later accepts bytecode from disk, plugins, network sources, or third-party compilers, the consumer MUST validate untrusted bytecode before execution or enforce equivalent safety dynamically.
 
 Malformed bytecode MUST NOT be able to violate host memory safety.
 
@@ -1974,7 +1974,7 @@ GetDataComponent
 
 Conceptually:
 
-```phalcom
+```telos
 let x = 42
 x
 ```
@@ -1996,7 +1996,7 @@ The exact lowering is non-normative. The instruction effects are normative.
 
 Conceptually:
 
-```phalcom
+```telos
 receiver.doThing(arg)
 ```
 
@@ -2020,7 +2020,7 @@ After ordinary callee return, the call region is replaced by one result value.
 
 Conceptually:
 
-```phalcom
+```telos
 super.render()
 ```
 
@@ -2078,7 +2078,7 @@ A method invokes a block whose activation has a home-frame token referring to th
 
 Inside the block:
 
-```phalcom
+```telos
 return value
 ```
 
@@ -2341,9 +2341,9 @@ Where this document refers to a runtime concept whose detailed rules live in one
 
 These notes are descriptive and exist to keep the normative specification auditable against the current reference implementation.
 
-- `phalcom-core/src/bytecode.rs` defines the current `Bytecode` enum and variant-index/name correspondence.
-- `phalcom-core/src/chunk.rs` defines `Chunk`, including `code`, `constants`, `spans`, cache side tables, and executable-semantic metadata.
-- `phalcom-core/src/vm/dispatch.rs` contains the primary fetch/advance/dispatch execution loop and opcode handlers.
+- `telos-core/src/bytecode.rs` defines the current `Bytecode` enum and variant-index/name correspondence.
+- `telos-core/src/chunk.rs` defines `Chunk`, including `code`, `constants`, `spans`, cache side tables, and executable-semantic metadata.
+- `telos-core/src/vm/dispatch.rs` contains the primary fetch/advance/dispatch execution loop and opcode handlers.
 - The VM fetches one complete typed `Bytecode` instruction by instruction index.
 - The active frame's `ip` advances before the handler executes.
 - `Jump`, `JumpIfFalse`, `JumpIfNone`, `Loop`, and deoptimization guards therefore interpret relative offsets from the post-fetch instruction pointer.

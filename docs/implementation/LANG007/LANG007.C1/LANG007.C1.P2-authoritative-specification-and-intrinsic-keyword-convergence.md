@@ -11,7 +11,7 @@ depends_on:
   - LANG007.C1.P1 complete, implemented, and focused-tested
 follows: LANG007.C1.P1
 supersedes: null
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: main
 planning_revision: e99ad77923893afa00b46141c8cf88932cad8f78
 planning_revision_subject: "test(semantic): preserve class-side generic call products"
@@ -88,13 +88,13 @@ If any of those is missing, **STOP P2**. Finishing P1 is not P2 scope.
 
 ## 1. Goal
 
-Converge Phalcom's accepted decision registry, normative language specifications, source/presentation surface, and current LANG007 lifecycle records on the fully implemented C1 semantics, with `intrinsic` as the canonical fourth implementation-kind keyword, no live `@intrinsic` source attribute, one mathematically coherent multi-domain type-member calculus, and no accidental promotion of deferred generic/type-level features.
+Converge Telos's accepted decision registry, normative language specifications, source/presentation surface, and current LANG007 lifecycle records on the fully implemented C1 semantics, with `intrinsic` as the canonical fourth implementation-kind keyword, no live `@intrinsic` source attribute, one mathematically coherent multi-domain type-member calculus, and no accidental promotion of deferred generic/type-level features.
 
 ## 2. Checkpoint acceptance objective
 
 `LANG007.C1` owns the bounded objective:
 
-> Phalcom has one coherent, implemented, specified, durable compiler model for `TypePack`, `LabeledTypePack`, typed type-member arguments, canonical type-member identity, symbolic projections, Tuple `Positionals`/`Labeled`/`At`, structural `Map<F>`, open-row mapping, inference/materialization, stable metadata/source identity, canonical Universe anchors, and zero-VM structural type computation.
+> Telos has one coherent, implemented, specified, durable compiler model for `TypePack`, `LabeledTypePack`, typed type-member arguments, canonical type-member identity, symbolic projections, Tuple `Positionals`/`Labeled`/`At`, structural `Map<F>`, open-row mapping, inference/materialization, stable metadata/source identity, canonical Universe anchors, and zero-VM structural type computation.
 
 P1 is assumed to have implemented and focused-tested that vertical.
 
@@ -130,7 +130,7 @@ P2 is accepted when:
 Prepared against:
 
 ```text
-repository:          aureat/phalcom-lang
+repository:          aureat/telos-lang
 branch:              main
 planning revision:   e99ad77923893afa00b46141c8cf88932cad8f78
 revision subject:    test(semantic): preserve class-side generic call products
@@ -142,14 +142,14 @@ planning date:       2026-09-22
 
 At the planning revision:
 
-1. `phalcom-common/src/modifier.rs` already defines `ImplementationKind::{Phalcom, Native, Foreign, Intrinsic}` and exposes `is_intrinsic()` / `"intrinsic"` presentation.
-2. `phalcom-ast/src/token.rs` reserves `intrinsic` as a keyword and describes it as introducing compiler-intrinsic declarations.
-3. `phalcom-ast/tests/parser.rs` contains coverage for `intrinsic class`, `intrinsic data`, `intrinsic type` aliases, intrinsic fields/methods, and intrinsic structural type-member declarations.
+1. `telos-common/src/modifier.rs` already defines `ImplementationKind::{Telos, Native, Foreign, Intrinsic}` and exposes `is_intrinsic()` / `"intrinsic"` presentation.
+2. `telos-ast/src/token.rs` reserves `intrinsic` as a keyword and describes it as introducing compiler-intrinsic declarations.
+3. `telos-ast/tests/parser.rs` contains coverage for `intrinsic class`, `intrinsic data`, `intrinsic type` aliases, intrinsic fields/methods, and intrinsic structural type-member declarations.
 4. canonical Universe `Tuple` and `Record` source already use `intrinsic type ...` for the LANG007 structural type members.
-5. `BuiltinAttr::Intrinsic` still exists in `phalcom-ast/src/ast.rs`, and `BuiltinAttr::parse("intrinsic")` still classifies `@intrinsic` as a builtin attribute.
-6. `phalcom-core/src/compiler/attributes.rs` still installs a `MetadataExpander` for `BuiltinAttr::Intrinsic` and contains target handling for it.
-7. `phalcom-semantic/src/core_surface/presentation.rs` still renders internal native intrinsic metadata as source-like `@intrinsic(BoolNot)`.
-8. `phalcom-semantic/tests/semantic/integration/native_conformance.rs::test_presentation_ir_and_virtual_source` still requires that obsolete rendering.
+5. `BuiltinAttr::Intrinsic` still exists in `telos-ast/src/ast.rs`, and `BuiltinAttr::parse("intrinsic")` still classifies `@intrinsic` as a builtin attribute.
+6. `telos-core/src/compiler/attributes.rs` still installs a `MetadataExpander` for `BuiltinAttr::Intrinsic` and contains target handling for it.
+7. `telos-semantic/src/core_surface/presentation.rs` still renders internal native intrinsic metadata as source-like `@intrinsic(BoolNot)`.
+8. `telos-semantic/tests/semantic/integration/native_conformance.rs::test_presentation_ir_and_virtual_source` still requires that obsolete rendering.
 9. `NativeIntrinsicId` remains an internal native-surface metadata channel used by `BoolAnd`, `BoolOr`, and `BoolNot`; this is not the source attribute and must survive.
 10. `docs/specs/source-declarations.md` still states that `@intrinsic` is metadata-only.
 11. `docs/specs/type-members.md` still states that `@intrinsic` remains builtin metadata and uses the older `native type` model.
@@ -243,18 +243,18 @@ docs/specs/callables/references.md
 ### 4.5 Narrow code surface for `@intrinsic` retirement
 
 ```text
-phalcom-common/src/modifier.rs
-phalcom-ast/src/token.rs
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/parser.rs
-phalcom-core/src/compiler/attributes.rs
-phalcom-semantic/src/core_surface/presentation.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
-phalcom-native-meta/src/primitive.rs
-phalcom-native-surface/src/lib.rs
-phalcom-native-macros/src/lib.rs
-phalcom-native-surface-gen/src/main.rs
+telos-common/src/modifier.rs
+telos-ast/src/token.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/parser.rs
+telos-core/src/compiler/attributes.rs
+telos-semantic/src/core_surface/presentation.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
+telos-native-meta/src/primitive.rs
+telos-native-surface/src/lib.rs
+telos-native-macros/src/lib.rs
+telos-native-surface-gen/src/main.rs
 ```
 
 Native-meta/native-surface files are read-only boundary evidence unless final P1 mechanically moved ownership.
@@ -319,7 +319,7 @@ trait const generics
 generic associated types
 parameterized trait-associated members
 open/user-defined type families
-arbitrary compile-time Phalcom execution
+arbitrary compile-time Telos execution
 const arithmetic
 pack split/concatenation inference
 variadic callable inference
@@ -339,11 +339,11 @@ P2 assumes P1 established the complete semantic/compiler substrate.
 
 | Concept | Expected owner | P2 invariant |
 |---|---|---|
-| declaration implementation kind | `phalcom-common::modifier::ImplementationKind` | includes `Intrinsic` |
+| declaration implementation kind | `telos-common::modifier::ImplementationKind` | includes `Intrinsic` |
 | `intrinsic` keyword | AST lexer/parser/token layer | canonical source keyword |
-| builtin attributes | `phalcom-ast::BuiltinAttr` | `@intrinsic` removed after P2 |
+| builtin attributes | `telos-ast::BuiltinAttr` | `@intrinsic` removed after P2 |
 | compiler attribute expansion | compiler attributes registry | no intrinsic attribute expander |
-| internal native intrinsic IDs | `phalcom-native-meta::NativeIntrinsicId` | survives; not source attr |
+| internal native intrinsic IDs | `telos-native-meta::NativeIntrinsicId` | survives; not source attr |
 | source-like presentation | semantic core-surface presentation | legal current syntax only |
 | canonical type members | final P1 member registry | identity semantic, not text |
 | member signatures | final P1 signature owner | one parameter/result contract |
@@ -367,7 +367,7 @@ After P2:
 
 ```text
 ImplementationKind ::=
-    Phalcom
+    Telos
   | Native
   | Foreign
   | Intrinsic
@@ -376,8 +376,8 @@ ImplementationKind ::=
 Conceptually:
 
 ```text
-Phalcom
-    ordinary Phalcom implementation/body semantics
+Telos
+    ordinary Telos implementation/body semantics
 
 Native
     category-appropriate host/native binding implementation
@@ -394,7 +394,7 @@ Intrinsic
 
 For structural type members:
 
-```phalcom
+```telos
 intrinsic type Positionals: TypePack
 intrinsic type Labeled: LabeledTypePack
 intrinsic type At<I: Int>: Type
@@ -801,13 +801,13 @@ Do not rewrite TDR-0082/TDR-0088 bodies.
 Expected:
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     remove BuiltinAttr::Intrinsic and builtin parse/name registration
 
-phalcom-core/src/compiler/attributes.rs
+telos-core/src/compiler/attributes.rs
     remove @intrinsic MetadataExpander / target handling
 
-phalcom-semantic/src/core_surface/presentation.rs
+telos-semantic/src/core_surface/presentation.rs
     stop rendering @intrinsic(...)
     render ImplementationKind::Intrinsic as keyword when source-like
     preserve internal NativeIntrinsicId separately
@@ -816,8 +816,8 @@ phalcom-semantic/src/core_surface/presentation.rs
 ### 11.3 Tests
 
 ```text
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
 ```
 
 Add a small builtin-attribute regression if existing parser tests cannot directly prove `BuiltinAttr::parse("intrinsic") == None`.
@@ -1017,8 +1017,8 @@ T5 workspace/release deferred
 ### Mandatory during BUILD after coherent code cleanup
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance::test_presentation_ir_and_virtual_source
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance::test_presentation_ir_and_virtual_source
 ```
 
 Use `-- --list` once if exact semantic path drifted.
@@ -1026,11 +1026,11 @@ Use `-- --list` once if exact semantic path drifted.
 ### Mandatory at G2
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Run serially.
@@ -1040,7 +1040,7 @@ Run serially.
 Use final P1 handoff to select exact focused type-member suite; expected planning-revision form:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_members
 git diff --check
 ```
 
@@ -1048,7 +1048,7 @@ Also rerun T5 deletion/contradiction searches.
 
 ### Only if evidence demands
 
-Broader `phalcom-ast` or semantic suite only if narrow code cleanup shows cross-layer failure.
+Broader `telos-ast` or semantic suite only if narrow code cleanup shows cross-layer failure.
 
 ### Explicitly deferred / DO NOT RUN during BUILD
 
@@ -1157,13 +1157,13 @@ Modify `PROGRAM.md` only if its current checkpoint/plan map is stale after P1 co
    rg -n '@intrinsic' \
      docs/specs \
      docs/decisions/accepted \
-     phalcom-ast phalcom-common phalcom-semantic phalcom-core
+     telos-ast telos-common telos-semantic telos-core
 
    rg -n 'ImplementationKind::Intrinsic|BuiltinAttr::Intrinsic|intrinsic type' \
-     phalcom-common phalcom-ast phalcom-semantic phalcom-core
+     telos-common telos-ast telos-semantic telos-core
 
    rg -n 'TypePack|LabeledTypePack|RecordRow|TypeMember|TupleFromPacks|RecordRowMap' \
-     phalcom-semantic/src phalcom-type-meta/src
+     telos-semantic/src telos-type-meta/src
    ```
 
 6. Build a short current-state matrix with only P2-relevant facts:
@@ -1482,33 +1482,33 @@ focused regressions
 **Read/modify:**
 
 ```text
-phalcom-ast/src/ast.rs
+telos-ast/src/ast.rs
     BuiltinAttr
     BuiltinAttr::ALL
     BuiltinAttr::name
     BuiltinAttr::parse
 
-phalcom-core/src/compiler/attributes.rs
+telos-core/src/compiler/attributes.rs
     builtin attribute expander registration
     builtin attribute target handling
 
-phalcom-semantic/src/core_surface/presentation.rs
+telos-semantic/src/core_surface/presentation.rs
     MethodPresentation
     render_markdown
     render_virtual_source
 
-phalcom-ast/tests/parser.rs
-phalcom-semantic/tests/semantic/integration/native_conformance.rs
+telos-ast/tests/parser.rs
+telos-semantic/tests/semantic/integration/native_conformance.rs
 ```
 
 **Read only unless a mechanical compile consequence requires otherwise:**
 
 ```text
-phalcom-common/src/modifier.rs
-phalcom-native-meta/src/primitive.rs
-phalcom-native-surface/src/lib.rs
-phalcom-native-macros/src/lib.rs
-phalcom-native-surface-gen/src/main.rs
+telos-common/src/modifier.rs
+telos-native-meta/src/primitive.rs
+telos-native-surface/src/lib.rs
+telos-native-macros/src/lib.rs
+telos-native-surface-gen/src/main.rs
 ```
 
 ### Required implementation shape
@@ -1550,7 +1550,7 @@ Do not translate intrinsic declarations back to `native`.
 Use one local mapping equivalent to:
 
 ```text
-Phalcom   -> ""
+Telos   -> ""
 Native    -> "native "
 Foreign   -> "foreign "
 Intrinsic -> "intrinsic "
@@ -1635,8 +1635,8 @@ CV-06
 ### Tests to run now
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance::test_presentation_ir_and_virtual_source
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance::test_presentation_ir_and_virtual_source
 ```
 
 If the exact semantic filter drifted, inspect `-- --list` once and use the live path.
@@ -1644,7 +1644,7 @@ If the exact semantic filter drifted, inspect `-- --list` once and use the live 
 ### Tests explicitly deferred
 
 ```text
-full phalcom-ast suite
+full telos-ast suite
 full semantic suite
 full core runtime suite
 workspace tests
@@ -1686,19 +1686,19 @@ Prove the narrow production source/presentation migration before normative prose
 Run serially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Then:
 
 ```sh
 rg -n 'BuiltinAttr::Intrinsic|@intrinsic\(' \
-  phalcom-ast/src phalcom-core/src phalcom-semantic/src \
-  phalcom-ast/tests phalcom-semantic/tests
+  telos-ast/src telos-core/src telos-semantic/src \
+  telos-ast/tests telos-semantic/tests
 ```
 
 Expected:
@@ -1766,7 +1766,7 @@ Specify a four-way implementation category:
 
 ```text
 ImplementationKind ::=
-    Phalcom
+    Telos
   | Native
   | Foreign
   | Intrinsic
@@ -1800,7 +1800,7 @@ State explicitly that `intrinsic` being a lexical modifier does not mean every d
 
 Use the final accepted source surface, expected:
 
-```phalcom
+```telos
 intrinsic type Positionals: TypePack
 intrinsic type Labeled: LabeledTypePack
 intrinsic type At<I: Int>: Type
@@ -2015,7 +2015,7 @@ No runtime objecthood follows from kind/domain existence.
 
 Clarify:
 
-```phalcom
+```telos
 I: Int
 ```
 
@@ -2037,7 +2037,7 @@ Do not use broad class/trait generic examples that imply general const generics.
 
 Use:
 
-```phalcom
+```telos
 intrinsic type At<I: Int>: Type
 ```
 
@@ -2128,7 +2128,7 @@ Normatively include every law from §7.3.
 
 Explicit symbolic forms:
 
-```phalcom
+```telos
 P::Map<F>  // P : TypePack
 L::Map<F>  // L : LabeledTypePack
 R::Map<F>  // R : RecordRow
@@ -2179,7 +2179,7 @@ Explain that VM representation may share zero-product realization.
 
 Domain-native members do not make:
 
-```phalcom
+```telos
 impl (Int, String) {
     ...
 }
@@ -2305,10 +2305,10 @@ Run and classify each search.
 ```sh
 rg -n '@intrinsic' \
   docs/specs \
-  phalcom-ast/src \
-  phalcom-common/src \
-  phalcom-core/src \
-  phalcom-semantic/src
+  telos-ast/src \
+  telos-common/src \
+  telos-core/src \
+  telos-semantic/src
 ```
 
 Expected current-authority/source result:
@@ -2323,10 +2323,10 @@ An internal comment that refers to the retired spelling only for a migration dia
 
 ```sh
 rg -n 'ImplementationKind::Intrinsic|TokenKind::Intrinsic|intrinsic type' \
-  phalcom-common \
-  phalcom-ast \
-  phalcom-semantic \
-  phalcom-core/core/universe
+  telos-common \
+  telos-ast \
+  telos-semantic \
+  telos-core/core/universe
 ```
 
 Expected: keyword and implementation kind remain.
@@ -2335,11 +2335,11 @@ Expected: keyword and implementation kind remain.
 
 ```sh
 rg -n 'NativeIntrinsicId|intrinsic = Bool' \
-  phalcom-native-meta \
-  phalcom-native-surface \
-  phalcom-native-macros \
-  phalcom-native-surface-gen \
-  phalcom-core/src/primitive
+  telos-native-meta \
+  telos-native-surface \
+  telos-native-macros \
+  telos-native-surface-gen \
+  telos-core/src/primitive
 ```
 
 Expected: internal native intrinsic metadata remains.
@@ -2628,12 +2628,12 @@ do-not-redesign list
 Final stabilization, serially:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test parser intrinsic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic integration::native_conformance
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic foundations::type_members
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-ast
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test parser intrinsic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic integration::native_conformance
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic foundations::type_members
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-ast
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 git diff --check
 ```
 

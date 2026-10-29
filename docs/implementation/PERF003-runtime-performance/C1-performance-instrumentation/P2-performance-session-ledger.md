@@ -32,7 +32,7 @@ deferred_reason: null
 ## 0. Read this first — the meta-mistake that shaped the session
 
 - **I answered a perf question from memory and was wrong by ~7×.** Asked "how fast could
-  Phalcom theoretically be", I answered from a stored memory holding the U-BENCH Tier-0
+  Telos theoretically be", I answered from a stored memory holding the U-BENCH Tier-0
   baseline: *Skynet ~19–20× Wren, bare_send ~329 ns, allocation is the #1 lever, do
   U-PRIM-ABI before U-IC.* **Every one of those was superseded.** Real state at
   `5254586`: Skynet **2.7×**, bare_send **~144 ns**, U-PRIM-ABI **and** U-IC both landed,
@@ -66,7 +66,7 @@ deferred_reason: null
   `file:line` citations and an instruction to *flag contradictions between sources rather
   than reconcile them silently*.
 - **Result:** returned the full cut table, the current standing, every negative result,
-  and **three drift findings I had not asked for** (H15's silent pass; `phalcom-perf`
+  and **three drift findings I had not asked for** (H15's silent pass; `telos-perf`
   cited in docs but not registered as a `[[bin]]`; the tracker's stale U-IC/U-HOTPATH
   rows).
 - **Transferable:** the "report contradictions as findings, not nuisances" instruction is
@@ -83,9 +83,9 @@ deferred_reason: null
 
 ### C. Two-build protocol for the histogram — **worked, do not shortcut**
 
-- `cargo build -r --bin phalcom` → `/tmp/ph-default`; then
+- `cargo build -r --bin telos` → `/tmp/ph-default`; then
   `--features opcode-histogram` → `/tmp/ph-hist`; **then rebuild default**, because the
-  histogram build overwrites `target/release/phalcom`. Counts from the hist build, wall
+  histogram build overwrites `target/release/telos`. Counts from the hist build, wall
   from the default. Never time a counting build.
 
 ### D. Ran the opcode histogram — **succeeded; reproduced §3bb exactly**
@@ -119,8 +119,8 @@ deferred_reason: null
   ~5% arm tax that killed cut 009. It looked strictly better than cut 009: same win, none
   of the cost, and it *shrinks* the arm (drops the pop + underflow check).
 - **Why it is wrong:** `GetField`'s receiver is **not** always the frame receiver. Read
-  [`compiler/lib/scope.rs:31`](../../../../phalcom-core/src/compiler/lib/scope.rs)
-  (`emit_self`) and [`compiler/lib/expr.rs:259-271`](../../../../phalcom-core/src/compiler/lib/expr.rs):
+  [`compiler/lib/scope.rs:31`](../../../../telos-core/src/compiler/lib/scope.rs)
+  (`emit_self`) and [`compiler/lib/expr.rs:259-271`](../../../../telos-core/src/compiler/lib/expr.rs):
 
   | context | emitted | receiver is |
   |---|---|---|
@@ -157,11 +157,11 @@ deferred_reason: null
   A harness that degrades instead of failing emits numbers people believe.
 - **Blast radius:** SCOREBOARD §1's ×-vs-Wren column froze at `5254586`. **Cut 008
   landed** and cut 009 was judged with **no working comparator on the machine**. Cut 009's
-  rejection is still self-consistent (it was decided on Phalcom-only A/B), but cut 008's
+  rejection is still self-consistent (it was decided on Telos-only A/B), but cut 008's
   Wren column is unverified.
 - **Fix:** resolve `resources/wren/bin/wren_test` first, then the pre-`ec3b6af` external
   checkout (so an older working copy still resolves); **exit 1** when no comparator is
-  found; `ALLOW_NO_WREN=1` opts into Phalcom-only and says loudly that the run cannot
+  found; `ALLOW_NO_WREN=1` opts into Telos-only and says loudly that the run cannot
   refresh §1.
 - **Verified both halves** — resolves the in-repo binary; `WREN_TEST=/nonexistent` exits 1.
   H15's own "how to fill" prescribed exactly this ("default to the in-repo path so it
@@ -169,42 +169,42 @@ deferred_reason: null
 - **Still owed:** §1 is *still frozen*. The instrument is repaired; the re-measurement was
   not taken (see §3 — the box is never quiet).
 
-### IDEA 3 — F23: `for` is a `.ph` call chain — **SUCCEEDED on counts, NOT timed, NOT landable as-is**
+### IDEA 3 — F23: `for` is a `.telos` call chain — **SUCCEEDED on counts, NOT timed, NOT landable as-is**
 
 - **Route to it:** `for` is the suite's worst row (**10.7×**). Rather than look at opcodes
-  (as every cut 001–009 did), I read what the row actually *executes*: `core.ph`.
+  (as every cut 001–009 did), I read what the row actually *executes*: `core.telos`.
 - **What I found** — per element of `for (x in list)`:
 
   | step | frames |
   |---|---|
-  | `Iterable.iterate(cursor)` (`core.ph:649`) — inherited generic | 1, **plus `self.size` → `List.size => self.length_` (`core.ph:780`)** = 2 |
-  | `List.iteratorValue(cursor) => self.at(cursor)` (`core.ph:801`) | 1, **plus `List.at(i) { return self.at_(i) }` (`core.ph:782`)** = 2 |
+  | `Iterable.iterate(cursor)` (`core.telos:649`) — inherited generic | 1, **plus `self.size` → `List.size => self.length_` (`core.telos:780`)** = 2 |
+  | `List.iteratorValue(cursor) => self.at(cursor)` (`core.telos:801`) | 1, **plus `List.at(i) { return self.at_(i) }` (`core.telos:782`)** = 2 |
 
-  **Four `.ph` frames per element**, two of them pure forwarding wrappers over a floor
+  **Four `.telos` frames per element**, two of them pure forwarding wrappers over a floor
   primitive. Wren's `List.iterate`/`iteratorValue` are **both primitives** — zero frames.
 - **Expectation before the probe:** deleting the two wrappers removes exactly **2 frames ×
   1M elements = 2,000,001 `Return`s**.
 - **Probe:** give `List` its own `iterate` (using `self.length_`) and
-  `iteratorValue(cursor) => self.at_(cursor)`. **`core.ph` only — no Rust touched.**
+  `iteratorValue(cursor) => self.at_(cursor)`. **`core.telos` only — no Rust touched.**
 
   | | base `e66af34` | probe | Δ |
   |---|---|---|---|
-  | `for.ph` instructions | 59,000,705 | **53,000,704** | **−6,000,001 (−10.2%)** |
-  | `Return` (`.ph` frames) | 5,000,004 | **3,000,003** | **−2,000,001** |
+  | `for.telos` instructions | 59,000,705 | **53,000,704** | **−6,000,001 (−10.2%)** |
+  | `Return` (`.telos` frames) | 5,000,004 | **3,000,003** | **−2,000,001** |
   | stdout | `499999500000` | identical | — |
   | `--test lang` | — | 46 passed, 0 failed | green |
 
   **Prediction met to the digit.**
 - **Why it succeeded where cut 009 failed** — and this is the transferable part:
-  **F21's tax is paid for adding code to `run_until_inner`. A `core.ph` change leaves the
+  **F21's tax is paid for adding code to `run_until_inner`. A `core.telos` change leaves the
   dispatch loop byte-identical, so the tax cannot apply.** Cut 009's own probe 2 proves
-  the mechanism is *arm code in the loop*, not the win. A `core.ph` cut has no arm.
+  the mechanism is *arm code in the loop*, not the win. A `core.telos` cut has no arm.
 - **`List` is the outlier, not the pattern** — every other collection already calls its
   primitive directly in `iteratorValue`: `Map:928` `keyAt_`, `Set:978` `at_`,
   `Tuple:1019` `at_`, `Range:1110` `start_ + cursor`. **Only `List:801` goes through a
-  `.ph` hop.** So that half is a consistency fix with four precedents in the same file.
+  `.telos` hop.** So that half is a consistency fix with four precedents in the same file.
 - **The wider half:** `Iterable.iterate` calls `self.size` **per element**, and `size` is a
-  `.ph` wrapper over a native on *every* collection — that frame is paid by **all**
+  `.telos` wrapper over a native on *every* collection — that frame is paid by **all**
   iteration in the language, not just `List`.
 - **Why it is NOT landable as written:** methods are open (ADR-0026), so reopening `List`
   to override `size`/`at` would no longer affect `for`. Under **P2** that is a spec change,
@@ -212,8 +212,8 @@ deferred_reason: null
   proves the corpus never reopens `List`. Resolution already in tree: `VM::sealed_classes`
   sealed `Option`/`Some`/`None` at `8d401f4`; **sealing the kernel collections converts
   this whole family of wrapper collapses into behavior-invariant ones.**
-- **TDR-0017's floor rule does not block this.** That rule bars moving `.ph` → native
-  *for speed*. Collapsing a `.ph` wrapper into a call on an **existing** floor primitive is
+- **TDR-0017's floor rule does not block this.** That rule bars moving `.telos` → native
+  *for speed*. Collapsing a `.telos` wrapper into a call on an **existing** floor primitive is
   above the floor and does not engage it. Do not cite TDR-0017 to reject this.
 
 ---
@@ -241,7 +241,7 @@ deferred_reason: null
   ```
   benchmarks/vm/ab-guarded.py 15 full --bin base=/tmp/ph-base --bin probe=/tmp/ph-probe
   ```
-  (`/tmp` may be cleared; the probe is 2 edits to `core.ph`, reproducible from IDEA 3.)
+  (`/tmp` may be cleared; the probe is 2 edits to `core.telos`, reproducible from IDEA 3.)
 
 ---
 
@@ -252,10 +252,10 @@ Recorded so they are not laundered into the record by repetition:
 - **"Wren costs ~3 ns/instruction."** *Never measured.* I inferred it from Wren's
   47 ns/dispatch and a guessed instruction count, to argue the gap is per-instruction cost
   rather than instruction count. **Both halves of that decomposition are unmeasured.**
-  Phalcom's 9.1–9.5 ns/instr *is* measured (§3bb); Wren's is not. If you need it, count
+  Telos's 9.1–9.5 ns/instr *is* measured (§3bb); Wren's is not. If you need it, count
   Wren's instructions — do not inherit my number.
-- **"Phalcom retires ~24 instructions per method call vs Wren's ~5."** Same problem — the
-  Phalcom side is real (48.1M ÷ dispatches), the Wren side is a guess.
+- **"Telos retires ~24 instructions per method call vs Wren's ~5."** Same problem — the
+  Telos side is real (48.1M ÷ dispatches), the Wren side is a guess.
 - **"~4.6× decomposes as ~1.5× count × ~3× per-instruction cost."** Arithmetic over two
   guesses. It is a *hypothesis worth testing*, not a finding.
 
@@ -271,7 +271,7 @@ Recorded so they are not laundered into the record by repetition:
   real work: histograms, instruction deltas, `Return`-count deltas, correctness gates. The
   entire F23 result was produced on a box too loud to time on.
 - **`Return` count is a frame counter.** It was the cleanest signal in this session —
-  `.ph` frames pushed, exactly. Under-used.
+  `.telos` frames pushed, exactly. Under-used.
 - **The pair histogram** (`statically-adjacent opcode pairs`) prints at the bottom of the
   `opcode-histogram` stderr dump. For `for` at `e66af34`: `GetSelf -> InvokeLocal` 3,000,000
   (5.1%), `GetGlobal -> Invoke` 2,000,050, `Pop -> GetGlobal` 2,000,016. **These are fusion
@@ -302,6 +302,6 @@ Recorded so they are not laundered into the record by repetition:
 5. **F15 S4** (`CallFrame` 96 → ~32 B) — the sound version of IDEA 1's observation.
 
 **The structural claim worth carrying forward:** cuts 001–009 are **every one of them
-Rust/VM cuts**. No cut has touched `core.ph`'s call chains. That seam is unexplored *and*
+Rust/VM cuts**. No cut has touched `core.telos`'s call chains. That seam is unexplored *and*
 exempt from H16. The work list was declared "blocked on H16" — true of fusions,
 over-generalised to perf work in general.

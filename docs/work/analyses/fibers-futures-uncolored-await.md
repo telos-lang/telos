@@ -2,20 +2,20 @@
 
 **Status: ANALYSIS — conversation conclusions recorded 2026-07-21.** This file records design direction, costs, hazards, and proposed decision boundaries. It does not amend a specification or ratify a new API. Normative surface changes need a PDR or ADR.
 
-**Baseline:** Phalcom aa29e89cfc54f19d307ec862615e80dc89258920 (2026-07-21).
+**Baseline:** Telos aa29e89cfc54f19d307ec862615e80dc89258920 (2026-07-21).
 **External comparison:** vendored Wren source snapshot under [resources/wren/src/vm](../../../resources/wren/src/vm).
 
 Claims tagged **[V]** were verified by opening the cited repository artifact in this session. **[R]** is recalled precedent, not reopened externally. **[O]** is a proposed or still-unratified design position. This follows the repository's [citation discipline](../../theory/00-provenance-and-citation-discipline.md).
 
 Within a subsection, subsequent bullets and table rows inherit the immediately preceding warrant unless they declare a different one.
 
-Related: [Fibers & Futures](../../spec/current/concurrency.md), [TDR-0026](../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md), [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress unstarted work best-effort, interrupt nothing](../../decisions/proposed/future-cancel-is-renunciation.md), and [Wren yield analysis](wren-vs-phalcom-fiber-yield.md).
+Related: [Fibers & Futures](../../spec/current/concurrency.md), [TDR-0026](../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md), [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress unstarted work best-effort, interrupt nothing](../../decisions/proposed/future-cancel-is-renunciation.md), and [Wren yield analysis](wren-vs-telos-fiber-yield.md).
 
 ---
 
 ## 1. Executive conclusion
 
-**[O]** Keep fibers and await together. Phalcom should have one suspendable execution unit — Fiber — while Future represents an eventual outcome and its waiters. Await is direct-style suspension over that protocol; then/map/catch are continuation style over it. No second execution engine is justified.
+**[O]** Keep fibers and await together. Telos should have one suspendable execution unit — Fiber — while Future represents an eventual outcome and its waiters. Await is direct-style suspension over that protocol; then/map/catch are continuation style over it. No second execution engine is justified.
 
     Fiber      = execution, stack, frame ownership, and suspension
     Scheduler  = readiness, queueing, and external-completion progress
@@ -30,12 +30,12 @@ Related: [Fibers & Futures](../../spec/current/concurrency.md), [TDR-0026](../..
 | No async designation | Locked user direction | Future.async remains an operation starting work, not a declaration changing a method's type. |
 | @suspending | **[O]** recommendation | Documentation/API-contract attribute only; no dispatch, scheduler, type, or runtime effect. |
 | Future is outcome, not owner | **[O]** recommendation | Cancellation is renunciation; task lifetime belongs in a later scope abstraction. |
-| Common callback operations move to .ph | **[O]** direction | More paths may be suspension-transparent, but native-frame guard remains mandatory. |
+| Common callback operations move to .telos | **[O]** direction | More paths may be suspension-transparent, but native-frame guard remains mandatory. |
 | CannotYieldAcrossNativeFrame remains | Locked by TDR-0027 | Unsafe control transfer remains a catchable error, never an implementation accident. |
 
 ---
 
-## 2. Why uncolored await fits Phalcom
+## 2. Why uncolored await fits Telos
 
 **[V]** Current surface already has the desired shape:
 
@@ -45,9 +45,9 @@ Related: [Fibers & Futures](../../spec/current/concurrency.md), [TDR-0026](../..
 
 Future.async starts a fresh fiber and returns a future; Future.await suspends current fiber until settlement, returns a value, or re-raises stored error. [Fibers & Futures §2](../../__unstructured__/spec/current/concurrency.md#2-future--pending-asynchronous-result) states that await and continuation APIs bottom out in the same waiter list.
 
-**[V]** A normal Phalcom method or block remains a normal callable. There is no compiler-lowered future value for every caller, no colored signature, and no separate async iterator or async callback protocol implied by the surface.
+**[V]** A normal Telos method or block remains a normal callable. There is no compiler-lowered future value for every caller, no colored signature, and no separate async iterator or async callback protocol implied by the surface.
 
-**[R]** Rust, JavaScript, Kotlin, and C# choose explicit async or suspend functions. That makes suspension statically visible but colors higher-order APIs. Go, BEAM, and Loom make parking a runtime concern instead, avoiding that split at the cost of a scheduler. Phalcom's fiber-backed await belongs to the second family.
+**[R]** Rust, JavaScript, Kotlin, and C# choose explicit async or suspend functions. That makes suspension statically visible but colors higher-order APIs. Go, BEAM, and Loom make parking a runtime concern instead, avoiding that split at the cost of a scheduler. Telos's fiber-backed await belongs to the second family.
 
 | Choice | Benefit | Cost |
 |---|---|---|
@@ -57,7 +57,7 @@ Future.async starts a fresh fiber and returns a future; Future.await suspends cu
 
 ### @suspending contract
 
-**[O]** @suspending should mean “may suspend this fiber, directly or through a call it makes.” It is conservative: absence does not prove a method cannot suspend until Phalcom has effect analysis, which it does not.
+**[O]** @suspending should mean “may suspend this fiber, directly or through a call it makes.” It is conservative: absence does not prove a method cannot suspend until Telos has effect analysis, which it does not.
 
 **[O]** It must be metadata only:
 
@@ -107,7 +107,7 @@ This does not let engine discard work prematurely. Scheduler, reactor registrati
 
 ### Future structured concurrency
 
-**[O]** If Phalcom later needs task ownership, add a scope abstraction, not ownership behavior to Future:
+**[O]** If Telos later needs task ownership, add a scope abstraction, not ownership behavior to Future:
 
     TaskGroup.open { group =>
       group.spawn { fetchUsers() }
@@ -189,11 +189,11 @@ See [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress 
 
 ## 7. Native-frame guard and suspension-transparent libraries
 
-**[V]** Phalcom has restricted re-entrant loop. Yield and resume across live native re-entrant frame raise CannotYieldAcrossNativeFrame, avoiding corrupted suspended native stack. [TDR-0026](../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md#4-execution-model--restricted-option-a)
+**[V]** Telos has restricted re-entrant loop. Yield and resume across live native re-entrant frame raise CannotYieldAcrossNativeFrame, avoiding corrupted suspended native stack. [TDR-0026](../../decisions/accepted/0026-fibers-and-futures-cooperative-concurrency.md#4-execution-model--restricted-option-a)
 
-**[V]** This is not a missing Yield opcode. Wren and Phalcom both perform basic handoff in primitive; Phalcom’s stronger native re-entry guard is difference. Recorded Wren study shows that making each { Fiber.yield(_) } work requires flattening/trampolining callback path, not adding an opcode. [Wren comparison](wren-vs-phalcom-fiber-yield.md)
+**[V]** This is not a missing Yield opcode. Wren and Telos both perform basic handoff in primitive; Telos’s stronger native re-entry guard is difference. Recorded Wren study shows that making each { Fiber.yield(_) } work requires flattening/trampolining callback path, not adding an opcode. [Wren comparison](wren-vs-telos-fiber-yield.md)
 
-**[O]** Reimplement commonly used callback combinators in .ph where that preserves normal non-re-entrant interpreter path. This can make collection and stream operations suspension-transparent while retaining guard for native boundaries.
+**[O]** Reimplement commonly used callback combinators in .telos where that preserves normal non-re-entrant interpreter path. This can make collection and stream operations suspension-transparent while retaining guard for native boundaries.
 
 **[O]** Use separate documentation contract for higher-order APIs:
 
@@ -221,13 +221,13 @@ See [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress 
 
 ### Fiber.current
 
-**[V]** Fiber.current reads VM current fiber and does not switch, schedule, or inspect native stack. [fiber primitive](../../../phalcom-core/src/primitive/fiber.rs#L217-L220)
+**[V]** Fiber.current reads VM current fiber and does not switch, schedule, or inspect native stack. [fiber primitive](../../../telos-core/src/primitive/fiber.rs#L217-L220)
 
 **[O]** Keep it class-side and reflective. Do not attach ownership, cancellation, or implicit current-task semantics.
 
 ### Fiber.abort(error)
 
-**[V]** Current Phalcom abort raises out of current fiber at fiber floor; it propagates to resumer and rejects root abort because root has no resumer. [fiber primitive](../../../phalcom-core/src/primitive/fiber.rs#L291-L308)
+**[V]** Current Telos abort raises out of current fiber at fiber floor; it propagates to resumer and rejects root abort because root has no resumer. [fiber primitive](../../../telos-core/src/primitive/fiber.rs#L291-L308)
 
 **[O]** Preserve it as error/control-flow. Never grow target-fiber abort API: target cancellation must specify ensure ordering, parked-future deregistration, waiters, resource cleanup, and scheduler behavior.
 
@@ -235,7 +235,7 @@ See [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress 
 
 **[V]** Wren transfer switches to target without installing current fiber as caller; call does install caller. A transferred-to Wren fiber has no implied route back to source. [Wren source](../../../resources/wren/src/vm/wren_core.c#L79-L138)
 
-**[O]** Cost in Phalcom is larger than primitive:
+**[O]** Cost in Telos is larger than primitive:
 
 1. source becomes parked without dynamic resumer result slot;
 2. target return, failure, yield, and await need explicit destination;
@@ -278,7 +278,7 @@ Until those rules exist, target-fiber kill is not harmless convenience API.
 |---|---|---|
 | Heap-held fiber frames | O(1) handoff; parked stacks visible to GC. | VM must preserve parked stacks as roots. |
 | Restricted native-frame guard | No unsafe native-stack switch; keeps collector options open. | Some callbacks cannot suspend until paths flatten. |
-| .ph suspension-transparent combinators | Ergonomic generators/await in normal library use. | More interpreter/message-send overhead; benchmark needed before hot-path migration. |
+| .telos suspension-transparent combinators | Ergonomic generators/await in normal library use. | More interpreter/message-send overhead; benchmark needed before hot-path migration. |
 | FIFO cooperative scheduler | Deterministic, tiny, no locks. | Runaway fiber starves peers. |
 | No transfer | Stack/caller invariants stay simple. | No arbitrary symmetric coroutine graph. |
 
@@ -292,7 +292,7 @@ Until those rules exist, target-fiber kill is not harmless convenience API.
 2. **[O]** Define @suspending and @suspensionTransparent as documentation attributes only, including scope, override convention, and golden-fixture expectations.
 3. **[O]** Define FIFO scheduler and root-await recheck behavior as scheduler policy record; fairness stays explicitly weak/cooperative.
 4. **[O]** Ratify or revise PDR-0017 before shipping reactor-facing future cancellation. Keep it shallow.
-5. **[O]** Move selected public combinators into .ph only where fixtures prove suspension transparency; preserve native-frame guard elsewhere.
+5. **[O]** Move selected public combinators into .telos only where fixtures prove suspension transparency; preserve native-frame guard elsewhere.
 6. **[O]** Design TaskGroup/nursery only when concrete consumer needs child lifetime, join, or propagation. It must not turn Future into owner.
 7. **[O]** Revisit transfer only with concrete use case and full answer for return destination, failure, await, cleanup, scheduler ownership, and traceback parentage.
 
@@ -324,8 +324,8 @@ These are intentional exclusions, not implementation gaps. Model still admits la
 - [TDR — `Future#cancel` is renunciation: settle `#cancelled` now, suppress unstarted work best-effort, interrupt nothing](../../decisions/proposed/future-cancel-is-renunciation.md)
 - [cancellation specification](../../__unstructured__/spec/current/stdlib/cancellation.md)
 - [U-SCHED implementation spec](../pending/scheduling/queue/implementation-spec.md)
-- [Wren vs Phalcom analysis](wren-vs-phalcom-fiber-yield.md)
-- [phalcom-core/src/primitive/fiber.rs](../../../phalcom-core/src/primitive/fiber.rs)
+- [Wren vs Telos analysis](wren-vs-telos-fiber-yield.md)
+- [telos-core/src/primitive/fiber.rs](../../../telos-core/src/primitive/fiber.rs)
 - vendored [wren_core.c](../../../resources/wren/src/vm/wren_core.c) and [wren_core.wren](../../../resources/wren/src/vm/wren_core.wren)
 
 **Conversation-derived ([O] until decision record is accepted):** no function coloring; no async designation; Future as outcome rather than owner; preserving guard while expanding suspension-transparent library paths; recommending @suspending and @suspensionTransparent as documentation-only attributes; deferring transfer and language-level suspend.

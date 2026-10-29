@@ -1,9 +1,9 @@
 # U-ANNOT-CONTRACTS — Work order: `@` core mechanism + `@requires`/`@ensures`/`@invariant`
 
 _Self-contained implementation plan for **one** implementer. Compiler/AST unit — touches
-`phalcom-ast/src/ast.rs`, `phalcom-ast/src/parser.rs`, and `phalcom-core/src/compiler/` (new
+`telos-ast/src/ast.rs`, `telos-ast/src/parser.rs`, and `telos-core/src/compiler/` (new
 module). **Reviewer ON** (spine files `parser.rs`/`compiler/lib.rs`) — hand the diff to
-`phalcom-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
+`telos-reviewer`; do not self-approve. Green gate: `./scripts/verify.sh` exits 0 +
 `cargo doc --workspace --no-deps` clean. Grounded in **[TDR-0044](../../../../decisions/accepted/0044-two-speed-ratification-annotation-decorator-tiers.md)**
 (ratifies this tier), **[TDR-0042](../../../../decisions/accepted/0042-invariant-reentrancy-scope-and-layout-confined-decorator-state.md)**
 (Fix 1 — receiver-scoped invariant guard, built in from the start here, not retrofitted), and
@@ -15,12 +15,12 @@ normative **[annotations-core.md](../../../design/experimental/v0.2/annotations-
 
 > **Grounding correction vs. the source drafts (read this before coding).** Three claims in the
 > ratified docs do not match HEAD, verified by direct source read (2026-07-13):
-> 1. **`Token::At` already exists and already lexes `@`** (`phalcom-ast/src/token.rs` L216,
->    `phalcom-ast/src/lexer.rs` L618: `b'@' => (1, Token::At)`). `annotations-core.md`'s "Lexer:
+> 1. **`Token::At` already exists and already lexes `@`** (`telos-ast/src/token.rs` L216,
+>    `telos-ast/src/lexer.rs` L618: `b'@' => (1, Token::At)`). `annotations-core.md`'s "Lexer:
 >    add `Token::At`" step is **already done** — nothing to build there.
 > 2. **The member-compile loop is not 3 variants, it's 4.** `annotations-core.md` L14 states the
 >    loop "consumes exactly three member kinds — `ClassMember::{Method,Getter,Setter}`". HEAD's
->    `ClassMember` (`phalcom-ast/src/ast.rs` L140–145) has a **fourth** variant, `Construct`,
+>    `ClassMember` (`telos-ast/src/ast.rs` L140–145) has a **fourth** variant, `Construct`,
 >    fully wired end-to-end (`ConstructDef`, `parser.rs` L937 `self.eat(&Token::Construct)`,
 >    `compiler/lib.rs` L860 field-collection + L1170–1209 compile/alias-registration) — landed in
 >    **U7** (`../U7/u7.md`), not "unbuilt" as
@@ -47,7 +47,7 @@ normative **[annotations-core.md](../../../design/experimental/v0.2/annotations-
 > `@get`/`@set` into this ("method-table-macro") tier alongside `@requires`/`@ensures`/
 > `@invariant`. **This unit does not build `@get`/`@set`.** Their sole legal target per the
 > legality table is `Target::Field` (`annotations-legality-grammar.md`'s table row), and no
-> `Field`/`FieldDef` grammar production exists anywhere in `phalcom-ast` today (confirmed: no
+> `Field`/`FieldDef` grammar production exists anywhere in `telos-ast` today (confirmed: no
 > `var`/`let` handling in `parse_class_member`, only in statement-position `parse_statement`,
 > `parser.rs` L409–410) — there is **no legal syntax to attach `@get`/`@set` to** until
 > `FieldDef` lands. `annotation-paradigm-bridges.md`'s "Unifying finding" table lists `@get`/
@@ -91,7 +91,7 @@ stripping, with **zero instance-layout impact** and **zero new `Value`/opcode su
   **not** a dedicated statement — `ast.rs` L101–105's own comment states it desugars at parse
   time to a block-chain: `{ P }.on(T) { e => … }.ensure { … }`, i.e. ordinary `Expr::Block` +
   `Expr::MethodCall` sends of the native `Block::ensure(_)` primitive
-  (`phalcom-core/src/primitive/block.rs` L277–297, confirmed present). **This is the mechanism
+  (`telos-core/src/primitive/block.rs` L277–297, confirmed present). **This is the mechanism
   ADR-0052's unwind-safe epilogue must use**: the invariant-guarded method body is woven as
   `{ <original body> }.ensure({ <cleanup> })`, an `Expr::MethodCall` wrapping an `Expr::Block`
   — not a new Statement variant, not hand-rolled unwind logic. Ground this explicitly before
@@ -115,11 +115,11 @@ stripping, with **zero instance-layout impact** and **zero new `Value`/opcode su
 - `decode_selector`/`encode_selector` (`method.rs` L95, L181) already round-trip a selector
   string ↔ `(name, labels, SignatureKind)` — confirms the reflection-shaped machinery this unit
   leans on for naming already exists; the metadata table itself does not.
-- `class Error {}` (`core.ph` L37) is the existing hand-rolled root.
-  `PreconditionError`/`PostconditionError`/`InvariantError` are three new `.ph` subclasses
+- `class Error {}` (`core.telos` L37) is the existing hand-rolled root.
+  `PreconditionError`/`PostconditionError`/`InvariantError` are three new `.telos` subclasses
   reopening this exact pattern — zero Rust change, zero new primitive.
 - **No compile-mode plumbing exists anywhere** — `grep -rn "release\|unchecked\|CompileMode"`
-  across `bin/phalcom/cli.rs` and `compiler/lib.rs` returns nothing. §3.6's `debug`/`release`/
+  across `bin/telos/cli.rs` and `compiler/lib.rs` returns nothing. §3.6's `debug`/`release`/
   `unchecked` axis is **wholly new infrastructure**, not a flag this unit merely reads — budget
   for it explicitly (a `CompileMode` enum threaded from `cli.rs` through `Compiler::new`/the
   expander context; default `debug`).
@@ -131,7 +131,7 @@ stripping, with **zero instance-layout impact** and **zero new `Value`/opcode su
 
 ### 3.1 Four-layer change, corrected (annotations-core.md, annotations-legality-grammar.md)
 - **Lexer**: none — `Token::At` already lexes.
-- **AST** (`phalcom-ast/src/ast.rs`):
+- **AST** (`telos-ast/src/ast.rs`):
   ```rust
   /// A `@name(args…)` attribute attached to a class member or, for
   /// `@invariant`, standing alone in a class body (see DEC-ANNOT-B).
@@ -177,7 +177,7 @@ stripping, with **zero instance-layout impact** and **zero new `Value`/opcode su
   exactly as `annotations-legality-grammar.md`'s EBNF specifies; a bare identifier not legal as
   a standalone expr in context still parses as `Expr::Var` per that doc's own note — no special
   casing needed, `parse_expr` already produces `Expr::Var` for a bare identifier.
-- **Pass**: new module `phalcom-core/src/compiler/attributes.rs`, `expand_class_attributes`
+- **Pass**: new module `telos-core/src/compiler/attributes.rs`, `expand_class_attributes`
   called at the top of the `Statement::Class` arm (`compiler/lib.rs` L763), **before** either
   member-scan loop (L773 field-collection, L819 reopen-guard) — the expanded `ClassDef` is what
   those loops must see, so pass order is load-bearing:
@@ -259,7 +259,7 @@ flag it in the return contract as a documented deviation from the ADR's literal 
 same intent, corrected mechanism.
 
 `checking` is `VM::checking: HashSet<ObjRef>` (or `FiberObject::checking`, swapped on fiber
-switch per §2's precondition finding) — surfaced to `.ph` code as a native
+switch per §2's precondition finding) — surfaced to `.telos` code as a native
 zero-argument-ish pair of primitives (`__invariantChecking(self)`/`__invariantEnter(self)`/
 `__invariantExit(self)`, small native surface on `Object`/`System`, exact naming is the
 implementer's call, document it) rather than a real `Set` instance, to avoid allocating a real
@@ -306,7 +306,7 @@ never coupled.
   introduce carelessly).** A real `Set`/`Map` instance per call, or a heap-allocated `HashSet`
   cloned per call, taxes every `@invariant`-guarded send. Resolution in §3.3: `checking` is a
   single native `HashSet<ObjRef>` living on `VM`/`FiberObject`, mutated via cheap native
-  primitives, never a `.ph`-visible `Set` object reallocated per call. Pin a golden asserting no
+  primitives, never a `.telos`-visible `Set` object reallocated per call. Pin a golden asserting no
   extra heap allocation appears in the disassembly/allocation-count for a guarded call beyond
   the `Block::ensure` closure itself (which the language already pays for `ensure` generally).
 - **`ensure` ⊗ non-local return / thrown error (the ADR-0052 §Bug-1 correctness case).**
@@ -344,17 +344,17 @@ never coupled.
 ## 4. Confirmed write-set (tight & disjoint; re-validate with `graphify affected` on HEAD)
 | File | Why | Slice |
 |---|---|---|
-| `phalcom-ast/src/ast.rs` | `Attribute` struct; `attributes`/`invariants` fields on `ClassDef`/`MethodDef`/`GetterDef`/`SetterDef` | AST |
-| `phalcom-ast/src/parser.rs` **(SPINE — reviewer ON)** | attribute-collection loop in `parse_class_body`, `parse_attribute` helper, the `@invariant` carve-out, `attr.dangling` diagnostic | parser |
-| `phalcom-core/src/compiler/attributes.rs` **(new file)** | `AttributeExpander` trait, `AttributeRegistry`, `expand_class_attributes`, `Target` enum, legality-table check, the three built-in expanders (`requires`/`ensures`/`invariant`), span-hygiene (D3) plumbing | expander |
-| `phalcom-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | one call to `expand_class_attributes` at the top of `Statement::Class` (L763); `CompileMode` threading into `Compiler`/`ExpandCtx` | compiler wiring |
-| `phalcom-core/bin/phalcom/cli.rs` | `--release`/`--unchecked`/`--strip-contract-metadata` flags → `CompileMode` | CLI |
-| `phalcom-core/src/method.rs` | `MethodObject::contracts: Option<Vec<(Symbol,Value)>>` field + accessor | reflection |
-| `phalcom-core/src/heap.rs` | `FiberObject::checking: HashSet<ObjRef>` field | fiber state |
-| `phalcom-core/src/vm.rs` | `VM::checking` mirror + fiber-switch swap (extend the existing `stack`/`frames`/`open_upvalues` swap site) + native `__invariantEnter`/`__invariantExit`/`__invariantChecking`-shaped primitives (exact surface, implementer's naming call) | runtime guard |
-| `phalcom-core/core/core.ph` | `PreconditionError`/`PostconditionError`/`InvariantError` (`extends Error`, zero Rust) | error classes |
-| `phalcom-core/tests/lang/annotations/` (new label) | AST snapshots (insta) + golden `.ph` corpus per §7 | goldens |
-| `phalcom-core/tests/lang.rs` | wire new test fns | test harness |
+| `telos-ast/src/ast.rs` | `Attribute` struct; `attributes`/`invariants` fields on `ClassDef`/`MethodDef`/`GetterDef`/`SetterDef` | AST |
+| `telos-ast/src/parser.rs` **(SPINE — reviewer ON)** | attribute-collection loop in `parse_class_body`, `parse_attribute` helper, the `@invariant` carve-out, `attr.dangling` diagnostic | parser |
+| `telos-core/src/compiler/attributes.rs` **(new file)** | `AttributeExpander` trait, `AttributeRegistry`, `expand_class_attributes`, `Target` enum, legality-table check, the three built-in expanders (`requires`/`ensures`/`invariant`), span-hygiene (D3) plumbing | expander |
+| `telos-core/src/compiler/lib.rs` **(SPINE — reviewer ON)** | one call to `expand_class_attributes` at the top of `Statement::Class` (L763); `CompileMode` threading into `Compiler`/`ExpandCtx` | compiler wiring |
+| `telos-core/bin/telos/cli.rs` | `--release`/`--unchecked`/`--strip-contract-metadata` flags → `CompileMode` | CLI |
+| `telos-core/src/method.rs` | `MethodObject::contracts: Option<Vec<(Symbol,Value)>>` field + accessor | reflection |
+| `telos-core/src/heap.rs` | `FiberObject::checking: HashSet<ObjRef>` field | fiber state |
+| `telos-core/src/vm.rs` | `VM::checking` mirror + fiber-switch swap (extend the existing `stack`/`frames`/`open_upvalues` swap site) + native `__invariantEnter`/`__invariantExit`/`__invariantChecking`-shaped primitives (exact surface, implementer's naming call) | runtime guard |
+| `telos-core/core/core.telos` | `PreconditionError`/`PostconditionError`/`InvariantError` (`extends Error`, zero Rust) | error classes |
+| `telos-core/tests/lang/annotations/` (new label) | AST snapshots (insta) + golden `.telos` corpus per §7 | goldens |
+| `telos-core/tests/lang.rs` | wire new test fns | test harness |
 
 **Deliberately NOT in scope:** `@get`/`@set`/`@construct`/`@data`/`@sealed`/`@variant` (all
 U-ANNOT-LAYOUT — different registry rows in the **same** `attributes.rs` file, see §4.1);
@@ -366,15 +366,15 @@ class, `Behavior.defineMethod`, any Install/Dispatch/Runtime-tier surface
 ### 4.1 Write-set collision risk (flag, don't resolve)
 - **`parser.rs`/`compiler/lib.rs` are spine files**, historically the busiest in the tree.
   Confirm no concurrent unit holds them before dispatch (standing hazard, per
-  `phalcom-concurrent-session-hazards` memory).
-- **`phalcom-core/src/compiler/attributes.rs` is shared with U-ANNOT-LAYOUT** — this unit creates
+  `telos-concurrent-session-hazards` memory).
+- **`telos-core/src/compiler/attributes.rs` is shared with U-ANNOT-LAYOUT** — this unit creates
   the file and the registry/`Target`/`AttributeExpander` machinery; U-ANNOT-LAYOUT adds rows to
   the same registry. **Sequence, do not parallelize**: U-ANNOT-LAYOUT must start only after this
   unit's `attributes.rs` scaffolding lands (registry shape, `Target` enum, `ExpandCtx`,
   span-hygiene helpers) — U-ANNOT-LAYOUT is a strict dependency on this unit, not a parallel
   wave partner.
-- **`core.ph`** — never two editors; confirm clean before dispatch (this unit's touch is three
-  small `class … extends Error {}` blocks, low collision surface, but `core.ph` itself is a
+- **`core.telos`** — never two editors; confirm clean before dispatch (this unit's touch is three
+  small `class … extends Error {}` blocks, low collision surface, but `core.telos` itself is a
   single-writer chokepoint per `docs/forge/STATE.md`).
 
 ## 5. Build order (small, independently-green diffs)
@@ -388,7 +388,7 @@ class, `Behavior.defineMethod`, any Install/Dispatch/Runtime-tier surface
    one call site in `compiler/lib.rs`. Green — unknown/misplaced-attribute goldens pass; known
    attributes still no-op.
 3. **`@requires`/`@ensures`.** The three-step weave, `old()` hoist, purity floor,
-   `PreconditionError`/`PostconditionError` in `core.ph`. Green — `contracts_precondition_pass`/
+   `PreconditionError`/`PostconditionError` in `core.telos`. Green — `contracts_precondition_pass`/
    `_fail`, `contracts_postcondition_old` goldens.
 4. **`@invariant` + ADR-0052 guard.** `checking` state (`FiberObject`+`VM`+fiber-switch swap),
    the corrected ownership-tracking prologue/epilogue via `Block::ensure(_)`,
@@ -404,12 +404,12 @@ Each step is a self-verifiable commit; never commit a non-compiling tree.
   `CompileMode`, `MethodObject::contracts`, `FiberObject::checking`, the fiber-switch swap
   extension) citing the ADR/spec § it realizes. `cargo doc --workspace --no-deps` clean.
 - **Green gate:** `./scripts/verify.sh` exits 0; no new clippy; no `unsafe`.
-- **Reviewer ON** (spine files `parser.rs`, `compiler/lib.rs`) — `phalcom-reviewer` gates the
+- **Reviewer ON** (spine files `parser.rs`, `compiler/lib.rs`) — `telos-reviewer` gates the
   diff; writer never self-approves. Every diagnostic in §7's catalog must recover (miette,
   multi-error, ADR-0016), never panic on malformed input.
 
 ## 7. Test strategy (extends annotations-test-strategy.md's existing catalog — do not invent a parallel plan)
-**AST snapshots (insta, new `phalcom-core/tests/` or `phalcom-ast/tests/snapshots/` fixtures,
+**AST snapshots (insta, new `telos-core/tests/` or `telos-ast/tests/snapshots/` fixtures,
 per the doc's own table):**
 - `expand__requires_prologue`, `expand__ensures_old_hoist`, `expand__ensures_result_bind`,
   `expand__invariant_wrap` — exactly as named in annotations-test-strategy.md's table, plus a
@@ -418,25 +418,25 @@ per the doc's own table):**
   — this is new relative to the doc's table because it pins **this plan's correction**, not the
   ADR's literal (buggy) pseudocode.
 
-**Golden `.ph` corpus (`phalcom-core/tests/lang/annotations/`, reusing the doc's exact case
+**Golden `.telos` corpus (`telos-core/tests/lang/annotations/`, reusing the doc's exact case
 names where listed):**
-- `contracts_precondition_pass.ph` / `contracts_precondition_fail.ph`
-- `contracts_postcondition_old.ph`
-- `contracts_invariant_reentrancy.ph`
-- `contracts_invariant_cross_receiver.ph` — **the ADR-0052 Bug-1 regression case**: object `A`'s
+- `contracts_precondition_pass.telos` / `contracts_precondition_fail.telos`
+- `contracts_postcondition_old.telos`
+- `contracts_invariant_reentrancy.telos`
+- `contracts_invariant_cross_receiver.telos` — **the ADR-0052 Bug-1 regression case**: object `A`'s
   public method calls object `B`'s public method; assert `B`'s own `@invariant` still fires.
-- `contracts_invariant_survives_throw.ph` — **the ADR-0052 unwind-safety case**: a thrown error
+- `contracts_invariant_survives_throw.telos` — **the ADR-0052 unwind-safety case**: a thrown error
   inside an `@invariant`-checked call; assert the guard is not permanently inflated (a
   subsequent call on the same or a different receiver still checks correctly).
-- `contracts_release_stripped.ph` / `contracts_unchecked_metadata_stripped.ph`
-- `annotation_unknown_error.ph`
+- `contracts_release_stripped.telos` / `contracts_unchecked_metadata_stripped.telos`
+- `annotation_unknown_error.telos`
 - **New, not in the doc's table but required by this plan's own findings:**
-  `contracts_invariant_fiber_yield.ph` — a fiber that `yield`s from inside an
+  `contracts_invariant_fiber_yield.telos` — a fiber that `yield`s from inside an
   `@invariant`-guarded call; resumed later, completes its own exit check correctly and does not
   corrupt a second fiber's `checking` state (the §2/§3.3 fiber-switch finding's regression
   guard — **the single most load-bearing new test in this unit**, since it guards a hazard the
   ADR itself never named).
-  `contracts_invariant_no_alloc.ph` / a disasm-shaped probe — asserts no `Set`/`Map` allocation
+  `contracts_invariant_no_alloc.telos` / a disasm-shaped probe — asserts no `Set`/`Map` allocation
   per guarded call (the Rubric's allocation hazard).
 
 **Diagnostics catalog (miette, exactly the doc's table plus `contract.impure_predicate`,
@@ -493,7 +493,7 @@ DEC-ANNOT-D is an implementation-naming note.
   additive field alongside the existing `stack`/`frames`/`open_upvalues`, following their exact
   swap discipline; no change to fiber creation/resume/park signatures.
 
-## 10. Return contract (report to `phalcom-reviewer`)
+## 10. Return contract (report to `telos-reviewer`)
 The `Attribute` AST node + the four `attributes` fields + `ClassDef.invariants` · the parser's
 attribute-collection loop and the `@invariant` carve-out (with a pointer to DEC-ANNOT-B) ·
 `attributes.rs`'s registry/`Target`/`ExpandCtx` shape (the seam U-ANNOT-LAYOUT depends on —

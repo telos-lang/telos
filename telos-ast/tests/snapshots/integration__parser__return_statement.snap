@@ -1,0 +1,34 @@
+---
+source: telos-ast/tests/parser.rs
+expression: "parse(\"return 1\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Return(
+            ReturnStatement {
+                value: Some(
+                    Int {
+                        digits: "1",
+                        radix: 10,
+                        range: CopyRange {
+                            start: 7,
+                            end: 8,
+                        },
+                    },
+                ),
+                range: CopyRange {
+                    start: 0,
+                    end: 8,
+                },
+            },
+        ),
+    ],
+}

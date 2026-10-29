@@ -1,6 +1,6 @@
 # Abstract Interpretation Foundations
 
-Abstract interpretation gives a disciplined answer to a practical compiler question: how can an analyzer compute with a finite or tractable representation while conservatively describing many concrete program executions? This reference connects the formal framework to implementable Phalcom analyses. It does not require every implementation to encode Galois connections directly, but every sound analysis should be understandable in these terms.
+Abstract interpretation gives a disciplined answer to a practical compiler question: how can an analyzer compute with a finite or tractable representation while conservatively describing many concrete program executions? This reference connects the formal framework to implementable Telos analyses. It does not require every implementation to encode Galois connections directly, but every sound analysis should be understandable in these terms.
 
 ## 1. Concrete semantics and collecting semantics
 
@@ -151,7 +151,7 @@ This frames performance engineering correctly. A coarser transformer is acceptab
 
 ## 6. Worked example: class-shape analysis
 
-Consider a simplified Phalcom-like fragment:
+Consider a simplified Telos-like fragment:
 
 ```text
 let x = 1
@@ -202,7 +202,7 @@ Merge:
 {String} ⊔ {Int} = {Int, String}
 ```
 
-To analyze `x.foo()`, resolve `foo()` against every possible receiver class. If both classes have a target, join return/effect summaries. If only one has a target, then a correctness analysis must represent the possibility of a missing-message/error path (subject to Phalcom's actual missing-message semantics). An advisory completion analysis might merely show members common to or likely across candidates.
+To analyze `x.foo()`, resolve `foo()` against every possible receiver class. If both classes have a target, join return/effect summaries. If only one has a target, then a correctness analysis must represent the possibility of a missing-message/error path (subject to Telos's actual missing-message semantics). An advisory completion analysis might merely show members common to or likely across candidates.
 
 The same receiver evidence can therefore feed multiple consumers, but the *consumer query* and trust policy differ.
 
@@ -338,7 +338,7 @@ before x = 1:  x unknown
  after x = 1:  x = Int
 ```
 
-Phalcom's current LSP local-flow facts are flow-sensitive.
+Telos's current LSP local-flow facts are flow-sensitive.
 
 ### Path sensitivity
 
@@ -374,7 +374,7 @@ A = {Int-state} ∨ {String-state}
 
 Full disjunctive completion can explode exponentially. Practical analyzers bound alternatives and widen.
 
-Phalcom's current `ValueShape::Union` keeps at most `MAX_SHAPE_UNION` alternatives and widens to `Unknown` beyond that. This is an explicit precision/cost trade-off for advisory semantic intelligence. If a future sound checker reuses any bounded representation, its overflow must remain conservative *with respect to checker semantics*. “Unknown then allow everything” would not preserve correctness.
+Telos's current `ValueShape::Union` keeps at most `MAX_SHAPE_UNION` alternatives and widens to `Unknown` beyond that. This is an explicit precision/cost trade-off for advisory semantic intelligence. If a future sound checker reuses any bounded representation, its overflow must remain conservative *with respect to checker semantics*. “Unknown then allow everything” would not preserve correctness.
 
 ## 13. Abstract garbage collection
 
@@ -390,7 +390,7 @@ store = store restricted to reachable addresses
 
 This does not mean runtime GC and static analysis are the same. Runtime GC discovers live concrete heap objects during execution; abstract GC prunes unreachable *abstract locations* in the analysis state.
 
-Phalcom only needs this if a future points-to/abstract-store analysis becomes detailed enough to retain per-allocation abstract addresses.
+Telos only needs this if a future points-to/abstract-store analysis becomes detailed enough to retain per-allocation abstract addresses.
 
 ## 14. Widening as an abstract-interpretation operator
 
@@ -415,7 +415,7 @@ See [widening-narrowing-and-termination.md](widening-narrowing-and-termination.m
 
 ## 15. Abstract interpretation and language types are not identical
 
-A type system can itself be viewed abstractly, but Phalcom should not identify all semantic approximations with formal language types.
+A type system can itself be viewed abstractly, but Telos should not identify all semantic approximations with formal language types.
 
 Example bridges:
 
@@ -436,11 +436,11 @@ But the following equivalence is invalid without a language decision:
 ValueShape::Unknown == Dynamic type
 ```
 
-`Unknown` can mean the analysis lost information. `Dynamic`—if Phalcom adopts it—is a language-level typing construct with user-visible checking behavior. A union cap, missing dependency, or analysis budget must not silently grant dynamic permission.
+`Unknown` can mean the analysis lost information. `Dynamic`—if Telos adopts it—is a language-level typing construct with user-visible checking behavior. A union cap, missing dependency, or analysis budget must not silently grant dynamic permission.
 
 ## 16. Dynamic language soundness assumptions
 
-Abstract interpretation is only as sound as the concrete semantics it models. For Phalcom, ask whether an analysis accounts for:
+Abstract interpretation is only as sound as the concrete semantics it models. For Telos, ask whether an analysis accounts for:
 
 - message dispatch across possible receiver classes/metaclasses;
 - selector identity and dynamic selector/packs;
@@ -535,11 +535,11 @@ Replacing an abstract heap cell is valid only if it denotes exactly one concrete
 
 Resolving only currently indexed method targets without modeling future/reflective mutation can be unsound in an open world.
 
-## 20. Phalcom application: current `ValueShape`
+## 20. Telos application: current `ValueShape`
 
 CURRENT at the inspected 2026-08-14 baseline:
 
-- `phalcom-lsp/src/semantic/facts.rs` explicitly calls `ValueShape` an “advisory runtime value shape” and says it is deliberately not a language type.
+- `telos-lsp/src/semantic/facts.rs` explicitly calls `ValueShape` an “advisory runtime value shape” and says it is deliberately not a language type.
 - Shapes include instances, class objects, modules, tuples, records, collections, callable/family shapes, bounded unions, and `Unknown`.
 - `InferredValue` carries confidence and compact provenance.
 - joins flatten bounded unions and widen over the cap.
@@ -599,7 +599,7 @@ This cannot prove soundness but is excellent at finding missing transfer/call/co
 6. Is the analysis sound, conditionally sound, or advisory?
 7. What causes an abstract join to lose precision?
 8. Which paths/trace partitions are retained, and what bounds them?
-9. Why is `ValueShape` not automatically the Phalcom type system?
+9. Why is `ValueShape` not automatically the Telos type system?
 10. If the analysis widens to `Unknown`, what does `Unknown` concretize to, and can each consumer safely use it?
 
 A designer who can answer these can reason from dynamic semantics to a tractable analyzer instead of treating “inference” as a collection of ad hoc guesses.

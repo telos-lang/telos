@@ -17,7 +17,7 @@ depends_on:
   - LANG006.C1-CHECKPOINT.md
   - LANG006.C1.P1-HEADER.md
   - LANG006.C1.P1-BODY.md
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 planning_baseline_observed: 206e0ab91129e189782c4028de5a40379bcc033c
 prepared: 2026-09-18
 ---
@@ -131,7 +131,7 @@ primitive
 The newer LANG006 authority normalizes declaration implementation kind to:
 
 ```text
-Phalcom
+Telos
 Native
 Foreign
 ```
@@ -141,10 +141,10 @@ while `@primitive` and `@intrinsic` are independent metadata.
 P2 therefore uses the following reconciled model:
 
 ```text
-ordinary Phalcom implementation
-    ImplementationKind::Phalcom
+ordinary Telos implementation
+    ImplementationKind::Telos
 
-Rust/provider implementation owned by Phalcom
+Rust/provider implementation owned by Telos
     ImplementationKind::Native
 
 external interoperability boundary
@@ -164,7 +164,7 @@ timezone database/rule operation
     Native, not primitive
 
 calendar/zoned/text policy
-    Phalcom source
+    Telos source
 ```
 
 No task may make `@primitive` install an implementation, change dispatch, change visibility, or become a separate implementation kind.
@@ -217,7 +217,7 @@ The implementer:
 - must not execute production P2 work until P1 is complete;
 - may adapt file names, helper names, local decomposition, and equivalent private implementation details to live drift;
 - must not reopen P1 semantics without checkpoint amendment;
-- must not expose backend Rust types in the Phalcom API;
+- must not expose backend Rust types in the Telos API;
 - must not make the timezone backend the canonical temporal model;
 - must not move derivable calendar, ambiguity policy, parsing grammar, or canonical formatting into Rust merely for convenience;
 - must not add temporal `Value` variants, temporal heap kinds, temporal bytecodes, compiler recognition of temporal class names, or special temporal dispatch;
@@ -225,7 +225,7 @@ The implementer:
 - must not add public `System.timeZone`, `System.now`, `System.wallClock`, or equivalent date/time discovery façade;
 - must not widen the prelude beyond `Duration` and `Timestamp`;
 - must not depend on ambient host tzdata for all deterministic behavioral tests;
-- must not assume backend finite ranges define Phalcom's P1 value ranges;
+- must not assume backend finite ranges define Telos's P1 value ranges;
 - must preserve exact/module/package/internal lexical access semantics from LANG006;
 - must use declaration-backed `native` methods and explicit native provider registration;
 - must treat `@primitive` as non-operative metadata;
@@ -408,7 +408,7 @@ compareInstant
 
 Public factual result:
 
-```phalcom
+```telos
 enum LocalTimeResolution {
   Unique(value: ZonedDateTime)
 
@@ -426,7 +426,7 @@ enum LocalTimeResolution {
 
 Public policy:
 
-```phalcom
+```telos
 enum LocalTimeDisambiguation {
   Reject
   Earlier
@@ -443,7 +443,7 @@ Required policy table:
 | overlap | error | earlier | later | earlier |
 | gap | error | before | after | after |
 
-The backend reports factual candidate mappings. Phalcom source applies this policy.
+The backend reports factual candidate mappings. Telos source applies this policy.
 
 ## 4.7 Gap payload meaning
 
@@ -572,9 +572,9 @@ second-resolution historical offsets where data contains them
 
 The plan does not permanently mandate Jiff if live verification discovers a material incompatibility.
 
-## 6.2 Phalcom-owned adapter
+## 6.2 Telos-owned adapter
 
-Public Phalcom APIs never expose backend Rust types.
+Public Telos APIs never expose backend Rust types.
 
 Preferred ownership:
 
@@ -585,13 +585,13 @@ VM
     ├── named-zone cache
     └── backend zone handles
 
-TimeZone Phalcom object
+TimeZone Telos object
 └── stable lightweight logical/native handle
 ```
 
 The backend adapter owns backend state.
 
-Phalcom GC owns Phalcom objects.
+Telos GC owns Telos objects.
 
 ## 6.3 Database snapshot invariant
 
@@ -614,7 +614,7 @@ A. immutable bundled database generation
 
 B. explicit owned database source pinned for VM lifetime
 
-C. Phalcom-owned adapter that loads/pins rule data for the chosen snapshot
+C. Telos-owned adapter that loads/pins rule data for the chosen snapshot
 
 D. another backend-supported immutable snapshot mechanism
 ```
@@ -654,7 +654,7 @@ Backend finite ranges never redefine P1 types.
 Required layering:
 
 ```text
-Phalcom Timestamp / civil value
+Telos Timestamp / civil value
     P1 range
 
 backend conversion
@@ -682,7 +682,7 @@ preceding/following transition
 canonical backend zone identity if required
 ```
 
-Phalcom source owns:
+Telos source owns:
 
 ```text
 TimeZone public constructors/wrappers
@@ -724,13 +724,13 @@ unless a later explicit design changes primitive classification.
 
 # 8. Public P2 surface target
 
-Exact punctuation/signature syntax may adapt to live Phalcom grammar, but P2 must provide these concepts.
+Exact punctuation/signature syntax may adapt to live Telos grammar, but P2 must provide these concepts.
 
 ## 8.1 TimeZone
 
 Conceptually:
 
-```phalcom
+```telos
 class TimeZone {
   class utc -> TimeZone
   class fixed(_ offset: UtcOffset) -> TimeZone
@@ -750,7 +750,7 @@ If the final surface exposes direct offset lookup, it should return `UtcOffset` 
 
 Default locked shape:
 
-```phalcom
+```telos
 data ZoneTransition(
   timestamp: Timestamp,
   offsetBefore: UtcOffset,
@@ -772,7 +772,7 @@ As fixed in §4.6.
 
 Conceptually:
 
-```phalcom
+```telos
 DateTime.resolve(_ zone: TimeZone) -> LocalTimeResolution
 DateTime.in(_ zone: TimeZone) -> ZonedDateTime
 DateTime.in(_ zone: TimeZone, disambiguation: LocalTimeDisambiguation) -> ZonedDateTime
@@ -788,7 +788,7 @@ Reject
 
 Conceptually:
 
-```phalcom
+```telos
 Timestamp.in(_ zone: TimeZone) -> ZonedDateTime
 ```
 
@@ -798,7 +798,7 @@ This mapping is never ambiguous because Timestamp is an absolute coordinate.
 
 Conceptually:
 
-```phalcom
+```telos
 data ZonedDateTime(timestamp: Timestamp, timeZone: TimeZone) {
   offset -> UtcOffset
   dateTime -> DateTime
@@ -824,7 +824,7 @@ Use the live comparison return convention; do not invent a new temporal comparis
 
 Conceptually:
 
-```phalcom
+```telos
 Date.today -> Date
 Date.today(in: TimeZone) -> Date
 ```
@@ -1237,16 +1237,16 @@ P2 does not introduce thread-local/global test overrides merely for convenience.
 | absolute timeline | P1 `Timestamp` | backend timestamp as public state |
 | civil date/time | P1 source values | backend civil type as public state |
 | fixed offset | P1 `UtcOffset` | backend offset type as public state |
-| timezone database rules | native adapter/backend | Phalcom reimplementation of TZif |
-| timezone semantic identity | Phalcom `TimeZone` + adapter logical identity | raw Rust pointer equality |
+| timezone database rules | native adapter/backend | Telos reimplementation of TZif |
+| timezone semantic identity | Telos `TimeZone` + adapter logical identity | raw Rust pointer equality |
 | named-zone cache | VM/native adapter | per-object database parse |
 | local mapping facts | native adapter | public Rust ambiguity type |
-| ambiguity policy | Phalcom source | backend default policy |
+| ambiguity policy | Telos source | backend default policy |
 | zoned state | `Timestamp + TimeZone` | redundant offset/date/time state |
 | current absolute time | P1 `wallClock` | backend `now()` |
 | system timezone observation | native host boundary + primitive metadata | public `System` façade |
-| canonical parser grammar | Phalcom source | backend parser as public authority |
-| canonical formatter | Phalcom source | backend display as public authority |
+| canonical parser grammar | Telos source | backend parser as public authority |
+| canonical formatter | Telos source | backend display as public authority |
 | testing clocks | `time.testing` source | global clock replacement |
 | time spec | USER-DEFERRED | stale `time.md` |
 
@@ -1270,11 +1270,11 @@ P2 does not introduce thread-local/global test overrides merely for convenience.
 
 `P2-INV-08` — local resolution exposes Unique/Ambiguous/Gap facts explicitly.
 
-`P2-INV-09` — ambiguity policy lives in Phalcom source.
+`P2-INV-09` — ambiguity policy lives in Telos source.
 
 `P2-INV-10` — Compatible means earlier for overlaps and after/later for gaps.
 
-`P2-INV-11` — named-zone rules come from a mature native backend behind a Phalcom-owned adapter.
+`P2-INV-11` — named-zone rules come from a mature native backend behind a Telos-owned adapter.
 
 `P2-INV-12` — importing `time` does not eagerly initialize tzdb.
 
@@ -1294,9 +1294,9 @@ P2 does not introduce thread-local/global test overrides merely for convenience.
 
 `P2-INV-20` — `Timestamp.now` remains the sole canonical public absolute-current-time source used by P2 conveniences.
 
-`P2-INV-21` — parser grammar is Phalcom-owned.
+`P2-INV-21` — parser grammar is Telos-owned.
 
-`P2-INV-22` — canonical formatting is Phalcom-owned.
+`P2-INV-22` — canonical formatting is Telos-owned.
 
 `P2-INV-23` — zoned parse with offset + zone checks consistency.
 
@@ -1316,9 +1316,9 @@ P2 does not introduce thread-local/global test overrides merely for convenience.
 
 `P2-INV-31` — final P2 public behavior works from an ordinary user package.
 
-`P2-INV-32` — reflection exposes ordinary Phalcom categories, not backend Rust types.
+`P2-INV-32` — reflection exposes ordinary Telos categories, not backend Rust types.
 
-`P2-INV-33` — zone handle lifetime is safe across Phalcom GC.
+`P2-INV-33` — zone handle lifetime is safe across Telos GC.
 
 `P2-INV-34` — repeated named-zone lookup uses a cache/handle path rather than reparsing database data per object.
 
@@ -1333,7 +1333,7 @@ P2 does not introduce thread-local/global test overrides merely for convenience.
 | ID | Dimension | Required evidence |
 |---|---|---|
 | P2-CV-01 | P1 handoff consumption | actual P1 signatures/ranges/path map recorded |
-| P2-CV-02 | LANG006 primitive reconciliation | Native/Foreign/Phalcom + primitive metadata model recorded |
+| P2-CV-02 | LANG006 primitive reconciliation | Native/Foreign/Telos + primitive metadata model recorded |
 | P2-CV-03 | backend dependency | exact version/features verified |
 | P2-CV-04 | snapshot lifetime | one stable VM database generation proven |
 | P2-CV-05 | lazy initialization | plain import/UTC/fixed do not load named tzdb |
@@ -1507,19 +1507,19 @@ approved spec-deferral amendment
 At minimum re-read live equivalents of:
 
 ```text
-phalcom-core/core/universe/src/time/**
-phalcom-core/core/universe/src/package.ph
-phalcom-core/core/universe/src/concurrency/**
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/native/**
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/modules/**
-phalcom-core/tests/core/**
-phalcom-core/tests/fixtures/language/time/**
-phalcom-semantic/tests/semantic/capabilities/time.rs
+telos-core/core/universe/src/time/**
+telos-core/core/universe/src/.telos
+telos-core/core/universe/src/concurrency/**
+telos-core/src/universe/primitives.rs
+telos-core/src/native/**
+telos-core/src/vm/mod.rs
+telos-core/src/vm/gc.rs
+telos-core/src/modules/**
+telos-core/tests/core/**
+telos-core/tests/fixtures/language/time/**
+telos-semantic/tests/semantic/capabilities/time.rs
 Cargo.toml
-phalcom-core/Cargo.toml
+telos-core/Cargo.toml
 ```
 
 Also locate the live native provider path created/normalized by LANG006.
@@ -1628,7 +1628,7 @@ test fixture strategy
 
 ```text
 Cargo.toml
-phalcom-core/Cargo.toml
+telos-core/Cargo.toml
 new native timezone adapter module location
 VM ownership/root classification
 test support/fixture directories
@@ -1652,7 +1652,7 @@ test support/fixture directories
 - exposing Jiff types publicly;
 - narrowing P1 types to backend ranges;
 - using host tzdata as the sole deterministic test oracle;
-- accepting backend default ambiguity policy as Phalcom policy.
+- accepting backend default ambiguity policy as Telos policy.
 
 ### Test changes required
 
@@ -1668,7 +1668,7 @@ range conversion
 
 ### Tests to run now
 
-Only the new backend/adapter spike tests plus `cargo check -p phalcom-core`.
+Only the new backend/adapter spike tests plus `cargo check -p telos-core`.
 
 ### Tests explicitly deferred
 
@@ -1744,11 +1744,11 @@ system discovery helper
 Expected areas:
 
 ```text
-phalcom-core/src/time/ or phalcom-core/src/native/time/
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/src/native/**
-phalcom-native-* if descriptor metadata is required
+telos-core/src/time/ or telos-core/src/native/time/
+telos-core/src/vm/mod.rs
+telos-core/src/vm/gc.rs
+telos-core/src/native/**
+telos-native-* if descriptor metadata is required
 Cargo.toml / Cargo.lock
 ```
 
@@ -1768,7 +1768,7 @@ Exact placement follows live native architecture.
 ### Forbidden approaches
 
 - one database/parser per TimeZone object;
-- raw Rust pointers stored unsafely in Phalcom values;
+- raw Rust pointers stored unsafely in Telos values;
 - policy decisions inside native local resolution;
 - backend parser/formatter as public text contract;
 - per-send path/string resource lookup.
@@ -1790,7 +1790,7 @@ transition before/after
 
 ### Tests to run now
 
-Focused native adapter unit/integration filters and `cargo check -p phalcom-core`.
+Focused native adapter unit/integration filters and `cargo check -p telos-core`.
 
 ### Tests explicitly deferred
 
@@ -1817,7 +1817,7 @@ Record stable adapter ownership and snapshot semantics.
 
 ### Purpose
 
-Expose UTC, fixed, named, and system timezone values as ordinary Phalcom objects backed by the narrow adapter, plus transition values.
+Expose UTC, fixed, named, and system timezone values as ordinary Telos objects backed by the narrow adapter, plus transition values.
 
 ### Preconditions
 
@@ -1846,9 +1846,9 @@ transitionAfter
 Expected:
 
 ```text
-phalcom-core/core/universe/src/time/package.ph
-new time/timezone.ph or equivalent
-new time/zone_transition.ph or equivalent
+telos-core/core/universe/src/time/.telos
+new time/timezone.telos or equivalent
+new time/zone_transition.telos or equivalent
 native source declarations/providers
 package exports
 semantic/runtime fixtures
@@ -1937,7 +1937,7 @@ Pass only if:
 
 ### Purpose
 
-Expose local-time factual ambiguity explicitly and implement public policy in Phalcom source.
+Expose local-time factual ambiguity explicitly and implement public policy in Telos source.
 
 ### Preconditions
 
@@ -2054,7 +2054,7 @@ withTimeZone
 ### Files and symbols
 
 ```text
-new zoned_datetime.ph or live equivalent
+new zoned_datetime.telos or live equivalent
 inherent Timestamp implementation
 time package exports
 runtime/semantic fixtures
@@ -2216,7 +2216,7 @@ Only if a durable convenience signature differs from checkpoint expectation.
 
 ### Purpose
 
-Implement stable, lossless, Phalcom-owned canonical text for P1 and P2 temporal values.
+Implement stable, lossless, Telos-owned canonical text for P1 and P2 temporal values.
 
 ### Preconditions
 
@@ -2241,7 +2241,7 @@ Duration
 Period
 ```
 
-using the existing Phalcom string representation/toString conventions where appropriate.
+using the existing Telos string representation/toString conventions where appropriate.
 
 ### Files and symbols
 
@@ -2309,7 +2309,7 @@ Record final canonical text grammar if a bounded syntax choice was finalized.
 
 ### Purpose
 
-Parse canonical/accepted machine temporal text in Phalcom source and establish lossless round trips.
+Parse canonical/accepted machine temporal text in Telos source and establish lossless round trips.
 
 ### Preconditions
 
@@ -2433,7 +2433,7 @@ time.testing.ManualWallClock
 ### Files and symbols
 
 ```text
-phalcom-core/core/universe/src/time/testing/**
+telos-core/core/universe/src/time/testing/**
 package exports
 semantic/runtime tests
 ```
@@ -2505,7 +2505,7 @@ Record final testing package API.
 
 ### Purpose
 
-Prove the complete C2 time surface behaves as ordinary Phalcom, has correct semantic/reflection categories, uses the intended native boundary, survives GC safely, imports cheaply, and does not create VM specialization.
+Prove the complete C2 time surface behaves as ordinary Telos, has correct semantic/reflection categories, uses the intended native boundary, survives GC safely, imports cheaply, and does not create VM specialization.
 
 ### Preconditions
 
@@ -2525,10 +2525,10 @@ Expected:
 
 ```text
 ordinary package integration fixtures
-phalcom-core/tests/core/modules/runtime.rs
-phalcom-core/tests/core/reflection/**
-phalcom-core/tests/core/native/**
-phalcom-core/tests/core/observability_disassembly* or live equivalent
+telos-core/tests/core/modules/runtime.rs
+telos-core/tests/core/reflection/**
+telos-core/tests/core/native/**
+telos-core/tests/core/observability_disassembly* or live equivalent
 VM GC tests
 performance/resource probes if existing harness supports them
 ```
@@ -2580,10 +2580,10 @@ system timezone discovery
     Native + primitive metadata
 
 calendar/zoned policy
-    Phalcom
+    Telos
 
 parser/formatter
-    Phalcom
+    Telos
 ```
 
 #### GC
@@ -2716,14 +2716,14 @@ C2 becomes complete only after these records match the repository.
 Run live equivalents:
 
 ```sh
-cargo check -p phalcom-common
-cargo check -p phalcom-ast
-cargo check -p phalcom-modules
-cargo check -p phalcom-semantic
-cargo check -p phalcom-native-meta
-cargo check -p phalcom-native-surface
-cargo check -p phalcom-core
-cargo check -p phalcom-lsp
+cargo check -p telos-common
+cargo check -p telos-ast
+cargo check -p telos-modules
+cargo check -p telos-semantic
+cargo check -p telos-native-meta
+cargo check -p telos-native-surface
+cargo check -p telos-core
+cargo check -p telos-lsp
 ```
 
 Only include crates actually affected after diff review.
@@ -2748,9 +2748,9 @@ Once focused evidence is green, run relevant package suites once.
 Likely:
 
 ```sh
-cargo test -p phalcom-semantic --test semantic
-cargo test -p phalcom-core --test language-corpus
-cargo test -p phalcom-core --test core
+cargo test -p telos-semantic --test semantic
+cargo test -p telos-core --test language-corpus
+cargo test -p telos-core --test core
 ```
 
 Add native/LSP suites only if touched by P2.
@@ -2775,7 +2775,7 @@ Value::ZonedDateTime
 RESOLVE_TIMEZONE
 temporal bytecodes
 
-Jiff public type names in Phalcom-facing reflection/type metadata
+Jiff public type names in Telos-facing reflection/type metadata
 
 stale time.md edits
 ```
@@ -3258,7 +3258,7 @@ Before declaring this plan ready for implementation, verify:
 ## Architecture
 
 ```text
-[ ] backend is a rule engine, not Phalcom's semantic model
+[ ] backend is a rule engine, not Telos's semantic model
 [ ] TimeZone has explicit semantic identity
 [ ] ZonedDateTime state is Timestamp + TimeZone only
 [ ] P1 ranges are not narrowed by backend

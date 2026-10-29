@@ -62,7 +62,7 @@ node_archive_arch() {
 }
 
 install_node_22() {
-	local install_root="$HOME/.local/share/phalcom"
+	local install_root="$HOME/.local/share/telos"
 	local node_link="$install_root/node-22"
 	local node_arch
 	node_arch="$(node_archive_arch)"
@@ -96,28 +96,28 @@ install_node_22() {
 
 persist_login_path() {
 	local profile="$HOME/.bash_profile"
-	local marker='# Phalcom orb toolchains'
+	local marker='# Telos orb toolchains'
 	if ! grep -Fqx "$marker" "$profile" 2>/dev/null; then
 		{
 			printf '\n%s\n' "$marker"
-			printf '%s\n' 'export PATH="$HOME/.cargo/bin:$HOME/.local/share/phalcom/node-22/bin:$PATH"'
+			printf '%s\n' 'export PATH="$HOME/.cargo/bin:$HOME/.local/share/telos/node-22/bin:$PATH"'
 		} >> "$profile"
 	fi
 }
 
 install_extension_dependencies() {
-	if [[ ! -f tools/vsphalcom/package-lock.json ]]; then
-		printf 'Expected tools/vsphalcom/package-lock.json was not found.\n' >&2
+	if [[ ! -f tools/vstelos/package-lock.json ]]; then
+		printf 'Expected tools/vstelos/package-lock.json was not found.\n' >&2
 		return 1
 	fi
-	local marker='tools/vsphalcom/node_modules/.amp-setup-fingerprint'
+	local marker='tools/vstelos/node_modules/.amp-setup-fingerprint'
 	local fingerprint
-	fingerprint="$({ sha256sum tools/vsphalcom/package.json tools/vsphalcom/package-lock.json; node --version; npm --version; } | sha256sum | awk '{ print $1 }')"
-	if [[ -f "$marker" ]] && [[ "$(cat "$marker")" == "$fingerprint" ]] && npm ls --prefix tools/vsphalcom --all --silent >/dev/null 2>&1; then
+	fingerprint="$({ sha256sum tools/vstelos/package.json tools/vstelos/package-lock.json; node --version; npm --version; } | sha256sum | awk '{ print $1 }')"
+	if [[ -f "$marker" ]] && [[ "$(cat "$marker")" == "$fingerprint" ]] && npm ls --prefix tools/vstelos --all --silent >/dev/null 2>&1; then
 		printf 'Locked extension dependencies already match the package files and Node.js/npm versions.\n'
 		return
 	fi
-	npm ci --prefix tools/vsphalcom --no-audit --no-fund
+	npm ci --prefix tools/vstelos --no-audit --no-fund
 	printf '%s\n' "$fingerprint" > "$marker"
 }
 

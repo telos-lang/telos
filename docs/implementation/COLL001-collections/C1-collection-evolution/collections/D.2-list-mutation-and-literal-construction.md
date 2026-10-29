@@ -70,7 +70,7 @@ Do not add those primitives.
 
 Current parser lowering builds a literal as a public send chain conceptually equivalent to:
 
-```phalcom
+```telos
 List.new().add(a).add(b).add(c)
 ```
 
@@ -163,7 +163,7 @@ F may later replace the fixed element-count representation with incremental buil
 
 Public:
 
-```phalcom
+```telos
 list.append(value)
 // Unit
 ```
@@ -176,7 +176,7 @@ After A, `push_` itself should already use Unit for successful no-payload operat
 
 Public:
 
-```phalcom
+```telos
 list.prepend(value)
 // Unit
 ```
@@ -189,13 +189,13 @@ replaceSlice_(0, 0, oneElementList)
 
 Return Unit.
 
-Do not implement prepend by repeatedly shifting slots in `.ph`; C.3 already admitted the bulk splice for exactly this structural need.
+Do not implement prepend by repeatedly shifting slots in `.telos`; C.3 already admitted the bulk splice for exactly this structural need.
 
 ## 7. `clear`
 
 Public getter-style command:
 
-```phalcom
+```telos
 list.clear
 // Unit
 ```
@@ -214,7 +214,7 @@ A clear on an already-empty List is successful Unit.
 
 Public:
 
-```phalcom
+```telos
 list.insert(value, at: index)
 // Result<Unit, IndexError>
 ```
@@ -275,7 +275,7 @@ Malformed non-index representation may follow C's ordinary type/domain failure r
 
 Public:
 
-```phalcom
+```telos
 list.remove(at: index)
 // Result<T, IndexError>
 ```
@@ -302,7 +302,7 @@ Do not raise for ordinary out-of-range failure; this method is the recoverable f
 
 ### 10.1 `popFirst`
 
-```phalcom
+```telos
 list.popFirst
 // Option<T>
 ```
@@ -313,7 +313,7 @@ Nonempty -> remove index 0 and return `Some(removed)`.
 
 ### 10.2 `popLast`
 
-```phalcom
+```telos
 list.popLast
 // Option<T>
 ```
@@ -330,7 +330,7 @@ Stored `None` must produce `Some(None)`.
 
 Public:
 
-```phalcom
+```telos
 list.removeAll(where: predicate)
 // Int
 ```
@@ -361,7 +361,7 @@ If callback/source failure occurs before final splice, propagate the failure and
 
 Public:
 
-```phalcom
+```telos
 list.swap(first: a, second: b)
 // Result<Unit, IndexError>
 ```
@@ -385,7 +385,7 @@ Do not allocate a replacement List or use splice for simple equal-length swap un
 
 The ratified high-level signature is:
 
-```phalcom
+```telos
 list.remove(value)
 // Option<T>
 ```
@@ -412,7 +412,7 @@ Do not preserve an older Set/Map-style `remove` behavior as evidence; List seque
 
 The ratified signature is:
 
-```phalcom
+```telos
 list.move(from: source, to: destination)
 // Result<Unit, IndexError>
 ```
@@ -434,7 +434,7 @@ Once ratified, use C.3 splice/removal infrastructure rather than adding a move p
 
 C.3 already implements the ratified recoverable slice replacement:
 
-```phalcom
+```telos
 list.replace(range, with: replacements)
 // Result<Unit, SliceError>
 ```
@@ -461,7 +461,7 @@ C.1 makes source-level subscript assignment evaluate to the original RHS indepen
 
 Therefore List's internal `[_,put:]` method may return Unit after successful mutation without changing:
 
-```phalcom
+```telos
 result = list[i] = rhs
 ```
 
@@ -566,7 +566,7 @@ Distinguish Set `.add` from List `.add` before replacing anything.
 
 Likely high-impact locations include:
 
-- `phalcom-core/core/core.ph` result builders;
+- `telos-core/core/core.telos` result builders;
 - parser literal lowering;
 - collection tests;
 - examples and benchmarks that construct Lists imperatively;
@@ -574,7 +574,7 @@ Likely high-impact locations include:
 
 Chained patterns such as:
 
-```phalcom
+```telos
 List.new().add(a).add(b)
 ```
 
@@ -582,13 +582,13 @@ MUST be rewritten because `append` returns Unit.
 
 Prefer:
 
-```phalcom
+```telos
 [a, b]
 ```
 
 where literal syntax is suitable, or explicit statements:
 
-```phalcom
+```telos
 let xs = List.new()
 xs.append(a)
 xs.append(b)
@@ -599,15 +599,15 @@ xs.append(b)
 Likely:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast/tests/**
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm.rs or vm execution module
-phalcom-core/bin/phalcom/disasm.rs
-phalcom-core/core/core.ph
-phalcom-core/tests/lang/**
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast/tests/**
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm.rs or vm execution module
+telos-core/bin/telos/disasm.rs
+telos-core/core/core.telos
+telos-core/tests/lang/**
 LSP/tooling files with exhaustive Expr matches
 examples/** / benchmarks/** as migration requires
 floor/current docs describing old add/list-literal lowering

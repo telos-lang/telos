@@ -2,11 +2,11 @@
 
 **Packet:** `UNIVERSE-S4-NEXT`  
 **Program:** Telos Universe source architecture and parallel migration  
-**Working repository:** `aureat/phalcom-lang`  
+**Working repository:** `aureat/telos-lang`  
 **Authorized branch:** `feat/telos-collections`  
 **Observed remote HEAD (2026-10-13):** `a1621a7cec577952612685508a4c87c90aea86cd`  
 **Concurrent performance branch (observed):** `perf/universe-characterization` at `c0155584972ec8c9f0960e411a9501a9c003de92`  
-**Production authority:** `phalcom-core/core/universe/` — **unchanged**  
+**Production authority:** `telos-core/core/universe/` — **unchanged**  
 **Shadow authority under development:** `packages/universe/` — **not production-registered**  
 **Primary increment:** S4, collection iteration organization; preceded by a bounded specification correction and source-validation prerequisite  
 **Production cutover:** **NOT AUTHORIZED**
@@ -30,7 +30,7 @@ At the observed branch revision, six migration commits follow the original legac
 | `089083c` | Moved shadow `Option`, `Result`, and `Unit`; adjusted facades and the Universe architecture spec. |
 | `a1621a7` | Recorded foundational-owner migration. |
 
-The shadow presently has 169 `.ph` files; the original has 168. Existing ledgers report **364 conservatively scanned type-like declarations**, **77 top-level values**, and **216 distinct authored import edges**. These are source inventories, **not compiler-semantic verification**. The latest `packages/universe/docs/migration-status.md` explicitly says no compiler checks or runtime tests have been performed against the new layout.
+The shadow presently has 169 `.telos` files; the original has 168. Existing ledgers report **364 conservatively scanned type-like declarations**, **77 top-level values**, and **216 distinct authored import edges**. These are source inventories, **not compiler-semantic verification**. The latest `packages/universe/docs/migration-status.md` explicitly says no compiler checks or runtime tests have been performed against the new layout.
 
 Completed shadow owners:
 
@@ -49,21 +49,21 @@ Completed shadow owners:
 
 1. Correct ambiguous **production-active vs future-target** identity assertions in `docs/specs/universe.md` without rejecting the approved target architecture.
 2. Establish a **non-invasive shadow parser and source-interface verification** mechanism, capable of inspecting the new physical tree without activating it in the compiler or VM.
-3. Inventory the entire existing `collections/iterator_laws.ph` and its source clients, then reorganize its interfaces and adapters under `universe.collections.iteration`.
+3. Inventory the entire existing `collections/iterator_laws.telos` and its source clients, then reorganize its interfaces and adapters under `universe.collections.iteration`.
 4. Update shadow-only import/expose/export relationships, package facades, declaration identity ledgers, and provenance.
 5. Detect—and explain or resolve at the correct architectural layer—the protocol/adapter dependency cycles that a physical split may introduce.
-6. Inventory additional collection-related organizational debt (`collections/bytes.ph`, `scalar/string.ph` iterator implementations); **do not fold their full redesign into S4**.
+6. Inventory additional collection-related organizational debt (`collections/bytes.telos`, `scalar/string.telos` iterator implementations); **do not fold their full redesign into S4**.
 7. Document verifiable acceptance gates and a precise implementation handoff for the next increment.
 
 ### 0.3 Explicitly out of scope
 
-- Any change to `phalcom-core/core/universe/**`, except unrelated work separately authorized by its owner.
-- Production modifications to `phalcom-modules/src/builtin.rs`, `phalcom-modules/src/builtin_interface.rs`, `phalcom-semantic/src/prelude.rs`, `phalcom-native-meta/src/universe.rs`, `phalcom-core/src/native/**`, `phalcom-core/src/modules/canonical_universe.rs`, or `phalcom-core/src/vm/bootstrap.rs`.
+- Any change to `telos-core/core/universe/**`, except unrelated work separately authorized by its owner.
+- Production modifications to `telos-modules/src/builtin.rs`, `telos-modules/src/builtin_interface.rs`, `telos-semantic/src/prelude.rs`, `telos-native-meta/src/universe.rs`, `telos-core/src/native/**`, `telos-core/src/modules/canonical_universe.rs`, or `telos-core/src/vm/bootstrap.rs`.
 - Runtime loading/initialization of the shadow Universe; changes to GC, scheduler, native ABI, or VM class identity.
 - Implementing `universe.telosc` or backporting `PERF003.C2` compiler optimization code.
 - Changing iterator operation behavior, renaming public traits or adapters, replacing signatures with `Dynamic`, or weakening associated-type constraints.
-- Full `collections/bytes.ph` extraction, System/Future separation, `numbers`→`math` consolidation, or source-authored prelude activation. These are later increments.
-- Removing the original `packages/universe/src/collections/iterator_laws.ph` *from the legacy tree*. The shadow copy may be removed once all its declarations and references have been accounted for.
+- Full `collections/bytes.telos` extraction, System/Future separation, `numbers`→`math` consolidation, or source-authored prelude activation. These are later increments.
+- Removing the original `packages/universe/src/collections/iterator_laws.telos` *from the legacy tree*. The shadow copy may be removed once all its declarations and references have been accounted for.
 
 ### 0.4 Sources to inspect first
 
@@ -77,22 +77,22 @@ packages/universe/docs/dependency-graph.md
 packages/universe/docs/legacy-sync.md
 
 docs/specs/universe.md
-packages/universe/src/package.ph
-packages/universe/src/collections/package.ph
-packages/universe/src/collections/iterator_laws.ph
-packages/universe/src/collections/{list,array,vector,slice,buffer,map,set,range,tuple,...}.ph
-packages/universe/src/functional/{chain,fold,folds,effects,...}.ph
-packages/universe/src/math/reduction.ph
-packages/universe/src/scalar/string.ph
-packages/universe/src/collections/bytes.ph
+packages/universe/src/.telos
+packages/universe/src/collections/.telos
+packages/universe/src/collections/iterator_laws.telos
+packages/universe/src/collections/{list,array,vector,slice,buffer,map,set,range,tuple,...}.telos
+packages/universe/src/functional/{chain,fold,folds,effects,...}.telos
+packages/universe/src/math/reduction.telos
+packages/universe/src/scalar/string.telos
+packages/universe/src/collections/bytes.telos
 
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
-phalcom-modules/src/builtin.rs
-phalcom-modules/src/builtin_interface.rs
-phalcom-modules/src/identity.rs
-phalcom-modules/src/source.rs
-phalcom-core/src/native/source.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
+telos-modules/src/builtin.rs
+telos-modules/src/builtin_interface.rs
+telos-modules/src/identity.rs
+telos-modules/src/source.rs
+telos-core/src/native/source.rs
 ```
 
 Record new findings as evidence, not assumptions. **Never use the shadow manifest alone as proof of builtin identity:** ordinary `ProjectUniverse` filesystem loading can yield `ProjectIdentity::Resolved`, not the builtin `ProjectIdentity::Universe`.
@@ -127,8 +127,8 @@ If an invariant requires currently absent compiler functionality, isolate the ga
 2. Reconfirm the latest `main` and `perf/universe-characterization` revisions; record them separately. These may advance during S4.
 3. Inventory shadow and legacy files. Compare all unchanged shadow paths against their original provenance hashes; explain all planned differences.
 4. Check whether the new physical `packages/universe/project.toml` has accidentally entered any registered project roots, workspace initialization, test fixture resolver configuration, or production source manifest.
-5. Establish a baseline of **zero S4 changes** to production compiler/runtime and legacy `.ph` files.
-6. Confirm the current shadow `option.ph` is the only owner of `universe.option`. Do not introduce the ambiguous `option/package.ph` path again.
+5. Establish a baseline of **zero S4 changes** to production compiler/runtime and legacy `.telos` files.
+6. Confirm the current shadow `option.telos` is the only owner of `universe.option`. Do not introduce the ambiguous `option/.telos` path again.
 
 **G0 acceptance**
 
@@ -185,7 +185,7 @@ Prefer a small, isolated documentation commit, with minimal overlap against the 
 
 ### 4.1 Required architectural distinction
 
-The current shadow ledgers are based on source scanning. Real interface extraction already exists in `phalcom-modules/src/interface.rs` (`InterfaceBuilder::build`), while `phalcom-ast::parse` constructs the AST. The normal builtin `UniverseSourceProvider` embeds the legacy tree and a static list of nodes. The `with_test_source_override` seam covers known canonical modules, and is **not** an automatic alternate package-tree loader; `BuiltinInterfaceBuilder` has process-wide caches keyed by `ModuleId`.
+The current shadow ledgers are based on source scanning. Real interface extraction already exists in `telos-modules/src/interface.rs` (`InterfaceBuilder::build`), while `telos-ast::parse` constructs the AST. The normal builtin `UniverseSourceProvider` embeds the legacy tree and a static list of nodes. The `with_test_source_override` seam covers known canonical modules, and is **not** an automatic alternate package-tree loader; `BuiltinInterfaceBuilder` has process-wide caches keyed by `ModuleId`.
 
 Do not use the legacy builtin provider to pretend the shadow layout has been linked. Do not mix shadow and legacy AST/interfaces within the process-global caches.
 
@@ -196,9 +196,9 @@ Implement or reuse a small **shadow-only verification harness**. Prefer a separa
 The validator shall:
 
 1. Walk `packages/universe/src` deterministically.
-2. Derive physical nodes: `package.ph` denotes the containing package; other `*.ph` files denote modules. Root `src/package.ph` is `universe:<root>`.
-3. Reject collisions where a source module `foo.ph` and a directory package `foo/package.ph` would own the same logical module.
-4. Parse every `.ph` file with `phalcom-ast::parse`, aggregate errors with module IDs and physical paths, and **fail** on parser diagnostics.
+2. Derive physical nodes: `.telos` denotes the containing package; other `*.telos` files denote modules. Root `src/.telos` is `universe:<root>`.
+3. Reject collisions where a source module `foo.telos` and a directory package `foo/.telos` would own the same logical module.
+4. Parse every `.telos` file with `telos-ast::parse`, aggregate errors with module IDs and physical paths, and **fail** on parser diagnostics.
 5. Build unlinked interfaces using `InterfaceBuilder::build` and the actual `ModuleKind`. Detect source-local namespace conflicts and invalid exports; fail rather than suppressing errors.
 6. Index authored declarations, top-level value bindings, imports, exports, re-exports, and exposed children. Verify target nodes and package exposure using the repository's documented relative-import semantics.
 7. Validate, where the actual linker supports it without using legacy caches, the linked import/export targets. Distinguish **source existence** from **target binding exported by that source**.
@@ -243,7 +243,7 @@ If a standalone Rust harness requires adding workspace membership or changing pr
 
 ### 5.1 Baseline
 
-`packages/universe/src/collections/iterator_laws.ph` is currently **910 lines**. The name falsely suggests a laws/test module, while the file owns production protocols and concrete adapters. It contains **16 top-level declarations**: two protocols and fourteen adapters.
+`packages/universe/src/collections/iterator_laws.telos` is currently **910 lines**. The name falsely suggests a laws/test module, while the file owns production protocols and concrete adapters. It contains **16 top-level declarations**: two protocols and fourteen adapters.
 
 **Protocols:** `Iterator`, `Iterable`.
 
@@ -255,17 +255,17 @@ It also owns the blanket `impl<I> Iterable for I where I |= Iterator`. Record th
 
 ```text
 packages/universe/src/collections/
-├── package.ph
+├── .telos
 ├── iteration/
-│   ├── package.ph
-│   ├── protocols.ph       # Iterator, Iterable; blanket Iterable-for-Iterator impl
-│   ├── transform.ph       # Mapped, Filter, FilterMap, MapWhile
-│   ├── flatten.ph         # FlatMap, Flatten
-│   ├── combine.ph         # Chain, StrictZip
-│   ├── limit.ph           # Skip, SkipWhile, Take, TakeWhile
-│   └── inspect.ph         # Inspect, Indexed
-├── list.ph
-├── array.ph
+│   ├── .telos
+│   ├── protocols.telos       # Iterator, Iterable; blanket Iterable-for-Iterator impl
+│   ├── transform.telos       # Mapped, Filter, FilterMap, MapWhile
+│   ├── flatten.telos         # FlatMap, Flatten
+│   ├── combine.telos         # Chain, StrictZip
+│   ├── limit.telos           # Skip, SkipWhile, Take, TakeWhile
+│   └── inspect.telos         # Inspect, Indexed
+├── list.telos
+├── array.telos
 └── ... existing collections
 ```
 
@@ -290,7 +290,7 @@ universe.collections.iteration.inspect::InspectIterator
 universe.collections.iteration.inspect::IndexedIterator
 ```
 
-Do not create `collections/iteration.ph` alongside `collections/iteration/package.ph`. The package path itself is `universe.collections.iteration`.
+Do not create `collections/iteration.telos` alongside `collections/iteration/.telos`. The package path itself is `universe.collections.iteration`.
 
 ### 5.3 Inventory every method and implementation
 
@@ -343,14 +343,14 @@ trait Iterator {
 }
 ```
 
-Every migrated adapter also depends on `Iterator` and often implements it. Naively splitting into `protocols.ph` plus `transform.ph` with ordinary selective imports may cause:
+Every migrated adapter also depends on `Iterator` and often implements it. Naively splitting into `protocols.telos` plus `transform.telos` with ordinary selective imports may cause:
 
 ```text
 iteration.protocols  --runtime selective import--> iteration.transform
 iteration.transform  --runtime selective import--> iteration.protocols
 ```
 
-`phalcom-modules/src/linker.rs` records `RuntimeDependencyReason::SelectiveValueImport` and re-export runtime dependencies; runtime SCC detection is strict. The legacy `phalcom-core/src/native/source.rs` initialization planner treats authored imports/re-exports as execution-order edges and rejects cycles. **The shadow physical split is not proof such a cycle is executable.**
+`telos-modules/src/linker.rs` records `RuntimeDependencyReason::SelectiveValueImport` and re-export runtime dependencies; runtime SCC detection is strict. The legacy `telos-core/src/native/source.rs` initialization planner treats authored imports/re-exports as execution-order edges and rejects cycles. **The shadow physical split is not proof such a cycle is executable.**
 
 A second danger is the higher-level `Iterable` methods. `join` depends on `StringBuilder`; `group`, `partition`, `toMap`, `toSet`, `toList` depend on collections. Moving those methods must not create new foundational↔collections cycles or force eager text/collection initialization during bootstrap.
 
@@ -414,17 +414,17 @@ universe.collections.iteration.protocols::Iterator
 
 For the adapters, package-level convenience exports may be desirable, but *do not blindly export internal adapter implementation details merely because the old oversized file exported them*. Here the old module **does** export all 14 adapters. Accordingly, inventory current external API use and preserve compatibility through a deliberate public facade unless a separately approved breaking-API decision is recorded. Exporting through the facade must never create a second nominal declaration.
 
-`collections/package.ph` must:
+`collections/.telos` must:
 
 - `expose .iteration`, and keep existing public children exposed.
 - Remove `expose .iterator_laws` **in the shadow tree once all references are migrated and the new interface is validated**.
 - Re-export `Iterator` and `Iterable` through the correct canonical owner, subject to the runtime dependency/initialization design.
 
-The `iteration/package.ph` should expose its actual implemented children. Use only documented, parser-supported import/export/re-export syntax; do not invent an interface-only keyword.
+The `iteration/.telos` should expose its actual implemented children. Use only documented, parser-supported import/export/re-export syntax; do not invent an interface-only keyword.
 
 ### 7.3 Full consumer rewrite, shadow-only
 
-Find **every** shadow `.ph` reference to:
+Find **every** shadow `.telos` reference to:
 
 ```text
 universe.collections.iterator_laws
@@ -433,28 +433,28 @@ universe.collections.iterator_laws
 Known consumers include:
 
 ```text
-packages/universe/src/collections/list.ph
-packages/universe/src/collections/array.ph
-packages/universe/src/collections/bag.ph
-packages/universe/src/collections/bijection.ph
-packages/universe/src/collections/buffer.ph
-packages/universe/src/collections/bytes.ph
-packages/universe/src/collections/indexed_dict.ph
-packages/universe/src/collections/map.ph
-packages/universe/src/collections/mutable_bag.ph
-packages/universe/src/collections/ordered_set.ph
-packages/universe/src/collections/range.ph
-packages/universe/src/collections/range_map.ph
-packages/universe/src/collections/set.ph
-packages/universe/src/collections/slice.ph
-packages/universe/src/collections/tuple.ph
-packages/universe/src/collections/vector.ph
-packages/universe/src/scalar/string.ph
-packages/universe/src/functional/chain.ph
-packages/universe/src/functional/effects.ph
-packages/universe/src/functional/fold.ph
-packages/universe/src/functional/folds.ph
-packages/universe/src/math/reduction.ph
+packages/universe/src/collections/list.telos
+packages/universe/src/collections/array.telos
+packages/universe/src/collections/bag.telos
+packages/universe/src/collections/bijection.telos
+packages/universe/src/collections/buffer.telos
+packages/universe/src/collections/bytes.telos
+packages/universe/src/collections/indexed_dict.telos
+packages/universe/src/collections/map.telos
+packages/universe/src/collections/mutable_bag.telos
+packages/universe/src/collections/ordered_set.telos
+packages/universe/src/collections/range.telos
+packages/universe/src/collections/range_map.telos
+packages/universe/src/collections/set.telos
+packages/universe/src/collections/slice.telos
+packages/universe/src/collections/tuple.telos
+packages/universe/src/collections/vector.telos
+packages/universe/src/scalar/string.telos
+packages/universe/src/functional/chain.telos
+packages/universe/src/functional/effects.telos
+packages/universe/src/functional/fold.telos
+packages/universe/src/functional/folds.telos
+packages/universe/src/math/reduction.telos
 ```
 
 This is an observed representative set, not an exhaustive substitute for repository-wide search. Audit remaining references in all shadow source, tests, examples, docs, and APIs. **Do not rewrite legacy production imports**, which must still point to the old module.
@@ -467,7 +467,7 @@ Do not add `Iterator` or `Iterable` to the implicit prelude without an explicit 
 
 ### 7.5 Safe deletion rule
 
-The shadow `iterator_laws.ph` may be removed only after:
+The shadow `iterator_laws.telos` may be removed only after:
 
 - All sixteen original declarations have unique shadow owners.
 - The blanket conformance and all methods are accounted for.
@@ -485,7 +485,7 @@ The shadow `iterator_laws.ph` may be removed only after:
 
 Run reproducible checks applicable to the shadow without switching the builtin provider:
 
-1. Source path/name collisions (including `package.ph` versus peer `.ph` ownership).
+1. Source path/name collisions (including `.telos` versus peer `.telos` ownership).
 2. All shadow file parse diagnostics.
 3. AST-based unlinked-interface building, source-local export/import collision checks.
 4. Exists/exposed/exported checks on imported symbols.
@@ -546,7 +546,7 @@ An S4 source-delivery commit is permitted with honest semantic/runtime blockers,
 
 Produce a bounded next-phase report on related oversized modules; do not mix their code changes into S4.
 
-### 9.1 `collections/bytes.ph` (approximately 820 lines)
+### 9.1 `collections/bytes.telos` (approximately 820 lines)
 
 Declarations observed:
 
@@ -565,13 +565,13 @@ Evaluate separating:
 
 `UniverseKey::Bytes` and `UniverseKey::Resource` currently share the legacy module path. They will need distinct future association updates if split. Do not relocate native owner mappings in S4.
 
-### 9.2 `scalar/string.ph` (approximately 1,120 lines)
+### 9.2 `scalar/string.telos` (approximately 1,120 lines)
 
 Contains `String`, `StringChars`, `StringCharIterator`, `StringByteSequence`, `StringByteIterator`, `StringCodePointSequence`, and `StringCodePointIterator`. Decide whether cohesive iterator/view helpers belong near `String` or in focused `scalar/string_*` modules. Avoid moving them into the *generic adapter* package just because they are iterators; their identity and implementation depend on `String`.
 
 ### 9.3 Later domains
 
-Keep a queue of the previously authorized future reorganizations: `concurrency/fiber.ph` (System/Future/Fiber split), `callable/method.ph` and `callable/family.ph`, error classes, `time/clock.ph` and `time/timestamp.ph`, `numbers` into `math`, and special `universe.prelude` source interface.
+Keep a queue of the previously authorized future reorganizations: `concurrency/fiber.telos` (System/Future/Fiber split), `callable/method.telos` and `callable/family.telos`, error classes, `time/clock.telos` and `time/timestamp.telos`, `numbers` into `math`, and special `universe.prelude` source interface.
 
 **G7 acceptance:** A specific next-stage inventory/ownership proposal exists without unapproved source edits in those domains.
 
@@ -655,7 +655,7 @@ Use this structure:
 
 Open a separate incident report (or stop the affected slice with an equivalent evidence-based consultation packet) if any of these occurs:
 
-1. `protocols.ph` ↔ adapter modules form an unavoidable import/runtime SCC under the current linker.
+1. `protocols.telos` ↔ adapter modules form an unavoidable import/runtime SCC under the current linker.
 2. Default trait implementations cannot reference adapters from other modules without changing public language semantics.
 3. The available tooling cannot derive the correct shadow canonical identity without invoking global legacy caches.
 4. A private/helper adapter is found to be part of published API and removal would break external import semantics.

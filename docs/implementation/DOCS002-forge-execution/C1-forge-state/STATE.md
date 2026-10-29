@@ -10,7 +10,7 @@ Deferral ledger → [`DEFERRED.md`](DEFERRED.md), which absorbed the former
 `phase-next/DEFERRED.md` the same way._
 
 ## Green gate
-`./scripts/verify.sh` green (build + test + clippy; golden `.ph` corpus + invariant harness up).
+`./scripts/verify.sh` green (build + test + clippy; golden `.telos` corpus + invariant harness up).
 Re-check before starting new work.
 
 ## Standing conventions (durable — carried in from the former `phase-next/STATE.md`)
@@ -34,9 +34,9 @@ clobber (a half-reverted tree won't compile).
 current implementation. Architecture and design should be built on best practices." — spec is the
 design source of truth; redesign-first, not preserve-and-patch.
 
-**`core.ph` / `phalcom-ast` collision rules.** `phalcom-ast` (parser/AST) is a serialization point
-— a unit that edits it must run alone in it. `core.ph` is a single shared file edited additively —
-never co-schedule two `core.ph` editors. Full collision matrix: [`INDEX.md`](forge/INDEX.md) §2.
+**`core.telos` / `telos-ast` collision rules.** `telos-ast` (parser/AST) is a serialization point
+— a unit that edits it must run alone in it. `core.telos` is a single shared file edited additively —
+never co-schedule two `core.telos` editors. Full collision matrix: [`INDEX.md`](forge/INDEX.md) §2.
 
 ---
 
@@ -57,9 +57,9 @@ U12/U13/U17/U18. Floor → 113. Tip `e85f31a`.
 - **U-COLL** ✅ — collection literals. `1274504` (list) / `5bc31e8` (tuple) /
   `dc9eab0` (map §6 disambiguation + pending diagnostic). Gate green, hand-verified
   (`[1,2,3].map{…}`→`[2,3,4]`, `(1+2)*3`→9 grouping intact). Reviewer OFF, orchestrator-
-  accepted. Net floor 0, no `core.ph`. `parse_comma_exprs` factored for U14. Pending
-  `literal_tuple.ph`/`literal_map_symbol_keys.ph` graduate with U-COLLTYPES. One
-  entailed out-of-write-set edit accepted: `syntax_unexpected_token.ph` (list literal
+  accepted. Net floor 0, no `core.telos`. `parse_comma_exprs` factored for U14. Pending
+  `literal_tuple.telos`/`literal_map_symbol_keys.telos` graduate with U-COLLTYPES. One
+  entailed out-of-write-set edit accepted: `syntax_unexpected_token.telos` (list literal
   made `[1,2,3]` valid → migrated to stray `=>`, intent preserved).
 
 - **U-ITER-FIX** ✅ — loop-control follow-ons: `9288ad5` (deopt trap) · `ac4f721`
@@ -69,7 +69,7 @@ U12/U13/U17/U18. Floor → 113. Tip `e85f31a`.
   L21-24; give the deopt trap a descriptive `Error.new(_)` message (currently stderr `None`).
 
 ## Landed this session (cont.)
-- **U-COLLTYPES** ✅ — native `Map`/`Set`/`Tuple`/`Range` arena arms + `.ph` protocol.
+- **U-COLLTYPES** ✅ — native `Map`/`Set`/`Tuple`/`Range` arena arms + `.telos` protocol.
   `bdbdaaf`(TDR-0034)/`be8426e`(Map+Set)/`2d140f0`(Tuple-orphan)/`f934cf1`(Range+Phase2-spine)/
   `10e1715`(`{k:v}`→Map). Floor 88→109 (+21). **Reviewer BLOCK → ACCEPTED functional** at
   `10e1715` (green, sound, all load-bearing checks pass); block was history-honesty only
@@ -88,10 +88,10 @@ U12/U13/U17/U18. Floor → 113. Tip `e85f31a`.
 - **item4** ✅ — List combinator migration `c35171a`. `each`→`for (x in self)` (protocol-driven,
   no block_call); map/filter/reduce/includes transitive. Behavior-preserving, goldens byte-exact.
 
-## Single-writer phase (compiler-spine chokepoint — everything left touches compiler/lib.rs or core.ph)
+## Single-writer phase (compiler-spine chokepoint — everything left touches compiler/lib.rs or core.telos)
 - **U-ERR** ✅ LANDED `7c901cf` (42 files, +952/-68). throw=AST node→`.raise()` (no bytecode);
   try/on/catch/ensure=pure parser desugar (no new AST); `Block#on/ensure` native via `VM::unwind_to`;
-  Result/Ok/Err pure `.ph`. **Floor +2** (block_class) under TDR-0033 (Accepted), census 109→111.
+  Result/Ok/Err pure `.telos`. **Floor +2** (block_class) under TDR-0033 (Accepted), census 109→111.
   Graduated 2 pending + 7 PASS + 2 negatives. Caught+fixed Error-subclass field-aliasing (reopened
   `Error` w/ `@constructor
 new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
@@ -134,7 +134,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
     `decode_selector`→`encode_selector(name,labels,kind)`→`send_dynamic` (U8 path, no 2nd dispatch).
     TWO opcodes: `FinalizeClass` (class-tail, finalizes base_names incl. metaclass) + `MakeFamily`
     (compiles `Expr::MethodRef`, builds Family + reference-time empty-check). `finalize_all_core_base_names`
-    in `VM::new` covers kernel rows w/ no `.ph` reopen. `ClassObject.base_names: HashMap<Symbol,Vec<Symbol>>`.
+    in `VM::new` covers kernel rows w/ no `.telos` reopen. `ClassObject.base_names: HashMap<Symbol,Vec<Symbol>>`.
     Floor 112→113 (§2.16), invariants.rs `core_class_rows` 27→28 lockstep. Census real path =
     `../../../__unstructured__/spec/current/core/floor-census.md` (brief typo said docs/forge; no docs/forge/floor-census.md exists).
     6 goldens (`tests/lang/family/`, 5 pos + 1 negative-lane). Empty-check verified DNU-honoring live.
@@ -148,7 +148,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
 - **U-LEX-HASH** (NEW prerequisite) — `#` symbol literals (selectors §2): atomic Logos token, R2
   validate/canonicalize, shebang-offset-0 carve-out. Owns lexer.rs + token.rs. Unblocks: U16-Pinned +
   the known `#IDENT` map-symbol-key DEFERRED item (line 12) + future `perform`/reflection selector symbols.
-  Contends phalcom-ast → serialize after U16-Open frees it.
+  Contends telos-ast → serialize after U16-Open frees it.
 - **U16-Pinned** (follow-on) — adds Pinned `obj::#sel` form to U16, after U-LEX-HASH lands.
 - **Reflective Family mirror** — deferred per Q14 ruling to a future unified reflection unit (with U8
   Message/perform/respondsTo surface).
@@ -157,7 +157,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
   (PASS 292/NEG 40/PEND 28). Method-reopening bug already in DEFERRED (U13-filed).
 - **U-LEX-HASH** ✅ ACCEPTED `fac45ae` (`#` symbol literals — name + selector forms; hand-scanner not Logos
   per TDR-0014; canonicalization reuses `encode_selector` → selector-symbol==method-identity proven; coupled
-  Symbol#== fix `value.rs` value_eq; graduated `literal_map_symbol_keys.ph` + `functions_method_bind.ph`;
+  Symbol#== fix `value.rs` value_eq; graduated `literal_map_symbol_keys.telos` + `functions_method_bind.telos`;
   6 goldens + 7 snapshots, 2 negative-lane; **floor 0**). `#[]`/`#+(_)` paren-operator forms deferred (no
   `[]` method-def grammar to canonicalize against) → DEFERRED, spec §2 mark honest. Reviewer APPROVE (10/10),
   clean-checkout verified. **NB:** implementer's 1st commit `1dd03f1` staged tests-only (source uncommitted,
@@ -178,7 +178,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
 - **⚠ CONCURRENT SESSION active on main** — big iteration/string track (6 unit plans: U-IS/U-ITERABLE/
   U-NATIVE-MARKER/U-NEG/U-SEQ/U-STRING; TDR-0042 cursor-sentinel/Iterable root, TDR-0051 string-byte floor
   amendment). As of dd2e178 still DOCS/PLANNING only, no source uncommitted. Will churn spine (vm.rs/compiler/
-  core.ph/floor-census/invariants) heavily soon. My bug-fix tail C/D contend those → run tail collision-aware:
+  core.telos/floor-census/invariants) heavily soon. My bug-fix tail C/D contend those → run tail collision-aware:
   `git status` before each dispatch, pick a group with no live concurrent SOURCE, else PAUSE. NEVER two writers
   on one shared file. Explicit-path staging always; their uncommitted docs live in the tree.
 - **U-FIBER-FIX** ✅ ACCEPTED `a3e23e8` (`1451f62`+`a3e23e8`, floor 0): fiber_abort root-guard · resume-gate
@@ -188,7 +188,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
 - **method-reopening ROOT-CAUSED** (investigation a4dc24114): `vm.rs:1346` `Bytecode::Class` unconditionally
   `create_class`→`classes.insert` overwrites — 2nd same-name user block orphans 1st's ClassId. Compile-time
   reuse guard (lib.rs:886/964) can't fire (whole unit compiles before any `Bytecode::Class` runs → `classes[A]`
-  empty for both). Bootstrap safe (Rust stub pre-registers → .ph block takes Constant branch). Fix: reuse existing
+  empty for both). Bootstrap safe (Rust stub pre-registers → .telos block takes Constant branch). Fix: reuse existing
   ClassId at vm.rs:1346. Floor 0. Wrinkle: field-adding reopen won't relayout → rule method-only in-scope, defer
   field-adding.
 - **U-REOPEN-FIX** ✅ LANDED `e85f31a` (Group C, floor 0): Fix 1 method-reopening — `Bytecode::Class` (vm.rs)
@@ -198,7 +198,7 @@ new(msg)` + bare `new()`; reverted a wrong compiler-fix that broke a golden).
   compile time with clear diagnostic (detected via persist-within-unit `field_layouts`/`class_parents`). Fix 2
   materialized-block break/continue (U-ITER-FIX item 1(a)) — `emit_deopt_block_control_trap` raises
   `Error.new(message)` w/ descriptive msg (was bare `Error.new()`), fails loud. Graduated
-  `iteration/pending/{break,continue}_across_materialized_block.ph` → NEGATIVE lane. Both DEFERRED entries struck
+  `iteration/pending/{break,continue}_across_materialized_block.telos` → NEGATIVE lane. Both DEFERRED entries struck
   RESOLVED. Files: compiler/lib.rs +57, vm.rs +44, tests/lang.rs, DEFERRED.md, 2 fixtures moved.
 - **Serial spine bug-fix tail (Group C landed — remaining groups, concurrent still docs-only):**
   DONE: Symbol#==·U-ERR 4-wave [PRINT-TOSTRING/SUPER-STATIC/SUPER-OP-SYNTAX/NOT-KEYWORD] (`dd2e178`)·iter
@@ -231,7 +231,7 @@ Suspected bugs → reported not pinned-as-pass (Symbol#== + method-reopening alr
   Repro: `static bark => super.greet + "-dog"` on `Dog extends Animal` → `<class Dog> does not
   understand 'greet'`. Plain static override (no super) works. Future fix unit (metaclass super path).
 - **BUG-SUPER-OP-SYNTAX** (acda1e03, grammar gap): `super.+(other)` unparseable — `parse_property_name`
-  (phalcom-ast/src/parser.rs:1279) accepts only Identifier/Class after `.`, rejects operator tokens.
+  (telos-ast/src/parser.rs:1279) accepts only Identifier/Class after `.`, rejects operator tokens.
   Blocks super-calling an overridden operator. Lower priority (operators still overridable, just not
   super-callable). Future grammar unit.
 - a014ff55 closures/iteration: 13 fixtures, ZERO bugs (while-vs-for freshness asymmetry confirmed by design).
@@ -248,14 +248,14 @@ Suspected bugs → reported not pinned-as-pass (Symbol#== + method-reopening alr
   1 bug (BUG-PRINT-TOSTRING below).
 - **BUG-PRINT-TOSTRING** (a17250c5, correctness): `System.print(obj)` diverges from `obj.toString`
   for USER classes/instances/metaclasses — native print path (`Value::to_string`) skips the
-  `Object#toString` `.ph` override that collections/Some/None DO route through. Repro:
+  `Object#toString` `.telos` override that collections/Some/None DO route through. Repro:
   `p.toString`→`<Point>` but `System.print(p)`→`<Point instance>`. File to DEFERRED after U-ERR
   (print path = value.rs/vm.rs). Blocks a user-object-print golden until fixed.
 
 Round-2 total 25 fixtures (arithmetic 10, booleans 3→2 pos, reflection 6, bindings 4, system 2).
 Corpus 284 → 309. Round-2 committed `bb01171`, one lane-fix `d18d290` (moved a DNU error fixture
 booleans/→runtime-errors/ negative lane; suite green 27/0). **Test-lane gotcha → memory
-[[phalcom-golden-test-lanes]].** 4 bugs banked for DEFERRED (file after U-ERR): BUG-SUPER-STATIC,
+[[telos-golden-test-lanes]].** 4 bugs banked for DEFERRED (file after U-ERR): BUG-SUPER-STATIC,
 BUG-SUPER-OP-SYNTAX, BUG-NOT-KEYWORD, BUG-PRINT-TOSTRING.
 
 ## Test-corpus deepening COMPLETE (green). THREE waves, 91 adversarial fixtures, 228→319.
@@ -267,14 +267,14 @@ Sole outstanding writer: U-ERR (a0e2afec, spine). On U-ERR land: reconcile MANIF
 U-ERR's), file the 4 bugs to DEFERRED, review U-ERR diff (reviewer ON), full combined verify, fire U15.
 
 ## In flight (this session)
-- **U-FUTURE-A** ✅ — Slice A settle-once `Future` `f0d128a`. Pure `.ph`, zero native, floor-0,
+- **U-FUTURE-A** ✅ — Slice A settle-once `Future` `f0d128a`. Pure `.telos`, zero native, floor-0,
   green, 3 concurrency goldens (C-FUT-1/3/4/8 settled halves). Reviewer OFF, orchestrator-accepted.
-  core.ph FREE. Slice B (async/await/drain) still gated on DEC-FUT-SCHED / U-SCHED.
+  core.telos FREE. Slice B (async/await/drain) still gated on DEC-FUT-SCHED / U-SCHED.
 - **item4** (→U-STD) — DISPATCHED. Migrate List `each`/`map`/`filter`/`reduce`/`includes`
-  off `size`/`at` onto `iterate(_)`/`iteratorValue(_)` (DEC-ITER-A). core.ph-only. Reviewer ON.
+  off `size`/`at` onto `iterate(_)`/`iteratorValue(_)` (DEC-ITER-A). core.telos-only. Reviewer ON.
 - **U-FUTURE** — plan landed (`../work/pending/fiber-schedule/future/plan.md`). Verdict:
   **Slice A** (settle-once `Future`: `value`/`error`/`isReady`/`value` + settled
-  `then`/`map`/`catch`) is **pure `.ph`, zero native — ready now**; **Slice B**
+  `then`/`map`/`catch`) is **pure `.telos`, zero native — ready now**; **Slice B**
   (`async`/`await` + drain) needs a native scheduler seam (`System.schedule(_)` +
   `Fiber#isDone`, the unowned `U-SCHED`) → **DEC-FUT-SCHED** (below).
 
@@ -287,7 +287,7 @@ Serialize code-writers on the shared tree (one at a time, commit-on-green — th
    U-COLL's pending tuple/map goldens. Reviewer ON. Gate DEC-CT-A **cleared**:
    TDR-0034 (`+21` floor, 80→101, Status: Proposed — ratifies with the unit like
    TDR-0025 did) is drafted with the exact raw-primitive census. Write-set
-   `heap.rs`/`universe.rs`/`core.ph` + per-phase census bump. Dispatch on U-COLL land.
+   `heap.rs`/`universe.rs`/`core.telos` + per-phase census bump. Dispatch on U-COLL land.
 3. **U-ERR** — `throw`/`try`/`catch`/`on`/`ensure` + `Result`/`Ok`/`Err`
    (TDR-0007/0031/0007; TDR-0033 block-on-ensure floor already drafted). Reviewer
    ON. Contends `parser.rs` → after U-COLL. U-CORE-6 error root (dep) landed.
@@ -297,19 +297,19 @@ Serialize code-writers on the shared tree (one at a time, commit-on-green — th
    break/continue, loop-var capture freshness, jump-helper dedup. Reviewer ON. Edits
    `compiler/lib.rs` + `inliner.rs` → **serialize with U-ERR** (shared `compiler/lib.rs`).
 
-5. **U-FUTURE Slice A** — settle-once `Future` + settled combinators, pure `.ph`,
-   zero native (`../work/pending/fiber-schedule/future/plan.md`). Edits `core.ph` → serialize
-   with U-COLLTYPES / U-STD item-4 (never two `core.ph` editors). No decision needed
+5. **U-FUTURE Slice A** — settle-once `Future` + settled combinators, pure `.telos`,
+   zero native (`../work/pending/fiber-schedule/future/plan.md`). Edits `core.telos` → serialize
+   with U-COLLTYPES / U-STD item-4 (never two `core.telos` editors). No decision needed
    (DEC-FUT-SCHED gates only Slice B).
 
 Soft-flag / lower-priority ready: U16 (`::` method refs, after U13), U17 (Option
 bootstrap ADR — mostly docs).
 
 **Tests-only follow-ons (parallel-safe, any-time):**
-- **Item 5 (→ U-FIBER)** — author `iteration/for_generator_suspends.ph` (C-ITER-8) +
-  `each_generator_raises.ph` (never created) and verify against landed U-FIBER, activate.
+- **Item 5 (→ U-FIBER)** — author `iteration/for_generator_suspends.telos` (C-ITER-8) +
+  `each_generator_raises.telos` (never created) and verify against landed U-FIBER, activate.
 - **Item 4 (→ U-STD)** — migrate `List` `each`/`map`/`filter`/`reduce`/`includes` off
-  `size`/`at` onto `iterate(_)`/`iteratorValue(_)` (DEC-ITER-A resolved). Edits `core.ph`.
+  `size`/`at` onto `iterate(_)`/`iteratorValue(_)` (DEC-ITER-A resolved). Edits `core.telos`.
 
 ## Design forks — RESOLVED (orchestrator autonomous authority, user "do on your own"
 ## 2026-07-12; conservative/reversible, revisit if user objects)
@@ -318,7 +318,7 @@ bootstrap ADR — mostly docs).
 - **DEC-U13a → A** — sealed-after-definition (superclass fixed at creation, method
   reopening kept). **U13b → A** — single inheritance, defer traits/mixins/MI. Preserves
   one-probe dispatch + TDR-0010 slot/IC stability. U13 = small enforcement + ADR unit,
-  conservative form disjoint from `phalcom-ast` (`class.rs`/`vm.rs`/invariants).
+  conservative form disjoint from `telos-ast` (`class.rs`/`vm.rs`/invariants).
 - **DEC-U15 → A + A** — relative file-path resolution (`import "./x"`) + whole-module
   binding (`import "x" as X`, members via sends). Greenfield: `parser.rs` + new `module.rs`.
 - **DEC-U18 → A** — no default arguments now; selector identity pristine, add later if
@@ -327,7 +327,7 @@ bootstrap ADR — mostly docs).
 ## Still user-only
 - **TDR-0034** already ratified. No open user-only decisions remain; DEC-FUT-SCHED resolved above.
 - **DEC-FUT-SCHED** — ✅ RESOLVED (orchestrator, autonomous authority 2026-07-12):
-  **Slice A only** for v1 (settle-once `Future`, pure `.ph`, zero `vm.rs` risk). Slice B
+  **Slice A only** for v1 (settle-once `Future`, pure `.telos`, zero `vm.rs` risk). Slice B
   (native scheduler: FIFO + `Fiber#isDone` + root-drive) deferred to an owned `U-SCHED`.
   Reversible pre-release; revisit if user objects.
 - (**TDR-0034** +21 floor — **RATIFIED by user 2026-07-12, all four arms**; U-COLLTYPES
@@ -338,7 +338,7 @@ The unblocked queue (U-COLL→U-COLLTYPES→U-ERR) runs regardless of these.
 ## Next
 Bug-fix tail: only **SuperSend-IC + SOURCE_MAP** group left, then **U-SCHED** (U-FUTURE Slice B).
 BUT ⚠ concurrent iteration/string track (U-IS/U-ITERABLE/U-SEQ/U-STRING/U-NEG/U-NATIVE-MARKER,
-TDR-0042/0049) will churn spine (vm.rs/compiler/core.ph/floor-census/invariants) heavily — as of
+TDR-0042/0049) will churn spine (vm.rs/compiler/core.telos/floor-census/invariants) heavily — as of
 `e85f31a` still docs/planning only, no source uncommitted. Run tail collision-aware: `git status`
 before each dispatch; if their SOURCE goes live on a shared file, PAUSE (never two writers on one file).
 
@@ -353,23 +353,23 @@ written (critical path: **M-ATTR-ROOT → M-METAOBJECT → {M-INSTALL|M-LAYOUT-S
 decorators**).
 
 **In flight now (2 agents, disjoint write-sets, worktree-isolated):**
-- `phalcom-implementer` on **M-ATTR-ROOT** (`docs/forge/HANDOFF-M-ATTR-ROOT.md`) — write-set:
+- `telos-implementer` on **M-ATTR-ROOT** (`docs/forge/HANDOFF-M-ATTR-ROOT.md`) — write-set:
   `heap/class.rs`, `method/object.rs`, `heap/module.rs`, `primitive/attribute.rs` (new),
   `primitive/mod.rs`, `universe/primitives.rs`, `compiler/attributes.rs`,
-  `compiler/lib/class_decl.rs`, `core.ph`, goldens. Gate: `annotation_unknown_error` +
+  `compiler/lib/class_decl.rs`, `core.telos`, goldens. Gate: `annotation_unknown_error` +
   `contracts_invariant_fiber_yield` go green.
-- `phalcom-implementer` on **root-drive-pump gap** — real bug, NOT a regression: despite
+- `telos-implementer` on **root-drive-pump gap** — real bug, NOT a regression: despite
   `concurrency.md:239`'s "VM::run drains the ready-queue" and U-SCHED's commit message claiming
   it landed, `run_until`'s top-level-completion return (`vm/dispatch.rs:242`) never drains
-  `VM::ready_queue` — no `drain_ready_queue` fn exists anywhere. `runScheduled` (`core.ph:778`)
+  `VM::ready_queue` — no `drain_ready_queue` fn exists anywhere. `runScheduled` (`core.telos:778`)
   is manual-only. Write-set: `vm/dispatch.rs` only. Gate:
-  `concurrency_sched_fifo_order.ph` → `a\nb\nc\n`.
+  `concurrency_sched_fifo_order.telos` → `a\nb\nc\n`.
 
 **Next after both land:** M-METAOBJECT (`Method.fromBlock`/`Behavior.defineMethod`) — serialize
-after M-ATTR-ROOT, shares `core.ph`+`universe/primitives.rs`. D-DELEGATE is NOT parallelizable
+after M-ATTR-ROOT, shares `core.telos`+`universe/primitives.rs`. D-DELEGATE is NOT parallelizable
 despite no M-ATTR-ROOT dependency — blocked externally on U-ANNOT-LAYOUT (not landed) and
 collides on `compiler/attributes.rs` anyway.
 
-Baseline `cargo test -p phalcom-core --test lang` pre-existing reds (independent, not blockers):
+Baseline `cargo test -p telos-core --test lang` pre-existing reds (independent, not blockers):
 `indexing`/`indexing_negative` (U-LEX-HASH `#[]` gap), `errors::annotation_construct_own_fields`
 (U-ANNOT-LAYOUT step 3/7, in-flight concurrent session).

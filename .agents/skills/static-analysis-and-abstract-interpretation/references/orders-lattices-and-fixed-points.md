@@ -84,7 +84,7 @@ associativity:  (a ⊔ b) ⊔ c = a ⊔ (b ⊔ c)
 
 These laws are not aesthetic. If `join` is non-commutative, branch results can depend on AST traversal order. If it is non-associative, worklist scheduling can change results. If it is non-idempotent, revisiting an unchanged predecessor can cause artificial growth and nontermination.
 
-Phalcom's current advisory `ValueShape::join` should be reviewed with exactly this mindset. It uses bounded unions and returns `Unknown` when alternatives exceed the cap. Because `Unknown` is absorbing for joins in that domain, it is a widening-like loss of precision suitable for advisory shape inference. A future correctness type domain cannot inherit this policy merely because the enum and `join` method already exist.
+Telos's current advisory `ValueShape::join` should be reviewed with exactly this mindset. It uses bounded unions and returns `Unknown` when alternatives exceed the cap. Because `Unknown` is absorbing for joins in that domain, it is a widening-like loss of precision suitable for advisory shape inference. A future correctness type domain cannot inherit this policy merely because the enum and `join` method already exist.
 
 ## 3. Bottom and top are opposites
 
@@ -226,7 +226,7 @@ Adding possibilities can suddenly produce a narrower guessed result. This is non
 
 Incremental solvers sometimes replace a caller's contribution rather than monotonically accumulating it. This is valid if the *global solver algorithm* is designed for replacement and re-enqueues affected dependents. Do not confuse “the stored map entry can decrease” with “the semantic transformer is necessarily invalid.” However, if using Kleene-style ascending iteration, state updates must follow the assumed order or the convergence proof changes.
 
-The current Phalcom LSP uses contribution-indexed parameter evidence precisely so a changed caller can remove its old contribution and recompute the join for the touched slot. That is an incremental maintenance operation around a semantic join, not a claim that old evidence remains forever.
+The current Telos LSP uses contribution-indexed parameter evidence precisely so a changed caller can remove its old contribution and recompute the join for the touched slot. That is an incremental maintenance operation around a semantic join, not a claim that old evidence remains forever.
 
 ## 7. Kleene iteration
 
@@ -377,7 +377,7 @@ Sign(x)     = {Negative, Zero, Positive}
 
 Reduction can refine `Sign(x)` to `Zero`.
 
-For Phalcom, a future explicit bridge might allow:
+For Telos, a future explicit bridge might allow:
 
 ```text
 ShapeFact: exact instance of String
@@ -428,9 +428,9 @@ Canonicalization strategies:
 
 Do not use pointer identity as semantic equality. `Arc::ptr_eq` can measure product reuse, but two independently allocated equal summaries are still semantically equal.
 
-The current Phalcom LSP explicitly compares callable summaries while excluding publication generation/provenance that is not an invalidation input. This is the right distinction: semantic equality controls propagation; object identity measures reuse.
+The current Telos LSP explicitly compares callable summaries while excluding publication generation/provenance that is not an invalidation input. This is the right distinction: semantic equality controls propagation; object identity measures reuse.
 
-## 14. Fixed points in the current Phalcom semantic engine
+## 14. Fixed points in the current Telos semantic engine
 
 At the 2026-08-14 repository baseline, two concrete fixed-point-like mechanisms are important:
 

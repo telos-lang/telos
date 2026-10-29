@@ -95,7 +95,7 @@ With mutable storage, maintain relation:
 Σ : Loc -> Type/semantic contract
 ```
 
-Allocation extends it; mutation preserves it. Dynamic Phalcom may use another interpretation, but pattern shows why state complicates preservation.
+Allocation extends it; mutation preserves it. Dynamic Telos may use another interpretation, but pattern shows why state complicates preservation.
 
 ## 10. Simulation proofs
 
@@ -113,7 +113,7 @@ For two semantics expected to match mutually, show each can simulate other's obs
 
 ## 12. Logical relations
 
-Logical relations prove contextual equivalence, representation independence, and parametricity. Powerful, but likely too expensive for initial Phalcom formalization. Keep in reserve for generics/abstraction work.
+Logical relations prove contextual equivalence, representation independence, and parametricity. Powerful, but likely too expensive for initial Telos formalization. Keep in reserve for generics/abstraction work.
 
 ## 13. Separation logic
 
@@ -187,4 +187,4 @@ Conformance tests and model review remain necessary.
 2. Why does mutable storage require extra preservation invariants?
 3. What does simulation relation accomplish in compiler correctness?
 4. Why can mechanized proof validate wrong language?
-5. Which Phalcom features counter naive sequential soundness theorems?
+5. Which Telos features counter naive sequential soundness theorems?

@@ -97,7 +97,7 @@ Measured via `/usr/bin/time -l` on macOS (arm64):
 Build the release binary:
 
 ```text
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p phalcom-core \
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --release -p telos-core \
   --example perf_universe_compile_cache --features test-timings
 ```
 

@@ -119,8 +119,8 @@ being folded silently into P1.
 Per plan, focused only. Heavy builds are not run concurrently.
 
 ```sh
-cargo test -p phalcom-semantic --test semantic documentation
-cargo test -p phalcom-compiler-artifact presentation
+cargo test -p telos-semantic --test semantic documentation
+cargo test -p telos-compiler-artifact presentation
 cargo test -p telos-doc-site
 cargo fmt -p telos-doc-site --check
 cargo clippy -p telos-doc-site -p telos-doc --all-targets

@@ -1,4 +1,4 @@
-# Phalcom Specification — Consistency & Completeness Audit
+# Telos Specification — Consistency & Completeness Audit
 
 **Scope:** every file in `docs/spec/`, cross-checked against `docs/decisions/0001`–`0016` and
 `docs/spec/implementation-status.md`. This audit does **not** re-litigate the
@@ -360,7 +360,7 @@ iteration, `Set`'s membership operations, or `Range`'s stepping/inclusivity rule
 This gap is not hypothetical or low-stakes — the spec's **own flagship example**,
 in `README.md`, depends on undocumented collection protocol:
 
-```phalcom
+```telos
 people.filter(p => p.isAdult)
       .map(p => p.name)
       .each { n => System.print(n) }

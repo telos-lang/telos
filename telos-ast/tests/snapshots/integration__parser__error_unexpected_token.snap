@@ -1,0 +1,5 @@
+---
+source: telos-ast/tests/parser.rs
+expression: "parse(\"let = )\")"
+---
+Err: SyntaxError { kind: UnrecognizedToken { token: "=", expected: ["identifier", "\"(\"", "\"[\"", "\"_\""] }, range: 4..5 }

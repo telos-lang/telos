@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phalcom — execution visualizer</title>
+<title>Telos — execution visualizer</title>
 <style>
   :root{
     --bg:#fbfaf8;--panel:#fff;--ink:#1a1a1a;--ink-mute:#6b6b6b;--ink-faint:#a8a8a8;
@@ -332,12 +332,12 @@ function load(id, v){
 
   $('nav').innerHTML = Object.entries(EXAMPLES).map(([k,x])=>
     `<button class="${k===CUR?'on':''}" data-ex="${k}">${x.tab}</button>`).join('')
-    + '<span class="sp"></span><span class="tiny">Phalcom execution visualizer</span>';
+    + '<span class="sp"></span><span class="tiny">Telos execution visualizer</span>';
   $('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>load(b.dataset.ex,0));
 
   $('title').textContent = e.title;
   $('lede').innerHTML = e.lede;
-  $('warnbox').innerHTML = '<b>Fidelity note.</b> The opcode vocabulary is real (<span class="mono">bytecode.rs</span>) and module-level sequences were checked with <span class="mono">phalcom disasm</span>. '
+  $('warnbox').innerHTML = '<b>Fidelity note.</b> The opcode vocabulary is real (<span class="mono">bytecode.rs</span>) and module-level sequences were checked with <span class="mono">telos disasm</span>. '
     + 'Block and method chunk <i>sequences</i> are <b>reconstructed</b> — <span class="mono">disasm</span> does not recurse into nested chunks, so these were written by hand and are marked INFERRED. '
     + 'The mechanisms shown are verified: <span class="mono">stack_offset + slot</span> (<span class="mono">dispatch.rs:721</span>), the four moved fields, <span class="mono">Upvalue::Open { fiber, slot }</span> (<span class="mono">heap/upvalue.rs:34</span>), '
     + '<span class="mono">native_reentry_depth == 0</span> (<span class="mono">vm/mod.rs:97</span>).';
@@ -352,7 +352,7 @@ function load(id, v){
     + (e.fwd?`<div class="fwd">${e.fwd}</div>`:'')
     + (e.sub&&VAR===1?`<table class="cmp"><tr><th>Program</th><th>Loop lowering</th><th>Gutter</th><th>Yield</th></tr>
        <tr><td class="mono">while</td><td>Jump / Loop, one chunk, no frame</td><td class="mono">1</td><td>legal</td></tr>
-       <tr><td class="mono">each</td><td>Phalcom method, then <span class="mono">Block#call</span> → <span class="mono">run_until</span></td><td class="mono">2</td><td class="mono">raises</td></tr></table>`:'');
+       <tr><td class="mono">each</td><td>Telos method, then <span class="mono">Block#call</span> → <span class="mono">run_until</span></td><td class="mono">2</td><td class="mono">raises</td></tr></table>`:'');
 
   const probs = invariants(STATES, EVENTS);
   $('banner').className = probs.length ? 'banner on' : 'banner';

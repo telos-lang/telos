@@ -37,12 +37,12 @@ Writer behavior or close the checkpoint.
 Prepared against:
 
 ```text
-repository: /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections
+repository: /Users/altunhasanli/dev/telos/telos/.worktrees/collections
 branch: feat/telos-collections
 revision: 30d62ba7f2a088e70b5d527c3a0c03c299492b0b
 ```
 
-`packages/universe/src/functional/writer.ph` is clean at plan start with
+`packages/universe/src/functional/writer.telos` is clean at plan start with
 SHA-256
 `3893e7fd29cddc5a3fd8db27574db2271dc1625da9933c3bafec56f4dcfa4a41`.
 `Writer<W, T>` stores a value and log. Its `map` method constructs
@@ -61,7 +61,7 @@ condition.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P11-handoff.md`.
 - `packages/universe/docs/modernization/GUIDELINES.md` and `INVENTORY.md`.
-- `packages/universe/src/functional/writer.ph` and its Writer section in
+- `packages/universe/src/functional/writer.telos` and its Writer section in
   `packages/universe/src/functional/README.md`.
 
 ## 5. Normative authority
@@ -82,7 +82,7 @@ source review does not establish linked semantic identity or runtime behavior.
 ## 7. Architecture and ownership
 
 The comment belongs immediately above `map<U>(_ f: (T) -> U) -> Writer<W, U>`
-in `packages/universe/src/functional/writer.ph`. `Writer.map` remains the
+in `packages/universe/src/functional/writer.telos`. `Writer.map` remains the
 source wrapper and `Writer<W, U>(value: f.call(self.value), log: self.log)`
 remains the implementation. No module path, source/native mapping,
 representation, signature, or behavior change is authorized.
@@ -124,7 +124,7 @@ representation, signature, or behavior change is authorized.
 
 ## 11. Expected impact map
 
-- `packages/universe/src/functional/writer.ph` — one method comment.
+- `packages/universe/src/functional/writer.telos` — one method comment.
 - `packages/universe/docs/modernization/INVENTORY.md` — changed source hash
   and reconciliation revision.
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md` — P12 evidence.
@@ -147,7 +147,7 @@ representation, signature, or behavior change is authorized.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `map` still transforms `self.value` and passes through `self.log` | Live `writer.ph` | Stop and revise plan before editing |
+| `map` still transforms `self.value` and passes through `self.log` | Live `writer.telos` | Stop and revise plan before editing |
 | No concurrent edit owns the target path | `git status --short` | Coordinate before writing |
 
 ## 13. STOP / CONSULT triggers

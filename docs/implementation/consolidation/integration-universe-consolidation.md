@@ -38,7 +38,7 @@ require conservative incomplete phase coverage when checked authority is absent.
 
 User-directed isolation: snapshot merge commit `41181e0b` was saved on
 integration. Stabilization now proceeds on `feat/consolidation-universe` in
-`/Users/altunhasanli/.codex/worktrees/universe-consolidation/phalcom`.
+`/Users/altunhasanli/.codex/worktrees/universe-consolidation/telos`.
 Concurrent enum-inference edits and the untracked audit remain in the original
 integration checkout and are excluded from this stabilization branch.
 
@@ -73,7 +73,7 @@ three-module re-export regression proves the executable wrapper accepts the
 finalized reads and schedules the owner before its consumer. All 18 linker tests
 passed after this correction. Compiler/runtime retest cleared that graph-coverage failure but exposed missing generated reads.
 
-The inherited `functional/chain.ph` twins differ only in their import owner:
+The inherited `functional/chain.telos` twins differ only in their import owner:
 legacy `collections.iterator_laws` versus shadow `collections.iteration`. This
 is the intentional shadow migration, not behavioral drift to erase by copying.
 
@@ -146,16 +146,16 @@ diagnostic has not been exercised in a cargo run. The next owning-worktree
 action is:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core modules_linking::mat_01_export_slots_populated -- --exact --nocapture
 ```
 
 The next bounded Rust gates are:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib pattern_temp_depth_tests -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib finalized_bootstrap_order_ -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib canonical_cycle_diagnostic_ -- --nocapture
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-modules --test linker -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib pattern_temp_depth_tests -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib finalized_bootstrap_order_ -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib canonical_cycle_diagnostic_ -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-modules --test linker -- --nocapture
 ```
 
 After those targeted gates, run semantic phase evidence, canonical bootstrap,
@@ -163,7 +163,7 @@ and relevant collections integration tests. First establish the exact rejected e
 remove graph-only edges merely because their `read_target` is `None`.
 Do not relax runtime cycles, add late compiler reads, or claim bootstrap
 acceptance without executable tests. Remote GitHub updates were committed;
-this execution environment has neither a Phalcom checkout nor Rust Cargo.
+this execution environment has neither a Telos checkout nor Rust Cargo.
 
 ### Historical diagnostic-only cycle producer differential (superseded by typed linker provenance)
 
@@ -186,7 +186,7 @@ this execution environment has neither a Phalcom checkout nor Rust Cargo.
 Proposed test filter after local checkout/build:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --lib canonical_cycle_differential_ -- --nocapture
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --lib canonical_cycle_differential_ -- --nocapture
 ```
 
 **Architectural hypothesis requiring evidence:** the semantic producer
@@ -217,7 +217,7 @@ changed `canonical_universe.rs` independently, the candidate retains the
 repair's availability-aware construction and restores the bootstrap execution
 order check with provenance-compatible regression fixtures. The old ad hoc
 cycle-detail and diagnostic-only differential helpers are superseded by the
-typed cycle path in `phalcom-modules`; their combined-family regression now
+typed cycle path in `telos-modules`; their combined-family regression now
 lives in the modules linker suite. The independent list-pattern scratch
 layout correction is preserved.
 
@@ -252,7 +252,7 @@ and `None` identity regression 1/1. Both focused workflow jobs completed
 successfully. The commit was subsequently merged as `57c7cb66`.
 
 **Workspace-wide CI remains non-green outside this consolidation change:**
-`phalcom-ast` parser/snapshot integration failures, Clippy warnings in
+`telos-ast` parser/snapshot integration failures, Clippy warnings in
 untouched lexer/type-metadata code, broad Rustfmt drift, and VS Code
 extension-host responsiveness. Do not misrepresent these unrelated failures
 as a green workspace/release certification, or absorb unrelated repairs into
@@ -275,7 +275,7 @@ The ordinary-user discriminator now explicitly imports the documented
 23, reads both values, and exports their sum (42). It also retains the existing
 canonical bootstrap, `None`/Option identity, metadata, and exact
 `SourceInitializedValue` linked-read assertions. The active production source
-provider reads `phalcom-core/core/universe/src/collections/list.ph`; that file
+provider reads `telos-core/core/universe/src/collections/list.telos`; that file
 was missing `export List`, despite the specification and native Universe
 catalog exposing the collection. Adding the export makes this ordinary import
 and execution succeed.
@@ -291,15 +291,15 @@ List export is not established.
 Focused current-tree evidence:
 
 ```text
-phalcom-core modules_linking::mat_01_export_slots_populated: 1 passed
-phalcom-core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side: 1 passed; execution result 23
-phalcom-core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected: 1 passed
-phalcom-core modules_linking (full suite): 20 passed
-phalcom-core --lib fails_closed_without_appending: 2 passed
-phalcom-core --lib retained_fixture_mode_transitions: 1 passed
-phalcom-modules --test linker: 25 passed
-phalcom-modules --test graph: 5 passed
-phalcom-semantic --test semantic integration::phase_evidence: 20 passed
+telos-core modules_linking::mat_01_export_slots_populated: 1 passed
+telos-core modules_linking::protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side: 1 passed; execution result 23
+telos-core modules_linking::protocol_default_adapter_runtime_cycle_is_rejected: 1 passed
+telos-core modules_linking (full suite): 20 passed
+telos-core --lib fails_closed_without_appending: 2 passed
+telos-core --lib retained_fixture_mode_transitions: 1 passed
+telos-modules --test linker: 25 passed
+telos-modules --test graph: 5 passed
+telos-semantic --test semantic integration::phase_evidence: 20 passed
 ```
 
 The exact core filters were run with `-- --exact --nocapture`; all results
@@ -332,11 +332,11 @@ The semantic library tests also contained a missed call-site update from the
 mode slice. The budget-exhaustion test now explicitly supplies Debug to the
 updated private API; its assertions are unchanged.
 
-Executed with `CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016`
+Executed with `CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016`
 and empty `RUSTFLAGS`/`RUSTC_WRAPPER`:
 
 ```text
-cargo test -p phalcom-semantic --test semantic capabilities::algebraic_realization -- --nocapture
+cargo test -p telos-semantic --test semantic capabilities::algebraic_realization -- --nocapture
   9 passed; 0 failed; 2240 filtered out; 8.20s
 ```
 
@@ -356,16 +356,16 @@ operand order, lazy Boolean blocks, operator selection, or scratch-slot lifetime
 Additional completed semantic checks:
 
 ```text
-cargo test -p phalcom-semantic --test semantic incremental::query_ownership -- --nocapture
+cargo test -p telos-semantic --test semantic incremental::query_ownership -- --nocapture
   7 passed; 0 failed; 2242 filtered out; 2.95s
-cargo test -p phalcom-semantic --lib session::publication_tests -- --nocapture
+cargo test -p telos-semantic --lib session::publication_tests -- --nocapture
   13 passed; 0 failed; 179 filtered out; 9.19s
 ```
 
 Production-path regression:
 
 ```text
-cargo test -p phalcom-core --test core ordinary_float_horner_package_executes_all_coefficients -- --nocapture
+cargo test -p telos-core --test core ordinary_float_horner_package_executes_all_coefficients -- --nocapture
   1 passed; 0 failed; 994 filtered out; 128.88s
 ```
 
@@ -373,7 +373,7 @@ The test uses the production package compiler and full Universe VM and asserts
 exactly `2080.0`, the sum of coefficients 1 through 64 at `x = 1`. The original
 8 MiB package-test stack is unchanged.
 
-Broader gate: `cargo test -p phalcom-core --test language-corpus -- arithmetic booleans --nocapture`
+Broader gate: `cargo test -p telos-core --test language-corpus -- arithmetic booleans --nocapture`
 selected two corpus groups and failed both (89.31s) before fixture execution:
 `finalized executable link has no runtime read for class System from universe:concurrency.fiber`.
 The retained fixture compiler still uses `ExecutableLinkedProgram::from_conservative_link`
@@ -407,22 +407,22 @@ read targets with a cold retained session.
 
 The new canonical-read removal/restoration test passed 1/1 (99.59s). The
 broader corpus rerun passed the Boolean group (12 fixtures), then the arithmetic
-group reached `relations_sameness_matches_understands.ph` and failed because
+group reached `relations_sameness_matches_understands.telos` and failed because
 that fixture used the source-authored `Ellipsis` class without importing it.
 The literal `...` itself executed. `universe.md` §6 and its rejected
 all-Universe-as-prelude design distinguish canonical package membership from
-implicit visibility; `object/ellipsis.ph` exports the class explicitly.
+implicit visibility; `object/ellipsis.telos` exports the class explicitly.
 The fixture now imports `Ellipsis` from that canonical module. No expected
 output or runtime assertion was changed.
 
 Additional completed checks on the retained-finalization slice:
 
 ```text
-cargo test -p phalcom-core --lib retained_fixture_finalizes_canonical_reads_and_removes_stale_requirements -- --nocapture
+cargo test -p telos-core --lib retained_fixture_finalizes_canonical_reads_and_removes_stale_requirements -- --nocapture
   1 passed; 0 failed; 209 filtered out; 99.59s
-cargo test -p phalcom-semantic --lib session::publication_tests -- --nocapture
+cargo test -p telos-semantic --lib session::publication_tests -- --nocapture
   13 passed; 0 failed; 179 filtered out; 8.02s
-cargo test -p phalcom-semantic --test semantic integration::phase_evidence -- --nocapture
+cargo test -p telos-semantic --test semantic integration::phase_evidence -- --nocapture
   20 passed; 0 failed; 2229 filtered out; 16.20s
 ```
 
@@ -435,7 +435,7 @@ Those files match the starting revision. Scoped Rust formatting and
 Final arithmetic corpus result:
 
 ```text
-cargo test -p phalcom-core --test language-corpus arithmetic -- --nocapture
+cargo test -p telos-core --test language-corpus arithmetic -- --nocapture
   1 group passed; 0 failed; 70 filtered out; 108.05s
 ```
 
@@ -447,7 +447,7 @@ The separate Horner package supplies the bounded deep-expression execution proof
 Broader build gate:
 
 ```text
-CARGO_TARGET_DIR=/tmp/phalcom-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
+CARGO_TARGET_DIR=/tmp/telos-consolidation-check-20261016 RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets
   PASS; 1m 39s
 ```
 
@@ -458,7 +458,7 @@ been completed; the earlier 94-failure baseline remains the inventory anchor.
 
 Broader gate disposition: the workspace/all-target build passed. Clippy with
 `--workspace --all-targets -- -D warnings` is blocked by a baseline
-`clippy::useless_conversion` at `phalcom-semantic/src/generic_evidence.rs:901`.
+`clippy::useless_conversion` at `telos-semantic/src/generic_evidence.rs:901`.
 That file and the four formatting-blocked ADT test files are byte-for-byte
 unchanged from `324ee315`. No lint allowance or unrelated formatting repair was
 added. Full workspace tests and the post-correction semantic baseline recount

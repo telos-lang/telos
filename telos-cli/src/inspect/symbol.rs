@@ -1,8 +1,8 @@
 //! Declaration browser, cross-references, and global find: `symbols`, `references`, `find`.
 
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -376,7 +376,7 @@ pub fn inspect_find(
 }
 
 pub fn render_find_human(report: &FindReport, config: &RenderConfig) -> String {
-    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
+    use telos_diagnostics::primitives::{Table, TableCell, TableColumn};
 
     let mut out = String::new();
     let _ = writeln!(out, "Find  \"{}\"  {} matches\n", report.query, report.matches.len());

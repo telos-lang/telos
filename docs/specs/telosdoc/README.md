@@ -266,7 +266,7 @@ Telosdoc v1 recognizes these Telos fence forms:
 ```
 ````
 
-For migration compatibility, `phalcom` MAY be accepted as an alias for a Telos code fence.
+For migration compatibility, `telos` MAY be accepted as an alias for a Telos code fence.
 
 Recognition and retention of example mode are normative in v1. Execution of examples is deferred.
 
@@ -300,7 +300,7 @@ All
 
 When documentation is retained in `.telosc`, it is carried through the existing `PRESENTATION` capability/section. Stripping presentation MUST NOT affect execution or semantic compiler authority.
 
-A retained documentation artifact MUST be usable without access to the original `.ph` source.
+A retained documentation artifact MUST be usable without access to the original `.telos` source.
 
 See [artifact-retention.md](artifact-retention.md).
 
@@ -316,7 +316,7 @@ Compatibility requirements include:
 - existing `//!` module documentation;
 - existing `@typeparam` usage;
 - existing whitespace directive syntax;
-- legacy `phalcom` code fences where required.
+- legacy `telos` code fences where required.
 
 Legacy `@!documentation(...)` is a staged migration concern, not a second permanent Telosdoc authority.
 

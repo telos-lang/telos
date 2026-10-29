@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-legacy_root="${repo_root}/phalcom-core/core"
+legacy_root="${repo_root}/telos-core/core"
 legacy_name="universe"
 legacy_tree="${legacy_root}/${legacy_name}"
 
@@ -12,7 +12,7 @@ if [[ -e "${legacy_tree}" ]]; then
 fi
 
 set +e
-matches="$(rg -n --hidden --fixed-strings "phalcom-core/core/${legacy_name}" \
+matches="$(rg -n --hidden --fixed-strings "telos-core/core/${legacy_name}" \
   --glob '*.rs' \
   --glob 'Cargo.toml' \
   --glob '*.sh' \

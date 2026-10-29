@@ -1,16 +1,16 @@
-# Phalcom Families and Selector Patterns — LSP & Semantic Analysis Implementation Plan
+# Telos Families and Selector Patterns — LSP & Semantic Analysis Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Extend `phalcom-lsp` so exact/open Families, exact Selectors, SelectorPatterns, Methods, MethodFamilies, BoundMethods, and BoundMethodFamilies are represented with the same semantics as the runtime; provide precise definition/reference/rename/completion/signature/hover behavior; preserve current immutable-snapshot and incremental-worker architecture; and make family-aware analysis cheap enough to remain off the editor latency critical path.
+**Goal:** Extend `telos-lsp` so exact/open Families, exact Selectors, SelectorPatterns, Methods, MethodFamilies, BoundMethods, and BoundMethodFamilies are represented with the same semantics as the runtime; provide precise definition/reference/rename/completion/signature/hover behavior; preserve current immutable-snapshot and incremental-worker architecture; and make family-aware analysis cheap enough to remain off the editor latency critical path.
 
-**Architecture:** `phalcom-lsp` remains VM-free and continues to depend only on `phalcom-ast`, `phalcom-common`, and `phalcom-native-surface`. Exact selector structure and SelectorPattern matching come from the shared `phalcom-common::selector` layer introduced by the core plan. Shallow source ingestion stores structural selector/rest metadata once. Deep semantic analysis has two routing backends: dynamic `Family` values resolve exact call selectors through the existing `DispatchResolver`; captured `MethodFamily`/`BoundMethodFamily` values carry an immutable effective selector-to-`CallableId` snapshot plus ordered rest candidates and never re-resolve on the bound receiver. Family-aware editor requests read current source products plus coherent immutable semantic generations; they do not scan the workspace or run deep convergence synchronously.
+**Architecture:** `telos-lsp` remains VM-free and continues to depend only on `telos-ast`, `telos-common`, and `telos-native-surface`. Exact selector structure and SelectorPattern matching come from the shared `telos-common::selector` layer introduced by the core plan. Shallow source ingestion stores structural selector/rest metadata once. Deep semantic analysis has two routing backends: dynamic `Family` values resolve exact call selectors through the existing `DispatchResolver`; captured `MethodFamily`/`BoundMethodFamily` values carry an immutable effective selector-to-`CallableId` snapshot plus ordered rest candidates and never re-resolve on the bound receiver. Family-aware editor requests read current source products plus coherent immutable semantic generations; they do not scan the workspace or run deep convergence synchronously.
 
-**Tech Stack:** Rust 2024; `tower-lsp`; `tokio`; immutable `Arc` semantic generations; `DashMap` document/source layer; `phalcom-ast`; `phalcom-common`; `phalcom-native-surface`; existing `ValueShape`/flow/interprocedural fact engine; current callable-granular invalidation and one-writer worker pipeline.
+**Tech Stack:** Rust 2024; `tower-lsp`; `tokio`; immutable `Arc` semantic generations; `DashMap` document/source layer; `telos-ast`; `telos-common`; `telos-native-surface`; existing `ValueShape`/flow/interprocedural fact engine; current callable-granular invalidation and one-writer worker pipeline.
 
 **Pinned repository checkpoint:** `b5477b74dfa6f79a4b4487896a1d63699d98685e`. This plan assumes the async/performance architecture present at that revision and the recently landed contribution-local/callable-granular semantic work. Code links are pinned to that commit.
 
-**Dependency on companion plan:** Begin Task 1 only after the companion core plan has landed its shared selector model and AST/parser seam (Core Tasks 1–3). Runtime MethodFamily implementation may proceed in parallel after that point; the LSP must not depend on `phalcom-core`.
+**Dependency on companion plan:** Begin Task 1 only after the companion core plan has landed its shared selector model and AST/parser seam (Core Tasks 1–3). Runtime MethodFamily implementation may proceed in parallel after that point; the LSP must not depend on `telos-core`.
 
 ---
 
@@ -18,12 +18,12 @@
 
 ### 1.1 Repository observations
 
-- `phalcom-lsp/Cargo.toml` deliberately excludes `phalcom-core` and documents the VM-free startup boundary. Preserve it.
-- `phalcom-lsp/src/selectors.rs` currently duplicates the VM's comma-form selector construction and label escaping because the common crate did not yet own selector semantics. It contains `comma_form`, `comma_form_from_labels`, `call_selector`, getter/setter/index helpers, and a private `encode_label_component`. This duplication should collapse onto `phalcom-common::selector`.
-- `ValueShape` currently has `Callable(CallableId)` and only one Family shape: `Family { receiver: Box<ValueShape>, base: String }`. See [`phalcom-lsp/src/semantic/facts.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/facts.rs#L1-L120).
-- The analyzer currently treats `MethodRefKind::Open` as `ValueShape::Family`, but treats `MethodRefKind::Pinned` as immediately resolved `ValueShape::Callable`, which conflicts with the ratified semantics: exact `obj::foo(_)` remains a live dynamic Family. See [`phalcom-lsp/src/semantic/analyzer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/analyzer.rs#L1-L380), especially `analyze_unqualified_call` and `analyze_method_ref`.
-- `DispatchResolver` already centralizes VM-free side-aware inherited lookup and resolves to the declaration owner's `CallableId`. See [`phalcom-lsp/src/semantic/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/dispatch.rs#L1-L210). Extend this instead of creating a second resolver.
-- `ClassSurface.members` is currently `BTreeMap<String, MemberSides>`, keyed by canonical selector String; `MemberSurface` stores `CallableId`, `MemberKind`, visibility, side, source ranges, and parameter surface, but not a structural Selector or rest layout. See [`phalcom-lsp/src/semantic/surface.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/surface.rs#L1-L300).
+- `telos-lsp/Cargo.toml` deliberately excludes `telos-core` and documents the VM-free startup boundary. Preserve it.
+- `telos-lsp/src/selectors.rs` currently duplicates the VM's comma-form selector construction and label escaping because the common crate did not yet own selector semantics. It contains `comma_form`, `comma_form_from_labels`, `call_selector`, getter/setter/index helpers, and a private `encode_label_component`. This duplication should collapse onto `telos-common::selector`.
+- `ValueShape` currently has `Callable(CallableId)` and only one Family shape: `Family { receiver: Box<ValueShape>, base: String }`. See [`telos-lsp/src/semantic/facts.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/facts.rs#L1-L120).
+- The analyzer currently treats `MethodRefKind::Open` as `ValueShape::Family`, but treats `MethodRefKind::Pinned` as immediately resolved `ValueShape::Callable`, which conflicts with the ratified semantics: exact `obj::foo(_)` remains a live dynamic Family. See [`telos-lsp/src/semantic/analyzer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/analyzer.rs#L1-L380), especially `analyze_unqualified_call` and `analyze_method_ref`.
+- `DispatchResolver` already centralizes VM-free side-aware inherited lookup and resolves to the declaration owner's `CallableId`. See [`telos-lsp/src/semantic/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/dispatch.rs#L1-L210). Extend this instead of creating a second resolver.
+- `ClassSurface.members` is currently `BTreeMap<String, MemberSides>`, keyed by canonical selector String; `MemberSurface` stores `CallableId`, `MemberKind`, visibility, side, source ranges, and parameter surface, but not a structural Selector or rest layout. See [`telos-lsp/src/semantic/surface.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/surface.rs#L1-L300).
 - `ParamSurface` currently stores name/label/ranges but drops `ParameterDef.rest_mode`. MethodFamily semantic capture needs finite rest-candidate acceptance metadata, so this must be retained structurally.
 - The current source/inference architecture already has module/class surfaces, callable summaries, scoped local facts, parameter contributions, immutable generations, and callable-level invalidation. Family support must plug into those products rather than add request-local mutable caches.
 - Recent performance work at the pinned head has made semantic solving contribution-local, invalidation callable-seeded, published generations structurally shared, and editor refreshes selective. Family indexing must preserve those properties.
@@ -52,7 +52,7 @@ Each `MemberSurface` should carry a structural exact Selector in addition to the
 ```rust
 pub struct MemberSurface {
     pub callable: CallableId,
-    pub selector: phalcom_common::selector::Selector,
+    pub selector: telos_common::selector::Selector,
     pub rest: Option<RestSurface>,
     // existing fields...
 }
@@ -65,7 +65,7 @@ pub struct RestSurface {
 }
 ```
 
-`RestSurface::accepts(positionals, labels)` must mirror core `RestLayout::accepts`, but remain VM-free. Prefer to put a runtime-independent rest-acceptance descriptor in `phalcom-common` if both core and LSP can share it without importing AST/runtime concepts. Otherwise keep the LSP adapter small and table-tested against AST rest forms.
+`RestSurface::accepts(positionals, labels)` must mirror core `RestLayout::accepts`, but remain VM-free. Prefer to put a runtime-independent rest-acceptance descriptor in `telos-common` if both core and LSP can share it without importing AST/runtime concepts. Otherwise keep the LSP adapter small and table-tested against AST rest forms.
 
 ### 2.2 Captured family shape
 
@@ -185,7 +185,7 @@ Tasks 10–12 run after semantic correctness. Do not optimize by removing semant
 
 | Area | Files | Responsibility |
 |---|---|---|
-| Selector adapters | `phalcom-lsp/src/selectors.rs` | AST/member helper adapters over `phalcom-common::selector` |
+| Selector adapters | `telos-lsp/src/selectors.rs` | AST/member helper adapters over `telos-common::selector` |
 | Source surfaces | `semantic/surface.rs`, `semantic/core_source.rs`, native surface adapters | structural Selector/rest metadata |
 | Semantic values | `semantic/facts.rs`, `semantic/flow.rs` | Selector/Pattern/Family/MethodFamily shapes and joins |
 | Dynamic/captured routing | `semantic/dispatch.rs`, `semantic/analyzer.rs` | exact lookup, effective family capture, call result inference |
@@ -193,9 +193,9 @@ Tasks 10–12 run after semantic correctness. Do not optimize by removing semant
 | Occurrences/index | `semantic/occurrence.rs`, `index.rs`, `selectors.rs` | exact/pattern references and component ranges |
 | Queries | `semantic/query.rs`, `semantic/mod.rs`, backend/query consumers | bounded family-aware semantic reads |
 | Editor UX | `completion.rs`, `hover.rs`, `backend.rs`, `analysis_service.rs`, `index.rs`, semantic query APIs | user-visible family intelligence |
-| Semantic tokens | `phalcom-lsp/src/semantic_tokens.rs` | selector spec components |
-| VS Code syntax | `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json`, extension tests | lexical highlighting of new forms |
-| Tests | `phalcom-lsp/tests/**`, semantic module unit tests, VS Code tests | semantic + async/incremental proof |
+| Semantic tokens | `telos-lsp/src/semantic_tokens.rs` | selector spec components |
+| VS Code syntax | `tools/vstelos/syntaxes/telos.tmLanguage.json`, extension tests | lexical highlighting of new forms |
+| Tests | `telos-lsp/tests/**`, semantic module unit tests, VS Code tests | semantic + async/incremental proof |
 
 ---
 
@@ -210,15 +210,15 @@ Tasks 10–12 run after semantic correctness. Do not optimize by removing semant
 ```bash
 git rev-parse HEAD
 cargo fmt --all -- --check
-cargo clippy -p phalcom-lsp --all-targets -- -D warnings
-CARGO_TARGET_DIR=target cargo test -p phalcom-lsp
+cargo clippy -p telos-lsp --all-targets -- -D warnings
+CARGO_TARGET_DIR=target cargo test -p telos-lsp
 ```
 
 - [ ] Run the existing async/performance tests introduced by the attached implementation work; record the names and current timings/counters used by the project.
 - [ ] Inventory selector/family-specific references:
 
 ```bash
-rg -n 'MethodRefKind|SymbolLiteralKind|ValueShape::Family|comma_form|call_selector|SelectorSymbol|NameSymbol' phalcom-lsp
+rg -n 'MethodRefKind|SymbolLiteralKind|ValueShape::Family|comma_form|call_selector|SelectorSymbol|NameSymbol' telos-lsp
 ```
 
 - [ ] Record semantic worker counters if available: files reanalyzed, callables recomputed, parameter slots recomputed, generation publication count, stale generation drops.
@@ -231,9 +231,9 @@ rg -n 'MethodRefKind|SymbolLiteralKind|ValueShape::Family|comma_form|call_select
 - [x] Complete this task and its focused validation: **Replace LSP selector encoding duplication with common structural semantics**
 
 **Files:**
-- `phalcom-lsp/src/selectors.rs`
+- `telos-lsp/src/selectors.rs`
 - selector helper tests
-- `phalcom-lsp/Cargo.toml` only if common feature flags are needed (prefer none)
+- `telos-lsp/Cargo.toml` only if common feature flags are needed (prefer none)
 
 ## Step 1.1 — Preserve helper API temporarily
 
@@ -272,7 +272,7 @@ assert_eq!(selector.encode(), "move(_,to,duration)");
 Run:
 
 ```bash
-cargo test -p phalcom-lsp selectors
+cargo test -p telos-lsp selectors
 ```
 
 Commit:
@@ -288,8 +288,8 @@ git commit -am "refactor(lsp): share structural selector semantics"
 - [x] Complete this task and its focused validation: **Store structural Selector and rest acceptance in ClassSurface**
 
 **Files:**
-- `phalcom-lsp/src/semantic/surface.rs`
-- `phalcom-lsp/src/semantic/core_source.rs`
+- `telos-lsp/src/semantic/surface.rs`
+- `telos-lsp/src/semantic/core_source.rs`
 - native member surface adapters
 - surface tests
 
@@ -336,7 +336,7 @@ This scans one class's direct members, not inheritance. Inheritance precedence r
 
 ## Step 2.4 — Native/core surfaces
 
-Ensure native members receive the same structural Selector/rest metadata from `phalcom-native-surface`. Do not make source and native classes use different matching semantics.
+Ensure native members receive the same structural Selector/rest metadata from `telos-native-surface`. Do not make source and native classes use different matching semantics.
 
 Tests:
 
@@ -348,7 +348,7 @@ Tests:
 Run:
 
 ```bash
-cargo test -p phalcom-lsp semantic::surface
+cargo test -p telos-lsp semantic::surface
 ```
 
 Commit:
@@ -364,8 +364,8 @@ git commit -am "feat(lsp): retain selector and rest structure in class surfaces"
 - [x] Complete this task and its focused validation: **Extend ValueShape without bloating joins or losing semantic category**
 
 **Files:**
-- `phalcom-lsp/src/semantic/facts.rs`
-- `phalcom-lsp/src/semantic/flow.rs`
+- `telos-lsp/src/semantic/facts.rs`
+- `telos-lsp/src/semantic/flow.rs`
 - fact/flow tests
 
 Current reference: [`semantic/facts.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/facts.rs#L1-L120).
@@ -405,8 +405,8 @@ MethodFamily(snapshot v1) + MethodFamily(snapshot v2)
 Run:
 
 ```bash
-cargo test -p phalcom-lsp semantic::facts
-cargo test -p phalcom-lsp semantic::flow
+cargo test -p telos-lsp semantic::facts
+cargo test -p telos-lsp semantic::flow
 ```
 
 Commit:
@@ -422,7 +422,7 @@ git commit -am "feat(lsp): model dynamic and captured callable families"
 - [x] Complete this task and its focused validation: **Make exact and open `::` analysis uniformly dynamic**
 
 **Files:**
-- `phalcom-lsp/src/semantic/analyzer.rs`
+- `telos-lsp/src/semantic/analyzer.rs`
 - analyzer tests
 - `semantic/flow.rs` only if expression propagation needs support
 
@@ -437,7 +437,7 @@ Current semantic bug is visible in [`analyzer.rs`](https://github.com/aureat/pha
 
 This allows:
 
-```phalcom
+```telos
 const p = #foo(...)
 const family = C >> p
 ```
@@ -513,7 +513,7 @@ git commit -am "fix(lsp): keep exact method references dynamically dispatched"
 - [x] Complete this task and its focused validation: **Extend DispatchResolver with effective MethodFamily capture**
 
 **Files:**
-- `phalcom-lsp/src/semantic/dispatch.rs`
+- `telos-lsp/src/semantic/dispatch.rs`
 - `semantic/surface.rs`
 - dispatch tests
 
@@ -567,7 +567,7 @@ The current `ClassSurface` needs enough information to identify rest methods by 
 Run:
 
 ```bash
-cargo test -p phalcom-lsp semantic::dispatch
+cargo test -p telos-lsp semantic::dispatch
 ```
 
 Commit:
@@ -583,7 +583,7 @@ git commit -am "feat(lsp): capture effective MethodFamily routing snapshots"
 - [x] Complete this task and its focused validation: **Analyze `Behavior >> selectorSpec`, Method binding, and BoundMethodFamily calls**
 
 **Files:**
-- `phalcom-lsp/src/semantic/analyzer.rs`
+- `telos-lsp/src/semantic/analyzer.rs`
 - `semantic/dispatch.rs`
 - `semantic/facts.rs`
 - `semantic/callable.rs` if intrinsic return metadata is centralized there
@@ -640,7 +640,7 @@ BoundMethodFamily call:
 
 Source:
 
-```phalcom
+```telos
 class A { foo(_ x) { 1 } }
 class B { foo(_ x) { "live" } }
 const captured = A >> #foo(...)
@@ -652,7 +652,7 @@ Expected inferred result follows `A#foo(_)`, not `B#foo(_)`.
 
 Also test dynamic counterpart:
 
-```phalcom
+```telos
 const live = B.new()::foo(...)
 const result = live(3)
 ```
@@ -672,9 +672,9 @@ git commit -am "feat(lsp): analyze MethodFamily capture and bound routing"
 - [x] Complete this task and its focused validation: **Make occurrence/index/reference/rename selector-spec aware**
 
 **Files:**
-- `phalcom-lsp/src/semantic/occurrence.rs`
-- `phalcom-lsp/src/index.rs`
-- `phalcom-lsp/src/selectors.rs`
+- `telos-lsp/src/semantic/occurrence.rs`
+- `telos-lsp/src/index.rs`
+- `telos-lsp/src/selectors.rs`
 - reference/rename tests
 
 ## Step 7.1 — Add structured selector occurrence kinds
@@ -736,12 +736,12 @@ git commit -am "feat(lsp): index selector patterns and family references structu
 - [x] Complete this task and its focused validation: **Add family-aware hover, completion, signature help, and definition UX**
 
 **Files:**
-- `phalcom-lsp/src/completion.rs` — callable/member completion construction
-- `phalcom-lsp/src/hover.rs` — hover presentation
-- `phalcom-lsp/src/backend.rs` — LSP handler glue, definition/references/signature-help request routing where those handlers currently live
-- `phalcom-lsp/src/index.rs` — definition/reference targets and selector-key index data
-- `phalcom-lsp/src/analysis_service.rs` — coherent source/semantic snapshot query entry points
-- `phalcom-lsp/src/semantic/query.rs` and `semantic/mod.rs` — bounded semantic query APIs
+- `telos-lsp/src/completion.rs` — callable/member completion construction
+- `telos-lsp/src/hover.rs` — hover presentation
+- `telos-lsp/src/backend.rs` — LSP handler glue, definition/references/signature-help request routing where those handlers currently live
+- `telos-lsp/src/index.rs` — definition/reference targets and selector-key index data
+- `telos-lsp/src/analysis_service.rs` — coherent source/semantic snapshot query entry points
+- `telos-lsp/src/semantic/query.rs` and `semantic/mod.rs` — bounded semantic query APIs
 
 ## Step 8.1 — Central semantic presentation helper
 
@@ -820,8 +820,8 @@ git commit -am "feat(lsp): surface dynamic and captured family intelligence"
 - [x] Complete this task and its focused validation: **Update semantic tokens and VS Code grammar without duplicating semantics**
 
 **Files:**
-- `phalcom-lsp/src/semantic_tokens.rs`
-- `tools/vsphalcom/syntaxes/phalcom.tmLanguage.json`
+- `telos-lsp/src/semantic_tokens.rs`
+- `tools/vstelos/syntaxes/telos.tmLanguage.json`
 - syntax/token tests
 
 ## Step 9.1 — Semantic tokens from range-rich AST
@@ -854,8 +854,8 @@ Do not assign semantic meaning in regex. TextMate only handles lexical coloring;
 Run:
 
 ```bash
-cargo test -p phalcom-lsp semantic_tokens
-cd tools/vsphalcom
+cargo test -p telos-lsp semantic_tokens
+cd tools/vstelos
 npm ci
 npm run lint
 npm run compile
@@ -875,7 +875,7 @@ git commit -am "feat(tooling): highlight selector patterns and families"
 - [x] Complete this task and its focused validation: **Integrate family dependencies into incremental invalidation**
 
 **Files:**
-- `phalcom-lsp/src/semantic/invalidation.rs`
+- `telos-lsp/src/semantic/invalidation.rs`
 - `semantic/engine.rs`
 - `semantic/infer.rs`
 - `semantic/callable.rs`
@@ -952,7 +952,7 @@ git commit -am "perf(lsp): invalidate family semantics from dispatch-surface del
 Audit with:
 
 ```bash
-rg -n 'capture_method_family|members_matching|SelectorPattern::matches' phalcom-lsp/src
+rg -n 'capture_method_family|members_matching|SelectorPattern::matches' telos-lsp/src
 ```
 
 Expected:
@@ -1048,13 +1048,13 @@ Do not add type predicates to SelectorPattern. Later typed dispatch should consu
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy -p phalcom-lsp --all-targets -- -D warnings
-cargo test -p phalcom-lsp selectors
-cargo test -p phalcom-lsp semantic::surface
-cargo test -p phalcom-lsp semantic::dispatch
-cargo test -p phalcom-lsp semantic::facts
-cargo test -p phalcom-lsp semantic::analyzer
-cargo test -p phalcom-lsp semantic_tokens
+cargo clippy -p telos-lsp --all-targets -- -D warnings
+cargo test -p telos-lsp selectors
+cargo test -p telos-lsp semantic::surface
+cargo test -p telos-lsp semantic::dispatch
+cargo test -p telos-lsp semantic::facts
+cargo test -p telos-lsp semantic::analyzer
+cargo test -p telos-lsp semantic_tokens
 ```
 
 Use actual test filters present after implementation; if module paths differ, filter by concrete test name rather than skipping the gate.
@@ -1062,16 +1062,16 @@ Use actual test filters present after implementation; if module paths differ, fi
 ## Step 12.4 — Broad Rust gates
 
 ```bash
-CARGO_TARGET_DIR=target cargo test -p phalcom-ast
-CARGO_TARGET_DIR=target cargo test -p phalcom-native-surface
-CARGO_TARGET_DIR=target cargo test -p phalcom-lsp
+CARGO_TARGET_DIR=target cargo test -p telos-ast
+CARGO_TARGET_DIR=target cargo test -p telos-native-surface
+CARGO_TARGET_DIR=target cargo test -p telos-lsp
 CARGO_TARGET_DIR=target cargo test --workspace
 ```
 
 ## Step 12.5 — VS Code gates
 
 ```bash
-cd tools/vsphalcom
+cd tools/vstelos
 npm ci
 npm run lint
 npm run compile
@@ -1082,7 +1082,7 @@ npm run test:lsp:e2e
 ## Step 12.6 — Retirement audit
 
 ```bash
-rg -n 'MethodRefKind::Open|MethodRefKind::Pinned|ValueShape::Family\s*\{[^}]*base|NameSymbol|SelectorSymbol' phalcom-lsp phalcom-ast
+rg -n 'MethodRefKind::Open|MethodRefKind::Pinned|ValueShape::Family\s*\{[^}]*base|NameSymbol|SelectorSymbol' telos-lsp telos-ast
 ```
 
 Expected: no live old semantic model remains.
@@ -1180,7 +1180,7 @@ Only add the optional `(base,kind)` direct family index if large-class capture p
 
 Keep this paired regression in both unit and integration form because it is the easiest place for future refactors to become unsound.
 
-```phalcom
+```telos
 class A {
   foo(_ x) { 1 }
 }
@@ -1241,7 +1241,7 @@ This test simultaneously validates routing semantics, dependency edges, immutabl
 
 The LSP work is complete only when:
 
-- `phalcom-lsp/src/selectors.rs` no longer owns a divergent selector encoding algorithm;
+- `telos-lsp/src/selectors.rs` no longer owns a divergent selector encoding algorithm;
 - every source/native member surface has structural exact selector metadata and rest acceptance metadata where relevant;
 - exact and open `::` are both represented as dynamic Family values;
 - Selector and SelectorPattern values survive lexical/local/interprocedural propagation when facts are known;

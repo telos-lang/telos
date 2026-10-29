@@ -84,7 +84,7 @@ No consultation subagent was used.
 - Full run r5 first exposed a call-environment index 1 against a table of length 1.
   After the projection correction, r6 reached the field-ownership failure.
 - Added a fresh-process execution runner and parent invocation under
-  `PHALCOM_DENY_SOURCE_BOOTSTRAP=1`. It asserts empty loaded sources, source-free
+  `TELOS_DENY_SOURCE_BOOTSTRAP=1`. It asserts empty loaded sources, source-free
   snapshot completeness, zero canonical bootstrap count, artifact-backed
   compilation, VM bootstrap, and SlotMap execution. The gate is wired but unrun
   because direct validation has not passed.
@@ -149,14 +149,14 @@ Local gate order:
 
 ```sh
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo check -p phalcom-core --lib
+cargo check -p telos-core --lib
 
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --lib artifact::validate::tests:: -- --nocapture
+cargo test -p telos-core --lib artifact::validate::tests:: -- --nocapture
 
-PHALCOM_TEST_FULL_TELOSC_PATH=/tmp/artf001-p2r4-full-universe.telosc \
+TELOS_TEST_FULL_TELOSC_PATH=/tmp/artf001-p2r4-full-universe.telosc \
 RUSTUP_TOOLCHAIN=nightly-2026-07-10 RUSTFLAGS='' RUSTC_WRAPPER='' \
-cargo test -p phalcom-core --test core \
+cargo test -p telos-core --test core \
   modules_canonical_artifact::artifact_executable_bootstraps_and_runs_slotmap_without_universe_compilation \
   -- --exact --nocapture --test-threads=1
 ```
@@ -292,7 +292,7 @@ duplicated, preserving object identity and avoiding Rust-side substitutes.
 
 A focused unit test proves preallocation is exact-superclass checked and
 one-shot. This ordering/root continuation is not yet locally compile-verified.
-The next local discriminator is `cargo check -p phalcom-core --lib` followed
+The next local discriminator is `cargo check -p telos-core --lib` followed
 by that focused VM unit test. The full SlotMap executable test remains deferred
 until those checks are green.
 

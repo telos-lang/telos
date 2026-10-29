@@ -1,10 +1,10 @@
 # Semantic Correctness Part 1: Invariant Failure Amendment
 
 - Date: 2026-08-26
-- Repository: `/Users/altunhasanli/dev/phalcom/phalcom`
+- Repository: `/Users/altunhasanli/dev/telos/telos`
 - Work type: Semantic analyzer implementation
 - Status: Implemented; changes remain uncommitted
-- Spec: [phalcom-semantic-correctness-part1-invariant-failure-amendment.md](/Users/altunhasanli/dev/phalcom/phalcom/docs/impl/semantic/semantic-analyzer-failure-invariants/phalcom-semantic-correctness-part1-invariant-failure-amendment.md)
+- Spec: [telos-semantic-correctness-part1-invariant-failure-amendment.md](/Users/altunhasanli/dev/telos/telos/docs/impl/semantic/semantic-analyzer-failure-invariants/telos-semantic-correctness-part1-invariant-failure-amendment.md)
 
 ## Outcome
 
@@ -27,10 +27,10 @@ Implemented structured internal semantic invariant failures for compiler-owned f
 ## Focused evidence
 
 ```text
-RUST_MIN_STACK=8388608 cargo test -p phalcom-semantic --test semantic
+RUST_MIN_STACK=8388608 cargo test -p telos-semantic --test semantic
 380 passed, 0 failed, 10 ignored
 
-cargo test -p phalcom-semantic --lib checker::context::tests
+cargo test -p telos-semantic --lib checker::context::tests
 3 passed, 0 failed
 
 flow_graph focused tests
@@ -39,8 +39,8 @@ flow_graph focused tests
 callable_internal_failure_fingerprint_ignores_local_incident_id
 1 passed, 0 failed
 
-cargo check -p phalcom-semantic
-cargo check -p phalcom-lsp
+cargo check -p telos-semantic
+cargo check -p telos-lsp
 passed
 ```
 
@@ -49,7 +49,7 @@ Targeted `rustfmt --check` and `git diff --check` passed. `graphify update .` co
 ## Known validation boundaries
 
 - Workspace-wide `cargo fmt --all -- --check` still reports unrelated existing formatting differences in semantic capability/support tests.
-- Strict clippy remains blocked by existing baseline lint debt, including generated `phalcom-native-surface` warnings and existing semantic-crate warnings. No generated files were changed.
+- Strict clippy remains blocked by existing baseline lint debt, including generated `telos-native-surface` warnings and existing semantic-crate warnings. No generated files were changed.
 - This log records the invariant-failure amendment slice; it does not claim completion of broader Part 1/2/3 release gates.
 
 ## Worktree boundary

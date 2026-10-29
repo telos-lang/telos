@@ -1,10 +1,10 @@
-# Metatypes, `Self`, Class Objects, and Phalcom's Object Model
+# Metatypes, `Self`, Class Objects, and Telos's Object Model
 
 ## Purpose
 
-Phalcom is class-based and Smalltalk-inspired: classes are objects, metaclasses/class-side behavior exists, and reflection is first-class. A type system designed only for ordinary instances will become inconsistent as soon as it meets constructors, class-side protocol requirements, `Self`, or reflective class values.
+Telos is class-based and Smalltalk-inspired: classes are objects, metaclasses/class-side behavior exists, and reflection is first-class. A type system designed only for ordinary instances will become inconsistent as soon as it meets constructors, class-side protocol requirements, `Self`, or reflective class values.
 
-This reference provides the conceptual model. Exact Phalcom object-model and typing specs remain authoritative.
+This reference provides the conceptual model. Exact Telos object-model and typing specs remain authoritative.
 
 ## 1. Distinguish three levels
 
@@ -32,7 +32,7 @@ Do not answer all with `Person`.
 
 A source annotation `Person` may denote the instance contract associated with class descriptor `Person` when used in value type position, while reflection value `Person` itself is a class object.
 
-Phalcom's proposed type-expression design also makes the `Person` class object directly satisfy the reflective `Type` protocol. This creates an intentional dual role:
+Telos's proposed type-expression design also makes the `Person` class object directly satisfy the reflective `Type` protocol. This creates an intentional dual role:
 
 ```text
 runtime value: class descriptor Person
@@ -61,7 +61,7 @@ Semantics should express:
 - reflection exposes superclass/type parameters;
 - class-side protocol conformance can be checked.
 
-Do not use plain instance type `Person` for class object `Person` unless Phalcom explicitly adopts a uniform dependent/object rule that makes that precise.
+Do not use plain instance type `Person` for class object `Person` unless Telos explicitly adopts a uniform dependent/object rule that makes that precise.
 
 ## 4. Metaclass runtime identity versus static metatype
 
@@ -146,7 +146,7 @@ Self             dynamic instance/receiver type
 Self.Type / metatype(Self)   class object type
 ```
 
-or another Phalcom-native syntax.
+or another Telos-native syntax.
 
 ## 8. Constructors
 
@@ -156,7 +156,7 @@ Externally visible constructor:
 Person.new(name:String) -> Person/Self
 ```
 
-Internally initializer body may return `()` on normal completion under Phalcom's normative unit semantics.
+Internally initializer body may return `()` on normal completion under Telos's normative unit semantics.
 
 Typing must track observable wrapper contract, not infer constructor return from initializer fallthrough.
 
@@ -272,11 +272,11 @@ factory: TypeOf<T> -> T
 
 but introduces dependent relationship between value-level descriptor and instance result.
 
-Phalcom can avoid full dependent types by using generic metatype constructor semantics recognized by checker.
+Telos can avoid full dependent types by using generic metatype constructor semantics recognized by checker.
 
 ## 14. Reflection `Type` protocol versus metatype
 
-Phalcom proposed design declares `Type` as a protocol satisfied by type-expression descriptors. This answers:
+Telos proposed design declares `Type` as a protocol satisfied by type-expression descriptors. This answers:
 
 ```text
 can object be used reflectively as type expression?
@@ -305,7 +305,7 @@ But constructors returning `Self`, mutable class-side state, and overridden clas
 
 ## 16. Class-side mutable state
 
-Applied generic type descriptors and runtime class objects may share origin class-side state under Phalcom's design direction.
+Applied generic type descriptors and runtime class objects may share origin class-side state under Telos's design direction.
 
 Type application must not silently imply per-specialization class-side storage.
 
@@ -333,7 +333,7 @@ Ordinary message send typing should follow receiver+selector semantic lookup; re
 
 ## 18. Selector families / reflective dispatch objects
 
-If Phalcom exposes `Family`/`MethodFamily`-like objects, type theory should represent their callable/reflection roles distinctly:
+If Telos exposes `Family`/`MethodFamily`-like objects, type theory should represent their callable/reflection roles distinctly:
 
 - future send family bound to receiver;
 - captured implementation set;
@@ -353,7 +353,7 @@ TypeData::MethodDescriptor(...)
 TypeData::BoundCallable(...)
 ```
 
-Phalcom may choose a more elegant algebra. The invariant is to preserve distinctions needed by runtime/reflective semantics.
+Telos may choose a more elegant algebra. The invariant is to preserve distinctions needed by runtime/reflective semantics.
 
 ## 20. Testing obligations
 

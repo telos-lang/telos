@@ -3,17 +3,17 @@
 ## Technical Specification
 
 **Status:** Proposed implementation specification  
-**Repository:** `aureat/phalcom-lang`  
+**Repository:** `aureat/telos-lang`  
 **Repository baseline audited:** `01e19adb86186d67212b558ba76f54f79e2b5d9f`  
 **Parent commit for most of the type-formation audit:** `49d74f9a7d95f695c8ff38c954eca938e6fec16f`  
 **Date:** 2026-09-01  
-**Scope owner:** `phalcom-semantic` with required source/interface support in `phalcom-ast` and `phalcom-modules`
+**Scope owner:** `telos-semantic` with required source/interface support in `telos-ast` and `telos-modules`
 
 ---
 
 # 1. Purpose
 
-SC-1 closes the semantic gap between Phalcom's already-rich type syntax and the compiler's canonical type/kind model.
+SC-1 closes the semantic gap between Telos's already-rich type syntax and the compiler's canonical type/kind model.
 
 The repository already contains substantial pieces of the intended design:
 
@@ -122,7 +122,7 @@ The implementation is centered on these existing files and symbols:
 
 ### AST and module identity
 
-- `phalcom-ast/src/ast.rs`
+- `telos-ast/src/ast.rs`
   - `TypeAnnotation`
   - `TypeAnnotationExpr`
   - `KindSyntax`
@@ -132,25 +132,25 @@ The implementation is centered on these existing files and symbols:
   - `TypeAliasDef`
   - `Expr::TypeForm`
 
-- `phalcom-modules/src/interface.rs`
+- `telos-modules/src/interface.rs`
   - `InterfaceBuilder::build`
   - `DeclarationSurface`
   - `UnlinkedModuleInterface`
 
-- `phalcom-modules/src/declaration.rs`
+- `telos-modules/src/declaration.rs`
   - `DeclarationKind`
   - `DeclarationBlueprint`
   - `DeclarationShell`
   - `DeclarationShellTable`
 
-- `phalcom-modules/src/graph.rs`
+- `telos-modules/src/graph.rs`
   - `SemanticNodeId`
   - `SemanticEdgeKind`
   - `SemanticGraph`
 
 ### Canonical semantic type model
 
-- `phalcom-semantic/src/types/store.rs`
+- `telos-semantic/src/types/store.rs`
   - `TypeData`
   - `TypeStore`
   - `TypeStore::parameter_form`
@@ -159,7 +159,7 @@ The implementation is centered on these existing files and symbols:
   - `TypeStore::lambda`
   - canonical record-row storage
 
-- `phalcom-semantic/src/types/parameter.rs`
+- `telos-semantic/src/types/parameter.rs`
   - `TypeParameterOwner`
   - `TypeParameterData`
   - `GenericConstraint`
@@ -167,13 +167,13 @@ The implementation is centered on these existing files and symbols:
   - `SelfTypeTerm`
   - `TypeTerm`
 
-- `phalcom-semantic/src/types/type_lambda.rs`
+- `telos-semantic/src/types/type_lambda.rs`
   - `ScopedTypeData`
   - `TypeLambdaData`
   - `TypeLambdaArena`
   - beta reduction and scoped substitution
 
-- `phalcom-semantic/src/types/annotation.rs`
+- `telos-semantic/src/types/annotation.rs`
   - `TypeResolver`
   - `ScopedTypeResolver`
   - `TypeFormResolution`
@@ -184,45 +184,45 @@ The implementation is centered on these existing files and symbols:
 
 ### Declaration publication and checking
 
-- `phalcom-semantic/src/declarations.rs`
+- `telos-semantic/src/declarations.rs`
   - `DeclarationTypeInfo`
   - `GenericSupertypeTemplate`
   - `DeclarationTypeTable`
 
-- `phalcom-semantic/src/session.rs`
+- `telos-semantic/src/session.rs`
   - `SemanticWorkspaceSession`
   - source declaration predeclaration
   - declaration generic-signature publication
   - superclass-template publication
 
-- `phalcom-semantic/src/checker/declaration_signature.rs`
+- `telos-semantic/src/checker/declaration_signature.rs`
   - `semantic_signature_for_syntax`
   - `semantic_field_signature_for_member`
   - `CallableSyntaxRef`
 
-- `phalcom-semantic/src/checker/declaration.rs`
+- `telos-semantic/src/checker/declaration.rs`
   - `member_side`
   - `register_class_surface`
   - `check_class_bodies`
 
-- `phalcom-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/expression.rs`
   - `Expr::TypeForm` arm
   - ordinary type-name expression resolution
 
 ### Query/snapshot layer
 
-- `phalcom-semantic/src/db/key.rs`
-- `phalcom-semantic/src/db/product.rs`
-- `phalcom-semantic/src/db/query.rs`
-- `phalcom-semantic/src/db/fingerprint.rs`
-- `phalcom-semantic/src/snapshot.rs`
+- `telos-semantic/src/db/key.rs`
+- `telos-semantic/src/db/product.rs`
+- `telos-semantic/src/db/query.rs`
+- `telos-semantic/src/db/fingerprint.rs`
+- `telos-semantic/src/snapshot.rs`
 
 ### Existing focused tests
 
-- `phalcom-semantic/tests/semantic/foundations/type_annotations.rs`
-- `phalcom-semantic/tests/semantic/integration/workspace.rs`
-- `phalcom-semantic/tests/semantic/incremental/fingerprints.rs`
-- module-interface tests under `phalcom-modules/tests/`
+- `telos-semantic/tests/semantic/foundations/type_annotations.rs`
+- `telos-semantic/tests/semantic/integration/workspace.rs`
+- `telos-semantic/tests/semantic/incremental/fingerprints.rs`
+- module-interface tests under `telos-modules/tests/`
 
 ---
 
@@ -279,7 +279,7 @@ Value annotations require proper types unless the syntax is an explicit dynamic 
 
 Invalid:
 
-```phalcom
+```telos
 const xs: List = ...
 ```
 
@@ -287,7 +287,7 @@ because `List :: Type -> Type`.
 
 Valid:
 
-```phalcom
+```telos
 const xs: List<Int> = ...
 ```
 
@@ -517,13 +517,13 @@ The source name is presentation/provenance and lexical lookup information.
 
 Renaming:
 
-```phalcom
+```telos
 class Box<T>
 ```
 
 to:
 
-```phalcom
+```telos
 class Box<U>
 ```
 
@@ -604,17 +604,17 @@ GenericConstraint::Equivalent { left, right }
 
 Source examples:
 
-```phalcom
+```telos
 class Box<T>
 where T <: Object
 ```
 
-```phalcom
+```telos
 method<T, U>(...)
 where T == U
 ```
 
-```phalcom
+```telos
 method<T>(...)
 where Number <: T
 ```
@@ -664,7 +664,7 @@ Future row constraints belong to SC-3.
 
 # 10. Type application
 
-Phalcom supports partial type application.
+Telos supports partial type application.
 
 Given:
 
@@ -699,13 +699,13 @@ A type application never defaults an unsolved or invalid argument to `Dynamic`, 
 
 Source syntax:
 
-```phalcom
+```telos
 <T> =>> List<T>
 ```
 
 or with explicit kinds:
 
-```phalcom
+```telos
 <F: Type -> Type, T> =>> F<T>
 ```
 
@@ -717,7 +717,7 @@ SC-1 makes source lowering use it correctly.
 
 For:
 
-```phalcom
+```telos
 <T> =>> T
 ```
 
@@ -742,7 +742,7 @@ and must not resolve `T` through a declaration `TypeParameterId`.
 
 For:
 
-```phalcom
+```telos
 <T> =>> <U> =>> (T, U)
 ```
 
@@ -761,7 +761,7 @@ index = binder position within that layer
 
 For:
 
-```phalcom
+```telos
 class C<T> {
     ...
 }
@@ -769,7 +769,7 @@ class C<T> {
 
 and a type lambda appearing in a declaration context:
 
-```phalcom
+```telos
 <U> =>> Pair<T, U>
 ```
 
@@ -785,7 +785,7 @@ ScopedTypeData::Free(type_id_for_C_T)
 
 These lower to the same semantic lambda:
 
-```phalcom
+```telos
 <T> =>> List<T>
 <U> =>> List<U>
 ```
@@ -892,11 +892,11 @@ Every declaration/member lowering path constructs the appropriate site.
 
 # 13. Declaration generic scope and dispatch side
 
-Phalcom separates instance-side declaration specialization from class-side behavior.
+Telos separates instance-side declaration specialization from class-side behavior.
 
 A generic class:
 
-```phalcom
+```telos
 class Box<T> {
     ...
 }
@@ -937,7 +937,7 @@ A generic superclass is stored statically as an unspecialized template.
 
 Example:
 
-```phalcom
+```telos
 class Box<T> is Container<T> {
     ...
 }
@@ -979,7 +979,7 @@ SC-1 requirements:
 
 Source syntax:
 
-```phalcom
+```telos
 type UserId = Int
 type Pair<T> = (T, T)
 ```
@@ -1072,14 +1072,14 @@ Transparent recursive aliases are rejected initially.
 
 Invalid:
 
-```phalcom
+```telos
 type A = B
 type B = A
 ```
 
 Invalid:
 
-```phalcom
+```telos
 type A = A
 ```
 
@@ -1133,7 +1133,7 @@ TypedExpression {
 
 Examples that must work:
 
-```phalcom
+```telos
 const intType = Int
 const listConstructor = List
 const mapFromString = Map<String>
@@ -1165,7 +1165,7 @@ SC-1 must immediately replace this behavior.
 
 Given:
 
-```phalcom
+```telos
 #{ name: String, | R }
 ```
 
@@ -1179,7 +1179,7 @@ or an explicit `Blocked(...)` feature-unavailable result, according to the final
 
 It must **not** publish:
 
-```phalcom
+```telos
 #{ name: String }
 ```
 
@@ -1253,13 +1253,13 @@ DeclarationShell(AliasA)
 
 Changing:
 
-```phalcom
+```telos
 type Id = Int
 ```
 
 to:
 
-```phalcom
+```telos
 type Id = String
 ```
 
@@ -1440,7 +1440,7 @@ At minimum, SC-1 must add tests for the following.
 
 ## Kind tests
 
-```phalcom
+```telos
 class Box<T>
 class FBox<F: Type -> Type>
 ```
@@ -1459,7 +1459,7 @@ Verify kinds exactly.
 
 ## Type lambda
 
-```phalcom
+```telos
 <T> =>> T
 <T> =>> List<T>
 <T> =>> <U> =>> (T, U)
@@ -1470,7 +1470,7 @@ Verify bound depth/index and beta reduction.
 
 ## Generic publication
 
-```phalcom
+```telos
 class Box<+T>
 where T <: Object
 ```
@@ -1483,7 +1483,7 @@ Malformed kind/constraint must produce no ready generic signature.
 
 ## Row binder safety
 
-```phalcom
+```telos
 class Shape<R: RecordRow>
 ```
 
@@ -1499,7 +1499,7 @@ A class-side member that refers to the class's instance generic `T` without decl
 
 ## Generic superclass
 
-```phalcom
+```telos
 class Container<T> {}
 class Box<T> is Container<T> {}
 ```
@@ -1508,7 +1508,7 @@ Verify the unspecialized `Container<T>` template and specialized inherited view.
 
 ## Transparent aliases
 
-```phalcom
+```telos
 type UserId = Int
 type Pair<T> = (T, T)
 ```
@@ -1517,13 +1517,13 @@ Verify import/export, kind, transparent equality, generic application, and depen
 
 ## Alias cycles
 
-```phalcom
+```telos
 type A = A
 ```
 
 and:
 
-```phalcom
+```telos
 type A = B
 type B = A
 ```
@@ -1532,7 +1532,7 @@ must be rejected deterministically.
 
 ## Type-form values
 
-```phalcom
+```telos
 const a = Int
 const b = List
 const c = Map<String>
@@ -1543,7 +1543,7 @@ Verify semantic denotation kind and ordinary value type separately.
 
 ## Record-tail safety
 
-```phalcom
+```telos
 <R: RecordRow>
 type Named = #{ name: String, | R }
 ```
@@ -1554,13 +1554,13 @@ Until SC-3 tail lowering is enabled, assert an explicit blocked/unsupported resu
 
 Change:
 
-```phalcom
+```telos
 type Id = Int
 ```
 
 to:
 
-```phalcom
+```telos
 type Id = String
 ```
 

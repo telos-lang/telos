@@ -3,7 +3,7 @@
 
 > **Status:** Implementation specification  
 > **Intended path:** `docs/impl/semantic/semantic-correctness/technical/01-formal-knowledge-and-expression-composition-implementation-spec.md`  
-> **Repository:** `aureat/phalcom-lang`  
+> **Repository:** `aureat/telos-lang`  
 > **Verified baseline:** `main` at `6ced2afd83ee89d2a09f45b8ba3821482abf3752`  
 > **Implementation discipline:** RED regression first; production change second; focused test pass; semantic suite pass.  
 > **Depends on:** the normative semantic-analyzer specifications for type knowledge/evidence and analysis status/causality.  
@@ -203,7 +203,7 @@ Those areas consume the primitives introduced here, but they get separate implem
 
 In particular:
 
-```phalcom
+```telos
 1 + "hello"
 ```
 
@@ -215,7 +215,7 @@ remains Technical Spec 02 even though this spec provides the result-integrity AP
 
 ## 5.1 `TypeKnowledge` is already the canonical epistemic carrier
 
-`phalcom-semantic/src/types/evidence.rs` currently provides:
+`telos-semantic/src/types/evidence.rs` currently provides:
 
 ```rust
 pub enum TypeKnowledge {
@@ -300,7 +300,7 @@ This specification strengthens its mutation/publication APIs rather than replaci
 Modify:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 Add:
@@ -533,7 +533,7 @@ may have a canonical empty-record type.
 
 But:
 
-```phalcom
+```telos
 []
 ```
 
@@ -550,7 +550,7 @@ Do not bake “empty means Unknown” into the generic composition primitive.
 Add unit tests in:
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 or a focused existing evidence test module if repository organization requires external tests.
@@ -628,13 +628,13 @@ ExplanationId
 Create:
 
 ```text
-phalcom-semantic/src/checker/composition.rs
+telos-semantic/src/checker/composition.rs
 ```
 
 Register it in:
 
 ```text
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 The module should remain `pub(crate)` unless an existing external test boundary forces wider visibility.
@@ -928,7 +928,7 @@ Source operand order is deterministic and semantically meaningful for evaluation
 Modify:
 
 ```text
-phalcom-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/typed_expr.rs
 ```
 
 Add:
@@ -964,7 +964,7 @@ after this method exists.
 Modify:
 
 ```text
-phalcom-semantic/src/checker/causal.rs
+telos-semantic/src/checker/causal.rs
 ```
 
 Add:
@@ -1039,7 +1039,7 @@ Replace it.
 In:
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 introduce:
@@ -1223,7 +1223,7 @@ The initializer expression itself must not inherit annotation invalidity unless 
 Modify:
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 The helpers:
@@ -1325,7 +1325,7 @@ If `with_range()` only affects Known evidence, preserve current behavior for Unk
 
 ### 22.1 Homogeneous established
 
-```phalcom
+```telos
 [1, 2]
 ```
 
@@ -1339,7 +1339,7 @@ Clean
 
 ### 22.2 Heterogeneous established
 
-```phalcom
+```telos
 [1, "x"]
 ```
 
@@ -1355,7 +1355,7 @@ assuming canonical union behavior.
 
 ### 22.3 Assumed component
 
-```phalcom
+```telos
 class Probe {
     @class
     run(_ value: Int) {
@@ -1376,7 +1376,7 @@ It must not become Established because the two `TypeId`s happen to agree.
 
 ### 22.4 Unknown component
 
-```phalcom
+```telos
 [1, missing]
 ```
 
@@ -1526,7 +1526,7 @@ But do not write a second epistemic policy. Reuse `compose_required_knowledge()`
 
 These must be explicitly tested separately:
 
-```phalcom
+```telos
 #{ missing: 1 }
 ```
 
@@ -1534,7 +1534,7 @@ if bare symbol semantics do not refer to a variable is not an unknown-key case.
 
 Use a computed key for the actual test:
 
-```phalcom
+```telos
 #{ [missing]: 1 }
 ```
 
@@ -1542,7 +1542,7 @@ with the repository's real computed-key syntax.
 
 Also test:
 
-```phalcom
+```telos
 #{ "a": missing }
 ```
 
@@ -1585,7 +1585,7 @@ Do not encode labels into the evidence-composition function.
 
 For:
 
-```phalcom
+```telos
 (1, missing)
 ```
 
@@ -1597,7 +1597,7 @@ Unknown(UnresolvedName("missing"))
 
 For:
 
-```phalcom
+```telos
 (1, assumedValue)
 ```
 
@@ -1605,7 +1605,7 @@ publish an Assumed tuple.
 
 For:
 
-```phalcom
+```telos
 (1, dynamicValue)
 ```
 
@@ -1639,7 +1639,7 @@ after every required field value is Known.
 
 For:
 
-```phalcom
+```telos
 #{ name: missing }
 ```
 
@@ -1843,7 +1843,7 @@ If the current canonical record builder rejects duplicate fields, preserve that 
 Modify in:
 
 ```text
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 both:
@@ -2037,7 +2037,7 @@ TypeKnowledge::Unknown(reason) =>
 
 Thus:
 
-```phalcom
+```telos
 for x in missing {
     ...
 }
@@ -2188,7 +2188,7 @@ Do not redesign assignment return semantics here.
 
 Add regression coverage proving:
 
-```phalcom
+```telos
 let x: Int = 1
 x = "bad"
 ```
@@ -2249,7 +2249,7 @@ This patch must improve correctness without making diagnostics inexplicable.
 
 For a composite expression that becomes Unknown because of a child:
 
-```phalcom
+```telos
 [1, missing]
 ```
 
@@ -2281,7 +2281,7 @@ Collection components may still receive expected/contextual types through existi
 
 For example:
 
-```phalcom
+```telos
 let xs: List<Int> = []
 ```
 
@@ -2317,7 +2317,7 @@ Generic/context-sensitive collection inference can be improved later through a r
 Create:
 
 ```text
-phalcom-semantic/tests/semantic/correctness/
+telos-semantic/tests/semantic/correctness/
     expression_composition.rs
 ```
 
@@ -2326,7 +2326,7 @@ if the test organization already supports the `correctness` subdirectory.
 Otherwise place the tests under the existing:
 
 ```text
-phalcom-semantic/tests/semantic/foundations/
+telos-semantic/tests/semantic/foundations/
 ```
 
 without restructuring the test harness as part of this patch.
@@ -2352,7 +2352,7 @@ At minimum add the following.
 
 ## EPI-COMP-01 — list unknown member does not disappear
 
-```phalcom
+```telos
 class Probe {
     @class
     run() {
@@ -2375,7 +2375,7 @@ Do not merely assert “not Int.”
 
 ## EPI-COMP-02 — list assumed member weakens aggregate
 
-```phalcom
+```telos
 class Probe {
     @class
     run(_ value: Int) {
@@ -2418,7 +2418,7 @@ Assert the map is Unknown.
 
 ## EPI-COMP-06 — tuple preserves Unknown reason
 
-```phalcom
+```telos
 let x = (1, missing)
 ```
 
@@ -2464,7 +2464,7 @@ on decomposed bindings.
 
 ## EPI-COMP-10 — `for` preserves unresolved iterable reason
 
-```phalcom
+```telos
 for value in missing {
     let copy = value
 }
@@ -2486,7 +2486,7 @@ This may be a lower-level checker test if source syntax cannot select the desire
 
 Use:
 
-```phalcom
+```telos
 class CellNum {
     @constructor
     new() {}
@@ -2648,7 +2648,7 @@ causalInvalidity != Clean
 Modify:
 
 ```text
-phalcom-semantic/tests/semantic/support/fixture.rs
+telos-semantic/tests/semantic/support/fixture.rs
 ```
 
 Add:
@@ -2699,7 +2699,7 @@ After this spec's test suite is green, audit whether enabling it globally is app
 ## Create
 
 ```text
-phalcom-semantic/src/checker/composition.rs
+telos-semantic/src/checker/composition.rs
 ```
 
 Responsibility:
@@ -2717,7 +2717,7 @@ Do not put generic inference or dispatch logic here.
 ## Modify
 
 ```text
-phalcom-semantic/src/checker/mod.rs
+telos-semantic/src/checker/mod.rs
 ```
 
 Register `composition`.
@@ -2725,7 +2725,7 @@ Register `composition`.
 ---
 
 ```text
-phalcom-semantic/src/types/evidence.rs
+telos-semantic/src/types/evidence.rs
 ```
 
 Add:
@@ -2745,7 +2745,7 @@ No EvidenceOrigin additions required.
 ---
 
 ```text
-phalcom-semantic/src/checker/causal.rs
+telos-semantic/src/checker/causal.rs
 ```
 
 Add:
@@ -2757,7 +2757,7 @@ CausalInvalidity::contains
 ---
 
 ```text
-phalcom-semantic/src/checker/typed_expr.rs
+telos-semantic/src/checker/typed_expr.rs
 ```
 
 Add:
@@ -2772,7 +2772,7 @@ Potentially add a small unique-explanation/dependency utility if it belongs natu
 ---
 
 ```text
-phalcom-semantic/src/checker/context.rs
+telos-semantic/src/checker/context.rs
 ```
 
 Add:
@@ -2790,7 +2790,7 @@ Retire or narrow old piecemeal `record_expression()` once no production call nee
 ---
 
 ```text
-phalcom-semantic/src/checker/expression.rs
+telos-semantic/src/checker/expression.rs
 ```
 
 Modify:
@@ -2810,7 +2810,7 @@ Do not alter canonical call logic in this task.
 ---
 
 ```text
-phalcom-semantic/src/checker/statement.rs
+telos-semantic/src/checker/statement.rs
 ```
 
 Modify:
@@ -2826,7 +2826,7 @@ tuple decomposition
 ---
 
 ```text
-phalcom-semantic/tests/semantic/support/fixture.rs
+telos-semantic/tests/semantic/support/fixture.rs
 ```
 
 Add semantic-product invariant helpers.
@@ -2836,7 +2836,7 @@ Add semantic-product invariant helpers.
 ## Add or extend tests
 
 ```text
-phalcom-semantic/tests/semantic/foundations/
+telos-semantic/tests/semantic/foundations/
 ```
 
 or existing semantic-correctness test directory.
@@ -3008,7 +3008,7 @@ Commit.
 An implementation agent must determine the repository's canonical Cargo package/test invocation from the current workspace, but the expected targeted form is approximately:
 
 ```bash
-cargo test -p phalcom-semantic \
+cargo test -p telos-semantic \
   semantic::foundations::semantic_correctness_regressions
 ```
 
@@ -3027,13 +3027,13 @@ After each task:
 
 ```bash
 cargo fmt --check
-cargo test -p phalcom-semantic <targeted suite>
+cargo test -p telos-semantic <targeted suite>
 ```
 
 At closure:
 
 ```bash
-cargo test -p phalcom-semantic
+cargo test -p telos-semantic
 cargo test --workspace
 ```
 

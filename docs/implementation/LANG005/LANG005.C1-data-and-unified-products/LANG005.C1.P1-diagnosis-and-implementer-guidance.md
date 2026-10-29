@@ -35,22 +35,22 @@ Data behavior classes are marked `native_repr`; data instances continue to use `
 
 ## Owning seams
 
-- `phalcom-core/src/modules/semantic_lowering.rs`: physical slot projection and concrete construction metadata.
-- `phalcom-core/src/compiler/lib/expr.rs`, `associated.rs`: construction emission and source-order evaluation.
-- `phalcom-core/src/vm/data.rs`, `data.rs`: exact descriptor construction and identity.
-- `phalcom-core/src/primitive/object.rs::object_hash`: logical component hashing.
-- `phalcom-core/src/vm/adt.rs`, `dispatch.rs`, `send.rs`: shared constructor boundary and argument-pack routing.
-- `phalcom-core/src/product/storage.rs`, `heap/adt.rs`, `heap/trace.rs`: fully encoded storage and precise tracing.
+- `telos-core/src/modules/semantic_lowering.rs`: physical slot projection and concrete construction metadata.
+- `telos-core/src/compiler/lib/expr.rs`, `associated.rs`: construction emission and source-order evaluation.
+- `telos-core/src/vm/data.rs`, `data.rs`: exact descriptor construction and identity.
+- `telos-core/src/primitive/object.rs::object_hash`: logical component hashing.
+- `telos-core/src/vm/adt.rs`, `dispatch.rs`, `send.rs`: shared constructor boundary and argument-pack routing.
+- `telos-core/src/product/storage.rs`, `heap/adt.rs`, `heap/trace.rs`: fully encoded storage and precise tracing.
 
 ## Evidence ledger
 
 All Cargo commands use the pinned toolchain with `RUSTFLAGS='' RUSTC_WRAPPER=''`.
 
-- Initial `cargo test -p phalcom-core --test core language::data_e2e`: 6 passed.
-- Repaired `cargo test -p phalcom-core --test core language::data_`: 15 passed, zero ignored. A later rerun was launched after the final small changes; its completion was not inspected before the user requested an immediate stop.
-- `cargo test -p phalcom-core --test core language::algebraic_data`: 42 passed, 19 pre-existing ignored. Includes mixed Float/Bool/reference storage, layout sharing without case-identity sharing, GC retention, and large integers.
-- `cargo test -p phalcom-core --test core associated_dynamic_pack_preserves_arguments_and_native_option`: 1 passed.
-- `cargo check -p phalcom-core --all-targets`: passed.
+- Initial `cargo test -p telos-core --test core language::data_e2e`: 6 passed.
+- Repaired `cargo test -p telos-core --test core language::data_`: 15 passed, zero ignored. A later rerun was launched after the final small changes; its completion was not inspected before the user requested an immediate stop.
+- `cargo test -p telos-core --test core language::algebraic_data`: 42 passed, 19 pre-existing ignored. Includes mixed Float/Bool/reference storage, layout sharing without case-identity sharing, GC retention, and large integers.
+- `cargo test -p telos-core --test core associated_dynamic_pack_preserves_arguments_and_native_option`: 1 passed.
+- `cargo check -p telos-core --all-targets`: passed.
 - Scoped `git diff --check`: passed. Modified Rust files formatted with child traversal disabled.
 - Native ADT target: not run; `cargo check --all-targets` compiled it, but did not execute its tests.
 - Workspace build/test/Clippy and complete C0–C5 certification: not run by this focused repair task.
@@ -61,7 +61,7 @@ No checkpoint is newly marked COMPLETE by this document.
 
 1. Read this document and the scoped diff. Preserve all staged, unstaged, and untracked work: this was a heavily dirty shared checkout before the session started. No commits, pushes, resets, or worktree migration were performed.
 2. Inspect `/tmp/lang005-data-verified.log` for the final data rerun. It was launched as tool session `42634`; its result is **unconfirmed**, not a reported pass. Do not launch another Cargo process until any existing run has finished.
-3. Execute `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test native_adt_runtime`. The target's fixture literals were updated for the layout field and compile, but runtime execution remains outstanding.
+3. Execute `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test native_adt_runtime`. The target's fixture literals were updated for the layout field and compile, but runtime execution remains outstanding.
 4. Review the concrete changes, especially exact descriptor propagation, pack routing, and conservative Int slots. Then implement the prioritized remaining contracts above. Do not undertake another blanket migration or claim release completion on the basis of this repair task.
 5. Run focused regressions for each new change. The full C5 gates belong to the implementers after the remaining P1 contracts are closed.
 

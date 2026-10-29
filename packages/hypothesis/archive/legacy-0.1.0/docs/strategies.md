@@ -2,7 +2,7 @@
 
 A strategy is a compositional description of how a value consumes semantic primitive choices. It does not own randomness, replay state, persistence, or shrinking.
 
-```phalcom
+```telos
 protocol Strategy<out T> {
   draw(data: DrawData) -> T
   map<U>(transform: [T] -> U) -> Strategy<U>
@@ -19,7 +19,7 @@ Every built-in strategy draws exclusively through `DrawData`. Generation and rep
 
 `Gen` supplies:
 
-```phalcom
+```telos
 Gen.int
 Gen.int(min: -100, max: 100)
 Gen.bool
@@ -66,7 +66,7 @@ Set elements and map keys must be unique. Duplicate candidates are recorded as l
 
 `Gen.build` receives a `Draw` object:
 
-```phalcom
+```telos
 const interval = Gen.build { draw =>
   const start = draw.from(Gen.int)
   const width = draw.from(Gen.int(min: 0, max: 100))
@@ -94,6 +94,6 @@ A failed filter candidate increments `DrawData.rejectionCount`. If no candidate 
 
 Generic decomposition such as `List<Int>` and `Option<String>` is implemented with reflected type arguments during Phase 06. Registering a custom exact type is already supported:
 
-```phalcom
+```telos
 registry.register(UserId, use: userIds)
 ```

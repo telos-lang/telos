@@ -4,7 +4,7 @@ Read-only checkpoint at HEAD `1e22b57ff8cd0c61b12aeca4128671c9fabdef6e`. New sou
 
 ## L25 — BufferedReader does not close its inner reader
 
-**Confirmed source contract gap; not executed.** Stream protocol §5.5 requires BufferedReader.close to close the inner reader. `collections/bytes.ph::BufferedReader` defines a constructor and read only; it inherits Resource.close, which closes its own `_handle` and returns Ok. That base implementation does not know `_inner`. No close override appears in this class. Next: verify current loading and close the wrapper around a BytesReader, inspecting both isClosed values. Keep wrapper registration distinct from the inner resource's registration.
+**Confirmed source contract gap; not executed.** Stream protocol §5.5 requires BufferedReader.close to close the inner reader. `collections/bytes.telos::BufferedReader` defines a constructor and read only; it inherits Resource.close, which closes its own `_handle` and returns Ok. That base implementation does not know `_inner`. No close override appears in this class. Next: verify current loading and close the wrapper around a BytesReader, inspecting both isClosed values. Keep wrapper registration distinct from the inner resource's registration.
 
 ## L26 — Resource close loses idempotency after slot reuse
 

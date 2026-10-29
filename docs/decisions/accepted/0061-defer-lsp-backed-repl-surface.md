@@ -5,7 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-20
-- Related: [TDR — Phalcom language intelligence is an in-process `phalcom-lsp` server](../proposed/phalcom-lsp-architecture.md) (**Proposed** — the
+- Related: [TDR — Telos language intelligence is an in-process `telos-lsp` server](../proposed/telos-lsp-architecture.md) (**Proposed** — the
   unratified record this deferral is waiting on),
   [U-REPL impl/06-surface.md §1](../forge/units/U-REPL/impl/06-surface.md) (§S5's three
   highlighting layers), [U-REPL surface.md §S2/§S5](../forge/units/U-REPL/surface.md),
@@ -18,22 +18,22 @@ U-REPL's Stage 6 specifies an LSP-backed REPL surface in two places, with named 
 and an explicit instruction not to reimplement them:
 
 - `impl/06-surface.md:40-43` — L2 syntactic highlighting via
-  `phalcom-lsp/src/semantic_tokens.rs`, *"`tokens_for(text, line_index)` at :340, legend at
+  `telos-lsp/src/semantic_tokens.rs`, *"`tokens_for(text, line_index)` at :340, legend at
   :139… **Call it. Do not port it.**"*
 - `surface.md:58-61` — completion kind filtering reuses the LSP's `ReceiverKind` split
-  (`phalcom-lsp/src/completion.rs:44`, entry point `completions()` at :376), which *"must not be
+  (`telos-lsp/src/completion.rs:44`, entry point `completions()` at :376), which *"must not be
   rebuilt."*
-- `plan.md:250` — *"`phalcom-repl` depends on both `phalcom-lsp` and `phalcom-core`."*
+- `plan.md:250` — *"`telos-repl` depends on both `telos-lsp` and `telos-core`."*
 
-None of it is built. Verified 2026-07-20 at `c346200`: `grep -rn "phalcom_lsp"
-phalcom-repl/src/` returns **zero** matches. The dependency is declared at
-`phalcom-repl/Cargo.toml:12` and never imported. `PhalcomHighlighter` implements only Layer 1
-(raw `phalcom_ast::lexer`) and Layer 3 (oracle dimming); there is no Layer 2. `PhalcomCompleter`
+None of it is built. Verified 2026-07-20 at `c346200`: `grep -rn "telos_lsp"
+telos-repl/src/` returns **zero** matches. The dependency is declared at
+`telos-repl/Cargo.toml:12` and never imported. `TelosHighlighter` implements only Layer 1
+(raw `telos_ast::lexer`) and Layer 3 (oracle dimming); there is no Layer 2. `TelosCompleter`
 classifies position with `rfind('.')` string slicing, not an LSP parse.
 
 **The blocking problem is not that Stage 6 is unbuilt. It is what Stage 6 is built on.**
 
-ADR-0056 — the record that authorizes the `phalcom-lsp` crate at all — is **Proposed**, not
+ADR-0056 — the record that authorizes the `telos-lsp` crate at all — is **Proposed**, not
 Accepted. U-REPL's implementation spec mandates calling into a crate whose existence is an
 unratified proposal, and mandates it with no deferral clause, unlike its neighbours (`:reset`
 and `:help` are *"specced now and unimplemented on purpose"* at `impl/07-commands.md:16`;
@@ -45,7 +45,7 @@ deciding it. That is the failure mode `README.md`'s maintenance rule 5 exists to
 
 Two secondary defects follow from the same gap:
 
-- `phalcom-repl/src/highlighter.rs:5` documents *"**L2 Syntactic**: `phalcom-lsp` semantic token
+- `telos-repl/src/highlighter.rs:5` documents *"**L2 Syntactic**: `telos-lsp` semantic token
   pass"* — a layer the file does not implement. The module doc describes an intent as a fact.
 - `CLAUDE.md:60` claims the REPL *"Implements … LSP-backed autocompletion and syntax
   highlighting."* False.
@@ -59,22 +59,22 @@ Neither the deferral nor these defects appear in `docs/forge/DEFERRED.md`.
 The LSP-backed L2 highlighting layer and LSP-backed completion filtering are **not built** until
 ADR-0056 is ratified. This is a deferral with a named precondition, not an abandonment.
 
-### 2. The `phalcom-lsp` dependency stays
+### 2. The `telos-lsp` dependency stays
 
-`phalcom-repl/Cargo.toml:12` is not touched. The dependency is unused today, and removing it
+`telos-repl/Cargo.toml:12` is not touched. The dependency is unused today, and removing it
 would delete a mandated write-set target and require re-deriving the entry points when Stage 6
 is picked up. An unused dependency is a smaller cost than a lost decision.
 
 ### 3. Ratifying ADR-0056 is the precondition, and it comes first
 
 If Stage 6 is wanted, ADR-0056 is ratified — or superseded by a PDR — *before* any code calls
-into `phalcom-lsp` from the REPL. Not after, and not concurrently.
+into `telos-lsp` from the REPL. Not after, and not concurrently.
 
 ### 4. Three corrections land now
 
 The deferral is only honest if the tree stops claiming otherwise:
 
-- `phalcom-repl/src/highlighter.rs:5` — the module doc drops L2 or marks it explicitly
+- `telos-repl/src/highlighter.rs:5` — the module doc drops L2 or marks it explicitly
   unimplemented.
 - `CLAUDE.md:60` — the "LSP-backed" claim is removed; the REPL's completion and highlighting are
   oracle- and lexer-backed.
@@ -107,10 +107,10 @@ ratified, so if Stage 6 becomes urgent, the ratification is on the critical path
   reading of the plan. Rejected because it commits an unratified ADR by implementation. The
   spec's mandate is itself the defect here: U-REPL should not have specced hard against a
   Proposed record.
-- **Remove the `phalcom-lsp` dependency.** Tempting — it is genuinely unused, and an unused
+- **Remove the `telos-lsp` dependency.** Tempting — it is genuinely unused, and an unused
   dependency reads as an error. Rejected under §2: it deletes a mandated target and silently
   converts a deferral into an abandonment.
-- **Drop the LSP ambition entirely and port the logic into `phalcom-repl`.** Directly
+- **Drop the LSP ambition entirely and port the logic into `telos-repl`.** Directly
   contradicts *"Call it. Do not port it."* and duplicates a semantic-token implementation that
   would then drift from the LSP's. Needs its own superseding record if ever wanted.
 - **Leave it undocumented.** The status quo. Rejected: the tracker currently claims Stage 6

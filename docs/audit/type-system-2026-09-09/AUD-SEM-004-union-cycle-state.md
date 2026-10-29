@@ -6,7 +6,7 @@
 
 ## Location
 
-`phalcom-semantic/src/types/relation.rs:261` (visited insertion), `:286–294` (union-supertype branch), `:490` (cleanup); `check_subtype_impl`.
+`telos-semantic/src/types/relation.rs:261` (visited insertion), `:286–294` (union-supertype branch), `:490` (cleanup); `check_subtype_impl`.
 
 ## Observed behavior
 

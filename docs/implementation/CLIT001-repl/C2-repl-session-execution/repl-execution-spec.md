@@ -36,10 +36,10 @@ The plan and surface docs were written against an earlier tree. Each item below 
 this table will write code that does not compile, or worse, compiles and means the
 wrong thing.
 
-**1. `phalcom-repl` does not depend on the language.** Its `Cargo.toml` lists
+**1. `telos-repl` does not depend on the language.** Its `Cargo.toml` lists
 `reedline`, `regex`, `once_cell`, `unicode-segmentation`, `nu-ansi-term` — and nothing
-else. There is no `phalcom-core`, no `phalcom-ast`, no `phalcom-lsp`. `grep -rn
-"phalcom_core\|phalcom_ast\|phalcom_lsp" phalcom-repl/src/` returns **nothing**. The
+else. There is no `telos-core`, no `telos-ast`, no `telos-lsp`. `grep -rn
+"telos_core\|telos_ast\|telos_lsp" telos-repl/src/` returns **nothing**. The
 REPL today is a standalone editor shell that evaluates a counter.
 
 Neither P1-repl-architecture.md nor repl-completion-and-highlighting-spec.md states this. §D1, §D3, §D8, §D9, §S1, §S2, §S3, §S5-L1
@@ -60,7 +60,7 @@ one. [§02 §2.2](P1-repl-session-and-cells.md) specs a separate, orthogonal typ
 `CompileMode` untouched. The name in P1-repl-architecture.md §D3 is the casualty; the design is not.
 
 **3. `unwind_to` is `pub(crate)`.** `vm/dispatch.rs:110`. §D10 requires the cell loop to
-call it, and the cell loop lives in `phalcom-repl` — a different crate. It is currently
+call it, and the cell loop lives in `telos-repl` — a different crate. It is currently
 uncallable from there. [§02 §4](P1-repl-session-and-cells.md) specs the public surface.
 
 **4. repl-completion-and-highlighting-spec.md's concurrent-edit note is stale.** It warns that another session held an
@@ -71,22 +71,22 @@ uncommitted to land after. §S5 rewrites `completer.rs` wholesale regardless.
 ## Stage map
 
 Ordered for **branch isolation**, which is not P1-repl-architecture.md's stage order. [§00](../C1-repl-foundation/P2-repl-branch-integration.md)
-explains the reordering: everything touching `phalcom-core` is pulled forward into one
-small, early, `main`-landed batch so the side branch can be pure `phalcom-repl/**` and
+explains the reordering: everything touching `telos-core` is pulled forward into one
+small, early, `main`-landed batch so the side branch can be pure `telos-repl/**` and
 conflict-free against the class work.
 
 | Stage | File | Scope | Crate footprint | Conflicts with class work |
 |---|---|---|---|---|
-| 0 | [§01](../C1-repl-foundation/P3-repl-compiler-wiring.md) | crate deps; public VM surface | `phalcom-repl/Cargo.toml`, `phalcom-core` (3 visibility changes) | **yes — land on `main` first** |
-| 1 | [§02](P1-repl-session-and-cells.md) | §D1 + §D10 + §D3 — session module, unwinding cell loop, echo | `phalcom-core` (compiler), `phalcom-repl` | **yes — split; see §00** |
-| 2 | [§03](P2-repl-cell-immutability.md) | §D4 — two-set immutability, cross-cell rebind | `phalcom-core` (compiler) | **yes — split; see §00** |
-| 3 | [§04](P3-repl-continuation.md) | §D7 REPL half — validator, `\`, `...`, escapes | `phalcom-repl` only | no |
-| 4 | [§05](../C3-repl-intelligence/P1-repl-oracle-and-selectors.md) | §D8 + §D9 — live oracle, structured selectors | `phalcom-repl` only | no |
-| 5 | [§06](../C3-repl-intelligence/P2-repl-completion-and-highlighting.md) | §S1–§S7 — completion, hints, highlighting, latency | `phalcom-repl` only | no |
-| 6 | [§07](../C4-repl-operations/P1-repl-commands.md) | §S9 — `:reload` | `phalcom-repl` only | no |
+| 0 | [§01](../C1-repl-foundation/P3-repl-compiler-wiring.md) | crate deps; public VM surface | `telos-repl/Cargo.toml`, `telos-core` (3 visibility changes) | **yes — land on `main` first** |
+| 1 | [§02](P1-repl-session-and-cells.md) | §D1 + §D10 + §D3 — session module, unwinding cell loop, echo | `telos-core` (compiler), `telos-repl` | **yes — split; see §00** |
+| 2 | [§03](P2-repl-cell-immutability.md) | §D4 — two-set immutability, cross-cell rebind | `telos-core` (compiler) | **yes — split; see §00** |
+| 3 | [§04](P3-repl-continuation.md) | §D7 REPL half — validator, `\`, `...`, escapes | `telos-repl` only | no |
+| 4 | [§05](../C3-repl-intelligence/P1-repl-oracle-and-selectors.md) | §D8 + §D9 — live oracle, structured selectors | `telos-repl` only | no |
+| 5 | [§06](../C3-repl-intelligence/P2-repl-completion-and-highlighting.md) | §S1–§S7 — completion, hints, highlighting, latency | `telos-repl` only | no |
+| 6 | [§07](../C4-repl-operations/P1-repl-commands.md) | §S9 — `:reload` | `telos-repl` only | no |
 | — | [§08](../C4-repl-operations/P2-repl-consolidation.md) | merge protocol, test matrix, exit criteria | — | — |
 
-Stages 3–6 are the bulk of the unit and touch **only `phalcom-repl/**`**. That is the
+Stages 3–6 are the bulk of the unit and touch **only `telos-repl/**`**. That is the
 whole reason this unit is safe to branch: its conflict surface is concentrated in
 stages 0–2, which are small.
 

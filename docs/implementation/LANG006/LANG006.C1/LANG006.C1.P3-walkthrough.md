@@ -94,7 +94,7 @@ semantic-diagnostic baseline entry was removed.
 | G2 | compiler surface visibility; semantic access-control group | PASS; access-control 8 tests |
 | G3 | enum, canonical iteration, associated projection, private subscript, module linking, native generator-current checks | PASS |
 | G4 | P2 access-control, native conformance, reflection/Foreign, authority parity, semantic/core checks | PASS |
-| T2 | exact source visibility plus `cargo check -p phalcom-semantic` | PASS |
+| T2 | exact source visibility plus `cargo check -p telos-semantic` | PASS |
 | T3/T4 | migrated semantic/core filters, module-linking filters, native conformance, surface generator | PASS |
 
 The focused compiler and semantic crates both compile. The generated native

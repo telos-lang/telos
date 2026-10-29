@@ -2,10 +2,10 @@
 
 This census records the current boundary between canonical emitter products and
 the portable executable image. It describes the live implementation in
-`phalcom-core/src/bytecode.rs`, `callable.rs`, `chunk.rs`, `value/`,
+`telos-core/src/bytecode.rs`, `callable.rs`, `chunk.rs`, `value/`,
 `heap/object.rs`, `heap/class.rs`, `heap/module.rs`, and `method/object.rs`.
-Portable owners are under `phalcom-compiler-artifact/src/executable/`; capture
-and projection are under `phalcom-core/src/artifact/`.
+Portable owners are under `telos-compiler-artifact/src/executable/`; capture
+and projection are under `telos-core/src/artifact/`.
 
 `UNSUPPORTED` means capture returns a typed error if the value is reached. It
 does not mean that the value is silently omitted. The image remains structural

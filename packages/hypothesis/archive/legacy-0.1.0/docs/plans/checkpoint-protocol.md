@@ -5,13 +5,13 @@ Every implementation phase ends with one full project archive.
 ## Naming
 
 ```text
-phalcom-hypothesis-phase-NN-<slug>.zip
+telos-hypothesis-phase-NN-<slug>.zip
 ```
 
 The final release is:
 
 ```text
-phalcom-hypothesis-complete.zip
+telos-hypothesis-complete.zip
 ```
 
 ## Required contents

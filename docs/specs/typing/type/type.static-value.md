@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.static-value`
+# Telos Type Algebra Registry — `type.static-value`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.static-value`  
@@ -8,11 +8,11 @@
 
 This file defines the static-value universe used by exact types, static generic arguments, type-level computation, and `type data`.
 
-A runtime value does not automatically become a type-level value. `staticValue(v)` means the compiler can represent `v` with stable semantic identity during type checking. Static values retain the proper type they inhabit as their kind. This gives Phalcom a coherent bridge between value-level domains and type-level computation without using arbitrary runtime equality as type identity.
+A runtime value does not automatically become a type-level value. `staticValue(v)` means the compiler can represent `v` with stable semantic identity during type checking. Static values retain the proper type they inhabit as their kind. This gives Telos a coherent bridge between value-level domains and type-level computation without using arbitrary runtime equality as type identity.
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0250)
 @name(type.static-value.equivalence.reflexive)
 StaticEquivalenceReflexive<v> {

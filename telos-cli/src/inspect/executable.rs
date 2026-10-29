@@ -1,8 +1,8 @@
 //! Executable image inspection: `executable`, `disassemble`, `callgraph`.
 
 use crate::inspect::loader::ArtifactLoader;
-use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::{RenderConfig, Role};
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -213,7 +213,7 @@ pub fn inspect_disassemble(
 }
 
 pub fn render_disassemble_human(report: &DisassembleReport, config: &RenderConfig) -> String {
-    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
+    use telos_diagnostics::primitives::{Table, TableCell, TableColumn};
 
     let mut out = String::new();
     let _ = writeln!(out, "{}\n", report.callable);
@@ -328,7 +328,7 @@ pub fn inspect_callgraph(
 }
 
 pub fn render_callgraph_human(report: &CallgraphReport, config: &RenderConfig) -> String {
-    use phalcom_diagnostics::primitives::{TreeNode, TreeView};
+    use telos_diagnostics::primitives::{TreeNode, TreeView};
 
     let mut out = String::new();
 

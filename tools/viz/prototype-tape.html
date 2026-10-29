@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phalcom viz — D1: the tape, and where slot numbers come from</title>
+<title>Telos viz — D1: the tape, and where slot numbers come from</title>
 <style>
   :root {
     --bg:#fbfaf8; --panel:#fff; --ink:#1a1a1a; --ink-mute:#6b6b6b; --ink-faint:#a8a8a8;
@@ -143,7 +143,7 @@
   <span class="mono">bytecode.rs</span>, but the exact emission sequence was written by hand.
   (2) The claim that <span class="mono">let total = c.tick(3)</span> lands its result <i>in</i> the slot that becomes
   <span class="mono">total</span> (rather than pre-pushing an empty slot) is inferred from the Lua/Wren lineage.
-  Confirm both with <span class="mono">phalcom disasm</span> on a module-level hoist before this becomes a real fixture.
+  Confirm both with <span class="mono">telos disasm</span> on a module-level hoist before this becomes a real fixture.
   <b>The arithmetic itself is verified:</b> <span class="mono">dispatch.rs:721</span> is
   <span class="mono">stack_offset + slot</span>.
 </div>

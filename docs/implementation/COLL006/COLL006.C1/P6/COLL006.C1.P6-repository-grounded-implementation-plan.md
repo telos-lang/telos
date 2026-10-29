@@ -4,7 +4,7 @@ kind: architect-implementation-plan-and-repository-audit
 program: COLL006
 checkpoint: COLL006.C1
 scope: P6 remaining work (T2–T7) plus T1 preservation and predecessor baseline
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 branch: feat/telos-collection-upgrade
 reviewed_remote_revision: ffa2ab96578acf2f176aa2ddbd31e655590c7d29
 prepared: 2026-10-11
@@ -58,7 +58,7 @@ This review used GitHub connector reads of the remote branch and did **not** run
 
 ### 1.1 T1 shared ordered-hash lookup (O, R)
 
-[`phalcom-core/src/primitive/ordered_hash.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/ordered_hash.rs) defines:
+[`telos-core/src/primitive/ordered_hash.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/ordered_hash.rs) defines:
 
 ```rust
 pub(super) enum KeyedCollectionKind { Map, Set }
@@ -85,7 +85,7 @@ Checkpoint result (R): `shared_hash_engine_preserves_collisions_and_reentry` pas
 
 ### 1.2 Physical Map/Set backing (O)
 
-[`phalcom-core/src/heap/map.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/heap/map.rs) contains:
+[`telos-core/src/heap/map.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/heap/map.rs) contains:
 
 ```rust
 type Entry = (Value, Value, i64);
@@ -102,25 +102,25 @@ The entry vector defines insertion order. Buckets map cached Telos hash values t
 
 ### 1.3 Existing source contracts (O)
 
-[`collections/map.ph`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/map.ph): `get` returns safe lookup, strict `[_]` raises `KeyError`, `insert(value, for: key)` exposes previous association, `at(key, put: value)` and **public** `remove(key)` return `self`; replacing a value does not reorder a key; Map equality compares associations irrespective of order. Its `MapIterator` yields the labeled structural tuple `(key: K, value: V)` and accesses live source positions. The file also contains a local `Entry` class: **P9 owns the eventual general Entry migration; do not silently make P6 depend on it.**
+[`collections/map.telos`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/map.ph): `get` returns safe lookup, strict `[_]` raises `KeyError`, `insert(value, for: key)` exposes previous association, `at(key, put: value)` and **public** `remove(key)` return `self`; replacing a value does not reorder a key; Map equality compares associations irrespective of order. Its `MapIterator` yields the labeled structural tuple `(key: K, value: V)` and accesses live source positions. The file also contains a local `Entry` class: **P9 owns the eventual general Entry migration; do not silently make P6 depend on it.**
 
-[`collections/set.ph`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/set.ph): `add` and `remove` return `self`, duplicates and absent removal are idempotent; `at` is a positional observation of encounter order; Set equality is **order-insensitive**; iterator yields `T`. Neither Map nor Set should acquire IndexedDict/OrderedSet equality as a side effect.
+[`collections/set.telos`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/set.ph): `add` and `remove` return `self`, duplicates and absent removal are idempotent; `at` is a positional observation of encounter order; Set equality is **order-insensitive**; iterator yields `T`. Neither Map nor Set should acquire IndexedDict/OrderedSet equality as a side effect.
 
-[`collections/list.ph`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/list.ph): positional insertion/removal already normalize negative indices; `insert(value, at: index)` and `remove(at: index)` return `Result<..., Error>`. This is a strong compatibility **precedent**, not automatic authorization for the new public APIs.
+[`collections/list.telos`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/list.ph): positional insertion/removal already normalize negative indices; `insert(value, at: index)` and `remove(at: index)` return `Result<..., Error>`. This is a strong compatibility **precedent**, not automatic authorization for the new public APIs.
 
-[`collections/iterator_laws.ph`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/iterator_laws.ph): canonical `Iterator` owns `type Item` and `next -> Option<Self::Item>`; `Iterable` owns `type Item`, `type Iterator`, and `iterator`. `toMap` shows source-level typed entry processing and `DuplicateKeyError.new(key)`; `toSet` shows repeated iteration via `step.match`. New factories should be tested *early* against the outstanding associated-family invocation lowering residual; do not work around an unsupported compiler path by weakening static contracts.
+[`collections/iterator_laws.telos`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/core/universe/src/collections/iterator_laws.ph): canonical `Iterator` owns `type Item` and `next -> Option<Self::Item>`; `Iterable` owns `type Item`, `type Iterator`, and `iterator`. `toMap` shows source-level typed entry processing and `DuplicateKeyError.new(key)`; `toSet` shows repeated iteration via `step.match`. New factories should be tested *early* against the outstanding associated-family invocation lowering residual; do not work around an unsupported compiler path by weakening static contracts.
 
 ### 1.4 Native metadata and module-loading census (O)
 
 | Concrete owner | Verified current Map/Set precedent | P6 work |
 |---|---|---|
-| `phalcom-native-meta/src/universe.rs` | `UniverseKey::{Map,Set}`, class relations, path/name/from-name matches, `UNIVERSE_BINDINGS` and `UNIVERSE_TYPE_FORMS` (`Map<K,V>`, `Set<T>`) | Three canonical keys, paths, class relations, type-form binders and bindings; exhaustiveness/tests |
-| `phalcom-semantic/src/core_surface/identity.rs` | `CoreDeclarationIds::{map,set}` constructed via `universe_declaration(UniverseKey::...)` | Add three canonical identity fields; no synthetic IDs or duplicate declaration authority |
-| `phalcom-core/src/universe/core_classes.rs` | `make_core_class(...,"Map"/"Set",collection_class,...)`; class fields; resolve mapping; bootstrap tuple/destructuring | Add three primordial class slots, allocation and key resolution; audit all tuple/destructuring/build sites |
-| `phalcom-core/src/universe/primitives.rs` | explicit imports and `primitive_static!`/`primitive_internal!` registrations for Map/Set, followed by native-surface validation | Add explicit registrations for minimal raw methods and native imports, with `NATIVE_SURFACES` parity |
-| `phalcom-modules/src/builtin.rs` | `children` lists `map`,`set`; separate path-to-`include_str!` arms around lines 515 and 1041 | Add each module in **both** catalogs, not just a package export |
-| `phalcom-core/core/universe/src/collections/package.ph` | explicit `expose .map`, `expose .set` | Add `.mutable_bag`, `.indexed_dict`, `.ordered_set` |
-| `phalcom-core/src/typing/inspect.rs` | `class_constructor_arity` reads `UNIVERSE_TYPE_FORMS` | Reflection generic arity should follow metadata; no class-name switches |
+| `telos-native-meta/src/universe.rs` | `UniverseKey::{Map,Set}`, class relations, path/name/from-name matches, `UNIVERSE_BINDINGS` and `UNIVERSE_TYPE_FORMS` (`Map<K,V>`, `Set<T>`) | Three canonical keys, paths, class relations, type-form binders and bindings; exhaustiveness/tests |
+| `telos-semantic/src/core_surface/identity.rs` | `CoreDeclarationIds::{map,set}` constructed via `universe_declaration(UniverseKey::...)` | Add three canonical identity fields; no synthetic IDs or duplicate declaration authority |
+| `telos-core/src/universe/core_classes.rs` | `make_core_class(...,"Map"/"Set",collection_class,...)`; class fields; resolve mapping; bootstrap tuple/destructuring | Add three primordial class slots, allocation and key resolution; audit all tuple/destructuring/build sites |
+| `telos-core/src/universe/primitives.rs` | explicit imports and `primitive_static!`/`primitive_internal!` registrations for Map/Set, followed by native-surface validation | Add explicit registrations for minimal raw methods and native imports, with `NATIVE_SURFACES` parity |
+| `telos-modules/src/builtin.rs` | `children` lists `map`,`set`; separate path-to-`include_str!` arms around lines 515 and 1041 | Add each module in **both** catalogs, not just a package export |
+| `telos-core/core/universe/src/collections/.telos` | explicit `expose .map`, `expose .set` | Add `.mutable_bag`, `.indexed_dict`, `.ordered_set` |
+| `telos-core/src/typing/inspect.rs` | `class_constructor_arity` reads `UNIVERSE_TYPE_FORMS` | Reflection generic arity should follow metadata; no class-name switches |
 
 `UNIVERSE_TYPE_FORMS` supports ordinary kind-`Type` parameters for these families; unlike `Vector<T,N>`, P6 needs no new heterogeneous static-domain binder.
 
@@ -128,28 +128,28 @@ The entry vector defines insertion order. Buckets map cached Telos hash values t
 
 | Concrete owner | Verified role | Required P6 audit |
 |---|---|---|
-| `phalcom-core/src/heap/mod.rs` | `alloc_map`/`alloc_set` return distinct `Object` variants | Per-family allocators and re-exported storage types |
-| `phalcom-core/src/heap/object.rs` | boxed `Object::Map(Box<MapObject>)`/`Object::Set(...)` | Box three new native arms; enforce common arena object-slot size budget |
-| `phalcom-core/src/heap/accessors.rs` | `map`, `map_mut`, `as_map`, `set`, `set_mut`, `as_set` | Typed accessors; no downcast through unrelated arm |
-| `phalcom-core/src/heap/trace.rs` | traces each Map/Set stored key/value | Per-type exact edge tracing, iterator/view ownership and callback temp rooting |
-| `phalcom-core/src/value/mod.rs` | `Value::class` maps `Object::Map`/`Set` to classes; other classification paths match them | Add new class mappings and exhaustive `Object` handling without widening Value itself |
-| `phalcom-core/src/value/render.rs` | raw/debug Map/Set render branches | Deterministic debug/raw forms; no accidental unbounded bag expansion; cycle handling |
-| `phalcom-core/src/vm/dispatch.rs` | special Map/Set bytecode literal and `**`-expansion handling | New types must **not** be inserted into Map/Set intrinsic literal paths merely because they are keyed |
-| `phalcom-repl/src/snapshot.rs` | explicit primordial root class list includes Map | Audit explicit roots/list where relevant; add only when needed by actual ownership semantics |
-| `phalcom-core/src/error.rs` | `MapMutationError`, `RuntimeError::ConcurrentMutation`, `InvalidHash`, `NumericLimit` | Reuse errors; widen `ConcurrentMutation` display safely for new families without changing Map/Set messages |
+| `telos-core/src/heap/mod.rs` | `alloc_map`/`alloc_set` return distinct `Object` variants | Per-family allocators and re-exported storage types |
+| `telos-core/src/heap/object.rs` | boxed `Object::Map(Box<MapObject>)`/`Object::Set(...)` | Box three new native arms; enforce common arena object-slot size budget |
+| `telos-core/src/heap/accessors.rs` | `map`, `map_mut`, `as_map`, `set`, `set_mut`, `as_set` | Typed accessors; no downcast through unrelated arm |
+| `telos-core/src/heap/trace.rs` | traces each Map/Set stored key/value | Per-type exact edge tracing, iterator/view ownership and callback temp rooting |
+| `telos-core/src/value/mod.rs` | `Value::class` maps `Object::Map`/`Set` to classes; other classification paths match them | Add new class mappings and exhaustive `Object` handling without widening Value itself |
+| `telos-core/src/value/render.rs` | raw/debug Map/Set render branches | Deterministic debug/raw forms; no accidental unbounded bag expansion; cycle handling |
+| `telos-core/src/vm/dispatch.rs` | special Map/Set bytecode literal and `**`-expansion handling | New types must **not** be inserted into Map/Set intrinsic literal paths merely because they are keyed |
+| `telos-repl/src/snapshot.rs` | explicit primordial root class list includes Map | Audit explicit roots/list where relevant; add only when needed by actual ownership semantics |
+| `telos-core/src/error.rs` | `MapMutationError`, `RuntimeError::ConcurrentMutation`, `InvalidHash`, `NumericLimit` | Reuse errors; widen `ConcurrentMutation` display safely for new families without changing Map/Set messages |
 
 `Value` is the established compact tagged representation; do **not** create `Value::MutableBag` or enlarge `Value` for P6. `Object` variant size is constrained by the arena; box large families and measure the common slot.
 
 ### 1.6 Exact integers and error constructors (O)
 
-- [`phalcom-core/src/primitive/int.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/int.rs) exports crate-private `expect_int_big(&Value, &mut VM) -> PhResult<BigInt>` for small and heap-backed integers.
-- [`phalcom-core/src/value/mod.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/value/mod.rs) has `normalize_bigint(BigInt, &mut Heap) -> Value`; small values stay immediate, large values allocate `Object::LargeInt`.
-- [`phalcom-core/src/primitive/number.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/number.rs) performs `BigInt` operations under a numeric bit-length policy; `NumericPolicy::standard()` currently uses `max_integer_bits: Some(8_388_608)` and other allocation/text guards. Any P6 count arithmetic must apply the **same configured VM policy**, not a new hard-coded number or host-width ceiling. Determine an existing reusable checking helper; if it is private, extract a **general numeric** helper with tests instead of duplicating policy logic.
-- `phalcom-core/core/universe/src/errors/argument.ph` currently declares `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, and `DuplicateKeyError`. `DuplicateKeyError.new(key)` stores the offending key. No verified native `DuplicateElementError`/`MultiplicityError` class exists: proposing one requires a decision.
+- [`telos-core/src/primitive/int.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/int.rs) exports crate-private `expect_int_big(&Value, &mut VM) -> PhResult<BigInt>` for small and heap-backed integers.
+- [`telos-core/src/value/mod.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/value/mod.rs) has `normalize_bigint(BigInt, &mut Heap) -> Value`; small values stay immediate, large values allocate `Object::LargeInt`.
+- [`telos-core/src/primitive/number.rs`](https://github.com/aureat/phalcom-lang/blob/ffa2ab96578acf2f176aa2ddbd31e655590c7d29/phalcom-core/src/primitive/number.rs) performs `BigInt` operations under a numeric bit-length policy; `NumericPolicy::standard()` currently uses `max_integer_bits: Some(8_388_608)` and other allocation/text guards. Any P6 count arithmetic must apply the **same configured VM policy**, not a new hard-coded number or host-width ceiling. Determine an existing reusable checking helper; if it is private, extract a **general numeric** helper with tests instead of duplicating policy logic.
+- `telos-core/core/universe/src/errors/argument.telos` currently declares `ArgumentError`, `KeyError`, `IndexError`, `SliceError`, and `DuplicateKeyError`. `DuplicateKeyError.new(key)` stores the offending key. No verified native `DuplicateElementError`/`MultiplicityError` class exists: proposing one requires a decision.
 
 ### 1.7 Latest baseline — changes since the attached planning request (O, R)
 
-The original prompt named `80a889f0`. The reviewed head `ffa2ab96` adds P5 follow-up modifications: `packages/parse/src/source/text-source.ph`, `packages/parse/src/text.ph`, the operators runtime fixture, P5 lifecycle records, a new associated-family lowering consultation, and the Map public-contract test. The checkpoint's latest P5 section records:
+The original prompt named `80a889f0`. The reviewed head `ffa2ab96` adds P5 follow-up modifications: `packages/parse/src/source/text-source.telos`, `packages/parse/src/text.telos`, the operators runtime fixture, P5 lifecycle records, a new associated-family lowering consultation, and the Map public-contract test. The checkpoint's latest P5 section records:
 
 ```text
 core_collections:        13 passed, 0 failed
@@ -159,7 +159,7 @@ P5 G6.A:                PASS
 P5 G6.B/aggregate:      BASELINE_BLOCKED
 ```
 
-Its remaining failing path is token-backed `Cursor.current` / `advance.current` in `packages/parse/tests/runtime/src/core/source-test.ph`; the compiler fallback resides in `phalcom-core/src/compiler/lib/associated.rs`. **Not a P6 defect.** `Range.toList` and the underconstrained `Map.new()` language-corpus fixtures remain separately recorded as pre-T1 observations without contemporaneous-main comparison. The P4 D1/D2/D4 re-certification remains outstanding; do not reclassify it.
+Its remaining failing path is token-backed `Cursor.current` / `advance.current` in `packages/parse/tests/runtime/src/core/source-test.telos`; the compiler fallback resides in `telos-core/src/compiler/lib/associated.rs`. **Not a P6 defect.** `Range.toList` and the underconstrained `Map.new()` language-corpus fixtures remain separately recorded as pre-T1 observations without contemporaneous-main comparison. The P4 D1/D2/D4 re-certification remains outstanding; do not reclassify it.
 
 ## 2. Fixed semantic invariants
 
@@ -183,7 +183,7 @@ The following are **not available to the implementer for unilateral redesign**.
 | INV-ID-01 | Each public collection has canonical Universe declaration, class, native object identity and applied type, without a parallel metadata system | Native meta / semantic / bootstrap |
 | INV-TEST-01 | Approval-derived tests express the public contract; do not derive expected results from the first implementation | Tests |
 
-**Architecture boundary:** TDR-0033 ratifies minimal native raw operations for the original Map/Set/Tuple/Range floor. New P6 primitives must follow the same pattern (native storage/atomicity below; higher-level combinators in `.ph`), with their new primitive surface recorded and checked. Avoid an oversized general `OrderedHashObject` that obscures distinct slot/count/order invariants.
+**Architecture boundary:** TDR-0033 ratifies minimal native raw operations for the original Map/Set/Tuple/Range floor. New P6 primitives must follow the same pattern (native storage/atomicity below; higher-level combinators in `.telos`), with their new primitive surface recorded and checked. Avoid an oversized general `OrderedHashObject` that obscures distinct slot/count/order invariants.
 
 ## 3. Formal public-API gate (T2/G2)
 
@@ -195,7 +195,7 @@ All listed selector, result, duplicate, index, error, iteration, key-admission, 
 
 ### 3.2 Approved MutableBag contract
 
-Notation: source selector spellings are consistent with existing `.ph` style; `Self == MutableBag<T>`, `I |= Iterable` with `<I as Iterable>::Item == T` where expressible. `from<I>` MUST pass an early associated-type compilation probe; otherwise stop/escalate.
+Notation: source selector spellings are consistent with existing `.telos` style; `Self == MutableBag<T>`, `I |= Iterable` with `<I as Iterable>::Item == T` where expressible. `from<I>` MUST pass an early associated-type compilation probe; otherwise stop/escalate.
 
 | Selector / contract | Success/result | Absent/duplicate/invalid | Callback/error |
 |---|---|---|---|
@@ -458,8 +458,8 @@ git rev-parse HEAD
 git status --short
 git diff --check
 git diff -- docs/implementation/COLL006/COLL006.C1 \
-  phalcom-core/tests/core/collections/contract.rs \
-  packages/parse/src/source/text-source.ph packages/parse/src/text.ph
+  telos-core/tests/core/collections/contract.rs \
+  packages/parse/src/source/text-source.telos packages/parse/src/text.telos
 ```
 
 - Require branch `feat/telos-collection-upgrade`; match local revision against reviewed `ffa2ab96` or record newer head and refresh relevant facts. Do **not** reset/clean/restore unknown changes; only stage authorized files.
@@ -476,9 +476,9 @@ git diff -- docs/implementation/COLL006/COLL006.C1 \
 Before adding new consumers, run the focused existing regression once if source changed since T1, and audit `Map`/`Set` raw/public return shapes. No new generalized storage refactor. In particular, don't change `set_value_at` lock behavior, SameValueZero, or `Map.remove(_)` to accommodate new types.
 
 ```bash
-RUSTFLAGS='' cargo test -p phalcom-core --test core \
+RUSTFLAGS='' cargo test -p telos-core --test core \
   core_collections::shared_hash_engine_preserves_collisions_and_reentry -- --nocapture
-RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections
+RUSTFLAGS='' cargo test -p telos-core --test core core_collections
 ```
 
 **G1:** Shared engine preserved; actual test cases selected; no new P6-owned Map/Set failure. Historical T1 result is evidence only until current relevant edits are rerun.
@@ -565,7 +565,7 @@ Matrix includes existing mutable families List/Array/Buffer/Slice/Map/Set/Bytes 
 
 ### 6.1 Existing test target wiring (O)
 
-`phalcom-core/tests/core/mod.rs` registers the existing collections contract suite with:
+`telos-core/tests/core/mod.rs` registers the existing collections contract suite with:
 
 ```rust
 #[path = "collections/contract.rs"]
@@ -577,35 +577,35 @@ Other registered, adjacent suites include `core_array`, `core_buffer`, `core_sli
 Recommended organization **after implementation** (filenames/test filter symbols do not yet exist):
 
 ```text
-phalcom-core/tests/core/collections/
+telos-core/tests/core/collections/
     mutable_bag.rs     -> mod core_mutable_bag
     indexed_dict.rs    -> mod core_indexed_dict
     ordered_set.rs     -> mod core_ordered_set
     ordered_hash.rs    -> mod core_ordered_hash    # only if distinct from contract.rs
 
-phalcom-core/tests/core/mod.rs
+telos-core/tests/core/mod.rs
     #[path = "collections/mutable_bag.rs"] mod core_mutable_bag;
     #[path = "collections/indexed_dict.rs"] mod core_indexed_dict;
     #[path = "collections/ordered_set.rs"] mod core_ordered_set;
 ```
 
-Retain/extend `contract.rs` for shared Map/Set compatibility. Add source fixtures to the **existing** `phalcom-core/tests/fixtures/language/collections/` structure and verify language-corpus manifest registration and positive/negative lane discovery; do not add a fixture file that the test runner does not select. Use the existing `super::vm_support::run_inline(...)` helper for source-level code where appropriate. Tests of generic signatures must use the semantic/compiler production path, not direct `VM::send_dynamic` alone.
+Retain/extend `contract.rs` for shared Map/Set compatibility. Add source fixtures to the **existing** `telos-core/tests/fixtures/language/collections/` structure and verify language-corpus manifest registration and positive/negative lane discovery; do not add a fixture file that the test runner does not select. Use the existing `super::vm_support::run_inline(...)` helper for source-level code where appropriate. Tests of generic signatures must use the semantic/compiler production path, not direct `VM::send_dynamic` alone.
 
 ### 6.2 Command budget (existing vs prospective)
 
 | Stage | Command | Status/requirement |
 |---|---|---|
-| T1 compatibility | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections::shared_hash_engine_preserves_collisions_and_reentry -- --nocapture` | Existing filter; checkpoint records 1 passing in T1 |
-| Map/Set preservation | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_collections` | Existing filter; latest checkpoint records **13 passed** after P5 correction |
-| Language corpus | `RUSTFLAGS='' cargo test -p phalcom-core --test language-corpus collections` | Existing filter but two pre-T1 failures; each must be independently classified |
-| P5 diagnostic only | `RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package` | Existing command; latest P5 result **3/4 passed**, outside P6 repair ownership |
-| T3 bag | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_mutable_bag` | **Prospective filter**; only run after registering tests and checking nonzero selection |
-| T4 indexed | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_indexed_dict` | **Prospective** |
-| T5 ordered | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_ordered_set` | **Prospective** |
-| T6 shared | `RUSTFLAGS='' cargo test -p phalcom-core --test core core_ordered_hash` | **Prospective** or keep cases in `core_collections` |
-| Native metadata | `cargo run -p phalcom-native-surface-gen -- --root . --check` | Existing generator; required after native declarations, update generated data through normal owning workflow |
-| Core compilation | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core --all-targets` | Focused cross-layer compile check at coherent gates |
-| Semantic tests | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic coll006` | Existing semantic filter; run when canonical generic/semantic metadata affected, classify inherited failures |
+| T1 compatibility | `RUSTFLAGS='' cargo test -p telos-core --test core core_collections::shared_hash_engine_preserves_collisions_and_reentry -- --nocapture` | Existing filter; checkpoint records 1 passing in T1 |
+| Map/Set preservation | `RUSTFLAGS='' cargo test -p telos-core --test core core_collections` | Existing filter; latest checkpoint records **13 passed** after P5 correction |
+| Language corpus | `RUSTFLAGS='' cargo test -p telos-core --test language-corpus collections` | Existing filter but two pre-T1 failures; each must be independently classified |
+| P5 diagnostic only | `RUSTFLAGS='' cargo test -p telos-core --test core modules_parse_package` | Existing command; latest P5 result **3/4 passed**, outside P6 repair ownership |
+| T3 bag | `RUSTFLAGS='' cargo test -p telos-core --test core core_mutable_bag` | **Prospective filter**; only run after registering tests and checking nonzero selection |
+| T4 indexed | `RUSTFLAGS='' cargo test -p telos-core --test core core_indexed_dict` | **Prospective** |
+| T5 ordered | `RUSTFLAGS='' cargo test -p telos-core --test core core_ordered_set` | **Prospective** |
+| T6 shared | `RUSTFLAGS='' cargo test -p telos-core --test core core_ordered_hash` | **Prospective** or keep cases in `core_collections` |
+| Native metadata | `cargo run -p telos-native-surface-gen -- --root . --check` | Existing generator; required after native declarations, update generated data through normal owning workflow |
+| Core compilation | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core --all-targets` | Focused cross-layer compile check at coherent gates |
+| Semantic tests | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic coll006` | Existing semantic filter; run when canonical generic/semantic metadata affected, classify inherited failures |
 | Diff check | `git diff --check` | Required for relevant scoped diff |
 | Formatting | `rustfmt --check --edition 2024 <changed-rust-files>` | Use scoped files; global formatter has pre-existing drift |
 
@@ -659,7 +659,7 @@ reject duplicate B at 1; replace A with D;
 remove B; reinsert B; move B to 0;
 ```
 
-For callbacks, use deliberately collision-prone user-defined keys (`hash { 0 }`) with `==` dispatch counters, keys that throw in `hash` and `==`, and keys that read or attempt to mutate the target receiver in their callbacks. Test both expected semantic result and post-error receiver state. Do not rely only on happy-path primitive calls; compile `.ph` source to confirm selector labels, overload resolution, receiver side and associated types.
+For callbacks, use deliberately collision-prone user-defined keys (`hash { 0 }`) with `==` dispatch counters, keys that throw in `hash` and `==`, and keys that read or attempt to mutate the target receiver in their callbacks. Test both expected semantic result and post-error receiver state. Do not rely only on happy-path primitive calls; compile `.telos` source to confirm selector labels, overload resolution, receiver side and associated types.
 
 ### 6.5 Forced-GC and rooting acceptance
 
@@ -718,26 +718,26 @@ The following is a **verified ownership inventory**, not a claim that every file
 
 | Sequence | Path/symbol | Why touched | Test/proof |
 |---:|---|---|---|
-| 1 | `phalcom-native-meta/src/universe.rs::UniverseKey` | Stable identifiers, names, paths, binding/catalog, class relation, type forms | Metadata identity and arity |
-| 2 | `phalcom-semantic/src/core_surface/identity.rs::CoreDeclarationIds` | Canonical declaration identities | Semantic type formation |
-| 3 | `phalcom-core/src/universe/core_classes.rs` | Bootstrap three primordial classes, fields, mappings, resolve | Runtime class identity |
-| 4 | `phalcom-modules/src/builtin.rs` (module children + include arms) | Locate source modules | Import and re-export compilation |
-| 5 | `phalcom-core/core/universe/src/collections/package.ph` | Export new public source classes | Package import test |
-| 6 | `phalcom-core/src/heap/{mod,object,accessors,trace}.rs` | Heap arms, storage ownership, accessors, tracing | Layout and forced GC |
-| 7 | `phalcom-core/src/heap/{mutable_bag,indexed_dict,ordered_set}.rs` (new, suggested) | Family-specific data invariants | Pure storage assertions/model tests |
-| 8 | `phalcom-core/src/primitive/ordered_hash.rs` | Extend one hash/==/reentry authority | Callback reentry/collision tests |
-| 9 | `phalcom-core/src/primitive/mod.rs::is_mutable_collection_key` | Central admission and primitive module declarations | Key matrix |
-| 10 | `phalcom-core/src/primitive/{mutable_bag,indexed_dict,ordered_set}.rs` (new, suggested) | Minimal native operations + atomic mutation | Core runtime tests |
-| 11 | `phalcom-core/src/universe/primitives.rs` | Explicit primitive installation plus native surface parity | Surface generator/census |
-| 12 | `phalcom-core/core/universe/src/collections/{mutable_bag,indexed_dict,ordered_set}.ph` (new, suggested) | Approved public wrappers, iterators/views, equality/display | Full Universe compile and language fixtures |
-| 13 | `phalcom-core/src/value/mod.rs`, `value/render.rs` | Class mapping, raw/display and exhaustive object handling | Identity, reflection, debug |
-| 14 | `phalcom-core/src/typing/inspect.rs` and related metadata readers (**audit**, not automatic edit) | Generic arity follows Universe metadata | Applied type/reflection |
-| 15 | `phalcom-core/src/vm/dispatch.rs` (**audit only**) | Existing Map/Set literal/expansion specialization | Verify new keyed classes do not accidentally become Map literal builders |
-| 16 | `phalcom-repl/src/snapshot.rs` (**audit only**) | Explicit primordial roots | Confirm whether three new classes require root/snapshot list extension |
-| 17 | `phalcom-core/tests/core/mod.rs`, `tests/core/collections/`, language fixtures | Register actual test targets and oracles | Nonzero test selection |
+| 1 | `telos-native-meta/src/universe.rs::UniverseKey` | Stable identifiers, names, paths, binding/catalog, class relation, type forms | Metadata identity and arity |
+| 2 | `telos-semantic/src/core_surface/identity.rs::CoreDeclarationIds` | Canonical declaration identities | Semantic type formation |
+| 3 | `telos-core/src/universe/core_classes.rs` | Bootstrap three primordial classes, fields, mappings, resolve | Runtime class identity |
+| 4 | `telos-modules/src/builtin.rs` (module children + include arms) | Locate source modules | Import and re-export compilation |
+| 5 | `telos-core/core/universe/src/collections/.telos` | Export new public source classes | Package import test |
+| 6 | `telos-core/src/heap/{mod,object,accessors,trace}.rs` | Heap arms, storage ownership, accessors, tracing | Layout and forced GC |
+| 7 | `telos-core/src/heap/{mutable_bag,indexed_dict,ordered_set}.rs` (new, suggested) | Family-specific data invariants | Pure storage assertions/model tests |
+| 8 | `telos-core/src/primitive/ordered_hash.rs` | Extend one hash/==/reentry authority | Callback reentry/collision tests |
+| 9 | `telos-core/src/primitive/mod.rs::is_mutable_collection_key` | Central admission and primitive module declarations | Key matrix |
+| 10 | `telos-core/src/primitive/{mutable_bag,indexed_dict,ordered_set}.rs` (new, suggested) | Minimal native operations + atomic mutation | Core runtime tests |
+| 11 | `telos-core/src/universe/primitives.rs` | Explicit primitive installation plus native surface parity | Surface generator/census |
+| 12 | `telos-core/core/universe/src/collections/{mutable_bag,indexed_dict,ordered_set}.telos` (new, suggested) | Approved public wrappers, iterators/views, equality/display | Full Universe compile and language fixtures |
+| 13 | `telos-core/src/value/mod.rs`, `value/render.rs` | Class mapping, raw/display and exhaustive object handling | Identity, reflection, debug |
+| 14 | `telos-core/src/typing/inspect.rs` and related metadata readers (**audit**, not automatic edit) | Generic arity follows Universe metadata | Applied type/reflection |
+| 15 | `telos-core/src/vm/dispatch.rs` (**audit only**) | Existing Map/Set literal/expansion specialization | Verify new keyed classes do not accidentally become Map literal builders |
+| 16 | `telos-repl/src/snapshot.rs` (**audit only**) | Explicit primordial roots | Confirm whether three new classes require root/snapshot list extension |
+| 17 | `telos-core/tests/core/mod.rs`, `tests/core/collections/`, language fixtures | Register actual test targets and oracles | Nonzero test selection |
 | 18 | `docs/implementation/COLL006/COLL006.C1/` existing P6/checkpoint records | T2 rulings, executed evidence, walkthrough/handoff | Lifecycle integrity |
 
-**Primitive floor governance:** TDR-0033 explicitly approves a bounded raw-native floor for Map/Set/Tuple/Range. T2's API ruling did not authorize P6's floor; the architect therefore approved a scoped amendment, which the user accepted and recorded as [TDR-0092](../../../decisions/accepted/0092-ordered-mutable-hash-collection-native-floor.md). Finalize exactly its 29 bindings and no more. The generated catalog baseline is 429, with 458 expected after the exact 29 additions; the legacy 239-binding test is a partial runtime audit, not a global count. Keep high-level combinators in source `.ph`.
+**Primitive floor governance:** TDR-0033 explicitly approves a bounded raw-native floor for Map/Set/Tuple/Range. T2's API ruling did not authorize P6's floor; the architect therefore approved a scoped amendment, which the user accepted and recorded as [TDR-0092](../../../decisions/accepted/0092-ordered-mutable-hash-collection-native-floor.md). Finalize exactly its 29 bindings and no more. The generated catalog baseline is 429, with 458 expected after the exact 29 additions; the legacy 239-binding test is a partial runtime audit, not a global count. Keep high-level combinators in source `.telos`.
 
 ## 9. Adversarial design and failure-mode review
 

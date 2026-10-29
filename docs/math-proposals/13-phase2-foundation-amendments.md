@@ -8,7 +8,7 @@ facade decisions in files 01, 05, 07, and 08 remain in force.
 
 | Facility | Live status | Phase 2 consumer | Owner / required action |
 |---|---|---|---|
-| Exact Int, true division, explicit Float.new | Present in `U/scalar/number.ph` and Phase 1 evidence | Counts, combinations, sufficient statistics | Preserve scalar semantics and numeric resource policy |
+| Exact Int, true division, explicit Float.new | Present in `U/scalar/number.telos` and Phase 1 evidence | Counts, combinations, sufficient statistics | Preserve scalar semantics and numeric resource policy |
 | sqrt, hypot, ln, ln1p, exp, expm1 | Present, E02–E03 | Dispersion, transforms, stable complements | Preserve existing Float-only math Families |
 | Finite/NaN/infinite predicates | Present on Float in scalar source | Parameter and observation validation | Reuse; no stats-local Float classifier |
 | Machine epsilon, representable extrema | Proposed in Phase 1, not in inspected public scalar surface | Error budgets and range checks | Publish Float metadata; binary64 constants may be explicit private constants meanwhile |
@@ -117,5 +117,5 @@ generic constants, differentiation, and static parameter refinements are not
 prerequisites for the recommended Float probability layer. Preserve extension
 space for them through explicit conversion and separate observation/sample
 types. A named `meanExact` Family now exists over Int using the source-defined
-Rational type; both source slices still await Phalcom acceptance. No tuple
+Rational type; both source slices still await Telos acceptance. No tuple
 masquerades as a rational-number implementation.

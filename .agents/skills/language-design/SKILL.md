@@ -13,16 +13,16 @@ description: >-
   compiler / IR / bootstrapping / self-hosting,
   metaprogramming / macros / reflection, core & standard library, VM/bytecode /
   inline caches / deopt, performance & GC, security, or design best-practices. Use
-  before adding a feature to check what it PRECLUDES. Built for Phalcom
+  before adding a feature to check what it PRECLUDES. Built for Telos
   (Smalltalk-style bytecode VM in Rust): generic layer in references/, committed
-  positions in phalcom/overlay.md.
+  positions in telos/overlay.md.
 ---
 
 # Language Design
 
 A design-space reference for building and evolving programming languages. It assumes the reader already knows *what* a closure/metaclass/inline-cache is. It supplies what a smart model re-derives (and sometimes gets subtly wrong) under time pressure: **the axes of choice, how ~15 real languages resolved each and at what cost, and — the crown jewel — which features are in tension.** Most design mistakes are not "this feature is bad" but "this feature, added to a language that already committed to *that* feature, is unsound or combinatorial." This skill is organized to catch exactly that.
 
-**Two layers.** `references/*.md` = the generic space (any language). `phalcom/overlay.md` = what *Phalcom* has already committed to, keyed to the same axes, with ADR/spec citations. The generic layer lists options; the overlay says which one was taken and why it's locked. Never restate the overlay's content as if undecided, and never invent Phalcom's position — read the overlay.
+**Two layers.** `references/*.md` = the generic space (any language). `telos/overlay.md` = what *Telos* has already committed to, keyed to the same axes, with ADR/spec citations. The generic layer lists options; the overlay says which one was taken and why it's locked. Never restate the overlay's content as if undecided, and never invent Telos's position — read the overlay.
 
 ## Operating procedure
 
@@ -31,12 +31,12 @@ Run this loop on any "design / add / critique / plan feature X" task. It is the 
 1. **Name the axis.** Locate X in the reference matrices (nav below). State the axis precisely ("upvalue representation", not "closures"). If X spans several axes, list them.
 2. **Scan for interaction hazards.** Before evaluating X on its own merits, check the **Hazard catalog** below and the per-axis hazards in the reference file against features the language has *already committed to*. This is where most real bugs live. A feature that is fine in isolation can be unsound given a prior commitment (see the canonical case: default args ⊗ selector-identity dispatch).
 3. **Cite precedent with consequence.** Name 2–3 languages that took each option and the *cost* they pay — not "Ruby does X" but "Ruby does X, which forces Y." Precedent without consequence is trivia; the consequence is the argument.
-4. **Reconcile with the committed position.** For Phalcom work, read `phalcom/overlay.md` (and the cited ADR/spec §) for what is already locked, open, or explicitly deferred. Do not reopen a settled question or design atop an open one without flagging it.
+4. **Reconcile with the committed position.** For Telos work, read `telos/overlay.md` (and the cited ADR/spec §) for what is already locked, open, or explicitly deferred. Do not reopen a settled question or design atop an open one without flagging it.
 5. **Recommend, and state what it precludes.** Give one recommendation. Then name what choosing it forecloses (future features, optimizations, invariants). This "what must this not preclude" check is mandatory — it is how a local decision avoids a global regret.
 
 ## Interaction-hazard catalog (crown jewel)
 
-Generalized cross-feature traps. Each is a *pattern*; the reference files carry the domain-specific instances, and `phalcom/overlay.md` records the ones Phalcom has already hit. When step 2 fires, match against these shapes first.
+Generalized cross-feature traps. Each is a *pattern*; the reference files carry the domain-specific instances, and `telos/overlay.md` records the ones Telos has already hit. When step 2 fires, match against these shapes first.
 
 - **Identity-dispatch ⊗ optional arity.** If method identity is `name+arity+kind` (so `foo` and `foo(_)` coexist), then *anything that varies effective arity* — default arguments, optional trailing args, implicit-self elision — produces a *different selector* and misses the defined method. Resolutions are all bad: arity-family expansion (combinatorial) or static-callee knowledge (unavailable under dynamic dispatch). Decide *before* selector identity becomes load-bearing. (`dispatch.md`)
 - **Bootstrap cycle in self-hosted absence/objects.** If "absence" (`None`/`nil`) is an ordinary object, and object fields *default to absence*, then constructing the absence value needs a class whose fields already default to absence → cycle. Forces VM-blessing / niche-encoding the primitive rather than defining it in the library. Same shape hits any "everything is an object" primitive (true/false, the metaclass root). (`values.md`, `object-model.md`)
@@ -65,7 +65,7 @@ When *critiquing* a proposed feature or diff (feeds the forge auditor/reviewer l
 3. **Representation impact** — does it force a boxing, a niche, a new tag, or an allocation on a hot path?
 4. **Preclusion** — what future feature/optimization does it foreclose? (The mandatory step-5 check.)
 5. **Precedent** — has a real language done this? What did it cost them? If *no* language has, why not — is it novel or is it a known trap?
-6. **Spec reconciliation** — does it contradict a committed ADR/spec §, silently resolve an open question, or depend on one still open? (Phalcom: cite the overlay.)
+6. **Spec reconciliation** — does it contradict a committed ADR/spec §, silently resolve an open question, or depend on one still open? (Telos: cite the overlay.)
 
 A "no problems found" verdict must still answer 1, 2, and 4 explicitly — silence on them is not a pass.
 
@@ -96,4 +96,4 @@ Load the one reference the axis lives in; don't pull them all.
 | [references/best-practices.md](references/best-practices.md) | least surprise, orthogonality, small core, make-illegal-states-unrepresentable, errors-as-UX, evolution/compat, explicit-over-implicit, spec-first, Rust-VM impl hygiene |
 | [references/recipes.md](references/recipes.md) | how-to-build-it algorithms: lua-upvalues, nan-boxing, inline-cache, sacred-inline, non-local-return, option-niche, coroutine-switch, pratt-parse, match-compile |
 | [references/reading.md](references/reading.md) | canonical primary sources per domain (Blue Book, Self, AMOP, CLtL conditions, Appel, TAPL, Lua/Wren, Crafting Interpreters …) |
-| [phalcom/overlay.md](phalcom/overlay.md) | **Phalcom's committed positions + open questions + hazards-already-hit**, keyed to the axes above, with ADR/spec citations |
+| [telos/overlay.md](telos/overlay.md) | **Telos's committed positions + open questions + hazards-already-hit**, keyed to the axes above, with ADR/spec citations |

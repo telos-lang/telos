@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.inference-solver`
+# Telos Type Algebra Registry — `type.inference-solver`
 
 **Status:** Normative implementation-facing specification  
 **Registry families:** `type.inference`, `type.solver`  
@@ -32,7 +32,7 @@ are solver proof states.
 
 ## Laws
 
-```phalcom
+```telos
 @id(T1000)
 @name(type.solver.truth.sound)
 SolverProvenIsSound<P> {

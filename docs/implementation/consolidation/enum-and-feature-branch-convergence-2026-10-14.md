@@ -90,8 +90,8 @@ insertion, relaxed cycle validation or generic-inference bypass was introduced.
 
 **Full workspace CI remains red, not certified.** [Run 38623537797](https://github.com/aureat/phalcom-lang/actions/runs/38623537797)
 failed on the known external parser/snapshot integration cases (7 failures in
-`phalcom-ast --test integration`), Clippy in untouched `phalcom-ast` and
-`phalcom-type-meta`, repository-wide Rustfmt drift and VS Code E2E.
+`telos-ast --test integration`), Clippy in untouched `telos-ast` and
+`telos-type-meta`, repository-wide Rustfmt drift and VS Code E2E.
 This scoped merge must not be described as a green workspace/release.
 
 **Remote branch retirement audit:** GitHub ancestry checks confirmed all four

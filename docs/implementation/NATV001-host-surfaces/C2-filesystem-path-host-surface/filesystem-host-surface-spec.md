@@ -194,7 +194,7 @@ Fs.canonicalize       -> Path
 
 An operating-system/filesystem failure rejects the Future with `IoError`.
 
-It is **not** represented as a fulfilled `.ph` `Err` object.
+It is **not** represented as a fulfilled `.telos` `Err` object.
 
 Therefore:
 
@@ -275,7 +275,7 @@ supertype contract.
 
 No filesystem operation silently converts a large integer result to Float.
 
-If a host result cannot fit in Phalcom `Int`, reject the Future with:
+If a host result cannot fit in Telos `Int`, reject the Future with:
 
 ```text
 IoError(kind = #valueOutOfRange)
@@ -301,7 +301,7 @@ Conceptually:
 
 ```text
 Path
-  -> defensive Bytes view/copy at .ph boundary
+  -> defensive Bytes view/copy at .telos boundary
   -> Vec<u8>
   -> OsString::from_vec
   -> PathBuf
@@ -352,7 +352,7 @@ because that is not atomic with concurrent writers.
 
 `File.create(path)` is exactly:
 
-```phalcom
+```telos
 File.openWith(path, mode: OpenMode.write)
 ```
 
@@ -560,7 +560,7 @@ For a Busy File:
 raise/return ConcurrentOperationError
 ```
 
-for conversion to the existing Streams v2 `.ph` class.
+for conversion to the existing Streams v2 `.telos` class.
 
 For Closed/Retired/stale/malformed:
 
@@ -603,9 +603,9 @@ path if snapshot allocation can fail.
 
 ### 12.1 `File#close_` overrides the Resource native selector
 
-The `.ph` `Resource#close` wrapper sends:
+The `.telos` `Resource#close` wrapper sends:
 
-```phalcom
+```telos
 self.close_
 ```
 
@@ -724,7 +724,7 @@ The implementation MUST NOT:
 open OS file
 -> create resource row
 -> settle raw numeric handle
--> later hope .ph File construction succeeds
+-> later hope .telos File construction succeeds
 ```
 
 because failure between row creation and object attachment strands a Resource row.
@@ -763,9 +763,9 @@ File.open_(pathObject, pathBytes, modeName, future)
 
 where the last argument remains the pending Future per the reactor registration convention.
 
-The `.ph` wrapper:
+The `.telos` wrapper:
 
-```phalcom
+```telos
 static openWith(path, mode:) {
   // validate Path
   // validate OpenMode
@@ -941,7 +941,7 @@ Value
 ObjRef
 Future object
 Fiber object
-Path .ph object
+Path .telos object
 ResourceTable pointer
 VM pointer
 ```
@@ -1061,10 +1061,10 @@ Do not use arbitrary worker strings as the semantic kind.
 
 ## 19. `IoError` becomes a bootstrapped Error subclass
 
-The v1 implementation proposed an ordinary `.ph` `IoError` while also requiring native completion
+The v1 implementation proposed an ordinary `.telos` `IoError` while also requiring native completion
 code to construct it.
 
-That forces native code to depend on a dynamically-defined `.ph` class/layout.
+That forces native code to depend on a dynamically-defined `.telos` class/layout.
 
 V2 resolves the boundary explicitly.
 
@@ -1087,9 +1087,9 @@ _cause
 _displaced
 ```
 
-`.ph` may define:
+`.telos` may define:
 
-```phalcom
+```telos
 class IoError {
   name => self.kind
 }
@@ -1208,11 +1208,11 @@ There is no `position_`.
 
 There is no `flush_`.
 
-## 23. `.ph` File surface
+## 23. `.telos` File surface
 
 Conceptual implementation:
 
-```phalcom
+```telos
 class File is Resource {
   static open(path) =>
     File.openWith(path, mode: OpenMode.read)
@@ -1273,9 +1273,9 @@ class File is Resource {
 }
 ```
 
-Exact syntax follows current core.ph conventions.
+Exact syntax follows current core.telos conventions.
 
-Operation natives themselves perform authoritative Resource handle/busy validation; `.ph` type checks
+Operation natives themselves perform authoritative Resource handle/busy validation; `.telos` type checks
 do not replace that.
 
 ## 24. File read
@@ -1355,7 +1355,7 @@ Vec<u8>
 
 This is mandatory even though the File is unbuffered.
 
-The worker never reads a Phalcom Bytes object.
+The worker never reads a Telos Bytes object.
 
 The caller may mutate `src` immediately after `write` returns.
 
@@ -1427,7 +1427,7 @@ or the platform-equivalent full file synchronization ruled by the filesystem con
 
 ## 27. Seek and position
 
-`SeekFrom` remains a pure `.ph` value type with exactly:
+`SeekFrom` remains a pure `.telos` value type with exactly:
 
 ```text
 SeekFrom.start(offset)
@@ -1478,7 +1478,7 @@ IoError(#valueOutOfRange)
 
 `File#position` is derived as:
 
-```phalcom
+```telos
 self.seek(SeekFrom.current(0))
 ```
 
@@ -1581,13 +1581,13 @@ An out-of-Int-range timestamp rejects the operation with `#valueOutOfRange`.
 
 ### 31.2 File size
 
-`u64` size converts to Phalcom Int only when <= `i64::MAX`.
+`u64` size converts to Telos Int only when <= `i64::MAX`.
 
 Otherwise reject `#valueOutOfRange`.
 
-## 32. Metadata `.ph` snapshot
+## 32. Metadata `.telos` snapshot
 
-`Metadata` is ordinary `.ph` data.
+`Metadata` is ordinary `.telos` data.
 
 Fields:
 
@@ -1604,9 +1604,9 @@ _permissions
 
 Accessors are plain and never return Future.
 
-`Permissions` is a pure `.ph` snapshot:
+`Permissions` is a pure `.telos` snapshot:
 
-```phalcom
+```telos
 class Permissions {
   @constructor
   new(readOnly) { _readOnly = readOnly }
@@ -1616,7 +1616,7 @@ class Permissions {
 
 No POSIX mode integer is exposed.
 
-`Metadata` construction occurs in `.ph` from the plain tuple/list shape minted on the VM thread,
+`Metadata` construction occurs in `.telos` from the plain tuple/list shape minted on the VM thread,
 or through an internal constructor with explicit fields.
 
 No worker constructs Metadata.
@@ -1644,9 +1644,9 @@ This matches the current whole-directory-one-settlement contract.
 
 No implicit metadata syscall is added to `DirEntry`.
 
-## 34. DirEntry `.ph` snapshot
+## 34. DirEntry `.telos` snapshot
 
-`Fs.readDir(path)` retains the original directory Path in its `.ph` shaping continuation.
+`Fs.readDir(path)` retains the original directory Path in its `.telos` shaping continuation.
 
 For each plain row:
 
@@ -1696,7 +1696,7 @@ Every selector takes a pending Future as the last argument.
 
 No string-dispatched mega-native is introduced.
 
-## 36. Fs `.ph` wrappers
+## 36. Fs `.telos` wrappers
 
 Every wrapper:
 
@@ -1723,7 +1723,7 @@ rename
 copy
 ```
 
-`metadata`, `symlinkMetadata`, `readDir`, and `canonicalize` use `.ph` continuation shaping of
+`metadata`, `symlinkMetadata`, `readDir`, and `canonicalize` use `.telos` continuation shaping of
 successful VM-minted plain values.
 
 A rejected raw Future remains rejected through continuation composition.
@@ -1869,7 +1869,7 @@ permissions are copied
 timestamps/extended attributes are not promised
 ```
 
-The returned host `u64` count must fit Phalcom Int.
+The returned host `u64` count must fit Telos Int.
 
 Otherwise reject `#valueOutOfRange`.
 
@@ -1896,7 +1896,7 @@ On Unix:
 PathBuf -> OsStr::as_bytes().to_vec()
 ```
 
-VM creates Bytes, `.ph` creates Path.ofBytes.
+VM creates Bytes, `.telos` creates Path.ofBytes.
 
 No lossy String conversion occurs.
 
@@ -1907,7 +1907,7 @@ the syscall.
 
 V2 does not snapshot or virtualize cwd per Future submission.
 
-If Phalcom later introduces a mutable process cwd API, ordering/capability implications require a
+If Telos later introduces a mutable process cwd API, ordering/capability implications require a
 separate decision.
 
 ## 49. Host descriptor inheritance
@@ -1996,7 +1996,7 @@ metadata
 
 Correct:
 
-```phalcom
+```telos
 file.write(a).await
 file.write(b).await
 file.seek(SeekFrom.start(0)).await
@@ -2004,7 +2004,7 @@ file.seek(SeekFrom.start(0)).await
 
 Incorrect overlap:
 
-```phalcom
+```telos
 const a = file.write(x)
 const b = file.write(y) // raises ConcurrentOperationError
 ```
@@ -2027,11 +2027,11 @@ attempt site
 
 No new kernel busy-error class is required.
 
-Native primitives may ask the VM to instantiate the existing pure `.ph`
-`ConcurrentOperationError` by the same established runtime mechanism used for other `.ph`
+Native primitives may ask the VM to instantiate the existing pure `.telos`
+`ConcurrentOperationError` by the same established runtime mechanism used for other `.telos`
 error classes only if that mechanism is already robust.
 
-If native code cannot reliably mint an ordinary `.ph` error class, promote
+If native code cannot reliably mint an ordinary `.telos` error class, promote
 `ConcurrentOperationError` to a bootstrapped Error subclass in the same change rather than
 encoding busy as IoError.
 
@@ -2049,7 +2049,7 @@ The operation primitive records first-user attempted-use attribution.
 
 ## 55. Open-site attribution
 
-`File.open_` is reached through `.ph` wrappers.
+`File.open_` is reached through `.telos` wrappers.
 
 The native open registration MUST use Resource v2's:
 
@@ -2057,7 +2057,7 @@ The native open registration MUST use Resource v2's:
 first user source range
 ```
 
-rather than the immediate core.ph frame.
+rather than the immediate core.telos frame.
 
 The adopted Resource row receives that user open site.
 
@@ -2067,7 +2067,7 @@ Leak diagnostics therefore point to:
 user source that requested File.open/create/openWith
 ```
 
-not `core.ph`.
+not `core.telos`.
 
 ## 56. Close-site attribution
 
@@ -2077,9 +2077,9 @@ A later use-after-close diagnostic can therefore render:
 
 ```text
 kind: File
-opened: user.ph:...
-closed: user.ph:...
-attempted: user.ph:...
+opened: user.telos:...
+closed: user.telos:...
+attempted: user.telos:...
 ```
 
 for a matching closed tombstone.
@@ -2234,7 +2234,7 @@ Close failures during drain do not prevent later resources from being drained.
 
 `Permissions` MUST be included in the implementation inventory.
 
-It is pure `.ph`, immutable, and contains only:
+It is pure `.telos`, immutable, and contains only:
 
 ```text
 isReadOnly -> Bool
@@ -2248,11 +2248,11 @@ No hidden raw integer mode field exposed to user code.
 
 ## 66. SeekFrom
 
-`SeekFrom` is pure `.ph`.
+`SeekFrom` is pure `.telos`.
 
 Recommended:
 
-```phalcom
+```telos
 class SeekFrom {
   @constructor
   named_(name, offset) {
@@ -2301,7 +2301,7 @@ Exceptions by category:
 - `File` is minted/adopted natively on VM thread because atomic external ownership requires it;
 - `IoError` is minted natively on VM thread because Future rejection requires an Error instance and
   IoError is bootstrapped;
-- Metadata/Permissions/DirEntry/Path remain `.ph` shaping over plain VM values.
+- Metadata/Permissions/DirEntry/Path remain `.telos` shaping over plain VM values.
 
 This is a deliberate boundary, not accidental inconsistency.
 
@@ -2327,7 +2327,7 @@ FsCopy         -> Int
 FsCanonicalize -> Bytes
 ```
 
-`.ph` maps raw stat records to Metadata and raw canonical bytes to Path.
+`.telos` maps raw stat records to Metadata and raw canonical bytes to Path.
 
 The exact internal Tuple slot order MUST be documented in code and tests if Tuple is used.
 
@@ -2348,7 +2348,7 @@ If Tuple is used, freeze:
 7 readOnly Bool
 ```
 
-`.ph` `Metadata.fromRaw_` or equivalent converts this record into snapshot objects.
+`.telos` `Metadata.fromRaw_` or equivalent converts this record into snapshot objects.
 
 No public API exposes the tuple.
 
@@ -2363,7 +2363,7 @@ If Tuple is used:
 3 isSymlink Bool
 ```
 
-`.ph` receives original directory Path separately when shaping.
+`.telos` receives original directory Path separately when shaping.
 
 No raw String filename exists.
 
@@ -2519,7 +2519,7 @@ Verify the live primitive baseline at implementation time before changing the ru
 
 ## 76. File-by-file implementation map
 
-### `phalcom-core/src/resource.rs`
+### `telos-core/src/resource.rs`
 
 Add:
 
@@ -2592,7 +2592,7 @@ Add per-payload VM-thread conversion and settlement.
 
 Baton restitution happens before this language shaping.
 
-### `core.ph`
+### `core.telos`
 
 Add/revise:
 
@@ -3099,7 +3099,7 @@ Do not rely exclusively on the API under test to clean its own failed fixtures.
 - No `Future<Result>` implementation layer for ordinary async IO.
 - No IO failure raised synchronously when it can only be known by the host operation.
 - No contract failure encoded as IoError.
-- No native construction of ordinary `.ph` Metadata/DirEntry layouts.
+- No native construction of ordinary `.telos` Metadata/DirEntry layouts.
 - No missing Permissions implementation.
 - No user-visible raw POSIX permission integer.
 - No silent Float conversion for file sizes/positions/counts.

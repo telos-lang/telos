@@ -14,7 +14,7 @@ depends_on:
   - LANG005.C2 applicability-proof-state closure
 follows: LANG005.C4.P2
 prepared: 2026-09-14
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: 1fc1e8449e6dd77fc533455bcb056fe9b00290b9
 planning_mode: post-P2-audit
 next_checkpoint: LANG005.C5
@@ -26,9 +26,9 @@ next_checkpoint: LANG005.C5
 
 **Goal:** Complete C4 by making proven trait conformances participate in ordinary instance dispatch, callable references, compiler lowering, and VM execution while preserving `ConformanceEvidence` as the sole semantic authority and never copying trait/conformance behavior into target-owned inherent surfaces.
 
-**Architecture:** P3 begins with a mandatory post-P2 correctness closure, then adds a bounded trait-evidenced candidate index/query keyed from ordinary lookup inputs `(receiver, selector, side)`. Semantic analysis publishes exact per-expression trait dispatch selections carrying conformance evidence; `phalcom-core` projects those selections into internal executable conformance plans, detached witness/default methods, and compact runtime conformance environments. Trait defaults execute with an active conformance environment so abstract requirement calls dispatch through the already-proven requirement map rather than runtime trait search.
+**Architecture:** P3 begins with a mandatory post-P2 correctness closure, then adds a bounded trait-evidenced candidate index/query keyed from ordinary lookup inputs `(receiver, selector, side)`. Semantic analysis publishes exact per-expression trait dispatch selections carrying conformance evidence; `telos-core` projects those selections into internal executable conformance plans, detached witness/default methods, and compact runtime conformance environments. Trait defaults execute with an active conformance environment so abstract requirement calls dispatch through the already-proven requirement map rather than runtime trait search.
 
-**Tech Stack:** Rust workspace; `phalcom-semantic`; `phalcom-core`; Phalcom AST/compiler/VM; semantic snapshots and incremental DB; runtime type-environment registry; existing callable/selector and associated-lowering infrastructure; Rust integration tests and executable Phalcom fixtures.
+**Tech Stack:** Rust workspace; `telos-semantic`; `telos-core`; Telos AST/compiler/VM; semantic snapshots and incremental DB; runtime type-environment registry; existing callable/selector and associated-lowering infrastructure; Rust integration tests and executable Telos fixtures.
 
 **Spec:** `docs/specs/objects/traits.md`, `docs/specs/objects/impl.md`, `docs/specs/objects/enums.md`, relevant callable/visibility specs, `docs/specs/vm/bytecodes.md`, `docs/specs/vm/vm-execution-model.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-GUIDANCE.md`, and `docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-handoff.md`.
 
@@ -206,7 +206,7 @@ pretend that proves trait conformance
 This plan is prepared against the pushed C4.P2 completion commit:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision: 1fc1e8449e6dd77fc533455bcb056fe9b00290b9
 commit: lang005: complete C4.P2 witness evidence
 prepared: 2026-09-14
@@ -241,18 +241,18 @@ P3 must not rebuild these from AST or source text.
 
 The post-P2 tree contains the following architectural seams:
 
-- `phalcom-semantic/src/checker/context.rs::resolve_dispatch_target_with_specialization` is the canonical ordinary semantic dispatch path. It already owns C3 abstract trait-`Self` lookup, normal/inherited dispatch, exact-case conditional dispatch, and declaration conditional dispatch.
-- `phalcom-semantic/src/checker/analysis.rs::ExpressionAnalysis` currently publishes `callable`, `call_specialization`, and `conditional_dispatch`; P3 adds trait-dispatch evidence beside these rather than encoding it indirectly.
-- `phalcom-core/src/modules/semantic_lowering.rs` is the semantic→executable projection boundary and already has dedicated lowering-site products for associated and C2 conditional invocations.
-- `phalcom-core/src/compiler/lib/impl_decl.rs::compile_behavior_member` can compile a `BehaviorMember` into a `MethodObject` independently of target installation; P3 should factor/reuse this capability for detached trait/conformance methods.
-- `phalcom-core/src/frame.rs::CallFrame` is compact/`Copy` and already carries `RuntimeTypeEnvironmentId`, establishing the precedent for a compact `RuntimeConformanceEnvironmentId` rather than embedding semantic evidence in frames.
-- `phalcom-core/src/typing/environment.rs` already interns runtime type environments and should be treated as the design analogue, not duplicated structurally inside trait logic.
+- `telos-semantic/src/checker/context.rs::resolve_dispatch_target_with_specialization` is the canonical ordinary semantic dispatch path. It already owns C3 abstract trait-`Self` lookup, normal/inherited dispatch, exact-case conditional dispatch, and declaration conditional dispatch.
+- `telos-semantic/src/checker/analysis.rs::ExpressionAnalysis` currently publishes `callable`, `call_specialization`, and `conditional_dispatch`; P3 adds trait-dispatch evidence beside these rather than encoding it indirectly.
+- `telos-core/src/modules/semantic_lowering.rs` is the semantic→executable projection boundary and already has dedicated lowering-site products for associated and C2 conditional invocations.
+- `telos-core/src/compiler/lib/impl_decl.rs::compile_behavior_member` can compile a `BehaviorMember` into a `MethodObject` independently of target installation; P3 should factor/reuse this capability for detached trait/conformance methods.
+- `telos-core/src/frame.rs::CallFrame` is compact/`Copy` and already carries `RuntimeTypeEnvironmentId`, establishing the precedent for a compact `RuntimeConformanceEnvironmentId` rather than embedding semantic evidence in frames.
+- `telos-core/src/typing/environment.rs` already interns runtime type environments and should be treated as the design analogue, not duplicated structurally inside trait logic.
 - the compiler currently treats `Statement::Trait(_)` as compile-time-only; P3 is the checkpoint that begins compiling trait defaults when semantic lowering demands them.
 - existing `BoundMethodObject` is intentionally minimal. P3 should not silently enlarge all ordinary bound methods solely for trait evidence.
 
 ### 3.4 Entry compile warning
 
-At the planning baseline, `CallableOwnerId` has three variants, but at least one `phalcom-core` match in semantic lowering still handles only `Declaration` and `Variant`. P2 focused verification did not certify the whole workspace. T0/T1 therefore treat whole-workspace owner exhaustiveness as a mandatory entry gate, not a hypothetical cleanup.
+At the planning baseline, `CallableOwnerId` has three variants, but at least one `telos-core` match in semantic lowering still handles only `Declaration` and `Variant`. P2 focused verification did not certify the whole workspace. T0/T1 therefore treat whole-workspace owner exhaustiveness as a mandatory entry gate, not a hypothetical cleanup.
 
 ---
 
@@ -483,7 +483,7 @@ This architecture:
 Create a focused semantic owner, preferably:
 
 ```text
-phalcom-semantic/src/trait_dispatch.rs
+telos-semantic/src/trait_dispatch.rs
 ```
 
 Do not continue growing `impls.rs` with ordinary dispatch/lowering concerns unless the live repository strongly favors a smaller extraction.
@@ -946,11 +946,11 @@ Verify live paths during T0. The following are the expected production/test touc
 ### 17.1 Semantic identity/evidence
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/impls.rs
-phalcom-semantic/src/traits.rs
-phalcom-semantic/src/snapshot.rs
-phalcom-semantic/src/diagnostic.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/impls.rs
+telos-semantic/src/traits.rs
+telos-semantic/src/snapshot.rs
+telos-semantic/src/diagnostic.rs
 ```
 
 ### 17.2 New/expanded trait dispatch
@@ -958,62 +958,62 @@ phalcom-semantic/src/diagnostic.rs
 Prefer:
 
 ```text
-phalcom-semantic/src/trait_dispatch.rs        # create
-phalcom-semantic/src/lib.rs                   # export internal/public roles as appropriate
+telos-semantic/src/trait_dispatch.rs        # create
+telos-semantic/src/lib.rs                   # export internal/public roles as appropriate
 ```
 
 ### 17.3 Checker/publication/dependencies
 
 ```text
-phalcom-semantic/src/checker/context.rs
-phalcom-semantic/src/checker/analysis.rs
-phalcom-semantic/src/checker/body.rs
-phalcom-semantic/src/checker/expression.rs
-phalcom-semantic/src/checker/associated.rs
-phalcom-semantic/src/checker/statement.rs     # only where protocol calls already route through canonical dispatch
-phalcom-semantic/src/db/fingerprint.rs
-phalcom-semantic/src/session.rs
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/checker/context.rs
+telos-semantic/src/checker/analysis.rs
+telos-semantic/src/checker/body.rs
+telos-semantic/src/checker/expression.rs
+telos-semantic/src/checker/associated.rs
+telos-semantic/src/checker/statement.rs     # only where protocol calls already route through canonical dispatch
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
 ```
 
 ### 17.4 Editor/source projection
 
 ```text
-phalcom-semantic/src/editor.rs
-phalcom-semantic/src/source_index/*
-phalcom-semantic/src/presentation.rs          # only if exact trait target presentation is needed
-phalcom-lsp/*                                 # only adapters that consume the semantic query product
+telos-semantic/src/editor.rs
+telos-semantic/src/source_index/*
+telos-semantic/src/presentation.rs          # only if exact trait target presentation is needed
+telos-lsp/*                                 # only adapters that consume the semantic query product
 ```
 
 ### 17.5 Semantic→core lowering
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/mod.rs
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/mod.rs
 ```
 
 ### 17.6 Compiler
 
 ```text
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/impl_decl.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/impl_decl.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/compiler/lib/error.rs
 ```
 
 A focused trait-specific compiler module may be created if it keeps execution code smaller, e.g.:
 
 ```text
-phalcom-core/src/compiler/lib/trait_dispatch.rs
+telos-core/src/compiler/lib/trait_dispatch.rs
 ```
 
 ### 17.7 Bytecode/chunk/disassembly
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/chunk.rs
-phalcom-core/bin/phalcom/disasm.rs
+telos-core/src/bytecode.rs
+telos-core/src/chunk.rs
+telos-core/bin/telos/disasm.rs
 ```
 
 ### 17.8 Runtime conformance environment
@@ -1021,13 +1021,13 @@ phalcom-core/bin/phalcom/disasm.rs
 Prefer a focused module:
 
 ```text
-phalcom-core/src/typing/conformance_environment.rs      # create, or equivalent runtime module
-phalcom-core/src/typing/mod.rs
-phalcom-core/src/frame.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/send.rs                              # only shared invocation helper if needed
-phalcom-core/src/heap/object.rs                          # trait-bound callable object, if chosen
-phalcom-core/src/heap/* GC tracing paths
+telos-core/src/typing/conformance_environment.rs      # create, or equivalent runtime module
+telos-core/src/typing/mod.rs
+telos-core/src/frame.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/send.rs                              # only shared invocation helper if needed
+telos-core/src/heap/object.rs                          # trait-bound callable object, if chosen
+telos-core/src/heap/* GC tracing paths
 ```
 
 ### 17.9 Tests
@@ -1035,13 +1035,13 @@ phalcom-core/src/heap/* GC tracing paths
 Expected additions/expansions:
 
 ```text
-phalcom-semantic/tests/semantic/impls/queries.rs
-phalcom-semantic/tests/semantic/capabilities/traits.rs
-phalcom-semantic/tests/semantic/incremental/*
-phalcom-semantic/tests/semantic/integration/editor.rs or relevant editor suites
-phalcom-core/tests/core/language/traits.rs               # create focused C4 runtime lane
-phalcom-core/tests/core/language/compiler/*
-phalcom-core/tests/core/language/inherent_impl/* regressions where owner generalization touches them
+telos-semantic/tests/semantic/impls/queries.rs
+telos-semantic/tests/semantic/capabilities/traits.rs
+telos-semantic/tests/semantic/incremental/*
+telos-semantic/tests/semantic/integration/editor.rs or relevant editor suites
+telos-core/tests/core/language/traits.rs               # create focused C4 runtime lane
+telos-core/tests/core/language/compiler/*
+telos-core/tests/core/language/inherent_impl/* regressions where owner generalization touches them
 ```
 
 ### 17.10 Checkpoint records
@@ -1166,7 +1166,7 @@ Use these IDs in test names/comments or the P3 walkthrough evidence table.
 
 ### 21.1 Entry correctness — EC
 
-- **EC-01** whole `phalcom-core`/workspace compiles with `CallableOwnerId::Conformance`.
+- **EC-01** whole `telos-core`/workspace compiles with `CallableOwnerId::Conformance`.
 - **EC-02** conformance callables never require a fake `DeclarationId`.
 - **EC-03** no reachable generic owner deref panics on conformance callables.
 - **EC-04** missing requirement diagnoses incomplete conformance before use.
@@ -1366,14 +1366,14 @@ Read:
   docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
   docs/implementation/LANG005/LANG005.C4/LANG005.C4-GUIDANCE.md
   docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-handoff.md
-  phalcom-semantic/src/identity.rs
-  phalcom-semantic/src/impls.rs
-  phalcom-semantic/src/snapshot.rs
-  phalcom-semantic/src/checker/context.rs
-  phalcom-semantic/src/checker/analysis.rs
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/compiler/lib/impl_decl.rs
-  phalcom-core/src/frame.rs
+  telos-semantic/src/identity.rs
+  telos-semantic/src/impls.rs
+  telos-semantic/src/snapshot.rs
+  telos-semantic/src/checker/context.rs
+  telos-semantic/src/checker/analysis.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/compiler/lib/impl_decl.rs
+  telos-core/src/frame.rs
 Modify:
   docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
 ```
@@ -1400,8 +1400,8 @@ Record unrelated local changes; never overwrite them.
 - [ ] **T0.2 Run compile gates that P2 did not certify.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace
 ```
 
@@ -1411,7 +1411,7 @@ Expected: either all PASS, or failures are classified as `P2_ENTRY_DEFECT`/preex
 
 ```bash
 rg -n 'declaration_owner\(|\.declaration\(\)|Deref.*DeclarationId|CallableOwnerId::Declaration|CallableOwnerId::Variant' \
-  phalcom-semantic phalcom-core phalcom-lsp
+  telos-semantic telos-core telos-lsp
 ```
 
 Classify every reachable site as:
@@ -1477,17 +1477,17 @@ git commit -m "docs: lock C4.P3 post-P2 entry state"
 
 ```text
 Modify:
-  phalcom-semantic/src/identity.rs
-  phalcom-semantic/src/checker/body.rs
-  phalcom-semantic/src/editor.rs
-  phalcom-semantic/src/source_index/builder.rs
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/compiler/lib/impl_decl.rs
+  telos-semantic/src/identity.rs
+  telos-semantic/src/checker/body.rs
+  telos-semantic/src/editor.rs
+  telos-semantic/src/source_index/builder.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/compiler/lib/impl_decl.rs
   any additional owner-match sites proven by T0
 Test:
-  phalcom-semantic/src/identity.rs unit tests
-  phalcom-semantic/tests/semantic/impls/queries.rs
-  phalcom-core/tests/core/language/compiler/*
+  telos-semantic/src/identity.rs unit tests
+  telos-semantic/tests/semantic/impls/queries.rs
+  telos-core/tests/core/language/compiler/*
 ```
 
 ### Interfaces
@@ -1540,10 +1540,10 @@ No trait method execution yet; establish the seam T12 will consume. Existing inh
 - [ ] **T1.6 Focused verification.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic identity
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::inherent_impl
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-core
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic identity
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::inherent_impl
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-core
 ```
 
 Acceptance: EC-01, EC-02, EC-03.
@@ -1551,7 +1551,7 @@ Acceptance: EC-01, EC-02, EC-03.
 - [ ] **T1.7 Commit.**
 
 ```bash
-git add phalcom-semantic phalcom-core
+git add telos-semantic telos-core
 git commit -m "lang005: generalize callable ownership for C4 dispatch"
 ```
 
@@ -1565,13 +1565,13 @@ git commit -m "lang005: generalize callable ownership for C4 dispatch"
 
 ```text
 Modify:
-  phalcom-semantic/src/impls.rs
-  phalcom-semantic/src/snapshot.rs
-  phalcom-semantic/src/session.rs
-  phalcom-semantic/src/diagnostic.rs
+  telos-semantic/src/impls.rs
+  telos-semantic/src/snapshot.rs
+  telos-semantic/src/session.rs
+  telos-semantic/src/diagnostic.rs
 Test:
-  phalcom-semantic/tests/semantic/impls/queries.rs
-  phalcom-semantic/tests/semantic/capabilities/traits.rs
+  telos-semantic/tests/semantic/impls/queries.rs
+  telos-semantic/tests/semantic/capabilities/traits.rs
 ```
 
 ### Interfaces
@@ -1586,7 +1586,7 @@ Test:
 
 Required source examples:
 
-```phalcom
+```telos
 trait Sized { size -> Int }
 class Empty {}
 impl Sized for Empty {}
@@ -1594,7 +1594,7 @@ impl Sized for Empty {}
 
 and:
 
-```phalcom
+```telos
 trait Tagged { tag -> String }
 class User {}
 impl Tagged for User { tag -> Int { 1 } }
@@ -1650,8 +1650,8 @@ Within terminal states, reuse repository query-status precedence rather than inv
 - [ ] **T2.8 Focused verification.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls::queries
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls::queries
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
 ```
 
 Acceptance: EC-04 through EC-08, EC-17.
@@ -1659,7 +1659,7 @@ Acceptance: EC-04 through EC-08, EC-17.
 - [ ] **T2.9 Commit.**
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: close conformance completeness proof states"
 ```
 
@@ -1673,12 +1673,12 @@ git commit -m "lang005: close conformance completeness proof states"
 
 ```text
 Modify:
-  phalcom-semantic/src/impls.rs
-  phalcom-semantic/src/checker/context.rs or canonical access helper owner
-  phalcom-semantic/src/editor.rs only if sharing access-coverage helper
+  telos-semantic/src/impls.rs
+  telos-semantic/src/checker/context.rs or canonical access helper owner
+  telos-semantic/src/editor.rs only if sharing access-coverage helper
 Test:
-  phalcom-semantic/tests/semantic/impls/queries.rs
-  phalcom-semantic/tests/semantic/impls/targets.rs
+  telos-semantic/tests/semantic/impls/queries.rs
+  telos-semantic/tests/semantic/impls/targets.rs
   existing visibility/access tests
 ```
 
@@ -1692,7 +1692,7 @@ Test:
 
 - [ ] **T3.1 Add generic inherent witness specialization regression.**
 
-```phalcom
+```telos
 trait Valued<T> { value -> T }
 class Box<T> { value -> T { ... } }
 impl<U> Valued<U> for Box<U> {}
@@ -1706,7 +1706,7 @@ Reuse `specialize_receiver_to_owner`, `TypeEnvironment`, or the P2 conformance e
 
 - [ ] **T3.3 Add explicit witness vs incompatible inherent selector regression.**
 
-```phalcom
+```telos
 trait Renderable { render -> String }
 class Item { render -> Int { 1 } }
 impl Renderable for Item { render -> String { "x" } }
@@ -1752,8 +1752,8 @@ If factoring is required, delegate to canonical type relation/constraint implica
 - [ ] **T3.9 Focused verification.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic visibility
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic visibility
 ```
 
 Use the repository's actual visibility test filter if different.
@@ -1763,7 +1763,7 @@ Acceptance: EC-09 through EC-13.
 - [ ] **T3.10 Commit.**
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: harden C4 witness compatibility"
 ```
 
@@ -1777,12 +1777,12 @@ git commit -m "lang005: harden C4 witness compatibility"
 
 ```text
 Modify:
-  phalcom-semantic/src/impls.rs
-  phalcom-semantic/src/snapshot.rs if exact materialization helper lives there
-  phalcom-semantic/src/db/fingerprint.rs if plan/evidence fingerprints are centralized
+  telos-semantic/src/impls.rs
+  telos-semantic/src/snapshot.rs if exact materialization helper lives there
+  telos-semantic/src/db/fingerprint.rs if plan/evidence fingerprints are centralized
 Test:
-  phalcom-semantic/tests/semantic/impls/queries.rs
-  phalcom-semantic/tests/semantic/incremental/*
+  telos-semantic/tests/semantic/impls/queries.rs
+  telos-semantic/tests/semantic/incremental/*
 ```
 
 ### Interfaces
@@ -1795,7 +1795,7 @@ Test:
 
 - [ ] **T4.1 Add the discriminating generic fixture.**
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String { "default" }
 }
@@ -1853,9 +1853,9 @@ Edit the conditional domain so `Value<Int>` toggles between concrete/default sel
 - [ ] **T4.8 G1 verification.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace
 ```
 
@@ -1864,7 +1864,7 @@ G1 acceptance: EC-01 through EC-18 all proven; P2 evidence is safe for P3 execut
 - [ ] **T4.9 Update checkpoint and commit.**
 
 ```bash
-git add phalcom-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
+git add telos-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
 git commit -m "lang005: finalize C4 conformance evidence for dispatch"
 ```
 
@@ -1878,15 +1878,15 @@ git commit -m "lang005: finalize C4 conformance evidence for dispatch"
 
 ```text
 Create:
-  phalcom-semantic/src/trait_dispatch.rs
+  telos-semantic/src/trait_dispatch.rs
 Modify:
-  phalcom-semantic/src/lib.rs
-  phalcom-semantic/src/snapshot.rs
-  phalcom-semantic/src/session.rs
-  phalcom-semantic/src/semantic_shard.rs if source contribution fingerprints are needed
+  telos-semantic/src/lib.rs
+  telos-semantic/src/snapshot.rs
+  telos-semantic/src/session.rs
+  telos-semantic/src/semantic_shard.rs if source contribution fingerprints are needed
 Test:
-  phalcom-semantic/tests/semantic/impls/queries.rs or new focused trait_dispatch.rs test module
-  phalcom-semantic/tests/semantic/incremental/*
+  telos-semantic/tests/semantic/impls/queries.rs or new focused trait_dispatch.rs test module
+  telos-semantic/tests/semantic/incremental/*
 ```
 
 ### Interfaces
@@ -1937,7 +1937,7 @@ Acceptance: DI-02, DI-11, DI-12.
 - [ ] **T5.8 Commit.**
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: index trait-evidenced member candidates"
 ```
 
@@ -1951,9 +1951,9 @@ git commit -m "lang005: index trait-evidenced member candidates"
 
 ```text
 Modify:
-  phalcom-semantic/src/trait_dispatch.rs
-  phalcom-semantic/src/impls.rs only to expose/reuse exact target matcher if needed
-  phalcom-semantic/src/snapshot.rs query facade
+  telos-semantic/src/trait_dispatch.rs
+  telos-semantic/src/impls.rs only to expose/reuse exact target matcher if needed
+  telos-semantic/src/snapshot.rs query facade
 Test:
   semantic trait-dispatch tests
 ```
@@ -1999,7 +1999,7 @@ Case candidate found; root and sibling missing.
 Acceptance: DI-01, DI-03 through DI-10.
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: resolve exact trait dispatch evidence"
 ```
 
@@ -2013,8 +2013,8 @@ git commit -m "lang005: resolve exact trait dispatch evidence"
 
 ```text
 Modify:
-  phalcom-semantic/src/trait_dispatch.rs
-  phalcom-semantic/src/diagnostic.rs
+  telos-semantic/src/trait_dispatch.rs
+  telos-semantic/src/diagnostic.rs
 Test:
   semantic trait-dispatch tests
 ```
@@ -2068,7 +2068,7 @@ Acceptance: OD-05 through OD-10, OD-12, plus all DI coverage.
 - [ ] **T7.10 Update checkpoint and commit.**
 
 ```bash
-git add phalcom-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
+git add telos-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
 git commit -m "lang005: define trait dispatch convergence and ambiguity"
 ```
 
@@ -2082,10 +2082,10 @@ git commit -m "lang005: define trait dispatch convergence and ambiguity"
 
 ```text
 Modify:
-  phalcom-semantic/src/checker/context.rs
-  phalcom-semantic/src/checker/body.rs or query input structure
-  phalcom-semantic/src/session.rs
-  phalcom-semantic/src/dispatch.rs only if result type needs generalization
+  telos-semantic/src/checker/context.rs
+  telos-semantic/src/checker/body.rs or query input structure
+  telos-semantic/src/session.rs
+  telos-semantic/src/dispatch.rs only if result type needs generalization
 Test:
   semantic expression/call/getter/setter/index tests
   trait dispatch integration tests
@@ -2118,7 +2118,7 @@ Attach it to `CheckingContext` with the same borrowed-product pattern used by da
 
 Example:
 
-```phalcom
+```telos
 trait Tagged { tag -> String { "default" } }
 class User {}
 impl Tagged for User {}
@@ -2152,7 +2152,7 @@ At minimum method/getter plus existing index/operator protocol tests where canon
 - [ ] **T8.9 Commit.**
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: integrate trait evidence into ordinary dispatch"
 ```
 
@@ -2166,10 +2166,10 @@ git commit -m "lang005: integrate trait evidence into ordinary dispatch"
 
 ```text
 Modify:
-  phalcom-semantic/src/checker/analysis.rs
-  phalcom-semantic/src/checker/context.rs
-  phalcom-semantic/src/checker/associated.rs
-  phalcom-semantic/src/db/fingerprint.rs
+  telos-semantic/src/checker/analysis.rs
+  telos-semantic/src/checker/context.rs
+  telos-semantic/src/checker/associated.rs
+  telos-semantic/src/db/fingerprint.rs
 Test:
   semantic expression-product tests
   semantic trait default analysis tests
@@ -2216,7 +2216,7 @@ Acceptance: XP-01 through XP-09.
 - [ ] **T9.8 Commit.**
 
 ```bash
-git add phalcom-semantic
+git add telos-semantic
 git commit -m "lang005: publish per-expression trait dispatch evidence"
 ```
 
@@ -2230,14 +2230,14 @@ git commit -m "lang005: publish per-expression trait dispatch evidence"
 
 ```text
 Modify:
-  phalcom-semantic/src/checker/analysis.rs
-  phalcom-semantic/src/checker/context.rs
-  phalcom-semantic/src/db/query.rs
-  phalcom-semantic/src/db/fingerprint.rs
-  phalcom-semantic/src/session.rs
-  phalcom-semantic/src/semantic_shard.rs as needed
+  telos-semantic/src/checker/analysis.rs
+  telos-semantic/src/checker/context.rs
+  telos-semantic/src/db/query.rs
+  telos-semantic/src/db/fingerprint.rs
+  telos-semantic/src/session.rs
+  telos-semantic/src/semantic_shard.rs as needed
 Test:
-  phalcom-semantic/tests/semantic/incremental/*
+  telos-semantic/tests/semantic/incremental/*
 ```
 
 ### Interfaces
@@ -2281,10 +2281,10 @@ Compare exact semantic product/fingerprint, not only diagnostics.
 - [ ] **T10.6 G3 verification.**
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p phalcom-semantic
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo check -p telos-semantic
 ```
 
 G3 acceptance: semantic ordinary trait dispatch is complete and incrementally correct before lowering starts.
@@ -2292,7 +2292,7 @@ G3 acceptance: semantic ordinary trait dispatch is complete and incrementally co
 - [ ] **T10.7 Update checkpoint and commit.**
 
 ```bash
-git add phalcom-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
+git add telos-semantic docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
 git commit -m "lang005: complete semantic trait dispatch publication"
 ```
 
@@ -2306,10 +2306,10 @@ git commit -m "lang005: complete semantic trait dispatch publication"
 
 ```text
 Modify:
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/modules/mod.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/modules/mod.rs
 Test:
-  phalcom-core/tests/core/language/compiler/trait_lowering.rs   # create or integrate into compiler lowering suite
+  telos-core/tests/core/language/compiler/trait_lowering.rs   # create or integrate into compiler lowering suite
 ```
 
 ### Interfaces
@@ -2354,7 +2354,7 @@ TraitCallableReference
 
 or equivalent explicit roles.
 
-- [ ] **T11.6 Enforce no semantic re-query in `phalcom-core`.**
+- [ ] **T11.6 Enforce no semantic re-query in `telos-core`.**
 
 The projection function may read the already-published exact evidence/selection from snapshot products, but it must not call trait candidate discovery to decide another winner.
 
@@ -2367,7 +2367,7 @@ Acceptance: LW-01 through LW-10 at projection level where applicable.
 - [ ] **T11.8 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: project executable conformance plans"
 ```
 
@@ -2381,12 +2381,12 @@ git commit -m "lang005: project executable conformance plans"
 
 ```text
 Modify:
-  phalcom-core/src/compiler/lib/impl_decl.rs
-  phalcom-core/src/compiler/lib/mod.rs
-  phalcom-core/src/compiler/lib/error.rs
-  phalcom-core/src/modules/semantic_lowering.rs as source metadata requires
+  telos-core/src/compiler/lib/impl_decl.rs
+  telos-core/src/compiler/lib/mod.rs
+  telos-core/src/compiler/lib/error.rs
+  telos-core/src/modules/semantic_lowering.rs as source metadata requires
 Possible create:
-  phalcom-core/src/compiler/lib/trait_dispatch.rs
+  telos-core/src/compiler/lib/trait_dispatch.rs
 Test:
   compiler trait lowering tests
 ```
@@ -2435,7 +2435,7 @@ Run existing inherent compiler/runtime suite.
 - [ ] **T12.8 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: compile detached trait and conformance methods"
 ```
 
@@ -2449,12 +2449,12 @@ git commit -m "lang005: compile detached trait and conformance methods"
 
 ```text
 Create or modify:
-  phalcom-core/src/typing/conformance_environment.rs
-  phalcom-core/src/typing/mod.rs
+  telos-core/src/typing/conformance_environment.rs
+  telos-core/src/typing/mod.rs
 Modify:
-  phalcom-core/src/frame.rs
-  phalcom-core/src/vm/mod.rs or VM owner of registries
-  phalcom-core/src/heap/GC tracing/root enumeration where registry handles require it
+  telos-core/src/frame.rs
+  telos-core/src/vm/mod.rs or VM owner of registries
+  telos-core/src/heap/GC tracing/root enumeration where registry handles require it
 Test:
   runtime registry/frame unit tests
   GC tests
@@ -2499,7 +2499,7 @@ No ambient conformance context leaks between unrelated calls.
 - [ ] **T13.8 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: add runtime conformance environments"
 ```
 
@@ -2513,14 +2513,14 @@ git commit -m "lang005: add runtime conformance environments"
 
 ```text
 Modify:
-  phalcom-core/src/bytecode.rs
-  phalcom-core/src/chunk.rs
-  phalcom-core/bin/phalcom/disasm.rs
-  phalcom-core/src/compiler/lib/expr.rs
-  phalcom-core/src/compiler/lib/trait_dispatch.rs or equivalent
-  phalcom-core/src/vm/dispatch.rs
+  telos-core/src/bytecode.rs
+  telos-core/src/chunk.rs
+  telos-core/bin/telos/disasm.rs
+  telos-core/src/compiler/lib/expr.rs
+  telos-core/src/compiler/lib/trait_dispatch.rs or equivalent
+  telos-core/src/vm/dispatch.rs
 Test:
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
   compiler/disassembly tests
 ```
 
@@ -2554,7 +2554,7 @@ Getter requirement returns component value without method synthesis.
 
 - [ ] **T14.6 Add first executable conformance-witness fixture.**
 
-```phalcom
+```telos
 trait Tagged { tag -> String }
 class User {}
 impl Tagged for User { tag -> String { "user" } }
@@ -2563,7 +2563,7 @@ Assert.equal(User.new().tag, "user")
 
 - [ ] **T14.7 Add first executable default fixture.**
 
-```phalcom
+```telos
 trait Identified { identity -> String { "anonymous" } }
 class Anonymous {}
 impl Identified for Anonymous {}
@@ -2581,7 +2581,7 @@ Run focused compiler + trait runtime + inherent regression suites. Acceptance: R
 - [ ] **T14.10 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: execute trait-selected calls"
 ```
 
@@ -2595,14 +2595,14 @@ git commit -m "lang005: execute trait-selected calls"
 
 ```text
 Modify:
-  phalcom-core/src/bytecode.rs
-  phalcom-core/src/chunk.rs
-  phalcom-core/bin/phalcom/disasm.rs
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/compiler/lib/trait_dispatch.rs or trait-default compile path
-  phalcom-core/src/vm/dispatch.rs
+  telos-core/src/bytecode.rs
+  telos-core/src/chunk.rs
+  telos-core/bin/telos/disasm.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/compiler/lib/trait_dispatch.rs or trait-default compile path
+  telos-core/src/vm/dispatch.rs
 Test:
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
 ```
 
 ### Interfaces
@@ -2615,7 +2615,7 @@ Test:
 
 - [ ] **T15.1 Add canonical failing `Scalable<T>` runtime test.**
 
-```phalcom
+```telos
 trait Scalable<T> {
   scale(_ value: T) -> T
   twice(_ value: T) -> T {
@@ -2661,7 +2661,7 @@ A synthetic invocation of a requirement opcode without active env must fail clos
 - [ ] **T15.8 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: dispatch trait defaults through conformance evidence"
 ```
 
@@ -2675,12 +2675,12 @@ git commit -m "lang005: dispatch trait defaults through conformance evidence"
 
 ```text
 Modify:
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/compiler/lib/trait_dispatch.rs or equivalent
-  phalcom-core/src/vm/dispatch.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/compiler/lib/trait_dispatch.rs or equivalent
+  telos-core/src/vm/dispatch.rs
   GC/rooting paths if new method caches are retained
 Test:
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
 ```
 
 ### Interfaces
@@ -2701,7 +2701,7 @@ Use an exact generic target for which P2 retained a proven conditional inherent 
 
 - [ ] **T16.3 Default→data component fixture.**
 
-```phalcom
+```telos
 trait Named {
   name -> String
   decorated -> String { "<\(self.name)>" }
@@ -2732,7 +2732,7 @@ Acceptance: RT-03 through RT-09, RT-15, RT-16 plus LW origin coverage.
 - [ ] **T16.8 Update checkpoint and commit.**
 
 ```bash
-git add phalcom-core docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
+git add telos-core docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
 git commit -m "lang005: execute all C4 requirement targets"
 ```
 
@@ -2746,17 +2746,17 @@ git commit -m "lang005: execute all C4 requirement targets"
 
 ```text
 Modify:
-  phalcom-semantic/src/checker/associated.rs
-  phalcom-semantic/src/checker/analysis.rs if reference product is extended
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/compiler/lib/associated.rs
-  phalcom-core/src/bytecode.rs
-  phalcom-core/src/heap/object.rs
-  phalcom-core/src/vm/dispatch.rs / callable invocation path
+  telos-semantic/src/checker/associated.rs
+  telos-semantic/src/checker/analysis.rs if reference product is extended
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/compiler/lib/associated.rs
+  telos-core/src/bytecode.rs
+  telos-core/src/heap/object.rs
+  telos-core/src/vm/dispatch.rs / callable invocation path
   GC tracing
 Test:
   semantic callable-reference tests
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
   existing associated/bound-family regressions
 ```
 
@@ -2816,7 +2816,7 @@ Acceptance: BR-01 through BR-07.
 - [ ] **T17.9 Commit.**
 
 ```bash
-git add phalcom-semantic phalcom-core
+git add telos-semantic telos-core
 git commit -m "lang005: preserve conformance evidence in bound references"
 ```
 
@@ -2830,12 +2830,12 @@ git commit -m "lang005: preserve conformance evidence in bound references"
 
 ```text
 Modify as defects require:
-  phalcom-core/src/modules/semantic_lowering.rs
-  phalcom-core/src/typing/conformance_environment.rs
-  phalcom-core/src/vm/dispatch.rs
+  telos-core/src/modules/semantic_lowering.rs
+  telos-core/src/typing/conformance_environment.rs
+  telos-core/src/vm/dispatch.rs
   compiler trait-dispatch path
 Test:
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
   generic/runtime type environment regressions
   exact enum-case regressions
 ```
@@ -2850,7 +2850,7 @@ Test:
 
 - [ ] **T18.1 Add mandatory specialized `Value` executable test.**
 
-```phalcom
+```telos
 trait Tagged { tag -> String }
 class Value<T> {}
 impl Tagged for Value<String> { tag -> String { "string" } }
@@ -2887,7 +2887,7 @@ Acceptance: RT-10 through RT-12, BR-04, VA-01, VA-02, VA-10.
 - [ ] **T18.7 Commit.**
 
 ```bash
-git add phalcom-core
+git add telos-core
 git commit -m "lang005: specialize trait execution across runtime type environments"
 ```
 
@@ -2901,11 +2901,11 @@ git commit -m "lang005: specialize trait execution across runtime type environme
 
 ```text
 Modify:
-  phalcom-semantic/src/editor.rs
-  phalcom-semantic/src/source_index/*
-  phalcom-semantic/src/presentation.rs if needed
-  phalcom-lsp adapters only where semantic products require projection
-  phalcom-semantic/src/session.rs/db dependencies as defects require
+  telos-semantic/src/editor.rs
+  telos-semantic/src/source_index/*
+  telos-semantic/src/presentation.rs if needed
+  telos-lsp adapters only where semantic products require projection
+  telos-semantic/src/session.rs/db dependencies as defects require
 Test:
   semantic editor/source-index integration tests
   incremental trait dispatch tests
@@ -2949,7 +2949,7 @@ Selection-changing edits must not leave stale executable plans/method bodies.
 - [ ] **T19.7 Commit.**
 
 ```bash
-git add phalcom-semantic phalcom-lsp
+git add telos-semantic telos-lsp
 git commit -m "lang005: project trait dispatch into tooling and incrementality"
 ```
 
@@ -2963,7 +2963,7 @@ git commit -m "lang005: project trait dispatch into tooling and incrementality"
 
 ```text
 Create/modify:
-  phalcom-core/tests/core/language/traits.rs
+  telos-core/tests/core/language/traits.rs
   test fixture modules/files according to existing test harness conventions
 ```
 
@@ -3042,7 +3042,7 @@ Acceptance: VA-03 through VA-11 and RT/BR coverage not already proven.
 - [ ] **T20.10 Commit.**
 
 ```bash
-git add phalcom-core/tests
+git add telos-core/tests
 git commit -m "test: certify C4 vertical trait execution"
 ```
 
@@ -3056,7 +3056,7 @@ git commit -m "test: certify C4 vertical trait execution"
 
 ```text
 Create/modify:
-  phalcom-core/tests/core/language/traits.rs or stress fixture files
+  telos-core/tests/core/language/traits.rs or stress fixture files
   docs/implementation/LANG005/LANG005.C4/LANG005.C4.P3-walkthrough.md
   docs/implementation/LANG005/LANG005.C4/LANG005.C4.P3-handoff.md
   docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md
@@ -3131,12 +3131,12 @@ Inspect target runtime class dictionaries and assert trait defaults/conformance-
 Use actual test module filters if repository module paths differ, but certify at least:
 
 ```bash
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration impl_syntax
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic capabilities::traits
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic impls
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-semantic --test semantic incremental
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::inherent_impl
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --test integration impl_syntax
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic capabilities::traits
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic impls
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-semantic --test semantic incremental
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::inherent_impl
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core language::traits
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo check --workspace
 cargo fmt --all -- --check
@@ -3197,7 +3197,7 @@ Every invariant/coverage/completion item must map to landed code + test evidence
 - [ ] **T21.9 Commit.**
 
 ```bash
-git add docs/implementation/LANG005/LANG005.C4 phalcom-core/tests phalcom-semantic/tests
+git add docs/implementation/LANG005/LANG005.C4 telos-core/tests telos-semantic/tests
 git commit -m "lang005: complete C4 trait-evidenced execution"
 ```
 
@@ -3209,7 +3209,7 @@ These fixtures are requirements, not illustrative decoration. Adapt only syntact
 
 ### 45.1 Exact specialized generic target
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -3239,7 +3239,7 @@ no target surface pollution
 
 ### 45.2 Default→conformance witness
 
-```phalcom
+```telos
 trait Scalable<T> {
   scale(_ value: T) -> T
 
@@ -3271,7 +3271,7 @@ ordinary twice lookup
 
 ### 45.3 Concrete witness beats default
 
-```phalcom
+```telos
 trait Describable {
   describe -> String { "default" }
 }
@@ -3291,7 +3291,7 @@ Assert.equal(Empty.new().describe, "default")
 
 ### 45.4 Data component through default
 
-```phalcom
+```telos
 trait Named {
   name -> String
 
@@ -3308,7 +3308,7 @@ Assert evidence selects `DataComponentId` and `displayName` executes through the
 
 ### 45.5 Shared concrete witness
 
-```phalcom
+```telos
 trait Named {
   name -> String
 }
@@ -3333,7 +3333,7 @@ Both requirement IDs remain distinct and select the same `Person.name` callable.
 
 ### 45.6 Competing defaults
 
-```phalcom
+```telos
 trait Pretty {
   render -> String { "pretty" }
 }
@@ -3351,7 +3351,7 @@ impl Debuggable for Item {}
 
 Resolved companion:
 
-```phalcom
+```telos
 class ResolvedItem {
   render -> String { "item" }
 }
@@ -3372,7 +3372,7 @@ Result<Int> root                     → no inherited case conformance
 
 ### 45.8 Bound trait default
 
-```phalcom
+```telos
 trait Transformer {
   transform(_ value: Int) -> Int
   twice(_ value: Int) -> Int { self.transform(self.transform(value)) }

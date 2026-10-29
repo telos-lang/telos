@@ -21,7 +21,7 @@ deferred_reason: null
 
 **Goal:** Replace the explicit enum/associated lowering staging guards with execution driven exclusively by Part-2/Part-3 semantic products. Add an efficient ADT runtime representation, exact associated-target lowering, frozen first-class family values, dynamic-pack routing confined to frozen candidates, and the runtime case primitives Part 5 will consume.
 
-**Verified planning repository:** `aureat/phalcom-lang`  
+**Verified planning repository:** `aureat/telos-lang`  
 **Verified branch:** `feat/adts`  
 **Verified HEAD:** `f453a26a0e4e2c97640aeb3ac3cc212d8fb102f0`  
 **Commit subject:** `feat: implement ADT semantic support`  
@@ -53,9 +53,9 @@ Do not reset/stash/discard uncommitted Part-3 work.
 Inspect:
 
 ```bash
-rg -n 'InvocationTargetId|AssociatedResolution|FamilyApplicationResolution|AssociatedValueDenotation|TypeData::Family' phalcom-semantic/src
-rg -n 'AssociatedLookupNotLoweredYet|AssociatedInvokeNotLoweredYet|EnumNotLoweredYet' phalcom-core/src
-rg -n 'RestMode|UnsupportedRestShape|FamilyApplicationCandidate' phalcom-semantic/src
+rg -n 'InvocationTargetId|AssociatedResolution|FamilyApplicationResolution|AssociatedValueDenotation|TypeData::Family' telos-semantic/src
+rg -n 'AssociatedLookupNotLoweredYet|AssociatedInvokeNotLoweredYet|EnumNotLoweredYet' telos-core/src
+rg -n 'RestMode|UnsupportedRestShape|FamilyApplicationCandidate' telos-semantic/src
 ```
 
 Record a name map from the Part-3 plan to actual implementation names.
@@ -76,16 +76,16 @@ lane-preserving exact-before-rest selection
 Option-A concrete/contextual reification finalization
 ```
 
-If any is absent, finish it under Part 3 rather than adding a replacement resolver to `phalcom-core`.
+If any is absent, finish it under Part 3 rather than adding a replacement resolver to `telos-core`.
 
 ## Prerequisite semantic tests
 
 Use the actual Part-3 test modules. At minimum:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic associated
-cargo test -p phalcom-semantic --test semantic gadt
-cargo test -p phalcom-semantic --test semantic fingerprints
+cargo test -p telos-semantic --test semantic associated
+cargo test -p telos-semantic --test semantic gadt
+cargo test -p telos-semantic --test semantic fingerprints
 ```
 
 If filter names differ, enumerate the test target and record the exact replacements.
@@ -97,70 +97,70 @@ If filter names differ, enumerate the test target and record the exact replaceme
 Verified current runtime/compiler seams:
 
 ```text
-phalcom-core/src/value/repr.rs
+telos-core/src/value/repr.rs
     16-byte tagged Value
 
-phalcom-core/src/value/mod.rs
+telos-core/src/value/mod.rs
     class/type/render/equality behavior
 
-phalcom-core/src/heap/object.rs
+telos-core/src/heap/object.rs
     Object enum; legacy Family/MethodFamily/BoundMethodFamily/BoundMethod
 
-phalcom-core/src/heap/trace.rs
+telos-core/src/heap/trace.rs
     exhaustive GC edge tracing
 
-phalcom-core/src/heap/mod.rs
+telos-core/src/heap/mod.rs
     object arena + typed accessors
 
-phalcom-core/src/vm/mod.rs
+telos-core/src/vm/mod.rs
     VM state and runtime roots
 
-phalcom-core/src/vm/gc.rs
+telos-core/src/vm/gc.rs
     exhaustive VM root enumeration
 
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/vm/dispatch.rs
     bytecode loop and normal Invoke/dNU behavior
 
-phalcom-core/src/vm/send.rs
+telos-core/src/vm/send.rs
     legacy family invocation helpers / pack activation
 
-phalcom-core/src/primitive/family.rs
+telos-core/src/primitive/family.rs
     runtime Family surface primitives
 
-phalcom-core/src/bytecode.rs
+telos-core/src/bytecode.rs
     Bytecode + legacy MakeFamily
 
-phalcom-core/src/chunk.rs
+telos-core/src/chunk.rs
     code/constants/spans/IC side tables
 
-phalcom-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/mod.rs
     Compiler state and compile entry points
 
-phalcom-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/expr.rs
     expression lowering; associated staging guards
 
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/class_decl.rs
     runtime class/method lowering patterns to reuse
 
-phalcom-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/error.rs
     Enum/Associated staging errors
 
-phalcom-core/src/modules/compile.rs
+telos-core/src/modules/compile.rs
     AnalyzedProgram -> CompiledProgram; currently discards lowering semantics
 
-phalcom-core/src/modules/artifact.rs
+telos-core/src/modules/artifact.rs
     declaration/materialization blueprints
 
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/materialize.rs
     VM materialization and on-demand source compilation
 
-phalcom-semantic/src/snapshot.rs
+telos-semantic/src/snapshot.rs
     immutable formal snapshot
 
-phalcom-semantic/src/enum_semantics.rs
+telos-semantic/src/enum_semantics.rs
     Part-2 enum/variant declaration products
 
-phalcom-semantic/src/associated.rs
+telos-semantic/src/associated.rs
     Part-2 associated family surfaces
 ```
 
@@ -171,42 +171,42 @@ phalcom-semantic/src/associated.rs
 Create these focused files. If Part 3 lands a file with one of these exact responsibilities before implementation begins, reconcile by moving the Part-4 declarations into that landed module rather than creating duplicate ownership; record the mechanical path change in the implementation report.
 
 ```text
-phalcom-core/src/adt.rs
+telos-core/src/adt.rs
     RuntimeEnumId / RuntimeVariantId / CaseDiscriminant
     RuntimeAdtRegistry
     runtime enum/variant descriptors
 
-phalcom-core/src/heap/adt.rs
+telos-core/src/heap/adt.rs
     AdtCaseObject
 
-phalcom-core/src/heap/associated.rs
+telos-core/src/heap/associated.rs
     AssociatedFamilyObject
     executable family descriptor/capture payloads if heap-owned
 
-phalcom-core/src/compiler/lib/enum_decl.rs
+telos-core/src/compiler/lib/enum_decl.rs
     Statement::Enum lowering
     root/case behavior method emission
 
-phalcom-core/src/compiler/lib/associated.rs
+telos-core/src/compiler/lib/associated.rs
     AssociatedLookup/AssociatedInvoke lowering
     exact target/family lowering
 
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
     SemanticSnapshot -> compact ModuleLoweringSemantics projection
 
-phalcom-core/src/vm/adt.rs
+telos-core/src/vm/adt.rs
     runtime variant registration, construction, case testing, payload access
 
-phalcom-core/src/vm/associated.rs
+telos-core/src/vm/associated.rs
     exact associated target binding
     frozen family invocation/routing
 
-phalcom-core/tests/adt_runtime.rs
-phalcom-core/tests/associated_lowering.rs
-phalcom-core/tests/associated_family_runtime.rs
+telos-core/tests/adt_runtime.rs
+telos-core/tests/associated_lowering.rs
+telos-core/tests/associated_family_runtime.rs
 ```
 
-These paths match the current `phalcom-core` organization (`heap/*`, `vm/*`, `compiler/lib/*`, `modules/*`). Do not merge semantic resolver code into `vm/dispatch.rs` or another broad file merely to avoid creating the focused modules above.
+These paths match the current `telos-core` organization (`heap/*`, `vm/*`, `compiler/lib/*`, `modules/*`). Do not merge semantic resolver code into `vm/dispatch.rs` or another broad file merely to avoid creating the focused modules above.
 
 ---
 
@@ -215,17 +215,17 @@ These paths match the current `phalcom-core` organization (`heap/*`, `vm/*`, `co
 **Create:**
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/semantic_lowering.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/modules/mod.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/materialize.rs
-phalcom-semantic/src/snapshot.rs        # expose the Part-3 formal resolution indexes to the projection builder
+telos-core/src/modules/mod.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/materialize.rs
+telos-semantic/src/snapshot.rs        # expose the Part-3 formal resolution indexes to the projection builder
 ```
 
 ## 3.1 Write failing projection tests first
@@ -354,8 +354,8 @@ Existing direct/REPL compiler APIs may pass `None` for ordinary code. New enum/a
 **Focused commands:**
 
 ```bash
-cargo test -p phalcom-core semantic_lowering
-cargo check -p phalcom-core
+cargo test -p telos-core semantic_lowering
+cargo check -p telos-core
 ```
 
 ---
@@ -365,15 +365,15 @@ cargo check -p phalcom-core
 **Create:**
 
 ```text
-phalcom-core/src/adt.rs
+telos-core/src/adt.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/lib.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/gc.rs
+telos-core/src/lib.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/gc.rs
 ```
 
 Add:
@@ -432,9 +432,9 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/compile.rs
-phalcom-core/src/modules/materialize.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/compile.rs
+telos-core/src/modules/materialize.rs
 ```
 
 Extend:
@@ -473,17 +473,17 @@ Tests:
 **Create:**
 
 ```text
-phalcom-core/src/heap/adt.rs
+telos-core/src/heap/adt.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/repr.rs
-phalcom-core/src/value/mod.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/repr.rs
+telos-core/src/value/mod.rs
 ```
 
 ## 6.1 Heap case
@@ -507,7 +507,7 @@ Add typed heap accessors following `InstanceObject`/`ClosureObject` conventions.
 
 ## 6.2 Immediate singleton
 
-In `phalcom-core/src/value/repr.rs`, add `ValueTag::AdtSingleton = 8` and update every exhaustive tag operation in the same file: `ValueTag::from_u8`, `PartialEq`, `Hash`, and any debug/render match introduced by the implementation.
+In `telos-core/src/value/repr.rs`, add `ValueTag::AdtSingleton = 8` and update every exhaustive tag operation in the same file: `ValueTag::from_u8`, `PartialEq`, `Hash`, and any debug/render match introduced by the implementation.
 
 Add constructors/accessors:
 
@@ -520,7 +520,7 @@ The payload word stores `RuntimeVariantId.0`; `gc_obj_ref` continues to return `
 
 ## 6.3 Value surface integration
 
-In `phalcom-core/src/value/mod.rs` update the current exhaustive surface seams:
+In `telos-core/src/value/mod.rs` update the current exhaustive surface seams:
 
 ```text
 Value::type_name
@@ -574,9 +574,9 @@ The runtime variant ID is not a heap edge.
 **Focused tests:**
 
 ```bash
-cargo test -p phalcom-core --test adt_runtime singleton
-cargo test -p phalcom-core --test adt_runtime constructor_identity
-cargo test -p phalcom-core --test gc adt
+cargo test -p telos-core --test adt_runtime singleton
+cargo test -p telos-core --test adt_runtime constructor_identity
+cargo test -p telos-core --test gc adt
 ```
 
 ---
@@ -586,19 +586,19 @@ cargo test -p phalcom-core --test gc adt
 **Create:**
 
 ```text
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/compiler/lib/enum_decl.rs
+telos-core/src/vm/adt.rs
+telos-core/src/compiler/lib/enum_decl.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/api.rs
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/class_decl.rs   # shared helper extraction only
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/bytecode.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/api.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/class_decl.rs   # shared helper extraction only
+telos-core/src/compiler/lib/error.rs
+telos-core/src/bytecode.rs
 ```
 
 ## 7.1 Extract reusable class creation/method helpers
@@ -678,9 +678,9 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/error.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/error.rs
 ```
 
 Extend `Bytecode::GetField(slot)` runtime handling:
@@ -712,11 +712,11 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/chunk.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/adt.rs
-phalcom-core/bin/phalcom/disasm.rs
+telos-core/src/bytecode.rs
+telos-core/src/chunk.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/adt.rs
+telos-core/bin/telos/disasm.rs
 ```
 
 ## 9.1 Executable variant reference side table
@@ -734,7 +734,7 @@ fn add_associated_target(&mut self, target: ExecutableInvocationTarget) -> u16;
 fn associated_target(&self, index: u16) -> &ExecutableInvocationTarget;
 ```
 
-Define in `phalcom-core/src/chunk.rs`:
+Define in `telos-core/src/chunk.rs`:
 
 ```rust
 #[derive(Debug, Clone, Default)]
@@ -788,9 +788,9 @@ Option::Some(1)   -> ConstructVariant arity=1
 **Create/modify:**
 
 ```text
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
 ```
 
 When compiling `Expr::AssociatedInvoke`:
@@ -814,16 +814,16 @@ Add architecture test by disassembly asserting no `MakeFamily`/`MakeAssociatedFa
 **Create:**
 
 ```text
-phalcom-core/src/vm/associated.rs
+telos-core/src/vm/associated.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/chunk.rs
-phalcom-core/src/vm/mod.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/bytecode.rs
+telos-core/src/chunk.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/bytecode.rs
 ```
 
 Add these executable target types:
@@ -897,10 +897,10 @@ pub struct AssociatedTargetCache {
 **Modify:**
 
 ```text
-phalcom-core/src/bytecode.rs
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/src/vm/associated.rs
+telos-core/src/bytecode.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/vm/dispatch.rs
+telos-core/src/vm/associated.rs
 ```
 
 Add:
@@ -936,9 +936,9 @@ Prove the negative path with unit tests that call `bind_behavioral_associated_ta
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/vm/associated.rs
-phalcom-core/src/heap/object.rs (only if helper/accessor needed)
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/vm/associated.rs
+telos-core/src/heap/object.rs (only if helper/accessor needed)
 ```
 
 ## 13.1 Behavioral exact refs
@@ -955,7 +955,7 @@ Do not invoke the method at acquisition.
 
 Implement a compiler-generated callable thunk path.
 
-Add this helper in `phalcom-core/src/compiler/lib/associated.rs`:
+Add this helper in `telos-core/src/compiler/lib/associated.rs`:
 
 ```rust
 fn compile_variant_constructor_thunk(
@@ -974,7 +974,7 @@ Do not install a method on the enum metaclass.
 
 After correctness tests pass, optionally recognize:
 
-```phalcom
+```telos
 (Option<Int>::Some::(_))(1)
 ```
 
@@ -989,17 +989,17 @@ The optimization must be syntactic/codegen only and must not alter semantic anal
 **Create:**
 
 ```text
-phalcom-core/src/heap/associated.rs
+telos-core/src/heap/associated.rs
 ```
 
 **Modify:**
 
 ```text
-phalcom-core/src/heap/mod.rs
-phalcom-core/src/heap/object.rs
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/value/mod.rs
-phalcom-core/src/chunk.rs
+telos-core/src/heap/mod.rs
+telos-core/src/heap/object.rs
+telos-core/src/heap/trace.rs
+telos-core/src/value/mod.rs
+telos-core/src/chunk.rs
 ```
 
 Add an internal object distinct from legacy `FamilyObject`:
@@ -1049,10 +1049,10 @@ Tracing:
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/associated.rs
-phalcom-core/bin/phalcom/disasm.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/associated.rs
+telos-core/bin/telos/disasm.rs
 ```
 
 Add:
@@ -1093,10 +1093,10 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/associated.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/associated.rs
 ```
 
 Add:
@@ -1123,11 +1123,11 @@ Tests must include structural abstraction where target provenance is intentional
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/associated.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/associated.rs
-phalcom-core/src/vm/send.rs      # extract/reuse shape utilities only
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/associated.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/associated.rs
+telos-core/src/vm/send.rs      # extract/reuse shape utilities only
 ```
 
 Add executable candidate-set descriptors from Part 3:
@@ -1176,8 +1176,8 @@ Add negative test where the runtime owner has an additional callable of a matchi
 **Modify:**
 
 ```text
-phalcom-core/src/primitive/family.rs
-phalcom-core/src/vm/associated.rs
+telos-core/src/primitive/family.rs
+telos-core/src/vm/associated.rs
 ```
 
 Static typed family calls must use Tasks 14–15 and avoid ordinary `.call` dispatch.
@@ -1202,10 +1202,10 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/vm/adt.rs
-phalcom-core/src/bytecode.rs
-phalcom-core/src/vm/dispatch.rs
-phalcom-core/bin/phalcom/disasm.rs
+telos-core/src/vm/adt.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
+telos-core/bin/telos/disasm.rs
 ```
 
 Implement API helpers:
@@ -1245,9 +1245,9 @@ Tests:
 **Modify:**
 
 ```text
-phalcom-core/src/compiler/lib/error.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/error.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/mod.rs
 ```
 
 Replace:
@@ -1280,10 +1280,10 @@ These errors should indicate a compiler/semantic pipeline defect, not retry anot
 **Modify:**
 
 ```text
-phalcom-core/src/heap/trace.rs
-phalcom-core/src/vm/gc.rs
-phalcom-core/tests/gc.rs
-phalcom-core/tests/f2_pack_gc.rs        # only if shared pack machinery changed
+telos-core/src/heap/trace.rs
+telos-core/src/vm/gc.rs
+telos-core/tests/gc.rs
+telos-core/tests/f2_pack_gc.rs        # only if shared pack machinery changed
 ```
 
 Run exhaustive object/root review after all runtime fields are final.
@@ -1302,8 +1302,8 @@ Required GC scenarios:
 Run:
 
 ```bash
-cargo test -p phalcom-core --test gc
-cargo test -p phalcom-core --test f2_pack_gc
+cargo test -p telos-core --test gc
+cargo test -p telos-core --test f2_pack_gc
 ```
 
 ---
@@ -1313,8 +1313,8 @@ cargo test -p phalcom-core --test f2_pack_gc
 **Modify:**
 
 ```text
-phalcom-core/bin/phalcom/disasm.rs
-phalcom-core/tests/disasm_golden.rs
+telos-core/bin/telos/disasm.rs
+telos-core/tests/disasm_golden.rs
 ```
 
 Render new opcodes with stable symbolic information where possible:
@@ -1340,11 +1340,11 @@ Golden tests should make direct-call non-reification visually obvious.
 **Modify:**
 
 ```text
-phalcom-core/src/modules/semantic_lowering.rs
-phalcom-core/src/modules/artifact.rs
-phalcom-core/src/modules/registry.rs
-phalcom-core/src/modules/compile.rs
-phalcom-semantic/src/db/fingerprint.rs      # only if Part 3 has not completed resolution fingerprints
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/artifact.rs
+telos-core/src/modules/registry.rs
+telos-core/src/modules/compile.rs
+telos-semantic/src/db/fingerprint.rs      # only if Part 3 has not completed resolution fingerprints
 ```
 
 Add deterministic fingerprints for:
@@ -1380,7 +1380,7 @@ Add automated searches/assertions where possible.
 
 ```bash
 ! rg -n 'resolve_associated|effective_associated_family|AssociatedSurface.*lookup|resolve_dispatch_target' \
-  phalcom-core/src/compiler/lib/associated.rs
+  telos-core/src/compiler/lib/associated.rs
 ```
 
 Allow only target attachment/projection lookup by source site.
@@ -1388,7 +1388,7 @@ Allow only target attachment/projection lookup by source site.
 ## 24.2 New associated lowering must not use legacy `MakeFamily`
 
 ```bash
-! rg -n 'Bytecode::MakeFamily' phalcom-core/src/compiler/lib/associated.rs
+! rg -n 'Bytecode::MakeFamily' telos-core/src/compiler/lib/associated.rs
 ```
 
 Legacy compiler paths elsewhere may remain until Part 6.
@@ -1396,13 +1396,13 @@ Legacy compiler paths elsewhere may remain until Part 6.
 ## 24.3 New family runtime path must not use dNU
 
 ```bash
-! rg -n 'forward_does_not_understand|doesNotUnderstand' phalcom-core/src/vm/associated.rs
+! rg -n 'forward_does_not_understand|doesNotUnderstand' telos-core/src/vm/associated.rs
 ```
 
 ## 24.4 No constructor-to-method collapse
 
 ```bash
-! rg -n 'VariantConstructorId.*CallableId|CallableId.*VariantConstructorId' phalcom-core phalcom-semantic/src/checker/associated.rs
+! rg -n 'VariantConstructorId.*CallableId|CallableId.*VariantConstructorId' telos-core telos-semantic/src/checker/associated.rs
 ```
 
 Review legitimate enum declarations/imports manually if search matches type names in the same file.
@@ -1411,7 +1411,7 @@ Review legitimate enum declarations/imports manually if search matches type name
 
 ```bash
 ! rg -n 'CaseTypeEnvironment|GenericConstraint|TypeId|VariantTypeId' \
-  phalcom-core/src/heap/adt.rs phalcom-core/src/adt.rs
+  telos-core/src/heap/adt.rs telos-core/src/adt.rs
 ```
 
 `VariantId` may appear in registry/codegen mappings; `VariantTypeId` must not.
@@ -1423,16 +1423,16 @@ Review legitimate enum declarations/imports manually if search matches type name
 Create/extend:
 
 ```text
-phalcom-core/tests/adt_runtime.rs
-phalcom-core/tests/associated_lowering.rs
-phalcom-core/tests/associated_family_runtime.rs
-phalcom-core/tests/gc.rs
-phalcom-core/tests/disasm_golden.rs
+telos-core/tests/adt_runtime.rs
+telos-core/tests/associated_lowering.rs
+telos-core/tests/associated_family_runtime.rs
+telos-core/tests/gc.rs
+telos-core/tests/disasm_golden.rs
 ```
 
 ## 25.1 ADT values
 
-```phalcom
+```telos
 enum Example {
     @variant None
     @variant None()
@@ -1453,7 +1453,7 @@ case override works
 
 ## 25.2 Generic erasure
 
-```phalcom
+```telos
 enum Box<T> { @variant Item(_ value: T) }
 
 const a = Box::Item(1)
@@ -1466,7 +1466,7 @@ Do not assert loss of static exact-case types; semantic tests cover those.
 
 ## 25.3 GADT runtime erasure
 
-```phalcom
+```telos
 enum Expr<T> {
     @variant Int(_ value: Int) -> Expr<Int>
     @variant Bool(_ value: Bool) -> Expr<Bool>
@@ -1479,7 +1479,7 @@ Assert runtime storage contains only case + payload; no type index object alloca
 
 Disassemble/run:
 
-```phalcom
+```telos
 Option::Some(42)
 System::print("x")
 ```
@@ -1488,7 +1488,7 @@ Assert no `MAKE_ASSOC_FAMILY` instruction.
 
 ## 25.5 Exact refs
 
-```phalcom
+```telos
 const ctor = Option<Int>::Some::(_)
 const x = ctor(1)
 ```
@@ -1524,31 +1524,31 @@ cargo fmt --all -- --check
 Use actual Part-3 filters, then at minimum:
 
 ```bash
-cargo test -p phalcom-semantic --test semantic
+cargo test -p telos-semantic --test semantic
 ```
 
 ## 26.3 Core focused suites
 
 ```bash
-cargo test -p phalcom-core --test adt_runtime
-cargo test -p phalcom-core --test associated_lowering
-cargo test -p phalcom-core --test associated_family_runtime
-cargo test -p phalcom-core --test family_selector_runtime
-cargo test -p phalcom-core --test gc
-cargo test -p phalcom-core --test f2_pack_gc
-cargo test -p phalcom-core --test disasm_golden
+cargo test -p telos-core --test adt_runtime
+cargo test -p telos-core --test associated_lowering
+cargo test -p telos-core --test associated_family_runtime
+cargo test -p telos-core --test family_selector_runtime
+cargo test -p telos-core --test gc
+cargo test -p telos-core --test f2_pack_gc
+cargo test -p telos-core --test disasm_golden
 ```
 
 ## 26.4 Core full suite
 
 ```bash
-cargo test -p phalcom-core
+cargo test -p telos-core
 ```
 
 ## 26.5 Dependent crates
 
 ```bash
-cargo test -p phalcom-lsp
+cargo test -p telos-lsp
 ```
 
 No new LSP semantic resolver is expected; this is a regression check.
@@ -1757,7 +1757,7 @@ The implementing agent's final report must include:
 The report must explicitly state whether each of these is true:
 
 ```text
-- no new associated semantic resolver exists in phalcom-core
+- no new associated semantic resolver exists in telos-core
 - new associated syntax does not lower through legacy MakeFamily
 - direct known associated calls do not allocate a family object
 - runtime dynamic family routing cannot discover uncaptured members

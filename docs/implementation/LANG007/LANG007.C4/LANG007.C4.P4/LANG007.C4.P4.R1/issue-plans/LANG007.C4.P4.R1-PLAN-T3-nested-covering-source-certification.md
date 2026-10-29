@@ -6,7 +6,7 @@
 
 **Architecture:** Add a small source-level matrix in existing impl-body tests. Each fixture isolates one carrier and asserts declaration-canonical publication plus source-relative body semantics.
 
-**Tech Stack:** Rust nightly, `phalcom-semantic` source fixtures and semantic products.
+**Tech Stack:** Rust nightly, `telos-semantic` source fixtures and semantic products.
 
 **Issue brief:** `../issue-audits/LANG007.C4.P4.R1-AUD-T3-nested-covering-source-certification.md`
 
@@ -15,9 +15,9 @@
 ### Task 1: Inventory supported syntax
 
 **Files:**
-- Inspect: `phalcom-ast/src/ast/`
-- Inspect: `phalcom-semantic/src/types/annotation.rs`
-- Inspect: `phalcom-semantic/tests/semantic/impls/bodies.rs`
+- Inspect: `telos-ast/src/ast/`
+- Inspect: `telos-semantic/src/types/annotation.rs`
+- Inspect: `telos-semantic/tests/semantic/impls/bodies.rs`
 
 - [ ] List exact syntax supported for nested applications, tuples, records, callable types, projections, packs, and rows.
 - [ ] Classify each requested carrier as supported, partial, or unavailable.
@@ -26,7 +26,7 @@
 ### Task 2: Add positive nested source fixtures
 
 **Files:**
-- Modify: `phalcom-semantic/tests/semantic/impls/bodies.rs`
+- Modify: `telos-semantic/tests/semantic/impls/bodies.rs`
 
 - [ ] Add one nested nominal application case.
 - [ ] Add one tuple or record carrier case.
@@ -48,7 +48,7 @@
 - [ ] Run the relevant semantic groups.
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::bodies
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::signatures
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic impls::queries
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::bodies
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::signatures
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic impls::queries
 ```

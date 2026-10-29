@@ -8,4 +8,4 @@ Notes:
   10
 
 PropertyAssertionError: expected true
-Reproduce: phalcom-hypothesis:v1:
+Reproduce: telos-hypothesis:v1:

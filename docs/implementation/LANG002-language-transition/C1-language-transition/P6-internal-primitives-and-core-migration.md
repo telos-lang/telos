@@ -14,10 +14,10 @@ deferred_reason: null
 ---
 # LANG002.C1.P6 — internal primitives and core migration
 
-> **Repository:** `aureat/phalcom-lang`
+> **Repository:** `aureat/telos-lang`
 > **Depends on:** Tasks 1–4
 > **Must finish before:** Task 6
-> **Primary objective:** Move genuinely internal runtime operations into the `_$selector` namespace, reserve `__field` for implementation storage, make internal access enforceable, fix Float's public selector kinds, and migrate `core.ph` from transitional primitive/private naming to the final language.
+> **Primary objective:** Move genuinely internal runtime operations into the `_$selector` namespace, reserve `__field` for implementation storage, make internal access enforceable, fix Float's public selector kinds, and migrate `core.telos` from transitional primitive/private naming to the final language.
 
 ---
 
@@ -48,38 +48,38 @@ This distinction is the core of this task.
 Primitive installation:
 
 ```text
-phalcom-core/src/universe/primitives.rs
-phalcom-core/src/primitive/mod.rs
-phalcom-core/src/primitive/*.rs
+telos-core/src/universe/primitives.rs
+telos-core/src/primitive/mod.rs
+telos-core/src/primitive/*.rs
 ```
 
 Compiler privilege:
 
 ```text
-phalcom-core/src/compiler/lib/mod.rs
-phalcom-core/src/compiler/lib/expr.rs
-phalcom-core/src/compiler/lib/class_decl.rs
+telos-core/src/compiler/lib/mod.rs
+telos-core/src/compiler/lib/expr.rs
+telos-core/src/compiler/lib/class_decl.rs
 ```
 
 Runtime authorization:
 
 ```text
-phalcom-core/src/method/object.rs
-phalcom-core/src/vm/send.rs
-phalcom-core/src/vm/dispatch.rs
+telos-core/src/method/object.rs
+telos-core/src/vm/send.rs
+telos-core/src/vm/dispatch.rs
 ```
 
 Core source:
 
 ```text
-phalcom-core/core/core.ph
+telos-core/core/core.telos
 ```
 
 Float:
 
 ```text
-phalcom-core/src/primitive/float.rs
-phalcom-core/src/universe/primitives.rs
+telos-core/src/primitive/float.rs
+telos-core/src/universe/primitives.rs
 docs/spec/library/numbers/float-protocol.md
 docs/decisions/0027-float-protocol-and-explicit-narrowing.md
 ```
@@ -140,7 +140,7 @@ fn compiling_privileged_core(&self) -> bool
 
 When compiling:
 
-```phalcom
+```telos
 _$rawAt(index)
 self._$rawAt(index)
 other._$rawAt(index)
@@ -169,11 +169,11 @@ Before renaming, create an inventory.
 Run:
 
 ```bash
-rg -n 'primitive!.*"[^"]+_"' phalcom-core/src/universe/primitives.rs
-rg -n 'primitive!.*"__[^"]+"' phalcom-core/src/universe/primitives.rs
-rg -n 'primitive_static!.*"[^"]+_"' phalcom-core/src/universe/primitives.rs
-rg -n '\.[A-Za-z][A-Za-z0-9]*_' phalcom-core/core/core.ph
-rg -n '\.__[A-Za-z]' phalcom-core/core/core.ph
+rg -n 'primitive!.*"[^"]+_"' telos-core/src/universe/primitives.rs
+rg -n 'primitive!.*"__[^"]+"' telos-core/src/universe/primitives.rs
+rg -n 'primitive_static!.*"[^"]+_"' telos-core/src/universe/primitives.rs
+rg -n '\.[A-Za-z][A-Za-z0-9]*_' telos-core/core/core.telos
+rg -n '\.__[A-Za-z]' telos-core/core/core.telos
 ```
 
 For each hit classify it as:
@@ -265,7 +265,7 @@ A source-level field can be known to native code and still remain a normal `_fie
 
 For example, if `Error` declares/uses:
 
-```phalcom
+```telos
 _message
 _kind
 _cause
@@ -275,17 +275,17 @@ and native primitives understand their layout, that does not automatically make 
 
 Use `__field` only when the storage itself is owned by compiler/VM implementation machinery rather than the source-level object model.
 
-If no current source-level implementation field needs to be exposed, it is acceptable for the new `__field` namespace to have few or zero immediate `core.ph` uses. The namespace is reserved for the correct semantic category, not created to force migrations.
+If no current source-level implementation field needs to be exposed, it is acceptable for the new `__field` namespace to have few or zero immediate `core.telos` uses. The namespace is reserved for the correct semantic category, not created to force migrations.
 
 ---
 
-## 8. Migrate `core.ph` primitive wrappers
+## 8. Migrate `core.telos` primitive wrappers
 
 Change genuinely internal calls.
 
 Before:
 
-```phalcom
+```telos
 class Class {
   new() => self.new_()
 }
@@ -293,7 +293,7 @@ class Class {
 
 After Task 2 declaration grammar and Task 3 implicit self:
 
-```phalcom
+```telos
 class Class {
   new() => _$new()
 }
@@ -301,25 +301,25 @@ class Class {
 
 Before:
 
-```phalcom
+```telos
 size => self.byteCount_
 ```
 
 After:
 
-```phalcom
+```telos
 size => _$byteCount
 ```
 
 Before:
 
-```phalcom
+```telos
 at(_ index) => self.at_(index)
 ```
 
 After:
 
-```phalcom
+```telos
 at(_ index) => _$at(index)
 ```
 
@@ -327,13 +327,13 @@ Cross-object internal calls in privileged core source remain explicit about the 
 
 Before:
 
-```phalcom
+```telos
 _map.keyAt_(cursor)
 ```
 
 After:
 
-```phalcom
+```telos
 _map._$keyAt(cursor)
 ```
 
@@ -343,10 +343,10 @@ Do not incorrectly rewrite this to bare `_$keyAt(cursor)`, which would target `s
 
 ## 9. Migrate old underscore helper methods to visibility decorators
 
-Search core and `.ph` sources:
+Search core and `.telos` sources:
 
 ```bash
-rg -n --glob '*.ph' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
+rg -n --glob '*.telos' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
 ```
 
 Any old method-like `_helper` declaration must become an ordinary selector plus explicit visibility.
@@ -355,7 +355,7 @@ Typical migration:
 
 Before:
 
-```phalcom
+```telos
 _findLabel(_ symbol) {
   ...
 }
@@ -370,7 +370,7 @@ get(_ key) => self._access(key)
 
 After:
 
-```phalcom
+```telos
 @private
 findLabel(_ symbol) {
   ...
@@ -441,18 +441,18 @@ primitive!(vm, float_cls, "isInfinite", SignatureKind::Getter, float_is_infinite
 
 Do not create `_$abs`, `_$rounded`, etc. The native implementation *is* the public operation.
 
-### 10.3 Remove Float wrappers from `core.ph`
+### 10.3 Remove Float wrappers from `core.telos`
 
 Delete forwarding getters such as:
 
-```phalcom
+```telos
 abs => self.abs()
 rounded => self.rounded()
 ```
 
 Delete recursive getters such as:
 
-```phalcom
+```telos
 isInteger => self.isInteger
 isNaN => self.isNaN
 isFinite => self.isFinite
@@ -461,7 +461,7 @@ isInfinite => self.isInfinite
 
 Target:
 
-```phalcom
+```telos
 class Float is Number {}
 ```
 
@@ -471,7 +471,7 @@ unless unrelated derived Float behavior remains.
 
 Positive property-style tests:
 
-```phalcom
+```telos
 (-3.5).abs
 3.5.floor
 3.5.ceil
@@ -505,12 +505,12 @@ Do not change rounding algorithm, NaN semantics, narrowing errors, signed zero, 
 Search attribute/invariant code:
 
 ```bash
-rg -n "__invariant|__attributes|__attach|__freeze" phalcom-core docs
+rg -n "__invariant|__attributes|__attach|__freeze" telos-core docs
 ```
 
 Update emitted selector names to `_$...`.
 
-Because generated/compiler code may be privileged without originating from literal `core.ph`, make sure its compiled closures carry `internal_privilege = true` where needed.
+Because generated/compiler code may be privileged without originating from literal `core.telos`, make sure its compiled closures carry `internal_privilege = true` where needed.
 
 Do not rely on the source spelling alone to grant privilege.
 
@@ -522,7 +522,7 @@ Ordinary user code must fail even if it constructs the internal selector dynamic
 
 Examples conceptually:
 
-```phalcom
+```telos
 obj.perform(#"_$rawAt(_)", ...)
 ```
 
@@ -547,7 +547,7 @@ rg -n --glob '*.{rs,json,md,ph}' '\b[A-Za-z][A-Za-z0-9]*_\b' .
 rg -n --glob '*.{rs,json,md,ph}' '__[A-Za-z][A-Za-z0-9]*' .
 ```
 
-Review every hit. Some Rust function names such as `float_to_int_exact` are implementation identifiers and do not need migration. The audit concerns **Phalcom selector spellings** and `.ph` member names, not Rust naming conventions.
+Review every hit. Some Rust function names such as `float_to_int_exact` are implementation identifiers and do not need migration. The audit concerns **Telos selector spellings** and `.telos` member names, not Rust naming conventions.
 
 ---
 
@@ -557,19 +557,19 @@ After semantic migrations pass tests, use implicit self idiomatically.
 
 Preferred:
 
-```phalcom
+```telos
 size => _$size
 ```
 
 rather than:
 
-```phalcom
+```telos
 size => self._$size
 ```
 
 Preferred private helper use:
 
-```phalcom
+```telos
 @private
 normalize(_ value) {
   ...
@@ -580,7 +580,7 @@ publicMethod(_ value) => normalize(value)
 
 Keep explicit receiver where the receiver is not self or where clarity matters:
 
-```phalcom
+```telos
 _map._$keyAt(cursor)
 other.publicMethod(value)
 ```
@@ -594,16 +594,16 @@ Do not mechanically delete every `self.`. The purpose is to demonstrate the fina
 Targeted:
 
 ```bash
-cargo test -p phalcom-core float
-cargo test -p phalcom-core primitive
-cargo test -p phalcom-core universe
-cargo test -p phalcom-core compiler
+cargo test -p telos-core float
+cargo test -p telos-core primitive
+cargo test -p telos-core universe
+cargo test -p telos-core compiler
 ```
 
 Bootstrap/core tests:
 
 ```bash
-cargo test -p phalcom-core core
+cargo test -p telos-core core
 ```
 
 Use the actual test filter names available on the branch.
@@ -619,9 +619,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 Audit:
 
 ```bash
-rg -n --glob '*.ph' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
-rg -n 'primitive!.*"__|primitive!.*"[A-Za-z][A-Za-z0-9]*_"' phalcom-core/src/universe/primitives.rs
-rg -n --glob '*.ph' '\.[A-Za-z][A-Za-z0-9]*_' .
+rg -n --glob '*.telos' '^\s*_[A-Za-z][A-Za-z0-9_]*\s*(\(|=>|\{)' .
+rg -n 'primitive!.*"__|primitive!.*"[A-Za-z][A-Za-z0-9]*_"' telos-core/src/universe/primitives.rs
+rg -n --glob '*.telos' '\.[A-Za-z][A-Za-z0-9]*_' .
 ```
 
 Every remaining selector-level hit must be intentional and documented.
@@ -640,8 +640,8 @@ Every remaining selector-level hit must be intentional and documented.
 - [ ] Cross-object core internal sends use explicit receiver + `_$selector`.
 - [ ] No primitive is renamed internal merely because it is implemented in Rust.
 - [ ] All eleven Float protocol operations are public native getters.
-- [ ] Float forwarding/recursive wrappers are removed from `core.ph`.
-- [ ] `core.ph` compiles and executes after the migration.
+- [ ] Float forwarding/recursive wrappers are removed from `core.telos`.
+- [ ] `core.telos` compiles and executes after the migration.
 - [ ] Full workspace tests pass.
 
 ---

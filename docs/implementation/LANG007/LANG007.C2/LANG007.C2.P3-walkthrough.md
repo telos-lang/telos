@@ -38,7 +38,7 @@
 
 ### B. Durable Scoped Metadata & Schema v4 (Gate G2)
 - Advanced schema version to 4 (`TYPE_METADATA_SCHEMA_VERSION = 4`), retaining minimum supported version as 1.
-- Added stable scoped nodes in `phalcom-type-meta`:
+- Added stable scoped nodes in `telos-type-meta`:
   - `ScopedTypeNode::{TypePack, LabeledTypePack, CompleteTypePack, TypePackConcat, LabeledTypePackConcat, TupleFromPacks, CallableFromPacks, PackProjection}`
   - `ScopedLabeledTypePackElementRef`, `ScopedPackProjectionLaneRef`
 - Added explicit parameter modes vector to:
@@ -119,7 +119,7 @@
 | CV-51 | empty specialization | `foundations::type_model::empty_tuple_has_the_canonical_unit_identity` | PASS |
 | CV-52 | C1 type members | `foundations::type_members::*` & `integration::type_member_closure::*` | PASS |
 | CV-53 | domain distinction | `foundations::type_model::proper_type_enforcement_and_kinds` | PASS |
-| CV-54 | runtime negative | Audit of `phalcom-core` source confirms zero VM pack execution | PASS |
+| CV-54 | runtime negative | Audit of `telos-core` source confirms zero VM pack execution | PASS |
 | CV-55 | callable boundary | `foundations::inference::p3_open_callable_rest_is_not_coerced_to_callable_from_packs` | PASS |
 | CV-56 | closure state | Documented in `LANG007.C2-CHECKPOINT.md` and `STATUS.md` | PASS |
 | CV-57 | baseline policy | `BASELINE-001` and `BASELINE-002` trait tests remain unexercised/deferred | PASS |
@@ -127,7 +127,7 @@
 
 ## 4. Gates Summary
 - Gate G1: Whole-Pack Inference (`foundations::inference` 41 tests, `foundations::generic_application::p3_`) — PASS
-- Gate G2: Durable Scoped Metadata & Schema v4 (`phalcom-type-meta` 8 tests, `integration::metadata` 18 tests) — PASS
+- Gate G2: Durable Scoped Metadata & Schema v4 (`telos-type-meta` 8 tests, `integration::metadata` 18 tests) — PASS
 - Gate G3: Cross-Module & Incremental Parity (`incremental::type_store_revisions::p3_`, `integration::imported_resolution::p3_`, `nominal_binder_contract_edit_recomputes_variadic_alias_to_cold_parity`) — PASS
 - Gate G4: Hostile, Density, Fixed-Generic, C1 Closure (7 test suites, 98 tests total) — PASS
 - Gate G5: Runtime Negative & Hygiene (crates compile, `cargo fmt` clean, `git diff --check` clean) — PASS

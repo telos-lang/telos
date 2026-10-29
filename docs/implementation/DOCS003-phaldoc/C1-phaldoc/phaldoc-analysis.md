@@ -1,6 +1,6 @@
 # Phaldoc: proposed documentation format
 
-Phaldoc should be a **source documentation language layered over comments**, not a runtime feature and not another attribute system. Its job is to express human intent, examples, explanations, and semantic cross-references while allowing the compiler, LSP, `phalcom doc`, and native primitive manifest to merge in machine-readable facts—types, effects, raises contracts, stability, deprecation, invariants, provenance—without requiring authors to repeat them.
+Phaldoc should be a **source documentation language layered over comments**, not a runtime feature and not another attribute system. Its job is to express human intent, examples, explanations, and semantic cross-references while allowing the compiler, LSP, `telos doc`, and native primitive manifest to merge in machine-readable facts—types, effects, raises contracts, stability, deprecation, invariants, provenance—without requiring authors to repeat them.
 
 The repository already has an experimental Phaldoc proposal built around `///`, `//!`, Markdown, selector-keyed attachment, and documentation tags.  I would retain those foundations, but substantially tighten the format in light of the native metadata and attribute work we have just designed. In particular, `@since`, `@deprecated`, type information, effects, contracts, and other machine facts should **not** be Phaldoc prose when an authoritative metadata representation exists. This agrees with the more recent repository design principle that documentation is free comment trivia while executable/passive attributes remain the authoritative source for machine facts.
 
@@ -23,7 +23,7 @@ Or more tersely:
 
 Phaldoc has two source markers:
 
-```phalcom
+```telos
 /// Outer documentation.
 /// Documents the declaration immediately below.
 
@@ -33,7 +33,7 @@ Phaldoc has two source markers:
 
 `///` is overwhelmingly the normal form.
 
-```phalcom
+```telos
 /// Returns whether this collection contains `value`.
 ///
 /// Equality is determined using [`Object#==(_)`].
@@ -44,7 +44,7 @@ contains(value) {
 
 Class documentation:
 
-```phalcom
+```telos
 /// An immutable UTF-8 string.
 ///
 /// `String` values compare by textual content and are safe as map keys.
@@ -55,7 +55,7 @@ class String {
 
 Module documentation:
 
-```phalcom
+```telos
 //! Geometry primitives and transformations.
 //!
 //! This module contains the fundamental point, vector, and matrix abstractions.
@@ -67,7 +67,7 @@ class Point {
 
 Class-inner documentation is also legal:
 
-```phalcom
+```telos
 class Matrix {
     //! A rectangular immutable numeric matrix.
     //!
@@ -79,7 +79,7 @@ class Matrix {
 
 But outer documentation above the declaration should be preferred where possible:
 
-```phalcom
+```telos
 /// A rectangular immutable numeric matrix.
 class Matrix {
     ...
@@ -90,7 +90,7 @@ class Matrix {
 
 Do not make this:
 
-```phalcom
+```telos
 class String {
     "An immutable UTF-8 string."
 }
@@ -104,7 +104,7 @@ That creates runtime/parser semantics around what should remain compiler-free do
 
 Likewise, don't make documentation an attribute:
 
-```phalcom
+```telos
 @doc("An immutable UTF-8 string.")
 class String
 ```
@@ -144,7 +144,7 @@ One standard form gives better formatting, editing, extraction, and tooling cons
 
 Consecutive documentation-comment lines form one block.
 
-```phalcom
+```telos
 /// First paragraph.
 ///
 /// Second paragraph.
@@ -165,7 +165,7 @@ Third paragraph.
 
 One optional ASCII space after the marker is removed:
 
-```phalcom
+```telos
 /// Text
 ```
 
@@ -177,7 +177,7 @@ Text
 
 while:
 
-```phalcom
+```telos
 ///    indented
 ```
 
@@ -185,7 +185,7 @@ preserves three spaces after the conventional one-space prefix removal.
 
 A blank documentation line is written:
 
-```phalcom
+```telos
 ///
 ```
 
@@ -193,7 +193,7 @@ and represents a Markdown blank line.
 
 A raw blank source line ends attachment:
 
-```phalcom
+```telos
 /// This is dangling documentation.
 
 foo
@@ -205,7 +205,7 @@ That should produce:
 phaldoc.dangling
 ```
 
-from the LSP or `phalcom doc --check`.
+from the LSP or `telos doc --check`.
 
 ---
 
@@ -213,7 +213,7 @@ from the LSP or `phalcom doc --check`.
 
 This must work:
 
-```phalcom
+```telos
 /// An immutable sequence of bytes.
 @sealed
 class Bytes {
@@ -223,7 +223,7 @@ class Bytes {
 
 and:
 
-```phalcom
+```telos
 /// Requires `amount` to be positive.
 @requires(amount > 0)
 deposit(amount) {
@@ -254,7 +254,7 @@ doc-comment
 
 A comment between the Phaldoc and declaration should break attachment:
 
-```phalcom
+```telos
 /// Something.
 
 // implementation note
@@ -310,7 +310,7 @@ Raw HTML supplied by users should be escaped as text rather than interpreted.
 
 This is a strong convention worth enforcing.
 
-```phalcom
+```telos
 /// Searches this collection for the first matching element.
 ///
 /// Evaluation proceeds from left to right and stops after the first match.
@@ -350,7 +350,7 @@ No explicit:
 
 is necessary.
 
-If the document begins with a heading, directive, list, or code block, `phalcom doc --check` should emit `phaldoc.missing_summary`.
+If the document begins with a heading, directive, list, or code block, `telos doc --check` should emit `phaldoc.missing_summary`.
 
 ---
 
@@ -358,7 +358,7 @@ If the document begins with a heading, directive, list, or code block, `phalcom 
 
 This is where I would diverge most strongly from the old proposal.
 
-Phaldoc does **not** need tags for every piece of documentation metadata because Phalcom increasingly knows those facts structurally.
+Phaldoc does **not** need tags for every piece of documentation metadata because Telos increasingly knows those facts structurally.
 
 The v1 directive vocabulary should be only:
 
@@ -401,7 +401,7 @@ And do not add:
 @invariant
 ```
 
-because those names already correspond to actual executable Phalcom attributes. The existing experimental design correctly recognizes that executable contracts should be harvested directly rather than copied into documentation.
+because those names already correspond to actual executable Telos attributes. The existing experimental design correctly recognizes that executable contracts should be harvested directly rather than copied into documentation.
 
 ---
 
@@ -409,7 +409,7 @@ because those names already correspond to actual executable Phalcom attributes. 
 
 Canonical syntax:
 
-```phalcom
+```telos
 /// Finds an element matching `predicate`.
 ///
 /// @param predicate — Determines whether an element matches.
@@ -438,7 +438,7 @@ The formatter should canonicalize all of them to:
 
 For multiline content:
 
-```phalcom
+```telos
 /// @param predicate — Determines whether an element matches. The predicate
 ///     is evaluated at most once for each visited element and evaluation
 ///     stops immediately after a match.
@@ -448,7 +448,7 @@ Continuation lines must be indented relative to the directive.
 
 Alternatively, a directive may have an empty first line:
 
-```phalcom
+```telos
 /// @returns
 ///     `Some(value)` for the first match, otherwise `None`.
 ```
@@ -465,7 +465,7 @@ The old draft associates `@param` primarily with selector label positions.  That
 
 Consider:
 
-```phalcom
+```telos
 replace(value, using: strategy)
 ```
 
@@ -482,7 +482,7 @@ parameter binders:
 
 Phaldoc should say:
 
-```phalcom
+```telos
 /// @param value — The value being replaced.
 /// @param strategy — Determines how replacement is performed.
 replace(value, using: strategy)
@@ -490,7 +490,7 @@ replace(value, using: strategy)
 
 not:
 
-```phalcom
+```telos
 /// @param using — ...
 ```
 
@@ -520,7 +520,7 @@ because it is a semantic parameter reference, not arbitrary text.
 
 ### Anonymous parameters
 
-If Phalcom permits genuinely anonymous argument binders, they simply cannot have `@param` prose.
+If Telos permits genuinely anonymous argument binders, they simply cannot have `@param` prose.
 
 That is reasonable: there is no user-facing parameter identity to document.
 
@@ -530,13 +530,13 @@ That is reasonable: there is no user-facing parameter identity to document.
 
 Wrong:
 
-```phalcom
+```telos
 /// @param value: String — The value to append.
 ```
 
 if the method declaration already says:
 
-```phalcom
+```telos
 append(value: String)
 ```
 
@@ -548,7 +548,7 @@ params = [String]
 
 Correct:
 
-```phalcom
+```telos
 /// @param value — The value to append.
 ```
 
@@ -577,7 +577,7 @@ This avoids type documentation becoming stale.
 
 Likewise:
 
-```phalcom
+```telos
 /// @returns — `Option<Method>` containing the method.
 ```
 
@@ -589,21 +589,21 @@ Option<Method>
 
 Prefer:
 
-```phalcom
+```telos
 /// @returns — The exact accessible method, or `None` when lookup fails.
 ```
 
 Native declaration:
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
     params = [Symbol],
     returns = Option<Method>,
     types = "(Symbol) -> Option<Method>",
 )]
-#[phalcom::phaldoc(r#"
+#[telos::phaldoc(r#"
 Returns the method selected by `selector`.
 
 The lookup is observational and does not invoke
@@ -689,11 +689,11 @@ Raises
 
 just without explanatory prose.
 
-For ordinary Phalcom code where no static `raises` contract exists yet, `@raises` is advisory documentation. Once a language-level error contract exists, the same cross-check becomes available automatically.
+For ordinary Telos code where no static `raises` contract exists yet, `@raises` is advisory documentation. Once a language-level error contract exists, the same cross-check becomes available automatically.
 
 Executable contract failures are special:
 
-```phalcom
+```telos
 @requires(index >= 0)
 at(index) { ... }
 ```
@@ -712,24 +712,24 @@ The doc generator derives that from the real contract.
 
 `@see` is the main structured navigation primitive.
 
-```phalcom
+```telos
 /// @see [`String#split(_)]
 /// @see [`Collection#map(_)]
 ```
 
 Multiple references can appear:
 
-```phalcom
+```telos
 /// @see [`String#split(_)`], [`String#lines`]
 ```
 
 An external URL is also legal:
 
-```phalcom
+```telos
 /// @see [Unicode Standard](https://unicode.org/...)
 ```
 
-The important case is semantic Phalcom references.
+The important case is semantic Telos references.
 
 ---
 
@@ -799,7 +799,7 @@ This is substantially better than a bare:
 #foo
 ```
 
-because Phalcom selectors encode dispatch identity.
+because Telos selectors encode dispatch identity.
 
 ---
 
@@ -813,7 +813,7 @@ foo
 
 a sufficient method documentation identity when the context requires disambiguation.
 
-Phalcom has distinct selectors such as:
+Telos has distinct selectors such as:
 
 ```text
 foo
@@ -883,14 +883,14 @@ Use Markdown.
 
 Example:
 
-```phalcom
+```telos
 /// Parses an integer using the supplied radix.
 ///
 /// Leading and trailing whitespace are not accepted.
 ///
 /// ## Examples
 ///
-/// ```phalcom
+/// ```telos
 /// Int.parse("ff", radix: 16)
 /// // Some(255)
 /// ```
@@ -930,40 +930,40 @@ without registering a tag.
 Code blocks with:
 
 ```text
-```phalcom
+```telos
 ```
 
-are Phalcom examples.
+are Telos examples.
 
 Initially they are just syntax-highlighted.
 
 But design their info-string namespace now:
 
 ```text
-phalcom
-phalcom no_run
-phalcom compile_fail
-phalcom ignore
+telos
+telos no_run
+telos compile_fail
+telos ignore
 ```
 
 Semantics:
 
 | Fence | Meaning |
 |---|---|
-| `phalcom` | Compile and execute as a doctest |
-| `phalcom no_run` | Must compile, not executed |
-| `phalcom compile_fail` | Must fail compilation |
-| `phalcom ignore` | Display only |
+| `telos` | Compile and execute as a doctest |
+| `telos no_run` | Must compile, not executed |
+| `telos compile_fail` | Must fail compilation |
+| `telos ignore` | Display only |
 | other language | Display only |
 
 The doctest machinery can land later without changing source documentation.
 
 For example:
 
-```phalcom
+```telos
 /// ## Examples
 ///
-/// ```phalcom
+/// ```telos
 /// const method = object.methodFor(#toString)
 /// assert(method.isSome)
 /// ```
@@ -999,7 +999,7 @@ There can eventually be hidden setup support, but I would not specify that in v1
 
 As the future module system lands:
 
-```phalcom
+```telos
 //! Geometric primitives.
 //!
 //! The package exports [`Point`], [`Vector`], and [`Matrix`].
@@ -1008,7 +1008,7 @@ As the future module system lands:
 at the top of:
 
 ```text
-package.ph
+.telos
 ```
 
 documents the package itself.
@@ -1016,7 +1016,7 @@ documents the package itself.
 At the top of:
 
 ```text
-vector.ph
+vector.telos
 ```
 
 it documents that module.
@@ -1036,7 +1036,7 @@ For example conceptually:
 ```text
 universe
 
-The canonical package of built-in Phalcom language objects.
+The canonical package of built-in Telos language objects.
 
 Not every universe binding is imported into the prelude.
 ```
@@ -1099,7 +1099,7 @@ For Rust primitives, use exactly the same Phaldoc body language through the help
 /// Rust implementation notes:
 ///
 /// Lookup must remain observational and must not enter dNU.
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
 
@@ -1114,7 +1114,7 @@ For Rust primitives, use exactly the same Phaldoc body language through the help
     visibility = public,
     stability = stable,
 )]
-#[phalcom::phaldoc(r#"
+#[telos::phaldoc(r#"
 Returns the exact accessible method selected by `selector`.
 
 The lookup is observational and does not invoke
@@ -1125,7 +1125,7 @@ The lookup is observational and does not invoke
 
 ## Examples
 
-```phalcom
+```telos
 Object.methodFor(#toString)
 ```
 
@@ -1146,8 +1146,8 @@ Two distinct documentation channels remain:
 Rust ///
     documentation for runtime implementers
 
-#[phalcom::phaldoc(...)]
-    documentation for Phalcom users
+#[telos::phaldoc(...)]
+    documentation for Telos users
 ```
 
 They should not be implicitly merged.
@@ -1294,7 +1294,7 @@ source/compiler metadata
 LSP/index metadata
     yes
 
-phalcom doc
+telos doc
     yes
 
 runtime heap retention
@@ -1309,7 +1309,7 @@ A future build flag could optionally embed docs:
 
 and expose something like:
 
-```phalcom
+```telos
 method.documentation
 ```
 
@@ -1328,7 +1328,7 @@ The API page is an assembly of semantic sources.
 For a method:
 
 ```rust
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
     params = [Symbol],
@@ -1365,7 +1365,7 @@ See also
 
 For a source method:
 
-```phalcom
+```telos
 @requires(index >= 0)
 @requires(index < size)
 at(index: Int) -> Element
@@ -1373,7 +1373,7 @@ at(index: Int) -> Element
 
 plus:
 
-```phalcom
+```telos
 /// Returns the element stored at `index`.
 ///
 /// @param index — Zero-based position in the collection.
@@ -1417,9 +1417,9 @@ replacement = "newMethod(_)",
 
 is authoritative.
 
-For Phalcom source, use/passively retain language attributes once standardized:
+For Telos source, use/passively retain language attributes once standardized:
 
-```phalcom
+```telos
 @Deprecated(
     since: "0.7.0",
     reason: "Use newMethod(_)"
@@ -1491,7 +1491,7 @@ Do not create Java-style pressure to document every obvious parameter.
 
 This is poor documentation:
 
-```phalcom
+```telos
 /// Adds two numbers.
 ///
 /// @param left — The left number.
@@ -1504,14 +1504,14 @@ The signature already tells most of that story.
 
 Perfectly good:
 
-```phalcom
+```telos
 /// Returns the sum of `left` and `right`.
 add(left: Number, right: Number) -> Number
 ```
 
 Use structured parameter docs where they add information.
 
-`phalcom doc --check` should therefore not enforce parameter-description completeness by default.
+`telos doc --check` should therefore not enforce parameter-description completeness by default.
 
 Projects may opt into a stricter lint.
 
@@ -1525,7 +1525,7 @@ I would make a firm decision here:
 
 If:
 
-```phalcom
+```telos
 class Base {
     /// Performs the base operation.
     run() { ... }
@@ -1564,7 +1564,7 @@ An explicit inheritance directive can be designed later if a real need emerges.
 
 Different case:
 
-```phalcom
+```telos
 class Child < Parent {
 }
 ```
@@ -1601,7 +1601,7 @@ Do not automatically copy arbitrary nearby Phaldoc onto multiple generated metho
 
 For example:
 
-```phalcom
+```telos
 /// Display name of the account.
 @get
 field name: String
@@ -1629,7 +1629,7 @@ The LSP should parse Phaldoc incrementally and use the normalized representation
 
 For:
 
-```phalcom
+```telos
 object.methodFor(#foo)
 ```
 
@@ -1668,12 +1668,12 @@ That is important.
 
 This program:
 
-```phalcom
+```telos
 /// @pram x — typo
 foo(x) {}
 ```
 
-is still a valid Phalcom program.
+is still a valid Telos program.
 
 The LSP reports:
 
@@ -1683,13 +1683,13 @@ unknown Phaldoc directive `@pram`
 did you mean `@param`?
 ```
 
-`phalcom doc --check` may return a failing exit status.
+`telos doc --check` may return a failing exit status.
 
 Normal:
 
 ```text
-phalcom run
-phalcom build
+telos run
+telos build
 ```
 
 must not become semantically dependent on good documentation.
@@ -1718,7 +1718,7 @@ Useful diagnostics include:
 
 Suppose:
 
-```phalcom
+```telos
 /// @performance This operation is O(1).
 ```
 
@@ -1738,7 +1738,7 @@ and treat the line as ordinary prose for rendering so documentation is not lost.
 
 The author should normally write:
 
-```phalcom
+```telos
 /// ## Performance
 ///
 /// This operation is O(1).
@@ -1761,7 +1761,7 @@ headings
 Because both visually use `@`, retain the existing repository invariant:
 
 ```text
-Phaldoc directives ∩ Phalcom attribute names = ∅
+Phaldoc directives ∩ Telos attribute names = ∅
 ```
 
 So if Phaldoc has:
@@ -1832,7 +1832,7 @@ Directive
 
 But directives do not need to appear strictly at the end. This should be legal:
 
-```phalcom
+```telos
 /// Does something.
 ///
 /// @param value — The value.
@@ -1874,7 +1874,7 @@ is ordinary prose.
 
 # 38. Canonical formatting
 
-`phalcom fmt` should format the comment wrapper but should be conservative about prose reflow.
+`telos fmt` should format the comment wrapper but should be conservative about prose reflow.
 
 It may normalize:
 
@@ -1890,15 +1890,15 @@ to:
 
 It should preserve paragraph wrapping unless a documentation-format option is enabled.
 
-Fenced code content should never be text-reflowed by the outer formatter; it should optionally be passed to the Phalcom formatter independently.
+Fenced code content should never be text-reflowed by the outer formatter; it should optionally be passed to the Telos formatter independently.
 
 ---
 
 # 39. A complete example
 
-A normal Phalcom method:
+A normal Telos method:
 
-```phalcom
+```telos
 /// Finds the first element satisfying `predicate`.
 ///
 /// Traversal proceeds in iteration order and stops immediately after a
@@ -1909,7 +1909,7 @@ A normal Phalcom method:
 ///
 /// ## Examples
 ///
-/// ```phalcom
+/// ```telos
 /// const values = [1, 3, 8, 11]
 ///
 /// assert(values.find(|value| { value.isEven }) == Some(8))
@@ -1948,7 +1948,7 @@ because the semantic model already knows those.
 ///
 /// This implementation must not invoke dNU and must preserve the access
 /// authority of the calling native frame.
-#[phalcom::primitive(
+#[telos::primitive(
     Object,
     "methodFor(_)",
 
@@ -1966,7 +1966,7 @@ because the semantic model already knows those.
     abi = value,
     flow = value,
 )]
-#[phalcom::phaldoc(r#"
+#[telos::phaldoc(r#"
 Returns the accessible method selected by `selector`.
 
 Lookup is exact and observational. A missing selector does not invoke
@@ -1977,7 +1977,7 @@ Lookup is exact and observational. A missing selector does not invoke
 
 ## Examples
 
-```phalcom
+```telos
 const method = object.methodFor(#toString)
 
 method.ifSome(|m| {
@@ -2014,7 +2014,7 @@ param docs     selector → ...
 return docs    ...
 examples       ...
 see            Object#respondsTo(_)
-implementation phalcom_core::primitive::object::object_method_for
+implementation telos_core::primitive::object::object_method_for
 ```
 
 That is exactly the boundary we want.
@@ -2051,7 +2051,7 @@ Those belong elsewhere.
 
 Phaldoc may explain them:
 
-```phalcom
+```telos
 /// This operation performs no allocation because...
 ```
 

@@ -85,7 +85,7 @@ The rewrite is sound only if `p + 1` is unreachable. If a branch targets the
 `GuardBool`/`GuardBlock` target (conservatively, taken or not) and such pairs are
 skipped. The fallback is the unfused pair: correct, just not fast.
 
-**The guard fires in 0 chunks across `core.ph`, `for.ph` and 60 lang fixtures** —
+**The guard fires in 0 chunks across `core.telos`, `for.telos` and 60 lang fixtures** —
 i.e. it is defensive surface that the corpus does not exercise. Per
 [F10](findings.md#f10--the-fiber-pool-is-not-neutral-it-is-negative--and-f5-measured-the-wrong-workload)'s
 lesson (unmeasured surface is not free) it is covered by three unit tests in
@@ -146,7 +146,7 @@ is the obvious next fusion.
   **`string_equals`, `variadic_send` and `for` are the load-bearing rows**: all
   ~0.5–0.9 s and unanimous or near-unanimous.
 - **×-vs-Wren was not refreshed.** No `wren_test` binary is present on this machine
-  this session, so `compare-wren.py` timed Phalcom only and **§1's ratios are not
+  this session, so `compare-wren.py` timed Telos only and **§1's ratios are not
   re-derived here**. The behavior evidence is the base-vs-fused stdout byte-compare
   on every A/B run (stronger for this cut than the Wren diff) plus the exact
   instruction-count delta.
@@ -156,14 +156,14 @@ is the obvious next fusion.
   — every dispatch this cut deleted is one S1b can no longer speed up. Re-derive
   S1b's estimate at *this* commit, not at 007's.
 - Bootstrap is **7.35 ms** fused vs 7.81 ms base: the pass costs nothing
-  measurable (it also *runs* `core.ph`, which is now faster). Tripwire passes at
+  measurable (it also *runs* `core.telos`, which is now faster). Tripwire passes at
   8.1 ms against its 20 ms ceiling.
 
 ## Write-set
 
-- `phalcom-core/src/bytecode.rs` — `InvokeLocal`/`InvokeConst` variants, `BYTECODE_NAMES`, `index()`, `VARIANTS` 35 → **37**.
-- `phalcom-core/src/chunk.rs` — `fuse_superinstructions`, `branch_targets`, 3 unit tests.
-- `phalcom-core/src/vm/dispatch.rs` — `invoke_at` helper extracted from the `Invoke` arm; two fused arms.
-- `phalcom-core/src/compiler/lib/mod.rs` — call the pass at both `Callable` construction sites.
+- `telos-core/src/bytecode.rs` — `InvokeLocal`/`InvokeConst` variants, `BYTECODE_NAMES`, `index()`, `VARIANTS` 35 → **37**.
+- `telos-core/src/chunk.rs` — `fuse_superinstructions`, `branch_targets`, 3 unit tests.
+- `telos-core/src/vm/dispatch.rs` — `invoke_at` helper extracted from the `Invoke` arm; two fused arms.
+- `telos-core/src/compiler/lib/mod.rs` — call the pass at both `Callable` construction sites.
 
 No new goldens (behavior-invariant). Floor: +0. No `unsafe`. `cargo test --workspace` green (26 targets), `cargo clippy --workspace` clean, `cargo doc` clean.

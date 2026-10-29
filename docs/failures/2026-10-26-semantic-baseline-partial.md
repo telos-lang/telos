@@ -7,7 +7,7 @@
 ## Setup
 
 - Worktree: `scratchpad/baseline`, detached at `cb6f3bf6b`, created with `git worktree add --detach`.
-- Command: `cargo test -j 4 -p phalcom-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=4`, run from the worktree with its own `target/` (the environment variable `CARGO_TARGET_DIR` unset).
+- Command: `cargo test -j 4 -p telos-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=4`, run from the worktree with its own `target/` (the environment variable `CARGO_TARGET_DIR` unset).
 - Skips F-002 for the same reason as the current-tree run.
 - Machine: 8 logical cores; 4 jobs and 4 test threads per the user's CPU request.
 
@@ -16,7 +16,7 @@
 | Attempt | Log (scratchpad) | Outcome | Used |
 |---|---|---|---|
 | 1 | `sem_baseline_test.log` | Run started with `CARGO_TARGET_DIR` set to the main tree's `target/`. Stopped at the user's CPU request via `pkill`. No summary. | No |
-| 2 | `sem_baseline_j4.log` | Restarted with `-j 4` and `--test-threads=4`, still with the main tree's `target/`. Ended with `signal: 2, SIGINT`. The binary path shown is `/Users/altunhasanli/dev/phalcom/phalcom/target/debug/deps/semantic-2085c6b9219f9e57`, the main tree's. Which code it executed is not certain. Cause of the SIGINT is not established. | No |
+| 2 | `sem_baseline_j4.log` | Restarted with `-j 4` and `--test-threads=4`, still with the main tree's `target/`. Ended with `signal: 2, SIGINT`. The binary path shown is `/Users/altunhasanli/dev/telos/telos/target/debug/deps/semantic-2085c6b9219f9e57`, the main tree's. Which code it executed is not certain. Cause of the SIGINT is not established. | No |
 | 3 | `sem_baseline_wt.log` | Own target dir (`scratchpad/baseline/target`), `-j 4`, `--test-threads=4`. Stopped at the user's request. | **Yes** |
 
 Attempts 1 and 2 are discarded for the comparison. Their binary paths point at the main tree's build, so they cannot be used to claim anything about `cb6f3bf6b`.
@@ -106,14 +106,14 @@ Option 1: the full run (about 16 minutes last time with 4 threads):
 
 ```bash
 cd <repo>/scratchpad/baseline
-cargo test -j 4 -p phalcom-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=4
+cargo test -j 4 -p telos-semantic --test semantic -- --skip ordinary_float_horner_expression_is_stack_safe_without_realization --test-threads=4
 ```
 
 Option 2: only the 16 unreached tests, each with `--exact` and its full path:
 
 ```bash
 cd <repo>/scratchpad/baseline
-cargo test -j 4 -p phalcom-semantic --test semantic -- --exact semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target --test-threads=1
+cargo test -j 4 -p telos-semantic --test semantic -- --exact semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target --test-threads=1
 ```
 
 Repeat per name. Option 2 is faster for 16 tests.

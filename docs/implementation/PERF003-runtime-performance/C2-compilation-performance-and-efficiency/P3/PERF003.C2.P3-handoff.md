@@ -26,7 +26,7 @@ Code committed at `c34f9c3f`.
 
 ## Invariants and Constraints for Successor Work
 
-- **Do NOT add competing witness caches:** Canonical `ConformanceWitnessPlan` in `phalcom-semantic` remains the sole authority.
+- **Do NOT add competing witness caches:** Canonical `ConformanceWitnessPlan` in `telos-semantic` remains the sole authority.
 - **Retained Structural Plans:** When persisting structural witness plans across revisions, do not conflate structural selection with return-sensitive completion. Implement separate structural vs result-sensitive fingerprints and explicit positive/negative eligibility query edges.
 - **Generic Proof Memoization:** Generic conformance query memoization remains pending.
 - **Verification Policy:** Maintain BUILD MODE. Defer broad workspace certification, full parity suites, and performance benchmarking until explicitly requested.

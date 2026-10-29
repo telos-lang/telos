@@ -11,7 +11,7 @@
 
 ## Context
 
-The front end (`phalcom-ast`) tokenised with the `logos` derive-macro lexer and
+The front end (`telos-ast`) tokenised with the `logos` derive-macro lexer and
 parsed with a LALRPOP grammar (`parser.lalrpop`) compiled by a `build.rs`
 codegen step. Two structural problems made this a poor foundation for the
 language the spec describes:
@@ -34,7 +34,7 @@ language the spec describes:
 
 ## Decision
 
-Replace the generated front end with a fully hand-written one in `phalcom-ast`:
+Replace the generated front end with a fully hand-written one in `telos-ast`:
 
 - **Hand-written lexer** (`src/lexer.rs`): a byte-oriented scanner with maximal
   munch, no scanner generator and no regex/`logos` dependency. It emits the
@@ -57,7 +57,7 @@ Replace the generated front end with a fully hand-written one in `phalcom-ast`:
   newline / empty / whitespace-only file parses cleanly.
 - **LALRPOP is removed from the front end**: `parser.lalrpop`, the `build.rs`
   codegen step, and the `lalrpop`/`lalrpop-util`/`logos` dependencies are
-  dropped from `phalcom-ast`.
+  dropped from `telos-ast`.
 
 This unit deliberately keeps the *accepted language at parity* with the old
 grammar (no new syntax); the greenfield constructs above land as later units
@@ -70,12 +70,12 @@ that extend this hand-written parser.
   added with targeted lookahead instead of fighting LALR conflicts.
 - Diagnostics improve: multiple errors per run, precise spans, and no `todo!()`
   panic path. `parse_source` stays source-compatible for the compiler.
-- One less build-time codegen dependency in `phalcom-ast`; clean builds no longer
+- One less build-time codegen dependency in `telos-ast`; clean builds no longer
   run a grammar generator.
 - The hand-written parser owns operator precedence and associativity explicitly
   (a precedence table), which is the thing most likely to drift from the spec;
   it is covered by AST snapshot tests.
-- **Residual cleanup (follow-up).** `phalcom-core` still carries a dead
+- **Residual cleanup (follow-up).** `telos-core` still carries a dead
   `CompilerError::ParseError` variant and `From` impl referencing
   `lalrpop_util::ParseError`, plus the `lalrpop-util`/`lalrpop` entries in its
   `Cargo.toml`. These compile but keep LALRPOP in the workspace dependency graph;

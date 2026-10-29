@@ -1,7 +1,7 @@
 # Selector identity
 
 > Sources: shared selector identity contract
-> Raw: [shared utility source snapshot](../raw/common/2026-09-07-phalcom-common.md)
+> Raw: [shared utility source snapshot](../raw/common/2026-09-07-telos-common.md)
 > Updated: 2026-09-08
 
 Selector identity is the dispatch key shared by parser-facing calls, native declarations, catalog lookup, runtime sends, and reflection. Exact selectors distinguish named/subscript bases, getter/setter/method kinds, and ordered labels; selector patterns are predicates, not dispatch keys.

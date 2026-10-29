@@ -1,10 +1,10 @@
 # 05 — Tuples and Positional Shapes
 
 **Sources:**
-- `phalcom-core/src/heap/tuple.rs` — `TupleObject`
-- `phalcom-core/src/product/mod.rs` — `finish_tuple`, product construction boundary
+- `telos-core/src/heap/tuple.rs` — `TupleObject`
+- `telos-core/src/product/mod.rs` — `finish_tuple`, product construction boundary
 
-A *tuple* in Phalcom is a fixed-arity, immutable product — a flat sequence of
+A *tuple* in Telos is a fixed-arity, immutable product — a flat sequence of
 values that may be all positional, all labeled, or mixed. Tuples are a first-class
 value type distinct from both lists (mutable, variable-length) and data class
 instances (nominally typed). This document covers the heap object structure,
@@ -14,7 +14,7 @@ the empty-tuple boundary, the labeled extension, and GC behavior.
 
 ## Source syntax
 
-```phalcom
+```telos
 (1, 2, 3)              // positional tuple, arity 3
 (x: 1, y: 2)           // labeled tuple (record-like surface)
 (1, 2, label: 3)       // mixed: two positional, one labeled
@@ -33,7 +33,7 @@ it to `Value::unit()` before any heap interaction. The product construction
 function `finish_tuple` enforces this as a hard boundary:
 
 ```rust
-// phalcom-core/src/product/mod.rs
+// telos-core/src/product/mod.rs
 pub(crate) fn finish_tuple(
     vm: &mut VM,
     mut positionals: Vec<Value>,
@@ -56,7 +56,7 @@ knows it was the empty tuple; code that sees tag `Obj` knows it is non-empty.
 ## `TupleObject` — the heap payload
 
 ```rust
-// phalcom-core/src/heap/tuple.rs
+// telos-core/src/heap/tuple.rs
 pub struct TupleObject {
     values: Box<[Value]>,   // all values: positionals followed by labeled values
     labels: Box<[Symbol]>,  // labels for the labeled suffix only

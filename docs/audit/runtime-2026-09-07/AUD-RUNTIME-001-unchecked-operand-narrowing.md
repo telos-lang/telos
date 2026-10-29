@@ -19,14 +19,14 @@ Instructions are Rust enum values with `u16` constant/slot indices. The constant
 
 ## Evidence
 
-- `phalcom-core/src/chunk.rs:207`, `Chunk::add_constant`: appends a value and returns `(constants.len() - 1) as u16`.
-- `phalcom-core/src/compiler/lib/scope.rs:31`: compiler forwards to that infallible API.
-- `phalcom-core/src/compiler/lib/expr.rs:709`: integer literal emission consumes that index.
-- `phalcom-core/src/vm/dispatch.rs:1183`: `Constant` indexes the pool using the narrowed operand.
-- `phalcom-core/src/compiler/lib/scope.rs:146`, `add_local`: increments `usize` local counts without an operand limit; numerous `GetLocal`, `SetLocal`, scratch and upvalue emissions narrow to `u16`.
-- `phalcom-core/src/compiler/lib/class_decl.rs:851`: inherited field offsets narrow to `u16`; total counts use unchecked `u16` addition at lines 854 and 860.
-- `phalcom-core/src/compiler/lib/jumps.rs:55,73`: offsets use `usize as i32`, then arithmetic.
-- `phalcom-core/src/compiler/lib/mod.rs:238,246`: linked-read emission includes narrowing and a saturating fallback. Reachability of overflow through production linking remains unverified.
+- `telos-core/src/chunk.rs:207`, `Chunk::add_constant`: appends a value and returns `(constants.len() - 1) as u16`.
+- `telos-core/src/compiler/lib/scope.rs:31`: compiler forwards to that infallible API.
+- `telos-core/src/compiler/lib/expr.rs:709`: integer literal emission consumes that index.
+- `telos-core/src/vm/dispatch.rs:1183`: `Constant` indexes the pool using the narrowed operand.
+- `telos-core/src/compiler/lib/scope.rs:146`, `add_local`: increments `usize` local counts without an operand limit; numerous `GetLocal`, `SetLocal`, scratch and upvalue emissions narrow to `u16`.
+- `telos-core/src/compiler/lib/class_decl.rs:851`: inherited field offsets narrow to `u16`; total counts use unchecked `u16` addition at lines 854 and 860.
+- `telos-core/src/compiler/lib/jumps.rs:55,73`: offsets use `usize as i32`, then arithmetic.
+- `telos-core/src/compiler/lib/mod.rs:238,246`: linked-read emission includes narrowing and a saturating fallback. Reachability of overflow through production linking remains unverified.
 - Positive controls: `ExecutableSemanticPool::add_*` uses `u16::try_from`; `compiler/lib/error.rs:372` checks send arity; `expr.rs:969` checks list length.
 - Executed evidence: [probe source](evidence/runtime_audit_probe.rs), [output](evidence/probe-output.txt).
 

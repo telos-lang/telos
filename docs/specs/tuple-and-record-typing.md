@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-This specification defines the surface syntax, notation, and structural typing examples of Phalcom tuples and records, including:
+This specification defines the surface syntax, notation, and structural typing examples of Telos tuples and records, including:
 
 - closed and open structural types;
 - positional and labeled tuple lanes;
@@ -25,19 +25,19 @@ Tuple and Record types are **closed by default**.
 A closed structural type admits no undeclared members. An explicitly declared
 optional Record field may be absent; it does not make the Record open.
 
-```phalcom
+```telos
 (Int, String)
 ```
 
 describes a tuple with exactly two positional members and no labeled members.
 
-```phalcom
+```telos
 (id: Int, name: String)
 ```
 
 describes a tuple with exactly the labeled members `id` and `name` and no positional members.
 
-```phalcom
+```telos
 {
     id: Int,
     name: String,
@@ -48,7 +48,7 @@ describes a record with exactly the fields `id` and `name`.
 
 The empty forms are therefore exact empty structures:
 
-```phalcom
+```telos
 ()      // Tuple<> ≡ Unit ≡ ()
 {}
 ```
@@ -70,7 +70,7 @@ The positional lane precedes the labeled lane in source syntax. Both positional
 and labeled fixed Tuple entries are required; Tuple syntax has no field-presence
 qualifier.
 
-```phalcom
+```telos
 (
     Int,
     String,
@@ -99,31 +99,31 @@ When used in an anonymous structural remainder of the form `*: C`, `**: C`, or `
 
 The complete-lane form is shorthand for opening both lanes under the same constraint:
 
-```phalcom
+```telos
 (***: T)
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 (*: T, **: T)
 ```
 
 In particular:
 
-```phalcom
+```telos
 (***: ...)
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 (*: ..., **: ...)
 ```
 
 and both normalize to:
 
-```phalcom
+```telos
 (...)
 ```
 
@@ -141,19 +141,19 @@ A lane with no remainder is closed.
 
 A typed remainder constrains every additional member in that lane to the specified type.
 
-```phalcom
+```telos
 (*: T)
 ```
 
 admits zero or more positional members, each of a type that is a subtype of `T`. The labeled lane is closed.
 
-```phalcom
+```telos
 (**: T)
 ```
 
 admits zero or more labeled members, each of a type that is a subtype of `T`. The positional lane is closed.
 
-```phalcom
+```telos
 (*: T, **: U)
 ```
 
@@ -161,7 +161,7 @@ admits arbitrary positional members constrained by `T` and arbitrary labeled mem
 
 Fixed members may precede their lane's remainder:
 
-```phalcom
+```telos
 (
     Int,
     *: Number,
@@ -182,7 +182,7 @@ The positional remainder is the final component of the positional lane. The labe
 
 The explicit lane forms are:
 
-```phalcom
+```telos
 (*: ...)
 (**: ...)
 (***: ...)
@@ -196,14 +196,14 @@ The explicit lane forms are:
 
 Therefore:
 
-```phalcom
+```telos
 (*: ...) <: (...)
 (**: ...) <: (...)
 ```
 
 and every tuple type is a subtype of:
 
-```phalcom
+```telos
 (...)
 ```
 
@@ -217,31 +217,31 @@ Within tuple type syntax, bare `...` opens the current lane with an unconstraine
 
 After positional members:
 
-```phalcom
+```telos
 (Int, String, ...)
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 (Int, String, *: ...)
 ```
 
 After labeled members:
 
-```phalcom
+```telos
 (id: Int, name: String, ...)
 ```
 
 is equivalent to:
 
-```phalcom
+```telos
 (id: Int, name: String, **: ...)
 ```
 
 Both lanes may be opened independently:
 
-```phalcom
+```telos
 (
     Int,
     ...,
@@ -252,7 +252,7 @@ Both lanes may be opened independently:
 
 is equivalent to:
 
-```phalcom
+```telos
 (
     Int,
     *: ...,
@@ -263,13 +263,13 @@ is equivalent to:
 
 The standalone tuple form:
 
-```phalcom
+```telos
 (...)
 ```
 
 is the complete open tuple type and is equivalent to:
 
-```phalcom
+```telos
 (***: ...)
 ```
 
@@ -283,13 +283,13 @@ Tuple fixed members (both positional and labeled) are always required. Optionali
 
 In a Record type, a field without `?` is required:
 
-```phalcom
+```telos
 name: String
 ```
 
 A field followed by `?` is optional:
 
-```phalcom
+```telos
 name?: String
 ```
 
@@ -297,7 +297,7 @@ An optional field may be absent. If present, its value must satisfy its declared
 
 Optionality concerns **member presence** and is distinct from `Option<T>`.
 
-```phalcom
+```telos
 {
     name?: String,
 }
@@ -305,7 +305,7 @@ Optionality concerns **member presence** and is distinct from `Option<T>`.
 
 permits the field `name` to be absent.
 
-```phalcom
+```telos
 {
     name: Option<String>,
 }
@@ -335,7 +335,7 @@ Tuple labels are `Symbol`s and remain ordered; Record keys use the wider
 
 A record is closed unless it contains a remainder.
 
-```phalcom
+```telos
 {
     id: Int,
     name: String,
@@ -346,7 +346,7 @@ is closed.
 
 An unconstrained open record is written:
 
-```phalcom
+```telos
 {
     ...
 }
@@ -356,13 +356,13 @@ and is the structural top of all record types.
 
 Therefore every record type `R` satisfies:
 
-```phalcom
+```telos
 R <: { ... }
 ```
 
 A record may require specific fields while leaving the remaining row unconstrained:
 
-```phalcom
+```telos
 {
     id: Int,
     ...
@@ -371,7 +371,7 @@ A record may require specific fields while leaving the remaining row unconstrain
 
 This is equivalent in remainder semantics to:
 
-```phalcom
+```telos
 {
     id: Int,
     **: ...
@@ -380,7 +380,7 @@ This is equivalent in remainder semantics to:
 
 A record may instead constrain every additional field to a common type:
 
-```phalcom
+```telos
 {
     id: Int,
     **: String,
@@ -416,13 +416,13 @@ An open source remainder cannot satisfy a required target position because a rem
 
 Consequently:
 
-```phalcom
+```telos
 (Int, String) <: (Int, ...)
 ```
 
 but:
 
-```phalcom
+```telos
 (Int, ...) </: (Int, String, ...)
 ```
 
@@ -436,7 +436,7 @@ If the target positional lane is closed, no additional source positions are perm
 
 If the target has:
 
-```phalcom
+```telos
 *: ...
 ```
 
@@ -444,7 +444,7 @@ additional source positions are unconstrained.
 
 If the target has:
 
-```phalcom
+```telos
 *: T
 ```
 
@@ -493,7 +493,7 @@ of `*:`.
 
 A Record target required field:
 
-```phalcom
+```telos
 K: T
 ```
 
@@ -511,7 +511,7 @@ correlated `Lookup<K>` result.
 
 For a Record target optional field:
 
-```phalcom
+```telos
 K?: T
 ```
 
@@ -555,13 +555,13 @@ Opening one target lane does not admit additional members in the other lane.
 
 For example:
 
-```phalcom
+```telos
 (*: ...)
 ```
 
 does not admit labeled members.
 
-```phalcom
+```telos
 (**: ...)
 ```
 
@@ -569,7 +569,7 @@ does not admit positional members.
 
 Only a complete open target such as:
 
-```phalcom
+```telos
 (...)
 ```
 
@@ -579,19 +579,19 @@ admits arbitrary structure in both lanes.
 
 ## 12. Width Subtyping
 
-Phalcom does not apply implicit width subtyping to closed tuple or record types.
+Telos does not apply implicit width subtyping to closed tuple or record types.
 
 A larger closed shape is not a subtype of a smaller closed shape merely because the smaller shape's members are present.
 
 Therefore:
 
-```phalcom
+```telos
 (Int, String) </: (Int)
 ```
 
 and:
 
-```phalcom
+```telos
 {
     id: Int,
     name: String,
@@ -604,13 +604,13 @@ and:
 
 Width subtyping is enabled by an explicit open remainder in the target:
 
-```phalcom
+```telos
 (Int, String) <: (Int, ...)
 ```
 
 and:
 
-```phalcom
+```telos
 {
     id: Int,
     name: String,
@@ -624,7 +624,7 @@ and:
 
 Typed remainders impose the corresponding additional-member constraint:
 
-```phalcom
+```telos
 (Int, String, String)
 <:
 (Int, *: String)
@@ -632,7 +632,7 @@ Typed remainders impose the corresponding additional-member constraint:
 
 whereas:
 
-```phalcom
+```telos
 (Int, Bool)
 </:
 (Int, *: String)
@@ -647,20 +647,20 @@ optional Record keys.
 
 The following are the structural top types defined by this specification:
 
-```phalcom
+```telos
 (...)       // any tuple
 { ... }     // any record
 ```
 
 The tuple top normalizes as:
 
-```phalcom
+```telos
 (...) == (***: ...) == (*: ..., **: ...)
 ```
 
 The positional-only and labeled-only tuple tops are:
 
-```phalcom
+```telos
 (*: ...)
 (**: ...)
 ```
@@ -671,7 +671,7 @@ These structural tops are not universal object types. They range only over their
 
 Accordingly, the canonical generic bounds for arbitrary tuple and record types are:
 
-```phalcom
+```telos
 T <: (...)
 R <: { ... }
 ```
@@ -682,23 +682,23 @@ R <: { ... }
 
 The following forms are semantically equivalent and MUST normalize to the same structural type.
 
-```phalcom
+```telos
 (...)
 (***: ...)
 (*: ..., **: ...)
 ```
 
-```phalcom
+```telos
 (Int, ...)
 (Int, *: ...)
 ```
 
-```phalcom
+```telos
 (id: Int, ...)
 (id: Int, **: ...)
 ```
 
-```phalcom
+```telos
 {
     id: Int,
     ...
@@ -711,7 +711,7 @@ The following forms are semantically equivalent and MUST normalize to the same s
 
 For any type `T`:
 
-```phalcom
+```telos
 (***: T)
 (*: T, **: T)
 ```

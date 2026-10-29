@@ -12,7 +12,7 @@ depends_on:
   - LANG005.C2 applicability-proof-state closure
 follows: LANG005.C3.P1
 prepared: 2026-09-14
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 repository_baseline: 20ad3f31b39b0fe1b1fdf028df4ac9579fcfd9ad
 planning_mode: prospective-post-C3
 next_plan: LANG005.C4.P2
@@ -184,7 +184,7 @@ A P1 query result therefore must not be named or exposed as `conforms`, `is_conf
 
 The index must distinguish:
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -211,7 +211,7 @@ The shared declaration identity `Value` must not collapse them.
 
 Likewise, exact generic trait references remain distinct:
 
-```phalcom
+```telos
 trait Converter<T> {
   convert -> T
 }
@@ -226,7 +226,7 @@ These are distinct candidate domains because `Converter<Int>` and `Converter<Str
 
 This pair overlaps and is invalid under C4 coherence:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> { ... }
 impl Tagged for Value<Int> { ... }
 ```
@@ -242,7 +242,7 @@ For the exact pair `Value<Int> + Tagged`, both heads apply. C4 has no trait-conf
 Prepared against remote `main`:
 
 ```text
-repository: aureat/phalcom-lang
+repository: aureat/telos-lang
 revision: 20ad3f31b39b0fe1b1fdf028df4ac9579fcfd9ad
 commit: docs: pin lang005 checkpoint revision
 prepared: 2026-09-14
@@ -256,9 +256,9 @@ P1 is therefore **prospective-post-C3**. T0 must replace all planning assumption
 
 At the planning baseline:
 
-1. `phalcom-semantic/src/identity.rs` defines `ImplId { module, local }`, where the source module is directly available from the implementation provenance identity.
+1. `telos-semantic/src/identity.rs` defines `ImplId { module, local }`, where the source module is directly available from the implementation provenance identity.
 2. `CallableOwnerId` is currently `Declaration(DeclarationId) | Variant(VariantId)`; P1 must not add conformance-owned callables. P2 owns that decision and migration.
-3. `phalcom-semantic/src/impls.rs` owns inherent implementation target resolution, generic target domains, conditional applicability, contribution publication, and effective-surface composition.
+3. `telos-semantic/src/impls.rs` owns inherent implementation target resolution, generic target domains, conditional applicability, contribution publication, and effective-surface composition.
 4. `InherentImplTarget` currently distinguishes `Declaration(DeclarationId)` and `ExactEnumCase(VariantId)`.
 5. `ResolvedInherentImplTarget` and `InherentImplContribution` are explicitly inherent products. P1 must not reuse those names/types as conformance products merely because source syntax shares `impl`.
 6. `TypeParameterOwner::Impl(ImplId)` already gives implementation-local generic parameters canonical identity.
@@ -319,15 +319,15 @@ Read these in order before T1:
 
 ### Production code
 
-12. `phalcom-ast/src/ast.rs`
-13. `phalcom-ast/src/parser.rs`
-14. `phalcom-modules/src/declaration.rs`
+12. `telos-ast/src/ast.rs`
+13. `telos-ast/src/parser.rs`
+14. `telos-modules/src/declaration.rs`
 15. module interface/linker ownership APIs
-16. `phalcom-semantic/src/identity.rs`
-17. post-C3 trait semantic owner, expected `phalcom-semantic/src/traits.rs` or repository equivalent
-18. `phalcom-semantic/src/impls.rs`
-19. `phalcom-semantic/src/semantic_shard.rs`
-20. `phalcom-semantic/src/session.rs`
+16. `telos-semantic/src/identity.rs`
+17. post-C3 trait semantic owner, expected `telos-semantic/src/traits.rs` or repository equivalent
+18. `telos-semantic/src/impls.rs`
+19. `telos-semantic/src/semantic_shard.rs`
+20. `telos-semantic/src/session.rs`
 21. semantic DB/query layer
 22. type annotation resolver and `TraitRef` formation API
 23. type substitution/unification/constraint proof machinery
@@ -336,8 +336,8 @@ Read these in order before T1:
 
 ### Support fixtures
 
-26. `docs/implementation/LANG005/support/core_trait_impls.ph`
-27. `docs/implementation/LANG005/support/iterable.ph`
+26. `docs/implementation/LANG005/support/core_trait_impls.telos`
+27. `docs/implementation/LANG005/support/iterable.telos`
 
 The support fixtures are forward-design references, not permission to pull C5/C6 syntax into P1.
 
@@ -531,7 +531,7 @@ A source generic conformance stores the C3 `TraitRef` under the impl-local gener
 
 Example:
 
-```phalcom
+```telos
 impl<T> Converter<T> for Box<T> { ... }
 ```
 
@@ -729,7 +729,7 @@ Do not check only the target or only the trait reference.
 
 Example — disjoint:
 
-```phalcom
+```telos
 impl Tagged for Value<String> {}
 impl Tagged for Value<Int> {}
 ```
@@ -738,7 +738,7 @@ No exact target satisfies both.
 
 Example — overlap:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 impl Tagged for Value<Int> {}
 ```
@@ -747,7 +747,7 @@ impl Tagged for Value<Int> {}
 
 Example where target alone looks overlapping but pair is disjoint:
 
-```phalcom
+```telos
 impl<T> Converter<T> for Value<T> {}
 impl Converter<Int> for Value<String> {}
 ```
@@ -783,7 +783,7 @@ C6 owns conditional conformance and trait constraints.
 
 P1 supports generic head formation such as:
 
-```phalcom
+```telos
 impl<T> Sized for List<T> {}
 ```
 
@@ -791,7 +791,7 @@ because generic parameters occur structurally in the head.
 
 P1 does **not** implement applicability conditioned on a `where` clause such as:
 
-```phalcom
+```telos
 impl<T> Printable for List<T>
 where T: Printable
 {
@@ -1071,8 +1071,8 @@ The exact post-C3 paths must be verified at T0.
 Expected reads/modifications:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
 parser tests
 ```
 
@@ -1083,9 +1083,9 @@ Possible lexer/token changes are unlikely if `for` is already tokenized as langu
 Expected reads, with only bounded modifications if required:
 
 ```text
-phalcom-modules/src/declaration.rs
-phalcom-modules/src/interface.rs
-phalcom-modules/src/linker.rs
+telos-modules/src/declaration.rs
+telos-modules/src/interface.rs
+telos-modules/src/linker.rs
 ```
 
 Conformance impls do not introduce named declarations, but module ownership/provenance and interface fingerprints may need new retained product inputs.
@@ -1095,11 +1095,11 @@ Conformance impls do not introduce named declarations, but module ownership/prov
 Expected reads/modifications:
 
 ```text
-phalcom-semantic/src/identity.rs
-phalcom-semantic/src/impls.rs
+telos-semantic/src/identity.rs
+telos-semantic/src/impls.rs
 post-C3 trait semantic module
-new phalcom-semantic/src/conformance.rs or equivalent
-phalcom-semantic/src/lib.rs
+new telos-semantic/src/conformance.rs or equivalent
+telos-semantic/src/lib.rs
 ```
 
 Prefer a dedicated conformance semantic owner over continuing to grow `impls.rs` into mixed inherent/conformance logic.
@@ -1109,8 +1109,8 @@ Prefer a dedicated conformance semantic owner over continuing to grow `impls.rs`
 Expected reads/modifications:
 
 ```text
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
 semantic DB/query modules
 semantic snapshot/public query APIs
 ```
@@ -1122,7 +1122,7 @@ Expected reads/modifications:
 ```text
 semantic source index
 semantic target/occurrence products
-phalcom-lsp projection/query adapters
+telos-lsp projection/query adapters
 ```
 
 Do not build P2 witness navigation yet.
@@ -1132,9 +1132,9 @@ Do not build P2 witness navigation yet.
 Expected new or expanded test areas:
 
 ```text
-phalcom-ast tests for conformance impl syntax
-phalcom-semantic/tests/.../conformance/
-phalcom-semantic incremental tests
+telos-ast tests for conformance impl syntax
+telos-semantic/tests/.../conformance/
+telos-semantic incremental tests
 module ownership/re-export fixtures
 exact enum-case conformance tests
 P1 generic specialization/coherence matrix
@@ -1468,7 +1468,7 @@ Use this order:
 After AST changes:
 
 ```text
-phalcom-ast compile
+telos-ast compile
 exact conformance parser tests
 existing inherent impl parser regression
 ```
@@ -1493,7 +1493,7 @@ one add/remove incremental test
 Unless evidence demands it, do not repeatedly run:
 
 ```text
-full phalcom-core runtime acceptance corpus
+full telos-core runtime acceptance corpus
 full VM tests
 GC stress
 concurrency suites
@@ -1652,9 +1652,9 @@ Represent conformance syntax in the shared impl AST without semantic conflation 
 Expected:
 
 ```text
-phalcom-ast/src/ast.rs
-phalcom-ast/src/parser.rs
-phalcom-ast tests
+telos-ast/src/ast.rs
+telos-ast/src/parser.rs
+telos-ast tests
 semantic_shard exhaustive Statement/Impl matches as compilation follow-up only
 ```
 
@@ -1664,7 +1664,7 @@ Normalize around the conceptual `ImplKind` described in §7.2.
 
 Parser examples that must work:
 
-```phalcom
+```telos
 impl Printable for User {}
 impl Converter<Int> for User {}
 impl<T> Tagged for Value<T> {}
@@ -1674,7 +1674,7 @@ impl Printable for Result<Int>::Ok(_) {}
 
 Preserve existing:
 
-```phalcom
+```telos
 impl User {}
 impl<T> Value<T> {}
 ```
@@ -1762,9 +1762,9 @@ No witness/body semantics.
 Expected:
 
 ```text
-phalcom-semantic/src/impls.rs
+telos-semantic/src/impls.rs
 new/existing conformance semantic module
-phalcom-semantic/src/identity.rs if target identity factoring is needed
+telos-semantic/src/identity.rs if target identity factoring is needed
 post-C3 traits module
 semantic diagnostics
 ```
@@ -1789,7 +1789,7 @@ target head
 
 Example:
 
-```phalcom
+```telos
 impl<T> Converter<T> for Value<T> {}
 ```
 
@@ -1976,10 +1976,10 @@ Expected:
 
 ```text
 new/existing conformance semantic module
-phalcom-semantic/src/semantic_shard.rs
-phalcom-semantic/src/session.rs
+telos-semantic/src/semantic_shard.rs
+telos-semantic/src/session.rs
 semantic DB/query layer
-phalcom-semantic/src/lib.rs
+telos-semantic/src/lib.rs
 ```
 
 ### Required implementation shape
@@ -2107,7 +2107,7 @@ Retain the bindings/environment. P2 will need the exact source-head instantiatio
 
 Mandatory regression:
 
-```phalcom
+```telos
 impl Tagged for Value<String> { ... }
 impl Tagged for Value<Int> { ... }
 ```
@@ -2118,7 +2118,7 @@ Queries must resolve independently.
 
 Mandatory regression:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> { ... }
 ```
 
@@ -2128,7 +2128,7 @@ impl<T> Tagged for Value<T> { ... }
 
 Mandatory regression:
 
-```phalcom
+```telos
 impl Converter<Int> for User { ... }
 impl Converter<String> for User { ... }
 ```
@@ -2316,10 +2316,10 @@ Make P1 products stable under edits and expose conformance declaration relations
 Expected:
 
 ```text
-phalcom-semantic/src/semantic_shard.rs
+telos-semantic/src/semantic_shard.rs
 session/DB query layer
 source index/semantic targets
-phalcom-lsp adapters if required
+telos-lsp adapters if required
 incremental semantic tests
 ```
 
@@ -2428,7 +2428,7 @@ Exercise the complete P1 semantic path in realistic combinations before handing 
 
 Mandatory positive scenario:
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -2460,7 +2460,7 @@ The string/int runtime return assertions are deliberately deferred to P2/P3.
 
 Add:
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "generic" }
 }
@@ -2484,7 +2484,7 @@ Add one exact case conformance and prove root/sibling independence.
 
 Include a C4-only generic-parameter trait declaration:
 
-```phalcom
+```telos
 trait Iterable<Item, Cursor> {
   iterate(_ cursor: Option<Cursor>) -> Option<Cursor>
   iteratorValue(_ cursor: Cursor) -> Item
@@ -2494,7 +2494,7 @@ trait Iterable<Item, Cursor> {
 
 and an explicit source conformance head such as:
 
-```phalcom
+```telos
 impl Iterable<Int, Int> for Countdown { ... }
 ```
 
@@ -2983,7 +2983,7 @@ If any answer is “no”, do not begin the affected task until the gap is resol
 
 ## A.1 Two specialized targets, same trait
 
-```phalcom
+```telos
 trait Tagged {
   tag -> String
 }
@@ -3019,7 +3019,7 @@ P1 does **not** yet prove that either `tag` body is a valid witness or execute t
 
 ## A.2 Generic head
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {
   tag -> String { "value" }
 }
@@ -3036,7 +3036,7 @@ The same `ImplId` is provenance for both exact head matches.
 
 ## A.3 Forbidden specialization overlap
 
-```phalcom
+```telos
 impl<T> Tagged for Value<T> {}
 impl Tagged for Value<Int> {}
 ```
@@ -3045,7 +3045,7 @@ Reject: exact relation `Value<Int> + Tagged` has two applicable source heads.
 
 ## A.4 Distinct trait references
 
-```phalcom
+```telos
 trait Converter<T> {
   convert -> T
 }
@@ -3058,7 +3058,7 @@ Distinct exact `TraitRef`s; no duplicate solely because trait declaration is the
 
 ## A.5 Joint overlap, not target-only overlap
 
-```phalcom
+```telos
 impl<T> Converter<T> for Value<T> {}
 impl Converter<Int> for Value<String> {}
 ```

@@ -1,4 +1,4 @@
-# Phalcom Type Algebra Registry — `type.identity`
+# Telos Type Algebra Registry — `type.identity`
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.identity`  
@@ -6,7 +6,7 @@
 
 ## Purpose
 
-This file defines the foundational semantic identity relation used by the Phalcom type system.
+This file defines the foundational semantic identity relation used by the Telos type system.
 
 `==` in these laws means **semantic type identity/equivalence**, not source-text equality, AST equality, allocation identity, canonical-node pointer identity, or reflective object identity. Two type expressions may therefore have different syntax or representation while denoting the same semantic type.
 
@@ -24,7 +24,7 @@ Unless a law says otherwise:
 
 ## Laws
 
-```phalcom
+```telos
 @id(T0001)
 @name(type.identity.reflexive)
 TypeIdentityReflexive<A> {
